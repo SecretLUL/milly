@@ -57,7 +57,7 @@ services:
     environment:
       - TZ=Europe/Berlin
       - MILLY_PORT=27015
-      # Optional: Alles sofort freischalten (Sandkasten-Koop):
+      # Optional: unlock everything right away (sandbox co-op):
       # - MILLY_ALLES_FREI=1
     ports:
       - "27015:27015/udp"
@@ -111,7 +111,7 @@ All supported environment variables of the image:
 ### C) Linux VPS HTTPS reverse proxy for online accounts (Caddy example)
 The client accesses account APIs exclusively via **HTTPS** (no unencrypted IP/HTTP URL!). Example `Caddyfile`:
 ```caddyfile
-milly-api.deinedomain.de {
+milly-api.yourdomain.com {
     reverse_proxy 127.0.0.1:8770
 }
 ```
@@ -123,9 +123,9 @@ For the actual game, keep **UDP port `27015`** open directly on the server (`sud
 3. **Connect (direct co-op):** In the game, select `SPIELEN` (Play) → `KOOP BEITRETEN` (Join Co-op) → enter the host's IP/domain + port `27015` → optionally save it as a favorite.
 4. **Connect (with online account server):** In `einstellungen.toml` in the installation folder (`%LOCALAPPDATA%\Programs\Milly\einstellungen.toml`), enter:
    ```toml
-   koop_server = "milly.deinedomain.de"
+   koop_server = "milly.yourdomain.com"
    koop_port = 27015
-   konto_api = "https://milly-api.deinedomain.de"
+   konto_api = "https://milly-api.yourdomain.com"
    ```
 
 ---

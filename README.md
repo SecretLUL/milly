@@ -87,14 +87,14 @@ Milly does **not** ship with any preconfigured central server in the public rele
 ## Architecture & Contributing
 
 ```text
-├── kern/          Deterministischer 60-Hz-Spielkern (Windows & Linux bitgleich)
-├── darstellung/   OpenGL-4.3-Renderer, 3D-Waffenmodelle, Audio, HUD & ImGui-Menüs
-├── server/        Headless-Server (milly_server) für Windows & Linux
-├── werte/         TOML-Konfigurationen für Waffen, Gegner, Wellen & Fortschritt (Live-Reload)
-├── assets/        Sounds (CC0/Eigenwerk), Schriften (SIL OFL), SVG-Symbole, Shader
-├── tests/         Umfangreiche doctest-Testsuite (Kern, Netz, Bosse, Waffen-Geometrie)
-├── docs/          Statische deutsche Landingpage (milly.ammarnashar.dev)
-└── werkzeuge/     Build-, Installer-, Prüf- und Deploy-Skripte
+├── kern/          Deterministic 60 Hz game core (bit-identical on Windows & Linux)
+├── darstellung/   OpenGL 4.3 renderer, 3D weapon models, audio, HUD & ImGui menus
+├── server/        Headless server (milly_server) for Windows & Linux
+├── werte/         TOML configs for weapons, enemies, waves & progression (live reload)
+├── assets/        Sounds (CC0/own work), fonts (SIL OFL), SVG icons, shaders
+├── tests/         Extensive doctest suite (core, netcode, bosses, weapon geometry)
+├── docs/          Static landing page in English & German (milly.ammarnashar.dev)
+└── werkzeuge/     Build, installer, test and deploy scripts
 ```
 
 Notes on development and code conventions can be found in [`AGENTS.md`](AGENTS.md) and [`PLAN.md`](PLAN.md). Pull requests are welcome!

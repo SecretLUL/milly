@@ -6,7 +6,7 @@ This guide explains, step by step – even without deep server knowledge – how
 > Not sure which option fits your home network? Simply copy this prompt into ChatGPT, Claude, or Gemini – the AI will then guide you like a setup assistant, question by question, to the exact right configuration:
 >
 > ```text
-> Lies https://milly.ammarnashar.dev/llms.txt und führe mich Schritt für Schritt wie ein Einrichtungs-Assistent durch das Setup meines eigenen Milly-Servers.
+> Read https://milly.ammarnashar.dev/llms.txt and guide me step by step, like a setup wizard, through setting up my own Milly server.
 > ```
 
 **Ports at a glance:**
@@ -35,7 +35,7 @@ services:
     environment:
       - TZ=Europe/Berlin
       - MILLY_PORT=27015
-      # Optional: Alles sofort freischalten (Sandkasten-Koop):
+      # Optional: unlock everything right away (sandbox co-op):
       # - MILLY_ALLES_FREI=1
     ports:
       - "27015:27015/udp"
@@ -85,15 +85,15 @@ services:
 Make sure the local folder `./daten` is writable for UID `1000` (`chown -R 1000:1000 ./daten`).  
 Example `Caddyfile` for the HTTPS certificate of the account API:
 ```caddyfile
-milly-api.deinedomain.de {
+milly-api.yourdomain.com {
     reverse_proxy 127.0.0.1:8770
 }
 ```
 Then your friends enter the following in `einstellungen.toml` next to `Milly.exe`:
 ```toml
-koop_server = "milly.deinedomain.de"
+koop_server = "milly.yourdomain.com"
 koop_port = 27015
-konto_api = "https://milly-api.deinedomain.de"
+konto_api = "https://milly-api.yourdomain.com"
 ```
 
 ---
