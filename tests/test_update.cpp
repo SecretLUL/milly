@@ -1,10 +1,10 @@
 // Automatische Tests für den Selbst-Updater (M5d, Schritt 17): Prüfsumme, Liste, Signatur und der ganze Weg
 // über eine echte Verbindung (Server und Spiel über Localhost): Update von A auf B, veränderte Datei,
 // veränderte Liste, falscher Schlüssel, abgebrochenes Laden, alter Stand, stummer Server.
-#include "kern/netz.h"
-#include "kern/sha256.h"
-#include "kern/signatur.h"
-#include "kern/update.h"
+#include "core/net.h"
+#include "core/sha256.h"
+#include "core/signature.h"
+#include "core/update.h"
 
 #include <doctest/doctest.h>
 
@@ -57,8 +57,8 @@ fs::path testOrdner(const std::string& name) {
 // Legt einen kleinen Spielordner an: Programm, Werte, eine große Datei (mehrere Stücke) und Spieler-Dateien.
 void baueSpielordner(const fs::path& o, const std::string& fassung) {
     schreibe(o / "Milly.exe", "PROGRAMM " + fassung);
-    schreibe(o / "werte" / "waffen.toml", "schaden = " + fassung + "\n");
-    schreibe(o / "werte" / "spieler.toml", "tempo = 5\n"); // bleibt in allen Fassungen gleich
+    schreibe(o / "werte" / "weapons.toml", "schaden = " + fassung + "\n");
+    schreibe(o / "werte" / "player.toml", "tempo = 5\n"); // bleibt in allen Fassungen gleich
     std::string gross;
     for (int i = 0; i < 9000; ++i) gross += "Zeile " + std::to_string(i) + " der Fassung " + fassung + "\n";
     schreibe(o / "assets" / "sounds" / "gross.dat", gross); // rund 250 KB = mehrere Stücke
@@ -66,11 +66,11 @@ void baueSpielordner(const fs::path& o, const std::string& fassung) {
 }
 
 void schreibeSpielerDateien(const fs::path& o) {
-    schreibe(o / "einstellungen.toml", "spieler_name = \"Test\"\n");
-    schreibe(o / "spielstand.toml", "xp = 4711\n");
-    schreibe(o / "spielstand.sicherung.toml", "xp = 4700\n");
-    schreibe(o / "bauten.toml", "bau = 1\n");
-    schreibe(o / "ergebnisse" / "spiel" / "protokoll.txt", "alt\n");
+    schreibe(o / "settings.toml", "spieler_name = \"Test\"\n");
+    schreibe(o / "save.toml", "xp = 4711\n");
+    schreibe(o / "save.backup.toml", "xp = 4700\n");
+    schreibe(o / "builds.toml", "bau = 1\n");
+    schreibe(o / "output" / "spiel" / "protokoll.txt", "alt\n");
 }
 
 #ifdef _WIN32
@@ -160,7 +160,7 @@ TEST_CASE("Updater: SHA-256 stimmt mit den Beispielwerten des Standards überein
 TEST_CASE("Updater: erlaubte und verbotene Pfade") {
     CHECK(updatePfadErlaubt("Milly.exe"));
     CHECK(updatePfadErlaubt("assets/sounds/schuss 1.ogg"));
-    CHECK(updatePfadErlaubt("werte/waffen.toml"));
+    CHECK(updatePfadErlaubt("config/weapons.toml"));
     // Aus dem Spielordner heraus:
     CHECK(!updatePfadErlaubt("../boese.exe"));
     CHECK(!updatePfadErlaubt("assets/../../boese.exe"));
@@ -174,12 +174,12 @@ TEST_CASE("Updater: erlaubte und verbotene Pfade") {
     CHECK(!updatePfadErlaubt("assets/"));
     CHECK(!updatePfadErlaubt("assets/kl\xC3\xA4nge.ogg")); // keine Umlaute
     // Die Dateien des Spielers und der Bereich des Updaters selbst:
-    CHECK(!updatePfadErlaubt("einstellungen.toml"));
+    CHECK(!updatePfadErlaubt("settings.toml"));
     CHECK(!updatePfadErlaubt("Einstellungen.TOML"));
-    CHECK(!updatePfadErlaubt("bauten.toml"));
-    CHECK(!updatePfadErlaubt("spielstand.toml"));
-    CHECK(!updatePfadErlaubt("spielstand.sicherung.toml"));
-    CHECK(!updatePfadErlaubt("ergebnisse/spiel/protokoll.txt"));
+    CHECK(!updatePfadErlaubt("builds.toml"));
+    CHECK(!updatePfadErlaubt("save.toml"));
+    CHECK(!updatePfadErlaubt("save.backup.toml"));
+    CHECK(!updatePfadErlaubt("output/spiel/protokoll.txt"));
     CHECK(!updatePfadErlaubt("paket/manifest.txt"));
 }
 
@@ -328,8 +328,8 @@ TEST_CASE("Updater: von Fassung A auf Fassung B über eine echte Verbindung") {
     REQUIRE_MESSAGE(b.ergebnis == UpdateBericht::Ergebnis::Bereit, b.meldung);
     CHECK(b.standAlt == 100);
     CHECK(b.standNeu == 200);
-    CHECK(b.dateienGeladen == 4);  // Milly.exe, waffen.toml, gross.dat, neu.svg
-    CHECK(b.dateienGleich == 1);   // spieler.toml
+    CHECK(b.dateienGeladen == 4);  // Milly.exe, weapons.toml, gross.dat, neu.svg
+    CHECK(b.dateienGleich == 1);   // player.toml
     CHECK(f.geladen.load() == f.gesamt.load());
     CHECK(server.stueckeGesendet.load() > 6); // die große Datei kam in mehreren Stücken
 
@@ -342,18 +342,18 @@ TEST_CASE("Updater: von Fassung A auf Fassung B über eine echte Verbindung") {
     REQUIRE_MESSAGE(wendeUpdateAn(spiel.string(), oeffentlicherTeil(geheim), &fehler, &geaendert), fehler);
     CHECK(geaendert.size() == 4);
     CHECK(lies(spiel / "Milly.exe") == "PROGRAMM B");
-    CHECK(lies(spiel / "werte" / "waffen.toml") == "schaden = B\n");
+    CHECK(lies(spiel / "werte" / "weapons.toml") == "schaden = B\n");
     CHECK(lies(spiel / "assets" / "sounds" / "gross.dat") == lies(quelle / "assets" / "sounds" / "gross.dat"));
     CHECK(lies(spiel / "assets" / "symbole" / "neu.svg") == "<svg/>");
     CHECK(!fs::exists(spiel / "assets" / "alt.txt")); // gibt es in B nicht mehr
     CHECK(lesePaketInfo(spiel.string()).stand == 200);
     CHECK(!updateWartet(spiel.string()));
     // Die Dateien des Spielers und die Laufzeit-DLL sind unberührt.
-    CHECK(lies(spiel / "einstellungen.toml") == "spieler_name = \"Test\"\n");
-    CHECK(lies(spiel / "spielstand.toml") == "xp = 4711\n");
-    CHECK(lies(spiel / "spielstand.sicherung.toml") == "xp = 4700\n");
-    CHECK(lies(spiel / "bauten.toml") == "bau = 1\n");
-    CHECK(lies(spiel / "ergebnisse" / "spiel" / "protokoll.txt") == "alt\n");
+    CHECK(lies(spiel / "settings.toml") == "spieler_name = \"Test\"\n");
+    CHECK(lies(spiel / "save.toml") == "xp = 4711\n");
+    CHECK(lies(spiel / "save.backup.toml") == "xp = 4700\n");
+    CHECK(lies(spiel / "builds.toml") == "bau = 1\n");
+    CHECK(lies(spiel / "output" / "spiel" / "protokoll.txt") == "alt\n");
     CHECK(lies(spiel / "msvcp140.dll") == "LAUFZEIT");
     // Die alten Dateien liegen beiseite, bis aufgeräumt wird.
     CHECK(lies(spiel / "paket" / "alt" / "200" / "Milly.exe") == "PROGRAMM A");
@@ -380,9 +380,9 @@ TEST_CASE("Updater: veränderte Datei, veränderte Liste, fremder Schlüssel und
     macheZumPaket(quelle, 200, geheim, port);
 
     auto unveraendert = [&]() {
-        return lies(spiel / "Milly.exe") == "PROGRAMM A" && lies(spiel / "werte" / "waffen.toml") == "schaden = A\n" &&
+        return lies(spiel / "Milly.exe") == "PROGRAMM A" && lies(spiel / "werte" / "weapons.toml") == "schaden = A\n" &&
                lesePaketInfo(spiel.string()).stand == 100 && !updateWartet(spiel.string()) &&
-               lies(spiel / "spielstand.toml") == "xp = 4711\n";
+               lies(spiel / "save.toml") == "xp = 4711\n";
     };
     std::string fehler;
 
@@ -477,7 +477,7 @@ TEST_CASE("Updater: veränderte Datei, veränderte Liste, fremder Schlüssel und
         CHECK(b2.dateienGeladen == 1); // nur die fehlende Milly.exe neu geladen
         REQUIRE_MESSAGE(wendeUpdateAn(spiel.string(), oeffentlicherTeil(geheim), &fehler, &geaendert), fehler);
         CHECK(lies(spiel / "Milly.exe") == "PROGRAMM B");
-        CHECK(lies(spiel / "werte" / "waffen.toml") == "schaden = B\n");
+        CHECK(lies(spiel / "werte" / "weapons.toml") == "schaden = B\n");
         CHECK(lesePaketInfo(spiel.string()).stand == 200);
     }
     SUBCASE("gleicher Stand, aber eine lokale Datei ist beschaedigt oder fehlt: Updater repariert statt 'aktuell'") {
@@ -492,13 +492,13 @@ TEST_CASE("Updater: veränderte Datei, veränderte Liste, fremder Schlüssel und
         REQUIRE(lesePaketInfo(spiel.string()).stand == 200);
 
         // Jetzt eine lokale Werte-Datei kaputt machen (z. B. altes Teil-Update oder Dateischaden).
-        schreibe(spiel / "werte" / "waffen.toml", "KAPUTT = ???\n");
+        schreibe(spiel / "werte" / "weapons.toml", "KAPUTT = ???\n");
         UpdateFortschritt f2;
         const UpdateBericht b2 = ladeUpdate(auftragFuer(spiel, port, geheim), f2);
         REQUIRE_MESSAGE(b2.ergebnis == UpdateBericht::Ergebnis::Bereit, b2.meldung);
-        CHECK(b2.dateienGeladen == 1); // nur die kaputte waffen.toml
+        CHECK(b2.dateienGeladen == 1); // nur die kaputte weapons.toml
         REQUIRE_MESSAGE(wendeUpdateAn(spiel.string(), oeffentlicherTeil(geheim), &fehler), fehler);
-        CHECK(lies(spiel / "werte" / "waffen.toml") == "schaden = B\n");
+        CHECK(lies(spiel / "werte" / "weapons.toml") == "schaden = B\n");
         CHECK(lesePaketInfo(spiel.string()).stand == 200);
 
         // Danach wieder sauber aktuell ohne Netzwerk-Download.
@@ -508,10 +508,10 @@ TEST_CASE("Updater: veränderte Datei, veränderte Liste, fremder Schlüssel und
         CHECK(b3.dateienGeladen == 0);
     }
     SUBCASE("ein unvollständig hochgeladenes Paket bietet der Server gar nicht erst an") {
-        fs::remove(quelle / "werte" / "waffen.toml");
+        fs::remove(quelle / "werte" / "weapons.toml");
         UpdateQuelle q;
         CHECK(!q.lade(quelle.string(), &fehler));
-        CHECK(fehler.find("waffen.toml") != std::string::npos);
+        CHECK(fehler.find("weapons.toml") != std::string::npos);
         CHECK(!q.bereit());
     }
 }
@@ -549,7 +549,7 @@ TEST_CASE("Updater: abgebrochenes Laden ändert nichts, der nächste Versuch mac
     UpdateFortschritt f2;
     const UpdateBericht b2 = ladeUpdate(auftragFuer(spiel, port, geheim), f2);
     REQUIRE_MESSAGE(b2.ergebnis == UpdateBericht::Ergebnis::Bereit, b2.meldung);
-    CHECK(b2.dateienGeladen + b.dateienGeladen == 3); // Milly.exe, waffen.toml, gross.dat: jede genau einmal
+    CHECK(b2.dateienGeladen + b.dateienGeladen == 3); // Milly.exe, weapons.toml, gross.dat: jede genau einmal
     REQUIRE_MESSAGE(wendeUpdateAn(spiel.string(), oeffentlicherTeil(geheim), &fehler), fehler);
     CHECK(lies(spiel / "Milly.exe") == "PROGRAMM B");
     CHECK(lesePaketInfo(spiel.string()).stand == 200);
@@ -644,7 +644,7 @@ TEST_CASE("Updater: kurzzeitige Dateisperre beim Einspielen wird per Wiederholun
         freigabe.join();
         REQUIRE_MESSAGE(ok, fehler);
         CHECK(lies(spiel / "Milly.exe") == "PROGRAMM B");
-        CHECK(lies(spiel / "werte" / "waffen.toml") == "schaden = B\n");
+        CHECK(lies(spiel / "werte" / "weapons.toml") == "schaden = B\n");
         CHECK(lesePaketInfo(spiel.string()).stand == 200);
         CHECK(!updateWartet(spiel.string()));
     }
@@ -667,8 +667,8 @@ TEST_CASE("Updater: kurzzeitige Dateisperre beim Einspielen wird per Wiederholun
             REQUIRE_MESSAGE(b.ergebnis == UpdateBericht::Ergebnis::Bereit, b.meldung);
         }
 
-        // werte/waffen.toml (kommt alphabetisch nach Milly.exe) dauerhaft exklusiv sperren -> Rollback muss Milly.exe retten!
-        const std::wstring tomlPfad = (spiel / "werte" / "waffen.toml").wstring();
+        // config/weapons.toml (kommt alphabetisch nach Milly.exe) dauerhaft exklusiv sperren -> Rollback muss Milly.exe retten!
+        const std::wstring tomlPfad = (spiel / "werte" / "weapons.toml").wstring();
         HANDLE sperre = CreateFileW(tomlPfad.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
                                     FILE_ATTRIBUTE_NORMAL, nullptr);
         REQUIRE(sperre != INVALID_HANDLE_VALUE);
@@ -679,9 +679,9 @@ TEST_CASE("Updater: kurzzeitige Dateisperre beim Einspielen wird per Wiederholun
         CloseHandle(sperre);
 
         CHECK_FALSE(ok);
-        CHECK(fehler.find("waffen.toml") != std::string::npos);
+        CHECK(fehler.find("weapons.toml") != std::string::npos);
         CHECK(lies(spiel / "Milly.exe") == "PROGRAMM A");
-        CHECK(lies(spiel / "werte" / "waffen.toml") == "schaden = A\n");
+        CHECK(lies(spiel / "werte" / "weapons.toml") == "schaden = A\n");
         CHECK(lesePaketInfo(spiel.string()).stand == 100);
     }
 }

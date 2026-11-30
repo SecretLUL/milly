@@ -1,6 +1,6 @@
 @font-face {
   font-family: "Rajdhani";
-  src: url("./schriften/Rajdhani-Medium.ttf") format("truetype");
+  src: url("./fonts/Rajdhani-Medium.ttf") format("truetype");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
@@ -8,7 +8,7 @@
 
 @font-face {
   font-family: "Rajdhani";
-  src: url("./schriften/Rajdhani-Bold.ttf") format("truetype");
+  src: url("./fonts/Rajdhani-Bold.ttf") format("truetype");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -16,7 +16,7 @@
 
 @font-face {
   font-family: "Barlow Semi Condensed";
-  src: url("./schriften/BarlowSemiCondensed-Medium.ttf") format("truetype");
+  src: url("./fonts/BarlowSemiCondensed-Medium.ttf") format("truetype");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
@@ -24,7 +24,7 @@
 
 @font-face {
   font-family: "Barlow Semi Condensed";
-  src: url("./schriften/BarlowSemiCondensed-SemiBold.ttf") format("truetype");
+  src: url("./fonts/BarlowSemiCondensed-SemiBold.ttf") format("truetype");
   font-weight: 600;
   font-style: normal;
   font-display: swap;
@@ -43,7 +43,7 @@
   --danger: #eb5f55;
   --warn: #ffd75a;
 
-  /* Standard-Akzent: Bernstein (aus darstellung/stil.cpp) */
+  /* Standard-Akzent: Bernstein (aus client/style.cpp) */
   --accent: #f2a93b;
   --accent-light: #ffd27a;
   --accent-dark: #8a5a12;
@@ -468,7 +468,7 @@ button {
   inset: 0;
   background-image:
     linear-gradient(105deg, rgba(12, 16, 20, 0.96) 28%, rgba(12, 16, 20, 0.84) 62%, rgba(12, 16, 20, 0.95) 100%),
-    url("./bilder/hero_hauptmenue.webp");
+    url("./images/hero_main_menu.webp");
   background-size: cover;
   background-position: center;
   opacity: 0.72;

@@ -1,11 +1,11 @@
 // Deterministische Kern-Tests für Meilenstein M1 von Phase 2 („Kommandant VEX“):
 // Konfiguration, ~2,30 m Geometrie, 4 virtuelle Modul-OBBs, Ballistik-Treffer,
-// Endboss-Wellen-Takt (10/20/30), Stromausfall-Helfer, garantierte Beute & Sieger-Buff (Dauer aus werte/gegner.toml).
+// Endboss-Wellen-Takt (10/20/30), Stromausfall-Helfer, garantierte Beute & Sieger-Buff (Dauer aus config/enemies.toml).
 #include <doctest/doctest.h>
 
-#include "hilfe.h"
-#include "kern/figuren.h"
-#include "kern/netz.h"
+#include "helpers.h"
+#include "core/figures.h"
+#include "core/net.h"
 
 #include <algorithm>
 #include <cmath>
@@ -208,11 +208,11 @@ TEST_CASE("VEX M1 Config: Werte laden, Pruefsumme, Abwaertskompatibilitaet & unb
     CHECK(werte->bossWelle.alleWellen == 10);
     CHECK(NETZ_PROTOKOLL_VERSION == 16); // v16: 33 Medaillen (sparsame Codierung)
 
-    const std::string sp = liesDatei("spieler.toml");
-    const std::string wa = liesDatei("waffen.toml");
-    const std::string ge = liesDatei("gegner.toml");
+    const std::string sp = liesDatei("player.toml");
+    const std::string wa = liesDatei("weapons.toml");
+    const std::string ge = liesDatei("enemies.toml");
     const std::string at = liesDatei("attachments.toml");
-    const std::string we = liesDatei("wellen.toml");
+    const std::string we = liesDatei("waves.toml");
     const std::string pe = liesDatei("perks.toml");
 
     // Minimale TOML-Dateien ohne [kommandant_vex] und [boss_welle] bleiben ladbar.

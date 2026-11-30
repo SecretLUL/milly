@@ -3,8 +3,8 @@
 // bestimmt die Kugel, durch die niemand im Rauch hindurchsieht (die Darstellung zeichnet genau sie dicht).
 #include <doctest/doctest.h>
 
-#include "hilfe.h"
-#include "kern/bau.h"
+#include "helpers.h"
+#include "core/build.h"
 
 #include <cmath>
 

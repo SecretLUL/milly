@@ -1,14 +1,16 @@
 # Milly
 
 > *A fast, engine-free native First-Person PvE Shooter written in C++20 (Solo & up to 10-player Co-op, GNU GPL-3.0).*
+>
+> Deutsche Fassung: [docs/de/README.md](docs/de/README.md)
 
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue?style=flat-square)
-![Lizenz](https://img.shields.io/badge/Lizenz-GNU%20GPL--3.0-orange?style=flat-square)
-![Plattform](https://img.shields.io/badge/Client-Windows%2010%2F11-0C1014?style=flat-square)
+![License](https://img.shields.io/badge/License-GNU%20GPL--3.0-orange?style=flat-square)
+![Platform](https://img.shields.io/badge/Client-Windows%2010%2F11-0C1014?style=flat-square)
 ![Server](https://img.shields.io/badge/Server-Windows%20%26%20Linux-0C1014?style=flat-square)
 [![Website](https://img.shields.io/badge/Website-milly.ammarnashar.dev-F2A93B?style=flat-square)](https://milly.ammarnashar.dev)
 
-![Milly main menu](docs/bilder/hero_hauptmenue.webp)
+![Milly main menu](docs/images/hero_main_menu.webp)
 
 **Milly** is a fast, native first-person PvE shooter built entirely in **C++20 without an off-the-shelf game engine**. Dive in, blast away, level up your weapons, mount new attachments, and team up with up to 10 players in co-op against ever-harder waves. Defeat **Commander VEX** every 10 waves.
 
@@ -21,7 +23,7 @@
 - **8 regular enemies, 4 wave bosses & final boss VEX:** climbing units (286 NavMesh climb links), the Juggernaut, the Pyromaniac, the Phantom, the Technician along with its turrets, and the 5.5 m tall **Commander VEX** with 3 phases and destructible modules.
 - **5 field upgrades & 8 killstreaks:** ammo/plate crate, medic station, special magazine, emergency adrenaline, plus UAV, jamming pulse, auto-turret, hunter drones, mortar, napalm, combat overdrive, and Juggernaut suit.
 - **Player profile & co-op for up to 10 players:** 15 character skins, 12 accessories, 19 profile pictures, 11 banners, a 2×5 lobby, ping system (`[V]`), last-stand pistol, authoritative server accounts, and your own dedicated server (`milly_server`).
-- **Deterministic 60 Hz core:** cleanly separated between `kern/` (no graphics/sound, bit-identical on Windows & Linux) and `darstellung/` (OpenGL 4.3, Dear ImGui, miniaudio).
+- **Deterministic 60 Hz core:** cleanly separated between `core/` (no graphics/sound, bit-identical on Windows & Linux) and `client/` (OpenGL 4.3, Dear ImGui, miniaudio).
 
 ---
 
@@ -58,7 +60,7 @@ Optional: **Docker Desktop** (for building the Linux server & running Linux test
 
 ```powershell
 # Quick build (Windows client, server & tests only):
-werkzeuge\bauen.bat release --ohne-linux
+tools\build.bat release --ohne-linux
 
 # Start the game:
 .\Milly.exe
@@ -67,10 +69,10 @@ werkzeuge\bauen.bat release --ohne-linux
 .\build\release\bin\milly_tests.exe
 
 # Build the Linux server + Linux tests (Docker required):
-werkzeuge\bauen.bat linux
+tools\build.bat linux
 ```
 
-You can find more build, test, and verification-image commands in [`werkzeuge/ENTWICKLER_REFERENZ.md`](werkzeuge/ENTWICKLER_REFERENZ.md).
+You can find more build, test, and verification-image commands in [`tools/DEVELOPER_REFERENCE.md`](tools/DEVELOPER_REFERENCE.md).
 
 ---
 
@@ -87,14 +89,14 @@ Milly does **not** ship with any preconfigured central server in the public rele
 ## Architecture & Contributing
 
 ```text
-├── kern/          Deterministic 60 Hz game core (bit-identical on Windows & Linux)
-├── darstellung/   OpenGL 4.3 renderer, 3D weapon models, audio, HUD & ImGui menus
-├── server/        Headless server (milly_server) for Windows & Linux
-├── werte/         TOML configs for weapons, enemies, waves & progression (live reload)
-├── assets/        Sounds (CC0/own work), fonts (SIL OFL), SVG icons, shaders
-├── tests/         Extensive doctest suite (core, netcode, bosses, weapon geometry)
-├── docs/          Static landing page in English & German (milly.ammarnashar.dev)
-└── werkzeuge/     Build, installer, test and deploy scripts
+├── core/      Deterministic 60 Hz game core (bit-identical on Windows & Linux)
+├── client/    OpenGL 4.3 renderer, 3D weapon models, audio, HUD & ImGui menus
+├── server/    Headless server (milly_server) for Windows & Linux
+├── config/    TOML configs for weapons, enemies, waves & progression (live reload)
+├── assets/    Sounds (CC0/own work), fonts (SIL OFL), SVG icons, shaders
+├── tests/     Extensive doctest suite (core, netcode, bosses, weapon geometry)
+├── docs/      Static landing page in English & German (milly.ammarnashar.dev)
+└── tools/     Build, installer, test and deploy scripts
 ```
 
 Notes on development and code conventions can be found in [`AGENTS.md`](AGENTS.md) and [`PLAN.md`](PLAN.md). Pull requests are welcome!
@@ -106,4 +108,4 @@ Notes on development and code conventions can be found in [`AGENTS.md`](AGENTS.m
 This project is licensed under the **GNU General Public License v3.0** ([`LICENSE`](LICENSE)).  
 Copyright © 2026 **Ammar Nashar (`SecretLUL`)**.
 
-All third-party libraries and the free sound, font, and shader sources used are listed with their licenses in [`werkzeuge/TECHNIK_NOTIZEN.md`](werkzeuge/TECHNIK_NOTIZEN.md) and [`assets/LIZENZEN.md`](assets/LIZENZEN.md).
+All third-party libraries and the free sound, font, and shader sources used are listed with their licenses in [`tools/TECH_NOTES.md`](tools/TECH_NOTES.md) and [`assets/LICENSES.md`](assets/LICENSES.md).

@@ -4,12 +4,12 @@
 // (lokaler KoopServer auf 127.0.0.1:27974 + Netz-Client).
 #include <doctest/doctest.h>
 
-#include "darstellung/waffen_pruefer.h"
-#include "darstellung/waffenmodell.h"
-#include "hilfe.h"
-#include "kern/bau.h"
-#include "kern/koop_server.h"
-#include "kern/netz.h"
+#include "client/weapons_checker.h"
+#include "client/weapon_model.h"
+#include "helpers.h"
+#include "core/build.h"
+#include "core/coop_server.h"
+#include "core/net.h"
 
 #include <chrono>
 #include <cmath>

@@ -1,3 +1,0 @@
-// Symbol von Milly.exe im Explorer und in der Taskleiste (aus assets\milly.svg, siehe werkzeuge\fenster_symbol_bauen.py).
-// Der Name GLFW_ICON sorgt dafür, dass auch das Fenster dieses Symbol von Anfang an trägt.
-GLFW_ICON ICON "milly.ico"

@@ -3,10 +3,10 @@
 // (Ohne Umlaute in den Testnamen, damit jede Konsole sie richtig zeigt.)
 #include <doctest/doctest.h>
 
-#include "hilfe.h"
-#include "kern/bau.h"
-#include "kern/bot.h"
-#include "kern/welt.h"
+#include "helpers.h"
+#include "core/build.h"
+#include "core/bot.h"
+#include "core/world.h"
 
 #include <algorithm>
 #include <cmath>
@@ -55,7 +55,7 @@ const AttachmentWerte& teil(const Werte& werte, const char* id, WaffenKlasse kla
 }
 
 // Ein Loadout, in dem genau diese Waffe (mit diesem Bau) steckt (M4). Die Pistole steckt wie im Spiel im
-// zweiten Platz (tests/hilfe.h, loadoutMitWaffe); nach dem Start nimmt nimmInDieHand sie in die Hand.
+// zweiten Platz (tests/helpers.h, loadoutMitWaffe); nach dem Start nimmt nimmInDieHand sie in die Hand.
 Loadout loadoutMit(WaffenKlasse klasse, const Bau& bau) {
     return loadoutMitWaffe(klasse, bau);
 }
@@ -291,8 +291,8 @@ TEST_CASE("Attachments: jedes Teil hat mindestens einen Vorteil (Kosmetik ausgen
 }
 
 TEST_CASE("Attachments: Tippfehler in der Datei werden mit verstaendlicher Meldung abgelehnt") {
-    const std::string spieler = liesDatei("spieler.toml"), waffen = liesDatei("waffen.toml");
-    const std::string gegner = liesDatei("gegner.toml"), gut = liesDatei("attachments.toml");
+    const std::string spieler = liesDatei("player.toml"), waffen = liesDatei("weapons.toml");
+    const std::string gegner = liesDatei("enemies.toml"), gut = liesDatei("attachments.toml");
     std::string fehler;
     REQUIRE(ladeWerteAusText(spieler, waffen, gegner, gut, &fehler).has_value());
 
@@ -323,7 +323,7 @@ TEST_CASE("Attachments: ein neuer Abschnitt in der Datei ist ein neues Teil, ohn
     const std::string neu = "\n[testbremse]\nname = \"Testbremse\"\nslot = \"muendung\"\nwaffen = [\"sturmgewehr\", \"pistole\"]\n"
                             "rueckstoss_hoch = -0.40\ngewicht_kg = 0.5\n[testbremse.pistole]\nrueckstoss_hoch = -0.20\n";
     std::string fehler;
-    auto geladen = ladeWerteAusText(liesDatei("spieler.toml"), liesDatei("waffen.toml"), liesDatei("gegner.toml"),
+    auto geladen = ladeWerteAusText(liesDatei("player.toml"), liesDatei("weapons.toml"), liesDatei("enemies.toml"),
                                     liesDatei("attachments.toml") + neu, &fehler);
     REQUIRE_MESSAGE(geladen.has_value(), fehler);
     geladen->soldat.anzahl = 0;

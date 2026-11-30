@@ -89,7 +89,7 @@ milly-api.yourdomain.com {
     reverse_proxy 127.0.0.1:8770
 }
 ```
-Then your friends enter the following in `einstellungen.toml` next to `Milly.exe`:
+Then your friends enter the following in `settings.toml` next to `Milly.exe`:
 ```toml
 koop_server = "milly.yourdomain.com"
 koop_port = 27015
@@ -100,10 +100,10 @@ konto_api = "https://milly-api.yourdomain.com"
 
 ## Option 2: Without Docker on Your Own Windows PC (Game Night)
 
-1. After the build (`werkzeuge\bauen.bat release --ohne-linux`), the server is located at `build\release\bin\milly_server.exe`.
+1. After the build (`tools\build.bat release --ohne-linux`), the server is located at `build\release\bin\milly_server.exe`.
 2. Start it in a PowerShell window in the project folder:
    ```powershell
-   .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\werte
+   .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\config
    ```
    *(Optionally append `--alles-frei`.)*
 3. In the Windows Firewall, allow inbound **UDP port `27015`**.
@@ -124,5 +124,5 @@ cd milly
 cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON
 cmake --build build/linux --target milly_server
 sudo ufw allow 27015/udp
-./build/linux/bin/milly_server --koop --port 27015 --werte ./werte
+./build/linux/bin/milly_server --koop --port 27015 --werte ./config
 ```

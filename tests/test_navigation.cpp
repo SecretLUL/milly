@@ -1,9 +1,9 @@
 // Tests für die Laufwege der Gegner (Recast/Detour, ab M3).
 #include <doctest/doctest.h>
 
-#include "kern/karte.h"
-#include "kern/navigation.h"
-#include "kern/zufall.h"
+#include "core/map.h"
+#include "core/navigation.h"
+#include "core/random.h"
 
 #include <cmath>
 

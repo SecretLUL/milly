@@ -100,10 +100,10 @@ All supported environment variables of the image:
 - `MILLY_EXTRA_ARGS` (optional additional CLI flags)
 
 ### B) Windows PC without Docker (simple for a game night)
-1. Build Milly yourself (`werkzeuge\bauen.bat release --ohne-linux`) → the server is located at `build\release\bin\milly_server.exe`.
-2. Start it in a PowerShell (in the directory containing `werte\`):
+1. Build Milly yourself (`tools\build.bat release --ohne-linux`) → the server is located at `build\release\bin\milly_server.exe`.
+2. Start it in a PowerShell (in the directory containing `config\`):
    ```powershell
-   .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\werte
+   .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\config
    ```
    *(Optionally append `--alles-frei`, or for online accounts `--daten .\server_daten --api-port 8770 --api-host 127.0.0.1`.)*
 3. In Windows Firewall, allow **inbound UDP port 27015** (TCP is not enough!).
@@ -121,7 +121,7 @@ For the actual game, keep **UDP port `27015`** open directly on the server (`sud
 1. Download and run the installer **`Milly_Setup.exe`** from https://milly.ammarnashar.dev (or GitHub Releases).
 2. **SmartScreen warning:** If Windows shows *"Windows protected your PC"* → **"More info"** → **"Run anyway"** (the project does not have a paid code-signing certificate).
 3. **Connect (direct co-op):** In the game, select `SPIELEN` (Play) → `KOOP BEITRETEN` (Join Co-op) → enter the host's IP/domain + port `27015` → optionally save it as a favorite.
-4. **Connect (with online account server):** In `einstellungen.toml` in the installation folder (`%LOCALAPPDATA%\Programs\Milly\einstellungen.toml`), enter:
+4. **Connect (with online account server):** In `settings.toml` in the installation folder (`%LOCALAPPDATA%\Programs\Milly\settings.toml`), enter:
    ```toml
    koop_server = "milly.yourdomain.com"
    koop_port = 27015

@@ -1,13 +1,13 @@
 // Tests für das Scharfschützengewehr (Sniper-Einschub, PLAN.md, Abschnitt 11, „Festlegungen für den
 // Sniper-Einschub“): Repetieren, fest eingebautes Zielfernrohr, Wackeln und Atem anhalten, Durchschuss durch
 // Gegner, Helm-Regel mit panzerbrechender Munition, Chambern, die eigenen Teile und die Freischaltung.
-// Die Tests prüfen, was die Waffe ausmacht; die Zahlen kommen aus werte\ (zum Feintunen).
+// Die Tests prüfen, was die Waffe ausmacht; die Zahlen kommen aus config\ (zum Feintunen).
 // (Ohne Umlaute in den Testnamen, damit jede Konsole sie richtig zeigt.)
 #include <doctest/doctest.h>
 
-#include "hilfe.h"
-#include "kern/bau.h"
-#include "kern/bot.h"
+#include "helpers.h"
+#include "core/build.h"
+#include "core/bot.h"
 
 #include <algorithm>
 #include <cmath>
@@ -104,7 +104,7 @@ float wackelAusschlag(Spiel& spiel, std::uint32_t tasten, int takte) {
 // Werte, Teile, Freischaltung
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Sniper: Repetierer mit fest eingebautem Zielfernrohr, Name nur in waffen.toml") {
+TEST_CASE("Sniper: Repetierer mit fest eingebautem Zielfernrohr, Name nur in weapons.toml") {
     const Werte& w = *grund();
     const WaffenWerte& g = w.grundwaffe(SNIPER);
     CHECK(WAFFEN_ANZAHL == 17);

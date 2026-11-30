@@ -26,7 +26,7 @@ RUN groupadd -g 1000 milly \
 WORKDIR /app
 
 COPY --from=builder /build/bin/milly_server /app/milly_server
-COPY --from=builder /src/werte /app/werte
+COPY --from=builder /src/config /app/werte
 COPY server/docker-entrypoint.sh /app/docker-entrypoint.sh
 
 RUN sed -i 's/\r$//' /app/docker-entrypoint.sh \

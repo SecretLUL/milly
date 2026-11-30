@@ -3,8 +3,8 @@ project(milly LANGUAGES C CXX)
 
 # ---------------------------------------------------------------------------
 # Milly besteht aus zwei Teilen (PLAN.md, Abschnitt 9):
-#   kern/         Spielkern: Regeln, ohne Grafik, Sound oder Fenster.
-#   darstellung/  Fenster, Grafik, Sound, Steuerung. Zeigt an, was der Kern sagt.
+#   core/         Spielkern: Regeln, ohne Grafik, Sound oder Fenster.
+#   client/  Fenster, Grafik, Sound, Steuerung. Zeigt an, was der Kern sagt.
 #   tests/        Automatische Tests für den Spielkern.
 # ---------------------------------------------------------------------------
 
@@ -90,8 +90,8 @@ function(milly_als_system_bibliothek ziel)
 endfunction()
 milly_als_system_bibliothek(Jolt)
 
-add_subdirectory(kern)
-add_subdirectory(darstellung/waffen)
+add_subdirectory(core)
+add_subdirectory(client/weapons)
 add_subdirectory(tests)
 add_subdirectory(server)
 
@@ -121,7 +121,7 @@ if(NOT MILLY_NUR_KERN)
   set(SUPPORT_MODULE_RAUDIO OFF CACHE BOOL "" FORCE)
   set(USE_AUDIO OFF CACHE BOOL "" FORCE)
 
-  # nanosvg (M5d, Schritt 16; Ammar, 24.11.2026): liest die eigenen Symbol-Dateien aus assets/symbole (Lizenz zlib).
+  # nanosvg (M5d, Schritt 16; Ammar, 24.11.2026): liest die eigenen Symbol-Dateien aus assets/icons (Lizenz zlib).
   # Zwei Kopfdateien, keine Releases: auf den Stand vom 24.11.2026 festgelegt (mit `git ls-remote` abgefragt).
   FetchContent_Declare(nanosvg
     GIT_REPOSITORY https://github.com/memononen/nanosvg.git
@@ -130,5 +130,5 @@ if(NOT MILLY_NUR_KERN)
 
   FetchContent_MakeAvailable(raylib miniaudio imgui rlimgui nanosvg)
   milly_als_system_bibliothek(raylib)
-  add_subdirectory(darstellung)
+  add_subdirectory(client)
 endif()

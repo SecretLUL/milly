@@ -16,15 +16,15 @@ rem ---------------------------------------------------------------------------
 setlocal
 cd /d "%~dp0"
 
-rem Ohne Argumente: Auswahl-Menue (startet danach selbst werkzeuge\release.ps1).
+rem Ohne Argumente: Auswahl-Menue (startet danach selbst tools\release.ps1).
 rem Mit Argumenten: wie bisher direkt, damit Skripte und Agenten unveraendert funktionieren.
 if "%~1"=="" goto menue
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0werkzeuge\release.ps1" %*
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\release.ps1" %*
 set "CODE=%ERRORLEVEL%"
 goto ende
 
 :menue
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0werkzeuge\release_menue.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\release_menu.ps1"
 set "CODE=%ERRORLEVEL%"
 
 :ende

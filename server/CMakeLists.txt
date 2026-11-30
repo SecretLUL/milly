@@ -1,6 +1,6 @@
 # milly_server: der Spielkern ohne Grafik, für den Lasttest auf dem NAS (M3) und
 # später als Server für den Koop (M6). Läuft unter Windows und Linux.
-add_executable(milly_server haupt.cpp)
+add_executable(milly_server main.cpp)
 target_link_libraries(milly_server PRIVATE milly_kern)
 if(MSVC)
   target_compile_options(milly_server PRIVATE /W4 /permissive- /utf-8)

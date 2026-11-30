@@ -1,0 +1,2153 @@
+# Attachments für alle Waffen. Du kannst sie ändern, während das Spiel läuft:
+# Datei speichern, das Spiel liest sie sofort neu ein.
+#
+# Jeder Abschnitt [name] ist ein Teil. Ein neuer Abschnitt ist ein neues Teil;
+# am Programm muss dafür nichts geändert werden.
+#
+# Pflicht:  name (zum Anzeigen) und slot (wohin das Teil gehört):
+#           optik, muendung, lauf, unterlauf, magazin, munition, schaft, griff,
+#           seitenschiene, abzug, umbau_kit, kosmetik (Tarnmuster), anhaenger
+#           waffen: an welche Waffen das Teil passt (sturmgewehr, mp, schrotflinte, pistole,
+#           scharfschuetze)
+#
+# Gleiches Teil, andere Werte an einer Waffe: ein Unterabschnitt mit dem Namen der
+# Waffe, z. B. [magazin_erweitert.mp]. Dort stehen nur die Werte, die an dieser
+# Waffe anders sind (alles außer slot und waffen).
+#
+# Änderungen in Prozent (0.10 = 10 % mehr, -0.15 = 15 % weniger):
+#   schaden, feuerrate, reichweite, rueckstoss_hoch, rueckstoss_seite,
+#   streuung_huefte, streuung_ziel, zielzeit, sprint_zu_schuss, lauf_tempo,
+#   ziel_tempo, rutsch_tempo, nachladezeit, magazin, lautstaerke, muendungsfeuer,
+#   schaden_ungepanzert, schaden_gepanzert
+#
+# Feste Werte:
+#   gewicht_kg   Gewicht des Teils (darf negativ sein, wenn das Teil etwas einspart)
+#   durchschlag  so viele Meter Wand zusätzlich (z. B. 0.30 = 30 cm)
+#   zoom         Vergrößerung der Optik
+#
+# Besonderes Verhalten:
+#   optik = "rotpunkt" | "holo" | "zielfernrohr" | "waermebild"
+#   unterlauf_waffe = "granatwerfer" | "schrotflinte"   (Werte dazu in weapons.toml)
+#   schalldaempfer, laser, lampe, feuermodi = true
+#   leuchtspur = false           keine sichtbare Flugbahn
+#   zweibein_rueckstoss          Rückstoß, wenn die Waffe aufgelegt ist
+#   schnelles_nachladen          Nachladezeit bei jedem zweiten Nachladen
+#   feuerstoss_feuerrate         Feuerrate im 3er-Feuerstoß
+#   brand_schaden_pro_sekunde, brand_dauer
+#   ziehen                       relativ: Zeit für den Waffenwechsel (M4)
+#   schrot_streuung              relativ: Kegel der Schrotkugeln (M4)
+#   kugeln                       fest: Kugeln pro Schuss; der Schaden verteilt sich neu (M4)
+#   ohne_pumpe = true            die Schrotflinte schießt ohne Pumpen (M4)
+#   schnelle_patronen            so viele Patronen pro Nachladen gehen schneller
+#                                (zusammen mit schnelles_nachladen, M4)
+#   wackeln                      relativ: Wackeln im Visier (Sniper-Einschub)
+#   helm_durchschlag = true      der Schuss geht durch den Helm des Gepanzerten (Sniper-Einschub)
+#
+# Aussehen: modell (welche Form das Teil an der Waffe hat) und farbe ("#RRGGBB").
+# Das Gesamtgewicht bremst zusätzlich Zielen, Sprint-zu-Schuss und Laufen
+# (siehe [gewicht] in weapons.toml).
+
+# ============================== Optik ==============================
+
+[rotpunkt]
+name         = "Rotpunkt-Visier"
+slot         = "optik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Freies Sichtbild mit rotem Leuchtpunkt."
+modell       = "rotpunkt"
+optik        = "rotpunkt"
+gewicht_kg   = 0.12
+
+[rotpunkt.pistole]
+name         = "Mini-Rotpunkt"
+beschreibung = "Kleiner Leuchtpunkt direkt auf dem Schlitten."
+modell       = "rotpunkt_mini"
+gewicht_kg   = 0.05
+
+[rotpunkt.deagle]
+name         = "Mini-Rotpunkt"
+beschreibung = "Kompakter Leuchtpunkt auf der schweren Laufschiene."
+modell       = "rotpunkt_mini"
+gewicht_kg   = 0.06
+
+[rotpunkt.revolver]
+name         = "Mini-Rotpunkt"
+beschreibung = "Kompakter Leuchtpunkt auf der ventilierten Laufschiene."
+modell       = "rotpunkt_mini"
+gewicht_kg   = 0.06
+
+[rotpunkt.scharfschuetze]
+beschreibung = "Statt des 8x-Zielfernrohrs: freies Sichtbild für schnelle Schüsse aus der Nähe."
+zielzeit     = -0.35   # viel schneller im Visier als mit dem großen Zielfernrohr
+gewicht_kg   = -0.45   # leichter als das 8x-Zielfernrohr, das es ersetzt
+
+[holo]
+name         = "Holo-Visier"
+slot         = "optik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Kreis mit Punkt."
+modell       = "holo"
+optik        = "holo"
+gewicht_kg   = 0.20
+
+[zf_2_5x]
+name         = "Zielfernrohr 2,5x"
+slot         = "optik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Leichter Zoom für mittlere Entfernung."
+modell       = "zielfernrohr_kurz"
+optik        = "zielfernrohr"
+zoom         = 2.5
+zielzeit     = 0.10    # 10 % langsamer ins Visier
+gewicht_kg   = 0.30
+
+[zf_2_5x.deagle]
+name         = "Jagd-Visier 2,5x"
+beschreibung = "Kurzes Pistolen-Zielfernrohr für präzise Kopfschüsse auf mittlere Distanz."
+gewicht_kg   = 0.24
+
+[zf_2_5x.revolver]
+name         = "Jagd-Visier 2,5x"
+beschreibung = "Kurzes Revolver-Zielfernrohr für weite, kontrollierte Einzelschüsse."
+gewicht_kg   = 0.24
+
+[zf_2_5x.scharfschuetze]
+beschreibung = "Statt des 8x-Zielfernrohrs: wenig Zoom, schneller im Visier."
+zielzeit     = -0.25
+gewicht_kg   = -0.30
+
+[zf_4x]
+name         = "Zielfernrohr 4x"
+slot         = "optik"
+waffen       = ["sturmgewehr", "mp", "scharfschuetze", "lmg", "dmr", "sturmgewehr_leise", "deagle", "revolver", "p90", "vector", "armbrust"]
+beschreibung = "Deutlicher Zoom, zielt langsamer."
+modell       = "zielfernrohr_mittel"
+optik        = "zielfernrohr"
+zoom         = 4.0
+zielzeit     = 0.18
+gewicht_kg   = 0.40
+
+[zf_4x.deagle]
+name         = "Jagd-Zielfernrohr 4x"
+beschreibung = "Starkes Pistolen-Zielfernrohr für weite Kopfschüsse."
+gewicht_kg   = 0.32
+
+[zf_4x.revolver]
+name         = "Jagd-Zielfernrohr 4x"
+beschreibung = "Starkes Revolver-Zielfernrohr für präzise Fern-Treffer."
+gewicht_kg   = 0.32
+
+[zf_4x.scharfschuetze]
+beschreibung = "Statt des 8x-Zielfernrohrs: mittlerer Zoom, schneller im Visier."
+zielzeit     = -0.15
+gewicht_kg   = -0.20
+
+[zf_8x]
+name         = "Zielfernrohr 8x"
+slot         = "optik"
+waffen       = ["sturmgewehr", "dmr"]
+beschreibung = "Starker Zoom für weite Schüsse, zielt viel langsamer."
+modell       = "zielfernrohr_lang"
+optik        = "zielfernrohr"
+zoom         = 8.0
+zielzeit     = 0.30
+gewicht_kg   = 0.60
+
+[waermebild]
+name         = "Wärmebild-Optik"
+slot         = "optik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Graues Bild, Gegner leuchten hell. Durch Rauch ab M3."
+modell       = "waermebild"
+optik        = "waermebild"
+zoom         = 2.0
+zielzeit     = 0.25
+gewicht_kg   = 0.85
+
+[waermebild.scharfschuetze]
+beschreibung = "Statt des 8x-Zielfernrohrs: 4x Zoom, graues Bild, Gegner leuchten hell, auch im Rauch."
+zoom         = 4.0
+zielzeit     = 0.05
+gewicht_kg   = 0.25
+
+[schnellziel_visier]
+name             = "Schnellziel-Visier"
+slot             = "optik"
+waffen           = ["sturmgewehr", "mp", "schrotflinte", "scharfschuetze", "lmg", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust"]
+beschreibung     = "Ultraleichtes offenes Mikro-Visier für blitzschnelles Zielen und flinkes Seitwärtslaufen im Visier."
+modell           = "optik_mikro"
+optik            = "rotpunkt"
+zielzeit         = -0.10
+sprint_zu_schuss = -0.08
+ziel_tempo       = 0.08
+gewicht_kg       = 0.04
+
+[schnellziel_visier.scharfschuetze]
+name             = "Quickscope-Zielfernrohr 5x"
+beschreibung     = "Leichtes 5x-Kurzfernrohr fürs Quickscopen: extrem schnelle Zielzeit und flotter Anschlag, mehr Wackeln beim langen Halten."
+modell           = "zielfernrohr_quickscope"
+optik            = "zielfernrohr"
+zoom             = 5.0
+zielzeit         = -0.28
+sprint_zu_schuss = -0.16
+ziel_tempo       = 0.12
+wackeln          = 0.20
+gewicht_kg       = -0.45
+
+[schnellziel_visier.dmr]
+name             = "Scout-Quickscope 3x"
+beschreibung     = "Kompaktes 3x-Kurzfernrohr: schneller im Visier als klassische Zielfernrohre, ideal für schnelle Wechselziele."
+modell           = "zielfernrohr_quickscope"
+optik            = "zielfernrohr"
+zoom             = 3.0
+zielzeit         = -0.06
+sprint_zu_schuss = -0.06
+ziel_tempo       = 0.06
+gewicht_kg       = 0.14
+
+# ============================== Mündung ==============================
+
+[schalldaempfer]
+name           = "Schalldämpfer"
+slot           = "muendung"
+waffen         = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "dmr", "deagle", "aa12", "p90", "vector"]
+beschreibung   = "Gedämpfter Schuss, kein Mündungsfeuer. Gegner hören dich erst aus der Nähe (ca. 15 m)."
+modell         = "schalldaempfer"
+schalldaempfer = true
+lautstaerke    = -0.85   # 85 % leiser: Gegner hören den Schuss auf 15 statt 100 m
+muendungsfeuer = -1.00   # kein Mündungsfeuer
+reichweite     = -0.10
+gewicht_kg     = 0.35
+
+[schalldaempfer.pistole]
+gewicht_kg = 0.18
+
+[schalldaempfer.deagle]
+gewicht_kg = 0.28
+
+[schalldaempfer.schrotflinte]
+gewicht_kg = 0.45
+
+[schalldaempfer.aa12]
+gewicht_kg = 0.48
+
+[schalldaempfer.p90]
+gewicht_kg = 0.28
+
+[schalldaempfer.vector]
+gewicht_kg = 0.28
+
+[schalldaempfer.scharfschuetze]
+gewicht_kg = 0.55
+
+[schalldaempfer.lmg]
+gewicht_kg = 0.50
+
+[schalldaempfer.dmr]
+gewicht_kg = 0.42
+
+[muendungsbremse]
+name            = "Mündungsbremse"
+slot            = "muendung"
+waffen          = ["sturmgewehr", "mp", "schrotflinte", "scharfschuetze", "lmg", "dmr", "deagle", "revolver", "aa12", "p90", "vector"]
+beschreibung    = "Weniger Rückstoß nach oben, dafür lauter."
+modell          = "muendungsbremse"
+rueckstoss_hoch = -0.15   # 15 % weniger Rückstoß nach oben
+lautstaerke     = 0.10    # 10 % lauter
+gewicht_kg      = 0.10
+
+[muendungsbremse.deagle]
+rueckstoss_hoch = -0.20
+
+[muendungsbremse.revolver]
+rueckstoss_hoch = -0.20
+
+[muendungsbremse.aa12]
+rueckstoss_hoch = -0.18
+
+[muendungsbremse.scharfschuetze]
+rueckstoss_hoch = -0.20
+
+[muendungsbremse.lmg]
+rueckstoss_hoch = -0.18
+
+[muendungsbremse.dmr]
+rueckstoss_hoch = -0.18
+
+[kompensator]
+name             = "Kompensator"
+slot             = "muendung"
+waffen           = ["sturmgewehr", "mp", "pistole", "lmg", "dmr", "deagle", "revolver", "p90", "vector"]
+beschreibung     = "Weniger Rückstoß zur Seite, dafür lauter."
+modell           = "kompensator"
+rueckstoss_seite = -0.25
+lautstaerke      = 0.10
+gewicht_kg       = 0.10
+
+[feuerdaempfer]
+name           = "Mündungsfeuerdämpfer"
+slot           = "muendung"
+waffen         = ["sturmgewehr", "mp", "scharfschuetze", "lmg", "dmr", "p90", "vector"]
+beschreibung   = "Fast kein Mündungsfeuer: freie Sicht beim Feuern."
+modell         = "feuerdaempfer"
+muendungsfeuer = -0.90
+gewicht_kg     = 0.08
+
+[choke_eng]
+name           = "Choke eng"
+slot           = "muendung"
+waffen         = ["schrotflinte", "aa12"]
+beschreibung   = "Schrot streut enger und trifft weiter. Aus nächster Nähe schwerer zu treffen."
+modell         = "choke_eng"
+schrot_streuung = -0.35
+reichweite     = 0.30
+gewicht_kg     = 0.06
+
+[choke_weit]
+name           = "Choke weit"
+slot           = "muendung"
+waffen         = ["schrotflinte", "aa12"]
+beschreibung   = "Schrot streut breiter: aus der Nähe leichter zu treffen, weniger Reichweite."
+modell         = "choke_weit"
+schrot_streuung = 0.35
+reichweite     = -0.20
+gewicht_kg     = 0.06
+
+[duese_druck]
+name            = "Hochdruck-Düse"
+slot            = "muendung"
+waffen          = ["flammenwerfer"]
+beschreibung    = "Verengte Strahldüse für deutlich mehr Reichweite und gebündelten Flammenstrahl, zielt etwas langsamer."
+modell          = "duese_druck"
+reichweite      = 0.25
+streuung_huefte = -0.15
+zielzeit        = 0.08
+gewicht_kg      = 0.25
+
+[duese_breit]
+name              = "Breitstrahl-Fächerdüse"
+slot              = "muendung"
+waffen            = ["flammenwerfer"]
+beschreibung      = "Breite Fächerdüse für höheren Nahbereichsschaden und größere Feuerfelder, kürzere Reichweite."
+modell            = "duese_breit"
+schaden           = 0.15
+explosions_radius = 0.25
+reichweite        = -0.18
+gewicht_kg        = 0.30
+
+# ============================== Lauf ==============================
+
+[lauf_kurz]
+name             = "Kurzer Lauf"
+slot             = "lauf"
+waffen           = ["sturmgewehr", "mp", "schrotflinte", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung     = "Schneller im Visier und nach dem Sprint, aber weniger Reichweite."
+modell           = "lauf_kurz"
+zielzeit         = -0.12
+sprint_zu_schuss = -0.12
+reichweite       = -0.20
+rueckstoss_hoch  = 0.10
+gewicht_kg       = -0.25
+
+[lauf_kurz.revolver]
+name             = "Stummellauf (2,5 Zoll)"
+beschreibung     = "Sehr handlicher kurzer Revolverlauf: blitzschnell gezogen, aber mehr Rückstoß und weniger Reichweite."
+ziehen           = -0.18
+zielzeit         = -0.14
+gewicht_kg       = -0.18
+
+[lauf_kurz.armbrust]
+name             = "Kompakt-Wurfarme"
+beschreibung     = "Schmalere Wurfarme: schneller gezogen und im Visier, Bolzen fliegt etwas langsamer."
+ziehen           = -0.12
+zielzeit         = -0.14
+projektil_tempo  = -0.10
+reichweite       = 0.0
+gewicht_kg       = -0.35
+
+[lauf_kurz.sturmgewehr_leise]
+name             = "Kompakt-Dämpfer"
+beschreibung     = "Kürzerer Integralschalldämpfer: handlicher und schneller im Visier, etwas weniger Reichweite."
+zielzeit         = -0.14
+sprint_zu_schuss = -0.14
+lauf_tempo       = 0.03
+reichweite       = -0.18
+gewicht_kg       = -0.30
+
+[lauf_kurz.lmg]
+name             = "Para-Lauf (kurz)"
+beschreibung     = "Kürzerer, leichterer Lauf: spürbar handlicher und schneller im Visier, etwas weniger Reichweite."
+zielzeit         = -0.16
+sprint_zu_schuss = -0.15
+lauf_tempo       = 0.04
+gewicht_kg       = -0.90
+
+[lauf_kurz.granatwerfer]
+name             = "Kompakt-Lauf"
+beschreibung     = "Kürzerer 40-mm-Lauf: schneller gezogen und im Visier, Granate fliegt etwas langsamer."
+ziehen           = -0.15
+zielzeit         = -0.14
+projektil_tempo  = -0.12
+reichweite       = 0.0
+gewicht_kg       = -0.55
+
+[lauf_kurz.rpg]
+name             = "Kompakt-Rohr"
+beschreibung     = "Verkürztes Startrohr: schneller gezogen und im Visier, Rakete startet etwas langsamer."
+ziehen           = -0.14
+zielzeit         = -0.14
+projektil_tempo  = -0.10
+reichweite       = 0.0
+gewicht_kg       = -0.60
+
+[lauf_kurz.flammenwerfer]
+name             = "Kompakt-Brennrohr"
+beschreibung     = "Verkürztes Brennstoffrohr: schneller gezogen, mobiler und fixer im Visier, kürzere Flammenreichweite."
+ziehen           = -0.14
+zielzeit         = -0.15
+sprint_zu_schuss = -0.15
+lauf_tempo       = 0.04
+reichweite       = -0.18
+gewicht_kg       = -0.55
+
+[lauf_lang]
+name            = "Langer Lauf"
+slot            = "lauf"
+waffen          = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung    = "Mehr Reichweite und weniger Streuung, zielt langsamer."
+modell          = "lauf_lang"
+reichweite      = 0.25
+streuung_huefte = -0.10
+streuung_ziel   = -0.30
+zielzeit        = 0.08
+gewicht_kg      = 0.30
+
+[lauf_lang.pistole]
+beschreibung = "Mehr Reichweite und Genauigkeit, zielt etwas langsamer."
+gewicht_kg   = 0.10
+
+[lauf_lang.scharfschuetze]
+beschreibung = "Mehr Reichweite (voller Schaden bis 125 m), weniger Hüftstreuung, weniger Wackeln."
+wackeln      = -0.10
+gewicht_kg   = 0.50
+
+[lauf_lang.lmg]
+beschreibung = "Langer schwerer Lauf: deutlich mehr Reichweite und bessere Kontrolle, schwerer."
+gewicht_kg   = 0.65
+
+[lauf_lang.granatwerfer]
+name            = "Langrohr-Lauf"
+beschreibung    = "Längerer 40-mm-Lauf: schnellere, flachere Flugbahn für weite Schüsse."
+projektil_tempo = 0.25
+reichweite      = 0.0
+zielzeit        = 0.10
+gewicht_kg      = 0.55
+
+[lauf_lang.dmr]
+beschreibung = "Langer Präzisionslauf: deutlich mehr Reichweite und noch höhere Genauigkeit im Visier."
+reichweite   = 0.25
+gewicht_kg   = 0.40
+
+[lauf_lang.sturmgewehr_leise]
+name         = "Lang-Schalldämpfer"
+beschreibung = "Verlängerter Integralschalldämpfer: deutlich mehr Reichweite und noch ruhigeres Schussbild."
+reichweite   = 0.30
+gewicht_kg   = 0.35
+
+[lauf_lang.deagle]
+name         = "Langer Lauf (10 Zoll)"
+beschreibung = "Verlängerter Jagdlauf: mehr Reichweite und Präzision, etwas schwerer."
+gewicht_kg   = 0.25
+
+[lauf_lang.revolver]
+name         = "Langer Lauf (8 Zoll)"
+beschreibung = "Langer Match-Lauf: hohe Reichweite und sehr präzises Schussbild."
+gewicht_kg   = 0.22
+
+[lauf_lang.armbrust]
+name            = "Lang-Wurfarme"
+beschreibung    = "Breite Spannarme mit höherer Zugkraft: schnellere, flachere Bolzenflugbahn."
+projektil_tempo = 0.25
+reichweite      = 0.0
+zielzeit        = 0.10
+gewicht_kg      = 0.35
+
+[lauf_lang.rpg]
+name            = "Langrohr-Booster"
+beschreibung    = "Verlängertes Startrohr mit höherer Anfangsbeschleunigung: schnellere, flachere Raketenflugbahn."
+projektil_tempo = 0.20
+reichweite      = 0.0
+zielzeit        = 0.10
+gewicht_kg      = 0.55
+
+[lauf_lang.flammenwerfer]
+name            = "Langrohr-Brennlanze"
+beschreibung    = "Verlängertes Brennrohr mit Hitzeschutz: deutlich mehr Reichweite und gebündelter Strahl, schwerer."
+reichweite      = 0.28
+streuung_huefte = -0.15
+zielzeit        = 0.10
+gewicht_kg      = 0.50
+
+[lauf_schwer]
+name             = "Schwerer Lauf"
+slot             = "lauf"
+waffen           = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust"]
+beschreibung     = "Weniger Rückstoß in beide Richtungen, deutlich schwerer."
+modell           = "lauf_schwer"
+rueckstoss_hoch  = -0.12
+rueckstoss_seite = -0.12
+gewicht_kg       = 0.70
+
+[lauf_schwer.deagle]
+gewicht_kg       = 0.35
+rueckstoss_hoch  = -0.16
+rueckstoss_seite = -0.14
+
+[lauf_schwer.revolver]
+gewicht_kg       = 0.30
+rueckstoss_hoch  = -0.16
+rueckstoss_seite = -0.14
+
+[lauf_schwer.armbrust]
+name             = "Compound-Wurfarme"
+beschreibung     = "Umlenkrollen-System mit hohem Zuggewicht: mehr Schaden und schnellere Bolzen, aber spürbar schwerer."
+schaden          = 0.15
+projektil_tempo  = 0.18
+rueckstoss_hoch  = -0.15
+gewicht_kg       = 0.65
+
+[lauf_schwer.sturmgewehr_leise]
+name             = "Schwerer Präzisions-Dämpfer"
+beschreibung     = "Verstärkter Schalldämpfermantel: spürbar weniger Rückstoß, etwas schwerer."
+rueckstoss_hoch  = -0.15
+rueckstoss_seite = -0.15
+gewicht_kg       = 0.55
+
+[lauf_schwer.pistole]
+gewicht_kg = 0.20
+
+[lauf_schwer.scharfschuetze]
+gewicht_kg = 0.90
+
+[lauf_schwer.lmg]
+rueckstoss_hoch  = -0.16
+rueckstoss_seite = -0.16
+gewicht_kg       = 1.10
+
+[lauf_carbon]
+name             = "Carbon-Leichtlauf"
+slot             = "lauf"
+waffen           = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust"]
+beschreibung     = "Ultraleichter Carbon-Lauf für maximales Tempo und blitzschnelles Zielen, weniger Reichweite und mehr Rückstoß."
+modell           = "lauf_carbon"
+zielzeit         = -0.15
+sprint_zu_schuss = -0.14
+lauf_tempo       = 0.04
+ziel_tempo       = 0.10
+ziehen           = -0.14
+reichweite       = -0.15
+rueckstoss_hoch  = 0.15
+gewicht_kg       = -0.45
+
+[lauf_carbon.scharfschuetze]
+name             = "Carbon-Quickscope-Lauf"
+beschreibung     = "Ultraleichter gefluteter Carbon-Lauf: extrem schnelle Zielzeit und leichtfüßiges Quickscopen, etwas weniger Reichweite."
+zielzeit         = -0.16
+sprint_zu_schuss = -0.18
+lauf_tempo       = 0.05
+ziel_tempo       = 0.15
+ziehen           = -0.16
+reichweite       = -0.18
+rueckstoss_hoch  = 0.18
+wackeln          = 0.12
+gewicht_kg       = -1.05
+
+[lauf_carbon.lmg]
+name             = "Carbon-Sturmlauf"
+beschreibung     = "Ultraleichter Lauf mit massivem Gewichtsvorteil: deutlich flinker laufen und zielen, mehr Rückstoß."
+zielzeit         = -0.20
+sprint_zu_schuss = -0.18
+lauf_tempo       = 0.06
+ziel_tempo       = 0.14
+gewicht_kg       = -1.25
+
+[lauf_carbon.pistole]
+beschreibung     = "Ultraleichter Match-Carbonlauf: blitzschnell gezogen und im Visier, etwas mehr Rückstoß."
+zielzeit         = -0.15
+sprint_zu_schuss = -0.15
+ziehen           = -0.18
+gewicht_kg       = -0.12
+
+[lauf_carbon.deagle]
+beschreibung     = "Leichtbau-Carbonlaufmantel: spürbar schneller gezogen und im Visier, mehr Rückstoß."
+zielzeit         = -0.16
+ziehen           = -0.18
+gewicht_kg       = -0.30
+
+[lauf_carbon.revolver]
+beschreibung     = "Leichter Carbon-Laufmantel: blitzschnell gezogen und im Visier, mehr Rückstoß."
+zielzeit         = -0.16
+ziehen           = -0.18
+gewicht_kg       = -0.24
+
+[lauf_carbon.sturmgewehr_leise]
+name             = "Carbon-Integraldämpfer"
+beschreibung     = "Ultraleichter Carbon-Schalldämpfermantel: schneller im Visier und beim Laufen, etwas weniger Reichweite."
+gewicht_kg       = -0.45
+
+[lauf_carbon.armbrust]
+name             = "Carbon-Wurfarme"
+beschreibung     = "Ultraleichte Hochmodul-Carbon-Wurfarme: blitzschnell im Visier und sehr mobil, Bolzen minimal langsamer."
+projektil_tempo  = -0.06
+reichweite       = 0.0
+zielzeit         = -0.18
+lauf_tempo       = 0.05
+ziel_tempo       = 0.12
+gewicht_kg       = -0.55
+
+# ============================== Unterlauf ==============================
+
+[vertikalgriff]
+name            = "Vertikalgriff"
+slot            = "unterlauf"
+waffen          = ["sturmgewehr", "mp", "schrotflinte", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "aa12", "vector", "armbrust", "flammenwerfer"]
+beschreibung    = "Weniger Rückstoß nach oben."
+modell          = "vertikalgriff"
+rueckstoss_hoch = -0.12
+zielzeit        = 0.04
+gewicht_kg      = 0.10
+
+[winkelgriff]
+name         = "Winkelgriff"
+slot         = "unterlauf"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "aa12", "vector", "armbrust", "flammenwerfer"]
+beschreibung = "Schneller im Visier."
+modell       = "winkelgriff"
+zielzeit     = -0.10
+gewicht_kg   = 0.10
+
+[handstopp]
+name             = "Skelett-Handstopp"
+slot             = "unterlauf"
+waffen           = ["sturmgewehr", "mp", "schrotflinte", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "aa12", "vector", "armbrust", "flammenwerfer"]
+beschreibung     = "Ultraleichter Handstopp für aggressives Movement: schneller laufen, strafen, rutschen und zielen, etwas mehr Rückstoß."
+modell           = "handstopp"
+lauf_tempo       = 0.05
+ziel_tempo       = 0.18
+rutsch_tempo     = 0.12
+sprint_zu_schuss = -0.16
+zielzeit         = -0.10
+rueckstoss_hoch  = 0.10
+gewicht_kg       = -0.05
+
+[handstopp.scharfschuetze]
+beschreibung     = "Kompakter Chassis-Handstopp für schnelles Quickscopen, flottes Rutschen und leichtfüßige Bewegung im Visier."
+zielzeit         = -0.10
+sprint_zu_schuss = -0.16
+ziel_tempo       = 0.20
+lauf_tempo       = 0.04
+rutsch_tempo     = 0.10
+wackeln          = 0.12
+gewicht_kg       = -0.08
+
+[zweibein]
+name                = "Zweibein"
+slot                = "unterlauf"
+waffen              = ["sturmgewehr", "scharfschuetze", "lmg", "dmr", "sturmgewehr_leise", "armbrust"]
+beschreibung        = "Aufgelegt fast kein Rückstoß: geduckt zielen oder vor einer Kante zielen."
+modell              = "zweibein"
+zweibein_rueckstoss = -0.85   # aufgelegt 85 % weniger Rückstoß
+gewicht_kg          = 0.45
+
+[zweibein.scharfschuetze]
+beschreibung = "Aufgelegt fast kein Rückstoß und kaum Wackeln: geduckt zielen oder vor einer Kante zielen."
+gewicht_kg   = 0.50
+
+[zweibein.lmg]
+beschreibung        = "Aufgelegt ein Laser: geduckt oder vor einer Kante zielen für 88 % weniger Rückstoß."
+zweibein_rueckstoss = -0.88
+gewicht_kg          = 0.55
+
+[granatwerfer]
+name            = "Granatwerfer"
+slot            = "unterlauf"
+waffen          = ["sturmgewehr"]
+beschreibung    = "Zweite Waffe auf Taste X: Granate mit Flächenschaden. Verletzt auch dich."
+modell          = "granatwerfer"
+unterlauf_waffe = "granatwerfer"
+gewicht_kg      = 1.30
+
+[unterlauf_schrotflinte]
+name            = "Unterlauf-Schrotflinte"
+slot            = "unterlauf"
+waffen          = ["sturmgewehr"]
+beschreibung    = "Zweite Waffe auf Taste X: Schrotschuss für die Nähe."
+modell          = "schrotflinte"
+unterlauf_waffe = "schrotflinte"
+gewicht_kg      = 1.20
+
+# ============================== Magazin ==============================
+
+[magazin_erweitert]
+name         = "Erweitertes Magazin"
+slot         = "magazin"
+waffen       = ["sturmgewehr", "mp", "pistole", "scharfschuetze", "lmg", "dmr", "sturmgewehr_leise", "deagle", "aa12", "p90", "vector"]
+beschreibung = "45 statt 30 Schuss."
+modell       = "magazin_erweitert"
+magazin      = 0.50    # 50 % mehr Schuss
+nachladezeit = 0.08
+gewicht_kg   = 0.20
+
+[magazin_erweitert.deagle]
+beschreibung = "10 statt 7 Schuss."
+magazin      = 0.4286
+nachladezeit = 0.08
+gewicht_kg   = 0.14
+
+[magazin_erweitert.aa12]
+beschreibung = "12 statt 8 Schuss im langen Kastenmagazin."
+magazin      = 0.50
+nachladezeit = 0.12
+gewicht_kg   = 0.35
+
+[magazin_erweitert.p90]
+beschreibung = "65 statt 50 Schuss im verlängerten Obermagazin."
+magazin      = 0.30
+nachladezeit = 0.14
+gewicht_kg   = 0.25
+
+[magazin_erweitert.vector]
+beschreibung = "33 statt 25 Schuss."
+magazin      = 0.32
+nachladezeit = 0.08
+gewicht_kg   = 0.16
+
+[magazin_erweitert.dmr]
+beschreibung = "30 statt 20 Schuss."
+magazin      = 0.50
+nachladezeit = 0.10
+gewicht_kg   = 0.24
+
+[magazin_erweitert.sturmgewehr_leise]
+beschreibung = "30 statt 20 Schuss (SR-3M-Stahlmagazin)."
+magazin      = 0.50
+nachladezeit = 0.10
+gewicht_kg   = 0.22
+
+[magazin_erweitert.mp]
+beschreibung = "40 statt 30 Schuss."
+magazin      = 0.3334
+
+[magazin_erweitert.pistole]
+beschreibung = "33 statt 17 Schuss."
+magazin      = 0.9412
+gewicht_kg   = 0.08
+
+[magazin_erweitert.scharfschuetze]
+beschreibung = "10 statt 5 Schuss."
+magazin      = 1.0
+gewicht_kg   = 0.25
+
+[magazin_erweitert.lmg]
+name         = "150-Schuss-Kasten"
+beschreibung = "150 statt 100 Schuss im Gurtkasten, spürbar schwerer und längeres Nachladen."
+magazin      = 0.50
+nachladezeit = 0.18
+gewicht_kg   = 1.20
+
+[magazin_klein_lmg]
+name             = "50-Schuss-Weichtasche"
+slot             = "magazin"
+waffen           = ["lmg"]
+beschreibung     = "Kompakte 50-Schuss-Tasche: deutlich leichter, schnelleres Nachladen und Zielen."
+modell           = "gurt_klein"
+magazin          = -0.50
+nachladezeit     = -0.32
+zielzeit         = -0.10
+sprint_zu_schuss = -0.10
+lauf_tempo       = 0.04
+gewicht_kg       = -1.40
+
+[magazin_gurt_200]
+name         = "200-Schuss-Großkasten"
+slot         = "magazin"
+waffen       = ["lmg"]
+beschreibung = "200 Schuss am Stück für endloses Dauerfeuer, aber sehr schwer und träge."
+modell       = "gurt_gross"
+magazin      = 1.00
+nachladezeit = 0.35
+lauf_tempo   = -0.04
+gewicht_kg   = 2.20
+
+[magazin_trommel]
+name         = "Trommelmagazin"
+slot         = "magazin"
+waffen       = ["sturmgewehr", "mp", "pistole", "aa12", "vector"]
+beschreibung = "75 Schuss, lädt aber deutlich länger nach."
+modell       = "trommel"
+magazin      = 1.50
+nachladezeit = 0.35
+gewicht_kg   = 0.90
+
+[magazin_trommel.aa12]
+beschreibung = "20-Schuss-Trommel für pausenloses Schrot-Dauerfeuer, sehr schwer und längeres Nachladen."
+magazin      = 1.50    # 20 statt 8 Schuss
+nachladezeit = 0.35
+gewicht_kg   = 0.95
+
+[magazin_trommel.vector]
+beschreibung = "50 Schuss in der Trommel, lädt aber deutlich länger nach."
+magazin      = 1.00    # 50 statt 25 Schuss
+nachladezeit = 0.32
+gewicht_kg   = 0.70
+
+[magazin_trommel.mp]
+beschreibung = "60 Schuss, lädt aber deutlich länger nach."
+magazin      = 1.0
+
+[magazin_trommel.pistole]
+beschreibung = "50 Schuss, lädt aber deutlich länger nach."
+magazin      = 1.9412
+gewicht_kg   = 0.40
+
+[doppelmagazin]
+name                = "Doppelmagazin"
+slot                = "magazin"
+waffen              = ["sturmgewehr", "mp", "dmr", "sturmgewehr_leise", "vector"]
+beschreibung        = "Zwei Magazine nebeneinander: Jedes zweite Nachladen geht sehr schnell."
+modell              = "doppelmagazin"
+schnelles_nachladen = -0.55   # 55 % kürzer, beim 1., 3., 5. ... Nachladen
+gewicht_kg          = 0.45
+
+[roehrenverlaengerung]
+name         = "Röhrenverlängerung"
+slot         = "magazin"
+waffen       = ["schrotflinte"]
+beschreibung = "9 statt 6 Patronen."
+modell       = "roehre_lang"
+magazin      = 0.50
+gewicht_kg   = 0.25
+
+[patronenhalter]
+name                = "Patronenhalter"
+slot                = "magazin"
+waffen              = ["schrotflinte"]
+beschreibung        = "Patronen griffbereit am Gehäuse: Die ersten 4 Patronen jedes Nachladens gehen doppelt so schnell."
+modell              = "patronenhalter"
+schnelle_patronen   = 4
+schnelles_nachladen = -0.50
+gewicht_kg          = 0.12
+
+[magazin_kompakt]
+name             = "Leichtbau-Kurzmagazin"
+slot             = "magazin"
+waffen           = ["sturmgewehr", "mp", "pistole", "scharfschuetze", "dmr", "sturmgewehr_leise", "deagle", "aa12", "p90", "vector"]
+beschreibung     = "20 statt 30 Schuss im leichten Polymer-Kurzmagazin: schneller nachladen, zielen, sprinten und strafen."
+modell           = "magazin_kompakt"
+magazin          = -0.3334
+nachladezeit     = -0.22
+zielzeit         = -0.10
+sprint_zu_schuss = -0.12
+lauf_tempo       = 0.04
+ziel_tempo       = 0.12
+gewicht_kg       = -0.25
+
+[magazin_kompakt.scharfschuetze]
+beschreibung     = "3 statt 5 Schuss im ultraleichten Kurzmagazin: spürbar schneller im Visier, beim Laufen und Nachladen."
+magazin          = -0.40
+nachladezeit     = -0.25
+zielzeit         = -0.10
+sprint_zu_schuss = -0.14
+lauf_tempo       = 0.04
+ziel_tempo       = 0.12
+gewicht_kg       = -0.35
+
+[magazin_kompakt.pistole]
+beschreibung     = "12 statt 17 Schuss im kompakten Magazin: schneller nachladen, zielen und bewegen."
+magazin          = -0.2941
+gewicht_kg       = -0.10
+
+[magazin_kompakt.deagle]
+beschreibung     = "5 statt 7 Schuss im leichten Kurzmagazin: schneller nachladen, zielen und bewegen."
+magazin          = -0.2857
+gewicht_kg       = -0.14
+
+[magazin_kompakt.dmr]
+beschreibung     = "12 statt 20 Schuss im kompakten Magazin: deutlich handlicher, schneller im Visier und beim Nachladen."
+magazin          = -0.40
+gewicht_kg       = -0.25
+
+[magazin_kompakt.sturmgewehr_leise]
+beschreibung     = "12 statt 20 Schuss im kompakten Magazin: deutlich schneller im Visier, beim Laufen und Nachladen."
+magazin          = -0.40
+gewicht_kg       = -0.22
+
+[magazin_kompakt.aa12]
+beschreibung     = "5 statt 8 Schuss im leichten Kurzmagazin: spürbar mobiler, schneller im Visier und beim Nachladen."
+magazin          = -0.375
+gewicht_kg       = -0.40
+
+[magazin_kompakt.p90]
+beschreibung     = "35 statt 50 Schuss im leichten Kurzmagazin: schneller nachladen, zielen und strafen."
+magazin          = -0.30
+gewicht_kg       = -0.25
+
+[magazin_kompakt.vector]
+beschreibung     = "18 statt 25 Schuss im kurzen Leichtmagazin: blitzschnelles Nachladen, Zielen und Movement."
+magazin          = -0.28
+gewicht_kg       = -0.18
+
+[tank_erweitert]
+name         = "Hochdruck-Zusatztank"
+slot         = "magazin"
+waffen       = ["flammenwerfer"]
+beschreibung = "Zusätzliche Druckflasche am Brennrohr: 40 % mehr Brennstoff pro Ladung, etwas längeres Nachladen und schwerer."
+modell       = "tank_erweitert"
+magazin      = 0.40
+nachladezeit = 0.15
+gewicht_kg   = 0.80
+
+[tank_leicht]
+name             = "Leichtbau-Druckregler"
+slot             = "magazin"
+waffen           = ["flammenwerfer"]
+beschreibung     = "Kompakter Regler mit weniger Brennstoff: spürbar leichter, schneller nachladen, laufen und zielen."
+modell           = "tank_leicht"
+magazin          = -0.25
+nachladezeit     = -0.25
+lauf_tempo       = 0.05
+zielzeit         = -0.12
+gewicht_kg       = -0.70
+
+# ============================== Munition ==============================
+
+[hohlspitz]
+name                = "Hohlspitz-Munition"
+slot                = "munition"
+waffen              = ["sturmgewehr", "mp", "pistole", "scharfschuetze", "lmg", "dmr", "sturmgewehr_leise", "deagle", "revolver", "p90", "vector"]
+beschreibung        = "Mehr Schaden gegen Ungepanzerte, schwach gegen Panzerung, kein Durchschlag."
+modell              = "munition"
+farbe               = "#C8A23C"
+schaden_ungepanzert = 0.20
+schaden_gepanzert   = -0.30
+durchschlag         = -1.00   # hebt jeden Durchschlag auf
+
+[panzerbrechend]
+name                = "Panzerbrechende Munition"
+slot                = "munition"
+waffen              = ["sturmgewehr", "mp", "pistole", "scharfschuetze", "lmg", "dmr", "sturmgewehr_leise", "deagle", "revolver", "p90", "vector"]
+beschreibung        = "Voller Schaden gegen Panzerung, durchschlägt dünne Wände."
+modell              = "munition"
+farbe               = "#20262B"
+schaden_gepanzert   = 1.00    # gleicht die Panzerung (halber Schaden) genau aus
+schaden_ungepanzert = -0.08
+durchschlag         = 0.30    # bis 30 cm Wand
+
+[panzerbrechend.scharfschuetze]
+beschreibung = "Voller Schaden gegen Panzerung, durchschlägt Bürowände (bis 35 cm) und schießt durch den Helm: ein Kopfschuss tötet auch den Gepanzerten."
+durchschlag  = 0.20    # zusammen mit den 15 cm der Waffe: bis 35 cm Wand
+helm_durchschlag = true
+
+[brandmunition]
+name                      = "Brandmunition"
+slot                      = "munition"
+waffen                    = ["sturmgewehr", "mp", "pistole", "scharfschuetze", "lmg", "dmr", "sturmgewehr_leise", "deagle", "revolver", "p90", "vector"]
+beschreibung              = "Das Ziel brennt 3 Sekunden nach."
+modell                    = "munition"
+farbe                     = "#C8452B"
+brand_schaden_pro_sekunde = 8
+brand_dauer               = 3.0
+schaden                   = -0.10
+
+[unterschall]
+name         = "Unterschall-Munition"
+slot         = "munition"
+waffen       = ["sturmgewehr", "mp", "pistole", "scharfschuetze", "lmg", "dmr", "sturmgewehr_leise", "deagle", "revolver", "p90", "vector"]
+beschreibung = "Leiser und ohne Leuchtspur, dafür weniger Reichweite."
+modell       = "munition"
+farbe        = "#3D6FB0"
+lautstaerke  = -0.35
+leuchtspur   = false
+reichweite   = -0.20
+
+[granate_hochexplosiv]
+name              = "40-mm-HE-Splitter"
+slot              = "munition"
+waffen            = ["granatwerfer"]
+beschreibung      = "Größerer Explosionsradius und mehr Schaden, fliegt etwas langsamer."
+modell            = "munition"
+farbe             = "#D4A43A"
+schaden           = 0.15
+explosions_radius = 0.20
+projektil_tempo   = -0.12
+gewicht_kg        = 0.30
+
+[granate_brand]
+name                      = "40-mm-Brandgranate"
+slot                      = "munition"
+waffen                    = ["granatwerfer"]
+beschreibung              = "Setzt alle Gegner im Explosionsradius 4 Sekunden lang in Brand."
+modell                    = "munition"
+farbe                     = "#D8522A"
+brand_schaden_pro_sekunde = 14
+brand_dauer               = 4.0
+schaden                   = -0.20
+explosions_radius         = 0.10
+
+[granate_hochgeschwindigkeit]
+name              = "40-mm-Hochgeschwindigkeit"
+slot              = "munition"
+waffen            = ["granatwerfer"]
+beschreibung      = "Deutlich schnellere, flachere Flugbahn für weite Ziele, etwas kleinerer Radius."
+modell            = "munition"
+farbe             = "#4588C8"
+projektil_tempo   = 0.40
+explosions_radius = -0.12
+
+[granate_panzerbrechend]
+name                = "40-mm-Hohlladung"
+slot                = "munition"
+waffen              = ["granatwerfer"]
+beschreibung        = "Massiver Schaden gegen Gepanzerte, kleinerer Explosionsradius."
+modell              = "munition"
+farbe               = "#242A30"
+schaden_gepanzert   = 0.65
+schaden_ungepanzert = -0.10
+explosions_radius   = -0.20
+
+[flintenlaufgeschoss]
+name             = "Flintenlaufgeschoss"
+slot             = "munition"
+waffen           = ["schrotflinte", "aa12"]
+beschreibung     = "Eine große Kugel statt Schrot: trifft weit und genau, aus der Hüfte schwerer zu treffen."
+modell           = "munition"
+farbe            = "#7A7F86"
+kugeln           = 1       # der Schaden aller Schrotkugeln steckt in einer Kugel
+schaden          = -0.15
+reichweite       = 2.00    # dreimal so weit
+streuung_huefte  = 0.40
+
+[drachenatem]
+name                      = "Drachenatem"
+slot                      = "munition"
+waffen                    = ["schrotflinte", "aa12"]
+beschreibung              = "Brennende Schrotkugeln: Das Ziel brennt nach. Weniger Reichweite."
+modell                    = "munition"
+farbe                     = "#D8662A"
+brand_schaden_pro_sekunde = 8
+brand_dauer               = 3.0
+schaden                   = -0.10
+reichweite                = -0.30
+
+[flechette]
+name                = "Flechette"
+slot                = "munition"
+waffen              = ["schrotflinte", "aa12"]
+beschreibung        = "Stahlpfeile statt Schrot: voller Schaden gegen Panzerung, durchschlägt dünne Wände."
+modell              = "munition"
+farbe               = "#20262B"
+schaden_gepanzert   = 1.00
+schaden_ungepanzert = -0.10
+durchschlag         = 0.30
+
+[bolzen_spreng]
+name                   = "Sprengspitzen-Bolzen"
+slot                   = "munition"
+waffen                 = ["armbrust"]
+beschreibung           = "Klebt am Ziel oder an der Wand und explodiert nach 0,45 s mit starkem Flächenschaden."
+modell                 = "munition"
+farbe                  = "#D8522A"
+projektil_wirkung      = "sprengbolzen"
+explosions_radius_fest = 4.6
+projektil_zuender      = 0.45
+schaden                = 0.10
+projektil_tempo        = -0.15
+gewicht_kg             = 0.15
+
+[bolzen_blend]
+name              = "Blendbolzen"
+slot              = "munition"
+waffen            = ["armbrust"]
+beschreibung      = "Zündet beim Einschlag eine taktische Blendladung, die Gegner im Umkreis blendet."
+modell            = "munition"
+farbe             = "#E2E6EC"
+projektil_wirkung = "blendbolzen"
+schaden           = -0.35
+projektil_tempo   = -0.08
+gewicht_kg        = 0.05
+
+[bolzen_rauch]
+name              = "Rauchbolzen"
+slot              = "munition"
+waffen            = ["armbrust"]
+beschreibung      = "Erzeugt am Einschlagpunkt sofort eine dichte Rauchwolke als Deckung."
+modell            = "munition"
+farbe             = "#8C98A4"
+projektil_wirkung = "rauchbolzen"
+schaden           = -0.45
+projektil_tempo   = -0.10
+gewicht_kg        = 0.08
+
+[bolzen_panzer]
+name              = "Panzer-Jagdbolzen"
+slot              = "munition"
+waffen            = ["armbrust"]
+beschreibung      = "Gehärtete Wolframspitze: extrem stark gegen Panzerung und durchschlägt Helme."
+modell            = "munition"
+farbe             = "#242A30"
+schaden_gepanzert = 0.85
+helm_durchschlag  = true
+projektil_tempo   = 0.12
+gewicht_kg        = 0.05
+
+[rakete_tandem]
+name                = "Tandem-Hohlladung"
+slot                = "munition"
+waffen              = ["rpg"]
+beschreibung        = "Zweistufiger Panzerabwehr-Sprengkopf: enormer Schaden gegen Juggernauts und Gepanzerte, etwas kleinerer Radius."
+modell              = "munition"
+farbe               = "#242A30"
+schaden_gepanzert   = 0.70
+schaden_ungepanzert = -0.10
+explosions_radius   = -0.15
+projektil_tempo     = -0.08
+gewicht_kg          = 0.45
+
+[rakete_thermobar]
+name                      = "Thermobar-Gefechtskopf"
+slot                      = "munition"
+waffen                    = ["rpg"]
+beschreibung              = "Vergrößerter Druckwellen-Radius und anhaltender Flächenbrand beim Einschlag."
+modell                    = "munition"
+farbe                     = "#D8522A"
+explosions_radius         = 0.25
+brand_schaden_pro_sekunde = 22
+brand_dauer               = 4.5
+schaden                   = -0.15
+gewicht_kg                = 0.35
+
+[rakete_schnell]
+name              = "Hochgeschwindigkeits-Rakete"
+slot              = "munition"
+waffen            = ["rpg"]
+beschreibung      = "Leichter Booster für extrem flache, schnelle Flugbahn auf weite Distanz, etwas kleinerer Radius."
+modell            = "munition"
+farbe             = "#4588C8"
+projektil_tempo   = 0.45
+explosions_radius = -0.12
+gewicht_kg        = -0.20
+
+[treibstoff_napalm]
+name                      = "Napalm-Gel-Mischung"
+slot                      = "munition"
+waffen                    = ["flammenwerfer"]
+beschreibung              = "Zähflüssiges Napalm-Gel: starker anhaltender Brandschaden und größere Feuerfelder, etwas weniger Sofortschaden."
+modell                    = "munition"
+farbe                     = "#E8581C"
+brand_schaden_pro_sekunde = 26
+brand_dauer               = 5.0
+explosions_radius         = 0.20
+schaden                   = -0.10
+gewicht_kg                = 0.30
+
+[treibstoff_thermit]
+name              = "Thermit-Hochhitze"
+slot              = "munition"
+waffen            = ["flammenwerfer"]
+beschreibung      = "Weißglühende Thermit-Mischung: verheerend gegen Gepanzerte und Bosse, aber kürzere Reichweite und höherer Verbrauch."
+modell            = "munition"
+farbe             = "#E8C848"
+schaden           = 0.15
+schaden_gepanzert = 0.65
+reichweite        = -0.15
+magazin           = -0.15
+gewicht_kg        = 0.35
+
+[treibstoff_hochdruck]
+name         = "Hochdruck-Kerosin"
+slot         = "munition"
+waffen       = ["flammenwerfer"]
+beschreibung = "Dünnflüssiges Hochdruck-Kerosin: 35 % mehr Flammenreichweite und höhere Ausstoßrate, etwas weniger Schaden pro Stoß."
+modell       = "munition"
+farbe        = "#48A8E8"
+reichweite   = 0.35
+feuerrate    = 0.15
+schaden      = -0.12
+gewicht_kg   = -0.10
+
+# ============================== Schaft ==============================
+
+[schaft_leicht]
+name            = "Leichter Schaft"
+slot            = "schaft"
+waffen          = ["sturmgewehr", "mp", "schrotflinte", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "aa12", "p90", "vector", "armbrust", "rpg"]
+beschreibung    = "Schneller zielen und laufen, etwas mehr Rückstoß."
+modell          = "schaft_leicht"
+zielzeit        = -0.08
+lauf_tempo      = 0.03
+rueckstoss_hoch = 0.10
+gewicht_kg      = -0.20
+
+[schaft_leicht.lmg]
+name         = "Para-Schiebeschaft"
+beschreibung = "Kompakter Schiebeschaft: schneller zielen und laufen, etwas mehr Rückstoß."
+gewicht_kg   = -0.45
+
+[schaft_schwer]
+name             = "Schwerer Schaft"
+slot             = "schaft"
+waffen           = ["sturmgewehr", "mp", "schrotflinte", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "aa12", "p90", "vector", "armbrust", "rpg"]
+beschreibung     = "Weniger Rückstoß, zielt langsamer."
+modell           = "schaft_schwer"
+rueckstoss_hoch  = -0.10
+rueckstoss_seite = -0.10
+zielzeit         = 0.06
+gewicht_kg       = 0.35
+
+[schaft_schwer.scharfschuetze]
+beschreibung = "Weniger Rückstoß und weniger Wackeln, langsamer im Visier."
+wackeln      = -0.25
+
+[schaft_schwer.sturmgewehr_leise]
+name             = "VSS-Holzschaft"
+beschreibung     = "Fester Schichtholz-Daumenlochschaft im VSS-Stil: deutlich weniger Rückstoß, etwas langsamer im Visier."
+rueckstoss_hoch  = -0.14
+rueckstoss_seite = -0.14
+zielzeit         = 0.07
+gewicht_kg       = 0.30
+
+[schaft_ohne]
+name             = "Ohne Schaft"
+slot             = "schaft"
+waffen           = ["sturmgewehr", "mp", "schrotflinte", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "vector", "armbrust", "rpg"]
+beschreibung     = "Am schnellsten, aber viel mehr Rückstoß."
+modell           = "schaft_ohne"
+zielzeit         = -0.15
+sprint_zu_schuss = -0.20
+lauf_tempo       = 0.05
+rueckstoss_hoch  = 0.35
+rueckstoss_seite = 0.35
+gewicht_kg       = -0.45
+
+[schaft_ohne.scharfschuetze]
+name         = "Schaft eingeklappt"
+beschreibung = "Der Klappschaft ist eingeklappt: am schnellsten (zielen, Sprint zu Schuss, laufen), aber viel mehr Rückstoß und Wackeln."
+wackeln      = 0.60
+gewicht_kg   = -0.30
+
+[schaft_ohne.sturmgewehr_leise]
+name         = "Klappschaft eingeklappt"
+beschreibung = "Der Skelett-Klappschaft ist seitlich angeklappt: maximal handlich, aber spürbar mehr Rückstoß."
+gewicht_kg   = -0.25
+
+[schaft_sturm]
+name             = "Sturm-Skelettschaft"
+slot             = "schaft"
+waffen           = ["sturmgewehr", "mp", "schrotflinte", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "aa12", "p90", "vector", "armbrust", "rpg"]
+beschreibung     = "Eingeschobener Draht-Skelettschaft für schnelles Movement: starkes Tempo im Visier, flotteres Rutschen und Zielen, etwas mehr Rückstoß."
+modell           = "schaft_sturm"
+ziel_tempo       = 0.25
+lauf_tempo       = 0.05
+rutsch_tempo     = 0.14
+sprint_zu_schuss = -0.16
+zielzeit         = -0.11
+rueckstoss_hoch  = 0.16
+rueckstoss_seite = 0.14
+gewicht_kg       = -0.32
+
+[schaft_sturm.scharfschuetze]
+name             = "Quickscope-Skelettschaft"
+beschreibung     = "Ultraleichter Kurzschaft fürs Quickscopen: extrem schnelle Zielzeit, starkes Strafe- und Rutsch-Tempo, mehr Wackeln."
+zielzeit         = -0.12
+sprint_zu_schuss = -0.18
+ziel_tempo       = 0.22
+lauf_tempo       = 0.05
+rutsch_tempo     = 0.12
+wackeln          = 0.22
+gewicht_kg       = -0.55
+
+[schaft_sturm.lmg]
+name             = "Sturm-Schiebeschaft"
+beschreibung     = "Ultraleichter Drahtschaft: macht das M249 deutlich beweglicher beim Strafen, Laufen und Rutschen."
+lauf_tempo       = 0.06
+gewicht_kg       = -0.70
+
+[anschlagschaft]
+name             = "Anschlagschaft"
+slot             = "schaft"
+waffen           = ["pistole", "deagle", "revolver"]
+beschreibung     = "Schaft zum Anlegen: weniger Rückstoß und Streuung, langsamer gezogen und im Visier."
+modell           = "anschlagschaft"
+rueckstoss_hoch  = -0.35
+rueckstoss_seite = -0.30
+streuung_huefte  = -0.20
+ziehen           = 0.30
+zielzeit         = 0.15
+gewicht_kg       = 0.35
+
+# ============================== Griff ==============================
+
+[griffband]
+name             = "Griffband"
+slot             = "griff"
+waffen           = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung     = "Schneller schussbereit nach dem Sprint."
+modell           = "griffband"
+sprint_zu_schuss = -0.15
+gewicht_kg       = 0.02
+
+[griff_ergonomisch]
+name         = "Ergonomischer Griff"
+slot         = "griff"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Schneller im Visier."
+modell       = "griff_ergonomisch"
+zielzeit     = -0.07
+gewicht_kg   = 0.05
+
+[schnellziel_griff]
+name             = "Schnellziel-Griffband"
+slot             = "griff"
+waffen           = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung     = "Griffiges Wettkampf-Tape fürs Quickscopen: deutlich schneller im Visier, gezogen und nach dem Sprint, etwas mehr Rückstoß."
+modell           = "griff_schnellziel"
+zielzeit         = -0.15
+sprint_zu_schuss = -0.12
+ziehen           = -0.18
+rueckstoss_hoch  = 0.10
+rueckstoss_seite = 0.08
+gewicht_kg       = -0.04
+
+[schnellziel_griff.scharfschuetze]
+beschreibung     = "Wettkampf-Tape fürs Sniper-Quickscopen: blitzschnell im Visier und beim Waffenwechsel, etwas mehr Wackeln beim langen Zielen."
+zielzeit         = -0.15
+sprint_zu_schuss = -0.15
+ziehen           = -0.20
+wackeln          = 0.12
+
+# ============================== Seitenschiene ==============================
+
+[laser]
+name            = "Laser"
+slot            = "seitenschiene"
+waffen          = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung    = "Weniger Hüftstreuung. Gegner sehen den Strahl ab M3."
+modell          = "laser"
+laser           = true
+streuung_huefte = -0.30
+gewicht_kg      = 0.10
+
+[laser.pistole]
+gewicht_kg = 0.06
+
+[laser.deagle]
+gewicht_kg = 0.07
+
+[laser.revolver]
+gewicht_kg = 0.07
+
+[taschenlampe]
+name         = "Taschenlampe"
+slot         = "seitenschiene"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Leuchtet nach vorn. Blendet Gegner ab M3."
+modell       = "lampe"
+lampe        = true
+gewicht_kg   = 0.12
+
+[taschenlampe.pistole]
+gewicht_kg = 0.08
+
+[taschenlampe.deagle]
+gewicht_kg = 0.09
+
+[taschenlampe.revolver]
+gewicht_kg = 0.09
+
+[taktik_laser]
+name             = "Taktik-Laser"
+slot             = "seitenschiene"
+waffen           = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung     = "Kompakter Ziel-Laser fürs Quickscopen: extrem schnelle Zielzeit und Sprint-zu-Schuss. Gegner sehen den Strahl."
+modell           = "taktik_laser"
+laser            = true
+zielzeit         = -0.16
+sprint_zu_schuss = -0.15
+streuung_huefte  = -0.10
+gewicht_kg       = 0.06
+
+[taktik_laser.scharfschuetze]
+beschreibung     = "Präziser Quickscope-Laser: deutlich schneller im Visier, schneller schussbereit nach dem Sprint und weniger Wackeln."
+zielzeit         = -0.16
+sprint_zu_schuss = -0.18
+wackeln          = -0.25
+gewicht_kg       = 0.06
+
+[taktik_laser.pistole]
+gewicht_kg = 0.04
+
+[taktik_laser.deagle]
+gewicht_kg = 0.04
+
+[taktik_laser.revolver]
+gewicht_kg = 0.04
+
+# ============================== Abzug ==============================
+
+[match_abzug]
+name         = "Match-Abzug"
+slot         = "abzug"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "flammenwerfer"]
+beschreibung = "Etwas höhere Feuerrate."
+modell       = "abzug_match"
+feuerrate    = 0.06
+
+[match_abzug.schrotflinte]
+beschreibung = "Schneller pumpen: kürzere Pause zwischen zwei Schüssen."
+feuerrate    = 0.15
+
+[match_abzug.pistole]
+beschreibung = "Leichterer Abzug: etwas schnellere Schussfolge."
+feuerrate    = 0.10
+
+[match_abzug.scharfschuetze]
+beschreibung = "Schneller repetieren: kürzere Pause zwischen zwei Schüssen."
+feuerrate    = 0.15
+
+[match_abzug.lmg]
+beschreibung = "Schnellerer Gurttransport: höhere Feuerrate."
+feuerrate    = 0.10
+
+[match_abzug.granatwerfer]
+beschreibung = "Schnellere Trommel-Drehung: 20 % höhere Schussfolge."
+feuerrate    = 0.20
+
+[match_abzug.dmr]
+beschreibung = "Feiner Präzisionsabzug: 15 % schnellere Schussfolge im Einzelfeuer."
+feuerrate    = 0.15
+
+[match_abzug.deagle]
+beschreibung = "Feiner Match-Abzug: 12 % schnellere Schussfolge."
+feuerrate    = 0.12
+
+[match_abzug.revolver]
+beschreibung = "Polierter Single-Action-Abzug: 15 % schnellere Schussfolge."
+feuerrate    = 0.15
+
+[match_abzug.armbrust]
+beschreibung = "Leichter Sehnen-Auslöser: schnelleres Nachspannen und höhere Schussfolge."
+feuerrate    = 0.15
+nachladezeit = -0.12
+
+[match_abzug.flammenwerfer]
+name             = "Schnellzünder-Ventil"
+beschreibung     = "Direktes Hochfluss-Zündventil: 15 % höhere Ausstoßrate und schneller schussbereit nach dem Sprint."
+feuerrate        = 0.15
+sprint_zu_schuss = -0.12
+
+[feuermodus_umbau]
+name                 = "Feuermodus-Umbau"
+slot                 = "abzug"
+waffen               = ["sturmgewehr", "mp", "lmg", "sturmgewehr_leise", "aa12", "p90", "vector"]
+beschreibung         = "Taste V: Vollautomatik, 3er-Feuerstoß (schneller) oder Einzelfeuer."
+modell               = "abzug_umbau"
+feuermodi            = true
+feuerstoss_feuerrate = 0.25   # im Feuerstoß 25 % schneller als Dauerfeuer
+
+[vollautomatik_umbau]
+name         = "Vollautomatik-Umbau"
+slot         = "abzug"
+waffen       = ["pistole", "dmr"]
+beschreibung = "Taste V: Einzelfeuer oder Dauerfeuer mit sehr hoher Feuerrate. Viel Rückstoß im Dauerfeuer."
+modell       = "abzug_umbau"
+feuermodi    = true
+feuerrate    = 1.60    # Dauerfeuer: etwa 1170 Schuss pro Minute
+
+[vollautomatik_umbau.dmr]
+beschreibung    = "Taste V: Einzelfeuer oder schweres Dauerfeuer (~450 Schuss/min), spürbar mehr Rückstoß."
+feuerrate       = 0.25
+rueckstoss_hoch = 0.22
+gewicht_kg      = 0.10
+
+# ============================== Umbau-Kit ==============================
+
+[kaliber_umbau]
+name             = "Kaliber-Umbau"
+slot             = "umbau_kit"
+waffen           = ["sturmgewehr", "mp", "lmg", "dmr", "sturmgewehr_leise", "p90", "vector"]
+beschreibung     = "Schwereres Kaliber: mehr Schaden und Durchschlag, kleineres Magazin, langsamer, mehr Rückstoß."
+modell           = "kaliber"
+schaden          = 0.30
+durchschlag      = 0.15    # bis 15 cm Wand
+magazin          = -0.3334 # 20 statt 30 Schuss
+feuerrate        = -0.20
+rueckstoss_hoch  = 0.25
+rueckstoss_seite = 0.15
+lautstaerke      = 0.10
+gewicht_kg       = 0.30
+
+[kaliber_umbau.mp]
+name         = "10-mm-Umbau"
+beschreibung = "Größeres Kaliber: mehr Schaden und Durchschlag, kleineres Magazin, langsamer, mehr Rückstoß."
+
+[kaliber_umbau.lmg]
+name         = "7,62-mm-Umbau"
+beschreibung = "Schweres 7,62-mm-Kaliber: wuchtiger Schaden und starker Wanddurchschlag, 60-Schuss-Gurt, langsameres Feuer."
+schaden      = 0.35
+durchschlag  = 0.22
+magazin      = -0.40
+feuerrate    = -0.22
+gewicht_kg   = 0.80
+
+[kaliber_umbau.dmr]
+name             = "7,62x54-Präzisionsumbau"
+beschreibung     = "Schweres Scharfschützenkaliber: massiver Schaden und 30 cm Wanddurchschlag, 10-Schuss-Magazin, langsamer."
+schaden          = 0.35
+durchschlag      = 0.20
+reichweite       = 0.20
+magazin          = -0.50   # 10 statt 20 Schuss
+feuerrate        = -0.25
+rueckstoss_hoch  = 0.28
+rueckstoss_seite = 0.15
+gewicht_kg       = 0.35
+
+[kaliber_umbau.sturmgewehr_leise]
+name             = "VSS-Präzisionsumbau"
+beschreibung     = "Schwere 9x39-SP-5-Präzisionsladung: deutlich mehr Schaden, Reichweite und Durchschlag, 10-Schuss-Magazin, deutlich langsamer."
+schaden          = 0.45    # 40 -> 58 (2 Treffer pro Soldat); seit 25.11.2026, vorher 0.55 bei 31 Grundschaden
+reichweite       = 0.45
+durchschlag      = 0.15
+streuung_ziel    = -0.50
+magazin          = -0.50   # 10 statt 20 Schuss
+feuerrate        = -0.38   # 500 -> 310/min (Werkbank-Balken beginnt bei 300); vorher -0.45
+rueckstoss_hoch  = 0.30
+rueckstoss_seite = 0.10
+lautstaerke      = 0.0
+gewicht_kg       = 0.25
+
+[kaliber_umbau.p90]
+name             = "5,7-mm-Hochdruck-Umbau"
+beschreibung     = "Verschärfte Hochgeschwindigkeitsladung: mehr Schaden und Panzerdurchschlag, 35-Schuss-Magazin, etwas langsamer."
+schaden          = 0.26
+durchschlag      = 0.15
+schaden_gepanzert = 0.20
+magazin          = -0.30   # 35 statt 50 Schuss
+feuerrate        = -0.18
+rueckstoss_hoch  = 0.22
+gewicht_kg       = 0.22
+
+[kaliber_umbau.vector]
+name             = ".45-ACP-Umbau"
+beschreibung     = "Schwereres .45-ACP-Kaliber: deutlich mehr Schaden, 18-Schuss-Magazin, etwas niedrigere Feuerrate."
+schaden          = 0.36
+durchschlag      = 0.10
+magazin          = -0.28   # 18 statt 25 Schuss
+feuerrate        = -0.25   # 900 statt 1200 Schuss/min
+rueckstoss_hoch  = 0.25
+gewicht_kg       = 0.24
+
+[schnelllader_trommel]
+name                   = "Schnelllader-Ring"
+slot                   = "umbau_kit"
+waffen                 = ["granatwerfer", "revolver"]
+beschreibung           = "Lädt alle 6 Granaten in einem Zug in 2,6 s statt einzeln (kann dabei nicht mehr zwischendurch schießen)."
+modell                 = "schnelllader"
+kein_einzeln_nachladen = true
+nachladezeit           = 3.00   # 0,65 s * 4 = 2,6 s für die komplette 6er-Trommel statt 3,9 s einzeln
+gewicht_kg             = 0.35
+
+[schnelllader_trommel.revolver]
+name                   = "Speedloader (.357)"
+beschreibung           = "Lädt alle 6 Patronen in einem Zug in 1,84 s statt einzeln (kann dabei nicht zwischendurch schießen)."
+nachladezeit           = 3.00   # 0,46 s * 4 = 1,84 s für die komplette 6er-Trommel statt 2,76 s einzeln
+gewicht_kg             = 0.14
+
+[geradezug]
+name         = "Geradezug-Verschluss"
+slot         = "umbau_kit"
+waffen       = ["scharfschuetze"]
+beschreibung = "Der Verschluss wird nur zurück und vor gezogen, ohne Drehen: repetiert 40 % schneller. Etwas mehr Rückstoß."
+modell       = "geradezug"
+feuerrate    = 0.667   # 1,1 s wird zu 0,66 s von Schuss zu Schuss
+rueckstoss_hoch = 0.10
+gewicht_kg   = 0.10
+
+[halbautomatik_umbau]
+name            = "Halbautomatik-Umbau"
+slot            = "umbau_kit"
+waffen          = ["schrotflinte", "scharfschuetze"]
+beschreibung    = "Kein Pumpen mehr: schießt so schnell du klickst. Weniger Schaden pro Kugel, mehr Rückstoß."
+modell          = "halbautomatik"
+ohne_pumpe      = true
+feuerrate       = 1.30   # etwa 250 statt 109 Schuss pro Minute
+schaden         = -0.25
+rueckstoss_hoch = 0.30
+gewicht_kg      = 0.25
+
+[halbautomatik_umbau.scharfschuetze]
+beschreibung = "Kein Repetieren mehr: schießt so schnell du klickst, 10 Schuss. Weniger Schaden (ein Brusttreffer tötet keinen Soldaten mehr), mehr Rückstoß und Wackeln."
+feuerrate       = 5.00   # etwa 330 statt 55 Schuss pro Minute (so schnell wie man klickt)
+magazin         = 1.0    # 10 statt 5 Schuss
+schaden         = -0.25  # 90 statt 120
+rueckstoss_hoch = 0.30
+wackeln         = 0.30
+gewicht_kg      = 0.40
+
+[karabiner_kit]
+name             = "Karabiner-Kit"
+slot             = "umbau_kit"
+waffen           = ["pistole"]
+beschreibung     = "Die Pistole wird zum kleinen Karabiner: deutlich weniger Rückstoß, mehr Reichweite. Langsamer gezogen und im Visier."
+modell           = "karabiner_kit"
+rueckstoss_hoch  = -0.45
+rueckstoss_seite = -0.40
+reichweite       = 0.50
+streuung_ziel    = -0.30
+ziehen           = 0.60
+zielzeit         = 0.25
+gewicht_kg       = 1.20
+
+[jagd_kit]
+name             = "Jagd-Umbau-Kit"
+slot             = "umbau_kit"
+waffen           = ["deagle", "revolver"]
+beschreibung     = "Verlängerter Jagd-Laufmantel mit durchgehender Optik-Schiene: mehr Schaden, Reichweite und Kontrolle, langsamer gezogen."
+modell           = "karabiner_kit"
+schaden          = 0.15
+reichweite       = 0.45
+rueckstoss_hoch  = -0.25
+rueckstoss_seite = -0.25
+streuung_ziel    = -0.40
+ziehen           = 0.35
+zielzeit         = 0.18
+gewicht_kg       = 0.55
+
+[repetier_magazin]
+name            = "5-Bolzen-Repetiermagazin"
+slot            = "umbau_kit"
+waffen          = ["armbrust"]
+beschreibung    = "Aufsatzmagazin für 5 Bolzen in schneller Folge, dafür etwas geringerer Schaden pro Bolzen und längeres Nachladen."
+modell          = "kaliber"
+magazin         = 4.00    # 5 statt 1 Bolzen
+feuerrate       = 0.80    # 90 statt 50 Schuss/min
+nachladezeit    = 0.85    # 3,05 s für das volle 5er-Magazin
+schaden         = -0.18
+gewicht_kg      = 0.65
+
+[rpg_schnelllader]
+name            = "Schnelllade-Rohr"
+slot            = "umbau_kit"
+waffen          = ["rpg"]
+beschreibung    = "Verbesserter Einrast-Mechanismus: lädt Raketen 28 % schneller nach und zieht 15 % schneller."
+modell          = "schnelllader"
+nachladezeit    = -0.28
+ziehen          = -0.15
+gewicht_kg      = 0.40
+
+[flamme_nachbrenner]
+name            = "Nachbrenner-Zündkit"
+slot            = "umbau_kit"
+waffen          = ["flammenwerfer"]
+beschreibung    = "Doppel-Pilotzündung an der Düse: deutlich mehr Schaden und Ausstoßrate, verbraucht dafür schneller Brennstoff."
+modell          = "flamme_nachbrenner"
+schaden         = 0.22
+feuerrate       = 0.20
+rueckstoss_hoch = 0.15
+magazin         = -0.15
+gewicht_kg      = 0.45
+
+# ============================== Kosmetik ==============================
+# Nur Aussehen. Seit M4b gibt es zwei Plätze: "kosmetik" (Tarnmuster) und "anhaenger".
+# Wann ein Teil frei wird, steht in progress.toml.
+# kategorie = "taktik" | "design" | "metall" | "animiert" | "reaktiv"
+
+[tarn_oliv]
+name         = "Tarnfarbe Oliv"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Nur Aussehen."
+modell       = "tarnfarbe"
+farbe        = "#5E6B43"
+
+[tarn_sand]
+name         = "Tarnfarbe Sand"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Nur Aussehen."
+modell       = "tarnfarbe"
+farbe        = "#B79E6E"
+
+[tarn_stadt]
+name         = "Tarnfarbe Stadtgrau"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Nur Aussehen."
+modell       = "tarnfarbe"
+farbe        = "#8A8F94"
+
+[tarn_flecken]
+name         = "Flecktarn"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Grün, braun und schwarz gefleckt. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "flecken"
+farbe        = "#62704A"
+
+[tarn_tiger]
+name         = "Tigerstreifen"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Dunkle Streifen auf Oliv. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "streifen"
+farbe        = "#7A7446"
+
+[tarn_digital]
+name         = "Digital"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Kleine graue Pixel. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "pixel"
+farbe        = "#8C9196"
+
+[tarn_gold]
+name         = "Gold"
+slot         = "kosmetik"
+kategorie    = "metall"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Glänzendes Gold. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "gold"
+farbe        = "#D4A936"
+
+[tarn_diamant]
+name         = "Diamant"
+slot         = "kosmetik"
+kategorie    = "metall"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Funkelnde Diamant-Facetten. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "diamant"
+farbe        = "#CFE6F2"
+
+# --- Neue Skins: Taktik ---
+
+[tarn_arktis]
+name         = "Arktis"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Schneeweiße Wintertarnung mit kühlen grauen Splittern. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "arktis"
+farbe        = "#DCE6EE"
+
+[tarn_carbon]
+name         = "Carbon"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Fein gewebte Kohlefaser in tiefem Anthrazit. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "carbon"
+farbe        = "#23262B"
+
+[tarn_splitter]
+name         = "Urban Splitter"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Scharfe graublaue Splitter für den Häuserkampf. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "splitter"
+farbe        = "#5E6B78"
+
+[tarn_wabe]
+name         = "Wüsten-Wabe"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Sandfarbenes Sechseck-Gitter im Wüsten-Look. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "wabe"
+farbe        = "#C4A46A"
+
+[tarn_bluttiger]
+name         = "Blut-Tiger"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Tiefrote Tigerstreifen auf dunklem Stahl. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "bluttiger"
+farbe        = "#8F1D1D"
+
+[tarn_warnung]
+name         = "Industrie-Warnung"
+slot         = "kosmetik"
+kategorie    = "taktik"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Schwarz-gelbe Warnstreifen wie auf schwerem Gerät. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "warnung"
+farbe        = "#D8A320"
+
+# --- Neue Skins: Design ---
+
+[tarn_topografie]
+name         = "Topografie"
+slot         = "kosmetik"
+kategorie    = "design"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Feine Höhenlinien auf mattem Schiefergrau. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "topografie"
+farbe        = "#2C3036"
+
+[tarn_prototyp]
+name         = "Prototyp"
+slot         = "kosmetik"
+kategorie    = "design"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Sauberes Weiß-Grau mit technischen Markierungen. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "prototyp"
+farbe        = "#E6E8EB"
+
+[tarn_viper]
+name         = "Viper"
+slot         = "kosmetik"
+kategorie    = "design"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Dunkelgrüne Schlangenschuppen mit giftigem Schimmer. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "viper"
+farbe        = "#1F5C38"
+
+[tarn_marmor]
+name         = "Marmor"
+slot         = "kosmetik"
+kategorie    = "design"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Heller polierter Marmor mit feiner dunkler Äderung. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "marmor"
+farbe        = "#E8E6E0"
+
+[tarn_endzeit]
+name         = "Endzeit"
+slot         = "kosmetik"
+kategorie    = "design"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Verwitterter Rost, Abrieb und geflicktes Metall. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "endzeit"
+farbe        = "#6E5646"
+
+[tarn_splatter]
+name         = "Neon-Splatter"
+slot         = "kosmetik"
+kategorie    = "design"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Grelle Farbspritzer auf tiefschwarzem Grund. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "splatter"
+farbe        = "#1E2028"
+
+[tarn_leopard]
+name         = "Leopard"
+slot         = "kosmetik"
+kategorie    = "design"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Klassisches goldenes Leopardenmuster mit dunklen Rosetten. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "leopard"
+farbe        = "#C99A5B"
+
+[tarn_leopard_pink]
+name         = "Leopard Pink"
+slot         = "kosmetik"
+kategorie    = "design"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Pastellrosa Leopardenmuster mit knalligen pinken Rosetten. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "leopard_pink"
+farbe        = "#FFB6D1"
+
+# --- Neue Skins: Metall & Kristall ---
+
+[tarn_chrom]
+name         = "Chrom"
+slot         = "kosmetik"
+kategorie    = "metall"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Spiegelglatt poliertes Chrom mit klarem Glanz. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "chrom"
+farbe        = "#D6DCE2"
+
+[tarn_kupfer]
+name         = "Roségold"
+slot         = "kosmetik"
+kategorie    = "metall"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Warm schimmerndes Roségold und gebürstetes Kupfer. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "kupfer"
+farbe        = "#D48A6A"
+
+[tarn_damast]
+name         = "Damaststahl"
+slot         = "kosmetik"
+kategorie    = "metall"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Geschmiedete Wellenlinien in bläulichem Damaststahl. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "damast"
+farbe        = "#3C5C8E"
+
+[tarn_titan]
+name         = "Titan-Ölfilm"
+slot         = "kosmetik"
+kategorie    = "metall"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Angelassenes Titan mit schillerndem Farbverlauf. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "titan"
+farbe        = "#5A78A8"
+
+[tarn_obsidian]
+name         = "Obsidian"
+slot         = "kosmetik"
+kategorie    = "metall"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Tiefschwarzes Vulkanglas mit scharfen Kantenreflexen. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "obsidian"
+farbe        = "#1C1824"
+
+[tarn_rubin]
+name         = "Rubin"
+slot         = "kosmetik"
+kategorie    = "metall"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Leuchtend rote Edelstein-Facetten. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "rubin"
+farbe        = "#C92438"
+
+[tarn_smaragd]
+name         = "Smaragd"
+slot         = "kosmetik"
+kategorie    = "metall"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Tiefgrüne Kristall-Facetten mit kühlem Funkeln. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "smaragd"
+farbe        = "#1FA862"
+
+# --- Neue Skins: Animiert ---
+
+[tarn_magma]
+name         = "Magma"
+slot         = "kosmetik"
+kategorie    = "animiert"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Glühende Lavarisse unter dunkler Vulkankruste. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "magma"
+farbe        = "#FF5818"
+
+[tarn_plasma]
+name         = "Plasma-Welle"
+slot         = "kosmetik"
+kategorie    = "animiert"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Pulsierende blaue Energiewellen über dem Gehäuse. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "plasma"
+farbe        = "#36D4FF"
+
+[tarn_platine]
+name         = "Cyber-Platine"
+slot         = "kosmetik"
+kategorie    = "animiert"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Leuchtende Leiterbahnen mit laufenden Signalimpulsen. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "platine"
+farbe        = "#18E8C8"
+
+[tarn_blitz]
+name         = "Hochspannung"
+slot         = "kosmetik"
+kategorie    = "animiert"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Zuckende elektrische Entladungen auf dunklem Metall. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "blitz"
+farbe        = "#4CA6FF"
+
+[tarn_datenstrom]
+name         = "Datenstrom"
+slot         = "kosmetik"
+kategorie    = "animiert"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Herabfallende grüne Code-Bänder in Bewegung. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "datenstrom"
+farbe        = "#24E060"
+
+[tarn_galaxie]
+name         = "Galaxie"
+slot         = "kosmetik"
+kategorie    = "animiert"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Tiefer Sternennebel mit funkelnden Sternen. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "galaxie"
+farbe        = "#7A42E8"
+
+[tarn_quecksilber]
+name         = "Flüssig-Chrom"
+slot         = "kosmetik"
+kategorie    = "animiert"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Wogendes flüssiges Metall mit wandernden Spiegelungen. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "quecksilber"
+farbe        = "#CFD8E2"
+
+[tarn_biohazard]
+name         = "Biohazard"
+slot         = "kosmetik"
+kategorie    = "animiert"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Giftgrün blubbernde Substanz unter dunkler Hülle. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "biohazard"
+farbe        = "#6CE620"
+
+[tarn_hologramm]
+name         = "Hologramm-Glitch"
+slot         = "kosmetik"
+kategorie    = "animiert"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Flackernde Scanlinien und digitale Bildstörungen. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "hologramm"
+farbe        = "#38E8FF"
+
+[tarn_dunkle_materie]
+name         = "Dunkle Materie"
+slot         = "kosmetik"
+kategorie    = "animiert"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Kosmische Energie in Violett – Lohn für Gold und Galaxie an allen Waffen. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "dunkle_materie"
+farbe        = "#9A28FF"
+
+# --- Neue Skins: Reaktiv ---
+
+[tarn_ueberhitzt]
+name         = "Überhitzt"
+slot         = "kosmetik"
+kategorie    = "reaktiv"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Reaktiv: Glüht beim Feuern heiß auf und kühlt danach ab. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "ueberhitzt"
+farbe        = "#FF6820"
+
+[tarn_serien_energie]
+name         = "Serien-Energie"
+slot         = "kosmetik"
+kategorie    = "reaktiv"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Reaktiv: Lädt sich mit deiner Kill-Serie immer stärker auf. Nur Aussehen."
+modell       = "tarnfarbe"
+muster       = "serien_energie"
+farbe        = "#3AA8FF"
+
+[anhaenger]
+name         = "Anhänger"
+slot         = "anhaenger"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Ein kleiner goldener Anhänger am Gehäuse. Nur Aussehen."
+modell       = "anhaenger"
+farbe        = "#D4AF37"
+
+[anhaenger_marke]
+name         = "Erkennungsmarke"
+slot         = "anhaenger"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Zwei silberne Marken an einer Kette. Nur Aussehen."
+modell       = "anhaenger_marke"
+farbe        = "#C8CCD2"
+
+[anhaenger_wuerfel]
+name         = "Glückswürfel"
+slot         = "anhaenger"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Ein kleiner roter Würfel. Nur Aussehen."
+modell       = "anhaenger_wuerfel"
+farbe        = "#B8302A"
+
+[anhaenger_stern]
+name         = "Stern"
+slot         = "anhaenger"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Ein goldener Stern, der Lohn für Spielerlevel 30. Nur Aussehen."
+modell       = "anhaenger_stern"
+farbe        = "#F2C84B"
+
+# --- Trophäen-Anhänger (v9, freischaltbar durch besondere Leistungen) ---
+
+[trophaee_juggernaut_helm]
+name         = "Juggernaut-Helm"
+slot         = "anhaenger"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Trophäe: Ein Mini-Juggernaut-Vollhelm mit rotem Visier. Nur Aussehen."
+modell       = "trophaee_juggernaut_helm"
+farbe        = "#A02822"
+
+[trophaee_rotes_fass]
+name         = "Rotes Fass"
+slot         = "anhaenger"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Trophäe: Ein kleines rotes Explosivfass mit Warnring. Nur Aussehen."
+modell       = "trophaee_rotes_fass"
+farbe        = "#D43026"
+
+[trophaee_sniper_patrone]
+name         = "Sniper-Patrone"
+slot         = "anhaenger"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Trophäe: Eine polierte .338-Lapua-Scharfschützenpatrone. Nur Aussehen."
+modell       = "trophaee_sniper_patrone"
+farbe        = "#D4AF37"
+
+[trophaee_bomber_zuender]
+name         = "Bomber-Zünder"
+slot         = "anhaenger"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Trophäe: Entschärfter Sprengzünder mit blinkender LED. Nur Aussehen."
+modell       = "trophaee_bomber_zuender"
+farbe        = "#E86820"
+
+[trophaee_hardcore_schaedel]
+name         = "Hardcore-Schädel"
+slot         = "anhaenger"
+waffen       = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise", "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+beschreibung = "Trophäe: Eiserner Schädel für Veteranen des Hardcore-Modus. Nur Aussehen."
+modell       = "trophaee_hardcore_schaedel"
+farbe        = "#E2E4E8"

@@ -1,10 +1,10 @@
 // Tests für Diagnose-Anonymisierung, DiagnoseSpeicher (Rate-Limit, Rotation, Validierung)
 // und den anonymen HTTP-Endpunkt POST /api/diagnose ohne Bearer-Token.
-#include "kern/diagnose_speicher.h"
-#include "kern/konto.h"
-#include "kern/konto_api.h"
-#include "kern/netz.h"
-#include "kern/werte.h"
+#include "core/diagnose_memory.h"
+#include "core/account.h"
+#include "core/account_api.h"
+#include "core/net.h"
+#include "core/values.h"
 
 #include <doctest/doctest.h>
 
@@ -194,7 +194,7 @@ TEST_CASE("Diagnose: DiagnoseSpeicher validiert, anonymisiert ohne IP, limitiert
 TEST_CASE("Diagnose: HTTP-Endpunkt POST /api/diagnose speichert anonym ohne Bearer-Token") {
     TempOrdnerDiag tmp("http");
     std::string fehler;
-    auto w = ladeWerte(std::string(MILLY_QUELLORDNER) + "/werte", &fehler);
+    auto w = ladeWerte(std::string(MILLY_QUELLORDNER) + "/config", &fehler);
     REQUIRE_MESSAGE(w.has_value(), fehler);
     auto werte = std::make_shared<const Werte>(*w);
 

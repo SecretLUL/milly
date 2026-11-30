@@ -1,26 +1,26 @@
-# Bau-Ordner (wird von werkzeuge\bauen.bat erzeugt)
+# Bau-Ordner (wird von tools\build.bat erzeugt)
 /build/
 
 # Ausgaben von Testläufen (Screenshots, Messwerte, Aufnahmen)
-/ergebnisse/
+/output/
 
 # Heruntergeladene Rohdaten (Sound-Pakete); ins Projekt kommen nur ausgewählte Dateien
-/herunterladen/
+/downloads/
 
 # Eigene Einstellungen des Spielers
-/einstellungen.toml
+/settings.toml
 
 # Gespeicherte Bauten des Spielers (Werkbank)
-/bauten.toml
+/builds.toml
 
 # Spielstand des Spielers (M4b): Level, Freischaltungen, Aufgaben, dazu Sicherung und Zwischendateien
-/spielstand.toml
-/spielstand.*.toml
+/save.toml
+/save.*.toml
 
 # Gespeicherte Online-Sitzung (Token, nie ins Repository)
-/sitzung.toml
+/session.toml
 
-# Die Startdatei des Spielers (M5d, Schritt 17.4): entsteht beim Bauen (werkzeuge\bauen.bat kopiert sie hierher)
+# Die Startdatei des Spielers (M5d, Schritt 17.4): entsteht beim Bauen (tools\build.bat kopiert sie hierher)
 /Milly.exe
 /Milly.exe.alt
 
@@ -40,4 +40,14 @@ __pycache__/
 .env.*
 
 # Lokale NAS-/Deploy-Konfiguration (private IPs/Pfade, nie ins Repository)
-/werkzeuge/nas_lokal.psd1
+/tools/nas_local.psd1
+
+# Alter Ausgabeordner (vor der Umbenennung nach output/), bleibt lokal
+/ergebnisse/
+
+# Alte deutsche Namen der Spielerdateien (vor der Umbenennung): bleiben lokal, nie ins Repository
+/spielstand.toml
+/spielstand.*.toml
+/einstellungen.toml
+/bauten.toml
+/sitzung.toml
