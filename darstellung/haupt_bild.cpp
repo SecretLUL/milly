@@ -11,6 +11,7 @@
 #include "darstellung/rohmaus.h"
 #include "darstellung/stil.h"
 #include "darstellung/szene_extras.h"
+#include "darstellung/text.h"
 #include "darstellung/zeichner.h"
 #include "kern/bau.h"
 #include "kern/spiel.h"
@@ -227,7 +228,7 @@ void SchriftAnzeige::zeichne() {
     } else if (istSpiel && !o.testKamera) {
         const double spielzeit = static_cast<double>(welt->zustand().takt) * TAKT_DAUER;
         const int waffenAnzahl = std::max(zustand.spiel.waffenAnzahl, 1);
-        const std::string andere = welt->spiel()->waffeImPlatz((zustand.spiel.aktiveWaffe + 1) % waffenAnzahl).name;
+        const std::string andere = Tw(welt->spiel()->waffeImPlatz((zustand.spiel.aktiveWaffe + 1) % waffenAnzahl).name);
         if (auswertungOffen) {
             // M5d, Schritt 16.5: Solange die Auswertung offen ist, sind die Spiel-Anzeigen dahinter ausgeblendet;
             // das Bild der Runde wird nur abgedunkelt.

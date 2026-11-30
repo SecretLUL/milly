@@ -193,6 +193,13 @@ void Spiel::ladeSpielerKontext(int platz) {
     empSchockRest_ = sl.empSchockRest;
     seitKill_ = sl.seitKill;
     kopfSerie_ = sl.kopfSerie;
+    zielZeit_ = sl.zielZeit;
+    seitWaffenwechsel_ = sl.seitWaffenwechsel;
+    seitKlettern_ = sl.seitKlettern;
+    seitFeuerKill_ = sl.seitFeuerKill;
+    feuerKillSerie_ = sl.feuerKillSerie;
+    welleSchadenGenommen_ = sl.welleSchadenGenommen;
+    stromausfallKills_ = sl.stromausfallKills;
     feldNeuSpieler_ = sl.feldNeu;
     ksLuftschlagSpieler_ = sl.ksLuftschlag;
     ksGeschuetzSpieler_ = sl.ksGeschuetz;
@@ -294,6 +301,13 @@ void Spiel::speichereSpielerKontext(int platz) {
     sl.empSchockRest = empSchockRest_;
     sl.seitKill = seitKill_;
     sl.kopfSerie = kopfSerie_;
+    sl.zielZeit = zielZeit_;
+    sl.seitWaffenwechsel = seitWaffenwechsel_;
+    sl.seitKlettern = seitKlettern_;
+    sl.seitFeuerKill = seitFeuerKill_;
+    sl.feuerKillSerie = feuerKillSerie_;
+    sl.welleSchadenGenommen = welleSchadenGenommen_;
+    sl.stromausfallKills = stromausfallKills_;
     sl.feldNeu = feldNeuSpieler_;
     sl.ksLuftschlag = ksLuftschlagSpieler_;
     sl.ksGeschuetz = ksGeschuetzSpieler_;
@@ -677,6 +691,33 @@ void Spiel::aktualisiereKoopStatus(const std::array<Eingabe, MAX_KOOP_SPIELER>& 
             opfer.spieler.aufhebSchutzRest = std::max(opfer.spieler.aufhebSchutzRest, schutzDauer);
             helfer.spieler.aufhebSchutzRest = std::max(helfer.spieler.aufhebSchutzRest, schutzDauer);
             ++helfer.wiederbelebungen;
+            // Anti-Farming: Wer durch Friendly Fire zu Boden ging, gibt beim Aufheben keinen XP-, Medaillen- oder Feld-Bonus.
+            if (!warFriendlyFire) {
+                int mxp = werte_->medaillen.xpFuer(Medaille::Schutzengel);
+                if (z_.wellen.hardcore && werte_->hardcore.xpBonus > 0.0f && mxp > 0) {
+                    mxp = static_cast<int>(std::lround(static_cast<float>(mxp) * (1.0f + werte_->hardcore.xpBonus)));
+                }
+                helfer.anzeige.xpGesamt += mxp;
+                ++helfer.anzeige.medaillen[static_cast<std::size_t>(Medaille::Schutzengel)];
+                if (mxp > 0) helfer.anzeige.xp.push_back({XpArt::Medaille, mxp, 0.0f});
+                Auszeichnung ma;
+                ma.medaille = Medaille::Schutzengel;
+                ma.xp = mxp;
+                helfer.anzeige.auszeichnungen.push_back(ma);
+                if (helfer.anzeige.auszeichnungen.size() > 24) {
+                    helfer.anzeige.auszeichnungen.erase(helfer.anzeige.auszeichnungen.begin());
+                }
+                FortschrittsEreignis mfe;
+                mfe.art = FortschrittsEreignis::Art::Medaille;
+                mfe.medaille = Medaille::Schutzengel;
+                mfe.xp = mxp;
+                mfe.spieler = static_cast<std::int8_t>(p);
+                mfe.hardcore = z_.wellen.hardcore;
+                fortschritt_.push_back(mfe);
+                melde(EreignisArt::Medaille, helfer.spieler.ort, 1.0f, 0.07f);
+                ereignisse_.back().wert = static_cast<int>(Medaille::Schutzengel);
+                ereignisse_.back().spieler = static_cast<std::int8_t>(p);
+            }
             helfer.spieler.hebeAufAnteil = 0.0f;
             helfer.spieler.hebeAufZiel = -1;
             // Anti-Farming: Wer durch Friendly Fire zu Boden ging, gibt beim Aufheben keinen XP- oder Feld-Bonus.

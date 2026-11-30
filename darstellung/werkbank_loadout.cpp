@@ -65,7 +65,7 @@ std::string kurzeTeileListe(const Werte& werte, const Bau& bau, WaffenKlasse kla
         if (istKosmetik(a->slot)) continue;
         if (gezeigt < 3) {
             if (!out.empty()) out += " · ";
-            out += a->name;
+            out += Tw(a->name);
             ++gezeigt;
         } else {
             ++rest;
@@ -152,7 +152,7 @@ void zeichneWaffenKarte(WerkbankKontext& ctx, ImVec2 pos, ImVec2 gr, int platz, 
     const float rechtsX = pos.x + pad + silB + std::round(14.0f * m);
     const float rechtsB = std::max(80.0f * m, ende.x - pad - rechtsX);
 
-    const std::string name = ctx.werte.grundwaffe(waffe).name;
+    const std::string name = Tw(ctx.werte.grundwaffe(waffe).name);
     std::string titel = name;
     if (!gesperrtDurchPerk && ctx.fortschritt && ctx.werte.fortschritt.geladen) {
         const LevelStand wl = waffenLevel(ctx.werte.fortschritt, ctx.fortschritt->waffe(waffe).xp);
@@ -203,7 +203,6 @@ void zeichneWaffenKarte(WerkbankKontext& ctx, ImVec2 pos, ImVec2 gr, int platz, 
         ctx.ansicht.zoom = 1.0f;
         ctx.seite = WerkbankSeite::Umbau;
         ctx.popoverOffen = false;
-        ctx.alleWerteOffen = false;
     }
     ctx.merkeOrt(platz == 0 ? "primaer_umbauen" : (platz == 1 ? "pistole_umbauen" : "spezial_umbauen"));
 
@@ -407,12 +406,12 @@ void zeichneWerkbankLoadout(WerkbankKontext& ctx) {
             if (ImGui::IsItemHovered()) {
                 const Loadout& l = (i == ctx.aktiverLoadoutTab) ? ctx.loadout : ctx.speicher.platz[idx];
                 std::string tip = Tf("werkbank.speicherplatz_tip", "Platz {0}: {1} ({2} Teile), {3} ({4} Teile)",
-                                     {std::to_string(i + 1), ctx.werte.grundwaffe(l.primaer).name,
+                                     {std::to_string(i + 1), Tw(ctx.werte.grundwaffe(l.primaer).name),
                                       std::to_string(static_cast<int>(teileVon(ctx.werte, l.bauVon(l.primaer), l.primaer).size())),
-                                      ctx.werte.grundwaffe(l.sekundaer).name,
+                                      Tw(ctx.werte.grundwaffe(l.sekundaer).name),
                                       std::to_string(static_cast<int>(teileVon(ctx.werte, l.bauVon(l.sekundaer), l.sekundaer).size()))});
                 if (anzahlWaffenPlaetze(l, ctx.werte) >= 3) {
-                    tip += ", " + ctx.werte.grundwaffe(l.spezial).name + " (" +
+                    tip += ", " + Tw(ctx.werte.grundwaffe(l.spezial).name) + " (" +
                            std::to_string(static_cast<int>(teileVon(ctx.werte, l.bauVon(l.spezial), l.spezial).size())) + " Teile)";
                 }
                 ImGui::SetTooltip("%s", tip.c_str());
@@ -804,8 +803,8 @@ void zeichneWerkbankLoadout(WerkbankKontext& ctx) {
                 const float rechtsRand = kb.x - 36.0f * m;
                 const float textB = std::max(60.0f * m, rechtsRand - textX);
                 static const char* const PLATZ_GROSS[PERK_PLAETZE] = {"TEMPO", "AUSRÜSTUNG", "ÜBERLEBEN"};
-                std::string kopf = std::to_string(i + 1) + " · " + PLATZ_GROSS[i];
-                if (aktivPerk) kopf += " — " + aktivPerk->name;
+                std::string kopf = std::to_string(i + 1) + " · " + Tw(PLATZ_GROSS[i]);
+                if (aktivPerk) kopf += " — " + Tw(aktivPerk->name);
                 else kopf += std::string(" — ") + T("werkbank.perk_frei_platz", "Kein Perk gewählt");
 
                 float tG = 0.96f * s.schrift;
@@ -818,9 +817,9 @@ void zeichneWerkbankLoadout(WerkbankKontext& ctx) {
                 std::string effekt;
                 if (!platzOffen) {
                     effekt = Tf("werkbank.perk_platz_gesperrt", "Platz „{0}“: ab Spielerlevel {1}",
-                                {perkPlatzName(i), std::to_string(ctx.werte.fortschritt.perkPlatzAbLevel[static_cast<std::size_t>(i)])});
+                                {Tw(perkPlatzName(i)), std::to_string(ctx.werte.fortschritt.perkPlatzAbLevel[static_cast<std::size_t>(i)])});
                 } else if (aktivPerk) {
-                    effekt = aktivPerk->beschreibung;
+                    effekt = Tw(aktivPerk->beschreibung);
                 } else {
                     effekt = T("werkbank.perk_tip_wechseln", "Klicken zum Wechseln");
                 }
@@ -848,7 +847,7 @@ void zeichneWerkbankLoadout(WerkbankKontext& ctx) {
                 }
 
                 if (ueber && aktivPerk) {
-                    ImGui::SetTooltip("%s\n%s", aktivPerk->name.c_str(), aktivPerk->beschreibung.c_str());
+                    ImGui::SetTooltip("%s\n%s", Tw(aktivPerk->name).c_str(), Tw(aktivPerk->beschreibung).c_str());
                 }
 
                 // Inline-Auswahl der Perks dieses Platzes, wenn aufgeklappt
@@ -900,9 +899,9 @@ void zeichneWerkbankLoadout(WerkbankKontext& ctx) {
                         const float oRechts = ob.x - (offen ? 26.0f * m : 74.0f * m);
                         pdl->PushClipRect(ImVec2(oTextX, oa.y), ImVec2(std::max(oTextX + 20.0f, oRechts), ob.y), true);
                         pdl->AddText(schriftFett(), 0.84f * s.schrift, ImVec2(oTextX, oa.y + 6.0f * m),
-                                     !offen ? stilFarbe(s.blass, 0.65f) : (aktiv ? stilFarbe(s.akzentHell) : HELL), p.name.c_str());
+                                     !offen ? stilFarbe(s.blass, 0.65f) : (aktiv ? stilFarbe(s.akzentHell) : HELL), Tw(p.name).c_str());
                         pdl->AddText(schriftNormal(), 0.72f * s.schrift, ImVec2(oTextX, oa.y + 26.0f * m),
-                                     !offen ? stilFarbe(s.blass, 0.55f) : BLASS, p.beschreibung.c_str());
+                                     !offen ? stilFarbe(s.blass, 0.55f) : BLASS, Tw(p.beschreibung).c_str());
                         pdl->PopClipRect();
 
                         if (ctx.istNeuEintrag(neuKey)) {
@@ -922,15 +921,15 @@ void zeichneWerkbankLoadout(WerkbankKontext& ctx) {
                         if (optUeber) {
                             if (!platzOffen) {
                                 ImGui::SetTooltip("%s", Tf("werkbank.perk_tip_platz", "{0}\n{1}\nPlatz „{2}“: ab Spielerlevel {3}",
-                                                           {p.name, p.beschreibung, perkPlatzName(i),
+                                                           {Tw(p.name), Tw(p.beschreibung), Tw(perkPlatzName(i)),
                                                             std::to_string(ctx.werte.fortschritt.perkPlatzAbLevel[static_cast<std::size_t>(i)])})
                                                             .c_str());
                             } else if (!offen) {
                                 ImGui::SetTooltip("%s", Tf("werkbank.perk_tip_level", "{0}\n{1}\nAb Spielerlevel {2}",
-                                                           {p.name, p.beschreibung, std::to_string(p.abSpielerlevel)})
+                                                           {Tw(p.name), Tw(p.beschreibung), std::to_string(p.abSpielerlevel)})
                                                             .c_str());
                             } else {
-                                ImGui::SetTooltip("%s\n%s", p.name.c_str(), p.beschreibung.c_str());
+                                ImGui::SetTooltip("%s\n%s", Tw(p.name).c_str(), Tw(p.beschreibung).c_str());
                             }
                         }
                     }

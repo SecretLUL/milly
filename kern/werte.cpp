@@ -243,19 +243,21 @@ void leseAusruestung(const toml::table& datei, Werte& w, std::vector<std::string
         a.pruefeUnbekannte();
     }
     {
+        static_assert(MEDAILLEN_ANZAHL == 33, "MedaillenWerte::xp Groesse pruefen");
         Abschnitt a(datei, d, "medaillen", fehler);
         w.medaillen.weitschussAb = a.zahl("weitschuss_ab", 1, 1000);
         w.medaillen.messersSchneideUnter = a.zahl("messers_schneide_unter", 1, 1000);
-        w.medaillen.xpKollateral = a.ganzzahl("xp_kollateral", 0, 100000);
-        w.medaillen.xpWeitschuss = a.ganzzahl("xp_weitschuss", 0, 100000);
-        w.medaillen.xpWandkill = a.ganzzahl("xp_wandkill", 0, 100000);
-        w.medaillen.xpKopfjaeger = a.ganzzahl("xp_kopfjaeger", 0, 100000);
-        w.medaillen.xpLautlos = a.ganzzahl("xp_lautlos", 0, 100000);
-        w.medaillen.xpFeuerwerk = a.ganzzahl("xp_feuerwerk", 0, 100000);
-        w.medaillen.xpVolltreffer = a.ganzzahl("xp_volltreffer", 0, 100000);
-        w.medaillen.xpMessersSchneide = a.ganzzahl("xp_messers_schneide", 0, 100000);
-        w.medaillen.xpInBewegung = a.ganzzahl("xp_in_bewegung", 0, 100000);
-        w.medaillen.xpDosenoeffner = a.ganzzahl("xp_dosenoeffner", 0, 100000);
+        w.medaillen.blitzschussBis = a.optZahl("blitzschuss_bis", 0.05, 10, 0.65f);
+        w.medaillen.schnellzieherBis = a.optZahl("schnellzieher_bis", 0.1, 15, 2.0f);
+        w.medaillen.entschaerftUnter = a.optZahl("entschaerft_unter", 0.5, 50, 5.0f);
+        w.medaillen.todVonObenAb = a.optZahl("tod_von_oben_ab", 0.5, 50, 3.0f);
+        w.medaillen.parkourBis = a.optZahl("parkour_bis", 0.1, 15, 2.5f);
+        w.medaillen.feuertaufeFenster = a.optZahl("feuerteufel_fenster", 0.5, 30, 4.0f);
+        w.medaillen.nachtjaegerKills = a.ganzzahl("nachtjaeger_kills", 1, 100);
+        for (int m = 0; m < MEDAILLEN_ANZAHL; ++m) {
+            const std::string schluessel = std::string("xp_") + medaillenKennung(static_cast<Medaille>(m));
+            w.medaillen.xp[static_cast<std::size_t>(m)] = a.ganzzahl(schluessel.c_str(), 0, 100000);
+        }
         a.pruefeUnbekannte();
     }
     if (datei.contains("koop")) {

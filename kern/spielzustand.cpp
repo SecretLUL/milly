@@ -16,6 +16,29 @@ const char* medaillenName(Medaille m) {
     case Medaille::MessersSchneide: return "Auf Messers Schneide";
     case Medaille::InBewegung: return "In Bewegung";
     case Medaille::Dosenoeffner: return "Dosenöffner";
+    case Medaille::LetztePatrone: return "Letzte Patrone";
+    case Medaille::EinSchussWunder: return "Ein-Schuss-Wunder";
+    case Medaille::Blitzschuss: return "Blitzschuss";
+    case Medaille::Schnellzieher: return "Schnellzieher";
+    case Medaille::Rauchgeist: return "Rauchgeist";
+    case Medaille::UnterlaufAss: return "Unterlauf-Ass";
+    case Medaille::Entschaerft: return "Entschärft";
+    case Medaille::Kettenreaktion: return "Kettenreaktion";
+    case Medaille::DurchsVisier: return "Durchs Visier";
+    case Medaille::Gegensniper: return "Gegensniper";
+    case Medaille::TankKnacker: return "Tank-Knacker";
+    case Medaille::Kurzschluss: return "Kurzschluss";
+    case Medaille::Demontiert: return "Demontiert";
+    case Medaille::TodVonOben: return "Tod von oben";
+    case Medaille::Parkour: return "Parkour-Kill";
+    case Medaille::Geblendet: return "Geblendet!";
+    case Medaille::Falle: return "Falle zugeschnappt";
+    case Medaille::Feuerteufel: return "Feuerteufel";
+    case Medaille::Unantastbar: return "Unantastbar";
+    case Medaille::Nachtjaeger: return "Nachtjäger";
+    case Medaille::RisikoSieger: return "Risiko-Sieger";
+    case Medaille::Schutzengel: return "Schutzengel";
+    case Medaille::LetzterAtemzug: return "Im letzten Atemzug";
     }
     return "?";
 }
@@ -32,8 +55,63 @@ const char* medaillenKennung(Medaille m) {
     case Medaille::MessersSchneide: return "messers_schneide";
     case Medaille::InBewegung: return "in_bewegung";
     case Medaille::Dosenoeffner: return "dosenoeffner";
+    case Medaille::LetztePatrone: return "letzte_patrone";
+    case Medaille::EinSchussWunder: return "ein_schuss_wunder";
+    case Medaille::Blitzschuss: return "blitzschuss";
+    case Medaille::Schnellzieher: return "schnellzieher";
+    case Medaille::Rauchgeist: return "rauchgeist";
+    case Medaille::UnterlaufAss: return "unterlauf_ass";
+    case Medaille::Entschaerft: return "entschaerft";
+    case Medaille::Kettenreaktion: return "kettenreaktion";
+    case Medaille::DurchsVisier: return "durchs_visier";
+    case Medaille::Gegensniper: return "gegensniper";
+    case Medaille::TankKnacker: return "tank_knacker";
+    case Medaille::Kurzschluss: return "kurzschluss";
+    case Medaille::Demontiert: return "demontiert";
+    case Medaille::TodVonOben: return "tod_von_oben";
+    case Medaille::Parkour: return "parkour";
+    case Medaille::Geblendet: return "geblendet";
+    case Medaille::Falle: return "falle";
+    case Medaille::Feuerteufel: return "feuerteufel";
+    case Medaille::Unantastbar: return "unantastbar";
+    case Medaille::Nachtjaeger: return "nachtjaeger";
+    case Medaille::RisikoSieger: return "risiko_sieger";
+    case Medaille::Schutzengel: return "schutzengel";
+    case Medaille::LetzterAtemzug: return "letzter_atemzug";
     }
     return "?";
+}
+
+MedaillenStufe medaillenStufe(Medaille m) {
+    switch (m) {
+    case Medaille::Kollateral:
+    case Medaille::Kopfjaeger:
+    case Medaille::Kettenreaktion:
+    case Medaille::TankKnacker:
+    case Medaille::Demontiert:
+    case Medaille::Unantastbar:
+    case Medaille::RisikoSieger:
+    case Medaille::LetzterAtemzug:
+        return MedaillenStufe::Gold;
+    case Medaille::Weitschuss:
+    case Medaille::Wandkill:
+    case Medaille::Lautlos:
+    case Medaille::Feuerwerk:
+    case Medaille::Volltreffer:
+    case Medaille::Dosenoeffner:
+    case Medaille::Blitzschuss:
+    case Medaille::Rauchgeist:
+    case Medaille::Entschaerft:
+    case Medaille::DurchsVisier:
+    case Medaille::Gegensniper:
+    case Medaille::Kurzschluss:
+    case Medaille::Feuerteufel:
+    case Medaille::Nachtjaeger:
+    case Medaille::Schutzengel:
+        return MedaillenStufe::Silber;
+    default:
+        return MedaillenStufe::Bronze;
+    }
 }
 
 const char* torName(int tor) {

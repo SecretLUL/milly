@@ -150,12 +150,12 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
 
         ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
         if (daten.arbeitet && !daten.statusText.empty()) {
-            ImGui::TextColored(s.warnung, "%s", daten.statusText.c_str());
+            ImGui::TextColored(s.warnung, "%s", Tw(daten.statusText).c_str());
         } else {
             const std::string& zeigeFehler = !kontoLokalFehler_.empty() ? kontoLokalFehler_ : daten.fehler;
             if (!zeigeFehler.empty()) {
                 ImGui::PushTextWrapPos(ta.x + rand + innenB);
-                ImGui::TextColored(s.schlecht, "%s", zeigeFehler.c_str());
+                ImGui::TextColored(s.schlecht, "%s", Tw(zeigeFehler).c_str());
                 ImGui::PopTextWrapPos();
             } else {
                 ImGui::PushTextWrapPos(ta.x + rand + innenB);

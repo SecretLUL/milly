@@ -161,12 +161,23 @@ struct SerienWerte {
     int xpUnaufhaltsam = 0; // je weiterem Kill ab dem sechsten
 };
 
-// Medaillen für besondere Kills (M5a): Bonus-XP (nur fürs Spielerlevel) und Grenzen.
+// Medaillen für besondere Kills (M5a + Ausbau 30.11.2026): Bonus-XP (nur fürs Spielerlevel) und Grenzen.
 struct MedaillenWerte {
     float weitschussAb = 50.0f;         // Meter
     float messersSchneideUnter = 20.0f; // Gesundheit des Spielers
-    int xpKollateral = 0, xpWeitschuss = 0, xpWandkill = 0, xpKopfjaeger = 0, xpLautlos = 0;
-    int xpFeuerwerk = 0, xpVolltreffer = 0, xpMessersSchneide = 0, xpInBewegung = 0, xpDosenoeffner = 0;
+    float blitzschussBis = 0.65f;       // Sekunden im Visier
+    float schnellzieherBis = 2.0f;      // Sekunden nach Waffenwechsel
+    float entschaerftUnter = 5.0f;      // Meter Abstand zum Bomber
+    float todVonObenAb = 3.0f;          // Meter Höhenunterschied über dem Gegner
+    float parkourBis = 2.5f;            // Sekunden nach dem Klettern
+    float feuertaufeFenster = 4.0f;     // Sekunden zwischen 2 Feuer-Kills
+    int nachtjaegerKills = 5;           // Kills während Stromausfall
+    std::array<int, 33> xp{};
+    template <typename T>
+    int xpFuer(T m) const {
+        const auto idx = static_cast<std::size_t>(m);
+        return idx < xp.size() ? xp[idx] : 0;
+    }
 };
 
 // Handgranaten: Wurf, Abprallen und Zünder (gilt für alle drei Arten).
@@ -961,11 +972,11 @@ struct FortschrittWerte {
     std::vector<int> waffenXp;            // dasselbe für das Waffenlevel
     std::array<int, WAFFEN_ANZAHL> waffeAbLevel{};   // Spielerlevel, ab dem eine Waffe frei ist
     int rauchAbLevel = 1;
-    std::array<int, TOEDLICH_ANZAHL> toedlichAbLevel{1, 4, 8, 12};
-    std::array<int, TAKTIK_ANZAHL> taktikAbLevel{1, 6, 7};
-    std::array<int, FELD_ANZAHL> feldAbLevel{1, 9, 11, 15, 19};
+    std::array<int, TOEDLICH_ANZAHL> toedlichAbLevel{1, 6, 21, 31};
+    std::array<int, TAKTIK_ANZAHL> taktikAbLevel{1, 11, 15};
+    std::array<int, FELD_ANZAHL> feldAbLevel{1, 17, 25, 38, 48};
     // Grundgerüst 29.11.2026: Killserien werden über das Spielerlevel frei (UAV, Mörser, Overdrive von Anfang an).
-    std::array<int, KILLSTREAK_ANZAHL> killstreakAbLevel{1, 1, 1, 5, 10, 13, 17, 20};
+    std::array<int, KILLSTREAK_ANZAHL> killstreakAbLevel{1, 1, 1, 9, 22, 34, 44, 55};
     std::array<int, PERK_PLAETZE> perkPlatzAbLevel{1, 1, 1};
     // Pro Waffe: Teil -> Waffenlevel. Teile, die hier fehlen, sind von Anfang an frei.
     std::array<std::vector<std::pair<std::string, int>>, WAFFEN_ANZAHL> teilAbLevel;

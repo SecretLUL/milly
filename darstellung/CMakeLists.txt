@@ -16,7 +16,7 @@ endif()
 
 # Das ganze Spiel als Bibliothek; daraus entstehen zwei Programme (M5d, Schritt 17.4):
 #   milly.exe  (bin\)    mit Konsole: Tests, Werkzeuge, Prüfungen. Name, Ort und Verhalten bleiben, wie sie waren.
-#   Milly.exe  (start\)  ohne Konsole, mit Symbol: die Startdatei des Spielers. bauen.bat kopiert sie in den Projektordner.
+#   Milly.exe  (start\)  ohne Konsole, mit Symbol: die Startdatei des Spielers. werkzeuge\bauen.bat kopiert sie in den Projektordner.
 add_library(milly_spiel STATIC
   anzeige.cpp
   auswertung_menue.cpp
@@ -92,6 +92,7 @@ add_library(milly_spiel STATIC
   werkbank_skins.cpp
   werkbank_umbau.cpp
   werkbank_wechsler.cpp
+  werkbank_werte.cpp
   zeichner.cpp)
 target_link_libraries(milly_spiel PUBLIC milly_kern milly_waffenmodell milly_imgui raylib dbghelp winhttp)
 target_include_directories(milly_spiel SYSTEM PRIVATE

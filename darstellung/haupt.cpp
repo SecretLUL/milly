@@ -165,6 +165,9 @@ int spiele(const Optionen& o) {
     if (o.testSchrift >= 0) einstellungen.schrift = o.testSchrift;
     if (o.testAkzent >= 0) einstellungen.akzent = o.testAkzent;
     einstellungen.begrenze();
+    if (o.spracheDatei.empty() && geladeneSprachDatei() != sprachDateiFuer(einstellungen.sprache)) {
+        ladeTexte(sprachDateiFuer(einstellungen.sprache));
+    }
 
     // Ein Lauf mit Testschaltern (Bilder, feste Dauer, feste Tasten ...) ist nie echtes Spielen.
     const bool testSchalter = o.testWerkbank || o.testWaffePruefbank || o.testMenue || o.testAuswertung || o.testAuswertungKoop || o.testWellenRisiko > 0 ||
@@ -831,11 +834,11 @@ int spiele(const Optionen& o) {
         einblendungen.push_back({w + ": Tarnmuster „Flecktarn“ freigeschaltet", farbeFuer(FortschrittsMeldung::Art::Tarnmuster), 0.0});
     }
     if (!fortschrittHinweis.empty()) {
-        meldung = fortschrittHinweis;
+        meldung = Tw(fortschrittHinweis);
         meldungFarbe = Color{255, 190, 110, 255};
         meldungBis = 12.0;
     } else if (sandkasten && istSpiel) {
-        meldung = "Sandkasten: alles frei, Werkbank (B) immer offen, Menü mit F4. Es wird nichts gespeichert.";
+        meldung = Tw("Sandkasten: alles frei, Werkbank (B) immer offen, Menü mit F4. Es wird nichts gespeichert.");
         meldungFarbe = Color{255, 222, 110, 255};
         meldungBis = 8.0;
     }
@@ -902,7 +905,7 @@ int spiele(const Optionen& o) {
                             spielerLevel(werte->fortschritt, fortschritt.spielerXp).level, fortschritt.spielerXp);
         } else {
             protokoll.zeile("FEHLER: Spielstand nicht gespeichert (%s): %s", anlass, fehler.c_str());
-            meldung = "Der Spielstand konnte nicht gespeichert werden:\n" + fehler;
+            meldung = Tw("Der Spielstand konnte nicht gespeichert werden:\n") + fehler;
             meldungFarbe = Color{255, 140, 130, 255};
             meldungBis = 0.0; // wird unten auf die Laufzeit gesetzt
         }
@@ -1310,7 +1313,7 @@ int spiele(const Optionen& o) {
             } else if (werkbankOffen) {
                 werkbankSchliessen = true;
             } else if (!werkbankErlaubt) {
-                meldung = "Die Werkbank geht nur vor Welle 1 und nach der Runde.";
+                meldung = Tw("Die Werkbank geht nur vor Welle 1 und nach der Runde.");
                 meldungFarbe = Color{255, 222, 110, 255};
                 meldungBis = laufzeit + 2.5;
             } else {
@@ -1405,14 +1408,14 @@ int spiele(const Optionen& o) {
                     welt->setzeWerte(werte);
                     bereinige(werkbankLoadout, *werte);
                     bereinige(spielerLoadout, *werte);
-                    meldung = "Werte neu geladen";
+                    meldung = Tw("Werte neu geladen");
                     meldungFarbe = Color{150, 255, 150, 255};
                     meldungBis = laufzeit + 2.5;
                     werteWaehrendAufnahmeGeaendert = true;
                     protokoll.zeile("Werte neu geladen (Prüfsumme %016llx)",
                                     static_cast<unsigned long long>(neu->pruefsumme));
                 } else {
-                    meldung = "Fehler in den Werte-Dateien (die alten Werte bleiben):\n" + werteFehler;
+                    meldung = Tw("Fehler in den Werte-Dateien (die alten Werte bleiben):\n") + werteFehler;
                     meldungFarbe = Color{255, 140, 130, 255};
                     meldungBis = laufzeit + 12.0;
                     protokoll.zeile("Fehler in den Werte-Dateien: %s", werteFehler.c_str());
@@ -1527,7 +1530,7 @@ int spiele(const Optionen& o) {
             case WerkbankSeite::Skins: ziel = WerkbankBuehnenModus::Skins; break;
             }
             if (ansicht.buehnenModus != ziel) setzeWerkbankBuehnenModus(ansicht, ziel, sofort);
-            aktualisiereWerkbankBuehne(ansicht, dt);
+            aktualisiereWerkbankBuehne(ansicht, dt, sofort);
         };
         auto baueWerkbankSzene = [&](const Werte& w, const Bau& b, const WerkbankAnsicht& ansicht, Szenenbild& zielBild,
                                      WaffenKlasse klasse, const Loadout* lo) {
@@ -2122,7 +2125,7 @@ int spiele(const Optionen& o) {
             if (speichereBild(zeichner, datei)) {
                 protokoll.zeile("Screenshot gespeichert: %s", datei.c_str());
                 // M5d, Schritt 16.2: statt der Zeile oben in der Mitte eine kurze Meldung unten rechts.
-                notizText = "Screenshot gespeichert";
+                notizText = Tw("Screenshot gespeichert");
                 notizStart = laufzeit;
             }
             letztesBild = Uhr::now();
@@ -2253,7 +2256,10 @@ int fuehreAus(int argc, char** argv) {
     }
     {
         std::string textFehler;
-        if (!ladeTexte(optionen->spracheDatei, &textFehler)) {
+        // Ohne --sprache gilt zuerst Englisch; spiele() lädt danach die Sprache aus den Einstellungen.
+        // Fehlt die englische Datei (unvollständiges Paket), startet das Spiel auf Deutsch statt gar nicht.
+        if (!ladeTexte(optionen->spracheDatei.empty() ? sprachDateiFuer("en") : optionen->spracheDatei, &textFehler) &&
+            !(optionen->spracheDatei.empty() && ladeTexte(sprachDateiFuer("de"), &textFehler))) {
             meldeFehler("Die Sprachdatei konnte nicht gelesen werden:\n\n" + textFehler + dateiHinweis());
             return 2;
         }

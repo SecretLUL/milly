@@ -106,6 +106,7 @@ struct Einstellungen {
 
     // Aussehen der Menüs und der Anzeige (M5d, Schritt 14).
     int schrift = 0;                  // 0 = Barlow Semi Condensed, 1 = Rajdhani, 2 = Chakra Petch (darstellung/schrift.h)
+    std::string sprache = "en";       // Sprache der Menüs und Anzeige: "en" = English (Standard), "de" = Deutsch
     int akzent = 0;                   // 0 = Bernstein, 1 = Eisblau, 2 = Signalrot (darstellung/stil.h)
 
     // Koop-Multiplayer & Online-Konto (M6)

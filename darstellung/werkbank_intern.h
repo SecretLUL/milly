@@ -3,7 +3,8 @@
 //   2. Waffen-Wechsler     (darstellung/werkbank_wechsler.cpp)
 //   3. Waffen-Umbau        (darstellung/werkbank_umbau.cpp)
 //   4. Skins & Anhänger    (darstellung/werkbank_skins.cpp)
-// Gemeinsame Steuerung, Routing, Kopfzeile und Zeichen-Bausteine stehen in darstellung/werkbank_menue.cpp.
+// Gemeinsame Steuerung, Routing, Kopfzeile und Zeichen-Bausteine stehen in darstellung/werkbank_menue.cpp,
+// die Waffenwerte-Bausteine (Balken, „Außerdem“, Werte-Liste) in darstellung/werkbank_werte.cpp.
 #pragma once
 
 #include "darstellung/menue.h"
@@ -71,8 +72,8 @@ struct WerkbankKontext {
     // Zustand für View 3 (Umbau) & View 4 (Skins & Anhänger)
     int& aktiverSlot;            // 0..SLOT_ANZAHL-1
     bool& popoverOffen;          // View 3: schwebendes Auswahl-Popover offen
-    bool& alleWerteOffen;        // View 3: schwebendes „Alle Werte“-Panel offen
-    bool& praxisAnsicht;         // View 3: Praxis-Reiter im „Alle Werte“-Panel
+    bool& alleWerteOffen;        // View 3: Details-Spalte rechts offen (Taste 1 / Knopf „Details“)
+    bool& praxisAnsicht;         // (nicht mehr benutzt; bleibt für den gespeicherten Menü-Zustand)
     bool& uiAusgeblendet;        // View 3 & 4: [H] UI ausblenden
     std::uint64_t& zufallsBauZaehler;
     int& skinKategorieFilter;    // View 4: -1 = Alle, 0..SKIN_KATEGORIE_ANZAHL-1
@@ -128,9 +129,19 @@ float zeichneWaffenHeader(WerkbankKontext& ctx);
 // Gemeinsame 3D-Kamerasteuerung (Maus ziehen = drehen/kippen, Mausrad = zoomen) innerhalb eines Bühnenbereichs.
 void verarbeiteWaffenKamera(WerkbankKontext& ctx, ImVec2 buehneMin, ImVec2 buehneMax);
 
-// Gemeinsame Detail-Statistik-Bausteine (für das aufklappbare „Alle Werte“-Panel in View 3).
-void zeichneAlleWerteBalken(WerkbankKontext& ctx, const WaffenWerte& wNackt, const WaffenWerte& wJetzt,
-                            const WaffenWerte& wDann, bool hatVorschau);
+// --- Gemeinsame Waffenwerte-Bausteine (implementiert in werkbank_werte.cpp) ---
+// Die sechs Übersichts-Balken (Wechsler & Umbau). Mit `vergleich` färbt sich der Unterschied zu diesem Bau grün
+// (besser) bzw. rot (schlechter); `mitDelta` schreibt die Änderung als Zahl dahinter. Zeichnet ab `ort` in das
+// aktuelle Fenster (legt je Zeile ein unsichtbares Element für den Erklär-Hinweis an).
+float kernBalkenBlockHoehe(const WerkbankKontext& ctx);
+void zeichneKernBalkenBlock(WerkbankKontext& ctx, ImDrawList* dl, ImVec2 ort, float breite, const WaffenWerte& gezeigt,
+                            const WaffenWerte* vergleich, bool mitDelta);
+// Zeilen „Außerdem“: was sich von `jetzt` zu `dann` ändert und in keinem Balken steckt. Liefert die Zeilenzahl.
+int zeichneWeitereAenderungen(WerkbankKontext& ctx, ImDrawList* dl, ImVec2 ort, float breite, const WaffenWerte& jetzt,
+                              const WaffenWerte& dann, int maxZeilen);
+// Alle genauen Werte als Liste (Details-Spalte in View 3); mit Vorschau als „alt → neu“ in Grün/Rot.
+void zeichneAlleWerteListe(WerkbankKontext& ctx, const WaffenWerte& wJetzt, const WaffenWerte& wDann, bool hatVorschau);
+// Praxis-Tabelle der Details-Spalte (implementiert in werkbank_menue.cpp).
 void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const WaffenWerte& wJetzt,
                           const WaffenWerte& wDann, bool hatVorschau);
 

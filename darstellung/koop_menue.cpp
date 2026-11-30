@@ -150,7 +150,7 @@ void zeichneUpdateBannerKoop(ImDrawList* d, const ImVec2& bild, float links, flo
                          ? Tf("start.update_banner_bereit", "Update bereit ({0}) – Neustart richtet es sofort ein!", {standLabel})
                          : std::string(T("start.update_banner_bereit_kurz", "Update bereit – Neustart richtet es sofort ein!"));
     } else if (hatFehler) {
-        bannerText = Tf("start.update_banner_fehler", "Update-Fehler: {0}", {upd.fehler});
+        bannerText = Tf("start.update_banner_fehler", "Update-Fehler: {0}", {Tw(upd.fehler)});
     } else {
         bannerText = !standLabel.empty()
                          ? Tf("start.update_banner_stand", "Neues Update verfügbar (Stand {0}) – jetzt direkt aktualisieren!", {standLabel})
@@ -333,10 +333,10 @@ KoopVerbindenErgebnis Menue::zeichneKoopVerbinden(Einstellungen& e, bool verbind
         zeichneStatus(d, ort, beschreibe(koopServer_.gezeigt), s.schrift);
         ImGui::Dummy(ImVec2(breite - 2.0f * rand, s.schrift * 1.25f));
     }
-    if (verbindet && !status.empty()) ImGui::TextColored(s.warnung, "%s", status.c_str());
+    if (verbindet && !status.empty()) ImGui::TextColored(s.warnung, "%s", Tw(status).c_str());
     if (!fehler.empty()) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + breite - 2.0f * rand);
-        ImGui::TextColored(s.schlecht, "%s", fehler.c_str());
+        ImGui::TextColored(s.schlecht, "%s", Tw(fehler).c_str());
         ImGui::PopTextWrapPos();
     }
     ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
@@ -474,7 +474,7 @@ KoopVerbindenErgebnis Menue::zeichneKoopVerbinden(Einstellungen& e, bool verbind
         beschriftung(T("koop.per_code", "PER RAUM-CODE BEITRETEN"));
         const float codeKnopfB = std::round(170.0f * m);
         ImGui::SetNextItemWidth(std::max(100.0f * m, innenR - codeKnopfB - abstand));
-        ImGui::InputTextWithHint("##raumcode", "z. B. K7M2", koopRaumCode_, 6, ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_CharsNoBlank);
+        ImGui::InputTextWithHint("##raumcode", Tw("z. B. K7M2"), koopRaumCode_, 6, ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_CharsNoBlank);
         ImGui::SameLine();
         const bool hatCode = koopRaumCode_[0] != '\0';
         ImGui::BeginDisabled(!hatCode);
@@ -628,7 +628,7 @@ KoopLobbyErgebnis Menue::zeichneKoopLobby(const KoopLobbyDaten& daten) {
     const float strichY = titelY + titelGroesse * 1.04f;
     d->AddRectFilled(ImVec2(links, strichY), ImVec2(links + 96.0f * m, strichY + std::round(4.0f * m)), stilFarbe(s.akzent));
     const std::string codeZusatz = (!lobby.raumCode.empty() && lobby.raumCode != "LOKAL")
-                                       ? ("Raum-Code: " + lobby.raumCode + (lobby.raumPrivat ? " (Privat)  ·  " : "  ·  "))
+                                       ? (std::string(Tw("Raum-Code: ")) + lobby.raumCode + (lobby.raumPrivat ? Tw(" (Privat)  ·  ") : Tw("  ·  ")))
                                        : std::string();
     const std::string unter =
         codeZusatz +
@@ -790,7 +790,7 @@ KoopLobbyErgebnis Menue::zeichneKoopLobby(const KoopLobbyDaten& daten) {
             d->AddText(s.fett, nameG, ImVec2(nx, nameY), stilFarbe(ich ? s.akzentHell : s.text), nameAnzeige.c_str());
             const int wk = std::clamp(static_cast<int>(info.primaerWaffe), 0, WAFFEN_ANZAHL - 1);
             const float subG = s.schrift * (skalaH < 0.85f ? 0.72f : 0.78f);
-            const std::string sub = daten.werte->grundwaffe(static_cast<WaffenKlasse>(wk)).name + "  ·  " +
+            const std::string sub = Tw(daten.werte->grundwaffe(static_cast<WaffenKlasse>(wk)).name) + "  ·  " +
                                     std::to_string(info.pingMs) + " ms";
             d->AddText(s.normal, subG, ImVec2(nx, zb.y - subG - (zh >= 48.0f * m ? 7.0f * m : 4.0f * m)),
                        stilFarbe(s.blass), sub.c_str());

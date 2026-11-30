@@ -653,7 +653,18 @@ std::vector<std::uint8_t> packeSnapshot(const PaketSnapshot& p) {
     w.i32(p.xpGesamt);
     w.i16(static_cast<std::int16_t>(p.serie));
     w.i16(static_cast<std::int16_t>(p.besteSerie));
-    for (int m : p.medaillen) w.i16(static_cast<std::int16_t>(m));
+    // v16: Medaillen sparsam codieren (nur > 0), spart bei 33 Medaillen Bandbreite unter der 1350-B-MTU.
+    std::uint8_t anzMedaillen = 0;
+    for (int m : p.medaillen) {
+        if (m > 0) ++anzMedaillen;
+    }
+    w.u8(anzMedaillen);
+    for (int i = 0; i < MEDAILLEN_ANZAHL; ++i) {
+        const int m = p.medaillen[static_cast<std::size_t>(i)];
+        if (m <= 0) continue;
+        w.u8(static_cast<std::uint8_t>(i));
+        w.u16(static_cast<std::uint16_t>(std::clamp(m, 0, 65535)));
+    }
     w.f(p.laengsterTreffer);
     w.f(p.schaden);
     w.i16(static_cast<std::int16_t>(std::clamp(p.wiederbelebungen, 0, 32767)));
@@ -1085,10 +1096,14 @@ bool entpackeSnapshot(const std::uint8_t* daten, std::size_t groesse, PaketSnaps
     if (!r.i32(p.kills) || !r.i32(p.kopfschuesse) || !r.i32(p.xpGesamt) || !r.i16(ser) || !r.i16(bSer)) return false;
     p.serie = ser;
     p.besteSerie = bSer;
-    for (int& m : p.medaillen) {
-        std::int16_t v = 0;
-        if (!r.i16(v)) return false;
-        m = v;
+    p.medaillen.fill(0);
+    std::uint8_t anzMedaillen = 0;
+    if (!r.u8(anzMedaillen) || anzMedaillen > MEDAILLEN_ANZAHL) return false;
+    for (std::uint8_t k = 0; k < anzMedaillen; ++k) {
+        std::uint8_t id = 0;
+        std::uint16_t v = 0;
+        if (!r.u8(id) || !r.u16(v) || id >= MEDAILLEN_ANZAHL) return false;
+        p.medaillen[id] = v;
     }
     std::int16_t eigeneRevives = 0;
     std::uint16_t ownVorl = 0, ownRett = 0, ownExpl = 0, ownSpez = 0, ownErl = 0;

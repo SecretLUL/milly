@@ -65,7 +65,7 @@ const char* hilfeText() {
            "  --test-werkbank-slot SLOT   waehlt einen Slot in der Werkbank (z. B. optik, muendung, kosmetik, anhaenger)\n"
            "  --test-werkbank-platz P     Waffen-Wechsler-Platz (primaer, sekundaer, spezial)\n"
            "  --test-werkbank-loadout     die Werkbank oeffnet im Loadout-Hauptmenue\n"
-           "  --test-werkbank-praxis      oeffnet in der Umbau-Ansicht das Panel Alle Werte\n"
+           "  --test-werkbank-praxis      oeffnet in der Umbau-Ansicht die Details-Spalte (Taste 1)\n"
            "  --test-werkbank-ui-aus      startet die Werkbank mit ausgeblendetem UI (Taste H)\n"
            "  --test-killserien-auswahl P im Loadout-Hauptmenue die Kill-Serien-Auswahl fuer Platz P (1..3) aufklappen\n"
            "  --test-werkbank-vorschau T  simuliert Maus-Vorschau fuer Teil T im gewaehlten Slot\n"
@@ -545,7 +545,7 @@ std::optional<Optionen> leseOptionen(int argc, char** argv, std::string* fehler)
             o.updateVersion = w;
         } else if (name == "--sprache") {
             if (!brauchtWert(w)) return scheitere("--sprache braucht eine Datei.");
-            o.spracheDatei = w;
+            o.spracheDatei = (std::string(w) == "de" || std::string(w) == "en") ? "assets/sprachen/" + std::string(w) + ".toml" : std::string(w);
         } else if (name == "--test-absturz") {
             o.testAbsturz = true;
         } else if (name == "--test-freeze") {

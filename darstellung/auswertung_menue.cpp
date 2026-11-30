@@ -175,6 +175,8 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
         } else {
             const float r = 25.0f * m;
             const float schritt = 2.0f * r + 46.0f * m;
+            const float zeilenHoehe = 2.0f * r + 8.0f * m;
+            const int proZeile = std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / schritt));
             const ImVec2 p = ImGui::GetCursorScreenPos();
             int n = 0;
             for (int i = 0; i < MEDAILLEN_ANZAHL; ++i) {
@@ -185,16 +187,22 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
                 const float t = seit - 0.25f - 0.12f * static_cast<float>(n);
                 const float pop = 1.0f + 0.5f * (1.0f - sanft(t / 0.2f));
                 const float deck = sanft(t / 0.1f);
-                const float mx = p.x + r + static_cast<float>(n) * schritt, my = p.y + r + 2.0f * m;
+                const int spalte = n % proZeile;
+                const int zeile = n / proZeile;
+                const float mx = p.x + r + static_cast<float>(spalte) * schritt;
+                const float my = p.y + r + 2.0f * m + static_cast<float>(zeile) * zeilenHoehe;
                 menueAbzeichen(zl, md, mx, my, r * pop, false, deck);
                 const std::string mal = "×" + std::to_string(anzahl);
                 zl->AddText(fett(), s.schrift * 1.05f, ImVec2(mx + r + 7.0f * m, my - 0.5f * s.schrift), stilFarbe(s.text, deck), mal.c_str());
                 ImGui::SetCursorScreenPos(ImVec2(mx - r, my - r));
                 ImGui::Dummy(ImVec2(schritt - 6.0f * m, 2.0f * r)); // nur eine Fläche für den Hinweis, kein Knopf
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\n%s", medaillenName(md), medaillenErklaerung(md));
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s (%s)\n%s", Tw(medaillenName(md)), medaillenStufeName(md), medaillenErklaerung(md));
+                }
                 ++n;
             }
-            ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + 2.0f * r + 8.0f * m));
+            const int zeilen = std::max(1, (n + proZeile - 1) / proZeile);
+            ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + static_cast<float>(zeilen) * zeilenHoehe));
             ImGui::Dummy(ImVec2(1.0f, 1.0f));
         }
 
@@ -427,7 +435,7 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
         for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
             const WaffenKlasse klasse = static_cast<WaffenKlasse>(k);
             if (d.nachher->waffe(klasse).xp - d.vorher->waffe(klasse).xp <= 0) continue;
-            zeile(waffenSymbolName(klasse), d.werte->grundwaffe(klasse).name, true, d.vorher->waffe(klasse).xp, d.nachher->waffe(klasse).xp);
+            zeile(waffenSymbolName(klasse), Tw(d.werte->grundwaffe(klasse).name), true, d.vorher->waffe(klasse).xp, d.nachher->waffe(klasse).xp);
         }
 
         if (!d.meldungen.empty()) {
@@ -438,7 +446,7 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
                 menueSymbol("haken", 0.8f * s.schrift, stilFarbe(s.gut));
                 ImGui::SameLine(0.0f, 8.0f * m);
                 ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + rechtsB - 30.0f * m);
-                ImGui::TextUnformatted(d.meldungen[i].c_str());
+                ImGui::TextUnformatted(Tw(d.meldungen[i]).c_str());
                 ImGui::PopTextWrapPos();
             }
             if (d.meldungen.size() > zeigen) {
@@ -467,7 +475,7 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
                                                                                 : "aufgabe";
                 menueSymbolBei(zl, symbol, p.x + 18.0f * m, y + 2.0f * m, std::round(22.0f * m), stilFarbe(s.akzent));
                 zl->PushClipRect(ImVec2(p.x + 50.0f * m, y - 2.0f * m), ImVec2(p.x + rechtsB - 12.0f * m, y + zeileH), true);
-                zl->AddText(normal(), s.schrift * 0.95f, ImVec2(p.x + 50.0f * m, y), stilFarbe(s.text), z.text.c_str());
+                zl->AddText(normal(), s.schrift * 0.95f, ImVec2(p.x + 50.0f * m, y), stilFarbe(s.text), Tw(z.text).c_str());
                 zl->PopClipRect();
                 menueBalken(zl, ImVec2(p.x + 50.0f * m, y + s.schrift + 5.0f * m), rechtsB - 68.0f * m, std::round(6.0f * m),
                             z.anteil * sanft((seit - 0.5f) / 1.0f), stilFarbe(s.akzent));

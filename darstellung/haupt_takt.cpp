@@ -411,7 +411,7 @@ void TaktSchleife::rechne() {
                             }
                         }
                     }
-                    letzteTeamStreakName = caller.empty() ? ("Spieler " + std::to_string(ev.spieler + 1)) : caller;
+                    letzteTeamStreakName = caller.empty() ? (Tw("Spieler ") + std::to_string(ev.spieler + 1)) : caller;
                 } else if (koopImSpiel && ev.art == EreignisArt::FriendlyFireTreffer && ev.spieler == eigenerHudPlatz) {
                     letzteFfZeit = taktZeit;
                     letzteFfOpfer = (ev.wert & 32) != 0;
@@ -429,7 +429,7 @@ void TaktSchleife::rechne() {
                             }
                         }
                     }
-                    letzteFfName = andererName.empty() ? ("Spieler " + std::to_string(andererPlatz + 1)) : andererName;
+                    letzteFfName = andererName.empty() ? (Tw("Spieler ") + std::to_string(andererPlatz + 1)) : andererName;
                 }
             }
         }
@@ -445,7 +445,7 @@ void TaktSchleife::rechne() {
             for (const FortschrittsEreignis& fe : welt->spiel()->fortschrittsEreignisse()) {
                 for (const FortschrittsMeldung& m : bucheEreignis(fortschritt, *werte, fe)) {
                     rundenMeldungen.push_back(m.text);
-                    einblendungen.push_back({m.text, farbeFuer(m.art), laufzeit});
+                    einblendungen.push_back({Tw(m.text), farbeFuer(m.art), laufzeit});
                     protokoll.zeile("Fortschritt (Takt %llu): %s", static_cast<unsigned long long>(welt->zustand().takt),
                                     m.text.c_str());
                     if (tonAn) {

@@ -347,6 +347,117 @@ std::vector<Kennzahl> kennzahlen(const WaffenWerte& w) {
     return k;
 }
 
+std::array<KernBalken, KERNBALKEN_ANZAHL> kernBalken(const WaffenWerte& w) {
+    // x / (x + halb): steigt immer weiter, erreicht 1 aber nie. `halb` ist der Wert, bei dem der Balken halb voll ist.
+    auto saettigung = [](float x, float halb) { return x <= 0.0f ? 0.0f : x / (x + halb); };
+    auto norm = [](float x, float von, float bis) { return std::clamp((x - von) / (bis - von), 0.0f, 1.0f); };
+
+    std::array<KernBalken, KERNBALKEN_ANZAHL> b{};
+    const int kugeln = std::max(w.kugeln, 1);
+    const float schaden = w.schaden * static_cast<float>(kugeln);
+    b[0] = {KernBalkenArt::Schaden, saettigung(schaden, 70.0f), schaden, kugeln, false};
+    b[1] = {KernBalkenArt::Feuerrate, saettigung(w.feuerrate, 500.0f), w.feuerrate, 1, false};
+    // Projektilwaffen (M32 GL, Armbrust, RPG-7) haben keinen Schadensabfall: Ihre „Reichweite“ ist das Flugtempo.
+    if (w.projektil) b[2] = {KernBalkenArt::Reichweite, saettigung(w.projektilTempo, 70.0f), w.projektilTempo, 1, true};
+    else b[2] = {KernBalkenArt::Reichweite, saettigung(w.reichweiteVoll, 35.0f), w.reichweiteVoll, 1, false};
+
+    // Kontrolle: alles, was den Schuss vom Ziel wegträgt (Rückstoß, Streuung, Wackeln). Weniger ist besser.
+    const float unruhe = w.rueckstossHoch + 0.7f * w.rueckstossSeite + 0.35f * w.streuungHuefte + w.streuungZiel +
+                         0.8f * w.wackeln + 0.1f * w.schrotStreuung;
+    const float kontrolle = 1.0f / (1.0f + std::max(unruhe, 0.0f) / 4.9f);
+    b[3] = {KernBalkenArt::Kontrolle, kontrolle, 100.0f * kontrolle, 1, false};
+
+    // Mobilität: wie schnell du dich mit der Waffe bewegst (Laufen, im Visier, Rutschen).
+    const float mobilitaet = std::clamp(0.60f * norm(w.laufTempoFaktor, 0.70f, 1.20f) + 0.25f * norm(w.zielTempoFaktor, 0.6f, 1.4f) +
+                                            0.15f * norm(w.rutschTempoFaktor, 0.6f, 1.4f),
+                                        0.03f, 1.0f);
+    b[4] = {KernBalkenArt::Mobilitaet, mobilitaet, 100.0f * mobilitaet, 1, false};
+
+    // Handhabung: wie schnell die Waffe schussbereit ist (Zielen, Sprint zu Schuss, Ziehen, Nachladen).
+    // Einzelnachladen zählt als vier Patronen, damit ein größeres Röhrenmagazin die Wertung nicht verschlechtert.
+    const float nachladen = w.einzelnNachladen ? 4.0f * w.nachladezeit : w.nachladezeit;
+    const float handhabung = std::clamp(1.0f - (0.40f * norm(w.zielzeit, 0.08f, 0.60f) + 0.20f * norm(w.sprintZuSchuss, 0.06f, 0.50f) +
+                                                0.15f * norm(w.ziehen, 0.25f, 1.0f) + 0.25f * norm(nachladen, 1.0f, 5.5f)),
+                                        0.03f, 1.0f);
+    b[5] = {KernBalkenArt::Handhabung, handhabung, 100.0f * handhabung, 1, false};
+    return b;
+}
+
+std::vector<WeitereAenderung> weitereAenderungen(const WaffenWerte& v, const WaffenWerte& n) {
+    std::vector<WeitereAenderung> liste;
+    auto zahl = [&liste](const char* kennung, float vorher, float nachher, const char* einheit, int stellen, int richtung) {
+        // richtung: +1 höher ist besser, -1 niedriger ist besser, 0 weder noch.
+        const float schwelle = 0.5f * std::pow(10.0f, -static_cast<float>(stellen));
+        if (std::fabs(nachher - vorher) < schwelle) return;
+        liste.push_back({kennung, false, vorher, nachher, einheit, stellen, nachher > vorher ? richtung : -richtung});
+    };
+    auto schalter = [&liste](const char* kennung, bool vorher, bool nachher, int wertungWennDa = 1) {
+        if (vorher == nachher) return;
+        liste.push_back({kennung, true, vorher ? 1.0f : 0.0f, nachher ? 1.0f : 0.0f, "", 0, nachher ? wertungWennDa : -wertungWennDa});
+    };
+    auto zoomVon = [](const WaffenWerte& w) { return w.zoom > 0.0f ? w.zoom : 1.0f / std::max(w.zielSichtfeld, 0.01f); };
+
+    zahl("magazin", static_cast<float>(v.magazin), static_cast<float>(n.magazin), "", 0, 1);
+    zahl("lautstaerke", 100.0f * v.lautstaerke, 100.0f * n.lautstaerke, "%", 0, -1);
+    zahl("muendungsfeuer", 100.0f * v.muendungsfeuerFaktor, 100.0f * n.muendungsfeuerFaktor, "%", 0, -1);
+    zahl("gegen_panzerung", 100.0f * v.schadenGepanzertFaktor, 100.0f * n.schadenGepanzertFaktor, "%", 0, 1);
+    zahl("gegen_ungepanzerte", 100.0f * v.schadenUngepanzertFaktor, 100.0f * n.schadenUngepanzertFaktor, "%", 0, 1);
+    zahl("durchschlag", 100.0f * v.durchschlag, 100.0f * n.durchschlag, "cm", 0, 1);
+    zahl("explosionsradius", v.explosionsRadius, n.explosionsRadius, "m", 1, 1);
+    zahl("zoom", zoomVon(v), zoomVon(n), "x", 1, 0);
+    zahl("kugeln", static_cast<float>(std::max(v.kugeln, 1)), static_cast<float>(std::max(n.kugeln, 1)), "", 0, 0);
+    zahl("brandschaden", v.brandSchadenProSekunde, n.brandSchadenProSekunde, "/s", 0, 1);
+    zahl("zweibein", 100.0f * v.zweibeinFaktor, 100.0f * n.zweibeinFaktor, "%", 0, -1);
+    zahl("zweites_nachladen", 100.0f * v.schnellesNachladenFaktor, 100.0f * n.schnellesNachladenFaktor, "%", 0, -1);
+    zahl("feuerstoss", 100.0f * v.feuerstossFeuerrateFaktor, 100.0f * n.feuerstossFeuerrateFaktor, "%", 0, 1);
+    zahl("schnelle_patronen", static_cast<float>(v.schnellePatronen), static_cast<float>(n.schnellePatronen), "", 0, 1);
+
+    // Visiere ohne Zoom (das Zielfernrohr steht schon als Zoom-Zeile da).
+    if (v.optik != n.optik) {
+        auto optikKennung = [](OptikArt o) -> const char* {
+            switch (o) {
+            case OptikArt::Rotpunkt: return "optik_rotpunkt";
+            case OptikArt::Holo: return "optik_holo";
+            case OptikArt::Waermebild: return "optik_waermebild";
+            default: return nullptr;
+            }
+        };
+        if (const char* neu = optikKennung(n.optik)) schalter(neu, false, true);
+        else if (const char* alt = optikKennung(v.optik)) schalter(alt, true, false);
+    }
+    if (v.unterlauf != n.unterlauf) {
+        auto unterlaufKennung = [](UnterlaufArt u) -> const char* {
+            switch (u) {
+            case UnterlaufArt::Granatwerfer: return "unterlauf_granatwerfer";
+            case UnterlaufArt::Schrotflinte: return "unterlauf_schrot";
+            default: return nullptr;
+            }
+        };
+        if (const char* neu = unterlaufKennung(n.unterlauf)) schalter(neu, false, true);
+        else if (const char* alt = unterlaufKennung(v.unterlauf)) schalter(alt, true, false);
+    }
+    if (v.projektilWirkung != n.projektilWirkung) {
+        auto wirkungKennung = [](ProjektilWirkung p) -> const char* {
+            switch (p) {
+            case ProjektilWirkung::Sprengbolzen: return "sprengbolzen";
+            case ProjektilWirkung::Blendbolzen: return "blendbolzen";
+            case ProjektilWirkung::Rauchbolzen: return "rauchbolzen";
+            default: return nullptr;
+            }
+        };
+        if (const char* neu = wirkungKennung(n.projektilWirkung)) schalter(neu, false, true);
+        else if (const char* alt = wirkungKennung(v.projektilWirkung)) schalter(alt, true, false);
+    }
+    schalter("laser", v.laser, n.laser);
+    schalter("lampe", v.lampe, n.lampe);
+    schalter("feuermodi", v.feuermodi, n.feuermodi);
+    schalter("keine_leuchtspur", !v.leuchtspur, !n.leuchtspur);
+    schalter("helm_durchschlag", v.helmDurchschlag, n.helmDurchschlag);
+    schalter("ohne_pumpe", !v.pumpe, !n.pumpe);
+    schalter("trommel_nachladen", !v.einzelnNachladen, !n.einzelnNachladen);
+    return liste;
+}
+
 PraxisWerte berechnePraxisWerte(const Werte& werte, const WaffenWerte& w, float referenzDistanz) {
     PraxisWerte p;
     const float soldatHp = std::max(werte.soldat.gesundheit, 1.0f);

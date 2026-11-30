@@ -294,6 +294,7 @@ void Spiel::zuendeAlleC4(int spielerPlatz) {
     melde(EreignisArt::C4Zuenden, auge());
     const QuellenWahl quelle(quelle_, {KillQuelle::Granate, -1});
     const C4Werte& c4 = werte_->c4;
+    const int killsVorher = z_.anzeige.kills;
     for (const Vec3& ort : orte) {
         const std::size_t evStart = ereignisse_.size();
         explodiere(ort + Vec3{0.0f, 0.14f, 0.0f}, c4.radius, c4.schaden, c4.eigenschadenFaktor, false, 0.0f, 0.0f,
@@ -305,6 +306,7 @@ void Spiel::zuendeAlleC4(int spielerPlatz) {
             }
         }
     }
+    if (z_.anzeige.kills > killsVorher) vergibMedaille(Medaille::Falle);
     z_.spieler.hatC4Aktiv = false;
 }
 
@@ -473,6 +475,9 @@ void Spiel::bewegeWeltObjekte() {
                         schadeSoldat(si, cw.schaden * anteil * typFaktor, static_cast<int>(TeilArt::Brust), mitte,
                                      normiert(mitte - explOrt) * (1.5f * KUGEL_STOSS), TrefferArt::Explosion,
                                      schildGedaempft);
+                    }
+                    if (z_.anzeige.kills > killsVorher) {
+                        vergibMedaille(Medaille::Falle);
                     }
                     if (z_.anzeige.kills - killsVorher >= 2) {
                         vergibMedaille(Medaille::Volltreffer);

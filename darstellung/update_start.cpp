@@ -45,7 +45,7 @@ std::string megabyte(std::uint64_t bytes) {
 std::string paketVersionText() {
     const PaketInfo info = lesePaketInfo(".");
     if (!info.istPaket) return "";
-    return "Stand " + (info.version.empty() ? std::to_string(info.stand) : info.version);
+    return Tw("Stand ") + (info.version.empty() ? std::to_string(info.stand) : info.version);
 }
 
 void raeumeNachUpdateAuf() {
@@ -76,7 +76,7 @@ UpdateStartErgebnis pruefeUpdateBeimStart(int schriftKandidat, int akzent, bool 
         if (!sichtbar) return;
         const double bis = GetTime() + fehlerSekunden;
         while (GetTime() < bis && !WindowShouldClose()) {
-            bild.zeichne(T("start.update_fehler", "Update fehlgeschlagen – das Spiel startet mit der bisherigen Version."), -1.0f, grund.c_str());
+            bild.zeichne(T("start.update_fehler", "Update fehlgeschlagen – das Spiel startet mit der bisherigen Version."), -1.0f, Tw(grund).c_str());
             if (GetKeyPressed() != 0 || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) break;
             WaitTime(0.02);
         }

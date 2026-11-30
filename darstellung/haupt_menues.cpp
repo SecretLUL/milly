@@ -108,8 +108,8 @@ void MenueSchicht::zeichne() {
         kd.arbeitet = kontoClient.arbeitet();
         kd.beimStart = kontoBeimStart;
         kd.kontoName = kontoClient.benutzerName();
-        kd.statusText = kontoClient.statusText();
-        kd.fehler = kontoClient.fehler();
+        kd.statusText = Tw(kontoClient.statusText());
+        kd.fehler = Tw(kontoClient.fehler());
         const KontoMenueErgebnis ke = menue.zeichneKonto(kd);
         if (ke.anmelden) kontoClient.anmelden(einstellungen.kontoApi, ke.name, ke.passwort);
         if (ke.registrieren) kontoClient.registriere(einstellungen.kontoApi, ke.name, ke.passwort);
@@ -118,7 +118,7 @@ void MenueSchicht::zeichne() {
             wechselZuOffline();
             kontoOffen = false;
             kontoBeimStart = false;
-            meldung = "Abgemeldet – lokaler Offline-Spielstand aktiv";
+            meldung = Tw("Abgemeldet – lokaler Offline-Spielstand aktiv");
             meldungFarbe = Color{255, 222, 110, 255};
             meldungBis = laufzeit + 3.5;
         }
@@ -145,7 +145,7 @@ void MenueSchicht::zeichne() {
             HauptmenueDaten hd;
             hd.werte = werte.get();
             hd.fortschritt = fortschrittAn ? &fortschritt : nullptr;
-            hd.waffe = werte->grundwaffe(spielerLoadout.primaer).name;
+            hd.waffe = Tw(werte->grundwaffe(spielerLoadout.primaer).name);
             if (fortschrittAn) hd.waffenLevel = waffenLevel(werte->fortschritt, fortschritt.waffe(spielerLoadout.primaer).xp).level;
             hd.online = onlineModus;
             hd.kontoName = kontoClient.benutzerName();
@@ -194,7 +194,7 @@ void MenueSchicht::zeichne() {
                         // Online-Solo: cheat-sicherer privater Raum auf dem NAS (startet direkt ohne Lobby).
                         onlineSoloStartet = true;
                         kontoClient.holeSpielTicket(SpielModusWunsch::Solo, false, {}, hardcoreModus);
-                        meldung = "Starte Online-Solo auf dem Server …";
+                        meldung = Tw("Starte Online-Solo auf dem Server …");
                         meldungFarbe = Color{130, 225, 255, 255};
                         meldungBis = laufzeit + 6.0;
                     } else {
@@ -254,14 +254,14 @@ void MenueSchicht::zeichne() {
         pd.sandkasten = sandkasten && *szene == Szene::Wellen && !koopImSpiel;
         if (*szene == Szene::Wellen) {
             pd.ort = koopImSpiel ? (koop.istSolo() ? "Online-Solo" : "Koop")
-                                 : (sandkasten ? "Sandkasten" : "Wellen-Modus (Offline)");
+                                 : (sandkasten ? Tw("Sandkasten") : Tw("Wellen-Modus (Offline)"));
             if (echtesKoopImSpiel && !koop.raumCode().empty() && koop.raumCode() != "LOKAL" && koop.raumCode() != "SOLO") {
-                pd.ort += "  ·  Raum " + koop.raumCode();
+                pd.ort += Tw("  ·  Raum ") + koop.raumCode();
             }
-            if (pw.welle >= 1) pd.ort += TextFormat("  ·  Welle %d", pw.welle);
-            if (pw.pausiert) pd.ort += "  ·  Wellen gestoppt";
+            if (pw.welle >= 1) pd.ort += Tw("  ·  Welle ") + std::to_string(pw.welle);
+            if (pw.pausiert) pd.ort += Tw("  ·  Wellen gestoppt");
         } else {
-            pd.ort = *szene == Szene::Schiessstand ? (sandkasten ? "Sandkasten (Schießstand)" : "Schießstand") : "Testmap";
+            pd.ort = *szene == Szene::Schiessstand ? (sandkasten ? Tw("Sandkasten (Schießstand)") : Tw("Schießstand")) : Tw("Testmap");
         }
         MenueAktion pauseAktion = menue.zeichnePause(pd);
         if (testPauseAktion != MenueAktion::Keine) {
@@ -341,14 +341,14 @@ void MenueSchicht::zeichne() {
         if (sk.welleStarten > 0) {
             sp.springeZuWelle(sk.welleStarten);
             weltAktualisiert = true;
-            meldung = TextFormat("Sandkasten: Welle %d gestartet", sk.welleStarten);
+            meldung = Tw("Sandkasten: Welle ") + std::to_string(sk.welleStarten) + Tw(" gestartet");
             meldungFarbe = Color{255, 222, 110, 255};
             meldungBis = laufzeit + 2.5;
         }
         if (sk.naechsteWelle) {
             sp.ueberspringeWelle();
             weltAktualisiert = true;
-            meldung = TextFormat("Sandkasten: Welle %d gestartet", sp.zustand().wellen.welle);
+            meldung = Tw("Sandkasten: Welle ") + std::to_string(sp.zustand().wellen.welle) + Tw(" gestartet");
             meldungFarbe = Color{255, 222, 110, 255};
             meldungBis = laufzeit + 2.5;
         }
@@ -356,7 +356,7 @@ void MenueSchicht::zeichne() {
             const bool neu = !sp.wellenPausiert();
             sp.setzeWellenPausiert(neu);
             weltAktualisiert = true;
-            meldung = neu ? "Sandkasten: Wellen gestoppt" : "Sandkasten: Wellen fortgesetzt";
+            meldung = neu ? Tw("Sandkasten: Wellen gestoppt") : Tw("Sandkasten: Wellen fortgesetzt");
             meldungFarbe = Color{255, 222, 110, 255};
             meldungBis = laufzeit + 2.5;
         }
@@ -368,8 +368,8 @@ void MenueSchicht::zeichne() {
             weltAktualisiert = true;
             if (nr < 0) {
                 meldung = (typ == GegnerTyp::KommandantVex)
-                              ? "Kommandant VEX ist bereits aktiv"
-                              : "Kein freier Platz für weiteren Gegner";
+                              ? Tw("Kommandant VEX ist bereits aktiv")
+                              : Tw("Kein freier Platz für weiteren Gegner");
                 meldungFarbe = Color{255, 140, 130, 255};
                 meldungBis = laufzeit + 2.5;
             }
@@ -377,28 +377,28 @@ void MenueSchicht::zeichne() {
         if (sk.alleGegnerEntfernen) {
             sp.entferneAlleGegner();
             weltAktualisiert = true;
-            meldung = "Sandkasten: Alle Gegner entfernt";
+            meldung = Tw("Sandkasten: Alle Gegner entfernt");
             meldungFarbe = Color{255, 222, 110, 255};
             meldungBis = laufzeit + 2.5;
         }
         if (sk.unverwundbarUmschalten) {
             const bool neu = !sp.istUnverwundbar();
             sp.setzeUnverwundbar(neu);
-            meldung = neu ? "Sandkasten: Unverwundbarkeit AN" : "Sandkasten: Unverwundbarkeit AUS";
+            meldung = neu ? Tw("Sandkasten: Unverwundbarkeit AN") : Tw("Sandkasten: Unverwundbarkeit AUS");
             meldungFarbe = neu ? Color{110, 215, 255, 255} : Color{255, 222, 110, 255};
             meldungBis = laufzeit + 2.5;
         }
         if (sk.heilenUndPlatten) {
             sp.heileUndPlattenVoll();
             weltAktualisiert = true;
-            meldung = "Sandkasten: Gesundheit & Platten voll";
+            meldung = Tw("Sandkasten: Gesundheit & Platten voll");
             meldungFarbe = Color{150, 255, 150, 255};
             meldungBis = laufzeit + 2.0;
         }
         if (sk.munitionUndGranaten) {
             sp.fuelleMunitionUndGranaten();
             weltAktualisiert = true;
-            meldung = "Sandkasten: Munition & Granaten voll";
+            meldung = Tw("Sandkasten: Munition & Granaten voll");
             meldungFarbe = Color{150, 255, 150, 255};
             meldungBis = laufzeit + 2.0;
         }
@@ -459,9 +459,9 @@ void MenueSchicht::zeichne() {
             onlineDaten.raeume = {frei, laeuft, voll};
         }
         const bool verbindeJetzt = koop.phase() == KoopClient::Phase::Verbinden || kontoClient.ticketLaeuft();
-        const std::string statusAnzeige = kontoClient.ticketLaeuft() ? "Hole Spiel-Ticket …" : koop.statusText();
+        const std::string statusAnzeige = kontoClient.ticketLaeuft() ? Tw("Hole Spiel-Ticket …") : Tw(koop.statusText());
         const KoopVerbindenErgebnis kv = menue.zeichneKoopVerbinden(
-            einstellungen, verbindeJetzt, statusAnzeige, koop.fehler(), imHauptmenue, &onlineDaten);
+            einstellungen, verbindeJetzt, statusAnzeige, Tw(koop.fehler()), imHauptmenue, &onlineDaten);
         if (kv.geaendert) sichereEinstellungen();
         if (kv.raeumeAktualisieren && onlineModus) kontoClient.frageRaeumeAb();
         if (kv.raumErstellen && onlineModus) {
@@ -754,8 +754,8 @@ void MenueSchicht::zeichne() {
         ed.online = onlineModus;
         ed.kontoName = kontoClient.benutzerName();
         ed.nameAendert = kontoClient.nameAendert();
-        ed.nameFehler = kontoClient.nameFehler();
-        ed.nameErfolg = kontoClient.nameErfolg();
+        ed.nameFehler = Tw(kontoClient.nameFehler());
+        ed.nameErfolg = Tw(kontoClient.nameErfolg());
         const MenueErgebnis ergebnis = menue.zeichneEinstellungen(einstellungen, ed);
         if (ergebnis.nameAendern && onlineModus) {
             kontoClient.aendereName(ergebnis.neuerName);
@@ -764,7 +764,7 @@ void MenueSchicht::zeichne() {
             kontoClient.abmelden();
             wechselZuOffline();
             menueSchliessen = true;
-            meldung = "Abgemeldet – lokaler Offline-Spielstand aktiv";
+            meldung = Tw("Abgemeldet – lokaler Offline-Spielstand aktiv");
             meldungFarbe = Color{255, 222, 110, 255};
             meldungBis = laufzeit + 3.5;
         }
@@ -791,6 +791,15 @@ void MenueSchicht::zeichne() {
             setzeDiagnoseUploadErlaubt(!o.keinDiagnoseUpload &&
                                        (!o.diagnoseUrl.empty() || (echtesSpielen && einstellungen.diagnoseBerichte)));
             menue.setzeAkzent(einstellungen.akzent);
+            // Sprachwechsel wirkt sofort (außer die Sprachdatei wurde per --sprache fest vorgegeben).
+            if (o.spracheDatei.empty() && geladeneSprachDatei() != sprachDateiFuer(einstellungen.sprache)) {
+                std::string sprachFehler;
+                if (!ladeTexte(sprachDateiFuer(einstellungen.sprache), &sprachFehler)) {
+                    protokoll.zeile("FEHLER beim Sprachwechsel: %s", sprachFehler.c_str());
+                } else {
+                    protokoll.zeile("Sprache gewechselt: %s", geladeneSprachDatei().c_str());
+                }
+            }
             std::string grafikFehler;
             if (!zeichner.aktualisiere(baueZeichnerEinstellung(einstellungen), &grafikFehler)) {
                 protokoll.zeile("FEHLER beim Ändern der Grafik-Einstellungen: %s", grafikFehler.c_str());
@@ -989,7 +998,7 @@ void MenueSchicht::zeichne() {
                     speichereBauSpeicher(bauSpeicher, o.bautenDatei);
                 }
                 if (ergebnis.speicherGeloescht || ergebnis.speicherHinzugefuegt) {
-                    meldung = ergebnis.speicherGeloescht ? "Loadout gelöscht" : "Neues Loadout erstellt";
+                    meldung = ergebnis.speicherGeloescht ? Tw("Loadout gelöscht") : Tw("Neues Loadout erstellt");
                     meldungFarbe = ergebnis.speicherGeloescht ? Color{255, 170, 150, 255} : Color{150, 255, 150, 255};
                     meldungBis = laufzeit + 2.0;
                 }

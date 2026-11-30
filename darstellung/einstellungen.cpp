@@ -260,6 +260,7 @@ void Einstellungen::begrenze() {
 
     schrift = std::clamp(schrift, 0, 2);
     akzent = std::clamp(akzent, 0, 2);
+    if (sprache != "de") sprache = "en";
     if (spielerName.empty()) spielerName = "Spieler";
     if (static_cast<int>(koopFavoriten.size()) > KOOP_FAVORITEN_MAX) koopFavoriten.resize(KOOP_FAVORITEN_MAX);
     for (KoopFavorit& f : koopFavoriten) {
@@ -423,6 +424,7 @@ Einstellungen ladeEinstellungen(const std::string& datei) {
         // --- Aussehen & Koop ---
         else if (name == "schrift") e.schrift = static_cast<int>(zahl);
         else if (name == "akzent") e.akzent = static_cast<int>(zahl);
+        else if (name == "sprache") e.sprache = text;
         // Offline gibt es keinen eigenen Spielernamen (immer Standard „Spieler“); Online-Namen kommen vom Konto-Server.
         else if (name == "spieler_name") { /* bewusst ignoriert */ }
         else if (name == "koop_server") e.koopServer = text;
@@ -558,6 +560,7 @@ bool speichereEinstellungen(const Einstellungen& e, const std::string& datei) {
     aus << "\n# --- Aussehen & Koop ---\n";
     aus << "schrift = " << e.schrift << "                # Schrift: 0 = Barlow Semi Condensed, 1 = Rajdhani, 2 = Chakra Petch\n";
     aus << "akzent = " << e.akzent << "                 # Akzentfarbe der Menüs: 0 = Bernstein, 1 = Eisblau, 2 = Signalrot\n";
+    aus << "sprache = \"" << (e.sprache == "de" ? "de" : "en") << "\"             # Sprache: en = English, de = Deutsch\n";
     aus << "koop_server = \"" << sauberText(e.koopServer) << "\"\n";
     aus << "koop_port = " << e.koopPort << "\n";
     aus << "konto_api = \"" << sauberText(e.kontoApi) << "\"\n";

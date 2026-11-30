@@ -190,7 +190,7 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
                              ? Tf("start.update_banner_bereit", "Update bereit ({0}) – Neustart richtet es sofort ein!", {standLabel})
                              : std::string(T("start.update_banner_bereit_kurz", "Update bereit – Neustart richtet es sofort ein!"));
         } else if (hatFehler) {
-            bannerText = Tf("start.update_banner_fehler", "Update-Fehler: {0}", {upd.fehler});
+            bannerText = Tf("start.update_banner_fehler", "Update-Fehler: {0}", {Tw(upd.fehler)});
         } else {
             bannerText = !standLabel.empty()
                              ? Tf("start.update_banner_stand", "Neues Update verfügbar (Stand {0}) – jetzt direkt aktualisieren!", {standLabel})
@@ -261,7 +261,7 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
     const float strichY = titelY + titelGroesse * 1.02f;
     d->AddRectFilled(ImVec2(links, strichY), ImVec2(links + 150.0f * m, strichY + std::round(5.0f * m)), stilFarbe(s.akzent));
     // Der Name der Gegner steht an einer Stelle (darstellung/anzeige.h, Entscheidung 16).
-    const std::string untertitel = Tf("hauptmenue.untertitel", "Halte das Gelände gegen die {0}.", {GEGNER_FRAKTION});
+    const std::string untertitel = Tf("hauptmenue.untertitel", "Halte das Gelände gegen die {0}.", {Tw(GEGNER_FRAKTION)});
     d->AddText(s.normal, std::round(22.0f * m), ImVec2(links, strichY + 16.0f * m), stilFarbe(s.blass), untertitel.c_str());
 
     // --- Die Einträge ----------------------------------------------------------
@@ -455,7 +455,7 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
                 const AufgabeStand& auf = f.taeglich[static_cast<std::size_t>(i)];
                 const float g = std::round(0.78f * s.schrift);
                 kaestchen(d, ImVec2(x, y + 0.5f * (zeile - g)), g, auf.erledigt);
-                const std::string text = aufgabenText(auf, *daten.werte);
+                const std::string text = Tw(aufgabenText(auf, *daten.werte));
                 const std::string stand = auf.erledigt ? std::string(T("allgemein.erledigt", "erledigt"))
                                                        : std::to_string(auf.stand) + " / " + std::to_string(auf.vorlage.anzahl);
                 const ImVec2 standMass = s.normal->CalcTextSizeA(s.schrift * 0.9f, 10000.0f, 0.0f, stand.c_str());
@@ -477,11 +477,12 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
 
     // --- Rechts unten: die Waffe, die sich im Bild dreht --------------------------
     if (!daten.waffe.empty()) {
+        const std::string waffeAnzeige = Tw(daten.waffe);
         const float gross = std::round(34.0f * m);
-        const ImVec2 mass = s.fett->CalcTextSizeA(gross, 10000.0f, 0.0f, daten.waffe.c_str());
+        const ImVec2 mass = s.fett->CalcTextSizeA(gross, 10000.0f, 0.0f, waffeAnzeige.c_str());
         const float x = bild.x - links - mass.x;
         const float y = bild.y - std::round(0.105f * bild.y) - gross;
-        d->AddText(s.fett, gross, ImVec2(x, y), stilFarbe(s.text), daten.waffe.c_str());
+        d->AddText(s.fett, gross, ImVec2(x, y), stilFarbe(s.text), waffeAnzeige.c_str());
         const std::string unter = daten.waffenLevel > 0
                                       ? Tf("hauptmenue.deine_waffe_level", "DEINE WAFFE   ·   WAFFENLEVEL {0}", {std::to_string(daten.waffenLevel)})
                                       : std::string(T("hauptmenue.deine_waffe", "DEINE WAFFE"));
@@ -568,7 +569,7 @@ MenueAktion Menue::zeichnePause(const PauseDaten& daten) {
     const float strichY = titelY + titelGroesse * 1.04f;
     d->AddRectFilled(ImVec2(links, strichY), ImVec2(links + 96.0f * m, strichY + std::round(4.0f * m)), stilFarbe(s.akzent));
     if (!daten.ort.empty()) {
-        d->AddText(s.normal, std::round(21.0f * m), ImVec2(links, strichY + 14.0f * m), stilFarbe(s.blass), daten.ort.c_str());
+        d->AddText(s.normal, std::round(21.0f * m), ImVec2(links, strichY + 14.0f * m), stilFarbe(s.blass), Tw(daten.ort).c_str());
     }
 
     ImGui::SetCursorScreenPos(ImVec2(links, std::round(strichY + 70.0f * m)));

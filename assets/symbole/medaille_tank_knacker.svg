@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "medaille_tank_knacker". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<rect x="7" y="5" width="10" height="14" rx="3" fill="none" stroke="#20252c" stroke-width="2"/><path fill="#20252c" d="M12 8c2 2.5 3 4.2 3 6a3 3 0 0 1-6 0c0-1.8 1-3.5 3-6z"/>
+</svg>

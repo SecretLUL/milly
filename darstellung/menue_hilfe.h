@@ -62,8 +62,49 @@ inline unsigned int medaillenFarbeRgb(Medaille m) {
     case Medaille::MessersSchneide: return 0xA0222E;
     case Medaille::InBewegung: return 0x30AAB6;
     case Medaille::Dosenoeffner: return 0x788696;
+    case Medaille::LetztePatrone: return 0xB87333;
+    case Medaille::EinSchussWunder: return 0xC86446;
+    case Medaille::Blitzschuss: return 0x56B4E9;
+    case Medaille::Schnellzieher: return 0x9E7854;
+    case Medaille::Rauchgeist: return 0x6488AA;
+    case Medaille::UnterlaufAss: return 0x789852;
+    case Medaille::Entschaerft: return 0x4EA88A;
+    case Medaille::Kettenreaktion: return 0xE67828;
+    case Medaille::DurchsVisier: return 0x5A7CC2;
+    case Medaille::Gegensniper: return 0x4890B8;
+    case Medaille::TankKnacker: return 0xE85828;
+    case Medaille::Kurzschluss: return 0x3CB8B0;
+    case Medaille::Demontiert: return 0xD89A28;
+    case Medaille::TodVonOben: return 0x8A6446;
+    case Medaille::Parkour: return 0x469896;
+    case Medaille::Geblendet: return 0xC8A838;
+    case Medaille::Falle: return 0x986844;
+    case Medaille::Feuerteufel: return 0xD84C28;
+    case Medaille::Unantastbar: return 0x3888D8;
+    case Medaille::Nachtjaeger: return 0x6250B8;
+    case Medaille::RisikoSieger: return 0xC84678;
+    case Medaille::Schutzengel: return 0x48B068;
+    case Medaille::LetzterAtemzug: return 0xB83248;
     }
     return 0xF5F5F5;
+}
+
+inline unsigned int stufenRahmenRgb(MedaillenStufe stufe) {
+    switch (stufe) {
+    case MedaillenStufe::Bronze: return 0xD69454;
+    case MedaillenStufe::Silber: return 0xDCE6F2;
+    case MedaillenStufe::Gold: return 0xFFD44D;
+    }
+    return 0xFFFFFF;
+}
+
+inline const char* medaillenStufeName(Medaille m) {
+    switch (medaillenStufe(m)) {
+    case MedaillenStufe::Bronze: return T("fortschritt.stufe_bronze", "Bronze");
+    case MedaillenStufe::Silber: return T("fortschritt.stufe_silber", "Silber");
+    case MedaillenStufe::Gold: return T("fortschritt.stufe_gold", "Gold");
+    }
+    return "";
 }
 
 // Wofür es die Medaille gibt (ein Satz, für die Medaillen-Vitrine).
@@ -79,6 +120,29 @@ inline const char* medaillenErklaerung(Medaille m) {
     case Medaille::MessersSchneide: return T("fortschritt.medaille_messers_schneide", "Kill mit weniger als 20 Gesundheit.");
     case Medaille::InBewegung: return T("fortschritt.medaille_in_bewegung", "Kill im Rutschen oder im Sprung.");
     case Medaille::Dosenoeffner: return T("fortschritt.medaille_dosenoeffner", "Einen Gepanzerten mit einem Kopfschuss getötet.");
+    case Medaille::LetztePatrone: return T("fortschritt.medaille_letzte_patrone", "Kill mit der allerletzten Kugel im Magazin.");
+    case Medaille::EinSchussWunder: return T("fortschritt.medaille_ein_schuss_wunder", "Vollen Gegner mit einem einzigen Treffer erledigt.");
+    case Medaille::Blitzschuss: return T("fortschritt.medaille_blitzschuss", "Sniper-Kill kurz nach dem Anvisieren.");
+    case Medaille::Schnellzieher: return T("fortschritt.medaille_schnellzieher", "Kill kurz nach dem Waffenwechsel.");
+    case Medaille::Rauchgeist: return T("fortschritt.medaille_rauchgeist", "Kill durch dichten Rauch hindurch.");
+    case Medaille::UnterlaufAss: return T("fortschritt.medaille_unterlauf_ass", "Kill mit der Unterlauf-Schrotflinte oder dem Unterlauf-Granatwerfer.");
+    case Medaille::Entschaerft: return T("fortschritt.medaille_entschaerft", "Einen Bomber aus nächster Nähe vor dem Zünden erschossen.");
+    case Medaille::Kettenreaktion: return T("fortschritt.medaille_kettenreaktion", "Bomber-Tod oder Fass-Kette reißt weitere Gegner mit.");
+    case Medaille::DurchsVisier: return T("fortschritt.medaille_durchs_visier", "Einen Schildträger per Kopfschuss durch das zerschossene Visier erledigt.");
+    case Medaille::Gegensniper: return T("fortschritt.medaille_gegensniper", "Einen feindlichen Sniper im Anschlag ausgeschaltet.");
+    case Medaille::TankKnacker: return T("fortschritt.medaille_tank_knacker", "Den Rückentank des Pyromanen zur Explosion gebracht.");
+    case Medaille::Kurzschluss: return T("fortschritt.medaille_kurzschluss", "Die Schutz-Drohne des Technikers abgeschossen.");
+    case Medaille::Demontiert: return T("fortschritt.medaille_demontiert", "Ein zerstörbares Modul von Kommandant VEX abgesprengt.");
+    case Medaille::TodVonOben: return T("fortschritt.medaille_tod_von_oben", "Kill aus erhöhter Position (über 3 m über dem Gegner).");
+    case Medaille::Parkour: return T("fortschritt.medaille_parkour", "Kill kurz nach dem Hochklettern.");
+    case Medaille::Geblendet: return T("fortschritt.medaille_geblendet", "Einen geblendeten Gegner getötet.");
+    case Medaille::Falle: return T("fortschritt.medaille_falle", "Kill mit einer Claymore oder ferngezündetem C4.");
+    case Medaille::Feuerteufel: return T("fortschritt.medaille_feuerteufel", "Zwei oder mehr Feuer-Kills in kurzer Folge.");
+    case Medaille::Unantastbar: return T("fortschritt.medaille_unantastbar", "Eine komplette Welle ohne eigenen Schaden überstanden.");
+    case Medaille::Nachtjaeger: return T("fortschritt.medaille_nachtjaeger", "5 Kills während eines Stromausfalls.");
+    case Medaille::RisikoSieger: return T("fortschritt.medaille_risiko_sieger", "Eine angenommene Wellenrisiko-Welle überlebt.");
+    case Medaille::Schutzengel: return T("fortschritt.medaille_schutzengel", "Einen am Boden liegenden Mitspieler im Koop aufgehoben.");
+    case Medaille::LetzterAtemzug: return T("fortschritt.medaille_letzter_atemzug", "Am Boden mit der Last-Stand-Pistole einen Gegner erledigt.");
     }
     return "";
 }
@@ -104,8 +168,11 @@ inline void menueAbzeichen(ImDrawList* d, Medaille m, float mx, float my, float 
     if (!grau) d->AddConvexPolyFilled(schatten, 6, IM_COL32(0, 0, 0, static_cast<int>(115.0f * deckkraft)));
     const ImU32 flaeche = grau ? IM_COL32(44, 50, 58, static_cast<int>(255.0f * deckkraft)) : rgbZuImU32(medaillenFarbeRgb(m), 0.96f * deckkraft);
     d->AddConvexPolyFilled(ecken, 6, flaeche);
-    d->AddPolyline(ecken, 6, grau ? IM_COL32(120, 128, 138, static_cast<int>(150.0f * deckkraft)) : IM_COL32(255, 255, 255, static_cast<int>(235.0f * deckkraft)),
-                   ImDrawFlags_Closed, std::max(1.5f, radius * 0.085f));
+    const float rahmenFaktor = medaillenStufe(m) == MedaillenStufe::Gold ? 0.115f : 0.085f;
+    d->AddPolyline(ecken, 6,
+                   grau ? IM_COL32(120, 128, 138, static_cast<int>(150.0f * deckkraft))
+                        : rgbZuImU32(stufenRahmenRgb(medaillenStufe(m)), 0.96f * deckkraft),
+                   ImDrawFlags_Closed, std::max(1.5f, radius * rahmenFaktor));
     menueSymbolMitte(d, medaillenSymbolName(m).c_str(), mx, my, 1.12f * radius,
                      grau ? IM_COL32(128, 136, 146, static_cast<int>(200.0f * deckkraft)) : IM_COL32(255, 255, 255, static_cast<int>(255.0f * deckkraft)));
 }

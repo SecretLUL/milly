@@ -89,20 +89,52 @@ xp_vierfach     = 75
 xp_rampage      = 100
 xp_unaufhaltsam = 25    # je weiterem Kill ab dem sechsten
 
-# Medaillen (M5a) für besondere Kills, Bonus-XP nur fürs Spielerlevel.
+# Medaillen (M5a + 30.11.2026) für besondere Kills & Aktionen, Bonus-XP nur fürs Spielerlevel.
 [medaillen]
 weitschuss_ab          = 50.0   # Meter: Kill aus mindestens dieser Entfernung
 messers_schneide_unter = 20.0   # Gesundheit: Kill mit weniger als so viel Gesundheit
-xp_kollateral          = 75     # ein Schuss, zwei oder mehr Kills
-xp_weitschuss          = 50     # Kill aus mindestens 50 m
-xp_wandkill            = 75     # Kill durch eine Wand
-xp_kopfjaeger          = 100    # drei Kopfschuss-Kills hintereinander
-xp_lautlos             = 50     # Messer von hinten, bevor der Gegner dich entdeckt hat
-xp_feuerwerk           = 75     # zwei oder mehr Kills mit einem Fass
-xp_volltreffer         = 75     # zwei oder mehr Kills mit einer Granate
-xp_messers_schneide    = 50     # Kill mit weniger als 20 Gesundheit
-xp_in_bewegung         = 25     # Kill im Rutschen oder im Sprung
-xp_dosenoeffner        = 50     # Gepanzerter per Kopfschuss getötet
+blitzschuss_bis        = 0.65   # Sekunden: Sniper-Kill kurz nach dem Anvisieren
+schnellzieher_bis      = 2.0    # Sekunden: Kill kurz nach dem Waffenwechsel
+entschaerft_unter      = 5.0    # Meter: Bomber auf kurze Distanz erschossen
+tod_von_oben_ab        = 3.0    # Meter: Höhenunterschied über dem Gegner
+parkour_bis            = 2.5    # Sekunden: Kill kurz nach dem Hochklettern
+feuerteufel_fenster    = 4.0    # Sekunden: Zeitfenster für 2+ Feuer-Kills
+nachtjaeger_kills      = 5      # Kills während eines Stromausfalls
+# --- Bestehende 10 Medaillen ---
+xp_kollateral          = 250    # [Gold]   ein Schuss, zwei oder mehr Kills
+xp_weitschuss          = 125    # [Silber] Kill aus mindestens 50 m
+xp_wandkill            = 125    # [Silber] Kill durch eine Wand
+xp_kopfjaeger          = 250    # [Gold]   drei Kopfschuss-Kills hintereinander
+xp_lautlos             = 125    # [Silber] Messer von hinten, bevor der Gegner dich entdeckt hat
+xp_feuerwerk           = 150    # [Silber] zwei oder mehr Kills mit einem Fass
+xp_volltreffer         = 150    # [Silber] zwei oder mehr Kills mit einer Granate
+xp_messers_schneide    = 75     # [Bronze] Kill mit weniger als 20 Gesundheit
+xp_in_bewegung         = 50     # [Bronze] Kill im Rutschen oder im Sprung
+xp_dosenoeffner        = 125    # [Silber] Gepanzerter per Kopfschuss getötet
+# --- Neue 23 Medaillen ---
+xp_letzte_patrone      = 75     # [Bronze] Kill mit der allerletzten Kugel im Magazin
+xp_ein_schuss_wunder   = 75     # [Bronze] Vollen Gegner mit einem einzigen Treffer erledigt
+xp_blitzschuss         = 150    # [Silber] Sniper-Kill kurz nach dem Anvisieren
+xp_schnellzieher       = 75     # [Bronze] Kill kurz nach dem Waffenwechsel
+xp_rauchgeist          = 150    # [Silber] Kill durch Rauch hindurch
+xp_unterlauf_ass       = 75     # [Bronze] Kill mit Unterlauf-Schrotflinte oder -Granatwerfer
+xp_entschaerft         = 150    # [Silber] Bomber auf kurze Distanz erschossen
+xp_kettenreaktion      = 250    # [Gold]   Bomber-Tod oder Fass-Kette reißt weitere Gegner mit
+xp_durchs_visier       = 150    # [Silber] Schildträger per Kopfschuss durchs Sichtfenster erledigt
+xp_gegensniper         = 150    # [Silber] Feindlichen Sniper im Anschlag ausgeschaltet
+xp_tank_knacker        = 250    # [Gold]   Rückentank des Pyromanen zur Explosion gebracht
+xp_kurzschluss         = 175    # [Silber] Schutz-Drohne des Technikers abgeschossen
+xp_demontiert          = 300    # [Gold]   Zerstörbares Modul von Kommandant VEX abgesprengt
+xp_tod_von_oben        = 75     # [Bronze] Kill aus erhöhter Position (> 3 m über dem Gegner)
+xp_parkour             = 75     # [Bronze] Kill kurz nach dem Hochklettern
+xp_geblendet           = 75     # [Bronze] Geblendeten Gegner getötet
+xp_falle               = 75     # [Bronze] Kill mit Claymore oder C4
+xp_feuerteufel         = 150    # [Silber] 2+ Feuer-Kills in kurzer Zeit
+xp_unantastbar         = 300    # [Gold]   Komplette Welle ohne eigenen Schaden überstanden
+xp_nachtjaeger         = 175    # [Silber] 5 Kills während eines Stromausfalls
+xp_risiko_sieger       = 250    # [Gold]   Angenommene Wellenrisiko-Welle überlebt
+xp_schutzengel         = 150    # [Silber] Mitspieler im Koop aufgehoben
+xp_letzter_atemzug     = 250    # [Gold]   Im Last-Stand am Boden einen Gegner erledigt
 
 # Koop-Aufheb-Schutz & Teamplay-Belohnungen
 [koop]

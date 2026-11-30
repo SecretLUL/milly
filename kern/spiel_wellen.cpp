@@ -740,6 +740,23 @@ void Spiel::steuereWellen() {
     // Welle geschafft: Pause, Auffüllen, Risiko-Angebot & Spezial-Wellen-Vorschau für die nächste Welle, alle 5 Wellen Bonus-XP.
     if (wz.uebrig <= 0 && warteschlange_.empty()) {
         const SpezialWelle alteSpezial = wz.spezialAktiv;
+        const WellenRisiko altesRisiko = wz.risikoAktiv;
+        auto pruefeWellenMedaillen = [&]() {
+            if (z_.spieler.tot || z_.spieler.ausgeblutet) return;
+            if (!welleSchadenGenommen_) vergibMedaille(Medaille::Unantastbar);
+            if (altesRisiko != WellenRisiko::Keins) vergibMedaille(Medaille::RisikoSieger);
+            welleSchadenGenommen_ = false;
+            stromausfallKills_ = 0;
+        };
+        if (!koopAktiv_) {
+            pruefeWellenMedaillen();
+        } else {
+            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
+                if (!slots_[static_cast<std::size_t>(p)].belegt) continue;
+                const SpielerKontextWechsel kontext(*this, p);
+                pruefeWellenMedaillen();
+            }
+        }
         wz.phase = WellenPhase::Pause;
         wz.rest = w.pause;
         wz.risikoAktiv = WellenRisiko::Keins; // Risiko endet sauber nach der Welle

@@ -457,12 +457,11 @@ float zeichneWaffenHeader(WerkbankKontext& ctx) {
                              false, false, false, "pfeil_links", nullptr, 0.88f)) {
             ctx.seite = WerkbankSeite::Loadout;
             ctx.popoverOffen = false;
-            ctx.alleWerteOffen = false;
         }
         ctx.merkeOrt("zurueck_loadout");
 
         const WaffenKlasse k = ctx.waffe;
-        const std::string waffenName = ctx.werte.grundwaffe(k).name;
+        const std::string waffenName = Tw(ctx.werte.grundwaffe(k).name);
         const char* katKurz = kategorieKurzText(waffenKategorie(k));
         std::string info = waffenName + "  ·  " + katKurz;
         const bool gesperrt = !ctx.waffeIstFrei(k);
@@ -512,7 +511,6 @@ float zeichneWaffenHeader(WerkbankKontext& ctx) {
             if (klick) {
                 ctx.seite = (i == 0) ? WerkbankSeite::Umbau : WerkbankSeite::Skins;
                 ctx.popoverOffen = false;
-                ctx.alleWerteOffen = false;
                 if (i == 1) ctx.aktiverSlot = static_cast<int>(ctx.anhaengerModus ? Slot::Anhaenger : Slot::Kosmetik);
             }
             const ImVec2 ts = schriftFett()->CalcTextSizeA(tabG, 10000.0f, 0.0f, tabText[i]);
@@ -594,71 +592,7 @@ void verarbeiteWaffenKamera(WerkbankKontext& ctx, ImVec2 buehneMin, ImVec2 buehn
     }
 }
 
-// --- Gemeinsame Detail-Werte (20 Balken & Praxis-Tabelle für View 3 „Alle Werte“) ------------
-
-void zeichneAlleWerteBalken(WerkbankKontext& ctx, const WaffenWerte& wNackt, const WaffenWerte& wJetzt,
-                            const WaffenWerte& wDann, bool hatVorschau) {
-    const Stil& s = ctx.stil;
-    const float m = ctx.m;
-    const float mass = ctx.mass;
-    const float zeile = ctx.zeile;
-    const std::vector<Kennzahl> nackt = kennzahlen(wNackt);
-    const std::vector<Kennzahl> jetzt = kennzahlen(wJetzt);
-    const std::vector<Kennzahl> dann = kennzahlen(wDann);
-
-    ImDrawList* zeichnung = ImGui::GetWindowDrawList();
-    const ImVec2 start = ImGui::GetCursorScreenPos();
-    const float breiteGesamt = ImGui::GetContentRegionAvail().x;
-    const float spaltenLuecke = 14.0f * m;
-    const float sb = std::floor(0.5f * (breiteGesamt - spaltenLuecke));
-    const float zh = std::round(1.30f * zeile);
-    const float sh = std::round(0.92f * zeile);
-    const float wertBreite = 0.42f * sb;
-    const float balkenBreite = std::max(32.0f * m, sb - sh - wertBreite - 16.0f * m);
-    const std::size_t proSpalte = (jetzt.size() + 1) / 2;
-
-    for (std::size_t i = 0; i < jetzt.size(); ++i) {
-        const Kennzahl& k = jetzt[i];
-        const std::size_t spalte = i / proSpalte, reihe = i % proSpalte;
-        const ImVec2 ort(start.x + static_cast<float>(spalte) * (sb + spaltenLuecke), start.y + static_cast<float>(reihe) * zh);
-        auto anteil = [&](float wert) { return std::clamp((wert - k.min) / std::max(0.0001f, k.max - k.min), 0.0f, 1.0f); };
-        const float aGrund = anteil(nackt[i].wert), aJetzt = anteil(k.wert), aDann = anteil(dann[i].wert);
-        const bool besser = k.hoeherIstBesser ? k.wert > nackt[i].wert : k.wert < nackt[i].wert;
-        const bool anders = k.wert != nackt[i].wert;
-        const bool vorschauAnders = hatVorschau && dann[i].wert != k.wert;
-        const bool vorschauBesser = k.hoeherIstBesser ? dann[i].wert > k.wert : dann[i].wert < k.wert;
-
-        menueSymbolBei(zeichnung, kennzahlSymbol(k.name), ort.x, ort.y + 0.5f * (zh - sh), sh,
-                       vorschauAnders ? (vorschauBesser ? GRUEN : ROT_TON) : (anders ? (besser ? GRUEN : ROT_TON) : BLASS));
-        const float x0 = ort.x + sh + 8.0f * m, y0 = ort.y + 0.34f * zh, y1 = ort.y + 0.66f * zh;
-        zeichnung->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + balkenBreite, y1), IM_COL32(40, 45, 54, 255), 2.0f);
-        zeichnung->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + balkenBreite * std::min(aGrund, aJetzt), y1), IM_COL32(204, 208, 214, 255), 2.0f);
-        if (anders) {
-            zeichnung->AddRectFilled(ImVec2(x0 + balkenBreite * std::min(aGrund, aJetzt), y0),
-                                     ImVec2(x0 + balkenBreite * std::max(aGrund, aJetzt), y1), besser ? GRUEN : ROT_TON, 2.0f);
-        }
-        if (vorschauAnders) {
-            const float x = x0 + balkenBreite * aDann;
-            zeichnung->AddRectFilled(ImVec2(x - 1.5f * mass, y0 - 3.0f * mass), ImVec2(x + 1.5f * mass, y1 + 3.0f * mass), stilFarbe(s.akzentHell));
-        }
-        std::string wert = zahlText(vorschauAnders ? dann[i].wert : k.wert, k.nachkommastellen) + " " + k.einheit;
-        const ImU32 farbe = vorschauAnders ? (vorschauBesser ? GRUEN : ROT_TON) : (anders ? (besser ? GRUEN : ROT_TON) : HELL);
-        zeichnung->AddText(ImVec2(x0 + balkenBreite + 8.0f * m, ort.y + 0.5f * (zh - zeile)), farbe, wert.c_str());
-
-        ImGui::SetCursorScreenPos(ort);
-        ImGui::Dummy(ImVec2(sb, zh));
-        if (ImGui::IsItemHovered()) {
-            std::string tip = std::string(k.name) + ": " + zahlText(k.wert, k.nachkommastellen) + " " + k.einheit;
-            if (anders) tip += Tf("werkbank.nackte_waffe", "\nNackte Waffe: {0} {1}", {zahlText(nackt[i].wert, k.nachkommastellen), k.einheit});
-            if (vorschauAnders) {
-                tip += Tf("werkbank.mit_vorschau", "\nMit dem Teil unter der Maus: {0} {1}", {zahlText(dann[i].wert, k.nachkommastellen), k.einheit});
-            }
-            ImGui::SetTooltip("%s", tip.c_str());
-        }
-    }
-    ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + static_cast<float>(proSpalte) * zh + 4.0f * m));
-    ImGui::Dummy(ImVec2(0.0f, 0.0f));
-}
+// --- Praxis-Tabelle der Details-Spalte (View 3) -----------------------------------------------
 
 void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const WaffenWerte& wJetzt,
                           const WaffenWerte& wDann, bool hatVorschau) {
@@ -898,10 +832,8 @@ void Menue::setzeWerkbankSeite(WerkbankSeite seite) {
     werkbankSeite_ = seite;
     offenerPerkPlatz_ = -1;
     offenerKillstreakPlatz_ = -1;
-    if (seite != WerkbankSeite::Umbau) {
-        werkbankPopoverOffen_ = false;
-        werkbankAlleWerteOffen_ = false;
-    }
+    // Die Details-Spalte (Taste 1) bleibt, wie der Spieler sie gelassen hat, auch über einen Abstecher zu den Skins.
+    if (seite != WerkbankSeite::Umbau) werkbankPopoverOffen_ = false;
     if (seite == WerkbankSeite::Loadout || seite == WerkbankSeite::WaffenWechsler) {
         werkbankUiAusgeblendet_ = false;
     }
@@ -935,10 +867,7 @@ bool Menue::werkbankVerarbeiteEsc() {
             werkbankPopoverOffen_ = false;
             return true;
         }
-        if (werkbankAlleWerteOffen_) {
-            werkbankAlleWerteOffen_ = false;
-            return true;
-        }
+        // Die Details-Spalte schließt Esc nicht: Sie bleibt, bis der Spieler sie mit [1], dem Knopf oder ✕ zuklappt.
         werkbankSeite_ = WerkbankSeite::Loadout;
         return true;
     }
@@ -992,6 +921,11 @@ WerkbankErgebnis Menue::zeichneWerkbank(WerkbankDaten& d) {
     const bool testUiAus = d.testVorschauTeil == "ui_aus";
     if (!d.nurAnzeige && uiAusMoeglich && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_H, false)) {
         werkbankUiAusgeblendet_ = !werkbankUiAusgeblendet_;
+    }
+    // [1] Details im Umbau: klappt die Waffenwerte-Karte zur Spalte mit allen genauen Werten auf und wieder zu.
+    if (!d.nurAnzeige && werkbankSeite_ == WerkbankSeite::Umbau && !werkbankUiAusgeblendet_ && !io.WantTextInput &&
+        (ImGui::IsKeyPressed(ImGuiKey_1, false) || ImGui::IsKeyPressed(ImGuiKey_Keypad1, false))) {
+        werkbankAlleWerteOffen_ = !werkbankAlleWerteOffen_;
     }
 
     if (d.nurAnzeige) {
@@ -1076,6 +1010,9 @@ WerkbankErgebnis Menue::zeichneWerkbank(WerkbankDaten& d) {
         werkbankAnhaengerModus_,
         werkbankSkinAuswahlId_,
     };
+
+    // Nur der Umbau mit offener Details-Spalte rückt die Waffe zur Seite (setzt er gleich selbst wieder).
+    d.ansicht->detailsOffen = false;
 
     if ((uiAusMoeglich && werkbankUiAusgeblendet_) || testUiAus) {
         werkbank::verarbeiteWaffenKamera(ctx, ImVec2(0.0f, 0.0f), groesse);

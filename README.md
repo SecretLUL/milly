@@ -8,42 +8,42 @@
 ![Server](https://img.shields.io/badge/Server-Windows%20%26%20Linux-0C1014?style=flat-square)
 [![Website](https://img.shields.io/badge/Website-milly.ammarnashar.dev-F2A93B?style=flat-square)](https://milly.ammarnashar.dev)
 
-![Milly Hauptmenü](docs/bilder/hero_hauptmenue.webp)
+![Milly main menu](docs/bilder/hero_hauptmenue.webp)
 
-**Milly** ist ein schneller, nativer First-Person-PvE-Shooter komplett in **C++20 ohne fertige Spiel-Engine**. Rein, schnell ballern, Waffen aufleveln, neue Attachments montieren, mit Freunden bis zu 10 Spielern gegen immer härtere Wellen antreten und alle 10 Wellen **Kommandant VEX** bezwingen.
+**Milly** is a fast, native first-person PvE shooter built entirely in **C++20 without an off-the-shelf game engine**. Dive in, blast away, level up your weapons, mount new attachments, and team up with up to 10 players in co-op against ever-harder waves. Defeat **Commander VEX** every 10 waves.
 
 ---
 
 ## Highlights (v1.0)
 
-- **18 prozedurale 3D-Waffen:** Sturmgewehre, MPs, Schrotflinten, DMR, Scharfschützengewehr, LMG, Pistolen sowie Spezialwaffen (M32-Granatwerfer, RPG-7, Armbrust, M2-Flammenwerfer, M134-A2 Minigun) – jedes Modell aus Code gebaut.
-- **Taktische Werkbank & 41 Skins:** 12 Attachment-Slots mit spürbarem Gewichtssystem (Visiere inkl. Wärmebild durch Rauch, Schalldämpfer, Zweibein, Unterlauf-Werfer/-Schrot, Laser, Taschenlampe u. v. m.), 41 Tarnmuster und 5 Trophäen-Anhänger.
-- **8 reguläre Gegner, 4 Wellen-Bosse & Endboss VEX:** Kletternde Einheiten (286 NavMesh-Kletter-Links), Juggernaut, Pyromane, Phantom, Techniker samt Geschützen und der 5,5 m große **Kommandant VEX** mit 3 Phasen und zerstörbaren Modulen.
-- **5 Feldausrüstungen & 8 Killserien:** Munitions-/Plattenkiste, Sanitäter-Station, Spezial-Magazin, Notfall-Adrenalin sowie UAV, Stör-Impuls, Selbstschuss-Geschütz, Jäger-Drohnen, Mörser, Napalm, Kampf-Overdrive & Juggernaut-Anzug.
-- **Spieler-Profil & Koop bis 10 Spieler:** 15 Charakter-Skins, 12 Accessoires, 19 Profilbilder, 11 Banner, 2×5-Lobby, Ping-System (`[V]`), Last-Stand-Pistole, autoritäre Server-Konten und eigener dedizierter Server (`milly_server`).
-- **Deterministischer 60-Hz-Kern:** Sauber getrennt zwischen `kern/` (ohne Grafik/Sound, bitgleich auf Windows & Linux) und `darstellung/` (OpenGL 4.3, Dear ImGui, miniaudio).
+- **18 procedural 3D weapons:** assault rifles, SMGs, shotguns, DMR, sniper rifle, LMG, pistols, and special weapons (M32 grenade launcher, RPG-7, crossbow, M2 flamethrower, M134-A2 minigun) – every model built from code.
+- **Tactical Workbench & 41 skins:** 12 attachment slots with a noticeable weight system (scopes, including thermal imaging through smoke, suppressors, bipods, underbarrel launchers/shotguns, lasers, flashlights, and many more), 41 camouflage patterns, and 5 trophy charms.
+- **8 regular enemies, 4 wave bosses & final boss VEX:** climbing units (286 NavMesh climb links), the Juggernaut, the Pyromaniac, the Phantom, the Technician along with its turrets, and the 5.5 m tall **Commander VEX** with 3 phases and destructible modules.
+- **5 field upgrades & 8 killstreaks:** ammo/plate crate, medic station, special magazine, emergency adrenaline, plus UAV, jamming pulse, auto-turret, hunter drones, mortar, napalm, combat overdrive, and Juggernaut suit.
+- **Player profile & co-op for up to 10 players:** 15 character skins, 12 accessories, 19 profile pictures, 11 banners, a 2×5 lobby, ping system (`[V]`), last-stand pistol, authoritative server accounts, and your own dedicated server (`milly_server`).
+- **Deterministic 60 Hz core:** cleanly separated between `kern/` (no graphics/sound, bit-identical on Windows & Linux) and `darstellung/` (OpenGL 4.3, Dear ImGui, miniaudio).
 
 ---
 
 ## Download & Installation (Windows 10/11)
 
-Den fertigen Windows-Installer gibt es direkt auf der Landingpage oder in den GitHub Releases:
+The ready-made Windows installer is available directly on the landing page or in the GitHub Releases:
 
-- **Landingpage:** [milly.ammarnashar.dev](https://milly.ammarnashar.dev)
+- **Landing page:** [milly.ammarnashar.dev](https://milly.ammarnashar.dev)
 - **GitHub Releases:** [`Milly_Setup.exe`](https://github.com/SecretLUL/milly/releases/latest)
 
-**So installierst du Milly:**
-1. **`Milly_Setup.exe`** herunterladen und starten *(läuft ohne Administratorrechte im lokalen Benutzerordner)*.
-2. **Hinweis zu Windows SmartScreen:** Da Milly ein kostenloses Open-Source-Hobbyprojekt ohne kostenpflichtiges Code-Signing-Zertifikat ist, kann Windows beim ersten Start *„Der Computer wurde durch Windows geschützt“* anzeigen. Klicke dort einfach auf **„Weitere Informationen“ → „Trotzdem ausführen“**.
-3. Beim ersten Spielstart kurz Maus-Empfindlichkeit, Sichtfeld und Namen festlegen und loslegen.
+**How to install Milly:**
+1. Download and run **`Milly_Setup.exe`** *(runs without administrator rights, in your local user folder)*.
+2. **Note on Windows SmartScreen:** Because Milly is a free, open-source hobby project without a paid code-signing certificate, Windows may show *"Windows protected your PC"* on first launch. Simply click **"More info" → "Run anyway"**.
+3. On first launch, quickly set your mouse sensitivity, field of view, and name, and you're ready to go.
 
 ---
 
-## Selbst bauen (Windows & Linux-Server)
+## Build It Yourself (Windows & Linux Server)
 
-### Voraussetzungen (Windows 10/11)
+### Requirements (Windows 10/11)
 
-Alle Drittbibliotheken (`raylib`, `Jolt Physics`, `miniaudio`, `Dear ImGui`, `rlImGui`, `Recast/Detour`, `ENet`, `toml++`, `nanosvg`, `doctest`) sind in [`CMakeLists.txt`](CMakeLists.txt) fest gepinnt und werden beim ersten CMake-Lauf automatisch geladen.
+All third-party libraries (`raylib`, `Jolt Physics`, `miniaudio`, `Dear ImGui`, `rlImGui`, `Recast/Detour`, `ENet`, `toml++`, `nanosvg`, `doctest`) are pinned to fixed versions in [`CMakeLists.txt`](CMakeLists.txt) and are downloaded automatically on the first CMake run.
 
 ```powershell
 winget install Git.Git
@@ -52,39 +52,39 @@ winget install Ninja-build.Ninja
 winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 ```
 
-Optional: **Docker Desktop** (für den Linux-Server-Bau & Linux-Tests) und **Python 3** (für einzelne Werkzeug-Skripte) sowie **Inno Setup 6** (`JRSoftware.InnoSetup`) für `Milly_Setup.exe`.
+Optional: **Docker Desktop** (for building the Linux server & running Linux tests), **Python 3** (for individual tool scripts), and **Inno Setup 6** (`JRSoftware.InnoSetup`) for `Milly_Setup.exe`.
 
-### Bauen & Tests ausführen
+### Build & Run Tests
 
 ```powershell
-# Schnellbau (nur Windows Client, Server & Tests):
+# Quick build (Windows client, server & tests only):
 werkzeuge\bauen.bat release --ohne-linux
 
-# Spiel starten:
+# Start the game:
 .\Milly.exe
 
-# Alle Kern-Tests ausführen (doctest):
+# Run all core tests (doctest):
 .\build\release\bin\milly_tests.exe
 
-# Linux-Server + Linux-Tests bauen (Docker erforderlich):
+# Build the Linux server + Linux tests (Docker required):
 werkzeuge\bauen.bat linux
 ```
 
-Weitere Bau-, Test- und Prüfbild-Befehle findest du in [`werkzeuge/ENTWICKLER_REFERENZ.md`](werkzeuge/ENTWICKLER_REFERENZ.md).
+You can find more build, test, and verification-image commands in [`werkzeuge/ENTWICKLER_REFERENZ.md`](werkzeuge/ENTWICKLER_REFERENZ.md).
 
 ---
 
-## Self-Hosting (Eigenen Koop-Server betreiben)
+## Self-Hosting (Run Your Own Co-op Server)
 
-Milly bringt im öffentlichen Release **keinen** vorkonfigurierten zentralen Server mit – du spielst direkt solo/offline oder hostest deinen eigenen `milly_server` für dich und deine Freunde.
+Milly does **not** ship with any preconfigured central server in the public release – you either play solo/offline or host your own `milly_server` for yourself and your friends.
 
-- **Docker-Einzeiler (NAS / Linux-VPS):** Fertiges Image unter [`ghcr.io/secretlul/milly-server:latest`](https://github.com/SecretLUL/milly/pkgs/container/milly-server) + fertige [`docker-compose.yml`](docker-compose.yml) (Updates per `docker compose pull && docker compose up -d`).
-- **KI-Setup-Assistent (`llms.txt`):** Link [`https://milly.ammarnashar.dev/llms.txt`](https://milly.ammarnashar.dev/llms.txt) in ChatGPT/Claude/Gemini einfügen und per Wizard Schritt für Schritt einrichten lassen.
-- **Ausführliche Anleitung:** Siehe **[`SELF_HOSTING.md`](SELF_HOSTING.md)** (Docker, Windows-PC und Linux-VPS).
+- **Docker one-liner (NAS / Linux VPS):** Ready-made image at [`ghcr.io/secretlul/milly-server:latest`](https://github.com/SecretLUL/milly/pkgs/container/milly-server) plus the ready-made [`docker-compose.yml`](docker-compose.yml) (update with `docker compose pull && docker compose up -d`).
+- **AI setup assistant (`llms.txt`):** Paste the link [`https://milly.ammarnashar.dev/llms.txt`](https://milly.ammarnashar.dev/llms.txt) into ChatGPT, Claude, or Gemini and let the wizard guide you through the setup step by step.
+- **Detailed guide:** See **[`SELF_HOSTING.md`](SELF_HOSTING.md)** (Docker, Windows PC, and Linux VPS).
 
 ---
 
-## Architektur & Mitwirken
+## Architecture & Contributing
 
 ```text
 ├── kern/          Deterministischer 60-Hz-Spielkern (Windows & Linux bitgleich)
@@ -97,13 +97,13 @@ Milly bringt im öffentlichen Release **keinen** vorkonfigurierten zentralen Ser
 └── werkzeuge/     Build-, Installer-, Prüf- und Deploy-Skripte
 ```
 
-Hinweise zur Entwicklung und Code-Konventionen stehen in [`AGENTS.md`](AGENTS.md) und [`PLAN.md`](PLAN.md). Beiträge per Pull Request sind willkommen!
+Notes on development and code conventions can be found in [`AGENTS.md`](AGENTS.md) and [`PLAN.md`](PLAN.md). Pull requests are welcome!
 
 ---
 
-## Lizenz & Urheber
+## License & Copyright
 
-Dieses Projekt steht unter der **GNU General Public License v3.0** ([`LICENSE`](LICENSE)).  
+This project is licensed under the **GNU General Public License v3.0** ([`LICENSE`](LICENSE)).  
 Copyright © 2026 **Ammar Nashar (`SecretLUL`)**.
 
-Alle verwendeten Drittbibliotheken und freien Sound-/Schrift-/Shader-Quellen sind mit ihren Lizenzen in [`werkzeuge/TECHNIK_NOTIZEN.md`](werkzeuge/TECHNIK_NOTIZEN.md) und [`assets/LIZENZEN.md`](assets/LIZENZEN.md) aufgeführt.
+All third-party libraries and the free sound, font, and shader sources used are listed with their licenses in [`werkzeuge/TECHNIK_NOTIZEN.md`](werkzeuge/TECHNIK_NOTIZEN.md) and [`assets/LIZENZEN.md`](assets/LIZENZEN.md).

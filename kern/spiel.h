@@ -455,6 +455,13 @@ private:
         float empSchockRest = 0.0f;
         float seitKill = 1000.0f;
         int kopfSerie = 0;
+        float zielZeit = 0.0f;
+        float seitWaffenwechsel = 99.0f;
+        float seitKlettern = 99.0f;
+        float seitFeuerKill = 99.0f;
+        int feuerKillSerie = 0;
+        bool welleSchadenGenommen = false;
+        int stromausfallKills = 0;
         // --- Grundgerüst 29.11.2026: interner Zustand je Feature-Gruppe (Felder in kern/feld_neu.h, ks_*.h) ---
         FeldNeuSpielerIntern feldNeu;
         KsLuftschlagSpielerIntern ksLuftschlag;
@@ -951,12 +958,21 @@ private:
     float gegnerGranatUhr_ = 0.0f;   // Zeit seit der letzten Gegnergranate
     bool wellenPausiert_ = false;    // Sandkasten: Wellen-Fortschritt angehalten
 
-    // Serien und Medaillen (M5a)
+    // Serien und Medaillen (M5a + Ausbau 30.11.2026)
     float seitKill_ = 1000.0f;       // Sekunden seit dem letzten Kill (für Serien)
     int kopfSerie_ = 0;              // Kopfschuss-Kills hintereinander (Kopfjäger)
+    float zielZeit_ = 0.0f;          // Sekunden im Visier (Blitzschuss)
+    float seitWaffenwechsel_ = 99.0f;// Sekunden seit dem letzten Waffenwechsel (Schnellzieher)
+    float seitKlettern_ = 99.0f;     // Sekunden seit dem letzten Klettern (Parkour)
+    float seitFeuerKill_ = 99.0f;    // Sekunden seit dem letzten Feuer-Kill (Feuerteufel)
+    int feuerKillSerie_ = 0;         // Feuer-Kills in kurzer Folge
+    bool welleSchadenGenommen_ = false; // in dieser Welle Schaden an HP/Panzerung erlitten (Unantastbar)
+    int stromausfallKills_ = 0;      // Kills während Stromausfall in dieser Welle (Nachtjäger)
     bool kugelDurchWand_ = false;    // die Kugel, die gerade trifft, hat eine Wand durchschlagen
     bool stichLautlos_ = false;      // der laufende Messerstich kommt von hinten, unentdeckt
     bool explosionDirekt_ = false;   // M32 GL: direkter Treffer auf einen Gegner (für Tarnmuster)
+    bool trefferWarVoll_ = false;    // Ziel hatte vor diesem Treffer volle Gesundheit (Ein-Schuss-Wunder)
+    bool schussUnterlauf_ = false;   // laufender Treffer stammt aus Unterlauf-Waffe (Unterlauf-Ass)
 
     // --- Koop-Einschub ---
     bool koopAktiv_ = false;

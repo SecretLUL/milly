@@ -222,21 +222,47 @@ enum class KillQuelle : std::uint8_t { Waffe, Messer, Granate, Fass, Sonstiges, 
 // Medaillen für besondere Kills (M5a, PLAN.md „Festlegungen für M5“). Ob ein Kill eine
 // Medaille bekommt, entscheidet der Spielkern; die Darstellung zeigt sie nur.
 enum class Medaille : std::uint8_t {
-    Kollateral,      // ein Schuss, zwei oder mehr Kills
-    Weitschuss,      // Kill aus mindestens 50 m
-    Wandkill,        // Kill durch eine Wand
-    Kopfjaeger,      // drei Kopfschuss-Kills hintereinander
-    Lautlos,         // Messer-Kill von hinten, bevor der Gegner dich entdeckt hat
-    Feuerwerk,       // zwei oder mehr Kills mit einem Fass
-    Volltreffer,     // zwei oder mehr Kills mit einer Granate
-    MessersSchneide, // „Auf Messers Schneide“: Kill mit weniger als 20 Gesundheit
-    InBewegung,      // Kill im Rutschen oder im Sprung
-    Dosenoeffner,    // Gepanzerter per Kopfschuss getötet
+    Kollateral,      // 0: ein Schuss, zwei oder mehr Kills
+    Weitschuss,      // 1: Kill aus mindestens 50 m
+    Wandkill,        // 2: Kill durch eine Wand
+    Kopfjaeger,      // 3: drei Kopfschuss-Kills hintereinander
+    Lautlos,         // 4: Messer-Kill von hinten, bevor der Gegner dich entdeckt hat
+    Feuerwerk,       // 5: zwei oder mehr Kills mit einem Fass
+    Volltreffer,     // 6: zwei oder mehr Kills mit einer Granate
+    MessersSchneide, // 7: „Auf Messers Schneide“: Kill mit weniger als 20 Gesundheit
+    InBewegung,      // 8: Kill im Rutschen oder im Sprung
+    Dosenoeffner,    // 9: Gepanzerter per Kopfschuss getötet
+    // --- Neue Medaillen (30.11.2026) ---
+    LetztePatrone,   // 10: Kill mit der allerletzten Kugel im Magazin
+    EinSchussWunder, // 11: Vollen Gegner mit einem einzigen Treffer erledigt
+    Blitzschuss,     // 12: Sniper-Kill kurz nach dem Anvisieren
+    Schnellzieher,   // 13: Kill kurz nach dem Waffenwechsel
+    Rauchgeist,      // 14: Kill durch Rauch hindurch
+    UnterlaufAss,    // 15: Kill mit Unterlauf-Schrotflinte oder -Granatwerfer
+    Entschaerft,     // 16: Bomber auf kurze Distanz vor dem Zünden erschossen
+    Kettenreaktion,  // 17: Bomber-Tod oder Fass-Kette reißt weitere Gegner mit
+    DurchsVisier,    // 18: Schildträger per Kopfschuss durchs Sichtfenster erledigt
+    Gegensniper,     // 19: Feindlichen Sniper ausgeschaltet, während sein Visier zielt
+    TankKnacker,     // 20: Rückentank des Pyromanen zur Explosion gebracht
+    Kurzschluss,     // 21: Schutz-Drohne des Technikers abgeschossen
+    Demontiert,      // 22: Zerstörbares Modul von Kommandant VEX abgesprengt
+    TodVonOben,      // 23: Kill aus erhöhter Position (> 3 m über dem Gegner)
+    Parkour,         // 24: Kill kurz nach dem Hochklettern (Mantle)
+    Geblendet,       // 25: Von Blendgranate oder Taschenlampe geblendeten Gegner getötet
+    Falle,           // 26: Kill mit Claymore oder C4
+    Feuerteufel,     // 27: 2+ Feuer-Kills in kurzer Zeit
+    Unantastbar,     // 28: Komplette Welle ohne eigenen Schaden überstanden
+    Nachtjaeger,     // 29: 5 Kills während eines Stromausfalls
+    RisikoSieger,    // 30: Angenommene Wellenrisiko-Welle überlebt
+    Schutzengel,     // 31: Mitspieler im Koop aufgehoben
+    LetzterAtemzug,  // 32: Im Last-Stand am Boden einen Gegner erledigt
 };
-inline constexpr int MEDAILLEN_ANZAHL = 10;
+inline constexpr int MEDAILLEN_ANZAHL = 33;
+enum class MedaillenStufe : std::uint8_t { Bronze = 0, Silber = 1, Gold = 2 };
 // Name für die Anzeige („Auf Messers Schneide“) und Kennung für Dateien („messers_schneide“).
 const char* medaillenName(Medaille m);
 const char* medaillenKennung(Medaille m);
+MedaillenStufe medaillenStufe(Medaille m);
 // Name einer Serie: 2 = „Doppel-Kill“, 3 = „Dreifach-Kill“, 4 = „Vierfach-Kill“, 5 = „Rampage“, ab 6 „Unaufhaltsam“.
 const char* serienName(int kills);
 
@@ -351,6 +377,7 @@ struct Granate {
     float schadenGepanzertFaktor = 1.0f;
     float schadenUngepanzertFaktor = 1.0f;
     bool direktTreffer = false; // traf direkt auf einen Gegner (für Tarnmuster-Herausforderungen)
+    bool unterlauf = false;     // aus Unterlauf-Granatwerfer abgefeuert (für Medaille „Unterlauf-Ass“)
     // Taktische Armbrust (waffen-dev): Bolzen-Direkttreffer & Haft-Sprengspitze
     std::uint8_t bolzenWirkung = 0; // ProjektilWirkung als Zahl
     float kopfFaktor = 1.0f;
@@ -384,6 +411,7 @@ struct Fass {
     bool steht = true;
     float zuendung = -1.0f;   // >= 0: so viele Sekunden bis zur Explosion
     std::int8_t besitzer = -1; // Koop: Spieler-Platz (0..3), der das Fass gezündet hat (-1 = keiner)
+    bool kettenGezuendet = false; // durch andere Explosion gezündet (für Medaille „Kettenreaktion“)
 };
 inline constexpr float FASS_RADIUS = 0.3f, FASS_HOEHE = 0.9f;
 

@@ -28,7 +28,7 @@ struct Optionen {
     bool saatGesetzt = false; // mit --saat angegeben (sonst beim normalen Spielen aus der Uhrzeit)
     std::string ausgabe; // Ordner für Screenshots, Messwerte, Protokoll (leer = ergebnisse/<szene>)
     std::string werteOrdner = "werte";                    // Ordner mit den Werte-Dateien
-    std::string spracheDatei = "assets/sprachen/de.toml"; // zentrale Menü-Texte (M5d, Schritt 17.6)
+    std::string spracheDatei; // leer = Sprache aus den Einstellungen; sonst fest vorgegeben (--sprache de|en|Datei)
     std::string einstellungsDatei = "einstellungen.toml"; // Einstellungen des Spielers
     bool einstellungenGesetzt = false; // --einstellungen ausdrücklich angegeben: gilt auch in Testläufen (M5a, Schritt 5)
     std::string bautenDatei = "bauten.toml";              // gespeicherte Bauten der Waffe (Loadouts)
@@ -76,7 +76,7 @@ struct Optionen {
     bool testWerkbankOrte = false; // schreibt laufend auf, wo die anklickbaren Stellen der Werkbank liegen
     std::string testWerkbankWaffe; // welche Waffe die Werkbank zeigt (M4), z. B. "pistole"
     bool testWerkbankLoadout = false; // die Werkbank öffnet im Loadout-Hauptmenü
-    bool testWerkbankPraxis = false;  // öffnet das „Alle Werte“-Panel in der Umbau-Ansicht
+    bool testWerkbankPraxis = false;  // öffnet die Details-Spalte in der Umbau-Ansicht
     bool testWerkbankUiAus = false;   // startet die Werkbank mit ausgeblendetem UI (Taste H)
     int testKillserienAuswahl = -1;   // Grundgerüst 29.11.2026: Kill-Serien-Auswahl für Platz 0..2 aufklappen
     int testWerkbankPlatz = -1;       // Waffen-Wechsler-Platz (0 = Primär, 1 = Sekundär, 2 = Spezial)

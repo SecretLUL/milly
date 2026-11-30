@@ -117,11 +117,15 @@ TEST_CASE("Gegner: Kopfschuss-Kill gibt XP, Kill-Meldung und der Koerper faellt 
         w.sturmgewehr.reichweiteVoll = 50.0f;
         w.soldat.gesundheit = 100.0f;
         w.soldat.wiederkehrNach = 6.0f;
+        // Ein voller Gegner, ein Treffer: Das gibt seit dem 30.11.2026 zusätzlich die Medaille „Ein-Schuss-Wunder“.
+        // Hier geht es nur um Kill- und Kopfschuss-XP, deshalb sind alle Medaillen-XP 0 (kein drittes Popup).
+        w.medaillen = MedaillenWerte{};
     });
     const SoldatWerte& g = werte->soldat;
     const Vec3 ort{0.0f, 0.0f, 10.0f};
     Spiel spiel(karteMitSoldat(ort), werte, 1);
     schiesseAuf(spiel, ort + KOPF);
+    CHECK(spiel.zustand().anzeige.medaillen[static_cast<std::size_t>(Medaille::EinSchussWunder)] == 1);
 
     const SoldatZustand& soldat = spiel.zustand().soldaten[0];
     const AnzeigeZustand& anzeige = spiel.zustand().anzeige;

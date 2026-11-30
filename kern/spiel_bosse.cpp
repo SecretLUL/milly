@@ -363,6 +363,9 @@ void Spiel::sprengePyroTank(std::size_t nummer, Vec3 ort) {
     // 1. Großer Sofort-Schaden am Pyromanen selbst (unreduziert).
     schadeSoldat(nummer, py.tankExplosionSchaden, static_cast<int>(TeilArt::Brust), ort,
                  Vec3{0.0f, 1.0f, 0.0f} * (1.8f * KUGEL_STOSS), TrefferArt::Explosion, false);
+    if (!koopAktiv_ || (aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER)) {
+        vergibMedaille(Medaille::TankKnacker);
+    }
 
     // 2. Umgebungsschaden an nahen anderen Gegnern, Fässern, Sentries und Spielern.
     auto trifftUmgebung = [&](Vec3 punkt, float* anteil) {
@@ -1125,6 +1128,10 @@ void Spiel::sprengeTechnikerDrohne(std::size_t nummer, Vec3 ort, int zerstoererP
     // Sofort-Schaden am Techniker (Schutzfeld ist jetzt AUS!).
     schadeSoldat(nummer, tk.drohneExplosionSchaden, static_cast<int>(TeilArt::Kopf), ort,
                  Vec3{0.0f, -1.0f, 0.0f} * (1.2f * KUGEL_STOSS), TrefferArt::Explosion, false);
+    {
+        const SpielerKontextWechsel kontext(*this, intern.drohneZerstoerer);
+        vergibMedaille(Medaille::Kurzschluss);
+    }
 
     // AGGRO-TWIST: Alle aktiven Sentry Guns schalten sofort auf den Zerstörer als Prioritätsziel!
     for (std::size_t si = 0; si < z_.sentries.size(); ++si) {

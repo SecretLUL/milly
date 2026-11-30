@@ -242,7 +242,7 @@ TEST_CASE("Koop-Protokoll: alle Pakete packen und exakt entpacken") {
     // Die Waffe in der Hand und die weggesteckte Waffe stehen nicht eigens im Paket: Der Empfänger liest sie aus
     // den Plätzen ab (Platz „aktiveWaffe“ und der Platz danach).
     {
-        CHECK(NETZ_PROTOKOLL_VERSION == 15); // v15: Spieler-Profil (Aussehen im Hallo und LobbyZustand) // v14: Grundgerüst neue Feld-Ausrüstungen & Killserien
+        CHECK(NETZ_PROTOKOLL_VERSION == 16); // v16: 33 Medaillen (sparsame Codierung)
         PaketSnapshot drei = snap;
         drei.wellen.risikoAngebot = WellenRisiko::MehrSpezialisten;
         drei.wellen.risikoAktiv = WellenRisiko::Aggressiv;
@@ -1872,7 +1872,7 @@ TEST_CASE("Koop-Zuschauen: Eingabe, Snapshot-Protokoll, MTU und 1.-Person-Sicht 
 TEST_CASE("Koop bis 10 Spieler (Protokoll v13): Spawns, Skalierung, 16-Bit-Masken, Snapshot & 10-Client-Server") {
     using namespace milly;
     CHECK(MAX_KOOP_SPIELER == 10);
-    CHECK(NETZ_PROTOKOLL_VERSION == 15); // v15: Spieler-Profil (Aussehen im Hallo und LobbyZustand) // v14: Grundgerüst neue Feld-Ausrüstungen & Killserien
+    CHECK(NETZ_PROTOKOLL_VERSION == 16); // v16: 33 Medaillen (sparsame Codierung)
 
     auto werte = testWerte();
     Loadout lo;

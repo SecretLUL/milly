@@ -9,46 +9,53 @@
 
 [spielerlevel]
 # XP insgesamt, die man für Level 2, 3, 4 ... braucht (die Zahlen müssen wachsen).
-# Die Anzahl der Zahlen bestimmt das höchste Level (hier 29 Zahlen = Level 30).
+# Die Anzahl der Zahlen bestimmt das höchste Level (hier 99 Zahlen = Level 100).
 xp = [
-    4000, 10650, 19950, 31900, 46500, 63750, 83650, 106200, 131400, 159250,
-    189750, 222900, 258700, 297150, 338250, 382000, 428400, 477450, 529150, 583500,
-    640500, 700150, 762450, 827400, 895000, 965250, 1038150, 1113700, 1191900,
+    4000, 11000, 21000, 34000, 50000, 69000, 91000, 116000, 144000, 175000,
+    209000, 246000, 286000, 329000, 376000, 427000, 482000, 541000, 604000, 671000,
+    742000, 817000, 896000, 979000, 1066000, 1157000, 1252000, 1351000, 1454000, 1561000,
+    1672000, 1787000, 1906000, 2029000, 2156000, 2287000, 2422000, 2561000, 2704000, 2851000,
+    3002000, 3157000, 3316000, 3479000, 3646000, 3817000, 3992000, 4171000, 4354000, 4541000,
+    4732000, 4927000, 5126000, 5329000, 5537000, 5750000, 5968000, 6191000, 6419000, 6652000,
+    6890000, 7133000, 7381000, 7634000, 7892000, 8155000, 8423000, 8696000, 8974000, 9257000,
+    9545000, 9838000, 10136000, 10439000, 10747000, 11060000, 11378000, 11701000, 12029000, 12362000,
+    12700000, 13043000, 13391000, 13744000, 14102000, 14465000, 14833000, 15206000, 15584000, 15967000,
+    16355000, 16748000, 17146000, 17549000, 17957000, 18370000, 18788000, 19211000, 19639000,
 ]
 # Ab welchem Spielerlevel frei. M4A1, Glock, Splitter- und Blendgranate und Perk-Platz 1
 # gibt es von Anfang an; ab wann die einzelnen Perks frei sind, steht in perks.toml.
-mp                = 4
+mp                = 5
 dmr               = 3   # SKS (DMR)
-rauchgranate      = 6
-perk_platz_2      = 5   # Platz "Ausrüstung" (Ammar, 24.11.2026: früher öffnen, vorher 8)
-lmg               = 6   # M249 (LMG)
-sturmgewehr_leise = 8   # AS VAL (Sturmgewehr, gedämpft)
-schrotflinte      = 10
+rauchgranate      = 11
+perk_platz_2      = 8   # Platz "Ausrüstung"
+lmg               = 10  # M249 (LMG)
+sturmgewehr_leise = 16  # AS VAL (Sturmgewehr, gedämpft)
+schrotflinte      = 23
 scharfschuetze    = 1   # Sniper-Einschub (Ammar, 22.11.2026: sofort frei)
-perk_platz_3      = 10  # Platz "Überleben" (Ammar, 24.11.2026: früher öffnen, vorher 15)
-granatwerfer      = 12  # M32 GL (Spezialwaffe)
-revolver          = 5   # .357 Revolver (Pistole)
-deagle            = 7   # Desert Eagle (Pistole)
-p90               = 9   # P90 (Maschinenpistole)
-vector            = 11  # KRISS Vector (Maschinenpistole)
-armbrust          = 13  # Taktische Armbrust (Spezialwaffe)
-aa12              = 14  # AA-12 (Schrotflinte)
-rpg               = 15  # RPG-7 (Spezialwaffe)
-flammenwerfer     = 16  # M2 Flammenwerfer (Spezialwaffe)
-molotov           = 4   # Tödlich: Molotov-Cocktail
-c4                = 8   # Tödlich: C4-Sprengladung
-claymore          = 12  # Tödlich: Claymore-Mine
-stim              = 7   # Taktik: Stim-Spritze
-plattenkiste      = 9   # Feld-Ausrüstung: Plattenkiste
-sanitaeter_station = 11 # Feld-Ausrüstung: Sanitäter-Station (Grundgerüst 29.11.2026)
-spezial_magazin   = 15  # Feld-Ausrüstung: Spezial-Magazin
-notfall_adrenalin = 19  # Feld-Ausrüstung: Notfall-Adrenalin
+perk_platz_3      = 18  # Platz "Überleben"
+granatwerfer      = 28  # M32 GL (Spezialwaffe)
+revolver          = 7   # .357 Revolver (Pistole)
+deagle            = 13  # Desert Eagle (Pistole)
+p90               = 20  # P90 (Maschinenpistole)
+vector            = 26  # KRISS Vector (Maschinenpistole)
+armbrust          = 33  # Taktische Armbrust (Spezialwaffe)
+aa12              = 37  # AA-12 (Schrotflinte)
+rpg               = 42  # RPG-7 (Spezialwaffe)
+flammenwerfer     = 47  # M2 Flammenwerfer (Spezialwaffe)
+molotov           = 6   # Tödlich: Molotov-Cocktail
+c4                = 21  # Tödlich: C4-Sprengladung
+claymore          = 31  # Tödlich: Claymore-Mine
+stim              = 15  # Taktik: Stim-Spritze
+plattenkiste      = 17  # Feld-Ausrüstung: Plattenkiste
+sanitaeter_station = 25 # Feld-Ausrüstung: Sanitäter-Station
+spezial_magazin   = 38  # Feld-Ausrüstung: Spezial-Magazin
+notfall_adrenalin = 48  # Feld-Ausrüstung: Notfall-Adrenalin
 # Killserien (UAV, Mörserschlag und Kampf-Overdrive gibt es von Anfang an)
-stoer_impuls      = 5   # Killserie: Stör-Impuls
-sentry            = 10  # Killserie: Selbstschuss-Geschütz
-jaeger_drohnen    = 13  # Killserie: Jäger-Drohnen-Schwarm
-napalm            = 17  # Killserie: Napalm-Schlag
-juggernaut_anzug  = 20  # Killserie: Juggernaut-Anzug
+stoer_impuls      = 9   # Killserie: Stör-Impuls
+sentry            = 22  # Killserie: Selbstschuss-Geschütz
+jaeger_drohnen    = 34  # Killserie: Jäger-Drohnen-Schwarm
+napalm            = 44  # Killserie: Napalm-Schlag
+juggernaut_anzug  = 55  # Killserie: Juggernaut-Anzug
 
 [waffenlevel]
 # XP insgesamt mit dieser Waffe für Level 2, 3, 4 ... (19 Zahlen = Level 20).
@@ -436,10 +443,10 @@ level_20 = ["flamme_nachbrenner"]
 
 # Anhänger: ab welchem Spielerlevel (gelten für alle Waffen).
 [anhaenger]
-anhaenger         = 5
-anhaenger_marke   = 12
-anhaenger_wuerfel = 20
-anhaenger_stern   = 30
+anhaenger         = 10
+anhaenger_marke   = 35
+anhaenger_wuerfel = 60
+anhaenger_stern   = 90
 
 # Trophäen-Anhänger: freigeschaltet durch globale Meilensteine.
 [trophaeen.trophaee_juggernaut_helm]
@@ -465,13 +472,13 @@ anzahl  = 10
 # Skins über das Spielerlevel (gelten für alle Waffen).
 [skins_spielerlevel]
 tarn_arktis      = 2
-tarn_splitter    = 4
-tarn_wabe        = 7
-tarn_carbon      = 11
-tarn_topografie  = 15
-tarn_prototyp    = 19
-tarn_chrom       = 24
-tarn_quecksilber = 28
+tarn_splitter    = 14
+tarn_wabe        = 27
+tarn_carbon      = 39
+tarn_topografie  = 52
+tarn_prototyp    = 65
+tarn_chrom       = 80
+tarn_quecksilber = 95
 
 # Tarnmuster als Herausforderung, für jede Waffe einzeln.
 #   aufgabe = "kills" | "kopfschuesse" | "gepanzerte" | "stuermer" | "spezialisten" |
@@ -624,7 +631,7 @@ art       = "skin"
 nr        = 1
 name      = "Wüstenfuchs"
 bedingung = "spielerlevel"
-anzahl    = 4
+anzahl    = 8
 farbe     = "#B79E6E"
 palette   = ["#C2A878", "#B79E6E", "#8C7750", "#B09868", "#BCA57A", "#A08A5E", "#8C7750", "#7A6744", "#5E4F34", "#6B5A3C", "#3A2F22"]
 band      = "#FFC86A"
@@ -634,7 +641,7 @@ art       = "skin"
 nr        = 2
 name      = "Waldläufer"
 bedingung = "spielerlevel"
-anzahl    = 9
+anzahl    = 24
 farbe     = "#4B5E36"
 palette   = ["#3F4F2E", "#4B5E36", "#2F3A24", "#45552F", "#506338", "#39472A", "#2F3A24", "#5A4A2E", "#3E3320", "#33401F", "#1C1F18"]
 band      = "#8BE06A"
@@ -644,7 +651,7 @@ art       = "skin"
 nr        = 3
 name      = "Polarwacht"
 bedingung = "spielerlevel"
-anzahl    = 14
+anzahl    = 40
 farbe     = "#D5DCE3"
 palette   = ["#E4E9EE", "#D5DCE3", "#AEB7C1", "#CBD3DB", "#DCE2E8", "#B9C2CC", "#A3ADB8", "#8D99A6", "#6F7B88", "#7C8793", "#3C444D"]
 band      = "#BFEFFF"
@@ -709,7 +716,7 @@ art       = "skin"
 nr        = 9
 name      = "Dünenläuferin"
 bedingung = "spielerlevel"
-anzahl    = 5
+anzahl    = 12
 figur     = "weiblich"
 farbe     = "#BFA574"
 palette   = ["#C9B083", "#BFA574", "#8A7350", "#B89C6C", "#C7AE80", "#9C8459", "#8A7350", "#8C5A3C", "#6B4630", "#6B5A3C", "#3A2F22"]
@@ -721,7 +728,7 @@ art       = "skin"
 nr        = 10
 name      = "Jägerin"
 bedingung = "spielerlevel"
-anzahl    = 11
+anzahl    = 30
 figur     = "weiblich"
 farbe     = "#566B3C"
 palette   = ["#4A5A32", "#566B3C", "#333F26", "#4E6136", "#5B7040", "#3D4C2C", "#333F26", "#6B4A2A", "#4A331E", "#3A4722", "#1C1F18"]
@@ -795,7 +802,7 @@ nr        = 1
 slot      = "kopf"
 name      = "Bärenohren"
 bedingung = "spielerlevel"
-anzahl    = 3
+anzahl    = 6
 farbe     = "#8A5A36"
 
 [profil.kopf_basecap]
@@ -804,7 +811,7 @@ nr           = 2
 slot         = "kopf"
 name         = "Basecap"
 bedingung    = "spielerlevel"
-anzahl       = 6
+anzahl       = 14
 farbe        = "#C0392B"
 ersetzt_helm = true
 
@@ -916,7 +923,7 @@ art       = "bild"
 nr        = 2
 name      = "Unteroffizier"
 bedingung = "spielerlevel"
-anzahl    = 10
+anzahl    = 25
 symbol    = "xp"
 farbe     = "#FFD75A"
 grund     = "#2A3340"
@@ -927,7 +934,7 @@ art       = "bild"
 nr        = 3
 name      = "Hauptmann"
 bedingung = "spielerlevel"
-anzahl    = 20
+anzahl    = 55
 symbol    = "pokal"
 farbe     = "#FFE08A"
 grund     = "#33405A"
@@ -1069,7 +1076,7 @@ art       = "bild"
 nr        = 16
 name      = "Milly"
 bedingung = "spielerlevel"
-anzahl    = 30
+anzahl    = 100
 datei     = "bild_milly.svg"
 rahmen    = "gold"
 
@@ -1114,7 +1121,7 @@ art       = "banner"
 nr        = 2
 name      = "Arktis"
 bedingung = "spielerlevel"
-anzahl    = 3
+anzahl    = 5
 muster    = "tarn_arktis"
 
 [profil.banner_tiger]
@@ -1130,7 +1137,7 @@ art       = "banner"
 nr        = 4
 name      = "Carbon"
 bedingung = "spielerlevel"
-anzahl    = 8
+anzahl    = 30
 muster    = "tarn_carbon"
 
 [profil.banner_topografie]
@@ -1162,7 +1169,7 @@ art       = "banner"
 nr        = 8
 name      = "Chrom"
 bedingung = "spielerlevel"
-anzahl    = 22
+anzahl    = 70
 muster    = "tarn_chrom"
 
 [profil.banner_gold]
@@ -1187,7 +1194,7 @@ art       = "banner"
 nr        = 11
 name      = "Galaxie"
 bedingung = "spielerlevel"
-anzahl    = 30
+anzahl    = 100
 muster    = "tarn_galaxie"
 
 # Tägliche und wöchentliche Aufgaben: je so viele, zufällig aus dem Vorrat unten.

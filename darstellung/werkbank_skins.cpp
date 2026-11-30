@@ -438,7 +438,7 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
                 }
                 if (ueber) {
                     const char* voll = filter < 0 ? T("werkbank.skin_kat_alle_lang", "Alle Tarnmuster")
-                                                  : skinKategorieName(static_cast<SkinKategorie>(filter));
+                                                  : Tw(skinKategorieName(static_cast<SkinKategorie>(filter)));
                     const int ges = filter < 0 ? alleGesamt : katGesamt[static_cast<std::size_t>(filter)];
                     const int fr = filter < 0 ? alleFrei : katFrei[static_cast<std::size_t>(filter)];
                     if (ctx.fortschritt) {
@@ -623,7 +623,7 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
 
                     // Name unten links auf der Kachel.
                     const std::string kachelName =
-                        a ? a->name
+                        a ? Tw(a->name)
                           : std::string(ctx.anhaengerModus ? T("werkbank.anhaenger_standard_name", "Kein Anhänger")
                                                            : T("werkbank.skin_standard_name", "Standard"));
                     const std::string kurzName = kuerzeDockText(schriftFett(), nameG, kachelName, tileW - 16.0f * m);
@@ -680,7 +680,7 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
 
         // 1. Großer Titel
         const std::string fokusName =
-            fokusTeil ? fokusTeil->name
+            fokusTeil ? Tw(fokusTeil->name)
                       : std::string(ctx.anhaengerModus ? T("werkbank.anhaenger_standard_name", "Kein Anhänger")
                                                        : T("werkbank.skin_standard_name", "Standard"));
         const float titelG = 1.24f * s.schrift;
@@ -696,7 +696,7 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
                 katTag = istTrophaee ? T("werkbank.anhaenger_typ_trophaee", "Trophäen-Anhänger")
                                      : T("werkbank.anhaenger_typ_spielerlevel", "Spielerlevel-Anhänger");
             } else {
-                katTag = skinKategorieName(fokusTeil->skinKategorie);
+                katTag = Tw(skinKategorieName(fokusTeil->skinKategorie));
             }
         }
         if (katTag && katTag[0] != '\0') {
@@ -718,7 +718,7 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
         const float statusY = aktionY - statusBereichH - std::round(10.0f * m);
 
         const std::string beschreibung =
-            fokusTeil ? fokusTeil->beschreibung
+            fokusTeil ? Tw(fokusTeil->beschreibung)
                       : std::string(ctx.anhaengerModus ? T("werkbank.anhaenger_standard_info", "Kein Anhänger an der Waffe befestigt.")
                                                        : T("werkbank.skin_standard_info", "Ungetarnte Werksoberfläche der Waffe."));
         if (!beschreibung.empty() && statusY > iy + 12.0f * m) {
@@ -741,7 +741,7 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
                 menueSymbolBei(dl, "schloss", sx, statusY + 0.5f * (stG - sh), sh, BLASS);
                 sx += symbole().breite("schloss", sh) + 6.0f * m;
             }
-            const std::string stKurz = kuerzeDockText(schriftFett(), stG, stand.statusText, std::max(30.0f, infoX + infoB - sx));
+            const std::string stKurz = kuerzeDockText(schriftFett(), stG, Tw(stand.statusText), std::max(30.0f, infoX + infoB - sx));
             dl->AddText(schriftFett(), stG, ImVec2(std::round(sx), std::round(statusY)),
                         stand.frei ? stilFarbe(s.akzentHell) : HELL, stKurz.c_str());
 
@@ -755,7 +755,7 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
             }
             if (!stand.frei && !stand.bedingungText.empty()) {
                 const float bedG = 0.72f * s.schrift;
-                const std::string bedKurz = kuerzeDockText(schriftNormal(), bedG, stand.bedingungText, infoB);
+                const std::string bedKurz = kuerzeDockText(schriftNormal(), bedG, Tw(stand.bedingungText), infoB);
                 dl->AddText(schriftNormal(), bedG, ImVec2(std::round(infoX), std::round(balkenY + balkenH + 4.0f * m)),
                             BLASS, bedKurz.c_str());
             }

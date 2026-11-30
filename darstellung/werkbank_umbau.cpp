@@ -3,9 +3,10 @@
 // Frei schwebende Callout-Karten ober- und unterhalb der 3D-Waffe, verbunden über präzise
 // 45°-Führungslinien mit den echten 3D-Anbaupunkten. Klick auf eine Karte öffnet das schwebende
 // Auswahl-Popover neben der Karte (ohne die Waffe zu verdecken) mit Live-3D-Vorschau und
-// grünen/roten Wirkungs-Chips. Unten: kompakte PRAXIS-DATEN-Leiste mit Live-Delta-Pfeilen,
-// aufklappbarem „Alle Werte“-Overlay (alle 20 Detail-Balken + komplette Praxis-Tabelle) sowie
-// „Zufalls-Bau“ und „Alles abbauen“.
+// grünen/roten Wirkungs-Chips. Unten rechts: die Waffenwerte-Karte mit denselben sechs Balken wie im
+// Waffen-Wechsler; liegt die Maus auf einem Teil, zeigen die Balken grün/rot, was es ändert. Mit [1] oder dem
+// Knopf „Details“ klappt die Karte zur Spalte mit Praxis-Tabelle und allen genauen Werten auf; die Waffe rückt
+// dafür nach links, Karten und Auswahl bleiben bedienbar. Unten links: „Details“, „Zufalls-Bau“, „Alles abbauen“.
 #include "darstellung/werkbank_intern.h"
 #include "darstellung/szenenbild.h"
 
@@ -293,23 +294,6 @@ std::vector<MiniChip> sammelMiniChips(const AttachmentWerte& a) {
     return ergebnis;
 }
 
-// Zeichnet ein kleines grünes ▲ oder rotes ▼ Dreieck neben Praxis-Zahlen.
-void zeichneDeltaDreieck(ImDrawList* dl, float x, float mitteY, float groesse, bool besser) {
-    const ImU32 farbe = besser ? GRUEN : ROT_TON;
-    const float h = groesse * 0.55f;
-    const float b = groesse * 0.48f;
-    if (besser) {
-        dl->AddTriangleFilled(ImVec2(x + b, mitteY - h), ImVec2(x, mitteY + h), ImVec2(x + 2.0f * b, mitteY + h), farbe);
-    } else {
-        dl->AddTriangleFilled(ImVec2(x, mitteY - h), ImVec2(x + 2.0f * b, mitteY - h), ImVec2(x + b, mitteY + h), farbe);
-    }
-}
-
-std::string formatTtk(float sek) {
-    if (sek <= 0.004f) return T("werkbank_praxis.sofort", "Sofort");
-    return zahlText(sek, 2) + " s";
-}
-
 } // namespace
 
 void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
@@ -334,9 +318,33 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
     bool aktiverSlotGueltig = false;
 
     const float padX = std::round(28.0f * m);
-    const float footerH = std::round(74.0f * m);
+    const float footerH = std::round(46.0f * m); // Knopfzeile unten links
     const float footerUntenPad = std::round(14.0f * m);
     const float footerTop = H - footerH - footerUntenPad;
+
+    // Waffenwerte-Karte unten rechts. Mit offenen Details wächst sie nach oben zur Spalte über die ganze Höhe.
+    if (ctx.daten.testAlleWerte) ctx.alleWerteOffen = true;
+    const bool alleWerteAktiv = ctx.alleWerteOffen;
+    const float karteLuecke = std::round(12.0f * m);
+    const float karteB = std::round(std::clamp(0.27f * W, 380.0f * m, 504.0f * m));
+    const float kartePad = std::round(18.0f * m);
+    const float karteTitelH = std::round(34.0f * m);
+    const float karteInfoZeileH = std::round(22.0f * m);
+    const int karteInfoZeilen = 3;
+    const float karteBlockH = karteTitelH + kernBalkenBlockHoehe(ctx) + std::round(12.0f * m) +
+                              static_cast<float>(karteInfoZeilen) * karteInfoZeileH;
+    const float karteX = W - padX - karteB;
+    const float karteUnten = H - footerUntenPad;
+    const float karteObenZu = karteUnten - karteBlockH - 2.0f * kartePad;
+    const float karteObenAuf = headerH + std::round(12.0f * m);
+    // Die Kamera rückt die Waffe um die halbe Spaltenbreite nach links (szenenbild.h: WerkbankAnsicht).
+    ctx.ansicht.detailsOffen = alleWerteAktiv;
+    ctx.ansicht.detailsVersatz = 0.5f * (karteB + karteLuecke) / std::max(H, 1.0f);
+    const float detailsAnteil = sanft(std::clamp(ctx.ansicht.detailsAnteil, 0.0f, 1.0f));
+    const float karteOben = std::round(karteObenZu + (karteObenAuf - karteObenZu) * detailsAnteil);
+    // Freie Bühne: unten endet sie immer links der Karte, oben nur, solange die Spalte offen ist.
+    const float buehneRechtsUnten = karteX - karteLuecke;
+    const float buehneRechtsOben = W - padX - detailsAnteil * (karteB + karteLuecke);
     const float buehneMitteX = proj.hatWaffenRahmen ? proj.waffeMitteX : (0.5f * W);
     const float buehneMitteY = proj.hatWaffenRahmen
                                    ? proj.waffeMitteY
@@ -380,12 +388,8 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
 
     // Test-Schalter auswerten (für automatische Prüfbilder).
     const bool popoverAktiv = (ctx.popoverOffen || ctx.daten.testPopoverOffen) && ersterFunktionalerSlot >= 0;
-    const bool alleWerteAktiv = ctx.alleWerteOffen || ctx.daten.testAlleWerte;
     if (ctx.daten.testPopoverOffen && !ctx.popoverOffen) {
         ctx.popoverOffen = true;
-    }
-    if (ctx.daten.testAlleWerte && !ctx.alleWerteOffen) {
-        ctx.alleWerteOffen = true;
     }
 
     // Jede Zeile streng nach Anker-X von links nach rechts sortieren (kreuzungsfreie Linien!).
@@ -399,12 +403,14 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
     // 3. Überlappungsfreies Layout für obere und untere Kartenreihe berechnen (hält die 3D-Waffe frei).
     const float kartenH = std::round(62.0f * m);
     const float kartenLuecke = std::round(12.0f * m);
-    const float verfuegbarB = W - 2.0f * padX;
-    const int maxInReihe = std::max<int>(1, static_cast<int>(std::max(obenKarten.size(), untenKarten.size())));
     const float idealKartenB = std::clamp(std::round(228.0f * m), 160.0f * m, 250.0f * m);
-    const float maxPassendB = std::floor((verfuegbarB - kartenLuecke * static_cast<float>(maxInReihe - 1)) /
-                                         static_cast<float>(maxInReihe));
-    const float kartenB = std::min(idealKartenB, std::max(80.0f * m, maxPassendB));
+    auto kartenBreiteFuer = [&](std::size_t anzahl, float rechtsRand) {
+        const int n = std::max<int>(1, static_cast<int>(anzahl));
+        const float passend = std::floor((rechtsRand - padX - kartenLuecke * static_cast<float>(n - 1)) / static_cast<float>(n));
+        return std::min(idealKartenB, std::max(80.0f * m, passend));
+    };
+    const float kartenBOben = kartenBreiteFuer(obenKarten.size(), buehneRechtsOben);
+    const float kartenBUnten = kartenBreiteFuer(untenKarten.size(), buehneRechtsUnten);
 
     float obenReiheY = headerH + std::round(22.0f * m);
     float untenReiheY = footerTop - kartenH - std::round(20.0f * m);
@@ -417,8 +423,8 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
                                  footerTop - kartenH - std::round(12.0f * m));
     }
 
-    loeseReihenLayout(obenKarten, padX, W - padX, obenReiheY, kartenH, kartenB, kartenLuecke);
-    loeseReihenLayout(untenKarten, padX, W - padX, untenReiheY, kartenH, kartenB, kartenLuecke);
+    loeseReihenLayout(obenKarten, padX, buehneRechtsOben, obenReiheY, kartenH, kartenBOben, kartenLuecke);
+    loeseReihenLayout(untenKarten, padX, buehneRechtsUnten, untenReiheY, kartenH, kartenBUnten, kartenLuecke);
 
     // 4. Vollbild-Overlay-Fenster für die Callout-Karten + 45°-Führungslinien (durchsichtig, keine Seitenwände!).
     const ImGuiWindowFlags buehneFlags =
@@ -427,7 +433,7 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
         ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoFocusOnAppearing;
 
     const ImVec2 maus = ImGui::GetIO().MousePos;
-    const bool overlayBlockiertKarten = alleWerteAktiv;
+    const bool mausAufWerteKarte = maus.x >= karteX && maus.x <= karteX + karteB && maus.y >= karteOben && maus.y <= karteUnten;
     const CalloutKarte* aktiveKarte = nullptr;
     bool mausAufKarte = false;
 
@@ -450,16 +456,12 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
                 const bool belegt = teil != nullptr;
                 const float einbauPuls = (ctx.ansicht.einbauSlot == k.slotIndex) ? std::clamp(ctx.ansicht.einbau, 0.0f, 1.0f) : 0.0f;
 
-                // Interaktive Schaltfläche exakt über der Karte (nur wenn kein Vollbild-Overlay davor liegt).
-                bool klick = false;
-                bool ueber = false;
-                if (!overlayBlockiertKarten) {
-                    ImGui::SetCursorScreenPos(k.rectMin);
-                    ImGui::PushID(2000 + k.slotIndex);
-                    klick = ImGui::InvisibleButton("##callout", ImVec2(k.rectMax.x - k.rectMin.x, k.rectMax.y - k.rectMin.y));
-                    ImGui::PopID();
-                    ueber = ImGui::IsItemHovered();
-                }
+                // Interaktive Schaltfläche exakt über der Karte (auch bei offener Details-Spalte bedienbar).
+                ImGui::SetCursorScreenPos(k.rectMin);
+                ImGui::PushID(2000 + k.slotIndex);
+                const bool klick = ImGui::InvisibleButton("##callout", ImVec2(k.rectMax.x - k.rectMin.x, k.rectMax.y - k.rectMin.y));
+                ImGui::PopID();
+                const bool ueber = ImGui::IsItemHovered();
                 k.hovered = ueber;
                 if (ueber) mausAufKarte = true;
 
@@ -475,7 +477,6 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
                     } else {
                         ctx.aktiverSlot = k.slotIndex;
                         ctx.popoverOffen = true;
-                        ctx.alleWerteOffen = false;
                     }
                     k.aktiv = ctx.popoverOffen && ctx.aktiverSlot == k.slotIndex;
                 }
@@ -518,13 +519,13 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
                     kopfRechts -= nb + std::round(6.0f * m);
                 }
 
-                const std::string slotKopf = grossDeutsch(slotTitel(k.slot)) + " \xC2\xB7";
+                const std::string slotKopf = grossDeutsch(Tw(slotTitel(k.slot))) + " \xC2\xB7";
                 const std::string kopfKurz = kuerzeText(schriftFett(), titelG, slotKopf, std::max(24.0f, kopfRechts - textX));
                 dl->AddText(schriftFett(), titelG, ImVec2(std::round(textX), std::round(zeile1Y)), kopfFarbe, kopfKurz.c_str());
 
                 // Untere Zeile: Name des angebauten Teils oder „Standard“.
                 const float zeile2Y = k.rectMax.y - teilG - std::round(10.0f * m);
-                const std::string teilName = teil ? teil->name : std::string(T("werkbank.slot_standard", "Standard"));
+                const std::string teilName = teil ? Tw(teil->name) : std::string(T("werkbank.slot_standard", "Standard"));
                 const ImU32 teilFarbe = k.aktiv ? HELL : (belegt ? HELL : stilFarbe(s.blass, 0.72f));
                 const std::string teilKurz = kuerzeText(belegt ? schriftFett() : schriftNormal(), teilG, teilName,
                                                         std::max(30.0f, (k.rectMax.x - k.rectMin.x) - 2.0f * kartenPadX));
@@ -557,7 +558,7 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
     bool hatVorschau = false;
     bool mausAufPopover = false;
 
-    if (popoverAktiv && aktiveKarte && !alleWerteAktiv) {
+    if (popoverAktiv && aktiveKarte) {
         const std::vector<const AttachmentWerte*> alleTeile = teileFuer(werte, klasse);
         std::vector<const AttachmentWerte*> slotTeile;
         for (const AttachmentWerte* a : alleTeile) {
@@ -576,27 +577,30 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
         const float popH = std::min(maxPopH, kopfH + listeH + infoH + 2.0f * padInnen + 8.0f * m);
 
         // Intelligente Positionierung neben der aktiven Karte (weg vom Waffenzentrum, sicher im Bildschirm).
+        float popY = aktiveKarte->oben ? aktiveKarte->rectMin.y : (aktiveKarte->rectMax.y - popH);
+        popY = std::clamp(popY, headerH + std::round(10.0f * m), footerTop - popH - std::round(10.0f * m));
+
+        // Die Waffenwerte-Karte bleibt immer frei: Genau dort steht, was das Teil unter der Maus ändert.
+        const bool nebenWerteKarte = popY + popH > karteOben - karteLuecke;
+        const float popRechtsRand = nebenWerteKarte ? karteX - karteLuecke : W - padX;
         const float abstandX = std::round(12.0f * m);
         const float xLinks = aktiveKarte->rectMin.x - popW - abstandX;
         const float xRechts = aktiveKarte->rectMax.x + abstandX;
         const bool linksPasst = xLinks >= padX;
-        const bool rechtsPasst = xRechts + popW <= W - padX;
+        const bool rechtsPasst = xRechts + popW <= popRechtsRand;
         const float karteMitteX = 0.5f * (aktiveKarte->rectMin.x + aktiveKarte->rectMax.x);
 
         float popX = padX;
         if (linksPasst && rechtsPasst) {
-            // Karten in der linken Hälfte öffnen nach links (wie OPTIK in Mockup 3), rechte Hälfte nach rechts.
-            popX = (karteMitteX <= 0.52f * W) ? xLinks : xRechts;
+            // Karten in der linken Hälfte der Bühne öffnen nach links (wie OPTIK in Mockup 3), rechte Hälfte nach rechts.
+            popX = (karteMitteX <= 0.52f * (padX + popRechtsRand)) ? xLinks : xRechts;
         } else if (linksPasst) {
             popX = xLinks;
         } else if (rechtsPasst) {
             popX = xRechts;
         } else {
-            popX = std::clamp(karteMitteX - 0.5f * popW, padX, W - padX - popW);
+            popX = std::clamp(karteMitteX - 0.5f * popW, padX, std::max(padX, popRechtsRand - popW));
         }
-
-        float popY = aktiveKarte->oben ? aktiveKarte->rectMin.y : (aktiveKarte->rectMax.y - popH);
-        popY = std::clamp(popY, headerH + std::round(10.0f * m), footerTop - popH - std::round(10.0f * m));
 
         const ImVec2 popMin(std::round(popX), std::round(popY));
         const ImVec2 popMax(popMin.x + popW, popMin.y + popH);
@@ -627,7 +631,7 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
             const float symB = symbole().breite(slotSymbol(aktiverSlotEnum), sh);
             dl->AddText(schriftFett(), titelG,
                         ImVec2(std::round(kopfPos.x + symB + 8.0f * m), std::round(kopfPos.y + 0.5f * (kopfH - titelG - 4.0f * m))),
-                        stilFarbe(s.akzentHell), grossDeutsch(slotTitel(aktiverSlotEnum)).c_str());
+                        stilFarbe(s.akzentHell), grossDeutsch(Tw(slotTitel(aktiverSlotEnum))).c_str());
 
             const float zuKante = std::round(22.0f * m);
             const ImVec2 zuPos(popMax.x - padInnen - zuKante, popMin.y + padInnen + 1.0f * m);
@@ -764,7 +768,7 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
                         linksX += neuMarkeBreite(nh) + std::round(6.0f * m);
                     }
                     const ImU32 nameFarbe = angebaut ? SCHRIFT_DUNKEL : (offen ? HELL : stilFarbe(s.blass, 0.68f));
-                    const std::string kurzName = kuerzeText(angebaut ? schriftFett() : schriftNormal(), textG, a.name,
+                    const std::string kurzName = kuerzeText(angebaut ? schriftFett() : schriftNormal(), textG, Tw(a.name),
                                                             std::max(32.0f, rechtsX - linksX));
                     ldl->AddText(angebaut ? schriftFett() : schriftNormal(), textG,
                                  ImVec2(std::round(linksX), std::round(ra.y + 0.5f * (zeileH - textG))),
@@ -774,7 +778,7 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
                         if (!offen) {
                             ImGui::SetTooltip("%s", Tf("werkbank.gesperrt_grund", "Gesperrt: {0}",
                                                        {waffeGesperrt ? std::string(T("werkbank.waffe_gesperrt", "Waffe gesperrt"))
-                                                                      : ctx.teilSperrGrund(klasse, a.id)})
+                                                                      : Tw(ctx.teilSperrGrund(klasse, a.id))})
                                                         .c_str());
                         } else if (angebaut) {
                             ImGui::SetTooltip("%s", T("werkbank.popover_abwaehlen", "Klicken zum Abbauen"));
@@ -806,7 +810,7 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
             const float descG = 0.78f * s.schrift;
             if (const AttachmentWerte* infoTeil = findeAttachment(werte, vorschauTeil, klasse)) {
                 dl->PushClipRect(ImVec2(popMin.x + padInnen, infoY), ImVec2(popMax.x - padInnen, popMax.y - padInnen), true);
-                const std::string& besch = infoTeil->beschreibung;
+                const std::string besch = Tw(infoTeil->beschreibung);
                 if (!besch.empty()) {
                     dl->AddText(schriftNormal(), descG, ImVec2(popMin.x + padInnen, infoY + 1.0f * m), BLASS,
                                 besch.c_str(), nullptr, infoB);
@@ -836,7 +840,7 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
         ImGui::PopStyleVar(2);
 
         // Klick auf leere Bühne außerhalb von Popover & Karten schließt das Popover.
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !mausAufPopover && !mausAufKarte &&
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !mausAufPopover && !mausAufKarte && !mausAufWerteKarte &&
             maus.y > headerH && maus.y < footerTop) {
             ctx.popoverOffen = false;
         }
@@ -860,60 +864,43 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
         ctx.ergebnis.vorschauTeil = vorschauTeil;
     }
 
-    // 6. Waffenwerte für Praxis-Fußleiste & „Alle Werte“-Overlay berechnen.
+    // 6. Waffenwerte für die Karte unten rechts und die Details-Spalte berechnen.
     Bau vorschauBau = bau;
     if (hatVorschau) vorschauBau.in(aktiverSlotEnum) = vorschauTeil;
-    const WaffenWerte wNackt = berechneWaffe(werte, Bau{}, klasse);
     const WaffenWerte wJetzt = berechneWaffe(werte, bau, klasse);
     const WaffenWerte wDann = berechneWaffe(werte, vorschauBau, klasse);
-    const PraxisWerte pNackt = berechnePraxisWerte(werte, wNackt);
-    const PraxisWerte pJetzt = berechnePraxisWerte(werte, wJetzt);
-    const PraxisWerte pDann = berechnePraxisWerte(werte, wDann);
+    // Eine Vorschau gibt es nur, wenn das Teil unter der Maus etwas anderes ist als das angebaute.
+    const bool zeigtVorschau = hatVorschau && vorschauTeil != bau.in(aktiverSlotEnum);
 
-    // 7. Schwebendes „Alle Werte“-Overlay (alle 20 Detail-Balken + komplette Praxis-Tabelle).
-    bool mausAufAlleWerte = false;
-    if (alleWerteAktiv) {
-        const float ovW = std::min(W - 2.0f * padX, std::round(1180.0f * m));
-        const float ovMaxH = std::max(280.0f * m, footerTop - headerH - std::round(28.0f * m));
-        const float ovH = std::min(ovMaxH, std::round(505.0f * m));
-        const ImVec2 ovMin(std::round(0.5f * (W - ovW)), std::round(footerTop - ovH - 10.0f * m));
-        const ImVec2 ovMax(ovMin.x + ovW, ovMin.y + ovH);
-        mausAufAlleWerte = maus.x >= ovMin.x && maus.x <= ovMax.x && maus.y >= ovMin.y && maus.y <= ovMax.y;
+    // 7. Waffenwerte-Karte unten rechts (dieselben sechs Balken wie im Waffen-Wechsler). Farbe heißt hier immer:
+    //    „das ändert das Teil unter der Maus“ (grün besser, rot schlechter). Mit [1] klappt die Karte nach oben zur
+    //    Details-Spalte auf; die Balken bleiben dabei an ihrem Platz.
+    const ImGuiWindowFlags werteFlags =
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+    ImGui::SetNextWindowPos(ImVec2(karteX, karteOben));
+    ImGui::SetNextWindowSize(ImVec2(karteB, karteUnten - karteOben));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    if (ImGui::Begin("##werkbank_umbau_werte", nullptr, werteFlags)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 ka(karteX, karteOben);
+        const ImVec2 kb(karteX + karteB, karteUnten);
+        zeichneTafelRahmen(dl, ka, kb, std::round(12.0f * m), 0.92f, alleWerteAktiv, 1.2f);
+        const float innenX = karteX + kartePad;
+        const float innenB = karteB - 2.0f * kartePad;
+        const float blockOben = karteUnten - kartePad - karteBlockH;
 
-        const ImGuiWindowFlags ovFlags =
-            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-
-        ImGui::SetNextWindowPos(ovMin);
-        ImGui::SetNextWindowSize(ImVec2(ovW, ovH));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-        if (ImGui::Begin("##werkbank_alle_werte_overlay", nullptr, ovFlags)) {
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            const float pad = std::round(16.0f * m);
-            dl->AddRectFilled(ImVec2(ovMin.x + 4.0f * m, ovMin.y + 6.0f * m),
-                              ImVec2(ovMax.x + 4.0f * m, ovMax.y + 6.0f * m), IM_COL32(0, 0, 0, 145), 8.0f * m);
-            dl->AddRectFilled(ovMin, ovMax, IM_COL32(13, 18, 25, 244), 8.0f * m);
-            dl->AddRect(ovMin, ovMax, stilFarbe(s.akzent, 0.65f), 8.0f * m, 0, 1.4f * m);
-
+        // 7a. Details: Praxis-Tabelle und alle genauen Werte (nur solange die Spalte offen ist bzw. aufklappt).
+        if (detailsAnteil > 0.02f) {
             const float kopfG = 0.90f * s.schrift;
-            const float kopfY = ovMin.y + pad;
-            const float spLuecke = std::round(22.0f * m);
-            const float inhaltB = ovW - 2.0f * pad;
-            const float linksSpB = std::floor((inhaltB - spLuecke) * 0.56f);
-            const float rechtsSpX = ovMin.x + pad + linksSpB + spLuecke;
-            const float rechtsSpB = inhaltB - linksSpB - spLuecke;
+            const float kopfY = karteOben + kartePad;
+            dl->AddText(schriftFett(), kopfG, ImVec2(innenX, kopfY), stilFarbe(s.akzentHell), T("werkbank.details_titel", "DETAILS"));
 
-            dl->AddText(schriftFett(), kopfG, ImVec2(ovMin.x + pad, kopfY), stilFarbe(s.akzentHell),
-                        T("werkbank.detailwerte_titel", "DETAILWERTE"));
-            dl->AddText(schriftFett(), kopfG, ImVec2(rechtsSpX, kopfY), stilFarbe(s.akzentHell),
-                        T("werkbank.praxis_tabelle_titel", "PRAXIS-TABELLE"));
-
-            // Schließen-Button rechts oben im Overlay.
             const float zuKante = std::round(24.0f * m);
-            const ImVec2 zuPos(ovMax.x - pad - zuKante, kopfY - 2.0f * m);
+            const ImVec2 zuPos(kb.x - kartePad - zuKante, kopfY - 3.0f * m);
             ImGui::SetCursorScreenPos(zuPos);
-            if (ImGui::InvisibleButton("##alle_werte_zu", ImVec2(zuKante, zuKante))) {
+            if (ImGui::InvisibleButton("##details_zu", ImVec2(zuKante, zuKante))) {
                 ctx.alleWerteOffen = false;
             }
             const bool zuUeber = ImGui::IsItemHovered();
@@ -922,249 +909,110 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
             menueSymbolMitte(dl, "kreuz", zuPos.x + 0.5f * zuKante, zuPos.y + 0.5f * zuKante, 0.52f * zuKante,
                              zuUeber ? HELL : BLASS);
 
-            const float linieY = kopfY + kopfG + std::round(8.0f * m);
-            dl->AddLine(ImVec2(ovMin.x + pad, linieY), ImVec2(ovMax.x - pad, linieY), IM_COL32(58, 70, 86, 180));
-            dl->AddLine(ImVec2(rechtsSpX - 0.5f * spLuecke, linieY + 6.0f * m),
-                        ImVec2(rechtsSpX - 0.5f * spLuecke, ovMax.y - pad), IM_COL32(58, 70, 86, 145));
-
-            const float kindY = linieY + std::round(10.0f * m);
-            const float kindH = std::max(60.0f, ovMax.y - pad - kindY);
-
-            // Links: alle 20 Detail-Balken.
-            ImGui::SetCursorScreenPos(ImVec2(ovMin.x + pad, kindY));
-            if (ImGui::BeginChild("##alle_werte_balken_child", ImVec2(linksSpB, kindH), false)) {
-                zeichneAlleWerteBalken(ctx, wNackt, wJetzt, wDann, hatVorschau);
+            const float kindY = kopfY + kopfG + std::round(14.0f * m);
+            const float trennY = blockOben - std::round(9.0f * m);
+            const float kindH = trennY - std::round(8.0f * m) - kindY;
+            if (kindH > 40.0f * m) {
+                ImGui::SetCursorScreenPos(ImVec2(innenX, kindY));
+                // Zeilen dicht an dicht: So passen Praxis-Tabelle und alle Werte ohne Scrollen in die Spalte.
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(1.0f * m)));
+                if (ImGui::BeginChild("##umbau_details", ImVec2(innenB, kindH), false)) {
+                    auto abschnitt = [&](const char* titel) {
+                        const ImVec2 p = ImGui::GetCursorScreenPos();
+                        ImGui::GetWindowDrawList()->AddText(schriftFett(), 0.78f * s.schrift, p, BLASS, titel);
+                        ImGui::Dummy(ImVec2(1.0f, std::round(22.0f * m)));
+                    };
+                    abschnitt(T("werkbank.praxis_tabelle_titel", "PRAXIS"));
+                    // (Vergleich mit der nackten Waffe ist aus: Farbe gehört allein der Vorschau.)
+                    zeichnePraxisTabelle(ctx, wJetzt, wJetzt, wDann, zeigtVorschau);
+                    ImGui::Dummy(ImVec2(1.0f, std::round(8.0f * m)));
+                    abschnitt(T("werkbank.detailwerte_titel", "ALLE WERTE"));
+                    zeichneAlleWerteListe(ctx, wJetzt, wDann, zeigtVorschau);
+                }
+                ImGui::EndChild();
+                ImGui::PopStyleVar();
             }
-            ImGui::EndChild();
-
-            // Rechts: komplette Praxis-Tabelle.
-            ImGui::SetCursorScreenPos(ImVec2(rechtsSpX, kindY));
-            if (ImGui::BeginChild("##alle_werte_praxis_child", ImVec2(rechtsSpB, kindH), false)) {
-                zeichnePraxisTabelle(ctx, wNackt, wJetzt, wDann, hatVorschau);
-            }
-            ImGui::EndChild();
+            dl->AddLine(ImVec2(innenX, trennY), ImVec2(innenX + innenB, trennY), IM_COL32(58, 70, 86, 180));
         }
-        ImGui::End();
-        ImGui::PopStyleVar(2);
 
-        // Klick außerhalb des „Alle Werte“-Overlays auf die freie Bühne schließt es.
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !mausAufAlleWerte &&
-            maus.y > headerH && maus.y < footerTop) {
-            ctx.alleWerteOffen = false;
+        // 7b. Fester Block am unteren Rand: Titel, sechs Balken, darunter „Außerdem“ bzw. die Praxis-Kurzzeile.
+        const float titelG = 0.90f * s.schrift;
+        const char* werteTitel = T("werkbank.waffenwerte_titel", "WAFFENWERTE");
+        dl->AddText(schriftFett(), titelG, ImVec2(innenX, blockOben + 2.0f * m), stilFarbe(s.akzentHell), werteTitel);
+        if (zeigtVorschau) {
+            // Rechts neben dem Titel: Für welches Teil die Vorschau gerade gilt.
+            const AttachmentWerte* vt = findeAttachment(werte, vorschauTeil, klasse);
+            const std::string voll = Tf("werkbank.vorschau_mit", "Vorschau: {0}",
+                                        {vt ? Tw(vt->name) : std::string(T("werkbank.slot_leer", "Leer"))});
+            const float titelB = schriftFett()->CalcTextSizeA(titelG, 10000.0f, 0.0f, werteTitel).x;
+            const float vG = 0.80f * s.schrift;
+            const std::string kurz = kuerzeText(schriftNormal(), vG, voll, innenB - titelB - 16.0f * m);
+            const ImVec2 vGr = schriftNormal()->CalcTextSizeA(vG, 10000.0f, 0.0f, kurz.c_str());
+            dl->AddText(schriftNormal(), vG,
+                        ImVec2(std::round(innenX + innenB - vGr.x), std::round(blockOben + 2.0f * m + 0.5f * (titelG - vG))),
+                        HELL, kurz.c_str());
+        }
+
+        const float balkenY = blockOben + karteTitelH;
+        zeichneKernBalkenBlock(ctx, dl, ImVec2(innenX, balkenY), innenB, wDann, zeigtVorschau ? &wJetzt : nullptr, true);
+
+        const float infoTrennY = balkenY + kernBalkenBlockHoehe(ctx) + std::round(5.0f * m);
+        dl->AddLine(ImVec2(innenX, infoTrennY), ImVec2(innenX + innenB, infoTrennY), IM_COL32(58, 70, 86, 150));
+        const ImVec2 infoOrt(innenX, balkenY + kernBalkenBlockHoehe(ctx) + std::round(12.0f * m));
+        const float infoG = 0.82f * s.schrift;
+        auto infoZeile = [&](int zeile, ImU32 farbe, const std::string& text) {
+            float g = infoG;
+            ImVec2 gr = schriftNormal()->CalcTextSizeA(g, 10000.0f, 0.0f, text.c_str());
+            if (gr.x > innenB && gr.x > 1.0f) {
+                g *= std::clamp(innenB / gr.x, 0.72f, 1.0f);
+                gr = schriftNormal()->CalcTextSizeA(g, 10000.0f, 0.0f, text.c_str());
+            }
+            const float mitteY = infoOrt.y + (static_cast<float>(zeile) + 0.5f) * karteInfoZeileH;
+            dl->AddText(schriftNormal(), g, ImVec2(infoOrt.x, std::round(mitteY - 0.5f * gr.y)), farbe, text.c_str());
+        };
+        if (zeigtVorschau) {
+            if (zeichneWeitereAenderungen(ctx, dl, infoOrt, innenB, wJetzt, wDann, karteInfoZeilen) == 0) {
+                infoZeile(0, BLASS, T("werkbank.aenderung_keine", "Sonst ändert sich nichts."));
+            }
+        } else {
+            const PraxisWerte pw = berechnePraxisWerte(werte, wJetzt);
+            const std::string ttk = pw.ttkKoerper25m <= 0.004f ? std::string(T("werkbank_praxis.sofort", "Sofort"))
+                                                               : (zahlText(pw.ttkKoerper25m, 2) + " s");
+            infoZeile(0, HELL, Tf("werkbank.wechsler_praxis_zeile", "TTK 25m: {0} · {1} Treffer · Magazin: {2}",
+                                  {ttk, std::to_string(pw.koerperTreffer25m), std::to_string(pw.magazin)}));
+            infoZeile(1, BLASS, T("werkbank.vorschau_hinweis", "Maus über ein Teil: Die Balken zeigen, was es ändert."));
         }
     }
+    ImGui::End();
+    ImGui::PopStyleVar(2);
 
-    // 8. Kompakte Fußleiste: PRAXIS-DATEN + „Alle Werte ▴“ + „Zufalls-Bau“ + „Alles abbauen“.
+    // 8. Knopfzeile unten links: „[1] Details“, „Zufalls-Bau“, „Alles abbauen“.
     const ImGuiWindowFlags fussFlags =
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+    const float knopfLuecke = std::round(10.0f * m);
+    const float knopfB = std::clamp(std::floor((buehneRechtsUnten - padX - 2.0f * knopfLuecke) / 3.0f), 110.0f * m, 176.0f * m);
 
     ImGui::SetNextWindowPos(ImVec2(padX, footerTop));
-    ImGui::SetNextWindowSize(ImVec2(W - 2.0f * padX, footerH));
+    ImGui::SetNextWindowSize(ImVec2(3.0f * knopfB + 2.0f * knopfLuecke, footerH));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     if (ImGui::Begin("##werkbank_umbau_fuss", nullptr, fussFlags)) {
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float gesamtB = W - 2.0f * padX;
-        const float knopfLuecke = std::round(10.0f * m);
-        const float aktionKnopfB = std::clamp(std::round(156.0f * m), 118.0f * m, 185.0f * m);
-        const float aktionenGesB = 2.0f * aktionKnopfB + knopfLuecke;
-        const float praxisB = gesamtB - aktionenGesB - std::round(18.0f * m);
-
-        const float kopfTabH = std::round(28.0f * m);
-        const float datenY = footerTop + kopfTabH;
-        const float datenH = footerH - kopfTabH;
-
-        // Oberer Tab-Reiter „PRAXIS-DATEN“ (abgeschrägt wie in Mockup 3) + „Alle Werte ▴“ rechtsbündig.
-        {
-            const char* praxisTitel = T("werkbank.praxis_daten_titel", "PRAXIS-DATEN");
-            const float ptG = 0.80f * s.schrift;
-            const float tabB = std::max(std::round(170.0f * m), schriftFett()->CalcTextSizeA(ptG, 10000.0f, 0.0f, praxisTitel).x + 42.0f * m);
-            const ImVec2 tabPts[4] = {
-                ImVec2(padX, footerTop),
-                ImVec2(padX + tabB - 14.0f * m, footerTop),
-                ImVec2(padX + tabB, datenY),
-                ImVec2(padX, datenY),
-            };
-            dl->AddConvexPolyFilled(tabPts, 4, IM_COL32(28, 36, 46, 232));
-            dl->AddPolyline(tabPts, 4, IM_COL32(78, 92, 110, 185), ImDrawFlags_Closed, 1.0f);
-            dl->AddText(schriftFett(), ptG, ImVec2(std::round(padX + 14.0f * m), std::round(footerTop + 0.5f * (kopfTabH - ptG))),
-                        HELL, praxisTitel);
-
-            // Knopf „Alle Werte“ mit geometrischem Auf-/Zuklapp-Dreieck (ohne fehlende Unicode-Pfeilglyphe).
-            const char* awText = T("werkbank.alle_werte", "Alle Werte");
-            const float awG = 0.78f * s.schrift;
-            const ImVec2 awTs = schriftFett()->CalcTextSizeA(awG, 10000.0f, 0.0f, awText);
-            const float awTriW = std::round(8.0f * m);
-            const float awTriGap = std::round(6.0f * m);
-            const float awB = std::max(std::round(112.0f * m), awTs.x + awTriGap + awTriW + 24.0f * m);
-            const float awH = std::round(24.0f * m);
-            const ImVec2 awPos(padX + praxisB - awB, datenY - awH);
-            ImGui::SetCursorScreenPos(awPos);
-            if (ImGui::InvisibleButton("##alle_werte_knopf", ImVec2(awB, awH))) {
-                ctx.alleWerteOffen = !ctx.alleWerteOffen;
-                if (ctx.alleWerteOffen) ctx.popoverOffen = false;
-            }
-            ctx.merkeOrt("alle_werte");
-            const bool awUeber = ImGui::IsItemHovered();
-            const ImU32 awBg = alleWerteAktiv ? stilFarbe(s.akzent, 0.28f)
-                                              : (awUeber ? IM_COL32(42, 52, 66, 230) : IM_COL32(24, 31, 40, 220));
-            const ImU32 awFarbe = alleWerteAktiv ? stilFarbe(s.akzentHell) : (awUeber ? HELL : BLASS);
-            dl->AddRectFilled(awPos, ImVec2(awPos.x + awB, awPos.y + awH), awBg, 4.0f * m);
-            dl->AddRect(awPos, ImVec2(awPos.x + awB, awPos.y + awH),
-                        alleWerteAktiv || awUeber ? stilFarbe(s.akzent, 0.90f) : IM_COL32(78, 92, 110, 185), 4.0f * m);
-            const float inhaltB = awTs.x + awTriGap + awTriW;
-            const float tx = std::round(awPos.x + 0.5f * (awB - inhaltB));
-            dl->AddText(schriftFett(), awG, ImVec2(tx, std::round(awPos.y + 0.5f * (awH - awTs.y))), awFarbe, awText);
-            const float triX = tx + awTs.x + awTriGap;
-            const float triMitteY = awPos.y + 0.5f * awH;
-            const float triH = std::round(3.5f * m);
-            if (alleWerteAktiv) {
-                dl->AddTriangleFilled(ImVec2(triX, triMitteY - triH), ImVec2(triX + awTriW, triMitteY - triH),
-                                      ImVec2(triX + 0.5f * awTriW, triMitteY + triH), awFarbe);
-            } else {
-                dl->AddTriangleFilled(ImVec2(triX + 0.5f * awTriW, triMitteY - triH), ImVec2(triX, triMitteY + triH),
-                                      ImVec2(triX + awTriW, triMitteY + triH), awFarbe);
-            }
+        ImGui::SetCursorScreenPos(ImVec2(padX, footerTop));
+        if (zeichnePillKnopf("##umbau_details", T("werkbank.details_knopf", "[1] Details"), ImVec2(knopfB, footerH),
+                             alleWerteAktiv, false, false, nullptr, nullptr, 0.86f)) {
+            ctx.alleWerteOffen = !ctx.alleWerteOffen;
+        }
+        ctx.merkeOrt("details");
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", T("werkbank.details_tip",
+                                      "Alle genauen Werte der Waffe ein- und ausblenden (Taste 1).\n"
+                                      "Teile lassen sich dabei weiter wechseln."));
         }
 
-        // Hauptleiste mit den 6 Kern-Praxiswerten.
-        const ImVec2 leisteMin(padX, datenY);
-        const ImVec2 leisteMax(padX + praxisB, footerTop + footerH);
-        dl->AddRectFilled(leisteMin, leisteMax, IM_COL32(14, 19, 27, 232), 5.0f * m);
-        dl->AddRect(leisteMin, leisteMax, IM_COL32(72, 86, 104, 190), 5.0f * m, 0, 1.1f * m);
-
-        struct PraxisEintrag {
-            const char* label;
-            std::string wert;
-            std::string nacktTxt;
-            std::string jetztTxt;
-            bool zeigeDelta = false;
-            bool besser = true;
-            bool istVorschau = false;
-        };
-
-        auto macheEintrag = [&](const char* label, const std::string& nTxt, const std::string& jTxt, const std::string& dTxt,
-                                float nVal, float jVal, float dVal, bool hoeherBesser, float eps) -> PraxisEintrag {
-            PraxisEintrag e;
-            e.label = label;
-            e.nacktTxt = nTxt;
-            e.jetztTxt = jTxt;
-            const bool vAnders = hatVorschau && std::fabs(dVal - jVal) >= eps;
-            const bool nAnders = std::fabs(jVal - nVal) >= eps;
-            if (vAnders) {
-                e.wert = dTxt;
-                e.zeigeDelta = true;
-                e.besser = hoeherBesser ? (dVal > jVal) : (dVal < jVal);
-                e.istVorschau = true;
-            } else {
-                e.wert = jTxt;
-                e.zeigeDelta = nAnders;
-                e.besser = hoeherBesser ? (jVal > nVal) : (jVal < nVal);
-            }
-            return e;
-        };
-
-        const std::array<PraxisEintrag, 6> eintraege = {
-            macheEintrag(T("werkbank.stat_schaden", "SCHADEN"),
-                         zahlText(pNackt.schadenNah, 0), zahlText(pJetzt.schadenNah, 0), zahlText(pDann.schadenNah, 0),
-                         pNackt.schadenNah, pJetzt.schadenNah, pDann.schadenNah, true, 0.4f),
-            macheEintrag(T("werkbank.stat_feuerrate", "FEUERRATE"),
-                         zahlText(wNackt.feuerrate, 0) + "/min", zahlText(wJetzt.feuerrate, 0) + "/min",
-                         zahlText(wDann.feuerrate, 0) + "/min",
-                         wNackt.feuerrate, wJetzt.feuerrate, wDann.feuerrate, true, 0.5f),
-            macheEintrag(T("werkbank.stat_ttk_25m", "TTK 25m"),
-                         formatTtk(pNackt.ttkKoerper25m), formatTtk(pJetzt.ttkKoerper25m), formatTtk(pDann.ttkKoerper25m),
-                         pNackt.ttkKoerper25m, pJetzt.ttkKoerper25m, pDann.ttkKoerper25m, false, 0.005f),
-            macheEintrag(T("werkbank.stat_treffer", "TREFFER"),
-                         std::to_string(pNackt.koerperTreffer25m), std::to_string(pJetzt.koerperTreffer25m),
-                         std::to_string(pDann.koerperTreffer25m),
-                         static_cast<float>(pNackt.koerperTreffer25m), static_cast<float>(pJetzt.koerperTreffer25m),
-                         static_cast<float>(pDann.koerperTreffer25m), false, 0.5f),
-            macheEintrag(T("werkbank.stat_nachladen", "NACHLADEN"),
-                         zahlText(pNackt.nachladenTaktisch, 1) + " s", zahlText(pJetzt.nachladenTaktisch, 1) + " s",
-                         zahlText(pDann.nachladenTaktisch, 1) + " s",
-                         pNackt.nachladenTaktisch, pJetzt.nachladenTaktisch, pDann.nachladenTaktisch, false, 0.04f),
-            macheEintrag(T("werkbank.stat_gewicht", "GEWICHT"),
-                         zahlText(pNackt.gewichtKg, 1) + " kg", zahlText(pJetzt.gewichtKg, 1) + " kg",
-                         zahlText(pDann.gewichtKg, 1) + " kg",
-                         pNackt.gewichtKg, pJetzt.gewichtKg, pDann.gewichtKg, false, 0.04f),
-        };
-
-        // Automatische Schriftgröße, damit alle 6 Praxis-Einträge auch bei 1280×720 luftig passen.
-        float lblG = 0.78f * s.schrift;
-        float valG = 0.88f * s.schrift;
-        const float innenPad = std::round(16.0f * m);
-        const float triG = std::round(9.0f * m);
-        auto berechneBreite = [&](float lg, float vg) -> float {
-            float sum = 2.0f * innenPad;
-            for (std::size_t i = 0; i < eintraege.size(); ++i) {
-                if (i > 0) sum += std::round(18.0f * m);
-                sum += schriftNormal()->CalcTextSizeA(lg, 10000.0f, 0.0f, eintraege[i].label).x + std::round(6.0f * m);
-                sum += schriftFett()->CalcTextSizeA(vg, 10000.0f, 0.0f, eintraege[i].wert.c_str()).x;
-                if (eintraege[i].zeigeDelta) sum += triG + std::round(5.0f * m);
-            }
-            return sum;
-        };
-        const float wunschB = berechneBreite(lblG, valG);
-        if (wunschB > praxisB && wunschB > 1.0f) {
-            const float skal = std::max(0.72f, (praxisB - 8.0f * m) / wunschB);
-            lblG *= skal;
-            valG *= skal;
-        }
-
-        const float echteB = berechneBreite(lblG, valG);
-        const float extraProLuecke = eintraege.size() > 1
-                                         ? std::max(0.0f, (praxisB - echteB) / static_cast<float>(eintraege.size() - 1))
-                                         : 0.0f;
-        const float mitteY = datenY + 0.5f * datenH;
-        float x = padX + innenPad;
-
-        for (std::size_t i = 0; i < eintraege.size(); ++i) {
-            const PraxisEintrag& e = eintraege[i];
-            if (i > 0) {
-                const float punktX = x + 0.5f * (std::round(18.0f * m) + extraProLuecke);
-                dl->AddCircleFilled(ImVec2(punktX, mitteY), std::max(1.5f, 1.8f * m), IM_COL32(105, 118, 136, 175), 8);
-                x += std::round(18.0f * m) + extraProLuecke;
-            }
-            const float startX = x;
-            const ImVec2 lTs = schriftNormal()->CalcTextSizeA(lblG, 10000.0f, 0.0f, e.label);
-            const ImVec2 vTs = schriftFett()->CalcTextSizeA(valG, 10000.0f, 0.0f, e.wert.c_str());
-
-            dl->AddText(schriftNormal(), lblG, ImVec2(std::round(x), std::round(mitteY - 0.5f * lTs.y)), BLASS, e.label);
-            x += lTs.x + std::round(6.0f * m);
-
-            const ImU32 valFarbe = e.istVorschau ? (e.besser ? GRUEN : ROT_TON) : HELL;
-            dl->AddText(schriftFett(), valG, ImVec2(std::round(x), std::round(mitteY - 0.5f * vTs.y)), valFarbe, e.wert.c_str());
-            x += vTs.x;
-
-            if (e.zeigeDelta) {
-                x += std::round(5.0f * m);
-                zeichneDeltaDreieck(dl, x, mitteY, triG, e.besser);
-                x += triG;
-            }
-
-            // Tooltip mit Nackt / Aktuell / Vorschau beim Überfahren.
-            ImGui::SetCursorScreenPos(ImVec2(startX, datenY));
-            ImGui::Dummy(ImVec2(std::max(10.0f, x - startX), datenH));
-            if (ImGui::IsItemHovered()) {
-                std::string tip = std::string(e.label) + ": " + e.jetztTxt;
-                if (e.nacktTxt != e.jetztTxt) {
-                    tip += Tf("werkbank_praxis.nackt_hinweis", "\nNackte Waffe: {0}", {e.nacktTxt});
-                }
-                if (e.istVorschau) {
-                    tip += Tf("werkbank_praxis.vorschau_hinweis", "\nMit dem Teil unter der Maus: {0}", {e.wert});
-                }
-                ImGui::SetTooltip("%s", tip.c_str());
-            }
-        }
-
-        // Rechte Aktionsknöpfe: „Zufalls-Bau“ & „Alles abbauen“.
-        const float aktionX = padX + praxisB + std::round(18.0f * m);
-        const float knopfH = datenH;
-        ImGui::SetCursorScreenPos(ImVec2(aktionX, datenY));
+        ImGui::SetCursorScreenPos(ImVec2(padX + knopfB + knopfLuecke, footerTop));
         if (zeichnePillKnopf("##umbau_zufall", T("werkbank_praxis.zufalls_bau", "Zufalls-Bau"),
-                             ImVec2(aktionKnopfB, knopfH), false, false, waffeGesperrt, nullptr, nullptr, 0.86f)) {
+                             ImVec2(knopfB, footerH), false, false, waffeGesperrt, nullptr, nullptr, 0.86f)) {
             wendeZufallsBauAn(ctx);
         }
         ctx.merkeOrt("zufalls_bau");
@@ -1175,9 +1023,9 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
                                             "Wählt zufällig freigeschaltete Teile für diese Waffe aus."));
         }
 
-        ImGui::SetCursorScreenPos(ImVec2(aktionX + aktionKnopfB + knopfLuecke, datenY));
+        ImGui::SetCursorScreenPos(ImVec2(padX + 2.0f * (knopfB + knopfLuecke), footerTop));
         if (zeichnePillKnopf("##umbau_alles_abbauen", T("werkbank.alles_abbauen", "Alles abbauen"),
-                             ImVec2(aktionKnopfB, knopfH), false, false, bau.leer(), nullptr, nullptr, 0.86f)) {
+                             ImVec2(knopfB, footerH), false, false, bau.leer(), nullptr, nullptr, 0.86f)) {
             if (!bau.leer()) {
                 bau = Bau{};
                 ctx.ergebnis.bauGeaendert = true;
@@ -1192,7 +1040,7 @@ void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
     ImGui::PopStyleVar(2);
 
     // 9. Freies Drehen & Zoomen der 3D-Waffe per Maus auf der freien Bühne.
-    if (!mausAufKarte && !mausAufPopover && !mausAufAlleWerte) {
+    if (!mausAufKarte && !mausAufPopover && !mausAufWerteKarte) {
         verarbeiteWaffenKamera(ctx, ImVec2(0.0f, headerH), ImVec2(W, footerTop));
     }
 }

@@ -497,7 +497,7 @@ TEST_CASE("Phase-1-Bosse: Determinismus und Koop-Snapshot-Sync unter 1350 B MTU"
     CHECK(simuliere() == simuliere());
 
     // 2. Koop-Snapshot Roundtrip & MTU-Check (< 1350 B) mit allen 4 Mini-Bossen, 3 Sentries, 9 Mitspielern + 20 Gegnern!
-    CHECK(NETZ_PROTOKOLL_VERSION == 15); // v15: Spieler-Profil (Aussehen im Hallo und LobbyZustand) // v14: Grundgerüst neue Feld-Ausrüstungen & Killserien
+    CHECK(NETZ_PROTOKOLL_VERSION == 16); // v16: 33 Medaillen (sparsame Codierung)
     PaketSnapshot snap;
     snap.serverTakt = 555;
     snap.spieler.betaebtRest = 0.48f;

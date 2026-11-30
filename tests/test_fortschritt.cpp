@@ -78,7 +78,7 @@ void schreibeText(const std::string& datei, const std::string& text) {
 // ---------------------------------------------------------------------------
 
 // (Seit dem 24.11.2026: „Waffenmeister“; seit dem 29.11.2026: „Sanitäter“ -> elf Perks.)
-TEST_CASE("Fortschritt: perks.toml hat die elf Perks; zwei sind von Anfang an frei, die anderen bis Level 22") {
+TEST_CASE("Fortschritt: perks.toml hat die elf Perks; zwei sind von Anfang an frei, die anderen bis Level 50") {
     const Werte& w = *grundwerte();
     REQUIRE(w.perks.size() == 11);
     int vonAnfang = 0, spaetestens = 0;
@@ -90,7 +90,7 @@ TEST_CASE("Fortschritt: perks.toml hat die elf Perks; zwei sind von Anfang an fr
         spaetestens = std::max(spaetestens, p.abSpielerlevel);
     }
     CHECK(vonAnfang == 2);
-    CHECK(spaetestens <= 22);
+    CHECK(spaetestens <= 50);
     for (const char* id : {"schnelle_haende", "granatenguertel", "sprintreflex", "schwere_weste", "plattenprofi",
                            "leisetreter", "munitionsgurt", "zaeh", "sanitaeter", "pluenderer", "waffenmeister"}) {
         CAPTURE(id);
@@ -99,7 +99,7 @@ TEST_CASE("Fortschritt: perks.toml hat die elf Perks; zwei sind von Anfang an fr
     const PerkWerte* sani = findePerk(w, "sanitaeter");
     REQUIRE(sani != nullptr);
     CHECK(sani->platz == 3);
-    CHECK(sani->abSpielerlevel == 13);
+    CHECK(sani->abSpielerlevel == 32);
     CHECK(sani->aufhebenDauer == doctest::Approx(-0.50f));
     // Nur „Waffenmeister“ öffnet den dritten Waffenplatz; er bringt für jede Spezialwaffe Bonus-Munition mit.
     for (const PerkWerte& p : w.perks) {
@@ -125,7 +125,7 @@ TEST_CASE("Fortschritt: jedes Teil jeder Waffe wird genau einmal freigeschaltet,
     const FortschrittWerte& fw = w.fortschritt;
     REQUIRE(fw.geladen);
     CHECK(hoechstesWaffenLevel(fw) == 20);
-    CHECK(hoechstesSpielerLevel(fw) == 30);
+    CHECK(hoechstesSpielerLevel(fw) == 100);
     for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
         const WaffenKlasse klasse = static_cast<WaffenKlasse>(k);
         CAPTURE(waffenKennung(klasse));
@@ -185,9 +185,9 @@ TEST_CASE("Fortschritt: Spielerlevel schaltet Waffen, Rauchgranate, Perk-Plätze
     CHECK_FALSE(rauchFrei(w, f));
     CHECK(perkPlaetze(w, f) == 1);
     CHECK_FALSE(teilFrei(w, f, STURM, "anhaenger"));
-    // Spielerlevel 30: alles frei.
-    f.spielerXp = xpFuerSpielerlevel(w, 30);
-    CHECK(spielerLevel(w.fortschritt, f.spielerXp).level == 30);
+    // Spielerlevel 100: alles frei.
+    f.spielerXp = xpFuerSpielerlevel(w, 100);
+    CHECK(spielerLevel(w.fortschritt, f.spielerXp).level == 100);
     CHECK(spielerLevel(w.fortschritt, f.spielerXp).hoechstes);
     CHECK(waffeFrei(w, f, MP));
     CHECK(waffeFrei(w, f, SCHROT));
@@ -244,7 +244,7 @@ TEST_CASE("Fortschritt: Neuanfang - gesperrte Teile, Waffe, Rauchgranate und Per
     CHECK(l.bauVon(PISTOLE).in(Slot::Griff) == "griffband"); // Level-1-Teil bleibt dran
     CHECK(l.bauVon(PISTOLE).in(Slot::Muendung).empty());
     // Mit allem frei bleibt alles dran.
-    f.spielerXp = xpFuerSpielerlevel(w, 30);
+    f.spielerXp = xpFuerSpielerlevel(w, 100);
     for (WaffenFortschritt& wf : f.waffen) wf.xp = xpFuerWaffenlevel(w, 20);
     CHECK(wirksamesLoadout(wunsch, w, &f) == wunsch);
     // Ohne Fortschritt (Sandkasten): alles, wie es ist.
@@ -704,8 +704,8 @@ TEST_CASE("Skins: 39 Skins in 5 Kategorien, Spielerlevel-Skins, neue Herausforde
     // 3. [skins_spielerlevel]: 8 Skins, teilAbSpielerlevel, teilAbWaffenlevel, sperrGrund, Meldung & NEU.
     CHECK(fw.skinAbLevel.size() == 8);
     CHECK(teilAbSpielerlevel(w, "tarn_arktis") == 2);
-    CHECK(teilAbSpielerlevel(w, "tarn_quecksilber") == 28);
-    CHECK(teilAbSpielerlevel(w, "anhaenger") == 5);
+    CHECK(teilAbSpielerlevel(w, "tarn_quecksilber") == 95);
+    CHECK(teilAbSpielerlevel(w, "anhaenger") == 10);
     CHECK(teilAbSpielerlevel(w, "tarn_flecken") == 0);
     CHECK(teilAbWaffenlevel(w, STURM, "tarn_arktis") == 0);
 

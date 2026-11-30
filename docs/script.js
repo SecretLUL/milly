@@ -1,6 +1,9 @@
 (() => {
   "use strict";
 
+  // Eine Datei fuer beide Sprachfassungen: /de/ ist Deutsch, alles andere Englisch.
+  const DE = document.documentElement.lang === "de";
+
   const CONFIG = {
     githubOwner: "SecretLUL",
     githubRepo: "milly",
@@ -225,7 +228,7 @@
       const parts = [];
       if (release.tag_name) parts.push(`Version ${release.tag_name}`);
       if (asset && typeof asset.size === "number" && asset.size > 0) {
-        const sizeMb = (asset.size / (1024 * 1024)).toFixed(1).replace(".", ",");
+        const sizeMb = (asset.size / (1024 * 1024)).toFixed(1).replace(".", DE ? "," : ".");
         parts.push(`${sizeMb} MB ${picked.kindLabel}`);
       } else {
         parts.push("Windows 64-Bit Installer (.exe)");
@@ -234,7 +237,7 @@
         const date = new Date(release.published_at);
         if (!Number.isNaN(date.getTime())) {
           parts.push(
-            date.toLocaleDateString("de-DE", {
+            date.toLocaleDateString(DE ? "de-DE" : "en-US", {
               day: "2-digit",
               month: "2-digit",
               year: "numeric",
@@ -242,13 +245,13 @@
           );
         }
       }
-      parts.push("Mit Auto-Updater");
+      parts.push((DE ? "Mit Auto-Updater" : "With auto-updater"));
 
       if (releaseMeta && parts.length) {
         releaseMeta.textContent = parts.join(" \u00b7 ");
       }
       if (bannerInfo && release.tag_name) {
-        bannerInfo.textContent = `Aktuellen Windows-Installer (${release.tag_name}) direkt über GitHub Releases laden.`;
+        bannerInfo.textContent = (DE ? `Aktuellen Windows-Installer (${release.tag_name}) direkt über GitHub Releases laden.` : `Download the latest Windows installer (${release.tag_name}) directly from GitHub Releases.`);
       }
     } catch {
       // Lautloser Fallback auf Standard-Release-Link
@@ -293,7 +296,7 @@
       const date = new Date(release.published_at);
       if (!Number.isNaN(date.getTime())) {
         const dateSpan = document.createElement("span");
-        dateSpan.textContent = date.toLocaleDateString("de-DE", {
+        dateSpan.textContent = date.toLocaleDateString(DE ? "de-DE" : "en-US", {
           day: "2-digit",
           month: "2-digit",
           year: "numeric",
@@ -308,7 +311,7 @@
       link.href = release.html_url;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      link.textContent = "Auf GitHub ansehen";
+      link.textContent = (DE ? "Auf GitHub ansehen" : "View on GitHub");
       meta.appendChild(link);
     }
 
@@ -322,7 +325,7 @@
 
       const tag = document.createElement("span");
       tag.className = "changelog-tag tag-new";
-      tag.textContent = "Release-Hinweise";
+      tag.textContent = (DE ? "Release-Hinweise" : "Release notes");
 
       const ul = document.createElement("ul");
       ul.className = "changelog-bullets";
@@ -415,7 +418,7 @@
       if (copied) {
         const origLabel = btn.dataset.origLabel || btn.textContent.trim();
         btn.dataset.origLabel = origLabel;
-        btn.textContent = "Kopiert!";
+        btn.textContent = (DE ? "Kopiert!" : "Copied!");
         btn.classList.add("is-copied");
         window.clearTimeout(Number(btn.dataset.resetTimer || "0"));
         btn.dataset.resetTimer = String(

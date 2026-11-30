@@ -187,6 +187,12 @@ void AbschlussAuswertung::schreibe() {
     } else {
         protokoll.zeile("Texte: keins fehlt");
     }
+    if (const std::vector<std::string> fehlend = fehlendeBegriffe(); !fehlend.empty()) {
+        std::string namen;
+        for (const std::string& n : fehlend) namen += (namen.empty() ? "" : " | ") + n;
+        protokoll.zeile("UNUEBERSETZTE BEGRIFFE (%d, nicht in der Begriffs-Datei zu %s): %s", static_cast<int>(fehlend.size()),
+                        geladeneSprachDatei().c_str(), namen.c_str());
+    }
     // Spieler-Profil: eigene Farb-Bilder aus assets/profil, die verlangt wurden, aber fehlen oder unlesbar sind.
     if (!profilGrafikFehlende().empty()) {
         std::string namen;

@@ -1,5 +1,6 @@
 #include "darstellung/diagnose.h"
 #include "darstellung/meldung.h"
+#include "darstellung/text.h"
 #include "darstellung/update_start.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -244,7 +245,7 @@ void meldeFehler(const std::string& text) {
     std::printf("FEHLER: %s\n", text.c_str());
     std::fflush(stdout);
     absturzNotiz(("FEHLER: " + text).c_str());
-    if (g_fensterProgramm) zeigeFenster(alsBreit(text).c_str(), L"Milly – Fehler", MB_ICONERROR);
+    if (g_fensterProgramm) zeigeFenster(alsBreit(Tw(text)).c_str(), L"Milly – Fehler", MB_ICONERROR);
 }
 
 void meldeHinweisFenster(const std::string& titel, const std::string& text) {
@@ -253,7 +254,7 @@ void meldeHinweisFenster(const std::string& titel, const std::string& text) {
     absturzNotiz(("HINWEIS: " + text).c_str());
     if (g_fensterProgramm) {
         const std::wstring wTitel = titel.empty() ? L"Milly – Hinweis" : alsBreit(titel);
-        zeigeFenster(alsBreit(text).c_str(), wTitel.c_str(), MB_ICONWARNING);
+        zeigeFenster(alsBreit(Tw(text)).c_str(), wTitel.c_str(), MB_ICONWARNING);
     }
 }
 

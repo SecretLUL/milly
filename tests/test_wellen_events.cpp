@@ -213,9 +213,12 @@ TEST_CASE("Events: Spezial-Wellen Überfall (Stürmer/Infiltratoren + schnellere
 TEST_CASE("Events: Mini-Auftrag HVT (HP-Boost, Helm, Belohnung bei Kill) und Nachschub-Kiste (Sichern + Garantierte Beute + Timeout)") {
     const auto werte = ladeTestWerte();
 
-    // 1) HVT-Auftrag: automatisch ab Welle 2 nach startNachSek -> HP-Boost + Helm -> Kill bringt Team-XP & AuftragErledigt
+    // 1) HVT-Auftrag: automatisch ab Welle „abWelle“ nach startNachSek -> HP-Boost + Helm -> Kill bringt Team-XP & AuftragErledigt
     {
         const auto wFast = werteMit([](Werte& w) {
+            // Im Spiel kommen Mini-Aufträge erst ab Welle 4 (werte\wellen.toml). Der Test legt die Welle selbst fest,
+            // damit in Welle 2 nur einfache Söldner da sind und er nicht an der Balance-Zahl hängt.
+            w.miniAuftrag.abWelle = 2;
             w.miniAuftrag.startNachSek = 1.0f;
             w.miniAuftrag.dauer = 20.0f;
             w.wellen.erscheinenAbstand = 0.0f;

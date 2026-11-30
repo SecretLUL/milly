@@ -849,6 +849,17 @@ MenueErgebnis Menue::zeichneEinstellungen(Einstellungen& e, const EinstellungenD
         }
 
         ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
+        abschnitt(T("einstellungen.abschnitt_sprache", "SPRACHE"));
+        {
+            static const char* const SPRACH_NAMEN[] = {"English", "Deutsch"};
+            int sIdx = e.sprache == "de" ? 1 : 0;
+            if (ImGui::Combo(T("einstellungen.sprache", "Sprache"), &sIdx, SPRACH_NAMEN, 2)) {
+                e.sprache = sIdx == 1 ? "de" : "en";
+                ergebnis.geaendert = true;
+            }
+        }
+
+        ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
         abschnitt(T("einstellungen.abschnitt_leistung", "LEISTUNGS-ANZEIGE"));
         const char* leistungNamen[] = {leistungsAnzeigeName(0), leistungsAnzeigeName(1), leistungsAnzeigeName(2)};
         ergebnis.geaendert |= ImGui::Combo(T("einstellungen.in_der_ecke", "In der Ecke"), &e.leistungsAnzeige, leistungNamen, 3);
@@ -914,11 +925,11 @@ MenueErgebnis Menue::zeichneEinstellungen(Einstellungen& e, const EinstellungenD
             if (daten.imLobbyOderSpiel) {
                 ImGui::TextColored(s.warnung, "%s", T("einstellungen.name_nicht_im_spiel", "Den Kontonamen kannst du nur im Hauptmenü (außerhalb einer Runde/Lobby) ändern."));
             } else if (!einstKontoFehler_.empty()) {
-                ImGui::TextColored(s.schlecht, "%s", einstKontoFehler_.c_str());
+                ImGui::TextColored(s.schlecht, "%s", Tw(einstKontoFehler_).c_str());
             } else if (!daten.nameFehler.empty()) {
-                ImGui::TextColored(s.schlecht, "%s", daten.nameFehler.c_str());
+                ImGui::TextColored(s.schlecht, "%s", Tw(daten.nameFehler).c_str());
             } else if (!daten.nameErfolg.empty()) {
-                ImGui::TextColored(s.gut, "%s", daten.nameErfolg.c_str());
+                ImGui::TextColored(s.gut, "%s", Tw(daten.nameErfolg).c_str());
             } else {
                 ImGui::PushFont(s.normal, s.schrift * 0.84f);
                 ImGui::TextColored(s.blass, "%s", T("konto.hinweis_erstellen", "3–20 Zeichen (Buchstaben, Ziffern, _ oder -), Passwort ab 8 Zeichen."));

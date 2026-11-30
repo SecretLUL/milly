@@ -206,7 +206,7 @@ TEST_CASE("VEX M1 Config: Werte laden, Pruefsumme, Abwaertskompatibilitaet & unb
     CHECK(werte->kommandantVex.buffWellen == 3);
     CHECK(werte->bossWelle.abWelle == 10);
     CHECK(werte->bossWelle.alleWellen == 10);
-    CHECK(NETZ_PROTOKOLL_VERSION == 15); // v15: Spieler-Profil (Aussehen im Hallo und LobbyZustand) // v13: Mini-Boss-maxHP, 1-HP-VEX-Schild (10p), Killstreak-Besitzer & Late-Join; v14: Feld/Killserien-Grundgerüst
+    CHECK(NETZ_PROTOKOLL_VERSION == 16); // v16: 33 Medaillen (sparsame Codierung)
 
     const std::string sp = liesDatei("spieler.toml");
     const std::string wa = liesDatei("waffen.toml");

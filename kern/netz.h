@@ -40,7 +40,8 @@ namespace milly {
 // v15 (Spieler-Profil, 30.11.2026): Aussehen jedes Spielers (Skin, Accessoires, Profilbild, Banner, Level; 7 Bytes als
 //      feste Nummern) im Hallo und je Spieler im LobbyZustand (statt des reservierten Bytes), neues Paket AussehenUpdate.
 //      Der Snapshot bleibt unverändert: Das Aussehen der Mitspieler kommt in der Runde aus dem letzten LobbyZustand.
-inline constexpr std::uint32_t NETZ_PROTOKOLL_VERSION = 15;
+// v16 (30.11.2026): 33 Medaillen (statt 10), sparsam codiert im Snapshot (nur Einträge > 0 als u8-ID + u16-Anzahl).
+inline constexpr std::uint32_t NETZ_PROTOKOLL_VERSION = 16;
 inline constexpr std::uint16_t NETZ_STANDARD_PORT = 27015;
 inline constexpr int NETZ_KANAL_ZUVERLAESSIG = 0;
 inline constexpr int NETZ_KANAL_SCHNELL = 1;

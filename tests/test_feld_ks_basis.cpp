@@ -125,7 +125,7 @@ TEST_CASE("Grundgeruest Feld & Killserien: Werte laden, Kill-Zahlen ohne Gleichs
     // Freischalt-Level: alte Einträge unverändert frei, neue später.
     const FortschrittWerte& fw = werte->fortschritt;
     CHECK(fw.feldAbLevel[0] == 1);
-    CHECK(fw.feldAbLevel[1] == 9);
+    CHECK(fw.feldAbLevel[1] == 17);
     for (int i = 2; i < FELD_ANZAHL; ++i) CHECK(fw.feldAbLevel[static_cast<std::size_t>(i)] > 1);
     for (int i = 0; i < 3; ++i) CHECK(fw.killstreakAbLevel[static_cast<std::size_t>(i)] == 1);
     for (int i = 3; i < KILLSTREAK_ANZAHL; ++i) CHECK(fw.killstreakAbLevel[static_cast<std::size_t>(i)] > 1);
@@ -408,7 +408,7 @@ TEST_CASE("Grundgeruest Feld & Killserien: Paket FeldKsWelt im schlimmsten Fall 
 TEST_CASE("Integration Feld & Killserien: Kill-Feed traegt die Killserien-Art ohne Protokoll-Wechsel und ohne Zusatz-Byte") {
     // Kill-Feed-Symbol (Board #35): Bei KillQuelle::Killstreak steht die KillstreakArt im vorhandenen Feld `waffe`
     // (i8 im Ereignis-Paket). Gleiche Paketgröße wie vorher (-1), Rundreise exakt, Protokoll bleibt v14.
-    CHECK(NETZ_PROTOKOLL_VERSION == 15); // v15: Spieler-Profil (Aussehen im Hallo und LobbyZustand)
+    CHECK(NETZ_PROTOKOLL_VERSION == 16); // v16: 33 Medaillen (sparsame Codierung)
     PaketEreignis alt;
     alt.serverTakt = 77;
     KillMeldung km;

@@ -1285,8 +1285,10 @@ void Spiel::zuendeGranate(const Granate& g) {
         const float eigen = g.schaden > 0.0f ? g.eigenschadenFaktor : gw.eigenschadenFaktor;
         // Die Granate eines Grenadiers verletzt keine Gegner (wie Gegner-Handgranaten; Ammar, 24.11.2026)
         // und trifft Spieler mit vollem Schaden.
+        schussUnterlauf_ = g.unterlauf;
         explodiere(g.ort, rad, sch, g.vomGegner ? 1.0f : eigen, g.vomGegner, g.brandSchaden, g.brandDauer,
                    g.schadenGepanzertFaktor, g.schadenUngepanzertFaktor, g.direktTreffer && !g.vomGegner);
+        schussUnterlauf_ = false;
         break;
     }
     case GRANATE_SPLITTER:
@@ -1465,6 +1467,7 @@ void Spiel::explodiere(Vec3 ort, float radius, float schaden, float eigenschaden
         float a = 0.0f;
         if (trifft(fass.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f}, &a)) {
             fass.zuendung = werte_->fass.kettenVerzoegerung;
+            fass.kettenGezuendet = true;
             if (aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
                 fass.besitzer = static_cast<std::int8_t>(aktiverSpieler_);
             }
@@ -1669,15 +1672,19 @@ void Spiel::bewegeFaesser() {
         fass.zuendung -= DT;
         if (fass.zuendung > 0.0f) continue;
         const std::int8_t fassBesitzer = fass.besitzer;
+        const bool warKette = fass.kettenGezuendet;
         fass.steht = false;
         fass.zuendung = -1.0f;
         fass.besitzer = -1;
+        fass.kettenGezuendet = false;
         if (fassKoerper_[i] != 0) physik_.entferneQuader(fassKoerper_[i]);
         fassKoerper_[i] = 0;
         {
             const SpielerKontextWechsel kontext(*this, fassBesitzer);
             const QuellenWahl quelle(quelle_, {KillQuelle::Fass, -1});
+            const int killsVorher = z_.anzeige.kills;
             explodiere(fass.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f}, f.radius, f.schaden, 1.0f);
+            if (warKette && z_.anzeige.kills - killsVorher >= 2) vergibMedaille(Medaille::Kettenreaktion);
         }
     }
     // Auch Fass-Kills verkürzen den Feld-Ausrüstungs-Cooldown.

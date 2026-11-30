@@ -32,6 +32,7 @@ const Vec3 WERKBANK_WAFFE{0.0f, 1.30f, -2.00f};
 const Vec3 WERKBANK_TISCH_ORT{-0.20f, 0.877f, -2.36f};
 constexpr float WERKBANK_MATTE_OBEN = 0.832f;  // Oberkante der Gummimatte (identisch zur Menü-Szene)
 constexpr float WERKBANK_MODUS_DAUER = 0.32f;  // Sekunden für weiche Bühnen-Übergänge
+constexpr float WERKBANK_DETAILS_DAUER = 0.24f; // Sekunden, bis die Waffe für die Details-Spalte zur Seite gerückt ist
 
 struct BuehnenProfil {
     Vec3 auge;
@@ -95,7 +96,7 @@ BuehnenProfil profilFuer(WerkbankBuehnenModus modus) {
     case WerkbankBuehnenModus::Umbau:
     default: {
         // Ansicht 3 (Taktische Blaupause): volle Schärfe, Waffe exakt horizontal & vertikal zentriert,
-        // großzügiger Freiraum oben und unten für Callout-Karten, 45°-Linien, Kopfzeile und Praxis-Leiste.
+        // großzügiger Freiraum oben und unten für Callout-Karten, 45°-Linien, Kopfzeile, Knopfzeile und Waffenwerte-Karte.
         BuehnenProfil p;
         p.auge = {0.0f, 1.30f, 0.0f};
         p.gier = PI;
@@ -475,10 +476,19 @@ void setzeWerkbankBuehnenModus(WerkbankAnsicht& ansicht, WerkbankBuehnenModus mo
     ansicht.modusUebergang = 0.0f;
 }
 
-void aktualisiereWerkbankBuehne(WerkbankAnsicht& ansicht, float sekunden) {
+void aktualisiereWerkbankBuehne(WerkbankAnsicht& ansicht, float sekunden, bool sofort) {
     if (ansicht.modusUebergang < 1.0f) {
         ansicht.modusUebergang =
             std::min(1.0f, ansicht.modusUebergang + std::max(sekunden, 0.0f) / WERKBANK_MODUS_DAUER);
+    }
+    // Details-Spalte im Umbau: Die Kamera fährt weich zur Seite und wieder zurück.
+    const float ziel = ansicht.detailsOffen ? 1.0f : 0.0f;
+    if (sofort) {
+        ansicht.detailsAnteil = ziel;
+    } else if (ansicht.detailsAnteil != ziel) {
+        const float schritt = std::max(sekunden, 0.0f) / WERKBANK_DETAILS_DAUER;
+        ansicht.detailsAnteil = ziel > ansicht.detailsAnteil ? std::min(ziel, ansicht.detailsAnteil + schritt)
+                                                             : std::max(ziel, ansicht.detailsAnteil - schritt);
     }
 }
 
@@ -753,6 +763,15 @@ KameraDaten werkbankKamera(const WerkbankAnsicht& ansicht) {
     // Im Loadout-Modus bleibt das Sichtfeld stabil (kein Benutzer-Zoom auf das Dashboard).
     const float zoomFaktor = mische(std::clamp(ansicht.zoom, 0.6f, 3.0f), 1.0f, std::clamp(profil.tischAnteil, 0.0f, 1.0f));
     k.sichtfeldGrad = profil.basisSichtfeld / std::max(zoomFaktor, 0.5f);
+    // Details-Spalte im Umbau: Kamera seitlich versetzen (reine Parallelfahrt, kein Schwenk). Der Versatz ist in
+    // Bildhöhen angegeben und wird über Sichtfeld und Abstand zur Waffe in Meter umgerechnet; so landet die Waffe
+    // bei jedem Zoom und jedem Bildformat genau in der Mitte der freien Bühne.
+    if (ansicht.detailsAnteil > 0.0f && ansicht.detailsVersatz > 0.0f) {
+        const float abstand = std::fabs(WERKBANK_WAFFE.z - profil.auge.z);
+        const float bildHoeheMeter = 2.0f * abstand * std::tan(0.5f * gradZuBogen(k.sichtfeldGrad));
+        const float frei = 1.0f - std::clamp(profil.tischAnteil, 0.0f, 1.0f);
+        k.auge.x += sanft(ansicht.detailsAnteil) * ansicht.detailsVersatz * bildHoeheMeter * frei;
+    }
     return k;
 }
 

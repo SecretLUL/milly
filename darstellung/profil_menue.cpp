@@ -90,7 +90,7 @@ std::string bedingungText(const ProfilTeilWerte& p) {
     case ProfilBedingung::SpielzeitStunden: return Tf("profil.bed_spielzeit", "{0} Stunden spielen", {n});
     case ProfilBedingung::Medaille:
         return Tf("profil.bed_medaille", "{0}× Medaille „{1}“",
-                  {n, p.medaille >= 0 && p.medaille < MEDAILLEN_ANZAHL ? medaillenName(static_cast<Medaille>(p.medaille)) : "?"});
+                  {n, p.medaille >= 0 && p.medaille < MEDAILLEN_ANZAHL ? Tw(medaillenName(static_cast<Medaille>(p.medaille))) : "?"});
     case ProfilBedingung::BossSieg: return Tf("profil.bed_boss", "{0}× {1} besiegen", {n, bossName(p.gegner)});
     case ProfilBedingung::WellenBossSiege: return Tf("profil.bed_wellenbosse", "{0} Wellen-Bosse besiegen", {n});
     case ProfilBedingung::HardcoreWelle: return Tf("profil.bed_hardcore", "Hardcore: Welle {0} erreichen", {n});
@@ -488,7 +488,7 @@ ProfilMenueErgebnis Menue::zeichneProfil(const ProfilMenueDaten& daten) {
 
         // Name, darunter Status oder Bedingung, bei gesperrten Teilen ein Fortschrittsbalken.
         float ty = vb.y + std::round(8.0f * m);
-        const std::string name = p ? p->name : std::string(standardName(profilReiter_));
+        const std::string name = p ? Tw(p->name) : std::string(standardName(profilReiter_));
         kd->PushClipRect(ImVec2(ka.x + kRand, ty), ImVec2(kb.x - kRand, kb.y), true);
         kd->AddText(s.fett, nameG, ImVec2(ka.x + kRand, ty), stilFarbe(frei ? s.text : s.blass), name.c_str());
         ty += nameG + std::round(4.0f * m);

@@ -419,6 +419,7 @@ void Spiel::bewegeSpieler(const Eingabe& e) {
             s.amBoden = true;
             luftZeit_ = 0.0f;
             kletterSperre_ = 0.25f;
+            seitKlettern_ = 0.0f;
             s.tempo = Vec3{std::sin(s.gier), 0.0f, std::cos(s.gier)} * 2.0f; // kleiner Schwung nach vorn
         }
         return;
@@ -655,6 +656,7 @@ void Spiel::schadeSpieler(float schaden, Vec3 vonOrt) {
         if (schaden <= 0.0f) return;
     }
     ohneTreffer_ = 0.0f;
+    welleSchadenGenommen_ = true;
     // Die Panzerung fängt zuerst ab (M3). Zerbricht dabei eine Platte, hört man es.
     if (s.panzerung > 0.0f) {
         const float pzFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerPanzerFaktor : 1.0f;
@@ -751,6 +753,7 @@ void Spiel::starteNeu() {
     rueckZielGier_ = rueckZielNeigung_ = 0.0f;
     luftZeit_ = sprungPuffer_ = rutschPause_ = kletterSperre_ = 0.0f;
     ohneTreffer_ = 0.0f;
+    welleSchadenGenommen_ = true;
     messerZeit_ = -1.0f;
     messerZiel_ = -1;
     messerGetroffen_ = false;
@@ -963,12 +966,16 @@ void Spiel::wechsleWaffe(const Eingabe& e) {
     const float halb = 0.5f * wechselDauer_;
     if (!wechselGetauscht_ && wechselZeit_ >= halb) {
         tauscheWaffe(wechselZiel_);
+        seitWaffenwechsel_ = 0.0f;
         wechselGetauscht_ = true;
         melde(EreignisArt::WaffeZiehen, auge());
     }
     s.wechselAnteil = wechselZeit_ < halb ? wechselZeit_ / halb : std::max(1.0f - (wechselZeit_ - halb) / halb, 0.0f);
     if (wechselZeit_ >= wechselDauer_ - 0.5f * DT || s.tot) {
-        if (!wechselGetauscht_) tauscheWaffe(wechselZiel_);
+        if (!wechselGetauscht_) {
+            tauscheWaffe(wechselZiel_);
+            seitWaffenwechsel_ = 0.0f;
+        }
         wechselZiel_ = -1;
         s.wechselAnteil = 0.0f;
     }
@@ -1861,6 +1868,7 @@ void Spiel::feuereUnterlauf(float versatz) {
         z_.granaten.push_back({start, blickrichtung(gier, neigung) * g.tempo, 0.0f});
         z_.granaten.back().waffe = static_cast<int>(waffe_.klasse); // Kills zählen für diese Waffe (M4b)
         z_.granaten.back().besitzer = static_cast<std::int8_t>(aktiverSpieler_);
+        z_.granaten.back().unterlauf = true;
         ruck = g.rueckstossHoch;
         melde(EreignisArt::GranatAbschuss, start, 1.0f, versatz);
     } else {
@@ -1874,6 +1882,7 @@ void Spiel::feuereUnterlauf(float versatz) {
         k.wurf = SCHROT_WURF;
         const Vec3 rechts{-std::cos(s.gier), 0.0f, std::sin(s.gier)};
         const int killsVorher = z_.anzeige.kills; // Medaille „Kollateral“ (M5a)
+        schussUnterlauf_ = true;
         for (int i = 0; i < sch.kugeln; ++i) {
             const float streuung = gradZuBogen(sch.streuung) * std::sqrt(zufall_.einheit());
             const float um = 2.0f * PI * zufall_.einheit();
@@ -1882,6 +1891,7 @@ void Spiel::feuereUnterlauf(float versatz) {
             const Vec3 ende = verfolgeKugel(start, richtung, k, versatz);
             z_.spuren.push_back({start + richtung * 0.9f + rechts * 0.08f + Vec3{0.0f, -0.12f, 0.0f}, ende, 0.0f, true});
         }
+        schussUnterlauf_ = false;
         if (z_.anzeige.kills - killsVorher >= 2) vergibMedaille(Medaille::Kollateral);
         ruck = sch.rueckstossHoch;
         wz.muendungsfeuer = 1.0f;
@@ -2158,6 +2168,7 @@ void Spiel::schadeSoldat(std::size_t nummer, float schaden, int teil, Vec3 ort, 
 
     // M5d, Schritt 16: Schaden der Runde (höchstens so viel, wie der Gegner noch hatte; Puppen zählen nicht).
     const float wirksamerSchaden = std::min(schaden, std::max(soldat.gesundheit, 0.0f));
+    const bool warVoll = soldat.gesundheit >= intern.maxGesundheit - 0.5f;
     if (!soldat.puppe) {
         z_.anzeige.schadenSumme += wirksamerSchaden;
         if (koopAktiv_ && aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
@@ -2169,6 +2180,7 @@ void Spiel::schadeSoldat(std::size_t nummer, float schaden, int teil, Vec3 ort, 
         z_.vex.gesundheit = std::max(soldat.gesundheit, 0.0f);
     }
     const bool kill = soldat.gesundheit <= 0.0f;
+    trefferWarVoll_ = kill && warVoll;
     intern.alarm = 3.0f; // er weiß jetzt, dass jemand auf ihn schießt
     // Im Wellen-Modus weiß ein getroffener Gegner, woher es kam (außer bei Explosion und Brand).
     if (karte_.wellen && !kill && trefferArt != TrefferArt::Brand && trefferArt != TrefferArt::Explosion) {
@@ -2425,10 +2437,15 @@ void Spiel::schadeSoldat(std::size_t nummer, float schaden, int teil, Vec3 ort, 
         const Vec3 explOrt = soldat.figur.pos + Vec3{0.0f, 1.0f, 0.0f};
         const SchadenQuelle vorherQuelle = quelle_;
         const bool vorherDirekt = explosionDirekt_;
+        const int killsVorher = z_.anzeige.kills;
         quelle_ = {KillQuelle::Sonstiges, -1};
         explodiere(explOrt, bm.todRadius, bm.todSchaden, 1.0f, false);
         quelle_ = vorherQuelle;
         explosionDirekt_ = vorherDirekt;
+        if (z_.anzeige.kills > killsVorher && (quelle_.art == KillQuelle::Waffe || quelle_.art == KillQuelle::Messer ||
+                                                quelle_.art == KillQuelle::Granate || quelle_.art == KillQuelle::Fass)) {
+            vergibMedaille(Medaille::Kettenreaktion);
+        }
     }
 }
 
@@ -2768,6 +2785,11 @@ void Spiel::aktualisiereAnzeige() {
     std::erase_if(a.auszeichnungen, [](const Auszeichnung& m) { return m.alter > 4.0f; });
     seitKill_ += DT;
     if (seitKill_ > werte_->serien.fenster) a.serie = 0;
+    zielZeit_ = z_.spieler.zielAnteil > 0.05f ? zielZeit_ + DT : 0.0f;
+    seitWaffenwechsel_ = std::min(seitWaffenwechsel_ + DT, 100.0f);
+    seitKlettern_ = std::min(seitKlettern_ + DT, 100.0f);
+    seitFeuerKill_ = std::min(seitFeuerKill_ + DT, 100.0f);
+    if (seitFeuerKill_ > werte_->medaillen.feuertaufeFenster) feuerKillSerie_ = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -2828,6 +2850,7 @@ void Spiel::werteKillAus(std::size_t nummer, bool kopf, TrefferArt art) {
     if (anzeige.serie >= 2) vergibSerie(anzeige.serie);
 
     // Medaillen (Kollateral, Feuerwerk und Volltreffer zählen dort, wo der Schuss oder die Explosion fertig ist).
+    const SoldatIntern& soldatIntern = soldaten_[nummer];
     if (kugel && laenge(soldat.figur.pos - s.ort) >= mw.weitschussAb) vergibMedaille(Medaille::Weitschuss);
     if (kugel && kugelDurchWand_) vergibMedaille(Medaille::Wandkill);
     kopfSerie_ = kopf ? kopfSerie_ + 1 : 0;
@@ -2841,6 +2864,64 @@ void Spiel::werteKillAus(std::size_t nummer, bool kopf, TrefferArt art) {
     const bool imSprung = !s.amBoden && luftZeit_ >= 0.1f;
     if ((kugel || art == TrefferArt::Messer) && (s.rutscht || imSprung)) vergibMedaille(Medaille::InBewegung);
     if (kopf && istSchwerGepanzert(soldat.typ)) vergibMedaille(Medaille::Dosenoeffner);
+
+    // Neue Medaillen (30.11.2026)
+    if (kugel && !schussUnterlauf_ && waffe_.magazin > 1 && z_.waffe.munition == 1) {
+        vergibMedaille(Medaille::LetztePatrone);
+    }
+    if (kugel && !soldat.puppe && trefferWarVoll_ && soldatIntern.maxGesundheit >= 50.0f) {
+        vergibMedaille(Medaille::EinSchussWunder);
+    }
+    if (kugel && !schussUnterlauf_ && waffe_.klasse == WaffenKlasse::Scharfschuetze && s.zielAnteil >= 0.85f &&
+        zielZeit_ <= mw.blitzschussBis) {
+        vergibMedaille(Medaille::Blitzschuss);
+    }
+    if ((kugel || art == TrefferArt::Messer) && seitWaffenwechsel_ <= mw.schnellzieherBis) {
+        vergibMedaille(Medaille::Schnellzieher);
+    }
+    if (kugel && rauchDazwischen(s.ort, soldat.figur.pos)) {
+        vergibMedaille(Medaille::Rauchgeist);
+    }
+    if (schussUnterlauf_) {
+        vergibMedaille(Medaille::UnterlaufAss);
+    }
+    if (soldat.typ == GegnerTyp::Bomber && laenge(soldat.figur.pos - s.ort) < mw.entschaerftUnter) {
+        vergibMedaille(Medaille::Entschaerft);
+    }
+    if (kopf && soldat.typ == GegnerTyp::Schildtraeger && !soldat.schildFenster) {
+        vergibMedaille(Medaille::DurchsVisier);
+    }
+    if (soldat.typ == GegnerTyp::Sniper && soldatIntern.zielUhr > 0.0f) {
+        vergibMedaille(Medaille::Gegensniper);
+    }
+    if ((kugel || art == TrefferArt::Messer) && (s.ort.y - soldat.figur.pos.y) >= mw.todVonObenAb) {
+        vergibMedaille(Medaille::TodVonOben);
+    }
+    if ((kugel || art == TrefferArt::Messer) && seitKlettern_ <= mw.parkourBis) {
+        vergibMedaille(Medaille::Parkour);
+    }
+    if (soldat.geblendet > 0.0f && !soldat.puppe) {
+        vergibMedaille(Medaille::Geblendet);
+    }
+    if (art == TrefferArt::Brand ||
+        (quelle_.art == KillQuelle::Waffe && quelle_.waffe == static_cast<int>(WaffenKlasse::Flammenwerfer))) {
+        feuerKillSerie_ = (seitFeuerKill_ <= mw.feuertaufeFenster) ? feuerKillSerie_ + 1 : 1;
+        seitFeuerKill_ = 0.0f;
+        if (feuerKillSerie_ >= 2) {
+            vergibMedaille(Medaille::Feuerteufel);
+            feuerKillSerie_ = 0;
+        }
+    }
+    if (karte_.wellen && istStromausfallAktiv(z_)) {
+        ++stromausfallKills_;
+        if (stromausfallKills_ >= mw.nachtjaegerKills) {
+            vergibMedaille(Medaille::Nachtjaeger);
+            stromausfallKills_ = 0;
+        }
+    }
+    if (s.amBodenLiegt && !soldat.puppe) {
+        vergibMedaille(Medaille::LetzterAtemzug);
+    }
 }
 
 void Spiel::vergibSerie(int kills) {
@@ -2876,19 +2957,7 @@ void Spiel::vergibSerie(int kills) {
 
 void Spiel::vergibMedaille(Medaille medaille) {
     const MedaillenWerte& w = werte_->medaillen;
-    int xp = 0;
-    switch (medaille) {
-    case Medaille::Kollateral: xp = w.xpKollateral; break;
-    case Medaille::Weitschuss: xp = w.xpWeitschuss; break;
-    case Medaille::Wandkill: xp = w.xpWandkill; break;
-    case Medaille::Kopfjaeger: xp = w.xpKopfjaeger; break;
-    case Medaille::Lautlos: xp = w.xpLautlos; break;
-    case Medaille::Feuerwerk: xp = w.xpFeuerwerk; break;
-    case Medaille::Volltreffer: xp = w.xpVolltreffer; break;
-    case Medaille::MessersSchneide: xp = w.xpMessersSchneide; break;
-    case Medaille::InBewegung: xp = w.xpInBewegung; break;
-    case Medaille::Dosenoeffner: xp = w.xpDosenoeffner; break;
-    }
+    int xp = w.xpFuer(medaille);
     if (z_.wellen.hardcore && werte_->hardcore.xpBonus > 0.0f && xp > 0) {
         xp = static_cast<int>(std::lround(static_cast<float>(xp) * (1.0f + werte_->hardcore.xpBonus)));
     }
@@ -2900,7 +2969,7 @@ void Spiel::vergibMedaille(Medaille medaille) {
     a.medaille = medaille;
     a.xp = xp;
     anzeige.auszeichnungen.push_back(a);
-    if (anzeige.auszeichnungen.size() > 8) anzeige.auszeichnungen.erase(anzeige.auszeichnungen.begin());
+    if (anzeige.auszeichnungen.size() > 24) anzeige.auszeichnungen.erase(anzeige.auszeichnungen.begin());
     FortschrittsEreignis fe;
     fe.art = FortschrittsEreignis::Art::Medaille;
     fe.quelle = quelle_.art;

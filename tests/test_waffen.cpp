@@ -575,7 +575,7 @@ TEST_CASE("SKS (DMR) und AS VAL (gedaempftes Sturmgewehr): Werte, fest verbauter
         CHECK(spiel.zustand().waffe.feuermodus == FEUERMODUS_AUTO);
     }
 
-    // 2. AS VAL: Kategorie Sturmgewehre, Vollautomatik, 20 Schuss, ab Spielerlevel 8, fest verbauter Schalldämpfer.
+    // 2. AS VAL: Kategorie Sturmgewehre, Vollautomatik, 20 Schuss, ab Spielerlevel 16, fest verbauter Schalldämpfer.
     // Seit 25.11.2026 (Ammar): langsamer als die M4A1, dafür mehr Schaden pro Schuss (3 Körpertreffer pro Soldat).
     const WaffenWerte& val = werte.grundwaffe(VAL);
     CHECK(waffenKennung(VAL) == std::string("sturmgewehr_leise"));
@@ -589,7 +589,7 @@ TEST_CASE("SKS (DMR) und AS VAL (gedaempftes Sturmgewehr): Werte, fest verbauter
     CHECK(val.schalldaempfer);
     CHECK(val.muendungsfeuerFaktor == doctest::Approx(0.0f));
     CHECK(val.lautstaerke <= 0.20f);
-    CHECK(werte.fortschritt.waffeAbLevel[static_cast<std::size_t>(VAL)] == 8);
+    CHECK(werte.fortschritt.waffeAbLevel[static_cast<std::size_t>(VAL)] == 16);
     CHECK_FALSE(hatSlot(werte, VAL, Slot::Muendung)); // fest verbauter Integralschalldämpfer
     CHECK(hatSlot(werte, VAL, Slot::Lauf));
 

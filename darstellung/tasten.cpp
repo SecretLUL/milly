@@ -246,17 +246,17 @@ std::string tasteAnzeigeName(int code) {
     if (code >= KEY_A && code <= KEY_Z) return std::string(1, static_cast<char>(code));
     if (code >= KEY_ZERO && code <= KEY_NINE) return std::string(1, static_cast<char>(code));
     for (const CodeName& c : SONDER_CODES) {
-        if (c.code == code) return c.anzeige;
+        if (c.code == code) return Tw(c.anzeige);
     }
-    if (code > 0) return "Taste " + std::to_string(code);
-    return "Nicht belegt";
+    if (code > 0) return Tw("Taste " + std::to_string(code));
+    return Tw("Nicht belegt");
 }
 
 std::string tasteKurzName(int code) {
     if (code >= KEY_A && code <= KEY_Z) return std::string(1, static_cast<char>(code));
     if (code >= KEY_ZERO && code <= KEY_NINE) return std::string(1, static_cast<char>(code));
     for (const CodeName& c : SONDER_CODES) {
-        if (c.code == code) return c.kurz;
+        if (c.code == code) return Tw(c.kurz);
     }
     if (code > 0) return "#" + std::to_string(code);
     return "-";

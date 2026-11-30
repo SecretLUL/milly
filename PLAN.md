@@ -1,6 +1,6 @@
 # Milly – Spielplan
 
-> **Einzige Quelle der Wahrheit** · Stand: 29.11.2026 · Arbeitstitel „Milly“ (❓ kann sich ändern) · **Protokoll v14** (auf `main`; v15 auf `feat/profil`)
+> **Einzige Quelle der Wahrheit** · Stand: 30.11.2026 · Arbeitstitel „Milly“ (❓ kann sich ändern) · **Protokoll v16** (auf `main`)
 > Arbeits-, Team- und Testregeln stehen in [`AGENTS.md`](AGENTS.md); Bau-/Testbefehle in [`werkzeuge\ENTWICKLER_REFERENZ.md`](werkzeuge/ENTWICKLER_REFERENZ.md); Referenz-Hardware, NAS & Technik-Fallen in [`werkzeuge\TECHNIK_NOTIZEN.md`](werkzeuge/TECHNIK_NOTIZEN.md).
 
 **Legende:** ✅ **Entschieden** (von Ammar bestätigt) · 💡 **Vorschlag** (vor Übernahme nach `main` mit Ammar klären) · ❓ **Offen** (vor abhängiger Umsetzung klären). Startwerte in `werte\*.toml` legt die KI selbst fest und zeigt sie zum Feintunen.
@@ -17,6 +17,7 @@
 - **Letzter Stand auf lokalem `main` (`80b0eec`, 29.11.2026):** Merge von `feat/feld-killserien` (3 Feldausrüstungen, 5 Killserien, M134-Minigun, Killserien-Fix, Protokoll v14) lokal gebaut & geprüft (`milly_tests.exe`: 481/486 grün, 5 vorbestehende rote Tests; `--pruefe-waffen alle`: 18/18 sauber; 2-Client-Koop- & Werkbank-Prüfbilder sauber). **Offen:** Linux-Bau/-Tests, `release.bat` / NAS-Deploy & Push auf `origin/main` (nach Ammars Freigabe).
 - **Refactoring Phase 2–6 (30.11.2026, lokaler Branch `refactor/phase2-6`, uncommittet):** Phasen 2–6 fertig (toter Code, Header-Entkopplung & PCH, ~80 Helfer-Kopien zentral, RPG auf `Bauer` inkl. Trophäen-Fix, Koop-Sichtprüfung −34 %; aufgeteilt: `haupt.cpp` 5.840→2.216, `szenenbild.cpp` 5.016→1.375, `effekte.cpp` 3.564→504, `bewegeGranaten` 815→42 Zeilen); **offen:** Ammars Schlussprüfung (Linux-Bau, Prüf-Flotte, ASan, ohne PCH, manueller Spieltest), dann Commit. Bericht: `ergebnisse\refactor_bericht.md`.
 - **Spieler-Profil (30.11.2026, lokaler Branch `feat/profil`, uncommittet, Protokoll v15):** Profilkarte oben rechts im Hauptmenü (Profilbild + Banner, Level, Online-Status) und Profil-Seite mit 4 Reitern und drehbarer 3D-Vorschau; erster Inhalt **15 Skins (7 männliche + 8 weibliche, dazu der Standard), 12 Accessoires, 19 Profilbilder (4 handgezeichnet), 11 Banner** in `werteortschritt.toml` (`[profil.<id>]`), freischaltbar über Level/Statistik (rückwirkend) und neue Zähler (Boss-Siege, Hardcore-Welle, Wiederbelebungen). Mitspieler sehen Skin/Accessoires an der Figur sowie Bild/Banner in Lobby, Tab-Tabelle und Auswertung (Daten nur im Hallo/LobbyZustand, Snapshot unverändert). **Offen:** Ammars Spieltest & Feintuning der Schwellen, Linux-Bau, `release.bat`/NAS-Deploy (Protokoll-Sprung), Arme der Ich-Ansicht passend zum Skin (eigener Schritt).
+- **Englische Übersetzung (30.11.2026, lokal auf `main`, uncommittet):** Spiel startet auf Englisch, Deutsch bleibt unter Einstellungen → Anzeige → Sprache wählbar (`sprache` in `einstellungen.toml`, `--sprache de|en`). Texte in `assets\sprachen\en.toml` (gleiche Schlüssel wie `de.toml`) und `en_begriffe.toml` (Namen aus `werte\`, Kern- und Code-Texte über `Tw()`); `werte\`, Kern und Protokoll unverändert. Webseite `docs\` englisch, deutsch unter `docs\de\`; README/SELF_HOSTING/llms.txt englisch mit `*.de.*`-Kopien. **Offen:** Ammars Durchsicht der Begriffe, NAS-Deploy der Webseite, Linux-Bau, Prüf-Flotte (Soll-Bilder sind jetzt englisch).
 - **Bekannte offene Kleinigkeiten:**
   1. 5 vorbestehende rote Kern-Tests (Rückstoß-/RPG-Tests aus früherem Stand) bereinigen.
   2. Online-Flug der eigenen M32-GL-Granate prüfen (`alter` im Snapshot).
@@ -45,7 +46,7 @@
 - ✅ **Waffen & Namen:** Echte Waffennamen stehen ausschließlich in `werte\*.toml` (leicht änderbar vor Veröffentlichung). Neue Waffen nur nach **Pflicht-Referenzbild** & **4-Schritte-Workflow** (`werkzeuge\WAFFEN_WORKFLOW.md`).
 - ✅ **Attachments:** Alle Slots gleichzeitig belegbar; **Gewichtssystem** bremst Zielen/Tempo als natürlichen Preis. Jedes Teil hat ≥ 1 spürbaren Vorteil, ist 3D-sichtbar, über `werte\attachments.toml` live-ladbar und per Test geprüft. Verhaltens-Attachments: Schalldämpfer (leiser + eigener Klang), Wärmebild (durch Rauch), Zweibein (auf Kante/Boden), Unterlauf-Werfer/-Schrot, Laser (Gegner sehen Strahl), Taschenlampe (blendet nah), Spezialmunition, Feuermodus-Umbau, Umbau-Kits.
 - ✅ **Gegner-Grundsätze:** Starre Einzelteile (prozedural bewegt, Treffer pro Teil, Ragdoll beim Tod). Alle neuen Gegner-Waffen sollen grundsätzlich auch für Spieler ausrüstbar sein. **Gegner-Granaten verletzen keine Gegner.**
-- ✅ **Progression (3 Säulen, ohne Prestige):** Waffenlevel (Attachments), Spielerlevel bis 30 (Waffen, Ausrüstung, Perks, Killserien, Skins), Herausforderungen (Tarnmuster, Trophäen-Anhänger, tägliche & wöchentliche Aufgaben). Online-Spielstände autoritär auf dem Server.
+- ✅ **Progression (3 Säulen, ohne Prestige):** Waffenlevel (Attachments), Spielerlevel bis 100 (Gameplay-Freischaltungen bis 55, Veteranen-Kosmetik bis 100), Herausforderungen (Tarnmuster, Trophäen-Anhänger, tägliche & wöchentliche Aufgaben). Online-Spielstände autoritär auf dem Server.
 - ✅ **Maps:** Erste Map = Industriegelände (mehrere Ebenen, explodierende Fässer, offene durchschießbare Geländer). Weitere PvE-Maps bewusst **ganz am Ende** (Richtungen: U-Bahn/Parkhaus, Container-Hafen/Frachtschiff, Schnee-Außenposten).
 
 ---
@@ -88,7 +89,7 @@ Alle Zahlen sind Startwerte in `werte\` zum Feintunen:
 
 ## 4. Ideen-Parkplatz (`💡` noch nicht entschieden)
 
-- **Allgemein:** Zerstörbare Umgebung · Nachtsicht-Attachment & Nacht-Maps · Extraction-light / Roguelite-Runs · Englische Übersetzung (später; Gegner-Funk ist schon Englisch) · Mehr „Fass-Momente“ (zischende Gasflaschen/Drucktanks, anschießbare Stromkästen/Wasserpfützen mit Kurz-Stun) · Eigene englische Ping-Voice-Lines & eigene tiefe Juggernaut-Stimme · Optionaler VEX-Trophäen-Anhänger/Skin · Automatisches Koop-Aufheben in der Sanitäter-Station · Fahrzeuge (eher nein).
+- **Allgemein:** Zerstörbare Umgebung · Nachtsicht-Attachment & Nacht-Maps · Extraction-light / Roguelite-Runs · Mehr „Fass-Momente“ (zischende Gasflaschen/Drucktanks, anschießbare Stromkästen/Wasserpfützen mit Kurz-Stun) · Eigene englische Ping-Voice-Lines & eigene tiefe Juggernaut-Stimme · Optionaler VEX-Trophäen-Anhänger/Skin · Automatisches Koop-Aufheben in der Sanitäter-Station · Fahrzeuge (eher nein).
 - **💡 Feldausrüstungen (`[C]`):**
   - **Trophy-System:** Dreibein-Radar, fängt 4–5 Gegner-Granaten/Grenadier-Geschosse in ~9 m ab.
   - **Klapp-Deckung:** Brusthohe Stahl-/Kevlar-Deckung mit Sichtschlitz, optional als Zweibein-Auflage.
@@ -118,6 +119,14 @@ Alle Zahlen sind Startwerte in `werte\` zum Feintunen:
 ## 6. Entscheidungs-Log (ab 29.11.2026)
 
 > **Regel:** Neue Einträge kurz halten (1–2 Zeilen: Datum, `✅` Entscheidung, ggf. kurzer Grund). Ältere Logs bis 29.11.2026 liegen in `SecretLUL/milly-archiv`.
+
+- **30.11.2026: 💡 Englisch als Standardsprache, Deutsch als Option in den Einstellungen (wartet auf Ammars ✅):** Spiel, Webseite und öffentliche Doku übersetzt; interne Doku, Code und Protokollzeilen bleiben deutsch.
+
+- **30.11.2026: ✅ Umbau: Waffenwerte-Karte statt Praxis-Leiste:** 6 Balken wie im Wechsler (neu: Handhabung) mit grün/roter Vorschau beim Überfahren + „Außerdem“-Zeilen; `[1]`/Knopf klappt die Details-Spalte auf, Waffe rückt nach links, Teile bleiben wechselbar.
+
+- **30.11.2026: ✅ 23 neue Medaillen (gesamt 33) + Bronze/Silber/Gold-Stufen (Protokoll v16):** Alle 23 neuen Szenario-Medaillen inkl. eigener SVG-Symbole, Stufenrahmen, Scroll-Vitrine und sparsamer Snapshot-Codierung umgesetzt.
+
+- **30.11.2026: ✅ Spielerlevel-Cap auf 100 (Variante 2):** 3-Phasen-XP-Kurve bis 19.639.000 XP, alle Gameplay-Freischaltungen über Level 1–55 entzerrt (Juggernaut-Anzug Lv 55) und Veteranen-Kosmetik bis Level 100.
 
 - **30.11.2026: ✅ Öffentliches GitHub-Repo `v1.0` (GNU GPL-3.0) & Self-Hosting:** Altes privates Repo als `milly-archiv` archiviert, Heimnetz-/NAS-Defaults entkoppelt, `README.md`, `SELF_HOSTING.md`, `LICENSE`, `docs/`-Landingpage & `Milly_Setup.exe` veröffentlicht.
 

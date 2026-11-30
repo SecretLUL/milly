@@ -185,18 +185,18 @@ void SzenenWechsel::wechsle() {
     if (imHauptmenue) {
         meldung.clear();
     } else if (sandkasten) {
-        meldung = "Sandkasten: alles frei, Werkbank (B) immer offen, Menü mit F4. Es wird nichts gespeichert.";
+        meldung = Tw("Sandkasten: alles frei, Werkbank (B) immer offen, Menü mit F4. Es wird nichts gespeichert.");
         meldungFarbe = Color{255, 222, 110, 255};
         meldungBis = laufzeit + 7.0;
     } else {
-        meldung = *szene == Szene::Schiessstand ? "Schießstand" : (*szene == Szene::Wellen ? "Wellen-Modus" : "Testmap");
+        meldung = *szene == Szene::Schiessstand ? Tw("Schießstand") : (*szene == Szene::Wellen ? Tw("Wellen-Modus") : Tw("Testmap"));
         meldungFarbe = RAYWHITE;
         meldungBis = laufzeit + 2.5;
     }
     if (schiessstandTest.aktiv && !zurWerkbank && *szene == Szene::Schiessstand) {
-        meldung = "Schießstand-Test  ·  Esc oder " +
+        meldung = Tw("Schießstand-Test  ·  Esc oder ") +
                   tasteKurzName(einstellungen.tasten[static_cast<std::size_t>(Aktion::Werkbank)]) +
-                  ": zurück zur Werkbank";
+                  Tw(": zurück zur Werkbank");
         meldungFarbe = Color{255, 222, 110, 255};
         meldungBis = laufzeit + 6.0;
     }

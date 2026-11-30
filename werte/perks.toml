@@ -1,6 +1,6 @@
 # Perks (M4b): passive Fähigkeiten für das Loadout (PLAN.md, Abschnitt 2).
 # Du wählst sie in der Werkbank im Reiter "Loadout". Platz 1 gibt es von Anfang an,
-# Platz 2 und 3 über das Spielerlevel (fortschritt.toml: ab Level 5 und ab Level 10).
+# Platz 2 und 3 über das Spielerlevel (fortschritt.toml: ab Level 8 und ab Level 18).
 # Ein Perk sollte nicht früher frei werden als sein Platz, sonst kann man ihn noch nicht benutzen.
 #
 # Seit M5d (Ammar, 24.11.2026) gehört jeder Perk fest zu einem der drei Plätze; je Platz wählst du genau einen:
@@ -40,21 +40,21 @@ sprint_zu_schuss = -0.40
 name             = "Plattenprofi"
 beschreibung     = "Panzerplatten 40 % schneller einsetzen."
 platz            = 1
-ab_spielerlevel  = 3
+ab_spielerlevel  = 4
 platte_einsetzen = -0.40
 
 [leisetreter]
 name              = "Leisetreter"
 beschreibung      = "Gegner hören deine Schritte nur halb so weit."
 platz             = 3
-ab_spielerlevel   = 10  # vorher 5; seit M5d nicht früher frei als sein Platz "Überleben" (ab Level 10)
+ab_spielerlevel   = 19  # nicht früher frei als sein Platz "Überleben" (ab Level 18)
 schritt_hoerweite = -0.50
 
 [granatenguertel]
 name               = "Granatengürtel"
 beschreibung       = "Je eine Splitter- und eine taktische Granate mehr."
 platz              = 2
-ab_spielerlevel    = 7
+ab_spielerlevel    = 12
 splitter_granaten  = 1
 taktische_granaten = 1
 
@@ -62,7 +62,7 @@ taktische_granaten = 1
 name                = "Waffenmeister"
 beschreibung        = "3. Waffenplatz für Spezialwaffen (Taste 3) plus Bonus-Munition."
 platz               = 2
-ab_spielerlevel     = 10
+ab_spielerlevel     = 29
 dritter_waffenplatz = true
 
 [waffenmeister.reserve_spezial]
@@ -74,21 +74,21 @@ rpg          = 2   # RPG-7: +2 Raketen Reserve
 name                      = "Zäh"
 beschreibung              = "Die Gesundheit heilt schon nach 2,5 s ohne Treffer statt nach 4 s."
 platz                     = 3
-ab_spielerlevel           = 11
+ab_spielerlevel           = 24
 regeneration_verzoegerung = -0.375
 
 [sanitaeter]
 name            = "Sanitäter"
 beschreibung    = "Mitspieler im Koop doppelt so schnell aufheben (1,5 s statt 3 s)."
 platz           = 3
-ab_spielerlevel = 13
+ab_spielerlevel = 32
 aufheben_dauer  = -0.50
 
 [munitionsgurt]
 name                    = "Munitionsgurt"
 beschreibung            = "2 Reserve-Magazine mehr (Schrotflinte: 8 Patronen mehr)."
 platz                   = 2
-ab_spielerlevel         = 14
+ab_spielerlevel         = 36
 reserve_magazine        = 2
 reserve_patronen_schrot = 8
 
@@ -96,12 +96,12 @@ reserve_patronen_schrot = 8
 name            = "Plünderer"
 beschreibung    = "Gegner lassen doppelt so oft Magazine und Platten fallen."
 platz           = 2
-ab_spielerlevel = 18
+ab_spielerlevel = 45
 beute_chance    = 1.0
 
 [schwere_weste]
 name            = "Schwere Weste"
 beschreibung    = "Eine Panzerplatte mehr in der Weste (4 statt 3)."
 platz           = 3
-ab_spielerlevel = 22
+ab_spielerlevel = 50
 westen_platten  = 1

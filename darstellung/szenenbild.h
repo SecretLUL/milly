@@ -111,12 +111,17 @@ struct WerkbankAnsicht {
     WerkbankBuehnenModus buehnenModus = WerkbankBuehnenModus::Umbau;
     WerkbankBuehnenModus vorherigerModus = WerkbankBuehnenModus::Umbau;
     float modusUebergang = 1.0f; // 0 = noch im vorherigen Modus, 1 = im buehnenModus angekommen
+    // Umbau-Details (30.11.2026): Steht rechts die Details-Spalte, fährt die Kamera ein Stück nach rechts.
+    // So rückt die Waffe in die Mitte der freien Bühne links daneben und bleibt ganz sichtbar.
+    bool detailsOffen = false;   // Ziel; setzt die Werkbank in jedem Bild neu
+    float detailsAnteil = 0.0f;  // 0..1, fährt weich hinterher (aktualisiereWerkbankBuehne)
+    float detailsVersatz = 0.0f; // so weit rückt die Waffe nach links, in Bildhöhen (halbe Spaltenbreite / Bildhöhe)
 };
 
 // Wechselt den Bühnen-Modus weich (sofort == true springt ohne Kamerafahrt, z. B. für Testbilder).
 void setzeWerkbankBuehnenModus(WerkbankAnsicht& ansicht, WerkbankBuehnenModus modus, bool sofort = false);
-// Führt den weichen Übergang der Bühnen-Kamera fort (sekunden = Frame-Zeit).
-void aktualisiereWerkbankBuehne(WerkbankAnsicht& ansicht, float sekunden);
+// Führt den weichen Übergang der Bühnen-Kamera fort (sekunden = Frame-Zeit; sofort springt ans Ziel, für Testbilder).
+void aktualisiereWerkbankBuehne(WerkbankAnsicht& ansicht, float sekunden, bool sofort = false);
 
 // Studio-/Werkstatt-Lichtstimmung passend zum Bühnen-Modus der Werkbank (für zeichner.beginneBild).
 Stimmung werkbankStimmung(WerkbankBuehnenModus modus = WerkbankBuehnenModus::Umbau);

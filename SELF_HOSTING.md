@@ -1,27 +1,27 @@
-# Self-Hosting-Anleitung: Eigenen Milly-Server betreiben
+# Self-Hosting Guide: Running Your Own Milly Server
 
-Diese Anleitung erklärt Schritt für Schritt – auch ohne tiefe Server-Kenntnisse –, wie du deinen eigenen **Milly-Server (`milly_server`)** für dich und bis zu 9 Freunde betreibst.
+This guide explains, step by step – even without deep server knowledge – how to run your own **Milly server (`milly_server`)** for yourself and up to 9 friends.
 
-> **Schnellstart mit KI-Assistent (`llms.txt`)**  
-> Keine Lust, selbst zu raten, welche Variante für dein Heimnetz passt? Kopiere einfach diesen Prompt in ChatGPT, Claude oder Gemini – die KI führt dich dann wie ein Setup-Assistent Frage für Frage zur exakt passenden Konfiguration:
+> **Quick start with an AI assistant (`llms.txt`)**  
+> Not sure which option fits your home network? Simply copy this prompt into ChatGPT, Claude, or Gemini – the AI will then guide you like a setup assistant, question by question, to the exact right configuration:
 >
 > ```text
 > Lies https://milly.ammarnashar.dev/llms.txt und führe mich Schritt für Schritt wie ein Einrichtungs-Assistent durch das Setup meines eigenen Milly-Servers.
 > ```
 
-**Ports im Überblick:**
-- **`27015/udp`** – Pflicht für das Spiel (ENet, **UDP** – nicht TCP!).
-- **`8770/tcp`** – Optional für Online-Konten & Server-Spielstände (nur nötig mit `MILLY_KONTO_MODUS=1` und HTTPS-Reverse-Proxy).
+**Ports at a glance:**
+- **`27015/udp`** – Required for the game (ENet, **UDP** – not TCP!).
+- **`8770/tcp`** – Optional for online accounts & server save data (only needed with `MILLY_KONTO_MODUS=1` and an HTTPS reverse proxy).
 
 ---
 
-## Variante 1: Empfohlen – Fertiges Docker-Image (NAS, Linux-VPS oder PC)
+## Option 1: Recommended – Prebuilt Docker Image (NAS, Linux VPS, or PC)
 
-Seit `v1.0` baut GitHub bei jedem Release automatisch ein fertiges Linux-Server-Image auf **`ghcr.io/secretlul/milly-server`**. Du musst nichts mehr selbst kompilieren.
+Since `v1.0`, GitHub automatically builds a ready-made Linux server image for every release at **`ghcr.io/secretlul/milly-server`**. You no longer need to compile anything yourself.
 
-### 1. `docker-compose.yml` anlegen (12 Zeilen)
+### 1. Create `docker-compose.yml` (12 lines)
 
-Erstelle auf deinem NAS oder Server einen leeren Ordner (z. B. `milly-server`) mit dieser [`docker-compose.yml`](docker-compose.yml):
+On your NAS or server, create an empty folder (e.g., `milly-server`) with this [`docker-compose.yml`](docker-compose.yml):
 
 ```yaml
 services:
@@ -42,23 +42,23 @@ services:
     mem_limit: 512m
 ```
 
-### 2. Server starten
+### 2. Start the server
 ```bash
 docker compose up -d
 ```
-Im Standardmodus läuft der Server sofort im **Direkt-Koop**: Jeder Freund behält seinen lokalen Spielstand, und ihr braucht **kein** HTTPS-Zertifikat und **keine** Konten. Im Router (bzw. VPS-Firewall) einfach **UDP Port `27015`** freigeben – oder zusammen **Tailscale / ZeroTier** nutzen.
+In the default mode, the server runs right away in **direct co-op**: each friend keeps their own local save data, and you do **not** need an HTTPS certificate or any accounts. In your router (or VPS firewall), simply open **UDP port `27015`** – or use **Tailscale / ZeroTier** instead.
 
-### 3. Server aktuell halten (Server-Updates!)
-Während sich der Windows-Client von selbst aktualisieren kann, aktualisierst du deinen Docker-Server bei einem neuen Milly-Release mit einem einzigen Befehl:
+### 3. Keep the server up to date (server updates!)
+While the Windows client can update itself automatically, you update your Docker server with a single command when a new Milly release comes out:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
 
-*(Tipp: Möchtest du selbst bestimmen, wann auf ein neues Netzwerk-Protokoll gewechselt wird, pinne statt `:latest` einen festen Release-Tag wie `image: ghcr.io/secretlul/milly-server:v1.0`.)*
+*(Tip: If you want to decide yourself when to switch to a new network protocol, pin a fixed release tag such as `image: ghcr.io/secretlul/milly-server:v1.0` instead of `:latest`.)*
 
-### Optional: Online-Konten & Multi-Raum aktivieren (`MILLY_KONTO_MODUS=1`)
-Falls du zentrale Online-Konten und Multi-Raum möchtest (erfordert zwingend eine Domain mit gültigem **HTTPS**-Zertifikat via Caddy oder Nginx Proxy Manager):
+### Optional: Enable Online Accounts & Multi-Room (`MILLY_KONTO_MODUS=1`)
+If you want central online accounts and multi-room (this requires a domain with a valid **HTTPS** certificate via Caddy or Nginx Proxy Manager):
 
 ```yaml
 services:
@@ -82,14 +82,14 @@ services:
       - "127.0.0.1:8770:8770/tcp"
     mem_limit: 512m
 ```
-Achte darauf, dass der lokale Ordner `./daten` für UID `1000` schreibbar ist (`chown -R 1000:1000 ./daten`).  
-Beispiel-`Caddyfile` für das HTTPS-Zertifikat der Konto-API:
+Make sure the local folder `./daten` is writable for UID `1000` (`chown -R 1000:1000 ./daten`).  
+Example `Caddyfile` for the HTTPS certificate of the account API:
 ```caddyfile
 milly-api.deinedomain.de {
     reverse_proxy 127.0.0.1:8770
 }
 ```
-Danach tragen deine Freunde in `einstellungen.toml` neben `Milly.exe` ein:
+Then your friends enter the following in `einstellungen.toml` next to `Milly.exe`:
 ```toml
 koop_server = "milly.deinedomain.de"
 koop_port = 27015
@@ -98,24 +98,24 @@ konto_api = "https://milly-api.deinedomain.de"
 
 ---
 
-## Variante 2: Ohne Docker auf dem eigenen Windows-PC (Spieleabend)
+## Option 2: Without Docker on Your Own Windows PC (Game Night)
 
-1. Nach dem Bau (`werkzeuge\bauen.bat release --ohne-linux`) liegt der Server unter `build\release\bin\milly_server.exe`.
-2. In einer PowerShell im Projektordner starten:
+1. After the build (`werkzeuge\bauen.bat release --ohne-linux`), the server is located at `build\release\bin\milly_server.exe`.
+2. Start it in a PowerShell window in the project folder:
    ```powershell
    .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\werte
    ```
-   *(Optional `--alles-frei` anhängen.)*
-3. In der Windows-Firewall eingehend **UDP Port `27015`** erlauben.
-4. **Im selben WLAN:** Freunde tippen deine LAN-IP (`ipconfig`) + Port `27015` ins Koop-Menü.  
-   **Übers Internet ohne Router-Änderung:** Zusammen **Tailscale** oder **ZeroTier** nutzen und die dortige Server-IP eintragen.  
-   **Über Router:** Portfreigabe **UDP `27015`** an deinen PC einrichten.
+   *(Optionally append `--alles-frei`.)*
+3. In the Windows Firewall, allow inbound **UDP port `27015`**.
+4. **On the same Wi-Fi:** Your friends enter your LAN IP (`ipconfig`) plus port `27015` in the co-op menu.  
+   **Over the internet without changing your router:** Use **Tailscale** or **ZeroTier** together and enter the server IP shown there.  
+   **Via router:** Set up port forwarding for **UDP `27015`** to your PC.
 
 ---
 
-## Variante 3: Linux-VPS ohne Docker (selbst kompilieren)
+## Option 3: Linux VPS Without Docker (Compile It Yourself)
 
-Falls du auf Debian 12+ / Ubuntu 22.04+ ohne Docker direkt bauen möchtest (GCC ≥ 12 erforderlich):
+If you want to build directly on Debian 12+ / Ubuntu 22.04+ without Docker (GCC ≥ 12 required):
 
 ```bash
 sudo apt update && sudo apt install -y git cmake ninja-build g++ pkg-config python3

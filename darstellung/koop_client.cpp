@@ -522,7 +522,7 @@ void KoopClient::wendeEreignisseAn(Welt& welt, const PaketEreignis& ep) {
     for (const XpMeldung& xm : ep.xp) z.anzeige.xp.push_back(xm);
     for (const Auszeichnung& a : ep.auszeichnungen) {
         z.anzeige.auszeichnungen.push_back(a);
-        if (z.anzeige.auszeichnungen.size() > 8) z.anzeige.auszeichnungen.erase(z.anzeige.auszeichnungen.begin());
+        if (z.anzeige.auszeichnungen.size() > 24) z.anzeige.auszeichnungen.erase(z.anzeige.auszeichnungen.begin());
     }
     for (const SchadenRichtung& sr : ep.schaden) z.anzeige.schaden.push_back(sr);
     for (const SchadenRichtung& en : ep.entdeckt) z.anzeige.entdeckt.push_back(en);

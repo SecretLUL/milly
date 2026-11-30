@@ -105,26 +105,26 @@ std::vector<Freischaltung> freischaltungenBei(const Werte& werte, int level) {
     std::vector<Freischaltung> neu;
     for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
         const WaffenKlasse klasse = static_cast<WaffenKlasse>(k);
-        if (fw.waffeAbLevel[static_cast<std::size_t>(k)] == level) neu.push_back({waffenSymbolName(klasse), werte.grundwaffe(klasse).name});
+        if (fw.waffeAbLevel[static_cast<std::size_t>(k)] == level) neu.push_back({waffenSymbolName(klasse), Tw(werte.grundwaffe(klasse).name)});
     }
     if (fw.rauchAbLevel == level) neu.push_back({"granate_rauch", T("werkbank.rauch_lang", "Rauchgranate")});
     for (int i = 1; i < PERK_PLAETZE; ++i) {
         if (fw.perkPlatzAbLevel[static_cast<std::size_t>(i)] == level) {
-            neu.push_back({"menue_loadout", Tf("fortschritt.perk_platz", "Perk-Platz „{0}“", {perkPlatzName(i)})});
+            neu.push_back({"menue_loadout", Tf("fortschritt.perk_platz", "Perk-Platz „{0}“", {Tw(perkPlatzName(i))})});
         }
     }
     for (const PerkWerte& p : werte.perks) {
-        if (p.abSpielerlevel == level) neu.push_back({"perk_" + p.id, Tf("fortschritt.perk_prefix", "Perk {0}", {p.name})});
+        if (p.abSpielerlevel == level) neu.push_back({"perk_" + p.id, Tf("fortschritt.perk_prefix", "Perk {0}", {Tw(p.name)})});
     }
     for (const auto& [teil, ab] : fw.anhaengerAbLevel) {
         if (ab != level) continue;
         const AttachmentWerte* a = findeAttachment(werte, teil, WaffenKlasse::Sturmgewehr);
-        neu.push_back({"slot_anhaenger", Tf("fortschritt.anhaenger_prefix", "Anhänger {0}", {a ? a->name : teil})});
+        neu.push_back({"slot_anhaenger", Tf("fortschritt.anhaenger_prefix", "Anhänger {0}", {Tw(a ? a->name : teil)})});
     }
     for (const auto& [teil, ab] : fw.skinAbLevel) {
         if (ab != level) continue;
         const AttachmentWerte* a = findeAttachment(werte, teil, WaffenKlasse::Sturmgewehr);
-        neu.push_back({"slot_kosmetik", Tf("fortschritt.skin_prefix", "Skin {0}", {a ? a->name : teil})});
+        neu.push_back({"slot_kosmetik", Tf("fortschritt.skin_prefix", "Skin {0}", {Tw(a ? a->name : teil)})});
     }
     return neu;
 }
@@ -135,7 +135,7 @@ std::string teileBei(const Werte& werte, WaffenKlasse k, int level) {
     for (const auto& [teil, ab] : werte.fortschritt.teilAbLevel[static_cast<std::size_t>(k)]) {
         if (ab != level) continue;
         const AttachmentWerte* a = findeAttachment(werte, teil, k);
-        text += (text.empty() ? "" : ", ") + (a ? a->name : teil);
+        text += (text.empty() ? "" : ", ") + Tw(a ? a->name : teil);
     }
     return text;
 }
@@ -179,7 +179,7 @@ int trophaeeStandAktuell(const Fortschritt& f, const TrophaeenAufgabe& ta) {
 std::string trophaeeAnzeigeNameUi(const Werte& werte, const std::string& id) {
     const std::string key = "trophaeen." + id + "_name";
     const AttachmentWerte* a = findeAttachment(werte, id, WaffenKlasse::Sturmgewehr);
-    return T(key.c_str(), a ? a->name.c_str() : id.c_str());
+    return Tw(std::string(T(key.c_str(), a ? a->name.c_str() : id.c_str())));
 }
 
 std::string trophaeeAnzeigeInfoUi(const TrophaeenAufgabe& ta) {
@@ -246,7 +246,7 @@ const AttachmentWerte* findeTarnAttachment(const Werte& werte, WaffenKlasse klas
 
 std::string tarnName(const Werte& werte, WaffenKlasse klasse, const std::string& teil) {
     const AttachmentWerte* a = findeTarnAttachment(werte, klasse, teil);
-    return a ? a->name : teil;
+    return a ? Tw(a->name) : teil;
 }
 
 // Wofür es das Muster gibt, z. B. „15 Gepanzerte“ oder „Gold & Galaxie an allen Waffen“.
@@ -336,7 +336,7 @@ void aufgabenKarte(ImDrawList* d, ImVec2 a, ImVec2 b, const char* titel, const s
         const float xpG = textG * 0.86f;
         schreibeRechts(d, normal(), xpG, xpRechts, y + topPad + 2.0f * m, stilFarbe(s.blass), xp);
         const float nameB = xpRechts - textBreite(normal(), xpG, xp) - 12.0f * m - tx;
-        schreibe(d, normal(), textG, tx, y + topPad, stilFarbe(fertig ? s.blass : s.text), kuerze(normal(), textG, aufgabenText(auf, werte), nameB));
+        schreibe(d, normal(), textG, tx, y + topPad, stilFarbe(fertig ? s.blass : s.text), kuerze(normal(), textG, Tw(aufgabenText(auf, werte)), nameB));
         const float anteil = fertig ? 1.0f : static_cast<float>(auf.stand) / static_cast<float>(std::max(auf.vorlage.anzahl, 1));
         menueBalken(d, ImVec2(tx, std::round(y + topPad + textG + (kompakt ? 4.0f : 7.0f) * m)), rx - tx, std::round((kompakt ? 4.5f : 6.0f) * m), anteil,
                     stilFarbe(fertig ? s.gut : s.akzent));
@@ -518,7 +518,7 @@ void zeichneUebersicht(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, co
             const float by = std::round(kb.y - 20.0f * m);
             // Der Satz darf zwei Zeilen brauchen.
             d->PushClipRect(ImVec2(tx, ka.y), ImVec2(rx, by - 6.0f * m), true);
-            d->AddText(normal(), g, ImVec2(std::round(tx), std::round(ka.y + 12.0f * m)), stilFarbe(s.text), z.text.c_str(), nullptr, rx - tx);
+            d->AddText(normal(), g, ImVec2(std::round(tx), std::round(ka.y + 12.0f * m)), stilFarbe(s.text), Tw(z.text).c_str(), nullptr, rx - tx);
             d->PopClipRect();
             menueBalken(d, ImVec2(tx, by), rx - tx, std::round(6.0f * m), z.anteil, stilFarbe(s.akzent));
         }
@@ -560,7 +560,7 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                     kopf = true;
                     const ImVec2 p = ImGui::GetCursorScreenPos();
                     ImGui::Dummy(ImVec2(breite, std::round(30.0f * m)));
-                    schreibe(dl, fett(), s.schrift * 0.78f, p.x + 14.0f * m, p.y + 10.0f * m, stilFarbe(s.blass), kategorieName(kategorie));
+                    schreibe(dl, fett(), s.schrift * 0.78f, p.x + 14.0f * m, p.y + 10.0f * m, stilFarbe(s.blass), Tw(kategorieName(kategorie)));
                 }
                 const bool offen = waffeFrei(werte, f, klasse);
                 const bool an = gewaehlt == k;
@@ -593,7 +593,7 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                                              ? (q.x - 14.0f * m - zaehlerB - 8.0f * m)
                                              : (q.x - 14.0f * m - std::round(17.0f * m) - 8.0f * m);
                 schreibe(dl, an ? fett() : normal(), s.schrift, tx, p.y + 6.0f * m, farbe,
-                         kuerze(an ? fett() : normal(), s.schrift, werte.grundwaffe(klasse).name, std::max(40.0f, rechtsRand - tx)));
+                         kuerze(an ? fett() : normal(), s.schrift, Tw(werte.grundwaffe(klasse).name), std::max(40.0f, rechtsRand - tx)));
                 if (offen) {
                     schreibe(dl, normal(), kleinG, tx, p.y + 6.0f * m + s.schrift + 1.0f * m, stilFarbe(s.blass),
                              Tf("allgemein.level_lang", "Level {0}", {std::to_string(waffenLevel(fw, f.waffe(klasse).xp).level)}));
@@ -608,7 +608,7 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                     }
                     if (ueber && gesamtN > 0) {
                         ImGui::SetTooltip("%s", Tf("fortschritt.tarn_liste_tip", "{0}\n{1} von {2} Tarnmustern frei",
-                                                   {werte.grundwaffe(klasse).name, std::to_string(freiN), std::to_string(gesamtN)})
+                                                   {Tw(werte.grundwaffe(klasse).name), std::to_string(freiN), std::to_string(gesamtN)})
                                                     .c_str());
                     }
                 } else {
@@ -644,7 +644,7 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                        stilFarbe(offen ? s.text : s.blass, offen ? 1.0f : 0.6f));
         const float tx = ka.x + rand + feldB + 26.0f * m, rx = kb.x - rand;
         const float nameG = std::round(s.schrift * 1.5f);
-        const std::string name = werte.grundwaffe(klasse).name;
+        const std::string name = Tw(werte.grundwaffe(klasse).name);
         schreibe(d, fett(), nameG, tx, ka.y + 16.0f * m, stilFarbe(s.text), name);
         float nx = tx + textBreite(fett(), nameG, name) + 16.0f * m;
         const float ny = ka.y + 16.0f * m + nameG - s.schrift - 3.0f * m; // kleinere Schrift auf derselben Grundlinie
@@ -741,7 +741,7 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                     schreibeMitte(d, fett(), pillG, 0.5f * (pa.x + pc.x), pa.y + 0.5f * (pillH - pillG),
                                   stilFarbe(aktiv ? s.akzentHell : (ueber ? s.text : s.blass)), labels[i]);
                     if (ueber && filt >= 0) {
-                        ImGui::SetTooltip("%s", skinKategorieName(static_cast<SkinKategorie>(filt)));
+                        ImGui::SetTooltip("%s", Tw(skinKategorieName(static_cast<SkinKategorie>(filt))));
                     }
                     px += pb[i] + gap;
                 }
@@ -841,7 +841,7 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                         if (ueberFlaeche(ta, tc)) {
                             std::string hinweis = t.goldAlle ? Tf("fortschritt.tarn_tip_alle", "{0}: {1}.", {name, bedingung})
                                                              : Tf("fortschritt.tarn_tip_waffe", "{0}: {1} mit dieser Waffe.", {name, bedingung});
-                            if (att) hinweis += std::string("\n") + skinKategorieName(att->skinKategorie);
+                            if (att) hinweis += std::string("\n") + Tw(skinKategorieName(att->skinKategorie));
                             if (ts.frei) hinweis += T("fortschritt.tarn_tip_frei", "\nAn dieser Waffe frei.");
                             if (!t.goldAlle && !t.nach.empty()) {
                                 std::string davor;
@@ -969,36 +969,45 @@ void zeichneStatistik(ImDrawList* d, ImVec2 a, ImVec2 b, const Fortschritt& f) {
                    Tf("fortschritt.medaillen_stand", "{0} von {1} errungen  ·  Die Maus auf einer Medaille zeigt, wofür es sie gibt",
                       {std::to_string(errungen), std::to_string(MEDAILLEN_ANZAHL)}));
     const float vy = std::round(my + 28.0f * m);
-    const int proZeile = 5;
+    const float vitrineH = std::max(140.0f * m, b.y - vy);
+    ImGui::SetCursorScreenPos(ImVec2(a.x, vy));
+    ImGui::BeginChild("medaillen_vitrine", ImVec2(breite, vitrineH), ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+    ImDrawList* vzl = ImGui::GetWindowDrawList();
+    const float nutzBreite = std::max(200.0f, ImGui::GetContentRegionAvail().x);
+    const int proZeile = 6;
     const int reihen = (MEDAILLEN_ANZAHL + proZeile - 1) / proZeile;
-    const float zb = std::floor((breite - kl * static_cast<float>(proZeile - 1)) / static_cast<float>(proZeile));
-    const float zh = std::min(std::round(132.0f * m), std::floor((b.y - vy - kl * static_cast<float>(reihen - 1)) / static_cast<float>(reihen)));
-    const float r = std::round(std::min(30.0f * m, 0.26f * zh));
+    const float zb = std::floor((nutzBreite - kl * static_cast<float>(proZeile - 1)) / static_cast<float>(proZeile));
+    const float zh = std::round(112.0f * m);
+    const float r = std::round(std::min(28.0f * m, 0.25f * zh));
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
     for (int i = 0; i < MEDAILLEN_ANZAHL; ++i) {
         const Medaille md = static_cast<Medaille>(i);
         const int anzahl = st.medaillen[static_cast<std::size_t>(i)];
-        const ImVec2 za(a.x + static_cast<float>(i % proZeile) * (zb + kl), vy + static_cast<float>(i / proZeile) * (zh + kl));
+        const ImVec2 za(p0.x + static_cast<float>(i % proZeile) * (zb + kl), p0.y + static_cast<float>(i / proZeile) * (zh + kl));
         const ImVec2 zc(za.x + zb, za.y + zh);
         const float mx = 0.5f * (za.x + zc.x);
-        d->AddRectFilled(za, zc, stilFarbe(s.flaeche, anzahl > 0 ? 0.85f : 0.45f));
+        vzl->AddRectFilled(za, zc, stilFarbe(s.flaeche, anzahl > 0 ? 0.85f : 0.45f));
         const float ay = za.y + 0.40f * zh;
-        menueAbzeichen(d, md, mx, ay, r, anzahl <= 0);
-        const char* name = medaillenName(md);
-        const float g = s.schrift * 0.86f;
-        schreibeMitte(d, normal(), g, mx, zc.y - g - 12.0f * m, stilFarbe(anzahl > 0 ? s.text : s.blass, anzahl > 0 ? 1.0f : 0.7f), name);
-        if (anzahl > 0) schreibe(d, fett(), s.schrift, mx + r + 8.0f * m, ay - 0.5f * s.schrift, stilFarbe(s.akzentHell), "×" + tausender(anzahl));
+        menueAbzeichen(vzl, md, mx, ay, r, anzahl <= 0);
+        const char* name = Tw(medaillenName(md));
+        const float g = s.schrift * 0.82f;
+        schreibeMitte(vzl, normal(), g, mx, zc.y - g - 10.0f * m, stilFarbe(anzahl > 0 ? s.text : s.blass, anzahl > 0 ? 1.0f : 0.7f), name);
+        if (anzahl > 0) schreibe(vzl, fett(), s.schrift, mx + r + 6.0f * m, ay - 0.5f * s.schrift, stilFarbe(s.akzentHell), "×" + tausender(anzahl));
         if (ueberFlaeche(za, zc)) {
+            const std::string titel = std::string(name) + " · " + medaillenStufeName(md);
             if (anzahl > 0) {
                 ImGui::SetTooltip("%s", Tf("fortschritt.medaille_errungen_tip", "{0}\n{1}\n{2}-mal errungen",
-                                           {name, medaillenErklaerung(md), tausender(anzahl)})
+                                           {titel, medaillenErklaerung(md), tausender(anzahl)})
                                             .c_str());
             } else {
                 ImGui::SetTooltip("%s", Tf("fortschritt.medaille_offen_tip", "{0} (noch nie geschafft)\n{1}",
-                                           {name, medaillenErklaerung(md)})
+                                           {titel, medaillenErklaerung(md)})
                                             .c_str());
             }
         }
     }
+    ImGui::Dummy(ImVec2(nutzBreite, static_cast<float>(reihen) * (zh + kl)));
+    ImGui::EndChild();
 }
 
 } // namespace

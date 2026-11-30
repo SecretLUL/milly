@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "medaille_durchs_visier". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="none" stroke="#20252c" stroke-width="2" d="M6 4h12v14l-6 3-6-3z"/><rect x="8" y="7" width="8" height="4" fill="#20252c"/><path stroke="#fff" stroke-width="1.5" d="M9 7l6 4M15 7l-6 4"/>
+</svg>

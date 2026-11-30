@@ -155,6 +155,35 @@ struct Kennzahl {
 // Immer dieselben Kennzahlen in derselben Reihenfolge.
 std::vector<Kennzahl> kennzahlen(const WaffenWerte& waffe);
 
+// --- Übersichts-Balken der Werkbank (Waffen-Wechsler & Umbau, 30.11.2026) -----------------
+// Sechs Balken fassen die Waffe zusammen. Die Skala ist für alle Waffen dieselbe (so lassen sich Waffen
+// vergleichen) und läuft nie an den Anschlag: Jede Änderung eines Teils bleibt sichtbar. Höher ist immer besser.
+enum class KernBalkenArt : std::uint8_t { Schaden, Feuerrate, Reichweite, Kontrolle, Mobilitaet, Handhabung };
+inline constexpr int KERNBALKEN_ANZAHL = 6;
+// Ab dieser Änderung der Zahl gilt ein Balken als bewegt (dieselbe Schwelle für die Anzeige und den Test).
+inline constexpr float KERNBALKEN_SCHWELLE = 0.05f;
+struct KernBalken {
+    KernBalkenArt art = KernBalkenArt::Schaden;
+    float anteil = 0.0f;    // 0..1: Länge des Balkens
+    float zahl = 0.0f;      // die Zahl neben dem Balken (Schaden je Schuss, Schuss/min, Meter bzw. Punkte 0..100)
+    int kugeln = 1;         // nur Schaden: Kugeln pro Schuss (Schrot zeigt „24×8“)
+    bool flugtempo = false; // nur Reichweite: Projektilwaffe, die Zahl ist das Flugtempo in m/s
+};
+std::array<KernBalken, KERNBALKEN_ANZAHL> kernBalken(const WaffenWerte& waffe);
+
+// Was sich zwischen zwei Bauten ändert und in keinem der sechs Balken steckt (Zeilen „Außerdem“ in der
+// Werkbank), z. B. Lautstärke, Magazin, Durchschlag oder ein Laser. Die Anzeige-Texte stehen in de.toml
+// (werkbank_aenderung.<kennung>).
+struct WeitereAenderung {
+    const char* kennung = "";
+    bool schalter = false;  // true: Eigenschaft kommt dazu (nachher = 1) oder entfällt (nachher = 0)
+    float vorher = 0.0f, nachher = 0.0f;
+    const char* einheit = "";
+    int nachkommastellen = 0;
+    int wertung = 0;        // +1 besser, -1 schlechter, 0 weder noch
+};
+std::vector<WeitereAenderung> weitereAenderungen(const WaffenWerte& vorher, const WaffenWerte& nachher);
+
 // --- Echte Praxis-Zahlen für die Werkbank (dynamisch aus Waffen- und Gegnerwerten) ---
 struct PraxisWerte {
     float soldatGesundheit = 100.0f; // Referenz-HP aus gegner.toml ([soldat])

@@ -6,9 +6,11 @@
 #include "hilfe.h"
 #include "kern/bau.h"
 #include "kern/fortschritt.h"
+#include "kern/netz.h"
 
 #include <cmath>
 #include <memory>
+#include <set>
 #include <vector>
 
 using namespace milly;
@@ -217,7 +219,7 @@ TEST_CASE("Medaille Weitschuss: Kill aus mindestens 50 m, aus 30 m nicht") {
     REQUIRE(weit.zustand().anzeige.kills == 1);
     CHECK(medaillen(weit, Medaille::Weitschuss) == 1);
     CHECK(werteVon(weit, EreignisArt::Medaille) == std::vector<int>{static_cast<int>(Medaille::Weitschuss)});
-    CHECK(bonusXp(weit) == werte->medaillen.xpWeitschuss);
+    CHECK(bonusXp(weit) == werte->medaillen.xpFuer(Medaille::Weitschuss));
     nurDiese(weit, {{Medaille::Weitschuss, 1}});
 }
 
@@ -619,4 +621,71 @@ TEST_CASE("Koop-Auszeichnungen am Rundenende: 2-4 deterministische Titel-Karten 
         CHECK(a.art != RundenAuszeichnungArt::Sanitaeter);
         CHECK(a.art != RundenAuszeichnungArt::Teamplayer);
     }
+}
+
+TEST_CASE("Medaillen (Ausbau 30.11.2026): alle 33 Medaillen haben Namen, Kennung, Stufe und XP in spieler.toml") {
+    const Werte& w = *ladeTestWerte();
+    std::set<std::string> kennungen;
+    for (int i = 0; i < MEDAILLEN_ANZAHL; ++i) {
+        const Medaille m = static_cast<Medaille>(i);
+        CAPTURE(i);
+        CHECK(std::string(medaillenName(m)) != "?");
+        const std::string k = medaillenKennung(m);
+        CHECK(k != "?");
+        CHECK(kennungen.insert(k).second);
+        CHECK(w.medaillen.xpFuer(m) > 0);
+        const MedaillenStufe st = medaillenStufe(m);
+        CHECK((st == MedaillenStufe::Bronze || st == MedaillenStufe::Silber || st == MedaillenStufe::Gold));
+    }
+}
+
+TEST_CASE("Medaillen (Ausbau 30.11.2026): Letzte Patrone, Ein-Schuss-Wunder und Tod von oben") {
+    const auto werte = werteMit([](Werte& w) {
+        w.sturmgewehr.schaden = 120.0f;
+        w.sturmgewehr.magazin = 3;
+        w.soldat.gesundheit = 100.0f;
+    });
+    // Erhöhte Plattform für den Spieler (+4 m über dem Gegner auf y = 0)
+    Karte k = baueLeereKarte();
+    k.wellen = true;
+    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
+    k.spielerStart = {0.0f, 4.0f, 0.0f};
+    k.bloecke.push_back(wand({0.0f, 3.8f, 0.0f}, {4.0f, 0.4f, 4.0f}));
+    Spiel spiel(std::move(k), werte, 7);
+    spiel.stoppeWellen();
+    spiel.setzeUnverwundbar(true);
+    spiel.setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 10.0f}, 0.0f);
+    // Zwei Schüsse in die Luft, dann letzter Schuss (3. Kugel) trifft vollen Soldaten aus > 3 m Höhe
+    spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
+    laufe(spiel, 0, 10);
+    spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
+    laufe(spiel, 0, 10);
+    CHECK(spiel.zustand().waffe.munition == 1);
+    schiesseAuf(spiel, Vec3{0.0f, 0.0f, 10.0f} + BRUST);
+    CHECK(medaillen(spiel, Medaille::LetztePatrone) == 1);
+    CHECK(medaillen(spiel, Medaille::EinSchussWunder) == 1);
+    CHECK(medaillen(spiel, Medaille::TodVonOben) == 1);
+}
+
+TEST_CASE("Medaillen (Ausbau 30.11.2026): Entschärft (Bomber nah) und Netzwerk-Roundtrip") {
+    const auto werte = werteMit([](Werte& w) { w.sturmgewehr.schaden = 120.0f; });
+    auto spiel = wellenSpiel(werte);
+    // Bomber auf 3.5 m (< 5 m)
+    spiel->setzeGegner(GegnerTyp::Bomber, {0.0f, 0.0f, 3.5f}, 0.0f);
+    schiesseAuf(*spiel, Vec3{0.0f, 0.0f, 3.5f} + BRUST);
+    CHECK(medaillen(*spiel, Medaille::Entschaerft) == 1);
+
+    // Netzwerk-Roundtrip der sparsam codierten 33 Medaillen im Snapshot
+    PaketSnapshot snap;
+    snap.spieler.ort = {1.0f, 0.0f, 2.0f};
+    snap.medaillen[static_cast<std::size_t>(Medaille::Unantastbar)] = 2;
+    snap.medaillen[static_cast<std::size_t>(Medaille::LetzterAtemzug)] = 1;
+    snap.medaillen[static_cast<std::size_t>(Medaille::Demontiert)] = 3;
+    const auto paket = packeSnapshot(snap);
+    PaketSnapshot entpackt;
+    REQUIRE(entpackeSnapshot(paket.data(), paket.size(), entpackt));
+    CHECK(entpackt.medaillen[static_cast<std::size_t>(Medaille::Unantastbar)] == 2);
+    CHECK(entpackt.medaillen[static_cast<std::size_t>(Medaille::LetzterAtemzug)] == 1);
+    CHECK(entpackt.medaillen[static_cast<std::size_t>(Medaille::Demontiert)] == 3);
+    CHECK(entpackt.medaillen[static_cast<std::size_t>(Medaille::Kollateral)] == 0);
 }

@@ -29,6 +29,20 @@ const char* T(const char* schluessel, const char* ersatz = nullptr);
 // Wie T(), ersetzt zusätzlich Platzhalter {0}, {1}, {2}, ... durch die angegebenen Texte.
 std::string Tf(const char* schluessel, const char* ersatz, std::initializer_list<std::string> werte);
 
+// Übersetzt einen deutschen Anzeige-Text, der NICHT aus der Sprachdatei kommt (Namen und Beschreibungen aus
+// werte/*.toml, Texte aus dem Spielkern, feste Texte im Code). Der deutsche Text selbst ist der Schlüssel; die
+// Übersetzungen stehen in assets/sprachen/<sprache>_begriffe.toml ("Deutsch" = "English"). Bei Deutsch (keine
+// Begriffs-Datei) und bei unbekannten Texten kommt der Text unverändert zurück. Die std::string-Fassung findet
+// auch Texte mit Zahlen über ein Muster ("5 Stürmer ausschalten" -> "{0} Stürmer ausschalten").
+const char* Tw(const char* deutsch);
+std::string Tw(const std::string& deutsch);
+
+// Sprachdatei zur Kennung aus den Einstellungen ("en" oder "de").
+std::string sprachDateiFuer(const std::string& kennung);
+
+// Deutsche Texte, die über Tw() angefragt wurden, aber in der Begriffs-Datei fehlten (für Protokoll & Prüfung).
+std::vector<std::string> fehlendeBegriffe();
+
 // Schlüssel, die seit dem letzten Laden angefragt wurden, aber in der Sprachdatei fehlten (für Protokoll & Prüfung).
 std::vector<std::string> fehlendeTexte();
 void leereFehlendeTexte();

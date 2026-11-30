@@ -692,6 +692,60 @@ TEST_CASE("Werkbank: die Werte-Balken aendern sich mit jedem Teil, das etwas bew
     }
 }
 
+TEST_CASE("Werkbank: jedes Teil bewegt einen Uebersichts-Balken oder steht unter Ausserdem") {
+    const Werte& werte = *grundwerte();
+    for (int w = 0; w < WAFFEN_ANZAHL; ++w) {
+        const WaffenKlasse klasse = static_cast<WaffenKlasse>(w);
+        const std::string waffe = waffenKennung(klasse);
+        CAPTURE(waffe);
+        const WaffenWerte nackt = berechneWaffe(werte, Bau{}, klasse);
+        const auto nacktBalken = kernBalken(nackt);
+        // Kein Balken steht am Anschlag: Nach oben und unten bleibt Platz fuer Aenderungen.
+        for (const KernBalken& b : nacktBalken) {
+            CAPTURE(static_cast<int>(b.art));
+            CHECK(b.anteil > 0.03f);
+            CHECK(b.anteil < 0.97f);
+        }
+        CHECK(weitereAenderungen(nackt, nackt).empty());
+
+        for (const AttachmentWerte* teil : teileFuer(werte, klasse)) {
+            const AttachmentWerte& a = *teil;
+            if (istKosmetik(a.slot)) continue;
+            CAPTURE(a.id);
+            const WaffenWerte mit = berechneWaffe(werte, bauMit(werte, {a.id.c_str()}, klasse), klasse);
+            const auto mitBalken = kernBalken(mit);
+            int bewegt = 0;
+            for (int i = 0; i < KERNBALKEN_ANZAHL; ++i) {
+                const std::size_t k = static_cast<std::size_t>(i);
+                CHECK(mitBalken[k].anteil > 0.0f);
+                CHECK(mitBalken[k].anteil < 1.0f);
+                // Dieselbe Schwelle wie die Anzeige: Nur was die Werkbank farbig zeigt, zählt als bewegt.
+                if (std::fabs(mitBalken[k].zahl - nacktBalken[k].zahl) >= KERNBALKEN_SCHWELLE) {
+                    ++bewegt;
+                    // Balken und Zahl laufen immer in dieselbe Richtung.
+                    CHECK((mitBalken[k].anteil > nacktBalken[k].anteil) == (mitBalken[k].zahl > nacktBalken[k].zahl));
+                }
+            }
+            CHECK(bewegt + static_cast<int>(weitereAenderungen(nackt, mit).size()) >= 1);
+        }
+    }
+
+    // Der Schalldaempfer am M4A1: weniger Reichweite im Balken, die leisere Waffe steht gruen unter „Ausserdem“.
+    const WaffenWerte m4 = berechneWaffe(werte, Bau{}, WaffenKlasse::Sturmgewehr);
+    const WaffenWerte leise = berechneWaffe(werte, bauMit(werte, {"schalldaempfer"}), WaffenKlasse::Sturmgewehr);
+    const std::size_t reichweite = static_cast<std::size_t>(KernBalkenArt::Reichweite);
+    CHECK(kernBalken(leise)[reichweite].zahl < kernBalken(m4)[reichweite].zahl);
+    bool leiser = false;
+    for (const WeitereAenderung& ae : weitereAenderungen(m4, leise)) {
+        if (std::string(ae.kennung) == "lautstaerke") leiser = ae.wertung > 0 && ae.nachher < ae.vorher;
+    }
+    CHECK(leiser);
+    // Umgekehrt (Teil abbauen) dreht sich die Wertung um.
+    for (const WeitereAenderung& ae : weitereAenderungen(leise, m4)) {
+        if (std::string(ae.kennung) == "lautstaerke") CHECK(ae.wertung < 0);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Teile, die das Verhalten aendern
 // ---------------------------------------------------------------------------

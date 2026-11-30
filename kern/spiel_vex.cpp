@@ -262,6 +262,9 @@ void Spiel::treffeVexModul(std::size_t nummer, int teil, float schaden, Vec3 ort
     melde(EreignisArt::VexModulZerstoert, ort, 1.0f);
     ereignisse_.back().wert = teil;
     if (koopAktiv_) ereignisse_.back().spieler = -1;
+    if (!koopAktiv_ || (aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER)) {
+        vergibMedaille(Medaille::Demontiert);
+    }
 
     if (kv.modulBruchBonusSchaden > 0.0f) {
         vexSchildUmgehen_ = true;

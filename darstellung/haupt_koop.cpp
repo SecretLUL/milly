@@ -31,7 +31,7 @@ void KontoAntworten::hole() {
     if (kontoClient.nehmeProfilAktualisiert(&onlineF, &onlineB, &onlineName)) {
         wechselZuOnline(std::move(onlineF), std::move(onlineB), onlineName);
         menue.leereKontoPasswoerter();
-        meldung = "Angemeldet als " + onlineName;
+        meldung = Tw("Angemeldet als ") + onlineName;
         meldungFarbe = Color{150, 255, 150, 255};
         meldungBis = laufzeit + 3.0;
     }
@@ -54,7 +54,7 @@ void KontoAntworten::hole() {
     if (kontoClient.nehmeNameGeaendert(&geaenderterName)) {
         einstellungen.spielerName = geaenderterName;
         sichereEinstellungen();
-        meldung = "Benutzername geändert zu " + geaenderterName;
+        meldung = Tw("Benutzername geändert zu ") + geaenderterName;
         meldungFarbe = Color{150, 255, 150, 255};
         meldungBis = laufzeit + 3.5;
     }
@@ -62,7 +62,7 @@ void KontoAntworten::hole() {
     std::string verlorenGrund;
     if (kontoClient.nehmeSitzungVerloren(&verlorenGrund)) {
         wechselZuOffline();
-        meldung = verlorenGrund;
+        meldung = Tw(verlorenGrund);
         meldungFarbe = Color{255, 190, 110, 255};
         meldungBis = laufzeit + 6.0;
     }
@@ -75,7 +75,7 @@ void KontoAntworten::hole() {
             koop.verbinde(einstellungen.koopServer, zielPort, kontoClient.benutzerName(), lo, ticketRes.ticket);
         } else {
             onlineSoloStartet = false;
-            meldung = ticketRes.fehler;
+            meldung = Tw(ticketRes.fehler);
             meldungFarbe = Color{255, 140, 130, 255};
             meldungBis = laufzeit + 6.0;
         }
@@ -107,7 +107,7 @@ void KoopNetzBild::aktualisiere() {
                             : (istLevel ? FortschrittsMeldung::Art::SpielerLevel
                                         : (istTarn ? FortschrittsMeldung::Art::Tarnmuster
                                                    : FortschrittsMeldung::Art::Aufgabe));
-            einblendungen.push_back({txt, farbeFuer(art), laufzeit});
+            einblendungen.push_back({Tw(txt), farbeFuer(art), laufzeit});
             if (tonAn) {
                 const Klang k = istLevel ? Klang::LevelAufstieg : Klang::Medaille;
                 ton.spiele(k, nullptr, istLevel ? 0.90f : 0.85f);
@@ -165,12 +165,12 @@ void KoopNetzBild::aktualisiere() {
         clickWinkelGemerkt = false;
         const int startWelle = welt->zustand().spiel.wellen.welle;
         meldung = koop.istSolo()
-                      ? "Online-Solo gestartet (Fortschritt wird auf dem Server gespeichert)"
+                      ? Tw("Online-Solo gestartet (Fortschritt wird auf dem Server gespeichert)")
                       : ((hatErstenSnap && startWelle >= 1)
                              ? Tf("koop.nachgejoint_welle", "Laufender Runde beigetreten (Welle {0})",
                                   {std::to_string(startWelle)})
-                             : std::string(koop.allesFrei() ? "Koop-Runde gestartet (Alles frei)"
-                                                            : "Koop-Runde gestartet"));
+                             : std::string(koop.allesFrei() ? Tw("Koop-Runde gestartet (Alles frei)")
+                                                            : Tw("Koop-Runde gestartet")));
         meldungFarbe = Color{130, 225, 255, 255};
         meldungBis = laufzeit + 3.0;
         protokoll.zeile("%s-Runde gestartet (Platz %d, Saat %llu)", koop.istSolo() ? "Online-Solo" : "Koop",
@@ -205,7 +205,7 @@ void KoopNetzBild::aktualisiere() {
         pauseOffen = false;
         sandkastenMenueOffen = false;
         if (warSolo && !koop.fehler().empty()) {
-            meldung = koop.fehler();
+            meldung = Tw(koop.fehler());
             meldungFarbe = Color{255, 140, 130, 255};
             meldungBis = laufzeit + 6.0;
         }

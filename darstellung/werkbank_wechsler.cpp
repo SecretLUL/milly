@@ -1,7 +1,7 @@
 // Ansicht 2 der Werkbank: Waffen-Wechsler (nach Klick auf „WECHSELN“ im Loadout-Hauptmenü).
 //   Kopfzeile: ← ZURÜCK ZUM LOADOUT, Platz-Titel, reine TEXT-Kategorien (ohne Icons!), ZURÜCK [B]
 //   Links:     Scrollbare Waffen-Karten (Silhouette, Name, Level, Teile-Anzahl, IM LOADOUT, NEU, Schloss)
-//   Rechts:    Freie 3D-Vorschau im Spotlight + kompakte Vergleichskarte (5 Kern-Balken + TTK/Treffer/Magazin)
+//   Rechts:    Freie 3D-Vorschau im Spotlight + kompakte Vergleichskarte (6 Übersichts-Balken + TTK/Treffer/Magazin)
 //              + AUSRÜSTEN / AUSRÜSTEN & UMBAUEN (bei gesperrten Waffen kein Umbauen-Knopf)
 #include "darstellung/werkbank_intern.h"
 
@@ -15,49 +15,6 @@
 namespace milly::werkbank {
 
 namespace {
-
-struct KernBalken {
-    const char* name = "";
-    float wert = 0.0f;      // normalisiert 0..1
-    float vergleich = 0.0f; // normalisiert 0..1 der aktuell ausgerüsteten Waffe
-    std::string text;
-};
-
-// Rechnet die 5 kompakten Vergleichs-Balken aus Mockup 2 (Schaden, Feuerrate, Kontrolle, Mobilität, Reichweite).
-std::vector<KernBalken> berechneKernBalken(const WaffenWerte& w, const WaffenWerte& basis) {
-    auto schadenWert = [](const WaffenWerte& x) {
-        return x.schaden * static_cast<float>(std::max(x.kugeln, 1));
-    };
-    auto kontrolleAnteil = [](const WaffenWerte& x) {
-        const float rueck = x.rueckstossHoch + 0.7f * x.rueckstossSeite + 0.35f * x.streuungHuefte;
-        return std::clamp(1.0f - (rueck / 7.5f), 0.12f, 0.98f);
-    };
-    auto mobilitaetAnteil = [](const WaffenWerte& x) {
-        const float tempo = std::clamp((x.laufTempoFaktor - 0.65f) / 0.45f, 0.0f, 1.0f);
-        const float ads = std::clamp(1.0f - (x.zielzeit - 0.12f) / 0.42f, 0.0f, 1.0f);
-        return std::clamp(0.55f * tempo + 0.45f * ads, 0.12f, 0.98f);
-    };
-
-    const float sW = schadenWert(w), sB = schadenWert(basis);
-    const std::string schadenTxt = w.kugeln > 1
-                                       ? (zahlText(w.schaden, 0) + "×" + std::to_string(w.kugeln))
-                                       : zahlText(w.schaden, 0);
-    const float kW = kontrolleAnteil(w), kB = kontrolleAnteil(basis);
-    const float mW = mobilitaetAnteil(w), mB = mobilitaetAnteil(basis);
-
-    return {
-        {T("werkbank.wirkung_schaden", "Schaden"), std::clamp(sW / 160.0f, 0.05f, 1.0f),
-         std::clamp(sB / 160.0f, 0.05f, 1.0f), schadenTxt},
-        {T("werkbank.wirkung_feuerrate", "Feuerrate"), std::clamp(w.feuerrate / 1200.0f, 0.04f, 1.0f),
-         std::clamp(basis.feuerrate / 1200.0f, 0.04f, 1.0f), zahlText(w.feuerrate, 0) + "/min"},
-        {T("werkbank.wechsler_stat_kontrolle", "Kontrolle"), kW, kB,
-         std::to_string(static_cast<int>(std::lround(kW * 100.0f))) + "%"},
-        {T("werkbank.wechsler_stat_mobilitaet", "Mobilität"), mW, mB,
-         std::to_string(static_cast<int>(std::lround(mW * 100.0f))) + "%"},
-        {T("werkbank.wirkung_reichweite", "Reichweite"), std::clamp(w.reichweiteVoll / 85.0f, 0.06f, 1.0f),
-         std::clamp(basis.reichweiteVoll / 85.0f, 0.06f, 1.0f), zahlText(w.reichweiteVoll, 0) + "m"},
-    };
-}
 
 // Welche Kategorien sind für den aktuellen Loadout-Platz zulässig?
 std::vector<WaffenKategorie> erlaubteKategorien(const WerkbankKontext& ctx) {
@@ -238,7 +195,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
                     dl->AddCircleFilled(ImVec2(pc.x - 5.0f * m, pa.y + 5.0f * m), 3.0f * m, stilFarbe(s.akzent), 10);
                 }
             }
-            if (ueber) ImGui::SetTooltip("%s", kategorieName(kat));
+            if (ueber) ImGui::SetTooltip("%s", Tw(kategorieName(kat)));
             px += pb + pillGap;
         }
     }
@@ -347,7 +304,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
             // Rechte Hälfte: Waffenname + Badges + Teile-Anzahl
             const float textX = ka.x + silBereichB + std::round(14.0f * m);
             const float nameG = 1.62f * s.schrift;
-            const std::string wName = ctx.werte.grundwaffe(w).name;
+            const std::string wName = Tw(ctx.werte.grundwaffe(w).name);
             const ImVec2 nameGr = schriftFett()->CalcTextSizeA(nameG, 10000.0f, 0.0f, wName.c_str());
             const float nameY = ka.y + std::round(24.0f * m);
             dl->AddText(schriftFett(), nameG, ImVec2(textX, nameY),
@@ -397,7 +354,6 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
                         ctx.waffe = w;
                         ctx.seite = WerkbankSeite::Umbau;
                         ctx.popoverOffen = false;
-                        ctx.alleWerteOffen = false;
                         aktionGeklickt = true;
                     }
                     ctx.merkeOrt(std::string("wechsler_umbauen_") + waffenKennung(w));
@@ -449,7 +405,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
     const float buehneX = linksX + linksB + std::round(24.0f * m);
     const float buehneB = B - randX - buehneX;
     const float karteB = std::clamp(std::round(buehneB * 0.68f), std::round(360.0f * m), std::round(500.0f * m));
-    const float karteH = std::round(372.0f * m);
+    const float karteH = std::round(396.0f * m);
     const float karteX = B - randX - karteB;
     const float karteY = H - std::round(32.0f * m) - karteH;
 
@@ -469,7 +425,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
         zeichneTafelRahmen(dl, wa, wb, std::round(12.0f * m), 0.90f, false, 1.2f);
 
         const bool zeigeFrei = ctx.waffeIstFrei(zeigeWaffe);
-        const std::string kopf = ctx.werte.grundwaffe(zeigeWaffe).name + " · " + kategorieName(waffenKategorie(zeigeWaffe));
+        const std::string kopf = Tw(ctx.werte.grundwaffe(zeigeWaffe).name) + " · " + Tw(kategorieName(waffenKategorie(zeigeWaffe)));
         float kopfG = 1.22f * s.schrift;
         ImVec2 kGr = schriftFett()->CalcTextSizeA(kopfG, 10000.0f, 0.0f, kopf.c_str());
         if (kGr.x > karteB - 2.0f * pad && kGr.x > 1.0f) {
@@ -481,42 +437,10 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
         const WaffenWerte wZeige = berechneWaffe(ctx.werte, ctx.loadout.bauVon(zeigeWaffe), zeigeWaffe);
         const WaffenWerte wBasis = berechneWaffe(ctx.werte, ctx.loadout.bauVon(ausgeruestet), ausgeruestet);
         const bool vergleiche = zeigeWaffe != ausgeruestet;
-        const std::vector<KernBalken> balken = berechneKernBalken(wZeige, wBasis);
-
-        float y = wa.y + std::round(62.0f * m);
-        const float zeilenH = std::round(34.0f * m);
-        const float labelB = std::round(108.0f * m);
-        const float wertB = std::round(78.0f * m);
-        const float barX = wa.x + pad + labelB;
-        const float barB = std::max(60.0f * m, karteB - 2.0f * pad - labelB - wertB - 12.0f * m);
-        const float barH = std::round(7.0f * m);
-
-        for (const KernBalken& kb : balken) {
-            const float textY = std::round(y + 0.5f * (zeilenH - ctx.zeile));
-            dl->AddText(schriftNormal(), 0.90f * s.schrift, ImVec2(wa.x + pad, textY), HELL, kb.name);
-
-            const float by = std::round(y + 0.5f * (zeilenH - barH));
-            dl->AddRectFilled(ImVec2(barX, by), ImVec2(barX + barB, by + barH), IM_COL32(46, 52, 62, 235), 3.0f);
-
-            const float wPx = barB * std::clamp(kb.wert, 0.0f, 1.0f);
-            if (!vergleiche || std::fabs(kb.wert - kb.vergleich) < 0.005f) {
-                dl->AddRectFilled(ImVec2(barX, by), ImVec2(barX + wPx, by + barH), stilFarbe(s.akzent), 3.0f);
-            } else {
-                const float bPx = barB * std::clamp(kb.vergleich, 0.0f, 1.0f);
-                const float minPx = std::min(wPx, bPx);
-                const float maxPx = std::max(wPx, bPx);
-                dl->AddRectFilled(ImVec2(barX, by), ImVec2(barX + minPx, by + barH), stilFarbe(s.akzent), 3.0f);
-                dl->AddRectFilled(ImVec2(barX + minPx, by), ImVec2(barX + maxPx, by + barH),
-                                  kb.wert > kb.vergleich ? GRUEN : ROT_TON, 3.0f);
-            }
-
-            const ImVec2 wGr = schriftNormal()->CalcTextSizeA(0.90f * s.schrift, 10000.0f, 0.0f, kb.text.c_str());
-            const ImU32 wFarbe = (!vergleiche || std::fabs(kb.wert - kb.vergleich) < 0.005f)
-                                     ? HELL
-                                     : (kb.wert > kb.vergleich ? GRUEN : ROT_TON);
-            dl->AddText(schriftNormal(), 0.90f * s.schrift, ImVec2(wb.x - pad - wGr.x, textY), wFarbe, kb.text.c_str());
-            y += zeilenH;
-        }
+        // Die sechs Übersichts-Balken (gemeinsamer Baustein mit dem Umbau, werkbank_werte.cpp).
+        float y = wa.y + std::round(58.0f * m);
+        zeichneKernBalkenBlock(ctx, dl, ImVec2(wa.x + pad, y), karteB - 2.0f * pad, wZeige, vergleiche ? &wBasis : nullptr, false);
+        y += kernBalkenBlockHoehe(ctx);
 
         // Praxis-Kurzfassung: TTK 25m · Treffer · Magazin
         const PraxisWerte pw = berechnePraxisWerte(ctx.werte, wZeige);
@@ -553,7 +477,6 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
                     ruesteWaffeAus(ctx, zeigeWaffe);
                     ctx.seite = WerkbankSeite::Umbau;
                     ctx.popoverOffen = false;
-                    ctx.alleWerteOffen = false;
                 }
                 ctx.merkeOrt("wechsler_ausruesten_umbauen");
             } else {
@@ -563,7 +486,6 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
                     ctx.waffe = zeigeWaffe;
                     ctx.seite = WerkbankSeite::Umbau;
                     ctx.popoverOffen = false;
-                    ctx.alleWerteOffen = false;
                 }
                 ctx.merkeOrt("wechsler_ausruesten_umbauen");
             }

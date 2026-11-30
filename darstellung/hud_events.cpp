@@ -420,7 +420,7 @@ void zeichneHudEvents(const HudKontext& ctx) {
                 if (nahBeute->art == BEUTE_LEIHWAFFE) {
                     std::string wName = T("events.buff_leihwaffe", "Leih-Waffe");
                     if (ctx.zusatz.werte && nahBeute->waffe >= 0 && nahBeute->waffe < WAFFEN_ANZAHL) {
-                        wName = ctx.zusatz.werte->grundwaffe(static_cast<WaffenKlasse>(nahBeute->waffe)).name;
+                        wName = Tw(ctx.zusatz.werte->grundwaffe(static_cast<WaffenKlasse>(nahBeute->waffe)).name);
                     }
                     hinweis = Tf("events.beute_leihwaffe_aufheben", "[{0}] Leih-Waffe: {1} ({2})", {tasteE, wName, rName});
                 } else {
@@ -645,10 +645,10 @@ void zeichneHudEvents(const HudKontext& ctx) {
                 ctx.anzeige.text(statusTxt, tx, sy + 21.0f * m, subG,
                                  mitDeckkraft(zielGruen, 0.85f + 0.15f * puls));
             } else if (st.bereit) {
-                ctx.anzeige.text("BEREIT", tx, sy + 21.0f * m, subG,
+                ctx.anzeige.text(Tw("BEREIT"), tx, sy + 21.0f * m, subG,
                                  mitDeckkraft(st.farbe, 0.80f + 0.20f * puls));
             } else if (st.aktiv) {
-                ctx.anzeige.text("AKTIV", tx, sy + 21.0f * m, subG, Color{140, 255, 160, 255});
+                ctx.anzeige.text(Tw("AKTIV"), tx, sy + 21.0f * m, subG, Color{140, 255, 160, 255});
             } else {
                 // Bugfix 29.11.2026: Nach dem Einsatz zählt der Platz bis zum nächsten Vielfachen neu hoch (statt „5/5“).
                 const int fortschritt = killstreakFortschritt(s.killstreak, st.schwelle);
@@ -679,7 +679,7 @@ void zeichneHudEvents(const HudKontext& ctx) {
                     break;
                 }
             }
-            if (ausloeser.empty()) ausloeser = "Team";
+            if (ausloeser.empty()) ausloeser = Tw("Team");
             uavText = Tf("events.streak_uav_team", "TEAM-UAV ({0})  ·  {1} s", {ausloeser, sekStr});
         } else {
             uavText = Tf("events.streak_aktiv", "{0} AKTIV  ·  {1} s", {T("events.streak_uav_kurz", "UAV"), sekStr});
@@ -777,7 +777,7 @@ void zeichneHudEvents(const HudKontext& ctx) {
                                static_cast<unsigned char>(ki.farbe & 0xFFu), 255};
             }
             const std::string textStr = Tf("events.streak_team_aktiviert", "{0} aktiviert {1}",
-                                           {ctx.zusatz.teamStreakName.empty() ? std::string("Team") : ctx.zusatz.teamStreakName,
+                                           {ctx.zusatz.teamStreakName.empty() ? std::string(Tw("Team")) : ctx.zusatz.teamStreakName,
                                             streakName});
             const float g = 0.78f * ctx.klein;
             const float symH = std::round(17.0f * m);
@@ -808,7 +808,7 @@ void zeichneHudEvents(const HudKontext& ctx) {
             if (deck > 0.01f) {
                 const bool opfer = ctx.zusatz.friendlyFireAlsOpfer;
                 const bool boden = ctx.zusatz.friendlyFireAmBoden;
-                const std::string name = ctx.zusatz.friendlyFireName.empty() ? std::string("Mitspieler") : ctx.zusatz.friendlyFireName;
+                const std::string name = ctx.zusatz.friendlyFireName.empty() ? std::string(Tw("Mitspieler")) : ctx.zusatz.friendlyFireName;
                 const std::string titel = opfer ? T("hardcore.ff_opfer_titel", "EIGENBESCHUSS!")
                                                 : T("hardcore.ff_warnung", "FRIENDLY FIRE!");
                 const std::string sub = opfer
