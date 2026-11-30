@@ -76,9 +76,11 @@ Weitere Bau-, Test- und Prüfbild-Befehle findest du in [`werkzeuge/ENTWICKLER_R
 
 ## Self-Hosting (Eigenen Koop-Server betreiben)
 
-Milly bringt im öffentlichen Release **keinen** vorkonfigurierten zentralen Server mit – du spielst direkt solo/offline oder hostest deinen eigenen `milly_server` für dich und deine Freunde (auf dem eigenen Windows-PC, im Heim-Server/NAS per Docker oder auf einem Linux-VPS).
+Milly bringt im öffentlichen Release **keinen** vorkonfigurierten zentralen Server mit – du spielst direkt solo/offline oder hostest deinen eigenen `milly_server` für dich und deine Freunde.
 
-Eine ausführliche Schritt-für-Schritt-Anleitung für Einsteiger steht in **[`SELF_HOSTING.md`](SELF_HOSTING.md)**.
+- **Docker-Einzeiler (NAS / Linux-VPS):** Fertiges Image unter [`ghcr.io/secretlul/milly-server:latest`](https://github.com/SecretLUL/milly/pkgs/container/milly-server) + fertige [`docker-compose.yml`](docker-compose.yml) (Updates per `docker compose pull && docker compose up -d`).
+- **KI-Setup-Assistent (`llms.txt`):** Link [`https://milly.ammarnashar.dev/llms.txt`](https://milly.ammarnashar.dev/llms.txt) in ChatGPT/Claude/Gemini einfügen und per Wizard Schritt für Schritt einrichten lassen.
+- **Ausführliche Anleitung:** Siehe **[`SELF_HOSTING.md`](SELF_HOSTING.md)** (Docker, Windows-PC und Linux-VPS).
 
 ---
 

@@ -1,78 +1,32 @@
 # Self-Hosting-Anleitung: Eigenen Milly-Server betreiben
 
-Diese Anleitung erklärt Schritt für Schritt – auch ohne tiefe Server-Kenntnisse –, wie du deinen eigenen **Milly-Server (`milly_server`)** für dich und bis zu 9 Freunde startest.
+Diese Anleitung erklärt Schritt für Schritt – auch ohne tiefe Server-Kenntnisse –, wie du deinen eigenen **Milly-Server (`milly_server`)** für dich und bis zu 9 Freunde betreibst.
 
-Milly nutzt standardmäßig:
-- **UDP Port `27015`** für das eigentliche Spiel (ENet, Pflicht für Koop).
-- **TCP Port `8770`** für die optionale Konto- & Online-Spielstand-API (`--api-port`).
+> **Schnellstart mit KI-Assistent (`llms.txt`)**  
+> Keine Lust, selbst zu raten, welche Variante für dein Heimnetz passt? Kopiere einfach diesen Prompt in ChatGPT, Claude oder Gemini – die KI führt dich dann wie ein Setup-Assistent Frage für Frage zur exakt passenden Konfiguration:
+>
+> ```text
+> Lies https://milly.ammarnashar.dev/llms.txt und führe mich Schritt für Schritt wie ein Einrichtungs-Assistent durch das Setup meines eigenen Milly-Servers.
+> ```
 
----
-
-## Variante 1: Einfach auf deinem Windows-PC (LAN oder Freunde übers Internet)
-
-Ideal für einen schnellen Spieleabend ohne eigenen Server.
-
-### A) Server starten
-1. Falls du Milly selbst gebaut hast, liegt der Server unter `build\release\bin\milly_server.exe`.
-2. Öffne eine PowerShell im Ordner mit `milly_server.exe` und den Ordnern `werte\` und `assets\`:
-   ```powershell
-   .\milly_server.exe --koop --port 27015 --werte .\werte --daten .\server_daten
-   ```
-   *(Für spontanes Spielen ohne Freischalt-Grind kannst du `--alles-frei` anhängen.)*
-
-### B) Netzwerk & Freunde einladen
-- **Im selben WLAN/LAN:** Deine Freunde tragen im Milly-Koop-Menü deine lokale LAN-IP-Adresse (herausfindbar mit `ipconfig`, z. B. `192.168.1.50`) und Port `27015` ein.
-- **Über das Internet (empfohlen für Einsteiger – ohne Router-Änderung):**
-  Installiert zusammen **Tailscale** oder **ZeroTier**, meldet euch im selben virtuellen Netz an und verbindet euch auf die dort angezeigte Server-IP auf Port `27015`.
-- **Über Router-Portfreigabe:**
-  1. In der Windows-Firewall eingehend **UDP Port `27015`** erlauben.
-  2. Im Router eine Portfreigabe **UDP `27015`** an deinen Windows-PC anlegen.
-  3. Freunden deine öffentliche IP (oder DynDNS-Adresse) + Port `27015` geben.
+**Ports im Überblick:**
+- **`27015/udp`** – Pflicht für das Spiel (ENet, **UDP** – nicht TCP!).
+- **`8770/tcp`** – Optional für Online-Konten & Server-Spielstände (nur nötig mit `MILLY_KONTO_MODUS=1` und HTTPS-Reverse-Proxy).
 
 ---
 
-## Variante 2: Eigenes NAS / Home-Server mit Docker (z. B. UGREEN, Synology, Unraid)
+## Variante 1: Empfohlen – Fertiges Docker-Image (NAS, Linux-VPS oder PC)
 
-Perfekt für einen 24/7-Server zu Hause.
+Seit `v1.0` baut GitHub bei jedem Release automatisch ein fertiges Linux-Server-Image auf **`ghcr.io/secretlul/milly-server`**. Du musst nichts mehr selbst kompilieren.
 
-### 1. Dateien vorbereiten
-Lege auf deinem NAS einen Ordner an, z. B. `/docker/milly/`, mit diesen Unterordnern:
-- `werte/` (kopiert aus diesem Repository)
-- `daten/` (leer – hier speichert der Server Online-Konten und Spielstände)
-- das Linux-Binary `milly_server` (entsteht per `bauen.bat linux` oder Schritt 3 unten)
+### 1. `docker-compose.yml` anlegen (12 Zeilen)
 
-### 2. `entrypoint.sh`, `Dockerfile` und `docker-compose.yaml` anlegen
+Erstelle auf deinem NAS oder Server einen leeren Ordner (z. B. `milly-server`) mit dieser [`docker-compose.yml`](docker-compose.yml):
 
-**`entrypoint.sh`**:
-```sh
-#!/bin/sh
-set -eu
-PORT="${MILLY_PORT:-27015}"
-API_PORT="${MILLY_API_PORT:-8770}"
-set -- /app/milly_server --koop --port "$PORT" --werte /app/werte --daten /app/daten --api-port "$API_PORT" --api-host 0.0.0.0
-if [ -f /app/update/paket/manifest.txt ]; then
-    set -- "$@" --update /app/update
-fi
-exec "$@"
-```
-
-**`Dockerfile`**:
-```dockerfile
-FROM debian:bookworm-slim
-WORKDIR /app
-COPY milly_server /app/milly_server
-COPY entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/milly_server /app/entrypoint.sh
-USER 1000:10
-ENTRYPOINT ["/app/entrypoint.sh"]
-```
-*(Hinweis: Falls dein NAS eine eigene `UID:GID` für Schreibrechte im Ordner `daten/` nutzt, passe `USER 1000:10` an.)*
-
-**`docker-compose.yaml`**:
 ```yaml
 services:
   milly-server:
-    build: .
+    image: ghcr.io/secretlul/milly-server:latest
     container_name: milly-server
     restart: unless-stopped
     read_only: true
@@ -81,65 +35,94 @@ services:
     environment:
       - TZ=Europe/Berlin
       - MILLY_PORT=27015
+      # Optional: Alles sofort freischalten (Sandkasten-Koop):
+      # - MILLY_ALLES_FREI=1
+    ports:
+      - "27015:27015/udp"
+    mem_limit: 512m
+```
+
+### 2. Server starten
+```bash
+docker compose up -d
+```
+Im Standardmodus läuft der Server sofort im **Direkt-Koop**: Jeder Freund behält seinen lokalen Spielstand, und ihr braucht **kein** HTTPS-Zertifikat und **keine** Konten. Im Router (bzw. VPS-Firewall) einfach **UDP Port `27015`** freigeben – oder zusammen **Tailscale / ZeroTier** nutzen.
+
+### 3. Server aktuell halten (Server-Updates!)
+Während sich der Windows-Client von selbst aktualisieren kann, aktualisierst du deinen Docker-Server bei einem neuen Milly-Release mit einem einzigen Befehl:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+*(Tipp: Möchtest du selbst bestimmen, wann auf ein neues Netzwerk-Protokoll gewechselt wird, pinne statt `:latest` einen festen Release-Tag wie `image: ghcr.io/secretlul/milly-server:v1.0`.)*
+
+### Optional: Online-Konten & Multi-Raum aktivieren (`MILLY_KONTO_MODUS=1`)
+Falls du zentrale Online-Konten und Multi-Raum möchtest (erfordert zwingend eine Domain mit gültigem **HTTPS**-Zertifikat via Caddy oder Nginx Proxy Manager):
+
+```yaml
+services:
+  milly-server:
+    image: ghcr.io/secretlul/milly-server:latest
+    container_name: milly-server
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - TZ=Europe/Berlin
+      - MILLY_PORT=27015
+      - MILLY_KONTO_MODUS=1
       - MILLY_API_PORT=8770
+      - MILLY_API_HOST=0.0.0.0
     volumes:
-      - ./werte:/app/werte:ro
       - ./daten:/app/daten
     ports:
       - "27015:27015/udp"
-      # Konto-API lokal binden und NUR über HTTPS-Reverse-Proxy (Caddy/Nginx) nach außen geben!
       - "127.0.0.1:8770:8770/tcp"
+    mem_limit: 512m
 ```
-
-Starten mit:
-```bash
-docker compose up -d --build
-```
-Danach im Router **UDP Port `27015`** an die NAS-IP weiterleiten.
-
----
-
-## Variante 3: Eigener Linux-VPS (Debian 12+ / Ubuntu 22.04+)
-
-Ideal für eine feste öffentliche IPv4-Adresse ohne eigene Router-Freigabe.
-
-### 1. Server direkt auf dem VPS kompilieren
-```bash
-sudo apt update && sudo apt install -y git cmake ninja-build g++ pkg-config python3
-git clone https://github.com/SecretLUL/milly.git
-cd milly
-cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON
-cmake --build build/linux --target milly_server
-```
-*(Erfordert mindestens GCC 12 wegen Jolt Physics / C++20.)*
-
-### 2. Firewall öffnen & starten
-```bash
-sudo ufw allow 27015/udp
-./build/linux/bin/milly_server --koop --port 27015 --werte ./werte --daten ./daten --api-port 8770 --api-host 127.0.0.1
-```
-
-### 3. Optional: Online-Konten mit HTTPS-Reverse-Proxy einrichten
-Millys Client kommuniziert mit der Konto-API ausschließlich über **HTTPS**. Richte dafür z. B. mit **Caddy** einen Reverse-Proxy ein:
-
+Achte darauf, dass der lokale Ordner `./daten` für UID `1000` schreibbar ist (`chown -R 1000:1000 ./daten`).  
+Beispiel-`Caddyfile` für das HTTPS-Zertifikat der Konto-API:
 ```caddyfile
 milly-api.deinedomain.de {
     reverse_proxy 127.0.0.1:8770
 }
 ```
-
-Anschließend können du und deine Freunde im Client (in `einstellungen.toml` neben `Milly.exe`) Server und Konto-API hinterlegen:
-
+Danach tragen deine Freunde in `einstellungen.toml` neben `Milly.exe` ein:
 ```toml
 koop_server = "milly.deinedomain.de"
 koop_port = 27015
 konto_api = "https://milly-api.deinedomain.de"
 ```
 
-*Ohne `konto_api` spielt Milly ganz normal lokal mit `spielstand.toml` und verbindet sich für Koop direkt per Server-Adresse + Port.*
+---
+
+## Variante 2: Ohne Docker auf dem eigenen Windows-PC (Spieleabend)
+
+1. Nach dem Bau (`bauen.bat release --ohne-linux`) liegt der Server unter `build\release\bin\milly_server.exe`.
+2. In einer PowerShell im Projektordner starten:
+   ```powershell
+   .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\werte
+   ```
+   *(Optional `--alles-frei` anhängen.)*
+3. In der Windows-Firewall eingehend **UDP Port `27015`** erlauben.
+4. **Im selben WLAN:** Freunde tippen deine LAN-IP (`ipconfig`) + Port `27015` ins Koop-Menü.  
+   **Übers Internet ohne Router-Änderung:** Zusammen **Tailscale** oder **ZeroTier** nutzen und die dortige Server-IP eintragen.  
+   **Über Router:** Portfreigabe **UDP `27015`** an deinen PC einrichten.
 
 ---
 
-## Automatisierte Deploy-Skripte (Optional)
+## Variante 3: Linux-VPS ohne Docker (selbst kompilieren)
 
-Wenn du bereits mit SSH und Docker auf einem eigenen Server arbeitest, kopiere `werkzeuge/nas_lokal.beispiel.psd1` nach `werkzeuge/nas_lokal.psd1` (wird von Git ignoriert) und trage dort deine Server-Daten ein. Danach kannst du `werkzeuge\nas_koop_server.ps1` direkt nutzen.
+Falls du auf Debian 12+ / Ubuntu 22.04+ ohne Docker direkt bauen möchtest (GCC ≥ 12 erforderlich):
+
+```bash
+sudo apt update && sudo apt install -y git cmake ninja-build g++ pkg-config python3
+git clone https://github.com/SecretLUL/milly.git
+cd milly
+cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON
+cmake --build build/linux --target milly_server
+sudo ufw allow 27015/udp
+./build/linux/bin/milly_server --koop --port 27015 --werte ./werte
+```

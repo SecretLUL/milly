@@ -1,0 +1,33 @@
+# Vorlage fuer einen eigenen dedizierten Milly-Server (GNU GPL-3.0)
+# Schnellstart: docker compose up -d
+# Update:       docker compose pull && docker compose up -d
+#
+# Ausfuehrliche Anleitung (inkl. HTTPS fuer Online-Konten): SELF_HOSTING.md
+# KI-Setup-Assistent: https://milly.ammarnashar.dev/llms.txt
+
+services:
+  milly-server:
+    # Fuer produktive Setups optional fest pinnen, z. B. :v1.0 (damit ein Protokoll-Sprung Spieler nicht aussperrt)
+    image: ghcr.io/secretlul/milly-server:latest
+    container_name: milly-server
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - TZ=Europe/Berlin
+      - MILLY_PORT=27015
+      # Optional: Sandkasten-Modus ohne Freischalt-Grind (alle Waffen/Teile/Perks frei)
+      # - MILLY_ALLES_FREI=1
+      # Optional: Online-Konten + Multi-Raum + HTTP-API aktivieren (erfordert HTTPS-Reverse-Proxy!)
+      # - MILLY_KONTO_MODUS=1
+      # - MILLY_API_PORT=8770
+    ports:
+      - "27015:27015/udp"
+      # Konto-API NUR lokal binden und ueber HTTPS-Reverse-Proxy (z. B. Caddy/Nginx) freigeben:
+      # - "127.0.0.1:8770:8770/tcp"
+    # Optional fuer Online-Konten (MILLY_KONTO_MODUS=1) oder eigene Werte-Dateien:
+    # volumes:
+    #   - ./daten:/app/daten
+    #   - ./werte:/app/werte:ro
+    mem_limit: 512m

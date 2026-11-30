@@ -377,4 +377,54 @@
 
   hydrateLatestRelease();
   hydrateChangelog();
+
+  // --- 6. KI-Setup-Prompt kopieren ---
+  const copyButtons = Array.from(document.querySelectorAll("[data-copy-prompt]"));
+  for (const btn of copyButtons) {
+    btn.addEventListener("click", async () => {
+      const targetId = btn.dataset.copyTarget || "";
+      const targetEl = targetId ? document.getElementById(targetId) : null;
+      const text = targetEl ? targetEl.textContent.replace(/\s+/g, " ").trim() : "";
+      if (!text) return;
+
+      let copied = false;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        try {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+      if (!copied) {
+        const helper = document.createElement("textarea");
+        helper.value = text;
+        helper.setAttribute("readonly", "");
+        helper.style.position = "fixed";
+        helper.style.opacity = "0";
+        document.body.appendChild(helper);
+        helper.select();
+        try {
+          copied = document.execCommand("copy");
+        } catch {
+          copied = false;
+        }
+        helper.remove();
+      }
+
+      if (copied) {
+        const origLabel = btn.dataset.origLabel || btn.textContent.trim();
+        btn.dataset.origLabel = origLabel;
+        btn.textContent = "Kopiert!";
+        btn.classList.add("is-copied");
+        window.clearTimeout(Number(btn.dataset.resetTimer || "0"));
+        btn.dataset.resetTimer = String(
+          window.setTimeout(() => {
+            btn.textContent = origLabel;
+            btn.classList.remove("is-copied");
+          }, 2500)
+        );
+      }
+    });
+  }
 })();

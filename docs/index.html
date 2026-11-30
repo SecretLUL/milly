@@ -540,13 +540,38 @@
           <div class="info-panel">
             <h3>Eigener Koop-Server (Self-Hosting)</h3>
             <p>
-              Für Koop-Runden mit Freunden lässt sich <code>milly_server</code> auf dem eigenen Windows-PC,
-              einem Heim-NAS (Docker) oder einem Linux-Server selbst betreiben – ohne Abhängigkeit von zentralen Servern.
+              Für Koop-Runden mit Freunden startet <code>milly_server</code> per fertigem Docker-Image
+              (<code>ghcr.io/secretlul/milly-server:latest</code>) auf NAS oder Linux-VPS in einem Schritt –
+              oder ohne Docker direkt auf deinem Windows-PC. Server-Updates laufen einfach per
+              <code>docker compose pull</code>.
             </p>
             <p>
-              Quellcode, Bau-Anleitung und Server-Dokumentation findest du direkt im
-              <a class="inline-link" href="https://github.com/SecretLUL/milly" target="_blank" rel="noopener noreferrer">GitHub-Repository</a>.
+              <a class="inline-link" href="https://github.com/SecretLUL/milly/blob/main/SELF_HOSTING.md" target="_blank" rel="noopener noreferrer">Self-Hosting-Anleitung</a>
+              &middot;
+              <a class="inline-link" href="https://github.com/SecretLUL/milly" target="_blank" rel="noopener noreferrer">GitHub-Repository</a>
             </p>
+
+            <div class="ai-setup-box">
+              <div class="ai-setup-head">
+                <span class="ai-setup-label">KI-Setup-Assistent &middot; llms.txt</span>
+                <a class="inline-link ai-setup-link" href="/llms.txt" target="_blank" rel="noopener noreferrer">llms.txt öffnen</a>
+              </div>
+              <p id="ai-setup-prompt" class="ai-prompt-text">
+                Lies https://milly.ammarnashar.dev/llms.txt und führe mich Schritt für Schritt wie ein Einrichtungs-Assistent durch das Setup meines eigenen Milly-Servers.
+              </p>
+              <div class="ai-setup-actions">
+                <button
+                  type="button"
+                  class="btn-copy"
+                  data-copy-prompt
+                  data-copy-target="ai-setup-prompt"
+                  aria-live="polite"
+                >
+                  Prompt kopieren
+                </button>
+                <span class="ai-setup-hint">Einfach in ChatGPT, Claude oder Gemini einfügen.</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -560,6 +585,7 @@
         <nav class="footer-links" aria-label="Footer-Links">
           <a href="https://github.com/SecretLUL/milly" target="_blank" rel="noopener noreferrer">GitHub-Repository</a>
           <a href="https://github.com/SecretLUL/milly/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="/llms.txt">llms.txt</a>
           <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer">Lizenz: GNU GPL-3.0</a>
         </nav>
       </div>
