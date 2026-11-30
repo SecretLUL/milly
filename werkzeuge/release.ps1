@@ -3,10 +3,13 @@
 # veroeffentlicht das unterschriebene Update-Paket samt Server auf dem konfigurierten NAS/Server
 # (Zugangsdaten aus werkzeuge\nas_lokal.psd1), prueft die Online-API hart (Abbruch vor Push bei Fehler)
 # und pusht den Stand auf GitHub (origin/main).
+# Mit --version vX.Y.Z zusaetzlich: oeffentlicher Installer (ohne private Server-Adresse),
+# Git-Tag und GitHub-Release (startet automatisch den Docker-Bau).
 #
 # Aufruf (normalerweise ueber release.bat):
 #   release.bat
 #   release.bat "Kurze Commit-Nachricht"
+#   release.bat --version v1.1.0 "Kurze Commit-Nachricht"
 #   release.bat --kein-bau
 #   release.bat --ohne-push
 #   release.bat --volle-tests
@@ -25,6 +28,7 @@ $allesFrei = $false
 $allesStagen = $false
 $zeigeHilfe = $false
 $nachricht = ''
+$versionTag = ''
 
 for ($i = 0; $i -lt $args.Count; $i++) {
     $a = [string]$args[$i]
@@ -43,6 +47,14 @@ for ($i = 0; $i -lt $args.Count; $i++) {
             }
             $i++
             $nachricht = [string]$args[$i]
+        }
+        '^(--version|-version)$' {
+            if ($i + 1 -ge $args.Count -or ([string]$args[$i + 1]).StartsWith('-')) {
+                Write-Host 'FEHLER: Nach --version fehlt die Versionsnummer (z. B. --version v1.1.0).' -ForegroundColor Red
+                exit 2
+            }
+            $i++
+            $versionTag = ([string]$args[$i]).Trim()
         }
         default {
             if ($a.StartsWith('-')) {
@@ -66,9 +78,14 @@ Ablauf:
   5. Update-Paket packen & unterschreiben, Linux-Server bauen (ohne Linux-Tests), NAS-Deploy (mit Backup & Auto-Rollback)
   6. Harter HTTPS-Gesundheitscheck (/api/gesund + Protokoll-Pruefung; bricht bei Fehler vor Push ab)
   7. Commit auf GitHub (origin/main) pushen
+  8. Nur mit --version: Git-Tag + GitHub-Release mit Milly_Setup.exe (startet den Docker-Bau)
+     (der oeffentliche Installer wird schon nach Schritt 3 gebaut und auf private Adressen geprueft)
 
 Optionen:
   "Text" / --nachricht "Text"   Commit-Nachricht (sonst kurze Abfrage oder Standard)
+  --version vX.Y.Z              Zusaetzlich oeffentliches GitHub-Release mit dieser Versionsnummer
+                                (Patch vX.Y.Z+1: nur Fehlerbehebungen, gleiches Protokoll;
+                                 Minor vX.Y+1.0: neue Inhalte oder Protokoll-Wechsel)
   --kein-bau                    Windows-Bau ueberspringen (z. B. reine Werte-Aenderung)
   --ohne-push                   Kein Git-Commit und kein GitHub-Push
   --volle-tests                 Alle Windows- & Linux-Kern-Tests vor dem Deploy ausfuehren
@@ -80,6 +97,23 @@ Optionen:
 Hinweis: Alle vollständigen Windows- und Linux-Tests laufen in werkzeuge\pruefungen.ps1 ("Pruefungen starten.bat").
 '@
     exit 0
+}
+
+# --version: Format & unvertraegliche Optionen sofort pruefen (noch ohne jede Nebenwirkung).
+if ($versionTag -ne '') {
+    if ($versionTag -notmatch '^v?(\d+)\.(\d+)\.(\d+)$') {
+        Write-Host "FEHLER: Ungueltige Version '$versionTag'. Erwartet wird z. B. v1.0.1 oder v1.1.0 (drei Zahlen)." -ForegroundColor Red
+        exit 2
+    }
+    if (-not $versionTag.StartsWith('v')) { $versionTag = "v$versionTag" }
+    if ($ohnePush) {
+        Write-Host 'FEHLER: --version braucht den GitHub-Push und passt nicht zu --ohne-push.' -ForegroundColor Red
+        exit 2
+    }
+    if ($keinBau) {
+        Write-Host 'FEHLER: --version braucht einen frischen Bau (sonst landet evtl. eine alte Milly.exe im oeffentlichen Installer). Bitte ohne --kein-bau starten.' -ForegroundColor Red
+        exit 2
+    }
 }
 
 $wurzel = Split-Path -Parent $PSScriptRoot
@@ -131,6 +165,45 @@ function ParsePorcelainPfad([string]$zeile) {
     return $rest.Trim('"')
 }
 
+# 'v1.0' / 'v1.0.1' -> [version] mit immer drei Stellen (damit v1.0 == v1.0.0 verglichen wird).
+function VersionAusTag([string]$tag) {
+    if ($tag -match '^v?(\d+)\.(\d+)(?:\.(\d+))?$') {
+        $patch = if ($Matches[3]) { [int]$Matches[3] } else { 0 }
+        return New-Object System.Version ([int]$Matches[1]), ([int]$Matches[2]), $patch
+    }
+    return $null
+}
+
+function FindeIscc {
+    $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    foreach ($k in @(
+            (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe')) {
+        if (Test-Path $k) { return $k }
+    }
+    return $null
+}
+
+# Bricht ab, wenn im oeffentlichen Paket (inkl. Milly.exe als Rohbytes) private Server-Daten stecken.
+function PruefeOeffentlichesPaket([string]$ordner, [string[]]$geheim) {
+    if (Test-Path (Join-Path $ordner 'paket\quelle.toml')) {
+        throw "Oeffentliches Paket enthaelt paket\quelle.toml (private Update-Quelle). Release abgebrochen!"
+    }
+    $latin1 = [System.Text.Encoding]::GetEncoding(28591)
+    foreach ($datei in Get-ChildItem -Path $ordner -Recurse -File) {
+        $inhalt = $latin1.GetString([System.IO.File]::ReadAllBytes($datei.FullName))
+        foreach ($g in $geheim) {
+            $breit = (($g.ToCharArray() | ForEach-Object { "$_`0" }) -join '')
+            if ($inhalt.IndexOf($g, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+                $inhalt.IndexOf($breit, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                throw "Private Server-Angabe im oeffentlichen Paket gefunden: $($datei.FullName). Release abgebrochen!"
+            }
+        }
+    }
+}
+
 try {
     # --- 1. Sicherheits- und Vorpruefungen -----------------------------------
     Schritt '1. Vorpruefungen (Branch, Schluessel, NAS-Zugang, Git)'
@@ -175,6 +248,52 @@ try {
         if ($hinter -gt 0) {
             throw "origin/main hat $hinter neuere(n) Commit(s). Bitte zuerst 'git pull' ausfuehren, bevor du veroeffentlichst."
         }
+    }
+
+    # Private Server-Angaben, die nie im oeffentlichen Installer landen duerfen.
+    $privateAngaben = New-Object System.Collections.Generic.List[string]
+    foreach ($k in @('Nas', 'StandardServer', 'TailscaleIp', 'ShimIp')) {
+        $w = (WertOderKonfig '' $nasKonfig $k '').Trim()
+        if ($w.Length -ge 4) { $privateAngaben.Add($w) }
+    }
+    if ($kontoApiUrl -ne '') {
+        try { $apiHost = ([uri]$kontoApiUrl).Host } catch { $apiHost = '' }
+        if ($apiHost.Length -ge 4) { $privateAngaben.Add($apiHost) }
+    }
+
+    $setupExe = Join-Path $wurzel 'ergebnisse\Milly_Setup.exe'
+    $oeffentlichOrdner = Join-Path $wurzel 'ergebnisse\Milly_Oeffentlich'
+    if ($versionTag -ne '') {
+        Write-Host "Pruefe oeffentliches Release $versionTag (Tag, GitHub-CLI, Inno Setup)..."
+        if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+            throw 'GitHub-CLI (gh) nicht gefunden. Installieren mit: winget install --id GitHub.cli --exact'
+        }
+        & gh auth status | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "GitHub-CLI ist nicht angemeldet. Bitte 'gh auth login' ausfuehren." }
+        if (-not (FindeIscc)) {
+            throw 'Inno Setup 6 (ISCC.exe) nicht gefunden, wird fuer Milly_Setup.exe gebraucht. Installieren mit: winget install --id JRSoftware.InnoSetup --exact'
+        }
+
+        $lokaleTags = @(& git tag --list 'v*')
+        if ($LASTEXITCODE -ne 0) { throw 'Konnte lokale Git-Tags nicht lesen.' }
+        $entfernteTags = @(& git ls-remote --tags --refs origin | ForEach-Object { ($_ -split '\s+')[1] -replace '^refs/tags/', '' })
+        if ($LASTEXITCODE -ne 0) { throw 'Konnte Git-Tags auf GitHub nicht lesen.' }
+        $alleTags = @($lokaleTags + $entfernteTags | Where-Object { $_ } | Sort-Object -Unique)
+        if ($alleTags -contains $versionTag) {
+            throw "Version $versionTag gibt es schon (Git-Tag existiert). Bitte eine hoehere Versionsnummer waehlen."
+        }
+        $neu = VersionAusTag $versionTag
+        $hoechste = $null
+        $hoechsterTag = ''
+        foreach ($t in $alleTags) {
+            $v = VersionAusTag $t
+            if ($null -ne $v -and ($null -eq $hoechste -or $v -gt $hoechste)) { $hoechste = $v; $hoechsterTag = $t }
+        }
+        if ($null -ne $hoechste -and $neu -le $hoechste) {
+            throw "Version $versionTag ist nicht hoeher als die bisher hoechste Version $hoechsterTag."
+        }
+        $bisher = if ($hoechsterTag -ne '') { $hoechsterTag } else { 'keine' }
+        Write-Host "Neue oeffentliche Version: $versionTag (bisher: $bisher)" -ForegroundColor Green
     }
 
     $stand = [UInt64](Get-Date -Format 'yyyyMMddHHmm')
@@ -287,6 +406,24 @@ try {
         }
     }
 
+    # --- 3b. Oeffentlichen Installer bauen (nur --version, VOR Commit & NAS) --
+    if ($versionTag -ne '') {
+        Schritt "3b. Oeffentlichen Installer $versionTag bauen (ohne private Server-Adresse)"
+        if (Test-Path $setupExe) { Remove-Item -Force $setupExe }
+        # Eigener Ordner + eigenes ZIP: das Freunde-Paket (ergebnisse\Milly_Koop) bleibt unberuehrt.
+        & (Join-Path $PSScriptRoot 'koop_paket_bauen.ps1') `
+            -StandardServer '' `
+            -ZielOrdner $oeffentlichOrdner `
+            -ZipZiel (Join-Path $wurzel 'ergebnisse\Milly_Oeffentlich.zip')
+        PruefeOeffentlichesPaket $oeffentlichOrdner $privateAngaben.ToArray()
+        Write-Host 'Oeffentliches Paket geprueft: keine privaten Server-Angaben enthalten.' -ForegroundColor Green
+
+        & (Join-Path $PSScriptRoot 'installer_bauen.ps1') `
+            -QuellOrdner $oeffentlichOrdner `
+            -Version $versionTag.Substring(1)
+        if (-not (Test-Path $setupExe)) { throw "Installer fehlt: $setupExe. Release abgebrochen!" }
+    }
+
     # --- 4. Geprueften Stand VOR dem Live-NAS-Deploy committen (Bug 1e) ------
     if (-not $ohnePush -and $sollCommitten) {
         Schritt '4. Geprueften Stand lokal committen (vor NAS-Deploy)'
@@ -383,6 +520,23 @@ try {
         Schritt '7. GitHub-Push uebersprungen (--ohne-push)'
     }
 
+    # --- 8. Oeffentliches GitHub-Release (nur --version) ---------------------
+    if ($versionTag -ne '') {
+        Schritt "8. GitHub-Release $versionTag anlegen (Tag + Milly_Setup.exe, startet Docker-Bau)"
+        $nochmal = "NAS & Push sind schon erledigt. Release von Hand nachholen:`n" +
+            "  git tag -a $versionTag -m `"Milly $versionTag`"   (falls noch nicht vorhanden)`n" +
+            "  git push origin refs/tags/$versionTag`n" +
+            "  gh release create $versionTag `"$setupExe`" --verify-tag --title `"Milly $versionTag`" --generate-notes"
+
+        & git tag -a $versionTag -m "Milly $versionTag"
+        if ($LASTEXITCODE -ne 0) { throw "git tag $versionTag fehlgeschlagen.`n$nochmal" }
+        & git push origin "refs/tags/$versionTag"
+        if ($LASTEXITCODE -ne 0) { throw "Tag-Push $versionTag fehlgeschlagen.`n$nochmal" }
+        & gh release create $versionTag $setupExe --verify-tag --title "Milly $versionTag" --generate-notes
+        if ($LASTEXITCODE -ne 0) { throw "gh release create $versionTag fehlgeschlagen.`n$nochmal" }
+        Write-Host "GitHub-Release $versionTag veroeffentlicht (Docker-Image wird jetzt automatisch gebaut)." -ForegroundColor Green
+    }
+
     Write-Host ''
     Write-Host "============================================================" -ForegroundColor Green
     Write-Host "  RELEASE FERTIG: Stand $stand ($version)" -ForegroundColor Green
@@ -390,6 +544,9 @@ try {
     Write-Host "  NAS-Server, Health-Check & Update-Paket sind aktiv." -ForegroundColor Green
     if (-not $ohnePush) {
         Write-Host "  GitHub (origin/main) ist aktuell." -ForegroundColor Green
+    }
+    if ($versionTag -ne '') {
+        Write-Host "  Oeffentliches Release: $versionTag (Milly_Setup.exe + Docker-Image)" -ForegroundColor Green
     }
     Write-Host "============================================================" -ForegroundColor Green
     exit 0

@@ -5,6 +5,7 @@ rem  und pusht den Stand auf GitHub (origin/main).
 rem
 rem    release.bat                        schneller Release (Smoke-Tests + Linux-Server-Bau + NAS + Push)
 rem    release.bat "Kurze Beschreibung"   dasselbe mit fester Commit-Nachricht
+rem    release.bat --version v1.1.0       zusaetzlich oeffentliches GitHub-Release (Installer + Docker)
 rem    release.bat --kein-bau             ohne Windows-Neubau (z. B. nur Werte)
 rem    release.bat --ohne-push            nur NAS + Update-Paket, ohne Git-Push
 rem    release.bat --volle-tests          alle Windows- & Linux-Kern-Tests vor dem Deploy ausfuehren

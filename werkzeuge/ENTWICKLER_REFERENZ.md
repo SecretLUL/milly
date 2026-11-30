@@ -29,7 +29,7 @@
 | `bauen.bat debug` / `bauen.bat asan` | Debug-Build / Debug mit AddressSanitizer | Fehlersuche & Speicherprüfung |
 | `cmake -S . -B build\ohnepch -G Ninja -DMILLY_NUR_KERN=ON -DMILLY_PCH=OFF` + `cmake --build build\ohnepch` | Tests ohne vorkompilierte Kopfdateien (PCH) | Prüfen, ob jede Test-Datei ihre Includes selbst angibt |
 | `bauen.bat linux` | Linux-Bau & Linux-Kern-Tests im Docker-Container (Debian 12) | GCC-/Linux-Prüfung |
-| `release.bat` *(nur Ammar, `main`)* | Windows-Release + Smoke-Tests (~4,5 s) + signiertes Freunde-Paket + Linux-Server & NAS-Deploy + GitHub-Push (`--volle-tests`, `--ohne-push`, `--kein-bau`, `--hilfe`) | Vor Release für Freunde & GitHub |
+| `release.bat` *(nur Ammar, `main`)* | Windows-Release + Smoke-Tests (~4,5 s) + signiertes Freunde-Paket + Linux-Server & NAS-Deploy + GitHub-Push (`--volle-tests`, `--ohne-push`, `--kein-bau`, `--hilfe`). Mit `--version vX.Y.Z` zusätzlich öffentlicher `Milly_Setup.exe` (ohne private Server-Adresse, geprüft), Git-Tag & GitHub-Release (startet Docker-Bau) | Vor Release für Freunde & GitHub (öffentliche Version: Patch = nur Fixes, Minor = neue Inhalte/Protokoll-Wechsel) |
 
 ---
 
