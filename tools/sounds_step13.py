@@ -224,8 +224,8 @@ def baue_menue_musik(ffmpeg):
     spitze = float(np.max(np.abs(loop)))
     if spitze > 0.97:
         loop *= 0.97 / spitze
-    schreibe_ogg(ZIEL / "musik_menue.ogg", loop, ffmpeg, qualitaet=3)
-    print(f"musik_menue.ogg: {bericht}, Verstärkung {20.0 * np.log10(faktor):+.2f} dB, Spitze {min(spitze, 0.97):.2f}")
+    schreibe_ogg(ZIEL / "music_menu.ogg", loop, ffmpeg, qualitaet=3)
+    print(f"music_menu.ogg: {bericht}, Verstärkung {20.0 * np.log10(faktor):+.2f} dB, Spitze {min(spitze, 0.97):.2f}")
 
 
 def main():
@@ -264,14 +264,14 @@ def main():
     wind[:, 0] *= boee_l
     wind[:, 1] *= boee_r
     wind_loop = normiere_rms(nahtloser_loop(wind, 14.0, blende_sek=2.5, start_sek=0.0), ziel_db=-24.0, max_spitze=0.55)
-    schreibe_ogg(ZIEL / "umgebung_wind.ogg", wind_loop, ffmpeg, qualitaet=4)
-    erzeugt.append("umgebung_wind.ogg")
+    schreibe_ogg(ZIEL / "ambience_wind.ogg", wind_loop, ffmpeg, qualitaet=4)
+    erzeugt.append("ambience_wind.ogg")
 
     fabrik = lies_ffmpeg(ROH / "umgebung_fabrik.ogg", ffmpeg, 2)
     fabrik = fft_filter(fabrik, hochpass_hz=32.0, tiefpass_hz=1750.0)
     fabrik_loop = normiere_rms(nahtloser_loop(fabrik, 14.0, blende_sek=2.5, start_sek=10.0), ziel_db=-24.0, max_spitze=0.65)
-    schreibe_ogg(ZIEL / "umgebung_industrie.ogg", fabrik_loop, ffmpeg, qualitaet=4)
-    erzeugt.append("umgebung_industrie.ogg")
+    schreibe_ogg(ZIEL / "ambience_industrial.ogg", fabrik_loop, ffmpeg, qualitaet=4)
+    erzeugt.append("ambience_industrial.ogg")
 
     amb1 = lies_ffmpeg(ROH / "sfx_loops" / "ambient_01.ogg", ffmpeg, 2)
     amb3 = lies_ffmpeg(ROH / "sfx_loops" / "ambient_03.ogg", ffmpeg, 2)
@@ -281,12 +281,12 @@ def main():
     a3 = np.tile(amb3, (int(np.ceil(n_h / len(amb3))) + 1, 1))[:n_h]
     halle = fft_filter(0.62 * a1 + 0.38 * a3, hochpass_hz=30.0, tiefpass_hz=1100.0)
     halle_loop = normiere_rms(nahtloser_loop(halle, 12.0, blende_sek=2.2, start_sek=0.2), ziel_db=-24.0, max_spitze=0.65)
-    schreibe_ogg(ZIEL / "umgebung_halle.ogg", halle_loop, ffmpeg, qualitaet=4)
-    erzeugt.append("umgebung_halle.ogg")
+    schreibe_ogg(ZIEL / "ambience_hall.ogg", halle_loop, ffmpeg, qualitaet=4)
+    erzeugt.append("ambience_hall.ogg")
 
     # 2. Menü- & Werkbank-Musik (Ammars Wahl: „Pondering the Cosmos“ von Ruskerdax, CC0)
     baue_menue_musik(ffmpeg)
-    erzeugt.append("musik_menue.ogg")
+    erzeugt.append("music_menu.ogg")
 
     # 3. Musikalische Akzente (im Stil von „Pondering the Cosmos“ im Code erzeugt)
     def stereo_hall(x, decays=((0.031, 0.32), (0.047, -0.26), (0.073, 0.22), (0.111, 0.16), (0.163, -0.11))):
@@ -336,8 +336,8 @@ def main():
     glanz[m_g] = (0.65 * np.sin(2.0 * np.pi * 880.0 * t_g[m_g]) + 0.35 * np.sin(2.0 * np.pi * 1174.66 * t_g[m_g])) * np.exp(-t_g[m_g] * 4.2) * np.minimum(1.0, t_g[m_g] / 0.015)
     welle[:, 0] += 0.10 * glanz
     welle[:, 1] += 0.09 * np.roll(glanz, int(0.012 * RATE))
-    schreibe_ogg(ZIEL / "akzent_welle.ogg", normiere_rms(stereo_hall(welle), ziel_db=-16.0, max_spitze=0.88), ffmpeg, qualitaet=4)
-    erzeugt.append("akzent_welle.ogg")
+    schreibe_ogg(ZIEL / "accent_wave.ogg", normiere_rms(stereo_hall(welle), ziel_db=-16.0, max_spitze=0.88), ffmpeg, qualitaet=4)
+    erzeugt.append("accent_wave.ogg")
 
     # Runde vorbei: dunkler Sub-Drop + tiefer, atmosphärischer Analog-Pad-Ausklang
     n_e = int(3.6 * RATE)
@@ -352,17 +352,17 @@ def main():
     off_e = int(0.60 * RATE)
     ende[off_e : off_e + len(e2)] += 0.62 * e2[: n_e - off_e]
     ende = fft_filter(stereo_hall(ende), hochpass_hz=28.0, tiefpass_hz=1900.0)
-    schreibe_ogg(ZIEL / "akzent_ende.ogg", normiere_rms(ende, ziel_db=-16.5, max_spitze=0.86), ffmpeg, qualitaet=4)
-    erzeugt.append("akzent_ende.ogg")
+    schreibe_ogg(ZIEL / "accent_end.ogg", normiere_rms(ende, ziel_db=-16.5, max_spitze=0.86), ffmpeg, qualitaet=4)
+    erzeugt.append("accent_end.ogg")
 
     # 4. Gegner-Funk (Kontakt & Granate) aus CC0-Radio-Static
     static_mono = lies_ffmpeg(ROH / "funk_static.mp3", ffmpeg, 1)[:, 0]
     for i in range(1, 4):
-        fn = f"gegner_funk_kontakt_{i}.wav"
+        fn = f"enemy_radio_contact_{i}.wav"
         schreibe_wav(ZIEL / fn, funk_squelch(static_mono, 100 + i * 17, doppel_piep=False))
         erzeugt.append(fn)
     for i in range(1, 3):
-        fn = f"gegner_funk_granate_{i}.wav"
+        fn = f"enemy_radio_grenade_{i}.wav"
         schreibe_wav(ZIEL / fn, funk_squelch(static_mono, 200 + i * 29, doppel_piep=True))
         erzeugt.append(fn)
 
@@ -384,7 +384,7 @@ def main():
         mix = fft_filter(mix[:, None], hochpass_hz=260.0, tiefpass_hz=5500.0)
         fo = min(int(0.04 * RATE), n)
         mix[-fo:] *= np.linspace(1.0, 0.0, fo)[:, None]
-        fn = f"gegner_ausruestung_{idx}.wav"
+        fn = f"enemy_equipment_{idx}.wav"
         schreibe_wav(ZIEL / fn, normiere_rms(mix, ziel_db=-20.0, max_spitze=0.75))
         erzeugt.append(fn)
 
@@ -405,7 +405,7 @@ def main():
         fo = min(int(0.04 * RATE), len(g))
         g[:fi] *= np.linspace(0.0, 1.0, fi)[:, None]
         g[-fo:] *= np.linspace(1.0, 0.0, fo)[:, None]
-        fn = f"gegner_schmerz_{idx}.wav"
+        fn = f"enemy_pain_{idx}.wav"
         schreibe_wav(ZIEL / fn, normiere_rms(g, ziel_db=-16.0, max_spitze=0.85))
         erzeugt.append(fn)
 

@@ -1077,7 +1077,7 @@ nr        = 16
 name      = "Milly"
 bedingung = "spielerlevel"
 anzahl    = 100
-datei     = "bild_milly.svg"
+datei     = "picture_milly.svg"
 rahmen    = "gold"
 
 [profil.bild_kampfbaer]
@@ -1086,7 +1086,7 @@ nr        = 17
 name      = "Kampfbär"
 bedingung = "kills"
 anzahl    = 10000
-datei     = "bild_kampfbaer.svg"
+datei     = "picture_combat_bear.svg"
 rahmen    = "gold"
 
 [profil.bild_kommandant]
@@ -1096,7 +1096,7 @@ name      = "Kommandant a. D."
 bedingung = "boss_sieg"
 gegner    = "vex"
 anzahl    = 10
-datei     = "bild_kommandant.svg"
+datei     = "picture_commander.svg"
 rahmen    = "gold"
 
 [profil.bild_blutmond]
@@ -1105,7 +1105,7 @@ nr        = 19
 name      = "Blutmond"
 bedingung = "hardcore_welle"
 anzahl    = 20
-datei     = "bild_blutmond.svg"
+datei     = "picture_blood_moon.svg"
 rahmen    = "gold"
 
 # --- Banner: muster = Tarnmuster aus attachments.toml (Slot kosmetik)

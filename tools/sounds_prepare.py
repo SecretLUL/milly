@@ -596,7 +596,7 @@ def bereite_dopamin_toene(ffmpeg):
         out *= np.exp(-t * 42.0)[:, None]
         blende(out, 0.0005, 0.022)
         out = normalisiere_lautheit(out, -12.0, 0.90)
-        schreibe_wav(ZIEL / f"hitmarker_panzer_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"hitmarker_armor_{i + 1}.wav", out)
 
     # 3. Kopfschuss-Treffer (2 Varianten): messerscharfer "Crunch + Helm-Dink"
     for i in range(2):
@@ -612,7 +612,7 @@ def bereite_dopamin_toene(ffmpeg):
         out += druckstoss(n, 230.0, 105.0, 45.0, 55.0, 0.28, 0.0)
         blende(out, 0.0005, 0.045)
         out = normalisiere_lautheit(out, -11.5, 0.90)
-        schreibe_wav(ZIEL / f"kopfschuss_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"headshot_{i + 1}.wav", out)
 
     # 4. Normaler Kill (2 Varianten): FETTER WUMMS – gesättigter Kanonen-/Sub-Kick + separater klarer Snap & Glanz
     for i in range(2):
@@ -694,7 +694,7 @@ def bereite_dopamin_toene(ffmpeg):
         sp = float(np.abs(out).max())
         if sp > 1e-6:
             out *= 0.96 / sp
-        schreibe_wav(ZIEL / f"kopfschuss_kill_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"headshot_kill_{i + 1}.wav", out)
 
     # 6. Serien-Stinger (wird im Spiel je Stufe um einen Ganzton höher abgespielt)
     n = int(0.48 * ZIEL_RATE)
@@ -724,7 +724,7 @@ def bereite_dopamin_toene(ffmpeg):
     out += 0.34 * stinger
     blende(out, 0.001, 0.11)
     out = normalisiere_lautheit(out, -12.0, 0.88)
-    schreibe_wav(ZIEL / "serie.wav", out)
+    schreibe_wav(ZIEL / "streak.wav", out)
 
     # 7. Medaille: edler Münz-/Abzeichen-Akzent + kristalliner Glanz
     n = int(0.42 * ZIEL_RATE)
@@ -739,7 +739,7 @@ def bereite_dopamin_toene(ffmpeg):
     out[int(0.005 * ZIEL_RATE):, 1] += 0.22 * gl[: n - int(0.005 * ZIEL_RATE)]
     blende(out, 0.001, 0.10)
     out = normalisiere_lautheit(out, -13.0, 0.86)
-    schreibe_wav(ZIEL / "medaille.wav", out)
+    schreibe_wav(ZIEL / "medal.wav", out)
 
     # 8. Levelaufstieg-Fanfare: wuchtiger Auftakt + warme 4-Ton-Fanfare (D4 -> F#4 -> A4 -> D5)
     n = int(1.18 * ZIEL_RATE)
@@ -758,7 +758,7 @@ def bereite_dopamin_toene(ffmpeg):
     out += 0.42 * mel
     blende(out, 0.002, 0.28)
     out = normalisiere_lautheit(out, -12.0, 0.88)
-    schreibe_wav(ZIEL / "level_aufstieg.wav", out)
+    schreibe_wav(ZIEL / "level_up.wav", out)
 
     # 9. Herzschlag: organischer, dumpfer Doppel-Brustschlag ("lub-dub")
     n = int(0.52 * ZIEL_RATE)
@@ -773,7 +773,7 @@ def bereite_dopamin_toene(ffmpeg):
     out = bandpass(out, ZIEL_RATE, 24.0, 220.0)
     blende(out, 0.004, 0.08)
     out = normalisiere_lautheit(out, -11.0, 0.90)
-    schreibe_wav(ZIEL / "herzschlag.wav", out)
+    schreibe_wav(ZIEL / "heartbeat.wav", out)
 
 
 def bereite_neue_weltklaenge(ffmpeg):
@@ -798,7 +798,7 @@ def bereite_neue_weltklaenge(ffmpeg):
         out *= np.exp(-np.arange(n) / ZIEL_RATE * 22.0)[:, None]
         blende(out, 0.0005, 0.04)
         out = normalisiere_lautheit(out, -16.0, 0.82)
-        schreibe_wav(ZIEL / f"huelse_messing_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"casing_brass_{i + 1}.wav", out)
 
     for i in range(2):
         n = int(0.22 * ZIEL_RATE)
@@ -810,7 +810,7 @@ def bereite_neue_weltklaenge(ffmpeg):
         out *= np.exp(-np.arange(n) / ZIEL_RATE * 18.0)[:, None]
         blende(out, 0.001, 0.04)
         out = normalisiere_lautheit(out, -16.5, 0.80)
-        schreibe_wav(ZIEL / f"huelse_schrot_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"casing_buckshot_{i + 1}.wav", out)
 
     # 2. Einschläge Metall (3) und Holz (3)
     for i in range(3):
@@ -822,7 +822,7 @@ def bereite_neue_weltklaenge(ffmpeg):
         lege_auf(out, hochpass(tonhoehe(mm, 1.35), ZIEL_RATE, 900.0), 0.002, 0.70)
         blende(out, 0.0008, 0.07)
         out = normalisiere_lautheit(out, -13.0, 0.88)
-        schreibe_wav(ZIEL / f"einschlag_metall_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"impact_metal_{i + 1}.wav", out)
 
         n = int(0.28 * ZIEL_RATE)
         out = np.zeros((n, 1))
@@ -832,7 +832,7 @@ def bereite_neue_weltklaenge(ffmpeg):
         lege_auf(out, hochpass(tonhoehe(wp, 1.25), ZIEL_RATE, 500.0), 0.006, 0.65)
         blende(out, 0.0008, 0.06)
         out = normalisiere_lautheit(out, -13.5, 0.88)
-        schreibe_wav(ZIEL / f"einschlag_holz_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"impact_wood_{i + 1}.wav", out)
 
     # 3. Querschläger (3 Varianten): metallisches Abprall-Zing mit fallendem Frequenz-Sweep
     for i, (f0, f1) in enumerate([(3400.0, 880.0), (2850.0, 720.0), (3900.0, 1050.0)]):
@@ -849,7 +849,7 @@ def bereite_neue_weltklaenge(ffmpeg):
         out = hochpass(out, ZIEL_RATE, 450.0)
         blende(out, 0.001, 0.08)
         out = normalisiere_lautheit(out, -13.5, 0.86)
-        schreibe_wav(ZIEL / f"querschlaeger_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"ricochet_{i + 1}.wav", out)
 
     # 4. Zischen von Kugeln knapp vorbei (3 Varianten): Überschall-Peitsche + Doppler-Zisch
     for i in range(3):
@@ -868,7 +868,7 @@ def bereite_neue_weltklaenge(ffmpeg):
         out = 1.65 * crack + 0.72 * zisch_hoch + 0.58 * zisch_tief + doppler
         blende(out, 0.0005, 0.04)
         out = normalisiere_lautheit(out, -11.5, 0.90)
-        schreibe_wav(ZIEL / f"kugel_zisch_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"bullet_whizz_{i + 1}.wav", out)
 
     # 5. Fallende Körper (3 Varianten): schwerer, realistischer Aufprall + Ausrüstungs-Dumpf
     for i in range(3):
@@ -883,7 +883,7 @@ def bereite_neue_weltklaenge(ffmpeg):
         out += druckstoss(n, 78.0, 38.0, 28.0, 18.0, 0.35, 0.0)[:, :1]
         blende(out, 0.002, 0.10)
         out = normalisiere_lautheit(out, -14.0, 0.85)
-        schreibe_wav(ZIEL / f"koerper_fall_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"body_fall_{i + 1}.wav", out)
 
     # 6. Fallende Waffen (2 Varianten): metallisches Klappern mit Nachpraller
     for i in range(2):
@@ -898,7 +898,7 @@ def bereite_neue_weltklaenge(ffmpeg):
         lege_auf(out, b1, 0.125, 0.35)
         blende(out, 0.001, 0.09)
         out = normalisiere_lautheit(out, -15.0, 0.84)
-        schreibe_wav(ZIEL / f"waffe_fall_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"weapon_drop_{i + 1}.wav", out)
 
     # 7. Stoffrascheln beim Sprinten (3 Varianten)
     for i in range(3):
@@ -910,7 +910,7 @@ def bereite_neue_weltklaenge(ffmpeg):
         lege_auf(out, cb, 0.025, 0.35)
         blende(out, 0.012, 0.07)
         out = normalisiere_lautheit(out, -20.0, 0.60)
-        schreibe_wav(ZIEL / f"stoff_sprint_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"cloth_sprint_{i + 1}.wav", out)
 
     # 8. Rutschen (2 Varianten): Knie-Aufprall + Stoff + Schleif-Rauschen über Asphalt/Beton
     for i in range(2):
@@ -930,7 +930,7 @@ def bereite_neue_weltklaenge(ffmpeg):
         out += huelle[:, None] * (0.40 * grit_h + 0.35 * grit_t)
         blende(out, 0.005, 0.16)
         out = normalisiere_lautheit(out, -14.0, 0.84)
-        schreibe_wav(ZIEL / f"rutschen_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"slide_{i + 1}.wav", out)
 
     # 9. Menü-Klicks (Klick & Überfahren)
     n = int(0.042 * ZIEL_RATE)
@@ -940,7 +940,7 @@ def bereite_neue_weltklaenge(ffmpeg):
     out *= np.exp(-np.arange(n) / ZIEL_RATE * 110.0)[:, None]
     blende(out, 0.0005, 0.012)
     out = normalisiere_lautheit(out, -17.0, 0.72)
-    schreibe_wav(ZIEL / "menue_klick.wav", out)
+    schreibe_wav(ZIEL / "menu_click.wav", out)
 
     n = int(0.024 * ZIEL_RATE)
     out = np.zeros((n, 2))
@@ -949,7 +949,7 @@ def bereite_neue_weltklaenge(ffmpeg):
     out *= np.exp(-np.arange(n) / ZIEL_RATE * 180.0)[:, None]
     blende(out, 0.0005, 0.008)
     out = normalisiere_lautheit(out, -23.0, 0.45)
-    schreibe_wav(ZIEL / "menue_hover.wav", out)
+    schreibe_wav(ZIEL / "menu_hover.wav", out)
 
     # 10. Magazin knapp (2 Varianten): feines metallisches Feder-/Auswurf-Klick beim Schuss
     for i in range(2):
@@ -962,7 +962,7 @@ def bereite_neue_weltklaenge(ffmpeg):
         out *= np.exp(-np.arange(n) / ZIEL_RATE * 46.0)[:, None]
         blende(out, 0.0005, 0.02)
         out = normalisiere_lautheit(out, -14.0, 0.85)
-        schreibe_wav(ZIEL / f"magazin_knapp_{i + 1}.wav", out)
+        schreibe_wav(ZIEL / f"magazine_low_{i + 1}.wav", out)
 
     # 11. Durchladen (Spannhebel/Schlitten zurück & vor)
     n = int(0.16 * ZIEL_RATE)
@@ -973,7 +973,7 @@ def bereite_neue_weltklaenge(ffmpeg):
     lege_auf(out, dl_schl[: int(0.08 * ZIEL_RATE)], 0.008, 0.35)
     blende(out, 0.001, 0.04)
     out = normalisiere_lautheit(out, -13.0, 0.86)
-    schreibe_wav(ZIEL / "durchladen_1.wav", out)
+    schreibe_wav(ZIEL / "rack_1.wav", out)
 
     n = int(0.15 * ZIEL_RATE)
     out = np.zeros((n, 2))
@@ -983,10 +983,10 @@ def bereite_neue_weltklaenge(ffmpeg):
     lege_auf(out, dl_rast, 0.012, 0.60)
     blende(out, 0.001, 0.035)
     out = normalisiere_lautheit(out, -12.5, 0.88)
-    schreibe_wav(ZIEL / "durchladen_2.wav", out)
+    schreibe_wav(ZIEL / "rack_2.wav", out)
 
     # 12. Atmen (Sniper Atem anhalten / Ausatmen)
-    for name, dauer_s, f_lo, f_hi in [("atem_ein.wav", 0.36, 480.0, 2100.0), ("atem_aus.wav", 0.52, 320.0, 1450.0)]:
+    for name, dauer_s, f_lo, f_hi in [("breath_in.wav", 0.36, 480.0, 2100.0), ("breath_out.wav", 0.52, 320.0, 1450.0)]:
         n = int(dauer_s * ZIEL_RATE)
         t = np.arange(n) / ZIEL_RATE
         r = rng.standard_normal((n, 2))
@@ -1047,10 +1047,10 @@ def main():
         return 0
 
     print("1. Alt-Referenzen für die Klangprobe (Alt vs. Neu):")
-    bereite_alt_referenz(WAFFEN / "AR-15" / "D_32P.wav", "alt_schuss.wav", 0.85, False, 0.95)
-    bereite_alt_referenz(WAFFEN / "Carl Gustav M45" / "G_31P.wav", "alt_schuss_mp.wav", 0.70, False, 0.90)
-    bereite_alt_referenz(WAFFEN / "Model 12" / "K_22P.wav", "alt_schuss_schrot.wav", 1.10, False, 0.95)
-    bereite_alt_referenz(WAFFEN / "Walther PPQ" / "X_39P.wav", "alt_schuss_pistole.wav", 0.60, False, 0.90)
+    bereite_alt_referenz(WAFFEN / "AR-15" / "D_32P.wav", "alt_shot.wav", 0.85, False, 0.95)
+    bereite_alt_referenz(WAFFEN / "Carl Gustav M45" / "G_31P.wav", "alt_shot_smg.wav", 0.70, False, 0.90)
+    bereite_alt_referenz(WAFFEN / "Model 12" / "K_22P.wav", "alt_shot_buckshot.wav", 1.10, False, 0.95)
+    bereite_alt_referenz(WAFFEN / "Walther PPQ" / "X_39P.wav", "alt_shot_pistol.wav", 0.60, False, 0.90)
 
     print("2. Geschichtete Schüsse (M5c):")
     # M4A1 (AR-15 nah + mittel + Verschluss + 5.56-Druck)
@@ -1102,36 +1102,36 @@ def main():
     bereite_neue_weltklaenge(ffmpeg)
 
     print("4. Übrige Sounds kopieren:")
-    kopiere(NACHLADEN / "assaultriflereload1_0.wav", "nachladen.wav")
+    kopiere(NACHLADEN / "assaultriflereload1_0.wav", "reload.wav")
     for i in range(5):
-        kopiere(KENNEY / f"footstep_concrete_{i:03d}.ogg", f"schritt_{i + 1}.ogg")
-        kopiere(KENNEY / f"impactMining_{i:03d}.ogg", f"einschlag_{i + 1}.ogg")
-        kopiere(KENNEY / f"impactSoft_medium_{i:03d}.ogg", f"treffer_koerper_{i + 1}.ogg")
+        kopiere(KENNEY / f"footstep_concrete_{i:03d}.ogg", f"step_{i + 1}.ogg")
+        kopiere(KENNEY / f"impactMining_{i:03d}.ogg", f"impact_{i + 1}.ogg")
+        kopiere(KENNEY / f"impactSoft_medium_{i:03d}.ogg", f"hit_body_{i + 1}.ogg")
     for i in range(3):
-        kopiere(KENNEY / f"impactSoft_heavy_{i:03d}.ogg", f"landung_{i + 1}.ogg")
-        kopiere(KENNEY / f"impactPunch_heavy_{i:03d}.ogg", f"schaden_{i + 1}.ogg")
+        kopiere(KENNEY / f"impactSoft_heavy_{i:03d}.ogg", f"landing_{i + 1}.ogg")
+        kopiere(KENNEY / f"impactPunch_heavy_{i:03d}.ogg", f"damage_{i + 1}.ogg")
 
     kopiere(EXPLOSION_MECHANISCH / "mechanical_explosion.wav", "explosion_1.wav")
     bereite_mp3(EXPLOSION_DICK / "Chunky Explosion.mp3", "explosion_2.wav", ffmpeg, laenge=3.5, ausblenden=1.0)
-    kopiere(KENNEY_RPG / "metalLatch.ogg", "granate_stift.ogg")
+    kopiere(KENNEY_RPG / "metalLatch.ogg", "grenade_pin.ogg")
     for i in range(3):
-        kopiere(METALL / f"clink{i + 1}.wav", f"granate_abprall_{i + 1}.wav")
-    kopiere(KNALL / "bang_06.ogg", "blend_knall.ogg")
-    kopiere(KENNEY_RPG / "knifeSlice.ogg", "messer_treffer_1.ogg")
-    kopiere(KENNEY_RPG / "knifeSlice2.ogg", "messer_treffer_2.ogg")
-    kopiere(KENNEY_RPG / "cloth1.ogg", "aufheben.ogg")
-    kopiere(KENNEY_RPG / "metalLatch.ogg", "pumpe_zurueck.ogg")
-    kopiere(KENNEY_RPG / "metalClick.ogg", "pumpe_vor.ogg")
-    kopiere(KENNEY_RPG / "beltHandle1.ogg", "patrone.ogg")
-    kopiere(KENNEY_RPG / "handleSmallLeather.ogg", "waffe_ziehen.ogg")
-    kopiere(NACHLADEN / "gunreload1.wav", "nachladen_pistole.wav")
-    kopiere(METALL / "bing1.wav", "helm_treffer_1.wav")
-    kopiere(METALL / "bong1.wav", "helm_treffer_2.wav")
-    kopiere(HAUSHALT / "Velcro" / "Velcro_01.wav", "platte_klett.wav")
+        kopiere(METALL / f"clink{i + 1}.wav", f"grenade_bounce_{i + 1}.wav")
+    kopiere(KNALL / "bang_06.ogg", "flash_bang.ogg")
+    kopiere(KENNEY_RPG / "knifeSlice.ogg", "knife_hit_1.ogg")
+    kopiere(KENNEY_RPG / "knifeSlice2.ogg", "knife_hit_2.ogg")
+    kopiere(KENNEY_RPG / "cloth1.ogg", "revive.ogg")
+    kopiere(KENNEY_RPG / "metalLatch.ogg", "pump_back.ogg")
+    kopiere(KENNEY_RPG / "metalClick.ogg", "pump_forward.ogg")
+    kopiere(KENNEY_RPG / "beltHandle1.ogg", "round.ogg")
+    kopiere(KENNEY_RPG / "handleSmallLeather.ogg", "weapon_draw.ogg")
+    kopiere(NACHLADEN / "gunreload1.wav", "reload_pistol.wav")
+    kopiere(METALL / "bing1.wav", "helmet_hit_1.wav")
+    kopiere(METALL / "bong1.wav", "helmet_hit_2.wav")
+    kopiere(HAUSHALT / "Velcro" / "Velcro_01.wav", "plate_velcro.wav")
     for i in range(3):
-        kopiere(KENNEY / f"impactMetal_light_{i:03d}.ogg", f"metall_klang_{i + 1}.ogg")
+        kopiere(KENNEY / f"impactMetal_light_{i:03d}.ogg", f"metal_ring_{i + 1}.ogg")
     for i in range(2):
-        kopiere(KENNEY / f"impactPlate_heavy_{i:03d}.ogg", f"platte_bruch_{i + 1}.ogg")
+        kopiere(KENNEY / f"impactPlate_heavy_{i:03d}.ogg", f"plate_break_{i + 1}.ogg")
 
     groesse = sum(d.stat().st_size for d in ZIEL.iterdir())
     print(f"Fertig: {len(list(ZIEL.iterdir()))} Dateien, {groesse / 1024:.0f} KB in {ZIEL}")

@@ -252,7 +252,7 @@ def main():
             (segs2[3], 0.75, True,  "T2: Target ahead (Helm)"),
         ]
     for nr, (seg, pitch, helm, label) in enumerate(kontakt_liste, 1):
-        out = ZIEL / f"gegner_funk_kontakt_{nr}.wav"
+        out = ZIEL / f"enemy_radio_contact_{nr}.wav"
         wav = mache_funk_ruf(seg, static_mono, ffmpeg, pitch=pitch, helm=helm, seed=100 + nr * 13)
         schreibe_wav(out, wav)
         print(f"  -> {out.name:28s} ({len(wav)/RATE:.2f}s)  [{label}, formant={pitch:.2f}, helm={helm}]")
@@ -269,7 +269,7 @@ def main():
             (segs2[6], 0.84, False, "T2: Grenade out"),
         ]
     for nr, (seg, pitch, helm, label) in enumerate(granate_liste, 1):
-        out = ZIEL / f"gegner_funk_granate_{nr}.wav"
+        out = ZIEL / f"enemy_radio_grenade_{nr}.wav"
         wav = mache_funk_ruf(seg, static_mono, ffmpeg, pitch=pitch, helm=helm, seed=200 + nr * 17)
         schreibe_wav(out, wav)
         print(f"  -> {out.name:28s} ({len(wav)/RATE:.2f}s)  [{label}, formant={pitch:.2f}, helm={helm}]")
@@ -289,7 +289,7 @@ def main():
             (segs2[10], 0.88, False, "T2: Mmh (Stürmer)"),
         ]
     for nr, (seg, pitch, helm, label) in enumerate(schmerz_liste, 1):
-        out = ZIEL / f"gegner_schmerz_{nr}.wav"
+        out = ZIEL / f"enemy_pain_{nr}.wav"
         wav = mache_schmerz_laut(seg, ffmpeg, pitch=pitch, helm=helm)
         schreibe_wav(out, wav)
         print(f"  -> {out.name:28s} ({len(wav)/RATE:.2f}s)  [{label}, formant={pitch:.2f}, helm={helm}]")
@@ -317,7 +317,7 @@ def main():
                 (segs3[1], 0.74, True,  "T3: I'm taking effective fire (Helm)"),
             ]
     for nr, (seg, pitch, helm, label) in enumerate(kampf_liste, 1):
-        out = ZIEL / f"gegner_funk_kampf_{nr}.wav"
+        out = ZIEL / f"enemy_radio_combat_{nr}.wav"
         wav = mache_funk_ruf(seg, static_mono, ffmpeg, pitch=pitch, helm=helm, seed=300 + nr * 23)
         schreibe_wav(out, wav)
         print(f"  -> {out.name:28s} ({len(wav)/RATE:.2f}s)  [{label}, formant={pitch:.2f}, helm={helm}]")
@@ -326,10 +326,10 @@ def main():
     pause = np.zeros(int(0.42 * RATE), dtype=np.float64)
     teile = []
     for pf in (
-        [ZIEL / f"gegner_funk_kontakt_{i}.wav" for i in range(1, len(kontakt_liste) + 1)]
-        + [ZIEL / f"gegner_funk_granate_{i}.wav" for i in range(1, len(granate_liste) + 1)]
-        + [ZIEL / f"gegner_schmerz_{i}.wav" for i in range(1, len(schmerz_liste) + 1)]
-        + [ZIEL / f"gegner_funk_kampf_{i}.wav" for i in range(1, len(kampf_liste) + 1)]
+        [ZIEL / f"enemy_radio_contact_{i}.wav" for i in range(1, len(kontakt_liste) + 1)]
+        + [ZIEL / f"enemy_radio_grenade_{i}.wav" for i in range(1, len(granate_liste) + 1)]
+        + [ZIEL / f"enemy_pain_{i}.wav" for i in range(1, len(schmerz_liste) + 1)]
+        + [ZIEL / f"enemy_radio_combat_{i}.wav" for i in range(1, len(kampf_liste) + 1)]
     ):
         teile.append(lies_mono(pf, ffmpeg))
         teile.append(pause)

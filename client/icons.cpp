@@ -3,6 +3,7 @@
 #include "client/font.h"
 #include "client/style.h"
 
+#include <unordered_map>
 #include <imgui.h>
 #include <rlgl.h>
 
@@ -87,6 +88,22 @@ int Symbole::lade(const std::string& ordner) {
         if (e.is_regular_file() && e.path().extension() == ".svg") dateien.push_back(e.path());
     }
     std::sort(dateien.begin(), dateien.end());
+    // Die Dateien haben englische Namen; das Spiel verlangt die Symbole über seine Kennungen (z. B. "waffe_mp").
+    // ids.toml im selben Ordner ordnet zu: kennung = "dateiname". Ohne Eintrag gilt der Dateiname als Kennung.
+    std::unordered_map<std::string, std::string> kennungZuDatei;
+    {
+        std::ifstream zuordnung(std::filesystem::path(ordner) / "ids.toml");
+        std::string zeile;
+        while (std::getline(zuordnung, zeile)) {
+            const std::size_t gleich = zeile.find('=');
+            const std::size_t auf = zeile.find('"');
+            const std::size_t zu = zeile.rfind('"');
+            if (zeile.empty() || zeile[0] == '#' || gleich == std::string::npos || auf == std::string::npos || zu <= auf) continue;
+            std::string kennung = zeile.substr(0, gleich);
+            while (!kennung.empty() && (kennung.back() == ' ' || kennung.back() == '\t')) kennung.pop_back();
+            if (!kennung.empty()) kennungZuDatei[zeile.substr(auf + 1, zu - auf - 1)] = kennung;
+        }
+    }
     for (const std::filesystem::path& pfad : dateien) {
         std::ifstream datei(pfad, std::ios::binary);
         if (!datei) continue;
@@ -104,6 +121,7 @@ int Symbole::lade(const std::string& ordner) {
         }
         Eintrag* e = new Eintrag;
         e->name = pfad.stem().string(); // die Dateinamen der Symbole sind reines ASCII
+        if (const auto zu = kennungZuDatei.find(e->name); zu != kennungZuDatei.end()) e->name = zu->second;
         e->bild = bild;
         liste_.push_back(e);
         index_.emplace(e->name, e);

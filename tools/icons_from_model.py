@@ -25,7 +25,20 @@ from scipy import ndimage
 WURZEL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MILLY = os.path.join(WURZEL, "build", "release", "bin", "milly.exe")
 AUS = os.path.join(WURZEL, "output", "symbole_aus_modell")
-ZIEL = os.path.join(WURZEL, "assets", "symbole")
+ZIEL = os.path.join(WURZEL, "assets", "icons")
+
+
+def symbol_datei(kennung):
+    """Dateiname zur Symbol-Kennung laut assets/icons/ids.toml (ohne Eintrag: Kennung als Dateiname)."""
+    try:
+        with open(os.path.join(ZIEL, "ids.toml"), encoding="utf-8") as f:
+            for zeile in f:
+                teile = zeile.split("=", 1)
+                if len(teile) == 2 and teile[0].strip() == kennung:
+                    return teile[1].strip().strip('"') + ".svg"
+    except OSError:
+        pass
+    return kennung + ".svg"
 WAFFEN = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise",
           "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
 FARBE = "#20252c"
@@ -186,7 +199,7 @@ def zeichne(kennung, toleranz=2.0):
            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {breite:.2f} {HOEHE:.0f}" '
            f'width="{breite * 8:.0f}" height="{HOEHE * 8:.0f}">\n'
            f'<path fill="{FARBE}" fill-rule="evenodd" d="{" ".join(teile)}"/>\n</svg>\n')
-    with open(os.path.join(ZIEL, f"waffe_{kennung}.svg"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(ZIEL, symbol_datei(f"waffe_{kennung}")), "w", encoding="utf-8", newline="\n") as f:
         f.write(svg)
 
     # Kontrolle: das Symbol wieder ausmalen (gerade/ungerade wie im SVG) und mit der Maske vergleichen.

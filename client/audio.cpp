@@ -253,53 +253,53 @@ struct KlangPlan {
 
 const KlangPlan PLAENE[] = {
     /* Testton          */ {nullptr, 0, "", 4, 1.0f, 4.0f, KlangGruppe::Menue, false},
-    /* Schuss           */ {"schuss", 4, ".wav", 4, 0.56f, 6.0f, KlangGruppe::Effekte, false},
-    /* GegnerSchuss     */ {"gegner_schuss", 3, ".wav", 5, 0.88f, 14.0f, KlangGruppe::Effekte, true},
-    /* Nachladen        */ {"nachladen", 0, ".wav", 2, 0.55f, 4.0f, KlangGruppe::Effekte, false},
+    /* Schuss           */ {"shot", 4, ".wav", 4, 0.56f, 6.0f, KlangGruppe::Effekte, false},
+    /* GegnerSchuss     */ {"enemy_shot", 3, ".wav", 5, 0.88f, 14.0f, KlangGruppe::Effekte, true},
+    /* Nachladen        */ {"reload", 0, ".wav", 2, 0.55f, 4.0f, KlangGruppe::Effekte, false},
     /* LeerKlick        */ {nullptr, 0, "", 2, 0.50f, 4.0f, KlangGruppe::Effekte, false},
-    /* Schritt          */ {"schritt", 5, ".ogg", 2, 0.48f, 4.0f, KlangGruppe::Effekte, true},
-    /* Landung          */ {"landung", 3, ".ogg", 2, 0.65f, 4.0f, KlangGruppe::Effekte, false},
-    /* Einschlag        */ {"einschlag", 5, ".ogg", 2, 0.62f, 6.0f, KlangGruppe::Effekte, true},
-    /* TrefferKoerper   */ {"treffer_koerper", 5, ".ogg", 2, 0.72f, 6.0f, KlangGruppe::Effekte, true},
+    /* Schritt          */ {"step", 5, ".ogg", 2, 0.48f, 4.0f, KlangGruppe::Effekte, true},
+    /* Landung          */ {"landing", 3, ".ogg", 2, 0.65f, 4.0f, KlangGruppe::Effekte, false},
+    /* Einschlag        */ {"impact", 5, ".ogg", 2, 0.62f, 6.0f, KlangGruppe::Effekte, true},
+    /* TrefferKoerper   */ {"hit_body", 5, ".ogg", 2, 0.72f, 6.0f, KlangGruppe::Effekte, true},
     /* Hitmarker        */ {"hitmarker", 3, ".wav", 4, 0.68f, 4.0f, KlangGruppe::Treffer, false},
-    /* Kopfschuss       */ {"kopfschuss", 2, ".wav", 3, 0.78f, 4.0f, KlangGruppe::Treffer, false},
+    /* Kopfschuss       */ {"headshot", 2, ".wav", 3, 0.78f, 4.0f, KlangGruppe::Treffer, false},
     /* Kill             */ {"kill", 2, ".wav", 3, 0.98f, 4.0f, KlangGruppe::Treffer, false},
-    /* Schaden          */ {"schaden", 3, ".ogg", 2, 0.78f, 4.0f, KlangGruppe::Effekte, false},
+    /* Schaden          */ {"damage", 3, ".ogg", 2, 0.78f, 4.0f, KlangGruppe::Effekte, false},
     /* Tod              */ {nullptr, 0, "", 1, 0.60f, 4.0f, KlangGruppe::Menue, false},
     /* SchussGedaempft  */ {nullptr, 0, "", 4, 0.68f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchrotSchuss     */ {"schrot", 2, ".wav", 3, 0.74f, 6.0f, KlangGruppe::Effekte, true},
+    /* SchrotSchuss     */ {"buckshot", 2, ".wav", 3, 0.74f, 6.0f, KlangGruppe::Effekte, true},
     /* GranatAbschuss   */ {nullptr, 0, "", 2, 0.78f, 4.0f, KlangGruppe::Effekte, false},
     /* Explosion        */ {"explosion", 2, ".wav", 4, 0.92f, 20.0f, KlangGruppe::Effekte, true},
     /* Umschalten       */ {nullptr, 0, "", 3, 0.42f, 4.0f, KlangGruppe::Effekte, false},
-    /* MesserTreffer    */ {"messer_treffer", 2, ".ogg", 2, 0.85f, 4.0f, KlangGruppe::Effekte, false},
+    /* MesserTreffer    */ {"knife_hit", 2, ".ogg", 2, 0.85f, 4.0f, KlangGruppe::Effekte, false},
     /* Wurf             */ {nullptr, 0, "", 3, 0.48f, 4.0f, KlangGruppe::Effekte, true},
-    /* GranateStift     */ {"granate_stift", 0, ".ogg", 2, 0.75f, 4.0f, KlangGruppe::Effekte, false},
-    /* GranateAbprall   */ {"granate_abprall", 3, ".wav", 3, 0.58f, 6.0f, KlangGruppe::Effekte, true},
-    /* BlendKnall       */ {"blend_knall", 0, ".ogg", 2, 0.92f, 20.0f, KlangGruppe::Effekte, true},
+    /* GranateStift     */ {"grenade_pin", 0, ".ogg", 2, 0.75f, 4.0f, KlangGruppe::Effekte, false},
+    /* GranateAbprall   */ {"grenade_bounce", 3, ".wav", 3, 0.58f, 6.0f, KlangGruppe::Effekte, true},
+    /* BlendKnall       */ {"flash_bang", 0, ".ogg", 2, 0.92f, 20.0f, KlangGruppe::Effekte, true},
     /* Pfeifen          */ {nullptr, 0, "", 1, 0.35f, 4.0f, KlangGruppe::Menue, false},
     /* RauchZischen     */ {nullptr, 0, "", 3, 0.48f, 6.0f, KlangGruppe::Effekte, true},
-    /* PlatteKlett      */ {"platte_klett", 0, ".wav", 2, 0.68f, 4.0f, KlangGruppe::Effekte, false},
-    /* PlatteBruch      */ {"platte_bruch", 2, ".ogg", 2, 0.88f, 4.0f, KlangGruppe::Effekte, false},
-    /* HelmTreffer      */ {"helm_treffer", 2, ".wav", 3, 0.68f, 8.0f, KlangGruppe::Effekte, true},
-    /* MetallKlang      */ {"metall_klang", 3, ".ogg", 3, 0.35f, 4.0f, KlangGruppe::Effekte, true},
-    /* Aufheben         */ {"aufheben", 0, ".ogg", 2, 0.75f, 4.0f, KlangGruppe::Effekte, false},
+    /* PlatteKlett      */ {"plate_velcro", 0, ".wav", 2, 0.68f, 4.0f, KlangGruppe::Effekte, false},
+    /* PlatteBruch      */ {"plate_break", 2, ".ogg", 2, 0.88f, 4.0f, KlangGruppe::Effekte, false},
+    /* HelmTreffer      */ {"helmet_hit", 2, ".wav", 3, 0.68f, 8.0f, KlangGruppe::Effekte, true},
+    /* MetallKlang      */ {"metal_ring", 3, ".ogg", 3, 0.35f, 4.0f, KlangGruppe::Effekte, true},
+    /* Aufheben         */ {"revive", 0, ".ogg", 2, 0.75f, 4.0f, KlangGruppe::Effekte, false},
     /* WelleStart       */ {nullptr, 0, "", 1, 0.52f, 4.0f, KlangGruppe::Menue, false},
     /* WelleEnde        */ {nullptr, 0, "", 1, 0.52f, 4.0f, KlangGruppe::Menue, false},
     /* Entdeckt         */ {nullptr, 0, "", 2, 0.38f, 4.0f, KlangGruppe::Menue, false},
     // --- M4 ---
-    /* SchussMp         */ {"schuss_mp", 3, ".wav", 5, 0.52f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchussSchrot     */ {"schuss_schrot", 2, ".wav", 3, 0.76f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchussPistole    */ {"schuss_pistole", 3, ".wav", 4, 0.60f, 6.0f, KlangGruppe::Effekte, false},
+    /* SchussMp         */ {"shot_smg", 3, ".wav", 5, 0.52f, 6.0f, KlangGruppe::Effekte, false},
+    /* SchussSchrot     */ {"shot_buckshot", 2, ".wav", 3, 0.76f, 6.0f, KlangGruppe::Effekte, false},
+    /* SchussPistole    */ {"shot_pistol", 3, ".wav", 4, 0.60f, 6.0f, KlangGruppe::Effekte, false},
     /* MpGedaempft      */ {nullptr, 0, "", 5, 0.64f, 6.0f, KlangGruppe::Effekte, false},
     /* SchrotGedaempft  */ {nullptr, 0, "", 3, 0.78f, 6.0f, KlangGruppe::Effekte, false},
     /* PistoleGedaempft */ {nullptr, 0, "", 4, 0.56f, 6.0f, KlangGruppe::Effekte, false},
-    /* PumpeZurueck     */ {"pumpe_zurueck", 0, ".ogg", 2, 0.76f, 4.0f, KlangGruppe::Effekte, false},
-    /* PumpeVor         */ {"pumpe_vor", 0, ".ogg", 2, 0.76f, 4.0f, KlangGruppe::Effekte, false},
-    /* Patrone          */ {"patrone", 0, ".ogg", 3, 0.58f, 4.0f, KlangGruppe::Effekte, false},
-    /* WaffeZiehen      */ {"waffe_ziehen", 0, ".ogg", 2, 0.58f, 4.0f, KlangGruppe::Effekte, false},
-    /* NachladenPistole */ {"nachladen_pistole", 0, ".wav", 2, 0.54f, 4.0f, KlangGruppe::Effekte, false},
+    /* PumpeZurueck     */ {"pump_back", 0, ".ogg", 2, 0.76f, 4.0f, KlangGruppe::Effekte, false},
+    /* PumpeVor         */ {"pump_forward", 0, ".ogg", 2, 0.76f, 4.0f, KlangGruppe::Effekte, false},
+    /* Patrone          */ {"round", 0, ".ogg", 3, 0.58f, 4.0f, KlangGruppe::Effekte, false},
+    /* WaffeZiehen      */ {"weapon_draw", 0, ".ogg", 2, 0.58f, 4.0f, KlangGruppe::Effekte, false},
+    /* NachladenPistole */ {"reload_pistol", 0, ".wav", 2, 0.54f, 4.0f, KlangGruppe::Effekte, false},
     // --- Sniper-Einschub ---
-    /* SchussSniper     */ {"schuss_sniper", 2, ".wav", 3, 0.85f, 8.0f, KlangGruppe::Effekte, false},
+    /* SchussSniper     */ {"shot_sniper", 2, ".wav", 3, 0.85f, 8.0f, KlangGruppe::Effekte, false},
     /* SniperGedaempft  */ {nullptr, 0, "", 3, 0.82f, 8.0f, KlangGruppe::Effekte, false},
     // --- Neue Waffen (M249 LMG & M32 GL) ---
     /* SchussLmg        */ {nullptr, 0, "", 5, 0.64f, 8.0f, KlangGruppe::Effekte, false},
@@ -310,7 +310,7 @@ const KlangPlan PLAENE[] = {
     /* DmrGedaempft     */ {nullptr, 0, "", 4, 0.72f, 10.0f, KlangGruppe::Effekte, true},
     /* SchussVal        */ {nullptr, 0, "", 5, 0.62f, 5.0f, KlangGruppe::Effekte, false},
     // --- Neue Waffen (6er-Paket) ---
-    /* SchussDeagle     */ {"schuss_deagle", 3, ".wav", 4, 0.84f, 8.0f, KlangGruppe::Effekte, false},
+    /* SchussDeagle     */ {"shot_deagle", 3, ".wav", 4, 0.84f, 8.0f, KlangGruppe::Effekte, false},
     /* DeagleGedaempft  */ {nullptr, 0, "", 4, 0.62f, 6.0f, KlangGruppe::Effekte, false},
     /* SchussRevolver   */ {nullptr, 0, "", 4, 0.82f, 8.0f, KlangGruppe::Effekte, false},
     /* SchussAa12       */ {nullptr, 0, "", 4, 0.76f, 7.0f, KlangGruppe::Effekte, false},
@@ -321,38 +321,38 @@ const KlangPlan PLAENE[] = {
     /* VectorGedaempft  */ {nullptr, 0, "", 6, 0.60f, 6.0f, KlangGruppe::Effekte, false},
     /* SchussArmbrust   */ {nullptr, 0, "", 3, 0.58f, 4.0f, KlangGruppe::Effekte, false},
     // --- M5a / M5c (geschichtet aus echten Aufnahmen) ---
-    /* KopfschussKill   */ {"kopfschuss_kill", 2, ".wav", 3, 1.00f, 4.0f, KlangGruppe::Treffer, false},
-    /* Serie            */ {"serie", 0, ".wav", 2, 0.72f, 4.0f, KlangGruppe::Treffer, false},
-    /* Medaille         */ {"medaille", 0, ".wav", 4, 0.66f, 4.0f, KlangGruppe::Treffer, false},
-    /* Herzschlag       */ {"herzschlag", 0, ".wav", 2, 0.82f, 4.0f, KlangGruppe::Menue, false},
+    /* KopfschussKill   */ {"headshot_kill", 2, ".wav", 3, 1.00f, 4.0f, KlangGruppe::Treffer, false},
+    /* Serie            */ {"streak", 0, ".wav", 2, 0.72f, 4.0f, KlangGruppe::Treffer, false},
+    /* Medaille         */ {"medal", 0, ".wav", 4, 0.66f, 4.0f, KlangGruppe::Treffer, false},
+    /* Herzschlag       */ {"heartbeat", 0, ".wav", 2, 0.82f, 4.0f, KlangGruppe::Menue, false},
     // --- M5c, Schritt 12: neue Klänge ---
-    /* HitmarkerPanzer  */ {"hitmarker_panzer", 2, ".wav", 4, 0.74f, 4.0f, KlangGruppe::Treffer, false},
-    /* LevelAufstieg    */ {"level_aufstieg", 0, ".wav", 2, 0.74f, 4.0f, KlangGruppe::Menue, false},
-    /* MagazinKnapp     */ {"magazin_knapp", 2, ".wav", 3, 0.60f, 4.0f, KlangGruppe::Effekte, false},
-    /* HuelseMessing    */ {"huelse_messing", 3, ".wav", 4, 0.50f, 4.0f, KlangGruppe::Effekte, false},
-    /* HuelseSchrot     */ {"huelse_schrot", 2, ".wav", 3, 0.55f, 4.0f, KlangGruppe::Effekte, false},
-    /* EinschlagMetall  */ {"einschlag_metall", 3, ".wav", 3, 0.68f, 7.0f, KlangGruppe::Effekte, true},
-    /* EinschlagHolz    */ {"einschlag_holz", 3, ".wav", 3, 0.65f, 6.0f, KlangGruppe::Effekte, true},
-    /* Querschlaeger    */ {"querschlaeger", 3, ".wav", 2, 0.56f, 9.0f, KlangGruppe::Effekte, true},
-    /* KugelZisch       */ {"kugel_zisch", 3, ".wav", 3, 0.74f, 3.0f, KlangGruppe::Effekte, false},
-    /* KoerperFall      */ {"koerper_fall", 3, ".wav", 3, 0.68f, 7.0f, KlangGruppe::Effekte, true},
-    /* WaffeFall        */ {"waffe_fall", 2, ".wav", 3, 0.58f, 6.0f, KlangGruppe::Effekte, true},
-    /* StoffSprint      */ {"stoff_sprint", 3, ".wav", 2, 0.34f, 4.0f, KlangGruppe::Effekte, false},
-    /* Rutschen         */ {"rutschen", 2, ".wav", 2, 0.68f, 4.0f, KlangGruppe::Effekte, false},
-    /* MenueKlick       */ {"menue_klick", 0, ".wav", 3, 0.52f, 4.0f, KlangGruppe::Menue, false},
-    /* MenueHover       */ {"menue_hover", 0, ".wav", 2, 0.30f, 4.0f, KlangGruppe::Menue, false},
-    /* DurchladenZurueck*/ {"durchladen_1", 0, ".wav", 2, 0.72f, 4.0f, KlangGruppe::Effekte, false},
-    /* DurchladenVor    */ {"durchladen_2", 0, ".wav", 2, 0.74f, 4.0f, KlangGruppe::Effekte, false},
-    /* AtemEin          */ {"atem_ein", 0, ".wav", 1, 0.55f, 4.0f, KlangGruppe::Effekte, false},
-    /* AtemAus          */ {"atem_aus", 0, ".wav", 1, 0.65f, 4.0f, KlangGruppe::Effekte, false},
+    /* HitmarkerPanzer  */ {"hitmarker_armor", 2, ".wav", 4, 0.74f, 4.0f, KlangGruppe::Treffer, false},
+    /* LevelAufstieg    */ {"level_up", 0, ".wav", 2, 0.74f, 4.0f, KlangGruppe::Menue, false},
+    /* MagazinKnapp     */ {"magazine_low", 2, ".wav", 3, 0.60f, 4.0f, KlangGruppe::Effekte, false},
+    /* HuelseMessing    */ {"casing_brass", 3, ".wav", 4, 0.50f, 4.0f, KlangGruppe::Effekte, false},
+    /* HuelseSchrot     */ {"casing_buckshot", 2, ".wav", 3, 0.55f, 4.0f, KlangGruppe::Effekte, false},
+    /* EinschlagMetall  */ {"impact_metal", 3, ".wav", 3, 0.68f, 7.0f, KlangGruppe::Effekte, true},
+    /* EinschlagHolz    */ {"impact_wood", 3, ".wav", 3, 0.65f, 6.0f, KlangGruppe::Effekte, true},
+    /* Querschlaeger    */ {"ricochet", 3, ".wav", 2, 0.56f, 9.0f, KlangGruppe::Effekte, true},
+    /* KugelZisch       */ {"bullet_whizz", 3, ".wav", 3, 0.74f, 3.0f, KlangGruppe::Effekte, false},
+    /* KoerperFall      */ {"body_fall", 3, ".wav", 3, 0.68f, 7.0f, KlangGruppe::Effekte, true},
+    /* WaffeFall        */ {"weapon_drop", 2, ".wav", 3, 0.58f, 6.0f, KlangGruppe::Effekte, true},
+    /* StoffSprint      */ {"cloth_sprint", 3, ".wav", 2, 0.34f, 4.0f, KlangGruppe::Effekte, false},
+    /* Rutschen         */ {"slide", 2, ".wav", 2, 0.68f, 4.0f, KlangGruppe::Effekte, false},
+    /* MenueKlick       */ {"menu_click", 0, ".wav", 3, 0.52f, 4.0f, KlangGruppe::Menue, false},
+    /* MenueHover       */ {"menu_hover", 0, ".wav", 2, 0.30f, 4.0f, KlangGruppe::Menue, false},
+    /* DurchladenZurueck*/ {"rack_1", 0, ".wav", 2, 0.72f, 4.0f, KlangGruppe::Effekte, false},
+    /* DurchladenVor    */ {"rack_2", 0, ".wav", 2, 0.74f, 4.0f, KlangGruppe::Effekte, false},
+    /* AtemEin          */ {"breath_in", 0, ".wav", 1, 0.55f, 4.0f, KlangGruppe::Effekte, false},
+    /* AtemAus          */ {"breath_out", 0, ".wav", 1, 0.65f, 4.0f, KlangGruppe::Effekte, false},
     // --- M5c, Schritt 13: musikalische Akzente & Gegner-Funk/Ausrüstung ---
-    /* AkzentWelle      */ {"akzent_welle", 0, ".ogg", 1, 0.82f, 4.0f, KlangGruppe::Musik, false},
-    /* AkzentEnde       */ {"akzent_ende", 0, ".ogg", 1, 0.86f, 4.0f, KlangGruppe::Musik, false},
-    /* GegnerFunkKontakt*/ {"gegner_funk_kontakt", 7, ".wav", 2, 0.80f, 12.0f, KlangGruppe::Effekte, true},
-    /* GegnerFunkGranate*/ {"gegner_funk_granate", 5, ".wav", 2, 0.92f, 15.0f, KlangGruppe::Effekte, true},
-    /* GegnerFunkKampf  */ {"gegner_funk_kampf", 10, ".wav", 2, 0.78f, 12.0f, KlangGruppe::Effekte, true},
-    /* GegnerAusruestung*/ {"gegner_ausruestung", 3, ".wav", 3, 0.36f, 5.5f, KlangGruppe::Effekte, true},
-    /* GegnerSchmerz    */ {"gegner_schmerz", 8, ".wav", 3, 0.66f, 10.0f, KlangGruppe::Effekte, true},
+    /* AkzentWelle      */ {"accent_wave", 0, ".ogg", 1, 0.82f, 4.0f, KlangGruppe::Musik, false},
+    /* AkzentEnde       */ {"accent_end", 0, ".ogg", 1, 0.86f, 4.0f, KlangGruppe::Musik, false},
+    /* GegnerFunkKontakt*/ {"enemy_radio_contact", 7, ".wav", 2, 0.80f, 12.0f, KlangGruppe::Effekte, true},
+    /* GegnerFunkGranate*/ {"enemy_radio_grenade", 5, ".wav", 2, 0.92f, 15.0f, KlangGruppe::Effekte, true},
+    /* GegnerFunkKampf  */ {"enemy_radio_combat", 10, ".wav", 2, 0.78f, 12.0f, KlangGruppe::Effekte, true},
+    /* GegnerAusruestung*/ {"enemy_equipment", 3, ".wav", 3, 0.36f, 5.5f, KlangGruppe::Effekte, true},
+    /* GegnerSchmerz    */ {"enemy_pain", 8, ".wav", 3, 0.66f, 10.0f, KlangGruppe::Effekte, true},
     /* BomberSchrei     */ {nullptr, 0, "", 3, 0.96f, 18.0f, KlangGruppe::Effekte, true},
     /* BomberRuf        */ {nullptr, 0, "", 3, 0.96f, 18.0f, KlangGruppe::Effekte, true},
     /* BomberPiep       */ {nullptr, 0, "", 3, 0.92f, 14.0f, KlangGruppe::Effekte, false},
@@ -366,10 +366,10 @@ const KlangPlan PLAENE[] = {
     /* WellenCountdown  */ {nullptr, 0, "", 2, 0.62f, 4.0f, KlangGruppe::Menue, false},
     /* WellenCountdownDr*/ {nullptr, 0, "", 2, 0.72f, 4.0f, KlangGruppe::Menue, false},
     // --- Alt-Referenzen für die Klangprobe (Alt vs. Neu) ---
-    /* AltSchuss        */ {"alt_schuss", 0, ".wav", 2, 0.55f, 6.0f, KlangGruppe::Effekte, false},
-    /* AltSchussMp      */ {"alt_schuss_mp", 0, ".wav", 2, 0.50f, 6.0f, KlangGruppe::Effekte, false},
-    /* AltSchussSchrot  */ {"alt_schuss_schrot", 0, ".wav", 2, 0.75f, 6.0f, KlangGruppe::Effekte, false},
-    /* AltSchussPistole */ {"alt_schuss_pistole", 0, ".wav", 2, 0.55f, 6.0f, KlangGruppe::Effekte, false},
+    /* AltSchuss        */ {"alt_shot", 0, ".wav", 2, 0.55f, 6.0f, KlangGruppe::Effekte, false},
+    /* AltSchussMp      */ {"alt_shot_smg", 0, ".wav", 2, 0.50f, 6.0f, KlangGruppe::Effekte, false},
+    /* AltSchussSchrot  */ {"alt_shot_buckshot", 0, ".wav", 2, 0.75f, 6.0f, KlangGruppe::Effekte, false},
+    /* AltSchussPistole */ {"alt_shot_pistol", 0, ".wav", 2, 0.55f, 6.0f, KlangGruppe::Effekte, false},
     /* AltHitmarker     */ {nullptr, 0, "", 2, 0.55f, 4.0f, KlangGruppe::Treffer, false},
     /* AltKopfschuss    */ {nullptr, 0, "", 2, 0.60f, 4.0f, KlangGruppe::Treffer, false},
     /* AltKill          */ {nullptr, 0, "", 2, 0.65f, 4.0f, KlangGruppe::Treffer, false},
@@ -400,18 +400,18 @@ const KlangPlan PLAENE[] = {
     /* WerkbankOeffnen  */ {nullptr, 0, "", 2, 0.42f, 4.0f, KlangGruppe::Menue, false},
     /* WerkbankSchliessen*/{nullptr, 0, "", 2, 0.38f, 4.0f, KlangGruppe::Menue, false},
     // --- Boss-Offensive Phase 1 (28.11.2026: Pyromane, Phantom, Techniker/Pionier) ---
-    /* PyroFlamme       */ {"pyro_flamme", 0, ".wav", 4, 0.84f, 12.0f, KlangGruppe::Effekte, true},
+    /* PyroFlamme       */ {"pyro_flame", 0, ".wav", 4, 0.84f, 12.0f, KlangGruppe::Effekte, true},
     /* PyroTankExplosion*/ {"pyro_tank_explosion", 0, ".wav", 3, 1.00f, 24.0f, KlangGruppe::Effekte, true},
     /* PhantomTeleport  */ {"phantom_teleport", 0, ".wav", 3, 1.00f, 18.0f, KlangGruppe::Effekte, true},
-    /* PhantomKatanaZieh*/ {"phantom_katana_ziehen", 0, ".wav", 3, 0.94f, 14.0f, KlangGruppe::Effekte, true},
-    /* PhantomKatanaHieb*/ {"phantom_katana_hieb", 0, ".wav", 3, 0.96f, 14.0f, KlangGruppe::Effekte, true},
-    /* SentryAufbau     */ {"sentry_aufbau", 0, ".wav", 3, 0.88f, 14.0f, KlangGruppe::Effekte, true},
-    /* SentryZiel       */ {"sentry_ziel", 0, ".wav", 4, 0.88f, 18.0f, KlangGruppe::Effekte, false},
-    /* SentrySchuss     */ {"sentry_schuss", 0, ".wav", 6, 0.82f, 16.0f, KlangGruppe::Effekte, true},
-    /* DrohneExplosion  */ {"drohne_explosion", 0, ".wav", 3, 0.95f, 18.0f, KlangGruppe::Effekte, true},
+    /* PhantomKatanaZieh*/ {"phantom_katana_draw", 0, ".wav", 3, 0.94f, 14.0f, KlangGruppe::Effekte, true},
+    /* PhantomKatanaHieb*/ {"phantom_katana_slash", 0, ".wav", 3, 0.96f, 14.0f, KlangGruppe::Effekte, true},
+    /* SentryAufbau     */ {"sentry_deploy", 0, ".wav", 3, 0.88f, 14.0f, KlangGruppe::Effekte, true},
+    /* SentryZiel       */ {"sentry_target", 0, ".wav", 4, 0.88f, 18.0f, KlangGruppe::Effekte, false},
+    /* SentrySchuss     */ {"sentry_shot", 0, ".wav", 6, 0.82f, 16.0f, KlangGruppe::Effekte, true},
+    /* DrohneExplosion  */ {"drone_explosion", 0, ".wav", 3, 0.95f, 18.0f, KlangGruppe::Effekte, true},
     /* EmpExplosion     */ {"emp_explosion", 0, ".wav", 3, 0.96f, 20.0f, KlangGruppe::Effekte, true},
     // --- Spieler-Spezialwaffe M2 Flammenwerfer ---
-    /* SchussFlammenw.  */ {"pyro_flamme", 0, ".wav", 6, 0.58f, 10.0f, KlangGruppe::Effekte, true},
+    /* SchussFlammenw.  */ {"pyro_flame", 0, ".wav", 6, 0.58f, 10.0f, KlangGruppe::Effekte, true},
     // --- Boss-Offensive Phase 2: Kommandant VEX (prozedural synthetisiert in audio_events.cpp) ---
     /* VexAnkuendigung  */ {nullptr, 0, "", 2, 0.96f, 4.0f, KlangGruppe::Menue, false},
     /* VexDuesen        */ {nullptr, 0, "", 2, 0.92f, 28.0f, KlangGruppe::Effekte, true},
@@ -457,34 +457,34 @@ const KlangPlan PLAENE[] = {
     // --- Eigene Boss-Stimmen (30.11.2026: 4 Mini-Bosse + Kommandant VEX, 33 WAVs) ---
     /* BossJuggernautSp.*/ {"boss_juggernaut_spawn", 1, ".wav", 1, 0.96f, 26.0f, KlangGruppe::Effekte, true},
     /* BossJuggernautMg */ {"boss_juggernaut_minigun", 2, ".wav", 1, 0.96f, 24.0f, KlangGruppe::Effekte, true},
-    /* BossJuggernautKf */ {"boss_juggernaut_kampf", 1, ".wav", 1, 0.92f, 22.0f, KlangGruppe::Effekte, true},
-    /* BossJuggernautHm */ {"boss_juggernaut_helm", 1, ".wav", 1, 0.98f, 26.0f, KlangGruppe::Effekte, true},
-    /* BossJuggernautTd */ {"boss_juggernaut_tod", 1, ".wav", 1, 0.98f, 28.0f, KlangGruppe::Effekte, true},
+    /* BossJuggernautKf */ {"boss_juggernaut_combat", 1, ".wav", 1, 0.92f, 22.0f, KlangGruppe::Effekte, true},
+    /* BossJuggernautHm */ {"boss_juggernaut_helmet", 1, ".wav", 1, 0.98f, 26.0f, KlangGruppe::Effekte, true},
+    /* BossJuggernautTd */ {"boss_juggernaut_death", 1, ".wav", 1, 0.98f, 28.0f, KlangGruppe::Effekte, true},
     /* BossPyroSpawn    */ {"boss_pyro_spawn", 1, ".wav", 1, 0.96f, 24.0f, KlangGruppe::Effekte, true},
-    /* BossPyroFlamme   */ {"boss_pyro_flamme", 1, ".wav", 1, 0.94f, 22.0f, KlangGruppe::Effekte, true},
-    /* BossPyroGranate  */ {"boss_pyro_granate", 2, ".wav", 1, 0.96f, 24.0f, KlangGruppe::Effekte, true},
+    /* BossPyroFlamme   */ {"boss_pyro_flame", 1, ".wav", 1, 0.94f, 22.0f, KlangGruppe::Effekte, true},
+    /* BossPyroGranate  */ {"boss_pyro_grenade", 2, ".wav", 1, 0.96f, 24.0f, KlangGruppe::Effekte, true},
     /* BossPyroTank     */ {"boss_pyro_tank", 1, ".wav", 1, 1.00f, 28.0f, KlangGruppe::Effekte, true},
-    /* BossPyroTod      */ {"boss_pyro_tod", 1, ".wav", 1, 0.96f, 26.0f, KlangGruppe::Effekte, true},
+    /* BossPyroTod      */ {"boss_pyro_death", 1, ".wav", 1, 0.96f, 26.0f, KlangGruppe::Effekte, true},
     /* BossPhantomSpawn */ {"boss_phantom_spawn", 1, ".wav", 1, 0.94f, 22.0f, KlangGruppe::Effekte, false},
     /* BossPhantomTelep */ {"boss_phantom_teleport", 2, ".wav", 1, 1.00f, 18.0f, KlangGruppe::Effekte, false},
     /* BossPhantomKat.  */ {"boss_phantom_katana", 1, ".wav", 1, 0.98f, 18.0f, KlangGruppe::Effekte, false},
-    /* BossPhantomKampf */ {"boss_phantom_kampf", 1, ".wav", 1, 0.92f, 22.0f, KlangGruppe::Effekte, true},
-    /* BossPhantomTod   */ {"boss_phantom_tod", 1, ".wav", 1, 0.96f, 24.0f, KlangGruppe::Effekte, false},
-    /* BossTechnikerSp. */ {"boss_techniker_spawn", 1, ".wav", 1, 0.94f, 24.0f, KlangGruppe::Effekte, true},
-    /* BossTechnikerSn. */ {"boss_techniker_sentry", 1, ".wav", 1, 0.94f, 24.0f, KlangGruppe::Effekte, true},
-    /* BossTechnikerEmp */ {"boss_techniker_emp", 1, ".wav", 1, 0.96f, 26.0f, KlangGruppe::Effekte, true},
-    /* BossTechnikerDr. */ {"boss_techniker_drohne", 1, ".wav", 1, 1.00f, 28.0f, KlangGruppe::Effekte, true},
-    /* BossTechnikerTod */ {"boss_techniker_tod", 1, ".wav", 1, 0.96f, 26.0f, KlangGruppe::Effekte, true},
-    /* BossVexLandung   */ {"boss_vex_landung", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
+    /* BossPhantomKampf */ {"boss_phantom_combat", 1, ".wav", 1, 0.92f, 22.0f, KlangGruppe::Effekte, true},
+    /* BossPhantomTod   */ {"boss_phantom_death", 1, ".wav", 1, 0.96f, 24.0f, KlangGruppe::Effekte, false},
+    /* BossTechnikerSp. */ {"boss_technician_spawn", 1, ".wav", 1, 0.94f, 24.0f, KlangGruppe::Effekte, true},
+    /* BossTechnikerSn. */ {"boss_technician_sentry", 1, ".wav", 1, 0.94f, 24.0f, KlangGruppe::Effekte, true},
+    /* BossTechnikerEmp */ {"boss_technician_emp", 1, ".wav", 1, 0.96f, 26.0f, KlangGruppe::Effekte, true},
+    /* BossTechnikerDr. */ {"boss_technician_drone", 1, ".wav", 1, 1.00f, 28.0f, KlangGruppe::Effekte, true},
+    /* BossTechnikerTod */ {"boss_technician_death", 1, ".wav", 1, 0.96f, 26.0f, KlangGruppe::Effekte, true},
+    /* BossVexLandung   */ {"boss_vex_landing", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
     /* BossVexLaser     */ {"boss_vex_laser", 1, ".wav", 1, 0.96f, 36.0f, KlangGruppe::Effekte, false},
     /* BossVexPhase2    */ {"boss_vex_phase2", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
-    /* BossVexRaketen   */ {"boss_vex_raketen", 1, ".wav", 1, 0.98f, 36.0f, KlangGruppe::Effekte, false},
-    /* BossVexSchild    */ {"boss_vex_schild", 1, ".wav", 1, 0.96f, 36.0f, KlangGruppe::Effekte, false},
-    /* BossVexStromausf */ {"boss_vex_stromausfall", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
+    /* BossVexRaketen   */ {"boss_vex_rockets", 1, ".wav", 1, 0.98f, 36.0f, KlangGruppe::Effekte, false},
+    /* BossVexSchild    */ {"boss_vex_shield", 1, ".wav", 1, 0.96f, 36.0f, KlangGruppe::Effekte, false},
+    /* BossVexStromausf */ {"boss_vex_blackout", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
     /* BossVexPhase3    */ {"boss_vex_phase3", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
-    /* BossVexLeibw.    */ {"boss_vex_leibwaechter", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
-    /* BossVexModul     */ {"boss_vex_modul", 1, ".wav", 1, 0.98f, 38.0f, KlangGruppe::Effekte, false},
-    /* BossVexTod       */ {"boss_vex_tod", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
+    /* BossVexLeibw.    */ {"boss_vex_bodyguards", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
+    /* BossVexModul     */ {"boss_vex_module", 1, ".wav", 1, 0.98f, 38.0f, KlangGruppe::Effekte, false},
+    /* BossVexTod       */ {"boss_vex_death", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
 };
 static_assert(sizeof(PLAENE) / sizeof(PLAENE[0]) == static_cast<std::size_t>(Klang::ANZAHL),
               "PLAENE muss exakt Klang::ANZAHL Eintraege haben");
@@ -768,7 +768,7 @@ Aufnahme erzeugeKlang(Klang klang) {
         });
     case Klang::BomberSchrei: {
         // Synthetischer Kampf-Schrei („AAAAAAAA!“): raue Stimmband-Welle mit „A“-Formanten & Vibrato.
-        // Wird automatisch ersetzt, sobald assets/sounds/bomber_schrei.wav (oder _1.wav / .ogg) vorliegt!
+        // Wird automatisch ersetzt, sobald assets/sounds/bomber_scream.wav (oder _1.wav / .ogg) vorliegt!
         double f1 = 0.0, f2 = 0.0, phase = 0.0;
         return erzeuge(1.35, [&, f1, f2, phase](double t) mutable {
             const double env = std::min(t / 0.06, 1.0) * std::min((1.35 - t) / 0.14, 1.0);
@@ -785,7 +785,7 @@ Aufnahme erzeugeKlang(Klang klang) {
     }
     case Klang::BomberRuf: {
         // Synthetischer 3-Silben-Kampfruf („FOR OUR LEADER!“ Kadenz).
-        // Wird automatisch ersetzt, sobald assets/sounds/bomber_ruf.wav (oder _1.wav / .ogg) vorliegt!
+        // Wird automatisch ersetzt, sobald assets/sounds/bomber_call.wav (oder _1.wav / .ogg) vorliegt!
         double lp = 0.0, phase = 0.0;
         return erzeuge(1.10, [&, lp, phase](double t) mutable {
             auto silbe = [&](double start, double dauer, double f0, double f1) {
@@ -1652,10 +1652,10 @@ bool Ton::starte(const std::string& soundOrdner, std::string* fehler, const std:
                 }
             }
         } else if (static_cast<Klang>(k) == Klang::BomberSchrei || static_cast<Klang>(k) == Klang::BomberRuf) {
-            // Optionale eigene Sprachaufnahmen (z. B. bomber_schrei.wav / bomber_schrei_1.wav / .ogg):
+            // Optionale eigene Sprachaufnahmen (z. B. bomber_scream.wav / bomber_scream_1.wav / .ogg):
             // Sind keine Dateien vorhanden, greift lautlos die erzeugte Fassung (ohne fehlende Dateien zu melden).
             if (!soundOrdner.empty()) {
-                const char* basis = static_cast<Klang>(k) == Klang::BomberSchrei ? "bomber_schrei" : "bomber_ruf";
+                const char* basis = static_cast<Klang>(k) == Klang::BomberSchrei ? "bomber_scream" : "bomber_call";
                 for (const char* endung : {".wav", ".ogg"}) {
                     Aufnahme a;
                     if (ladeDatei(soundOrdner + "/" + basis + endung, &a)) {
@@ -1752,7 +1752,7 @@ bool Ton::starte(const std::string& soundOrdner, std::string* fehler, const std:
             ++s.dateienGeladen;
             return true;
         };
-        const char* umgebungDateien[3] = {"umgebung_wind.ogg", "umgebung_industrie.ogg", "umgebung_halle.ogg"};
+        const char* umgebungDateien[3] = {"ambience_wind.ogg", "ambience_industrial.ogg", "ambience_hall.ogg"};
         int umgebungOk = 0;
         for (int i = 0; i < 3; ++i) {
             if (ladeStrom(innen_->umgebung[i], umgebungDateien[i], weltZiel, 0.28f)) ++umgebungOk;
@@ -1762,7 +1762,7 @@ bool Ton::starte(const std::string& soundOrdner, std::string* fehler, const std:
         ma_node* musikZiel = innen_->gruppenBereit
                                  ? static_cast<ma_node*>(&innen_->gruppenMesser[static_cast<int>(KlangGruppe::Musik)].basis)
                                  : masterEingang;
-        innen_->musikBereit = ladeStrom(innen_->musik, "musik_menue.ogg", musikZiel, 0.50f);
+        innen_->musikBereit = ladeStrom(innen_->musik, "music_menu.ogg", musikZiel, 0.50f);
     }
 
     s.laeuft = true;

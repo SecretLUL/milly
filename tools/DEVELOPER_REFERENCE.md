@@ -84,7 +84,7 @@ powershell -ExecutionPolicy Bypass -File tools\checks.ps1 -OhneLinux
 | `client\` | Fenster, OpenGL-Zeichner, 3D-Waffen (`client\weapons\*.cpp`), Effekte, Sound (`miniaudio`), HUD & Menüs (`Dear ImGui`) |
 | `server\` | `milly_server` (Headless-Koop-/Online-Solo-Server & Lasttest) |
 | `config\` | Spielzahlen als TOML (`waffen`, `attachments`, `fortschritt`, `gegner`, `spieler`, `perks`, `wellen`) mit Live-Reload |
-| `assets\` | GLSL-330-Shader (`shader\`), Sounds (`sounds\`), SVGs (`symbole\`), Schriften (`schriften\`), UI-Texte (`sprachen\de.toml`), `LICENSES.md` |
+| `assets\` | GLSL-330-Shader (`shader\`), Sounds (`sounds\`), SVGs (`icons\`, Kennung → Datei in `ids.toml`), Schriften (`fonts\`), UI-Texte (`lang\de.toml`), `LICENSES.md` |
 | `tests\` | Automatische `doctest`-Kern-Tests |
 | `tools\` | Prüf-Flotte (`checks.ps1`), Waffen-Workflow (`WEAPON_WORKFLOW.md`, `weapon_check.py`, `icons_from_model.py`), Docker/NAS-Skripte, Nachweise, Hilfs-Starts (`start\`) |
 | `archiv\` | Abgeschlossene Meilensteine & ältere Logs (nur zum Nachschlagen) |

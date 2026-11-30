@@ -121,8 +121,8 @@ enum class Klang {
     GegnerFunkKampf,   // 3D-Taktik-Funk im Gefecht (10 Varianten)
     GegnerAusruestung, // dezentes Ausrüstungs-/Gurtklappern bei Gegner-Schritten
     GegnerSchmerz,     // 3D-Trefferlaut am Gegner (Ammars Stimme, 8 Varianten)
-    BomberSchrei,      // Sprengläufer: „AAAAAAAA!“ (lädt optional bomber_schrei_*.wav/.ogg)
-    BomberRuf,         // Sprengläufer: „FOR OUR LEADER!“ (lädt optional bomber_ruf_*.wav/.ogg)
+    BomberSchrei,      // Sprengläufer: „AAAAAAAA!“ (lädt optional bomber_scream_*.wav/.ogg)
+    BomberRuf,         // Sprengläufer: „FOR OUR LEADER!“ (lädt optional bomber_call_*.wav/.ogg)
     BomberPiep,        // Sprengläufer: schnelles Zünder-Piepen direkt vor der Explosion
     // --- Juggernaut-Spezialklänge (prozedural synthetisiert) ---
     JuggernautSchritt, // tiefer seismischer Metall-Stampfschritt mit Nachhall
@@ -172,18 +172,18 @@ enum class Klang {
     WerkbankOeffnen,
     WerkbankSchliessen,
     // --- Boss-Offensive Phase 1 (28.11.2026: Pyromane, Phantom, Techniker/Pionier) ---
-    PyroFlamme,           // Pyromane: Flammenwerfer-Fauchen/-Zischen (pyro_flamme.wav)
+    PyroFlamme,           // Pyromane: Flammenwerfer-Fauchen/-Zischen (pyro_flame.wav)
     PyroTankExplosion,    // Pyromane: Rückentank-Bruch + Kraftstoff-Explosion (pyro_tank_explosion.wav)
     PhantomTeleport,      // Phantom: markanter Sub-Drop + elektrischer Blink-Whoosh (phantom_teleport.wav)
-    PhantomKatanaZiehen,  // Phantom: metallisches Klingen-Ziehen „Shing!“ (phantom_katana_ziehen.wav)
-    PhantomKatanaHieb,    // Phantom: schneller Schwert-Hieb + harter Einschlag (phantom_katana_hieb.wav)
-    SentryAufbau,         // Techniker: mechanisches Aufklappen/Einrasten einer Sentry Gun (sentry_aufbau.wav)
-    SentryZiel,           // Techniker: Lock-On-Piepen bei Zielerfassung / Aggro-Wechsel (sentry_ziel.wav)
-    SentrySchuss,         // Techniker: kompakter Geschütz-Schuss (sentry_schuss.wav)
-    DrohneExplosion,      // Techniker: elektrischer Kurzschluss + Explosion der Schutz-Drohne (drohne_explosion.wav)
+    PhantomKatanaZiehen,  // Phantom: metallisches Klingen-Ziehen „Shing!“ (phantom_katana_draw.wav)
+    PhantomKatanaHieb,    // Phantom: schneller Schwert-Hieb + harter Einschlag (phantom_katana_slash.wav)
+    SentryAufbau,         // Techniker: mechanisches Aufklappen/Einrasten einer Sentry Gun (sentry_deploy.wav)
+    SentryZiel,           // Techniker: Lock-On-Piepen bei Zielerfassung / Aggro-Wechsel (sentry_target.wav)
+    SentrySchuss,         // Techniker: kompakter Geschütz-Schuss (sentry_shot.wav)
+    DrohneExplosion,      // Techniker: elektrischer Kurzschluss + Explosion der Schutz-Drohne (drone_explosion.wav)
     EmpExplosion,         // Techniker: EMP-Granaten-Impuls + Knistern/Abfall (emp_explosion.wav)
     // --- Spieler-Spezialwaffe M2 Flammenwerfer ---
-    SchussFlammenwerfer,  // M2 Flammenwerfer: satter Flammenstrahl-Ausstoß (nutzt pyro_flamme.wav)
+    SchussFlammenwerfer,  // M2 Flammenwerfer: satter Flammenstrahl-Ausstoß (nutzt pyro_flame.wav)
     // --- Boss-Offensive Phase 2: Kommandant VEX (prozedural synthetisiert in audio_events.cpp) ---
     VexAnkuendigung,      // Endboss-Ankündigung: bedrohliches tiefes Boss-Horn
     VexDuesen,            // Raketendüsen-Abstieg-Rauschen

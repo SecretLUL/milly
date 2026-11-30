@@ -520,9 +520,9 @@ def main() -> None:
             ("boss_juggernaut_spawn_1.wav", segs[0], False, "Spawn: Juggernaut deployed"),
             ("boss_juggernaut_minigun_1.wav", segs[1], False, "Minigun: Spinning up"),
             ("boss_juggernaut_minigun_2.wav", segs[2], False, "Minigun: Eat lead"),
-            ("boss_juggernaut_kampf_1.wav", segs[3], False, "Kampf: Your bullets mean nothing"),
-            ("boss_juggernaut_helm_1.wav", segs[4], False, "Helm ab: You'll pay for that"),
-            ("boss_juggernaut_tod_1.wav", segs[5], True, "Tod: Systems failing"),
+            ("boss_juggernaut_combat_1.wav", segs[3], False, "Kampf: Your bullets mean nothing"),
+            ("boss_juggernaut_helmet_1.wav", segs[4], False, "Helm ab: You'll pay for that"),
+            ("boss_juggernaut_death_1.wav", segs[5], True, "Tod: Systems failing"),
         ]
         erzeugte_pro_boss["juggernaut"] = []
         for idx, (dateiname, seg, tod, label) in enumerate(jug_plan, 1):
@@ -542,11 +542,11 @@ def main() -> None:
         tank_seg = fuege_zusammen(segs[4], segs[5], pause_sek=0.28)
         pyro_plan = [
             ("boss_pyro_spawn_1.wav", segs[0], False, "Spawn: Time to turn up the heat"),
-            ("boss_pyro_flamme_1.wav", segs[1], False, "Flamme: Burn it all"),
-            ("boss_pyro_granate_1.wav", segs[2], False, "Granate: Fire in the hole"),
-            ("boss_pyro_granate_2.wav", segs[3], False, "Granate: Catch this"),
+            ("boss_pyro_flame_1.wav", segs[1], False, "Flamme: Burn it all"),
+            ("boss_pyro_grenade_1.wav", segs[2], False, "Granate: Fire in the hole"),
+            ("boss_pyro_grenade_2.wav", segs[3], False, "Granate: Catch this"),
             ("boss_pyro_tank_1.wav", tank_seg, False, "Tank ab: My tank / sidearm"),
-            ("boss_pyro_tod_1.wav", segs[6], True, "Tod: No, not like this"),
+            ("boss_pyro_death_1.wav", segs[6], True, "Tod: No, not like this"),
         ]
         erzeugte_pro_boss["pyromane"] = []
         for idx, (dateiname, seg, tod, label) in enumerate(pyro_plan, 1):
@@ -568,8 +568,8 @@ def main() -> None:
             ("boss_phantom_teleport_1.wav", segs[1], False, "Teleport: Right behind you"),
             ("boss_phantom_teleport_2.wav", segs[2], False, "Teleport: Too slow"),
             ("boss_phantom_katana_1.wav", segs[3], False, "Katana: Fall"),
-            ("boss_phantom_kampf_1.wav", segs[4], False, "Kampf: Try to keep up"),
-            ("boss_phantom_tod_1.wav", segs[5], True, "Tod: Impossible"),
+            ("boss_phantom_combat_1.wav", segs[4], False, "Kampf: Try to keep up"),
+            ("boss_phantom_death_1.wav", segs[5], True, "Tod: Impossible"),
         ]
         erzeugte_pro_boss["phantom"] = []
         for dateiname, seg, tod, label in phan_plan:
@@ -587,11 +587,11 @@ def main() -> None:
         if len(segs) != 5:
             raise RuntimeError(f"Erwartet wurden 5 Segmente in {tech_src.name}, gefunden: {len(segs)}")
         tech_plan = [
-            ("boss_techniker_spawn_1.wav", segs[0], False, "Spawn: Deploying countermeasures"),
-            ("boss_techniker_sentry_1.wav", segs[1], False, "Sentry: Sentry online"),
-            ("boss_techniker_emp_1.wav", segs[2], False, "EMP: Killing their optics"),
-            ("boss_techniker_drohne_1.wav", segs[3], False, "Drohne: Focus the target"),
-            ("boss_techniker_tod_1.wav", segs[4], True, "Tod: Hardware compromised"),
+            ("boss_technician_spawn_1.wav", segs[0], False, "Spawn: Deploying countermeasures"),
+            ("boss_technician_sentry_1.wav", segs[1], False, "Sentry: Sentry online"),
+            ("boss_technician_emp_1.wav", segs[2], False, "EMP: Killing their optics"),
+            ("boss_technician_drone_1.wav", segs[3], False, "Drohne: Focus the target"),
+            ("boss_technician_death_1.wav", segs[4], True, "Tod: Hardware compromised"),
         ]
         erzeugte_pro_boss["techniker"] = []
         for idx, (dateiname, seg, tod, label) in enumerate(tech_plan, 1):
@@ -611,16 +611,16 @@ def main() -> None:
         if len(segs) != 11:
             raise RuntimeError(f"Erwartet wurden 11 Segmente in {vex_src.name}, gefunden: {len(segs)}")
         vex_plan = [
-            ("boss_vex_landung_1.wav", segs[0], False, False, "Landung: Commander Vex on the ground"),
+            ("boss_vex_landing_1.wav", segs[0], False, False, "Landung: Commander Vex on the ground"),
             ("boss_vex_laser_1.wav", segs[1], False, False, "Laser/Mörser: Target locked"),
             ("boss_vex_phase2_1.wav", segs[2], False, False, "Phase 2: Purging armor"),
-            ("boss_vex_raketen_1.wav", segs[4], False, False, "Raketen: Missiles away (Take 2)"),
-            ("boss_vex_schild_1.wav", segs[5], False, False, "Schild: Shields at maximum"),
-            ("boss_vex_stromausfall_1.wav", segs[6], False, False, "Blackout: Cutting the power"),
+            ("boss_vex_rockets_1.wav", segs[4], False, False, "Raketen: Missiles away (Take 2)"),
+            ("boss_vex_shield_1.wav", segs[5], False, False, "Schild: Shields at maximum"),
+            ("boss_vex_blackout_1.wav", segs[6], False, False, "Blackout: Cutting the power"),
             ("boss_vex_phase3_1.wav", segs[7], False, True, "Phase 3: Overdrive engaged"),
-            ("boss_vex_leibwaechter_1.wav", segs[8], False, False, "Leibwächter: Escort unit deploy"),
-            ("boss_vex_modul_1.wav", segs[9], False, False, "Modul/Schildbruch: Critical hit"),
-            ("boss_vex_tod_1.wav", segs[10], True, False, "Tod: Reactor failing, impossible"),
+            ("boss_vex_bodyguards_1.wav", segs[8], False, False, "Leibwächter: Escort unit deploy"),
+            ("boss_vex_module_1.wav", segs[9], False, False, "Modul/Schildbruch: Critical hit"),
+            ("boss_vex_death_1.wav", segs[10], True, False, "Tod: Reactor failing, impossible"),
         ]
         erzeugte_pro_boss["vex"] = []
         for idx, (dateiname, seg, tod, overdrive, label) in enumerate(vex_plan, 1):

@@ -212,7 +212,7 @@ function ErmittlePlanMatrix {
         $liste.Add('  1. Statische TOML/Asset-Pruefung:')
         $liste.Add('     - config\enemies.toml: Abschnitt [kommandant_vex]')
         $liste.Add('     - config\waves.toml: Abschnitt [boss_welle]')
-        $liste.Add('     - assets\icons\gegner_vex.svg: gueltiges <svg>')
+        $liste.Add('     - assets\icons\enemy_vex.svg: gueltiges <svg>')
         $liste.Add('     - assets\lang\de.toml + assets\LICENSES.md: VEX-Texte & Lizenzdatei vorhanden')
         $liste.Add('  2. Kern-Tests (F1-F11):')
         $liste.Add('     - build\release\bin\milly_tests.exe -sf="*Phase-2-Boss VEX*" (passed > 0, failed == 0)')
@@ -282,7 +282,7 @@ try {
         $gegnerToml = LeseUtf8 (Join-Path $wurzel 'config\enemies.toml')
         $wellenToml = LeseUtf8 (Join-Path $wurzel 'config\waves.toml')
         $deToml = LeseUtf8 (Join-Path $wurzel 'assets\lang\de.toml')
-        $svgPfad = Join-Path $wurzel 'assets\icons\gegner_vex.svg'
+        $svgPfad = Join-Path $wurzel 'assets\icons\enemy_vex.svg'
         $vexTestPfad = Join-Path $wurzel 'tests\test_boss_vex.cpp'
         $optCpp = LeseUtf8 (Join-Path $wurzel 'client\options.cpp')
         $wellenTestCpp = LeseUtf8 (Join-Path $wurzel 'tests\test_waves.cpp')
@@ -291,7 +291,7 @@ try {
             @{ Name = 'config\enemies.toml [kommandant_vex]'; Ok = ($gegnerToml -match '(?m)^\[kommandant_vex\]') },
             @{ Name = 'config\waves.toml [boss_welle]'; Ok = ($wellenToml -match '(?m)^\[boss_welle\]') },
             @{ Name = 'assets\lang\de.toml VEX-Texte'; Ok = ($deToml -match 'kommandant_vex|vex\.') },
-            @{ Name = 'assets\icons\gegner_vex.svg'; Ok = ((Test-Path $svgPfad) -and ((LeseUtf8 $svgPfad) -match '<svg')) },
+            @{ Name = 'assets\icons\enemy_vex.svg'; Ok = ((Test-Path $svgPfad) -and ((LeseUtf8 $svgPfad) -match '<svg')) },
             @{ Name = 'tests\test_boss_vex.cpp'; Ok = ((Test-Path $vexTestPfad) -and ((LeseUtf8 $vexTestPfad) -match 'Phase-2-Boss VEX')) },
             @{ Name = 'client\options.cpp --test-vex*'; Ok = (($optCpp -match '--test-vex') -and ($optCpp -match '--test-vex-phase') -and ($optCpp -match '--test-vex-effekt')) },
             @{ Name = 'Release-Binaerdateien (milly, milly_tests, milly_server)'; Ok = ((Test-Path $milly) -and (Test-Path $tests) -and (Test-Path $serverExe)) }
@@ -340,7 +340,7 @@ try {
                 $gegnerToml = LeseUtf8 (Join-Path $wurzel 'config\enemies.toml')
                 $wellenToml = LeseUtf8 (Join-Path $wurzel 'config\waves.toml')
                 $deToml = LeseUtf8 (Join-Path $wurzel 'assets\lang\de.toml')
-                $svgPfad = Join-Path $wurzel 'assets\icons\gegner_vex.svg'
+                $svgPfad = Join-Path $wurzel 'assets\icons\enemy_vex.svg'
                 $lizenzenPfad = Join-Path $wurzel 'assets\LICENSES.md'
 
                 $hatGegner = ($gegnerToml -match '(?m)^\[kommandant_vex\]')
@@ -351,7 +351,7 @@ try {
 
                 Melde 'T1: config\enemies.toml enthaelt [kommandant_vex]' $hatGegner ''
                 Melde 'T1: config\waves.toml enthaelt [boss_welle]' $hatWellen ''
-                Melde 'T1: assets\icons\gegner_vex.svg vorhanden und gueltiges SVG' $hatSvg ''
+                Melde 'T1: assets\icons\enemy_vex.svg vorhanden und gueltiges SVG' $hatSvg ''
                 Melde 'T1: assets\lang\de.toml VEX-Texte & assets\LICENSES.md vorhanden' ($hatDe -and $hatLizenzen) ''
 
                 $t1Kern = StarteExe $tests @('-sf=*Phase-2-Boss VEX*')
