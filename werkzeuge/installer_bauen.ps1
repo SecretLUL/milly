@@ -35,7 +35,7 @@ if ($Version -eq '') {
 }
 
 if (-not (Test-Path (Join-Path $QuellOrdner 'Milly.exe'))) {
-    throw "Im Quellordner fehlt Milly.exe: $QuellOrdner (zuerst bauen.bat / koop_paket_bauen.ps1 ausfuehren)."
+    throw "Im Quellordner fehlt Milly.exe: $QuellOrdner (zuerst werkzeuge\bauen.bat / koop_paket_bauen.ps1 ausfuehren)."
 }
 
 # ISCC.exe (Inno Setup 6) suchen

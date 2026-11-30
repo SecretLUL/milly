@@ -28,7 +28,7 @@ Gilt für **alle KI-Agenten** auf Ammars PC und bei Mitentwicklern.
 
 1. **Testläufe immer lautlos (Pflicht!):** Jeder automatische/versteckte Start von `milly.exe` MUSS `--stumm` (oder `--lautstaerke 0`) setzen. Vor Vollbild-, Ton- oder Eingabe-Tests per `Get-Process` prüfen, ob ein Spiel läuft (sonst nachfragen oder `--versteckt --stumm` nutzen).
 2. **Benutzerdateien nie anfassen:** `spielstand.toml`, `bauten.toml`, `einstellungen.toml`, `sitzung.toml` im Projektordner nie überschreiben → immer `--sandkasten` oder Kopien unter `ergebnisse\` (`--fortschritt`, `--bauten`, `--einstellungen`).
-3. **Prüfen mit Augenmaß:** Bei kleinen Änderungen genügen Bau (`bauen.bat release --ohne-linux`), `build\release\bin\milly_tests.exe` und ein gezielter Testlauf bzw. ein verstecktes Prüfbild (PNG **selbst ansehen**!). Volle Prüf-Flotte (`werkzeuge\pruefungen.ps1`) + ASan nur bei Meilensteinen oder breiten Kern-/Renderer-Änderungen. Im Bericht immer klar sagen, was gelaufen ist und was nicht.
+3. **Prüfen mit Augenmaß:** Bei kleinen Änderungen genügen Bau (`werkzeuge\bauen.bat release --ohne-linux`), `build\release\bin\milly_tests.exe` und ein gezielter Testlauf bzw. ein verstecktes Prüfbild (PNG **selbst ansehen**!). Volle Prüf-Flotte (`werkzeuge\pruefungen.ps1`) + ASan nur bei Meilensteinen oder breiten Kern-/Renderer-Änderungen. Im Bericht immer klar sagen, was gelaufen ist und was nicht.
 4. **Determinismus im Spielkern:** In `kern\` keine Wanduhr (`std::chrono`), kein `std::random_device`, keine adressabhängigen Reihenfolgen — Zufall nur über `Saat`. Grafik-Zufall/Animationen sauber getrennt in `darstellung\` (`zeitBild`).
 5. **Werte, Texte, Assets & Bibliotheken:** Zahlen in `werte\*.toml` (in `kern\werte.cpp` validieren), UI-Texte in `assets\sprachen\de.toml` (im Log prüfen: `Symbole: keins fehlt` und `Texte: keins fehlt`). Neue Assets nur frei/CC0/selbst erstellt + Eintrag in `assets\LIZENZEN.md`. Keine neue Bibliothek ohne Rückfrage.
 6. **Multiplayer & Server lokal testen (Protokoll v15):** Niemals automatische Tests gegen produktive Live-Server fahren. Änderungen lokal offline, im Sandkasten oder gegen lokalen `milly_server.exe --koop` (`127.0.0.1`) prüfen. Protokoll-Änderungen vorher abstimmen; ENet-Snapshots unter **1.350 B MTU** halten.
@@ -36,8 +36,8 @@ Gilt für **alle KI-Agenten** auf Ammars PC und bei Mitentwicklern.
 
 ## 4. Bauen & Git-Workflow
 
-- **Standard-Bau:** `bauen.bat release` (schnell nur Windows: `bauen.bat release --ohne-linux`; nur Kern/Tests: `bauen.bat kern`). Laufende `Milly.exe` vorher schließen (sonst Exit-Code `3`).
-- **NAS-Schutz:** `bauen.bat` erkennt automatisch Ammars PC + Branch `main` + passendes Protokoll (spielt nur dann Linux-Server aufs NAS auf; auf Feature-Branches/Mitentwickler-PCs wird NAS übersprungen). Komplette Releases für Freunde & GitHub nur auf Ammars PC per `release.bat`.
+- **Standard-Bau:** `werkzeuge\bauen.bat release` (schnell nur Windows: `werkzeuge\bauen.bat release --ohne-linux`; nur Kern/Tests: `werkzeuge\bauen.bat kern`). Laufende `Milly.exe` vorher schließen (sonst Exit-Code `3`).
+- **NAS-Schutz:** `werkzeuge\bauen.bat` erkennt automatisch Ammars PC + Branch `main` + passendes Protokoll (spielt nur dann Linux-Server aufs NAS auf; auf Feature-Branches/Mitentwickler-PCs wird NAS übersprungen). Komplette Releases für Freunde & GitHub nur auf Ammars PC per `release.bat`.
 - **`main`-Schutz (GitHub Free sperrt `main` nicht!):**
   - **Mitentwickler:** Niemals direkt auf `main` committen oder pushen! Immer eigenen Branch anlegen, testen, pushen und per `gh pr create` einen Pull Request nach `main` stellen. Merge nach `main` nur nach Ammars OK. `PLAN.md` auf Feature-Branches möglichst nicht unnötig umschreiben.
   - **Kein Force-Push auf `main`** und keine fremden Commits umschreiben.

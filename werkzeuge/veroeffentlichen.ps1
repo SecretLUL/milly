@@ -2,7 +2,7 @@
 #   1. Prueft den geheimen Signatur-Schluessel (liegt ausserhalb des Repos unter %USERPROFILE%\.milly\).
 #      Gibt es noch keinen, wird er einmalig erzeugt und sein oeffentlicher Teil in darstellung\update_schluessel.h
 #      eingetragen (danach wird neu gebaut, damit der Schluessel in Milly.exe steckt).
-#   2. Baut die Release-Version (bauen.bat release).
+#   2. Baut die Release-Version (werkzeuge\bauen.bat release).
 #   3. Packt und unterschreibt das Paket (ergebnisse\Milly_Koop\ und ergebnisse\Milly_Koop.zip).
 #   4. Mit -AufNas: baut den Linux-Server (mit -OhneTests ohne Linux-Kern-Tests) und spielt Server + Update-Paket auf das konfigurierte NAS (werkzeuge\nas_lokal.psd1).
 #
@@ -38,7 +38,7 @@ $kopfDatei = Join-Path $wurzel 'darstellung\update_schluessel.h'
 
 if (-not $KeinBau -or -not (Test-Path $werkzeugExe)) {
     Write-Host '=== 1. Release bauen ==='
-    & (Join-Path $wurzel 'bauen.bat') release --ohne-nas
+    & (Join-Path $wurzel 'werkzeuge\bauen.bat') release --ohne-nas
     if ($LASTEXITCODE -ne 0) { throw 'Bauen fehlgeschlagen.' }
 }
 
@@ -51,7 +51,7 @@ if (-not (Test-Path $Schluessel)) {
     & $werkzeugExe --update-schluessel-erzeugen $Schluessel --update-kopf $kopfDatei
     if ($LASTEXITCODE -ne 0) { throw 'Schluessel konnte nicht erzeugt werden.' }
     Write-Host '=== Neu bauen, damit der oeffentliche Schluessel in Milly.exe steckt ==='
-    & (Join-Path $wurzel 'bauen.bat') release --ohne-nas
+    & (Join-Path $wurzel 'werkzeuge\bauen.bat') release --ohne-nas
     if ($LASTEXITCODE -ne 0) { throw 'Neubau nach Schluessel-Erzeugung fehlgeschlagen.' }
     Write-Host "WICHTIG: Den geheimen Schluessel bitte sichern: $Schluessel"
 }

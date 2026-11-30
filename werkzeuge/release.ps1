@@ -34,6 +34,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     $a = [string]$args[$i]
     switch -Regex ($a.ToLowerInvariant()) {
         '^(--hilfe|-hilfe|-h|-\?|/\?|--help|-help)$' { $zeigeHilfe = $true }
+        '^(--ohne-menue|-ohnemenue)$'                 { }   # nur fuer release.bat: Menue ueberspringen
         '^(--kein-bau|-keinbau)$'                     { $keinBau = $true }
         '^(--ohne-push|-ohnepush)$'                   { $ohnePush = $true }
         '^(--ohne-tests|-ohnetests)$'                 { $ohneTests = $true }
@@ -72,7 +73,7 @@ Milly Release-Werkzeug (release.bat)
 
 Ablauf:
   1. Sicherheitspruefungen (Branch main, NAS-SSH & Signaturschluessel, Git-Stand ohne blindes git add -A)
-  2. Windows-Release bauen (bauen.bat release --ohne-linux --ohne-nas)
+  2. Windows-Release bauen (werkzeuge\bauen.bat release --ohne-linux --ohne-nas)
   3. Schnelle Release-Smoke-Tests ausfuehren (Werte, Signatur/Update, Takt/Welt, Loadout, Trophaeen/Hardcore, 16-Waffen-Geometrie)
   4. Geprueften Stand lokal committen (VOR dem Live-Deploy auf das NAS)
   5. Update-Paket packen & unterschreiben, Linux-Server bauen (ohne Linux-Tests), NAS-Deploy (mit Backup & Auto-Rollback)
@@ -81,7 +82,10 @@ Ablauf:
   8. Nur mit --version: Git-Tag + GitHub-Release mit Milly_Setup.exe (startet den Docker-Bau)
      (der oeffentliche Installer wird schon nach Schritt 3 gebaut und auf private Adressen geprueft)
 
+Ohne Argumente oeffnet release.bat ein Auswahl-Menue (werkzeuge\release_menue.ps1).
+
 Optionen:
+  --ohne-menue                  Schneller Release ohne Menue und ohne weitere Optionen
   "Text" / --nachricht "Text"   Commit-Nachricht (sonst kurze Abfrage oder Standard)
   --version vX.Y.Z              Zusaetzlich oeffentliches GitHub-Release mit dieser Versionsnummer
                                 (Patch vX.Y.Z+1: nur Fehlerbehebungen, gleiches Protokoll;
@@ -374,8 +378,8 @@ try {
 
     # --- 2. Windows-Release bauen --------------------------------------------
     if (-not $keinBau) {
-        Schritt '2. Windows-Release bauen (bauen.bat release --ohne-linux --ohne-nas)'
-        & (Join-Path $wurzel 'bauen.bat') release --ohne-linux --ohne-nas
+        Schritt '2. Windows-Release bauen (werkzeuge\bauen.bat release --ohne-linux --ohne-nas)'
+        & (Join-Path $wurzel 'werkzeuge\bauen.bat') release --ohne-linux --ohne-nas
         if ($LASTEXITCODE -ne 0) { throw "Windows-Release-Bau fehlgeschlagen (Exit $LASTEXITCODE)." }
     } else {
         Schritt '2. Windows-Release-Bau uebersprungen (--kein-bau)'

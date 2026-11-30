@@ -5,7 +5,7 @@ rem die sonst erst spaeter als Absturz auffallen wuerden (PLAN.md, Abschnitt 9).
 setlocal
 cd /d "%~dp0.."
 
-call "%~dp0..\bauen.bat" asan
+call "%~dp0bauen.bat" asan
 if errorlevel 1 exit /b 1
 
 rem Die AddressSanitizer-Laufzeit liegt beim Compiler. Dafuer die Compiler-Umgebung laden.

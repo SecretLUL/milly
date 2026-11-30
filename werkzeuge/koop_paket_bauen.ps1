@@ -22,7 +22,7 @@ if (-not (Test-Path $startExe)) {
     $startExe = Join-Path $wurzel 'Milly.exe'
 }
 if (-not (Test-Path $startExe)) {
-    throw 'Milly.exe fehlt. Bitte zuerst bauen.bat ausfuehren.'
+    throw 'Milly.exe fehlt. Bitte zuerst werkzeuge\bauen.bat ausfuehren.'
 }
 $werkzeugExe = Join-Path $wurzel 'build\release\bin\milly.exe'
 
@@ -90,7 +90,7 @@ In den Einstellungen unter "Bild" die Grafikstufe auf "Mittel" oder "Niedrig" st
 
 if ($Schluessel -ne '') {
     if (-not (Test-Path $werkzeugExe)) {
-        throw 'build\release\bin\milly.exe fehlt (wird zum Unterschreiben gebraucht). Bitte zuerst bauen.bat ausfuehren.'
+        throw 'build\release\bin\milly.exe fehlt (wird zum Unterschreiben gebraucht). Bitte zuerst werkzeuge\bauen.bat ausfuehren.'
     }
     if ($Stand -eq 0) { $Stand = [UInt64](Get-Date -Format 'yyyyMMddHHmm') }
     if ($Version -eq '') { $Version = Get-Date -Format 'dd.MM.yyyy HH:mm' }

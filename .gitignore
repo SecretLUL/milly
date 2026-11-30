@@ -1,4 +1,4 @@
-# Bau-Ordner (wird von bauen.bat erzeugt)
+# Bau-Ordner (wird von werkzeuge\bauen.bat erzeugt)
 /build/
 
 # Ausgaben von Testläufen (Screenshots, Messwerte, Aufnahmen)
@@ -20,7 +20,7 @@
 # Gespeicherte Online-Sitzung (Token, nie ins Repository)
 /sitzung.toml
 
-# Die Startdatei des Spielers (M5d, Schritt 17.4): entsteht beim Bauen (bauen.bat kopiert sie hierher)
+# Die Startdatei des Spielers (M5d, Schritt 17.4): entsteht beim Bauen (werkzeuge\bauen.bat kopiert sie hierher)
 /Milly.exe
 /Milly.exe.alt
 

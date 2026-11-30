@@ -94,7 +94,8 @@ foreach ($b in $startBats) {
 $startOk = (Test-Path (Join-Path $wurzel 'Milly.exe')) -and
            (Test-Path (Join-Path $wurzel 'assets\milly.svg')) -and
            (Test-Path (Join-Path $wurzel 'darstellung\milly.ico')) -and
-           ($wurzelBats.Count -eq 2 -and ($wurzelBats -contains 'bauen.bat') -and ($wurzelBats -contains 'release.bat')) -and
+           ($wurzelBats.Count -eq 1 -and ($wurzelBats -contains 'release.bat')) -and
+           (Test-Path (Join-Path $wurzel 'werkzeuge\bauen.bat')) -and
            ($startBats.Count -eq 12) -and $allePfadeGut
 Pruefe '17.4 Milly.exe, Symbol und aufgeraeumte .bat-Dateien in werkzeuge\start' $startOk `
     "Root-Bats=$($wurzelBats -join ','), start=$($startBats.Count)"

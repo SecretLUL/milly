@@ -12,7 +12,7 @@ $aus = Join-Path $wurzel 'ergebnisse\m5d_nachweise\schritt15'
 New-Item -ItemType Directory -Force -Path $aus | Out-Null
 
 if (-not (Test-Path $milly)) {
-    Write-Host "FEHLER: $milly fehlt. Bitte zuerst bauen.bat release laufen lassen."
+    Write-Host "FEHLER: $milly fehlt. Bitte zuerst werkzeuge\bauen.bat release laufen lassen."
     exit 2
 }
 

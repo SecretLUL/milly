@@ -11,7 +11,7 @@ chcp 65001 >nul
 cd /d "%~dp0..\.."
 if not exist "build\release\bin\milly.exe" (
   echo Das Spiel ist noch nicht gebaut. Es wird jetzt gebaut, das dauert ein paar Minuten ...
-  call "bauen.bat" release
+  call "werkzeuge\bauen.bat" release
   if errorlevel 1 ( pause & exit /b 1 )
 )
 build\release\bin\milly.exe --szene wellen --sandkasten --vollbild --aufnehmen --ausgabe ergebnisse\sandkasten

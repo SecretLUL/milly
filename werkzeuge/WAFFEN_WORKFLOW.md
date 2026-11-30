@@ -38,7 +38,7 @@ Bevor die erste Zeile C++ geschrieben wird:
      - `b.davor(basis, ...)` / `b.dahinter(basis, ...)`
      - `b.linksAn(basis, ...)` / `b.rechtsAn(basis, ...)`
      - `b.rohrDavor(basis, ...)`
-3. Bauen (`bauen.bat release --ohne-linux --ohne-nas`) und sofort den **Referenz-Vergleich** starten:
+3. Bauen (`werkzeuge\bauen.bat release --ohne-linux --ohne-nas`) und sofort den **Referenz-Vergleich** starten:
    ```powershell
    python werkzeuge\waffe_pruefen.py <kennung> --referenz pfad\zum\referenzbild.png --ausgabe ergebnisse\blockout_<kennung>
    # Optional: --ref-spiegeln, --ref-schwelle <WERT>, --ohne-ingame (im Blockout besonders schnell)

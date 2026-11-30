@@ -2,12 +2,12 @@
 rem ---------------------------------------------------------------------------
 rem  Baut Milly. Laedt die Compiler-Umgebung selbst (cl.exe ist nicht im PATH).
 rem
-rem    bauen.bat                 Spiel (Release) + Linux-Server & NAS (0 Tests; NAS nur auf main, mit SSH-Zugang und passendem Protokoll)
-rem    bauen.bat release         dasselbe (optional --ohne-nas, --ohne-linux oder --erzwinge-nas)
-rem    bauen.bat linux           nur Linux-Bau & Linux-Tests (Docker, Debian 12)
-rem    bauen.bat debug           Version zur Fehlersuche (nur Windows)
-rem    bauen.bat asan            Version mit Fehlerpruef-Werkzeug AddressSanitizer
-rem    bauen.bat kern            nur Spielkern und Tests (ohne Grafik und Sound)
+rem    werkzeuge\bauen.bat                 Spiel (Release) + Linux-Server & NAS (0 Tests; NAS nur auf main, mit SSH-Zugang und passendem Protokoll)
+rem    werkzeuge\bauen.bat release         dasselbe (optional --ohne-nas, --ohne-linux oder --erzwinge-nas)
+rem    werkzeuge\bauen.bat linux           nur Linux-Bau & Linux-Tests (Docker, Debian 12)
+rem    werkzeuge\bauen.bat debug           Version zur Fehlersuche (nur Windows)
+rem    werkzeuge\bauen.bat asan            Version mit Fehlerpruef-Werkzeug AddressSanitizer
+rem    werkzeuge\bauen.bat kern            nur Spielkern und Tests (ohne Grafik und Sound)
 rem
 rem  Es entstehen zwei Programme aus denselben Quellen (M5d, Schritt 17.4):
 rem    build\<art>\bin\milly.exe      mit Konsole, fuer Tests und Werkzeuge
@@ -15,7 +15,7 @@ rem    build\<art>\start\Milly.exe    ohne Konsole, die Startdatei. Die schnelle
 rem                                   nach dem Bauen in den Projektordner kopiert (Milly.exe).
 rem ---------------------------------------------------------------------------
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 set "ART=%~1"
 set "OHNE_LINUX=0"
@@ -32,7 +32,7 @@ for %%A in (%2 %3 %4 %5) do (
 )
 
 if /i "%ART%"=="linux" (
-  call "%~dp0werkzeuge\linux_pruefen.bat"
+  call "%~dp0linux_pruefen.bat"
   exit /b %errorlevel%
 )
 
@@ -114,7 +114,7 @@ if "%OHNE_NAS%"=="1" exit /b 0
 
 echo.
 set "NAS_BEREIT=0"
-if exist "%USERPROFILE%\.ssh\id_ed25519" if exist "%~dp0werkzeuge\nas_lokal.psd1" (
+if exist "%USERPROFILE%\.ssh\id_ed25519" if exist "%~dp0nas_lokal.psd1" (
   set "NAS_BEREIT=1"
 )
 
@@ -128,23 +128,23 @@ set "GIT_BRANCH="
 for /f "delims=" %%B in ('git branch --show-current 2^>nul') do set "GIT_BRANCH=%%B"
 if defined GIT_BRANCH if /i not "%GIT_BRANCH%"=="main" if not "%ERZWINGE_NAS%"=="1" (
   echo Hinweis: Aktueller Git-Branch ist "%GIT_BRANCH%" ^(nicht "main"^) - NAS-Aufspielen wird zum Schutz uebersprungen.
-  echo          ^(Fuer bewusstes Aufspielen: bauen.bat release --erzwinge-nas^)
+  echo          ^(Fuer bewusstes Aufspielen: werkzeuge\bauen.bat release --erzwinge-nas^)
   exit /b 0
 )
 
 rem Schutz gegen Aussperren von Freunden: nas_koop_server.ps1 prueft, ob sich NETZ_PROTOKOLL_VERSION
 rem gegenueber dem aktuellen NAS-Update-Paket geaendert hat, und bricht mit Code 4 ab (statt Freunde auszusperren).
 if "%ERZWINGE_NAS%"=="1" (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0werkzeuge\nas_koop_server.ps1" -OhneTests -ErzwingeProtokollWechsel
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0nas_koop_server.ps1" -OhneTests -ErzwingeProtokollWechsel
 ) else (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0werkzeuge\nas_koop_server.ps1" -OhneTests
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0nas_koop_server.ps1" -OhneTests
 )
 set "NAS_CODE=%ERRORLEVEL%"
 if "%NAS_CODE%"=="4" (
   echo.
   echo HINWEIS: Windows-Release ist fertig gebaut, aber das NAS-Aufspielen wurde zum Schutz der Freunde blockiert.
   echo          Bitte 'release.bat' ausfuehren ^(baut ^& signiert das passende Freunde-Paket mit^)
-  echo          oder 'bauen.bat release --ohne-nas' fuer reinen lokalen Bau nutzen.
+  echo          oder 'werkzeuge\bauen.bat release --ohne-nas' fuer reinen lokalen Bau nutzen.
   exit /b 4
 )
 if not "%NAS_CODE%"=="0" exit /b 1

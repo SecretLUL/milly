@@ -58,7 +58,7 @@ Optional: **Docker Desktop** (für den Linux-Server-Bau & Linux-Tests) und **Pyt
 
 ```powershell
 # Schnellbau (nur Windows Client, Server & Tests):
-bauen.bat release --ohne-linux
+werkzeuge\bauen.bat release --ohne-linux
 
 # Spiel starten:
 .\Milly.exe
@@ -67,7 +67,7 @@ bauen.bat release --ohne-linux
 .\build\release\bin\milly_tests.exe
 
 # Linux-Server + Linux-Tests bauen (Docker erforderlich):
-bauen.bat linux
+werkzeuge\bauen.bat linux
 ```
 
 Weitere Bau-, Test- und Prüfbild-Befehle findest du in [`werkzeuge/ENTWICKLER_REFERENZ.md`](werkzeuge/ENTWICKLER_REFERENZ.md).

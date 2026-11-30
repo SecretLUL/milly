@@ -40,7 +40,7 @@ $tests = Join-Path $wurzel 'build\release\bin\milly_tests.exe'
 $aus = Join-Path $wurzel 'ergebnisse\pruefungen'
 
 if (-not (Test-Path $milly) -or -not (Test-Path $tests)) {
-    Write-Host 'FEHLER: Das Spiel ist nicht gebaut. Bitte zuerst bauen.bat ausfuehren.'
+    Write-Host 'FEHLER: Das Spiel ist nicht gebaut. Bitte zuerst werkzeuge\bauen.bat ausfuehren.'
     exit 2
 }
 

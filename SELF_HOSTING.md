@@ -100,7 +100,7 @@ konto_api = "https://milly-api.deinedomain.de"
 
 ## Variante 2: Ohne Docker auf dem eigenen Windows-PC (Spieleabend)
 
-1. Nach dem Bau (`bauen.bat release --ohne-linux`) liegt der Server unter `build\release\bin\milly_server.exe`.
+1. Nach dem Bau (`werkzeuge\bauen.bat release --ohne-linux`) liegt der Server unter `build\release\bin\milly_server.exe`.
 2. In einer PowerShell im Projektordner starten:
    ```powershell
    .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\werte

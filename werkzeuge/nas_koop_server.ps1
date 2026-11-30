@@ -149,7 +149,7 @@ echo "NAS_PROTO=`$PROTO"
         Write-Host "  NAS (live / Paket):  Protokoll v$nasProtokollText" -ForegroundColor Yellow
         Write-Host '  Ohne passendes Update-Paket wuerden Freunde sofort ausgesperrt.' -ForegroundColor Yellow
         Write-Host "  -> Bitte 'release.bat' ausfuehren (baut & signiert Server + Freunde-Paket zusammen)" -ForegroundColor Yellow
-        Write-Host "     oder 'bauen.bat release --ohne-nas' fuer reinen lokalen Bau nutzen." -ForegroundColor Yellow
+        Write-Host "     oder 'werkzeuge\bauen.bat release --ohne-nas' fuer reinen lokalen Bau nutzen." -ForegroundColor Yellow
         Write-Host '     (Bewusstes Ueberschreiben nur mit -ErzwingeProtokollWechsel.)' -ForegroundColor Yellow
         exit 4
     }

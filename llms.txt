@@ -100,7 +100,7 @@ Alle unterstützten Umgebungsvariablen des Images:
 - `MILLY_EXTRA_ARGS` (optionale weitere CLI-Flags)
 
 ### B) Windows-PC ohne Docker (einfach für einen Spieleabend)
-1. Milly selbst bauen (`bauen.bat release --ohne-linux`) → Server liegt unter `build\release\bin\milly_server.exe`.
+1. Milly selbst bauen (`werkzeuge\bauen.bat release --ohne-linux`) → Server liegt unter `build\release\bin\milly_server.exe`.
 2. In einer PowerShell starten (im Verzeichnis mit `werte\`):
    ```powershell
    .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\werte

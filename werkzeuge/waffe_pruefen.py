@@ -74,7 +74,7 @@ def lade_schrift(groesse, fett=False):
 def pruefe_milly_exe():
     if not os.path.exists(MILLY):
         raise SystemExit(
-            f"FEHLER: {MILLY} nicht gefunden. Bitte zuerst bauen (z. B. bauen.bat release --ohne-linux --ohne-nas)."
+            f"FEHLER: {MILLY} nicht gefunden. Bitte zuerst bauen (z. B. werkzeuge\\bauen.bat release --ohne-linux --ohne-nas)."
         )
 
 

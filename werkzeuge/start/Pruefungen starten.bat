@@ -4,7 +4,7 @@ rem alle Windows- & Linux-Kern-Tests sowie der Nachweis "gleiche Aufnahme = glei
 rem Das Ergebnis steht danach in ergebnisse\pruefungen\ergebnis.txt
 chcp 65001 >nul
 cd /d "%~dp0..\.."
-call "bauen.bat" release --ohne-linux --ohne-nas
+call "werkzeuge\bauen.bat" release --ohne-linux --ohne-nas
 if errorlevel 1 ( pause & exit /b 1 )
 powershell -NoProfile -ExecutionPolicy Bypass -File "werkzeuge\pruefungen.ps1"
 echo.

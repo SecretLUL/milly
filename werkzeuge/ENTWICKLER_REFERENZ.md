@@ -6,7 +6,7 @@
 
 ## 1. Einrichtung auf einem neuen Windows-PC (x64)
 
-1. **Visual Studio 2022 Build Tools** (oder Visual Studio) mit Workload *Desktopentwicklung mit C++* (`bauen.bat` findet `cl.exe` automatisch über `vswhere`).
+1. **Visual Studio 2022 Build Tools** (oder Visual Studio) mit Workload *Desktopentwicklung mit C++* (`werkzeuge\bauen.bat` findet `cl.exe` automatisch über `vswhere`).
 2. **CMake** (≥ 3.24), **Ninja**, **Git** und **GitHub CLI (`gh`, einmalig `gh auth login`)** im `PATH`.
 3. *Optional:* **Python 3** (für `werkzeuge\waffe_pruefen.py`, `werkzeuge\symbole_aus_modell.py`) und **Docker Desktop** (für Linux-Server-Bau & Linux-Kern-Tests in Debian 12).
 4. Beim **ersten Bau** lädt CMake alle Bibliotheken aus `CMakeLists.txt` automatisch per `FetchContent` nach `build\` (Internet nötig).
@@ -15,21 +15,21 @@
 
 ## 2. Bau- & Release-Befehle
 
-> **Automatischer NAS-Schutz in `bauen.bat`:** Prüft `%USERPROFILE%\.ssh\id_ed25519` + `known_hosts`, Branch `main` und `NETZ_PROTOKOLL_VERSION`.
+> **Automatischer NAS-Schutz in `werkzeuge\bauen.bat`:** Prüft `%USERPROFILE%\.ssh\id_ed25519` + `known_hosts`, Branch `main` und `NETZ_PROTOKOLL_VERSION`.
 > - Auf Ammars PC (`main`, gleiches Protokoll): baut Windows-Release + Linux-Server in Docker (ohne Tests) und spielt Server + `werte\*.toml` mit Staging, Backup, Health-Check und Rollback aufs NAS auf.
-> - Bei Protokoll-Wechsel blockiert `bauen.bat` den NAS-Deploy und verweist auf `release.bat`.
+> - Bei Protokoll-Wechsel blockiert `werkzeuge\bauen.bat` den NAS-Deploy und verweist auf `release.bat`.
 > - Auf Feature-Branches oder Mitentwickler-PCs wird das NAS automatisch übersprungen.
-> - **Laufende `Milly.exe` vorher schließen**, sonst bricht `bauen.bat` mit Exit-Code `3` ab.
+> - **Laufende `Milly.exe` vorher schließen**, sonst bricht `werkzeuge\bauen.bat` mit Exit-Code `3` ab.
 
 | Befehl | Was er tut | Wann benutzen? |
 |---|---|---|
-| `bauen.bat` / `bauen.bat release` | Windows-Release (`Milly.exe`, `milly.exe`, `milly_tests.exe`, `milly_server.exe`); auf Ammars PC auf `main` inkl. Linux-Server & NAS-Deploy | Standard |
-| `bauen.bat release --ohne-linux` / `--ohne-nas` | Nur Windows-Release | Schnelle lokale Schleifen |
-| `bauen.bat kern` | Nur Spielkern, `milly_tests.exe`, `milly_server.exe` | Schnelle Kern-/Test-Schleifen |
-| `bauen.bat debug` / `bauen.bat asan` | Debug-Build / Debug mit AddressSanitizer | Fehlersuche & Speicherprüfung |
+| `werkzeuge\bauen.bat` / `werkzeuge\bauen.bat release` | Windows-Release (`Milly.exe`, `milly.exe`, `milly_tests.exe`, `milly_server.exe`); auf Ammars PC auf `main` inkl. Linux-Server & NAS-Deploy | Standard |
+| `werkzeuge\bauen.bat release --ohne-linux` / `--ohne-nas` | Nur Windows-Release | Schnelle lokale Schleifen |
+| `werkzeuge\bauen.bat kern` | Nur Spielkern, `milly_tests.exe`, `milly_server.exe` | Schnelle Kern-/Test-Schleifen |
+| `werkzeuge\bauen.bat debug` / `werkzeuge\bauen.bat asan` | Debug-Build / Debug mit AddressSanitizer | Fehlersuche & Speicherprüfung |
 | `cmake -S . -B build\ohnepch -G Ninja -DMILLY_NUR_KERN=ON -DMILLY_PCH=OFF` + `cmake --build build\ohnepch` | Tests ohne vorkompilierte Kopfdateien (PCH) | Prüfen, ob jede Test-Datei ihre Includes selbst angibt |
-| `bauen.bat linux` | Linux-Bau & Linux-Kern-Tests im Docker-Container (Debian 12) | GCC-/Linux-Prüfung |
-| `release.bat` *(nur Ammar, `main`)* | Windows-Release + Smoke-Tests (~4,5 s) + signiertes Freunde-Paket + Linux-Server & NAS-Deploy + GitHub-Push (`--volle-tests`, `--ohne-push`, `--kein-bau`, `--hilfe`). Mit `--version vX.Y.Z` zusätzlich öffentlicher `Milly_Setup.exe` (ohne private Server-Adresse, geprüft), Git-Tag & GitHub-Release (startet Docker-Bau) | Vor Release für Freunde & GitHub (öffentliche Version: Patch = nur Fixes, Minor = neue Inhalte/Protokoll-Wechsel) |
+| `werkzeuge\bauen.bat linux` | Linux-Bau & Linux-Kern-Tests im Docker-Container (Debian 12) | GCC-/Linux-Prüfung |
+| `release.bat` *(nur Ammar, `main`)* | Windows-Release + Smoke-Tests (~4,5 s) + signiertes Freunde-Paket + Linux-Server & NAS-Deploy + GitHub-Push (`--volle-tests`, `--ohne-push`, `--kein-bau`, `--hilfe`). **Ohne Argumente öffnet sich ein Auswahl-Menü** (`werkzeuge\release_menue.ps1`, Start erst nach Taste `J`); `--ohne-menue` startet den schnellen Release direkt. Mit `--version vX.Y.Z` zusätzlich öffentlicher `Milly_Setup.exe` (ohne private Server-Adresse, geprüft), Git-Tag & GitHub-Release (startet Docker-Bau) | Vor Release für Freunde & GitHub (öffentliche Version: Patch = nur Fixes, Minor = neue Inhalte/Protokoll-Wechsel) |
 
 ---
 

@@ -228,7 +228,7 @@ def blatt(ergebnisse):
 
 if __name__ == "__main__":
     if not os.path.exists(MILLY):
-        raise SystemExit(f"FEHLER: {MILLY} fehlt. Bitte zuerst bauen.bat laufen lassen.")
+        raise SystemExit(f"FEHLER: {MILLY} fehlt. Bitte zuerst werkzeuge\\bauen.bat laufen lassen.")
     os.makedirs(AUS, exist_ok=True)
     gewaehlt = sys.argv[1:] or WAFFEN
     ergebnisse = [zeichne(k) for k in gewaehlt]

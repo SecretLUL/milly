@@ -6,7 +6,7 @@
 
 ## 1. Build-Umgebung & Server-Deploy (Überblick)
 
-- **Windows-Werkzeuge:** VS 2022 Build Tools (`cl.exe` nicht im `PATH`, wird per `vcvars64.bat` / `bauen.bat` geladen), CMake 4.x, Ninja, Git, Python 3.12 (für Hilfsskripte), optional Docker Desktop (WSL2-Backend; Image `milly-linux` auf Debian 12 für Linux-Server & Linux-Kern-Tests) und Inno Setup 6 (`ISCC.exe`) für `Milly_Setup.exe`.
+- **Windows-Werkzeuge:** VS 2022 Build Tools (`cl.exe` nicht im `PATH`, wird per `vcvars64.bat` / `werkzeuge\bauen.bat` geladen), CMake 4.x, Ninja, Git, Python 3.12 (für Hilfsskripte), optional Docker Desktop (WSL2-Backend; Image `milly-linux` auf Debian 12 für Linux-Server & Linux-Kern-Tests) und Inno Setup 6 (`ISCC.exe`) für `Milly_Setup.exe`.
 - **Projekt-Repository:** `https://github.com/SecretLUL/milly` (GNU GPL-3.0).
 - **Dedizierter Linux-Server (`milly_server`):** Kann per Docker-Compose (`milly-server` für UDP 27015 + Konto-API 8770 + optional `milly-web` für die statische Website) betrieben werden; eigene Server-/SSH-Zugangsdaten gehören lokal in `werkzeuge/nas_lokal.psd1` (wird von Git ignoriert, Vorlage in `werkzeuge/nas_lokal.beispiel.psd1`).
 - **SSH-Regel:** Server-Skripte nutzen ausschließlich SSH-Schlüsseldateien (`%USERPROFILE%\.ssh\id_ed25519`), niemals Passwörter anfordern oder eintippen.

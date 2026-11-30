@@ -323,7 +323,7 @@ try {
         # --- Live-Modus: Binaerdateien pruefen ----------------------------------
         $brauchtServer = ($Tier -in @('3', 'alle')) -and (-not $OhneServer)
         if (-not (Test-Path $milly) -or -not (Test-Path $tests) -or ($brauchtServer -and (-not (Test-Path $serverExe)))) {
-            Write-Host 'FEHLER: Release-Binaerdateien unter build\release\bin fehlen. Bitte zuerst bauen.bat release ausfuehren.'
+            Write-Host 'FEHLER: Release-Binaerdateien unter build\release\bin fehlen. Bitte zuerst werkzeuge\bauen.bat release ausfuehren.'
             $script:abbruchCode = 2
         } else {
             if ($OhneBuild) {
