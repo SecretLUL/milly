@@ -89,7 +89,11 @@ milly-api.yourdomain.com {
     reverse_proxy 127.0.0.1:8770
 }
 ```
-Then your friends enter the following in `settings.toml` next to `Milly.exe`:
+Then your friends enter the addresses directly in the game – nobody has to edit a file:
+- **Account API:** In the login window (shown at startup; otherwise via **LOG IN** on the profile card), enter `https://milly-api.yourdomain.com` in the **SERVER ADDRESS (API)** row. This applies to both "Log in" and "Create account"; after the first successful login the game remembers the address.
+- **Game server:** In the co-op menu, enter `milly.yourdomain.com` and `27015` under **Server** and **Port**.
+
+If you prefer to hand out the values in advance, you can set them in `settings.toml` next to `Milly.exe` instead:
 ```toml
 koop_server = "milly.yourdomain.com"
 koop_port = 27015
