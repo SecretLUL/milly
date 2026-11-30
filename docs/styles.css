@@ -1086,9 +1086,10 @@ button {
   transform: translateY(-1px);
 }
 
-.btn-copy.is-copied {
-  background: var(--ok);
-  border-color: var(--ok);
+.btn-copy.is-copied,
+.btn-copy.is-copied:hover {
+  background: var(--good);
+  border-color: var(--good);
   color: #0b140d;
 }
 
