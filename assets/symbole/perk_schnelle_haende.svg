@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "perk_schnelle_haende". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" d="M9 11.500V5.300a1.400 1.400 0 0 1 2.800 0V10.500h.900V3.800a1.400 1.400 0 0 1 2.800 0V10.500h.900V5.300a1.400 1.400 0 0 1 2.800 0v9.200c0 4.700-2.800 7.500-6.700 7.500-2.800 0-4.800-1.500-6.200-4.300l-2-4a1.500 1.500 0 0 1 2.500-1.600z"/>
+<path fill="none" stroke="#20252c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M1.500 5h3.500M1 8.500h3"/>
+</svg>

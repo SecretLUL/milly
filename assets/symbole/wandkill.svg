@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "wandkill". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" d="M9.500 2h5v7h-5z M9.500 15h5v7h-5z" opacity="0.6"/><path fill="none" stroke="#20252c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 12h18M16 8l4 4-4 4"/>
+</svg>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "slot_abzug". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" d="M2 3.500h20v5H2z M11 8.500h3.500c0 3.300-1.200 5.500-3.500 7.300z"/>
+<path fill="none" stroke="#20252c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9v4a5.800 5.800 0 0 0 5.800 5.800h.900A5.800 5.800 0 0 0 18.500 13V9"/>
+</svg>

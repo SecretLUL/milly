@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Profilbild „Milly“ (selbst gezeichnet, CC0): goldener Stern-Orden mit weißem M auf Nachtblau. -->
+  <rect width="256" height="256" fill="#141C2B"/>
+  <polygon points="0,256 256,96 256,256" fill="#1B2740"/>
+  <polygon points="0,0 120,0 0,90" fill="#1F2D4A"/>
+  <circle cx="128" cy="128" r="98" fill="#0E1420"/>
+  <circle cx="128" cy="128" r="98" fill="none" stroke="#E8B93A" stroke-width="10"/>
+  <circle cx="128" cy="128" r="82" fill="none" stroke="#8E6A1C" stroke-width="3"/>
+  <polygon points="128,34 139,58 165,60 145,77 152,102 128,88 104,102 111,77 91,60 117,58" fill="#E8B93A"/>
+  <polygon points="72,196 72,112 96,112 128,158 160,112 184,112 184,196 162,196 162,150 128,196 94,150 94,196" fill="#F2F4F7"/>
+  <polygon points="72,196 94,196 94,150 72,112" fill="#C9D1DA"/>
+  <rect x="60" y="204" width="136" height="8" fill="#E8B93A"/>
+</svg>

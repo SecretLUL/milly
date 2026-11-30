@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "gegner_gepanzert". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" fill-rule="evenodd" d="M4.500 11a7.500 7.500 0 0 1 15 0v4h-15z M7 9.500V12h10V9.500z"/>
+<path fill="#20252c" d="M1.500 22v-3.500l4-2h13l4 2V22z"/>
+</svg>

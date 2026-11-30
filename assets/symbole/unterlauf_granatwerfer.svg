@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "unterlauf_granatwerfer". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" d="M2 8h13.500a2.500 2.500 0 0 1 2.500 2.500v3a2.500 2.500 0 0 1-2.500 2.500H9.500l-1.200 5H5.300l1.200-5H2z"/>
+<path fill="#20252c" d="M19.500 8.500c1.800.300 3 1.700 3 3.500s-1.200 3.200-3 3.500z"/>
+</svg>

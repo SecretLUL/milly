@@ -1,0 +1,966 @@
+# Waffenwerte. Du kannst sie ändern, während das Spiel läuft:
+# Datei speichern, das Spiel liest sie sofort neu ein.
+# Der echte Waffenname steht NUR hier (siehe PLAN.md, Abschnitt 4).
+
+[sturmgewehr]
+name = "M4A1"
+
+# --- Schaden ---
+schaden            = 28
+kopf_faktor        = 3.6    # Kopftreffer: Schaden mal diesem Wert
+koerper_faktor     = 1.0
+glieder_faktor     = 0.8    # Arme und Beine
+reichweite_voll    = 30.0   # bis hier voller Schaden (Meter)
+reichweite_min     = 70.0   # ab hier nur noch der Mindestschaden
+schaden_min_faktor = 0.6
+
+# --- Feuern und Nachladen ---
+feuerrate    = 800     # Schuss pro Minute
+magazin      = 30
+nachladezeit = 2.1
+nachladen_leer = 0.5   # Sekunden mehr beim Nachladen aus leer: erst eine Patrone ins Patronenlager (Chambern, M5a)
+
+# --- Handhabung ---
+zielzeit            = 0.20   # Sekunden bis ins Visier
+sprint_zu_schuss    = 0.18   # Sekunden vom Sprint bis zum ersten Schuss
+lauf_tempo_faktor   = 1.0    # 1.0 = Waffe bremst nicht
+ziel_sichtfeld      = 0.78   # Zoom beim Zielen: Sichtfeld mal diesem Wert
+ziel_empfindlichkeit = 0.8   # Mausempfindlichkeit beim Zielen mal diesem Wert
+
+# --- Streuung (in Grad) ---
+streuung_huefte   = 2.0    # aus der Hüfte, im Stehen
+streuung_ziel     = 0.06   # im Visier
+streuung_bewegung = 1.6    # kommt bei vollem Lauftempo dazu (nur aus der Hüfte)
+streuung_luft     = 3.0    # kommt in der Luft dazu
+
+# --- Rückstoß ---
+rueckstoss_hoch        = 1.15   # Grad nach oben pro Schuss (Recoil-Nerf; vorher 0.80)
+rueckstoss_seite       = 0.85   # Grad zur Seite pro Schuss (mal Muster; vorher 0.40)
+rueckstoss_ziel_faktor = 0.75   # im Visier ist der Rückstoß kleiner
+rueckstoss_erholung    = 5.4    # wie schnell die Waffe zurück zur Mitte kommt (vorher 6.2)
+rueckstoss_tempo       = 28.0   # wie schnell ein Stoß ankommt (höher = härter)
+kamera_ruck            = 1.95   # Stärke des Rucks im Bild (0 = aus; vorher 1.18)
+
+# Das Muster: pro Schuss [seitlich, hoch]. Nach dem letzten Eintrag wiederholen
+# sich die letzten vier. Seitlich: plus = nach rechts, minus = nach links.
+rueckstoss_muster = [
+  [ 0.0, 1.0], [ 0.1, 1.0], [-0.2, 1.0], [ 0.2, 0.9], [ 0.4, 0.9],
+  [ 0.3, 0.8], [-0.1, 0.8], [-0.5, 0.7], [-0.7, 0.6], [-0.4, 0.6],
+  [ 0.2, 0.5], [ 0.7, 0.5], [ 0.8, 0.4], [ 0.3, 0.4], [-0.4, 0.4],
+  [-0.8, 0.4], [-0.5, 0.4], [ 0.4, 0.4],
+]
+
+# --- Gewicht, Lautstärke, Durchschlag ---
+gewicht_kg  = 3.1    # Grundgewicht ohne Attachments
+lautstaerke = 1.0    # wie weit Gegner dich hören (wirkt ab M3)
+durchschlag = 0.0    # so viele Meter Wand durchschlägt die Kugel (0 = keine)
+durchschlag_schaden_faktor = 0.6   # Schaden hinter einer durchschlagenen Wand: mal diesem Wert
+
+# --- Waffenwechsel und Munition (M4) ---
+ziehen           = 0.50   # Sekunden, um die Waffe zu ziehen (Wechsel von der Pistole)
+reserve_magazine = 5      # volle Magazine in Reserve (Wellen-Modus)
+
+# ============================== Neue Waffen (M4) ==============================
+# Gleiche Namen wie beim Sturmgewehr. Neu sind:
+#   automatisch = false   ein Schuss pro Klick (Pistole, Schrotflinte)
+#   kugeln, schrot_streuung   Schrotflinte: so viele Kugeln pro Schuss, die im
+#                         Kegel (Grad) auseinandergehen; schaden gilt pro Kugel
+#   pumpe = true          nach jedem Schuss wird gepumpt (Abstand: feuerrate)
+#   einzeln_nachladen     Patrone für Patrone; nachladezeit gilt dann pro Patrone
+
+[mp]
+name = "MP5"
+
+schaden            = 25
+kopf_faktor        = 3.4
+koerper_faktor     = 1.0
+glieder_faktor     = 0.8
+reichweite_voll    = 15.0
+reichweite_min     = 40.0
+schaden_min_faktor = 0.55
+
+feuerrate    = 900
+magazin      = 30
+nachladezeit = 2.0
+nachladen_leer = 0.5   # Sekunden mehr beim Nachladen aus leer: erst eine Patrone ins Patronenlager (Chambern, M5a)
+
+zielzeit             = 0.15
+sprint_zu_schuss     = 0.13
+lauf_tempo_faktor    = 1.05   # läuft 5 % schneller als mit der M4A1
+ziel_sichtfeld       = 0.80
+ziel_empfindlichkeit = 0.82
+
+streuung_huefte   = 1.6
+streuung_ziel     = 0.08
+streuung_bewegung = 1.2
+streuung_luft     = 2.5
+
+rueckstoss_hoch        = 1.48   # (Recoil-Nerf; vorher 0.56)
+rueckstoss_seite       = 1.15   # (vorher 0.33)
+rueckstoss_ziel_faktor = 0.75
+rueckstoss_erholung    = 6.2    # (vorher 7.0)
+rueckstoss_tempo       = 30.0
+kamera_ruck            = 1.65   # (vorher 0.85)
+rueckstoss_muster = [
+  [ 0.0, 1.0], [ 0.2, 1.0], [-0.1, 0.9], [ 0.3, 0.9], [ 0.4, 0.8],
+  [ 0.1, 0.8], [-0.3, 0.7], [-0.5, 0.7], [-0.3, 0.6], [ 0.1, 0.6],
+  [ 0.4, 0.5], [ 0.6, 0.5], [ 0.3, 0.4], [-0.2, 0.4], [-0.6, 0.4],
+  [-0.3, 0.4], [ 0.3, 0.4], [ 0.5, 0.4],
+]
+
+gewicht_kg  = 2.5
+lautstaerke = 0.9
+durchschlag = 0.0
+durchschlag_schaden_faktor = 0.5
+
+ziehen           = 0.45
+reserve_magazine = 5
+
+[schrotflinte]
+name = "Remington 870"
+
+schaden            = 24     # pro Kugel (8 Kugeln: zusammen 192)
+kopf_faktor        = 1.5
+koerper_faktor     = 1.0
+glieder_faktor     = 0.8
+reichweite_voll    = 9.0
+reichweite_min     = 26.0
+schaden_min_faktor = 0.3
+
+feuerrate    = 109      # mit Pumpen: 0,55 s von Schuss zu Schuss
+magazin      = 6
+nachladezeit = 0.45     # pro Patrone
+nachladen_leer = 0.4   # Sekunden mehr für die erste Patrone aus leer: danach einmal pumpen (Chambern, M5a)
+
+zielzeit             = 0.22
+sprint_zu_schuss     = 0.20
+lauf_tempo_faktor    = 0.97
+ziel_sichtfeld       = 0.85
+ziel_empfindlichkeit = 0.85
+
+streuung_huefte   = 1.2
+streuung_ziel     = 0.3
+streuung_bewegung = 1.0
+streuung_luft     = 2.0
+
+rueckstoss_hoch        = 7.2    # (Recoil-Nerf; vorher 4.9)
+rueckstoss_seite       = 2.15   # (vorher 1.25)
+rueckstoss_ziel_faktor = 0.8
+rueckstoss_erholung    = 4.6    # (vorher 5.4)
+rueckstoss_tempo       = 40.0
+kamera_ruck            = 3.60   # (vorher 2.55)
+rueckstoss_muster = [[ 0.0, 1.0], [ 0.4, 1.0], [-0.4, 1.0], [ 0.2, 1.0]]
+
+gewicht_kg  = 3.6
+lautstaerke = 1.1
+durchschlag = 0.0
+durchschlag_schaden_faktor = 0.5
+
+ziehen           = 0.55
+reserve_magazine = 5    # 5 mal 6 = 30 Patronen
+
+automatisch       = false
+kugeln            = 8
+schrot_streuung   = 3.4
+pumpe             = true
+einzeln_nachladen = true
+
+[pistole]
+name = "Glock 17"
+
+schaden            = 30
+kopf_faktor        = 3.0
+koerper_faktor     = 1.0
+glieder_faktor     = 0.8
+reichweite_voll    = 15.0
+reichweite_min     = 35.0
+schaden_min_faktor = 0.5
+
+feuerrate    = 450      # höchstens so schnell, wie man klicken kann
+magazin      = 17
+nachladezeit = 1.5
+nachladen_leer = 0.3   # Sekunden mehr beim Nachladen aus leer: erst eine Patrone ins Patronenlager (Chambern, M5a)
+
+zielzeit             = 0.12
+sprint_zu_schuss     = 0.10
+lauf_tempo_faktor    = 1.08
+ziel_sichtfeld       = 0.85
+ziel_empfindlichkeit = 0.85
+
+streuung_huefte   = 1.4
+streuung_ziel     = 0.10
+streuung_bewegung = 1.0
+streuung_luft     = 2.2
+
+rueckstoss_hoch        = 2.45   # (Recoil-Nerf; vorher 1.42)
+rueckstoss_seite       = 1.15   # (vorher 0.54)
+rueckstoss_ziel_faktor = 0.8
+rueckstoss_erholung    = 6.8    # (vorher 8.0)
+rueckstoss_tempo       = 34.0
+kamera_ruck            = 1.75   # (vorher 0.98)
+rueckstoss_muster = [
+  [ 0.0, 1.0], [ 0.4, 0.9], [-0.4, 0.9], [ 0.3, 0.8], [-0.3, 0.8],
+  [ 0.5, 0.7], [-0.5, 0.7], [ 0.2, 0.7],
+]
+
+gewicht_kg  = 0.7
+lautstaerke = 0.9
+durchschlag = 0.0
+durchschlag_schaden_faktor = 0.5
+
+ziehen           = 0.35
+reserve_magazine = 4
+
+automatisch = false
+
+# ======================= Scharfschützengewehr (Sniper-Einschub) =======================
+# Ammar, 22.11.2026: die AWM von Accuracy International, im Spiel „L115A3“.
+# Gleiche Namen wie oben. Neu sind:
+#   grund_optik, grund_zoom   fest eingebaute Optik (die nackte Waffe hat ein 8x-Zielfernrohr statt
+#                         Kimme und Korn); eine angebaute Optik ersetzt sie
+#   wackeln               Grad: so weit schwankt das Bild im Visier, im Stehen (geduckt halb so viel,
+#                         mit aufgelegtem Zweibein fast gar nicht); Umschalt im Visier hält den Atem an
+#   durchschuss_gegner    durch so viele Gegner geht die Kugel hindurch und trifft den nächsten
+#   durchschuss_faktor    Schaden hinter einem durchschossenen Gegner: mal diesem Wert
+#   pumpe = true          heißt hier: nach jedem Schuss wird repetiert (Abstand: feuerrate)
+[scharfschuetze]
+name = "L115A3"
+
+schaden            = 120    # ein Brusttreffer tötet Soldat (100) und Stürmer (80)
+kopf_faktor        = 2.5    # Kopf: 300
+koerper_faktor     = 1.0
+glieder_faktor     = 0.7    # Arme und Beine: 84 (tötet nur den Stürmer)
+reichweite_voll    = 100.0
+reichweite_min     = 150.0
+schaden_min_faktor = 0.8
+
+feuerrate    = 60.0     # mit Repetieren: 1,0 s von Schuss zu Schuss
+magazin      = 5
+nachladezeit = 3.0
+nachladen_leer = 0.6   # Sekunden mehr beim Nachladen aus leer: einmal repetieren (Chambern)
+
+zielzeit             = 0.34   # mit dem eingebauten 8x-Zielfernrohr
+sprint_zu_schuss     = 0.28
+lauf_tempo_faktor    = 0.93
+ziel_sichtfeld       = 0.78   # gilt nur mit Rotpunkt (die Zielfernrohre bringen ihren eigenen Zoom mit)
+ziel_empfindlichkeit = 0.8
+
+streuung_huefte   = 6.0
+streuung_ziel     = 0.0
+streuung_bewegung = 3.0
+streuung_luft     = 5.0
+
+rueckstoss_hoch        = 5.6    # (Recoil-Nerf; vorher 3.6)
+rueckstoss_seite       = 1.15   # (vorher 0.45)
+rueckstoss_ziel_faktor = 0.8
+rueckstoss_erholung    = 5.0    # (vorher 6.2)
+rueckstoss_tempo       = 36.0
+kamera_ruck            = 3.45   # (vorher 2.35)
+rueckstoss_muster = [[ 0.0, 1.0], [ 0.3, 1.0], [-0.3, 1.0], [ 0.2, 1.0]]
+
+gewicht_kg  = 6.8
+lautstaerke = 1.6
+durchschlag = 0.15     # dünne Wände (die Holzwand im Schießstand hat 12 cm)
+durchschlag_schaden_faktor = 0.7
+
+ziehen           = 0.58
+reserve_magazine = 6    # 6 mal 5 = 30 Patronen
+
+automatisch = false
+pumpe       = true
+
+grund_optik        = "zielfernrohr"
+grund_zoom         = 8.0
+wackeln            = 0.35
+durchschuss_gegner = 1
+durchschuss_faktor = 0.85  # hinter dem ersten Gegner: 102 in die Brust, tötet also auch den zweiten Soldaten
+
+# ======================= Neue Waffen (LMG & Granatwerfer) =======================
+# Ammar, 24.11.2026: erstes LMG „M249“ und erster Granatwerfer „M32 GL“ (6-Schuss-Trommel).
+
+[lmg]
+name = "M249"
+
+schaden            = 31
+kopf_faktor        = 3.2
+koerper_faktor     = 1.0
+glieder_faktor     = 0.8
+reichweite_voll    = 35.0
+reichweite_min     = 80.0
+schaden_min_faktor = 0.65
+
+feuerrate      = 750     # sattes Dauerfeuer
+magazin        = 100     # 100-Schuss-Gurtkasten
+nachladezeit   = 4.4
+nachladen_leer = 0.6
+
+zielzeit             = 0.36
+sprint_zu_schuss     = 0.30
+lauf_tempo_faktor    = 0.89   # schweres LMG: etwas langsamer unterwegs
+ziel_sichtfeld       = 0.78
+ziel_empfindlichkeit = 0.80
+
+streuung_huefte   = 3.4
+streuung_ziel     = 0.10
+streuung_bewegung = 2.4
+streuung_luft     = 4.5
+
+rueckstoss_hoch        = 1.55   # spürbarer LMG-Hochschlag bei Dauerfeuer (vorher 1.35)
+rueckstoss_seite       = 1.20   # deutliches seitliches Ausbrechen ohne Zweibein (vorher 0.78)
+rueckstoss_ziel_faktor = 0.75   # im Visier etwas bissiger (vorher 0.72)
+rueckstoss_erholung    = 4.5    # erholt sich spürbar langsamer (vorher 5.0)
+rueckstoss_tempo       = 28.0   # härterer Stoß pro Schuss (vorher 26.0)
+kamera_ruck            = 2.35   # wuchtiges LMG-Gefühl (vorher 1.80)
+rueckstoss_muster = [
+  [ 0.0, 1.0], [ 0.25, 1.0], [-0.25, 1.0], [ 0.35, 0.95], [ 0.55, 0.95],
+  [ 0.45, 0.9], [-0.25, 0.9], [-0.65, 0.85], [-0.85, 0.75], [-0.55, 0.7],
+  [ 0.35, 0.65], [ 0.85, 0.6], [ 0.95, 0.6], [ 0.45, 0.55], [-0.55, 0.55],
+  [-0.95, 0.55], [-0.6, 0.55], [ 0.6, 0.55],
+]
+
+gewicht_kg                 = 7.5
+lautstaerke                = 1.25
+durchschlag                = 0.12   # durchschlägt dünne Wände schon ohne Spezialmunition
+durchschlag_schaden_faktor = 0.65
+
+ziehen           = 0.72
+reserve_magazine = 2      # 100 im Kasten + 200 Reserve
+
+[granatwerfer]
+name = "M32 GL"
+
+schaden            = 175    # direkt am Einschlag; fällt bis zum Rand des Explosionsradius auf 0
+kopf_faktor        = 1.0
+koerper_faktor     = 1.0
+glieder_faktor     = 1.0
+reichweite_voll    = 40.0
+reichweite_min     = 80.0
+schaden_min_faktor = 1.0
+
+feuerrate      = 110     # ~0,55 s zwischen Schüssen aus der 6-Schuss-Trommel
+magazin        = 6
+nachladezeit   = 0.65    # pro 40-mm-Granate (einzeln in die Trommel)
+nachladen_leer = 0.0
+
+zielzeit             = 0.30
+sprint_zu_schuss     = 0.26
+lauf_tempo_faktor    = 0.92
+ziel_sichtfeld       = 0.82
+ziel_empfindlichkeit = 0.82
+
+streuung_huefte   = 1.8
+streuung_ziel     = 0.25
+streuung_bewegung = 1.4
+streuung_luft     = 2.8
+
+rueckstoss_hoch        = 6.4    # (Recoil-Nerf; vorher 4.2)
+rueckstoss_seite       = 1.55   # (vorher 0.72)
+rueckstoss_ziel_faktor = 0.80
+rueckstoss_erholung    = 4.8    # (vorher 5.8)
+rueckstoss_tempo       = 32.0
+kamera_ruck            = 3.50   # (vorher 2.45)
+rueckstoss_muster = [[ 0.0, 1.0], [ 0.25, 1.0], [-0.25, 1.0], [ 0.15, 1.0]]
+
+gewicht_kg                 = 5.3
+lautstaerke                = 1.2
+durchschlag                = 0.0
+durchschlag_schaden_faktor = 0.5
+
+ziehen           = 0.65
+reserve_magazine = 2      # 6 in der Trommel + 12 in Reserve (mit Waffenmeister +6 = 18 Reserve)
+
+automatisch           = false
+einzeln_nachladen     = true
+projektil             = true
+ohne_kammer           = true    # Revolver-Trommel: kein +1 im Patronenlager
+projektil_tempo       = 52.0    # Meter pro Sekunde
+projektil_schwerkraft = 10.5    # Flugbogen der 40-mm-Granate
+explosions_radius     = 6.2     # Meter
+eigenschaden_faktor   = 0.55
+
+# ======================= Neue Waffen (DMR & Gedämpftes Sturmgewehr) =======================
+# SKS (DMR, halbautomatisch, 7,62x39 mm) und AS VAL (Sturmgewehr, 9x39 mm, fest verbauter Schalldämpfer).
+
+[dmr]
+name = "SKS"
+
+schaden            = 62     # 2 Brusttreffer töten Soldat (100); 1 Kopftreffer (161) tötet sofort
+kopf_faktor        = 2.6
+koerper_faktor     = 1.0
+glieder_faktor     = 0.8
+reichweite_voll    = 55.0   # stark auf mittlere bis weite Distanz
+reichweite_min     = 110.0
+schaden_min_faktor = 0.72
+
+feuerrate      = 360    # schnelles, präzises Einzelfeuer
+magazin        = 20     # gebogenes 20-Schuss-Magazin
+nachladezeit   = 2.4
+nachladen_leer = 0.55
+
+zielzeit             = 0.25
+sprint_zu_schuss     = 0.22
+lauf_tempo_faktor    = 0.96
+ziel_sichtfeld       = 0.75
+ziel_empfindlichkeit = 0.78
+
+streuung_huefte   = 2.8
+streuung_ziel     = 0.02
+streuung_bewegung = 2.0
+streuung_luft     = 3.8
+
+rueckstoss_hoch        = 3.25   # (Recoil-Nerf; vorher 1.95)
+rueckstoss_seite       = 1.25   # (vorher 0.55)
+rueckstoss_ziel_faktor = 0.72
+rueckstoss_erholung    = 5.5    # (vorher 6.6)
+rueckstoss_tempo       = 32.0
+kamera_ruck            = 2.45   # (vorher 1.58)
+rueckstoss_muster = [
+  [ 0.0, 1.0], [ 0.2, 1.0], [-0.2, 0.95], [ 0.3, 0.9], [-0.25, 0.85],
+  [ 0.25, 0.85], [-0.3, 0.8], [ 0.2, 0.8],
+]
+
+gewicht_kg                 = 3.85
+lautstaerke                = 1.15
+durchschlag                = 0.10   # 7,62 mm: durchschlägt leichte Deckung
+durchschlag_schaden_faktor = 0.65
+
+ziehen           = 0.56
+reserve_magazine = 5      # 20 im Magazin + 100 in Reserve
+automatisch      = false
+
+[sturmgewehr_leise]
+name = "AS VAL"
+
+schaden            = 45     # schweres 9x39-mm-Spezialkaliber: 3 Körpertreffer töten einen Soldaten (vorher 31 = 4 Treffer)
+kopf_faktor        = 3.2
+koerper_faktor     = 1.0
+glieder_faktor     = 0.8
+reichweite_voll    = 24.0   # Unterschall: nah bis mittel sehr stark, fällt auf Distanz früher ab
+reichweite_min     = 58.0
+schaden_min_faktor = 0.58
+
+feuerrate      = 350    # langsamer, dafür wuchtiger (Ammar, 25.11.2026: 900 -> 700 -> 600 -> 500)
+magazin        = 20     # kompaktes 20-Schuss-Polymermagazin
+nachladezeit   = 2.2
+nachladen_leer = 0.48
+
+zielzeit             = 0.18
+sprint_zu_schuss     = 0.16
+lauf_tempo_faktor    = 1.02
+ziel_sichtfeld       = 0.78
+ziel_empfindlichkeit = 0.80
+
+streuung_huefte   = 1.8
+streuung_ziel     = 0.06
+streuung_bewegung = 1.3
+streuung_luft     = 2.8
+
+rueckstoss_hoch        = 2.45   # (Recoil-Nerf; vorher 1.50)
+rueckstoss_seite       = 1.10   # (vorher 0.50)
+rueckstoss_ziel_faktor = 0.74
+rueckstoss_erholung    = 5.6    # (vorher 6.8)
+rueckstoss_tempo       = 30.0
+kamera_ruck            = 2.20   # (vorher 1.50)
+rueckstoss_muster = [
+  [ 0.0, 1.0], [ 0.15, 1.0], [-0.15, 0.95], [ 0.25, 0.9], [ 0.35, 0.85],
+  [ 0.2, 0.8], [-0.2, 0.75], [-0.5, 0.7], [-0.6, 0.6], [-0.3, 0.55],
+  [ 0.2, 0.5], [ 0.6, 0.5], [ 0.7, 0.45], [ 0.2, 0.4], [-0.4, 0.4],
+  [-0.7, 0.4], [-0.4, 0.4], [ 0.35, 0.4],
+]
+
+gewicht_kg                 = 2.5    # leicht & kompakt
+lautstaerke                = 0.15   # fest verbauter Schalldämpfer: Gegner hören dich erst ab ~15 m
+durchschlag                = 0.15   # 9x39 mm SP-6: durchschlägt dünne Wände schon ab Werk
+durchschlag_schaden_faktor = 0.70
+
+ziehen               = 0.46
+reserve_magazine     = 6    # 20 im Magazin + 120 in Reserve
+grund_schalldaempfer = true
+
+# ======================= Neue Waffen (6er-Paket) =======================
+# Desert Eagle, .357 Revolver, AA-12, P90, KRISS Vector und Taktische Armbrust.
+
+[deagle]
+name = "Desert Eagle"
+
+schaden            = 68     # 1 Kopftreffer (177) tötet sofort; 2 Brusttreffer töten Soldat (100)
+kopf_faktor        = 2.6
+koerper_faktor     = 1.0
+glieder_faktor     = 0.8
+reichweite_voll    = 25.0
+reichweite_min     = 60.0
+schaden_min_faktor = 0.65
+
+feuerrate      = 210        # langsame, wuchtige Einzelschüsse
+magazin        = 7
+nachladezeit   = 2.0
+nachladen_leer = 0.42
+
+zielzeit             = 0.16
+sprint_zu_schuss     = 0.14
+lauf_tempo_faktor    = 1.04
+ziel_sichtfeld       = 0.82
+ziel_empfindlichkeit = 0.82
+
+streuung_huefte   = 1.9
+streuung_ziel     = 0.05
+streuung_bewegung = 1.4
+streuung_luft     = 2.8
+
+rueckstoss_hoch        = 6.4    # (Recoil-Nerf; vorher 4.1)
+rueckstoss_seite       = 1.95   # (vorher 0.98)
+rueckstoss_ziel_faktor = 0.78
+rueckstoss_erholung    = 5.0    # (vorher 6.2)
+rueckstoss_tempo       = 38.0
+kamera_ruck            = 3.30   # (vorher 2.18)
+rueckstoss_muster = [
+  [ 0.0, 1.0], [ 0.35, 0.95], [-0.35, 0.95], [ 0.3, 0.9], [-0.3, 0.9],
+  [ 0.4, 0.85], [-0.4, 0.85], [ 0.2, 0.85],
+]
+
+gewicht_kg                 = 2.0
+lautstaerke                = 1.30
+durchschlag                = 0.12   # .50 AE durchschlägt dünne Deckung
+durchschlag_schaden_faktor = 0.65
+
+ziehen           = 0.44
+reserve_magazine = 5        # 7 im Magazin + 35 in Reserve
+automatisch      = false
+
+[revolver]
+name = ".357 Revolver"
+
+schaden            = 74     # wuchtiger Einzelschuss; 1 Kopftreffer (200) tötet sofort
+kopf_faktor        = 2.7
+koerper_faktor     = 1.0
+glieder_faktor     = 0.8
+reichweite_voll    = 28.0
+reichweite_min     = 65.0
+schaden_min_faktor = 0.68
+
+feuerrate      = 175
+magazin        = 6          # 6-Schuss-Trommel (ohne +1 im Patronenlager)
+nachladezeit   = 0.46       # pro Patrone beim Einzelnachladen
+nachladen_leer = 0.0
+
+zielzeit             = 0.15
+sprint_zu_schuss     = 0.13
+lauf_tempo_faktor    = 1.05
+ziel_sichtfeld       = 0.82
+ziel_empfindlichkeit = 0.82
+
+streuung_huefte   = 1.8
+streuung_ziel     = 0.04
+streuung_bewegung = 1.3
+streuung_luft     = 2.6
+
+rueckstoss_hoch        = 6.8    # (Recoil-Nerf; vorher 4.4)
+rueckstoss_seite       = 1.60   # (vorher 0.72)
+rueckstoss_ziel_faktor = 0.76
+rueckstoss_erholung    = 5.2    # (vorher 6.3)
+rueckstoss_tempo       = 40.0
+kamera_ruck            = 3.45   # (vorher 2.30)
+rueckstoss_muster = [
+  [ 0.0, 1.0], [ 0.25, 1.0], [-0.25, 0.95], [ 0.2, 0.9], [-0.2, 0.9], [ 0.15, 0.85],
+]
+
+gewicht_kg                 = 1.45
+lautstaerke                = 1.35
+durchschlag                = 0.15   # .357 Magnum: starker Wanddurchschlag
+durchschlag_schaden_faktor = 0.70
+
+ziehen            = 0.42
+reserve_magazine  = 6       # 6 in der Trommel + 36 in Reserve
+automatisch       = false
+einzeln_nachladen = true
+ohne_kammer       = true
+
+[aa12]
+name = "AA-12"
+
+schaden            = 18     # pro Kugel (8 Kugeln: 144 pro Schuss, vollautomatisch)
+kopf_faktor        = 1.4
+koerper_faktor     = 1.0
+glieder_faktor     = 0.8
+reichweite_voll    = 8.0
+reichweite_min     = 22.0
+schaden_min_faktor = 0.28
+
+feuerrate      = 300        # 5 Schuss pro Sekunde im Dauerfeuer
+magazin        = 8          # 8-Schuss-Kastenmagazin
+nachladezeit   = 2.0
+nachladen_leer = 0.55
+
+zielzeit             = 0.26
+sprint_zu_schuss     = 0.22
+lauf_tempo_faktor    = 0.94   # schwerer Nahkampf-Räumer
+ziel_sichtfeld       = 0.84
+ziel_empfindlichkeit = 0.84
+
+streuung_huefte   = 1.6
+streuung_ziel     = 0.4
+streuung_bewegung = 1.3
+streuung_luft     = 2.5
+
+rueckstoss_hoch        = 5.4    # (Recoil-Nerf; vorher 3.55)
+rueckstoss_seite       = 2.10   # (vorher 1.08)
+rueckstoss_ziel_faktor = 0.80
+rueckstoss_erholung    = 4.5    # (vorher 5.5)
+rueckstoss_tempo       = 36.0
+kamera_ruck            = 3.25   # (vorher 2.18)
+rueckstoss_muster = [
+  [ 0.0, 1.0], [ 0.4, 1.0], [-0.4, 1.0], [ 0.5, 0.9], [-0.5, 0.9], [ 0.3, 0.85],
+]
+
+gewicht_kg                 = 5.2
+lautstaerke                = 1.20
+durchschlag                = 0.0
+durchschlag_schaden_faktor = 0.5
+
+ziehen            = 0.62
+reserve_magazine  = 5       # 8 im Magazin + 40 in Reserve
+automatisch       = true
+kugeln            = 8
+schrot_streuung   = 4.0
+pumpe             = false
+einzeln_nachladen = false
+
+[p90]
+name = "P90"
+
+schaden                  = 23
+kopf_faktor              = 3.2
+koerper_faktor           = 1.0
+glieder_faktor           = 0.8
+reichweite_voll          = 20.0
+reichweite_min           = 48.0
+schaden_min_faktor       = 0.58
+schaden_gepanzert_faktor = 1.35   # 5,7x28 mm: serienmäßig stark gegen Panzerung
+
+feuerrate      = 950        # Hochfrequenz-PDW
+magazin        = 50         # 50-Schuss-Obermagazin
+nachladezeit   = 2.6
+nachladen_leer = 0.50
+
+zielzeit             = 0.16
+sprint_zu_schuss     = 0.14
+lauf_tempo_faktor    = 1.04
+ziel_sichtfeld       = 0.80
+ziel_empfindlichkeit = 0.82
+
+streuung_huefte   = 1.5
+streuung_ziel     = 0.07
+streuung_bewegung = 1.1
+streuung_luft     = 2.4
+
+rueckstoss_hoch        = 1.72   # (vorher 0.40, an neues Gesamtniveau angeglichen)
+rueckstoss_seite       = 1.39   # (vorher 0.22)
+rueckstoss_ziel_faktor = 0.72
+rueckstoss_erholung    = 7.5    # (vorher 8.5)
+rueckstoss_tempo       = 30.0
+kamera_ruck            = 1.78   # (vorher 0.65)
+rueckstoss_muster = [
+  [ 0.0, 1.0], [ 0.15, 1.0], [-0.15, 0.95], [ 0.25, 0.9], [ 0.35, 0.85],
+  [ 0.1, 0.8], [-0.25, 0.75], [-0.45, 0.7], [-0.3, 0.6], [ 0.1, 0.6],
+  [ 0.35, 0.5], [ 0.5, 0.5], [ 0.25, 0.45], [-0.2, 0.4], [-0.5, 0.4],
+  [-0.25, 0.4], [ 0.25, 0.4], [ 0.4, 0.4],
+]
+
+gewicht_kg                 = 2.6
+lautstaerke                = 0.92
+durchschlag                = 0.12   # serienmäßiger Panzer- & Wanddurchschlag
+durchschlag_schaden_faktor = 0.65
+
+ziehen           = 0.44
+reserve_magazine = 4        # 50 im Magazin + 200 in Reserve
+
+[vector]
+name = "KRISS Vector"
+
+schaden            = 22
+kopf_faktor        = 3.1
+koerper_faktor     = 1.0
+glieder_faktor     = 0.8
+reichweite_voll    = 14.0
+reichweite_min     = 36.0
+schaden_min_faktor = 0.52
+
+feuerrate      = 1200       # extreme Hochfrequenz-MP
+magazin        = 25         # kompaktes Magazin
+nachladezeit   = 1.9
+nachladen_leer = 0.42
+
+zielzeit             = 0.14
+sprint_zu_schuss     = 0.12
+lauf_tempo_faktor    = 1.05
+ziel_sichtfeld       = 0.80
+ziel_empfindlichkeit = 0.82
+
+streuung_huefte   = 1.4
+streuung_ziel     = 0.06
+streuung_bewegung = 1.0
+streuung_luft     = 2.2
+
+rueckstoss_hoch        = 0.95   # Super-V-Mechanik: bleibt flacher als MP5 (vorher 1.41)
+rueckstoss_seite       = 0.85   # (vorher 1.41)
+rueckstoss_ziel_faktor = 0.65
+rueckstoss_erholung    = 8.8    # (vorher 10.0)
+rueckstoss_tempo       = 32.0
+kamera_ruck            = 1.25   # (vorher 1.54)
+rueckstoss_muster = [
+  [ 0.0, 1.0], [ 0.1, 0.95], [-0.1, 0.95], [ 0.15, 0.9], [-0.15, 0.85],
+  [ 0.2, 0.8], [-0.2, 0.75], [ 0.25, 0.7], [-0.25, 0.65], [ 0.15, 0.6],
+  [-0.15, 0.55], [ 0.2, 0.5], [-0.2, 0.45], [ 0.15, 0.45],
+]
+
+gewicht_kg                 = 2.7
+lautstaerke                = 0.88
+durchschlag                = 0.0
+durchschlag_schaden_faktor = 0.5
+
+ziehen           = 0.42
+reserve_magazine = 8        # 25 im Magazin + 150 in Reserve
+
+[armbrust]
+name = "Taktische Armbrust"
+
+schaden            = 145    # tötet Soldat & Stürmer mit 1 Treffer; Kopfschuss (348) tötet auch Spezialisten
+kopf_faktor        = 2.4
+koerper_faktor     = 1.0
+glieder_faktor     = 0.85
+reichweite_voll    = 60.0
+reichweite_min     = 120.0
+schaden_min_faktor = 0.85
+
+feuerrate      = 50         # Einzelschuss mit Nachspannen
+magazin        = 1
+nachladezeit   = 1.65
+nachladen_leer = 0.0
+
+zielzeit             = 0.24
+sprint_zu_schuss     = 0.20
+lauf_tempo_faktor    = 0.98
+ziel_sichtfeld       = 0.78
+ziel_empfindlichkeit = 0.80
+
+streuung_huefte   = 1.5
+streuung_ziel     = 0.02
+streuung_bewegung = 1.2
+streuung_luft     = 2.5
+
+rueckstoss_hoch        = 2.50   # (Recoil-Nerf; vorher 1.40)
+rueckstoss_seite       = 0.65   # (vorher 0.20)
+rueckstoss_ziel_faktor = 0.70
+rueckstoss_erholung    = 6.2    # (vorher 7.5)
+rueckstoss_tempo       = 30.0
+kamera_ruck            = 1.55   # (vorher 0.78)
+rueckstoss_muster = [[ 0.0, 1.0], [ 0.1, 1.0], [-0.1, 1.0], [ 0.0, 1.0]]
+
+gewicht_kg                 = 3.2
+lautstaerke                = 0.0    # komplett lautlos
+durchschlag                = 0.0
+durchschlag_schaden_faktor = 0.5
+
+ziehen                = 0.54
+reserve_magazine      = 18          # 1 geladen + 18 Bolzen in Reserve
+automatisch           = false
+projektil             = true
+ohne_kammer           = true
+grund_schalldaempfer  = true
+projektil_wirkung     = "bolzen"
+projektil_tempo       = 95.0        # schnell & flach (M32 GL: 52 m/s)
+projektil_schwerkraft = 7.0         # deutlich flacher als 40-mm-Granate (10.5)
+explosions_radius     = 0.0
+eigenschaden_faktor   = 0.50
+
+[rpg]
+name = "RPG-7"
+
+schaden                  = 1200    # wuchtiger Panzerabwehr-Sprengkopf
+kopf_faktor              = 1.0
+koerper_faktor           = 1.0
+glieder_faktor           = 1.0
+reichweite_voll          = 60.0
+reichweite_min           = 120.0
+schaden_min_faktor       = 1.0
+schaden_gepanzert_faktor = 1.80   # verheerend gegen Juggernauts, Gepanzerte & Schildträger
+
+feuerrate      = 24        # Einzelschuss mit Nachladen
+magazin        = 1
+nachladezeit   = 3.2
+nachladen_leer = 0.0
+
+zielzeit             = 0.42
+sprint_zu_schuss     = 0.36
+lauf_tempo_faktor    = 0.86   # schwerer Panzerfaust-Werfer
+ziel_sichtfeld       = 0.80
+ziel_empfindlichkeit = 0.78
+
+streuung_huefte   = 2.2
+streuung_ziel     = 0.15
+streuung_bewegung = 1.8
+streuung_luft     = 3.5
+
+rueckstoss_hoch        = 8.6    # (Recoil-Nerf; vorher 6.0)
+rueckstoss_seite       = 1.75   # (vorher 0.80)
+rueckstoss_ziel_faktor = 0.80
+rueckstoss_erholung    = 4.0    # (vorher 4.8)
+rueckstoss_tempo       = 30.0
+kamera_ruck            = 4.20   # (vorher 3.00)
+rueckstoss_muster = [[ 0.0, 1.0], [ 0.2, 1.0], [-0.2, 1.0], [ 0.0, 1.0]]
+
+gewicht_kg                 = 7.0
+lautstaerke                = 1.60
+durchschlag                = 0.0
+durchschlag_schaden_faktor = 0.5
+
+ziehen                = 0.78
+reserve_magazine      = 2           # 1 geladen + 4 Raketen Reserve
+automatisch           = false
+projektil             = true
+ohne_kammer           = true
+projektil_wirkung     = "rakete"
+projektil_tempo       = 65.0        # schnelle, gerade Flugbahn mit Rauchspur
+projektil_schwerkraft = 1.5         # kaum Abfall auf mittlere Distanz
+explosions_radius     = 7.5         # großer Flächenschaden
+eigenschaden_faktor   = 0.65
+
+[flammenwerfer]
+name = "M2 Flammenwerfer"
+
+schaden                  = 14     # direkter Flammenstrahl-Schaden pro Takt (+ Nachbrennen & Feuerfeld)
+kopf_faktor              = 1.0
+koerper_faktor           = 1.0
+glieder_faktor           = 1.0
+reichweite_voll          = 9.0    # volle Hitze im Nahbereich
+reichweite_min           = 16.0   # maximale Flammenstrahl-Reichweite
+schaden_min_faktor       = 0.45
+schaden_gepanzert_faktor = 1.15   # Hitze dringt durch Rüstung
+
+feuerrate      = 600        # 10 Brennstoff-Stöße pro Sekunde im Dauerstrahl
+magazin        = 100        # Brennstoff-Einheiten pro Druckladung
+nachladezeit   = 3.2
+nachladen_leer = 0.0
+
+zielzeit             = 0.30
+sprint_zu_schuss     = 0.26
+lauf_tempo_faktor    = 0.90   # schwere Spezialwaffe
+ziel_sichtfeld       = 0.85
+ziel_empfindlichkeit = 0.85
+
+streuung_huefte   = 2.6
+streuung_ziel     = 1.2
+streuung_bewegung = 1.6
+streuung_luft     = 2.5
+
+rueckstoss_hoch        = 0.35
+rueckstoss_seite       = 0.25
+rueckstoss_ziel_faktor = 0.75
+rueckstoss_erholung    = 7.5
+rueckstoss_tempo       = 22.0
+kamera_ruck            = 0.45
+rueckstoss_muster = [[ 0.0, 1.0], [ 0.2, 0.9], [-0.2, 0.9], [ 0.1, 0.8]]
+
+gewicht_kg                 = 6.2
+lautstaerke                = 1.10
+durchschlag                = 0.0
+durchschlag_schaden_faktor = 0.5
+
+ziehen              = 0.68
+reserve_magazine    = 2      # 100 geladen + 200 Brennstoff-Reserve
+automatisch         = true
+ohne_kammer         = true
+explosions_radius   = 1.8    # Radius des brennenden Feuerfelds am Ziel
+eigenschaden_faktor = 0.30   # verringerter Eigenschaden im eigenen Feuerfeld
+
+# Das Gesamtgewicht (Waffe plus Attachments) bremst die Waffe.
+# Gerechnet wird pro Kilogramm ÜBER dem Grundgewicht; leichter als das
+# Grundgewicht macht entsprechend schneller.
+[gewicht]
+zielzeit_pro_kg         = 0.06    # 6 % längere Zielzeit pro Kilogramm
+sprint_zu_schuss_pro_kg = 0.06
+lauf_tempo_pro_kg       = 0.015   # 1,5 % langsamer laufen pro Kilogramm
+
+# --- Unterlauf-Waffen (Taste X, wenn das passende Attachment angebaut ist) ---
+
+[unterlauf_granatwerfer]
+schaden             = 160    # direkt am Einschlag; fällt bis zum Rand des Radius auf 0
+radius              = 6.0    # Meter
+tempo               = 55.0   # Meter pro Sekunde beim Abschuss
+schwerkraft         = 9.81   # die Granate fliegt im Bogen
+magazin             = 1
+nachladezeit        = 2.6
+eigenschaden_faktor = 0.6    # so viel vom Schaden bekommst du selbst ab
+rueckstoss_hoch     = 3.7    # Grad (vorher 3.0)
+
+[unterlauf_schrotflinte]
+schaden            = 14      # pro Kugel
+kugeln             = 8       # Kugeln pro Schuss
+streuung           = 3.5     # Grad
+reichweite_voll    = 8.0
+reichweite_min     = 22.0
+schaden_min_faktor = 0.25
+magazin            = 4
+nachladezeit       = 2.8
+feuerabstand       = 0.7     # Sekunden zwischen zwei Schüssen
+rueckstoss_hoch    = 4.3     # Grad (vorher 3.5)
+
+# --- Handgranaten (M3) ---
+# Taste gedrückt halten: Der Zünder läuft schon. Loslassen: werfen.
+# G = Splittergranate, Q = taktische Granate (Blend oder Rauch, in der Werkbank wählbar).
+[handgranate]
+wurf_tempo      = 17.0   # Meter pro Sekunde
+wurf_anheben    = 8.0    # Grad: so viel höher als der Blick wird geworfen
+schwerkraft     = 15.0
+abprall         = 0.35   # wie viel Tempo nach einem Aufprall bleibt (0 = keins, 1 = alles)
+reibung         = 0.6    # wie stark sie beim Rollen bremst
+zuender         = 3.0    # Sekunden ab dem Abziehen des Splints
+splitter_anzahl = 2      # Splittergranaten pro Runde
+taktisch_anzahl = 2      # taktische Granaten pro Runde
+
+[splittergranate]
+schaden             = 150   # in der Mitte; fällt bis zum Rand auf 0
+radius              = 7.0
+eigenschaden_faktor = 0.6   # so viel bekommst du selbst ab
+
+[blendgranate]
+radius        = 12.0   # Gegner, die die Granate sehen, sind geblendet
+blind_dauer   = 4.0    # Sekunden
+spieler_dauer = 3.0    # so lange ist das Bild weiß, wenn du selbst hinsiehst
+
+[rauchgranate]
+radius = 6.0    # Meter; Gegner sehen nicht durch den Rauch (das Wärmebild schon)
+dauer  = 18.0   # Sekunden
+aufbau = 1.5    # Sekunden, bis die Wolke voll ist
+
+# --- Neue Tödliche & Taktische Ausrüstung (Mega-Update v9) ---
+[molotov]
+schaden_pro_sek     = 48.0   # Feuerschaden pro Sekunde im Brandfeld
+radius              = 3.6    # Meter Radius des Feuerfelds
+dauer               = 7.0    # Sekunden Brenndauer
+eigenschaden_faktor = 0.35   # verringerter Eigenschaden im eigenen Feuer
+aufprall_schaden    = 35.0   # sofortiger Schaden beim Zerschellen
+
+[c4]
+schaden             = 280.0  # sehr starker Sprengstoff, manuell zündbar
+radius              = 7.2    # Meter Explosionsradius
+wurf_tempo          = 10.5   # kürzerer Wurf als Splittergranate
+max_aktiv           = 2      # höchstens so viele platzierte C4 gleichzeitig pro Spieler
+eigenschaden_faktor = 0.55
+panzer_faktor       = 1.50   # Extraschaden gegen gepanzerte Gegner
+
+[claymore]
+schaden             = 240.0  # gerichtete Splittermine mit Laser-Stolperdrähten
+radius              = 5.5    # Meter Wirkungsbereich nach vorn
+winkel_grad         = 60.0   # halber Auslöse- und Sprengkegel (Grad)
+ausloese_reichweite = 3.2    # Meter Laser-Reichweite
+ausloese_zeit       = 0.15   # Sekunden zwischen Auslösen (Piep) und Explosion
+arm_zeit            = 0.60   # Sekunden nach dem Platzieren bis scharf
+max_aktiv           = 2      # höchstens so viele aktive Claymores pro Spieler
+eigenschaden_faktor = 0.40
+
+[stim]
+heilung         = 75.0   # sofortige Lebenspunkte-Heilung
+speed_faktor    = 1.20   # +20 % Lauftempo während des Adrenalin-Schubs
+speed_dauer     = 5.0    # Sekunden Temposchub
+anwendung_dauer = 0.45   # Sekunden Injektions-Animation

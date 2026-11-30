@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "gegner_techniker". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" d="M4.2 3.0H5.6V10.0H4.2z"/>
+<circle fill="#20252c" cx="4.9" cy="2.6" r="1.3"/>
+<path fill="#20252c" fill-rule="evenodd" d="M6.2 9.5A5.8 5.8 0 0 1 17.8 9.5V12.5A5.8 5.8 0 0 1 6.2 12.5z M8.2 9.8V11.6H15.8V9.8z"/>
+<path fill="#20252c" d="M3.0 22.0V19.0C3.0 17.3 4.6 16.2 6.8 16.2H17.2C19.4 16.2 21.0 17.3 21.0 19.0V22.0z"/>
+<path fill="#20252c" fill-rule="evenodd" d="M19.8 3.2A2.6 2.6 0 1 0 19.8 8.4A2.6 2.6 0 1 0 19.8 3.2z M19.8 4.8A1.0 1.0 0 1 0 19.8 6.8A1.0 1.0 0 1 0 19.8 4.8z"/>
+<path fill="#20252c" d="M17.0 2.6H22.6V3.5H17.0z"/>
+</svg>

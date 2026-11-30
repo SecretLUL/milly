@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "wert_tempo". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" d="M10.500 3h5l.500 7.500 5 2.700a2.500 2.500 0 0 1 1.500 2.300v2H10.500z M10.500 19h12v2h-12z"/>
+<path fill="none" stroke="#20252c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M2.500 7.500h5M4 12.500h3.500M2.500 17.500h5"/>
+</svg>

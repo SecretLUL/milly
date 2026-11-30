@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "slot_optik". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" d="M2 7h5.500v1.500h9V7H22v8h-5.500v-1.500h-9V15H2z M8.500 15h7v2h-2v3h-3v-3h-2z"/>
+</svg>

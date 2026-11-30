@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "perk_sanitaeter". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" d="M5.700 6h3.600v4.200h4.200v3.600H9.300V18H5.700v-4.200H1.500v-3.600h4.200z"/><path fill="none" stroke="#20252c" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" d="M15.800 8l3 4-3 4"/><path fill="none" stroke="#20252c" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" d="M19.500 8l3 4-3 4"/>
+</svg>

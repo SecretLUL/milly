@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "feld_adrenalin". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#ffffff" fill-rule="evenodd" d="M12.0 21.4 L3.6 13.2 A5.0 5.0 0 0 1 12.0 6.2 A5.0 5.0 0 0 1 20.4 13.2 Z M5.0 12.0 V13.4 H8.6 L9.6 11.6 L11.8 16.6 L13.9 12.4 H19.0 V11.0 H13.1 L11.9 13.4 L9.7 8.4 L7.8 12.0 Z"/>
+<path fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" d="M1.4 12.7 H3.0"/>
+<path fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" d="M21.0 11.7 H22.6"/>
+<path fill="#ffffff" d="M10.9 0.8 H13.1 V2.4 H14.7 V4.6 H13.1 V6.2 H10.9 V4.6 H9.3 V2.4 H10.9 Z"/>
+</svg>

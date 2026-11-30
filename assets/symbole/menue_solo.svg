@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "menue_solo". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<circle fill="#20252c" cx="12" cy="7.500" r="4.300"/><path fill="#20252c" d="M3.500 21.500c0-4.800 3.800-7.500 8.500-7.500s8.500 2.700 8.500 7.500z"/>
+</svg>

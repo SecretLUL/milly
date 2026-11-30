@@ -1,0 +1,116 @@
+# Werte des Wellen-Modus (M3). Du kannst sie ändern, während das Spiel läuft:
+# Datei speichern, das Spiel liest sie sofort neu ein. Änderungen an der Zahl der
+# Gegner gelten ab der nächsten Welle.
+
+[wellen]
+vorbereitung       = 20.0   # Sekunden vor Welle 1 (nur dann geht die Werkbank auf)
+pause              = 18.0   # Sekunden Pause zwischen zwei Wellen
+gegner_start       = 8      # so viele Gegner hat Welle 1
+gegner_pro_welle   = 3      # jede weitere Welle hat so viele mehr (Welle 10: 8 + 9 x 3 = 35)
+gleichzeitig       = 12     # höchstens so viele Gegner gleichzeitig auf der Map ...
+gleichzeitig_spaet = 24     # ... und ab dieser Welle so viele:
+spaet_ab_welle     = 8
+stuermer_ab_welle  = 2      # ab dieser Welle kommen Stürmer
+stuermer_anteil    = 0.32   # etwa ein Drittel der Gegner (stürmen aktiv gegen Campen)
+gepanzerte_ab_welle = 4     # ab dieser Welle kommt ein Gepanzerter ...
+gepanzerte_alle     = 3     # ... und alle 3 Wellen einer mehr
+# Neue Gegner (24.11.2026): ab welcher Welle der erste kommt, alle wie viele Wellen einer mehr,
+# und wie viele höchstens in einer Welle. Sie ersetzen Söldner (zusammen höchstens die Hälfte der
+# Söldner einer Welle). Zum Ausprobieren ab_welle auf 1 setzen, dann kommen sie gleich in Welle 1.
+infiltrator_ab_welle = 3
+infiltrator_alle     = 3
+infiltrator_max      = 4
+grenadier_ab_welle   = 5
+grenadier_alle       = 4
+grenadier_max        = 3
+sniper_ab_welle      = 6
+sniper_alle          = 4
+sniper_max           = 3
+juggernaut_ab_welle  = 8    # selten, als Höhepunkt einer Welle
+juggernaut_alle      = 5
+juggernaut_max       = 2
+bomber_ab_welle      = 4    # Sprengläufer: stürmen schreiend mit Sprengstoffweste an
+bomber_alle          = 3
+bomber_max           = 4
+schildtraeger_ab_welle = 5  # Schildträger (Breacher): rücken mit ballistischem Schild und Pistole vor
+schildtraeger_alle     = 4
+schildtraeger_max      = 3
+# Boss-Offensive Phase 1 (28.11.2026): die 3 neuen Wellen-Bosse neben dem Juggernaut
+pyromane_ab_welle      = 6  # Pyromane: Flächenkontrolle, Flammenwerfer & zerstörbarer Rückentank
+pyromane_alle          = 5
+pyromane_max           = 2
+phantom_ab_welle       = 7  # Phantom: Zickzack-Shurikens (3er-Salve) & Teleport-Katana-Konter
+phantom_alle           = 5
+phantom_max            = 2
+techniker_ab_welle     = 9  # Techniker / Pionier: Sentry Guns, Schutz-Drohne & EMP-Granaten
+techniker_alle         = 5
+techniker_max          = 2
+erscheinen_abstand = 0.8    # Sekunden zwischen zwei neu erscheinenden Gegnern
+mindestabstand     = 25.0   # so nah am Spieler erscheint nie ein Gegner (Meter)
+zwischenziel_alle  = 5      # nach jeder 5. Welle: „Zwischenziel erreicht“ ...
+bonus_xp           = 500    # ... mit so viel Bonus-XP (mal 1, 2, 3 ... nach Welle 5, 10, 15 ...)
+
+# Rote Fässer: explodieren nach ein paar Treffern oder durch eine Explosion.
+[fass]
+gesundheit          = 60     # Schaden, den ein Fass aushält (Sturmgewehr: 3 Treffer)
+radius              = 8.5    # Meter (bis 24.11.2026: 6.0)
+schaden             = 180    # in der Mitte; fällt bis zum Rand auf 0
+ketten_verzoegerung = 0.25   # Sekunden, bis ein Fass neben einer Explosion hochgeht
+
+# Wellenrisiko („Doppelt oder Nichts“): In der Wellenpause wird optional ein
+# Risiko-Modifikator für die nächste Welle angeboten (Annehmen mit Taste H).
+[wellen_risiko]
+ab_welle                  = 2      # ab dieser nächsten Welle gibt es Risiko-Angebote (Pause nach Welle 1)
+alle_wellen               = 2      # alle N Wellen ein Angebot (1 = jede Welle ab ab_welle)
+spezialisten_extra        = 5      # Mehr Spezialisten: so viele zusätzliche Spezialisten in der Welle
+spezialisten_xp_bonus     = 0.50   # +50 % Waffen- & Spieler-XP auf Kills
+aggressiv_tempo_faktor    = 1.35   # Schnellere Gegner: Lauftempo mal diesem Faktor
+aggressiv_reaktion_faktor = 0.60   # Schnellere Gegner: Reaktionszeit & Entdeckungsdauer mal diesem Faktor
+aggressiv_xp_bonus        = 0.50   # +50 % Waffen- & Spieler-XP + garantierter Platten-Drop je Spezialist
+ohne_regen_schaden_faktor = 1.20   # Ohne Regeneration: Gegner-Schaden mal diesem Faktor, keine Auto-Heilung
+ohne_regen_xp_bonus       = 0.50   # +50 % Waffen- & Spieler-XP auf Kills
+
+# Spezial-Wellen (v9): in der Wellenpause angekündigt, gelten während der nächsten Welle
+[spezial_wellen]
+ab_welle                   = 3     # erste Spezial-Welle ab Welle 3
+alle_wellen                = 3     # alle N Wellen eine Spezial-Welle (3, 6, 9 ...)
+stromausfall_sicht_faktor  = 0.72  # Stromausfall: Gegner sehen im Dunkeln kürzer (außer Lampe/Laser)
+stromausfall_xp_bonus      = 0.25  # +25 % XP-Bonus
+ueberfall_stuermer_anteil  = 0.65  # Überfall-Welle: 65 % Stürmer, Rest Infiltratoren
+ueberfall_spawn_faktor     = 0.65  # Überfall-Welle: schnelleres Erscheinen
+ueberfall_xp_bonus         = 0.30  # +30 % XP-Bonus
+juggernaut_xp_bonus        = 0.40  # Juggernaut-Einsatz: +40 % XP-Bonus
+
+# Mid-Wave Mini-Aufträge (v9): Hochwert-Ziel (HVT) oder Nachschub-Kiste mit Zeitlimit
+[mini_auftrag]
+ab_welle             = 4     # ab dieser Welle erscheinen Mini-Aufträge
+alle_wellen          = 3     # alle N Wellen ein Mini-Auftrag
+start_nach_sek       = 12.0  # Sekunden nach Wellenstart bis zum Auftrag
+dauer                = 45.0  # Sekunden Zeitlimit
+hvt_hp_faktor        = 2.00  # Hochwert-Ziel: 100 % mehr Gesundheit
+hvt_xp               = 400   # Team-Bonus-XP bei HVT-Eliminierung
+nachschub_halte_dauer = 3.0  # Sekunden [E] halten zum Sichern der Nachschub-Kiste
+nachschub_xp         = 450   # Team-Bonus-XP bei gesicherter Nachschub-Kiste
+
+# Hardcore-Modus (v9+): umschaltbar in Solo & Koop-Lobby -> tödlicher, Friendly Fire, minimales HUD, +200 % XP (3x)
+[hardcore]
+spieler_hp_faktor      = 0.50  # 50 % maximale Gesundheit (75 statt 150 HP)
+spieler_panzer_faktor  = 0.50  # 50 % maximale Panzerung
+spieler_schaden_faktor = 1.60  # +60 % Spielerschaden
+gegner_schaden_faktor  = 1.75  # +75 % Gegnerschaden
+regeneration_aus       = true  # keine automatische Lebensregeneration
+xp_bonus               = 2.00  # +200 % XP-Bonus auf alle Punkte (3x Gesamt-XP)
+friendly_fire          = true  # Friendly Fire im Koop aktiv (Teambeschuss schadet Mitspielern)
+friendly_fire_faktor   = 0.50  # Schadensfaktor für Friendly Fire (0.50 = 50 % Grundschaden)
+
+# Phase 2: Endboss-Wellen (Kommandant VEX alle 10 Wellen)
+[boss_welle]
+ab_welle                  = 10    # Erste Endboss-Welle (Welle 10)
+alle_wellen               = 10    # Alle 10 Wellen (10, 20, 30 ...)
+boss_hp_zuwachs_pro_boss  = 0.25  # +25 % Boss-HP je weiterem Boss-Auftritt (Welle 20 = 1.25x, 30 = 1.50x)
+koop_hp_faktor_pro_spieler = 0.50 # +50 % Boss-HP pro zusätzlichem Koop-Spieler (wie +50 % Gegner in normalen Wellen)
+koop_schild_modul_faktor_pro_spieler = 0.50 # +50 % Schild-, Modul- & Leibwächter-HP und Modul-Bruch-Bonus pro zusätzlichem Spieler
+koop_verstaerkung_pro_spieler = 1 # VEX-Verstärkungstrupps: so viele Gegner mehr pro zusätzlichem Koop-Spieler
+verstaerkung_pro_squad    = 3     # Gegner pro Verstärkungs-Trupp
+start_verzoegerung        = 4.5   # Sekunden dramatische Boss-Ankündigung nach dem letzten regulären Gegner vor Düsen-Landung
+

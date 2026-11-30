@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "auftrag_hvt". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<circle fill="none" stroke="#ffffff" stroke-width="1.8" cx="12.0" cy="12.0" r="8.4"/>
+<line fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" x1="12.0" y1="1.2" x2="12.0" y2="5.2"/>
+<line fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" x1="12.0" y1="18.8" x2="12.0" y2="22.8"/>
+<line fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" x1="1.2" y1="12.0" x2="5.2" y2="12.0"/>
+<line fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" x1="18.8" y1="12.0" x2="22.8" y2="12.0"/>
+<polygon fill="#ffffff" points="7.4,15.0 6.8,9.4 9.8,11.8 12.0,8.0 14.2,11.8 17.2,9.4 16.6,15.0"/>
+<rect fill="#ffffff" x="7.4" y="15.8" width="9.2" height="1.4" rx="0.4"/>
+</svg>

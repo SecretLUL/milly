@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "kategorie_scharfschuetzengewehre". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 24" width="576" height="192">
+<path fill="#20252c" d="M2 11h11l3-1.500h13V9h17v1.500h6V11h18v2H52v2H34l-1 2.500h-4.500l1-2.500H23l-4.500 5H9l3-5H2z"/>
+<path fill="#20252c" d="M22 3.500h4V5h9V3.500h5V8h-5V7h-9v1h-4z M27 8h2v1h-2z M33 8h2v1h-2z M33 15h4.500l1 7h-5z"/>
+</svg>

@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="de" data-accent="bernstein">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Milly – Kostenloser PvE-Shooter für Windows (Open Source)</title>
+  <meta name="description" content="Milly ist ein schneller Low-Poly-PvE-Shooter in C++20 ohne kommerzielle Engine. 18 Waffen, 3D-Werkbank mit 12 Slots, Endboss Kommandant VEX &amp; Online-Koop bis 10 Spieler – kostenlos &amp; Open Source (GPL-3.0).">
+  <meta name="theme-color" content="#0C1014">
+  <link rel="canonical" href="https://milly.ammarnashar.dev/">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+
+  <!-- Open Graph & Discord/WhatsApp Vorschau -->
+  <meta property="og:title" content="Milly – Kostenloser PvE-Shooter für Windows">
+  <meta property="og:description" content="Rein, ballern, Waffen an der 3D-Werkbank umbauen und allein oder im Koop bis 10 Spieler überleben. C++20 ohne Engine · Open Source (GPL-3.0).">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="de_DE">
+  <meta property="og:url" content="https://milly.ammarnashar.dev/">
+  <meta property="og:image" content="https://milly.ammarnashar.dev/bilder/og_preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Milly – Kostenloser PvE-Shooter für Windows">
+  <meta name="twitter:description" content="Schneller Low-Poly-PvE-Shooter in C++20 ohne Engine. 18 Waffen, 3D-Werkbank, Kommandant VEX &amp; Online-Koop bis 10 Spieler.">
+  <meta name="twitter:image" content="https://milly.ammarnashar.dev/bilder/og_preview.jpg">
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#inhalt">Direkt zum Inhalt</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Milly Startseite">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>MILLY</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Hauptnavigation">
+        <a href="#features">Features</a>
+        <a href="#galerie">Einblicke</a>
+        <a href="#changelog">Changelog</a>
+        <a href="#starten">Starten</a>
+        <a href="https://github.com/SecretLUL/milly" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="accent-switcher" role="group" aria-label="Akzentfarbe wählen">
+          <button type="button" class="accent-dot" data-accent-choice="bernstein" aria-label="Akzentfarbe Bernstein" aria-pressed="true" title="Bernstein"></button>
+          <button type="button" class="accent-dot" data-accent-choice="eisblau" aria-label="Akzentfarbe Eisblau" aria-pressed="false" title="Eisblau"></button>
+          <button type="button" class="accent-dot" data-accent-choice="signalrot" aria-label="Akzentfarbe Signalrot" aria-pressed="false" title="Signalrot"></button>
+        </div>
+        <a class="btn btn-primary btn-sm" href="#download" data-download-link>Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="inhalt">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <span class="eyebrow">Kostenlos &middot; Open Source (GPL-3.0) &middot; Windows 10 / 11</span>
+            <h1 class="hero-title">MILLY</h1>
+            <div class="accent-rule" aria-hidden="true"></div>
+            <p class="hero-subtitle">Halte das Gelände gegen die Basalt-Gruppe.</p>
+            <p class="hero-pitch">
+              Schneller Low-Poly-PvE-Shooter in C++20 ohne kommerzielle Engine.
+              Rein, ballern, Waffen an der 3D-Werkbank umbauen und allein oder im Koop überleben.
+            </p>
+
+            <div class="hero-cta">
+              <a
+                id="primary-download-btn"
+                class="btn btn-primary"
+                href="https://github.com/SecretLUL/milly/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-download-link
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M11 3h2v10.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V3zm-6 16h14v2H5v-2z"/>
+                </svg>
+                <span>Für Windows herunterladen</span>
+              </a>
+              <a
+                class="btn btn-secondary"
+                href="https://github.com/SecretLUL/milly"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Quellcode auf GitHub
+              </a>
+            </div>
+
+            <p id="release-meta" class="release-meta">
+              Windows 64-Bit Installer (.exe) &middot; Mit automatischem Updater &middot; GPL-3.0
+            </p>
+          </div>
+
+          <div class="showcase-panel">
+            <button
+              type="button"
+              id="showcase-open-lightbox"
+              class="showcase-frame"
+              aria-label="Aktuelles Vorschaubild vergrößern"
+            >
+              <img
+                id="showcase-image"
+                src="./bilder/action_sniper.webp"
+                alt="Wellen-Survival auf dem Industriegelände mit schallgedämpftem Scharfschützengewehr"
+                width="1600"
+                height="900"
+              >
+              <span class="showcase-zoom-hint">Vergrößern</span>
+            </button>
+
+            <p id="showcase-caption" class="showcase-caption">
+              Wellen-Survival auf dem Industriegelände mit Wellenrisiken &amp; Killserien
+            </p>
+
+            <div class="showcase-tabs" role="tablist" aria-label="Spiel-Ansichten wechseln">
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                aria-selected="true"
+                data-src="./bilder/action_sniper.webp"
+                data-caption="Wellen-Survival auf dem Industriegelände mit Wellenrisiken &amp; Killserien"
+                data-alt="Wellen-Survival auf dem Industriegelände mit schallgedämpftem Scharfschützengewehr"
+                data-gallery-index="0"
+              >Wellen-Kampf</button>
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                aria-selected="false"
+                data-src="./bilder/action_vex.webp"
+                data-caption="Alle 10 Wellen: Endboss Kommandant VEX (5,5 m, 3 Phasen &amp; 4 Module)"
+                data-alt="Kampf gegen den 5,5 m großen Endboss Kommandant VEX"
+                data-gallery-index="1"
+              >Endboss VEX</button>
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                aria-selected="false"
+                data-src="./bilder/werkbank_p90.webp"
+                data-caption="3D-Werkbank: Alle 12 Attachment-Slots gleichzeitig belegbar mit Live-Werten"
+                data-alt="3D-Werkbank mit P90 und 12 interaktiven Attachment-Slots"
+                data-gallery-index="2"
+              >3D-Werkbank</button>
+              <button
+                type="button"
+                class="showcase-tab"
+                role="tab"
+                aria-selected="false"
+                data-src="./bilder/koop_team.webp"
+                data-caption="Online-Koop bis 10 Spieler mit Ping-System &amp; Last-Stand-Aufheben"
+                data-alt="Online-Koop-Runde auf dem Industriegelände mit Mitspieler"
+                data-gallery-index="4"
+              >Online-Koop</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stats-bar" aria-label="Spielumfang im Überblick">
+          <div class="stat-item">
+            <span class="stat-value">18</span>
+            <span class="stat-label">Spielbare 3D-Waffen</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value">12</span>
+            <span class="stat-label">Attachment-Slots pro Waffe</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value">Bis 10</span>
+            <span class="stat-label">Spieler im Online-Koop</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value">C++20</span>
+            <span class="stat-label">Nativ ohne kommerzielle Engine</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Kern-Features</span>
+          <h2>Was dich erwartet</h2>
+          <div class="accent-rule" aria-hidden="true"></div>
+          <p>Gebaut für direktes Gunplay, spürbare Umbauten an der Werkbank und harte Wellen allein oder im Team.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card">
+            <div class="feature-head">
+              <div class="feature-icon" aria-hidden="true">
+                <!-- Aus assets/symbole/menue_werkbank.svg -->
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M1.500 10h21v3h-21z M4 13h3v8.500H4z M17 13h3v8.500h-3z M8.500 5.500H11V3h2v2.500h2.500V10h-7z"/>
+                </svg>
+              </div>
+              <h3>18 Waffen &amp; 3D-Werkbank</h3>
+            </div>
+            <p>
+              Von MP5, P90 und L115A3 bis RPG-7, Flammenwerfer und M134-Minigun. Alle 12 Slots lassen sich gleichzeitig
+              bestücken – gebremst durch ein echtes Gewichtssystem – inklusive 41 prozeduraler Skins &amp; Trophäen-Anhängern.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-head">
+              <div class="feature-icon" aria-hidden="true">
+                <!-- Aus assets/symbole/gegner_vex.svg -->
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                  <path fill-rule="evenodd" d="M1.4 3.0L6.4 2.2L6.8 10.6L1.8 11.2z M3.1 4.4A0.85 0.85 0 1 0 4.8 4.4A0.85 0.85 0 1 0 3.1 4.4z M3.2 6.8A0.85 0.85 0 1 0 4.9 6.8A0.85 0.85 0 1 0 3.2 6.8z M3.3 9.2A0.85 0.85 0 1 0 5.0 9.2A0.85 0.85 0 1 0 3.3 9.2z"/>
+                  <path d="M18.0 2.0H19.4V10.4H18.0z"/>
+                  <path d="M20.2 5.4L22.4 6.6V10.6H20.2z"/>
+                  <path fill-rule="evenodd" d="M9.0 2.6H15.0L17.2 5.2V11.2L14.8 14.4H9.2L6.8 11.2V5.2z M8.1 7.0L12.0 8.8L15.9 7.0L15.5 9.2L12.0 10.8L8.5 9.2z M10.2 12.2H13.8V13.1H10.2z"/>
+                  <path fill-rule="evenodd" d="M1.6 15.8L5.4 13.4L8.6 15.4H15.4L18.6 13.4L22.4 15.8V22.4H1.6z M8.4 17.7L12.0 16.0L15.6 17.7V19.0L12.0 17.3L8.4 19.0z M8.4 20.1L12.0 18.4L15.6 20.1V21.4L12.0 19.7L8.4 21.4z"/>
+                </svg>
+              </div>
+              <h3>Wellen, Events &amp; Endboss VEX</h3>
+            </div>
+            <p>
+              8 reguläre Gegnertypen, 4 Wellen-Bosse (Juggernaut, Pyromane, Phantom, Techniker) sowie Spezial-Wellen wie
+              Stromausfall mit Lichtdrohnen. Alle 10 Wellen wartet der 5,5 m große Kommandant VEX mit zerstörbaren Modulen.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-head">
+              <div class="feature-icon" aria-hidden="true">
+                <!-- Aus assets/symbole/menue_koop.svg -->
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                  <circle cx="8.5" cy="8" r="3.7"/>
+                  <path d="M1.5 20.5c0-4.2 3.1-6.7 7-6.7s7 2.5 7 6.7z"/>
+                  <circle cx="17.3" cy="9" r="2.9"/>
+                  <path d="M16.3 13.9c3.7-.4 6.2 1.8 6.2 5.6h-5.2c-.1-2.2-.4-4-1-5.6z"/>
+                </svg>
+              </div>
+              <h3>Solo &amp; Online-Koop bis 10 Spieler</h3>
+            </div>
+            <p>
+              Übe auf dem Schießstand, experimentiere im Sandkasten oder spiel im Team: Mit Ping-System, Last-Stand-Pistole
+              und Aufheben am Boden, 5 Feldausrüstungen und 8 frei belegbaren Killserien von UAV bis Napalm-Schlag.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-head">
+              <div class="feature-icon" aria-hidden="true">
+                <!-- Aus assets/symbole/wert_tempo.svg -->
+                <svg width="24" height="24" viewBox="0 0 24 24">
+                  <path fill="currentColor" d="M10.5 3h5l.5 7.5 5 2.7a2.5 2.5 0 0 1 1.5 2.3v2H10.5z M10.5 19h12v2h-12z"/>
+                  <path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M2.5 7.5h5M4 12.5h3.5M2.5 17.5h5"/>
+                </svg>
+              </div>
+              <h3>Nativ, schnell &amp; Open Source</h3>
+            </div>
+            <p>
+              Ohne schwere Engine komplett in C++20 entwickelt (raylib, Jolt Physics, miniaudio, Dear ImGui, ENet).
+              Kompakter Download, direkte Mauseingabe, hohe Bildraten und quelloffen unter GNU GPL-3.0.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Galerie -->
+    <section class="section" id="galerie">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Echte Screenshots</span>
+          <h2>Einblicke aus dem Spiel</h2>
+          <div class="accent-rule" aria-hidden="true"></div>
+          <p>Alle Aufnahmen stammen direkt aus dem Spiel – klicke auf ein Bild für die Vollansicht.</p>
+        </div>
+
+        <div class="gallery-grid">
+          <figure class="gallery-card">
+            <button
+              type="button"
+              class="gallery-trigger"
+              data-gallery-item
+              data-src="./bilder/action_sniper.webp"
+              data-caption="Wellen-Survival auf dem Industriegelände mit schallgedämpfter L115A3"
+            >
+              <img
+                src="./bilder/action_sniper.webp"
+                alt="Wellen-Survival auf dem Industriegelände mit L115A3"
+                loading="lazy"
+                width="1600"
+                height="900"
+              >
+            </button>
+            <figcaption>Wellen-Survival auf dem Industriegelände</figcaption>
+          </figure>
+
+          <figure class="gallery-card">
+            <button
+              type="button"
+              class="gallery-trigger"
+              data-gallery-item
+              data-src="./bilder/action_vex.webp"
+              data-caption="Endboss Kommandant VEX alle 10 Wellen – 3 Phasen und zerstörbare Module"
+            >
+              <img
+                src="./bilder/action_vex.webp"
+                alt="Kampf gegen Endboss Kommandant VEX mit orangefarbenem Laserstrahl"
+                loading="lazy"
+                width="1600"
+                height="900"
+              >
+            </button>
+            <figcaption>Endboss Kommandant VEX (alle 10 Wellen)</figcaption>
+          </figure>
+
+          <figure class="gallery-card">
+            <button
+              type="button"
+              class="gallery-trigger"
+              data-gallery-item
+              data-src="./bilder/werkbank_p90.webp"
+              data-caption="3D-Werkbank: 12 Attachment-Slots mit direktem Wertevergleich und Gewichtssystem"
+            >
+              <img
+                src="./bilder/werkbank_p90.webp"
+                alt="3D-Werkbank mit P90 und 12 Attachment-Markierungen"
+                loading="lazy"
+                width="1600"
+                height="900"
+              >
+            </button>
+            <figcaption>3D-Werkbank mit 12 Attachment-Slots</figcaption>
+          </figure>
+
+          <figure class="gallery-card">
+            <button
+              type="button"
+              class="gallery-trigger"
+              data-gallery-item
+              data-src="./bilder/action_mp5.webp"
+              data-caption="Spezial-Wellen wie Stromausfall, optionale Wellenrisiken und 8 Killserien"
+            >
+              <img
+                src="./bilder/action_mp5.webp"
+                alt="Wellenpause mit Wellenrisiko und Spezial-Welle Stromausfall"
+                loading="lazy"
+                width="1600"
+                height="900"
+              >
+            </button>
+            <figcaption>Spezial-Wellen, Risiken &amp; Killserien</figcaption>
+          </figure>
+
+          <figure class="gallery-card">
+            <button
+              type="button"
+              class="gallery-trigger"
+              data-gallery-item
+              data-src="./bilder/koop_team.webp"
+              data-caption="Online-Koop mit bis zu 10 Spielern, Profil-Accessoires und Team-HUD"
+            >
+              <img
+                src="./bilder/koop_team.webp"
+                alt="Online-Koop-Runde mit Mitspieler auf dem Industriegelände"
+                loading="lazy"
+                width="1600"
+                height="900"
+              >
+            </button>
+            <figcaption>Online-Koop mit bis zu 10 Spielern</figcaption>
+          </figure>
+
+          <figure class="gallery-card">
+            <button
+              type="button"
+              class="gallery-trigger"
+              data-gallery-item
+              data-src="./bilder/hero_hauptmenue.webp"
+              data-caption="Hauptmenü mit 3D-Werkbank-Kulisse, Spielerlevel und täglichen Aufgaben"
+            >
+              <img
+                src="./bilder/hero_hauptmenue.webp"
+                alt="Milly Hauptmenü mit Waffen auf der Werkbank und Spieler-Fortschritt"
+                loading="lazy"
+                width="1600"
+                height="900"
+              >
+            </button>
+            <figcaption>Hauptmenü, Fortschritt &amp; Tagesaufgaben</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Changelog -->
+    <section class="section" id="changelog">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Versionsverlauf</span>
+          <h2>Changelog</h2>
+          <div class="accent-rule" aria-hidden="true"></div>
+          <p>Alle Neuheiten von Milly v1.0 im Überblick – weitere Updates erscheinen hier automatisch mit jedem Release.</p>
+        </div>
+
+        <div id="changelog-list" class="changelog-list">
+          <article class="changelog-entry" data-version="v1.0">
+            <header class="changelog-head">
+              <div class="changelog-title-group">
+                <span class="version-badge">v1.0</span>
+                <h3>Erstveröffentlichung – Das große v1.0-Paket</h3>
+              </div>
+              <div class="changelog-meta">
+                <span>Release-Stand &middot; November 2026</span>
+                <a class="inline-link" href="https://github.com/SecretLUL/milly/releases" target="_blank" rel="noopener noreferrer">Auf GitHub ansehen</a>
+              </div>
+            </header>
+
+            <div class="changelog-groups">
+              <div class="changelog-group">
+                <span class="changelog-tag tag-new">NEU &middot; Arsenal &amp; Bosse</span>
+                <ul class="changelog-bullets">
+                  <li><strong>18 spielbare 3D-Waffen</strong> inkl. M134-A2 Minigun, RPG-7, M32-Granatwerfer, Armbrust &amp; Flammenwerfer.</li>
+                  <li><strong>4-Ansichten-Werkbank</strong> mit 12 gleichzeitig belegbaren Slots, Gewichtssystem, 41 Skins &amp; Trophäen-Anhängern.</li>
+                  <li><strong>4 Wellen-Bosse</strong> (Juggernaut, Pyromane, Phantom, Techniker) &amp; <strong>Endboss Kommandant VEX</strong> (5,5 m, 3 Phasen, 4 zerstörbare Module, 33 eigene Boss-Stimmen &amp; Film-Untertitel).</li>
+                </ul>
+              </div>
+
+              <div class="changelog-group">
+                <span class="changelog-tag tag-coop">KOOP &middot; Profil &amp; Ausrüstung</span>
+                <ul class="changelog-bullets">
+                  <li><strong>Online-Koop bis 10 Spieler</strong> mit 2&times;5-Lobby, Ping-System, Last-Stand-Aufheben &amp; dynamischer Boss-Skalierung.</li>
+                  <li><strong>Spieler-Profil &amp; Anpassung</strong> mit eigenen Profilbildern, Bannern, Accessoires &amp; Spielerkarten in Lobby und Koop.</li>
+                  <li><strong>5 Feldausrüstungen &amp; 8 Killserien</strong> (u. a. Sanitäter-Station, Selbstschuss-Geschütz, Jäger-Drohnen, Mörser, Napalm &amp; Juggernaut-Anzug).</li>
+                </ul>
+              </div>
+
+              <div class="changelog-group">
+                <span class="changelog-tag tag-tech">TECHNIK &middot; Installer &amp; Stabilität</span>
+                <ul class="changelog-bullets">
+                  <li><strong>Windows-Wizard-Installer (<code>Milly_Setup.exe</code>)</strong> im Milly-Look mit Desktop-/Startmenü-Verknüpfung – ganz ohne Admin-Rechte.</li>
+                  <li><strong>Signierter Selbst-Updater</strong> für automatische Spiel-Updates bei dauerhaft erhaltenem Spielstand.</li>
+                  <li><strong>Nativ in C++20 unter GNU GPL-3.0</strong>, inkl. AMD-OpenGL-Freeze-Schutz (VBO-Orphaning, <code>glFenceSync</code>, Randloses Fenster).</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Starten / Download -->
+    <section class="section" id="starten">
+      <span id="download" class="sr-only" aria-hidden="true"></span>
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Schnelleinstieg</span>
+          <h2>In 3 Schritten spielbereit</h2>
+          <div class="accent-rule" aria-hidden="true"></div>
+          <p>Einfacher Windows-Installer, kein Launcher-Konto nötig: einmal installieren und anschließend per integriertem Updater aktuell bleiben.</p>
+        </div>
+
+        <div class="steps-grid">
+          <article class="step-card">
+            <span class="step-num">SCHRITT 01</span>
+            <h3>Installer herunterladen</h3>
+            <p>
+              Lade <code>Milly_Setup.exe</code> herunter und starte den Installations-Assistenten
+              einfach per Doppelklick.
+            </p>
+          </article>
+
+          <article class="step-card">
+            <span class="step-num">SCHRITT 02</span>
+            <h3>Ordner &amp; Verknüpfung wählen</h3>
+            <p>
+              Wähle den Zielordner (standardmäßig dein Benutzerordner, ganz ohne Admin-Rechte)
+              sowie auf Wunsch Desktop- und Startmenü-Verknüpfung.
+            </p>
+          </article>
+
+          <article class="step-card">
+            <span class="step-num">SCHRITT 03</span>
+            <h3>Spielen &amp; Auto-Update</h3>
+            <p>
+              Starte Milly direkt nach der Installation und richte kurz Maus &amp; Sichtfeld ein.
+              Neue Versionen lädt der signierte Selbst-Updater automatisch.
+            </p>
+          </article>
+        </div>
+
+        <div class="download-banner">
+          <div>
+            <strong>Bereit für die erste Welle?</strong>
+            <span id="banner-release-info">Aktuellen Windows-Installer (Milly_Setup.exe) über GitHub Releases laden (inkl. Laufzeit-DLLs).</span>
+          </div>
+          <a
+            id="secondary-download-btn"
+            class="btn btn-primary"
+            href="https://github.com/SecretLUL/milly/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-download-link
+          >
+            Installer herunterladen
+          </a>
+        </div>
+
+        <aside class="smartscreen-box" aria-label="Hinweis zu Windows SmartScreen">
+          <strong>Hinweis zu Windows SmartScreen beim ersten Start</strong>
+          <p>
+            Da Milly ein unabhängiges Open-Source-Hobbyprojekt ohne kostenpflichtiges Code-Signing-Zertifikat ist,
+            zeigt Windows beim Start von <code>Milly_Setup.exe</code> (oder beim ersten Spielstart) eventuell den blauen SmartScreen-Hinweis
+            („Der Computer wurde geschützt“). Klicke dort einfach auf <strong>„Weitere Informationen“</strong> und anschließend auf <strong>„Trotzdem ausführen“</strong>.
+          </p>
+        </aside>
+
+        <div class="info-band">
+          <div class="info-panel">
+            <h3>Voraussetzungen &amp; Steuerung</h3>
+            <p>Windows 10 oder 11 (64-Bit) mit OpenGL-4.3-fähiger Grafikkarte. Alle Tasten sind im Spiel frei belegbar:</p>
+            <ul class="keys-list">
+              <li><kbd>WASD</kbd> Laufen</li>
+              <li><kbd>Leertaste</kbd> Springen / Klettern</li>
+              <li><kbd>Strg</kbd> Ducken / Sliden</li>
+              <li><kbd>B</kbd> Werkbank</li>
+              <li><kbd>E</kbd> Platte / Aufheben</li>
+              <li><kbd>C</kbd> Feldausrüstung</li>
+              <li><kbd>G</kbd> / <kbd>Q</kbd> Granaten</li>
+              <li><kbd>5</kbd> <kbd>6</kbd> <kbd>7</kbd> Killserien</li>
+            </ul>
+          </div>
+
+          <div class="info-panel">
+            <h3>Eigener Koop-Server (Self-Hosting)</h3>
+            <p>
+              Für Koop-Runden mit Freunden lässt sich <code>milly_server</code> auf dem eigenen Windows-PC,
+              einem Heim-NAS (Docker) oder einem Linux-Server selbst betreiben – ohne Abhängigkeit von zentralen Servern.
+            </p>
+            <p>
+              Quellcode, Bau-Anleitung und Server-Dokumentation findest du direkt im
+              <a class="inline-link" href="https://github.com/SecretLUL/milly" target="_blank" rel="noopener noreferrer">GitHub-Repository</a>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-inner">
+        <span class="footer-brand">MILLY &middot; milly.ammarnashar.dev</span>
+        <nav class="footer-links" aria-label="Footer-Links">
+          <a href="https://github.com/SecretLUL/milly" target="_blank" rel="noopener noreferrer">GitHub-Repository</a>
+          <a href="https://github.com/SecretLUL/milly/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer">Lizenz: GNU GPL-3.0</a>
+        </nav>
+      </div>
+      <p class="footer-note">
+        Open-Source-Projekt von Ammar Nashar (SecretLUL) und Mitentwicklern.
+        Eingebettete Schriften (Rajdhani, Barlow Semi Condensed) stehen unter SIL OFL 1.1; Spiel-Assets unter CC0 / Eigenwerk.
+      </p>
+    </div>
+  </footer>
+
+  <!-- Lightbox -->
+  <div
+    id="lightbox"
+    class="lightbox"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="lightbox-caption"
+    hidden
+  >
+    <div class="lightbox-dialog">
+      <div class="lightbox-stage">
+        <img id="lightbox-image" src="" alt="">
+      </div>
+      <div class="lightbox-bar">
+        <div>
+          <p id="lightbox-caption" class="lightbox-caption"></p>
+          <span id="lightbox-counter" class="lightbox-counter">1 / 6</span>
+        </div>
+        <div class="lightbox-controls">
+          <button type="button" id="lightbox-prev" class="lightbox-btn" aria-label="Vorheriges Bild">Zurück</button>
+          <button type="button" id="lightbox-next" class="lightbox-btn" aria-label="Nächstes Bild">Weiter</button>
+          <button type="button" id="lightbox-close" class="lightbox-btn" aria-label="Vollansicht schließen">Schließen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./script.js" defer></script>
+</body>
+</html>

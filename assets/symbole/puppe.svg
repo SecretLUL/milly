@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "puppe". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<circle fill="#20252c" cx="12" cy="5.500" r="3.500"/><path fill="#20252c" d="M6 10.500h12l-2 8H8z M11 18.500h2V22h-2z"/>
+</svg>

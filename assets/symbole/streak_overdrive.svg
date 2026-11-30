@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "streak_overdrive". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<polygon fill="#ffffff" points="13.8,2.0 7.2,12.8 11.4,12.8 9.8,22.0 16.8,11.2 12.6,11.2"/>
+<path fill="none" stroke="#ffffff" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" d="M5.8 7.0 L2.2 12.0 L5.8 17.0"/>
+<path fill="none" stroke="#ffffff" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" d="M18.2 7.0 L21.8 12.0 L18.2 17.0"/>
+</svg>

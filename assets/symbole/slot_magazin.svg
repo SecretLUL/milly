@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "slot_magazin". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" d="M7 5.500h9.500V8l1.500 12.500-8 2L8.500 9.500 7 8z"/>
+<path fill="#20252c" d="M8.500 2h2.500v2.500H8.500z M12.500 2H15v2.500h-2.500z"/>
+</svg>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly: Symbol des Programms (Fenster, Taskleiste, Milly.exe). Anders als die Symbole in assets\symbole ist es
+     farbig. Nach einer Aenderung: python werkzeuge\fenster_symbol_bauen.py (schreibt darstellung\milly.ico neu). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+<path fill="#f2a93b" d="M7 1h39.500L63 17.500V57a6 6 0 0 1-6 6H7a6 6 0 0 1-6-6V7a6 6 0 0 1 6-6z"/>
+<path fill="#14181d" d="M8 4h37.200L60 18.800V56a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z"/>
+<path fill="#f2a93b" d="M12 46V16h9l11 16.500L43 16h9v30h-8.500V30.500L32 47.500 20.500 30.500V46z"/>
+<rect fill="#f2a93b" x="12" y="50.500" width="40" height="3"/>
+</svg>

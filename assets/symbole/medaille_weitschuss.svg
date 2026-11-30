@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "medaille_weitschuss". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<circle fill="none" stroke="#20252c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" cx="17" cy="7" r="4.500"/><circle fill="#20252c" cx="17" cy="7" r="1.400"/>
+<path fill="none" stroke="#20252c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2.500 21.500L11.500 12.500M7 12.500h4.500V17"/>
+</svg>

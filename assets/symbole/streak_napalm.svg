@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "streak_napalm". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#ffffff" fill-rule="evenodd" d="M12.4 1.6 C14.0 4.8 17.6 6.8 17.6 11.6 C17.6 13.0 17.2 14.2 16.6 15.0 C16.2 13.4 15.2 12.4 14.4 11.8 C14.6 13.8 13.6 15.6 12.0 16.4 C10.4 15.6 9.6 14.0 9.8 12.4 C8.8 13.2 8.2 14.2 8.0 15.4 C7.0 14.4 6.4 13.0 6.4 11.4 C6.4 8.0 9.0 6.8 10.2 4.2 C10.8 5.6 11.0 6.8 10.8 8.0 C12.0 6.6 12.6 4.4 12.4 1.6 Z"/>
+<path fill="#ffffff" d="M1.6 18.0 C4.0 16.8 6.4 19.2 8.8 18.0 C11.2 16.8 13.0 19.2 15.4 18.0 C17.8 16.8 20.0 19.2 22.4 18.0 V20.2 C20.0 21.4 17.8 19.0 15.4 20.2 C13.0 21.4 11.2 19.0 8.8 20.2 C6.4 21.4 4.0 19.0 1.6 20.2 Z"/>
+<path fill="#ffffff" d="M3.2 21.6 H20.8 V22.8 H3.2 Z"/>
+</svg>

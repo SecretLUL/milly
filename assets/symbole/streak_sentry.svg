@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "streak_sentry". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#ffffff" d="M6.0 5.4 H15.2 A1.0 1.0 0 0 1 16.2 6.4 V11.0 A1.0 1.0 0 0 1 15.2 12.0 H6.0 A1.0 1.0 0 0 1 5.0 11.0 V6.4 A1.0 1.0 0 0 1 6.0 5.4 Z"/>
+<path fill="#ffffff" d="M16.2 7.4 H22.4 V9.8 H16.2 Z"/>
+<path fill="#ffffff" d="M7.0 3.4 H11.4 V5.4 H7.0 Z"/>
+<path fill="#ffffff" d="M9.6 12.0 H11.6 V14.6 H9.6 Z"/>
+<path fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" d="M10.6 14.2 L4.6 21.6"/>
+<path fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" d="M10.6 14.2 L16.6 21.6"/>
+<path fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" d="M10.6 14.2 V22.0"/>
+</svg>

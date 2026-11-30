@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "unterlauf_schrot". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" d="M2 8.500h13.500v7H9.500l-1.200 5H5.300l1.200-5H2z"/>
+<path fill="#20252c" d="M17.800 7.500h4.200v5.500h-4.200z M17.300 14h5.200v2.500h-5.200z"/>
+</svg>

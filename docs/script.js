@@ -1,0 +1,380 @@
+(() => {
+  "use strict";
+
+  const CONFIG = {
+    githubOwner: "SecretLUL",
+    githubRepo: "milly",
+    directDownloadUrl: "",
+    fallbackDownloadUrl: "https://github.com/SecretLUL/milly/releases/latest",
+    storageAccentKey: "milly-landing-accent",
+  };
+
+  // --- 1. Akzentfarben-Umschalter (Bernstein / Eisblau / Signalrot) ---
+  const VALID_ACCENTS = new Set(["bernstein", "eisblau", "signalrot"]);
+  const accentButtons = Array.from(document.querySelectorAll("[data-accent-choice]"));
+
+  function applyAccent(choice, persist = false) {
+    const accent = VALID_ACCENTS.has(choice) ? choice : "bernstein";
+    document.documentElement.dataset.accent = accent;
+    for (const btn of accentButtons) {
+      btn.setAttribute("aria-pressed", btn.dataset.accentChoice === accent ? "true" : "false");
+    }
+    if (persist) {
+      try {
+        window.localStorage.setItem(CONFIG.storageAccentKey, accent);
+      } catch {
+        // Ignorieren, falls localStorage deaktiviert ist
+      }
+    }
+  }
+
+  try {
+    const savedAccent = window.localStorage.getItem(CONFIG.storageAccentKey);
+    if (savedAccent && VALID_ACCENTS.has(savedAccent)) {
+      applyAccent(savedAccent, false);
+    }
+  } catch {
+    // Standard bleibt Bernstein
+  }
+
+  for (const btn of accentButtons) {
+    btn.addEventListener("click", () => {
+      applyAccent(btn.dataset.accentChoice || "bernstein", true);
+    });
+  }
+
+  // --- 2. Hero-Showcase-Tabs ---
+  const showcaseImage = document.getElementById("showcase-image");
+  const showcaseCaption = document.getElementById("showcase-caption");
+  const showcaseOpenBtn = document.getElementById("showcase-open-lightbox");
+  const showcaseTabs = Array.from(document.querySelectorAll(".showcase-tab"));
+  let activeGalleryIndex = 0;
+
+  function selectShowcaseTab(tab) {
+    if (!tab || !showcaseImage || !showcaseCaption) return;
+    const src = tab.dataset.src || "";
+    const alt = tab.dataset.alt || "";
+    const caption = tab.dataset.caption || "";
+    const idx = Number.parseInt(tab.dataset.galleryIndex || "0", 10);
+
+    for (const t of showcaseTabs) {
+      t.setAttribute("aria-selected", t === tab ? "true" : "false");
+    }
+
+    if (src) showcaseImage.src = src;
+    showcaseImage.alt = alt;
+    showcaseCaption.textContent = caption;
+    activeGalleryIndex = Number.isNaN(idx) ? 0 : idx;
+  }
+
+  for (const tab of showcaseTabs) {
+    tab.addEventListener("click", () => selectShowcaseTab(tab));
+  }
+
+  // --- 3. Lightbox für Galerie & Hero-Bild ---
+  const galleryTriggers = Array.from(document.querySelectorAll("[data-gallery-item]"));
+  const galleryItems = galleryTriggers.map((btn) => {
+    const img = btn.querySelector("img");
+    return {
+      src: btn.dataset.src || (img ? img.src : ""),
+      caption: btn.dataset.caption || "",
+      alt: img ? img.alt : btn.dataset.caption || "",
+    };
+  });
+
+  const lightbox = document.getElementById("lightbox");
+  const lightboxImage = document.getElementById("lightbox-image");
+  const lightboxCaption = document.getElementById("lightbox-caption");
+  const lightboxCounter = document.getElementById("lightbox-counter");
+  const lightboxPrev = document.getElementById("lightbox-prev");
+  const lightboxNext = document.getElementById("lightbox-next");
+  const lightboxClose = document.getElementById("lightbox-close");
+
+  let currentLightboxIndex = 0;
+  let lastFocusedElement = null;
+
+  function renderLightbox(index) {
+    if (!galleryItems.length || !lightboxImage || !lightboxCaption || !lightboxCounter) return;
+    const total = galleryItems.length;
+    currentLightboxIndex = ((index % total) + total) % total;
+    const item = galleryItems[currentLightboxIndex];
+    lightboxImage.src = item.src;
+    lightboxImage.alt = item.alt;
+    lightboxCaption.textContent = item.caption;
+    lightboxCounter.textContent = `${currentLightboxIndex + 1} / ${total}`;
+  }
+
+  function openLightbox(index, triggerElement) {
+    if (!lightbox || !galleryItems.length) return;
+    lastFocusedElement = triggerElement || document.activeElement;
+    renderLightbox(index);
+    lightbox.hidden = false;
+    document.body.style.overflow = "hidden";
+    if (lightboxClose) lightboxClose.focus();
+  }
+
+  function closeLightbox() {
+    if (!lightbox || lightbox.hidden) return;
+    lightbox.hidden = true;
+    document.body.style.overflow = "";
+    if (lastFocusedElement && typeof lastFocusedElement.focus === "function") {
+      lastFocusedElement.focus();
+    }
+    lastFocusedElement = null;
+  }
+
+  galleryTriggers.forEach((btn, idx) => {
+    btn.addEventListener("click", () => openLightbox(idx, btn));
+  });
+
+  if (showcaseOpenBtn) {
+    showcaseOpenBtn.addEventListener("click", () => {
+      openLightbox(activeGalleryIndex, showcaseOpenBtn);
+    });
+  }
+
+  if (lightboxPrev) {
+    lightboxPrev.addEventListener("click", () => renderLightbox(currentLightboxIndex - 1));
+  }
+  if (lightboxNext) {
+    lightboxNext.addEventListener("click", () => renderLightbox(currentLightboxIndex + 1));
+  }
+  if (lightboxClose) {
+    lightboxClose.addEventListener("click", closeLightbox);
+  }
+
+  if (lightbox) {
+    lightbox.addEventListener("click", (event) => {
+      if (event.target === lightbox) {
+        closeLightbox();
+      }
+    });
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (!lightbox || lightbox.hidden) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeLightbox();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      renderLightbox(currentLightboxIndex - 1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      renderLightbox(currentLightboxIndex + 1);
+    }
+  });
+
+  // --- 4. GitHub Releases Auto-Abfrage (lautloser Fallback wenn Repo noch privat) ---
+  function pickWindowsInstallerAsset(assets) {
+    if (!Array.isArray(assets)) return null;
+    const valid = assets.filter((a) => a && typeof a.name === "string" && a.browser_download_url);
+
+    const exes = valid.filter((a) => a.name.toLowerCase().endsWith(".exe"));
+    if (exes.length) {
+      return {
+        asset: exes.find((a) => /setup|installer|milly/i.test(a.name)) || exes[0],
+        kindLabel: "Installer (.exe)",
+      };
+    }
+
+    const zips = valid.filter((a) => a.name.toLowerCase().endsWith(".zip"));
+    if (zips.length) {
+      return {
+        asset: zips.find((a) => /milly|win|windows/i.test(a.name)) || zips[0],
+        kindLabel: "ZIP",
+      };
+    }
+
+    return null;
+  }
+
+  async function hydrateLatestRelease() {
+    const primaryBtn = document.getElementById("primary-download-btn");
+    const secondaryBtn = document.getElementById("secondary-download-btn");
+    const releaseMeta = document.getElementById("release-meta");
+    const bannerInfo = document.getElementById("banner-release-info");
+
+    if (CONFIG.directDownloadUrl) {
+      for (const btn of [primaryBtn, secondaryBtn]) {
+        if (btn) btn.href = CONFIG.directDownloadUrl;
+      }
+      return;
+    }
+
+    const apiUrl = `https://api.github.com/repos/${CONFIG.githubOwner}/${CONFIG.githubRepo}/releases/latest`;
+    try {
+      const response = await window.fetch(apiUrl, {
+        headers: { Accept: "application/vnd.github+json" },
+      });
+      if (!response.ok) return;
+      const release = await response.json();
+      if (!release || typeof release !== "object") return;
+
+      const picked = pickWindowsInstallerAsset(release.assets);
+      const asset = picked ? picked.asset : null;
+      const downloadUrl =
+        (asset && asset.browser_download_url) ||
+        release.html_url ||
+        CONFIG.fallbackDownloadUrl;
+
+      for (const btn of [primaryBtn, secondaryBtn]) {
+        if (btn) btn.href = downloadUrl;
+      }
+
+      const parts = [];
+      if (release.tag_name) parts.push(`Version ${release.tag_name}`);
+      if (asset && typeof asset.size === "number" && asset.size > 0) {
+        const sizeMb = (asset.size / (1024 * 1024)).toFixed(1).replace(".", ",");
+        parts.push(`${sizeMb} MB ${picked.kindLabel}`);
+      } else {
+        parts.push("Windows 64-Bit Installer (.exe)");
+      }
+      if (release.published_at) {
+        const date = new Date(release.published_at);
+        if (!Number.isNaN(date.getTime())) {
+          parts.push(
+            date.toLocaleDateString("de-DE", {
+              day: "2-digit",
+              month: "2-digit",
+              year: "numeric",
+            })
+          );
+        }
+      }
+      parts.push("Mit Auto-Updater");
+
+      if (releaseMeta && parts.length) {
+        releaseMeta.textContent = parts.join(" \u00b7 ");
+      }
+      if (bannerInfo && release.tag_name) {
+        bannerInfo.textContent = `Aktuellen Windows-Installer (${release.tag_name}) direkt über GitHub Releases laden.`;
+      }
+    } catch {
+      // Lautloser Fallback auf Standard-Release-Link
+    }
+  }
+
+  function extractReleaseBullets(body) {
+    if (typeof body !== "string" || !body.trim()) return [];
+    const lines = body
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => /^[-*•]\s+/.test(line))
+      .map((line) => line.replace(/^[-*•]\s+/, "").replace(/[`*_]/g, "").trim())
+      .filter(Boolean);
+    return lines.slice(0, 6);
+  }
+
+  function createReleaseCard(release) {
+    const article = document.createElement("article");
+    article.className = "changelog-entry";
+    article.dataset.version = release.tag_name || "";
+
+    const head = document.createElement("header");
+    head.className = "changelog-head";
+
+    const titleGroup = document.createElement("div");
+    titleGroup.className = "changelog-title-group";
+
+    const badge = document.createElement("span");
+    badge.className = "version-badge";
+    badge.textContent = release.tag_name || "Update";
+
+    const heading = document.createElement("h3");
+    heading.textContent = release.name || `Release ${release.tag_name || ""}`.trim();
+
+    titleGroup.append(badge, heading);
+
+    const meta = document.createElement("div");
+    meta.className = "changelog-meta";
+
+    if (release.published_at) {
+      const date = new Date(release.published_at);
+      if (!Number.isNaN(date.getTime())) {
+        const dateSpan = document.createElement("span");
+        dateSpan.textContent = date.toLocaleDateString("de-DE", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        });
+        meta.appendChild(dateSpan);
+      }
+    }
+
+    if (release.html_url) {
+      const link = document.createElement("a");
+      link.className = "inline-link";
+      link.href = release.html_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Auf GitHub ansehen";
+      meta.appendChild(link);
+    }
+
+    head.append(titleGroup, meta);
+    article.appendChild(head);
+
+    const bullets = extractReleaseBullets(release.body);
+    if (bullets.length) {
+      const group = document.createElement("div");
+      group.className = "changelog-group";
+
+      const tag = document.createElement("span");
+      tag.className = "changelog-tag tag-new";
+      tag.textContent = "Release-Hinweise";
+
+      const ul = document.createElement("ul");
+      ul.className = "changelog-bullets";
+      for (const text of bullets) {
+        const li = document.createElement("li");
+        li.textContent = text;
+        ul.appendChild(li);
+      }
+
+      group.append(tag, ul);
+      article.appendChild(group);
+    }
+
+    return article;
+  }
+
+  async function hydrateChangelog() {
+    const list = document.getElementById("changelog-list");
+    if (!list) return;
+
+    const apiUrl = `https://api.github.com/repos/${CONFIG.githubOwner}/${CONFIG.githubRepo}/releases?per_page=5`;
+    try {
+      const response = await window.fetch(apiUrl, {
+        headers: { Accept: "application/vnd.github+json" },
+      });
+      if (!response.ok) return;
+      const releases = await response.json();
+      if (!Array.isArray(releases)) return;
+
+      const existingTags = new Set(
+        Array.from(list.querySelectorAll("[data-version]"))
+          .map((el) => (el.dataset.version || "").trim().toLowerCase())
+          .filter(Boolean)
+      );
+
+      const newCards = [];
+      for (const release of releases) {
+        if (!release || release.draft || !release.tag_name) continue;
+        const norm = release.tag_name.trim().toLowerCase();
+        if (existingTags.has(norm)) continue;
+        existingTags.add(norm);
+        newCards.push(createReleaseCard(release));
+      }
+
+      for (let i = newCards.length - 1; i >= 0; i -= 1) {
+        list.prepend(newCards[i]);
+      }
+    } catch {
+      // Lautloser Fallback auf statischen v1.0-Changelog
+    }
+  }
+
+  hydrateLatestRelease();
+  hydrateChangelog();
+})();

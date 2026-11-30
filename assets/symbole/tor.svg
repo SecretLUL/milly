@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "tor". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" fill-rule="evenodd" d="M2.500 21.500V8L12 2.500 21.500 8v13.500h-4.500V11H7v10.500z"/><path fill="#20252c" d="M9 13h6v1.800H9z M9 16.300h6v1.800H9z" opacity="0.6"/>
+</svg>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "schloss". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="none" stroke="#20252c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 10.500V7.500a4 4 0 0 1 8 0v3"/>
+<path fill="#20252c" fill-rule="evenodd" d="M6 10.500h12a1.200 1.200 0 0 1 1.200 1.200v8.600A1.200 1.200 0 0 1 18 21.500H6a1.200 1.200 0 0 1-1.200-1.200v-8.600A1.200 1.200 0 0 1 6 10.500z M12 13.500a1.600 1.600 0 0 0-.800 3V19h1.600v-2.500a1.600 1.600 0 0 0-.800-3z"/>
+</svg>

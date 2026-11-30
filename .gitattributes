@@ -1,0 +1,7 @@
+# Zeilenenden einheitlich halten, damit der Code unter Windows und Linux gleich aussieht.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.wav binary
+*.ogg binary

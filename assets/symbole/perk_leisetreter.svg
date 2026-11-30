@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "perk_leisetreter". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#20252c" d="M8.500 2c3 0 4.800 3 4.800 7 0 3-1.300 4.800-1.300 6.800H6.800C6.800 13.800 5 12 5 8.800 5 5 6 2 8.500 2z M6.800 17.500H12V19.300a2.500 2.500 0 0 1-2.700 2.500 2.700 2.700 0 0 1-2.500-2.700z"/>
+<path fill="none" stroke="#20252c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M16 9l5.500 5.500M21.500 9L16 14.500"/>
+</svg>

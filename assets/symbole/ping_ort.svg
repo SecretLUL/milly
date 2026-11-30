@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Milly-Symbol "ping_ort". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
+<path fill="#ffffff" fill-rule="evenodd" d="M12.0 2.0 A7.0 7.0 0 0 1 19.0 9.0 C19.0 13.8 12.0 19.8 12.0 19.8 C12.0 19.8 5.0 13.8 5.0 9.0 A7.0 7.0 0 0 1 12.0 2.0 Z M12.0 6.2 A2.8 2.8 0 1 0 12.0 11.8 A2.8 2.8 0 1 0 12.0 6.2 Z"/>
+<path fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" d="M6.2 21.0 Q12.0 22.8 17.8 21.0"/>
+</svg>
