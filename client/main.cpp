@@ -932,10 +932,12 @@ int spiele(const Optionen& o) {
     if (ersterStartOffen) protokoll.zeile("Erster Start: Es gibt noch keine %s; der Einstell-Schritt steht vor dem Hauptmenü", o.einstellungsDatei.c_str());
     // M6: Konto-Login beim echten Spielstart (oder Testbild "konto"). Wenn ein gespeichertes Token existiert,
     // läuft die Anmeldung automatisch im Hintergrund; sonst erscheint nach dem Erster-Start-Schritt das Login-Fenster.
-    if (o.testBild == "konto" && imHauptmenue) {
+    if ((o.testBild == "konto" || o.testBild == "konto_erstellen") && imHauptmenue) {
+        if (o.testBild == "konto_erstellen") menue.setzeKontoReiter(1);
         kontoOffen = true;
         kontoBeimStart = true;
-    } else if (imHauptmenue && echtesSpielen && !einstellungen.kontoApi.empty()) {
+    } else if (imHauptmenue && echtesSpielen) {
+        // Auch ohne gespeicherte Server-Adresse: Das Fenster öffnet sich, die Adresse wird dort eingetragen.
         if (kontoClient.starteAutoLogin(einstellungen.kontoApi)) {
             autoLoginAktiv = true;
         } else {

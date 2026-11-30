@@ -77,6 +77,7 @@ public:
     bool istAngemeldet() const { return status() == Status::Angemeldet; }
     bool arbeitet() const { return status() == Status::Arbeitet; }
     std::string benutzerName() const;
+    std::string apiUrl() const; // Server-Adresse der laufenden/letzten Anmeldung
     std::string fehler() const;
     std::string statusText() const;
     void loescheFehler();

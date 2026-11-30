@@ -296,7 +296,7 @@
 "Sitzung abgelaufen. Bitte erneut anmelden." = "Session expired. Please sign in again."
 "Profil konnte nicht geladen werden." = "Could not load profile."
 "Server-Spielstand unlesbar." = "Server save data unreadable."
-"Kein Online-Konto-Server konfiguriert (konto_api in settings.toml setzen)." = "No online account server configured (set konto_api in settings.toml)."
+"Kein Online-Konto-Server angegeben (Server-Adresse eintragen)." = "No online account server given (enter the server address)."
 "Anmeldung fehlgeschlagen (HTTP " = "Sign-in failed (HTTP "
 "Anmeldung erfolgreich, aber Spielstand konnte nicht geladen werden." = "Signed in, but save data could not be loaded."
 "Erstelle Konto …" = "Creating account …"

@@ -322,7 +322,7 @@ void KontoClient::starteAuth(const std::string& apiUrl, const std::string& pfad,
         kern_->apiUrl.clear();
         kern_->status = Status::Abgemeldet;
         kern_->statusText.clear();
-        kern_->fehler = "Kein Online-Konto-Server konfiguriert (konto_api in settings.toml setzen).";
+        kern_->fehler = "Kein Online-Konto-Server angegeben (Server-Adresse eintragen).";
         return;
     }
     {
@@ -600,6 +600,11 @@ KontoClient::Status KontoClient::status() const {
 std::string KontoClient::benutzerName() const {
     std::lock_guard<std::mutex> lock(kern_->sperre);
     return kern_->name;
+}
+
+std::string KontoClient::apiUrl() const {
+    std::lock_guard<std::mutex> lock(kern_->sperre);
+    return kern_->apiUrl;
 }
 
 std::string KontoClient::fehler() const {

@@ -31,6 +31,12 @@ void KontoAntworten::hole() {
     if (kontoClient.nehmeProfilAktualisiert(&onlineF, &onlineB, &onlineName)) {
         wechselZuOnline(std::move(onlineF), std::move(onlineB), onlineName);
         menue.leereKontoPasswoerter();
+        // Im Anmelde-Fenster eingegebene Server-Adresse erst jetzt (nach Erfolg) dauerhaft übernehmen.
+        const std::string aktiveApi = kontoClient.apiUrl();
+        if (!aktiveApi.empty() && aktiveApi != einstellungen.kontoApi) {
+            einstellungen.kontoApi = aktiveApi;
+            sichereEinstellungen();
+        }
         meldung = Tw("Angemeldet als ") + onlineName;
         meldungFarbe = Color{150, 255, 150, 255};
         meldungBis = laufzeit + 3.0;

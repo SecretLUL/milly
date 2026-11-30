@@ -110,9 +110,11 @@ void MenueSchicht::zeichne() {
         kd.kontoName = kontoClient.benutzerName();
         kd.statusText = Tw(kontoClient.statusText());
         kd.fehler = Tw(kontoClient.fehler());
+        kd.apiUrl = einstellungen.kontoApi;
         const KontoMenueErgebnis ke = menue.zeichneKonto(kd);
-        if (ke.anmelden) kontoClient.anmelden(einstellungen.kontoApi, ke.name, ke.passwort);
-        if (ke.registrieren) kontoClient.registriere(einstellungen.kontoApi, ke.name, ke.passwort);
+        // Die Adresse aus dem Fenster gilt; gespeichert wird sie erst nach erfolgreicher Anmeldung (KontoAntworten).
+        if (ke.anmelden) kontoClient.anmelden(ke.apiUrl, ke.name, ke.passwort);
+        if (ke.registrieren) kontoClient.registriere(ke.apiUrl, ke.name, ke.passwort);
         if (ke.abmelden) {
             kontoClient.abmelden();
             wechselZuOffline();

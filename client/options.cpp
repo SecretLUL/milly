@@ -237,7 +237,7 @@ std::optional<Optionen> leseOptionen(int argc, char** argv, std::string* fehler)
                 "einstellungen", "einstellungen_steuerung", "einstellungen_bild", "einstellungen_ton",
                 "einstellungen_anzeige", "einstellungen_konflikt", "einstellungen_standard", "rueckkehr",
                 "auswertung", "auswertung_koop", "koop", "koop_online", "lobby", "koop_runde", "fahrt", "ladebild", "symbole", "statistik", "fortschritt_waffen",
-                "pause_fortschritt", "erster_start", "alt_tab", "update", "konto", "sandkasten",
+                "pause_fortschritt", "erster_start", "alt_tab", "update", "konto", "konto_erstellen", "sandkasten",
                 "hauptmenue_online", "profil", "profil_banner", "profil_skin", "profil_accessoires"};
             bool bekannt = false;
             for (const char* e : ERLAUBT) bekannt = bekannt || o.testBild == e;

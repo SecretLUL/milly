@@ -177,6 +177,7 @@ struct KontoMenueDaten {
     std::string kontoName;
     std::string statusText;
     std::string fehler;
+    std::string apiUrl; // aktuell gespeicherte Server-Adresse (füllt das Eingabefeld beim Öffnen vor)
 };
 
 struct KontoMenueErgebnis {
@@ -187,6 +188,7 @@ struct KontoMenueErgebnis {
     bool schliessen = false;
     std::string name;
     std::string passwort;
+    std::string apiUrl; // eingegebene Server-Adresse (bereinigt, mit "https://" falls ohne Schema)
 };
 
 struct PauseDaten {
@@ -411,6 +413,7 @@ public:
     // Einstellungen (M5d, Schritt 15): Reiter wählen (0=Steuerung, 1=Bild, 2=Ton, 3=Anzeige),
     // Zustand der Tasten-Erfassung / Rückfragen (damit Esc erst diese schließt).
     void setzeEinstellungenReiter(int reiter) { einstReiter_ = reiter; }
+    void setzeKontoReiter(int reiter) { kontoReiter_ = reiter == 1 ? 1 : 0; } // 0 = Anmelden, 1 = Konto erstellen
     bool einstellungenFangenEsc() const {
         return tasteWartet_ >= 0 || konfliktZiel_ >= 0 || einstStandardFrage_ || bildBestaetigungOffen_;
     }
@@ -548,6 +551,7 @@ private:
     char kontoName_[24] = {};
     char kontoPasswort_[130] = {};
     char kontoPasswort2_[130] = {};
+    char kontoApi_[256] = {}; // Server-Adresse (API) im Anmelde-Fenster
     std::string kontoLokalFehler_;
     char koopRaumCode_[8] = {};
     bool koopRaumPrivat_ = false;

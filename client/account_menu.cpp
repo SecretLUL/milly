@@ -9,8 +9,11 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace milly {
 
@@ -41,6 +44,8 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
     if (ImGui::IsWindowAppearing()) {
         ImGui::GetStateStorage()->SetFloat(ImGui::GetID("einblenden"), 0.0f);
         kontoLokalFehler_.clear();
+        // Server-Adresse aus den Einstellungen vorbelegen (kein Umweg mehr über settings.toml).
+        std::snprintf(kontoApi_, sizeof kontoApi_, "%s", daten.apiUrl.c_str());
     }
     const float einblenden = stilWeich(ImGui::GetID("einblenden"), 1.0f, 5.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, einblenden);
@@ -49,7 +54,7 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
 
     const float rand = std::round(34.0f * m);
     const float tafelB = std::round(std::min(580.0f * m, bild.x * 0.92f));
-    const float tafelH = std::round(std::min((daten.angemeldet ? 420.0f : (kontoReiter_ == 1 ? 660.0f : 585.0f)) * m, bild.y * 0.92f));
+    const float tafelH = std::round(std::min((daten.angemeldet ? 420.0f : (kontoReiter_ == 1 ? 735.0f : 660.0f)) * m, bild.y * 0.92f));
     const ImVec2 ta(std::round(0.5f * (bild.x - tafelB)), std::round(0.5f * (bild.y - tafelH)));
     const ImVec2 tb(ta.x + tafelB, ta.y + tafelH);
     stilTafel(d, ta, tb, 0.97f);
@@ -146,6 +151,10 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
             enter2 = ImGui::InputText("##k_pw2", kontoPasswort2_, sizeof kontoPasswort2_,
                                       ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
         }
+        ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
+        feldTitel(T("konto.server", "SERVER-ADRESSE (API)"));
+        const bool enter3 = ImGui::InputTextWithHint("##k_api", "https://milly-api.example.com", kontoApi_,
+                                                     sizeof kontoApi_, ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::EndDisabled();
 
         ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
@@ -175,12 +184,22 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
         const bool los = stilKnopf(kontoReiter_ == 1 ? T("konto.knopf_erstellen", "KONTO ERSTELLEN")
                                                      : T("konto.knopf_anmelden", "ANMELDEN"),
                                    ImVec2(innenB, knopfH), true) ||
-                         enter1 || enter2;
+                         enter1 || enter2 || enter3;
         if (los) {
             const std::string nameStr = kontoName_;
             const std::string pwStr = kontoPasswort_;
+            // Server-Adresse bereinigen: Leerraum weg, ohne Schema gilt HTTPS.
+            std::string apiStr = kontoApi_;
+            const auto leer = [](unsigned char c) { return std::isspace(c) != 0; };
+            while (!apiStr.empty() && leer(static_cast<unsigned char>(apiStr.back()))) apiStr.pop_back();
+            while (!apiStr.empty() && leer(static_cast<unsigned char>(apiStr.front()))) apiStr.erase(apiStr.begin());
+            if (!apiStr.empty() && apiStr.find("://") == std::string::npos) apiStr = "https://" + apiStr;
+            std::snprintf(kontoApi_, sizeof kontoApi_, "%s", apiStr.c_str());
+            ergebnis.apiUrl = apiStr;
             std::string f;
-            if (kontoReiter_ == 1) {
+            if (apiStr.empty()) {
+                kontoLokalFehler_ = T("konto.fehler_server_leer", "Bitte die Server-Adresse (API) eingeben.");
+            } else if (kontoReiter_ == 1) {
                 if (!benutzernameGueltig(nameStr, &f)) {
                     kontoLokalFehler_ = f;
                 } else if (!passwortGueltig(pwStr, &f)) {
