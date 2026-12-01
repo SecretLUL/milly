@@ -11,7 +11,7 @@ This guide explains, step by step – even without deep server knowledge – how
 
 **Ports at a glance:**
 - **`27015/udp`** – Required for the game (ENet, **UDP** – not TCP!).
-- **`8770/tcp`** – Optional for online accounts & server save data (only needed with `MILLY_KONTO_MODUS=1` and an HTTPS reverse proxy).
+- **`8770/tcp`** – Optional for online accounts & server save data (only needed with `MILLY_ACCOUNT_MODE=1` and an HTTPS reverse proxy).
 
 ---
 
@@ -36,7 +36,7 @@ services:
       - TZ=Europe/Berlin
       - MILLY_PORT=27015
       # Optional: unlock everything right away (sandbox co-op):
-      # - MILLY_ALLES_FREI=1
+      # - MILLY_UNLOCK_ALL=1
     ports:
       - "27015:27015/udp"
     mem_limit: 512m
@@ -57,7 +57,7 @@ docker compose pull && docker compose up -d
 
 *(Tip: If you want to decide yourself when to switch to a new network protocol, pin a fixed release tag such as `image: ghcr.io/secretlul/milly-server:v1.0` instead of `:latest`.)*
 
-### Optional: Enable Online Accounts & Multi-Room (`MILLY_KONTO_MODUS=1`)
+### Optional: Enable Online Accounts & Multi-Room (`MILLY_ACCOUNT_MODE=1`)
 If you want central online accounts and multi-room (this requires a domain with a valid **HTTPS** certificate via Caddy or Nginx Proxy Manager):
 
 ```yaml
@@ -72,17 +72,17 @@ services:
     environment:
       - TZ=Europe/Berlin
       - MILLY_PORT=27015
-      - MILLY_KONTO_MODUS=1
+      - MILLY_ACCOUNT_MODE=1
       - MILLY_API_PORT=8770
       - MILLY_API_HOST=0.0.0.0
     volumes:
-      - ./daten:/app/daten
+      - ./data:/app/data
     ports:
       - "27015:27015/udp"
       - "127.0.0.1:8770:8770/tcp"
     mem_limit: 512m
 ```
-Make sure the local folder `./daten` is writable for UID `1000` (`chown -R 1000:1000 ./daten`).  
+Make sure the local folder `./data` is writable for UID `1000` (`chown -R 1000:1000 ./data`).  
 Example `Caddyfile` for the HTTPS certificate of the account API:
 ```caddyfile
 milly-api.yourdomain.com {
@@ -125,7 +125,7 @@ If you want to build directly on Debian 12+ / Ubuntu 22.04+ without Docker (GCC 
 sudo apt update && sudo apt install -y git cmake ninja-build g++ pkg-config python3
 git clone https://github.com/SecretLUL/milly.git
 cd milly
-cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON
+cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON
 cmake --build build/linux --target milly_server
 sudo ufw allow 27015/udp
 ./build/linux/bin/milly_server --koop --port 27015 --werte ./config

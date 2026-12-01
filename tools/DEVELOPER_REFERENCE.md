@@ -27,7 +27,7 @@
 | `tools\build.bat release --ohne-linux` / `--ohne-nas` | Windows release only | Fast local iteration |
 | `tools\build.bat kern` | Core simulation, `milly_tests.exe`, `milly_server.exe` only | Fast core/test loops |
 | `tools\build.bat debug` / `tools\build.bat asan` | Debug build / Debug with AddressSanitizer | Debugging & memory checks |
-| `cmake -S . -B build\nopch -G Ninja -DMILLY_NUR_KERN=ON -DMILLY_PCH=OFF` + `cmake --build build\nopch` | Core tests without precompiled headers (PCH) | Verify every test file includes its own headers |
+| `cmake -S . -B build\nopch -G Ninja -DMILLY_CORE_ONLY=ON -DMILLY_PCH=OFF` + `cmake --build build\nopch` | Core tests without precompiled headers (PCH) | Verify every test file includes its own headers |
 | `tools\build.bat linux` | Linux build & Linux core tests inside Docker container (Debian 12) | GCC/Linux verification on Windows |
 | `./tools/build_linux.sh [release\|debug\|asan\|kern] [--tests]` | Native Linux build (client `./Milly`, `milly_server`, `milly_tests`) | Directly on Linux |
 | `./tools/package_linux.sh` | Packages portable Linux archive (`output/Milly-Linux-x86_64.tar.gz`) | Linux distribution |

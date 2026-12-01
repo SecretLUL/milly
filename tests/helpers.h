@@ -20,7 +20,7 @@ using namespace milly;
 // Ordner mit den echten Werte-Dateien des Projekts. Die Tests rechnen mit den
 // Werten, die auch das Spiel benutzt.
 inline std::string werteOrdner() {
-    return std::string(MILLY_QUELLORDNER) + "/config";
+    return std::string(MILLY_SOURCE_DIR) + "/config";
 }
 
 inline std::string liesDatei(const std::string& name) {

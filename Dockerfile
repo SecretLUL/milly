@@ -7,7 +7,7 @@ RUN apt-get update \
 WORKDIR /src
 COPY . /src
 
-RUN cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON \
+RUN cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON \
  && cmake --build /build --target milly_server
 
 FROM debian:bookworm-slim
@@ -15,18 +15,18 @@ FROM debian:bookworm-slim
 LABEL org.opencontainers.image.source="https://github.com/SecretLUL/milly" \
       org.opencontainers.image.url="https://milly.ammarnashar.dev" \
       org.opencontainers.image.title="Milly Dedicated Server" \
-      org.opencontainers.image.description="Dedizierter Koop-Server fuer den nativen C++20-Shooter Milly" \
+      org.opencontainers.image.description="Dedicated co-op server for the native C++20 shooter Milly" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 
 RUN groupadd -g 1000 milly \
  && useradd -m -u 1000 -g 1000 -s /usr/sbin/nologin milly \
- && mkdir -p /app/daten /app/werte \
+ && mkdir -p /app/data /app/config \
  && chown -R 1000:1000 /app
 
 WORKDIR /app
 
 COPY --from=builder /build/bin/milly_server /app/milly_server
-COPY --from=builder /src/config /app/werte
+COPY --from=builder /src/config /app/config
 COPY server/docker-entrypoint.sh /app/docker-entrypoint.sh
 
 RUN sed -i 's/\r$//' /app/docker-entrypoint.sh \

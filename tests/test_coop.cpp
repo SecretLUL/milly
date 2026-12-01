@@ -22,7 +22,7 @@ std::shared_ptr<const milly::Werte> testWerte() {
     static std::shared_ptr<const milly::Werte> cache;
     if (!cache) {
         std::string fehler;
-        auto w = milly::ladeWerte(std::string(MILLY_QUELLORDNER) + "/config", &fehler);
+        auto w = milly::ladeWerte(std::string(MILLY_SOURCE_DIR) + "/config", &fehler);
         REQUIRE_MESSAGE(w.has_value(), fehler);
         cache = std::make_shared<const milly::Werte>(*w);
     }

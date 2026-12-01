@@ -41,7 +41,7 @@ set "ZUSATZ="
 if /i "%ART%"=="release" goto art_ok
 if /i "%ART%"=="debug" ( set "CMAKE_ART=Debug" & goto art_ok )
 if /i "%ART%"=="asan"  ( set "CMAKE_ART=Debug" & set "ZUSATZ=-DMILLY_ASAN=ON" & goto art_ok )
-if /i "%ART%"=="kern"  ( set "ZUSATZ=-DMILLY_NUR_KERN=ON" & goto art_ok )
+if /i "%ART%"=="kern"  ( set "ZUSATZ=-DMILLY_CORE_ONLY=ON" & goto art_ok )
 echo Unbekannte Bau-Art "%ART%". Erlaubt: release, linux, debug, asan, kern (optional --ohne-nas, --ohne-linux)
 exit /b 2
 :art_ok

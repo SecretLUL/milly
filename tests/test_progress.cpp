@@ -1339,7 +1339,7 @@ TEST_CASE("Perks: Waffenmeister vergibt Bonus-Munition je Spezialwaffe aus perks
         out << ein.rdbuf();
         return out.str();
     };
-    const std::string ordner = std::string(MILLY_QUELLORDNER) + "/config";
+    const std::string ordner = std::string(MILLY_SOURCE_DIR) + "/config";
     const std::string spielerTxt = liesDatei(ordner + "/player.toml");
     const std::string waffenTxt = liesDatei(ordner + "/weapons.toml");
     const std::string gegnerTxt = liesDatei(ordner + "/enemies.toml");

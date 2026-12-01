@@ -1,7 +1,6 @@
-# Reine C++20-Bibliothek für alle 18 3D-Waffenmodelle (17 Werkbank-Waffen + Minigun) und den 3D-Geometrie-Prüfer.
-# Bewusst ohne raylib/OpenGL/Windows, damit auch milly_tests (Windows & Linux)
-# alle Waffenmodelle mathematisch prüfen können.
-add_library(milly_waffenmodell STATIC
+# Pure C++20 library for all 18 3D weapon models (17 workbench weapons + Minigun) and the 3D geometry checker.
+# Intentionally free of raylib/OpenGL/Windows so milly_tests (Windows & Linux) can verify all weapon models mathematically.
+add_library(milly_weapon_models STATIC
   ../weapon_model.cpp
   ../weapons_checker.cpp
   common.cpp
@@ -22,13 +21,13 @@ add_library(milly_waffenmodell STATIC
   crossbow.cpp
   rpg.cpp
   flamethrower.cpp
-  # Grundgerüst 29.11.2026: Sonderwaffe „minigun“ (Juggernaut-Anzug & -Gegner, Gruppe „juggernaut“)
+  # Special weapon "minigun" (Juggernaut suit & Juggernaut enemy)
   minigun.cpp)
-target_link_libraries(milly_waffenmodell PUBLIC milly_kern)
-target_include_directories(milly_waffenmodell PUBLIC "${CMAKE_SOURCE_DIR}")
+target_link_libraries(milly_weapon_models PUBLIC milly_core)
+target_include_directories(milly_weapon_models PUBLIC "${CMAKE_SOURCE_DIR}")
 if(MSVC)
-  target_compile_options(milly_waffenmodell PRIVATE /W3 /permissive- /utf-8)
-  target_compile_definitions(milly_waffenmodell PRIVATE NOMINMAX)
+  target_compile_options(milly_weapon_models PRIVATE /W3 /permissive- /utf-8)
+  target_compile_definitions(milly_weapon_models PRIVATE NOMINMAX)
 else()
-  target_compile_options(milly_waffenmodell PRIVATE -Wall -Wextra)
+  target_compile_options(milly_weapon_models PRIVATE -Wall -Wextra)
 endif()

@@ -40,7 +40,7 @@ namespace {
 
 std::shared_ptr<const Werte> ladeTestWerte() {
     std::string fehler;
-    const std::string pfad = std::string(MILLY_QUELLORDNER) + "/config";
+    const std::string pfad = std::string(MILLY_SOURCE_DIR) + "/config";
     auto w = ladeWerte(pfad, &fehler);
     REQUIRE_MESSAGE(w.has_value(), fehler);
     return std::make_shared<const Werte>(*w);

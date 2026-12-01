@@ -1,13 +1,13 @@
-# Vorlage fuer einen eigenen dedizierten Milly-Server (GNU GPL-3.0)
-# Schnellstart: docker compose up -d
-# Update:       docker compose pull && docker compose up -d
+# Template for your own dedicated Milly server (GNU GPL-3.0)
+# Quick start: docker compose up -d
+# Update:      docker compose pull && docker compose up -d
 #
-# Ausfuehrliche Anleitung (inkl. HTTPS fuer Online-Konten): SELF_HOSTING.md
-# KI-Setup-Assistent: https://milly.ammarnashar.dev/llms.txt
+# Detailed guide (including HTTPS for online accounts): SELF_HOSTING.md
+# AI setup assistant: https://milly.ammarnashar.dev/llms.txt
 
 services:
   milly-server:
-    # Fuer produktive Setups optional fest pinnen, z. B. :v1.0 (damit ein Protokoll-Sprung Spieler nicht aussperrt)
+    # For production setups, optionally pin a version tag, e.g. :v1.3.0 (so a protocol bump does not lock out players)
     image: ghcr.io/secretlul/milly-server:latest
     container_name: milly-server
     restart: unless-stopped
@@ -15,19 +15,19 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      - TZ=Europe/Berlin
+      - TZ=UTC
       - MILLY_PORT=27015
-      # Optional: Sandkasten-Modus ohne Freischalt-Grind (alle Waffen/Teile/Perks frei)
-      # - MILLY_ALLES_FREI=1
-      # Optional: Online-Konten + Multi-Raum + HTTP-API aktivieren (erfordert HTTPS-Reverse-Proxy!)
-      # - MILLY_KONTO_MODUS=1
+      # Optional: sandbox mode without unlock grind (all weapons, attachments, and perks unlocked)
+      # - MILLY_UNLOCK_ALL=1
+      # Optional: enable online accounts + multi-room + HTTP API (requires HTTPS reverse proxy!)
+      # - MILLY_ACCOUNT_MODE=1
       # - MILLY_API_PORT=8770
     ports:
       - "27015:27015/udp"
-      # Konto-API NUR lokal binden und ueber HTTPS-Reverse-Proxy (z. B. Caddy/Nginx) freigeben:
+      # Bind the account API to localhost ONLY and expose it via an HTTPS reverse proxy (e.g. Caddy/Nginx):
       # - "127.0.0.1:8770:8770/tcp"
-    # Optional fuer Online-Konten (MILLY_KONTO_MODUS=1) oder eigene Werte-Dateien:
+    # Optional for online accounts (MILLY_ACCOUNT_MODE=1) or custom config files:
     # volumes:
-    #   - ./daten:/app/daten
-    #   - ./werte:/app/werte:ro
+    #   - ./data:/app/data
+    #   - ./config:/app/config:ro
     mem_limit: 512m
