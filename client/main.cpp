@@ -356,8 +356,8 @@ int ladeLaufKonfiguration(AppZustand& a, InstanzSperreGuard& instanzSperre, bool
     {
         DiagnoseKonfig dk;
         dk.berichtOrdner = (o.testAbsturz || o.testFreeze) ? a.ausgabe : "output";
-        dk.ausgangOrdner = (o.testAbsturz || o.testFreeze) ? (a.ausgabe + "/diagnose_ausgang") : "output/diagnose_ausgang";
-        dk.gesendetOrdner = (o.testAbsturz || o.testFreeze) ? (a.ausgabe + "/diagnose_gesendet") : "output/diagnose_gesendet";
+        dk.ausgangOrdner = (o.testAbsturz || o.testFreeze) ? (a.ausgabe + "/diagnostics_outbox") : "output/diagnostics_outbox";
+        dk.gesendetOrdner = (o.testAbsturz || o.testFreeze) ? (a.ausgabe + "/diagnostics_sent") : "output/diagnostics_sent";
         dk.apiUrl = diagnoseApiUrl;
         dk.uploadErlaubt = diagnoseUploadAktiv;
         dk.freezeSchwelleMs = o.testFreeze ? 600 : 8000;

@@ -237,20 +237,20 @@ TEST_CASE("Konto-API & Multi-Raum-Server: Paralleles Online-Solo + Koop, Ticket-
     const std::uint16_t apiPort = api.port();
 
     // 1. Healthcheck & Registrierung zweier Spieler über HTTP-API.
-    const auto gesund = testHttp(apiPort, "GET", "/api/gesund");
+    const auto gesund = testHttp(apiPort, "GET", "/api/health");
     CHECK(gesund.status == 200);
     CHECK(gesund.body.find("\"ok\":true") != std::string::npos);
 
-    const auto reg1 = testHttp(apiPort, "POST", "/api/registrieren",
-                               "{\"name\":\"Ammar\",\"passwort\":\"Geheim1234!\"}");
+    const auto reg1 = testHttp(apiPort, "POST", "/api/register",
+                               "{\"name\":\"Ammar\",\"password\":\"Geheim1234!\"}");
     REQUIRE(reg1.status == 200);
     std::unordered_map<std::string, std::string> f1;
     REQUIRE(jsonParseFlach(reg1.body, f1));
     const std::string tok1 = f1["token"];
     REQUIRE_FALSE(tok1.empty());
 
-    const auto reg2 = testHttp(apiPort, "POST", "/api/registrieren",
-                               "{\"name\":\"Freund\",\"passwort\":\"Geheim5678!\"}");
+    const auto reg2 = testHttp(apiPort, "POST", "/api/register",
+                               "{\"name\":\"Freund\",\"password\":\"Geheim5678!\"}");
     REQUIRE(reg2.status == 200);
     std::unordered_map<std::string, std::string> f2;
     REQUIRE(jsonParseFlach(reg2.body, f2));
@@ -287,12 +287,12 @@ TEST_CASE("Konto-API & Multi-Raum-Server: Paralleles Online-Solo + Koop, Ticket-
     }
 
     // 3. Spieler 1 holt Solo-Ticket, Spieler 2 holt Koop-Erstellen-Ticket -> BEIDE spielen gleichzeitig!
-    const auto t1Res = testHttp(apiPort, "POST", "/api/ticket", "{\"modus\":\"solo\"}", tok1);
+    const auto t1Res = testHttp(apiPort, "POST", "/api/ticket", "{\"mode\":\"solo\"}", tok1);
     REQUIRE(t1Res.status == 200);
     std::unordered_map<std::string, std::string> tf1;
     REQUIRE(jsonParseFlach(t1Res.body, tf1));
 
-    const auto t2Res = testHttp(apiPort, "POST", "/api/ticket", "{\"modus\":\"koop_erstellen\",\"privat\":\"0\"}", tok2);
+    const auto t2Res = testHttp(apiPort, "POST", "/api/ticket", "{\"mode\":\"coop_create\",\"private\":\"0\"}", tok2);
     REQUIRE(t2Res.status == 200);
     std::unordered_map<std::string, std::string> tf2;
     REQUIRE(jsonParseFlach(t2Res.body, tf2));
@@ -347,8 +347,8 @@ TEST_CASE("Konto-API & Multi-Raum-Server: Paralleles Online-Solo + Koop, Ticket-
     CHECK(koopInLobby);
     CHECK(server.raumAnzahl() == 2); // 2 parallele Räume aktiv (Solo + Koop)!
 
-    // 4. GET /api/raeume zeigt den öffentlichen Koop-Raum (aber NICHT den privaten Solo-Raum!).
-    const auto raeumeRes = testHttp(apiPort, "GET", "/api/raeume", {}, tok1);
+    // 4. GET /api/rooms zeigt den öffentlichen Koop-Raum (aber NICHT den privaten Solo-Raum!).
+    const auto raeumeRes = testHttp(apiPort, "GET", "/api/rooms", {}, tok1);
     REQUIRE(raeumeRes.status == 200);
     CHECK(raeumeRes.body.find(koopCode) != std::string::npos);
     CHECK(raeumeRes.body.find("SOLO") == std::string::npos);
@@ -400,8 +400,8 @@ TEST_CASE("Konto-API & Multi-Raum-Server: Paralleles Online-Solo + Koop, Ticket-
     REQUIRE(jsonParseFlach(neuName.body, nf));
     CHECK(nf["name"] == "SecretLUL");
     REQUIRE_FALSE(nf["token"].empty());
-    CHECK(testHttp(apiPort, "GET", "/api/profil", {}, tok1).status == 401);
-    const auto neuProfil = testHttp(apiPort, "GET", "/api/profil", {}, nf["token"]);
+    CHECK(testHttp(apiPort, "GET", "/api/profile", {}, tok1).status == 401);
+    const auto neuProfil = testHttp(apiPort, "GET", "/api/profile", {}, nf["token"]);
     REQUIRE(neuProfil.status == 200);
     CHECK(neuProfil.body.find("\"name\":\"SecretLUL\"") != std::string::npos);
 
@@ -433,11 +433,11 @@ TEST_CASE("Online-Solo: Nach Nochmal nimmt der Server die Eingaben der neuen Run
     KontoApiServer api(konten, &server, werte, server.port());
     REQUIRE(api.starte("127.0.0.1", 0, &fehler));
 
-    const auto reg = testHttp(api.port(), "POST", "/api/registrieren", "{\"name\":\"Ammar\",\"passwort\":\"Geheim1234!\"}");
+    const auto reg = testHttp(api.port(), "POST", "/api/register", "{\"name\":\"Ammar\",\"password\":\"Geheim1234!\"}");
     REQUIRE(reg.status == 200);
     std::unordered_map<std::string, std::string> rf, tf;
     REQUIRE(jsonParseFlach(reg.body, rf));
-    const auto ticket = testHttp(api.port(), "POST", "/api/ticket", "{\"modus\":\"solo\"}", rf["token"]);
+    const auto ticket = testHttp(api.port(), "POST", "/api/ticket", "{\"mode\":\"solo\"}", rf["token"]);
     REQUIRE(ticket.status == 200);
     REQUIRE(jsonParseFlach(ticket.body, tf));
 
@@ -631,8 +631,8 @@ TEST_CASE("Koop Late-Join (Online-Konto-API): Nachjoinen im Kampf, Hardcore-Feld
     const std::uint16_t apiPort = api.port();
 
     auto registriere = [&](const std::string& name) {
-        const auto res = testHttp(apiPort, "POST", "/api/registrieren",
-                                  "{\"name\":\"" + name + "\",\"passwort\":\"Geheim1234!\"}");
+        const auto res = testHttp(apiPort, "POST", "/api/register",
+                                  "{\"name\":\"" + name + "\",\"password\":\"Geheim1234!\"}");
         REQUIRE(res.status == 200);
         std::unordered_map<std::string, std::string> f;
         REQUIRE(jsonParseFlach(res.body, f));
@@ -654,7 +654,7 @@ TEST_CASE("Koop Late-Join (Online-Konto-API): Nachjoinen im Kampf, Hardcore-Feld
 
     // 1. Host erstellt öffentlichen Hardcore-Koop-Raum und startet die Runde.
     const std::string ticketHost =
-        holeTicket(tokHost, "{\"modus\":\"koop_erstellen\",\"privat\":\"0\",\"hardcore\":\"1\"}");
+        holeTicket(tokHost, "{\"mode\":\"coop_create\",\"private\":\"0\",\"hardcore\":\"1\"}");
     NetzClient cHost;
     REQUIRE(cHost.verbinde("127.0.0.1", udpPort, &fehler));
 
@@ -725,18 +725,18 @@ TEST_CASE("Koop Late-Join (Online-Konto-API): Nachjoinen im Kampf, Hardcore-Feld
         pumpeHost();
     }
 
-    // 2. GET /api/raeume zeigt laufenden Raum inkl. 7. Feld hardcore=1 (code|host|1|10|1|1|1).
+    // 2. GET /api/rooms zeigt laufenden Raum inkl. 7. Feld hardcore=1 (code|host|1|10|1|1|1).
     {
-        const auto raeumeRes = testHttp(apiPort, "GET", "/api/raeume", {}, tokLate);
+        const auto raeumeRes = testHttp(apiPort, "GET", "/api/rooms", {}, tokLate);
         REQUIRE(raeumeRes.status == 200);
         std::unordered_map<std::string, std::string> rf;
         REQUIRE(jsonParseFlach(raeumeRes.body, rf));
-        CHECK(rf["raeume"].find(raumCode + "|HostAlpha|1|10|1|1|1") != std::string::npos);
+        CHECK(rf["rooms"].find(raumCode + "|HostAlpha|1|10|1|1|1") != std::string::npos);
     }
 
     // 3. Nachjoiner tritt mitten in Welle 1 (Kampf) per Raumcode bei -> sofort LEBEND + echte Saat + Hardcore + sofortiger Snapshot!
     const std::string ticketLate =
-        holeTicket(tokLate, "{\"modus\":\"koop_beitreten\",\"code\":\"" + raumCode + "\"}");
+        holeTicket(tokLate, "{\"mode\":\"coop_join\",\"code\":\"" + raumCode + "\"}");
     NetzClient cLate;
     REQUIRE(cLate.verbinde("127.0.0.1", udpPort, &fehler));
 
@@ -841,7 +841,7 @@ TEST_CASE("Koop Late-Join (Online-Konto-API): Nachjoinen im Kampf, Hardcore-Feld
 
     // Erneuter Beitritt von Nachjoiner in derselben Welle -> muss als Zuschauer einsteigen!
     const std::string ticketLateRejoin =
-        holeTicket(tokLate, "{\"modus\":\"koop_beitreten\",\"code\":\"" + raumCode + "\"}");
+        holeTicket(tokLate, "{\"mode\":\"coop_join\",\"code\":\"" + raumCode + "\"}");
     NetzClient cLateRejoin;
     REQUIRE(cLateRejoin.verbinde("127.0.0.1", udpPort, &fehler));
     bool rejoinHallo = false, rejoinSnapDa = false;
@@ -867,7 +867,7 @@ TEST_CASE("Koop Late-Join (Online-Konto-API): Nachjoinen im Kampf, Hardcore-Feld
     CHECK(rejoinSnap.spieler.ausgeblutet); // Anti-Exploit greift!
 
     // 5. Runde beenden (Host geht mit Granate zu Boden -> alle besiegt -> WellenPhase::Ende):
-    //    Raum verschwindet aus /api/raeume und Beitritt per Code wird sauber abgelehnt!
+    //    Raum verschwindet aus /api/rooms und Beitritt per Code wird sauber abgelehnt!
     std::uint32_t hostSeq = 1;
     for (int i = 0; i < 360 && hostPhase != WellenPhase::Ende; ++i) {
         PaketClientEingabe ce;
@@ -886,13 +886,13 @@ TEST_CASE("Koop Late-Join (Online-Konto-API): Nachjoinen im Kampf, Hardcore-Feld
     server.schritt();
 
     {
-        const auto raeumeEnde = testHttp(apiPort, "GET", "/api/raeume", {}, tokLate2);
+        const auto raeumeEnde = testHttp(apiPort, "GET", "/api/rooms", {}, tokLate2);
         REQUIRE(raeumeEnde.status == 200);
         CHECK(raeumeEnde.body.find(raumCode) == std::string::npos);
     }
     {
         const std::string ticketEnde =
-            holeTicket(tokLate2, "{\"modus\":\"koop_beitreten\",\"code\":\"" + raumCode + "\"}");
+            holeTicket(tokLate2, "{\"mode\":\"coop_join\",\"code\":\"" + raumCode + "\"}");
         NetzClient cEnde;
         REQUIRE(cEnde.verbinde("127.0.0.1", udpPort, &fehler));
         bool endeHallo = false, endeAbgelehnt = false;
@@ -933,7 +933,7 @@ TEST_CASE("Koop Late-Join (Online-Konto-API): Nachjoinen im Kampf, Hardcore-Feld
     server.stoppe();
 }
 
-TEST_CASE("Konto-API: liefert Protokoll- und Update-Stand in /api/gesund, /api/profil, /api/raeume und /api/ticket") {
+TEST_CASE("Konto-API: liefert Protokoll- und Update-Stand in /api/health, /api/profile, /api/rooms und /api/ticket") {
     TempOrdner tmp("konto_update_meta");
     auto werte = ladeTestWerte();
     auto konten = std::make_shared<KontoSpeicher>((tmp.pfad / "daten").string(), werte, 2000);
@@ -966,31 +966,31 @@ TEST_CASE("Konto-API: liefert Protokoll- und Update-Stand in /api/gesund, /api/p
         std::unordered_map<std::string, std::string> felder;
         REQUIRE(jsonParseFlach(body, felder));
         CHECK(felder["ok"] == "true");
-        CHECK(felder["protokoll"] == std::to_string(NETZ_PROTOKOLL_VERSION));
-        CHECK(felder["update_stand"] == "202611291234");
+        CHECK(felder["protocol"] == std::to_string(NETZ_PROTOKOLL_VERSION));
+        CHECK(felder["update_build"] == "202611291234");
         CHECK(felder["update_version"] == "29.11.2026 12:34");
     };
 
-    const auto gesund = testHttp(apiPort, "GET", "/api/gesund");
+    const auto gesund = testHttp(apiPort, "GET", "/api/health");
     REQUIRE(gesund.status == 200);
     pruefeMeta(gesund.body);
 
-    const auto reg = testHttp(apiPort, "POST", "/api/registrieren", "{\"name\":\"UpdTester\",\"passwort\":\"Geheim1234!\"}");
+    const auto reg = testHttp(apiPort, "POST", "/api/register", "{\"name\":\"UpdTester\",\"password\":\"Geheim1234!\"}");
     REQUIRE(reg.status == 200);
     std::unordered_map<std::string, std::string> regFelder;
     REQUIRE(jsonParseFlach(reg.body, regFelder));
     const std::string tok = regFelder["token"];
     REQUIRE_FALSE(tok.empty());
 
-    const auto profil = testHttp(apiPort, "GET", "/api/profil", {}, tok);
+    const auto profil = testHttp(apiPort, "GET", "/api/profile", {}, tok);
     REQUIRE(profil.status == 200);
     pruefeMeta(profil.body);
 
-    const auto raeume = testHttp(apiPort, "GET", "/api/raeume", {}, tok);
+    const auto raeume = testHttp(apiPort, "GET", "/api/rooms", {}, tok);
     REQUIRE(raeume.status == 200);
     pruefeMeta(raeume.body);
 
-    const auto ticket = testHttp(apiPort, "POST", "/api/ticket", "{\"modus\":\"solo\"}", tok);
+    const auto ticket = testHttp(apiPort, "POST", "/api/ticket", "{\"mode\":\"solo\"}", tok);
     REQUIRE(ticket.status == 200);
     pruefeMeta(ticket.body);
 

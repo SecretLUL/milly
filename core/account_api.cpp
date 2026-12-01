@@ -349,7 +349,7 @@ void KontoApiServer::acceptSchleife() {
 
         if (aktiveWorker_.load() >= MAX_PARALLELE_WORKER) {
             setzeTimeout(cs, 2);
-            sendeHttpAntwort(cs, 503, "{\"ok\":false,\"fehler\":\"Server kurzzeitig ausgelastet.\"}");
+            sendeHttpAntwort(cs, 503, "{\"ok\":false,\"error\":\"Server kurzzeitig ausgelastet.\"}");
             schliesseSock(cs);
             continue;
         }
@@ -384,7 +384,7 @@ void KontoApiServer::behandleVerbindung(std::intptr_t sockInt, std::string peerI
         headerEnde = puffer.find("\r\n\r\n");
     }
     if (headerEnde == std::string::npos) {
-        sendeHttpAntwort(s, 400, "{\"ok\":false,\"fehler\":\"Anfrage-Kopf zu groß oder unvollständig.\"}");
+        sendeHttpAntwort(s, 400, "{\"ok\":false,\"error\":\"Anfrage-Kopf zu groß oder unvollständig.\"}");
         schliesseSock(s);
         return;
     }
@@ -420,7 +420,7 @@ void KontoApiServer::behandleVerbindung(std::intptr_t sockInt, std::string peerI
         contentLen = static_cast<std::size_t>(std::strtoull(it->second.c_str(), nullptr, 10));
     }
     if (contentLen > MAX_KOERPER_BYTES) {
-        sendeHttpAntwort(s, 413, "{\"ok\":false,\"fehler\":\"Anfrage zu groß.\"}");
+        sendeHttpAntwort(s, 413, "{\"ok\":false,\"error\":\"Anfrage zu groß.\"}");
         schliesseSock(s);
         return;
     }
@@ -456,15 +456,15 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
                                        int* statusCode, std::string* antwortJson) {
     auto fehlerAntwort = [&](int code, const std::string& text) {
         *statusCode = code;
-        *antwortJson = "{\"ok\":false,\"fehler\":\"" + jsonEscape(text) + "\"}";
+        *antwortJson = "{\"ok\":false,\"error\":\"" + jsonEscape(text) + "\"}";
     };
 
     auto updateMetaJson = [&](bool mitProtokoll) -> std::string {
         std::string out;
-        if (mitProtokoll) out += ",\"protokoll\":" + std::to_string(NETZ_PROTOKOLL_VERSION);
+        if (mitProtokoll) out += ",\"protocol\":" + std::to_string(NETZ_PROTOKOLL_VERSION);
         if (spielServer_ && spielServer_->updateQuelle().bereit()) {
             const UpdateManifest& m = spielServer_->updateQuelle().manifest();
-            out += ",\"update_stand\":" + std::to_string(m.stand);
+            out += ",\"update_build\":" + std::to_string(m.stand);
             if (!m.version.empty()) {
                 out += ",\"update_version\":\"" + jsonEscape(m.version) + "\"";
             }
@@ -472,21 +472,21 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         return out;
     };
 
-    if (methode == "GET" && pfad == "/api/gesund") {
+    if (methode == "GET" && pfad == "/api/health") {
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"protokoll\":" + std::to_string(NETZ_PROTOKOLL_VERSION) +
+        *antwortJson = "{\"ok\":true,\"protocol\":" + std::to_string(NETZ_PROTOKOLL_VERSION) +
                        ",\"udp_port\":" + std::to_string(udpPort_) + updateMetaJson(false) + "}";
         return;
     }
 
-    if (methode == "POST" && pfad == "/api/registrieren") {
+    if (methode == "POST" && pfad == "/api/register") {
         std::unordered_map<std::string, std::string> felder;
         if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Ungültiges JSON.");
+            fehlerAntwort(400, "Invalid JSON.");
             return;
         }
         std::string token, name, fehler;
-        if (!konten_->registriere(felder["name"], felder["passwort"], quelleIp, &token, &name, &fehler)) {
+        if (!konten_->registriere(felder["name"], felder["password"], quelleIp, &token, &name, &fehler)) {
             const int code = fehler.find("vergeben") != std::string::npos ? 409
                              : (fehler.find("Zu viele") != std::string::npos ? 429 : 400);
             fehlerAntwort(code, fehler);
@@ -497,14 +497,14 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         return;
     }
 
-    if (methode == "POST" && pfad == "/api/anmelden") {
+    if (methode == "POST" && pfad == "/api/login") {
         std::unordered_map<std::string, std::string> felder;
         if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Ungültiges JSON.");
+            fehlerAntwort(400, "Invalid JSON.");
             return;
         }
         std::string token, name, fehler;
-        if (!konten_->anmelden(felder["name"], felder["passwort"], quelleIp, &token, &name, &fehler)) {
+        if (!konten_->anmelden(felder["name"], felder["password"], quelleIp, &token, &name, &fehler)) {
             const int code = fehler.find("Zu viele") != std::string::npos ? 429 : 401;
             fehlerAntwort(code, fehler);
             return;
@@ -514,7 +514,7 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         return;
     }
 
-    if (methode == "POST" && pfad == "/api/abmelden") {
+    if (methode == "POST" && pfad == "/api/logout") {
         const std::string token = extrahiereBearerToken(header);
         if (!token.empty()) konten_->abmelden(token);
         *statusCode = 200;
@@ -522,24 +522,24 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         return;
     }
 
-    if (methode == "POST" && pfad == "/api/diagnose") {
+    if (methode == "POST" && pfad == "/api/diagnostics") {
         std::unordered_map<std::string, std::string> felder;
         if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Ungültiges JSON.");
+            fehlerAntwort(400, "Invalid JSON.");
             return;
         }
         DiagnoseEingang ein;
-        ein.typ = felder["typ"];
+        ein.typ = felder["type"];
         ein.version = felder["version"];
-        ein.sitzung = felder["sitzung"];
-        ein.bericht = felder["bericht"];
+        ein.sitzung = felder["session"];
+        ein.bericht = felder["report"];
         std::string dateiName, fehler;
         int code = 500;
         if (!diagnose_.speichereBericht(ein, quelleIp, &dateiName, &fehler, &code)) {
             fehlerAntwort(code, fehler);
             return;
         }
-        std::printf("[Diagnose] Anonymer Bericht gespeichert: %s (typ=%s, %zu Bytes)\n",
+        std::printf("[Diagnostics] Anonymous report saved: %s (type=%s, %zu bytes)\n",
                     dateiName.c_str(), ein.typ.c_str(), ein.bericht.size());
         std::fflush(stdout);
         *statusCode = 200;
@@ -551,18 +551,18 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
     const std::string token = extrahiereBearerToken(header);
     std::string kontoId, anzeigeName;
     if (token.empty() || !konten_->pruefeToken(token, &kontoId, &anzeigeName)) {
-        fehlerAntwort(401, "Sitzung ungültig oder abgelaufen. Bitte neu anmelden.");
+        fehlerAntwort(401, "Session invalid or expired. Please log in again.");
         return;
     }
 
     if (methode == "POST" && pfad == "/api/name") {
         std::unordered_map<std::string, std::string> felder;
         if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Ungültiges JSON.");
+            fehlerAntwort(400, "Invalid JSON.");
             return;
         }
         if (spielServer_ && spielServer_->kontoAktiv(kontoId)) {
-            fehlerAntwort(409, "Bitte verlasse zuerst deine laufende Runde oder Lobby, um deinen Namen zu ändern.");
+            fehlerAntwort(409, "Please leave your active match or lobby before changing your name.");
             return;
         }
         std::string neuesToken, neuerName, fehler;
@@ -577,7 +577,7 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         return;
     }
 
-    if (methode == "GET" && pfad == "/api/profil") {
+    if (methode == "GET" && pfad == "/api/profile") {
         KontoProfil profil;
         std::string fehler;
         if (!konten_->ladeProfil(kontoId, &profil, &fehler)) {
@@ -586,18 +586,18 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         }
         *statusCode = 200;
         *antwortJson = "{\"ok\":true,\"name\":\"" + jsonEscape(profil.anzeigeName) +
-                       "\",\"fortschritt\":\"" + jsonEscape(alsText(profil.fortschritt)) +
-                       "\",\"bauten\":\"" + jsonEscape(alsText(profil.bauten)) + "\"" + updateMetaJson(true) + "}";
+                       "\",\"progress\":\"" + jsonEscape(alsText(profil.fortschritt)) +
+                       "\",\"builds\":\"" + jsonEscape(alsText(profil.bauten)) + "\"" + updateMetaJson(true) + "}";
         return;
     }
 
-    if (methode == "PUT" && pfad == "/api/bauten") {
+    if (methode == "PUT" && pfad == "/api/builds") {
         std::unordered_map<std::string, std::string> felder;
         if (!jsonParseFlach(koerper, felder) || !werte_) {
-            fehlerAntwort(400, "Ungültiges JSON.");
+            fehlerAntwort(400, "Invalid JSON.");
             return;
         }
-        const BauSpeicher wunsch = bauSpeicherAusText(felder["bauten"], *werte_);
+        const BauSpeicher wunsch = bauSpeicherAusText(felder["builds"], *werte_);
         BauSpeicher bereinigt;
         std::string fehler;
         if (!konten_->speichereBauten(kontoId, wunsch, &bereinigt, &fehler)) {
@@ -605,18 +605,18 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
             return;
         }
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"bauten\":\"" + jsonEscape(alsText(bereinigt)) + "\"}";
+        *antwortJson = "{\"ok\":true,\"builds\":\"" + jsonEscape(alsText(bereinigt)) + "\"}";
         return;
     }
 
-    if (methode == "POST" && pfad == "/api/neu-gesehen") {
+    if (methode == "POST" && pfad == "/api/mark-seen") {
         std::unordered_map<std::string, std::string> felder;
         if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Ungültiges JSON.");
+            fehlerAntwort(400, "Invalid JSON.");
             return;
         }
         std::vector<std::string> schluessel;
-        std::istringstream ein(felder["schluessel"]);
+        std::istringstream ein(felder["keys"]);
         std::string zeile;
         while (std::getline(ein, zeile)) {
             zeile = kuerzeRand(zeile);
@@ -632,7 +632,7 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         return;
     }
 
-    if (methode == "GET" && pfad == "/api/raeume") {
+    if (methode == "GET" && pfad == "/api/rooms") {
         std::string zeilen;
         if (spielServer_) {
             for (const OffenerRaumInfo& r : spielServer_->offeneRaeume()) {
@@ -642,25 +642,25 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
             }
         }
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"raeume\":\"" + jsonEscape(zeilen) + "\"" + updateMetaJson(true) + "}";
+        *antwortJson = "{\"ok\":true,\"rooms\":\"" + jsonEscape(zeilen) + "\"" + updateMetaJson(true) + "}";
         return;
     }
 
     if (methode == "POST" && pfad == "/api/ticket") {
         std::unordered_map<std::string, std::string> felder;
         if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Ungültiges JSON.");
+            fehlerAntwort(400, "Invalid JSON.");
             return;
         }
-        const std::string& modusText = felder["modus"];
+        const std::string& modusText = felder["mode"];
         SpielModusWunsch modus = SpielModusWunsch::Solo;
-        if (modusText == "koop_erstellen") modus = SpielModusWunsch::KoopErstellen;
-        else if (modusText == "koop_beitreten") modus = SpielModusWunsch::KoopBeitreten;
+        if (modusText == "coop_create") modus = SpielModusWunsch::KoopErstellen;
+        else if (modusText == "coop_join") modus = SpielModusWunsch::KoopBeitreten;
         else if (modusText != "solo" && !modusText.empty()) {
-            fehlerAntwort(400, "Unbekannter Spielmodus.");
+            fehlerAntwort(400, "Unknown game mode.");
             return;
         }
-        const bool privat = felder["privat"] == "1" || felder["privat"] == "true";
+        const bool privat = felder["private"] == "1" || felder["private"] == "true";
         const bool hardcore = felder["hardcore"] == "1" || felder["hardcore"] == "true";
         const std::string code = felder["code"];
 
@@ -675,7 +675,7 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         return;
     }
 
-    fehlerAntwort(404, "Endpunkt nicht gefunden.");
+    fehlerAntwort(404, "Endpoint not found.");
 }
 
 } // namespace milly

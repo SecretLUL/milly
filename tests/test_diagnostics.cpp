@@ -1,5 +1,5 @@
 // Tests für Diagnose-Anonymisierung, DiagnoseSpeicher (Rate-Limit, Rotation, Validierung)
-// und den anonymen HTTP-Endpunkt POST /api/diagnose ohne Bearer-Token.
+// und den anonymen HTTP-Endpunkt POST /api/diagnostics ohne Bearer-Token.
 #include "core/diagnostics_memory.h"
 #include "core/account.h"
 #include "core/account_api.h"
@@ -120,13 +120,13 @@ TEST_CASE("Diagnose: Anonymisierung maskiert Benutzerpfade, Kontonamen und Token
     CHECK(sauber.find("sehr_geheimes_token_12345") == std::string::npos);
     CHECK(sauber.find("noch_ein_geheimnis") == std::string::npos);
 
-    CHECK(sauber.find("<BENUTZER>\\Desktop\\milly\\Milly.exe") != std::string::npos);
-    CHECK(sauber.find("<BENUTZER>/AppData/Local") != std::string::npos);
-    CHECK(sauber.find("Online-Konto aktiv: <ANONYM> (Spielerlevel 12, 4800 XP)") != std::string::npos);
-    CHECK(sauber.find("Angemeldet als <ANONYM>") != std::string::npos);
-    CHECK(sauber.find("Benutzername geändert zu <ANONYM>") != std::string::npos);
-    CHECK(sauber.find("Bearer <ENTFERNT>") != std::string::npos);
-    CHECK(sauber.find("token = \"<ENTFERNT>\"") != std::string::npos);
+    CHECK(sauber.find("<USER>\\Desktop\\milly\\Milly.exe") != std::string::npos);
+    CHECK(sauber.find("<USER>/AppData/Local") != std::string::npos);
+    CHECK(sauber.find("Online-Konto aktiv: <ANONYMOUS> (Spielerlevel 12, 4800 XP)") != std::string::npos);
+    CHECK(sauber.find("Angemeldet als <ANONYMOUS>") != std::string::npos);
+    CHECK(sauber.find("Benutzername geändert zu <ANONYMOUS>") != std::string::npos);
+    CHECK(sauber.find("Bearer <REDACTED>") != std::string::npos);
+    CHECK(sauber.find("token = \"<REDACTED>\"") != std::string::npos);
     CHECK(sauber.find("GPU: NVIDIA GeForce RTX 4080 | Phase=frame_zeichnen_3d | Milly.exe + 0x1234") != std::string::npos);
 }
 
@@ -142,7 +142,7 @@ TEST_CASE("Diagnose: DiagnoseSpeicher validiert, anonymisiert ohne IP, limitiert
     CHECK_FALSE(speicher.speichereBericht(ein, "1.2.3.4", nullptr, &fehler, &code));
     CHECK(code == 400);
 
-    ein.typ = "absturz";
+    ein.typ = "crash";
     ein.bericht.clear();
     CHECK_FALSE(speicher.speichereBericht(ein, "1.2.3.4", nullptr, &fehler, &code));
     CHECK(code == 400);
@@ -161,14 +161,14 @@ TEST_CASE("Diagnose: DiagnoseSpeicher validiert, anonymisiert ohne IP, limitiert
     CHECK(code == 200);
     CHECK_FALSE(datei.empty());
 
-    const std::filesystem::path voll = tmp.pfad / "diagnose" / datei;
+    const std::filesystem::path voll = tmp.pfad / "diagnostics" / datei;
     REQUIRE(std::filesystem::exists(voll));
     std::ifstream in(voll, std::ios::binary);
     const std::string inhalt((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     CHECK(inhalt.find("203.0.113.77") == std::string::npos);
     CHECK(inhalt.find("GeheimerFreund") == std::string::npos);
-    CHECK(inhalt.find("<BENUTZER>\\Milly.exe") != std::string::npos);
-    CHECK(inhalt.find("Online-Konto aktiv: <ANONYM> (Lv 3)") != std::string::npos);
+    CHECK(inhalt.find("<USER>\\Milly.exe") != std::string::npos);
+    CHECK(inhalt.find("Online-Konto aktiv: <ANONYMOUS> (Lv 3)") != std::string::npos);
 
     // Rate-Limit pro IP (20/h): 19 weitere klappen, der 21. gibt 429.
     for (int i = 0; i < 19; ++i) {
@@ -181,17 +181,17 @@ TEST_CASE("Diagnose: DiagnoseSpeicher validiert, anonymisiert ohne IP, limitiert
     TempOrdnerDiag tmpRot("rot");
     DiagnoseSpeicher rotSpeicher(tmpRot.pfad.string(), false);
     for (int i = 0; i < 205; ++i) {
-        ein.typ = (i % 2 == 0) ? "ausnahme" : "unerwartetes_ende";
+        ein.typ = (i % 2 == 0) ? "exception" : "unexpected_exit";
         REQUIRE(rotSpeicher.speichereBericht(ein, "127.0.0.1", nullptr, &fehler, &code));
     }
     int anzahl = 0;
-    for (const auto& eintrag : std::filesystem::directory_iterator(tmpRot.pfad / "diagnose")) {
+    for (const auto& eintrag : std::filesystem::directory_iterator(tmpRot.pfad / "diagnostics")) {
         if (eintrag.path().extension() == ".txt") ++anzahl;
     }
     CHECK(anzahl <= 200);
 }
 
-TEST_CASE("Diagnose: HTTP-Endpunkt POST /api/diagnose speichert anonym ohne Bearer-Token") {
+TEST_CASE("Diagnose: HTTP-Endpunkt POST /api/diagnostics speichert anonym ohne Bearer-Token") {
     TempOrdnerDiag tmp("http");
     std::string fehler;
     auto w = ladeWerte(std::string(MILLY_SOURCE_DIR "/config"), &fehler);
@@ -206,25 +206,25 @@ TEST_CASE("Diagnose: HTTP-Endpunkt POST /api/diagnose speichert anonym ohne Bear
     REQUIRE(api.starte("127.0.0.1", 0, &fehler));
 
     const std::string json =
-        "{\"typ\":\"absturz\",\"version\":\"Stand 42\",\"sitzung\":\"deadbeef\","
-        "\"bericht\":\"Crash in C:\\\\Users\\\\Kumpel\\\\Milly.exe\\nPhase=frame_zeichnen_3d\"}";
-    const TestHttpAnt ant = sendeTestHttp(api.port(), "POST", "/api/diagnose", json);
+        "{\"type\":\"crash\",\"version\":\"Stand 42\",\"session\":\"deadbeef\","
+        "\"report\":\"Crash in C:\\\\Users\\\\Kumpel\\\\Milly.exe\\nPhase=frame_zeichnen_3d\"}";
+    const TestHttpAnt ant = sendeTestHttp(api.port(), "POST", "/api/diagnostics", json);
     CHECK(ant.status == 200);
     CHECK(ant.body.find("\"ok\":true") != std::string::npos);
     CHECK(ant.body.find("\"id\":\"") != std::string::npos);
 
-    const TestHttpAnt kaputt = sendeTestHttp(api.port(), "POST", "/api/diagnose", "kein-json");
+    const TestHttpAnt kaputt = sendeTestHttp(api.port(), "POST", "/api/diagnostics", "kein-json");
     CHECK(kaputt.status == 400);
 
     int dateiAnzahl = 0;
-    for (const auto& eintrag : std::filesystem::directory_iterator(tmp.pfad / "diagnose")) {
+    for (const auto& eintrag : std::filesystem::directory_iterator(tmp.pfad / "diagnostics")) {
         if (eintrag.path().extension() == ".txt") {
             ++dateiAnzahl;
             std::ifstream in(eintrag.path(), std::ios::binary);
             const std::string inhalt((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             CHECK(inhalt.find("Kumpel") == std::string::npos);
             CHECK(inhalt.find("127.0.0.1") == std::string::npos);
-            CHECK(inhalt.find("<BENUTZER>\\Milly.exe") != std::string::npos);
+            CHECK(inhalt.find("<USER>\\Milly.exe") != std::string::npos);
         }
     }
     CHECK(dateiAnzahl == 1);

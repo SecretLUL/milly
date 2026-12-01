@@ -1,4 +1,4 @@
-# Holt anonyme Absturz- und Freeze-Berichte vom eigenen Server/NAS (<StackOrdner>/daten/diagnose)
+# Holt anonyme Absturz- und Freeze-Berichte vom eigenen Server/NAS (<StackOrdner>/data/diagnostics)
 # nach output\nas_diagnose\ und zeigt eine uebersichtliche deutsche Zusammenfassung.
 # (Zugangsdaten aus tools\nas_local.psd1.)
 #
@@ -35,7 +35,7 @@ Set-Location $wurzel
 $ziel = "$Konto@$Nas"
 $sshOptionen = @('-i', $Schluessel, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'LogLevel=ERROR')
 $scpOptionen = @('-O') + $sshOptionen
-$remoteOrdner = "$StackOrdner/daten/diagnose"
+$remoteOrdner = "$StackOrdner/data/diagnostics"
 $lokalOrdner = Join-Path $wurzel 'output\nas_diagnose'
 
 if (-not (Test-Path $Schluessel)) {
@@ -112,8 +112,8 @@ foreach ($d in $dateien) {
     $pfad = Join-Path $lokalOrdner $d
     if (-not (Test-Path $pfad)) { continue }
     $zeilen = Get-Content -Encoding UTF8 $pfad
-    $typ = LeseFeld $zeilen 'typ ='
-    $utc = LeseFeld $zeilen 'empfangen_utc ='
+    $typ = LeseFeld $zeilen 'type ='
+    $utc = LeseFeld $zeilen 'received_utc ='
     $ver = LeseFeld $zeilen 'version ='
     $grund = LeseFeld $zeilen 'Fehler:'
     if ($grund -eq '') { $grund = LeseFeld $zeilen 'Freeze-Art:' }
