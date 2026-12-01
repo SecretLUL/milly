@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <thread>
 #include <unordered_map>
@@ -22,6 +23,8 @@
 #endif
 #include <windows.h>
 #include <winhttp.h>
+#elif defined(MILLY_MIT_LIBCURL)
+#include <curl/curl.h>
 #endif
 
 namespace milly {
@@ -92,13 +95,94 @@ HttpAntwort httpAnfrage(const std::string& basisUrl, const std::string& methode,
                         const std::string& koerperJson, const std::string& bearerToken) {
     HttpAntwort ant;
 #ifndef _WIN32
+#if defined(MILLY_MIT_LIBCURL)
+    static std::once_flag curlInitEinmal;
+    std::call_once(curlInitEinmal, []() { curl_global_init(CURL_GLOBAL_DEFAULT); });
+
+    std::string vollUrl = basisUrl;
+    while (!vollUrl.empty() && vollUrl.back() == '/') vollUrl.pop_back();
+    if (!pfad.empty() && pfad.front() != '/') vollUrl += '/';
+    vollUrl += pfad;
+
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        ant.fehler = "Netzwerk-Sitzung konnte nicht geöffnet werden.";
+        return ant;
+    }
+
+    struct curl_slist* headers = nullptr;
+    headers = curl_slist_append(headers, "Content-Type: application/json; charset=utf-8");
+    headers = curl_slist_append(headers, "Cache-Control: no-cache, no-store");
+    headers = curl_slist_append(headers, "Pragma: no-cache");
+    if (!bearerToken.empty()) {
+        const std::string auth = "Authorization: Bearer " + bearerToken;
+        headers = curl_slist_append(headers, auth.c_str());
+    }
+
+    std::string daten;
+    auto schreibeAntwort = +[](char* ptr, std::size_t size, std::size_t nmemb, void* userdata) -> std::size_t {
+        const std::size_t bytes = size * nmemb;
+        auto* ziel = static_cast<std::string*>(userdata);
+        constexpr std::size_t MAX_BYTES = 512 * 1024;
+        if (ziel->size() >= MAX_BYTES) return bytes;
+        const std::size_t kopie = std::min(bytes, MAX_BYTES - ziel->size());
+        ziel->append(ptr, kopie);
+        return bytes;
+    };
+
+    curl_easy_setopt(curl, CURLOPT_URL, vollUrl.c_str());
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Milly/1.0");
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 6000L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 12000L);
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 3L);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, schreibeAntwort);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &daten);
+
+    if (methode == "POST") {
+        curl_easy_setopt(curl, CURLOPT_POST, 1L);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, koerperJson.data());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(koerperJson.size()));
+    } else if (methode != "GET") {
+        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, methode.c_str());
+        if (!koerperJson.empty()) {
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, koerperJson.data());
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(koerperJson.size()));
+        }
+    }
+
+    const CURLcode erg = curl_easy_perform(curl);
+    if (erg != CURLE_OK) {
+        if (erg == CURLE_OPERATION_TIMEDOUT) ant.fehler = "Zeitüberschreitung beim Verbinden mit dem Server.";
+        else if (erg == CURLE_PEER_FAILED_VERIFICATION || erg == CURLE_SSL_CONNECT_ERROR || erg == CURLE_SSL_CACERT_BADFILE)
+            ant.fehler = "Sichere HTTPS-Verbindung konnte nicht geprüft werden.";
+        else if (erg == CURLE_URL_MALFORMAT) ant.fehler = "Ungültige Server-Adresse: " + basisUrl;
+        else ant.fehler = "Server nicht erreichbar (offline oder keine Internetverbindung).";
+        curl_slist_free_all(headers);
+        curl_easy_cleanup(curl);
+        return ant;
+    }
+
+    long statusCode = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &statusCode);
+    ant.verbunden = true;
+    ant.statusCode = static_cast<int>(statusCode);
+    ant.koerper = std::move(daten);
+
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    return ant;
+#else
     (void)basisUrl;
     (void)methode;
     (void)pfad;
     (void)koerperJson;
     (void)bearerToken;
-    ant.fehler = "HTTPS-Client wird auf dieser Plattform nicht unterstützt.";
+    ant.fehler = "HTTPS-Client wurde ohne libcurl gebaut.";
     return ant;
+#endif
 #else
     std::string vollUrl = basisUrl;
     while (!vollUrl.empty() && vollUrl.back() == '/') vollUrl.pop_back();

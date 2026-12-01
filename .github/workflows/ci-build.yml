@@ -1,0 +1,79 @@
+name: Build & Smoke Test (Windows & Linux)
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - feat/linux-client
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux Client, Server & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quellcode auschecken
+        uses: actions/checkout@v4
+
+      - name: System-Bibliotheken installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build libgl-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libcurl4-openssl-dev xvfb
+
+      - name: Linux-Release bauen
+        run: ./tools/build_linux.sh release
+
+      - name: Kern-Tests ausfuehren (doctest)
+        run: ./build/linux-release/bin/milly_tests --no-color
+
+      - name: Waffen-Geometrie pruefen (18/18)
+        run: ./build/linux-release/bin/milly --pruefe-waffen alle
+
+      - name: Headless OpenGL-Start & Hauptmenue-Pruefbild (Xvfb)
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            ./build/linux-release/bin/milly --versteckt --stumm --sandkasten \
+            --test-bild hauptmenue --fenster 1280x720 --aufloesung 1280x720 \
+            --ausgabe output/ci_menue
+          test -s output/ci_menue/hauptmenue.png
+
+      - name: Portables Linux-Paket packen
+        run: ./tools/package_linux.sh output/Milly-Linux-x86_64.tar.gz
+
+      - name: Linux-Paket als Build-Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: Milly-Linux-x86_64
+          path: output/Milly-Linux-x86_64.tar.gz
+          retention-days: 14
+
+  windows:
+    name: Windows Client, Server & Tests
+    runs-on: windows-latest
+    steps:
+      - name: Quellcode auschecken
+        uses: actions/checkout@v4
+
+      - name: MSVC x64 Umgebung einrichten
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Windows-Release konfigurieren & bauen
+        shell: cmd
+        run: |
+          cmake -S . -B build\release -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build\release
+
+      - name: Programme, Kern-Tests & Waffen-Geometrie pruefen
+        shell: pwsh
+        run: |
+          foreach ($f in @("build\release\start\Milly.exe", "build\release\bin\milly.exe", "build\release\bin\milly_server.exe", "build\release\bin\milly_tests.exe")) {
+            if (-not (Test-Path $f)) { throw "Erwartete Datei fehlt: $f" }
+          }
+          .\build\release\bin\milly_tests.exe --no-color
+          .\build\release\bin\milly.exe --pruefe-waffen alle
