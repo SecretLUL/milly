@@ -146,29 +146,29 @@ bool systemZeiten(unsigned long long* belegt, unsigned long long* gesamt, int* k
 
 void hilfe() {
     std::printf(
-        "milly_server - Spielkern ohne Grafik (Lasttest fuer das NAS, M3)\n"
-        "  --dauer SEKUNDEN   so lange laufen (Standard: 600)\n"
-        "  --gegner N         so viele Gegner gleichzeitig (Standard: 50)\n"
-        "  --saat N           Zufalls-Saat (Standard: 1)\n"
-        "  --werte ORDNER     Ordner mit den Werte-Dateien (Standard: werte)\n"
-        "  --schnell          nicht auf die Uhr warten (Simulation)\n"
-        "  --sterblich        der Bot kann sterben (normale Wellen statt Dauerlast)\n"
-        "  --wellen           normale Wellen wie im Spiel, Bot unverwundbar (prueft, ob jede Welle endet)\n"
-        "  --bau TEXT         Loadout des Bots (M4), z. B. primaer=schrotflinte\n"
-        "  --ausgabe DATEI    Bericht zusaetzlich in diese Datei schreiben\n"
-        "  --koop             Koop-Multiplayer-Server starten (bis zu 10 Spieler)\n"
-        "  --port N           UDP-Port fuer --koop (Standard: 27015)\n"
-        "  --koop-dauer S     der Koop-Server beendet sich nach S Sekunden selbst (fuer Tests)\n"
-        "  --update ORDNER    Paket-Ordner, aus dem der Koop-Server Updates an die Spiele herausgibt\n"
-        "  --alles-frei       im Koop alle Waffen, Teile und Perks freigeben\n"
-        "  --test-killserien-bereit\n"
-        "                     (nur lokale --koop-Tests ohne --daten) alle 3 Killserien & Feldausruestung sofort bereit\n"
-        "  --test-gegner      (nur lokale --koop-Tests ohne --daten) stehende Test-Gegner vor dem Startbereich\n"
-        "  --daten ORDNER     Konten- & Spielstand-Ordner (aktiviert Login & mehrere parallele Raeume)\n"
-        "  --api-port PORT    HTTP-API-Port fuer Konten & Spielstaende (z. B. 8770)\n"
-        "  --api-host IP      Bind-Adresse der HTTP-API (Standard: 0.0.0.0)\n"
-        "  --importiere-konto NAME --import-spielstand DATEI [--import-bauten DATEI]\n"
-        "                     importiert einen lokalen Spielstand in ein bestehendes Konto\n");
+        "milly_server - headless game core server (co-op & stress tests)\n"
+        "  --duration SECONDS   how long to run stress test (default: 600)\n"
+        "  --enemies N          simultaneous enemies in stress test (default: 50)\n"
+        "  --seed N             random seed (default: 1)\n"
+        "  --config DIR         config TOML directory (default: config)\n"
+        "  --fast               do not wait for wall clock (simulation)\n"
+        "  --mortal             bot can die (normal waves instead of endless stress)\n"
+        "  --waves              normal waves like in-game, bot invulnerable\n"
+        "  --build TEXT         bot loadout, e.g. primary=shotgun\n"
+        "  --output FILE        also write report to this file\n"
+        "  --coop               start co-op multiplayer server (up to 10 players)\n"
+        "  --port N             UDP port for --coop (default: 27015)\n"
+        "  --coop-duration S    co-op server exits after S seconds (for tests)\n"
+        "  --update DIR         package directory for serving auto-updates to clients\n"
+        "  --unlock-all         unlock all weapons, attachments, and perks in co-op\n"
+        "  --test-killstreaks-ready\n"
+        "                       (local --coop tests without --data only) all 3 killstreaks & field equip ready\n"
+        "  --test-enemies       (local --coop tests without --data only) stationary test enemies near spawn\n"
+        "  --data DIR           accounts & save data directory (enables login & multi-room)\n"
+        "  --api-port PORT      HTTP API port for accounts & saves (e.g. 8770)\n"
+        "  --api-host IP        HTTP API bind address (default: 0.0.0.0)\n"
+        "  --import-account NAME --import-save FILE [--import-builds FILE]\n"
+        "                       import a local save into an existing account\n");
 }
 
 void haengeFormatAn(std::string& ziel, const char* fmt, ...) {
@@ -190,33 +190,33 @@ int parseOptionen(int argc, char** argv, Optionen& o) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto wert = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
-        if (a == "--dauer") o.dauer = std::atof(wert().c_str());
-        else if (a == "--gegner") o.gegner = std::atoi(wert().c_str());
-        else if (a == "--saat") o.saat = std::strtoull(wert().c_str(), nullptr, 10);
-        else if (a == "--werte") o.werteOrdner = wert();
-        else if (a == "--ausgabe") o.ausgabe = wert();
-        else if (a == "--schnell") o.schnell = true;
-        else if (a == "--sterblich") o.sterblich = true;
-        else if (a == "--wellen") o.wellen = true;
-        else if (a == "--diagnose") o.diagnose = true;
-        else if (a == "--bau") o.bau = wert();
-        else if (a == "--koop") o.koop = true;
+        if (a == "--duration") o.dauer = std::atof(wert().c_str());
+        else if (a == "--enemies") o.gegner = std::atoi(wert().c_str());
+        else if (a == "--seed") o.saat = std::strtoull(wert().c_str(), nullptr, 10);
+        else if (a == "--config") o.werteOrdner = wert();
+        else if (a == "--output") o.ausgabe = wert();
+        else if (a == "--fast") o.schnell = true;
+        else if (a == "--mortal") o.sterblich = true;
+        else if (a == "--waves") o.wellen = true;
+        else if (a == "--diagnostics") o.diagnose = true;
+        else if (a == "--build") o.bau = wert();
+        else if (a == "--coop") o.koop = true;
         else if (a == "--port") o.port = static_cast<std::uint16_t>(std::atoi(wert().c_str()));
-        else if (a == "--alles-frei") o.allesFrei = true;
-        else if (a == "--test-killserien-bereit") o.testKillserienBereit = true;
-        else if (a == "--test-gegner") o.testGegner = true;
-        else if (a == "--koop-dauer") o.koopDauer = std::atof(wert().c_str());
-        else if (a == "--koop-test-bots") o.koopTestBots = std::clamp(std::atoi(wert().c_str()), 0, milly::MAX_KOOP_SPIELER - 1);
+        else if (a == "--unlock-all") o.allesFrei = true;
+        else if (a == "--test-killstreaks-ready") o.testKillserienBereit = true;
+        else if (a == "--test-enemies") o.testGegner = true;
+        else if (a == "--coop-duration") o.koopDauer = std::atof(wert().c_str());
+        else if (a == "--coop-test-bots") o.koopTestBots = std::clamp(std::atoi(wert().c_str()), 0, milly::MAX_KOOP_SPIELER - 1);
         else if (a == "--update") o.updateOrdner = wert();
-        else if (a == "--daten") o.datenOrdner = wert();
+        else if (a == "--data") o.datenOrdner = wert();
         else if (a == "--api-port") o.apiPort = static_cast<std::uint16_t>(std::atoi(wert().c_str()));
         else if (a == "--api-host") o.apiHost = wert();
-        else if (a == "--importiere-konto") o.importKonto = wert();
-        else if (a == "--import-spielstand") o.importSpielstand = wert();
-        else if (a == "--import-bauten") o.importBauten = wert();
+        else if (a == "--import-account") o.importKonto = wert();
+        else if (a == "--import-save") o.importSpielstand = wert();
+        else if (a == "--import-builds") o.importBauten = wert();
         else {
             hilfe();
-            return a == "--hilfe" ? 0 : 2;
+            return (a == "--help" || a == "-h") ? 0 : 2;
         }
     }
     return -1;
@@ -225,18 +225,18 @@ int parseOptionen(int argc, char** argv, Optionen& o) {
 int fuehreKontoImportAus(const Optionen& o, const std::shared_ptr<const milly::Werte>& werteZeiger) {
     using namespace milly;
     if (o.datenOrdner.empty() || o.importSpielstand.empty()) {
-        std::printf("FEHLER: --importiere-konto braucht --daten ORDNER und --import-spielstand DATEI.\n");
+        std::printf("ERROR: --import-account requires --data DIR and --import-save FILE.\n");
         return 2;
     }
     KontoSpeicher konten(o.datenOrdner, werteZeiger);
     std::string initFehler;
     if (!konten.initialisiere(&initFehler)) {
-        std::printf("FEHLER: %s\n", initFehler.c_str());
+        std::printf("ERROR: %s\n", initFehler.c_str());
         return 1;
     }
     std::ifstream einStand(o.importSpielstand, std::ios::binary);
     if (!einStand) {
-        std::printf("FEHLER: Spielstand-Datei nicht lesbar: %s\n", o.importSpielstand.c_str());
+        std::printf("ERROR: Save file not readable: %s\n", o.importSpielstand.c_str());
         return 1;
     }
     std::string standText((std::istreambuf_iterator<char>(einStand)), std::istreambuf_iterator<char>());
@@ -244,17 +244,17 @@ int fuehreKontoImportAus(const Optionen& o, const std::shared_ptr<const milly::W
     if (!o.importBauten.empty()) {
         std::ifstream einBau(o.importBauten, std::ios::binary);
         if (!einBau) {
-            std::printf("FEHLER: Bauten-Datei nicht lesbar: %s\n", o.importBauten.c_str());
+            std::printf("ERROR: Builds file not readable: %s\n", o.importBauten.c_str());
             return 1;
         }
         bautenText.assign((std::istreambuf_iterator<char>(einBau)), std::istreambuf_iterator<char>());
     }
     std::string importFehler;
     if (!konten.importiereStand(o.importKonto, standText, bautenText, &importFehler)) {
-        std::printf("FEHLER beim Import: %s\n", importFehler.c_str());
+        std::printf("ERROR importing save: %s\n", importFehler.c_str());
         return 1;
     }
-    std::printf("Spielstand erfolgreich in Konto '%s' importiert.\n", o.importKonto.c_str());
+    std::printf("Save successfully imported into account '%s'.\n", o.importKonto.c_str());
     return 0;
 }
 
@@ -267,24 +267,24 @@ int starteKoopServer(const Optionen& o, const std::shared_ptr<const milly::Werte
         konten = std::make_shared<KontoSpeicher>(o.datenOrdner, werteZeiger);
         std::string initFehler;
         if (!konten->initialisiere(&initFehler)) {
-            std::printf("FEHLER: Konten-Speicher konnte nicht starten: %s\n", initFehler.c_str());
+            std::printf("ERROR: Account storage failed to initialize: %s\n", initFehler.c_str());
             return 1;
         }
     }
     if ((o.testKillserienBereit || o.testGegner) && !o.datenOrdner.empty()) {
-        std::printf("FEHLER: --test-killserien-bereit / --test-gegner sind nur fuer lokale Tests ohne --daten erlaubt.\n");
+        std::printf("ERROR: --test-killstreaks-ready / --test-enemies are only allowed for local tests without --data.\n");
         return 2;
     }
     KoopServer server(werteZeiger, o.allesFrei, konten);
     if (o.testKillserienBereit || o.testGegner) {
         server.setzeTestOptionen({o.testKillserienBereit, o.testGegner});
-        std::printf("[Server] TEST-MODUS aktiv:%s%s\n",
-                    o.testKillserienBereit ? " --test-killserien-bereit" : "",
-                    o.testGegner ? " --test-gegner" : "");
+        std::printf("[Server] TEST MODE active:%s%s\n",
+                    o.testKillserienBereit ? " --test-killstreaks-ready" : "",
+                    o.testGegner ? " --test-enemies" : "");
     }
     std::string startFehler;
     if (!server.starte(o.port, &startFehler)) {
-        std::printf("FEHLER: Koop-Server konnte nicht starten: %s\n", startFehler.c_str());
+        std::printf("ERROR: Co-op server failed to start: %s\n", startFehler.c_str());
         return 1;
     }
     std::unique_ptr<KontoApiServer> apiServer;
@@ -292,17 +292,17 @@ int starteKoopServer(const Optionen& o, const std::shared_ptr<const milly::Werte
         apiServer = std::make_unique<KontoApiServer>(konten, &server, werteZeiger, server.port());
         std::string apiFehler;
         if (!apiServer->starte(o.apiHost, o.apiPort, &apiFehler)) {
-            std::printf("FEHLER: HTTP-API konnte nicht starten: %s\n", apiFehler.c_str());
+            std::printf("ERROR: HTTP API failed to start: %s\n", apiFehler.c_str());
             server.stoppe();
             return 1;
         }
-        std::printf("Konto-API laeuft auf %s:%u (Daten: %s).\n",
+        std::printf("Account API listening on %s:%u (data: %s).\n",
                     o.apiHost.c_str(), static_cast<unsigned>(apiServer->port()), o.datenOrdner.c_str());
     }
-    std::printf("Milly Server laeuft auf UDP-Port %u (Protokoll v%u, Modus: %s%s).\n",
+    std::printf("Milly Server listening on UDP port %u (protocol v%u, mode: %s%s).\n",
                 static_cast<unsigned>(server.port()), static_cast<unsigned>(NETZ_PROTOKOLL_VERSION),
-                o.allesFrei ? "Alles frei" : "Eigener Spielstand",
-                konten ? ", Konten & Multi-Raum aktiv" : "");
+                o.allesFrei ? "Unlock all" : "Player save",
+                konten ? ", accounts & multi-room active" : "");
     if (!o.updateOrdner.empty()) {
         // Selbst-Updater (M5d, Schritt 17): Ein unvollständiges Paket wird gar nicht erst angeboten.
         std::string updateFehler;

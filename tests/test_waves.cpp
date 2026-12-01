@@ -521,7 +521,7 @@ TEST_CASE("Wellen: Der Bot kämpft, und seine Aufnahme läuft beim Abspielen exa
     const auto werte = ladeTestWerte();
     const int takte = 60 * 50; // 20 s Vorbereitung, dann 30 s Kampf
     const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 3, takte, "wellen");
-    CHECK(aufnahme.szene == "wellen");
+    CHECK(aufnahme.szene == "waves");
     CHECK(aufnahme == erzeugeKampfAufnahme(werte, 3, takte, "wellen")); // gleiche Saat, gleiche Aufnahme
     auto spiele = [&](int* kills) {
         Spiel spiel(baueIndustriegelaende(), werte, aufnahme.saat, loadoutAusText(aufnahme.bau));

@@ -7,14 +7,14 @@ DATA="${MILLY_DATA:-/app/data}"
 API_PORT="${MILLY_API_PORT:-8770}"
 API_HOST="${MILLY_API_HOST:-0.0.0.0}"
 
-set -- /app/milly_server --koop --port "$PORT" --werte "$CONFIG"
+set -- /app/milly_server --coop --port "$PORT" --config "$CONFIG"
 
 if [ "${MILLY_ACCOUNT_MODE:-0}" = "1" ] || [ "${MILLY_ACCOUNT_MODE:-0}" = "true" ]; then
-    set -- "$@" --daten "$DATA" --api-port "$API_PORT" --api-host "$API_HOST"
+    set -- "$@" --data "$DATA" --api-port "$API_PORT" --api-host "$API_HOST"
 fi
 
 if [ "${MILLY_UNLOCK_ALL:-0}" = "1" ] || [ "${MILLY_UNLOCK_ALL:-0}" = "true" ]; then
-    set -- "$@" --alles-frei
+    set -- "$@" --unlock-all
 fi
 
 if [ -f /app/update/paket/manifest.txt ]; then

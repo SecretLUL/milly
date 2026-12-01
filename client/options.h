@@ -23,7 +23,7 @@ struct Optionen {
     };
     Aufgabe aufgabe = Aufgabe::Spielen;
 
-    std::string szene = "probe";
+    std::string szene = "trial";
     std::uint64_t saat = 1;
     bool saatGesetzt = false; // mit --saat angegeben (sonst beim normalen Spielen aus der Uhrzeit)
     std::string ausgabe; // Ordner für Screenshots, Messwerte, Protokoll (leer = output/<szene>)

@@ -1619,7 +1619,7 @@ TEST_CASE("Werte live: eine geaenderte Attachment-Zahl wirkt sofort auf die ange
 
 TEST_CASE("Aufnahme: der Bau der Waffe und Wechsel in der Werkbank werden mit aufgenommen") {
     Aufnahme aufnahme = erzeugeTestAufnahme(7, 50, "schiessstand");
-    CHECK(aufnahme.szene == "schiessstand");
+    CHECK(aufnahme.szene == "range");
     aufnahme.bau = "optik=rotpunkt,muendung=schalldaempfer";
     aufnahme.bauWechsel.push_back({20, "-"});
     aufnahme.bauWechsel.push_back({35, "unterlauf=granatwerfer"});
@@ -1647,7 +1647,7 @@ TEST_CASE("Bot: kaempft im Schiessstand mit vollem Bau, benutzt Unterlauf-Waffe 
                                     "brandmunition", "schaft_schwer", "griffband", "laser", "feuermodus_umbau",
                                     "kaliber_umbau", "tarn_stadt"});
     const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 2026, 3000, "schiessstand", bau);
-    CHECK(aufnahme.szene == "schiessstand");
+    CHECK(aufnahme.szene == "range");
     CHECK(aufnahme.bau == alsText(loadoutMit(bau)));
     CHECK(aufnahme.takte.size() == 3000);
     CHECK(aufnahme == erzeugeKampfAufnahme(werte, 2026, 3000, "schiessstand", bau)); // gleiche Saat, gleiche Aufnahme

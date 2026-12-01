@@ -441,7 +441,7 @@ int pruefeUpdateUndLadeAssets(AppZustand& a, InstanzSperreGuard& instanzSperre, 
             setzeMeldungsFenster(nullptr);
             CloseWindow();
             instanzSperre.gibFrei();
-            if (!starteProgrammNeu("--nach-update")) {
+            if (!starteProgrammNeu("--after-update")) {
                 meldeFehler("Das Update ist eingespielt, aber Milly konnte sich nicht selbst neu starten.\n\n"
                             "Bitte starte Milly.exe einfach noch einmal.");
                 return 2;
@@ -473,20 +473,20 @@ int pruefeUpdateUndLadeAssets(AppZustand& a, InstanzSperreGuard& instanzSperre, 
         CloseWindow();
         return gut ? 0 : 1;
     }
-    if (o.testBild == "ladebild") {
+    if (o.testBild == "loading") {
         std::error_code ordnerFehler;
         std::filesystem::create_directories(a.ausgabe, ordnerFehler);
-        const std::string datei = a.ausgabe + "/ladebild.png";
+        const std::string datei = a.ausgabe + "/loading.png";
         const bool gut = zeigeLadebild(a.einstellungen.schrift, a.einstellungen.akzent, datei.c_str());
         std::printf("Bild vom Ladebild: %s%s\n", datei.c_str(), gut ? "" : "  (FEHLER)");
         CloseWindow();
         return gut ? 0 : 1;
     }
     symbolAnzahl = symbole().lade("assets/icons");
-    if (o.testBild == "symbole") {
+    if (o.testBild == "icons") {
         std::error_code ordnerFehler;
         std::filesystem::create_directories(a.ausgabe, ordnerFehler);
-        const std::string datei = a.ausgabe + "/symbole.png";
+        const std::string datei = a.ausgabe + "/icons.png";
         const bool gut = symbolAnzahl > 0 && speichereSymbolUebersicht(a.einstellungen.schrift, a.einstellungen.akzent, datei.c_str());
         std::printf("Symbole: %d Dateien aus assets/icons gelesen\n", symbolAnzahl);
         std::printf("Bild der Symbole: %s%s\n", datei.c_str(), gut ? "" : "  (FEHLER)");
@@ -516,7 +516,7 @@ bool starteGrafikUndTon(AppZustand& a, int symbolAnzahl) {
     a.menue = std::make_unique<Menue>();
     a.test.menueTest = !o.testBild.empty() && !a.abspiel && a.istSpiel;
     a.menueAn = a.live || a.test.menueTest || a.test.ablaufTest;
-    a.test.testKoopRunde = a.test.menueTest && o.testBild == "koop_runde";
+    a.test.testKoopRunde = a.test.menueTest && o.testBild == "coop_match";
     a.netzAn = a.live || (a.test.menueTest && o.testBild == "lobby") || a.test.testKoopRunde;
     if (a.menueAn) a.menue->starte(GetRenderHeight(), a.einstellungen.schrift, a.einstellungen.akzent);
 
@@ -824,14 +824,14 @@ bool starteSpielweltUndZustand(AppZustand& a, bool ohneEinstellungsDatei) {
     a.fortschrittPhase = a.istSpiel ? a.welt->zustand().spiel.wellen.phase : WellenPhase::Aus;
 
     a.ui.imHauptmenue = o.hauptmenue && a.menueAn && a.istSpiel;
-    a.ui.pauseOffen = a.menueAn && a.istSpiel && (o.testBild == "pause" || o.testBild == "pause_fortschritt");
-    if (o.testBild == "frage" && a.ui.imHauptmenue) a.menue->oeffneBeendenFrage();
-    a.ui.ersterStartOffen = a.ui.imHauptmenue && ((a.echtesSpielen && ohneEinstellungsDatei) || o.testBild == "erster_start");
+    a.ui.pauseOffen = a.menueAn && a.istSpiel && (o.testBild == "pause" || o.testBild == "pause_progress");
+    if (o.testBild == "quit_prompt" && a.ui.imHauptmenue) a.menue->oeffneBeendenFrage();
+    a.ui.ersterStartOffen = a.ui.imHauptmenue && ((a.echtesSpielen && ohneEinstellungsDatei) || o.testBild == "first_run");
     if (a.ui.ersterStartOffen) {
         a.protokoll.zeile("Erster Start: Es gibt noch keine %s; der Einstell-Schritt steht vor dem Hauptmenü", o.einstellungsDatei.c_str());
     }
-    if ((o.testBild == "konto" || o.testBild == "konto_erstellen") && a.ui.imHauptmenue) {
-        if (o.testBild == "konto_erstellen") a.menue->setzeKontoReiter(1);
+    if ((o.testBild == "account" || o.testBild == "account_create") && a.ui.imHauptmenue) {
+        if (o.testBild == "account_create") a.menue->setzeKontoReiter(1);
         a.online.kontoOffen = true;
         a.online.kontoBeimStart = true;
     } else if (a.ui.imHauptmenue && a.echtesSpielen) {
@@ -844,7 +844,7 @@ bool starteSpielweltUndZustand(AppZustand& a, bool ohneEinstellungsDatei) {
     }
     a.altTabPause = (a.echtesSpielen || o.testFokusWeg >= 0.0) && a.menueAn && a.istSpiel;
     a.paketVersion = paketVersionText();
-    a.test.testPauseAktion = a.ui.pauseOffen && o.testBild == "pause_fortschritt" ? MenueAktion::Fortschritt : MenueAktion::Keine;
+    a.test.testPauseAktion = a.ui.pauseOffen && o.testBild == "pause_progress" ? MenueAktion::Fortschritt : MenueAktion::Keine;
 
     // Testschalter: Auswertung sofort zeigen, mit ausgedachter Runde.
     a.test.testAuswertungNachher = a.fortschritt;
@@ -1199,11 +1199,11 @@ void baueAnzeigeZusatz(AppZustand& a, FrameKontext& f, bool steuerAktiv, Anzeige
 void aktualisiereStimmungUndSkinEffekte(AppZustand& a, const FrameKontext& f, Stimmung& aktiveStimmung) {
     const WeltZustand& zustand = a.bildZustand;
     aktiveStimmung = (*a.szene == Szene::Wellen && !a.wb.offen) ? stimmungNachmittag() : stimmungStandard();
-    if (a.o.stimmung == "standard") aktiveStimmung = stimmungStandard();
-    else if (a.o.stimmung == "nachmittag") aktiveStimmung = stimmungNachmittag();
-    else if (a.o.stimmung == "bedeckt") aktiveStimmung = stimmungBedeckt();
-    else if (a.o.stimmung == "daemmerung") aktiveStimmung = stimmungDaemmerung();
-    if (a.o.stimmung == "daemmerung" && *a.szene == Szene::Wellen && !a.wb.offen) {
+    if (a.o.stimmung == "default") aktiveStimmung = stimmungStandard();
+    else if (a.o.stimmung == "afternoon") aktiveStimmung = stimmungNachmittag();
+    else if (a.o.stimmung == "overcast") aktiveStimmung = stimmungBedeckt();
+    else if (a.o.stimmung == "dusk") aktiveStimmung = stimmungDaemmerung();
+    if (a.o.stimmung == "dusk" && *a.szene == Szene::Wellen && !a.wb.offen) {
         const Vec3 lampenOrte[] = {
             {-6.0f, 5.6f, -14.2f},  // Hallentor aussen
             {8.7f, 3.0f, -14.2f},   // Seitentuer Halle

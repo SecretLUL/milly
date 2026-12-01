@@ -1002,7 +1002,7 @@ void stelleCrashBerichtInAusgangUndSende(const char* lokalTextDatei) {
 
     wchar_t cmd[MAX_PATH * 2 + 512];
     std::swprintf(cmd, sizeof cmd / sizeof cmd[0],
-                  L"\"%ls\" --sende-diagnose \"%ls\" --diagnose-url \"%ls\"",
+                  L"\"%ls\" --send-diagnostics \"%ls\" --diagnostics-url \"%ls\"",
                   exePfad, wAusgang, wUrl);
 
     STARTUPINFOW si{};

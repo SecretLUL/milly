@@ -32,7 +32,7 @@ Wenn ein Mensch dir diesen Link oder Text gibt und Hilfe beim Einrichten oder Ho
      B) Über Tailscale / ZeroTier (kostenloses virtuelles LAN – **kein** Router-Port nötig, ideal für Freunde übers Internet)
      C) Öffentlich übers Internet (Router-Portfreigabe oder eigene Domain)
    - **Frage 3 – Welcher Spielmodus für die Server-Speicherung?**
-     A) **Einfacher Direkt-Koop (Standard & empfohlen):** Jeder nutzt seinen lokalen Spielstand, **kein** Konto-Login, **kein** HTTPS-Zertifikat nötig. Optional: *Sandkasten-Modus (`--alles-frei`), bei dem direkt alle Waffen & Aufsätze freigeschaltet sind?*
+     A) **Einfacher Direkt-Koop (Standard & empfohlen):** Jeder nutzt seinen lokalen Spielstand, **kein** Konto-Login, **kein** HTTPS-Zertifikat nötig. Optional: *Sandkasten-Modus (`--unlock-all`), bei dem direkt alle Waffen & Aufsätze freigeschaltet sind?*
      B) **Online-Konten (`MILLY_ACCOUNT_MODE=1`):** Zentrale Spieler-Konten und Spielstände auf dem Server *(erfordert zwingend eine Domain mit gültigem HTTPS-Zertifikat vor Port `8770`!)*.
 3. **Prüfe nach jeder Antwort kurz**, ob noch ein Detail fehlt (z. B. Router-Portfreigabe nur UDP `27015`, Client-SmartScreen-Hinweis), und erkläre am Schluss immer **wie sich Freunde im Spiel verbinden**.
 
@@ -96,16 +96,16 @@ Alle unterstützten Umgebungsvariablen des Images:
 - `MILLY_DATA` (Standard: `/app/data`, speichert Konten & autoritäre Spielstände)
 - `MILLY_API_PORT` (Standard: `8770`)
 - `MILLY_API_HOST` (Standard: `0.0.0.0`)
-- `MILLY_UNLOCK_ALL` (`0` oder `1` → setzt `--alles-frei`)
+- `MILLY_UNLOCK_ALL` (`0` oder `1` → setzt `--unlock-all`)
 - `MILLY_EXTRA_ARGS` (optionale weitere CLI-Flags)
 
 ### B) Windows-PC ohne Docker (einfach für einen Spieleabend)
 1. Milly selbst bauen (`tools\build.bat release --ohne-linux`) → Server liegt unter `build\release\bin\milly_server.exe`.
 2. In einer PowerShell starten (im Verzeichnis mit `config\`):
    ```powershell
-   .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\config
+   .\build\release\bin\milly_server.exe --coop --port 27015 --config .\config
    ```
-   *(Optional `--alles-frei` anhängen, oder für Online-Konten `--daten .\server_daten --api-port 8770 --api-host 127.0.0.1`.)*
+   *(Optional `--unlock-all` anhängen, oder für Online-Konten `--data .\server_daten --api-port 8770 --api-host 127.0.0.1`.)*
 3. In der Windows-Firewall eingehend **UDP Port 27015** erlauben (TCP reicht nicht!).
 
 ### C) Linux-VPS HTTPS-Reverse-Proxy für Online-Konten (Beispiel Caddy)

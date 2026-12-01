@@ -20,131 +20,119 @@ bool leseGroesse(const std::string& text, int* breite, int* hoehe) {
 } // namespace
 
 const char* hilfeText() {
-    return "Milly - Startoptionen\n"
-           "  --szene probe|belastung|spiel|schiessstand|wellen   welche Szene (Standard: probe)\n"
-           "  --bau TEXT                  Loadout fuer diesen Lauf (M4), z. B.\n"
-           "                              primaer=mp;taktisch=rauch;mp:optik=holo;pistole:muendung=schalldaempfer\n"
-           "                              Ein alter Bau-Text wie optik=rotpunkt,muendung=schalldaempfer gilt fuer das Sturmgewehr.\n"
-           "                              (\"-\" = nackte Waffen; ohne --bau gilt das zuletzt benutzte Loadout)\n"
-           "  --bauten DATEI              gespeicherte Loadouts (Standard: builds.toml)\n"
-           "  --fortschritt DATEI         Spielstand (Standard beim normalen Spielen: save.toml;\n"
-           "                              Testlaeufe lesen und schreiben ihn nur mit dieser Option)\n"
-           "  --sandkasten                alle Waffen, Teile und Perks frei; nichts wird gespeichert\n"
-           "  --heute JJJJ-MM-TT          dieses Datum fuer die taeglichen Aufgaben (fuer Tests)\n"
-           "  --werte ORDNER              Ordner mit den Werte-Dateien (Standard: config)\n"
-           "  --einstellungen DATEI       Einstellungen des Spielers (Standard: settings.toml;\n"
-           "                              ausdruecklich angegeben gilt die Datei auch in Testlaeufen)\n"
-           "  --saat N                    Zufalls-Saat (Standard: 1 in Testlaeufen, sonst aus der Uhrzeit)\n"
-           "  --ausgabe ORDNER            wohin Screenshots, Messwerte und Protokoll kommen\n"
-           "  --vollbild                  ganzer Bildschirm\n"
-           "  --fenster BxH               Fenstergroesse (Standard: 1600x900)\n"
-           "  --versteckt                 Fenster nicht anzeigen (fuer automatische Tests)\n"
-           "  --aufloesung BxH            Bildgroesse (Standard: wie das Fenster)\n"
-           "  --kantenglaettung N         MSAA-Stufe (1 = aus, 2, 4; Standard: 4)\n"
-           "  --schatten N                Aufloesung der Schattenkarte (1024, 2048, 4096; Standard: 2048)\n"
-           "  --grafik STUFE              Grafikstufe: niedrig, mittel, hoch, ultra (M5b)\n"
-           "  --stimmung ART              Stimmung: standard, nachmittag, bedeckt, daemmerung (M5b)\n"
-           "  --vsync                     Vsync einschalten\n"
-           "  --fps-limit N               Bildrate begrenzen (0 = unbegrenzt)\n"
-           "  --stumm                     kein Sound\n"
-           "  --lautstaerke X             Lautstaerke 0 bis 1 (0 = alle Klaenge laufen, aber unhoerbar)\n"
-           "  --schnell                   ein Takt pro Bild, ohne auf die Uhr zu warten\n"
-           "  --aufnehmen                 Eingaben mitschreiben (aufnahme.txt im Ausgabe-Ordner)\n"
-           "  --abspielen DATEI           aufgenommene Eingaben abspielen\n"
-           "  --screenshot-takt N         bei Takt N einen Screenshot speichern\n"
-           "  --ende-takt N               bei Takt N beenden\n"
-           "  --dauer SEKUNDEN            nach dieser Zeit beenden\n"
-           "  --messen                    Bildzeiten mitschreiben und auswerten\n"
-           "  --test-menue                Einstellungsmenue und Debug-Anzeige oeffnen und als Bild speichern\n"
-           "  --test-kamera x,y,z,g,n     freie Kamera fuer Screenshots (Ort in Metern, Gier und Neigung in Grad)\n"
-           "  --test-werkbank [SLOT]      Werkbank oeffnen und als Bild speichern (z. B. --test-werkbank muendung);\n"
-           "                              mit --versteckt nur die Waffe der Werkbank, ohne Menue\n"
-           "  --test-werkbank-orte        schreibt die anklickbaren Stellen der Werkbank nach werkbank_orte.txt\n"
-           "  --test-werkbank-waffe W     die Werkbank zeigt diese Waffe (sturmgewehr, mp, schrotflinte, pistole,\n"
-           "                              scharfschuetze)\n"
-           "  --test-werkbank-slot SLOT   waehlt einen Slot in der Werkbank (z. B. optik, muendung, kosmetik, anhaenger)\n"
-           "  --test-werkbank-platz P     Waffen-Wechsler-Platz (primaer, sekundaer, spezial)\n"
-           "  --test-werkbank-loadout     die Werkbank oeffnet im Loadout-Hauptmenue\n"
-           "  --test-werkbank-praxis      oeffnet in der Umbau-Ansicht die Details-Spalte (Taste 1)\n"
-           "  --test-werkbank-ui-aus      startet die Werkbank mit ausgeblendetem UI (Taste H)\n"
-           "  --test-killserien-auswahl P im Loadout-Hauptmenue die Kill-Serien-Auswahl fuer Platz P (1..3) aufklappen\n"
-           "  --test-werkbank-vorschau T  simuliert Maus-Vorschau fuer Teil T im gewaehlten Slot\n"
-           "  --test-werkbank-zufall [S]  wendet beim Oeffnen der Werkbank einen Zufalls-Bau (Saat S) an\n"
-           "  --test-waffe-pruefbank      rendert 7 Pruefbank-Ansichten (Links, Leer, Rechts, Oben, Unten, Vorne, Schraeg)\n"
-           "                              samt pruefbank_meta.json (fuer tools/weapon_check.py)\n"
-           "  --test-einblendung          Beispiel-Einblendungen (Levelaufstieg, Aufgabe ...) zu Beginn zeigen\n"
-           "  --test-auswertung           die Auswertung am Rundenende sofort zeigen und als Bild speichern\n"
-           "  --test-tasten ZAHL          diese Tasten gelten als gedrueckt (256 = zielen, 32 = ducken, 128 = feuern)\n"
-           "  --test-tasten-danach ZAHL   bei --test-bild koop_runde zusaetzlich 0,8 s nach Rundenstart gedrueckt\n"
-           "  --test-blick g,n            fester Blick in Grad (Gier, Neigung)\n"
-           "  --test-ort x,y,z            stellt den Spieler an diesen Ort\n"
-           "  --test-ohne-anzeige         keine Anzeigen ueber dem Bild (nur Welt und Waffe)\n"
-           "  --test-ohne-effekte         Einschussloecher, Staub, Funken und Huelsen nicht zeichnen\n"
-           "  --test-formen               zeigt alle sechs Grundformen (Quader, Zylinder, Keil, Fase, Kegel, Kegelstumpf)\n"
-           "  --test-scoreboard           die Uebersicht (Tab) ist in jedem Bild offen (M5d, Schritt 16)\n"
-           "  --test-klangprobe          oeffnet sofort die Klangprobe-Seite (Alt vs. Neu, M5c)\n"
-           "  --test-hall X               fester Hall-Anteil 0 bis 1 fuer Messungen (M5c)\n"
-           "  --test-gegner               Wellen-Modus ohne Wellen: Soldat, Stuermer und Gepanzerter stehen vor dem Spieler\n"
-           "  --test-gegner-neu           wie --test-gegner, aber Juggernaut, Infiltrator, Grenadier und Sniper\n"
-           "  --test-bosse                wie --test-gegner, aber Pyromane, Phantom, Techniker (+ Drohne) & 2 Sentry Guns\n"
-           "  --test-boss-effekt ART      setzt Boss-HUD-Effekt fuer Pruefbilder: emp, betaebt, sentry oder alle\n"
-           "  --test-vex                  Wellen-Modus mit Endboss Kommandant VEX direkt im Sichtfeld (Spieler unverwundbar)\n"
-           "  --test-vex-phase N          Startphase fuer --test-vex: 1, 2 oder 3 (Standard: 1)\n"
-           "  --test-vex-effekt NAME      VEX-Effekt fuer Pruefbilder: landung, laser, moerser, raketen, stromausfall,\n"
-           "                              schild, napalm, sprung, leibwaechter, buff oder alle\n"
-           "  --test-letzte-gegner        Wellen-Modus mit genau 3 Gegnern (1 im Bild, 2 ausserhalb) fuer Pfeil-Testbilder\n"
-           "  --test-sniper-abstand X     dabei steht der Sniper X Meter vor dem Spieler (Standard: 7)\n"
-           "  --test-gegner-mitte N       dabei steht Gegner N genau vor dem Fadenkreuz (0 = Juggernaut ... 3 = Sniper)\n"
-           "  --test-rauch x,y,z          eine Rauchwolke an diesen Ort setzen (Wellen-Modus)\n"
-           "  --test-panzerung X          Panzerung des Spielers zu Beginn (Wellen-Modus, fuer Testbilder)\n"
-           "  --aufwaermen SEKUNDEN       Zeit, die bei der Messung nicht zaehlt (Standard: 5)\n"
-           "Werkzeuge:\n"
-           "  --erzeuge-aufnahme DATEI [--takte N]   kuenstliche Aufnahme (Bot) erzeugen\n"
-           "  --vergleiche A.png B.png               zwei Screenshots vergleichen\n"
-           "  --klaenge-schreiben ORDNER             die im Code erzeugten Anzeige-Toene als WAV-Dateien schreiben\n"
-           "  --symbol-bilder ORDNER                 das Programm-Symbol (assets/milly.svg) in sieben Groessen als PNG schreiben\n"
-           "  --pruefe-waffen [KENNUNG|alle]         prueft 3D-Waffenmodelle (Zusammenhang, Z-Fighting, Attachments, Haltungen, Skins)\n"
-           "Rahmen (M5d, Schritt 17):\n"
-           "  --test-bild erster_start               der Schritt beim ersten Start (Empfindlichkeit, Sichtfeld, Name)\n"
-           "  --test-bild alt_tab                    mitten in der Runde verliert das Fenster den Vordergrund: Die Pause geht auf\n"
-           "  --test-fokus-weg S                     ab S Sekunden gilt das Fenster als nicht mehr im Vordergrund (wie Alt-Tab)\n"
-           "  --test-bild update                     das Ladebild, wie es beim Laden eines Updates aussieht\n"
-           "Selbst-Updater (M5d, Schritt 17; laeuft von selbst nur in einem Paket fuer Freunde, mit Milly.exe):\n"
-           "  --update-pruefen                       den Updater auch in einem Testlauf laufen lassen\n"
-           "  --kein-update                          nie nach Updates fragen\n"
-           "  --update-schluessel-erzeugen DATEI     Schluesselpaar erzeugen (geheim: DATEI; oeffentlich: --update-kopf DATEI)\n"
-           "  --update-paket ORDNER --update-schluessel DATEI --update-stand N [--update-version TEXT]\n"
-           "                                         Spielordner zum Paket machen: Liste schreiben und unterschreiben\n"
-           "  --test-absturz                         kurz nach dem Start absichtlich abstuerzen (Probe fuer den Absturzbericht)\n"
-           "  --test-freeze                          kurz nach dem Start absichtlich haengen (Probe fuer den Freeze-Waechter)\n"
-           "  --diagnose-url URL                     API-Adresse fuer anonyme Diagnoseberichte (Standard: Konto-API)\n"
-           "  --kein-diagnose-upload                 sendet keine Diagnoseberichte uebers Netz\n"
-           "  --sende-diagnose ORDNER                sendet gespeicherte Berichte aus ORDNER und beendet sich\n"
-           "Hauptmenue und Pause (M5d):\n"
-           "  --hauptmenue                           im Hauptmenue starten (so startet \"Milly starten.bat\")\n"
-           "  --esc-beendet                          Esc beendet das Spiel sofort (wie vor M5d; fuer alte Eingabe-Tests)\n"
-           "  --test-bild NAME                       Menue oeffnen und das Fenster als Bild speichern:\n"
-           "                                         hauptmenue, spielen, pause, frage, werkbank, loadout,\n"
-           "                                         fortschritt, fortschritt_waffen, statistik (die drei Reiter des\n"
-           "                                         Fortschritt-Menues; --test-werkbank-waffe waehlt dort die Waffe),\n"
-           "                                         pause_fortschritt (das Fortschritt-Menue aus der Pause geoeffnet),\n"
-           "                                         einstellungen, auswertung, koop, lobby (geht auch mit --versteckt;\n"
-           "                                         lobby braucht --server ADRESSE, dort tritt das Spiel dann bei;\n"
-           "                                         koop_runde: wie lobby, startet aber die Runde, sobald ein zweiter\n"
-           "                                         Spieler da ist, und schaut ihn an (Bild fruehestens 2,5 s nach dem Start);\n"
-           "                                         koop_online: der Koop-Reiter wie angemeldet, mit zwei ausgedachten\n"
-           "                                         Online-Raeumen (ohne Konto und ohne Netz);\n"
-           "                                         fahrt = acht Bilder der Kamerafahrt vom Hauptmenue zur Werkbank;\n"
-           "                                         ladebild = das Bild, das beim Start im Fenster steht)\n"
-           "  --test-ablauf NAME                     fester Ablauf durch die Menues ohne Eingaben: sandkasten, schiessstand,\n"
-           "                                         sandkasten_beenden (das Spiel mitten im Sandkasten beenden)\n"
-           "                                         (braucht --fortschritt, --bauten und --einstellungen: Dort wird gespeichert)\n"
-           "  --test-bild-nach S                     so viele Sekunden nach dem Start wird das Testbild gespeichert (1.6)\n"
-           "  --test-profil-drehung GRAD             dreht die Figur der Profil-Seite im Testbild (180 = von hinten)\n"
-           "  --test-schrift N, --test-akzent N      Schrift-Kandidat bzw. Akzentfarbe (0 bis 2) fuer diesen Lauf\n"
-           "Koop-Multiplayer:\n"
-           "  --koop                                 Koop-Verbindungsmenue oeffnen\n"
-           "  --server ADRESSE [--port N] [--name X] direkt mit diesem Koop-Server verbinden\n";
+    return "Milly - Command-line options\n"
+           "  --scene trial|stress|game|range|waves               which scene to run (default: trial)\n"
+           "  --build TEXT                  loadout for this run, e.g.\n"
+           "                                primary=smg;tactical=smoke;smg:optic=holo;pistol:muzzle=silencer\n"
+           "                                (\"-\" = bare weapons; without --build, the last used loadout applies)\n"
+           "  --builds FILE                 saved loadouts (default: builds.toml)\n"
+           "  --save FILE                   player save file (default in normal play: save.toml;\n"
+           "                                test runs only read and write it with this flag)\n"
+           "  --sandbox                     unlock all weapons, attachments, and perks; nothing is saved\n"
+           "  --today YYYY-MM-DD            override date for daily challenges (for tests)\n"
+           "  --config DIR                  directory with config TOML files (default: config)\n"
+           "  --lang de|en|FILE             override UI language (default: from settings.toml)\n"
+           "  --settings FILE               player settings (default: settings.toml;\n"
+           "                                when explicitly given, also applies in test runs)\n"
+           "  --seed N                      random seed (default: 1 in test runs, otherwise from clock)\n"
+           "  --output DIR                  output directory for screenshots, metrics, and logs\n"
+           "  --fullscreen                  fullscreen mode\n"
+           "  --window WxH                  window size (default: 1600x900)\n"
+           "  --hidden                      do not show window (for automated tests)\n"
+           "  --resolution WxH              render resolution (default: window size)\n"
+           "  --msaa N                      MSAA level (1 = off, 2, 4; default: 4)\n"
+           "  --shadow N                    shadow map resolution (1024, 2048, 4096; default: 2048)\n"
+           "  --graphics LEVEL              graphics preset: low, medium, high, ultra\n"
+           "  --mood NAME                   lighting mood: default, afternoon, overcast, dusk\n"
+           "  --vsync                       enable VSync\n"
+           "  --fps-limit N                 limit frame rate (0 = unlimited)\n"
+           "  --mute                        no audio output\n"
+           "  --volume X                    master volume 0 to 1 (0 = audio runs silently)\n"
+           "  --fast                        one tick per frame without waiting for the clock\n"
+           "  --record                      record inputs (recording.txt in output dir)\n"
+           "  --replay FILE                 replay recorded inputs\n"
+           "  --screenshot-tick N           save a screenshot at tick N\n"
+           "  --end-tick N                  exit at tick N\n"
+           "  --duration SECONDS            exit after N seconds\n"
+           "  --benchmark                   record and summarize frame times\n"
+           "  --test-menu                   open settings menu and debug overlay and save screenshot\n"
+           "  --test-camera x,y,z,y,p       free camera for screenshots (pos in m, yaw/pitch in deg)\n"
+           "  --test-workbench [SLOT]       open workbench and save screenshot (e.g. --test-workbench muzzle);\n"
+           "                                with --hidden, renders only the workbench weapon without UI\n"
+           "  --test-workbench-regions      write clickable workbench regions to workbench_regions.txt\n"
+           "  --test-workbench-weapon W     weapon shown in workbench (assault_rifle, smg, shotgun, pistol, ...)\n"
+           "  --test-workbench-slot SLOT    select slot in workbench (e.g. optic, muzzle, cosmetic, charm)\n"
+           "  --test-workbench-slot-pos P   weapon switcher slot (primary, secondary, special)\n"
+           "  --test-workbench-loadout      open workbench in loadout overview\n"
+           "  --test-workbench-details      open details column in modify view (key 1)\n"
+           "  --test-workbench-ui-off       start workbench with UI hidden (key H)\n"
+           "  --test-killstreak-select P    expand killstreak picker for slot P (1..3) in loadout\n"
+           "  --test-workbench-preview T    simulate hover preview for attachment T in selected slot\n"
+           "  --test-workbench-random [S]   apply random build (seed S) when opening workbench\n"
+           "  --test-weapon-bench           render 7 inspection views + bench_meta.json (for tools/weapon_check.py)\n"
+           "  --test-popup                  show sample popups (level up, challenge...) at start\n"
+           "  --test-results                show match results screen immediately and save screenshot\n"
+           "  --test-buttons N              held button bitmask (256 = aim, 32 = crouch, 128 = fire)\n"
+           "  --test-buttons-after N        for --test-image coop_match, also held 0.8s after start\n"
+           "  --test-look y,p               fixed look angle in degrees (yaw, pitch)\n"
+           "  --test-pos x,y,z              place player at coordinates\n"
+           "  --test-no-hud                 hide HUD overlays (world and weapon only)\n"
+           "  --test-no-effects             disable bullet holes, dust, sparks, and brass\n"
+           "  --test-shapes                 show all six primitive shapes\n"
+           "  --test-scoreboard             keep scoreboard (Tab) open on every frame\n"
+           "  --test-sound-preview          open Sound Preview dev page immediately\n"
+           "  --test-reverb X               fixed reverb mix 0 to 1 for measurements\n"
+           "  --test-enemies                wave mode without waves: soldier, rusher, and heavy in front of player\n"
+           "  --test-enemies-new            same as --test-enemies with juggernaut, infiltrator, grenadier, sniper\n"
+           "  --test-bosses                 same as --test-enemies with pyro, phantom, technician (+ drone) & sentries\n"
+           "  --test-boss-effect TYPE       boss HUD effect for screenshots: emp, stunned, sentry, or all\n"
+           "  --test-vex                    wave mode with Commander VEX directly in view (invulnerable)\n"
+           "  --test-vex-phase N            starting phase for --test-vex: 1, 2, or 3 (default: 1)\n"
+           "  --test-vex-effect NAME        VEX effect for screenshots: landing, laser, mortar, rockets, blackout,\n"
+           "                                shield, napalm, jump, bodyguards, buff, or all\n"
+           "  --test-last-enemies           wave mode with 3 enemies (1 in view, 2 off-screen) for arrow tests\n"
+           "  --test-sniper-distance X      sniper distance in meters (default: 7)\n"
+           "  --test-enemy-center N         place enemy N centered in crosshair (0 = juggernaut .. 3 = sniper)\n"
+           "  --test-smoke x,y,z            spawn smoke cloud at position (wave mode)\n"
+           "  --test-armor X                starting player armor (wave mode, for test images)\n"
+           "  --warmup SECONDS              warmup duration excluded from frame-time stats (default: 5)\n"
+           "Tools:\n"
+           "  --create-recording FILE [--ticks N]   generate synthetic bot recording\n"
+           "  --compare A.png B.png                 compare two screenshots\n"
+           "  --export-sounds DIR                   export synthesized HUD tones as WAV files\n"
+           "  --render-icons DIR                    render app icon (assets/milly.svg) in 7 PNG sizes\n"
+           "  --check-weapons [ID|all]              verify 3D weapon models (connectivity, Z-fighting, attachments, poses, skins)\n"
+           "Overlays & Frame:\n"
+           "  --test-image first_run                first-launch onboarding screen\n"
+           "  --test-image alt_tab                  window loses focus mid-match: pause menu opens\n"
+           "  --test-focus-lost S                   window treated as unfocused after S seconds\n"
+           "  --test-image update                   loading screen during self-update\n"
+           "Self-updater:\n"
+           "  --check-update                        run updater even in test runs\n"
+           "  --no-update                           never check for updates\n"
+           "  --update-keygen FILE                  generate signing keypair (private: FILE; public: --update-header FILE)\n"
+           "  --update-package DIR --update-key FILE --update-build N [--update-version TEXT]\n"
+           "                                        create and sign an update package from a game directory\n"
+           "  --test-crash                          intentionally crash shortly after startup (crash report test)\n"
+           "  --test-freeze                         intentionally freeze shortly after startup (watchdog test)\n"
+           "  --diagnostics-url URL                 API URL for anonymous diagnostic reports (default: account API)\n"
+           "  --no-diagnostics-upload               do not upload diagnostic reports over the network\n"
+           "  --send-diagnostics DIR                send saved reports from DIR and exit\n"
+           "Main Menu & Pause:\n"
+           "  --main-menu                           start in main menu\n"
+           "  --esc-quits                           Esc quits immediately (for legacy input tests)\n"
+           "  --test-image NAME                     open menu and save window screenshot:\n"
+           "                                        main_menu, play, pause, quit_prompt, workbench, loadout,\n"
+           "                                        progress, progress_weapons, stats, pause_progress,\n"
+           "                                        settings, results, coop, lobby, coop_match, coop_online,\n"
+           "                                        flyby, loading, icons\n"
+           "  --test-flow NAME                      scripted menu flow: sandbox, range, sandbox_quit, workbench_test\n"
+           "  --test-image-after S                  seconds after start before saving test image (default: 1.6)\n"
+           "  --test-profile-yaw DEG                rotate profile character preview in test image (180 = rear)\n"
+           "  --test-font N, --test-accent N        font candidate or accent color (0..2) for this run\n"
+           "Co-op Multiplayer:\n"
+           "  --coop                                open co-op connection menu\n"
+           "  --server HOST [--port N] [--name X]   connect directly to co-op server\n";
 }
 
 std::optional<Optionen> leseOptionen(int argc, char** argv, std::string* fehler) {
@@ -163,404 +151,403 @@ std::optional<Optionen> leseOptionen(int argc, char** argv, std::string* fehler)
         };
         const char* w = nullptr;
 
-        if (name == "--hilfe" || name == "--help" || name == "-h") {
+        if (name == "--help" || name == "-h") {
             o.aufgabe = Optionen::Aufgabe::Hilfe;
-        } else if (name == "--szene") {
-            if (!brauchtWert(w)) return scheitere("--szene braucht einen Namen.");
+        } else if (name == "--scene") {
+            if (!brauchtWert(w)) return scheitere("--scene requires a name.");
             o.szene = w;
-        } else if (name == "--saat") {
-            if (!brauchtWert(w)) return scheitere("--saat braucht eine Zahl.");
+        } else if (name == "--seed") {
+            if (!brauchtWert(w)) return scheitere("--seed requires a number.");
             o.saat = std::strtoull(w, nullptr, 10);
             o.saatGesetzt = true;
-        } else if (name == "--werte") {
-            if (!brauchtWert(w)) return scheitere("--werte braucht einen Ordner.");
+        } else if (name == "--config") {
+            if (!brauchtWert(w)) return scheitere("--config requires a directory.");
             o.werteOrdner = w;
-        } else if (name == "--einstellungen") {
-            if (!brauchtWert(w)) return scheitere("--einstellungen braucht eine Datei.");
+        } else if (name == "--settings") {
+            if (!brauchtWert(w)) return scheitere("--settings requires a file.");
             o.einstellungsDatei = w;
             o.einstellungenGesetzt = true;
-        } else if (name == "--ausgabe") {
-            if (!brauchtWert(w)) return scheitere("--ausgabe braucht einen Ordner.");
+        } else if (name == "--output") {
+            if (!brauchtWert(w)) return scheitere("--output requires a directory.");
             o.ausgabe = w;
-        } else if (name == "--vollbild") {
+        } else if (name == "--fullscreen") {
             o.vollbild = true;
-        } else if (name == "--versteckt") {
+        } else if (name == "--hidden") {
             o.versteckt = true;
-        } else if (name == "--fenster") {
+        } else if (name == "--window") {
             if (!brauchtWert(w) || !leseGroesse(w, &o.fensterBreite, &o.fensterHoehe))
-                return scheitere("--fenster braucht eine Groesse wie 1600x900.");
+                return scheitere("--window requires a size like 1600x900.");
             o.fensterGesetzt = true;
-        } else if (name == "--aufloesung") {
+        } else if (name == "--resolution") {
             if (!brauchtWert(w) || !leseGroesse(w, &o.bildBreite, &o.bildHoehe))
-                return scheitere("--aufloesung braucht eine Groesse wie 2560x1440.");
-        } else if (name == "--kantenglaettung") {
-            if (!brauchtWert(w)) return scheitere("--kantenglaettung braucht eine Zahl.");
+                return scheitere("--resolution requires a size like 2560x1440.");
+        } else if (name == "--msaa") {
+            if (!brauchtWert(w)) return scheitere("--msaa requires a number.");
             o.kantenglaettung = std::atoi(w);
             o.kantenglaettungGesetzt = true;
-        } else if (name == "--schatten") {
-            if (!brauchtWert(w)) return scheitere("--schatten braucht eine Zahl.");
+        } else if (name == "--shadow") {
+            if (!brauchtWert(w)) return scheitere("--shadow requires a number.");
             o.schattenAufloesung = std::atoi(w);
             o.schattenGesetzt = true;
-        } else if (name == "--grafik") {
-            if (!brauchtWert(w)) return scheitere("--grafik braucht eine Stufe (niedrig, mittel, hoch, ultra).");
+        } else if (name == "--graphics") {
+            if (!brauchtWert(w)) return scheitere("--graphics requires a level (low, medium, high, ultra).");
             const std::string stufe = w;
-            if (stufe == "niedrig") o.grafikStufe = 0;
-            else if (stufe == "mittel") o.grafikStufe = 1;
-            else if (stufe == "hoch") o.grafikStufe = 2;
+            if (stufe == "low") o.grafikStufe = 0;
+            else if (stufe == "medium") o.grafikStufe = 1;
+            else if (stufe == "high") o.grafikStufe = 2;
             else if (stufe == "ultra") o.grafikStufe = 3;
-            else return scheitere("Unbekannte Grafikstufe: " + stufe + " (erlaubt: niedrig, mittel, hoch, ultra).");
-        } else if (name == "--stimmung") {
-            if (!brauchtWert(w)) return scheitere("--stimmung braucht einen Namen (standard, nachmittag, bedeckt, daemmerung).");
+            else return scheitere("Unknown graphics level: " + stufe + " (allowed: low, medium, high, ultra).");
+        } else if (name == "--mood") {
+            if (!brauchtWert(w)) return scheitere("--mood requires a name (default, afternoon, overcast, dusk).");
             o.stimmung = w;
         } else if (name == "--vsync") {
             o.vsync = true;
         } else if (name == "--fps-limit") {
-            if (!brauchtWert(w)) return scheitere("--fps-limit braucht eine Zahl.");
+            if (!brauchtWert(w)) return scheitere("--fps-limit requires a number.");
             o.fpsLimit = std::atoi(w);
             o.fpsLimitGesetzt = true;
-        } else if (name == "--stumm") {
+        } else if (name == "--mute") {
             o.stumm = true;
-        } else if (name == "--lautstaerke") {
-            if (!brauchtWert(w)) return scheitere("--lautstaerke braucht eine Zahl von 0 bis 1.");
+        } else if (name == "--volume") {
+            if (!brauchtWert(w)) return scheitere("--volume requires a number from 0 to 1.");
             o.lautstaerke = static_cast<float>(std::atof(w));
-        } else if (name == "--hauptmenue") {
+        } else if (name == "--main-menu") {
             o.hauptmenue = true;
-            o.szene = "wellen";
-        } else if (name == "--esc-beendet") {
+            o.szene = "waves";
+        } else if (name == "--esc-quits") {
             o.escBeendet = true;
-        } else if (name == "--test-bild") {
-            if (!brauchtWert(w)) return scheitere("--test-bild braucht einen Namen (hauptmenue, pause, frage).");
+        } else if (name == "--test-image") {
+            if (!brauchtWert(w)) return scheitere("--test-image requires a name (main_menu, pause, quit_prompt).");
             o.testBild = w;
             static const char* const ERLAUBT[] = {
-                "hauptmenue", "spielen", "pause", "frage", "werkbank", "loadout",
-                "werkbank_wechsler", "werkbank_umbau", "werkbank_skins", "fortschritt",
-                "einstellungen", "einstellungen_steuerung", "einstellungen_bild", "einstellungen_ton",
-                "einstellungen_anzeige", "einstellungen_konflikt", "einstellungen_standard", "rueckkehr",
-                "auswertung", "auswertung_koop", "koop", "koop_online", "lobby", "koop_runde", "fahrt", "ladebild", "symbole", "statistik", "fortschritt_waffen",
-                "pause_fortschritt", "erster_start", "alt_tab", "update", "konto", "konto_erstellen", "sandkasten",
-                "hauptmenue_online", "profil", "profil_banner", "profil_skin", "profil_accessoires"};
+                "main_menu", "play", "pause", "quit_prompt", "workbench", "loadout",
+                "workbench_switcher", "workbench_modify", "workbench_skins", "progress",
+                "settings", "settings_controls", "settings_display", "settings_audio",
+                "settings_hud", "settings_conflict", "settings_defaults", "return_menu",
+                "results", "results_coop", "coop", "coop_online", "lobby", "coop_match", "flyby", "loading", "icons", "stats", "progress_weapons",
+                "pause_progress", "first_run", "alt_tab", "update", "account", "account_create", "sandbox",
+                "main_menu_online", "profile", "profile_banner", "profile_skin", "profile_accessories"};
             bool bekannt = false;
             for (const char* e : ERLAUBT) bekannt = bekannt || o.testBild == e;
             if (!bekannt) {
-                return scheitere("Unbekanntes Testbild: " + o.testBild +
-                                 " (erlaubt: hauptmenue, spielen, pause, pause_fortschritt, frage, werkbank, loadout, "
-                                 "werkbank_wechsler, werkbank_umbau, werkbank_skins, fortschritt, fortschritt_waffen, "
-                                 "einstellungen[_steuerung|_bild|_ton|_anzeige|_konflikt|_standard], rueckkehr, "
-                                 "auswertung, auswertung_koop, koop, koop_online, lobby, koop_runde, fahrt, ladebild, symbole, statistik, erster_start, alt_tab, "
-                                 "update, sandkasten, hauptmenue_online, profil[_banner|_skin|_accessoires]).");
+                return scheitere("Unknown test image: " + o.testBild +
+                                 " (allowed: main_menu, play, pause, pause_progress, quit_prompt, workbench, loadout, "
+                                 "workbench_switcher, workbench_modify, workbench_skins, progress, progress_weapons, "
+                                 "settings[_controls|_display|_audio|_hud|_conflict|_defaults], return_menu, "
+                                 "results, results_coop, coop, coop_online, lobby, coop_match, flyby, loading, icons, stats, first_run, alt_tab, "
+                                 "update, sandbox, main_menu_online, profile[_banner|_skin|_accessories]).");
             }
-            // Pause, Auswertung und Sandkasten-Menü liegen über einer Runde, alles andere über dem Hauptmenü.
-            if (o.testBild == "auswertung") o.testAuswertung = true;
-            else if (o.testBild == "auswertung_koop") {
+            if (o.testBild == "results") o.testAuswertung = true;
+            else if (o.testBild == "results_coop") {
                 o.testAuswertung = true;
                 o.testAuswertungKoop = true;
             }
-            else if (o.testBild == "alt_tab") o.testFokusWeg = 0.8; // mitten in der Runde „Alt-Tab“: Die Pause muss aufgehen
-            else if (o.testBild == "sandkasten") o.sandkasten = true;
-            else if (o.testBild != "pause" && o.testBild != "pause_fortschritt") o.hauptmenue = true;
-            o.szene = "wellen";
-        } else if (name == "--test-ablauf") {
-            if (!brauchtWert(w)) return scheitere("--test-ablauf braucht einen Namen (sandkasten, schiessstand).");
+            else if (o.testBild == "alt_tab") o.testFokusWeg = 0.8;
+            else if (o.testBild == "sandbox") o.sandkasten = true;
+            else if (o.testBild != "pause" && o.testBild != "pause_progress") o.hauptmenue = true;
+            o.szene = "waves";
+        } else if (name == "--test-flow") {
+            if (!brauchtWert(w)) return scheitere("--test-flow requires a name (sandbox, range).");
             o.testAblauf = w;
-            if (o.testAblauf != "sandkasten" && o.testAblauf != "schiessstand" && o.testAblauf != "sandkasten_beenden" &&
-                o.testAblauf != "werkbank_test") {
-                return scheitere("Unbekannter Ablauf: " + o.testAblauf + " (erlaubt: sandkasten, schiessstand, sandkasten_beenden, werkbank_test).");
+            if (o.testAblauf != "sandbox" && o.testAblauf != "range" && o.testAblauf != "sandbox_quit" &&
+                o.testAblauf != "workbench_test") {
+                return scheitere("Unknown flow: " + o.testAblauf + " (allowed: sandbox, range, sandbox_quit, workbench_test).");
             }
             o.hauptmenue = true;
-            o.szene = "wellen";
-        } else if (name == "--test-bild-nach") {
-            if (!brauchtWert(w)) return scheitere("--test-bild-nach braucht eine Zahl in Sekunden.");
+            o.szene = "waves";
+        } else if (name == "--test-image-after") {
+            if (!brauchtWert(w)) return scheitere("--test-image-after requires seconds.");
             o.testBildNach = std::max(0.2, std::atof(w));
-        } else if (name == "--test-profil-drehung") {
-            if (!brauchtWert(w)) return scheitere("--test-profil-drehung braucht eine Zahl in Grad.");
+        } else if (name == "--test-profile-yaw") {
+            if (!brauchtWert(w)) return scheitere("--test-profile-yaw requires degrees.");
             o.testProfilDrehung = static_cast<float>(std::atof(w));
-        } else if (name == "--test-schrift") {
-            if (!brauchtWert(w)) return scheitere("--test-schrift braucht eine Zahl von 0 bis 2.");
+        } else if (name == "--test-font") {
+            if (!brauchtWert(w)) return scheitere("--test-font requires a number from 0 to 2.");
             o.testSchrift = std::atoi(w);
-        } else if (name == "--test-akzent") {
-            if (!brauchtWert(w)) return scheitere("--test-akzent braucht eine Zahl von 0 bis 2.");
+        } else if (name == "--test-accent") {
+            if (!brauchtWert(w)) return scheitere("--test-accent requires a number from 0 to 2.");
             o.testAkzent = std::atoi(w);
-        } else if (name == "--koop") {
+        } else if (name == "--coop") {
             o.koop = true;
-            o.szene = "wellen";
+            o.szene = "waves";
         } else if (name == "--server") {
-            if (!brauchtWert(w)) return scheitere("--server braucht eine IP oder Adresse.");
+            if (!brauchtWert(w)) return scheitere("--server requires an IP or host.");
             o.koop = true;
-            o.szene = "wellen";
+            o.szene = "waves";
             o.koopServer = w;
         } else if (name == "--port") {
-            if (!brauchtWert(w)) return scheitere("--port braucht eine Zahl.");
+            if (!brauchtWert(w)) return scheitere("--port requires a number.");
             o.koopPort = std::atoi(w);
         } else if (name == "--name") {
-            if (!brauchtWert(w)) return scheitere("--name braucht einen Spielernamen.");
+            if (!brauchtWert(w)) return scheitere("--name requires a player name.");
             o.koopName = w;
-        } else if (name == "--schnell") {
+        } else if (name == "--fast") {
             o.schnell = true;
-        } else if (name == "--aufnehmen") {
+        } else if (name == "--record") {
             o.aufnehmen = true;
-        } else if (name == "--abspielen") {
-            if (!brauchtWert(w)) return scheitere("--abspielen braucht eine Datei.");
+        } else if (name == "--replay") {
+            if (!brauchtWert(w)) return scheitere("--replay requires a file.");
             o.abspielen = w;
-        } else if (name == "--screenshot-takt") {
-            if (!brauchtWert(w)) return scheitere("--screenshot-takt braucht eine Zahl.");
+        } else if (name == "--screenshot-tick") {
+            if (!brauchtWert(w)) return scheitere("--screenshot-tick requires a number.");
             o.screenshotTakt = std::atoll(w);
-        } else if (name == "--ende-takt") {
-            if (!brauchtWert(w)) return scheitere("--ende-takt braucht eine Zahl.");
+        } else if (name == "--end-tick") {
+            if (!brauchtWert(w)) return scheitere("--end-tick requires a number.");
             o.endeTakt = std::atoll(w);
-        } else if (name == "--dauer") {
-            if (!brauchtWert(w)) return scheitere("--dauer braucht eine Zahl.");
+        } else if (name == "--duration") {
+            if (!brauchtWert(w)) return scheitere("--duration requires a number.");
             o.dauer = std::atof(w);
-        } else if (name == "--messen") {
+        } else if (name == "--benchmark") {
             o.messen = true;
-        } else if (name == "--test-menue") {
+        } else if (name == "--test-menu") {
             o.testMenue = true;
-        } else if (name == "--test-werkbank") {
+        } else if (name == "--test-workbench") {
             o.testWerkbank = true;
             if (i + 1 < argc && argv[i + 1][0] != '-') o.testSlot = argv[++i];
-        } else if (name == "--test-werkbank-slot") {
-            if (!brauchtWert(w)) return scheitere("--test-werkbank-slot braucht einen Slot-Namen (z. B. optik, muendung, kosmetik, anhaenger).");
+        } else if (name == "--test-workbench-slot") {
+            if (!brauchtWert(w)) return scheitere("--test-workbench-slot requires a slot name (e.g. optic, muzzle, cosmetic, charm).");
             o.testSlot = w;
-        } else if (name == "--test-werkbank-platz") {
-            if (!brauchtWert(w)) return scheitere("--test-werkbank-platz braucht 0/primaer, 1/sekundaer oder 2/spezial.");
+        } else if (name == "--test-workbench-slot-pos") {
+            if (!brauchtWert(w)) return scheitere("--test-workbench-slot-pos requires 0/primary, 1/secondary, or 2/special.");
             const std::string p = w;
-            if (p == "0" || p == "primaer") o.testWerkbankPlatz = 0;
-            else if (p == "1" || p == "sekundaer" || p == "pistole") o.testWerkbankPlatz = 1;
-            else if (p == "2" || p == "spezial") o.testWerkbankPlatz = 2;
-            else return scheitere("Unbekannter Werkbank-Platz: " + p + " (erlaubt: primaer, sekundaer, spezial).");
-        } else if (name == "--test-werkbank-orte") {
+            if (p == "0" || p == "primary") o.testWerkbankPlatz = 0;
+            else if (p == "1" || p == "secondary" || p == "pistol") o.testWerkbankPlatz = 1;
+            else if (p == "2" || p == "special") o.testWerkbankPlatz = 2;
+            else return scheitere("Unknown workbench slot pos: " + p + " (allowed: primary, secondary, special).");
+        } else if (name == "--test-workbench-regions") {
             o.testWerkbankOrte = true;
-        } else if (name == "--test-werkbank-loadout") {
+        } else if (name == "--test-workbench-loadout") {
             o.testWerkbankLoadout = true;
-        } else if (name == "--test-werkbank-praxis") {
+        } else if (name == "--test-workbench-details") {
             o.testWerkbankPraxis = true;
-        } else if (name == "--test-werkbank-ui-aus") {
+        } else if (name == "--test-workbench-ui-off") {
             o.testWerkbankUiAus = true;
-        } else if (name == "--test-killserien-auswahl") {
-            if (!brauchtWert(w)) return scheitere("--test-killserien-auswahl braucht den Platz 1, 2 oder 3.");
+        } else if (name == "--test-killstreak-select") {
+            if (!brauchtWert(w)) return scheitere("--test-killstreak-select requires slot 1, 2, or 3.");
             const int p = std::atoi(w);
-            if (p < 1 || p > 3) return scheitere("--test-killserien-auswahl: Platz 1, 2 oder 3.");
+            if (p < 1 || p > 3) return scheitere("--test-killstreak-select: slot 1, 2, or 3.");
             o.testKillserienAuswahl = p - 1;
-        } else if (name == "--test-werkbank-vorschau") {
-            if (!brauchtWert(w)) return scheitere("--test-werkbank-vorschau braucht eine Teil-Kennung (oder - fuer leer).");
+        } else if (name == "--test-workbench-preview") {
+            if (!brauchtWert(w)) return scheitere("--test-workbench-preview requires an attachment ID (or - for empty).");
             o.testWerkbankVorschau = w;
-        } else if (name == "--test-werkbank-zufall") {
+        } else if (name == "--test-workbench-random") {
             o.testWerkbankZufall = true;
             if (i + 1 < argc && argv[i + 1][0] != '-') o.testWerkbankZufallSaat = std::strtoull(argv[++i], nullptr, 10);
-        } else if (name == "--test-auswertung") {
+        } else if (name == "--test-results") {
             o.testAuswertung = true;
-        } else if (name == "--test-auswertung-koop") {
+        } else if (name == "--test-results-coop") {
             o.testAuswertung = true;
             o.testAuswertungKoop = true;
-        } else if (name == "--test-wellen-risiko") {
+        } else if (name == "--test-wave-risk") {
             o.testWellenRisiko = 1;
             if (i + 1 < argc && argv[i + 1][0] != '-') o.testWellenRisiko = std::max(1, std::atoi(argv[++i]));
-        } else if (name == "--test-stromausfall") {
+        } else if (name == "--test-blackout") {
             o.testStromausfall = true;
-        } else if (name == "--test-moerser-ziel") {
+        } else if (name == "--test-mortar-target") {
             o.testMoerserZiel = true;
-        } else if (name == "--test-einblendung") {
+        } else if (name == "--test-popup") {
             o.testEinblendung = true;
-        } else if (name == "--fortschritt") {
-            if (!brauchtWert(w)) return scheitere("--fortschritt braucht eine Datei.");
+        } else if (name == "--save") {
+            if (!brauchtWert(w)) return scheitere("--save requires a file.");
             o.fortschrittDatei = w;
             o.fortschrittGesetzt = true;
-        } else if (name == "--sandkasten") {
+        } else if (name == "--sandbox") {
             o.sandkasten = true;
-        } else if (name == "--heute") {
+        } else if (name == "--today") {
             int jahr = 0, monat = 0, tag = 0;
             if (!brauchtWert(w) || std::sscanf(w, "%d-%d-%d", &jahr, &monat, &tag) != 3 || monat < 1 || monat > 12 ||
                 tag < 1 || tag > 31) {
-                return scheitere("--heute braucht ein Datum wie 2026-11-21.");
+                return scheitere("--today requires a date like 2026-11-21.");
             }
             o.heuteTag = tagNummer(jahr, monat, tag);
-        } else if (name == "--test-werkbank-waffe") {
-            if (!brauchtWert(w)) return scheitere("--test-werkbank-waffe braucht eine Waffe (sturmgewehr, mp, schrotflinte, pistole, scharfschuetze).");
+        } else if (name == "--test-workbench-weapon") {
+            if (!brauchtWert(w)) return scheitere("--test-workbench-weapon requires a weapon ID.");
             o.testWerkbankWaffe = w;
-        } else if (name == "--test-ohne-anzeige") {
+        } else if (name == "--test-no-hud") {
             o.testOhneAnzeige = true;
-        } else if (name == "--test-ohne-effekte") {
+        } else if (name == "--test-no-effects") {
             o.testOhneEffekte = true;
-        } else if (name == "--test-formen") {
+        } else if (name == "--test-shapes") {
             o.testFormen = true;
-        } else if (name == "--test-waffenform") {
-            if (!brauchtWert(w)) return scheitere("--test-waffenform braucht 1 (mit Waffe) oder 2 (ohne Waffe).");
+        } else if (name == "--test-weapon-shape") {
+            if (!brauchtWert(w)) return scheitere("--test-weapon-shape requires 1 (with weapon) or 2 (without weapon).");
             o.testWaffenform = std::atoi(w);
-        } else if (name == "--test-waffe-pruefbank") {
+        } else if (name == "--test-weapon-bench") {
             o.testWaffePruefbank = true;
-        } else if (name == "--pruefe-waffen") {
+        } else if (name == "--check-weapons") {
             o.aufgabe = Optionen::Aufgabe::PruefeWaffen;
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 o.pruefeWaffenFilter = argv[++i];
             }
-        } else if (name == "--test-viele-waffen") {
+        } else if (name == "--test-many-weapons") {
             o.testVieleWaffen = true;
         } else if (name == "--test-scoreboard") {
             o.testScoreboard = true;
-        } else if (name == "--test-klangprobe") {
+        } else if (name == "--test-sound-preview") {
             o.testKlangprobe = true;
-        } else if (name == "--test-hall") {
-            if (!brauchtWert(w)) return scheitere("--test-hall braucht eine Zahl von 0 bis 1.");
+        } else if (name == "--test-reverb") {
+            if (!brauchtWert(w)) return scheitere("--test-reverb requires a number from 0 to 1.");
             o.testHall = static_cast<float>(std::atof(w));
-        } else if (name == "--test-gegner") {
+        } else if (name == "--test-enemies") {
             o.testGegner = true;
-        } else if (name == "--test-gegner-neu") {
+        } else if (name == "--test-enemies-new") {
             o.testGegnerNeu = true;
-        } else if (name == "--test-bosse") {
+        } else if (name == "--test-bosses") {
             o.testBosse = true;
-        } else if (name == "--test-boss-effekt") {
-            if (!brauchtWert(w)) return scheitere("--test-boss-effekt braucht emp, betaebt, sentry oder alle.");
+        } else if (name == "--test-boss-effect") {
+            if (!brauchtWert(w)) return scheitere("--test-boss-effect requires emp, stunned, sentry, or all.");
             o.testBossEffekt = w;
-            if (o.testBossEffekt != "emp" && o.testBossEffekt != "betaebt" && o.testBossEffekt != "sentry" &&
-                o.testBossEffekt != "alle") {
-                return scheitere("Unbekannter Boss-Effekt: " + o.testBossEffekt + " (erlaubt: emp, betaebt, sentry, alle).");
+            if (o.testBossEffekt != "emp" && o.testBossEffekt != "stunned" && o.testBossEffekt != "sentry" &&
+                o.testBossEffekt != "all") {
+                return scheitere("Unknown boss effect: " + o.testBossEffekt + " (allowed: emp, stunned, sentry, all).");
             }
         } else if (name == "--test-vex") {
             o.testVex = true;
         } else if (name == "--test-vex-phase") {
-            if (!brauchtWert(w)) return scheitere("--test-vex-phase braucht 1, 2 oder 3.");
+            if (!brauchtWert(w)) return scheitere("--test-vex-phase requires 1, 2, or 3.");
             char* endePtr = nullptr;
             const long p = std::strtol(w, &endePtr, 10);
             if (!endePtr || *endePtr != '\0' || p < 1 || p > 3) {
-                return scheitere("Ungueltige VEX-Phase: " + std::string(w) + " (erlaubt: 1, 2, 3).");
+                return scheitere("Invalid VEX phase: " + std::string(w) + " (allowed: 1, 2, 3).");
             }
             o.testVexPhase = static_cast<int>(p);
-        } else if (name == "--test-vex-effekt") {
+        } else if (name == "--test-vex-effect") {
             if (!brauchtWert(w)) {
-                return scheitere("--test-vex-effekt braucht landung, laser, moerser, raketen, stromausfall, schild, "
-                                 "napalm, sprung, leibwaechter, buff oder alle.");
+                return scheitere("--test-vex-effect requires landing, laser, mortar, rockets, blackout, shield, "
+                                 "napalm, jump, bodyguards, buff, or all.");
             }
             o.testVexEffekt = w;
             static const char* const ERLAUBT_VEX[] = {
-                "landung", "laser", "moerser", "raketen", "stromausfall",
-                "schild", "napalm", "sprung", "leibwaechter", "buff", "alle"};
+                "landing", "laser", "mortar", "rockets", "blackout",
+                "shield", "napalm", "jump", "bodyguards", "buff", "all"};
             bool erlaubt = false;
             for (const char* e : ERLAUBT_VEX) erlaubt = erlaubt || o.testVexEffekt == e;
             if (!erlaubt) {
-                return scheitere("Unbekannter VEX-Effekt: " + o.testVexEffekt +
-                                 " (erlaubt: landung, laser, moerser, raketen, stromausfall, schild, napalm, sprung, "
-                                 "leibwaechter, buff, alle).");
+                return scheitere("Unknown VEX effect: " + o.testVexEffekt +
+                                 " (allowed: landing, laser, mortar, rockets, blackout, shield, napalm, jump, "
+                                 "bodyguards, buff, all).");
             }
-        } else if (name == "--test-letzte-gegner") {
+        } else if (name == "--test-last-enemies") {
             o.testLetzteGegner = true;
-        } else if (name == "--test-sniper-abstand") {
-            if (!brauchtWert(w)) return scheitere("--test-sniper-abstand braucht eine Zahl (Meter).");
+        } else if (name == "--test-sniper-distance") {
+            if (!brauchtWert(w)) return scheitere("--test-sniper-distance requires a distance in meters.");
             o.testSniperAbstand = static_cast<float>(std::atof(w));
-        } else if (name == "--test-gegner-mitte") {
-            if (!brauchtWert(w)) return scheitere("--test-gegner-mitte braucht eine Zahl von 0 bis 3.");
+        } else if (name == "--test-enemy-center") {
+            if (!brauchtWert(w)) return scheitere("--test-enemy-center requires a number from 0 to 3.");
             o.testGegnerMitte = std::atoi(w);
-        } else if (name == "--test-panzerung") {
-            if (!brauchtWert(w)) return scheitere("--test-panzerung braucht eine Zahl.");
+        } else if (name == "--test-armor") {
+            if (!brauchtWert(w)) return scheitere("--test-armor requires a number.");
             o.testPanzerung = static_cast<float>(std::atof(w));
-        } else if (name == "--test-rauch") {
+        } else if (name == "--test-smoke") {
             if (!brauchtWert(w) || std::sscanf(w, "%f,%f,%f", &o.testRauch[0], &o.testRauch[1], &o.testRauch[2]) != 3) {
-                return scheitere("--test-rauch braucht x,y,z.");
+                return scheitere("--test-smoke requires x,y,z.");
             }
             o.testRauchGesetzt = true;
-        } else if (name == "--test-tasten") {
-            if (!brauchtWert(w)) return scheitere("--test-tasten braucht eine Zahl.");
+        } else if (name == "--test-buttons") {
+            if (!brauchtWert(w)) return scheitere("--test-buttons requires a number.");
             o.testTasten = static_cast<std::uint32_t>(std::strtoul(w, nullptr, 10));
-        } else if (name == "--test-tasten-danach") {
-            if (!brauchtWert(w)) return scheitere("--test-tasten-danach braucht eine Zahl.");
+        } else if (name == "--test-buttons-after") {
+            if (!brauchtWert(w)) return scheitere("--test-buttons-after requires a number.");
             o.testTastenDanach = static_cast<std::uint32_t>(std::strtoul(w, nullptr, 10));
-        } else if (name == "--test-taste-code") {
-            if (!brauchtWert(w)) return scheitere("--test-taste-code braucht eine Zahl.");
+        } else if (name == "--test-key-code") {
+            if (!brauchtWert(w)) return scheitere("--test-key-code requires a number.");
             o.testGedruecktCode = std::atoi(w);
-        } else if (name == "--test-blick") {
+        } else if (name == "--test-look") {
             if (!brauchtWert(w) || std::sscanf(w, "%f,%f", &o.testBlickGier, &o.testBlickNeigung) != 2)
-                return scheitere("--test-blick braucht zwei Zahlen: gier,neigung (in Grad).");
+                return scheitere("--test-look requires two numbers: yaw,pitch (degrees).");
             o.testBlick = true;
-        } else if (name == "--test-ort") {
+        } else if (name == "--test-pos") {
             if (!brauchtWert(w) || std::sscanf(w, "%f,%f,%f", &o.testOrt[0], &o.testOrt[1], &o.testOrt[2]) != 3)
-                return scheitere("--test-ort braucht drei Zahlen: x,y,z.");
+                return scheitere("--test-pos requires three numbers: x,y,z.");
             o.testOrtGesetzt = true;
-        } else if (name == "--bau") {
-            if (!brauchtWert(w)) return scheitere("--bau braucht einen Text wie optik=rotpunkt oder - (nackte Waffe).");
+        } else if (name == "--build") {
+            if (!brauchtWert(w)) return scheitere("--build requires a loadout string or -.");
             o.bau = w;
             o.bauGesetzt = true;
-        } else if (name == "--bauten") {
-            if (!brauchtWert(w)) return scheitere("--bauten braucht eine Datei.");
+        } else if (name == "--builds") {
+            if (!brauchtWert(w)) return scheitere("--builds requires a file.");
             o.bautenDatei = w;
             o.bautenGesetzt = true;
-        } else if (name == "--test-kamera") {
+        } else if (name == "--test-camera") {
             if (!brauchtWert(w) || std::sscanf(w, "%f,%f,%f,%f,%f", &o.testKameraOrt[0], &o.testKameraOrt[1],
                                                &o.testKameraOrt[2], &o.testKameraGier, &o.testKameraNeigung) != 5)
-                return scheitere("--test-kamera braucht fuenf Zahlen: x,y,z,gier,neigung (Winkel in Grad).");
+                return scheitere("--test-camera requires five numbers: x,y,z,yaw,pitch (degrees).");
             o.testKamera = true;
-        } else if (name == "--aufwaermen") {
-            if (!brauchtWert(w)) return scheitere("--aufwaermen braucht eine Zahl.");
+        } else if (name == "--warmup") {
+            if (!brauchtWert(w)) return scheitere("--warmup requires a number.");
             o.aufwaermen = std::atof(w);
-        } else if (name == "--erzeuge-aufnahme") {
-            if (!brauchtWert(w)) return scheitere("--erzeuge-aufnahme braucht eine Datei.");
+        } else if (name == "--create-recording") {
+            if (!brauchtWert(w)) return scheitere("--create-recording requires a file.");
             o.aufgabe = Optionen::Aufgabe::ErzeugeAufnahme;
             o.aufnahmeDatei = w;
-        } else if (name == "--takte") {
-            if (!brauchtWert(w)) return scheitere("--takte braucht eine Zahl.");
+        } else if (name == "--ticks") {
+            if (!brauchtWert(w)) return scheitere("--ticks requires a number.");
             o.aufnahmeTakte = std::atoi(w);
-        } else if (name == "--vergleiche") {
+        } else if (name == "--compare") {
             const char* a = wert();
             const char* b = wert();
-            if (!a || !b) return scheitere("--vergleiche braucht zwei Bilddateien.");
+            if (!a || !b) return scheitere("--compare requires two image files.");
             o.aufgabe = Optionen::Aufgabe::VergleicheBilder;
             o.bildA = a;
             o.bildB = b;
-        } else if (name == "--klaenge-schreiben") {
-            if (!brauchtWert(w)) return scheitere("--klaenge-schreiben braucht einen Ordner.");
+        } else if (name == "--export-sounds") {
+            if (!brauchtWert(w)) return scheitere("--export-sounds requires a directory.");
             o.aufgabe = Optionen::Aufgabe::KlaengeSchreiben;
             o.klangOrdner = w;
-        } else if (name == "--symbol-bilder") {
-            if (!brauchtWert(w)) return scheitere("--symbol-bilder braucht einen Ordner.");
+        } else if (name == "--render-icons") {
+            if (!brauchtWert(w)) return scheitere("--render-icons requires a directory.");
             o.aufgabe = Optionen::Aufgabe::SymbolBilder;
             o.klangOrdner = w;
-        } else if (name == "--test-fokus-weg") {
-            if (!brauchtWert(w)) return scheitere("--test-fokus-weg braucht eine Zahl in Sekunden.");
+        } else if (name == "--test-focus-lost") {
+            if (!brauchtWert(w)) return scheitere("--test-focus-lost requires seconds.");
             o.testFokusWeg = std::atof(w);
-        } else if (name == "--update-pruefen") {
+        } else if (name == "--check-update") {
             o.updatePruefen = true;
-        } else if (name == "--kein-update") {
+        } else if (name == "--no-update") {
             o.keinUpdate = true;
-        } else if (name == "--nach-update") {
+        } else if (name == "--after-update") {
             o.nachUpdate = true;
-        } else if (name == "--warte-pid") {
-            if (!brauchtWert(w)) return scheitere("--warte-pid braucht eine Prozess-ID.");
+        } else if (name == "--wait-pid") {
+            if (!brauchtWert(w)) return scheitere("--wait-pid requires a process ID.");
             o.wartePid = static_cast<std::uint32_t>(std::strtoul(w, nullptr, 10));
-        } else if (name == "--update-schluessel-erzeugen") {
-            if (!brauchtWert(w)) return scheitere("--update-schluessel-erzeugen braucht eine Datei.");
+        } else if (name == "--update-keygen") {
+            if (!brauchtWert(w)) return scheitere("--update-keygen requires a file.");
             o.aufgabe = Optionen::Aufgabe::UpdateSchluessel;
             o.updateSchluessel = w;
-        } else if (name == "--update-kopf") {
-            if (!brauchtWert(w)) return scheitere("--update-kopf braucht eine Datei.");
+        } else if (name == "--update-header") {
+            if (!brauchtWert(w)) return scheitere("--update-header requires a file.");
             o.updateKopf = w;
-        } else if (name == "--update-paket") {
-            if (!brauchtWert(w)) return scheitere("--update-paket braucht einen Ordner.");
+        } else if (name == "--update-package") {
+            if (!brauchtWert(w)) return scheitere("--update-package requires a directory.");
             o.aufgabe = Optionen::Aufgabe::UpdatePaket;
             o.updateOrdner = w;
-        } else if (name == "--update-schluessel") {
-            if (!brauchtWert(w)) return scheitere("--update-schluessel braucht eine Datei.");
+        } else if (name == "--update-key") {
+            if (!brauchtWert(w)) return scheitere("--update-key requires a file.");
             o.updateSchluessel = w;
-        } else if (name == "--update-stand") {
-            if (!brauchtWert(w)) return scheitere("--update-stand braucht eine Zahl.");
+        } else if (name == "--update-build") {
+            if (!brauchtWert(w)) return scheitere("--update-build requires a number.");
             o.updateStand = std::strtoull(w, nullptr, 10);
         } else if (name == "--update-version") {
-            if (!brauchtWert(w)) return scheitere("--update-version braucht einen Text.");
+            if (!brauchtWert(w)) return scheitere("--update-version requires a string.");
             o.updateVersion = w;
-        } else if (name == "--sprache") {
-            if (!brauchtWert(w)) return scheitere("--sprache braucht eine Datei.");
+        } else if (name == "--lang") {
+            if (!brauchtWert(w)) return scheitere("--lang requires a language code or file.");
             o.spracheDatei = (std::string(w) == "de" || std::string(w) == "en") ? "assets/lang/" + std::string(w) + ".toml" : std::string(w);
-        } else if (name == "--test-absturz") {
+        } else if (name == "--test-crash") {
             o.testAbsturz = true;
         } else if (name == "--test-freeze") {
             o.testFreeze = true;
-        } else if (name == "--sende-diagnose") {
-            if (!brauchtWert(w)) return scheitere("--sende-diagnose braucht einen Ordner.");
+        } else if (name == "--send-diagnostics") {
+            if (!brauchtWert(w)) return scheitere("--send-diagnostics requires a directory.");
             o.aufgabe = Optionen::Aufgabe::SendeDiagnose;
             o.diagnoseOrdner = w;
-        } else if (name == "--diagnose-url") {
-            if (!brauchtWert(w)) return scheitere("--diagnose-url braucht eine URL.");
+        } else if (name == "--diagnostics-url") {
+            if (!brauchtWert(w)) return scheitere("--diagnostics-url requires a URL.");
             o.diagnoseUrl = w;
-        } else if (name == "--kein-diagnose-upload") {
+        } else if (name == "--no-diagnostics-upload") {
             o.keinDiagnoseUpload = true;
         } else {
-            return scheitere("Unbekannte Startoption: " + name);
+            return scheitere("Unknown option: " + name);
         }
     }
 

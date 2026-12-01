@@ -96,9 +96,9 @@ void richteTestGegnerEin(AppZustand& a) {
                               pyroIdx, phantomIdx, techIdx, sentries);
         }
         if (!o.testBossEffekt.empty()) {
-            const bool emp = (o.testBossEffekt == "emp" || o.testBossEffekt == "alle");
-            const bool betaebt = (o.testBossEffekt == "betaebt" || o.testBossEffekt == "alle");
-            const bool sentryZiel = (o.testBossEffekt == "sentry" || o.testBossEffekt == "alle");
+            const bool emp = (o.testBossEffekt == "emp" || o.testBossEffekt == "all");
+            const bool betaebt = (o.testBossEffekt == "stunned" || o.testBossEffekt == "all");
+            const bool sentryZiel = (o.testBossEffekt == "sentry" || o.testBossEffekt == "all");
             sp.testSetzeBossEffekte(emp ? 3.2f : 0.0f, betaebt ? 0.50f : 0.0f, sentryZiel);
             if (sentryZiel) {
                 for (SentryZustand& sg : sp.zustandVeraenderbar().sentries) {
@@ -122,12 +122,12 @@ void richteTestGegnerEin(AppZustand& a) {
             const Vec3 vorn{std::sin(s.gier), 0.0f, std::cos(s.gier)};
             const Vec3 rechts{-std::cos(s.gier), 0.0f, std::sin(s.gier)};
             const float zumSpieler = s.gier + PI;
-            const bool weiterAbstand = (o.testVexEffekt == "napalm" || o.testVexEffekt == "raketen" ||
-                                        o.testVexEffekt == "moerser" || o.testVexEffekt == "sprung" ||
-                                        o.testVexEffekt == "alle");
+            const bool weiterAbstand = (o.testVexEffekt == "napalm" || o.testVexEffekt == "rockets" ||
+                                        o.testVexEffekt == "mortar" || o.testVexEffekt == "jump" ||
+                                        o.testVexEffekt == "all");
             // 5,5-m-Gigant (skala 2,65) + 6,3-m-Schildkuppel: ~16,5–17,2 m Abstand für volles 16:9-Framing von Fuß bis Kopf;
             // bei explizitem --test-ort (z. B. t4_landung bei z=-12) bleibt der Ort respektiert.
-            const float abstand = (o.testVexEffekt == "landung") ? 14.5f : (weiterAbstand ? 17.2f : 16.5f);
+            const float abstand = (o.testVexEffekt == "landing") ? 14.5f : (weiterAbstand ? 17.2f : 16.5f);
             const Vec3 vexOrt{s.ort.x + vorn.x * abstand, 0.0f, s.ort.z + vorn.z * abstand};
             const int vexIdx = sp.setzeGegner(GegnerTyp::KommandantVex, vexOrt, zumSpieler);
             if (!o.testVexEffekt.empty()) sp.setzeGegnerStehen(true);
@@ -165,22 +165,22 @@ void richteTestGegnerEin(AppZustand& a) {
                     vx.gesundheit = sz.vex.gesundheitMax * 0.24f;
                 }
                 sz.vex.gesundheit = vx.gesundheit;
-                if (o.testVexEffekt == "landung") {
+                if (o.testVexEffekt == "landing") {
                     sz.vex.landungAktiv = true;
                     vx.figur.pos = vexOrt + Vec3{0.0f, 2.2f, 0.0f};
                 }
             }
-            if (o.testVexEffekt == "leibwaechter" || o.testVexEffekt == "alle") {
+            if (o.testVexEffekt == "bodyguards" || o.testVexEffekt == "all") {
                 const Vec3 guardOrt = vexOrt + rechts * 4.2f - vorn * 0.4f;
                 if (sp.setzeGegner(GegnerTyp::Pyromane, guardOrt, zumSpieler - 0.30f) >= 0) {
                     sz.wellen.gesamt = 2;
                     sz.wellen.uebrig = 2;
                 }
             }
-            if (o.testVexEffekt == "stromausfall") {
+            if (o.testVexEffekt == "blackout") {
                 sz.wellen.bossStromausfallRest = 14.5f;
             }
-            if (o.testVexEffekt == "buff" || o.testVexEffekt == "alle") {
+            if (o.testVexEffekt == "buff" || o.testVexEffekt == "all") {
                 sz.spieler.vexBuffArt = VexBuffArt::Schaden;
                 sz.spieler.vexBuffWellen = 2;
             }
@@ -225,32 +225,32 @@ void richteTestGegnerEin(AppZustand& a) {
 void richteMenueTestEin(AppZustand& a) {
     const Optionen& o = a.o;
     Menue& menue = *a.menue;
-    if (o.testBild == "spielen") menue.zeigeHauptmenueSeite(1);
-    if (o.testBild == "einstellungen" || o.testBild == "einstellungen_steuerung") {
+    if (o.testBild == "play") menue.zeigeHauptmenueSeite(1);
+    if (o.testBild == "settings" || o.testBild == "settings_controls") {
         a.ui.menueOffen = true;
         menue.setzeEinstellungenReiter(0);
-    } else if (o.testBild == "einstellungen_bild" || o.testBild == "rueckkehr") {
+    } else if (o.testBild == "settings_display" || o.testBild == "return_menu") {
         a.ui.menueOffen = true;
         menue.setzeEinstellungenReiter(1);
-    } else if (o.testBild == "einstellungen_ton") {
+    } else if (o.testBild == "settings_audio") {
         a.ui.menueOffen = true;
         menue.setzeEinstellungenReiter(2);
         a.tonGeraete = Ton::ausgabeGeraete();
-    } else if (o.testBild == "einstellungen_anzeige") {
+    } else if (o.testBild == "settings_hud") {
         a.ui.menueOffen = true;
         menue.setzeEinstellungenReiter(3);
-    } else if (o.testBild == "einstellungen_konflikt") {
+    } else if (o.testBild == "settings_conflict") {
         a.ui.menueOffen = true;
         menue.oeffneTestTastenKonflikt();
-    } else if (o.testBild == "einstellungen_standard") {
+    } else if (o.testBild == "settings_defaults") {
         a.ui.menueOffen = true;
         menue.oeffneTestStandardFrage();
     }
-    if (o.testBild == "koop" || o.testBild == "koop_online" || o.testBild == "lobby" || o.testBild == "koop_runde") {
+    if (o.testBild == "coop" || o.testBild == "coop_online" || o.testBild == "lobby" || o.testBild == "coop_match") {
         a.ui.koopVerbindenOffen = true;
     }
-    if (o.testBild == "werkbank" || o.testBild == "loadout" ||
-        o.testBild == "werkbank_wechsler" || o.testBild == "werkbank_umbau" || o.testBild == "werkbank_skins") {
+    if (o.testBild == "workbench" || o.testBild == "loadout" ||
+        o.testBild == "workbench_switcher" || o.testBild == "workbench_modify" || o.testBild == "workbench_skins") {
         a.wb.offen = true;
         menue.oeffneWerkbankFrisch();
         if (o.testWerkbankPlatz >= 0) menue.setzeWerkbankWechslerPlatz(o.testWerkbankPlatz);
@@ -259,12 +259,12 @@ void richteMenueTestEin(AppZustand& a) {
 
         if (o.testBild == "loadout" || o.testWerkbankLoadout) {
             menue.setzeWerkbankSeite(WerkbankSeite::Loadout);
-        } else if (o.testBild == "werkbank_wechsler") {
+        } else if (o.testBild == "workbench_switcher") {
             menue.setzeWerkbankSeite(WerkbankSeite::WaffenWechsler);
-        } else if (o.testBild == "werkbank_skins") {
+        } else if (o.testBild == "workbench_skins") {
             menue.setzeWerkbankSeite(WerkbankSeite::Skins);
             if (testSlotOpt && *testSlotOpt == Slot::Anhaenger) menue.setzeWerkbankAnhaenger(true);
-        } else if (o.testBild == "werkbank_umbau") {
+        } else if (o.testBild == "workbench_modify") {
             menue.setzeWerkbankSeite(WerkbankSeite::Umbau);
             if (testSlotOpt && !istKosmetik(*testSlotOpt)) menue.setzeWerkbankPopoverOffen(true);
         } else {
@@ -288,18 +288,18 @@ void richteMenueTestEin(AppZustand& a) {
         }
     }
     // Das Fortschritt-Menü: Übersicht, Waffen (mit --test-werkbank-waffe eine bestimmte Waffe), Statistik.
-    if (o.testBild == "fortschritt" || o.testBild == "fortschritt_waffen" || o.testBild == "statistik") {
+    if (o.testBild == "progress" || o.testBild == "progress_weapons" || o.testBild == "stats") {
         a.ui.fortschrittOffen = true;
-        menue.setzeFortschrittReiter(o.testBild == "fortschritt" ? 0 : (o.testBild == "fortschritt_waffen" ? 1 : 2));
+        menue.setzeFortschrittReiter(o.testBild == "progress" ? 0 : (o.testBild == "progress_weapons" ? 1 : 2));
         if (const std::optional<WaffenKlasse> k = waffeAusKennung(o.testWerkbankWaffe)) menue.setzeFortschrittWaffe(static_cast<int>(*k));
     }
     // Spieler-Profil: die Profil-Seite mit dem gewünschten Reiter.
-    if (o.testBild == "profil" || o.testBild == "profil_banner" || o.testBild == "profil_skin" ||
-        o.testBild == "profil_accessoires") {
+    if (o.testBild == "profile" || o.testBild == "profile_banner" || o.testBild == "profile_skin" ||
+        o.testBild == "profile_accessories") {
         a.ui.profilOffen = true;
-        menue.oeffneProfil(o.testBild == "profil" ? 0 : (o.testBild == "profil_banner" ? 1 : (o.testBild == "profil_skin" ? 2 : 3)));
+        menue.oeffneProfil(o.testBild == "profile" ? 0 : (o.testBild == "profile_banner" ? 1 : (o.testBild == "profile_skin" ? 2 : 3)));
     }
-    if (o.testBild == "sandkasten") {
+    if (o.testBild == "sandbox") {
         a.ui.sandkastenMenueOffen = true;
         if (a.welt->spiel()) {
             a.welt->spiel()->springeZuWelle(3);
@@ -368,7 +368,7 @@ void fuehreTestAblaufSchrittAus(AppZustand& a, FrameKontext& f) {
             switch (a.test.ablaufSchritt) {
             case 0: // Hauptmenü -> Spielen -> Sandkasten bzw. Schießstand (wie ein Klick auf den Eintrag)
                 a.protokoll.zeile("Ablauf: %s gewählt (Loadout vorher: %s)", a.o.testAblauf.c_str(), alsText(a.spielerLoadout).c_str());
-                a.test.testHauptAktion = a.o.testAblauf == "schiessstand" ? MenueAktion::Schiessstand : MenueAktion::Sandkasten;
+                a.test.testHauptAktion = a.o.testAblauf == "range" ? MenueAktion::Schiessstand : MenueAktion::Sandkasten;
                 break;
             case 1: // Werkbank öffnen und umbauen: andere Primärwaffe, Rauchgranate, ein Teil
                 a.wb.offen = true;
@@ -382,10 +382,10 @@ void fuehreTestAblaufSchrittAus(AppZustand& a, FrameKontext& f) {
                 break;
             case 3: // Pause -> Hauptmenü (wie Esc und ein Klick auf „Hauptmenü“); oder: mitten im Sandkasten beenden
                 a.protokoll.zeile("Ablauf: %s (Loadout im Spiel: %s)",
-                                  a.o.testAblauf == "sandkasten_beenden" ? "Spiel im Sandkasten beenden" : "zurück ins Hauptmenü",
+                                  a.o.testAblauf == "sandbox_quit" ? "Spiel im Sandkasten beenden" : "zurück ins Hauptmenü",
                                   alsText(a.spielerLoadout).c_str());
                 a.ui.pauseOffen = true;
-                a.test.testPauseAktion = a.o.testAblauf == "sandkasten_beenden" ? MenueAktion::Beenden : MenueAktion::Hauptmenue;
+                a.test.testPauseAktion = a.o.testAblauf == "sandbox_quit" ? MenueAktion::Beenden : MenueAktion::Hauptmenue;
                 break;
             default:
                 a.protokoll.zeile("Ablauf: im Hauptmenü (Loadout jetzt: %s)", alsText(a.spielerLoadout).c_str());
@@ -404,7 +404,7 @@ void sichereMenueTestBilder(AppZustand& a, const FrameKontext& f) {
     // Testschalter (M5d): Hauptmenü, Pause oder Rückfrage als Bild speichern, dann Ende.
     // Testschalter (M5d): acht Bilder der Kamerafahrt vom Hauptmenü zur Werkbank (sieben unterwegs, eins danach).
     // Testschalter (M5d, Schritt 15.3): 15-Sekunden-Rückkehr nach Auflösungs-/Fensterwechsel als Bildfolge.
-    if (a.test.menueTest && o.testBild == "rueckkehr") {
+    if (a.test.menueTest && o.testBild == "return_menu") {
         auto speichere = [&](int nr, const char* beschreibung) {
             rlDrawRenderBatchActive();
             if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
@@ -444,7 +444,7 @@ void sichereMenueTestBilder(AppZustand& a, const FrameKontext& f) {
             speichere(4, "automatisch zurückgesetzt");
             a.ende = true;
         }
-    } else if (a.test.menueTest && o.testBild == "fahrt") {
+    } else if (a.test.menueTest && o.testBild == "flyby") {
         auto speichere = [&]() {
             rlDrawRenderBatchActive();
             if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
@@ -495,7 +495,7 @@ void sichereMenueTestBilder(AppZustand& a, const FrameKontext& f) {
                               mz.primaer, mz.pistole, mz.granaten, mz.platten, mz.figuren, mz.gelaende,
                               alsText(a.spielerLoadout).c_str());
         }
-        if (o.testBild == "koop" || o.testBild == "lobby") {
+        if (o.testBild == "coop" || o.testBild == "lobby") {
             const ServerStatus ks = menue.koopServerStatus();
             a.protokoll.zeile("Koop-Reiter: Server %s:%d %s, Ping %d ms, %d/%d Spieler, Angaben vom Server: %s",
                               a.einstellungen.koopServer.c_str(), a.einstellungen.koopPort,
@@ -525,7 +525,7 @@ void sichereMenueTestBilder(AppZustand& a, const FrameKontext& f) {
         rlDrawRenderBatchActive();
         if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
             Image fenster{pixel, a.fensterBreite, a.fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-            const std::string datei = a.ausgabe + "/werkbank.png";
+            const std::string datei = a.ausgabe + "/workbench.png";
             a.protokoll.zeile("Bild von der Werkbank: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
             std::free(pixel);
         }
@@ -537,7 +537,7 @@ void sichereMenueTestBilder(AppZustand& a, const FrameKontext& f) {
         rlDrawRenderBatchActive();
         if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
             Image fenster{pixel, a.fensterBreite, a.fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-            const std::string datei = a.ausgabe + "/auswertung.png";
+            const std::string datei = a.ausgabe + "/results.png";
             a.protokoll.zeile("Bild von der Auswertung: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
             std::free(pixel);
         }
@@ -549,7 +549,7 @@ void sichereMenueTestBilder(AppZustand& a, const FrameKontext& f) {
         rlDrawRenderBatchActive();
         if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
             Image fenster{pixel, a.fensterBreite, a.fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-            const std::string datei = a.ausgabe + "/menue.png";
+            const std::string datei = a.ausgabe + "/menu.png";
             a.protokoll.zeile("Bild vom Menü: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
             std::free(pixel);
         }
@@ -559,7 +559,7 @@ void sichereMenueTestBilder(AppZustand& a, const FrameKontext& f) {
         rlDrawRenderBatchActive();
         if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
             Image fenster{pixel, a.fensterBreite, a.fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-            const std::string datei = a.ausgabe + "/klangprobe.png";
+            const std::string datei = a.ausgabe + "/sound_preview.png";
             a.protokoll.zeile("Bild der Klangprobe: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
             std::free(pixel);
         }
@@ -630,8 +630,8 @@ void schreibeScreenshotBericht(AppZustand& a) {
 // Waffen-Prüfbank (--test-waffe-pruefbank): sieben Ansichten der Waffe nacheinander speichern.
 void sichereWaffenPruefbankAnsicht(AppZustand& a) {
     static constexpr const char* PRUEFBANK_NAMEN[7] = {
-        "ansicht_links.png", "ansicht_leer.png",  "ansicht_rechts.png", "ansicht_oben.png",
-        "ansicht_unten.png", "ansicht_vorne.png", "ansicht_schraeg.png",
+        "view_left.png", "view_empty.png",  "view_right.png", "view_top.png",
+        "view_bottom.png", "view_front.png", "view_angle.png",
     };
     if (a.test.pruefbankSchritt >= 0 && a.test.pruefbankSchritt < 7) {
         const std::string datei = a.ausgabe + "/" + PRUEFBANK_NAMEN[a.test.pruefbankSchritt];
@@ -664,7 +664,7 @@ void sichereWaffenPruefbankAnsicht(AppZustand& a) {
         const float ursprungY = 0.5f * static_cast<float>(hPx) + (meta.mitte.y * 100.0f) * pxProCm;
         const Vec3 dim = meta.aabbMax - meta.aabbMin;
 
-        const std::string metaDatei = a.ausgabe + "/pruefbank_meta.json";
+        const std::string metaDatei = a.ausgabe + "/bench_meta.json";
         if (std::FILE* f = std::fopen(metaDatei.c_str(), "wb")) {
             std::fprintf(
                 f,

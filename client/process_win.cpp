@@ -97,8 +97,8 @@ std::wstring entferneInterneNeustartFlags(std::wstring zeile) {
             zeile.erase(loeschStart, ende - loeschStart);
         }
     };
-    entferneToken(L"--nach-update", false);
-    entferneToken(L"--warte-pid", true);
+    entferneToken(L"--after-update", false);
+    entferneToken(L"--wait-pid", true);
     return zeile;
 }
 
@@ -149,7 +149,7 @@ bool starteProgrammNeu(const char* zusatz) {
     // Immer die eigene PID mitgeben, damit der neue Prozess vor Mutex-Sperre und Datei-Tausch abwartet,
     // bis dieser Prozess alle Handles (Milly.exe, config\*.toml, assets\*) vollständig freigegeben hat.
     wchar_t pidZusatz[48] = {};
-    std::swprintf(pidZusatz, sizeof pidZusatz / sizeof pidZusatz[0], L" --warte-pid %lu",
+    std::swprintf(pidZusatz, sizeof pidZusatz / sizeof pidZusatz[0], L" --wait-pid %lu",
                   static_cast<unsigned long>(GetCurrentProcessId()));
     zeile += pidZusatz;
     if (zusatz && *zusatz) {

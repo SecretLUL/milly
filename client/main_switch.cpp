@@ -46,7 +46,7 @@ void schliesseWerkbank(AppZustand& a, const FrameKontext& f) {
     if (a.ui.imHauptmenue || a.koop->phase() == KoopClient::Phase::Lobby) a.ui.menueKamera.springeZu(MenueAnsicht::Werkbank);
     if (zurueckInMenueSzene) {
         if (a.tonAn && a.live) a.ton->spiele(Klang::WerkbankSchliessen);
-        const bool sofort = (a.test.menueTest && a.o.testBild != "fahrt") || a.test.ablaufTest || a.o.testWerkbank;
+        const bool sofort = (a.test.menueTest && a.o.testBild != "flyby") || a.test.ablaufTest || a.o.testWerkbank;
         a.wb.blendetAus = !sofort && warUiSichtbar;
         if (!a.wb.blendetAus) a.wb.uiAlpha = 0.0f;
         a.ui.hauptmenueBlendetAus = false;

@@ -37,7 +37,7 @@
 
 ## 3. Essential Verification & Test Commands
 
-> **Mandatory:** Automated `milly` runs MUST **always** pass `--stumm` (or `--lautstaerke 0`) and **always** use `--sandkasten` or temporary file paths (`--fortschritt`, `--bauten`, `--einstellungen` under `output/...`).
+> **Mandatory:** Automated `milly` runs MUST **always** pass `--mute` (or `--volume 0`) and **always** use `--sandbox` or temporary file paths (`--save`, `--builds`, `--settings` under `output/...`).
 
 ```powershell
 # All core unit tests (or filter to a specific suite)
@@ -45,20 +45,20 @@
 .\build\release\bin\milly_tests.exe -sf="*test_weapons_geometry*"
 
 # Weapon build pipeline (geometry checker, 6-view studio sheet, 1-cm grid, SVG icon)
-.\build\release\bin\milly.exe --pruefe-waffen alle
+.\build\release\bin\milly.exe --check-weapons all
 python tools\weapon_check.py sturmgewehr
-python tools\weapon_check.py sturmgewehr --bau "optik=holo,kosmetik=tarn_serien_energie" --referenz image.png
-python tools\weapon_check.py --raster-vorlage image.png --laenge-cm 82
+python tools\weapon_check.py sturmgewehr --build "optik=holo,kosmetik=tarn_serien_energie" --reference image.png
+python tools\weapon_check.py --grid-template image.png --length-cm 82
 python tools\icons_from_model.py <weapon_id>
 
 # Hidden, silent menu screenshot (e.g., workbench, main menu, progress, co-op, lobby)
-.\build\release\bin\milly.exe --versteckt --stumm --sandkasten --test-bild werkbank --bau "primaer=sturmgewehr;sturmgewehr:kosmetik=tarn_magma" --fenster 1920x1080 --aufloesung 1920x1080 --ausgabe output\test_workbench
+.\build\release\bin\milly.exe --hidden --mute --sandbox --test-image workbench --build "primaer=sturmgewehr;sturmgewehr:kosmetik=tarn_magma" --window 1920x1080 --resolution 1920x1080 --output output\test_workbench
 
 # Hidden, silent in-game screenshot (shooting range; Key I = bit 1048576, Key 2 = bit 262144)
-.\build\release\bin\milly.exe --versteckt --stumm --schnell --sandkasten --szene schiessstand --bau "primaer=sturmgewehr;sturmgewehr:kosmetik=tarn_magma" --test-tasten 1048576 --screenshot-takt 45 --ende-takt 46 --fenster 1920x1080 --aufloesung 1920x1080 --ausgabe output\test_inspect
+.\build\release\bin\milly.exe --hidden --mute --fast --sandbox --scene range --build "primaer=sturmgewehr;sturmgewehr:kosmetik=tarn_magma" --test-buttons 1048576 --screenshot-tick 45 --end-tick 46 --window 1920x1080 --resolution 1920x1080 --output output\test_inspect
 
-# Local co-op server for testing (omit --daten to allow local test flags)
-.\build\release\bin\milly_server.exe --koop --port 27990 --koop-dauer 30
+# Local co-op server for testing (omit --data to allow local test flags)
+.\build\release\bin\milly_server.exe --coop --port 27990 --coop-duration 30
 
 # Full verification test fleet (milestones / broad changes only)
 powershell -ExecutionPolicy Bypass -File tools\checks.ps1
@@ -70,10 +70,10 @@ powershell -ExecutionPolicy Bypass -File tools\checks.ps1 -OhneLinux
 ```
 
 ### Common Test Flags
-- **Scenes & bots:** `--szene wellen|schiessstand|testmap`, `--erzeuge-aufnahme FILE --saat N --takte N`, `--abspielen FILE`, `--versteckt --schnell --stumm`, `--screenshot-takt N --ende-takt N`.
-- **Menu screenshots (`--test-bild NAME`):** `hauptmenue`, `spielen`, `pause`, `frage`, `werkbank`, `loadout`, `fortschritt`, `fortschritt_waffen`, `statistik`, `einstellungen`, `einstellungen_steuerung|bild|ton|anzeige|konflikt|standard`, `auswertung`, `koop`, `lobby` (with `--server`/`--port`), `symbole`, `ladebild`, `hauptmenue_online`, `profil`, `profil_banner`, `profil_skin`, `profil_accessoires` (Player Profile: do **not** use `--sandkasten`, otherwise the profile card is hidden — instead point `--fortschritt`/`--bauten` at copies under `output/`).
-- **Special test flags:** `--test-gegner`, `--test-gegner-neu`, `--test-scoreboard`, `--test-panzerung X`, `--test-rauch x,y,z`, `--test-kamera`, `--test-blick`, `--test-profil-drehung DEG` (rotate profile character preview, 180 = rear view), `--test-ort`, `--test-ohne-effekte`, `--test-ohne-anzeige`, `--test-ablauf werkbank_test|sandkasten|schiessstand` (always with temporary copies for `--fortschritt`, `--bauten`, `--einstellungen`), `--heute YYYY-MM-DD`.
-- **Server test flags (local only, without `--daten`):** `--test-killserien-bereit`, `--test-gegner`.
+- **Scenes & bots:** `--scene waves|range|trial`, `--create-recording FILE --seed N --ticks N`, `--replay FILE`, `--hidden --fast --mute`, `--screenshot-tick N --end-tick N`.
+- **Menu screenshots (`--test-image NAME`):** `main_menu`, `play`, `pause`, `quit_prompt`, `workbench`, `loadout`, `progress`, `progress_weapons`, `stats`, `settings`, `settings_controls|display|audio|hud|conflict|defaults`, `results`, `coop`, `lobby` (with `--server`/`--port`), `icons`, `loading`, `main_menu_online`, `profile`, `profile_banner`, `profile_skin`, `profile_accessories` (Player Profile: do **not** use `--sandbox`, otherwise the profile card is hidden — instead point `--save`/`--builds` at copies under `output/`).
+- **Special test flags:** `--test-enemies`, `--test-enemies-new`, `--test-scoreboard`, `--test-armor X`, `--test-smoke x,y,z`, `--test-camera`, `--test-look`, `--test-profile-yaw DEG` (rotate profile character preview, 180 = rear view), `--test-pos`, `--test-no-effects`, `--test-no-hud`, `--test-flow workbench_test|sandbox|range` (always with temporary copies for `--save`, `--builds`, `--settings`), `--today YYYY-MM-DD`.
+- **Server test flags (local only, without `--data`):** `--test-killstreaks-ready`, `--test-enemies`.
 - **Log check:** Verify output logs contain `Symbole: keins fehlt` and `Texte: keins fehlt`.
 
 ---

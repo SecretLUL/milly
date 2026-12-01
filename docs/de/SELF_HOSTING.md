@@ -107,9 +107,9 @@ konto_api = "https://milly-api.deinedomain.de"
 1. Nach dem Bau (`tools\build.bat release --ohne-linux`) liegt der Server unter `build\release\bin\milly_server.exe`.
 2. In einer PowerShell im Projektordner starten:
    ```powershell
-   .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\config
+   .\build\release\bin\milly_server.exe --coop --port 27015 --config .\config
    ```
-   *(Optional `--alles-frei` anhängen.)*
+   *(Optional `--unlock-all` anhängen.)*
 3. In der Windows-Firewall eingehend **UDP Port `27015`** erlauben.
 4. **Im selben WLAN:** Freunde tippen deine LAN-IP (`ipconfig`) + Port `27015` ins Koop-Menü.  
    **Übers Internet ohne Router-Änderung:** Zusammen **Tailscale** oder **ZeroTier** nutzen und die dortige Server-IP eintragen.  
@@ -128,5 +128,5 @@ cd milly
 cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON
 cmake --build build/linux --target milly_server
 sudo ufw allow 27015/udp
-./build/linux/bin/milly_server --koop --port 27015 --werte ./config
+./build/linux/bin/milly_server --coop --port 27015 --config ./config
 ```

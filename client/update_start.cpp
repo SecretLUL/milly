@@ -496,7 +496,7 @@ int werkzeugSchluesselErzeugen(const std::string& geheimDatei, const std::string
     const OeffentlicherSchluessel o = oeffentlicherTeil(geheim);
     std::string kopf =
         "// Oeffentlicher Schluessel des Selbst-Updaters (M5d, Schritt 17). Erzeugt von\n"
-        "// `milly.exe --update-schluessel-erzeugen` (siehe tools\\publish.ps1); nicht von Hand aendern.\n"
+        "// `milly.exe --update-keygen` (see tools\\publish.ps1); do not edit manually.\n"
         "// Mit ihm prueft das Spiel, ob ein Update von Ammar stammt. Er ist nicht geheim. Der geheime Teil liegt nur\n"
         "// auf Ammars PC, ausserhalb des Projektordners.\n"
         "#pragma once\n\nnamespace milly {\n\ninline constexpr unsigned char UPDATE_OEFFENTLICHER_SCHLUESSEL[64] = {";
@@ -531,7 +531,7 @@ int werkzeugPaketUnterschreiben(const std::string& ordner, const std::string& ge
         return 2;
     }
     if (stand == 0) {
-        std::printf("FEHLER: --update-stand fehlt (eine Zahl, die mit jeder Veroeffentlichung waechst).\n");
+        std::printf("ERROR: --update-build is missing (a number that increments with each release).\n");
         return 2;
     }
     UpdateManifest m;

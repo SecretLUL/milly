@@ -109,7 +109,7 @@ int vergleicheBildDateien(const Optionen& o) {
 // --- Werkzeug: künstliche Aufnahme erzeugen ----------------------------------
 int erzeugeAufnahmeDatei(const Optionen& o) {
     Aufnahme aufnahme;
-    if (o.szene == "spiel" || o.szene == "schiessstand" || o.szene == "wellen") {
+    if (o.szene == "game" || o.szene == "range" || o.szene == "waves") {
         // Ein Bot, der wirklich kämpft (auf der Testmap gegen Soldaten, im Schießstand gegen Puppen).
         // Er braucht dafür die Werte-Dateien und den Bau der Waffe.
         std::string fehler;
@@ -229,7 +229,7 @@ int pruefeWaffenKommando(const Optionen& o) {
     }
     std::vector<WaffenKlasse> liste;
     std::vector<Sonderwaffe> sonder; // Grundgerüst 29.11.2026: Sonderwaffen wie „minigun“
-    if (o.pruefeWaffenFilter.empty() || o.pruefeWaffenFilter == "alle") {
+    if (o.pruefeWaffenFilter.empty() || o.pruefeWaffenFilter == "all") {
         for (int i = 0; i < WAFFEN_ANZAHL; ++i) liste.push_back(static_cast<WaffenKlasse>(i));
         for (int i = 1; i <= SONDERWAFFEN_ANZAHL; ++i) sonder.push_back(static_cast<Sonderwaffe>(i));
     } else if (const std::optional<WaffenKlasse> k = waffeAusKennung(o.pruefeWaffenFilter)) {
@@ -237,7 +237,7 @@ int pruefeWaffenKommando(const Optionen& o) {
     } else if (const std::optional<Sonderwaffe> sw = sonderwaffeAusKennung(o.pruefeWaffenFilter)) {
         sonder.push_back(*sw);
     } else {
-        std::fprintf(stderr, "Unbekannte Waffe fuer --pruefe-waffen: '%s'\n", o.pruefeWaffenFilter.c_str());
+        std::fprintf(stderr, "Unknown weapon for --check-weapons: '%s'\n", o.pruefeWaffenFilter.c_str());
         return 2;
     }
 

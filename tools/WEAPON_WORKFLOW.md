@@ -6,7 +6,7 @@ It builds directly on the **weapon build pipeline** (`client/weapons/`, `client/
 > **Core rules:**
 > - **No new 3D weapon model without a reference image:** Always obtain a reference image from the developer before starting a new weapon.
 > - **No external 3D file formats / no TOML live-reload for geometry:** Weapons remain compact, deterministic C++20 under `client/weapons/<name>.cpp` (one file per weapon).
-> - **All automated launches must be silent & sandboxed:** Always pass `--versteckt --stumm --sandkasten`; never modify real player data files (`save.toml`, `builds.toml`, `settings.toml`).
+> - **All automated launches must be silent & sandboxed:** Always pass `--hidden --mute --sandbox`; never modify real player data files (`save.toml`, `builds.toml`, `settings.toml`).
 
 ---
 
@@ -17,7 +17,7 @@ Before writing the first line of C++:
 
 1. Overlay the reference image (ideally a clean side profile) onto the calibrated 1 cm coordinate grid:
    ```powershell
-   python tools\weapon_check.py --raster-vorlage path\to\reference.png --laenge-cm 82 --ausgabe output\template_weapon.png
+   python tools\weapon_check.py --grid-template path\to\reference.png --length-cm 82 --output output\template_weapon.png
    # If the muzzle points left in the reference image, also pass: --ref-spiegeln
    ```
 2. Inspect the generated PNG yourself and create a brief **measurement table** in Milly weapon coordinates:
@@ -40,7 +40,7 @@ Before writing the first line of C++:
      - `b.rohrDavor(base, ...)`
 3. Build (`tools\build.bat release --ohne-linux --ohne-nas` or `./tools/build_linux.sh release`) and immediately run the **reference comparison**:
    ```powershell
-   python tools\weapon_check.py <weapon_id> --referenz path\to\reference.png --ausgabe output\blockout_<weapon_id>
+   python tools\weapon_check.py <weapon_id> --reference path\to\reference.png --output output\blockout_<weapon_id>
    # Optional: --ref-spiegeln, --ref-schwelle <VALUE>, --ohne-ingame (fastest during blockout)
    ```
 4. Inspect `pruefblatt_<weapon_id>.png`, `referenz_overlay.png`, and `referenz_diff.png`:
@@ -77,16 +77,16 @@ A new or reworked weapon is only complete when **all four** checks pass and have
 
 1. **Automated 3D geometry & skin checker (0 errors):**
    ```powershell
-   .\build\release\bin\milly.exe --pruefe-waffen <weapon_id>
+   .\build\release\bin\milly.exe --check-weapons <weapon_id>
    .\build\release\bin\milly_tests.exe -sf="*test_weapons_geometry*"
    ```
    Required result: **0 floating islands**, **0 critical Z-fights**, **0 attachment errors**, **0 pose errors**, **0 missed skin accent parts**.
 
 2. **6-view studio sheet + in-game hand pose + ADS sight picture:**
    ```powershell
-   python tools\weapon_check.py <weapon_id> --referenz path\to\reference.png
+   python tools\weapon_check.py <weapon_id> --reference path\to\reference.png
    # Plus at least one skin/attachment check (e.g. Streak Energy + optic):
-   python tools\weapon_check.py <weapon_id> --bau "optik=holo,kosmetik=tarn_serien_energie" --ausgabe output\weapon_check\<weapon_id>_skin
+   python tools\weapon_check.py <weapon_id> --build "optik=holo,kosmetik=tarn_serien_energie" --output output\weapon_check\<weapon_id>_skin
    ```
    Inspect the generated `pruefblatt_<weapon_id>.png` (all 6 studio views, 1 cm grid, hand pose, ADS view, and reference diff) yourself and verify:
    - No floating parts, air gaps, or clipped edges

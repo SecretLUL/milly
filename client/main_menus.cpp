@@ -172,7 +172,7 @@ void zeichneStartUndHauptmenue(AppZustand& a, FrameKontext& f) {
     if (a.fortschrittAn) hd.waffenLevel = waffenLevel(a.werte->fortschritt, a.fortschritt.waffe(a.spielerLoadout.primaer).xp).level;
     hd.online = a.online.aktiv;
     hd.kontoName = a.kontoClient->benutzerName();
-    if (a.o.testBild == "hauptmenue_online") {
+    if (a.o.testBild == "main_menu_online") {
         // Testbild: so sieht die Profilkarte angemeldet aus (ohne Konto und ohne Netz).
         hd.online = true;
         hd.kontoName = "Testspieler";
@@ -449,7 +449,7 @@ void zeichneKoopVerbindenMenue(AppZustand& a, FrameKontext& f) {
     onlineDaten.benutzerName = a.kontoClient->benutzerName();
     onlineDaten.raeumeLaden = a.kontoClient->raeumeLaden();
     onlineDaten.raeume = a.kontoClient->offeneRaeume();
-    if (a.o.testBild == "koop_online") {
+    if (a.o.testBild == "coop_online") {
         // Testbild: die rechte Tafel wie angemeldet, mit zwei ausgedachten Räumen (onlineModus bleibt aus,
         // es geht also nichts ins Netz).
         onlineDaten.angemeldet = true;
@@ -861,7 +861,7 @@ void zeichneProfilMenue(AppZustand& a, FrameKontext& f) {
     pd.werte = a.werte.get();
     pd.fortschritt = a.fortschrittAn ? &a.fortschritt : nullptr;
     pd.aussehen = &a.bauSpeicher.aussehen;
-    pd.online = a.online.aktiv || a.o.testBild == "hauptmenue_online";
+    pd.online = a.online.aktiv || a.o.testBild == "main_menu_online";
     pd.name = a.online.aktiv ? a.kontoClient->benutzerName() : std::string(T("profil.name_offline", "Spieler"));
     pd.texturen = &a.zeichner->skinVorschauTexturen();
     pd.drehung = &a.ui.profilDrehung;
@@ -1009,7 +1009,7 @@ void zeichneWerkbankMenue(AppZustand& a, FrameKontext& f) {
         }
         if (orte != a.wb.orteText) {
             a.wb.orteText = orte;
-            std::ofstream(a.ausgabe + "/werkbank_orte.txt", std::ios::binary) << orte;
+            std::ofstream(a.ausgabe + "/workbench_regions.txt", std::ios::binary) << orte;
         }
     }
     if (ergebnis.speicherGeaendert && !a.test.testlauf && !a.sandkasten && !(a.koop->aktiv() && a.koop->allesFrei())) {
