@@ -295,7 +295,7 @@ void Spiel::aktualisiereMiniAuftrag() {
             if (!z_.spieler.tot && !z_.spieler.amBodenLiegt &&
                 abstandWaagerecht(z_.spieler.ort, wz.auftragOrt) <= NACHSCHUB_REICHWEITE &&
                 std::fabs(z_.spieler.ort.y - wz.auftragOrt.y) <= 2.2f &&
-                (tastenVorher_ & TASTE_PLATTE) != 0) {
+                (p_.tastenVorher & TASTE_PLATTE) != 0) {
                 jemandSichert = true;
             }
         } else {
@@ -304,7 +304,7 @@ void Spiel::aktualisiereMiniAuftrag() {
                 if (!sl.belegt || sl.spieler.tot || sl.spieler.amBodenLiegt || sl.spieler.ausgeblutet) continue;
                 if (abstandWaagerecht(sl.spieler.ort, wz.auftragOrt) <= NACHSCHUB_REICHWEITE &&
                     std::fabs(sl.spieler.ort.y - wz.auftragOrt.y) <= 2.2f &&
-                    (sl.tastenVorher & TASTE_PLATTE) != 0) {
+                    (sl.intern.tastenVorher & TASTE_PLATTE) != 0) {
                     jemandSichert = true;
                     break;
                 }
@@ -504,32 +504,32 @@ bool Spiel::nimmBeuteItem(std::size_t index) {
         syncWaffenZustand();
 
         int zielPlatz = aktVorher;
-        if (!leihwaffeAktiv_) {
+        if (!p_.leihwaffeAktiv) {
             // Beim ersten Aufnehmen die echte Original-Waffe inkl. Bau & Zustand sichern.
-            gesicherteLeihWaffe_ = waffen_[static_cast<std::size_t>(aktVorher)];
-            gesicherterLeihZustand_ = z_.waffenPlaetze[static_cast<std::size_t>(aktVorher)];
-            gesicherteLeihKlasse_ = waffen_[static_cast<std::size_t>(aktVorher)].klasse;
-            gesicherterLeihBau_ = loadout_.bauVon(gesicherteLeihKlasse_);
-            leihwaffeAktiv_ = true;
-            leihwaffePlatz_ = aktVorher;
+            p_.gesicherteLeihWaffe = waffen_[static_cast<std::size_t>(aktVorher)];
+            p_.gesicherterLeihZustand = z_.waffenPlaetze[static_cast<std::size_t>(aktVorher)];
+            p_.gesicherteLeihKlasse = waffen_[static_cast<std::size_t>(aktVorher)].klasse;
+            p_.gesicherterLeihBau = loadout_.bauVon(p_.gesicherteLeihKlasse);
+            p_.leihwaffeAktiv = true;
+            p_.leihwaffePlatz = aktVorher;
         } else {
             // Zweite Leih-Waffe überschreibt stets denselben Leih-Platz (nie eine zweite eigene Loadout-Waffe!).
-            zielPlatz = std::clamp(leihwaffePlatz_, 0, n - 1);
-            if (hatLeihZielBau_) {
-                loadout_.bauVon(leihZielKlasse_) = gesicherterLeihZielBau_;
-                hatLeihZielBau_ = false;
+            zielPlatz = std::clamp(p_.leihwaffePlatz, 0, n - 1);
+            if (p_.hatLeihZielBau) {
+                loadout_.bauVon(p_.leihZielKlasse) = p_.gesicherterLeihZielBau;
+                p_.hatLeihZielBau = false;
             }
             if (z_.aktiveWaffe != zielPlatz) {
                 z_.aktiveWaffe = zielPlatz;
             }
         }
-        if (kl != gesicherteLeihKlasse_) {
-            hatLeihZielBau_ = true;
-            leihZielKlasse_ = kl;
-            gesicherterLeihZielBau_ = loadout_.bauVon(kl);
+        if (kl != p_.gesicherteLeihKlasse) {
+            p_.hatLeihZielBau = true;
+            p_.leihZielKlasse = kl;
+            p_.gesicherterLeihZielBau = loadout_.bauVon(kl);
         }
-        leihwaffeLeerUhr_ = 0.0f;
-        leihwaffeWelle_ = (z_.wellen.phase == WellenPhase::Pause || z_.wellen.phase == WellenPhase::Vorbereitung)
+        p_.leihwaffeLeerUhr = 0.0f;
+        p_.leihwaffeWelle = (z_.wellen.phase == WellenPhase::Pause || z_.wellen.phase == WellenPhase::Vorbereitung)
                               ? (z_.wellen.welle + 1)
                               : z_.wellen.welle;
 
@@ -546,28 +546,28 @@ bool Spiel::nimmBeuteItem(std::size_t index) {
         z_.waffenPlaetze[static_cast<std::size_t>(zielPlatz)] = volleWaffe(zielPlatz);
         z_.waffenPlaetze[static_cast<std::size_t>(zielPlatz)].schussNummer = alteSchussNummer;
         z_.waffe = z_.waffenPlaetze[static_cast<std::size_t>(zielPlatz)];
-        nachladeRest_ = 0.0f;
+        p_.nachladeRest = 0.0f;
         z_.waffe.laedtNach = false;
         z_.waffe.nachladeAnteil = 0.0f;
         z_.waffe.unterlaufAktiv = false;
-        wechselZiel_ = -1;
-        wechselZeit_ = 0.0f;
-        wechselDauer_ = 0.0f;
-        wechselGetauscht_ = false;
+        p_.wechselZiel = -1;
+        p_.wechselZeit = 0.0f;
+        p_.wechselDauer = 0.0f;
+        p_.wechselGetauscht = false;
         s.wechselAnteil = 0.0f;
-        pumpUhr_ = -1.0f;
-        pumpGemeldet_ = false;
+        p_.pumpUhr = -1.0f;
+        p_.pumpGemeldet = false;
         z_.waffe.pumpAnteil = 0.0f;
-        schussUhr_ = 0.0f;
-        schussWunsch_ = 0;
-        schussImFeuerstoss_ = 0;
+        p_.schussUhr = 0.0f;
+        p_.schussWunsch = 0;
+        p_.schussImFeuerstoss = 0;
         s.zielAnteil = 0.0f;
         s.messerAusgeruestet = false;
         s.messerStichArt = 0;
         s.leihwaffePlatz = static_cast<std::uint8_t>(zielPlatz);
         s.leihwaffeSaat = item.saat;
         s.hatLeihwaffe = true;
-        ePlattenSperre_ = true;
+        p_.ePlattenSperre = true;
         aktualisiereSpielerBuffs();
         syncWaffenZustand();
         bonusXp = 60;
@@ -594,34 +594,34 @@ bool Spiel::nimmBeuteItem(std::size_t index) {
 }
 
 void Spiel::gibLeihwaffeZurueck() {
-    if (!leihwaffeAktiv_) {
+    if (!p_.leihwaffeAktiv) {
         z_.spieler.hatLeihwaffe = false;
         z_.spieler.leihwaffePlatz = 255;
         z_.spieler.leihwaffeSaat = 0;
-        leihwaffeLeerUhr_ = 0.0f;
+        p_.leihwaffeLeerUhr = 0.0f;
         return;
     }
 
     const int n = std::clamp(z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
-    const int platz = std::clamp(leihwaffePlatz_, 0, n - 1);
+    const int platz = std::clamp(p_.leihwaffePlatz, 0, n - 1);
     const int alteSchussNummer = z_.waffe.schussNummer;
 
     // 1. Ursprüngliche Bau-Daten in loadout_ exakt wiederherstellen (inkl. Fremdklassen-Leihwaffe).
-    if (hatLeihZielBau_) {
-        loadout_.bauVon(leihZielKlasse_) = gesicherterLeihZielBau_;
-        hatLeihZielBau_ = false;
+    if (p_.hatLeihZielBau) {
+        loadout_.bauVon(p_.leihZielKlasse) = p_.gesicherterLeihZielBau;
+        p_.hatLeihZielBau = false;
     }
-    loadout_.bauVon(gesicherteLeihKlasse_) = gesicherterLeihBau_;
+    loadout_.bauVon(p_.gesicherteLeihKlasse) = p_.gesicherterLeihBau;
 
     // 2. Original-Waffenwerte neu berechnen (damit Live-Reloads & Perks konsistent bleiben).
-    WaffenWerte origWaffe = berechneWaffe(*werte_, gesicherterLeihBau_, gesicherteLeihKlasse_);
+    WaffenWerte origWaffe = berechneWaffe(*werte_, p_.gesicherterLeihBau, p_.gesicherteLeihKlasse);
     origWaffe.nachladezeit *= perk_.nachladeFaktor;
     origWaffe.nachladenLeer *= perk_.nachladeFaktor;
     origWaffe.sprintZuSchuss *= perk_.sprintZuSchussFaktor;
 
     // 3. Original-Waffenzustand wiederherstellen (gesicherte Munition, mindestens ein volles Magazin).
-    WaffenZustand origZ = gesicherterLeihZustand_;
-    if (origZ.klasse != static_cast<int>(gesicherteLeihKlasse_) || origZ.magazin <= 0) {
+    WaffenZustand origZ = p_.gesicherterLeihZustand;
+    if (origZ.klasse != static_cast<int>(p_.gesicherteLeihKlasse) || origZ.magazin <= 0) {
         waffen_[static_cast<std::size_t>(platz)] = origWaffe;
         origZ = volleWaffe(platz);
     } else {
@@ -635,38 +635,38 @@ void Spiel::gibLeihwaffeZurueck() {
 
     // Sonderfall Koop Downed-Ersatzpistole auf Platz 1: gesicherte Sekundärwaffe aktualisieren, damit
     // beendeBodenPistole() danach die echte Original-Waffe (nicht die Leih-Waffe!) wiederherstellt.
-    if (downedErsatzPistoleAktiv_ && platz == 1) {
-        gesicherteSekundaerWaffe_ = origWaffe;
-        gesicherterSekundaerZustand_ = origZ;
+    if (p_.downedErsatzPistoleAktiv && platz == 1) {
+        p_.gesicherteSekundaerWaffe = origWaffe;
+        p_.gesicherterSekundaerZustand = origZ;
     } else {
         waffen_[static_cast<std::size_t>(platz)] = origWaffe;
         z_.waffenPlaetze[static_cast<std::size_t>(platz)] = origZ;
         if (z_.aktiveWaffe == platz) {
             waffe_ = origWaffe;
             z_.waffe = origZ;
-            nachladeRest_ = 0.0f;
+            p_.nachladeRest = 0.0f;
             z_.waffe.laedtNach = false;
             z_.waffe.nachladeAnteil = 0.0f;
             z_.waffe.unterlaufAktiv = false;
-            wechselZiel_ = -1;
-            wechselZeit_ = 0.0f;
-            wechselDauer_ = 0.0f;
-            wechselGetauscht_ = false;
+            p_.wechselZiel = -1;
+            p_.wechselZeit = 0.0f;
+            p_.wechselDauer = 0.0f;
+            p_.wechselGetauscht = false;
             z_.spieler.wechselAnteil = 0.0f;
-            pumpUhr_ = -1.0f;
-            pumpGemeldet_ = false;
+            p_.pumpUhr = -1.0f;
+            p_.pumpGemeldet = false;
             z_.waffe.pumpAnteil = 0.0f;
-            schussUhr_ = 0.0f;
-            schussWunsch_ = 0;
-            schussImFeuerstoss_ = 0;
+            p_.schussUhr = 0.0f;
+            p_.schussWunsch = 0;
+            p_.schussImFeuerstoss = 0;
             z_.spieler.zielAnteil = 0.0f;
         }
     }
 
-    leihwaffeAktiv_ = false;
-    leihwaffePlatz_ = 0;
-    leihwaffeLeerUhr_ = 0.0f;
-    leihwaffeWelle_ = 0;
+    p_.leihwaffeAktiv = false;
+    p_.leihwaffePlatz = 0;
+    p_.leihwaffeLeerUhr = 0.0f;
+    p_.leihwaffeWelle = 0;
     z_.spieler.hatLeihwaffe = false;
     z_.spieler.leihwaffePlatz = 255;
     z_.spieler.leihwaffeSaat = 0;
@@ -733,7 +733,7 @@ void Spiel::aktualisiereSpielerBuffs() {
     waffe_.feuerrate = basis.feuerrate * feuerrateMult;
 
     // Adrenalin / Kampf-Overdrive / VEX-Nachlade-Buff beschleunigen auch das Nachladen.
-    if (z_.waffe.laedtNach && nachladeRest_ > 0.0f) {
+    if (z_.waffe.laedtNach && p_.nachladeRest > 0.0f) {
         float nachladeFaktor = 1.0f;
         if ((s.buffMaske & (BUFF_BIT_TEMPO | BUFF_BIT_OVERDRIVE)) != 0) {
             nachladeFaktor *= std::clamp(werte_->beute.nachladeBuffFaktor, 0.45f, 1.0f);
@@ -743,7 +743,7 @@ void Spiel::aktualisiereSpielerBuffs() {
         }
         if (nachladeFaktor < 0.999f) {
             const float extraDt = DT * (1.0f / nachladeFaktor - 1.0f);
-            nachladeRest_ = std::max(nachladeRest_ - extraDt, 0.0f);
+            p_.nachladeRest = std::max(p_.nachladeRest - extraDt, 0.0f);
         }
     }
 }
@@ -824,24 +824,24 @@ void Spiel::bedieneKillstreaks(const Eingabe& e) {
 
     // Leih-Waffe automatisch zurückgeben, sobald sie komplett leergeschossen ist (inkl. Unterlauf) —
     // nach kurzem 0,4 s Übergang oder sofort bei leerem Abzug/Nachladeversuch.
-    if (leihwaffeAktiv_) {
+    if (p_.leihwaffeAktiv) {
         const int n = std::clamp(z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
-        const int lp = std::clamp(leihwaffePlatz_, 0, n - 1);
+        const int lp = std::clamp(p_.leihwaffePlatz, 0, n - 1);
         const WaffenZustand& lw = (z_.aktiveWaffe == lp) ? z_.waffe : z_.waffenPlaetze[static_cast<std::size_t>(lp)];
         const bool hauptLeer = (lw.munition <= 0) && (lw.reserve == 0);
         const bool unterlaufLeer =
             (lw.unterlaufArt == 0) || (lw.unterlaufMunition <= 0 && lw.unterlaufReserve == 0);
         if (hauptLeer && unterlaufLeer && !lw.laedtNach) {
-            leihwaffeLeerUhr_ += DT;
+            p_.leihwaffeLeerUhr += DT;
             const bool trockenVersuch =
                 (z_.aktiveWaffe == lp) && !s.messerAusgeruestet &&
-                (neuGedrueckt(e.tasten, tastenVorher_, TASTE_FEUERN) ||
-                 neuGedrueckt(e.tasten, tastenVorher_, TASTE_NACHLADEN));
-            if (leihwaffeLeerUhr_ >= 0.40f || trockenVersuch) {
+                (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_FEUERN) ||
+                 neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_NACHLADEN));
+            if (p_.leihwaffeLeerUhr >= 0.40f || trockenVersuch) {
                 gibLeihwaffeZurueck();
             }
         } else {
-            leihwaffeLeerUhr_ = 0.0f;
+            p_.leihwaffeLeerUhr = 0.0f;
         }
     }
 
@@ -856,7 +856,7 @@ void Spiel::bedieneKillstreaks(const Eingabe& e) {
         hatEventInteraktion = true;
         if ((e.tasten & TASTE_PLATTE) != 0) {
             s.plattenAnteil = 0.0f; // kein Platten-Einsetzen während des Sicherns
-            ePlattenSperre_ = true;
+            p_.ePlattenSperre = true;
             const float dauer = std::max(werte_->miniAuftrag.nachschubHalteDauer, 0.25f);
             wz.auftragFortschritt = std::min(wz.auftragFortschritt + DT / dauer, 1.0f);
             if (wz.auftragFortschritt >= 1.0f) {
@@ -968,9 +968,9 @@ void Spiel::bedieneKillstreaks(const Eingabe& e) {
                 s.kannInteragieren = true;
                 s.interaktionArt = 4;
             }
-            if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_PLATTE)) {
+            if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_PLATTE)) {
                 s.plattenAnteil = 0.0f;
-                ePlattenSperre_ = true;
+                p_.ePlattenSperre = true;
                 if (nimmBeuteItem(static_cast<std::size_t>(zielIdx))) {
                     s.kannInteragieren = false;
                     s.interaktionArt = 0;
@@ -1040,7 +1040,7 @@ void Spiel::bedieneKillstreaks(const Eingabe& e) {
                 z_.waffe.munition = std::max(z_.waffe.munition, z_.waffe.magazin);
                 z_.waffe.laedtNach = false;
                 z_.waffe.nachladeAnteil = 0.0f;
-                nachladeRest_ = 0.0f;
+                p_.nachladeRest = 0.0f;
                 syncWaffenZustand();
             }
             // Kein XP fürs Auslösen (Ammar, 29.11.2026, Board #32); Kills geben Punkte und XP wie bisher.
@@ -1071,7 +1071,7 @@ void Spiel::bedieneKillstreaks(const Eingabe& e) {
         s.moerserZielt = false;
         s.moerserZielGueltig = false;
         s.moerserDachBlockiert = false;
-        if (sperre > 0.0f) ausruestungSperre_ = std::max(ausruestungSperre_, sperre);
+        if (sperre > 0.0f) p_.ausruestungSperre = std::max(p_.ausruestungSperre, sperre);
     };
 
     if (s.empRest > 0.0f) {
@@ -1088,7 +1088,7 @@ void Spiel::bedieneKillstreaks(const Eingabe& e) {
 
     if (s.moerserZielt) {
         const int moerserPlatz = findeMoerserPlatz();
-        const bool beschaeftigt = s.klettert || messerZeit_ >= 0.0f || s.granateInHand != 0 || s.plattenAnteil > 0.0f ||
+        const bool beschaeftigt = s.klettert || p_.messerZeit >= 0.0f || s.granateInHand != 0 || s.plattenAnteil > 0.0f ||
                                   s.stimAnteil > 0.0f || s.hebeAufAnteil > 0.0f;
         if (moerserPlatz < 0 || beschaeftigt) {
             beendeMoerserZielen(0.0f);
@@ -1097,20 +1097,20 @@ void Spiel::bedieneKillstreaks(const Eingabe& e) {
         aktualisiereMoerserZiel();
 
         const bool abbrechen =
-            neuGedrueckt(e.tasten, tastenVorher_, TASTE_ZIELEN) ||
-            neuGedrueckt(e.tasten, tastenVorher_, STREAK_TASTEN[static_cast<std::size_t>(moerserPlatz)]) ||
-            neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_1) ||
-            neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_2) ||
-            neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_3) ||
-            neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_WECHSEL) ||
-            neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_MESSER);
+            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_ZIELEN) ||
+            neuGedrueckt(e.tasten, p_.tastenVorher, STREAK_TASTEN[static_cast<std::size_t>(moerserPlatz)]) ||
+            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_1) ||
+            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_2) ||
+            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_3) ||
+            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_WECHSEL) ||
+            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_MESSER);
         if (abbrechen) {
             beendeMoerserZielen(0.18f);
             melde(EreignisArt::WaffeZiehen, auge());
             return;
         }
 
-        if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_FEUERN) && s.moerserZielGueltig) {
+        if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_FEUERN) && s.moerserZielGueltig) {
             s.streakBereitMaske = static_cast<std::uint8_t>(s.streakBereitMaske & ~(1u << moerserPlatz));
             aktiviereKillstreak(KillstreakArt::Moerserschlag);
             beendeMoerserZielen(0.25f);
@@ -1120,18 +1120,18 @@ void Spiel::bedieneKillstreaks(const Eingabe& e) {
 
     for (int platz = 0; platz < KILLSTREAK_PLAETZE; ++platz) {
         const std::uint8_t bit = static_cast<std::uint8_t>(1u << platz);
-        if (neuGedrueckt(e.tasten, tastenVorher_, STREAK_TASTEN[static_cast<std::size_t>(platz)]) &&
+        if (neuGedrueckt(e.tasten, p_.tastenVorher, STREAK_TASTEN[static_cast<std::size_t>(platz)]) &&
             (s.streakBereitMaske & bit) != 0) {
             const KillstreakArt art = loadout_.killstreaks[static_cast<std::size_t>(platz)];
             if (art == KillstreakArt::Moerserschlag) {
-                const bool frei = !s.klettert && messerZeit_ < 0.0f && s.granateInHand == 0 &&
+                const bool frei = !s.klettert && p_.messerZeit < 0.0f && s.granateInHand == 0 &&
                                   s.plattenAnteil <= 0.0f && s.stimAnteil <= 0.0f && s.hebeAufAnteil <= 0.0f;
                 if (frei) {
                     s.moerserZielt = true;
                     s.zielAnteil = 0.0f;
                     z_.waffe.laedtNach = false;
                     z_.waffe.nachladeAnteil = 0.0f;
-                    wechselZiel_ = -1;
+                    p_.wechselZiel = -1;
                     s.wechselAnteil = 0.0f;
                     aktualisiereMoerserZiel();
                     melde(EreignisArt::WaffeZiehen, auge());

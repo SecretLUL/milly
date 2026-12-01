@@ -59,14 +59,14 @@ int Spiel::spawneSentryFuerTest(int technikerIndex, Vec3 ort, float gier) {
 
 void Spiel::testSetzeBossEffekte(float empRest, float betaebtRest, bool sentryZiel) {
     z_.spieler.empRest = std::max(empRest, 0.0f);
-    empSchockRest_ = z_.spieler.empRest > 0.0f ? std::min(z_.spieler.empRest, werte_->techniker.empSchockDauer) : 0.0f;
+    p_.empSchockRest = z_.spieler.empRest > 0.0f ? std::min(z_.spieler.empRest, werte_->techniker.empSchockDauer) : 0.0f;
     z_.spieler.betaebtRest = std::max(betaebtRest, 0.0f);
     z_.spieler.sentryZielAktiv = sentryZiel;
     if (koopAktiv_ && aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER &&
         slots_[static_cast<std::size_t>(aktiverSpieler_)].belegt) {
         SpielerSlot& sl = slots_[static_cast<std::size_t>(aktiverSpieler_)];
         sl.spieler.empRest = z_.spieler.empRest;
-        sl.empSchockRest = empSchockRest_;
+        sl.intern.empSchockRest = p_.empSchockRest;
         sl.spieler.betaebtRest = z_.spieler.betaebtRest;
         sl.spieler.sentryZielAktiv = z_.spieler.sentryZielAktiv;
     }
@@ -538,7 +538,7 @@ bool Spiel::loesePhantomTeleportKonterAus(std::size_t nummer, int schuetzePlatz)
     z_.spieler.plattenAnteil = 0.0f;
     z_.waffe.laedtNach = false;
     z_.waffe.nachladeAnteil = 0.0f;
-    nachladeRest_ = 0.0f;
+    p_.nachladeRest = 0.0f;
 
     // 4. Katana ziehen & sofortigen Hieb einleiten + sauberer Cooldown!
     intern.katanaUhr = 0.0f;
@@ -990,7 +990,7 @@ void Spiel::zuendeEmpGranate(Vec3 ort) {
         }
         const float anteil = 1.0f - d / std::max(tk.empRadius, 0.5f);
         s.empRest = std::max(s.empRest, tk.empDauer * (0.55f + 0.45f * anteil));
-        empSchockRest_ = std::max(empSchockRest_, tk.empSchockDauer * (0.65f + 0.35f * anteil));
+        p_.empSchockRest = std::max(p_.empSchockRest, tk.empSchockDauer * (0.65f + 0.35f * anteil));
         s.plattenAnteil = 0.0f;
         s.rutscht = false;
         s.moerserZielt = false;
@@ -1435,7 +1435,7 @@ void Spiel::schiesseFlammenwerfer(Vec3 start, Vec3 richtung, float versatz) {
         const float schutz = gepanzert ? w.schadenGepanzertFaktor : w.schadenUngepanzertFaktor;
         const float schaden = w.schaden * abfall * schutz;
         if (schaden > 0.0f) {
-            trefferImSchuss_ = true;
+            p_.trefferImSchuss = true;
             schadeSoldat(i, schaden, static_cast<int>(TeilArt::Brust), brust, richtung * (KUGEL_STOSS * 0.25f),
                          TrefferArt::Kugel, false);
             if (z_.soldaten[i].lebt) {
@@ -1486,7 +1486,7 @@ void Spiel::schiesseFlammenwerfer(Vec3 start, Vec3 richtung, float versatz) {
             const StrahlTreffer sicht = physik_.strahl(start, diff * (1.0f / d), d);
             if (!sicht.getroffen || sicht.entfernung >= d - 0.25f) {
                 const std::size_t vorher = z_.sentries.size();
-                trefferImSchuss_ = true;
+                p_.trefferImSchuss = true;
                 schadeSentry(si, w.schaden * w.schadenGepanzertFaktor, mitte, richtung);
                 if (z_.sentries.size() < vorher) continue;
             }
@@ -1505,8 +1505,8 @@ void Spiel::schiesseFlammenwerfer(Vec3 start, Vec3 richtung, float versatz) {
     }
 
     // 3. Brennendes Feuerfeld am Aufprallpunkt (gedrosselt alle ~0,35 s, nutzt bestehendes Feuerfeld-System).
-    if (flammenFeldSperre_ <= 0.0f) {
-        flammenFeldSperre_ = 0.35f;
+    if (p_.flammenFeldSperre <= 0.0f) {
+        p_.flammenFeldSperre = 0.35f;
         Vec3 feldOrt = wand.getroffen ? (ende - richtung * 0.25f) : (start + richtung * std::min(vollWeite * 0.85f, strahlWeite));
         const StrahlTreffer boden = physik_.strahl(feldOrt + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.5f);
         if (boden.getroffen) feldOrt = boden.ort;

@@ -58,7 +58,7 @@ void schreibeFeldNeuWelt(netzbytes::Schreiber& w, const FeldNeuWelt& welt);
 bool leseFeldNeuWelt(netzbytes::Leser& r, FeldNeuWelt& welt);
 
 // --- Nur Spielkern (nicht im Netz) ---
-// Je Spieler (wird mit dem Spieler-Kontext im Koop geladen/gespeichert: Spiel::feldNeuSpieler_ <-> SpielerSlot::feldNeu).
+// Je Spieler (wird mit dem Spieler-Kontext im Koop geladen/gespeichert: Spiel::p_.feldNeu <-> SpielerSlot::intern.feldNeu).
 struct FeldNeuSpielerIntern {
     // Spezial-Magazin: Die Spezialpatronen stecken im Magazin EINER Waffe (Platz + Klasse). Beim Waffenwechsel bleiben
     // sie in diesem Magazin stecken und wirken nach dem Rückwechsel weiter; Nachladen oder ein neues Magazin beendet sie.

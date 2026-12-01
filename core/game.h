@@ -408,61 +408,57 @@ private:
         int spieler = 0;     // Koop: welcher Spieler-Platz es ausgelöst hat
     };
 
-    // Koop: vollständiger Zustand eines Spieler-Platzes (0..3).
-    struct SpielerSlot {
-        bool belegt = false;
-        std::string name;
-        Loadout loadout;
-        std::array<WaffenWerte, MAX_WAFFEN_PLAETZE> waffen{};
-        PerkWirkung perk;
-        WaffenWerte waffe;
-        SpielerZustand spieler;
-        WaffenZustand waffeZustand;
-        WaffenZustand ruhendeWaffe;
-        std::array<WaffenZustand, MAX_WAFFEN_PLAETZE> waffenPlaetze{};
-        int waffenAnzahl = 2;
-        int aktiveWaffe = 0;
-        AnsichtZustand ansicht;
-        AnzeigeZustand anzeige;
-        int schuesse = 0, treffer = 0, wiederbelebungen = 0;
-        int pingMs = 0;
-        float schrittPhase = 0.0f;
-
+    // Interne per-Spieler-Zustände (im Koop genau einmal pro SpielerSlot, für den aktiven Spieler in Spiel::p_).
+    // Neue per-Spieler-Interna nur hier ergänzen — ladeSpielerKontext()/speichereSpielerKontext() tauschen die gesamte
+    // Struktur in einem Schritt, sodass kein Feld im Koop vergessen werden kann.
+    struct SpielerIntern {
+        // Bewegung & Steuerung
         std::uint32_t tastenVorher = 0;
-        float sprungPuffer = 0.0f, luftZeit = 0.0f, rutschPause = 0.0f;
-        Vec3 rutschRichtung;
+        float sprungPuffer = 0.0f;    // kurz gemerkter Tastendruck
+        float luftZeit = 0.0f;        // Zeit seit dem letzten Bodenkontakt
+        float rutschPause = 0.0f;
+        Vec3 rutschRichtung{};
         float kletterSperre = 0.0f;
-        Vec3 kletterVon, kletterNach;
+        Vec3 kletterVon{}, kletterNach{};
         float kletterZeit = 0.0f, kletterDauer = 0.0f;
         bool kletterGeduckt = false;
-        float schrittStrecke = 0.0f, ohneTreffer = 0.0f;
+        float schrittStrecke = 0.0f;
+        float ohneTreffer = 0.0f;
         bool sprintet = false;
         float gierVorher = 0.0f, neigungVorher = 0.0f;
-        float schussUhr = 0.0f, nachladeRest = 0.0f;
+
+        // Waffe & Zielen
+        float schussUhr = 0.0f;
+        float nachladeRest = 0.0f;
         int schussImFeuerstoss = 0;
-        float feuerRuhe = 10.0f;
+        float feuerRuhe = 10.0f;      // Zeit seit dem letzten Schuss
         float rueckZielGier = 0.0f, rueckZielNeigung = 0.0f;
-        int schussWunsch = 0;
-        float nachladeDauer = 1.0f;
+        int schussWunsch = 0;         // noch fällige Schüsse (Einzelfeuer, Feuerstoß)
+        float nachladeDauer = 1.0f;   // Dauer des laufenden Nachladens
         bool nachladeUnterlauf = false;
-        int nachladeZaehler = 0;
+        int nachladeZaehler = 0;      // für das Doppelmagazin
         float unterlaufUhr = 0.0f;
         std::array<int, MAX_WAFFEN_PLAETZE> nachladeZaehlerPlatz{};
-        int wechselZiel = -1;
+        int wechselZiel = -1;         // Waffenwechsel läuft zu diesem Platz (-1 = kein Wechsel)
         float wechselZeit = 0.0f, wechselDauer = 0.0f;
         bool wechselGetauscht = false;
-        int patronenGeladen = 0;
-        float pumpUhr = -1.0f;
+        int patronenGeladen = 0;      // Schrotflinte: Patronen im laufenden Nachladen
+        float pumpUhr = -1.0f;        // Schrotflinte: Zeit seit dem Schuss beim Pumpen
         bool pumpGemeldet = false;
-        bool trefferImSchuss = false;
-        float wackelZeit = 0.0f, wackelStaerke = 0.0f;
-        bool nachladenMitPatrone = false;
-        float messerZeit = -1.0f;
+        bool trefferImSchuss = false; // ein Schuss zählt in der Treffsicherheit höchstens einmal
+        float wackelZeit = 0.0f;      // Sniper-Wackeln im Visier
+        float wackelStaerke = 0.0f;
+        bool nachladenMitPatrone = false; // beim Nachladen steckte noch eine Patrone im Lauf (+1)
+
+        // Ausrüstung & Effekte
+        float messerZeit = -1.0f;     // läuft ein Stich? (< 0 = nein)
         int messerZiel = -1;
         bool messerGetroffen = false;
-        Vec3 ausfallTempo;
+        Vec3 ausfallTempo{};          // Ausfallschritt zum Gegner hin
         float ausruestungSperre = 0.0f;
-        float empSchockRest = 0.0f;
+        float empSchockRest = 0.0f;   // Techniker-EMP: Restzeit der Sprint-/Rutsch-Sperre & Verlangsamung
+
+        // Serien & Medaillen
         float seitKill = 1000.0f;
         int kopfSerie = 0;
         float zielZeit = 0.0f;
@@ -472,12 +468,14 @@ private:
         int feuerKillSerie = 0;
         bool welleSchadenGenommen = false;
         int stromausfallKills = 0;
-        // --- Grundgerüst 29.11.2026: interner Zustand je Feature-Gruppe (Felder in core/field_new.h, ks_*.h) ---
+
+        // Feature-Gruppen (Felder in core/field_new.h, core/ks_*.h)
         FeldNeuSpielerIntern feldNeu;
         KsLuftschlagSpielerIntern ksLuftschlag;
         KsGeschuetzSpielerIntern ksGeschuetz;
         KsJuggernautSpielerIntern ksJuggernaut;
-        // --- Mega-Update (v9) ---
+
+        // Ping, Am-Boden-Pistole & Leihwaffen
         float pingSperre = 0.0f;
         float doppelGUhr = 0.0f;
         int waffeVorBoden = 0;
@@ -500,7 +498,31 @@ private:
         bool atemWunsch = false;
         bool messerWechselHand = false;
         float flammenFeldSperre = 0.0f;
-        // --- Hardcore Friendly Fire (Koop) ---
+    };
+
+    // Koop: vollständiger Zustand eines Spieler-Platzes (0..3).
+    struct SpielerSlot {
+        bool belegt = false;
+        std::string name;
+        Loadout loadout;
+        std::array<WaffenWerte, MAX_WAFFEN_PLAETZE> waffen{};
+        PerkWirkung perk;
+        WaffenWerte waffe;
+        SpielerZustand spieler;
+        WaffenZustand waffeZustand;
+        WaffenZustand ruhendeWaffe;
+        std::array<WaffenZustand, MAX_WAFFEN_PLAETZE> waffenPlaetze{};
+        int waffenAnzahl = 2;
+        int aktiveWaffe = 0;
+        AnsichtZustand ansicht;
+        AnzeigeZustand anzeige;
+        int schuesse = 0, treffer = 0, wiederbelebungen = 0;
+        int pingMs = 0;
+        float schrittPhase = 0.0f;
+
+        SpielerIntern intern;
+
+        // --- Hardcore Friendly Fire (Koop, direkt am Slot verwaltet) ---
         bool durchFriendlyFireAmBoden = false; // verhindert Sanitäter-XP-Farming nach eigenem Teambeschuss
         float ffWarnSperre = 0.0f;             // drosselt FF-Warn-Events bei Schrot / Feuerfeldern
     };
@@ -519,7 +541,6 @@ private:
     void bewegeSpieler(const Eingabe& e);
     bool versucheKlettern(const Eingabe& e);
     void bedieneWaffe(const Eingabe& e);
-    bool nachladenMitPatrone_ = false; // M5a: beim Nachladen steckte noch eine Patrone im Lauf (zählt mit, +1)
     // Waffe ansehen (M5a, Taste I): nur fürs Auge, jede andere Handlung bricht es ab.
     void bedieneInspektion(const Eingabe& e);
     void wechsleWaffe(const Eingabe& e);
@@ -905,56 +926,12 @@ private:
     std::vector<FortschrittsEreignis> fortschritt_; // M4b
     SchadenQuelle quelle_;                          // M4b: wer gerade Schaden anrichtet
 
-    // Spieler
-    std::uint32_t tastenVorher_ = 0;
-    float sprungPuffer_ = 0.0f;   // kurz gemerkter Tastendruck
-    float luftZeit_ = 0.0f;       // Zeit seit dem letzten Bodenkontakt
-    float rutschPause_ = 0.0f;
-    Vec3 rutschRichtung_;
-    float kletterSperre_ = 0.0f;
-    Vec3 kletterVon_, kletterNach_;
-    float kletterZeit_ = 0.0f, kletterDauer_ = 0.0f;
-    bool kletterGeduckt_ = false;
-    float schrittStrecke_ = 0.0f;
-    float ohneTreffer_ = 0.0f;
-    bool sprintet_ = false;
-    float gierVorher_ = 0.0f, neigungVorher_ = 0.0f;
+    // Aktiver Spieler (im Koop beim Kontextwechsel aus slots_[i].intern geladen/gespeichert)
+    SpielerIntern p_;
     bool unverwundbar_ = false;
-    bool gegnerStehen_ = false;
-    bool schadenszahlenAn_ = false; // nur Tests: Gegner bleiben stehen (setzeGegnerStehen)
-
-    // Waffe
-    float schussUhr_ = 0.0f;
-    float nachladeRest_ = 0.0f;
-    int schussImFeuerstoss_ = 0;
-    float feuerRuhe_ = 10.0f;     // Zeit seit dem letzten Schuss
-    float rueckZielGier_ = 0.0f, rueckZielNeigung_ = 0.0f;
-    int schussWunsch_ = 0;           // noch fällige Schüsse (Einzelfeuer, Feuerstoß)
-    float nachladeDauer_ = 1.0f;     // Dauer des laufenden Nachladens
-    bool nachladeUnterlauf_ = false; // das laufende Nachladen gilt der Unterlauf-Waffe
-    int nachladeZaehler_ = 0;        // für das Doppelmagazin
-    float unterlaufUhr_ = 0.0f;      // Wartezeit bis zum nächsten Schuss der Unterlauf-Waffe
-    // M4 (erweitert auf MAX_WAFFEN_PLAETZE für 3. Waffenplatz)
-    std::array<int, MAX_WAFFEN_PLAETZE> nachladeZaehlerPlatz_{}; // Doppelmagazin: Zähler pro Platz
-    int wechselZiel_ = -1;           // Waffenwechsel läuft zu diesem Platz (-1 = kein Wechsel)
-    float wechselZeit_ = 0.0f, wechselDauer_ = 0.0f;
-    bool wechselGetauscht_ = false;  // die neue Waffe ist schon in der Hand
-    int patronenGeladen_ = 0;        // Schrotflinte: so viele Patronen im laufenden Nachladen
-    float pumpUhr_ = -1.0f;          // Schrotflinte: Zeit seit dem Schuss, solange gepumpt wird
-    bool pumpGemeldet_ = false;
-    bool trefferImSchuss_ = false;   // ein Schuss zählt in der Treffsicherheit höchstens einmal
-    // Sniper-Einschub: Wackeln im Visier
-    float wackelZeit_ = 0.0f;        // läuft, solange eine wackelnde Waffe in der Hand ist (feste Schwingungen)
-    float wackelStaerke_ = 0.0f;     // aktuelle Stärke des Wackelns (Bogenmaß), folgt weich dem Ziel
-
-    // Ausrüstung (M3)
-    float messerZeit_ = -1.0f;       // läuft ein Stich? (< 0 = nein)
-    int messerZiel_ = -1;
-    bool messerGetroffen_ = false;
-    Vec3 ausfallTempo_;              // Ausfallschritt zum Gegner hin
-    float ausruestungSperre_ = 0.0f; // kurz nach Messer oder Wurf: Waffe noch nicht bereit
-    float empSchockRest_ = 0.0f;     // Techniker-EMP: Restzeit der Sprint-/Rutsch-Sperre & Verlangsamung
-    std::vector<int> fassKoerper_;   // Nummern der Fässer bei der Physik (0 = keins)
+    bool gegnerStehen_ = false;     // nur Tests: Gegner bleiben stehen (setzeGegnerStehen)
+    bool schadenszahlenAn_ = false;
+    std::vector<int> fassKoerper_;  // Nummern der Fässer bei der Physik (0 = keins)
 
     // Gegner und Wellen (M3)
     Navigation nav_;
@@ -968,16 +945,7 @@ private:
     float gegnerGranatUhr_ = 0.0f;   // Zeit seit der letzten Gegnergranate
     bool wellenPausiert_ = false;    // Sandkasten: Wellen-Fortschritt angehalten
 
-    // Serien und Medaillen (M5a + Ausbau 30.11.2026)
-    float seitKill_ = 1000.0f;       // Sekunden seit dem letzten Kill (für Serien)
-    int kopfSerie_ = 0;              // Kopfschuss-Kills hintereinander (Kopfjäger)
-    float zielZeit_ = 0.0f;          // Sekunden im Visier (Blitzschuss)
-    float seitWaffenwechsel_ = 99.0f;// Sekunden seit dem letzten Waffenwechsel (Schnellzieher)
-    float seitKlettern_ = 99.0f;     // Sekunden seit dem letzten Klettern (Parkour)
-    float seitFeuerKill_ = 99.0f;    // Sekunden seit dem letzten Feuer-Kill (Feuerteufel)
-    int feuerKillSerie_ = 0;         // Feuer-Kills in kurzer Folge
-    bool welleSchadenGenommen_ = false; // in dieser Welle Schaden an HP/Panzerung erlitten (Unantastbar)
-    int stromausfallKills_ = 0;      // Kills während Stromausfall in dieser Welle (Nachtjäger)
+    // Laufende Treffer-Flags (nur während eines einzelnen Schusses / Stichs / einer Explosion gültig)
     bool kugelDurchWand_ = false;    // die Kugel, die gerade trifft, hat eine Wand durchschlagen
     bool stichLautlos_ = false;      // der laufende Messerstich kommt von hinten, unentdeckt
     bool explosionDirekt_ = false;   // M32 GL: direkter Treffer auf einen Gegner (für Tarnmuster)
@@ -987,7 +955,7 @@ private:
     // --- Koop-Einschub ---
     bool koopAktiv_ = false;
     bool rundeVonHandBeenden_ = false; // Koop-Betrieb: „Runde beenden“ wurde verlangt, gilt im nächsten Takt
-    bool ohneLeichenPhysik_ = false; // Server spart sich Ragdoll-Physik (Clients rechnen sie lokal)
+    bool ohneLeichenPhysik_ = false;   // Server spart sich Ragdoll-Physik (Clients rechnen sie lokal)
     int aktiverSpieler_ = 0;
     std::uint32_t koopTakt_ = 0;
     std::array<SpielerSlot, MAX_KOOP_SPIELER> slots_{};
@@ -997,39 +965,10 @@ private:
     std::array<Figur, MAX_KOOP_SPIELER> lagMitspielerFiguren_{};
     std::array<bool, MAX_KOOP_SPIELER> lagMitspielerZielbar_{};
 
-    // --- Mega-Update (v9): per-Spieler & Welt-Hilfsvariablen ---
-    float pingSperre_ = 0.0f;
-    float doppelGUhr_ = 0.0f;
-    int waffeVorBoden_ = 0;
-    bool downedErsatzPistoleAktiv_ = false;
-    WaffenWerte gesicherteSekundaerWaffe_;
-    WaffenZustand gesicherterSekundaerZustand_;
-    bool leihwaffeAktiv_ = false;
-    int leihwaffePlatz_ = 0;
-    WaffenWerte gesicherteLeihWaffe_;
-    WaffenZustand gesicherterLeihZustand_;
-    WaffenKlasse gesicherteLeihKlasse_ = WaffenKlasse::Sturmgewehr;
-    Bau gesicherterLeihBau_;
-    bool hatLeihZielBau_ = false;
-    WaffenKlasse leihZielKlasse_ = WaffenKlasse::Sturmgewehr;
-    Bau gesicherterLeihZielBau_;
-    float leihwaffeLeerUhr_ = 0.0f;
-    int leihwaffeWelle_ = 0;
+    // --- Wellen-Events & Feature-Gruppen (einmal je Spiel) ---
     float auftragWarteUhr_ = 0.0f;
     bool auftragFuerWelleGestartet_ = false;
     SpezialWelle letzteSpezialWelle_ = SpezialWelle::Keine;
-    bool ePlattenSperre_ = false;
-    float sprintSchussPuffer_ = 0.0f;
-    bool atemWunsch_ = false;
-    bool messerWechselHand_ = false;
-    float flammenFeldSperre_ = 0.0f;
-    // --- Grundgerüst 29.11.2026: interner Zustand je Feature-Gruppe ---
-    // je Spieler (im Koop mit dem Spieler-Kontext aus SpielerSlot geladen/gespeichert)
-    FeldNeuSpielerIntern feldNeuSpieler_;
-    KsLuftschlagSpielerIntern ksLuftschlagSpieler_;
-    KsGeschuetzSpielerIntern ksGeschuetzSpieler_;
-    KsJuggernautSpielerIntern ksJuggernautSpieler_;
-    // einmal je Spiel
     FeldNeuWeltIntern feldNeuWelt_;
     KsLuftschlagWeltIntern ksLuftschlagWelt_;
     KsGeschuetzWeltIntern ksGeschuetzWelt_;

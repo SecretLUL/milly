@@ -7,7 +7,7 @@
 //   ksGeschuetzWeltTakt      einmal pro Takt im Wellen-Modus (vor bewegeMoerser): zielen, schießen, jagen, explodieren.
 //   ksGeschuetzGegnerSchuss  core/game_enemies.cpp, Anfang von gegnerSchiesst: Gegner beschießen das Geschütz.
 // Zustand: z_.feldKs.geschuetz (sentries, drohnen; Obergrenzen MAX_SPIELER_SENTRIES / MAX_JAEGER_DROHNEN in
-// core/ks_turret.h), intern ksGeschuetzWelt_ / ksGeschuetzSpieler_. Ziel-Index = Index in z_.soldaten.
+// core/ks_turret.h), intern ksGeschuetzWelt_ / p_.ksGeschuetz. Ziel-Index = Index in z_.soldaten.
 // Der Techniker-SentryZustand wird nicht benutzt (dessen 4-Bit-Zielindex zeigt auf Spieler).
 // Kills laufen im Kontext des Besitzers (SpielerKontextWechsel) mit KillQuelle::Killstreak: Sie geben Punkte und XP,
 // zählen aber nicht für die eigene Serie.
@@ -144,7 +144,7 @@ struct KsGeschuetzLogik {
 
     static void setzeHinweis(Spiel& s, std::uint8_t hinweis) {
         s.z_.spieler.ksGeschuetz.hinweis = hinweis;
-        s.ksGeschuetzSpieler_.hinweisRest = 2.2f;
+        s.p_.ksGeschuetz.hinweisRest = 2.2f;
     }
 
     static bool hatEigenesGeschuetz(const Spiel& s, int platz) {
@@ -235,7 +235,7 @@ struct KsGeschuetzLogik {
         sp.ksGeschuetz.hinweis = KS_GESCHUETZ_HINWEIS_KEINER;
         sp.ksGeschuetz.sentryVorschau = false;
         sp.ksGeschuetz.vorschauFrei = false;
-        s.ksGeschuetzSpieler_.hinweisRest = 0.0f;
+        s.p_.ksGeschuetz.hinweisRest = 0.0f;
         meldeFuer(s, EreignisArt::SpielerSentryAufbau, se.ort, se.besitzer);
         return true;
     }
@@ -258,7 +258,7 @@ struct KsGeschuetzLogik {
 
     static bool beschaeftigt(const Spiel& s, bool client) {
         const SpielerZustand& sp = s.z_.spieler;
-        const bool messer = client ? sp.messerAnteil > 0.0f : s.messerZeit_ >= 0.0f;
+        const bool messer = client ? sp.messerAnteil > 0.0f : s.p_.messerZeit >= 0.0f;
         return sp.tot || sp.amBodenLiegt || sp.ausgeblutet || sp.empRest > 0.0f || sp.klettert || messer ||
                sp.granateInHand != 0 || sp.plattenAnteil > 0.0f || sp.stimAnteil > 0.0f || sp.hebeAufAnteil > 0.0f ||
                sp.ksJuggernaut.anzugAktiv;
@@ -267,7 +267,7 @@ struct KsGeschuetzLogik {
     static void beendeAufstellen(Spiel& s, float sperre) {
         s.z_.spieler.ksGeschuetz.sentryVorschau = false;
         s.z_.spieler.ksGeschuetz.vorschauFrei = false;
-        if (sperre > 0.0f) s.ausruestungSperre_ = std::max(s.ausruestungSperre_, sperre);
+        if (sperre > 0.0f) s.p_.ausruestungSperre = std::max(s.p_.ausruestungSperre, sperre);
     }
 
     static bool starteAufstellen(Spiel& s) {
@@ -285,15 +285,15 @@ struct KsGeschuetzLogik {
         sp.ksGeschuetz.sentryVorschau = true;
         sp.ksGeschuetz.vorschauFrei = sentryPlatz(s, sp).has_value();
         sp.ksGeschuetz.hinweis = KS_GESCHUETZ_HINWEIS_KEINER;
-        s.ksGeschuetzSpieler_.hinweisRest = 0.0f;
-        s.ksGeschuetzSpieler_.feldLadungVorher = sp.feldLadung;
+        s.p_.ksGeschuetz.hinweisRest = 0.0f;
+        s.p_.ksGeschuetz.feldLadungVorher = sp.feldLadung;
         sp.zielAnteil = 0.0f;
         s.z_.waffe.laedtNach = false;
         s.z_.waffe.nachladeAnteil = 0.0f;
-        s.nachladeRest_ = 0.0f;
-        s.wechselZiel_ = -1;
+        s.p_.nachladeRest = 0.0f;
+        s.p_.wechselZiel = -1;
         sp.wechselAnteil = 0.0f;
-        s.ausruestungSperre_ = std::max(s.ausruestungSperre_, 2.0f * DT);
+        s.p_.ausruestungSperre = std::max(s.p_.ausruestungSperre, 2.0f * DT);
         return false; // Platz wird erst bei [LMB] Bestätigung verbraucht (Aufstell-Modus wie Mörser/Napalm)
     }
 
@@ -305,10 +305,10 @@ struct KsGeschuetzLogik {
             beendeAufstellen(s, 0.0f);
             return true;
         }
-        const std::uint32_t vorher = s.tastenVorher_;
+        const std::uint32_t vorher = s.p_.tastenVorher;
         // [C] mit voller Feld-Ladung: Aufstell-Modus abbrechen und Feld-Ausrüstung zulassen (wie Mörser/Napalm).
         if (neuGedrueckt(e.tasten, vorher, TASTE_FELD_AUSRUESTUNG) &&
-            (sp.feldLadung >= 0.999f || s.ksGeschuetzSpieler_.feldLadungVorher - sp.feldLadung > 0.5f)) {
+            (sp.feldLadung >= 0.999f || s.p_.ksGeschuetz.feldLadungVorher - sp.feldLadung > 0.5f)) {
             beendeAufstellen(s, 0.0f);
             return false;
         }
@@ -322,8 +322,8 @@ struct KsGeschuetzLogik {
             }
         }
         sp.ksGeschuetz.vorschauFrei = sentryPlatz(s, sp).has_value();
-        s.ausruestungSperre_ = std::max(s.ausruestungSperre_, 2.0f * DT);
-        s.ksGeschuetzSpieler_.feldLadungVorher = sp.feldLadung;
+        s.p_.ausruestungSperre = std::max(s.p_.ausruestungSperre, 2.0f * DT);
+        s.p_.ksGeschuetz.feldLadungVorher = sp.feldLadung;
 
         const bool abbrechen = neuGedrueckt(e.tasten, vorher, TASTE_ZIELEN) ||
                                neuGedrueckt(e.tasten, vorher, STREAK_TASTEN[static_cast<std::size_t>(platz)]) ||
@@ -356,7 +356,7 @@ struct KsGeschuetzLogik {
                 beendeAufstellen(s, 0.0f);
                 return;
             }
-            const std::uint32_t vorher = s.tastenVorher_;
+            const std::uint32_t vorher = s.p_.tastenVorher;
             if (neuGedrueckt(e.tasten, vorher, TASTE_FELD_AUSRUESTUNG) && sp.feldLadung >= 0.999f) {
                 beendeAufstellen(s, 0.0f);
                 return;
@@ -369,7 +369,7 @@ struct KsGeschuetzLogik {
                 }
             }
             sp.ksGeschuetz.vorschauFrei = sentryPlatz(s, sp).has_value();
-            s.ausruestungSperre_ = std::max(s.ausruestungSperre_, 2.0f * DT);
+            s.p_.ausruestungSperre = std::max(s.p_.ausruestungSperre, 2.0f * DT);
             const bool abbrechen = neuGedrueckt(e.tasten, vorher, TASTE_ZIELEN) ||
                                    neuGedrueckt(e.tasten, vorher, STREAK_TASTEN[static_cast<std::size_t>(platz)]) ||
                                    neuGedrueckt(e.tasten, vorher, TASTE_WAFFE_1) ||
@@ -393,17 +393,17 @@ struct KsGeschuetzLogik {
         if (sp.moerserZielt || sp.ksLuftschlag.napalmZielt || beschaeftigt(s, true)) return;
         const int platz = sentryPlatzIndex(s);
         if (platz < 0) return;
-        if (!neuGedrueckt(e.tasten, s.tastenVorher_, STREAK_TASTEN[static_cast<std::size_t>(platz)])) return;
+        if (!neuGedrueckt(e.tasten, s.p_.tastenVorher, STREAK_TASTEN[static_cast<std::size_t>(platz)])) return;
         if (s.z_.feldKs.geschuetz.sentries.size() >= MAX_SPIELER_SENTRIES) return;
         sp.ksGeschuetz.sentryVorschau = true;
         sp.ksGeschuetz.vorschauFrei = sentryPlatz(s, sp).has_value();
         sp.zielAnteil = 0.0f;
         s.z_.waffe.laedtNach = false;
         s.z_.waffe.nachladeAnteil = 0.0f;
-        s.nachladeRest_ = 0.0f;
-        s.wechselZiel_ = -1;
+        s.p_.nachladeRest = 0.0f;
+        s.p_.wechselZiel = -1;
         sp.wechselAnteil = 0.0f;
-        s.ausruestungSperre_ = std::max(s.ausruestungSperre_, 2.0f * DT);
+        s.p_.ausruestungSperre = std::max(s.p_.ausruestungSperre, 2.0f * DT);
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -428,7 +428,7 @@ struct KsGeschuetzLogik {
             wi.starts.push_back(st);
         }
         s.z_.spieler.ksGeschuetz.hinweis = KS_GESCHUETZ_HINWEIS_KEINER;
-        s.ksGeschuetzSpieler_.hinweisRest = 0.0f;
+        s.p_.ksGeschuetz.hinweisRest = 0.0f;
         return true;
     }
 
@@ -509,13 +509,13 @@ struct KsGeschuetzLogik {
             }
         };
         if (!s.koopAktiv_) {
-            pflege(s.z_.spieler, s.ksGeschuetzSpieler_, s.loadout_, 0);
+            pflege(s.z_.spieler, s.p_.ksGeschuetz, s.loadout_, 0);
             return;
         }
         for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
             Spiel::SpielerSlot& sl = s.slots_[static_cast<std::size_t>(p)];
             if (!sl.belegt) continue;
-            pflege(sl.spieler, sl.ksGeschuetz, sl.loadout, p);
+            pflege(sl.spieler, sl.intern.ksGeschuetz, sl.loadout, p);
         }
     }
 

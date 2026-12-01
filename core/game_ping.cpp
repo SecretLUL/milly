@@ -22,8 +22,8 @@ constexpr float PING_DAUER_WELT = 10.0f;
 constexpr float PING_DAUER_GEGNER = 8.0f;
 constexpr std::size_t MAX_AKTIVE_PINGS = static_cast<std::size_t>(MAX_KOOP_SPIELER);
 
-// Markierungs-Offset für waffeVorBoden_: Werte >= 100 bedeuten „Am-Boden-Pistole ist aktiv“
-// und codieren den ursprünglichen aktiven Waffenplatz als (waffeVorBoden_ - 100).
+// Markierungs-Offset für p_.waffeVorBoden: Werte >= 100 bedeuten „Am-Boden-Pistole ist aktiv“
+// und codieren den ursprünglichen aktiven Waffenplatz als (p_.waffeVorBoden - 100).
 constexpr int BODEN_WAFFE_MARKIERUNG = 100;
 
 float strahlZuPunktAbstand(Vec3 start, Vec3 richtung, Vec3 punkt, float* entlangAus) {
@@ -51,11 +51,11 @@ bool istPingbareKiste(WeltObjektArt art) {
 } // namespace
 
 void Spiel::bedienePing(const Eingabe& e) {
-    pingSperre_ = std::max(pingSperre_ - DT, 0.0f);
+    p_.pingSperre = std::max(p_.pingSperre - DT, 0.0f);
     const SpielerZustand& s = z_.spieler;
     // Pings funktionieren auch am Boden (Downed), aber nicht tot/ausgeblutet oder unter EMP-Störung.
     if (s.tot || s.ausgeblutet || s.empRest > 0.0f) return;
-    if (pingSperre_ > 0.0f || !neuGedrueckt(e.tasten, tastenVorher_, TASTE_PING)) return;
+    if (p_.pingSperre > 0.0f || !neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_PING)) return;
 
     const Vec3 start = auge();
     const float gier = s.gier + s.rueckstossGier;
@@ -216,7 +216,7 @@ void Spiel::bedienePing(const Eingabe& e) {
     neu.dauer = dauer;
     z_.pings.push_back(neu);
 
-    pingSperre_ = PING_SPERRDAUER;
+    p_.pingSperre = PING_SPERRDAUER;
 
     melde(EreignisArt::Ping, ort);
     ereignisse_.back().wert = static_cast<int>(art);
@@ -244,22 +244,22 @@ void Spiel::bewegePings() {
 }
 
 void Spiel::aktiviereBodenPistole() {
-    if (waffeVorBoden_ >= BODEN_WAFFE_MARKIERUNG) return;
+    if (p_.waffeVorBoden >= BODEN_WAFFE_MARKIERUNG) return;
 
     // Laufenden Waffenwechsel abbrechen und aktiven Zustand sichern.
-    wechselZiel_ = -1;
-    wechselZeit_ = 0.0f;
-    wechselDauer_ = 0.0f;
-    wechselGetauscht_ = false;
+    p_.wechselZiel = -1;
+    p_.wechselZeit = 0.0f;
+    p_.wechselDauer = 0.0f;
+    p_.wechselGetauscht = false;
     z_.spieler.wechselAnteil = 0.0f;
     syncWaffenZustand();
 
     const int n = std::clamp(z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
     const int vorher = std::clamp(z_.aktiveWaffe, 0, n - 1);
-    waffeVorBoden_ = BODEN_WAFFE_MARKIERUNG + vorher;
+    p_.waffeVorBoden = BODEN_WAFFE_MARKIERUNG + vorher;
 
     if (istPistole(waffen_[1].klasse)) {
-        downedErsatzPistoleAktiv_ = false;
+        p_.downedErsatzPistoleAktiv = false;
         if (z_.aktiveWaffe != 1) {
             tauscheWaffe(1);
         } else {
@@ -271,9 +271,9 @@ void Spiel::aktiviereBodenPistole() {
         }
     } else {
         // Spezialwaffe (M32 GL / Armbrust / RPG-7) in Platz 1 sichern und Standard-Glock mit 1+2 Magazinen ausrüsten.
-        gesicherteSekundaerWaffe_ = waffen_[1];
-        gesicherterSekundaerZustand_ = (z_.aktiveWaffe == 1) ? z_.waffe : z_.waffenPlaetze[1];
-        downedErsatzPistoleAktiv_ = true;
+        p_.gesicherteSekundaerWaffe = waffen_[1];
+        p_.gesicherterSekundaerZustand = (z_.aktiveWaffe == 1) ? z_.waffe : z_.waffenPlaetze[1];
+        p_.downedErsatzPistoleAktiv = true;
 
         WaffenWerte glock = berechneWaffe(*werte_, Bau{}, WaffenKlasse::Pistole);
         glock.nachladezeit *= perk_.nachladeFaktor;
@@ -294,12 +294,12 @@ void Spiel::aktiviereBodenPistole() {
         if (z_.aktiveWaffe == 1) {
             waffe_ = waffen_[1];
             z_.waffe = gz;
-            schussUhr_ = nachladeRest_ = 0.0f;
-            schussImFeuerstoss_ = 0;
-            schussWunsch_ = 0;
-            unterlaufUhr_ = 0.0f;
-            patronenGeladen_ = 0;
-            pumpUhr_ = -1.0f;
+            p_.schussUhr = p_.nachladeRest = 0.0f;
+            p_.schussImFeuerstoss = 0;
+            p_.schussWunsch = 0;
+            p_.unterlaufUhr = 0.0f;
+            p_.patronenGeladen = 0;
+            p_.pumpUhr = -1.0f;
             syncWaffenZustand();
         } else {
             tauscheWaffe(1);
@@ -312,42 +312,42 @@ void Spiel::aktiviereBodenPistole() {
     z_.spieler.granateInHand = 0;
     z_.spieler.granateKochen = 0.0f;
     z_.spieler.atemHaelt = false;
-    messerZeit_ = -1.0f;
+    p_.messerZeit = -1.0f;
     z_.spieler.messerAnteil = 0.0f;
     z_.spieler.messerAusgeruestet = false;
     z_.spieler.messerStichArt = 0;
-    messerZiel_ = -1;
-    messerGetroffen_ = false;
-    ausfallTempo_ = {};
+    p_.messerZiel = -1;
+    p_.messerGetroffen = false;
+    p_.ausfallTempo = {};
     z_.spieler.stimAnteil = 0.0f;
     z_.spieler.stimRest = 0.0f;
     z_.spieler.inspektion = 0.0f;
     z_.spieler.inspektionZurueck = 0.0f;
-    ausruestungSperre_ = 0.0f;
+    p_.ausruestungSperre = 0.0f;
     melde(EreignisArt::WaffeZiehen, auge());
 }
 
 void Spiel::beendeBodenPistole() {
-    if (waffeVorBoden_ < BODEN_WAFFE_MARKIERUNG) return;
+    if (p_.waffeVorBoden < BODEN_WAFFE_MARKIERUNG) return;
 
     const int n = std::clamp(z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
-    const int zielSlot = std::clamp(waffeVorBoden_ - BODEN_WAFFE_MARKIERUNG, 0, n - 1);
-    waffeVorBoden_ = 0;
+    const int zielSlot = std::clamp(p_.waffeVorBoden - BODEN_WAFFE_MARKIERUNG, 0, n - 1);
+    p_.waffeVorBoden = 0;
 
-    wechselZiel_ = -1;
-    wechselZeit_ = 0.0f;
-    wechselDauer_ = 0.0f;
-    wechselGetauscht_ = false;
+    p_.wechselZiel = -1;
+    p_.wechselZeit = 0.0f;
+    p_.wechselDauer = 0.0f;
+    p_.wechselGetauscht = false;
     z_.spieler.wechselAnteil = 0.0f;
     z_.waffe.laedtNach = false;
     z_.waffe.nachladeAnteil = 0.0f;
 
-    if (downedErsatzPistoleAktiv_) {
+    if (p_.downedErsatzPistoleAktiv) {
         const int schuesseBisher = z_.waffe.schussNummer;
-        waffen_[1] = gesicherteSekundaerWaffe_;
-        z_.waffenPlaetze[1] = gesicherterSekundaerZustand_;
+        waffen_[1] = p_.gesicherteSekundaerWaffe;
+        z_.waffenPlaetze[1] = p_.gesicherterSekundaerZustand;
         z_.waffenPlaetze[1].schussNummer = schuesseBisher;
-        downedErsatzPistoleAktiv_ = false;
+        p_.downedErsatzPistoleAktiv = false;
         if (z_.aktiveWaffe == 1) {
             // Direkt übernehmen, damit tauscheWaffe() die gesicherte Sekundärwaffe nicht mit der Ersatz-Glock überschreibt.
             waffe_ = waffen_[1];
@@ -363,23 +363,23 @@ void Spiel::beendeBodenPistole() {
         syncWaffenZustand();
     }
 
-    schussUhr_ = nachladeRest_ = 0.0f;
-    schussImFeuerstoss_ = 0;
-    schussWunsch_ = 0;
-    messerZeit_ = -1.0f;
+    p_.schussUhr = p_.nachladeRest = 0.0f;
+    p_.schussImFeuerstoss = 0;
+    p_.schussWunsch = 0;
+    p_.messerZeit = -1.0f;
     z_.spieler.messerAnteil = 0.0f;
     z_.spieler.messerAusgeruestet = false;
     z_.spieler.messerStichArt = 0;
-    messerZiel_ = -1;
-    messerGetroffen_ = false;
-    ausfallTempo_ = {};
+    p_.messerZiel = -1;
+    p_.messerGetroffen = false;
+    p_.ausfallTempo = {};
     z_.spieler.zielAnteil = 0.0f;
 }
 
 bool Spiel::istBodenHandlungsfaehig() const {
     const SpielerZustand& s = z_.spieler;
     return !s.tot && s.amBodenLiegt && !s.ausgeblutet && s.aufhebeFortschritt <= 0.0f &&
-           istPistole(waffe_.klasse) && wechselZiel_ < 0;
+           istPistole(waffe_.klasse) && p_.wechselZiel < 0;
 }
 
 } // namespace milly

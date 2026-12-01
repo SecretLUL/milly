@@ -14,7 +14,7 @@
 //   ksLuftschlagClientVorhersage core/game_coop.cpp schrittClientVorhersage (Koop-Client, 0 ms Zielgerät)
 //
 // Waffe sperren ohne fremde Dateien: Solange das Napalm-Zielgerät gezogen ist, hält diese Datei
-// ausruestungSperre_ jeden Takt kurz über 0. Dann ist der Spieler nicht „handlungsfähig“ (core/game.cpp): kein Schuss,
+// p_.ausruestungSperre jeden Takt kurz über 0. Dann ist der Spieler nicht „handlungsfähig“ (core/game.cpp): kein Schuss,
 // kein Zielen (Rechtsklick = Abbrechen), kein Nachladen. Bestätigen sperrt 0,25 s, Abbrechen 0,18 s (wie der Mörser).
 // Kills durch Napalm zählen als KillQuelle::Killstreak (nicht für die eigene Serie, Bugfix 29.11.2026).
 #include "core/game.h"
@@ -137,7 +137,7 @@ std::vector<float> KsLuftschlagLogik::napalmHoehen(const Spiel& spiel, std::size
 
 bool KsLuftschlagLogik::beschaeftigt(const Spiel& spiel, bool client) {
     const SpielerZustand& s = spiel.z_.spieler;
-    const bool messer = client ? s.messerAnteil > 0.0f : spiel.messerZeit_ >= 0.0f;
+    const bool messer = client ? s.messerAnteil > 0.0f : spiel.p_.messerZeit >= 0.0f;
     return s.klettert || messer || s.granateInHand != 0 || s.plattenAnteil > 0.0f || s.stimAnteil > 0.0f ||
            s.hebeAufAnteil > 0.0f || s.moerserZielt;
 }
@@ -178,24 +178,24 @@ void KsLuftschlagLogik::beendeZielen(Spiel& spiel, float sperre) {
     k.napalmZielt = false;
     k.napalmZielGueltig = false;
     k.napalmDachBlockiert = false;
-    spiel.ksLuftschlagSpieler_.napalmPlatz = -1;
-    if (sperre > 0.0f) spiel.ausruestungSperre_ = std::max(spiel.ausruestungSperre_, sperre);
+    spiel.p_.ksLuftschlag.napalmPlatz = -1;
+    if (sperre > 0.0f) spiel.p_.ausruestungSperre = std::max(spiel.p_.ausruestungSperre, sperre);
 }
 
 void KsLuftschlagLogik::zieheZielgeraet(Spiel& spiel, int platz) {
     SpielerZustand& s = spiel.z_.spieler;
     s.ksLuftschlag.napalmZielt = true;
-    spiel.ksLuftschlagSpieler_.napalmPlatz = platz;
+    spiel.p_.ksLuftschlag.napalmPlatz = platz;
     s.zielAnteil = 0.0f;
     s.messerAusgeruestet = false; // sonst würde der Linksklick (Bestätigen) zugleich zustechen
     s.inspektion = 0.0f;
     spiel.z_.waffe.laedtNach = false;
     spiel.z_.waffe.nachladeAnteil = 0.0f;
-    spiel.nachladeRest_ = 0.0f;
-    spiel.wechselZiel_ = -1;
+    spiel.p_.nachladeRest = 0.0f;
+    spiel.p_.wechselZiel = -1;
     s.wechselAnteil = 0.0f;
-    spiel.ausruestungSperre_ = std::max(spiel.ausruestungSperre_, 2.0f * DT);
-    spiel.ksLuftschlagSpieler_.feldLadungVorher = s.feldLadung;
+    spiel.p_.ausruestungSperre = std::max(spiel.p_.ausruestungSperre, 2.0f * DT);
+    spiel.p_.ksLuftschlag.feldLadungVorher = s.feldLadung;
     aktualisiereZiel(spiel);
 }
 
@@ -255,12 +255,12 @@ bool KsLuftschlagLogik::bedieneZielen(Spiel& spiel, const Eingabe& e) {
         beendeZielen(spiel, 0.0f);
         return true;
     }
-    const std::uint32_t vorher = spiel.tastenVorher_;
+    const std::uint32_t vorher = spiel.p_.tastenVorher;
     // [C] wie beim Mörser-Zielen (core/game_field.cpp): War die Feld-Ausrüstung voll, wird sie in diesem Takt schon
     // benutzt (bedieneFeldAusruestung läuft vorher) und das Zielgerät wird ohne Verbrauch weggesteckt. Voll heißt:
     // noch voll (Art ohne Wirkung) oder gerade benutzt (Ladung seit dem letzten Takt gefallen).
     if (neuGedrueckt(e.tasten, vorher, TASTE_FELD_AUSRUESTUNG) &&
-        (s.feldLadung >= 0.999f || spiel.ksLuftschlagSpieler_.feldLadungVorher - s.feldLadung > 0.5f)) {
+        (s.feldLadung >= 0.999f || spiel.p_.ksLuftschlag.feldLadungVorher - s.feldLadung > 0.5f)) {
         beendeZielen(spiel, 0.0f);
         return false;
     }
@@ -271,8 +271,8 @@ bool KsLuftschlagLogik::bedieneZielen(Spiel& spiel, const Eingabe& e) {
         return false;
     }
     aktualisiereZiel(spiel);
-    spiel.ausruestungSperre_ = std::max(spiel.ausruestungSperre_, 2.0f * DT); // Waffe ruht (kein Schuss, kein Zielen)
-    spiel.ksLuftschlagSpieler_.feldLadungVorher = s.feldLadung;
+    spiel.p_.ausruestungSperre = std::max(spiel.p_.ausruestungSperre, 2.0f * DT); // Waffe ruht (kein Schuss, kein Zielen)
+    spiel.p_.ksLuftschlag.feldLadungVorher = s.feldLadung;
 
     const bool abbrechen = neuGedrueckt(e.tasten, vorher, TASTE_ZIELEN) ||
                            neuGedrueckt(e.tasten, vorher, STREAK_TASTEN[static_cast<std::size_t>(platz)]) ||
@@ -301,7 +301,7 @@ bool KsLuftschlagLogik::moerserTasteGedrueckt(const Spiel& spiel, const Eingabe&
     for (int platz = 0; platz < KILLSTREAK_PLAETZE; ++platz) {
         if (spiel.loadout_.killstreaks[static_cast<std::size_t>(platz)] == KillstreakArt::Moerserschlag &&
             (spiel.z_.spieler.streakBereitMaske & static_cast<std::uint8_t>(1u << platz)) != 0u &&
-            neuGedrueckt(e.tasten, spiel.tastenVorher_, STREAK_TASTEN[static_cast<std::size_t>(platz)])) {
+            neuGedrueckt(e.tasten, spiel.p_.tastenVorher, STREAK_TASTEN[static_cast<std::size_t>(platz)])) {
             return true;
         }
     }
@@ -583,26 +583,26 @@ void Spiel::ksLuftschlagClientVorhersage(const Eingabe& e) {
             KsLuftschlagLogik::beendeZielen(*this, 0.0f);
             return;
         }
-        if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_FELD_AUSRUESTUNG) && s.feldLadung >= 0.999f) {
+        if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_FELD_AUSRUESTUNG) && s.feldLadung >= 0.999f) {
             KsLuftschlagLogik::beendeZielen(*this, 0.0f); // wie beim Mörser: [C] mit voller Ladung bricht ab
             return;
         }
         KsLuftschlagLogik::aktualisiereZiel(*this);
-        ausruestungSperre_ = std::max(ausruestungSperre_, 2.0f * DT);
-        const bool abbrechen = neuGedrueckt(e.tasten, tastenVorher_, TASTE_ZIELEN) ||
-                               neuGedrueckt(e.tasten, tastenVorher_, STREAK_TASTEN[static_cast<std::size_t>(platz)]) ||
-                               neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_1) ||
-                               neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_2) ||
-                               neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_3) ||
-                               neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_WECHSEL) ||
-                               neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_MESSER);
+        p_.ausruestungSperre = std::max(p_.ausruestungSperre, 2.0f * DT);
+        const bool abbrechen = neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_ZIELEN) ||
+                               neuGedrueckt(e.tasten, p_.tastenVorher, STREAK_TASTEN[static_cast<std::size_t>(platz)]) ||
+                               neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_1) ||
+                               neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_2) ||
+                               neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_3) ||
+                               neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_WECHSEL) ||
+                               neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_MESSER);
         if (abbrechen) {
             KsLuftschlagLogik::beendeZielen(*this, 0.18f);
             melde(EreignisArt::WaffeZiehen, auge()); // lokal vorhergesagt (der Server-Klang wird gefiltert)
             return;
         }
         // Bestätigen: nur das Zielgerät lokal wegstecken. Fläche und Bereit-Bit kommen vom Server.
-        if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_FEUERN)) {
+        if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_FEUERN)) {
             if (k.napalmZielGueltig && !k.napalmDachBlockiert) {
                 KsLuftschlagLogik::beendeZielen(*this, 0.25f);
             } else {
@@ -613,7 +613,7 @@ void Spiel::ksLuftschlagClientVorhersage(const Eingabe& e) {
     }
     if (s.moerserZielt || KsLuftschlagLogik::beschaeftigt(*this, true)) return;
     const int platz = KsLuftschlagLogik::napalmPlatz(*this);
-    if (platz >= 0 && neuGedrueckt(e.tasten, tastenVorher_, STREAK_TASTEN[static_cast<std::size_t>(platz)])) {
+    if (platz >= 0 && neuGedrueckt(e.tasten, p_.tastenVorher, STREAK_TASTEN[static_cast<std::size_t>(platz)])) {
         KsLuftschlagLogik::zieheZielgeraet(*this, platz);
         melde(EreignisArt::WaffeZiehen, auge());
     }

@@ -102,7 +102,7 @@ struct FeldNeuLogik {
     }
 
     static void beendeSpezialMagazin(Spiel& sp, bool leerMelden) {
-        FeldNeuSpielerIntern& in = sp.feldNeuSpieler_;
+        FeldNeuSpielerIntern& in = sp.p_.feldNeu;
         const bool warAktiv = in.smPlatz >= 0;
         leereSpezialMagazin(in, sp.z_.spieler.feldNeu);
         if (warAktiv && leerMelden) {
@@ -113,7 +113,7 @@ struct FeldNeuLogik {
 
     // Je Takt: Spezialpatronen mit dem Magazin abgleichen (Waffe in der Hand oder weggesteckt).
     static void pflegeSpezialMagazin(Spiel& sp) {
-        FeldNeuSpielerIntern& in = sp.feldNeuSpieler_;
+        FeldNeuSpielerIntern& in = sp.p_.feldNeu;
         SpielerZustand& s = sp.z_.spieler;
         // Laufende [C]-Spezial-Nachlade-Animation überwachen: Bei Abbruch (Waffenwechsel, Messer, Granate, Platte,
         // Unterlauf, Tod/Am-Boden) wird der Versuch ohne Verbrauch der Feld-Ladung zurückgesetzt.
@@ -122,7 +122,7 @@ struct FeldNeuLogik {
                                  !s.ksJuggernaut.anzugAktiv && !sp.z_.waffe.unterlaufAktiv &&
                                  sp.z_.aktiveWaffe == in.smLadePlatz &&
                                  static_cast<int>(sp.waffe_.klasse) == in.smLadeKlasse &&
-                                 sp.z_.waffe.laedtNach && !sp.nachladeUnterlauf_;
+                                 sp.z_.waffe.laedtNach && !sp.p_.nachladeUnterlauf;
             if (!gueltig) brichSpezialNachladenAb(in);
         }
         if (in.smPlatz < 0) {
@@ -144,7 +144,7 @@ struct FeldNeuLogik {
             const WaffenZustand& wz = sp.z_.waffe;
             // Nur echtes reguläres Nachladen der Hauptwaffe beendet Spezialmunition – weder das Nachladen der
             // Unterlauf-Waffe (Prüfer-1, Fehler 4) noch das laufende [C]-Spezial-Nachladen selbst (Ammar, 29.11.2026).
-            const bool hauptwaffeLaedtNach = wz.laedtNach && !sp.nachladeUnterlauf_ && !in.smLaedtSpezial;
+            const bool hauptwaffeLaedtNach = wz.laedtNach && !sp.p_.nachladeUnterlauf && !in.smLaedtSpezial;
             if (hauptwaffeLaedtNach && !in.smNachfuellen) {
                 // Nachladen beginnt: Das Spezial-Magazin kommt heraus. Nur mit weiteren Spezial-Magazinen geht es weiter.
                 if (in.smMagazineRest > 0) {
@@ -274,7 +274,7 @@ struct FeldNeuLogik {
 
         s.feldLadung = 0.0f;
         s.wurfAnteil = 0.75f;
-        sp.ausruestungSperre_ = std::max(sp.ausruestungSperre_, 0.25f);
+        sp.p_.ausruestungSperre = std::max(sp.p_.ausruestungSperre, 0.25f);
         sp.z_.waffe.laedtNach = false;
         sp.z_.waffe.nachladeAnteil = 0.0f;
         sp.melde(EreignisArt::SanitaeterAufgestellt, st.ort);
@@ -287,7 +287,7 @@ struct FeldNeuLogik {
     // Feld-Ladung verbraucht; bei Abbruch (Waffenwechsel, Tod, Platte …) bleibt die Feld-Ladung unberührt.
     static bool starteSpezialNachladen(Spiel& sp, bool client) {
         SpielerZustand& s = sp.z_.spieler;
-        FeldNeuSpielerIntern& in = sp.feldNeuSpieler_;
+        FeldNeuSpielerIntern& in = sp.p_.feldNeu;
         if (!waffeTaugt(sp)) {
             if (!client) {
                 // Nicht mit dieser Waffe: Ladung bleibt voll, kurzer Klick als Rückmeldung (HUD zeigt den Grund).
@@ -304,7 +304,7 @@ struct FeldNeuLogik {
 
         float dauer = w.einzelnNachladen ? std::max(w.nachladezeit * 2.0f, 0.9f) : w.nachladezeit;
         wz.chambernAnteil = 0.0f;
-        sp.nachladenMitPatrone_ = !w.ohneKammer && wz.munition > 0;
+        sp.p_.nachladenMitPatrone = !w.ohneKammer && wz.munition > 0;
         if (!w.einzelnNachladen && wz.munition == 0 && w.nachladenLeer > 0.0f) {
             wz.chambernAnteil = w.nachladenLeer / (dauer + w.nachladenLeer);
             dauer += w.nachladenLeer;
@@ -312,12 +312,12 @@ struct FeldNeuLogik {
         wz.laedtNach = true;
         wz.nachladeAnteil = 0.0f;
         wz.nachladeZeit = 0.0f;
-        sp.nachladeRest_ = sp.nachladeDauer_ = std::max(dauer, 0.02f);
-        sp.nachladeUnterlauf_ = false;
-        sp.schussWunsch_ = 0;
-        sp.pumpUhr_ = -1.0f;
+        sp.p_.nachladeRest = sp.p_.nachladeDauer = std::max(dauer, 0.02f);
+        sp.p_.nachladeUnterlauf = false;
+        sp.p_.schussWunsch = 0;
+        sp.p_.pumpUhr = -1.0f;
         wz.pumpAnteil = 0.0f;
-        sp.wechselZiel_ = -1;
+        sp.p_.wechselZiel = -1;
         s.wechselAnteil = 0.0f;
         s.zielAnteil = 0.0f;
 
@@ -330,7 +330,7 @@ struct FeldNeuLogik {
 
     static void vollendeSpezialMagazin(Spiel& sp) {
         SpielerZustand& s = sp.z_.spieler;
-        FeldNeuSpielerIntern& in = sp.feldNeuSpieler_;
+        FeldNeuSpielerIntern& in = sp.p_.feldNeu;
         if (!in.smLaedtSpezial) return;
         const bool gueltig = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.messerAusgeruestet &&
                              !s.ksJuggernaut.anzugAktiv && !sp.z_.waffe.unterlaufAktiv &&
@@ -342,7 +342,7 @@ struct FeldNeuLogik {
         const WaffenWerte& w = sp.waffe_;
         WaffenZustand& wz = sp.z_.waffe;
         // Volles Gratis-Magazin ohne Reserve-Verbrauch (+1 im Lauf, falls vorher eine Patrone drin war).
-        const int voll = w.magazin + ((!w.ohneKammer && sp.nachladenMitPatrone_) ? 1 : 0);
+        const int voll = w.magazin + ((!w.ohneKammer && sp.p_.nachladenMitPatrone) ? 1 : 0);
         wz.munition = std::max(wz.munition, voll);
         wz.laedtNach = false;
         wz.nachladeAnteil = 0.0f;
@@ -367,13 +367,13 @@ struct FeldNeuLogik {
 
     static void clientVorhersage(Spiel& sp, const Eingabe& e) {
         SpielerZustand& s = sp.z_.spieler;
-        FeldNeuSpielerIntern& in = sp.feldNeuSpieler_;
+        FeldNeuSpielerIntern& in = sp.p_.feldNeu;
         if (in.smLaedtSpezial) {
             const bool gueltig = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.messerAusgeruestet &&
                                  !s.ksJuggernaut.anzugAktiv && !sp.z_.waffe.unterlaufAktiv &&
                                  sp.z_.aktiveWaffe == in.smLadePlatz &&
                                  static_cast<int>(sp.waffe_.klasse) == in.smLadeKlasse &&
-                                 sp.z_.waffe.laedtNach && !sp.nachladeUnterlauf_;
+                                 sp.z_.waffe.laedtNach && !sp.p_.nachladeUnterlauf;
             if (!gueltig) brichSpezialNachladenAb(in);
         }
         if (feldArtVon(s) != FeldAusruestungArt::SpezialMagazin) return;
@@ -381,7 +381,7 @@ struct FeldNeuLogik {
                           s.hebeAufAnteil <= 0.0f && s.granateInHand == 0 && s.messerAnteil <= 0.0f &&
                           s.plattenAnteil <= 0.0f && s.stimAnteil <= 0.0f && !s.ksJuggernaut.anzugAktiv;
         if (!frei || s.feldLadung < 0.999f) return;
-        if (!neuGedrueckt(e.tasten, sp.tastenVorher_, TASTE_FELD_AUSRUESTUNG)) return;
+        if (!neuGedrueckt(e.tasten, sp.p_.tastenVorher, TASTE_FELD_AUSRUESTUNG)) return;
         (void)starteSpezialNachladen(sp, true);
     }
 };
@@ -402,7 +402,7 @@ bool Spiel::feldNeuAktiviere(FeldAusruestungArt art) {
 void Spiel::feldNeuSpielerTakt() {
     SpielerZustand& s = z_.spieler;
     FeldNeuSpieler& f = s.feldNeu;
-    FeldNeuSpielerIntern& in = feldNeuSpieler_;
+    FeldNeuSpielerIntern& in = p_.feldNeu;
 
     // Notfall-Adrenalin: Schutz und Aufsteh-Animation laufen herunter.
     if (s.tot || s.ausgeblutet) {
@@ -457,7 +457,7 @@ void Spiel::feldNeuWeltTakt() {
             // Am Boden / tot läuft feldNeuSpielerTakt im Koop nicht: Spezialmunition hier sicher beenden (die
             // Am-Boden-Pistole bekommt keinen Bonus, nach dem Aufheben ist normale Munition im Magazin).
             if (sl.spieler.amBodenLiegt || sl.spieler.tot || sl.spieler.ausgeblutet) {
-                FeldNeuLogik::leereSpezialMagazin(sl.feldNeu, sl.spieler.feldNeu);
+                FeldNeuLogik::leereSpezialMagazin(sl.intern.feldNeu, sl.spieler.feldNeu);
             }
         }
     } else {
@@ -466,11 +466,11 @@ void Spiel::feldNeuWeltTakt() {
 }
 
 void Spiel::feldNeuKugel(KugelWerte& k) {
-    FeldNeuSpielerIntern& in = feldNeuSpieler_;
+    FeldNeuSpielerIntern& in = p_.feldNeu;
     SpielerZustand& s = z_.spieler;
     if (in.smPlatz < 0 || in.smSchuss <= 0 || in.smNachfuellen) return;
     if (s.messerAusgeruestet || z_.aktiveWaffe != in.smPlatz || static_cast<int>(waffe_.klasse) != in.smKlasse) return;
-    if (waffeVorBoden_ >= 100) return; // Am-Boden-Pistole (BODEN_WAFFE_MARKIERUNG in game_ping.cpp): kein Bonus
+    if (p_.waffeVorBoden >= 100) return; // Am-Boden-Pistole (BODEN_WAFFE_MARKIERUNG in game_ping.cpp): kein Bonus
     const SpezialMagazinWerte& sm = werte_->spezialMagazin;
     k.schaden *= std::max(sm.schadenFaktor, 0.0f);
     k.helmDurchschlag = std::max(k.helmDurchschlag, std::clamp(sm.helmDurchschlag, 0.0f, 1.0f));
@@ -499,8 +499,8 @@ bool Spiel::feldNeuVorDownOderTod() {
     s.feldNeu.adrenalinSchutzRest = std::max(aw.unverwundbar, 0.0f);
     s.feldNeu.aufstehAnteil = aw.aufstehDauer > 0.0f ? 1.0f : 0.0f;
     s.betaebtRest = 0.0f; // Phantom-Betäubung: Das Adrenalin reißt einen heraus
-    ausruestungSperre_ = std::max(ausruestungSperre_, std::max(aw.aufstehDauer, 0.0f));
-    feldNeuSpieler_.adrenalinWarBereit = false;
+    p_.ausruestungSperre = std::max(p_.ausruestungSperre, std::max(aw.aufstehDauer, 0.0f));
+    p_.feldNeu.adrenalinWarBereit = false;
     melde(EreignisArt::AdrenalinAufstehen, s.ort);
     ereignisse_.back().wert = static_cast<int>(std::lround(s.gesundheit));
     return true;
@@ -511,7 +511,7 @@ bool Spiel::feldNeuSchadenAbwehr() const {
 }
 
 bool Spiel::feldNeuLaedtSpezial() const {
-    return feldNeuSpieler_.smLaedtSpezial;
+    return p_.feldNeu.smLaedtSpezial;
 }
 
 void Spiel::feldNeuVollendeSpezialMagazin() {

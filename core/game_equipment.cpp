@@ -69,36 +69,36 @@ void Spiel::bedieneAusruestung(const Eingabe& e) {
     SpielerZustand& s = z_.spieler;
     WaffenZustand& wz = z_.waffe;
     s.wurfAnteil = std::max(s.wurfAnteil - DT / 0.35f, 0.0f);
-    ausruestungSperre_ = std::max(ausruestungSperre_ - DT, 0.0f);
-    doppelGUhr_ = std::max(doppelGUhr_ - DT, 0.0f);
+    p_.ausruestungSperre = std::max(p_.ausruestungSperre - DT, 0.0f);
+    p_.doppelGUhr = std::max(p_.doppelGUhr - DT, 0.0f);
     const bool frei = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert && s.hebeAufAnteil <= 0.0f;
 
     // --- Messer (F = Schnellstich; ausgerüstet: LMB = Hieb-Kombo, RMB = schwerer Stich) ---
     const MesserWerte& m = werte_->messer;
-    if (messerZeit_ >= 0.0f) {
+    if (p_.messerZeit >= 0.0f) {
         if (s.tot || s.amBodenLiegt || s.ausgeblutet) {
-            messerZeit_ = -1.0f;
-            messerZiel_ = -1;
-            messerGetroffen_ = false;
+            p_.messerZeit = -1.0f;
+            p_.messerZiel = -1;
+            p_.messerGetroffen = false;
             s.messerAnteil = 0.0f;
             s.messerStichArt = 0;
-            ausfallTempo_ = {};
+            p_.ausfallTempo = {};
         } else {
             const MesserAngriff angriff = messerAngriff(m, s.messerStichArt);
-            messerZeit_ += DT;
-            s.messerAnteil = std::clamp(messerZeit_ / angriff.dauer, 0.0f, 1.0f);
-            if (!messerGetroffen_ && messerZeit_ >= angriff.trefferNach) {
-                messerGetroffen_ = true;
-                ausfallTempo_ = {};
+            p_.messerZeit += DT;
+            s.messerAnteil = std::clamp(p_.messerZeit / angriff.dauer, 0.0f, 1.0f);
+            if (!p_.messerGetroffen && p_.messerZeit >= angriff.trefferNach) {
+                p_.messerGetroffen = true;
+                p_.ausfallTempo = {};
                 stichPruefen();
             }
-            if (messerZeit_ >= angriff.dauer) {
-                messerZeit_ = -1.0f;
-                messerZiel_ = -1;
+            if (p_.messerZeit >= angriff.dauer) {
+                p_.messerZeit = -1.0f;
+                p_.messerZiel = -1;
                 s.messerAnteil = 0.0f;
                 s.messerStichArt = 0;
-                ausfallTempo_ = {};
-                ausruestungSperre_ = angriff.sperreNach;
+                p_.ausfallTempo = {};
+                p_.ausruestungSperre = angriff.sperreNach;
             }
         }
     } else {
@@ -107,14 +107,14 @@ void Spiel::bedieneAusruestung(const Eingabe& e) {
         s.messerStichArt = 0;
         if (frei && s.granateInHand == 0 && s.stimAnteil <= 0.0f && !s.moerserZielt) {
             int startArt = -1;
-            if (s.messerAusgeruestet && wechselZiel_ < 0) {
-                if ((e.tasten & TASTE_FEUERN) != 0 || neuGedrueckt(e.tasten, tastenVorher_, TASTE_MESSER)) {
-                    messerWechselHand_ = !messerWechselHand_;
-                    startArt = messerWechselHand_ ? 1 : 2;
-                } else if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_ZIELEN)) {
+            if (s.messerAusgeruestet && p_.wechselZiel < 0) {
+                if ((e.tasten & TASTE_FEUERN) != 0 || neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_MESSER)) {
+                    p_.messerWechselHand = !p_.messerWechselHand;
+                    startArt = p_.messerWechselHand ? 1 : 2;
+                } else if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_ZIELEN)) {
                     startArt = 3;
                 }
-            } else if (!s.messerAusgeruestet && neuGedrueckt(e.tasten, tastenVorher_, TASTE_MESSER)) {
+            } else if (!s.messerAusgeruestet && neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_MESSER)) {
                 startArt = 0;
             }
             if (startArt >= 0) {
@@ -123,10 +123,10 @@ void Spiel::bedieneAusruestung(const Eingabe& e) {
                 s.plattenAnteil = 0.0f;
                 wz.laedtNach = false;
                 wz.nachladeAnteil = 0.0f;
-                messerZeit_ = 0.0f;
-                messerGetroffen_ = false;
-                messerZiel_ = -1;
-                ausfallTempo_ = {};
+                p_.messerZeit = 0.0f;
+                p_.messerGetroffen = false;
+                p_.messerZiel = -1;
+                p_.ausfallTempo = {};
                 // Ziel suchen: der nächste lebende Gegner vor dem Spieler, in Reichweite des Ausfallschritts.
                 const Vec3 vorn{std::sin(s.gier), 0.0f, std::cos(s.gier)};
                 float besteEntfernung = angriff.ausfallReichweite + 0.01f;
@@ -139,12 +139,12 @@ void Spiel::bedieneAusruestung(const Eingabe& e) {
                     if (entfernung > 0.2f && skalar(d * (1.0f / entfernung), vorn) < std::cos(gradZuBogen(40.0f))) continue;
                     if (!sichtFrei(auge(), g.figur.pos + Vec3{0.0f, 1.2f, 0.0f})) continue;
                     besteEntfernung = entfernung;
-                    messerZiel_ = static_cast<int>(i);
+                    p_.messerZiel = static_cast<int>(i);
                 }
-                if (messerZiel_ >= 0 && besteEntfernung > angriff.reichweite * 0.7f && angriff.trefferNach > 0.0f) {
-                    const Vec3 d = waagerecht(z_.soldaten[static_cast<std::size_t>(messerZiel_)].figur.pos - s.ort);
+                if (p_.messerZiel >= 0 && besteEntfernung > angriff.reichweite * 0.7f && angriff.trefferNach > 0.0f) {
+                    const Vec3 d = waagerecht(z_.soldaten[static_cast<std::size_t>(p_.messerZiel)].figur.pos - s.ort);
                     const float weg = besteEntfernung - angriff.reichweite * 0.6f;
-                    ausfallTempo_ = normiert(d) * std::min(weg / angriff.trefferNach, 14.0f);
+                    p_.ausfallTempo = normiert(d) * std::min(weg / angriff.trefferNach, 14.0f);
                 }
                 melde(EreignisArt::MesserSchwung, auge());
                 ereignisse_.back().wert = startArt;
@@ -155,7 +155,7 @@ void Spiel::bedieneAusruestung(const Eingabe& e) {
     // --- Panzerplatte einsetzen (Taste E halten setzt nacheinander weitere ein; geht auch im Sprint) ---
     const PanzerWerte& p = werte_->panzer;
     if (s.plattenAnteil > 0.0f) {
-        if (s.tot || s.amBodenLiegt || s.ausgeblutet || s.klettert || messerZeit_ >= 0.0f) {
+        if (s.tot || s.amBodenLiegt || s.ausgeblutet || s.klettert || p_.messerZeit >= 0.0f) {
             s.plattenAnteil = 0.0f;
         } else {
             s.plattenAnteil += DT / std::max(p.einsetzenDauer * perk_.platteFaktor, 0.05f);
@@ -167,8 +167,8 @@ void Spiel::bedieneAusruestung(const Eingabe& e) {
                 melde(EreignisArt::PlatteFertig, s.ort);
             }
         }
-    } else if ((e.tasten & TASTE_PLATTE) && !ePlattenSperre_ && frei && s.ersatzPlatten > 0 &&
-               s.panzerung < s.panzerungMax - 0.01f && messerZeit_ < 0.0f && s.granateInHand == 0) {
+    } else if ((e.tasten & TASTE_PLATTE) && !p_.ePlattenSperre && frei && s.ersatzPlatten > 0 &&
+               s.panzerung < s.panzerungMax - 0.01f && p_.messerZeit < 0.0f && s.granateInHand == 0) {
         s.plattenAnteil = 1.0e-4f;
         wz.laedtNach = false;
         wz.nachladeAnteil = 0.0f;
@@ -176,10 +176,10 @@ void Spiel::bedieneAusruestung(const Eingabe& e) {
     }
 
     // --- C4-Fernzünder (Taste H / TASTE_C4_ZUENDEN, jederzeit wenn eigenes C4 aktiv ist und keine EMP stört) ---
-    if (frei && s.empRest <= 0.0f && s.hatC4Aktiv && messerZeit_ < 0.0f && s.granateInHand == 0 &&
-        s.plattenAnteil <= 0.0f && neuGedrueckt(e.tasten, tastenVorher_, TASTE_C4_ZUENDEN)) {
-        doppelGUhr_ = 0.0f;
-        ausruestungSperre_ = 0.25f;
+    if (frei && s.empRest <= 0.0f && s.hatC4Aktiv && p_.messerZeit < 0.0f && s.granateInHand == 0 &&
+        s.plattenAnteil <= 0.0f && neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_C4_ZUENDEN)) {
+        p_.doppelGUhr = 0.0f;
+        p_.ausruestungSperre = 0.25f;
         zuendeAlleC4(aktiverSpieler_);
         return;
     }
@@ -203,11 +203,11 @@ void Spiel::bedieneAusruestung(const Eingabe& e) {
             s.granateInHand = 0;
             s.granateKochen = 0.0f;
         }
-    } else if (frei && messerZeit_ < 0.0f && s.plattenAnteil <= 0.0f && s.stimAnteil <= 0.0f) {
+    } else if (frei && p_.messerZeit < 0.0f && s.plattenAnteil <= 0.0f && s.stimAnteil <= 0.0f) {
         int art = 0;
         const ToedlichArt toedlich =
             static_cast<ToedlichArt>(std::clamp(static_cast<int>(s.toedlichArt), 0, TOEDLICH_ANZAHL - 1));
-        if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_GRANATE)) {
+        if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_GRANATE)) {
             if (toedlich == ToedlichArt::Splitter) {
                 if (s.splitterGranaten > 0) {
                     art = GRANATE_SPLITTER;
@@ -221,18 +221,18 @@ void Spiel::bedieneAusruestung(const Eingabe& e) {
                     werfeGranate(GRANATE_MOLOTOV, 0.0f);
                 }
             } else if (toedlich == ToedlichArt::C4) {
-                if (s.empRest <= 0.0f && s.hatC4Aktiv && (s.splitterGranaten <= 0 || doppelGUhr_ > 0.0f)) {
-                    doppelGUhr_ = 0.0f;
-                    ausruestungSperre_ = 0.25f;
+                if (s.empRest <= 0.0f && s.hatC4Aktiv && (s.splitterGranaten <= 0 || p_.doppelGUhr > 0.0f)) {
+                    p_.doppelGUhr = 0.0f;
+                    p_.ausruestungSperre = 0.25f;
                     zuendeAlleC4(aktiverSpieler_);
                 } else if (s.splitterGranaten > 0) {
                     --s.splitterGranaten;
-                    doppelGUhr_ = 0.35f;
+                    p_.doppelGUhr = 0.35f;
                     wz.laedtNach = false;
                     wz.nachladeAnteil = 0.0f;
                     werfeGranate(GRANATE_C4, 0.0f);
                 } else if (s.empRest <= 0.0f && s.hatC4Aktiv) {
-                    doppelGUhr_ = 0.0f;
+                    p_.doppelGUhr = 0.0f;
                     zuendeAlleC4(aktiverSpieler_);
                 }
             } else if (toedlich == ToedlichArt::Claymore) {
@@ -280,13 +280,13 @@ void Spiel::bedieneAusruestung(const Eingabe& e) {
 
                     --s.splitterGranaten;
                     s.wurfAnteil = 0.8f;
-                    ausruestungSperre_ = 0.30f;
+                    p_.ausruestungSperre = 0.30f;
                     wz.laedtNach = false;
                     wz.nachladeAnteil = 0.0f;
                     melde(EreignisArt::ClaymorePlatz, cm.ort);
                 }
             }
-        } else if (s.taktischArt != GRANATE_STIM && neuGedrueckt(e.tasten, tastenVorher_, TASTE_TAKTISCH) &&
+        } else if (s.taktischArt != GRANATE_STIM && neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_TAKTISCH) &&
                    s.taktischeGranaten > 0) {
             art = s.taktischArt;
             --s.taktischeGranaten;
@@ -319,7 +319,7 @@ void Spiel::werfeGranate(int art, float gekocht) {
     g.besitzer = static_cast<std::int8_t>(aktiverSpieler_);
     z_.granaten.push_back(g);
     z_.spieler.wurfAnteil = 1.0f;
-    ausruestungSperre_ = 0.35f;
+    p_.ausruestungSperre = 0.35f;
     melde(EreignisArt::GranateWurf, auge());
 }
 

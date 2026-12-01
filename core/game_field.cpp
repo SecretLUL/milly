@@ -61,10 +61,10 @@ void Spiel::bedieneFeldAusruestung(const Eingabe& e) {
     }
 
     const bool frei = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert && s.empRest <= 0.0f &&
-                      s.hebeAufAnteil <= 0.0f && s.granateInHand == 0 && messerZeit_ < 0.0f && s.plattenAnteil <= 0.0f &&
+                      s.hebeAufAnteil <= 0.0f && s.granateInHand == 0 && p_.messerZeit < 0.0f && s.plattenAnteil <= 0.0f &&
                       s.stimAnteil <= 0.0f;
     if (!frei || s.feldLadung < 0.999f) return;
-    if (!neuGedrueckt(e.tasten, tastenVorher_, TASTE_FELD_AUSRUESTUNG)) return;
+    if (!neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_FELD_AUSRUESTUNG)) return;
 
     if (s.moerserZielt) {
         s.moerserZielt = false;
@@ -126,7 +126,7 @@ void Spiel::bedieneFeldAusruestung(const Eingabe& e) {
 
     s.feldLadung = 0.0f;
     s.wurfAnteil = 0.75f;
-    ausruestungSperre_ = 0.25f;
+    p_.ausruestungSperre = 0.25f;
     z_.waffe.laedtNach = false;
     z_.waffe.nachladeAnteil = 0.0f;
 
@@ -154,16 +154,16 @@ void Spiel::bedieneStim(const Eingabe& e) {
 
     if (s.taktischArt != GRANATE_STIM) return;
     const bool frei = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert &&
-                      s.hebeAufAnteil <= 0.0f && s.granateInHand == 0 && messerZeit_ < 0.0f && s.plattenAnteil <= 0.0f &&
+                      s.hebeAufAnteil <= 0.0f && s.granateInHand == 0 && p_.messerZeit < 0.0f && s.plattenAnteil <= 0.0f &&
                       s.stimAnteil <= 0.0f;
     if (!frei || s.taktischeGranaten <= 0) return;
-    if (!neuGedrueckt(e.tasten, tastenVorher_, TASTE_TAKTISCH)) return;
+    if (!neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_TAKTISCH)) return;
 
     --s.taktischeGranaten;
     s.gesundheit = std::min(s.gesundheit + sw.heilung, s.gesundheitMax);
     s.stimRest = sw.speedDauer;
     s.stimAnteil = 1.0f;
-    ausruestungSperre_ = std::min(sw.anwendungDauer, 0.45f);
+    p_.ausruestungSperre = std::min(sw.anwendungDauer, 0.45f);
     z_.waffe.laedtNach = false;
     z_.waffe.nachladeAnteil = 0.0f;
     melde(EreignisArt::StimNutzen, auge());
@@ -222,7 +222,7 @@ void Spiel::aktualisiereInteraktionHinweis() {
 
 bool Spiel::versucheInteraktionE(const Eingabe& e) {
     SpielerZustand& s = z_.spieler;
-    if (!neuGedrueckt(e.tasten, tastenVorher_, TASTE_PLATTE)) return false;
+    if (!neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_PLATTE)) return false;
     if (s.tot || s.amBodenLiegt || s.ausgeblutet || s.klettert || s.hebeAufAnteil > 0.0f || s.kannAufheben ||
         s.interaktionArt == 3) {
         return false;
@@ -272,7 +272,7 @@ bool Spiel::versucheInteraktionE(const Eingabe& e) {
     }
     s.kannInteragieren = false;
     s.interaktionArt = 0;
-    ePlattenSperre_ = true;
+    p_.ePlattenSperre = true;
     return true;
 }
 

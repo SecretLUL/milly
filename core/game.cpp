@@ -62,7 +62,7 @@ Spiel::Spiel(Karte karte, std::shared_ptr<const Werte> werte, std::uint64_t saat
     z_.spieler.augenhoehe = s.augenhoeheStehend;
     z_.spieler.gesundheit = z_.spieler.gesundheitMax = s.gesundheitMax;
     fuelleWaffe();
-    gierVorher_ = z_.spieler.gier;
+    p_.gierVorher = z_.spieler.gier;
 
     // Im Schießstand stehen Puppen, sonst laufen Soldaten ihre Wege ab.
     const int anzahl = !karte_.puppen.empty() ? static_cast<int>(karte_.puppen.size())
@@ -78,8 +78,8 @@ Spiel::Spiel(Karte karte, std::shared_ptr<const Werte> werte, std::uint64_t saat
 // führt, eine Granate in der Hand hat oder eine Platte einsetzt.
 bool Spiel::handlungsfaehig() const {
     const SpielerZustand& s = z_.spieler;
-    return !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert && messerZeit_ < 0.0f && s.granateInHand == 0 &&
-           s.plattenAnteil <= 0.0f && s.hebeAufAnteil <= 0.0f && ausruestungSperre_ <= 0.0f && wechselZiel_ < 0 &&
+    return !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert && p_.messerZeit < 0.0f && s.granateInHand == 0 &&
+           s.plattenAnteil <= 0.0f && s.hebeAufAnteil <= 0.0f && p_.ausruestungSperre <= 0.0f && p_.wechselZiel < 0 &&
            !s.moerserZielt && s.betaebtRest <= 0.0f;
 }
 
@@ -180,7 +180,7 @@ void Spiel::versetzeSpieler(Vec3 ort, float gier) {
     z_.spieler.bewegt = {};
     z_.spieler.klettert = false;
     z_.spieler.rutscht = false;
-    gierVorher_ = gier;
+    p_.gierVorher = gier;
 }
 
 void Spiel::setzeHardcore(bool an) {
@@ -223,21 +223,21 @@ void Spiel::schritt(const Eingabe& eingabe) {
     bewegeSpieler(eingabe);
     bedieneWellenRisiko(eingabe, 0);
     aktualisiereInteraktionHinweis();
-    if ((eingabe.tasten & TASTE_PLATTE) == 0) ePlattenSperre_ = false;
+    if ((eingabe.tasten & TASTE_PLATTE) == 0) p_.ePlattenSperre = false;
     Eingabe eAusr = eingabe;
     Eingabe eEvents = eingabe;
     if (z_.spieler.interaktionArt == 3) {
         eAusr.tasten &= ~TASTE_PLATTE;
-        if ((eingabe.tasten & TASTE_PLATTE) != 0) ePlattenSperre_ = true;
+        if ((eingabe.tasten & TASTE_PLATTE) != 0) p_.ePlattenSperre = true;
     } else if (versucheInteraktionE(eingabe)) {
         eAusr.tasten &= ~TASTE_PLATTE;
         eEvents.tasten &= ~TASTE_PLATTE;
-        ePlattenSperre_ = true;
-    } else if (z_.spieler.interaktionArt == 4 && neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_PLATTE)) {
+        p_.ePlattenSperre = true;
+    } else if (z_.spieler.interaktionArt == 4 && neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_PLATTE)) {
         eAusr.tasten &= ~TASTE_PLATTE;
-        ePlattenSperre_ = true;
+        p_.ePlattenSperre = true;
     }
-    if (ePlattenSperre_) eAusr.tasten &= ~TASTE_PLATTE;
+    if (p_.ePlattenSperre) eAusr.tasten &= ~TASTE_PLATTE;
     bedieneAusruestung(eAusr);
     bedieneFeldAusruestung(eingabe);
     feldNeuSpielerTakt();       // Grundgerüst 29.11.2026, Gruppe „feld“
@@ -251,7 +251,7 @@ void Spiel::schritt(const Eingabe& eingabe) {
         bedieneWaffe(eingabe);
     }
     bedieneInspektion(eingabe);
-    tastenVorher_ = eingabe.tasten;
+    p_.tastenVorher = eingabe.tasten;
     bewegeGranaten();
     bewegeFeuerfelder();
     bewegeWeltObjekte();
@@ -306,8 +306,8 @@ void Spiel::schritt(const Eingabe& eingabe) {
         }
     }
 
-    gierVorher_ = z_.spieler.gier;
-    neigungVorher_ = z_.spieler.neigung;
+    p_.gierVorher = z_.spieler.gier;
+    p_.neigungVorher = z_.spieler.neigung;
 }
 
 // ---------------------------------------------------------------------------
@@ -330,7 +330,7 @@ void Spiel::bewegeSpieler(const Eingabe& e) {
     }
 
     if (s.tot || s.ausgeblutet) {
-        sprintet_ = false;
+        p_.sprintet = false;
         s.moerserZielt = false;
         s.moerserZielGueltig = false;
         s.moerserDachBlockiert = false;
@@ -346,7 +346,7 @@ void Spiel::bewegeSpieler(const Eingabe& e) {
 
     // Koop: liegt am Boden — langsames Kriechen, kein Sprint/Sprung/Klettern/Regeneration.
     if (s.amBodenLiegt) {
-        sprintet_ = false;
+        p_.sprintet = false;
         s.rutscht = false;
         s.klettert = false;
         s.moerserZielt = false;
@@ -377,49 +377,49 @@ void Spiel::bewegeSpieler(const Eingabe& e) {
     s.aufhebSchutzRest = std::max(s.aufhebSchutzRest - DT, 0.0f);
     s.betaebtRest = std::max(s.betaebtRest - DT, 0.0f);
     s.empRest = std::max(s.empRest - DT, 0.0f);
-    empSchockRest_ = std::max(empSchockRest_ - DT, 0.0f);
+    p_.empSchockRest = std::max(p_.empSchockRest - DT, 0.0f);
 
     // Gesundheit regeneriert sich, wenn man eine Weile nicht getroffen wurde
     // (außer bei aktivem Wellenrisiko „Ohne Regeneration“ oder im Hardcore-Modus).
-    ohneTreffer_ += DT;
+    p_.ohneTreffer += DT;
     const bool regenGesperrt =
         (karte_.wellen && z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::OhneRegeneration) ||
         (z_.wellen.hardcore && werte_->hardcore.regenerationAus);
-    if (!regenGesperrt && ohneTreffer_ >= w.regenerationVerzoegerung * perk_.regenerationFaktor &&
+    if (!regenGesperrt && p_.ohneTreffer >= w.regenerationVerzoegerung * perk_.regenerationFaktor &&
         s.gesundheit < s.gesundheitMax) {
         s.gesundheit = std::min(s.gesundheit + w.regenerationProSekunde * DT, s.gesundheitMax);
     }
 
-    const bool sprungNeu = neuGedrueckt(e.tasten, tastenVorher_, TASTE_SPRINGEN);
-    const bool duckNeu = neuGedrueckt(e.tasten, tastenVorher_, TASTE_DUCKEN);
-    sprungPuffer_ = sprungNeu ? SPRUNG_PUFFER : std::max(sprungPuffer_ - DT, 0.0f);
-    rutschPause_ = std::max(rutschPause_ - DT, 0.0f);
-    kletterSperre_ = std::max(kletterSperre_ - DT, 0.0f);
+    const bool sprungNeu = neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_SPRINGEN);
+    const bool duckNeu = neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_DUCKEN);
+    p_.sprungPuffer = sprungNeu ? SPRUNG_PUFFER : std::max(p_.sprungPuffer - DT, 0.0f);
+    p_.rutschPause = std::max(p_.rutschPause - DT, 0.0f);
+    p_.kletterSperre = std::max(p_.kletterSperre - DT, 0.0f);
 
     // --- Klettern läuft gerade: erst hoch, dann nach vorn -------------------
     if (s.klettert) {
-        sprintet_ = false;
-        kletterZeit_ += DT;
-        const float t = std::min(kletterZeit_ / kletterDauer_, 1.0f);
+        p_.sprintet = false;
+        p_.kletterZeit += DT;
+        const float t = std::min(p_.kletterZeit / p_.kletterDauer, 1.0f);
         s.kletterAnteil = t;
         const float hoch = sanft(t / 0.7f);
         const float weit = sanft((t - 0.3f) / 0.7f);
-        const Vec3 ort{mische(kletterVon_.x, kletterNach_.x, weit), mische(kletterVon_.y, kletterNach_.y, hoch),
-                       mische(kletterVon_.z, kletterNach_.z, weit)};
+        const Vec3 ort{mische(p_.kletterVon.x, p_.kletterNach.x, weit), mische(p_.kletterVon.y, p_.kletterNach.y, hoch),
+                       mische(p_.kletterVon.z, p_.kletterNach.z, weit)};
         physik_.versetzeFigur(ort);
         s.bewegt = (ort - s.ort) * (1.0f / DT);
         s.ort = ort;
         s.tempo = {};
         s.amBoden = false;
-        s.duckAnteil = naehere(s.duckAnteil, kletterGeduckt_ ? 1.0f : 0.0f, DT / w.duckDauer);
+        s.duckAnteil = naehere(s.duckAnteil, p_.kletterGeduckt ? 1.0f : 0.0f, DT / w.duckDauer);
         s.augenhoehe = mische(w.augenhoeheStehend, w.augenhoeheGeduckt, sanft(s.duckAnteil));
         if (t >= 1.0f) {
             s.klettert = false;
             s.kletterAnteil = 0.0f;
             s.amBoden = true;
-            luftZeit_ = 0.0f;
-            kletterSperre_ = 0.25f;
-            seitKlettern_ = 0.0f;
+            p_.luftZeit = 0.0f;
+            p_.kletterSperre = 0.25f;
+            p_.seitKlettern = 0.0f;
             s.tempo = Vec3{std::sin(s.gier), 0.0f, std::cos(s.gier)} * 2.0f; // kleiner Schwung nach vorn
         }
         return;
@@ -441,32 +441,32 @@ void Spiel::bewegeSpieler(const Eingabe& e) {
     const float tempoFlach = laenge(waagerecht(s.bewegt)); // so schnell ist man wirklich
 
     const bool betaebt = s.betaebtRest > 0.0f;
-    const bool empSchock = empSchockRest_ > 0.0f;
+    const bool empSchock = p_.empSchockRest > 0.0f;
     const bool willDucken = (e.tasten & TASTE_DUCKEN) != 0 && !betaebt;
     // Sprinten geht nur vorwärts und nicht beim Zielen, Feuern, Betäubung, EMP-Schock oder kurzem Sprint-Schuss-Puffer.
     const bool willSprinten = (e.tasten & TASTE_SPRINTEN) && vor > 0.0f && !willDucken && !betaebt && !empSchock &&
-                              !(e.tasten & (TASTE_FEUERN | TASTE_ZIELEN)) && sprintSchussPuffer_ <= 0.0f;
+                              !(e.tasten & (TASTE_FEUERN | TASTE_ZIELEN)) && p_.sprintSchussPuffer <= 0.0f;
 
     // --- Rutschen: Ducken aus dem Sprint heraus -----------------------------
     const float rutschFaktor =
         s.messerAusgeruestet ? werte_->messer.ausgeruestetRutschFaktor : waffe_.rutschTempoFaktor;
     if (empSchock && s.rutscht) s.rutscht = false;
-    if (duckNeu && s.amBoden && !s.rutscht && !empSchock && rutschPause_ <= 0.0f && sprintet_ &&
+    if (duckNeu && s.amBoden && !s.rutscht && !empSchock && p_.rutschPause <= 0.0f && p_.sprintet &&
         tempoFlach >= w.rutschMindestTempo) {
         s.rutscht = true;
-        rutschRichtung_ = normiert(flach);
-        flach = rutschRichtung_ * std::max(tempoFlach, w.rutschStartTempo * rutschFaktor);
+        p_.rutschRichtung = normiert(flach);
+        flach = p_.rutschRichtung * std::max(tempoFlach, w.rutschStartTempo * rutschFaktor);
         melde(EreignisArt::RutschenStart, s.ort);
     }
     if (s.rutscht) {
         const float rutschReibung = w.rutschReibung / std::max(rutschFaktor, 0.5f);
         const float tempo = std::max(laenge(flach) - rutschReibung * DT, 0.0f);
-        if (willLaufen) rutschRichtung_ = normiert(rutschRichtung_ + wunsch * (1.5f * DT)); // leichtes Lenken
-        flach = rutschRichtung_ * tempo;
+        if (willLaufen) p_.rutschRichtung = normiert(p_.rutschRichtung + wunsch * (1.5f * DT)); // leichtes Lenken
+        flach = p_.rutschRichtung * tempo;
         // Ende: Taste los, zu langsam, in der Luft oder vor einem Hindernis hängen geblieben.
-        if (!willDucken || tempo < w.rutschEndeTempo || luftZeit_ > 0.25f || tempoFlach < 0.5f * w.rutschEndeTempo) {
+        if (!willDucken || tempo < w.rutschEndeTempo || p_.luftZeit > 0.25f || tempoFlach < 0.5f * w.rutschEndeTempo) {
             s.rutscht = false;
-            rutschPause_ = w.rutschAbklingzeit;
+            p_.rutschPause = w.rutschAbklingzeit;
         }
     }
 
@@ -507,29 +507,29 @@ void Spiel::bewegeSpieler(const Eingabe& e) {
             flach = naehere(flach, wunschTempo, w.luftSteuerung * DT);
         }
     }
-    sprintet_ = willSprinten && !geduckt && !s.rutscht && tempoFlach > 0.5f * w.laufTempo;
+    p_.sprintet = willSprinten && !geduckt && !s.rutscht && tempoFlach > 0.5f * w.laufTempo;
 
     // --- Ausfallschritt beim Messer: zieht den Spieler die letzten Meter heran ---
-    if (messerZeit_ >= 0.0f && laenge(ausfallTempo_) > 0.01f && s.amBoden) flach = ausfallTempo_;
+    if (p_.messerZeit >= 0.0f && laenge(p_.ausfallTempo) > 0.01f && s.amBoden) flach = p_.ausfallTempo;
 
     // --- Klettern: Sprungtaste halten und auf eine Kante zulaufen ------------
-    if (!betaebt && (e.tasten & TASTE_SPRINGEN) && vor > 0.0f && !s.rutscht && kletterSperre_ <= 0.0f && versucheKlettern(e)) {
-        sprintet_ = false;
+    if (!betaebt && (e.tasten & TASTE_SPRINGEN) && vor > 0.0f && !s.rutscht && p_.kletterSperre <= 0.0f && versucheKlettern(e)) {
+        p_.sprintet = false;
         return;
     }
 
     // --- Springen -----------------------------------------------------------
     bool gesprungen = false;
-    if (!betaebt && sprungPuffer_ > 0.0f && (s.amBoden || luftZeit_ < KANTEN_GNADE) && vy <= 0.01f) {
+    if (!betaebt && p_.sprungPuffer > 0.0f && (s.amBoden || p_.luftZeit < KANTEN_GNADE) && vy <= 0.01f) {
         const bool darf = !geduckt || s.rutscht || physik_.setzeGeduckt(false);
         if (darf) {
             vy = std::sqrt(2.0f * w.schwerkraft * w.sprungHoehe);
-            sprungPuffer_ = 0.0f;
-            luftZeit_ = KANTEN_GNADE;
+            p_.sprungPuffer = 0.0f;
+            p_.luftZeit = KANTEN_GNADE;
             gesprungen = true;
             if (s.rutscht) {
                 s.rutscht = false;
-                rutschPause_ = w.rutschAbklingzeit;
+                p_.rutschPause = w.rutschAbklingzeit;
             }
             melde(EreignisArt::Sprung, s.ort);
         }
@@ -547,7 +547,7 @@ void Spiel::bewegeSpieler(const Eingabe& e) {
     if (boden) {
         s.tempo = {flach.x, 0.0f, flach.z};
         s.bewegt.y = 0.0f; // Stufen und Schrägen zählen nicht als Springen
-        luftZeit_ = 0.0f;
+        p_.luftZeit = 0.0f;
         if (!warAmBoden && fallTempo > 2.0f) {
             melde(EreignisArt::Landung, s.ort, std::min(fallTempo / 12.0f, 1.0f));
             z_.ansicht.landung = std::min(z_.ansicht.landung + fallTempo / 14.0f, 1.2f);
@@ -556,7 +556,7 @@ void Spiel::bewegeSpieler(const Eingabe& e) {
         // Mit dem Kopf an die Decke gestoßen: Der Sprung ist vorbei.
         if (vy > 0.0f && bewegung.tempo.y < 0.5f * vy) vy = std::max(bewegung.tempo.y, 0.0f);
         s.tempo = {flach.x, vy, flach.z};
-        luftZeit_ += DT;
+        p_.luftZeit += DT;
     }
     s.amBoden = boden;
 
@@ -565,10 +565,10 @@ void Spiel::bewegeSpieler(const Eingabe& e) {
     if (boden && !s.rutscht) {
         const float tempo = laenge(waagerecht(s.bewegt));
         if (tempo > 1.0f) {
-            schrittStrecke_ += tempo * DT;
-            const float weite = sprintet_ ? 2.3f : (geduckt ? 1.5f : 1.9f);
-            if (schrittStrecke_ >= weite) {
-                schrittStrecke_ -= weite;
+            p_.schrittStrecke += tempo * DT;
+            const float weite = p_.sprintet ? 2.3f : (geduckt ? 1.5f : 1.9f);
+            if (p_.schrittStrecke >= weite) {
+                p_.schrittStrecke -= weite;
                 // Auf Laufstegen und Containern klingen Schritte nach Metall.
                 bool metall = false;
                 if (karte_.wellen) {
@@ -586,7 +586,7 @@ void Spiel::bewegeSpieler(const Eingabe& e) {
                 const WahrnehmungWerte& wa = werte_->wahrnehmung;
                 geraeusch(s.ort,
                           perk_.schrittHoerFaktor *
-                              (sprintet_ ? wa.hoerweiteSprint : (geduckt ? wa.hoerweiteGeduckt : wa.hoerweiteGehen)),
+                              (p_.sprintet ? wa.hoerweiteSprint : (geduckt ? wa.hoerweiteGeduckt : wa.hoerweiteGehen)),
                           false);
             }
         }
@@ -629,13 +629,13 @@ bool Spiel::versucheKlettern(const Eingabe& e) {
 
         s.klettert = true;
         s.rutscht = false;
-        kletterVon_ = s.ort;
-        kletterNach_ = ziel;
-        kletterZeit_ = 0.0f;
-        kletterDauer_ = w.kletterDauer * (0.55f + 0.45f * hoehe);
-        kletterGeduckt_ = geduckt;
+        p_.kletterVon = s.ort;
+        p_.kletterNach = ziel;
+        p_.kletterZeit = 0.0f;
+        p_.kletterDauer = w.kletterDauer * (0.55f + 0.45f * hoehe);
+        p_.kletterGeduckt = geduckt;
         physik_.setzeGeduckt(geduckt);
-        sprungPuffer_ = 0.0f;
+        p_.sprungPuffer = 0.0f;
         melde(EreignisArt::Klettern, s.ort);
         return true;
     }
@@ -655,8 +655,8 @@ void Spiel::schadeSpieler(float schaden, Vec3 vonOrt) {
         schaden *= std::clamp(werte_->koop.aufhebSchutzFaktor, 0.0f, 1.0f);
         if (schaden <= 0.0f) return;
     }
-    ohneTreffer_ = 0.0f;
-    welleSchadenGenommen_ = true;
+    p_.ohneTreffer = 0.0f;
+    p_.welleSchadenGenommen = true;
     // Die Panzerung fängt zuerst ab (M3). Zerbricht dabei eine Platte, hört man es.
     if (s.panzerung > 0.0f) {
         const float pzFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerPanzerFaktor : 1.0f;
@@ -691,13 +691,13 @@ void Spiel::schadeSpieler(float schaden, Vec3 vonOrt) {
         s.granateInHand = 0;
         s.granateKochen = 0.0f;
         // Struktureller Schutz gegen eingefrorene Messer-/Stim-/Inspektionszustände beim Zu-Boden-Gehen oder Tod.
-        messerZeit_ = -1.0f;
-        messerZiel_ = -1;
-        messerGetroffen_ = false;
+        p_.messerZeit = -1.0f;
+        p_.messerZiel = -1;
+        p_.messerGetroffen = false;
         s.messerAnteil = 0.0f;
         s.messerAusgeruestet = false;
         s.messerStichArt = 0;
-        ausfallTempo_ = {};
+        p_.ausfallTempo = {};
         s.stimAnteil = 0.0f;
         s.stimRest = 0.0f;
         s.moerserZielt = false;
@@ -707,19 +707,19 @@ void Spiel::schadeSpieler(float schaden, Vec3 vonOrt) {
         s.inspektionZurueck = 0.0f;
         s.betaebtRest = 0.0f;
         s.empRest = 0.0f;
-        empSchockRest_ = 0.0f;
+        p_.empSchockRest = 0.0f;
         s.sentryZielAktiv = false;
-        ePlattenSperre_ = false;
-        sprintSchussPuffer_ = 0.0f;
-        atemWunsch_ = false;
+        p_.ePlattenSperre = false;
+        p_.sprintSchussPuffer = 0.0f;
+        p_.atemWunsch = false;
         // Koop mit mindestens 2 Spielern: Spieler geht zu Boden und kann aufgehoben werden.
         if (koopAktiv_ && anzahlKoopSpieler() >= 2) {
             s.amBodenLiegt = true;
             s.ausblutRest = KOOP_AUSBLUT_DAUER;
             s.aufhebeFortschritt = 0.0f;
             z_.anzeige.serie = 0;
-            seitKill_ = 1000.0f;
-            kopfSerie_ = 0;
+            p_.seitKill = 1000.0f;
+            p_.kopfSerie = 0;
             melde(EreignisArt::SpielerAmBoden, s.ort);
             return;
         }
@@ -750,28 +750,28 @@ void Spiel::starteNeu() {
     z_.granaten.clear();
     entferneAlleSentries();
     resetVexZustand();
-    rueckZielGier_ = rueckZielNeigung_ = 0.0f;
-    luftZeit_ = sprungPuffer_ = rutschPause_ = kletterSperre_ = 0.0f;
-    ohneTreffer_ = 0.0f;
-    welleSchadenGenommen_ = true;
-    messerZeit_ = -1.0f;
-    messerZiel_ = -1;
-    messerGetroffen_ = false;
-    ausfallTempo_ = {};
-    ePlattenSperre_ = false;
-    sprintSchussPuffer_ = 0.0f;
-    atemWunsch_ = false;
-    messerWechselHand_ = false;
-    leihwaffeAktiv_ = false;
-    hatLeihZielBau_ = false;
-    leihwaffeLeerUhr_ = 0.0f;
-    leihwaffeWelle_ = 0;
+    p_.rueckZielGier = p_.rueckZielNeigung = 0.0f;
+    p_.luftZeit = p_.sprungPuffer = p_.rutschPause = p_.kletterSperre = 0.0f;
+    p_.ohneTreffer = 0.0f;
+    p_.welleSchadenGenommen = true;
+    p_.messerZeit = -1.0f;
+    p_.messerZiel = -1;
+    p_.messerGetroffen = false;
+    p_.ausfallTempo = {};
+    p_.ePlattenSperre = false;
+    p_.sprintSchussPuffer = 0.0f;
+    p_.atemWunsch = false;
+    p_.messerWechselHand = false;
+    p_.leihwaffeAktiv = false;
+    p_.hatLeihZielBau = false;
+    p_.leihwaffeLeerUhr = 0.0f;
+    p_.leihwaffeWelle = 0;
     z_.anzeige.schaden.clear();
     z_.anzeige.schadenBlitz = 0.0f;
     // Nach dem Tod beginnen Serie und Kopfjäger-Zählung von vorn (M5a).
     z_.anzeige.serie = 0;
-    seitKill_ = 1000.0f;
-    kopfSerie_ = 0;
+    p_.seitKill = 1000.0f;
+    p_.kopfSerie = 0;
     for (SoldatIntern& soldat : soldaten_) soldat.kampf = false;
     melde(EreignisArt::Neustart, s.ort);
 }
@@ -805,7 +805,7 @@ void Spiel::bedieneInspektion(const Eingabe& e) {
             s.inspektion += DT;
             if (s.inspektion >= INSPEKTION_DAUER) s.inspektion = 0.0f;
         }
-    } else if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_INSPIZIEREN) && !beschaeftigt && !(e.tasten & ABBRECHEN)) {
+    } else if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_INSPIZIEREN) && !beschaeftigt && !(e.tasten & ABBRECHEN)) {
         s.inspektion = DT;
     }
 }
@@ -867,24 +867,24 @@ void Spiel::fuelleWaffe() {
     z_.waffe.muendungsfeuer = alt.muendungsfeuer;
     z_.waffe.laserEnde = alt.laserEnde;
     syncWaffenZustand();
-    schussUhr_ = nachladeRest_ = 0.0f;
-    schussImFeuerstoss_ = 0;
-    schussWunsch_ = 0;
-    nachladeZaehler_ = 0;
-    nachladeZaehlerPlatz_.fill(0);
-    unterlaufUhr_ = 0.0f;
-    wechselZiel_ = -1;
-    wechselZeit_ = 0.0f;
+    p_.schussUhr = p_.nachladeRest = 0.0f;
+    p_.schussImFeuerstoss = 0;
+    p_.schussWunsch = 0;
+    p_.nachladeZaehler = 0;
+    p_.nachladeZaehlerPlatz.fill(0);
+    p_.unterlaufUhr = 0.0f;
+    p_.wechselZiel = -1;
+    p_.wechselZeit = 0.0f;
     z_.spieler.wechselAnteil = 0.0f;
     z_.spieler.messerAusgeruestet = false;
     z_.spieler.messerStichArt = 0;
     z_.spieler.moerserZielt = false;
     z_.spieler.moerserZielGueltig = false;
     z_.spieler.moerserDachBlockiert = false;
-    patronenGeladen_ = 0;
-    pumpUhr_ = -1.0f;
-    sprintSchussPuffer_ = 0.0f;
-    atemWunsch_ = false;
+    p_.patronenGeladen = 0;
+    p_.pumpUhr = -1.0f;
+    p_.sprintSchussPuffer = 0.0f;
+    p_.atemWunsch = false;
 }
 
 void Spiel::setzeBau(const Bau& bau) {
@@ -898,10 +898,10 @@ void Spiel::setzeLoadout(const Loadout& loadout) {
     loadout_ = loadout;
     bereinige(loadout_, *werte_);
     z_.aktiveWaffe = 0;
-    leihwaffeAktiv_ = false;
-    hatLeihZielBau_ = false;
-    leihwaffeLeerUhr_ = 0.0f;
-    leihwaffeWelle_ = 0;
+    p_.leihwaffeAktiv = false;
+    p_.hatLeihZielBau = false;
+    p_.leihwaffeLeerUhr = 0.0f;
+    p_.leihwaffeWelle = 0;
     z_.spieler.hatLeihwaffe = false;
     z_.spieler.leihwaffePlatz = 255;
     z_.spieler.leihwaffeSaat = 0;
@@ -925,58 +925,58 @@ void Spiel::setzeLoadout(const Loadout& loadout) {
 void Spiel::wechsleWaffe(const Eingabe& e) {
     SpielerZustand& s = z_.spieler;
     // Neuer Wechsel? (Nicht beim Klettern, mit Messer, Granate in der Hand oder beim Plattenwechsel.)
-    if (wechselZiel_ < 0) {
+    if (p_.wechselZiel < 0) {
         s.wechselAnteil = 0.0f;
         const int anzahl = std::clamp(z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
         const int aktiv = std::clamp(z_.aktiveWaffe, 0, anzahl - 1);
         const int aktuell = s.messerAusgeruestet ? WECHSEL_ZIEL_MESSER : aktiv;
         int wunsch = -1;
-        if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_WECHSEL)) {
+        if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_WECHSEL)) {
             if (s.messerAusgeruestet) wunsch = 0;
             else if (aktiv + 1 < anzahl) wunsch = aktiv + 1;
             else wunsch = WECHSEL_ZIEL_MESSER;
         }
-        if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_1)) wunsch = 0;
-        if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_2)) wunsch = 1;
-        if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_3) && anzahl >= 3) wunsch = 2;
-        if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_WAFFE_MESSER)) {
+        if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_1)) wunsch = 0;
+        if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_2)) wunsch = 1;
+        if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_3) && anzahl >= 3) wunsch = 2;
+        if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_MESSER)) {
             wunsch = s.messerAusgeruestet ? aktiv : WECHSEL_ZIEL_MESSER;
         }
         if (wunsch < 0 || wunsch == aktuell || s.tot || s.amBodenLiegt || s.ausgeblutet || s.klettert) return;
-        if (messerZeit_ >= 0.0f || s.granateInHand != 0 || s.plattenAnteil > 0.0f || s.moerserZielt) return;
+        if (p_.messerZeit >= 0.0f || s.granateInHand != 0 || s.plattenAnteil > 0.0f || s.moerserZielt) return;
 
-        wechselZiel_ = wunsch;
-        wechselZeit_ = 0.0f;
+        p_.wechselZiel = wunsch;
+        p_.wechselZeit = 0.0f;
         const float ziehen = (wunsch == WECHSEL_ZIEL_MESSER)
                                  ? werte_->messer.ziehen
                                  : waffen_[static_cast<std::size_t>(wunsch)].ziehen;
-        wechselDauer_ = std::max(ziehen, 2.0f * DT);
-        wechselGetauscht_ = false;
+        p_.wechselDauer = std::max(ziehen, 2.0f * DT);
+        p_.wechselGetauscht = false;
         WaffenZustand& wz = z_.waffe;
         wz.laedtNach = false;
         wz.nachladeAnteil = 0.0f;
         wz.unterlaufAktiv = false;
-        schussWunsch_ = 0;
-        pumpUhr_ = -1.0f;
+        p_.schussWunsch = 0;
+        p_.pumpUhr = -1.0f;
         wz.pumpAnteil = 0.0f;
     }
 
     // Der Wechsel läuft (ab dem Takt, in dem die Taste gedrückt wurde).
-    wechselZeit_ += DT;
-    const float halb = 0.5f * wechselDauer_;
-    if (!wechselGetauscht_ && wechselZeit_ >= halb) {
-        tauscheWaffe(wechselZiel_);
-        seitWaffenwechsel_ = 0.0f;
-        wechselGetauscht_ = true;
+    p_.wechselZeit += DT;
+    const float halb = 0.5f * p_.wechselDauer;
+    if (!p_.wechselGetauscht && p_.wechselZeit >= halb) {
+        tauscheWaffe(p_.wechselZiel);
+        p_.seitWaffenwechsel = 0.0f;
+        p_.wechselGetauscht = true;
         melde(EreignisArt::WaffeZiehen, auge());
     }
-    s.wechselAnteil = wechselZeit_ < halb ? wechselZeit_ / halb : std::max(1.0f - (wechselZeit_ - halb) / halb, 0.0f);
-    if (wechselZeit_ >= wechselDauer_ - 0.5f * DT || s.tot) {
-        if (!wechselGetauscht_) {
-            tauscheWaffe(wechselZiel_);
-            seitWaffenwechsel_ = 0.0f;
+    s.wechselAnteil = p_.wechselZeit < halb ? p_.wechselZeit / halb : std::max(1.0f - (p_.wechselZeit - halb) / halb, 0.0f);
+    if (p_.wechselZeit >= p_.wechselDauer - 0.5f * DT || s.tot) {
+        if (!p_.wechselGetauscht) {
+            tauscheWaffe(p_.wechselZiel);
+            p_.seitWaffenwechsel = 0.0f;
         }
-        wechselZiel_ = -1;
+        p_.wechselZiel = -1;
         s.wechselAnteil = 0.0f;
     }
 }
@@ -985,7 +985,7 @@ void Spiel::tauscheWaffe(int ziel) {
     const int anzahl = std::clamp(z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
     const int aktiv = std::clamp(z_.aktiveWaffe, 0, anzahl - 1);
     if (ziel == WECHSEL_ZIEL_MESSER) {
-        nachladeZaehlerPlatz_[static_cast<std::size_t>(aktiv)] = nachladeZaehler_;
+        p_.nachladeZaehlerPlatz[static_cast<std::size_t>(aktiv)] = p_.nachladeZaehler;
         z_.waffe.laserAn = false;
         z_.waffe.laedtNach = false;
         z_.waffe.nachladeAnteil = 0.0f;
@@ -999,19 +999,19 @@ void Spiel::tauscheWaffe(int ziel) {
         z_.spieler.zielAnteil = 0.0f;
         z_.spieler.atemHaelt = false;
         syncWaffenZustand();
-        schussUhr_ = nachladeRest_ = 0.0f;
-        schussImFeuerstoss_ = 0;
-        schussWunsch_ = 0;
-        unterlaufUhr_ = 0.0f;
-        patronenGeladen_ = 0;
-        pumpUhr_ = -1.0f;
-        sprintSchussPuffer_ = 0.0f;
-        atemWunsch_ = false;
+        p_.schussUhr = p_.nachladeRest = 0.0f;
+        p_.schussImFeuerstoss = 0;
+        p_.schussWunsch = 0;
+        p_.unterlaufUhr = 0.0f;
+        p_.patronenGeladen = 0;
+        p_.pumpUhr = -1.0f;
+        p_.sprintSchussPuffer = 0.0f;
+        p_.atemWunsch = false;
         return;
     }
     z_.spieler.messerAusgeruestet = false;
     ziel = std::clamp(ziel, 0, anzahl - 1);
-    nachladeZaehlerPlatz_[static_cast<std::size_t>(aktiv)] = nachladeZaehler_;
+    p_.nachladeZaehlerPlatz[static_cast<std::size_t>(aktiv)] = p_.nachladeZaehler;
     z_.waffe.laserAn = false;
     z_.waffe.laedtNach = false;
     z_.waffe.nachladeAnteil = 0.0f;
@@ -1020,7 +1020,7 @@ void Spiel::tauscheWaffe(int ziel) {
     z_.aktiveWaffe = ziel;
     waffe_ = waffen_[static_cast<std::size_t>(ziel)];
     z_.waffe = z_.waffenPlaetze[static_cast<std::size_t>(ziel)];
-    nachladeZaehler_ = nachladeZaehlerPlatz_[static_cast<std::size_t>(ziel)];
+    p_.nachladeZaehler = p_.nachladeZaehlerPlatz[static_cast<std::size_t>(ziel)];
     WaffenZustand& wz = z_.waffe;
     wz.laedtNach = false;
     wz.nachladeAnteil = 0.0f;
@@ -1032,14 +1032,14 @@ void Spiel::tauscheWaffe(int ziel) {
     wz.laserAn = false;
     z_.spieler.atemHaelt = false; // Sniper-Einschub
     syncWaffenZustand();
-    schussUhr_ = nachladeRest_ = 0.0f;
-    schussImFeuerstoss_ = 0;
-    schussWunsch_ = 0;
-    unterlaufUhr_ = 0.0f;
-    patronenGeladen_ = 0;
-    pumpUhr_ = -1.0f;
-    sprintSchussPuffer_ = 0.0f;
-    atemWunsch_ = false;
+    p_.schussUhr = p_.nachladeRest = 0.0f;
+    p_.schussImFeuerstoss = 0;
+    p_.schussWunsch = 0;
+    p_.unterlaufUhr = 0.0f;
+    p_.patronenGeladen = 0;
+    p_.pumpUhr = -1.0f;
+    p_.sprintSchussPuffer = 0.0f;
+    p_.atemWunsch = false;
 }
 
 void Spiel::bedieneWaffe(const Eingabe& e) {
@@ -1058,17 +1058,17 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
     wz.klasse = static_cast<int>(w.klasse);
 
     const bool feuer = (e.tasten & TASTE_FEUERN) != 0;
-    const bool feuerNeu = neuGedrueckt(e.tasten, tastenVorher_, TASTE_FEUERN);
-    const bool nachladenNeu = neuGedrueckt(e.tasten, tastenVorher_, TASTE_NACHLADEN);
+    const bool feuerNeu = neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_FEUERN);
+    const bool nachladenNeu = neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_NACHLADEN);
     const bool handlungsfaehig = this->handlungsfaehig();
 
     // Kampfmesser, Mörser-Zielgerät oder Sentry-Aufstell-Modus aktiv: kein Schießen, Nachladen, Zielen oder Laser.
     if (s.messerAusgeruestet || s.moerserZielt || s.ksGeschuetz.sentryVorschau) {
-        sprintSchussPuffer_ = 0.0f;
-        atemWunsch_ = false;
+        p_.sprintSchussPuffer = 0.0f;
+        p_.atemWunsch = false;
         s.atemHaelt = false;
         s.zielAnteil = naehere(s.zielAnteil, 0.0f, DT / std::max(w.zielzeit, 0.05f));
-        if (sprintet_ && handlungsfaehig) s.sprintAnteil = std::min(s.sprintAnteil + DT / 0.15f, 1.0f);
+        if (p_.sprintet && handlungsfaehig) s.sprintAnteil = std::min(s.sprintAnteil + DT / 0.15f, 1.0f);
         else s.sprintAnteil = std::max(s.sprintAnteil - DT / 0.12f, 0.0f);
         wz.laedtNach = false;
         wz.nachladeAnteil = 0.0f;
@@ -1077,22 +1077,22 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
         wz.zweibeinAnteil = naehere(wz.zweibeinAnteil, 0.0f, DT / 0.18f);
         wz.laserAn = false;
         wz.muendungsfeuer = std::max(wz.muendungsfeuer - DT / 0.05f, 0.0f);
-        schussUhr_ = std::max(schussUhr_ - DT, 0.0f);
-        feuerRuhe_ += DT;
-        schussWunsch_ = 0;
-        pumpUhr_ = -1.0f;
+        p_.schussUhr = std::max(p_.schussUhr - DT, 0.0f);
+        p_.feuerRuhe += DT;
+        p_.schussWunsch = 0;
+        p_.pumpUhr = -1.0f;
         const float faktor = std::exp(-w.rueckstossErholung * DT);
-        rueckZielGier_ *= faktor;
-        rueckZielNeigung_ *= faktor;
+        p_.rueckZielGier *= faktor;
+        p_.rueckZielNeigung *= faktor;
         if (s.wackelGier != 0.0f || s.wackelNeigung != 0.0f) {
             s.rueckstossGier -= s.wackelGier;
             s.rueckstossNeigung -= s.wackelNeigung;
             s.wackelGier = s.wackelNeigung = 0.0f;
-            wackelStaerke_ = 0.0f;
+            p_.wackelStaerke = 0.0f;
         }
         const float folge = 1.0f - std::exp(-w.rueckstossTempo * DT);
-        s.rueckstossGier += (rueckZielGier_ - s.rueckstossGier) * folge;
-        s.rueckstossNeigung += (rueckZielNeigung_ - s.rueckstossNeigung) * folge;
+        s.rueckstossGier += (p_.rueckZielGier - s.rueckstossGier) * folge;
+        s.rueckstossNeigung += (p_.rueckZielNeigung - s.rueckstossNeigung) * folge;
         if (s.atemNot > 0.0f) s.atemNot = std::max(s.atemNot - DT, 0.0f);
         else s.atem = std::min(s.atem + DT / ATEM_ERHOLUNG, 1.0f);
         syncWaffenZustand();
@@ -1100,26 +1100,26 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
     }
 
     // --- Feuermodus (Taste V, nur mit Feuermodus-Umbau) -------------------------
-    if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_FEUERMODUS) && handlungsfaehig && w.feuermodi) {
+    if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_FEUERMODUS) && handlungsfaehig && w.feuermodi) {
         // Automatische Waffen: Vollautomatik, Feuerstoß, Einzelfeuer. Sonst (Pistole
         // mit Vollautomatik-Umbau): Einzelfeuer und Dauerfeuer.
         if (w.automatisch) wz.feuermodus = (wz.feuermodus + 1) % 3;
         else wz.feuermodus = wz.feuermodus == FEUERMODUS_EINZEL ? FEUERMODUS_AUTO : FEUERMODUS_EINZEL;
-        schussWunsch_ = 0;
+        p_.schussWunsch = 0;
         melde(EreignisArt::FeuermodusWechsel, auge());
     }
     // --- Unterlauf-Waffe (Taste X, nur mit Granatwerfer oder Unterlauf-Schrotflinte) ---
-    if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_UNTERLAUF) && handlungsfaehig && !wz.laedtNach &&
+    if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_UNTERLAUF) && handlungsfaehig && !wz.laedtNach &&
         w.unterlauf != UnterlaufArt::Keine) {
         wz.unterlaufAktiv = !wz.unterlaufAktiv;
-        schussWunsch_ = 0;
-        unterlaufUhr_ = std::max(unterlaufUhr_, 0.25f); // kurzer Moment zum Umgreifen
-        schussUhr_ = std::max(schussUhr_, 0.25f);
+        p_.schussWunsch = 0;
+        p_.unterlaufUhr = std::max(p_.unterlaufUhr, 0.25f); // kurzer Moment zum Umgreifen
+        p_.schussUhr = std::max(p_.schussUhr, 0.25f);
         melde(EreignisArt::UnterlaufWechsel, auge());
     }
 
     // Im Sprint ist die Waffe gesenkt. Danach dauert es kurz bis zum ersten Schuss.
-    if (sprintet_ && handlungsfaehig) s.sprintAnteil = std::min(s.sprintAnteil + DT / 0.15f, 1.0f);
+    if (p_.sprintet && handlungsfaehig) s.sprintAnteil = std::min(s.sprintAnteil + DT / 0.15f, 1.0f);
     else s.sprintAnteil = std::max(s.sprintAnteil - DT / std::max(w.sprintZuSchuss, 0.01f), 0.0f);
 
     // --- Nachladen (immer die Waffe, die gerade gewählt ist) -------------------
@@ -1127,7 +1127,7 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
     const bool einzeln = w.einzelnNachladen;
     auto patronenDauer = [&]() {
         const float dauer = w.nachladezeit;
-        return patronenGeladen_ < w.schnellePatronen ? dauer * w.schnellesNachladenFaktor : dauer;
+        return p_.patronenGeladen < w.schnellePatronen ? dauer * w.schnellesNachladenFaktor : dauer;
     };
     auto starteNachladen = [&]() {
         float dauer = w.nachladezeit;
@@ -1136,17 +1136,17 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
                                                                 : werte_->schrot.nachladezeit) *
                     perk_.nachladeFaktor;
         } else if (einzeln) {
-            patronenGeladen_ = 0;
+            p_.patronenGeladen = 0;
             dauer = patronenDauer();
         } else {
             // Doppelmagazin: Beim 1., 3., 5. ... Nachladen steckt das zweite Magazin schon daneben.
-            ++nachladeZaehler_;
-            if (nachladeZaehler_ % 2 == 1) dauer *= w.schnellesNachladenFaktor;
+            ++p_.nachladeZaehler;
+            if (p_.nachladeZaehler % 2 == 1) dauer *= w.schnellesNachladenFaktor;
         }
         // Chambern (M5a): Aus leer muss erst eine Patrone ins Patronenlager; das dauert länger. Sonst steckt
         // noch eine im Lauf, und sie zählt mit (+1; nicht bei Revolver-Trommeln wie dem M32 GL).
         wz.chambernAnteil = 0.0f;
-        nachladenMitPatrone_ = !wz.unterlaufAktiv && !w.ohneKammer && wz.munition > 0;
+        p_.nachladenMitPatrone = !wz.unterlaufAktiv && !w.ohneKammer && wz.munition > 0;
         if (!wz.unterlaufAktiv && wz.munition == 0 && w.nachladenLeer > 0.0f) {
             wz.chambernAnteil = w.nachladenLeer / (dauer + w.nachladenLeer);
             dauer += w.nachladenLeer;
@@ -1154,24 +1154,24 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
         wz.laedtNach = true;
         wz.nachladeAnteil = 0.0f;
         wz.nachladeZeit = 0.0f;
-        nachladeRest_ = nachladeDauer_ = std::max(dauer, 0.02f);
-        nachladeUnterlauf_ = wz.unterlaufAktiv;
-        schussWunsch_ = 0;
-        pumpUhr_ = -1.0f;
+        p_.nachladeRest = p_.nachladeDauer = std::max(dauer, 0.02f);
+        p_.nachladeUnterlauf = wz.unterlaufAktiv;
+        p_.schussWunsch = 0;
+        p_.pumpUhr = -1.0f;
         wz.pumpAnteil = 0.0f;
         melde(EreignisArt::NachladenStart, auge());
     };
     // Ein Klick bricht das Nachladen der Schrotflinte ab, wenn schon eine Patrone drin ist (nicht beim [C]-Spezial-Magazin).
-    if (wz.laedtNach && einzeln && !nachladeUnterlauf_ && !feldNeuLaedtSpezial() && feuerNeu && wz.munition > 0) {
+    if (wz.laedtNach && einzeln && !p_.nachladeUnterlauf && !feldNeuLaedtSpezial() && feuerNeu && wz.munition > 0) {
         wz.laedtNach = false;
         wz.nachladeAnteil = 0.0f;
         melde(EreignisArt::NachladenEnde, auge());
     }
     if (wz.laedtNach) wz.nachladeZeit += DT;
-    if (wz.laedtNach && einzeln && !nachladeUnterlauf_ && !feldNeuLaedtSpezial()) {
-        nachladeRest_ -= DT;
+    if (wz.laedtNach && einzeln && !p_.nachladeUnterlauf && !feldNeuLaedtSpezial()) {
+        p_.nachladeRest -= DT;
         const float anteilVorher = wz.nachladeAnteil;
-        wz.nachladeAnteil = std::clamp(1.0f - nachladeRest_ / nachladeDauer_, 0.0f, 1.0f);
+        wz.nachladeAnteil = std::clamp(1.0f - p_.nachladeRest / p_.nachladeDauer, 0.0f, 1.0f);
         // Chambern der Schrotflinte (M5a): Nach der ersten Patrone aus leer wird einmal gepumpt (ohne Hülse).
         const float pumpMitte = 1.0f - 0.5f * wz.chambernAnteil;
         if (wz.chambernAnteil > 0.0f && anteilVorher < pumpMitte && wz.nachladeAnteil >= pumpMitte) {
@@ -1181,17 +1181,17 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
         if (s.tot) {
             wz.laedtNach = false;
             wz.nachladeAnteil = 0.0f;
-        } else if (nachladeRest_ <= 0.0f) {
+        } else if (p_.nachladeRest <= 0.0f) {
             // Eine Patrone ist drin.
             ++wz.munition;
             if (wz.reserve > 0) --wz.reserve;
-            ++patronenGeladen_;
+            ++p_.patronenGeladen;
             melde(EreignisArt::PatroneRein, auge());
             wz.chambernAnteil = 0.0f;
             // Röhre voll und eine im Lauf (M5a: +1; bei Revolver-Trommel ohne +1).
             const int maxEinzeln = w.magazin + (w.ohneKammer ? 0 : 1);
             if (wz.munition < maxEinzeln && wz.reserve != 0) {
-                nachladeRest_ = nachladeDauer_ = std::max(patronenDauer(), 0.02f);
+                p_.nachladeRest = p_.nachladeDauer = std::max(patronenDauer(), 0.02f);
                 wz.nachladeAnteil = 0.0f;
             } else {
                 wz.laedtNach = false;
@@ -1200,12 +1200,12 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
             }
         }
     } else if (wz.laedtNach) {
-        nachladeRest_ -= DT;
+        p_.nachladeRest -= DT;
         const float anteilVorher = wz.nachladeAnteil;
-        wz.nachladeAnteil = std::clamp(1.0f - nachladeRest_ / nachladeDauer_, 0.0f, 1.0f);
+        wz.nachladeAnteil = std::clamp(1.0f - p_.nachladeRest / p_.nachladeDauer, 0.0f, 1.0f);
         // Chambern (M5a): Klang, wenn die Hand den Spannhebel bzw. Schlitten zurückzieht und wenn er vorschnellt
         // (zur selben Zeit wie die Bewegung in der Darstellung).
-        if (wz.chambernAnteil > 0.0f && !nachladeUnterlauf_) {
+        if (wz.chambernAnteil > 0.0f && !p_.nachladeUnterlauf) {
             const float ab = 1.0f - wz.chambernAnteil;
             const float zurueck = ab + 0.30f * wz.chambernAnteil, vor = ab + 0.55f * wz.chambernAnteil;
             if (anteilVorher < zurueck && wz.nachladeAnteil >= zurueck) {
@@ -1217,7 +1217,7 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
                 ereignisse_.back().wert = 1;
             }
         }
-        if (nachladeRest_ <= 0.0f || s.tot) {
+        if (p_.nachladeRest <= 0.0f || s.tot) {
             wz.laedtNach = false;
             wz.nachladeAnteil = 0.0f;
             if (!s.tot) {
@@ -1226,14 +1226,14 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
                     feldNeuVollendeSpezialMagazin();
                 } else {
                     // Aus der Reserve nachfüllen (-1 = unbegrenzt).
-                    if (nachladeUnterlauf_) {
+                    if (p_.nachladeUnterlauf) {
                         const int fehlt = wz.unterlaufMagazin - wz.unterlaufMunition;
                         const int nimmt = wz.unterlaufReserve < 0 ? fehlt : std::min(fehlt, wz.unterlaufReserve);
                         wz.unterlaufMunition += nimmt;
                         if (wz.unterlaufReserve >= 0) wz.unterlaufReserve -= nimmt;
                     } else {
                         // Steckte noch eine Patrone im Lauf, zählt sie mit (M5a: z. B. 30 + 1; bei Revolver-Trommel ohne +1).
-                        const int fehlt = w.magazin + (!w.ohneKammer && nachladenMitPatrone_ ? 1 : 0) - wz.munition;
+                        const int fehlt = w.magazin + (!w.ohneKammer && p_.nachladenMitPatrone ? 1 : 0) - wz.munition;
                         const int nimmt = wz.reserve < 0 ? fehlt : std::min(fehlt, wz.reserve);
                         wz.munition += std::max(nimmt, 0);
                         if (wz.reserve >= 0) wz.reserve -= std::max(nimmt, 0);
@@ -1251,7 +1251,7 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
     // Ohne Reserve gibt es nichts nachzuladen (nur im Wellen-Modus).
     const bool reserveDa = wz.unterlaufAktiv ? wz.unterlaufReserve != 0 : wz.reserve != 0;
     // Die Schrotflinte lädt erst nach, wenn fertig gepumpt ist.
-    const bool pumpFertig = !w.pumpe || wz.unterlaufAktiv || schussUhr_ <= 0.0f;
+    const bool pumpFertig = !w.pumpe || wz.unterlaufAktiv || p_.schussUhr <= 0.0f;
     if (nachladenNeu && handlungsfaehig && !wz.laedtNach && magazinNichtVoll && reserveDa && pumpFertig) starteNachladen();
 
     // --- Zielen -------------------------------------------------------------
@@ -1283,75 +1283,75 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
     if (wz.unterlaufAktiv && w.unterlauf == UnterlaufArt::Schrotflinte) wz.streuungGrad = werte_->schrot.streuung;
 
     // --- Feuern -------------------------------------------------------------
-    flammenFeldSperre_ = std::max(flammenFeldSperre_ - DT, 0.0f);
+    p_.flammenFeldSperre = std::max(p_.flammenFeldSperre - DT, 0.0f);
     float abstand = 60.0f / w.feuerrate;
     if (wz.feuermodus == FEUERMODUS_FEUERSTOSS) abstand /= std::max(w.feuerstossFeuerrateFaktor, 0.05f);
     const bool schussbereit = handlungsfaehig && !wz.laedtNach && s.sprintAnteil <= 0.001f;
     // Kurzer Sprint-zu-Schuss-Eingabepuffer (~0,10 s), damit schnelle Klicks aus dem Sprint nicht verfallen.
-    sprintSchussPuffer_ = std::max(sprintSchussPuffer_ - DT, 0.0f);
-    if (!handlungsfaehig || wz.laedtNach || s.tot) sprintSchussPuffer_ = 0.0f;
-    else if (feuerNeu && s.sprintAnteil > 0.001f && !wz.unterlaufAktiv) sprintSchussPuffer_ = 0.10f;
+    p_.sprintSchussPuffer = std::max(p_.sprintSchussPuffer - DT, 0.0f);
+    if (!handlungsfaehig || wz.laedtNach || s.tot) p_.sprintSchussPuffer = 0.0f;
+    else if (feuerNeu && s.sprintAnteil > 0.001f && !wz.unterlaufAktiv) p_.sprintSchussPuffer = 0.10f;
 
     if (!wz.unterlaufAktiv) {
         // Vollautomatik: solange die Taste gehalten wird. Einzelfeuer: ein Schuss
         // pro Klick. Feuerstoß: drei Schüsse pro Klick, auch wenn man gleich loslässt.
-        bool will = feuer || sprintSchussPuffer_ > 0.0f;
+        bool will = feuer || p_.sprintSchussPuffer > 0.0f;
         if (wz.feuermodus != FEUERMODUS_AUTO) {
-            const bool darfPuffern = !w.pumpe || schussUhr_ <= 0.15f;
-            if (feuerNeu && schussWunsch_ == 0 && handlungsfaehig && !wz.laedtNach && darfPuffern) {
-                schussWunsch_ = wz.feuermodus == FEUERMODUS_FEUERSTOSS ? 3 : 1;
+            const bool darfPuffern = !w.pumpe || p_.schussUhr <= 0.15f;
+            if (feuerNeu && p_.schussWunsch == 0 && handlungsfaehig && !wz.laedtNach && darfPuffern) {
+                p_.schussWunsch = wz.feuermodus == FEUERMODUS_FEUERSTOSS ? 3 : 1;
             }
-            if (!feuer && !schussbereit && sprintSchussPuffer_ <= 0.0f) schussWunsch_ = 0; // Klick im Sprint verfällt
-            will = schussWunsch_ > 0;
+            if (!feuer && !schussbereit && p_.sprintSchussPuffer <= 0.0f) p_.schussWunsch = 0; // Klick im Sprint verfällt
+            will = p_.schussWunsch > 0;
         }
-        schussUhr_ -= DT;
-        if (!(will && schussbereit)) schussUhr_ = std::max(schussUhr_, 0.0f);
+        p_.schussUhr -= DT;
+        if (!(will && schussbereit)) p_.schussUhr = std::max(p_.schussUhr, 0.0f);
         int schuesseJetzt = 0;
-        while (will && schussbereit && schussUhr_ <= 0.0f && wz.munition > 0) {
+        while (will && schussbereit && p_.schussUhr <= 0.0f && wz.munition > 0) {
             // Der Schuss fällt irgendwo innerhalb dieses Takts; der Ton wird entsprechend verzögert.
             ++schuesseJetzt;
-            schiesse(std::clamp(schussUhr_ + DT, 0.0f, DT));
-            schussUhr_ += abstand;
+            schiesse(std::clamp(p_.schussUhr + DT, 0.0f, DT));
+            p_.schussUhr += abstand;
             --wz.munition;
             if (w.klasse == WaffenKlasse::Scharfschuetze && wz.munition == 0) {
                 // Leeres Sniper-Magazin: kein sinnloses Leerrepetieren, direkt bereit für zügiges Nachladen.
-                pumpUhr_ = -1.0f;
+                p_.pumpUhr = -1.0f;
                 wz.pumpAnteil = 0.0f;
-                schussUhr_ = 0.0f;
+                p_.schussUhr = 0.0f;
             }
-            sprintSchussPuffer_ = 0.0f;
+            p_.sprintSchussPuffer = 0.0f;
             if (wz.feuermodus == FEUERMODUS_AUTO) {
                 if (!feuer) will = false;
-            } else if (--schussWunsch_ <= 0) {
+            } else if (--p_.schussWunsch <= 0) {
                 will = false;
             }
         }
         if (wz.munition == 0) {
-            schussUhr_ = std::max(schussUhr_, 0.0f);
-            schussWunsch_ = 0;
+            p_.schussUhr = std::max(p_.schussUhr, 0.0f);
+            p_.schussWunsch = 0;
         }
-        feuerRuhe_ += DT;
+        p_.feuerRuhe += DT;
         if (handlungsfaehig && wz.munition == 0 && !wz.laedtNach && pumpFertig) {
             const float autoNachladePause = w.klasse == WaffenKlasse::Scharfschuetze ? 0.30f : 0.25f;
             if (feuerNeu && schuesseJetzt == 0) {
                 melde(EreignisArt::LeerKlick, auge());
                 if (reserveDa) starteNachladen();
-            } else if (feuerRuhe_ > autoNachladePause && reserveDa) {
+            } else if (p_.feuerRuhe > autoNachladePause && reserveDa) {
                 starteNachladen(); // leeres Magazin: von selbst nachladen
             }
         }
         // Schrotflinte (M4): nach dem Schuss wird gepumpt. Das dauert so lange wie
         // der Abstand zwischen zwei Schüssen (Feuerrate).
-        if (w.pumpe && pumpUhr_ >= 0.0f) {
-            pumpUhr_ += DT;
-            const float phase = pumpUhr_ / std::max(abstand, DT);
-            if (!pumpGemeldet_ && phase >= 0.2f) {
-                pumpGemeldet_ = true;
+        if (w.pumpe && p_.pumpUhr >= 0.0f) {
+            p_.pumpUhr += DT;
+            const float phase = p_.pumpUhr / std::max(abstand, DT);
+            if (!p_.pumpGemeldet && phase >= 0.2f) {
+                p_.pumpGemeldet = true;
                 melde(EreignisArt::Pumpen, auge());
             }
             wz.pumpAnteil = phase < 0.2f ? 0.0f : std::sin(PI * std::clamp((phase - 0.2f) / 0.75f, 0.0f, 1.0f));
             if (phase >= 0.95f) {
-                pumpUhr_ = -1.0f;
+                p_.pumpUhr = -1.0f;
                 wz.pumpAnteil = 0.0f;
             }
         } else {
@@ -1359,22 +1359,22 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
         }
     } else {
         // Unterlauf-Waffe: ein Schuss pro Klick.
-        schussUhr_ = std::max(schussUhr_ - DT, 0.0f);
-        unterlaufUhr_ = std::max(unterlaufUhr_ - DT, 0.0f);
+        p_.schussUhr = std::max(p_.schussUhr - DT, 0.0f);
+        p_.unterlaufUhr = std::max(p_.unterlaufUhr - DT, 0.0f);
         bool geschossen = false;
-        if (feuerNeu && schussbereit && unterlaufUhr_ <= 0.0f) {
+        if (feuerNeu && schussbereit && p_.unterlaufUhr <= 0.0f) {
             if (wz.unterlaufMunition > 0) {
                 feuereUnterlauf(0.0f);
                 --wz.unterlaufMunition;
-                unterlaufUhr_ = w.unterlauf == UnterlaufArt::Schrotflinte ? werte_->schrot.feuerabstand : 0.3f;
+                p_.unterlaufUhr = w.unterlauf == UnterlaufArt::Schrotflinte ? werte_->schrot.feuerabstand : 0.3f;
                 geschossen = true;
             } else {
                 melde(EreignisArt::LeerKlick, auge());
                 if (reserveDa) starteNachladen();
             }
         }
-        feuerRuhe_ += DT;
-        if (!geschossen && handlungsfaehig && wz.unterlaufMunition == 0 && !wz.laedtNach && feuerRuhe_ > 0.4f && reserveDa) {
+        p_.feuerRuhe += DT;
+        if (!geschossen && handlungsfaehig && wz.unterlaufMunition == 0 && !wz.laedtNach && p_.feuerRuhe > 0.4f && reserveDa) {
             starteNachladen(); // leer: von selbst nachladen
         }
     }
@@ -1382,12 +1382,12 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
     // --- Rückstoß: Stoß kommt schnell an und erholt sich dann ---------------
     // (Bei langsam feuernden Waffen wie der Schrotflinte beginnt die Erholung
     // spätestens nach 0,18 s, nicht erst kurz vor dem nächsten Schuss.)
-    if (feuerRuhe_ > std::min(1.6f * abstand, 0.18f)) {
+    if (p_.feuerRuhe > std::min(1.6f * abstand, 0.18f)) {
         const float faktor = std::exp(-w.rueckstossErholung * DT);
-        rueckZielGier_ *= faktor;
-        rueckZielNeigung_ *= faktor;
+        p_.rueckZielGier *= faktor;
+        p_.rueckZielNeigung *= faktor;
     }
-    if (feuerRuhe_ > 0.30f) schussImFeuerstoss_ = 0; // das Muster beginnt wieder von vorn
+    if (p_.feuerRuhe > 0.30f) p_.schussImFeuerstoss = 0; // das Muster beginnt wieder von vorn
     // Sniper-Einschub: Das Wackeln im Visier steckt in rueckstossGier/-Neigung. Erst herausnehmen, dann dem
     // Rückstoß folgen, dann das neue Wackeln wieder dazu. Ohne Wackeln (alle anderen Waffen) bleibt alles bitgleich.
     if (s.wackelGier != 0.0f || s.wackelNeigung != 0.0f) {
@@ -1395,8 +1395,8 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
         s.rueckstossNeigung -= s.wackelNeigung;
     }
     const float folge = 1.0f - std::exp(-w.rueckstossTempo * DT);
-    s.rueckstossGier += (rueckZielGier_ - s.rueckstossGier) * folge;
-    s.rueckstossNeigung += (rueckZielNeigung_ - s.rueckstossNeigung) * folge;
+    s.rueckstossGier += (p_.rueckZielGier - s.rueckstossGier) * folge;
+    s.rueckstossNeigung += (p_.rueckZielNeigung - s.rueckstossNeigung) * folge;
     bedieneWackeln(e, handlungsfaehig, aufgelegt);
     if (s.wackelGier != 0.0f || s.wackelNeigung != 0.0f) {
         s.rueckstossGier += s.wackelGier;
@@ -1407,8 +1407,8 @@ void Spiel::bedieneWaffe(const Eingabe& e) {
 
     // --- Laser: Wo trifft der Strahl auf? (Ammar, 23.11.2026: bleibt auch beim Sprinten an; bei EMP aus!) ---
     wz.laserAn = w.laser && !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert && s.empRest <= 0.0f &&
-                 messerZeit_ < 0.0f && s.granateInHand == 0 && s.plattenAnteil <= 0.0f && s.wurfAnteil <= 0.0f &&
-                 wechselZiel_ < 0;
+                 p_.messerZeit < 0.0f && s.granateInHand == 0 && s.plattenAnteil <= 0.0f && s.wurfAnteil <= 0.0f &&
+                 p_.wechselZiel < 0;
     if (wz.laserAn) {
         const Vec3 richtung = blickrichtung(
             s.gier + s.rueckstossGier, std::clamp(s.neigung + s.rueckstossNeigung, -MAX_NEIGUNG, MAX_NEIGUNG));
@@ -1448,15 +1448,15 @@ void Spiel::bedieneWackeln(const Eingabe& e, bool handlungsfaehig, bool aufgeleg
     // Umschalt (z. B. vom Sprinten) verbraucht weiter keine Luft.
     const bool sprintTaste = (e.tasten & TASTE_SPRINTEN) != 0;
     const bool zielenTaste = (e.tasten & TASTE_ZIELEN) != 0;
-    if (neuGedrueckt(e.tasten, tastenVorher_, TASTE_SPRINTEN) && zielenTaste && !sprintet_) {
-        atemWunsch_ = true;
+    if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_SPRINTEN) && zielenTaste && !p_.sprintet) {
+        p_.atemWunsch = true;
     }
-    if (!sprintTaste || !zielenTaste || sprintet_ || s.tot || !handlungsfaehig) {
-        atemWunsch_ = false;
+    if (!sprintTaste || !zielenTaste || p_.sprintet || s.tot || !handlungsfaehig) {
+        p_.atemWunsch = false;
     }
-    if (imVisier && !s.atemHaelt && s.atemNot <= 0.0f && s.atem > 0.2f && atemWunsch_) {
+    if (imVisier && !s.atemHaelt && s.atemNot <= 0.0f && s.atem > 0.2f && p_.atemWunsch) {
         s.atemHaelt = true;
-        atemWunsch_ = false;
+        p_.atemWunsch = false;
         melde(EreignisArt::AtemAnhalten, auge());
     }
     if (s.atemHaelt && (!sprintTaste || !imVisier)) {
@@ -1489,18 +1489,18 @@ void Spiel::bedieneWackeln(const Eingabe& e, bool handlungsfaehig, bool aufgeleg
         else if (s.atemNot > 0.0f) faktor *= 2.0f;
         ziel = gradZuBogen(w.wackeln) * faktor * sanft(std::clamp((s.zielAnteil - 0.45f) / 0.55f, 0.0f, 1.0f));
     }
-    if (!wackelt && wackelStaerke_ == 0.0f) {
+    if (!wackelt && p_.wackelStaerke == 0.0f) {
         s.wackelGier = s.wackelNeigung = 0.0f;
         return;
     }
-    wackelStaerke_ += (ziel - wackelStaerke_) * (1.0f - std::exp(-6.0f * DT));
-    if (ziel == 0.0f && wackelStaerke_ < 1.0e-6f) wackelStaerke_ = 0.0f;
-    wackelZeit_ += DT;
-    const float t = wackelZeit_;
+    p_.wackelStaerke += (ziel - p_.wackelStaerke) * (1.0f - std::exp(-6.0f * DT));
+    if (ziel == 0.0f && p_.wackelStaerke < 1.0e-6f) p_.wackelStaerke = 0.0f;
+    p_.wackelZeit += DT;
+    const float t = p_.wackelZeit;
     // Eine langsame, liegende Acht wie bei einem echten Schützen (etwa 0,2 bis 0,5 Schwingungen pro Sekunde).
-    s.wackelGier = wackelStaerke_ * (0.65f * std::sin(1.3f * t) + 0.35f * std::sin(2.9f * t + 1.7f));
-    s.wackelNeigung = wackelStaerke_ * 0.8f * (0.6f * std::sin(1.05f * t + 0.6f) + 0.4f * std::sin(2.3f * t + 2.4f));
-    if (wackelStaerke_ == 0.0f) s.wackelGier = s.wackelNeigung = 0.0f;
+    s.wackelGier = p_.wackelStaerke * (0.65f * std::sin(1.3f * t) + 0.35f * std::sin(2.9f * t + 1.7f));
+    s.wackelNeigung = p_.wackelStaerke * 0.8f * (0.6f * std::sin(1.05f * t + 0.6f) + 0.4f * std::sin(2.3f * t + 2.4f));
+    if (p_.wackelStaerke == 0.0f) s.wackelGier = s.wackelNeigung = 0.0f;
 }
 
 // In welchem Quader der Map liegt die Stelle `entfernung` auf dem Strahl?
@@ -1735,7 +1735,7 @@ void Spiel::schiesse(float versatz) {
     const WaffenWerte& w = waffe_;
     SpielerZustand& s = z_.spieler;
     WaffenZustand& wz = z_.waffe;
-    trefferImSchuss_ = false;
+    p_.trefferImSchuss = false;
     const QuellenWahl quelle(quelle_, {KillQuelle::Waffe, static_cast<int>(w.klasse)});
     const int killsVorher = z_.anzeige.kills; // Medaille „Kollateral“ (M5a)
 
@@ -1817,25 +1817,25 @@ void Spiel::schiesse(float versatz) {
         if (z_.anzeige.kills - killsVorher >= 2) vergibMedaille(Medaille::Kollateral);
     }
     if (w.pumpe) {
-        pumpUhr_ = 0.0f;
-        pumpGemeldet_ = false;
+        p_.pumpUhr = 0.0f;
+        p_.pumpGemeldet = false;
     }
 
     // Rückstoß nach dem festen Muster. Mit aufgelegtem Zweibein bleibt fast nichts übrig.
     const std::vector<RueckstossSchritt>& muster = w.rueckstossMuster;
     if (!muster.empty()) {
         const int anzahl = static_cast<int>(muster.size());
-        int i = schussImFeuerstoss_;
+        int i = p_.schussImFeuerstoss;
         if (i >= anzahl) {
             const int schleife = std::min(4, anzahl); // die letzten Einträge wiederholen sich
             i = anzahl - schleife + (i - anzahl) % schleife;
         }
         const float faktor = mische(1.0f, w.rueckstossZielFaktor, s.zielAnteil) * (wz.zweibeinAufgelegt ? w.zweibeinFaktor : 1.0f);
-        rueckZielNeigung_ += gradZuBogen(w.rueckstossHoch * muster[static_cast<std::size_t>(i)].hoch) * faktor;
-        rueckZielGier_ -= gradZuBogen(w.rueckstossSeite * muster[static_cast<std::size_t>(i)].seite) * faktor;
+        p_.rueckZielNeigung += gradZuBogen(w.rueckstossHoch * muster[static_cast<std::size_t>(i)].hoch) * faktor;
+        p_.rueckZielGier -= gradZuBogen(w.rueckstossSeite * muster[static_cast<std::size_t>(i)].seite) * faktor;
     }
-    ++schussImFeuerstoss_;
-    feuerRuhe_ = 0.0f;
+    ++p_.schussImFeuerstoss;
+    p_.feuerRuhe = 0.0f;
 
     wz.muendungsfeuer = 1.0f;
     ++wz.schussNummer;
@@ -1899,9 +1899,9 @@ void Spiel::feuereUnterlauf(float versatz) {
         melde(EreignisArt::SchrotSchuss, start, 1.0f, versatz);
     }
 
-    rueckZielNeigung_ += gradZuBogen(ruck) * mische(1.0f, waffe_.rueckstossZielFaktor, s.zielAnteil);
+    p_.rueckZielNeigung += gradZuBogen(ruck) * mische(1.0f, waffe_.rueckstossZielFaktor, s.zielAnteil);
     geraeusch(s.ort, werte_->wahrnehmung.hoerweiteSchuss, true);
-    feuerRuhe_ = 0.0f;
+    p_.feuerRuhe = 0.0f;
     ++wz.schussNummer;
     z_.ansicht.waffenRuck = 1.6f;
     z_.ansicht.kameraRuck = std::min(z_.ansicht.kameraRuck + 2.0f * waffe_.kameraRuck, 3.0f * std::max(waffe_.kameraRuck, 0.01f));
@@ -1936,9 +1936,9 @@ void Spiel::treffeSoldat(std::size_t nummer, int teil, float entfernung, Vec3 ri
         abfall = mische(1.0f, k.schadenMinFaktor, (entfernung - k.reichweiteVoll) / (k.reichweiteMin - k.reichweiteVoll));
     }
 
-    if (k.munitionGilt && !trefferImSchuss_) {
+    if (k.munitionGilt && !p_.trefferImSchuss) {
         ++z_.wellen.treffer;
-        trefferImSchuss_ = true;
+        p_.trefferImSchuss = true;
         // M5d, Schritt 16: Treffer je Waffe (Statistik; keine Regel).
         if (const int klasse = static_cast<int>(w.klasse); klasse >= 0 && klasse < WAFFEN_ZAEHLER) {
             ++z_.anzeige.waffen[static_cast<std::size_t>(klasse)].treffer;
@@ -2750,8 +2750,8 @@ void Spiel::aktualisiereAnsicht(const Eingabe& e) {
                             6.0f * DT);
 
     // Die Waffe zieht beim Umsehen etwas nach.
-    const float dGier = winkelUnterschied(gierVorher_, s.gier);
-    const float dNeigung = s.neigung - neigungVorher_;
+    const float dGier = winkelUnterschied(p_.gierVorher, s.gier);
+    const float dNeigung = s.neigung - p_.neigungVorher;
     a.schwankGier = std::clamp(a.schwankGier + 0.5f * dGier, -0.06f, 0.06f);
     a.schwankNeigung = std::clamp(a.schwankNeigung + 0.5f * dNeigung, -0.05f, 0.05f);
     const float zurueck = std::exp(-12.0f * DT);
@@ -2783,13 +2783,13 @@ void Spiel::aktualisiereAnzeige() {
     std::erase_if(a.killFeed, [](const KillMeldung& k) { return k.alter > 5.0f; });
     for (Auszeichnung& m : a.auszeichnungen) m.alter += DT;
     std::erase_if(a.auszeichnungen, [](const Auszeichnung& m) { return m.alter > 4.0f; });
-    seitKill_ += DT;
-    if (seitKill_ > werte_->serien.fenster) a.serie = 0;
-    zielZeit_ = z_.spieler.zielAnteil > 0.05f ? zielZeit_ + DT : 0.0f;
-    seitWaffenwechsel_ = std::min(seitWaffenwechsel_ + DT, 100.0f);
-    seitKlettern_ = std::min(seitKlettern_ + DT, 100.0f);
-    seitFeuerKill_ = std::min(seitFeuerKill_ + DT, 100.0f);
-    if (seitFeuerKill_ > werte_->medaillen.feuertaufeFenster) feuerKillSerie_ = 0;
+    p_.seitKill += DT;
+    if (p_.seitKill > werte_->serien.fenster) a.serie = 0;
+    p_.zielZeit = z_.spieler.zielAnteil > 0.05f ? p_.zielZeit + DT : 0.0f;
+    p_.seitWaffenwechsel = std::min(p_.seitWaffenwechsel + DT, 100.0f);
+    p_.seitKlettern = std::min(p_.seitKlettern + DT, 100.0f);
+    p_.seitFeuerKill = std::min(p_.seitFeuerKill + DT, 100.0f);
+    if (p_.seitFeuerKill > werte_->medaillen.feuertaufeFenster) p_.feuerKillSerie = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -2844,8 +2844,8 @@ void Spiel::werteKillAus(std::size_t nummer, bool kopf, TrefferArt art) {
     }
 
     // Serie: Liegen höchstens „fenster“ Sekunden zwischen zwei Kills, zählt der nächste dazu.
-    anzeige.serie = seitKill_ <= werte_->serien.fenster ? anzeige.serie + 1 : 1;
-    seitKill_ = 0.0f;
+    anzeige.serie = p_.seitKill <= werte_->serien.fenster ? anzeige.serie + 1 : 1;
+    p_.seitKill = 0.0f;
     anzeige.besteSerie = std::max(anzeige.besteSerie, anzeige.serie);
     if (anzeige.serie >= 2) vergibSerie(anzeige.serie);
 
@@ -2853,15 +2853,15 @@ void Spiel::werteKillAus(std::size_t nummer, bool kopf, TrefferArt art) {
     const SoldatIntern& soldatIntern = soldaten_[nummer];
     if (kugel && laenge(soldat.figur.pos - s.ort) >= mw.weitschussAb) vergibMedaille(Medaille::Weitschuss);
     if (kugel && kugelDurchWand_) vergibMedaille(Medaille::Wandkill);
-    kopfSerie_ = kopf ? kopfSerie_ + 1 : 0;
-    if (kopfSerie_ >= 3) {
+    p_.kopfSerie = kopf ? p_.kopfSerie + 1 : 0;
+    if (p_.kopfSerie >= 3) {
         vergibMedaille(Medaille::Kopfjaeger);
-        kopfSerie_ = 0;
+        p_.kopfSerie = 0;
     }
     if (art == TrefferArt::Messer && stichLautlos_) vergibMedaille(Medaille::Lautlos);
     if (!s.tot && s.gesundheit < mw.messersSchneideUnter) vergibMedaille(Medaille::MessersSchneide);
     // Im Sprung heißt: mindestens 0,1 s in der Luft (eine Treppenstufe hinunter zählt nicht).
-    const bool imSprung = !s.amBoden && luftZeit_ >= 0.1f;
+    const bool imSprung = !s.amBoden && p_.luftZeit >= 0.1f;
     if ((kugel || art == TrefferArt::Messer) && (s.rutscht || imSprung)) vergibMedaille(Medaille::InBewegung);
     if (kopf && istSchwerGepanzert(soldat.typ)) vergibMedaille(Medaille::Dosenoeffner);
 
@@ -2873,10 +2873,10 @@ void Spiel::werteKillAus(std::size_t nummer, bool kopf, TrefferArt art) {
         vergibMedaille(Medaille::EinSchussWunder);
     }
     if (kugel && !schussUnterlauf_ && waffe_.klasse == WaffenKlasse::Scharfschuetze && s.zielAnteil >= 0.85f &&
-        zielZeit_ <= mw.blitzschussBis) {
+        p_.zielZeit <= mw.blitzschussBis) {
         vergibMedaille(Medaille::Blitzschuss);
     }
-    if ((kugel || art == TrefferArt::Messer) && seitWaffenwechsel_ <= mw.schnellzieherBis) {
+    if ((kugel || art == TrefferArt::Messer) && p_.seitWaffenwechsel <= mw.schnellzieherBis) {
         vergibMedaille(Medaille::Schnellzieher);
     }
     if (kugel && rauchDazwischen(s.ort, soldat.figur.pos)) {
@@ -2897,7 +2897,7 @@ void Spiel::werteKillAus(std::size_t nummer, bool kopf, TrefferArt art) {
     if ((kugel || art == TrefferArt::Messer) && (s.ort.y - soldat.figur.pos.y) >= mw.todVonObenAb) {
         vergibMedaille(Medaille::TodVonOben);
     }
-    if ((kugel || art == TrefferArt::Messer) && seitKlettern_ <= mw.parkourBis) {
+    if ((kugel || art == TrefferArt::Messer) && p_.seitKlettern <= mw.parkourBis) {
         vergibMedaille(Medaille::Parkour);
     }
     if (soldat.geblendet > 0.0f && !soldat.puppe) {
@@ -2905,18 +2905,18 @@ void Spiel::werteKillAus(std::size_t nummer, bool kopf, TrefferArt art) {
     }
     if (art == TrefferArt::Brand ||
         (quelle_.art == KillQuelle::Waffe && quelle_.waffe == static_cast<int>(WaffenKlasse::Flammenwerfer))) {
-        feuerKillSerie_ = (seitFeuerKill_ <= mw.feuertaufeFenster) ? feuerKillSerie_ + 1 : 1;
-        seitFeuerKill_ = 0.0f;
-        if (feuerKillSerie_ >= 2) {
+        p_.feuerKillSerie = (p_.seitFeuerKill <= mw.feuertaufeFenster) ? p_.feuerKillSerie + 1 : 1;
+        p_.seitFeuerKill = 0.0f;
+        if (p_.feuerKillSerie >= 2) {
             vergibMedaille(Medaille::Feuerteufel);
-            feuerKillSerie_ = 0;
+            p_.feuerKillSerie = 0;
         }
     }
     if (karte_.wellen && istStromausfallAktiv(z_)) {
-        ++stromausfallKills_;
-        if (stromausfallKills_ >= mw.nachtjaegerKills) {
+        ++p_.stromausfallKills;
+        if (p_.stromausfallKills >= mw.nachtjaegerKills) {
             vergibMedaille(Medaille::Nachtjaeger);
-            stromausfallKills_ = 0;
+            p_.stromausfallKills = 0;
         }
     }
     if (s.amBodenLiegt && !soldat.puppe) {
