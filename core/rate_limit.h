@@ -1,4 +1,4 @@
-// Gemeinsame Zeitfenster-Helfer für Rate-Limits (Konto-API & Diagnose-Speicher).
+// Shared time-window helper for rate limits (Account API & Diagnostics Store).
 #pragma once
 
 #include <cstdint>
@@ -6,8 +6,8 @@
 
 namespace milly {
 
-inline void bereinigeZeitfenster(std::deque<std::int64_t>& zeiten, std::int64_t grenze) {
-    while (!zeiten.empty() && zeiten.front() < grenze) zeiten.pop_front();
+inline void pruneTimeWindow(std::deque<std::int64_t>& times, std::int64_t cutoff) {
+    while (!times.empty() && times.front() < cutoff) times.pop_front();
 }
 
 } // namespace milly

@@ -1,8 +1,8 @@
-// Die leichten Grundtypen der Werte (Refactoring Phase 3, 29.11.2026): Slots, Waffenklassen, Ausrüstungs- und
-// Killserien-Arten, Tarnmuster und das einzelne Attachment. Sie ändern sich selten. core/values.h mit den vielen
-// Zahlen-Strukturen (Waffen, Gegner, Wellen, Perks) bindet diese Datei ein; wer nur Bau, Loadout oder ein Waffenmodell
-// braucht (core/build.h, client/weapon_model.h, alle 19 Waffen-Dateien), muss so nicht bei jeder neuen Zahl in
-// core/values.h neu übersetzt werden.
+// Lightweight value types: slots, weapon classes, equipment and killstreak kinds,
+// camo patterns, and individual attachments. These change infrequently. core/values.h
+// includes this file; modules that only need Build, Loadout, or weapon models
+// (core/build.h, client/weapon_model.h, all weapon files) do not need to recompile
+// whenever a tuning number is added to core/values.h.
 #pragma once
 
 #include <array>
@@ -13,321 +13,309 @@
 
 namespace milly {
 
-// Nur als Referenz/Zeiger gebraucht; vollständig in core/values.h.
-struct Werte;
-struct WaffenWerte;
-struct PerkWirkung;
+// Forward declarations; full definitions are in core/values.h.
+struct Values;
+struct WeaponValues;
+struct PerkEffect;
 
-// --- Attachments (PLAN.md, Abschnitt 5) -------------------------------------
+// --- Attachments ------------------------------------------------------------
 
-// Die Slots einer Waffe. Pro Slot passt genau ein Teil.
+// Weapon attachment slots. Exactly one part fits per slot.
 enum class Slot : std::uint8_t {
-    Optik,
-    Muendung,
-    Lauf,
-    Unterlauf,
-    Magazin,
-    Munition,
-    Schaft,
-    Griff,
-    Seitenschiene,
-    Abzug,
-    UmbauKit,
-    Kosmetik,  // Tarnmuster (die Kennung bleibt "cosmetic", damit alte Bauten lesbar bleiben)
-    Anhaenger, // M4b: eigener Platz, damit Tarnmuster und Anhänger zugleich passen
+    Optic,
+    Muzzle,
+    Barrel,
+    Underbarrel,
+    Magazine,
+    Ammo,
+    Stock,
+    Grip,
+    SideRail,
+    Trigger,
+    ConversionKit,
+    Cosmetic, // Camo pattern (ID stays "cosmetic" for backward compatibility with saved builds)
+    Charm,    // Dedicated slot so camo and charm can be equipped simultaneously
 };
-inline constexpr int SLOT_ANZAHL = 13;
-// Nur Aussehen: Tarnmuster und Anhänger.
-inline bool istKosmetik(Slot slot) { return slot == Slot::Kosmetik || slot == Slot::Anhaenger; }
+inline constexpr int SLOT_COUNT = 13;
+// Visual-only slots: camo patterns and charms.
+inline bool isCosmeticSlot(Slot slot) { return slot == Slot::Cosmetic || slot == Slot::Charm; }
 
-// Name des Slots in den Textdateien, z. B. "muzzle".
-const char* slotKennung(Slot slot);
-// Name des Slots zum Anzeigen, z. B. "Mündung".
-const char* slotTitel(Slot slot);
-std::optional<Slot> slotAusKennung(const std::string& kennung);
+// Slot identifier in config/save files, e.g. "muzzle".
+const char* slotId(Slot slot);
+// Display title of the slot, e.g. "Muzzle".
+const char* slotTitle(Slot slot);
+std::optional<Slot> slotFromId(const std::string& id);
 
-enum class OptikArt : std::uint8_t { Keine, Rotpunkt, Holo, Zielfernrohr, Waermebild };
-enum class UnterlaufArt : std::uint8_t { Keine, Granatwerfer, Schrotflinte };
-// Wirkung einer Projektilwaffe beim Aufprall (M32 GL = Explosion, Taktische Armbrust = Bolzen/Spreng/Blend/Rauch, RPG-7 = Rakete).
-enum class ProjektilWirkung : std::uint8_t { Explosion, Bolzen, Sprengbolzen, Blendbolzen, Rauchbolzen, Rakete };
+enum class OpticKind : std::uint8_t { None, RedDot, Holo, Scope, Thermal };
+enum class UnderbarrelKind : std::uint8_t { None, GrenadeLauncher, Shotgun };
+// Impact behavior of projectile weapons (M32 GL = Explosion, Crossbow = Bolt/Explosive/Flash/Smoke, RPG-7 = Rocket).
+enum class ProjectileEffect : std::uint8_t { Explosion, Bolt, ExplosiveBolt, FlashBolt, SmokeBolt, Rocket };
 
-// Ausrüstungs-Typen (v9): Tödlich (G), Taktik (Q), Feld-Ausrüstung (C).
-enum class ToedlichArt : std::uint8_t { Splitter = 0, Molotov = 1, C4 = 2, Claymore = 3 };
-inline constexpr int TOEDLICH_ANZAHL = 4;
-const char* toedlichKennung(ToedlichArt art);
-std::optional<ToedlichArt> toedlichAusKennung(const std::string& kennung);
+// Equipment types: Lethal (G), Tactical (Q), Field Upgrade (C).
+enum class LethalKind : std::uint8_t { Frag = 0, Molotov = 1, C4 = 2, Claymore = 3 };
+inline constexpr int LETHAL_COUNT = 4;
+const char* lethalId(LethalKind kind);
+std::optional<LethalKind> lethalFromId(const std::string& id);
 
-enum class TaktikArt : std::uint8_t { Blend = 0, Rauch = 1, Stim = 2 };
-inline constexpr int TAKTIK_ANZAHL = 3;
-const char* taktikKennung(TaktikArt art);
-std::optional<TaktikArt> taktikAusKennung(const std::string& kennung);
+enum class TacticalKind : std::uint8_t { Flash = 0, Smoke = 1, Stim = 2 };
+inline constexpr int TACTICAL_COUNT = 3;
+const char* tacticalId(TacticalKind kind);
+std::optional<TacticalKind> tacticalFromId(const std::string& id);
 
-// Feld-Ausrüstung [C]. Die Zahlenwerte stehen in Spielständen/Loadouts und im Netz: nie verschieben, nur hinten anfügen.
-// Neu (Grundgerüst 29.11.2026, Gruppe „feld“): Sanitäter-Station, Spezial-Magazin, Notfall-Adrenalin.
-enum class FeldAusruestungArt : std::uint8_t {
-    Munitionskiste = 0,
-    Plattenkiste = 1,
-    SanitaeterStation = 2, // Koffer mit grünem Heil-Ring (Werte: [feld_sanitaeter] in player.toml)
-    SpezialMagazin = 3,    // lädt sofort panzerbrechende Munition (Werte: [feld_spezialmagazin])
-    NotfallAdrenalin = 4,  // einmaliges Selbst-Aufstehen bei Tod/Am-Boden (Werte: [feld_adrenalin])
+// Field Upgrade [C]. Numeric values are stored in saves/loadouts and over the network: never reorder, only append.
+enum class FieldUpgradeKind : std::uint8_t {
+    AmmoBox = 0,
+    PlateBox = 1,
+    MedicStation = 2,       // Case with green healing ring ([feld_sanitaeter] in player.toml)
+    SpecialMagazine = 3,    // Immediately loads armor-piercing rounds ([feld_spezialmagazin])
+    EmergencyAdrenaline = 4, // One-time self-revive when downed/dead ([feld_adrenalin])
 };
-inline constexpr int FELD_ANZAHL = 5;
-const char* feldKennung(FeldAusruestungArt art);
-std::optional<FeldAusruestungArt> feldAusKennung(const std::string& kennung);
-// Anzeige-Daten einer Feld-Ausrüstung (Werkbank, HUD): Texte über de.toml-Schlüssel, Symbol aus assets/icons.
-struct FeldInfo {
-    FeldAusruestungArt art = FeldAusruestungArt::Munitionskiste;
-    const char* kennung = "";      // wie feldKennung (Loadout-Text „feld=…“)
-    const char* symbol = "";       // SVG-Symbolname, z. B. "field_ammo"
-    const char* kurzSchluessel = "";
-    const char* kurzStandard = "";
-    const char* langSchluessel = "";
-    const char* langStandard = "";
-    const char* infoSchluessel = "";
-    const char* infoStandard = "";
+inline constexpr int FIELD_COUNT = 5;
+const char* fieldUpgradeId(FieldUpgradeKind kind);
+std::optional<FieldUpgradeKind> fieldUpgradeFromId(const std::string& id);
+// Display metadata for a field upgrade (workbench, HUD): localization keys and icon from assets/icons.
+struct FieldUpgradeInfo {
+    FieldUpgradeKind kind = FieldUpgradeKind::AmmoBox;
+    const char* id = "";           // matches fieldUpgradeId (loadout text "field=...")
+    const char* icon = "";         // SVG icon name, e.g. "field_ammo"
+    const char* shortKey = "";
+    const char* shortDefault = "";
+    const char* longKey = "";
+    const char* longDefault = "";
+    const char* infoKey = "";
+    const char* infoDefault = "";
 };
-FeldInfo feldInfo(FeldAusruestungArt art);
-// Munitions- und Plattenkiste stellen eine Kiste auf; die drei neuen Feld-Ausrüstungen (Gruppe „feld“) nicht.
-inline bool istFeldKiste(FeldAusruestungArt art) {
-    return art == FeldAusruestungArt::Munitionskiste || art == FeldAusruestungArt::Plattenkiste;
+FieldUpgradeInfo fieldUpgradeInfo(FieldUpgradeKind kind);
+// Ammo and plate boxes place a world crate; the three newer field upgrades do not.
+inline bool isFieldCrate(FieldUpgradeKind kind) {
+    return kind == FieldUpgradeKind::AmmoBox || kind == FieldUpgradeKind::PlateBox;
 }
 
-// Kill-Serien (zukunftssicheres Datenmodell: 3 Plätze im Loadout, erweiterbarer Pool).
-struct KillstreakWerte;
-// Zahlenwerte stehen in Spielständen/Loadouts und im Netz (KillstreakBereit: wert = Art + 1): nie verschieben.
-enum class KillstreakArt : std::uint8_t {
+// Killstreaks (3 slots in loadout, extensible pool).
+struct KillstreakValues;
+// Numeric values are stored in saves/loadouts and over the network (KillstreakReady: value = kind + 1): never reorder.
+enum class KillstreakKind : std::uint8_t {
     Uav = 0,
-    Moerserschlag = 1,
+    MortarStrike = 1,
     Overdrive = 2,
-    // --- Grundgerüst 29.11.2026 (Ammar): 5 neue Killserien ---
-    StoerImpuls = 3,     // Gruppe „luftschlag“: EMP-Überflug, kartenweiter Kurz-Stun + Debuff ([ks_stoerimpuls])
-    SpielerSentry = 4,   // Gruppe „geschuetz“: aufstellbares Selbstschuss-Geschütz ([ks_sentry])
-    JaegerDrohnen = 5,   // Gruppe „geschuetz“: 3 Kamikaze-Drohnen ([ks_drohnen])
-    Napalm = 6,          // Gruppe „luftschlag“: per Laser gesetzter Brand-Teppich ([ks_napalm])
-    JuggernautAnzug = 7, // Gruppe „juggernaut“: Anzug mit eigener Minigun + Bonus-Panzerung ([ks_juggernaut])
+    JammerPulse = 3,    // EMP flyover, map-wide brief stun + debuff ([ks_stoerimpuls])
+    PlayerSentry = 4,   // Deployable automated turret ([ks_sentry])
+    HunterDrones = 5,   // 3 kamikaze drones ([ks_drohnen])
+    Napalm = 6,         // Laser-targeted fire carpet ([ks_napalm])
+    JuggernautSuit = 7, // Suit with minigun + bonus armor ([ks_juggernaut])
 };
-inline constexpr int KILLSTREAK_ANZAHL = 8;
-inline constexpr int KILLSTREAK_PLAETZE = 3;
-inline constexpr std::array<KillstreakArt, KILLSTREAK_PLAETZE> STANDARD_KILLSTREAKS = {
-    KillstreakArt::Uav,
-    KillstreakArt::Moerserschlag,
-    KillstreakArt::Overdrive,
+inline constexpr int KILLSTREAK_COUNT = 8;
+inline constexpr int KILLSTREAK_SLOTS = 3;
+inline constexpr std::array<KillstreakKind, KILLSTREAK_SLOTS> DEFAULT_KILLSTREAKS = {
+    KillstreakKind::Uav,
+    KillstreakKind::MortarStrike,
+    KillstreakKind::Overdrive,
 };
 struct KillstreakInfo {
-    KillstreakArt art = KillstreakArt::Uav;
-    const char* kennung = "";                // Serialisierung, z. B. "uav", "mortar", "overdrive"
-    const char* nameSchluessel = "";         // de.toml-Schlüssel für den Anzeigenamen
-    const char* kurzSchluessel = "";         // de.toml-Schlüssel für den Kurznamen
-    const char* beschreibungSchluessel = ""; // de.toml-Schlüssel für die 1-Zeilen-Beschreibung
-    const char* symbol = "";                 // SVG-Symbolname (z. B. "streak_uav")
-    int standardKills = 5;                   // Standard-Kills ohne Werte-Datei (5 / 9 / 13)
-    // Ersatztexte, falls ein de.toml-Schlüssel fehlt, und die Akzentfarbe im HUD (Grundgerüst 29.11.2026).
-    const char* nameStandard = "";
-    const char* kurzStandard = "";
-    const char* beschreibungStandard = "";
-    unsigned int farbe = 0xFFFFFF;           // 0xRRGGBB
+    KillstreakKind kind = KillstreakKind::Uav;
+    const char* id = "";       // serialization, e.g. "uav", "mortar", "overdrive"
+    const char* nameKey = "";  // localization key for display name
+    const char* shortKey = ""; // localization key for short name
+    const char* descKey = "";  // localization key for 1-line description
+    const char* icon = "";     // SVG icon name (e.g. "streak_uav")
+    int defaultKills = 5;      // default kills without config (5 / 9 / 13)
+    const char* nameDefault = "";
+    const char* shortDefault = "";
+    const char* descDefault = "";
+    unsigned int color = 0xFFFFFF; // 0xRRGGBB
 };
-const char* killstreakKennung(KillstreakArt art);
-std::optional<KillstreakArt> killstreakAusKennung(const std::string& kennung);
-KillstreakInfo killstreakInfo(KillstreakArt art);
-int killstreakKills(const KillstreakWerte& ks, KillstreakArt art);
-// Fortschritt eines (nicht bereiten) Killserien-Platzes für die Anzeige „x/N“: Ein Platz wird bei jedem Vielfachen
-// seiner Kill-Zahl wieder bereit (Bugfix 29.11.2026), also zählt die Anzeige nach dem Einsatz von 0 neu hoch.
-int killstreakFortschritt(int serie, int benoetigt);
-const char* killstreakPlatzTaste(int platz); // 0 -> "[4]", 1 -> "[5]", 2 -> "[6]"
-// Tarnmuster (M4b, erweitert): wie die Tarnfarbe auf der Waffe gezeichnet wird.
-enum class TarnMuster : std::uint8_t {
-    Keins,
-    Flecken,
-    Streifen,
-    Pixel,
+const char* killstreakId(KillstreakKind kind);
+std::optional<KillstreakKind> killstreakFromId(const std::string& id);
+KillstreakInfo killstreakInfo(KillstreakKind kind);
+int killstreakKills(const KillstreakValues& ks, KillstreakKind kind);
+// Progress of a (not-ready) killstreak slot for "x/N" display: a slot becomes ready again
+// at every multiple of its kill requirement, so the display counts up from 0 after use.
+int killstreakProgress(int streak, int required);
+const char* killstreakSlotKey(int slot); // 0 -> "[4]", 1 -> "[5]", 2 -> "[6]"
+
+// Camo pattern: how camouflage is rendered on the weapon.
+enum class CamoPattern : std::uint8_t {
+    None,
+    Woodland,
+    Tiger,
+    Digital,
     Gold,
-    Diamant,
-    Arktis,
+    Diamond,
+    Arctic,
     Carbon,
-    Splitter,
-    Wabe,
-    BlutTiger,
-    Warnung,
-    Topografie,
-    Prototyp,
+    Splinter,
+    Hex,
+    BloodTiger,
+    Hazard,
+    Topography,
+    Prototype,
     Viper,
-    Marmor,
-    Endzeit,
+    Marble,
+    Wasteland,
     Splatter,
-    Chrom,
-    Kupfer,
-    Damast,
-    Titan,
+    Chrome,
+    Copper,
+    Damascus,
+    Titanium,
     Obsidian,
-    Rubin,
-    Smaragd,
+    Ruby,
+    Emerald,
     Magma,
     Plasma,
-    Platine,
-    Blitz,
-    Datenstrom,
-    Galaxie,
-    Quecksilber,
+    Circuit,
+    Lightning,
+    DataStream,
+    Galaxy,
+    Mercury,
     Biohazard,
-    Hologramm,
-    DunkleMaterie,
-    Ueberhitzt,
-    SerienEnergie,
+    Hologram,
+    DarkMatter,
+    Overheated,
+    StreakEnergy,
     Leopard,
     LeopardPink,
 };
 
-// Kategorien für Waffen-Skins im Kosmetik-Slot.
-enum class SkinKategorie : std::uint8_t {
-    Taktik = 0,
+// Categories for weapon skins in the cosmetic slot.
+enum class SkinCategory : std::uint8_t {
+    Tactical = 0,
     Design = 1,
-    Metall = 2,
-    Animiert = 3,
-    Reaktiv = 4,
+    Metallic = 2,
+    Animated = 3,
+    Reactive = 4,
 };
-inline constexpr int SKIN_KATEGORIE_ANZAHL = 5;
-const char* skinKategorieKennung(SkinKategorie k);
-const char* skinKategorieName(SkinKategorie k);
+inline constexpr int SKIN_CATEGORY_COUNT = 5;
+const char* skinCategoryId(SkinCategory k);
+const char* skinCategoryName(SkinCategory k);
 
-// Die Waffen des Spielers (M4). Im Programm stehen nur diese Klassen; die
-// echten Namen stehen allein in weapons.toml (PLAN.md, Abschnitt 4).
-// Neue Waffen stehen immer am Ende, damit die Nummern älterer Waffen in Spielständen und Aufnahmen gleich bleiben.
-enum class WaffenKlasse : std::uint8_t {
-    Sturmgewehr,
-    Mp,
-    Schrotflinte,
-    Pistole,
-    Scharfschuetze,
+// Player weapon classes. Only these classes exist in code; display names live in weapons.toml.
+// New weapons are always appended at the end so numeric indices in saves and recordings stay stable.
+enum class WeaponClass : std::uint8_t {
+    AssaultRifle,
+    Smg,
+    Shotgun,
+    Pistol,
+    Sniper,
     Lmg,
-    Granatwerfer,
+    GrenadeLauncher,
     Dmr,
-    SturmgewehrLeise,
-    // --- waffen-dev: 6 neue Waffen ---
+    AssaultRifleSilenced,
     Deagle,
     Revolver,
     Aa12,
     P90,
     Vector,
-    Armbrust,
-    // --- Mega-Update (v9) ---
+    Crossbow,
     Rpg,
-    // --- Boss-Offensive Phase 1: M2 Flammenwerfer (Spezialwaffe) ---
-    Flammenwerfer
+    Flamethrower
 };
-inline constexpr int WAFFEN_ANZAHL = 17;
-inline constexpr int MAX_WAFFEN_PLAETZE = 3; // Primär + Sekundär (+ Spezialwaffe mit Perk „Waffenmeister“)
+inline constexpr int WEAPON_COUNT = 17;
+inline constexpr int MAX_WEAPON_SLOTS = 3; // Primary + Secondary (+ Special weapon with Gunsmith perk)
 
-// Name der Klasse in den Textdateien, z. B. "smg".
-const char* waffenKennung(WaffenKlasse klasse);
-std::optional<WaffenKlasse> waffeAusKennung(const std::string& kennung);
-// Rollen der Waffenklassen: Primärwaffen (Platz 1), Pistolen (Platz 2), Spezialwaffen (Platz 2 oder mit Waffenmeister Platz 3).
-inline bool istPistole(WaffenKlasse klasse) {
-    return klasse == WaffenKlasse::Pistole || klasse == WaffenKlasse::Deagle || klasse == WaffenKlasse::Revolver;
+// Class identifier in config/save files, e.g. "smg".
+const char* weaponId(WeaponClass weaponClass);
+std::optional<WeaponClass> weaponFromId(const std::string& id);
+// Weapon class roles: primary (slot 1), pistols (slot 2), special weapons (slot 2 or slot 3 with Gunsmith).
+inline bool isPistol(WeaponClass weaponClass) {
+    return weaponClass == WeaponClass::Pistol || weaponClass == WeaponClass::Deagle || weaponClass == WeaponClass::Revolver;
 }
-inline bool istSpezial(WaffenKlasse klasse) {
-    return klasse == WaffenKlasse::Granatwerfer || klasse == WaffenKlasse::Armbrust || klasse == WaffenKlasse::Rpg ||
-           klasse == WaffenKlasse::Flammenwerfer;
+inline bool isSpecialWeapon(WeaponClass weaponClass) {
+    return weaponClass == WeaponClass::GrenadeLauncher || weaponClass == WeaponClass::Crossbow ||
+           weaponClass == WeaponClass::Rpg || weaponClass == WeaponClass::Flamethrower;
 }
-inline bool istSekundaer(WaffenKlasse klasse) { return istPistole(klasse) || istSpezial(klasse); }
-inline bool istPrimaer(WaffenKlasse klasse) { return !istSekundaer(klasse); }
+inline bool isSecondaryWeapon(WeaponClass weaponClass) { return isPistol(weaponClass) || isSpecialWeapon(weaponClass); }
+inline bool isPrimaryWeapon(WeaponClass weaponClass) { return !isSecondaryWeapon(weaponClass); }
 
-// --- Waffen-Kategorien (M5d, Ammar 24.11.2026: später kommen in jede Kategorie mehrere Waffen) --------
-// Die Menüs zeigen erst die Kategorien und dann die Waffen der gewählten Kategorie. Zu welcher Kategorie eine
-// Waffe gehört, steht an genau einer Stelle (waffenKategorie in core/values.cpp).
-enum class WaffenKategorie : std::uint8_t {
-    Sturmgewehre,
-    Maschinenpistolen,
-    Schrotflinten,
+// --- Weapon Categories ------------------------------------------------------
+// Menus show categories first, then the weapons in the chosen category.
+// Mapping from weapon class to category is defined in one place (weaponCategory in core/values.cpp).
+enum class WeaponCategory : std::uint8_t {
+    AssaultRifles,
+    Smgs,
+    Shotguns,
     Dmr,
-    Scharfschuetzengewehre,
+    SniperRifles,
     Lmgs,
-    Pistolen,
-    Spezialwaffen
+    Pistols,
+    SpecialWeapons
 };
-inline constexpr int KATEGORIE_ANZAHL = 8;
-WaffenKategorie waffenKategorie(WaffenKlasse klasse);
-// Kennung für Dateien (z. B. das Symbol `kategorie_sturmgewehre.svg`) und Name zum Anzeigen („Sturmgewehre“).
-const char* kategorieKennung(WaffenKategorie kategorie);
-const char* kategorieName(WaffenKategorie kategorie);
-// Kurzes reines Text-Kürzel für Werkbank & Waffen-Wechsler (AR, SMG, SCHROT, DMR, SNIPER, LMG, PISTOLE, SPEZIAL).
-const char* kategorieKurzName(WaffenKategorie kategorie);
-inline const char* waffenKategorieKurzName(WaffenKlasse klasse) {
-    return kategorieKurzName(waffenKategorie(klasse));
+inline constexpr int CATEGORY_COUNT = 8;
+WeaponCategory weaponCategory(WeaponClass weaponClass);
+const char* categoryId(WeaponCategory category);
+const char* categoryName(WeaponCategory category);
+// Short text tag for workbench & weapon switcher (AR, SMG, SHOTGUN, DMR, SNIPER, LMG, PISTOL, SPECIAL).
+const char* categoryShortName(WeaponCategory category);
+inline const char* weaponCategoryShortName(WeaponClass weaponClass) {
+    return categoryShortName(weaponCategory(weaponClass));
 }
-// Zu welcher Gruppe gehört die Kategorie im Loadout?
-inline bool istPrimaerKategorie(WaffenKategorie kategorie) {
-    return kategorie != WaffenKategorie::Pistolen && kategorie != WaffenKategorie::Spezialwaffen;
+// Which loadout group does the category belong to?
+inline bool isPrimaryCategory(WeaponCategory category) {
+    return category != WeaponCategory::Pistols && category != WeaponCategory::SpecialWeapons;
 }
-inline bool istSekundaerKategorie(WaffenKategorie kategorie) {
-    return kategorie == WaffenKategorie::Pistolen || kategorie == WaffenKategorie::Spezialwaffen;
+inline bool isSecondaryCategory(WeaponCategory category) {
+    return category == WeaponCategory::Pistols || category == WeaponCategory::SpecialWeapons;
 }
-inline bool istSpezialKategorie(WaffenKategorie kategorie) { return kategorie == WaffenKategorie::Spezialwaffen; }
+inline bool isSpecialCategory(WeaponCategory category) { return category == WeaponCategory::SpecialWeapons; }
 
-// Ein Attachment, so wie es in config/attachments.toml steht. Ein Teil, das an
-// mehrere Waffen passt, steht hier einmal pro Waffe (mit den Werten für diese Waffe).
-// „relativ“ heißt: 0.10 = 10 % mehr, -0.15 = 15 % weniger.
-struct AttachmentWerte {
-    std::string id;           // Name des Abschnitts, z. B. "muzzle_brake"
-    std::string name;         // zum Anzeigen, z. B. "Mündungsbremse"
-    std::string beschreibung; // ein Satz für die Werkbank
-    std::string modell;       // wie das Teil an der Waffe aussieht
-    Slot slot = Slot::Optik;
-    WaffenKlasse klasse = WaffenKlasse::Sturmgewehr; // für diese Waffe gelten die Werte
-    float gewichtKg = 0.0f;
+// An attachment as defined in config/attachments.toml. A part that fits multiple weapons
+// is stored once per weapon (with the values for that weapon).
+// "relative" means: 0.10 = +10%, -0.15 = -15%.
+struct AttachmentValues {
+    std::string id;          // section name, e.g. "muzzle_brake"
+    std::string name;        // display name, e.g. "Muzzle Brake"
+    std::string description; // one-line description for the workbench
+    std::string model;       // visual model identifier
+    Slot slot = Slot::Optic;
+    WeaponClass weaponClass = WeaponClass::AssaultRifle; // weapon this entry applies to
+    float weightKg = 0.0f;
 
-    // relative Änderungen
-    float schaden = 0, feuerrate = 0, reichweite = 0;
-    float rueckstossHoch = 0, rueckstossSeite = 0;
-    float streuungHuefte = 0, streuungZiel = 0;
-    float zielzeit = 0, sprintZuSchuss = 0, laufTempo = 0, nachladezeit = 0;
-    float zielTempo = 0, rutschTempo = 0; // relativ: Lauftempo beim Zielen (ADS-Strafe) & Rutsch-Schub
-    float magazin = 0, lautstaerke = 0, muendungsfeuer = 0;
-    float schadenUngepanzert = 0, schadenGepanzert = 0;
+    // relative modifiers
+    float damage = 0, fireRate = 0, range = 0;
+    float recoilUp = 0, recoilSide = 0;
+    float hipSpread = 0, adsSpread = 0;
+    float adsTime = 0, sprintToFire = 0, moveSpeed = 0, reloadTime = 0;
+    float adsMoveSpeed = 0, slideSpeed = 0; // relative: ADS strafe speed & slide impulse
+    float magazine = 0, loudness = 0, muzzleFlash = 0;
+    float damageUnarmored = 0, damageArmored = 0;
 
-    // feste Änderungen
-    float durchschlag = 0; // Meter Wand, wird addiert
-    float zoom = 0;        // Vergrößerung der Optik (0 = keine Änderung)
+    // flat modifiers
+    float penetration = 0; // meters of wall penetration, added
+    float zoom = 0;        // optic magnification (0 = unchanged)
 
-    // besonderes Verhalten
-    OptikArt optik = OptikArt::Keine;
-    UnterlaufArt unterlauf = UnterlaufArt::Keine;
-    bool schalldaempfer = false, leuchtspurAus = false, laser = false, lampe = false, feuermodi = false;
-    float zweibeinRueckstoss = 0;     // relativ, gilt nur aufgelegt (0 = kein Zweibein)
-    float schnellesNachladen = 0;     // relativ, gilt für jedes zweite Nachladen
-    float feuerstossFeuerrate = 0;    // relativ, gilt im Feuerstoß
-    float brandSchadenProSekunde = 0, brandDauer = 0;
-    bool hatFarbe = false;
-    std::uint32_t farbe = 0; // 0xRRGGBB (Tarnfarbe oder Farbmarke)
+    // special behavior
+    OpticKind optic = OpticKind::None;
+    UnderbarrelKind underbarrel = UnderbarrelKind::None;
+    bool suppressor = false, noTracer = false, laser = false, flashlight = false, fireModes = false;
+    float bipodRecoil = 0;       // relative, applies only when deployed (0 = no bipod)
+    float fastReload = 0;        // relative, applies to every second reload
+    float burstFireRate = 0;     // relative, applies in burst mode
+    float burnDamagePerSec = 0, burnDuration = 0;
+    bool hasColor = false;
+    std::uint32_t color = 0; // 0xRRGGBB (camo or color tag)
 
-    // --- M4 ---
-    float ziehen = 0;         // relativ: Zeit, um die Waffe zu ziehen
-    float schrotStreuung = 0; // relativ: Kegel der Schrotkugeln
-    int kugeln = 0;           // fest: so viele Kugeln pro Schuss (0 = keine Änderung)
-    bool ohnePumpe = false;   // Schrotflinte schießt ohne Pumpen
-    int schnellePatronen = 0; // so viele Patronen jedes Nachladens gehen schneller (mit schnelles_nachladen)
+    float drawTime = 0;      // relative: weapon draw time
+    float pelletSpread = 0;  // relative: shotgun pellet cone
+    int pellets = 0;         // flat: pellets per shot (0 = unchanged)
+    bool noPump = false;     // shotgun fires without pumping
+    int fastShells = 0;      // number of shells loaded faster per reload (with fastReload)
 
-    // --- M4b ---
-    TarnMuster muster = TarnMuster::Keins; // Tarnmuster: Flecken, Streifen, Pixel, Gold, Diamant, ...
-    SkinKategorie skinKategorie = SkinKategorie::Taktik;
+    CamoPattern pattern = CamoPattern::None;
+    SkinCategory skinCategory = SkinCategory::Tactical;
 
-    // --- Sniper-Einschub ---
-    float wackeln = 0;            // relativ: Wackeln im Zielfernrohr
-    bool helmDurchschlag = false; // der Schuss geht durch den Helm des Gepanzerten (L115A3 mit panzerbrechender Munition)
+    float sway = 0;                 // relative: scope sway
+    bool helmetPenetration = false; // penetrates armored helmet (e.g. L115A3 AP ammo)
 
-    // --- Neue Waffen (M249 / M32 GL) ---
-    float explosionsRadius = 0;      // relativ: Explosionsradius von Projektilwaffen
-    float projektilTempo = 0;        // relativ: Fluggeschwindigkeit von Projektilwaffen
-    bool keinEinzelnNachladen = false; // Schnelllader-Trommel: lädt alle Kammern in einem Zug
+    float explosionRadius = 0;  // relative: explosion radius for projectile weapons
+    float projectileSpeed = 0;  // relative: projectile velocity
+    bool noSingleReload = false; // speedloader cylinder: loads all chambers at once
 
-    // --- waffen-dev: Armbrust-Bolzen & Projektil-Umbauten ---
-    bool hatProjektilWirkung = false;
-    ProjektilWirkung projektilWirkung = ProjektilWirkung::Explosion;
-    float explosionsRadiusFest = 0.0f; // Meter: fester Explosionsradius (z. B. Sprengspitzen-Bolzen)
-    float projektilZuender = 0.0f;     // Sekunden: Haft-Zünder nach Aufprall (z. B. Sprengbolzen)
+    bool hasProjectileEffect = false;
+    ProjectileEffect projectileEffect = ProjectileEffect::Explosion;
+    float fixedExplosionRadius = 0.0f; // meters: fixed explosion radius (e.g. explosive bolts)
+    float projectileFuse = 0.0f;       // seconds: sticky fuse after impact
 };
 
-// Perk-Plätze im Loadout (Tempo / Ausrüstung / Überleben).
-inline constexpr int PERK_PLAETZE = 3;
+// Perk slots in loadout (Mobility / Equipment / Survival).
+inline constexpr int PERK_SLOTS = 3;
 
 } // namespace milly

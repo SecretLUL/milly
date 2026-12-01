@@ -1,5 +1,4 @@
-// Die Map: feste Quader, Startpunkt des Spielers und Wege der Gegner.
-// In M1 gibt es eine graue Testmap, die im Code gebaut wird.
+// The Map: static boxes, player spawn point, and enemy patrol/spawn paths.
 #pragma once
 
 #include "core/math.h"
@@ -10,140 +9,129 @@
 
 namespace milly {
 
-// Wofür ein Quader gedacht ist. Die Darstellung wählt danach das Aussehen.
-enum class BlockArt : std::uint8_t {
-    Boden,
-    Wand,
-    Kiste,
-    Rampe,
-    Kletterwand, // darüber kann man klettern
-    Markierung,  // Entfernungsmarken und Ähnliches, nur zur Orientierung
-    Zielscheibe, // Schießstand: Einschüsse bleiben als Marken sichtbar
-    Zielwand,    // Schießstand: große Wand mit Maßraster, Einschüsse bleiben sichtbar
-    Metall,      // Laufsteg, Container, Metalltreppe: Schritte klingen nach Metall (M3)
-    Gelaender,   // dünnes Geländer an Laufstegen (M3)
+// Intended purpose of a box; the renderer picks materials/appearance from this.
+enum class BlockKind : std::uint8_t {
+    Floor,
+    Wall,
+    Crate,
+    Ramp,
+    ClimbWall, // mantleable wall
+    Marker,    // distance markers and visual guides
+    Target,    // shooting range: bullet impacts remain visible
+    TargetWall, // shooting range: large grid wall, bullet impacts remain visible
+    Metal,     // catwalk, container, metal stairs: metal footstep audio
+    Railing,   // thin railing on catwalks
 };
 
-// Ein fester Quader der Map.
+// A static box in the map.
 struct Block {
-    Vec3 mitte;
-    Vec3 groesse;
-    std::uint32_t farbe = 0x808080; // 0xRRGGBB
-    float kippen = 0.0f;            // Kippen um die X-Achse (für Rampen), Bogenmaß
-    float drehen = 0.0f;            // Drehen um die Hochachse, Bogenmaß
-    BlockArt art = BlockArt::Wand;
+    Vec3 center;
+    Vec3 size;
+    std::uint32_t color = 0x808080; // 0xRRGGBB
+    float pitch = 0.0f;             // rotation around X axis (for ramps), radians
+    float yaw = 0.0f;               // rotation around vertical axis, radians
+    BlockKind kind = BlockKind::Wall;
 
-    // Nur Verschiebung und Drehung, ohne Größe.
-    Mat4 ortUndDrehung() const { return verschiebung(mitte) * drehungY(drehen) * drehungX(kippen); }
-    // Bringt den Einheitswürfel an Ort, Lage und Größe dieses Quaders.
-    Mat4 lage() const { return ortUndDrehung() * skalierung(groesse); }
+    // Translation and rotation only, without scale.
+    Mat4 transform() const { return translation(center) * rotationY(yaw) * rotationX(pitch); }
+    // Transforms the unit cube to this box's world position, orientation, and size.
+    Mat4 modelMatrix() const { return transform() * scaling(size); }
 };
 
-// Platz einer Übungspuppe (Schießstand).
-struct PuppenPlatz {
-    Vec3 ort;
-    float richtung = 0.0f; // wohin sie schaut (Gier)
-    bool gepanzert = false;
+// Shooting range dummy placement.
+struct DummySpot {
+    Vec3 pos;
+    float yaw = 0.0f;
+    bool armored = false;
 };
 
-// Ein Aufgang, zu dem es einen zweiten gibt (z. B. die Ost- und die West-Treppen im Bürogebäude).
-// Die Gegner teilen sich auf: Die eine Hälfte meidet Seite 1, die andere Seite 2 (core\navigation).
-// So kommen sie über beide Treppen statt alle über die kürzere (Ammar, 24.11.2026).
-struct Aufgang {
-    Vec3 von, bis; // Kasten um die Treppe (kleinste und größte Ecke)
-    int seite = 1; // 1 oder 2
+// A stair/climb link that has a counterpart (e.g., east and west stairs in the office building).
+// Enemies split up: half avoid side 1, the other half avoid side 2 (core/navigation).
+struct ClimbLink {
+    Vec3 from, to; // bounding box around the stairs (min and max corners)
+    int side = 1;  // 1 or 2
 };
 
-// Grundriss eines Gebäudes (von oben gesehen, alle Stockwerke und das Dach). Der Sniper geht in kein Gebäude
-// hinein: Er sucht sich seine Stellung draußen (Ammar, 25.11.2026).
-struct Gebaeude {
+// Ground footprint of a building (top-down, all floors and roof).
+// Snipers never enter buildings: they pick positions outside.
+struct Building {
     float x0 = 0.0f, x1 = 0.0f, z0 = 0.0f, z1 = 0.0f;
-    bool enthaelt(Vec3 p) const { return p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1; }
+    bool contains(Vec3 p) const { return p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1; }
 };
 
-struct Karte {
-    std::vector<Block> bloecke;
-    // Treppen, zu denen es eine zweite gibt (für die Laufwege der Gegner).
-    std::vector<Aufgang> aufgaenge;
-    // Grundrisse der Gebäude (für den Sniper, der draußen bleibt).
-    std::vector<Gebaeude> gebaeude;
-    Vec3 spielerStart;
-    float spielerStartGier = 0.0f;
-    // Feste Wege der Gegner. Ein Weg mit nur einem Punkt heißt: Der Gegner steht dort.
-    std::vector<std::vector<Vec3>> patrouillen;
-    // Übungspuppen. Hat eine Map Puppen, gibt es auf ihr keine Soldaten.
-    std::vector<PuppenPlatz> puppen;
-    // Schaden jedes Treffers als Zahl einblenden (nur im Schießstand).
-    bool schadenszahlen = false;
+struct Map {
+    std::vector<Block> blocks;
+    // Paired stairs for enemy pathing.
+    std::vector<ClimbLink> climbLinks;
+    // Building footprints (for snipers staying outdoors).
+    std::vector<Building> buildings;
+    Vec3 playerSpawn;
+    float playerSpawnYaw = 0.0f;
+    // Fixed enemy patrol paths. A 1-point path means stationary guard.
+    std::vector<std::vector<Vec3>> patrols;
+    // Range dummies. If a map has dummies, it has no soldiers.
+    std::vector<DummySpot> dummies;
+    // Show floating damage numbers on hit (shooting range only).
+    bool damageNumbers = false;
 
-    // --- Wellen-Modus (M3) ---
-    bool wellen = false;
-    // Hier erscheinen die Gegner (in den Schleusen vor den Toren).
-    std::vector<Vec3> eingaenge;
-    // Explodierende Fässer (Punkt in der Mitte der Unterseite).
-    std::vector<Vec3> faesser;
+    // --- Wave Mode ---
+    bool waves = false;
+    // Enemy spawn points (inside the airlocks by the gates).
+    std::vector<Vec3> entrances;
+    // Explosive barrels (center of bottom face).
+    std::vector<Vec3> barrels;
 };
 
-// Die graue Testmap von M1: etwa 60 x 60 m mit Kisten, Rampe, Treppe,
-// Mauern zum Klettern, einer erhöhten Plattform und einem niedrigen Durchgang.
-Karte baueTestkarte();
+// Gray test map: ~60 x 60 m with crates, ramp, stairs, climbable walls,
+// an elevated platform, and a low passage.
+Map buildTestMap();
 
-// Der Schießstand von M2: Zielscheiben auf 10, 25, 50 und 100 m, eine Wand für
-// das Rückstoß-Muster, gepanzerte und ungepanzerte Puppen, eine dünne und eine
-// dicke Wand mit Puppe dahinter, eine Kante zum Auflegen und eine Puppengruppe.
-Karte baueSchiessstand();
+// Shooting range: targets at 10, 25, 50, 100, and 150 m, recoil wall,
+// armored and unarmored dummies, thin/thick penetration walls, bipod ledge, and dummy group.
+Map buildShootingRange();
 
-// Wichtige Orte des Schießstands (für Tests und Beschriftungen).
-// Der Spieler startet im Nullpunkt und schaut nach -Z: Die Sonne steht ihm im
-// Rücken, Scheiben und Wände sind dadurch hell beleuchtet. Vom Start aus
-// gesehen liegt +X rechts.
-namespace schiessstand {
-inline constexpr float SCHUSSRICHTUNG_GIER = PI;    // Blick die Bahnen entlang (nach -Z)
-// Die Scheibe Nummer i steht bei x = SCHEIBEN_X[i], z = -SCHEIBEN_ENTFERNUNG[i].
-// Sniper-Einschub: dazu eine Scheibe auf 150 m (etwa die längste Strecke im Industriegelände), so weit rechts,
-// dass die 100-m-Scheibe sie vom Standplatz und vom Start aus nicht verdeckt.
-inline constexpr int SCHEIBEN_ANZAHL = 5;
-inline constexpr float SCHEIBEN_ENTFERNUNG[SCHEIBEN_ANZAHL] = {10.0f, 25.0f, 50.0f, 100.0f, 150.0f};
-inline constexpr float SCHEIBEN_X[SCHEIBEN_ANZAHL] = {4.5f, 5.5f, 6.3f, 8.0f, 10.5f};
-// Standplätze (gelbe Platten am Boden): Von hier stimmen die Entfernungen genau.
-inline constexpr Vec3 STAND_SCHEIBEN{6.0f, 0.0f, 0.0f};
-inline constexpr Vec3 STAND_RUECKSTOSS{15.0f, 0.0f, 0.0f};
-inline constexpr Vec3 STAND_PUPPEN{-7.25f, 0.0f, 0.0f};
-inline constexpr Vec3 STAND_WAENDE{-14.5f, 0.0f, 0.0f};
-inline constexpr float SCHEIBEN_HOEHE = 1.5f;      // Mitte der Scheibe
-inline constexpr Vec3 RUECKSTOSS_WAND{15.0f, 2.5f, -15.0f}; // Mitte der Wand
-inline constexpr float RUECKSTOSS_WAND_VORN = -14.75f;      // z der Seite, auf die man schießt
-inline constexpr Vec3 AUFLAGE{-3.0f, 1.3f, -3.0f};  // Mitte der Oberkante der Auflage (2 m breit, links vom Start)
-inline constexpr int PUPPE_30M = 0, PUPPE_60M = 1, PUPPE_UNGEPANZERT = 2, PUPPE_GEPANZERT = 3;
-inline constexpr int PUPPE_HINTER_DUENN = 4, PUPPE_HINTER_DICK = 5, PUPPE_GRUPPE = 6; // 6 bis 10
-inline constexpr int PUPPE_150M = 11; // Sniper-Einschub: Mittelbahn, 150 m
-inline constexpr float DUENNE_WAND = 0.12f, DICKE_WAND = 0.45f;
-} // namespace schiessstand
+// Key locations in the shooting range (for tests and labels).
+// Player spawns at origin looking toward -Z (sun at back, targets brightly lit; +X is right).
+namespace range {
+inline constexpr float FIRE_DIRECTION_YAW = PI; // looking downrange (-Z)
+inline constexpr int TARGET_COUNT = 5;
+inline constexpr float TARGET_DISTANCES[TARGET_COUNT] = {10.0f, 25.0f, 50.0f, 100.0f, 150.0f};
+inline constexpr float TARGET_X[TARGET_COUNT] = {4.5f, 5.5f, 6.3f, 8.0f, 10.5f};
+// Shooting bays (yellow floor plates): exact distances from here.
+inline constexpr Vec3 BAY_TARGETS{6.0f, 0.0f, 0.0f};
+inline constexpr Vec3 BAY_RECOIL{15.0f, 0.0f, 0.0f};
+inline constexpr Vec3 BAY_DUMMIES{-7.25f, 0.0f, 0.0f};
+inline constexpr Vec3 BAY_WALLS{-14.5f, 0.0f, 0.0f};
+inline constexpr float TARGET_HEIGHT = 1.5f;              // target center height
+inline constexpr Vec3 RECOIL_WALL{15.0f, 2.5f, -15.0f};   // wall center
+inline constexpr float RECOIL_WALL_FRONT = -14.75f;       // z of front face
+inline constexpr Vec3 BIPOD_LEDGE{-3.0f, 1.3f, -3.0f};    // center of top edge of bipod ledge
+inline constexpr int DUMMY_30M = 0, DUMMY_60M = 1, DUMMY_UNARMORED = 2, DUMMY_ARMORED = 3;
+inline constexpr int DUMMY_BEHIND_THIN = 4, DUMMY_BEHIND_THICK = 5, DUMMY_GROUP = 6; // 6 to 10
+inline constexpr int DUMMY_150M = 11; // center lane, 150 m
+inline constexpr float THIN_WALL = 0.12f, THICK_WALL = 0.45f;
+} // namespace range
 
-// Das Industriegelände (M3, PLAN.md Abschnitt 8 und „Festlegungen für M3“):
-// ca. 120 x 90 m mit Zaun, große Halle mit Laufsteg, Bürogebäude mit Dach,
-// Containerhof, Rohrbrücke, Verladerampe, Tanklager, vier Tore mit Schleusen.
-// Norden ist -Z: Der Spieler startet im Hof und schaut nach Norden auf die
-// Halle. Die Sonne steht ihm dabei im Rücken.
-Karte baueIndustriegelaende();
+// Industrial compound: ~120 x 90 m with perimeter fence, main hall with catwalk,
+// office building with roof, container yard, pipe bridge, loading ramp, tank farm, four gates.
+// North is -Z: player spawns in the yard facing the hall.
+Map buildIndustrialMap();
 
-namespace industrie {
-inline constexpr float ZAUN_X = 60.0f, ZAUN_Z = 45.0f; // Zaun bei |x| = 60, |z| = 45
-inline constexpr float LAUFSTEG_HOEHE = 5.2f;          // Laufsteg in der Halle und Rohrbrücke
+namespace industrial {
+inline constexpr float FENCE_X = 60.0f, FENCE_Z = 45.0f; // fence at |x| = 60, |z| = 45
+inline constexpr float CATWALK_HEIGHT = 5.2f;          // hall catwalk and pipe bridge
 inline constexpr Vec3 START{0.0f, 0.0f, 4.0f};
-// Orte zum Prüfen der Laufwege (Tests): oben auf dem Laufsteg, auf dem Bürodach,
-// auf den gestapelten Containern und auf der Verladerampe.
-inline constexpr Vec3 AUF_DEM_LAUFSTEG{0.0f, LAUFSTEG_HOEHE, -37.75f};
-inline constexpr Vec3 AUF_DEM_DACH{-42.0f, 7.0f, -16.0f};
-inline constexpr Vec3 AUF_DEN_CONTAINERN{34.5f, LAUFSTEG_HOEHE, -26.0f};
-inline constexpr Vec3 AUF_DER_RAMPE{-40.0f, 1.2f, 34.0f};
-} // namespace industrie
+// Test checkpoints for pathfinding: on catwalk, on office roof, on stacked containers, on ramp.
+inline constexpr Vec3 ON_CATWALK{0.0f, CATWALK_HEIGHT, -37.75f};
+inline constexpr Vec3 ON_ROOF{-42.0f, 7.0f, -16.0f};
+inline constexpr Vec3 ON_CONTAINERS{34.5f, CATWALK_HEIGHT, -26.0f};
+inline constexpr Vec3 ON_RAMP{-40.0f, 1.2f, 34.0f};
+} // namespace industrial
 
-// Eine leere Fläche mit wenigen Hindernissen (für automatische Tests).
-Karte baueLeereKarte();
+// Empty flat area with minimal obstacles (for automated tests).
+Map buildEmptyMap();
 
-// Map zu einer Szene: "spiel" = Testmap, "schiessstand" = Schießstand,
-// "wellen" = Industriegelände.
-Karte baueKarte(const std::string& szene);
+// Builds map for a scene: "game" = test map, "range" = shooting range, "waves" = industrial.
+Map buildMap(const std::string& scene);
 
 } // namespace milly

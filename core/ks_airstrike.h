@@ -1,8 +1,4 @@
-// Gruppe „luftschlag“ (Welle 2, 29.11.2026): Zustand der Killserien Stör-Impuls (EMP-Überflug) und Napalm-Schlag.
-//
-// Diese Datei gehört der Gruppe „luftschlag“. Wer hier Felder ergänzt, passt auch das Packen in
-// core/game_ks_airstrike.cpp an. Werte: config/player.toml [ks_stoerimpuls], [ks_napalm]; Logik:
-// core/game_ks_airstrike.cpp; Darstellung: client/scene_ks_airstrike.cpp.
+// State of the Jammer Pulse (EMP flyover) and Napalm Strike killstreaks.
 #pragma once
 
 #include "core/math.h"
@@ -14,123 +10,123 @@
 
 namespace milly {
 
-class Spiel;
-struct Eingabe;
+class Game;
+struct Input;
 
-namespace netzbytes {
-struct Schreiber;
-struct Leser;
-} // namespace netzbytes
+namespace net_bytes {
+struct Writer;
+struct Reader;
+} // namespace net_bytes
 
-// --- Sichtbarer Zustand je Spieler: SpielerZustand::ksLuftschlag (Snapshot des eigenen Spielers, Protokoll v14) ---
-// Napalm wird wie der Mörser mit einem Laser-Zielgerät gesetzt (Linksklick bestätigt, Rechtsklick bricht ab).
-struct KsLuftschlagSpieler {
-    bool napalmZielt = false;         // hält das Napalm-Zielgerät
-    bool napalmZielGueltig = false;   // Strahl trifft ein Ziel in Reichweite
-    bool napalmDachBlockiert = false; // Dach über dem Zielpunkt
-    Vec3 napalmZielOrt{};             // Mitte des Teppichs
-    float napalmRichtung = 0.0f;      // Gier des Teppichs (Blickrichtung beim Zielen)
+// --- Visible state per player: PlayerState::ksAirstrike (own player's snapshot, Protocol v14+) ---
+// Napalm is placed with a laser designator like the mortar (left-click confirms, right-click cancels).
+struct KsAirstrikePlayer {
+    bool napalmAiming = false;      // holding the napalm designator
+    bool napalmTargetValid = false; // ray hits a target in range
+    bool napalmRoofBlocked = false; // roof above target point
+    Vec3 napalmTargetPos{};         // center of the carpet
+    float napalmDir = 0.0f;         // yaw of the carpet (view direction when aiming)
 
-    bool operator==(const KsLuftschlagSpieler&) const = default;
+    bool operator==(const KsAirstrikePlayer&) const = default;
 };
-// Mitspieler-Bits (MitspielerZustand::ksLuftschlagBits, 2 Bit): Bit 0 = zielt mit dem Napalm-Laser.
-std::uint8_t ksLuftschlagMitspielerBits(const KsLuftschlagSpieler& s);
-bool hatKsLuftschlagSpieler(const KsLuftschlagSpieler& s);
-void schreibeKsLuftschlagSpieler(netzbytes::Schreiber& w, const KsLuftschlagSpieler& s);
-bool leseKsLuftschlagSpieler(netzbytes::Leser& r, KsLuftschlagSpieler& s);
+// Teammate bits (TeammateState::ksAirstrikeBits, 2 bits): bit 0 = aiming napalm laser.
+std::uint8_t ksAirstrikeTeammateBits(const KsAirstrikePlayer& s);
+bool hasKsAirstrikePlayer(const KsAirstrikePlayer& s);
+void writeKsAirstrikePlayer(net_bytes::Writer& w, const KsAirstrikePlayer& s);
+bool readKsAirstrikePlayer(net_bytes::Reader& r, KsAirstrikePlayer& s);
 
-// --- Welt: SpielZustand::feldKs.luftschlag (Paket PaketArt::FeldKsWelt, nur wenn nicht leer) ---
-inline constexpr std::size_t MAX_NAPALM_FLAECHEN = 6;
-// Höchstens so viele Gegner-Plätze trägt die Stör-Impuls-Maske (32 Bytes); Plätze darüber gelten als nicht betroffen.
-inline constexpr std::size_t MAX_STOER_MASKE_BYTES = 32;
-// So lange (Sekunden) braucht der Napalm-Jet, um den Teppich von hinten nach vorn zu entzünden (Feuer-Front).
-inline constexpr float NAPALM_ZUENDDAUER = 0.4f;
-// Raster des Teppichs für die Aufschlag-Höhen (Kern und Darstellung rechnen gleich): 2 m × 2 m.
-inline constexpr float NAPALM_ZELLE = 2.0f;
-struct NapalmFlaeche {
-    std::int8_t besitzer = -1;   // Spieler-Platz
-    Vec3 mitte;                  // Mitte des Teppichs
-    float richtung = 0.0f;       // Gier entlang der Länge (der Jet fliegt in diese Richtung)
-    float laenge = 0.0f, breite = 0.0f;
-    float vorwarnung = 0.0f;     // Sekunden bis zum Einschlag (> 0: noch im Anflug)
-    float alter = 0.0f;          // Sekunden seit dem Einschlag
-    float dauer = 0.0f;          // Sekunden Brennen
+// --- World: GameState::fieldKs.airstrike (PacketType::FieldKsWorld, only if non-empty) ---
+inline constexpr std::size_t MAX_NAPALM_ZONES = 6;
+// Maximum enemy slots carried by the jammer pulse mask (32 bytes); slots above are treated as unaffected.
+inline constexpr std::size_t MAX_JAMMER_MASK_BYTES = 32;
+// Seconds the napalm jet takes to ignite the carpet from back to front (fire front).
+inline constexpr float NAPALM_IGNITE_DURATION = 0.4f;
+// Carpet grid for impact heights (core and client compute identically): 2 m x 2 m.
+inline constexpr float NAPALM_CELL = 2.0f;
+struct NapalmZone {
+    std::int8_t owner = -1; // player slot
+    Vec3 center;            // center of the carpet
+    float dir = 0.0f;       // yaw along length (jet flies in this direction)
+    float length = 0.0f, width = 0.0f;
+    float warning = 0.0f;   // seconds until impact (> 0: incoming)
+    float age = 0.0f;       // seconds since impact
+    float duration = 0.0f;  // burn duration in seconds
 
-    bool operator==(const NapalmFlaeche&) const = default;
+    bool operator==(const NapalmZone&) const = default;
 };
-struct KsLuftschlagWelt {
-    float stoerImpulsAnflug = 0.0f; // Sekunden bis zum Impuls (Überflug sichtbar)
-    float stoerImpulsRest = 0.0f;   // Sekunden Restzeit des Gegner-Debuffs (global, alle Gegner)
-    std::int8_t stoerImpulsBesitzer = -1;
-    // Welle 2: welche Gegner-Plätze (Index wie SpielZustand::soldaten) gerade vom Stör-Impuls betroffen sind
-    // (Bit i = Gegner i). Damit zeigt auch ein Koop-Client Funken an genau diesen Gegnern.
-    std::vector<std::uint8_t> stoerMaske;
-    std::vector<NapalmFlaeche> napalm;
+struct KsAirstrikeWorld {
+    float jammerIncoming = 0.0f; // seconds until pulse (flyover visible)
+    float jammerRemaining = 0.0f;      // seconds remaining of enemy debuff (global)
+    std::int8_t jammerOwner = -1;
+    // Which enemy slots (indexed like GameState::soldiers) are currently affected by the jammer pulse
+    // (bit i = enemy i), so co-op clients also show sparks on those exact enemies.
+    std::vector<std::uint8_t> jammerMask;
+    std::vector<NapalmZone> napalm;
 
-    bool operator==(const KsLuftschlagWelt&) const = default;
+    bool operator==(const KsAirstrikeWorld&) const = default;
 };
-bool hatKsLuftschlagWelt(const KsLuftschlagWelt& w);
-void schreibeKsLuftschlagWelt(netzbytes::Schreiber& w, const KsLuftschlagWelt& welt);
-bool leseKsLuftschlagWelt(netzbytes::Leser& r, KsLuftschlagWelt& welt);
-// Ist Gegner `gegner` (Index wie SpielZustand::soldaten) gerade vom Stör-Impuls betroffen?
-bool stoerImpulsBetroffen(const KsLuftschlagWelt& w, std::size_t gegner);
+bool hasKsAirstrikeWorld(const KsAirstrikeWorld& w);
+void writeKsAirstrikeWorld(net_bytes::Writer& w, const KsAirstrikeWorld& world);
+bool readKsAirstrikeWorld(net_bytes::Reader& r, KsAirstrikeWorld& world);
+// Is enemy `enemy` (indexed like GameState::soldiers) currently affected by the jammer pulse?
+bool jamPulseAffected(const KsAirstrikeWorld& w, std::size_t enemy);
 
-// Lage eines Punkts im Napalm-Teppich: laengs = entlang der Flugrichtung (Mitte = 0), quer = seitlich.
-struct NapalmLage {
-    float laengs = 0.0f;
-    float quer = 0.0f;
+// Position of a point in the napalm carpet: along = along flight direction (center = 0), across = lateral.
+struct NapalmAxes {
+    float along = 0.0f;
+    float across = 0.0f;
 };
-NapalmLage napalmLage(const NapalmFlaeche& f, Vec3 punkt);
-// Liegt der Punkt (waagerecht) im Teppich (plus `rand` Meter)?
-bool imNapalmTeppich(const NapalmFlaeche& f, Vec3 punkt, float rand = 0.0f);
-// Wie weit die Feuer-Front schon ist (0 = noch nichts, 1 = der ganze Teppich brennt).
-float napalmZuendAnteil(const NapalmFlaeche& f);
-// Brennt der Teppich an dieser Stelle schon (Einschlag erfolgt, Feuer-Front vorbei, noch nicht erloschen)?
-bool napalmBrenntBei(const NapalmFlaeche& f, Vec3 punkt);
-// Raster des Teppichs (Zellen entlang × quer) und Mitte einer Zelle (waagerecht, y = f.mitte.y).
-int napalmZellenLaengs(const NapalmFlaeche& f);
-int napalmZellenQuer(const NapalmFlaeche& f);
-Vec3 napalmZellenMitte(const NapalmFlaeche& f, int i, int j);
+NapalmAxes napalmCoord(const NapalmZone& z, Vec3 point);
+// Is the point (horizontally) inside the carpet (plus `margin` meters)?
+bool inNapalmCarpet(const NapalmZone& z, Vec3 point, float margin = 0.0f);
+// How far the fire front has progressed (0 = nothing yet, 1 = entire carpet burning).
+float napalmIgniteFraction(const NapalmZone& z);
+// Is the carpet burning at this point (impact occurred, fire front passed, not yet extinguished)?
+bool napalmBurningAt(const NapalmZone& z, Vec3 point);
+// Carpet grid dimensions (cells along x across) and center of a cell (horizontal, y = z.center.y).
+int napalmCellsAlong(const NapalmZone& z);
+int napalmCellsAcross(const NapalmZone& z);
+Vec3 napalmCellCenter(const NapalmZone& z, int i, int j);
 
-// --- Nur Spielkern (nicht im Netz) ---
-struct KsLuftschlagSpielerIntern {
-    int napalmPlatz = -1; // welcher Killserien-Platz das Zielgerät gezogen hat
-    float feldLadungVorher = 0.0f; // Feld-Ladung beim letzten Zielen-Takt ([C] wie beim Mörser erkennen)
+// --- Core-only (not networked) ---
+struct KsAirstrikePlayerInternal {
+    int napalmSlot = -1;       // which killstreak slot drew the designator
+    float prevFieldCharge = 0.0f; // field charge at last aiming tick (detects [C] like mortar)
 };
-struct KsLuftschlagWeltIntern {
-    std::vector<float> gegnerDebuff; // Stör-Impuls: Rest des Debuffs je Gegner (Index wie SpielZustand::soldaten)
-    std::vector<float> gegnerBrand;  // Napalm: Nachbrennen je Gegner (setzt/löscht SoldatZustand::brennt selbst)
-    // Napalm: Aufschlag-Höhe je Raster-Zelle (Index wie feldKs.luftschlag.napalm; Zelle i * quer + j).
-    std::vector<std::vector<float>> napalmHoehen;
+struct KsAirstrikeWorldInternal {
+    std::vector<float> enemyDebuff; // Jammer Pulse: remaining debuff per enemy (indexed like GameState::soldiers)
+    std::vector<float> enemyBurn;   // Napalm: afterburn per enemy (sets/clears SoldierState::burning)
+    // Napalm: impact height per grid cell (indexed like fieldKs.airstrike.napalm; cell i * across + j).
+    std::vector<std::vector<float>> napalmHeights;
 };
 
-// Über dieser Stelle der Karte (Mitte des Industriegeländes) fliegt die Stör-Drohne, dort startet die EMP-Welle.
-inline constexpr Vec3 STOER_IMPULS_MITTE{0.0f, 0.0f, -8.0f};
+// Center of the industrial map where the jammer drone flies over and triggers the EMP wave.
+inline constexpr Vec3 JAMMER_PULSE_CENTER{0.0f, 0.0f, -8.0f};
 
-// Helfer der Gruppe mit vollem Zugriff auf Spiel (friend in core/game.h). Die Abfragen oben sind auch für Tests.
-struct KsLuftschlagLogik {
-    // --- Abfragen (Tests) ---
-    static float debuffRest(const Spiel& spiel, std::size_t gegner);
-    static float trefferFaktor(const Spiel& spiel, std::size_t gegner);
-    static float tempoFaktor(const Spiel& spiel, std::size_t gegner);
-    static int napalmPlatz(const Spiel& spiel); // bereiter Napalm-Platz des aktiven Spielers (-1 = keiner)
-    // Aufschlag-Höhen der Raster-Zellen eines Teppichs (leer, wenn es die Fläche nicht gibt).
-    static std::vector<float> napalmHoehen(const Spiel& spiel, std::size_t flaeche);
+// Logic helper with full access to Game (friend in core/game.h). Queries above are also used in tests.
+struct KsAirstrikeLogic {
+    // --- Queries (tests) ---
+    static float debuffRem(const Game& game, std::size_t enemy);
+    static float hitFactor(const Game& game, std::size_t enemy);
+    static float speedFactor(const Game& game, std::size_t enemy);
+    static int napalmSlot(const Game& game); // ready napalm slot of active player (-1 = none)
+    // Impact heights of grid cells of a carpet (empty if zone does not exist).
+    static std::vector<float> napalmHeights(const Game& game, std::size_t zone);
 
-    // --- intern (core/game_ks_airstrike.cpp) ---
-    static bool beschaeftigt(const Spiel& spiel, bool client);
-    static void aktualisiereZiel(Spiel& spiel);
-    static void beendeZielen(Spiel& spiel, float sperre);
-    static void zieheZielgeraet(Spiel& spiel, int platz);
-    static void bestaetige(Spiel& spiel, int platz);
-    static bool bedieneZielen(Spiel& spiel, const Eingabe& e);
-    static bool moerserTasteGedrueckt(const Spiel& spiel, const Eingabe& e);
-    static bool starteStoerImpuls(Spiel& spiel);
-    static void loeseImpulsAus(Spiel& spiel);
-    static void taktStoerImpuls(Spiel& spiel);
-    static bool stehtImTeppich(const NapalmFlaeche& f, const std::vector<float>& hoehen, Vec3 fuesse);
-    static void taktNapalm(Spiel& spiel);
-    static void pflegeZielgeraete(Spiel& spiel);
+    // --- internal (core/game_ks_airstrike.cpp) ---
+    static bool busy(const Game& game, bool client);
+    static void updateTarget(Game& game);
+    static void endAiming(Game& game, float cooldown);
+    static void drawDesignator(Game& game, int slot);
+    static void confirm(Game& game, int slot);
+    static bool handleAiming(Game& game, const Input& e);
+    static bool mortarKeyPressed(const Game& game, const Input& e);
+    static bool startJamPulse(Game& game);
+    static void triggerPulse(Game& game);
+    static void tickJamPulse(Game& game);
+    static bool standingInCarpet(const NapalmZone& z, const std::vector<float>& heights, Vec3 feet);
+    static void tickNapalm(Game& game);
+    static void maintainDesignators(Game& game);
 };
 
 } // namespace milly

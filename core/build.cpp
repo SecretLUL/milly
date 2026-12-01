@@ -11,1036 +11,1008 @@
 
 namespace milly {
 
-bool Bau::leer() const {
-    return anzahl() == 0;
+bool Build::empty() const {
+    return count() == 0;
 }
 
-int Bau::anzahl() const {
+int Build::count() const {
     int n = 0;
-    for (const std::string& t : teil) n += t.empty() ? 0 : 1;
+    for (const std::string& t : part) n += t.empty() ? 0 : 1;
     return n;
 }
 
-std::string alsText(const Bau& bau) {
+std::string toText(const Build& build) {
     std::string text;
-    for (int i = 0; i < SLOT_ANZAHL; ++i) {
-        const std::string& id = bau.teil[static_cast<std::size_t>(i)];
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        const std::string& id = build.part[static_cast<std::size_t>(i)];
         if (id.empty()) continue;
         if (!text.empty()) text += ',';
-        text += slotKennung(static_cast<Slot>(i));
+        text += slotId(static_cast<Slot>(i));
         text += '=';
         text += id;
     }
-    if (bau.rauch) {
+    if (build.smoke) {
         if (!text.empty()) text += ',';
         text += "tactical=smoke";
     }
     return text.empty() ? "-" : text;
 }
 
-Bau bauAusText(const std::string& text) {
-    Bau bau;
-    std::size_t anfang = 0;
-    while (anfang < text.size()) {
-        std::size_t ende = text.find(',', anfang);
-        if (ende == std::string::npos) ende = text.size();
-        const std::string eintrag = text.substr(anfang, ende - anfang);
-        const std::size_t gleich = eintrag.find('=');
-        if (gleich != std::string::npos) {
-            if (eintrag.substr(0, gleich) == "tactical") {
-                bau.rauch = eintrag.substr(gleich + 1) == "smoke";
-            } else if (const std::optional<Slot> slot = slotAusKennung(eintrag.substr(0, gleich))) {
-                bau.in(*slot) = eintrag.substr(gleich + 1);
+Build buildFromText(const std::string& text) {
+    Build build;
+    std::size_t start = 0;
+    while (start < text.size()) {
+        std::size_t end = text.find(',', start);
+        if (end == std::string::npos) end = text.size();
+        const std::string entry = text.substr(start, end - start);
+        const std::size_t eq = entry.find('=');
+        if (eq != std::string::npos) {
+            if (entry.substr(0, eq) == "tactical") {
+                build.smoke = entry.substr(eq + 1) == "smoke";
+            } else if (const std::optional<Slot> slot = slotFromId(entry.substr(0, eq))) {
+                build.in(*slot) = entry.substr(eq + 1);
             }
         }
-        anfang = ende + 1;
+        start = end + 1;
     }
-    return bau;
+    return build;
 }
 
-const AttachmentWerte* findeAttachment(const Werte& werte, const std::string& id, WaffenKlasse klasse) {
+const AttachmentValues* findAttachment(const Values& values, const std::string& id, WeaponClass weaponClass) {
     if (id.empty()) return nullptr;
-    for (const AttachmentWerte& a : werte.attachments) {
-        if (a.id == id && a.klasse == klasse) return &a;
+    for (const AttachmentValues& a : values.attachments) {
+        if (a.id == id && a.weaponClass == weaponClass) return &a;
     }
     return nullptr;
 }
 
-int bereinige(Bau& bau, const Werte& werte, WaffenKlasse klasse) {
-    int entfernt = 0;
-    for (int i = 0; i < SLOT_ANZAHL; ++i) {
-        std::string& id = bau.teil[static_cast<std::size_t>(i)];
+int sanitize(Build& build, const Values& values, WeaponClass weaponClass) {
+    int removed = 0;
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        std::string& id = build.part[static_cast<std::size_t>(i)];
         if (id.empty()) continue;
-        const AttachmentWerte* a = findeAttachment(werte, id, klasse);
-        if (a && a->slot != static_cast<Slot>(i) && bau.in(a->slot).empty()) {
-            // Das Teil steckt im falschen Slot, sein eigener ist frei: umstecken. So bleibt z. B.
-            // ein alter Bau mit "kosmetik=anhaenger" (vor M4b) richtig erhalten.
-            bau.in(a->slot) = id;
+        const AttachmentValues* a = findAttachment(values, id, weaponClass);
+        if (a && a->slot != static_cast<Slot>(i) && build.in(a->slot).empty()) {
+            // Part is in the wrong slot and its own slot is empty: move it.
+            build.in(a->slot) = id;
             id.clear();
             continue;
         }
         if (!a || a->slot != static_cast<Slot>(i)) {
             id.clear();
-            ++entfernt;
+            ++removed;
         }
     }
-    return entfernt;
+    return removed;
 }
 
-std::vector<const AttachmentWerte*> teileVon(const Werte& werte, const Bau& bau, WaffenKlasse klasse) {
-    std::vector<const AttachmentWerte*> teile;
-    for (int i = 0; i < SLOT_ANZAHL; ++i) {
-        const AttachmentWerte* a = findeAttachment(werte, bau.teil[static_cast<std::size_t>(i)], klasse);
-        if (a && a->slot == static_cast<Slot>(i)) teile.push_back(a);
+std::vector<const AttachmentValues*> partsOf(const Values& values, const Build& build, WeaponClass weaponClass) {
+    std::vector<const AttachmentValues*> parts;
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        const AttachmentValues* a = findAttachment(values, build.part[static_cast<std::size_t>(i)], weaponClass);
+        if (a && a->slot == static_cast<Slot>(i)) parts.push_back(a);
     }
-    return teile;
+    return parts;
 }
 
-std::vector<const AttachmentWerte*> teileFuer(const Werte& werte, WaffenKlasse klasse) {
-    std::vector<const AttachmentWerte*> teile;
-    for (const AttachmentWerte& a : werte.attachments) {
-        if (a.klasse == klasse) teile.push_back(&a);
+std::vector<const AttachmentValues*> partsFor(const Values& values, WeaponClass weaponClass) {
+    std::vector<const AttachmentValues*> parts;
+    for (const AttachmentValues& a : values.attachments) {
+        if (a.weaponClass == weaponClass) parts.push_back(&a);
     }
-    return teile;
+    return parts;
 }
 
-bool hatSlot(const Werte& werte, WaffenKlasse klasse, Slot slot) {
-    for (const AttachmentWerte& a : werte.attachments) {
-        if (a.klasse == klasse && a.slot == slot) return true;
+bool hasSlot(const Values& values, WeaponClass weaponClass, Slot slot) {
+    for (const AttachmentValues& a : values.attachments) {
+        if (a.weaponClass == weaponClass && a.slot == slot) return true;
     }
     return false;
 }
 
-WaffenWerte berechneWaffe(const Werte& werte, const Bau& bau, WaffenKlasse klasse) {
-    WaffenWerte w = werte.grundwaffe(klasse);
-    float gewicht = w.gewichtKg;
-    float magazin = static_cast<float>(w.magazin);
+WeaponValues computeWeapon(const Values& values, const Build& build, WeaponClass weaponClass) {
+    WeaponValues w = values.baseWeapon(weaponClass);
+    float weight = w.weightKg;
+    float magazine = static_cast<float>(w.magazine);
 
-    for (const AttachmentWerte* a : teileVon(werte, bau, klasse)) {
-        // Weniger oder mehr Kugeln pro Schuss (z. B. Flintenlaufgeschoss statt Schrot):
-        // Der Schaden aller Kugeln zusammen bleibt gleich und verteilt sich neu.
-        if (a->kugeln > 0 && a->kugeln != w.kugeln) {
-            w.schaden *= static_cast<float>(w.kugeln) / static_cast<float>(a->kugeln);
-            w.kugeln = a->kugeln;
+    for (const AttachmentValues* a : partsOf(values, build, weaponClass)) {
+        // Fewer or more pellets per shot (e.g., slug instead of buckshot):
+        // total damage across all pellets remains constant and is redistributed.
+        if (a->pellets > 0 && a->pellets != w.pellets) {
+            w.damage *= static_cast<float>(w.pellets) / static_cast<float>(a->pellets);
+            w.pellets = a->pellets;
         }
-        w.schaden *= 1.0f + a->schaden;
-        w.feuerrate *= 1.0f + a->feuerrate;
-        w.reichweiteVoll *= 1.0f + a->reichweite;
-        w.reichweiteMin *= 1.0f + a->reichweite;
-        w.rueckstossHoch *= 1.0f + a->rueckstossHoch;
-        w.rueckstossSeite *= 1.0f + a->rueckstossSeite;
-        w.streuungHuefte *= 1.0f + a->streuungHuefte;
-        w.streuungZiel *= 1.0f + a->streuungZiel;
-        w.zielzeit *= 1.0f + a->zielzeit;
-        w.sprintZuSchuss *= 1.0f + a->sprintZuSchuss;
-        w.laufTempoFaktor *= 1.0f + a->laufTempo;
-        w.zielTempoFaktor *= 1.0f + a->zielTempo;
-        w.rutschTempoFaktor *= 1.0f + a->rutschTempo;
-        w.nachladezeit *= 1.0f + a->nachladezeit;
-        w.nachladenLeer *= 1.0f + a->nachladezeit; // M5a: auch das Chambern geht schneller
-        w.lautstaerke *= 1.0f + a->lautstaerke;
-        w.muendungsfeuerFaktor *= 1.0f + a->muendungsfeuer;
-        w.schadenUngepanzertFaktor *= 1.0f + a->schadenUngepanzert;
-        w.schadenGepanzertFaktor *= 1.0f + a->schadenGepanzert;
-        magazin *= 1.0f + a->magazin;
-        w.durchschlag += a->durchschlag;
-        gewicht += a->gewichtKg;
-        w.ziehen *= 1.0f + a->ziehen;
-        w.schrotStreuung *= 1.0f + a->schrotStreuung;
-        w.wackeln *= 1.0f + a->wackeln;
-        w.helmDurchschlag = w.helmDurchschlag || a->helmDurchschlag;
-        if (a->ohnePumpe) w.pumpe = false;
-        if (a->keinEinzelnNachladen) w.einzelnNachladen = false;
-        if (a->hatProjektilWirkung) w.projektilWirkung = a->projektilWirkung;
-        if (a->explosionsRadiusFest > 0.0f) w.explosionsRadius += a->explosionsRadiusFest;
-        w.explosionsRadius *= 1.0f + a->explosionsRadius;
-        w.projektilTempo *= 1.0f + a->projektilTempo;
-        if (a->projektilZuender > 0.0f) w.projektilZuender = a->projektilZuender;
-        w.schnellePatronen = std::max(w.schnellePatronen, a->schnellePatronen);
+        w.damage *= 1.0f + a->damage;
+        w.fireRate *= 1.0f + a->fireRate;
+        w.rangeFull *= 1.0f + a->range;
+        w.rangeMin *= 1.0f + a->range;
+        w.recoilUp *= 1.0f + a->recoilUp;
+        w.recoilSide *= 1.0f + a->recoilSide;
+        w.hipSpread *= 1.0f + a->hipSpread;
+        w.adsSpread *= 1.0f + a->adsSpread;
+        w.adsTime *= 1.0f + a->adsTime;
+        w.sprintToFire *= 1.0f + a->sprintToFire;
+        w.moveSpeedFactor *= 1.0f + a->moveSpeed;
+        w.adsMoveSpeedFactor *= 1.0f + a->adsMoveSpeed;
+        w.slideSpeedFactor *= 1.0f + a->slideSpeed;
+        w.reloadTime *= 1.0f + a->reloadTime;
+        w.reloadEmpty *= 1.0f + a->reloadTime;
+        w.loudness *= 1.0f + a->loudness;
+        w.muzzleFlashFactor *= 1.0f + a->muzzleFlash;
+        w.unarmoredDamageFactor *= 1.0f + a->damageUnarmored;
+        w.armoredDamageFactor *= 1.0f + a->damageArmored;
+        magazine *= 1.0f + a->magazine;
+        w.penetration += a->penetration;
+        weight += a->weightKg;
+        w.drawTime *= 1.0f + a->drawTime;
+        w.pelletSpread *= 1.0f + a->pelletSpread;
+        w.sway *= 1.0f + a->sway;
+        w.helmetPenetration = w.helmetPenetration || a->helmetPenetration;
+        if (a->noPump) w.pumpAction = false;
+        if (a->noSingleReload) w.singleReload = false;
+        if (a->hasProjectileEffect) w.projectileEffect = a->projectileEffect;
+        if (a->fixedExplosionRadius > 0.0f) w.explosionRadius += a->fixedExplosionRadius;
+        w.explosionRadius *= 1.0f + a->explosionRadius;
+        w.projectileSpeed *= 1.0f + a->projectileSpeed;
+        if (a->projectileFuse > 0.0f) w.projectileFuse = a->projectileFuse;
+        w.fastShells = std::max(w.fastShells, a->fastShells);
 
-        // Eine angebaute Optik ersetzt auch eine fest eingebaute (Sniper-Einschub: das 8x-Zielfernrohr der
-        // L115A3); ihr eigener Zoom gilt dann, auch „kein Zoom“ beim Rotpunkt. Ohne eingebaute Optik ist das
-        // dasselbe wie vorher (der Grundzoom ist dort 0).
-        if (a->optik != OptikArt::Keine) {
-            w.optik = a->optik;
+        // An attached optic replaces any built-in optic (e.g., L115A3 8x scope);
+        // its own zoom applies, including "no zoom" for a red dot.
+        if (a->optic != OpticKind::None) {
+            w.optic = a->optic;
             w.zoom = a->zoom;
         }
         if (a->zoom > 0.0f) w.zoom = a->zoom;
-        if (a->unterlauf != UnterlaufArt::Keine) w.unterlauf = a->unterlauf;
-        w.schalldaempfer = w.schalldaempfer || a->schalldaempfer;
-        w.leuchtspur = w.leuchtspur && !a->leuchtspurAus;
+        if (a->underbarrel != UnderbarrelKind::None) w.underbarrel = a->underbarrel;
+        w.suppressor = w.suppressor || a->suppressor;
+        w.tracer = w.tracer && !a->noTracer;
         w.laser = w.laser || a->laser;
-        w.lampe = w.lampe || a->lampe;
-        w.feuermodi = w.feuermodi || a->feuermodi;
-        if (a->zweibeinRueckstoss != 0.0f) {
-            w.zweibein = true;
-            w.zweibeinFaktor *= 1.0f + a->zweibeinRueckstoss;
+        w.flashlight = w.flashlight || a->flashlight;
+        w.fireModes = w.fireModes || a->fireModes;
+        if (a->bipodRecoil != 0.0f) {
+            w.bipod = true;
+            w.bipodFactor *= 1.0f + a->bipodRecoil;
         }
-        w.schnellesNachladenFaktor *= 1.0f + a->schnellesNachladen;
-        w.feuerstossFeuerrateFaktor *= 1.0f + a->feuerstossFeuerrate;
-        if (a->brandDauer > 0.0f && a->brandSchadenProSekunde > 0.0f) {
-            w.brandSchadenProSekunde += a->brandSchadenProSekunde;
-            w.brandDauer = std::max(w.brandDauer, a->brandDauer);
+        w.fastReloadFactor *= 1.0f + a->fastReload;
+        w.burstFireRateFactor *= 1.0f + a->burstFireRate;
+        if (a->burnDuration > 0.0f && a->burnDamagePerSec > 0.0f) {
+            w.burnDamagePerSec += a->burnDamagePerSec;
+            w.burnDuration = std::max(w.burnDuration, a->burnDuration);
         }
     }
 
-    w.magazin = std::max(1, static_cast<int>(std::lround(magazin)));
-    w.durchschlag = std::max(w.durchschlag, 0.0f);
-    w.muendungsfeuerFaktor = std::max(w.muendungsfeuerFaktor, 0.0f);
-    w.lautstaerke = std::max(w.lautstaerke, 0.0f);
-    w.zweibeinFaktor = std::max(w.zweibeinFaktor, 0.0f);
+    w.magazine = std::max(1, static_cast<int>(std::lround(magazine)));
+    w.penetration = std::max(w.penetration, 0.0f);
+    w.muzzleFlashFactor = std::max(w.muzzleFlashFactor, 0.0f);
+    w.loudness = std::max(w.loudness, 0.0f);
+    w.bipodFactor = std::max(w.bipodFactor, 0.0f);
 
-    // Gewicht: Jedes Kilogramm über dem Grundgewicht bremst.
-    w.gewichtGesamt = std::max(gewicht, 0.1f);
-    const float mehr = w.gewichtGesamt - werte.grundwaffe(klasse).gewichtKg;
-    const GewichtWerte& g = werte.gewicht;
-    w.zielzeit *= std::max(1.0f + g.zielzeitProKg * mehr, 0.3f);
-    w.sprintZuSchuss *= std::max(1.0f + g.sprintZuSchussProKg * mehr, 0.3f);
-    w.laufTempoFaktor *= std::clamp(1.0f - g.laufTempoProKg * mehr, 0.4f, 1.3f);
-    w.zielTempoFaktor = std::clamp(w.zielTempoFaktor, 0.5f, 1.45f);
-    w.rutschTempoFaktor = std::clamp(w.rutschTempoFaktor, 0.6f, 1.35f);
-    w.zielzeit = std::max(w.zielzeit, 0.02f);
-    w.ziehen = std::max(w.ziehen, 0.05f);
-    if (w.kugeln <= 1) w.schrotStreuung = 0.0f;
+    // Weight: every kg above base weight slows handling.
+    w.totalWeight = std::max(weight, 0.1f);
+    const float extra = w.totalWeight - values.baseWeapon(weaponClass).weightKg;
+    const WeightValues& g = values.weight;
+    w.adsTime *= std::max(1.0f + g.adsTimePerKg * extra, 0.3f);
+    w.sprintToFire *= std::max(1.0f + g.sprintToFirePerKg * extra, 0.3f);
+    w.moveSpeedFactor *= std::clamp(1.0f - g.moveSpeedPerKg * extra, 0.4f, 1.3f);
+    w.adsMoveSpeedFactor = std::clamp(w.adsMoveSpeedFactor, 0.5f, 1.45f);
+    w.slideSpeedFactor = std::clamp(w.slideSpeedFactor, 0.6f, 1.35f);
+    w.adsTime = std::max(w.adsTime, 0.02f);
+    w.drawTime = std::max(w.drawTime, 0.05f);
+    if (w.pellets <= 1) w.pelletSpread = 0.0f;
 
-    // Optik mit Zoom: Das Sichtfeld wird beim Zielen enger, und die Maus wird
-    // im selben Maß langsamer (sonst wäre das Bild nicht mehr zu kontrollieren).
+    // Magnified optics narrow FOV while aiming and scale mouse sensitivity accordingly.
     if (w.zoom > 0.0f) {
-        const float grundZoom = 1.0f / std::max(w.zielSichtfeld, 0.01f);
-        w.zielEmpfindlichkeit *= std::min(grundZoom / w.zoom, 1.0f);
-        w.zielSichtfeld = 1.0f / w.zoom;
+        const float baseZoom = 1.0f / std::max(w.adsFov, 0.01f);
+        w.adsSensitivity *= std::min(baseZoom / w.zoom, 1.0f);
+        w.adsFov = 1.0f / w.zoom;
     }
     return w;
 }
 
-bool hatVorteil(const AttachmentWerte& a) {
-    // Werte, bei denen MEHR besser ist.
-    if (a.schaden > 0 || a.feuerrate > 0 || a.reichweite > 0 || a.laufTempo > 0 || a.zielTempo > 0 || a.rutschTempo > 0 ||
-        a.magazin > 0) {
+bool hasAdvantage(const AttachmentValues& a) {
+    // Stats where HIGHER is better.
+    if (a.damage > 0 || a.fireRate > 0 || a.range > 0 || a.moveSpeed > 0 || a.adsMoveSpeed > 0 || a.slideSpeed > 0 ||
+        a.magazine > 0) {
         return true;
     }
-    if (a.schadenUngepanzert > 0 || a.schadenGepanzert > 0 || a.durchschlag > 0) return true;
-    // Werte, bei denen WENIGER besser ist.
-    if (a.rueckstossHoch < 0 || a.rueckstossSeite < 0 || a.streuungHuefte < 0 || a.streuungZiel < 0) return true;
-    if (a.zielzeit < 0 || a.sprintZuSchuss < 0 || a.nachladezeit < 0 || a.lautstaerke < 0 || a.muendungsfeuer < 0) return true;
-    // Besonderes Verhalten.
-    if (a.optik != OptikArt::Keine || a.zoom > 0 || a.unterlauf != UnterlaufArt::Keine) return true;
-    if (a.schalldaempfer || a.leuchtspurAus || a.laser || a.lampe || a.feuermodi) return true;
-    if (a.zweibeinRueckstoss < 0 || a.schnellesNachladen < 0 || a.feuerstossFeuerrate > 0) return true;
-    if (a.brandDauer > 0 && a.brandSchadenProSekunde > 0) return true;
-    // M4: schneller ziehen; Schrotflinte (enger trifft weiter, breiter trifft nah
-    // leichter; eine einzelne Kugel trifft weit), ohne Pumpen, Patronenhalter.
-    if (a.ziehen < 0 || a.schrotStreuung != 0 || a.kugeln > 0 || a.ohnePumpe) return true;
-    if (a.schnellePatronen > 0 && a.schnellesNachladen < 0) return true;
-    // Sniper-Einschub: weniger Wackeln im Zielfernrohr, Schuss durch den Helm.
-    if (a.wackeln < 0 || a.helmDurchschlag) return true;
-    // Projektilwaffen (M32 GL, Taktische Armbrust): größerer Radius, schnellere Flugbahn, Schnelllader, Bolzen-Umbauten.
-    if (a.explosionsRadius > 0 || a.explosionsRadiusFest > 0 || a.projektilTempo > 0 || a.keinEinzelnNachladen ||
-        a.hatProjektilWirkung) {
+    if (a.damageUnarmored > 0 || a.damageArmored > 0 || a.penetration > 0) return true;
+    // Stats where LOWER is better.
+    if (a.recoilUp < 0 || a.recoilSide < 0 || a.hipSpread < 0 || a.adsSpread < 0) return true;
+    if (a.adsTime < 0 || a.sprintToFire < 0 || a.reloadTime < 0 || a.loudness < 0 || a.muzzleFlash < 0) return true;
+    // Special behavior.
+    if (a.optic != OpticKind::None || a.zoom > 0 || a.underbarrel != UnderbarrelKind::None) return true;
+    if (a.suppressor || a.noTracer || a.laser || a.flashlight || a.fireModes) return true;
+    if (a.bipodRecoil < 0 || a.fastReload < 0 || a.burstFireRate > 0) return true;
+    if (a.burnDuration > 0 && a.burnDamagePerSec > 0) return true;
+    if (a.drawTime < 0 || a.pelletSpread != 0 || a.pellets > 0 || a.noPump) return true;
+    if (a.fastShells > 0 && a.fastReload < 0) return true;
+    if (a.sway < 0 || a.helmetPenetration) return true;
+    if (a.explosionRadius > 0 || a.fixedExplosionRadius > 0 || a.projectileSpeed > 0 || a.noSingleReload ||
+        a.hasProjectileEffect) {
         return true;
     }
     return false;
 }
 
-Bau generiereLeihWaffeBau(const Werte& werte, WaffenKlasse klasse, std::uint32_t saat) {
-    Bau bau;
-    Zufall rng(saat != 0u ? static_cast<std::uint64_t>(saat) : 0xA11CE5u);
-    const std::vector<const AttachmentWerte*> alle = teileFuer(werte, klasse);
-    if (alle.empty()) return bau;
+Build generateRentalWeaponBuild(const Values& values, WeaponClass weaponClass, std::uint32_t seed) {
+    Build build;
+    Random rng(seed != 0u ? static_cast<std::uint64_t>(seed) : 0xA11CE5u);
+    const std::vector<const AttachmentValues*> all = partsFor(values, weaponClass);
+    if (all.empty()) return build;
 
-    std::array<std::vector<const AttachmentWerte*>, SLOT_ANZAHL> jeSlot;
-    for (const AttachmentWerte* t : alle) {
+    std::array<std::vector<const AttachmentValues*>, SLOT_COUNT> bySlot;
+    for (const AttachmentValues* t : all) {
         const std::size_t s = static_cast<std::size_t>(t->slot);
-        if (s < jeSlot.size()) jeSlot[s].push_back(t);
+        if (s < bySlot.size()) bySlot[s].push_back(t);
     }
 
-    // Gameplay-Slots deterministisch voll ausrüsten (Umbau-Kit optional zu 40 %).
-    for (int s = 0; s < SLOT_ANZAHL; ++s) {
+    // Deterministically equip gameplay slots (conversion kit optional at 40%).
+    for (int s = 0; s < SLOT_COUNT; ++s) {
         const Slot slot = static_cast<Slot>(s);
-        const auto& liste = jeSlot[static_cast<std::size_t>(s)];
-        if (liste.empty()) continue;
+        const auto& list = bySlot[static_cast<std::size_t>(s)];
+        if (list.empty()) continue;
 
-        if (slot == Slot::Kosmetik) {
-            // Bevorzugt Animiert / Reaktiv / Metall-Skins für echten Legendär-Glanz.
-            std::vector<const AttachmentWerte*> topSkins;
-            for (const AttachmentWerte* t : liste) {
-                if (t->skinKategorie == SkinKategorie::Animiert || t->skinKategorie == SkinKategorie::Reaktiv) {
+        if (slot == Slot::Cosmetic) {
+            // Prefer Animated / Reactive / Metallic skins for legendary flair.
+            std::vector<const AttachmentValues*> topSkins;
+            for (const AttachmentValues* t : list) {
+                if (t->skinCategory == SkinCategory::Animated || t->skinCategory == SkinCategory::Reactive) {
                     topSkins.push_back(t);
                 }
             }
             if (topSkins.empty()) {
-                for (const AttachmentWerte* t : liste) {
-                    if (t->skinKategorie == SkinKategorie::Metall) topSkins.push_back(t);
+                for (const AttachmentValues* t : list) {
+                    if (t->skinCategory == SkinCategory::Metallic) topSkins.push_back(t);
                 }
             }
-            const auto& pool = topSkins.empty() ? liste : topSkins;
-            bau.in(slot) = pool[rng.ganzzahl(static_cast<std::uint32_t>(pool.size()))]->id;
-        } else if (slot == Slot::UmbauKit) {
-            if (rng.ganzzahl(10) < 4) {
-                bau.in(slot) = liste[rng.ganzzahl(static_cast<std::uint32_t>(liste.size()))]->id;
+            const auto& pool = topSkins.empty() ? list : topSkins;
+            build.in(slot) = pool[rng.nextInt(static_cast<std::uint32_t>(pool.size()))]->id;
+        } else if (slot == Slot::ConversionKit) {
+            if (rng.nextInt(10) < 4) {
+                build.in(slot) = list[rng.nextInt(static_cast<std::uint32_t>(list.size()))]->id;
             }
         } else {
-            bau.in(slot) = liste[rng.ganzzahl(static_cast<std::uint32_t>(liste.size()))]->id;
+            build.in(slot) = list[rng.nextInt(static_cast<std::uint32_t>(list.size()))]->id;
         }
     }
 
-    bereinige(bau, werte, klasse);
-    return bau;
+    sanitize(build, values, weaponClass);
+    return build;
 }
 
-std::vector<Kennzahl> kennzahlen(const WaffenWerte& w) {
-    std::vector<Kennzahl> k;
-    auto zahl = [&k](const char* name, const char* einheit, float wert, float min, float max, bool hoeher,
-                     int stellen) { k.push_back({name, einheit, wert, min, max, hoeher, stellen}); };
-    // Die Bereiche der Balken passen zur Waffe (eine Schrotflinte hat z. B. viel
-    // mehr Schaden pro Schuss und viel weniger Feuerrate als eine MP).
-    const bool schrot = w.klasse == WaffenKlasse::Schrotflinte || w.klasse == WaffenKlasse::Aa12;
-    const bool pistole = istPistole(w.klasse);
-    const bool schwerePistole = w.klasse == WaffenKlasse::Deagle || w.klasse == WaffenKlasse::Revolver;
-    const bool sniper = w.klasse == WaffenKlasse::Scharfschuetze;
-    const bool lmg = w.klasse == WaffenKlasse::Lmg;
-    const bool dmr = w.klasse == WaffenKlasse::Dmr;
-    const bool rpg = w.klasse == WaffenKlasse::Rpg;
-    const bool flamme = w.klasse == WaffenKlasse::Flammenwerfer;
-    const bool werfer = w.klasse == WaffenKlasse::Granatwerfer || w.projektil;
-    zahl("Schaden", "", w.schaden * static_cast<float>(std::max(w.kugeln, 1)), 0.0f,
-         rpg ? 1500.0f : ((schrot || werfer) ? 260.0f : (sniper ? 200.0f : ((dmr || schwerePistole) ? 140.0f : 75.0f))), true, 0);
-    zahl("Feuerrate", "/min", w.feuerrate, (schrot || sniper || werfer || dmr || schwerePistole) ? 0.0f : 180.0f,
-         (schrot || sniper || werfer) ? 450.0f : ((dmr || schwerePistole) ? 700.0f : 2000.0f), true, 0);
-    if (werfer) {
-        zahl("Explosionsradius", "m", w.explosionsRadius, 0.0f, rpg ? 11.0f : 10.0f, true, 1);
-        zahl("Flugtempo", "m/s", w.projektilTempo, 0.0f, 160.0f, true, 0);
+std::vector<WeaponStat> weaponStats(const WeaponValues& w) {
+    std::vector<WeaponStat> k;
+    auto add = [&k](const char* name, const char* unit, float value, float min, float max, bool higher,
+                    int decimals) { k.push_back({name, unit, value, min, max, higher, decimals}); };
+    const bool shotgun = w.weaponClass == WeaponClass::Shotgun || w.weaponClass == WeaponClass::Aa12;
+    const bool pistol = isPistol(w.weaponClass);
+    const bool heavyPistol = w.weaponClass == WeaponClass::Deagle || w.weaponClass == WeaponClass::Revolver;
+    const bool sniper = w.weaponClass == WeaponClass::Sniper;
+    const bool lmg = w.weaponClass == WeaponClass::Lmg;
+    const bool dmr = w.weaponClass == WeaponClass::Dmr;
+    const bool rpg = w.weaponClass == WeaponClass::Rpg;
+    const bool flame = w.weaponClass == WeaponClass::Flamethrower;
+    const bool launcher = w.weaponClass == WeaponClass::GrenadeLauncher || w.isProjectile;
+    add("Damage", "", w.damage * static_cast<float>(std::max(w.pellets, 1)), 0.0f,
+        rpg ? 1500.0f : ((shotgun || launcher) ? 260.0f : (sniper ? 200.0f : ((dmr || heavyPistol) ? 140.0f : 75.0f))), true, 0);
+    add("Fire Rate", "/min", w.fireRate, (shotgun || sniper || launcher || dmr || heavyPistol) ? 0.0f : 180.0f,
+        (shotgun || sniper || launcher) ? 450.0f : ((dmr || heavyPistol) ? 700.0f : 2000.0f), true, 0);
+    if (launcher) {
+        add("Blast Radius", "m", w.explosionRadius, 0.0f, rpg ? 11.0f : 10.0f, true, 1);
+        add("Projectile Speed", "m/s", w.projectileSpeed, 0.0f, 160.0f, true, 0);
     } else {
-        zahl("Reichweite", "m", w.reichweiteVoll, 0.0f, sniper ? 150.0f : (dmr ? 100.0f : 60.0f), true, 0);
+        add("Range", "m", w.rangeFull, 0.0f, sniper ? 150.0f : (dmr ? 100.0f : 60.0f), true, 0);
     }
-    zahl("Rückstoß hoch", "°", w.rueckstossHoch, 0.0f,
-         rpg ? 18.0f : ((schrot || sniper || werfer || schwerePistole) ? 15.0f : (dmr ? 7.0f : (lmg ? 5.0f : 4.5f))), false, 2);
-    zahl("Rückstoß seitlich", "°", w.rueckstossSeite, 0.0f,
-         (schrot || sniper || werfer || schwerePistole) ? 4.5f : ((dmr || lmg) ? 2.5f : 2.3f), false, 2);
-    zahl("Hüftstreuung", "°", w.streuungHuefte, 0.0f, sniper ? 10.0f : (dmr ? 6.0f : 4.5f), false, 2);
-    // Der Granatwerfer zielt schon nackt langsamer als ein Sturmgewehr (0,30 s); mit dem schwersten Bau
-    // sind es 0,49 s. Sein Balken reicht deshalb weiter als der der leichten Waffen (0,45 s).
-    zahl("Zielzeit", "s", w.zielzeit, 0.0f,
-         (sniper || lmg || rpg) ? 0.85f : ((werfer || dmr || flamme || w.klasse == WaffenKlasse::Aa12) ? 0.6f : 0.45f), false, 3);
-    zahl("Sprint zu Schuss", "s", w.sprintZuSchuss, 0.0f, (sniper || lmg || rpg) ? 0.6f : 0.45f, false, 3);
-    zahl("Lauftempo", "%", 100.0f * w.laufTempoFaktor, 75.0f, 135.0f, true, 0);
-    zahl("Tempo im Visier", "%", 100.0f * w.zielTempoFaktor, 50.0f, 150.0f, true, 0);
-    zahl("Rutsch-Tempo", "%", 100.0f * w.rutschTempoFaktor, 60.0f, 140.0f, true, 0);
-    zahl("Nachladezeit", "s", w.nachladezeit, 0.0f, w.klasse == WaffenKlasse::Schrotflinte ? 1.0f : ((lmg || flamme) ? 7.0f : 4.5f), false, 2);
-    zahl("Magazin", "", static_cast<float>(w.magazin), 0.0f,
-         w.klasse == WaffenKlasse::Schrotflinte ? 12.0f
-         : (w.klasse == WaffenKlasse::Aa12 ? 24.0f
-            : (werfer ? 12.0f : (sniper ? 24.0f : (dmr ? 40.0f : ((lmg || flamme) ? 220.0f : 80.0f))))),
-         true, 0);
-    zahl("Lautstärke", "%", 100.0f * w.lautstaerke, 0.0f, (sniper || lmg || schwerePistole || rpg) ? 220.0f : 140.0f, false, 0);
-    if (!werfer) zahl("Durchschlag", "cm", 100.0f * w.durchschlag, 0.0f, 50.0f, true, 0);
-    zahl("Gegen Ungepanzerte", "%", 100.0f * w.schadenUngepanzertFaktor, 50.0f, 150.0f, true, 0);
-    zahl("Gegen Panzerung", "%", 100.0f * w.schadenGepanzertFaktor, 50.0f, rpg ? 340.0f : 280.0f, true, 0);
-    zahl("Zoom", "x", w.zoom > 0.0f ? w.zoom : 1.0f / std::max(w.zielSichtfeld, 0.01f), 1.0f, 8.0f, true, 1);
-    zahl("Ziehen", "s", w.ziehen, 0.0f, 1.2f, false, 2);
-    // Sniper-Einschub: nur bei Waffen, die im Visier wackeln (sonst bliebe die Liste wie vorher).
-    if (sniper || w.wackeln > 0.0f) zahl("Wackeln im Visier", "°", w.wackeln, 0.0f, 1.4f, false, 2);
-    // Das M249 wiegt nackt 7,5 kg und mit dem schwersten Bau 14,0 kg: Es braucht einen längeren Balken als die L115A3.
-    // Der M2 Flammenwerfer erreicht mit Zusatztank + schweren Teilen ~9,7 kg -> teilt sich die 12-kg-Skala mit der RPG-7.
-    zahl("Gewicht", "kg", w.gewichtGesamt, pistole ? 0.0f : 0.8f,
-         pistole ? 5.0f : (lmg ? 16.0f : (sniper ? 13.0f : ((rpg || flamme) ? 12.0f : 9.0f))), false, 2);
+    add("Vertical Recoil", "deg", w.recoilUp, 0.0f,
+        rpg ? 18.0f : ((shotgun || sniper || launcher || heavyPistol) ? 15.0f : (dmr ? 7.0f : (lmg ? 5.0f : 4.5f))), false, 2);
+    add("Horizontal Recoil", "deg", w.recoilSide, 0.0f,
+        (shotgun || sniper || launcher || heavyPistol) ? 4.5f : ((dmr || lmg) ? 2.5f : 2.3f), false, 2);
+    add("Hip Spread", "deg", w.hipSpread, 0.0f, sniper ? 10.0f : (dmr ? 6.0f : 4.5f), false, 2);
+    add("ADS Time", "s", w.adsTime, 0.0f,
+        (sniper || lmg || rpg) ? 0.85f : ((launcher || dmr || flame || w.weaponClass == WeaponClass::Aa12) ? 0.6f : 0.45f), false, 3);
+    add("Sprint to Fire", "s", w.sprintToFire, 0.0f, (sniper || lmg || rpg) ? 0.6f : 0.45f, false, 3);
+    add("Move Speed", "%", 100.0f * w.moveSpeedFactor, 75.0f, 135.0f, true, 0);
+    add("ADS Move Speed", "%", 100.0f * w.adsMoveSpeedFactor, 50.0f, 150.0f, true, 0);
+    add("Slide Speed", "%", 100.0f * w.slideSpeedFactor, 60.0f, 140.0f, true, 0);
+    add("Reload Time", "s", w.reloadTime, 0.0f, w.weaponClass == WeaponClass::Shotgun ? 1.0f : ((lmg || flame) ? 7.0f : 4.5f), false, 2);
+    add("Magazine", "", static_cast<float>(w.magazine), 0.0f,
+        w.weaponClass == WeaponClass::Shotgun ? 12.0f
+        : (w.weaponClass == WeaponClass::Aa12 ? 24.0f
+           : (launcher ? 12.0f : (sniper ? 24.0f : (dmr ? 40.0f : ((lmg || flame) ? 220.0f : 80.0f))))),
+        true, 0);
+    add("Loudness", "%", 100.0f * w.loudness, 0.0f, (sniper || lmg || heavyPistol || rpg) ? 220.0f : 140.0f, false, 0);
+    if (!launcher) add("Penetration", "cm", 100.0f * w.penetration, 0.0f, 50.0f, true, 0);
+    add("Vs. Unarmored", "%", 100.0f * w.unarmoredDamageFactor, 50.0f, 150.0f, true, 0);
+    add("Vs. Armored", "%", 100.0f * w.armoredDamageFactor, 50.0f, rpg ? 340.0f : 280.0f, true, 0);
+    add("Zoom", "x", w.zoom > 0.0f ? w.zoom : 1.0f / std::max(w.adsFov, 0.01f), 1.0f, 8.0f, true, 1);
+    add("Draw Time", "s", w.drawTime, 0.0f, 1.2f, false, 2);
+    if (sniper || w.sway > 0.0f) add("Scope Sway", "deg", w.sway, 0.0f, 1.4f, false, 2);
+    add("Weight", "kg", w.totalWeight, pistol ? 0.0f : 0.8f,
+        pistol ? 5.0f : (lmg ? 16.0f : (sniper ? 13.0f : ((rpg || flame) ? 12.0f : 9.0f))), false, 2);
     return k;
 }
 
-std::array<KernBalken, KERNBALKEN_ANZAHL> kernBalken(const WaffenWerte& w) {
-    // x / (x + halb): steigt immer weiter, erreicht 1 aber nie. `halb` ist der Wert, bei dem der Balken halb voll ist.
-    auto saettigung = [](float x, float halb) { return x <= 0.0f ? 0.0f : x / (x + halb); };
-    auto norm = [](float x, float von, float bis) { return std::clamp((x - von) / (bis - von), 0.0f, 1.0f); };
+std::array<CoreBar, CORE_BAR_COUNT> coreBars(const WeaponValues& w) {
+    // x / (x + half): approaches 1 asymptotically without saturating.
+    auto saturate = [](float x, float half) { return x <= 0.0f ? 0.0f : x / (x + half); };
+    auto norm = [](float x, float from, float to) { return std::clamp((x - from) / (to - from), 0.0f, 1.0f); };
 
-    std::array<KernBalken, KERNBALKEN_ANZAHL> b{};
-    const int kugeln = std::max(w.kugeln, 1);
-    const float schaden = w.schaden * static_cast<float>(kugeln);
-    b[0] = {KernBalkenArt::Schaden, saettigung(schaden, 70.0f), schaden, kugeln, false};
-    b[1] = {KernBalkenArt::Feuerrate, saettigung(w.feuerrate, 500.0f), w.feuerrate, 1, false};
-    // Projektilwaffen (M32 GL, Armbrust, RPG-7) haben keinen Schadensabfall: Ihre „Reichweite“ ist das Flugtempo.
-    if (w.projektil) b[2] = {KernBalkenArt::Reichweite, saettigung(w.projektilTempo, 70.0f), w.projektilTempo, 1, true};
-    else b[2] = {KernBalkenArt::Reichweite, saettigung(w.reichweiteVoll, 35.0f), w.reichweiteVoll, 1, false};
+    std::array<CoreBar, CORE_BAR_COUNT> b{};
+    const int pellets = std::max(w.pellets, 1);
+    const float damage = w.damage * static_cast<float>(pellets);
+    b[0] = {CoreBarKind::Damage, saturate(damage, 70.0f), damage, pellets, false};
+    b[1] = {CoreBarKind::FireRate, saturate(w.fireRate, 500.0f), w.fireRate, 1, false};
+    // Projectile weapons have no damage falloff: their "Range" is projectile speed.
+    if (w.isProjectile) b[2] = {CoreBarKind::Range, saturate(w.projectileSpeed, 70.0f), w.projectileSpeed, 1, true};
+    else b[2] = {CoreBarKind::Range, saturate(w.rangeFull, 35.0f), w.rangeFull, 1, false};
 
-    // Kontrolle: alles, was den Schuss vom Ziel wegträgt (Rückstoß, Streuung, Wackeln). Weniger ist besser.
-    const float unruhe = w.rueckstossHoch + 0.7f * w.rueckstossSeite + 0.35f * w.streuungHuefte + w.streuungZiel +
-                         0.8f * w.wackeln + 0.1f * w.schrotStreuung;
-    const float kontrolle = 1.0f / (1.0f + std::max(unruhe, 0.0f) / 4.9f);
-    b[3] = {KernBalkenArt::Kontrolle, kontrolle, 100.0f * kontrolle, 1, false};
+    // Control: everything that pulls shots off target (recoil, spread, sway). Lower is better.
+    const float instability = w.recoilUp + 0.7f * w.recoilSide + 0.35f * w.hipSpread + w.adsSpread +
+                              0.8f * w.sway + 0.1f * w.pelletSpread;
+    const float control = 1.0f / (1.0f + std::max(instability, 0.0f) / 4.9f);
+    b[3] = {CoreBarKind::Control, control, 100.0f * control, 1, false};
 
-    // Mobilität: wie schnell du dich mit der Waffe bewegst (Laufen, im Visier, Rutschen).
-    const float mobilitaet = std::clamp(0.60f * norm(w.laufTempoFaktor, 0.70f, 1.20f) + 0.25f * norm(w.zielTempoFaktor, 0.6f, 1.4f) +
-                                            0.15f * norm(w.rutschTempoFaktor, 0.6f, 1.4f),
-                                        0.03f, 1.0f);
-    b[4] = {KernBalkenArt::Mobilitaet, mobilitaet, 100.0f * mobilitaet, 1, false};
+    // Mobility: movement speed (walk, ADS, slide).
+    const float mobility = std::clamp(0.60f * norm(w.moveSpeedFactor, 0.70f, 1.20f) + 0.25f * norm(w.adsMoveSpeedFactor, 0.6f, 1.4f) +
+                                          0.15f * norm(w.slideSpeedFactor, 0.6f, 1.4f),
+                                      0.03f, 1.0f);
+    b[4] = {CoreBarKind::Mobility, mobility, 100.0f * mobility, 1, false};
 
-    // Handhabung: wie schnell die Waffe schussbereit ist (Zielen, Sprint zu Schuss, Ziehen, Nachladen).
-    // Einzelnachladen zählt als vier Patronen, damit ein größeres Röhrenmagazin die Wertung nicht verschlechtert.
-    const float nachladen = w.einzelnNachladen ? 4.0f * w.nachladezeit : w.nachladezeit;
-    const float handhabung = std::clamp(1.0f - (0.40f * norm(w.zielzeit, 0.08f, 0.60f) + 0.20f * norm(w.sprintZuSchuss, 0.06f, 0.50f) +
-                                                0.15f * norm(w.ziehen, 0.25f, 1.0f) + 0.25f * norm(nachladen, 1.0f, 5.5f)),
-                                        0.03f, 1.0f);
-    b[5] = {KernBalkenArt::Handhabung, handhabung, 100.0f * handhabung, 1, false};
+    // Handling: how quickly the weapon is ready (ADS, sprint-to-fire, draw, reload).
+    const float reload = w.singleReload ? 4.0f * w.reloadTime : w.reloadTime;
+    const float handling = std::clamp(1.0f - (0.40f * norm(w.adsTime, 0.08f, 0.60f) + 0.20f * norm(w.sprintToFire, 0.06f, 0.50f) +
+                                              0.15f * norm(w.drawTime, 0.25f, 1.0f) + 0.25f * norm(reload, 1.0f, 5.5f)),
+                                      0.03f, 1.0f);
+    b[5] = {CoreBarKind::Handling, handling, 100.0f * handling, 1, false};
     return b;
 }
 
-std::vector<WeitereAenderung> weitereAenderungen(const WaffenWerte& v, const WaffenWerte& n) {
-    std::vector<WeitereAenderung> liste;
-    auto zahl = [&liste](const char* kennung, float vorher, float nachher, const char* einheit, int stellen, int richtung) {
-        // richtung: +1 höher ist besser, -1 niedriger ist besser, 0 weder noch.
-        const float schwelle = 0.5f * std::pow(10.0f, -static_cast<float>(stellen));
-        if (std::fabs(nachher - vorher) < schwelle) return;
-        liste.push_back({kennung, false, vorher, nachher, einheit, stellen, nachher > vorher ? richtung : -richtung});
+std::vector<ExtraStatChange> extraStatChanges(const WeaponValues& v, const WeaponValues& n) {
+    std::vector<ExtraStatChange> list;
+    auto num = [&list](const char* id, float before, float after, const char* unit, int decimals, int dir) {
+        const float threshold = 0.5f * std::pow(10.0f, -static_cast<float>(decimals));
+        if (std::fabs(after - before) < threshold) return;
+        list.push_back({id, false, before, after, unit, decimals, after > before ? dir : -dir});
     };
-    auto schalter = [&liste](const char* kennung, bool vorher, bool nachher, int wertungWennDa = 1) {
-        if (vorher == nachher) return;
-        liste.push_back({kennung, true, vorher ? 1.0f : 0.0f, nachher ? 1.0f : 0.0f, "", 0, nachher ? wertungWennDa : -wertungWennDa});
+    auto toggle = [&list](const char* id, bool before, bool after, int ratingWhenOn = 1) {
+        if (before == after) return;
+        list.push_back({id, true, before ? 1.0f : 0.0f, after ? 1.0f : 0.0f, "", 0, after ? ratingWhenOn : -ratingWhenOn});
     };
-    auto zoomVon = [](const WaffenWerte& w) { return w.zoom > 0.0f ? w.zoom : 1.0f / std::max(w.zielSichtfeld, 0.01f); };
+    auto zoomOf = [](const WeaponValues& w) { return w.zoom > 0.0f ? w.zoom : 1.0f / std::max(w.adsFov, 0.01f); };
 
-    zahl("magazine", static_cast<float>(v.magazin), static_cast<float>(n.magazin), "", 0, 1);
-    zahl("lautstaerke", 100.0f * v.lautstaerke, 100.0f * n.lautstaerke, "%", 0, -1);
-    zahl("muendungsfeuer", 100.0f * v.muendungsfeuerFaktor, 100.0f * n.muendungsfeuerFaktor, "%", 0, -1);
-    zahl("gegen_panzerung", 100.0f * v.schadenGepanzertFaktor, 100.0f * n.schadenGepanzertFaktor, "%", 0, 1);
-    zahl("gegen_ungepanzerte", 100.0f * v.schadenUngepanzertFaktor, 100.0f * n.schadenUngepanzertFaktor, "%", 0, 1);
-    zahl("durchschlag", 100.0f * v.durchschlag, 100.0f * n.durchschlag, "cm", 0, 1);
-    zahl("explosionsradius", v.explosionsRadius, n.explosionsRadius, "m", 1, 1);
-    zahl("zoom", zoomVon(v), zoomVon(n), "x", 1, 0);
-    zahl("kugeln", static_cast<float>(std::max(v.kugeln, 1)), static_cast<float>(std::max(n.kugeln, 1)), "", 0, 0);
-    zahl("brandschaden", v.brandSchadenProSekunde, n.brandSchadenProSekunde, "/s", 0, 1);
-    zahl("bipod", 100.0f * v.zweibeinFaktor, 100.0f * n.zweibeinFaktor, "%", 0, -1);
-    zahl("zweites_nachladen", 100.0f * v.schnellesNachladenFaktor, 100.0f * n.schnellesNachladenFaktor, "%", 0, -1);
-    zahl("feuerstoss", 100.0f * v.feuerstossFeuerrateFaktor, 100.0f * n.feuerstossFeuerrateFaktor, "%", 0, 1);
-    zahl("schnelle_patronen", static_cast<float>(v.schnellePatronen), static_cast<float>(n.schnellePatronen), "", 0, 1);
+    num("magazine", static_cast<float>(v.magazine), static_cast<float>(n.magazine), "", 0, 1);
+    num("lautstaerke", 100.0f * v.loudness, 100.0f * n.loudness, "%", 0, -1);
+    num("muendungsfeuer", 100.0f * v.muzzleFlashFactor, 100.0f * n.muzzleFlashFactor, "%", 0, -1);
+    num("gegen_panzerung", 100.0f * v.armoredDamageFactor, 100.0f * n.armoredDamageFactor, "%", 0, 1);
+    num("gegen_ungepanzerte", 100.0f * v.unarmoredDamageFactor, 100.0f * n.unarmoredDamageFactor, "%", 0, 1);
+    num("durchschlag", 100.0f * v.penetration, 100.0f * n.penetration, "cm", 0, 1);
+    num("explosionsradius", v.explosionRadius, n.explosionRadius, "m", 1, 1);
+    num("zoom", zoomOf(v), zoomOf(n), "x", 1, 0);
+    num("kugeln", static_cast<float>(std::max(v.pellets, 1)), static_cast<float>(std::max(n.pellets, 1)), "", 0, 0);
+    num("brandschaden", v.burnDamagePerSec, n.burnDamagePerSec, "/s", 0, 1);
+    num("bipod", 100.0f * v.bipodFactor, 100.0f * n.bipodFactor, "%", 0, -1);
+    num("zweites_nachladen", 100.0f * v.fastReloadFactor, 100.0f * n.fastReloadFactor, "%", 0, -1);
+    num("feuerstoss", 100.0f * v.burstFireRateFactor, 100.0f * n.burstFireRateFactor, "%", 0, 1);
+    num("schnelle_patronen", static_cast<float>(v.fastShells), static_cast<float>(n.fastShells), "", 0, 1);
 
-    // Visiere ohne Zoom (das Zielfernrohr steht schon als Zoom-Zeile da).
-    if (v.optik != n.optik) {
-        auto optikKennung = [](OptikArt o) -> const char* {
+    if (v.optic != n.optic) {
+        auto opticId = [](OpticKind o) -> const char* {
             switch (o) {
-            case OptikArt::Rotpunkt: return "optik_rotpunkt";
-            case OptikArt::Holo: return "optik_holo";
-            case OptikArt::Waermebild: return "optik_waermebild";
+            case OpticKind::RedDot: return "optik_rotpunkt";
+            case OpticKind::Holo: return "optik_holo";
+            case OpticKind::Thermal: return "optik_waermebild";
             default: return nullptr;
             }
         };
-        if (const char* neu = optikKennung(n.optik)) schalter(neu, false, true);
-        else if (const char* alt = optikKennung(v.optik)) schalter(alt, true, false);
+        if (const char* added = opticId(n.optic)) toggle(added, false, true);
+        else if (const char* removed = opticId(v.optic)) toggle(removed, true, false);
     }
-    if (v.unterlauf != n.unterlauf) {
-        auto unterlaufKennung = [](UnterlaufArt u) -> const char* {
+    if (v.underbarrel != n.underbarrel) {
+        auto underbarrelId = [](UnderbarrelKind u) -> const char* {
             switch (u) {
-            case UnterlaufArt::Granatwerfer: return "unterlauf_granatwerfer";
-            case UnterlaufArt::Schrotflinte: return "unterlauf_schrot";
+            case UnderbarrelKind::GrenadeLauncher: return "unterlauf_granatwerfer";
+            case UnderbarrelKind::Shotgun: return "unterlauf_schrot";
             default: return nullptr;
             }
         };
-        if (const char* neu = unterlaufKennung(n.unterlauf)) schalter(neu, false, true);
-        else if (const char* alt = unterlaufKennung(v.unterlauf)) schalter(alt, true, false);
+        if (const char* added = underbarrelId(n.underbarrel)) toggle(added, false, true);
+        else if (const char* removed = underbarrelId(v.underbarrel)) toggle(removed, true, false);
     }
-    if (v.projektilWirkung != n.projektilWirkung) {
-        auto wirkungKennung = [](ProjektilWirkung p) -> const char* {
+    if (v.projectileEffect != n.projectileEffect) {
+        auto effectId = [](ProjectileEffect p) -> const char* {
             switch (p) {
-            case ProjektilWirkung::Sprengbolzen: return "explosive_bolt";
-            case ProjektilWirkung::Blendbolzen: return "flash_bolt";
-            case ProjektilWirkung::Rauchbolzen: return "smoke_bolt";
+            case ProjectileEffect::ExplosiveBolt: return "explosive_bolt";
+            case ProjectileEffect::FlashBolt: return "flash_bolt";
+            case ProjectileEffect::SmokeBolt: return "smoke_bolt";
             default: return nullptr;
             }
         };
-        if (const char* neu = wirkungKennung(n.projektilWirkung)) schalter(neu, false, true);
-        else if (const char* alt = wirkungKennung(v.projektilWirkung)) schalter(alt, true, false);
+        if (const char* added = effectId(n.projectileEffect)) toggle(added, false, true);
+        else if (const char* removed = effectId(v.projectileEffect)) toggle(removed, true, false);
     }
-    schalter("laser", v.laser, n.laser);
-    schalter("flashlight", v.lampe, n.lampe);
-    schalter("feuermodi", v.feuermodi, n.feuermodi);
-    schalter("keine_leuchtspur", !v.leuchtspur, !n.leuchtspur);
-    schalter("helm_durchschlag", v.helmDurchschlag, n.helmDurchschlag);
-    schalter("ohne_pumpe", !v.pumpe, !n.pumpe);
-    schalter("trommel_nachladen", !v.einzelnNachladen, !n.einzelnNachladen);
-    return liste;
+    toggle("laser", v.laser, n.laser);
+    toggle("flashlight", v.flashlight, n.flashlight);
+    toggle("feuermodi", v.fireModes, n.fireModes);
+    toggle("keine_leuchtspur", !v.tracer, !n.tracer);
+    toggle("helm_durchschlag", v.helmetPenetration, n.helmetPenetration);
+    toggle("ohne_pumpe", !v.pumpAction, !n.pumpAction);
+    toggle("trommel_nachladen", !v.singleReload, !n.singleReload);
+    return list;
 }
 
-PraxisWerte berechnePraxisWerte(const Werte& werte, const WaffenWerte& w, float referenzDistanz) {
-    PraxisWerte p;
-    const float soldatHp = std::max(werte.soldat.gesundheit, 1.0f);
-    const float distanz = std::max(referenzDistanz, 0.0f);
-    p.soldatGesundheit = soldatHp;
-    p.referenzDistanz = distanz;
+PracticalStats computePracticalStats(const Values& values, const WeaponValues& w, float referenceDistance) {
+    PracticalStats p;
+    const float soldierHp = std::max(values.soldier.health, 1.0f);
+    const float dist = std::max(referenceDistance, 0.0f);
+    p.soldierHealth = soldierHp;
+    p.referenceDistance = dist;
 
-    const float kugeln = static_cast<float>(std::max(w.kugeln, 1));
-    const float schutz = std::max(w.schadenUngepanzertFaktor, 0.0f);
+    const float pellets = static_cast<float>(std::max(w.pellets, 1));
+    const float armorMult = std::max(w.unarmoredDamageFactor, 0.0f);
 
-    auto abfallBei = [&](float d) {
-        if (d <= w.reichweiteVoll) return 1.0f;
-        if (d >= w.reichweiteMin || w.reichweiteMin <= w.reichweiteVoll) return w.schadenMinFaktor;
-        const float t = (d - w.reichweiteVoll) / (w.reichweiteMin - w.reichweiteVoll);
-        return 1.0f + (w.schadenMinFaktor - 1.0f) * t;
+    auto falloffAt = [&](float d) {
+        if (d <= w.rangeFull) return 1.0f;
+        if (d >= w.rangeMin || w.rangeMin <= w.rangeFull) return w.minDamageFactor;
+        const float t = (d - w.rangeFull) / (w.rangeMin - w.rangeFull);
+        return 1.0f + (w.minDamageFactor - 1.0f) * t;
     };
-    auto schadenBei = [&](float d, bool kopf) {
-        const float zone = kopf ? w.kopfFaktor : w.koerperFaktor;
-        return std::max(0.0f, w.schaden * kugeln * zone * abfallBei(d) * schutz);
+    auto damageAt = [&](float d, bool head) {
+        const float zone = head ? w.headFactor : w.bodyFactor;
+        return std::max(0.0f, w.damage * pellets * zone * falloffAt(d) * armorMult);
     };
-    auto trefferFuer = [&](float schadenProSchuss) {
-        if (schadenProSchuss <= 1.0e-4f) return 99;
-        return std::max(1, static_cast<int>(std::ceil((soldatHp - 1.0e-4f) / schadenProSchuss)));
+    auto hitsFor = [&](float dmgPerShot) {
+        if (dmgPerShot <= 1.0e-4f) return 99;
+        return std::max(1, static_cast<int>(std::ceil((soldierHp - 1.0e-4f) / dmgPerShot)));
     };
 
-    const float fernDistanz = std::max(w.reichweiteMin, w.reichweiteVoll + 1.0f);
-    p.schadenNah = schadenBei(0.0f, false);
-    p.schadenFern = schadenBei(fernDistanz, false);
-    p.schadenKopfNah = schadenBei(0.0f, true);
-    p.schadenKopfFern = schadenBei(fernDistanz, true);
+    const float farDist = std::max(w.rangeMin, w.rangeFull + 1.0f);
+    p.damageClose = damageAt(0.0f, false);
+    p.damageDistant = damageAt(farDist, false);
+    p.headDamageClose = damageAt(0.0f, true);
+    p.headDamageDistant = damageAt(farDist, true);
 
-    p.koerperTrefferNah = trefferFuer(p.schadenNah);
-    p.koerperTrefferFern = trefferFuer(p.schadenFern);
-    p.kopfTrefferNah = trefferFuer(p.schadenKopfNah);
-    p.kopfTrefferFern = trefferFuer(p.schadenKopfFern);
-    p.koerperTreffer25m = trefferFuer(schadenBei(distanz, false));
-    p.kopfTreffer25m = trefferFuer(schadenBei(distanz, true));
+    p.bodyHitsClose = hitsFor(p.damageClose);
+    p.bodyHitsDistant = hitsFor(p.damageDistant);
+    p.headHitsClose = hitsFor(p.headDamageClose);
+    p.headHitsDistant = hitsFor(p.headDamageDistant);
+    p.bodyHits25m = hitsFor(damageAt(dist, false));
+    p.headHits25m = hitsFor(damageAt(dist, true));
 
-    const float nachladenEinzel =
-        w.einzelnNachladen ? w.nachladezeit * (w.schnellePatronen > 0 ? w.schnellesNachladenFaktor : 1.0f) : w.nachladezeit;
-    float nachladenVollLeer = 0.0f;
-    if (w.einzelnNachladen) {
-        const int gesamt = std::max(w.magazin, 1);
-        const int schnell = std::clamp(w.schnellePatronen, 0, gesamt);
-        nachladenVollLeer = static_cast<float>(schnell) * w.nachladezeit * w.schnellesNachladenFaktor +
-                            static_cast<float>(gesamt - schnell) * w.nachladezeit + w.nachladenLeer;
+    const float reloadSingle =
+        w.singleReload ? w.reloadTime * (w.fastShells > 0 ? w.fastReloadFactor : 1.0f) : w.reloadTime;
+    float reloadFullEmpty = 0.0f;
+    if (w.singleReload) {
+        const int total = std::max(w.magazine, 1);
+        const int fast = std::clamp(w.fastShells, 0, total);
+        reloadFullEmpty = static_cast<float>(fast) * w.reloadTime * w.fastReloadFactor +
+                          static_cast<float>(total - fast) * w.reloadTime + w.reloadEmpty;
     } else {
-        nachladenVollLeer = w.nachladezeit + w.nachladenLeer;
+        reloadFullEmpty = w.reloadTime + w.reloadEmpty;
     }
-    p.nachladenTaktisch = std::max(nachladenEinzel, 0.0f);
-    p.nachladenLeer = std::max(nachladenVollLeer, 0.0f);
-    p.einzelnNachladen = w.einzelnNachladen;
+    p.reloadTactical = std::max(reloadSingle, 0.0f);
+    p.reloadEmpty = std::max(reloadFullEmpty, 0.0f);
+    p.singleReload = w.singleReload;
 
-    const float schussAbstand = 60.0f / std::max(w.feuerrate, 1.0f);
-    // Bei Einzelschuss-Waffen (Magazin = 1, z. B. Armbrust) bestimmt das Nachladen die echte Zeit zwischen zwei Schüssen.
-    const float effektiverAbstand = (w.magazin <= 1) ? std::max(schussAbstand, p.nachladenLeer) : schussAbstand;
-    p.dps = p.schadenNah / std::max(effektiverAbstand, 1.0e-4f);
+    const float shotInterval = 60.0f / std::max(w.fireRate, 1.0f);
+    const float effectiveInterval = (w.magazine <= 1) ? std::max(shotInterval, p.reloadEmpty) : shotInterval;
+    p.dps = p.damageClose / std::max(effectiveInterval, 1.0e-4f);
 
-    const float flugZeit = w.projektil ? (distanz / std::max(w.projektilTempo, 1.0f)) : 0.0f;
-    p.ttkKoerper25m = static_cast<float>(std::max(0, p.koerperTreffer25m - 1)) * effektiverAbstand + flugZeit;
-    p.ttkKopf25m = static_cast<float>(std::max(0, p.kopfTreffer25m - 1)) * effektiverAbstand + flugZeit;
+    const float flightTime = w.isProjectile ? (dist / std::max(w.projectileSpeed, 1.0f)) : 0.0f;
+    p.ttkBody25m = static_cast<float>(std::max(0, p.bodyHits25m - 1)) * effectiveInterval + flightTime;
+    p.ttkHead25m = static_cast<float>(std::max(0, p.headHits25m - 1)) * effectiveInterval + flightTime;
 
-    p.magazin = std::max(w.magazin, 1);
-    p.gewichtKg = w.gewichtGesamt > 0.0f ? w.gewichtGesamt : w.gewichtKg;
-    p.hoerweiteMeter = std::max(0.0f, werte.wahrnehmung.hoerweiteSchuss * w.lautstaerke);
+    p.magazine = std::max(w.magazine, 1);
+    p.weightKg = w.totalWeight > 0.0f ? w.totalWeight : w.weightKg;
+    p.hearRangeMeters = std::max(0.0f, values.perception.hearRangeShot * w.loudness);
     return p;
 }
 
-// --- Loadout (M4) ---------------------------------------------------------------
+// --- Loadout ----------------------------------------------------------------
 
-Loadout loadoutMit(const Bau& sturmgewehr) {
+Loadout loadoutWith(const Build& assaultRifle) {
     Loadout l;
-    l.bauVon(WaffenKlasse::Sturmgewehr) = sturmgewehr;
-    l.bauVon(WaffenKlasse::Sturmgewehr).rauch = false;
-    l.rauch = sturmgewehr.rauch;
-    l.taktik = sturmgewehr.rauch ? TaktikArt::Rauch : TaktikArt::Blend;
+    l.buildOf(WeaponClass::AssaultRifle) = assaultRifle;
+    l.buildOf(WeaponClass::AssaultRifle).smoke = false;
+    l.smoke = assaultRifle.smoke;
+    l.tactical = assaultRifle.smoke ? TacticalKind::Smoke : TacticalKind::Flash;
     return l;
 }
 
 namespace {
 
-// Der Kopf eines Loadout-Texts: Waffenplätze, Tödlich/Taktik/Feld, Perks, Kill-Serien (nur bei Abweichung vom Standard).
-std::string loadoutKopf(const Loadout& l) {
-    std::string text = std::string("primary=") + waffenKennung(l.primaer);
-    if (l.sekundaer != WaffenKlasse::Pistole) text += std::string(";secondary=") + waffenKennung(l.sekundaer);
-    if (l.spezial != WaffenKlasse::Granatwerfer) text += std::string(";special=") + waffenKennung(l.spezial);
-    if (l.toedlich != ToedlichArt::Splitter) text += std::string(";lethal=") + toedlichKennung(l.toedlich);
-    const TaktikArt takt = (l.taktik == TaktikArt::Blend && l.rauch) ? TaktikArt::Rauch : l.taktik;
-    if (takt != TaktikArt::Blend) text += std::string(";tactical=") + taktikKennung(takt);
-    if (l.feld != FeldAusruestungArt::Munitionskiste) text += std::string(";field=") + feldKennung(l.feld);
+std::string loadoutHeader(const Loadout& l) {
+    std::string text = std::string("primary=") + weaponId(l.primary);
+    if (l.secondary != WeaponClass::Pistol) text += std::string(";secondary=") + weaponId(l.secondary);
+    if (l.special != WeaponClass::GrenadeLauncher) text += std::string(";special=") + weaponId(l.special);
+    if (l.lethal != LethalKind::Frag) text += std::string(";lethal=") + lethalId(l.lethal);
+    const TacticalKind tact = (l.tactical == TacticalKind::Flash && l.smoke) ? TacticalKind::Smoke : l.tactical;
+    if (tact != TacticalKind::Flash) text += std::string(";tactical=") + tacticalId(tact);
+    if (l.field != FieldUpgradeKind::AmmoBox) text += std::string(";field=") + fieldUpgradeId(l.field);
     std::string perks;
     for (const std::string& perk : l.perks) {
         if (perk.empty()) continue;
         perks += (perks.empty() ? "" : ",") + perk;
     }
     if (!perks.empty()) text += ";perks=" + perks;
-    if (l.killstreaks != STANDARD_KILLSTREAKS) {
+    if (l.killstreaks != DEFAULT_KILLSTREAKS) {
         text += ";killstreaks=";
-        for (int i = 0; i < KILLSTREAK_PLAETZE; ++i) {
+        for (int i = 0; i < KILLSTREAK_SLOTS; ++i) {
             if (i > 0) text += ',';
-            text += killstreakKennung(l.killstreaks[static_cast<std::size_t>(i)]);
+            text += killstreakId(l.killstreaks[static_cast<std::size_t>(i)]);
         }
     }
     return text;
 }
 
-// Hängt den Bau einer Waffe an (nichts, wenn nichts angebaut ist).
-void haengeBauAn(std::string& text, const Loadout& l, WaffenKlasse klasse) {
-    Bau bau = l.baue[static_cast<std::size_t>(klasse)];
-    bau.rauch = false;
-    if (bau.leer()) return;
+void appendBuild(std::string& text, const Loadout& l, WeaponClass weaponClass) {
+    Build build = l.builds[static_cast<std::size_t>(weaponClass)];
+    build.smoke = false;
+    if (build.empty()) return;
     text += ';';
-    text += waffenKennung(klasse);
+    text += weaponId(weaponClass);
     text += ':';
-    text += alsText(bau);
+    text += toText(build);
 }
 
 } // namespace
 
-std::string alsText(const Loadout& l) {
-    std::string text = loadoutKopf(l);
-    for (int i = 0; i < WAFFEN_ANZAHL; ++i) haengeBauAn(text, l, static_cast<WaffenKlasse>(i));
+std::string toText(const Loadout& l) {
+    std::string text = loadoutHeader(l);
+    for (int i = 0; i < WEAPON_COUNT; ++i) appendBuild(text, l, static_cast<WeaponClass>(i));
     return text;
 }
 
-std::string alsTextMitgenommen(const Loadout& l) {
-    std::string text = loadoutKopf(l);
-    haengeBauAn(text, l, l.primaer);
-    if (l.sekundaer != l.primaer) haengeBauAn(text, l, l.sekundaer);
-    if (l.spezial != l.primaer && l.spezial != l.sekundaer) haengeBauAn(text, l, l.spezial);
+std::string toTextEquipped(const Loadout& l) {
+    std::string text = loadoutHeader(l);
+    appendBuild(text, l, l.primary);
+    if (l.secondary != l.primary) appendBuild(text, l, l.secondary);
+    if (l.special != l.primary && l.special != l.secondary) appendBuild(text, l, l.special);
     return text;
 }
 
-Loadout loadoutAusText(const std::string& text) {
-    // Alter Text (vor M4): nur der Bau des Sturmgewehrs, z. B. "optik=red_dot,tactical=smoke".
+Loadout loadoutFromText(const std::string& text) {
     if (text.find(';') == std::string::npos && text.find(':') == std::string::npos &&
         text.rfind("primary=", 0) != 0 && text.rfind("secondary=", 0) != 0 && text.rfind("special=", 0) != 0 &&
         text.rfind("perks=", 0) != 0 && text.rfind("killstreaks=", 0) != 0) {
-        return loadoutMit(bauAusText(text));
+        return loadoutWith(buildFromText(text));
     }
     Loadout l;
-    std::size_t anfang = 0;
-    while (anfang <= text.size()) {
-        std::size_t ende = text.find(';', anfang);
-        if (ende == std::string::npos) ende = text.size();
-        const std::string teil = text.substr(anfang, ende - anfang);
-        const std::size_t doppel = teil.find(':');
-        const std::size_t gleich = teil.find('=');
-        if (doppel != std::string::npos && (gleich == std::string::npos || doppel < gleich)) {
-            if (const std::optional<WaffenKlasse> k = waffeAusKennung(teil.substr(0, doppel))) {
-                Bau bau = bauAusText(teil.substr(doppel + 1));
-                bau.rauch = false;
-                l.bauVon(*k) = bau;
+    std::size_t start = 0;
+    while (start <= text.size()) {
+        std::size_t end = text.find(';', start);
+        if (end == std::string::npos) end = text.size();
+        const std::string part = text.substr(start, end - start);
+        const std::size_t colon = part.find(':');
+        const std::size_t eq = part.find('=');
+        if (colon != std::string::npos && (eq == std::string::npos || colon < eq)) {
+            if (const std::optional<WeaponClass> k = weaponFromId(part.substr(0, colon))) {
+                Build build = buildFromText(part.substr(colon + 1));
+                build.smoke = false;
+                l.buildOf(*k) = build;
             }
-        } else if (gleich != std::string::npos) {
-            const std::string name = teil.substr(0, gleich), wert = teil.substr(gleich + 1);
+        } else if (eq != std::string::npos) {
+            const std::string name = part.substr(0, eq), val = part.substr(eq + 1);
             if (name == "primary") {
-                if (const std::optional<WaffenKlasse> k = waffeAusKennung(wert); k && istPrimaer(*k)) l.primaer = *k;
+                if (const std::optional<WeaponClass> k = weaponFromId(val); k && isPrimaryWeapon(*k)) l.primary = *k;
             } else if (name == "secondary") {
-                if (const std::optional<WaffenKlasse> k = waffeAusKennung(wert); k && istSekundaer(*k)) l.sekundaer = *k;
+                if (const std::optional<WeaponClass> k = weaponFromId(val); k && isSecondaryWeapon(*k)) l.secondary = *k;
             } else if (name == "special") {
-                if (const std::optional<WaffenKlasse> k = waffeAusKennung(wert); k && istSpezial(*k)) l.spezial = *k;
+                if (const std::optional<WeaponClass> k = weaponFromId(val); k && isSpecialWeapon(*k)) l.special = *k;
             } else if (name == "lethal") {
-                if (const std::optional<ToedlichArt> ta = toedlichAusKennung(wert)) l.toedlich = *ta;
+                if (const std::optional<LethalKind> lk = lethalFromId(val)) l.lethal = *lk;
             } else if (name == "tactical") {
-                if (const std::optional<TaktikArt> ta = taktikAusKennung(wert)) {
-                    l.taktik = *ta;
-                    l.rauch = (*ta == TaktikArt::Rauch);
+                if (const std::optional<TacticalKind> tk = tacticalFromId(val)) {
+                    l.tactical = *tk;
+                    l.smoke = (*tk == TacticalKind::Smoke);
                 } else {
-                    l.rauch = wert == "smoke";
-                    l.taktik = l.rauch ? TaktikArt::Rauch : TaktikArt::Blend;
+                    l.smoke = val == "smoke";
+                    l.tactical = l.smoke ? TacticalKind::Smoke : TacticalKind::Flash;
                 }
             } else if (name == "field") {
-                if (const std::optional<FeldAusruestungArt> fa = feldAusKennung(wert)) l.feld = *fa;
+                if (const std::optional<FieldUpgradeKind> fk = fieldUpgradeFromId(val)) l.field = *fk;
             } else if (name == "perks") {
                 std::size_t a = 0;
-                std::size_t platz = 0;
-                while (a <= wert.size() && platz < l.perks.size()) {
-                    std::size_t e = wert.find(',', a);
-                    if (e == std::string::npos) e = wert.size();
-                    if (e > a) l.perks[platz++] = wert.substr(a, e - a);
+                std::size_t slot = 0;
+                while (a <= val.size() && slot < l.perks.size()) {
+                    std::size_t e = val.find(',', a);
+                    if (e == std::string::npos) e = val.size();
+                    if (e > a) l.perks[slot++] = val.substr(a, e - a);
                     a = e + 1;
                 }
             } else if (name == "killstreaks") {
                 std::size_t a = 0;
-                std::size_t platz = 0;
-                while (a <= wert.size() && platz < l.killstreaks.size()) {
-                    std::size_t e = wert.find(',', a);
-                    if (e == std::string::npos) e = wert.size();
+                std::size_t slot = 0;
+                while (a <= val.size() && slot < l.killstreaks.size()) {
+                    std::size_t e = val.find(',', a);
+                    if (e == std::string::npos) e = val.size();
                     if (e > a) {
-                        if (const std::optional<KillstreakArt> ks = killstreakAusKennung(wert.substr(a, e - a))) {
-                            l.killstreaks[platz] = *ks;
+                        if (const std::optional<KillstreakKind> ks = killstreakFromId(val.substr(a, e - a))) {
+                            l.killstreaks[slot] = *ks;
                         }
                     }
-                    ++platz;
+                    ++slot;
                     a = e + 1;
                 }
             }
         }
-        anfang = ende + 1;
+        start = end + 1;
     }
     return l;
 }
 
-int bereinige(Loadout& l, const Werte& werte) {
-    int entfernt = 0;
-    for (int i = 0; i < WAFFEN_ANZAHL; ++i) {
-        entfernt += bereinige(l.baue[static_cast<std::size_t>(i)], werte, static_cast<WaffenKlasse>(i));
-        l.baue[static_cast<std::size_t>(i)].rauch = false;
+int sanitize(Loadout& l, const Values& values) {
+    int removed = 0;
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        removed += sanitize(l.builds[static_cast<std::size_t>(i)], values, static_cast<WeaponClass>(i));
+        l.builds[static_cast<std::size_t>(i)].smoke = false;
     }
-    entfernt += ordnePerks(l.perks, werte);
-    entfernt += ordneKillstreaks(l.killstreaks);
-    if (!istPrimaer(l.primaer)) l.primaer = WaffenKlasse::Sturmgewehr;
-    if (!istSpezial(l.spezial)) l.spezial = WaffenKlasse::Granatwerfer;
-    if (perkWirkung(werte, l).dritterWaffenplatz) {
-        // Mit Perk „Waffenmeister“ gehört eine zuvor gewählte Spezialwaffe in Platz 3, Platz 2 wird die Pistole.
-        if (istSpezial(l.sekundaer)) {
-            l.spezial = l.sekundaer;
-            l.sekundaer = WaffenKlasse::Pistole;
+    removed += sortPerks(l.perks, values);
+    removed += sortKillstreaks(l.killstreaks);
+    if (!isPrimaryWeapon(l.primary)) l.primary = WeaponClass::AssaultRifle;
+    if (!isSpecialWeapon(l.special)) l.special = WeaponClass::GrenadeLauncher;
+    if (computePerkEffect(values, l).thirdWeaponSlot) {
+        if (isSpecialWeapon(l.secondary)) {
+            l.special = l.secondary;
+            l.secondary = WeaponClass::Pistol;
         }
-        if (!istPistole(l.sekundaer)) l.sekundaer = WaffenKlasse::Pistole;
-    } else if (!istSekundaer(l.sekundaer)) {
-        l.sekundaer = WaffenKlasse::Pistole;
+        if (!isPistol(l.secondary)) l.secondary = WeaponClass::Pistol;
+    } else if (!isSecondaryWeapon(l.secondary)) {
+        l.secondary = WeaponClass::Pistol;
     }
-    if (l.taktik == TaktikArt::Blend && l.rauch) l.taktik = TaktikArt::Rauch;
-    l.rauch = (l.taktik == TaktikArt::Rauch);
-    return entfernt;
+    if (l.tactical == TacticalKind::Flash && l.smoke) l.tactical = TacticalKind::Smoke;
+    l.smoke = (l.tactical == TacticalKind::Smoke);
+    return removed;
 }
 
-int anzahlWaffenPlaetze(const Loadout& loadout, const Werte& werte) {
-    return perkWirkung(werte, loadout).dritterWaffenplatz ? 3 : 2;
+int weaponSlotCount(const Loadout& loadout, const Values& values) {
+    return computePerkEffect(values, loadout).thirdWeaponSlot ? 3 : 2;
 }
 
-bool istImLoadout(const Loadout& loadout, const Werte& werte, WaffenKlasse klasse) {
-    const int n = anzahlWaffenPlaetze(loadout, werte);
+bool isInLoadout(const Loadout& loadout, const Values& values, WeaponClass weaponClass) {
+    const int n = weaponSlotCount(loadout, values);
     for (int i = 0; i < n; ++i) {
-        if (loadout.waffeImPlatz(i) == klasse) return true;
+        if (loadout.weaponInSlot(i) == weaponClass) return true;
     }
     return false;
 }
 
-bool perkPasstInPlatz(const Werte& werte, const std::string& id, int platz) {
-    const PerkWerte* p = findePerk(werte, id);
-    return p && platz >= 0 && platz < PERK_PLAETZE && (p->platz == 0 || p->platz == platz + 1);
+bool perkFitsSlot(const Values& values, const std::string& id, int slot) {
+    const PerkValues* p = findPerk(values, id);
+    return p && slot >= 0 && slot < PERK_SLOTS && (p->slot == 0 || p->slot == slot + 1);
 }
 
-int ordneKillstreaks(std::array<KillstreakArt, KILLSTREAK_PLAETZE>& killstreaks) {
-    int korrigiert = 0;
-    std::array<bool, KILLSTREAK_ANZAHL> benutzt{};
-    std::array<bool, KILLSTREAK_PLAETZE> gueltig{};
-    for (int i = 0; i < KILLSTREAK_PLAETZE; ++i) {
+int sortKillstreaks(std::array<KillstreakKind, KILLSTREAK_SLOTS>& killstreaks) {
+    int fixed = 0;
+    std::array<bool, KILLSTREAK_COUNT> used{};
+    std::array<bool, KILLSTREAK_SLOTS> valid{};
+    for (int i = 0; i < KILLSTREAK_SLOTS; ++i) {
         const std::size_t idx = static_cast<std::size_t>(killstreaks[static_cast<std::size_t>(i)]);
-        if (idx < static_cast<std::size_t>(KILLSTREAK_ANZAHL) && !benutzt[idx]) {
-            benutzt[idx] = true;
-            gueltig[static_cast<std::size_t>(i)] = true;
+        if (idx < static_cast<std::size_t>(KILLSTREAK_COUNT) && !used[idx]) {
+            used[idx] = true;
+            valid[static_cast<std::size_t>(i)] = true;
         } else {
-            ++korrigiert;
+            ++fixed;
         }
     }
-    for (int i = 0; i < KILLSTREAK_PLAETZE; ++i) {
-        if (gueltig[static_cast<std::size_t>(i)]) continue;
-        for (int k = 0; k < KILLSTREAK_ANZAHL; ++k) {
-            if (!benutzt[static_cast<std::size_t>(k)]) {
-                killstreaks[static_cast<std::size_t>(i)] = static_cast<KillstreakArt>(k);
-                benutzt[static_cast<std::size_t>(k)] = true;
+    for (int i = 0; i < KILLSTREAK_SLOTS; ++i) {
+        if (valid[static_cast<std::size_t>(i)]) continue;
+        for (int k = 0; k < KILLSTREAK_COUNT; ++k) {
+            if (!used[static_cast<std::size_t>(k)]) {
+                killstreaks[static_cast<std::size_t>(i)] = static_cast<KillstreakKind>(k);
+                used[static_cast<std::size_t>(k)] = true;
                 break;
             }
         }
     }
-    return korrigiert;
+    return fixed;
 }
 
-void setzeKillstreakPlatz(Loadout& loadout, int platz, KillstreakArt art) {
-    if (platz < 0 || platz >= KILLSTREAK_PLAETZE) return;
-    if (static_cast<std::size_t>(art) >= static_cast<std::size_t>(KILLSTREAK_ANZAHL)) return;
-    const std::size_t ziel = static_cast<std::size_t>(platz);
-    if (loadout.killstreaks[ziel] == art) return;
+void setKillstreakSlot(Loadout& loadout, int slot, KillstreakKind kind) {
+    if (slot < 0 || slot >= KILLSTREAK_SLOTS) return;
+    if (static_cast<std::size_t>(kind) >= static_cast<std::size_t>(KILLSTREAK_COUNT)) return;
+    const std::size_t target = static_cast<std::size_t>(slot);
+    if (loadout.killstreaks[target] == kind) return;
     for (std::size_t i = 0; i < loadout.killstreaks.size(); ++i) {
-        if (i != ziel && loadout.killstreaks[i] == art) {
-            loadout.killstreaks[i] = loadout.killstreaks[ziel];
+        if (i != target && loadout.killstreaks[i] == kind) {
+            loadout.killstreaks[i] = loadout.killstreaks[target];
             break;
         }
     }
-    loadout.killstreaks[ziel] = art;
+    loadout.killstreaks[target] = kind;
 }
 
-int ordnePerks(std::array<std::string, PERK_PLAETZE>& liste, const Werte& werte) {
-    std::array<std::string, PERK_PLAETZE> perks;
-    int entfernt = 0;
-    // Erst die Perks mit festem Platz: Der erste eines Platzes gewinnt.
-    for (const std::string& id : liste) {
+int sortPerks(std::array<std::string, PERK_SLOTS>& list, const Values& values) {
+    std::array<std::string, PERK_SLOTS> perks;
+    int removed = 0;
+    for (const std::string& id : list) {
         if (id.empty()) continue;
-        const PerkWerte* p = findePerk(werte, id);
+        const PerkValues* p = findPerk(values, id);
         if (!p) {
-            ++entfernt;
+            ++removed;
             continue;
         }
-        if (p->platz < 1) continue;
-        std::string& ziel = perks[static_cast<std::size_t>(std::min(p->platz, PERK_PLAETZE) - 1)];
-        if (ziel.empty()) ziel = id;
-        else ++entfernt;
+        if (p->slot < 1) continue;
+        std::string& dst = perks[static_cast<std::size_t>(std::min(p->slot, PERK_SLOTS) - 1)];
+        if (dst.empty()) dst = id;
+        else ++removed;
     }
-    // Dann die ohne festen Platz (alte perks.toml): auf die freien Plätze, keiner doppelt.
-    for (const std::string& id : liste) {
-        const PerkWerte* p = findePerk(werte, id);
-        if (!p || p->platz >= 1) continue;
-        bool gesetzt = std::find(perks.begin(), perks.end(), id) != perks.end();
-        if (gesetzt) {
-            ++entfernt;
+    for (const std::string& id : list) {
+        const PerkValues* p = findPerk(values, id);
+        if (!p || p->slot >= 1) continue;
+        bool placed = std::find(perks.begin(), perks.end(), id) != perks.end();
+        if (placed) {
+            ++removed;
             continue;
         }
-        for (std::string& ziel : perks) {
-            if (!ziel.empty()) continue;
-            ziel = id;
-            gesetzt = true;
+        for (std::string& dst : perks) {
+            if (!dst.empty()) continue;
+            dst = id;
+            placed = true;
             break;
         }
-        if (!gesetzt) ++entfernt;
+        if (!placed) ++removed;
     }
-    liste = perks;
-    return entfernt;
+    list = perks;
+    return removed;
 }
 
-PerkWirkung perkWirkung(const Werte& werte, const Loadout& l) {
-    PerkWirkung w;
-    // Die Perk-Regel gilt auch hier (je Platz einer), falls ein Loadout nicht bereinigt ankommt.
-    std::array<std::string, PERK_PLAETZE> geordnet = l.perks;
-    ordnePerks(geordnet, werte);
-    for (const std::string& id : geordnet) {
-        const PerkWerte* p = findePerk(werte, id);
+PerkEffect computePerkEffect(const Values& values, const Loadout& l) {
+    PerkEffect w;
+    std::array<std::string, PERK_SLOTS> sorted = l.perks;
+    sortPerks(sorted, values);
+    for (const std::string& id : sorted) {
+        const PerkValues* p = findPerk(values, id);
         if (!p) continue;
-        w.nachladeFaktor *= 1.0f + p->nachladezeit;
-        w.sprintZuSchussFaktor *= 1.0f + p->sprintZuSchuss;
-        w.platteFaktor *= 1.0f + p->platteEinsetzen;
-        w.schrittHoerFaktor *= 1.0f + p->schrittHoerweite;
-        w.regenerationFaktor *= 1.0f + p->regenerationVerzoegerung;
-        w.beuteFaktor *= 1.0f + p->beuteChance;
-        w.aufhebenFaktor *= 1.0f + p->aufhebenDauer;
-        w.splitterGranaten += p->splitterGranaten;
-        w.taktischeGranaten += p->taktischeGranaten;
-        w.westenPlatten += p->westenPlatten;
-        w.reserveMagazine += p->reserveMagazine;
-        w.reservePatronenSchrot += p->reservePatronenSchrot;
-        w.dritterWaffenplatz = w.dritterWaffenplatz || p->dritterWaffenplatz;
-        w.reserveSpezial += p->reserveSpezial;
-        for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-            w.reserveSpezialWaffe[static_cast<std::size_t>(k)] += p->reserveSpezialFuer(static_cast<WaffenKlasse>(k));
+        w.reloadFactor *= 1.0f + p->reloadTime;
+        w.sprintToFireFactor *= 1.0f + p->sprintToFire;
+        w.plateFactor *= 1.0f + p->plateInsert;
+        w.stepHearFactor *= 1.0f + p->stepHearRange;
+        w.regenFactor *= 1.0f + p->regenDelay;
+        w.lootFactor *= 1.0f + p->lootChance;
+        w.reviveFactor *= 1.0f + p->reviveDuration;
+        w.fragGrenades += p->fragGrenades;
+        w.tacticalGrenades += p->tacticalGrenades;
+        w.vestPlates += p->vestPlates;
+        w.reserveMags += p->reserveMags;
+        w.reserveShotgunShells += p->reserveShotgunShells;
+        w.thirdWeaponSlot = w.thirdWeaponSlot || p->thirdWeaponSlot;
+        w.reserveSpecial += p->reserveSpecial;
+        for (int k = 0; k < WEAPON_COUNT; ++k) {
+            w.reserveSpecialWeapon[static_cast<std::size_t>(k)] += p->reserveSpecialFor(static_cast<WeaponClass>(k));
         }
     }
-    w.nachladeFaktor = std::max(w.nachladeFaktor, 0.05f);
-    w.sprintZuSchussFaktor = std::max(w.sprintZuSchussFaktor, 0.05f);
-    w.platteFaktor = std::max(w.platteFaktor, 0.05f);
-    w.schrittHoerFaktor = std::max(w.schrittHoerFaktor, 0.0f);
-    w.regenerationFaktor = std::max(w.regenerationFaktor, 0.0f);
-    w.beuteFaktor = std::max(w.beuteFaktor, 0.0f);
-    w.aufhebenFaktor = std::max(w.aufhebenFaktor, 0.05f);
+    w.reloadFactor = std::max(w.reloadFactor, 0.05f);
+    w.sprintToFireFactor = std::max(w.sprintToFireFactor, 0.05f);
+    w.plateFactor = std::max(w.plateFactor, 0.05f);
+    w.stepHearFactor = std::max(w.stepHearFactor, 0.0f);
+    w.regenFactor = std::max(w.regenFactor, 0.0f);
+    w.lootFactor = std::max(w.lootFactor, 0.0f);
+    w.reviveFactor = std::max(w.reviveFactor, 0.05f);
     return w;
 }
 
-// --- Gespeicherte Loadouts -----------------------------------------------------
+// --- Saved Loadouts ---------------------------------------------------------
 
 namespace {
 
-int kompaktiereLoadoutPlaetze(BauSpeicher& speicher) {
-    std::array<Loadout, BAU_PLAETZE> neuPlatz{};
-    std::array<bool, BAU_PLAETZE> neuBelegt{};
-    const int altAktiv = speicher.aktiverPlatz;
-    int neuAktiv = 0;
-    bool aktivGefunden = false;
+int compactLoadoutSlots(BuildStore& store) {
+    std::array<Loadout, LOADOUT_PRESET_SLOTS> newSlots{};
+    std::array<bool, LOADOUT_PRESET_SLOTS> newOccupied{};
+    const int oldActive = store.activeSlot;
+    int newActive = 0;
+    bool activeFound = false;
     int n = 0;
-    for (int i = 0; i < BAU_PLAETZE; ++i) {
+    for (int i = 0; i < LOADOUT_PRESET_SLOTS; ++i) {
         const std::size_t idx = static_cast<std::size_t>(i);
-        if (!speicher.belegt[idx]) continue;
-        neuPlatz[static_cast<std::size_t>(n)] = speicher.platz[idx];
-        neuBelegt[static_cast<std::size_t>(n)] = true;
-        if (i == altAktiv) {
-            neuAktiv = n;
-            aktivGefunden = true;
+        if (!store.occupied[idx]) continue;
+        newSlots[static_cast<std::size_t>(n)] = store.slots[idx];
+        newOccupied[static_cast<std::size_t>(n)] = true;
+        if (i == oldActive) {
+            newActive = n;
+            activeFound = true;
         }
         ++n;
     }
-    speicher.platz = std::move(neuPlatz);
-    speicher.belegt = neuBelegt;
-    speicher.aktiverPlatz = aktivGefunden ? neuAktiv : 0;
-    if (n > 0) speicher.aktiverPlatz = std::clamp(speicher.aktiverPlatz, 0, n - 1);
+    store.slots = std::move(newSlots);
+    store.occupied = newOccupied;
+    store.activeSlot = activeFound ? newActive : 0;
+    if (n > 0) store.activeSlot = std::clamp(store.activeSlot, 0, n - 1);
     return n;
 }
 
 } // namespace
 
-int anzahlLoadoutPlaetze(const BauSpeicher& speicher) {
+int loadoutSlotCount(const BuildStore& store) {
     int n = 0;
-    for (bool b : speicher.belegt) {
+    for (bool b : store.occupied) {
         if (b) ++n;
     }
     return n;
 }
 
-void normalisiereLoadoutPlaetze(BauSpeicher& speicher, const Loadout& fallback) {
-    const int n = kompaktiereLoadoutPlaetze(speicher);
+void normalizeLoadoutSlots(BuildStore& store, const Loadout& fallback) {
+    const int n = compactLoadoutSlots(store);
     if (n == 0) {
-        speicher.platz[0] = fallback;
-        speicher.belegt[0] = true;
-        speicher.aktiverPlatz = 0;
+        store.slots[0] = fallback;
+        store.occupied[0] = true;
+        store.activeSlot = 0;
     }
 }
 
-int fuegeLoadoutPlatzHinzu(BauSpeicher& speicher, const Loadout& vorlage) {
-    normalisiereLoadoutPlaetze(speicher, speicher.aktuell);
-    const int n = anzahlLoadoutPlaetze(speicher);
-    if (n >= BAU_PLAETZE) return -1;
+int addLoadoutSlot(BuildStore& store, const Loadout& templateLoadout) {
+    normalizeLoadoutSlots(store, store.current);
+    const int n = loadoutSlotCount(store);
+    if (n >= LOADOUT_PRESET_SLOTS) return -1;
     const std::size_t idx = static_cast<std::size_t>(n);
-    speicher.platz[idx] = vorlage;
-    speicher.belegt[idx] = true;
-    speicher.aktiverPlatz = n;
-    speicher.aktuell = vorlage;
+    store.slots[idx] = templateLoadout;
+    store.occupied[idx] = true;
+    store.activeSlot = n;
+    store.current = templateLoadout;
     return n;
 }
 
-bool loescheLoadoutPlatz(BauSpeicher& speicher, int index) {
-    const int n = kompaktiereLoadoutPlaetze(speicher);
+bool deleteLoadoutSlot(BuildStore& store, int index) {
+    const int n = compactLoadoutSlots(store);
     if (n <= 1 || index < 0 || index >= n) return false;
     for (int i = index; i + 1 < n; ++i) {
-        speicher.platz[static_cast<std::size_t>(i)] = speicher.platz[static_cast<std::size_t>(i + 1)];
-        speicher.belegt[static_cast<std::size_t>(i)] = speicher.belegt[static_cast<std::size_t>(i + 1)];
+        store.slots[static_cast<std::size_t>(i)] = store.slots[static_cast<std::size_t>(i + 1)];
+        store.occupied[static_cast<std::size_t>(i)] = store.occupied[static_cast<std::size_t>(i + 1)];
     }
-    speicher.platz[static_cast<std::size_t>(n - 1)] = Loadout{};
-    speicher.belegt[static_cast<std::size_t>(n - 1)] = false;
-    if (speicher.aktiverPlatz == index) {
-        speicher.aktiverPlatz = std::min(index, n - 2);
-    } else if (speicher.aktiverPlatz > index) {
-        --speicher.aktiverPlatz;
+    store.slots[static_cast<std::size_t>(n - 1)] = Loadout{};
+    store.occupied[static_cast<std::size_t>(n - 1)] = false;
+    if (store.activeSlot == index) {
+        store.activeSlot = std::min(index, n - 2);
+    } else if (store.activeSlot > index) {
+        --store.activeSlot;
     }
-    speicher.aktiverPlatz = std::clamp(speicher.aktiverPlatz, 0, n - 2);
-    speicher.aktuell = speicher.platz[static_cast<std::size_t>(speicher.aktiverPlatz)];
+    store.activeSlot = std::clamp(store.activeSlot, 0, n - 2);
+    store.current = store.slots[static_cast<std::size_t>(store.activeSlot)];
     return true;
 }
 
-std::string alsText(const Aussehen& aussehen) {
-    std::string aus;
-    auto dazu = [&aus](const char* name, const std::string& id) {
+std::string toText(const Appearance& appearance) {
+    std::string out;
+    auto append = [&out](const char* name, const std::string& id) {
         if (id.empty()) return;
-        if (!aus.empty()) aus += ',';
-        aus += name;
-        aus += '=';
-        aus += id;
+        if (!out.empty()) out += ',';
+        out += name;
+        out += '=';
+        out += id;
     };
-    dazu("skin", aussehen.skin);
-    dazu("head", aussehen.kopf);
-    dazu("face", aussehen.gesicht);
-    dazu("back", aussehen.ruecken);
-    dazu("picture", aussehen.bild);
-    dazu("banner", aussehen.banner);
-    return aus.empty() ? std::string("-") : aus;
+    append("skin", appearance.skin);
+    append("head", appearance.head);
+    append("face", appearance.face);
+    append("back", appearance.back);
+    append("picture", appearance.picture);
+    append("banner", appearance.banner);
+    return out.empty() ? std::string("-") : out;
 }
 
-Aussehen aussehenAusText(const std::string& text) {
-    Aussehen aussehen;
-    std::size_t anfang = 0;
-    while (anfang < text.size()) {
-        std::size_t ende = text.find(',', anfang);
-        if (ende == std::string::npos) ende = text.size();
-        const std::string eintrag = text.substr(anfang, ende - anfang);
-        anfang = ende + 1;
-        const std::size_t gleich = eintrag.find('=');
-        if (gleich == std::string::npos) continue;
-        const std::string name = eintrag.substr(0, gleich);
-        const std::string id = eintrag.substr(gleich + 1);
-        // Kennungen bestehen nur aus a-z, 0-9 und _ (so prüft es auch values.cpp); alles andere wird verworfen.
-        bool gut = !id.empty() && id.size() <= 40;
-        for (const char c : id) gut = gut && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_');
-        if (!gut) continue;
-        if (name == "skin") aussehen.skin = id;
-        else if (name == "head") aussehen.kopf = id;
-        else if (name == "face") aussehen.gesicht = id;
-        else if (name == "back") aussehen.ruecken = id;
-        else if (name == "picture") aussehen.bild = id;
-        else if (name == "banner") aussehen.banner = id;
+Appearance appearanceFromText(const std::string& text) {
+    Appearance appearance;
+    std::size_t start = 0;
+    while (start < text.size()) {
+        std::size_t end = text.find(',', start);
+        if (end == std::string::npos) end = text.size();
+        const std::string entry = text.substr(start, end - start);
+        start = end + 1;
+        const std::size_t eq = entry.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string name = entry.substr(0, eq);
+        const std::string id = entry.substr(eq + 1);
+        bool ok = !id.empty() && id.size() <= 40;
+        for (const char c : id) ok = ok && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_');
+        if (!ok) continue;
+        if (name == "skin") appearance.skin = id;
+        else if (name == "head") appearance.head = id;
+        else if (name == "face") appearance.face = id;
+        else if (name == "back") appearance.back = id;
+        else if (name == "picture") appearance.picture = id;
+        else if (name == "banner") appearance.banner = id;
     }
-    return aussehen;
+    return appearance;
 }
 
-std::string alsText(const BauSpeicher& speicher) {
-    std::string aus;
-    aus += "# Loadouts von Milly. Wird von der Werkbank geschrieben (Taste B im Spiel).\n";
-    aus += "# primaer = Primaerwaffe, taktisch = taktische Granate, danach der Bau jeder Waffe.\n";
-    aus += "current = \"" + alsText(speicher.aktuell) + "\"\n";
-    // Spieler-Profil: nur wenn etwas gewählt ist (alte Dateien und alte Tests bleiben Zeichen für Zeichen gleich).
-    if (!speicher.aussehen.leer()) aus += "appearance = \"" + alsText(speicher.aussehen) + "\"\n";
-    if (speicher.aktiverPlatz >= 0 && speicher.aktiverPlatz < BAU_PLAETZE &&
-        speicher.belegt[static_cast<std::size_t>(speicher.aktiverPlatz)]) {
-        aus += "active = " + std::to_string(speicher.aktiverPlatz + 1) + "\n";
+std::string toText(const BuildStore& store) {
+    std::string out;
+    out += "# Milly loadouts. Written by the workbench (key B in-game).\n";
+    out += "# primary = primary weapon, tactical = tactical grenade, followed by each weapon build.\n";
+    out += "current = \"" + toText(store.current) + "\"\n";
+    if (!store.appearance.empty()) out += "appearance = \"" + toText(store.appearance) + "\"\n";
+    if (store.activeSlot >= 0 && store.activeSlot < LOADOUT_PRESET_SLOTS &&
+        store.occupied[static_cast<std::size_t>(store.activeSlot)]) {
+        out += "active = " + std::to_string(store.activeSlot + 1) + "\n";
     }
-    for (int i = 0; i < BAU_PLAETZE; ++i) {
-        if (!speicher.belegt[static_cast<std::size_t>(i)]) continue;
-        aus += "slot_" + std::to_string(i + 1) + " = \"" + alsText(speicher.platz[static_cast<std::size_t>(i)]) + "\"\n";
+    for (int i = 0; i < LOADOUT_PRESET_SLOTS; ++i) {
+        if (!store.occupied[static_cast<std::size_t>(i)]) continue;
+        out += "slot_" + std::to_string(i + 1) + " = \"" + toText(store.slots[static_cast<std::size_t>(i)]) + "\"\n";
     }
-    return aus;
+    return out;
 }
 
-BauSpeicher bauSpeicherAusText(const std::string& text, const Werte& werte) {
-    BauSpeicher speicher;
-    bool hatAktiv = false;
-    std::size_t anfang = 0;
-    while (anfang <= text.size()) {
-        std::size_t ende = text.find('\n', anfang);
-        if (ende == std::string::npos) ende = text.size();
-        std::string zeile = text.substr(anfang, ende - anfang);
-        anfang = ende + 1;
-        // Sehr einfaches Format wie bei den Einstellungen: "name = wert", Kommentare mit #.
-        const std::size_t raute = zeile.find('#');
-        if (raute != std::string::npos) zeile.erase(raute);
-        const std::size_t gleich = zeile.find('=');
-        if (gleich == std::string::npos) continue;
-        std::string name = zeile.substr(0, gleich), wert = zeile.substr(gleich + 1);
-        auto kuerze = [](std::string& s) {
+BuildStore buildStoreFromText(const std::string& text, const Values& values) {
+    BuildStore store;
+    bool hasActive = false;
+    std::size_t start = 0;
+    while (start <= text.size()) {
+        std::size_t end = text.find('\n', start);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(start, end - start);
+        start = end + 1;
+        const std::size_t hash = line.find('#');
+        if (hash != std::string::npos) line.erase(hash);
+        const std::size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string name = line.substr(0, eq), val = line.substr(eq + 1);
+        auto trimQuotes = [](std::string& s) {
             const std::size_t a = s.find_first_not_of(" \t\r\""), b = s.find_last_not_of(" \t\r\"");
             s = a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
         };
-        kuerze(name);
-        kuerze(wert);
-        if (wert.empty()) continue;
+        trimQuotes(name);
+        trimQuotes(val);
+        if (val.empty()) continue;
 
         if (name == "active") {
-            const int nummer = std::atoi(wert.c_str());
-            if (nummer >= 1 && nummer <= BAU_PLAETZE) {
-                speicher.aktiverPlatz = nummer - 1;
-                hatAktiv = true;
+            const int num = std::atoi(val.c_str());
+            if (num >= 1 && num <= LOADOUT_PRESET_SLOTS) {
+                store.activeSlot = num - 1;
+                hasActive = true;
             }
             continue;
         }
         if (name == "appearance") {
-            speicher.aussehen = aussehenAusText(wert);
+            store.appearance = appearanceFromText(val);
             continue;
         }
 
-        Loadout bau = loadoutAusText(wert);
-        bereinige(bau, werte);
+        Loadout build = loadoutFromText(val);
+        sanitize(build, values);
         if (name == "current") {
-            speicher.aktuell = bau;
+            store.current = build;
         } else if (name.rfind("slot_", 0) == 0) {
-            const int nummer = std::atoi(name.c_str() + 5);
-            if (nummer >= 1 && nummer <= BAU_PLAETZE) {
-                speicher.platz[static_cast<std::size_t>(nummer - 1)] = bau;
-                speicher.belegt[static_cast<std::size_t>(nummer - 1)] = true;
+            const int num = std::atoi(name.c_str() + 5);
+            if (num >= 1 && num <= LOADOUT_PRESET_SLOTS) {
+                store.slots[static_cast<std::size_t>(num - 1)] = build;
+                store.occupied[static_cast<std::size_t>(num - 1)] = true;
             }
         }
     }
-    if (!hatAktiv || speicher.aktiverPlatz < 0 || speicher.aktiverPlatz >= BAU_PLAETZE ||
-        !speicher.belegt[static_cast<std::size_t>(speicher.aktiverPlatz)]) {
-        int treffer = -1;
-        for (int i = 0; i < BAU_PLAETZE; ++i) {
-            if (speicher.belegt[static_cast<std::size_t>(i)] && speicher.platz[static_cast<std::size_t>(i)] == speicher.aktuell) {
-                treffer = i;
+    if (!hasActive || store.activeSlot < 0 || store.activeSlot >= LOADOUT_PRESET_SLOTS ||
+        !store.occupied[static_cast<std::size_t>(store.activeSlot)]) {
+        int match = -1;
+        for (int i = 0; i < LOADOUT_PRESET_SLOTS; ++i) {
+            if (store.occupied[static_cast<std::size_t>(i)] && store.slots[static_cast<std::size_t>(i)] == store.current) {
+                match = i;
                 break;
             }
         }
-        if (treffer < 0) {
-            for (int i = 0; i < BAU_PLAETZE; ++i) {
-                if (speicher.belegt[static_cast<std::size_t>(i)]) {
-                    treffer = i;
+        if (match < 0) {
+            for (int i = 0; i < LOADOUT_PRESET_SLOTS; ++i) {
+                if (store.occupied[static_cast<std::size_t>(i)]) {
+                    match = i;
                     break;
                 }
             }
         }
-        speicher.aktiverPlatz = treffer >= 0 ? treffer : 0;
+        store.activeSlot = match >= 0 ? match : 0;
     }
-    return speicher;
+    return store;
 }
 
-BauSpeicher ladeBauSpeicher(const std::string& datei, const Werte& werte) {
-    std::ifstream ein(datei, std::ios::binary);
-    if (!ein) return BauSpeicher{};
-    std::string inhalt((std::istreambuf_iterator<char>(ein)), std::istreambuf_iterator<char>());
-    return bauSpeicherAusText(inhalt, werte);
+BuildStore loadBuildStore(const std::string& file, const Values& values) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return BuildStore{};
+    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return buildStoreFromText(content, values);
 }
 
-bool speichereBauSpeicher(const BauSpeicher& speicher, const std::string& datei) {
-    std::ofstream aus(datei, std::ios::binary);
-    if (!aus) return false;
-    const std::string inhalt = alsText(speicher);
-    aus.write(inhalt.data(), static_cast<std::streamsize>(inhalt.size()));
-    return static_cast<bool>(aus);
+bool saveBuildStore(const BuildStore& store, const std::string& file) {
+    std::ofstream out(file, std::ios::binary);
+    if (!out) return false;
+    const std::string content = toText(store);
+    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+    return static_cast<bool>(out);
 }
 
 } // namespace milly

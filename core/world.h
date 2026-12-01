@@ -1,5 +1,5 @@
-// Die Spielwelt: alles, was sich pro Takt ändert, und die Regeln dafür.
-// Läuft ohne Grafik. Die Darstellung liest den Zustand nur aus.
+// The game world: everything that changes per tick and the rules for it.
+// Runs without graphics. The renderer only reads the state.
 #pragma once
 
 #include "core/build.h"
@@ -19,112 +19,112 @@
 
 namespace milly {
 
-class Spiel;
+class Game;
 
-enum class Szene {
-    Probe,     // ein Würfel, Umsehen, Testton (M0.5)
-    Belastung, // 50 laufende Figuren (Belastungstest, PLAN.md Abschnitt 11)
-    Spiel,     // der Feel-Prototyp: Testmap, Bewegung, Waffe, Soldaten (M1)
-    Schiessstand, // Schießstand zum Ausprobieren der Attachments (M2); gleiche Regeln wie Spiel
-    Wellen,       // Wellen-Modus auf dem Industriegelände (M3); gleiche Regeln wie Spiel
+enum class Scene {
+    Probe,     // a cube, look around, test tone (M0.5)
+    Stress,    // 50 walking figures (stress test, PLAN.md section 11)
+    Game,      // the feel prototype: test map, movement, weapon, soldiers (M1)
+    Range,     // firing range to try out attachments (M2); same rules as Game
+    Waves,     // wave mode on the industrial site (M3); same rules as Game
 };
 
-// Szenen mit den Spielregeln (Bewegung, Waffe, Gegner oder Puppen).
-inline bool hatSpielregeln(Szene szene) {
-    return szene == Szene::Spiel || szene == Szene::Schiessstand || szene == Szene::Wellen;
+// Scenes with game rules (movement, weapon, enemies, or dummies).
+inline bool hasGameRules(Scene scene) {
+    return scene == Scene::Game || scene == Scene::Range || scene == Scene::Waves;
 }
 
-std::optional<Szene> szeneAusName(const std::string& name);
-const char* nameVon(Szene szene);
+std::optional<Scene> sceneFromName(const std::string& name);
+const char* nameOf(Scene scene);
 
-inline constexpr float AUGENHOEHE = 1.7f; // Probe und Belastungstest
+inline constexpr float EYE_HEIGHT = 1.7f; // Probe and stress test
 
-// Belastungstest: Vorgaben aus PLAN.md, Abschnitt 11.
-inline constexpr int BELASTUNG_FIGUREN = 50;
-inline constexpr float BELASTUNG_KREIS_RADIUS = 12.0f;
-inline constexpr float BODEN_GROESSE = 100.0f;
+// Stress test: specifications from PLAN.md, section 11.
+inline constexpr int STRESS_FIGURES = 50;
+inline constexpr float STRESS_CIRCLE_RADIUS = 12.0f;
+inline constexpr float GROUND_SIZE = 100.0f;
 
-// Spieler der Szenen Probe und Belastung (die Szene Spiel hat einen eigenen Zustand).
-struct Spieler {
-    Vec3 pos; // Füße
-    float gier = 0.0f;
-    float neigung = 0.0f;
+// Player of Probe and Stress scenes (the Game scene has its own state).
+struct Player {
+    Vec3 pos; // feet
+    float yaw = 0.0f;
+    float pitch = 0.0f;
 };
 
-struct WeltZustand {
-    std::uint64_t takt = 0;
-    Spieler spieler;
-    float wuerfelWinkel = 0.0f; // der Würfel der Probe dreht sich langsam
-    std::vector<Figur> figuren; // Figuren des Belastungstests
-    SpielZustand spiel;         // nur in der Szene Spiel gefüllt
+struct WorldState {
+    std::uint64_t tick = 0;
+    Player player;
+    float cubeAngle = 0.0f;     // the Probe cube rotates slowly
+    std::vector<Figure> figures; // stress test figures
+    GameState game;              // only populated in Game/Range/Waves scenes
 };
 
-class Welt {
+class World {
 public:
-    // werte: nötig für die Szenen Spiel und Schießstand; die anderen brauchen keine.
-    // bau: Attachments an der Waffe (nur Spiel und Schießstand).
-    Welt(Szene szene, std::uint64_t saat, std::shared_ptr<const Werte> werte = nullptr, const Bau& bau = {});
-    // M4: mit ganzem Loadout (Primärwaffe, Pistole, Bauten, taktische Granate).
-    Welt(Szene szene, std::uint64_t saat, std::shared_ptr<const Werte> werte, const Loadout& loadout);
-    ~Welt();
-    Welt(const Welt&) = delete;
-    Welt& operator=(const Welt&) = delete;
+    // values: required for Game and Range scenes; others don't need it.
+    // build: weapon attachments (only Game and Range).
+    World(Scene scene, std::uint64_t seed, std::shared_ptr<const Values> values = nullptr, const Build& build = {});
+    // M4: with full loadout (primary weapon, pistol, builds, tactical grenade).
+    World(Scene scene, std::uint64_t seed, std::shared_ptr<const Values> values, const Loadout& loadout);
+    ~World();
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
 
-    // Rechnet genau einen Takt weiter.
-    void schritt(const Eingabe& eingabe);
+    // Advances the simulation by exactly one tick.
+    void step(const Input& input);
 
-    Szene szene() const { return szene_; }
-    std::uint64_t saat() const { return saat_; }
-    const WeltZustand& zustand() const { return zustand_; }
-    const std::vector<Block>& bloecke() const { return bloecke_; }
-    // Ereignisse des letzten Takts.
-    const std::vector<Ereignis>& ereignisse() const { return ereignisse_; }
+    Scene scene() const { return scene_; }
+    std::uint64_t seed() const { return seed_; }
+    const WorldState& state() const { return state_; }
+    const std::vector<Block>& blocks() const { return blocks_; }
+    // Events of the last tick.
+    const std::vector<Event>& events() const { return events_; }
 
-    // Neue Werte übernehmen (nur Szene Spiel).
-    void setzeWerte(std::shared_ptr<const Werte> werte);
-    // Direkter Zugriff auf die Regeln der Szene Spiel (für Tests), sonst nullptr.
-    Spiel* spiel() { return spiel_.get(); }
-    // Die aktuellen Werte der Szene Spiel, sonst nullptr.
-    const Werte* werte() const;
-    // Neuer Bau aus der Werkbank (nur Spiel und Schießstand).
-    void setzeBau(const Bau& bau);
-    // Neues Loadout aus der Werkbank (M4).
-    void setzeLoadout(const Loadout& loadout);
-    // Übernimmt den Zustand der Spielregeln (nach Änderungen über spiel(), z. B. in Tests).
-    void aktualisiereZustand();
-    // Koop-Client: übernimmt einen Client-Takt samt zusammengeführten Ereignissen.
-    void schrittKoopClientAbschluss(std::vector<Ereignis> ereignisse);
-    // Bau und Werte der Waffe in der Hand, sonst nullptr.
-    const Bau* bau() const;
-    const WaffenWerte* waffe() const;
-    // Das ganze Loadout (M4), sonst nullptr.
+    // Apply new values (Game scene only).
+    void setValues(std::shared_ptr<const Values> values);
+    // Direct access to the Game rules (for tests), otherwise nullptr.
+    Game* game() { return game_.get(); }
+    // Current values of the Game scene, otherwise nullptr.
+    const Values* values() const;
+    // New build from the workbench (Game and Range only).
+    void setBuild(const Build& build);
+    // New loadout from the workbench (M4).
+    void setLoadout(const Loadout& loadout);
+    // Copies the state from the game rules (after changes via game(), e.g. in tests).
+    void refreshState();
+    // Co-op client: applies a client tick along with merged events.
+    void finishCoopClientStep(std::vector<Event> events);
+    // Build and values of the weapon in hand, otherwise nullptr.
+    const Build* build() const;
+    const WeaponValues* weapon() const;
+    // Full loadout (M4), otherwise nullptr.
     const Loadout* loadout() const;
-    // Hat die Map Puppen und Schadenszahlen (Schießstand)?
-    bool schadenszahlen() const;
+    // Does the map have dummies and damage numbers (firing range)?
+    bool damageNumbers() const;
 
-    // Wo der drehende Würfel der Probe steht (Mitte) und wie groß er ist.
-    static Vec3 wuerfelMitte() { return {0.0f, 0.75f, 6.0f}; }
-    static float wuerfelKante() { return 1.5f; }
+    // Where the rotating Probe cube stands (center) and how big it is.
+    static Vec3 cubeCenter() { return {0.0f, 0.75f, 6.0f}; }
+    static float cubeSize() { return 1.5f; }
 
-    // Eine Zahl, die den ganzen Zustand zusammenfasst. Zwei Läufe mit
-    // derselben Prüfsumme sind im Kern exakt gleich abgelaufen.
-    std::uint64_t pruefsumme() const;
+    // A number summarizing the entire state. Two runs with the same
+    // checksum ran identically at their core.
+    std::uint64_t checksum() const;
 
 private:
-    void schrittProbe(const Eingabe& eingabe);
-    void setzeFiguren();
+    void stepProbe(const Input& input);
+    void placeFigures();
 
-    Szene szene_;
-    std::uint64_t saat_;
-    WeltZustand zustand_;
-    std::vector<Block> bloecke_;
-    std::vector<Ereignis> ereignisse_;
-    std::vector<float> phasenVersatz_; // pro Figur, aus der Saat
-    std::uint32_t tastenVorher_ = 0;
-    std::unique_ptr<Spiel> spiel_;
+    Scene scene_;
+    std::uint64_t seed_;
+    WorldState state_;
+    std::vector<Block> blocks_;
+    std::vector<Event> events_;
+    std::vector<float> phaseOffsets_; // per figure, from seed
+    std::uint32_t prevButtons_ = 0;
+    std::unique_ptr<Game> game_;
 };
 
-// Zwischenstand zwischen zwei Takten (für weiche Zwischenbilder).
-WeltZustand mische(const WeltZustand& a, const WeltZustand& b, float t);
+// Interpolated state between two ticks (for smooth intermediate frames).
+WorldState mix(const WorldState& a, const WorldState& b, float t);
 
 } // namespace milly

@@ -26,13 +26,13 @@ namespace milly {
 
 namespace {
 
-std::int64_t jetztUnix() {
+std::int64_t nowUnix() {
     return std::chrono::duration_cast<std::chrono::seconds>(
                std::chrono::system_clock::now().time_since_epoch())
         .count();
 }
 
-int heuteTagServer() {
+int todayServerDay() {
     const std::time_t t = std::time(nullptr);
     std::tm tm{};
 #ifdef _WIN32
@@ -40,46 +40,46 @@ int heuteTagServer() {
 #else
     localtime_r(&t, &tm);
 #endif
-    return tagNummer(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+    return dayNumber(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
 }
 
-bool schreibeDateiAtomar(const std::string& pfad, const std::string& inhalt, std::string* fehler = nullptr) {
+bool writeFileAtomicHelper(const std::string& path, const std::string& content, std::string* error = nullptr) {
     std::error_code ec;
-    switch (milly::schreibeDateiAtomar(pfad, inhalt, ".neu", &ec)) {
-    case AtomarFehler::Keiner: return true;
-    case AtomarFehler::Anlegen:
-        if (fehler) *fehler = "Konnte Datei nicht schreiben: " + pfad + ".neu";
+    switch (milly::writeFileAtomic(path, content, ".neu", &ec)) {
+    case AtomicFileError::None: return true;
+    case AtomicFileError::Create:
+        if (error) *error = "Could not write file: " + path + ".neu";
         return false;
-    case AtomarFehler::Schreiben:
-        if (fehler) *fehler = "Schreibfehler bei: " + pfad + ".neu";
+    case AtomicFileError::Write:
+        if (error) *error = "Write error at: " + path + ".neu";
         return false;
-    case AtomarFehler::Ersetzen: break;
+    case AtomicFileError::Replace: break;
     }
-    if (fehler) *fehler = "Konnte Datei nicht ersetzen: " + pfad + " (" + ec.message() + ")";
+    if (error) *error = "Could not replace file: " + path + " (" + ec.message() + ")";
     return false;
 }
 
-bool leseDateiGanz(const std::string& pfad, std::string* inhalt) {
-    std::ifstream ein(pfad, std::ios::binary);
-    if (!ein) return false;
-    inhalt->assign((std::istreambuf_iterator<char>(ein)), std::istreambuf_iterator<char>());
+bool readFileAll(const std::string& path, std::string* content) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    content->assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     return true;
 }
 
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Krypto-Bausteine
+// Crypto primitives
 // ---------------------------------------------------------------------------
 
-Sha256Wert hmacSha256(const void* schluessel, std::size_t schluesselLaenge,
-                      const void* daten, std::size_t datenLaenge) {
+Sha256Digest hmacSha256(const void* key, std::size_t keyLen,
+                        const void* data, std::size_t dataLen) {
     std::array<std::uint8_t, 64> block{};
-    if (schluesselLaenge > 64) {
-        const Sha256Wert gekuerzt = sha256(schluessel, schluesselLaenge);
-        std::memcpy(block.data(), gekuerzt.data(), gekuerzt.size());
-    } else if (schluesselLaenge > 0 && schluessel != nullptr) {
-        std::memcpy(block.data(), schluessel, schluesselLaenge);
+    if (keyLen > 64) {
+        const Sha256Digest shortened = sha256(key, keyLen);
+        std::memcpy(block.data(), shortened.data(), shortened.size());
+    } else if (keyLen > 0 && key != nullptr) {
+        std::memcpy(block.data(), key, keyLen);
     }
     std::array<std::uint8_t, 64> ipad{};
     std::array<std::uint8_t, 64> opad{};
@@ -88,28 +88,28 @@ Sha256Wert hmacSha256(const void* schluessel, std::size_t schluesselLaenge,
         opad[i] = static_cast<std::uint8_t>(block[i] ^ 0x5cu);
     }
 
-    Sha256 innen;
-    innen.fuege(ipad.data(), ipad.size());
-    if (datenLaenge > 0 && daten != nullptr) innen.fuege(daten, datenLaenge);
-    const Sha256Wert innenHash = innen.ende();
+    Sha256 inner;
+    inner.update(ipad.data(), ipad.size());
+    if (dataLen > 0 && data != nullptr) inner.update(data, dataLen);
+    const Sha256Digest innerHash = inner.finish();
 
-    Sha256 aussen;
-    aussen.fuege(opad.data(), opad.size());
-    aussen.fuege(innenHash.data(), innenHash.size());
-    return aussen.ende();
+    Sha256 outer;
+    outer.update(opad.data(), opad.size());
+    outer.update(innerHash.data(), innerHash.size());
+    return outer.finish();
 }
 
-Sha256Wert pbkdf2HmacSha256(const std::string& passwort,
-                            const std::uint8_t* salt, std::size_t saltLaenge,
-                            std::uint32_t runden) {
-    if (runden == 0) runden = 1;
-    // ipad- und opad-Anfangszustände einmal berechnen und in jeder Runde kopieren (2x schneller, bitidentisch).
+Sha256Digest pbkdf2HmacSha256(const std::string& password,
+                              const std::uint8_t* salt, std::size_t saltLen,
+                              std::uint32_t rounds) {
+    if (rounds == 0) rounds = 1;
+    // Precompute ipad and opad initial states once and copy in each round (2x faster, bit-identical).
     std::array<std::uint8_t, 64> keyBlock{};
-    if (passwort.size() > 64) {
-        const Sha256Wert kh = sha256(passwort.data(), passwort.size());
+    if (password.size() > 64) {
+        const Sha256Digest kh = sha256(password.data(), password.size());
         std::memcpy(keyBlock.data(), kh.data(), kh.size());
-    } else if (!passwort.empty()) {
-        std::memcpy(keyBlock.data(), passwort.data(), passwort.size());
+    } else if (!password.empty()) {
+        std::memcpy(keyBlock.data(), password.data(), password.size());
     }
     std::array<std::uint8_t, 64> ipad{};
     std::array<std::uint8_t, 64> opad{};
@@ -117,90 +117,90 @@ Sha256Wert pbkdf2HmacSha256(const std::string& passwort,
         ipad[i] = static_cast<std::uint8_t>(keyBlock[i] ^ 0x36u);
         opad[i] = static_cast<std::uint8_t>(keyBlock[i] ^ 0x5cu);
     }
-    Sha256 basisInnen;
-    basisInnen.fuege(ipad.data(), ipad.size());
-    Sha256 basisAussen;
-    basisAussen.fuege(opad.data(), opad.size());
+    Sha256 baseInner;
+    baseInner.update(ipad.data(), ipad.size());
+    Sha256 baseOuter;
+    baseOuter.update(opad.data(), opad.size());
 
-    auto hmacSchnell = [&](const void* d, std::size_t n) -> Sha256Wert {
-        Sha256 i = basisInnen;
-        if (n > 0 && d != nullptr) i.fuege(d, n);
-        const Sha256Wert ih = i.ende();
-        Sha256 a = basisAussen;
-        a.fuege(ih.data(), ih.size());
-        return a.ende();
+    auto hmacFast = [&](const void* d, std::size_t n) -> Sha256Digest {
+        Sha256 i = baseInner;
+        if (n > 0 && d != nullptr) i.update(d, n);
+        const Sha256Digest ih = i.finish();
+        Sha256 a = baseOuter;
+        a.update(ih.data(), ih.size());
+        return a.finish();
     };
 
-    // Block 1 (big-endian 0x00000001) liefert direkt 32 Bytes (= 256 Bit).
-    std::vector<std::uint8_t> saltBlock(saltLaenge + 4, 0);
-    if (saltLaenge > 0 && salt != nullptr) std::memcpy(saltBlock.data(), salt, saltLaenge);
-    saltBlock[saltLaenge + 3] = 1u;
+    // Block 1 (big-endian 0x00000001) directly yields 32 bytes (= 256 bits).
+    std::vector<std::uint8_t> saltBlock(saltLen + 4, 0);
+    if (saltLen > 0 && salt != nullptr) std::memcpy(saltBlock.data(), salt, saltLen);
+    saltBlock[saltLen + 3] = 1u;
 
-    Sha256Wert u = hmacSchnell(saltBlock.data(), saltBlock.size());
-    Sha256Wert t = u;
-    for (std::uint32_t r = 1; r < runden; ++r) {
-        u = hmacSchnell(u.data(), u.size());
+    Sha256Digest u = hmacFast(saltBlock.data(), saltBlock.size());
+    Sha256Digest t = u;
+    for (std::uint32_t r = 1; r < rounds; ++r) {
+        u = hmacFast(u.data(), u.size());
         for (std::size_t k = 0; k < t.size(); ++k) t[k] ^= u[k];
     }
     return t;
 }
 
-bool zufallsBytes(std::uint8_t* ziel, std::size_t laenge) {
-    if (laenge == 0) return true;
-    if (ziel == nullptr) return false;
+bool randomBytes(std::uint8_t* dst, std::size_t len) {
+    if (len == 0) return true;
+    if (dst == nullptr) return false;
 #ifdef _WIN32
-    return BCryptGenRandom(nullptr, ziel, static_cast<ULONG>(laenge), BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
+    return BCryptGenRandom(nullptr, dst, static_cast<ULONG>(len), BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
 #else
     const int fd = ::open("/dev/urandom", O_RDONLY);
     if (fd < 0) return false;
-    std::size_t gelesen = 0;
-    while (gelesen < laenge) {
-        const ssize_t n = ::read(fd, ziel + gelesen, laenge - gelesen);
+    std::size_t bytesRead = 0;
+    while (bytesRead < len) {
+        const ssize_t n = ::read(fd, dst + bytesRead, len - bytesRead);
         if (n <= 0) {
             ::close(fd);
             return false;
         }
-        gelesen += static_cast<std::size_t>(n);
+        bytesRead += static_cast<std::size_t>(n);
     }
     ::close(fd);
     return true;
 #endif
 }
 
-bool vergleicheKonstant(const std::uint8_t* a, const std::uint8_t* b, std::size_t laenge) {
+bool constantTimeEqual(const std::uint8_t* a, const std::uint8_t* b, std::size_t len) {
     if (!a || !b) return false;
     volatile std::uint8_t diff = 0;
-    for (std::size_t i = 0; i < laenge; ++i) {
+    for (std::size_t i = 0; i < len; ++i) {
         diff = static_cast<std::uint8_t>(diff | static_cast<std::uint8_t>(a[i] ^ b[i]));
     }
     return diff == 0;
 }
 
 // ---------------------------------------------------------------------------
-// Validierung
+// Validation
 // ---------------------------------------------------------------------------
 
-bool benutzernameGueltig(const std::string& name, std::string* fehler) {
+bool isUsernameValid(const std::string& name, std::string* error) {
     if (name.size() < 3 || name.size() > 20) {
-        if (fehler) *fehler = "Der Benutzername muss 3 bis 20 Zeichen lang sein.";
+        if (error) *error = "Username must be 3 to 20 characters long.";
         return false;
     }
-    const unsigned char erstes = static_cast<unsigned char>(name.front());
-    if (!std::isalnum(erstes)) {
-        if (fehler) *fehler = "Der Benutzername muss mit einem Buchstaben oder einer Ziffer beginnen.";
+    const unsigned char first = static_cast<unsigned char>(name.front());
+    if (!std::isalnum(first)) {
+        if (error) *error = "Username must start with a letter or digit.";
         return false;
     }
     for (unsigned char c : name) {
         const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
         if (!ok) {
-            if (fehler) *fehler = "Im Benutzernamen sind nur Buchstaben (A-Z), Ziffern, '_' und '-' erlaubt.";
+            if (error) *error = "Username may only contain letters (A-Z), digits, '_', and '-'.";
             return false;
         }
     }
     return true;
 }
 
-std::string normalisiereBenutzername(const std::string& name) {
+std::string normalizeUsername(const std::string& name) {
     std::string out;
     out.reserve(name.size());
     for (unsigned char c : name) {
@@ -210,18 +210,18 @@ std::string normalisiereBenutzername(const std::string& name) {
     return out;
 }
 
-bool passwortGueltig(const std::string& passwort, std::string* fehler) {
-    if (passwort.size() < 8) {
-        if (fehler) *fehler = "Das Passwort muss mindestens 8 Zeichen lang sein.";
+bool isPasswordValid(const std::string& password, std::string* error) {
+    if (password.size() < 8) {
+        if (error) *error = "Password must be at least 8 characters long.";
         return false;
     }
-    if (passwort.size() > 128) {
-        if (fehler) *fehler = "Das Passwort darf höchstens 128 Zeichen lang sein.";
+    if (password.size() > 128) {
+        if (error) *error = "Password must be at most 128 characters long.";
         return false;
     }
-    for (unsigned char c : passwort) {
+    for (unsigned char c : password) {
         if (c == 0 || c == '\r' || c == '\n') {
-            if (fehler) *fehler = "Das Passwort enthält ein ungültiges Zeichen.";
+            if (error) *error = "Password contains an invalid character.";
             return false;
         }
     }
@@ -229,564 +229,564 @@ bool passwortGueltig(const std::string& passwort, std::string* fehler) {
 }
 
 // ---------------------------------------------------------------------------
-// KontoSpeicher
+// AccountStore
 // ---------------------------------------------------------------------------
 
-KontoSpeicher::KontoSpeicher(std::string datenOrdner, std::shared_ptr<const Werte> werte, std::uint32_t pbkdf2Runden)
-    : datenOrdner_(std::move(datenOrdner)),
-      werte_(std::move(werte)),
-      pbkdf2Runden_(std::max<std::uint32_t>(pbkdf2Runden, 1000)) {}
+AccountStore::AccountStore(std::string dataDir, std::shared_ptr<const Values> values, std::uint32_t pbkdf2Rounds)
+    : dataDir_(std::move(dataDir)),
+      values_(std::move(values)),
+      pbkdf2Rounds_(std::max<std::uint32_t>(pbkdf2Rounds, 1000)) {}
 
-bool KontoSpeicher::initialisiere(std::string* fehler) {
-    std::lock_guard<std::mutex> lock(sperre_);
+bool AccountStore::init(std::string* error) {
+    std::lock_guard<std::mutex> lock(mutex_);
     namespace fs = std::filesystem;
     std::error_code ec;
-    fs::create_directories(fs::path(datenOrdner_) / "konten", ec);
+    fs::create_directories(fs::path(dataDir_) / "konten", ec);
     if (ec) {
-        if (fehler) *fehler = "Konnte Daten-Ordner nicht anlegen: " + datenOrdner_ + " (" + ec.message() + ")";
+        if (error) *error = "Could not create data directory: " + dataDir_ + " (" + ec.message() + ")";
         return false;
     }
     return true;
 }
 
-void KontoSpeicher::setzeRateLimit(bool aktiv) {
-    std::lock_guard<std::mutex> lock(sperre_);
-    rateLimitAktiv_ = aktiv;
+void AccountStore::setRateLimit(bool active) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    rateLimitActive_ = active;
 }
 
-std::string KontoSpeicher::kontoOrdner(const std::string& kontoId) const {
-    return (std::filesystem::path(datenOrdner_) / "konten" / kontoId).string();
+std::string AccountStore::accountFolder(const std::string& accountId) const {
+    return (std::filesystem::path(dataDir_) / "konten" / accountId).string();
 }
 
-bool KontoSpeicher::leseKontoDatei(const std::string& kontoId, KontoDatei* out) const {
-    std::string inhalt;
-    if (!leseDateiGanz((std::filesystem::path(kontoOrdner(kontoId)) / "konto.toml").string(), &inhalt)) return false;
-    KontoDatei k;
-    bool hatSalt = false, hatHash = false;
-    std::istringstream ein(inhalt);
-    std::string zeile;
-    while (std::getline(ein, zeile)) {
-        const std::size_t eq = zeile.find('=');
+bool AccountStore::readAccountFile(const std::string& accountId, AccountFile* outFile) const {
+    std::string content;
+    if (!readFileAll((std::filesystem::path(accountFolder(accountId)) / "konto.toml").string(), &content)) return false;
+    AccountFile k;
+    bool hasSalt = false, hasHash = false;
+    std::istringstream in(content);
+    std::string line;
+    while (std::getline(in, line)) {
+        const std::size_t eq = line.find('=');
         if (eq == std::string::npos) continue;
-        const std::string schluessel = kuerzeRand(zeile.substr(0, eq));
-        const std::string wert = ohneAnfuehrung(zeile.substr(eq + 1));
-        if (schluessel == "name") k.anzeigeName = wert;
-        else if (schluessel == "created") k.erstellt = std::strtoll(wert.c_str(), nullptr, 10);
-        else if (schluessel == "password_rounds") k.runden = static_cast<std::uint32_t>(std::strtoul(wert.c_str(), nullptr, 10));
-        else if (schluessel == "password_salt") hatSalt = ausHex(wert, k.salt.data(), k.salt.size());
-        else if (schluessel == "password_hash") hatHash = ausHex(wert, k.hash.data(), k.hash.size());
+        const std::string key = trim(line.substr(0, eq));
+        const std::string val = stripQuotes(line.substr(eq + 1));
+        if (key == "name") k.displayName = val;
+        else if (key == "created") k.created = std::strtoll(val.c_str(), nullptr, 10);
+        else if (key == "password_rounds") k.rounds = static_cast<std::uint32_t>(std::strtoul(val.c_str(), nullptr, 10));
+        else if (key == "password_salt") hasSalt = fromHex(val, k.salt.data(), k.salt.size());
+        else if (key == "password_hash") hasHash = fromHex(val, k.hash.data(), k.hash.size());
     }
-    if (k.anzeigeName.empty() || !hatSalt || !hatHash || k.runden < 1000) return false;
-    *out = std::move(k);
+    if (k.displayName.empty() || !hasSalt || !hasHash || k.rounds < 1000) return false;
+    *outFile = std::move(k);
     return true;
 }
 
-bool KontoSpeicher::schreibeKontoDatei(const std::string& kontoId, const KontoDatei& k) const {
-    std::ostringstream aus;
-    aus << "# Milly-Konto (Passwort nur als PBKDF2-HMAC-SHA256-Hash gespeichert)\n";
-    aus << "name = \"" << k.anzeigeName << "\"\n";
-    aus << "created = " << k.erstellt << "\n";
-    aus << "password_rounds = " << k.runden << "\n";
-    aus << "password_salt = \"" << alsHex(k.salt.data(), k.salt.size()) << "\"\n";
-    aus << "password_hash = \"" << alsHex(k.hash.data(), k.hash.size()) << "\"\n";
-    return schreibeDateiAtomar((std::filesystem::path(kontoOrdner(kontoId)) / "konto.toml").string(), aus.str());
+bool AccountStore::writeAccountFile(const std::string& accountId, const AccountFile& k) const {
+    std::ostringstream out;
+    out << "# Milly Account (password stored only as PBKDF2-HMAC-SHA256 hash)\n";
+    out << "name = \"" << k.displayName << "\"\n";
+    out << "created = " << k.created << "\n";
+    out << "password_rounds = " << k.rounds << "\n";
+    out << "password_salt = \"" << toHex(k.salt.data(), k.salt.size()) << "\"\n";
+    out << "password_hash = \"" << toHex(k.hash.data(), k.hash.size()) << "\"\n";
+    return writeFileAtomicHelper((std::filesystem::path(accountFolder(accountId)) / "konto.toml").string(), out.str());
 }
 
-std::vector<KontoSpeicher::SitzungEintrag> KontoSpeicher::leseSitzungen(const std::string& kontoId) const {
-    std::vector<SitzungEintrag> liste;
-    std::string inhalt;
-    if (!leseDateiGanz((std::filesystem::path(kontoOrdner(kontoId)) / "sitzungen.toml").string(), &inhalt)) return liste;
-    const std::int64_t jetzt = jetztUnix();
-    std::istringstream ein(inhalt);
-    std::string zeile;
-    while (std::getline(ein, zeile)) {
-        zeile = kuerzeRand(zeile);
-        if (zeile.empty() || zeile[0] == '#') continue;
-        const std::size_t sep = zeile.find(' ');
+std::vector<AccountStore::SessionEntry> AccountStore::readSessions(const std::string& accountId) const {
+    std::vector<SessionEntry> list;
+    std::string content;
+    if (!readFileAll((std::filesystem::path(accountFolder(accountId)) / "sitzungen.toml").string(), &content)) return list;
+    const std::int64_t now = nowUnix();
+    std::istringstream in(content);
+    std::string line;
+    while (std::getline(in, line)) {
+        line = trim(line);
+        if (line.empty() || line[0] == '#') continue;
+        const std::size_t sep = line.find(' ');
         if (sep == std::string::npos) continue;
-        SitzungEintrag e;
-        e.tokenHashHex = zeile.substr(0, sep);
-        e.ablauf = std::strtoll(zeile.substr(sep + 1).c_str(), nullptr, 10);
-        if (e.tokenHashHex.size() == 64 && e.ablauf > jetzt) liste.push_back(std::move(e));
+        SessionEntry e;
+        e.tokenHashHex = line.substr(0, sep);
+        e.expires = std::strtoll(line.substr(sep + 1).c_str(), nullptr, 10);
+        if (e.tokenHashHex.size() == 64 && e.expires > now) list.push_back(std::move(e));
     }
-    return liste;
+    return list;
 }
 
-bool KontoSpeicher::schreibeSitzungen(const std::string& kontoId, const std::vector<SitzungEintrag>& liste) const {
-    std::ostringstream aus;
-    aus << "# Aktive Sitzungen (nur SHA-256-Hashes der Tokens)\n";
-    for (const SitzungEintrag& e : liste) {
-        aus << e.tokenHashHex << ' ' << e.ablauf << '\n';
+bool AccountStore::writeSessions(const std::string& accountId, const std::vector<SessionEntry>& list) const {
+    std::ostringstream out;
+    out << "# Active sessions (SHA-256 hashes of tokens only)\n";
+    for (const SessionEntry& e : list) {
+        out << e.tokenHashHex << ' ' << e.expires << '\n';
     }
-    return schreibeDateiAtomar((std::filesystem::path(kontoOrdner(kontoId)) / "sitzungen.toml").string(), aus.str());
+    return writeFileAtomicHelper((std::filesystem::path(accountFolder(accountId)) / "sitzungen.toml").string(), out.str());
 }
 
-bool KontoSpeicher::erzeugeSitzung(const std::string& kontoId, std::string* tokenOut) {
-    std::array<std::uint8_t, 32> roh{};
-    if (!zufallsBytes(roh.data(), roh.size())) return false;
-    // Format: "<kontoId>.<64 hex>" — damit pruefeToken O(1) direkt im richtigen Konto-Ordner sucht!
-    const std::string geheimHex = alsHex(roh.data(), roh.size());
-    const std::string vollToken = kontoId + "." + geheimHex;
-    const Sha256Wert tokenHash = sha256(vollToken.data(), vollToken.size());
-    const std::string hashHex = alsHex(tokenHash.data(), tokenHash.size());
+bool AccountStore::createSession(const std::string& accountId, std::string* tokenOut) {
+    std::array<std::uint8_t, 32> raw{};
+    if (!randomBytes(raw.data(), raw.size())) return false;
+    // Format: "<accountId>.<64 hex>" — so validateToken searches O(1) directly in the right account folder!
+    const std::string secretHex = toHex(raw.data(), raw.size());
+    const std::string fullToken = accountId + "." + secretHex;
+    const Sha256Digest tokenHash = sha256(fullToken.data(), fullToken.size());
+    const std::string hashHex = toHex(tokenHash.data(), tokenHash.size());
 
-    auto liste = leseSitzungen(kontoId);
-    liste.push_back({hashHex, jetztUnix() + SITZUNG_DAUER_SEK});
-    // Höchstens 8 gleichzeitige Geräte pro Konto (älteste fällt raus).
-    if (liste.size() > 8) liste.erase(liste.begin(), liste.begin() + static_cast<std::ptrdiff_t>(liste.size() - 8));
-    if (!schreibeSitzungen(kontoId, liste)) return false;
-    *tokenOut = vollToken;
+    auto list = readSessions(accountId);
+    list.push_back({hashHex, nowUnix() + SESSION_DURATION_SEC});
+    // At most 8 simultaneous devices per account (oldest is evicted).
+    if (list.size() > 8) list.erase(list.begin(), list.begin() + static_cast<std::ptrdiff_t>(list.size() - 8));
+    if (!writeSessions(accountId, list)) return false;
+    *tokenOut = fullToken;
     return true;
 }
 
-bool KontoSpeicher::pruefeRateLimitLogin(const std::string& schluessel, std::int64_t jetzt) {
-    if (!rateLimitAktiv_) return true;
-    auto& q = loginFehlversuche_[schluessel];
-    bereinigeZeitfenster(q, jetzt - 300); // 5 Minuten
+bool AccountStore::checkRateLimitLogin(const std::string& key, std::int64_t now) {
+    if (!rateLimitActive_) return true;
+    auto& q = loginFailures_[key];
+    pruneTimeWindow(q, now - 300); // 5 minutes
     return q.size() < 10;
 }
 
-void KontoSpeicher::merkeLoginFehlversuch(const std::string& schluessel, std::int64_t jetzt) {
-    if (!rateLimitAktiv_) return;
-    auto& q = loginFehlversuche_[schluessel];
-    bereinigeZeitfenster(q, jetzt - 300);
-    q.push_back(jetzt);
+void AccountStore::recordLoginFailure(const std::string& key, std::int64_t now) {
+    if (!rateLimitActive_) return;
+    auto& q = loginFailures_[key];
+    pruneTimeWindow(q, now - 300);
+    q.push_back(now);
 }
 
-bool KontoSpeicher::pruefeRateLimitRegistrierung(const std::string& quelleIp, std::int64_t jetzt) {
-    if (!rateLimitAktiv_ || quelleIp.empty()) return true;
-    auto& q = registrierungen_[quelleIp];
-    bereinigeZeitfenster(q, jetzt - 3600); // 1 Stunde
+bool AccountStore::checkRateLimitRegister(const std::string& sourceIp, std::int64_t now) {
+    if (!rateLimitActive_ || sourceIp.empty()) return true;
+    auto& q = registrations_[sourceIp];
+    pruneTimeWindow(q, now - 3600); // 1 hour
     return q.size() < 5;
 }
 
-void KontoSpeicher::merkeRegistrierung(const std::string& quelleIp, std::int64_t jetzt) {
-    if (!rateLimitAktiv_ || quelleIp.empty()) return;
-    auto& q = registrierungen_[quelleIp];
-    bereinigeZeitfenster(q, jetzt - 3600);
-    q.push_back(jetzt);
+void AccountStore::recordRegister(const std::string& sourceIp, std::int64_t now) {
+    if (!rateLimitActive_ || sourceIp.empty()) return;
+    auto& q = registrations_[sourceIp];
+    pruneTimeWindow(q, now - 3600);
+    q.push_back(now);
 }
 
-bool KontoSpeicher::registriere(const std::string& name, const std::string& passwort, const std::string& quelleIp,
-                                std::string* token, std::string* anzeigeName, std::string* fehler) {
-    if (!benutzernameGueltig(name, fehler)) return false;
-    if (!passwortGueltig(passwort, fehler)) return false;
-    const std::string id = normalisiereBenutzername(name);
+bool AccountStore::registerAccount(const std::string& name, const std::string& password, const std::string& sourceIp,
+                                   std::string* token, std::string* displayName, std::string* error) {
+    if (!isUsernameValid(name, error)) return false;
+    if (!isPasswordValid(password, error)) return false;
+    const std::string id = normalizeUsername(name);
 
-    // Salt + PBKDF2 außerhalb der Sperre rechnen, damit andere Anfragen nicht warten müssen.
+    // Compute salt + PBKDF2 outside the lock so other requests do not have to wait.
     std::array<std::uint8_t, 16> salt{};
-    if (!zufallsBytes(salt.data(), salt.size())) {
-        if (fehler) *fehler = "Interner Zufallsfehler auf dem Server.";
+    if (!randomBytes(salt.data(), salt.size())) {
+        if (error) *error = "Internal random error on the server.";
         return false;
     }
-    const Sha256Wert hash = pbkdf2HmacSha256(passwort, salt.data(), salt.size(), pbkdf2Runden_);
+    const Sha256Digest hash = pbkdf2HmacSha256(password, salt.data(), salt.size(), pbkdf2Rounds_);
 
-    std::lock_guard<std::mutex> lock(sperre_);
-    const std::int64_t jetzt = jetztUnix();
-    if (!pruefeRateLimitRegistrierung(quelleIp, jetzt)) {
-        if (fehler) *fehler = "Too many registrations in a short time. Please try again later.";
+    std::lock_guard<std::mutex> lock(mutex_);
+    const std::int64_t now = nowUnix();
+    if (!checkRateLimitRegister(sourceIp, now)) {
+        if (error) *error = "Too many registrations in a short time. Please try again later.";
         return false;
     }
-    const std::filesystem::path ordner = kontoOrdner(id);
-    if (std::filesystem::exists(ordner / "konto.toml")) {
-        if (fehler) *fehler = "This username is already taken.";
+    const std::filesystem::path folder = accountFolder(id);
+    if (std::filesystem::exists(folder / "konto.toml")) {
+        if (error) *error = "This username is already taken.";
         return false;
     }
     std::error_code ec;
-    std::filesystem::create_directories(ordner, ec);
+    std::filesystem::create_directories(folder, ec);
     if (ec) {
-        if (fehler) *fehler = "Konto-Ordner konnte nicht erstellt werden.";
+        if (error) *error = "Account folder could not be created.";
         return false;
     }
 
-    KontoDatei k;
-    k.anzeigeName = name;
-    k.erstellt = jetzt;
-    k.runden = pbkdf2Runden_;
+    AccountFile k;
+    k.displayName = name;
+    k.created = now;
+    k.rounds = pbkdf2Rounds_;
     k.salt = salt;
     k.hash = hash;
-    if (!schreibeKontoDatei(id, k)) {
-        if (fehler) *fehler = "Konto konnte nicht gespeichert werden.";
+    if (!writeAccountFile(id, k)) {
+        if (error) *error = "Account could not be saved.";
         return false;
     }
 
-    // Frischer Spielstand mit Zufalls-Saat und den heutigen Aufgaben.
-    Fortschritt f;
-    std::uint64_t saatRoh = 0;
-    if (zufallsBytes(reinterpret_cast<std::uint8_t*>(&saatRoh), sizeof saatRoh)) f.saat = saatRoh | 1ull;
-    else f.saat = static_cast<std::uint64_t>(jetzt) | 1ull;
-    if (werte_) aktualisiereAufgaben(f, *werte_, heuteTagServer());
-    bool kaputt = false;
-    if (!speichereFortschritt(f, (ordner / "save.toml").string(), &kaputt, fehler)) return false;
+    // Fresh save with random seed and today's challenges.
+    Progress f;
+    std::uint64_t seedRaw = 0;
+    if (randomBytes(reinterpret_cast<std::uint8_t*>(&seedRaw), sizeof seedRaw)) f.seed = seedRaw | 1ull;
+    else f.seed = static_cast<std::uint64_t>(now) | 1ull;
+    if (values_) refreshChallenges(f, *values_, todayServerDay());
+    bool corrupt = false;
+    if (!saveProgress(f, (folder / "save.toml").string(), &corrupt, error)) return false;
 
-    BauSpeicher bs;
-    if (!schreibeDateiAtomar((ordner / "builds.toml").string(), alsText(bs), fehler)) return false;
+    BuildStore bs;
+    if (!writeFileAtomicHelper((folder / "builds.toml").string(), toText(bs), error)) return false;
 
-    std::string neuesToken;
-    if (!erzeugeSitzung(id, &neuesToken)) {
-        if (fehler) *fehler = "Sitzung konnte nicht angelegt werden.";
+    std::string newToken;
+    if (!createSession(id, &newToken)) {
+        if (error) *error = "Session could not be created.";
         return false;
     }
-    merkeRegistrierung(quelleIp, jetzt);
-    if (token) *token = std::move(neuesToken);
-    if (anzeigeName) *anzeigeName = k.anzeigeName;
+    recordRegister(sourceIp, now);
+    if (token) *token = std::move(newToken);
+    if (displayName) *displayName = k.displayName;
     return true;
 }
 
-bool KontoSpeicher::anmelden(const std::string& name, const std::string& passwort, const std::string& quelleIp,
-                             std::string* token, std::string* anzeigeName, std::string* fehler) {
-    const std::string id = normalisiereBenutzername(name);
-    if (id.empty() || passwort.empty()) {
-        if (fehler) *fehler = "Please enter username and password.";
+bool AccountStore::login(const std::string& name, const std::string& password, const std::string& sourceIp,
+                         std::string* token, std::string* displayName, std::string* error) {
+    const std::string id = normalizeUsername(name);
+    if (id.empty() || password.empty()) {
+        if (error) *error = "Please enter username and password.";
         return false;
     }
 
-    KontoDatei k;
-    bool gefunden = false;
+    AccountFile k;
+    bool found = false;
     {
-        std::lock_guard<std::mutex> lock(sperre_);
-        const std::int64_t jetzt = jetztUnix();
-        if (!pruefeRateLimitLogin("ip:" + quelleIp, jetzt) || !pruefeRateLimitLogin("u:" + id, jetzt)) {
-            if (fehler) *fehler = "Too many failed attempts. Please wait 5 minutes.";
+        std::lock_guard<std::mutex> lock(mutex_);
+        const std::int64_t now = nowUnix();
+        if (!checkRateLimitLogin("ip:" + sourceIp, now) || !checkRateLimitLogin("u:" + id, now)) {
+            if (error) *error = "Too many failed attempts. Please wait 5 minutes.";
             return false;
         }
-        gefunden = leseKontoDatei(id, &k);
+        found = readAccountFile(id, &k);
     }
 
-    // Auch wenn das Konto fehlt: Dummy-PBKDF2 rechnen, damit die Antwortzeit keine Benutzernamen verrät!
-    if (!gefunden) {
+    // Even if the account is missing: compute dummy PBKDF2 so response time does not leak usernames!
+    if (!found) {
         static const std::array<std::uint8_t, 16> dummySalt{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
-        (void)pbkdf2HmacSha256(passwort, dummySalt.data(), dummySalt.size(), pbkdf2Runden_);
-        std::lock_guard<std::mutex> lock(sperre_);
-        const std::int64_t jetzt = jetztUnix();
-        merkeLoginFehlversuch("ip:" + quelleIp, jetzt);
-        merkeLoginFehlversuch("u:" + id, jetzt);
-        if (fehler) *fehler = "Invalid username or password.";
+        (void)pbkdf2HmacSha256(password, dummySalt.data(), dummySalt.size(), pbkdf2Rounds_);
+        std::lock_guard<std::mutex> lock(mutex_);
+        const std::int64_t now = nowUnix();
+        recordLoginFailure("ip:" + sourceIp, now);
+        recordLoginFailure("u:" + id, now);
+        if (error) *error = "Invalid username or password.";
         return false;
     }
 
-    const Sha256Wert berechnet = pbkdf2HmacSha256(passwort, k.salt.data(), k.salt.size(), k.runden);
-    const bool passt = vergleicheKonstant(berechnet.data(), k.hash.data(), k.hash.size());
+    const Sha256Digest computed = pbkdf2HmacSha256(password, k.salt.data(), k.salt.size(), k.rounds);
+    const bool matches = constantTimeEqual(computed.data(), k.hash.data(), k.hash.size());
 
-    std::lock_guard<std::mutex> lock(sperre_);
-    const std::int64_t jetzt = jetztUnix();
-    if (!passt) {
-        merkeLoginFehlversuch("ip:" + quelleIp, jetzt);
-        merkeLoginFehlversuch("u:" + id, jetzt);
-        if (fehler) *fehler = "Invalid username or password.";
+    std::lock_guard<std::mutex> lock(mutex_);
+    const std::int64_t now = nowUnix();
+    if (!matches) {
+        recordLoginFailure("ip:" + sourceIp, now);
+        recordLoginFailure("u:" + id, now);
+        if (error) *error = "Invalid username or password.";
         return false;
     }
-    std::string neuesToken;
-    if (!erzeugeSitzung(id, &neuesToken)) {
-        if (fehler) *fehler = "Sitzung konnte nicht angelegt werden.";
+    std::string newToken;
+    if (!createSession(id, &newToken)) {
+        if (error) *error = "Session could not be created.";
         return false;
     }
-    if (token) *token = std::move(neuesToken);
-    if (anzeigeName) *anzeigeName = k.anzeigeName;
+    if (token) *token = std::move(newToken);
+    if (displayName) *displayName = k.displayName;
     return true;
 }
 
-bool KontoSpeicher::abmelden(const std::string& token) {
-    const std::size_t punkt = token.find('.');
-    if (punkt == std::string::npos || punkt == 0) return false;
-    const std::string id = normalisiereBenutzername(token.substr(0, punkt));
+bool AccountStore::logout(const std::string& token) {
+    const std::size_t dot = token.find('.');
+    if (dot == std::string::npos || dot == 0) return false;
+    const std::string id = normalizeUsername(token.substr(0, dot));
     if (id.empty()) return false;
-    const Sha256Wert hash = sha256(token.data(), token.size());
-    const std::string hashHex = alsHex(hash.data(), hash.size());
+    const Sha256Digest hash = sha256(token.data(), token.size());
+    const std::string hashHex = toHex(hash.data(), hash.size());
 
-    std::lock_guard<std::mutex> lock(sperre_);
-    auto liste = leseSitzungen(id);
-    const std::size_t vorher = liste.size();
-    liste.erase(std::remove_if(liste.begin(), liste.end(), [&](const SitzungEintrag& e) {
-                    return e.tokenHashHex.size() == hashHex.size() &&
-                           vergleicheKonstant(reinterpret_cast<const std::uint8_t*>(e.tokenHashHex.data()),
-                                              reinterpret_cast<const std::uint8_t*>(hashHex.data()), hashHex.size());
-                }),
-                liste.end());
-    if (liste.size() == vorher) return false;
-    return schreibeSitzungen(id, liste);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto list = readSessions(id);
+    const std::size_t before = list.size();
+    list.erase(std::remove_if(list.begin(), list.end(), [&](const SessionEntry& e) {
+                   return e.tokenHashHex.size() == hashHex.size() &&
+                          constantTimeEqual(reinterpret_cast<const std::uint8_t*>(e.tokenHashHex.data()),
+                                            reinterpret_cast<const std::uint8_t*>(hashHex.data()), hashHex.size());
+               }),
+               list.end());
+    if (list.size() == before) return false;
+    return writeSessions(id, list);
 }
 
-bool KontoSpeicher::pruefeToken(const std::string& token, std::string* kontoId, std::string* anzeigeName) {
-    const std::size_t punkt = token.find('.');
-    if (punkt == std::string::npos || punkt == 0 || token.size() - punkt - 1 != 64) return false;
-    const std::string id = normalisiereBenutzername(token.substr(0, punkt));
-    if (id.empty() || id != token.substr(0, punkt)) return false;
+bool AccountStore::validateToken(const std::string& token, std::string* accountId, std::string* displayName) {
+    const std::size_t dot = token.find('.');
+    if (dot == std::string::npos || dot == 0 || token.size() - dot - 1 != 64) return false;
+    const std::string id = normalizeUsername(token.substr(0, dot));
+    if (id.empty() || id != token.substr(0, dot)) return false;
 
-    const Sha256Wert hash = sha256(token.data(), token.size());
-    const std::string hashHex = alsHex(hash.data(), hash.size());
+    const Sha256Digest hash = sha256(token.data(), token.size());
+    const std::string hashHex = toHex(hash.data(), hash.size());
 
-    std::lock_guard<std::mutex> lock(sperre_);
-    KontoDatei k;
-    if (!leseKontoDatei(id, &k)) return false;
-    auto liste = leseSitzungen(id);
-    const std::int64_t jetzt = jetztUnix();
-    bool treffer = false;
-    bool verlaengert = false;
-    for (SitzungEintrag& e : liste) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    AccountFile k;
+    if (!readAccountFile(id, &k)) return false;
+    auto list = readSessions(id);
+    const std::int64_t now = nowUnix();
+    bool hit = false;
+    bool extended = false;
+    for (SessionEntry& e : list) {
         if (e.tokenHashHex.size() == hashHex.size() &&
-            vergleicheKonstant(reinterpret_cast<const std::uint8_t*>(e.tokenHashHex.data()),
-                               reinterpret_cast<const std::uint8_t*>(hashHex.data()), hashHex.size())) {
-            treffer = true;
-            // Verlängern, wenn mehr als 1 Tag vergangen ist (spart unnötige Schreibzugriffe).
-            if (e.ablauf - jetzt < SITZUNG_DAUER_SEK - 86400) {
-                e.ablauf = jetzt + SITZUNG_DAUER_SEK;
-                verlaengert = true;
+            constantTimeEqual(reinterpret_cast<const std::uint8_t*>(e.tokenHashHex.data()),
+                              reinterpret_cast<const std::uint8_t*>(hashHex.data()), hashHex.size())) {
+            hit = true;
+            // Extend if more than 1 day has passed (avoids unnecessary disk writes).
+            if (e.expires - now < SESSION_DURATION_SEC - 86400) {
+                e.expires = now + SESSION_DURATION_SEC;
+                extended = true;
             }
             break;
         }
     }
-    if (!treffer) return false;
-    if (verlaengert) schreibeSitzungen(id, liste);
-    if (kontoId) *kontoId = id;
-    if (anzeigeName) *anzeigeName = k.anzeigeName;
+    if (!hit) return false;
+    if (extended) writeSessions(id, list);
+    if (accountId) *accountId = id;
+    if (displayName) *displayName = k.displayName;
     return true;
 }
 
-bool KontoSpeicher::aendereName(const std::string& kontoId, const std::string& neuerName,
-                                std::string* neuesToken, std::string* neuerAnzeigeName, std::string* fehler) {
-    if (!benutzernameGueltig(neuerName, fehler)) return false;
-    const std::string neueId = normalisiereBenutzername(neuerName);
+bool AccountStore::changeName(const std::string& accountId, const std::string& newName,
+                              std::string* newToken, std::string* newDisplayName, std::string* error) {
+    if (!isUsernameValid(newName, error)) return false;
+    const std::string newId = normalizeUsername(newName);
 
-    std::lock_guard<std::mutex> lock(sperre_);
-    KontoDatei k;
-    if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Account not found.";
+    std::lock_guard<std::mutex> lock(mutex_);
+    AccountFile k;
+    if (!readAccountFile(accountId, &k)) {
+        if (error) *error = "Account not found.";
         return false;
     }
-    if (k.anzeigeName == neuerName) {
-        if (neuerAnzeigeName) *neuerAnzeigeName = k.anzeigeName;
-        if (neuesToken) neuesToken->clear();
+    if (k.displayName == newName) {
+        if (newDisplayName) *newDisplayName = k.displayName;
+        if (newToken) newToken->clear();
         return true;
     }
 
     namespace fs = std::filesystem;
-    if (neueId != kontoId) {
-        const fs::path altOrdner = kontoOrdner(kontoId);
-        const fs::path neuOrdner = kontoOrdner(neueId);
-        if (fs::exists(neuOrdner / "konto.toml")) {
-            if (fehler) *fehler = "This username is already taken.";
+    if (newId != accountId) {
+        const fs::path oldFolder = accountFolder(accountId);
+        const fs::path newFolder = accountFolder(newId);
+        if (fs::exists(newFolder / "konto.toml")) {
+            if (error) *error = "This username is already taken.";
             return false;
         }
         std::error_code ec;
-        fs::rename(altOrdner, neuOrdner, ec);
+        fs::rename(oldFolder, newFolder, ec);
         if (ec) {
-            if (fehler) *fehler = "Konto konnte nicht umbenannt werden (" + ec.message() + ").";
+            if (error) *error = "Account could not be renamed (" + ec.message() + ").";
             return false;
         }
-        // Alte Sitzungen für die alte Konto-ID verwerfen und frisches Token für die neue ID anlegen.
-        schreibeSitzungen(neueId, {});
-        // Eventuelle offene Einmal-Tickets auf die neue ID/Name aktualisieren.
+        // Discard old sessions for the old account ID and create a fresh token for the new ID.
+        writeSessions(newId, {});
+        // Update any open one-time tickets to the new ID/name.
         for (auto& [tok, t] : tickets_) {
             (void)tok;
-            if (t.daten.kontoId == kontoId) {
-                t.daten.kontoId = neueId;
-                t.daten.anzeigeName = neuerName;
+            if (t.data.accountId == accountId) {
+                t.data.accountId = newId;
+                t.data.displayName = newName;
             }
         }
     }
 
-    k.anzeigeName = neuerName;
-    if (!schreibeKontoDatei(neueId, k)) {
-        if (fehler) *fehler = "Neuer Kontoname konnte nicht gespeichert werden.";
+    k.displayName = newName;
+    if (!writeAccountFile(newId, k)) {
+        if (error) *error = "New account name could not be saved.";
         return false;
     }
 
     std::string tok;
-    if (neueId != kontoId) {
-        if (!erzeugeSitzung(neueId, &tok)) {
-            if (fehler) *fehler = "Neue Sitzung konnte nicht erstellt werden.";
+    if (newId != accountId) {
+        if (!createSession(newId, &tok)) {
+            if (error) *error = "New session could not be created.";
             return false;
         }
     }
-    if (neuesToken) *neuesToken = std::move(tok);
-    if (neuerAnzeigeName) *neuerAnzeigeName = k.anzeigeName;
+    if (newToken) *newToken = std::move(tok);
+    if (newDisplayName) *newDisplayName = k.displayName;
     return true;
 }
 
-bool KontoSpeicher::ladeProfil(const std::string& kontoId, KontoProfil* profil, std::string* fehler) {
-    std::lock_guard<std::mutex> lock(sperre_);
-    KontoDatei k;
-    if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Account not found.";
+bool AccountStore::loadProfile(const std::string& accountId, AccountProfile* profile, std::string* error) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    AccountFile k;
+    if (!readAccountFile(accountId, &k)) {
+        if (error) *error = "Account not found.";
         return false;
     }
-    const std::filesystem::path ordner = kontoOrdner(kontoId);
-    LadeErgebnis geladen = ladeFortschritt((ordner / "save.toml").string());
-    if (geladen.neu) {
-        geladen.fortschritt.saat = static_cast<std::uint64_t>(jetztUnix()) | 1ull;
+    const std::filesystem::path folder = accountFolder(accountId);
+    ProgressLoadResult loaded = loadProgress((folder / "save.toml").string());
+    if (loaded.isNew) {
+        loaded.progress.seed = static_cast<std::uint64_t>(nowUnix()) | 1ull;
     }
-    if (werte_ && aktualisiereAufgaben(geladen.fortschritt, *werte_, heuteTagServer())) {
-        bool kaputt = geladen.hauptKaputt;
-        speichereFortschritt(geladen.fortschritt, (ordner / "save.toml").string(), &kaputt, nullptr);
+    if (values_ && refreshChallenges(loaded.progress, *values_, todayServerDay())) {
+        bool corrupt = loaded.mainCorrupt;
+        saveProgress(loaded.progress, (folder / "save.toml").string(), &corrupt, nullptr);
     }
 
-    BauSpeicher bauten;
-    if (werte_) {
-        bauten = ladeBauSpeicher((ordner / "builds.toml").string(), *werte_);
-        bauten.aktuell = wirksamesLoadout(bauten.aktuell, *werte_, &geladen.fortschritt);
-        for (int i = 0; i < BAU_PLAETZE; ++i) {
-            if (bauten.belegt[static_cast<std::size_t>(i)]) {
-                bauten.platz[static_cast<std::size_t>(i)] =
-                    wirksamesLoadout(bauten.platz[static_cast<std::size_t>(i)], *werte_, &geladen.fortschritt);
+    BuildStore builds;
+    if (values_) {
+        builds = loadBuildStore((folder / "builds.toml").string(), *values_);
+        builds.current = effectiveLoadout(builds.current, *values_, &loaded.progress);
+        for (int i = 0; i < LOADOUT_PRESET_SLOTS; ++i) {
+            if (builds.occupied[static_cast<std::size_t>(i)]) {
+                builds.slots[static_cast<std::size_t>(i)] =
+                    effectiveLoadout(builds.slots[static_cast<std::size_t>(i)], *values_, &loaded.progress);
             }
         }
-        // Spieler-Profil: gesperrte oder unbekannte Teile fallen weg (der Server entscheidet, was frei ist).
-        bauten.aussehen = wirksamesAussehen(bauten.aussehen, *werte_, &geladen.fortschritt);
+        // Player profile: locked or unknown parts are stripped (the server decides what is unlocked).
+        builds.appearance = effectiveAppearance(builds.appearance, *values_, &loaded.progress);
     }
 
-    if (profil) {
-        profil->kontoId = kontoId;
-        profil->anzeigeName = k.anzeigeName;
-        profil->fortschritt = std::move(geladen.fortschritt);
-        profil->bauten = std::move(bauten);
+    if (profile) {
+        profile->accountId = accountId;
+        profile->displayName = k.displayName;
+        profile->progress = std::move(loaded.progress);
+        profile->builds = std::move(builds);
     }
     return true;
 }
 
-bool KontoSpeicher::speichereBauten(const std::string& kontoId, const BauSpeicher& wunsch,
-                                    BauSpeicher* bereinigt, std::string* fehler) {
-    std::lock_guard<std::mutex> lock(sperre_);
-    KontoDatei k;
-    if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Account not found.";
+bool AccountStore::saveBuilds(const std::string& accountId, const BuildStore& desired,
+                              BuildStore* sanitized, std::string* error) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    AccountFile k;
+    if (!readAccountFile(accountId, &k)) {
+        if (error) *error = "Account not found.";
         return false;
     }
-    const std::filesystem::path ordner = kontoOrdner(kontoId);
-    const LadeErgebnis geladen = ladeFortschritt((ordner / "save.toml").string());
-    BauSpeicher sauber = wunsch;
-    if (werte_) {
-        bereinige(sauber.aktuell, *werte_);
-        sauber.aktuell = wirksamesLoadout(sauber.aktuell, *werte_, &geladen.fortschritt);
-        for (int i = 0; i < BAU_PLAETZE; ++i) {
-            if (!sauber.belegt[static_cast<std::size_t>(i)]) {
-                sauber.platz[static_cast<std::size_t>(i)] = Loadout{};
+    const std::filesystem::path folder = accountFolder(accountId);
+    const ProgressLoadResult loaded = loadProgress((folder / "save.toml").string());
+    BuildStore clean = desired;
+    if (values_) {
+        sanitize(clean.current, *values_);
+        clean.current = effectiveLoadout(clean.current, *values_, &loaded.progress);
+        for (int i = 0; i < LOADOUT_PRESET_SLOTS; ++i) {
+            if (!clean.occupied[static_cast<std::size_t>(i)]) {
+                clean.slots[static_cast<std::size_t>(i)] = Loadout{};
                 continue;
             }
-            bereinige(sauber.platz[static_cast<std::size_t>(i)], *werte_);
-            sauber.platz[static_cast<std::size_t>(i)] =
-                wirksamesLoadout(sauber.platz[static_cast<std::size_t>(i)], *werte_, &geladen.fortschritt);
+            sanitize(clean.slots[static_cast<std::size_t>(i)], *values_);
+            clean.slots[static_cast<std::size_t>(i)] =
+                effectiveLoadout(clean.slots[static_cast<std::size_t>(i)], *values_, &loaded.progress);
         }
-        sauber.aussehen = wirksamesAussehen(sauber.aussehen, *werte_, &geladen.fortschritt);
+        clean.appearance = effectiveAppearance(clean.appearance, *values_, &loaded.progress);
     }
-    if (!schreibeDateiAtomar((ordner / "builds.toml").string(), alsText(sauber), fehler)) return false;
-    if (bereinigt) *bereinigt = std::move(sauber);
+    if (!writeFileAtomicHelper((folder / "builds.toml").string(), toText(clean), error)) return false;
+    if (sanitized) *sanitized = std::move(clean);
     return true;
 }
 
-bool KontoSpeicher::markiereNeuGesehen(const std::string& kontoId, const std::vector<std::string>& schluessel,
-                                       std::string* fehler) {
-    std::lock_guard<std::mutex> lock(sperre_);
-    KontoDatei k;
-    if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Account not found.";
+bool AccountStore::markNewSeen(const std::string& accountId, const std::vector<std::string>& keys,
+                               std::string* error) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    AccountFile k;
+    if (!readAccountFile(accountId, &k)) {
+        if (error) *error = "Account not found.";
         return false;
     }
-    const std::filesystem::path datei = std::filesystem::path(kontoOrdner(kontoId)) / "save.toml";
-    LadeErgebnis geladen = ladeFortschritt(datei.string());
-    bool geaendert = false;
-    for (const std::string& s : schluessel) {
-        geaendert = nimmNeu(geladen.fortschritt, s) || geaendert;
+    const std::filesystem::path file = std::filesystem::path(accountFolder(accountId)) / "save.toml";
+    ProgressLoadResult loaded = loadProgress(file.string());
+    bool changed = false;
+    for (const std::string& s : keys) {
+        changed = clearUnseen(loaded.progress, s) || changed;
     }
-    if (!geaendert) return true;
-    bool kaputt = geladen.hauptKaputt;
-    return speichereFortschritt(geladen.fortschritt, datei.string(), &kaputt, fehler);
+    if (!changed) return true;
+    bool corrupt = loaded.mainCorrupt;
+    return saveProgress(loaded.progress, file.string(), &corrupt, error);
 }
 
-bool KontoSpeicher::speichereServerFortschritt(const std::string& kontoId, const Fortschritt& fortschritt,
-                                               std::string* fehler) {
-    std::lock_guard<std::mutex> lock(sperre_);
-    KontoDatei k;
-    if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Account not found.";
+bool AccountStore::saveServerProgress(const std::string& accountId, const Progress& progress,
+                                      std::string* error) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    AccountFile k;
+    if (!readAccountFile(accountId, &k)) {
+        if (error) *error = "Account not found.";
         return false;
     }
-    const std::filesystem::path datei = std::filesystem::path(kontoOrdner(kontoId)) / "save.toml";
-    bool kaputt = false;
-    return speichereFortschritt(fortschritt, datei.string(), &kaputt, fehler);
+    const std::filesystem::path file = std::filesystem::path(accountFolder(accountId)) / "save.toml";
+    bool corrupt = false;
+    return saveProgress(progress, file.string(), &corrupt, error);
 }
 
-bool KontoSpeicher::erzeugeSpielTicket(const std::string& kontoId, SpielModusWunsch modus, bool privat,
-                                       const std::string& raumCode, std::string* ticket, std::string* fehler,
-                                       bool hardcore) {
-    std::lock_guard<std::mutex> lock(sperre_);
-    KontoDatei k;
-    if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Account not found.";
+bool AccountStore::createGameTicket(const std::string& accountId, GameModeRequest mode, bool isPrivate,
+                                    const std::string& roomCode, std::string* ticket, std::string* error,
+                                    bool hardcore) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    AccountFile k;
+    if (!readAccountFile(accountId, &k)) {
+        if (error) *error = "Account not found.";
         return false;
     }
-    const std::int64_t jetzt = jetztUnix();
-    // Abgelaufene Tickets aufräumen.
+    const std::int64_t now = nowUnix();
+    // Clean up expired tickets.
     for (auto it = tickets_.begin(); it != tickets_.end();) {
-        if (it->second.ablauf <= jetzt) it = tickets_.erase(it);
+        if (it->second.expires <= now) it = tickets_.erase(it);
         else ++it;
     }
-    std::array<std::uint8_t, 32> roh{};
-    if (!zufallsBytes(roh.data(), roh.size())) {
-        if (fehler) *fehler = "Konnte Spiel-Ticket nicht erzeugen.";
+    std::array<std::uint8_t, 32> raw{};
+    if (!randomBytes(raw.data(), raw.size())) {
+        if (error) *error = "Could not create game ticket.";
         return false;
     }
-    const std::string ticketHex = alsHex(roh.data(), roh.size());
-    TicketEintrag eintrag;
-    eintrag.daten.kontoId = kontoId;
-    eintrag.daten.anzeigeName = k.anzeigeName;
-    eintrag.daten.modus = modus;
-    eintrag.daten.privat = privat;
-    eintrag.daten.raumCode = raumCode;
-    eintrag.daten.hardcore = hardcore;
-    eintrag.ablauf = jetzt + TICKET_DAUER_SEK;
-    tickets_[ticketHex] = std::move(eintrag);
+    const std::string ticketHex = toHex(raw.data(), raw.size());
+    TicketEntry entry;
+    entry.data.accountId = accountId;
+    entry.data.displayName = k.displayName;
+    entry.data.mode = mode;
+    entry.data.isPrivate = isPrivate;
+    entry.data.roomCode = roomCode;
+    entry.data.hardcore = hardcore;
+    entry.expires = now + TICKET_DURATION_SEC;
+    tickets_[ticketHex] = std::move(entry);
     if (ticket) *ticket = ticketHex;
     return true;
 }
 
-bool KontoSpeicher::loeseSpielTicketEin(const std::string& ticket, SpielTicketDaten* daten) {
+bool AccountStore::redeemGameTicket(const std::string& ticket, GameTicketData* data) {
     if (ticket.size() != 64) return false;
-    std::lock_guard<std::mutex> lock(sperre_);
+    std::lock_guard<std::mutex> lock(mutex_);
     const auto it = tickets_.find(ticket);
     if (it == tickets_.end()) return false;
-    const std::int64_t jetzt = jetztUnix();
-    const bool gueltig = it->second.ablauf > jetzt;
-    SpielTicketDaten ergebnis = std::move(it->second.daten);
-    tickets_.erase(it); // Einmal-Ticket: sofort entfernen!
-    if (!gueltig) return false;
-    if (daten) *daten = std::move(ergebnis);
+    const std::int64_t now = nowUnix();
+    const bool valid = it->second.expires > now;
+    GameTicketData result = std::move(it->second.data);
+    tickets_.erase(it); // One-time ticket: remove immediately!
+    if (!valid) return false;
+    if (data) *data = std::move(result);
     return true;
 }
 
-bool KontoSpeicher::importiereStand(const std::string& nameOderId, const std::string& spielstandText,
-                                    const std::string& bautenText, std::string* fehler) {
-    const std::string id = normalisiereBenutzername(nameOderId);
+bool AccountStore::importState(const std::string& nameOrId, const std::string& saveText,
+                               const std::string& buildsText, std::string* error) {
+    const std::string id = normalizeUsername(nameOrId);
     if (id.empty()) {
-        if (fehler) *fehler = "Ungültiger Benutzername.";
+        if (error) *error = "Invalid username.";
         return false;
     }
-    Fortschritt f;
-    std::string parseFehler;
-    if (!fortschrittAusText(spielstandText, &f, &parseFehler)) {
-        if (fehler) *fehler = "Spielstand nicht lesbar: " + parseFehler;
+    Progress f;
+    std::string parseError;
+    if (!progressFromText(saveText, &f, &parseError)) {
+        if (error) *error = "Save not readable: " + parseError;
         return false;
     }
-    std::lock_guard<std::mutex> lock(sperre_);
-    KontoDatei k;
-    if (!leseKontoDatei(id, &k)) {
-        if (fehler) *fehler = "Konto nicht gefunden: " + nameOderId;
+    std::lock_guard<std::mutex> lock(mutex_);
+    AccountFile k;
+    if (!readAccountFile(id, &k)) {
+        if (error) *error = "Account not found: " + nameOrId;
         return false;
     }
-    const std::filesystem::path ordner = kontoOrdner(id);
-    if (werte_) aktualisiereAufgaben(f, *werte_, heuteTagServer());
-    bool kaputt = false;
-    if (!speichereFortschritt(f, (ordner / "save.toml").string(), &kaputt, fehler)) return false;
+    const std::filesystem::path folder = accountFolder(id);
+    if (values_) refreshChallenges(f, *values_, todayServerDay());
+    bool corrupt = false;
+    if (!saveProgress(f, (folder / "save.toml").string(), &corrupt, error)) return false;
 
-    if (!bautenText.empty() && werte_) {
-        BauSpeicher bs = bauSpeicherAusText(bautenText, *werte_);
-        bs.aktuell = wirksamesLoadout(bs.aktuell, *werte_, &f);
-        for (int i = 0; i < BAU_PLAETZE; ++i) {
-            if (bs.belegt[static_cast<std::size_t>(i)]) {
-                bs.platz[static_cast<std::size_t>(i)] = wirksamesLoadout(bs.platz[static_cast<std::size_t>(i)], *werte_, &f);
+    if (!buildsText.empty() && values_) {
+        BuildStore bs = buildStoreFromText(buildsText, *values_);
+        bs.current = effectiveLoadout(bs.current, *values_, &f);
+        for (int i = 0; i < LOADOUT_PRESET_SLOTS; ++i) {
+            if (bs.occupied[static_cast<std::size_t>(i)]) {
+                bs.slots[static_cast<std::size_t>(i)] = effectiveLoadout(bs.slots[static_cast<std::size_t>(i)], *values_, &f);
             }
         }
-        if (!schreibeDateiAtomar((ordner / "builds.toml").string(), alsText(bs), fehler)) return false;
+        if (!writeFileAtomicHelper((folder / "builds.toml").string(), toText(bs), error)) return false;
     }
     return true;
 }

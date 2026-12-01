@@ -1,9 +1,9 @@
-// Ein einfacher Bot für die Szene „spiel“: Er läuft über die Testmap, zielt auf
-// den nächsten Soldaten und schießt. Daraus entsteht eine Aufnahme, die sich
-// abspielen lässt wie die eines Menschen.
+// A simple bot for the "spiel" scene: walks around the test map, aims at
+// the nearest soldier and shoots. This produces a recording that can be
+// played back like a human's.
 //
-// Wozu: Abspiel-Vergleiche und Messungen sollen echte Kämpfe abdecken (Treffer,
-// Kills, umfallende Körper, Schaden, Tod und Neustart), nicht nur Herumlaufen.
+// Purpose: playback comparisons and benchmarks should cover real combat (hits,
+// kills, falling bodies, damage, death, and restart), not just walking around.
 #pragma once
 
 #include "core/build.h"
@@ -19,46 +19,45 @@
 
 namespace milly {
 
-class Spiel;
+class Game;
 
-// Bot für den Wellen-Modus (M3): sucht Gegner über die Laufwege, schießt,
-// wirft Granaten, sticht zu und setzt Platten ein. Rechnet Takt für Takt, damit
-// er auch live mitspielen kann (NAS-Lasttest). Gleiche Saat und gleiches Spiel
-// ergeben dieselben Eingaben.
-class WellenBot {
+// Bot for wave mode (M3): finds enemies via navigation paths, shoots,
+// throws grenades, stabs, and inserts plates. Computes tick by tick so it can
+// also play live (NAS load test). Same seed and same game yield identical inputs.
+class WaveBot {
 public:
-    explicit WellenBot(std::uint64_t saat);
-    Eingabe naechste(const Spiel& spiel);
+    explicit WaveBot(std::uint64_t seed);
+    Input next(const Game& game);
 
 private:
-    std::uint64_t zufallsZustand_;
-    float zufall();
-    bool angefangen_ = false;
-    float gier_ = 0.0f, neigung_ = 0.0f;
-    int seiteRest_ = 0;
-    std::uint32_t seite_ = 0;
-    int wegUhr_ = 0;
-    std::vector<Vec3> weg_;
-    int granatenUhr_ = 600, taktischUhr_ = 900, messerUhr_ = 0;
-    int halteGranate_ = 0;
-    std::uint32_t granatenTaste_ = 0;
-    int festRest_ = 0;
-    int wechselUhr_ = 0; // M4: kurz warten nach einem Waffenwechsel
-    Vec3 letzterOrt_;
-    Vec3 wanderZiel_;
-    bool hatWanderZiel_ = false;
+    std::uint64_t rngState_;
+    float rand();
+    bool started_ = false;
+    float yaw_ = 0.0f, pitch_ = 0.0f;
+    int strafeRem_ = 0;
+    std::uint32_t strafe_ = 0;
+    int pathTimer_ = 0;
+    std::vector<Vec3> path_;
+    int grenadeTimer_ = 600, tacticalTimer_ = 900, knifeTimer_ = 0;
+    int holdGrenade_ = 0;
+    std::uint32_t grenadeBtn_ = 0;
+    int stuckRem_ = 0;
+    int switchTimer_ = 0; // M4: wait briefly after a weapon switch
+    Vec3 lastPos_;
+    Vec3 wanderTarget_;
+    bool hasWanderTarget_ = false;
 };
 
-// Gleiche Werte, gleiche Saat und gleicher Bau ergeben dieselbe Aufnahme.
-// szene: "spiel" (Testmap mit Soldaten), "schiessstand" (Puppen) oder
-// "wellen" (Wellen-Modus auf dem Industriegelände, mit dem WellenBot).
-// bau: Attachments an der Waffe. Hat sie eine Unterlauf-Waffe oder den
-// Feuermodus-Umbau, benutzt der Bot auch die Tasten X und V.
-Aufnahme erzeugeKampfAufnahme(std::shared_ptr<const Werte> werte, std::uint64_t saat, int takte,
-                              const std::string& szene = "spiel", const Bau& bau = {});
-// M4: mit ganzem Loadout (Primärwaffe, Pistole, Bauten). Außerhalb des
-// Wellen-Modus wechselt der Bot dann auch regelmäßig die Waffe (Tasten 1, 2, Mausrad).
-Aufnahme erzeugeKampfAufnahme(std::shared_ptr<const Werte> werte, std::uint64_t saat, int takte,
-                              const std::string& szene, const Loadout& loadout);
+// Same values, same seed, and same build yield the same recording.
+// scene: "spiel" (test map with soldiers), "schiessstand" (dummies), or
+// "wellen" (wave mode on the industrial site, with WaveBot).
+// build: weapon attachments. If it has an underbarrel or fire-mode conversion,
+// the bot also uses keys X and V.
+Recording generateCombatRecording(std::shared_ptr<const Values> values, std::uint64_t seed, int ticks,
+                                    const std::string& scene = "spiel", const Build& build = {});
+// M4: with full loadout (primary weapon, pistol, builds). Outside wave mode,
+// the bot also regularly switches weapons (keys 1, 2, scroll wheel).
+Recording generateCombatRecording(std::shared_ptr<const Values> values, std::uint64_t seed, int ticks,
+                                    const std::string& scene, const Loadout& loadout);
 
 } // namespace milly

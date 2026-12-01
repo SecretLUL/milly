@@ -1,19 +1,4 @@
-// Gruppe „juggernaut“: Zustand der Killserie Juggernaut-Anzug (eigene 6-läufige Minigun, dicke Bonus-Panzerung,
-// langsameres Tempo).
-//
-// Diese Datei gehört der Gruppe „juggernaut“. Wer hier Felder ergänzt, passt auch das Packen in
-// core/game_ks_juggernaut.cpp an. Werte: config/player.toml [ks_juggernaut]; Logik: core/game_ks_juggernaut.cpp;
-// Darstellung: client/scene_ks_juggernaut.cpp (1.-Person, Mitspieler & Gegner-Minigun) und das 3D-Modell
-// client/weapons/minigun.cpp (Sonderwaffe „minigun“, nicht in der Werkbank wählbar).
-//
-// Ablauf (Welle 2, 29.11.2026):
-//   - Auslösen: Anzug an (Ereignis AnzugAn), Anlege-Geste `anlege_zeit` Sekunden (so lange feuert die Minigun nicht).
-//   - Minigun ist die einzige Waffe: kein Waffenwechsel, kein Nachladen, kein Zielen (ADS), kein Sprinten (Ammar,
-//     Board #37). Linksklick lässt die Läufe
-//     in `anlauf_zeit` hochdrehen, dann feuert sie mit `feuerrate`; Loslassen: Läufe drehen in `auslauf_zeit` aus.
-//   - Ende: Munition leer (nach dem Auslaufen), Bonus-Panzerung aufgebraucht, Zeit um (nur bei `dauer` > 0),
-//     am Boden/tot. Danach zieht der Spieler wieder seine Waffe aus dem Loadout (Ereignis AnzugAus).
-//   - Ereignis AnzugTreffer: wert 0 = Bonus-Panzerung fängt ab (staerke = Anteil übrig), wert 1 = schwerer Schritt.
+// State of the Juggernaut Suit killstreak (custom 6-barrel minigun, heavy bonus armor, slower speed).
 #pragma once
 
 #include "core/math.h"
@@ -24,54 +9,54 @@
 
 namespace milly {
 
-namespace netzbytes {
-struct Schreiber;
-struct Leser;
-} // namespace netzbytes
+namespace net_bytes {
+struct Writer;
+struct Reader;
+} // namespace net_bytes
 
-// --- Sichtbarer Zustand je Spieler: SpielerZustand::ksJuggernaut (Snapshot des eigenen Spielers, Protokoll v14) ---
-struct KsJuggernautSpieler {
-    bool anzugAktiv = false;    // trägt den Anzug: die Minigun ersetzt die Waffe in der Hand
-    bool feuert = false;        // Minigun schießt gerade (Läufe voll angelaufen, Abzug gedrückt, Munition da)
-    int munition = 0;           // Minigun-Schuss übrig
-    float panzerung = 0.0f;     // Bonus-Panzerung übrig
-    float panzerungMax = 0.0f;
-    float anlauf = 0.0f;        // 0..1: Läufe drehen hoch (1 = feuert)
-    float rest = 0.0f;          // Sekunden übrig (0 = bis die Minigun leer ist)
+// --- Visible state per player: PlayerState::ksJuggernaut (own player's snapshot, Protocol v14+) ---
+struct KsJuggernautPlayer {
+    bool suitActive = false;   // wearing the suit: minigun replaces the held weapon
+    bool firing = false;       // minigun is currently firing (barrels spun up, trigger held, ammo available)
+    int ammo = 0;              // minigun rounds remaining
+    float armor = 0.0f;        // bonus armor remaining
+    float armorMax = 0.0f;
+    float spinUp = 0.0f;       // 0..1: barrels spinning up (1 = firing)
+    float remaining = 0.0f;    // seconds remaining (0 = until minigun is empty)
 
-    bool operator==(const KsJuggernautSpieler&) const = default;
+    bool operator==(const KsJuggernautPlayer&) const = default;
 };
-// Mitspieler-Bits (MitspielerZustand::ksJuggernautBits, 2 Bit): Bit 0 = Anzug an, Bit 1 = Minigun feuert.
-std::uint8_t ksJuggernautMitspielerBits(const KsJuggernautSpieler& s);
-bool hatKsJuggernautSpieler(const KsJuggernautSpieler& s);
-void schreibeKsJuggernautSpieler(netzbytes::Schreiber& w, const KsJuggernautSpieler& s);
-bool leseKsJuggernautSpieler(netzbytes::Leser& r, KsJuggernautSpieler& s);
+// Teammate bits (TeammateState::ksJuggernautBits, 2 bits): bit 0 = suit active, bit 1 = minigun firing.
+std::uint8_t ksJuggernautTeammateBits(const KsJuggernautPlayer& s);
+bool hasKsJuggernautPlayer(const KsJuggernautPlayer& s);
+void writeKsJuggernautPlayer(net_bytes::Writer& w, const KsJuggernautPlayer& s);
+bool readKsJuggernautPlayer(net_bytes::Reader& r, KsJuggernautPlayer& s);
 
-// --- Welt: SpielZustand::feldKs.juggernaut (Paket PaketArt::FeldKsWelt, nur wenn nicht leer) ---
-struct KsJuggernautWelt {
-    std::uint8_t reserviert = 0; // bisher nichts Welt-Weites; frei für die Gruppe
+// --- World: GameState::fieldKs.juggernaut (PacketType::FieldKsWorld, only if non-empty) ---
+struct KsJuggernautWorld {
+    std::uint8_t reserved = 0; // nothing world-wide yet
 
-    bool operator==(const KsJuggernautWelt&) const = default;
+    bool operator==(const KsJuggernautWorld&) const = default;
 };
-bool hatKsJuggernautWelt(const KsJuggernautWelt& w);
-void schreibeKsJuggernautWelt(netzbytes::Schreiber& w, const KsJuggernautWelt& welt);
-bool leseKsJuggernautWelt(netzbytes::Leser& r, KsJuggernautWelt& welt);
+bool hasKsJuggernautWorld(const KsJuggernautWorld& w);
+void writeKsJuggernautWorld(net_bytes::Writer& w, const KsJuggernautWorld& world);
+bool readKsJuggernautWorld(net_bytes::Reader& r, KsJuggernautWorld& world);
 
-// --- Nur Spielkern (nicht im Netz) ---
-struct KsJuggernautSpielerIntern {
-    float schussUhr = 0.0f;   // Sekunden bis zum nächsten Minigun-Schuss
-    float anlegeRest = 0.0f;  // Anlege-Geste läuft noch (so lange kein Schuss)
-    float leerRest = -1.0f;   // Minigun leer: Sekunden bis zum Ablegen (-1 = nicht leer)
-    bool dreht = false;       // Abzug gedrückt und Läufe drehen (MinigunAnlauf gemeldet, Auslauf steht aus)
-    int schussZaehler = 0;    // für die Leuchtspur (jeder n-te Schuss)
-    // Koop-Client (0-ms-Vorhersage): lokal gerechnete Werte; der Snapshot überschreibt SpielerZustand::ksJuggernaut,
-    // deshalb merkt sich die Vorhersage ihren Stand hier und schreibt ihn in jedem Takt zurück.
-    bool clientAktiv = false;
-    float clientAnlegeRest = 0.0f;
-    float clientAnlauf = 0.0f;
-    float clientSchussUhr = 0.0f;
-    bool clientDreht = false;
-    bool clientLeerGemeldet = false;
+// --- Core-only (not networked) ---
+struct KsJuggernautPlayerInternal {
+    float shotTimer = 0.0f;  // seconds until next minigun shot
+    float equipRem = 0.0f;   // equip gesture still running (no firing while > 0)
+    float emptyRem = -1.0f;  // minigun empty: seconds until unequipping (-1 = not empty)
+    bool spinning = false;   // trigger held and barrels spinning
+    int shotCounter = 0;     // for tracer cadence (every n-th shot)
+    // Co-op client (0-ms prediction): locally computed values; snapshot overwrites PlayerState::ksJuggernaut,
+    // so prediction stores its state here and writes it back each tick.
+    bool clientActive = false;
+    float clientEquipRem = 0.0f;
+    float clientSpinUp = 0.0f;
+    float clientShotTimer = 0.0f;
+    bool clientSpinning = false;
+    bool clientEmptyReported = false;
 };
 
 } // namespace milly

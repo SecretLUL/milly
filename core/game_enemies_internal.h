@@ -1,4 +1,4 @@
-// Interne Konstanten und Koop-Anti-Camp-Helfer für core/game_enemies.cpp und core/game_enemies_specialists.cpp.
+// Internal constants and co-op anti-camp helpers for core/game_enemies.cpp and core/game_enemies_specialists.cpp.
 #pragma once
 
 #include "core/game_helpers.h"
@@ -13,213 +13,213 @@
 #include <optional>
 #include <vector>
 
-namespace milly::gegner_intern {
+namespace milly::enemy_internal {
 
-using namespace spielhilfe;
+using namespace game_helpers;
 
-inline constexpr float GEGNER_AUGE_GEDUCKT = 1.0f;
+inline constexpr float ENEMY_EYE_CROUCHED = 1.0f;
 
-// Koop Anti-Camp-Schutz für am Boden liegende Spieler (solange mindestens ein Mitspieler steht).
-inline constexpr float DOWNED_STEHEND_NAH = 5.0f;      // Stehender Mitspieler direkt beim Downed-Spieler (z. B. beim Aufheben)
-inline constexpr float DOWNED_KAMPF_NAH = 9.5f;        // Gegner kämpft aktiv auf kurze Distanz gegen einen stehenden Spieler
-inline constexpr float DOWNED_MEIDE_RADIUS = 8.5f;     // Wegpunkte / Geräusche in diesem Radius um isolierten Downed-Spieler meiden
-inline constexpr float DOWNED_ANTI_CAMP_RADIUS = 8.0f; // Gegner in diesem Radius um isolierten Downed-Spieler aktiv abrücken lassen
-inline constexpr float DOWNED_HALT_MIN = 9.5f;         // Nicht näher als so weit an einem isolierten Downed-Spieler stehen bleiben
-inline constexpr float DOWNED_DECKUNG_MIN = 10.5f;     // Deckungen, Suchpunkte, Granatziele & Sniper-Plätze mindestens so weit weg
-inline constexpr float DOWNED_AUSWEICH_ZIEL = 12.5f;   // Zielabstand beim aktiven Abrücken vom Downed-Spieler
-inline constexpr float DOWNED_HOEHEN_TOLERANZ = 3.5f;  // Höhenunterschied für gleiches Stockwerk
+// Co-op anti-camp protection for downed players (while at least one teammate is standing).
+inline constexpr float DOWNED_STANDING_NEAR = 5.0f;   // standing teammate right next to downed player (e.g. reviving)
+inline constexpr float DOWNED_COMBAT_NEAR = 9.5f;     // enemy actively fighting at close range against a standing player
+inline constexpr float DOWNED_AVOID_RADIUS = 8.5f;    // avoid waypoints / sounds within this radius of isolated downed player
+inline constexpr float DOWNED_ANTI_CAMP_RADIUS = 8.0f; // actively move enemies away within this radius of isolated downed player
+inline constexpr float DOWNED_STOP_MIN = 9.5f;        // do not stop closer than this to an isolated downed player
+inline constexpr float DOWNED_COVER_MIN = 10.5f;      // cover, search points, grenade targets & sniper spots at least this far
+inline constexpr float DOWNED_EVADE_TARGET = 12.5f;   // target distance when actively moving away from downed player
+inline constexpr float DOWNED_HEIGHT_TOL = 3.5f;      // height difference for same floor
 
-struct KoopBodenLage {
-    std::array<Vec3, MAX_KOOP_SPIELER> stehend{};
-    int anzahlStehend = 0;
-    std::array<Vec3, MAX_KOOP_SPIELER> isoliertBoden{};
-    int anzahlIsoliert = 0;
+struct CoopDownedInfo {
+    std::array<Vec3, MAX_COOP_PLAYERS> standing{};
+    int standingCount = 0;
+    std::array<Vec3, MAX_COOP_PLAYERS> isolatedDowned{};
+    int isolatedCount = 0;
 
-    bool hatStehende() const { return anzahlStehend > 0; }
-    bool hatIsolierte() const { return anzahlStehend > 0 && anzahlIsoliert > 0; }
+    bool hasStanding() const { return standingCount > 0; }
+    bool hasIsolated() const { return standingCount > 0 && isolatedCount > 0; }
 
-    bool stehenderNahAn(Vec3 ort, float radius, float hoehenToleranz = DOWNED_HOEHEN_TOLERANZ) const {
-        for (int i = 0; i < anzahlStehend; ++i) {
-            if (std::fabs(ort.y - stehend[static_cast<std::size_t>(i)].y) > hoehenToleranz) continue;
-            if (abstandWaagerecht(ort, stehend[static_cast<std::size_t>(i)]) < radius) return true;
+    bool standingNear(Vec3 pos, float radius, float heightTol = DOWNED_HEIGHT_TOL) const {
+        for (int i = 0; i < standingCount; ++i) {
+            if (std::fabs(pos.y - standing[static_cast<std::size_t>(i)].y) > heightTol) continue;
+            if (horizontalDistance(pos, standing[static_cast<std::size_t>(i)]) < radius) return true;
         }
         return false;
     }
 
-    int nahAnIsoliertemBoden(Vec3 ort, float radius) const {
-        int bester = -1;
+    int nearIsolatedDowned(Vec3 pos, float radius) const {
+        int best = -1;
         float bestD = radius;
-        for (int i = 0; i < anzahlIsoliert; ++i) {
-            const Vec3& bo = isoliertBoden[static_cast<std::size_t>(i)];
-            if (std::fabs(ort.y - bo.y) > DOWNED_HOEHEN_TOLERANZ) continue;
-            const float d = abstandWaagerecht(ort, bo);
+        for (int i = 0; i < isolatedCount; ++i) {
+            const Vec3& dp = isolatedDowned[static_cast<std::size_t>(i)];
+            if (std::fabs(pos.y - dp.y) > DOWNED_HEIGHT_TOL) continue;
+            const float d = horizontalDistance(pos, dp);
             if (d < bestD) {
                 bestD = d;
-                bester = i;
+                best = i;
             }
         }
-        return bester;
+        return best;
     }
 
-    float minAbstandZuIsoliertemBoden(Vec3 ort) const {
+    float minDistToIsolatedDowned(Vec3 pos) const {
         float best = 1.0e9f;
-        for (int i = 0; i < anzahlIsoliert; ++i) {
-            const Vec3& bo = isoliertBoden[static_cast<std::size_t>(i)];
-            if (std::fabs(ort.y - bo.y) > DOWNED_HOEHEN_TOLERANZ) continue;
-            best = std::min(best, abstandWaagerecht(ort, bo));
+        for (int i = 0; i < isolatedCount; ++i) {
+            const Vec3& dp = isolatedDowned[static_cast<std::size_t>(i)];
+            if (std::fabs(pos.y - dp.y) > DOWNED_HEIGHT_TOL) continue;
+            best = std::min(best, horizontalDistance(pos, dp));
         }
         return best;
     }
 };
 
 template <typename Slots>
-inline KoopBodenLage leseKoopBodenLage(bool koopAktiv, const Slots& slots) {
-    KoopBodenLage lage;
-    if (!koopAktiv) return lage;
-    std::array<Vec3, MAX_KOOP_SPIELER> alleBoden{};
-    int anzahlBoden = 0;
-    for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
+inline CoopDownedInfo readCoopDownedInfo(bool coopActive, const Slots& slots) {
+    CoopDownedInfo info;
+    if (!coopActive) return info;
+    std::array<Vec3, MAX_COOP_PLAYERS> allDowned{};
+    int downedCount = 0;
+    for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
         const auto& sl = slots[static_cast<std::size_t>(p)];
-        if (!sl.belegt || sl.spieler.tot || sl.spieler.ausgeblutet) continue;
-        if (sl.spieler.amBodenLiegt) {
-            alleBoden[static_cast<std::size_t>(anzahlBoden++)] = sl.spieler.ort;
+        if (!sl.occupied || sl.player.dead || sl.player.bledOut) continue;
+        if (sl.player.downed) {
+            allDowned[static_cast<std::size_t>(downedCount++)] = sl.player.pos;
         } else {
-            lage.stehend[static_cast<std::size_t>(lage.anzahlStehend++)] = sl.spieler.ort;
+            info.standing[static_cast<std::size_t>(info.standingCount++)] = sl.player.pos;
         }
     }
-    if (lage.anzahlStehend == 0) return lage;
-    for (int b = 0; b < anzahlBoden; ++b) {
-        const Vec3& bo = alleBoden[static_cast<std::size_t>(b)];
-        if (!lage.stehenderNahAn(bo, DOWNED_STEHEND_NAH)) {
-            lage.isoliertBoden[static_cast<std::size_t>(lage.anzahlIsoliert++)] = bo;
+    if (info.standingCount == 0) return info;
+    for (int b = 0; b < downedCount; ++b) {
+        const Vec3& dp = allDowned[static_cast<std::size_t>(b)];
+        if (!info.standingNear(dp, DOWNED_STANDING_NEAR)) {
+            info.isolatedDowned[static_cast<std::size_t>(info.isolatedCount++)] = dp;
         }
     }
-    return lage;
+    return info;
 }
 
-inline bool laeuftVomBodenWeg(Vec3 gegnerOrt, Vec3 tempo, Vec3 bodenOrt) {
-    const Vec3 v = waagerecht(tempo);
-    const float speed = laenge(v);
+inline bool movingAwayFromDowned(Vec3 enemyPos, Vec3 vel, Vec3 downedPos) {
+    const Vec3 v = horizontal(vel);
+    const float speed = length(v);
     if (speed < 0.45f) return false;
-    const Vec3 weg = waagerecht(gegnerOrt - bodenOrt);
-    const float dist = laenge(weg);
+    const Vec3 away = horizontal(enemyPos - downedPos);
+    const float dist = length(away);
     if (dist < 0.15f) return true;
-    return skalar(v * (1.0f / speed), weg * (1.0f / dist)) > 0.15f;
+    return dot(v * (1.0f / speed), away * (1.0f / dist)) > 0.15f;
 }
 
-inline bool laeuftAufBodenZu(Vec3 gegnerOrt, Vec3 tempo, Vec3 bodenOrt) {
-    const Vec3 v = waagerecht(tempo);
-    const float speed = laenge(v);
+inline bool movingTowardDowned(Vec3 enemyPos, Vec3 vel, Vec3 downedPos) {
+    const Vec3 v = horizontal(vel);
+    const float speed = length(v);
     if (speed < 0.4f) return false;
-    const Vec3 zuBoden = waagerecht(bodenOrt - gegnerOrt);
-    const float dist = laenge(zuBoden);
+    const Vec3 toDowned = horizontal(downedPos - enemyPos);
+    const float dist = length(toDowned);
     if (dist < 0.2f) return false;
-    return skalar(v * (1.0f / speed), zuBoden * (1.0f / dist)) > 0.35f;
+    return dot(v * (1.0f / speed), toDowned * (1.0f / dist)) > 0.35f;
 }
 
-// Sucht deterministisch einen begehbaren Punkt außerhalb des Anti-Camp-Radius aller isolierten Downed-Spieler
-// (bevorzugt in Richtung des stehenden Ziel-Spielers `stehOrt`, für Sniper draußen auf Abstand).
-inline std::optional<Vec3> findeAusweichZielVonBoden(const Navigation& nav, const KoopBodenLage& lage,
-                                                     Vec3 gegnerOrt, Vec3 stehOrt, Vec3 bodenOrt,
-                                                     bool meideGebaeude, float minAbstandStehend,
-                                                     const std::vector<Gebaeude>& gebaeude,
-                                                     const std::vector<Vec3>& eingaenge,
-                                                     Zufall& zufall, std::size_t nummer) {
-    auto imGeb = [&](Vec3 p) {
-        for (const Gebaeude& geb : gebaeude) {
-            if (geb.enthaelt(p)) return true;
+// Deterministically finds a walkable point outside the anti-camp radius of all isolated downed players
+// (preferring the direction of the standing target player `standPos`, and outdoors for snipers).
+inline std::optional<Vec3> findEvadeTargetFromDowned(const Navigation& nav, const CoopDownedInfo& info,
+                                                     Vec3 enemyPos, Vec3 standPos, Vec3 downedPos,
+                                                     bool avoidBuildings, float minDistStanding,
+                                                     const std::vector<Building>& buildings,
+                                                     const std::vector<Vec3>& entrances,
+                                                     Random& rng, std::size_t id) {
+    auto inBldg = [&](Vec3 p) {
+        for (const Building& bldg : buildings) {
+            if (bldg.contains(p)) return true;
         }
         return false;
     };
-    auto imTor = [&](Vec3 p) {
-        for (const Vec3& tor : eingaenge) {
-            if (abstandWaagerecht(p, tor) < 6.0f) return true;
+    auto inGate = [&](Vec3 p) {
+        for (const Vec3& gate : entrances) {
+            if (horizontalDistance(p, gate) < 6.0f) return true;
         }
         return false;
     };
-    auto taugt = [&](Vec3 p) {
-        if (lage.nahAnIsoliertemBoden(p, DOWNED_DECKUNG_MIN) >= 0) return false;
-        if (meideGebaeude && (imGeb(p) || imTor(p))) return false;
+    auto valid = [&](Vec3 p) {
+        if (info.nearIsolatedDowned(p, DOWNED_COVER_MIN) >= 0) return false;
+        if (avoidBuildings && (inBldg(p) || inGate(p))) return false;
         return true;
     };
 
-    // 1. Direkt zum stehenden Mitspieler vorrücken, wenn dieser selbst weit genug vom Downed-Spieler weg ist
-    //    (nicht für Sniper/Grenadier mit Mindestabstand).
-    if (!meideGebaeude && minAbstandStehend <= 0.0f &&
-        lage.nahAnIsoliertemBoden(stehOrt, DOWNED_DECKUNG_MIN) < 0) {
-        if (const auto p = nav.naechsterPunkt(stehOrt, 3.0f, false, meideGebaeude); p && taugt(*p)) {
-            const Vec3 zuSteh = waagerecht(*p - gegnerOrt);
-            const Vec3 zuDown = waagerecht(bodenOrt - gegnerOrt);
-            const float lSteh = laenge(zuSteh);
-            const float lDown = laenge(zuDown);
-            const bool genauDazwischen =
-                lSteh > 2.0f && lDown > 0.3f && lDown < lSteh &&
-                skalar(zuSteh * (1.0f / lSteh), zuDown * (1.0f / lDown)) > 0.80f;
-            if (!genauDazwischen) return *p;
+    // 1. Advance directly toward standing teammate if they are far enough from the downed player
+    //    (not for Snipers/Grenadiers with minimum range).
+    if (!avoidBuildings && minDistStanding <= 0.0f &&
+        info.nearIsolatedDowned(standPos, DOWNED_COVER_MIN) < 0) {
+        if (const auto p = nav.nearestPoint(standPos, 3.0f, false, avoidBuildings); p && valid(*p)) {
+            const Vec3 toStand = horizontal(*p - enemyPos);
+            const Vec3 toDown = horizontal(downedPos - enemyPos);
+            const float lStand = length(toStand);
+            const float lDown = length(toDown);
+            const bool rightBetween =
+                lStand > 2.0f && lDown > 0.3f && lDown < lStand &&
+                dot(toStand * (1.0f / lStand), toDown * (1.0f / lDown)) > 0.80f;
+            if (!rightBetween) return *p;
         }
     }
 
-    // 2. Gezielt Punkte rund um den Downed-Spieler in >= 12,5 m Abstand prüfen (bevorzugt Richtung stehender Spieler).
-    Vec3 basis = waagerecht(stehOrt - bodenOrt);
-    if (laenge(basis) < 0.25f) basis = waagerecht(gegnerOrt - bodenOrt);
-    if (laenge(basis) < 0.25f) {
-        const float w = static_cast<float>(nummer % 8) * (0.25f * PI);
-        basis = {std::sin(w), 0.0f, std::cos(w)};
+    // 2. Check points around the downed player at >= 12.5 m distance (preferring standing player direction).
+    Vec3 base = horizontal(standPos - downedPos);
+    if (length(base) < 0.25f) base = horizontal(enemyPos - downedPos);
+    if (length(base) < 0.25f) {
+        const float a = static_cast<float>(id % 8) * (0.25f * PI);
+        base = {std::sin(a), 0.0f, std::cos(a)};
     } else {
-        basis = normiert(basis);
+        base = normalized(base);
     }
-    const float basisWinkel = std::atan2(basis.x, basis.z);
-    const float seitVorzeichen = (nummer & 1u) == 0u ? 1.0f : -1.0f;
-    const float winkelVersatz[8] = {
+    const float baseAngle = std::atan2(base.x, base.z);
+    const float sideSign = (id & 1u) == 0u ? 1.0f : -1.0f;
+    const float angleOffsets[8] = {
         0.0f,
-        0.55f * seitVorzeichen,
-        -0.55f * seitVorzeichen,
-        1.15f * seitVorzeichen,
-        -1.15f * seitVorzeichen,
-        1.85f * seitVorzeichen,
-        -1.85f * seitVorzeichen,
+        0.55f * sideSign,
+        -0.55f * sideSign,
+        1.15f * sideSign,
+        -1.15f * sideSign,
+        1.85f * sideSign,
+        -1.85f * sideSign,
         PI,
     };
-    const float radien[2] = {DOWNED_AUSWEICH_ZIEL, DOWNED_AUSWEICH_ZIEL + 4.0f};
+    const float radii[2] = {DOWNED_EVADE_TARGET, DOWNED_EVADE_TARGET + 4.0f};
 
-    std::optional<Vec3> bestes;
-    float besterWert = -1.0e9f;
-    for (float r : radien) {
-        for (float dv : winkelVersatz) {
-            const float w = basisWinkel + dv;
-            const Vec3 wunsch{bodenOrt.x + std::sin(w) * r, gegnerOrt.y, bodenOrt.z + std::cos(w) * r};
-            const auto p = nav.naechsterPunkt(wunsch, 3.5f, false, meideGebaeude);
-            if (!p || !taugt(*p)) continue;
-            const float zuSteh = abstandWaagerecht(*p, stehOrt);
-            const float zuGegner = abstandWaagerecht(*p, gegnerOrt);
-            float wert = -0.35f * zuGegner;
-            if (minAbstandStehend > 0.0f) {
-                wert += zuSteh >= minAbstandStehend ? 20.0f : -(minAbstandStehend - zuSteh) * 3.0f;
+    std::optional<Vec3> best;
+    float bestScore = -1.0e9f;
+    for (float r : radii) {
+        for (float da : angleOffsets) {
+            const float a = baseAngle + da;
+            const Vec3 desired{downedPos.x + std::sin(a) * r, enemyPos.y, downedPos.z + std::cos(a) * r};
+            const auto p = nav.nearestPoint(desired, 3.5f, false, avoidBuildings);
+            if (!p || !valid(*p)) continue;
+            const float toStand = horizontalDistance(*p, standPos);
+            const float toEnemy = horizontalDistance(*p, enemyPos);
+            float score = -0.35f * toEnemy;
+            if (minDistStanding > 0.0f) {
+                score += toStand >= minDistStanding ? 20.0f : -(minDistStanding - toStand) * 3.0f;
             } else {
-                wert -= 0.85f * zuSteh;
+                score -= 0.85f * toStand;
             }
-            if (wert > besterWert) {
-                besterWert = wert;
-                bestes = *p;
+            if (score > bestScore) {
+                bestScore = score;
+                best = *p;
             }
         }
-        if (bestes) return bestes;
+        if (best) return best;
     }
 
-    // 3. Fallback: zufällige Punkte auf der Map außerhalb des Anti-Camp-Radius (oder größter Abstand).
-    std::optional<Vec3> notfall;
-    float notfallAbstand = -1.0f;
-    for (int versuch = 0; versuch < 8; ++versuch) {
-        const auto p = nav.zufallsPunktAufKarte(zufall, meideGebaeude);
+    // 3. Fallback: random points on the map outside the anti-camp radius (or greatest distance).
+    std::optional<Vec3> fallback;
+    float fallbackDist = -1.0f;
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        const auto p = nav.randomPointOnMap(rng, avoidBuildings);
         if (!p) break;
-        if (taugt(*p)) return *p;
-        const float d = lage.minAbstandZuIsoliertemBoden(*p);
-        if (d > notfallAbstand) {
-            notfallAbstand = d;
-            notfall = *p;
+        if (valid(*p)) return *p;
+        const float d = info.minDistToIsolatedDowned(*p);
+        if (d > fallbackDist) {
+            fallbackDist = d;
+            fallback = *p;
         }
     }
-    return notfall;
+    return fallback;
 }
 
-} // namespace milly::gegner_intern
+} // namespace milly::enemy_internal

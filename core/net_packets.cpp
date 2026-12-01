@@ -1,4 +1,4 @@
-// Binäre Paket-Serialisierung (Protokoll v16, bitgleich Windows & Linux, Snapshots < 1.350 B MTU).
+// Binary packet serialization (Protocol v16, bit-identical on Windows & Linux, snapshots < 1,350 B MTU).
 #include "core/net.h"
 
 #include "core/net_bytes.h"
@@ -11,562 +11,561 @@ namespace milly {
 
 namespace {
 
-using netzbytes::entpackeNorm4;
-using netzbytes::entpackeNorm8;
-using netzbytes::entpackePhase8;
-using netzbytes::entpackeWinkel16;
-using netzbytes::entpackeZehntel8;
-using netzbytes::entpackeZehntel16;
-using netzbytes::packeNorm4;
-using netzbytes::packeNorm8;
-using netzbytes::packePhase8;
-using netzbytes::packeWinkel16;
-using netzbytes::packeZehntel8;
-using netzbytes::packeZehntel16;
+using net_bytes::packAngle16;
+using net_bytes::packNorm4;
+using net_bytes::packNorm8;
+using net_bytes::packPhase8;
+using net_bytes::packTenths16;
+using net_bytes::packTenths8;
+using net_bytes::unpackAngle16;
+using net_bytes::unpackNorm4;
+using net_bytes::unpackNorm8;
+using net_bytes::unpackPhase8;
+using net_bytes::unpackTenths16;
+using net_bytes::unpackTenths8;
 
-// Schreiber/Leser aus core/net_bytes.h, hier mit der PaketArt als erstem Byte (Grundgerüst 29.11.2026).
-struct Schreiber : netzbytes::Schreiber {
-    explicit Schreiber(PaketArt art) : netzbytes::Schreiber(static_cast<std::uint8_t>(art)) {}
+// Writer/Reader from core/net_bytes.h, here with PacketKind as first byte (Skeleton 29.11.2026).
+struct Writer : net_bytes::Writer {
+    explicit Writer(PacketKind type) : net_bytes::Writer(static_cast<std::uint8_t>(type)) {}
 };
 
-struct Leser : netzbytes::Leser {
-    Leser(const std::uint8_t* daten, std::size_t groesse, PaketArt erwartet)
-        : netzbytes::Leser(daten, groesse, static_cast<std::uint8_t>(erwartet)) {}
+struct Reader : net_bytes::Reader {
+    Reader(const std::uint8_t* data, std::size_t size, PacketKind expected)
+        : net_bytes::Reader(data, size, static_cast<std::uint8_t>(expected)) {}
 };
 
-void schreibeWaffeKurz(Schreiber& w, const WaffenZustand& wz) {
-    w.u8(static_cast<std::uint8_t>(wz.klasse));
-    w.i16(static_cast<std::int16_t>(wz.munition));
-    w.i16(static_cast<std::int16_t>(wz.magazin));
-    w.i16(static_cast<std::int16_t>(wz.reserve));
-    w.i16(static_cast<std::int16_t>(wz.reserveMax));
-    w.b(wz.laedtNach);
-    w.f(wz.nachladeAnteil);
-    w.u8(static_cast<std::uint8_t>(wz.feuermodus));
-    w.u8(static_cast<std::uint8_t>(wz.unterlaufArt));
-    w.b(wz.unterlaufAktiv);
-    w.i16(static_cast<std::int16_t>(wz.unterlaufMunition));
-    w.i16(static_cast<std::int16_t>(wz.unterlaufMagazin));
-    w.i16(static_cast<std::int16_t>(wz.unterlaufReserve));
-    w.i16(static_cast<std::int16_t>(wz.unterlaufReserveMax));
+void writeWeaponShort(Writer& w, const WeaponState& ws) {
+    w.u8(static_cast<std::uint8_t>(ws.weaponClass));
+    w.i16(static_cast<std::int16_t>(ws.ammo));
+    w.i16(static_cast<std::int16_t>(ws.magazine));
+    w.i16(static_cast<std::int16_t>(ws.reserve));
+    w.i16(static_cast<std::int16_t>(ws.reserveMax));
+    w.b(ws.reloading);
+    w.f(ws.reloadRatio);
+    w.u8(static_cast<std::uint8_t>(ws.fireMode));
+    w.u8(static_cast<std::uint8_t>(ws.underbarrelKind));
+    w.b(ws.underbarrelActive);
+    w.i16(static_cast<std::int16_t>(ws.underbarrelAmmo));
+    w.i16(static_cast<std::int16_t>(ws.underbarrelMag));
+    w.i16(static_cast<std::int16_t>(ws.underbarrelReserve));
+    w.i16(static_cast<std::int16_t>(ws.underbarrelReserveMax));
 }
 
-bool leseWaffeKurz(Leser& r, WaffenZustand& wz) {
-    std::uint8_t kl = 0, fm = 0, ua = 0;
-    std::int16_t mun = 0, mag = 0, res = 0, resMax = 0, uMun = 0, uMag = 0, uRes = 0, uResMax = 0;
-    if (!r.u8(kl) || !r.i16(mun) || !r.i16(mag) || !r.i16(res) || !r.i16(resMax) || !r.b(wz.laedtNach) ||
-        !r.f(wz.nachladeAnteil) || !r.u8(fm) || !r.u8(ua) || !r.b(wz.unterlaufAktiv) || !r.i16(uMun) || !r.i16(uMag) ||
+bool readWeaponShort(Reader& r, WeaponState& ws) {
+    std::uint8_t wc = 0, fm = 0, ut = 0;
+    std::int16_t ammo = 0, mag = 0, res = 0, resMax = 0, uAmmo = 0, uMag = 0, uRes = 0, uResMax = 0;
+    if (!r.u8(wc) || !r.i16(ammo) || !r.i16(mag) || !r.i16(res) || !r.i16(resMax) || !r.b(ws.reloading) ||
+        !r.f(ws.reloadRatio) || !r.u8(fm) || !r.u8(ut) || !r.b(ws.underbarrelActive) || !r.i16(uAmmo) || !r.i16(uMag) ||
         !r.i16(uRes) || !r.i16(uResMax)) {
         return false;
     }
-    wz.klasse = kl;
-    wz.munition = mun;
-    wz.magazin = mag;
-    wz.reserve = res;
-    wz.reserveMax = resMax;
-    wz.feuermodus = fm;
-    wz.unterlaufArt = ua;
-    wz.unterlaufMunition = uMun;
-    wz.unterlaufMagazin = uMag;
-    wz.unterlaufReserve = uRes;
-    wz.unterlaufReserveMax = uResMax;
+    ws.weaponClass = wc;
+    ws.ammo = ammo;
+    ws.magazine = mag;
+    ws.reserve = res;
+    ws.reserveMax = resMax;
+    ws.fireMode = fm;
+    ws.underbarrelKind = ut;
+    ws.underbarrelAmmo = uAmmo;
+    ws.underbarrelMag = uMag;
+    ws.underbarrelReserve = uRes;
+    ws.underbarrelReserveMax = uResMax;
     return true;
 }
 
-void schreibeSpielerKompakt(Schreiber& w, const SpielerZustand& s) {
-    w.vec3(s.ort);
-    w.vec3(s.tempo);
-    w.vec3(s.bewegt);
-    w.f(s.augenhoehe);
-    w.f(s.gier);
-    w.f(s.neigung);
-    w.i16(packeWinkel16(s.rueckstossGier));
-    w.i16(packeWinkel16(s.rueckstossNeigung));
-    w.u8(packeNorm8(s.duckAnteil));
-    w.u8(packeNorm8(s.sprintAnteil));
-    w.u8(packeNorm8(s.zielAnteil));
-    const std::uint8_t flags = (s.amBoden ? 1 : 0) | (s.rutscht ? 2 : 0) | (s.klettert ? 4 : 0) | (s.tot ? 8 : 0) |
-                               (s.amBodenLiegt ? 16 : 0) | (s.ausgeblutet ? 32 : 0) | (s.kannAufheben ? 64 : 0) |
-                               (s.messerAusgeruestet ? 128 : 0);
+void writePlayerCompact(Writer& w, const PlayerState& p) {
+    w.vec3(p.pos);
+    w.vec3(p.vel);
+    w.vec3(p.moving);
+    w.f(p.eyeHeight);
+    w.f(p.yaw);
+    w.f(p.pitch);
+    w.i16(packAngle16(p.recoilYaw));
+    w.i16(packAngle16(p.recoilPitch));
+    w.u8(packNorm8(p.crouchRatio));
+    w.u8(packNorm8(p.sprintRatio));
+    w.u8(packNorm8(p.adsRatio));
+    const std::uint8_t flags = (p.onGround ? 1 : 0) | (p.sliding ? 2 : 0) | (p.mantling ? 4 : 0) | (p.dead ? 8 : 0) |
+                               (p.downed ? 16 : 0) | (p.bledOut ? 32 : 0) | (p.canRevive ? 64 : 0) |
+                               (p.knifeEquipped ? 128 : 0);
     w.u8(flags);
-    w.u16(packeZehntel16(s.gesundheit));
-    w.u16(packeZehntel16(s.gesundheitMax));
-    w.u16(packeZehntel16(s.panzerung));
-    w.u16(packeZehntel16(s.panzerungMax));
-    w.i16(static_cast<std::int16_t>(s.ersatzPlatten));
-    w.u8(packeNorm8(s.plattenAnteil));
-    w.i16(static_cast<std::int16_t>(s.splitterGranaten));
-    w.i16(static_cast<std::int16_t>(s.taktischeGranaten));
-    w.u8(static_cast<std::uint8_t>(s.taktischArt));
-    w.u8(static_cast<std::uint8_t>(s.granateInHand));
-    w.f(s.granateKochen);
-    w.u8(packeNorm8(s.wurfAnteil));
-    const std::uint8_t mess8 = packeNorm8(s.messerAnteil);
-    w.u8(mess8);
-    if (mess8 > 0) w.u8(static_cast<std::uint8_t>(s.messerStichArt & 0x03u));
-    w.u8(packeNorm8(s.wechselAnteil));
-    w.u16(packeZehntel16(s.ausblutRest));
-    w.u8(packeNorm8(s.aufhebeFortschritt));
-    w.u8(packeNorm8(s.hebeAufAnteil));
-    w.i8(static_cast<std::int8_t>(s.hebeAufZiel));
-    w.u8(packeZehntel8(s.aufhebSchutzRest));
-    const bool stimAnim = s.stimAnteil > 0.01f;
+    w.u16(packTenths16(p.health));
+    w.u16(packTenths16(p.healthMax));
+    w.u16(packTenths16(p.armor));
+    w.u16(packTenths16(p.armorMax));
+    w.i16(static_cast<std::int16_t>(p.sparePlates));
+    w.u8(packNorm8(p.plateRatio));
+    w.i16(static_cast<std::int16_t>(p.fragGrenades));
+    w.i16(static_cast<std::int16_t>(p.tacticalGrenades));
+    w.u8(static_cast<std::uint8_t>(p.tacticalKind));
+    w.u8(static_cast<std::uint8_t>(p.grenadeInHand));
+    w.f(p.grenadeCook);
+    w.u8(packNorm8(p.throwRatio));
+    const std::uint8_t knife8 = packNorm8(p.knifeRatio);
+    w.u8(knife8);
+    if (knife8 > 0) w.u8(static_cast<std::uint8_t>(p.knifeStabKind & 0x03u));
+    w.u8(packNorm8(p.swapRatio));
+    w.u16(packTenths16(p.bleedoutRemaining));
+    w.u8(packNorm8(p.reviveProgress));
+    w.u8(packNorm8(p.revivingRatio));
+    w.i8(static_cast<std::int8_t>(p.revivingTarget));
+    w.u8(packTenths8(p.reviveShieldRemaining));
+    const bool stimAnim = p.stimRatio > 0.01f;
     const std::uint8_t flags2 =
-        (s.toedlichArt & 0x03u) | (s.hatC4Aktiv ? 16u : 0u) | // v14: Feldart steht in flags3 (3 Bit)
-        (s.kannInteragieren ? 32u : 0u) | (s.hatLeihwaffe ? 64u : 0u) | (stimAnim ? 128u : 0u);
+        (p.lethalKind & 0x03u) | (p.hasC4Active ? 16u : 0u) | // v14: fieldKind is in flags3 (3 bits)
+        (p.canInteract ? 32u : 0u) | (p.hasRentalWeapon ? 64u : 0u) | (stimAnim ? 128u : 0u);
     w.u8(flags2);
-    w.u8(static_cast<std::uint8_t>((s.interaktionArt & 0x07u) | ((s.buffMaske & 0x07u) << 3) |
-                                   (s.moerserZielt ? 64u : 0u) | (s.moerserDachBlockiert ? 128u : 0u)));
-    w.u8(packeNorm8(s.feldLadung));
-    w.u8(packeZehntel8(s.stimRest));
-    w.uvar(static_cast<std::uint32_t>(std::max(s.killstreak, 0))); // v14: Varint (vorher u8, bei 255 gekappt)
-    const bool hatBetaebt = s.betaebtRest > 0.01f;
-    const bool hatEmp = s.empRest > 0.01f;
-    const bool hatVexBuff = s.vexBuffWellen > 0 && s.vexBuffArt != VexBuffArt::Keiner;
+    w.u8(static_cast<std::uint8_t>((p.interactKind & 0x07u) | ((p.buffMask & 0x07u) << 3) |
+                                   (p.mortarAiming ? 64u : 0u) | (p.mortarRoofBlocked ? 128u : 0u)));
+    w.u8(packNorm8(p.fieldCharge));
+    w.u8(packTenths8(p.stimRemaining));
+    w.uvar(static_cast<std::uint32_t>(std::max(p.killstreak, 0))); // v14: varint (was u8, capped at 255)
+    const bool hasStunned = p.stunRemaining > 0.01f;
+    const bool hasEmp = p.empRemaining > 0.01f;
+    const bool hasVexBuff = p.vexBuffWaves > 0 && p.vexBuffKind != VexBuffKind::None;
     const std::uint8_t ksMask =
-        static_cast<std::uint8_t>((s.streakBereitMaske & 0x07u) | (hatBetaebt ? 8u : 0u) | (hatEmp ? 16u : 0u) |
-                                  (s.sentryZielAktiv ? 32u : 0u) | (hatVexBuff ? 64u : 0u));
+        static_cast<std::uint8_t>((p.streakReadyMask & 0x07u) | (hasStunned ? 8u : 0u) | (hasEmp ? 16u : 0u) |
+                                  (p.sentryLockActive ? 32u : 0u) | (hasVexBuff ? 64u : 0u));
     w.u8(ksMask);
-    w.u8(static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(s.buffSchadenRest, 0.0f, 127.5f) * 2.0f), 0l, 255l)));
-    w.u8(static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(s.buffTempoRest, 0.0f, 127.5f) * 2.0f), 0l, 255l)));
-    w.u8(packeZehntel8(s.overdriveRest));
-    if (stimAnim) w.u8(packeNorm8(s.stimAnteil));
-    if (s.hatLeihwaffe) {
-        w.u8(s.leihwaffePlatz);
-        w.u32(s.leihwaffeSaat);
+    w.u8(static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(p.buffDamageRemaining, 0.0f, 127.5f) * 2.0f), 0l, 255l)));
+    w.u8(static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(p.buffSpeedRemaining, 0.0f, 127.5f) * 2.0f), 0l, 255l)));
+    w.u8(packTenths8(p.overdriveRemaining));
+    if (stimAnim) w.u8(packNorm8(p.stimRatio));
+    if (p.hasRentalWeapon) {
+        w.u8(p.rentalWeaponSlot);
+        w.u32(p.rentalWeaponSeed);
     }
-    if (hatBetaebt) {
-        w.u8(static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(s.betaebtRest, 0.0f, 5.1f) * 50.0f), 0l, 255l)));
+    if (hasStunned) {
+        w.u8(static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(p.stunRemaining, 0.0f, 5.1f) * 50.0f), 0l, 255l)));
     }
-    if (hatEmp) {
-        w.u8(static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(s.empRest, 0.0f, 12.75f) * 20.0f), 0l, 255l)));
+    if (hasEmp) {
+        w.u8(static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(p.empRemaining, 0.0f, 12.75f) * 20.0f), 0l, 255l)));
     }
-    if (hatVexBuff) {
-        w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(s.vexBuffArt) & 0x0Fu) |
-                                       ((std::min<int>(s.vexBuffWellen, 15) & 0x0Fu) << 4)));
+    if (hasVexBuff) {
+        w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.vexBuffKind) & 0x0Fu) |
+                                       ((std::min<int>(p.vexBuffWaves, 15) & 0x0Fu) << 4)));
     }
-    // v14 (Grundgerüst 29.11.2026): Feldart (3 Bit) + je Feature-Gruppe ein Block, nur wenn vorhanden.
-    const bool hatFeld = hatFeldNeuSpieler(s.feldNeu);
-    const bool hatLuft = hatKsLuftschlagSpieler(s.ksLuftschlag);
-    const bool hatGesch = hatKsGeschuetzSpieler(s.ksGeschuetz);
-    const bool hatJugg = hatKsJuggernautSpieler(s.ksJuggernaut);
-    w.u8(static_cast<std::uint8_t>((s.feldArt & 0x07u) | (hatFeld ? 8u : 0u) | (hatLuft ? 16u : 0u) |
-                                   (hatGesch ? 32u : 0u) | (hatJugg ? 64u : 0u)));
-    if (hatFeld) schreibeFeldNeuSpieler(w, s.feldNeu);
-    if (hatLuft) schreibeKsLuftschlagSpieler(w, s.ksLuftschlag);
-    if (hatGesch) schreibeKsGeschuetzSpieler(w, s.ksGeschuetz);
-    if (hatJugg) schreibeKsJuggernautSpieler(w, s.ksJuggernaut);
+    // v14 (Skeleton 29.11.2026): fieldKind (3 bits) + one block per feature group, only if active.
+    const bool hasField = hasFieldExtraPlayer(p.fieldExtra);
+    const bool hasAir = hasKsAirstrikePlayer(p.ksAirstrike);
+    const bool hasTur = hasKsTurretPlayer(p.ksTurret);
+    const bool hasJugg = hasKsJuggernautPlayer(p.ksJuggernaut);
+    w.u8(static_cast<std::uint8_t>((p.fieldKind & 0x07u) | (hasField ? 8u : 0u) | (hasAir ? 16u : 0u) |
+                                   (hasTur ? 32u : 0u) | (hasJugg ? 64u : 0u)));
+    if (hasField) writeFieldExtraPlayer(w, p.fieldExtra);
+    if (hasAir) writeKsAirstrikePlayer(w, p.ksAirstrike);
+    if (hasTur) writeKsTurretPlayer(w, p.ksTurret);
+    if (hasJugg) writeKsJuggernautPlayer(w, p.ksJuggernaut);
 }
 
-bool leseSpielerKompakt(Leser& r, SpielerZustand& s) {
-    std::int16_t rueckG16 = 0, rueckN16 = 0;
-    std::uint8_t duck8 = 0, sprint8 = 0, ziel8 = 0, flags = 0, pl8 = 0, tArt = 0, gHand = 0;
-    std::uint8_t wurf8 = 0, mess8 = 0, messStich = 0, wechs8 = 0, aufh8 = 0, hebe8 = 0, schutz10 = 0;
-    std::uint16_t hp10 = 0, hpMax10 = 0, pz10 = 0, pzMax10 = 0, ausblut10 = 0;
-    std::int16_t ersatz = 0, split = 0, takt = 0;
-    std::int8_t ziel = -1;
-    std::uint8_t flags2 = 0, interBuff = 0, feld8 = 0, stim10 = 0, ksMask = 0, bSch = 0, bTmp = 0, od10 = 0;
+bool readPlayerCompact(Reader& r, PlayerState& p) {
+    std::int16_t recY16 = 0, recP16 = 0;
+    std::uint8_t crouch8 = 0, sprint8 = 0, aim8 = 0, flags = 0, pl8 = 0, tType = 0, gHand = 0;
+    std::uint8_t throw8 = 0, knife8 = 0, knifeStab = 0, switch8 = 0, revProg8 = 0, revFrac8 = 0, prot10 = 0;
+    std::uint16_t hp10 = 0, hpMax10 = 0, ar10 = 0, arMax10 = 0, bleed10 = 0;
+    std::int16_t spare = 0, frag = 0, tact = 0;
+    std::int8_t revTarget = -1;
+    std::uint8_t flags2 = 0, interBuff = 0, field8 = 0, stim10 = 0, ksMask = 0, bDmg = 0, bSpd = 0, od10 = 0;
     std::uint32_t ks = 0;
-    if (!r.vec3(s.ort) || !r.vec3(s.tempo) || !r.vec3(s.bewegt) || !r.f(s.augenhoehe) || !r.f(s.gier) || !r.f(s.neigung) ||
-        !r.i16(rueckG16) || !r.i16(rueckN16) || !r.u8(duck8) || !r.u8(sprint8) || !r.u8(ziel8) || !r.u8(flags) ||
-        !r.u16(hp10) || !r.u16(hpMax10) || !r.u16(pz10) || !r.u16(pzMax10) || !r.i16(ersatz) || !r.u8(pl8) ||
-        !r.i16(split) || !r.i16(takt) || !r.u8(tArt) || !r.u8(gHand) || !r.f(s.granateKochen) || !r.u8(wurf8) ||
-        !r.u8(mess8)) {
+    if (!r.vec3(p.pos) || !r.vec3(p.vel) || !r.vec3(p.moving) || !r.f(p.eyeHeight) || !r.f(p.yaw) || !r.f(p.pitch) ||
+        !r.i16(recY16) || !r.i16(recP16) || !r.u8(crouch8) || !r.u8(sprint8) || !r.u8(aim8) || !r.u8(flags) ||
+        !r.u16(hp10) || !r.u16(hpMax10) || !r.u16(ar10) || !r.u16(arMax10) || !r.i16(spare) || !r.u8(pl8) ||
+        !r.i16(frag) || !r.i16(tact) || !r.u8(tType) || !r.u8(gHand) || !r.f(p.grenadeCook) || !r.u8(throw8) ||
+        !r.u8(knife8)) {
         return false;
     }
-    if (mess8 > 0 && !r.u8(messStich)) return false;
-    if (!r.u8(wechs8) || !r.u16(ausblut10) || !r.u8(aufh8) || !r.u8(hebe8) || !r.i8(ziel) || !r.u8(schutz10) ||
-        !r.u8(flags2) || !r.u8(interBuff) || !r.u8(feld8) || !r.u8(stim10) || !r.uvar(ks) || !r.u8(ksMask) ||
-        !r.u8(bSch) || !r.u8(bTmp) || !r.u8(od10)) {
+    if (knife8 > 0 && !r.u8(knifeStab)) return false;
+    if (!r.u8(switch8) || !r.u16(bleed10) || !r.u8(revProg8) || !r.u8(revFrac8) || !r.i8(revTarget) || !r.u8(prot10) ||
+        !r.u8(flags2) || !r.u8(interBuff) || !r.u8(field8) || !r.u8(stim10) || !r.uvar(ks) || !r.u8(ksMask) ||
+        !r.u8(bDmg) || !r.u8(bSpd) || !r.u8(od10)) {
         return false;
     }
-    s.stimAnteil = 0.0f;
+    p.stimRatio = 0.0f;
     if ((flags2 & 128u) != 0) {
         std::uint8_t sa8 = 0;
         if (!r.u8(sa8)) return false;
-        s.stimAnteil = entpackeNorm8(sa8);
+        p.stimRatio = unpackNorm8(sa8);
     }
-    s.hatLeihwaffe = (flags2 & 64u) != 0;
-    s.leihwaffePlatz = 255;
-    s.leihwaffeSaat = 0;
-    if (s.hatLeihwaffe) {
-        if (!r.u8(s.leihwaffePlatz) || !r.u32(s.leihwaffeSaat)) return false;
+    p.hasRentalWeapon = (flags2 & 64u) != 0;
+    p.rentalWeaponSlot = 255;
+    p.rentalWeaponSeed = 0;
+    if (p.hasRentalWeapon) {
+        if (!r.u8(p.rentalWeaponSlot) || !r.u32(p.rentalWeaponSeed)) return false;
     }
-    s.betaebtRest = 0.0f;
-    s.empRest = 0.0f;
-    s.vexBuffArt = VexBuffArt::Keiner;
-    s.vexBuffWellen = 0;
+    p.stunRemaining = 0.0f;
+    p.empRemaining = 0.0f;
+    p.vexBuffKind = VexBuffKind::None;
+    p.vexBuffWaves = 0;
     if ((ksMask & 8u) != 0u) {
         std::uint8_t b50 = 0;
         if (!r.u8(b50)) return false;
-        s.betaebtRest = static_cast<float>(b50) * 0.02f;
+        p.stunRemaining = static_cast<float>(b50) * 0.02f;
     }
     if ((ksMask & 16u) != 0u) {
         std::uint8_t e20 = 0;
         if (!r.u8(e20)) return false;
-        s.empRest = static_cast<float>(e20) * 0.05f;
+        p.empRemaining = static_cast<float>(e20) * 0.05f;
     }
     if ((ksMask & 64u) != 0u) {
         std::uint8_t vb = 0;
         if (!r.u8(vb)) return false;
-        s.vexBuffArt = static_cast<VexBuffArt>(vb & 0x0Fu);
-        s.vexBuffWellen = static_cast<std::uint8_t>((vb >> 4) & 0x0Fu);
+        p.vexBuffKind = static_cast<VexBuffKind>(vb & 0x0Fu);
+        p.vexBuffWaves = static_cast<std::uint8_t>((vb >> 4) & 0x0Fu);
     }
-    // v14 (Grundgerüst 29.11.2026): Feldart + Blöcke der Feature-Gruppen.
+    // v14 (Skeleton 29.11.2026): fieldKind + feature group blocks.
     std::uint8_t flags3 = 0;
     if (!r.u8(flags3)) return false;
-    s.feldArt = flags3 & 0x07u;
-    s.feldNeu = FeldNeuSpieler{};
-    s.ksLuftschlag = KsLuftschlagSpieler{};
-    s.ksGeschuetz = KsGeschuetzSpieler{};
-    s.ksJuggernaut = KsJuggernautSpieler{};
-    if ((flags3 & 8u) != 0u && !leseFeldNeuSpieler(r, s.feldNeu)) return false;
-    if ((flags3 & 16u) != 0u && !leseKsLuftschlagSpieler(r, s.ksLuftschlag)) return false;
-    if ((flags3 & 32u) != 0u && !leseKsGeschuetzSpieler(r, s.ksGeschuetz)) return false;
-    if ((flags3 & 64u) != 0u && !leseKsJuggernautSpieler(r, s.ksJuggernaut)) return false;
-    s.rueckstossGier = entpackeWinkel16(rueckG16);
-    s.rueckstossNeigung = entpackeWinkel16(rueckN16);
-    s.duckAnteil = entpackeNorm8(duck8);
-    s.sprintAnteil = entpackeNorm8(sprint8);
-    s.zielAnteil = entpackeNorm8(ziel8);
-    s.gesundheit = entpackeZehntel16(hp10);
-    s.gesundheitMax = entpackeZehntel16(hpMax10);
-    s.panzerung = entpackeZehntel16(pz10);
-    s.panzerungMax = entpackeZehntel16(pzMax10);
-    s.plattenAnteil = entpackeNorm8(pl8);
-    s.wurfAnteil = entpackeNorm8(wurf8);
-    s.messerAnteil = entpackeNorm8(mess8);
-    s.messerStichArt = mess8 > 0 ? static_cast<std::uint8_t>(messStich & 0x03u) : 0u;
-    s.wechselAnteil = entpackeNorm8(wechs8);
-    s.ausblutRest = entpackeZehntel16(ausblut10);
-    s.aufhebeFortschritt = entpackeNorm8(aufh8);
-    s.hebeAufAnteil = entpackeNorm8(hebe8);
-    s.aufhebSchutzRest = entpackeZehntel8(schutz10);
-    s.amBoden = (flags & 1) != 0;
-    s.rutscht = (flags & 2) != 0;
-    s.klettert = (flags & 4) != 0;
-    s.tot = (flags & 8) != 0;
-    s.amBodenLiegt = (flags & 16) != 0;
-    s.ausgeblutet = (flags & 32) != 0;
-    s.kannAufheben = (flags & 64) != 0;
-    s.messerAusgeruestet = (flags & 128) != 0;
-    s.ersatzPlatten = ersatz;
-    s.splitterGranaten = split;
-    s.taktischeGranaten = takt;
-    s.taktischArt = tArt;
-    s.granateInHand = gHand;
-    s.hebeAufZiel = ziel;
-    s.toedlichArt = flags2 & 0x03u;
-    s.hatC4Aktiv = (flags2 & 16u) != 0;
-    s.kannInteragieren = (flags2 & 32u) != 0;
-    s.interaktionArt = interBuff & 0x07u;
-    s.buffMaske = (interBuff >> 3) & 0x07u;
-    s.moerserZielt = (interBuff & 64u) != 0u;
-    s.moerserDachBlockiert = (interBuff & 128u) != 0u;
-    s.feldLadung = entpackeNorm8(feld8);
-    s.stimRest = entpackeZehntel8(stim10);
-    s.killstreak = static_cast<int>(std::min<std::uint32_t>(ks, 1000000u));
-    s.streakBereitMaske = ksMask & 0x07u;
-    s.sentryZielAktiv = (ksMask & 32u) != 0u;
-    s.buffSchadenRest = static_cast<float>(bSch) * 0.5f;
-    s.buffTempoRest = static_cast<float>(bTmp) * 0.5f;
-    s.overdriveRest = entpackeZehntel8(od10);
+    p.fieldKind = flags3 & 0x07u;
+    p.fieldExtra = FieldExtraPlayer{};
+    p.ksAirstrike = KsAirstrikePlayer{};
+    p.ksTurret = KsTurretPlayer{};
+    p.ksJuggernaut = KsJuggernautPlayer{};
+    if ((flags3 & 8u) != 0u && !readFieldExtraPlayer(r, p.fieldExtra)) return false;
+    if ((flags3 & 16u) != 0u && !readKsAirstrikePlayer(r, p.ksAirstrike)) return false;
+    if ((flags3 & 32u) != 0u && !readKsTurretPlayer(r, p.ksTurret)) return false;
+    if ((flags3 & 64u) != 0u && !readKsJuggernautPlayer(r, p.ksJuggernaut)) return false;
+    p.recoilYaw = unpackAngle16(recY16);
+    p.recoilPitch = unpackAngle16(recP16);
+    p.crouchRatio = unpackNorm8(crouch8);
+    p.sprintRatio = unpackNorm8(sprint8);
+    p.adsRatio = unpackNorm8(aim8);
+    p.health = unpackTenths16(hp10);
+    p.healthMax = unpackTenths16(hpMax10);
+    p.armor = unpackTenths16(ar10);
+    p.armorMax = unpackTenths16(arMax10);
+    p.plateRatio = unpackNorm8(pl8);
+    p.throwRatio = unpackNorm8(throw8);
+    p.knifeRatio = unpackNorm8(knife8);
+    p.knifeStabKind = knife8 > 0 ? static_cast<std::uint8_t>(knifeStab & 0x03u) : 0u;
+    p.swapRatio = unpackNorm8(switch8);
+    p.bleedoutRemaining = unpackTenths16(bleed10);
+    p.reviveProgress = unpackNorm8(revProg8);
+    p.revivingRatio = unpackNorm8(revFrac8);
+    p.reviveShieldRemaining = unpackTenths8(prot10);
+    p.onGround = (flags & 1) != 0;
+    p.sliding = (flags & 2) != 0;
+    p.mantling = (flags & 4) != 0;
+    p.dead = (flags & 8) != 0;
+    p.downed = (flags & 16) != 0;
+    p.bledOut = (flags & 32) != 0;
+    p.canRevive = (flags & 64) != 0;
+    p.knifeEquipped = (flags & 128) != 0;
+    p.sparePlates = spare;
+    p.fragGrenades = frag;
+    p.tacticalGrenades = tact;
+    p.tacticalKind = tType;
+    p.grenadeInHand = gHand;
+    p.revivingTarget = revTarget;
+    p.lethalKind = flags2 & 0x03u;
+    p.hasC4Active = (flags2 & 16u) != 0;
+    p.canInteract = (flags2 & 32u) != 0;
+    p.interactKind = interBuff & 0x07u;
+    p.buffMask = (interBuff >> 3) & 0x07u;
+    p.mortarAiming = (interBuff & 64u) != 0u;
+    p.mortarRoofBlocked = (interBuff & 128u) != 0u;
+    p.fieldCharge = unpackNorm8(field8);
+    p.stimRemaining = unpackTenths8(stim10);
+    p.killstreak = static_cast<int>(std::min<std::uint32_t>(ks, 1000000u));
+    p.streakReadyMask = ksMask & 0x07u;
+    p.sentryLockActive = (ksMask & 32u) != 0u;
+    p.buffDamageRemaining = static_cast<float>(bDmg) * 0.5f;
+    p.buffSpeedRemaining = static_cast<float>(bSpd) * 0.5f;
+    p.overdriveRemaining = unpackTenths8(od10);
     return true;
 }
-
 
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Serialisierung
+// Serialization
 // ---------------------------------------------------------------------------
 
 namespace {
 
-// v15: die 7 Bytes des Aussehens (Level, Skin, Kopf, Gesicht, Rücken, Bild, Banner).
-void schreibeAussehen(Schreiber& w, const AussehenNetz& a) {
+// v15: the 7 bytes of appearance (level, skin, head, face, back, avatar, banner).
+void writeAppearance(Writer& w, const NetAppearance& a) {
     w.u8(a.level);
     w.u8(a.skin);
-    w.u8(a.kopf);
-    w.u8(a.gesicht);
-    w.u8(a.ruecken);
-    w.u8(a.bild);
+    w.u8(a.head);
+    w.u8(a.face);
+    w.u8(a.back);
+    w.u8(a.picture);
     w.u8(a.banner);
 }
 
-bool liesAussehen(Leser& r, AussehenNetz& a) {
-    return r.u8(a.level) && r.u8(a.skin) && r.u8(a.kopf) && r.u8(a.gesicht) && r.u8(a.ruecken) && r.u8(a.bild) &&
+bool readAppearance(Reader& r, NetAppearance& a) {
+    return r.u8(a.level) && r.u8(a.skin) && r.u8(a.head) && r.u8(a.face) && r.u8(a.back) && r.u8(a.picture) &&
            r.u8(a.banner);
 }
 
 } // namespace
 
-std::vector<std::uint8_t> packeHallo(const PaketHallo& p) {
-    Schreiber w(PaketArt::Hallo);
+std::vector<std::uint8_t> packHello(const PacketHello& p) {
+    Writer w(PacketKind::Hello);
     w.u32(p.version);
     w.text(p.name, 32);
     w.text(p.loadoutText, 1024);
     w.text(p.ticket, 128);
-    if (p.hatAussehen) schreibeAussehen(w, p.aussehen); // v15, am Ende: ältere Clients schicken den Block nicht
+    if (p.hasAppearance) writeAppearance(w, p.appearance); // v15, at end: older clients don't send the block
     return w.buf;
 }
 
-bool entpackeHallo(const std::uint8_t* daten, std::size_t groesse, PaketHallo& p) {
-    Leser r(daten, groesse, PaketArt::Hallo);
+bool unpackHello(const std::uint8_t* data, std::size_t size, PacketHello& p) {
+    Reader r(data, size, PacketKind::Hello);
     p.ticket.clear();
-    p.hatAussehen = false;
-    p.aussehen = AussehenNetz{};
+    p.hasAppearance = false;
+    p.appearance = NetAppearance{};
     if (!r.u32(p.version) || !r.text(p.name, 32) || !r.text(p.loadoutText, 1024)) return false;
-    if (r.pos < r.ende && !r.text(p.ticket, 128)) return false;
-    if (r.pos < r.ende) {
-        if (!liesAussehen(r, p.aussehen)) return false;
-        p.hatAussehen = true;
+    if (r.pos < r.end && !r.text(p.ticket, 128)) return false;
+    if (r.pos < r.end) {
+        if (!readAppearance(r, p.appearance)) return false;
+        p.hasAppearance = true;
     }
     return true;
 }
 
-std::vector<std::uint8_t> packeAussehenUpdate(const AussehenNetz& aussehen) {
-    Schreiber w(PaketArt::AussehenUpdate);
-    schreibeAussehen(w, aussehen);
+std::vector<std::uint8_t> packAppearanceUpdate(const NetAppearance& appearance) {
+    Writer w(PacketKind::AppearanceUpdate);
+    writeAppearance(w, appearance);
     return w.buf;
 }
 
-bool entpackeAussehenUpdate(const std::uint8_t* daten, std::size_t groesse, AussehenNetz& aussehen) {
-    Leser r(daten, groesse, PaketArt::AussehenUpdate);
-    return liesAussehen(r, aussehen);
+bool unpackAppearanceUpdate(const std::uint8_t* data, std::size_t size, NetAppearance& appearance) {
+    Reader r(data, size, PacketKind::AppearanceUpdate);
+    return readAppearance(r, appearance);
 }
 
-std::vector<std::uint8_t> packeLoadoutUpdate(const std::string& loadoutText) {
-    Schreiber w(PaketArt::LoadoutUpdate);
+std::vector<std::uint8_t> packLoadoutUpdate(const std::string& loadoutText) {
+    Writer w(PacketKind::LoadoutUpdate);
     w.text(loadoutText, 1024);
     return w.buf;
 }
 
-bool entpackeLoadoutUpdate(const std::uint8_t* daten, std::size_t groesse, std::string& loadoutText) {
-    Leser r(daten, groesse, PaketArt::LoadoutUpdate);
+bool unpackLoadoutUpdate(const std::uint8_t* data, std::size_t size, std::string& loadoutText) {
+    Reader r(data, size, PacketKind::LoadoutUpdate);
     return r.text(loadoutText, 1024);
 }
 
-std::vector<std::uint8_t> packeLobbyAktion(const PaketLobbyAktion& p) {
-    Schreiber w(PaketArt::LobbyAktion);
-    w.b(p.bereit);
-    w.b(p.starten);
-    w.b(p.zurueckZurLobby);
-    w.b(p.pauseSetzen);
-    w.b(p.pausiert);
-    w.b(p.rundeBeenden);
-    w.b(p.hardcoreSetzen);
+std::vector<std::uint8_t> packLobbyAction(const PacketLobbyAction& p) {
+    Writer w(PacketKind::LobbyAction);
+    w.b(p.ready);
+    w.b(p.start);
+    w.b(p.backToLobby);
+    w.b(p.setPaused);
+    w.b(p.paused);
+    w.b(p.endRound);
+    w.b(p.setHardcore);
     w.b(p.hardcore);
     return w.buf;
 }
 
-bool entpackeLobbyAktion(const std::uint8_t* daten, std::size_t groesse, PaketLobbyAktion& p) {
-    Leser r(daten, groesse, PaketArt::LobbyAktion);
-    p.pauseSetzen = false;
-    p.pausiert = false;
-    p.rundeBeenden = false;
-    p.hardcoreSetzen = false;
+bool unpackLobbyAction(const std::uint8_t* data, std::size_t size, PacketLobbyAction& p) {
+    Reader r(data, size, PacketKind::LobbyAction);
+    p.setPaused = false;
+    p.paused = false;
+    p.endRound = false;
+    p.setHardcore = false;
     p.hardcore = false;
-    if (!r.b(p.bereit) || !r.b(p.starten) || !r.b(p.zurueckZurLobby)) return false;
-    if (r.pos < r.ende) {
-        if (!r.b(p.pauseSetzen) || !r.b(p.pausiert) || !r.b(p.rundeBeenden)) return false;
+    if (!r.b(p.ready) || !r.b(p.start) || !r.b(p.backToLobby)) return false;
+    if (r.pos < r.end) {
+        if (!r.b(p.setPaused) || !r.b(p.paused) || !r.b(p.endRound)) return false;
     }
-    if (r.pos < r.ende) {
-        if (!r.b(p.hardcoreSetzen) || !r.b(p.hardcore)) return false;
+    if (r.pos < r.end) {
+        if (!r.b(p.setHardcore) || !r.b(p.hardcore)) return false;
     }
     return true;
 }
 
-std::vector<std::uint8_t> packeClientEingabe(const PaketClientEingabe& p) {
-    Schreiber w(PaketArt::ClientEingabe);
-    const std::uint8_t anzVerlauf = static_cast<std::uint8_t>(std::min<std::size_t>(p.verlauf.size(), 3));
-    w.u8(anzVerlauf);
+std::vector<std::uint8_t> packClientInput(const PacketClientInput& p) {
+    Writer w(PacketKind::ClientInput);
+    const std::uint8_t nHist = static_cast<std::uint8_t>(std::min<std::size_t>(p.history.size(), 3));
+    w.u8(nHist);
     w.u32(p.seq);
-    w.u32(p.zielTakt);
-    w.u8(p.zielTaktFrac);
-    w.u32(p.eingabe.tasten);
-    w.f(p.eingabe.gier);
-    w.f(p.eingabe.neigung);
-    for (std::size_t i = 0; i < anzVerlauf; ++i) {
-        const ClientEingabeEintrag& e = p.verlauf[i];
+    w.u32(p.targetTick);
+    w.u8(p.targetTickFrac);
+    w.u32(p.input.buttons);
+    w.f(p.input.yaw);
+    w.f(p.input.pitch);
+    for (std::size_t i = 0; i < nHist; ++i) {
+        const ClientInputEntry& e = p.history[i];
         w.u32(e.seq);
-        w.u32(e.zielTakt);
-        w.u8(e.zielTaktFrac);
-        w.u32(e.eingabe.tasten);
-        w.f(e.eingabe.gier);
-        w.f(e.eingabe.neigung);
+        w.u32(e.targetTick);
+        w.u8(e.targetTickFrac);
+        w.u32(e.input.buttons);
+        w.f(e.input.yaw);
+        w.f(e.input.pitch);
     }
-    if (p.zuschauerPlatz >= 0) w.i8(p.zuschauerPlatz);
+    if (p.spectatorSlot >= 0) w.i8(p.spectatorSlot);
     return w.buf;
 }
 
-bool entpackeClientEingabe(const std::uint8_t* daten, std::size_t groesse, PaketClientEingabe& p) {
-    Leser r(daten, groesse, PaketArt::ClientEingabe);
-    p.zuschauerPlatz = -1;
-    std::uint8_t anzVerlauf = 0;
-    if (!r.u8(anzVerlauf) || anzVerlauf > 3) return false;
-    if (!r.u32(p.seq) || !r.u32(p.zielTakt) || !r.u8(p.zielTaktFrac) || !r.u32(p.eingabe.tasten) ||
-        !r.f(p.eingabe.gier) || !r.f(p.eingabe.neigung)) {
+bool unpackClientInput(const std::uint8_t* data, std::size_t size, PacketClientInput& p) {
+    Reader r(data, size, PacketKind::ClientInput);
+    p.spectatorSlot = -1;
+    std::uint8_t nHist = 0;
+    if (!r.u8(nHist) || nHist > 3) return false;
+    if (!r.u32(p.seq) || !r.u32(p.targetTick) || !r.u8(p.targetTickFrac) || !r.u32(p.input.buttons) ||
+        !r.f(p.input.yaw) || !r.f(p.input.pitch)) {
         return false;
     }
-    p.verlauf.resize(anzVerlauf);
-    for (std::size_t i = 0; i < anzVerlauf; ++i) {
-        ClientEingabeEintrag& e = p.verlauf[i];
-        if (!r.u32(e.seq) || !r.u32(e.zielTakt) || !r.u8(e.zielTaktFrac) || !r.u32(e.eingabe.tasten) ||
-            !r.f(e.eingabe.gier) || !r.f(e.eingabe.neigung)) {
+    p.history.resize(nHist);
+    for (std::size_t i = 0; i < nHist; ++i) {
+        ClientInputEntry& e = p.history[i];
+        if (!r.u32(e.seq) || !r.u32(e.targetTick) || !r.u8(e.targetTickFrac) || !r.u32(e.input.buttons) ||
+            !r.f(e.input.yaw) || !r.f(e.input.pitch)) {
             return false;
         }
     }
-    if (r.pos < r.ende && !r.i8(p.zuschauerPlatz)) return false;
+    if (r.pos < r.end && !r.i8(p.spectatorSlot)) return false;
     return true;
 }
 
-std::vector<std::uint8_t> packeWillkommen(const PaketWillkommen& p) {
-    Schreiber w(PaketArt::Willkommen);
-    w.b(p.angenommen);
-    w.i8(p.eigenerPlatz);
-    w.b(p.allesFrei);
-    w.text(p.grund, 256);
-    w.b(p.istSolo);
-    w.b(p.mitKonto);
-    w.b(p.raumPrivat);
-    w.text(p.raumCode, 16);
+std::vector<std::uint8_t> packWelcome(const PacketWelcome& p) {
+    Writer w(PacketKind::Welcome);
+    w.b(p.accepted);
+    w.i8(p.ownSlot);
+    w.b(p.openMode);
+    w.text(p.reason, 256);
+    w.b(p.isSolo);
+    w.b(p.withAccount);
+    w.b(p.roomPrivate);
+    w.text(p.roomCode, 16);
     return w.buf;
 }
 
-bool entpackeWillkommen(const std::uint8_t* daten, std::size_t groesse, PaketWillkommen& p) {
-    Leser r(daten, groesse, PaketArt::Willkommen);
-    p.istSolo = false;
-    p.mitKonto = false;
-    p.raumPrivat = false;
-    p.raumCode.clear();
-    if (!r.b(p.angenommen) || !r.i8(p.eigenerPlatz) || !r.b(p.allesFrei) || !r.text(p.grund, 256)) return false;
-    if (r.pos < r.ende) {
-        if (!r.b(p.istSolo) || !r.b(p.mitKonto) || !r.b(p.raumPrivat) || !r.text(p.raumCode, 16)) return false;
+bool unpackWelcome(const std::uint8_t* data, std::size_t size, PacketWelcome& p) {
+    Reader r(data, size, PacketKind::Welcome);
+    p.isSolo = false;
+    p.withAccount = false;
+    p.roomPrivate = false;
+    p.roomCode.clear();
+    if (!r.b(p.accepted) || !r.i8(p.ownSlot) || !r.b(p.openMode) || !r.text(p.reason, 256)) return false;
+    if (r.pos < r.end) {
+        if (!r.b(p.isSolo) || !r.b(p.withAccount) || !r.b(p.roomPrivate) || !r.text(p.roomCode, 16)) return false;
     }
     return true;
 }
 
-std::vector<std::uint8_t> packeLobbyZustand(const PaketLobbyZustand& p) {
-    Schreiber w(PaketArt::LobbyZustand);
-    w.b(p.imSpiel);
-    w.b(p.allesFrei);
-    for (int i = 0; i < MAX_KOOP_SPIELER; ++i) {
-        const LobbySpielerInfo& s = p.spieler[static_cast<std::size_t>(i)];
-        w.b(s.belegt);
-        if (!s.belegt) continue;
+std::vector<std::uint8_t> packLobbyState(const PacketLobbyState& p) {
+    Writer w(PacketKind::LobbyState);
+    w.b(p.inGame);
+    w.b(p.openMode);
+    for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+        const LobbyPlayerInfo& s = p.players[static_cast<std::size_t>(i)];
+        w.b(s.occupied);
+        if (!s.occupied) continue;
         w.text(s.name, 32);
-        w.u8(s.primaerWaffe);
-        w.b(s.bereit);
+        w.u8(s.primaryWeapon);
+        w.b(s.ready);
         w.u16(s.pingMs);
         w.text(s.loadoutText, 512);
-        schreibeAussehen(w, s.aussehen); // v15 (an der Stelle des früher reservierten Bytes)
+        writeAppearance(w, s.appearance); // v15 (in place of previously reserved byte)
     }
-    w.b(p.raumPrivat);
-    w.text(p.raumCode, 16);
+    w.b(p.roomPrivate);
+    w.text(p.roomCode, 16);
     w.b(p.hardcore);
     return w.buf;
 }
 
-bool entpackeLobbyZustand(const std::uint8_t* daten, std::size_t groesse, PaketLobbyZustand& p) {
-    Leser r(daten, groesse, PaketArt::LobbyZustand);
-    p.raumPrivat = false;
-    p.raumCode.clear();
+bool unpackLobbyState(const std::uint8_t* data, std::size_t size, PacketLobbyState& p) {
+    Reader r(data, size, PacketKind::LobbyState);
+    p.roomPrivate = false;
+    p.roomCode.clear();
     p.hardcore = false;
-    if (!r.b(p.imSpiel) || !r.b(p.allesFrei)) return false;
-    for (int i = 0; i < MAX_KOOP_SPIELER; ++i) {
-        LobbySpielerInfo& s = p.spieler[static_cast<std::size_t>(i)];
-        s = LobbySpielerInfo{};
-        if (!r.b(s.belegt)) return false;
-        if (!s.belegt) continue;
-        if (!r.text(s.name, 32) || !r.u8(s.primaerWaffe) || !r.b(s.bereit) || !r.u16(s.pingMs) ||
-            !r.text(s.loadoutText, 512) || !liesAussehen(r, s.aussehen)) {
+    if (!r.b(p.inGame) || !r.b(p.openMode)) return false;
+    for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+        LobbyPlayerInfo& s = p.players[static_cast<std::size_t>(i)];
+        s = LobbyPlayerInfo{};
+        if (!r.b(s.occupied)) return false;
+        if (!s.occupied) continue;
+        if (!r.text(s.name, 32) || !r.u8(s.primaryWeapon) || !r.b(s.ready) || !r.u16(s.pingMs) ||
+            !r.text(s.loadoutText, 512) || !readAppearance(r, s.appearance)) {
             return false;
         }
     }
-    if (r.pos < r.ende) {
-        if (!r.b(p.raumPrivat) || !r.text(p.raumCode, 16)) return false;
+    if (r.pos < r.end) {
+        if (!r.b(p.roomPrivate) || !r.text(p.roomCode, 16)) return false;
     }
-    if (r.pos < r.ende) {
+    if (r.pos < r.end) {
         if (!r.b(p.hardcore)) return false;
     }
     return true;
 }
 
-std::vector<std::uint8_t> packeStatusAnfrage() {
-    Schreiber w(PaketArt::StatusAnfrage);
+std::vector<std::uint8_t> packStatusRequest() {
+    Writer w(PacketKind::StatusRequest);
     return w.buf;
 }
 
-bool entpackeStatusAnfrage(const std::uint8_t* daten, std::size_t groesse) {
-    Leser r(daten, groesse, PaketArt::StatusAnfrage);
+bool unpackStatusRequest(const std::uint8_t* data, std::size_t size) {
+    Reader r(data, size, PacketKind::StatusRequest);
     return r.ok;
 }
 
-std::vector<std::uint8_t> packeStatusAntwort(const PaketStatusAntwort& p) {
-    Schreiber w(PaketArt::StatusAntwort);
+std::vector<std::uint8_t> packStatusResponse(const PacketStatusResponse& p) {
+    Writer w(PacketKind::StatusResponse);
     w.u32(p.version);
-    w.u8(p.spieler);
-    w.u8(p.maxSpieler);
-    w.b(p.imSpiel);
-    w.b(p.allesFrei);
-    w.u16(p.welle);
-    w.b(p.kontoPflicht);
-    w.u8(p.aktiveRaeume);
+    w.u8(p.players);
+    w.u8(p.maxPlayers);
+    w.b(p.inGame);
+    w.b(p.openMode);
+    w.u16(p.wave);
+    w.b(p.accountRequired);
+    w.u8(p.activeRooms);
     return w.buf;
 }
 
-bool entpackeStatusAntwort(const std::uint8_t* daten, std::size_t groesse, PaketStatusAntwort& p) {
-    Leser r(daten, groesse, PaketArt::StatusAntwort);
-    p.kontoPflicht = false;
-    p.aktiveRaeume = 0;
-    if (!r.u32(p.version) || !r.u8(p.spieler) || !r.u8(p.maxSpieler) || !r.b(p.imSpiel) || !r.b(p.allesFrei) || !r.u16(p.welle)) {
+bool unpackStatusResponse(const std::uint8_t* data, std::size_t size, PacketStatusResponse& p) {
+    Reader r(data, size, PacketKind::StatusResponse);
+    p.accountRequired = false;
+    p.activeRooms = 0;
+    if (!r.u32(p.version) || !r.u8(p.players) || !r.u8(p.maxPlayers) || !r.b(p.inGame) || !r.b(p.openMode) || !r.u16(p.wave)) {
         return false;
     }
-    if (r.pos < r.ende) {
-        if (!r.b(p.kontoPflicht) || !r.u8(p.aktiveRaeume)) return false;
+    if (r.pos < r.end) {
+        if (!r.b(p.accountRequired) || !r.u8(p.activeRooms)) return false;
     }
     return true;
 }
 
-std::vector<std::uint8_t> packeRundeStart(const PaketRundeStart& p) {
-    Schreiber w(PaketArt::RundeStart);
-    w.u64(p.saat);
-    w.b(p.allesFrei);
-    w.i8(p.eigenerPlatz);
-    w.b(p.istSolo);
+std::vector<std::uint8_t> packRoundStart(const PacketRoundStart& p) {
+    Writer w(PacketKind::RoundStart);
+    w.u64(p.seed);
+    w.b(p.openMode);
+    w.i8(p.ownSlot);
+    w.b(p.isSolo);
     w.b(p.hardcore);
     return w.buf;
 }
 
-bool entpackeRundeStart(const std::uint8_t* daten, std::size_t groesse, PaketRundeStart& p) {
-    Leser r(daten, groesse, PaketArt::RundeStart);
-    p.istSolo = false;
+bool unpackRoundStart(const std::uint8_t* data, std::size_t size, PacketRoundStart& p) {
+    Reader r(data, size, PacketKind::RoundStart);
+    p.isSolo = false;
     p.hardcore = false;
-    if (!r.u64(p.saat) || !r.b(p.allesFrei) || !r.i8(p.eigenerPlatz)) return false;
-    if (r.pos < r.ende && !r.b(p.istSolo)) return false;
-    if (r.pos < r.ende && !r.b(p.hardcore)) return false;
+    if (!r.u64(p.seed) || !r.b(p.openMode) || !r.i8(p.ownSlot)) return false;
+    if (r.pos < r.end && !r.b(p.isSolo)) return false;
+    if (r.pos < r.end && !r.b(p.hardcore)) return false;
     return true;
 }
 
-std::vector<std::uint8_t> packeFortschrittSync(const PaketFortschrittSync& p) {
-    Schreiber w(PaketArt::FortschrittSync);
-    w.b(p.rundeBeendet);
-    w.text(p.fortschrittText, 32768);
-    const std::uint8_t n = static_cast<std::uint8_t>(std::min<std::size_t>(p.meldungen.size(), 32));
+std::vector<std::uint8_t> packProgressSync(const PacketProgressSync& p) {
+    Writer w(PacketKind::ProgressSync);
+    w.b(p.roundEnded);
+    w.text(p.progressText, 32768);
+    const std::uint8_t n = static_cast<std::uint8_t>(std::min<std::size_t>(p.messages.size(), 32));
     w.u8(n);
-    for (std::size_t i = 0; i < n; ++i) w.text(p.meldungen[i], 256);
+    for (std::size_t i = 0; i < n; ++i) w.text(p.messages[i], 256);
     return w.buf;
 }
 
-bool entpackeFortschrittSync(const std::uint8_t* daten, std::size_t groesse, PaketFortschrittSync& p) {
-    Leser r(daten, groesse, PaketArt::FortschrittSync);
-    p.meldungen.clear();
+bool unpackProgressSync(const std::uint8_t* data, std::size_t size, PacketProgressSync& p) {
+    Reader r(data, size, PacketKind::ProgressSync);
+    p.messages.clear();
     std::uint8_t n = 0;
-    if (!r.b(p.rundeBeendet) || !r.text(p.fortschrittText, 32768) || !r.u8(n) || n > 32) return false;
-    p.meldungen.resize(n);
+    if (!r.b(p.roundEnded) || !r.text(p.progressText, 32768) || !r.u8(n) || n > 32) return false;
+    p.messages.resize(n);
     for (std::size_t i = 0; i < n; ++i) {
-        if (!r.text(p.meldungen[i], 256)) return false;
+        if (!r.text(p.messages[i], 256)) return false;
     }
     return true;
 }
@@ -574,710 +573,710 @@ bool entpackeFortschrittSync(const std::uint8_t* daten, std::size_t groesse, Pak
 namespace {
 
 struct SnapshotFlags {
-    bool hatBossStromausfall = false;
-    bool hatVex = false;
-    bool hatSentries = false;
+    bool hasBossBlackout = false;
+    bool hasVex = false;
+    bool hasSentries = false;
 };
 
-void schreibeSnapshotWellen(Schreiber& w, const PaketSnapshot& p, const SnapshotFlags& f) {
-    // WellenZustand (Bits 3..4 von phase für Boss-Stromausfall & aktiven Kommandant VEX -> 0 Extra-Bytes wenn inaktiv)
-    w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.wellen.phase) & 0x07u) |
-                                   (f.hatBossStromausfall ? 8u : 0u) | (f.hatVex ? 16u : 0u) |
-                                   (p.hatFeldKs ? 32u : 0u)));
-    w.i16(static_cast<std::int16_t>(p.wellen.welle));
-    w.f(p.wellen.rest);
-    w.i16(static_cast<std::int16_t>(p.wellen.gesamt));
-    w.i16(static_cast<std::int16_t>(p.wellen.uebrig));
-    w.f(p.wellen.zeit);
-    w.f(p.wellen.seitWellenStart);
-    w.f(p.wellen.seitZwischenziel);
-    w.i32(p.wellen.zwischenzielXp);
-    w.i32(p.wellen.schuesse);
-    w.i32(p.wellen.treffer);
-    w.u8(static_cast<std::uint8_t>(std::clamp(p.wellen.tor + 1, 0, 4))); // v4: Tor-Ansage
-    w.f(p.wellen.seitTor);
-    // Je Tor die Zeit seit dem letzten Gegner, in Zehntelsekunden (255 = lange her).
-    for (float seit : p.wellen.torSeit) w.u8(static_cast<std::uint8_t>(std::clamp(static_cast<int>(seit * 10.0f), 0, 255)));
-    // v12: Wellenrisiko (3 Bytes: 10-Bit-Stimmenmaske + Angenommen + 4-Bit-Benötigt für bis zu 10 Spieler)
-    w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.wellen.risikoAngebot) & 0x0Fu) |
-                                   ((static_cast<std::uint8_t>(p.wellen.risikoAktiv) & 0x0Fu) << 4)));
-    w.u16(static_cast<std::uint16_t>((p.wellen.risikoStimmenMaske & 0x03FFu) | (p.wellen.risikoAngenommen ? 1024u : 0u) |
-                                     ((static_cast<std::uint16_t>(p.wellen.risikoBenoetigt) & 0x0Fu) << 11)));
-    // v9: Spezial-Welle, Hardcore, Mini-Auftrag, UAV (2 Bytes Basis, Rest bedingt)
-    w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.wellen.spezialVorschau) & 0x0Fu) |
-                                   ((static_cast<std::uint8_t>(p.wellen.spezialAktiv) & 0x0Fu) << 4)));
-    const bool hatUav = p.wellen.uavRest > 0.01f;
+void writeSnapshotWaves(Writer& w, const PacketSnapshot& p, const SnapshotFlags& f) {
+    // WaveState (bits 3..4 of phase for boss blackout & active Commander VEX -> 0 extra bytes when inactive)
+    w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.waves.phase) & 0x07u) |
+                                   (f.hasBossBlackout ? 8u : 0u) | (f.hasVex ? 16u : 0u) |
+                                   (p.hasFieldKs ? 32u : 0u)));
+    w.i16(static_cast<std::int16_t>(p.waves.wave));
+    w.f(p.waves.remaining);
+    w.i16(static_cast<std::int16_t>(p.waves.total));
+    w.i16(static_cast<std::int16_t>(p.waves.left));
+    w.f(p.waves.time);
+    w.f(p.waves.sinceWaveStart);
+    w.f(p.waves.sinceCheckpoint);
+    w.i32(p.waves.checkpointXp);
+    w.i32(p.waves.shots);
+    w.i32(p.waves.hits);
+    w.u8(static_cast<std::uint8_t>(std::clamp(p.waves.gate + 1, 0, 4))); // v4: gate announcement
+    w.f(p.waves.sinceGate);
+    // For each gate, time since last enemy, in tenths of a second (255 = long ago).
+    for (float since : p.waves.gateSince) w.u8(static_cast<std::uint8_t>(std::clamp(static_cast<int>(since * 10.0f), 0, 255)));
+    // v12: Wave risk (3 bytes: 10-bit vote mask + accepted + 4-bit required for up to 10 players)
+    w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.waves.riskOffer) & 0x0Fu) |
+                                   ((static_cast<std::uint8_t>(p.waves.riskActive) & 0x0Fu) << 4)));
+    w.u16(static_cast<std::uint16_t>((p.waves.riskVotesMask & 0x03FFu) | (p.waves.riskAccepted ? 1024u : 0u) |
+                                     ((static_cast<std::uint16_t>(p.waves.riskRequired) & 0x0Fu) << 11)));
+    // v9: Special wave, Hardcore, mini-objective, UAV (2 bytes base, rest conditional)
+    w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.waves.specialPreview) & 0x0Fu) |
+                                   ((static_cast<std::uint8_t>(p.waves.specialActive) & 0x0Fu) << 4)));
+    const bool hasUav = p.waves.uavRemaining > 0.01f;
     const std::uint8_t wFlags =
-        (p.wellen.hardcore ? 1u : 0u) |
-        static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.wellen.auftragArt) & 0x07u) << 1) |
-        (p.wellen.auftragAktiv ? 16u : 0u) | (p.wellen.auftragErledigt ? 32u : 0u) | (hatUav ? 64u : 0u) |
-        (f.hatSentries ? 128u : 0u);
+        (p.waves.hardcore ? 1u : 0u) |
+        static_cast<std::uint8_t>((static_cast<std::uint8_t>(p.waves.contractKind) & 0x07u) << 1) |
+        (p.waves.contractActive ? 16u : 0u) | (p.waves.contractCompleted ? 32u : 0u) | (hasUav ? 64u : 0u) |
+        (f.hasSentries ? 128u : 0u);
     w.u8(wFlags);
-    if (hatUav) {
-        w.u8(static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(p.wellen.uavRest, 0.0f, 51.0f) * 5.0f), 0l, 255l)));
-        w.i8(p.wellen.uavBesitzer);
+    if (hasUav) {
+        w.u8(static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(p.waves.uavRemaining, 0.0f, 51.0f) * 5.0f), 0l, 255l)));
+        w.i8(p.waves.uavOwner);
     }
-    if (p.wellen.auftragArt != MiniAuftragArt::Keiner) {
-        w.i16(static_cast<std::int16_t>(p.wellen.auftragZielIndex));
-        w.vec3(p.wellen.auftragOrt);
-        w.u16(packeZehntel16(p.wellen.auftragRest));
-        w.u16(packeZehntel16(p.wellen.auftragDauer));
-        w.u8(packeNorm8(p.wellen.auftragFortschritt));
+    if (p.waves.contractKind != MiniContractKind::None) {
+        w.i16(static_cast<std::int16_t>(p.waves.contractTargetIndex));
+        w.vec3(p.waves.contractPos);
+        w.u16(packTenths16(p.waves.contractRemaining));
+        w.u16(packTenths16(p.waves.contractDuration));
+        w.u8(packNorm8(p.waves.contractProgress));
     }
 }
 
-bool leseSnapshotWellen(Leser& r, PaketSnapshot& p, SnapshotFlags& f) {
+bool readSnapshotWaves(Reader& r, PacketSnapshot& p, SnapshotFlags& f) {
     std::uint8_t ph = 0;
-    std::int16_t welle = 0, gesamt = 0, uebrig = 0;
-    if (!r.u8(ph) || !r.i16(welle) || !r.f(p.wellen.rest) || !r.i16(gesamt) || !r.i16(uebrig) || !r.f(p.wellen.zeit) ||
-        !r.f(p.wellen.seitWellenStart) || !r.f(p.wellen.seitZwischenziel) || !r.i32(p.wellen.zwischenzielXp) ||
-        !r.i32(p.wellen.schuesse) || !r.i32(p.wellen.treffer)) {
+    std::int16_t wave = 0, total = 0, rem = 0;
+    if (!r.u8(ph) || !r.i16(wave) || !r.f(p.waves.remaining) || !r.i16(total) || !r.i16(rem) || !r.f(p.waves.time) ||
+        !r.f(p.waves.sinceWaveStart) || !r.f(p.waves.sinceCheckpoint) || !r.i32(p.waves.checkpointXp) ||
+        !r.i32(p.waves.shots) || !r.i32(p.waves.hits)) {
         return false;
     }
-    std::uint8_t torPlus = 0;
-    if (!r.u8(torPlus) || !r.f(p.wellen.seitTor)) return false;
-    p.wellen.tor = static_cast<int>(torPlus) - 1;
-    for (float& seit : p.wellen.torSeit) {
-        std::uint8_t zehntel = 0;
-        if (!r.u8(zehntel)) return false;
-        seit = zehntel == 255 ? 99.0f : static_cast<float>(zehntel) / 10.0f;
+    std::uint8_t gatePlus = 0;
+    if (!r.u8(gatePlus) || !r.f(p.waves.sinceGate)) return false;
+    p.waves.gate = static_cast<int>(gatePlus) - 1;
+    for (float& since : p.waves.gateSince) {
+        std::uint8_t tenths = 0;
+        if (!r.u8(tenths)) return false;
+        since = tenths == 255 ? 99.0f : static_cast<float>(tenths) / 10.0f;
     }
     std::uint8_t ris1 = 0;
     std::uint16_t ris2 = 0;
     if (!r.u8(ris1) || !r.u16(ris2)) return false;
-    p.wellen.risikoAngebot = static_cast<WellenRisiko>(ris1 & 0x0Fu);
-    p.wellen.risikoAktiv = static_cast<WellenRisiko>((ris1 >> 4) & 0x0Fu);
-    p.wellen.risikoStimmenMaske = static_cast<std::uint16_t>(ris2 & 0x03FFu);
-    p.wellen.risikoAngenommen = (ris2 & 1024u) != 0u;
-    p.wellen.risikoBenoetigt = static_cast<std::uint8_t>(std::max<int>((ris2 >> 11) & 0x0Fu, 1));
-    std::uint8_t spezByte = 0, wFlags = 0;
-    if (!r.u8(spezByte) || !r.u8(wFlags)) return false;
-    p.wellen.spezialVorschau = static_cast<SpezialWelle>(spezByte & 0x0Fu);
-    p.wellen.spezialAktiv = static_cast<SpezialWelle>((spezByte >> 4) & 0x0Fu);
-    p.wellen.hardcore = (wFlags & 1u) != 0;
-    p.wellen.auftragArt = static_cast<MiniAuftragArt>((wFlags >> 1) & 0x07u);
-    p.wellen.auftragAktiv = (wFlags & 16u) != 0;
-    p.wellen.auftragErledigt = (wFlags & 32u) != 0;
-    p.wellen.uavRest = 0.0f;
-    p.wellen.uavBesitzer = -1;
+    p.waves.riskOffer = static_cast<WaveRisk>(ris1 & 0x0Fu);
+    p.waves.riskActive = static_cast<WaveRisk>((ris1 >> 4) & 0x0Fu);
+    p.waves.riskVotesMask = static_cast<std::uint16_t>(ris2 & 0x03FFu);
+    p.waves.riskAccepted = (ris2 & 1024u) != 0u;
+    p.waves.riskRequired = static_cast<std::uint8_t>(std::max<int>((ris2 >> 11) & 0x0Fu, 1));
+    std::uint8_t specByte = 0, wFlags = 0;
+    if (!r.u8(specByte) || !r.u8(wFlags)) return false;
+    p.waves.specialPreview = static_cast<SpecialWave>(specByte & 0x0Fu);
+    p.waves.specialActive = static_cast<SpecialWave>((specByte >> 4) & 0x0Fu);
+    p.waves.hardcore = (wFlags & 1u) != 0;
+    p.waves.contractKind = static_cast<MiniContractKind>((wFlags >> 1) & 0x07u);
+    p.waves.contractActive = (wFlags & 16u) != 0;
+    p.waves.contractCompleted = (wFlags & 32u) != 0;
+    p.waves.uavRemaining = 0.0f;
+    p.waves.uavOwner = -1;
     if ((wFlags & 64u) != 0) {
         std::uint8_t uav5 = 0;
-        if (!r.u8(uav5) || !r.i8(p.wellen.uavBesitzer)) return false;
-        p.wellen.uavRest = static_cast<float>(uav5) * 0.2f;
+        if (!r.u8(uav5) || !r.i8(p.waves.uavOwner)) return false;
+        p.waves.uavRemaining = static_cast<float>(uav5) * 0.2f;
     }
-    p.wellen.auftragZielIndex = -1;
-    p.wellen.auftragOrt = {};
-    p.wellen.auftragRest = 0.0f;
-    p.wellen.auftragDauer = 0.0f;
-    p.wellen.auftragFortschritt = 0.0f;
-    if (p.wellen.auftragArt != MiniAuftragArt::Keiner) {
+    p.waves.contractTargetIndex = -1;
+    p.waves.contractPos = {};
+    p.waves.contractRemaining = 0.0f;
+    p.waves.contractDuration = 0.0f;
+    p.waves.contractProgress = 0.0f;
+    if (p.waves.contractKind != MiniContractKind::None) {
         std::int16_t aIdx = -1;
-        std::uint16_t aRest = 0, aDauer = 0;
-        std::uint8_t aFort = 0;
-        if (!r.i16(aIdx) || !r.vec3(p.wellen.auftragOrt) || !r.u16(aRest) || !r.u16(aDauer) || !r.u8(aFort)) return false;
-        p.wellen.auftragZielIndex = aIdx;
-        p.wellen.auftragRest = entpackeZehntel16(aRest);
-        p.wellen.auftragDauer = entpackeZehntel16(aDauer);
-        p.wellen.auftragFortschritt = entpackeNorm8(aFort);
+        std::uint16_t aRem = 0, aDur = 0;
+        std::uint8_t aProg = 0;
+        if (!r.i16(aIdx) || !r.vec3(p.waves.contractPos) || !r.u16(aRem) || !r.u16(aDur) || !r.u8(aProg)) return false;
+        p.waves.contractTargetIndex = aIdx;
+        p.waves.contractRemaining = unpackTenths16(aRem);
+        p.waves.contractDuration = unpackTenths16(aDur);
+        p.waves.contractProgress = unpackNorm8(aProg);
     }
-    p.wellen.phase = static_cast<WellenPhase>(ph & 0x07u);
-    f.hatBossStromausfall = (ph & 8u) != 0u;
-    f.hatVex = (ph & 16u) != 0u;
-    f.hatSentries = (wFlags & 128u) != 0u;
-    p.hatFeldKs = (ph & 32u) != 0u; // v14
-    p.wellen.bossStromausfallRest = 0.0f;
-    p.vex = VexZustand{};
-    p.wellen.welle = welle;
-    p.wellen.gesamt = gesamt;
-    p.wellen.uebrig = uebrig;
+    p.waves.phase = static_cast<WavePhase>(ph & 0x07u);
+    f.hasBossBlackout = (ph & 8u) != 0u;
+    f.hasVex = (ph & 16u) != 0u;
+    f.hasSentries = (wFlags & 128u) != 0u;
+    p.hasFieldKs = (ph & 32u) != 0u; // v14
+    p.waves.bossBlackoutRemaining = 0.0f;
+    p.vex = VexState{};
+    p.waves.wave = wave;
+    p.waves.total = total;
+    p.waves.left = rem;
     return true;
 }
 
-void schreibeSnapshotWaffenUndStatistik(Schreiber& w, const PaketSnapshot& p) {
-    // Waffen (Protokoll v6: 2 oder 3 Waffenplätze mit Perk „Waffenmeister“).
-    // Im Paket stehen nur die Plätze. Die Waffe in der Hand (p.waffe) und die weggesteckte (p.ruhendeWaffe) reisen
-    // nicht eigens mit: Sie sind der Platz „aktiveWaffe“ und der Platz danach (Spiel::syncWaffenZustand hält das in
-    // jedem Takt gleich; nachgewiesen in tests/test_coop.cpp). Das spart 50 Bytes, damit 30 Gegner und 3 Mitspieler
-    // auch mit drei Waffenplätzen in ein einzelnes Paket passen (Ammar, 24.11.2026: „Ja, herausnehmen“).
-    const std::uint8_t anzW = static_cast<std::uint8_t>(std::clamp(p.waffenAnzahl, 2, ZUSTAND_WAFFEN_PLAETZE));
-    w.u8(static_cast<std::uint8_t>(std::clamp(p.aktiveWaffe, 0, static_cast<int>(anzW) - 1)));
-    w.u8(anzW);
-    for (int i = 0; i < anzW; ++i) schreibeWaffeKurz(w, p.waffenPlaetze[static_cast<std::size_t>(i)]);
+void writeSnapshotWeaponsAndStats(Writer& w, const PacketSnapshot& p) {
+    // Weapons (Protocol v6: 2 or 3 weapon slots with Perk "Weapon Master").
+    // Only the slots travel in the packet. Weapon in hand (p.weapon) and stowed (p.stowedWeapon) do not
+    // travel separately: they are slot `activeWeapon` and the slot after it (Game::syncWeaponState keeps this
+    // identical every tick; verified in tests/test_coop.cpp). This saves 50 bytes so 30 enemies and 3 teammates
+    // fit in a single packet even with three weapon slots (Ammar, 24.11.2026: "Yes, remove it").
+    const std::uint8_t nW = static_cast<std::uint8_t>(std::clamp(p.weaponCount, 2, STATE_WEAPON_SLOTS));
+    w.u8(static_cast<std::uint8_t>(std::clamp(p.activeWeapon, 0, static_cast<int>(nW) - 1)));
+    w.u8(nW);
+    for (int i = 0; i < nW; ++i) writeWeaponShort(w, p.weaponSlots[static_cast<std::size_t>(i)]);
 
-    // Statistik / Effekte
+    // Statistics / Effects
     w.i32(p.kills);
-    w.i32(p.kopfschuesse);
-    w.i32(p.xpGesamt);
-    w.i16(static_cast<std::int16_t>(p.serie));
-    w.i16(static_cast<std::int16_t>(p.besteSerie));
-    // v16: Medaillen sparsam codieren (nur > 0), spart bei 33 Medaillen Bandbreite unter der 1350-B-MTU.
-    std::uint8_t anzMedaillen = 0;
-    for (int m : p.medaillen) {
-        if (m > 0) ++anzMedaillen;
+    w.i32(p.headshots);
+    w.i32(p.xpTotal);
+    w.i16(static_cast<std::int16_t>(p.streak));
+    w.i16(static_cast<std::int16_t>(p.bestStreak));
+    // v16: encode medals compactly (only > 0), saves bandwidth with 33 medals under 1350 B MTU.
+    std::uint8_t nMedals = 0;
+    for (int m : p.medals) {
+        if (m > 0) ++nMedals;
     }
-    w.u8(anzMedaillen);
-    for (int i = 0; i < MEDAILLEN_ANZAHL; ++i) {
-        const int m = p.medaillen[static_cast<std::size_t>(i)];
+    w.u8(nMedals);
+    for (int i = 0; i < MEDAL_COUNT; ++i) {
+        const int m = p.medals[static_cast<std::size_t>(i)];
         if (m <= 0) continue;
         w.u8(static_cast<std::uint8_t>(i));
         w.u16(static_cast<std::uint16_t>(std::clamp(m, 0, 65535)));
     }
-    w.f(p.laengsterTreffer);
-    w.f(p.schaden);
-    w.i16(static_cast<std::int16_t>(std::clamp(p.wiederbelebungen, 0, 32767)));
-    w.u16(static_cast<std::uint16_t>(std::clamp(p.vorlagen, 0, 65535)));
-    w.u16(static_cast<std::uint16_t>(std::clamp(p.retterKills, 0, 65535)));
-    w.u16(static_cast<std::uint16_t>(std::clamp(p.explosionsKills, 0, 65535)));
-    w.u16(static_cast<std::uint16_t>(std::clamp(p.spezialistenKills, 0, 65535)));
-    w.u16(static_cast<std::uint16_t>(std::clamp(p.erlittenerSchaden, 0, 65535)));
-    // Protokoll v7: Waffenzähler kompakt (nur genutzte Waffen), damit der Snapshot auch bei vielen Waffen
-    // sicher unter 1350 Bytes (einzelnes UDP-Paket) bleibt.
-    std::uint8_t anzWaffenZaehler = 0;
-    for (const WaffenZaehler& wzr : p.waffenZaehler) {
-        if (wzr.schuesse > 0 || wzr.treffer > 0) ++anzWaffenZaehler;
+    w.f(p.longestHit);
+    w.f(p.damage);
+    w.i16(static_cast<std::int16_t>(std::clamp(p.revives, 0, 32767)));
+    w.u16(static_cast<std::uint16_t>(std::clamp(p.assists, 0, 65535)));
+    w.u16(static_cast<std::uint16_t>(std::clamp(p.saviorKills, 0, 65535)));
+    w.u16(static_cast<std::uint16_t>(std::clamp(p.explosionKills, 0, 65535)));
+    w.u16(static_cast<std::uint16_t>(std::clamp(p.specialistKills, 0, 65535)));
+    w.u16(static_cast<std::uint16_t>(std::clamp(p.damageTaken, 0, 65535)));
+    // Protocol v7: compact weapon counters (only used weapons) so snapshot stays safely under
+    // 1350 bytes (single UDP packet) even with many weapons.
+    std::uint8_t nWeaponCounters = 0;
+    for (const WeaponCounter& wc : p.weaponCounters) {
+        if (wc.shots > 0 || wc.hits > 0) ++nWeaponCounters;
     }
-    w.u8(anzWaffenZaehler);
-    for (std::size_t i = 0; i < p.waffenZaehler.size(); ++i) {
-        const WaffenZaehler& wzr = p.waffenZaehler[i];
-        if (wzr.schuesse <= 0 && wzr.treffer <= 0) continue;
+    w.u8(nWeaponCounters);
+    for (std::size_t i = 0; i < p.weaponCounters.size(); ++i) {
+        const WeaponCounter& wc = p.weaponCounters[i];
+        if (wc.shots <= 0 && wc.hits <= 0) continue;
         w.u8(static_cast<std::uint8_t>(i));
-        w.u16(static_cast<std::uint16_t>(std::clamp(wzr.schuesse, 0, 65535)));
-        w.u16(static_cast<std::uint16_t>(std::clamp(wzr.treffer, 0, 65535)));
+        w.u16(static_cast<std::uint16_t>(std::clamp(wc.shots, 0, 65535)));
+        w.u16(static_cast<std::uint16_t>(std::clamp(wc.hits, 0, 65535)));
     }
-    w.f(p.blendung);
-    w.f(p.pfeifen);
+    w.f(p.flashbang);
+    w.f(p.earRinging);
 }
 
-bool leseSnapshotWaffenUndStatistik(Leser& r, PaketSnapshot& p) {
-    std::uint8_t akt = 0, anzW = 2;
-    if (!r.u8(akt) || !r.u8(anzW) || anzW < 2 || anzW > ZUSTAND_WAFFEN_PLAETZE || akt >= anzW) return false;
-    for (int i = 0; i < anzW; ++i) {
-        if (!leseWaffeKurz(r, p.waffenPlaetze[static_cast<std::size_t>(i)])) return false;
+bool readSnapshotWeaponsAndStats(Reader& r, PacketSnapshot& p) {
+    std::uint8_t act = 0, nW = 2;
+    if (!r.u8(act) || !r.u8(nW) || nW < 2 || nW > STATE_WEAPON_SLOTS || act >= nW) return false;
+    for (int i = 0; i < nW; ++i) {
+        if (!readWeaponShort(r, p.weaponSlots[static_cast<std::size_t>(i)])) return false;
     }
-    p.aktiveWaffe = akt;
-    p.waffenAnzahl = anzW;
-    // Die Waffe in der Hand und die weggesteckte stehen nicht eigens im Paket (siehe packeSnapshot): aus den Plätzen.
-    p.waffe = p.waffenPlaetze[akt];
-    p.ruhendeWaffe = p.waffenPlaetze[static_cast<std::size_t>((akt + 1) % anzW)];
+    p.activeWeapon = act;
+    p.weaponCount = nW;
+    // Weapon in hand and stowed weapon are not sent separately (see packSnapshot): derived from slots.
+    p.weapon = p.weaponSlots[act];
+    p.stowedWeapon = p.weaponSlots[static_cast<std::size_t>((act + 1) % nW)];
 
-    std::int16_t ser = 0, bSer = 0;
-    if (!r.i32(p.kills) || !r.i32(p.kopfschuesse) || !r.i32(p.xpGesamt) || !r.i16(ser) || !r.i16(bSer)) return false;
-    p.serie = ser;
-    p.besteSerie = bSer;
-    p.medaillen.fill(0);
-    std::uint8_t anzMedaillen = 0;
-    if (!r.u8(anzMedaillen) || anzMedaillen > MEDAILLEN_ANZAHL) return false;
-    for (std::uint8_t k = 0; k < anzMedaillen; ++k) {
+    std::int16_t strk = 0, bStrk = 0;
+    if (!r.i32(p.kills) || !r.i32(p.headshots) || !r.i32(p.xpTotal) || !r.i16(strk) || !r.i16(bStrk)) return false;
+    p.streak = strk;
+    p.bestStreak = bStrk;
+    p.medals.fill(0);
+    std::uint8_t nMedals = 0;
+    if (!r.u8(nMedals) || nMedals > MEDAL_COUNT) return false;
+    for (std::uint8_t k = 0; k < nMedals; ++k) {
         std::uint8_t id = 0;
         std::uint16_t v = 0;
-        if (!r.u8(id) || !r.u16(v) || id >= MEDAILLEN_ANZAHL) return false;
-        p.medaillen[id] = v;
+        if (!r.u8(id) || !r.u16(v) || id >= MEDAL_COUNT) return false;
+        p.medals[id] = v;
     }
-    std::int16_t eigeneRevives = 0;
-    std::uint16_t ownVorl = 0, ownRett = 0, ownExpl = 0, ownSpez = 0, ownErl = 0;
-    if (!r.f(p.laengsterTreffer) || !r.f(p.schaden) || !r.i16(eigeneRevives) || !r.u16(ownVorl) || !r.u16(ownRett) ||
-        !r.u16(ownExpl) || !r.u16(ownSpez) || !r.u16(ownErl)) {
+    std::int16_t ownRevives = 0;
+    std::uint16_t ownAss = 0, ownSav = 0, ownExpl = 0, ownSpec = 0, ownDmgT = 0;
+    if (!r.f(p.longestHit) || !r.f(p.damage) || !r.i16(ownRevives) || !r.u16(ownAss) || !r.u16(ownSav) ||
+        !r.u16(ownExpl) || !r.u16(ownSpec) || !r.u16(ownDmgT)) {
         return false;
     }
-    p.wiederbelebungen = eigeneRevives;
-    p.vorlagen = ownVorl;
-    p.retterKills = ownRett;
-    p.explosionsKills = ownExpl;
-    p.spezialistenKills = ownSpez;
-    p.erlittenerSchaden = ownErl;
-    p.waffenZaehler.fill({});
-    std::uint8_t anzWaffenZaehler = 0;
-    if (!r.u8(anzWaffenZaehler) || anzWaffenZaehler > WAFFEN_ZAEHLER) return false;
-    for (std::uint8_t i = 0; i < anzWaffenZaehler; ++i) {
+    p.revives = ownRevives;
+    p.assists = ownAss;
+    p.saviorKills = ownSav;
+    p.explosionKills = ownExpl;
+    p.specialistKills = ownSpec;
+    p.damageTaken = ownDmgT;
+    p.weaponCounters.fill({});
+    std::uint8_t nWeaponCounters = 0;
+    if (!r.u8(nWeaponCounters) || nWeaponCounters > WEAPON_COUNT) return false;
+    for (std::uint8_t i = 0; i < nWeaponCounters; ++i) {
         std::uint8_t idx = 0;
-        std::uint16_t sch = 0, tr = 0;
-        if (!r.u8(idx) || idx >= WAFFEN_ZAEHLER || !r.u16(sch) || !r.u16(tr)) return false;
-        p.waffenZaehler[idx].schuesse = sch;
-        p.waffenZaehler[idx].treffer = tr;
+        std::uint16_t sh = 0, ht = 0;
+        if (!r.u8(idx) || idx >= WEAPON_COUNT || !r.u16(sh) || !r.u16(ht)) return false;
+        p.weaponCounters[idx].shots = sh;
+        p.weaponCounters[idx].hits = ht;
     }
-    return r.f(p.blendung) && r.f(p.pfeifen);
+    return r.f(p.flashbang) && r.f(p.earRinging);
 }
 
-void schreibeSnapshotMitspieler(Schreiber& w, const std::vector<MitspielerZustand>& mitspieler) {
-    // Mitspieler (v12 kompakt: Ort16/Tempo16, Norm4-Paare, bedingte Downed-/Stat-Felder & Varints -> ~45 B/Mitspieler für bis zu 10 Spieler)
-    const std::uint8_t anzMit = static_cast<std::uint8_t>(std::min<std::size_t>(mitspieler.size(), MAX_KOOP_SPIELER));
-    w.u8(anzMit);
-    for (std::size_t i = 0; i < anzMit; ++i) {
-        const MitspielerZustand& m = mitspieler[i];
-        w.u8(static_cast<std::uint8_t>(m.platz));
+void writeSnapshotTeammates(Writer& w, const std::vector<TeammateState>& teammates) {
+    // Teammates (v12 compact: pos16/vel16, norm4 pairs, conditional downed/stat fields & varints -> ~45 B/teammate for up to 10 players)
+    const std::uint8_t nTm = static_cast<std::uint8_t>(std::min<std::size_t>(teammates.size(), MAX_COOP_PLAYERS));
+    w.u8(nTm);
+    for (std::size_t i = 0; i < nTm; ++i) {
+        const TeammateState& m = teammates[i];
+        w.u8(static_cast<std::uint8_t>(m.slot));
         w.text8(m.name, 32);
-        w.ort16(m.ort);
-        w.ort16(m.tempo);
-        w.i16(packeWinkel16(m.gier));
-        w.i16(packeWinkel16(m.neigung));
-        w.u8(static_cast<std::uint8_t>(packeNorm4(m.duckAnteil) | (packeNorm4(m.sprintAnteil) << 4)));
-        w.u8(static_cast<std::uint8_t>(packeNorm4(m.zielAnteil) | (packeNorm4(m.muendungsfeuer) << 4)));
-        const std::uint8_t mf = (m.amBoden ? 1 : 0) | (m.rutscht ? 2 : 0) | (m.klettert ? 4 : 0) | (m.tot ? 8 : 0) |
-                                (m.amBodenLiegt ? 16 : 0) | (m.ausgeblutet ? 32 : 0) |
-                                (m.laserAn ? 64 : 0) | (m.messerAusgeruestet ? 128 : 0);
+        w.pos16(m.pos);
+        w.pos16(m.vel);
+        w.i16(packAngle16(m.yaw));
+        w.i16(packAngle16(m.pitch));
+        w.u8(static_cast<std::uint8_t>(packNorm4(m.crouchRatio) | (packNorm4(m.sprintRatio) << 4)));
+        w.u8(static_cast<std::uint8_t>(packNorm4(m.adsRatio) | (packNorm4(m.muzzleFlash) << 4)));
+        const std::uint8_t mf = (m.onGround ? 1 : 0) | (m.sliding ? 2 : 0) | (m.mantling ? 4 : 0) | (m.dead ? 8 : 0) |
+                                (m.downed ? 16 : 0) | (m.bledOut ? 32 : 0) |
+                                (m.laserOn ? 64 : 0) | (m.knifeEquipped ? 128 : 0);
         w.u8(mf);
-        // v14 (Grundgerüst 29.11.2026): je Feature-Gruppe 2 Bit für die 3.-Person-Darstellung.
-        w.u8(static_cast<std::uint8_t>((m.feldNeuBits & 0x03u) | ((m.ksLuftschlagBits & 0x03u) << 2) |
-                                       ((m.ksGeschuetzBits & 0x03u) << 4) | ((m.ksJuggernautBits & 0x03u) << 6)));
-        const bool hatDowned = m.amBodenLiegt || m.ausblutRest > 0.01f || m.aufhebeFortschritt > 0.005f || m.aufhebSchutzRest > 0.01f;
-        const bool hatStats =
-            m.vorlagen > 0 || m.retterKills > 0 || m.explosionsKills > 0 || m.spezialistenKills > 0 || m.erlittenerSchaden > 0;
-        const std::uint8_t wKl = static_cast<std::uint8_t>((static_cast<std::uint8_t>(m.aktiveWaffeKlasse) & 0x1Fu) |
-                                                           (m.hatLeihwaffe ? 32u : 0u) | (hatDowned ? 64u : 0u) |
-                                                           (hatStats ? 128u : 0u));
-        w.u8(wKl);
-        if (hatDowned) {
-            w.u16(packeZehntel16(m.ausblutRest));
-            w.u8(packeNorm8(m.aufhebeFortschritt));
-            w.u8(packeZehntel8(m.aufhebSchutzRest));
+        // v14 (Skeleton 29.11.2026): 2 bits per feature group for 3rd-person rendering.
+        w.u8(static_cast<std::uint8_t>((m.fieldNewBits & 0x03u) | ((m.ksAirstrikeBits & 0x03u) << 2) |
+                                       ((m.ksTurretBits & 0x03u) << 4) | ((m.ksJuggernautBits & 0x03u) << 6)));
+        const bool hasDowned = m.downed || m.bleedoutRemaining > 0.01f || m.reviveProgress > 0.005f || m.reviveShieldRemaining > 0.01f;
+        const bool hasStats =
+            m.assists > 0 || m.saviorKills > 0 || m.explosionKills > 0 || m.specialistKills > 0 || m.damageTaken > 0;
+        const std::uint8_t wCl = static_cast<std::uint8_t>((static_cast<std::uint8_t>(m.activeWeaponKind) & 0x1Fu) |
+                                                           (m.hasRentalWeapon ? 32u : 0u) | (hasDowned ? 64u : 0u) |
+                                                           (hasStats ? 128u : 0u));
+        w.u8(wCl);
+        if (hasDowned) {
+            w.u16(packTenths16(m.bleedoutRemaining));
+            w.u8(packNorm8(m.reviveProgress));
+            w.u8(packTenths8(m.reviveShieldRemaining));
         }
-        w.u16(packeZehntel16(m.gesundheit));
-        w.u16(packeZehntel16(m.gesundheitMax));
-        w.u16(packeZehntel16(m.panzerung));
-        w.u16(packeZehntel16(m.panzerungMax));
-        w.uvar(static_cast<std::uint32_t>(std::max(m.schussNummer, 0)));
-        w.u8(packePhase8(m.schrittPhase));
-        w.u8(static_cast<std::uint8_t>(std::clamp(m.ersatzPlatten, 0, 255)));
+        w.u16(packTenths16(m.health));
+        w.u16(packTenths16(m.healthMax));
+        w.u16(packTenths16(m.armor));
+        w.u16(packTenths16(m.armorMax));
+        w.uvar(static_cast<std::uint32_t>(std::max(m.shotNumber, 0)));
+        w.u8(packPhase8(m.stepPhase));
+        w.u8(static_cast<std::uint8_t>(std::clamp(m.sparePlates, 0, 255)));
         w.uvar(static_cast<std::uint32_t>(std::max(m.kills, 0)));
-        w.uvar(static_cast<std::uint32_t>(std::max(m.kopfschuesse, 0)));
-        w.uvar(static_cast<std::uint32_t>(std::max(m.wiederbelebungen, 0)));
+        w.uvar(static_cast<std::uint32_t>(std::max(m.headshots, 0)));
+        w.uvar(static_cast<std::uint32_t>(std::max(m.revives, 0)));
         w.uvar(static_cast<std::uint32_t>(std::clamp(m.pingMs, 0, 9999)));
-        w.uvar(static_cast<std::uint32_t>(std::max(m.schaden, 0)));
-        if (hatStats) {
-            w.uvar(static_cast<std::uint32_t>(std::clamp(m.vorlagen, 0, 65535)));
-            w.uvar(static_cast<std::uint32_t>(std::clamp(m.retterKills, 0, 65535)));
-            w.uvar(static_cast<std::uint32_t>(std::clamp(m.explosionsKills, 0, 65535)));
-            w.uvar(static_cast<std::uint32_t>(std::clamp(m.spezialistenKills, 0, 65535)));
-            w.uvar(static_cast<std::uint32_t>(std::clamp(m.erlittenerSchaden, 0, 65535)));
+        w.uvar(static_cast<std::uint32_t>(std::max(m.damage, 0)));
+        if (hasStats) {
+            w.uvar(static_cast<std::uint32_t>(std::clamp(m.assists, 0, 65535)));
+            w.uvar(static_cast<std::uint32_t>(std::clamp(m.saviorKills, 0, 65535)));
+            w.uvar(static_cast<std::uint32_t>(std::clamp(m.explosionKills, 0, 65535)));
+            w.uvar(static_cast<std::uint32_t>(std::clamp(m.specialistKills, 0, 65535)));
+            w.uvar(static_cast<std::uint32_t>(std::clamp(m.damageTaken, 0, 65535)));
         }
-        if (m.hatLeihwaffe) w.u32(m.leihwaffeSaat);
+        if (m.hasRentalWeapon) w.u32(m.rentalWeaponSeed);
     }
 }
 
-bool leseSnapshotMitspieler(Leser& r, std::vector<MitspielerZustand>& mitspieler) {
-    std::uint8_t anzMit = 0;
-    if (!r.u8(anzMit) || anzMit > MAX_KOOP_SPIELER) return false;
-    mitspieler.resize(anzMit);
-    for (std::size_t i = 0; i < anzMit; ++i) {
-        MitspielerZustand& m = mitspieler[i];
-        m = MitspielerZustand{};
-        std::uint8_t pl = 0, ds4 = 0, zm4 = 0, mf = 0, fk = 0, wKl = 0, phase8 = 0, ersatzPl = 0;
-        std::int16_t gier16 = 0, neig16 = 0;
-        std::uint16_t hp10 = 0, hpMax10 = 0, pz10 = 0, pzMax10 = 0;
-        std::uint32_t schussNr = 0, ki = 0, ko = 0, wi = 0, ping = 0, schad = 0;
-        if (!r.u8(pl) || !r.text8(m.name, 32) || !r.ort16(m.ort) || !r.ort16(m.tempo) || !r.i16(gier16) ||
-            !r.i16(neig16) || !r.u8(ds4) || !r.u8(zm4) || !r.u8(mf) || !r.u8(fk) || !r.u8(wKl)) {
+bool readSnapshotTeammates(Reader& r, std::vector<TeammateState>& teammates) {
+    std::uint8_t nTm = 0;
+    if (!r.u8(nTm) || nTm > MAX_COOP_PLAYERS) return false;
+    teammates.resize(nTm);
+    for (std::size_t i = 0; i < nTm; ++i) {
+        TeammateState& m = teammates[i];
+        m = TeammateState{};
+        std::uint8_t sl = 0, cs4 = 0, af4 = 0, mf = 0, fk = 0, wCl = 0, phase8 = 0, sparePl = 0;
+        std::int16_t yaw16 = 0, pitch16 = 0;
+        std::uint16_t hp10 = 0, hpMax10 = 0, ar10 = 0, arMax10 = 0;
+        std::uint32_t shotNr = 0, ki = 0, hs = 0, rv = 0, ping = 0, dmg = 0;
+        if (!r.u8(sl) || !r.text8(m.name, 32) || !r.pos16(m.pos) || !r.pos16(m.vel) || !r.i16(yaw16) ||
+            !r.i16(pitch16) || !r.u8(cs4) || !r.u8(af4) || !r.u8(mf) || !r.u8(fk) || !r.u8(wCl)) {
             return false;
         }
-        const bool hatDowned = (wKl & 64u) != 0u;
-        const bool hatStats = (wKl & 128u) != 0u;
-        if (hatDowned) {
-            std::uint16_t ausblut10 = 0;
-            std::uint8_t aufh8 = 0, schutz8 = 0;
-            if (!r.u16(ausblut10) || !r.u8(aufh8) || !r.u8(schutz8)) return false;
-            m.ausblutRest = entpackeZehntel16(ausblut10);
-            m.aufhebeFortschritt = entpackeNorm8(aufh8);
-            m.aufhebSchutzRest = entpackeZehntel8(schutz8);
+        const bool hasDowned = (wCl & 64u) != 0u;
+        const bool hasStats = (wCl & 128u) != 0u;
+        if (hasDowned) {
+            std::uint16_t bleed10 = 0;
+            std::uint8_t rev8 = 0, prot8 = 0;
+            if (!r.u16(bleed10) || !r.u8(rev8) || !r.u8(prot8)) return false;
+            m.bleedoutRemaining = unpackTenths16(bleed10);
+            m.reviveProgress = unpackNorm8(rev8);
+            m.reviveShieldRemaining = unpackTenths8(prot8);
         }
-        if (!r.u16(hp10) || !r.u16(hpMax10) || !r.u16(pz10) || !r.u16(pzMax10) || !r.uvar(schussNr) || !r.u8(phase8) ||
-            !r.u8(ersatzPl) || !r.uvar(ki) || !r.uvar(ko) || !r.uvar(wi) || !r.uvar(ping) || !r.uvar(schad)) {
+        if (!r.u16(hp10) || !r.u16(hpMax10) || !r.u16(ar10) || !r.u16(arMax10) || !r.uvar(shotNr) || !r.u8(phase8) ||
+            !r.u8(sparePl) || !r.uvar(ki) || !r.uvar(hs) || !r.uvar(rv) || !r.uvar(ping) || !r.uvar(dmg)) {
             return false;
         }
-        if (hatStats) {
-            std::uint32_t vorl = 0, rett = 0, expl = 0, spez = 0, erl = 0;
-            if (!r.uvar(vorl) || !r.uvar(rett) || !r.uvar(expl) || !r.uvar(spez) || !r.uvar(erl)) return false;
-            m.vorlagen = static_cast<int>(vorl);
-            m.retterKills = static_cast<int>(rett);
-            m.explosionsKills = static_cast<int>(expl);
-            m.spezialistenKills = static_cast<int>(spez);
-            m.erlittenerSchaden = static_cast<int>(erl);
+        if (hasStats) {
+            std::uint32_t ass = 0, sav = 0, expl = 0, spec = 0, dmgT = 0;
+            if (!r.uvar(ass) || !r.uvar(sav) || !r.uvar(expl) || !r.uvar(spec) || !r.uvar(dmgT)) return false;
+            m.assists = static_cast<int>(ass);
+            m.saviorKills = static_cast<int>(sav);
+            m.explosionKills = static_cast<int>(expl);
+            m.specialistKills = static_cast<int>(spec);
+            m.damageTaken = static_cast<int>(dmgT);
         }
-        m.gier = entpackeWinkel16(gier16);
-        m.neigung = entpackeWinkel16(neig16);
-        m.duckAnteil = entpackeNorm4(ds4);
-        m.sprintAnteil = entpackeNorm4(static_cast<std::uint8_t>(ds4 >> 4));
-        m.zielAnteil = entpackeNorm4(zm4);
-        m.muendungsfeuer = entpackeNorm4(static_cast<std::uint8_t>(zm4 >> 4));
-        m.gesundheit = entpackeZehntel16(hp10);
-        m.gesundheitMax = entpackeZehntel16(hpMax10);
-        m.panzerung = entpackeZehntel16(pz10);
-        m.panzerungMax = entpackeZehntel16(pzMax10);
-        m.schussNummer = static_cast<int>(schussNr);
-        m.schrittPhase = entpackePhase8(phase8);
-        m.ersatzPlatten = ersatzPl;
-        m.platz = pl;
-        m.amBoden = (mf & 1) != 0;
-        m.rutscht = (mf & 2) != 0;
-        m.klettert = (mf & 4) != 0;
-        m.tot = (mf & 8) != 0;
-        m.amBodenLiegt = (mf & 16) != 0;
-        m.ausgeblutet = (mf & 32) != 0;
-        m.laserAn = (mf & 64) != 0;
-        m.messerAusgeruestet = (mf & 128) != 0;
-        m.feldNeuBits = fk & 0x03u;
-        m.ksLuftschlagBits = (fk >> 2) & 0x03u;
-        m.ksGeschuetzBits = (fk >> 4) & 0x03u;
+        m.yaw = unpackAngle16(yaw16);
+        m.pitch = unpackAngle16(pitch16);
+        m.crouchRatio = unpackNorm4(cs4);
+        m.sprintRatio = unpackNorm4(static_cast<std::uint8_t>(cs4 >> 4));
+        m.adsRatio = unpackNorm4(af4);
+        m.muzzleFlash = unpackNorm4(static_cast<std::uint8_t>(af4 >> 4));
+        m.health = unpackTenths16(hp10);
+        m.healthMax = unpackTenths16(hpMax10);
+        m.armor = unpackTenths16(ar10);
+        m.armorMax = unpackTenths16(arMax10);
+        m.shotNumber = static_cast<int>(shotNr);
+        m.stepPhase = unpackPhase8(phase8);
+        m.sparePlates = sparePl;
+        m.slot = sl;
+        m.onGround = (mf & 1) != 0;
+        m.sliding = (mf & 2) != 0;
+        m.mantling = (mf & 4) != 0;
+        m.dead = (mf & 8) != 0;
+        m.downed = (mf & 16) != 0;
+        m.bledOut = (mf & 32) != 0;
+        m.laserOn = (mf & 64) != 0;
+        m.knifeEquipped = (mf & 128) != 0;
+        m.fieldNewBits = fk & 0x03u;
+        m.ksAirstrikeBits = (fk >> 2) & 0x03u;
+        m.ksTurretBits = (fk >> 4) & 0x03u;
         m.ksJuggernautBits = (fk >> 6) & 0x03u;
-        m.aktiveWaffeKlasse = wKl & 0x1Fu;
-        m.hatLeihwaffe = (wKl & 32u) != 0;
-        m.leihwaffeSaat = 0;
-        if (m.hatLeihwaffe && !r.u32(m.leihwaffeSaat)) return false;
+        m.activeWeaponKind = wCl & 0x1Fu;
+        m.hasRentalWeapon = (wCl & 32u) != 0;
+        m.rentalWeaponSeed = 0;
+        if (m.hasRentalWeapon && !r.u32(m.rentalWeaponSeed)) return false;
         m.kills = static_cast<int>(ki);
-        m.kopfschuesse = static_cast<int>(ko);
-        m.wiederbelebungen = static_cast<int>(wi);
+        m.headshots = static_cast<int>(hs);
+        m.revives = static_cast<int>(rv);
         m.pingMs = static_cast<int>(ping);
-        m.schaden = static_cast<int>(schad);
-        m.aktiv = true;
+        m.damage = static_cast<int>(dmg);
+        m.active = true;
     }
     return true;
 }
 
-void schreibeSnapshotGegner(Schreiber& w, const std::vector<PaketSnapshot::GegnerEintrag>& gegner) {
-    // Lebende Gegner (kompakt: 23 Bytes pro Gegner statt 81, damit Snapshots stets unter MTU ~1350 B bleiben!)
-    // v8: index (12 Bit, bis 4095) + GegnerTyp (4 Bit, bis 16 Typen) in u16; flags enthält zusätzlich schildFenster + schildOffen (2 Bit).
-    const std::uint16_t anzGeg = static_cast<std::uint16_t>(std::min<std::size_t>(gegner.size(), 96));
-    w.u16(anzGeg);
-    for (std::size_t i = 0; i < anzGeg; ++i) {
-        const auto& e = gegner[i];
-        const SoldatZustand& g = e.zustand;
-        const std::uint16_t idxTyp = static_cast<std::uint16_t>((e.index & 0x0FFFu) |
-                                                                ((static_cast<std::uint16_t>(g.typ) & 0x0Fu) << 12));
-        w.u16(idxTyp);
-        const std::uint8_t offen2 = static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.schildOffen, 0.0f, 1.0f) * 3.0f), 0l, 3l));
-        const std::uint8_t gFlags = (g.helm ? 1u : 0u) | (g.gepanzert ? 2u : 0u) | (g.puppe ? 4u : 0u) |
-                                    (g.brennt > 0.01f ? 8u : 0u) | (g.geblendet > 0.01f ? 16u : 0u) |
-                                    (g.schildFenster ? 32u : 0u) | static_cast<std::uint8_t>(offen2 << 6);
+void writeSnapshotEnemies(Writer& w, const std::vector<PacketSnapshot::EnemyEntry>& enemies) {
+    // Living enemies (compact: 23 bytes per enemy instead of 81, so snapshots always stay under MTU ~1350 B!)
+    // v8: index (12 bits, up to 4095) + EnemyType (4 bits, up to 16 types) in u16; flags also includes shieldWindow + shieldOpen (2 bits).
+    const std::uint16_t nEn = static_cast<std::uint16_t>(std::min<std::size_t>(enemies.size(), 96));
+    w.u16(nEn);
+    for (std::size_t i = 0; i < nEn; ++i) {
+        const auto& e = enemies[i];
+        const SoldierState& g = e.state;
+        const std::uint16_t idxType = static_cast<std::uint16_t>((e.index & 0x0FFFu) |
+                                                                 ((static_cast<std::uint16_t>(g.type) & 0x0Fu) << 12));
+        w.u16(idxType);
+        const std::uint8_t open2 = static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.shieldOpen, 0.0f, 1.0f) * 3.0f), 0l, 3l));
+        const std::uint8_t gFlags = (g.helmet ? 1u : 0u) | (g.armored ? 2u : 0u) | (g.dummy ? 4u : 0u) |
+                                    (g.burning > 0.01f ? 8u : 0u) | (g.blinded > 0.01f ? 16u : 0u) |
+                                    (g.shieldWindow ? 32u : 0u) | static_cast<std::uint8_t>(open2 << 6);
         w.u8(gFlags);
-        w.vec3(g.figur.pos);
-        w.i16(packeWinkel16(g.figur.richtung));
-        w.u8(packePhase8(g.figur.laufPhase));
-        w.u8(packeNorm8(g.figur.schrittWeite));
-        const std::uint8_t haltung = packeNorm4(g.figur.anschlag) | static_cast<std::uint8_t>(packeNorm4(g.figur.ducken) << 4);
-        w.u8(haltung);
-        // v13: Mini-Bosse (Juggernaut/Pyromane/Phantom/Techniker) senden HP & maxGesundheit als 1-HP-u16 (bis 65535 HP,
-        // +2 Extra-Bytes nur für Mini-Bosse; 0 Extra-Bytes für reguläre Gegner).
-        const bool istMiniBoss = istBossGegner(g.typ) && !istEndboss(g.typ);
-        if (istMiniBoss) {
+        w.vec3(g.figure.pos);
+        w.i16(packAngle16(g.figure.yaw));
+        w.u8(packPhase8(g.figure.walkPhase));
+        w.u8(packNorm8(g.figure.stride));
+        const std::uint8_t stance = packNorm4(g.figure.aim) | static_cast<std::uint8_t>(packNorm4(g.figure.crouch) << 4);
+        w.u8(stance);
+        // v13: Mini-bosses (Juggernaut/Pyromaniac/Phantom/Technician) send HP & maxHealth as 1-HP u16 (up to 65535 HP,
+        // +2 extra bytes only for mini-bosses; 0 extra bytes for regular enemies).
+        const bool isMiniBoss = isBossEnemy(g.type) && !isFinalBoss(g.type);
+        if (isMiniBoss) {
             const std::uint16_t hp1 = static_cast<std::uint16_t>(
-                g.gesundheit > 0.0f ? std::clamp(std::lround(std::clamp(g.gesundheit, 0.0f, 65535.0f)), 1l, 65535l) : 0l);
+                g.health > 0.0f ? std::clamp(std::lround(std::clamp(g.health, 0.0f, 65535.0f)), 1l, 65535l) : 0l);
             w.u16(hp1);
         } else {
-            w.u16(packeZehntel16(g.gesundheit));
+            w.u16(packTenths16(g.health));
         }
-        const std::uint8_t tb3 = static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.trefferBlitz, 0.0f, 1.0f) * 7.0f), 0l, 7l));
-        const std::uint8_t wu3 = static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.wurfAnteil, 0.0f, 1.0f) * 7.0f), 0l, 7l));
-        const std::uint8_t zu2 = static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.figur.zucken, 0.0f, 1.0f) * 3.0f), 0l, 3l));
-        w.u8(static_cast<std::uint8_t>(tb3 | (wu3 << 3) | (zu2 << 6)));
-        if (istMiniBoss) {
-            const float effMax = std::max({g.maxGesundheit, g.gesundheit, 1.0f});
+        const std::uint8_t hf3 = static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.hitFlash, 0.0f, 1.0f) * 7.0f), 0l, 7l));
+        const std::uint8_t tf3 = static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.throwRatio, 0.0f, 1.0f) * 7.0f), 0l, 7l));
+        const std::uint8_t fl2 = static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.figure.flinch, 0.0f, 1.0f) * 3.0f), 0l, 3l));
+        w.u8(static_cast<std::uint8_t>(hf3 | (tf3 << 3) | (fl2 << 6)));
+        if (isMiniBoss) {
+            const float effMax = std::max({g.maxHealth, g.health, 1.0f});
             const std::uint16_t maxHp1 = static_cast<std::uint16_t>(std::clamp(std::lround(std::clamp(effMax, 1.0f, 65535.0f)), 1l, 65535l));
             w.u16(maxHp1);
         }
-        // Boss-Offensive Phase 1: 1 Extra-Byte NUR für Pyromane/Phantom/Techniker (0 Extra-Bytes für alle anderen Gegner!).
-        if (g.typ == GegnerTyp::Pyromane) {
-            w.u8(static_cast<std::uint8_t>((g.tankIntakt ? 1u : 0u) | (g.flammeAktiv ? 2u : 0u) | (g.taumelt ? 4u : 0u)));
-        } else if (g.typ == GegnerTyp::Phantom) {
-            const std::uint8_t ka4 = packeNorm4(g.katanaAnteil);
+        // Boss Offensive Phase 1: 1 extra byte ONLY for Pyromaniac/Phantom/Technician (0 extra bytes for all other enemies!).
+        if (g.type == EnemyType::Pyro) {
+            w.u8(static_cast<std::uint8_t>((g.tankIntact ? 1u : 0u) | (g.flameActive ? 2u : 0u) | (g.staggered ? 4u : 0u)));
+        } else if (g.type == EnemyType::Phantom) {
+            const std::uint8_t kf4 = packNorm4(g.katanaFraction);
             const std::uint8_t te3 =
-                static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.teleportEffekt, 0.0f, 1.0f) * 7.0f), 0l, 7l));
-            w.u8(static_cast<std::uint8_t>(ka4 | (te3 << 4) | (g.taumelt ? 128u : 0u)));
-        } else if (g.typ == GegnerTyp::Techniker) {
+                static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.teleportEffect, 0.0f, 1.0f) * 7.0f), 0l, 7l));
+            w.u8(static_cast<std::uint8_t>(kf4 | (te3 << 4) | (g.staggered ? 128u : 0u)));
+        } else if (g.type == EnemyType::Technician) {
             const std::uint8_t dh5 =
-                static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.drohneHpAnteil, 0.0f, 1.0f) * 31.0f), 0l, 31l));
-            w.u8(static_cast<std::uint8_t>((g.drohneAktiv ? 1u : 0u) | (g.schildFeldAktiv ? 2u : 0u) |
-                                           (g.taumelt ? 4u : 0u) | (dh5 << 3)));
+                static_cast<std::uint8_t>(std::clamp(std::lround(std::clamp(g.droneHpFraction, 0.0f, 1.0f) * 31.0f), 0l, 31l));
+            w.u8(static_cast<std::uint8_t>((g.droneActive ? 1u : 0u) | (g.shieldFieldActive ? 2u : 0u) |
+                                           (g.staggered ? 4u : 0u) | (dh5 << 3)));
         }
     }
 }
 
-bool leseSnapshotGegner(Leser& r, std::vector<PaketSnapshot::GegnerEintrag>& gegner) {
-    std::uint16_t anzGeg = 0;
-    if (!r.u16(anzGeg) || anzGeg > 96) return false;
-    gegner.resize(anzGeg);
-    for (std::size_t i = 0; i < anzGeg; ++i) {
-        auto& e = gegner[i];
-        SoldatZustand& g = e.zustand;
-        g = SoldatZustand{};
-        g.lebt = true;
-        std::uint16_t idxTyp = 0;
-        std::uint8_t gFlags = 0, lauf = 0, schritt = 0, haltung = 0, eff = 0;
-        std::int16_t richt = 0;
+bool readSnapshotEnemies(Reader& r, std::vector<PacketSnapshot::EnemyEntry>& enemies) {
+    std::uint16_t nEn = 0;
+    if (!r.u16(nEn) || nEn > 96) return false;
+    enemies.resize(nEn);
+    for (std::size_t i = 0; i < nEn; ++i) {
+        auto& e = enemies[i];
+        SoldierState& g = e.state;
+        g = SoldierState{};
+        g.alive = true;
+        std::uint16_t idxType = 0;
+        std::uint8_t gFlags = 0, walk = 0, stride = 0, stance = 0, eff = 0;
+        std::int16_t facing = 0;
         std::uint16_t hp10 = 0;
-        if (!r.u16(idxTyp) || !r.u8(gFlags) || !r.vec3(g.figur.pos) || !r.i16(richt) || !r.u8(lauf) ||
-            !r.u8(schritt) || !r.u8(haltung) || !r.u16(hp10) || !r.u8(eff)) {
+        if (!r.u16(idxType) || !r.u8(gFlags) || !r.vec3(g.figure.pos) || !r.i16(facing) || !r.u8(walk) ||
+            !r.u8(stride) || !r.u8(stance) || !r.u16(hp10) || !r.u8(eff)) {
             return false;
         }
-        e.index = static_cast<std::uint16_t>(idxTyp & 0x0FFFu);
-        const std::uint8_t typRoh = static_cast<std::uint8_t>((idxTyp >> 12) & 0x0Fu);
-        g.typ = static_cast<GegnerTyp>(typRoh < GEGNER_TYPEN ? typRoh : 0u);
-        g.figur.fuelle = gegnerFuelle(g.typ); // die Statur folgt aus dem Typ (steht nicht im Paket)
-        g.helm = (gFlags & 1u) != 0;
-        g.gepanzert = (gFlags & 2u) != 0;
-        g.puppe = (gFlags & 4u) != 0;
-        g.brennt = (gFlags & 8u) != 0 ? 1.0f : 0.0f;
-        g.geblendet = (gFlags & 16u) != 0 ? 1.0f : 0.0f;
-        g.schildFenster = (gFlags & 32u) != 0;
-        g.schildOffen = static_cast<float>((gFlags >> 6) & 0x03u) / 3.0f;
-        g.figur.richtung = entpackeWinkel16(richt);
-        g.figur.laufPhase = entpackePhase8(lauf);
-        g.figur.schrittWeite = entpackeNorm8(schritt);
-        g.figur.anschlag = entpackeNorm4(haltung);
-        g.figur.ducken = entpackeNorm4(static_cast<std::uint8_t>(haltung >> 4));
-        const bool istMiniBoss = istBossGegner(g.typ) && !istEndboss(g.typ);
-        g.gesundheit = istMiniBoss ? static_cast<float>(hp10) : entpackeZehntel16(hp10);
-        g.trefferBlitz = static_cast<float>(eff & 0x07u) / 7.0f;
-        g.wurfAnteil = static_cast<float>((eff >> 3) & 0x07u) / 7.0f;
-        g.figur.zucken = static_cast<float>((eff >> 6) & 0x03u) / 3.0f;
-        if (istMiniBoss) {
+        e.index = static_cast<std::uint16_t>(idxType & 0x0FFFu);
+        const std::uint8_t typeRaw = static_cast<std::uint8_t>((idxType >> 12) & 0x0Fu);
+        g.type = static_cast<EnemyType>(typeRaw < ENEMY_TYPE_COUNT ? typeRaw : 0u);
+        g.figure.bulk = enemyBulk(g.type); // bulk follows from type (not in packet)
+        g.helmet = (gFlags & 1u) != 0;
+        g.armored = (gFlags & 2u) != 0;
+        g.dummy = (gFlags & 4u) != 0;
+        g.burning = (gFlags & 8u) != 0 ? 1.0f : 0.0f;
+        g.blinded = (gFlags & 16u) != 0 ? 1.0f : 0.0f;
+        g.shieldWindow = (gFlags & 32u) != 0;
+        g.shieldOpen = static_cast<float>((gFlags >> 6) & 0x03u) / 3.0f;
+        g.figure.yaw = unpackAngle16(facing);
+        g.figure.walkPhase = unpackPhase8(walk);
+        g.figure.stride = unpackNorm8(stride);
+        g.figure.aim = unpackNorm4(stance);
+        g.figure.crouch = unpackNorm4(static_cast<std::uint8_t>(stance >> 4));
+        const bool isMiniBoss = isBossEnemy(g.type) && !isFinalBoss(g.type);
+        g.health = isMiniBoss ? static_cast<float>(hp10) : unpackTenths16(hp10);
+        g.hitFlash = static_cast<float>(eff & 0x07u) / 7.0f;
+        g.throwRatio = static_cast<float>((eff >> 3) & 0x07u) / 7.0f;
+        g.figure.flinch = static_cast<float>((eff >> 6) & 0x03u) / 3.0f;
+        if (isMiniBoss) {
             std::uint16_t maxHp1 = 0;
             if (!r.u16(maxHp1)) return false;
-            g.maxGesundheit = std::max({static_cast<float>(maxHp1), g.gesundheit, 1.0f});
+            g.maxHealth = std::max({static_cast<float>(maxHp1), g.health, 1.0f});
         }
-        if (g.typ == GegnerTyp::Pyromane || g.typ == GegnerTyp::Phantom || g.typ == GegnerTyp::Techniker) {
+        if (g.type == EnemyType::Pyro || g.type == EnemyType::Phantom || g.type == EnemyType::Technician) {
             std::uint8_t bb = 0;
             if (!r.u8(bb)) return false;
-            if (g.typ == GegnerTyp::Pyromane) {
-                g.tankIntakt = (bb & 1u) != 0u;
-                g.flammeAktiv = (bb & 2u) != 0u;
-                g.taumelt = (bb & 4u) != 0u;
-            } else if (g.typ == GegnerTyp::Phantom) {
-                g.katanaAnteil = entpackeNorm4(bb);
-                g.teleportEffekt = static_cast<float>((bb >> 4) & 0x07u) / 7.0f;
-                g.taumelt = (bb & 128u) != 0u;
-            } else if (g.typ == GegnerTyp::Techniker) {
-                g.drohneAktiv = (bb & 1u) != 0u;
-                g.schildFeldAktiv = (bb & 2u) != 0u;
-                g.taumelt = (bb & 4u) != 0u;
-                g.drohneHpAnteil = static_cast<float>((bb >> 3) & 0x1Fu) / 31.0f;
+            if (g.type == EnemyType::Pyro) {
+                g.tankIntact = (bb & 1u) != 0u;
+                g.flameActive = (bb & 2u) != 0u;
+                g.staggered = (bb & 4u) != 0u;
+            } else if (g.type == EnemyType::Phantom) {
+                g.katanaFraction = unpackNorm4(bb);
+                g.teleportEffect = static_cast<float>((bb >> 4) & 0x07u) / 7.0f;
+                g.staggered = (bb & 128u) != 0u;
+            } else if (g.type == EnemyType::Technician) {
+                g.droneActive = (bb & 1u) != 0u;
+                g.shieldFieldActive = (bb & 2u) != 0u;
+                g.staggered = (bb & 4u) != 0u;
+                g.droneHpFraction = static_cast<float>((bb >> 3) & 0x1Fu) / 31.0f;
             }
         }
     }
     return true;
 }
 
-void schreibeSnapshotWeltObjekte(Schreiber& w, const PaketSnapshot& p) {
-    // Granaten
-    const std::uint8_t anzGr = static_cast<std::uint8_t>(std::min<std::size_t>(p.granaten.size(), 32));
-    w.u8(anzGr);
-    for (std::size_t i = 0; i < anzGr; ++i) {
-        const Granate& g = p.granaten[i];
-        w.vec3(g.ort);
-        w.vec3(g.tempo);
-        w.u8(static_cast<std::uint8_t>(g.art));
-        w.f(g.zuender);
-        w.b(g.vomGegner);
-        w.b(g.liegt);
-        w.f(g.drehung);
+void writeSnapshotWorldObjects(Writer& w, const PacketSnapshot& p) {
+    // Grenades
+    const std::uint8_t nGr = static_cast<std::uint8_t>(std::min<std::size_t>(p.grenades.size(), 32));
+    w.u8(nGr);
+    for (std::size_t i = 0; i < nGr; ++i) {
+        const Grenade& g = p.grenades[i];
+        w.vec3(g.pos);
+        w.vec3(g.vel);
+        w.u8(static_cast<std::uint8_t>(g.kind));
+        w.f(g.fuse);
+        w.b(g.fromEnemy);
+        w.b(g.resting);
+        w.f(g.spin);
     }
 
-    // Rauchwolken
-    const std::uint8_t anzR = static_cast<std::uint8_t>(std::min<std::size_t>(p.rauch.size(), 16));
-    w.u8(anzR);
-    for (std::size_t i = 0; i < anzR; ++i) {
-        w.vec3(p.rauch[i].ort);
-        w.f(p.rauch[i].alter);
-        w.f(p.rauch[i].dauer);
-        w.f(p.rauch[i].radius);
+    // Smoke clouds
+    const std::uint8_t nSm = static_cast<std::uint8_t>(std::min<std::size_t>(p.smoke.size(), 16));
+    w.u8(nSm);
+    for (std::size_t i = 0; i < nSm; ++i) {
+        w.vec3(p.smoke[i].pos);
+        w.f(p.smoke[i].age);
+        w.f(p.smoke[i].duration);
+        w.f(p.smoke[i].radius);
     }
 
-    // Fässer
-    w.u32(p.faesserStehenMaske);
+    // Barrels
+    w.u32(p.barrelsStandingMask);
 
-    // Beute (v9: inkl. Seltenheit + Leih-Waffe)
-    const std::uint8_t anzB = static_cast<std::uint8_t>(std::min<std::size_t>(p.beute.size(), 64));
-    w.u8(anzB);
-    for (std::size_t i = 0; i < anzB; ++i) {
-        const Beute& b = p.beute[i];
-        w.u8(static_cast<std::uint8_t>(b.art));
-        const std::uint8_t wEnc = static_cast<std::uint8_t>(std::clamp(b.waffe + 1, 0, 63));
-        w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(b.seltenheit) & 0x03u) | (wEnc << 2)));
-        w.vec3(b.ort);
-        w.f(b.alter);
-        if (b.art == BEUTE_LEIHWAFFE) w.u32(b.saat);
+    // LootDrop (v9: incl. rarity + loan weapon)
+    const std::uint8_t nLt = static_cast<std::uint8_t>(std::min<std::size_t>(p.loot.size(), 64));
+    w.u8(nLt);
+    for (std::size_t i = 0; i < nLt; ++i) {
+        const LootDrop& l = p.loot[i];
+        w.u8(static_cast<std::uint8_t>(l.kind));
+        const std::uint8_t wEnc = static_cast<std::uint8_t>(std::clamp(l.weapon + 1, 0, 63));
+        w.u8(static_cast<std::uint8_t>((static_cast<std::uint8_t>(l.rarity) & 0x03u) | (wEnc << 2)));
+        w.vec3(l.pos);
+        w.f(l.age);
+        if (l.kind == LOOT_RENTAL_WEAPON) w.u32(l.seed);
     }
 
-    // Helme
-    const std::uint8_t anzH = static_cast<std::uint8_t>(std::min<std::size_t>(p.helme.size(), 16));
-    w.u8(anzH);
-    for (std::size_t i = 0; i < anzH; ++i) {
-        w.vec3(p.helme[i].ort);
-        w.f(p.helme[i].drehung);
+    // Helmets
+    const std::uint8_t nHm = static_cast<std::uint8_t>(std::min<std::size_t>(p.helmets.size(), 16));
+    w.u8(nHm);
+    for (std::size_t i = 0; i < nHm; ++i) {
+        w.vec3(p.helmets[i].pos);
+        w.f(p.helmets[i].rot);
     }
 
-    // v9: Molotov-Feuerfelder (max 8)
-    const std::uint8_t anzFf = static_cast<std::uint8_t>(std::min<std::size_t>(p.feuerfelder.size(), 8));
-    w.u8(anzFf);
-    for (std::size_t i = 0; i < anzFf; ++i) {
-        const Feuerfeld& ff = p.feuerfelder[i];
-        w.vec3(ff.ort);
-        w.u8(packeZehntel8(ff.radius));
-        w.u8(packeZehntel8(ff.alter));
-        w.u8(packeZehntel8(ff.dauer));
+    // v9: Molotov fire patches (max 8)
+    const std::uint8_t nFp = static_cast<std::uint8_t>(std::min<std::size_t>(p.firePatches.size(), 8));
+    w.u8(nFp);
+    for (std::size_t i = 0; i < nFp; ++i) {
+        const FireField& fp = p.firePatches[i];
+        w.vec3(fp.pos);
+        w.u8(packTenths8(fp.radius));
+        w.u8(packTenths8(fp.age));
+        w.u8(packTenths8(fp.duration));
     }
 
-    // v12: Platzierbare Welt-Objekte (C4, Claymore, Feld-Kisten, Nachschub-Kiste; max 24, 16-Bit-benutztMaske)
-    const std::uint8_t anzWo = static_cast<std::uint8_t>(std::min<std::size_t>(p.weltObjekte.size(), 24));
-    w.u8(anzWo);
-    for (std::size_t i = 0; i < anzWo; ++i) {
-        const WeltObjekt& wo = p.weltObjekte[i];
-        w.u8(static_cast<std::uint8_t>(wo.art));
-        w.i8(wo.besitzer);
-        w.vec3(wo.ort);
-        w.i16(packeWinkel16(wo.gier));
-        w.u8(static_cast<std::uint8_t>(std::clamp(wo.ladungen, 0, 255)));
-        w.u16(wo.benutztMaske);
-        w.u8(packeZehntel8(wo.armRest));
-        w.u8(wo.ausloeseRest >= 0.0f ? static_cast<std::uint8_t>(std::clamp(std::lround(wo.ausloeseRest * 100.0f) + 1l, 1l, 255l)) : 0u);
+    // v12: Placeable world objects (C4, Claymore, field crates, supply crate; max 24, 16-bit usedMask)
+    const std::uint8_t nWo = static_cast<std::uint8_t>(std::min<std::size_t>(p.worldObjects.size(), 24));
+    w.u8(nWo);
+    for (std::size_t i = 0; i < nWo; ++i) {
+        const WorldObject& wo = p.worldObjects[i];
+        w.u8(static_cast<std::uint8_t>(wo.kind));
+        w.i8(wo.owner);
+        w.vec3(wo.pos);
+        w.i16(packAngle16(wo.yaw));
+        w.u8(static_cast<std::uint8_t>(std::clamp(wo.charges, 0, 255)));
+        w.u16(wo.usedMask);
+        w.u8(packTenths8(wo.armRem));
+        w.u8(wo.triggerRem >= 0.0f ? static_cast<std::uint8_t>(std::clamp(std::lround(wo.triggerRem * 100.0f) + 1l, 1l, 255l)) : 0u);
     }
 
-    // v12: Pings (max MAX_KOOP_SPIELER = 10, 1 pro Spieler)
-    const std::uint8_t anzPi = static_cast<std::uint8_t>(std::min<std::size_t>(p.pings.size(), static_cast<std::size_t>(MAX_KOOP_SPIELER)));
-    w.u8(anzPi);
-    for (std::size_t i = 0; i < anzPi; ++i) {
-        const WeltPing& pi = p.pings[i];
-        w.u8(static_cast<std::uint8_t>(pi.art));
-        w.i8(pi.spieler);
-        w.vec3(pi.ort);
-        w.i16(static_cast<std::int16_t>(pi.zielIndex));
-        w.u8(packeZehntel8(pi.alter));
-        w.u8(packeZehntel8(pi.dauer));
+    // v12: Pings (max MAX_COOP_PLAYERS = 10, 1 per player)
+    const std::uint8_t nPi = static_cast<std::uint8_t>(std::min<std::size_t>(p.pings.size(), static_cast<std::size_t>(MAX_COOP_PLAYERS)));
+    w.u8(nPi);
+    for (std::size_t i = 0; i < nPi; ++i) {
+        const WorldPing& pi = p.pings[i];
+        w.u8(static_cast<std::uint8_t>(pi.kind));
+        w.i8(pi.player);
+        w.vec3(pi.pos);
+        w.i16(static_cast<std::int16_t>(pi.targetIndex));
+        w.u8(packTenths8(pi.age));
+        w.u8(packTenths8(pi.duration));
     }
 
-    // v13: Mörser-Einschlagpunkte inkl. Besitzer (0..9 = Spieler, -1 = Kommandant VEX; max 8)
-    const std::uint8_t anzMz = static_cast<std::uint8_t>(std::min<std::size_t>(p.moerserZiele.size(), 8));
-    w.u8(anzMz);
-    for (std::size_t i = 0; i < anzMz; ++i) {
-        const MoerserZiel& mz = p.moerserZiele[i];
-        w.vec3(mz.ort);
-        w.u8(packeZehntel8(mz.rest));
-        w.u8(packeZehntel8(mz.dauer));
-        w.u8(packeZehntel8(mz.radius));
-        w.i8(mz.besitzer);
+    // v13: Mortar impact points incl. owner (0..9 = player, -1 = Commander VEX; max 8)
+    const std::uint8_t nMt = static_cast<std::uint8_t>(std::min<std::size_t>(p.mortarTargets.size(), 8));
+    w.u8(nMt);
+    for (std::size_t i = 0; i < nMt; ++i) {
+        const MortarTarget& mt = p.mortarTargets[i];
+        w.vec3(mt.pos);
+        w.u8(packTenths8(mt.remaining));
+        w.u8(packTenths8(mt.duration));
+        w.u8(packTenths8(mt.radius));
+        w.i8(mt.owner);
     }
 }
 
-bool leseSnapshotWeltObjekte(Leser& r, PaketSnapshot& p) {
-    std::uint8_t anzGr = 0;
-    if (!r.u8(anzGr) || anzGr > 32) return false;
-    p.granaten.resize(anzGr);
-    for (std::size_t i = 0; i < anzGr; ++i) {
-        Granate& g = p.granaten[i];
-        std::uint8_t art = 0;
-        if (!r.vec3(g.ort) || !r.vec3(g.tempo) || !r.u8(art) || !r.f(g.zuender) || !r.b(g.vomGegner) || !r.b(g.liegt) ||
-            !r.f(g.drehung)) {
+bool readSnapshotWorldObjects(Reader& r, PacketSnapshot& p) {
+    std::uint8_t nGr = 0;
+    if (!r.u8(nGr) || nGr > 32) return false;
+    p.grenades.resize(nGr);
+    for (std::size_t i = 0; i < nGr; ++i) {
+        Grenade& g = p.grenades[i];
+        std::uint8_t type = 0;
+        if (!r.vec3(g.pos) || !r.vec3(g.vel) || !r.u8(type) || !r.f(g.fuse) || !r.b(g.fromEnemy) || !r.b(g.resting) ||
+            !r.f(g.spin)) {
             return false;
         }
-        g.art = art;
+        g.kind = type;
     }
 
-    std::uint8_t anzR = 0;
-    if (!r.u8(anzR) || anzR > 16) return false;
-    p.rauch.resize(anzR);
-    for (std::size_t i = 0; i < anzR; ++i) {
-        if (!r.vec3(p.rauch[i].ort) || !r.f(p.rauch[i].alter) || !r.f(p.rauch[i].dauer) || !r.f(p.rauch[i].radius)) return false;
+    std::uint8_t nSm = 0;
+    if (!r.u8(nSm) || nSm > 16) return false;
+    p.smoke.resize(nSm);
+    for (std::size_t i = 0; i < nSm; ++i) {
+        if (!r.vec3(p.smoke[i].pos) || !r.f(p.smoke[i].age) || !r.f(p.smoke[i].duration) || !r.f(p.smoke[i].radius)) return false;
     }
 
-    if (!r.u32(p.faesserStehenMaske)) return false;
+    if (!r.u32(p.barrelsStandingMask)) return false;
 
-    std::uint8_t anzB = 0;
-    if (!r.u8(anzB) || anzB > 64) return false;
-    p.beute.resize(anzB);
-    for (std::size_t i = 0; i < anzB; ++i) {
-        std::uint8_t art = 0, meta = 0;
-        if (!r.u8(art) || !r.u8(meta) || !r.vec3(p.beute[i].ort) || !r.f(p.beute[i].alter)) return false;
-        p.beute[i].art = art;
-        p.beute[i].seltenheit = static_cast<BeuteSeltenheit>(meta & 0x03u);
-        p.beute[i].waffe = static_cast<int>((meta >> 2) & 0x3Fu) - 1;
-        p.beute[i].saat = 0;
-        if (art == BEUTE_LEIHWAFFE && !r.u32(p.beute[i].saat)) return false;
+    std::uint8_t nLt = 0;
+    if (!r.u8(nLt) || nLt > 64) return false;
+    p.loot.resize(nLt);
+    for (std::size_t i = 0; i < nLt; ++i) {
+        std::uint8_t type = 0, meta = 0;
+        if (!r.u8(type) || !r.u8(meta) || !r.vec3(p.loot[i].pos) || !r.f(p.loot[i].age)) return false;
+        p.loot[i].kind = type;
+        p.loot[i].rarity = static_cast<LootRarity>(meta & 0x03u);
+        p.loot[i].weapon = static_cast<int>((meta >> 2) & 0x3Fu) - 1;
+        p.loot[i].seed = 0;
+        if (type == LOOT_RENTAL_WEAPON && !r.u32(p.loot[i].seed)) return false;
     }
 
-    std::uint8_t anzH = 0;
-    if (!r.u8(anzH) || anzH > 16) return false;
-    p.helme.resize(anzH);
-    for (std::size_t i = 0; i < anzH; ++i) {
-        if (!r.vec3(p.helme[i].ort) || !r.f(p.helme[i].drehung)) return false;
+    std::uint8_t nHm = 0;
+    if (!r.u8(nHm) || nHm > 16) return false;
+    p.helmets.resize(nHm);
+    for (std::size_t i = 0; i < nHm; ++i) {
+        if (!r.vec3(p.helmets[i].pos) || !r.f(p.helmets[i].rot)) return false;
     }
 
-    std::uint8_t anzFf = 0;
-    if (!r.u8(anzFf) || anzFf > 8) return false;
-    p.feuerfelder.resize(anzFf);
-    for (std::size_t i = 0; i < anzFf; ++i) {
-        std::uint8_t rad10 = 0, alt10 = 0, dau10 = 0;
-        if (!r.vec3(p.feuerfelder[i].ort) || !r.u8(rad10) || !r.u8(alt10) || !r.u8(dau10)) return false;
-        p.feuerfelder[i].radius = entpackeZehntel8(rad10);
-        p.feuerfelder[i].alter = entpackeZehntel8(alt10);
-        p.feuerfelder[i].dauer = entpackeZehntel8(dau10);
+    std::uint8_t nFp = 0;
+    if (!r.u8(nFp) || nFp > 8) return false;
+    p.firePatches.resize(nFp);
+    for (std::size_t i = 0; i < nFp; ++i) {
+        std::uint8_t rad10 = 0, age10 = 0, dur10 = 0;
+        if (!r.vec3(p.firePatches[i].pos) || !r.u8(rad10) || !r.u8(age10) || !r.u8(dur10)) return false;
+        p.firePatches[i].radius = unpackTenths8(rad10);
+        p.firePatches[i].age = unpackTenths8(age10);
+        p.firePatches[i].duration = unpackTenths8(dur10);
     }
 
-    std::uint8_t anzWo = 0;
-    if (!r.u8(anzWo) || anzWo > 24) return false;
-    p.weltObjekte.resize(anzWo);
-    for (std::size_t i = 0; i < anzWo; ++i) {
-        WeltObjekt& wo = p.weltObjekte[i];
-        std::uint8_t art = 0, lad = 0, arm10 = 0, ausl = 0;
-        std::int16_t gier16 = 0;
-        if (!r.u8(art) || !r.i8(wo.besitzer) || !r.vec3(wo.ort) || !r.i16(gier16) || !r.u8(lad) ||
-            !r.u16(wo.benutztMaske) || !r.u8(arm10) || !r.u8(ausl)) {
+    std::uint8_t nWo = 0;
+    if (!r.u8(nWo) || nWo > 24) return false;
+    p.worldObjects.resize(nWo);
+    for (std::size_t i = 0; i < nWo; ++i) {
+        WorldObject& wo = p.worldObjects[i];
+        std::uint8_t type = 0, chg = 0, arm10 = 0, trig = 0;
+        std::int16_t yaw16 = 0;
+        if (!r.u8(type) || !r.i8(wo.owner) || !r.vec3(wo.pos) || !r.i16(yaw16) || !r.u8(chg) ||
+            !r.u16(wo.usedMask) || !r.u8(arm10) || !r.u8(trig)) {
             return false;
         }
-        wo.art = static_cast<WeltObjektArt>(art);
-        wo.gier = entpackeWinkel16(gier16);
-        wo.ladungen = lad;
-        wo.armRest = entpackeZehntel8(arm10);
-        wo.ausloeseRest = ausl > 0 ? static_cast<float>(ausl - 1) * 0.01f : -1.0f;
+        wo.kind = static_cast<WorldObjectKind>(type);
+        wo.yaw = unpackAngle16(yaw16);
+        wo.charges = chg;
+        wo.armRem = unpackTenths8(arm10);
+        wo.triggerRem = trig > 0 ? static_cast<float>(trig - 1) * 0.01f : -1.0f;
     }
 
-    std::uint8_t anzPi = 0;
-    if (!r.u8(anzPi) || anzPi > MAX_KOOP_SPIELER) return false;
-    p.pings.resize(anzPi);
-    for (std::size_t i = 0; i < anzPi; ++i) {
-        WeltPing& pi = p.pings[i];
-        std::uint8_t art = 0, alt10 = 0, dau10 = 0;
+    std::uint8_t nPi = 0;
+    if (!r.u8(nPi) || nPi > MAX_COOP_PLAYERS) return false;
+    p.pings.resize(nPi);
+    for (std::size_t i = 0; i < nPi; ++i) {
+        WorldPing& pi = p.pings[i];
+        std::uint8_t type = 0, age10 = 0, dur10 = 0;
         std::int16_t idx = -1;
-        if (!r.u8(art) || !r.i8(pi.spieler) || !r.vec3(pi.ort) || !r.i16(idx) || !r.u8(alt10) || !r.u8(dau10)) return false;
-        pi.art = static_cast<PingArt>(art);
-        pi.zielIndex = idx;
-        pi.alter = entpackeZehntel8(alt10);
-        pi.dauer = entpackeZehntel8(dau10);
+        if (!r.u8(type) || !r.i8(pi.player) || !r.vec3(pi.pos) || !r.i16(idx) || !r.u8(age10) || !r.u8(dur10)) return false;
+        pi.kind = static_cast<PingKind>(type);
+        pi.targetIndex = idx;
+        pi.age = unpackTenths8(age10);
+        pi.duration = unpackTenths8(dur10);
     }
 
-    std::uint8_t anzMz = 0;
-    if (!r.u8(anzMz) || anzMz > 8) return false;
-    p.moerserZiele.resize(anzMz);
-    for (std::size_t i = 0; i < anzMz; ++i) {
-        MoerserZiel& mz = p.moerserZiele[i];
-        std::uint8_t rest10 = 0, dau10 = 0, rad10 = 0;
-        if (!r.vec3(mz.ort) || !r.u8(rest10) || !r.u8(dau10) || !r.u8(rad10) || !r.i8(mz.besitzer)) return false;
-        mz.rest = entpackeZehntel8(rest10);
-        mz.dauer = entpackeZehntel8(dau10);
-        mz.radius = entpackeZehntel8(rad10);
+    std::uint8_t nMt = 0;
+    if (!r.u8(nMt) || nMt > 8) return false;
+    p.mortarTargets.resize(nMt);
+    for (std::size_t i = 0; i < nMt; ++i) {
+        MortarTarget& mt = p.mortarTargets[i];
+        std::uint8_t rem10 = 0, dur10 = 0, rad10 = 0;
+        if (!r.vec3(mt.pos) || !r.u8(rem10) || !r.u8(dur10) || !r.u8(rad10) || !r.i8(mt.owner)) return false;
+        mt.remaining = unpackTenths8(rem10);
+        mt.duration = unpackTenths8(dur10);
+        mt.radius = unpackTenths8(rad10);
     }
     return true;
 }
 
-void schreibeSnapshotBosse(Schreiber& w, const PaketSnapshot& p, const SnapshotFlags& f) {
-    // Boss-Offensive Phase 1: Aktive Sentry Guns (nur wenn !empty -> 0 Extra-Bytes ohne Techniker!).
-    if (f.hatSentries) {
-        const std::uint8_t anzS = static_cast<std::uint8_t>(std::min<std::size_t>(p.sentries.size(), 9));
-        w.u8(anzS);
-        for (std::size_t i = 0; i < anzS; ++i) {
-            const SentryZustand& s = p.sentries[i];
+void writeSnapshotBosses(Writer& w, const PacketSnapshot& p, const SnapshotFlags& f) {
+    // Boss Offensive Phase 1: active Sentry Guns (only if !empty -> 0 extra bytes without Technician!).
+    if (f.hasSentries) {
+        const std::uint8_t nS = static_cast<std::uint8_t>(std::min<std::size_t>(p.sentries.size(), 9));
+        w.u8(nS);
+        for (std::size_t i = 0; i < nS; ++i) {
+            const SentryState& s = p.sentries[i];
             w.u16(s.id);
-            w.i8(static_cast<std::int8_t>(std::clamp(s.besitzerTechniker, -1, 127)));
-            w.vec3(s.ort);
-            w.i16(packeWinkel16(s.gier));
-            w.i16(packeWinkel16(s.neigung));
-            w.u16(packeZehntel16(s.gesundheit));
-            w.u16(packeZehntel16(s.gesundheitMax));
-            const std::uint8_t zEnc = static_cast<std::uint8_t>(std::clamp(s.zielSpieler + 1, 0, 15));
-            const std::uint8_t pEnc = static_cast<std::uint8_t>(std::clamp(s.prioSpielerId + 1, 0, 15));
-            w.u8(static_cast<std::uint8_t>((s.laserAn ? 1u : 0u) | (s.prioAktiv ? 2u : 0u)));
+            w.i8(static_cast<std::int8_t>(std::clamp(s.ownerEngineer, -1, 127)));
+            w.vec3(s.pos);
+            w.i16(packAngle16(s.yaw));
+            w.i16(packAngle16(s.pitch));
+            w.u16(packTenths16(s.health));
+            w.u16(packTenths16(s.healthMax));
+            const std::uint8_t zEnc = static_cast<std::uint8_t>(std::clamp(s.targetPlayer + 1, 0, 15));
+            const std::uint8_t pEnc = static_cast<std::uint8_t>(std::clamp(s.prioPlayerId + 1, 0, 15));
+            w.u8(static_cast<std::uint8_t>((s.laserOn ? 1u : 0u) | (s.prioActive ? 2u : 0u)));
             w.u8(static_cast<std::uint8_t>((zEnc & 0x0Fu) | ((pEnc & 0x0Fu) << 4)));
-            w.u8(static_cast<std::uint8_t>(packeNorm4(s.trefferBlitz) | (packeNorm4(s.muendungsfeuer) << 4)));
-            w.u8(packeNorm8(s.aufbauAnteil));
-            if (s.laserAn) {
-                const Vec3 dl = s.laserEnde - s.ort;
+            w.u8(static_cast<std::uint8_t>(packNorm4(s.hitFlash) | (packNorm4(s.muzzleFlash) << 4)));
+            w.u8(packNorm8(s.deployFraction));
+            if (s.laserOn) {
+                const Vec3 dl = s.laserEnd - s.pos;
                 w.i16(static_cast<std::int16_t>(std::clamp(std::lround(dl.x * 100.0f), -32767l, 32767l)));
                 w.i16(static_cast<std::int16_t>(std::clamp(std::lround(dl.y * 100.0f), -32767l, 32767l)));
                 w.i16(static_cast<std::int16_t>(std::clamp(std::lround(dl.z * 100.0f), -32767l, 32767l)));
@@ -1285,488 +1284,488 @@ void schreibeSnapshotBosse(Schreiber& w, const PaketSnapshot& p, const SnapshotF
         }
     }
 
-    // Phase 2 BIG BOSS: Boss-Stromausfall-Hack & kompakter VexZustand (0 Bytes wenn inaktiv).
-    if (f.hatBossStromausfall) {
-        w.u8(packeZehntel8(p.wellen.bossStromausfallRest));
+    // Phase 2 BIG BOSS: boss blackout hack & compact VexState (0 bytes when inactive).
+    if (f.hasBossBlackout) {
+        w.u8(packTenths8(p.waves.bossBlackoutRemaining));
     }
-    if (f.hatVex) {
-        const VexZustand& vx = p.vex;
-        const bool napalmAn = vx.napalmAktiv || vx.napalmRest > 0.01f;
-        w.i16(vx.soldatIndex);
-        const std::uint8_t vFlags = static_cast<std::uint8_t>((vx.phase & 0x03u) | (vx.ueberhitzt ? 4u : 0u) |
-                                                              (vx.schildAktiv ? 8u : 0u) | (vx.landungAktiv ? 16u : 0u) |
-                                                              (vx.sprungAktiv ? 32u : 0u) | (vx.warnLaserAktiv ? 64u : 0u) |
-                                                              (vx.raketenLaserAktiv ? 128u : 0u));
-        const std::uint8_t vFlags2 = static_cast<std::uint8_t>((vx.modulMaske & 0x0Fu) | (vx.fackelAktiv ? 16u : 0u) |
-                                                               (napalmAn ? 32u : 0u));
+    if (f.hasVex) {
+        const VexState& vx = p.vex;
+        const bool napalmOn = vx.napalmActive || vx.napalmRem > 0.01f;
+        w.i16(vx.soldierIndex);
+        const std::uint8_t vFlags = static_cast<std::uint8_t>((vx.phase & 0x03u) | (vx.overheated ? 4u : 0u) |
+                                                              (vx.shieldActive ? 8u : 0u) | (vx.landingActive ? 16u : 0u) |
+                                                              (vx.jumpActive ? 32u : 0u) | (vx.warnLaserActive ? 64u : 0u) |
+                                                              (vx.rocketLaserActive ? 128u : 0u));
+        const std::uint8_t vFlags2 = static_cast<std::uint8_t>((vx.moduleMask & 0x0Fu) | (vx.flareActive ? 16u : 0u) |
+                                                               (napalmOn ? 32u : 0u));
         w.u8(vFlags);
         w.u8(vFlags2);
-        w.f(vx.gesundheit);
-        w.f(vx.gesundheitMax);
-        // v13: VEX-Schild & schildMax als 1-HP-u16 (bis 65535 HP -> kein 6500-Cap im 10-Spieler-Koop!).
-        const std::uint16_t sch1 = static_cast<std::uint16_t>(
-            vx.schild > 0.0f ? std::clamp(std::lround(std::clamp(vx.schild, 0.0f, 65535.0f)), 1l, 65535l) : 0l);
-        const std::uint16_t schMax1 = static_cast<std::uint16_t>(
-            std::clamp(std::lround(std::clamp(vx.schildMax, 0.0f, 65535.0f)), 0l, 65535l));
-        w.u16(sch1);
-        w.u16(schMax1);
-        if (vx.warnLaserAktiv) {
-            w.ort16(vx.warnLaserVon);
-            w.ort16(vx.warnLaserNach);
+        w.f(vx.health);
+        w.f(vx.healthMax);
+        // v13: VEX shield & shieldMax as 1-HP u16 (up to 65535 HP -> no 6500 cap in 10-player co-op!).
+        const std::uint16_t sh1 = static_cast<std::uint16_t>(
+            vx.shield > 0.0f ? std::clamp(std::lround(std::clamp(vx.shield, 0.0f, 65535.0f)), 1l, 65535l) : 0l);
+        const std::uint16_t shMax1 = static_cast<std::uint16_t>(
+            std::clamp(std::lround(std::clamp(vx.shieldMax, 0.0f, 65535.0f)), 0l, 65535l));
+        w.u16(sh1);
+        w.u16(shMax1);
+        if (vx.warnLaserActive) {
+            w.pos16(vx.warnLaserFrom);
+            w.pos16(vx.warnLaserTo);
         }
-        if (vx.raketenLaserAktiv) {
-            for (int i = 0; i < 3; ++i) w.ort16(vx.raketenZiele[static_cast<std::size_t>(i)]);
+        if (vx.rocketLaserActive) {
+            for (int i = 0; i < 3; ++i) w.pos16(vx.rocketTargets[static_cast<std::size_t>(i)]);
         }
-        if (vx.fackelAktiv) {
-            w.ort16(vx.fackelOrt);
+        if (vx.flareActive) {
+            w.pos16(vx.flarePos);
         }
-        if (napalmAn) {
-            w.ort16(vx.napalmStart);
-            w.ort16(vx.napalmEnde);
-            w.u8(packeZehntel8(vx.napalmRest));
+        if (napalmOn) {
+            w.pos16(vx.napalmStart);
+            w.pos16(vx.napalmEnd);
+            w.u8(packTenths8(vx.napalmRem));
         }
     }
 }
 
-bool leseSnapshotBosse(Leser& r, PaketSnapshot& p, const SnapshotFlags& f) {
+bool readSnapshotBosses(Reader& r, PacketSnapshot& p, const SnapshotFlags& f) {
     p.sentries.clear();
-    if (f.hatSentries) {
-        std::uint8_t anzS = 0;
-        if (!r.u8(anzS) || anzS > 9) return false;
-        p.sentries.resize(anzS);
-        for (std::size_t i = 0; i < anzS; ++i) {
-            SentryZustand& s = p.sentries[i];
-            std::int8_t bes = -1;
-            std::int16_t gier16 = 0, neig16 = 0;
+    if (f.hasSentries) {
+        std::uint8_t nS = 0;
+        if (!r.u8(nS) || nS > 9) return false;
+        p.sentries.resize(nS);
+        for (std::size_t i = 0; i < nS; ++i) {
+            SentryState& s = p.sentries[i];
+            std::int8_t own = -1;
+            std::int16_t yaw16 = 0, pitch16 = 0;
             std::uint16_t hp10 = 0, hpMax10 = 0;
-            std::uint8_t sf = 0, zp = 0, anim = 0, aufb8 = 0;
-            if (!r.u16(s.id) || !r.i8(bes) || !r.vec3(s.ort) || !r.i16(gier16) || !r.i16(neig16) ||
-                !r.u16(hp10) || !r.u16(hpMax10) || !r.u8(sf) || !r.u8(zp) || !r.u8(anim) || !r.u8(aufb8)) {
+            std::uint8_t sf = 0, zp = 0, anim = 0, dep8 = 0;
+            if (!r.u16(s.id) || !r.i8(own) || !r.vec3(s.pos) || !r.i16(yaw16) || !r.i16(pitch16) ||
+                !r.u16(hp10) || !r.u16(hpMax10) || !r.u8(sf) || !r.u8(zp) || !r.u8(anim) || !r.u8(dep8)) {
                 return false;
             }
-            s.besitzerTechniker = bes;
-            s.gier = entpackeWinkel16(gier16);
-            s.neigung = entpackeWinkel16(neig16);
-            s.gesundheit = entpackeZehntel16(hp10);
-            s.gesundheitMax = entpackeZehntel16(hpMax10);
-            s.laserAn = (sf & 1u) != 0u;
-            s.prioAktiv = (sf & 2u) != 0u;
-            s.zielSpieler = static_cast<int>(zp & 0x0Fu) - 1;
-            s.prioSpielerId = static_cast<int>((zp >> 4) & 0x0Fu) - 1;
-            s.trefferBlitz = entpackeNorm4(anim);
-            s.muendungsfeuer = entpackeNorm4(static_cast<std::uint8_t>(anim >> 4));
-            s.aufbauAnteil = entpackeNorm8(aufb8);
-            if (s.laserAn) {
+            s.ownerEngineer = own;
+            s.yaw = unpackAngle16(yaw16);
+            s.pitch = unpackAngle16(pitch16);
+            s.health = unpackTenths16(hp10);
+            s.healthMax = unpackTenths16(hpMax10);
+            s.laserOn = (sf & 1u) != 0u;
+            s.prioActive = (sf & 2u) != 0u;
+            s.targetPlayer = static_cast<int>(zp & 0x0Fu) - 1;
+            s.prioPlayerId = static_cast<int>((zp >> 4) & 0x0Fu) - 1;
+            s.hitFlash = unpackNorm4(anim);
+            s.muzzleFlash = unpackNorm4(static_cast<std::uint8_t>(anim >> 4));
+            s.deployFraction = unpackNorm8(dep8);
+            if (s.laserOn) {
                 std::int16_t dx = 0, dy = 0, dz = 0;
                 if (!r.i16(dx) || !r.i16(dy) || !r.i16(dz)) return false;
-                s.laserEnde = s.ort + Vec3{static_cast<float>(dx) * 0.01f, static_cast<float>(dy) * 0.01f,
-                                           static_cast<float>(dz) * 0.01f};
+                s.laserEnd = s.pos + Vec3{static_cast<float>(dx) * 0.01f, static_cast<float>(dy) * 0.01f,
+                                          static_cast<float>(dz) * 0.01f};
             }
         }
     }
 
-    if (f.hatBossStromausfall) {
-        std::uint8_t bs10 = 0;
-        if (!r.u8(bs10)) return false;
-        p.wellen.bossStromausfallRest = entpackeZehntel8(bs10);
+    if (f.hasBossBlackout) {
+        std::uint8_t bb10 = 0;
+        if (!r.u8(bb10)) return false;
+        p.waves.bossBlackoutRemaining = unpackTenths8(bb10);
     }
-    if (f.hatVex) {
-        VexZustand& vx = p.vex;
-        vx.aktiv = true;
+    if (f.hasVex) {
+        VexState& vx = p.vex;
+        vx.active = true;
         std::uint8_t vFlags = 0, vFlags2 = 0;
-        std::uint16_t sch1 = 0, schMax1 = 0;
-        if (!r.i16(vx.soldatIndex) || !r.u8(vFlags) || !r.u8(vFlags2) || !r.f(vx.gesundheit) ||
-            !r.f(vx.gesundheitMax) || !r.u16(sch1) || !r.u16(schMax1)) {
+        std::uint16_t sh1 = 0, shMax1 = 0;
+        if (!r.i16(vx.soldierIndex) || !r.u8(vFlags) || !r.u8(vFlags2) || !r.f(vx.health) ||
+            !r.f(vx.healthMax) || !r.u16(sh1) || !r.u16(shMax1)) {
             return false;
         }
         vx.phase = static_cast<std::uint8_t>(vFlags & 0x03u);
-        vx.ueberhitzt = (vFlags & 4u) != 0u;
-        vx.schildAktiv = (vFlags & 8u) != 0u;
-        vx.landungAktiv = (vFlags & 16u) != 0u;
-        vx.sprungAktiv = (vFlags & 32u) != 0u;
-        vx.warnLaserAktiv = (vFlags & 64u) != 0u;
-        vx.raketenLaserAktiv = (vFlags & 128u) != 0u;
-        vx.modulMaske = static_cast<std::uint8_t>(vFlags2 & 0x0Fu);
-        vx.fackelAktiv = (vFlags2 & 16u) != 0u;
-        vx.napalmAktiv = (vFlags2 & 32u) != 0u;
-        vx.schild = static_cast<float>(sch1);
-        vx.schildMax = static_cast<float>(schMax1);
-        if (vx.warnLaserAktiv) {
-            if (!r.ort16(vx.warnLaserVon) || !r.ort16(vx.warnLaserNach)) return false;
+        vx.overheated = (vFlags & 4u) != 0u;
+        vx.shieldActive = (vFlags & 8u) != 0u;
+        vx.landingActive = (vFlags & 16u) != 0u;
+        vx.jumpActive = (vFlags & 32u) != 0u;
+        vx.warnLaserActive = (vFlags & 64u) != 0u;
+        vx.rocketLaserActive = (vFlags & 128u) != 0u;
+        vx.moduleMask = static_cast<std::uint8_t>(vFlags2 & 0x0Fu);
+        vx.flareActive = (vFlags2 & 16u) != 0u;
+        vx.napalmActive = (vFlags2 & 32u) != 0u;
+        vx.shield = static_cast<float>(sh1);
+        vx.shieldMax = static_cast<float>(shMax1);
+        if (vx.warnLaserActive) {
+            if (!r.pos16(vx.warnLaserFrom) || !r.pos16(vx.warnLaserTo)) return false;
         }
-        if (vx.raketenLaserAktiv) {
+        if (vx.rocketLaserActive) {
             for (int i = 0; i < 3; ++i) {
-                if (!r.ort16(vx.raketenZiele[static_cast<std::size_t>(i)])) return false;
+                if (!r.pos16(vx.rocketTargets[static_cast<std::size_t>(i)])) return false;
             }
         }
-        if (vx.fackelAktiv && !r.ort16(vx.fackelOrt)) return false;
-        if (vx.napalmAktiv) {
+        if (vx.flareActive && !r.pos16(vx.flarePos)) return false;
+        if (vx.napalmActive) {
             std::uint8_t nap10 = 0;
-            if (!r.ort16(vx.napalmStart) || !r.ort16(vx.napalmEnde) || !r.u8(nap10)) return false;
-            vx.napalmRest = entpackeZehntel8(nap10);
+            if (!r.pos16(vx.napalmStart) || !r.pos16(vx.napalmEnd) || !r.u8(nap10)) return false;
+            vx.napalmRem = unpackTenths8(nap10);
         }
     }
     return true;
 }
 
-void schreibeSnapshotZuschauer(Schreiber& w, const ZuschauerZustand& zz) {
-    // Optionaler 1.-Person-Zuschauer-Block (nur für ausgeblutete Spieler; 0 Extra-Bytes für lebende Spieler).
-    if (!zz.aktiv || zz.platz < 0 || zz.platz >= MAX_KOOP_SPIELER) return;
-    const SpielerZustand& zs = zz.spieler;
-    w.u8(static_cast<std::uint8_t>(zz.platz));
-    schreibeSpielerKompakt(w, zs);
-    w.u8(packeNorm8(zs.kletterAnteil));
-    w.u8(packeNorm8(zs.inspektion / INSPEKTION_DAUER));
-    w.u8(packeNorm8(zs.atem));
-    w.u8(static_cast<std::uint8_t>((zs.atemHaelt ? 1u : 0u) | (zs.atemNot > 0.01f ? 2u : 0u) |
-                                   (zs.moerserZielGueltig ? 4u : 0u)));
-    if (zs.moerserZielt) w.vec3(zs.moerserZielOrt);
+void writeSnapshotSpectator(Writer& w, const SpectatorState& sp) {
+    // Optional 1st-person spectator block (only for bled-out players; 0 extra bytes for living players).
+    if (!sp.active || sp.slot < 0 || sp.slot >= MAX_COOP_PLAYERS) return;
+    const PlayerState& ps = sp.player;
+    w.u8(static_cast<std::uint8_t>(sp.slot));
+    writePlayerCompact(w, ps);
+    w.u8(packNorm8(ps.mantleRatio));
+    w.u8(packNorm8(ps.inspect / INSPECT_DURATION));
+    w.u8(packNorm8(ps.breath));
+    w.u8(static_cast<std::uint8_t>((ps.holdingBreath ? 1u : 0u) | (ps.breathExhausted > 0.01f ? 2u : 0u) |
+                                   (ps.mortarTargetValid ? 4u : 0u)));
+    if (ps.mortarAiming) w.vec3(ps.mortarTargetPos);
 
-    const std::uint8_t zAnzW = static_cast<std::uint8_t>(std::clamp(zz.waffenAnzahl, 2, ZUSTAND_WAFFEN_PLAETZE));
-    w.u8(static_cast<std::uint8_t>(std::clamp(zz.aktiveWaffe, 0, static_cast<int>(zAnzW) - 1)));
-    w.u8(zAnzW);
-    for (int i = 0; i < zAnzW; ++i) schreibeWaffeKurz(w, zz.waffenPlaetze[static_cast<std::size_t>(i)]);
+    const std::uint8_t sNw = static_cast<std::uint8_t>(std::clamp(sp.weaponCount, 2, STATE_WEAPON_SLOTS));
+    w.u8(static_cast<std::uint8_t>(std::clamp(sp.activeWeapon, 0, static_cast<int>(sNw) - 1)));
+    w.u8(sNw);
+    for (int i = 0; i < sNw; ++i) writeWeaponShort(w, sp.weaponSlots[static_cast<std::size_t>(i)]);
 
-    const WaffenZustand& zw = zz.waffe;
-    w.u8(packeZehntel8(zw.streuungGrad));
-    w.u8(packeNorm8(zw.muendungsfeuer));
-    w.u8(packeNorm8(zw.muendungsfeuerStaerke / 1.5f));
-    w.i32(zw.schussNummer);
-    w.u8(packeNorm8(zw.pumpAnteil));
-    w.u16(static_cast<std::uint16_t>(std::clamp(std::lround(std::clamp(zw.nachladeZeit, 0.0f, 655.0f) * 100.0f), 0l, 65535l)));
-    w.u8(packeNorm8(zw.chambernAnteil));
-    w.u8(packeNorm8(zw.zweibeinAnteil));
-    w.u8(static_cast<std::uint8_t>((zw.zweibeinAufgelegt ? 1u : 0u) | (zw.laserAn ? 2u : 0u)));
+    const WeaponState& sw = sp.weapon;
+    w.u8(packTenths8(sw.spreadDeg));
+    w.u8(packNorm8(sw.muzzleFlash));
+    w.u8(packNorm8(sw.muzzleFlashStrength / 1.5f));
+    w.i32(sw.shotNumber);
+    w.u8(packNorm8(sw.pumpRatio));
+    w.u16(static_cast<std::uint16_t>(std::clamp(std::lround(std::clamp(sw.reloadTime, 0.0f, 655.0f) * 100.0f), 0l, 65535l)));
+    w.u8(packNorm8(sw.chamberRatio));
+    w.u8(packNorm8(sw.bipodRatio));
+    w.u8(static_cast<std::uint8_t>((sw.bipodDeployed ? 1u : 0u) | (sw.laserOn ? 2u : 0u)));
 
-    const AnsichtZustand& za = zz.ansicht;
-    w.u8(packePhase8(za.wippPhase));
-    w.u8(packeNorm8(za.wippStaerke));
-    w.i16(packeWinkel16(za.schwankGier));
-    w.i16(packeWinkel16(za.schwankNeigung));
-    w.u8(packeNorm8(za.waffenRuck / 3.0f));
-    w.u8(packeNorm8(za.kameraRuck / 3.0f));
-    w.i8(static_cast<std::int8_t>(std::clamp(std::lround(std::clamp(za.kameraRolle, -3.0f, 3.0f) / 3.0f * 127.0f), -127l, 127l)));
-    w.u8(packeNorm8(za.landung));
+    const ViewState& sv = sp.view;
+    w.u8(packPhase8(sv.bobPhase));
+    w.u8(packNorm8(sv.bobStrength));
+    w.i16(packAngle16(sv.swayYaw));
+    w.i16(packAngle16(sv.swayPitch));
+    w.u8(packNorm8(sv.weaponKick / 3.0f));
+    w.u8(packNorm8(sv.cameraKick / 3.0f));
+    w.i8(static_cast<std::int8_t>(std::clamp(std::lround(std::clamp(sv.cameraRoll, -3.0f, 3.0f) / 3.0f * 127.0f), -127l, 127l)));
+    w.u8(packNorm8(sv.landing));
 }
 
-bool leseSnapshotZuschauer(Leser& r, ZuschauerZustand& zz) {
-    zz = ZuschauerZustand{};
-    if (r.pos >= r.ende) return true;
-    std::uint8_t zPlatz = 0;
-    if (!r.u8(zPlatz) || zPlatz >= MAX_KOOP_SPIELER) return false;
-    zz.aktiv = true;
-    zz.platz = static_cast<int>(zPlatz);
-    if (!leseSpielerKompakt(r, zz.spieler)) return false;
+bool readSnapshotSpectator(Reader& r, SpectatorState& sp) {
+    sp = SpectatorState{};
+    if (r.pos >= r.end) return true;
+    std::uint8_t sSlot = 0;
+    if (!r.u8(sSlot) || sSlot >= MAX_COOP_PLAYERS) return false;
+    sp.active = true;
+    sp.slot = static_cast<int>(sSlot);
+    if (!readPlayerCompact(r, sp.player)) return false;
 
-    std::uint8_t klett8 = 0, insp8 = 0, atem8 = 0, povFlags = 0;
-    if (!r.u8(klett8) || !r.u8(insp8) || !r.u8(atem8) || !r.u8(povFlags)) return false;
-    zz.spieler.kletterAnteil = entpackeNorm8(klett8);
-    zz.spieler.inspektion = entpackeNorm8(insp8) * INSPEKTION_DAUER;
-    zz.spieler.atem = entpackeNorm8(atem8);
-    zz.spieler.atemHaelt = (povFlags & 1u) != 0u;
-    zz.spieler.atemNot = (povFlags & 2u) != 0u ? 1.0f : 0.0f;
-    zz.spieler.moerserZielGueltig = (povFlags & 4u) != 0u;
-    if (zz.spieler.moerserZielt && !r.vec3(zz.spieler.moerserZielOrt)) return false;
+    std::uint8_t climb8 = 0, insp8 = 0, breath8 = 0, povFlags = 0;
+    if (!r.u8(climb8) || !r.u8(insp8) || !r.u8(breath8) || !r.u8(povFlags)) return false;
+    sp.player.mantleRatio = unpackNorm8(climb8);
+    sp.player.inspect = unpackNorm8(insp8) * INSPECT_DURATION;
+    sp.player.breath = unpackNorm8(breath8);
+    sp.player.holdingBreath = (povFlags & 1u) != 0u;
+    sp.player.breathExhausted = (povFlags & 2u) != 0u ? 1.0f : 0.0f;
+    sp.player.mortarTargetValid = (povFlags & 4u) != 0u;
+    if (sp.player.mortarAiming && !r.vec3(sp.player.mortarTargetPos)) return false;
 
-    std::uint8_t zAkt = 0, zAnzW = 2;
-    if (!r.u8(zAkt) || !r.u8(zAnzW) || zAnzW < 2 || zAnzW > ZUSTAND_WAFFEN_PLAETZE || zAkt >= zAnzW) return false;
-    for (int i = 0; i < zAnzW; ++i) {
-        if (!leseWaffeKurz(r, zz.waffenPlaetze[static_cast<std::size_t>(i)])) return false;
+    std::uint8_t sAct = 0, sNw = 2;
+    if (!r.u8(sAct) || !r.u8(sNw) || sNw < 2 || sNw > STATE_WEAPON_SLOTS || sAct >= sNw) return false;
+    for (int i = 0; i < sNw; ++i) {
+        if (!readWeaponShort(r, sp.weaponSlots[static_cast<std::size_t>(i)])) return false;
     }
-    zz.aktiveWaffe = zAkt;
-    zz.waffenAnzahl = zAnzW;
-    zz.waffe = zz.waffenPlaetze[zAkt];
-    zz.ruhendeWaffe = zz.waffenPlaetze[static_cast<std::size_t>((zAkt + 1) % zAnzW)];
+    sp.activeWeapon = sAct;
+    sp.weaponCount = sNw;
+    sp.weapon = sp.weaponSlots[sAct];
+    sp.stowedWeapon = sp.weaponSlots[static_cast<std::size_t>((sAct + 1) % sNw)];
 
-    std::uint8_t streu10 = 0, feuer8 = 0, staerke8 = 0, pump8 = 0, chamb8 = 0, zwei8 = 0, zwFlags = 0;
-    std::uint16_t nlZeit100 = 0;
-    if (!r.u8(streu10) || !r.u8(feuer8) || !r.u8(staerke8) || !r.i32(zz.waffe.schussNummer) || !r.u8(pump8) ||
-        !r.u16(nlZeit100) || !r.u8(chamb8) || !r.u8(zwei8) || !r.u8(zwFlags)) {
+    std::uint8_t spr10 = 0, flash8 = 0, str8 = 0, pump8 = 0, chamb8 = 0, bip8 = 0, wsFlags = 0;
+    std::uint16_t rlTime100 = 0;
+    if (!r.u8(spr10) || !r.u8(flash8) || !r.u8(str8) || !r.i32(sp.weapon.shotNumber) || !r.u8(pump8) ||
+        !r.u16(rlTime100) || !r.u8(chamb8) || !r.u8(bip8) || !r.u8(wsFlags)) {
         return false;
     }
-    zz.waffe.streuungGrad = entpackeZehntel8(streu10);
-    zz.waffe.muendungsfeuer = entpackeNorm8(feuer8);
-    zz.waffe.muendungsfeuerStaerke = entpackeNorm8(staerke8) * 1.5f;
-    zz.waffe.pumpAnteil = entpackeNorm8(pump8);
-    zz.waffe.nachladeZeit = static_cast<float>(nlZeit100) * 0.01f;
-    zz.waffe.chambernAnteil = entpackeNorm8(chamb8);
-    zz.waffe.zweibeinAnteil = entpackeNorm8(zwei8);
-    zz.waffe.zweibeinAufgelegt = (zwFlags & 1u) != 0u;
-    zz.waffe.laserAn = (zwFlags & 2u) != 0u;
-    zz.waffenPlaetze[zAkt] = zz.waffe;
+    sp.weapon.spreadDeg = unpackTenths8(spr10);
+    sp.weapon.muzzleFlash = unpackNorm8(flash8);
+    sp.weapon.muzzleFlashStrength = unpackNorm8(str8) * 1.5f;
+    sp.weapon.pumpRatio = unpackNorm8(pump8);
+    sp.weapon.reloadTime = static_cast<float>(rlTime100) * 0.01f;
+    sp.weapon.chamberRatio = unpackNorm8(chamb8);
+    sp.weapon.bipodRatio = unpackNorm8(bip8);
+    sp.weapon.bipodDeployed = (wsFlags & 1u) != 0u;
+    sp.weapon.laserOn = (wsFlags & 2u) != 0u;
+    sp.weaponSlots[sAct] = sp.weapon;
 
-    std::uint8_t wippP8 = 0, wippS8 = 0, wRuck8 = 0, kRuck8 = 0, land8 = 0;
-    std::int16_t schwG16 = 0, schwN16 = 0;
-    std::int8_t kRolle8 = 0;
-    if (!r.u8(wippP8) || !r.u8(wippS8) || !r.i16(schwG16) || !r.i16(schwN16) || !r.u8(wRuck8) || !r.u8(kRuck8) ||
-        !r.i8(kRolle8) || !r.u8(land8)) {
+    std::uint8_t bobP8 = 0, bobS8 = 0, wKick8 = 0, kKick8 = 0, land8 = 0;
+    std::int16_t swY16 = 0, swP16 = 0;
+    std::int8_t kRoll8 = 0;
+    if (!r.u8(bobP8) || !r.u8(bobS8) || !r.i16(swY16) || !r.i16(swP16) || !r.u8(wKick8) || !r.u8(kKick8) ||
+        !r.i8(kRoll8) || !r.u8(land8)) {
         return false;
     }
-    zz.ansicht.wippPhase = entpackePhase8(wippP8);
-    zz.ansicht.wippStaerke = entpackeNorm8(wippS8);
-    zz.ansicht.schwankGier = entpackeWinkel16(schwG16);
-    zz.ansicht.schwankNeigung = entpackeWinkel16(schwN16);
-    zz.ansicht.waffenRuck = entpackeNorm8(wRuck8) * 3.0f;
-    zz.ansicht.kameraRuck = entpackeNorm8(kRuck8) * 3.0f;
-    zz.ansicht.kameraRolle = (static_cast<float>(kRolle8) / 127.0f) * 3.0f;
-    zz.ansicht.landung = entpackeNorm8(land8);
+    sp.view.bobPhase = unpackPhase8(bobP8);
+    sp.view.bobStrength = unpackNorm8(bobS8);
+    sp.view.swayYaw = unpackAngle16(swY16);
+    sp.view.swayPitch = unpackAngle16(swP16);
+    sp.view.weaponKick = unpackNorm8(wKick8) * 3.0f;
+    sp.view.cameraKick = unpackNorm8(kKick8) * 3.0f;
+    sp.view.cameraRoll = (static_cast<float>(kRoll8) / 127.0f) * 3.0f;
+    sp.view.landing = unpackNorm8(land8);
     return true;
 }
 
 } // namespace
 
-std::vector<std::uint8_t> packeSnapshot(const PaketSnapshot& p) {
-    Schreiber w(PaketArt::Snapshot);
-    w.u32(p.serverTakt);
-    w.u32(p.bestaetigteSeq);
+std::vector<std::uint8_t> packSnapshot(const PacketSnapshot& p) {
+    Writer w(PacketKind::Snapshot);
+    w.u32(p.serverTick);
+    w.u32(p.ackedSeq);
 
-    const SnapshotFlags f{p.wellen.bossStromausfallRest > 0.01f, p.vex.aktiv, !p.sentries.empty()};
-    schreibeSnapshotWellen(w, p, f);
-    // Eigener Spieler (v9 kompakt: 0..1 Anteile als u8, HP/Panzerung/Ausblut als u16*10 -> spart 37 B für MTU < 1350 B)
-    schreibeSpielerKompakt(w, p.spieler);
-    schreibeSnapshotWaffenUndStatistik(w, p);
-    schreibeSnapshotMitspieler(w, p.mitspieler);
-    schreibeSnapshotGegner(w, p.gegner);
-    schreibeSnapshotWeltObjekte(w, p);
-    schreibeSnapshotBosse(w, p, f);
-    schreibeSnapshotZuschauer(w, p.zuschauer);
+    const SnapshotFlags f{p.waves.bossBlackoutRemaining > 0.01f, p.vex.active, !p.sentries.empty()};
+    writeSnapshotWaves(w, p, f);
+    // Own player (v9 compact: 0..1 fractions as u8, HP/armor/bleedout as u16*10 -> saves 37 B for MTU < 1350 B)
+    writePlayerCompact(w, p.player);
+    writeSnapshotWeaponsAndStats(w, p);
+    writeSnapshotTeammates(w, p.teammates);
+    writeSnapshotEnemies(w, p.enemies);
+    writeSnapshotWorldObjects(w, p);
+    writeSnapshotBosses(w, p, f);
+    writeSnapshotSpectator(w, p.spectator);
     return w.buf;
 }
 
-bool entpackeSnapshot(const std::uint8_t* daten, std::size_t groesse, PaketSnapshot& p) {
-    Leser r(daten, groesse, PaketArt::Snapshot);
-    if (!r.u32(p.serverTakt) || !r.u32(p.bestaetigteSeq)) return false;
+bool unpackSnapshot(const std::uint8_t* data, std::size_t size, PacketSnapshot& p) {
+    Reader r(data, size, PacketKind::Snapshot);
+    if (!r.u32(p.serverTick) || !r.u32(p.ackedSeq)) return false;
 
     SnapshotFlags f;
-    if (!leseSnapshotWellen(r, p, f)) return false;
-    if (!leseSpielerKompakt(r, p.spieler)) return false;
-    if (!leseSnapshotWaffenUndStatistik(r, p)) return false;
-    if (!leseSnapshotMitspieler(r, p.mitspieler)) return false;
-    if (!leseSnapshotGegner(r, p.gegner)) return false;
-    if (!leseSnapshotWeltObjekte(r, p)) return false;
-    if (!leseSnapshotBosse(r, p, f)) return false;
-    return leseSnapshotZuschauer(r, p.zuschauer);
+    if (!readSnapshotWaves(r, p, f)) return false;
+    if (!readPlayerCompact(r, p.player)) return false;
+    if (!readSnapshotWeaponsAndStats(r, p)) return false;
+    if (!readSnapshotTeammates(r, p.teammates)) return false;
+    if (!readSnapshotEnemies(r, p.enemies)) return false;
+    if (!readSnapshotWorldObjects(r, p)) return false;
+    if (!readSnapshotBosses(r, p, f)) return false;
+    return readSnapshotSpectator(r, p.spectator);
 }
 
-std::vector<std::uint8_t> packeFeldKsWelt(const PaketFeldKsWelt& p) {
-    Schreiber w(PaketArt::FeldKsWelt);
-    w.u32(p.serverTakt);
-    const bool feld = hatFeldNeuWelt(p.welt.feld);
-    const bool luft = hatKsLuftschlagWelt(p.welt.luftschlag);
-    const bool gesch = hatKsGeschuetzWelt(p.welt.geschuetz);
-    const bool jugg = hatKsJuggernautWelt(p.welt.juggernaut);
-    w.u8(static_cast<std::uint8_t>((feld ? 1u : 0u) | (luft ? 2u : 0u) | (gesch ? 4u : 0u) | (jugg ? 8u : 0u)));
-    if (feld) schreibeFeldNeuWelt(w, p.welt.feld);
-    if (luft) schreibeKsLuftschlagWelt(w, p.welt.luftschlag);
-    if (gesch) schreibeKsGeschuetzWelt(w, p.welt.geschuetz);
-    if (jugg) schreibeKsJuggernautWelt(w, p.welt.juggernaut);
+std::vector<std::uint8_t> packFieldKsWorld(const PacketFieldKsWorld& p) {
+    Writer w(PacketKind::FieldKsWorld);
+    w.u32(p.serverTick);
+    const bool field = hasFieldExtraWorld(p.world.field);
+    const bool air = hasKsAirstrikeWorld(p.world.airstrike);
+    const bool tur = hasKsTurretWorld(p.world.turret);
+    const bool jugg = hasKsJuggernautWorld(p.world.juggernaut);
+    w.u8(static_cast<std::uint8_t>((field ? 1u : 0u) | (air ? 2u : 0u) | (tur ? 4u : 0u) | (jugg ? 8u : 0u)));
+    if (field) writeFieldExtraWorld(w, p.world.field);
+    if (air) writeKsAirstrikeWorld(w, p.world.airstrike);
+    if (tur) writeKsTurretWorld(w, p.world.turret);
+    if (jugg) writeKsJuggernautWorld(w, p.world.juggernaut);
     return w.buf;
 }
 
-bool entpackeFeldKsWelt(const std::uint8_t* daten, std::size_t groesse, PaketFeldKsWelt& p) {
-    Leser r(daten, groesse, PaketArt::FeldKsWelt);
-    p = PaketFeldKsWelt{};
-    std::uint8_t maske = 0;
-    if (!r.u32(p.serverTakt) || !r.u8(maske)) return false;
-    if ((maske & 1u) != 0u && !leseFeldNeuWelt(r, p.welt.feld)) return false;
-    if ((maske & 2u) != 0u && !leseKsLuftschlagWelt(r, p.welt.luftschlag)) return false;
-    if ((maske & 4u) != 0u && !leseKsGeschuetzWelt(r, p.welt.geschuetz)) return false;
-    if ((maske & 8u) != 0u && !leseKsJuggernautWelt(r, p.welt.juggernaut)) return false;
+bool unpackFieldKsWorld(const std::uint8_t* data, std::size_t size, PacketFieldKsWorld& p) {
+    Reader r(data, size, PacketKind::FieldKsWorld);
+    p = PacketFieldKsWorld{};
+    std::uint8_t mask = 0;
+    if (!r.u32(p.serverTick) || !r.u8(mask)) return false;
+    if ((mask & 1u) != 0u && !readFieldExtraWorld(r, p.world.field)) return false;
+    if ((mask & 2u) != 0u && !readKsAirstrikeWorld(r, p.world.airstrike)) return false;
+    if ((mask & 4u) != 0u && !readKsTurretWorld(r, p.world.turret)) return false;
+    if ((mask & 8u) != 0u && !readKsJuggernautWorld(r, p.world.juggernaut)) return false;
     return r.ok;
 }
 
-std::vector<std::uint8_t> packeEreignis(const PaketEreignis& p) {
-    Schreiber w(PaketArt::EreignisPaket);
-    w.u32(p.serverTakt);
-    w.b(p.trefferMarke);
-    w.b(p.trefferKill);
-    w.b(p.trefferKopf);
-    w.b(p.trefferPanzer);
-    w.f(p.schadenBlitz);
+std::vector<std::uint8_t> packEvent(const PacketEvents& p) {
+    Writer w(PacketKind::EventPacket);
+    w.u32(p.serverTick);
+    w.b(p.hitMarker);
+    w.b(p.hitKill);
+    w.b(p.hitHead);
+    w.b(p.hitArmor);
+    w.f(p.damageFlash);
 
-    const std::uint16_t anzEv = static_cast<std::uint16_t>(std::min<std::size_t>(p.ereignisse.size(), 128));
-    w.u16(anzEv);
-    for (std::size_t i = 0; i < anzEv; ++i) {
-        const Ereignis& e = p.ereignisse[i];
-        w.u8(static_cast<std::uint8_t>(e.art));
-        w.vec3(e.ort);
-        w.f(e.staerke);
-        w.f(e.verzoegerung);
-        w.u8(e.waffe);
-        w.vec3(e.normale);
-        w.vec3(e.richtung);
-        w.i32(e.wert);
-        w.i8(e.spieler);
+    const std::uint16_t nEv = static_cast<std::uint16_t>(std::min<std::size_t>(p.events.size(), 128));
+    w.u16(nEv);
+    for (std::size_t i = 0; i < nEv; ++i) {
+        const Event& e = p.events[i];
+        w.u8(static_cast<std::uint8_t>(e.kind));
+        w.vec3(e.pos);
+        w.f(e.strength);
+        w.f(e.delay);
+        w.u8(e.weapon);
+        w.vec3(e.normal);
+        w.vec3(e.direction);
+        w.i32(e.value);
+        w.i8(e.player);
     }
 
-    const std::uint8_t anzSp = static_cast<std::uint8_t>(std::min<std::size_t>(p.spuren.size(), 48));
-    w.u8(anzSp);
-    for (std::size_t i = 0; i < anzSp; ++i) {
-        w.vec3(p.spuren[i].von);
-        w.vec3(p.spuren[i].nach);
-        w.b(p.spuren[i].vomSpieler);
+    const std::uint8_t nTr = static_cast<std::uint8_t>(std::min<std::size_t>(p.tracers.size(), 48));
+    w.u8(nTr);
+    for (std::size_t i = 0; i < nTr; ++i) {
+        w.vec3(p.tracers[i].from);
+        w.vec3(p.tracers[i].to);
+        w.b(p.tracers[i].fromPlayer);
     }
 
-    const std::uint8_t anzKf = static_cast<std::uint8_t>(std::min<std::size_t>(p.killFeed.size(), 16));
-    w.u8(anzKf);
-    for (std::size_t i = 0; i < anzKf; ++i) {
-        const KillMeldung& k = p.killFeed[i];
-        w.u8(static_cast<std::uint8_t>(k.quelle));
-        w.i8(static_cast<std::int8_t>(k.waffe));
-        w.u8(static_cast<std::uint8_t>(k.gegner));
-        w.b(k.kopf);
-        w.b(k.durchWand);
-        w.text(k.spielerName, 32);
-        w.text(k.vorlageName, 32);
+    const std::uint8_t nKf = static_cast<std::uint8_t>(std::min<std::size_t>(p.killFeed.size(), 16));
+    w.u8(nKf);
+    for (std::size_t i = 0; i < nKf; ++i) {
+        const KillFeedEntry& k = p.killFeed[i];
+        w.u8(static_cast<std::uint8_t>(k.source));
+        w.i8(static_cast<std::int8_t>(k.weapon));
+        w.u8(static_cast<std::uint8_t>(k.enemy));
+        w.b(k.headshot);
+        w.b(k.wallbang);
+        w.text(k.playerName, 32);
+        w.text(k.assistName, 32);
     }
 
-    const std::uint8_t anzXp = static_cast<std::uint8_t>(std::min<std::size_t>(p.xp.size(), 16));
-    w.u8(anzXp);
-    for (std::size_t i = 0; i < anzXp; ++i) {
-        w.u8(static_cast<std::uint8_t>(p.xp[i].art));
-        w.i32(p.xp[i].punkte);
+    const std::uint8_t nXp = static_cast<std::uint8_t>(std::min<std::size_t>(p.xp.size(), 16));
+    w.u8(nXp);
+    for (std::size_t i = 0; i < nXp; ++i) {
+        w.u8(static_cast<std::uint8_t>(p.xp[i].kind));
+        w.i32(p.xp[i].points);
     }
 
-    const std::uint8_t anzAusz = static_cast<std::uint8_t>(std::min<std::size_t>(p.auszeichnungen.size(), 16));
-    w.u8(anzAusz);
-    for (std::size_t i = 0; i < anzAusz; ++i) {
-        const Auszeichnung& a = p.auszeichnungen[i];
-        w.b(a.serie);
+    const std::uint8_t nAw = static_cast<std::uint8_t>(std::min<std::size_t>(p.awards.size(), 16));
+    w.u8(nAw);
+    for (std::size_t i = 0; i < nAw; ++i) {
+        const AwardPopup& a = p.awards[i];
+        w.b(a.streak);
         w.i16(static_cast<std::int16_t>(a.kills));
-        w.u8(static_cast<std::uint8_t>(a.medaille));
+        w.u8(static_cast<std::uint8_t>(a.medal));
         w.i32(a.xp);
     }
 
-    const std::uint8_t anzSch = static_cast<std::uint8_t>(std::min<std::size_t>(p.schaden.size(), 8));
-    w.u8(anzSch);
-    for (std::size_t i = 0; i < anzSch; ++i) w.f(p.schaden[i].gier);
+    const std::uint8_t nDm = static_cast<std::uint8_t>(std::min<std::size_t>(p.damage.size(), 8));
+    w.u8(nDm);
+    for (std::size_t i = 0; i < nDm; ++i) w.f(p.damage[i].yaw);
 
-    const std::uint8_t anzEnt = static_cast<std::uint8_t>(std::min<std::size_t>(p.entdeckt.size(), 8));
-    w.u8(anzEnt);
-    for (std::size_t i = 0; i < anzEnt; ++i) w.f(p.entdeckt[i].gier);
+    const std::uint8_t nDt = static_cast<std::uint8_t>(std::min<std::size_t>(p.detected.size(), 8));
+    w.u8(nDt);
+    for (std::size_t i = 0; i < nDt; ++i) w.f(p.detected[i].yaw);
 
-    const std::uint8_t anzFe = static_cast<std::uint8_t>(std::min<std::size_t>(p.fortschritt.size(), 32));
-    w.u8(anzFe);
-    for (std::size_t i = 0; i < anzFe; ++i) {
-        const FortschrittsEreignis& f = p.fortschritt[i];
-        w.u8(static_cast<std::uint8_t>(f.art));
-        w.u8(static_cast<std::uint8_t>(f.gegner));
-        w.u8(static_cast<std::uint8_t>(f.quelle));
-        w.i8(static_cast<std::int8_t>(f.waffe));
-        w.u8(static_cast<std::uint8_t>((f.kopf ? 1u : 0u) | (f.hardcore ? 2u : 0u)));
+    const std::uint8_t nPe = static_cast<std::uint8_t>(std::min<std::size_t>(p.progress.size(), 32));
+    w.u8(nPe);
+    for (std::size_t i = 0; i < nPe; ++i) {
+        const ProgressEvent& f = p.progress[i];
+        w.u8(static_cast<std::uint8_t>(f.kind));
+        w.u8(static_cast<std::uint8_t>(f.enemy));
+        w.u8(static_cast<std::uint8_t>(f.source));
+        w.i8(static_cast<std::int8_t>(f.weapon));
+        w.u8(static_cast<std::uint8_t>((f.headshot ? 1u : 0u) | (f.hardcore ? 2u : 0u)));
         w.i32(f.xp);
-        w.i16(static_cast<std::int16_t>(f.welle));
-        w.i16(static_cast<std::int16_t>(f.serie));
-        w.u8(static_cast<std::uint8_t>(f.medaille));
+        w.i16(static_cast<std::int16_t>(f.wave));
+        w.i16(static_cast<std::int16_t>(f.streak));
+        w.u8(static_cast<std::uint8_t>(f.medal));
     }
     return w.buf;
 }
 
-bool entpackeEreignis(const std::uint8_t* daten, std::size_t groesse, PaketEreignis& p) {
-    Leser r(daten, groesse, PaketArt::EreignisPaket);
-    if (!r.u32(p.serverTakt) || !r.b(p.trefferMarke) || !r.b(p.trefferKill) || !r.b(p.trefferKopf) ||
-        !r.b(p.trefferPanzer) || !r.f(p.schadenBlitz)) {
+bool unpackEvent(const std::uint8_t* data, std::size_t size, PacketEvents& p) {
+    Reader r(data, size, PacketKind::EventPacket);
+    if (!r.u32(p.serverTick) || !r.b(p.hitMarker) || !r.b(p.hitKill) || !r.b(p.hitHead) ||
+        !r.b(p.hitArmor) || !r.f(p.damageFlash)) {
         return false;
     }
 
-    std::uint16_t anzEv = 0;
-    if (!r.u16(anzEv) || anzEv > 128) return false;
-    p.ereignisse.resize(anzEv);
-    for (std::size_t i = 0; i < anzEv; ++i) {
-        Ereignis& e = p.ereignisse[i];
-        std::uint8_t art = 0;
-        if (!r.u8(art) || !r.vec3(e.ort) || !r.f(e.staerke) || !r.f(e.verzoegerung) || !r.u8(e.waffe) ||
-            !r.vec3(e.normale) || !r.vec3(e.richtung) || !r.i32(e.wert) || !r.i8(e.spieler)) {
+    std::uint16_t nEv = 0;
+    if (!r.u16(nEv) || nEv > 128) return false;
+    p.events.resize(nEv);
+    for (std::size_t i = 0; i < nEv; ++i) {
+        Event& e = p.events[i];
+        std::uint8_t type = 0;
+        if (!r.u8(type) || !r.vec3(e.pos) || !r.f(e.strength) || !r.f(e.delay) || !r.u8(e.weapon) ||
+            !r.vec3(e.normal) || !r.vec3(e.direction) || !r.i32(e.value) || !r.i8(e.player)) {
             return false;
         }
-        e.art = static_cast<EreignisArt>(art);
+        e.kind = static_cast<EventKind>(type);
     }
 
-    std::uint8_t anzSp = 0;
-    if (!r.u8(anzSp) || anzSp > 48) return false;
-    p.spuren.resize(anzSp);
-    for (std::size_t i = 0; i < anzSp; ++i) {
-        p.spuren[i].alter = 0.0f;
-        if (!r.vec3(p.spuren[i].von) || !r.vec3(p.spuren[i].nach) || !r.b(p.spuren[i].vomSpieler)) return false;
+    std::uint8_t nTr = 0;
+    if (!r.u8(nTr) || nTr > 48) return false;
+    p.tracers.resize(nTr);
+    for (std::size_t i = 0; i < nTr; ++i) {
+        p.tracers[i].age = 0.0f;
+        if (!r.vec3(p.tracers[i].from) || !r.vec3(p.tracers[i].to) || !r.b(p.tracers[i].fromPlayer)) return false;
     }
 
-    std::uint8_t anzKf = 0;
-    if (!r.u8(anzKf) || anzKf > 16) return false;
-    p.killFeed.resize(anzKf);
-    for (std::size_t i = 0; i < anzKf; ++i) {
-        KillMeldung& k = p.killFeed[i];
-        std::uint8_t q = 0, geg = 0;
-        std::int8_t waf = -1;
-        if (!r.u8(q) || !r.i8(waf) || !r.u8(geg) || !r.b(k.kopf) || !r.b(k.durchWand) || !r.text(k.spielerName, 32) ||
-            !r.text(k.vorlageName, 32)) {
+    std::uint8_t nKf = 0;
+    if (!r.u8(nKf) || nKf > 16) return false;
+    p.killFeed.resize(nKf);
+    for (std::size_t i = 0; i < nKf; ++i) {
+        KillFeedEntry& k = p.killFeed[i];
+        std::uint8_t q = 0, en = 0;
+        std::int8_t wep = -1;
+        if (!r.u8(q) || !r.i8(wep) || !r.u8(en) || !r.b(k.headshot) || !r.b(k.wallbang) || !r.text(k.playerName, 32) ||
+            !r.text(k.assistName, 32)) {
             return false;
         }
-        k.quelle = static_cast<KillQuelle>(q);
-        k.waffe = waf;
-        k.gegner = static_cast<GegnerTyp>(geg);
-        k.alter = 0.0f;
+        k.source = static_cast<KillSource>(q);
+        k.weapon = wep;
+        k.enemy = static_cast<EnemyType>(en);
+        k.age = 0.0f;
     }
 
-    std::uint8_t anzXp = 0;
-    if (!r.u8(anzXp) || anzXp > 16) return false;
-    p.xp.resize(anzXp);
-    for (std::size_t i = 0; i < anzXp; ++i) {
-        std::uint8_t art = 0;
-        if (!r.u8(art) || !r.i32(p.xp[i].punkte)) return false;
-        p.xp[i].art = static_cast<XpArt>(art);
-        p.xp[i].alter = 0.0f;
+    std::uint8_t nXp = 0;
+    if (!r.u8(nXp) || nXp > 16) return false;
+    p.xp.resize(nXp);
+    for (std::size_t i = 0; i < nXp; ++i) {
+        std::uint8_t type = 0;
+        if (!r.u8(type) || !r.i32(p.xp[i].points)) return false;
+        p.xp[i].kind = static_cast<XpKind>(type);
+        p.xp[i].age = 0.0f;
     }
 
-    std::uint8_t anzAusz = 0;
-    if (!r.u8(anzAusz) || anzAusz > 16) return false;
-    p.auszeichnungen.resize(anzAusz);
-    for (std::size_t i = 0; i < anzAusz; ++i) {
-        Auszeichnung& a = p.auszeichnungen[i];
+    std::uint8_t nAw = 0;
+    if (!r.u8(nAw) || nAw > 16) return false;
+    p.awards.resize(nAw);
+    for (std::size_t i = 0; i < nAw; ++i) {
+        AwardPopup& a = p.awards[i];
         std::int16_t kills = 0;
         std::uint8_t med = 0;
-        if (!r.b(a.serie) || !r.i16(kills) || !r.u8(med) || !r.i32(a.xp)) return false;
+        if (!r.b(a.streak) || !r.i16(kills) || !r.u8(med) || !r.i32(a.xp)) return false;
         a.kills = kills;
-        a.medaille = static_cast<Medaille>(med);
-        a.alter = 0.0f;
+        a.medal = static_cast<Medal>(med);
+        a.age = 0.0f;
     }
 
-    std::uint8_t anzSch = 0;
-    if (!r.u8(anzSch) || anzSch > 8) return false;
-    p.schaden.resize(anzSch);
-    for (std::size_t i = 0; i < anzSch; ++i) {
-        if (!r.f(p.schaden[i].gier)) return false;
-        p.schaden[i].alter = 0.0f;
+    std::uint8_t nDm = 0;
+    if (!r.u8(nDm) || nDm > 8) return false;
+    p.damage.resize(nDm);
+    for (std::size_t i = 0; i < nDm; ++i) {
+        if (!r.f(p.damage[i].yaw)) return false;
+        p.damage[i].age = 0.0f;
     }
 
-    std::uint8_t anzEnt = 0;
-    if (!r.u8(anzEnt) || anzEnt > 8) return false;
-    p.entdeckt.resize(anzEnt);
-    for (std::size_t i = 0; i < anzEnt; ++i) {
-        if (!r.f(p.entdeckt[i].gier)) return false;
-        p.entdeckt[i].alter = 0.0f;
+    std::uint8_t nDt = 0;
+    if (!r.u8(nDt) || nDt > 8) return false;
+    p.detected.resize(nDt);
+    for (std::size_t i = 0; i < nDt; ++i) {
+        if (!r.f(p.detected[i].yaw)) return false;
+        p.detected[i].age = 0.0f;
     }
 
-    std::uint8_t anzFe = 0;
-    if (!r.u8(anzFe) || anzFe > 32) return false;
-    p.fortschritt.resize(anzFe);
-    for (std::size_t i = 0; i < anzFe; ++i) {
-        FortschrittsEreignis& f = p.fortschritt[i];
-        std::uint8_t art = 0, geg = 0, q = 0, med = 0, kf = 0;
-        std::int8_t waf = -1;
-        std::int16_t welle = 0, ser = 0;
-        if (!r.u8(art) || !r.u8(geg) || !r.u8(q) || !r.i8(waf) || !r.u8(kf) || !r.i32(f.xp) || !r.i16(welle) ||
-            !r.i16(ser) || !r.u8(med)) {
+    std::uint8_t nPe = 0;
+    if (!r.u8(nPe) || nPe > 32) return false;
+    p.progress.resize(nPe);
+    for (std::size_t i = 0; i < nPe; ++i) {
+        ProgressEvent& f = p.progress[i];
+        std::uint8_t type = 0, en = 0, q = 0, med = 0, kf = 0;
+        std::int8_t wep = -1;
+        std::int16_t wave = 0, strk = 0;
+        if (!r.u8(type) || !r.u8(en) || !r.u8(q) || !r.i8(wep) || !r.u8(kf) || !r.i32(f.xp) || !r.i16(wave) ||
+            !r.i16(strk) || !r.u8(med)) {
             return false;
         }
-        f.kopf = (kf & 1u) != 0;
+        f.headshot = (kf & 1u) != 0;
         f.hardcore = (kf & 2u) != 0;
-        f.art = static_cast<FortschrittsEreignis::Art>(art);
-        f.gegner = static_cast<GegnerTyp>(geg);
-        f.quelle = static_cast<KillQuelle>(q);
-        f.waffe = waf;
-        f.welle = welle;
-        f.serie = ser;
-        f.medaille = static_cast<Medaille>(med);
+        f.kind = static_cast<ProgressEvent::Kind>(type);
+        f.enemy = static_cast<EnemyType>(en);
+        f.source = static_cast<KillSource>(q);
+        f.weapon = wep;
+        f.wave = wave;
+        f.streak = strk;
+        f.medal = static_cast<Medal>(med);
     }
     return true;
 }

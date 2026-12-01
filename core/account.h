@@ -1,6 +1,6 @@
-// Konten, sicheres Passwort-Hashing (PBKDF2-HMAC-SHA256), Sitzungs-Tokens,
-// Einmal-Spiel-Tickets und autoritärer Server-Spielstand-Speicher (M6).
-// Läuft ohne Grafik und ohne neue externe Bibliotheken unter Windows und Linux.
+// Accounts, secure password hashing (PBKDF2-HMAC-SHA256), session tokens,
+// one-time game tickets, and authoritative server save storage (M6).
+// Runs without graphics and without new external libraries on Windows and Linux.
 #pragma once
 
 #include "core/build.h"
@@ -19,154 +19,154 @@
 
 namespace milly {
 
-// OWASP-Empfehlung für PBKDF2-HMAC-SHA256 (mind. 210.000 Runden).
-inline constexpr std::uint32_t PBKDF2_STANDARD_RUNDEN = 210000;
-inline constexpr std::int64_t SITZUNG_DAUER_SEK = 30ll * 24ll * 3600ll; // 30 Tage
-inline constexpr std::int64_t TICKET_DAUER_SEK = 60ll;                 // 60 Sekunden
+// OWASP recommendation for PBKDF2-HMAC-SHA256 (at least 210,000 rounds).
+inline constexpr std::uint32_t PBKDF2_DEFAULT_ROUNDS = 210000;
+inline constexpr std::int64_t SESSION_DURATION_SEC = 30ll * 24ll * 3600ll; // 30 days
+inline constexpr std::int64_t TICKET_DURATION_SEC = 60ll;                  // 60 seconds
 
-// --- Krypto-Bausteine (ohne externe Bibliothek) ------------------------------
-Sha256Wert hmacSha256(const void* schluessel, std::size_t schluesselLaenge,
-                      const void* daten, std::size_t datenLaenge);
-Sha256Wert pbkdf2HmacSha256(const std::string& passwort,
-                            const std::uint8_t* salt, std::size_t saltLaenge,
-                            std::uint32_t runden);
-bool zufallsBytes(std::uint8_t* ziel, std::size_t laenge);
-bool vergleicheKonstant(const std::uint8_t* a, const std::uint8_t* b, std::size_t laenge);
+// --- Crypto primitives (without external library) ------------------------------
+Sha256Digest hmacSha256(const void* key, std::size_t keyLen,
+                        const void* data, std::size_t dataLen);
+Sha256Digest pbkdf2HmacSha256(const std::string& password,
+                              const std::uint8_t* salt, std::size_t saltLen,
+                              std::uint32_t rounds);
+bool randomBytes(std::uint8_t* dst, std::size_t len);
+bool constantTimeEqual(const std::uint8_t* a, const std::uint8_t* b, std::size_t len);
 
-// --- Validierung von Benutzername & Passwort ---------------------------------
-// Erlaubt: 3..20 Zeichen, ASCII-Buchstaben, Ziffern, '_' und '-', beginnt mit Buchstabe/Ziffer.
-bool benutzernameGueltig(const std::string& name, std::string* fehler = nullptr);
-// Normalisierte eindeutige Konto-ID (nur Kleinbuchstaben [a-z0-9_-], sicher als Ordnername).
-std::string normalisiereBenutzername(const std::string& name);
-// Erlaubt: 8..128 Bytes, keine Steuerzeichen (\0, \r, \n).
-bool passwortGueltig(const std::string& passwort, std::string* fehler = nullptr);
+// --- Username & password validation ------------------------------------------
+// Allowed: 3..20 chars, ASCII letters, digits, '_' and '-', starts with letter/digit.
+bool isUsernameValid(const std::string& name, std::string* error = nullptr);
+// Normalized unique account ID (lowercase [a-z0-9_-] only, safe as folder name).
+std::string normalizeUsername(const std::string& name);
+// Allowed: 8..128 bytes, no control characters (\0, \r, \n).
+bool isPasswordValid(const std::string& password, std::string* error = nullptr);
 
-// --- Einmal-Ticket für den UDP-Beitritt (kein Passwort/Dauer-Token über UDP) --
-enum class SpielModusWunsch : std::uint8_t {
-    Solo = 0,          // privater Online-Solo-Raum (sofort starten, Esc pausiert)
-    KoopErstellen = 1, // neuen Koop-Raum erstellen (öffentlich oder privat)
-    KoopBeitreten = 2, // bestehendem Koop-Raum beitreten (per Raumcode oder erster offener)
+// --- One-time ticket for UDP join (no password/long-lived token over UDP) ----
+enum class GameModeRequest : std::uint8_t {
+    Solo = 0,       // private online solo room (start immediately, Esc pauses)
+    CoopCreate = 1, // create new co-op room (public or private)
+    CoopJoin = 2,   // join existing co-op room (by room code or first open)
 };
 
-struct SpielTicketDaten {
-    std::string kontoId;
-    std::string anzeigeName;
-    SpielModusWunsch modus = SpielModusWunsch::Solo;
-    bool privat = false;
-    std::string raumCode;
+struct GameTicketData {
+    std::string accountId;
+    std::string displayName;
+    GameModeRequest mode = GameModeRequest::Solo;
+    bool isPrivate = false;
+    std::string roomCode;
     bool hardcore = false;
 };
 
-struct KontoProfil {
-    std::string kontoId;
-    std::string anzeigeName;
-    Fortschritt fortschritt;
-    BauSpeicher bauten;
+struct AccountProfile {
+    std::string accountId;
+    std::string displayName;
+    Progress progress;
+    BuildStore builds;
 };
 
-// --- Autoritärer Konten- & Spielstand-Speicher (thread-sicher) ---------------
-// Speichert pro Konto unter <datenOrdner>/konten/<kontoId>/:
-//   konto.toml      (Anzeigename, PBKDF2-Salt, PBKDF2-Hash, Runden, Erstellungszeit)
-//   sitzungen.toml  (SHA-256-Hashes aktiver Tokens + Ablaufzeit)
-//   save.toml (1:1 Fortschritt-Format)
-//   builds.toml     (1:1 BauSpeicher-Format, streng gegen Fortschritt geprüft)
-class KontoSpeicher {
+// --- Authoritative account & save store (thread-safe) ------------------------
+// Stores per account under <dataDir>/konten/<accountId>/:
+//   konto.toml      (display name, PBKDF2 salt, PBKDF2 hash, rounds, creation time)
+//   sitzungen.toml  (SHA-256 hashes of active tokens + expiration time)
+//   save.toml       (1:1 Progress format)
+//   builds.toml     (1:1 BuildStore format, strictly validated against Progress)
+class AccountStore {
 public:
-    KontoSpeicher(std::string datenOrdner, std::shared_ptr<const Werte> werte,
-                  std::uint32_t pbkdf2Runden = PBKDF2_STANDARD_RUNDEN);
+    AccountStore(std::string dataDir, std::shared_ptr<const Values> values,
+                 std::uint32_t pbkdf2Rounds = PBKDF2_DEFAULT_ROUNDS);
 
-    // Legt den Basisordner an und prüft, ob geschrieben werden kann.
-    bool initialisiere(std::string* fehler = nullptr);
+    // Creates the base directory and verifies that writing is possible.
+    bool init(std::string* error = nullptr);
 
-    // Rate-Limiting ein-/ausschalten (Standard: an; für bestimmte Tests abschaltbar).
-    void setzeRateLimit(bool aktiv);
+    // Enable/disable rate limiting (default: on; can be disabled for specific tests).
+    void setRateLimit(bool active);
 
-    // Neues Konto frei erstellen; liefert sofort ein gültiges Sitzungs-Token.
-    bool registriere(const std::string& name, const std::string& passwort, const std::string& quelleIp,
-                     std::string* token, std::string* anzeigeName, std::string* fehler);
+    // Freely create a new account; immediately returns a valid session token.
+    bool registerAccount(const std::string& name, const std::string& password, const std::string& sourceIp,
+                         std::string* token, std::string* displayName, std::string* error);
 
-    // Anmelden mit Name + Passwort; liefert ein neues Sitzungs-Token.
-    bool anmelden(const std::string& name, const std::string& passwort, const std::string& quelleIp,
-                  std::string* token, std::string* anzeigeName, std::string* fehler);
+    // Log in with name + password; returns a new session token.
+    bool login(const std::string& name, const std::string& password, const std::string& sourceIp,
+               std::string* token, std::string* displayName, std::string* error);
 
-    // Sitzung beenden (Token ungültig machen).
-    bool abmelden(const std::string& token);
+    // End session (invalidate token).
+    bool logout(const std::string& token);
 
-    // Prüft ein Sitzungs-Token und liefert Konto-ID + Anzeigenamen (verlängert bei Bedarf).
-    bool pruefeToken(const std::string& token, std::string* kontoId, std::string* anzeigeName);
+    // Validates a session token and returns account ID + display name (extends if needed).
+    bool validateToken(const std::string& token, std::string* accountId, std::string* displayName);
 
-    // Ändert den Benutzernamen des gesamten Kontos (Anzeigename + Login-Name).
-    // Liefert bei Bedarf ein neues Sitzungs-Token, damit der Spieler angemeldet bleibt.
-    bool aendereName(const std::string& kontoId, const std::string& neuerName,
-                     std::string* neuesToken, std::string* neuerAnzeigeName, std::string* fehler);
+    // Changes the username of the entire account (display name + login name).
+    // Returns a new session token if needed so the player stays logged in.
+    bool changeName(const std::string& accountId, const std::string& newName,
+                    std::string* newToken, std::string* newDisplayName, std::string* error);
 
-    // Lädt Spielstand (inkl. automatischer Tages-/Wochenaufgaben) und Loadouts eines Kontos.
-    bool ladeProfil(const std::string& kontoId, KontoProfil* profil, std::string* fehler = nullptr);
+    // Loads save (including automatic daily/weekly challenges) and loadouts of an account.
+    bool loadProfile(const std::string& accountId, AccountProfile* profile, std::string* error = nullptr);
 
-    // Speichert Loadout-Wünsche des Spielers: prüft streng gegen den echten Server-Spielstand,
-    // sodass gesperrte Waffen, Teile, Rauchgranate und Perks serverseitig entfernt werden!
-    bool speichereBauten(const std::string& kontoId, const BauSpeicher& wunsch,
-                         BauSpeicher* bereinigt = nullptr, std::string* fehler = nullptr);
+    // Saves player's loadout wishes: strictly validates against the real server save,
+    // so locked weapons, attachments, smoke grenade, and perks are stripped server-side!
+    bool saveBuilds(const std::string& accountId, const BuildStore& desired,
+                    BuildStore* sanitized = nullptr, std::string* error = nullptr);
 
-    // Entfernt angesehene „NEU“-Marken (Client darf niemals XP/Fortschritt erhöhen).
-    bool markiereNeuGesehen(const std::string& kontoId, const std::vector<std::string>& schluessel,
-                            std::string* fehler = nullptr);
+    // Removes viewed "NEW" badges (client may never increase XP/progress).
+    bool markNewSeen(const std::string& accountId, const std::vector<std::string>& keys,
+                     std::string* error = nullptr);
 
-    // NUR intern für den autoritären Spielserver: speichert den vom Server berechneten Spielstand.
-    bool speichereServerFortschritt(const std::string& kontoId, const Fortschritt& fortschritt,
-                                    std::string* fehler = nullptr);
+    // ONLY internal for the authoritative game server: saves the server-computed progress.
+    bool saveServerProgress(const std::string& accountId, const Progress& progress,
+                            std::string* error = nullptr);
 
-    // Erzeugt ein kurzlebiges (60 s) Einmal-Ticket für den UDP-Beitritt.
-    bool erzeugeSpielTicket(const std::string& kontoId, SpielModusWunsch modus, bool privat,
-                            const std::string& raumCode, std::string* ticket, std::string* fehler = nullptr,
-                            bool hardcore = false);
+    // Generates a short-lived (60 s) one-time ticket for UDP join.
+    bool createGameTicket(const std::string& accountId, GameModeRequest mode, bool isPrivate,
+                          const std::string& roomCode, std::string* ticket, std::string* error = nullptr,
+                          bool hardcore = false);
 
-    // Löst ein Einmal-Ticket genau einmal ein und löscht es sofort.
-    bool loeseSpielTicketEin(const std::string& ticket, SpielTicketDaten* daten);
+    // Redeems a one-time ticket exactly once and deletes it immediately.
+    bool redeemGameTicket(const std::string& ticket, GameTicketData* data);
 
-    // Einmaliger Import eines bestehenden lokalen Spielstands + Loadouts (für Ammar & Freunde).
-    bool importiereStand(const std::string& nameOderId, const std::string& spielstandText,
-                         const std::string& bautenText, std::string* fehler = nullptr);
+    // One-time import of an existing local save + loadouts (for Ammar & friends).
+    bool importState(const std::string& nameOrId, const std::string& saveText,
+                     const std::string& buildsText, std::string* error = nullptr);
 
-    std::string datenOrdner() const { return datenOrdner_; }
+    std::string dataDir() const { return dataDir_; }
 
 private:
-    struct KontoDatei {
-        std::string anzeigeName;
-        std::int64_t erstellt = 0;
-        std::uint32_t runden = PBKDF2_STANDARD_RUNDEN;
+    struct AccountFile {
+        std::string displayName;
+        std::int64_t created = 0;
+        std::uint32_t rounds = PBKDF2_DEFAULT_ROUNDS;
         std::array<std::uint8_t, 16> salt{};
-        Sha256Wert hash{};
+        Sha256Digest hash{};
     };
-    struct SitzungEintrag {
+    struct SessionEntry {
         std::string tokenHashHex;
-        std::int64_t ablauf = 0;
+        std::int64_t expires = 0;
     };
-    struct TicketEintrag {
-        SpielTicketDaten daten;
-        std::int64_t ablauf = 0;
+    struct TicketEntry {
+        GameTicketData data;
+        std::int64_t expires = 0;
     };
 
-    std::string kontoOrdner(const std::string& kontoId) const;
-    bool leseKontoDatei(const std::string& kontoId, KontoDatei* out) const;
-    bool schreibeKontoDatei(const std::string& kontoId, const KontoDatei& k) const;
-    std::vector<SitzungEintrag> leseSitzungen(const std::string& kontoId) const;
-    bool schreibeSitzungen(const std::string& kontoId, const std::vector<SitzungEintrag>& liste) const;
-    bool erzeugeSitzung(const std::string& kontoId, std::string* tokenOut);
-    bool pruefeRateLimitLogin(const std::string& schluessel, std::int64_t jetzt);
-    void merkeLoginFehlversuch(const std::string& schluessel, std::int64_t jetzt);
-    bool pruefeRateLimitRegistrierung(const std::string& quelleIp, std::int64_t jetzt);
-    void merkeRegistrierung(const std::string& quelleIp, std::int64_t jetzt);
+    std::string accountFolder(const std::string& accountId) const;
+    bool readAccountFile(const std::string& accountId, AccountFile* outFile) const;
+    bool writeAccountFile(const std::string& accountId, const AccountFile& k) const;
+    std::vector<SessionEntry> readSessions(const std::string& accountId) const;
+    bool writeSessions(const std::string& accountId, const std::vector<SessionEntry>& list) const;
+    bool createSession(const std::string& accountId, std::string* tokenOut);
+    bool checkRateLimitLogin(const std::string& key, std::int64_t now);
+    void recordLoginFailure(const std::string& key, std::int64_t now);
+    bool checkRateLimitRegister(const std::string& sourceIp, std::int64_t now);
+    void recordRegister(const std::string& sourceIp, std::int64_t now);
 
-    std::string datenOrdner_;
-    std::shared_ptr<const Werte> werte_;
-    std::uint32_t pbkdf2Runden_ = PBKDF2_STANDARD_RUNDEN;
-    bool rateLimitAktiv_ = true;
+    std::string dataDir_;
+    std::shared_ptr<const Values> values_;
+    std::uint32_t pbkdf2Rounds_ = PBKDF2_DEFAULT_ROUNDS;
+    bool rateLimitActive_ = true;
 
-    mutable std::mutex sperre_;
-    std::unordered_map<std::string, TicketEintrag> tickets_;
-    std::unordered_map<std::string, std::deque<std::int64_t>> loginFehlversuche_;
-    std::unordered_map<std::string, std::deque<std::int64_t>> registrierungen_;
+    mutable std::mutex mutex_;
+    std::unordered_map<std::string, TicketEntry> tickets_;
+    std::unordered_map<std::string, std::deque<std::int64_t>> loginFailures_;
+    std::unordered_map<std::string, std::deque<std::int64_t>> registrations_;
 };
 
 } // namespace milly

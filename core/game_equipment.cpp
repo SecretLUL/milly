@@ -1,6 +1,6 @@
-// Ausrüstung des Spielers und Dinge in der Welt (M3): Panzerplatten, Messer,
-// Handgranaten (Splitter, Blend, Rauch), Granaten des Granatwerfers,
-// explodierende Fässer, Beute von Gegnern, weggeschossene Helme, Rauchwolken.
+// Player equipment and world objects (M3): armor plates, knife,
+// hand grenades (frag, flash, smoke), grenade launcher rounds,
+// exploding barrels, enemy loot drops, flying helmets, smoke clouds.
 #include "core/game.h"
 
 #include "core/game_helpers.h"
@@ -10,1307 +10,1305 @@
 
 namespace milly {
 
-using namespace spielhilfe;
+using namespace game_helpers;
 
 namespace {
 
-Mat4 fassLage(const Fass& fass) {
-    return verschiebung(fass.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f}) *
-           skalierung({2.0f * FASS_RADIUS, FASS_HOEHE, 2.0f * FASS_RADIUS});
+Mat4 barrelTransform(const Barrel& barrel) {
+    return translation(barrel.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f}) *
+           scaling({2.0f * BARREL_RADIUS, BARREL_HEIGHT, 2.0f * BARREL_RADIUS});
 }
 
-struct MesserAngriff {
-    float dauer = 0.5f;
-    float trefferNach = 0.15f;
-    float schaden = 150.0f;
-    float reichweite = 2.0f;
-    float ausfallReichweite = 3.0f;
-    float kegelGrad = 55.0f;
-    float schildTaumel = 0.65f;
-    float sperreNach = 0.08f;
+struct KnifeAttack {
+    float duration = 0.5f;
+    float hitDelay = 0.15f;
+    float damage = 150.0f;
+    float range = 2.0f;
+    float lungeRange = 3.0f;
+    float coneDeg = 55.0f;
+    float shieldStagger = 0.65f;
+    float lockAfter = 0.08f;
 };
 
-MesserAngriff messerAngriff(const MesserWerte& m, std::uint8_t art) {
-    if (art == 1 || art == 2) {
-        return {std::max(m.schnellDauer, 0.05f), m.schnellTrefferNach, m.schnellSchaden, m.schnellReichweite,
-                std::max(m.schnellReichweite, 2.3f), 60.0f, 0.65f, 0.02f};
+KnifeAttack knifeAttack(const KnifeValues& k, std::uint8_t type) {
+    if (type == 1 || type == 2) {
+        return {std::max(k.quickDuration, 0.05f), k.quickHitDelay, k.quickDamage, k.quickRange,
+                std::max(k.quickRange, 2.3f), 60.0f, 0.65f, 0.02f};
     }
-    if (art == 3) {
-        return {std::max(m.schwerDauer, 0.05f), m.schwerTrefferNach, m.schwerSchaden, m.schwerReichweite,
-                m.schwerReichweite + 0.3f, 50.0f, 1.15f, 0.06f};
+    if (type == 3) {
+        return {std::max(k.heavyDuration, 0.05f), k.heavyHitDelay, k.heavyDamage, k.heavyRange,
+                k.heavyRange + 0.3f, 50.0f, 1.15f, 0.06f};
     }
-    return {std::max(m.dauer, 0.05f), m.trefferNach, m.schaden, m.reichweite, m.ausfallReichweite, 55.0f, 0.65f, 0.08f};
+    return {std::max(k.duration, 0.05f), k.hitDelay, k.damage, k.range, k.lungeRange, 55.0f, 0.65f, 0.08f};
 }
 
 } // namespace
 
-void Spiel::setzeRauch(Vec3 ort) {
-    Rauchwolke wolke;
-    wolke.ort = ort;
-    wolke.dauer = werte_->rauch.dauer;
-    wolke.radius = werte_->rauch.radius;
-    wolke.alter = werte_->rauch.aufbau; // schon voll aufgebaut
-    z_.rauch.push_back(wolke);
+void Game::setSmoke(Vec3 pos) {
+    SmokeCloud cloud;
+    cloud.pos = pos;
+    cloud.duration = values_->smoke.duration;
+    cloud.radius = values_->smoke.radius;
+    cloud.age = values_->smoke.buildup; // already fully expanded
+    s_.smoke.push_back(cloud);
 }
 
-void Spiel::setzeTaktischeGranate(int art) {
-    loadout_.taktik = art == GRANATE_STIM ? TaktikArt::Stim
-                                          : (art == GRANATE_RAUCH ? TaktikArt::Rauch : TaktikArt::Blend);
-    loadout_.rauch = loadout_.taktik == TaktikArt::Rauch;
-    z_.spieler.taktischArt = art == GRANATE_STIM ? GRANATE_STIM
-                                                 : (art == GRANATE_RAUCH ? GRANATE_RAUCH : GRANATE_BLEND);
+void Game::setTacticalGrenade(int type) {
+    loadout_.tactical = type == GRENADE_STIM ? TacticalKind::Stim
+                                             : (type == GRENADE_SMOKE ? TacticalKind::Smoke : TacticalKind::Flash);
+    loadout_.smoke = loadout_.tactical == TacticalKind::Smoke;
+    s_.player.tacticalKind = type == GRENADE_STIM ? GRENADE_STIM
+                                                  : (type == GRENADE_SMOKE ? GRENADE_SMOKE : GRENADE_FLASH);
 }
 
 // ---------------------------------------------------------------------------
-// Tasten E (Platte), F (Messer), G und Q (Granaten)
+// Keys E (Plate), F (Knife), G and Q (Grenades)
 // ---------------------------------------------------------------------------
 
-void Spiel::bedieneAusruestung(const Eingabe& e) {
-    SpielerZustand& s = z_.spieler;
-    WaffenZustand& wz = z_.waffe;
-    s.wurfAnteil = std::max(s.wurfAnteil - DT / 0.35f, 0.0f);
-    p_.ausruestungSperre = std::max(p_.ausruestungSperre - DT, 0.0f);
-    p_.doppelGUhr = std::max(p_.doppelGUhr - DT, 0.0f);
-    const bool frei = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert && s.hebeAufAnteil <= 0.0f;
+void Game::handleEquipment(const Input& in) {
+    PlayerState& p = s_.player;
+    WeaponState& ws = s_.weapon;
+    p.throwRatio = std::max(p.throwRatio - DT / 0.35f, 0.0f);
+    p_.equipmentCooldown = std::max(p_.equipmentCooldown - DT, 0.0f);
+    p_.doubleGTimer = std::max(p_.doubleGTimer - DT, 0.0f);
+    const bool free = !p.dead && !p.downed && !p.bledOut && !p.mantling && p.revivingRatio <= 0.0f;
 
-    // --- Messer (F = Schnellstich; ausgerüstet: LMB = Hieb-Kombo, RMB = schwerer Stich) ---
-    const MesserWerte& m = werte_->messer;
-    if (p_.messerZeit >= 0.0f) {
-        if (s.tot || s.amBodenLiegt || s.ausgeblutet) {
-            p_.messerZeit = -1.0f;
-            p_.messerZiel = -1;
-            p_.messerGetroffen = false;
-            s.messerAnteil = 0.0f;
-            s.messerStichArt = 0;
-            p_.ausfallTempo = {};
+    // --- Knife (F = quick stab; equipped: LMB = slash combo, RMB = heavy stab) ---
+    const KnifeValues& k = values_->knife;
+    if (p_.knifeTime >= 0.0f) {
+        if (p.dead || p.downed || p.bledOut) {
+            p_.knifeTime = -1.0f;
+            p_.knifeTarget = -1;
+            p_.knifeHit = false;
+            p.knifeRatio = 0.0f;
+            p.knifeStabKind = 0;
+            p_.lungeVel = {};
         } else {
-            const MesserAngriff angriff = messerAngriff(m, s.messerStichArt);
-            p_.messerZeit += DT;
-            s.messerAnteil = std::clamp(p_.messerZeit / angriff.dauer, 0.0f, 1.0f);
-            if (!p_.messerGetroffen && p_.messerZeit >= angriff.trefferNach) {
-                p_.messerGetroffen = true;
-                p_.ausfallTempo = {};
-                stichPruefen();
+            const KnifeAttack attack = knifeAttack(k, p.knifeStabKind);
+            p_.knifeTime += DT;
+            p.knifeRatio = std::clamp(p_.knifeTime / attack.duration, 0.0f, 1.0f);
+            if (!p_.knifeHit && p_.knifeTime >= attack.hitDelay) {
+                p_.knifeHit = true;
+                p_.lungeVel = {};
+                checkKnifeSlash();
             }
-            if (p_.messerZeit >= angriff.dauer) {
-                p_.messerZeit = -1.0f;
-                p_.messerZiel = -1;
-                s.messerAnteil = 0.0f;
-                s.messerStichArt = 0;
-                p_.ausfallTempo = {};
-                p_.ausruestungSperre = angriff.sperreNach;
+            if (p_.knifeTime >= attack.duration) {
+                p_.knifeTime = -1.0f;
+                p_.knifeTarget = -1;
+                p.knifeRatio = 0.0f;
+                p.knifeStabKind = 0;
+                p_.lungeVel = {};
+                p_.equipmentCooldown = attack.lockAfter;
             }
         }
     } else {
-        // Struktureller Schutz: ohne laufenden Messer-Timer ist der sichtbare Anteil immer exakt 0.
-        s.messerAnteil = 0.0f;
-        s.messerStichArt = 0;
-        if (frei && s.granateInHand == 0 && s.stimAnteil <= 0.0f && !s.moerserZielt) {
-            int startArt = -1;
-            if (s.messerAusgeruestet && p_.wechselZiel < 0) {
-                if ((e.tasten & TASTE_FEUERN) != 0 || neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_MESSER)) {
-                    p_.messerWechselHand = !p_.messerWechselHand;
-                    startArt = p_.messerWechselHand ? 1 : 2;
-                } else if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_ZIELEN)) {
-                    startArt = 3;
+        // Structural guard: without an active knife timer, visible fraction is always exactly 0.
+        p.knifeRatio = 0.0f;
+        p.knifeStabKind = 0;
+        if (free && p.grenadeInHand == 0 && p.stimRatio <= 0.0f && !p.mortarAiming) {
+            int startType = -1;
+            if (p.knifeEquipped && p_.switchTarget < 0) {
+                if ((in.buttons & BTN_FIRE) != 0 || newlyPressed(in.buttons, p_.prevButtons, BTN_KNIFE)) {
+                    p_.knifeAltHand = !p_.knifeAltHand;
+                    startType = p_.knifeAltHand ? 1 : 2;
+                } else if (newlyPressed(in.buttons, p_.prevButtons, BTN_AIM)) {
+                    startType = 3;
                 }
-            } else if (!s.messerAusgeruestet && neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_MESSER)) {
-                startArt = 0;
+            } else if (!p.knifeEquipped && newlyPressed(in.buttons, p_.prevButtons, BTN_KNIFE)) {
+                startType = 0;
             }
-            if (startArt >= 0) {
-                s.messerStichArt = static_cast<std::uint8_t>(startArt);
-                const MesserAngriff angriff = messerAngriff(m, s.messerStichArt);
-                s.plattenAnteil = 0.0f;
-                wz.laedtNach = false;
-                wz.nachladeAnteil = 0.0f;
-                p_.messerZeit = 0.0f;
-                p_.messerGetroffen = false;
-                p_.messerZiel = -1;
-                p_.ausfallTempo = {};
-                // Ziel suchen: der nächste lebende Gegner vor dem Spieler, in Reichweite des Ausfallschritts.
-                const Vec3 vorn{std::sin(s.gier), 0.0f, std::cos(s.gier)};
-                float besteEntfernung = angriff.ausfallReichweite + 0.01f;
-                for (std::size_t i = 0; i < z_.soldaten.size(); ++i) {
-                    const SoldatZustand& g = z_.soldaten[i];
-                    if (!g.lebt) continue;
-                    const Vec3 d = waagerecht(g.figur.pos - s.ort);
-                    const float entfernung = laenge(d);
-                    if (entfernung > besteEntfernung || std::fabs(g.figur.pos.y - s.ort.y) > 1.2f) continue;
-                    if (entfernung > 0.2f && skalar(d * (1.0f / entfernung), vorn) < std::cos(gradZuBogen(40.0f))) continue;
-                    if (!sichtFrei(auge(), g.figur.pos + Vec3{0.0f, 1.2f, 0.0f})) continue;
-                    besteEntfernung = entfernung;
-                    p_.messerZiel = static_cast<int>(i);
+            if (startType >= 0) {
+                p.knifeStabKind = static_cast<std::uint8_t>(startType);
+                const KnifeAttack attack = knifeAttack(k, p.knifeStabKind);
+                p.plateRatio = 0.0f;
+                ws.reloading = false;
+                ws.reloadRatio = 0.0f;
+                p_.knifeTime = 0.0f;
+                p_.knifeHit = false;
+                p_.knifeTarget = -1;
+                p_.lungeVel = {};
+                // Find target: closest living enemy in front of player within lunge range.
+                const Vec3 forward{std::sin(p.yaw), 0.0f, std::cos(p.yaw)};
+                float bestDist = attack.lungeRange + 0.01f;
+                for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+                    const SoldierState& g = s_.soldiers[i];
+                    if (!g.alive) continue;
+                    const Vec3 d = horizontal(g.figure.pos - p.pos);
+                    const float dist = length(d);
+                    if (dist > bestDist || std::fabs(g.figure.pos.y - p.pos.y) > 1.2f) continue;
+                    if (dist > 0.2f && dot(d * (1.0f / dist), forward) < std::cos(degToRad(40.0f))) continue;
+                    if (!lineOfSightClear(eye(), g.figure.pos + Vec3{0.0f, 1.2f, 0.0f})) continue;
+                    bestDist = dist;
+                    p_.knifeTarget = static_cast<int>(i);
                 }
-                if (p_.messerZiel >= 0 && besteEntfernung > angriff.reichweite * 0.7f && angriff.trefferNach > 0.0f) {
-                    const Vec3 d = waagerecht(z_.soldaten[static_cast<std::size_t>(p_.messerZiel)].figur.pos - s.ort);
-                    const float weg = besteEntfernung - angriff.reichweite * 0.6f;
-                    p_.ausfallTempo = normiert(d) * std::min(weg / angriff.trefferNach, 14.0f);
+                if (p_.knifeTarget >= 0 && bestDist > attack.range * 0.7f && attack.hitDelay > 0.0f) {
+                    const Vec3 d = horizontal(s_.soldiers[static_cast<std::size_t>(p_.knifeTarget)].figure.pos - p.pos);
+                    const float dist = bestDist - attack.range * 0.6f;
+                    p_.lungeVel = normalized(d) * std::min(dist / attack.hitDelay, 14.0f);
                 }
-                melde(EreignisArt::MesserSchwung, auge());
-                ereignisse_.back().wert = startArt;
+                emit(EventKind::KnifeSwing, eye());
+                events_.back().value = startType;
             }
         }
     }
 
-    // --- Panzerplatte einsetzen (Taste E halten setzt nacheinander weitere ein; geht auch im Sprint) ---
-    const PanzerWerte& p = werte_->panzer;
-    if (s.plattenAnteil > 0.0f) {
-        if (s.tot || s.amBodenLiegt || s.ausgeblutet || s.klettert || p_.messerZeit >= 0.0f) {
-            s.plattenAnteil = 0.0f;
+    // --- Insert armor plate (holding E inserts more sequentially; also works while sprinting) ---
+    const ArmorValues& a = values_->armor;
+    if (p.plateRatio > 0.0f) {
+        if (p.dead || p.downed || p.bledOut || p.mantling || p_.knifeTime >= 0.0f) {
+            p.plateRatio = 0.0f;
         } else {
-            s.plattenAnteil += DT / std::max(p.einsetzenDauer * perk_.platteFaktor, 0.05f);
-            if (s.plattenAnteil >= 1.0f) {
-                const float pzFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerPanzerFaktor : 1.0f;
-                s.panzerung = std::min(s.panzerung + p.punkteProPlatte * pzFaktor, s.panzerungMax);
-                s.ersatzPlatten = std::max(s.ersatzPlatten - 1, 0);
-                s.plattenAnteil = 0.0f;
-                melde(EreignisArt::PlatteFertig, s.ort);
+            p.plateRatio += DT / std::max(a.insertDuration * perk_.plateFactor, 0.05f);
+            if (p.plateRatio >= 1.0f) {
+                const float armorFactor = s_.waves.hardcore ? values_->hardcore.playerArmorFactor : 1.0f;
+                p.armor = std::min(p.armor + a.pointsPerPlate * armorFactor, p.armorMax);
+                p.sparePlates = std::max(p.sparePlates - 1, 0);
+                p.plateRatio = 0.0f;
+                emit(EventKind::PlateDone, p.pos);
             }
         }
-    } else if ((e.tasten & TASTE_PLATTE) && !p_.ePlattenSperre && frei && s.ersatzPlatten > 0 &&
-               s.panzerung < s.panzerungMax - 0.01f && p_.messerZeit < 0.0f && s.granateInHand == 0) {
-        s.plattenAnteil = 1.0e-4f;
-        wz.laedtNach = false;
-        wz.nachladeAnteil = 0.0f;
-        melde(EreignisArt::PlatteStart, s.ort);
+    } else if ((in.buttons & BTN_PLATE) && !p_.ePlateLock && free && p.sparePlates > 0 &&
+               p.armor < p.armorMax - 0.01f && p_.knifeTime < 0.0f && p.grenadeInHand == 0) {
+        p.plateRatio = 1.0e-4f;
+        ws.reloading = false;
+        ws.reloadRatio = 0.0f;
+        emit(EventKind::PlateStart, p.pos);
     }
 
-    // --- C4-Fernzünder (Taste H / TASTE_C4_ZUENDEN, jederzeit wenn eigenes C4 aktiv ist und keine EMP stört) ---
-    if (frei && s.empRest <= 0.0f && s.hatC4Aktiv && p_.messerZeit < 0.0f && s.granateInHand == 0 &&
-        s.plattenAnteil <= 0.0f && neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_C4_ZUENDEN)) {
-        p_.doppelGUhr = 0.0f;
-        p_.ausruestungSperre = 0.25f;
-        zuendeAlleC4(aktiverSpieler_);
+    // --- C4 remote detonator (key H / BTN_DETONATE_C4, anytime own C4 is active and no EMP) ---
+    if (free && p.empRemaining <= 0.0f && p.hasC4Active && p_.knifeTime < 0.0f && p.grenadeInHand == 0 &&
+        p.plateRatio <= 0.0f && newlyPressed(in.buttons, p_.prevButtons, BTN_DETONATE_C4)) {
+        p_.doubleGTimer = 0.0f;
+        p_.equipmentCooldown = 0.25f;
+        detonateAllC4(activePlayer_);
         return;
     }
 
-    // --- Granaten & tödliche/taktische Ausrüstung -------------------------------
-    const HandgranatenWerte& h = werte_->handgranate;
-    if (s.granateInHand != 0) {
-        s.granateKochen += DT;
-        const std::uint32_t taste = s.granateInHand == GRANATE_SPLITTER ? TASTE_GRANATE : TASTE_TAKTISCH;
-        if (s.granateKochen >= h.zuender) {
-            // Zu lange gehalten: Die Granate geht in der Hand los.
-            Granate g;
-            g.ort = auge() + Vec3{0.0f, -0.3f, 0.0f};
-            g.art = s.granateInHand;
-            g.besitzer = static_cast<std::int8_t>(aktiverSpieler_);
-            s.granateInHand = 0;
-            s.granateKochen = 0.0f;
-            zuendeGranate(g);
-        } else if (!(e.tasten & taste) || s.tot) {
-            if (!s.tot) werfeGranate(s.granateInHand, s.granateKochen);
-            s.granateInHand = 0;
-            s.granateKochen = 0.0f;
+    // --- Grenades & lethal/tactical equipment ---
+    const HandGrenadeValues& hg = values_->handGrenade;
+    if (p.grenadeInHand != 0) {
+        p.grenadeCook += DT;
+        const std::uint32_t btn = p.grenadeInHand == GRENADE_FRAG ? BTN_GRENADE : BTN_TACTICAL;
+        if (p.grenadeCook >= hg.fuse) {
+            // Held too long: grenade detonates in hand.
+            Grenade g;
+            g.pos = eye() + Vec3{0.0f, -0.3f, 0.0f};
+            g.kind = p.grenadeInHand;
+            g.owner = static_cast<std::int8_t>(activePlayer_);
+            p.grenadeInHand = 0;
+            p.grenadeCook = 0.0f;
+            detonateGrenade(g);
+        } else if (!(in.buttons & btn) || p.dead) {
+            if (!p.dead) throwGrenade(p.grenadeInHand, p.grenadeCook);
+            p.grenadeInHand = 0;
+            p.grenadeCook = 0.0f;
         }
-    } else if (frei && p_.messerZeit < 0.0f && s.plattenAnteil <= 0.0f && s.stimAnteil <= 0.0f) {
-        int art = 0;
-        const ToedlichArt toedlich =
-            static_cast<ToedlichArt>(std::clamp(static_cast<int>(s.toedlichArt), 0, TOEDLICH_ANZAHL - 1));
-        if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_GRANATE)) {
-            if (toedlich == ToedlichArt::Splitter) {
-                if (s.splitterGranaten > 0) {
-                    art = GRANATE_SPLITTER;
-                    --s.splitterGranaten;
+    } else if (free && p_.knifeTime < 0.0f && p.plateRatio <= 0.0f && p.stimRatio <= 0.0f) {
+        int type = 0;
+        const LethalKind lethal =
+            static_cast<LethalKind>(std::clamp(static_cast<int>(p.lethalKind), 0, LETHAL_COUNT - 1));
+        if (newlyPressed(in.buttons, p_.prevButtons, BTN_GRENADE)) {
+            if (lethal == LethalKind::Frag) {
+                if (p.fragGrenades > 0) {
+                    type = GRENADE_FRAG;
+                    --p.fragGrenades;
                 }
-            } else if (toedlich == ToedlichArt::Molotov) {
-                if (s.splitterGranaten > 0) {
-                    --s.splitterGranaten;
-                    wz.laedtNach = false;
-                    wz.nachladeAnteil = 0.0f;
-                    werfeGranate(GRANATE_MOLOTOV, 0.0f);
+            } else if (lethal == LethalKind::Molotov) {
+                if (p.fragGrenades > 0) {
+                    --p.fragGrenades;
+                    ws.reloading = false;
+                    ws.reloadRatio = 0.0f;
+                    throwGrenade(GRENADE_MOLOTOV, 0.0f);
                 }
-            } else if (toedlich == ToedlichArt::C4) {
-                if (s.empRest <= 0.0f && s.hatC4Aktiv && (s.splitterGranaten <= 0 || p_.doppelGUhr > 0.0f)) {
-                    p_.doppelGUhr = 0.0f;
-                    p_.ausruestungSperre = 0.25f;
-                    zuendeAlleC4(aktiverSpieler_);
-                } else if (s.splitterGranaten > 0) {
-                    --s.splitterGranaten;
-                    p_.doppelGUhr = 0.35f;
-                    wz.laedtNach = false;
-                    wz.nachladeAnteil = 0.0f;
-                    werfeGranate(GRANATE_C4, 0.0f);
-                } else if (s.empRest <= 0.0f && s.hatC4Aktiv) {
-                    p_.doppelGUhr = 0.0f;
-                    zuendeAlleC4(aktiverSpieler_);
+            } else if (lethal == LethalKind::C4) {
+                if (p.empRemaining <= 0.0f && p.hasC4Active && (p.fragGrenades <= 0 || p_.doubleGTimer > 0.0f)) {
+                    p_.doubleGTimer = 0.0f;
+                    p_.equipmentCooldown = 0.25f;
+                    detonateAllC4(activePlayer_);
+                } else if (p.fragGrenades > 0) {
+                    --p.fragGrenades;
+                    p_.doubleGTimer = 0.35f;
+                    ws.reloading = false;
+                    ws.reloadRatio = 0.0f;
+                    throwGrenade(GRENADE_C4, 0.0f);
+                } else if (p.empRemaining <= 0.0f && p.hasC4Active) {
+                    p_.doubleGTimer = 0.0f;
+                    detonateAllC4(activePlayer_);
                 }
-            } else if (toedlich == ToedlichArt::Claymore) {
-                if (s.splitterGranaten > 0 && s.amBoden) {
-                    const Vec3 vorn{std::sin(s.gier), 0.0f, std::cos(s.gier)};
-                    const Vec3 start = s.ort + Vec3{0.0f, 0.75f, 0.0f};
-                    const StrahlTreffer wand = physik_.strahl(start, vorn, 1.15f);
-                    const float abstand = wand.getroffen ? std::max(wand.entfernung - 0.30f, 0.30f) : 1.00f;
-                    Vec3 ziel = s.ort + vorn * abstand;
-                    const StrahlTreffer boden = physik_.strahl(ziel + Vec3{0.0f, 0.9f, 0.0f}, {0.0f, -1.0f, 0.0f}, 3.0f);
-                    if (boden.getroffen) ziel.y = boden.ort.y;
+            } else if (lethal == LethalKind::Claymore) {
+                if (p.fragGrenades > 0 && p.onGround) {
+                    const Vec3 forward{std::sin(p.yaw), 0.0f, std::cos(p.yaw)};
+                    const Vec3 start = p.pos + Vec3{0.0f, 0.75f, 0.0f};
+                    const RayHit wall = physics_.raycast(start, forward, 1.15f);
+                    const float dist = wall.hit ? std::max(wall.distance - 0.30f, 0.30f) : 1.00f;
+                    Vec3 target = p.pos + forward * dist;
+                    const RayHit ground = physics_.raycast(target + Vec3{0.0f, 0.9f, 0.0f}, {0.0f, -1.0f, 0.0f}, 3.0f);
+                    if (ground.hit) target.y = ground.pos.y;
 
-                    // Begrenzung auf maxAktiv Claymores pro Spieler (älteste entfernen).
-                    const int maxAktiv = std::max(werte_->claymore.maxAktiv, 1);
-                    int eigene = 0;
-                    int aeltesteIdx = -1;
-                    for (std::size_t idx = 0; idx < z_.weltObjekte.size(); ++idx) {
-                        if (z_.weltObjekte[idx].art == WeltObjektArt::Claymore &&
-                            static_cast<int>(z_.weltObjekte[idx].besitzer) == aktiverSpieler_) {
-                            if (aeltesteIdx < 0) aeltesteIdx = static_cast<int>(idx);
-                            ++eigene;
+                    // Cap at maxActive Claymores per player (remove oldest).
+                    const int maxActive = std::max(values_->claymore.maxActive, 1);
+                    int ownCount = 0;
+                    int oldestIdx = -1;
+                    for (std::size_t idx = 0; idx < s_.worldObjects.size(); ++idx) {
+                        if (s_.worldObjects[idx].kind == WorldObjectKind::Claymore &&
+                            static_cast<int>(s_.worldObjects[idx].owner) == activePlayer_) {
+                            if (oldestIdx < 0) oldestIdx = static_cast<int>(idx);
+                            ++ownCount;
                         }
                     }
-                    if (eigene >= maxAktiv && aeltesteIdx >= 0) {
-                        z_.weltObjekte.erase(z_.weltObjekte.begin() + aeltesteIdx);
+                    if (ownCount >= maxActive && oldestIdx >= 0) {
+                        s_.worldObjects.erase(s_.worldObjects.begin() + oldestIdx);
                     }
-                    if (z_.weltObjekte.size() >= 16) {
-                        auto it = std::find_if(z_.weltObjekte.begin(), z_.weltObjekte.end(),
-                                               [](const WeltObjekt& o) { return o.art != WeltObjektArt::NachschubKiste; });
-                        if (it != z_.weltObjekte.end()) z_.weltObjekte.erase(it);
-                        else z_.weltObjekte.erase(z_.weltObjekte.begin());
+                    if (s_.worldObjects.size() >= 16) {
+                        auto it = std::find_if(s_.worldObjects.begin(), s_.worldObjects.end(),
+                                               [](const WorldObject& o) { return o.kind != WorldObjectKind::SupplyCrate; });
+                        if (it != s_.worldObjects.end()) s_.worldObjects.erase(it);
+                        else s_.worldObjects.erase(s_.worldObjects.begin());
                     }
 
-                    WeltObjekt cm;
-                    cm.art = WeltObjektArt::Claymore;
-                    cm.besitzer = static_cast<std::int8_t>(aktiverSpieler_);
-                    cm.ort = ziel;
-                    cm.gier = s.gier;
-                    cm.alter = 0.0f;
-                    cm.dauer = 120.0f;
-                    cm.ladungen = 1;
-                    cm.armRest = werte_->claymore.armZeit;
-                    cm.ausloeseRest = -1.0f;
-                    z_.weltObjekte.push_back(cm);
+                    WorldObject cm;
+                    cm.kind = WorldObjectKind::Claymore;
+                    cm.owner = static_cast<std::int8_t>(activePlayer_);
+                    cm.pos = target;
+                    cm.yaw = p.yaw;
+                    cm.age = 0.0f;
+                    cm.duration = 120.0f;
+                    cm.charges = 1;
+                    cm.armRem = values_->claymore.armTime;
+                    cm.triggerRem = -1.0f;
+                    s_.worldObjects.push_back(cm);
 
-                    --s.splitterGranaten;
-                    s.wurfAnteil = 0.8f;
-                    p_.ausruestungSperre = 0.30f;
-                    wz.laedtNach = false;
-                    wz.nachladeAnteil = 0.0f;
-                    melde(EreignisArt::ClaymorePlatz, cm.ort);
+                    --p.fragGrenades;
+                    p.throwRatio = 0.8f;
+                    p_.equipmentCooldown = 0.30f;
+                    ws.reloading = false;
+                    ws.reloadRatio = 0.0f;
+                    emit(EventKind::ClaymorePlace, cm.pos);
                 }
             }
-        } else if (s.taktischArt != GRANATE_STIM && neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_TAKTISCH) &&
-                   s.taktischeGranaten > 0) {
-            art = s.taktischArt;
-            --s.taktischeGranaten;
+        } else if (p.tacticalKind != GRENADE_STIM && newlyPressed(in.buttons, p_.prevButtons, BTN_TACTICAL) &&
+                   p.tacticalGrenades > 0) {
+            type = p.tacticalKind;
+            --p.tacticalGrenades;
         }
-        if (art != 0) {
-            s.granateInHand = art;
-            s.granateKochen = 0.0f;
-            wz.laedtNach = false;
-            wz.nachladeAnteil = 0.0f;
-            melde(EreignisArt::GranateStift, auge());
+        if (type != 0) {
+            p.grenadeInHand = type;
+            p.grenadeCook = 0.0f;
+            ws.reloading = false;
+            ws.reloadRatio = 0.0f;
+            emit(EventKind::GrenadePin, eye());
         }
     }
 }
 
-void Spiel::werfeGranate(int art, float gekocht) {
-    const SpielerZustand& s = z_.spieler;
-    const HandgranatenWerte& h = werte_->handgranate;
-    const float neigung = std::clamp(s.neigung + s.rueckstossNeigung + gradZuBogen(h.wurfAnheben), -1.4f, 1.4f);
-    const Vec3 richtung = blickrichtung(s.gier + s.rueckstossGier, neigung);
-    const Vec3 rechts{-std::cos(s.gier), 0.0f, std::sin(s.gier)};
-    Granate g;
-    g.ort = auge() + richtung * 0.3f + rechts * 0.15f;
-    // Liegt direkt vor dem Gesicht eine Wand, startet die Granate vor der Wand.
-    const StrahlTreffer wand = physik_.strahl(auge(), normiert(g.ort - auge()), laenge(g.ort - auge()) + 0.1f);
-    if (wand.getroffen) g.ort = auge();
-    const float wurfTempo = art == GRANATE_C4 ? werte_->c4.wurfTempo : h.wurfTempo;
-    g.tempo = richtung * wurfTempo + waagerecht(s.bewegt);
-    g.art = art;
-    g.zuender = (art == GRANATE_MOLOTOV || art == GRANATE_C4) ? 0.0f : std::max(h.zuender - gekocht, 0.05f);
-    g.besitzer = static_cast<std::int8_t>(aktiverSpieler_);
-    z_.granaten.push_back(g);
-    z_.spieler.wurfAnteil = 1.0f;
-    p_.ausruestungSperre = 0.35f;
-    melde(EreignisArt::GranateWurf, auge());
+void Game::throwGrenade(int type, float cooked) {
+    const PlayerState& p = s_.player;
+    const HandGrenadeValues& hg = values_->handGrenade;
+    const float pitch = std::clamp(p.pitch + p.recoilPitch + degToRad(hg.throwLift), -1.4f, 1.4f);
+    const Vec3 dir = lookDirection(p.yaw + p.recoilYaw, pitch);
+    const Vec3 right{-std::cos(p.yaw), 0.0f, std::sin(p.yaw)};
+    Grenade g;
+    g.pos = eye() + dir * 0.3f + right * 0.15f;
+    // If a wall is directly in front of the face, start the grenade in front of the wall.
+    const RayHit wall = physics_.raycast(eye(), normalized(g.pos - eye()), length(g.pos - eye()) + 0.1f);
+    if (wall.hit) g.pos = eye();
+    const float throwSpeed = type == GRENADE_C4 ? values_->c4.throwSpeed : hg.throwSpeed;
+    g.vel = dir * throwSpeed + horizontal(p.vel);
+    g.kind = type;
+    g.fuse = (type == GRENADE_MOLOTOV || type == GRENADE_C4) ? 0.0f : std::max(hg.fuse - cooked, 0.05f);
+    g.owner = static_cast<std::int8_t>(activePlayer_);
+    s_.grenades.push_back(g);
+    s_.player.throwRatio = 1.0f;
+    p_.equipmentCooldown = 0.35f;
+    emit(EventKind::GrenadeThrow, eye());
 }
 
-// Granaten bewegen: Die Granate des Granatwerfers explodiert beim ersten
-// Aufprall. Handgranaten prallen ab, rollen aus und gehen nach dem Zünder los.
-void Spiel::bewegeGranaten() {
-    const GranatwerferWerte& gw = werte_->granatwerfer;
-    const HandgranatenWerte& h = werte_->handgranate;
-    for (std::size_t i = 0; i < z_.granaten.size();) {
-        Granate& g = z_.granaten[i];
-        g.alter += DT;
-        bool los = false;
-        bool entferntOhneZuendung = false;
+// Move grenades: launcher grenades explode on first impact.
+// Hand grenades bounce, roll to a stop, and detonate after the fuse.
+void Game::moveGrenades() {
+    const GrenadeLauncherValues& gl = values_->grenadeLauncher;
+    const HandGrenadeValues& hg = values_->handGrenade;
+    for (std::size_t i = 0; i < s_.grenades.size();) {
+        Grenade& g = s_.grenades[i];
+        g.age += DT;
+        bool detonate = false;
+        bool removeWithoutDetonation = false;
 
-        // RPG-7 feuert in game.cpp mit bolzenWirkung == Rakete -> sofort als GRANATE_RAKETE übernehmen.
-        if (g.art == GRANATE_BOLZEN && static_cast<ProjektilWirkung>(g.bolzenWirkung) == ProjektilWirkung::Rakete) {
-            g.art = GRANATE_RAKETE;
-            melde(EreignisArt::RaketeAbschuss, g.ort);
+        // RPG-7 fires in game.cpp with boltEffect == Rocket -> immediately adopt as GRENADE_ROCKET.
+        if (g.kind == GRENADE_BOLT && static_cast<ProjectileEffect>(g.boltEffect) == ProjectileEffect::Rocket) {
+            g.kind = GRENADE_ROCKET;
+            emit(EventKind::RocketLaunch, g.pos);
         }
 
-        if (g.art == GRANATE_RAKETE) {
-            bewegeRakete(g, los);
-        } else if (g.art == GRANATE_MOLOTOV) {
-            bewegeMolotov(g, h, los);
-        } else if (g.art == GRANATE_C4) {
-            bewegeC4(g, h, entferntOhneZuendung);
-        } else if (g.art == GRANATE_SHURIKEN) {
-            bewegeShuriken(g, entferntOhneZuendung);
-        } else if (g.art == GRANATE_BOLZEN) {
-            bewegeBolzen(g, los);
-        } else if (g.art == GRANATE_WERFER) {
-            bewegeWerferGranate(g, gw, los);
+        if (g.kind == GRENADE_ROCKET) {
+            moveRocket(g, detonate);
+        } else if (g.kind == GRENADE_MOLOTOV) {
+            moveMolotov(g, hg, detonate);
+        } else if (g.kind == GRENADE_C4) {
+            moveC4(g, hg, removeWithoutDetonation);
+        } else if (g.kind == GRENADE_SHURIKEN) {
+            moveShuriken(g, removeWithoutDetonation);
+        } else if (g.kind == GRENADE_BOLT) {
+            moveBolt(g, detonate);
+        } else if (g.kind == GRENADE_LAUNCHER) {
+            moveLauncherGrenade(g, gl, detonate);
         } else {
-            bewegeHandgranate(g, h, los);
+            moveHandGrenade(g, hg, detonate);
         }
 
-        if (entferntOhneZuendung) {
-            z_.granaten.erase(z_.granaten.begin() + static_cast<std::ptrdiff_t>(i));
-        } else if (los) {
-            const Granate kopie = g;
-            z_.granaten.erase(z_.granaten.begin() + static_cast<std::ptrdiff_t>(i));
-            zuendeGranate(kopie);
+        if (removeWithoutDetonation) {
+            s_.grenades.erase(s_.grenades.begin() + static_cast<std::ptrdiff_t>(i));
+        } else if (detonate) {
+            const Grenade copy = g;
+            s_.grenades.erase(s_.grenades.begin() + static_cast<std::ptrdiff_t>(i));
+            detonateGrenade(copy);
         } else {
             ++i;
         }
     }
 }
 
-// Rakete (RPG): ein Takt Flug; los = Aufprall auf Welt, Spieler, Gegner, Fass oder Sentry.
-void Spiel::bewegeRakete(Granate& g, bool& los) {
-    const float grav = g.schwerkraft > 0.0f ? g.schwerkraft : werte_->rpg.projektilSchwerkraft;
-    g.tempo.y -= grav * DT;
-    const Vec3 weg = g.tempo * DT;
-    const float strecke = laenge(weg);
-    Vec3 ort = g.ort + weg;
-    if (strecke > 1.0e-5f) {
-        const Vec3 richtung = weg * (1.0f / strecke);
-        float naechste = strecke;
-        const StrahlTreffer wand = physik_.strahl(g.ort, richtung, strecke);
-        if (wand.getroffen) {
-            naechste = wand.entfernung;
-            los = true;
+// Rocket (RPG): one tick of flight; detonate = impact on world, player, enemy, barrel, or sentry.
+void Game::moveRocket(Grenade& g, bool& detonate) {
+    const float grav = g.gravity > 0.0f ? g.gravity : values_->rpg.projectileGravity;
+    g.vel.y -= grav * DT;
+    const Vec3 step = g.vel * DT;
+    const float dist = length(step);
+    Vec3 pos = g.pos + step;
+    if (dist > 1.0e-5f) {
+        const Vec3 dir = step * (1.0f / dist);
+        float nearest = dist;
+        const RayHit wall = physics_.raycast(g.pos, dir, dist);
+        if (wall.hit) {
+            nearest = wall.distance;
+            detonate = true;
         }
-        if (g.vomGegner || istFriendlyFireAktiv()) {
-            auto pruefeSpieler = [&](const SpielerZustand& ps) {
-                if (ps.tot || ps.amBodenLiegt || ps.ausgeblutet) return;
-                const Vec3 mitte = ps.ort + Vec3{0.0f, 0.9f, 0.0f};
-                const float entlang = std::clamp(skalar(mitte - g.ort, richtung), 0.0f, naechste);
-                if (laenge(mitte - (g.ort + richtung * entlang)) > 0.6f) return;
-                naechste = entlang;
-                los = true;
+        if (g.fromEnemy || isFriendlyFireActive()) {
+            auto checkPlayer = [&](const PlayerState& ps) {
+                if (ps.dead || ps.downed || ps.bledOut) return;
+                const Vec3 center = ps.pos + Vec3{0.0f, 0.9f, 0.0f};
+                const float along = std::clamp(dot(center - g.pos, dir), 0.0f, nearest);
+                if (length(center - (g.pos + dir * along)) > 0.6f) return;
+                nearest = along;
+                detonate = true;
             };
-            if (!koopAktiv_) {
-                if (g.vomGegner) pruefeSpieler(z_.spieler);
+            if (!coopActive_) {
+                if (g.fromEnemy) checkPlayer(s_.player);
             } else {
-                for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                    if (!g.vomGegner && p == g.besitzer) continue;
-                    if (istSpielerZielbar(p)) pruefeSpieler(slots_[static_cast<std::size_t>(p)].spieler);
+                for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                    if (!g.fromEnemy && p == g.owner) continue;
+                    if (isPlayerTargetable(p)) checkPlayer(slots_[static_cast<std::size_t>(p)].player);
                 }
             }
         }
-        for (std::size_t si = 0; si < z_.soldaten.size(); ++si) {
-            const SoldatZustand& soldat = z_.soldaten[si];
-            if (!soldat.lebt || g.vomGegner) continue;
-            const bool istVex = soldat.typ == GegnerTyp::KommandantVex;
-            const float vexSkala = istVex ? std::max(1.0f, soldat.figur.fuelle) : 1.0f;
-            const Vec3 sMitte = soldat.figur.pos + Vec3{0.0f, istVex ? (1.05f * vexSkala) : 0.9f, 0.0f};
-            if (laenge(sMitte - g.ort) > strecke + (istVex ? (2.2f * vexSkala) : 2.0f)) continue;
-            for (const FigurTeil& teil : berechnePose(soldat.figur)) {
-                if (teil.art == TeilArt::Waffe) continue;
-                const float d = strahlTrifftQuader(g.ort, richtung, teil.welt);
-                if (d >= 0.0f && d < naechste) {
-                    naechste = d;
-                    los = true;
-                    g.direktTreffer = true;
+        for (std::size_t si = 0; si < s_.soldiers.size(); ++si) {
+            const SoldierState& soldier = s_.soldiers[si];
+            if (!soldier.alive || g.fromEnemy) continue;
+            const bool isVex = soldier.type == EnemyType::CommanderVex;
+            const float vexScale = isVex ? std::max(1.0f, soldier.figure.bulk) : 1.0f;
+            const Vec3 sCenter = soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : 0.9f, 0.0f};
+            if (length(sCenter - g.pos) > dist + (isVex ? (2.2f * vexScale) : 2.0f)) continue;
+            for (const FigurePart& part : computePose(soldier.figure)) {
+                if (part.kind == BodyPartKind::Weapon) continue;
+                const float d = rayHitsBox(g.pos, dir, part.world);
+                if (d >= 0.0f && d < nearest) {
+                    nearest = d;
+                    detonate = true;
+                    g.directHit = true;
                 }
             }
-            if (soldat.typ == GegnerTyp::Schildtraeger) {
-                const SchildGeometrie sg = berechneSchild(soldat.figur, soldat.schildOffen);
-                const Mat4 teile[5] = {sg.platteUnten, sg.platteOben, sg.platteLinks, sg.platteRechts, sg.fenster};
-                for (int sIdx = 0; sIdx < (soldat.schildFenster ? 5 : 4); ++sIdx) {
-                    const float d = strahlTrifftQuader(g.ort, richtung, teile[sIdx]);
-                    if (d >= 0.0f && d < naechste) {
-                        naechste = d;
-                        los = true;
-                        g.direktTreffer = true;
+            if (soldier.type == EnemyType::Shieldbearer) {
+                const ShieldGeometry sg = computeShield(soldier.figure, soldier.shieldOpen);
+                const Mat4 parts[5] = {sg.plateBottom, sg.plateTop, sg.plateLeft, sg.plateRight, sg.window};
+                for (int sIdx = 0; sIdx < (soldier.shieldWindow ? 5 : 4); ++sIdx) {
+                    const float d = rayHitsBox(g.pos, dir, parts[sIdx]);
+                    if (d >= 0.0f && d < nearest) {
+                        nearest = d;
+                        detonate = true;
+                        g.directHit = true;
                     }
                 }
             }
-            if (istVex) {
-                const std::uint8_t maske = vexModulMaskeFuer(si);
-                const Mat4 module[4] = {
-                    berechneVexRaketenwerfer(soldat.figur).quader,
-                    berechneVexEnergieModul(soldat.figur, true).quader,
-                    berechneVexEnergieModul(soldat.figur, false).quader,
-                    berechneVexPanzerung(soldat.figur).quader,
+            if (isVex) {
+                const std::uint8_t mask = vexModuleMaskFor(si);
+                const Mat4 modules[4] = {
+                    computeVexRocketPod(soldier.figure).box,
+                    computeVexEnergyModule(soldier.figure, true).box,
+                    computeVexEnergyModule(soldier.figure, false).box,
+                    computeVexArmor(soldier.figure).box,
                 };
                 for (int m = 0; m < 4; ++m) {
-                    if ((maske & static_cast<std::uint8_t>(1u << m)) == 0) continue;
-                    const float d = strahlTrifftQuader(g.ort, richtung, module[m]);
-                    if (d >= 0.0f && d < naechste) {
-                        naechste = d;
-                        los = true;
-                        g.direktTreffer = true;
+                    if ((mask & static_cast<std::uint8_t>(1u << m)) == 0) continue;
+                    const float d = rayHitsBox(g.pos, dir, modules[m]);
+                    if (d >= 0.0f && d < nearest) {
+                        nearest = d;
+                        detonate = true;
+                        g.directHit = true;
                     }
                 }
             }
         }
-        if (!z_.faesser.empty()) {
-            int fass = -1;
-            const float d = strahlTrifftFass(g.ort, richtung, strecke, &fass);
-            if (fass >= 0 && d < naechste) {
-                naechste = d;
-                los = true;
+        if (!s_.barrels.empty()) {
+            int barrel = -1;
+            const float d = rayHitsBarrel(g.pos, dir, dist, &barrel);
+            if (barrel >= 0 && d < nearest) {
+                nearest = d;
+                detonate = true;
             }
         }
-        if (!z_.sentries.empty() && !g.vomGegner) {
+        if (!s_.sentries.empty() && !g.fromEnemy) {
             int sentry = -1;
-            const float d = strahlTrifftSentry(g.ort, richtung, strecke, &sentry);
-            if (sentry >= 0 && d < naechste) {
-                naechste = d;
-                los = true;
+            const float d = rayHitsSentry(g.pos, dir, dist, &sentry);
+            if (sentry >= 0 && d < nearest) {
+                nearest = d;
+                detonate = true;
             }
         }
-        if (los) ort = g.ort + richtung * std::max(naechste - 0.05f, 0.0f);
+        if (detonate) pos = g.pos + dir * std::max(nearest - 0.05f, 0.0f);
     }
-    g.ort = ort;
-    if (g.alter > 10.0f) los = true;
+    g.pos = pos;
+    if (g.age > 10.0f) detonate = true;
 }
 
-// Molotov: ein Takt Flug; los = zerschellt an Welt, Gegner oder Spieler.
-void Spiel::bewegeMolotov(Granate& g, const HandgranatenWerte& h, bool& los) {
-    // Molotov-Cocktail: zerschellt beim ersten Aufprall auf Welt oder Gegner und erzeugt ein Feuerfeld.
-    g.tempo.y -= h.schwerkraft * DT;
-    const Vec3 weg = g.tempo * DT;
-    const float strecke = laenge(weg);
-    Vec3 ort = g.ort + weg;
-    if (strecke > 1.0e-5f) {
-        const Vec3 richtung = weg * (1.0f / strecke);
-        float naechste = strecke;
-        const StrahlTreffer wand = physik_.strahl(g.ort, richtung, strecke + 0.06f);
-        if (wand.getroffen) {
-            naechste = std::max(wand.entfernung - 0.05f, 0.0f);
-            los = true;
+// Molotov: one tick of flight; detonate = shatters on world, enemy, or player.
+void Game::moveMolotov(Grenade& g, const HandGrenadeValues& hg, bool& detonate) {
+    // Molotov cocktail: shatters on first impact with world or enemy and spawns a fire patch.
+    g.vel.y -= hg.gravity * DT;
+    const Vec3 step = g.vel * DT;
+    const float dist = length(step);
+    Vec3 pos = g.pos + step;
+    if (dist > 1.0e-5f) {
+        const Vec3 dir = step * (1.0f / dist);
+        float nearest = dist;
+        const RayHit wall = physics_.raycast(g.pos, dir, dist + 0.06f);
+        if (wall.hit) {
+            nearest = std::max(wall.distance - 0.05f, 0.0f);
+            detonate = true;
         }
-        for (const SoldatZustand& soldat : z_.soldaten) {
-            if (!soldat.lebt || g.vomGegner) continue;
-            const bool istVex = soldat.typ == GegnerTyp::KommandantVex;
-            if (istVex) {
-                const float vexSkala = std::max(1.0f, soldat.figur.fuelle);
-                const Vec3 sMitte = soldat.figur.pos + Vec3{0.0f, 1.05f * vexSkala, 0.0f};
-                if (laenge(sMitte - g.ort) > strecke + 2.2f * vexSkala) continue;
-                const Vec3 dFlach{richtung.x, 0.0f, richtung.z};
-                const float d2 = dFlach.x * dFlach.x + dFlach.z * dFlach.z;
-                float entlang = 0.0f;
+        for (const SoldierState& soldier : s_.soldiers) {
+            if (!soldier.alive || g.fromEnemy) continue;
+            const bool isVex = soldier.type == EnemyType::CommanderVex;
+            if (isVex) {
+                const float vexScale = std::max(1.0f, soldier.figure.bulk);
+                const Vec3 sCenter = soldier.figure.pos + Vec3{0.0f, 1.05f * vexScale, 0.0f};
+                if (length(sCenter - g.pos) > dist + 2.2f * vexScale) continue;
+                const Vec3 dFlat{dir.x, 0.0f, dir.z};
+                const float d2 = dFlat.x * dFlat.x + dFlat.z * dFlat.z;
+                float along = 0.0f;
                 if (d2 > 1.0e-5f) {
-                    entlang = std::clamp(((soldat.figur.pos.x - g.ort.x) * dFlach.x +
-                                          (soldat.figur.pos.z - g.ort.z) * dFlach.z) / d2,
-                                         0.0f, naechste);
+                    along = std::clamp(((soldier.figure.pos.x - g.pos.x) * dFlat.x +
+                                        (soldier.figure.pos.z - g.pos.z) * dFlat.z) / d2,
+                                       0.0f, nearest);
                 }
-                const Vec3 treffer = g.ort + richtung * entlang;
-                const Vec3 achse{soldat.figur.pos.x,
-                                 std::clamp(treffer.y, soldat.figur.pos.y + 0.4f,
-                                            soldat.figur.pos.y + 2.0f * vexSkala),
-                                 soldat.figur.pos.z};
-                if (laenge(achse - treffer) < 0.55f * vexSkala) {
-                    naechste = entlang;
-                    los = true;
+                const Vec3 hit = g.pos + dir * along;
+                const Vec3 axis{soldier.figure.pos.x,
+                                std::clamp(hit.y, soldier.figure.pos.y + 0.4f,
+                                           soldier.figure.pos.y + 2.0f * vexScale),
+                                soldier.figure.pos.z};
+                if (length(axis - hit) < 0.55f * vexScale) {
+                    nearest = along;
+                    detonate = true;
                 }
                 continue;
             }
-            const Vec3 mitte = soldat.figur.pos + Vec3{0.0f, 0.9f, 0.0f};
-            if (laenge(mitte - g.ort) > strecke + 1.5f) continue;
-            const float entlang = std::clamp(skalar(mitte - g.ort, richtung), 0.0f, naechste);
-            if (laenge(mitte - (g.ort + richtung * entlang)) < 0.55f) {
-                naechste = entlang;
-                los = true;
+            const Vec3 center = soldier.figure.pos + Vec3{0.0f, 0.9f, 0.0f};
+            if (length(center - g.pos) > dist + 1.5f) continue;
+            const float along = std::clamp(dot(center - g.pos, dir), 0.0f, nearest);
+            if (length(center - (g.pos + dir * along)) < 0.55f) {
+                nearest = along;
+                detonate = true;
             }
         }
-        if (g.vomGegner || istFriendlyFireAktiv()) {
-            auto pruefeSpieler = [&](const SpielerZustand& ps) {
-                if (ps.tot || ps.amBodenLiegt || ps.ausgeblutet) return;
-                const Vec3 mitte = ps.ort + Vec3{0.0f, 0.9f, 0.0f};
-                const float entlang = std::clamp(skalar(mitte - g.ort, richtung), 0.0f, naechste);
-                if (laenge(mitte - (g.ort + richtung * entlang)) < 0.6f) {
-                    naechste = entlang;
-                    los = true;
+        if (g.fromEnemy || isFriendlyFireActive()) {
+            auto checkPlayer = [&](const PlayerState& ps) {
+                if (ps.dead || ps.downed || ps.bledOut) return;
+                const Vec3 center = ps.pos + Vec3{0.0f, 0.9f, 0.0f};
+                const float along = std::clamp(dot(center - g.pos, dir), 0.0f, nearest);
+                if (length(center - (g.pos + dir * along)) < 0.6f) {
+                    nearest = along;
+                    detonate = true;
                 }
             };
-            if (!koopAktiv_) {
-                if (g.vomGegner) pruefeSpieler(z_.spieler);
+            if (!coopActive_) {
+                if (g.fromEnemy) checkPlayer(s_.player);
             } else {
-                for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                    if (!g.vomGegner && p == g.besitzer) continue;
-                    if (istSpielerZielbar(p)) pruefeSpieler(slots_[static_cast<std::size_t>(p)].spieler);
+                for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                    if (!g.fromEnemy && p == g.owner) continue;
+                    if (isPlayerTargetable(p)) checkPlayer(slots_[static_cast<std::size_t>(p)].player);
                 }
             }
         }
-        if (los) ort = g.ort + richtung * naechste;
+        if (detonate) pos = g.pos + dir * nearest;
     }
-    g.ort = ort;
-    g.drehung += 8.0f * DT;
-    if (g.alter > 8.0f) los = true;
+    g.pos = pos;
+    g.spin += 8.0f * DT;
+    if (g.age > 8.0f) detonate = true;
 }
 
-// C4: ein Takt Flug; klebt an der ersten Fläche fest (entferntOhneZuendung).
-void Spiel::bewegeC4(Granate& g, const HandgranatenWerte& h, bool& entferntOhneZuendung) {
-    // C4-Sprengladung: fliegt kurz und klebt an der ersten getroffenen Fläche als WeltObjektArt::C4.
-    g.tempo.y -= h.schwerkraft * DT;
-    const Vec3 weg = g.tempo * DT;
-    const float strecke = laenge(weg);
-    if (strecke > 1.0e-5f) {
-        const Vec3 richtung = weg * (1.0f / strecke);
-        const StrahlTreffer wand = physik_.strahl(g.ort, richtung, strecke + 0.06f);
-        if (wand.getroffen) {
-            const Vec3 haftOrt = g.ort + richtung * std::max(wand.entfernung - 0.03f, 0.0f);
-            const bool anWand = std::fabs(wand.normale.y) < 0.7f;
-            const float haftGier = anWand ? std::atan2(wand.normale.x, wand.normale.z)
-                                          : std::atan2(g.tempo.x, g.tempo.z);
+// C4: one tick of flight; sticks to first surface (removeWithoutDetonation).
+void Game::moveC4(Grenade& g, const HandGrenadeValues& hg, bool& removeWithoutDetonation) {
+    // C4 explosive charge: flies briefly and sticks to the first hit surface as WorldObjectKind::C4.
+    g.vel.y -= hg.gravity * DT;
+    const Vec3 step = g.vel * DT;
+    const float dist = length(step);
+    if (dist > 1.0e-5f) {
+        const Vec3 dir = step * (1.0f / dist);
+        const RayHit wall = physics_.raycast(g.pos, dir, dist + 0.06f);
+        if (wall.hit) {
+            const Vec3 stickPos = g.pos + dir * std::max(wall.distance - 0.03f, 0.0f);
+            const bool onWall = std::fabs(wall.normal.y) < 0.7f;
+            const float stickYaw = onWall ? std::atan2(wall.normal.x, wall.normal.z)
+                                          : std::atan2(g.vel.x, g.vel.z);
 
-            const int maxAktiv = std::max(werte_->c4.maxAktiv, 1);
-            int eigene = 0;
-            int aeltesteIdx = -1;
-            for (std::size_t idx = 0; idx < z_.weltObjekte.size(); ++idx) {
-                if (z_.weltObjekte[idx].art == WeltObjektArt::C4 && z_.weltObjekte[idx].besitzer == g.besitzer) {
-                    if (aeltesteIdx < 0) aeltesteIdx = static_cast<int>(idx);
-                    ++eigene;
+            const int maxActive = std::max(values_->c4.maxActive, 1);
+            int ownCount = 0;
+            int oldestIdx = -1;
+            for (std::size_t idx = 0; idx < s_.worldObjects.size(); ++idx) {
+                if (s_.worldObjects[idx].kind == WorldObjectKind::C4 && s_.worldObjects[idx].owner == g.owner) {
+                    if (oldestIdx < 0) oldestIdx = static_cast<int>(idx);
+                    ++ownCount;
                 }
             }
-            if (eigene >= maxAktiv && aeltesteIdx >= 0) {
-                z_.weltObjekte.erase(z_.weltObjekte.begin() + aeltesteIdx);
+            if (ownCount >= maxActive && oldestIdx >= 0) {
+                s_.worldObjects.erase(s_.worldObjects.begin() + oldestIdx);
             }
-            if (z_.weltObjekte.size() >= 16) {
-                auto it = std::find_if(z_.weltObjekte.begin(), z_.weltObjekte.end(),
-                                       [](const WeltObjekt& o) { return o.art != WeltObjektArt::NachschubKiste; });
-                if (it != z_.weltObjekte.end()) z_.weltObjekte.erase(it);
-                else z_.weltObjekte.erase(z_.weltObjekte.begin());
-            }
-
-            WeltObjekt c4;
-            c4.art = WeltObjektArt::C4;
-            c4.besitzer = g.besitzer;
-            c4.ort = haftOrt;
-            c4.gier = haftGier;
-            c4.alter = 0.0f;
-            c4.dauer = 180.0f;
-            c4.ladungen = anWand ? 1 : 0; // 1 = an senkrechter Wand, 0 = flach auf Boden/Decke
-            z_.weltObjekte.push_back(c4);
-
-            if (!koopAktiv_) {
-                z_.spieler.hatC4Aktiv = true;
-            } else if (g.besitzer >= 0 && g.besitzer < MAX_KOOP_SPIELER &&
-                       slots_[static_cast<std::size_t>(g.besitzer)].belegt) {
-                slots_[static_cast<std::size_t>(g.besitzer)].spieler.hatC4Aktiv = true;
+            if (s_.worldObjects.size() >= 16) {
+                auto it = std::find_if(s_.worldObjects.begin(), s_.worldObjects.end(),
+                                       [](const WorldObject& o) { return o.kind != WorldObjectKind::SupplyCrate; });
+                if (it != s_.worldObjects.end()) s_.worldObjects.erase(it);
+                else s_.worldObjects.erase(s_.worldObjects.begin());
             }
 
-            melde(EreignisArt::C4Klebt, haftOrt);
-            ereignisse_.back().spieler = g.besitzer;
-            entferntOhneZuendung = true;
+            WorldObject c4;
+            c4.kind = WorldObjectKind::C4;
+            c4.owner = g.owner;
+            c4.pos = stickPos;
+            c4.yaw = stickYaw;
+            c4.age = 0.0f;
+            c4.duration = 180.0f;
+            c4.charges = onWall ? 1 : 0; // 1 = vertical wall, 0 = flat on floor/ceiling
+            s_.worldObjects.push_back(c4);
+
+            if (!coopActive_) {
+                s_.player.hasC4Active = true;
+            } else if (g.owner >= 0 && g.owner < MAX_COOP_PLAYERS &&
+                       slots_[static_cast<std::size_t>(g.owner)].occupied) {
+                slots_[static_cast<std::size_t>(g.owner)].player.hasC4Active = true;
+            }
+
+            emit(EventKind::C4Stick, stickPos);
+            events_.back().player = g.owner;
+            removeWithoutDetonation = true;
         } else {
-            g.ort = g.ort + weg;
-            g.drehung += 5.0f * DT;
+            g.pos = g.pos + step;
+            g.spin += 5.0f * DT;
         }
     }
-    if (!entferntOhneZuendung && g.alter > 8.0f) entferntOhneZuendung = true;
+    if (!removeWithoutDetonation && g.age > 8.0f) removeWithoutDetonation = true;
 }
 
-// Phantom-Shuriken: ein Takt Flug; trifft Spieler oder Wand (entferntOhneZuendung).
-void Spiel::bewegeShuriken(Granate& g, bool& entferntOhneZuendung) {
-    // Phantom-Shuriken: fliegt schnell mit leichtem Bogen, rotiert schnell und trifft Spieler-Kapsel oder Wand.
-    g.tempo.y -= g.schwerkraft * DT;
-    g.drehung += 28.0f * DT;
-    const Vec3 weg = g.tempo * DT;
-    const float strecke = laenge(weg);
-    if (strecke > 1.0e-5f) {
-        const Vec3 richtung = weg * (1.0f / strecke);
-        const StrahlTreffer wand = physik_.strahl(g.ort, richtung, strecke);
-        float naechste = wand.getroffen ? wand.entfernung : strecke;
-        int trefferSpieler = -1;
-        Vec3 trefferOrt = g.ort + richtung * naechste;
+// Phantom shuriken: one tick of flight; hits player or wall (removeWithoutDetonation).
+void Game::moveShuriken(Grenade& g, bool& removeWithoutDetonation) {
+    // Phantom shuriken: flies fast with a slight arc, spins rapidly, hits player capsule or wall.
+    g.vel.y -= g.gravity * DT;
+    g.spin += 28.0f * DT;
+    const Vec3 step = g.vel * DT;
+    const float dist = length(step);
+    if (dist > 1.0e-5f) {
+        const Vec3 dir = step * (1.0f / dist);
+        const RayHit wall = physics_.raycast(g.pos, dir, dist);
+        float nearest = wall.hit ? wall.distance : dist;
+        int hitPlayer = -1;
+        Vec3 hitPos = g.pos + dir * nearest;
 
-        auto pruefeSpielerKapsel = [&](const SpielerZustand& ps, int platz) {
-            if (ps.tot || ps.amBodenLiegt || ps.ausgeblutet) return;
-            const float y0 = ps.ort.y + 0.20f;
-            const float y1 = ps.ort.y + ps.augenhoehe + 0.12f;
-            const Vec3 pUnten{ps.ort.x, y0, ps.ort.z};
-            const Vec3 pOben{ps.ort.x, y1, ps.ort.z};
-            const float xz2 = richtung.x * richtung.x + richtung.z * richtung.z;
-            float tKand[5] = {
+        auto checkPlayerCapsule = [&](const PlayerState& ps, int slot) {
+            if (ps.dead || ps.downed || ps.bledOut) return;
+            const float y0 = ps.pos.y + 0.20f;
+            const float y1 = ps.pos.y + ps.eyeHeight + 0.12f;
+            const Vec3 pBottom{ps.pos.x, y0, ps.pos.z};
+            const Vec3 pTop{ps.pos.x, y1, ps.pos.z};
+            const float xz2 = dir.x * dir.x + dir.z * dir.z;
+            float tCand[5] = {
                 0.0f,
-                naechste,
-                std::clamp(skalar(pUnten - g.ort, richtung), 0.0f, naechste),
-                std::clamp(skalar(pOben - g.ort, richtung), 0.0f, naechste),
+                nearest,
+                std::clamp(dot(pBottom - g.pos, dir), 0.0f, nearest),
+                std::clamp(dot(pTop - g.pos, dir), 0.0f, nearest),
                 0.0f,
             };
             if (xz2 > 1.0e-6f) {
                 const float tXz =
-                    ((ps.ort.x - g.ort.x) * richtung.x + (ps.ort.z - g.ort.z) * richtung.z) / xz2;
-                tKand[4] = std::clamp(tXz, 0.0f, naechste);
+                    ((ps.pos.x - g.pos.x) * dir.x + (ps.pos.z - g.pos.z) * dir.z) / xz2;
+                tCand[4] = std::clamp(tXz, 0.0f, nearest);
             }
-            float bestT = naechste + 1.0f;
-            for (float tk : tKand) {
-                const Vec3 q = g.ort + richtung * tk;
+            float bestT = nearest + 1.0f;
+            for (float tk : tCand) {
+                const Vec3 q = g.pos + dir * tk;
                 const float cy = std::clamp(q.y, y0, y1);
-                const float d = laenge(q - Vec3{ps.ort.x, cy, ps.ort.z});
+                const float d = length(q - Vec3{ps.pos.x, cy, ps.pos.z});
                 if (d <= 0.40f && tk < bestT) {
                     bestT = tk;
                 }
             }
-            if (bestT <= naechste) {
-                naechste = bestT;
-                trefferSpieler = platz;
-                trefferOrt = g.ort + richtung * bestT;
+            if (bestT <= nearest) {
+                nearest = bestT;
+                hitPlayer = slot;
+                hitPos = g.pos + dir * bestT;
             }
         };
 
-        if (!koopAktiv_) {
-            pruefeSpielerKapsel(z_.spieler, 0);
+        if (!coopActive_) {
+            checkPlayerCapsule(s_.player, 0);
         } else {
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                if (istSpielerZielbar(p)) pruefeSpielerKapsel(slots_[static_cast<std::size_t>(p)].spieler, p);
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                if (isPlayerTargetable(p)) checkPlayerCapsule(slots_[static_cast<std::size_t>(p)].player, p);
             }
         }
 
-        if (trefferSpieler >= 0) {
-            float sf = (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::OhneRegeneration)
-                           ? werte_->wellenRisiko.ohneRegenSchadenFaktor
+        if (hitPlayer >= 0) {
+            float sf = (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen)
+                           ? values_->waveRisk.noRegenDamageFactor
                            : 1.0f;
-            if (z_.wellen.hardcore) sf *= werte_->hardcore.gegnerSchadenFaktor;
-            const Vec3 vonOrt = g.ort - richtung * 1.5f;
-            if (koopAktiv_) {
-                const SpielerKontextWechsel kontext(*this, trefferSpieler);
-                schadeSpieler(g.schaden * sf, vonOrt);
+            if (s_.waves.hardcore) sf *= values_->hardcore.enemyDamageFactor;
+            const Vec3 fromPos = g.pos - dir * 1.5f;
+            if (coopActive_) {
+                const PlayerContextScope ctx(*this, hitPlayer);
+                damagePlayer(g.damage * sf, fromPos);
             } else {
-                schadeSpieler(g.schaden * sf, vonOrt);
+                damagePlayer(g.damage * sf, fromPos);
             }
-            melde(EreignisArt::MesserTreffer, trefferOrt);
-            ereignisse_.back().spieler = -1;
-            entferntOhneZuendung = true;
-        } else if (wand.getroffen) {
-            meldeEinschlag(EreignisArt::Einschlag, wand.ort, wand.normale, richtung, 0.55f, 0.0f);
-            entferntOhneZuendung = true;
+            emit(EventKind::KnifeHit, hitPos);
+            events_.back().player = -1;
+            removeWithoutDetonation = true;
+        } else if (wall.hit) {
+            emitImpact(EventKind::Impact, wall.pos, wall.normal, dir, 0.55f, 0.0f);
+            removeWithoutDetonation = true;
         } else {
-            g.ort = g.ort + weg;
+            g.pos = g.pos + step;
         }
     }
-    if (!entferntOhneZuendung && g.alter > 3.5f) entferntOhneZuendung = true;
+    if (!removeWithoutDetonation && g.age > 3.5f) removeWithoutDetonation = true;
 }
 
-// Armbrust-Bolzen: ein Takt Flug/Kleben inkl. Trefferwirkung; los = Bolzen zündet.
-void Spiel::bewegeBolzen(Granate& g, bool& los) {
-    // Taktische Armbrust: schneller, flacher Bolzen. Trifft direkt (mit Trefferzonen),
-    // Sprengbolzen kleben kurz bis zum Zünder und explodieren; Blend-/Rauchbolzen lösen beim Aufprall aus.
-    const ProjektilWirkung wirkung = static_cast<ProjektilWirkung>(g.bolzenWirkung);
-    if (g.liegt) {
-        if (g.klebtAnSoldat >= 0 && g.klebtAnSoldat < static_cast<int>(z_.soldaten.size()) &&
-            z_.soldaten[static_cast<std::size_t>(g.klebtAnSoldat)].lebt) {
-            g.ort = z_.soldaten[static_cast<std::size_t>(g.klebtAnSoldat)].figur.pos + g.klebtVersatz;
+// Crossbow bolt: one tick of flight/sticking including hit effect; detonate = bolt triggers.
+void Game::moveBolt(Grenade& g, bool& detonate) {
+    // Tactical crossbow: fast, flat bolt. Hits directly (with hit zones),
+    // explosive bolts stick briefly until fuse and detonate; flash/smoke bolts trigger on impact.
+    const ProjectileEffect effect = static_cast<ProjectileEffect>(g.boltEffect);
+    if (g.resting) {
+        if (g.stuckToSoldier >= 0 && g.stuckToSoldier < static_cast<int>(s_.soldiers.size()) &&
+            s_.soldiers[static_cast<std::size_t>(g.stuckToSoldier)].alive) {
+            g.pos = s_.soldiers[static_cast<std::size_t>(g.stuckToSoldier)].figure.pos + g.stuckOffset;
         }
-        g.zuender -= DT;
-        if (g.zuender <= 0.0f || g.alter > 8.0f) los = true;
+        g.fuse -= DT;
+        if (g.fuse <= 0.0f || g.age > 8.0f) detonate = true;
     } else {
-        g.tempo.y -= g.schwerkraft * DT;
-        const Vec3 weg = g.tempo * DT;
-        const float strecke = laenge(weg);
-        Vec3 ort = g.ort + weg;
-        bool getroffen = false;
-        int besterSoldat = -1, bestesTeil = -1;
-        int besterMitspieler = -1, bestesMitspielerTeil = -1;
-        int fassGetroffen = -1;
-        int sentryGetroffen = -1;
-        Vec3 wandNormale{};
-        if (strecke > 1.0e-5f) {
-            const Vec3 richtung = weg * (1.0f / strecke);
-            float naechste = strecke;
-            const StrahlTreffer wand = physik_.strahl(g.ort, richtung, strecke);
-            if (wand.getroffen) {
-                naechste = wand.entfernung;
-                wandNormale = wand.normale;
-                getroffen = true;
+        g.vel.y -= g.gravity * DT;
+        const Vec3 step = g.vel * DT;
+        const float dist = length(step);
+        Vec3 pos = g.pos + step;
+        bool hit = false;
+        int bestSoldier = -1, bestPart = -1;
+        int bestTeammate = -1, bestTeammatePart = -1;
+        int barrelHit = -1;
+        int sentryHit = -1;
+        Vec3 wallNormal{};
+        if (dist > 1.0e-5f) {
+            const Vec3 dir = step * (1.0f / dist);
+            float nearest = dist;
+            const RayHit wall = physics_.raycast(g.pos, dir, dist);
+            if (wall.hit) {
+                nearest = wall.distance;
+                wallNormal = wall.normal;
+                hit = true;
             }
-            for (std::size_t si = 0; si < z_.soldaten.size(); ++si) {
-                const SoldatZustand& soldat = z_.soldaten[si];
-                if (!soldat.lebt || g.vomGegner) continue;
-                const bool istVex = soldat.typ == GegnerTyp::KommandantVex;
-                const float vexSkala = istVex ? std::max(1.0f, soldat.figur.fuelle) : 1.0f;
-                const Vec3 sMitte = soldat.figur.pos + Vec3{0.0f, istVex ? (1.05f * vexSkala) : 0.9f, 0.0f};
-                if (laenge(sMitte - g.ort) > strecke + (istVex ? (2.2f * vexSkala) : 2.0f)) continue;
-                const FigurPose pose = berechnePose(soldat.figur);
-                const bool helmWeg = soldat.typ == GegnerTyp::Juggernaut && !soldat.helm;
-                for (int t = 0; t < TEILE_PRO_FIGUR; ++t) {
-                    if (pose[static_cast<std::size_t>(t)].art == TeilArt::Waffe) continue;
-                    if (helmWeg && pose[static_cast<std::size_t>(t)].art == TeilArt::Helm) continue;
-                    const float d = strahlTrifftQuader(g.ort, richtung, pose[static_cast<std::size_t>(t)].welt);
-                    if (d >= 0.0f && d < naechste) {
-                        naechste = d;
-                        getroffen = true;
-                        besterSoldat = static_cast<int>(si);
-                        bestesTeil = t;
-                        fassGetroffen = -1;
+            for (std::size_t si = 0; si < s_.soldiers.size(); ++si) {
+                const SoldierState& soldier = s_.soldiers[si];
+                if (!soldier.alive || g.fromEnemy) continue;
+                const bool isVex = soldier.type == EnemyType::CommanderVex;
+                const float vexScale = isVex ? std::max(1.0f, soldier.figure.bulk) : 1.0f;
+                const Vec3 sCenter = soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : 0.9f, 0.0f};
+                if (length(sCenter - g.pos) > dist + (isVex ? (2.2f * vexScale) : 2.0f)) continue;
+                const FigurePose pose = computePose(soldier.figure);
+                const bool helmetOff = soldier.type == EnemyType::Juggernaut && !soldier.helmet;
+                for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
+                    if (pose[static_cast<std::size_t>(t)].kind == BodyPartKind::Weapon) continue;
+                    if (helmetOff && pose[static_cast<std::size_t>(t)].kind == BodyPartKind::Helmet) continue;
+                    const float d = rayHitsBox(g.pos, dir, pose[static_cast<std::size_t>(t)].world);
+                    if (d >= 0.0f && d < nearest) {
+                        nearest = d;
+                        hit = true;
+                        bestSoldier = static_cast<int>(si);
+                        bestPart = t;
+                        barrelHit = -1;
                     }
                 }
-                // Schildträger (Breacher): Stahlplatte + zerstörbares Glas-Sichtfenster fangen Bolzen ab.
-                if (soldat.typ == GegnerTyp::Schildtraeger) {
-                    const SchildGeometrie sg = berechneSchild(soldat.figur, soldat.schildOffen);
-                    const Mat4 platten[4] = {sg.platteUnten, sg.platteOben, sg.platteLinks, sg.platteRechts};
-                    for (const Mat4& p : platten) {
-                        const float d = strahlTrifftQuader(g.ort, richtung, p);
-                        if (d >= 0.0f && d < naechste) {
-                            naechste = d;
-                            getroffen = true;
-                            besterSoldat = static_cast<int>(si);
-                            bestesTeil = TEIL_SCHILD_PLATTE;
-                            fassGetroffen = -1;
+                // Shieldbearer (Breacher): steel plate + destructible glass viewport catch bolts.
+                if (soldier.type == EnemyType::Shieldbearer) {
+                    const ShieldGeometry sg = computeShield(soldier.figure, soldier.shieldOpen);
+                    const Mat4 plates[4] = {sg.plateBottom, sg.plateTop, sg.plateLeft, sg.plateRight};
+                    for (const Mat4& p : plates) {
+                        const float d = rayHitsBox(g.pos, dir, p);
+                        if (d >= 0.0f && d < nearest) {
+                            nearest = d;
+                            hit = true;
+                            bestSoldier = static_cast<int>(si);
+                            bestPart = PART_SHIELD_PLATE;
+                            barrelHit = -1;
                         }
                     }
-                    if (soldat.schildFenster) {
-                        const float d = strahlTrifftQuader(g.ort, richtung, sg.fenster);
-                        if (d >= 0.0f && d < naechste) {
-                            naechste = d;
-                            getroffen = true;
-                            besterSoldat = static_cast<int>(si);
-                            bestesTeil = TEIL_SCHILD_FENSTER;
-                            fassGetroffen = -1;
+                    if (soldier.shieldWindow) {
+                        const float d = rayHitsBox(g.pos, dir, sg.window);
+                        if (d >= 0.0f && d < nearest) {
+                            nearest = d;
+                            hit = true;
+                            bestSoldier = static_cast<int>(si);
+                            bestPart = PART_SHIELD_WINDOW;
+                            barrelHit = -1;
                         }
                     }
                 }
-                if (soldat.typ == GegnerTyp::Pyromane && soldat.tankIntakt) {
-                    const float d = strahlTrifftQuader(g.ort, richtung, berechnePyroTank(soldat.figur).quader);
-                    if (d >= 0.0f && d < naechste) {
-                        naechste = d;
-                        getroffen = true;
-                        besterSoldat = static_cast<int>(si);
-                        bestesTeil = TEIL_PYRO_TANK;
-                        fassGetroffen = -1;
+                if (soldier.type == EnemyType::Pyro && soldier.tankIntact) {
+                    const float d = rayHitsBox(g.pos, dir, computePyroTank(soldier.figure).box);
+                    if (d >= 0.0f && d < nearest) {
+                        nearest = d;
+                        hit = true;
+                        bestSoldier = static_cast<int>(si);
+                        bestPart = PART_PYRO_TANK;
+                        barrelHit = -1;
                     }
                 }
-                if (soldat.typ == GegnerTyp::Techniker && soldat.drohneAktiv) {
-                    const float d = strahlTrifftQuader(g.ort, richtung, berechneTechnikerDrohne(soldat.figur).quader);
-                    if (d >= 0.0f && d < naechste) {
-                        naechste = d;
-                        getroffen = true;
-                        besterSoldat = static_cast<int>(si);
-                        bestesTeil = TEIL_TECHNIKER_DROHNE;
-                        fassGetroffen = -1;
+                if (soldier.type == EnemyType::Technician && soldier.droneActive) {
+                    const float d = rayHitsBox(g.pos, dir, computeTechnicianDrone(soldier.figure).box);
+                    if (d >= 0.0f && d < nearest) {
+                        nearest = d;
+                        hit = true;
+                        bestSoldier = static_cast<int>(si);
+                        bestPart = PART_TECHNICIAN_DRONE;
+                        barrelHit = -1;
                     }
                 }
-                if (istVex) {
-                    const std::uint8_t maske = vexModulMaskeFuer(si);
-                    auto pruefeVex = [&](std::uint8_t bit, int teilId, const VexModulGeometrie& geom) {
-                        if ((maske & bit) == 0) return;
-                        const float d = strahlTrifftQuader(g.ort, richtung, geom.quader);
-                        if (d >= 0.0f && d < naechste) {
-                            naechste = d;
-                            getroffen = true;
-                            besterSoldat = static_cast<int>(si);
-                            bestesTeil = teilId;
-                            fassGetroffen = -1;
+                if (isVex) {
+                    const std::uint8_t mask = vexModuleMaskFor(si);
+                    auto checkVex = [&](std::uint8_t bit, int partId, const VexModuleGeometry& geom) {
+                        if ((mask & bit) == 0) return;
+                        const float d = rayHitsBox(g.pos, dir, geom.box);
+                        if (d >= 0.0f && d < nearest) {
+                            nearest = d;
+                            hit = true;
+                            bestSoldier = static_cast<int>(si);
+                            bestPart = partId;
+                            barrelHit = -1;
                         }
                     };
-                    pruefeVex(0x01u, TEIL_VEX_RAKETENWERFER, berechneVexRaketenwerfer(soldat.figur));
-                    pruefeVex(0x02u, TEIL_VEX_MODUL_LINKS, berechneVexEnergieModul(soldat.figur, true));
-                    pruefeVex(0x04u, TEIL_VEX_MODUL_RECHTS, berechneVexEnergieModul(soldat.figur, false));
-                    pruefeVex(0x08u, TEIL_VEX_PANZERUNG, berechneVexPanzerung(soldat.figur));
+                    checkVex(0x01u, PART_VEX_ROCKET_POD, computeVexRocketPod(soldier.figure));
+                    checkVex(0x02u, PART_VEX_MODULE_LEFT, computeVexEnergyModule(soldier.figure, true));
+                    checkVex(0x04u, PART_VEX_MODULE_RIGHT, computeVexEnergyModule(soldier.figure, false));
+                    checkVex(0x08u, PART_VEX_ARMOR, computeVexArmor(soldier.figure));
                 }
             }
-            if (!z_.faesser.empty()) {
-                int fass = -1;
-                const float d = strahlTrifftFass(g.ort, richtung, strecke, &fass);
-                if (fass >= 0 && d < naechste) {
-                    naechste = d;
-                    getroffen = true;
-                    fassGetroffen = fass;
-                    sentryGetroffen = -1;
-                    besterSoldat = -1;
+            if (!s_.barrels.empty()) {
+                int barrel = -1;
+                const float d = rayHitsBarrel(g.pos, dir, dist, &barrel);
+                if (barrel >= 0 && d < nearest) {
+                    nearest = d;
+                    hit = true;
+                    barrelHit = barrel;
+                    sentryHit = -1;
+                    bestSoldier = -1;
                 }
             }
-            if (!z_.sentries.empty() && !g.vomGegner) {
+            if (!s_.sentries.empty() && !g.fromEnemy) {
                 int sentry = -1;
-                const float d = strahlTrifftSentry(g.ort, richtung, strecke, &sentry);
-                if (sentry >= 0 && d < naechste) {
-                    naechste = d;
-                    getroffen = true;
-                    sentryGetroffen = sentry;
-                    fassGetroffen = -1;
-                    besterSoldat = -1;
+                const float d = rayHitsSentry(g.pos, dir, dist, &sentry);
+                if (sentry >= 0 && d < nearest) {
+                    nearest = d;
+                    hit = true;
+                    sentryHit = sentry;
+                    barrelHit = -1;
+                    bestSoldier = -1;
                 }
             }
-            if (!g.vomGegner && istFriendlyFireAktiv()) {
-                int ffPlatz = -1, ffTeil = -1;
-                const float d = strahlTrifftMitspieler(g.ort, richtung, naechste, g.besitzer, &ffPlatz, &ffTeil);
-                if (ffPlatz >= 0 && d >= 0.0f && d < naechste) {
-                    naechste = d;
-                    getroffen = true;
-                    besterMitspieler = ffPlatz;
-                    bestesMitspielerTeil = ffTeil;
-                    besterSoldat = -1;
-                    fassGetroffen = -1;
-                    sentryGetroffen = -1;
+            if (!g.fromEnemy && isFriendlyFireActive()) {
+                int ffSlot = -1, ffPart = -1;
+                const float d = rayHitsTeammate(g.pos, dir, nearest, g.owner, &ffSlot, &ffPart);
+                if (ffSlot >= 0 && d >= 0.0f && d < nearest) {
+                    nearest = d;
+                    hit = true;
+                    bestTeammate = ffSlot;
+                    bestTeammatePart = ffPart;
+                    bestSoldier = -1;
+                    barrelHit = -1;
+                    sentryHit = -1;
                 }
             }
-            if (getroffen) {
-                const Vec3 trefferOrt = g.ort + richtung * naechste;
-                ort = trefferOrt - richtung * 0.04f;
+            if (hit) {
+                const Vec3 hitPos = g.pos + dir * nearest;
+                pos = hitPos - dir * 0.04f;
                 {
-                    const SpielerKontextWechsel kontext(*this, g.vomGegner ? -1 : g.besitzer);
-                    const QuellenWahl quelle(quelle_, {KillQuelle::Waffe, g.waffe});
+                    const PlayerContextScope ctx(*this, g.fromEnemy ? -1 : g.owner);
+                    const SourceScope src(source_, {KillSource::Weapon, g.weapon});
 
-                if (besterSoldat >= 0) {
-                    bolzenTrifftSoldat(g, besterSoldat, bestesTeil, trefferOrt, richtung);
-                } else if (besterMitspieler >= 0) {
-                    const TeilArt art = static_cast<TeilArt>(bestesMitspielerTeil);
-                    const bool kopf = art == TeilArt::Kopf || art == TeilArt::Helm;
-                    const bool koerper = art == TeilArt::Brust || art == TeilArt::Huefte;
-                    const float zone = kopf ? g.kopfFaktor : (koerper ? g.koerperFaktor : g.gliederFaktor);
-                    schadeMitspielerFriendlyFire(besterMitspieler, g.schaden * zone, g.ort, trefferOrt, kopf);
-                } else if (sentryGetroffen >= 0) {
-                    schadeSentry(static_cast<std::size_t>(sentryGetroffen), g.schaden * g.schadenGepanzertFaktor,
-                                 trefferOrt, richtung);
-                } else if (fassGetroffen >= 0) {
-                    meldeEinschlag(EreignisArt::Einschlag, trefferOrt, {}, richtung, 0.7f, 0.0f);
-                    schadeFass(static_cast<std::size_t>(fassGetroffen), g.schaden);
-                } else {
-                    meldeEinschlag(EreignisArt::Einschlag, trefferOrt, wandNormale, richtung, 0.5f, 0.0f);
-                    float ein = 0.0f, aus = 0.0f;
-                    const int block = findeBlock(g.ort, richtung, naechste, &ein, &aus);
-                    if (block >= 0) {
-                        const BlockArt art = karte_.bloecke[static_cast<std::size_t>(block)].art;
-                        if (art == BlockArt::Zielscheibe || art == BlockArt::Zielwand) {
-                            z_.marken.push_back({trefferOrt, wandNormale});
-                            if (z_.marken.size() > MAX_EINSCHUSSMARKEN) z_.marken.erase(z_.marken.begin());
+                    if (bestSoldier >= 0) {
+                        boltHitsSoldier(g, bestSoldier, bestPart, hitPos, dir);
+                    } else if (bestTeammate >= 0) {
+                        const BodyPartKind pt = static_cast<BodyPartKind>(bestTeammatePart);
+                        const bool head = pt == BodyPartKind::Head || pt == BodyPartKind::Helmet;
+                        const bool body = pt == BodyPartKind::Chest || pt == BodyPartKind::Hips;
+                        const float zone = head ? g.headFactor : (body ? g.bodyFactor : g.limbFactor);
+                        damageTeammateFriendlyFire(bestTeammate, g.damage * zone, g.pos, hitPos, head);
+                    } else if (sentryHit >= 0) {
+                        damageSentry(static_cast<std::size_t>(sentryHit), g.damage * g.armoredDamageFactor,
+                                     hitPos, dir);
+                    } else if (barrelHit >= 0) {
+                        emitImpact(EventKind::Impact, hitPos, {}, dir, 0.7f, 0.0f);
+                        damageBarrel(static_cast<std::size_t>(barrelHit), g.damage);
+                    } else {
+                        emitImpact(EventKind::Impact, hitPos, wallNormal, dir, 0.5f, 0.0f);
+                        float tIn = 0.0f, tOut = 0.0f;
+                        const int block = findBlock(g.pos, dir, nearest, &tIn, &tOut);
+                        if (block >= 0) {
+                            const BlockKind bType = map_.blocks[static_cast<std::size_t>(block)].kind;
+                            if (bType == BlockKind::Target || bType == BlockKind::TargetWall) {
+                                s_.marks.push_back({hitPos, wallNormal});
+                                if (s_.marks.size() > MAX_BULLET_HOLES) s_.marks.erase(s_.marks.begin());
+                            }
                         }
                     }
                 }
 
-                }
-
-                if (wirkung == ProjektilWirkung::Sprengbolzen && g.zuender > 0.0f) {
-                    g.liegt = true;
-                    g.tempo = {};
-                    if (besterSoldat >= 0 && z_.soldaten[static_cast<std::size_t>(besterSoldat)].lebt) {
-                        g.klebtAnSoldat = besterSoldat;
-                        g.klebtVersatz = ort - z_.soldaten[static_cast<std::size_t>(besterSoldat)].figur.pos;
+                if (effect == ProjectileEffect::ExplosiveBolt && g.fuse > 0.0f) {
+                    g.resting = true;
+                    g.vel = {};
+                    if (bestSoldier >= 0 && s_.soldiers[static_cast<std::size_t>(bestSoldier)].alive) {
+                        g.stuckToSoldier = bestSoldier;
+                        g.stuckOffset = pos - s_.soldiers[static_cast<std::size_t>(bestSoldier)].figure.pos;
                     }
                 } else {
-                    los = true;
+                    detonate = true;
                 }
             }
         }
-        g.ort = ort;
-        if (g.alter > 8.0f) los = true;
+        g.pos = pos;
+        if (g.age > 8.0f) detonate = true;
     }
 }
 
-// Armbrust-Bolzen trifft einen Gegner (Schild, Helm, Panzer, Trefferzonen, Brand).
-void Spiel::bolzenTrifftSoldat(Granate& g, int besterSoldat, int bestesTeil, Vec3 trefferOrt, Vec3 richtung) {
-    g.direktTreffer = true;
-    const std::size_t nr = static_cast<std::size_t>(besterSoldat);
-    const SoldatZustand& soldat = z_.soldaten[nr];
-    ++z_.wellen.treffer;
-    if (g.waffe >= 0 && g.waffe < WAFFEN_ZAEHLER) {
-        ++z_.anzeige.waffen[static_cast<std::size_t>(g.waffe)].treffer;
+// Crossbow bolt hits an enemy (shield, helmet, armor, hit zones, burn).
+void Game::boltHitsSoldier(Grenade& g, int bestSoldier, int bestPart, Vec3 hitPos, Vec3 dir) {
+    g.directHit = true;
+    const std::size_t idx = static_cast<std::size_t>(bestSoldier);
+    const SoldierState& soldier = s_.soldiers[idx];
+    ++s_.waves.hits;
+    if (g.weapon >= 0 && g.weapon < WEAPON_COUNT) {
+        ++s_.hud.weapons[static_cast<std::size_t>(g.weapon)].hits;
     }
-    if (!soldat.puppe) {
-        z_.anzeige.laengsterTreffer =
-            std::max(z_.anzeige.laengsterTreffer, laenge(trefferOrt - auge()));
+    if (!soldier.dummy) {
+        s_.hud.longestHit =
+            std::max(s_.hud.longestHit, length(hitPos - eye()));
     }
-    if (bestesTeil == TEIL_SCHILD_PLATTE) {
-        SoldatIntern& intern = soldaten_[nr];
-        intern.alarm = 3.0f;
-        z_.soldaten[nr].trefferBlitz = 0.4f;
-        z_.anzeige.trefferMarke = 1.0f;
-        z_.anzeige.trefferMarkeKopf = false;
-        z_.anzeige.trefferMarkeKill = false;
-        z_.anzeige.trefferMarkePanzer = true;
-        melde(EreignisArt::SchildTreffer, trefferOrt);
-        if (karte_.wellen) beginneKampf(nr, false);
-        const bool starkAp = g.helmDurchschlag || g.schadenGepanzertFaktor > 1.05f;
-        if (starkAp && werte_->schildtraeger.schildApFaktor > 0.0f) {
-            const float apSchaden = g.schaden * g.koerperFaktor *
-                                    werte_->schildtraeger.schildApFaktor *
-                                    g.schadenGepanzertFaktor;
-            schadeSoldat(nr, apSchaden, static_cast<int>(TeilArt::Brust), trefferOrt,
-                         richtung * (KUGEL_STOSS * 0.45f), TrefferArt::Kugel, true);
+    if (bestPart == PART_SHIELD_PLATE) {
+        SoldierInternal& intern = soldiers_[idx];
+        intern.alert = 3.0f;
+        s_.soldiers[idx].hitFlash = 0.4f;
+        s_.hud.hitmarker = 1.0f;
+        s_.hud.hitmarkerHead = false;
+        s_.hud.hitmarkerKill = false;
+        s_.hud.hitmarkerArmor = true;
+        emit(EventKind::ShieldHit, hitPos);
+        if (map_.waves) startCombat(idx, false);
+        const bool strongAp = g.helmetPenetration || g.armoredDamageFactor > 1.05f;
+        if (strongAp && values_->shieldbearer.shieldApFactor > 0.0f) {
+            const float apDamage = g.damage * g.bodyFactor *
+                                   values_->shieldbearer.shieldApFactor *
+                                   g.armoredDamageFactor;
+            damageSoldier(idx, apDamage, static_cast<int>(BodyPartKind::Chest), hitPos,
+                          dir * (BULLET_IMPULSE * 0.45f), HitKind::Bullet, true);
         } else {
-            zeigeTreffer(nr, static_cast<int>(TeilArt::Brust), trefferOrt,
-                         richtung * (KUGEL_STOSS * 0.35f), true, false);
-            if (!ereignisse_.empty() && ereignisse_.back().art == EreignisArt::GegnerTreffer) {
-                ereignisse_.back().wert |= 16; // geblockt: Metallfunken, kein Schmerzlaut
+            showHit(idx, static_cast<int>(BodyPartKind::Chest), hitPos,
+                    dir * (BULLET_IMPULSE * 0.35f), true, false);
+            if (!events_.empty() && events_.back().kind == EventKind::EnemyHit) {
+                events_.back().value |= 16; // blocked: metal sparks, no pain sound
             }
         }
-    } else if (bestesTeil == TEIL_SCHILD_FENSTER) {
-        SoldatIntern& intern = soldaten_[nr];
-        intern.alarm = 3.0f;
-        if (karte_.wellen) beginneKampf(nr, false);
-        if (g.helmDurchschlag) {
-            intern.fensterRest = 0.0f;
-            z_.soldaten[nr].schildFenster = false;
-            melde(EreignisArt::SchildFensterTreffer, trefferOrt);
-            ereignisse_.back().wert = 1;
-            schadeSoldat(nr, g.schaden * g.kopfFaktor * g.schadenUngepanzertFaktor,
-                         static_cast<int>(TeilArt::Kopf), trefferOrt, richtung * KUGEL_STOSS,
-                         TrefferArt::Kugel, false);
+    } else if (bestPart == PART_SHIELD_WINDOW) {
+        SoldierInternal& intern = soldiers_[idx];
+        intern.alert = 3.0f;
+        if (map_.waves) startCombat(idx, false);
+        if (g.helmetPenetration) {
+            intern.windowRem = 0.0f;
+            s_.soldiers[idx].shieldWindow = false;
+            emit(EventKind::ShieldWindowHit, hitPos);
+            events_.back().value = 1;
+            damageSoldier(idx, g.damage * g.headFactor * g.unarmoredDamageFactor,
+                          static_cast<int>(BodyPartKind::Head), hitPos, dir * BULLET_IMPULSE,
+                          HitKind::Bullet, false);
         } else {
-            intern.fensterRest -= g.schaden * g.schadenGepanzertFaktor;
-            const bool zerbrochen = intern.fensterRest <= 0.0f;
-            if (zerbrochen) {
-                intern.fensterRest = 0.0f;
-                z_.soldaten[nr].schildFenster = false;
+            intern.windowRem -= g.damage * g.armoredDamageFactor;
+            const bool shattered = intern.windowRem <= 0.0f;
+            if (shattered) {
+                intern.windowRem = 0.0f;
+                s_.soldiers[idx].shieldWindow = false;
             }
-            z_.soldaten[nr].trefferBlitz = 1.0f;
-            z_.anzeige.trefferMarke = 1.0f;
-            z_.anzeige.trefferMarkeKopf = false;
-            z_.anzeige.trefferMarkeKill = false;
-            z_.anzeige.trefferMarkePanzer = true;
-            melde(EreignisArt::SchildFensterTreffer, trefferOrt);
-            ereignisse_.back().wert = zerbrochen ? 1 : 0;
-            zeigeTreffer(nr, static_cast<int>(TeilArt::Kopf), trefferOrt,
-                         richtung * (KUGEL_STOSS * 0.45f), true, true);
-            if (!zerbrochen && !ereignisse_.empty() &&
-                ereignisse_.back().art == EreignisArt::GegnerTreffer) {
-                ereignisse_.back().wert |= 16;
+            s_.soldiers[idx].hitFlash = 1.0f;
+            s_.hud.hitmarker = 1.0f;
+            s_.hud.hitmarkerHead = false;
+            s_.hud.hitmarkerKill = false;
+            s_.hud.hitmarkerArmor = true;
+            emit(EventKind::ShieldWindowHit, hitPos);
+            events_.back().value = shattered ? 1 : 0;
+            showHit(idx, static_cast<int>(BodyPartKind::Head), hitPos,
+                    dir * (BULLET_IMPULSE * 0.45f), true, true);
+            if (!shattered && !events_.empty() &&
+                events_.back().kind == EventKind::EnemyHit) {
+                events_.back().value |= 16;
             }
         }
-    } else if (bestesTeil == TEIL_PYRO_TANK) {
-        treffePyroTank(nr, g.schaden * g.schadenGepanzertFaktor, trefferOrt, richtung);
-    } else if (bestesTeil == TEIL_TECHNIKER_DROHNE) {
-        treffeTechnikerDrohne(nr, g.schaden * g.schadenGepanzertFaktor, trefferOrt, richtung);
-    } else if (bestesTeil >= TEIL_VEX_RAKETENWERFER && bestesTeil <= TEIL_VEX_PANZERUNG) {
-        treffeVexModul(nr, bestesTeil, g.schaden * g.schadenGepanzertFaktor, trefferOrt, richtung);
+    } else if (bestPart == PART_PYRO_TANK) {
+        hitPyroTank(idx, g.damage * g.armoredDamageFactor, hitPos, dir);
+    } else if (bestPart == PART_TECHNICIAN_DRONE) {
+        hitEngineerDrone(idx, g.damage * g.armoredDamageFactor, hitPos, dir);
+    } else if (bestPart >= PART_VEX_ROCKET_POD && bestPart <= PART_VEX_ARMOR) {
+        hitVexModule(idx, bestPart, g.damage * g.armoredDamageFactor, hitPos, dir);
     } else {
-        const TeilArt art = static_cast<TeilArt>(bestesTeil);
-        const bool kopf = art == TeilArt::Kopf || art == TeilArt::Helm;
-        const bool koerper = art == TeilArt::Brust || art == TeilArt::Huefte;
-        const float zone = kopf ? g.kopfFaktor : (koerper ? g.koerperFaktor : g.gliederFaktor);
-        float schutz = 1.0f;
-        bool panzer = false;
-        bool helmBlockiert = false;
-        if (istSchwerGepanzert(soldat.typ)) {
-            const bool jug = soldat.typ == GegnerTyp::Juggernaut;
-            const float pFak = jug ? werte_->juggernaut.panzerFaktor : werte_->gepanzerter.panzerFaktor;
-            if (kopf && soldat.helm && g.helmDurchschlag) {
-                melde(EreignisArt::HelmTreffer, trefferOrt);
-                helmFliegtWeg(nr, trefferOrt, richtung);
-            } else if (kopf && soldat.helm) {
-                SoldatIntern& intern = soldaten_[nr];
-                intern.helmRest -= g.schaden * zone * pFak * g.schadenGepanzertFaktor;
-                intern.alarm = 3.0f;
-                z_.soldaten[nr].trefferBlitz = 1.0f;
-                z_.anzeige.trefferMarke = 1.0f;
-                z_.anzeige.trefferMarkeKopf = false;
-                z_.anzeige.trefferMarkeKill = false;
-                z_.anzeige.trefferMarkePanzer = true;
-                melde(EreignisArt::HelmTreffer, trefferOrt);
-                zeigeTreffer(nr, bestesTeil, trefferOrt, richtung * KUGEL_STOSS, true, true);
-                if (karte_.wellen) beginneKampf(nr, false);
-                if (intern.helmRest <= 0.0f) helmFliegtWeg(nr, trefferOrt, richtung);
-                helmBlockiert = true;
+        const BodyPartKind pt = static_cast<BodyPartKind>(bestPart);
+        const bool head = pt == BodyPartKind::Head || pt == BodyPartKind::Helmet;
+        const bool body = pt == BodyPartKind::Chest || pt == BodyPartKind::Hips;
+        const float zone = head ? g.headFactor : (body ? g.bodyFactor : g.limbFactor);
+        float protection = 1.0f;
+        bool armored = false;
+        bool helmetBlocked = false;
+        if (isHeavyArmored(soldier.type)) {
+            const bool jug = soldier.type == EnemyType::Juggernaut;
+            const float aFac = jug ? values_->juggernaut.armorFactor : values_->armored.armorFactor;
+            if (head && soldier.helmet && g.helmetPenetration) {
+                emit(EventKind::HelmetHit, hitPos);
+                knockHelmetOff(idx, hitPos, dir);
+            } else if (head && soldier.helmet) {
+                SoldierInternal& intern = soldiers_[idx];
+                intern.helmetRem -= g.damage * zone * aFac * g.armoredDamageFactor;
+                intern.alert = 3.0f;
+                s_.soldiers[idx].hitFlash = 1.0f;
+                s_.hud.hitmarker = 1.0f;
+                s_.hud.hitmarkerHead = false;
+                s_.hud.hitmarkerKill = false;
+                s_.hud.hitmarkerArmor = true;
+                emit(EventKind::HelmetHit, hitPos);
+                showHit(idx, bestPart, hitPos, dir * BULLET_IMPULSE, true, true);
+                if (map_.waves) startCombat(idx, false);
+                if (intern.helmetRem <= 0.0f) knockHelmetOff(idx, hitPos, dir);
+                helmetBlocked = true;
             }
-            if (!helmBlockiert) {
-                const bool glieder = jug && !kopf && !koerper;
-                if (koerper) schutz = pFak * g.schadenGepanzertFaktor;
-                else if (glieder) schutz = std::min(werte_->juggernaut.gliederFaktor * g.schadenGepanzertFaktor, 1.0f);
-                else schutz = g.schadenUngepanzertFaktor;
-                panzer = koerper || glieder;
+            if (!helmetBlocked) {
+                const bool limbs = jug && !head && !body;
+                if (body) protection = aFac * g.armoredDamageFactor;
+                else if (limbs) protection = std::min(values_->juggernaut.limbFactor * g.armoredDamageFactor, 1.0f);
+                else protection = g.unarmoredDamageFactor;
+                armored = body || limbs;
             }
-        } else if (soldat.typ == GegnerTyp::KommandantVex) {
-            const KommandantVexWerte& kv = werte_->kommandantVex;
-            if (koerper) {
-                schutz = kv.panzerFaktor * g.schadenGepanzertFaktor;
-                panzer = true;
-            } else if (!kopf) {
-                schutz = std::min(kv.gliederFaktor * g.schadenGepanzertFaktor, 1.0f);
-                panzer = true;
+        } else if (soldier.type == EnemyType::CommanderVex) {
+            const CommanderVexValues& cv = values_->commanderVex;
+            if (body) {
+                protection = cv.armorFactor * g.armoredDamageFactor;
+                armored = true;
+            } else if (!head) {
+                protection = std::min(cv.limbFactor * g.armoredDamageFactor, 1.0f);
+                armored = true;
             } else {
-                schutz = kv.kopfFaktor * g.schadenUngepanzertFaktor;
+                protection = cv.headFactor * g.unarmoredDamageFactor;
             }
         } else {
-            const bool gepStelle = soldat.gepanzert && (kopf || koerper);
-            if (gepStelle) schutz = werte_->puppe.panzerFaktor;
-            schutz *= gepStelle ? g.schadenGepanzertFaktor : g.schadenUngepanzertFaktor;
-            panzer = gepStelle;
+            const bool armoredSpot = soldier.armored && (head || body);
+            if (armoredSpot) protection = values_->dummy.armorFactor;
+            protection *= armoredSpot ? g.armoredDamageFactor : g.unarmoredDamageFactor;
+            armored = armoredSpot;
         }
-        if (!helmBlockiert) {
-            schadeSoldat(nr, g.schaden * zone * schutz, bestesTeil, trefferOrt, richtung * KUGEL_STOSS,
-                         TrefferArt::Kugel, panzer);
-            if (g.brandDauer > 0.0f && g.brandSchaden > 0.0f && z_.soldaten[nr].lebt) {
-                soldaten_[nr].brandRest = g.brandDauer;
-                soldaten_[nr].brandSchaden = g.brandSchaden;
-                soldaten_[nr].brandQuelle = quelle_;
-                soldaten_[nr].brandSpieler = aktiverSpieler_;
-                z_.soldaten[nr].brennt = g.brandDauer;
+        if (!helmetBlocked) {
+            damageSoldier(idx, g.damage * zone * protection, bestPart, hitPos, dir * BULLET_IMPULSE,
+                          HitKind::Bullet, armored);
+            if (g.burnDuration > 0.0f && g.burnDamage > 0.0f && s_.soldiers[idx].alive) {
+                soldiers_[idx].burnRem = g.burnDuration;
+                soldiers_[idx].burnDamage = g.burnDamage;
+                soldiers_[idx].burnSource = source_;
+                soldiers_[idx].burnPlayer = activePlayer_;
+                s_.soldiers[idx].burning = g.burnDuration;
             }
         }
     }
 }
 
-// Granatwerfer-/Grenadier-Granate: ein Takt Flug; los = erster Aufprall.
-void Spiel::bewegeWerferGranate(Granate& g, const GranatwerferWerte& gw, bool& los) {
-    const float grav = g.schwerkraft > 0.0f ? g.schwerkraft : gw.schwerkraft;
-    g.tempo.y -= grav * DT;
-    const Vec3 weg = g.tempo * DT;
-    const float strecke = laenge(weg);
-    Vec3 ort = g.ort + weg;
-    if (strecke > 1.0e-5f) {
-        const Vec3 richtung = weg * (1.0f / strecke);
-        float naechste = strecke;
-        const StrahlTreffer wand = physik_.strahl(g.ort, richtung, strecke);
-        if (wand.getroffen) {
-            naechste = wand.entfernung;
-            los = true;
+// Grenade launcher / Grenadier round: one tick of flight; detonate = first impact.
+void Game::moveLauncherGrenade(Grenade& g, const GrenadeLauncherValues& gl, bool& detonate) {
+    const float grav = g.gravity > 0.0f ? g.gravity : gl.gravity;
+    g.vel.y -= grav * DT;
+    const Vec3 step = g.vel * DT;
+    const float dist = length(step);
+    Vec3 pos = g.pos + step;
+    if (dist > 1.0e-5f) {
+        const Vec3 dir = step * (1.0f / dist);
+        float nearest = dist;
+        const RayHit wall = physics_.raycast(g.pos, dir, dist);
+        if (wall.hit) {
+            nearest = wall.distance;
+            detonate = true;
         }
-        // Die Granate eines Grenadiers (24.11.2026) fliegt an Gegnern vorbei und geht hoch, wenn sie einen
-        // Spieler direkt trifft.
-        if (g.vomGegner || istFriendlyFireAktiv()) {
-            auto pruefeSpieler = [&](const SpielerZustand& ps) {
-                if (ps.tot || ps.amBodenLiegt || ps.ausgeblutet) return;
-                const Vec3 mitte = ps.ort + Vec3{0.0f, 0.9f, 0.0f};
-                const float entlang = std::clamp(skalar(mitte - g.ort, richtung), 0.0f, naechste);
-                if (laenge(mitte - (g.ort + richtung * entlang)) > 0.6f) return;
-                naechste = entlang;
-                los = true;
+        // A Grenadier's grenade (24.11.2026) flies past enemies and detonates on direct player hit.
+        if (g.fromEnemy || isFriendlyFireActive()) {
+            auto checkPlayer = [&](const PlayerState& ps) {
+                if (ps.dead || ps.downed || ps.bledOut) return;
+                const Vec3 center = ps.pos + Vec3{0.0f, 0.9f, 0.0f};
+                const float along = std::clamp(dot(center - g.pos, dir), 0.0f, nearest);
+                if (length(center - (g.pos + dir * along)) > 0.6f) return;
+                nearest = along;
+                detonate = true;
             };
-            if (!koopAktiv_) {
-                if (g.vomGegner) pruefeSpieler(z_.spieler);
+            if (!coopActive_) {
+                if (g.fromEnemy) checkPlayer(s_.player);
             } else {
-                for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                    if (!g.vomGegner && p == g.besitzer) continue;
-                    if (istSpielerZielbar(p)) pruefeSpieler(slots_[static_cast<std::size_t>(p)].spieler);
+                for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                    if (!g.fromEnemy && p == g.owner) continue;
+                    if (isPlayerTargetable(p)) checkPlayer(slots_[static_cast<std::size_t>(p)].player);
                 }
             }
         }
-        for (std::size_t si = 0; si < z_.soldaten.size(); ++si) {
-            const SoldatZustand& soldat = z_.soldaten[si];
-            if (!soldat.lebt || g.vomGegner) continue;
-            const bool istVex = soldat.typ == GegnerTyp::KommandantVex;
-            const float vexSkala = istVex ? std::max(1.0f, soldat.figur.fuelle) : 1.0f;
-            const Vec3 sMitte = soldat.figur.pos + Vec3{0.0f, istVex ? (1.05f * vexSkala) : 0.9f, 0.0f};
-            if (laenge(sMitte - g.ort) > strecke + (istVex ? (2.2f * vexSkala) : 2.0f)) continue;
-            for (const FigurTeil& teil : berechnePose(soldat.figur)) {
-                if (teil.art == TeilArt::Waffe) continue;
-                const float d = strahlTrifftQuader(g.ort, richtung, teil.welt);
-                if (d >= 0.0f && d < naechste) {
-                    naechste = d;
-                    los = true;
-                    g.direktTreffer = true;
+        for (std::size_t si = 0; si < s_.soldiers.size(); ++si) {
+            const SoldierState& soldier = s_.soldiers[si];
+            if (!soldier.alive || g.fromEnemy) continue;
+            const bool isVex = soldier.type == EnemyType::CommanderVex;
+            const float vexScale = isVex ? std::max(1.0f, soldier.figure.bulk) : 1.0f;
+            const Vec3 sCenter = soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vexScale) : 0.9f, 0.0f};
+            if (length(sCenter - g.pos) > dist + (isVex ? (2.2f * vexScale) : 2.0f)) continue;
+            for (const FigurePart& part : computePose(soldier.figure)) {
+                if (part.kind == BodyPartKind::Weapon) continue;
+                const float d = rayHitsBox(g.pos, dir, part.world);
+                if (d >= 0.0f && d < nearest) {
+                    nearest = d;
+                    detonate = true;
+                    g.directHit = true;
                 }
             }
-            if (soldat.typ == GegnerTyp::Schildtraeger) {
-                const SchildGeometrie sg = berechneSchild(soldat.figur, soldat.schildOffen);
-                const Mat4 teile[5] = {sg.platteUnten, sg.platteOben, sg.platteLinks, sg.platteRechts, sg.fenster};
-                for (int sIdx = 0; sIdx < (soldat.schildFenster ? 5 : 4); ++sIdx) {
-                    const float d = strahlTrifftQuader(g.ort, richtung, teile[sIdx]);
-                    if (d >= 0.0f && d < naechste) {
-                        naechste = d;
-                        los = true;
-                        g.direktTreffer = true;
+            if (soldier.type == EnemyType::Shieldbearer) {
+                const ShieldGeometry sg = computeShield(soldier.figure, soldier.shieldOpen);
+                const Mat4 parts[5] = {sg.plateBottom, sg.plateTop, sg.plateLeft, sg.plateRight, sg.window};
+                for (int sIdx = 0; sIdx < (soldier.shieldWindow ? 5 : 4); ++sIdx) {
+                    const float d = rayHitsBox(g.pos, dir, parts[sIdx]);
+                    if (d >= 0.0f && d < nearest) {
+                        nearest = d;
+                        detonate = true;
+                        g.directHit = true;
                     }
                 }
             }
-            if (istVex) {
-                const std::uint8_t maske = vexModulMaskeFuer(si);
-                const Mat4 module[4] = {
-                    berechneVexRaketenwerfer(soldat.figur).quader,
-                    berechneVexEnergieModul(soldat.figur, true).quader,
-                    berechneVexEnergieModul(soldat.figur, false).quader,
-                    berechneVexPanzerung(soldat.figur).quader,
+            if (isVex) {
+                const std::uint8_t mask = vexModuleMaskFor(si);
+                const Mat4 modules[4] = {
+                    computeVexRocketPod(soldier.figure).box,
+                    computeVexEnergyModule(soldier.figure, true).box,
+                    computeVexEnergyModule(soldier.figure, false).box,
+                    computeVexArmor(soldier.figure).box,
                 };
                 for (int m = 0; m < 4; ++m) {
-                    if ((maske & static_cast<std::uint8_t>(1u << m)) == 0) continue;
-                    const float d = strahlTrifftQuader(g.ort, richtung, module[m]);
-                    if (d >= 0.0f && d < naechste) {
-                        naechste = d;
-                        los = true;
-                        g.direktTreffer = true;
+                    if ((mask & static_cast<std::uint8_t>(1u << m)) == 0) continue;
+                    const float d = rayHitsBox(g.pos, dir, modules[m]);
+                    if (d >= 0.0f && d < nearest) {
+                        nearest = d;
+                        detonate = true;
+                        g.directHit = true;
                     }
                 }
             }
         }
-        if (!z_.faesser.empty()) {
-            int fass = -1;
-            const float d = strahlTrifftFass(g.ort, richtung, strecke, &fass);
-            if (fass >= 0 && d < naechste) {
-                naechste = d;
-                los = true;
+        if (!s_.barrels.empty()) {
+            int barrel = -1;
+            const float d = rayHitsBarrel(g.pos, dir, dist, &barrel);
+            if (barrel >= 0 && d < nearest) {
+                nearest = d;
+                detonate = true;
             }
         }
-        if (!z_.sentries.empty() && !g.vomGegner) {
+        if (!s_.sentries.empty() && !g.fromEnemy) {
             int sentry = -1;
-            const float d = strahlTrifftSentry(g.ort, richtung, strecke, &sentry);
-            if (sentry >= 0 && d < naechste) {
-                naechste = d;
-                los = true;
+            const float d = rayHitsSentry(g.pos, dir, dist, &sentry);
+            if (sentry >= 0 && d < nearest) {
+                nearest = d;
+                detonate = true;
             }
         }
-        if (los) ort = g.ort + richtung * std::max(naechste - 0.05f, 0.0f);
+        if (detonate) pos = g.pos + dir * std::max(nearest - 0.05f, 0.0f);
     }
-    g.ort = ort;
-    if (g.alter > 8.0f) los = true;
+    g.pos = pos;
+    if (g.age > 8.0f) detonate = true;
 }
 
-// Handgranaten (Splitter, Blend, Rauch, EMP ...): Flug, Abprallen, Ausrollen, Zünder.
-void Spiel::bewegeHandgranate(Granate& g, const HandgranatenWerte& h, bool& los) {
-    // Handgranate: fliegt, prallt ab, rollt aus.
-    if (!g.liegt) {
-        g.tempo.y -= h.schwerkraft * DT;
-        Vec3 weg = g.tempo * DT;
-        // Höchstens zwei Aufpraller pro Takt.
-        for (int stoss = 0; stoss < 2; ++stoss) {
-            const float strecke = laenge(weg);
-            if (strecke < 1.0e-5f) break;
-            const Vec3 richtung = weg * (1.0f / strecke);
-            const StrahlTreffer wand = physik_.strahl(g.ort, richtung, strecke + 0.06f);
-            if (!wand.getroffen) {
-                g.ort = g.ort + weg;
+// Hand grenades (frag, flash, smoke, EMP ...): flight, bounce, roll out, fuse.
+void Game::moveHandGrenade(Grenade& g, const HandGrenadeValues& hg, bool& detonate) {
+    // Hand grenade: flies, bounces, rolls to a stop.
+    if (!g.resting) {
+        g.vel.y -= hg.gravity * DT;
+        Vec3 step = g.vel * DT;
+        // At most two bounces per tick.
+        for (int bounce = 0; bounce < 2; ++bounce) {
+            const float dist = length(step);
+            if (dist < 1.0e-5f) break;
+            const Vec3 dir = step * (1.0f / dist);
+            const RayHit wall = physics_.raycast(g.pos, dir, dist + 0.06f);
+            if (!wall.hit) {
+                g.pos = g.pos + step;
                 break;
             }
-            const float bis = std::max(wand.entfernung - 0.06f, 0.0f);
-            g.ort = g.ort + richtung * bis;
-            const Vec3 n = wand.normale;
-            const float senkrecht = skalar(g.tempo, n);
-            if (senkrecht < 0.0f) {
-                const Vec3 quer = g.tempo - n * senkrecht;
-                if (-senkrecht > 2.0f) melde(EreignisArt::GranateAbprall, g.ort, std::min(-senkrecht / 10.0f, 1.0f));
-                g.tempo = quer * (1.0f - h.reibung) - n * (senkrecht * h.abprall);
+            const float until = std::max(wall.distance - 0.06f, 0.0f);
+            g.pos = g.pos + dir * until;
+            const Vec3 n = wall.normal;
+            const float normalVel = dot(g.vel, n);
+            if (normalVel < 0.0f) {
+                const Vec3 tangent = g.vel - n * normalVel;
+                if (-normalVel > 2.0f) emit(EventKind::GrenadeBounce, g.pos, std::min(-normalVel / 10.0f, 1.0f));
+                g.vel = tangent * (1.0f - hg.friction) - n * (normalVel * hg.bounce);
             }
-            weg = richtung * (strecke - bis);
-            weg = weg - n * skalar(weg, n);
-            // Liegt sie fast still auf einer ebenen Fläche, bleibt sie liegen.
-            if (n.y > 0.7f && laenge(g.tempo) < 0.8f) {
-                g.liegt = true;
-                g.tempo = {};
+            step = dir * (dist - until);
+            step = step - n * dot(step, n);
+            // If nearly still on a flat surface, come to rest.
+            if (n.y > 0.7f && length(g.vel) < 0.8f) {
+                g.resting = true;
+                g.vel = {};
                 break;
             }
         }
-        g.drehung += laenge(g.tempo) * DT * 4.0f;
+        g.spin += length(g.vel) * DT * 4.0f;
     }
-    g.zuender -= DT;
-    if (g.zuender <= 0.0f || g.alter > 30.0f) los = true;
+    g.fuse -= DT;
+    if (g.fuse <= 0.0f || g.age > 30.0f) detonate = true;
 }
 
-void Spiel::zuendeGranate(const Granate& g) {
-    // Koop: Besitzer-Kontext sicher wechseln (und vorher aktiven Spieler vollständig wiederherstellen).
-    const SpielerKontextWechsel kontext(*this, g.vomGegner ? -1 : g.besitzer);
+void Game::detonateGrenade(const Grenade& g) {
+    // Co-op: safely switch owner context (and fully restore previous active player).
+    const PlayerContextScope ctx(*this, g.fromEnemy ? -1 : g.owner);
 
-    // Wofür zählen Kills dieser Explosion? (M4b)
-    SchadenQuelle q{KillQuelle::Granate, -1};
-    if (g.art == GRANATE_WERFER || g.art == GRANATE_BOLZEN || g.art == GRANATE_RAKETE) q = {KillQuelle::Waffe, g.waffe};
-    if (g.vomGegner) q = {KillQuelle::Sonstiges, -1};
-    const QuellenWahl quelle(quelle_, q);
-    switch (g.art) {
-    case GRANATE_RAKETE: {
-        const WaffenWerte& rw = werte_->rpg;
-        const float rad = g.radius > 0.0f ? g.radius : rw.explosionsRadius;
-        const float sch = g.schaden > 0.0f ? g.schaden : rw.schaden;
-        const float eigen = g.schaden > 0.0f ? g.eigenschadenFaktor : rw.eigenschadenFaktor;
-        const float gepFaktor = g.schaden > 0.0f ? g.schadenGepanzertFaktor : rw.schadenGepanzertFaktor;
-        const float ungepFaktor = g.schaden > 0.0f ? g.schadenUngepanzertFaktor : rw.schadenUngepanzertFaktor;
-        const std::size_t evStart = ereignisse_.size();
-        explodiere(g.ort, rad, sch, g.vomGegner ? 1.0f : eigen, g.vomGegner, g.brandSchaden, g.brandDauer,
-                   gepFaktor, ungepFaktor, g.direktTreffer && !g.vomGegner);
-        for (std::size_t k = evStart; k < ereignisse_.size(); ++k) {
-            if (ereignisse_[k].art == EreignisArt::Explosion) {
-                ereignisse_[k].wert = EXPLOSION_RAKETE;
+    // What do kills from this explosion count toward? (M4b)
+    DamageSource q{KillSource::Grenade, -1};
+    if (g.kind == GRENADE_LAUNCHER || g.kind == GRENADE_BOLT || g.kind == GRENADE_ROCKET) q = {KillSource::Weapon, g.weapon};
+    if (g.fromEnemy) q = {KillSource::Other, -1};
+    const SourceScope src(source_, q);
+    switch (g.kind) {
+    case GRENADE_ROCKET: {
+        const WeaponValues& rw = values_->rpg;
+        const float rad = g.radius > 0.0f ? g.radius : rw.explosionRadius;
+        const float dmg = g.damage > 0.0f ? g.damage : rw.damage;
+        const float selfDmg = g.damage > 0.0f ? g.selfDamageFactor : rw.selfDamageFactor;
+        const float armFactor = g.damage > 0.0f ? g.armoredDamageFactor : rw.armoredDamageFactor;
+        const float unarmFactor = g.damage > 0.0f ? g.unarmoredDamageFactor : rw.unarmoredDamageFactor;
+        const std::size_t evStart = events_.size();
+        explode(g.pos, rad, dmg, g.fromEnemy ? 1.0f : selfDmg, g.fromEnemy, g.burnDamage, g.burnDuration,
+                armFactor, unarmFactor, g.directHit && !g.fromEnemy);
+        for (std::size_t k = evStart; k < events_.size(); ++k) {
+            if (events_[k].kind == EventKind::Explosion) {
+                events_[k].value = EXPLOSION_ROCKET;
                 break;
             }
         }
         break;
     }
-    case GRANATE_MOLOTOV: {
-        const MolotovWerte& mw = werte_->molotov;
-        // Direkt-Aufprallschaden im engen Zerschell-Umkreis (bei Spieler-Molotov auf Gegner).
-        if (!g.vomGegner && mw.aufprallSchaden > 0.0f) {
-            for (std::size_t si = 0; si < z_.soldaten.size(); ++si) {
-                if (!z_.soldaten[si].lebt) continue;
-                const bool istVex = z_.soldaten[si].typ == GegnerTyp::KommandantVex;
-                const float vexSkala = istVex ? std::max(1.0f, z_.soldaten[si].figur.fuelle) : 1.0f;
-                const Vec3 mitte = istVex
-                                       ? Vec3{z_.soldaten[si].figur.pos.x,
-                                              std::clamp(g.ort.y, z_.soldaten[si].figur.pos.y + 0.4f,
-                                                         z_.soldaten[si].figur.pos.y + 2.0f * vexSkala),
-                                              z_.soldaten[si].figur.pos.z}
-                                       : (z_.soldaten[si].figur.pos + Vec3{0.0f, 0.9f, 0.0f});
-                const float maxD = istVex ? (1.4f * vexSkala) : 2.0f;
-                const float d = laenge(mitte - g.ort);
+    case GRENADE_MOLOTOV: {
+        const MolotovValues& mw = values_->molotov;
+        // Direct impact damage in tight shatter radius (player Molotov on enemies).
+        if (!g.fromEnemy && mw.impactDamage > 0.0f) {
+            for (std::size_t si = 0; si < s_.soldiers.size(); ++si) {
+                if (!s_.soldiers[si].alive) continue;
+                const bool isVex = s_.soldiers[si].type == EnemyType::CommanderVex;
+                const float vexScale = isVex ? std::max(1.0f, s_.soldiers[si].figure.bulk) : 1.0f;
+                const Vec3 center = isVex
+                                        ? Vec3{s_.soldiers[si].figure.pos.x,
+                                               std::clamp(g.pos.y, s_.soldiers[si].figure.pos.y + 0.4f,
+                                                          s_.soldiers[si].figure.pos.y + 2.0f * vexScale),
+                                               s_.soldiers[si].figure.pos.z}
+                                        : (s_.soldiers[si].figure.pos + Vec3{0.0f, 0.9f, 0.0f});
+                const float maxD = isVex ? (1.4f * vexScale) : 2.0f;
+                const float d = length(center - g.pos);
                 if (d > maxD) continue;
-                const float anteil = 1.0f - d / maxD;
-                z_.soldaten[si].brennt = std::max(z_.soldaten[si].brennt, 0.8f);
-                schadeSoldat(si, mw.aufprallSchaden * anteil, static_cast<int>(TeilArt::Brust), mitte, {},
-                             TrefferArt::Brand, false);
+                const float frac = 1.0f - d / maxD;
+                s_.soldiers[si].burning = std::max(s_.soldiers[si].burning, 0.8f);
+                damageSoldier(si, mw.impactDamage * frac, static_cast<int>(BodyPartKind::Chest), center, {},
+                              HitKind::Burn, false);
             }
-            if (istFriendlyFireAktiv()) {
-                for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                    if (p == aktiverSpieler_ || !istSpielerZielbar(p)) continue;
-                    const Vec3 mitte = slots_[static_cast<std::size_t>(p)].spieler.ort + Vec3{0.0f, 0.9f, 0.0f};
-                    const float d = laenge(mitte - g.ort);
+            if (isFriendlyFireActive()) {
+                for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                    if (p == activePlayer_ || !isPlayerTargetable(p)) continue;
+                    const Vec3 center = slots_[static_cast<std::size_t>(p)].player.pos + Vec3{0.0f, 0.9f, 0.0f};
+                    const float d = length(center - g.pos);
                     if (d > 2.0f) continue;
-                    const float anteil = 1.0f - d / 2.0f;
-                    schadeMitspielerFriendlyFire(p, mw.aufprallSchaden * anteil, g.ort, mitte, false);
+                    const float frac = 1.0f - d / 2.0f;
+                    damageTeammateFriendlyFire(p, mw.impactDamage * frac, g.pos, center, false);
                 }
             }
         }
-        Vec3 bodenOrt = g.ort;
-        const StrahlTreffer boden = physik_.strahl(g.ort + Vec3{0.0f, 0.45f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.5f);
-        if (boden.getroffen) bodenOrt = boden.ort;
-        if (g.vomGegner) {
-            erzeugeFeuerfeldMitWerten(bodenOrt, -1, g.radius > 0.0f ? g.radius : mw.radius,
-                                      g.brandDauer > 0.0f ? g.brandDauer : mw.dauer,
-                                      g.brandSchaden > 0.0f ? g.brandSchaden : mw.schadenProSek);
+        Vec3 groundPos = g.pos;
+        const RayHit ground = physics_.raycast(g.pos + Vec3{0.0f, 0.45f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.5f);
+        if (ground.hit) groundPos = ground.pos;
+        if (g.fromEnemy) {
+            spawnFireZoneWithValues(groundPos, -1, g.radius > 0.0f ? g.radius : mw.radius,
+                                     g.burnDuration > 0.0f ? g.burnDuration : mw.duration,
+                                     g.burnDamage > 0.0f ? g.burnDamage : mw.damagePerSec);
         } else {
-            erzeugeFeuerfeld(bodenOrt, g.besitzer);
+            spawnFireZone(groundPos, g.owner);
         }
-        melde(EreignisArt::MolotovBruch, g.ort);
-        geraeusch(g.ort, werte_->wahrnehmung.hoerweiteExplosion * 0.45f, false);
+        emit(EventKind::MolotovBreak, g.pos);
+        sound(g.pos, values_->perception.hearRangeExplosion * 0.45f, false);
         break;
     }
-    case GRANATE_EMP:
-        zuendeEmpGranate(g.ort + Vec3{0.0f, 0.15f, 0.0f});
+    case GRENADE_EMP:
+        detonateEmpGrenade(g.pos + Vec3{0.0f, 0.15f, 0.0f});
         break;
-    case GRANATE_SHURIKEN:
+    case GRENADE_SHURIKEN:
         break;
-    case GRANATE_BOLZEN: {
-        const ProjektilWirkung wirkung = static_cast<ProjektilWirkung>(g.bolzenWirkung);
-        if (wirkung == ProjektilWirkung::Sprengbolzen && g.radius > 0.0f) {
-            explodiere(g.ort, g.radius, g.schaden, g.eigenschadenFaktor, false, g.brandSchaden, g.brandDauer,
-                       g.schadenGepanzertFaktor, g.schadenUngepanzertFaktor, g.direktTreffer);
-        } else if (wirkung == ProjektilWirkung::Blendbolzen) {
-            blende(g.ort + Vec3{0.0f, 0.15f, 0.0f});
-        } else if (wirkung == ProjektilWirkung::Rauchbolzen) {
-            Rauchwolke wolke;
-            wolke.ort = g.ort;
-            wolke.dauer = werte_->rauch.dauer;
-            wolke.radius = werte_->rauch.radius;
-            z_.rauch.push_back(wolke);
-            melde(EreignisArt::RauchStart, g.ort);
+    case GRENADE_BOLT: {
+        const ProjectileEffect effect = static_cast<ProjectileEffect>(g.boltEffect);
+        if (effect == ProjectileEffect::ExplosiveBolt && g.radius > 0.0f) {
+            explode(g.pos, g.radius, g.damage, g.selfDamageFactor, false, g.burnDamage, g.burnDuration,
+                    g.armoredDamageFactor, g.unarmoredDamageFactor, g.directHit);
+        } else if (effect == ProjectileEffect::FlashBolt) {
+            flashbang(g.pos + Vec3{0.0f, 0.15f, 0.0f});
+        } else if (effect == ProjectileEffect::SmokeBolt) {
+            SmokeCloud cloud;
+            cloud.pos = g.pos;
+            cloud.duration = values_->smoke.duration;
+            cloud.radius = values_->smoke.radius;
+            s_.smoke.push_back(cloud);
+            emit(EventKind::SmokeStart, g.pos);
         }
         break;
     }
-    case GRANATE_WERFER: {
-        const GranatwerferWerte& gw = werte_->granatwerfer;
-        const float rad = g.radius > 0.0f ? g.radius : gw.radius;
-        const float sch = g.schaden > 0.0f ? g.schaden : gw.schaden;
-        const float eigen = g.schaden > 0.0f ? g.eigenschadenFaktor : gw.eigenschadenFaktor;
-        // Die Granate eines Grenadiers verletzt keine Gegner (wie Gegner-Handgranaten; Ammar, 24.11.2026)
-        // und trifft Spieler mit vollem Schaden.
-        schussUnterlauf_ = g.unterlauf;
-        explodiere(g.ort, rad, sch, g.vomGegner ? 1.0f : eigen, g.vomGegner, g.brandSchaden, g.brandDauer,
-                   g.schadenGepanzertFaktor, g.schadenUngepanzertFaktor, g.direktTreffer && !g.vomGegner);
-        schussUnterlauf_ = false;
+    case GRENADE_LAUNCHER: {
+        const GrenadeLauncherValues& gl = values_->grenadeLauncher;
+        const float rad = g.radius > 0.0f ? g.radius : gl.radius;
+        const float dmg = g.damage > 0.0f ? g.damage : gl.damage;
+        const float selfDmg = g.damage > 0.0f ? g.selfDamageFactor : gl.selfDamageFactor;
+        // A Grenadier's grenade does not hurt enemies (like enemy hand grenades; Ammar, 24.11.2026)
+        // and hits players for full damage.
+        shotUnderbarrel_ = g.underbarrel;
+        explode(g.pos, rad, dmg, g.fromEnemy ? 1.0f : selfDmg, g.fromEnemy, g.burnDamage, g.burnDuration,
+                g.armoredDamageFactor, g.unarmoredDamageFactor, g.directHit && !g.fromEnemy);
+        shotUnderbarrel_ = false;
         break;
     }
-    case GRANATE_SPLITTER:
-        if (g.vomGegner) {
-            const GegnerGranatenWerte& gg = werte_->gegnerGranate;
-            // Gegner töten sich mit ihren Granaten nicht gegenseitig (Ammar, 24.11.2026).
-            explodiere(g.ort + Vec3{0.0f, 0.15f, 0.0f}, gg.radius, gg.schaden, 1.0f, true);
+    case GRENADE_FRAG:
+        if (g.fromEnemy) {
+            const EnemyGrenadeValues& eg = values_->enemyGrenade;
+            // Enemies do not kill each other with their grenades (Ammar, 24.11.2026).
+            explode(g.pos + Vec3{0.0f, 0.15f, 0.0f}, eg.radius, eg.damage, 1.0f, true);
         } else {
-            const SplitterWerte& sp = werte_->splitter;
-            explodiere(g.ort + Vec3{0.0f, 0.15f, 0.0f}, sp.radius, sp.schaden, sp.eigenschadenFaktor);
+            const FragValues& fv = values_->frag;
+            explode(g.pos + Vec3{0.0f, 0.15f, 0.0f}, fv.radius, fv.damage, fv.selfDamageFactor);
         }
         break;
-    case GRANATE_BLEND:
-        blende(g.ort + Vec3{0.0f, 0.15f, 0.0f});
+    case GRENADE_FLASH:
+        flashbang(g.pos + Vec3{0.0f, 0.15f, 0.0f});
         break;
-    case GRANATE_RAUCH: {
-        Rauchwolke wolke;
-        wolke.ort = g.ort;
-        wolke.dauer = werte_->rauch.dauer;
-        wolke.radius = werte_->rauch.radius;
-        z_.rauch.push_back(wolke);
-        melde(EreignisArt::RauchStart, g.ort);
+    case GRENADE_SMOKE: {
+        SmokeCloud cloud;
+        cloud.pos = g.pos;
+        cloud.duration = values_->smoke.duration;
+        cloud.radius = values_->smoke.radius;
+        s_.smoke.push_back(cloud);
+        emit(EventKind::SmokeStart, g.pos);
         break;
     }
     default:
@@ -1318,541 +1316,541 @@ void Spiel::zuendeGranate(const Granate& g) {
     }
 }
 
-// Flächenschaden: voll am Einschlag, fällt bis zum Rand des Radius auf 0.
-// Wände schützen. Der Spieler bekommt seinen Anteil auch ab.
-void Spiel::explodiere(Vec3 ort, float radius, float schaden, float eigenschadenFaktor, bool schontGegner,
-                       float brandSchaden, float brandDauer, float schadenGepanzert, float schadenUngepanzert,
-                       bool direktTreffer) {
-    z_.explosionen.push_back({ort, radius, 0.0f});
-    // M5a, Schritt 5: Radius und Quelle für die Darstellung (Feuerball, Stichflamme des Fasses).
-    melde(EreignisArt::Explosion, ort, radius);
-    ereignisse_.back().wert =
-        quelle_.art == KillQuelle::Fass
-            ? EXPLOSION_FASS
-            : (quelle_.art == KillQuelle::Waffe
-                   ? (quelle_.waffe == static_cast<int>(WaffenKlasse::Rpg) ? EXPLOSION_RAKETE : EXPLOSION_GRANATWERFER)
-                   : EXPLOSION_GRANATE);
-    geraeusch(ort, werte_->wahrnehmung.hoerweiteExplosion, false);
+// Area damage: full at impact, falls off to 0 at radius edge.
+// Walls block it. The player also takes their share.
+void Game::explode(Vec3 pos, float radius, float damage, float selfDamageFactor, bool spareEnemies,
+                   float burnDamage, float burnDuration, float damageArmored, float damageUnarmored,
+                   bool directHit) {
+    s_.explosions.push_back({pos, radius, 0.0f});
+    // M5a, step 5: radius and source for rendering (fireball, barrel jet).
+    emit(EventKind::Explosion, pos, radius);
+    events_.back().value =
+        source_.kind == KillSource::Barrel
+            ? EXPLOSION_BARREL
+            : (source_.kind == KillSource::Weapon
+                   ? (source_.weapon == static_cast<int>(WeaponClass::Rpg) ? EXPLOSION_ROCKET : EXPLOSION_LAUNCHER)
+                   : EXPLOSION_GRENADE);
+    sound(pos, values_->perception.hearRangeExplosion, false);
 
-    auto trifft = [&](Vec3 mitte, float* anteil) {
-        const float d = laenge(mitte - ort);
+    auto hits = [&](Vec3 center, float* frac) {
+        const float d = length(center - pos);
         if (d >= radius) return false;
         if (d > 0.3f) {
-            const StrahlTreffer sicht = physik_.strahl(ort, normiert(mitte - ort), d);
-            if (sicht.getroffen && sicht.entfernung < d - 0.3f) return false;
+            const RayHit los = physics_.raycast(pos, normalized(center - pos), d);
+            if (los.hit && los.distance < d - 0.3f) return false;
         }
-        *anteil = 1.0f - d / radius;
+        *frac = 1.0f - d / radius;
         return true;
     };
 
-    const int killsVorher = z_.anzeige.kills;
-    bool gegnerGetroffen = false;
-    explosionDirekt_ = direktTreffer && quelle_.art == KillQuelle::Waffe;
-    for (std::size_t i = 0; i < z_.soldaten.size() && !schontGegner; ++i) {
-        if (!z_.soldaten[i].lebt) continue;
-        const bool istVex = z_.soldaten[i].typ == GegnerTyp::KommandantVex;
-        const Vec3 mitte =
-            istVex ? Vec3{z_.soldaten[i].figur.pos.x,
-                          std::clamp(ort.y, z_.soldaten[i].figur.pos.y + 0.6f,
-                                     z_.soldaten[i].figur.pos.y + 1.85f * std::max(1.0f, z_.soldaten[i].figur.fuelle)),
-                          z_.soldaten[i].figur.pos.z}
-                   : (z_.soldaten[i].figur.pos + Vec3{0.0f, 0.9f, 0.0f});
-        float anteil = 0.0f;
-        if (!trifft(mitte, &anteil)) continue;
-        gegnerGetroffen = true;
-        const bool istGepanzert = istSchwerGepanzert(z_.soldaten[i].typ) || istVex || z_.soldaten[i].gepanzert ||
-                                  (schadenGepanzert > 1.05f && z_.soldaten[i].typ == GegnerTyp::Schildtraeger);
-        // Die Rüstung des Juggernauts schluckt einen Teil jeder Explosion; der Schildträger dämpft Explosionen von vorn,
-        // taumelt aber durch die Druckwelle und öffnet kurz seine Deckung.
-        float typFaktor = z_.soldaten[i].typ == GegnerTyp::Juggernaut
-                              ? werte_->juggernaut.explosionFaktor
-                              : (z_.soldaten[i].typ == GegnerTyp::Pyromane
-                                     ? werte_->pyromane.explosionFaktor
-                                     : (istVex ? werte_->kommandantVex.explosionFaktor : 1.0f));
-        if (z_.soldaten[i].typ == GegnerTyp::Schildtraeger) {
-            const float winkel = std::fabs(winkelUnterschied(z_.soldaten[i].figur.richtung, gierZu(z_.soldaten[i].figur.pos, ort)));
-            if (winkel < gradZuBogen(90.0f) && z_.soldaten[i].schildOffen < 0.5f) {
-                typFaktor = werte_->schildtraeger.explosionFaktor;
+    const int killsBefore = s_.hud.kills;
+    bool enemyHit = false;
+    explosionDirect_ = directHit && source_.kind == KillSource::Weapon;
+    for (std::size_t i = 0; i < s_.soldiers.size() && !spareEnemies; ++i) {
+        if (!s_.soldiers[i].alive) continue;
+        const bool isVex = s_.soldiers[i].type == EnemyType::CommanderVex;
+        const Vec3 center =
+            isVex ? Vec3{s_.soldiers[i].figure.pos.x,
+                         std::clamp(pos.y, s_.soldiers[i].figure.pos.y + 0.6f,
+                                    s_.soldiers[i].figure.pos.y + 1.85f * std::max(1.0f, s_.soldiers[i].figure.bulk)),
+                         s_.soldiers[i].figure.pos.z}
+                  : (s_.soldiers[i].figure.pos + Vec3{0.0f, 0.9f, 0.0f});
+        float frac = 0.0f;
+        if (!hits(center, &frac)) continue;
+        enemyHit = true;
+        const bool isArmored = isHeavyArmored(s_.soldiers[i].type) || isVex || s_.soldiers[i].armored ||
+                               (damageArmored > 1.05f && s_.soldiers[i].type == EnemyType::Shieldbearer);
+        // Juggernaut armor absorbs part of every explosion; Shieldbearer dampens frontal explosions,
+        // but staggers from the blast wave and briefly opens cover.
+        float typeFactor = s_.soldiers[i].type == EnemyType::Juggernaut
+                               ? values_->juggernaut.explosionFactor
+                               : (s_.soldiers[i].type == EnemyType::Pyro
+                                      ? values_->pyro.explosionFactor
+                                      : (isVex ? values_->commanderVex.explosionFactor : 1.0f));
+        if (s_.soldiers[i].type == EnemyType::Shieldbearer) {
+            const float angle = std::fabs(angleDiff(s_.soldiers[i].figure.yaw, yawTo(s_.soldiers[i].figure.pos, pos)));
+            if (angle < degToRad(90.0f) && s_.soldiers[i].shieldOpen < 0.5f) {
+                typeFactor = values_->shieldbearer.explosionFactor;
             }
-            if (karte_.wellen) {
-                soldaten_[i].taumelUhr = std::max(soldaten_[i].taumelUhr, werte_->schildtraeger.taumelExplosion);
-                navFuerSoldat(i).halteAn(soldaten_[i].laeufer);
+            if (map_.waves) {
+                soldiers_[i].staggerTimer = std::max(soldiers_[i].staggerTimer, values_->shieldbearer.staggerExplosion);
+                navForSoldier(i).stopAgent(soldiers_[i].agent);
             }
-            z_.soldaten[i].schildOffen = std::max(z_.soldaten[i].schildOffen, 0.85f);
+            s_.soldiers[i].shieldOpen = std::max(s_.soldiers[i].shieldOpen, 0.85f);
         }
-        const float mult = (istGepanzert ? schadenGepanzert : schadenUngepanzert) * typFaktor;
-        schadeSoldat(i, schaden * anteil * mult, static_cast<int>(TeilArt::Brust), mitte,
-                     normiert(mitte - ort) * (1.5f * KUGEL_STOSS), TrefferArt::Explosion,
-                     (istGepanzert && mult > 1.05f) || (z_.soldaten[i].typ == GegnerTyp::Schildtraeger && typFaktor < 0.99f));
-        if (brandDauer > 0.0f && brandSchaden > 0.0f && z_.soldaten[i].lebt) {
-            soldaten_[i].brandRest = std::max(soldaten_[i].brandRest, brandDauer);
-            soldaten_[i].brandSchaden = std::max(soldaten_[i].brandSchaden, brandSchaden);
-            soldaten_[i].brandQuelle = quelle_;
-            soldaten_[i].brandSpieler = aktiverSpieler_;
-            z_.soldaten[i].brennt = soldaten_[i].brandRest;
+        const float mult = (isArmored ? damageArmored : damageUnarmored) * typeFactor;
+        damageSoldier(i, damage * frac * mult, static_cast<int>(BodyPartKind::Chest), center,
+                      normalized(center - pos) * (1.5f * BULLET_IMPULSE), HitKind::Explosion,
+                      (isArmored && mult > 1.05f) || (s_.soldiers[i].type == EnemyType::Shieldbearer && typeFactor < 0.99f));
+        if (burnDuration > 0.0f && burnDamage > 0.0f && s_.soldiers[i].alive) {
+            soldiers_[i].burnRem = std::max(soldiers_[i].burnRem, burnDuration);
+            soldiers_[i].burnDamage = std::max(soldiers_[i].burnDamage, burnDamage);
+            soldiers_[i].burnSource = source_;
+            soldiers_[i].burnPlayer = activePlayer_;
+            s_.soldiers[i].burning = soldiers_[i].burnRem;
         }
     }
-    if (!schontGegner) {
-        for (std::size_t si = 0; si < z_.sentries.size();) {
-            const Vec3 mitte = z_.sentries[si].ort + Vec3{0.0f, 0.5f * SENTRY_HOEHE, 0.0f};
+    if (!spareEnemies) {
+        for (std::size_t si = 0; si < s_.sentries.size();) {
+            const Vec3 center = s_.sentries[si].pos + Vec3{0.0f, 0.5f * SENTRY_HEIGHT, 0.0f};
             float a = 0.0f;
-            if (trifft(mitte, &a)) {
-                const std::size_t vorher = z_.sentries.size();
-                schadeSentry(si, schaden * a * schadenGepanzert, mitte, normiert(mitte - ort));
-                if (z_.sentries.size() < vorher) continue;
+            if (hits(center, &a)) {
+                const std::size_t before = s_.sentries.size();
+                damageSentry(si, damage * a * damageArmored, center, normalized(center - pos));
+                if (s_.sentries.size() < before) continue;
             }
             ++si;
         }
     }
-    explosionDirekt_ = false;
-    if (gegnerGetroffen && quelle_.art == KillQuelle::Waffe && quelle_.waffe >= 0 && quelle_.waffe < WAFFEN_ZAEHLER) {
-        ++z_.wellen.treffer;
-        ++z_.anzeige.waffen[static_cast<std::size_t>(quelle_.waffe)].treffer;
+    explosionDirect_ = false;
+    if (enemyHit && source_.kind == KillSource::Weapon && source_.weapon >= 0 && source_.weapon < WEAPON_COUNT) {
+        ++s_.waves.hits;
+        ++s_.hud.weapons[static_cast<std::size_t>(source_.weapon)].hits;
     }
-    // Medaillen (M5a): zwei oder mehr Kills mit einem Fass oder mit einer eigenen Granate.
-    if (z_.anzeige.kills - killsVorher >= 2) {
-        if (quelle_.art == KillQuelle::Fass) vergibMedaille(Medaille::Feuerwerk);
-        else if (quelle_.art == KillQuelle::Granate || quelle_.art == KillQuelle::Waffe) vergibMedaille(Medaille::Volltreffer);
+    // Medals (M5a): two or more kills with a barrel or own grenade.
+    if (s_.hud.kills - killsBefore >= 2) {
+        if (source_.kind == KillSource::Barrel) awardMedal(Medal::Fireworks);
+        else if (source_.kind == KillSource::Grenade || source_.kind == KillSource::Weapon) awardMedal(Medal::DirectHit);
     }
-    float anteil = 0.0f;
-    if (!koopAktiv_) {
-        if (!z_.spieler.tot && trifft(z_.spieler.ort + Vec3{0.0f, 0.9f, 0.0f}, &anteil)) {
-            schadeSpieler(schaden * anteil * eigenschadenFaktor, ort);
+    float frac = 0.0f;
+    if (!coopActive_) {
+        if (!s_.player.dead && hits(s_.player.pos + Vec3{0.0f, 0.9f, 0.0f}, &frac)) {
+            damagePlayer(damage * frac * selfDamageFactor, pos);
         }
     } else {
-        // Koop: Gegnergranaten und Fässer (quelle_.art == Sonstiges oder Fass) verletzen alle Spieler.
-        // Eigene Granaten/C4/RPG/Granatwerfer/Mörser verletzen im normalen Koop nur den Werfer selbst,
-        // im Hardcore-Modus (Friendly Fire) zusätzlich auch getroffene Mitspieler.
-        const bool trifftAlle = quelle_.art == KillQuelle::Sonstiges || quelle_.art == KillQuelle::Fass;
-        if (trifftAlle) {
-            const int gemerkt = aktiverSpieler_;
-            if (gemerkt >= 0 && gemerkt < MAX_KOOP_SPIELER && slots_[static_cast<std::size_t>(gemerkt)].belegt) {
-                speichereSpielerKontext(gemerkt);
+        // Co-op: enemy grenades and barrels (source_.kind == Other or Barrel) hurt all players.
+        // Own grenades/C4/RPG/launcher/mortar hurt only the thrower in normal co-op,
+        // and in Hardcore mode (Friendly Fire) also hit teammates.
+        const bool hitsAll = source_.kind == KillSource::Other || source_.kind == KillSource::Barrel;
+        if (hitsAll) {
+            const int saved = activePlayer_;
+            if (saved >= 0 && saved < MAX_COOP_PLAYERS && slots_[static_cast<std::size_t>(saved)].occupied) {
+                savePlayerContext(saved);
             }
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                if (!istSpielerZielbar(p)) continue;
-                ladeSpielerKontext(p);
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                if (!isPlayerTargetable(p)) continue;
+                loadPlayerContext(p);
                 float a = 0.0f;
-                if (trifft(z_.spieler.ort + Vec3{0.0f, 0.9f, 0.0f}, &a)) {
-                    schadeSpieler(schaden * a * eigenschadenFaktor, ort);
+                if (hits(s_.player.pos + Vec3{0.0f, 0.9f, 0.0f}, &a)) {
+                    damagePlayer(damage * a * selfDamageFactor, pos);
                 }
-                speichereSpielerKontext(p);
+                savePlayerContext(p);
             }
-            if (gemerkt >= 0 && gemerkt < MAX_KOOP_SPIELER && slots_[static_cast<std::size_t>(gemerkt)].belegt) {
-                ladeSpielerKontext(gemerkt);
+            if (saved >= 0 && saved < MAX_COOP_PLAYERS && slots_[static_cast<std::size_t>(saved)].occupied) {
+                loadPlayerContext(saved);
             } else {
-                aktiverSpieler_ = gemerkt;
+                activePlayer_ = saved;
             }
         } else {
-            if (istFriendlyFireAktiv()) {
-                for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                    if (p == aktiverSpieler_ || !istSpielerZielbar(p)) continue;
-                    const Vec3 mitte = slots_[static_cast<std::size_t>(p)].spieler.ort + Vec3{0.0f, 0.9f, 0.0f};
+            if (isFriendlyFireActive()) {
+                for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                    if (p == activePlayer_ || !isPlayerTargetable(p)) continue;
+                    const Vec3 center = slots_[static_cast<std::size_t>(p)].player.pos + Vec3{0.0f, 0.9f, 0.0f};
                     float a = 0.0f;
-                    if (trifft(mitte, &a)) {
-                        schadeMitspielerFriendlyFire(p, schaden * a, ort, mitte, false);
+                    if (hits(center, &a)) {
+                        damageTeammateFriendlyFire(p, damage * a, pos, center, false);
                     }
                 }
             }
-            if (aktiverSpieler_ >= 0 && !z_.spieler.tot && !z_.spieler.amBodenLiegt &&
-                trifft(z_.spieler.ort + Vec3{0.0f, 0.9f, 0.0f}, &anteil)) {
-                schadeSpieler(schaden * anteil * eigenschadenFaktor, ort);
+            if (activePlayer_ >= 0 && !s_.player.dead && !s_.player.downed &&
+                hits(s_.player.pos + Vec3{0.0f, 0.9f, 0.0f}, &frac)) {
+                damagePlayer(damage * frac * selfDamageFactor, pos);
             }
         }
     }
-    // Fässer in der Nähe gehen kurz darauf auch hoch (Kettenreaktion).
-    for (std::size_t i = 0; i < z_.faesser.size(); ++i) {
-        Fass& fass = z_.faesser[i];
-        if (!fass.steht || fass.zuendung >= 0.0f) continue;
+    // Nearby barrels detonate shortly after (chain reaction).
+    for (std::size_t i = 0; i < s_.barrels.size(); ++i) {
+        Barrel& barrel = s_.barrels[i];
+        if (!barrel.standing || barrel.fuse >= 0.0f) continue;
         float a = 0.0f;
-        if (trifft(fass.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f}, &a)) {
-            fass.zuendung = werte_->fass.kettenVerzoegerung;
-            fass.kettenGezuendet = true;
-            if (aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
-                fass.besitzer = static_cast<std::int8_t>(aktiverSpieler_);
+        if (hits(barrel.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f}, &a)) {
+            barrel.fuse = values_->barrel.chainDelay;
+            barrel.chainIgnited = true;
+            if (activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+                barrel.owner = static_cast<std::int8_t>(activePlayer_);
             }
         }
     }
 }
 
-// Blendgranate: Wer hinsieht, ist ein paar Sekunden blind.
-void Spiel::blende(Vec3 ort) {
-    const BlendWerte& b = werte_->blend;
-    melde(EreignisArt::BlendKnall, ort);
-    geraeusch(ort, werte_->wahrnehmung.hoerweiteExplosion * 0.6f, false);
-    for (std::size_t i = 0; i < z_.soldaten.size(); ++i) {
-        SoldatZustand& g = z_.soldaten[i];
-        if (!g.lebt || g.puppe) continue;
-        const Vec3 kopf = g.figur.pos + Vec3{0.0f, 1.6f, 0.0f};
-        const float d = laenge(kopf - ort);
-        if (d > b.radius || !sichtFrei(ort, kopf)) continue;
-        // Wer weggeschaut hat, ist weniger lange blind; ganz nah hilft auch das nicht.
-        const float winkel = std::fabs(winkelUnterschied(g.figur.richtung, gierZu(g.figur.pos, ort)));
-        const float faktor = d < 3.0f ? 1.0f : (winkel < gradZuBogen(100.0f) ? 1.0f : 0.4f);
-        g.geblendet = std::max(g.geblendet, b.blindDauer * faktor);
-        if (g.typ == GegnerTyp::Schildtraeger) {
-            if (karte_.wellen) {
-                soldaten_[i].taumelUhr = std::max(soldaten_[i].taumelUhr, werte_->schildtraeger.taumelBlend * faktor);
+// Flashbang: anyone looking at it is blinded for a few seconds.
+void Game::flashbang(Vec3 pos) {
+    const FlashValues& f = values_->flash;
+    emit(EventKind::FlashBang, pos);
+    sound(pos, values_->perception.hearRangeExplosion * 0.6f, false);
+    for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+        SoldierState& g = s_.soldiers[i];
+        if (!g.alive || g.dummy) continue;
+        const Vec3 head = g.figure.pos + Vec3{0.0f, 1.6f, 0.0f};
+        const float d = length(head - pos);
+        if (d > f.radius || !lineOfSightClear(pos, head)) continue;
+        // Looking away reduces blind duration; at very close range even that does not help.
+        const float angle = std::fabs(angleDiff(g.figure.yaw, yawTo(g.figure.pos, pos)));
+        const float factor = d < 3.0f ? 1.0f : (angle < degToRad(100.0f) ? 1.0f : 0.4f);
+        g.blinded = std::max(g.blinded, f.blindDuration * factor);
+        if (g.type == EnemyType::Shieldbearer) {
+            if (map_.waves) {
+                soldiers_[i].staggerTimer = std::max(soldiers_[i].staggerTimer, values_->shieldbearer.staggerFlash * factor);
             }
-            g.schildOffen = std::max(g.schildOffen, 0.85f);
+            g.shieldOpen = std::max(g.shieldOpen, 0.85f);
         }
-        if (karte_.wellen) {
-            SoldatIntern& intern = soldaten_[i];
-            intern.entdeckung = 0.0f;
-            navFuerSoldat(i).halteAn(intern.laeufer);
+        if (map_.waves) {
+            SoldierInternal& intern = soldiers_[i];
+            intern.detection = 0.0f;
+            navForSoldier(i).stopAgent(intern.agent);
         }
     }
-    // Der Spieler selbst (und im Hardcore-Koop mit Friendly Fire auch Mitspieler): geblendet, wenn sie hinsehen.
-    auto blendeAktivenSpieler = [&]() {
-        const SpielerZustand& s = z_.spieler;
-        if (s.tot || (koopAktiv_ && (aktiverSpieler_ < 0 || s.amBodenLiegt || s.ausgeblutet))) return;
-        const float d = laenge(auge() - ort);
-        if (d > 1.3f * b.radius || !sichtFrei(ort, auge())) return;
-        const Vec3 blick = blickrichtung(s.gier, s.neigung);
-        const float hin = d < 0.5f ? 1.0f : skalar(blick, (ort - auge()) * (1.0f / d));
-        const float staerke = std::clamp((hin + 0.2f) / 1.2f, 0.0f, 1.0f) * std::clamp(1.3f - d / b.radius, 0.3f, 1.0f);
-        z_.anzeige.blendung = std::max(z_.anzeige.blendung, b.spielerDauer * staerke);
-        z_.anzeige.pfeifen = std::max(z_.anzeige.pfeifen, b.spielerDauer * std::clamp(1.4f - d / b.radius, 0.2f, 1.0f));
-        melde(EreignisArt::SpielerGeblendet, auge(), std::clamp(1.4f - d / b.radius, 0.2f, 1.0f));
+    // The player (and in Hardcore co-op with Friendly Fire, teammates): blinded if looking.
+    auto flashActivePlayer = [&]() {
+        const PlayerState& p = s_.player;
+        if (p.dead || (coopActive_ && (activePlayer_ < 0 || p.downed || p.bledOut))) return;
+        const float d = length(eye() - pos);
+        if (d > 1.3f * f.radius || !lineOfSightClear(pos, eye())) return;
+        const Vec3 look = lookDirection(p.yaw, p.pitch);
+        const float toward = d < 0.5f ? 1.0f : dot(look, (pos - eye()) * (1.0f / d));
+        const float strength = std::clamp((toward + 0.2f) / 1.2f, 0.0f, 1.0f) * std::clamp(1.3f - d / f.radius, 0.3f, 1.0f);
+        s_.hud.flashblind = std::max(s_.hud.flashblind, f.playerDuration * strength);
+        s_.hud.tinnitus = std::max(s_.hud.tinnitus, f.playerDuration * std::clamp(1.4f - d / f.radius, 0.2f, 1.0f));
+        emit(EventKind::PlayerFlashed, eye(), std::clamp(1.4f - d / f.radius, 0.2f, 1.0f));
     };
-    blendeAktivenSpieler();
-    if (istFriendlyFireAktiv()) {
-        const int werfer = aktiverSpieler_;
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            if (p == werfer || !istSpielerZielbar(p)) continue;
-            const SpielerKontextWechsel kontext(*this, p);
-            blendeAktivenSpieler();
+    flashActivePlayer();
+    if (isFriendlyFireActive()) {
+        const int thrower = activePlayer_;
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (p == thrower || !isPlayerTargetable(p)) continue;
+            const PlayerContextScope ctx(*this, p);
+            flashActivePlayer();
         }
     }
 }
 
-// Der Messerstich trifft (Zeitpunkt treffer_nach). Von hinten tötet er sofort.
-void Spiel::stichPruefen() {
-    const MesserWerte& m = werte_->messer;
-    const SpielerZustand& s = z_.spieler;
-    const MesserAngriff angriff = messerAngriff(m, s.messerStichArt);
-    const Vec3 vorn{std::sin(s.gier), 0.0f, std::cos(s.gier)};
-    int ziel = -1;
-    float beste = angriff.reichweite + 0.45f;
-    const float cosKegel = std::cos(gradZuBogen(angriff.kegelGrad));
-    for (std::size_t i = 0; i < z_.soldaten.size(); ++i) {
-        const SoldatZustand& g = z_.soldaten[i];
-        if (!g.lebt) continue;
-        const Vec3 d = waagerecht(g.figur.pos - s.ort);
-        const float entfernung = laenge(d);
-        const float vexReichweiteBonus = g.typ == GegnerTyp::KommandantVex ? 1.15f : 0.0f;
-        if (entfernung > beste + vexReichweiteBonus || std::fabs(g.figur.pos.y - s.ort.y) > 1.2f) continue;
-        if (entfernung > 0.3f && skalar(d * (1.0f / entfernung), vorn) < cosKegel) continue;
-        beste = std::min(beste, entfernung);
-        ziel = static_cast<int>(i);
+// Knife stab hits (at hitDelay). From behind it kills immediately.
+void Game::checkKnifeSlash() {
+    const KnifeValues& k = values_->knife;
+    const PlayerState& p = s_.player;
+    const KnifeAttack attack = knifeAttack(k, p.knifeStabKind);
+    const Vec3 forward{std::sin(p.yaw), 0.0f, std::cos(p.yaw)};
+    int target = -1;
+    float best = attack.range + 0.45f;
+    const float cosCone = std::cos(degToRad(attack.coneDeg));
+    for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+        const SoldierState& g = s_.soldiers[i];
+        if (!g.alive) continue;
+        const Vec3 d = horizontal(g.figure.pos - p.pos);
+        const float dist = length(d);
+        const float vexRangeBonus = g.type == EnemyType::CommanderVex ? 1.15f : 0.0f;
+        if (dist > best + vexRangeBonus || std::fabs(g.figure.pos.y - p.pos.y) > 1.2f) continue;
+        if (dist > 0.3f && dot(d * (1.0f / dist), forward) < cosCone) continue;
+        best = std::min(best, dist);
+        target = static_cast<int>(i);
     }
-    if (ziel < 0) {
-        // Falls kein Gegner getroffen: prüfen, ob eine Sentry Gun direkt vor dem Spieler steht.
-        int sentryZiel = -1;
-        float besteS = angriff.reichweite + 0.45f;
-        for (std::size_t si = 0; si < z_.sentries.size(); ++si) {
-            const Vec3 d = waagerecht(z_.sentries[si].ort - s.ort);
-            const float entf = laenge(d);
-            if (entf > besteS || std::fabs(z_.sentries[si].ort.y - s.ort.y) > 1.2f) continue;
-            if (entf > 0.3f && skalar(d * (1.0f / entf), vorn) < cosKegel) continue;
-            besteS = entf;
-            sentryZiel = static_cast<int>(si);
+    if (target < 0) {
+        // If no enemy hit: check if a Sentry Gun stands directly in front of the player.
+        int sentryTarget = -1;
+        float bestS = attack.range + 0.45f;
+        for (std::size_t si = 0; si < s_.sentries.size(); ++si) {
+            const Vec3 d = horizontal(s_.sentries[si].pos - p.pos);
+            const float dist = length(d);
+            if (dist > bestS || std::fabs(s_.sentries[si].pos.y - p.pos.y) > 1.2f) continue;
+            if (dist > 0.3f && dot(d * (1.0f / dist), forward) < cosCone) continue;
+            bestS = dist;
+            sentryTarget = static_cast<int>(si);
         }
-        if (sentryZiel >= 0) {
-            const Vec3 sOrt = z_.sentries[static_cast<std::size_t>(sentryZiel)].ort + Vec3{0.0f, 0.6f, 0.0f};
-            melde(EreignisArt::MesserTreffer, sOrt);
-            schadeSentry(static_cast<std::size_t>(sentryZiel), angriff.schaden, sOrt, vorn);
+        if (sentryTarget >= 0) {
+            const Vec3 sPos = s_.sentries[static_cast<std::size_t>(sentryTarget)].pos + Vec3{0.0f, 0.6f, 0.0f};
+            emit(EventKind::KnifeHit, sPos);
+            damageSentry(static_cast<std::size_t>(sentryTarget), attack.damage, sPos, forward);
             return;
         }
-        if (istFriendlyFireAktiv()) {
-            int ffZiel = -1;
-            float besteP = angriff.reichweite + 0.45f;
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                if (p == aktiverSpieler_ || !istSpielerZielbar(p)) continue;
-                const Vec3 pOrt = slots_[static_cast<std::size_t>(p)].spieler.ort;
-                const Vec3 d = waagerecht(pOrt - s.ort);
-                const float entf = laenge(d);
-                if (entf > besteP || std::fabs(pOrt.y - s.ort.y) > 1.2f) continue;
-                if (entf > 0.3f && skalar(d * (1.0f / entf), vorn) < cosKegel) continue;
-                besteP = entf;
-                ffZiel = p;
+        if (isFriendlyFireActive()) {
+            int ffTarget = -1;
+            float bestP = attack.range + 0.45f;
+            for (int pl = 0; pl < MAX_COOP_PLAYERS; ++pl) {
+                if (pl == activePlayer_ || !isPlayerTargetable(pl)) continue;
+                const Vec3 pPos = slots_[static_cast<std::size_t>(pl)].player.pos;
+                const Vec3 d = horizontal(pPos - p.pos);
+                const float dist = length(d);
+                if (dist > bestP || std::fabs(pPos.y - p.pos.y) > 1.2f) continue;
+                if (dist > 0.3f && dot(d * (1.0f / dist), forward) < cosCone) continue;
+                bestP = dist;
+                ffTarget = pl;
             }
-            if (ffZiel >= 0) {
-                const Vec3 zOrt = slots_[static_cast<std::size_t>(ffZiel)].spieler.ort + Vec3{0.0f, 1.15f, 0.0f};
-                melde(EreignisArt::MesserTreffer, zOrt);
-                schadeMitspielerFriendlyFire(ffZiel, angriff.schaden, s.ort, zOrt, false);
+            if (ffTarget >= 0) {
+                const Vec3 tPos = slots_[static_cast<std::size_t>(ffTarget)].player.pos + Vec3{0.0f, 1.15f, 0.0f};
+                emit(EventKind::KnifeHit, tPos);
+                damageTeammateFriendlyFire(ffTarget, attack.damage, p.pos, tPos, false);
             }
         }
         return;
     }
-    SoldatZustand& g = z_.soldaten[static_cast<std::size_t>(ziel)];
-    // Von hinten: Der Spieler steht hinter dem Gegner (gemessen an seiner Blickrichtung).
-    const float winkel = std::fabs(winkelUnterschied(g.figur.richtung, gierZu(g.figur.pos, s.ort)));
-    const bool vonHinten = winkel > gradZuBogen(m.rueckseiteWinkel) && !g.puppe;
-    float schaden = vonHinten ? g.gesundheit + 1.0f
-                              : angriff.schaden * (g.typ == GegnerTyp::Gepanzerter ? werte_->gepanzerter.panzerFaktor : 1.0f);
-    // Bosse tötet kein einzelner Stich: Juggernaut gedämpft, Phase-1-Bosse erhalten starken aber nicht sofort tödlichen Stich.
-    if (g.typ == GegnerTyp::Juggernaut) schaden = angriff.schaden * (vonHinten ? 1.0f : werte_->juggernaut.panzerFaktor);
-    else if (g.typ == GegnerTyp::KommandantVex) schaden = angriff.schaden * (vonHinten ? 1.0f : werte_->kommandantVex.panzerFaktor);
-    else if (istBossGegner(g.typ)) schaden = angriff.schaden * (vonHinten ? 1.5f : 1.0f);
-    // Schildträger: von hinten/flankiert sofort tödlich; frontal fängt der geschlossene Schild den Stich großteils ab,
-    // bringt ihn aber kurz aus dem Gleichgewicht (schwerer Stich öffnet den Schild spürbar länger).
-    if (g.typ == GegnerTyp::Schildtraeger && !vonHinten && winkel < gradZuBogen(85.0f) && g.schildOffen < 0.5f) {
-        schaden = angriff.schaden * 0.25f;
-        soldaten_[static_cast<std::size_t>(ziel)].taumelUhr =
-            std::max(soldaten_[static_cast<std::size_t>(ziel)].taumelUhr, angriff.schildTaumel);
-        if (s.messerStichArt == 3) {
-            g.schildOffen = std::max(g.schildOffen, 0.70f);
+    SoldierState& g = s_.soldiers[static_cast<std::size_t>(target)];
+    // From behind: the player stands behind the enemy (measured against their facing).
+    const float angle = std::fabs(angleDiff(g.figure.yaw, yawTo(g.figure.pos, p.pos)));
+    const bool fromBehind = angle > degToRad(k.backstabAngle) && !g.dummy;
+    float damage = fromBehind ? g.health + 1.0f
+                              : attack.damage * (g.type == EnemyType::Armored ? values_->armored.armorFactor : 1.0f);
+    // Bosses are not killed by a single stab: Juggernaut dampened, phase-1 bosses take strong but non-instant-kill stab.
+    if (g.type == EnemyType::Juggernaut) damage = attack.damage * (fromBehind ? 1.0f : values_->juggernaut.armorFactor);
+    else if (g.type == EnemyType::CommanderVex) damage = attack.damage * (fromBehind ? 1.0f : values_->commanderVex.armorFactor);
+    else if (isBossEnemy(g.type)) damage = attack.damage * (fromBehind ? 1.5f : 1.0f);
+    // Shieldbearer: lethal from behind/flanked; frontally the closed shield absorbs most of the stab,
+    // but knocks them off balance (heavy stab opens the shield noticeably longer).
+    if (g.type == EnemyType::Shieldbearer && !fromBehind && angle < degToRad(85.0f) && g.shieldOpen < 0.5f) {
+        damage = attack.damage * 0.25f;
+        soldiers_[static_cast<std::size_t>(target)].staggerTimer =
+            std::max(soldiers_[static_cast<std::size_t>(target)].staggerTimer, attack.shieldStagger);
+        if (p.knifeStabKind == 3) {
+            g.shieldOpen = std::max(g.shieldOpen, 0.70f);
         }
-        melde(EreignisArt::SchildTreffer, g.figur.pos + Vec3{0.0f, 1.15f, 0.0f});
+        emit(EventKind::ShieldHit, g.figure.pos + Vec3{0.0f, 1.15f, 0.0f});
     }
-    const Vec3 ort = g.figur.pos + Vec3{0.0f, 1.2f, 0.0f};
-    // Medaille „Lautlos“ (M5a): von hinten, und der Gegner hat den Spieler noch nicht entdeckt.
-    const SoldatIntern& intern = soldaten_[static_cast<std::size_t>(ziel)];
-    stichLautlos_ = vonHinten && !intern.kampf && intern.ki != Ki::Kampf;
-    schadeSoldat(static_cast<std::size_t>(ziel), schaden, static_cast<int>(TeilArt::Brust), ort, vorn * KUGEL_STOSS,
-                 TrefferArt::Messer);
-    stichLautlos_ = false;
+    const Vec3 pos = g.figure.pos + Vec3{0.0f, 1.2f, 0.0f};
+    // Medal "Silent" (M5a): from behind, and the enemy has not yet detected the player.
+    const SoldierInternal& intern = soldiers_[static_cast<std::size_t>(target)];
+    slashSilent_ = fromBehind && !intern.combat && intern.ai != Ai::Combat;
+    damageSoldier(static_cast<std::size_t>(target), damage, static_cast<int>(BodyPartKind::Chest), pos,
+                  forward * BULLET_IMPULSE, HitKind::Knife);
+    slashSilent_ = false;
 }
 
 // ---------------------------------------------------------------------------
-// Fässer
+// Barrels
 // ---------------------------------------------------------------------------
 
-void Spiel::stelleFaesserAuf() {
-    const SpielerZustand& s = z_.spieler;
-    z_.faesser.resize(karte_.faesser.size());
-    fassKoerper_.resize(karte_.faesser.size(), 0);
-    for (std::size_t i = 0; i < karte_.faesser.size(); ++i) {
-        Fass& fass = z_.faesser[i];
-        if (fass.steht && fassKoerper_[i] != 0) continue;
-        // Nicht dort aufstellen, wo gerade ein Spieler steht.
-        bool blockiert = false;
-        if (!koopAktiv_) {
-            blockiert = abstandWaagerecht(karte_.faesser[i], s.ort) < 1.0f && std::fabs(karte_.faesser[i].y - s.ort.y) < 2.0f;
+void Game::placeBarrels() {
+    const PlayerState& p = s_.player;
+    s_.barrels.resize(map_.barrels.size());
+    barrelBodies_.resize(map_.barrels.size(), 0);
+    for (std::size_t i = 0; i < map_.barrels.size(); ++i) {
+        Barrel& barrel = s_.barrels[i];
+        if (barrel.standing && barrelBodies_[i] != 0) continue;
+        // Do not place where a player is currently standing.
+        bool blocked = false;
+        if (!coopActive_) {
+            blocked = horizontalDistance(map_.barrels[i], p.pos) < 1.0f && std::fabs(map_.barrels[i].y - p.pos.y) < 2.0f;
         } else {
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                if (!slots_[static_cast<std::size_t>(p)].belegt) continue;
-                const Vec3 pOrt = slots_[static_cast<std::size_t>(p)].spieler.ort;
-                if (abstandWaagerecht(karte_.faesser[i], pOrt) < 1.0f && std::fabs(karte_.faesser[i].y - pOrt.y) < 2.0f) {
-                    blockiert = true;
+            for (int pl = 0; pl < MAX_COOP_PLAYERS; ++pl) {
+                if (!slots_[static_cast<std::size_t>(pl)].occupied) continue;
+                const Vec3 pPos = slots_[static_cast<std::size_t>(pl)].player.pos;
+                if (horizontalDistance(map_.barrels[i], pPos) < 1.0f && std::fabs(map_.barrels[i].y - pPos.y) < 2.0f) {
+                    blocked = true;
                     break;
                 }
             }
         }
-        if (blockiert) continue;
-        fass.ort = karte_.faesser[i];
-        fass.gesundheit = werte_->fass.gesundheit;
-        fass.steht = true;
-        fass.zuendung = -1.0f;
-        fass.besitzer = -1;
+        if (blocked) continue;
+        barrel.pos = map_.barrels[i];
+        barrel.health = values_->barrel.health;
+        barrel.standing = true;
+        barrel.fuse = -1.0f;
+        barrel.owner = -1;
         Block block;
-        block.mitte = fass.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f};
-        block.groesse = {2.0f * FASS_RADIUS, FASS_HOEHE, 2.0f * FASS_RADIUS};
-        fassKoerper_[i] = physik_.neuerQuader(block);
+        block.center = barrel.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f};
+        block.size = {2.0f * BARREL_RADIUS, BARREL_HEIGHT, 2.0f * BARREL_RADIUS};
+        barrelBodies_[i] = physics_.addBox(block);
     }
 }
 
-void Spiel::schadeFass(std::size_t nummer, float schaden) {
-    Fass& fass = z_.faesser[nummer];
-    if (!fass.steht) return;
-    if (aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
-        fass.besitzer = static_cast<std::int8_t>(aktiverSpieler_);
+void Game::damageBarrel(std::size_t index, float damage) {
+    Barrel& barrel = s_.barrels[index];
+    if (!barrel.standing) return;
+    if (activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+        barrel.owner = static_cast<std::int8_t>(activePlayer_);
     }
-    fass.gesundheit -= schaden;
-    if (fass.gesundheit <= 0.0f && fass.zuendung < 0.0f) fass.zuendung = 0.0f;
+    barrel.health -= damage;
+    if (barrel.health <= 0.0f && barrel.fuse < 0.0f) barrel.fuse = 0.0f;
 }
 
-void Spiel::bewegeFaesser() {
-    const FassWerte& f = werte_->fass;
-    const std::size_t fortschrittVorher = fortschritt_.size();
-    for (std::size_t i = 0; i < z_.faesser.size(); ++i) {
-        Fass& fass = z_.faesser[i];
-        if (!fass.steht || fass.zuendung < 0.0f) continue;
-        fass.zuendung -= DT;
-        if (fass.zuendung > 0.0f) continue;
-        const std::int8_t fassBesitzer = fass.besitzer;
-        const bool warKette = fass.kettenGezuendet;
-        fass.steht = false;
-        fass.zuendung = -1.0f;
-        fass.besitzer = -1;
-        fass.kettenGezuendet = false;
-        if (fassKoerper_[i] != 0) physik_.entferneQuader(fassKoerper_[i]);
-        fassKoerper_[i] = 0;
+void Game::moveBarrels() {
+    const BarrelValues& b = values_->barrel;
+    const std::size_t progressBefore = progress_.size();
+    for (std::size_t i = 0; i < s_.barrels.size(); ++i) {
+        Barrel& barrel = s_.barrels[i];
+        if (!barrel.standing || barrel.fuse < 0.0f) continue;
+        barrel.fuse -= DT;
+        if (barrel.fuse > 0.0f) continue;
+        const std::int8_t barrelOwner = barrel.owner;
+        const bool wasChain = barrel.chainIgnited;
+        barrel.standing = false;
+        barrel.fuse = -1.0f;
+        barrel.owner = -1;
+        barrel.chainIgnited = false;
+        if (barrelBodies_[i] != 0) physics_.removeBox(barrelBodies_[i]);
+        barrelBodies_[i] = 0;
         {
-            const SpielerKontextWechsel kontext(*this, fassBesitzer);
-            const QuellenWahl quelle(quelle_, {KillQuelle::Fass, -1});
-            const int killsVorher = z_.anzeige.kills;
-            explodiere(fass.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f}, f.radius, f.schaden, 1.0f);
-            if (warKette && z_.anzeige.kills - killsVorher >= 2) vergibMedaille(Medaille::Kettenreaktion);
+            const PlayerContextScope ctx(*this, barrelOwner);
+            const SourceScope src(source_, {KillSource::Barrel, -1});
+            const int killsBefore = s_.hud.kills;
+            explode(barrel.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f}, b.radius, b.damage, 1.0f);
+            if (wasChain && s_.hud.kills - killsBefore >= 2) awardMedal(Medal::ChainReaction);
         }
     }
-    // Auch Fass-Kills verkürzen den Feld-Ausrüstungs-Cooldown.
-    for (std::size_t k = fortschrittVorher; k < fortschritt_.size(); ++k) {
-        if (fortschritt_[k].art != FortschrittsEreignis::Art::Kill) continue;
-        if (!koopAktiv_) {
-            ladeFeldUmSekunden(werte_->feld.killBonus);
-        } else if (fortschritt_[k].spieler >= 0 && fortschritt_[k].spieler < MAX_KOOP_SPIELER &&
-                   slots_[static_cast<std::size_t>(fortschritt_[k].spieler)].belegt) {
-            const SpielerKontextWechsel kontext(*this, fortschritt_[k].spieler);
-            ladeFeldUmSekunden(werte_->feld.killBonus);
+    // Barrel kills also shorten field equipment cooldown.
+    for (std::size_t k = progressBefore; k < progress_.size(); ++k) {
+        if (progress_[k].kind != ProgressEvent::Kind::Kill) continue;
+        if (!coopActive_) {
+            rechargeFieldBySeconds(values_->field.killBonus);
+        } else if (progress_[k].player >= 0 && progress_[k].player < MAX_COOP_PLAYERS &&
+                   slots_[static_cast<std::size_t>(progress_[k].player)].occupied) {
+            const PlayerContextScope ctx(*this, progress_[k].player);
+            rechargeFieldBySeconds(values_->field.killBonus);
         }
     }
 }
 
-float Spiel::strahlTrifftFass(Vec3 start, Vec3 richtung, float maxEntfernung, int* nummer) const {
-    float beste = -1.0f;
-    *nummer = -1;
-    for (std::size_t i = 0; i < z_.faesser.size(); ++i) {
-        const Fass& fass = z_.faesser[i];
-        if (!fass.steht) continue;
-        // Grobe Vorauswahl: Der Strahl muss nah am Fass vorbeiführen.
-        const Vec3 mitte = fass.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f};
-        const float entlang = skalar(mitte - start, richtung);
-        if (entlang < -1.0f || entlang > maxEntfernung + 1.0f || laenge(mitte - (start + richtung * entlang)) > 1.0f) continue;
-        const float d = strahlTrifftQuader(start, richtung, fassLage(fass));
-        if (d >= 0.0f && d <= maxEntfernung && (beste < 0.0f || d < beste)) {
-            beste = d;
-            *nummer = static_cast<int>(i);
+float Game::rayHitsBarrel(Vec3 start, Vec3 dir, float maxDist, int* index) const {
+    float best = -1.0f;
+    *index = -1;
+    for (std::size_t i = 0; i < s_.barrels.size(); ++i) {
+        const Barrel& barrel = s_.barrels[i];
+        if (!barrel.standing) continue;
+        // Coarse pre-check: ray must pass near the barrel.
+        const Vec3 center = barrel.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f};
+        const float along = dot(center - start, dir);
+        if (along < -1.0f || along > maxDist + 1.0f || length(center - (start + dir * along)) > 1.0f) continue;
+        const float d = rayHitsBox(start, dir, barrelTransform(barrel));
+        if (d >= 0.0f && d <= maxDist && (best < 0.0f || d < best)) {
+            best = d;
+            *index = static_cast<int>(i);
         }
     }
-    return beste;
+    return best;
 }
 
 // ---------------------------------------------------------------------------
-// Beute, Helme, Rauch
+// LootDrop, Helmets, Smoke
 // ---------------------------------------------------------------------------
 
-void Spiel::lasseBeuteFallen(std::size_t nummer) {
-    const SoldatZustand& g = z_.soldaten[nummer];
-    const BeuteWerte& b = werte_->beute;
-    const Vec3 ort = g.figur.pos;
-    const Vec3 quer{std::cos(g.figur.richtung), 0.0f, -std::sin(g.figur.richtung)};
-    // Perk „Plünderer“ (M4b): öfter Beute. Gezogen wird gleich oft wie ohne Perk.
-    // Gepanzerter und Juggernaut lassen immer eine Platte fallen; beim Wellenrisiko „Aggressiv“
-    // lässt jeder Spezialist garantiert eine Panzerplatte fallen.
-    const bool garantiertBeide = soldaten_[nummer].garantierteBeute || g.typ == GegnerTyp::KommandantVex;
-    const bool garantiertesRisikoDrop =
-        z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::Aggressiv && istSpezialistGegner(g.typ);
-    if (garantiertBeide || istSchwerGepanzert(g.typ) || garantiertesRisikoDrop ||
-        zufall_.einheit() < b.platteChance * perk_.beuteFaktor) {
-        z_.beute.push_back({BEUTE_PLATTE, ort + quer * 0.4f, 0.0f});
+void Game::dropLoot(std::size_t index) {
+    const SoldierState& g = s_.soldiers[index];
+    const LootValues& lv = values_->loot;
+    const Vec3 pos = g.figure.pos;
+    const Vec3 side{std::cos(g.figure.yaw), 0.0f, -std::sin(g.figure.yaw)};
+    // Perk "Scavenger" (M4b): more frequent loot. Drawn the same number of times as without perk.
+    // Armored and Juggernaut always drop a plate; under wave risk "Aggressive"
+    // every specialist is guaranteed to drop an armor plate.
+    const bool guaranteedBoth = soldiers_[index].guaranteedLoot || g.type == EnemyType::CommanderVex;
+    const bool guaranteedRiskDrop =
+        s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive && isSpecialistEnemy(g.type);
+    if (guaranteedBoth || isHeavyArmored(g.type) || guaranteedRiskDrop ||
+        rng_.unit() < lv.plateChance * perk_.lootFactor) {
+        s_.loot.push_back({LOOT_PLATE, pos + side * 0.4f, 0.0f});
     }
-    if (garantiertBeide || zufall_.einheit() < b.magazinChance * perk_.beuteFaktor) {
-        z_.beute.push_back({BEUTE_MAGAZIN, ort - quer * 0.4f, 0.0f});
+    if (guaranteedBoth || rng_.unit() < lv.magChance * perk_.lootFactor) {
+        s_.loot.push_back({LOOT_MAG, pos - side * 0.4f, 0.0f});
     }
 }
 
-void Spiel::bewegeBeute() {
-    const float liegt = werte_->beute.liegt;
-    // Ein Magazin füllt alle ausgerüsteten Waffen (2 oder 3 mit Perk „Waffenmeister“) um ein Magazin auf.
-    // Für Spezialwaffen (Granatwerfer) gibt jedes Beute-Magazin 2 Granaten nach, damit sie nicht sofort überlaufen.
-    auto brauchtMunition = [](const WaffenZustand& wz) { return wz.reserve >= 0 && wz.reserve < wz.reserveMax; };
-    auto fuelleAuf = [this](WaffenZustand& wz) {
-        if (wz.reserve < 0) return;
-        const int kl = std::clamp(wz.klasse, 0, WAFFEN_ANZAHL - 1);
-        const WaffenWerte& gw = werte_->grundwaffe(static_cast<WaffenKlasse>(kl));
-        const int menge = gw.projektil
-                              ? (gw.projektilWirkung == ProjektilWirkung::Rakete
-                                     ? 1
-                                     : (gw.projektilWirkung == ProjektilWirkung::Explosion ? 2 : 4))
-                              : wz.magazin;
-        wz.reserve = std::min(wz.reserve + menge, wz.reserveMax);
+void Game::moveLoot() {
+    const float lifetime = values_->loot.lifetime;
+    // One magazine refills all equipped weapons (2 or 3 with Perk "Weapon Master") by one magazine.
+    // For special weapons (grenade launcher), each loot magazine gives 2 grenades so they don't overflow immediately.
+    auto needsAmmo = [](const WeaponState& ws) { return ws.reserve >= 0 && ws.reserve < ws.reserveMax; };
+    auto refill = [this](WeaponState& ws) {
+        if (ws.reserve < 0) return;
+        const int cl = std::clamp(ws.weaponClass, 0, WEAPON_COUNT - 1);
+        const WeaponValues& wv = values_->baseWeapon(static_cast<WeaponClass>(cl));
+        const int amount = wv.isProjectile
+                               ? (wv.projectileEffect == ProjectileEffect::Rocket
+                                      ? 1
+                                      : (wv.projectileEffect == ProjectileEffect::Explosion ? 2 : 4))
+                               : ws.magazine;
+        ws.reserve = std::min(ws.reserve + amount, ws.reserveMax);
     };
-    auto versucheAufheben = [&](Beute& b, SpielerZustand& s, WaffenZustand& aktivW,
-                                std::array<WaffenZustand, ZUSTAND_WAFFEN_PLAETZE>& plaetze, WaffenZustand& ruhend,
-                                int aktivIdx, int waffenAnz, int spielerPlatz) -> bool {
-        if (s.tot || s.amBodenLiegt || s.ausgeblutet) return false;
-        if (abstandWaagerecht(b.ort, s.ort) >= 1.3f || std::fabs(b.ort.y - s.ort.y) >= 1.5f) return false;
-        bool genommen = false;
-        const int n = std::clamp(waffenAnz, 2, ZUSTAND_WAFFEN_PLAETZE);
-        const int akt = std::clamp(aktivIdx, 0, n - 1);
-        plaetze[static_cast<std::size_t>(akt)] = aktivW;
-        if (b.art == BEUTE_PLATTE && s.ersatzPlatten < werte_->panzer.ersatzMax) {
-            ++s.ersatzPlatten;
-            genommen = true;
-        } else if (b.art == BEUTE_MAGAZIN) {
-            bool braucht = false;
-            for (int k = 0; k < n; ++k) braucht = braucht || brauchtMunition(plaetze[static_cast<std::size_t>(k)]);
-            if (braucht) {
-                for (int k = 0; k < n; ++k) fuelleAuf(plaetze[static_cast<std::size_t>(k)]);
-                aktivW = plaetze[static_cast<std::size_t>(akt)];
-                ruhend = plaetze[static_cast<std::size_t>((akt + 1) % n)];
-                genommen = true;
+    auto tryPickup = [&](LootDrop& l, PlayerState& p, WeaponState& activeW,
+                         std::array<WeaponState, STATE_WEAPON_SLOTS>& slots, WeaponState& stowed,
+                         int activeIdx, int weaponCount, int playerSlot) -> bool {
+        if (p.dead || p.downed || p.bledOut) return false;
+        if (horizontalDistance(l.pos, p.pos) >= 1.3f || std::fabs(l.pos.y - p.pos.y) >= 1.5f) return false;
+        bool taken = false;
+        const int n = std::clamp(weaponCount, 2, STATE_WEAPON_SLOTS);
+        const int act = std::clamp(activeIdx, 0, n - 1);
+        slots[static_cast<std::size_t>(act)] = activeW;
+        if (l.kind == LOOT_PLATE && p.sparePlates < values_->armor.maxSparePlates) {
+            ++p.sparePlates;
+            taken = true;
+        } else if (l.kind == LOOT_MAG) {
+            bool needed = false;
+            for (int k = 0; k < n; ++k) needed = needed || needsAmmo(slots[static_cast<std::size_t>(k)]);
+            if (needed) {
+                for (int k = 0; k < n; ++k) refill(slots[static_cast<std::size_t>(k)]);
+                activeW = slots[static_cast<std::size_t>(act)];
+                stowed = slots[static_cast<std::size_t>((act + 1) % n)];
+                taken = true;
             }
         }
-        if (genommen) {
-            const int alt = aktiverSpieler_;
-            aktiverSpieler_ = spielerPlatz;
-            melde(EreignisArt::Aufheben, b.ort);
-            aktiverSpieler_ = alt;
+        if (taken) {
+            const int prev = activePlayer_;
+            activePlayer_ = playerSlot;
+            emit(EventKind::Pickup, l.pos);
+            activePlayer_ = prev;
         }
-        return genommen;
+        return taken;
     };
-    for (std::size_t i = 0; i < z_.beute.size();) {
-        Beute& b = z_.beute[i];
-        b.alter += DT;
-        bool weg = b.alter > liegt;
-        if (!weg) {
-            if (!koopAktiv_) {
-                weg = versucheAufheben(b, z_.spieler, z_.waffe, z_.waffenPlaetze, z_.ruhendeWaffe, z_.aktiveWaffe,
-                                       z_.waffenAnzahl, aktiverSpieler_);
+    for (std::size_t i = 0; i < s_.loot.size();) {
+        LootDrop& l = s_.loot[i];
+        l.age += DT;
+        bool gone = l.age > lifetime;
+        if (!gone) {
+            if (!coopActive_) {
+                gone = tryPickup(l, s_.player, s_.weapon, s_.weaponSlots, s_.stowedWeapon, s_.activeWeapon,
+                                 s_.weaponCount, activePlayer_);
             } else {
-                for (int p = 0; p < MAX_KOOP_SPIELER && !weg; ++p) {
-                    SpielerSlot& sl = slots_[static_cast<std::size_t>(p)];
-                    if (!sl.belegt) continue;
-                    weg = versucheAufheben(b, sl.spieler, sl.waffeZustand, sl.waffenPlaetze, sl.ruhendeWaffe,
-                                           sl.aktiveWaffe, sl.waffenAnzahl, p);
+                for (int p = 0; p < MAX_COOP_PLAYERS && !gone; ++p) {
+                    PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
+                    if (!sl.occupied) continue;
+                    gone = tryPickup(l, sl.player, sl.weaponState, sl.weaponSlots, sl.stowedWeapon,
+                                     sl.activeWeapon, sl.weaponCount, p);
                 }
             }
         }
-        if (weg) z_.beute.erase(z_.beute.begin() + static_cast<std::ptrdiff_t>(i));
+        if (gone) s_.loot.erase(s_.loot.begin() + static_cast<std::ptrdiff_t>(i));
         else ++i;
     }
 }
 
-void Spiel::bewegeHelme() {
-    for (std::size_t i = 0; i < z_.helme.size();) {
-        FliegenderHelm& h = z_.helme[i];
-        h.alter += DT;
-        h.tempo.y -= 15.0f * DT;
-        const Vec3 weg = h.tempo * DT;
-        const float strecke = laenge(weg);
-        if (strecke > 1.0e-5f) {
-            const Vec3 richtung = weg * (1.0f / strecke);
-            const StrahlTreffer wand = physik_.strahl(h.ort, richtung, strecke + 0.08f);
-            if (wand.getroffen) {
-                h.ort = h.ort + richtung * std::max(wand.entfernung - 0.08f, 0.0f);
-                const float senkrecht = skalar(h.tempo, wand.normale);
-                if (senkrecht < -2.0f) melde(EreignisArt::GranateAbprall, h.ort, 0.5f);
-                h.tempo = (h.tempo - wand.normale * senkrecht) * 0.6f - wand.normale * (senkrecht * 0.3f);
-                h.drehTempo *= 0.6f;
+void Game::moveHelmets() {
+    for (std::size_t i = 0; i < s_.helmets.size();) {
+        FlyingHelmet& h = s_.helmets[i];
+        h.age += DT;
+        h.vel.y -= 15.0f * DT;
+        const Vec3 step = h.vel * DT;
+        const float dist = length(step);
+        if (dist > 1.0e-5f) {
+            const Vec3 dir = step * (1.0f / dist);
+            const RayHit wall = physics_.raycast(h.pos, dir, dist + 0.08f);
+            if (wall.hit) {
+                h.pos = h.pos + dir * std::max(wall.distance - 0.08f, 0.0f);
+                const float normalVel = dot(h.vel, wall.normal);
+                if (normalVel < -2.0f) emit(EventKind::GrenadeBounce, h.pos, 0.5f);
+                h.vel = (h.vel - wall.normal * normalVel) * 0.6f - wall.normal * (normalVel * 0.3f);
+                h.rotSpeed *= 0.6f;
             } else {
-                h.ort = h.ort + weg;
+                h.pos = h.pos + step;
             }
         }
-        h.drehung += h.drehTempo * DT;
-        if (h.alter > 8.0f) z_.helme.erase(z_.helme.begin() + static_cast<std::ptrdiff_t>(i));
+        h.rot += h.rotSpeed * DT;
+        if (h.age > 8.0f) s_.helmets.erase(s_.helmets.begin() + static_cast<std::ptrdiff_t>(i));
         else ++i;
     }
 }
 
-void Spiel::bewegeRauch() {
-    for (Rauchwolke& r : z_.rauch) r.alter += DT;
-    std::erase_if(z_.rauch, [](const Rauchwolke& r) { return r.alter > r.dauer; });
+void Game::moveSmoke() {
+    for (SmokeCloud& r : s_.smoke) r.age += DT;
+    std::erase_if(s_.smoke, [](const SmokeCloud& r) { return r.age > r.duration; });
 }
 
-// Liegt eine Rauchwolke zwischen zwei Punkten (oder steckt einer darin)?
-bool Spiel::rauchDazwischen(Vec3 a, Vec3 b) const {
-    const float aufbau = werte_->rauch.aufbau;
-    for (const Rauchwolke& r : z_.rauch) {
-        const float radius = r.sichtRadius(aufbau);
+// Is there a smoke cloud between two points (or is one inside it)?
+bool Game::smokeBetween(Vec3 a, Vec3 b) const {
+    const float buildup = values_->smoke.buildup;
+    for (const SmokeCloud& r : s_.smoke) {
+        const float radius = r.sightRadius(buildup);
         if (radius < 0.3f) continue;
-        const Vec3 mitte = r.sichtMitte(aufbau);
+        const Vec3 center = r.sightCenter(buildup);
         const Vec3 ab = b - a;
-        const float l2 = skalar(ab, ab);
-        const float t = l2 > 1.0e-6f ? std::clamp(skalar(mitte - a, ab) / l2, 0.0f, 1.0f) : 0.0f;
-        if (laenge(a + ab * t - mitte) < radius) return true;
+        const float l2 = dot(ab, ab);
+        const float t = l2 > 1.0e-6f ? std::clamp(dot(center - a, ab) / l2, 0.0f, 1.0f) : 0.0f;
+        if (length(a + ab * t - center) < radius) return true;
     }
     return false;
 }

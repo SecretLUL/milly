@@ -1,5 +1,5 @@
-// Track A (Mega-Update v9): Molotov-Feuerfelder, C4, Claymore, Stim-Spritze,
-// Feld-Ausrüstung (Munitionskiste / Plattenkiste) und vereinheitlichte [E]-Interaktion.
+// Molotov fire zones, C4, Claymore, Stim syringe,
+// Field Equipment (Ammo Crate / Plate Crate), and unified [E] interaction.
 #include "core/game.h"
 
 #include "core/game_helpers.h"
@@ -11,367 +11,357 @@
 
 namespace milly {
 
-using namespace spielhilfe;
+using namespace game_helpers;
 
 namespace {
 
-constexpr std::size_t MAX_FEUERFELDER = 8;
-constexpr std::size_t MAX_WELT_OBJEKTE = 24;
+constexpr std::size_t MAX_FIRE_ZONES = 8;
+constexpr std::size_t MAX_WORLD_OBJECTS = 24;
 
-std::uint16_t spielerBit(int platz) {
-    return static_cast<std::uint16_t>(1u << std::clamp(platz, 0, MAX_KOOP_SPIELER - 1));
+std::uint16_t playerBit(int slot) {
+    return static_cast<std::uint16_t>(1u << std::clamp(slot, 0, MAX_COOP_PLAYERS - 1));
 }
 
 } // namespace
 
-void Spiel::erzeugeFeuerfeld(Vec3 ort, std::int8_t besitzer) {
-    const MolotovWerte& mw = werte_->molotov;
-    erzeugeFeuerfeldMitWerten(ort, besitzer, mw.radius, mw.dauer, mw.schadenProSek);
+void Game::spawnFireZone(Vec3 pos, std::int8_t owner) {
+    const MolotovValues& mw = values_->molotov;
+    spawnFireZoneWithValues(pos, owner, mw.radius, mw.duration, mw.damagePerSec);
 }
 
-void Spiel::erzeugeFeuerfeldMitWerten(Vec3 ort, std::int8_t besitzer, float radius, float dauer, float schadenProSek) {
-    if (z_.feuerfelder.size() >= MAX_FEUERFELDER) {
-        z_.feuerfelder.erase(z_.feuerfelder.begin());
+void Game::spawnFireZoneWithValues(Vec3 pos, std::int8_t owner, float radius, float duration, float damagePerSec) {
+    if (s_.fireZones.size() >= MAX_FIRE_ZONES) {
+        s_.fireZones.erase(s_.fireZones.begin());
     }
-    Feuerfeld ff;
-    ff.ort = ort;
+    FireField ff;
+    ff.pos = pos;
     ff.radius = std::max(radius, 0.5f);
-    ff.alter = 0.0f;
-    ff.dauer = std::max(dauer, 0.5f);
-    ff.schadenProSek = std::max(schadenProSek, 0.0f);
-    ff.besitzer = besitzer;
-    z_.feuerfelder.push_back(ff);
+    ff.age = 0.0f;
+    ff.duration = std::max(duration, 0.5f);
+    ff.damagePerSec = std::max(damagePerSec, 0.0f);
+    ff.owner = owner;
+    s_.fireZones.push_back(ff);
 }
 
-void Spiel::ladeFeldUmSekunden(float sekunden) {
-    if (sekunden <= 0.0f || z_.spieler.feldLadung >= 1.0f) return;
-    const auto art = static_cast<FeldAusruestungArt>(
-        std::clamp(static_cast<int>(z_.spieler.feldArt), 0, FELD_ANZAHL - 1));
-    const float cd = feldCooldownSekunden(werte_->feld, art);
-    z_.spieler.feldLadung = std::clamp(z_.spieler.feldLadung + sekunden / cd, 0.0f, 1.0f);
+void Game::rechargeFieldBySeconds(float seconds) {
+    if (seconds <= 0.0f || s_.player.fieldCharge >= 1.0f) return;
+    const auto kind = static_cast<FieldUpgradeKind>(
+        std::clamp(static_cast<int>(s_.player.fieldKind), 0, FIELD_COUNT - 1));
+    const float cd = fieldUpgradeCooldownSec(values_->field, kind);
+    s_.player.fieldCharge = std::clamp(s_.player.fieldCharge + seconds / cd, 0.0f, 1.0f);
 }
 
-void Spiel::bedieneFeldAusruestung(const Eingabe& e) {
-    SpielerZustand& s = z_.spieler;
-    const FeldAusruestungWerte& fw = werte_->feld;
+void Game::handleFieldEquipment(const Input& e) {
+    PlayerState& s = s_.player;
+    const FieldUpgradeValues& fw = values_->field;
 
-    // Zeit-Cooldown tickt ausschließlich während aktiver Kampfwellen (nicht in Vorbereitung/Pause).
-    if (karte_.wellen && z_.wellen.phase == WellenPhase::Kampf && !wellenPausiert_ && !s.tot && !s.ausgeblutet) {
-        ladeFeldUmSekunden(DT);
+    // Time cooldown ticks only during active combat waves (not in prep/break).
+    if (map_.waves && s_.waves.phase == WavePhase::Combat && !wavesPaused_ && !s.dead && !s.bledOut) {
+        rechargeFieldBySeconds(DT);
     }
 
-    const bool frei = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert && s.empRest <= 0.0f &&
-                      s.hebeAufAnteil <= 0.0f && s.granateInHand == 0 && p_.messerZeit < 0.0f && s.plattenAnteil <= 0.0f &&
-                      s.stimAnteil <= 0.0f;
-    if (!frei || s.feldLadung < 0.999f) return;
-    if (!neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_FELD_AUSRUESTUNG)) return;
+    const bool free = !s.dead && !s.downed && !s.bledOut && !s.mantling && s.empRemaining <= 0.0f &&
+                      s.revivingRatio <= 0.0f && s.grenadeInHand == 0 && p_.knifeTime < 0.0f && s.plateRatio <= 0.0f &&
+                      s.stimRatio <= 0.0f;
+    if (!free || s.fieldCharge < 0.999f) return;
+    if (!newlyPressed(e.buttons, p_.prevButtons, BTN_FIELD_UPGRADE)) return;
 
-    if (s.moerserZielt) {
-        s.moerserZielt = false;
-        s.moerserZielGueltig = false;
-        s.moerserDachBlockiert = false;
+    if (s.mortarAiming) {
+        s.mortarAiming = false;
+        s.mortarTargetValid = false;
+        s.mortarRoofBlocked = false;
     }
-    if (s.ksGeschuetz.sentryVorschau) {
-        s.ksGeschuetz.sentryVorschau = false;
-        s.ksGeschuetz.vorschauFrei = false;
+    if (s.ksTurret.sentryPreview) {
+        s.ksTurret.sentryPreview = false;
+        s.ksTurret.previewClear = false;
     }
 
-    // Grundgerüst 29.11.2026: Sanitäter-Station, Spezial-Magazin und Notfall-Adrenalin stellen keine Kiste auf;
-    // sie gehören der Gruppe „feld“ (core/game_field_new.cpp). Ohne Wirkung bleibt die Ladung voll.
     {
-        const auto art = static_cast<FeldAusruestungArt>(std::clamp(static_cast<int>(s.feldArt), 0, FELD_ANZAHL - 1));
-        if (!istFeldKiste(art)) {
-            (void)feldNeuAktiviere(art);
+        const auto kind = static_cast<FieldUpgradeKind>(std::clamp(static_cast<int>(s.fieldKind), 0, FIELD_COUNT - 1));
+        if (!isFieldCrate(kind)) {
+            (void)fieldNewActivate(kind);
             return;
         }
     }
 
-    // Platzierungspunkt ca. 1,15 m vor dem Spieler auf dem Boden suchen.
-    const Vec3 vorn{std::sin(s.gier), 0.0f, std::cos(s.gier)};
-    const Vec3 start = s.ort + Vec3{0.0f, 0.85f, 0.0f};
-    const StrahlTreffer wand = physik_.strahl(start, vorn, 1.30f);
-    const float abstand = wand.getroffen ? std::max(wand.entfernung - 0.35f, 0.35f) : 1.15f;
-    Vec3 ziel = s.ort + vorn * abstand;
-    const StrahlTreffer boden = physik_.strahl(ziel + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 3.5f);
-    if (boden.getroffen) {
-        ziel.y = boden.ort.y;
+    // Find placement point ~1.15 m in front of player on the ground.
+    const Vec3 fwd{std::sin(s.yaw), 0.0f, std::cos(s.yaw)};
+    const Vec3 start = s.pos + Vec3{0.0f, 0.85f, 0.0f};
+    const RayHit wall = physics_.raycast(start, fwd, 1.30f);
+    const float dist = wall.hit ? std::max(wall.distance - 0.35f, 0.35f) : 1.15f;
+    Vec3 target = s.pos + fwd * dist;
+    const RayHit ground = physics_.raycast(target + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 3.5f);
+    if (ground.hit) {
+        target.y = ground.pos.y;
     }
 
-    // Maximal 1 aktives Exemplar pro Spieler: alte eigene Kiste vorher entfernen.
-    const std::int8_t besitzerId = static_cast<std::int8_t>(aktiverSpieler_);
-    std::erase_if(z_.weltObjekte, [besitzerId](const WeltObjekt& o) {
-        return o.besitzer == besitzerId &&
-               (o.art == WeltObjektArt::Munitionskiste || o.art == WeltObjektArt::Plattenkiste);
+    // Max 1 active crate per player: remove own old crate first.
+    const std::int8_t ownerId = static_cast<std::int8_t>(activePlayer_);
+    std::erase_if(s_.worldObjects, [ownerId](const WorldObject& o) {
+        return o.owner == ownerId &&
+               (o.kind == WorldObjectKind::AmmoCrate || o.kind == WorldObjectKind::PlateCrate);
     });
 
-    if (z_.weltObjekte.size() >= MAX_WELT_OBJEKTE) {
-        auto it = std::find_if(z_.weltObjekte.begin(), z_.weltObjekte.end(),
-                               [](const WeltObjekt& o) { return o.art != WeltObjektArt::NachschubKiste; });
-        if (it != z_.weltObjekte.end()) z_.weltObjekte.erase(it);
-        else z_.weltObjekte.erase(z_.weltObjekte.begin());
+    if (s_.worldObjects.size() >= MAX_WORLD_OBJECTS) {
+        auto it = std::find_if(s_.worldObjects.begin(), s_.worldObjects.end(),
+                               [](const WorldObject& o) { return o.kind != WorldObjectKind::SupplyCrate; });
+        if (it != s_.worldObjects.end()) s_.worldObjects.erase(it);
+        else s_.worldObjects.erase(s_.worldObjects.begin());
     }
 
-    const FeldAusruestungArt feldArt = static_cast<FeldAusruestungArt>(
-        std::clamp(static_cast<int>(s.feldArt), 0, FELD_ANZAHL - 1));
-    WeltObjekt obj;
-    obj.art = feldArt == FeldAusruestungArt::Plattenkiste ? WeltObjektArt::Plattenkiste : WeltObjektArt::Munitionskiste;
-    obj.besitzer = besitzerId;
-    obj.ort = ziel;
-    obj.gier = s.gier;
-    obj.alter = 0.0f;
-    obj.dauer = fw.dauer;
-    obj.ladungen = std::max(fw.ladungen, koopAktiv_ ? anzahlKoopSpieler() : 1);
-    obj.benutztMaske = 0;
-    z_.weltObjekte.push_back(obj);
+    const FieldUpgradeKind fieldKind = static_cast<FieldUpgradeKind>(
+        std::clamp(static_cast<int>(s.fieldKind), 0, FIELD_COUNT - 1));
+    WorldObject obj;
+    obj.kind = fieldKind == FieldUpgradeKind::PlateBox ? WorldObjectKind::PlateCrate : WorldObjectKind::AmmoCrate;
+    obj.owner = ownerId;
+    obj.pos = target;
+    obj.yaw = s.yaw;
+    obj.age = 0.0f;
+    obj.duration = fw.duration;
+    obj.charges = std::max(fw.charges, coopActive_ ? coopPlayerCount() : 1);
+    obj.usedMask = 0;
+    s_.worldObjects.push_back(obj);
 
-    s.feldLadung = 0.0f;
-    s.wurfAnteil = 0.75f;
-    p_.ausruestungSperre = 0.25f;
-    z_.waffe.laedtNach = false;
-    z_.waffe.nachladeAnteil = 0.0f;
+    s.fieldCharge = 0.0f;
+    s.throwRatio = 0.75f;
+    p_.equipmentCooldown = 0.25f;
+    s_.weapon.reloading = false;
+    s_.weapon.reloadRatio = 0.0f;
 
-    melde(EreignisArt::FeldKistePlatz, obj.ort);
-    ereignisse_.back().wert = static_cast<int>(feldArt);
+    emit(EventKind::FieldCratePlace, obj.pos);
+    events_.back().value = static_cast<int>(fieldKind);
 }
 
-void Spiel::bedieneStim(const Eingabe& e) {
-    SpielerZustand& s = z_.spieler;
-    const StimWerte& sw = werte_->stim;
+void Game::handleStim(const Input& e) {
+    PlayerState& s = s_.player;
+    const StimValues& sw = values_->stim;
 
-    // Laufende Stim-Injektionsanimation & Temposchub herunterzählen.
-    if (s.stimAnteil > 0.0f) {
-        s.stimAnteil = std::max(s.stimAnteil - DT / std::max(sw.anwendungDauer, 0.10f), 0.0f);
+    if (s.stimRatio > 0.0f) {
+        s.stimRatio = std::max(s.stimRatio - DT / std::max(sw.useDuration, 0.10f), 0.0f);
     }
-    if (s.stimRest > 0.0f) {
-        if (s.tot || s.amBodenLiegt || s.ausgeblutet) {
-            s.stimRest = 0.0f;
-            s.stimAnteil = 0.0f;
+    if (s.stimRemaining > 0.0f) {
+        if (s.dead || s.downed || s.bledOut) {
+            s.stimRemaining = 0.0f;
+            s.stimRatio = 0.0f;
         } else {
-            // Der Temposchub selbst wirkt als sauberer Multiplikator direkt in bewegeSpieler() (1 Physik-Schritt).
-            s.stimRest = std::max(s.stimRest - DT, 0.0f);
+            s.stimRemaining = std::max(s.stimRemaining - DT, 0.0f);
         }
     }
 
-    if (s.taktischArt != GRANATE_STIM) return;
-    const bool frei = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert &&
-                      s.hebeAufAnteil <= 0.0f && s.granateInHand == 0 && p_.messerZeit < 0.0f && s.plattenAnteil <= 0.0f &&
-                      s.stimAnteil <= 0.0f;
-    if (!frei || s.taktischeGranaten <= 0) return;
-    if (!neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_TAKTISCH)) return;
+    if (s.tacticalKind != GRENADE_STIM) return;
+    const bool free = !s.dead && !s.downed && !s.bledOut && !s.mantling &&
+                      s.revivingRatio <= 0.0f && s.grenadeInHand == 0 && p_.knifeTime < 0.0f && s.plateRatio <= 0.0f &&
+                      s.stimRatio <= 0.0f;
+    if (!free || s.tacticalGrenades <= 0) return;
+    if (!newlyPressed(e.buttons, p_.prevButtons, BTN_TACTICAL)) return;
 
-    --s.taktischeGranaten;
-    s.gesundheit = std::min(s.gesundheit + sw.heilung, s.gesundheitMax);
-    s.stimRest = sw.speedDauer;
-    s.stimAnteil = 1.0f;
-    p_.ausruestungSperre = std::min(sw.anwendungDauer, 0.45f);
-    z_.waffe.laedtNach = false;
-    z_.waffe.nachladeAnteil = 0.0f;
-    melde(EreignisArt::StimNutzen, auge());
+    --s.tacticalGrenades;
+    s.health = std::min(s.health + sw.heal, s.healthMax);
+    s.stimRemaining = sw.speedDuration;
+    s.stimRatio = 1.0f;
+    p_.equipmentCooldown = std::min(sw.useDuration, 0.45f);
+    s_.weapon.reloading = false;
+    s_.weapon.reloadRatio = 0.0f;
+    emit(EventKind::StimUse, eye());
 }
 
-void Spiel::aktualisiereInteraktionHinweis() {
-    SpielerZustand& s = z_.spieler;
-    s.kannInteragieren = false;
-    s.interaktionArt = 0;
-    if (s.tot || s.amBodenLiegt || s.ausgeblutet || s.kannAufheben || s.hebeAufZiel >= 0) return;
+void Game::updateInteractHint() {
+    PlayerState& s = s_.player;
+    s.canInteract = false;
+    s.interactKind = 0;
+    if (s.dead || s.downed || s.bledOut || s.canRevive || s.revivingTarget >= 0) return;
 
-    // Priorität 2 (nach Koop-Aufheben): aktive Nachschub-Kiste sichern ([E] halten).
-    if (karte_.wellen && z_.wellen.auftragAktiv && z_.wellen.auftragArt == MiniAuftragArt::Nachschub &&
-        abstandWaagerecht(s.ort, z_.wellen.auftragOrt) <= 2.8f &&
-        std::fabs(s.ort.y - z_.wellen.auftragOrt.y) <= 2.2f) {
-        s.kannInteragieren = true;
-        s.interaktionArt = 3;
+    // Priority 2 (after co-op revive): active Supply Crate ([E] hold).
+    if (map_.waves && s_.waves.contractActive && s_.waves.contractKind == MiniContractKind::Supply &&
+        horizontalDistance(s.pos, s_.waves.contractPos) <= 2.8f &&
+        std::fabs(s.pos.y - s_.waves.contractPos.y) <= 2.2f) {
+        s.canInteract = true;
+        s.interactKind = 3;
         return;
     }
 
-    // Priorität 3: Feld-Ausrüstungs-Kisten (Munitionskiste / Plattenkiste).
-    const float reichweite = std::max(werte_->feld.reichweite, 0.5f);
-    const std::uint16_t bit = spielerBit(aktiverSpieler_);
-    float beste = reichweite + 0.001f;
-    std::uint8_t besteArt = 0;
+    // Priority 3: Field Equipment Crates (Ammo Crate / Plate Crate).
+    const float range = std::max(values_->field.range, 0.5f);
+    const std::uint16_t bit = playerBit(activePlayer_);
+    float best = range + 0.001f;
+    std::uint8_t bestKind = 0;
 
-    for (const WeltObjekt& obj : z_.weltObjekte) {
-        if (obj.art != WeltObjektArt::Munitionskiste && obj.art != WeltObjektArt::Plattenkiste) continue;
-        if (obj.ladungen <= 0 || (obj.benutztMaske & bit) != 0) continue;
-        if (std::fabs(obj.ort.y - s.ort.y) > 1.8f) continue;
-        const float d = abstandWaagerecht(obj.ort, s.ort);
-        if (d < beste) {
-            beste = d;
-            besteArt = obj.art == WeltObjektArt::Munitionskiste ? 1 : 2;
+    for (const WorldObject& obj : s_.worldObjects) {
+        if (obj.kind != WorldObjectKind::AmmoCrate && obj.kind != WorldObjectKind::PlateCrate) continue;
+        if (obj.charges <= 0 || (obj.usedMask & bit) != 0) continue;
+        if (std::fabs(obj.pos.y - s.pos.y) > 1.8f) continue;
+        const float d = horizontalDistance(obj.pos, s.pos);
+        if (d < best) {
+            best = d;
+            bestKind = obj.kind == WorldObjectKind::AmmoCrate ? 1 : 2;
         }
     }
-    if (besteArt != 0) {
-        s.kannInteragieren = true;
-        s.interaktionArt = besteArt;
+    if (bestKind != 0) {
+        s.canInteract = true;
+        s.interactKind = bestKind;
         return;
     }
 
-    // Priorität 4: Seltene Beute-Drops & legendäre Leih-Waffen.
-    if (karte_.wellen && !z_.beute.empty()) {
-        for (const Beute& b : z_.beute) {
-            if (b.art < BEUTE_BUFF_SCHADEN) continue;
-            if (std::fabs(b.ort.y - s.ort.y) > 1.8f) continue;
-            if (abstandWaagerecht(b.ort, s.ort) < 2.4f) {
-                s.kannInteragieren = true;
-                s.interaktionArt = 4;
+    // Priority 4: Rare loot drops & legendary loan weapons.
+    if (map_.waves && !s_.loot.empty()) {
+        for (const LootDrop& l : s_.loot) {
+            if (l.kind < LOOT_BUFF_DAMAGE) continue;
+            if (std::fabs(l.pos.y - s.pos.y) > 1.8f) continue;
+            if (horizontalDistance(l.pos, s.pos) < 2.4f) {
+                s.canInteract = true;
+                s.interactKind = 4;
                 return;
             }
         }
     }
 }
 
-bool Spiel::versucheInteraktionE(const Eingabe& e) {
-    SpielerZustand& s = z_.spieler;
-    if (!neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_PLATTE)) return false;
-    if (s.tot || s.amBodenLiegt || s.ausgeblutet || s.klettert || s.hebeAufAnteil > 0.0f || s.kannAufheben ||
-        s.interaktionArt == 3) {
+bool Game::tryInteractE(const Input& e) {
+    PlayerState& s = s_.player;
+    if (!newlyPressed(e.buttons, p_.prevButtons, BTN_PLATE)) return false;
+    if (s.dead || s.downed || s.bledOut || s.mantling || s.revivingRatio > 0.0f || s.canRevive ||
+        s.interactKind == 3) {
         return false;
     }
 
-    const float reichweite = std::max(werte_->feld.reichweite, 0.5f);
-    const std::uint16_t bit = spielerBit(aktiverSpieler_);
-    int besterIdx = -1;
-    float beste = reichweite + 0.001f;
+    const float range = std::max(values_->field.range, 0.5f);
+    const std::uint16_t bit = playerBit(activePlayer_);
+    int bestIdx = -1;
+    float best = range + 0.001f;
 
-    for (std::size_t i = 0; i < z_.weltObjekte.size(); ++i) {
-        const WeltObjekt& obj = z_.weltObjekte[i];
-        if (obj.art != WeltObjektArt::Munitionskiste && obj.art != WeltObjektArt::Plattenkiste) continue;
-        if (obj.ladungen <= 0 || (obj.benutztMaske & bit) != 0) continue;
-        if (std::fabs(obj.ort.y - s.ort.y) > 1.8f) continue;
-        const float d = abstandWaagerecht(obj.ort, s.ort);
-        if (d < beste) {
-            beste = d;
-            besterIdx = static_cast<int>(i);
+    for (std::size_t i = 0; i < s_.worldObjects.size(); ++i) {
+        const WorldObject& obj = s_.worldObjects[i];
+        if (obj.kind != WorldObjectKind::AmmoCrate && obj.kind != WorldObjectKind::PlateCrate) continue;
+        if (obj.charges <= 0 || (obj.usedMask & bit) != 0) continue;
+        if (std::fabs(obj.pos.y - s.pos.y) > 1.8f) continue;
+        const float d = horizontalDistance(obj.pos, s.pos);
+        if (d < best) {
+            best = d;
+            bestIdx = static_cast<int>(i);
         }
     }
-    if (besterIdx < 0) return false;
+    if (bestIdx < 0) return false;
 
-    WeltObjekt& obj = z_.weltObjekte[static_cast<std::size_t>(besterIdx)];
-    const WeltObjektArt art = obj.art;
-    const Vec3 kistenOrt = obj.ort;
-    obj.benutztMaske = static_cast<std::uint16_t>(obj.benutztMaske | bit);
-    --obj.ladungen;
+    WorldObject& obj = s_.worldObjects[static_cast<std::size_t>(bestIdx)];
+    const WorldObjectKind kind = obj.kind;
+    const Vec3 cratePos = obj.pos;
+    obj.usedMask = static_cast<std::uint16_t>(obj.usedMask | bit);
+    --obj.charges;
 
-    if (art == WeltObjektArt::Munitionskiste) {
-        // Munition aller Waffenplätze + Unterlauf + Granaten auffüllen.
-        fuelleMunitionUndGranaten();
-        melde(EreignisArt::FeldKisteNutzen, kistenOrt);
-        ereignisse_.back().wert = static_cast<int>(FeldAusruestungArt::Munitionskiste);
+    if (kind == WorldObjectKind::AmmoCrate) {
+        refillAmmoAndGrenades();
+        emit(EventKind::FieldCrateUse, cratePos);
+        events_.back().value = static_cast<int>(FieldUpgradeKind::AmmoBox);
     } else {
-        // Plattenkiste: Weste voll + Ersatzplatten-Bonus (vorhandene Titan-Bonusplatten bleiben erhalten).
-        s.panzerung = s.panzerungMax;
-        const int maxPlatten = std::max(s.ersatzPlatten, werte_->panzer.ersatzMax);
-        s.ersatzPlatten = std::min(s.ersatzPlatten + werte_->feld.plattenBonus, maxPlatten);
-        s.plattenAnteil = 0.0f;
-        melde(EreignisArt::FeldKisteNutzen, kistenOrt);
-        ereignisse_.back().wert = static_cast<int>(FeldAusruestungArt::Plattenkiste);
+        s.armor = s.armorMax;
+        const int maxPlates = std::max(s.sparePlates, values_->armor.maxSparePlates);
+        s.sparePlates = std::min(s.sparePlates + values_->field.platesBonus, maxPlates);
+        s.plateRatio = 0.0f;
+        emit(EventKind::FieldCrateUse, cratePos);
+        events_.back().value = static_cast<int>(FieldUpgradeKind::PlateBox);
     }
 
-    if (obj.ladungen <= 0) {
-        z_.weltObjekte.erase(z_.weltObjekte.begin() + besterIdx);
+    if (obj.charges <= 0) {
+        s_.worldObjects.erase(s_.worldObjects.begin() + bestIdx);
     }
-    s.kannInteragieren = false;
-    s.interaktionArt = 0;
-    p_.ePlattenSperre = true;
+    s.canInteract = false;
+    s.interactKind = 0;
+    p_.ePlateLock = true;
     return true;
 }
 
-void Spiel::zuendeAlleC4(int spielerPlatz) {
-    std::vector<Vec3> orte;
-    for (std::size_t i = 0; i < z_.weltObjekte.size();) {
-        const WeltObjekt& obj = z_.weltObjekte[i];
-        if (obj.art == WeltObjektArt::C4 && static_cast<int>(obj.besitzer) == spielerPlatz) {
-            orte.push_back(obj.ort);
-            z_.weltObjekte.erase(z_.weltObjekte.begin() + static_cast<std::ptrdiff_t>(i));
+void Game::detonateAllC4(int playerSlot) {
+    std::vector<Vec3> positions;
+    for (std::size_t i = 0; i < s_.worldObjects.size();) {
+        const WorldObject& obj = s_.worldObjects[i];
+        if (obj.kind == WorldObjectKind::C4 && static_cast<int>(obj.owner) == playerSlot) {
+            positions.push_back(obj.pos);
+            s_.worldObjects.erase(s_.worldObjects.begin() + static_cast<std::ptrdiff_t>(i));
         } else {
             ++i;
         }
     }
-    if (orte.empty()) return;
+    if (positions.empty()) return;
 
-    const SpielerKontextWechsel kontext(*this, spielerPlatz);
+    const PlayerContextScope ctx(*this, playerSlot);
 
-    melde(EreignisArt::C4Zuenden, auge());
-    const QuellenWahl quelle(quelle_, {KillQuelle::Granate, -1});
-    const C4Werte& c4 = werte_->c4;
-    const int killsVorher = z_.anzeige.kills;
-    for (const Vec3& ort : orte) {
-        const std::size_t evStart = ereignisse_.size();
-        explodiere(ort + Vec3{0.0f, 0.14f, 0.0f}, c4.radius, c4.schaden, c4.eigenschadenFaktor, false, 0.0f, 0.0f,
-                   c4.panzerFaktor, 1.0f, false);
-        for (std::size_t k = evStart; k < ereignisse_.size(); ++k) {
-            if (ereignisse_[k].art == EreignisArt::Explosion) {
-                ereignisse_[k].wert = EXPLOSION_C4;
+    emit(EventKind::C4Detonate, eye());
+    const SourceScope source(source_, {KillSource::Grenade, -1});
+    const C4Values& c4 = values_->c4;
+    const int killsBefore = s_.hud.kills;
+    for (const Vec3& pos : positions) {
+        const std::size_t evStart = events_.size();
+        explode(pos + Vec3{0.0f, 0.14f, 0.0f}, c4.radius, c4.damage, c4.selfDamageFactor, false, 0.0f, 0.0f,
+                c4.armorFactor, 1.0f, false);
+        for (std::size_t k = evStart; k < events_.size(); ++k) {
+            if (events_[k].kind == EventKind::Explosion) {
+                events_[k].value = EXPLOSION_C4;
                 break;
             }
         }
     }
-    if (z_.anzeige.kills > killsVorher) vergibMedaille(Medaille::Falle);
-    z_.spieler.hatC4Aktiv = false;
+    if (s_.hud.kills > killsBefore) awardMedal(Medal::Trap);
+    s_.player.hasC4Active = false;
 }
 
-void Spiel::bewegeFeuerfelder() {
-    const MolotovWerte& mw = werte_->molotov;
-    for (std::size_t i = 0; i < z_.feuerfelder.size();) {
-        Feuerfeld& ff = z_.feuerfelder[i];
-        ff.alter += DT;
-        if (ff.alter > ff.dauer) {
-            z_.feuerfelder.erase(z_.feuerfelder.begin() + static_cast<std::ptrdiff_t>(i));
+void Game::moveFireZones() {
+    const MolotovValues& mw = values_->molotov;
+    for (std::size_t i = 0; i < s_.fireZones.size();) {
+        FireField& ff = s_.fireZones[i];
+        ff.age += DT;
+        if (ff.age > ff.duration) {
+            s_.fireZones.erase(s_.fireZones.begin() + static_cast<std::ptrdiff_t>(i));
             continue;
         }
 
         {
-            const float tickSchaden = ff.schadenProSek * DT;
-            if (ff.besitzer < 0) {
-                // Gegner-Feuerfeld (Pyromane: Flammenwerfer / Brandgranate): verletzt alle stehenden Spieler, schont Gegner.
-                float sf = (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::OhneRegeneration)
-                               ? werte_->wellenRisiko.ohneRegenSchadenFaktor
+            const float tickDamage = ff.damagePerSec * DT;
+            if (ff.owner < 0) {
+                float sf = (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen)
+                               ? values_->waveRisk.noRegenDamageFactor
                                : 1.0f;
-                if (z_.wellen.hardcore) sf *= werte_->hardcore.gegnerSchadenFaktor;
-                if (!koopAktiv_) {
-                    if (!z_.spieler.tot && !z_.spieler.amBodenLiegt && !z_.spieler.ausgeblutet &&
-                        std::fabs(z_.spieler.ort.y - ff.ort.y) <= 1.6f &&
-                        abstandWaagerecht(z_.spieler.ort, ff.ort) <= ff.radius) {
-                        schadeSpieler(tickSchaden * sf, ff.ort);
+                if (s_.waves.hardcore) sf *= values_->hardcore.enemyDamageFactor;
+                if (!coopActive_) {
+                    if (!s_.player.dead && !s_.player.downed && !s_.player.bledOut &&
+                        std::fabs(s_.player.pos.y - ff.pos.y) <= 1.6f &&
+                        horizontalDistance(s_.player.pos, ff.pos) <= ff.radius) {
+                        damagePlayer(tickDamage * sf, ff.pos);
                     }
                 } else {
-                    for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                        if (!istSpielerZielbar(p)) continue;
-                        const SpielerKontextWechsel kontext(*this, p);
-                        if (std::fabs(z_.spieler.ort.y - ff.ort.y) <= 1.6f &&
-                            abstandWaagerecht(z_.spieler.ort, ff.ort) <= ff.radius) {
-                            schadeSpieler(tickSchaden * sf, ff.ort);
+                    for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                        if (!isPlayerTargetable(p)) continue;
+                        const PlayerContextScope ctx(*this, p);
+                        if (std::fabs(s_.player.pos.y - ff.pos.y) <= 1.6f &&
+                            horizontalDistance(s_.player.pos, ff.pos) <= ff.radius) {
+                            damagePlayer(tickDamage * sf, ff.pos);
                         }
                     }
                 }
             } else {
-                const SpielerKontextWechsel kontext(*this, ff.besitzer);
+                const PlayerContextScope ctx(*this, ff.owner);
+                const SourceScope source(source_, {KillSource::Grenade, -1});
 
-                const QuellenWahl quelle(quelle_, {KillQuelle::Granate, -1});
-
-                // Gegner im Feuerfeld erleiden laufend Brandschaden.
-                for (std::size_t si = 0; si < z_.soldaten.size(); ++si) {
-                    SoldatZustand& g = z_.soldaten[si];
-                    if (!g.lebt) continue;
-                    if (std::fabs(g.figur.pos.y - ff.ort.y) > 1.8f) continue;
-                    if (abstandWaagerecht(g.figur.pos, ff.ort) > ff.radius) continue;
-                    g.brennt = std::max(g.brennt, 0.35f);
-                    schadeSoldat(si, tickSchaden, static_cast<int>(TeilArt::Brust), g.figur.pos + Vec3{0.0f, 0.85f, 0.0f}, {},
-                                 TrefferArt::Brand, false);
+                for (std::size_t si = 0; si < s_.soldiers.size(); ++si) {
+                    SoldierState& g = s_.soldiers[si];
+                    if (!g.alive) continue;
+                    if (std::fabs(g.figure.pos.y - ff.pos.y) > 1.8f) continue;
+                    if (horizontalDistance(g.figure.pos, ff.pos) > ff.radius) continue;
+                    g.burning = std::max(g.burning, 0.35f);
+                    damageSoldier(si, tickDamage, static_cast<int>(BodyPartKind::Chest), g.figure.pos + Vec3{0.0f, 0.85f, 0.0f}, {},
+                                  HitKind::Burn, false);
                 }
 
-                // Eigenschaden für den Werfer (und im Hardcore-Koop Friendly Fire auf Mitspieler).
-                if (!z_.spieler.tot && !z_.spieler.amBodenLiegt && !z_.spieler.ausgeblutet &&
-                    std::fabs(z_.spieler.ort.y - ff.ort.y) <= 1.6f && abstandWaagerecht(z_.spieler.ort, ff.ort) <= ff.radius) {
-                    schadeSpieler(tickSchaden * mw.eigenschadenFaktor, ff.ort);
+                if (!s_.player.dead && !s_.player.downed && !s_.player.bledOut &&
+                    std::fabs(s_.player.pos.y - ff.pos.y) <= 1.6f && horizontalDistance(s_.player.pos, ff.pos) <= ff.radius) {
+                    damagePlayer(tickDamage * mw.selfDamageFactor, ff.pos);
                 }
-                if (istFriendlyFireAktiv()) {
-                    for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                        if (p == aktiverSpieler_ || !istSpielerZielbar(p)) continue;
-                        const Vec3 pOrt = slots_[static_cast<std::size_t>(p)].spieler.ort;
-                        if (std::fabs(pOrt.y - ff.ort.y) <= 1.6f && abstandWaagerecht(pOrt, ff.ort) <= ff.radius) {
-                            schadeMitspielerFriendlyFire(p, tickSchaden * mw.eigenschadenFaktor, ff.ort,
-                                                         pOrt + Vec3{0.0f, 0.9f, 0.0f}, false);
+                if (isFriendlyFireActive()) {
+                    for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                        if (p == activePlayer_ || !isPlayerTargetable(p)) continue;
+                        const Vec3 pPos = slots_[static_cast<std::size_t>(p)].player.pos;
+                        if (std::fabs(pPos.y - ff.pos.y) <= 1.6f && horizontalDistance(pPos, ff.pos) <= ff.radius) {
+                            damageTeammateFriendlyFire(p, tickDamage * mw.selfDamageFactor, ff.pos,
+                                                       pPos + Vec3{0.0f, 0.9f, 0.0f}, false);
                         }
                     }
                 }
@@ -381,135 +371,130 @@ void Spiel::bewegeFeuerfelder() {
     }
 }
 
-void Spiel::bewegeWeltObjekte() {
-    const ClaymoreWerte& cw = werte_->claymore;
-    const float cosKegel = std::cos(gradZuBogen(cw.winkelGrad));
-    std::array<bool, MAX_KOOP_SPIELER> hatC4{};
+void Game::moveWorldObjects() {
+    const ClaymoreValues& cw = values_->claymore;
+    const float cosCone = std::cos(degToRad(cw.angleDeg));
+    std::array<bool, MAX_COOP_PLAYERS> hasC4{};
 
-    for (std::size_t i = 0; i < z_.weltObjekte.size();) {
-        WeltObjekt& obj = z_.weltObjekte[i];
-        obj.alter += DT;
-        if (obj.art != WeltObjektArt::NachschubKiste && obj.dauer > 0.0f && obj.alter >= obj.dauer) {
-            z_.weltObjekte.erase(z_.weltObjekte.begin() + static_cast<std::ptrdiff_t>(i));
+    for (std::size_t i = 0; i < s_.worldObjects.size();) {
+        WorldObject& obj = s_.worldObjects[i];
+        obj.age += DT;
+        if (obj.kind != WorldObjectKind::SupplyCrate && obj.duration > 0.0f && obj.age >= obj.duration) {
+            s_.worldObjects.erase(s_.worldObjects.begin() + static_cast<std::ptrdiff_t>(i));
             continue;
         }
 
-        if (obj.art == WeltObjektArt::C4) {
-            if (obj.besitzer >= 0 && obj.besitzer < MAX_KOOP_SPIELER) {
-                hatC4[static_cast<std::size_t>(obj.besitzer)] = true;
+        if (obj.kind == WorldObjectKind::C4) {
+            if (obj.owner >= 0 && obj.owner < MAX_COOP_PLAYERS) {
+                hasC4[static_cast<std::size_t>(obj.owner)] = true;
             }
             ++i;
             continue;
         }
 
-        if (obj.art == WeltObjektArt::Munitionskiste || obj.art == WeltObjektArt::Plattenkiste) {
-            if (obj.ladungen <= 0) {
-                z_.weltObjekte.erase(z_.weltObjekte.begin() + static_cast<std::ptrdiff_t>(i));
+        if (obj.kind == WorldObjectKind::AmmoCrate || obj.kind == WorldObjectKind::PlateCrate) {
+            if (obj.charges <= 0) {
+                s_.worldObjects.erase(s_.worldObjects.begin() + static_cast<std::ptrdiff_t>(i));
                 continue;
             }
             ++i;
             continue;
         }
 
-        if (obj.art == WeltObjektArt::Claymore) {
-            if (obj.armRest > 0.0f) {
-                obj.armRest = std::max(obj.armRest - DT, 0.0f);
+        if (obj.kind == WorldObjectKind::Claymore) {
+            if (obj.armRem > 0.0f) {
+                obj.armRem = std::max(obj.armRem - DT, 0.0f);
                 ++i;
                 continue;
             }
-            if (obj.ausloeseRest >= 0.0f) {
-                obj.ausloeseRest -= DT;
-                if (obj.ausloeseRest <= 0.0f) {
-                    const WeltObjekt kopie = obj;
-                    z_.weltObjekte.erase(z_.weltObjekte.begin() + static_cast<std::ptrdiff_t>(i));
+            if (obj.triggerRem >= 0.0f) {
+                obj.triggerRem -= DT;
+                if (obj.triggerRem <= 0.0f) {
+                    const WorldObject copy = obj;
+                    s_.worldObjects.erase(s_.worldObjects.begin() + static_cast<std::ptrdiff_t>(i));
 
-                    // Gerichtete Claymore-Explosion im vorderen Kegel.
                     {
-                    const SpielerKontextWechsel kontext(*this, kopie.besitzer);
+                    const PlayerContextScope ctx(*this, copy.owner);
+                    const SourceScope source(source_, {KillSource::Grenade, -1});
+                    const Vec3 explPos = copy.pos + Vec3{0.0f, 0.25f, 0.0f};
+                    const Vec3 fwd{std::sin(copy.yaw), 0.0f, std::cos(copy.yaw)};
 
-                    const QuellenWahl quelle(quelle_, {KillQuelle::Granate, -1});
-                    const Vec3 explOrt = kopie.ort + Vec3{0.0f, 0.25f, 0.0f};
-                    const Vec3 vorn{std::sin(kopie.gier), 0.0f, std::cos(kopie.gier)};
+                    s_.explosions.push_back({explPos, cw.radius, 0.0f});
+                    emit(EventKind::Explosion, explPos, cw.radius);
+                    events_.back().value = EXPLOSION_CLAYMORE;
+                    sound(explPos, values_->perception.hearRangeExplosion, false);
 
-                    z_.explosionen.push_back({explOrt, cw.radius, 0.0f});
-                    melde(EreignisArt::Explosion, explOrt, cw.radius);
-                    ereignisse_.back().wert = EXPLOSION_CLAYMORE;
-                    geraeusch(explOrt, werte_->wahrnehmung.hoerweiteExplosion, false);
-
-                    auto imKegel = [&](Vec3 punkt, float* anteil) -> bool {
-                        const float d = laenge(punkt - explOrt);
+                    auto inCone = [&](Vec3 point, float* frac) -> bool {
+                        const float d = length(point - explPos);
                         if (d >= cw.radius) return false;
-                        const Vec3 flach = waagerecht(punkt - kopie.ort);
-                        const float df = laenge(flach);
-                        if (df > 0.85f && skalar(flach * (1.0f / df), vorn) < cosKegel) return false;
+                        const Vec3 flat = horizontal(point - copy.pos);
+                        const float df = length(flat);
+                        if (df > 0.85f && dot(flat * (1.0f / df), fwd) < cosCone) return false;
                         if (d > 0.3f) {
-                            const StrahlTreffer sicht = physik_.strahl(explOrt, normiert(punkt - explOrt), d);
-                            if (sicht.getroffen && sicht.entfernung < d - 0.3f) return false;
+                            const RayHit sight = physics_.raycast(explPos, normalized(point - explPos), d);
+                            if (sight.hit && sight.distance < d - 0.3f) return false;
                         }
-                        *anteil = 1.0f - d / cw.radius;
+                        *frac = 1.0f - d / cw.radius;
                         return true;
                     };
 
-                    const int killsVorher = z_.anzeige.kills;
-                    for (std::size_t si = 0; si < z_.soldaten.size(); ++si) {
-                        if (!z_.soldaten[si].lebt) continue;
-                        const Vec3 mitte = z_.soldaten[si].figur.pos + Vec3{0.0f, 0.9f, 0.0f};
-                        float anteil = 0.0f;
-                        if (!imKegel(mitte, &anteil)) continue;
-                        float typFaktor =
-                            z_.soldaten[si].typ == GegnerTyp::Juggernaut ? werte_->juggernaut.explosionFaktor : 1.0f;
-                        if (z_.soldaten[si].typ == GegnerTyp::Schildtraeger) {
-                            const float winkel = std::fabs(
-                                winkelUnterschied(z_.soldaten[si].figur.richtung, gierZu(z_.soldaten[si].figur.pos, explOrt)));
-                            if (winkel < gradZuBogen(90.0f) && z_.soldaten[si].schildOffen < 0.5f) {
-                                typFaktor = werte_->schildtraeger.explosionFaktor;
+                    const int killsBefore = s_.hud.kills;
+                    for (std::size_t si = 0; si < s_.soldiers.size(); ++si) {
+                        if (!s_.soldiers[si].alive) continue;
+                        const Vec3 center = s_.soldiers[si].figure.pos + Vec3{0.0f, 0.9f, 0.0f};
+                        float frac = 0.0f;
+                        if (!inCone(center, &frac)) continue;
+                        float typeFactor =
+                            s_.soldiers[si].type == EnemyType::Juggernaut ? values_->juggernaut.explosionFactor : 1.0f;
+                        if (s_.soldiers[si].type == EnemyType::Shieldbearer) {
+                            const float angle = std::fabs(
+                                angleDiff(s_.soldiers[si].figure.yaw, yawTo(s_.soldiers[si].figure.pos, explPos)));
+                            if (angle < degToRad(90.0f) && s_.soldiers[si].shieldOpen < 0.5f) {
+                                typeFactor = values_->shieldbearer.explosionFactor;
                             }
-                            if (karte_.wellen) {
-                                soldaten_[si].taumelUhr =
-                                    std::max(soldaten_[si].taumelUhr, werte_->schildtraeger.taumelExplosion);
-                                navFuerSoldat(si).halteAn(soldaten_[si].laeufer);
+                            if (map_.waves) {
+                                soldiers_[si].staggerTimer =
+                                    std::max(soldiers_[si].staggerTimer, values_->shieldbearer.staggerExplosion);
+                                navForSoldier(si).stopAgent(soldiers_[si].agent);
                             }
-                            z_.soldaten[si].schildOffen = std::max(z_.soldaten[si].schildOffen, 0.85f);
+                            s_.soldiers[si].shieldOpen = std::max(s_.soldiers[si].shieldOpen, 0.85f);
                         }
-                        const bool schildGedaempft = z_.soldaten[si].typ == GegnerTyp::Schildtraeger && typFaktor < 0.99f;
-                        schadeSoldat(si, cw.schaden * anteil * typFaktor, static_cast<int>(TeilArt::Brust), mitte,
-                                     normiert(mitte - explOrt) * (1.5f * KUGEL_STOSS), TrefferArt::Explosion,
-                                     schildGedaempft);
+                        const bool shieldDamped = s_.soldiers[si].type == EnemyType::Shieldbearer && typeFactor < 0.99f;
+                        damageSoldier(si, cw.damage * frac * typeFactor, static_cast<int>(BodyPartKind::Chest), center,
+                                      normalized(center - explPos) * (1.5f * BULLET_IMPULSE), HitKind::Explosion,
+                                      shieldDamped);
                     }
-                    if (z_.anzeige.kills > killsVorher) {
-                        vergibMedaille(Medaille::Falle);
+                    if (s_.hud.kills > killsBefore) {
+                        awardMedal(Medal::Trap);
                     }
-                    if (z_.anzeige.kills - killsVorher >= 2) {
-                        vergibMedaille(Medaille::Volltreffer);
+                    if (s_.hud.kills - killsBefore >= 2) {
+                        awardMedal(Medal::DirectHit);
                     }
-                    // Eigenschaden für Besitzer im vorderen Kegel (und im Hardcore-Koop Friendly Fire auf Mitspieler).
-                    if (istFriendlyFireAktiv()) {
-                        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                            if (p == aktiverSpieler_ || !istSpielerZielbar(p)) continue;
-                            const Vec3 mitte = slots_[static_cast<std::size_t>(p)].spieler.ort + Vec3{0.0f, 0.9f, 0.0f};
-                            float ffAnteil = 0.0f;
-                            if (imKegel(mitte, &ffAnteil)) {
-                                schadeMitspielerFriendlyFire(p, cw.schaden * ffAnteil, explOrt, mitte, false);
+                    if (isFriendlyFireActive()) {
+                        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                            if (p == activePlayer_ || !isPlayerTargetable(p)) continue;
+                            const Vec3 center = slots_[static_cast<std::size_t>(p)].player.pos + Vec3{0.0f, 0.9f, 0.0f};
+                            float ffFrac = 0.0f;
+                            if (inCone(center, &ffFrac)) {
+                                damageTeammateFriendlyFire(p, cw.damage * ffFrac, explPos, center, false);
                             }
                         }
                     }
-                    float eigenAnteil = 0.0f;
-                    if (!z_.spieler.tot && !z_.spieler.amBodenLiegt &&
-                        imKegel(z_.spieler.ort + Vec3{0.0f, 0.9f, 0.0f}, &eigenAnteil)) {
-                        schadeSpieler(cw.schaden * eigenAnteil * cw.eigenschadenFaktor, explOrt);
+                    float selfFrac = 0.0f;
+                    if (!s_.player.dead && !s_.player.downed &&
+                        inCone(s_.player.pos + Vec3{0.0f, 0.9f, 0.0f}, &selfFrac)) {
+                        damagePlayer(cw.damage * selfFrac * cw.selfDamageFactor, explPos);
                     }
-                    // Fässer im Sprengkegel mitzünden (Besitzer für Koop-Kill-Gutschrift weitergeben).
-                    for (Fass& fass : z_.faesser) {
-                        if (!fass.steht || fass.zuendung >= 0.0f) continue;
+                    for (Barrel& barrel : s_.barrels) {
+                        if (!barrel.standing || barrel.fuse >= 0.0f) continue;
                         float a = 0.0f;
-                        if (imKegel(fass.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f}, &a)) {
-                            fass.zuendung = werte_->fass.kettenVerzoegerung;
-                            if (kopie.besitzer >= 0 && kopie.besitzer < MAX_KOOP_SPIELER) {
-                                fass.besitzer = kopie.besitzer;
+                        if (inCone(barrel.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f}, &a)) {
+                            barrel.fuse = values_->barrel.chainDelay;
+                            if (copy.owner >= 0 && copy.owner < MAX_COOP_PLAYERS) {
+                                barrel.owner = copy.owner;
                             }
                         }
                     }
-
                     }
                     continue;
                 }
@@ -517,19 +502,19 @@ void Spiel::bewegeWeltObjekte() {
                 continue;
             }
 
-            // Scharf & wartend: prüft, ob ein lebender Gegner die Laser-Stolperdrähte im vorderen Kegel betritt.
-            const Vec3 vorn{std::sin(obj.gier), 0.0f, std::cos(obj.gier)};
-            const Vec3 sensor = obj.ort + Vec3{0.0f, 0.25f, 0.0f};
-            for (const SoldatZustand& g : z_.soldaten) {
-                if (!g.lebt) continue;
-                if (std::fabs(g.figur.pos.y - obj.ort.y) > 1.6f) continue;
-                const Vec3 flach = waagerecht(g.figur.pos - obj.ort);
-                const float d = laenge(flach);
-                if (d > cw.ausloeseReichweite) continue;
-                if (d > 0.25f && skalar(flach * (1.0f / d), vorn) < cosKegel) continue;
-                if (!sichtFrei(sensor, g.figur.pos + Vec3{0.0f, 0.9f, 0.0f})) continue;
-                obj.ausloeseRest = cw.ausloeseZeit;
-                melde(EreignisArt::ClaymoreAusloesen, obj.ort);
+            // Armed & waiting: check if a living enemy enters the laser tripwires in the front cone.
+            const Vec3 fwd{std::sin(obj.yaw), 0.0f, std::cos(obj.yaw)};
+            const Vec3 sensor = obj.pos + Vec3{0.0f, 0.25f, 0.0f};
+            for (const SoldierState& g : s_.soldiers) {
+                if (!g.alive) continue;
+                if (std::fabs(g.figure.pos.y - obj.pos.y) > 1.6f) continue;
+                const Vec3 flat = horizontal(g.figure.pos - obj.pos);
+                const float d = length(flat);
+                if (d > cw.triggerRange) continue;
+                if (d > 0.25f && dot(flat * (1.0f / d), fwd) < cosCone) continue;
+                if (!lineOfSightClear(sensor, g.figure.pos + Vec3{0.0f, 0.9f, 0.0f})) continue;
+                obj.triggerRem = cw.triggerDelay;
+                emit(EventKind::ClaymoreTrigger, obj.pos);
                 break;
             }
             ++i;
@@ -539,25 +524,23 @@ void Spiel::bewegeWeltObjekte() {
         ++i;
     }
 
-    // hatC4Aktiv für Solo / Koop sauber nachführen.
-    if (!koopAktiv_) {
-        z_.spieler.hatC4Aktiv = hatC4[static_cast<std::size_t>(std::clamp(aktiverSpieler_, 0, MAX_KOOP_SPIELER - 1))];
+    if (!coopActive_) {
+        s_.player.hasC4Active = hasC4[static_cast<std::size_t>(std::clamp(activePlayer_, 0, MAX_COOP_PLAYERS - 1))];
     } else {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            if (!slots_[static_cast<std::size_t>(p)].belegt) continue;
-            slots_[static_cast<std::size_t>(p)].spieler.hatC4Aktiv = hatC4[static_cast<std::size_t>(p)];
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (!slots_[static_cast<std::size_t>(p)].occupied) continue;
+            slots_[static_cast<std::size_t>(p)].player.hasC4Active = hasC4[static_cast<std::size_t>(p)];
         }
     }
 
-    // Kills aus diesem Takt (Waffen, Granaten, Feuerfelder, Claymores) verkürzen den Feld-Ausrüstungs-Cooldown.
-    for (const FortschrittsEreignis& fe : fortschritt_) {
-        if (fe.art != FortschrittsEreignis::Art::Kill) continue;
-        if (!koopAktiv_) {
-            ladeFeldUmSekunden(werte_->feld.killBonus);
-        } else if (fe.spieler >= 0 && fe.spieler < MAX_KOOP_SPIELER &&
-                   slots_[static_cast<std::size_t>(fe.spieler)].belegt) {
-            const SpielerKontextWechsel kontext(*this, fe.spieler);
-            ladeFeldUmSekunden(werte_->feld.killBonus);
+    for (const ProgressEvent& fe : progress_) {
+        if (fe.kind != ProgressEvent::Kind::Kill) continue;
+        if (!coopActive_) {
+            rechargeFieldBySeconds(values_->field.killBonus);
+        } else if (fe.player >= 0 && fe.player < MAX_COOP_PLAYERS &&
+                   slots_[static_cast<std::size_t>(fe.player)].occupied) {
+            const PlayerContextScope ctx(*this, fe.player);
+            rechargeFieldBySeconds(values_->field.killBonus);
         }
     }
 }

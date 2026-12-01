@@ -1,5 +1,5 @@
-// Kampf- & Trefferlogik der Spielregeln: Soldaten-Schaden, Trefferzonen, Helme,
-// Testmap-Soldaten, liegende Körper sowie Kill-Auswertung, Serien und Medaillen.
+// Combat & hit logic: soldier damage, hitboxes, helmets,
+// range soldiers, fallen corpses, and kill evaluation, streaks, and medals.
 #include "core/game.h"
 
 #include "core/game_helpers.h"
@@ -9,756 +9,699 @@
 
 namespace milly {
 
-using namespace spielhilfe;
+using namespace game_helpers;
 
-void Spiel::helmFliegtWeg(std::size_t nummer, Vec3 ort, Vec3 richtung) {
-    z_.soldaten[nummer].helm = false;
-    FliegenderHelm helm;
-    helm.ort = ort;
-    helm.tempo = richtung * 4.0f + Vec3{zufall_.bereich(-1.0f, 1.0f), 4.5f, zufall_.bereich(-1.0f, 1.0f)};
-    helm.drehTempo = zufall_.bereich(8.0f, 14.0f);
-    z_.helme.push_back(helm);
-    melde(EreignisArt::HelmAb, ort);
+void Game::knockHelmetOff(std::size_t id, Vec3 pos, Vec3 dir) {
+    s_.soldiers[id].helmet = false;
+    FlyingHelmet helmet;
+    helmet.pos = pos;
+    helmet.vel = dir * 4.0f + Vec3{rng_.range(-1.0f, 1.0f), 4.5f, rng_.range(-1.0f, 1.0f)};
+    helmet.rotSpeed = rng_.range(8.0f, 14.0f);
+    s_.helmets.push_back(helmet);
+    emit(EventKind::HelmetOff, pos);
 }
 
-// Rechnet den Schaden einer Kugel aus (Trefferzone, Entfernung, Panzerung,
-// Munition) und fügt ihn zu.
-void Spiel::treffeSoldat(std::size_t nummer, int teil, float entfernung, Vec3 richtung, const KugelWerte& k, float faktor) {
-    const WaffenWerte& w = waffe_;
-    const SoldatZustand& soldat = z_.soldaten[nummer];
+void Game::hitSoldier(std::size_t id, int part, float distance, Vec3 dir, const BulletValues& k, float factor) {
+    const WeaponValues& w = weapon_;
+    const SoldierState& soldier = s_.soldiers[id];
 
-    const TeilArt art = static_cast<TeilArt>(teil);
-    const bool kopf = art == TeilArt::Kopf || art == TeilArt::Helm;
-    const bool koerper = art == TeilArt::Brust || art == TeilArt::Huefte;
-    const float zone = kopf ? k.kopfFaktor : (koerper ? k.koerperFaktor : k.gliederFaktor);
+    const BodyPartKind pt = static_cast<BodyPartKind>(part);
+    const bool head = pt == BodyPartKind::Head || pt == BodyPartKind::Helmet;
+    const bool body = pt == BodyPartKind::Chest || pt == BodyPartKind::Hips;
+    const float zone = head ? k.headFactor : (body ? k.bodyFactor : k.limbFactor);
 
-    // Auf große Entfernung fällt der Schaden ab.
-    float abfall = 1.0f;
-    if (entfernung >= k.reichweiteMin) abfall = k.schadenMinFaktor;
-    else if (entfernung > k.reichweiteVoll) {
-        abfall = mische(1.0f, k.schadenMinFaktor, (entfernung - k.reichweiteVoll) / (k.reichweiteMin - k.reichweiteVoll));
+    float falloff = 1.0f;
+    if (distance >= k.rangeMin) falloff = k.damageMinFactor;
+    else if (distance > k.rangeFull) {
+        falloff = lerp(1.0f, k.damageMinFactor, (distance - k.rangeFull) / (k.rangeMin - k.rangeFull));
     }
 
-    if (k.munitionGilt && !p_.trefferImSchuss) {
-        ++z_.wellen.treffer;
-        p_.trefferImSchuss = true;
-        // M5d, Schritt 16: Treffer je Waffe (Statistik; keine Regel).
-        if (const int klasse = static_cast<int>(w.klasse); klasse >= 0 && klasse < WAFFEN_ZAEHLER) {
-            ++z_.anzeige.waffen[static_cast<std::size_t>(klasse)].treffer;
+    if (k.ammoApplies && !p_.hitInShot) {
+        ++s_.waves.hits;
+        p_.hitInShot = true;
+        if (const int kind = static_cast<int>(w.weaponClass); kind >= 0 && kind < WEAPON_COUNTER_COUNT) {
+            ++s_.hud.weapons[static_cast<std::size_t>(kind)].hits;
         }
     }
-    // M5d, Schritt 16: der weiteste Treffer der Runde (Übungspuppen zählen nicht).
-    if (!soldat.puppe) z_.anzeige.laengsterTreffer = std::max(z_.anzeige.laengsterTreffer, entfernung);
-    const Vec3 ort = auge() + richtung * entfernung;
+    if (!soldier.dummy) s_.hud.longestHit = std::max(s_.hud.longestHit, distance);
+    const Vec3 pos = eye() + dir * distance;
 
-    // Schildträger (Breacher): Ballistische Schildplatte und zerstörbares Glas-Sichtfenster.
-    if (teil == TEIL_SCHILD_PLATTE) {
-        SoldatIntern& intern = soldaten_[nummer];
-        intern.alarm = 3.0f;
-        z_.soldaten[nummer].trefferBlitz = 0.4f;
-        z_.anzeige.trefferMarke = 1.0f;
-        z_.anzeige.trefferMarkeKopf = false;
-        z_.anzeige.trefferMarkeKill = false;
-        z_.anzeige.trefferMarkePanzer = true;
-        melde(EreignisArt::SchildTreffer, ort);
-        if (karte_.wellen) beginneKampf(nummer, false);
-        // Starke panzerbrechende Munition richtet reduzierten Schaden durch die Platte an; normale Kugeln prallen komplett ab.
-        const bool starkAp = k.munitionGilt && (w.helmDurchschlag || w.schadenGepanzertFaktor > 1.05f);
-        if (starkAp && werte_->schildtraeger.schildApFaktor > 0.0f) {
-            const float apSchaden =
-                k.schaden * k.koerperFaktor * abfall * faktor * werte_->schildtraeger.schildApFaktor * w.schadenGepanzertFaktor;
-            schadeSoldat(nummer, apSchaden, static_cast<int>(TeilArt::Brust), ort, richtung * (KUGEL_STOSS * k.wurf * 0.45f),
-                         TrefferArt::Kugel, true);
+    if (part == PART_SHIELD_PLATE) {
+        SoldierInternal& intern = soldiers_[id];
+        intern.alert = 3.0f;
+        s_.soldiers[id].hitFlash = 0.4f;
+        s_.hud.hitmarker = 1.0f;
+        s_.hud.hitmarkerHead = false;
+        s_.hud.hitmarkerKill = false;
+        s_.hud.hitmarkerArmor = true;
+        emit(EventKind::ShieldHit, pos);
+        if (map_.waves) startCombat(id, false);
+        const bool strongAp = k.ammoApplies && (w.helmetPenetration || w.armoredDamageFactor > 1.05f);
+        if (strongAp && values_->shieldbearer.shieldApFactor > 0.0f) {
+            const float apDmg =
+                k.damage * k.bodyFactor * falloff * factor * values_->shieldbearer.shieldApFactor * w.armoredDamageFactor;
+            damageSoldier(id, apDmg, static_cast<int>(BodyPartKind::Chest), pos, dir * (BULLET_IMPULSE * k.throwForce * 0.45f),
+                          HitKind::Bullet, true);
         } else {
-            zeigeTreffer(nummer, static_cast<int>(TeilArt::Brust), ort, richtung * (KUGEL_STOSS * k.wurf * 0.35f), true, false);
-            if (!ereignisse_.empty() && ereignisse_.back().art == EreignisArt::GegnerTreffer) {
-                ereignisse_.back().wert |= 16; // geblockt: Metallfunken, aber kein Schmerzlaut
+            showHit(id, static_cast<int>(BodyPartKind::Chest), pos, dir * (BULLET_IMPULSE * k.throwForce * 0.35f), true, false);
+            if (!events_.empty() && events_.back().kind == EventKind::EnemyHit) {
+                events_.back().value |= 16; // blocked: metal sparks, no pain sound
             }
         }
         return;
     }
-    if (teil == TEIL_SCHILD_FENSTER) {
-        SoldatIntern& intern = soldaten_[nummer];
-        const float gegenPanzer = k.munitionGilt ? w.schadenGepanzertFaktor : 1.0f;
-        intern.alarm = 3.0f;
-        if (karte_.wellen) beginneKampf(nummer, false);
-        // Schwerer Helm-Durchschlag (z. B. L115A3 AP): durchschlägt das Glas sofort und trifft den Kopf dahinter.
-        if (k.munitionGilt && w.helmDurchschlag) {
-            intern.fensterRest = 0.0f;
-            z_.soldaten[nummer].schildFenster = false;
-            melde(EreignisArt::SchildFensterTreffer, ort);
-            ereignisse_.back().wert = 1;
-            schadeSoldat(nummer, k.schaden * k.kopfFaktor * abfall * faktor * w.schadenUngepanzertFaktor,
-                         static_cast<int>(TeilArt::Kopf), ort, richtung * (KUGEL_STOSS * k.wurf), TrefferArt::Kugel, false);
+    if (part == PART_SHIELD_WINDOW) {
+        SoldierInternal& intern = soldiers_[id];
+        const float vsArmor = k.ammoApplies ? w.armoredDamageFactor : 1.0f;
+        intern.alert = 3.0f;
+        if (map_.waves) startCombat(id, false);
+        if (k.ammoApplies && w.helmetPenetration) {
+            intern.windowRem = 0.0f;
+            s_.soldiers[id].shieldWindow = false;
+            emit(EventKind::ShieldWindowHit, pos);
+            events_.back().value = 1;
+            damageSoldier(id, k.damage * k.headFactor * falloff * factor * w.unarmoredDamageFactor,
+                          static_cast<int>(BodyPartKind::Head), pos, dir * (BULLET_IMPULSE * k.throwForce), HitKind::Bullet, false);
             return;
         }
-        const float hcFaktor = (z_.wellen.hardcore && !soldat.puppe) ? werte_->hardcore.spielerSchadenFaktor : 1.0f;
-        intern.fensterRest -= k.schaden * abfall * faktor * gegenPanzer * hcFaktor;
-        const bool zerbrochen = intern.fensterRest <= 0.0f;
-        if (zerbrochen) {
-            intern.fensterRest = 0.0f;
-            z_.soldaten[nummer].schildFenster = false;
+        const float hcFactor = (s_.waves.hardcore && !soldier.dummy) ? values_->hardcore.playerDamageFactor : 1.0f;
+        intern.windowRem -= k.damage * falloff * factor * vsArmor * hcFactor;
+        const bool shattered = intern.windowRem <= 0.0f;
+        if (shattered) {
+            intern.windowRem = 0.0f;
+            s_.soldiers[id].shieldWindow = false;
         }
-        z_.soldaten[nummer].trefferBlitz = 1.0f;
-        z_.anzeige.trefferMarke = 1.0f;
-        z_.anzeige.trefferMarkeKopf = false;
-        z_.anzeige.trefferMarkeKill = false;
-        z_.anzeige.trefferMarkePanzer = true;
-        melde(EreignisArt::SchildFensterTreffer, ort);
-        ereignisse_.back().wert = zerbrochen ? 1 : 0;
-        zeigeTreffer(nummer, static_cast<int>(TeilArt::Kopf), ort, richtung * (KUGEL_STOSS * k.wurf * 0.45f), true, true);
-        if (!zerbrochen && !ereignisse_.empty() && ereignisse_.back().art == EreignisArt::GegnerTreffer) {
-            ereignisse_.back().wert |= 16; // Glas fängt den Treffer noch ab: Funken, kein Schmerzlaut
+        s_.soldiers[id].hitFlash = 1.0f;
+        s_.hud.hitmarker = 1.0f;
+        s_.hud.hitmarkerHead = false;
+        s_.hud.hitmarkerKill = false;
+        s_.hud.hitmarkerArmor = true;
+        emit(EventKind::ShieldWindowHit, pos);
+        events_.back().value = shattered ? 1 : 0;
+        showHit(id, static_cast<int>(BodyPartKind::Head), pos, dir * (BULLET_IMPULSE * k.throwForce * 0.45f), true, true);
+        if (!shattered && !events_.empty() && events_.back().kind == EventKind::EnemyHit) {
+            events_.back().value |= 16;
         }
         return;
     }
-    if (teil == TEIL_PYRO_TANK) {
-        const float gegenPanzer = k.munitionGilt ? w.schadenGepanzertFaktor : 1.0f;
-        treffePyroTank(nummer, k.schaden * abfall * faktor * gegenPanzer, ort, richtung);
+    if (part == PART_PYRO_TANK) {
+        const float vsArmor = k.ammoApplies ? w.armoredDamageFactor : 1.0f;
+        hitPyroTank(id, k.damage * falloff * factor * vsArmor, pos, dir);
         return;
     }
-    if (teil == TEIL_TECHNIKER_DROHNE) {
-        const float gegenPanzer = k.munitionGilt ? w.schadenGepanzertFaktor : 1.0f;
-        treffeTechnikerDrohne(nummer, k.schaden * abfall * faktor * gegenPanzer, ort, richtung);
+    if (part == PART_TECHNICIAN_DRONE) {
+        const float vsArmor = k.ammoApplies ? w.armoredDamageFactor : 1.0f;
+        hitEngineerDrone(id, k.damage * falloff * factor * vsArmor, pos, dir);
         return;
     }
-    if (teil >= TEIL_VEX_RAKETENWERFER && teil <= TEIL_VEX_PANZERUNG) {
-        const float gegenPanzer = k.munitionGilt ? w.schadenGepanzertFaktor : 1.0f;
-        treffeVexModul(nummer, teil, k.schaden * abfall * faktor * gegenPanzer, ort, richtung);
+    if (part >= PART_VEX_ROCKET_POD && part <= PART_VEX_ARMOR) {
+        const float vsArmor = k.ammoApplies ? w.armoredDamageFactor : 1.0f;
+        hitVexModule(id, part, k.damage * falloff * factor * vsArmor, pos, dir);
         return;
     }
 
-    // Gepanzerter (M3): Der Helm fängt Kopftreffer ab, bis er wegfliegt. Der
-    // Körperpanzer schwächt Treffer an Brust und Hüfte (panzerbrechende Munition nicht).
-    float schutz = 1.0f;
-    bool panzer = false; // M5a: Funken statt Trefferwolke, blauer Hitmarker
-    if (istSchwerGepanzert(soldat.typ)) {
-        // Der Juggernaut (24.11.2026) trägt dieselbe Art Rüstung, nur schwerer; auch Arme und Beine sind gepanzert.
-        const bool juggernaut = soldat.typ == GegnerTyp::Juggernaut;
-        const float panzerFaktor = juggernaut ? werte_->juggernaut.panzerFaktor : werte_->gepanzerter.panzerFaktor;
-        const float gegenPanzer = k.munitionGilt ? w.schadenGepanzertFaktor : 1.0f;
-        // Sniper-Einschub (Entscheidung 4): Mit panzerbrechender Munition geht der Schuss der L115A3 durch den
-        // Helm. Der Helm fliegt weg, und der Kopf bekommt den vollen Treffer (weiter unten).
-        if (kopf && soldat.helm && ((k.munitionGilt && w.helmDurchschlag) || k.helmDurchschlag >= 0.999f)) {
-            melde(EreignisArt::HelmTreffer, ort);
-            helmFliegtWeg(nummer, ort, richtung);
-        } else if (kopf && soldat.helm) {
-            SoldatIntern& intern = soldaten_[nummer];
-            const float hcFaktor = (z_.wellen.hardcore && !soldat.puppe) ? werte_->hardcore.spielerSchadenFaktor : 1.0f;
-            intern.helmRest -= k.schaden * zone * abfall * faktor * panzerFaktor * gegenPanzer * hcFaktor;
-            intern.alarm = 3.0f;
-            z_.soldaten[nummer].trefferBlitz = 1.0f;
-            z_.anzeige.trefferMarke = 1.0f;
-            z_.anzeige.trefferMarkeKopf = false;
-            z_.anzeige.trefferMarkeKill = false;
-            z_.anzeige.trefferMarkePanzer = true;
-            melde(EreignisArt::HelmTreffer, ort);
-            zeigeTreffer(nummer, teil, ort, richtung * (KUGEL_STOSS * k.wurf), true, true);
-            if (karte_.wellen) beginneKampf(nummer, false);
-            if (intern.helmRest <= 0.0f) helmFliegtWeg(nummer, ort, richtung);
+    float prot = 1.0f;
+    bool armor = false;
+    if (isHeavyArmored(soldier.type)) {
+        const bool juggernaut = soldier.type == EnemyType::Juggernaut;
+        const float armorFactor = juggernaut ? values_->juggernaut.armorFactor : values_->armored.armorFactor;
+        const float vsArmor = k.ammoApplies ? w.armoredDamageFactor : 1.0f;
+        if (head && soldier.helmet && ((k.ammoApplies && w.helmetPenetration) || k.helmetPenetration >= 0.999f)) {
+            emit(EventKind::HelmetHit, pos);
+            knockHelmetOff(id, pos, dir);
+        } else if (head && soldier.helmet) {
+            SoldierInternal& intern = soldiers_[id];
+            const float hcFactor = (s_.waves.hardcore && !soldier.dummy) ? values_->hardcore.playerDamageFactor : 1.0f;
+            intern.helmetRem -= k.damage * zone * falloff * factor * armorFactor * vsArmor * hcFactor;
+            intern.alert = 3.0f;
+            s_.soldiers[id].hitFlash = 1.0f;
+            s_.hud.hitmarker = 1.0f;
+            s_.hud.hitmarkerHead = false;
+            s_.hud.hitmarkerKill = false;
+            s_.hud.hitmarkerArmor = true;
+            emit(EventKind::HelmetHit, pos);
+            showHit(id, part, pos, dir * (BULLET_IMPULSE * k.throwForce), true, true);
+            if (map_.waves) startCombat(id, false);
+            if (intern.helmetRem <= 0.0f) knockHelmetOff(id, pos, dir);
             return;
         }
-        const bool glieder = juggernaut && !kopf && !koerper;
-        if (koerper) schutz = panzerFaktor * gegenPanzer;
-        else if (glieder) schutz = std::min(werte_->juggernaut.gliederFaktor * gegenPanzer, 1.0f);
-        else if (k.munitionGilt) schutz = w.schadenUngepanzertFaktor;
-        panzer = koerper || glieder;
-    } else if (soldat.typ == GegnerTyp::Pyromane && koerper) {
-        schutz = werte_->pyromane.panzerFaktor * (k.munitionGilt ? w.schadenGepanzertFaktor : 1.0f);
-        panzer = true;
-    } else if (soldat.typ == GegnerTyp::KommandantVex) {
-        const KommandantVexWerte& kv = werte_->kommandantVex;
-        const float gegenPanzer = k.munitionGilt ? w.schadenGepanzertFaktor : 1.0f;
-        if (koerper) {
-            schutz = kv.panzerFaktor * gegenPanzer;
-            panzer = true;
-        } else if (!kopf) {
-            schutz = std::min(kv.gliederFaktor * gegenPanzer, 1.0f);
-            panzer = true;
+        const bool limbs = juggernaut && !head && !body;
+        if (body) prot = armorFactor * vsArmor;
+        else if (limbs) prot = std::min(values_->juggernaut.limbFactor * vsArmor, 1.0f);
+        else if (k.ammoApplies) prot = w.unarmoredDamageFactor;
+        armor = body || limbs;
+    } else if (soldier.type == EnemyType::Pyro && body) {
+        prot = values_->pyro.armorFactor * (k.ammoApplies ? w.armoredDamageFactor : 1.0f);
+        armor = true;
+    } else if (soldier.type == EnemyType::CommanderVex) {
+        const CommanderVexValues& kv = values_->commanderVex;
+        const float vsArmor = k.ammoApplies ? w.armoredDamageFactor : 1.0f;
+        if (body) {
+            prot = kv.armorFactor * vsArmor;
+            armor = true;
+        } else if (!head) {
+            prot = std::min(kv.limbFactor * vsArmor, 1.0f);
+            armor = true;
         } else {
-            schutz = kv.kopfFaktor * (k.munitionGilt ? w.schadenUngepanzertFaktor : 1.0f);
+            prot = kv.headFactor * (k.ammoApplies ? w.unarmoredDamageFactor : 1.0f);
         }
     } else {
-        // Panzerung schützt Kopf und Körper. Die Munition entscheidet, wie gut
-        // die Kugel gegen gepanzerte und ungepanzerte Stellen wirkt.
-        const bool gepanzerteStelle = soldat.gepanzert && (kopf || koerper);
-        if (gepanzerteStelle) schutz = werte_->puppe.panzerFaktor;
-        if (k.munitionGilt) schutz *= gepanzerteStelle ? w.schadenGepanzertFaktor : w.schadenUngepanzertFaktor;
-        panzer = gepanzerteStelle;
+        const bool armoredSpot = soldier.armored && (head || body);
+        if (armoredSpot) prot = values_->dummy.armorFactor;
+        if (k.ammoApplies) prot *= armoredSpot ? w.armoredDamageFactor : w.unarmoredDamageFactor;
+        armor = armoredSpot;
     }
-    // Grundgerüst 29.11.2026 (Gruppe „feld“, Spezial-Magazin): panzerbrechend -> Panzer-Schutz schwindet.
-    if (panzer && k.panzerDurchschlag > 0.0f && schutz < 1.0f) {
-        schutz = mische(schutz, 1.0f, std::clamp(k.panzerDurchschlag, 0.0f, 1.0f));
+    if (armor && k.armorPenetration > 0.0f && prot < 1.0f) {
+        prot = lerp(prot, 1.0f, std::clamp(k.armorPenetration, 0.0f, 1.0f));
     }
 
-    schadeSoldat(nummer, k.schaden * zone * abfall * faktor * schutz, teil, ort, richtung * (KUGEL_STOSS * k.wurf), TrefferArt::Kugel,
-                 panzer);
+    damageSoldier(id, k.damage * zone * falloff * factor * prot, part, pos, dir * (BULLET_IMPULSE * k.throwForce), HitKind::Bullet,
+                  armor);
 
-    // Brandmunition: Das Ziel brennt nach.
-    if (k.munitionGilt && w.brandDauer > 0.0f && z_.soldaten[nummer].lebt) {
-        soldaten_[nummer].brandRest = w.brandDauer;
-        soldaten_[nummer].brandSchaden = w.brandSchadenProSekunde;
-        soldaten_[nummer].brandQuelle = quelle_;
-        soldaten_[nummer].brandSpieler = aktiverSpieler_;
-        z_.soldaten[nummer].brennt = w.brandDauer;
+    if (k.ammoApplies && w.burnDuration > 0.0f && s_.soldiers[id].alive) {
+        soldiers_[id].burnRem = w.burnDuration;
+        soldiers_[id].burnDamage = w.burnDamagePerSec;
+        soldiers_[id].burnSource = source_;
+        soldiers_[id].burnPlayer = activePlayer_;
+        s_.soldiers[id].burning = w.burnDuration;
     }
 }
 
-// Merkt sich den Treffer für die Reaktion der Figur und meldet ihn für Trefferwolke bzw. Funken (M5a).
-// Beides ist nur fürs Aussehen: Trefferzonen, Laufen und Schießen des Gegners bleiben, wie sie sind.
-void Spiel::zeigeTreffer(std::size_t nummer, int teil, Vec3 ort, Vec3 stoss, bool panzer, bool kopf, bool kill) {
-    SoldatZustand& soldat = z_.soldaten[nummer];
-    const float wucht = laenge(stoss);
-    // Wucht 0..1: ein Gewehrtreffer etwa 0,45, Schrot 1, eine Explosion etwa 0,7.
-    const float staerke = std::clamp(wucht / (KUGEL_STOSS * SCHROT_WURF), 0.3f, 1.0f);
-    const Vec3 richtung = wucht > 1.0e-4f ? stoss * (1.0f / wucht) : normiert(ort - auge());
-    if (soldat.reaktionAlter <= 0.0f) {
-        // Mehrere Treffer im selben Takt (Schrot): der erste bestimmt die Stelle, der stärkste die Wucht.
-        soldat.reaktionStaerke = std::max(soldat.reaktionStaerke, staerke);
+void Game::showHit(std::size_t id, int part, Vec3 pos, Vec3 impulse, bool armor, bool head, bool kill) {
+    SoldierState& soldier = s_.soldiers[id];
+    const float impact = length(impulse);
+    const float strength = std::clamp(impact / (BULLET_IMPULSE * SHOTGUN_THROW), 0.3f, 1.0f);
+    const Vec3 dir = impact > 1.0e-4f ? impulse * (1.0f / impact) : normalized(pos - eye());
+    if (soldier.reactAge <= 0.0f) {
+        soldier.reactStrength = std::max(soldier.reactStrength, strength);
     } else {
-        soldat.reaktionTeil = static_cast<std::int8_t>(teil);
-        soldat.reaktionRichtung = richtung;
-        soldat.reaktionStaerke = staerke;
-        soldat.reaktionAlter = 0.0f;
+        soldier.reactPart = static_cast<std::int8_t>(part);
+        soldier.reactDir = dir;
+        soldier.reactStrength = strength;
+        soldier.reactAge = 0.0f;
     }
-    // Höchstens 24 Meldungen pro Takt (Schrot auf mehrere Gegner).
-    int schon = 0;
-    for (const Ereignis& e : ereignisse_) schon += e.art == EreignisArt::GegnerTreffer ? 1 : 0;
-    if (schon >= 24) return;
-    melde(EreignisArt::GegnerTreffer, ort, staerke);
-    ereignisse_.back().richtung = richtung;
-    ereignisse_.back().wert = (panzer ? 1 : 0) | (kopf ? 2 : 0) | (soldat.puppe ? 4 : 0) | (kill ? 8 : 0);
+    int count = 0;
+    for (const Event& e : events_) count += e.kind == EventKind::EnemyHit ? 1 : 0;
+    if (count >= 24) return;
+    emit(EventKind::EnemyHit, pos, strength);
+    events_.back().direction = dir;
+    events_.back().value = (armor ? 1 : 0) | (head ? 2 : 0) | (soldier.dummy ? 4 : 0) | (kill ? 8 : 0);
 }
 
-// Zieht einem Soldaten Gesundheit ab und kümmert sich um alles, was daraus
-// folgt: Hitmarker, Töne, Schadenszahl, Kill, XP und der umfallende Körper.
-void Spiel::schadeSoldat(std::size_t nummer, float schaden, int teil, Vec3 ort, Vec3 stoss, TrefferArt trefferArt,
-                         bool panzer) {
-    const SoldatWerte& g = werte_->soldat;
-    SoldatZustand& soldat = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    if (!soldat.lebt || schaden <= 0.0f) return;
-    if (z_.wellen.hardcore && !soldat.puppe) {
-        schaden *= werte_->hardcore.spielerSchadenFaktor;
+void Game::damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 impulse, HitKind hitKind,
+                         bool armor) {
+    const SoldierValues& g = values_->soldier;
+    SoldierState& soldier = s_.soldiers[id];
+    SoldierInternal& intern = soldiers_[id];
+    if (!soldier.alive || damage <= 0.0f) return;
+    if (s_.waves.hardcore && !soldier.dummy) {
+        damage *= values_->hardcore.playerDamageFactor;
     }
-    // Techniker Schutz-Drohne: reduziert jeglichen Schaden am Techniker, solange die Drohne aktiv schwebt.
-    if (soldat.typ == GegnerTyp::Techniker && soldat.drohneAktiv) {
-        schaden *= std::clamp(werte_->techniker.drohneSchutzFaktor, 0.05f, 1.0f);
-        panzer = true;
+    if (soldier.type == EnemyType::Technician && soldier.droneActive) {
+        damage *= std::clamp(values_->technician.droneShieldFactor, 0.05f, 1.0f);
+        armor = true;
     }
 
-    // Kommandant VEX Schild-Überladung: fängt eingehenden Schaden ab, bis Schild oder Energie-Module brechen.
-    if (soldat.typ == GegnerTyp::KommandantVex && z_.vex.aktiv && z_.vex.soldatIndex == static_cast<int>(nummer) &&
-        z_.vex.schildAktiv && z_.vex.schild > 0.0f && !vexSchildUmgehen_) {
-        panzer = true;
-        if (verarbeiteVexSchildTreffer(nummer, schaden, ort)) {
-            intern.alarm = 3.0f;
-            if (karte_.wellen) beginneKampf(nummer, false);
-            soldat.trefferBlitz = 1.0f;
-            zeigeTreffer(nummer, teil, ort, stoss, true, false, false);
-            z_.anzeige.trefferMarke = 1.0f;
-            z_.anzeige.trefferMarkeKopf = false;
-            z_.anzeige.trefferMarkeKill = false;
-            z_.anzeige.trefferMarkePanzer = true;
-            melde(EreignisArt::TrefferKoerper, ort);
+    if (soldier.type == EnemyType::CommanderVex && s_.vex.active && s_.vex.soldierIndex == static_cast<int>(id) &&
+        s_.vex.shieldActive && s_.vex.shield > 0.0f && !vexBypassShield_) {
+        armor = true;
+        if (processVexShieldHit(id, damage, pos)) {
+            intern.alert = 3.0f;
+            if (map_.waves) startCombat(id, false);
+            soldier.hitFlash = 1.0f;
+            showHit(id, part, pos, impulse, true, false, false);
+            s_.hud.hitmarker = 1.0f;
+            s_.hud.hitmarkerHead = false;
+            s_.hud.hitmarkerKill = false;
+            s_.hud.hitmarkerArmor = true;
+            emit(EventKind::HitBody, pos);
             return;
         }
     }
 
-    const TeilArt art = static_cast<TeilArt>(teil);
-    const bool kopf = trefferArt == TrefferArt::Kugel && (art == TeilArt::Kopf || art == TeilArt::Helm);
-    const bool brand = trefferArt == TrefferArt::Brand;
+    const BodyPartKind pt = static_cast<BodyPartKind>(part);
+    const bool head = hitKind == HitKind::Bullet && (pt == BodyPartKind::Head || pt == BodyPartKind::Helmet);
+    const bool burn = hitKind == HitKind::Burn;
 
-    // M5d, Schritt 16: Schaden der Runde (höchstens so viel, wie der Gegner noch hatte; Puppen zählen nicht).
-    const float wirksamerSchaden = std::min(schaden, std::max(soldat.gesundheit, 0.0f));
-    const bool warVoll = soldat.gesundheit >= intern.maxGesundheit - 0.5f;
-    if (!soldat.puppe) {
-        z_.anzeige.schadenSumme += wirksamerSchaden;
-        if (koopAktiv_ && aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
-            intern.schadenVonSpieler[static_cast<std::size_t>(aktiverSpieler_)] += wirksamerSchaden;
+    const float effectiveDamage = std::min(damage, std::max(soldier.health, 0.0f));
+    const bool wasFull = soldier.health >= intern.maxHealth - 0.5f;
+    if (!soldier.dummy) {
+        s_.hud.damageSum += effectiveDamage;
+        if (coopActive_ && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+            intern.damageFromPlayer[static_cast<std::size_t>(activePlayer_)] += effectiveDamage;
         }
     }
-    soldat.gesundheit -= schaden;
-    if (soldat.typ == GegnerTyp::KommandantVex && z_.vex.aktiv && z_.vex.soldatIndex == static_cast<int>(nummer)) {
-        z_.vex.gesundheit = std::max(soldat.gesundheit, 0.0f);
+    soldier.health -= damage;
+    if (soldier.type == EnemyType::CommanderVex && s_.vex.active && s_.vex.soldierIndex == static_cast<int>(id)) {
+        s_.vex.health = std::max(soldier.health, 0.0f);
     }
-    const bool kill = soldat.gesundheit <= 0.0f;
-    trefferWarVoll_ = kill && warVoll;
-    intern.alarm = 3.0f; // er weiß jetzt, dass jemand auf ihn schießt
-    // Im Wellen-Modus weiß ein getroffener Gegner, woher es kam (außer bei Explosion und Brand).
-    if (karte_.wellen && !kill && trefferArt != TrefferArt::Brand && trefferArt != TrefferArt::Explosion) {
-        beginneKampf(nummer, false);
+    const bool kill = soldier.health <= 0.0f;
+    hitWasFull_ = kill && wasFull;
+    intern.alert = 3.0f;
+    if (map_.waves && !kill && hitKind != HitKind::Burn && hitKind != HitKind::Explosion) {
+        startCombat(id, false);
     }
-    if (!brand) {
-        soldat.trefferBlitz = 1.0f;
-        if (soldat.typ != GegnerTyp::Juggernaut && soldat.typ != GegnerTyp::KommandantVex) {
-            soldat.figur.zucken = 1.0f; // Juggernaut & Kommandant VEX wirft kein normaler Treffer zurück
+    if (!burn) {
+        soldier.hitFlash = 1.0f;
+        if (soldier.type != EnemyType::Juggernaut && soldier.type != EnemyType::CommanderVex) {
+            soldier.figure.flinch = 1.0f;
         }
-        if (soldat.typ == GegnerTyp::Sniper) {
-            // Treffer wirft den Sniper aus dem Anschlag: Zielfortschritt und Eck-Halt verfallen.
-            intern.zielUhr = 0.0f;
-            intern.eckHaltRest = 0.0f;
+        if (soldier.type == EnemyType::Sniper) {
+            intern.aimTimer = 0.0f;
+            intern.cornerHoldRem = 0.0f;
         }
-        if (soldat.typ == GegnerTyp::Infiltrator && !kill && karte_.wellen &&
-            abstandWaagerecht(soldat.figur.pos, z_.spieler.ort) >= 3.5f) {
-            // Unter Beschuss zündet der Infiltrator einmalig taktischen Rauch und bricht zur Gegenflanke aus.
-            infiltratorWirftRauch(nummer);
+        if (soldier.type == EnemyType::Infiltrator && !kill && map_.waves &&
+            horizontalDistance(soldier.figure.pos, s_.player.pos) >= 3.5f) {
+            infiltratorThrowsSmoke(id);
         }
-        if (soldat.typ == GegnerTyp::Phantom && !kill && karte_.wellen &&
-            (trefferArt == TrefferArt::Kugel || trefferArt == TrefferArt::Messer)) {
-            // Phantom Signatur-Fähigkeit: bei Treffer sofort Teleport hinter Schützen + Rauch + 0,5 s Betäubung + Katana!
-            loesePhantomTeleportKonterAus(nummer, aktiverSpieler_);
+        if (soldier.type == EnemyType::Phantom && !kill && map_.waves &&
+            (hitKind == HitKind::Bullet || hitKind == HitKind::Knife)) {
+            triggerPhantomTeleportCounter(id, activePlayer_);
         }
-        zeigeTreffer(nummer, teil, ort, stoss, panzer, kopf, kill);
+        showHit(id, part, pos, impulse, armor, head, kill);
     }
 
-    AnzeigeZustand& anzeige = z_.anzeige;
-    if (!brand || kill) {
-        anzeige.trefferMarke = 1.0f;
-        anzeige.trefferMarkeKopf = kopf;
-        anzeige.trefferMarkeKill = false;
-        anzeige.trefferMarkePanzer = panzer && !brand;
+    HudState& hud = s_.hud;
+    if (!burn || kill) {
+        hud.hitmarker = 1.0f;
+        hud.hitmarkerHead = head;
+        hud.hitmarkerKill = false;
+        hud.hitmarkerArmor = armor && !burn;
     }
-    if (!brand) {
-        // Höchstens drei Treffer-Töne pro Takt (Schrot trifft mit vielen Kugeln zugleich).
-        int toene = 0;
-        for (const Ereignis& e : ereignisse_) {
-            toene += (e.art == EreignisArt::TrefferKoerper || e.art == EreignisArt::TrefferKopf) ? 1 : 0;
+    if (!burn) {
+        int sounds = 0;
+        for (const Event& e : events_) {
+            sounds += (e.kind == EventKind::HitBody || e.kind == EventKind::HitHead) ? 1 : 0;
         }
-        if (trefferArt == TrefferArt::Messer) melde(EreignisArt::MesserTreffer, ort);
-        else if (toene < 3) melde(kopf ? EreignisArt::TrefferKopf : EreignisArt::TrefferKoerper, ort);
+        if (hitKind == HitKind::Knife) emit(EventKind::KnifeHit, pos);
+        else if (sounds < 3) emit(head ? EventKind::HitHead : EventKind::HitBody, pos);
     }
 
-    // Schadenszahl (im Schießstand immer, im Wellen-Modus nur wenn in den Einstellungen an; Entscheidung 3).
-    // Brandschaden wird halbe Sekunden lang gesammelt.
-    if (karte_.schadenszahlen || schadenszahlenAn_) {
-        if (brand) {
-            intern.brandSumme += schaden;
-            intern.brandUhr += DT;
-            if (intern.brandUhr >= 0.5f || kill || intern.brandRest <= 0.0f) {
-                anzeige.zahlen.push_back({soldat.figur.pos + Vec3{0.0f, 1.9f, 0.0f}, intern.brandSumme, 0.0f, false, kill,
-                                          true, static_cast<int>(nummer)});
-                intern.brandSumme = intern.brandUhr = 0.0f;
+    if (map_.damageNumbers || damageNumbersOn_) {
+        if (burn) {
+            intern.burnSum += damage;
+            intern.burnTimer += DT;
+            if (intern.burnTimer >= 0.5f || kill || intern.burnRem <= 0.0f) {
+                hud.numbers.push_back({soldier.figure.pos + Vec3{0.0f, 1.9f, 0.0f}, intern.burnSum, 0.0f, false, kill,
+                                       true, static_cast<int>(id)});
+                intern.burnSum = intern.burnTimer = 0.0f;
             }
         } else {
-            // Treffen mehrere Kugeln im selben Takt dasselbe Ziel (Schrot), steht dort eine Zahl mit der Summe.
-            SchadenZahl* gleiche = nullptr;
-            for (SchadenZahl& zahl : anzeige.zahlen) {
-                if (zahl.alter == 0.0f && !zahl.brand && zahl.ziel == static_cast<int>(nummer)) gleiche = &zahl;
+            DamageNumber* same = nullptr;
+            for (DamageNumber& num : hud.numbers) {
+                if (num.age == 0.0f && !num.burn && num.target == static_cast<int>(id)) same = &num;
             }
-            if (gleiche) {
-                gleiche->schaden += schaden;
-                gleiche->kopf = gleiche->kopf || kopf;
-                gleiche->kill = gleiche->kill || kill;
+            if (same) {
+                same->damage += damage;
+                same->head = same->head || head;
+                same->kill = same->kill || kill;
             } else {
-                anzeige.zahlen.push_back({ort, schaden, 0.0f, kopf, kill, false, static_cast<int>(nummer)});
+                hud.numbers.push_back({pos, damage, 0.0f, head, kill, false, static_cast<int>(id)});
             }
         }
-        if (anzeige.zahlen.size() > 40) anzeige.zahlen.erase(anzeige.zahlen.begin());
+        if (hud.numbers.size() > 40) hud.numbers.erase(hud.numbers.begin());
     }
     if (!kill) return;
 
-    // Kill: Die Figur fällt physikalisch um (auf dem Koop-Server melden wir es an die Clients).
-    soldat.gesundheit = 0.0f;
-    soldat.lebt = false;
-    soldat.brennt = 0.0f;
-    soldat.flammeAktiv = false;
-    soldat.drohneAktiv = false;
-    soldat.schildFeldAktiv = false;
-    soldat.taumelt = false;
-    soldat.katanaAnteil = 0.0f;
-    soldat.teleportEffekt = 0.0f;
-    soldat.leichenAlter = 0.0f;
-    intern.brandRest = 0.0f;
-    if (ohneLeichenPhysik_) {
-        soldat.leiche = false;
-        intern.leiche = 0;
-        melde(EreignisArt::GegnerGestorben, soldat.figur.pos, soldat.figur.richtung, soldat.figur.ducken);
-        ereignisse_.back().richtung = stoss;
-        ereignisse_.back().normale = intern.tempo;
-        ereignisse_.back().wert = (static_cast<int>(soldat.typ) & 0xF) | ((teil & 0xFF) << 4) | (soldat.helm ? (1 << 12) : 0);
-        ereignisse_.back().spieler = -1;
+    soldier.health = 0.0f;
+    soldier.alive = false;
+    soldier.burning = 0.0f;
+    soldier.flameActive = false;
+    soldier.droneActive = false;
+    soldier.shieldFieldActive = false;
+    soldier.staggered = false;
+    soldier.katanaFraction = 0.0f;
+    soldier.teleportEffect = 0.0f;
+    soldier.corpseAge = 0.0f;
+    intern.burnRem = 0.0f;
+    if (noCorpsePhysics_) {
+        soldier.corpse = false;
+        intern.corpse = 0;
+        emit(EventKind::EnemyDied, soldier.figure.pos, soldier.figure.yaw, soldier.figure.crouch);
+        events_.back().direction = impulse;
+        events_.back().normal = intern.vel;
+        events_.back().value = (static_cast<int>(soldier.type) & 0xF) | ((part & 0xFF) << 4) | (soldier.helmet ? (1 << 12) : 0);
+        events_.back().player = -1;
     } else {
-        soldat.leiche = true;
-        intern.leiche = physik_.erzeugeLeiche(berechnePose(soldat.figur), intern.tempo, teil, stoss);
-        physik_.leseLeiche(intern.leiche, soldat.teile);
+        soldier.corpse = true;
+        intern.corpse = physics_.createRagdoll(computePose(soldier.figure), intern.vel, part, impulse);
+        physics_.readRagdoll(intern.corpse, soldier.parts);
     }
-    intern.kampf = false;
-    intern.wiederkehr = intern.puppe ? werte_->puppe.wiederkehrNach : g.wiederkehrNach;
-    if (karte_.wellen) {
-        // Wellen-Modus: Der Körper bleibt eine Weile liegen, dann wird der Platz frei.
-        intern.wiederkehr = 12.0f;
-        navFuerSoldat(nummer).entferneLaeufer(intern.laeufer);
-        intern.laeufer = -1;
-        if (intern.deckung >= 0) deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-        intern.deckung = -1;
-        soldat.geblendet = 0.0f;
-        lasseBeuteFallen(nummer);
-        z_.wellen.uebrig = std::max(z_.wellen.uebrig - 1, 0);
+    intern.combat = false;
+    intern.respawn = intern.dummy ? values_->dummy.respawnDelay : g.respawnDelay;
+    if (map_.waves) {
+        intern.respawn = 12.0f;
+        navForSoldier(id).removeAgent(intern.agent);
+        intern.agent = -1;
+        if (intern.cover >= 0) covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+        intern.cover = -1;
+        soldier.blinded = 0.0f;
+        dropLoot(id);
+        s_.waves.left = std::max(s_.waves.left - 1, 0);
     }
 
-    // XP je nach Gegnertyp.
     int xp = g.xpKill;
-    if (soldat.typ == GegnerTyp::Stuermer) xp = werte_->stuermer.xpKill;
-    if (soldat.typ == GegnerTyp::Gepanzerter) xp = werte_->gepanzerter.xpKill;
-    if (soldat.typ == GegnerTyp::Juggernaut) xp = werte_->juggernaut.xpKill;
-    if (soldat.typ == GegnerTyp::Infiltrator) xp = werte_->infiltrator.xpKill;
-    if (soldat.typ == GegnerTyp::Grenadier) xp = werte_->grenadier.xpKill;
-    if (soldat.typ == GegnerTyp::Sniper) xp = werte_->sniper.xpKill;
-    if (soldat.typ == GegnerTyp::Bomber) xp = werte_->bomber.xpKill;
-    if (soldat.typ == GegnerTyp::Schildtraeger) xp = werte_->schildtraeger.xpKill;
-    if (soldat.typ == GegnerTyp::Pyromane) xp = werte_->pyromane.xpKill;
-    if (soldat.typ == GegnerTyp::Phantom) xp = werte_->phantom.xpKill;
-    if (soldat.typ == GegnerTyp::Techniker) xp = werte_->techniker.xpKill;
-    if (soldat.typ == GegnerTyp::KommandantVex) xp = werte_->kommandantVex.xpKill;
-    const int kopfXp = soldat.typ == GegnerTyp::KommandantVex ? werte_->kommandantVex.xpKopfschuss : g.xpKopfschuss;
-    ++anzeige.kills;
-    if (!soldat.puppe) {
-        if (trefferArt == TrefferArt::Explosion || quelle_.art == KillQuelle::Granate || quelle_.art == KillQuelle::Fass ||
-            (quelle_.art == KillQuelle::Waffe && quelle_.waffe == static_cast<int>(WaffenKlasse::Granatwerfer))) {
-            ++anzeige.explosionsKills;
+    if (soldier.type == EnemyType::Rusher) xp = values_->rusher.xpKill;
+    if (soldier.type == EnemyType::Armored) xp = values_->armored.xpKill;
+    if (soldier.type == EnemyType::Juggernaut) xp = values_->juggernaut.xpKill;
+    if (soldier.type == EnemyType::Infiltrator) xp = values_->infiltrator.xpKill;
+    if (soldier.type == EnemyType::Grenadier) xp = values_->grenadier.xpKill;
+    if (soldier.type == EnemyType::Sniper) xp = values_->sniperEnemy.xpKill;
+    if (soldier.type == EnemyType::Bomber) xp = values_->bomber.xpKill;
+    if (soldier.type == EnemyType::Shieldbearer) xp = values_->shieldbearer.xpKill;
+    if (soldier.type == EnemyType::Pyro) xp = values_->pyro.xpKill;
+    if (soldier.type == EnemyType::Phantom) xp = values_->phantom.xpKill;
+    if (soldier.type == EnemyType::Technician) xp = values_->technician.xpKill;
+    if (soldier.type == EnemyType::CommanderVex) xp = values_->commanderVex.xpKill;
+    const int headXp = soldier.type == EnemyType::CommanderVex ? values_->commanderVex.xpHeadshot : g.xpHeadshot;
+    ++hud.kills;
+    if (!soldier.dummy) {
+        if (hitKind == HitKind::Explosion || source_.kind == KillSource::Grenade || source_.kind == KillSource::Barrel ||
+            (source_.kind == KillSource::Weapon && source_.weapon == static_cast<int>(WeaponClass::GrenadeLauncher))) {
+            ++hud.explosionKills;
         }
-        if (istSpezialistGegner(soldat.typ)) {
-            ++anzeige.spezialistenKills;
-        }
-    }
-    anzeige.trefferMarkeKill = true;
-    anzeige.xpGesamt += xp;
-    const XpArt killXpArt = (soldat.typ == GegnerTyp::KommandantVex && !soldat.puppe)
-                                ? XpArt::BossKill
-                                : (trefferArt == TrefferArt::Messer ? XpArt::Messer : XpArt::Kill);
-    anzeige.xp.push_back({killXpArt, xp, 0.0f});
-    if (kopf) {
-        ++anzeige.kopfschuesse;
-        anzeige.xpGesamt += kopfXp;
-        anzeige.xp.push_back({XpArt::Kopfschuss, kopfXp, 0.0f});
-    }
-    // Wellenrisiko-Bonus-XP (zählt für Spieler- und Waffenlevel).
-    int risikoExtraXp = 0;
-    const float risikoBonus = soldat.puppe ? 0.0f : wellenRisikoXpBonus();
-    if (risikoBonus > 0.0f) {
-        risikoExtraXp = static_cast<int>(std::lround(static_cast<float>(xp + (kopf ? kopfXp : 0)) * risikoBonus));
-        if (risikoExtraXp > 0) {
-            anzeige.xpGesamt += risikoExtraXp;
-            anzeige.xp.push_back({XpArt::WellenRisiko, risikoExtraXp, 0.0f});
+        if (isSpecialistEnemy(soldier.type)) {
+            ++hud.specialistKills;
         }
     }
-    // Hardcore-Bonus-XP (+200 %, zählt für Spieler- und Waffenlevel).
+    hud.hitmarkerKill = true;
+    hud.xpTotal += xp;
+    const XpKind killXpKind = (soldier.type == EnemyType::CommanderVex && !soldier.dummy)
+                                  ? XpKind::BossKill
+                                  : (hitKind == HitKind::Knife ? XpKind::Knife : XpKind::Kill);
+    hud.xp.push_back({killXpKind, xp, 0.0f});
+    if (head) {
+        ++hud.headshots;
+        hud.xpTotal += headXp;
+        hud.xp.push_back({XpKind::Headshot, headXp, 0.0f});
+    }
+    int riskExtraXp = 0;
+    const float riskBonus = soldier.dummy ? 0.0f : waveRiskXpBonus();
+    if (riskBonus > 0.0f) {
+        riskExtraXp = static_cast<int>(std::lround(static_cast<float>(xp + (head ? headXp : 0)) * riskBonus));
+        if (riskExtraXp > 0) {
+            hud.xpTotal += riskExtraXp;
+            hud.xp.push_back({XpKind::WaveRisk, riskExtraXp, 0.0f});
+        }
+    }
     int hardcoreExtraXp = 0;
-    if (!soldat.puppe && z_.wellen.hardcore && werte_->hardcore.xpBonus > 0.0f) {
-        const int basisKillXp = xp + (kopf ? kopfXp : 0) + risikoExtraXp;
-        hardcoreExtraXp = static_cast<int>(std::lround(static_cast<float>(basisKillXp) * werte_->hardcore.xpBonus));
+    if (!soldier.dummy && s_.waves.hardcore && values_->hardcore.xpBonus > 0.0f) {
+        const int baseKillXp = xp + (head ? headXp : 0) + riskExtraXp;
+        hardcoreExtraXp = static_cast<int>(std::lround(static_cast<float>(baseKillXp) * values_->hardcore.xpBonus));
         if (hardcoreExtraXp > 0) {
-            anzeige.xpGesamt += hardcoreExtraXp;
-            anzeige.xp.push_back({XpArt::HardcoreBonus, hardcoreExtraXp, 0.0f});
+            hud.xpTotal += hardcoreExtraXp;
+            hud.xp.push_back({XpKind::HardcoreBonus, hardcoreExtraXp, 0.0f});
         }
     }
-    // Für den Fortschritt (M4b): womit getötet, welcher Gegner, wie viele XP.
-    FortschrittsEreignis fe;
-    fe.art = FortschrittsEreignis::Art::Kill;
-    fe.gegner = soldat.typ;
-    fe.quelle = trefferArt == TrefferArt::Messer ? KillQuelle::Messer : quelle_.art;
-    fe.waffe = fe.quelle == KillQuelle::Waffe ? quelle_.waffe : -1;
-    fe.kopf = kopf || (trefferArt == TrefferArt::Explosion && explosionDirekt_);
-    fe.xp = xp + (kopf ? kopfXp : 0) + risikoExtraXp + hardcoreExtraXp;
-    fe.spieler = static_cast<std::int8_t>(aktiverSpieler_);
-    fe.hardcore = z_.wellen.hardcore;
-    fortschritt_.push_back(fe);
-    melde(EreignisArt::Kill, ort, 1.0f, 0.025f);
-    ereignisse_.back().wert = kopf ? 1 : 0; // M5a, Schritt 6: Kopfschuss-Kill (Kamera-Ruck, eigener Ton)
+    ProgressEvent pe;
+    pe.kind = ProgressEvent::Kind::Kill;
+    pe.enemy = soldier.type;
+    pe.source = hitKind == HitKind::Knife ? KillSource::Knife : source_.kind;
+    pe.weapon = pe.source == KillSource::Weapon ? source_.weapon : -1;
+    pe.headshot = head || (hitKind == HitKind::Explosion && explosionDirect_);
+    pe.xp = xp + (head ? headXp : 0) + riskExtraXp + hardcoreExtraXp;
+    pe.player = static_cast<std::int8_t>(activePlayer_);
+    pe.hardcore = s_.waves.hardcore;
+    progress_.push_back(pe);
+    emit(EventKind::Kill, pos, 1.0f, 0.025f);
+    events_.back().value = head ? 1 : 0;
 
-    // Koop: Vorlagen (Assists) und Retter-Belohnungen vergeben.
-    if (koopAktiv_ && !soldat.puppe && aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
-        const KoopWerte& kw = werte_->koop;
-        const float assistSchwelle = std::max(intern.maxGesundheit * kw.assistMinSchadenAnteil, 1.0f);
-        const int schuetze = aktiverSpieler_;
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            if (p == schuetze) continue;
-            SpielerSlot& helfer = slots_[static_cast<std::size_t>(p)];
-            if (!helfer.belegt) continue;
-            if (intern.schadenVonSpieler[static_cast<std::size_t>(p)] < assistSchwelle) continue;
-            ++helfer.anzeige.vorlagen;
+    if (coopActive_ && !soldier.dummy && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+        const CoopValues& kw = values_->coop;
+        const float assistThreshold = std::max(intern.maxHealth * kw.assistMinDamageRatio, 1.0f);
+        const int shooter = activePlayer_;
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (p == shooter) continue;
+            PlayerSlot& helper = slots_[static_cast<std::size_t>(p)];
+            if (!helper.occupied) continue;
+            if (intern.damageFromPlayer[static_cast<std::size_t>(p)] < assistThreshold) continue;
+            ++helper.hud.assists;
             if (kw.assistXp > 0) {
-                helfer.anzeige.xpGesamt += kw.assistXp;
-                helfer.anzeige.xp.push_back({XpArt::Vorlage, kw.assistXp, 0.0f});
-                FortschrittsEreignis afe;
-                afe.art = FortschrittsEreignis::Art::TeamBonus;
-                afe.xp = kw.assistXp;
-                afe.spieler = static_cast<std::int8_t>(p);
-                fortschritt_.push_back(afe);
+                helper.hud.xpTotal += kw.assistXp;
+                helper.hud.xp.push_back({XpKind::Assist, kw.assistXp, 0.0f});
+                ProgressEvent ape;
+                ape.kind = ProgressEvent::Kind::TeamBonus;
+                ape.xp = kw.assistXp;
+                ape.player = static_cast<std::int8_t>(p);
+                progress_.push_back(ape);
             }
-            aktiverSpieler_ = p;
-            melde(EreignisArt::Vorlage, ort, 0.8f, 0.05f);
-            aktiverSpieler_ = schuetze;
+            activePlayer_ = p;
+            emit(EventKind::Assist, pos, 0.8f, 0.05f);
+            activePlayer_ = shooter;
         }
-        bool hatGerettet = false;
-        for (int q = 0; q < MAX_KOOP_SPIELER; ++q) {
-            if (q == schuetze) continue;
-            if (!slots_[static_cast<std::size_t>(q)].belegt) continue;
-            if (intern.zuletztBedroht[static_cast<std::size_t>(q)] <= kw.retterFenster) {
-                hatGerettet = true;
+        bool saved = false;
+        for (int q = 0; q < MAX_COOP_PLAYERS; ++q) {
+            if (q == shooter) continue;
+            if (!slots_[static_cast<std::size_t>(q)].occupied) continue;
+            if (intern.lastThreatened[static_cast<std::size_t>(q)] <= kw.saviorWindow) {
+                saved = true;
                 break;
             }
         }
-        if (hatGerettet) {
-            ++anzeige.retterKills;
-            if (kw.retterXp > 0) {
-                anzeige.xpGesamt += kw.retterXp;
-                anzeige.xp.push_back({XpArt::Retter, kw.retterXp, 0.0f});
-                FortschrittsEreignis rfe;
-                rfe.art = FortschrittsEreignis::Art::TeamBonus;
-                rfe.xp = kw.retterXp;
-                rfe.spieler = static_cast<std::int8_t>(schuetze);
-                fortschritt_.push_back(rfe);
+        if (saved) {
+            ++hud.saviorKills;
+            if (kw.saviorXp > 0) {
+                hud.xpTotal += kw.saviorXp;
+                hud.xp.push_back({XpKind::Savior, kw.saviorXp, 0.0f});
+                ProgressEvent rpe;
+                rpe.kind = ProgressEvent::Kind::TeamBonus;
+                rpe.xp = kw.saviorXp;
+                rpe.player = static_cast<std::int8_t>(shooter);
+                progress_.push_back(rpe);
             }
-            melde(EreignisArt::Retter, ort, 0.9f, 0.08f);
+            emit(EventKind::Savior, pos, 0.9f, 0.08f);
         }
     }
 
-    werteKillAus(nummer, kopf, trefferArt); // M5a: Kill-Feed, Serie, Medaillen
+    evaluateKill(id, head, hitKind);
 
-    // Spieler-Profil (30.11.2026): Ein Boss-Sieg zählt für alle im Team, nicht nur für den Schützen (ohne XP –
-    // die XP kommen wie bisher über den Kill bzw. den VEX-Team-Bonus).
-    if (istBossGegner(soldat.typ) && !intern.puppe) {
-        FortschrittsEreignis bfe;
-        bfe.art = FortschrittsEreignis::Art::BossSieg;
-        bfe.gegner = soldat.typ;
-        bfe.welle = z_.wellen.welle;
-        bfe.spieler = koopAktiv_ ? static_cast<std::int8_t>(-1) : static_cast<std::int8_t>(0);
-        bfe.hardcore = z_.wellen.hardcore;
-        fortschritt_.push_back(bfe);
+    if (isBossEnemy(soldier.type) && !intern.dummy) {
+        ProgressEvent bpe;
+        bpe.kind = ProgressEvent::Kind::BossWin;
+        bpe.enemy = soldier.type;
+        bpe.wave = s_.waves.wave;
+        bpe.player = coopActive_ ? static_cast<std::int8_t>(-1) : static_cast<std::int8_t>(0);
+        bpe.hardcore = s_.waves.hardcore;
+        progress_.push_back(bpe);
     }
 
-    if (soldat.typ == GegnerTyp::KommandantVex && !intern.puppe) {
-        verarbeiteVexTod(nummer);
+    if (soldier.type == EnemyType::CommanderVex && !intern.dummy) {
+        processVexDeath(id);
     }
 
-    // Sprengläufer (Bomber): Beim Tod geht seine Sprengstoffweste hoch – mit größerem Radius,
-    // sodass umliegende Gegner (und Fässer / weitere Bomber) in einer Kettenreaktion mitsterben.
-    if (soldat.typ == GegnerTyp::Bomber && !intern.puppe) {
-        const BomberWerte& bm = werte_->bomber;
-        const Vec3 explOrt = soldat.figur.pos + Vec3{0.0f, 1.0f, 0.0f};
-        const SchadenQuelle vorherQuelle = quelle_;
-        const bool vorherDirekt = explosionDirekt_;
-        const int killsVorher = z_.anzeige.kills;
-        quelle_ = {KillQuelle::Sonstiges, -1};
-        explodiere(explOrt, bm.todRadius, bm.todSchaden, 1.0f, false);
-        quelle_ = vorherQuelle;
-        explosionDirekt_ = vorherDirekt;
-        if (z_.anzeige.kills > killsVorher && (quelle_.art == KillQuelle::Waffe || quelle_.art == KillQuelle::Messer ||
-                                                quelle_.art == KillQuelle::Granate || quelle_.art == KillQuelle::Fass)) {
-            vergibMedaille(Medaille::Kettenreaktion);
+    if (soldier.type == EnemyType::Bomber && !intern.dummy) {
+        const BomberValues& bm = values_->bomber;
+        const Vec3 explPos = soldier.figure.pos + Vec3{0.0f, 1.0f, 0.0f};
+        const DamageSource prevSource = source_;
+        const bool prevDirect = explosionDirect_;
+        const int killsBefore = s_.hud.kills;
+        source_ = {KillSource::Other, -1};
+        explode(explPos, bm.deathRadius, bm.deathDamage, 1.0f, false);
+        source_ = prevSource;
+        explosionDirect_ = prevDirect;
+        if (s_.hud.kills > killsBefore && (source_.kind == KillSource::Weapon || source_.kind == KillSource::Knife ||
+                                            source_.kind == KillSource::Grenade || source_.kind == KillSource::Barrel)) {
+            awardMedal(Medal::ChainReaction);
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Soldaten (einfach: feste Wege, sehen, schießen; die richtige KI kommt in M3)
+// Soldiers (fixed patrol paths, sight, shooting)
 // ---------------------------------------------------------------------------
 
-void Spiel::stelleSoldatAuf(std::size_t nummer, bool zuBeginn) {
-    const SoldatWerte& g = werte_->soldat;
-    SoldatIntern& intern = soldaten_[nummer];
-    // Puppen stehen auf (ihr Körper verschwindet); ein Soldat erscheint neu, sein alter Körper bleibt liegen (M5a).
-    if (intern.leiche != 0) {
-        if (!karte_.puppen.empty()) physik_.entferneLeiche(intern.leiche);
-        else lasseKoerperLiegen(nummer);
+void Game::placeSoldier(std::size_t id, bool initial) {
+    const SoldierValues& g = values_->soldier;
+    SoldierInternal& intern = soldiers_[id];
+    if (intern.corpse != 0) {
+        if (!map_.dummies.empty()) physics_.removeRagdoll(intern.corpse);
+        else leaveCorpse(id);
     }
 
-    // Übungspuppe: steht immer am selben Platz.
-    if (!karte_.puppen.empty()) {
-        const PuppenPlatz& platz = karte_.puppen[nummer];
-        intern = SoldatIntern{};
-        intern.puppe = true;
-        SoldatZustand& puppe = z_.soldaten[nummer];
-        puppe = SoldatZustand{};
-        puppe.puppe = true;
-        puppe.gepanzert = platz.gepanzert;
-        puppe.figur.pos = platz.ort;
-        puppe.figur.richtung = platz.richtung;
-        puppe.figur.schrittWeite = 0.0f;
-        puppe.gesundheit = werte_->puppe.gesundheit;
+    if (!map_.dummies.empty()) {
+        const DummySpot& spot = map_.dummies[id];
+        intern = SoldierInternal{};
+        intern.dummy = true;
+        SoldierState& dummy = s_.soldiers[id];
+        dummy = SoldierState{};
+        dummy.dummy = true;
+        dummy.armored = spot.armored;
+        dummy.figure.pos = spot.pos;
+        dummy.figure.yaw = spot.yaw;
+        dummy.figure.stride = 0.0f;
+        dummy.health = values_->dummy.health;
         return;
     }
 
-    const int wege = static_cast<int>(karte_.patrouillen.size());
-    int weg = static_cast<int>(nummer) % wege;
-    int start = (static_cast<int>(nummer) / wege) %
-                static_cast<int>(karte_.patrouillen[static_cast<std::size_t>(weg)].size());
-    if (!zuBeginn) {
-        // An anderer Stelle neu erscheinen: auf einem Weg, den gerade kein anderer
-        // Soldat benutzt (sonst stehen zwei aufeinander), und möglichst nicht
-        // direkt beim Spieler.
-        std::vector<int> frei, freiUndFern;
-        for (int w = 0; w < wege; ++w) {
-            bool besetzt = false;
-            for (std::size_t i = 0; i < soldaten_.size(); ++i) {
-                if (i != nummer && z_.soldaten[i].lebt && soldaten_[i].weg == w) besetzt = true;
+    const int paths = static_cast<int>(map_.patrols.size());
+    int path = static_cast<int>(id) % paths;
+    int start = (static_cast<int>(id) / paths) %
+                static_cast<int>(map_.patrols[static_cast<std::size_t>(path)].size());
+    if (!initial) {
+        std::vector<int> free, freeAndFar;
+        for (int w = 0; w < paths; ++w) {
+            bool occupied = false;
+            for (std::size_t i = 0; i < soldiers_.size(); ++i) {
+                if (i != id && s_.soldiers[i].alive && soldiers_[i].path == w) occupied = true;
             }
-            if (besetzt) continue;
-            frei.push_back(w);
-            if (laenge(karte_.patrouillen[static_cast<std::size_t>(w)][0] - z_.spieler.ort) >= 14.0f) {
-                freiUndFern.push_back(w);
+            if (occupied) continue;
+            free.push_back(w);
+            if (length(map_.patrols[static_cast<std::size_t>(w)][0] - s_.player.pos) >= 14.0f) {
+                freeAndFar.push_back(w);
             }
         }
-        const std::vector<int>& auswahl = !freiUndFern.empty() ? freiUndFern : frei;
-        if (!auswahl.empty()) {
-            weg = auswahl[zufall_.ganzzahl(static_cast<std::uint32_t>(auswahl.size()))];
+        const std::vector<int>& choice = !freeAndFar.empty() ? freeAndFar : free;
+        if (!choice.empty()) {
+            path = choice[rng_.nextInt(static_cast<std::uint32_t>(choice.size()))];
         } else {
-            // Mehr Soldaten als Wege: dann müssen sich zwei einen Weg teilen.
-            weg = static_cast<int>(zufall_.ganzzahl(static_cast<std::uint32_t>(wege)));
+            path = static_cast<int>(rng_.nextInt(static_cast<std::uint32_t>(paths)));
         }
-        start = static_cast<int>(zufall_.ganzzahl(
-            static_cast<std::uint32_t>(karte_.patrouillen[static_cast<std::size_t>(weg)].size())));
+        start = static_cast<int>(rng_.nextInt(
+            static_cast<std::uint32_t>(map_.patrols[static_cast<std::size_t>(path)].size())));
     }
-    const std::vector<Vec3>& punkte = karte_.patrouillen[static_cast<std::size_t>(weg)];
-    const int anzahl = static_cast<int>(punkte.size());
+    const std::vector<Vec3>& points = map_.patrols[static_cast<std::size_t>(path)];
+    const int count = static_cast<int>(points.size());
 
-    intern = SoldatIntern{};
-    intern.weg = weg;
-    intern.wegpunkt = anzahl > 1 ? (start + 1) % anzahl : 0;
-    intern.warten = zuBeginn ? 0.5f * static_cast<float>(nummer % 4) : 0.5f;
+    intern = SoldierInternal{};
+    intern.path = path;
+    intern.waypoint = count > 1 ? (start + 1) % count : 0;
+    intern.wait = initial ? 0.5f * static_cast<float>(id % 4) : 0.5f;
 
-    SoldatZustand& soldat = z_.soldaten[nummer];
-    soldat = SoldatZustand{};
-    soldat.figur.pos = punkte[static_cast<std::size_t>(start)];
-    soldat.figur.richtung = anzahl > 1 ? gierZu(soldat.figur.pos, punkte[static_cast<std::size_t>(intern.wegpunkt)])
-                                       : gierZu(soldat.figur.pos, karte_.spielerStart);
-    soldat.figur.schrittWeite = 0.0f;
-    soldat.gesundheit = g.gesundheit;
-    soldat.maxGesundheit = g.gesundheit;
-    intern.maxGesundheit = g.gesundheit;
+    SoldierState& soldier = s_.soldiers[id];
+    soldier = SoldierState{};
+    soldier.figure.pos = points[static_cast<std::size_t>(start)];
+    soldier.figure.yaw = count > 1 ? yawTo(soldier.figure.pos, points[static_cast<std::size_t>(intern.waypoint)])
+                                   : yawTo(soldier.figure.pos, map_.playerSpawn);
+    soldier.figure.stride = 0.0f;
+    soldier.health = g.health;
+    soldier.maxHealth = g.health;
+    intern.maxHealth = g.health;
 }
 
-void Spiel::lasseKoerperLiegen(std::size_t nummer) {
-    SoldatIntern& intern = soldaten_[nummer];
-    SoldatZustand& g = z_.soldaten[nummer];
-    if (intern.leiche == 0) return;
-    if (g.leichenAlter >= LEICHE_LIEGT) {
-        physik_.entferneLeiche(intern.leiche);
+void Game::leaveCorpse(std::size_t id) {
+    SoldierInternal& intern = soldiers_[id];
+    SoldierState& g = s_.soldiers[id];
+    if (intern.corpse == 0) return;
+    if (g.corpseAge >= CORPSE_DURATION) {
+        physics_.removeRagdoll(intern.corpse);
     } else {
-        LiegenderKoerper k;
-        k.nummer = intern.leiche;
-        k.teile = g.teile;
-        k.alter = g.leichenAlter;
-        k.typ = g.typ;
-        k.gepanzert = g.gepanzert;
-        k.helm = g.helm;
-        z_.koerper.push_back(k);
+        Corpse c;
+        c.id = intern.corpse;
+        c.parts = g.parts;
+        c.age = g.corpseAge;
+        c.type = g.type;
+        c.armored = g.armored;
+        c.helmet = g.helmet;
+        s_.corpses.push_back(c);
     }
-    intern.leiche = 0;
-    g.leiche = false;
+    intern.corpse = 0;
+    g.corpse = false;
 }
 
-void Spiel::pflegeKoerper() {
-    std::vector<LiegenderKoerper>& liste = z_.koerper;
-    for (LiegenderKoerper& k : liste) {
-        k.alter += DT;
-        physik_.leseLeiche(k.nummer, k.teile);
+void Game::updateCorpses() {
+    std::vector<Corpse>& list = s_.corpses;
+    for (Corpse& c : list) {
+        c.age += DT;
+        physics_.readRagdoll(c.id, c.parts);
     }
-    // Abgelaufene Körper verschwinden.
-    for (std::size_t i = 0; i < liste.size();) {
-        if (liste[i].alter < LEICHE_LIEGT) {
+    for (std::size_t i = 0; i < list.size();) {
+        if (list[i].age < CORPSE_DURATION) {
             ++i;
             continue;
         }
-        physik_.entferneLeiche(liste[i].nummer);
-        liste.erase(liste.begin() + static_cast<std::ptrdiff_t>(i));
+        physics_.removeRagdoll(list[i].id);
+        list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
     }
-    // Zu viele: Die ältesten (vorn in der Liste) beginnen früher mit dem Ausblenden.
-    int bleiben = 0;
-    for (const LiegenderKoerper& k : liste) bleiben += k.alter < LEICHE_LIEGT - LEICHE_AUSBLENDEN ? 1 : 0;
-    for (LiegenderKoerper& k : liste) {
-        if (bleiben <= LEICHEN_MAX) break;
-        if (k.alter >= LEICHE_LIEGT - LEICHE_AUSBLENDEN) continue;
-        k.alter = LEICHE_LIEGT - LEICHE_AUSBLENDEN;
-        --bleiben;
+    int stay = 0;
+    for (const Corpse& c : list) stay += c.age < CORPSE_DURATION - CORPSE_FADE ? 1 : 0;
+    for (Corpse& c : list) {
+        if (stay <= CORPSES_MAX) break;
+        if (c.age >= CORPSE_DURATION - CORPSE_FADE) continue;
+        c.age = CORPSE_DURATION - CORPSE_FADE;
+        --stay;
     }
 }
 
-void Spiel::bewegeSoldaten() {
-    const SoldatWerte& g = werte_->soldat;
-    const SpielerZustand& spieler = z_.spieler;
-    const Vec3 zielPunkt = spieler.ort + Vec3{0.0f, spieler.augenhoehe * 0.75f, 0.0f};
+void Game::moveSoldiers() {
+    const SoldierValues& g = values_->soldier;
+    const PlayerState& player = s_.player;
+    const Vec3 targetPoint = player.pos + Vec3{0.0f, player.eyeHeight * 0.75f, 0.0f};
 
-    for (std::size_t i = 0; i < soldaten_.size(); ++i) {
-        SoldatIntern& intern = soldaten_[i];
-        SoldatZustand& soldat = z_.soldaten[i];
-        soldat.trefferBlitz = std::max(soldat.trefferBlitz - DT / 0.12f, 0.0f);
+    for (std::size_t i = 0; i < soldiers_.size(); ++i) {
+        SoldierInternal& intern = soldiers_[i];
+        SoldierState& soldier = s_.soldiers[i];
+        soldier.hitFlash = std::max(soldier.hitFlash - DT / 0.12f, 0.0f);
 
-        if (!soldat.lebt) {
-            intern.wiederkehr -= DT;
-            if (intern.wiederkehr <= 0.0f) stelleSoldatAuf(i, false);
+        if (!soldier.alive) {
+            intern.respawn -= DT;
+            if (intern.respawn <= 0.0f) placeSoldier(i, false);
             continue;
         }
 
-        Figur& f = soldat.figur;
-        f.zucken = std::max(f.zucken - DT / 0.25f, 0.0f);
-        intern.alarm = std::max(intern.alarm - DT, 0.0f);
+        Figure& f = soldier.figure;
+        f.flinch = std::max(f.flinch - DT / 0.25f, 0.0f);
+        intern.alert = std::max(intern.alert - DT, 0.0f);
 
-        // Brandmunition: Das Ziel brennt nach und verliert weiter Gesundheit.
-        if (intern.brandRest > 0.0f) {
-            const float schaden = intern.brandSchaden * std::min(DT, intern.brandRest);
-            intern.brandRest = std::max(intern.brandRest - DT, 0.0f);
-            soldat.brennt = intern.brandRest;
-            const QuellenWahl quelle(quelle_, intern.brandQuelle);
-            schadeSoldat(i, schaden, static_cast<int>(TeilArt::Brust), f.pos + Vec3{0.0f, 1.2f, 0.0f}, Vec3{},
-                         TrefferArt::Brand);
-            if (!soldat.lebt) continue;
+        if (intern.burnRem > 0.0f) {
+            const float damage = intern.burnDamage * std::min(DT, intern.burnRem);
+            intern.burnRem = std::max(intern.burnRem - DT, 0.0f);
+            soldier.burning = intern.burnRem;
+            const SourceScope source(source_, intern.burnSource);
+            damageSoldier(i, damage, static_cast<int>(BodyPartKind::Chest), f.pos + Vec3{0.0f, 1.2f, 0.0f}, Vec3{},
+                          HitKind::Burn);
+            if (!soldier.alive) continue;
         }
-        if (intern.puppe) continue; // Puppen stehen still und schießen nicht
+        if (intern.dummy) continue;
 
-        // --- Sieht er den Spieler? ------------------------------------------
-        const Vec3 augeSoldat = f.pos + Vec3{0.0f, SOLDAT_AUGENHOEHE, 0.0f};
-        const Vec3 zumSpieler = zielPunkt - augeSoldat;
-        const float entfernung = laenge(zumSpieler);
-        bool sieht = false;
-        if (!spieler.tot && entfernung < g.sichtweite && entfernung > 0.01f) {
-            const float winkel = std::fabs(winkelUnterschied(f.richtung, gierZu(f.pos, spieler.ort)));
-            const bool imBlick = entfernung < g.nahbereich || intern.alarm > 0.0f || intern.kampf ||
-                                 winkel < 0.5f * gradZuBogen(g.sichtwinkel);
-            if (imBlick) sieht = !physik_.strahl(augeSoldat, normiert(zumSpieler), entfernung).getroffen;
+        const Vec3 eyeSoldier = f.pos + Vec3{0.0f, SOLDIER_EYE_HEIGHT, 0.0f};
+        const Vec3 toPlayer = targetPoint - eyeSoldier;
+        const float dist = length(toPlayer);
+        bool sees = false;
+        if (!player.dead && dist < g.sightRange && dist > 0.01f) {
+            const float angle = std::fabs(angleDiff(f.yaw, yawTo(f.pos, player.pos)));
+            const bool inView = dist < g.closeRange || intern.alert > 0.0f || intern.combat ||
+                                angle < 0.5f * degToRad(g.sightAngle);
+            if (inView) sees = !physics_.raycast(eyeSoldier, normalized(toPlayer), dist).hit;
         }
-        if (sieht) {
-            intern.ohneSicht = 0.0f;
-            if (!intern.kampf) {
-                intern.kampf = true;
-                intern.reaktion = g.reaktionszeit;
-                intern.imFeuerstoss = 0;
+        if (sees) {
+            intern.withoutSight = 0.0f;
+            if (!intern.combat) {
+                intern.combat = true;
+                intern.reaction = g.reactionTime;
+                intern.inBurst = 0;
                 intern.pause = 0.0f;
-                intern.schussUhr = 0.0f;
+                intern.shotTimer = 0.0f;
             }
         } else {
-            intern.ohneSicht += DT;
-            if (intern.kampf && intern.ohneSicht > g.vergessenNach) intern.kampf = false;
+            intern.withoutSight += DT;
+            if (intern.combat && intern.withoutSight > g.forgetDelay) intern.combat = false;
         }
-        if (spieler.tot) intern.kampf = false;
+        if (player.dead) intern.combat = false;
 
-        if (intern.kampf) {
-            // --- Kampf: stehen bleiben, zum Spieler drehen, Feuerstöße schießen ---
-            intern.tempo = {};
-            f.schrittWeite = naehere(f.schrittWeite, 0.0f, 5.0f * DT);
-            f.anschlag = naehere(f.anschlag, 1.0f, 5.0f * DT);
-            if (!sieht) continue;
+        if (intern.combat) {
+            intern.vel = {};
+            f.stride = approach(f.stride, 0.0f, 5.0f * DT);
+            f.aim = approach(f.aim, 1.0f, 5.0f * DT);
+            if (!sees) continue;
 
-            const float fehlt = winkelUnterschied(f.richtung, gierZu(f.pos, spieler.ort));
-            const float drehung = gradZuBogen(g.drehTempo) * DT;
-            f.richtung += std::clamp(fehlt, -drehung, drehung);
-            if (std::fabs(fehlt) > 0.2f) continue; // noch nicht auf den Spieler ausgerichtet
+            const float diff = angleDiff(f.yaw, yawTo(f.pos, player.pos));
+            const float turn = degToRad(g.turnSpeed) * DT;
+            f.yaw += std::clamp(diff, -turn, turn);
+            if (std::fabs(diff) > 0.2f) continue;
 
-            if (intern.reaktion > 0.0f) {
-                intern.reaktion -= DT;
+            if (intern.reaction > 0.0f) {
+                intern.reaction -= DT;
             } else if (intern.pause > 0.0f) {
                 intern.pause -= DT;
             } else {
-                intern.schussUhr -= DT;
-                while (intern.schussUhr <= 0.0f && !z_.spieler.tot) {
-                    soldatSchiesst(i, std::clamp(intern.schussUhr + DT, 0.0f, DT));
-                    intern.schussUhr += 60.0f / g.feuerrate;
-                    if (++intern.imFeuerstoss >= g.feuerstoss) {
-                        intern.imFeuerstoss = 0;
-                        intern.pause = g.feuerstossPause * zufall_.bereich(0.8f, 1.3f);
-                        intern.schussUhr = 0.0f;
+                intern.shotTimer -= DT;
+                while (intern.shotTimer <= 0.0f && !s_.player.dead) {
+                    soldierShoots(i, std::clamp(intern.shotTimer + DT, 0.0f, DT));
+                    intern.shotTimer += 60.0f / g.fireRate;
+                    if (++intern.inBurst >= g.burstCount) {
+                        intern.inBurst = 0;
+                        intern.pause = g.burstPause * rng_.range(0.8f, 1.3f);
+                        intern.shotTimer = 0.0f;
                         break;
                     }
                 }
@@ -766,267 +709,255 @@ void Spiel::bewegeSoldaten() {
             continue;
         }
 
-        // --- Patrouille: festen Weg ablaufen ---------------------------------
-        f.anschlag = naehere(f.anschlag, 0.0f, 3.0f * DT);
-        const std::vector<Vec3>& punkte = karte_.patrouillen[static_cast<std::size_t>(intern.weg)];
-        if (punkte.size() < 2 || intern.warten > 0.0f) {
-            intern.warten = std::max(intern.warten - DT, 0.0f);
-            intern.tempo = {};
-            f.schrittWeite = naehere(f.schrittWeite, 0.0f, 5.0f * DT);
+        f.aim = approach(f.aim, 0.0f, 3.0f * DT);
+        const std::vector<Vec3>& points = map_.patrols[static_cast<std::size_t>(intern.path)];
+        if (points.size() < 2 || intern.wait > 0.0f) {
+            intern.wait = std::max(intern.wait - DT, 0.0f);
+            intern.vel = {};
+            f.stride = approach(f.stride, 0.0f, 5.0f * DT);
             continue;
         }
-        const Vec3 ziel = punkte[static_cast<std::size_t>(intern.wegpunkt)];
-        const Vec3 weg = waagerecht(ziel - f.pos);
-        const float rest = laenge(weg);
-        const float schritt = g.laufTempo * DT;
-        if (rest <= schritt) {
-            f.pos = ziel;
-            intern.tempo = {};
-            intern.warten = 1.5f + zufall_.bereich(0.0f, 1.5f);
-            const int anzahl = static_cast<int>(punkte.size());
-            if (intern.wegpunkt + intern.wegRichtung < 0 || intern.wegpunkt + intern.wegRichtung >= anzahl) {
-                intern.wegRichtung = -intern.wegRichtung;
+        const Vec3 target = points[static_cast<std::size_t>(intern.waypoint)];
+        const Vec3 path = horizontal(target - f.pos);
+        const float rem = length(path);
+        const float step = g.walkSpeed * DT;
+        if (rem <= step) {
+            f.pos = target;
+            intern.vel = {};
+            intern.wait = 1.5f + rng_.range(0.0f, 1.5f);
+            const int count = static_cast<int>(points.size());
+            if (intern.waypoint + intern.pathDir < 0 || intern.waypoint + intern.pathDir >= count) {
+                intern.pathDir = -intern.pathDir;
             }
-            intern.wegpunkt += intern.wegRichtung;
+            intern.waypoint += intern.pathDir;
         } else {
-            const Vec3 richtung = weg * (1.0f / rest);
-            f.pos = f.pos + richtung * schritt;
-            f.pos.y = ziel.y;
-            intern.tempo = richtung * g.laufTempo;
-            const float fehlt = winkelUnterschied(f.richtung, std::atan2(richtung.x, richtung.z));
-            const float drehung = gradZuBogen(g.drehTempo) * DT;
-            f.richtung += std::clamp(fehlt, -drehung, drehung);
-            f.laufPhase += 2.0f * PI * g.laufTempo / SCHRITT_ZYKLUS * DT;
-            f.schrittWeite = naehere(f.schrittWeite, 1.0f, 5.0f * DT);
+            const Vec3 dir = path * (1.0f / rem);
+            f.pos = f.pos + dir * step;
+            f.pos.y = target.y;
+            intern.vel = dir * g.walkSpeed;
+            const float diff = angleDiff(f.yaw, std::atan2(dir.x, dir.z));
+            const float turn = degToRad(g.turnSpeed) * DT;
+            f.yaw += std::clamp(diff, -turn, turn);
+            f.walkPhase += 2.0f * PI * g.walkSpeed / STEP_CYCLE * DT;
+            f.stride = approach(f.stride, 1.0f, 5.0f * DT);
         }
     }
 }
 
-void Spiel::soldatSchiesst(std::size_t nummer, float versatz) {
-    const SoldatWerte& g = werte_->soldat;
-    const SpielerZustand& spieler = z_.spieler;
-    const Figur& f = z_.soldaten[nummer].figur;
+void Game::soldierShoots(std::size_t id, float offset) {
+    const SoldierValues& g = values_->soldier;
+    const PlayerState& player = s_.player;
+    const Figure& f = s_.soldiers[id].figure;
 
-    const FigurPose pose = berechnePose(f);
-    const Vec3 muendung = transformierePunkt(pose[static_cast<std::size_t>(TeilArt::Waffe)].welt, {0.0f, 0.0f, 0.5f});
-    const Vec3 ziel = spieler.ort + Vec3{0.0f, spieler.augenhoehe * 0.7f, 0.0f};
-    const float entfernung = laenge(ziel - muendung);
+    const FigurePose pose = computePose(f);
+    const Vec3 muzzle = transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Weapon)].world, {0.0f, 0.0f, 0.5f});
+    const Vec3 target = player.pos + Vec3{0.0f, player.eyeHeight * 0.7f, 0.0f};
+    const float dist = length(target - muzzle);
 
-    // Fairness: Gegner zielen nicht perfekt. Die Trefferchance sinkt mit der
-    // Entfernung und wenn der Spieler rennt.
-    float chance = mische(g.trefferNah, g.trefferFern, std::clamp((entfernung - 10.0f) / 40.0f, 0.0f, 1.0f));
-    if (laenge(waagerecht(spieler.bewegt)) > 1.15f * werte_->spieler.laufTempo) chance *= g.trefferBewegung;
-    const bool trifft = zufall_.einheit() < chance;
+    float chance = lerp(g.hitClose, g.hitDistant, std::clamp((dist - 10.0f) / 40.0f, 0.0f, 1.0f));
+    if (length(horizontal(player.moving)) > 1.15f * values_->player.walkSpeed) chance *= g.hitMoving;
+    const bool hits = rng_.unit() < chance;
 
-    Vec3 ende = ziel;
-    if (trifft) {
-        schadeSpieler(g.schaden, f.pos);
+    Vec3 end = target;
+    if (hits) {
+        damagePlayer(g.damage, f.pos);
     } else {
-        // Knapp vorbei: seitlich oder über den Spieler hinweg.
-        const Vec3 richtung = normiert(ziel - muendung);
-        const Vec3 seite = normiert(kreuz(richtung, Vec3{0.0f, 1.0f, 0.0f}));
-        const float seitlich = zufall_.bereich(0.5f, 1.4f) * (zufall_.ganzzahl(2) == 0 ? 1.0f : -1.0f);
-        const float hoch = zufall_.bereich(-0.4f, 0.9f);
-        const Vec3 vorbei = normiert(ziel + seite * seitlich + Vec3{0.0f, hoch, 0.0f} - muendung);
-        const StrahlTreffer wand = physik_.strahl(muendung, vorbei, 200.0f);
-        ende = wand.getroffen ? wand.ort : muendung + vorbei * 200.0f;
-        if (wand.getroffen) meldeEinschlag(EreignisArt::Einschlag, ende, wand.normale, vorbei, 0.6f, versatz);
+        const Vec3 dir = normalized(target - muzzle);
+        const Vec3 side = normalized(cross(dir, Vec3{0.0f, 1.0f, 0.0f}));
+        const float lateral = rng_.range(0.5f, 1.4f) * (rng_.nextInt(2) == 0 ? 1.0f : -1.0f);
+        const float high = rng_.range(-0.4f, 0.9f);
+        const Vec3 miss = normalized(target + side * lateral + Vec3{0.0f, high, 0.0f} - muzzle);
+        const RayHit wall = physics_.raycast(muzzle, miss, 200.0f);
+        end = wall.hit ? wall.pos : muzzle + miss * 200.0f;
+        if (wall.hit) emitImpact(EventKind::Impact, end, wall.normal, miss, 0.6f, offset);
     }
-    z_.spuren.push_back({muendung, ende, 0.0f, false});
-    melde(EreignisArt::GegnerSchuss, muendung, 1.0f, versatz);
+    s_.tracers.push_back({muzzle, end, 0.0f, false});
+    emit(EventKind::EnemyShot, muzzle, 1.0f, offset);
 }
 
-
 // ---------------------------------------------------------------------------
-// Serien, Kill-Feed und Medaillen (M5a)
+// Streaks, Kill Feed, and Medals
 // ---------------------------------------------------------------------------
 
-void Spiel::werteKillAus(std::size_t nummer, bool kopf, TrefferArt art) {
-    const SoldatZustand& soldat = z_.soldaten[nummer];
-    const SpielerZustand& s = z_.spieler;
-    AnzeigeZustand& anzeige = z_.anzeige;
-    const MedaillenWerte& mw = werte_->medaillen;
-    const bool kugel = art == TrefferArt::Kugel;
+void Game::evaluateKill(std::size_t id, bool head, HitKind hitKind) {
+    const SoldierState& soldier = s_.soldiers[id];
+    const PlayerState& s = s_.player;
+    HudState& hud = s_.hud;
+    const MedalValues& mw = values_->medals;
+    const bool bullet = hitKind == HitKind::Bullet;
 
-    // Kill-Feed: höchstens fünf Zeilen, die älteste geht zuerst.
-    KillMeldung k;
-    k.quelle = art == TrefferArt::Messer ? KillQuelle::Messer : quelle_.art;
-    // Bei Killserien-Kills trägt `waffe` die KillstreakArt (Kill-Feed-Symbol; Integration 29.11.2026, kein neues Byte).
-    k.waffe = (k.quelle == KillQuelle::Waffe || k.quelle == KillQuelle::Killstreak) ? quelle_.waffe : -1;
-    k.gegner = soldat.typ;
-    k.puppe = soldat.puppe;
-    k.kopf = kopf;
-    k.durchWand = kugel && kugelDurchWand_;
-    if (koopAktiv_ && aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
-        k.spielerName = slots_[static_cast<std::size_t>(aktiverSpieler_)].name;
-        if (!soldat.puppe) {
-            const SoldatIntern& intern = soldaten_[nummer];
-            const float schwelle = std::max(intern.maxGesundheit * werte_->koop.assistMinSchadenAnteil, 1.0f);
-            int besterAssister = -1;
-            float besterSchaden = schwelle - 0.001f;
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                if (p == aktiverSpieler_ || !slots_[static_cast<std::size_t>(p)].belegt) continue;
-                const float ds = intern.schadenVonSpieler[static_cast<std::size_t>(p)];
-                if (ds >= schwelle && ds > besterSchaden) {
-                    besterSchaden = ds;
-                    besterAssister = p;
+    KillFeedEntry k;
+    k.source = hitKind == HitKind::Knife ? KillSource::Knife : source_.kind;
+    k.weapon = (k.source == KillSource::Weapon || k.source == KillSource::Killstreak) ? source_.weapon : -1;
+    k.enemy = soldier.type;
+    k.dummy = soldier.dummy;
+    k.headshot = head;
+    k.wallbang = bullet && bulletThroughWall_;
+    if (coopActive_ && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+        k.playerName = slots_[static_cast<std::size_t>(activePlayer_)].name;
+        if (!soldier.dummy) {
+            const SoldierInternal& intern = soldiers_[id];
+            const float threshold = std::max(intern.maxHealth * values_->coop.assistMinDamageRatio, 1.0f);
+            int bestAssister = -1;
+            float bestDamage = threshold - 0.001f;
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                if (p == activePlayer_ || !slots_[static_cast<std::size_t>(p)].occupied) continue;
+                const float ds = intern.damageFromPlayer[static_cast<std::size_t>(p)];
+                if (ds >= threshold && ds > bestDamage) {
+                    bestDamage = ds;
+                    bestAssister = p;
                 }
             }
-            if (besterAssister >= 0) {
-                k.vorlageName = slots_[static_cast<std::size_t>(besterAssister)].name;
+            if (bestAssister >= 0) {
+                k.assistName = slots_[static_cast<std::size_t>(bestAssister)].name;
             }
         }
     }
-    anzeige.killFeed.push_back(k);
-    if (anzeige.killFeed.size() > 5) anzeige.killFeed.erase(anzeige.killFeed.begin());
-    if (koopAktiv_) {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            if (p == aktiverSpieler_ || !slots_[static_cast<std::size_t>(p)].belegt) continue;
-            auto& kf = slots_[static_cast<std::size_t>(p)].anzeige.killFeed;
+    hud.killFeed.push_back(k);
+    if (hud.killFeed.size() > 5) hud.killFeed.erase(hud.killFeed.begin());
+    if (coopActive_) {
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (p == activePlayer_ || !slots_[static_cast<std::size_t>(p)].occupied) continue;
+            auto& kf = slots_[static_cast<std::size_t>(p)].hud.killFeed;
             kf.push_back(k);
             if (kf.size() > 5) kf.erase(kf.begin());
         }
     }
 
-    // Serie: Liegen höchstens „fenster“ Sekunden zwischen zwei Kills, zählt der nächste dazu.
-    anzeige.serie = p_.seitKill <= werte_->serien.fenster ? anzeige.serie + 1 : 1;
-    p_.seitKill = 0.0f;
-    anzeige.besteSerie = std::max(anzeige.besteSerie, anzeige.serie);
-    if (anzeige.serie >= 2) vergibSerie(anzeige.serie);
+    hud.streak = p_.sinceKill <= values_->streaks.window ? hud.streak + 1 : 1;
+    p_.sinceKill = 0.0f;
+    hud.bestStreak = std::max(hud.bestStreak, hud.streak);
+    if (hud.streak >= 2) awardStreak(hud.streak);
 
-    // Medaillen (Kollateral, Feuerwerk und Volltreffer zählen dort, wo der Schuss oder die Explosion fertig ist).
-    const SoldatIntern& soldatIntern = soldaten_[nummer];
-    if (kugel && laenge(soldat.figur.pos - s.ort) >= mw.weitschussAb) vergibMedaille(Medaille::Weitschuss);
-    if (kugel && kugelDurchWand_) vergibMedaille(Medaille::Wandkill);
-    p_.kopfSerie = kopf ? p_.kopfSerie + 1 : 0;
-    if (p_.kopfSerie >= 3) {
-        vergibMedaille(Medaille::Kopfjaeger);
-        p_.kopfSerie = 0;
+    const SoldierInternal& soldierIntern = soldiers_[id];
+    if (bullet && length(soldier.figure.pos - s.pos) >= mw.longshotMinDist) awardMedal(Medal::Longshot);
+    if (bullet && bulletThroughWall_) awardMedal(Medal::Wallbang);
+    p_.headStreak = head ? p_.headStreak + 1 : 0;
+    if (p_.headStreak >= 3) {
+        awardMedal(Medal::Headhunter);
+        p_.headStreak = 0;
     }
-    if (art == TrefferArt::Messer && stichLautlos_) vergibMedaille(Medaille::Lautlos);
-    if (!s.tot && s.gesundheit < mw.messersSchneideUnter) vergibMedaille(Medaille::MessersSchneide);
-    // Im Sprung heißt: mindestens 0,1 s in der Luft (eine Treppenstufe hinunter zählt nicht).
-    const bool imSprung = !s.amBoden && p_.luftZeit >= 0.1f;
-    if ((kugel || art == TrefferArt::Messer) && (s.rutscht || imSprung)) vergibMedaille(Medaille::InBewegung);
-    if (kopf && istSchwerGepanzert(soldat.typ)) vergibMedaille(Medaille::Dosenoeffner);
+    if (hitKind == HitKind::Knife && slashSilent_) awardMedal(Medal::Silent);
+    if (!s.dead && s.health < mw.closeCallMaxHp) awardMedal(Medal::CloseCall);
+    const bool inJump = !s.onGround && p_.airTime >= 0.1f;
+    if ((bullet || hitKind == HitKind::Knife) && (s.sliding || inJump)) awardMedal(Medal::OnTheMove);
+    if (head && isHeavyArmored(soldier.type)) awardMedal(Medal::CanOpener);
 
-    // Neue Medaillen (30.11.2026)
-    if (kugel && !schussUnterlauf_ && waffe_.magazin > 1 && z_.waffe.munition == 1) {
-        vergibMedaille(Medaille::LetztePatrone);
+    if (bullet && !shotUnderbarrel_ && weapon_.magazine > 1 && s_.weapon.ammo == 1) {
+        awardMedal(Medal::LastRound);
     }
-    if (kugel && !soldat.puppe && trefferWarVoll_ && soldatIntern.maxGesundheit >= 50.0f) {
-        vergibMedaille(Medaille::EinSchussWunder);
+    if (bullet && !soldier.dummy && hitWasFull_ && soldierIntern.maxHealth >= 50.0f) {
+        awardMedal(Medal::OneShot);
     }
-    if (kugel && !schussUnterlauf_ && waffe_.klasse == WaffenKlasse::Scharfschuetze && s.zielAnteil >= 0.85f &&
-        p_.zielZeit <= mw.blitzschussBis) {
-        vergibMedaille(Medaille::Blitzschuss);
+    if (bullet && !shotUnderbarrel_ && weapon_.weaponClass == WeaponClass::Sniper && s.adsRatio >= 0.85f &&
+        p_.adsTime <= mw.quickscopeMaxTime) {
+        awardMedal(Medal::Quickscope);
     }
-    if ((kugel || art == TrefferArt::Messer) && p_.seitWaffenwechsel <= mw.schnellzieherBis) {
-        vergibMedaille(Medaille::Schnellzieher);
+    if ((bullet || hitKind == HitKind::Knife) && p_.sinceWeaponSwitch <= mw.quickdrawMaxTime) {
+        awardMedal(Medal::Quickdraw);
     }
-    if (kugel && rauchDazwischen(s.ort, soldat.figur.pos)) {
-        vergibMedaille(Medaille::Rauchgeist);
+    if (bullet && smokeBetween(s.pos, soldier.figure.pos)) {
+        awardMedal(Medal::SmokeGhost);
     }
-    if (schussUnterlauf_) {
-        vergibMedaille(Medaille::UnterlaufAss);
+    if (shotUnderbarrel_) {
+        awardMedal(Medal::UnderbarrelAce);
     }
-    if (soldat.typ == GegnerTyp::Bomber && laenge(soldat.figur.pos - s.ort) < mw.entschaerftUnter) {
-        vergibMedaille(Medaille::Entschaerft);
+    if (soldier.type == EnemyType::Bomber && length(soldier.figure.pos - s.pos) < mw.defusedMaxDist) {
+        awardMedal(Medal::Defused);
     }
-    if (kopf && soldat.typ == GegnerTyp::Schildtraeger && !soldat.schildFenster) {
-        vergibMedaille(Medaille::DurchsVisier);
+    if (head && soldier.type == EnemyType::Shieldbearer && !soldier.shieldWindow) {
+        awardMedal(Medal::ThroughTheVisor);
     }
-    if (soldat.typ == GegnerTyp::Sniper && soldatIntern.zielUhr > 0.0f) {
-        vergibMedaille(Medaille::Gegensniper);
+    if (soldier.type == EnemyType::Sniper && soldierIntern.aimTimer > 0.0f) {
+        awardMedal(Medal::CounterSniper);
     }
-    if ((kugel || art == TrefferArt::Messer) && (s.ort.y - soldat.figur.pos.y) >= mw.todVonObenAb) {
-        vergibMedaille(Medaille::TodVonOben);
+    if ((bullet || hitKind == HitKind::Knife) && (s.pos.y - soldier.figure.pos.y) >= mw.deathFromAboveMinHeight) {
+        awardMedal(Medal::DeathFromAbove);
     }
-    if ((kugel || art == TrefferArt::Messer) && p_.seitKlettern <= mw.parkourBis) {
-        vergibMedaille(Medaille::Parkour);
+    if ((bullet || hitKind == HitKind::Knife) && p_.sinceClimb <= mw.parkourMaxTime) {
+        awardMedal(Medal::Parkour);
     }
-    if (soldat.geblendet > 0.0f && !soldat.puppe) {
-        vergibMedaille(Medaille::Geblendet);
+    if (soldier.blinded > 0.0f && !soldier.dummy) {
+        awardMedal(Medal::Blinded);
     }
-    if (art == TrefferArt::Brand ||
-        (quelle_.art == KillQuelle::Waffe && quelle_.waffe == static_cast<int>(WaffenKlasse::Flammenwerfer))) {
-        p_.feuerKillSerie = (p_.seitFeuerKill <= mw.feuertaufeFenster) ? p_.feuerKillSerie + 1 : 1;
-        p_.seitFeuerKill = 0.0f;
-        if (p_.feuerKillSerie >= 2) {
-            vergibMedaille(Medaille::Feuerteufel);
-            p_.feuerKillSerie = 0;
+    if (hitKind == HitKind::Burn ||
+        (source_.kind == KillSource::Weapon && source_.weapon == static_cast<int>(WeaponClass::Flamethrower))) {
+        p_.fireKillStreak = (p_.sinceFireKill <= mw.pyroWindow) ? p_.fireKillStreak + 1 : 1;
+        p_.sinceFireKill = 0.0f;
+        if (p_.fireKillStreak >= 2) {
+            awardMedal(Medal::Pyromaniac);
+            p_.fireKillStreak = 0;
         }
     }
-    if (karte_.wellen && istStromausfallAktiv(z_)) {
-        ++p_.stromausfallKills;
-        if (p_.stromausfallKills >= mw.nachtjaegerKills) {
-            vergibMedaille(Medaille::Nachtjaeger);
-            p_.stromausfallKills = 0;
+    if (map_.waves && isBlackoutActive(s_)) {
+        ++p_.blackoutKills;
+        if (p_.blackoutKills >= mw.nightHunterKills) {
+            awardMedal(Medal::NightHunter);
+            p_.blackoutKills = 0;
         }
     }
-    if (s.amBodenLiegt && !soldat.puppe) {
-        vergibMedaille(Medaille::LetzterAtemzug);
+    if (s.downed && !soldier.dummy) {
+        awardMedal(Medal::LastBreath);
     }
 }
 
-void Spiel::vergibSerie(int kills) {
-    const SerienWerte& w = werte_->serien;
-    int xp = w.xpUnaufhaltsam;
-    if (kills == 2) xp = w.xpDoppel;
-    else if (kills == 3) xp = w.xpDreifach;
-    else if (kills == 4) xp = w.xpVierfach;
+void Game::awardStreak(int kills) {
+    const StreakValues& w = values_->streaks;
+    int xp = w.xpUnstoppable;
+    if (kills == 2) xp = w.xpDouble;
+    else if (kills == 3) xp = w.xpTriple;
+    else if (kills == 4) xp = w.xpQuad;
     else if (kills == 5) xp = w.xpRampage;
-    if (z_.wellen.hardcore && werte_->hardcore.xpBonus > 0.0f && xp > 0) {
-        xp = static_cast<int>(std::lround(static_cast<float>(xp) * (1.0f + werte_->hardcore.xpBonus)));
+    if (s_.waves.hardcore && values_->hardcore.xpBonus > 0.0f && xp > 0) {
+        xp = static_cast<int>(std::lround(static_cast<float>(xp) * (1.0f + values_->hardcore.xpBonus)));
     }
-    AnzeigeZustand& anzeige = z_.anzeige;
-    anzeige.xpGesamt += xp;
-    if (xp > 0) anzeige.xp.push_back({XpArt::Serie, xp, 0.0f});
-    Auszeichnung a;
-    a.serie = true;
+    HudState& hud = s_.hud;
+    hud.xpTotal += xp;
+    if (xp > 0) hud.xp.push_back({XpKind::Streak, xp, 0.0f});
+    AwardPopup a;
+    a.streak = true;
     a.kills = kills;
     a.xp = xp;
-    anzeige.auszeichnungen.push_back(a);
-    FortschrittsEreignis fe;
-    fe.art = FortschrittsEreignis::Art::Serie;
-    fe.quelle = quelle_.art;
-    fe.waffe = (quelle_.art == KillQuelle::Waffe) ? quelle_.waffe : -1;
-    fe.serie = kills;
-    fe.xp = xp;
-    fe.spieler = static_cast<std::int8_t>(aktiverSpieler_);
-    fe.hardcore = z_.wellen.hardcore;
-    fortschritt_.push_back(fe);
-    melde(EreignisArt::Serie, z_.spieler.ort, 1.0f, 0.07f);
-    ereignisse_.back().wert = kills;
+    hud.awards.push_back(a);
+    ProgressEvent pe;
+    pe.kind = ProgressEvent::Kind::Streak;
+    pe.source = source_.kind;
+    pe.weapon = (source_.kind == KillSource::Weapon) ? source_.weapon : -1;
+    pe.streak = kills;
+    pe.xp = xp;
+    pe.player = static_cast<std::int8_t>(activePlayer_);
+    pe.hardcore = s_.waves.hardcore;
+    progress_.push_back(pe);
+    emit(EventKind::Streak, s_.player.pos, 1.0f, 0.07f);
+    events_.back().value = kills;
 }
 
-void Spiel::vergibMedaille(Medaille medaille) {
-    const MedaillenWerte& w = werte_->medaillen;
-    int xp = w.xpFuer(medaille);
-    if (z_.wellen.hardcore && werte_->hardcore.xpBonus > 0.0f && xp > 0) {
-        xp = static_cast<int>(std::lround(static_cast<float>(xp) * (1.0f + werte_->hardcore.xpBonus)));
+void Game::awardMedal(Medal medal) {
+    const MedalValues& w = values_->medals;
+    int xp = w.xpFor(medal);
+    if (s_.waves.hardcore && values_->hardcore.xpBonus > 0.0f && xp > 0) {
+        xp = static_cast<int>(std::lround(static_cast<float>(xp) * (1.0f + values_->hardcore.xpBonus)));
     }
-    AnzeigeZustand& anzeige = z_.anzeige;
-    anzeige.xpGesamt += xp;
-    ++anzeige.medaillen[static_cast<std::size_t>(medaille)];
-    if (xp > 0) anzeige.xp.push_back({XpArt::Medaille, xp, 0.0f});
-    Auszeichnung a;
-    a.medaille = medaille;
+    HudState& hud = s_.hud;
+    hud.xpTotal += xp;
+    ++hud.medals[static_cast<std::size_t>(medal)];
+    if (xp > 0) hud.xp.push_back({XpKind::Medal, xp, 0.0f});
+    AwardPopup a;
+    a.medal = medal;
     a.xp = xp;
-    anzeige.auszeichnungen.push_back(a);
-    if (anzeige.auszeichnungen.size() > 24) anzeige.auszeichnungen.erase(anzeige.auszeichnungen.begin());
-    FortschrittsEreignis fe;
-    fe.art = FortschrittsEreignis::Art::Medaille;
-    fe.quelle = quelle_.art;
-    fe.waffe = (quelle_.art == KillQuelle::Waffe) ? quelle_.waffe : -1;
-    fe.medaille = medaille;
-    fe.xp = xp;
-    fe.spieler = static_cast<std::int8_t>(aktiverSpieler_);
-    fe.hardcore = z_.wellen.hardcore;
-    fortschritt_.push_back(fe);
-    melde(EreignisArt::Medaille, z_.spieler.ort, 1.0f, 0.07f);
-    ereignisse_.back().wert = static_cast<int>(medaille);
+    hud.awards.push_back(a);
+    if (hud.awards.size() > 24) hud.awards.erase(hud.awards.begin());
+    ProgressEvent pe;
+    pe.kind = ProgressEvent::Kind::Medal;
+    pe.source = source_.kind;
+    pe.weapon = (source_.kind == KillSource::Weapon) ? source_.weapon : -1;
+    pe.medal = medal;
+    pe.xp = xp;
+    pe.player = static_cast<std::int8_t>(activePlayer_);
+    pe.hardcore = s_.waves.hardcore;
+    progress_.push_back(pe);
+    emit(EventKind::Medal, s_.player.pos, 1.0f, 0.07f);
+    events_.back().value = static_cast<int>(medal);
 }
-
 
 } // namespace milly

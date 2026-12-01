@@ -1,4 +1,4 @@
-// Datei-Helfer für den Kern (Refactoring Phase 3, 29.11.2026).
+// File helpers for the core module.
 #pragma once
 
 #include <string>
@@ -6,14 +6,15 @@
 
 namespace milly {
 
-// Was beim atomaren Schreiben schiefging (Keiner = alles gut).
-enum class AtomarFehler { Keiner, Anlegen, Schreiben, Ersetzen };
+// What went wrong during atomic write (None = succeeded).
+enum class AtomicFileError { None, Create, Write, Replace };
 
-// Schreibt `inhalt` erst in `pfad + endung` und ersetzt dann die Zieldatei. So bleibt nie eine halb geschriebene
-// Datei zurück. Unter Windows wird ein vorhandenes Ziel vorher gelöscht, falls Umbenennen allein scheitert.
-// Die Fehlermeldung baut jeder Aufrufer selbst (z. B. ohne Server-Pfade für Antworten an fremde Clients);
-// `ec` liefert bei AtomarFehler::Ersetzen den Grund.
-AtomarFehler schreibeDateiAtomar(const std::string& pfad, const std::string& inhalt, const char* endung,
-                                 std::error_code* ec = nullptr);
+// Writes `content` to `path + suffix` first and then replaces the target file.
+// This ensures no half-written file is ever left behind. On Windows, an existing
+// target is removed first if rename alone fails. Callers build their own error
+// messages (e.g., without server paths for responses to external clients);
+// `ec` provides the reason on AtomicFileError::Replace.
+AtomicFileError writeFileAtomic(const std::string& path, const std::string& content, const char* suffix,
+                                std::error_code* ec = nullptr);
 
 } // namespace milly

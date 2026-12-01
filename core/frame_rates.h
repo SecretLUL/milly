@@ -1,4 +1,4 @@
-// Auswertung der Bildraten für den Belastungstest (PLAN.md, Abschnitt 11).
+// Frame rate evaluation for the stress test.
 #pragma once
 
 #include <cstddef>
@@ -7,35 +7,35 @@
 
 namespace milly {
 
-struct BildratenAuswertung {
-    std::size_t bilderGesamt = 0;    // alle gemessenen Bilder
-    std::size_t bilderAufwaermen = 0; // davon nicht gezählt (Aufwärmzeit)
-    std::size_t bilderGezaehlt = 0;
-    double messdauerSekunden = 0.0; // Dauer der gezählten Bilder
+struct FrameRateStats {
+    std::size_t totalFrames = 0;   // all measured frames
+    std::size_t warmupFrames = 0;  // excluded warmup frames
+    std::size_t countedFrames = 0;
+    double measureSeconds = 0.0;   // duration of counted frames
 
-    // Durchschnitt = gezählte Bilder geteilt durch die Messdauer.
-    double durchschnittFps = 0.0;
-    // 1%-Lows = durchschnittliche Bildrate der langsamsten 1 % aller Bilder.
-    double einProzentLowsFps = 0.0;
-    std::size_t bilderInDenLows = 0;
+    // Average = counted frames divided by measurement duration.
+    double avgFps = 0.0;
+    // 1% lows = average frame rate of the slowest 1% of all frames.
+    double onePercentLowFps = 0.0;
+    std::size_t lowFrameCount = 0;
 
-    double langsamstesBildMs = 0.0;
-    double mittleresBildMs = 0.0; // Median
+    double slowestFrameMs = 0.0;
+    double avgFrameMs = 0.0; // median
 };
 
-// bildzeitenSekunden: Dauer jedes Bildes in der Reihenfolge der Messung.
-// aufwaermenSekunden: so viel Zeit am Anfang zählt nicht mit.
-BildratenAuswertung werteBildratenAus(const std::vector<double>& bildzeitenSekunden,
-                                      double aufwaermenSekunden);
+// frameTimesSeconds: duration of each frame in measurement order.
+// warmupSeconds: initial time excluded from measurement.
+FrameRateStats evaluateFrameRates(const std::vector<double>& frameTimesSeconds,
+                                  double warmupSeconds);
 
-struct BildratenGrenze {
-    double durchschnittFps = 240.0;
-    double einProzentLowsFps = 165.0;
+struct FrameRateLimit {
+    double avgFps = 240.0;
+    double onePercentLowFps = 165.0;
 };
 
-bool bestanden(const BildratenAuswertung& auswertung, const BildratenGrenze& grenze);
+bool meetsFrameRateLimit(const FrameRateStats& stats, const FrameRateLimit& limit);
 
-// Kurzer Bericht in einfachem Deutsch, für Datei und Bildschirm.
-std::string alsBericht(const BildratenAuswertung& auswertung, const BildratenGrenze& grenze);
+// Short human-readable report for file and console output.
+std::string formatFrameRateReport(const FrameRateStats& stats, const FrameRateLimit& limit);
 
 } // namespace milly

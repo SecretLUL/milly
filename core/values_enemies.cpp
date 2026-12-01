@@ -1,515 +1,515 @@
-// Liest alle Gegner- und KI-Werte aus config/enemies.toml (pro Gegner ein eigener Helfer).
+// Reads all enemy and AI values from config/enemies.toml (one helper per enemy type).
 #include "core/values_internal.h"
 
 #include <algorithm>
 
-namespace milly::werte_intern {
+namespace milly::values_internal {
 
 namespace {
 
-void leseStuermer(const toml::table& datei, const std::string& d, StuermerWerte& s, std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "rusher", fehler);
-    s.gesundheit = a.zahl("health", 1, 100000);
-    s.laufTempo = a.zahl("walk_speed", 0, 20);
-    s.rennTempo = a.zahl("run_speed", 0, 20);
-    s.schaden = a.zahl("damage", 0, 100000);
-    s.kugeln = a.ganzzahl("pellets", 1, 64);
-    s.schussAbstand = a.zahl("shot_interval", 0.05, 30);
-    s.reichweite = a.zahl("range", 1, 200);
-    s.trefferNah = a.zahl("hit_near", 0, 1);
-    s.trefferFern = a.zahl("hit_far", 0, 1);
-    s.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    a.pruefeUnbekannte();
+void readRusher(const toml::table& file, const std::string& f, RusherValues& r, std::vector<std::string>& errors) {
+    Section s(file, f, "rusher", errors);
+    r.health = s.number("health", 1, 100000);
+    r.walkSpeed = s.number("walk_speed", 0, 20);
+    r.runSpeed = s.number("run_speed", 0, 20);
+    r.damage = s.number("damage", 0, 100000);
+    r.pellets = s.integer("pellets", 1, 64);
+    r.fireInterval = s.number("shot_interval", 0.05, 30);
+    r.range = s.number("range", 1, 200);
+    r.hitClose = s.number("hit_near", 0, 1);
+    r.hitDistant = s.number("hit_far", 0, 1);
+    r.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
 }
 
-void leseGepanzerter(const toml::table& datei, const std::string& d, GepanzerterWerte& gp,
-                     std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "heavy", fehler);
-    gp.gesundheit = a.zahl("health", 1, 100000);
-    gp.helm = a.zahl("helmet", 0, 100000);
-    gp.panzerFaktor = a.zahl("armor_factor", 0.01, 1);
-    gp.laufTempo = a.zahl("walk_speed", 0, 20);
-    gp.schaden = a.zahl("damage", 0, 100000);
-    gp.feuerrate = a.zahl("fire_rate", 10, 3000);
-    gp.feuerstoss = a.ganzzahl("burst_count", 1, 200);
-    gp.feuerstossPause = a.zahl("burst_pause", 0.05, 60);
-    gp.trefferNah = a.zahl("hit_near", 0, 1);
-    gp.trefferFern = a.zahl("hit_far", 0, 1);
-    gp.kampfAbstand = a.zahl("combat_distance", 2, 200);
-    gp.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    a.pruefeUnbekannte();
+void readArmored(const toml::table& file, const std::string& f, ArmoredValues& a,
+                 std::vector<std::string>& errors) {
+    Section s(file, f, "heavy", errors);
+    a.health = s.number("health", 1, 100000);
+    a.helmet = s.number("helmet", 0, 100000);
+    a.armorFactor = s.number("armor_factor", 0.01, 1);
+    a.walkSpeed = s.number("walk_speed", 0, 20);
+    a.damage = s.number("damage", 0, 100000);
+    a.fireRate = s.number("fire_rate", 10, 3000);
+    a.burstCount = s.integer("burst_count", 1, 200);
+    a.burstPause = s.number("burst_pause", 0.05, 60);
+    a.hitClose = s.number("hit_near", 0, 1);
+    a.hitDistant = s.number("hit_far", 0, 1);
+    a.combatDistance = s.number("combat_distance", 2, 200);
+    a.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
 }
 
-void leseJuggernaut(const toml::table& datei, const std::string& d, JuggernautWerte& j,
-                    std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "juggernaut", fehler);
-    j.gesundheit = a.zahl("health", 1, 100000);
-    j.helm = a.zahl("helmet", 0, 100000);
-    j.panzerFaktor = a.zahl("armor_factor", 0.01, 1);
-    j.gliederFaktor = a.zahl("limb_factor", 0.01, 1);
-    j.explosionFaktor = a.zahl("explosion_factor", 0.01, 1);
-    j.laufTempo = a.zahl("walk_speed", 0, 20);
-    j.drehTempo = a.zahl("turn_speed", 10, 2000);
-    j.schaden = a.zahl("damage", 0, 100000);
-    j.feuerrate = a.zahl("fire_rate", 10, 3000);
-    j.feuerstoss = a.ganzzahl("burst_count", 1, 1000);
-    j.anlauf = a.optZahl("charge_time", 0, 10, 0.70f);
-    j.abkuehlen = a.zahl("cool_down", 0.05, 60);
-    j.gurt = a.ganzzahl("belt_ammo", 1, 10000);
-    j.nachladen = a.zahl("reload_time", 0.05, 60);
-    j.trefferNah = a.zahl("hit_near", 0, 1);
-    j.trefferFern = a.zahl("hit_far", 0, 1);
-    j.reichweite = a.zahl("range", 1, 200);
-    j.kampfAbstand = a.zahl("combat_distance", 2, 200);
-    j.schrittHoerweite = a.zahl("footstep_hearing_range", 0, 500);
-    j.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    a.pruefeUnbekannte();
+void readJuggernaut(const toml::table& file, const std::string& f, JuggernautValues& j,
+                    std::vector<std::string>& errors) {
+    Section s(file, f, "juggernaut", errors);
+    j.health = s.number("health", 1, 100000);
+    j.helmet = s.number("helmet", 0, 100000);
+    j.armorFactor = s.number("armor_factor", 0.01, 1);
+    j.limbFactor = s.number("limb_factor", 0.01, 1);
+    j.explosionFactor = s.number("explosion_factor", 0.01, 1);
+    j.walkSpeed = s.number("walk_speed", 0, 20);
+    j.turnSpeed = s.number("turn_speed", 10, 2000);
+    j.damage = s.number("damage", 0, 100000);
+    j.fireRate = s.number("fire_rate", 10, 3000);
+    j.burstCount = s.integer("burst_count", 1, 1000);
+    j.spinup = s.optNumber("charge_time", 0, 10, 0.70f);
+    j.cooldown = s.number("cool_down", 0.05, 60);
+    j.belt = s.integer("belt_ammo", 1, 10000);
+    j.reload = s.number("reload_time", 0.05, 60);
+    j.hitClose = s.number("hit_near", 0, 1);
+    j.hitDistant = s.number("hit_far", 0, 1);
+    j.range = s.number("range", 1, 200);
+    j.combatDistance = s.number("combat_distance", 2, 200);
+    j.stepHearRange = s.number("footstep_hearing_range", 0, 500);
+    j.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
 }
 
-void leseInfiltrator(const toml::table& datei, const std::string& d, InfiltratorWerte& in,
-                     std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "infiltrator", fehler);
-    in.gesundheit = a.zahl("health", 1, 100000);
-    in.laufTempo = a.zahl("walk_speed", 0, 20);
-    in.rennTempo = a.zahl("run_speed", 0, 20);
-    in.schaden = a.zahl("damage", 0, 100000);
-    in.feuerrate = a.zahl("fire_rate", 10, 3000);
-    in.feuerstoss = a.ganzzahl("burst_count", 1, 200);
-    in.feuerstossPause = a.zahl("burst_pause", 0.05, 60);
-    in.reichweite = a.zahl("range", 4, 200);
-    in.trefferNah = a.zahl("hit_near", 0, 1);
-    in.trefferFern = a.zahl("hit_far", 0, 1);
-    in.flankeAbstand = a.zahl("flank_distance", 0, 100);
-    in.flankeBis = a.zahl("flank_max_time", 0, 200);
-    in.messerSchaden = a.zahl("knife_damage", 0, 100000);
-    in.messerRueckenSchaden = a.optZahl("knife_back_damage", 0, 100000, 115.0f);
-    in.messerRueckenWinkel = a.optZahl("knife_back_angle", 5, 180, 75.0f);
-    in.messerReichweite = a.zahl("knife_range", 0.5, 10);
-    in.messerAusholen = a.zahl("knife_windup", 0.05, 5);
-    in.messerPause = a.zahl("knife_cooldown", 0.05, 60);
-    in.warnAbstand = a.zahl("warn_distance", 0, 100);
-    in.rauchDauer = a.optZahl("smoke_duration", 0, 60, 7.0f);
-    in.rauchRadius = a.optZahl("smoke_radius", 0.5, 20, 4.2f);
-    in.hakenWeite = a.optZahl("zig_width", 0, 10, 2.6f);
-    in.hakenTakt = a.optZahl("zig_interval", 0.15, 10, 0.75f);
-    in.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    a.pruefeUnbekannte();
+void readInfiltrator(const toml::table& file, const std::string& f, InfiltratorValues& in,
+                     std::vector<std::string>& errors) {
+    Section s(file, f, "infiltrator", errors);
+    in.health = s.number("health", 1, 100000);
+    in.walkSpeed = s.number("walk_speed", 0, 20);
+    in.runSpeed = s.number("run_speed", 0, 20);
+    in.damage = s.number("damage", 0, 100000);
+    in.fireRate = s.number("fire_rate", 10, 3000);
+    in.burstCount = s.integer("burst_count", 1, 200);
+    in.burstPause = s.number("burst_pause", 0.05, 60);
+    in.range = s.number("range", 4, 200);
+    in.hitClose = s.number("hit_near", 0, 1);
+    in.hitDistant = s.number("hit_far", 0, 1);
+    in.flankDistance = s.number("flank_distance", 0, 100);
+    in.flankMaxTime = s.number("flank_max_time", 0, 200);
+    in.knifeDamage = s.number("knife_damage", 0, 100000);
+    in.knifeBackstabDamage = s.optNumber("knife_back_damage", 0, 100000, 115.0f);
+    in.knifeBackstabAngle = s.optNumber("knife_back_angle", 5, 180, 75.0f);
+    in.knifeRange = s.number("knife_range", 0.5, 10);
+    in.knifeWindup = s.number("knife_windup", 0.05, 5);
+    in.knifePause = s.number("knife_cooldown", 0.05, 60);
+    in.warnDistance = s.number("warn_distance", 0, 100);
+    in.smokeDuration = s.optNumber("smoke_duration", 0, 60, 7.0f);
+    in.smokeRadius = s.optNumber("smoke_radius", 0.5, 20, 4.2f);
+    in.zigzagWidth = s.optNumber("zig_width", 0, 10, 2.6f);
+    in.zigzagInterval = s.optNumber("zig_interval", 0.15, 10, 0.75f);
+    in.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
 }
 
-void leseGrenadier(const toml::table& datei, const std::string& d, GrenadierWerte& gr,
-                   std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "grenadier", fehler);
-    gr.gesundheit = a.zahl("health", 1, 100000);
-    gr.laufTempo = a.zahl("walk_speed", 0, 20);
-    gr.rennTempo = a.zahl("run_speed", 0, 20);
-    gr.schaden = a.zahl("damage", 0, 100000);
-    gr.radius = a.zahl("radius", 0.5, 50);
-    gr.tempo = a.zahl("speed", 5, 300);
-    gr.schwerkraft = a.zahl("gravity", 0.5, 100);
-    gr.anlegen = a.zahl("aim_time", 0.05, 30);
-    gr.pause = a.zahl("break_duration", 0.05, 600);
-    gr.reichweiteMin = a.zahl("range_min", 0, 200);
-    gr.reichweiteMax = a.zahl("range_max", 1, 300);
-    gr.streuung = a.zahl("spread", 0, 20);
-    gr.ohneSichtBis = a.zahl("no_sight_max", 0, 600);
-    gr.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    a.pruefeUnbekannte();
-    if (fehler.empty() && gr.reichweiteMin >= gr.reichweiteMax) {
-        fehler.push_back(d + ", [grenadier]: reichweite_min muss kleiner sein als reichweite_max.");
+void readGrenadier(const toml::table& file, const std::string& f, GrenadierValues& gr,
+                   std::vector<std::string>& errors) {
+    Section s(file, f, "grenadier", errors);
+    gr.health = s.number("health", 1, 100000);
+    gr.walkSpeed = s.number("walk_speed", 0, 20);
+    gr.runSpeed = s.number("run_speed", 0, 20);
+    gr.damage = s.number("damage", 0, 100000);
+    gr.radius = s.number("radius", 0.5, 50);
+    gr.speed = s.number("speed", 5, 300);
+    gr.gravity = s.number("gravity", 0.5, 100);
+    gr.aimTime = s.number("aim_time", 0.05, 30);
+    gr.pause = s.number("break_duration", 0.05, 600);
+    gr.rangeMin = s.number("range_min", 0, 200);
+    gr.rangeMax = s.number("range_max", 1, 300);
+    gr.spread = s.number("spread", 0, 20);
+    gr.noSightMaxTime = s.number("no_sight_max", 0, 600);
+    gr.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
+    if (errors.empty() && gr.rangeMin >= gr.rangeMax) {
+        errors.push_back(f + ", [grenadier]: range_min must be smaller than range_max.");
     }
 }
 
-void leseSniper(const toml::table& datei, const std::string& d, SniperWerte& sn, std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "sniper", fehler);
-    sn.gesundheit = a.zahl("health", 1, 100000);
-    sn.laufTempo = a.zahl("walk_speed", 0, 20);
-    sn.rennTempo = a.zahl("run_speed", 0, 20);
-    sn.sichtweite = a.zahl("sight_range", 5, 1000);
-    sn.schaden = a.zahl("damage", 0, 100000);
-    sn.zielzeit = a.zahl("ads_time", 0.1, 60);
-    sn.eckHalt = a.optZahl("corner_hold", 0, 30, 2.5f);
-    sn.repetieren = a.zahl("bolt_cycle", 0.1, 60);
-    sn.trefferStill = a.zahl("hit_still", 0, 1);
-    sn.trefferBewegung = a.zahl("hit_moving", 0, 1);
-    sn.trefferSprint = a.zahl("hit_sprint", 0, 1);
-    sn.fluchtAbstand = a.zahl("retreat_distance", 0, 200);
-    sn.halteAbstand = a.zahl("hold_distance", 0, 200);
-    sn.stellungswechsel = a.zahl("reposition_time", 0.5, 600);
-    sn.durchschlagFaktor = a.optZahl("penetration_factor", 0, 1, 0.55f);
-    sn.durchschlagDicke = a.optZahl("penetration_thickness", 0, 10, 1.65f);
-    sn.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    a.pruefeUnbekannte();
+void readSniper(const toml::table& file, const std::string& f, SniperValues& sn, std::vector<std::string>& errors) {
+    Section s(file, f, "sniper", errors);
+    sn.health = s.number("health", 1, 100000);
+    sn.walkSpeed = s.number("walk_speed", 0, 20);
+    sn.runSpeed = s.number("run_speed", 0, 20);
+    sn.sightRange = s.number("sight_range", 5, 1000);
+    sn.damage = s.number("damage", 0, 100000);
+    sn.aimTime = s.number("ads_time", 0.1, 60);
+    sn.cornerHold = s.optNumber("corner_hold", 0, 30, 2.5f);
+    sn.boltTime = s.number("bolt_cycle", 0.1, 60);
+    sn.hitStill = s.number("hit_still", 0, 1);
+    sn.hitMoving = s.number("hit_moving", 0, 1);
+    sn.hitSprinting = s.number("hit_sprint", 0, 1);
+    sn.fleeDistance = s.number("retreat_distance", 0, 200);
+    sn.holdDistance = s.number("hold_distance", 0, 200);
+    sn.repositionTime = s.number("reposition_time", 0.5, 600);
+    sn.penetrationFactor = s.optNumber("penetration_factor", 0, 1, 0.55f);
+    sn.penetrationThickness = s.optNumber("penetration_thickness", 0, 10, 1.65f);
+    sn.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
 }
 
-void leseBomber(const toml::table& datei, const std::string& d, BomberWerte& bm, std::vector<std::string>& fehler) {
-    if (!datei.contains("bomber")) return;
-    Abschnitt a(datei, d, "bomber", fehler);
-    bm.gesundheit = a.zahl("health", 1, 100000);
-    bm.laufTempo = a.zahl("walk_speed", 0, 20);
-    bm.rennTempo = a.zahl("run_speed", 0, 20);
-    bm.schaden = a.zahl("damage", 0, 100000);
-    bm.radius = a.zahl("radius", 0.5, 50);
-    bm.todSchaden = a.optZahl("death_damage", 0, 100000, bm.schaden);
-    bm.todRadius = a.optZahl("death_radius", 0.5, 50, std::max(bm.radius, 7.5f));
-    bm.zuendAbstand = a.zahl("detonate_distance", 0.5, 20);
-    bm.zuendZeit = a.zahl("fuse_time", 0.05, 10);
-    bm.schreiAbstand = a.zahl("scream_range", 1, 200);
-    bm.schreiPause = a.zahl("scream_interval", 0.2, 60);
-    bm.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    a.pruefeUnbekannte();
+void readBomber(const toml::table& file, const std::string& f, BomberValues& bm, std::vector<std::string>& errors) {
+    if (!file.contains("bomber")) return;
+    Section s(file, f, "bomber", errors);
+    bm.health = s.number("health", 1, 100000);
+    bm.walkSpeed = s.number("walk_speed", 0, 20);
+    bm.runSpeed = s.number("run_speed", 0, 20);
+    bm.damage = s.number("damage", 0, 100000);
+    bm.radius = s.number("radius", 0.5, 50);
+    bm.deathDamage = s.optNumber("death_damage", 0, 100000, bm.damage);
+    bm.deathRadius = s.optNumber("death_radius", 0.5, 50, std::max(bm.radius, 7.5f));
+    bm.detonateDistance = s.number("detonate_distance", 0.5, 20);
+    bm.detonateTime = s.number("fuse_time", 0.05, 10);
+    bm.screamDistance = s.number("scream_range", 1, 200);
+    bm.screamPause = s.number("scream_interval", 0.2, 60);
+    bm.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
 }
 
-void leseSchildtraeger(const toml::table& datei, const std::string& d, SchildtraegerWerte& st,
-                       std::vector<std::string>& fehler) {
-    if (!datei.contains("shieldbearer")) return;
-    Abschnitt a(datei, d, "shieldbearer", fehler);
-    st.gesundheit = a.zahl("health", 1, 100000);
-    st.fenster = a.zahl("window", 1, 100000);
-    st.laufTempo = a.zahl("walk_speed", 0, 20);
-    st.drehTempo = a.zahl("turn_speed", 10, 2000);
-    st.schildApFaktor = a.zahl("shield_ap_factor", 0, 1);
-    st.explosionFaktor = a.zahl("explosion_factor", 0.01, 1);
-    st.taumelExplosion = a.zahl("stagger_explosion", 0.1, 30);
-    st.taumelBlend = a.zahl("stagger_flash", 0.1, 30);
-    st.schaden = a.zahl("damage", 0, 100000);
-    st.feuerrate = a.zahl("fire_rate", 10, 3000);
-    st.feuerstoss = a.ganzzahl("burst_count", 1, 200);
-    st.feuerstossPause = a.zahl("burst_pause", 0.05, 60);
-    st.trefferNah = a.zahl("hit_near", 0, 1);
-    st.trefferFern = a.zahl("hit_far", 0, 1);
-    st.reichweite = a.zahl("range", 1, 200);
-    st.kampfAbstand = a.zahl("combat_distance", 1, 200);
-    st.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    a.pruefeUnbekannte();
+void readShieldbearer(const toml::table& file, const std::string& f, ShieldbearerValues& sb,
+                      std::vector<std::string>& errors) {
+    if (!file.contains("shieldbearer")) return;
+    Section s(file, f, "shieldbearer", errors);
+    sb.health = s.number("health", 1, 100000);
+    sb.windowHp = s.number("window", 1, 100000);
+    sb.walkSpeed = s.number("walk_speed", 0, 20);
+    sb.turnSpeed = s.number("turn_speed", 10, 2000);
+    sb.shieldApFactor = s.number("shield_ap_factor", 0, 1);
+    sb.explosionFactor = s.number("explosion_factor", 0.01, 1);
+    sb.staggerExplosion = s.number("stagger_explosion", 0.1, 30);
+    sb.staggerFlash = s.number("stagger_flash", 0.1, 30);
+    sb.damage = s.number("damage", 0, 100000);
+    sb.fireRate = s.number("fire_rate", 10, 3000);
+    sb.burstCount = s.integer("burst_count", 1, 200);
+    sb.burstPause = s.number("burst_pause", 0.05, 60);
+    sb.hitClose = s.number("hit_near", 0, 1);
+    sb.hitDistant = s.number("hit_far", 0, 1);
+    sb.range = s.number("range", 1, 200);
+    sb.combatDistance = s.number("combat_distance", 1, 200);
+    sb.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
 }
 
-void lesePyromane(const toml::table& datei, const std::string& d, PyromaneWerte& py, std::vector<std::string>& fehler) {
-    if (!datei.contains("pyro")) return;
-    Abschnitt a(datei, d, "pyro", fehler);
-    py.gesundheit = a.zahl("health", 1, 100000);
-    py.panzerFaktor = a.optZahl("armor_factor", 0.05, 1, py.panzerFaktor);
-    py.explosionFaktor = a.optZahl("explosion_factor", 0.05, 1, py.explosionFaktor);
-    py.laufTempo = a.zahl("walk_speed", 0, 20);
-    py.rennTempo = a.zahl("run_speed", 0, 20);
-    py.drehTempo = a.zahl("turn_speed", 10, 2000);
-    py.flammeSchadenSek = a.zahl("flame_damage_sec", 0, 10000);
-    py.flammeReichweite = a.zahl("flame_range", 1, 50);
-    py.flammeWinkel = a.zahl("flame_angle", 2, 90);
-    py.flammeDauer = a.zahl("flame_duration", 0.2, 30);
-    py.flammePause = a.zahl("flame_cooldown", 0.1, 30);
-    py.flammeFeldIntervall = a.zahl("flame_pool_interval", 0.1, 30);
-    py.feuerfeldRadius = a.zahl("fire_pool_radius", 0.5, 20);
-    py.feuerfeldDauer = a.zahl("fire_pool_duration", 0.5, 60);
-    py.feuerfeldSchadenSek = a.zahl("fire_pool_damage_sec", 0, 1000);
-    py.brandgranateAbstandMin = a.zahl("incendiary_range_min", 1, 200);
-    py.brandgranateAbstandMax = a.zahl("incendiary_range_max", 2, 200);
-    py.brandgranatePause = a.zahl("incendiary_cooldown", 0.5, 120);
-    py.brandgranateTempo = a.zahl("incendiary_speed", 5, 100);
-    py.tankHp = a.zahl("tank_hp", 1, 100000);
-    py.tankExplosionSchaden = a.zahl("tank_explosion_damage", 0, 100000);
-    py.tankUmgebungSchaden = a.zahl("tank_aoe_damage", 0, 100000);
-    py.tankUmgebungRadius = a.zahl("tank_aoe_radius", 0.5, 50);
-    py.tankTaumel = a.zahl("tank_stagger", 0, 30);
-    py.reserveSchaden = a.zahl("reserve_damage", 0, 10000);
-    py.reserveFeuerrate = a.zahl("reserve_fire_rate", 10, 3000);
-    py.reserveFeuerstoss = a.ganzzahl("reserve_burst", 1, 200);
-    py.reservePause = a.zahl("reserve_pause", 0.05, 60);
-    py.reserveTrefferNah = a.zahl("reserve_hit_near", 0, 1);
-    py.reserveTrefferFern = a.zahl("reserve_hit_far", 0, 1);
-    py.reserveReichweite = a.zahl("reserve_range", 1, 200);
-    py.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    a.pruefeUnbekannte();
+void readPyro(const toml::table& file, const std::string& f, PyroValues& py, std::vector<std::string>& errors) {
+    if (!file.contains("pyro")) return;
+    Section s(file, f, "pyro", errors);
+    py.health = s.number("health", 1, 100000);
+    py.armorFactor = s.optNumber("armor_factor", 0.05, 1, py.armorFactor);
+    py.explosionFactor = s.optNumber("explosion_factor", 0.05, 1, py.explosionFactor);
+    py.walkSpeed = s.number("walk_speed", 0, 20);
+    py.runSpeed = s.number("run_speed", 0, 20);
+    py.turnSpeed = s.number("turn_speed", 10, 2000);
+    py.flameDamagePerSec = s.number("flame_damage_sec", 0, 10000);
+    py.flameRange = s.number("flame_range", 1, 50);
+    py.flameAngle = s.number("flame_angle", 2, 90);
+    py.flameDuration = s.number("flame_duration", 0.2, 30);
+    py.flamePause = s.number("flame_cooldown", 0.1, 30);
+    py.flameFieldInterval = s.number("flame_pool_interval", 0.1, 30);
+    py.fireFieldRadius = s.number("fire_pool_radius", 0.5, 20);
+    py.fireFieldDuration = s.number("fire_pool_duration", 0.5, 60);
+    py.fireFieldDamagePerSec = s.number("fire_pool_damage_sec", 0, 1000);
+    py.incendiaryDistMin = s.number("incendiary_range_min", 1, 200);
+    py.incendiaryDistMax = s.number("incendiary_range_max", 2, 200);
+    py.incendiaryPause = s.number("incendiary_cooldown", 0.5, 120);
+    py.incendiarySpeed = s.number("incendiary_speed", 5, 100);
+    py.tankHp = s.number("tank_hp", 1, 100000);
+    py.tankExplosionDamage = s.number("tank_explosion_damage", 0, 100000);
+    py.tankSplashDamage = s.number("tank_aoe_damage", 0, 100000);
+    py.tankSplashRadius = s.number("tank_aoe_radius", 0.5, 50);
+    py.tankStagger = s.number("tank_stagger", 0, 30);
+    py.backupDamage = s.number("reserve_damage", 0, 10000);
+    py.backupFireRate = s.number("reserve_fire_rate", 10, 3000);
+    py.backupBurst = s.integer("reserve_burst", 1, 200);
+    py.backupPause = s.number("reserve_pause", 0.05, 60);
+    py.backupHitClose = s.number("reserve_hit_near", 0, 1);
+    py.backupHitDistant = s.number("reserve_hit_far", 0, 1);
+    py.backupRange = s.number("reserve_range", 1, 200);
+    py.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
 }
 
-void lesePhantom(const toml::table& datei, const std::string& d, PhantomWerte& ph, std::vector<std::string>& fehler) {
-    if (!datei.contains("phantom")) return;
-    Abschnitt a(datei, d, "phantom", fehler);
-    ph.gesundheit = a.zahl("health", 1, 100000);
-    ph.laufTempo = a.zahl("walk_speed", 0, 20);
-    ph.rennTempo = a.zahl("run_speed", 0, 20);
-    ph.drehTempo = a.zahl("turn_speed", 10, 2000);
-    ph.hakenWeite = a.zahl("zig_width", 0, 15);
-    ph.hakenTakt = a.zahl("zig_interval", 0.1, 10);
-    ph.shurikenAnzahl = a.ganzzahl("shuriken_count", 1, 9);
-    ph.shurikenSalveAbstand = a.zahl("shuriken_burst_interval", 0.03, 2.0);
-    ph.shurikenStreuung = a.zahl("shuriken_spread", 0.0, 15.0);
-    ph.shurikenSchaden = a.zahl("shuriken_damage", 0, 10000);
-    ph.shurikenTempo = a.zahl("shuriken_speed", 5, 120);
-    ph.shurikenSchwerkraft = a.zahl("shuriken_gravity", 0, 40);
-    ph.shurikenPause = a.zahl("shuriken_cooldown", 0.1, 60);
-    ph.shurikenReichweite = a.zahl("shuriken_range", 2, 200);
-    ph.teleportAbklingzeit = a.zahl("teleport_cooldown", 0.5, 120);
-    ph.teleportHinterAbstand = a.zahl("teleport_behind_distance", 0.8, 8);
-    ph.rauchDauer = a.zahl("smoke_duration", 0.5, 60);
-    ph.rauchRadius = a.zahl("smoke_radius", 0.5, 20);
-    ph.betaebungDauer = a.zahl("stun_duration", 0.05, 5);
-    ph.katanaAusholen = a.zahl("katana_windup", 0.05, 5);
-    ph.katanaDauer = a.zahl("katana_duration", 0.1, 5);
-    ph.katanaSchaden = a.zahl("katana_damage", 0, 10000);
-    ph.katanaReichweite = a.zahl("katana_range", 0.8, 10);
-    ph.katanaPause = a.zahl("katana_cooldown", 0.1, 30);
-    ph.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    a.pruefeUnbekannte();
+void readPhantom(const toml::table& file, const std::string& f, PhantomValues& ph, std::vector<std::string>& errors) {
+    if (!file.contains("phantom")) return;
+    Section s(file, f, "phantom", errors);
+    ph.health = s.number("health", 1, 100000);
+    ph.walkSpeed = s.number("walk_speed", 0, 20);
+    ph.runSpeed = s.number("run_speed", 0, 20);
+    ph.turnSpeed = s.number("turn_speed", 10, 2000);
+    ph.zigzagWidth = s.number("zig_width", 0, 15);
+    ph.zigzagInterval = s.number("zig_interval", 0.1, 10);
+    ph.shurikenCount = s.integer("shuriken_count", 1, 9);
+    ph.shurikenBurstInterval = s.number("shuriken_burst_interval", 0.03, 2.0);
+    ph.shurikenSpread = s.number("shuriken_spread", 0.0, 15.0);
+    ph.shurikenDamage = s.number("shuriken_damage", 0, 10000);
+    ph.shurikenSpeed = s.number("shuriken_speed", 5, 120);
+    ph.shurikenGravity = s.number("shuriken_gravity", 0, 40);
+    ph.shurikenPause = s.number("shuriken_cooldown", 0.1, 60);
+    ph.shurikenRange = s.number("shuriken_range", 2, 200);
+    ph.teleportCooldown = s.number("teleport_cooldown", 0.5, 120);
+    ph.teleportBehindDist = s.number("teleport_behind_distance", 0.8, 8);
+    ph.smokeDuration = s.number("smoke_duration", 0.5, 60);
+    ph.smokeRadius = s.number("smoke_radius", 0.5, 20);
+    ph.stunDuration = s.number("stun_duration", 0.05, 5);
+    ph.katanaWindup = s.number("katana_windup", 0.05, 5);
+    ph.katanaDuration = s.number("katana_duration", 0.1, 5);
+    ph.katanaDamage = s.number("katana_damage", 0, 10000);
+    ph.katanaRange = s.number("katana_range", 0.8, 10);
+    ph.katanaPause = s.number("katana_cooldown", 0.1, 30);
+    ph.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
 }
 
-void leseTechniker(const toml::table& datei, const std::string& d, TechnikerWerte& tk,
-                   std::vector<std::string>& fehler) {
-    if (!datei.contains("technician")) return;
-    Abschnitt a(datei, d, "technician", fehler);
-    tk.gesundheit = a.zahl("health", 1, 100000);
-    tk.laufTempo = a.zahl("walk_speed", 0, 20);
-    tk.rennTempo = a.zahl("run_speed", 0, 20);
-    tk.drehTempo = a.zahl("turn_speed", 10, 2000);
-    tk.kampfAbstand = a.zahl("combat_distance", 2, 100);
-    tk.schaden = a.zahl("damage", 0, 10000);
-    tk.feuerrate = a.zahl("fire_rate", 10, 3000);
-    tk.feuerstoss = a.ganzzahl("burst_count", 1, 200);
-    tk.feuerstossPause = a.zahl("burst_pause", 0.05, 60);
-    tk.trefferNah = a.zahl("hit_near", 0, 1);
-    tk.trefferFern = a.zahl("hit_far", 0, 1);
-    tk.reichweite = a.zahl("range", 2, 200);
-    tk.drohneHp = a.zahl("drone_hp", 1, 100000);
-    tk.drohneSchutzFaktor = a.zahl("drone_shield_factor", 0.05, 1);
-    tk.drohneRegenSek = a.zahl("drone_regen_sec", 0, 1000);
-    tk.drohneExplosionSchaden = a.zahl("drone_explosion_damage", 0, 100000);
-    tk.drohneExplosionRadius = a.zahl("drone_explosion_radius", 0.5, 30);
-    tk.drohneTaumel = a.zahl("drone_stagger", 0, 30);
-    tk.sentryMax = a.ganzzahl("sentry_max", 0, 8);
-    tk.sentryHp = a.zahl("sentry_hp", 1, 100000);
-    tk.sentryAufbauDauer = a.zahl("sentry_deploy_duration", 0.05, 10);
-    tk.sentryAbklingzeit = a.zahl("sentry_cooldown", 0.5, 120);
-    tk.sentrySchaden = a.zahl("sentry_damage", 0, 10000);
-    tk.sentryFeuerrate = a.zahl("sentry_fire_rate", 10, 3000);
-    tk.sentryReichweite = a.zahl("sentry_range", 2, 200);
-    tk.sentryDrehTempo = a.zahl("sentry_turn_speed", 10, 2000);
-    tk.sentryAnvisierZeit = a.zahl("sentry_lock_time", 0.05, 10);
-    tk.sentryPrioFaktor = a.zahl("sentry_prio_factor", 0.1, 1);
-    tk.sentryTrefferNah = a.zahl("sentry_hit_near", 0, 1);
-    tk.sentryTrefferFern = a.zahl("sentry_hit_far", 0, 1);
-    tk.empAbklingzeit = a.zahl("emp_cooldown", 0.5, 120);
-    tk.empReichweiteMin = a.zahl("emp_range_min", 1, 200);
-    tk.empReichweiteMax = a.zahl("emp_range_max", 2, 200);
-    tk.empRadius = a.zahl("emp_radius", 0.5, 50);
-    tk.empDauer = a.zahl("emp_duration", 0.2, 30);
-    tk.empZuender = a.zahl("emp_fuse", 0.1, 15);
-    tk.empSchaden = a.zahl("emp_damage", 0, 10000);
-    tk.empPanzerSchaden = a.zahl("emp_armor_damage", 0, 10000);
-    tk.empSchockDauer = a.zahl("emp_shock_duration", 0, 15);
-    tk.empSchockTempoFaktor = a.zahl("emp_shock_speed_factor", 0.25, 1.0);
-    tk.empSentryFaktor = a.zahl("emp_sentry_factor", 0.1, 1.0);
-    tk.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    a.pruefeUnbekannte();
+void readTechnician(const toml::table& file, const std::string& f, TechnicianValues& tk,
+                    std::vector<std::string>& errors) {
+    if (!file.contains("technician")) return;
+    Section s(file, f, "technician", errors);
+    tk.health = s.number("health", 1, 100000);
+    tk.walkSpeed = s.number("walk_speed", 0, 20);
+    tk.runSpeed = s.number("run_speed", 0, 20);
+    tk.turnSpeed = s.number("turn_speed", 10, 2000);
+    tk.combatDistance = s.number("combat_distance", 2, 100);
+    tk.damage = s.number("damage", 0, 10000);
+    tk.fireRate = s.number("fire_rate", 10, 3000);
+    tk.burstCount = s.integer("burst_count", 1, 200);
+    tk.burstPause = s.number("burst_pause", 0.05, 60);
+    tk.hitClose = s.number("hit_near", 0, 1);
+    tk.hitDistant = s.number("hit_far", 0, 1);
+    tk.range = s.number("range", 2, 200);
+    tk.droneHp = s.number("drone_hp", 1, 100000);
+    tk.droneShieldFactor = s.number("drone_shield_factor", 0.05, 1);
+    tk.droneRegenPerSec = s.number("drone_regen_sec", 0, 1000);
+    tk.droneExplosionDamage = s.number("drone_explosion_damage", 0, 100000);
+    tk.droneExplosionRadius = s.number("drone_explosion_radius", 0.5, 30);
+    tk.droneStagger = s.number("drone_stagger", 0, 30);
+    tk.sentryMax = s.integer("sentry_max", 0, 8);
+    tk.sentryHp = s.number("sentry_hp", 1, 100000);
+    tk.sentryDeployDuration = s.number("sentry_deploy_duration", 0.05, 10);
+    tk.sentryCooldown = s.number("sentry_cooldown", 0.5, 120);
+    tk.sentryDamage = s.number("sentry_damage", 0, 10000);
+    tk.sentryFireRate = s.number("sentry_fire_rate", 10, 3000);
+    tk.sentryRange = s.number("sentry_range", 2, 200);
+    tk.sentryTurnSpeed = s.number("sentry_turn_speed", 10, 2000);
+    tk.sentryLockTime = s.number("sentry_lock_time", 0.05, 10);
+    tk.sentryPrioFactor = s.number("sentry_prio_factor", 0.1, 1);
+    tk.sentryHitClose = s.number("sentry_hit_near", 0, 1);
+    tk.sentryHitDistant = s.number("sentry_hit_far", 0, 1);
+    tk.empCooldown = s.number("emp_cooldown", 0.5, 120);
+    tk.empRangeMin = s.number("emp_range_min", 1, 200);
+    tk.empRangeMax = s.number("emp_range_max", 2, 200);
+    tk.empRadius = s.number("emp_radius", 0.5, 50);
+    tk.empDuration = s.number("emp_duration", 0.2, 30);
+    tk.empFuse = s.number("emp_fuse", 0.1, 15);
+    tk.empDamage = s.number("emp_damage", 0, 10000);
+    tk.empArmorDamage = s.number("emp_armor_damage", 0, 10000);
+    tk.empShockDuration = s.number("emp_shock_duration", 0, 15);
+    tk.empShockSpeedFactor = s.number("emp_shock_speed_factor", 0.25, 1.0);
+    tk.empSentryFactor = s.number("emp_sentry_factor", 0.1, 1.0);
+    tk.xpKill = s.integer("xp_kill", 0, 1000000);
+    s.checkUnknown();
 }
 
-void leseKommandantVex(const toml::table& datei, const std::string& d, KommandantVexWerte& kv,
-                       std::vector<std::string>& fehler) {
-    if (!datei.contains("commander_vex")) return;
-    Abschnitt a(datei, d, "commander_vex", fehler);
-    kv.gesundheit = a.zahl("health", 500, 500000);
-    kv.panzerFaktor = a.zahl("armor_factor", 0.05, 1);
-    kv.gliederFaktor = a.zahl("limb_factor", 0.05, 1);
-    kv.explosionFaktor = a.zahl("explosion_factor", 0.05, 1);
-    kv.kopfFaktor = a.zahl("head_factor", 1.0, 5.0);
-    kv.phase2Schwelle = a.zahl("phase2_threshold", 0.1, 0.95);
-    kv.phase3Schwelle = a.zahl("phase3_threshold", 0.05, 0.90);
-    kv.laufTempo = a.zahl("walk_speed", 0, 20);
-    kv.phase2Tempo = a.zahl("phase2_speed", 0, 20);
-    kv.phase3Tempo = a.zahl("phase3_speed", 0, 20);
-    kv.drehTempo = a.zahl("turn_speed", 10, 2000);
-    kv.sichtweite = a.zahl("sight_range", 5, 1000);
-    kv.kampfAbstand = a.zahl("combat_distance", 2, 200);
-    kv.landungDauer = a.zahl("landing_duration", 0.1, 15);
-    kv.landungHoehe = a.zahl("landing_height", 1, 100);
-    kv.landungRadius = a.zahl("landing_radius", 0.5, 50);
-    kv.landungSchaden = a.zahl("landing_damage", 0, 10000);
-    kv.schaden = a.zahl("damage", 0, 10000);
-    kv.feuerrate = a.zahl("fire_rate", 10, 3000);
-    kv.feuerstoss = a.ganzzahl("burst_count", 1, 200);
-    kv.feuerstossPause = a.zahl("burst_pause", 0.05, 60);
-    kv.trefferNah = a.zahl("hit_near", 0, 1);
-    kv.trefferFern = a.zahl("hit_far", 0, 1);
-    kv.reichweite = a.zahl("range", 2, 200);
-    kv.laserVorlauf = a.zahl("laser_windup", 0.1, 10);
-    kv.laserSchaden = a.zahl("laser_damage", 0, 10000);
-    kv.laserAbklingzeit = a.zahl("laser_cooldown", 0.5, 120);
-    kv.laserReichweite = a.zahl("laser_range", 2, 200);
-    kv.moerserAbklingzeit = a.zahl("mortar_cooldown", 0.5, 120);
-    kv.moerserAnzahl = a.ganzzahl("mortar_count", 1, 12);
-    kv.moerserVorlauf = a.zahl("mortar_windup", 0.2, 15);
-    kv.moerserRadius = a.zahl("mortar_radius", 0.5, 30);
-    kv.moerserSchaden = a.zahl("mortar_damage", 0, 10000);
-    kv.fackelAbklingzeit = a.zahl("flare_cooldown", 0.5, 120);
-    kv.raketeVorlauf = a.zahl("rocket_windup", 0.1, 10);
-    kv.raketeSchaden = a.zahl("rocket_damage", 0, 10000);
-    kv.raketeRadius = a.zahl("rocket_radius", 0.5, 30);
-    kv.raketeAbklingzeit = a.zahl("rocket_cooldown", 0.5, 120);
-    kv.raketeAnzahl = a.ganzzahl("rocket_count", 1, 6);
-    kv.schildMax = a.zahl("shield_max", 1, 100000);
-    kv.schildRegenSek = a.zahl("shield_regen_sec", 0, 10000);
-    kv.ueberladungAbklingzeit = a.zahl("overload_cooldown", 0.5, 120);
-    kv.ueberladungSchockSchaden = a.zahl("overload_shock_damage", 0, 10000);
-    kv.ueberladungRadius = a.zahl("overload_radius", 0.5, 50);
-    kv.stromausfallDauer = a.zahl("blackout_duration", 1, 120);
-    kv.stromausfallAbklingzeit = a.zahl("blackout_cooldown", 1, 120);
-    kv.napalmAbklingzeit = a.zahl("napalm_cooldown", 0.5, 120);
-    kv.napalmDauer = a.zahl("napalm_duration", 0.5, 60);
-    kv.napalmDps = a.zahl("napalm_dps", 0, 1000);
-    kv.napalmLaenge = a.zahl("napalm_length", 1, 50);
-    kv.napalmBreite = a.zahl("napalm_width", 0.5, 20);
-    kv.sprungAbklingzeit = a.zahl("jump_cooldown", 0.5, 120);
-    kv.sprungDauer = a.zahl("jump_duration", 0.1, 10);
-    kv.sprungSchaden = a.zahl("jump_damage", 0, 10000);
-    kv.sprungRadius = a.zahl("jump_radius", 0.5, 50);
-    kv.modulRaketenHp = a.zahl("module_rockets_hp", 1, 100000);
-    kv.modulLinksHp = a.zahl("module_left_hp", 1, 100000);
-    kv.modulRechtsHp = a.zahl("module_right_hp", 1, 100000);
-    kv.modulPanzerungHp = a.zahl("module_armor_hp", 1, 100000);
-    kv.modulBruchBonusSchaden = a.zahl("module_break_bonus_damage", 0, 100000);
-    kv.modulTaumel = a.zahl("module_stagger", 0, 30);
-    kv.leibwaechterHpFaktor = a.zahl("bodyguard_hp_factor", 0.1, 1.0);
-    kv.overdriveCooldownFaktor = a.zahl("overdrive_cooldown_factor", 0.2, 1.0);
-    kv.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    kv.xpKopfschuss = a.ganzzahl("xp_headshot", 0, 1000000);
-    kv.teamBonusXp = a.ganzzahl("team_bonus_xp", 0, 1000000);
-    kv.buffWellen = a.ganzzahl("buff_waves", 1, 10);
-    kv.buffSchadenFaktor = a.zahl("buff_damage_factor", 1.0, 5.0);
-    kv.buffTempoFaktor = a.zahl("buff_speed_factor", 1.0, 3.0);
-    kv.buffFeuerrateFaktor = a.zahl("buff_fire_rate_factor", 1.0, 3.0);
-    kv.buffNachladeFaktor = a.zahl("buff_reload_factor", 0.2, 1.0);
-    a.pruefeUnbekannte();
-    if (fehler.empty() && kv.phase3Schwelle >= kv.phase2Schwelle) {
-        fehler.push_back(d + ", [kommandant_vex]: phase3_schwelle muss kleiner sein als phase2_schwelle.");
+void readCommanderVex(const toml::table& file, const std::string& f, CommanderVexValues& cv,
+                      std::vector<std::string>& errors) {
+    if (!file.contains("commander_vex")) return;
+    Section s(file, f, "commander_vex", errors);
+    cv.health = s.number("health", 500, 500000);
+    cv.armorFactor = s.number("armor_factor", 0.05, 1);
+    cv.limbFactor = s.number("limb_factor", 0.05, 1);
+    cv.explosionFactor = s.number("explosion_factor", 0.05, 1);
+    cv.headFactor = s.number("head_factor", 1.0, 5.0);
+    cv.phase2Threshold = s.number("phase2_threshold", 0.1, 0.95);
+    cv.phase3Threshold = s.number("phase3_threshold", 0.05, 0.90);
+    cv.walkSpeed = s.number("walk_speed", 0, 20);
+    cv.phase2Speed = s.number("phase2_speed", 0, 20);
+    cv.phase3Speed = s.number("phase3_speed", 0, 20);
+    cv.turnSpeed = s.number("turn_speed", 10, 2000);
+    cv.sightRange = s.number("sight_range", 5, 1000);
+    cv.combatDistance = s.number("combat_distance", 2, 200);
+    cv.landingDuration = s.number("landing_duration", 0.1, 15);
+    cv.landingHeight = s.number("landing_height", 1, 100);
+    cv.landingRadius = s.number("landing_radius", 0.5, 50);
+    cv.landingDamage = s.number("landing_damage", 0, 10000);
+    cv.damage = s.number("damage", 0, 10000);
+    cv.fireRate = s.number("fire_rate", 10, 3000);
+    cv.burstCount = s.integer("burst_count", 1, 200);
+    cv.burstPause = s.number("burst_pause", 0.05, 60);
+    cv.hitClose = s.number("hit_near", 0, 1);
+    cv.hitDistant = s.number("hit_far", 0, 1);
+    cv.range = s.number("range", 2, 200);
+    cv.laserCharge = s.number("laser_windup", 0.1, 10);
+    cv.laserDamage = s.number("laser_damage", 0, 10000);
+    cv.laserCooldown = s.number("laser_cooldown", 0.5, 120);
+    cv.laserRange = s.number("laser_range", 2, 200);
+    cv.mortarCooldown = s.number("mortar_cooldown", 0.5, 120);
+    cv.mortarCount = s.integer("mortar_count", 1, 12);
+    cv.mortarWarning = s.number("mortar_windup", 0.2, 15);
+    cv.mortarRadius = s.number("mortar_radius", 0.5, 30);
+    cv.mortarDamage = s.number("mortar_damage", 0, 10000);
+    cv.flareCooldown = s.number("flare_cooldown", 0.5, 120);
+    cv.rocketCharge = s.number("rocket_windup", 0.1, 10);
+    cv.rocketDamage = s.number("rocket_damage", 0, 10000);
+    cv.rocketRadius = s.number("rocket_radius", 0.5, 30);
+    cv.rocketCooldown = s.number("rocket_cooldown", 0.5, 120);
+    cv.rocketCount = s.integer("rocket_count", 1, 6);
+    cv.shieldMax = s.number("shield_max", 1, 100000);
+    cv.shieldRegenPerSec = s.number("shield_regen_sec", 0, 10000);
+    cv.overloadCooldown = s.number("overload_cooldown", 0.5, 120);
+    cv.overloadShockDamage = s.number("overload_shock_damage", 0, 10000);
+    cv.overloadRadius = s.number("overload_radius", 0.5, 50);
+    cv.blackoutDuration = s.number("blackout_duration", 1, 120);
+    cv.blackoutCooldown = s.number("blackout_cooldown", 1, 120);
+    cv.napalmCooldown = s.number("napalm_cooldown", 0.5, 120);
+    cv.napalmDuration = s.number("napalm_duration", 0.5, 60);
+    cv.napalmDps = s.number("napalm_dps", 0, 1000);
+    cv.napalmLength = s.number("napalm_length", 1, 50);
+    cv.napalmWidth = s.number("napalm_width", 0.5, 20);
+    cv.jumpCooldown = s.number("jump_cooldown", 0.5, 120);
+    cv.jumpDuration = s.number("jump_duration", 0.1, 10);
+    cv.jumpDamage = s.number("jump_damage", 0, 10000);
+    cv.jumpRadius = s.number("jump_radius", 0.5, 50);
+    cv.moduleRocketsHp = s.number("module_rockets_hp", 1, 100000);
+    cv.moduleLeftHp = s.number("module_left_hp", 1, 100000);
+    cv.moduleRightHp = s.number("module_right_hp", 1, 100000);
+    cv.moduleArmorHp = s.number("module_armor_hp", 1, 100000);
+    cv.moduleBreakBonusDamage = s.number("module_break_bonus_damage", 0, 100000);
+    cv.moduleStagger = s.number("module_stagger", 0, 30);
+    cv.bodyguardHpFactor = s.number("bodyguard_hp_factor", 0.1, 1.0);
+    cv.overdriveCooldownFactor = s.number("overdrive_cooldown_factor", 0.2, 1.0);
+    cv.xpKill = s.integer("xp_kill", 0, 1000000);
+    cv.xpHeadshot = s.integer("xp_headshot", 0, 1000000);
+    cv.teamBonusXp = s.integer("team_bonus_xp", 0, 1000000);
+    cv.buffWaves = s.integer("buff_waves", 1, 10);
+    cv.buffDamageFactor = s.number("buff_damage_factor", 1.0, 5.0);
+    cv.buffSpeedFactor = s.number("buff_speed_factor", 1.0, 3.0);
+    cv.buffFireRateFactor = s.number("buff_fire_rate_factor", 1.0, 3.0);
+    cv.buffReloadFactor = s.number("buff_reload_factor", 0.2, 1.0);
+    s.checkUnknown();
+    if (errors.empty() && cv.phase3Threshold >= cv.phase2Threshold) {
+        errors.push_back(f + ", [commander_vex]: phase3_threshold must be smaller than phase2_threshold.");
     }
 }
 
-void leseWahrnehmung(const toml::table& datei, const std::string& d, WahrnehmungWerte& w,
-                     std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "perception", fehler);
-    w.entdeckungNah = a.zahl("detect_near", 0, 30);
-    w.entdeckungFern = a.zahl("detect_far", 0, 60);
-    w.entdeckungGeduckt = a.zahl("detect_crouch", 0.1, 10);
-    w.entdeckungStill = a.zahl("detect_still", 0.1, 10);
-    w.laserFaktor = a.zahl("laser_factor", 0.1, 20);
-    w.laserSichtwinkel = a.zahl("laser_fov", 1, 360);
-    w.hoerweiteSchuss = a.zahl("hearing_shot", 0, 1000);
-    w.hoerweiteSprint = a.zahl("hearing_sprint", 0, 1000);
-    w.hoerweiteGehen = a.zahl("hearing_walk", 0, 1000);
-    w.hoerweiteGeduckt = a.zahl("hearing_crouch", 0, 1000);
-    w.hoerweiteExplosion = a.zahl("hearing_explosion", 0, 1000);
-    w.suchradius = a.zahl("search_radius", 1, 200);
-    w.kontaktNach = a.zahl("contact_delay", 1, 6000);
-    w.lampeReichweite = a.zahl("light_range", 0, 100);
-    w.lampeWinkel = a.zahl("light_angle", 0, 90);
-    w.lampeMax = a.zahl("light_max", 0, 60);
-    w.lampeTrefferFaktor = a.zahl("light_hit_factor", 0, 1);
-    a.pruefeUnbekannte();
+void readPerception(const toml::table& file, const std::string& f, PerceptionValues& w,
+                    std::vector<std::string>& errors) {
+    Section s(file, f, "perception", errors);
+    w.detectClose = s.number("detect_near", 0, 30);
+    w.detectDistant = s.number("detect_far", 0, 60);
+    w.detectCrouched = s.number("detect_crouch", 0.1, 10);
+    w.detectStill = s.number("detect_still", 0.1, 10);
+    w.laserFactor = s.number("laser_factor", 0.1, 20);
+    w.laserViewAngle = s.number("laser_fov", 1, 360);
+    w.hearRangeShot = s.number("hearing_shot", 0, 1000);
+    w.hearRangeSprint = s.number("hearing_sprint", 0, 1000);
+    w.hearRangeWalk = s.number("hearing_walk", 0, 1000);
+    w.hearRangeCrouch = s.number("hearing_crouch", 0, 1000);
+    w.hearRangeExplosion = s.number("hearing_explosion", 0, 1000);
+    w.searchRadius = s.number("search_radius", 1, 200);
+    w.contactDelay = s.number("contact_delay", 1, 6000);
+    w.flashlightRange = s.number("light_range", 0, 100);
+    w.flashlightAngle = s.number("light_angle", 0, 90);
+    w.flashlightMax = s.number("light_max", 0, 60);
+    w.flashlightHitFactor = s.number("light_hit_factor", 0, 1);
+    s.checkUnknown();
 }
 
-void leseVerhalten(const toml::table& datei, const std::string& d, VerhaltenWerte& v,
-                   std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "behavior", fehler);
-    v.deckungRadius = a.zahl("cover_radius", 1, 200);
-    v.flankeChance = a.zahl("flank_chance", 0, 1);
-    v.lugenMin = a.zahl("peek_min", 0.1, 60);
-    v.lugenMax = a.zahl("peek_max", 0.1, 60);
-    v.versteckenMin = a.zahl("hide_min", 0.1, 60);
-    v.versteckenMax = a.zahl("hide_max", 0.1, 60);
-    v.nachKontaktSuchen = a.zahl("search_after_contact", 0, 600);
-    a.pruefeUnbekannte();
-    if (fehler.empty() && (v.lugenMin > v.lugenMax || v.versteckenMin > v.versteckenMax)) {
-        fehler.push_back(d + ", [verhalten]: Die Mindestzeit darf nicht größer sein als die Höchstzeit.");
+void readBehavior(const toml::table& file, const std::string& f, BehaviorValues& v,
+                  std::vector<std::string>& errors) {
+    Section s(file, f, "behavior", errors);
+    v.coverRadius = s.number("cover_radius", 1, 200);
+    v.flankChance = s.number("flank_chance", 0, 1);
+    v.peekMin = s.number("peek_min", 0.1, 60);
+    v.peekMax = s.number("peek_max", 0.1, 60);
+    v.hideMin = s.number("hide_min", 0.1, 60);
+    v.hideMax = s.number("hide_max", 0.1, 60);
+    v.searchAfterContact = s.number("search_after_contact", 0, 600);
+    s.checkUnknown();
+    if (errors.empty() && (v.peekMin > v.peekMax || v.hideMin > v.hideMax)) {
+        errors.push_back(f + ", [behavior]: Minimum duration must not exceed maximum duration.");
     }
 }
 
-void leseGegnerGranate(const toml::table& datei, const std::string& d, GegnerGranatenWerte& gg,
-                       std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "enemy_grenade", fehler);
-    gg.schaden = a.zahl("damage", 0, 100000);
-    gg.radius = a.zahl("radius", 0.5, 50);
-    gg.zuender = a.zahl("detonator", 0.2, 30);
-    gg.wurfMin = a.zahl("throw_min", 0, 200);
-    gg.wurfMax = a.zahl("throw_max", 1, 200);
-    gg.sperre = a.zahl("suppress_duration", 0, 6000);
-    gg.abstandGlobal = a.zahl("global_cooldown", 0, 6000);
-    gg.versteckt = a.zahl("hidden", 0, 600);
-    a.pruefeUnbekannte();
+void readEnemyGrenade(const toml::table& file, const std::string& f, EnemyGrenadeValues& eg,
+                      std::vector<std::string>& errors) {
+    Section s(file, f, "enemy_grenade", errors);
+    eg.damage = s.number("damage", 0, 100000);
+    eg.radius = s.number("radius", 0.5, 50);
+    eg.fuse = s.number("detonator", 0.2, 30);
+    eg.throwMin = s.number("throw_min", 0, 200);
+    eg.throwMax = s.number("throw_max", 1, 200);
+    eg.cooldown = s.number("suppress_duration", 0, 6000);
+    eg.globalInterval = s.number("global_cooldown", 0, 6000);
+    eg.hiddenDelay = s.number("hidden", 0, 600);
+    s.checkUnknown();
 }
 
-void leseBeute(const toml::table& datei, const std::string& d, BeuteWerte& b, std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "loot", fehler);
-    b.platteChance = a.zahl("plate_chance", 0, 1);
-    b.magazinChance = a.zahl("ammo_chance", 0, 1);
-    b.liegt = a.zahl("lying_down", 1, 6000);
-    b.seltenChance = a.optZahl("rare_chance", 0, 1, 0.06f);
-    b.epischChance = a.optZahl("epic_chance", 0, 1, 0.03f);
-    b.legendaerChance = a.optZahl("legendary_chance", 0, 1, 0.012f);
-    b.buffDauer = a.optZahl("buff_duration", 1, 600, 45.0f);
-    b.schadenBuffFaktor = a.optZahl("damage_buff_factor", 1, 5, 1.25f);
-    b.tempoBuffFaktor = a.optZahl("speed_buff_factor", 1, 3, 1.20f);
-    b.nachladeBuffFaktor = a.optZahl("reload_buff_factor", 0.2, 1, 0.80f);
-    a.pruefeUnbekannte();
+void readLoot(const toml::table& file, const std::string& f, LootValues& l, std::vector<std::string>& errors) {
+    Section s(file, f, "loot", errors);
+    l.plateChance = s.number("plate_chance", 0, 1);
+    l.magChance = s.number("ammo_chance", 0, 1);
+    l.lifetime = s.number("lying_down", 1, 6000);
+    l.rareChance = s.optNumber("rare_chance", 0, 1, 0.06f);
+    l.epicChance = s.optNumber("epic_chance", 0, 1, 0.03f);
+    l.legendaryChance = s.optNumber("legendary_chance", 0, 1, 0.012f);
+    l.buffDuration = s.optNumber("buff_duration", 1, 600, 45.0f);
+    l.damageBuffFactor = s.optNumber("damage_buff_factor", 1, 5, 1.25f);
+    l.speedBuffFactor = s.optNumber("speed_buff_factor", 1, 3, 1.20f);
+    l.reloadBuffFactor = s.optNumber("reload_buff_factor", 0.2, 1, 0.80f);
+    s.checkUnknown();
 }
 
-void lesePuppe(const toml::table& datei, const std::string& d, PuppenWerte& pu, std::vector<std::string>& fehler) {
-    Abschnitt p(datei, d, "dummy", fehler);
-    pu.gesundheit = p.zahl("health", 1, 100000);
-    pu.panzerFaktor = p.zahl("armor_factor", 0.01, 1);
-    pu.wiederkehrNach = p.zahl("reappear_delay", 0.2, 600);
-    p.pruefeUnbekannte();
+void readDummy(const toml::table& file, const std::string& f, DummyValues& d, std::vector<std::string>& errors) {
+    Section s(file, f, "dummy", errors);
+    d.health = s.number("health", 1, 100000);
+    d.armorFactor = s.number("armor_factor", 0.01, 1);
+    d.respawnDelay = s.number("reappear_delay", 0.2, 600);
+    s.checkUnknown();
 }
 
-void leseSoldat(const toml::table& datei, const std::string& d, SoldatWerte& g, std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "soldier", fehler);
-    g.gesundheit = a.zahl("health", 1, 100000);
-    g.laufTempo = a.zahl("walk_speed", 0, 20);
-    g.rennTempo = a.zahl("run_speed", 0, 20);
-    g.sichtweite = a.zahl("sight_range", 1, 1000);
-    g.sichtwinkel = a.zahl("sight_angle", 1, 360);
-    g.nahbereich = a.zahl("near_range", 0, 100);
-    g.reaktionszeit = a.zahl("reaction_time", 0, 30);
-    g.vergessenNach = a.zahl("forget_after", 0, 600);
-    g.drehTempo = a.zahl("turn_speed", 10, 3600);
-    g.schaden = a.zahl("damage", 0, 100000);
-    g.feuerrate = a.zahl("fire_rate", 10, 3000);
-    g.feuerstoss = a.ganzzahl("burst_count", 1, 100);
-    g.feuerstossPause = a.zahl("burst_pause", 0.05, 60);
-    g.trefferNah = a.zahl("hit_near", 0, 1);
-    g.trefferFern = a.zahl("hit_far", 0, 1);
-    g.trefferBewegung = a.zahl("hit_moving", 0, 1);
-    g.anzahl = a.ganzzahl("count", 0, 40);
-    g.wiederkehrNach = a.zahl("reappear_delay", 0.5, 600);
-    g.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
-    g.xpKopfschuss = a.ganzzahl("xp_headshot", 0, 1000000);
-    a.pruefeUnbekannte();
+void readSoldier(const toml::table& file, const std::string& f, SoldierValues& g, std::vector<std::string>& errors) {
+    Section s(file, f, "soldier", errors);
+    g.health = s.number("health", 1, 100000);
+    g.walkSpeed = s.number("walk_speed", 0, 20);
+    g.runSpeed = s.number("run_speed", 0, 20);
+    g.sightRange = s.number("sight_range", 1, 1000);
+    g.sightAngle = s.number("sight_angle", 1, 360);
+    g.closeRange = s.number("near_range", 0, 100);
+    g.reactionTime = s.number("reaction_time", 0, 30);
+    g.forgetDelay = s.number("forget_after", 0, 600);
+    g.turnSpeed = s.number("turn_speed", 10, 3600);
+    g.damage = s.number("damage", 0, 100000);
+    g.fireRate = s.number("fire_rate", 10, 3000);
+    g.burstCount = s.integer("burst_count", 1, 100);
+    g.burstPause = s.number("burst_pause", 0.05, 60);
+    g.hitClose = s.number("hit_near", 0, 1);
+    g.hitDistant = s.number("hit_far", 0, 1);
+    g.hitMoving = s.number("hit_moving", 0, 1);
+    g.count = s.integer("count", 0, 40);
+    g.respawnDelay = s.number("reappear_delay", 0.5, 600);
+    g.xpKill = s.integer("xp_kill", 0, 1000000);
+    g.xpHeadshot = s.integer("xp_headshot", 0, 1000000);
+    s.checkUnknown();
 }
 
 } // namespace
 
-void leseGegner(const toml::table& datei, Werte& werte, std::vector<std::string>& fehler) {
-    const std::string d = DATEIEN[2];
-    pruefeAbschnitte(datei, d,
-                     {"soldier", "dummy", "rusher", "heavy", "juggernaut", "infiltrator", "grenadier", "sniper",
-                      "bomber", "shieldbearer", "pyro", "phantom", "technician", "commander_vex",
-                      "perception", "behavior", "enemy_grenade", "loot"},
-                     fehler);
-    leseStuermer(datei, d, werte.stuermer, fehler);
-    leseGepanzerter(datei, d, werte.gepanzerter, fehler);
-    leseJuggernaut(datei, d, werte.juggernaut, fehler);
-    leseInfiltrator(datei, d, werte.infiltrator, fehler);
-    leseGrenadier(datei, d, werte.grenadier, fehler);
-    leseSniper(datei, d, werte.sniper, fehler);
-    leseBomber(datei, d, werte.bomber, fehler);
-    leseSchildtraeger(datei, d, werte.schildtraeger, fehler);
-    lesePyromane(datei, d, werte.pyromane, fehler);
-    lesePhantom(datei, d, werte.phantom, fehler);
-    leseTechniker(datei, d, werte.techniker, fehler);
-    leseKommandantVex(datei, d, werte.kommandantVex, fehler);
-    leseWahrnehmung(datei, d, werte.wahrnehmung, fehler);
-    leseVerhalten(datei, d, werte.verhalten, fehler);
-    leseGegnerGranate(datei, d, werte.gegnerGranate, fehler);
-    leseBeute(datei, d, werte.beute, fehler);
-    lesePuppe(datei, d, werte.puppe, fehler);
-    leseSoldat(datei, d, werte.soldat, fehler);
+void readEnemies(const toml::table& file, Values& values, std::vector<std::string>& errors) {
+    const std::string f = FILES[2];
+    checkSections(file, f,
+                  {"soldier", "dummy", "rusher", "heavy", "juggernaut", "infiltrator", "grenadier", "sniper",
+                   "bomber", "shieldbearer", "pyro", "phantom", "technician", "commander_vex",
+                   "perception", "behavior", "enemy_grenade", "loot"},
+                  errors);
+    readRusher(file, f, values.rusher, errors);
+    readArmored(file, f, values.armored, errors);
+    readJuggernaut(file, f, values.juggernaut, errors);
+    readInfiltrator(file, f, values.infiltrator, errors);
+    readGrenadier(file, f, values.grenadier, errors);
+    readSniper(file, f, values.sniperEnemy, errors);
+    readBomber(file, f, values.bomber, errors);
+    readShieldbearer(file, f, values.shieldbearer, errors);
+    readPyro(file, f, values.pyro, errors);
+    readPhantom(file, f, values.phantom, errors);
+    readTechnician(file, f, values.technician, errors);
+    readCommanderVex(file, f, values.commanderVex, errors);
+    readPerception(file, f, values.perception, errors);
+    readBehavior(file, f, values.behavior, errors);
+    readEnemyGrenade(file, f, values.enemyGrenade, errors);
+    readLoot(file, f, values.loot, errors);
+    readDummy(file, f, values.dummy, errors);
+    readSoldier(file, f, values.soldier, errors);
 }
 
-} // namespace milly::werte_intern
+} // namespace milly::values_internal

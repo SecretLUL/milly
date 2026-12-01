@@ -1,12 +1,12 @@
-// Der Zustand des Spiels (Szene „spiel“) nach einem Takt: alles, was die
-// Darstellung zum Zeichnen braucht. Reine Daten, keine Regeln.
+// State of the game after a simulation tick: everything the renderer needs to draw.
+// Pure data, no gameplay rules.
 #pragma once
 
 #include "core/field_new.h"
 #include "core/figures.h"
-#include "core/ks_turret.h"
-#include "core/ks_juggernaut.h"
 #include "core/ks_airstrike.h"
+#include "core/ks_juggernaut.h"
+#include "core/ks_turret.h"
 #include "core/math.h"
 
 #include <algorithm>
@@ -19,845 +19,813 @@
 
 namespace milly {
 
-inline constexpr int MAX_KOOP_SPIELER = 10;
-inline constexpr float KOOP_AUSBLUT_DAUER = 30.0f;  // Sekunden am Boden, bevor man ausblutet
-inline constexpr float KOOP_AUFHEBE_DAUER = 3.0f;   // Sekunden [E] halten zum Aufheben
-inline constexpr float KOOP_AUFHEBE_WEITE = 2.6f;   // Meter Abstand zum Aufheben
+inline constexpr int MAX_COOP_PLAYERS = 10;
+inline constexpr float COOP_BLEEDOUT_DURATION = 30.0f; // seconds downed before bleeding out
+inline constexpr float COOP_REVIVE_DURATION = 3.0f;    // seconds holding [E] to revive
+inline constexpr float COOP_REVIVE_RANGE = 2.6f;       // meters distance to revive
 
-enum class VexBuffArt : std::uint8_t {
-    Keiner = 0,
-    Schaden = 1,
-    Tempo = 2,
-    Feuerrate = 3,
-    Nachladen = 4,
+enum class VexBuffKind : std::uint8_t {
+    None = 0,
+    Damage = 1,
+    Speed = 2,
+    FireRate = 3,
+    Reload = 4,
 };
 
-struct SpielerZustand {
-    Vec3 ort;   // Punkt zwischen den Füßen
-    Vec3 tempo;  // gewolltes Tempo (aus Tasten, Sprung und Schwerkraft)
-    Vec3 bewegt; // tatsächliches Tempo im letzten Takt (z. B. 0 vor einer Wand)
-    float augenhoehe = 1.65f;
-    float gier = 0.0f, neigung = 0.0f; // Blick laut Eingabe (ohne Rückstoß)
-    // Rückstoß: wird zum Blick addiert. Dorthin schaut die Kamera und fliegt die Kugel.
-    float rueckstossGier = 0.0f, rueckstossNeigung = 0.0f;
-    float duckAnteil = 0.0f;   // 0 = steht, 1 = ganz geduckt
-    float zielAnteil = 0.0f;   // 0 = Hüfte, 1 = ganz im Visier
-    float sprintAnteil = 0.0f; // 0 = Waffe schussbereit, 1 = voller Sprint
-    bool amBoden = true, rutscht = false, klettert = false, tot = false;
-    float kletterAnteil = 0.0f; // M5b: Fortschritt beim Klettern (0..1, nur fürs Aussehen der Hände)
-    float gesundheit = 100.0f, gesundheitMax = 100.0f;
-    float neustartRest = 0.0f; // Sekunden bis zum Neustart nach dem Tod
+struct PlayerState {
+    Vec3 pos;    // point between feet
+    Vec3 vel;    // desired velocity (from input, jump, and gravity)
+    Vec3 moving;  // actual velocity in last tick (e.g. 0 against a wall)
+    float eyeHeight = 1.65f;
+    float yaw = 0.0f, pitch = 0.0f; // view from input (without recoil)
+    // Recoil: added to view. Camera looks and bullet flies in this direction.
+    float recoilYaw = 0.0f, recoilPitch = 0.0f;
+    float crouchRatio = 0.0f; // 0 = standing, 1 = fully crouched
+    float adsRatio = 0.0f;    // 0 = hipfire, 1 = full ADS
+    float sprintRatio = 0.0f; // 0 = weapon ready, 1 = full sprint
+    bool onGround = true, sliding = false, mantling = false, dead = false;
+    float mantleRatio = 0.0f;  // mantling progress (0..1, for hand animation)
+    float health = 100.0f, healthMax = 100.0f;
+    float restartRemaining = 0.0f;     // seconds until restart after death
 
-    // --- Ausrüstung (M3; außerhalb des Wellen-Modus bleibt alles auf 0) ---
-    float panzerung = 0.0f, panzerungMax = 0.0f;
-    int ersatzPlatten = 0;
-    float plattenAnteil = 0.0f;  // Fortschritt beim Einsetzen einer Platte (0 = setzt keine ein)
-    int splitterGranaten = 0, taktischeGranaten = 0;
-    int taktischArt = 2;         // GRANATE_BLEND oder GRANATE_RAUCH
-    int granateInHand = 0;       // Art der Granate, deren Zünder gerade in der Hand läuft (0 = keine)
-    float granateKochen = 0.0f;  // so lange läuft der Zünder schon
-    float wurfAnteil = 0.0f;     // Wurfbewegung (1 direkt nach dem Wurf, fällt auf 0)
-    float messerAnteil = 0.0f;   // Fortschritt des Messerstichs (0 = kein Stich)
-    // --- M4 ---
-    float wechselAnteil = 0.0f;  // Waffenwechsel: 0 = Waffe oben, 1 = ganz unten
-    // --- M5a ---
-    float inspektion = 0.0f;     // Waffe ansehen (Taste I): Sekunden seit dem Beginn, 0 = nicht. Nur fürs Auge.
-    float inspektionAbbruch = 0.0f; // abgebrochen: so weit war es (die Waffe geht in INSPEKTION_ZURUECK zurück)
-    float inspektionZurueck = 0.0f; // Rest der Zeit, in der die Waffe nach einem Abbruch zurückgeht
-    // --- Sniper-Einschub ---
-    // Wackeln im Visier (Bogenmaß). Es steckt schon in rueckstossGier/-Neigung (dorthin schauen Kamera und Kugel).
-    float wackelGier = 0.0f, wackelNeigung = 0.0f;
-    float atem = 1.0f;       // Luft zum Atem-Anhalten: 1 = voll, 0 = leer
-    bool atemHaelt = false;  // hält gerade den Atem an (Umschalt im Visier)
-    float atemNot = 0.0f;    // Rest der Zeit nach dem Anhalten, in der das Bild stärker wackelt
-    // --- Koop-Einschub ---
-    bool amBodenLiegt = false;      // Downed: liegt am Boden, kann aufgehoben werden
-    float ausblutRest = 0.0f;       // verbleibende Sekunden bis zum Ausbluten
-    bool ausgeblutet = false;       // ausgeblutet: Zuschauer bis zur nächsten Welle
-    float aufhebeFortschritt = 0.0f;// 0..1: wie weit man gerade aufgehoben wird
-    float hebeAufAnteil = 0.0f;     // 0..1: wie weit man selbst gerade einen Mitspieler aufhebt
-    int hebeAufZiel = -1;           // Platz des Mitspielers, den man gerade aufhebt (-1 = keiner)
-    bool kannAufheben = false;      // ein am Boden liegender Mitspieler ist in Reichweite für [E]
-    // --- koop-wellen-dev ---
-    float aufhebSchutzRest = 0.0f;  // Sekunden Schadensschutz nach erfolgreichem Aufheben (Helfer & Aufgehobener)
-    // --- Mega-Update (v9): Ausrüstung, Feld, Buffs, Killstreaks ---
-    std::uint8_t toedlichArt = 0;    // ToedlichArt als Zahl (0=Splitter, 1=Molotov, 2=C4, 3=Claymore)
-    std::uint8_t feldArt = 0;        // FeldAusruestungArt als Zahl (0=Munition, 1=Platten, 2=Sanitäter, 3=Spezial-Mag., 4=Adrenalin)
-    float feldLadung = 0.0f;         // 0..1: Ladung der Feld-Ausrüstung (C)
-    float stimRest = 0.0f;           // Sekunden Restdauer des Stim-Temposchubs
-    float stimAnteil = 0.0f;         // 0..1: Fortschritt der Stim-Injektionsanimation
-    bool hatC4Aktiv = false;         // mindestens ein eigenes C4 liegt in der Welt
-    bool kannInteragieren = false;   // interagierbares Welt-Objekt / seltene Beute in [E]-Reichweite
-    std::uint8_t interaktionArt = 0; // 0=keine, 1=Munitionskiste, 2=Plattenkiste, 3=Nachschub, 4=Leihwaffe
-    int killstreak = 0;              // Kills ohne Tod / Am-Boden
-    std::uint8_t streakBereitMaske = 0; // Bit i = Killserien-Platz i (0..2) ist bereit (welche Serie: Loadout)
-    std::uint8_t buffMaske = 0;      // Bit 0 = Schaden-Buff, Bit 1 = Tempo-Buff, Bit 2 = Overdrive
-    float buffSchadenRest = 0.0f;    // Sekunden Restzeit Schaden-Buff
-    float buffTempoRest = 0.0f;      // Sekunden Restzeit Tempo-Buff
-    bool hatLeihwaffe = false;       // trägt eine legendäre Leih-Waffe in dieser Runde
-    bool messerAusgeruestet = false; // Kampfmesser als eigener Waffenplatz (Taste 4)
-    std::uint8_t messerStichArt = 0; // 0 = Schnellstich/keiner, 1 = Hieb links, 2 = Hieb rechts, 3 = schwerer Stich
-    std::uint8_t leihwaffePlatz = 255; // 255 = keine, 0..2 = Waffenplatz der Leih-Waffe
-    std::uint32_t leihwaffeSaat = 0;   // deterministische Attachment-Saat der Leih-Waffe
-    float overdriveRest = 0.0f;        // Sekunden Restzeit Kampf-Overdrive
-    bool moerserZielt = false;         // hält Mörser-Zielgerät (grüner Ziellaser, Variante A)
-    Vec3 moerserZielOrt{};             // berechneter Zielpunkt auf Boden/Oberfläche
-    bool moerserZielGueltig = false;   // trifft Strahl ein Ziel in 2..120 m?
-    bool moerserDachBlockiert = false; // Dach/Decke über dem Zielpunkt -> Warnung „Kein freier Himmel“
-    // --- Boss-Offensive Phase 1: Stun (Phantom), EMP (Techniker), Sentry-Aggro-Ziel ---
-    float betaebtRest = 0.0f;          // Sekunden Restzeit der Phantom-Betäubung (0,5 s nach Teleport-Überfall)
-    float empRest = 0.0f;              // Sekunden Restzeit der EMP-Störung (HUD-Flackern & Visier-Störung)
-    bool sentryZielAktiv = false;      // true solange aktive Sentry Guns diesen Spieler als Prioritätsziel anvisieren
-    // --- Phase 2 (Kommandant VEX): 2-Wellen-Siegerbuff ---
-    VexBuffArt vexBuffArt = VexBuffArt::Keiner;
-    std::uint8_t vexBuffWellen = 0;    // verbleibende Wellen (0..2)
-    // --- Grundgerüst 29.11.2026: je Feature-Gruppe ein eigener Block (Felder in der jeweiligen Gruppen-Datei) ---
-    FeldNeuSpieler feldNeu;            // Gruppe „feld“ (core/field_new.h)
-    KsLuftschlagSpieler ksLuftschlag;  // Gruppe „luftschlag“ (core/ks_airstrike.h)
-    KsGeschuetzSpieler ksGeschuetz;    // Gruppe „geschuetz“ (core/ks_turret.h)
-    KsJuggernautSpieler ksJuggernaut;  // Gruppe „juggernaut“ (core/ks_juggernaut.h)
+    // --- Equipment (outside wave mode these remain 0) ---
+    float armor = 0.0f, armorMax = 0.0f;
+    int sparePlates = 0;
+    float plateRatio = 0.0f; // progress inserting a plate (0 = not inserting)
+    int fragGrenades = 0, tacticalGrenades = 0;
+    int tacticalKind = 2;       // GRENADE_FLASH or GRENADE_SMOKE
+    int grenadeInHand = 0;      // kind of grenade currently cooking in hand (0 = none)
+    float grenadeCook = 0.0f;   // how long the fuse has been cooking
+    float throwRatio = 0.0f; // throw animation (1 right after throw, decays to 0)
+    float knifeRatio = 0.0f; // knife slash progress (0 = none)
+    // --- Weapon switch ---
+    float swapRatio = 0.0f; // 0 = weapon up, 1 = fully lowered
+    // --- Inspection ---
+    float inspect = 0.0f;        // weapon inspect (key I): seconds since start, 0 = not inspecting
+    float inspectCancel = 0.0f;  // cancelled: how far it got
+    float inspectReturn = 0.0f;  // remaining time for weapon to return after cancel
+    // --- Sniper scope ---
+    // Scope sway (radians). Already included in recoilYaw/-Pitch (camera and bullet follow it).
+    float swayYaw = 0.0f, swayPitch = 0.0f;
+    float breath = 1.0f;         // breath-hold stamina: 1 = full, 0 = empty
+    bool holdingBreath = false;  // currently holding breath (toggle in ADS)
+    float breathExhausted = 0.0f;  // remaining time after hold where sway is stronger
+    // --- Co-op ---
+    bool downed = false;         // downed: lying on ground, can be revived
+    float bleedoutRemaining = 0.0f;    // remaining seconds until bleedout
+    bool bledOut = false;        // bled out: spectator until next wave
+    float reviveProgress = 0.0f; // 0..1: how far being revived
+    float revivingRatio = 0.0f; // 0..1: how far reviving a teammate
+    int revivingTarget = -1;     // slot of teammate being revived (-1 = none)
+    bool canRevive = false;      // a downed teammate is within [E] range
+    float reviveShieldRemaining = 0.0f; // seconds of damage protection after successful revive (helper & revived)
+    // --- Equipment, Field, Buffs, Killstreaks ---
+    std::uint8_t lethalKind = 0;     // LethalKind as uint8 (0=Frag, 1=Molotov, 2=C4, 3=Claymore)
+    std::uint8_t fieldKind = 0;      // FieldEquipmentKind as uint8 (0=Ammo, 1=Plates, 2=Medic, 3=SpecialMag, 4=Adrenaline)
+    float fieldCharge = 0.0f;        // 0..1: field equipment charge (C)
+    float stimRemaining = 0.0f;            // seconds remaining of stim speed boost
+    float stimRatio = 0.0f;       // 0..1: stim injection animation progress
+    bool hasC4Active = false;        // at least one own C4 is in the world
+    bool canInteract = false;        // interactable world object / rare loot in [E] range
+    std::uint8_t interactKind = 0;   // 0=none, 1=ammo crate, 2=plate crate, 3=supply, 4=loan weapon
+    int killstreak = 0;              // kills without death / down
+    std::uint8_t streakReadyMask = 0; // bit i = killstreak slot i (0..2) is ready
+    std::uint8_t buffMask = 0;       // bit 0 = damage buff, bit 1 = speed buff, bit 2 = overdrive
+    float buffDamageRemaining = 0.0f;      // seconds remaining damage buff
+    float buffSpeedRemaining = 0.0f;       // seconds remaining speed buff
+    bool hasRentalWeapon = false;      // carrying a legendary loan weapon this round
+    bool knifeEquipped = false;      // combat knife as dedicated weapon slot (key 4)
+    std::uint8_t knifeStabKind = 0; // 0 = quick/none, 1 = slash left, 2 = slash right, 3 = heavy stab
+    std::uint8_t rentalWeaponSlot = 255; // 255 = none, 0..2 = weapon slot of loan weapon
+    std::uint32_t rentalWeaponSeed = 0;  // deterministic attachment seed of loan weapon
+    float overdriveRemaining = 0.0f;       // seconds remaining combat overdrive
+    bool mortarAiming = false;       // holding mortar designator (green laser)
+    Vec3 mortarTargetPos{};          // computed target point on ground/surface
+    bool mortarTargetValid = false;  // ray hits target in 2..120 m
+    bool mortarRoofBlocked = false;  // roof/ceiling above target point
+    // --- Boss Phase 1: Stun (Phantom), EMP (Engineer), Sentry Aggro ---
+    float stunRemaining = 0.0f;         // seconds remaining of Phantom stun (0.5 s after teleport ambush)
+    float empRemaining = 0.0f;             // seconds remaining of EMP disruption (HUD flicker & sight disruption)
+    bool sentryLockActive = false; // true while active sentry guns prioritize this player
+    // --- Phase 2 (Commander VEX): 2-wave victory buff ---
+    VexBuffKind vexBuffKind = VexBuffKind::None;
+    std::uint8_t vexBuffWaves = 0;   // remaining waves (0..2)
+    // --- Feature groups ---
+    FieldExtraPlayer fieldExtra;         // core/field_new.h
+    KsAirstrikePlayer ksAirstrike;   // core/ks_airstrike.h
+    KsTurretPlayer ksTurret;         // core/ks_turret.h
+    KsJuggernautPlayer ksJuggernaut; // core/ks_juggernaut.h
 };
 
-// Atem anhalten (Sniper-Einschub): so lange ganz ruhig, danach so lange stärkeres Wackeln, und so lange dauert
-// es, bis die Luft wieder ganz da ist.
-inline constexpr float ATEM_DAUER = 3.0f, ATEM_NOT = 2.0f, ATEM_ERHOLUNG = 2.0f;
+// Breath hold (sniper scope): steady duration, penalty duration, recovery duration.
+inline constexpr float BREATH_DURATION = 3.0f, BREATH_EXHAUSTED = 2.0f, BREATH_RECOVERY = 2.0f;
 
-// So lange dauert das Ansehen der Waffe (M5a, Taste I); jede andere Handlung bricht es vorher ab.
-inline constexpr float INSPEKTION_DAUER = 3.2f;
-// Nach einem Abbruch geht die Waffe so schnell zurück (statt in einem Bild zu springen).
-inline constexpr float INSPEKTION_ZURUECK = 0.08f;
+// Weapon inspect duration (key I); any other action cancels it early.
+inline constexpr float INSPECT_DURATION = 3.2f;
+// Return duration after cancel.
+inline constexpr float INSPECT_RETURN = 0.08f;
 
-struct WaffenZustand {
-    int klasse = 0;              // WaffenKlasse als Zahl (M4)
-    int munition = 0, magazin = 0;
-    bool laedtNach = false;
-    float nachladeAnteil = 0.0f; // Fortschritt des Nachladens, 0 bis 1
-    float streuungGrad = 0.0f;   // aktuelle Streuung (für das Fadenkreuz)
-    float muendungsfeuer = 0.0f; // 1 direkt nach dem Schuss, fällt schnell auf 0
-    int schussNummer = 0;        // zählt alle Schüsse (für wechselndes Mündungsfeuer)
-    float muendungsfeuerStaerke = 1.0f; // 0 mit Schalldämpfer, klein mit Mündungsfeuerdämpfer
+struct WeaponState {
+    int weaponClass = 0;        // WeaponClass as int
+    int ammo = 0, magazine = 0;
+    bool reloading = false;
+    float reloadRatio = 0.0f; // reload progress, 0 to 1
+    float spreadDeg = 0.0f;      // current spread (for crosshair)
+    float muzzleFlash = 0.0f;    // 1 right after shot, decays quickly to 0
+    int shotNumber = 0;          // counts all shots (for alternating muzzle flash)
+    float muzzleFlashStrength = 1.0f; // 0 with suppressor, small with flash hider
 
-    // --- von Attachments abhängig (M2) ---
-    int feuermodus = 0;          // 0 = Vollautomatik, 1 = 3er-Feuerstoß, 2 = Einzelfeuer
-    int unterlaufArt = 0;        // 0 = keine, 1 = Granatwerfer, 2 = Schrotflinte
-    bool unterlaufAktiv = false; // die Unterlauf-Waffe ist gerade gewählt (Taste X)
-    int unterlaufMunition = 0, unterlaufMagazin = 0;
-    bool zweibeinAufgelegt = false;
-    float zweibeinAnteil = 0.0f; // 0 = eingeklappt, 1 = ausgeklappt und aufgelegt
-    bool laserAn = false;
-    Vec3 laserEnde;              // wo der Laserpunkt auftrifft
+    // --- Attachment-dependent ---
+    int fireMode = 0;            // 0 = full auto, 1 = 3-round burst, 2 = semi-auto
+    int underbarrelKind = 0;     // 0 = none, 1 = grenade launcher, 2 = shotgun
+    bool underbarrelActive = false; // underbarrel weapon currently selected (key X)
+    int underbarrelAmmo = 0, underbarrelMag = 0;
+    bool bipodDeployed = false;
+    float bipodRatio = 0.0f;  // 0 = folded, 1 = unfolded and resting
+    bool laserOn = false;
+    Vec3 laserEnd;               // where the laser dot hits
 
-    // --- Reserve-Munition (M3): -1 = unbegrenzt (außerhalb des Wellen-Modus) ---
+    // --- Reserve ammo: -1 = unlimited (outside wave mode) ---
     int reserve = -1, reserveMax = -1;
-    int unterlaufReserve = -1, unterlaufReserveMax = -1;
+    int underbarrelReserve = -1, underbarrelReserveMax = -1;
 
-    // --- M4 ---
-    float pumpAnteil = 0.0f;     // Schrotflinte: Bewegung des Pumpens (0 = in Ruhe)
-    // --- M5a ---
-    float nachladeZeit = 0.0f;   // Sekunden seit Beginn des Nachladens (über alle Patronen), nur fürs Aussehen
-    float chambernAnteil = 0.0f; // so viel vom Ende dieses Nachladens ist Chambern (aus leer), sonst 0
+    // --- Visuals ---
+    float pumpRatio = 0.0f;   // shotgun: pump action progress (0 = at rest)
+    float reloadTime = 0.0f;     // seconds since reload start (visual only)
+    float chamberRatio = 0.0f; // fraction of reload end spent chambering (from empty), else 0
 };
 
-inline constexpr int FEUERMODUS_AUTO = 0, FEUERMODUS_FEUERSTOSS = 1, FEUERMODUS_EINZEL = 2;
+inline constexpr int FIRE_MODE_AUTO = 0, FIRE_MODE_BURST = 1, FIRE_MODE_SEMI = 2;
 
-// Bewegung von Waffe und Kamera, die nur dem Gefühl dient.
-struct AnsichtZustand {
-    float wippPhase = 0.0f;      // Stand im Schritt-Zyklus
-    float wippStaerke = 0.0f;    // 0 = steht, 1 = läuft
-    float schwankGier = 0.0f;    // Waffe zieht beim Umsehen nach
-    float schwankNeigung = 0.0f;
-    float waffenRuck = 0.0f;     // Waffe schlägt beim Schuss zurück
-    float kameraRuck = 0.0f;     // kurzer Ruck im Bild beim Schuss
-    float kameraRolle = 0.0f;    // leichtes Kippen des Bildes beim Schuss
-    float landung = 0.0f;        // Einfedern nach einem Sprung
+// Weapon and camera motion for game feel.
+struct ViewState {
+    float bobPhase = 0.0f;       // step cycle phase
+    float bobStrength = 0.0f;    // 0 = standing, 1 = moving
+    float swayYaw = 0.0f;        // weapon lag when looking around
+    float swayPitch = 0.0f;
+    float weaponKick = 0.0f;     // weapon kickback on shot
+    float cameraKick = 0.0f;     // brief camera kick on shot
+    float cameraRoll = 0.0f;     // slight camera roll on shot
+    float landing = 0.0f;        // landing dip after jump
 };
 
-using LeichenTeile = std::array<Mat4, TEILE_PRO_FIGUR>;
+using RagdollParts = std::array<Mat4, PARTS_PER_FIGURE>;
 
-// Neue Typen nur hinten anhängen: Die Zahl steht im Netz-Paket (4 Bits ab Protokoll v8, bis 16 Typen) und in Aufnahmen.
-// Juggernaut, Infiltrator, Grenadier und Sniper kamen am 24.11.2026 dazu (PLAN.md, Abschnitt 6).
-// Schildtraeger (Breacher) als 9. Gegnertyp; Pyromane, Phantom und Techniker als Phase-1-Wellen-Bosse (10..12).
-enum class GegnerTyp : std::uint8_t {
-    Soldat,
-    Stuermer,
-    Gepanzerter,
+// Only append new types at the end: the underlying value is sent in network packets (4 bits from Protocol v8, up to 16 types) and replays.
+enum class EnemyType : std::uint8_t {
+    Soldier,
+    Rusher,
+    Armored,
     Juggernaut,
     Infiltrator,
     Grenadier,
     Sniper,
     Bomber,
-    Schildtraeger,
-    Pyromane,
+    Shieldbearer,
+    Pyro,
     Phantom,
-    Techniker,
-    KommandantVex,
+    Technician,
+    CommanderVex,
 };
-inline constexpr int GEGNER_TYPEN = 13;
-// Trägt einen Helm, der erst weggeschossen werden muss, und einen Körperpanzer (Gepanzerter und Juggernaut).
-inline bool istSchwerGepanzert(GegnerTyp typ) { return typ == GegnerTyp::Gepanzerter || typ == GegnerTyp::Juggernaut; }
-// Wellen-Boss (Juggernaut sowie die Phase-1-Bosse und Endboss Kommandant VEX).
-inline bool istBossGegner(GegnerTyp typ) {
-    return typ == GegnerTyp::Juggernaut || typ == GegnerTyp::Pyromane || typ == GegnerTyp::Phantom ||
-           typ == GegnerTyp::Techniker || typ == GegnerTyp::KommandantVex;
+inline constexpr int ENEMY_TYPE_COUNT = 13;
+// Wears a helmet that must be shot off first, and body armor (Armored and Juggernaut).
+inline bool isHeavyArmored(EnemyType type) { return type == EnemyType::Armored || type == EnemyType::Juggernaut; }
+// Wave boss (Juggernaut, Phase-1 bosses, and final boss Commander VEX).
+inline bool isBossEnemy(EnemyType type) {
+    return type == EnemyType::Juggernaut || type == EnemyType::Pyro || type == EnemyType::Phantom ||
+           type == EnemyType::Technician || type == EnemyType::CommanderVex;
 }
-inline bool istEndboss(GegnerTyp typ) { return typ == GegnerTyp::KommandantVex; }
-// Zählt als Spezialist (alle Gegnertypen außer Standard-Soldat und Stürmer).
-inline bool istSpezialistGegner(GegnerTyp typ) {
-    return typ != GegnerTyp::Soldat && typ != GegnerTyp::Stuermer;
+inline bool isFinalBoss(EnemyType type) { return type == EnemyType::CommanderVex; }
+// Counts as specialist (all enemy types except standard Soldier and Rusher).
+inline bool isSpecialistEnemy(EnemyType type) {
+    return type != EnemyType::Soldier && type != EnemyType::Rusher;
 }
-// Statur der Figur dieses Typs (Figur::fuelle): Kommandant VEX (~6,52 m Gigant-Mech-Boss, 3.15), Juggernaut (1.0), Pyromane (0.40), Rest normal.
-inline float gegnerFuelle(GegnerTyp typ) {
-    if (typ == GegnerTyp::KommandantVex) return 3.15f;
-    if (typ == GegnerTyp::Juggernaut) return 1.0f;
-    if (typ == GegnerTyp::Pyromane) return 0.40f;
+// Figure bulk for this type (Figure::bulk): Commander VEX (~6.52 m giant mech boss, 3.15), Juggernaut (1.0), Pyromaniac (0.40), rest normal.
+inline float enemyBulk(EnemyType type) {
+    if (type == EnemyType::CommanderVex) return 3.15f;
+    if (type == EnemyType::Juggernaut) return 1.0f;
+    if (type == EnemyType::Pyro) return 0.40f;
     return 0.0f;
 }
 
-// Womit ein Gegner getötet wurde (M4b): Nur Kills mit einer Waffe (auch mit ihrer
-// Unterlauf-Waffe und ihrer Brandmunition) zählen für deren Waffenlevel.
-enum class KillQuelle : std::uint8_t { Waffe, Messer, Granate, Fass, Sonstiges, Killstreak };
+// What killed an enemy: only Weapon kills (including underbarrel and incendiary ammo) count for weapon XP.
+enum class KillSource : std::uint8_t { Weapon, Knife, Grenade, Barrel, Other, Killstreak };
 
-// Was in einem Takt für den Fortschritt zählt (M4b). Der Kern rechnet nur aus, was
-// passiert ist; gebucht wird es außerhalb (nur beim echten Spielen im Wellen-Modus).
-// Medaillen für besondere Kills (M5a, PLAN.md „Festlegungen für M5“). Ob ein Kill eine
-// Medaille bekommt, entscheidet der Spielkern; die Darstellung zeigt sie nur.
-enum class Medaille : std::uint8_t {
-    Kollateral,      // 0: ein Schuss, zwei oder mehr Kills
-    Weitschuss,      // 1: Kill aus mindestens 50 m
-    Wandkill,        // 2: Kill durch eine Wand
-    Kopfjaeger,      // 3: drei Kopfschuss-Kills hintereinander
-    Lautlos,         // 4: Messer-Kill von hinten, bevor der Gegner dich entdeckt hat
-    Feuerwerk,       // 5: zwei oder mehr Kills mit einem Fass
-    Volltreffer,     // 6: zwei oder mehr Kills mit einer Granate
-    MessersSchneide, // 7: „Auf Messers Schneide“: Kill mit weniger als 20 Gesundheit
-    InBewegung,      // 8: Kill im Rutschen oder im Sprung
-    Dosenoeffner,    // 9: Gepanzerter per Kopfschuss getötet
-    // --- Neue Medaillen (30.11.2026) ---
-    LetztePatrone,   // 10: Kill mit der allerletzten Kugel im Magazin
-    EinSchussWunder, // 11: Vollen Gegner mit einem einzigen Treffer erledigt
-    Blitzschuss,     // 12: Sniper-Kill kurz nach dem Anvisieren
-    Schnellzieher,   // 13: Kill kurz nach dem Waffenwechsel
-    Rauchgeist,      // 14: Kill durch Rauch hindurch
-    UnterlaufAss,    // 15: Kill mit Unterlauf-Schrotflinte oder -Granatwerfer
-    Entschaerft,     // 16: Bomber auf kurze Distanz vor dem Zünden erschossen
-    Kettenreaktion,  // 17: Bomber-Tod oder Fass-Kette reißt weitere Gegner mit
-    DurchsVisier,    // 18: Schildträger per Kopfschuss durchs Sichtfenster erledigt
-    Gegensniper,     // 19: Feindlichen Sniper ausgeschaltet, während sein Visier zielt
-    TankKnacker,     // 20: Rückentank des Pyromanen zur Explosion gebracht
-    Kurzschluss,     // 21: Schutz-Drohne des Technikers abgeschossen
-    Demontiert,      // 22: Zerstörbares Modul von Kommandant VEX abgesprengt
-    TodVonOben,      // 23: Kill aus erhöhter Position (> 3 m über dem Gegner)
-    Parkour,         // 24: Kill kurz nach dem Hochklettern (Mantle)
-    Geblendet,       // 25: Von Blendgranate oder Taschenlampe geblendeten Gegner getötet
-    Falle,           // 26: Kill mit Claymore oder C4
-    Feuerteufel,     // 27: 2+ Feuer-Kills in kurzer Zeit
-    Unantastbar,     // 28: Komplette Welle ohne eigenen Schaden überstanden
-    Nachtjaeger,     // 29: 5 Kills während eines Stromausfalls
-    RisikoSieger,    // 30: Angenommene Wellenrisiko-Welle überlebt
-    Schutzengel,     // 31: Mitspieler im Koop aufgehoben
-    LetzterAtemzug,  // 32: Im Last-Stand am Boden einen Gegner erledigt
+// Medals for special kills. Core decides when a medal is earned; client only displays it.
+enum class Medal : std::uint8_t {
+    Collateral,      // 0: one shot, two or more kills
+    Longshot,        // 1: kill from at least 50 m
+    Wallbang,        // 2: kill through a wall
+    Headhunter,      // 3: three headshot kills in a row
+    Silent,          // 4: knife kill from behind before enemy detects you
+    Fireworks,       // 5: two or more kills with one barrel
+    DirectHit,       // 6: two or more kills with one grenade
+    CloseCall,      // 7: kill with less than 20 health
+    OnTheMove,        // 8: kill while sliding or jumping
+    CanOpener,       // 9: Armored killed by headshot
+    LastRound,       // 10: kill with the very last bullet in the magazine
+    OneShot,   // 11: full-HP enemy killed in a single hit
+    Quickscope,      // 12: sniper kill shortly after aiming down sights
+    Quickdraw,       // 13: kill shortly after switching weapons
+    SmokeGhost,      // 14: kill through smoke
+    UnderbarrelAce,  // 15: kill with underbarrel shotgun or grenade launcher
+    Defused,         // 16: Bomber shot at close range before detonating
+    ChainReaction,   // 17: Bomber death or barrel chain kills additional enemies
+    ThroughTheVisor, // 18: Shield killed by headshot through viewport
+    CounterSniper,   // 19: enemy Sniper eliminated while aiming
+    TankBuster,      // 20: Pyromaniac back tank detonated
+    ShortCircuit,    // 21: Engineer shield drone shot down
+    Dismantled,      // 22: destructible module of Commander VEX blown off
+    DeathFromAbove,  // 23: kill from elevated position (> 3 m above enemy)
+    Parkour,         // 24: kill shortly after mantling
+    Blinded,         // 25: killed enemy blinded by flashbang or flashlight
+    Trap,            // 26: kill with Claymore or C4
+    Pyromaniac,      // 27: 2+ fire kills in short time
+    Untouchable,     // 28: entire wave survived without taking damage
+    NightHunter,     // 29: 5 kills during a blackout
+    RiskTaker,       // 30: accepted wave-risk wave survived
+    GuardianAngel,   // 31: revived a teammate in co-op
+    LastBreath,      // 32: killed an enemy while downed in last stand
 };
-inline constexpr int MEDAILLEN_ANZAHL = 33;
-enum class MedaillenStufe : std::uint8_t { Bronze = 0, Silber = 1, Gold = 2 };
-// Name für die Anzeige („Auf Messers Schneide“) und Kennung für Dateien („messers_schneide“).
-const char* medaillenName(Medaille m);
-const char* medaillenKennung(Medaille m);
-MedaillenStufe medaillenStufe(Medaille m);
-// Name einer Serie: 2 = „Doppel-Kill“, 3 = „Dreifach-Kill“, 4 = „Vierfach-Kill“, 5 = „Rampage“, ab 6 „Unaufhaltsam“.
-const char* serienName(int kills);
+inline constexpr int MEDAL_COUNT = 33;
+enum class MedalTier : std::uint8_t { Bronze = 0, Silver = 1, Gold = 2 };
+// Display name and file identifier.
+const char* medalName(Medal m);
+const char* medalId(Medal m);
+MedalTier medalTier(Medal m);
+// Streak name: 2 = Double Kill, 3 = Triple Kill, 4 = Quad Kill, 5 = Rampage, 6+ = Unstoppable.
+const char* streakName(int kills);
 
-struct FortschrittsEreignis {
-    // BossSieg und Wiederbelebung (Spieler-Profil, 30.11.2026) hängen hinten an: Die Zahlen der älteren Arten
-    // bleiben gleich, ältere Empfänger überspringen die neuen einfach.
-    //   BossSieg:       ein Boss ist besiegt (gegner = Boss-Typ); im Koop für alle (spieler = -1), ohne XP.
-    //   Wiederbelebung: dieser Spieler hat einen Mitspieler aufgehoben (nicht nach Friendly Fire), ohne XP.
-    enum class Art : std::uint8_t { Kill, Welle, Zwischenziel, Serie, Medaille, TeamBonus, BossSieg, Wiederbelebung };
-    Art art = Art::Kill;
-    GegnerTyp gegner = GegnerTyp::Soldat;
-    KillQuelle quelle = KillQuelle::Sonstiges;
-    int waffe = -1;    // WaffenKlasse als Zahl (nur bei quelle == Waffe)
-    bool kopf = false; // Kill mit Kopfschuss
-    int xp = 0;        // XP des Kills (mit Kopfschuss-Bonus) oder Bonus-XP (Zwischenziel, Serie, Medaille)
-    int welle = 0;     // bei Art::Welle: diese Welle hat begonnen
-    int serie = 0;     // bei Art::Serie: so viele Kills in Folge (M5a)
-    Medaille medaille = Medaille::Kollateral; // bei Art::Medaille (M5a)
-    std::int8_t spieler = 0; // Koop: welcher Spieler-Platz (-1 = alle)
-    bool hardcore = false;   // v9: im Hardcore-Modus erzielt (für Trophäen)
+struct ProgressEvent {
+    enum class Kind : std::uint8_t { Kill, Wave, Checkpoint, Streak, Medal, TeamBonus, BossWin, Revive };
+    Kind kind = Kind::Kill;
+    EnemyType enemy = EnemyType::Soldier;
+    KillSource source = KillSource::Other;
+    int weapon = -1;     // WeaponClass as int (only when source == Weapon)
+    bool headshot = false;   // headshot kill
+    int xp = 0;          // kill XP (with headshot bonus) or bonus XP
+    int wave = 0;        // for Kind::Wave: this wave has started
+    int streak = 0;      // for Kind::Streak: consecutive kills
+    Medal medal = Medal::Collateral;
+    std::int8_t player = 0; // co-op: player slot (-1 = all)
+    bool hardcore = false;  // achieved in hardcore mode (for trophies)
 };
 
-struct SoldatZustand {
-    Figur figur;
-    bool lebt = true;
-    bool leiche = false;      // liegt als umgefallener Körper da
-    LeichenTeile teile{};     // Lage der Einzelteile, wenn leiche == true
-    float leichenAlter = 0.0f; // Sekunden seit dem Tod (M5a: zum Ausblenden)
-    // Letzter Treffer (M5a), nur fürs Aussehen: Die Darstellung lässt die Figur darauf reagieren (Schulter
-    // dreht weg, Bein knickt ein, Kopf ruckt, Taumeln). Die Trefferzonen bewegen sich dabei nicht mit.
-    std::int8_t reaktionTeil = -1;  // getroffenes Teil (TeilArt als Zahl), -1 = noch nie getroffen
-    Vec3 reaktionRichtung;           // Flugrichtung der Kugel bzw. Stoßrichtung (Länge 1)
-    float reaktionStaerke = 0.0f;    // Wucht 0..1 (Gewehr etwa 0,45; Schrot und Explosion: taumeln)
-    float reaktionAlter = 100.0f;    // Sekunden seit dem Treffer
-    float trefferBlitz = 0.0f; // 1 direkt nach einem Treffer, fällt schnell auf 0
-    float gesundheit = 100.0f;
-    bool puppe = false;        // Übungspuppe im Schießstand
-    bool gepanzert = false;
-    float brennt = 0.0f;       // Rest der Brandzeit in Sekunden (Brandmunition)
-    // --- M3 ---
-    GegnerTyp typ = GegnerTyp::Soldat;
-    bool helm = false;         // trägt einen Helm, der Kopftreffer abfängt (Gepanzerter, Juggernaut)
-    bool schildFenster = false; // Schildträger: ballistisches Glas-Sichtfenster im Schild noch intakt
-    float schildOffen = 0.0f;  // Schildträger: 0 = Deckung zu, 1 = durch Blendgranate/Explosion zur Seite geöffnet
-    float geblendet = 0.0f;    // > 0: geblendet (Blendgranate oder Lampe)
-    float wurfAnteil = 0.0f;   // M5b: Ausholen/Nachschwingen beim Granatwurf (1 -> 0, nur fürs Aussehen)
-    // M5e: Tempo über Grund in m/s, leicht geglättet (nur fürs Aussehen: Die Beine treten in die Richtung, in die
-    // der Gegner wirklich läuft, auch seitwärts und rückwärts). Steht nicht im Netz-Paket und nicht in der
-    // Prüfsumme; im Koop rechnet der Client es aus zwei Snapshots aus.
-    Vec3 lauf;
-    // --- Boss-Offensive Phase 1 (Pyromane, Phantom, Techniker) ---
-    float maxGesundheit = 100.0f; // maximale HP dieses Gegners (z. B. für Boss-Feedback)
-    bool taumelt = false;         // true solange Taumeln/Stagger aktiv (Tank-/Drohnen-Explosion, Schildträger)
-    bool tankIntakt = false;      // Pyromane: Rückentank noch intakt (false = abgesprengt, Flammenwerfer aus)
-    bool flammeAktiv = false;     // Pyromane: Flammenwerfer sprüht gerade aktiv Feuerstrahl
-    float teleportEffekt = 0.0f;  // Phantom: 1 direkt nach Teleport, fällt auf 0 (Schatten-/Blitz-Nachbild)
-    Vec3 teleportVon{};           // Phantom: Absprungort des letzten Teleports (für VFX-Spur)
-    float katanaAnteil = 0.0f;    // Phantom: 0 = Shurikens bereit & Katana am Rücken, >0 = Katana gezogen/Hieb (0..1)
-    bool drohneAktiv = false;     // Techniker: schwebende Schutz-Drohne über der Schulter aktiv
-    float drohneHpAnteil = 0.0f;  // Techniker: 0..1 restliche HP der Schutz-Drohne
-    bool schildFeldAktiv = false; // Techniker: Schutz-/Regenerationsfeld aktiv (solange Drohne lebt)
+struct SoldierState {
+    Figure figure;
+    bool alive = true;
+    bool corpse = false;     // lying as a fallen ragdoll
+    RagdollParts parts{};     // part transforms when corpse == true
+    float corpseAge = 0.0f;  // seconds since death (for fade-out)
+    // Last hit (visual reaction only; hitboxes do not move with it).
+    std::int8_t reactPart = -1; // hit part (PartType as int), -1 = never hit
+    Vec3 reactDir;              // bullet flight direction / impulse direction (unit length)
+    float reactStrength = 0.0f; // impact 0..1
+    float reactAge = 100.0f;    // seconds since hit
+    float hitFlash = 0.0f;      // 1 right after hit, decays quickly to 0
+    float health = 100.0f;
+    bool dummy = false;         // shooting range target dummy
+    bool armored = false;
+    float burning = 0.0f;       // remaining burn time in seconds (incendiary ammo)
+    // --- Enemy behavior ---
+    EnemyType type = EnemyType::Soldier;
+    bool helmet = false;        // wears a helmet that absorbs headshots (Armored, Juggernaut)
+    bool shieldWindow = false;  // Shield: ballistic glass viewport still intact
+    float shieldOpen = 0.0f;    // Shield: 0 = cover closed, 1 = opened aside by flashbang/explosion
+    float blinded = 0.0f;       // > 0: blinded (flashbang or flashlight)
+    float throwRatio = 0.0f; // grenade throw windup/follow-through (1 -> 0, visual only)
+    // Ground velocity in m/s, slightly smoothed (visual only; not in net packet or checksum).
+    Vec3 move;
+    // --- Boss Phase 1 (Pyromaniac, Phantom, Engineer) ---
+    float maxHealth = 100.0f;
+    bool staggered = false;       // true while stagger active (tank/drone explosion, Shield)
+    bool tankIntact = false;      // Pyromaniac: back tank intact (false = blown up, flamethrower off)
+    bool flameActive = false;     // Pyromaniac: flamethrower actively spraying
+    float teleportEffect = 0.0f;  // Phantom: 1 right after teleport, decays to 0
+    Vec3 teleportFrom{};          // Phantom: origin of last teleport (for VFX trail)
+    float katanaFraction = 0.0f;  // Phantom: 0 = shurikens ready & katana on back, >0 = katana drawn/slash (0..1)
+    bool droneActive = false;     // Engineer: hovering shield drone active above shoulder
+    float droneHpFraction = 0.0f; // Engineer: 0..1 remaining HP of shield drone
+    bool shieldFieldActive = false; // Engineer: shield/regeneration field active (while drone alive)
 };
 
-// Körper bleiben liegen (M5a, PLAN.md „Festlegungen für M5“, Mengen): 30 s nach dem Tod, in der
-// letzten Sekunde und halb blenden sie weich aus. Der Platz des Gegners wird davon unabhängig frei wie
-// bisher (Wellen-Modus nach 12 s, Testmap beim Neuerscheinen), damit sich am Spielablauf nichts ändert;
-// der Körper wandert dann in die Liste `koerper`. Liegen dort mehr als LEICHEN_MAX, blenden die
-// ältesten früher aus.
-inline constexpr float LEICHE_LIEGT = 30.0f;
-inline constexpr float LEICHE_AUSBLENDEN = 1.5f;
-inline constexpr int LEICHEN_MAX = 32;
-// Wie weit ein Körper dieses Alters schon ausgeblendet ist: 0 = ganz da, 1 = weg.
-inline float leichenAusblendung(float alter) {
-    return std::min(std::max((alter - (LEICHE_LIEGT - LEICHE_AUSBLENDEN)) / LEICHE_AUSBLENDEN, 0.0f), 1.0f);
+// Corpses remain for 30 s after death, fading out smoothly over the last 1.5 s.
+inline constexpr float CORPSE_DURATION = 30.0f;
+inline constexpr float CORPSE_FADE = 1.5f;
+inline constexpr int CORPSES_MAX = 32;
+inline float corpseFade(float age) {
+    return std::min(std::max((age - (CORPSE_DURATION - CORPSE_FADE)) / CORPSE_FADE, 0.0f), 1.0f);
 }
 
-// Ein liegender Körper, dessen Gegner-Platz schon wieder frei ist (M5a). Der Spielablauf kennt ihn nicht:
-// Kugeln, Sicht und Laufen gehen durch Körper hindurch (wie bisher).
-struct LiegenderKoerper {
-    int nummer = 0;            // Nummer des Körpers in der Physik (bleibt gleich, solange er liegt)
-    LeichenTeile teile{};
-    float alter = 0.0f;        // Sekunden seit dem Tod
-    GegnerTyp typ = GegnerTyp::Soldat;
-    bool gepanzert = false;
-    bool helm = false;         // Gepanzerter: Helm noch auf
+// A fallen corpse whose enemy slot has been freed. Gameplay ignores it (bullets, LOS, and movement pass through).
+struct Corpse {
+    int id = 0; // physics ragdoll handle
+    RagdollParts parts{};
+    float age = 0.0f; // seconds since death
+    EnemyType type = EnemyType::Soldier;
+    bool armored = false;
+    bool helmet = false; // Armored: helmet still on
 };
 
-inline constexpr int GRANATE_WERFER = 0, GRANATE_SPLITTER = 1, GRANATE_BLEND = 2, GRANATE_RAUCH = 3, GRANATE_BOLZEN = 4,
-                     GRANATE_MOLOTOV = 5, GRANATE_C4 = 6, GRANATE_CLAYMORE = 7, GRANATE_STIM = 8, GRANATE_RAKETE = 9,
-                     GRANATE_EMP = 10, GRANATE_SHURIKEN = 11;
+inline constexpr int GRENADE_LAUNCHER = 0, GRENADE_FRAG = 1, GRENADE_FLASH = 2, GRENADE_SMOKE = 3, GRENADE_BOLT = 4,
+                     GRENADE_MOLOTOV = 5, GRENADE_C4 = 6, GRENADE_CLAYMORE = 7, GRENADE_STIM = 8, GRENADE_ROCKET = 9,
+                     GRENADE_EMP = 10, GRENADE_SHURIKEN = 11;
 
-// Granate im Flug: aus dem Unterlauf- oder eigenständigen Granatwerfer (explodiert beim Aufprall),
-// ein Armbrust-Bolzen (GRANATE_BOLZEN: direkter Treffer + optionale Bolzen-Wirkung)
-// oder eine Handgranate (prallt ab, explodiert nach dem Zünder).
-struct Granate {
-    Vec3 ort, tempo;
-    float alter = 0.0f;
-    int art = GRANATE_WERFER;
-    float zuender = 0.0f;   // Rest bis zur Explosion (Handgranaten & Sprengbolzen)
-    bool vomGegner = false;
-    bool liegt = false;     // rollt nicht mehr (oder Sprengbolzen klebt bis zur Zündung)
-    float drehung = 0.0f;   // nur fürs Aussehen
-    int waffe = -1;         // M4b: Granatwerfer/Armbrust dieser Waffe (WaffenKlasse als Zahl)
-    std::int8_t besitzer = 0; // Koop: welcher Spieler-Platz (0..3) sie geworfen hat (-1 = Gegner)
-    // Eigenständige Projektilwaffen (M32 GL, Taktische Armbrust): 0 = Standardwerte aus werte_->granatwerfer.
-    float schaden = 0.0f;
+// Projectile/grenade in flight: from underbarrel/standalone grenade launcher (explodes on impact),
+// crossbow bolt (GRENADE_BOLT), or hand grenade (bounces, explodes after fuse).
+struct Grenade {
+    Vec3 pos, vel;
+    float age = 0.0f;
+    int kind = GRENADE_LAUNCHER;
+    float fuse = 0.0f;       // remaining time until explosion
+    bool fromEnemy = false;
+    bool resting = false;    // stopped rolling (or explosive bolt stuck until detonation)
+    float spin = 0.0f;       // visual only
+    int weapon = -1;         // WeaponKind as int
+    std::int8_t owner = 0;   // co-op: player slot (0..9), -1 = enemy
+    // Standalone projectile weapons (M32 GL, Tactical Crossbow): 0 = default values from values_->grenadeLauncher.
+    float damage = 0.0f;
     float radius = 0.0f;
-    float schwerkraft = 0.0f;
-    float eigenschadenFaktor = 0.6f;
-    float brandSchaden = 0.0f;
-    float brandDauer = 0.0f;
-    float schadenGepanzertFaktor = 1.0f;
-    float schadenUngepanzertFaktor = 1.0f;
-    bool direktTreffer = false; // traf direkt auf einen Gegner (für Tarnmuster-Herausforderungen)
-    bool unterlauf = false;     // aus Unterlauf-Granatwerfer abgefeuert (für Medaille „Unterlauf-Ass“)
-    // Taktische Armbrust (waffen-dev): Bolzen-Direkttreffer & Haft-Sprengspitze
-    std::uint8_t bolzenWirkung = 0; // ProjektilWirkung als Zahl
-    float kopfFaktor = 1.0f;
-    float koerperFaktor = 1.0f;
-    float gliederFaktor = 1.0f;
-    bool helmDurchschlag = false;
-    int klebtAnSoldat = -1;
-    Vec3 klebtVersatz{};
+    float gravity = 0.0f;
+    float selfDamageFactor = 0.6f;
+    float burnDamage = 0.0f;
+    float burnDuration = 0.0f;
+    float armoredDamageFactor = 1.0f;
+    float unarmoredDamageFactor = 1.0f;
+    bool directHit = false;   // hit an enemy directly (for camo challenges)
+    bool underbarrel = false; // fired from underbarrel launcher (for Underbarrel Ace medal)
+    std::uint8_t boltEffect = 0; // ProjectileEffect as uint8
+    float headFactor = 1.0f;
+    float bodyFactor = 1.0f;
+    float limbFactor = 1.0f;
+    bool helmetPenetration = false;
+    int stuckToSoldier = -1;
+    Vec3 stuckOffset{};
 };
 
-// Rauchwolke einer Rauchgranate (M3).
-struct Rauchwolke {
-    Vec3 ort;
-    float alter = 0.0f, dauer = 0.0f, radius = 0.0f;
-    // Wie groß die Wolke gerade ist (0 bis radius).
-    float aktuellerRadius(float aufbau) const {
-        const float wachsen = aufbau > 0.0f ? std::min(alter / aufbau, 1.0f) : 1.0f;
-        const float vergehen = std::min(std::max((dauer - alter) / 2.0f, 0.0f), 1.0f);
-        return radius * wachsen * (0.6f + 0.4f * vergehen);
+// Smoke cloud from a smoke grenade.
+struct SmokeCloud {
+    Vec3 pos;
+    float age = 0.0f, duration = 0.0f, radius = 0.0f;
+    float currentRadius(float buildup) const {
+        const float grow = buildup > 0.0f ? std::min(age / buildup, 1.0f) : 1.0f;
+        const float fade = std::min(std::max((duration - age) / 2.0f, 0.0f), 1.0f);
+        return radius * grow * (0.6f + 0.4f * fade);
     }
-    // Die Kugel, durch die niemand hindurchsieht: Gegner nicht (Spielkern, rauchDazwischen) und, seit M5a
-    // Schritt 5, auch du nicht (die Darstellung zeichnet sie undurchsichtig). Beide benutzen diese Werte.
-    float sichtRadius(float aufbau) const { return aktuellerRadius(aufbau) * 0.85f; }
-    Vec3 sichtMitte(float aufbau) const { return ort + Vec3{0.0f, 0.4f * sichtRadius(aufbau), 0.0f}; }
+    // Opaque sphere blocking both enemy LOS (core) and player view (client).
+    float sightRadius(float buildup) const { return currentRadius(buildup) * 0.85f; }
+    Vec3 sightCenter(float buildup) const { return pos + Vec3{0.0f, 0.4f * sightRadius(buildup), 0.0f}; }
 };
 
-// Rotes Fass (M3): explodiert nach ein paar Treffern oder durch eine Explosion.
-struct Fass {
-    Vec3 ort;                 // Mitte der Unterseite
-    float gesundheit = 0.0f;
-    bool steht = true;
-    float zuendung = -1.0f;   // >= 0: so viele Sekunden bis zur Explosion
-    std::int8_t besitzer = -1; // Koop: Spieler-Platz (0..3), der das Fass gezündet hat (-1 = keiner)
-    bool kettenGezuendet = false; // durch andere Explosion gezündet (für Medaille „Kettenreaktion“)
+// Red barrel: explodes after a few hits or from another explosion.
+struct Barrel {
+    Vec3 pos;              // center of bottom face
+    float health = 0.0f;
+    bool standing = true;
+    float fuse = -1.0f;    // >= 0: seconds until explosion
+    std::int8_t owner = -1; // co-op: player slot who ignited it (-1 = none)
+    bool chainIgnited = false; // ignited by another explosion (for Chain Reaction medal)
 };
-inline constexpr float FASS_RADIUS = 0.3f, FASS_HOEHE = 0.9f;
+inline constexpr float BARREL_RADIUS = 0.3f, BARREL_HEIGHT = 0.9f;
 
-// Was ein Gegner fallen lässt (M3 + Mega-Update v9: seltene Drops & Leih-Waffen).
-inline constexpr int BEUTE_PLATTE = 0, BEUTE_MAGAZIN = 1, BEUTE_BUFF_SCHADEN = 2, BEUTE_BUFF_TEMPO = 3,
-                     BEUTE_BUFF_PANZER = 4, BEUTE_LEIHWAFFE = 5;
-enum class BeuteSeltenheit : std::uint8_t { Normal = 0, Selten = 1, Episch = 2, Legendaer = 3 };
-struct Beute {
-    int art = BEUTE_PLATTE;
-    Vec3 ort;
-    float alter = 0.0f;
-    BeuteSeltenheit seltenheit = BeuteSeltenheit::Normal;
-    int waffe = -1;            // bei BEUTE_LEIHWAFFE: WaffenKlasse als Zahl
-    std::uint32_t saat = 0;    // deterministische Saat für die Attachments der Leih-Waffe
+// Enemy loot drops.
+inline constexpr int LOOT_PLATE = 0, LOOT_MAG = 1, LOOT_BUFF_DAMAGE = 2, LOOT_BUFF_SPEED = 3,
+                     LOOT_BUFF_ARMOR = 4, LOOT_RENTAL_WEAPON = 5;
+enum class LootRarity : std::uint8_t { Normal = 0, Rare = 1, Epic = 2, Legendary = 3 };
+struct LootDrop {
+    int kind = LOOT_PLATE;
+    Vec3 pos;
+    float age = 0.0f;
+    LootRarity rarity = LootRarity::Normal;
+    int weapon = -1;         // for LOOT_RENTAL_WEAPON: WeaponKind as int
+    std::uint32_t seed = 0;  // deterministic seed for loan weapon attachments
 };
 
-// Brennendes Molotov-Feuerfeld (v9).
-struct Feuerfeld {
-    Vec3 ort;
+// Burning Molotov fire zone.
+struct FireField {
+    Vec3 pos;
     float radius = 3.6f;
-    float alter = 0.0f;
-    float dauer = 7.0f;
-    float schadenProSek = 48.0f;
-    std::int8_t besitzer = 0;
+    float age = 0.0f;
+    float duration = 7.0f;
+    float damagePerSec = 48.0f;
+    std::int8_t owner = 0;
 };
 
-// Platzierbare Welt-Objekte (v9): C4, Claymore, Munitionskiste, Plattenkiste, Nachschub-Kiste.
-enum class WeltObjektArt : std::uint8_t { C4 = 0, Claymore = 1, Munitionskiste = 2, Plattenkiste = 3, NachschubKiste = 4 };
-struct WeltObjekt {
-    WeltObjektArt art = WeltObjektArt::Munitionskiste;
-    std::int8_t besitzer = 0; // Spieler-Platz (0..9), -1 = Welt (Nachschub)
-    Vec3 ort;
-    float gier = 0.0f;
-    float alter = 0.0f;
-    float dauer = 60.0f;
-    int ladungen = 4;
-    std::uint16_t benutztMaske = 0; // Bit p = Spieler p hat Kiste benutzt
-    float armRest = 0.0f;          // Claymore: Scharf-Wartezeit
-    float ausloeseRest = -1.0f;    // Claymore: >= 0 = ausgelöst, explodiert gleich
+// Placeable world objects: C4, Claymore, Ammo Crate, Plate Crate, Supply Crate.
+enum class WorldObjectKind : std::uint8_t { C4 = 0, Claymore = 1, AmmoCrate = 2, PlateCrate = 3, SupplyCrate = 4 };
+struct WorldObject {
+    WorldObjectKind kind = WorldObjectKind::AmmoCrate;
+    std::int8_t owner = 0; // player slot (0..9), -1 = world (Supply)
+    Vec3 pos;
+    float yaw = 0.0f;
+    float age = 0.0f;
+    float duration = 60.0f;
+    int charges = 4;
+    std::uint16_t usedMask = 0; // bit p = player p has used crate
+    float armRem = 0.0f;        // Claymore: arming delay
+    float triggerRem = -1.0f;   // Claymore: >= 0 = triggered, about to detonate
 };
 
-// Kontextsensitiver Ping (v9, Solo & Koop).
-enum class PingArt : std::uint8_t { Ort = 0, Gegner = 1, Fass = 2, Kiste = 3, Beute = 4 };
-struct WeltPing {
-    PingArt art = PingArt::Ort;
-    std::int8_t spieler = 0;
-    Vec3 ort;
-    int zielIndex = -1; // Gegner- oder Fass-Index (sonst -1)
-    float alter = 0.0f;
-    float dauer = 8.0f;
+// Context-sensitive ping (Solo & Co-op).
+enum class PingKind : std::uint8_t { Location = 0, Enemy = 1, Barrel = 2, Crate = 3, LootDrop = 4 };
+struct WorldPing {
+    PingKind kind = PingKind::Location;
+    std::int8_t player = 0;
+    Vec3 pos;
+    int targetIndex = -1; // enemy or barrel index (else -1)
+    float age = 0.0f;
+    float duration = 8.0f;
 };
 
-// Angeforderter Mörser-Einschlagpunkt (v9).
-struct MoerserZiel {
-    Vec3 ort;
-    float rest = 1.0f;
-    float dauer = 1.0f;
+// Requested mortar impact point.
+struct MortarTarget {
+    Vec3 pos;
+    float remaining = 1.0f;
+    float duration = 1.0f;
     float radius = 6.5f;
-    std::int8_t besitzer = 0;
+    std::int8_t owner = 0;
 };
 
-// Zerstörbares Selbstschuss-Geschütz (Sentry Gun) des Technikers (Phase 1 Boss).
-struct SentryZustand {
-    std::uint16_t id = 0;         // stabile ID für Interpolation & Zielzuordnung
-    int besitzerTechniker = -1;   // Index des Technikers in z_.soldaten (-1 = keiner)
-    Vec3 ort;                     // Fußpunkt auf dem Boden
-    float gier = 0.0f;            // aktuelle Ausrichtung des Geschützkopfes (Bogenmaß, 0 = +Z)
-    float neigung = 0.0f;         // aktuelle Höhenneigung des Kopfes (Bogenmaß)
-    float gesundheit = 130.0f;
-    float gesundheitMax = 130.0f;
-    float trefferBlitz = 0.0f;    // 1 nach Treffer, fällt auf 0
-    float muendungsfeuer = 0.0f;  // 1 beim Schuss, fällt auf 0
-    bool laserAn = false;         // roter Ziel-Laser aktiv?
-    Vec3 laserEnde{};             // Auftreffpunkt des roten Ziel-Lasers
-    int zielSpieler = -1;         // aktuell anvisierter Spieler-Platz (0..3, -1 = keiner)
-    int prioSpielerId = -1;       // Aggro-Twist nach Drohnen-Abschuss: Prioritätsziel (0..3, -1 = keiner)
-    bool prioAktiv = false;       // true solange Aggro-Twist aktiv (intensiver/pulsierender roter Laser)
-    float aufbauAnteil = 1.0f;    // 0..1 beim Aufklappen (1 = einsatzbereit)
+// Destructible Sentry Gun of the Engineer (Phase 1 Boss).
+struct SentryState {
+    std::uint16_t id = 0;        // stable ID for interpolation & targeting
+    int ownerEngineer = -1;      // index of Engineer in s_.soldiers (-1 = none)
+    Vec3 pos;                    // base on ground
+    float yaw = 0.0f;            // current turret head yaw (radians, 0 = +Z)
+    float pitch = 0.0f;          // current turret head pitch (radians)
+    float health = 130.0f;
+    float healthMax = 130.0f;
+    float hitFlash = 0.0f;       // 1 after hit, decays to 0
+    float muzzleFlash = 0.0f;    // 1 on shot, decays to 0
+    bool laserOn = false;        // red target laser active
+    Vec3 laserEnd{};             // hit point of red target laser
+    int targetPlayer = -1;       // currently targeted player slot (0..9, -1 = none)
+    int prioPlayerId = -1;       // aggro twist after drone kill: priority target (-1 = none)
+    bool prioActive = false;     // true while aggro twist active (intense pulsing red laser)
+    float deployFraction = 1.0f; // 0..1 unfolding (1 = operational)
 };
 inline constexpr float SENTRY_RADIUS = 0.42f;
-inline constexpr float SENTRY_HOEHE = 1.05f;
-inline constexpr float SENTRY_MUENDUNG_HOEHE = 0.82f;
+inline constexpr float SENTRY_HEIGHT = 1.05f;
+inline constexpr float SENTRY_MUZZLE_HEIGHT = 0.82f;
 
-// Helm eines Gepanzerten, der weggeschossen wurde (M3).
-struct FliegenderHelm {
-    Vec3 ort, tempo;
-    float drehung = 0.0f, drehTempo = 0.0f, alter = 0.0f;
+// Helmet of an Armored enemy that was shot off.
+struct FlyingHelmet {
+    Vec3 pos, vel;
+    float rot = 0.0f, rotSpeed = 0.0f, age = 0.0f;
 };
 
-// Wellen-Modus (M3).
-enum class WellenPhase : std::uint8_t { Aus, Vorbereitung, Kampf, Pause, Ende };
-// Optionaler Risiko-Modifikator für die nächste Welle („Doppelt oder Nichts“).
-enum class WellenRisiko : std::uint8_t { Keins = 0, MehrSpezialisten = 1, Aggressiv = 2, OhneRegeneration = 3 };
-inline constexpr int WELLEN_RISIKO_ANZAHL = 3;
+// Wave mode.
+enum class WavePhase : std::uint8_t { Off, Prep, Combat, Break, End };
+// Optional risk modifier for the next wave ("Double or Nothing").
+enum class WaveRisk : std::uint8_t { None = 0, MoreSpecialists = 1, Aggressive = 2, NoRegen = 3 };
+inline constexpr int WAVE_RISK_COUNT = 3;
 
-// Spezial-Wellen (v9): angekündigt in der Pause, aktiv während der Welle.
-enum class SpezialWelle : std::uint8_t { Keine = 0, Stromausfall = 1, Ueberfall = 2, JuggernautEinsatz = 3 };
+// Special waves: announced during break, active during the wave.
+enum class SpecialWave : std::uint8_t { None = 0, Blackout = 1, Ambush = 2, JuggernautDeploy = 3 };
 
-// Mid-Wave Mini-Auftrag (v9): Hochwert-Ziel (HVT) oder Nachschub-Kiste.
-enum class MiniAuftragArt : std::uint8_t { Keiner = 0, Hvt = 1, Nachschub = 2 };
+// Mid-wave mini-objective: High-Value Target (HVT) or Supply Crate.
+enum class MiniContractKind : std::uint8_t { None = 0, Hvt = 1, Supply = 2 };
 
-struct WellenZustand {
-    WellenPhase phase = WellenPhase::Aus;
-    int welle = 0;            // laufende Welle (0 in der Vorbereitung)
-    float rest = 0.0f;        // Sekunden bis zur nächsten Welle (Vorbereitung, Pause)
-    int gesamt = 0;           // Gegner dieser Welle insgesamt
-    int uebrig = 0;           // noch nicht besiegt (auch die, die noch nicht erschienen sind)
-    float zeit = 0.0f;        // Dauer der Runde
-    float seitWellenStart = 99.0f; // für die Ansage zu Beginn einer Welle
-    float seitZwischenziel = 99.0f;
-    int zwischenzielXp = 0;
-    int schuesse = 0, treffer = 0; // für die Treffsicherheit in der Auswertung
-    // M5d, Schritt 16.2 (Kompass mit Tor-Ansage). Tore: 0 = Nord, 1 = Ost, 2 = Süd, 3 = West.
-    // Nur zum Anzeigen; nichts davon steht in der Prüfsumme des Spielkerns.
-    int tor = -1;            // das Tor, an dem in dieser Welle zuletzt ZUM ERSTEN MAL Gegner erschienen sind (-1 = noch keins)
-    float seitTor = 99.0f;   // vor so vielen Sekunden (für die Ansage „Gegner am Nordtor“: jedes Tor einmal pro Welle)
-    std::array<float, 4> torSeit{99.0f, 99.0f, 99.0f, 99.0f}; // je Tor: Sekunden seit dem letzten Gegner dort (Marken im Kompass)
-    std::uint8_t torMaske = 0; // Tore, die in dieser Welle schon angesagt wurden (ein Bit je Tor)
-    // --- koop-wellen-dev: Wellenrisiko („Doppelt oder Nichts“) ---
-    WellenRisiko risikoAngebot = WellenRisiko::Keins; // in der Pause angebotenes Risiko
-    WellenRisiko risikoAktiv = WellenRisiko::Keins;   // während der laufenden Kampfwelle aktives Risiko
-    bool risikoAngenommen = false;                    // wurde das Angebot in der Pause angenommen?
-    std::uint16_t risikoStimmenMaske = 0;             // Bit p = Spieler p hat zugestimmt
-    std::uint8_t risikoBenoetigt = 1;                 // benötigte Stimmen (Solo = 1, Koop = Mehrheit > 50 %)
-    // --- Mega-Update (v9): Hardcore, Spezial-Wellen, Mini-Aufträge, UAV ---
+struct WaveState {
+    WavePhase phase = WavePhase::Off;
+    int wave = 0;               // current wave (0 in Prep)
+    float remaining = 0.0f;     // seconds until next wave (Prep, Break)
+    int total = 0;              // total enemies in this wave
+    int left = 0;               // not yet defeated (including not yet spawned)
+    float time = 0.0f;          // round duration
+    float sinceWaveStart = 99.0f; // for wave-start announcement
+    float sinceCheckpoint = 99.0f;
+    int checkpointXp = 0;
+    int shots = 0, hits = 0;    // for accuracy in summary
+    // Compass gate announcements. Gates: 0 = North, 1 = East, 2 = South, 3 = West.
+    // Display only; not included in core checksum.
+    int gate = -1;              // gate where enemies most recently spawned for the first time this wave (-1 = none)
+    float sinceGate = 99.0f;    // seconds since that announcement
+    std::array<float, 4> gateSince{99.0f, 99.0f, 99.0f, 99.0f}; // per gate: seconds since last enemy there
+    std::uint8_t gateMask = 0;  // gates already announced this wave (1 bit per gate)
+    // --- Wave risk ("Double or Nothing") ---
+    WaveRisk riskOffer = WaveRisk::None;
+    WaveRisk riskActive = WaveRisk::None;
+    bool riskAccepted = false;
+    std::uint16_t riskVotesMask = 0; // bit p = player p voted yes
+    std::uint8_t riskRequired = 1;   // required votes (Solo = 1, Co-op = majority > 50%)
+    // --- Hardcore, Special Waves, Mini-Objectives, UAV ---
     bool hardcore = false;
-    SpezialWelle spezialVorschau = SpezialWelle::Keine;
-    SpezialWelle spezialAktiv = SpezialWelle::Keine;
-    MiniAuftragArt auftragArt = MiniAuftragArt::Keiner;
-    bool auftragAktiv = false;
-    bool auftragErledigt = false;
-    int auftragZielIndex = -1; // HVT: Index in z_.soldaten (sonst -1)
-    Vec3 auftragOrt;           // HVT-Position oder Nachschub-Kiste
-    float auftragRest = 0.0f;
-    float auftragDauer = 0.0f;
-    float auftragFortschritt = 0.0f; // 0..1 beim Sichern der Nachschub-Kiste
-    float uavRest = 0.0f;            // > 0: Aufklärungsdrohne aktiv (alle Gegner sichtbar)
-    std::int8_t uavBesitzer = -1;    // Spieler-Platz des UAV-Auslösers (0..9, -1 = keiner/unbekannt)
-    float bossStromausfallRest = 0.0f; // > 0: Boss-Stromausfall-Hack aktiv (Sekunden)
-    bool pausiert = false;     // Sandkasten: automatischer Wellen-Ablauf angehalten (steht nicht in der Prüfsumme)
+    SpecialWave specialPreview = SpecialWave::None;
+    SpecialWave specialActive = SpecialWave::None;
+    MiniContractKind contractKind = MiniContractKind::None;
+    bool contractActive = false;
+    bool contractCompleted = false;
+    int contractTargetIndex = -1; // HVT: index in s_.soldiers (else -1)
+    Vec3 contractPos;             // HVT position or Supply Crate
+    float contractRemaining = 0.0f;
+    float contractDuration = 0.0f;
+    float contractProgress = 0.0f; // 0..1 securing Supply Crate
+    float uavRemaining = 0.0f;      // > 0: recon drone active (all enemies visible)
+    std::int8_t uavOwner = -1;      // player slot who triggered UAV (0..9, -1 = none)
+    float bossBlackoutRemaining = 0.0f; // > 0: boss blackout hack active (seconds)
+    bool paused = false;            // sandbox: automatic wave progression paused (not in checksum)
 };
-// Name des Tors für die Ansage: „Nordtor“, „Osttor“, „Südtor“, „Westtor“.
-const char* torName(int tor);
-// Himmelsrichtung eines Orts von der Mitte der Map aus (Norden ist -Z, Osten +X): 0 = Nord, 1 = Ost, 2 = Süd, 3 = West.
-inline int himmelsrichtung(Vec3 ort) {
-    if (std::abs(ort.z) >= std::abs(ort.x)) return ort.z < 0.0f ? 0 : 2;
-    return ort.x > 0.0f ? 1 : 3;
+// Gate name for announcement.
+const char* gateName(int gate);
+// Cardinal direction of a position from map center (North is -Z, East +X): 0 = North, 1 = East, 2 = South, 3 = West.
+inline int cardinalDirection(Vec3 pos) {
+    if (std::abs(pos.z) >= std::abs(pos.x)) return pos.z < 0.0f ? 0 : 2;
+    return pos.x > 0.0f ? 1 : 3;
 }
 
 struct Explosion {
-    Vec3 ort;
+    Vec3 pos;
     float radius = 0.0f;
-    float alter = 0.0f;
+    float age = 0.0f;
 };
 
-// Einschuss auf einer Zielscheibe oder Zielwand (Schießstand).
-struct Einschussmarke {
-    Vec3 ort, normale;
+// Bullet impact decal on a target or range wall.
+struct BulletHole {
+    Vec3 pos, normal;
 };
 
-// Eingeblendete Schadenszahl (nur im Schießstand).
-struct SchadenZahl {
-    Vec3 ort;
-    float schaden = 0.0f;
-    float alter = 0.0f;
-    bool kopf = false, kill = false, brand = false;
-    int ziel = -1; // Nummer des getroffenen Soldaten oder der Puppe
+// Floating damage number (shooting range only).
+struct DamageNumber {
+    Vec3 pos;
+    float damage = 0.0f;
+    float age = 0.0f;
+    bool head = false, kill = false, burn = false;
+    int target = -1; // index of hit soldier or dummy
 };
 
-inline constexpr std::size_t MAX_EINSCHUSSMARKEN = 400;
+inline constexpr std::size_t MAX_BULLET_HOLES = 400;
 
-// Sichtbare Flugbahn eines Schusses, nur für ein paar Bilder.
-struct Leuchtspur {
-    Vec3 von, nach;
-    float alter = 0.0f;
-    bool vomSpieler = true;
+// Visible bullet tracer for a few frames.
+struct Tracer {
+    Vec3 from, to;
+    float age = 0.0f;
+    bool fromPlayer = true;
 };
 
-enum class XpArt : std::uint8_t {
+enum class XpKind : std::uint8_t {
     Kill,
-    Kopfschuss,
-    Messer,
-    Zwischenziel,
-    Serie,
-    Medaille,
-    Vorlage,
-    Retter,
-    Sanitaeter,
-    WellenRisiko,
-    Auftrag,
+    Headshot,
+    Knife,
+    Milestone,
+    Streak,
+    Medal,
+    Assist,
+    Savior,
+    Medic,
+    WaveRisk,
+    Objective,
     Killstreak,
-    Beute,
+    LootDrop,
     HardcoreBonus,
     BossKill,
 };
 
-struct XpMeldung {
-    XpArt art = XpArt::Kill;
-    int punkte = 0;
-    float alter = 0.0f;
+struct XpPopup {
+    XpKind kind = XpKind::Kill;
+    int points = 0;
+    float age = 0.0f;
 };
 
-struct SchadenRichtung {
-    float gier = 0.0f; // Richtung zum Schützen (in der Welt)
-    float alter = 0.0f;
+struct DamageIndicator {
+    float yaw = 0.0f; // direction toward shooter (world space)
+    float age = 0.0f;
 };
 
-// Eine Zeile im Kill-Feed (M5a): womit wer getötet wurde. Im Koop steht auch der Spielername dabei.
-struct KillMeldung {
-    KillQuelle quelle = KillQuelle::Sonstiges;
-    int waffe = -1; // WaffenKlasse als Zahl (bei quelle == Waffe); KillstreakArt als Zahl (bei quelle == Killstreak, -1 = alt)
-    GegnerTyp gegner = GegnerTyp::Soldat;
-    bool puppe = false;
-    bool kopf = false, durchWand = false;
-    float alter = 0.0f;
-    std::string spielerName; // leer im Einzelspieler
-    std::string vorlageName; // Koop: Name des Spielers mit Vorlage (leer wenn keine)
+// One line in the kill feed: what killed whom.
+struct KillFeedEntry {
+    KillSource source = KillSource::Other;
+    int weapon = -1; // WeaponKind as int (when source == Weapon); KillstreakKind as int (when source == Killstreak, -1 = legacy)
+    EnemyType enemy = EnemyType::Soldier;
+    bool dummy = false;
+    bool headshot = false, wallbang = false;
+    float age = 0.0f;
+    std::string playerName; // empty in solo
+    std::string assistName; // co-op: assisting player name (empty if none)
 };
 
-// Eine Serie (Doppel-Kill ...) oder Medaille, die gerade eingeblendet wird (M5a).
-struct Auszeichnung {
-    bool serie = false; // true: Serie, false: Medaille
-    int kills = 0;      // bei einer Serie: so viele Kills in Folge
-    Medaille medaille = Medaille::Kollateral;
+// A streak (Double Kill ...) or medal currently displayed.
+struct AwardPopup {
+    bool streak = false; // true: streak, false: medal
+    int kills = 0;       // for streak: consecutive kills
+    Medal medal = Medal::Collateral;
     int xp = 0;
-    float alter = 0.0f;
+    float age = 0.0f;
 };
 
-// Zähler einer Runde je Waffe (M5d, Schritt 16): nur für Auswertung und Statistik, keine Regeln.
-struct WaffenZaehler {
-    int schuesse = 0, treffer = 0;
+// Per-weapon round counters (summary & stats only, no gameplay rules).
+struct WeaponCounter {
+    int shots = 0, hits = 0;
 };
-inline constexpr int WAFFEN_ZAEHLER = 17; // so viele Waffen gibt es (WAFFEN_ANZAHL in core/values.h)
-inline constexpr int ZUSTAND_WAFFEN_PLAETZE = 3; // MAX_WAFFEN_PLAETZE in core/values.h
+inline constexpr int WEAPON_COUNTER_COUNT = 17;      // WEAPON_COUNT in core/values.h
+inline constexpr int STATE_WEAPON_SLOTS = 3;  // MAX_WEAPON_SLOTS in core/values.h
 
-// Was auf dem Bildschirm eingeblendet wird.
-struct AnzeigeZustand {
-    float trefferMarke = 0.0f; // 1 direkt nach einem Treffer, fällt auf 0
-    bool trefferMarkeKill = false;
-    bool trefferMarkeKopf = false;
-    bool trefferMarkePanzer = false; // Treffer auf Panzerung oder Helm (M5a: blauer Hitmarker)
-    float schadenBlitz = 0.0f;
-    std::vector<XpMeldung> xp;
-    std::vector<SchadenRichtung> schaden;
-    std::vector<SchadenZahl> zahlen;
-    std::vector<SchadenRichtung> entdeckt; // gelbe Marke: von dort hat dich ein Gegner entdeckt (M3)
-    float blendung = 0.0f;  // weißes Bild nach einer Blendgranate (1 = ganz weiß)
-    float pfeifen = 0.0f;   // Pfeifton im Ohr nach einer Blendgranate
-    int xpGesamt = 0;
+// HUD state.
+struct HudState {
+    float hitmarker = 0.0f; // 1 right after hit, decays to 0
+    bool hitmarkerKill = false;
+    bool hitmarkerHead = false;
+    bool hitmarkerArmor = false; // hit on armor or helmet (blue hitmarker)
+    float damageFlash = 0.0f;
+    std::vector<XpPopup> xp;
+    std::vector<DamageIndicator> damage;
+    std::vector<DamageNumber> numbers;
+    std::vector<DamageIndicator> detected; // yellow marker: direction an enemy spotted you from
+    float flashblind = 0.0f; // white screen after flashbang (1 = full white)
+    float tinnitus = 0.0f;   // ear ringing after flashbang
+    int xpTotal = 0;
     int kills = 0;
-    int kopfschuesse = 0;
-    // --- M5a ---
-    std::vector<KillMeldung> killFeed;       // höchstens 5 Zeilen, jede 5 s
-    std::vector<Auszeichnung> auszeichnungen; // Serien und Medaillen der letzten Sekunden
-    int serie = 0;       // Kills in Folge (zählt weiter, solange zwischen zwei Kills höchstens 3 s liegen)
-    int besteSerie = 0;  // längste Serie dieser Runde
-    std::array<int, MEDAILLEN_ANZAHL> medaillen{}; // Medaillen dieser Runde, je Art
-    // --- M5d, Schritt 16: Zähler für Auswertung und Statistik. Sie ändern nichts am Spielablauf und stehen
-    // nicht in der Prüfsumme des Spielkerns.
-    float laengsterTreffer = 0.0f; // weitester Treffer mit einer Kugel auf einen Gegner in dieser Runde (Meter)
-    int wiederbelebungen = 0;      // Koop: so oft hat der Spieler in dieser Runde einen Mitspieler aufgehoben
-    float schadenSumme = 0.0f;     // Schaden, den der Spieler in dieser Runde an Gegnern angerichtet hat
-    std::array<WaffenZaehler, WAFFEN_ZAEHLER> waffen{}; // Schüsse und Treffer je Waffe (ohne Unterlauf-Waffe)
-    // --- koop-wellen-dev: Teamplay & Rundenende-Auszeichnungen ---
-    int vorlagen = 0;              // Koop: Vorlagen (Assists)
-    int retterKills = 0;           // Koop: Retter-Kills
-    int explosionsKills = 0;       // Kills durch Explosionen, Granaten, Fässer oder Granatwerfer
-    int spezialistenKills = 0;     // getötete Spezialisten
-    float erlittenerSchaden = 0.0f;// insgesamt erlittener Schaden (Panzerung + Gesundheit)
+    int headshots = 0;
+    // --- Kill feed & awards ---
+    std::vector<KillFeedEntry> killFeed;      // at most 5 lines, 5 s each
+    std::vector<AwardPopup> awards;       // recent streaks and medals
+    int streak = 0;                        // consecutive kills (within 3 s of each other)
+    int bestStreak = 0;                    // longest streak this round
+    std::array<int, MEDAL_COUNT> medals{}; // medals this round, per kind
+    // --- Summary & statistics counters (not in core checksum) ---
+    float longestHit = 0.0f;               // farthest bullet hit on an enemy this round (meters)
+    int revives = 0;                       // co-op: times player revived a teammate this round
+    float damageSum = 0.0f;                // total damage dealt to enemies this round
+    std::array<WeaponCounter, WEAPON_COUNTER_COUNT> weapons{}; // shots and hits per weapon (excluding underbarrel)
+    int assists = 0;                       // co-op: assists
+    int saviorKills = 0;                   // co-op: savior kills
+    int explosionKills = 0;                // kills by explosions, grenades, barrels, or grenade launcher
+    int specialistKills = 0;               // specialists killed
+    float damageTaken = 0.0f;              // total damage taken (armor + health)
 };
 
-// Sichtbarer Zustand eines anderen Spielers im Koop (leer im Einzelspieler).
-struct MitspielerZustand {
-    int platz = 0;
+// Visible state of another player in co-op (empty in solo).
+struct TeammateState {
+    int slot = 0;
     std::string name;
-    Vec3 ort;
-    Vec3 tempo;
-    float gier = 0.0f, neigung = 0.0f;
-    float duckAnteil = 0.0f, sprintAnteil = 0.0f, zielAnteil = 0.0f;
-    bool amBoden = true, rutscht = false, klettert = false;
-    bool amBodenLiegt = false, ausgeblutet = false, tot = false;
-    float ausblutRest = 0.0f, aufhebeFortschritt = 0.0f;
-    float gesundheit = 100.0f, gesundheitMax = 100.0f;
-    float panzerung = 0.0f, panzerungMax = 0.0f;
-    int aktiveWaffeKlasse = 0; // WaffenKlasse als Zahl
-    float muendungsfeuer = 0.0f;
-    bool laserAn = false; // Laser an der Waffe in der Hand leuchtet (25.11.2026: Mitspieler sehen Strahl und Punkt)
-    int schussNummer = 0;
-    float schrittPhase = 0.0f;
-    int kills = 0, kopfschuesse = 0, wiederbelebungen = 0;
+    Vec3 pos;
+    Vec3 vel;
+    float yaw = 0.0f, pitch = 0.0f;
+    float crouchRatio = 0.0f, sprintRatio = 0.0f, adsRatio = 0.0f;
+    bool onGround = true, sliding = false, mantling = false;
+    bool downed = false, bledOut = false, dead = false;
+    float bleedoutRemaining = 0.0f, reviveProgress = 0.0f;
+    float health = 100.0f, healthMax = 100.0f;
+    float armor = 0.0f, armorMax = 0.0f;
+    int activeWeaponKind = 0; // WeaponKind as int
+    float muzzleFlash = 0.0f;
+    bool laserOn = false;     // weapon laser active (teammates see beam and dot)
+    int shotNumber = 0;
+    float stepPhase = 0.0f;
+    int kills = 0, headshots = 0, revives = 0;
     int pingMs = 0;
-    // M5d, Schritt 16: fürs Scoreboard und die Koop-Auszeichnungen
-    int schaden = 0;       // Schaden an Gegnern in dieser Runde (gerundet)
-    int ersatzPlatten = 0; // Ersatzplatten in der Tasche
-    bool aktiv = false;
-    // --- koop-wellen-dev ---
-    float aufhebSchutzRest = 0.0f;
-    int vorlagen = 0;
-    int retterKills = 0;
-    int explosionsKills = 0;
-    int spezialistenKills = 0;
-    int erlittenerSchaden = 0;
-    bool messerAusgeruestet = false;
-    bool hatLeihwaffe = false;
-    std::uint32_t leihwaffeSaat = 0;
-    // --- Grundgerüst 29.11.2026: je Gruppe 2 Bit für die 3.-Person-Darstellung (Bedeutung in der Gruppen-Datei) ---
-    std::uint8_t feldNeuBits = 0;      // core/field_new.h: Bit 0 Spezial-Magazin, Bit 1 im Heil-Ring
-    std::uint8_t ksLuftschlagBits = 0; // core/ks_airstrike.h: Bit 0 zielt mit Napalm-Laser
-    std::uint8_t ksGeschuetzBits = 0;  // core/ks_turret.h: frei
-    std::uint8_t ksJuggernautBits = 0; // core/ks_juggernaut.h: Bit 0 Anzug an, Bit 1 Minigun feuert
+    int damage = 0;           // damage dealt to enemies this round (rounded)
+    int sparePlates = 0;      // spare armor plates in pocket
+    bool active = false;
+    float reviveShieldRemaining = 0.0f;
+    int assists = 0;
+    int saviorKills = 0;
+    int explosionKills = 0;
+    int specialistKills = 0;
+    int damageTaken = 0;
+    bool knifeEquipped = false;
+    bool hasRentalWeapon = false;
+    std::uint32_t rentalWeaponSeed = 0;
+    // --- 2 bits per feature group for 3rd-person rendering ---
+    std::uint8_t fieldNewBits = 0;     // core/field_new.h: bit 0 special mag, bit 1 in heal ring
+    std::uint8_t ksAirstrikeBits = 0;  // core/ks_airstrike.h: bit 0 aiming napalm laser
+    std::uint8_t ksTurretBits = 0;     // core/ks_turret.h: reserved
+    std::uint8_t ksJuggernautBits = 0; // core/ks_juggernaut.h: bit 0 suit active, bit 1 minigun firing
 };
 
-// Auszeichnungen am Rundenende (Koop & Solo): 2–4 prägnante Titel-Karten aus den echten Rundenstatistiken.
-enum class RundenAuszeichnungArt : std::uint8_t {
-    Sanitaeter,
-    Teamplayer,
-    Kopfjaeger,
-    Sprengmeister,
-    SpezialistenJaeger,
-    Unkaputtbar,
-    SchadenSpitzenreiter,
+// End-of-round awards (Co-op & Solo): 2-4 title cards from actual round stats.
+enum class RoundAwardKind : std::uint8_t {
+    Medic,
+    TeamPlayer,
+    Headhunter,
+    Demolitionist,
+    SpecialistHunter,
+    Unbreakable,
+    DamageLeader,
 };
 
-struct RundenAuszeichnungSpieler {
+struct RoundAwardPlayer {
     std::string name;
     int kills = 0;
-    int kopfschuesse = 0;
-    int wiederbelebungen = 0;
-    int vorlagen = 0;
-    int retterKills = 0;
-    int explosionsKills = 0;
-    int spezialistenKills = 0;
-    int schaden = 0;
-    int erlittenerSchaden = 0;
-    int welle = 0;
+    int headshots = 0;
+    int revives = 0;
+    int assists = 0;
+    int saviorKills = 0;
+    int explosionKills = 0;
+    int specialistKills = 0;
+    int damage = 0;
+    int damageTaken = 0;
+    int wave = 0;
 };
 
-struct RundenAuszeichnung {
-    RundenAuszeichnungArt art = RundenAuszeichnungArt::Kopfjaeger;
-    std::string spielerName;
-    int wert = 0;
-    int nebenWert = 0;
+struct RoundAward {
+    RoundAwardKind kind = RoundAwardKind::Headhunter;
+    std::string playerName;
+    int value = 0;
+    int secondaryValue = 0;
 };
 
-// Berechnet deterministisch 2–4 Titel-Karten für die Auswertung am Rundenende.
-std::vector<RundenAuszeichnung> berechneRundenAuszeichnungen(const std::vector<RundenAuszeichnungSpieler>& spieler,
-                                                             bool koop, int maxKarten = 4);
+// Deterministically computes 2-4 title cards for end-of-round summary.
+std::vector<RoundAward> computeRoundAwards(const std::vector<RoundAwardPlayer>& players,
+                                           bool coop, int maxCards = 4);
 
-// Vollständige 1.-Person-Sicht eines beobachteten Koop-Mitspielers (nur aktiv, wenn eigener Spieler ausgeblutet ist).
-struct ZuschauerZustand {
-    bool aktiv = false;
-    int platz = -1;
-    SpielerZustand spieler;
-    WaffenZustand waffe;
-    WaffenZustand ruhendeWaffe;
-    std::array<WaffenZustand, ZUSTAND_WAFFEN_PLAETZE> waffenPlaetze{};
-    int waffenAnzahl = 2;
-    int aktiveWaffe = 0;
-    AnsichtZustand ansicht;
+// Full 1st-person view of a spectated co-op teammate (only active when own player has bled out).
+struct SpectatorState {
+    bool active = false;
+    int slot = -1;
+    PlayerState player;
+    WeaponState weapon;
+    WeaponState stowedWeapon;
+    std::array<WeaponState, STATE_WEAPON_SLOTS> weaponSlots{};
+    int weaponCount = 2;
+    int activeWeapon = 0;
+    ViewState view;
 };
 
-// Phase 2 BIG BOSS: Kommandant VEX (Zustand für HUD, VFX & Koop-Snapshot-Sync).
-struct VexZustand {
-    bool aktiv = false;
-    std::int16_t soldatIndex = -1;
-    std::uint8_t phase = 0;         // 0 = inaktiv, 1..3 = Kampfphase
-    bool ueberhitzt = false;        // Phase 3 Overdrive (rot glühend)
-    bool schildAktiv = false;       // Phase 2 Schild-Überladung aktiv
-    bool landungAktiv = false;      // Raketendüsen-Abstieg beim Spawn
-    bool sprungAktiv = false;       // Phase 3 Exo-Sprung in der Luft
-    float gesundheit = 0.0f;
-    float gesundheitMax = 0.0f;
-    float schild = 0.0f;
-    float schildMax = 0.0f;
-    std::uint8_t modulMaske = 0x0F; // Bit 0=Raketenwerfer, 1=Modul Links, 2=Modul Rechts, 3=Panzerung
-    bool warnLaserAktiv = false;
-    Vec3 warnLaserVon{};
-    Vec3 warnLaserNach{};
-    bool raketenLaserAktiv = false;
-    std::array<Vec3, 3> raketenZiele{};
-    bool fackelAktiv = false;
-    Vec3 fackelOrt{};
-    bool napalmAktiv = false;
+// Phase 2 BIG BOSS: Commander VEX (state for HUD, VFX & co-op snapshot sync).
+struct VexState {
+    bool active = false;
+    std::int16_t soldierIndex = -1;
+    std::uint8_t phase = 0;         // 0 = inactive, 1..3 = combat phase
+    bool overheated = false;        // Phase 3 overdrive (glowing red)
+    bool shieldActive = false;      // Phase 2 shield overload active
+    bool landingActive = false;     // rocket-thruster descent on spawn
+    bool jumpActive = false;        // Phase 3 exo-jump airborne
+    float health = 0.0f;
+    float healthMax = 0.0f;
+    float shield = 0.0f;
+    float shieldMax = 0.0f;
+    std::uint8_t moduleMask = 0x0F; // bit 0=rocket launcher, 1=left module, 2=right module, 3=armor
+    bool warnLaserActive = false;
+    Vec3 warnLaserFrom{};
+    Vec3 warnLaserTo{};
+    bool rocketLaserActive = false;
+    std::array<Vec3, 3> rocketTargets{};
+    bool flareActive = false;
+    Vec3 flarePos{};
+    bool napalmActive = false;
     Vec3 napalmStart{};
-    Vec3 napalmEnde{};
-    float napalmRest = 0.0f;
+    Vec3 napalmEnd{};
+    float napalmRem = 0.0f;
 };
 
-// Grundgerüst 29.11.2026: welt-weiter Zustand der neuen Feld-Ausrüstungen & Killserien (je Gruppe ein Block).
-// Reist NICHT im Snapshot, sondern im eigenen Paket PaketArt::FeldKsWelt (nur wenn etwas da ist), damit der
-// Snapshot unter der 1.350-B-MTU bleibt. Der Snapshot sagt nur per Bit, ob es den Block gerade gibt.
-struct FeldKsWelt {
-    FeldNeuWelt feld;
-    KsLuftschlagWelt luftschlag;
-    KsGeschuetzWelt geschuetz;
-    KsJuggernautWelt juggernaut;
+// World-wide state of field equipment & killstreaks (one block per group).
+// Travels in PacketType::FieldKsWorld (only when non-empty) so snapshots stay under the 1,350 B MTU.
+struct FieldKsWorld {
+    FieldExtraWorld field;
+    KsAirstrikeWorld airstrike;
+    KsTurretWorld turret;
+    KsJuggernautWorld juggernaut;
 
-    bool leer() const {
-        return !hatFeldNeuWelt(feld) && !hatKsLuftschlagWelt(luftschlag) && !hatKsGeschuetzWelt(geschuetz) &&
-               !hatKsJuggernautWelt(juggernaut);
+    bool empty() const {
+        return !hasFieldExtraWorld(field) && !hasKsAirstrikeWorld(airstrike) && !hasKsTurretWorld(turret) &&
+               !hasKsJuggernautWorld(juggernaut);
     }
-    bool operator==(const FeldKsWelt&) const = default;
+    bool operator==(const FieldKsWorld&) const = default;
 };
-static_assert(MAX_SANITAETER_STATIONEN >= static_cast<std::size_t>(MAX_KOOP_SPIELER), "eine Station je Spieler");
-static_assert(MAX_SPIELER_SENTRIES >= static_cast<std::size_t>(MAX_KOOP_SPIELER), "ein Geschütz je Spieler");
+static_assert(MAX_MEDIC_STATIONS >= static_cast<std::size_t>(MAX_COOP_PLAYERS), "one station per player");
+static_assert(MAX_PLAYER_SENTRIES >= static_cast<std::size_t>(MAX_COOP_PLAYERS), "one sentry per player");
 
-struct SpielZustand {
-    SpielerZustand spieler;
-    WaffenZustand waffe;          // die Waffe in der Hand
-    WaffenZustand ruhendeWaffe;   // die nächste andere Waffe des Loadouts (bei 2 Waffen die andere)
-    std::array<WaffenZustand, ZUSTAND_WAFFEN_PLAETZE> waffenPlaetze{}; // alle Plätze (0 = Primär, 1 = Sekundär, 2 = Spezial)
-    int waffenAnzahl = 2;         // 2 regulär, 3 mit Perk „Waffenmeister“
-    int aktiveWaffe = 0;          // 0 = Primärwaffe, 1 = Sekundärwaffe, 2 = Spezialwaffe
-    AnsichtZustand ansicht;
-    std::vector<SoldatZustand> soldaten;
-    std::vector<Leuchtspur> spuren;
-    std::vector<Granate> granaten;
-    std::vector<Explosion> explosionen;
-    std::vector<Einschussmarke> marken;
-    AnzeigeZustand anzeige;
-    // --- M3 ---
-    std::vector<Rauchwolke> rauch;
-    std::vector<Fass> faesser;
-    std::vector<Beute> beute;
-    std::vector<FliegenderHelm> helme;
-    WellenZustand wellen;
-    // --- M5 ---
-    std::vector<LiegenderKoerper> koerper; // Körper, deren Gegner schon wieder frei ist (nur fürs Aussehen)
-    // --- Koop-Einschub ---
-    std::vector<MitspielerZustand> mitspieler; // alle anderen verbundenen Spieler (im Solo leer)
-    // --- Mega-Update (v9) ---
-    std::vector<Feuerfeld> feuerfelder;     // Molotov-Feuerfelder (max 8)
-    std::vector<WeltObjekt> weltObjekte;    // C4, Claymores, Feld-Kisten, Nachschub-Kiste (max 16)
-    std::vector<WeltPing> pings;            // aktive Pings (max 4, 1 pro Spieler)
-    std::vector<MoerserZiel> moerserZiele;  // anfliegende Mörser-Einschläge (max 8)
-    std::vector<SentryZustand> sentries;    // Phase 1 Boss: aktive Sentry Guns der Techniker (max 9)
-    VexZustand vex;                         // Phase 2 BIG BOSS: Kommandant VEX
-    ZuschauerZustand zuschauer;             // 1.-Person-Sicht beim Zuschauen im Koop (leer wenn nicht aktiv)
-    FeldKsWelt feldKs;                      // Grundgerüst 29.11.2026: Stationen, Napalm, Spieler-Sentries, Drohnen …
+struct GameState {
+    PlayerState player;
+    WeaponState weapon;          // weapon in hand
+    WeaponState stowedWeapon;    // next other weapon in loadout
+    std::array<WeaponState, STATE_WEAPON_SLOTS> weaponSlots{}; // 0 = Primary, 1 = Secondary, 2 = Special
+    int weaponCount = 2;         // 2 regular, 3 with Overkill perk
+    int activeWeapon = 0;        // 0 = Primary, 1 = Secondary, 2 = Special
+    ViewState view;
+    std::vector<SoldierState> soldiers;
+    std::vector<Tracer> tracers;
+    std::vector<Grenade> grenades;
+    std::vector<Explosion> explosions;
+    std::vector<BulletHole> marks;
+    HudState hud;
+    // --- Wave / range ---
+    std::vector<SmokeCloud> smoke;
+    std::vector<Barrel> barrels;
+    std::vector<LootDrop> loot;
+    std::vector<FlyingHelmet> helmets;
+    WaveState waves;
+    // --- Corpses ---
+    std::vector<Corpse> corpses; // corpses whose enemy slot is free (visual only)
+    // --- Co-op ---
+    std::vector<TeammateState> teammates; // all other connected players (empty in solo)
+    // --- World objects & bosses ---
+    std::vector<FireField> fireZones;      // Molotov fire zones (max 8)
+    std::vector<WorldObject> worldObjects; // C4, Claymores, Field Crates, Supply Crate (max 16)
+    std::vector<WorldPing> pings;         // active pings (max 4, 1 per player)
+    std::vector<MortarTarget> mortarTargets; // incoming mortar strikes (max 8)
+    std::vector<SentryState> sentries;    // Phase 1 Boss: active Engineer sentry guns (max 9)
+    VexState vex;                         // Phase 2 BIG BOSS: Commander VEX
+    SpectatorState spectator;             // 1st-person spectator view in co-op (empty when inactive)
+    FieldKsWorld fieldKs;                 // stations, napalm, player sentries, drones, etc.
 };
 
-inline bool istStromausfallAktiv(const SpielZustand& z) {
-    return z.wellen.spezialAktiv == SpezialWelle::Stromausfall || z.wellen.bossStromausfallRest > 0.0f;
+inline bool isBlackoutActive(const GameState& s) {
+    return s.waves.specialActive == SpecialWave::Blackout || s.waves.bossBlackoutRemaining > 0.0f;
 }
 
-// Zwischenstand zwischen zwei Takten (für weiche Zwischenbilder).
-SpielZustand mische(const SpielZustand& a, const SpielZustand& b, float t);
+// Interpolated state between two ticks (for smooth intermediate frames).
+GameState lerp(const GameState& a, const GameState& b, float t);
 
 } // namespace milly

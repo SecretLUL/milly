@@ -1,5 +1,5 @@
-// Boss-Offensive Phase 1: Spielkern-Logik für Pyromane, Phantom, Techniker/Pionier & Sentry Guns.
-// Strikt deterministisch (60 Hz, nur Zufall über zufall_, keine Wanduhr).
+// Boss Offensive Phase 1: core logic for Pyromaniac, Phantom, Technician/Pioneer & Sentry Guns.
+// Strictly deterministic (60 Hz, randomness only via rng_, no wall clock).
 #include "core/game.h"
 
 #include "core/game_helpers.h"
@@ -10,1515 +10,1515 @@
 
 namespace milly {
 
-using namespace spielhilfe;
+using namespace game_helpers;
 
 namespace {
 
-constexpr std::size_t MAX_SENTRIES_WELT = 9;
+constexpr std::size_t MAX_SENTRIES_WORLD = 9;
 
-Mat4 sentryLage(const SentryZustand& s) {
-    return verschiebung(s.ort + Vec3{0.0f, 0.5f * SENTRY_HOEHE, 0.0f}) *
-           skalierung({2.0f * SENTRY_RADIUS, SENTRY_HOEHE, 2.0f * SENTRY_RADIUS});
+Mat4 sentryTransform(const SentryState& s) {
+    return translation(s.pos + Vec3{0.0f, 0.5f * SENTRY_HEIGHT, 0.0f}) *
+           scaling({2.0f * SENTRY_RADIUS, SENTRY_HEIGHT, 2.0f * SENTRY_RADIUS});
 }
 
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Test- & Sandkasten-Helfer
+// Test & Sandbox helpers
 // ---------------------------------------------------------------------------
 
-int Spiel::spawneSentryFuerTest(int technikerIndex, Vec3 ort, float gier) {
-    if (z_.sentries.size() >= MAX_SENTRIES_WELT) return -1;
-    Vec3 bodenOrt = ort;
-    const StrahlTreffer boden = physik_.strahl(ort + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.0f);
-    if (boden.getroffen) bodenOrt.y = boden.ort.y;
+int Game::spawnSentryForTest(int technicianIndex, Vec3 pos, float yaw) {
+    if (s_.sentries.size() >= MAX_SENTRIES_WORLD) return -1;
+    Vec3 groundPos = pos;
+    const RayHit ground = physics_.raycast(pos + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.0f);
+    if (ground.hit) groundPos.y = ground.pos.y;
 
-    const TechnikerWerte& tk = werte_->techniker;
-    SentryZustand s;
-    s.id = naechsteSentryId_++;
-    if (naechsteSentryId_ == 0) naechsteSentryId_ = 1;
-    s.besitzerTechniker = technikerIndex;
-    s.ort = bodenOrt;
-    s.gier = gier;
-    s.neigung = 0.0f;
-    s.gesundheit = tk.sentryHp;
-    s.gesundheitMax = tk.sentryHp;
-    s.aufbauAnteil = 1.0f;
-    if (technikerIndex >= 0 && static_cast<std::size_t>(technikerIndex) < soldaten_.size()) {
-        const int zerst = soldaten_[static_cast<std::size_t>(technikerIndex)].drohneZerstoerer;
-        if (zerst >= 0) {
-            s.prioSpielerId = zerst;
-            s.prioAktiv = true;
+    const TechnicianValues& tk = values_->technician;
+    SentryState s;
+    s.id = nextSentryId_++;
+    if (nextSentryId_ == 0) nextSentryId_ = 1;
+    s.ownerEngineer = technicianIndex;
+    s.pos = groundPos;
+    s.yaw = yaw;
+    s.pitch = 0.0f;
+    s.health = tk.sentryHp;
+    s.healthMax = tk.sentryHp;
+    s.deployFraction = 1.0f;
+    if (technicianIndex >= 0 && static_cast<std::size_t>(technicianIndex) < soldiers_.size()) {
+        const int destr = soldiers_[static_cast<std::size_t>(technicianIndex)].droneDestroyer;
+        if (destr >= 0) {
+            s.prioPlayerId = destr;
+            s.prioActive = true;
         }
     }
-    z_.sentries.push_back(s);
-    sentryIntern_.push_back(SentryIntern{});
-    aktualisiereSentryAggroStatus();
-    return static_cast<int>(z_.sentries.size()) - 1;
+    s_.sentries.push_back(s);
+    sentryInternal_.push_back(SentryInternal{});
+    updateSentryAggroStatus();
+    return static_cast<int>(s_.sentries.size()) - 1;
 }
 
-void Spiel::testSetzeBossEffekte(float empRest, float betaebtRest, bool sentryZiel) {
-    z_.spieler.empRest = std::max(empRest, 0.0f);
-    p_.empSchockRest = z_.spieler.empRest > 0.0f ? std::min(z_.spieler.empRest, werte_->techniker.empSchockDauer) : 0.0f;
-    z_.spieler.betaebtRest = std::max(betaebtRest, 0.0f);
-    z_.spieler.sentryZielAktiv = sentryZiel;
-    if (koopAktiv_ && aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER &&
-        slots_[static_cast<std::size_t>(aktiverSpieler_)].belegt) {
-        SpielerSlot& sl = slots_[static_cast<std::size_t>(aktiverSpieler_)];
-        sl.spieler.empRest = z_.spieler.empRest;
-        sl.intern.empSchockRest = p_.empSchockRest;
-        sl.spieler.betaebtRest = z_.spieler.betaebtRest;
-        sl.spieler.sentryZielAktiv = z_.spieler.sentryZielAktiv;
+void Game::testSetBossEffects(float empRemaining, float stunnedRemaining, bool sentryTarget) {
+    s_.player.empRemaining = std::max(empRemaining, 0.0f);
+    p_.empShockRem = s_.player.empRemaining > 0.0f ? std::min(s_.player.empRemaining, values_->technician.empShockDuration) : 0.0f;
+    s_.player.stunRemaining = std::max(stunnedRemaining, 0.0f);
+    s_.player.sentryLockActive = sentryTarget;
+    if (coopActive_ && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS &&
+        slots_[static_cast<std::size_t>(activePlayer_)].occupied) {
+        PlayerSlot& sl = slots_[static_cast<std::size_t>(activePlayer_)];
+        sl.player.empRemaining = s_.player.empRemaining;
+        sl.internal.empShockRem = p_.empShockRem;
+        sl.player.stunRemaining = s_.player.stunRemaining;
+        sl.player.sentryLockActive = s_.player.sentryLockActive;
     }
 }
 
-void Spiel::entferneAlleSentries() {
-    z_.sentries.clear();
-    sentryIntern_.clear();
-    z_.spieler.sentryZielAktiv = false;
-    if (koopAktiv_) {
-        for (SpielerSlot& sl : slots_) {
-            sl.spieler.sentryZielAktiv = false;
+void Game::removeAllSentries() {
+    s_.sentries.clear();
+    sentryInternal_.clear();
+    s_.player.sentryLockActive = false;
+    if (coopActive_) {
+        for (PlayerSlot& sl : slots_) {
+            sl.player.sentryLockActive = false;
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// 1. DER PYROMANE (Flammenwerfer, Feuerfelder, Brandgranaten, Rückentank)
+// 1. THE PYROMANIAC (Flamethrower, fire patches, incendiary grenades, back tank)
 // ---------------------------------------------------------------------------
 
-void Spiel::denkePyromane(std::size_t nummer) {
-    const SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    const PyromaneWerte& py = werte_->pyromane;
-    const float d = abstandWaagerecht(g.figur.pos, intern.letzterOrt);
+void Game::thinkPyromaniac(std::size_t index) {
+    const SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    const PyroValues& py = values_->pyro;
+    const float d = horizontalDistance(g.figure.pos, intern.lastPos);
 
-    if (g.tankIntakt) {
-        // Mit aktivem Flammenwerfer: konsequent in Brenndistanz vorrücken, aber nicht in den Spieler hineinlaufen.
-        if (!intern.sieht || d > py.flammeReichweite * 0.72f) {
-            setzeLaufziel(nummer, intern.letzterOrt, d > py.flammeReichweite + 2.0f);
+    if (g.tankIntact) {
+        // With active flamethrower: consistently advance into burn range, but don't walk into the player.
+        if (!intern.sees || d > py.flameRange * 0.72f) {
+            setMoveTarget(index, intern.lastPos, d > py.flameRange + 2.0f);
         } else if (d < 3.6f) {
-            bleibeStehen(nummer);
+            stopEnemy(index);
         } else {
-            setzeLaufziel(nummer, intern.letzterOrt, false);
+            setMoveTarget(index, intern.lastPos, false);
         }
-        intern.kiUhr = 0.45f;
+        intern.aiTimer = 0.45f;
     } else {
-        // Reserve-Verhalten nach Tank-Explosion: Abstand halten, Reserve-Pistole & Brandgranaten.
-        if (d < 6.0f && weicheZurueck(nummer, 6.0f)) {
-            intern.kiUhr = 0.9f;
+        // Backup behavior after tank explosion: keep distance, backup pistol & incendiary grenades.
+        if (d < 6.0f && backAway(index, 6.0f)) {
+            intern.aiTimer = 0.9f;
             return;
         }
-        if (!intern.sieht || d > 16.0f) {
-            setzeLaufziel(nummer, intern.letzterOrt, d > 20.0f);
+        if (!intern.sees || d > 16.0f) {
+            setMoveTarget(index, intern.lastPos, d > 20.0f);
         } else {
-            bleibeStehen(nummer);
+            stopEnemy(index);
         }
-        intern.kiUhr = 0.65f;
+        intern.aiTimer = 0.65f;
     }
 }
 
-bool Spiel::pyromaneWirftBrandgranate(std::size_t nummer, Vec3 zielOrt) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    const PyromaneWerte& py = werte_->pyromane;
-    if (intern.brandGranatSperre > 0.0f || gegnerGeblendet(nummer) || intern.taumelUhr > 0.0f) return false;
-    const Vec3 start = g.figur.pos + Vec3{0.0f, 1.75f, 0.0f};
-    const Vec3 ziel = zielOrt + Vec3{zufall_.bereich(-1.4f, 1.4f), 0.1f, zufall_.bereich(-1.4f, 1.4f)};
-    const Vec3 flach = waagerecht(ziel - start);
-    const float weite = laenge(flach);
-    if (weite < py.brandgranateAbstandMin || weite > py.brandgranateAbstandMax) return false;
+bool Game::pyromaniacThrowsFireGrenade(std::size_t index, Vec3 targetPos) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    const PyroValues& py = values_->pyro;
+    if (intern.fireGrenadeCooldown > 0.0f || enemyBlinded(index) || intern.staggerTimer > 0.0f) return false;
+    const Vec3 start = g.figure.pos + Vec3{0.0f, 1.75f, 0.0f};
+    const Vec3 target = targetPos + Vec3{rng_.range(-1.4f, 1.4f), 0.1f, rng_.range(-1.4f, 1.4f)};
+    const Vec3 flat = horizontal(target - start);
+    const float dist = length(flat);
+    if (dist < py.incendiaryDistMin || dist > py.incendiaryDistMax) return false;
 
-    const float winkel = gradZuBogen(38.0f);
-    const float hoehe = ziel.y - start.y;
-    const float schwer = werte_->handgranate.schwerkraft;
-    const float nenner = 2.0f * std::cos(winkel) * std::cos(winkel) * (weite * std::tan(winkel) - hoehe);
-    if (nenner <= 0.05f) return false;
-    const float tempo = std::clamp(std::sqrt(schwer * weite * weite / nenner), 8.0f, std::max(py.brandgranateTempo * 1.6f, 28.0f));
+    const float angle = degToRad(38.0f);
+    const float height = target.y - start.y;
+    const float grav = values_->handGrenade.gravity;
+    const float denom = 2.0f * std::cos(angle) * std::cos(angle) * (dist * std::tan(angle) - height);
+    if (denom <= 0.05f) return false;
+    const float speed = std::clamp(std::sqrt(grav * dist * dist / denom), 8.0f, std::max(py.incendiarySpeed * 1.6f, 28.0f));
 
-    Granate gr;
-    gr.ort = start;
-    gr.tempo = flach * (tempo * std::cos(winkel) / weite) + Vec3{0.0f, tempo * std::sin(winkel), 0.0f};
-    gr.art = GRANATE_MOLOTOV;
-    gr.vomGegner = true;
-    gr.besitzer = -1;
-    gr.radius = py.feuerfeldRadius;
-    gr.brandDauer = py.feuerfeldDauer;
-    gr.brandSchaden = py.feuerfeldSchadenSek;
-    z_.granaten.push_back(gr);
+    Grenade gr;
+    gr.pos = start;
+    gr.vel = flat * (speed * std::cos(angle) / dist) + Vec3{0.0f, speed * std::sin(angle), 0.0f};
+    gr.kind = GRENADE_MOLOTOV;
+    gr.fromEnemy = true;
+    gr.owner = -1;
+    gr.radius = py.fireFieldRadius;
+    gr.burnDuration = py.fireFieldDuration;
+    gr.burnDamage = py.fireFieldDamagePerSec;
+    s_.grenades.push_back(gr);
 
-    intern.brandGranatSperre = py.brandgranatePause * zufall_.bereich(0.88f, 1.15f);
-    g.wurfAnteil = 1.0f;
-    melde(EreignisArt::GranateWurf, start);
-    ereignisse_.back().spieler = -1;
+    intern.fireGrenadeCooldown = py.incendiaryPause * rng_.range(0.88f, 1.15f);
+    g.throwRatio = 1.0f;
+    emit(EventKind::GrenadeThrow, start);
+    events_.back().player = -1;
     return true;
 }
 
-void Spiel::kaempfePyromane(std::size_t nummer, float entfernung) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    Figur& f = g.figur;
-    const PyromaneWerte& py = werte_->pyromane;
+void Game::fightPyromaniac(std::size_t index, float distance) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    Figure& f = g.figure;
+    const PyroValues& py = values_->pyro;
 
-    f.ducken = naehere(f.ducken, 0.0f, 4.0f * DT);
+    f.crouch = approach(f.crouch, 0.0f, 4.0f * DT);
     intern.pause = std::max(intern.pause - DT, 0.0f);
-    intern.brandGranatSperre = std::max(intern.brandGranatSperre - DT, 0.0f);
-    intern.flammeTonUhr = std::max(intern.flammeTonUhr - DT, 0.0f);
+    intern.fireGrenadeCooldown = std::max(intern.fireGrenadeCooldown - DT, 0.0f);
+    intern.flameSoundTimer = std::max(intern.flameSoundTimer - DT, 0.0f);
 
-    if (intern.taumelUhr > 0.0f || gegnerGeblendet(nummer) || z_.spieler.tot || z_.spieler.amBodenLiegt ||
-        z_.spieler.ausgeblutet) {
-        g.flammeAktiv = false;
-        intern.flammeUhr = 0.0f;
-        f.anschlag = naehere(f.anschlag, 0.0f, 5.0f * DT);
+    if (intern.staggerTimer > 0.0f || enemyBlinded(index) || s_.player.dead || s_.player.downed ||
+        s_.player.bledOut) {
+        g.flameActive = false;
+        intern.flameTimer = 0.0f;
+        f.aim = approach(f.aim, 0.0f, 5.0f * DT);
         return;
     }
 
-    // Brandgranate werfen, um Deckungen oder Laufwege auf mittlerer/weiter Distanz anzuzünden.
-    const float abstandLetzter = abstandWaagerecht(f.pos, intern.letzterOrt);
-    if ((intern.sieht || intern.ohneSicht <= 4.0f) && !g.flammeAktiv && intern.brandGranatSperre <= 0.0f &&
-        abstandLetzter >= py.brandgranateAbstandMin && abstandLetzter <= py.brandgranateAbstandMax) {
-        if (dreheGegnerZu(nummer, intern.letzterOrt, py.drehTempo)) {
-            if (pyromaneWirftBrandgranate(nummer, intern.letzterOrt)) {
+    // Throw incendiary grenade to ignite cover or paths at medium/long range.
+    const float distLast = horizontalDistance(f.pos, intern.lastPos);
+    if ((intern.sees || intern.withoutSight <= 4.0f) && !g.flameActive && intern.fireGrenadeCooldown <= 0.0f &&
+        distLast >= py.incendiaryDistMin && distLast <= py.incendiaryDistMax) {
+        if (turnEnemyToward(index, intern.lastPos, py.turnSpeed)) {
+            if (pyromaniacThrowsFireGrenade(index, intern.lastPos)) {
                 return;
             }
         }
     }
 
-    if (!g.tankIntakt) {
-        // Reserve-Modus: Flammenwerfer dauerhaft deaktiviert -> Reserve-Pistole.
-        g.flammeAktiv = false;
-        intern.flammeUhr = 0.0f;
-        f.anschlag = naehere(f.anschlag, intern.sieht ? 1.0f : 0.35f, 4.0f * DT);
-        if (!intern.sieht) return;
-        if (!dreheGegnerZu(nummer, z_.spieler.ort, py.drehTempo * 1.2f)) return;
-        if (intern.reaktion > 0.0f) {
-            intern.reaktion -= DT;
+    if (!g.tankIntact) {
+        // Backup mode: flamethrower permanently disabled -> backup pistol.
+        g.flameActive = false;
+        intern.flameTimer = 0.0f;
+        f.aim = approach(f.aim, intern.sees ? 1.0f : 0.35f, 4.0f * DT);
+        if (!intern.sees) return;
+        if (!turnEnemyToward(index, s_.player.pos, py.turnSpeed * 1.2f)) return;
+        if (intern.reaction > 0.0f) {
+            intern.reaction -= DT;
             return;
         }
-        if (entfernung > py.reserveReichweite || intern.pause > 0.0f) return;
-        intern.schussUhr -= DT;
-        while (intern.schussUhr <= 0.0f && !z_.spieler.tot && !z_.spieler.amBodenLiegt && !z_.spieler.ausgeblutet) {
-            gegnerSchiesst(nummer, std::clamp(intern.schussUhr + DT, 0.0f, DT));
-            intern.schussUhr += 60.0f / std::max(py.reserveFeuerrate, 10.0f);
-            if (++intern.imFeuerstoss >= std::max(py.reserveFeuerstoss, 1)) {
-                intern.imFeuerstoss = 0;
-                intern.pause = py.reservePause * zufall_.bereich(0.85f, 1.20f);
-                intern.schussUhr = 0.0f;
+        if (distance > py.backupRange || intern.pause > 0.0f) return;
+        intern.shotTimer -= DT;
+        while (intern.shotTimer <= 0.0f && !s_.player.dead && !s_.player.downed && !s_.player.bledOut) {
+            enemyShoots(index, std::clamp(intern.shotTimer + DT, 0.0f, DT));
+            intern.shotTimer += 60.0f / std::max(py.backupFireRate, 10.0f);
+            if (++intern.inBurst >= std::max(py.backupBurst, 1)) {
+                intern.inBurst = 0;
+                intern.pause = py.backupPause * rng_.range(0.85f, 1.20f);
+                intern.shotTimer = 0.0f;
                 break;
             }
         }
         return;
     }
 
-    // Aktiver Flammenwerfer:
-    if (!intern.sieht || entfernung > py.flammeReichweite) {
-        g.flammeAktiv = false;
-        intern.flammeUhr = std::max(intern.flammeUhr - DT, 0.0f);
-        f.anschlag = naehere(f.anschlag, 0.55f, 3.0f * DT);
-        if (intern.sieht) dreheGegnerZu(nummer, z_.spieler.ort, py.drehTempo);
+    // Active flamethrower:
+    if (!intern.sees || distance > py.flameRange) {
+        g.flameActive = false;
+        intern.flameTimer = std::max(intern.flameTimer - DT, 0.0f);
+        f.aim = approach(f.aim, 0.55f, 3.0f * DT);
+        if (intern.sees) turnEnemyToward(index, s_.player.pos, py.turnSpeed);
         return;
     }
 
     if (intern.pause > 0.0f) {
-        g.flammeAktiv = false;
-        f.anschlag = naehere(f.anschlag, 0.50f, 3.0f * DT);
-        dreheGegnerZu(nummer, z_.spieler.ort, py.drehTempo);
+        g.flameActive = false;
+        f.aim = approach(f.aim, 0.50f, 3.0f * DT);
+        turnEnemyToward(index, s_.player.pos, py.turnSpeed);
         return;
     }
 
-    if (!dreheGegnerZu(nummer, z_.spieler.ort, g.flammeAktiv ? py.drehTempo * 0.65f : py.drehTempo)) {
-        g.flammeAktiv = false;
-        f.anschlag = naehere(f.anschlag, 0.75f, 4.0f * DT);
+    if (!turnEnemyToward(index, s_.player.pos, g.flameActive ? py.turnSpeed * 0.65f : py.turnSpeed)) {
+        g.flameActive = false;
+        f.aim = approach(f.aim, 0.75f, 4.0f * DT);
         return;
     }
-    if (intern.reaktion > 0.0f) {
-        intern.reaktion -= DT;
-        g.flammeAktiv = false;
-        f.anschlag = naehere(f.anschlag, 0.80f, 4.0f * DT);
+    if (intern.reaction > 0.0f) {
+        intern.reaction -= DT;
+        g.flameActive = false;
+        f.aim = approach(f.aim, 0.80f, 4.0f * DT);
         return;
     }
 
-    // Flammenstrahl aktiv!
-    g.flammeAktiv = true;
-    f.anschlag = 1.0f;
-    intern.flammeUhr += DT;
-    intern.flammeFeldUhr += DT;
+    // Flame jet active!
+    g.flameActive = true;
+    f.aim = 1.0f;
+    intern.flameTimer += DT;
+    intern.flameZoneTimer += DT;
 
-    const FigurPose pose = berechnePose(f);
-    const Vec3 muendung = transformierePunkt(pose[static_cast<std::size_t>(TeilArt::Waffe)].welt, {0.0f, 0.0f, 0.55f});
-    const Vec3 zielMitte = z_.spieler.ort + Vec3{0.0f, z_.spieler.augenhoehe * 0.55f, 0.0f};
-    const Vec3 strahlRichtung = normiert(zielMitte - muendung);
+    const FigurePose pose = computePose(f);
+    const Vec3 muzzle = transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Weapon)].world, {0.0f, 0.0f, 0.55f});
+    const Vec3 targetCenter = s_.player.pos + Vec3{0.0f, s_.player.eyeHeight * 0.55f, 0.0f};
+    const Vec3 beamDir = normalized(targetCenter - muzzle);
 
-    if (intern.flammeTonUhr <= 0.0f) {
-        intern.flammeTonUhr = 0.25f;
-        melde(EreignisArt::PyroFlamme, muendung, py.flammeReichweite);
-        ereignisse_.back().richtung = strahlRichtung;
-        ereignisse_.back().spieler = -1;
+    if (intern.flameSoundTimer <= 0.0f) {
+        intern.flameSoundTimer = 0.25f;
+        emit(EventKind::PyroFlame, muzzle, py.flameRange);
+        events_.back().direction = beamDir;
+        events_.back().player = -1;
     }
 
-    float schadenFaktor = (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::OhneRegeneration)
-                              ? werte_->wellenRisiko.ohneRegenSchadenFaktor
-                              : 1.0f;
-    if (z_.wellen.hardcore) schadenFaktor *= werte_->hardcore.gegnerSchadenFaktor;
-    const float cosKegel = std::cos(gradZuBogen(py.flammeWinkel));
-    const float tickSchaden = py.flammeSchadenSek * DT * schadenFaktor;
+    float damageFactor = (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen)
+                             ? values_->waveRisk.noRegenDamageFactor
+                             : 1.0f;
+    if (s_.waves.hardcore) damageFactor *= values_->hardcore.enemyDamageFactor;
+    const float cosCone = std::cos(degToRad(py.flameAngle));
+    const float tickDamage = py.flameDamagePerSec * DT * damageFactor;
 
-    auto pruefeFlammeAufSpieler = [&](SpielerZustand& ps) {
-        if (ps.tot || ps.amBodenLiegt || ps.ausgeblutet) return false;
-        const Vec3 brust = ps.ort + Vec3{0.0f, ps.augenhoehe * 0.6f, 0.0f};
-        const Vec3 diff = brust - muendung;
-        const float d = laenge(diff);
-        if (d > py.flammeReichweite || d < 0.05f) return false;
+    auto checkFlameOnPlayer = [&](PlayerState& ps) {
+        if (ps.dead || ps.downed || ps.bledOut) return false;
+        const Vec3 chest = ps.pos + Vec3{0.0f, ps.eyeHeight * 0.6f, 0.0f};
+        const Vec3 diff = chest - muzzle;
+        const float d = length(diff);
+        if (d > py.flameRange || d < 0.05f) return false;
         const Vec3 dir = diff * (1.0f / d);
-        if (d > 1.2f && skalar(dir, strahlRichtung) < cosKegel) return false;
-        const StrahlTreffer wand = physik_.strahl(muendung, dir, d);
-        if (wand.getroffen && wand.entfernung < d - 0.25f) return false;
+        if (d > 1.2f && dot(dir, beamDir) < cosCone) return false;
+        const RayHit wall = physics_.raycast(muzzle, dir, d);
+        if (wall.hit && wall.distance < d - 0.25f) return false;
         return true;
     };
 
-    if (!koopAktiv_) {
-        if (pruefeFlammeAufSpieler(z_.spieler)) {
-            schadeSpieler(tickSchaden, f.pos);
+    if (!coopActive_) {
+        if (checkFlameOnPlayer(s_.player)) {
+            damagePlayer(tickDamage, f.pos);
         }
     } else {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            if (!istSpielerZielbar(p)) continue;
-            const SpielerKontextWechsel kontext(*this, p);
-            if (pruefeFlammeAufSpieler(z_.spieler)) {
-                schadeSpieler(tickSchaden, f.pos);
-                intern.zuletztBedroht[static_cast<std::size_t>(p)] = 0.0f;
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (!isPlayerTargetable(p)) continue;
+            const PlayerContextScope ctx(*this, p);
+            if (checkFlameOnPlayer(s_.player)) {
+                damagePlayer(tickDamage, f.pos);
+                intern.lastThreatened[static_cast<std::size_t>(p)] = 0.0f;
             }
         }
     }
 
-    // Legt regelmäßig brennende Feuerfelder vor/unter dem Spieler ab (Raumkontrolle!).
-    if (intern.flammeFeldUhr >= std::max(py.flammeFeldIntervall, 0.2f)) {
-        intern.flammeFeldUhr = 0.0f;
-        const float feldAbstand = std::clamp(entfernung * 0.85f, 2.2f, py.flammeReichweite);
-        Vec3 feldOrt = muendung + waagerecht(strahlRichtung) * feldAbstand;
-        const StrahlTreffer boden = physik_.strahl(feldOrt + Vec3{0.0f, 1.2f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.5f);
-        if (boden.getroffen) feldOrt = boden.ort;
-        else feldOrt.y = z_.spieler.ort.y;
-        erzeugeFeuerfeldMitWerten(feldOrt, -1, py.feuerfeldRadius, py.feuerfeldDauer, py.feuerfeldSchadenSek);
+    // Periodically drops burning fire patches in front of / under the player (area denial!).
+    if (intern.flameZoneTimer >= std::max(py.flameFieldInterval, 0.2f)) {
+        intern.flameZoneTimer = 0.0f;
+        const float patchDist = std::clamp(distance * 0.85f, 2.2f, py.flameRange);
+        Vec3 patchPos = muzzle + horizontal(beamDir) * patchDist;
+        const RayHit ground = physics_.raycast(patchPos + Vec3{0.0f, 1.2f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.5f);
+        if (ground.hit) patchPos = ground.pos;
+        else patchPos.y = s_.player.pos.y;
+        spawnFireZoneWithValues(patchPos, -1, py.fireFieldRadius, py.fireFieldDuration, py.fireFieldDamagePerSec);
     }
 
-    if (intern.flammeUhr >= py.flammeDauer) {
-        intern.flammeUhr = 0.0f;
-        g.flammeAktiv = false;
-        intern.pause = py.flammePause * zufall_.bereich(0.85f, 1.15f);
-    }
-}
-
-void Spiel::treffePyroTank(std::size_t nummer, float schaden, Vec3 ort, Vec3 richtung) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    if (!g.lebt || g.typ != GegnerTyp::Pyromane || !g.tankIntakt) return;
-
-    const float hcFaktor = (z_.wellen.hardcore && !g.puppe) ? werte_->hardcore.spielerSchadenFaktor : 1.0f;
-    intern.tankRest -= schaden * hcFaktor;
-    intern.alarm = 3.0f;
-    g.trefferBlitz = 1.0f;
-    z_.anzeige.trefferMarke = 1.0f;
-    z_.anzeige.trefferMarkeKopf = false;
-    z_.anzeige.trefferMarkeKill = false;
-    z_.anzeige.trefferMarkePanzer = true;
-    if (karte_.wellen) beginneKampf(nummer, false);
-    melde(EreignisArt::TrefferKoerper, ort);
-    zeigeTreffer(nummer, static_cast<int>(TeilArt::Brust), ort, richtung * (KUGEL_STOSS * 0.8f), true, false);
-
-    if (intern.tankRest <= 0.0f) {
-        sprengePyroTank(nummer, ort);
+    if (intern.flameTimer >= py.flameDuration) {
+        intern.flameTimer = 0.0f;
+        g.flameActive = false;
+        intern.pause = py.flamePause * rng_.range(0.85f, 1.15f);
     }
 }
 
-void Spiel::sprengePyroTank(std::size_t nummer, Vec3 ort) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    if (!g.lebt || !g.tankIntakt) return;
+void Game::hitPyroTank(std::size_t index, float damage, Vec3 pos, Vec3 dir) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    if (!g.alive || g.type != EnemyType::Pyro || !g.tankIntact) return;
 
-    const PyromaneWerte& py = werte_->pyromane;
-    g.tankIntakt = false;
-    g.flammeAktiv = false;
-    intern.tankRest = 0.0f;
-    intern.flammeUhr = 0.0f;
+    const float hcFactor = (s_.waves.hardcore && !g.dummy) ? values_->hardcore.playerDamageFactor : 1.0f;
+    intern.tankRem -= damage * hcFactor;
+    intern.alert = 3.0f;
+    g.hitFlash = 1.0f;
+    s_.hud.hitmarker = 1.0f;
+    s_.hud.hitmarkerHead = false;
+    s_.hud.hitmarkerKill = false;
+    s_.hud.hitmarkerArmor = true;
+    if (map_.waves) startCombat(index, false);
+    emit(EventKind::HitBody, pos);
+    showHit(index, static_cast<int>(BodyPartKind::Chest), pos, dir * (BULLET_IMPULSE * 0.8f), true, false);
+
+    if (intern.tankRem <= 0.0f) {
+        detonatePyroTank(index, pos);
+    }
+}
+
+void Game::detonatePyroTank(std::size_t index, Vec3 pos) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    if (!g.alive || !g.tankIntact) return;
+
+    const PyroValues& py = values_->pyro;
+    g.tankIntact = false;
+    g.flameActive = false;
+    intern.tankRem = 0.0f;
+    intern.flameTimer = 0.0f;
     intern.pause = 0.0f;
-    intern.taumelUhr = std::max(intern.taumelUhr, py.tankTaumel);
-    g.taumelt = true;
-    if (karte_.wellen && intern.laeufer >= 0) navFuerSoldat(nummer).halteAn(intern.laeufer);
+    intern.staggerTimer = std::max(intern.staggerTimer, py.tankStagger);
+    g.staggered = true;
+    if (map_.waves && intern.agent >= 0) navForSoldier(index).stopAgent(intern.agent);
 
-    z_.explosionen.push_back({ort, py.tankUmgebungRadius, 0.0f});
-    melde(EreignisArt::PyroTankExplosion, ort, py.tankUmgebungRadius);
-    ereignisse_.back().spieler = -1;
-    melde(EreignisArt::Explosion, ort, py.tankUmgebungRadius);
-    ereignisse_.back().wert = EXPLOSION_PYRO_TANK;
-    ereignisse_.back().spieler = -1;
-    geraeusch(ort, werte_->wahrnehmung.hoerweiteExplosion, false);
+    s_.explosions.push_back({pos, py.tankSplashRadius, 0.0f});
+    emit(EventKind::PyroTankExplosion, pos, py.tankSplashRadius);
+    events_.back().player = -1;
+    emit(EventKind::Explosion, pos, py.tankSplashRadius);
+    events_.back().value = EXPLOSION_PYRO_TANK;
+    events_.back().player = -1;
+    sound(pos, values_->perception.hearRangeExplosion, false);
 
-    // Brennendes Kraftstoff-Feuerfeld am Explosionsort erzeugen.
-    Vec3 bodenOrt = g.figur.pos;
-    const StrahlTreffer boden = physik_.strahl(g.figur.pos + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 3.5f);
-    if (boden.getroffen) bodenOrt = boden.ort;
-    erzeugeFeuerfeldMitWerten(bodenOrt, -1, py.feuerfeldRadius, py.feuerfeldDauer, py.feuerfeldSchadenSek);
+    // Spawn burning fuel fire patch at explosion site.
+    Vec3 groundPos = g.figure.pos;
+    const RayHit ground = physics_.raycast(g.figure.pos + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 3.5f);
+    if (ground.hit) groundPos = ground.pos;
+    spawnFireZoneWithValues(groundPos, -1, py.fireFieldRadius, py.fireFieldDuration, py.fireFieldDamagePerSec);
 
-    // 1. Großer Sofort-Schaden am Pyromanen selbst (unreduziert).
-    schadeSoldat(nummer, py.tankExplosionSchaden, static_cast<int>(TeilArt::Brust), ort,
-                 Vec3{0.0f, 1.0f, 0.0f} * (1.8f * KUGEL_STOSS), TrefferArt::Explosion, false);
-    if (!koopAktiv_ || (aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER)) {
-        vergibMedaille(Medaille::TankKnacker);
+    // 1. Massive instant damage to the Pyromaniac himself (unreduced).
+    damageSoldier(index, py.tankExplosionDamage, static_cast<int>(BodyPartKind::Chest), pos,
+                  Vec3{0.0f, 1.0f, 0.0f} * (1.8f * BULLET_IMPULSE), HitKind::Explosion, false);
+    if (!coopActive_ || (activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS)) {
+        awardMedal(Medal::TankBuster);
     }
 
-    // 2. Umgebungsschaden an nahen anderen Gegnern, Fässern, Sentries und Spielern.
-    auto trifftUmgebung = [&](Vec3 punkt, float* anteil) {
-        const float d = laenge(punkt - ort);
-        if (d >= py.tankUmgebungRadius) return false;
+    // 2. Area damage to nearby other enemies, barrels, sentries, and players.
+    auto hitsArea = [&](Vec3 point, float* frac) {
+        const float d = length(point - pos);
+        if (d >= py.tankSplashRadius) return false;
         if (d > 0.35f) {
-            const StrahlTreffer sicht = physik_.strahl(ort, normiert(punkt - ort), d);
-            if (sicht.getroffen && sicht.entfernung < d - 0.3f) return false;
+            const RayHit los = physics_.raycast(pos, normalized(point - pos), d);
+            if (los.hit && los.distance < d - 0.3f) return false;
         }
-        *anteil = 1.0f - d / py.tankUmgebungRadius;
+        *frac = 1.0f - d / py.tankSplashRadius;
         return true;
     };
 
-    for (std::size_t i = 0; i < z_.soldaten.size(); ++i) {
-        if (i == nummer || !z_.soldaten[i].lebt) continue;
-        const bool istVex = z_.soldaten[i].typ == GegnerTyp::KommandantVex;
-        const Vec3 mitte = z_.soldaten[i].figur.pos + Vec3{0.0f, istVex ? 1.15f : 0.9f, 0.0f};
-        const float d = laenge(mitte - ort);
-        const float maxR = py.tankUmgebungRadius + (istVex ? 0.65f : 0.0f);
+    for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+        if (i == index || !s_.soldiers[i].alive) continue;
+        const bool isVex = s_.soldiers[i].type == EnemyType::CommanderVex;
+        const Vec3 center = s_.soldiers[i].figure.pos + Vec3{0.0f, isVex ? 1.15f : 0.9f, 0.0f};
+        const float d = length(center - pos);
+        const float maxR = py.tankSplashRadius + (isVex ? 0.65f : 0.0f);
         if (d >= maxR) continue;
         if (d > 0.35f) {
-            const StrahlTreffer sicht = physik_.strahl(ort, normiert(mitte - ort), d);
-            if (sicht.getroffen && sicht.entfernung < d - 0.3f) continue;
+            const RayHit los = physics_.raycast(pos, normalized(center - pos), d);
+            if (los.hit && los.distance < d - 0.3f) continue;
         }
         const float a = std::clamp(1.0f - d / maxR, 0.0f, 1.0f);
-        schadeSoldat(i, py.tankUmgebungSchaden * a, static_cast<int>(TeilArt::Brust), mitte,
-                     normiert(mitte - ort) * (1.5f * KUGEL_STOSS), TrefferArt::Explosion, false);
+        damageSoldier(i, py.tankSplashDamage * a, static_cast<int>(BodyPartKind::Chest), center,
+                      normalized(center - pos) * (1.5f * BULLET_IMPULSE), HitKind::Explosion, false);
     }
-    for (std::size_t si = 0; si < z_.sentries.size();) {
-        const Vec3 mitte = z_.sentries[si].ort + Vec3{0.0f, 0.5f * SENTRY_HOEHE, 0.0f};
+    for (std::size_t si = 0; si < s_.sentries.size();) {
+        const Vec3 center = s_.sentries[si].pos + Vec3{0.0f, 0.5f * SENTRY_HEIGHT, 0.0f};
         float a = 0.0f;
-        if (trifftUmgebung(mitte, &a)) {
-            const std::size_t vorher = z_.sentries.size();
-            schadeSentry(si, py.tankUmgebungSchaden * a, mitte, normiert(mitte - ort));
-            if (z_.sentries.size() < vorher) continue;
+        if (hitsArea(center, &a)) {
+            const std::size_t before = s_.sentries.size();
+            damageSentry(si, py.tankSplashDamage * a, center, normalized(center - pos));
+            if (s_.sentries.size() < before) continue;
         }
         ++si;
     }
-    for (Fass& fass : z_.faesser) {
-        if (!fass.steht || fass.zuendung >= 0.0f) continue;
+    for (Barrel& barrel : s_.barrels) {
+        if (!barrel.standing || barrel.fuse >= 0.0f) continue;
         float a = 0.0f;
-        if (trifftUmgebung(fass.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f}, &a)) {
-            fass.zuendung = werte_->fass.kettenVerzoegerung;
-            if (aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
-                fass.besitzer = static_cast<std::int8_t>(aktiverSpieler_);
+        if (hitsArea(barrel.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f}, &a)) {
+            barrel.fuse = values_->barrel.chainDelay;
+            if (activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+                barrel.owner = static_cast<std::int8_t>(activePlayer_);
             }
         }
     }
-    if (!koopAktiv_) {
+    if (!coopActive_) {
         float a = 0.0f;
-        if (!z_.spieler.tot && trifftUmgebung(z_.spieler.ort + Vec3{0.0f, 0.9f, 0.0f}, &a)) {
-            schadeSpieler(py.tankUmgebungSchaden * a * 0.75f, ort);
+        if (!s_.player.dead && hitsArea(s_.player.pos + Vec3{0.0f, 0.9f, 0.0f}, &a)) {
+            damagePlayer(py.tankSplashDamage * a * 0.75f, pos);
         }
     } else {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            if (!istSpielerZielbar(p)) continue;
-            const SpielerKontextWechsel kontext(*this, p);
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (!isPlayerTargetable(p)) continue;
+            const PlayerContextScope ctx(*this, p);
             float a = 0.0f;
-            if (trifftUmgebung(z_.spieler.ort + Vec3{0.0f, 0.9f, 0.0f}, &a)) {
-                schadeSpieler(py.tankUmgebungSchaden * a * 0.75f, ort);
+            if (hitsArea(s_.player.pos + Vec3{0.0f, 0.9f, 0.0f}, &a)) {
+                damagePlayer(py.tankSplashDamage * a * 0.75f, pos);
             }
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// 2. DAS PHANTOM (Zickzack-Ansturm, DMR, Teleport-Katana-Konter)
+// 2. THE PHANTOM (Zigzag rush, DMR/shurikens, teleport katana counter)
 // ---------------------------------------------------------------------------
 
-std::optional<Vec3> Spiel::findePhantomTeleportPunkt(Vec3 schuetzeOrt, float schuetzeGier) const {
-    if (!nav_.bereit()) return std::nullopt;
-    const PhantomWerte& ph = werte_->phantom;
-    const float h = std::max(ph.teleportHinterAbstand, 1.1f);
-    const Vec3 vorn{std::sin(schuetzeGier), 0.0f, std::cos(schuetzeGier)};
-    const Vec3 hinten{-vorn.x, 0.0f, -vorn.z};
-    const Vec3 rechts{-std::cos(schuetzeGier), 0.0f, std::sin(schuetzeGier)};
+std::optional<Vec3> Game::findPhantomTeleportPoint(Vec3 shooterPos, float shooterYaw) const {
+    if (!nav_.ready()) return std::nullopt;
+    const PhantomValues& ph = values_->phantom;
+    const float h = std::max(ph.teleportBehindDist, 1.1f);
+    const Vec3 fwd{std::sin(shooterYaw), 0.0f, std::cos(shooterYaw)};
+    const Vec3 back{-fwd.x, 0.0f, -fwd.z};
+    const Vec3 right{-std::cos(shooterYaw), 0.0f, std::sin(shooterYaw)};
 
-    auto pruefe = [&](Vec3 wunsch) -> std::optional<Vec3> {
-        const auto p = nav_.naechsterPunkt(wunsch, 1.4f);
+    auto check = [&](Vec3 wish) -> std::optional<Vec3> {
+        const auto p = nav_.nearestPoint(wish, 1.4f);
         if (!p) return std::nullopt;
-        if (std::fabs(p->y - schuetzeOrt.y) > 1.25f) return std::nullopt;
-        const float d = abstandWaagerecht(*p, schuetzeOrt);
+        if (std::fabs(p->y - shooterPos.y) > 1.25f) return std::nullopt;
+        const float d = horizontalDistance(*p, shooterPos);
         if (d < 0.85f || d > 4.2f) return std::nullopt;
-        if (!physik_.figurPasst(*p, false)) return std::nullopt;
-        // Keine Wand zwischen Landepunkt und Schützen (damit er nie hinter einer Trennwand landet).
-        const Vec3 von = *p + Vec3{0.0f, 1.0f, 0.0f};
-        const Vec3 nach = schuetzeOrt + Vec3{0.0f, 1.0f, 0.0f};
-        const Vec3 diff = nach - von;
-        const float l = laenge(diff);
+        if (!physics_.characterFits(*p, false)) return std::nullopt;
+        // No wall between landing point and shooter (so it never lands behind a partition).
+        const Vec3 from = *p + Vec3{0.0f, 1.0f, 0.0f};
+        const Vec3 to = shooterPos + Vec3{0.0f, 1.0f, 0.0f};
+        const Vec3 diff = to - from;
+        const float l = length(diff);
         if (l > 0.1f) {
-            const StrahlTreffer wand = physik_.strahl(von, diff * (1.0f / l), l);
-            if (wand.getroffen && wand.entfernung < l - 0.15f) return std::nullopt;
+            const RayHit wall = physics_.raycast(from, diff * (1.0f / l), l);
+            if (wall.hit && wall.distance < l - 0.15f) return std::nullopt;
         }
         return p;
     };
 
-    // Priorität 1: Direkt hinter dem Schützen (leicht versetzt bei enger Ecke).
-    const std::array<Vec3, 13> kandidaten = {
-        schuetzeOrt + hinten * h,
-        schuetzeOrt + hinten * (h + 0.55f),
-        schuetzeOrt + hinten * (h * 0.8f) + rechts * 0.7f,
-        schuetzeOrt + hinten * (h * 0.8f) - rechts * 0.7f,
-        schuetzeOrt + hinten * (h + 0.4f) + rechts * 1.1f,
-        schuetzeOrt + hinten * (h + 0.4f) - rechts * 1.1f,
-        // Priorität 2: Seitlich neben dem Schützen (falls Rücken an Wand).
-        schuetzeOrt + rechts * h,
-        schuetzeOrt - rechts * h,
-        schuetzeOrt + rechts * (h + 0.6f) + hinten * 0.4f,
-        schuetzeOrt - rechts * (h + 0.6f) + hinten * 0.4f,
-        // Priorität 3: Vor dem Schützen (Notfall-Fallback in Sackgasse).
-        schuetzeOrt + vorn * h + rechts * 0.6f,
-        schuetzeOrt + vorn * h - rechts * 0.6f,
-        schuetzeOrt + vorn * (h + 0.5f),
+    // Priority 1: Directly behind the shooter (slightly offset in tight corners).
+    const std::array<Vec3, 13> candidates = {
+        shooterPos + back * h,
+        shooterPos + back * (h + 0.55f),
+        shooterPos + back * (h * 0.8f) + right * 0.7f,
+        shooterPos + back * (h * 0.8f) - right * 0.7f,
+        shooterPos + back * (h + 0.4f) + right * 1.1f,
+        shooterPos + back * (h + 0.4f) - right * 1.1f,
+        // Priority 2: Beside the shooter (if back is against a wall).
+        shooterPos + right * h,
+        shooterPos - right * h,
+        shooterPos + right * (h + 0.6f) + back * 0.4f,
+        shooterPos - right * (h + 0.6f) + back * 0.4f,
+        // Priority 3: In front of the shooter (emergency fallback in dead end).
+        shooterPos + fwd * h + right * 0.6f,
+        shooterPos + fwd * h - right * 0.6f,
+        shooterPos + fwd * (h + 0.5f),
     };
-    for (const Vec3& k : kandidaten) {
-        if (const auto ok = pruefe(k)) return ok;
+    for (const Vec3& k : candidates) {
+        if (const auto ok = check(k)) return ok;
     }
     return std::nullopt;
 }
 
-bool Spiel::loesePhantomTeleportKonterAus(std::size_t nummer, int schuetzePlatz) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    const PhantomWerte& ph = werte_->phantom;
+bool Game::triggerPhantomTeleportCounter(std::size_t index, int shooterSlot) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    const PhantomValues& ph = values_->phantom;
 
-    if (!g.lebt || g.typ != GegnerTyp::Phantom || !karte_.wellen || gegnerStehen_) return false;
-    if (intern.teleportSperre > 0.0f || intern.katanaUhr >= 0.0f || intern.taumelUhr > 0.0f) return false;
-    if (koopAktiv_ && !istSpielerZielbar(schuetzePlatz)) return false;
-    if (!koopAktiv_ && (z_.spieler.tot || z_.spieler.amBodenLiegt || z_.spieler.ausgeblutet)) return false;
+    if (!g.alive || g.type != EnemyType::Phantom || !map_.waves || enemiesStandStill_) return false;
+    if (intern.teleportCooldown > 0.0f || intern.katanaTimer >= 0.0f || intern.staggerTimer > 0.0f) return false;
+    if (coopActive_ && !isPlayerTargetable(shooterSlot)) return false;
+    if (!coopActive_ && (s_.player.dead || s_.player.downed || s_.player.bledOut)) return false;
 
-    const SpielerKontextWechsel kontext(*this, schuetzePlatz);
-    const Vec3 schuetzeOrt = z_.spieler.ort;
-    const float schuetzeGier = z_.spieler.gier;
+    const PlayerContextScope ctx(*this, shooterSlot);
+    const Vec3 shooterPos = s_.player.pos;
+    const float shooterYaw = s_.player.yaw;
 
-    const auto ziel = findePhantomTeleportPunkt(schuetzeOrt, schuetzeGier);
-    if (!ziel) return false;
+    const auto target = findPhantomTeleportPoint(shooterPos, shooterYaw);
+    if (!target) return false;
 
-    const Vec3 absprung = g.figur.pos;
-    g.teleportVon = absprung;
-    g.teleportEffekt = 1.0f;
-    g.figur.pos = *ziel;
-    g.figur.richtung = gierZu(*ziel, schuetzeOrt);
-    g.figur.ducken = 0.0f;
-    g.figur.anschlag = 1.0f;
-    if (intern.laeufer >= 0) {
-        Navigation& n = navFuerSoldat(nummer);
-        n.versetze(intern.laeufer, *ziel);
-        n.halteAn(intern.laeufer);
+    const Vec3 takeoff = g.figure.pos;
+    g.teleportFrom = takeoff;
+    g.teleportEffect = 1.0f;
+    g.figure.pos = *target;
+    g.figure.yaw = yawTo(*target, shooterPos);
+    g.figure.crouch = 0.0f;
+    g.figure.aim = 1.0f;
+    if (intern.agent >= 0) {
+        Navigation& n = navForSoldier(index);
+        n.teleportAgent(intern.agent, *target);
+        n.stopAgent(intern.agent);
     }
 
-    // 1. Teleport-Ereignis (Sound + Schatten-VFX von normale=Absprung bis ort=Landung).
-    melde(EreignisArt::PhantomTeleport, *ziel, 1.0f);
-    ereignisse_.back().normale = absprung;
-    ereignisse_.back().richtung = normiert(waagerecht(schuetzeOrt - *ziel));
-    ereignisse_.back().spieler = -1;
+    // 1. Teleport event (sound + shadow VFX from normal=takeoff to pos=landing).
+    emit(EventKind::PhantomTeleport, *target, 1.0f);
+    events_.back().normal = takeoff;
+    events_.back().direction = normalized(horizontal(shooterPos - *target));
+    events_.back().player = -1;
 
-    // 2. Rauchwolke direkt neben dem Spieler fallen lassen (damit Mitspieler im Koop schlecht helfen können).
-    Rauchwolke wolke;
-    wolke.ort = schuetzeOrt + Vec3{0.0f, 0.2f, 0.0f};
-    wolke.dauer = ph.rauchDauer;
-    wolke.radius = ph.rauchRadius;
-    wolke.alter = std::min(werte_->rauch.aufbau * 0.6f, ph.rauchDauer * 0.15f);
-    z_.rauch.push_back(wolke);
-    melde(EreignisArt::RauchStart, wolke.ort);
-    ereignisse_.back().spieler = -1;
+    // 2. Drop smoke cloud right next to the player (making co-op assistance harder).
+    SmokeCloud cloud;
+    cloud.pos = shooterPos + Vec3{0.0f, 0.2f, 0.0f};
+    cloud.duration = ph.smokeDuration;
+    cloud.radius = ph.smokeRadius;
+    cloud.age = std::min(values_->smoke.buildup * 0.6f, ph.smokeDuration * 0.15f);
+    s_.smoke.push_back(cloud);
+    emit(EventKind::SmokeStart, cloud.pos);
+    events_.back().player = -1;
 
-    // 3. Schützen für 0,5 s betäuben (im Koop pro Spieler im Kontext!).
-    z_.spieler.betaebtRest = std::max(z_.spieler.betaebtRest, ph.betaebungDauer);
-    z_.spieler.rutscht = false;
-    z_.spieler.plattenAnteil = 0.0f;
-    z_.waffe.laedtNach = false;
-    z_.waffe.nachladeAnteil = 0.0f;
-    p_.nachladeRest = 0.0f;
+    // 3. Stun shooter for 0.5 s (in co-op per player in context!).
+    s_.player.stunRemaining = std::max(s_.player.stunRemaining, ph.stunDuration);
+    s_.player.sliding = false;
+    s_.player.plateRatio = 0.0f;
+    s_.weapon.reloading = false;
+    s_.weapon.reloadRatio = 0.0f;
+    p_.reloadRem = 0.0f;
 
-    // 4. Katana ziehen & sofortigen Hieb einleiten + sauberer Cooldown!
-    intern.katanaUhr = 0.0f;
-    intern.katanaGetroffen = false;
-    g.katanaAnteil = 0.02f;
-    intern.teleportSperre = ph.teleportAbklingzeit * (intern.istLeibwaechter ? 1.5f : 1.0f);
-    intern.zielSpieler = schuetzePlatz >= 0 ? schuetzePlatz : 0;
-    intern.letzterOrt = schuetzeOrt;
-    intern.letzterSichtOrt = schuetzeOrt;
-    intern.ki = Ki::Kampf;
-    intern.sieht = true;
-    intern.reaktion = 0.0f;
-    intern.kiUhr = 0.35f;
+    // 4. Draw katana & initiate immediate slash + clean cooldown!
+    intern.katanaTimer = 0.0f;
+    intern.katanaHit = false;
+    g.katanaFraction = 0.02f;
+    intern.teleportCooldown = ph.teleportCooldown * (intern.isBodyguard ? 1.5f : 1.0f);
+    intern.targetPlayer = shooterSlot >= 0 ? shooterSlot : 0;
+    intern.lastPos = shooterPos;
+    intern.lastSightPos = shooterPos;
+    intern.ai = Ai::Combat;
+    intern.sees = true;
+    intern.reaction = 0.0f;
+    intern.aiTimer = 0.35f;
 
-    melde(EreignisArt::PhantomKatanaZiehen, *ziel + Vec3{0.0f, 1.25f, 0.0f});
-    ereignisse_.back().spieler = -1;
+    emit(EventKind::PhantomKatanaDraw, *target + Vec3{0.0f, 1.25f, 0.0f});
+    events_.back().player = -1;
     return true;
 }
 
-void Spiel::denkePhantom(std::size_t nummer) {
-    SoldatIntern& intern = soldaten_[nummer];
-    const PhantomWerte& ph = werte_->phantom;
-    const Vec3 ort = z_.soldaten[nummer].figur.pos;
-    if (intern.katanaUhr >= 0.0f) {
-        bleibeStehen(nummer);
-        intern.kiUhr = 0.15f;
+void Game::thinkPhantom(std::size_t index) {
+    SoldierInternal& intern = soldiers_[index];
+    const PhantomValues& ph = values_->phantom;
+    const Vec3 pos = s_.soldiers[index].figure.pos;
+    if (intern.katanaTimer >= 0.0f) {
+        stopEnemy(index);
+        intern.aiTimer = 0.15f;
         return;
     }
-    const float d = abstandWaagerecht(ort, intern.letzterOrt);
-    const bool andereHoehe = std::fabs(ort.y - intern.letzterOrt.y) > 1.0f;
-    if (d <= ph.katanaReichweite * 0.75f && !andereHoehe && intern.sieht) {
-        bleibeStehen(nummer);
-        intern.kiUhr = 0.20f;
+    const float d = horizontalDistance(pos, intern.lastPos);
+    const bool diffHeight = std::fabs(pos.y - intern.lastPos.y) > 1.0f;
+    if (d <= ph.katanaRange * 0.75f && !diffHeight && intern.sees) {
+        stopEnemy(index);
+        intern.aiTimer = 0.20f;
         return;
     }
 
-    // Zickzack-Ansturm direkt auf den Spieler zu!
-    if (ph.hakenWeite > 0.0f && d > 3.5f && d < 32.0f && !andereHoehe) {
-        const Vec3 zuZiel = waagerecht(intern.letzterOrt - ort);
-        const float strecke = laenge(zuZiel);
-        if (strecke > 2.5f) {
-            const Vec3 vor = zuZiel * (1.0f / strecke);
-            const Vec3 quer{-vor.z, 0.0f, vor.x};
-            const float schritt = std::min(strecke * 0.65f, 5.5f);
-            auto versucheHaken = [&](float seite) -> std::optional<Vec3> {
-                const Vec3 etappe = ort + vor * schritt + quer * (seite * ph.hakenWeite);
-                const auto p = nav_.naechsterPunkt(etappe, 2.0f);
-                if (p && nav_.geradeFrei(ort, *p)) return p;
+    // Zigzag rush straight toward the player!
+    if (ph.zigzagWidth > 0.0f && d > 3.5f && d < 32.0f && !diffHeight) {
+        const Vec3 toTarget = horizontal(intern.lastPos - pos);
+        const float dist = length(toTarget);
+        if (dist > 2.5f) {
+            const Vec3 fwd = toTarget * (1.0f / dist);
+            const Vec3 side{-fwd.z, 0.0f, fwd.x};
+            const float step = std::min(dist * 0.65f, 5.5f);
+            auto tryJuke = [&](float s) -> std::optional<Vec3> {
+                const Vec3 leg = pos + fwd * step + side * (s * ph.zigzagWidth);
+                const auto p = nav_.nearestPoint(leg, 2.0f);
+                if (p && nav_.isLineClear(pos, *p)) return p;
                 return std::nullopt;
             };
-            if (const auto haken = versucheHaken(intern.hakenSeite)) {
-                setzeLaufziel(nummer, *haken, true);
-                intern.kiUhr = 0.25f;
+            if (const auto juke = tryJuke(intern.jukeSide)) {
+                setMoveTarget(index, *juke, true);
+                intern.aiTimer = 0.25f;
                 return;
             }
-            if (const auto gegen = versucheHaken(-intern.hakenSeite)) {
-                intern.hakenSeite = -intern.hakenSeite;
-                setzeLaufziel(nummer, *gegen, true);
-                intern.kiUhr = 0.25f;
+            if (const auto opp = tryJuke(-intern.jukeSide)) {
+                intern.jukeSide = -intern.jukeSide;
+                setMoveTarget(index, *opp, true);
+                intern.aiTimer = 0.25f;
                 return;
             }
         }
     }
 
-    setzeLaufziel(nummer, intern.letzterOrt, true);
-    intern.kiUhr = 0.30f;
+    setMoveTarget(index, intern.lastPos, true);
+    intern.aiTimer = 0.30f;
 }
 
-bool Spiel::phantomWirftShuriken(std::size_t nummer) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    const PhantomWerte& ph = werte_->phantom;
-    const SpielerZustand& s = z_.spieler;
+bool Game::phantomThrowsShuriken(std::size_t index) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    const PhantomValues& ph = values_->phantom;
+    const PlayerState& p = s_.player;
 
-    if (intern.taumelUhr > 0.0f || gegnerGeblendet(nummer) || s.tot || s.amBodenLiegt || s.ausgeblutet) {
+    if (intern.staggerTimer > 0.0f || enemyBlinded(index) || p.dead || p.downed || p.bledOut) {
         return false;
     }
 
-    const Figur& f = g.figur;
-    const Vec3 vorn{std::sin(f.richtung), 0.0f, std::cos(f.richtung)};
-    const Vec3 rechts{-vorn.z, 0.0f, vorn.x};
-    const Vec3 kopfMitte = f.pos + Vec3{0.0f, 1.38f, 0.0f};
-    Vec3 start = kopfMitte + vorn * 0.42f + rechts * 0.16f;
-    const Vec3 handWeg = start - kopfMitte;
-    const float handDist = laenge(handWeg);
+    const Figure& f = g.figure;
+    const Vec3 fwd{std::sin(f.yaw), 0.0f, std::cos(f.yaw)};
+    const Vec3 right{-fwd.z, 0.0f, fwd.x};
+    const Vec3 headCenter = f.pos + Vec3{0.0f, 1.38f, 0.0f};
+    Vec3 start = headCenter + fwd * 0.42f + right * 0.16f;
+    const Vec3 handStep = start - headCenter;
+    const float handDist = length(handStep);
     if (handDist > 1.0e-4f) {
-        const StrahlTreffer wand = physik_.strahl(kopfMitte, handWeg * (1.0f / handDist), handDist + 0.08f);
-        if (wand.getroffen) start = kopfMitte;
+        const RayHit wall = physics_.raycast(headCenter, handStep * (1.0f / handDist), handDist + 0.08f);
+        if (wall.hit) start = headCenter;
     }
 
-    Vec3 ziel = s.ort + Vec3{0.0f, s.augenhoehe * 0.68f, 0.0f};
-    if (!sichtFrei(start, ziel)) {
-        const Vec3 kopfZiel = auge();
-        if (!sichtFrei(start, kopfZiel)) return false;
-        ziel = kopfZiel;
+    Vec3 target = p.pos + Vec3{0.0f, p.eyeHeight * 0.68f, 0.0f};
+    if (!lineOfSightClear(start, target)) {
+        const Vec3 headTarget = eye();
+        if (!lineOfSightClear(start, headTarget)) return false;
+        target = headTarget;
     }
 
-    const float dist = laenge(ziel - start);
+    const float dist = length(target - start);
     if (dist < 0.25f) return false;
-    const float tempo = std::max(ph.shurikenTempo, 5.0f);
-    const float tFlug = dist / tempo;
-    const Vec3 zielKomp = ziel + Vec3{0.0f, std::min(0.5f * ph.shurikenSchwerkraft * tFlug * tFlug, 1.4f), 0.0f};
-    const Vec3 basisRichtung = normiert(zielKomp - start);
+    const float speed = std::max(ph.shurikenSpeed, 5.0f);
+    const float tFlight = dist / speed;
+    const Vec3 targetComp = target + Vec3{0.0f, std::min(0.5f * ph.shurikenGravity * tFlight * tFlight, 1.4f), 0.0f};
+    const Vec3 baseDir = normalized(targetComp - start);
 
-    const float yawOff = gradZuBogen(zufall_.bereich(-ph.shurikenStreuung, ph.shurikenStreuung));
-    const float pitchOff = gradZuBogen(zufall_.bereich(-ph.shurikenStreuung * 0.5f, ph.shurikenStreuung * 0.5f));
+    const float yawOff = degToRad(rng_.range(-ph.shurikenSpread, ph.shurikenSpread));
+    const float pitchOff = degToRad(rng_.range(-ph.shurikenSpread * 0.5f, ph.shurikenSpread * 0.5f));
     const float c = std::cos(yawOff);
     const float sn = std::sin(yawOff);
-    const Vec3 dir = normiert({basisRichtung.x * c + basisRichtung.z * sn, basisRichtung.y + std::sin(pitchOff),
-                               -basisRichtung.x * sn + basisRichtung.z * c});
+    const Vec3 dir = normalized({baseDir.x * c + baseDir.z * sn, baseDir.y + std::sin(pitchOff),
+                                 -baseDir.x * sn + baseDir.z * c});
 
-    while (z_.granaten.size() >= 32) {
-        auto it = std::find_if(z_.granaten.begin(), z_.granaten.end(),
-                               [](const Granate& gr) { return gr.art == GRANATE_SHURIKEN; });
-        if (it == z_.granaten.end()) break;
-        z_.granaten.erase(it);
+    while (s_.grenades.size() >= 32) {
+        auto it = std::find_if(s_.grenades.begin(), s_.grenades.end(),
+                               [](const Grenade& gr) { return gr.kind == GRENADE_SHURIKEN; });
+        if (it == s_.grenades.end()) break;
+        s_.grenades.erase(it);
     }
-    if (z_.granaten.size() >= 32) return false;
+    if (s_.grenades.size() >= 32) return false;
 
-    Granate gr;
-    gr.ort = start;
-    gr.tempo = dir * tempo;
-    gr.art = GRANATE_SHURIKEN;
-    gr.zuender = 0.0f;
-    gr.vomGegner = true;
-    gr.liegt = false;
-    gr.drehung = static_cast<float>(intern.imFeuerstoss) * 0.72f;
-    gr.besitzer = -1;
-    gr.schaden = ph.shurikenSchaden;
-    gr.schwerkraft = ph.shurikenSchwerkraft;
-    z_.granaten.push_back(gr);
+    Grenade gr;
+    gr.pos = start;
+    gr.vel = dir * speed;
+    gr.kind = GRENADE_SHURIKEN;
+    gr.fuse = 0.0f;
+    gr.fromEnemy = true;
+    gr.resting = false;
+    gr.spin = static_cast<float>(intern.inBurst) * 0.72f;
+    gr.owner = -1;
+    gr.damage = ph.shurikenDamage;
+    gr.gravity = ph.shurikenGravity;
+    s_.grenades.push_back(gr);
 
-    g.wurfAnteil = 1.0f;
-    melde(EreignisArt::PhantomShurikenWurf, start);
-    ereignisse_.back().richtung = dir;
-    ereignisse_.back().wert = intern.imFeuerstoss + 1;
-    ereignisse_.back().spieler = -1;
+    g.throwRatio = 1.0f;
+    emit(EventKind::PhantomShurikenThrow, start);
+    events_.back().direction = dir;
+    events_.back().value = intern.inBurst + 1;
+    events_.back().player = -1;
     return true;
 }
 
-void Spiel::kaempfePhantom(std::size_t nummer, float entfernung) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    Figur& f = g.figur;
-    const PhantomWerte& ph = werte_->phantom;
-    const SpielerZustand& s = z_.spieler;
+void Game::fightPhantom(std::size_t index, float distance) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    Figure& f = g.figure;
+    const PhantomValues& ph = values_->phantom;
+    const PlayerState& p = s_.player;
 
-    f.ducken = naehere(f.ducken, 0.0f, 5.0f * DT);
-    intern.katanaSperre = std::max(intern.katanaSperre - DT, 0.0f);
+    f.crouch = approach(f.crouch, 0.0f, 5.0f * DT);
+    intern.katanaCooldown = std::max(intern.katanaCooldown - DT, 0.0f);
     intern.pause = std::max(intern.pause - DT, 0.0f);
 
-    if (s.tot || s.amBodenLiegt || s.ausgeblutet) {
-        intern.katanaUhr = -1.0f;
-        intern.katanaGetroffen = false;
-        intern.imFeuerstoss = 0;
-        intern.schussUhr = 0.0f;
-        g.katanaAnteil = 0.0f;
-        f.anschlag = naehere(f.anschlag, 0.0f, 3.0f * DT);
+    if (p.dead || p.downed || p.bledOut) {
+        intern.katanaTimer = -1.0f;
+        intern.katanaHit = false;
+        intern.inBurst = 0;
+        intern.shotTimer = 0.0f;
+        g.katanaFraction = 0.0f;
+        f.aim = approach(f.aim, 0.0f, 3.0f * DT);
         return;
     }
 
-    // Zickzack-Taktgeber läuft ständig im Kampf.
-    intern.hakenUhr -= DT;
-    if (intern.hakenUhr <= 0.0f) {
-        intern.hakenSeite = -intern.hakenSeite;
-        intern.hakenUhr = ph.hakenTakt * zufall_.bereich(0.85f, 1.15f);
-        intern.kiUhr = std::min(intern.kiUhr, 0.05f);
+    // Zigzag timer runs continuously in combat.
+    intern.jukeTimer -= DT;
+    if (intern.jukeTimer <= 0.0f) {
+        intern.jukeSide = -intern.jukeSide;
+        intern.jukeTimer = ph.zigzagInterval * rng_.range(0.85f, 1.15f);
+        intern.aiTimer = std::min(intern.aiTimer, 0.05f);
     }
 
-    const float nah = laenge(f.pos - s.ort);
-    const bool gleicheHoehe = std::fabs(f.pos.y - s.ort.y) < 1.8f;
+    const float nearDist = length(f.pos - p.pos);
+    const bool sameHeight = std::fabs(f.pos.y - p.pos.y) < 1.8f;
 
-    // Laufender Katana-Angriff (nach Teleport-Konter oder regulär im Nahkampf):
-    if (intern.katanaUhr >= 0.0f) {
-        intern.imFeuerstoss = 0;
-        intern.schussUhr = 0.0f;
-        intern.katanaUhr += DT;
-        const float dauer = std::max(ph.katanaDauer, 0.15f);
-        g.katanaAnteil = std::clamp(intern.katanaUhr / dauer, 0.01f, 1.0f);
-        f.anschlag = 1.0f;
-        dreheGegnerZu(nummer, s.ort, ph.drehTempo * 2.2f);
-        if (!intern.katanaGetroffen && intern.katanaUhr >= ph.katanaAusholen) {
-            intern.katanaGetroffen = true;
-            const bool trifft = gleicheHoehe && nah <= ph.katanaReichweite + 0.35f;
-            melde(EreignisArt::PhantomKatanaHieb, f.pos + Vec3{0.0f, 1.25f, 0.0f});
-            ereignisse_.back().richtung = normiert(waagerecht(s.ort - f.pos));
-            ereignisse_.back().wert = trifft ? 1 : 0;
-            ereignisse_.back().spieler = -1;
-            if (trifft) {
-                float sf = (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::OhneRegeneration)
-                               ? werte_->wellenRisiko.ohneRegenSchadenFaktor
+    // Ongoing katana attack (after teleport counter or regular melee):
+    if (intern.katanaTimer >= 0.0f) {
+        intern.inBurst = 0;
+        intern.shotTimer = 0.0f;
+        intern.katanaTimer += DT;
+        const float duration = std::max(ph.katanaDuration, 0.15f);
+        g.katanaFraction = std::clamp(intern.katanaTimer / duration, 0.01f, 1.0f);
+        f.aim = 1.0f;
+        turnEnemyToward(index, p.pos, ph.turnSpeed * 2.2f);
+        if (!intern.katanaHit && intern.katanaTimer >= ph.katanaWindup) {
+            intern.katanaHit = true;
+            const bool hits = sameHeight && nearDist <= ph.katanaRange + 0.35f;
+            emit(EventKind::PhantomKatanaSlash, f.pos + Vec3{0.0f, 1.25f, 0.0f});
+            events_.back().direction = normalized(horizontal(p.pos - f.pos));
+            events_.back().value = hits ? 1 : 0;
+            events_.back().player = -1;
+            if (hits) {
+                float sf = (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen)
+                               ? values_->waveRisk.noRegenDamageFactor
                                : 1.0f;
-                if (z_.wellen.hardcore) sf *= werte_->hardcore.gegnerSchadenFaktor;
-                schadeSpieler(ph.katanaSchaden * sf, f.pos);
-                if (koopAktiv_ && aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
-                    intern.zuletztBedroht[static_cast<std::size_t>(aktiverSpieler_)] = 0.0f;
+                if (s_.waves.hardcore) sf *= values_->hardcore.enemyDamageFactor;
+                damagePlayer(ph.katanaDamage * sf, f.pos);
+                if (coopActive_ && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+                    intern.lastThreatened[static_cast<std::size_t>(activePlayer_)] = 0.0f;
                 }
             }
         }
-        if (intern.katanaUhr >= dauer) {
-            intern.katanaUhr = -1.0f;
-            intern.katanaGetroffen = false;
-            g.katanaAnteil = 0.0f;
-            intern.katanaSperre = ph.katanaPause;
+        if (intern.katanaTimer >= duration) {
+            intern.katanaTimer = -1.0f;
+            intern.katanaHit = false;
+            g.katanaFraction = 0.0f;
+            intern.katanaCooldown = ph.katanaPause;
         }
         return;
     }
 
-    g.katanaAnteil = 0.0f;
-    if (intern.taumelUhr > 0.0f || gegnerGeblendet(nummer)) {
-        intern.imFeuerstoss = 0;
-        intern.schussUhr = 0.0f;
-        f.anschlag = naehere(f.anschlag, 0.0f, 5.0f * DT);
+    g.katanaFraction = 0.0f;
+    if (intern.staggerTimer > 0.0f || enemyBlinded(index)) {
+        intern.inBurst = 0;
+        intern.shotTimer = 0.0f;
+        f.aim = approach(f.aim, 0.0f, 5.0f * DT);
         return;
     }
 
-    f.anschlag = naehere(f.anschlag, 1.0f, 6.0f * DT);
-    if (!intern.sieht) {
-        intern.imFeuerstoss = 0;
-        intern.schussUhr = 0.0f;
+    f.aim = approach(f.aim, 1.0f, 6.0f * DT);
+    if (!intern.sees) {
+        intern.inBurst = 0;
+        intern.shotTimer = 0.0f;
         return;
     }
-    if (!dreheGegnerZu(nummer, s.ort, ph.drehTempo)) return;
-    if (intern.reaktion > 0.0f) {
-        intern.reaktion -= DT;
-        return;
-    }
-
-    // Im Nahkampf direkt Katana ziehen!
-    if (gleicheHoehe && nah <= ph.katanaReichweite * 0.9f && intern.katanaSperre <= 0.0f) {
-        intern.imFeuerstoss = 0;
-        intern.schussUhr = 0.0f;
-        intern.katanaUhr = 0.0f;
-        intern.katanaGetroffen = false;
-        g.katanaAnteil = 0.02f;
-        melde(EreignisArt::PhantomKatanaZiehen, f.pos + Vec3{0.0f, 1.25f, 0.0f});
-        ereignisse_.back().spieler = -1;
+    if (!turnEnemyToward(index, p.pos, ph.turnSpeed)) return;
+    if (intern.reaction > 0.0f) {
+        intern.reaction -= DT;
         return;
     }
 
-    // Im Zickzack-Lauf eine schnelle 3er-Salve aus Shurikens werfen!
-    if (entfernung > ph.shurikenReichweite || intern.pause > 0.0f) return;
-    intern.schussUhr -= DT;
-    if (intern.schussUhr <= 0.0f) {
-        if (phantomWirftShuriken(nummer)) {
-            const int anzahl = std::clamp(ph.shurikenAnzahl, 1, 9);
-            if (++intern.imFeuerstoss >= anzahl) {
-                intern.imFeuerstoss = 0;
-                intern.pause = ph.shurikenPause * zufall_.bereich(0.88f, 1.14f);
-                intern.schussUhr = 0.0f;
+    // In close quarters draw katana immediately!
+    if (sameHeight && nearDist <= ph.katanaRange * 0.9f && intern.katanaCooldown <= 0.0f) {
+        intern.inBurst = 0;
+        intern.shotTimer = 0.0f;
+        intern.katanaTimer = 0.0f;
+        intern.katanaHit = false;
+        g.katanaFraction = 0.02f;
+        emit(EventKind::PhantomKatanaDraw, f.pos + Vec3{0.0f, 1.25f, 0.0f});
+        events_.back().player = -1;
+        return;
+    }
+
+    // While zigzagging throw a fast 3-shuriken burst!
+    if (distance > ph.shurikenRange || intern.pause > 0.0f) return;
+    intern.shotTimer -= DT;
+    if (intern.shotTimer <= 0.0f) {
+        if (phantomThrowsShuriken(index)) {
+            const int count = std::clamp(ph.shurikenCount, 1, 9);
+            if (++intern.inBurst >= count) {
+                intern.inBurst = 0;
+                intern.pause = ph.shurikenPause * rng_.range(0.88f, 1.14f);
+                intern.shotTimer = 0.0f;
             } else {
-                intern.schussUhr = std::max(ph.shurikenSalveAbstand, DT);
+                intern.shotTimer = std::max(ph.shurikenBurstInterval, DT);
             }
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// 3. DER TECHNIKER / PIONIER (Schutz-Drohne, Sentry Guns, EMP, Aggro-Twist)
+// 3. THE TECHNICIAN / PIONEER (Shield Drone, Sentry Guns, EMP, Aggro Twist)
 // ---------------------------------------------------------------------------
 
-void Spiel::denkeTechniker(std::size_t nummer) {
-    SoldatIntern& intern = soldaten_[nummer];
-    const TechnikerWerte& tk = werte_->techniker;
-    const float d = abstandWaagerecht(z_.soldaten[nummer].figur.pos, intern.letzterOrt);
-    if (d < 7.0f && weicheZurueck(nummer, 7.0f)) {
-        intern.kiUhr = 0.9f;
+void Game::thinkEngineer(std::size_t index) {
+    SoldierInternal& intern = soldiers_[index];
+    const TechnicianValues& tk = values_->technician;
+    const float d = horizontalDistance(s_.soldiers[index].figure.pos, intern.lastPos);
+    if (d < 7.0f && backAway(index, 7.0f)) {
+        intern.aiTimer = 0.9f;
         return;
     }
-    if (!intern.sieht || d > tk.kampfAbstand + 3.0f) {
-        setzeLaufziel(nummer, intern.letzterOrt, d > tk.kampfAbstand + 8.0f);
+    if (!intern.sees || d > tk.combatDistance + 3.0f) {
+        setMoveTarget(index, intern.lastPos, d > tk.combatDistance + 8.0f);
     } else {
-        bleibeStehen(nummer);
+        stopEnemy(index);
     }
-    intern.kiUhr = 0.65f;
+    intern.aiTimer = 0.65f;
 }
 
-bool Spiel::technikerPlatziereSentry(std::size_t nummer) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    const TechnikerWerte& tk = werte_->techniker;
-    if (intern.sentrySperre > 0.0f || intern.taumelUhr > 0.0f || gegnerGeblendet(nummer)) return false;
-    if (z_.sentries.size() >= MAX_SENTRIES_WELT) return false;
+bool Game::engineerPlacesSentry(std::size_t index) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    const TechnicianValues& tk = values_->technician;
+    if (intern.sentryCooldown > 0.0f || intern.staggerTimer > 0.0f || enemyBlinded(index)) return false;
+    if (s_.sentries.size() >= MAX_SENTRIES_WORLD) return false;
 
-    int eigene = 0;
-    for (const SentryZustand& s : z_.sentries) {
-        if (s.besitzerTechniker == static_cast<int>(nummer)) ++eigene;
+    int ownCount = 0;
+    for (const SentryState& s : s_.sentries) {
+        if (s.ownerEngineer == static_cast<int>(index)) ++ownCount;
     }
-    if (eigene >= tk.sentryMax) return false;
+    if (ownCount >= tk.sentryMax) return false;
 
-    const Vec3 vorn{std::sin(g.figur.richtung), 0.0f, std::cos(g.figur.richtung)};
-    const Vec3 rechts{-std::cos(g.figur.richtung), 0.0f, std::sin(g.figur.richtung)};
-    const std::array<Vec3, 4> versuche = {
-        g.figur.pos + vorn * 1.45f + rechts * 0.55f,
-        g.figur.pos + vorn * 1.45f - rechts * 0.55f,
-        g.figur.pos + rechts * 1.55f,
-        g.figur.pos - rechts * 1.55f,
+    const Vec3 fwd{std::sin(g.figure.yaw), 0.0f, std::cos(g.figure.yaw)};
+    const Vec3 right{-std::cos(g.figure.yaw), 0.0f, std::sin(g.figure.yaw)};
+    const std::array<Vec3, 4> attempts = {
+        g.figure.pos + fwd * 1.45f + right * 0.55f,
+        g.figure.pos + fwd * 1.45f - right * 0.55f,
+        g.figure.pos + right * 1.55f,
+        g.figure.pos - right * 1.55f,
     };
 
-    std::optional<Vec3> platz;
-    for (const Vec3& wunsch : versuche) {
-        const auto p = nav_.naechsterPunkt(wunsch, 1.5f);
-        if (!p || std::fabs(p->y - g.figur.pos.y) > 0.8f) continue;
-        bool zuNah = false;
-        for (const SentryZustand& s : z_.sentries) {
-            if (abstandWaagerecht(s.ort, *p) < 1.5f) {
-                zuNah = true;
+    std::optional<Vec3> spot;
+    for (const Vec3& wish : attempts) {
+        const auto p = nav_.nearestPoint(wish, 1.5f);
+        if (!p || std::fabs(p->y - g.figure.pos.y) > 0.8f) continue;
+        bool tooClose = false;
+        for (const SentryState& s : s_.sentries) {
+            if (horizontalDistance(s.pos, *p) < 1.5f) {
+                tooClose = true;
                 break;
             }
         }
-        if (!zuNah) {
-            platz = *p;
+        if (!tooClose) {
+            spot = *p;
             break;
         }
     }
-    if (!platz) return false;
+    if (!spot) return false;
 
-    Vec3 bodenOrt = *platz;
-    const StrahlTreffer boden = physik_.strahl(bodenOrt + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 3.0f);
-    if (boden.getroffen) bodenOrt.y = boden.ort.y;
+    Vec3 groundPos = *spot;
+    const RayHit ground = physics_.raycast(groundPos + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 3.0f);
+    if (ground.hit) groundPos.y = ground.pos.y;
 
-    SentryZustand s;
-    s.id = naechsteSentryId_++;
-    if (naechsteSentryId_ == 0) naechsteSentryId_ = 1;
-    s.besitzerTechniker = static_cast<int>(nummer);
-    s.ort = bodenOrt;
-    s.gier = g.figur.richtung;
-    s.gesundheit = tk.sentryHp;
-    s.gesundheitMax = tk.sentryHp;
-    s.aufbauAnteil = 0.0f;
-    if (intern.drohneZerstoerer >= 0) {
-        s.prioSpielerId = intern.drohneZerstoerer;
-        s.prioAktiv = true;
+    SentryState s;
+    s.id = nextSentryId_++;
+    if (nextSentryId_ == 0) nextSentryId_ = 1;
+    s.ownerEngineer = static_cast<int>(index);
+    s.pos = groundPos;
+    s.yaw = g.figure.yaw;
+    s.health = tk.sentryHp;
+    s.healthMax = tk.sentryHp;
+    s.deployFraction = 0.0f;
+    if (intern.droneDestroyer >= 0) {
+        s.prioPlayerId = intern.droneDestroyer;
+        s.prioActive = true;
     }
-    z_.sentries.push_back(s);
-    sentryIntern_.push_back(SentryIntern{});
+    s_.sentries.push_back(s);
+    sentryInternal_.push_back(SentryInternal{});
 
-    intern.sentrySperre = tk.sentryAbklingzeit * zufall_.bereich(0.88f, 1.15f);
-    g.wurfAnteil = 0.85f;
-    melde(EreignisArt::SentryAufbau, bodenOrt);
-    ereignisse_.back().spieler = -1;
-    aktualisiereSentryAggroStatus();
+    intern.sentryCooldown = tk.sentryCooldown * rng_.range(0.88f, 1.15f);
+    g.throwRatio = 0.85f;
+    emit(EventKind::SentryDeploy, groundPos);
+    events_.back().player = -1;
+    updateSentryAggroStatus();
     return true;
 }
 
-bool Spiel::technikerWirftEmp(std::size_t nummer, Vec3 zielOrt) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    const TechnikerWerte& tk = werte_->techniker;
-    if (intern.empSperre > 0.0f || intern.taumelUhr > 0.0f || gegnerGeblendet(nummer)) return false;
+bool Game::engineerThrowsEmp(std::size_t index, Vec3 targetPos) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    const TechnicianValues& tk = values_->technician;
+    if (intern.empCooldown > 0.0f || intern.staggerTimer > 0.0f || enemyBlinded(index)) return false;
 
-    const Vec3 start = g.figur.pos + Vec3{0.0f, 1.7f, 0.0f};
-    const Vec3 ziel = zielOrt + Vec3{zufall_.bereich(-1.2f, 1.2f), 0.1f, zufall_.bereich(-1.2f, 1.2f)};
-    const Vec3 flach = waagerecht(ziel - start);
-    const float weite = laenge(flach);
-    if (weite < tk.empReichweiteMin || weite > tk.empReichweiteMax) return false;
+    const Vec3 start = g.figure.pos + Vec3{0.0f, 1.7f, 0.0f};
+    const Vec3 target = targetPos + Vec3{rng_.range(-1.2f, 1.2f), 0.1f, rng_.range(-1.2f, 1.2f)};
+    const Vec3 flat = horizontal(target - start);
+    const float dist = length(flat);
+    if (dist < tk.empRangeMin || dist > tk.empRangeMax) return false;
 
-    const float winkel = gradZuBogen(40.0f);
-    const float hoehe = ziel.y - start.y;
-    const float schwer = werte_->handgranate.schwerkraft;
-    const float nenner = 2.0f * std::cos(winkel) * std::cos(winkel) * (weite * std::tan(winkel) - hoehe);
-    if (nenner <= 0.05f) return false;
-    const float tempo = std::clamp(std::sqrt(schwer * weite * weite / nenner), 8.0f, 26.0f);
+    const float angle = degToRad(40.0f);
+    const float height = target.y - start.y;
+    const float grav = values_->handGrenade.gravity;
+    const float denom = 2.0f * std::cos(angle) * std::cos(angle) * (dist * std::tan(angle) - height);
+    if (denom <= 0.05f) return false;
+    const float speed = std::clamp(std::sqrt(grav * dist * dist / denom), 8.0f, 26.0f);
 
-    Granate gr;
-    gr.ort = start;
-    gr.tempo = flach * (tempo * std::cos(winkel) / weite) + Vec3{0.0f, tempo * std::sin(winkel), 0.0f};
-    gr.art = GRANATE_EMP;
-    gr.zuender = tk.empZuender;
-    gr.vomGegner = true;
-    gr.besitzer = -1;
+    Grenade gr;
+    gr.pos = start;
+    gr.vel = flat * (speed * std::cos(angle) / dist) + Vec3{0.0f, speed * std::sin(angle), 0.0f};
+    gr.kind = GRENADE_EMP;
+    gr.fuse = tk.empFuse;
+    gr.fromEnemy = true;
+    gr.owner = -1;
     gr.radius = tk.empRadius;
-    gr.schaden = tk.empSchaden;
-    z_.granaten.push_back(gr);
+    gr.damage = tk.empDamage;
+    s_.grenades.push_back(gr);
 
-    intern.empSperre = tk.empAbklingzeit * zufall_.bereich(0.88f, 1.15f);
-    g.wurfAnteil = 1.0f;
-    melde(EreignisArt::GranateWurf, start);
-    ereignisse_.back().spieler = -1;
+    intern.empCooldown = tk.empCooldown * rng_.range(0.88f, 1.15f);
+    g.throwRatio = 1.0f;
+    emit(EventKind::GrenadeThrow, start);
+    events_.back().player = -1;
     return true;
 }
 
-void Spiel::zuendeEmpGranate(Vec3 ort) {
-    const TechnikerWerte& tk = werte_->techniker;
-    melde(EreignisArt::EmpExplosion, ort, tk.empRadius);
-    ereignisse_.back().spieler = -1;
-    geraeusch(ort, werte_->wahrnehmung.hoerweiteExplosion * 0.5f, false);
+void Game::detonateEmpGrenade(Vec3 pos) {
+    const TechnicianValues& tk = values_->technician;
+    emit(EventKind::EmpExplosion, pos, tk.empRadius);
+    events_.back().player = -1;
+    sound(pos, values_->perception.hearRangeExplosion * 0.5f, false);
 
-    // Liegendes C4 & Claymores im EMP-Radius kurzschließen/zerstören (ohne Explosion).
-    bool c4Entfernt = false;
-    for (std::size_t i = 0; i < z_.weltObjekte.size();) {
-        const WeltObjekt& obj = z_.weltObjekte[i];
-        if (obj.art != WeltObjektArt::C4 && obj.art != WeltObjektArt::Claymore) {
+    // Short-circuit/destroy placed C4 & Claymores in EMP radius (without explosion).
+    bool c4Removed = false;
+    for (std::size_t i = 0; i < s_.worldObjects.size();) {
+        const WorldObject& obj = s_.worldObjects[i];
+        if (obj.kind != WorldObjectKind::C4 && obj.kind != WorldObjectKind::Claymore) {
             ++i;
             continue;
         }
-        const Vec3 ziel = obj.ort + Vec3{0.0f, 0.12f, 0.0f};
-        const float d = laenge(ziel - ort);
+        const Vec3 target = obj.pos + Vec3{0.0f, 0.12f, 0.0f};
+        const float d = length(target - pos);
         if (d > tk.empRadius) {
             ++i;
             continue;
         }
         if (d > 2.5f) {
-            const StrahlTreffer wand = physik_.strahl(ort, normiert(ziel - ort), d);
-            if (wand.getroffen && wand.entfernung < d - 0.25f) {
+            const RayHit wall = physics_.raycast(pos, normalized(target - pos), d);
+            if (wall.hit && wall.distance < d - 0.25f) {
                 ++i;
                 continue;
             }
         }
-        if (obj.art == WeltObjektArt::C4) c4Entfernt = true;
-        meldeEinschlag(EreignisArt::Einschlag, ziel, {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, 0.8f, 0.0f);
-        z_.weltObjekte.erase(z_.weltObjekte.begin() + static_cast<std::ptrdiff_t>(i));
+        if (obj.kind == WorldObjectKind::C4) c4Removed = true;
+        emitImpact(EventKind::Impact, target, {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, 0.8f, 0.0f);
+        s_.worldObjects.erase(s_.worldObjects.begin() + static_cast<std::ptrdiff_t>(i));
     }
-    if (c4Entfernt) {
-        auto hatNochC4 = [&](int platz) {
-            for (const WeltObjekt& o : z_.weltObjekte) {
-                if (o.art == WeltObjektArt::C4 && static_cast<int>(o.besitzer) == platz) return true;
+    if (c4Removed) {
+        auto stillHasC4 = [&](int slot) {
+            for (const WorldObject& o : s_.worldObjects) {
+                if (o.kind == WorldObjectKind::C4 && static_cast<int>(o.owner) == slot) return true;
             }
             return false;
         };
-        if (!koopAktiv_) {
-            z_.spieler.hatC4Aktiv = hatNochC4(0);
+        if (!coopActive_) {
+            s_.player.hasC4Active = stillHasC4(0);
         } else {
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                if (slots_[static_cast<std::size_t>(p)].belegt) {
-                    slots_[static_cast<std::size_t>(p)].spieler.hatC4Aktiv = hatNochC4(p);
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                if (slots_[static_cast<std::size_t>(p)].occupied) {
+                    slots_[static_cast<std::size_t>(p)].player.hasC4Active = stillHasC4(p);
                 }
             }
-            if (aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
-                z_.spieler.hatC4Aktiv = slots_[static_cast<std::size_t>(aktiverSpieler_)].spieler.hatC4Aktiv;
+            if (activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+                s_.player.hasC4Active = slots_[static_cast<std::size_t>(activePlayer_)].player.hasC4Active;
             }
         }
     }
 
-    float schadenFaktor = (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::OhneRegeneration)
-                              ? werte_->wellenRisiko.ohneRegenSchadenFaktor
-                              : 1.0f;
-    if (z_.wellen.hardcore) schadenFaktor *= werte_->hardcore.gegnerSchadenFaktor;
+    float damageFactor = (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen)
+                             ? values_->waveRisk.noRegenDamageFactor
+                             : 1.0f;
+    if (s_.waves.hardcore) damageFactor *= values_->hardcore.enemyDamageFactor;
 
-    auto wendeEmpAn = [&]() {
-        SpielerZustand& s = z_.spieler;
-        if (s.tot || s.amBodenLiegt || s.ausgeblutet) return;
-        const Vec3 mitte = s.ort + Vec3{0.0f, 0.9f, 0.0f};
-        const float d = laenge(mitte - ort);
+    auto applyEmp = [&]() {
+        PlayerState& p = s_.player;
+        if (p.dead || p.downed || p.bledOut) return;
+        const Vec3 center = p.pos + Vec3{0.0f, 0.9f, 0.0f};
+        const float d = length(center - pos);
         if (d > tk.empRadius) return;
         if (d > 0.35f) {
-            const StrahlTreffer wand = physik_.strahl(ort, normiert(mitte - ort), d);
-            if (wand.getroffen && wand.entfernung < d - 0.3f) return;
+            const RayHit wall = physics_.raycast(pos, normalized(center - pos), d);
+            if (wall.hit && wall.distance < d - 0.3f) return;
         }
-        const float anteil = 1.0f - d / std::max(tk.empRadius, 0.5f);
-        s.empRest = std::max(s.empRest, tk.empDauer * (0.55f + 0.45f * anteil));
-        p_.empSchockRest = std::max(p_.empSchockRest, tk.empSchockDauer * (0.65f + 0.35f * anteil));
-        s.plattenAnteil = 0.0f;
-        s.rutscht = false;
-        s.moerserZielt = false;
-        s.moerserZielGueltig = false;
-        s.moerserDachBlockiert = false;
+        const float frac = 1.0f - d / std::max(tk.empRadius, 0.5f);
+        p.empRemaining = std::max(p.empRemaining, tk.empDuration * (0.55f + 0.45f * frac));
+        p_.empShockRem = std::max(p_.empShockRem, tk.empShockDuration * (0.65f + 0.35f * frac));
+        p.plateRatio = 0.0f;
+        p.sliding = false;
+        p.mortarAiming = false;
+        p.mortarTargetValid = false;
+        p.mortarRoofBlocked = false;
 
-        const float skala = 0.50f + 0.50f * anteil;
-        if (s.panzerung > 0.0f && tk.empPanzerSchaden > 0.0f) {
-            const float panzerSchaden = tk.empPanzerSchaden * skala * schadenFaktor;
-            if (panzerSchaden <= s.panzerung) {
-                schadeSpieler(panzerSchaden, ort);
+        const float scale = 0.50f + 0.50f * frac;
+        if (p.armor > 0.0f && tk.empArmorDamage > 0.0f) {
+            const float armorDamage = tk.empArmorDamage * scale * damageFactor;
+            if (armorDamage <= p.armor) {
+                damagePlayer(armorDamage, pos);
             } else {
-                const float restAnteil = (panzerSchaden - s.panzerung) / std::max(panzerSchaden, 1.0f);
-                const float hpRest = tk.empSchaden * skala * schadenFaktor * restAnteil;
-                schadeSpieler(s.panzerung + hpRest, ort);
+                const float remFrac = (armorDamage - p.armor) / std::max(armorDamage, 1.0f);
+                const float hpRem = tk.empDamage * scale * damageFactor * remFrac;
+                damagePlayer(p.armor + hpRem, pos);
             }
-        } else if (tk.empSchaden > 0.0f) {
-            schadeSpieler(tk.empSchaden * skala * schadenFaktor, ort);
+        } else if (tk.empDamage > 0.0f) {
+            damagePlayer(tk.empDamage * scale * damageFactor, pos);
         }
     };
 
-    if (!koopAktiv_) {
-        wendeEmpAn();
+    if (!coopActive_) {
+        applyEmp();
     } else {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            if (!istSpielerZielbar(p)) continue;
-            const SpielerKontextWechsel kontext(*this, p);
-            wendeEmpAn();
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (!isPlayerTargetable(p)) continue;
+            const PlayerContextScope ctx(*this, p);
+            applyEmp();
         }
     }
 }
 
-void Spiel::kaempfeTechniker(std::size_t nummer, float entfernung) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    Figur& f = g.figur;
-    const TechnikerWerte& tk = werte_->techniker;
+void Game::fightEngineer(std::size_t index, float distance) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    Figure& f = g.figure;
+    const TechnicianValues& tk = values_->technician;
 
-    f.ducken = naehere(f.ducken, 0.0f, 4.0f * DT);
+    f.crouch = approach(f.crouch, 0.0f, 4.0f * DT);
     intern.pause = std::max(intern.pause - DT, 0.0f);
-    intern.sentrySperre = std::max(intern.sentrySperre - DT, 0.0f);
-    intern.empSperre = std::max(intern.empSperre - DT, 0.0f);
+    intern.sentryCooldown = std::max(intern.sentryCooldown - DT, 0.0f);
+    intern.empCooldown = std::max(intern.empCooldown - DT, 0.0f);
 
-    if (intern.taumelUhr > 0.0f || gegnerGeblendet(nummer) || z_.spieler.tot || z_.spieler.amBodenLiegt ||
-        z_.spieler.ausgeblutet) {
-        f.anschlag = naehere(f.anschlag, 0.0f, 5.0f * DT);
+    if (intern.staggerTimer > 0.0f || enemyBlinded(index) || s_.player.dead || s_.player.downed ||
+        s_.player.bledOut) {
+        f.aim = approach(f.aim, 0.0f, 5.0f * DT);
         return;
     }
 
-    // 1. Priorität: bis zu 3 Sentry Guns platzieren, sobald im Kampf & Cooldown frei.
-    if (!gegnerStehen_ && intern.sentrySperre <= 0.0f && technikerPlatziereSentry(nummer)) {
+    // 1. Priority: place up to 3 Sentry Guns as soon as in combat & off cooldown.
+    if (!enemiesStandStill_ && intern.sentryCooldown <= 0.0f && engineerPlacesSentry(index)) {
         return;
     }
 
-    // 2. Priorität: EMP-Granate werfen, um HUD & Visier des Spielers zu stören.
-    const float abstandLetzter = abstandWaagerecht(f.pos, intern.letzterOrt);
-    if ((intern.sieht || intern.ohneSicht <= 4.0f) && intern.empSperre <= 0.0f &&
-        abstandLetzter >= tk.empReichweiteMin && abstandLetzter <= tk.empReichweiteMax) {
-        if (dreheGegnerZu(nummer, intern.letzterOrt, tk.drehTempo) && technikerWirftEmp(nummer, intern.letzterOrt)) {
+    // 2. Priority: throw EMP grenade to disrupt player's HUD & optics.
+    const float distLast = horizontalDistance(f.pos, intern.lastPos);
+    if ((intern.sees || intern.withoutSight <= 4.0f) && intern.empCooldown <= 0.0f &&
+        distLast >= tk.empRangeMin && distLast <= tk.empRangeMax) {
+        if (turnEnemyToward(index, intern.lastPos, tk.turnSpeed) && engineerThrowsEmp(index, intern.lastPos)) {
             return;
         }
     }
 
-    // 3. Karabiner-Feuerstöße.
-    f.anschlag = naehere(f.anschlag, intern.sieht ? 1.0f : 0.4f, 4.0f * DT);
-    if (!intern.sieht) return;
-    if (!dreheGegnerZu(nummer, z_.spieler.ort, tk.drehTempo)) return;
-    if (intern.reaktion > 0.0f) {
-        intern.reaktion -= DT;
+    // 3. Carbine bursts.
+    f.aim = approach(f.aim, intern.sees ? 1.0f : 0.4f, 4.0f * DT);
+    if (!intern.sees) return;
+    if (!turnEnemyToward(index, s_.player.pos, tk.turnSpeed)) return;
+    if (intern.reaction > 0.0f) {
+        intern.reaction -= DT;
         return;
     }
-    if (entfernung > tk.reichweite || intern.pause > 0.0f) return;
-    intern.schussUhr -= DT;
-    while (intern.schussUhr <= 0.0f && !z_.spieler.tot && !z_.spieler.amBodenLiegt && !z_.spieler.ausgeblutet) {
-        gegnerSchiesst(nummer, std::clamp(intern.schussUhr + DT, 0.0f, DT));
-        intern.schussUhr += 60.0f / std::max(tk.feuerrate, 10.0f);
-        if (++intern.imFeuerstoss >= std::max(tk.feuerstoss, 1)) {
-            intern.imFeuerstoss = 0;
-            intern.pause = tk.feuerstossPause * zufall_.bereich(0.85f, 1.20f);
-            intern.schussUhr = 0.0f;
+    if (distance > tk.range || intern.pause > 0.0f) return;
+    intern.shotTimer -= DT;
+    while (intern.shotTimer <= 0.0f && !s_.player.dead && !s_.player.downed && !s_.player.bledOut) {
+        enemyShoots(index, std::clamp(intern.shotTimer + DT, 0.0f, DT));
+        intern.shotTimer += 60.0f / std::max(tk.fireRate, 10.0f);
+        if (++intern.inBurst >= std::max(tk.burstCount, 1)) {
+            intern.inBurst = 0;
+            intern.pause = tk.burstPause * rng_.range(0.85f, 1.20f);
+            intern.shotTimer = 0.0f;
             break;
         }
     }
 }
 
-void Spiel::treffeTechnikerDrohne(std::size_t nummer, float schaden, Vec3 ort, Vec3 richtung) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    if (!g.lebt || g.typ != GegnerTyp::Techniker || !g.drohneAktiv) return;
+void Game::hitEngineerDrone(std::size_t index, float damage, Vec3 pos, Vec3 dir) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    if (!g.alive || g.type != EnemyType::Technician || !g.droneActive) return;
 
-    const TechnikerWerte& tk = werte_->techniker;
-    const float hcFaktor = (z_.wellen.hardcore && !g.puppe) ? werte_->hardcore.spielerSchadenFaktor : 1.0f;
-    intern.drohneRest -= schaden * hcFaktor;
-    g.drohneHpAnteil = std::clamp(intern.drohneRest / std::max(tk.drohneHp, 1.0f), 0.0f, 1.0f);
-    intern.alarm = 3.0f;
-    g.trefferBlitz = 0.8f;
-    z_.anzeige.trefferMarke = 1.0f;
-    z_.anzeige.trefferMarkeKopf = false;
-    z_.anzeige.trefferMarkeKill = false;
-    z_.anzeige.trefferMarkePanzer = true;
-    if (karte_.wellen) beginneKampf(nummer, false);
-    melde(EreignisArt::TrefferKoerper, ort);
-    zeigeTreffer(nummer, static_cast<int>(TeilArt::Kopf), ort, richtung * (KUGEL_STOSS * 0.7f), true, false);
+    const TechnicianValues& tk = values_->technician;
+    const float hcFactor = (s_.waves.hardcore && !g.dummy) ? values_->hardcore.playerDamageFactor : 1.0f;
+    intern.droneRem -= damage * hcFactor;
+    g.droneHpFraction = std::clamp(intern.droneRem / std::max(tk.droneHp, 1.0f), 0.0f, 1.0f);
+    intern.alert = 3.0f;
+    g.hitFlash = 0.8f;
+    s_.hud.hitmarker = 1.0f;
+    s_.hud.hitmarkerHead = false;
+    s_.hud.hitmarkerKill = false;
+    s_.hud.hitmarkerArmor = true;
+    if (map_.waves) startCombat(index, false);
+    emit(EventKind::HitBody, pos);
+    showHit(index, static_cast<int>(BodyPartKind::Head), pos, dir * (BULLET_IMPULSE * 0.7f), true, false);
 
-    if (intern.drohneRest <= 0.0f) {
-        const int zerstoerer = aktiverSpieler_ >= 0 ? aktiverSpieler_ : 0;
-        sprengeTechnikerDrohne(nummer, ort, zerstoerer);
+    if (intern.droneRem <= 0.0f) {
+        const int destroyer = activePlayer_ >= 0 ? activePlayer_ : 0;
+        detonateEngineerDrone(index, pos, destroyer);
     }
 }
 
-void Spiel::sprengeTechnikerDrohne(std::size_t nummer, Vec3 ort, int zerstoererPlatz) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    if (!g.lebt || !g.drohneAktiv) return;
+void Game::detonateEngineerDrone(std::size_t index, Vec3 pos, int destroyerSlot) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    if (!g.alive || !g.droneActive) return;
 
-    const TechnikerWerte& tk = werte_->techniker;
-    g.drohneAktiv = false;
-    g.schildFeldAktiv = false;
-    g.drohneHpAnteil = 0.0f;
-    intern.drohneRest = 0.0f;
-    intern.drohneZerstoerer = std::clamp(zerstoererPlatz, 0, MAX_KOOP_SPIELER - 1);
-    intern.taumelUhr = std::max(intern.taumelUhr, tk.drohneTaumel);
-    g.taumelt = true;
-    if (karte_.wellen && intern.laeufer >= 0) navFuerSoldat(nummer).halteAn(intern.laeufer);
+    const TechnicianValues& tk = values_->technician;
+    g.droneActive = false;
+    g.shieldFieldActive = false;
+    g.droneHpFraction = 0.0f;
+    intern.droneRem = 0.0f;
+    intern.droneDestroyer = std::clamp(destroyerSlot, 0, MAX_COOP_PLAYERS - 1);
+    intern.staggerTimer = std::max(intern.staggerTimer, tk.droneStagger);
+    g.staggered = true;
+    stopEnemy(index);
 
-    z_.explosionen.push_back({ort, tk.drohneExplosionRadius, 0.0f});
-    melde(EreignisArt::DrohneExplosion, ort, tk.drohneExplosionRadius);
-    ereignisse_.back().wert = intern.drohneZerstoerer;
-    ereignisse_.back().spieler = -1;
-    melde(EreignisArt::Explosion, ort, tk.drohneExplosionRadius);
-    ereignisse_.back().wert = EXPLOSION_DROHNE;
-    ereignisse_.back().spieler = -1;
-    geraeusch(ort, werte_->wahrnehmung.hoerweiteExplosion * 0.65f, false);
+    s_.explosions.push_back({pos, tk.droneExplosionRadius, 0.0f});
+    emit(EventKind::DroneExplosion, pos, tk.droneExplosionRadius);
+    events_.back().value = intern.droneDestroyer;
+    events_.back().player = -1;
+    emit(EventKind::Explosion, pos, tk.droneExplosionRadius);
+    events_.back().value = EXPLOSION_DRONE;
+    events_.back().player = -1;
+    sound(pos, values_->perception.hearRangeExplosion * 0.65f, false);
 
-    // Sofort-Schaden am Techniker (Schutzfeld ist jetzt AUS!).
-    schadeSoldat(nummer, tk.drohneExplosionSchaden, static_cast<int>(TeilArt::Kopf), ort,
-                 Vec3{0.0f, -1.0f, 0.0f} * (1.2f * KUGEL_STOSS), TrefferArt::Explosion, false);
+    // Instant damage to the Technician (shield field is now OFF!).
+    damageSoldier(index, tk.droneExplosionDamage, static_cast<int>(BodyPartKind::Head), pos,
+                  Vec3{0.0f, -1.0f, 0.0f} * (1.2f * BULLET_IMPULSE), HitKind::Explosion, false);
     {
-        const SpielerKontextWechsel kontext(*this, intern.drohneZerstoerer);
-        vergibMedaille(Medaille::Kurzschluss);
+        const PlayerContextScope ctx(*this, intern.droneDestroyer);
+        awardMedal(Medal::ShortCircuit);
     }
 
-    // AGGRO-TWIST: Alle aktiven Sentry Guns schalten sofort auf den Zerstörer als Prioritätsziel!
-    for (std::size_t si = 0; si < z_.sentries.size(); ++si) {
-        SentryZustand& s = z_.sentries[si];
-        s.prioSpielerId = intern.drohneZerstoerer;
-        s.prioAktiv = true;
-        s.zielSpieler = intern.drohneZerstoerer;
-        if (si < sentryIntern_.size()) {
-            sentryIntern_[si].zielGemeldet = true;
-            sentryIntern_[si].letztesZiel = intern.drohneZerstoerer;
+    // AGGRO TWIST: All active Sentry Guns immediately switch to the destroyer as priority target!
+    for (std::size_t si = 0; si < s_.sentries.size(); ++si) {
+        SentryState& s = s_.sentries[si];
+        s.prioPlayerId = intern.droneDestroyer;
+        s.prioActive = true;
+        s.targetPlayer = intern.droneDestroyer;
+        if (si < sentryInternal_.size()) {
+            sentryInternal_[si].targetAnnounced = true;
+            sentryInternal_[si].lastTarget = intern.droneDestroyer;
         }
-        melde(EreignisArt::SentryZiel, s.ort + Vec3{0.0f, SENTRY_MUENDUNG_HOEHE, 0.0f});
-        ereignisse_.back().wert = 1; // 1 = Aggro-Priorität aktiv!
-        ereignisse_.back().spieler = static_cast<std::int8_t>(intern.drohneZerstoerer);
+        emit(EventKind::SentryLock, s.pos + Vec3{0.0f, SENTRY_MUZZLE_HEIGHT, 0.0f});
+        events_.back().value = 1; // 1 = Aggro priority active!
+        events_.back().player = static_cast<std::int8_t>(intern.droneDestroyer);
     }
-    aktualisiereSentryAggroStatus();
+    updateSentryAggroStatus();
 }
 
 // ---------------------------------------------------------------------------
-// Sentry Guns: Steuerung, roter Ziel-Laser, Schießen, Treffer & Zerstörung
+// Sentry Guns: control, red targeting laser, firing, hits & destruction
 // ---------------------------------------------------------------------------
 
-void Spiel::aktualisiereSentryAggroStatus() {
-    auto istZielFuerPlatz = [&](int platz) {
-        for (const SentryZustand& s : z_.sentries) {
-            if (s.prioAktiv && s.prioSpielerId == platz) return true;
+void Game::updateSentryAggroStatus() {
+    auto isTargetForSlot = [&](int slot) {
+        for (const SentryState& s : s_.sentries) {
+            if (s.prioActive && s.prioPlayerId == slot) return true;
         }
         return false;
     };
-    if (!koopAktiv_) {
-        z_.spieler.sentryZielAktiv = !z_.spieler.tot && istZielFuerPlatz(0);
+    if (!coopActive_) {
+        s_.player.sentryLockActive = !s_.player.dead && isTargetForSlot(0);
     } else {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            SpielerSlot& sl = slots_[static_cast<std::size_t>(p)];
-            if (!sl.belegt) continue;
-            sl.spieler.sentryZielAktiv = istSpielerZielbar(p) && istZielFuerPlatz(p);
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
+            if (!sl.occupied) continue;
+            sl.player.sentryLockActive = isPlayerTargetable(p) && isTargetForSlot(p);
         }
-        if (aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
-            z_.spieler.sentryZielAktiv = slots_[static_cast<std::size_t>(aktiverSpieler_)].spieler.sentryZielAktiv;
+        if (activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+            s_.player.sentryLockActive = slots_[static_cast<std::size_t>(activePlayer_)].player.sentryLockActive;
         }
     }
 }
 
-void Spiel::bewegeSentries() {
-    if (sentryIntern_.size() != z_.sentries.size()) sentryIntern_.resize(z_.sentries.size());
-    if (z_.sentries.empty()) {
-        aktualisiereSentryAggroStatus();
+void Game::moveSentries() {
+    if (sentryInternal_.size() != s_.sentries.size()) sentryInternal_.resize(s_.sentries.size());
+    if (s_.sentries.empty()) {
+        updateSentryAggroStatus();
         return;
     }
 
-    const TechnikerWerte& tk = werte_->techniker;
-    float schadenFaktor = (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::OhneRegeneration)
-                              ? werte_->wellenRisiko.ohneRegenSchadenFaktor
-                              : 1.0f;
-    if (z_.wellen.hardcore) schadenFaktor *= werte_->hardcore.gegnerSchadenFaktor;
+    const TechnicianValues& tk = values_->technician;
+    float damageFactor = (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen)
+                             ? values_->waveRisk.noRegenDamageFactor
+                             : 1.0f;
+    if (s_.waves.hardcore) damageFactor *= values_->hardcore.enemyDamageFactor;
 
-    auto spielerDaten = [&](int platz, Vec3* zielBrust, bool* gueltig) {
-        *gueltig = false;
-        if (!koopAktiv_) {
-            if (platz != 0 || z_.spieler.tot || z_.spieler.amBodenLiegt || z_.spieler.ausgeblutet) return;
-            *zielBrust = z_.spieler.ort + Vec3{0.0f, z_.spieler.augenhoehe * 0.7f, 0.0f};
-            *gueltig = true;
+    auto playerData = [&](int slot, Vec3* targetChest, bool* valid) {
+        *valid = false;
+        if (!coopActive_) {
+            if (slot != 0 || s_.player.dead || s_.player.downed || s_.player.bledOut) return;
+            *targetChest = s_.player.pos + Vec3{0.0f, s_.player.eyeHeight * 0.7f, 0.0f};
+            *valid = true;
         } else {
-            if (!istSpielerZielbar(platz)) return;
-            const SpielerZustand& ps = slots_[static_cast<std::size_t>(platz)].spieler;
-            *zielBrust = ps.ort + Vec3{0.0f, ps.augenhoehe * 0.7f, 0.0f};
-            *gueltig = true;
+            if (!isPlayerTargetable(slot)) return;
+            const PlayerState& ps = slots_[static_cast<std::size_t>(slot)].player;
+            *targetChest = ps.pos + Vec3{0.0f, ps.eyeHeight * 0.7f, 0.0f};
+            *valid = true;
         }
     };
 
-    auto spielerHatEmp = [&](int platz) -> bool {
-        if (!koopAktiv_) return platz == 0 && z_.spieler.empRest > 0.01f;
-        if (platz < 0 || platz >= MAX_KOOP_SPIELER || !slots_[static_cast<std::size_t>(platz)].belegt) return false;
-        return slots_[static_cast<std::size_t>(platz)].spieler.empRest > 0.01f;
+    auto playerHasEmp = [&](int slot) -> bool {
+        if (!coopActive_) return slot == 0 && s_.player.empRemaining > 0.01f;
+        if (slot < 0 || slot >= MAX_COOP_PLAYERS || !slots_[static_cast<std::size_t>(slot)].occupied) return false;
+        return slots_[static_cast<std::size_t>(slot)].player.empRemaining > 0.01f;
     };
 
-    for (std::size_t i = 0; i < z_.sentries.size(); ++i) {
-        SentryZustand& s = z_.sentries[i];
-        SentryIntern& si = sentryIntern_[i];
+    for (std::size_t i = 0; i < s_.sentries.size(); ++i) {
+        SentryState& s = s_.sentries[i];
+        SentryInternal& si = sentryInternal_[i];
 
-        s.trefferBlitz = std::max(s.trefferBlitz - DT / 0.12f, 0.0f);
-        s.muendungsfeuer = std::max(s.muendungsfeuer - DT / 0.06f, 0.0f);
+        s.hitFlash = std::max(s.hitFlash - DT / 0.12f, 0.0f);
+        s.muzzleFlash = std::max(s.muzzleFlash - DT / 0.06f, 0.0f);
 
-        if (s.aufbauAnteil < 1.0f) {
-            s.aufbauAnteil = std::min(s.aufbauAnteil + DT / std::max(tk.sentryAufbauDauer, 0.05f), 1.0f);
-            s.laserAn = false;
+        if (s.deployFraction < 1.0f) {
+            s.deployFraction = std::min(s.deployFraction + DT / std::max(tk.sentryDeployDuration, 0.05f), 1.0f);
+            s.laserOn = false;
             continue;
         }
 
-        const Vec3 muendung = s.ort + Vec3{0.0f, SENTRY_MUENDUNG_HOEHE, 0.0f};
+        const Vec3 muzzle = s.pos + Vec3{0.0f, SENTRY_MUZZLE_HEIGHT, 0.0f};
 
-        // Ziel wählen: Prioritätsziel nach Drohnen-Abschuss hat IMMER absoluten Vorrang!
-        int gewaehlt = -1;
-        Vec3 gewaehltPunkt{};
-        float gewaehltDist = tk.sentryReichweite + 1.0f;
+        // Choose target: priority target after drone destruction ALWAYS has absolute priority!
+        int chosen = -1;
+        Vec3 chosenPoint{};
+        float chosenDist = tk.sentryRange + 1.0f;
 
-        if (s.prioAktiv && s.prioSpielerId >= 0) {
+        if (s.prioActive && s.prioPlayerId >= 0) {
             Vec3 bp{};
             bool ok = false;
-            spielerDaten(s.prioSpielerId, &bp, &ok);
+            playerData(s.prioPlayerId, &bp, &ok);
             if (ok) {
-                const float d = laenge(bp - muendung);
-                if (d <= tk.sentryReichweite && sichtFrei(muendung, bp)) {
-                    gewaehlt = s.prioSpielerId;
-                    gewaehltPunkt = bp;
-                    gewaehltDist = d;
+                const float d = length(bp - muzzle);
+                if (d <= tk.sentryRange && lineOfSightClear(muzzle, bp)) {
+                    chosen = s.prioPlayerId;
+                    chosenPoint = bp;
+                    chosenDist = d;
                 }
             }
         }
-        if (gewaehlt < 0) {
-            const int maxP = koopAktiv_ ? MAX_KOOP_SPIELER : 1;
-            bool gewaehltEmp = false;
+        if (chosen < 0) {
+            const int maxP = coopActive_ ? MAX_COOP_PLAYERS : 1;
+            bool chosenEmp = false;
             for (int p = 0; p < maxP; ++p) {
                 Vec3 bp{};
                 bool ok = false;
-                spielerDaten(p, &bp, &ok);
+                playerData(p, &bp, &ok);
                 if (!ok) continue;
-                const float d = laenge(bp - muendung);
-                if (d > tk.sentryReichweite) continue;
-                const bool hatEmp = spielerHatEmp(p);
-                if (gewaehlt >= 0) {
-                    if (gewaehltEmp && !hatEmp) continue;
-                    if (gewaehltEmp == hatEmp && d >= gewaehltDist) continue;
+                const float d = length(bp - muzzle);
+                if (d > tk.sentryRange) continue;
+                const bool hasEmp = playerHasEmp(p);
+                if (chosen >= 0) {
+                    if (chosenEmp && !hasEmp) continue;
+                    if (chosenEmp == hasEmp && d >= chosenDist) continue;
                 }
-                if (!sichtFrei(muendung, bp)) continue;
-                gewaehlt = p;
-                gewaehltPunkt = bp;
-                gewaehltDist = d;
-                gewaehltEmp = hatEmp;
+                if (!lineOfSightClear(muzzle, bp)) continue;
+                chosen = p;
+                chosenPoint = bp;
+                chosenDist = d;
+                chosenEmp = hasEmp;
             }
         }
 
-        if (gewaehlt < 0) {
-            s.laserAn = false;
-            s.zielSpieler = -1;
-            si.anvisierUhr = 0.0f;
-            si.zielGemeldet = false;
-            si.letztesZiel = -1;
-            s.neigung = naehere(s.neigung, 0.0f, 1.5f * DT);
+        if (chosen < 0) {
+            s.laserOn = false;
+            s.targetPlayer = -1;
+            si.lockTimer = 0.0f;
+            si.targetAnnounced = false;
+            si.lastTarget = -1;
+            s.pitch = approach(s.pitch, 0.0f, 1.5f * DT);
             continue;
         }
 
-        const bool istPrioLock = s.prioAktiv && gewaehlt == s.prioSpielerId;
-        if (si.letztesZiel != gewaehlt || !si.zielGemeldet) {
-            si.letztesZiel = gewaehlt;
-            si.zielGemeldet = true;
-            si.anvisierUhr = 0.0f;
-            melde(EreignisArt::SentryZiel, muendung);
-            ereignisse_.back().wert = istPrioLock ? 1 : 0;
-            ereignisse_.back().spieler = static_cast<std::int8_t>(gewaehlt);
+        const bool isPrioLock = s.prioActive && chosen == s.prioPlayerId;
+        if (si.lastTarget != chosen || !si.targetAnnounced) {
+            si.lastTarget = chosen;
+            si.targetAnnounced = true;
+            si.lockTimer = 0.0f;
+            emit(EventKind::SentryLock, muzzle);
+            events_.back().value = isPrioLock ? 1 : 0;
+            events_.back().player = static_cast<std::int8_t>(chosen);
         }
 
-        s.zielSpieler = gewaehlt;
-        const Vec3 zuZiel = gewaehltPunkt - muendung;
-        const float zielGier = std::atan2(zuZiel.x, zuZiel.z);
-        const float flachL = std::max(laenge(waagerecht(zuZiel)), 0.05f);
-        const float zielNeig = std::clamp(std::atan2(zuZiel.y, flachL), -0.75f, 0.75f);
-        const bool zielEmp = spielerHatEmp(gewaehlt);
-        const float dreh =
-            gradZuBogen(tk.sentryDrehTempo * (istPrioLock ? 1.5f : (zielEmp ? 1.35f : 1.0f))) * DT;
-        const float fehltGier = winkelUnterschied(s.gier, zielGier);
-        s.gier += std::clamp(fehltGier, -dreh, dreh);
-        s.neigung = naehere(s.neigung, zielNeig, dreh);
+        s.targetPlayer = chosen;
+        const Vec3 toTarget = chosenPoint - muzzle;
+        const float targetYaw = std::atan2(toTarget.x, toTarget.z);
+        const float flatL = std::max(length(horizontal(toTarget)), 0.05f);
+        const float targetPitch = std::clamp(std::atan2(toTarget.y, flatL), -0.75f, 0.75f);
+        const bool targetEmp = playerHasEmp(chosen);
+        const float turn =
+            degToRad(tk.sentryTurnSpeed * (isPrioLock ? 1.5f : (targetEmp ? 1.35f : 1.0f))) * DT;
+        const float yawDiff = angleDiff(s.yaw, targetYaw);
+        s.yaw += std::clamp(yawDiff, -turn, turn);
+        s.pitch = approach(s.pitch, targetPitch, turn);
 
-        // Roter Ziel-Laser zeigt entlang der aktuellen Geschützrichtung (bis Wand oder Ziel).
-        const Vec3 strahlDir = blickrichtung(s.gier, s.neigung);
-        const StrahlTreffer wand = physik_.strahl(muendung, strahlDir, tk.sentryReichweite);
-        const float laserWeite = wand.getroffen ? std::min(wand.entfernung, gewaehltDist) : gewaehltDist;
-        s.laserAn = true;
-        s.laserEnde = std::fabs(fehltGier) < 0.12f ? gewaehltPunkt : (muendung + strahlDir * laserWeite);
+        // Red targeting laser points along the current turret direction (up to wall or target).
+        const Vec3 beamDir = lookDirection(s.yaw, s.pitch);
+        const RayHit wall = physics_.raycast(muzzle, beamDir, tk.sentryRange);
+        const float laserDist = wall.hit ? std::min(wall.distance, chosenDist) : chosenDist;
+        s.laserOn = true;
+        s.laserEnd = std::fabs(yawDiff) < 0.12f ? chosenPoint : (muzzle + beamDir * laserDist);
 
-        if (std::fabs(fehltGier) > 0.22f) continue;
+        if (std::fabs(yawDiff) > 0.22f) continue;
 
-        si.anvisierUhr += DT;
-        float lockFaktor = 1.0f;
-        if (istPrioLock) lockFaktor = std::min(lockFaktor, tk.sentryPrioFaktor);
-        if (zielEmp) lockFaktor = std::min(lockFaktor, tk.empSentryFaktor);
-        const float lockZeit = tk.sentryAnvisierZeit * lockFaktor;
-        if (si.anvisierUhr < lockZeit) continue;
+        si.lockTimer += DT;
+        float lockFactor = 1.0f;
+        if (isPrioLock) lockFactor = std::min(lockFactor, tk.sentryPrioFactor);
+        if (targetEmp) lockFactor = std::min(lockFactor, tk.empSentryFactor);
+        const float lockTime = tk.sentryLockTime * lockFactor;
+        if (si.lockTimer < lockTime) continue;
 
-        si.schussUhr -= DT;
-        if (si.schussUhr <= 0.0f) {
-            si.schussUhr = 60.0f / std::max(tk.sentryFeuerrate, 30.0f);
-            const SpielerKontextWechsel kontext(*this, gewaehlt);
-            const SpielerZustand& ps = z_.spieler;
-            if (!ps.tot && !ps.amBodenLiegt && !ps.ausgeblutet) {
-                float chance = mische(tk.sentryTrefferNah, tk.sentryTrefferFern,
-                                      std::clamp((gewaehltDist - 4.0f) / std::max(tk.sentryReichweite - 4.0f, 1.0f), 0.0f, 1.0f));
-                if (istPrioLock) chance = std::min(chance * 1.2f, 0.85f);
-                const float tempo = laenge(waagerecht(ps.bewegt));
-                if (tempo > 1.15f * std::max(werte_->spieler.laufTempo, 0.1f)) chance *= 0.65f;
-                const bool trifft = zufall_.einheit() < chance;
-                Vec3 ende = gewaehltPunkt;
-                if (trifft) {
-                    schadeSpieler(tk.sentrySchaden * schadenFaktor, s.ort);
+        si.shotTimer -= DT;
+        if (si.shotTimer <= 0.0f) {
+            si.shotTimer = 60.0f / std::max(tk.sentryFireRate, 30.0f);
+            const PlayerContextScope ctx(*this, chosen);
+            const PlayerState& ps = s_.player;
+            if (!ps.dead && !ps.downed && !ps.bledOut) {
+                float chance = lerp(tk.sentryHitClose, tk.sentryHitDistant,
+                                   std::clamp((chosenDist - 4.0f) / std::max(tk.sentryRange - 4.0f, 1.0f), 0.0f, 1.0f));
+                if (isPrioLock) chance = std::min(chance * 1.2f, 0.85f);
+                const float speed = length(horizontal(ps.moving));
+                if (speed > 1.15f * std::max(values_->player.walkSpeed, 0.1f)) chance *= 0.65f;
+                const bool hits = rng_.unit() < chance;
+                Vec3 end = chosenPoint;
+                if (hits) {
+                    damagePlayer(tk.sentryDamage * damageFactor, s.pos);
                 } else {
-                    const Vec3 dir = normiert(gewaehltPunkt - muendung);
-                    const Vec3 seite = normiert(kreuz(dir, Vec3{0.0f, 1.0f, 0.0f}));
-                    const float abw = zufall_.bereich(0.4f, 1.1f) * (zufall_.ganzzahl(2) == 0 ? 1.0f : -1.0f);
-                    const Vec3 r = normiert(gewaehltPunkt + seite * abw - muendung);
-                    const StrahlTreffer w = physik_.strahl(muendung, r, 120.0f);
-                    ende = w.getroffen ? w.ort : muendung + r * 120.0f;
+                    const Vec3 dir = normalized(chosenPoint - muzzle);
+                    const Vec3 side = normalized(cross(dir, Vec3{0.0f, 1.0f, 0.0f}));
+                    const float dev = rng_.range(0.4f, 1.1f) * (rng_.nextInt(2) == 0 ? 1.0f : -1.0f);
+                    const Vec3 r = normalized(chosenPoint + side * dev - muzzle);
+                    const RayHit w = physics_.raycast(muzzle, r, 120.0f);
+                    end = w.hit ? w.pos : muzzle + r * 120.0f;
                 }
-                s.muendungsfeuer = 1.0f;
-                z_.spuren.push_back({muendung, ende, 0.0f, false});
-                melde(EreignisArt::SentrySchuss, muendung);
-                ereignisse_.back().richtung = normiert(ende - muendung);
-                ereignisse_.back().spieler = -1;
+                s.muzzleFlash = 1.0f;
+                s_.tracers.push_back({muzzle, end, 0.0f, false});
+                emit(EventKind::SentryShot, muzzle);
+                events_.back().direction = normalized(end - muzzle);
+                events_.back().player = -1;
             }
         }
     }
 
-    aktualisiereSentryAggroStatus();
+    updateSentryAggroStatus();
 }
 
-float Spiel::strahlTrifftSentry(Vec3 start, Vec3 richtung, float maxEntfernung, int* nummer) const {
-    float beste = -1.0f;
-    *nummer = -1;
-    for (std::size_t i = 0; i < z_.sentries.size(); ++i) {
-        const SentryZustand& s = z_.sentries[i];
-        const Vec3 mitte = s.ort + Vec3{0.0f, 0.5f * SENTRY_HOEHE, 0.0f};
-        const float entlang = skalar(mitte - start, richtung);
-        if (entlang < -1.0f || entlang > maxEntfernung + 1.0f || laenge(mitte - (start + richtung * entlang)) > 1.2f) continue;
-        const float d = strahlTrifftQuader(start, richtung, sentryLage(s));
-        if (d >= 0.0f && d <= maxEntfernung && (beste < 0.0f || d < beste)) {
-            beste = d;
-            *nummer = static_cast<int>(i);
+float Game::rayHitsSentry(Vec3 start, Vec3 dir, float maxDist, int* index) const {
+    float best = -1.0f;
+    *index = -1;
+    for (std::size_t i = 0; i < s_.sentries.size(); ++i) {
+        const SentryState& s = s_.sentries[i];
+        const Vec3 center = s.pos + Vec3{0.0f, 0.5f * SENTRY_HEIGHT, 0.0f};
+        const float along = dot(center - start, dir);
+        if (along < -1.0f || along > maxDist + 1.0f || length(center - (start + dir * along)) > 1.2f) continue;
+        const float d = rayHitsBox(start, dir, sentryTransform(s));
+        if (d >= 0.0f && d <= maxDist && (best < 0.0f || d < best)) {
+            best = d;
+            *index = static_cast<int>(i);
         }
     }
-    return beste;
+    return best;
 }
 
-void Spiel::schadeSentry(std::size_t nummer, float schaden, Vec3 ort, Vec3 richtung) {
-    if (nummer >= z_.sentries.size() || schaden <= 0.0f) return;
-    SentryZustand& s = z_.sentries[nummer];
-    const float hcFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerSchadenFaktor : 1.0f;
-    s.gesundheit -= schaden * hcFaktor;
-    s.trefferBlitz = 1.0f;
+void Game::damageSentry(std::size_t index, float damage, Vec3 pos, Vec3 dir) {
+    if (index >= s_.sentries.size() || damage <= 0.0f) return;
+    SentryState& s = s_.sentries[index];
+    const float hcFactor = s_.waves.hardcore ? values_->hardcore.playerDamageFactor : 1.0f;
+    s.health -= damage * hcFactor;
+    s.hitFlash = 1.0f;
 
-    z_.anzeige.trefferMarke = 1.0f;
-    z_.anzeige.trefferMarkeKopf = false;
-    z_.anzeige.trefferMarkePanzer = true;
-    meldeEinschlag(EreignisArt::Einschlag, ort, {}, richtung, 0.8f, 0.0f);
+    s_.hud.hitmarker = 1.0f;
+    s_.hud.hitmarkerHead = false;
+    s_.hud.hitmarkerArmor = true;
+    emitImpact(EventKind::Impact, pos, {}, dir, 0.8f, 0.0f);
 
-    if (s.gesundheit <= 0.0f) {
-        const Vec3 explOrt = s.ort + Vec3{0.0f, 0.5f * SENTRY_HOEHE, 0.0f};
-        z_.anzeige.trefferMarkeKill = true;
-        z_.explosionen.push_back({explOrt, 2.2f, 0.0f});
-        melde(EreignisArt::DrohneExplosion, explOrt, 2.2f);
-        ereignisse_.back().wert = -1; // -1 = Sentry-Zerstörung (keine Drohnen-Aggro)
-        ereignisse_.back().spieler = -1;
-        z_.sentries.erase(z_.sentries.begin() + static_cast<std::ptrdiff_t>(nummer));
-        if (nummer < sentryIntern_.size()) {
-            sentryIntern_.erase(sentryIntern_.begin() + static_cast<std::ptrdiff_t>(nummer));
+    if (s.health <= 0.0f) {
+        const Vec3 explPos = s.pos + Vec3{0.0f, 0.5f * SENTRY_HEIGHT, 0.0f};
+        s_.hud.hitmarkerKill = true;
+        s_.explosions.push_back({explPos, 2.2f, 0.0f});
+        emit(EventKind::DroneExplosion, explPos, 2.2f);
+        events_.back().value = -1; // -1 = Sentry destruction (no drone aggro)
+        events_.back().player = -1;
+        s_.sentries.erase(s_.sentries.begin() + static_cast<std::ptrdiff_t>(index));
+        if (index < sentryInternal_.size()) {
+            sentryInternal_.erase(sentryInternal_.begin() + static_cast<std::ptrdiff_t>(index));
         }
-        aktualisiereSentryAggroStatus();
+        updateSentryAggroStatus();
     } else {
-        z_.anzeige.trefferMarkeKill = false;
+        s_.hud.hitmarkerKill = false;
     }
 }
 
 // ---------------------------------------------------------------------------
-// Spieler-Spezialwaffe M2 Flammenwerfer (WaffenKlasse::Flammenwerfer)
+// Player Special Weapon M2 Flamethrower (WeaponClass::Flamethrower)
 // ---------------------------------------------------------------------------
 
-void Spiel::schiesseFlammenwerfer(Vec3 start, Vec3 richtung, float versatz) {
-    const WaffenWerte& w = waffe_;
-    const float maxWeite = std::max(w.reichweiteMin, 6.0f);
-    const float vollWeite = std::clamp(w.reichweiteVoll, 0.5f, maxWeite);
-    const StrahlTreffer wand = physik_.strahl(start, richtung, maxWeite);
-    const float strahlWeite = wand.getroffen ? wand.entfernung : maxWeite;
-    const Vec3 ende = start + richtung * strahlWeite;
+void Game::fireFlamethrower(Vec3 start, Vec3 dir, float offset) {
+    const WeaponValues& w = weapon_;
+    const float maxRange = std::max(w.rangeMin, 6.0f);
+    const float fullRange = std::clamp(w.rangeFull, 0.5f, maxRange);
+    const RayHit wall = physics_.raycast(start, dir, maxRange);
+    const float beamDist = wall.hit ? wall.distance : maxRange;
+    const Vec3 end = start + dir * beamDist;
 
-    const float brandSek = std::max(16.0f, w.brandSchadenProSekunde);
-    const float brandDauer = std::max(3.5f, w.brandDauer);
+    const float burnSec = std::max(16.0f, w.burnDamagePerSec);
+    const float burnDur = std::max(3.5f, w.burnDuration);
 
-    // 1. Direkter Hitzeschaden + Nachbrennen auf alle Gegner im Flammenstrahl-Kegel.
-    for (std::size_t i = 0; i < z_.soldaten.size(); ++i) {
-        const SoldatZustand& g = z_.soldaten[i];
-        if (!g.lebt) continue;
-        const Vec3 brust = g.figur.pos + Vec3{0.0f, 1.05f, 0.0f};
-        const Vec3 diff = brust - start;
-        const float entlang = skalar(diff, richtung);
-        if (entlang < 0.25f || entlang > strahlWeite + 0.55f) continue;
-        const float quer = laenge(diff - richtung * entlang);
-        const float kegelRadius = 0.45f + 0.065f * entlang;
-        if (quer > kegelRadius) continue;
+    // 1. Direct heat damage + afterburn to all enemies in the flame cone.
+    for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+        const SoldierState& g = s_.soldiers[i];
+        if (!g.alive) continue;
+        const Vec3 chest = g.figure.pos + Vec3{0.0f, 1.05f, 0.0f};
+        const Vec3 diff = chest - start;
+        const float along = dot(diff, dir);
+        if (along < 0.25f || along > beamDist + 0.55f) continue;
+        const float perp = length(diff - dir * along);
+        const float coneRadius = 0.45f + 0.065f * along;
+        if (perp > coneRadius) continue;
 
-        const float d = std::max(laenge(diff), 0.1f);
-        const StrahlTreffer sicht = physik_.strahl(start, diff * (1.0f / d), d);
-        if (sicht.getroffen && sicht.entfernung < d - 0.30f) continue;
+        const float d = std::max(length(diff), 0.1f);
+        const RayHit los = physics_.raycast(start, diff * (1.0f / d), d);
+        if (los.hit && los.distance < d - 0.30f) continue;
 
-        float abfall = 1.0f;
-        if (d >= maxWeite) abfall = w.schadenMinFaktor;
-        else if (d > vollWeite) {
-            abfall = mische(1.0f, w.schadenMinFaktor, (d - vollWeite) / std::max(maxWeite - vollWeite, 0.1f));
+        float falloff = 1.0f;
+        if (d >= maxRange) falloff = w.minDamageFactor;
+        else if (d > fullRange) {
+            falloff = lerp(1.0f, w.minDamageFactor, (d - fullRange) / std::max(maxRange - fullRange, 0.1f));
         }
-        const bool gepanzert = g.typ == GegnerTyp::Gepanzerter || g.typ == GegnerTyp::Juggernaut ||
-                               g.typ == GegnerTyp::Schildtraeger || g.typ == GegnerTyp::Pyromane ||
-                               g.typ == GegnerTyp::KommandantVex;
-        const float schutz = gepanzert ? w.schadenGepanzertFaktor : w.schadenUngepanzertFaktor;
-        const float schaden = w.schaden * abfall * schutz;
-        if (schaden > 0.0f) {
-            p_.trefferImSchuss = true;
-            schadeSoldat(i, schaden, static_cast<int>(TeilArt::Brust), brust, richtung * (KUGEL_STOSS * 0.25f),
-                         TrefferArt::Kugel, false);
-            if (z_.soldaten[i].lebt) {
-                soldaten_[i].brandRest = std::max(soldaten_[i].brandRest, brandDauer);
-                soldaten_[i].brandSchaden = std::max(soldaten_[i].brandSchaden, brandSek);
-                soldaten_[i].brandQuelle = quelle_;
-                soldaten_[i].brandSpieler = aktiverSpieler_;
-                z_.soldaten[i].brennt = soldaten_[i].brandRest;
+        const bool armored = g.type == EnemyType::Armored || g.type == EnemyType::Juggernaut ||
+                             g.type == EnemyType::Shieldbearer || g.type == EnemyType::Pyro ||
+                             g.type == EnemyType::CommanderVex;
+        const float protection = armored ? w.armoredDamageFactor : w.unarmoredDamageFactor;
+        const float dmg = w.damage * falloff * protection;
+        if (dmg > 0.0f) {
+            p_.hitInShot = true;
+            damageSoldier(i, dmg, static_cast<int>(BodyPartKind::Chest), chest, dir * (BULLET_IMPULSE * 0.25f),
+                          HitKind::Bullet, false);
+            if (s_.soldiers[i].alive) {
+                soldiers_[i].burnRem = std::max(soldiers_[i].burnRem, burnDur);
+                soldiers_[i].burnDamage = std::max(soldiers_[i].burnDamage, burnSec);
+                soldiers_[i].burnSource = source_;
+                soldiers_[i].burnPlayer = activePlayer_;
+                s_.soldiers[i].burning = soldiers_[i].burnRem;
             }
         }
     }
-    // 1b. Hardcore-Koop Friendly Fire: Mitspieler im Flammenstrahl-Kegel erleiden Hitzeschaden.
-    if (istFriendlyFireAktiv()) {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            if (p == aktiverSpieler_ || !istSpielerZielbar(p)) continue;
-            const Vec3 brust = slots_[static_cast<std::size_t>(p)].spieler.ort + Vec3{0.0f, 1.05f, 0.0f};
-            const Vec3 diff = brust - start;
-            const float entlang = skalar(diff, richtung);
-            if (entlang < 0.25f || entlang > strahlWeite + 0.55f) continue;
-            const float quer = laenge(diff - richtung * entlang);
-            const float kegelRadius = 0.45f + 0.065f * entlang;
-            if (quer > kegelRadius) continue;
+    // 1b. Hardcore co-op Friendly Fire: teammates in the flame cone take heat damage.
+    if (isFriendlyFireActive()) {
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (p == activePlayer_ || !isPlayerTargetable(p)) continue;
+            const Vec3 chest = slots_[static_cast<std::size_t>(p)].player.pos + Vec3{0.0f, 1.05f, 0.0f};
+            const Vec3 diff = chest - start;
+            const float along = dot(diff, dir);
+            if (along < 0.25f || along > beamDist + 0.55f) continue;
+            const float perp = length(diff - dir * along);
+            const float coneRadius = 0.45f + 0.065f * along;
+            if (perp > coneRadius) continue;
 
-            const float d = std::max(laenge(diff), 0.1f);
-            const StrahlTreffer sicht = physik_.strahl(start, diff * (1.0f / d), d);
-            if (sicht.getroffen && sicht.entfernung < d - 0.30f) continue;
+            const float d = std::max(length(diff), 0.1f);
+            const RayHit los = physics_.raycast(start, diff * (1.0f / d), d);
+            if (los.hit && los.distance < d - 0.30f) continue;
 
-            float abfall = 1.0f;
-            if (d >= maxWeite) abfall = w.schadenMinFaktor;
-            else if (d > vollWeite) {
-                abfall = mische(1.0f, w.schadenMinFaktor, (d - vollWeite) / std::max(maxWeite - vollWeite, 0.1f));
+            float falloff = 1.0f;
+            if (d >= maxRange) falloff = w.minDamageFactor;
+            else if (d > fullRange) {
+                falloff = lerp(1.0f, w.minDamageFactor, (d - fullRange) / std::max(maxRange - fullRange, 0.1f));
             }
-            const float schaden = w.schaden * abfall;
-            if (schaden > 0.0f) {
-                schadeMitspielerFriendlyFire(p, schaden, start, brust, false);
+            const float dmg = w.damage * falloff;
+            if (dmg > 0.0f) {
+                damageTeammateFriendlyFire(p, dmg, start, chest, false);
             }
         }
     }
 
-    // 2. Sentry Guns & rote Fässer im Flammenstrahl erhitzen / beschädigen.
-    for (std::size_t si = 0; si < z_.sentries.size();) {
-        const Vec3 mitte = z_.sentries[si].ort + Vec3{0.0f, 0.5f * SENTRY_HOEHE, 0.0f};
-        const Vec3 diff = mitte - start;
-        const float entlang = skalar(diff, richtung);
-        if (entlang >= 0.25f && entlang <= strahlWeite + 0.5f &&
-            laenge(diff - richtung * entlang) <= 0.50f + 0.06f * entlang) {
-            const float d = std::max(laenge(diff), 0.1f);
-            const StrahlTreffer sicht = physik_.strahl(start, diff * (1.0f / d), d);
-            if (!sicht.getroffen || sicht.entfernung >= d - 0.25f) {
-                const std::size_t vorher = z_.sentries.size();
-                p_.trefferImSchuss = true;
-                schadeSentry(si, w.schaden * w.schadenGepanzertFaktor, mitte, richtung);
-                if (z_.sentries.size() < vorher) continue;
+    // 2. Heat / damage Sentry Guns & red barrels in the flame jet.
+    for (std::size_t si = 0; si < s_.sentries.size();) {
+        const Vec3 center = s_.sentries[si].pos + Vec3{0.0f, 0.5f * SENTRY_HEIGHT, 0.0f};
+        const Vec3 diff = center - start;
+        const float along = dot(diff, dir);
+        if (along >= 0.25f && along <= beamDist + 0.5f &&
+            length(diff - dir * along) <= 0.50f + 0.06f * along) {
+            const float d = std::max(length(diff), 0.1f);
+            const RayHit los = physics_.raycast(start, diff * (1.0f / d), d);
+            if (!los.hit || los.distance >= d - 0.25f) {
+                const std::size_t before = s_.sentries.size();
+                p_.hitInShot = true;
+                damageSentry(si, w.damage * w.armoredDamageFactor, center, dir);
+                if (s_.sentries.size() < before) continue;
             }
         }
         ++si;
     }
-    for (std::size_t fi = 0; fi < z_.faesser.size(); ++fi) {
-        if (!z_.faesser[fi].steht) continue;
-        const Vec3 mitte = z_.faesser[fi].ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f};
-        const Vec3 diff = mitte - start;
-        const float entlang = skalar(diff, richtung);
-        if (entlang >= 0.25f && entlang <= strahlWeite + 0.5f &&
-            laenge(diff - richtung * entlang) <= 0.50f + 0.06f * entlang) {
-            schadeFass(fi, w.schaden);
+    for (std::size_t fi = 0; fi < s_.barrels.size(); ++fi) {
+        if (!s_.barrels[fi].standing) continue;
+        const Vec3 center = s_.barrels[fi].pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f};
+        const Vec3 diff = center - start;
+        const float along = dot(diff, dir);
+        if (along >= 0.25f && along <= beamDist + 0.5f &&
+            length(diff - dir * along) <= 0.50f + 0.06f * along) {
+            damageBarrel(fi, w.damage);
         }
     }
 
-    // 3. Brennendes Feuerfeld am Aufprallpunkt (gedrosselt alle ~0,35 s, nutzt bestehendes Feuerfeld-System).
-    if (p_.flammenFeldSperre <= 0.0f) {
-        p_.flammenFeldSperre = 0.35f;
-        Vec3 feldOrt = wand.getroffen ? (ende - richtung * 0.25f) : (start + richtung * std::min(vollWeite * 0.85f, strahlWeite));
-        const StrahlTreffer boden = physik_.strahl(feldOrt + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.5f);
-        if (boden.getroffen) feldOrt = boden.ort;
-        else feldOrt.y = z_.spieler.ort.y;
-        const float radius = std::max(w.explosionsRadius, 1.4f);
-        erzeugeFeuerfeldMitWerten(feldOrt, static_cast<std::int8_t>(aktiverSpieler_), radius, brandDauer, brandSek);
+    // 3. Burning fire patch at impact point (throttled every ~0.35s, uses existing fire patch system).
+    if (p_.flameZoneCooldown <= 0.0f) {
+        p_.flameZoneCooldown = 0.35f;
+        Vec3 patchPos = wall.hit ? (end - dir * 0.25f) : (start + dir * std::min(fullRange * 0.85f, beamDist));
+        const RayHit ground = physics_.raycast(patchPos + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 4.5f);
+        if (ground.hit) patchPos = ground.pos;
+        else patchPos.y = s_.player.pos.y;
+        const float radius = std::max(w.explosionRadius, 1.4f);
+        spawnFireZoneWithValues(patchPos, static_cast<std::int8_t>(activePlayer_), radius, burnDur, burnSec);
     }
 
-    // 4. Flammenstrahl-Ereignis (VFX für 3rd-Person/Koop & Spieler-Strahl).
-    melde(EreignisArt::PyroFlamme, start + richtung * 0.65f, strahlWeite, versatz);
-    ereignisse_.back().richtung = richtung;
-    ereignisse_.back().wert = static_cast<int>(WaffenKlasse::Flammenwerfer);
+    // 4. Flame jet event (VFX for 3rd-person/co-op & player jet).
+    emit(EventKind::PyroFlame, start + dir * 0.65f, beamDist, offset);
+    events_.back().direction = dir;
+    events_.back().value = static_cast<int>(WeaponClass::Flamethrower);
 }
 
 } // namespace milly

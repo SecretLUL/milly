@@ -1,6 +1,6 @@
-// Autoritärer Multi-Raum-Spielserver (M6): verwaltet bis zu 12 parallele Solo- & Koop-Räume,
-// je bis zu 10 Spieler, 60-Hz-Spielkern auf dem Industriegelände, 30-Hz-Snapshots,
-// zuverlässige Ereignisse und (mit KontoSpeicher) 100 % cheat-sicheren Server-Fortschritt.
+// Authoritative multi-room game server (M6): manages up to 12 parallel solo & co-op rooms,
+// up to 10 players each, 60 Hz game core on the industrial map, 30 Hz snapshots,
+// reliable events, and (with AccountStore) 100% cheat-proof server progression.
 #pragma once
 
 #include "core/build.h"
@@ -21,141 +21,141 @@
 
 namespace milly {
 
-// Nur für lokale Koop-Tests (standardmäßig alles aus; nie im Konto-/Live-Betrieb).
-struct KoopTestOptionen {
-    bool killserienBereit = false; // Alle 3 Killserien-Plätze & Feld-Ausrüstung beim Rundenstart sofort bereit
-    bool testGegner = false;       // Feste Reihe stehender Test-Gegner vor dem Startbereich (Wellen pausiert)
+// For local co-op tests only (everything off by default; never in account/live operation).
+struct CoopTestOptions {
+    bool killstreaksReady = false; // All 3 killstreak slots & field equipment ready at round start
+    bool testEnemies = false;      // Fixed row of standing test enemies in front of spawn area (waves paused)
 };
 
-class KoopServer {
+class CoopServer {
 public:
-    KoopServer(std::shared_ptr<const Werte> werte, bool allesFrei = false,
-               std::shared_ptr<KontoSpeicher> konten = nullptr);
-    ~KoopServer();
+    CoopServer(std::shared_ptr<const Values> values, bool allUnlocked = false,
+               std::shared_ptr<AccountStore> accounts = nullptr);
+    ~CoopServer();
 
-    void setzeTestOptionen(KoopTestOptionen opt) { testOptionen_ = opt; }
-    KoopTestOptionen testOptionen() const { return testOptionen_; }
+    void setTestOptions(CoopTestOptions opt) { testOptions_ = opt; }
+    CoopTestOptions testOptions() const { return testOptions_; }
 
-    bool starte(std::uint16_t port = NETZ_STANDARD_PORT, std::string* fehler = nullptr);
-    void stoppe();
-    bool laeuft() const { return netz_.laeuft(); }
-    std::uint16_t port() const { return netz_.port(); }
+    bool start(std::uint16_t port = NET_DEFAULT_PORT, std::string* error = nullptr);
+    void stop();
+    bool running() const { return net_.running(); }
+    std::uint16_t port() const { return net_.port(); }
 
-    // Verarbeitet ankommende Netz-Pakete und rechnet genau einen 60-Hz-Takt für alle aktiven Räume.
-    void schritt();
-    // Lauscht zwischen zwei Takten auf Pakete (beantwortet ENet-Pings sofort, ohne CPU-Last).
-    void lausche(int warteMs);
+    // Processes incoming network packets and computes exactly one 60 Hz tick for all active rooms.
+    void step();
+    // Listens for packets between two ticks (answers ENet pings immediately without CPU load).
+    void listen(int waitMs);
 
-    // Selbst-Updater (M5d, Schritt 17): Der Server gibt aus diesem Paket-Ordner Updates an die Spiele heraus.
-    bool ladeUpdateQuelle(const std::string& ordner, std::string* fehler = nullptr);
-    const UpdateQuelle& updateQuelle() const { return update_; }
+    // Self-updater (M5d, step 17): the server serves updates to clients from this package folder.
+    bool loadUpdateSource(const std::string& folder, std::string* error = nullptr);
+    const UpdateSource& updateSource() const { return update_; }
 
-    bool imSpiel() const;
-    bool allesFrei() const { return allesFrei_; }
-    bool mitKonten() const { return konten_ != nullptr; }
-    int spielerAnzahl() const;
-    int raumAnzahl() const { return static_cast<int>(raeume_.size()); }
-    const Spiel* spiel() const;
+    bool inGame() const;
+    bool allUnlocked() const { return allUnlocked_; }
+    bool hasAccounts() const { return accounts_ != nullptr; }
+    int playerCount() const;
+    int roomCount() const { return static_cast<int>(rooms_.size()); }
+    const Game* game() const;
 
-    // Thread-sichere Liste der öffentlichen Koop-Räume für die HTTP-API.
-    std::vector<OffenerRaumInfo> offeneRaeume() const;
-    // Prüft thread-sicher, ob dieses Konto gerade in einer aktiven Lobby oder Runde ist.
-    bool kontoAktiv(const std::string& kontoId) const;
+    // Thread-safe list of public co-op rooms for the HTTP API.
+    std::vector<OpenRoomInfo> openRooms() const;
+    // Thread-safely checks whether this account is currently in an active lobby or round.
+    bool accountActive(const std::string& accountId) const;
 
 private:
     struct ClientSlot {
-        bool belegt = false;
+        bool occupied = false;
         int clientId = -1;
         std::string name;
-        std::string kontoId;
-        bool hatKonto = false;
-        Fortschritt fortschritt;
-        bool fortschrittGeaendert = false;
-        bool rundeGebucht = false;
+        std::string accountId;
+        bool hasAccount = false;
+        Progress progress;
+        bool progressChanged = false;
+        bool roundBooked = false;
         Loadout loadout;
-        AussehenNetz aussehen; // v15: geprüftes Aussehen (Skin, Accessoires, Profilbild, Banner, Level)
-        bool bereit = false;
-        Eingabe eingabe;
-        bool hatEingabe = false;
-        std::uint32_t letzteEmpfangeneSeq = 0;
-        std::uint32_t letzteVerarbeiteteSeq = 0;
-        std::uint32_t lagTakt = 0;
-        std::deque<ClientEingabeEintrag> eingabeQueue;
-        int leereTakte = 0;
-        int zuschauerPlatz = -1;
-        float beigetretenBeiZeit = 0.0f; // Rundenzeit bei Beitritt (für genaue Spielzeit-Buchung bei Nachjoinern)
+        NetAppearance appearance; // v15: verified appearance (skin, accessories, avatar, banner, level)
+        bool ready = false;
+        Input input;
+        bool hasInput = false;
+        std::uint32_t lastReceivedSeq = 0;
+        std::uint32_t lastProcessedSeq = 0;
+        std::uint32_t lagTick = 0;
+        std::deque<ClientInputEntry> inputQueue;
+        int emptyTicks = 0;
+        int spectatorSlot = -1;
+        float joinedAtTime = 0.0f; // Round time on join (for accurate playtime booking on late-joiners)
     };
 
-    struct Raum {
+    struct Room {
         std::string code;
-        bool istSolo = false;
-        bool privat = false;
+        bool isSolo = false;
+        bool isPrivate = false;
         bool hardcore = false;
-        bool pausiert = false;
-        float pauseSekunden = 0.0f;
-        std::array<ClientSlot, MAX_KOOP_SPIELER> clients{};
-        bool imSpiel = false;
-        std::unique_ptr<Spiel> spiel;
-        std::uint64_t rundenSaat = 1;
-        std::uint64_t rundenZaehler = 0;
-        int letzteGespeicherteWelle = 0;
-        float endeWartezeit = 0.0f;
-        // Anti-Exploit: Konten/Namen, die in dieser Kampf-Welle bereits am Boden/ausgeblutet waren und getrennt haben.
-        std::vector<std::string> gesperrtDieseWelle;
-        // Online-Solo, „Runde beenden“ aus der Pause: Die Welt läuft noch kurz weiter (damit das Rundenende beim
-        // Spieler ankommt) und steht dann still, wie im Spiel ohne Server: Hinter der Auswertung schießt niemand
-        // mehr auf den lebenden Spieler.
-        bool vonHandBeendet = false;
-        int takteNachEnde = 0;
+        bool paused = false;
+        float pauseSeconds = 0.0f;
+        std::array<ClientSlot, MAX_COOP_PLAYERS> clients{};
+        bool inGame = false;
+        std::unique_ptr<Game> game;
+        std::uint64_t roundSeed = 1;
+        std::uint64_t roundCounter = 0;
+        int lastSavedWave = 0;
+        float endWaitTime = 0.0f;
+        // Anti-exploit: accounts/names that were already downed/bled out in this combat wave and disconnected.
+        std::vector<std::string> lockedThisWave;
+        // Online-Solo, "End round" from pause: the world keeps running briefly (so round-end reaches
+        // the player) and then stands still, like offline: behind the summary nobody shoots
+        // at the living player anymore.
+        bool endedManually = false;
+        int ticksAfterEnd = 0;
 
-        int spielerAnzahl() const;
-        int maxSpieler() const { return istSolo ? 1 : MAX_KOOP_SPIELER; }
-        int freierPlatz() const;
-        int findePlatzFuerClient(int clientId) const;
-        bool istRundeBeendet() const;
+        int playerCount() const;
+        int maxPlayers() const { return isSolo ? 1 : MAX_COOP_PLAYERS; }
+        int freeSlot() const;
+        int findSlotForClient(int clientId) const;
+        bool isRoundEnded() const;
     };
 
-    bool findeClient(int clientId, std::size_t* raumIdx, int* platz) const;
-    Raum* findeRaumNachCode(const std::string& code);
-    Raum* findeOffenenKoopRaum();
-    Raum* erstelleRaum(bool istSolo, bool privat);
-    std::string erzeugeRaumCode() const;
-    void trenneDoppeltesKonto(const std::string& kontoId);
-    void aktualisiereRaumListe();
-    void raeumeAufraeumen();
+    bool findClient(int clientId, std::size_t* roomIdx, int* slot) const;
+    Room* findRoomByCode(const std::string& code);
+    Room* findOpenCoopRoom();
+    Room* createRoom(bool isSolo, bool isPrivate);
+    std::string generateRoomCode() const;
+    void disconnectDuplicateAccount(const std::string& accountId);
+    void updateRoomList();
+    void cleanupRooms();
 
-    void behandleNachricht(const NetzServer::Nachricht& msg);
-    void sendeLobbyZustand(const Raum& raum);
-    AussehenNetz pruefeAussehen(const ClientSlot& c, const AussehenNetz& wunsch) const;
-    void sendeFortschrittSync(const ClientSlot& c, const std::vector<std::string>& meldungen, bool rundeBeendet);
-    void bucheRundenEndeFuerSpieler(Raum& raum, int platz, bool sendeSync);
-    void speichereRaumZwischenstand(Raum& raum, bool sendeSync);
-    void starteNeueRunde(Raum& raum);
-    void zurueckZurLobby(Raum& raum);
-    void schrittRaum(Raum& raum);
-    void sendeRundenDaten(Raum& raum);
-    void sendeSnapshotAnSpieler(Raum& raum, int platz, std::uint32_t sTakt, std::uint32_t fassMaske,
-                                const std::vector<PaketSnapshot::GegnerEintrag>& lebendeGegner, bool zuverlaessig);
-    void sendeSofortSnapshot(Raum& raum, int platz);
-    static std::string spielerSperrSchluessel(const ClientSlot& c);
-    static void merkeWellenSperre(Raum& raum, const ClientSlot& c);
-    static bool hatWellenSperre(const Raum& raum, const ClientSlot& c);
+    void handleMessage(const NetServer::Message& msg);
+    void sendLobbyState(const Room& room);
+    NetAppearance validateAppearance(const ClientSlot& c, const NetAppearance& desired) const;
+    void sendProgressSync(const ClientSlot& c, const std::vector<std::string>& messages, bool roundEnded);
+    void bookRoundEndForPlayer(Room& room, int slot, bool sendSync);
+    void saveRoomCheckpoint(Room& room, bool sendSync);
+    void startNewRound(Room& room);
+    void returnToLobby(Room& room);
+    void stepRoom(Room& room);
+    void sendRoundData(Room& room);
+    void sendSnapshotToPlayer(Room& room, int slot, std::uint32_t sTick, std::uint32_t barrelMask,
+                              const std::vector<PacketSnapshot::EnemyEntry>& livingEnemies, bool reliable);
+    void sendImmediateSnapshot(Room& room, int slot);
+    static std::string playerLockKey(const ClientSlot& c);
+    static void recordWaveLock(Room& room, const ClientSlot& c);
+    static bool hasWaveLock(const Room& room, const ClientSlot& c);
 
-    std::shared_ptr<const Werte> werte_;
-    bool allesFrei_ = false;
-    KoopTestOptionen testOptionen_{};
-    std::shared_ptr<KontoSpeicher> konten_;
-    NetzServer netz_;
-    UpdateQuelle update_;
-    std::vector<std::unique_ptr<Raum>> raeume_;
-    std::uint64_t globaleRundenZaehler_ = 0;
-    std::uint32_t taktZaehler_ = 0;
-    std::size_t letzteSnapBytes_ = 0;
-    float maxTaktMs_ = 0.0f;
+    std::shared_ptr<const Values> values_;
+    bool allUnlocked_ = false;
+    CoopTestOptions testOptions_{};
+    std::shared_ptr<AccountStore> accounts_;
+    NetServer net_;
+    UpdateSource update_;
+    std::vector<std::unique_ptr<Room>> rooms_;
+    std::uint64_t globalRoundCounter_ = 0;
+    std::uint32_t tickCounter_ = 0;
+    std::size_t lastSnapBytes_ = 0;
+    float maxTickMs_ = 0.0f;
 
-    mutable std::mutex raumListeSperre_;
-    std::vector<OffenerRaumInfo> offeneRaeumeCache_;
-    std::vector<std::string> aktiveKontenCache_;
+    mutable std::mutex roomListMutex_;
+    std::vector<OpenRoomInfo> openRoomsCache_;
+    std::vector<std::string> activeAccountsCache_;
 };
 
 } // namespace milly

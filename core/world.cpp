@@ -13,251 +13,251 @@ namespace milly {
 
 namespace {
 
-// Startwerte der Probe (M0.5).
-constexpr float LAUF_TEMPO = 4.5f;      // Meter pro Sekunde
-constexpr float SPRINT_FAKTOR = 1.5f;
-constexpr float MAX_NEIGUNG = 1.5f;     // knapp unter senkrecht
-constexpr float WUERFEL_DREHUNG = 0.6f; // Bogenmaß pro Sekunde
+// Probe initial values (M0.5).
+constexpr float WALK_SPEED = 4.5f;      // meters per second
+constexpr float SPRINT_FACTOR = 1.5f;
+constexpr float MAX_PITCH = 1.5f;       // just below vertical
+constexpr float CUBE_ROTATION = 0.6f;   // radians per second
 
-// Belastungstest: Figuren joggen im Kreis.
-constexpr double FIGUR_TEMPO = 2.4;          // Meter pro Sekunde
-constexpr double SCHRITT_ZYKLUS_METER = 1.6; // Strecke eines Doppelschritts
-constexpr double ZWEI_PI = 2.0 * 3.14159265358979323846;
+// Stress test: figures jog in a circle.
+constexpr double FIGURE_SPEED = 2.4;        // meters per second
+constexpr double STRIDE_CYCLE_METERS = 1.6; // distance of a double step
+constexpr double TWO_PI = 2.0 * 3.14159265358979323846;
 
-constexpr std::uint32_t FARBE_BODEN = 0x6F7B62;
-constexpr std::uint32_t FARBE_PFOSTEN[4] = {0xC0392B, 0x2E86C1, 0xD4AC0D, 0x27AE60};
+constexpr std::uint32_t COLOR_GROUND = 0x6F7B62;
+constexpr std::uint32_t COLOR_POSTS[4] = {0xC0392B, 0x2E86C1, 0xD4AC0D, 0x27AE60};
 
-Block macheBlock(Vec3 mitte, Vec3 groesse, std::uint32_t farbe, BlockArt art) {
+Block makeBlock(Vec3 center, Vec3 size, std::uint32_t color, BlockKind type) {
     Block b;
-    b.mitte = mitte;
-    b.groesse = groesse;
-    b.farbe = farbe;
-    b.art = art;
+    b.center = center;
+    b.size = size;
+    b.color = color;
+    b.kind = type;
     return b;
 }
 
 } // namespace
 
-std::optional<Szene> szeneAusName(const std::string& name) {
-    if (name == "trial") return Szene::Probe;
-    if (name == "stress") return Szene::Belastung;
-    if (name == "game") return Szene::Spiel;
-    if (name == "range") return Szene::Schiessstand;
-    if (name == "waves") return Szene::Wellen;
+std::optional<Scene> sceneFromName(const std::string& name) {
+    if (name == "trial") return Scene::Probe;
+    if (name == "stress") return Scene::Stress;
+    if (name == "game") return Scene::Game;
+    if (name == "range") return Scene::Range;
+    if (name == "waves") return Scene::Waves;
     return std::nullopt;
 }
 
-const char* nameVon(Szene szene) {
-    switch (szene) {
-    case Szene::Probe: return "trial";
-    case Szene::Belastung: return "stress";
-    case Szene::Spiel: return "game";
-    case Szene::Schiessstand: return "range";
-    case Szene::Wellen: return "waves";
+const char* nameOf(Scene scene) {
+    switch (scene) {
+    case Scene::Probe: return "trial";
+    case Scene::Stress: return "stress";
+    case Scene::Game: return "game";
+    case Scene::Range: return "range";
+    case Scene::Waves: return "waves";
     }
     return "trial";
 }
 
-Welt::Welt(Szene szene, std::uint64_t saat, std::shared_ptr<const Werte> werte, const Bau& bau)
-    : Welt(szene, saat, std::move(werte), loadoutMit(bau)) {}
+World::World(Scene scene, std::uint64_t seed, std::shared_ptr<const Values> values, const Build& build)
+    : World(scene, seed, std::move(values), loadoutWith(build)) {}
 
-Welt::Welt(Szene szene, std::uint64_t saat, std::shared_ptr<const Werte> werte, const Loadout& loadout)
-    : szene_(szene), saat_(saat) {
-    if (hatSpielregeln(szene_)) {
-        if (!werte) throw std::invalid_argument("Diese Szene braucht Werte (Ordner werte).");
-        spiel_ = std::make_unique<Spiel>(baueKarte(nameVon(szene_)), std::move(werte), saat_, loadout);
-        bloecke_ = spiel_->karte().bloecke;
-        zustand_.spiel = spiel_->zustand();
+World::World(Scene scene, std::uint64_t seed, std::shared_ptr<const Values> values, const Loadout& loadout)
+    : scene_(scene), seed_(seed) {
+    if (hasGameRules(scene_)) {
+        if (!values) throw std::invalid_argument("This scene requires Values (config directory).");
+        game_ = std::make_unique<Game>(buildMap(nameOf(scene_)), std::move(values), seed_, loadout);
+        blocks_ = game_->map().blocks;
+        state_.game = game_->state();
         return;
     }
 
-    // Ebene Bodenfläche, 100 x 100 m. Oberkante genau auf Höhe 0.
-    bloecke_.push_back(macheBlock({0.0f, -0.25f, 0.0f}, {BODEN_GROESSE, 0.5f, BODEN_GROESSE}, FARBE_BODEN,
-                                  BlockArt::Boden));
+    // Flat ground surface, 100 x 100 m. Top edge at exact height 0.
+    blocks_.push_back(makeBlock({0.0f, -0.25f, 0.0f}, {GROUND_SIZE, 0.5f, GROUND_SIZE}, COLOR_GROUND,
+                                BlockKind::Floor));
 
-    if (szene_ == Szene::Probe) {
-        // Vier farbige Pfosten zur Orientierung beim Umsehen.
-        const Vec3 orte[4] = {{0.0f, 0.0f, 16.0f}, {-16.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -16.0f}, {16.0f, 0.0f, 0.0f}};
+    if (scene_ == Scene::Probe) {
+        // Four colored posts for orientation when looking around.
+        const Vec3 positions[4] = {{0.0f, 0.0f, 16.0f}, {-16.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -16.0f}, {16.0f, 0.0f, 0.0f}};
         for (int i = 0; i < 4; ++i) {
-            bloecke_.push_back(macheBlock({orte[i].x, 1.5f, orte[i].z}, {0.6f, 3.0f, 0.6f}, FARBE_PFOSTEN[i],
-                                          BlockArt::Markierung));
+            blocks_.push_back(makeBlock({positions[i].x, 1.5f, positions[i].z}, {0.6f, 3.0f, 0.6f}, COLOR_POSTS[i],
+                                        BlockKind::Marker));
         }
-        zustand_.spieler.pos = {0.0f, 0.0f, 0.0f};
+        state_.player.pos = {0.0f, 0.0f, 0.0f};
     } else {
-        // Kamera in Augenhöhe außerhalb des Kreises, Blick über die Figuren zur Mitte.
-        zustand_.spieler.pos = {0.0f, 0.0f, -2.0f * BELASTUNG_KREIS_RADIUS};
-        zustand_.spieler.gier = 0.0f;
-        zustand_.spieler.neigung = -0.03f;
+        // Camera at eye level outside the circle, looking across the figures toward the center.
+        state_.player.pos = {0.0f, 0.0f, -2.0f * STRESS_CIRCLE_RADIUS};
+        state_.player.yaw = 0.0f;
+        state_.player.pitch = -0.03f;
 
-        Zufall zufall(saat_);
-        phasenVersatz_.resize(BELASTUNG_FIGUREN);
-        for (float& versatz : phasenVersatz_) versatz = zufall.bereich(0.0f, 2.0f * PI);
-        zustand_.figuren.resize(BELASTUNG_FIGUREN);
-        setzeFiguren();
+        Random rng(seed_);
+        phaseOffsets_.resize(STRESS_FIGURES);
+        for (float& offset : phaseOffsets_) offset = rng.range(0.0f, 2.0f * PI);
+        state_.figures.resize(STRESS_FIGURES);
+        placeFigures();
     }
 }
 
-Welt::~Welt() = default;
+World::~World() = default;
 
-const Werte* Welt::werte() const {
-    return spiel_ ? &spiel_->werte() : nullptr;
+const Values* World::values() const {
+    return game_ ? &game_->values() : nullptr;
 }
 
-void Welt::setzeWerte(std::shared_ptr<const Werte> werte) {
-    if (spiel_ && werte) {
-        spiel_->setzeWerte(std::move(werte));
-        zustand_.spiel = spiel_->zustand();
+void World::setValues(std::shared_ptr<const Values> values) {
+    if (game_ && values) {
+        game_->setValues(std::move(values));
+        state_.game = game_->state();
     }
 }
 
-void Welt::setzeBau(const Bau& bau) {
-    if (!spiel_) return;
-    spiel_->setzeBau(bau);
-    zustand_.spiel = spiel_->zustand();
+void World::setBuild(const Build& build) {
+    if (!game_) return;
+    game_->setBuild(build);
+    state_.game = game_->state();
 }
 
-void Welt::setzeLoadout(const Loadout& loadout) {
-    if (!spiel_) return;
-    spiel_->setzeLoadout(loadout);
-    zustand_.spiel = spiel_->zustand();
+void World::setLoadout(const Loadout& loadout) {
+    if (!game_) return;
+    game_->setLoadout(loadout);
+    state_.game = game_->state();
 }
 
-const Loadout* Welt::loadout() const {
-    return spiel_ ? &spiel_->loadout() : nullptr;
+const Loadout* World::loadout() const {
+    return game_ ? &game_->loadout() : nullptr;
 }
 
-void Welt::aktualisiereZustand() {
-    if (spiel_) zustand_.spiel = spiel_->zustand();
+void World::refreshState() {
+    if (game_) state_.game = game_->state();
 }
 
-void Welt::schrittKoopClientAbschluss(std::vector<Ereignis> ereignisse) {
-    ++zustand_.takt;
-    if (spiel_) zustand_.spiel = spiel_->zustand();
-    ereignisse_ = std::move(ereignisse);
+void World::finishCoopClientStep(std::vector<Event> events) {
+    ++state_.tick;
+    if (game_) state_.game = game_->state();
+    events_ = std::move(events);
 }
 
-const Bau* Welt::bau() const {
-    return spiel_ ? &spiel_->bau() : nullptr;
+const Build* World::build() const {
+    return game_ ? &game_->build() : nullptr;
 }
 
-const WaffenWerte* Welt::waffe() const {
-    return spiel_ ? &spiel_->waffe() : nullptr;
+const WeaponValues* World::weapon() const {
+    return game_ ? &game_->weapon() : nullptr;
 }
 
-bool Welt::schadenszahlen() const {
-    return spiel_ && spiel_->karte().schadenszahlen;
+bool World::damageNumbers() const {
+    return game_ && game_->map().damageNumbers;
 }
 
-// Die Figuren hängen nur von der Taktnummer ab, nie von der echten Uhrzeit.
-void Welt::setzeFiguren() {
-    const double zeit = static_cast<double>(zustand_.takt) * TAKT_DAUER;
-    const double winkelTempo = FIGUR_TEMPO / BELASTUNG_KREIS_RADIUS;
-    const double phasenTempo = ZWEI_PI * FIGUR_TEMPO / SCHRITT_ZYKLUS_METER;
+// Figures depend only on the tick number, never on wall clock time.
+void World::placeFigures() {
+    const double time = static_cast<double>(state_.tick) * TICK_DURATION;
+    const double angularSpeed = FIGURE_SPEED / STRESS_CIRCLE_RADIUS;
+    const double phaseSpeed = TWO_PI * FIGURE_SPEED / STRIDE_CYCLE_METERS;
 
-    for (int i = 0; i < BELASTUNG_FIGUREN; ++i) {
-        const double start = ZWEI_PI * i / BELASTUNG_FIGUREN;
-        const double winkel = start + winkelTempo * zeit;
-        Figur& f = zustand_.figuren[static_cast<std::size_t>(i)];
-        f.pos = {static_cast<float>(BELASTUNG_KREIS_RADIUS * std::cos(winkel)), 0.0f,
-                 static_cast<float>(BELASTUNG_KREIS_RADIUS * std::sin(winkel))};
-        // Laufrichtung = Tangente an den Kreis.
-        f.richtung = static_cast<float>(-winkel);
-        f.laufPhase = static_cast<float>(phasenVersatz_[static_cast<std::size_t>(i)] + phasenTempo * zeit);
+    for (int i = 0; i < STRESS_FIGURES; ++i) {
+        const double start = TWO_PI * i / STRESS_FIGURES;
+        const double angle = start + angularSpeed * time;
+        Figure& f = state_.figures[static_cast<std::size_t>(i)];
+        f.pos = {static_cast<float>(STRESS_CIRCLE_RADIUS * std::cos(angle)), 0.0f,
+                 static_cast<float>(STRESS_CIRCLE_RADIUS * std::sin(angle))};
+        // Movement direction = tangent to the circle.
+        f.yaw = static_cast<float>(-angle);
+        f.walkPhase = static_cast<float>(phaseOffsets_[static_cast<std::size_t>(i)] + phaseSpeed * time);
     }
 }
 
-void Welt::schrittProbe(const Eingabe& eingabe) {
-    Spieler& s = zustand_.spieler;
+void World::stepProbe(const Input& input) {
+    Player& p = state_.player;
 
-    // Laufen relativ zur Blickrichtung, nur in der Ebene.
-    float vor = 0.0f, seitlich = 0.0f;
-    if (eingabe.tasten & TASTE_VOR) vor += 1.0f;
-    if (eingabe.tasten & TASTE_ZURUECK) vor -= 1.0f;
-    if (eingabe.tasten & TASTE_RECHTS) seitlich += 1.0f;
-    if (eingabe.tasten & TASTE_LINKS) seitlich -= 1.0f;
+    // Walk relative to view direction, on the horizontal plane only.
+    float fwd = 0.0f, side = 0.0f;
+    if (input.buttons & BTN_FORWARD) fwd += 1.0f;
+    if (input.buttons & BTN_BACK) fwd -= 1.0f;
+    if (input.buttons & BTN_RIGHT) side += 1.0f;
+    if (input.buttons & BTN_LEFT) side -= 1.0f;
 
-    const float betrag = std::sqrt(vor * vor + seitlich * seitlich);
-    if (betrag > 0.0f) {
-        float tempo = LAUF_TEMPO;
-        if ((eingabe.tasten & TASTE_SPRINTEN) && vor > 0.0f) tempo *= SPRINT_FAKTOR;
-        const float strecke = tempo * static_cast<float>(TAKT_DAUER) / betrag;
-        const float sg = std::sin(s.gier), cg = std::cos(s.gier);
-        // vorn = (sin, 0, cos); rechts = (-cos, 0, sin)
-        s.pos.x += (sg * vor - cg * seitlich) * strecke;
-        s.pos.z += (cg * vor + sg * seitlich) * strecke;
-        const float rand = BODEN_GROESSE * 0.5f - 1.0f;
-        s.pos.x = std::clamp(s.pos.x, -rand, rand);
-        s.pos.z = std::clamp(s.pos.z, -rand, rand);
+    const float mag = std::sqrt(fwd * fwd + side * side);
+    if (mag > 0.0f) {
+        float speed = WALK_SPEED;
+        if ((input.buttons & BTN_SPRINT) && fwd > 0.0f) speed *= SPRINT_FACTOR;
+        const float dist = speed * static_cast<float>(TICK_DURATION) / mag;
+        const float sy = std::sin(p.yaw), cy = std::cos(p.yaw);
+        // forward = (sin, 0, cos); right = (-cos, 0, sin)
+        p.pos.x += (sy * fwd - cy * side) * dist;
+        p.pos.z += (cy * fwd + sy * side) * dist;
+        const float margin = GROUND_SIZE * 0.5f - 1.0f;
+        p.pos.x = std::clamp(p.pos.x, -margin, margin);
+        p.pos.z = std::clamp(p.pos.z, -margin, margin);
     }
 
-    // Testton: einmal automatisch kurz nach dem Start, danach per Taste.
-    const bool tasteNeu = (eingabe.tasten & TASTE_TESTTON) && !(tastenVorher_ & TASTE_TESTTON);
-    if (tasteNeu || zustand_.takt == 30) {
-        ereignisse_.push_back({EreignisArt::Testton, wuerfelMitte()});
+    // Test tone: once automatically shortly after start, then on button press.
+    const bool btnNew = (input.buttons & BTN_TEST_SOUND) && !(prevButtons_ & BTN_TEST_SOUND);
+    if (btnNew || state_.tick == 30) {
+        events_.push_back({EventKind::TestSound, cubeCenter()});
     }
 }
 
-void Welt::schritt(const Eingabe& eingabe) {
-    ereignisse_.clear();
-    ++zustand_.takt;
+void World::step(const Input& input) {
+    events_.clear();
+    ++state_.tick;
 
-    if (spiel_) {
-        spiel_->schritt(eingabe);
-        zustand_.spiel = spiel_->zustand();
-        ereignisse_ = spiel_->ereignisse();
-    } else if (szene_ == Szene::Probe) {
-        zustand_.spieler.gier = eingabe.gier;
-        zustand_.spieler.neigung = std::clamp(eingabe.neigung, -MAX_NEIGUNG, MAX_NEIGUNG);
-        schrittProbe(eingabe);
-        zustand_.wuerfelWinkel =
-            static_cast<float>(static_cast<double>(zustand_.takt) * TAKT_DAUER * WUERFEL_DREHUNG);
+    if (game_) {
+        game_->step(input);
+        state_.game = game_->state();
+        events_ = game_->events();
+    } else if (scene_ == Scene::Probe) {
+        state_.player.yaw = input.yaw;
+        state_.player.pitch = std::clamp(input.pitch, -MAX_PITCH, MAX_PITCH);
+        stepProbe(input);
+        state_.cubeAngle =
+            static_cast<float>(static_cast<double>(state_.tick) * TICK_DURATION * CUBE_ROTATION);
     } else {
-        setzeFiguren();
+        placeFigures();
     }
-    tastenVorher_ = eingabe.tasten;
+    prevButtons_ = input.buttons;
 }
 
-std::uint64_t Welt::pruefsumme() const {
-    // FNV-1a über alle Zahlen des Zustands.
+std::uint64_t World::checksum() const {
+    // FNV-1a over all numbers of the state.
     Fnv1a fnv;
-    auto mische64 = [&fnv](const void* daten, std::size_t bytes) { fnv.bytes(daten, bytes); };
-    auto zahl = [&](float wert) { mische64(&wert, sizeof wert); };
+    auto mix64 = [&fnv](const void* data, std::size_t bytes) { fnv.bytes(data, bytes); };
+    auto num = [&](float val) { mix64(&val, sizeof val); };
 
-    mische64(&zustand_.takt, sizeof zustand_.takt);
-    zahl(zustand_.spieler.pos.x);
-    zahl(zustand_.spieler.pos.y);
-    zahl(zustand_.spieler.pos.z);
-    zahl(zustand_.spieler.gier);
-    zahl(zustand_.spieler.neigung);
-    zahl(zustand_.wuerfelWinkel);
-    for (const Figur& f : zustand_.figuren) {
-        zahl(f.pos.x);
-        zahl(f.pos.y);
-        zahl(f.pos.z);
-        zahl(f.richtung);
-        zahl(f.laufPhase);
+    mix64(&state_.tick, sizeof state_.tick);
+    num(state_.player.pos.x);
+    num(state_.player.pos.y);
+    num(state_.player.pos.z);
+    num(state_.player.yaw);
+    num(state_.player.pitch);
+    num(state_.cubeAngle);
+    for (const Figure& f : state_.figures) {
+        num(f.pos.x);
+        num(f.pos.y);
+        num(f.pos.z);
+        num(f.yaw);
+        num(f.walkPhase);
     }
-    if (spiel_) {
-        const std::uint64_t spiel = spiel_->pruefsumme();
-        mische64(&spiel, sizeof spiel);
+    if (game_) {
+        const std::uint64_t game = game_->checksum();
+        mix64(&game, sizeof game);
     }
     return fnv.h;
 }
 
-WeltZustand mische(const WeltZustand& a, const WeltZustand& b, float t) {
-    if (t >= 1.0f) return b; // exakt der neue Takt, ohne Rundungsreste
+WorldState mix(const WorldState& a, const WorldState& b, float t) {
+    if (t >= 1.0f) return b; // exact new tick, without rounding remainder
     if (t <= 0.0f) return a;
-    WeltZustand z;
-    z.takt = b.takt;
-    z.spieler.pos = mische(a.spieler.pos, b.spieler.pos, t);
-    z.spieler.gier = mische(a.spieler.gier, b.spieler.gier, t);
-    z.spieler.neigung = mische(a.spieler.neigung, b.spieler.neigung, t);
-    z.wuerfelWinkel = mische(a.wuerfelWinkel, b.wuerfelWinkel, t);
-    const std::size_t anzahl = std::min(a.figuren.size(), b.figuren.size());
-    z.figuren.resize(anzahl);
-    for (std::size_t i = 0; i < anzahl; ++i) z.figuren[i] = mische(a.figuren[i], b.figuren[i], t);
-    z.spiel = mische(a.spiel, b.spiel, t);
-    return z;
+    WorldState s;
+    s.tick = b.tick;
+    s.player.pos = lerp(a.player.pos, b.player.pos, t);
+    s.player.yaw = lerp(a.player.yaw, b.player.yaw, t);
+    s.player.pitch = lerp(a.player.pitch, b.player.pitch, t);
+    s.cubeAngle = lerp(a.cubeAngle, b.cubeAngle, t);
+    const std::size_t count = std::min(a.figures.size(), b.figures.size());
+    s.figures.resize(count);
+    for (std::size_t i = 0; i < count; ++i) s.figures[i] = lerp(a.figures[i], b.figures[i], t);
+    s.game = lerp(a.game, b.game, t);
+    return s;
 }
 
 } // namespace milly

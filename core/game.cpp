@@ -12,937 +12,935 @@
 
 namespace milly {
 
-using namespace spielhilfe;
+using namespace game_helpers;
 
 namespace {
 
-constexpr float SPRUNG_PUFFER = 0.12f; // so lange gilt ein Sprung-Tastendruck noch
-constexpr float KANTEN_GNADE = 0.10f;  // so lange nach einer Kante darf man noch springen
+constexpr float JUMP_BUFFER = 0.12f; // how long a jump button press remains buffered
+constexpr float LEDGE_GRACE = 0.10f; // how long after leaving a ledge one can still jump
 
 } // namespace
 
-Spiel::Spiel(Karte karte, std::shared_ptr<const Werte> werte, std::uint64_t saat, Bau bau)
-    : Spiel(std::move(karte), std::move(werte), saat, loadoutMit(bau)) {}
+Game::Game(Map map, std::shared_ptr<const Values> values, std::uint64_t seed, Build build)
+    : Game(std::move(map), std::move(values), seed, loadoutWith(build)) {}
 
-Spiel::Spiel(Karte karte, std::shared_ptr<const Werte> werte, std::uint64_t saat, const Loadout& loadout)
-    : karte_(std::move(karte)), werte_(std::move(werte)), loadout_(loadout), zufall_(saat) {
-    bereinige(loadout_, *werte_);
-    berechneWaffen();
-    physik_.baueKarte(karte_.bloecke);
-    z_.spieler.toedlichArt = static_cast<std::uint8_t>(loadout_.toedlich);
-    z_.spieler.feldArt = static_cast<std::uint8_t>(loadout_.feld);
-    z_.spieler.taktischArt = loadout_.taktik == TaktikArt::Stim
-                                 ? GRANATE_STIM
-                                 : ((loadout_.taktik == TaktikArt::Rauch || loadout_.rauch) ? GRANATE_RAUCH : GRANATE_BLEND);
+Game::Game(Map map, std::shared_ptr<const Values> values, std::uint64_t seed, const Loadout& loadout)
+    : map_(std::move(map)), values_(std::move(values)), loadout_(loadout), rng_(seed) {
+    sanitize(loadout_, *values_);
+    computeWeapons();
+    physics_.buildMap(map_.blocks);
+    s_.player.lethalKind = static_cast<std::uint8_t>(loadout_.lethal);
+    s_.player.fieldKind = static_cast<std::uint8_t>(loadout_.field);
+    s_.player.tacticalKind = loadout_.tactical == TacticalKind::Stim
+                                 ? GRENADE_STIM
+                                 : ((loadout_.tactical == TacticalKind::Smoke || loadout_.smoke) ? GRENADE_SMOKE : GRENADE_FLASH);
 
-    const SpielerWerte& s = werte_->spieler;
-    physik_.erzeugeFigur({s.radius, s.hoeheStehend, s.hoeheGeduckt}, karte_.spielerStart);
-    z_.spieler.ort = karte_.spielerStart;
-    z_.spieler.gier = karte_.spielerStartGier;
-    z_.spieler.augenhoehe = s.augenhoeheStehend;
-    z_.spieler.gesundheit = z_.spieler.gesundheitMax = s.gesundheitMax;
-    fuelleWaffe();
-    p_.gierVorher = z_.spieler.gier;
+    const PlayerValues& pv = values_->player;
+    physics_.createCharacter({pv.radius, pv.standHeight, pv.crouchHeight}, map_.playerSpawn);
+    s_.player.pos = map_.playerSpawn;
+    s_.player.yaw = map_.playerSpawnYaw;
+    s_.player.eyeHeight = pv.standEyeHeight;
+    s_.player.health = s_.player.healthMax = pv.maxHealth;
+    refillWeapon();
+    p_.prevYaw = s_.player.yaw;
 
-    // Im Schießstand stehen Puppen, sonst laufen Soldaten ihre Wege ab.
-    const int anzahl = !karte_.puppen.empty() ? static_cast<int>(karte_.puppen.size())
-                                              : (karte_.patrouillen.empty() ? 0 : werte_->soldat.anzahl);
-    soldaten_.resize(static_cast<std::size_t>(anzahl));
-    z_.soldaten.resize(static_cast<std::size_t>(anzahl));
-    for (std::size_t i = 0; i < soldaten_.size(); ++i) stelleSoldatAuf(i, true);
-    // Wellen-Modus (M3): Laufwege, Deckungen, Fässer, Ausrüstung, Vorbereitungszeit.
-    if (karte_.wellen) bereiteWellenVor();
+    // On the firing range dummies stand still; otherwise soldiers patrol their routes.
+    const int count = !map_.dummies.empty() ? static_cast<int>(map_.dummies.size())
+                                            : (map_.patrols.empty() ? 0 : values_->soldier.count);
+    soldiers_.resize(static_cast<std::size_t>(count));
+    s_.soldiers.resize(static_cast<std::size_t>(count));
+    for (std::size_t i = 0; i < soldiers_.size(); ++i) placeSoldier(i, true);
+    // Wave mode (M3): navigation paths, cover, barrels, equipment, prep time.
+    if (map_.waves) prepareWaves();
 }
 
-// Kann der Spieler schießen und zielen? Nicht, solange er klettert, ein Messer
-// führt, eine Granate in der Hand hat oder eine Platte einsetzt.
-bool Spiel::handlungsfaehig() const {
-    const SpielerZustand& s = z_.spieler;
-    return !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert && p_.messerZeit < 0.0f && s.granateInHand == 0 &&
-           s.plattenAnteil <= 0.0f && s.hebeAufAnteil <= 0.0f && p_.ausruestungSperre <= 0.0f && p_.wechselZiel < 0 &&
-           !s.moerserZielt && s.betaebtRest <= 0.0f;
+// Can the player shoot and aim? Not while mantling, wielding a knife,
+// holding a grenade, or inserting an armor plate.
+bool Game::actionable() const {
+    const PlayerState& p = s_.player;
+    return !p.dead && !p.downed && !p.bledOut && !p.mantling && p_.knifeTime < 0.0f && p.grenadeInHand == 0 &&
+           p.plateRatio <= 0.0f && p.revivingRatio <= 0.0f && p_.equipmentCooldown <= 0.0f && p_.switchTarget < 0 &&
+           !p.mortarAiming && p.stunRemaining <= 0.0f;
 }
 
-void Spiel::melde(EreignisArt art, Vec3 ort, float staerke, float verzoegerung) {
-    Ereignis ev{art, ort, staerke, verzoegerung, static_cast<std::uint8_t>(waffe_.klasse)};
-    ev.spieler = static_cast<std::int8_t>(aktiverSpieler_);
-    ereignisse_.push_back(ev);
+void Game::emit(EventKind type, Vec3 pos, float strength, float delay) {
+    Event ev{type, pos, strength, delay, static_cast<std::uint8_t>(weapon_.weaponClass)};
+    ev.player = static_cast<std::int8_t>(activePlayer_);
+    events_.push_back(ev);
 }
 
-void Spiel::meldeEinschlag(EreignisArt art, Vec3 ort, Vec3 normale, Vec3 richtung, float staerke, float verzoegerung) {
-    melde(art, ort, staerke, verzoegerung);
-    ereignisse_.back().normale = normale;
-    ereignisse_.back().richtung = richtung;
+void Game::emitImpact(EventKind type, Vec3 pos, Vec3 normal, Vec3 dir, float strength, float delay) {
+    emit(type, pos, strength, delay);
+    events_.back().normal = normal;
+    events_.back().direction = dir;
 }
 
-const Bau& Spiel::bau() const {
-    return loadout_.bauVon(waffe_.klasse);
+const Build& Game::build() const {
+    return loadout_.buildOf(weapon_.weaponClass);
 }
 
-// Rechnet alle Waffen des Loadouts aus (Grundwaffe plus Teile) und merkt sich, ob der 3. Platz aktiv ist.
-void Spiel::berechneWaffen() {
-    perk_ = perkWirkung(*werte_, loadout_);
-    z_.waffenAnzahl = perk_.dritterWaffenplatz ? 3 : 2;
-    z_.aktiveWaffe = std::clamp(z_.aktiveWaffe, 0, z_.waffenAnzahl - 1);
-    for (int platz = 0; platz < MAX_WAFFEN_PLAETZE; ++platz) {
-        const WaffenKlasse klasse = loadout_.waffeImPlatz(platz);
-        WaffenWerte& w = waffen_[static_cast<std::size_t>(platz)];
-        w = berechneWaffe(*werte_, loadout_.bauVon(klasse), klasse);
-        // Perks (M4b): „Schnelle Hände“ und „Sprintreflex“ wirken auf jede Waffe.
-        w.nachladezeit *= perk_.nachladeFaktor;
-        w.nachladenLeer *= perk_.nachladeFaktor;
-        w.sprintZuSchuss *= perk_.sprintZuSchussFaktor;
+// Computes all loadout weapons (base weapon + attachments) and tracks whether the 3rd slot is active.
+void Game::computeWeapons() {
+    perk_ = computePerkEffect(*values_, loadout_);
+    s_.weaponCount = perk_.thirdWeaponSlot ? 3 : 2;
+    s_.activeWeapon = std::clamp(s_.activeWeapon, 0, s_.weaponCount - 1);
+    for (int slot = 0; slot < MAX_WEAPON_SLOTS; ++slot) {
+        const WeaponClass wc = loadout_.weaponInSlot(slot);
+        WeaponValues& w = weapons_[static_cast<std::size_t>(slot)];
+        w = computeWeapon(*values_, loadout_.buildOf(wc), wc);
+        // Perks (M4b): "Fast Hands" and "Sprint Reflex" apply to every weapon.
+        w.reloadTime *= perk_.reloadFactor;
+        w.reloadEmpty *= perk_.reloadFactor;
+        w.sprintToFire *= perk_.sprintToFireFactor;
     }
-    waffe_ = waffen_[static_cast<std::size_t>(z_.aktiveWaffe)];
+    weapon_ = weapons_[static_cast<std::size_t>(s_.activeWeapon)];
 }
 
-void Spiel::syncWaffenZustand() {
-    const int n = std::clamp(z_.waffenAnzahl, 2, ZUSTAND_WAFFEN_PLAETZE);
-    const int akt = std::clamp(z_.aktiveWaffe, 0, n - 1);
-    z_.waffenPlaetze[static_cast<std::size_t>(akt)] = z_.waffe;
-    z_.ruhendeWaffe = z_.waffenPlaetze[static_cast<std::size_t>((akt + 1) % n)];
+void Game::syncWeaponState() {
+    const int n = std::clamp(s_.weaponCount, 2, STATE_WEAPON_SLOTS);
+    const int act = std::clamp(s_.activeWeapon, 0, n - 1);
+    s_.weaponSlots[static_cast<std::size_t>(act)] = s_.weapon;
+    s_.stowedWeapon = s_.weaponSlots[static_cast<std::size_t>((act + 1) % n)];
 }
 
-Vec3 Spiel::auge() const {
-    return z_.spieler.ort + Vec3{0.0f, z_.spieler.augenhoehe, 0.0f};
+Vec3 Game::eye() const {
+    return s_.player.pos + Vec3{0.0f, s_.player.eyeHeight, 0.0f};
 }
 
-int Spiel::lebendeSoldaten() const {
-    int anzahl = 0;
-    for (const SoldatZustand& s : z_.soldaten) anzahl += s.lebt ? 1 : 0;
-    return anzahl;
+int Game::livingSoldiers() const {
+    int count = 0;
+    for (const SoldierState& s : s_.soldiers) count += s.alive ? 1 : 0;
+    return count;
 }
 
-void Spiel::setzeWerte(std::shared_ptr<const Werte> werte) {
-    const SpielerWerte alt = werte_->spieler;
-    werte_ = std::move(werte);
-    const SpielerWerte& neu = werte_->spieler;
-    // Hat sich der Körper geändert, bekommt die Spielfigur eine neue Form.
-    if (alt.radius != neu.radius || alt.hoeheStehend != neu.hoeheStehend || alt.hoeheGeduckt != neu.hoeheGeduckt) {
-        physik_.erzeugeFigur({neu.radius, neu.hoeheStehend, neu.hoeheGeduckt}, z_.spieler.ort);
+void Game::setValues(std::shared_ptr<const Values> values) {
+    const PlayerValues oldPv = values_->player;
+    values_ = std::move(values);
+    const PlayerValues& newPv = values_->player;
+    // If body dimensions changed, recreate the player capsule.
+    if (oldPv.radius != newPv.radius || oldPv.standHeight != newPv.standHeight ||
+        oldPv.crouchHeight != newPv.crouchHeight) {
+        physics_.createCharacter({newPv.radius, newPv.standHeight, newPv.crouchHeight}, s_.player.pos);
     }
-    // Die Waffen mit den neuen Werten neu ausrechnen; die Bauten bleiben.
-    bereinige(loadout_, *werte_);
-    berechneWaffen();
-    for (int platz = 0; platz < MAX_WAFFEN_PLAETZE; ++platz) {
-        WaffenZustand& wz = z_.waffenPlaetze[static_cast<std::size_t>(platz)];
-        const WaffenWerte& ww = waffen_[static_cast<std::size_t>(platz)];
-        const WaffenZustand neuVoll = volleWaffe(platz);
-        wz.magazin = ww.magazin;
-        wz.munition = std::min(wz.munition, ww.magazin);
-        if (neuVoll.reserveMax >= 0) {
-            const int delta = neuVoll.reserveMax - wz.reserveMax;
-            wz.reserveMax = neuVoll.reserveMax;
-            if (wz.reserve >= 0) wz.reserve = std::clamp(wz.reserve + (delta > 0 ? delta : 0), 0, wz.reserveMax);
+    // Recompute weapons with new values; builds remain intact.
+    sanitize(loadout_, *values_);
+    computeWeapons();
+    for (int slot = 0; slot < MAX_WEAPON_SLOTS; ++slot) {
+        WeaponState& ws = s_.weaponSlots[static_cast<std::size_t>(slot)];
+        const WeaponValues& wv = weapons_[static_cast<std::size_t>(slot)];
+        const WeaponState newFull = fullWeapon(slot);
+        ws.magazine = wv.magazine;
+        ws.ammo = std::min(ws.ammo, wv.magazine);
+        if (newFull.reserveMax >= 0) {
+            const int delta = newFull.reserveMax - ws.reserveMax;
+            ws.reserveMax = newFull.reserveMax;
+            if (ws.reserve >= 0) ws.reserve = std::clamp(ws.reserve + (delta > 0 ? delta : 0), 0, ws.reserveMax);
         }
     }
-    const int aktPlatz = std::clamp(z_.aktiveWaffe, 0, MAX_WAFFEN_PLAETZE - 1);
-    const WaffenZustand& aktVoll = z_.waffenPlaetze[static_cast<std::size_t>(aktPlatz)];
-    z_.waffe.magazin = waffe_.magazin;
-    z_.waffe.munition = std::min(z_.waffe.munition, waffe_.magazin);
-    if (aktVoll.reserveMax >= 0) {
-        const int delta = aktVoll.reserveMax - z_.waffe.reserveMax;
-        z_.waffe.reserveMax = aktVoll.reserveMax;
-        if (z_.waffe.reserve >= 0) {
-            z_.waffe.reserve = std::clamp(z_.waffe.reserve + (delta > 0 ? delta : 0), 0, z_.waffe.reserveMax);
+    const int actSlot = std::clamp(s_.activeWeapon, 0, MAX_WEAPON_SLOTS - 1);
+    const WeaponState& actFull = s_.weaponSlots[static_cast<std::size_t>(actSlot)];
+    s_.weapon.magazine = weapon_.magazine;
+    s_.weapon.ammo = std::min(s_.weapon.ammo, weapon_.magazine);
+    if (actFull.reserveMax >= 0) {
+        const int delta = actFull.reserveMax - s_.weapon.reserveMax;
+        s_.weapon.reserveMax = actFull.reserveMax;
+        if (s_.weapon.reserve >= 0) {
+            s_.weapon.reserve = std::clamp(s_.weapon.reserve + (delta > 0 ? delta : 0), 0, s_.weapon.reserveMax);
         }
     }
-    z_.waffe.unterlaufMagazin = unterlaufMagazin();
-    z_.waffe.unterlaufMunition = std::min(z_.waffe.unterlaufMunition, z_.waffe.unterlaufMagazin);
-    syncWaffenZustand();
+    s_.weapon.underbarrelMag = underbarrelMag();
+    s_.weapon.underbarrelAmmo = std::min(s_.weapon.underbarrelAmmo, s_.weapon.underbarrelMag);
+    syncWeaponState();
 }
 
-void Spiel::versetzeSpieler(Vec3 ort, float gier) {
-    physik_.versetzeFigur(ort);
-    z_.spieler.ort = ort;
-    z_.spieler.gier = gier;
-    z_.spieler.tempo = {};
-    z_.spieler.bewegt = {};
-    z_.spieler.klettert = false;
-    z_.spieler.rutscht = false;
-    p_.gierVorher = gier;
+void Game::teleportPlayer(Vec3 pos, float yaw) {
+    physics_.teleportCharacter(pos);
+    s_.player.pos = pos;
+    s_.player.yaw = yaw;
+    s_.player.vel = {};
+    s_.player.moving = {};
+    s_.player.mantling = false;
+    s_.player.sliding = false;
+    p_.prevYaw = yaw;
 }
 
-void Spiel::setzeHardcore(bool an) {
-    z_.wellen.hardcore = an;
-    const float hpFaktor = an ? werte_->hardcore.spielerHpFaktor : 1.0f;
-    const float pzFaktor = an ? werte_->hardcore.spielerPanzerFaktor : 1.0f;
-    auto passeSpielerAn = [&](SpielerZustand& s, const PerkWirkung& pk) {
-        s.gesundheitMax = std::max(werte_->spieler.gesundheitMax * hpFaktor, 1.0f);
-        s.gesundheit = std::min(s.gesundheit, s.gesundheitMax);
-        if (z_.wellen.phase == WellenPhase::Vorbereitung || z_.wellen.phase == WellenPhase::Aus) {
-            s.gesundheit = s.gesundheitMax;
+void Game::setHardcore(bool on) {
+    s_.waves.hardcore = on;
+    const float hpFactor = on ? values_->hardcore.playerHpFactor : 1.0f;
+    const float armorFactor = on ? values_->hardcore.playerArmorFactor : 1.0f;
+    auto adjustPlayer = [&](PlayerState& p, const PerkEffect& pk) {
+        p.healthMax = std::max(values_->player.maxHealth * hpFactor, 1.0f);
+        p.health = std::min(p.health, p.healthMax);
+        if (s_.waves.phase == WavePhase::Prep || s_.waves.phase == WavePhase::Off) {
+            p.health = p.healthMax;
         }
-        if (karte_.wellen) {
-            const PanzerWerte& p = werte_->panzer;
-            s.panzerungMax = static_cast<float>(p.platten + pk.westenPlatten) * p.punkteProPlatte * pzFaktor;
-            s.panzerung = std::min(s.panzerung, s.panzerungMax);
-            if (z_.wellen.phase == WellenPhase::Vorbereitung) s.panzerung = s.panzerungMax;
+        if (map_.waves) {
+            const ArmorValues& a = values_->armor;
+            p.armorMax = static_cast<float>(a.plates + pk.vestPlates) * a.pointsPerPlate * armorFactor;
+            p.armor = std::min(p.armor, p.armorMax);
+            if (s_.waves.phase == WavePhase::Prep) p.armor = p.armorMax;
         }
     };
-    if (koopAktiv_) {
-        for (SpielerSlot& sl : slots_) {
-            if (sl.belegt) passeSpielerAn(sl.spieler, sl.perk);
+    if (coopActive_) {
+        for (PlayerSlot& sl : slots_) {
+            if (sl.occupied) adjustPlayer(sl.player, sl.perk);
         }
     }
-    passeSpielerAn(z_.spieler, perk_);
+    adjustPlayer(s_.player, perk_);
 }
 
-void Spiel::schritt(const Eingabe& eingabe) {
-    ereignisse_.clear();
-    fortschritt_.clear();
-    geraeusche_.clear();
+void Game::step(const Input& input) {
+    events_.clear();
+    progress_.clear();
+    sounds_.clear();
 
-    // Leuchtspuren sind nur wenige Takte sichtbar.
-    for (Leuchtspur& spur : z_.spuren) spur.alter += DT;
-    std::erase_if(z_.spuren, [](const Leuchtspur& spur) { return spur.alter > 0.07f; });
+    // Tracers are only visible for a few ticks.
+    for (Tracer& tracer : s_.tracers) tracer.age += DT;
+    std::erase_if(s_.tracers, [](const Tracer& tracer) { return tracer.age > 0.07f; });
 
-    for (Explosion& explosion : z_.explosionen) explosion.alter += DT;
-    std::erase_if(z_.explosionen, [](const Explosion& explosion) { return explosion.alter > 0.6f; });
+    for (Explosion& explosion : s_.explosions) explosion.age += DT;
+    std::erase_if(s_.explosions, [](const Explosion& explosion) { return explosion.age > 0.6f; });
 
-    bewegeSpieler(eingabe);
-    bedieneWellenRisiko(eingabe, 0);
-    aktualisiereInteraktionHinweis();
-    if ((eingabe.tasten & TASTE_PLATTE) == 0) p_.ePlattenSperre = false;
-    Eingabe eAusr = eingabe;
-    Eingabe eEvents = eingabe;
-    if (z_.spieler.interaktionArt == 3) {
-        eAusr.tasten &= ~TASTE_PLATTE;
-        if ((eingabe.tasten & TASTE_PLATTE) != 0) p_.ePlattenSperre = true;
-    } else if (versucheInteraktionE(eingabe)) {
-        eAusr.tasten &= ~TASTE_PLATTE;
-        eEvents.tasten &= ~TASTE_PLATTE;
-        p_.ePlattenSperre = true;
-    } else if (z_.spieler.interaktionArt == 4 && neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_PLATTE)) {
-        eAusr.tasten &= ~TASTE_PLATTE;
-        p_.ePlattenSperre = true;
+    movePlayer(input);
+    handleWaveRisk(input, 0);
+    updateInteractHint();
+    if ((input.buttons & BTN_PLATE) == 0) p_.ePlateLock = false;
+    Input inEquip = input;
+    Input inEvents = input;
+    if (s_.player.interactKind == 3) {
+        inEquip.buttons &= ~BTN_PLATE;
+        if ((input.buttons & BTN_PLATE) != 0) p_.ePlateLock = true;
+    } else if (tryInteractE(input)) {
+        inEquip.buttons &= ~BTN_PLATE;
+        inEvents.buttons &= ~BTN_PLATE;
+        p_.ePlateLock = true;
+    } else if (s_.player.interactKind == 4 && newlyPressed(input.buttons, p_.prevButtons, BTN_PLATE)) {
+        inEquip.buttons &= ~BTN_PLATE;
+        p_.ePlateLock = true;
     }
-    if (p_.ePlattenSperre) eAusr.tasten &= ~TASTE_PLATTE;
-    bedieneAusruestung(eAusr);
-    bedieneFeldAusruestung(eingabe);
-    feldNeuSpielerTakt();       // Grundgerüst 29.11.2026, Gruppe „feld“
-    bedieneStim(eingabe);
-    bedieneKillstreaks(eEvents);
-    bedienePing(eingabe);
-    aktualisiereSpielerBuffs();
-    ksJuggernautSpielerTakt();  // Grundgerüst 29.11.2026, Gruppe „juggernaut“
-    if (!ksJuggernautWaffe(eingabe)) {
-        wechsleWaffe(eingabe);
-        bedieneWaffe(eingabe);
+    if (p_.ePlateLock) inEquip.buttons &= ~BTN_PLATE;
+    handleEquipment(inEquip);
+    handleFieldEquipment(input);
+    fieldNewPlayerTick();       // Skeleton 29.11.2026, group "field"
+    handleStim(input);
+    handleKillstreaks(inEvents);
+    handlePing(input);
+    updatePlayerBuffs();
+    ksJuggernautPlayerTick();  // Skeleton 29.11.2026, group "juggernaut"
+    if (!ksJuggernautWeapon(input)) {
+        switchWeapon(input);
+        handleWeapon(input);
     }
-    bedieneInspektion(eingabe);
-    p_.tastenVorher = eingabe.tasten;
-    bewegeGranaten();
-    bewegeFeuerfelder();
-    bewegeWeltObjekte();
-    bewegePings();
-    if (karte_.wellen) {
-        bewegeFaesser();
-        bewegeRauch();
-        bewegeBeute();
-        bewegeHelme();
-        // Grundgerüst 29.11.2026: Welt-Takte der neuen Feld-Ausrüstungen & Killserien (vor bewegeMoerser, damit
-        // deren Kills im selben Takt noch für Beute zählen).
-        feldNeuWeltTakt();
-        ksLuftschlagWeltTakt();
-        ksGeschuetzWeltTakt();
-        bewegeMoerser();
-        steuereWellen();
-        aktualisiereMiniAuftrag();
-        bewegeGegner();
-        bewegeSentries();
+    handleInspect(input);
+    p_.prevButtons = input.buttons;
+    moveGrenades();
+    moveFireZones();
+    moveWorldObjects();
+    movePings();
+    if (map_.waves) {
+        moveBarrels();
+        moveSmoke();
+        moveLoot();
+        moveHelmets();
+        // Skeleton 29.11.2026: world ticks for new field equipment & killstreaks (before moveMortars so
+        // their kills in the same tick still count for loot).
+        fieldNewWorldTick();
+        ksAirstrikeWorldTick();
+        ksTurretWorldTick();
+        moveMortar();
+        manageWaves();
+        updateMiniObjective();
+        moveEnemies();
+        moveSentries();
     } else {
-        bewegeSoldaten();
+        moveSoldiers();
     }
 
-    physik_.schritt(DT);
-    for (std::size_t i = 0; i < soldaten_.size(); ++i) {
-        if (soldaten_[i].leiche == 0) continue;
-        physik_.leseLeiche(soldaten_[i].leiche, z_.soldaten[i].teile);
-        z_.soldaten[i].leichenAlter += DT;
+    physics_.step(DT);
+    for (std::size_t i = 0; i < soldiers_.size(); ++i) {
+        if (soldiers_[i].corpse == 0) continue;
+        physics_.readRagdoll(soldiers_[i].corpse, s_.soldiers[i].parts);
+        s_.soldiers[i].corpseAge += DT;
     }
-    pflegeKoerper();
-    for (SoldatZustand& soldat : z_.soldaten) soldat.reaktionAlter = std::min(soldat.reaktionAlter + DT, 100.0f);
+    updateCorpses();
+    for (SoldierState& soldier : s_.soldiers) soldier.reactAge = std::min(soldier.reactAge + DT, 100.0f);
 
-    aktualisiereAnsicht(eingabe);
-    aktualisiereAnzeige();
+    updateView(input);
+    updateHud();
 
-    // Hardcore-Modus (v9+): alle noch nicht markierten Fortschrittsereignisse dieses Takts
-    // (z. B. Welle, Zwischenziel, Mini-Auftrag) markieren und Hardcore-XP-Bonus (+200 %) anwenden.
-    if (z_.wellen.hardcore) {
-        const float hcBonus = std::max(werte_->hardcore.xpBonus, 0.0f);
-        for (FortschrittsEreignis& fe : fortschritt_) {
-            if (!fe.hardcore) {
-                fe.hardcore = true;
-                if (fe.xp > 0 && hcBonus > 0.0f) {
-                    const int extra = static_cast<int>(std::lround(static_cast<float>(fe.xp) * hcBonus));
+    // Hardcore mode (v9+): mark all unmarked progress events this tick
+    // (e.g. wave, sub-objective, mini-objective) and apply Hardcore XP bonus (+200%).
+    if (s_.waves.hardcore) {
+        const float hcBonus = std::max(values_->hardcore.xpBonus, 0.0f);
+        for (ProgressEvent& pe : progress_) {
+            if (!pe.hardcore) {
+                pe.hardcore = true;
+                if (pe.xp > 0 && hcBonus > 0.0f) {
+                    const int extra = static_cast<int>(std::lround(static_cast<float>(pe.xp) * hcBonus));
                     if (extra > 0) {
-                        fe.xp += extra;
-                        z_.anzeige.xpGesamt += extra;
-                        z_.anzeige.xp.push_back({XpArt::HardcoreBonus, extra, 0.0f});
+                        pe.xp += extra;
+                        s_.hud.xpTotal += extra;
+                        s_.hud.xp.push_back({XpKind::HardcoreBonus, extra, 0.0f});
                     }
                 }
             }
         }
     }
 
-    p_.gierVorher = z_.spieler.gier;
-    p_.neigungVorher = z_.spieler.neigung;
+    p_.prevYaw = s_.player.yaw;
+    p_.prevPitch = s_.player.pitch;
 }
 
 // ---------------------------------------------------------------------------
-// Spieler: laufen, sprinten, springen, ducken, rutschen, klettern
+// Player: walk, sprint, jump, crouch, slide, climb
 // ---------------------------------------------------------------------------
 
-void Spiel::bewegeSpieler(const Eingabe& e) {
-    const SpielerWerte& w = werte_->spieler;
-    SpielerZustand& s = z_.spieler;
-    s.gier = e.gier;
-    s.neigung = std::clamp(e.neigung, -MAX_NEIGUNG, MAX_NEIGUNG);
-    const float hpFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerHpFaktor : 1.0f;
-    s.gesundheitMax = std::max(w.gesundheitMax * hpFaktor, 1.0f);
-    s.gesundheit = std::min(s.gesundheit, s.gesundheitMax);
-    if (karte_.wellen) {
-        const PanzerWerte& p = werte_->panzer;
-        const float pzFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerPanzerFaktor : 1.0f;
-        s.panzerungMax = static_cast<float>(p.platten + perk_.westenPlatten) * p.punkteProPlatte * pzFaktor;
-        s.panzerung = std::min(s.panzerung, s.panzerungMax);
+void Game::movePlayer(const Input& in) {
+    const PlayerValues& w = values_->player;
+    PlayerState& p = s_.player;
+    p.yaw = in.yaw;
+    p.pitch = std::clamp(in.pitch, -MAX_PITCH, MAX_PITCH);
+    const float hpFactor = s_.waves.hardcore ? values_->hardcore.playerHpFactor : 1.0f;
+    p.healthMax = std::max(w.maxHealth * hpFactor, 1.0f);
+    p.health = std::min(p.health, p.healthMax);
+    if (map_.waves) {
+        const ArmorValues& a = values_->armor;
+        const float armorFactor = s_.waves.hardcore ? values_->hardcore.playerArmorFactor : 1.0f;
+        p.armorMax = static_cast<float>(a.plates + perk_.vestPlates) * a.pointsPerPlate * armorFactor;
+        p.armor = std::min(p.armor, p.armorMax);
     }
 
-    if (s.tot || s.ausgeblutet) {
-        p_.sprintet = false;
-        s.moerserZielt = false;
-        s.moerserZielGueltig = false;
-        s.moerserDachBlockiert = false;
-        // Im Wellen-Modus ist die Runde vorbei (kein Neustart; die Auswertung kommt).
-        if (karte_.wellen) {
-            s.neustartRest = std::max(s.neustartRest - DT, 0.0f); // nur für das Zusammensacken der Kamera
+    if (p.dead || p.bledOut) {
+        p_.sprinting = false;
+        p.mortarAiming = false;
+        p.mortarTargetValid = false;
+        p.mortarRoofBlocked = false;
+        // In wave mode the round is over (no restart; summary follows).
+        if (map_.waves) {
+            p.restartRemaining = std::max(p.restartRemaining - DT, 0.0f); // only for camera collapse
             return;
         }
-        s.neustartRest -= DT;
-        if (s.neustartRest <= 0.0f) starteNeu();
+        p.restartRemaining -= DT;
+        if (p.restartRemaining <= 0.0f) restart();
         return;
     }
 
-    // Koop: liegt am Boden — langsames Kriechen, kein Sprint/Sprung/Klettern/Regeneration.
-    if (s.amBodenLiegt) {
-        p_.sprintet = false;
-        s.rutscht = false;
-        s.klettert = false;
-        s.moerserZielt = false;
-        s.moerserZielGueltig = false;
-        s.moerserDachBlockiert = false;
-        physik_.setzeGeduckt(true);
-        float vor = 0.0f, seitlich = 0.0f;
-        if (e.tasten & TASTE_VOR) vor += 1.0f;
-        if (e.tasten & TASTE_ZURUECK) vor -= 1.0f;
-        if (e.tasten & TASTE_RECHTS) seitlich += 1.0f;
-        if (e.tasten & TASTE_LINKS) seitlich -= 1.0f;
-        const float sg = std::sin(s.gier), cg = std::cos(s.gier);
-        const Vec3 wunsch = normiert({sg * vor - cg * seitlich, 0.0f, cg * vor + sg * seitlich});
-        Vec3 flach = wunsch * 1.35f;
-        // Wichtig: vy = 0 am Boden (wie beim normalen Laufen), sonst blockiert negatives vy Jolts WalkStairs!
-        float vy = s.amBoden ? 0.0f : s.tempo.y - w.schwerkraft * DT;
-        const FigurBewegung bew = physik_.bewegeFigur({flach.x, vy, flach.z}, DT, w.schwerkraft);
-        s.ort = bew.ort;
-        s.bewegt = bew.tempo;
-        s.amBoden = bew.amBoden;
-        s.tempo = {flach.x, bew.amBoden ? 0.0f : bew.tempo.y, flach.z};
-        s.duckAnteil = naehere(s.duckAnteil, 1.0f, DT / w.duckDauer);
-        s.augenhoehe = mische(w.augenhoeheStehend, 0.65f, sanft(s.duckAnteil));
+    // Co-op: downed — slow crawl, no sprint/jump/climb/regen.
+    if (p.downed) {
+        p_.sprinting = false;
+        p.sliding = false;
+        p.mantling = false;
+        p.mortarAiming = false;
+        p.mortarTargetValid = false;
+        p.mortarRoofBlocked = false;
+        physics_.setCrouched(true);
+        float fwd = 0.0f, side = 0.0f;
+        if (in.buttons & BTN_FORWARD) fwd += 1.0f;
+        if (in.buttons & BTN_BACK) fwd -= 1.0f;
+        if (in.buttons & BTN_RIGHT) side += 1.0f;
+        if (in.buttons & BTN_LEFT) side -= 1.0f;
+        const float sy = std::sin(p.yaw), cy = std::cos(p.yaw);
+        const Vec3 wish = normalized({sy * fwd - cy * side, 0.0f, cy * fwd + sy * side});
+        Vec3 flat = wish * 1.35f;
+        // Important: vy = 0 on ground (like normal walking), otherwise negative vy blocks Jolt's WalkStairs!
+        float vy = p.onGround ? 0.0f : p.vel.y - w.gravity * DT;
+        const CharacterMotion move = physics_.moveCharacter({flat.x, vy, flat.z}, DT, w.gravity);
+        p.pos = move.pos;
+        p.moving = move.vel;
+        p.onGround = move.onGround;
+        p.vel = {flat.x, move.onGround ? 0.0f : move.vel.y, flat.z};
+        p.crouchRatio = approach(p.crouchRatio, 1.0f, DT / w.crouchDuration);
+        p.eyeHeight = lerp(w.standEyeHeight, 0.65f, smoothstep(p.crouchRatio));
         return;
     }
 
-    // Aufheb-Schutz (Koop) sowie Boss-Effekte (Phantom-Betäubung, Techniker-EMP) laufen herunter.
-    s.aufhebSchutzRest = std::max(s.aufhebSchutzRest - DT, 0.0f);
-    s.betaebtRest = std::max(s.betaebtRest - DT, 0.0f);
-    s.empRest = std::max(s.empRest - DT, 0.0f);
-    p_.empSchockRest = std::max(p_.empSchockRest - DT, 0.0f);
+    // Revive protection (co-op) as well as boss effects (Phantom stun, Technician EMP) tick down.
+    p.reviveShieldRemaining = std::max(p.reviveShieldRemaining - DT, 0.0f);
+    p.stunRemaining = std::max(p.stunRemaining - DT, 0.0f);
+    p.empRemaining = std::max(p.empRemaining - DT, 0.0f);
+    p_.empShockRem = std::max(p_.empShockRem - DT, 0.0f);
 
-    // Gesundheit regeneriert sich, wenn man eine Weile nicht getroffen wurde
-    // (außer bei aktivem Wellenrisiko „Ohne Regeneration“ oder im Hardcore-Modus).
-    p_.ohneTreffer += DT;
-    const bool regenGesperrt =
-        (karte_.wellen && z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::OhneRegeneration) ||
-        (z_.wellen.hardcore && werte_->hardcore.regenerationAus);
-    if (!regenGesperrt && p_.ohneTreffer >= w.regenerationVerzoegerung * perk_.regenerationFaktor &&
-        s.gesundheit < s.gesundheitMax) {
-        s.gesundheit = std::min(s.gesundheit + w.regenerationProSekunde * DT, s.gesundheitMax);
+    // Health regenerates when not hit for a while
+    // (except under active wave risk "No Regen" or in Hardcore mode).
+    p_.withoutHit += DT;
+    const bool regenBlocked =
+        (map_.waves && s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen) ||
+        (s_.waves.hardcore && values_->hardcore.noRegen);
+    if (!regenBlocked && p_.withoutHit >= w.regenDelay * perk_.regenFactor && p.health < p.healthMax) {
+        p.health = std::min(p.health + w.regenPerSec * DT, p.healthMax);
     }
 
-    const bool sprungNeu = neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_SPRINGEN);
-    const bool duckNeu = neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_DUCKEN);
-    p_.sprungPuffer = sprungNeu ? SPRUNG_PUFFER : std::max(p_.sprungPuffer - DT, 0.0f);
-    p_.rutschPause = std::max(p_.rutschPause - DT, 0.0f);
-    p_.kletterSperre = std::max(p_.kletterSperre - DT, 0.0f);
+    const bool jumpNew = newlyPressed(in.buttons, p_.prevButtons, BTN_JUMP);
+    const bool crouchNew = newlyPressed(in.buttons, p_.prevButtons, BTN_CROUCH);
+    p_.jumpBuffer = jumpNew ? JUMP_BUFFER : std::max(p_.jumpBuffer - DT, 0.0f);
+    p_.slideCooldown = std::max(p_.slideCooldown - DT, 0.0f);
+    p_.climbCooldown = std::max(p_.climbCooldown - DT, 0.0f);
 
-    // --- Klettern läuft gerade: erst hoch, dann nach vorn -------------------
-    if (s.klettert) {
-        p_.sprintet = false;
-        p_.kletterZeit += DT;
-        const float t = std::min(p_.kletterZeit / p_.kletterDauer, 1.0f);
-        s.kletterAnteil = t;
-        const float hoch = sanft(t / 0.7f);
-        const float weit = sanft((t - 0.3f) / 0.7f);
-        const Vec3 ort{mische(p_.kletterVon.x, p_.kletterNach.x, weit), mische(p_.kletterVon.y, p_.kletterNach.y, hoch),
-                       mische(p_.kletterVon.z, p_.kletterNach.z, weit)};
-        physik_.versetzeFigur(ort);
-        s.bewegt = (ort - s.ort) * (1.0f / DT);
-        s.ort = ort;
-        s.tempo = {};
-        s.amBoden = false;
-        s.duckAnteil = naehere(s.duckAnteil, p_.kletterGeduckt ? 1.0f : 0.0f, DT / w.duckDauer);
-        s.augenhoehe = mische(w.augenhoeheStehend, w.augenhoeheGeduckt, sanft(s.duckAnteil));
+    // --- Climbing in progress: first up, then forward ---
+    if (p.mantling) {
+        p_.sprinting = false;
+        p_.climbTime += DT;
+        const float t = std::min(p_.climbTime / p_.climbDuration, 1.0f);
+        p.mantleRatio = t;
+        const float up = smoothstep(t / 0.7f);
+        const float fwd = smoothstep((t - 0.3f) / 0.7f);
+        const Vec3 pos{lerp(p_.climbFrom.x, p_.climbTo.x, fwd), lerp(p_.climbFrom.y, p_.climbTo.y, up),
+                       lerp(p_.climbFrom.z, p_.climbTo.z, fwd)};
+        physics_.teleportCharacter(pos);
+        p.moving = (pos - p.pos) * (1.0f / DT);
+        p.pos = pos;
+        p.vel = {};
+        p.onGround = false;
+        p.crouchRatio = approach(p.crouchRatio, p_.climbCrouched ? 1.0f : 0.0f, DT / w.crouchDuration);
+        p.eyeHeight = lerp(w.standEyeHeight, w.crouchEyeHeight, smoothstep(p.crouchRatio));
         if (t >= 1.0f) {
-            s.klettert = false;
-            s.kletterAnteil = 0.0f;
-            s.amBoden = true;
-            p_.luftZeit = 0.0f;
-            p_.kletterSperre = 0.25f;
-            p_.seitKlettern = 0.0f;
-            s.tempo = Vec3{std::sin(s.gier), 0.0f, std::cos(s.gier)} * 2.0f; // kleiner Schwung nach vorn
+            p.mantling = false;
+            p.mantleRatio = 0.0f;
+            p.onGround = true;
+            p_.airTime = 0.0f;
+            p_.climbCooldown = 0.25f;
+            p_.sinceClimb = 0.0f;
+            p.vel = Vec3{std::sin(p.yaw), 0.0f, std::cos(p.yaw)} * 2.0f; // small forward momentum
         }
         return;
     }
 
-    // --- Wunschrichtung aus den Tasten, relativ zur Blickrichtung ------------
-    float vor = 0.0f, seitlich = 0.0f;
-    if (e.tasten & TASTE_VOR) vor += 1.0f;
-    if (e.tasten & TASTE_ZURUECK) vor -= 1.0f;
-    if (e.tasten & TASTE_RECHTS) seitlich += 1.0f;
-    if (e.tasten & TASTE_LINKS) seitlich -= 1.0f;
-    const float sg = std::sin(s.gier), cg = std::cos(s.gier);
-    // vorn = (sin, 0, cos); rechts = (-cos, 0, sin)
-    const Vec3 wunsch = normiert({sg * vor - cg * seitlich, 0.0f, cg * vor + sg * seitlich});
-    const bool willLaufen = vor != 0.0f || seitlich != 0.0f;
+    // --- Desired direction from buttons, relative to view direction ---
+    float fwd = 0.0f, side = 0.0f;
+    if (in.buttons & BTN_FORWARD) fwd += 1.0f;
+    if (in.buttons & BTN_BACK) fwd -= 1.0f;
+    if (in.buttons & BTN_RIGHT) side += 1.0f;
+    if (in.buttons & BTN_LEFT) side -= 1.0f;
+    const float sy = std::sin(p.yaw), cy = std::cos(p.yaw);
+    // forward = (sin, 0, cos); right = (-cos, 0, sin)
+    const Vec3 wish = normalized({sy * fwd - cy * side, 0.0f, cy * fwd + sy * side});
+    const bool wantsMove = fwd != 0.0f || side != 0.0f;
 
-    Vec3 flach = waagerecht(s.tempo);
-    float vy = s.tempo.y;
-    const float tempoFlach = laenge(waagerecht(s.bewegt)); // so schnell ist man wirklich
+    Vec3 flat = horizontal(p.vel);
+    float vy = p.vel.y;
+    const float flatSpeed = length(horizontal(p.moving)); // actual movement speed
 
-    const bool betaebt = s.betaebtRest > 0.0f;
-    const bool empSchock = p_.empSchockRest > 0.0f;
-    const bool willDucken = (e.tasten & TASTE_DUCKEN) != 0 && !betaebt;
-    // Sprinten geht nur vorwärts und nicht beim Zielen, Feuern, Betäubung, EMP-Schock oder kurzem Sprint-Schuss-Puffer.
-    const bool willSprinten = (e.tasten & TASTE_SPRINTEN) && vor > 0.0f && !willDucken && !betaebt && !empSchock &&
-                              !(e.tasten & (TASTE_FEUERN | TASTE_ZIELEN)) && p_.sprintSchussPuffer <= 0.0f;
+    const bool stunned = p.stunRemaining > 0.0f;
+    const bool empShock = p_.empShockRem > 0.0f;
+    const bool wantsCrouch = (in.buttons & BTN_CROUCH) != 0 && !stunned;
+    // Sprinting only works forward and not while aiming, firing, stunned, EMP-shocked, or during brief sprint-to-fire buffer.
+    const bool wantsSprint = (in.buttons & BTN_SPRINT) && fwd > 0.0f && !wantsCrouch && !stunned && !empShock &&
+                             !(in.buttons & (BTN_FIRE | BTN_AIM)) && p_.sprintShotBuffer <= 0.0f;
 
-    // --- Rutschen: Ducken aus dem Sprint heraus -----------------------------
-    const float rutschFaktor =
-        s.messerAusgeruestet ? werte_->messer.ausgeruestetRutschFaktor : waffe_.rutschTempoFaktor;
-    if (empSchock && s.rutscht) s.rutscht = false;
-    if (duckNeu && s.amBoden && !s.rutscht && !empSchock && p_.rutschPause <= 0.0f && p_.sprintet &&
-        tempoFlach >= w.rutschMindestTempo) {
-        s.rutscht = true;
-        p_.rutschRichtung = normiert(flach);
-        flach = p_.rutschRichtung * std::max(tempoFlach, w.rutschStartTempo * rutschFaktor);
-        melde(EreignisArt::RutschenStart, s.ort);
+    // --- Slide: crouch out of a sprint ---
+    const float slideFactor =
+        p.knifeEquipped ? values_->knife.equippedSlideFactor : weapon_.slideSpeedFactor;
+    if (empShock && p.sliding) p.sliding = false;
+    if (crouchNew && p.onGround && !p.sliding && !empShock && p_.slideCooldown <= 0.0f && p_.sprinting &&
+        flatSpeed >= w.slideMinSpeed) {
+        p.sliding = true;
+        p_.slideDir = normalized(flat);
+        flat = p_.slideDir * std::max(flatSpeed, w.slideStartSpeed * slideFactor);
+        emit(EventKind::SlideStart, p.pos);
     }
-    if (s.rutscht) {
-        const float rutschReibung = w.rutschReibung / std::max(rutschFaktor, 0.5f);
-        const float tempo = std::max(laenge(flach) - rutschReibung * DT, 0.0f);
-        if (willLaufen) p_.rutschRichtung = normiert(p_.rutschRichtung + wunsch * (1.5f * DT)); // leichtes Lenken
-        flach = p_.rutschRichtung * tempo;
-        // Ende: Taste los, zu langsam, in der Luft oder vor einem Hindernis hängen geblieben.
-        if (!willDucken || tempo < w.rutschEndeTempo || p_.luftZeit > 0.25f || tempoFlach < 0.5f * w.rutschEndeTempo) {
-            s.rutscht = false;
-            p_.rutschPause = w.rutschAbklingzeit;
+    if (p.sliding) {
+        const float slideFriction = w.slideFriction / std::max(slideFactor, 0.5f);
+        const float speed = std::max(length(flat) - slideFriction * DT, 0.0f);
+        if (wantsMove) p_.slideDir = normalized(p_.slideDir + wish * (1.5f * DT)); // slight steering
+        flat = p_.slideDir * speed;
+        // End: key released, too slow, airborne, or stuck on an obstacle.
+        if (!wantsCrouch || speed < w.slideEndSpeed || p_.airTime > 0.25f || flatSpeed < 0.5f * w.slideEndSpeed) {
+            p.sliding = false;
+            p_.slideCooldown = w.slideCooldown;
         }
     }
 
-    // --- Ducken: Form der Spielfigur wechseln -------------------------------
-    physik_.setzeGeduckt(willDucken || s.rutscht); // Aufstehen klappt nur, wenn Platz ist
-    bool geduckt = physik_.istGeduckt();
+    // --- Crouch: switch player capsule shape ---
+    physics_.setCrouched(wantsCrouch || p.sliding); // standing up only works if there is room
+    bool crouched = physics_.isCrouched();
 
-    // --- Laufen -------------------------------------------------------------
-    if (!s.rutscht) {
-        float ziel = w.laufTempo;
-        if (geduckt) ziel = w.duckTempo;
-        else if (willSprinten) ziel = w.sprintTempo;
-        const float zielTempo = std::clamp(w.zielTempoFaktor * waffe_.zielTempoFaktor, 0.25f, 1.05f);
-        float waffenTempo = waffe_.laufTempoFaktor;
-        if (s.messerAusgeruestet) {
-            float messerBuffTempo = 1.0f;
-            if ((s.buffMaske & 4u) != 0 || s.overdriveRest > 0.0f) {
-                messerBuffTempo = std::max(messerBuffTempo, werte_->killstreaks.overdriveTempoFaktor);
+    // --- Walk ---
+    if (!p.sliding) {
+        float target = w.walkSpeed;
+        if (crouched) target = w.crouchSpeed;
+        else if (wantsSprint) target = w.sprintSpeed;
+        const float aimSpeed = std::clamp(w.adsSpeedFactor * weapon_.adsMoveSpeedFactor, 0.25f, 1.05f);
+        float weaponSpeed = weapon_.moveSpeedFactor;
+        if (p.knifeEquipped) {
+            float knifeBuffSpeed = 1.0f;
+            if ((p.buffMask & 4u) != 0 || p.overdriveRemaining > 0.0f) {
+                knifeBuffSpeed = std::max(knifeBuffSpeed, values_->killstreaks.overdriveSpeedFactor);
             }
-            if ((s.buffMaske & 2u) != 0 || s.buffTempoRest > 0.0f) {
-                messerBuffTempo = std::max(messerBuffTempo, werte_->beute.tempoBuffFaktor);
+            if ((p.buffMask & 2u) != 0 || p.buffSpeedRemaining > 0.0f) {
+                knifeBuffSpeed = std::max(knifeBuffSpeed, values_->loot.speedBuffFactor);
             }
-            if (s.vexBuffWellen > 0 && s.vexBuffArt == VexBuffArt::Tempo) {
-                messerBuffTempo *= std::max(werte_->kommandantVex.buffTempoFaktor, 1.0f);
+            if (p.vexBuffWaves > 0 && p.vexBuffKind == VexBuffKind::Speed) {
+                knifeBuffSpeed *= std::max(values_->commanderVex.buffSpeedFactor, 1.0f);
             }
-            waffenTempo = werte_->messer.ausgeruestetTempoFaktor * messerBuffTempo;
+            weaponSpeed = values_->knife.equippedSpeedFactor * knifeBuffSpeed;
         }
-        const float stimFaktor = s.stimRest > 0.0f ? std::max(werte_->stim.speedFaktor, 1.0f) : 1.0f;
-        const float stunFaktor = betaebt ? 0.15f : 1.0f;
-        const float empTempoFaktor =
-            empSchock ? std::clamp(werte_->techniker.empSchockTempoFaktor, 0.25f, 1.0f) : 1.0f;
-        ziel *= waffenTempo * stimFaktor * stunFaktor * empTempoFaktor * ksJuggernautTempoFaktor() *
-                mische(1.0f, zielTempo, s.zielAnteil);
-        const Vec3 wunschTempo = wunsch * ziel;
-        if (s.amBoden) {
-            flach = naehere(flach, wunschTempo, (willLaufen ? w.beschleunigung : w.bremsen) * DT);
-        } else if (willLaufen) {
-            flach = naehere(flach, wunschTempo, w.luftSteuerung * DT);
+        const float stimFactor = p.stimRemaining > 0.0f ? std::max(values_->stim.speedFactor, 1.0f) : 1.0f;
+        const float stunFactor = stunned ? 0.15f : 1.0f;
+        const float empSpeedFactor =
+            empShock ? std::clamp(values_->technician.empShockSpeedFactor, 0.25f, 1.0f) : 1.0f;
+        target *= weaponSpeed * stimFactor * stunFactor * empSpeedFactor * ksJuggernautSpeedFactor() *
+                  lerp(1.0f, aimSpeed, p.adsRatio);
+        const Vec3 wishVel = wish * target;
+        if (p.onGround) {
+            flat = approach(flat, wishVel, (wantsMove ? w.acceleration : w.deceleration) * DT);
+        } else if (wantsMove) {
+            flat = approach(flat, wishVel, w.airControl * DT);
         }
     }
-    p_.sprintet = willSprinten && !geduckt && !s.rutscht && tempoFlach > 0.5f * w.laufTempo;
+    p_.sprinting = wantsSprint && !crouched && !p.sliding && flatSpeed > 0.5f * w.walkSpeed;
 
-    // --- Ausfallschritt beim Messer: zieht den Spieler die letzten Meter heran ---
-    if (p_.messerZeit >= 0.0f && laenge(p_.ausfallTempo) > 0.01f && s.amBoden) flach = p_.ausfallTempo;
+    // --- Knife lunge: pulls the player the last few meters ---
+    if (p_.knifeTime >= 0.0f && length(p_.lungeVel) > 0.01f && p.onGround) flat = p_.lungeVel;
 
-    // --- Klettern: Sprungtaste halten und auf eine Kante zulaufen ------------
-    if (!betaebt && (e.tasten & TASTE_SPRINGEN) && vor > 0.0f && !s.rutscht && p_.kletterSperre <= 0.0f && versucheKlettern(e)) {
-        p_.sprintet = false;
+    // --- Climb: hold jump and run toward a ledge ---
+    if (!stunned && (in.buttons & BTN_JUMP) && fwd > 0.0f && !p.sliding && p_.climbCooldown <= 0.0f && tryClimb(in)) {
+        p_.sprinting = false;
         return;
     }
 
-    // --- Springen -----------------------------------------------------------
-    bool gesprungen = false;
-    if (!betaebt && p_.sprungPuffer > 0.0f && (s.amBoden || p_.luftZeit < KANTEN_GNADE) && vy <= 0.01f) {
-        const bool darf = !geduckt || s.rutscht || physik_.setzeGeduckt(false);
-        if (darf) {
-            vy = std::sqrt(2.0f * w.schwerkraft * w.sprungHoehe);
-            p_.sprungPuffer = 0.0f;
-            p_.luftZeit = KANTEN_GNADE;
-            gesprungen = true;
-            if (s.rutscht) {
-                s.rutscht = false;
-                p_.rutschPause = w.rutschAbklingzeit;
+    // --- Jump ---
+    bool jumped = false;
+    if (!stunned && p_.jumpBuffer > 0.0f && (p.onGround || p_.airTime < LEDGE_GRACE) && vy <= 0.01f) {
+        const bool allowed = !crouched || p.sliding || physics_.setCrouched(false);
+        if (allowed) {
+            vy = std::sqrt(2.0f * w.gravity * w.jumpHeight);
+            p_.jumpBuffer = 0.0f;
+            p_.airTime = LEDGE_GRACE;
+            jumped = true;
+            if (p.sliding) {
+                p.sliding = false;
+                p_.slideCooldown = w.slideCooldown;
             }
-            melde(EreignisArt::Sprung, s.ort);
+            emit(EventKind::Jump, p.pos);
         }
     }
-    if (!s.amBoden || gesprungen) vy -= w.schwerkraft * DT;
+    if (!p.onGround || jumped) vy -= w.gravity * DT;
     else vy = 0.0f;
 
-    // --- Bewegen mit Kollisionen --------------------------------------------
-    const bool warAmBoden = s.amBoden;
-    const float fallTempo = -vy;
-    const FigurBewegung bewegung = physik_.bewegeFigur({flach.x, vy, flach.z}, DT, w.schwerkraft);
-    s.ort = bewegung.ort;
-    s.bewegt = bewegung.tempo;
-    const bool boden = bewegung.amBoden && vy <= 0.01f;
-    if (boden) {
-        s.tempo = {flach.x, 0.0f, flach.z};
-        s.bewegt.y = 0.0f; // Stufen und Schrägen zählen nicht als Springen
-        p_.luftZeit = 0.0f;
-        if (!warAmBoden && fallTempo > 2.0f) {
-            melde(EreignisArt::Landung, s.ort, std::min(fallTempo / 12.0f, 1.0f));
-            z_.ansicht.landung = std::min(z_.ansicht.landung + fallTempo / 14.0f, 1.2f);
+    // --- Move with collisions ---
+    const bool wasOnGround = p.onGround;
+    const float fallSpeed = -vy;
+    const CharacterMotion move = physics_.moveCharacter({flat.x, vy, flat.z}, DT, w.gravity);
+    p.pos = move.pos;
+    p.moving = move.vel;
+    const bool ground = move.onGround && vy <= 0.01f;
+    if (ground) {
+        p.vel = {flat.x, 0.0f, flat.z};
+        p.moving.y = 0.0f; // steps and slopes do not count as jumping
+        p_.airTime = 0.0f;
+        if (!wasOnGround && fallSpeed > 2.0f) {
+            emit(EventKind::Land, p.pos, std::min(fallSpeed / 12.0f, 1.0f));
+            s_.view.landing = std::min(s_.view.landing + fallSpeed / 14.0f, 1.2f);
         }
     } else {
-        // Mit dem Kopf an die Decke gestoßen: Der Sprung ist vorbei.
-        if (vy > 0.0f && bewegung.tempo.y < 0.5f * vy) vy = std::max(bewegung.tempo.y, 0.0f);
-        s.tempo = {flach.x, vy, flach.z};
-        p_.luftZeit += DT;
+        // Hit head on ceiling: jump is over.
+        if (vy > 0.0f && move.vel.y < 0.5f * vy) vy = std::max(move.vel.y, 0.0f);
+        p.vel = {flat.x, vy, flat.z};
+        p_.airTime += DT;
     }
-    s.amBoden = boden;
+    p.onGround = ground;
 
-    // --- Schritte hörbar machen ---------------------------------------------
-    geduckt = physik_.istGeduckt();
-    if (boden && !s.rutscht) {
-        const float tempo = laenge(waagerecht(s.bewegt));
-        if (tempo > 1.0f) {
-            p_.schrittStrecke += tempo * DT;
-            const float weite = p_.sprintet ? 2.3f : (geduckt ? 1.5f : 1.9f);
-            if (p_.schrittStrecke >= weite) {
-                p_.schrittStrecke -= weite;
-                // Auf Laufstegen und Containern klingen Schritte nach Metall.
-                bool metall = false;
-                if (karte_.wellen) {
-                    const Vec3 start = s.ort + Vec3{0.0f, 0.3f, 0.0f};
-                    const StrahlTreffer unter = physik_.strahl(start, Vec3{0.0f, -1.0f, 0.0f}, 0.6f);
-                    if (unter.getroffen) {
-                        float ein = 0.0f, aus = 0.0f;
-                        const int block = findeBlock(start, Vec3{0.0f, -1.0f, 0.0f}, unter.entfernung, &ein, &aus);
-                        metall = block >= 0 && karte_.bloecke[static_cast<std::size_t>(block)].art == BlockArt::Metall;
+    // --- Audible footsteps ---
+    crouched = physics_.isCrouched();
+    if (ground && !p.sliding) {
+        const float speed = length(horizontal(p.moving));
+        if (speed > 1.0f) {
+            p_.stepDist += speed * DT;
+            const float stride = p_.sprinting ? 2.3f : (crouched ? 1.5f : 1.9f);
+            if (p_.stepDist >= stride) {
+                p_.stepDist -= stride;
+                // On catwalks and containers footsteps sound like metal.
+                bool metal = false;
+                if (map_.waves) {
+                    const Vec3 start = p.pos + Vec3{0.0f, 0.3f, 0.0f};
+                    const RayHit below = physics_.raycast(start, Vec3{0.0f, -1.0f, 0.0f}, 0.6f);
+                    if (below.hit) {
+                        float tIn = 0.0f, tOut = 0.0f;
+                        const int block = findBlock(start, Vec3{0.0f, -1.0f, 0.0f}, below.distance, &tIn, &tOut);
+                        metal = block >= 0 && map_.blocks[static_cast<std::size_t>(block)].kind == BlockKind::Metal;
                     }
                 }
-                melde(metall ? EreignisArt::SchrittMetall : EreignisArt::Schritt, s.ort,
-                      std::clamp(tempo / w.sprintTempo, 0.3f, 1.0f));
-                // Gegner hören Schritte: laut beim Sprinten, kaum beim Ducken.
-                const WahrnehmungWerte& wa = werte_->wahrnehmung;
-                geraeusch(s.ort,
-                          perk_.schrittHoerFaktor *
-                              (p_.sprintet ? wa.hoerweiteSprint : (geduckt ? wa.hoerweiteGeduckt : wa.hoerweiteGehen)),
-                          false);
+                emit(metal ? EventKind::FootstepMetal : EventKind::Footstep, p.pos,
+                     std::clamp(speed / w.sprintSpeed, 0.3f, 1.0f));
+                // Enemies hear footsteps: loud when sprinting, barely audible when crouching.
+                const PerceptionValues& pv = values_->perception;
+                sound(p.pos,
+                      perk_.stepHearFactor *
+                          (p_.sprinting ? pv.hearRangeSprint : (crouched ? pv.hearRangeCrouch : pv.hearRangeWalk)),
+                      false);
             }
         }
     }
 
-    s.duckAnteil = naehere(s.duckAnteil, geduckt ? 1.0f : 0.0f, DT / w.duckDauer);
-    s.augenhoehe = mische(w.augenhoeheStehend, w.augenhoeheGeduckt, sanft(s.duckAnteil));
+    p.crouchRatio = approach(p.crouchRatio, crouched ? 1.0f : 0.0f, DT / w.crouchDuration);
+    p.eyeHeight = lerp(w.standEyeHeight, w.crouchEyeHeight, smoothstep(p.crouchRatio));
 }
 
-bool Spiel::versucheKlettern(const Eingabe& e) {
-    (void)e;
-    const SpielerWerte& w = werte_->spieler;
-    SpielerZustand& s = z_.spieler;
-    const Vec3 vorn{std::sin(s.gier), 0.0f, std::cos(s.gier)};
-    const Vec3 hoch{0.0f, 1.0f, 0.0f};
-    // In der Luft erreicht man auch niedrigere Kanten (man hängt ja schon an der Wand).
-    const float minHoehe = s.amBoden ? w.kletterMinHoehe : 0.3f;
-    const float abstaende[3] = {w.radius + 0.2f, w.radius + 0.5f * w.kletterReichweite, w.radius + w.kletterReichweite};
+bool Game::tryClimb(const Input& in) {
+    (void)in;
+    const PlayerValues& w = values_->player;
+    PlayerState& p = s_.player;
+    const Vec3 forward{std::sin(p.yaw), 0.0f, std::cos(p.yaw)};
+    const Vec3 up{0.0f, 1.0f, 0.0f};
+    // In midair you can also reach lower ledges (already hanging on the wall).
+    const float minHeight = p.onGround ? w.mantleMinHeight : 0.3f;
+    const float distances[3] = {w.radius + 0.2f, w.radius + 0.5f * w.mantleReach, w.radius + w.mantleReach};
 
-    for (float abstand : abstaende) {
-        // Von oben nach unten tasten: Wo ist vor mir eine begehbare Oberkante (auch Geländer)?
-        const Vec3 oben = s.ort + vorn * abstand + hoch * (w.kletterMaxHoehe + 0.2f);
-        const StrahlTreffer kante = physik_.strahl(oben, -hoch, w.kletterMaxHoehe + 0.2f - minHoehe, true);
-        if (!kante.getroffen || kante.normale.y < 0.7f) continue;
-        const float hoehe = kante.ort.y - s.ort.y;
-        if (hoehe < minHoehe || hoehe > w.kletterMaxHoehe) continue;
+    for (float dist : distances) {
+        // Probe from top to bottom: where is a walkable top edge (including railings) in front?
+        const Vec3 top = p.pos + forward * dist + up * (w.mantleMaxHeight + 0.2f);
+        const RayHit ledge = physics_.raycast(top, -up, w.mantleMaxHeight + 0.2f - minHeight, true);
+        if (!ledge.hit || ledge.normal.y < 0.7f) continue;
+        const float height = ledge.pos.y - p.pos.y;
+        if (height < minHeight || height > w.mantleMaxHeight) continue;
 
-        // Ist oben Platz? Notfalls geduckt.
-        const Vec3 ziel = kante.ort + vorn * 0.12f;
-        const bool stehend = physik_.figurPasst(ziel, false);
-        const bool geduckt = !stehend && physik_.figurPasst(ziel, true);
-        if (!stehend && !geduckt) continue;
+        // Is there room on top? Crouched if necessary.
+        const Vec3 target = ledge.pos + forward * 0.12f;
+        const bool standing = physics_.characterFits(target, false);
+        const bool crouched = !standing && physics_.characterFits(target, true);
+        if (!standing && !crouched) continue;
 
-        // Ist der Weg nach oben frei (keine Decke über mir)?
-        const float kopf = s.ort.y + (physik_.istGeduckt() ? w.hoeheGeduckt : w.hoeheStehend);
-        const float noetig = kante.ort.y + (geduckt ? w.hoeheGeduckt : w.hoeheStehend);
-        if (noetig > kopf && physik_.strahl(s.ort + hoch * (kopf - s.ort.y - 0.1f), hoch, noetig - kopf + 0.1f).getroffen) {
+        // Is the path upward clear (no ceiling above)?
+        const float head = p.pos.y + (physics_.isCrouched() ? w.crouchHeight : w.standHeight);
+        const float needed = ledge.pos.y + (crouched ? w.crouchHeight : w.standHeight);
+        if (needed > head && physics_.raycast(p.pos + up * (head - p.pos.y - 0.1f), up, needed - head + 0.1f).hit) {
             continue;
         }
 
-        s.klettert = true;
-        s.rutscht = false;
-        p_.kletterVon = s.ort;
-        p_.kletterNach = ziel;
-        p_.kletterZeit = 0.0f;
-        p_.kletterDauer = w.kletterDauer * (0.55f + 0.45f * hoehe);
-        p_.kletterGeduckt = geduckt;
-        physik_.setzeGeduckt(geduckt);
-        p_.sprungPuffer = 0.0f;
-        melde(EreignisArt::Klettern, s.ort);
+        p.mantling = true;
+        p.sliding = false;
+        p_.climbFrom = p.pos;
+        p_.climbTo = target;
+        p_.climbTime = 0.0f;
+        p_.climbDuration = w.mantleDuration * (0.55f + 0.45f * height);
+        p_.climbCrouched = crouched;
+        physics_.setCrouched(crouched);
+        p_.jumpBuffer = 0.0f;
+        emit(EventKind::Mantle, p.pos);
         return true;
     }
     return false;
 }
 
-void Spiel::schadeSpieler(float schaden, Vec3 vonOrt) {
-    SpielerZustand& s = z_.spieler;
-    if (s.tot || s.amBodenLiegt || s.ausgeblutet || schaden <= 0.0f) return;
-    z_.anzeige.schaden.push_back({gierZu(s.ort, vonOrt), 0.0f});
-    if (unverwundbar_ || feldNeuSchadenAbwehr()) return;
-    // Grundgerüst 29.11.2026 (Gruppe „juggernaut“): Anzug & Bonus-Panzerung fangen zuerst ab.
-    schaden = ksJuggernautSchaden(schaden);
-    if (schaden <= 0.0f) return;
-    // Koop-Aufheb-Schutz: Helfer und Aufgehobener nehmen für kurze Zeit weniger (oder keinen) Schaden.
-    if (s.aufhebSchutzRest > 0.0f) {
-        schaden *= std::clamp(werte_->koop.aufhebSchutzFaktor, 0.0f, 1.0f);
-        if (schaden <= 0.0f) return;
+void Game::damagePlayer(float damage, Vec3 fromPos) {
+    PlayerState& p = s_.player;
+    if (p.dead || p.downed || p.bledOut || damage <= 0.0f) return;
+    s_.hud.damage.push_back({yawTo(p.pos, fromPos), 0.0f});
+    if (invulnerable_ || fieldNewDamageShield()) return;
+    // Skeleton 29.11.2026 (group "juggernaut"): suit & bonus armor absorb first.
+    damage = ksJuggernautDamage(damage);
+    if (damage <= 0.0f) return;
+    // Co-op revive protection: helper and revived player take less (or no) damage briefly.
+    if (p.reviveShieldRemaining > 0.0f) {
+        damage *= std::clamp(values_->coop.reviveShieldFactor, 0.0f, 1.0f);
+        if (damage <= 0.0f) return;
     }
-    p_.ohneTreffer = 0.0f;
-    p_.welleSchadenGenommen = true;
-    // Die Panzerung fängt zuerst ab (M3). Zerbricht dabei eine Platte, hört man es.
-    if (s.panzerung > 0.0f) {
-        const float pzFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerPanzerFaktor : 1.0f;
-        const float proPlatte = std::max(werte_->panzer.punkteProPlatte * pzFaktor, 1.0f);
-        const float vorher = s.panzerung;
-        const float abgefangen = std::min(s.panzerung, schaden);
-        s.panzerung -= abgefangen;
-        schaden -= abgefangen;
-        z_.anzeige.erlittenerSchaden += abgefangen;
-        if (std::ceil(vorher / proPlatte - 1.0e-4f) > std::ceil(s.panzerung / proPlatte - 1.0e-4f)) {
-            melde(EreignisArt::PlatteBruch, s.ort);
+    p_.withoutHit = 0.0f;
+    p_.waveDamageTaken = true;
+    // Armor absorbs first (M3). If a plate breaks, you hear it.
+    if (p.armor > 0.0f) {
+        const float armorFactor = s_.waves.hardcore ? values_->hardcore.playerArmorFactor : 1.0f;
+        const float perPlate = std::max(values_->armor.pointsPerPlate * armorFactor, 1.0f);
+        const float before = p.armor;
+        const float absorbed = std::min(p.armor, damage);
+        p.armor -= absorbed;
+        damage -= absorbed;
+        s_.hud.damageTaken += absorbed;
+        if (std::ceil(before / perPlate - 1.0e-4f) > std::ceil(p.armor / perPlate - 1.0e-4f)) {
+            emit(EventKind::PlateBreak, p.pos);
         }
-        if (schaden <= 0.0f) {
-            z_.anzeige.schadenBlitz = std::max(z_.anzeige.schadenBlitz, 0.5f);
-            melde(EreignisArt::SpielerSchaden, s.ort, 0.6f);
+        if (damage <= 0.0f) {
+            s_.hud.damageFlash = std::max(s_.hud.damageFlash, 0.5f);
+            emit(EventKind::PlayerDamage, p.pos, 0.6f);
             return;
         }
     }
-    const float hpVerlust = std::min(s.gesundheit, schaden);
-    z_.anzeige.erlittenerSchaden += hpVerlust;
-    s.gesundheit -= schaden;
-    z_.anzeige.schadenBlitz = 1.0f;
-    melde(EreignisArt::SpielerSchaden, s.ort);
-    // Grundgerüst 29.11.2026 (Gruppe „feld“): Notfall-Adrenalin kann das Fallen/Sterben verhindern.
-    if (s.gesundheit <= 0.0f && feldNeuVorDownOderTod()) return;
-    if (s.gesundheit <= 0.0f) {
-        s.gesundheit = 0.0f;
-        s.aufhebSchutzRest = 0.0f;
-        s.rutscht = false;
-        s.klettert = false;
-        s.plattenAnteil = 0.0f;
-        s.granateInHand = 0;
-        s.granateKochen = 0.0f;
-        // Struktureller Schutz gegen eingefrorene Messer-/Stim-/Inspektionszustände beim Zu-Boden-Gehen oder Tod.
-        p_.messerZeit = -1.0f;
-        p_.messerZiel = -1;
-        p_.messerGetroffen = false;
-        s.messerAnteil = 0.0f;
-        s.messerAusgeruestet = false;
-        s.messerStichArt = 0;
-        p_.ausfallTempo = {};
-        s.stimAnteil = 0.0f;
-        s.stimRest = 0.0f;
-        s.moerserZielt = false;
-        s.moerserZielGueltig = false;
-        s.moerserDachBlockiert = false;
-        s.inspektion = 0.0f;
-        s.inspektionZurueck = 0.0f;
-        s.betaebtRest = 0.0f;
-        s.empRest = 0.0f;
-        p_.empSchockRest = 0.0f;
-        s.sentryZielAktiv = false;
-        p_.ePlattenSperre = false;
-        p_.sprintSchussPuffer = 0.0f;
-        p_.atemWunsch = false;
-        // Koop mit mindestens 2 Spielern: Spieler geht zu Boden und kann aufgehoben werden.
-        if (koopAktiv_ && anzahlKoopSpieler() >= 2) {
-            s.amBodenLiegt = true;
-            s.ausblutRest = KOOP_AUSBLUT_DAUER;
-            s.aufhebeFortschritt = 0.0f;
-            z_.anzeige.serie = 0;
-            p_.seitKill = 1000.0f;
-            p_.kopfSerie = 0;
-            melde(EreignisArt::SpielerAmBoden, s.ort);
+    const float hpLoss = std::min(p.health, damage);
+    s_.hud.damageTaken += hpLoss;
+    p.health -= damage;
+    s_.hud.damageFlash = 1.0f;
+    emit(EventKind::PlayerDamage, p.pos);
+    // Skeleton 29.11.2026 (group "field"): emergency adrenaline can prevent down/death.
+    if (p.health <= 0.0f && fieldNewBeforeDownOrDeath()) return;
+    if (p.health <= 0.0f) {
+        p.health = 0.0f;
+        p.reviveShieldRemaining = 0.0f;
+        p.sliding = false;
+        p.mantling = false;
+        p.plateRatio = 0.0f;
+        p.grenadeInHand = 0;
+        p.grenadeCook = 0.0f;
+        // Structural guard against frozen knife/stim/inspect states when downed or killed.
+        p_.knifeTime = -1.0f;
+        p_.knifeTarget = -1;
+        p_.knifeHit = false;
+        p.knifeRatio = 0.0f;
+        p.knifeEquipped = false;
+        p.knifeStabKind = 0;
+        p_.lungeVel = {};
+        p.stimRatio = 0.0f;
+        p.stimRemaining = 0.0f;
+        p.mortarAiming = false;
+        p.mortarTargetValid = false;
+        p.mortarRoofBlocked = false;
+        p.inspect = 0.0f;
+        p.inspectReturn = 0.0f;
+        p.stunRemaining = 0.0f;
+        p.empRemaining = 0.0f;
+        p_.empShockRem = 0.0f;
+        p.sentryLockActive = false;
+        p_.ePlateLock = false;
+        p_.sprintShotBuffer = 0.0f;
+        p_.breathWant = false;
+        // Co-op with at least 2 players: player goes down and can be revived.
+        if (coopActive_ && coopPlayerCount() >= 2) {
+            p.downed = true;
+            p.bleedoutRemaining = COOP_BLEEDOUT_DURATION;
+            p.reviveProgress = 0.0f;
+            s_.hud.streak = 0;
+            p_.sinceKill = 1000.0f;
+            p_.headStreak = 0;
+            emit(EventKind::PlayerDowned, p.pos);
             return;
         }
-        s.tot = true;
-        s.neustartRest = werte_->spieler.neustartNachTod;
-        melde(EreignisArt::SpielerTod, s.ort);
+        p.dead = true;
+        p.restartRemaining = values_->player.restartAfterDeath;
+        emit(EventKind::PlayerDeath, p.pos);
     }
 }
 
-void Spiel::starteNeu() {
-    const SpielerWerte& w = werte_->spieler;
-    SpielerZustand& s = z_.spieler;
-    const float gier = s.gier, neigung = s.neigung;
-    s = SpielerZustand{};
-    s.gier = gier;
-    s.neigung = neigung;
-    s.ort = karte_.spielerStart;
-    s.augenhoehe = w.augenhoeheStehend;
-    s.gesundheit = s.gesundheitMax = w.gesundheitMax;
-    physik_.setzeGeduckt(false);
-    physik_.versetzeFigur(s.ort);
+void Game::restart() {
+    const PlayerValues& w = values_->player;
+    PlayerState& p = s_.player;
+    const float yaw = p.yaw, pitch = p.pitch;
+    p = PlayerState{};
+    p.yaw = yaw;
+    p.pitch = pitch;
+    p.pos = map_.playerSpawn;
+    p.eyeHeight = w.standEyeHeight;
+    p.health = p.healthMax = w.maxHealth;
+    physics_.setCrouched(false);
+    physics_.teleportCharacter(p.pos);
 
-    const int schuesseBisher = z_.waffe.schussNummer; // der Zähler läuft über den Tod hinaus weiter
-    z_.waffe = WaffenZustand{};
-    z_.waffe.schussNummer = schuesseBisher;
-    fuelleWaffe();
-    z_.waffe.schussNummer = schuesseBisher;
-    z_.granaten.clear();
-    entferneAlleSentries();
-    resetVexZustand();
-    p_.rueckZielGier = p_.rueckZielNeigung = 0.0f;
-    p_.luftZeit = p_.sprungPuffer = p_.rutschPause = p_.kletterSperre = 0.0f;
-    p_.ohneTreffer = 0.0f;
-    p_.welleSchadenGenommen = true;
-    p_.messerZeit = -1.0f;
-    p_.messerZiel = -1;
-    p_.messerGetroffen = false;
-    p_.ausfallTempo = {};
-    p_.ePlattenSperre = false;
-    p_.sprintSchussPuffer = 0.0f;
-    p_.atemWunsch = false;
-    p_.messerWechselHand = false;
-    p_.leihwaffeAktiv = false;
-    p_.hatLeihZielBau = false;
-    p_.leihwaffeLeerUhr = 0.0f;
-    p_.leihwaffeWelle = 0;
-    z_.anzeige.schaden.clear();
-    z_.anzeige.schadenBlitz = 0.0f;
-    // Nach dem Tod beginnen Serie und Kopfjäger-Zählung von vorn (M5a).
-    z_.anzeige.serie = 0;
-    p_.seitKill = 1000.0f;
-    p_.kopfSerie = 0;
-    for (SoldatIntern& soldat : soldaten_) soldat.kampf = false;
-    melde(EreignisArt::Neustart, s.ort);
+    const int shotsSoFar = s_.weapon.shotNumber; // counter persists across death
+    s_.weapon = WeaponState{};
+    s_.weapon.shotNumber = shotsSoFar;
+    refillWeapon();
+    s_.weapon.shotNumber = shotsSoFar;
+    s_.grenades.clear();
+    removeAllSentries();
+    resetVexState();
+    p_.recoilTargetYaw = p_.recoilTargetPitch = 0.0f;
+    p_.airTime = p_.jumpBuffer = p_.slideCooldown = p_.climbCooldown = 0.0f;
+    p_.withoutHit = 0.0f;
+    p_.waveDamageTaken = true;
+    p_.knifeTime = -1.0f;
+    p_.knifeTarget = -1;
+    p_.knifeHit = false;
+    p_.lungeVel = {};
+    p_.ePlateLock = false;
+    p_.sprintShotBuffer = 0.0f;
+    p_.breathWant = false;
+    p_.knifeAltHand = false;
+    p_.loanWeaponActive = false;
+    p_.hasLoanTargetBuild = false;
+    p_.loanWeaponEmptyTimer = 0.0f;
+    p_.loanWeaponWave = 0;
+    s_.hud.damage.clear();
+    s_.hud.damageFlash = 0.0f;
+    // After death, streak and headshot streak reset (M5a).
+    s_.hud.streak = 0;
+    p_.sinceKill = 1000.0f;
+    p_.headStreak = 0;
+    for (SoldierInternal& soldier : soldiers_) soldier.combat = false;
+    emit(EventKind::Restart, p.pos);
 }
-
 
 // ---------------------------------------------------------------------------
-// Ansicht (Waffe und Kamera) und Einblendungen
+// View (weapon and camera) and HUD overlays
 // ---------------------------------------------------------------------------
 
-void Spiel::aktualisiereAnsicht(const Eingabe& e) {
-    (void)e;
-    AnsichtZustand& a = z_.ansicht;
-    const SpielerZustand& s = z_.spieler;
+void Game::updateView(const Input& in) {
+    (void)in;
+    ViewState& v = s_.view;
+    const PlayerState& p = s_.player;
 
-    // Wippen beim Laufen.
-    const float tempo = laenge(waagerecht(s.bewegt));
-    const bool laeuft = s.amBoden && !s.rutscht && !s.klettert && !s.tot;
-    if (laeuft) a.wippPhase += tempo * DT * (2.0f * PI / 2.2f);
-    a.wippStaerke = naehere(a.wippStaerke, laeuft ? std::clamp(tempo / werte_->spieler.laufTempo, 0.0f, 1.5f) : 0.0f,
-                            6.0f * DT);
+    // Walk bobbing.
+    const float speed = length(horizontal(p.moving));
+    const bool walking = p.onGround && !p.sliding && !p.mantling && !p.dead;
+    if (walking) v.bobPhase += speed * DT * (2.0f * PI / 2.2f);
+    v.bobStrength = approach(v.bobStrength, walking ? std::clamp(speed / values_->player.walkSpeed, 0.0f, 1.5f) : 0.0f,
+                             6.0f * DT);
 
-    // Die Waffe zieht beim Umsehen etwas nach.
-    const float dGier = winkelUnterschied(p_.gierVorher, s.gier);
-    const float dNeigung = s.neigung - p_.neigungVorher;
-    a.schwankGier = std::clamp(a.schwankGier + 0.5f * dGier, -0.06f, 0.06f);
-    a.schwankNeigung = std::clamp(a.schwankNeigung + 0.5f * dNeigung, -0.05f, 0.05f);
-    const float zurueck = std::exp(-12.0f * DT);
-    a.schwankGier *= zurueck;
-    a.schwankNeigung *= zurueck;
+    // Weapon lags slightly when looking around.
+    const float dYaw = angleDiff(p_.prevYaw, p.yaw);
+    const float dPitch = p.pitch - p_.prevPitch;
+    v.swayYaw = std::clamp(v.swayYaw + 0.5f * dYaw, -0.06f, 0.06f);
+    v.swayPitch = std::clamp(v.swayPitch + 0.5f * dPitch, -0.05f, 0.05f);
+    const float back = std::exp(-12.0f * DT);
+    v.swayYaw *= back;
+    v.swayPitch *= back;
 
-    a.waffenRuck *= std::exp(-16.0f * DT);
-    a.kameraRuck *= std::exp(-24.0f * DT);
-    a.kameraRolle *= std::exp(-18.0f * DT);
-    a.landung *= std::exp(-9.0f * DT);
+    v.weaponKick *= std::exp(-16.0f * DT);
+    v.cameraKick *= std::exp(-24.0f * DT);
+    v.cameraRoll *= std::exp(-18.0f * DT);
+    v.landing *= std::exp(-9.0f * DT);
 }
 
-void Spiel::aktualisiereAnzeige() {
-    AnzeigeZustand& a = z_.anzeige;
-    a.trefferMarke = std::max(a.trefferMarke - DT / (a.trefferMarkeKill ? 0.40f : 0.18f), 0.0f);
-    a.schadenBlitz = std::max(a.schadenBlitz - DT / 0.5f, 0.0f);
-    for (XpMeldung& xp : a.xp) xp.alter += DT;
-    std::erase_if(a.xp, [](const XpMeldung& xp) { return xp.alter > 1.8f; });
-    for (SchadenZahl& zahl : a.zahlen) zahl.alter += DT;
-    std::erase_if(a.zahlen, [](const SchadenZahl& zahl) { return zahl.alter > 1.1f; });
-    for (SchadenRichtung& schaden : a.schaden) schaden.alter += DT;
-    std::erase_if(a.schaden, [](const SchadenRichtung& schaden) { return schaden.alter > 1.2f; });
-    for (SchadenRichtung& e : a.entdeckt) e.alter += DT;
-    std::erase_if(a.entdeckt, [](const SchadenRichtung& e) { return e.alter > 1.5f; });
-    a.blendung = std::max(a.blendung - DT, 0.0f);
-    a.pfeifen = std::max(a.pfeifen - DT, 0.0f);
-    // M5a: Kill-Feed (jede Zeile 5 s), Serien und Medaillen (4 s), Uhr der Serie.
-    for (KillMeldung& k : a.killFeed) k.alter += DT;
-    std::erase_if(a.killFeed, [](const KillMeldung& k) { return k.alter > 5.0f; });
-    for (Auszeichnung& m : a.auszeichnungen) m.alter += DT;
-    std::erase_if(a.auszeichnungen, [](const Auszeichnung& m) { return m.alter > 4.0f; });
-    p_.seitKill += DT;
-    if (p_.seitKill > werte_->serien.fenster) a.serie = 0;
-    p_.zielZeit = z_.spieler.zielAnteil > 0.05f ? p_.zielZeit + DT : 0.0f;
-    p_.seitWaffenwechsel = std::min(p_.seitWaffenwechsel + DT, 100.0f);
-    p_.seitKlettern = std::min(p_.seitKlettern + DT, 100.0f);
-    p_.seitFeuerKill = std::min(p_.seitFeuerKill + DT, 100.0f);
-    if (p_.seitFeuerKill > werte_->medaillen.feuertaufeFenster) p_.feuerKillSerie = 0;
+void Game::updateHud() {
+    HudState& h = s_.hud;
+    h.hitmarker = std::max(h.hitmarker - DT / (h.hitmarkerKill ? 0.40f : 0.18f), 0.0f);
+    h.damageFlash = std::max(h.damageFlash - DT / 0.5f, 0.0f);
+    for (XpPopup& xp : h.xp) xp.age += DT;
+    std::erase_if(h.xp, [](const XpPopup& xp) { return xp.age > 1.8f; });
+    for (DamageNumber& num : h.numbers) num.age += DT;
+    std::erase_if(h.numbers, [](const DamageNumber& num) { return num.age > 1.1f; });
+    for (DamageIndicator& dmg : h.damage) dmg.age += DT;
+    std::erase_if(h.damage, [](const DamageIndicator& dmg) { return dmg.age > 1.2f; });
+    for (DamageIndicator& d : h.detected) d.age += DT;
+    std::erase_if(h.detected, [](const DamageIndicator& d) { return d.age > 1.5f; });
+    h.flashblind = std::max(h.flashblind - DT, 0.0f);
+    h.tinnitus = std::max(h.tinnitus - DT, 0.0f);
+    // M5a: Kill feed (5 s per line), streaks and medals (4 s), streak timer.
+    for (KillFeedEntry& k : h.killFeed) k.age += DT;
+    std::erase_if(h.killFeed, [](const KillFeedEntry& k) { return k.age > 5.0f; });
+    for (AwardPopup& m : h.awards) m.age += DT;
+    std::erase_if(h.awards, [](const AwardPopup& m) { return m.age > 4.0f; });
+    p_.sinceKill += DT;
+    if (p_.sinceKill > values_->streaks.window) h.streak = 0;
+    p_.adsTime = s_.player.adsRatio > 0.05f ? p_.adsTime + DT : 0.0f;
+    p_.sinceWeaponSwitch = std::min(p_.sinceWeaponSwitch + DT, 100.0f);
+    p_.sinceClimb = std::min(p_.sinceClimb + DT, 100.0f);
+    p_.sinceFireKill = std::min(p_.sinceFireKill + DT, 100.0f);
+    if (p_.sinceFireKill > values_->medals.pyroWindow) p_.fireKillStreak = 0;
 }
 
+// Per-round counters (core/game_state.h) have one slot per weapon. If a weapon is added,
+// this catches it instead of silently failing to count its shots and hits.
+static_assert(WEAPON_COUNTER_COUNT == WEAPON_COUNT, "Adjust WEAPON_COUNTER_COUNT in core/game_state.h to match WEAPON_COUNT");
+static_assert(STATE_WEAPON_SLOTS == MAX_WEAPON_SLOTS, "Adjust STATE_WEAPON_SLOTS to match MAX_WEAPON_SLOTS");
 
-// Die Zähler der Runde (core/game_state.h) haben je Waffe einen Platz. Kommt eine Waffe dazu, fällt es hier auf,
-// statt dass ihre Schüsse und Treffer still nicht mitgezählt werden.
-static_assert(WAFFEN_ZAEHLER == WAFFEN_ANZAHL, "WAFFEN_ZAEHLER in core/game_state.h an WAFFEN_ANZAHL anpassen");
-static_assert(ZUSTAND_WAFFEN_PLAETZE == MAX_WAFFEN_PLAETZE, "ZUSTAND_WAFFEN_PLAETZE an MAX_WAFFEN_PLAETZE anpassen");
-
-std::uint64_t Spiel::pruefsumme() const {
+std::uint64_t Game::checksum() const {
     Fnv1a fnv;
-    auto bytes = [&fnv](const void* daten, std::size_t anzahl) { fnv.bytes(daten, anzahl); };
-    auto zahl = [&](float wert) { bytes(&wert, sizeof wert); };
-    auto ganz = [&](int wert) { bytes(&wert, sizeof wert); };
-    auto ort = [&](Vec3 v) {
-        zahl(v.x);
-        zahl(v.y);
-        zahl(v.z);
+    auto bytes = [&fnv](const void* data, std::size_t count) { fnv.bytes(data, count); };
+    auto num = [&](float val) { bytes(&val, sizeof val); };
+    auto integer = [&](int val) { bytes(&val, sizeof val); };
+    auto vec = [&](Vec3 v) {
+        num(v.x);
+        num(v.y);
+        num(v.z);
     };
 
-    const SpielerZustand& s = z_.spieler;
-    ort(s.ort);
-    ort(s.tempo);
-    ort(s.bewegt);
-    zahl(s.gier);
-    zahl(s.neigung);
-    zahl(s.rueckstossGier);
-    zahl(s.rueckstossNeigung);
-    zahl(s.zielAnteil);
-    zahl(s.duckAnteil);
-    zahl(s.gesundheit);
-    ganz(z_.waffe.munition);
-    ganz(z_.waffe.schussNummer);
-    ganz(z_.waffe.feuermodus);
-    ganz(z_.waffe.unterlaufAktiv ? 1 : 0);
-    ganz(z_.waffe.unterlaufMunition);
-    ganz(z_.waffe.zweibeinAufgelegt ? 1 : 0);
-    ganz(static_cast<int>(z_.marken.size()));
-    ganz(static_cast<int>(z_.granaten.size()));
-    for (const Granate& granate : z_.granaten) {
-        ort(granate.ort);
-        ort(granate.tempo);
+    const PlayerState& p = s_.player;
+    vec(p.pos);
+    vec(p.vel);
+    vec(p.moving);
+    num(p.yaw);
+    num(p.pitch);
+    num(p.recoilYaw);
+    num(p.recoilPitch);
+    num(p.adsRatio);
+    num(p.crouchRatio);
+    num(p.health);
+    integer(s_.weapon.ammo);
+    integer(s_.weapon.shotNumber);
+    integer(s_.weapon.fireMode);
+    integer(s_.weapon.underbarrelActive ? 1 : 0);
+    integer(s_.weapon.underbarrelAmmo);
+    integer(s_.weapon.bipodDeployed ? 1 : 0);
+    integer(static_cast<int>(s_.marks.size()));
+    integer(static_cast<int>(s_.grenades.size()));
+    for (const Grenade& grenade : s_.grenades) {
+        vec(grenade.pos);
+        vec(grenade.vel);
     }
-    ganz(z_.anzeige.xpGesamt);
-    ganz(z_.anzeige.kills);
-    for (const SoldatZustand& soldat : z_.soldaten) {
-        ort(soldat.figur.pos);
-        zahl(soldat.figur.richtung);
-        zahl(soldat.gesundheit);
-        ganz(soldat.lebt ? 1 : 0);
+    integer(s_.hud.xpTotal);
+    integer(s_.hud.kills);
+    for (const SoldierState& soldier : s_.soldiers) {
+        vec(soldier.figure.pos);
+        num(soldier.figure.yaw);
+        num(soldier.health);
+        integer(soldier.alive ? 1 : 0);
     }
-    // M3: Ausrüstung, Wellen, Fässer, Laufwege
-    zahl(s.panzerung);
-    ganz(s.ersatzPlatten);
-    ganz(s.splitterGranaten);
-    ganz(s.taktischeGranaten);
-    ganz(z_.waffe.reserve);
+    // M3: equipment, waves, barrels, navigation
+    num(p.armor);
+    integer(p.sparePlates);
+    integer(p.fragGrenades);
+    integer(p.tacticalGrenades);
+    integer(s_.weapon.reserve);
     // M4
-    ganz(z_.aktiveWaffe);
-    ganz(z_.ruhendeWaffe.munition);
-    ganz(z_.ruhendeWaffe.reserve);
-    ganz(z_.wellen.welle);
-    ganz(z_.wellen.uebrig);
-    ganz(static_cast<int>(z_.wellen.phase));
-    ganz(static_cast<int>(z_.rauch.size()));
-    ganz(static_cast<int>(z_.beute.size()));
-    for (const Fass& fass : z_.faesser) ganz(fass.steht ? 1 : 0);
-    for (const SoldatZustand& soldat : z_.soldaten) {
-        ganz(static_cast<int>(soldat.typ));
-        if (soldat.typ == GegnerTyp::Schildtraeger) {
-            ganz(soldat.schildFenster ? 1 : 0);
-            zahl(soldat.schildOffen);
-        } else if (soldat.typ == GegnerTyp::Pyromane) {
-            ganz(soldat.tankIntakt ? 1 : 0);
-            ganz(soldat.flammeAktiv ? 1 : 0);
-        } else if (soldat.typ == GegnerTyp::Phantom) {
-            zahl(soldat.katanaAnteil);
-        } else if (soldat.typ == GegnerTyp::Techniker) {
-            ganz(soldat.drohneAktiv ? 1 : 0);
-            zahl(soldat.drohneHpAnteil);
+    integer(s_.activeWeapon);
+    integer(s_.stowedWeapon.ammo);
+    integer(s_.stowedWeapon.reserve);
+    integer(s_.waves.wave);
+    integer(s_.waves.left);
+    integer(static_cast<int>(s_.waves.phase));
+    integer(static_cast<int>(s_.smoke.size()));
+    integer(static_cast<int>(s_.loot.size()));
+    for (const Barrel& barrel : s_.barrels) integer(barrel.standing ? 1 : 0);
+    for (const SoldierState& soldier : s_.soldiers) {
+        integer(static_cast<int>(soldier.type));
+        if (soldier.type == EnemyType::Shieldbearer) {
+            integer(soldier.shieldWindow ? 1 : 0);
+            num(soldier.shieldOpen);
+        } else if (soldier.type == EnemyType::Pyro) {
+            integer(soldier.tankIntact ? 1 : 0);
+            integer(soldier.flameActive ? 1 : 0);
+        } else if (soldier.type == EnemyType::Phantom) {
+            num(soldier.katanaFraction);
+        } else if (soldier.type == EnemyType::Technician) {
+            integer(soldier.droneActive ? 1 : 0);
+            num(soldier.droneHpFraction);
         }
     }
-    zahl(s.betaebtRest);
-    zahl(s.empRest);
-    ganz(s.sentryZielAktiv ? 1 : 0);
-    ganz(static_cast<int>(z_.sentries.size()));
-    for (const SentryZustand& sentry : z_.sentries) {
-        ort(sentry.ort);
-        zahl(sentry.gier);
-        zahl(sentry.gesundheit);
-        ganz(sentry.prioSpielerId);
-        ganz(sentry.prioAktiv ? 1 : 0);
+    num(p.stunRemaining);
+    num(p.empRemaining);
+    integer(p.sentryLockActive ? 1 : 0);
+    integer(static_cast<int>(s_.sentries.size()));
+    for (const SentryState& sentry : s_.sentries) {
+        vec(sentry.pos);
+        num(sentry.yaw);
+        num(sentry.health);
+        integer(sentry.prioPlayerId);
+        integer(sentry.prioActive ? 1 : 0);
     }
-    zahl(z_.wellen.bossStromausfallRest);
-    ganz(static_cast<int>(s.vexBuffArt));
-    ganz(static_cast<int>(s.vexBuffWellen));
-    ganz(z_.vex.aktiv ? 1 : 0);
-    ganz(static_cast<int>(z_.vex.soldatIndex));
-    ganz(static_cast<int>(z_.vex.phase));
-    ganz(static_cast<int>(z_.vex.modulMaske));
-    ganz(z_.vex.ueberhitzt ? 1 : 0);
-    ganz(z_.vex.schildAktiv ? 1 : 0);
-    ganz(z_.vex.landungAktiv ? 1 : 0);
-    ganz(z_.vex.sprungAktiv ? 1 : 0);
-    zahl(z_.vex.gesundheit);
-    zahl(z_.vex.schild);
-    ganz(z_.vex.napalmAktiv ? 1 : 0);
-    zahl(z_.vex.napalmRest);
-    // Grundgerüst 29.11.2026: neue Feld-Ausrüstungen & Killserien. Über das Netz-Format der Gruppen gepackt, damit jedes
-    // Feld, das eine Gruppe ins Netz schreibt, automatisch auch in der Prüfsumme steckt (Aufnahmen bleiben prüfbar).
+    num(s_.waves.bossBlackoutRemaining);
+    integer(static_cast<int>(p.vexBuffKind));
+    integer(p.vexBuffWaves);
+    integer(s_.vex.active ? 1 : 0);
+    integer(s_.vex.soldierIndex);
+    integer(static_cast<int>(s_.vex.phase));
+    integer(static_cast<int>(s_.vex.moduleMask));
+    integer(s_.vex.overheated ? 1 : 0);
+    integer(s_.vex.shieldActive ? 1 : 0);
+    integer(s_.vex.landingActive ? 1 : 0);
+    integer(s_.vex.jumpActive ? 1 : 0);
+    num(s_.vex.health);
+    num(s_.vex.shield);
+    integer(s_.vex.napalmActive ? 1 : 0);
+    num(s_.vex.napalmRem);
+    // Skeleton 29.11.2026: new field equipment & killstreaks. Packed via the group net format so every
+    // field a group writes to the network is automatically included in the checksum (replays remain verifiable).
     {
-        netzbytes::Schreiber fk(0);
-        schreibeFeldNeuSpieler(fk, s.feldNeu);
-        schreibeKsLuftschlagSpieler(fk, s.ksLuftschlag);
-        schreibeKsGeschuetzSpieler(fk, s.ksGeschuetz);
-        schreibeKsJuggernautSpieler(fk, s.ksJuggernaut);
-        schreibeFeldNeuWelt(fk, z_.feldKs.feld);
-        schreibeKsLuftschlagWelt(fk, z_.feldKs.luftschlag);
-        schreibeKsGeschuetzWelt(fk, z_.feldKs.geschuetz);
-        schreibeKsJuggernautWelt(fk, z_.feldKs.juggernaut);
+        net_bytes::Writer fk(0);
+        writeFieldExtraPlayer(fk, p.fieldExtra);
+        writeKsAirstrikePlayer(fk, p.ksAirstrike);
+        writeKsTurretPlayer(fk, p.ksTurret);
+        writeKsJuggernautPlayer(fk, p.ksJuggernaut);
+        writeFieldExtraWorld(fk, s_.fieldKs.field);
+        writeKsAirstrikeWorld(fk, s_.fieldKs.airstrike);
+        writeKsTurretWorld(fk, s_.fieldKs.turret);
+        writeKsJuggernautWorld(fk, s_.fieldKs.juggernaut);
         bytes(fk.buf.data(), fk.buf.size());
     }
-    const std::uint64_t nav = nav_.pruefsumme();
+    const std::uint64_t nav = nav_.checksum();
     bytes(&nav, sizeof nav);
-    if (z_.vex.aktiv && navVex_.bereit()) {
-        const std::uint64_t navVex = navVex_.pruefsumme();
+    if (s_.vex.active && navVex_.ready()) {
+        const std::uint64_t navVex = navVex_.checksum();
         bytes(&navVex, sizeof navVex);
     }
-    const std::uint64_t physik = physik_.pruefsumme();
-    bytes(&physik, sizeof physik);
+    const std::uint64_t physics = physics_.checksum();
+    bytes(&physics, sizeof physics);
     return fnv.h;
 }
 

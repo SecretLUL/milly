@@ -1,8 +1,8 @@
-// Kleine Rechen-Bausteine für den Spielkern (Vektoren und 4x4-Matrizen).
-// Eigener Code, damit der Kern keine Grafik-Bibliothek braucht.
+// Small math building blocks for the game core (vectors and 4x4 matrices).
+// Custom implementation so the core has no graphics library dependency.
 //
-// Koordinaten: X nach rechts, Y nach oben, Z nach vorn. Längen in Metern,
-// Winkel im Bogenmaß.
+// Coordinates: +X right, +Y up, +Z forward. Lengths in meters,
+// angles in radians.
 #pragma once
 
 #include <algorithm>
@@ -12,10 +12,10 @@ namespace milly {
 
 inline constexpr float PI = 3.14159265358979323846f;
 
-inline float gradZuBogen(float grad) { return grad * PI / 180.0f; }
+inline float degToRad(float deg) { return deg * PI / 180.0f; }
 
-// Sanfter Übergang 0..1 (Smoothstep). Eine Stelle für Kern, Darstellung und Waffen (Refactoring Phase 3).
-inline float sanft(float t) {
+// Smooth transition 0..1 (smoothstep). Shared by core, renderer, and weapons.
+inline float smoothstep(float t) {
     t = std::clamp(t, 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
 }
@@ -32,70 +32,70 @@ inline Vec3& operator+=(Vec3& a, Vec3 b) {
     a = a + b;
     return a;
 }
-inline float skalar(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-inline Vec3 kreuz(Vec3 a, Vec3 b) {
+inline float dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline Vec3 cross(Vec3 a, Vec3 b) {
     return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
-inline float laenge(Vec3 a) { return std::sqrt(skalar(a, a)); }
-// Vektor der Länge 1 in dieselbe Richtung (Nullvektor bleibt Nullvektor).
-inline Vec3 normiert(Vec3 a) {
-    const float l = laenge(a);
+inline float length(Vec3 a) { return std::sqrt(dot(a, a)); }
+// Unit-length vector in the same direction (zero vector remains zero vector).
+inline Vec3 normalized(Vec3 a) {
+    const float l = length(a);
     return l > 1.0e-8f ? a * (1.0f / l) : Vec3{};
 }
 
-inline float mische(float a, float b, float t) { return a + (b - a) * t; }
-inline Vec3 mische(Vec3 a, Vec3 b, float t) {
-    return {mische(a.x, b.x, t), mische(a.y, b.y, t), mische(a.z, b.z, t)};
+inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
+inline Vec3 lerp(Vec3 a, Vec3 b, float t) {
+    return {lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t)};
 }
 
-// Nähert wert dem ziel an, höchstens um schritt.
-inline float naehere(float wert, float ziel, float schritt) {
-    if (wert < ziel) return std::min(wert + schritt, ziel);
-    return std::max(wert - schritt, ziel);
+// Approaches target from value, by at most step.
+inline float approach(float value, float target, float step) {
+    if (value < target) return std::min(value + step, target);
+    return std::max(value - step, target);
 }
 
-// Kleinster Unterschied zwischen zwei Winkeln, Ergebnis in -PI..PI.
-inline float winkelUnterschied(float von, float nach) {
-    float d = std::fmod(nach - von, 2.0f * PI);
+// Shortest signed difference between two angles, result in -PI..PI.
+inline float angleDiff(float from, float to) {
+    float d = std::fmod(to - from, 2.0f * PI);
     if (d > PI) d -= 2.0f * PI;
     if (d < -PI) d += 2.0f * PI;
     return d;
 }
 
-// Blickrichtung aus Gier (Drehung um die Hochachse) und Neigung (hoch/runter).
-// Gier 0 schaut nach +Z. Größere Gier dreht nach links, kleinere nach rechts.
-inline Vec3 blickrichtung(float gier, float neigung) {
-    const float cn = std::cos(neigung);
-    return {std::sin(gier) * cn, std::sin(neigung), std::cos(gier) * cn};
+// Look direction from yaw (rotation around vertical axis) and pitch (up/down).
+// Yaw 0 looks toward +Z. Larger yaw turns left, smaller turns right.
+inline Vec3 lookDirection(float yaw, float pitch) {
+    const float cp = std::cos(pitch);
+    return {std::sin(yaw) * cp, std::sin(pitch), std::cos(yaw) * cp};
 }
 
-// Gier, die von einem Punkt zu einem anderen zeigt (nur waagerecht).
-inline float gierZu(Vec3 von, Vec3 nach) { return std::atan2(nach.x - von.x, nach.z - von.z); }
+// Yaw pointing from one point to another (horizontal only).
+inline float yawTo(Vec3 from, Vec3 to) { return std::atan2(to.x - from.x, to.z - from.z); }
 
-// Abstand in der Ebene (ohne Höhe).
-inline float abstandWaagerecht(Vec3 a, Vec3 b) {
+// Distance in the horizontal plane (ignoring height).
+inline float horizontalDistance(Vec3 a, Vec3 b) {
     return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
 }
 
-// 4x4-Matrix, spaltenweise gespeichert (so erwartet es auch die Grafikkarte):
-// m[spalte * 4 + zeile].
+// 4x4 matrix, stored column-major (as expected by the GPU):
+// m[col * 4 + row].
 struct Mat4 {
     float m[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 };
 
 inline Mat4 operator*(const Mat4& a, const Mat4& b) {
     Mat4 r;
-    for (int s = 0; s < 4; ++s) {
-        for (int z = 0; z < 4; ++z) {
-            float summe = 0.0f;
-            for (int k = 0; k < 4; ++k) summe += a.m[k * 4 + z] * b.m[s * 4 + k];
-            r.m[s * 4 + z] = summe;
+    for (int col = 0; col < 4; ++col) {
+        for (int row = 0; row < 4; ++row) {
+            float sum = 0.0f;
+            for (int k = 0; k < 4; ++k) sum += a.m[k * 4 + row] * b.m[col * 4 + k];
+            r.m[col * 4 + row] = sum;
         }
     }
     return r;
 }
 
-inline Mat4 verschiebung(Vec3 v) {
+inline Mat4 translation(Vec3 v) {
     Mat4 r;
     r.m[12] = v.x;
     r.m[13] = v.y;
@@ -103,7 +103,7 @@ inline Mat4 verschiebung(Vec3 v) {
     return r;
 }
 
-inline Mat4 skalierung(Vec3 s) {
+inline Mat4 scaling(Vec3 s) {
     Mat4 r;
     r.m[0] = s.x;
     r.m[5] = s.y;
@@ -111,8 +111,8 @@ inline Mat4 skalierung(Vec3 s) {
     return r;
 }
 
-inline Mat4 drehungX(float winkel) {
-    const float c = std::cos(winkel), s = std::sin(winkel);
+inline Mat4 rotationX(float angle) {
+    const float c = std::cos(angle), s = std::sin(angle);
     Mat4 r;
     r.m[5] = c;
     r.m[6] = s;
@@ -121,8 +121,8 @@ inline Mat4 drehungX(float winkel) {
     return r;
 }
 
-inline Mat4 drehungY(float winkel) {
-    const float c = std::cos(winkel), s = std::sin(winkel);
+inline Mat4 rotationY(float angle) {
+    const float c = std::cos(angle), s = std::sin(angle);
     Mat4 r;
     r.m[0] = c;
     r.m[2] = -s;
@@ -131,8 +131,8 @@ inline Mat4 drehungY(float winkel) {
     return r;
 }
 
-inline Mat4 drehungZ(float winkel) {
-    const float c = std::cos(winkel), s = std::sin(winkel);
+inline Mat4 rotationZ(float angle) {
+    const float c = std::cos(angle), s = std::sin(angle);
     Mat4 r;
     r.m[0] = c;
     r.m[1] = s;
@@ -141,23 +141,23 @@ inline Mat4 drehungZ(float winkel) {
     return r;
 }
 
-inline Vec3 transformierePunkt(const Mat4& a, Vec3 p) {
+inline Vec3 transformPoint(const Mat4& a, Vec3 p) {
     return {a.m[0] * p.x + a.m[4] * p.y + a.m[8] * p.z + a.m[12],
             a.m[1] * p.x + a.m[5] * p.y + a.m[9] * p.z + a.m[13],
             a.m[2] * p.x + a.m[6] * p.y + a.m[10] * p.z + a.m[14]};
 }
 
-// Wie transformierePunkt, aber ohne Verschiebung (für Richtungen).
-inline Vec3 transformiereRichtung(const Mat4& a, Vec3 r) {
-    return {a.m[0] * r.x + a.m[4] * r.y + a.m[8] * r.z, a.m[1] * r.x + a.m[5] * r.y + a.m[9] * r.z,
-            a.m[2] * r.x + a.m[6] * r.y + a.m[10] * r.z};
+// Like transformPoint, but without translation (for directions).
+inline Vec3 transformDirection(const Mat4& a, Vec3 dir) {
+    return {a.m[0] * dir.x + a.m[4] * dir.y + a.m[8] * dir.z, a.m[1] * dir.x + a.m[5] * dir.y + a.m[9] * dir.z,
+            a.m[2] * dir.x + a.m[6] * dir.y + a.m[10] * dir.z};
 }
 
-inline Vec3 ortVon(const Mat4& a) { return {a.m[12], a.m[13], a.m[14]}; }
+inline Vec3 positionOf(const Mat4& a) { return {a.m[12], a.m[13], a.m[14]}; }
 
-// Kehrt eine Matrix aus Drehung, Größe und Verschiebung um (keine Perspektive).
-// Liefert false, wenn die Matrix nicht umkehrbar ist (z. B. Größe 0).
-inline bool kehreUm(const Mat4& a, Mat4* ergebnis) {
+// Inverts an affine matrix composed of rotation, scale, and translation (no perspective).
+// Returns false if the matrix is singular (e.g., zero scale).
+inline bool invert(const Mat4& a, Mat4* result) {
     const float a00 = a.m[0], a01 = a.m[4], a02 = a.m[8];
     const float a10 = a.m[1], a11 = a.m[5], a12 = a.m[9];
     const float a20 = a.m[2], a21 = a.m[6], a22 = a.m[10];
@@ -178,71 +178,70 @@ inline bool kehreUm(const Mat4& a, Mat4* ergebnis) {
     r.m[12] = -(r.m[0] * t.x + r.m[4] * t.y + r.m[8] * t.z);
     r.m[13] = -(r.m[1] * t.x + r.m[5] * t.y + r.m[9] * t.z);
     r.m[14] = -(r.m[2] * t.x + r.m[6] * t.y + r.m[10] * t.z);
-    *ergebnis = r;
+    *result = r;
     return true;
 }
 
-// Zwischenstand zweier Matrizen, Wert für Wert. Reicht für kleine Schritte
-// zwischen zwei Takten.
-inline Mat4 mische(const Mat4& a, const Mat4& b, float t) {
+// Element-wise interpolation between two matrices. Sufficient for small steps
+// between two ticks.
+inline Mat4 lerp(const Mat4& a, const Mat4& b, float t) {
     Mat4 r;
-    for (int i = 0; i < 16; ++i) r.m[i] = mische(a.m[i], b.m[i], t);
+    for (int i = 0; i < 16; ++i) r.m[i] = lerp(a.m[i], b.m[i], t);
     return r;
 }
 
-// Schneidet ein Strahl den Einheitswürfel (Kantenlänge 1, Mitte im Nullpunkt),
-// den die Matrix `lage` in die Welt stellt? Liefert Eintritt und Austritt als
-// Entfernung entlang des Strahls (in Vielfachen von `richtung`). Beginnt der
-// Strahl im Quader, ist der Eintritt 0.
-inline bool strahlDurchQuader(Vec3 start, Vec3 richtung, const Mat4& lage, float* eintritt, float* austritt) {
-    Mat4 umgekehrt;
-    if (!kehreUm(lage, &umgekehrt)) return false;
-    const Vec3 s = transformierePunkt(umgekehrt, start);
-    const Vec3 r = transformiereRichtung(umgekehrt, richtung);
-    float nah = 0.0f, fern = 1.0e30f;
+// Checks if a ray intersects the unit cube (edge length 1, centered at origin)
+// placed in world space by `transform`. Returns entry and exit distances along
+// the ray (in multiples of `dir`). If the ray starts inside the box, entry is 0.
+inline bool rayThroughBox(Vec3 origin, Vec3 dir, const Mat4& transform, float* entry, float* exitDist) {
+    Mat4 inv;
+    if (!invert(transform, &inv)) return false;
+    const Vec3 s = transformPoint(inv, origin);
+    const Vec3 r = transformDirection(inv, dir);
+    float tNear = 0.0f, tFar = 1.0e30f;
     const float sv[3] = {s.x, s.y, s.z};
     const float rv[3] = {r.x, r.y, r.z};
-    for (int achse = 0; achse < 3; ++achse) {
-        if (std::fabs(rv[achse]) < 1.0e-9f) {
-            if (sv[achse] < -0.5f || sv[achse] > 0.5f) return false;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (std::fabs(rv[axis]) < 1.0e-9f) {
+            if (sv[axis] < -0.5f || sv[axis] > 0.5f) return false;
             continue;
         }
-        float t1 = (-0.5f - sv[achse]) / rv[achse];
-        float t2 = (0.5f - sv[achse]) / rv[achse];
+        float t1 = (-0.5f - sv[axis]) / rv[axis];
+        float t2 = (0.5f - sv[axis]) / rv[axis];
         if (t1 > t2) std::swap(t1, t2);
-        nah = std::max(nah, t1);
-        fern = std::min(fern, t2);
-        if (nah > fern) return false;
+        tNear = std::max(tNear, t1);
+        tFar = std::min(tFar, t2);
+        if (tNear > tFar) return false;
     }
-    *eintritt = nah;
-    *austritt = fern;
+    *entry = tNear;
+    *exitDist = tFar;
     return true;
 }
 
-// Trifft ein Strahl den Einheitswürfel (Kantenlänge 1, Mitte im Nullpunkt), den
-// die Matrix `lage` in die Welt stellt? Liefert die Entfernung entlang des
-// Strahls (in Vielfachen von `richtung`) oder einen negativen Wert bei Fehlschuss.
-inline float strahlTrifftQuader(Vec3 start, Vec3 richtung, const Mat4& lage) {
-    Mat4 umgekehrt;
-    if (!kehreUm(lage, &umgekehrt)) return -1.0f;
-    const Vec3 s = transformierePunkt(umgekehrt, start);
-    const Vec3 r = transformiereRichtung(umgekehrt, richtung);
-    float nah = 0.0f, fern = 1.0e30f;
+// Checks if a ray hits the unit cube (edge length 1, centered at origin) placed
+// in world space by `transform`. Returns distance along the ray (in multiples
+// of `dir`) or a negative value on miss.
+inline float rayHitsBox(Vec3 origin, Vec3 dir, const Mat4& transform) {
+    Mat4 inv;
+    if (!invert(transform, &inv)) return -1.0f;
+    const Vec3 s = transformPoint(inv, origin);
+    const Vec3 r = transformDirection(inv, dir);
+    float tNear = 0.0f, tFar = 1.0e30f;
     const float sv[3] = {s.x, s.y, s.z};
     const float rv[3] = {r.x, r.y, r.z};
-    for (int achse = 0; achse < 3; ++achse) {
-        if (std::fabs(rv[achse]) < 1.0e-9f) {
-            if (sv[achse] < -0.5f || sv[achse] > 0.5f) return -1.0f;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (std::fabs(rv[axis]) < 1.0e-9f) {
+            if (sv[axis] < -0.5f || sv[axis] > 0.5f) return -1.0f;
             continue;
         }
-        float t1 = (-0.5f - sv[achse]) / rv[achse];
-        float t2 = (0.5f - sv[achse]) / rv[achse];
+        float t1 = (-0.5f - sv[axis]) / rv[axis];
+        float t2 = (0.5f - sv[axis]) / rv[axis];
         if (t1 > t2) std::swap(t1, t2);
-        nah = std::max(nah, t1);
-        fern = std::min(fern, t2);
-        if (nah > fern) return -1.0f;
+        tNear = std::max(tNear, t1);
+        tFar = std::min(tFar, t2);
+        if (tNear > tFar) return -1.0f;
     }
-    return nah;
+    return tNear;
 }
 
 } // namespace milly

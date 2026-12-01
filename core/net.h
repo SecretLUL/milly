@@ -1,5 +1,5 @@
-// Netzwerk-Protokoll & ENet-Schicht für den Koop-Multiplayer (M6-Einschub).
-// Läuft ohne Grafik unter Windows und Linux (milly_server und milly).
+// Network protocol & ENet layer for co-op multiplayer (M6).
+// Runs headless on Windows and Linux (milly_server and milly).
 #pragma once
 
 #include "core/build.h"
@@ -15,389 +15,389 @@
 
 namespace milly {
 
-// v3 (M5d, Schritt 14): Die Lobby schickt das ganze Loadout jedes Spielers mit (3D-Lobby), und der Server
-// beantwortet eine Status-Abfrage, ohne einen Platz zu vergeben.
-// v4 (M5d, Schritt 16): Zähler im Snapshot, Perk-Plätze.
-// v5 (M6): Konten/Einmal-Ticket, mehrere parallele Solo-/Koop-Räume, Online-Solo-Pause, autoritärer Fortschritt-Sync.
-// v6: M249 (LMG), M32 GL (Granatwerfer), Perk „Waffenmeister“ (3. Waffenplatz), 7 Waffen-Zähler im Snapshot.
-// v7: SKS (DMR), AS VAL (gedämpftes Sturmgewehr), 9 Waffen-Zähler im Snapshot.
-// v8: 6 neue Waffen (15 Waffen-Zähler im Snapshot), Schildträger (4-Bit-GegnerTyp + Sichtfenster-/Schild-Status im 23-Byte-Gegnerblock),
-//     Wellenrisiko, Koop-Aufheb-Schutz, Vorlagen/Retter & Auszeichnungs-Zähler (kompakte Mitspieler-Packung).
-// v9: Mega-Update: RPG-7 (16 Waffen), Tödlich/Taktik/Feld-Ausrüstung, Spezial-Wellen, Mini-Aufträge (HVT/Nachschub),
-//     Seltene Beute & Leih-Waffen, Killstreaks (UAV/Mörser/Overdrive), Ping-System, Downed-Pistole, Hardcore-Modus,
-//     SpielerZustand-Quantisierung spart 37 B für MTU < 1350 B.
-// v10: Ausgerüstetes Messer (Slot 4 / Flag-Bit & Stichart), Leihwaffen-Sync (Platz+Saat für Spieler & Mitspieler),
-//      Rückstoß-Sync (Gier/Neigung), eigener Overdrive-Timer, Sub-Tick Lag-Compensation (zielTaktFrac).
-// v11: Kommandant VEX (kompakter VexZustand, Boss-Stromausfall-Rest, 2-Wellen-Buffs ohne Mehrkosten bei Inaktivität).
-// v12: Koop bis 10 Spieler (MAX_KOOP_SPIELER = 10), 16-Bit-Masken (risikoStimmenMaske, benutztMaske),
-//      4-Bit-Sentry-Zielindizes, bis zu 10 Pings / 24 Welt-Objekte, kompakte Mitspieler-Packung (Ort16/Varint), 160 ENet-Peers.
-// v13: Mini-Boss-HP & maxGesundheit in 1-HP-u16 (Juggernaut/Pyromane/Phantom/Techniker bis 65535 HP, +2 B nur für Mini-Bosse),
-//      VEX-Schild & schildMax in 1-HP-u16 (bis 65535 HP für 10-Spieler-Koop ohne 6500-Cap).
-// v14 (Grundgerüst 29.11.2026): 3 neue Feld-Ausrüstungen & 5 neue Killserien: Feldart 3 Bit (flags3), Killserie-Zähler
-//      als Varint (> 255), je Feature-Gruppe ein bedingter Block im eigenen Spieler (0 Extra-Bytes ohne Wirkung),
-//      2 Bit je Gruppe im Mitspieler (+1 B), Welt-Block im eigenen Paket FeldKsWelt (nur wenn nicht leer; Snapshot-Bit 5
-//      der Phase sagt, ob es ihn gibt).
-// v15 (Spieler-Profil, 30.11.2026): Aussehen jedes Spielers (Skin, Accessoires, Profilbild, Banner, Level; 7 Bytes als
-//      feste Nummern) im Hallo und je Spieler im LobbyZustand (statt des reservierten Bytes), neues Paket AussehenUpdate.
-//      Der Snapshot bleibt unverändert: Das Aussehen der Mitspieler kommt in der Runde aus dem letzten LobbyZustand.
-// v16 (30.11.2026): 33 Medaillen (statt 10), sparsam codiert im Snapshot (nur Einträge > 0 als u8-ID + u16-Anzahl).
-inline constexpr std::uint32_t NETZ_PROTOKOLL_VERSION = 16;
-inline constexpr std::uint16_t NETZ_STANDARD_PORT = 27015;
-inline constexpr int NETZ_KANAL_ZUVERLAESSIG = 0;
-inline constexpr int NETZ_KANAL_SCHNELL = 1;
-inline constexpr int NETZ_KANAL_ANZAHL = 2;
+// v3 (M5d, step 14): lobby sends each player's full loadout (3D lobby), and server
+// answers a status query without assigning a slot.
+// v4 (M5d, step 16): counters in snapshot, perk slots.
+// v5 (M6): accounts/one-time ticket, multiple parallel solo/co-op rooms, online solo pause, authoritative progress sync.
+// v6: M249 (LMG), M32 GL (grenade launcher), Perk "Weapon Master" (3rd weapon slot), 7 weapon counters in snapshot.
+// v7: SKS (DMR), AS VAL (suppressed assault rifle), 9 weapon counters in snapshot.
+// v8: 6 new weapons (15 weapon counters in snapshot), ShieldBearer (4-bit EnemyType + viewport/shield status in 23-byte enemy block),
+//     wave risk, co-op revive protection, assists/savior & award counters (compact teammate packing).
+// v9: Mega-Update: RPG-7 (16 weapons), lethal/tactical/field equipment, special waves, mini-objectives (HVT/supply),
+//     rare loot & loan weapons, killstreaks (UAV/Mortar/Overdrive), ping system, downed pistol, Hardcore mode,
+//     PlayerState quantization saves 37 B for MTU < 1350 B.
+// v10: Equipped knife (slot 4 / flag bit & stab type), loan weapon sync (slot+seed for player & teammates),
+//      recoil sync (yaw/pitch), dedicated overdrive timer, sub-tick lag compensation (targetTickFrac).
+// v11: Commander VEX (compact VexState, boss blackout remaining, 2-wave buffs with zero cost when inactive).
+// v12: Co-op up to 10 players (MAX_COOP_PLAYERS = 10), 16-bit masks (riskVotesMask, usedMask),
+//      4-bit sentry target indices, up to 10 pings / 24 world objects, compact teammate packing (pos16/varint), 160 ENet peers.
+// v13: Mini-boss HP & maxHealth in 1-HP u16 (Juggernaut/Pyromaniac/Phantom/Technician up to 65535 HP, +2 B only for mini-bosses),
+//      VEX shield & shieldMax in 1-HP u16 (up to 65535 HP for 10-player co-op without 6500 cap).
+// v14 (Skeleton 29.11.2026): 3 new field equipment & 5 new killstreaks: fieldType 3 bits (flags3), killstreak counter
+//      as varint (> 255), one conditional block per feature group in own player (0 extra bytes when inactive),
+//      2 bits per group in teammate (+1 B), world block in dedicated packet FieldKsWorld (only when non-empty; snapshot bit 5
+//      of phase indicates presence).
+// v15 (Player profile, 30.11.2026): player appearance (skin, accessories, avatar, banner, level; 7 bytes as
+//      fixed numbers) in Hello and per player in LobbyState (instead of reserved byte), new packet AppearanceUpdate.
+//      Snapshot remains unchanged: teammate appearance in-round comes from the last LobbyState.
+// v16 (30.11.2026): 33 medals (instead of 10), compactly encoded in snapshot (only entries > 0 as u8-ID + u16-count).
+inline constexpr std::uint32_t NET_PROTOCOL_VERSION = 16;
+inline constexpr std::uint16_t NET_DEFAULT_PORT = 27015;
+inline constexpr int NET_CHANNEL_RELIABLE = 0;
+inline constexpr int NET_CHANNEL_FAST = 1;
+inline constexpr int NET_CHANNEL_COUNT = 2;
 
-enum class PaketArt : std::uint8_t {
-    Hallo = 1,
+enum class PacketKind : std::uint8_t {
+    Hello = 1,
     LoadoutUpdate = 2,
-    LobbyAktion = 3,
-    ClientEingabe = 4,
-    StatusAnfrage = 5, // „Wer ist da?“ ohne Beitritt (M5d): Der Server antwortet mit StatusAntwort
-    AussehenUpdate = 6, // v15: neues Aussehen (Skin, Accessoires, Bild, Banner); der Server prüft und verteilt es
+    LobbyAction = 3,
+    ClientInput = 4,
+    StatusRequest = 5,    // "Who's there?" without joining (M5d): server replies with StatusResponse
+    AppearanceUpdate = 6, // v15: new appearance (skin, accessories, avatar, banner); server validates & broadcasts
 
-    Willkommen = 10,
-    LobbyZustand = 11,
-    RundeStart = 12,
+    Welcome = 10,
+    LobbyState = 11,
+    RoundStart = 12,
     Snapshot = 13,
-    EreignisPaket = 14,
-    StatusAntwort = 15,
-    FortschrittSync = 16, // M6: autoritärer Server-Spielstand + Meldungen an den Spieler
-    FeldKsWelt = 17,      // v14: Stationen, Napalm, Spieler-Sentries, Drohnen … (unzuverlässig, nur wenn nicht leer)
+    EventPacket = 14,
+    StatusResponse = 15,
+    ProgressSync = 16, // M6: authoritative server save state + messages to player
+    FieldKsWorld = 17, // v14: stations, napalm, player sentries, drones ... (unreliable, only when non-empty)
 
-    // Selbst-Updater (M5d, Schritt 17): eigenes, festes Format, unabhängig von NETZ_PROTOKOLL_VERSION
-    // (core/update.h). Diese vier Nummern dürfen sich nie ändern, sonst finden alte Spiele kein Update mehr.
-    UpdateInfoAnfrage = 20,
-    UpdateStueckAnfrage = 21,
+    // Self-updater (M5d, step 17): own fixed format, independent of NET_PROTOCOL_VERSION
+    // (core/update.h). These four numbers must never change, otherwise old builds cannot find updates.
+    UpdateInfoRequest = 20,
+    UpdateChunkRequest = 21,
     UpdateInfo = 30,
-    UpdateStueck = 31,
+    UpdateChunk = 31,
 };
 
-struct PaketHallo {
-    std::uint32_t version = NETZ_PROTOKOLL_VERSION;
+struct PacketHello {
+    std::uint32_t version = NET_PROTOCOL_VERSION;
     std::string name;
     std::string loadoutText;
-    std::string ticket; // M6: 64-Hex Einmal-Ticket aus der HTTPS-API (leer bei lokalem Server ohne Konten)
-    // v15: das gewünschte Aussehen (der Server prüft es bei Konten gegen den Spielstand). Fehlt der Block (hatAussehen
-    // == false), nimmt der Server bei Konten das gespeicherte Aussehen, sonst den Standard.
-    bool hatAussehen = false;
-    AussehenNetz aussehen;
+    std::string ticket; // M6: 64-hex one-time ticket from HTTPS API (empty for local server without accounts)
+    // v15: desired appearance (server validates against save state when accounts are enabled). If omitted
+    // (hasAppearance == false), server uses saved appearance with accounts, otherwise default.
+    bool hasAppearance = false;
+    NetAppearance appearance;
 };
 
-struct PaketLobbyAktion {
-    bool bereit = false;
-    bool starten = false;
-    bool zurueckZurLobby = false;
-    bool pauseSetzen = false;    // M6: im Online-Solo-Raum die Runde pausieren / fortsetzen
-    bool pausiert = false;
-    bool rundeBeenden = false;   // M6: „Runde beenden“ -> Server bucht & speichert sofort
-    bool hardcoreSetzen = false; // v9: Hardcore-Modus in der Lobby umschalten (Host / Platz 0)
+struct PacketLobbyAction {
+    bool ready = false;
+    bool start = false;
+    bool backToLobby = false;
+    bool setPaused = false;    // M6: pause / resume round in online solo room
+    bool paused = false;
+    bool endRound = false;     // M6: "End round" -> server books & saves immediately
+    bool setHardcore = false;  // v9: toggle Hardcore mode in lobby (host / slot 0)
     bool hardcore = false;
 };
 
-struct ClientEingabeEintrag {
+struct ClientInputEntry {
     std::uint32_t seq = 0;
-    std::uint32_t zielTakt = 0; // gesehener Server-Takt (Lag-Compensation)
-    Eingabe eingabe;
-    std::uint8_t zielTaktFrac = 0; // v10: Sub-Tick-Anteil (0..255) zwischen zielTakt und zielTakt+1
+    std::uint32_t targetTick = 0; // observed server tick (lag compensation)
+    Input input;
+    std::uint8_t targetTickFrac = 0; // v10: sub-tick fraction (0..255) between targetTick and targetTick+1
 };
 
-struct PaketClientEingabe {
+struct PacketClientInput {
     std::uint32_t seq = 0;
-    std::uint32_t zielTakt = 0; // letzter gesehener Server-Takt (Lag-Compensation)
-    std::uint8_t zielTaktFrac = 0; // v10: Sub-Tick-Anteil (0..255) zwischen zielTakt und zielTakt+1
-    Eingabe eingabe;
-    // Bis zu 3 ältere Eingaben zur Redundanz gegen UDP-Paketverlust (0 % verlorene Schüsse).
-    std::vector<ClientEingabeEintrag> verlauf;
-    // Optionales Zuschauer-Ziel (Mitspieler-Platz 0..9; -1 = nicht im Zuschauermodus).
-    std::int8_t zuschauerPlatz = -1;
+    std::uint32_t targetTick = 0; // last observed server tick (lag compensation)
+    std::uint8_t targetTickFrac = 0; // v10: sub-tick fraction (0..255) between targetTick and targetTick+1
+    Input input;
+    // Up to 3 older inputs for redundancy against UDP packet loss (0% lost shots).
+    std::vector<ClientInputEntry> history;
+    // Optional spectator target (teammate slot 0..9; -1 = not spectating).
+    std::int8_t spectatorSlot = -1;
 };
 
-struct PaketWillkommen {
-    bool angenommen = false;
-    std::int8_t eigenerPlatz = -1;
-    bool allesFrei = false;
-    bool istSolo = false;
-    bool mitKonto = false;
-    bool raumPrivat = false;
-    std::string raumCode;
-    std::string grund;
+struct PacketWelcome {
+    bool accepted = false;
+    std::int8_t ownSlot = -1;
+    bool openMode = false;
+    bool isSolo = false;
+    bool withAccount = false;
+    bool roomPrivate = false;
+    std::string roomCode;
+    std::string reason;
 };
 
-struct LobbySpielerInfo {
-    bool belegt = false;
+struct LobbyPlayerInfo {
+    bool occupied = false;
     std::string name;
-    std::uint8_t primaerWaffe = 0;
-    bool bereit = false;
+    std::uint8_t primaryWeapon = 0;
+    bool ready = false;
     std::uint16_t pingMs = 0;
-    std::string loadoutText; // das ganze Loadout (für die Figuren in der 3D-Lobby, M5d)
-    AussehenNetz aussehen;   // v15: Skin, Accessoires, Profilbild, Banner und Level (vom Server geprüft)
+    std::string loadoutText; // full loadout (for figures in the 3D lobby, M5d)
+    NetAppearance appearance; // v15: skin, accessories, avatar, banner, and level (validated by server)
 };
 
-// Antwort auf die Status-Abfrage: so sieht es auf dem Server gerade aus.
-struct PaketStatusAntwort {
-    std::uint32_t version = NETZ_PROTOKOLL_VERSION;
-    std::uint8_t spieler = 0;
-    std::uint8_t maxSpieler = MAX_KOOP_SPIELER;
-    bool imSpiel = false;
-    bool allesFrei = false;
-    std::uint16_t welle = 0;
-    bool kontoPflicht = false;
-    std::uint8_t aktiveRaeume = 0;
+// Response to status request: current server state.
+struct PacketStatusResponse {
+    std::uint32_t version = NET_PROTOCOL_VERSION;
+    std::uint8_t players = 0;
+    std::uint8_t maxPlayers = MAX_COOP_PLAYERS;
+    bool inGame = false;
+    bool openMode = false;
+    std::uint16_t wave = 0;
+    bool accountRequired = false;
+    std::uint8_t activeRooms = 0;
 };
 
-struct PaketLobbyZustand {
-    bool imSpiel = false;
-    bool allesFrei = false;
-    bool raumPrivat = false;
-    bool hardcore = false; // v9: Hardcore-Modus der Lobby
-    std::string raumCode;
-    std::array<LobbySpielerInfo, MAX_KOOP_SPIELER> spieler{};
+struct PacketLobbyState {
+    bool inGame = false;
+    bool openMode = false;
+    bool roomPrivate = false;
+    bool hardcore = false; // v9: lobby Hardcore mode
+    std::string roomCode;
+    std::array<LobbyPlayerInfo, MAX_COOP_PLAYERS> players{};
 };
 
-struct PaketRundeStart {
-    std::uint64_t saat = 1;
-    bool allesFrei = false;
-    std::int8_t eigenerPlatz = 0;
-    bool istSolo = false;
-    bool hardcore = false; // v9: Hardcore-Modus der gestarteten Runde
+struct PacketRoundStart {
+    std::uint64_t seed = 1;
+    bool openMode = false;
+    std::int8_t ownSlot = 0;
+    bool isSolo = false;
+    bool hardcore = false; // v9: Hardcore mode of the started round
 };
 
-// M6: Autoritärer Spielstand & Meldungen vom Server (nur lesend auf dem Client).
-struct PaketFortschrittSync {
-    std::string fortschrittText;
-    std::vector<std::string> meldungen;
-    bool rundeBeendet = false;
+// M6: Authoritative save state & notifications from server (read-only on client).
+struct PacketProgressSync {
+    std::string progressText;
+    std::vector<std::string> messages;
+    bool roundEnded = false;
 };
 
-struct PaketSnapshot {
-    std::uint32_t serverTakt = 0;
-    std::uint32_t bestaetigteSeq = 0;
-    WellenZustand wellen;
-    SpielerZustand spieler;
-    // Im Paket reisen nur die Waffenplätze. `waffe` (in der Hand) und `ruhendeWaffe` (weggesteckt) füllt
-    // entpackeSnapshot daraus: Platz `aktiveWaffe` und der Platz danach. Was der Absender hier einträgt, zählt nicht.
-    WaffenZustand waffe;
-    WaffenZustand ruhendeWaffe;
-    std::array<WaffenZustand, ZUSTAND_WAFFEN_PLAETZE> waffenPlaetze{};
-    int waffenAnzahl = 2;
-    int aktiveWaffe = 0;
-    int kills = 0, kopfschuesse = 0, xpGesamt = 0, serie = 0, besteSerie = 0;
-    std::array<int, MEDAILLEN_ANZAHL> medaillen{};
-    // M5d, Schritt 16 (Protokoll v4): Zähler für Auswertung und Statistik
-    float laengsterTreffer = 0.0f, schaden = 0.0f;
-    int wiederbelebungen = 0; // so oft hat dieser Spieler einen Mitspieler aufgehoben
-    // --- koop-wellen-dev (Protokoll v8): Teamplay & Rundenende-Auszeichnungen ---
-    int vorlagen = 0, retterKills = 0, explosionsKills = 0, spezialistenKills = 0, erlittenerSchaden = 0;
-    std::array<WaffenZaehler, WAFFEN_ZAEHLER> waffenZaehler{};
-    float blendung = 0.0f, pfeifen = 0.0f;
-    std::vector<MitspielerZustand> mitspieler;
-    // Lebende Gegner mit ihrem festen Platz in SpielZustand::soldaten.
-    struct GegnerEintrag {
+struct PacketSnapshot {
+    std::uint32_t serverTick = 0;
+    std::uint32_t ackedSeq = 0;
+    WaveState waves;
+    PlayerState player;
+    // Only weaponSlots travel in the packet. `weapon` (in hand) and `stowedWeapon` (stowed) are populated
+    // by unpackSnapshot: slot `activeWeapon` and the slot after it. What the sender puts here is ignored.
+    WeaponState weapon;
+    WeaponState stowedWeapon;
+    std::array<WeaponState, STATE_WEAPON_SLOTS> weaponSlots{};
+    int weaponCount = 2;
+    int activeWeapon = 0;
+    int kills = 0, headshots = 0, xpTotal = 0, streak = 0, bestStreak = 0;
+    std::array<int, MEDAL_COUNT> medals{};
+    // M5d, step 16 (Protocol v4): counters for summary and stats
+    float longestHit = 0.0f, damage = 0.0f;
+    int revives = 0; // how many times this player revived a teammate
+    // --- co-op waves (Protocol v8): teamplay & end-of-round awards ---
+    int assists = 0, saviorKills = 0, explosionKills = 0, specialistKills = 0, damageTaken = 0;
+    std::array<WeaponCounter, WEAPON_COUNT> weaponCounters{};
+    float flashbang = 0.0f, earRinging = 0.0f;
+    std::vector<TeammateState> teammates;
+    // Living enemies with their fixed slot in GameState::soldiers.
+    struct EnemyEntry {
         std::uint16_t index = 0;
-        SoldatZustand zustand;
+        SoldierState state;
     };
-    std::vector<GegnerEintrag> gegner;
-    std::vector<Granate> granaten;
-    std::vector<Rauchwolke> rauch;
-    std::uint32_t faesserStehenMaske = 0; // Bit i = Fass i steht
-    std::vector<Beute> beute;
-    std::vector<FliegenderHelm> helme;
+    std::vector<EnemyEntry> enemies;
+    std::vector<Grenade> grenades;
+    std::vector<SmokeCloud> smoke;
+    std::uint32_t barrelsStandingMask = 0; // bit i = barrel i is standing
+    std::vector<LootDrop> loot;
+    std::vector<FlyingHelmet> helmets;
     // --- Mega-Update (v9) ---
-    std::vector<Feuerfeld> feuerfelder;
-    std::vector<WeltObjekt> weltObjekte;
-    std::vector<WeltPing> pings;
-    std::vector<MoerserZiel> moerserZiele;
-    std::vector<SentryZustand> sentries; // Phase 1 Boss: aktive Sentry Guns (nur wenn !empty)
-    VexZustand vex;                      // Phase 2 BIG BOSS: Kommandant VEX (nur wenn vex.aktiv)
-    ZuschauerZustand zuschauer;          // nur gesetzt, wenn Empfänger ausgeblutet zuschaut
-    bool hatFeldKs = false;              // v14: Es gibt gerade einen FeldKsWelt-Block (kommt im Paket FeldKsWelt)
+    std::vector<FireField> firePatches;
+    std::vector<WorldObject> worldObjects;
+    std::vector<WorldPing> pings;
+    std::vector<MortarTarget> mortarTargets;
+    std::vector<SentryState> sentries; // Phase 1 Boss: active Sentry Guns (only when !empty)
+    VexState vex;                      // Phase 2 BIG BOSS: Commander VEX (only when vex.active)
+    SpectatorState spectator;          // only set when receiver is bled out and spectating
+    bool hasFieldKs = false;           // v14: a FieldKsWorld block is active (arrives in FieldKsWorld packet)
 };
 
-// v14 (Grundgerüst 29.11.2026): welt-weiter Zustand der neuen Feld-Ausrüstungen & Killserien. Eigenes Paket, damit der
-// Snapshot unter der 1.350-B-MTU bleibt; je Gruppe ein bedingter Block (Packen in core/game_field_new.cpp, spiel_ks_*.cpp).
-struct PaketFeldKsWelt {
-    std::uint32_t serverTakt = 0;
-    FeldKsWelt welt;
+// v14 (Skeleton 29.11.2026): world-wide state of new field equipment & killstreaks. Dedicated packet so
+// Snapshot stays under the 1,350 B MTU; one conditional block per group (packed in core/game_field_new.cpp, game_ks_*.cpp).
+struct PacketFieldKsWorld {
+    std::uint32_t serverTick = 0;
+    FieldKsWorld world;
 };
 
-struct PaketEreignis {
-    std::uint32_t serverTakt = 0;
-    std::vector<Ereignis> ereignisse;
-    std::vector<Leuchtspur> spuren;
-    std::vector<KillMeldung> killFeed;
-    std::vector<XpMeldung> xp;
-    std::vector<Auszeichnung> auszeichnungen;
-    std::vector<SchadenRichtung> schaden;
-    std::vector<SchadenRichtung> entdeckt;
-    std::vector<FortschrittsEreignis> fortschritt;
-    bool trefferMarke = false, trefferKill = false, trefferKopf = false, trefferPanzer = false;
-    float schadenBlitz = 0.0f;
+struct PacketEvents {
+    std::uint32_t serverTick = 0;
+    std::vector<Event> events;
+    std::vector<Tracer> tracers;
+    std::vector<KillFeedEntry> killFeed;
+    std::vector<XpPopup> xp;
+    std::vector<AwardPopup> awards;
+    std::vector<DamageIndicator> damage;
+    std::vector<DamageIndicator> detected;
+    std::vector<ProgressEvent> progress;
+    bool hitMarker = false, hitKill = false, hitHead = false, hitArmor = false;
+    float damageFlash = 0.0f;
 };
 
-// Serialisierung (mit Längen- und Grenzen-Prüfung).
-std::vector<std::uint8_t> packeHallo(const PaketHallo& p);
-bool entpackeHallo(const std::uint8_t* daten, std::size_t groesse, PaketHallo& p);
+// Serialization (with length and bounds checking).
+std::vector<std::uint8_t> packHello(const PacketHello& p);
+bool unpackHello(const std::uint8_t* data, std::size_t size, PacketHello& p);
 
-std::vector<std::uint8_t> packeLoadoutUpdate(const std::string& loadoutText);
-bool entpackeLoadoutUpdate(const std::uint8_t* daten, std::size_t groesse, std::string& loadoutText);
+std::vector<std::uint8_t> packLoadoutUpdate(const std::string& loadoutText);
+bool unpackLoadoutUpdate(const std::uint8_t* data, std::size_t size, std::string& loadoutText);
 
-std::vector<std::uint8_t> packeAussehenUpdate(const AussehenNetz& aussehen);
-bool entpackeAussehenUpdate(const std::uint8_t* daten, std::size_t groesse, AussehenNetz& aussehen);
+std::vector<std::uint8_t> packAppearanceUpdate(const NetAppearance& appearance);
+bool unpackAppearanceUpdate(const std::uint8_t* data, std::size_t size, NetAppearance& appearance);
 
-std::vector<std::uint8_t> packeLobbyAktion(const PaketLobbyAktion& p);
-bool entpackeLobbyAktion(const std::uint8_t* daten, std::size_t groesse, PaketLobbyAktion& p);
+std::vector<std::uint8_t> packLobbyAction(const PacketLobbyAction& p);
+bool unpackLobbyAction(const std::uint8_t* data, std::size_t size, PacketLobbyAction& p);
 
-std::vector<std::uint8_t> packeClientEingabe(const PaketClientEingabe& p);
-bool entpackeClientEingabe(const std::uint8_t* daten, std::size_t groesse, PaketClientEingabe& p);
+std::vector<std::uint8_t> packClientInput(const PacketClientInput& p);
+bool unpackClientInput(const std::uint8_t* data, std::size_t size, PacketClientInput& p);
 
-std::vector<std::uint8_t> packeWillkommen(const PaketWillkommen& p);
-bool entpackeWillkommen(const std::uint8_t* daten, std::size_t groesse, PaketWillkommen& p);
+std::vector<std::uint8_t> packWelcome(const PacketWelcome& p);
+bool unpackWelcome(const std::uint8_t* data, std::size_t size, PacketWelcome& p);
 
-std::vector<std::uint8_t> packeLobbyZustand(const PaketLobbyZustand& p);
-bool entpackeLobbyZustand(const std::uint8_t* daten, std::size_t groesse, PaketLobbyZustand& p);
+std::vector<std::uint8_t> packLobbyState(const PacketLobbyState& p);
+bool unpackLobbyState(const std::uint8_t* data, std::size_t size, PacketLobbyState& p);
 
-std::vector<std::uint8_t> packeStatusAnfrage();
-bool entpackeStatusAnfrage(const std::uint8_t* daten, std::size_t groesse);
-std::vector<std::uint8_t> packeStatusAntwort(const PaketStatusAntwort& p);
-bool entpackeStatusAntwort(const std::uint8_t* daten, std::size_t groesse, PaketStatusAntwort& p);
+std::vector<std::uint8_t> packStatusRequest();
+bool unpackStatusRequest(const std::uint8_t* data, std::size_t size);
+std::vector<std::uint8_t> packStatusResponse(const PacketStatusResponse& p);
+bool unpackStatusResponse(const std::uint8_t* data, std::size_t size, PacketStatusResponse& p);
 
-std::vector<std::uint8_t> packeRundeStart(const PaketRundeStart& p);
-bool entpackeRundeStart(const std::uint8_t* daten, std::size_t groesse, PaketRundeStart& p);
+std::vector<std::uint8_t> packRoundStart(const PacketRoundStart& p);
+bool unpackRoundStart(const std::uint8_t* data, std::size_t size, PacketRoundStart& p);
 
-std::vector<std::uint8_t> packeSnapshot(const PaketSnapshot& p);
-bool entpackeSnapshot(const std::uint8_t* daten, std::size_t groesse, PaketSnapshot& p);
+std::vector<std::uint8_t> packSnapshot(const PacketSnapshot& p);
+bool unpackSnapshot(const std::uint8_t* data, std::size_t size, PacketSnapshot& p);
 
-std::vector<std::uint8_t> packeFeldKsWelt(const PaketFeldKsWelt& p);
-bool entpackeFeldKsWelt(const std::uint8_t* daten, std::size_t groesse, PaketFeldKsWelt& p);
-std::vector<std::uint8_t> packeEreignis(const PaketEreignis& p);
-bool entpackeEreignis(const std::uint8_t* daten, std::size_t groesse, PaketEreignis& p);
+std::vector<std::uint8_t> packFieldKsWorld(const PacketFieldKsWorld& p);
+bool unpackFieldKsWorld(const std::uint8_t* data, std::size_t size, PacketFieldKsWorld& p);
+std::vector<std::uint8_t> packEvent(const PacketEvents& p);
+bool unpackEvent(const std::uint8_t* data, std::size_t size, PacketEvents& p);
 
-std::vector<std::uint8_t> packeFortschrittSync(const PaketFortschrittSync& p);
-bool entpackeFortschrittSync(const std::uint8_t* daten, std::size_t groesse, PaketFortschrittSync& p);
+std::vector<std::uint8_t> packProgressSync(const PacketProgressSync& p);
+bool unpackProgressSync(const std::uint8_t* data, std::size_t size, PacketProgressSync& p);
 
-// Initialisiert ENet einmalig (referenzgezählt, sicher für Tests und Programm).
-bool netzInitialisiere();
-void netzBeende();
+// Initializes ENet once (reference-counted, safe for tests and application).
+bool netInit();
+void netShutdown();
 
-// --- ENet-Client -------------------------------------------------------------
-class NetzClient {
+// --- ENet Client -------------------------------------------------------------
+class NetClient {
 public:
-    NetzClient();
-    ~NetzClient();
-    NetzClient(const NetzClient&) = delete;
-    NetzClient& operator=(const NetzClient&) = delete;
+    NetClient();
+    ~NetClient();
+    NetClient(const NetClient&) = delete;
+    NetClient& operator=(const NetClient&) = delete;
 
-    bool verbinde(const std::string& adresse, std::uint16_t port, std::string* fehler = nullptr);
-    void trenne();
+    bool connect(const std::string& address, std::uint16_t port, std::string* error = nullptr);
+    void disconnect();
 
-    enum class Status { Getrennt, Verbindet, Verbunden };
+    enum class Status { Disconnected, Connecting, Connected };
     Status status() const { return status_; }
     int pingMs() const;
 
-    struct Nachricht {
-        enum class Art { Verbunden, Getrennt, Paket } art = Art::Paket;
-        PaketArt paketArt = PaketArt::Hallo;
-        std::vector<std::uint8_t> daten;
+    struct Message {
+        enum class Kind { Connected, Disconnected, Packet } kind = Kind::Packet;
+        PacketKind packetKind = PacketKind::Hello;
+        std::vector<std::uint8_t> data;
     };
-    // Liest alle anstehenden ENet-Ereignisse aus (nicht blockierend).
-    void aktualisiere(std::vector<Nachricht>& ausgabe);
-    // Wartet bis zu warteMs Millisekunden auf das erste Ereignis (für den Updater, der in einem eigenen Thread läuft).
-    void aktualisiereMitWartezeit(std::vector<Nachricht>& ausgabe, int warteMs);
-    bool sende(const std::vector<std::uint8_t>& daten, bool zuverlaessig);
+    // Drains all pending ENet events (non-blocking).
+    void poll(std::vector<Message>& out);
+    // Waits up to waitMs milliseconds for the first event (for the updater running in its own thread).
+    void pollWait(std::vector<Message>& out, int waitMs);
+    bool send(const std::vector<std::uint8_t>& data, bool reliable);
 
 private:
-    struct Innen;
-    std::unique_ptr<Innen> innen_;
-    Status status_ = Status::Getrennt;
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+    Status status_ = Status::Disconnected;
 };
 
-// --- ENet-Server -------------------------------------------------------------
-class NetzServer {
+// --- ENet Server -------------------------------------------------------------
+class NetServer {
 public:
-    NetzServer();
-    ~NetzServer();
-    NetzServer(const NetzServer&) = delete;
-    NetzServer& operator=(const NetzServer&) = delete;
+    NetServer();
+    ~NetServer();
+    NetServer(const NetServer&) = delete;
+    NetServer& operator=(const NetServer&) = delete;
 
-    bool starte(std::uint16_t port, std::string* fehler = nullptr);
-    void stoppe();
-    bool laeuft() const;
+    bool start(std::uint16_t port, std::string* error = nullptr);
+    void stop();
+    bool running() const;
     std::uint16_t port() const { return port_; }
 
-    struct Nachricht {
-        enum class Art { Verbunden, Getrennt, Paket } art = Art::Paket;
-        int clientId = -1; // stabile Verbindungs-ID
-        PaketArt paketArt = PaketArt::Hallo;
-        std::vector<std::uint8_t> daten;
+    struct Message {
+        enum class Kind { Connected, Disconnected, Packet } kind = Kind::Packet;
+        int clientId = -1; // stable connection ID
+        PacketKind packetKind = PacketKind::Hello;
+        std::vector<std::uint8_t> data;
     };
-    void aktualisiere(std::vector<Nachricht>& ausgabe);
-    // Wartet bis zu warteMs Millisekunden im Kernel-poll auf Pakete (für niedrigen Ping ohne CPU-Last).
-    void aktualisiereMitWartezeit(std::vector<Nachricht>& ausgabe, int warteMs);
-    bool sendeAn(int clientId, const std::vector<std::uint8_t>& daten, bool zuverlaessig);
-    void flushe();
-    void trenneClient(int clientId);
+    void poll(std::vector<Message>& out);
+    // Waits up to waitMs milliseconds in kernel poll for packets (for low ping without CPU load).
+    void pollWait(std::vector<Message>& out, int waitMs);
+    bool sendTo(int clientId, const std::vector<std::uint8_t>& data, bool reliable);
+    void flush();
+    void disconnectClient(int clientId);
     int pingMs(int clientId) const;
 
 private:
-    struct Innen;
-    std::unique_ptr<Innen> innen_;
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
     std::uint16_t port_ = 0;
 };
 
-inline constexpr int MAX_KOOP_RAEUME = 12;
+inline constexpr int MAX_COOP_ROOMS = 12;
 
-// Ein offener Online-Raum, wie ihn die Raumliste zeigt (Server: KoopServer::offeneRaeume, Spiel: Koop-Reiter).
-struct OffenerRaumInfo {
+// An open online room as shown in the room list (Server: CoopServer::openRooms, Game: Co-op tab).
+struct OpenRoomInfo {
     std::string code;
     std::string hostName;
-    int spieler = 0;
-    int maxSpieler = MAX_KOOP_SPIELER;
-    bool imSpiel = false;
-    int welle = 0;
+    int players = 0;
+    int maxPlayers = MAX_COOP_PLAYERS;
+    bool inGame = false;
+    int wave = 0;
     bool hardcore = false;
 };
 
-// --- Status-Abfrage ohne Beitritt (M5d, Schritt 14.5) --------------------------
-// Was der Koop-Reiter im Hauptmenü über einen Server zeigt.
+// --- Status query without joining (M5d, step 14.5) ---------------------------
+// What the co-op tab in the main menu shows about a server.
 struct ServerStatus {
-    enum class Lage : std::uint8_t {
-        Unbekannt,       // noch nie gefragt
-        Fragt,           // die Abfrage läuft
-        Erreichbar,      // der Server hat geantwortet
-        NichtErreichbar, // keine Antwort in 3 s, oder die Adresse gibt es nicht
+    enum class State : std::uint8_t {
+        Unknown,     // never queried
+        Querying,    // query in progress
+        Reachable,   // server responded
+        Unreachable, // no response in 3s, or address does not exist
     };
-    Lage lage = Lage::Unbekannt;
-    bool fertig = false;  // die Abfrage ist zu Ende (das Ergebnis ändert sich nicht mehr)
-    bool angaben = false; // der Server hat Spielerzahl und Stand genannt (ältere Server tun das nicht)
-    int pingMs = 0;       // Dauer des Verbindungsaufbaus: einmal hin und zurück
+    State state = State::Unknown;
+    bool done = false;    // query has finished (result will no longer change)
+    bool hasInfo = false; // server provided player count and state (older servers do not)
+    int pingMs = 0;       // connection handshake duration: one round-trip
     std::uint32_t version = 0;
-    int spieler = 0, maxSpieler = 0;
-    bool imSpiel = false, allesFrei = false;
-    int welle = 0;
-    std::string fehler;   // bei „nicht erreichbar“: der Grund in einem Satz
+    int players = 0, maxPlayers = 0;
+    bool inGame = false, openMode = false;
+    int wave = 0;
+    std::string error;    // when unreachable: one-sentence reason
 };
 
-// Fragt einen Server im Hintergrund (eigener Thread) und blockiert den Aufrufer nie, auch nicht, wenn die
-// Adresse erst nachgeschlagen werden muss oder der Server schweigt.
-class ServerAbfrage {
+// Queries a server in the background (own thread) and never blocks the caller, even if
+// the address must be resolved first or the server is silent.
+class ServerQuery {
 public:
-    ServerAbfrage();
-    ~ServerAbfrage();
-    ServerAbfrage(const ServerAbfrage&) = delete;
-    ServerAbfrage& operator=(const ServerAbfrage&) = delete;
+    ServerQuery();
+    ~ServerQuery();
+    ServerQuery(const ServerQuery&) = delete;
+    ServerQuery& operator=(const ServerQuery&) = delete;
 
-    // Startet eine neue Abfrage; eine noch laufende wird fallen gelassen.
-    void starte(const std::string& adresse, std::uint16_t port);
-    // Der Stand der laufenden bzw. letzten Abfrage.
+    // Starts a new query; any still running is dropped.
+    void start(const std::string& address, std::uint16_t port);
+    // State of the running or last query.
     ServerStatus status() const;
-    const std::string& adresse() const { return adresse_; }
+    const std::string& address() const { return address_; }
     std::uint16_t port() const { return port_; }
 
-    struct Gemeinsam;
+    struct Shared;
 
 private:
-    std::shared_ptr<Gemeinsam> gemeinsam_;
-    std::string adresse_;
+    std::shared_ptr<Shared> shared_;
+    std::string address_;
     std::uint16_t port_ = 0;
 };
 

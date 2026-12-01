@@ -19,53 +19,53 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// --- kleine Hilfen ---------------------------------------------------------------------------------
-std::string klein(std::string text) {
+// --- small helpers ---------------------------------------------------------------------------------
+std::string toLowerAscii(std::string text) {
     for (char& c : text) {
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
     }
     return text;
 }
 
-fs::path unter(const std::string& wurzel, const std::string& pfad) {
-    return fs::path(wurzel.empty() ? "." : wurzel) / fs::path(pfad);
+fs::path subPath(const std::string& root, const std::string& path) {
+    return fs::path(root.empty() ? "." : root) / fs::path(path);
 }
 
-std::string paketPfad(const std::string& wurzel, const char* name) {
-    return unter(wurzel, std::string("paket/") + name).string();
+std::string packagePath(const std::string& root, const char* name) {
+    return subPath(root, std::string("paket/") + name).string();
 }
 
-// Schreiber und Leser für die Update-Pakete: die gemeinsamen aus core/net_bytes.h (Little-Endian wie der Rest
-// des Netzwerks), hier mit der PaketArt als erstem Byte.
-struct Schreiber : netzbytes::Schreiber {
-    explicit Schreiber(PaketArt art) : netzbytes::Schreiber(static_cast<std::uint8_t>(art)) {}
+// Writer and reader for update packets: shared helpers from core/net_bytes.h (little-endian like
+// the rest of the network), with PacketKind as the first byte.
+struct PacketWriter : net_bytes::Writer {
+    explicit PacketWriter(PacketKind kind) : net_bytes::Writer(static_cast<std::uint8_t>(kind)) {}
 };
 
-struct Leser : netzbytes::Leser {
-    Leser(const std::uint8_t* daten, std::size_t groesse, PaketArt erwartet)
-        : netzbytes::Leser(daten, groesse, static_cast<std::uint8_t>(erwartet)) {}
+struct PacketReader : net_bytes::Reader {
+    PacketReader(const std::uint8_t* data, std::size_t size, PacketKind expected)
+        : net_bytes::Reader(data, size, static_cast<std::uint8_t>(expected)) {}
 };
 
-bool istSpielerDatei(const std::string& pfadKlein) {
-    const std::string erster = pfadKlein.substr(0, pfadKlein.find('/'));
-    if (erster == "output" || erster == "ergebnisse" || erster == "paket") return true;
-    if (erster == "settings.toml" || erster == "builds.toml" || erster == "session.toml") return true;
-    if (erster == "save.toml" || erster.rfind("save.", 0) == 0) return true;
-    // Alte deutsche Namen (bis v1.1.0): bleiben bei bestehenden Installationen unangetastet liegen.
-    if (erster == "einstellungen.toml" || erster == "bauten.toml" || erster == "sitzung.toml") return true;
-    if (erster.rfind("spielstand", 0) == 0) return true;
+bool isPlayerFile(const std::string& lowerPath) {
+    const std::string first = lowerPath.substr(0, lowerPath.find('/'));
+    if (first == "output" || first == "ergebnisse" || first == "paket") return true;
+    if (first == "settings.toml" || first == "builds.toml" || first == "session.toml") return true;
+    if (first == "save.toml" || first.rfind("save.", 0) == 0) return true;
+    // Legacy German names (up to v1.1.0): remain untouched on existing installations.
+    if (first == "einstellungen.toml" || first == "bauten.toml" || first == "sitzung.toml") return true;
+    if (first.rfind("spielstand", 0) == 0) return true;
     return false;
 }
 
-bool paketDateienVollstaendig(const std::string& wurzel) {
-    std::vector<std::uint8_t> daten;
-    if (!leseDatei(paketPfad(wurzel, "manifest.txt"), daten, UPDATE_MANIFEST_MAX)) return false;
+bool arePackageFilesComplete(const std::string& root) {
+    std::vector<std::uint8_t> data;
+    if (!readFileBytes(packagePath(root, "manifest.txt"), data, UPDATE_MANIFEST_MAX)) return false;
     UpdateManifest m;
-    if (!leseManifest(std::string(daten.begin(), daten.end()), m)) return false;
-    for (const UpdateDatei& d : m.dateien) {
-        Sha256Wert summe{};
-        std::uint64_t groesse = 0;
-        if (!sha256Datei(unter(wurzel, d.pfad).string(), summe, &groesse) || groesse != d.groesse || summe != d.summe) {
+    if (!readManifest(std::string(data.begin(), data.end()), m)) return false;
+    for (const UpdateFile& f : m.files) {
+        Sha256Digest hash{};
+        std::uint64_t size = 0;
+        if (!sha256File(subPath(root, f.path).string(), hash, &size) || size != f.size || hash != f.hash) {
             return false;
         }
     }
@@ -74,203 +74,203 @@ bool paketDateienVollstaendig(const std::string& wurzel) {
 
 } // namespace
 
-// --- Dateien ---------------------------------------------------------------------------------------
-bool leseDatei(const std::string& pfad, std::vector<std::uint8_t>& daten, std::size_t hoechstens) {
-    daten.clear();
-    std::ifstream ein(pfad, std::ios::binary);
-    if (!ein) return false;
-    ein.seekg(0, std::ios::end);
-    const std::streamoff groesse = ein.tellg();
-    if (groesse < 0 || static_cast<std::uint64_t>(groesse) > hoechstens) return false;
-    ein.seekg(0, std::ios::beg);
-    daten.resize(static_cast<std::size_t>(groesse));
-    if (groesse > 0) ein.read(reinterpret_cast<char*>(daten.data()), groesse);
-    return static_cast<bool>(ein) || ein.eof();
+// --- Files -----------------------------------------------------------------------------------------
+bool readFileBytes(const std::string& path, std::vector<std::uint8_t>& data, std::size_t maxBytes) {
+    data.clear();
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    in.seekg(0, std::ios::end);
+    const std::streamoff size = in.tellg();
+    if (size < 0 || static_cast<std::uint64_t>(size) > maxBytes) return false;
+    in.seekg(0, std::ios::beg);
+    data.resize(static_cast<std::size_t>(size));
+    if (size > 0) in.read(reinterpret_cast<char*>(data.data()), size);
+    return static_cast<bool>(in) || in.eof();
 }
 
-bool schreibeDatei(const std::string& pfad, const void* daten, std::size_t laenge) {
+bool writeFileBytes(const std::string& path, const void* data, std::size_t length) {
     std::error_code ec;
-    const fs::path p(pfad);
+    const fs::path p(path);
     if (p.has_parent_path()) fs::create_directories(p.parent_path(), ec);
-    std::ofstream aus(pfad, std::ios::binary | std::ios::trunc);
-    if (!aus) return false;
-    if (laenge > 0) aus.write(static_cast<const char*>(daten), static_cast<std::streamsize>(laenge));
-    aus.flush();
-    return static_cast<bool>(aus);
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    if (length > 0) out.write(static_cast<const char*>(data), static_cast<std::streamsize>(length));
+    out.flush();
+    return static_cast<bool>(out);
 }
 
-// --- Liste (Manifest) ------------------------------------------------------------------------------
-bool updatePfadErlaubt(const std::string& pfad) {
-    if (pfad.empty() || pfad.size() > 200) return false;
-    if (pfad.front() == '/' || pfad.back() == '/' || pfad.front() == ' ' || pfad.back() == ' ') return false;
-    for (const char c : pfad) {
+// --- Manifest --------------------------------------------------------------------------------------
+bool isUpdatePathAllowed(const std::string& path) {
+    if (path.empty() || path.size() > 200) return false;
+    if (path.front() == '/' || path.back() == '/' || path.front() == ' ' || path.back() == ' ') return false;
+    for (const char c : path) {
         const unsigned char u = static_cast<unsigned char>(c);
         if (u < 0x20 || u > 0x7E) return false;
         if (c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') return false;
     }
-    // Kein Teil darf leer, „.“ oder „..“ sein oder mit Punkt bzw. Leerzeichen enden (Windows würde das umdeuten).
+    // No segment may be empty, ".", "..", or end with a dot or space (Windows would normalize that).
     std::size_t start = 0;
-    while (start <= pfad.size()) {
-        const std::size_t strich = pfad.find('/', start);
-        const std::string teil = pfad.substr(start, strich == std::string::npos ? std::string::npos : strich - start);
-        if (teil.empty() || teil == "." || teil == "..") return false;
-        if (teil.back() == '.' || teil.back() == ' ') return false;
-        if (strich == std::string::npos) break;
-        start = strich + 1;
+    while (start <= path.size()) {
+        const std::size_t slash = path.find('/', start);
+        const std::string part = path.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
+        if (part.empty() || part == "." || part == "..") return false;
+        if (part.back() == '.' || part.back() == ' ') return false;
+        if (slash == std::string::npos) break;
+        start = slash + 1;
     }
-    return !istSpielerDatei(klein(pfad));
+    return !isPlayerFile(toLowerAscii(path));
 }
 
-std::string schreibeManifest(const UpdateManifest& m) {
+std::string writeManifest(const UpdateManifest& m) {
     std::string text = "milly-update 1\n";
-    text += "stand " + std::to_string(m.stand) + "\n";
+    text += "stand " + std::to_string(m.revision) + "\n";
     text += "version " + m.version + "\n";
-    for (const UpdateDatei& d : m.dateien) {
-        text += "datei " + alsHex(d.summe.data(), d.summe.size()) + " " + std::to_string(d.groesse) + " " + d.pfad + "\n";
+    for (const UpdateFile& f : m.files) {
+        text += "datei " + toHex(f.hash.data(), f.hash.size()) + " " + std::to_string(f.size) + " " + f.path + "\n";
     }
-    text += "ende " + std::to_string(m.dateien.size()) + "\n";
+    text += "ende " + std::to_string(m.files.size()) + "\n";
     return text;
 }
 
-bool leseManifest(const std::string& text, UpdateManifest& m, std::string* fehler) {
+bool readManifest(const std::string& text, UpdateManifest& m, std::string* error) {
     m = UpdateManifest{};
-    auto scheitere = [&](const std::string& grund) {
-        if (fehler) *fehler = grund;
+    auto fail = [&](const std::string& reason) {
+        if (error) *error = reason;
         m = UpdateManifest{};
         return false;
     };
-    std::istringstream ein(text);
-    std::string zeile;
-    int nummer = 0;
-    bool kopf = false, ende = false, hatStand = false;
-    while (std::getline(ein, zeile)) {
-        ++nummer;
-        if (!zeile.empty() && zeile.back() == '\r') zeile.pop_back();
-        if (ende) return scheitere("Text nach dem Ende der Liste (Zeile " + std::to_string(nummer) + ").");
-        if (nummer == 1) {
-            if (zeile != "milly-update 1") return scheitere("Das ist keine Update-Liste (erste Zeile).");
-            kopf = true;
+    std::istringstream in(text);
+    std::string line;
+    int lineNum = 0;
+    bool header = false, end = false, hasRevision = false;
+    while (std::getline(in, line)) {
+        ++lineNum;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (end) return fail("Text after end of manifest (line " + std::to_string(lineNum) + ").");
+        if (lineNum == 1) {
+            if (line != "milly-update 1") return fail("Not an update manifest (first line).");
+            header = true;
             continue;
         }
-        const std::size_t leer = zeile.find(' ');
-        const std::string wort = zeile.substr(0, leer);
-        const std::string rest = leer == std::string::npos ? std::string() : zeile.substr(leer + 1);
-        if (wort == "stand") {
+        const std::size_t space = line.find(' ');
+        const std::string word = line.substr(0, space);
+        const std::string rest = space == std::string::npos ? std::string() : line.substr(space + 1);
+        if (word == "stand") {
             if (rest.empty() || rest.size() > 18 || rest.find_first_not_of("0123456789") != std::string::npos) {
-                return scheitere("Der Stand ist keine Zahl.");
+                return fail("Revision is not a valid number.");
             }
-            m.stand = std::stoull(rest);
-            hatStand = true;
-        } else if (wort == "version") {
-            if (rest.size() > 64) return scheitere("Der Versions-Text ist zu lang.");
+            m.revision = std::stoull(rest);
+            hasRevision = true;
+        } else if (word == "version") {
+            if (rest.size() > 64) return fail("Version string is too long.");
             m.version = rest;
-        } else if (wort == "datei") {
-            // datei <64 Hex-Ziffern> <Größe> <Pfad bis zum Zeilenende>
+        } else if (word == "datei") {
+            // datei <64 hex digits> <size> <path to end of line>
             const std::size_t a = rest.find(' ');
             const std::size_t b = a == std::string::npos ? a : rest.find(' ', a + 1);
-            if (a != 64 || b == std::string::npos) return scheitere("Zeile " + std::to_string(nummer) + " ist unvollständig.");
-            UpdateDatei d;
-            if (!ausHex(rest.substr(0, 64), d.summe.data(), d.summe.size())) {
-                return scheitere("Zeile " + std::to_string(nummer) + ": Die Prüfsumme ist nicht lesbar.");
+            if (a != 64 || b == std::string::npos) return fail("Line " + std::to_string(lineNum) + " is incomplete.");
+            UpdateFile f;
+            if (!fromHex(rest.substr(0, 64), f.hash.data(), f.hash.size())) {
+                return fail("Line " + std::to_string(lineNum) + ": checksum is unreadable.");
             }
-            const std::string zahl = rest.substr(a + 1, b - a - 1);
-            if (zahl.empty() || zahl.size() > 12 || zahl.find_first_not_of("0123456789") != std::string::npos) {
-                return scheitere("Zeile " + std::to_string(nummer) + ": Die Größe ist keine Zahl.");
+            const std::string num = rest.substr(a + 1, b - a - 1);
+            if (num.empty() || num.size() > 12 || num.find_first_not_of("0123456789") != std::string::npos) {
+                return fail("Line " + std::to_string(lineNum) + ": size is not a number.");
             }
-            d.groesse = std::stoull(zahl);
-            d.pfad = rest.substr(b + 1);
-            if (!updatePfadErlaubt(d.pfad)) return scheitere("Zeile " + std::to_string(nummer) + ": Dieser Pfad ist nicht erlaubt: " + d.pfad);
-            if (m.dateien.size() >= UPDATE_DATEIEN_MAX) return scheitere("Die Liste hat zu viele Dateien.");
-            m.dateien.push_back(std::move(d));
-        } else if (wort == "ende") {
-            if (rest != std::to_string(m.dateien.size())) return scheitere("Die Liste ist unvollständig (Anzahl am Ende passt nicht).");
-            ende = true;
+            f.size = std::stoull(num);
+            f.path = rest.substr(b + 1);
+            if (!isUpdatePathAllowed(f.path)) return fail("Line " + std::to_string(lineNum) + ": path is not allowed: " + f.path);
+            if (m.files.size() >= UPDATE_FILES_MAX) return fail("Manifest contains too many files.");
+            m.files.push_back(std::move(f));
+        } else if (word == "ende") {
+            if (rest != std::to_string(m.files.size())) return fail("Manifest is incomplete (file count mismatch at end).");
+            end = true;
         } else {
-            return scheitere("Zeile " + std::to_string(nummer) + " ist unbekannt.");
+            return fail("Line " + std::to_string(lineNum) + " is unknown.");
         }
     }
-    if (!kopf || !ende || !hatStand) return scheitere("Die Liste ist unvollständig.");
-    // Kein Pfad doppelt (ohne Rücksicht auf Groß- und Kleinschreibung, wie Windows es sieht).
-    std::vector<std::string> pfade;
-    for (const UpdateDatei& d : m.dateien) pfade.push_back(klein(d.pfad));
-    std::sort(pfade.begin(), pfade.end());
-    if (std::adjacent_find(pfade.begin(), pfade.end()) != pfade.end()) return scheitere("Ein Pfad steht doppelt in der Liste.");
+    if (!header || !end || !hasRevision) return fail("Manifest is incomplete.");
+    // No duplicate paths (case-insensitive, matching Windows filesystem semantics).
+    std::vector<std::string> paths;
+    for (const UpdateFile& f : m.files) paths.push_back(toLowerAscii(f.path));
+    std::sort(paths.begin(), paths.end());
+    if (std::adjacent_find(paths.begin(), paths.end()) != paths.end()) return fail("Duplicate path in manifest.");
     return true;
 }
 
-bool erzeugeManifest(const std::string& wurzel, std::uint64_t stand, const std::string& version, UpdateManifest& m,
-                     std::string* fehler) {
+bool buildManifest(const std::string& root, std::uint64_t revision, const std::string& version, UpdateManifest& m,
+                   std::string* error) {
     m = UpdateManifest{};
-    m.stand = stand;
+    m.revision = revision;
     m.version = version;
     std::error_code ec;
-    const fs::path basis(wurzel.empty() ? "." : wurzel);
-    if (!fs::is_directory(basis, ec)) {
-        if (fehler) *fehler = "Ordner nicht gefunden: " + wurzel;
+    const fs::path base(root.empty() ? "." : root);
+    if (!fs::is_directory(base, ec)) {
+        if (error) *error = "Directory not found: " + root;
         return false;
     }
-    std::vector<std::string> pfade;
-    for (fs::recursive_directory_iterator it(basis, ec), ende; !ec && it != ende; it.increment(ec)) {
+    std::vector<std::string> paths;
+    for (fs::recursive_directory_iterator it(base, ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file(ec)) continue;
-        std::string pfad = fs::relative(it->path(), basis, ec).generic_string();
+        std::string path = fs::relative(it->path(), base, ec).generic_string();
         if (ec) break;
-        const std::string k = klein(pfad);
-        if (istSpielerDatei(k)) continue;
-        // Die Laufzeit-DLLs im Hauptordner sind beim Spielen geladen und gehören nicht zum Update.
+        const std::string k = toLowerAscii(path);
+        if (isPlayerFile(k)) continue;
+        // Runtime DLLs in the root folder are loaded during play and are excluded from updates.
         if (k.find('/') == std::string::npos && k.size() > 4 && k.compare(k.size() - 4, 4, ".dll") == 0) continue;
-        if (!updatePfadErlaubt(pfad)) {
-            if (fehler) *fehler = "Dieser Dateiname geht nicht ins Update (nur einfache Zeichen ohne Umlaute erlaubt): " + pfad;
+        if (!isUpdatePathAllowed(path)) {
+            if (error) *error = "Filename not allowed in update (only simple ASCII characters allowed): " + path;
             return false;
         }
-        pfade.push_back(std::move(pfad));
+        paths.push_back(std::move(path));
     }
     if (ec) {
-        if (fehler) *fehler = "Der Ordner konnte nicht gelesen werden: " + ec.message();
+        if (error) *error = "Could not read directory: " + ec.message();
         return false;
     }
-    std::sort(pfade.begin(), pfade.end());
-    for (const std::string& pfad : pfade) {
-        UpdateDatei d;
-        d.pfad = pfad;
-        if (!sha256Datei(unter(wurzel, pfad).string(), d.summe, &d.groesse)) {
-            if (fehler) *fehler = "Datei nicht lesbar: " + pfad;
+    std::sort(paths.begin(), paths.end());
+    for (const std::string& path : paths) {
+        UpdateFile f;
+        f.path = path;
+        if (!sha256File(subPath(root, path).string(), f.hash, &f.size)) {
+            if (error) *error = "File unreadable: " + path;
             return false;
         }
-        m.dateien.push_back(std::move(d));
+        m.files.push_back(std::move(f));
     }
-    if (m.dateien.empty() || m.dateien.size() > UPDATE_DATEIEN_MAX) {
-        if (fehler) *fehler = m.dateien.empty() ? "Im Ordner liegen keine Dateien." : "Zu viele Dateien.";
+    if (m.files.empty() || m.files.size() > UPDATE_FILES_MAX) {
+        if (error) *error = m.files.empty() ? "No files in directory." : "Too many files.";
         return false;
     }
     return true;
 }
 
-PaketInfo lesePaketInfo(const std::string& wurzel) {
-    PaketInfo info;
-    std::vector<std::uint8_t> daten;
-    if (!leseDatei(paketPfad(wurzel, "manifest.txt"), daten, UPDATE_MANIFEST_MAX)) return info;
+PackageInfo readPackageInfo(const std::string& root) {
+    PackageInfo info;
+    std::vector<std::uint8_t> data;
+    if (!readFileBytes(packagePath(root, "manifest.txt"), data, UPDATE_MANIFEST_MAX)) return info;
     UpdateManifest m;
-    if (!leseManifest(std::string(daten.begin(), daten.end()), m)) return info;
-    info.istPaket = true;
-    info.stand = m.stand;
+    if (!readManifest(std::string(data.begin(), data.end()), m)) return info;
+    info.isPackage = true;
+    info.revision = m.revision;
     info.version = m.version;
-    // paket\quelle.toml: zwei Zeilen „server = "…"“ und „port = N“.
-    std::ifstream quelle(paketPfad(wurzel, "quelle.toml"));
-    std::string zeile;
-    while (std::getline(quelle, zeile)) {
-        const std::size_t gleich = zeile.find('=');
-        if (gleich == std::string::npos || zeile.find('#') < gleich) continue;
-        auto putze = [](std::string t) {
-            const char* weg = " \t\r\n\"";
-            const std::size_t a = t.find_first_not_of(weg);
-            const std::size_t b = t.find_last_not_of(weg);
+    // paket\quelle.toml: two lines: `server = "..."` and `port = N`.
+    std::ifstream source(packagePath(root, "quelle.toml"));
+    std::string line;
+    while (std::getline(source, line)) {
+        const std::size_t eq = line.find('=');
+        if (eq == std::string::npos || line.find('#') < eq) continue;
+        auto clean = [](std::string t) {
+            const char* trimChars = " \t\r\n\"";
+            const std::size_t a = t.find_first_not_of(trimChars);
+            const std::size_t b = t.find_last_not_of(trimChars);
             return a == std::string::npos ? std::string() : t.substr(a, b - a + 1);
         };
-        const std::string name = putze(zeile.substr(0, gleich));
-        const std::string wert = putze(zeile.substr(gleich + 1));
-        if (name == "server") info.server = wert;
+        const std::string name = clean(line.substr(0, eq));
+        const std::string val = clean(line.substr(eq + 1));
+        if (name == "server") info.server = val;
         else if (name == "port") {
-            const int port = std::atoi(wert.c_str());
+            const int port = std::atoi(val.c_str());
             if (port > 0 && port < 65536) info.port = static_cast<std::uint16_t>(port);
         }
     }
@@ -278,563 +278,561 @@ PaketInfo lesePaketInfo(const std::string& wurzel) {
 }
 
 // --- Server ----------------------------------------------------------------------------------------
-bool UpdateQuelle::lade(const std::string& ordner, std::string* fehler) {
-    bereit_ = false;
-    ordner_ = ordner;
+bool UpdateSource::load(const std::string& dir, std::string* error) {
+    ready_ = false;
+    dir_ = dir;
     manifest_ = UpdateManifest{};
-    auto scheitere = [&](const std::string& grund) {
-        if (fehler) *fehler = grund;
+    auto fail = [&](const std::string& reason) {
+        if (error) *error = reason;
         return false;
     };
-    if (!leseDatei(paketPfad(ordner, "manifest.txt"), manifestBytes_, UPDATE_MANIFEST_MAX) || manifestBytes_.empty()) {
-        return scheitere("paket/manifest.txt fehlt im Update-Ordner \"" + ordner + "\".");
+    if (!readFileBytes(packagePath(dir, "manifest.txt"), manifestBytes_, UPDATE_MANIFEST_MAX) || manifestBytes_.empty()) {
+        return fail("paket/manifest.txt missing in update directory \"" + dir + "\".");
     }
-    if (!leseDatei(paketPfad(ordner, "manifest.sig"), signaturBytes_, 4096) || signaturBytes_.size() != SIGNATUR_BYTES) {
-        return scheitere("paket/manifest.sig fehlt oder hat die falsche Größe.");
+    if (!readFileBytes(packagePath(dir, "manifest.sig"), signatureBytes_, 4096) || signatureBytes_.size() != SIGNATURE_BYTES) {
+        return fail("paket/manifest.sig missing or has wrong size.");
     }
-    std::string grund;
-    if (!leseManifest(std::string(manifestBytes_.begin(), manifestBytes_.end()), manifest_, &grund)) {
-        return scheitere("paket/manifest.txt ist nicht lesbar: " + grund);
+    std::string reason;
+    if (!readManifest(std::string(manifestBytes_.begin(), manifestBytes_.end()), manifest_, &reason)) {
+        return fail("paket/manifest.txt is unreadable: " + reason);
     }
-    for (const UpdateDatei& d : manifest_.dateien) {
-        Sha256Wert summe{};
-        std::uint64_t groesse = 0;
-        if (!sha256Datei(unter(ordner, d.pfad).string(), summe, &groesse)) return scheitere("Datei aus der Liste fehlt: " + d.pfad);
-        if (groesse != d.groesse || summe != d.summe) return scheitere("Datei passt nicht zur Liste (unvollständig hochgeladen?): " + d.pfad);
+    for (const UpdateFile& f : manifest_.files) {
+        Sha256Digest hash{};
+        std::uint64_t size = 0;
+        if (!sha256File(subPath(dir, f.path).string(), hash, &size)) return fail("File from manifest missing: " + f.path);
+        if (size != f.size || hash != f.hash) return fail("File does not match manifest (incomplete upload?): " + f.path);
     }
-    bereit_ = true;
+    ready_ = true;
     return true;
 }
 
-bool UpdateQuelle::liesStueck(std::uint32_t index, std::uint64_t versatz, std::uint32_t laenge, std::vector<std::uint8_t>& aus) const {
-    aus.clear();
-    if (!bereit_ || laenge == 0 || laenge > UPDATE_STUECK_MAX) return false;
-    const std::vector<std::uint8_t>* imSpeicher = nullptr;
-    if (index == UPDATE_INDEX_MANIFEST) imSpeicher = &manifestBytes_;
-    else if (index == UPDATE_INDEX_SIGNATUR) imSpeicher = &signaturBytes_;
-    if (imSpeicher) {
-        if (versatz > imSpeicher->size() || laenge > imSpeicher->size() - versatz) return false;
-        aus.assign(imSpeicher->begin() + static_cast<std::ptrdiff_t>(versatz),
-                   imSpeicher->begin() + static_cast<std::ptrdiff_t>(versatz + laenge));
+bool UpdateSource::readChunk(std::uint32_t index, std::uint64_t offset, std::uint32_t length, std::vector<std::uint8_t>& out) const {
+    out.clear();
+    if (!ready_ || length == 0 || length > UPDATE_CHUNK_MAX) return false;
+    const std::vector<std::uint8_t>* inMemory = nullptr;
+    if (index == UPDATE_INDEX_MANIFEST) inMemory = &manifestBytes_;
+    else if (index == UPDATE_INDEX_SIGNATURE) inMemory = &signatureBytes_;
+    if (inMemory) {
+        if (offset > inMemory->size() || length > inMemory->size() - offset) return false;
+        out.assign(inMemory->begin() + static_cast<std::ptrdiff_t>(offset),
+                   inMemory->begin() + static_cast<std::ptrdiff_t>(offset + length));
         return true;
     }
-    if (index >= manifest_.dateien.size()) return false;
-    const UpdateDatei& d = manifest_.dateien[index];
-    if (versatz > d.groesse || laenge > d.groesse - versatz) return false;
-    std::ifstream ein(unter(ordner_, d.pfad), std::ios::binary);
-    if (!ein) return false;
-    ein.seekg(static_cast<std::streamoff>(versatz), std::ios::beg);
-    aus.resize(laenge);
-    ein.read(reinterpret_cast<char*>(aus.data()), laenge);
-    if (ein.gcount() != static_cast<std::streamsize>(laenge)) {
-        aus.clear();
+    if (index >= manifest_.files.size()) return false;
+    const UpdateFile& f = manifest_.files[index];
+    if (offset > f.size || length > f.size - offset) return false;
+    std::ifstream in(subPath(dir_, f.path), std::ios::binary);
+    if (!in) return false;
+    in.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+    out.resize(length);
+    in.read(reinterpret_cast<char*>(out.data()), length);
+    if (in.gcount() != static_cast<std::streamsize>(length)) {
+        out.clear();
         return false;
     }
     return true;
 }
 
-bool beantworteUpdateAnfrage(NetzServer& netz, const NetzServer::Nachricht& msg, const UpdateQuelle* quelle) {
-    if (msg.art != NetzServer::Nachricht::Art::Paket) return false;
-    if (msg.paketArt == PaketArt::UpdateInfoAnfrage) {
-        if (!entpackeUpdateInfoAnfrage(msg.daten.data(), msg.daten.size())) return true;
-        PaketUpdateInfo info;
-        if (quelle && quelle->bereit()) {
-            info.vorhanden = true;
-            info.stand = quelle->manifest().stand;
-            info.version = quelle->manifest().version;
-            info.manifestGroesse = static_cast<std::uint32_t>(quelle->manifestBytes().size());
-            info.signaturGroesse = static_cast<std::uint32_t>(quelle->signaturBytes().size());
-            info.dateiAnzahl = static_cast<std::uint32_t>(quelle->manifest().dateien.size());
+bool handleUpdateRequest(NetServer& net, const NetServer::Message& msg, const UpdateSource* source) {
+    if (msg.kind != NetServer::Message::Kind::Packet) return false;
+    if (msg.packetKind == PacketKind::UpdateInfoRequest) {
+        if (!unpackUpdateInfoRequest(msg.data.data(), msg.data.size())) return true;
+        PacketUpdateInfo info;
+        if (source && source->ready()) {
+            info.available = true;
+            info.revision = source->manifest().revision;
+            info.version = source->manifest().version;
+            info.manifestSize = static_cast<std::uint32_t>(source->manifestBytes().size());
+            info.signatureSize = static_cast<std::uint32_t>(source->signatureBytes().size());
+            info.fileCount = static_cast<std::uint32_t>(source->manifest().files.size());
         }
-        netz.sendeAn(msg.clientId, packeUpdateInfo(info), true);
-        netz.flushe();
+        net.sendTo(msg.clientId, packUpdateInfo(info), true);
+        net.flush();
         return true;
     }
-    if (msg.paketArt == PaketArt::UpdateStueckAnfrage) {
-        PaketUpdateStueckAnfrage a;
-        if (!entpackeUpdateStueckAnfrage(msg.daten.data(), msg.daten.size(), a)) return true;
-        PaketUpdateStueck s;
-        s.stand = a.stand;
-        s.index = a.index;
-        s.versatz = a.versatz;
-        // Der Stand muss passen: Wurde zwischendurch ein neues Update aufgespielt, beginnt das Spiel von vorn.
-        s.ok = quelle && quelle->bereit() && quelle->manifest().stand == a.stand &&
-               quelle->liesStueck(a.index, a.versatz, a.laenge, s.daten);
-        netz.sendeAn(msg.clientId, packeUpdateStueck(s), true);
-        netz.flushe();
+    if (msg.packetKind == PacketKind::UpdateChunkRequest) {
+        PacketUpdateChunkRequest req;
+        if (!unpackUpdateChunkRequest(msg.data.data(), msg.data.size(), req)) return true;
+        PacketUpdateChunk chunk;
+        chunk.revision = req.revision;
+        chunk.index = req.index;
+        chunk.offset = req.offset;
+        // Revision must match: if a new update was deployed in between, the client restarts.
+        chunk.ok = source && source->ready() && source->manifest().revision == req.revision &&
+                   source->readChunk(req.index, req.offset, req.length, chunk.data);
+        net.sendTo(msg.clientId, packUpdateChunk(chunk), true);
+        net.flush();
         return true;
     }
     return false;
 }
 
-// --- Pakete ----------------------------------------------------------------------------------------
-std::vector<std::uint8_t> packeUpdateInfoAnfrage() {
-    Schreiber w(PaketArt::UpdateInfoAnfrage);
+// --- Packets ---------------------------------------------------------------------------------------
+std::vector<std::uint8_t> packUpdateInfoRequest() {
+    PacketWriter w(PacketKind::UpdateInfoRequest);
     w.u32(UPDATE_FORMAT);
     return w.buf;
 }
 
-bool entpackeUpdateInfoAnfrage(const std::uint8_t* daten, std::size_t groesse) {
-    Leser r(daten, groesse, PaketArt::UpdateInfoAnfrage);
+bool unpackUpdateInfoRequest(const std::uint8_t* data, std::size_t size) {
+    PacketReader r(data, size, PacketKind::UpdateInfoRequest);
     std::uint32_t format = 0;
     return r.u32(format) && format == UPDATE_FORMAT;
 }
 
-std::vector<std::uint8_t> packeUpdateInfo(const PaketUpdateInfo& p) {
-    Schreiber w(PaketArt::UpdateInfo);
+std::vector<std::uint8_t> packUpdateInfo(const PacketUpdateInfo& p) {
+    PacketWriter w(PacketKind::UpdateInfo);
     w.u32(UPDATE_FORMAT);
-    w.u8(p.vorhanden ? 1 : 0);
-    w.u64(p.stand);
+    w.u8(p.available ? 1 : 0);
+    w.u64(p.revision);
     w.text(p.version, 64);
-    w.u32(p.manifestGroesse);
-    w.u32(p.signaturGroesse);
-    w.u32(p.dateiAnzahl);
+    w.u32(p.manifestSize);
+    w.u32(p.signatureSize);
+    w.u32(p.fileCount);
     return w.buf;
 }
 
-bool entpackeUpdateInfo(const std::uint8_t* daten, std::size_t groesse, PaketUpdateInfo& p) {
-    Leser r(daten, groesse, PaketArt::UpdateInfo);
+bool unpackUpdateInfo(const std::uint8_t* data, std::size_t size, PacketUpdateInfo& p) {
+    PacketReader r(data, size, PacketKind::UpdateInfo);
     std::uint32_t format = 0;
-    std::uint8_t vorhanden = 0;
-    const bool gut = r.u32(format) && format == UPDATE_FORMAT && r.u8(vorhanden) && r.u64(p.stand) && r.text(p.version, 64) &&
-                     r.u32(p.manifestGroesse) && r.u32(p.signaturGroesse) && r.u32(p.dateiAnzahl);
-    p.vorhanden = vorhanden != 0;
-    return gut;
+    std::uint8_t available = 0;
+    const bool ok = r.u32(format) && format == UPDATE_FORMAT && r.u8(available) && r.u64(p.revision) && r.text(p.version, 64) &&
+                    r.u32(p.manifestSize) && r.u32(p.signatureSize) && r.u32(p.fileCount);
+    p.available = available != 0;
+    return ok;
 }
 
-std::vector<std::uint8_t> packeUpdateStueckAnfrage(const PaketUpdateStueckAnfrage& p) {
-    Schreiber w(PaketArt::UpdateStueckAnfrage);
-    w.u64(p.stand);
+std::vector<std::uint8_t> packUpdateChunkRequest(const PacketUpdateChunkRequest& p) {
+    PacketWriter w(PacketKind::UpdateChunkRequest);
+    w.u64(p.revision);
     w.u32(p.index);
-    w.u64(p.versatz);
-    w.u32(p.laenge);
+    w.u64(p.offset);
+    w.u32(p.length);
     return w.buf;
 }
 
-bool entpackeUpdateStueckAnfrage(const std::uint8_t* daten, std::size_t groesse, PaketUpdateStueckAnfrage& p) {
-    Leser r(daten, groesse, PaketArt::UpdateStueckAnfrage);
-    return r.u64(p.stand) && r.u32(p.index) && r.u64(p.versatz) && r.u32(p.laenge);
+bool unpackUpdateChunkRequest(const std::uint8_t* data, std::size_t size, PacketUpdateChunkRequest& p) {
+    PacketReader r(data, size, PacketKind::UpdateChunkRequest);
+    return r.u64(p.revision) && r.u32(p.index) && r.u64(p.offset) && r.u32(p.length);
 }
 
-std::vector<std::uint8_t> packeUpdateStueck(const PaketUpdateStueck& p) {
-    Schreiber w(PaketArt::UpdateStueck);
-    w.buf.reserve(p.daten.size() + 32);
-    w.u64(p.stand);
+std::vector<std::uint8_t> packUpdateChunk(const PacketUpdateChunk& p) {
+    PacketWriter w(PacketKind::UpdateChunk);
+    w.buf.reserve(p.data.size() + 32);
+    w.u64(p.revision);
     w.u32(p.index);
-    w.u64(p.versatz);
+    w.u64(p.offset);
     w.u8(p.ok ? 1 : 0);
-    w.u32(static_cast<std::uint32_t>(p.daten.size()));
-    w.buf.insert(w.buf.end(), p.daten.begin(), p.daten.end());
+    w.u32(static_cast<std::uint32_t>(p.data.size()));
+    w.buf.insert(w.buf.end(), p.data.begin(), p.data.end());
     return w.buf;
 }
 
-bool entpackeUpdateStueck(const std::uint8_t* daten, std::size_t groesse, PaketUpdateStueck& p) {
-    Leser r(daten, groesse, PaketArt::UpdateStueck);
+bool unpackUpdateChunk(const std::uint8_t* data, std::size_t size, PacketUpdateChunk& p) {
+    PacketReader r(data, size, PacketKind::UpdateChunk);
     std::uint8_t ok = 0;
     std::uint32_t n = 0;
-    if (!(r.u64(p.stand) && r.u32(p.index) && r.u64(p.versatz) && r.u8(ok) && r.u32(n))) return false;
-    if (n > UPDATE_STUECK_MAX || !r.hat(n) || r.pos + n != r.ende) return false;
+    if (!(r.u64(p.revision) && r.u32(p.index) && r.u64(p.offset) && r.u8(ok) && r.u32(n))) return false;
+    if (n > UPDATE_CHUNK_MAX || !r.has(n) || r.pos + n != r.end) return false;
     p.ok = ok != 0;
-    p.daten.assign(r.p + r.pos, r.p + r.pos + n);
+    p.data.assign(r.p + r.pos, r.p + r.pos + n);
     return true;
 }
 
-// --- Spiel (Client) --------------------------------------------------------------------------------
-UpdateBericht ladeUpdate(const UpdateAuftrag& auftrag, UpdateFortschritt& fortschritt) {
-    using Uhr = std::chrono::steady_clock;
+// --- Client ----------------------------------------------------------------------------------------
+UpdateReport downloadUpdate(const UpdateJob& job, UpdateProgress& progress) {
+    using Clock = std::chrono::steady_clock;
     using Ms = std::chrono::milliseconds;
-    using Ergebnis = UpdateBericht::Ergebnis;
-    UpdateBericht bericht;
-    auto ende = [&](Ergebnis e, const std::string& meldung) {
-        bericht.ergebnis = e;
-        bericht.meldung = meldung;
-        fortschritt.phase.store(UpdateFortschritt::Fertig);
-        return bericht;
+    using Result = UpdateReport::Result;
+    UpdateReport report;
+    auto finish = [&](Result res, const std::string& msg) {
+        report.result = res;
+        report.message = msg;
+        progress.phase.store(UpdateProgress::Done);
+        return report;
     };
-    fortschritt.phase.store(UpdateFortschritt::Verbinden);
-    const PaketInfo lokal = lesePaketInfo(auftrag.wurzel);
-    bericht.standAlt = lokal.stand;
-    if (!lokal.istPaket) return ende(Ergebnis::Fehler, "Dieser Ordner ist kein Milly-Paket (paket/manifest.txt fehlt oder ist nicht lesbar).");
-    if (auftrag.server.empty()) return ende(Ergebnis::KeinDienst, "Im Paket steht kein Update-Server (paket/quelle.toml).");
+    progress.phase.store(UpdateProgress::Connecting);
+    const PackageInfo local = readPackageInfo(job.root);
+    report.oldRevision = local.revision;
+    if (!local.isPackage) return finish(Result::Failed, "This folder is not a Milly package (paket/manifest.txt missing or unreadable).");
+    if (job.server.empty()) return finish(Result::NoService, "No update server configured in package (paket/quelle.toml).");
 
-    NetzClient netz;
-    std::string netzFehler;
-    if (!netz.verbinde(auftrag.server, auftrag.port, &netzFehler)) return ende(Ergebnis::KeinDienst, netzFehler);
-    std::vector<NetzClient::Nachricht> post;
+    NetClient net;
+    std::string netError;
+    if (!net.connect(job.server, job.port, &netError)) return finish(Result::NoService, netError);
+    std::vector<NetClient::Message> inbox;
 
-    // 1. Verbinden.
-    bool verbunden = false, getrennt = false;
-    Uhr::time_point bis = Uhr::now() + Ms(auftrag.verbindenMs);
-    while (!verbunden && !getrennt && Uhr::now() < bis) {
-        if (fortschritt.abbruch.load()) return ende(Ergebnis::Abgebrochen, "Abgebrochen.");
-        netz.aktualisiereMitWartezeit(post, 20);
-        for (const NetzClient::Nachricht& n : post) {
-            if (n.art == NetzClient::Nachricht::Art::Verbunden) verbunden = true;
-            if (n.art == NetzClient::Nachricht::Art::Getrennt) getrennt = true;
+    // 1. Connect.
+    bool connected = false, disconnected = false;
+    Clock::time_point deadline = Clock::now() + Ms(job.connectMs);
+    while (!connected && !disconnected && Clock::now() < deadline) {
+        if (progress.cancel.load()) return finish(Result::Cancelled, "Cancelled.");
+        net.pollWait(inbox, 20);
+        for (const NetClient::Message& m : inbox) {
+            if (m.kind == NetClient::Message::Kind::Connected) connected = true;
+            if (m.kind == NetClient::Message::Kind::Disconnected) disconnected = true;
         }
     }
-    if (!verbunden) return ende(Ergebnis::KeinDienst, "Der Update-Server ist nicht erreichbar.");
+    if (!connected) return finish(Result::NoService, "Update server is unreachable.");
 
-    // 2. Nach dem Stand fragen. Ein älterer Server kennt die Frage nicht und schweigt.
-    netz.sende(packeUpdateInfoAnfrage(), true);
-    PaketUpdateInfo info;
-    bool hatInfo = false;
-    bis = Uhr::now() + Ms(std::max(auftrag.verbindenMs, 1000));
-    while (!hatInfo && !getrennt && Uhr::now() < bis) {
-        if (fortschritt.abbruch.load()) return ende(Ergebnis::Abgebrochen, "Abgebrochen.");
-        netz.aktualisiereMitWartezeit(post, 20);
-        for (const NetzClient::Nachricht& n : post) {
-            if (n.art == NetzClient::Nachricht::Art::Getrennt) getrennt = true;
-            if (n.art == NetzClient::Nachricht::Art::Paket && n.paketArt == PaketArt::UpdateInfo) {
-                hatInfo = entpackeUpdateInfo(n.daten.data(), n.daten.size(), info);
+    // 2. Query revision. An older server does not know this packet and stays silent.
+    net.send(packUpdateInfoRequest(), true);
+    PacketUpdateInfo info;
+    bool hasInfo = false;
+    deadline = Clock::now() + Ms(std::max(job.connectMs, 1000));
+    while (!hasInfo && !disconnected && Clock::now() < deadline) {
+        if (progress.cancel.load()) return finish(Result::Cancelled, "Cancelled.");
+        net.pollWait(inbox, 20);
+        for (const NetClient::Message& m : inbox) {
+            if (m.kind == NetClient::Message::Kind::Disconnected) disconnected = true;
+            if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::UpdateInfo) {
+                hasInfo = unpackUpdateInfo(m.data.data(), m.data.size(), info);
             }
         }
     }
-    if (!hatInfo) return ende(Ergebnis::KeinDienst, "Der Server bietet keine Updates an (älterer Server).");
-    if (!info.vorhanden) return ende(Ergebnis::KeinDienst, "Auf dem Server ist kein Update hinterlegt.");
-    bericht.standNeu = info.stand;
-    bericht.versionNeu = info.version;
-    if (info.stand < lokal.stand) return ende(Ergebnis::Aktuell, "Das Spiel ist aktuell.");
-    const bool reparaturNoetig = (info.stand == lokal.stand) && !paketDateienVollstaendig(auftrag.wurzel);
-    if (info.stand == lokal.stand && !reparaturNoetig) return ende(Ergebnis::Aktuell, "Das Spiel ist aktuell.");
-    if (info.manifestGroesse == 0 || info.manifestGroesse > UPDATE_MANIFEST_MAX || info.signaturGroesse != SIGNATUR_BYTES) {
-        return ende(Ergebnis::Fehler, "Der Server hat unbrauchbare Angaben zum Update geschickt.");
+    if (!hasInfo) return finish(Result::NoService, "Server does not offer updates (older server).");
+    if (!info.available) return finish(Result::NoService, "No update available on server.");
+    report.newRevision = info.revision;
+    report.newVersion = info.version;
+    if (info.revision < local.revision) return finish(Result::UpToDate, "Game is up to date.");
+    const bool repairNeeded = (info.revision == local.revision) && !arePackageFilesComplete(job.root);
+    if (info.revision == local.revision && !repairNeeded) return finish(Result::UpToDate, "Game is up to date.");
+    if (info.manifestSize == 0 || info.manifestSize > UPDATE_MANIFEST_MAX || info.signatureSize != SIGNATURE_BYTES) {
+        return finish(Result::Failed, "Server sent invalid update metadata.");
     }
 
-    // Holt einen Bereich Stück für Stück; mehrere Anfragen sind gleichzeitig unterwegs. Die Antworten kommen
-    // auf dem zuverlässigen Kanal in derselben Reihenfolge wie die Fragen.
-    enum class Hol { Gut, Abbruch, Fehler };
-    std::string holFehler;
-    auto hole = [&](std::uint32_t index, std::uint64_t groesse, const std::function<bool(const std::uint8_t*, std::size_t)>& senke) {
-        std::deque<std::pair<std::uint64_t, std::uint32_t>> offen;
-        std::uint64_t naechster = 0, empfangen = 0;
-        Uhr::time_point letzter = Uhr::now();
-        while (empfangen < groesse) {
-            if (fortschritt.abbruch.load()) return Hol::Abbruch;
-            while (offen.size() < 4 && naechster < groesse) {
-                PaketUpdateStueckAnfrage a;
-                a.stand = info.stand;
-                a.index = index;
-                a.versatz = naechster;
-                a.laenge = static_cast<std::uint32_t>(std::min<std::uint64_t>(UPDATE_STUECK_MAX, groesse - naechster));
-                if (!netz.sende(packeUpdateStueckAnfrage(a), true)) {
-                    holFehler = "Die Verbindung zum Server ist abgebrochen.";
-                    return Hol::Fehler;
+    // Fetches a range chunk by chunk; multiple requests are in flight concurrently.
+    // Responses arrive on the reliable channel in the same order as requests.
+    enum class Fetch { Ok, Cancelled, Failed };
+    std::string fetchError;
+    auto fetch = [&](std::uint32_t index, std::uint64_t size, const std::function<bool(const std::uint8_t*, std::size_t)>& sink) {
+        std::deque<std::pair<std::uint64_t, std::uint32_t>> pending;
+        std::uint64_t nextOffset = 0, received = 0;
+        Clock::time_point lastProgress = Clock::now();
+        while (received < size) {
+            if (progress.cancel.load()) return Fetch::Cancelled;
+            while (pending.size() < 4 && nextOffset < size) {
+                PacketUpdateChunkRequest req;
+                req.revision = info.revision;
+                req.index = index;
+                req.offset = nextOffset;
+                req.length = static_cast<std::uint32_t>(std::min<std::uint64_t>(UPDATE_CHUNK_MAX, size - nextOffset));
+                if (!net.send(packUpdateChunkRequest(req), true)) {
+                    fetchError = "Connection to server lost.";
+                    return Fetch::Failed;
                 }
-                offen.emplace_back(a.versatz, a.laenge);
-                naechster += a.laenge;
+                pending.emplace_back(req.offset, req.length);
+                nextOffset += req.length;
             }
-            netz.aktualisiereMitWartezeit(post, 20);
-            for (const NetzClient::Nachricht& n : post) {
-                if (n.art == NetzClient::Nachricht::Art::Getrennt) {
-                    holFehler = "Die Verbindung zum Server ist abgebrochen.";
-                    return Hol::Fehler;
+            net.pollWait(inbox, 20);
+            for (const NetClient::Message& m : inbox) {
+                if (m.kind == NetClient::Message::Kind::Disconnected) {
+                    fetchError = "Connection to server lost.";
+                    return Fetch::Failed;
                 }
-                if (n.art != NetzClient::Nachricht::Art::Paket || n.paketArt != PaketArt::UpdateStueck) continue;
-                PaketUpdateStueck s;
-                if (!entpackeUpdateStueck(n.daten.data(), n.daten.size(), s) || !s.ok) {
-                    holFehler = "Der Server konnte ein Stück des Updates nicht liefern.";
-                    return Hol::Fehler;
+                if (m.kind != NetClient::Message::Kind::Packet || m.packetKind != PacketKind::UpdateChunk) continue;
+                PacketUpdateChunk chunk;
+                if (!unpackUpdateChunk(m.data.data(), m.data.size(), chunk) || !chunk.ok) {
+                    fetchError = "Server could not deliver an update chunk.";
+                    return Fetch::Failed;
                 }
-                if (offen.empty() || s.stand != info.stand || s.index != index || s.versatz != offen.front().first ||
-                    s.daten.size() != offen.front().second) {
-                    holFehler = "Der Server hat etwas Unerwartetes geschickt.";
-                    return Hol::Fehler;
+                if (pending.empty() || chunk.revision != info.revision || chunk.index != index || chunk.offset != pending.front().first ||
+                    chunk.data.size() != pending.front().second) {
+                    fetchError = "Server sent unexpected data.";
+                    return Fetch::Failed;
                 }
-                if (!senke(s.daten.data(), s.daten.size())) {
-                    holFehler = "Eine Datei konnte nicht geschrieben werden (ist der Spielordner schreibgeschützt oder die Platte voll?).";
-                    return Hol::Fehler;
+                if (!sink(chunk.data.data(), chunk.data.size())) {
+                    fetchError = "Could not write file (is the game folder read-only or disk full?).";
+                    return Fetch::Failed;
                 }
-                empfangen += s.daten.size();
-                offen.pop_front();
-                letzter = Uhr::now();
+                received += chunk.data.size();
+                pending.pop_front();
+                lastProgress = Clock::now();
             }
-            if (Uhr::now() - letzter > Ms(auftrag.stilleMs)) {
-                holFehler = "Der Server antwortet nicht mehr.";
-                return Hol::Fehler;
+            if (Clock::now() - lastProgress > Ms(job.idleMs)) {
+                fetchError = "Server is no longer responding.";
+                return Fetch::Failed;
             }
         }
-        return Hol::Gut;
+        return Fetch::Ok;
     };
-    auto endeNachHol = [&](Hol h) {
-        return h == Hol::Abbruch ? ende(Ergebnis::Abgebrochen, "Abgebrochen.") : ende(Ergebnis::Fehler, holFehler);
+    auto finishAfterFetch = [&](Fetch f) {
+        return f == Fetch::Cancelled ? finish(Result::Cancelled, "Cancelled.") : finish(Result::Failed, fetchError);
     };
 
-    // 3. Liste und Signatur holen und prüfen. Vorher wird nichts auf die Platte geschrieben.
-    fortschritt.phase.store(UpdateFortschritt::Pruefen);
-    std::vector<std::uint8_t> listeBytes, signatur;
-    Hol h = hole(UPDATE_INDEX_MANIFEST, info.manifestGroesse, [&](const std::uint8_t* d, std::size_t n) {
-        listeBytes.insert(listeBytes.end(), d, d + n);
+    // 3. Fetch manifest and signature and verify. Nothing is written to disk before this.
+    progress.phase.store(UpdateProgress::Checking);
+    std::vector<std::uint8_t> manifestBytes, signature;
+    Fetch f = fetch(UPDATE_INDEX_MANIFEST, info.manifestSize, [&](const std::uint8_t* d, std::size_t n) {
+        manifestBytes.insert(manifestBytes.end(), d, d + n);
         return true;
     });
-    if (h != Hol::Gut) return endeNachHol(h);
-    h = hole(UPDATE_INDEX_SIGNATUR, info.signaturGroesse, [&](const std::uint8_t* d, std::size_t n) {
-        signatur.insert(signatur.end(), d, d + n);
+    if (f != Fetch::Ok) return finishAfterFetch(f);
+    f = fetch(UPDATE_INDEX_SIGNATURE, info.signatureSize, [&](const std::uint8_t* d, std::size_t n) {
+        signature.insert(signature.end(), d, d + n);
         return true;
     });
-    if (h != Hol::Gut) return endeNachHol(h);
-    if (!pruefeSignatur(listeBytes.data(), listeBytes.size(), signatur.data(), signatur.size(), auftrag.schluessel)) {
-        return ende(Ergebnis::Fehler, "Die Signatur des Updates ist ungültig: Es stammt nicht von Ammar oder wurde verändert. "
-                                      "Es wurde nichts geändert.");
+    if (f != Fetch::Ok) return finishAfterFetch(f);
+    if (!verifySignature(manifestBytes.data(), manifestBytes.size(), signature.data(), signature.size(), job.publicKey)) {
+        return finish(Result::Failed, "Update signature is invalid: it is not from the author or was tampered with. "
+                                      "Nothing was changed.");
     }
-    UpdateManifest neu;
-    std::string grund;
-    if (!leseManifest(std::string(listeBytes.begin(), listeBytes.end()), neu, &grund)) {
-        return ende(Ergebnis::Fehler, "Die Liste des Updates ist nicht lesbar: " + grund);
+    UpdateManifest next;
+    std::string reason;
+    if (!readManifest(std::string(manifestBytes.begin(), manifestBytes.end()), next, &reason)) {
+        return finish(Result::Failed, "Update manifest is unreadable: " + reason);
     }
-    if (neu.stand != info.stand || neu.stand < lokal.stand || (neu.stand == lokal.stand && !reparaturNoetig)) {
-        return ende(Ergebnis::Fehler, "Der Stand in der Liste passt nicht zur Auskunft des Servers.");
+    if (next.revision != info.revision || next.revision < local.revision || (next.revision == local.revision && !repairNeeded)) {
+        return finish(Result::Failed, "Manifest revision does not match server info.");
     }
 
-    // 4. Eigene Dateien mit der Liste vergleichen: Geladen wird nur, was fehlt oder anders ist.
-    const std::string neuOrdner = paketPfad(auftrag.wurzel, "neu");
+    // 4. Compare local files against manifest: only download what is missing or changed.
+    const std::string stagingDir = packagePath(job.root, "neu");
     std::error_code ec;
-    fs::remove(fs::path(neuOrdner) / "fertig.txt", ec); // ein älterer, fertiger Wartebereich gilt nicht mehr
-    std::vector<std::size_t> zuLaden;
-    std::uint64_t gesamt = 0;
-    for (std::size_t i = 0; i < neu.dateien.size(); ++i) {
-        if (fortschritt.abbruch.load()) return ende(Ergebnis::Abgebrochen, "Abgebrochen.");
-        const UpdateDatei& d = neu.dateien[i];
-        Sha256Wert summe{};
-        std::uint64_t groesse = 0;
-        if (sha256Datei(unter(auftrag.wurzel, d.pfad).string(), summe, &groesse) && groesse == d.groesse && summe == d.summe) {
-            ++bericht.dateienGleich;
-            fs::remove(fs::path(neuOrdner) / "dateien" / d.pfad, ec); // falls noch ein Rest von früher wartet
+    fs::remove(fs::path(stagingDir) / "fertig.txt", ec); // an older completed staging area is no longer valid
+    std::vector<std::size_t> toDownload;
+    std::uint64_t totalBytes = 0;
+    for (std::size_t i = 0; i < next.files.size(); ++i) {
+        if (progress.cancel.load()) return finish(Result::Cancelled, "Cancelled.");
+        const UpdateFile& uf = next.files[i];
+        Sha256Digest hash{};
+        std::uint64_t size = 0;
+        if (sha256File(subPath(job.root, uf.path).string(), hash, &size) && size == uf.size && hash == uf.hash) {
+            ++report.filesUnchanged;
+            fs::remove(fs::path(stagingDir) / "dateien" / uf.path, ec); // clean up any leftover from earlier
             continue;
         }
-        // Schon bei einem früheren, abgebrochenen Versuch geladen?
-        const std::string wartend = (fs::path(neuOrdner) / "dateien" / d.pfad).string();
-        if (sha256Datei(wartend, summe, &groesse) && groesse == d.groesse && summe == d.summe) continue;
-        zuLaden.push_back(i);
-        gesamt += d.groesse;
+        // Already downloaded in a previous aborted attempt?
+        const std::string staged = (fs::path(stagingDir) / "dateien" / uf.path).string();
+        if (sha256File(staged, hash, &size) && size == uf.size && hash == uf.hash) continue;
+        toDownload.push_back(i);
+        totalBytes += uf.size;
     }
-    fortschritt.gesamt.store(gesamt);
-    fortschritt.geladen.store(0);
-    fortschritt.phase.store(UpdateFortschritt::Laden);
+    progress.total.store(totalBytes);
+    progress.downloaded.store(0);
+    progress.phase.store(UpdateProgress::Downloading);
 
-    // 5. Laden in den Wartebereich; jede Datei wird gegen ihre Prüfsumme geprüft.
-    for (const std::size_t i : zuLaden) {
-        const UpdateDatei& d = neu.dateien[i];
-        const fs::path ziel = fs::path(neuOrdner) / "dateien" / d.pfad;
-        const fs::path teil = fs::path(ziel.string() + ".teil");
-        fs::create_directories(ziel.parent_path(), ec);
-        std::ofstream datei(teil, std::ios::binary | std::ios::trunc);
-        if (!datei) return ende(Ergebnis::Fehler, "Im Spielordner kann nicht geschrieben werden (" + teil.string() + ").");
-        Sha256 summe;
-        h = hole(static_cast<std::uint32_t>(i), d.groesse, [&](const std::uint8_t* daten, std::size_t n) {
-            datei.write(reinterpret_cast<const char*>(daten), static_cast<std::streamsize>(n));
-            if (!datei) return false;
-            summe.fuege(daten, n);
-            fortschritt.geladen.fetch_add(n);
-            bericht.bytesGeladen += n;
+    // 5. Download into staging area; each file is verified against its checksum.
+    for (const std::size_t i : toDownload) {
+        const UpdateFile& uf = next.files[i];
+        const fs::path target = fs::path(stagingDir) / "dateien" / uf.path;
+        const fs::path part = fs::path(target.string() + ".teil");
+        fs::create_directories(target.parent_path(), ec);
+        std::ofstream file(part, std::ios::binary | std::ios::trunc);
+        if (!file) return finish(Result::Failed, "Cannot write in game folder (" + part.string() + ").");
+        Sha256 hasher;
+        f = fetch(static_cast<std::uint32_t>(i), uf.size, [&](const std::uint8_t* data, std::size_t n) {
+            file.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(n));
+            if (!file) return false;
+            hasher.update(data, n);
+            progress.downloaded.fetch_add(n);
+            report.bytesDownloaded += n;
             return true;
         });
-        datei.close();
-        const bool geschlossen = !datei.fail();
-        if (h != Hol::Gut || !geschlossen) {
-            fs::remove(teil, ec);
-            if (h == Hol::Gut) holFehler = "Eine Datei konnte nicht fertig geschrieben werden.";
-            return endeNachHol(h == Hol::Gut ? Hol::Fehler : h);
+        file.close();
+        const bool closed = !file.fail();
+        if (f != Fetch::Ok || !closed) {
+            fs::remove(part, ec);
+            if (f == Fetch::Ok) fetchError = "Could not finish writing file.";
+            return finishAfterFetch(f == Fetch::Ok ? Fetch::Failed : f);
         }
-        if (summe.ende() != d.summe) {
-            fs::remove(teil, ec);
-            return ende(Ergebnis::Fehler, "Eine geladene Datei ist beschädigt oder verändert (" + d.pfad + "). Es wurde nichts geändert.");
+        if (hasher.finish() != uf.hash) {
+            fs::remove(part, ec);
+            return finish(Result::Failed, "A downloaded file is corrupted or modified (" + uf.path + "). Nothing was changed.");
         }
-        fs::remove(ziel, ec);
-        fs::rename(teil, ziel, ec);
-        if (ec) return ende(Ergebnis::Fehler, "Eine geladene Datei konnte nicht abgelegt werden (" + d.pfad + ").");
-        ++bericht.dateienGeladen;
+        fs::remove(target, ec);
+        fs::rename(part, target, ec);
+        if (ec) return finish(Result::Failed, "Could not place downloaded file (" + uf.path + ").");
+        ++report.filesDownloaded;
     }
 
-    // 5b. Vollstaendigkeitspruefung vor dem Abschluss: Jede Datei aus dem Manifest muss jetzt entweder
-    // bereits unveraendert und exakt passend im Spielordner liegen oder geprueft im Wartebereich.
-    for (const UpdateDatei& d : neu.dateien) {
-        Sha256Wert summe{};
-        std::uint64_t groesse = 0;
-        const fs::path wartend = fs::path(neuOrdner) / "dateien" / d.pfad;
-        if (fs::exists(wartend, ec)) {
-            if (!sha256Datei(wartend.string(), summe, &groesse) || groesse != d.groesse || summe != d.summe) {
-                return ende(Ergebnis::Fehler, "Eine geladene Datei fehlt oder wurde veraendert (" + d.pfad + "). Es wurde nichts geaendert.");
+    // 5b. Completeness check before finalizing: every file in the manifest must now either
+    // already exist unchanged and matching in the game folder or be verified in staging.
+    for (const UpdateFile& uf : next.files) {
+        Sha256Digest hash{};
+        std::uint64_t size = 0;
+        const fs::path staged = fs::path(stagingDir) / "dateien" / uf.path;
+        if (fs::exists(staged, ec)) {
+            if (!sha256File(staged.string(), hash, &size) || size != uf.size || hash != uf.hash) {
+                return finish(Result::Failed, "A downloaded file is missing or modified (" + uf.path + "). Nothing was changed.");
             }
             continue;
         }
-        if (!sha256Datei(unter(auftrag.wurzel, d.pfad).string(), summe, &groesse) || groesse != d.groesse || summe != d.summe) {
-            return ende(Ergebnis::Fehler,
-                        "Eine benoetigte Update-Datei fehlt nach dem Laden (" + d.pfad +
-                            " – eventuell vom Virenscanner entfernt?). Es wurde nichts geaendert.");
+        if (!sha256File(subPath(job.root, uf.path).string(), hash, &size) || size != uf.size || hash != uf.hash) {
+            return finish(Result::Failed,
+                          "A required update file is missing after download (" + uf.path +
+                              " - possibly removed by antivirus?). Nothing was changed.");
         }
     }
 
-    // 6. Liste und Signatur dazulegen; „fertig.txt“ zuletzt: Erst damit gilt der Wartebereich als vollständig.
-    if (!schreibeDatei((fs::path(neuOrdner) / "manifest.txt").string(), listeBytes.data(), listeBytes.size()) ||
-        !schreibeDatei((fs::path(neuOrdner) / "manifest.sig").string(), signatur.data(), signatur.size())) {
-        return ende(Ergebnis::Fehler, "Im Spielordner kann nicht geschrieben werden.");
+    // 6. Write manifest and signature; `fertig.txt` last: only then is staging considered complete.
+    if (!writeFileBytes((fs::path(stagingDir) / "manifest.txt").string(), manifestBytes.data(), manifestBytes.size()) ||
+        !writeFileBytes((fs::path(stagingDir) / "manifest.sig").string(), signature.data(), signature.size())) {
+        return finish(Result::Failed, "Cannot write in game folder.");
     }
-    const std::string marke = std::to_string(neu.stand) + "\n";
-    if (!schreibeDatei((fs::path(neuOrdner) / "fertig.txt").string(), marke.data(), marke.size())) {
-        return ende(Ergebnis::Fehler, "Im Spielordner kann nicht geschrieben werden.");
+    const std::string marker = std::to_string(next.revision) + "\n";
+    if (!writeFileBytes((fs::path(stagingDir) / "fertig.txt").string(), marker.data(), marker.size())) {
+        return finish(Result::Failed, "Cannot write in game folder.");
     }
-    return ende(Ergebnis::Bereit, "Update geladen.");
+    return finish(Result::Ready, "Update downloaded.");
 }
 
-bool updateWartet(const std::string& wurzel) {
+bool hasPendingUpdate(const std::string& root) {
     std::error_code ec;
-    return fs::exists(fs::path(paketPfad(wurzel, "neu")) / "fertig.txt", ec);
+    return fs::exists(fs::path(packagePath(root, "neu")) / "fertig.txt", ec);
 }
 
-bool wendeUpdateAn(const std::string& wurzel, const OeffentlicherSchluessel& schluessel, std::string* fehler,
-                   std::vector<std::string>* geaendert) {
-    auto scheitere = [&](const std::string& grund) {
-        if (fehler) *fehler = grund;
+bool applyPendingUpdate(const std::string& root, const PublicKey& publicKey, std::string* error,
+                        std::vector<std::string>* changed) {
+    auto fail = [&](const std::string& reason) {
+        if (error) *error = reason;
         return false;
     };
     std::error_code ec;
-    const fs::path neuOrdner(paketPfad(wurzel, "neu"));
-    if (!fs::exists(neuOrdner / "fertig.txt", ec)) return scheitere("Es wartet kein fertig geladenes Update.");
+    const fs::path stagingDir(packagePath(root, "neu"));
+    if (!fs::exists(stagingDir / "fertig.txt", ec)) return fail("No completed update is waiting.");
 
-    // Noch einmal prüfen, was eingespielt wird: Zwischen Laden und Einspielen kann jemand an den Dateien gewesen sein.
-    std::vector<std::uint8_t> listeBytes, signatur;
-    if (!leseDatei((neuOrdner / "manifest.txt").string(), listeBytes, UPDATE_MANIFEST_MAX) ||
-        !leseDatei((neuOrdner / "manifest.sig").string(), signatur, 4096)) {
-        return scheitere("Der Wartebereich ist unvollständig.");
+    // Re-verify what is about to be applied: files may have been altered between download and apply.
+    std::vector<std::uint8_t> manifestBytes, signature;
+    if (!readFileBytes((stagingDir / "manifest.txt").string(), manifestBytes, UPDATE_MANIFEST_MAX) ||
+        !readFileBytes((stagingDir / "manifest.sig").string(), signature, 4096)) {
+        return fail("Staging area is incomplete.");
     }
-    if (!pruefeSignatur(listeBytes.data(), listeBytes.size(), signatur.data(), signatur.size(), schluessel)) {
-        fs::remove(neuOrdner / "fertig.txt", ec);
-        return scheitere("Die Signatur des wartenden Updates ist ungültig. Es wurde nichts geändert.");
+    if (!verifySignature(manifestBytes.data(), manifestBytes.size(), signature.data(), signature.size(), publicKey)) {
+        fs::remove(stagingDir / "fertig.txt", ec);
+        return fail("Pending update signature is invalid. Nothing was changed.");
     }
-    UpdateManifest neu;
-    std::string grund;
-    if (!leseManifest(std::string(listeBytes.begin(), listeBytes.end()), neu, &grund)) return scheitere("Die Liste ist nicht lesbar: " + grund);
-    const PaketInfo lokal = lesePaketInfo(wurzel);
-    if (lokal.istPaket && neu.stand < lokal.stand) {
-        fs::remove(neuOrdner / "fertig.txt", ec);
-        return scheitere("Das wartende Update ist älter als das Spiel.");
+    UpdateManifest next;
+    std::string reason;
+    if (!readManifest(std::string(manifestBytes.begin(), manifestBytes.end()), next, &reason)) return fail("Manifest is unreadable: " + reason);
+    const PackageInfo local = readPackageInfo(root);
+    if (local.isPackage && next.revision < local.revision) {
+        fs::remove(stagingDir / "fertig.txt", ec);
+        return fail("Pending update is older than the installed game.");
     }
-    std::vector<const UpdateDatei*> wartend;
-    for (const UpdateDatei& d : neu.dateien) {
-        const fs::path quelle = neuOrdner / "dateien" / d.pfad;
-        Sha256Wert summe{};
-        std::uint64_t groesse = 0;
-        if (!fs::exists(quelle, ec)) {
-            // Nur zulässig, wenn die Datei im Spielordner bereits exakt dem neuen Manifest entspricht (unverändert).
-            // Fehlt sie im Wartebereich (z. B. vom Virenscanner gelöscht) UND passt im Spielordner nicht,
-            // darf sie NIEMALS stillschweigend übersprungen und der Stand nicht als „aktuell“ markiert werden!
-            const fs::path ziel = unter(wurzel, d.pfad);
-            if (sha256Datei(ziel.string(), summe, &groesse) && groesse == d.groesse && summe == d.summe) {
+    std::vector<const UpdateFile*> stagedFiles;
+    for (const UpdateFile& uf : next.files) {
+        const fs::path src = stagingDir / "dateien" / uf.path;
+        Sha256Digest hash{};
+        std::uint64_t size = 0;
+        if (!fs::exists(src, ec)) {
+            // Only allowed if the file in the game folder already matches the new manifest exactly.
+            const fs::path dst = subPath(root, uf.path);
+            if (sha256File(dst.string(), hash, &size) && size == uf.size && hash == uf.hash) {
                 continue;
             }
-            fs::remove(neuOrdner / "fertig.txt", ec);
-            return scheitere("Eine benötigte Update-Datei fehlt im Wartebereich (" + d.pfad +
-                             " – eventuell vom Virenscanner entfernt?). Es wurde nichts geändert.");
+            fs::remove(stagingDir / "fertig.txt", ec);
+            return fail("A required update file is missing in staging (" + uf.path +
+                        " - possibly removed by antivirus?). Nothing was changed.");
         }
-        if (!sha256Datei(quelle.string(), summe, &groesse) || groesse != d.groesse || summe != d.summe) {
-            fs::remove(neuOrdner / "fertig.txt", ec);
-            return scheitere("Eine wartende Datei ist beschädigt oder verändert (" + d.pfad + "). Es wurde nichts geändert.");
+        if (!sha256File(src.string(), hash, &size) || size != uf.size || hash != uf.hash) {
+            fs::remove(stagingDir / "fertig.txt", ec);
+            return fail("A staged file is corrupted or modified (" + uf.path + "). Nothing was changed.");
         }
-        wartend.push_back(&d);
+        stagedFiles.push_back(&uf);
     }
 
-    // Einspielen: alte Datei beiseite (paket\alt), neue an ihren Platz. Bei einem Fehler alles zurück.
-    // Wiederholung beim Umbenennen: Direkt nach einem Neustart kann der alte Milly-Prozess oder der
-    // Windows-Virenscanner eine Datei noch für einige hundert Millisekunden sperren (ERROR_SHARING_VIOLATION).
-    auto benenneUmMitWiederholung = [](const fs::path& von, const fs::path& nach, std::error_code& fehlerCode,
-                                       int maxVersuche = 16, int warteMs = 100) {
-        for (int versuch = 0; versuch < maxVersuche; ++versuch) {
-            fehlerCode.clear();
-            fs::rename(von, nach, fehlerCode);
-            if (!fehlerCode) return true;
-            if (versuch + 1 < maxVersuche) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(warteMs));
+    // Apply: move old files aside (paket\alt), move new files into place. Roll back on any error.
+    // Retry rename: right after a restart, the old Milly process or Windows Defender may still
+    // hold a file lock for a few hundred milliseconds (ERROR_SHARING_VIOLATION).
+    auto renameWithRetry = [](const fs::path& from, const fs::path& to, std::error_code& errCode,
+                              int maxAttempts = 16, int waitMs = 100) {
+        for (int attempt = 0; attempt < maxAttempts; ++attempt) {
+            errCode.clear();
+            fs::rename(from, to, errCode);
+            if (!errCode) return true;
+            if (attempt + 1 < maxAttempts) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(waitMs));
             }
         }
         return false;
     };
-    const fs::path altOrdner = fs::path(paketPfad(wurzel, "alt")) / std::to_string(neu.stand);
-    struct Zug {
-        fs::path ziel, quelle, sicherung;
-        bool hatteAlt = false;
+    const fs::path backupDir = fs::path(packagePath(root, "alt")) / std::to_string(next.revision);
+    struct Move {
+        fs::path dst, src, backup;
+        bool hadOld = false;
     };
-    std::vector<Zug> zuege;
-    auto zurueck = [&]() {
-        for (auto it = zuege.rbegin(); it != zuege.rend(); ++it) {
+    std::vector<Move> moves;
+    auto rollback = [&]() {
+        for (auto it = moves.rbegin(); it != moves.rend(); ++it) {
             std::error_code e2;
-            benenneUmMitWiederholung(it->ziel, it->quelle, e2, 6, 50);
-            if (it->hatteAlt) benenneUmMitWiederholung(it->sicherung, it->ziel, e2, 6, 50);
+            renameWithRetry(it->dst, it->src, e2, 6, 50);
+            if (it->hadOld) renameWithRetry(it->backup, it->dst, e2, 6, 50);
         }
     };
-    for (const UpdateDatei* d : wartend) {
-        Zug z;
-        z.ziel = unter(wurzel, d->pfad);
-        z.quelle = neuOrdner / "dateien" / d->pfad;
-        z.sicherung = altOrdner / d->pfad;
-        fs::create_directories(z.ziel.parent_path(), ec);
-        z.hatteAlt = fs::exists(z.ziel, ec);
-        if (z.hatteAlt) {
-            fs::create_directories(z.sicherung.parent_path(), ec);
-            fs::remove(z.sicherung, ec);
-            if (!benenneUmMitWiederholung(z.ziel, z.sicherung, ec)) {
-                zurueck();
-                return scheitere("Die Datei " + d->pfad + " konnte nicht ersetzt werden (" + ec.message() + "). Es wurde nichts geändert.");
+    for (const UpdateFile* uf : stagedFiles) {
+        Move m;
+        m.dst = subPath(root, uf->path);
+        m.src = stagingDir / "dateien" / uf->path;
+        m.backup = backupDir / uf->path;
+        fs::create_directories(m.dst.parent_path(), ec);
+        m.hadOld = fs::exists(m.dst, ec);
+        if (m.hadOld) {
+            fs::create_directories(m.backup.parent_path(), ec);
+            fs::remove(m.backup, ec);
+            if (!renameWithRetry(m.dst, m.backup, ec)) {
+                rollback();
+                return fail("File " + uf->path + " could not be replaced (" + ec.message() + "). Nothing was changed.");
             }
         }
-        if (!benenneUmMitWiederholung(z.quelle, z.ziel, ec)) {
-            const std::string meldung = ec.message();
+        if (!renameWithRetry(m.src, m.dst, ec)) {
+            const std::string msg = ec.message();
             std::error_code e2;
-            if (z.hatteAlt) benenneUmMitWiederholung(z.sicherung, z.ziel, e2, 6, 50);
-            zurueck();
-            return scheitere("Die Datei " + d->pfad + " konnte nicht eingespielt werden (" + meldung + "). Es wurde nichts geändert.");
+            if (m.hadOld) renameWithRetry(m.backup, m.dst, e2, 6, 50);
+            rollback();
+            return fail("File " + uf->path + " could not be applied (" + msg + "). Nothing was changed.");
         }
-        zuege.push_back(std::move(z));
-        if (geaendert) geaendert->push_back(d->pfad);
+        moves.push_back(std::move(m));
+        if (changed) changed->push_back(uf->path);
     }
 
-    // Was es im neuen Stand nicht mehr gibt, kommt weg (beiseite, nicht gelöscht). Fehler hier sind unwichtig.
-    std::vector<std::uint8_t> alteListe;
-    UpdateManifest alt;
-    if (leseDatei(paketPfad(wurzel, "manifest.txt"), alteListe, UPDATE_MANIFEST_MAX) &&
-        leseManifest(std::string(alteListe.begin(), alteListe.end()), alt)) {
-        for (const UpdateDatei& d : alt.dateien) {
-            const std::string k = klein(d.pfad);
-            const bool bleibt = std::any_of(neu.dateien.begin(), neu.dateien.end(),
-                                            [&](const UpdateDatei& n) { return klein(n.pfad) == k; });
-            if (bleibt) continue;
-            const fs::path ziel = unter(wurzel, d.pfad);
-            if (!fs::exists(ziel, ec)) continue;
-            const fs::path sicherung = altOrdner / d.pfad;
-            fs::create_directories(sicherung.parent_path(), ec);
-            fs::remove(sicherung, ec);
-            fs::rename(ziel, sicherung, ec);
+    // Files no longer in the new revision are moving aside (not deleted). Errors here are non-fatal.
+    std::vector<std::uint8_t> oldManifestBytes;
+    UpdateManifest oldManifest;
+    if (readFileBytes(packagePath(root, "manifest.txt"), oldManifestBytes, UPDATE_MANIFEST_MAX) &&
+        readManifest(std::string(oldManifestBytes.begin(), oldManifestBytes.end()), oldManifest)) {
+        for (const UpdateFile& uf : oldManifest.files) {
+            const std::string k = toLowerAscii(uf.path);
+            const bool keep = std::any_of(next.files.begin(), next.files.end(),
+                                          [&](const UpdateFile& n) { return toLowerAscii(n.path) == k; });
+            if (keep) continue;
+            const fs::path dst = subPath(root, uf.path);
+            if (!fs::exists(dst, ec)) continue;
+            const fs::path backup = backupDir / uf.path;
+            fs::create_directories(backup.parent_path(), ec);
+            fs::remove(backup, ec);
+            fs::rename(dst, backup, ec);
         }
     }
 
-    // Zuletzt die Liste selbst: Erst jetzt hat das Spiel den neuen Stand.
-    if (!schreibeDatei(paketPfad(wurzel, "manifest.sig"), signatur.data(), signatur.size()) ||
-        !schreibeDatei(paketPfad(wurzel, "manifest.txt"), listeBytes.data(), listeBytes.size())) {
-        zurueck();
-        return scheitere("Die neue Liste konnte nicht gespeichert werden.");
+    // Finally the manifest itself: only now does the game have the new revision.
+    if (!writeFileBytes(packagePath(root, "manifest.sig"), signature.data(), signature.size()) ||
+        !writeFileBytes(packagePath(root, "manifest.txt"), manifestBytes.data(), manifestBytes.size())) {
+        rollback();
+        return fail("Could not save the new manifest.");
     }
-    fs::remove_all(neuOrdner, ec);
+    fs::remove_all(stagingDir, ec);
     return true;
 }
 
-void raeumeUpdateAuf(const std::string& wurzel) {
+void cleanupUpdateFiles(const std::string& root) {
     std::error_code ec;
-    const fs::path alt(paketPfad(wurzel, "alt"));
-    if (!fs::exists(alt, ec)) return;
-    // Einzeln löschen: Eine noch gesperrte Datei (das alte Programm kurz nach dem Neustart) hält den Rest nicht auf.
-    std::vector<fs::path> dateien;
-    for (fs::recursive_directory_iterator it(alt, ec), ende; !ec && it != ende; it.increment(ec)) {
-        if (it->is_regular_file(ec)) dateien.push_back(it->path());
+    const fs::path oldDir(packagePath(root, "alt"));
+    if (!fs::exists(oldDir, ec)) return;
+    // Delete individually: a still-locked file (the old binary shortly after restart) won't block the rest.
+    std::vector<fs::path> files;
+    for (fs::recursive_directory_iterator it(oldDir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->is_regular_file(ec)) files.push_back(it->path());
     }
-    for (const fs::path& d : dateien) fs::remove(d, ec);
-    // Leere Ordner von innen nach außen.
-    std::vector<fs::path> ordner;
-    for (fs::recursive_directory_iterator it(alt, ec), ende; !ec && it != ende; it.increment(ec)) {
-        if (it->is_directory(ec)) ordner.push_back(it->path());
+    for (const fs::path& f : files) fs::remove(f, ec);
+    // Empty directories from deepest to shallowest.
+    std::vector<fs::path> dirs;
+    for (fs::recursive_directory_iterator it(oldDir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->is_directory(ec)) dirs.push_back(it->path());
     }
-    std::sort(ordner.begin(), ordner.end(), [](const fs::path& a, const fs::path& b) { return a.string().size() > b.string().size(); });
-    for (const fs::path& o : ordner) fs::remove(o, ec);
-    fs::remove(alt, ec);
+    std::sort(dirs.begin(), dirs.end(), [](const fs::path& a, const fs::path& b) { return a.string().size() > b.string().size(); });
+    for (const fs::path& d : dirs) fs::remove(d, ec);
+    fs::remove(oldDir, ec);
 }
 
 } // namespace milly

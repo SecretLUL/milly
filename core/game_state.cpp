@@ -4,118 +4,118 @@
 
 namespace milly {
 
-const char* medaillenName(Medaille m) {
+const char* medalName(Medal m) {
     switch (m) {
-    case Medaille::Kollateral: return "Collateral";
-    case Medaille::Weitschuss: return "Long Shot";
-    case Medaille::Wandkill: return "Wallkill";
-    case Medaille::Kopfjaeger: return "Headhunter";
-    case Medaille::Lautlos: return "Silent";
-    case Medaille::Feuerwerk: return "Fireworks";
-    case Medaille::Volltreffer: return "Bullseye";
-    case Medaille::MessersSchneide: return "On a Knife's Edge";
-    case Medaille::InBewegung: return "On the Move";
-    case Medaille::Dosenoeffner: return "Can Opener";
-    case Medaille::LetztePatrone: return "Last Bullet";
-    case Medaille::EinSchussWunder: return "One-Shot Wonder";
-    case Medaille::Blitzschuss: return "Lightning Shot";
-    case Medaille::Schnellzieher: return "Quick Draw";
-    case Medaille::Rauchgeist: return "Smoke Ghost";
-    case Medaille::UnterlaufAss: return "Underbarrel Ace";
-    case Medaille::Entschaerft: return "Defused";
-    case Medaille::Kettenreaktion: return "Chain Reaction";
-    case Medaille::DurchsVisier: return "Through the Sights";
-    case Medaille::Gegensniper: return "Counter-Sniper";
-    case Medaille::TankKnacker: return "Tank Buster";
-    case Medaille::Kurzschluss: return "Short Circuit";
-    case Medaille::Demontiert: return "Dismantled";
-    case Medaille::TodVonOben: return "Death from Above";
-    case Medaille::Parkour: return "Parkour Kill";
-    case Medaille::Geblendet: return "Blinded!";
-    case Medaille::Falle: return "Trap Triggered";
-    case Medaille::Feuerteufel: return "Firebug";
-    case Medaille::Unantastbar: return "Untouchable";
-    case Medaille::Nachtjaeger: return "Night Hunter";
-    case Medaille::RisikoSieger: return "Risk Master";
-    case Medaille::Schutzengel: return "Guardian Angel";
-    case Medaille::LetzterAtemzug: return "On Your Last Breath";
+    case Medal::Collateral: return "Collateral";
+    case Medal::Longshot: return "Long Shot";
+    case Medal::Wallbang: return "Wallkill";
+    case Medal::Headhunter: return "Headhunter";
+    case Medal::Silent: return "Silent";
+    case Medal::Fireworks: return "Fireworks";
+    case Medal::DirectHit: return "Bullseye";
+    case Medal::CloseCall: return "On a Knife's Edge";
+    case Medal::OnTheMove: return "On the Move";
+    case Medal::CanOpener: return "Can Opener";
+    case Medal::LastRound: return "Last Bullet";
+    case Medal::OneShot: return "One-Shot Wonder";
+    case Medal::Quickscope: return "Lightning Shot";
+    case Medal::Quickdraw: return "Quick Draw";
+    case Medal::SmokeGhost: return "Smoke Ghost";
+    case Medal::UnderbarrelAce: return "Underbarrel Ace";
+    case Medal::Defused: return "Defused";
+    case Medal::ChainReaction: return "Chain Reaction";
+    case Medal::ThroughTheVisor: return "Through the Sights";
+    case Medal::CounterSniper: return "Counter-Sniper";
+    case Medal::TankBuster: return "Tank Buster";
+    case Medal::ShortCircuit: return "Short Circuit";
+    case Medal::Dismantled: return "Dismantled";
+    case Medal::DeathFromAbove: return "Death from Above";
+    case Medal::Parkour: return "Parkour Kill";
+    case Medal::Blinded: return "Blinded!";
+    case Medal::Trap: return "Trap Triggered";
+    case Medal::Pyromaniac: return "Firebug";
+    case Medal::Untouchable: return "Untouchable";
+    case Medal::NightHunter: return "Night Hunter";
+    case Medal::RiskTaker: return "Risk Master";
+    case Medal::GuardianAngel: return "Guardian Angel";
+    case Medal::LastBreath: return "On Your Last Breath";
     }
     return "?";
 }
 
-const char* medaillenKennung(Medaille m) {
+const char* medalId(Medal m) {
     switch (m) {
-    case Medaille::Kollateral: return "collateral";
-    case Medaille::Weitschuss: return "long_shot";
-    case Medaille::Wandkill: return "wallbang";
-    case Medaille::Kopfjaeger: return "headhunter";
-    case Medaille::Lautlos: return "silent";
-    case Medaille::Feuerwerk: return "fireworks";
-    case Medaille::Volltreffer: return "bullseye";
-    case Medaille::MessersSchneide: return "knife_edge";
-    case Medaille::InBewegung: return "on_the_move";
-    case Medaille::Dosenoeffner: return "can_opener";
-    case Medaille::LetztePatrone: return "last_round";
-    case Medaille::EinSchussWunder: return "one_shot_wonder";
-    case Medaille::Blitzschuss: return "snapshot";
-    case Medaille::Schnellzieher: return "quick_draw";
-    case Medaille::Rauchgeist: return "smoke_ghost";
-    case Medaille::UnterlaufAss: return "underbarrel_ace";
-    case Medaille::Entschaerft: return "defused";
-    case Medaille::Kettenreaktion: return "chain_reaction";
-    case Medaille::DurchsVisier: return "through_sights";
-    case Medaille::Gegensniper: return "counter_sniper";
-    case Medaille::TankKnacker: return "tank_cracker";
-    case Medaille::Kurzschluss: return "short_circuit";
-    case Medaille::Demontiert: return "dismantled";
-    case Medaille::TodVonOben: return "death_from_above";
-    case Medaille::Parkour: return "parkour";
-    case Medaille::Geblendet: return "blinded";
-    case Medaille::Falle: return "trap";
-    case Medaille::Feuerteufel: return "firebug";
-    case Medaille::Unantastbar: return "untouchable";
-    case Medaille::Nachtjaeger: return "night_hunter";
-    case Medaille::RisikoSieger: return "risk_winner";
-    case Medaille::Schutzengel: return "guardian_angel";
-    case Medaille::LetzterAtemzug: return "last_breath";
+    case Medal::Collateral: return "collateral";
+    case Medal::Longshot: return "long_shot";
+    case Medal::Wallbang: return "wallbang";
+    case Medal::Headhunter: return "headhunter";
+    case Medal::Silent: return "silent";
+    case Medal::Fireworks: return "fireworks";
+    case Medal::DirectHit: return "bullseye";
+    case Medal::CloseCall: return "knife_edge";
+    case Medal::OnTheMove: return "on_the_move";
+    case Medal::CanOpener: return "can_opener";
+    case Medal::LastRound: return "last_round";
+    case Medal::OneShot: return "one_shot_wonder";
+    case Medal::Quickscope: return "snapshot";
+    case Medal::Quickdraw: return "quick_draw";
+    case Medal::SmokeGhost: return "smoke_ghost";
+    case Medal::UnderbarrelAce: return "underbarrel_ace";
+    case Medal::Defused: return "defused";
+    case Medal::ChainReaction: return "chain_reaction";
+    case Medal::ThroughTheVisor: return "through_sights";
+    case Medal::CounterSniper: return "counter_sniper";
+    case Medal::TankBuster: return "tank_cracker";
+    case Medal::ShortCircuit: return "short_circuit";
+    case Medal::Dismantled: return "dismantled";
+    case Medal::DeathFromAbove: return "death_from_above";
+    case Medal::Parkour: return "parkour";
+    case Medal::Blinded: return "blinded";
+    case Medal::Trap: return "trap";
+    case Medal::Pyromaniac: return "firebug";
+    case Medal::Untouchable: return "untouchable";
+    case Medal::NightHunter: return "night_hunter";
+    case Medal::RiskTaker: return "risk_winner";
+    case Medal::GuardianAngel: return "guardian_angel";
+    case Medal::LastBreath: return "last_breath";
     }
     return "?";
 }
 
-MedaillenStufe medaillenStufe(Medaille m) {
+MedalTier medalTier(Medal m) {
     switch (m) {
-    case Medaille::Kollateral:
-    case Medaille::Kopfjaeger:
-    case Medaille::Kettenreaktion:
-    case Medaille::TankKnacker:
-    case Medaille::Demontiert:
-    case Medaille::Unantastbar:
-    case Medaille::RisikoSieger:
-    case Medaille::LetzterAtemzug:
-        return MedaillenStufe::Gold;
-    case Medaille::Weitschuss:
-    case Medaille::Wandkill:
-    case Medaille::Lautlos:
-    case Medaille::Feuerwerk:
-    case Medaille::Volltreffer:
-    case Medaille::Dosenoeffner:
-    case Medaille::Blitzschuss:
-    case Medaille::Rauchgeist:
-    case Medaille::Entschaerft:
-    case Medaille::DurchsVisier:
-    case Medaille::Gegensniper:
-    case Medaille::Kurzschluss:
-    case Medaille::Feuerteufel:
-    case Medaille::Nachtjaeger:
-    case Medaille::Schutzengel:
-        return MedaillenStufe::Silber;
+    case Medal::Collateral:
+    case Medal::Headhunter:
+    case Medal::ChainReaction:
+    case Medal::TankBuster:
+    case Medal::Dismantled:
+    case Medal::Untouchable:
+    case Medal::RiskTaker:
+    case Medal::LastBreath:
+        return MedalTier::Gold;
+    case Medal::Longshot:
+    case Medal::Wallbang:
+    case Medal::Silent:
+    case Medal::Fireworks:
+    case Medal::DirectHit:
+    case Medal::CanOpener:
+    case Medal::Quickscope:
+    case Medal::SmokeGhost:
+    case Medal::Defused:
+    case Medal::ThroughTheVisor:
+    case Medal::CounterSniper:
+    case Medal::ShortCircuit:
+    case Medal::Pyromaniac:
+    case Medal::NightHunter:
+    case Medal::GuardianAngel:
+        return MedalTier::Silver;
     default:
-        return MedaillenStufe::Bronze;
+        return MedalTier::Bronze;
     }
 }
 
-const char* torName(int tor) {
-    switch (tor) {
+const char* gateName(int gate) {
+    switch (gate) {
     case 0: return "North Gate";
     case 1: return "East Gate";
     case 2: return "South Gate";
@@ -124,7 +124,7 @@ const char* torName(int tor) {
     return "";
 }
 
-const char* serienName(int kills) {
+const char* streakName(int kills) {
     if (kills <= 1) return "";
     if (kills == 2) return "Double Kill";
     if (kills == 3) return "Triple Kill";
@@ -133,369 +133,363 @@ const char* serienName(int kills) {
     return "Unstoppable";
 }
 
-std::vector<RundenAuszeichnung> berechneRundenAuszeichnungen(const std::vector<RundenAuszeichnungSpieler>& spieler,
-                                                             bool koop, int maxKarten) {
-    std::vector<RundenAuszeichnung> ergebnis;
-    if (spieler.empty() || maxKarten <= 0) return ergebnis;
+std::vector<RoundAward> computeRoundAwards(const std::vector<RoundAwardPlayer>& players,
+                                           bool coop, int maxCards) {
+    std::vector<RoundAward> result;
+    if (players.empty() || maxCards <= 0) return result;
 
-    struct Kandidat {
-        RundenAuszeichnung auszeichnung;
-        std::size_t spielerIndex = 0;
+    struct Candidate {
+        RoundAward award;
+        std::size_t playerIndex = 0;
     };
-    std::vector<Kandidat> kandidaten;
+    std::vector<Candidate> candidates;
 
-    auto fuegeBesterHinzu = [&](RundenAuszeichnungArt art, auto wertFn, auto nebenFn, int minWert) {
-        std::size_t besterIdx = spieler.size();
-        int besterWert = minWert - 1;
-        int besterTie = -1;
-        for (std::size_t i = 0; i < spieler.size(); ++i) {
-            const int w = wertFn(spieler[i]);
-            if (w < minWert) continue;
-            const int tie = spieler[i].kills;
-            if (besterIdx == spieler.size() || w > besterWert || (w == besterWert && tie > besterTie)) {
-                besterIdx = i;
-                besterWert = w;
-                besterTie = tie;
+    auto addBest = [&](RoundAwardKind kind, auto valFn, auto secFn, int minVal) {
+        std::size_t bestIdx = players.size();
+        int bestVal = minVal - 1;
+        int bestTie = -1;
+        for (std::size_t i = 0; i < players.size(); ++i) {
+            const int v = valFn(players[i]);
+            if (v < minVal) continue;
+            const int tie = players[i].kills;
+            if (bestIdx == players.size() || v > bestVal || (v == bestVal && tie > bestTie)) {
+                bestIdx = i;
+                bestVal = v;
+                bestTie = tie;
             }
         }
-        if (besterIdx < spieler.size()) {
-            RundenAuszeichnung a;
-            a.art = art;
-            a.spielerName = spieler[besterIdx].name;
-            a.wert = besterWert;
-            a.nebenWert = nebenFn(spieler[besterIdx]);
-            kandidaten.push_back({std::move(a), besterIdx});
+        if (bestIdx < players.size()) {
+            RoundAward a;
+            a.kind = kind;
+            a.playerName = players[bestIdx].name;
+            a.value = bestVal;
+            a.secondaryValue = secFn(players[bestIdx]);
+            candidates.push_back({std::move(a), bestIdx});
         }
     };
 
-    if (koop) {
-        fuegeBesterHinzu(
-            RundenAuszeichnungArt::Sanitaeter,
-            [](const RundenAuszeichnungSpieler& p) { return p.wiederbelebungen; },
-            [](const RundenAuszeichnungSpieler& p) { return p.retterKills; }, 1);
-        // Teamplayer: bewertet Vorlagen + Retter-Kills zusammen, zeigt aber Vorlagen als Haupt- und Retter als Nebenwert.
+    if (coop) {
+        addBest(
+            RoundAwardKind::Medic,
+            [](const RoundAwardPlayer& p) { return p.revives; },
+            [](const RoundAwardPlayer& p) { return p.saviorKills; }, 1);
+        // TeamPlayer: scores assists + saviorKills together, displays assists as primary and saviorKills as secondary.
         {
-            std::size_t besterIdx = spieler.size();
-            int besterPunkte = 0;
-            int besterTie = -1;
-            for (std::size_t i = 0; i < spieler.size(); ++i) {
-                const int punkte = spieler[i].vorlagen + spieler[i].retterKills;
-                if (punkte < 1) continue;
-                const int tie = spieler[i].kills;
-                if (besterIdx == spieler.size() || punkte > besterPunkte || (punkte == besterPunkte && tie > besterTie)) {
-                    besterIdx = i;
-                    besterPunkte = punkte;
-                    besterTie = tie;
+            std::size_t bestIdx = players.size();
+            int bestPoints = 0;
+            int bestTie = -1;
+            for (std::size_t i = 0; i < players.size(); ++i) {
+                const int points = players[i].assists + players[i].saviorKills;
+                if (points < 1) continue;
+                const int tie = players[i].kills;
+                if (bestIdx == players.size() || points > bestPoints || (points == bestPoints && tie > bestTie)) {
+                    bestIdx = i;
+                    bestPoints = points;
+                    bestTie = tie;
                 }
             }
-            if (besterIdx < spieler.size()) {
-                RundenAuszeichnung a;
-                a.art = RundenAuszeichnungArt::Teamplayer;
-                a.spielerName = spieler[besterIdx].name;
-                a.wert = spieler[besterIdx].vorlagen;
-                a.nebenWert = spieler[besterIdx].retterKills;
-                kandidaten.push_back({std::move(a), besterIdx});
+            if (bestIdx < players.size()) {
+                RoundAward a;
+                a.kind = RoundAwardKind::TeamPlayer;
+                a.playerName = players[bestIdx].name;
+                a.value = players[bestIdx].assists;
+                a.secondaryValue = players[bestIdx].saviorKills;
+                candidates.push_back({std::move(a), bestIdx});
             }
         }
     }
-    fuegeBesterHinzu(
-        RundenAuszeichnungArt::Kopfjaeger,
-        [](const RundenAuszeichnungSpieler& p) { return p.kopfschuesse; },
-        [](const RundenAuszeichnungSpieler& p) { return p.kills; }, 1);
-    fuegeBesterHinzu(
-        RundenAuszeichnungArt::Sprengmeister,
-        [](const RundenAuszeichnungSpieler& p) { return p.explosionsKills; },
-        [](const RundenAuszeichnungSpieler&) { return 0; }, 1);
-    fuegeBesterHinzu(
-        RundenAuszeichnungArt::SpezialistenJaeger,
-        [](const RundenAuszeichnungSpieler& p) { return p.spezialistenKills; },
-        [](const RundenAuszeichnungSpieler&) { return 0; }, 1);
+    addBest(
+        RoundAwardKind::Headhunter,
+        [](const RoundAwardPlayer& p) { return p.headshots; },
+        [](const RoundAwardPlayer& p) { return p.kills; }, 1);
+    addBest(
+        RoundAwardKind::Demolitionist,
+        [](const RoundAwardPlayer& p) { return p.explosionKills; },
+        [](const RoundAwardPlayer&) { return 0; }, 1);
+    addBest(
+        RoundAwardKind::SpecialistHunter,
+        [](const RoundAwardPlayer& p) { return p.specialistKills; },
+        [](const RoundAwardPlayer&) { return 0; }, 1);
 
-    // Unkaputtbar: wenigster erlittener Schaden unter aktiv kämpfenden Spielern.
+    // Unbreakable: least damage taken among actively fighting players.
     {
-        std::size_t besterIdx = spieler.size();
-        int besterSchaden = 0;
-        int besteKills = -1;
-        for (std::size_t i = 0; i < spieler.size(); ++i) {
-            const RundenAuszeichnungSpieler& p = spieler[i];
-            if (p.kills <= 0 && p.schaden < 100) continue;
-            if (!koop && p.welle < 2) continue;
-            if (besterIdx == spieler.size() || p.erlittenerSchaden < besterSchaden ||
-                (p.erlittenerSchaden == besterSchaden && p.kills > besteKills)) {
-                besterIdx = i;
-                besterSchaden = p.erlittenerSchaden;
-                besteKills = p.kills;
+        std::size_t bestIdx = players.size();
+        int bestDmg = 0;
+        int bestKills = -1;
+        for (std::size_t i = 0; i < players.size(); ++i) {
+            const RoundAwardPlayer& p = players[i];
+            if (p.kills <= 0 && p.damage < 100) continue;
+            if (!coop && p.wave < 2) continue;
+            if (bestIdx == players.size() || p.damageTaken < bestDmg ||
+                (p.damageTaken == bestDmg && p.kills > bestKills)) {
+                bestIdx = i;
+                bestDmg = p.damageTaken;
+                bestKills = p.kills;
             }
         }
-        if (besterIdx < spieler.size()) {
-            RundenAuszeichnung a;
-            a.art = RundenAuszeichnungArt::Unkaputtbar;
-            a.spielerName = spieler[besterIdx].name;
-            a.wert = std::max(spieler[besterIdx].erlittenerSchaden, 0);
-            a.nebenWert = spieler[besterIdx].welle;
-            kandidaten.push_back({std::move(a), besterIdx});
+        if (bestIdx < players.size()) {
+            RoundAward a;
+            a.kind = RoundAwardKind::Unbreakable;
+            a.playerName = players[bestIdx].name;
+            a.value = std::max(players[bestIdx].damageTaken, 0);
+            a.secondaryValue = players[bestIdx].wave;
+            candidates.push_back({std::move(a), bestIdx});
         }
     }
 
-    fuegeBesterHinzu(
-        RundenAuszeichnungArt::SchadenSpitzenreiter,
-        [](const RundenAuszeichnungSpieler& p) { return p.schaden; },
-        [](const RundenAuszeichnungSpieler&) { return 0; }, 100);
+    addBest(
+        RoundAwardKind::DamageLeader,
+        [](const RoundAwardPlayer& p) { return p.damage; },
+        [](const RoundAwardPlayer&) { return 0; }, 100);
 
-    // Im Koop zuerst verschiedene Spieler hervorheben, dann bis maxKarten auffüllen.
-    std::vector<bool> vergeben(kandidaten.size(), false);
-    if (koop && spieler.size() > 1) {
-        std::vector<bool> spielerGesehen(spieler.size(), false);
-        for (std::size_t i = 0; i < kandidaten.size() && static_cast<int>(ergebnis.size()) < maxKarten; ++i) {
-            if (spielerGesehen[kandidaten[i].spielerIndex]) continue;
-            spielerGesehen[kandidaten[i].spielerIndex] = true;
-            vergeben[i] = true;
-            ergebnis.push_back(kandidaten[i].auszeichnung);
+    // In co-op, highlight distinct players first, then fill up to maxCards.
+    std::vector<bool> assigned(candidates.size(), false);
+    if (coop && players.size() > 1) {
+        std::vector<bool> playerSeen(players.size(), false);
+        for (std::size_t i = 0; i < candidates.size() && static_cast<int>(result.size()) < maxCards; ++i) {
+            if (playerSeen[candidates[i].playerIndex]) continue;
+            playerSeen[candidates[i].playerIndex] = true;
+            assigned[i] = true;
+            result.push_back(candidates[i].award);
         }
     }
-    for (std::size_t i = 0; i < kandidaten.size() && static_cast<int>(ergebnis.size()) < maxKarten; ++i) {
-        if (vergeben[i]) continue;
-        ergebnis.push_back(kandidaten[i].auszeichnung);
+    for (std::size_t i = 0; i < candidates.size() && static_cast<int>(result.size()) < maxCards; ++i) {
+        if (assigned[i]) continue;
+        result.push_back(candidates[i].award);
     }
-    return ergebnis;
+    return result;
 }
 
 namespace {
 
-SpielerZustand mischeSpieler(const SpielerZustand& a, const SpielerZustand& b, float t) {
-    SpielerZustand s = b; // Schalter (am Boden, tot ...) gelten vom neuen Takt
-    // Nach einem Sprung an einen anderen Ort (Neustart) nicht dazwischen zeichnen.
-    if (laenge(b.ort - a.ort) < 3.0f) s.ort = mische(a.ort, b.ort, t);
-    s.tempo = mische(a.tempo, b.tempo, t);
-    s.bewegt = mische(a.bewegt, b.bewegt, t);
-    s.augenhoehe = mische(a.augenhoehe, b.augenhoehe, t);
-    s.gier = mische(a.gier, b.gier, t);
-    s.neigung = mische(a.neigung, b.neigung, t);
-    s.rueckstossGier = mische(a.rueckstossGier, b.rueckstossGier, t);
-    s.rueckstossNeigung = mische(a.rueckstossNeigung, b.rueckstossNeigung, t);
-    s.wackelGier = mische(a.wackelGier, b.wackelGier, t);
-    s.wackelNeigung = mische(a.wackelNeigung, b.wackelNeigung, t);
-    s.atem = mische(a.atem, b.atem, t);
-    s.duckAnteil = mische(a.duckAnteil, b.duckAnteil, t);
-    s.zielAnteil = mische(a.zielAnteil, b.zielAnteil, t);
-    s.sprintAnteil = mische(a.sprintAnteil, b.sprintAnteil, t);
-    s.wechselAnteil = mische(a.wechselAnteil, b.wechselAnteil, t);
-    if (a.klettert && b.klettert) s.kletterAnteil = mische(a.kletterAnteil, b.kletterAnteil, t);
-    s.gesundheit = mische(a.gesundheit, b.gesundheit, t);
-    if (b.aufhebSchutzRest <= a.aufhebSchutzRest) s.aufhebSchutzRest = mische(a.aufhebSchutzRest, b.aufhebSchutzRest, t);
-    if (a.inspektion > 0.0f && b.inspektion >= a.inspektion) s.inspektion = mische(a.inspektion, b.inspektion, t);
-    if (b.inspektionZurueck <= a.inspektionZurueck) s.inspektionZurueck = mische(a.inspektionZurueck, b.inspektionZurueck, t);
-    if (a.stimAnteil > 0.0f && b.stimAnteil <= a.stimAnteil) s.stimAnteil = mische(a.stimAnteil, b.stimAnteil, t);
-    if (b.overdriveRest <= a.overdriveRest) s.overdriveRest = mische(a.overdriveRest, b.overdriveRest, t);
-    if (b.betaebtRest <= a.betaebtRest) s.betaebtRest = mische(a.betaebtRest, b.betaebtRest, t);
-    if (b.empRest <= a.empRest) s.empRest = mische(a.empRest, b.empRest, t);
-    if (a.moerserZielt && b.moerserZielt && a.moerserZielGueltig && b.moerserZielGueltig) {
-        s.moerserZielOrt = mische(a.moerserZielOrt, b.moerserZielOrt, t);
+PlayerState lerpPlayer(const PlayerState& a, const PlayerState& b, float t) {
+    PlayerState s = b; // discrete flags come from the new tick
+    if (length(b.pos - a.pos) < 3.0f) s.pos = lerp(a.pos, b.pos, t);
+    s.vel = lerp(a.vel, b.vel, t);
+    s.moving = lerp(a.moving, b.moving, t);
+    s.eyeHeight = lerp(a.eyeHeight, b.eyeHeight, t);
+    s.yaw = lerp(a.yaw, b.yaw, t);
+    s.pitch = lerp(a.pitch, b.pitch, t);
+    s.recoilYaw = lerp(a.recoilYaw, b.recoilYaw, t);
+    s.recoilPitch = lerp(a.recoilPitch, b.recoilPitch, t);
+    s.swayYaw = lerp(a.swayYaw, b.swayYaw, t);
+    s.swayPitch = lerp(a.swayPitch, b.swayPitch, t);
+    s.breath = lerp(a.breath, b.breath, t);
+    s.crouchRatio = lerp(a.crouchRatio, b.crouchRatio, t);
+    s.adsRatio = lerp(a.adsRatio, b.adsRatio, t);
+    s.sprintRatio = lerp(a.sprintRatio, b.sprintRatio, t);
+    s.swapRatio = lerp(a.swapRatio, b.swapRatio, t);
+    if (a.mantling && b.mantling) s.mantleRatio = lerp(a.mantleRatio, b.mantleRatio, t);
+    s.health = lerp(a.health, b.health, t);
+    if (b.reviveShieldRemaining <= a.reviveShieldRemaining) s.reviveShieldRemaining = lerp(a.reviveShieldRemaining, b.reviveShieldRemaining, t);
+    if (a.inspect > 0.0f && b.inspect >= a.inspect) s.inspect = lerp(a.inspect, b.inspect, t);
+    if (b.inspectReturn <= a.inspectReturn) s.inspectReturn = lerp(a.inspectReturn, b.inspectReturn, t);
+    if (a.stimRatio > 0.0f && b.stimRatio <= a.stimRatio) s.stimRatio = lerp(a.stimRatio, b.stimRatio, t);
+    if (b.overdriveRemaining <= a.overdriveRemaining) s.overdriveRemaining = lerp(a.overdriveRemaining, b.overdriveRemaining, t);
+    if (b.stunRemaining <= a.stunRemaining) s.stunRemaining = lerp(a.stunRemaining, b.stunRemaining, t);
+    if (b.empRemaining <= a.empRemaining) s.empRemaining = lerp(a.empRemaining, b.empRemaining, t);
+    if (a.mortarAiming && b.mortarAiming && a.mortarTargetValid && b.mortarTargetValid) {
+        s.mortarTargetPos = lerp(a.mortarTargetPos, b.mortarTargetPos, t);
     }
     return s;
 }
 
-AnsichtZustand mischeAnsicht(const AnsichtZustand& a, const AnsichtZustand& b, float t) {
-    AnsichtZustand r;
-    r.wippPhase = mische(a.wippPhase, b.wippPhase, t);
-    r.wippStaerke = mische(a.wippStaerke, b.wippStaerke, t);
-    r.schwankGier = mische(a.schwankGier, b.schwankGier, t);
-    r.schwankNeigung = mische(a.schwankNeigung, b.schwankNeigung, t);
-    // Stöße (Schuss, Landung) setzen sofort ein und klingen dann weich ab.
-    r.waffenRuck = b.waffenRuck > a.waffenRuck ? b.waffenRuck : mische(a.waffenRuck, b.waffenRuck, t);
-    r.kameraRuck = b.kameraRuck > a.kameraRuck ? b.kameraRuck : mische(a.kameraRuck, b.kameraRuck, t);
-    r.kameraRolle = mische(a.kameraRolle, b.kameraRolle, t);
-    r.landung = b.landung > a.landung ? b.landung : mische(a.landung, b.landung, t);
+ViewState lerpView(const ViewState& a, const ViewState& b, float t) {
+    ViewState r;
+    r.bobPhase = lerp(a.bobPhase, b.bobPhase, t);
+    r.bobStrength = lerp(a.bobStrength, b.bobStrength, t);
+    r.swayYaw = lerp(a.swayYaw, b.swayYaw, t);
+    r.swayPitch = lerp(a.swayPitch, b.swayPitch, t);
+    // Impulses (shot, landing) start immediately and decay smoothly.
+    r.weaponKick = b.weaponKick > a.weaponKick ? b.weaponKick : lerp(a.weaponKick, b.weaponKick, t);
+    r.cameraKick = b.cameraKick > a.cameraKick ? b.cameraKick : lerp(a.cameraKick, b.cameraKick, t);
+    r.cameraRoll = lerp(a.cameraRoll, b.cameraRoll, t);
+    r.landing = b.landing > a.landing ? b.landing : lerp(a.landing, b.landing, t);
     return r;
 }
 
-void mischeWaffePov(WaffenZustand& wz, const WaffenZustand& a, const WaffenZustand& b, float t) {
-    wz.nachladeAnteil = b.laedtNach && a.laedtNach
-                            ? mische(a.nachladeAnteil, b.nachladeAnteil, t)
-                            : b.nachladeAnteil;
-    wz.streuungGrad = mische(a.streuungGrad, b.streuungGrad, t);
-    if (a.laedtNach && b.laedtNach && b.nachladeZeit >= a.nachladeZeit) {
-        wz.nachladeZeit = mische(a.nachladeZeit, b.nachladeZeit, t);
+void lerpWeaponPov(WeaponState& ws, const WeaponState& a, const WeaponState& b, float t) {
+    ws.reloadRatio = b.reloading && a.reloading
+                            ? lerp(a.reloadRatio, b.reloadRatio, t)
+                            : b.reloadRatio;
+    ws.spreadDeg = lerp(a.spreadDeg, b.spreadDeg, t);
+    if (a.reloading && b.reloading && b.reloadTime >= a.reloadTime) {
+        ws.reloadTime = lerp(a.reloadTime, b.reloadTime, t);
     }
-    wz.zweibeinAnteil = mische(a.zweibeinAnteil, b.zweibeinAnteil, t);
-    if (a.klasse == b.klasse) wz.pumpAnteil = mische(a.pumpAnteil, b.pumpAnteil, t);
-    if (a.laserAn && b.laserAn && laenge(b.laserEnde - a.laserEnde) < 3.0f) {
-        wz.laserEnde = mische(a.laserEnde, b.laserEnde, t);
+    ws.bipodRatio = lerp(a.bipodRatio, b.bipodRatio, t);
+    if (a.weaponClass == b.weaponClass) ws.pumpRatio = lerp(a.pumpRatio, b.pumpRatio, t);
+    if (a.laserOn && b.laserOn && length(b.laserEnd - a.laserEnd) < 3.0f) {
+        ws.laserEnd = lerp(a.laserEnd, b.laserEnd, t);
     }
-    wz.muendungsfeuer = b.muendungsfeuer > a.muendungsfeuer
-                            ? b.muendungsfeuer
-                            : mische(a.muendungsfeuer, b.muendungsfeuer, t);
+    ws.muzzleFlash = b.muzzleFlash > a.muzzleFlash
+                         ? b.muzzleFlash
+                         : lerp(a.muzzleFlash, b.muzzleFlash, t);
 }
 
 } // namespace
 
-SpielZustand mische(const SpielZustand& a, const SpielZustand& b, float t) {
-    if (t >= 1.0f) return b; // exakt der neue Takt, ohne Rundungsreste
+GameState lerp(const GameState& a, const GameState& b, float t) {
+    if (t >= 1.0f) return b;
     if (t <= 0.0f) return a;
 
-    SpielZustand z = b;
-    z.spieler = mischeSpieler(a.spieler, b.spieler, t);
-    z.ansicht = mischeAnsicht(a.ansicht, b.ansicht, t);
-    mischeWaffePov(z.waffe, a.waffe, b.waffe, t);
+    GameState s = b;
+    s.player = lerpPlayer(a.player, b.player, t);
+    s.view = lerpView(a.view, b.view, t);
+    lerpWeaponPov(s.weapon, a.weapon, b.weapon, t);
 
-    const std::size_t anzahl = std::min(a.soldaten.size(), b.soldaten.size());
-    for (std::size_t i = 0; i < anzahl; ++i) {
-        const SoldatZustand& sa = a.soldaten[i];
-        const SoldatZustand& sb = b.soldaten[i];
-        SoldatZustand& s = z.soldaten[i];
-        if (sa.lebt && sb.lebt && laenge(sb.figur.pos - sa.figur.pos) < 3.0f) {
-            s.figur = mische(sa.figur, sb.figur, t);
-            s.wurfAnteil = sb.wurfAnteil > sa.wurfAnteil ? sb.wurfAnteil : mische(sa.wurfAnteil, sb.wurfAnteil, t);
-            s.schildOffen = mische(sa.schildOffen, sb.schildOffen, t);
-            s.lauf = mische(sa.lauf, sb.lauf, t);
-            s.katanaAnteil = sb.katanaAnteil >= sa.katanaAnteil ? mische(sa.katanaAnteil, sb.katanaAnteil, t) : sb.katanaAnteil;
-            s.teleportEffekt = sb.teleportEffekt > sa.teleportEffekt ? sb.teleportEffekt : mische(sa.teleportEffekt, sb.teleportEffekt, t);
-            if (sa.typ == sb.typ && std::fabs(sb.maxGesundheit - sa.maxGesundheit) < 1.0f) {
-                s.gesundheit = mische(sa.gesundheit, sb.gesundheit, t);
+    const std::size_t count = std::min(a.soldiers.size(), b.soldiers.size());
+    for (std::size_t i = 0; i < count; ++i) {
+        const SoldierState& sa = a.soldiers[i];
+        const SoldierState& sb = b.soldiers[i];
+        SoldierState& st = s.soldiers[i];
+        if (sa.alive && sb.alive && length(sb.figure.pos - sa.figure.pos) < 3.0f) {
+            st.figure = lerp(sa.figure, sb.figure, t);
+            st.throwRatio = sb.throwRatio > sa.throwRatio ? sb.throwRatio : lerp(sa.throwRatio, sb.throwRatio, t);
+            st.shieldOpen = lerp(sa.shieldOpen, sb.shieldOpen, t);
+            st.move = lerp(sa.move, sb.move, t);
+            st.katanaFraction = sb.katanaFraction >= sa.katanaFraction ? lerp(sa.katanaFraction, sb.katanaFraction, t) : sb.katanaFraction;
+            st.teleportEffect = sb.teleportEffect > sa.teleportEffect ? sb.teleportEffect : lerp(sa.teleportEffect, sb.teleportEffect, t);
+            if (sa.type == sb.type && std::fabs(sb.maxHealth - sa.maxHealth) < 1.0f) {
+                st.health = lerp(sa.health, sb.health, t);
             }
-        } else if (sa.leiche && sb.leiche && !sa.lebt && !sb.lebt) {
-            for (std::size_t k = 0; k < s.teile.size(); ++k) s.teile[k] = mische(sa.teile[k], sb.teile[k], t);
-            s.leichenAlter = mische(sa.leichenAlter, sb.leichenAlter, t);
+        } else if (sa.corpse && sb.corpse && !sa.alive && !sb.alive) {
+            for (std::size_t k = 0; k < st.parts.size(); ++k) st.parts[k] = lerp(sa.parts[k], sb.parts[k], t);
+            st.corpseAge = lerp(sa.corpseAge, sb.corpseAge, t);
         }
-        s.trefferBlitz = sb.trefferBlitz > sa.trefferBlitz ? sb.trefferBlitz : mische(sa.trefferBlitz, sb.trefferBlitz, t);
-        // Treffer-Reaktion (M5a): ein neuer Treffer gilt sofort, sonst läuft die Zeit weich weiter.
-        if (sb.reaktionAlter >= sa.reaktionAlter) s.reaktionAlter = mische(sa.reaktionAlter, sb.reaktionAlter, t);
+        st.hitFlash = sb.hitFlash > sa.hitFlash ? sb.hitFlash : lerp(sa.hitFlash, sb.hitFlash, t);
+        if (sb.reactAge >= sa.reactAge) st.reactAge = lerp(sa.reactAge, sb.reactAge, t);
     }
 
-    // Liegende Körper (M5a): über ihre Nummer zuordnen (die Liste kann sich verschieben).
-    for (LiegenderKoerper& k : z.koerper) {
-        for (const LiegenderKoerper& ka : a.koerper) {
-            if (ka.nummer != k.nummer) continue;
-            for (std::size_t j = 0; j < k.teile.size(); ++j) k.teile[j] = mische(ka.teile[j], k.teile[j], t);
-            k.alter = mische(ka.alter, k.alter, t);
+    // Fallen corpses: match by ragdoll handle (list may shift).
+    for (Corpse& c : s.corpses) {
+        for (const Corpse& ca : a.corpses) {
+            if (ca.id != c.id) continue;
+            for (std::size_t j = 0; j < c.parts.size(); ++j) c.parts[j] = lerp(ca.parts[j], c.parts[j], t);
+            c.age = lerp(ca.age, c.age, t);
             break;
         }
     }
 
-    // Einblendungen: Alter weich weiterzählen, wenn es dieselben Einträge sind.
-    if (a.anzeige.xp.size() == b.anzeige.xp.size()) {
-        for (std::size_t i = 0; i < z.anzeige.xp.size(); ++i) {
-            z.anzeige.xp[i].alter = mische(a.anzeige.xp[i].alter, b.anzeige.xp[i].alter, t);
+    if (a.hud.xp.size() == b.hud.xp.size()) {
+        for (std::size_t i = 0; i < s.hud.xp.size(); ++i) {
+            s.hud.xp[i].age = lerp(a.hud.xp[i].age, b.hud.xp[i].age, t);
         }
     }
-    if (a.anzeige.killFeed.size() == b.anzeige.killFeed.size()) {
-        for (std::size_t i = 0; i < z.anzeige.killFeed.size(); ++i) {
-            z.anzeige.killFeed[i].alter = mische(a.anzeige.killFeed[i].alter, b.anzeige.killFeed[i].alter, t);
+    if (a.hud.killFeed.size() == b.hud.killFeed.size()) {
+        for (std::size_t i = 0; i < s.hud.killFeed.size(); ++i) {
+            s.hud.killFeed[i].age = lerp(a.hud.killFeed[i].age, b.hud.killFeed[i].age, t);
         }
     }
-    if (a.anzeige.auszeichnungen.size() == b.anzeige.auszeichnungen.size()) {
-        for (std::size_t i = 0; i < z.anzeige.auszeichnungen.size(); ++i) {
-            z.anzeige.auszeichnungen[i].alter = mische(a.anzeige.auszeichnungen[i].alter, b.anzeige.auszeichnungen[i].alter, t);
+    if (a.hud.awards.size() == b.hud.awards.size()) {
+        for (std::size_t i = 0; i < s.hud.awards.size(); ++i) {
+            s.hud.awards[i].age = lerp(a.hud.awards[i].age, b.hud.awards[i].age, t);
         }
     }
-    if (a.anzeige.schaden.size() == b.anzeige.schaden.size()) {
-        for (std::size_t i = 0; i < z.anzeige.schaden.size(); ++i) {
-            z.anzeige.schaden[i].alter = mische(a.anzeige.schaden[i].alter, b.anzeige.schaden[i].alter, t);
+    if (a.hud.damage.size() == b.hud.damage.size()) {
+        for (std::size_t i = 0; i < s.hud.damage.size(); ++i) {
+            s.hud.damage[i].age = lerp(a.hud.damage[i].age, b.hud.damage[i].age, t);
         }
     }
-    if (a.anzeige.zahlen.size() == b.anzeige.zahlen.size()) {
-        for (std::size_t i = 0; i < z.anzeige.zahlen.size(); ++i) {
-            z.anzeige.zahlen[i].alter = mische(a.anzeige.zahlen[i].alter, b.anzeige.zahlen[i].alter, t);
+    if (a.hud.numbers.size() == b.hud.numbers.size()) {
+        for (std::size_t i = 0; i < s.hud.numbers.size(); ++i) {
+            s.hud.numbers[i].age = lerp(a.hud.numbers[i].age, b.hud.numbers[i].age, t);
         }
     }
-    // Granaten und Explosionen: weich weiterzeichnen, solange es dieselben sind.
-    if (a.granaten.size() == b.granaten.size()) {
-        for (std::size_t i = 0; i < z.granaten.size(); ++i) {
-            z.granaten[i].ort = mische(a.granaten[i].ort, b.granaten[i].ort, t);
+    if (a.grenades.size() == b.grenades.size()) {
+        for (std::size_t i = 0; i < s.grenades.size(); ++i) {
+            s.grenades[i].pos = lerp(a.grenades[i].pos, b.grenades[i].pos, t);
         }
     }
-    if (a.explosionen.size() == b.explosionen.size()) {
-        for (std::size_t i = 0; i < z.explosionen.size(); ++i) {
-            z.explosionen[i].alter = mische(a.explosionen[i].alter, b.explosionen[i].alter, t);
+    if (a.explosions.size() == b.explosions.size()) {
+        for (std::size_t i = 0; i < s.explosions.size(); ++i) {
+            s.explosions[i].age = lerp(a.explosions[i].age, b.explosions[i].age, t);
         }
     }
-    if (a.helme.size() == b.helme.size()) {
-        for (std::size_t i = 0; i < z.helme.size(); ++i) {
-            z.helme[i].ort = mische(a.helme[i].ort, b.helme[i].ort, t);
-            z.helme[i].drehung = mische(a.helme[i].drehung, b.helme[i].drehung, t);
+    if (a.helmets.size() == b.helmets.size()) {
+        for (std::size_t i = 0; i < s.helmets.size(); ++i) {
+            s.helmets[i].pos = lerp(a.helmets[i].pos, b.helmets[i].pos, t);
+            s.helmets[i].rot = lerp(a.helmets[i].rot, b.helmets[i].rot, t);
         }
     }
-    if (a.rauch.size() == b.rauch.size()) {
-        for (std::size_t i = 0; i < z.rauch.size(); ++i) z.rauch[i].alter = mische(a.rauch[i].alter, b.rauch[i].alter, t);
+    if (a.smoke.size() == b.smoke.size()) {
+        for (std::size_t i = 0; i < s.smoke.size(); ++i) s.smoke[i].age = lerp(a.smoke[i].age, b.smoke[i].age, t);
     }
-    if (a.vex.aktiv && b.vex.aktiv) {
-        z.vex.gesundheit = mische(a.vex.gesundheit, b.vex.gesundheit, t);
-        z.vex.schild = mische(a.vex.schild, b.vex.schild, t);
-        if (b.vex.napalmRest <= a.vex.napalmRest) z.vex.napalmRest = mische(a.vex.napalmRest, b.vex.napalmRest, t);
+    if (a.vex.active && b.vex.active) {
+        s.vex.health = lerp(a.vex.health, b.vex.health, t);
+        s.vex.shield = lerp(a.vex.shield, b.vex.shield, t);
+        if (b.vex.napalmRem <= a.vex.napalmRem) s.vex.napalmRem = lerp(a.vex.napalmRem, b.vex.napalmRem, t);
     }
-    // Sentry Guns (Phase 1 Boss): nach ID zuordnen und Kopf-Drehung/Laser weich interpolieren.
-    for (SentryZustand& sb : z.sentries) {
-        for (const SentryZustand& sa : a.sentries) {
+    for (SentryState& sb : s.sentries) {
+        for (const SentryState& sa : a.sentries) {
             if (sa.id != sb.id) continue;
-            sb.gier = sa.gier + winkelUnterschied(sa.gier, sb.gier) * t;
-            sb.neigung = mische(sa.neigung, sb.neigung, t);
-            sb.aufbauAnteil = mische(sa.aufbauAnteil, sb.aufbauAnteil, t);
-            sb.trefferBlitz = sb.trefferBlitz > sa.trefferBlitz ? sb.trefferBlitz : mische(sa.trefferBlitz, sb.trefferBlitz, t);
-            sb.muendungsfeuer = sb.muendungsfeuer > sa.muendungsfeuer ? sb.muendungsfeuer : mische(sa.muendungsfeuer, sb.muendungsfeuer, t);
-            if (sa.laserAn && sb.laserAn && laenge(sb.laserEnde - sa.laserEnde) < 4.0f) {
-                sb.laserEnde = mische(sa.laserEnde, sb.laserEnde, t);
+            sb.yaw = sa.yaw + angleDiff(sa.yaw, sb.yaw) * t;
+            sb.pitch = lerp(sa.pitch, sb.pitch, t);
+            sb.deployFraction = lerp(sa.deployFraction, sb.deployFraction, t);
+            sb.hitFlash = sb.hitFlash > sa.hitFlash ? sb.hitFlash : lerp(sa.hitFlash, sb.hitFlash, t);
+            sb.muzzleFlash = sb.muzzleFlash > sa.muzzleFlash ? sb.muzzleFlash : lerp(sa.muzzleFlash, sb.muzzleFlash, t);
+            if (sa.laserOn && sb.laserOn && length(sb.laserEnd - sa.laserEnd) < 4.0f) {
+                sb.laserEnd = lerp(sa.laserEnd, sb.laserEnd, t);
             }
             break;
         }
     }
-    if (a.anzeige.entdeckt.size() == b.anzeige.entdeckt.size()) {
-        for (std::size_t i = 0; i < z.anzeige.entdeckt.size(); ++i) {
-            z.anzeige.entdeckt[i].alter = mische(a.anzeige.entdeckt[i].alter, b.anzeige.entdeckt[i].alter, t);
+    if (a.hud.detected.size() == b.hud.detected.size()) {
+        for (std::size_t i = 0; i < s.hud.detected.size(); ++i) {
+            s.hud.detected[i].age = lerp(a.hud.detected[i].age, b.hud.detected[i].age, t);
         }
     }
-    z.anzeige.blendung = mische(a.anzeige.blendung, b.anzeige.blendung, t);
-    z.spieler.plattenAnteil = mische(a.spieler.plattenAnteil, b.spieler.plattenAnteil, t);
-    z.spieler.messerAnteil = b.spieler.messerAnteil > a.spieler.messerAnteil
-                                 ? mische(a.spieler.messerAnteil, b.spieler.messerAnteil, t)
-                                 : b.spieler.messerAnteil;
-    z.spieler.wurfAnteil = mische(a.spieler.wurfAnteil, b.spieler.wurfAnteil, t);
-    if (b.anzeige.trefferMarke <= a.anzeige.trefferMarke) {
-        z.anzeige.trefferMarke = mische(a.anzeige.trefferMarke, b.anzeige.trefferMarke, t);
+    s.hud.flashblind = lerp(a.hud.flashblind, b.hud.flashblind, t);
+    s.player.plateRatio = lerp(a.player.plateRatio, b.player.plateRatio, t);
+    s.player.knifeRatio = b.player.knifeRatio > a.player.knifeRatio
+                                 ? lerp(a.player.knifeRatio, b.player.knifeRatio, t)
+                                 : b.player.knifeRatio;
+    s.player.throwRatio = lerp(a.player.throwRatio, b.player.throwRatio, t);
+    if (b.hud.hitmarker <= a.hud.hitmarker) {
+        s.hud.hitmarker = lerp(a.hud.hitmarker, b.hud.hitmarker, t);
     }
-    if (b.anzeige.schadenBlitz <= a.anzeige.schadenBlitz) {
-        z.anzeige.schadenBlitz = mische(a.anzeige.schadenBlitz, b.anzeige.schadenBlitz, t);
+    if (b.hud.damageFlash <= a.hud.damageFlash) {
+        s.hud.damageFlash = lerp(a.hud.damageFlash, b.hud.damageFlash, t);
     }
-    // Koop: Mitspieler nach Platz zuordnen und weich interpolieren.
-    for (MitspielerZustand& mb : z.mitspieler) {
-        for (const MitspielerZustand& ma : a.mitspieler) {
-            if (ma.platz != mb.platz) continue;
-            if (laenge(mb.ort - ma.ort) < 4.0f) mb.ort = mische(ma.ort, mb.ort, t);
-            mb.tempo = mische(ma.tempo, mb.tempo, t);
-            mb.gier = ma.gier + std::remainder(mb.gier - ma.gier, 2.0f * PI) * t;
-            mb.neigung = mische(ma.neigung, mb.neigung, t);
-            mb.duckAnteil = mische(ma.duckAnteil, mb.duckAnteil, t);
-            mb.sprintAnteil = mische(ma.sprintAnteil, mb.sprintAnteil, t);
-            mb.zielAnteil = mische(ma.zielAnteil, mb.zielAnteil, t);
-            mb.schrittPhase = mische(ma.schrittPhase, mb.schrittPhase, t);
-            mb.gesundheit = mische(ma.gesundheit, mb.gesundheit, t);
-            mb.aufhebeFortschritt = mische(ma.aufhebeFortschritt, mb.aufhebeFortschritt, t);
-            mb.muendungsfeuer = mb.muendungsfeuer > ma.muendungsfeuer
-                                    ? mb.muendungsfeuer
-                                    : mische(ma.muendungsfeuer, mb.muendungsfeuer, t);
+    for (TeammateState& mb : s.teammates) {
+        for (const TeammateState& ma : a.teammates) {
+            if (ma.slot != mb.slot) continue;
+            if (length(mb.pos - ma.pos) < 4.0f) mb.pos = lerp(ma.pos, mb.pos, t);
+            mb.vel = lerp(ma.vel, mb.vel, t);
+            mb.yaw = ma.yaw + std::remainder(mb.yaw - ma.yaw, 2.0f * PI) * t;
+            mb.pitch = lerp(ma.pitch, mb.pitch, t);
+            mb.crouchRatio = lerp(ma.crouchRatio, mb.crouchRatio, t);
+            mb.sprintRatio = lerp(ma.sprintRatio, mb.sprintRatio, t);
+            mb.adsRatio = lerp(ma.adsRatio, mb.adsRatio, t);
+            mb.stepPhase = lerp(ma.stepPhase, mb.stepPhase, t);
+            mb.health = lerp(ma.health, mb.health, t);
+            mb.reviveProgress = lerp(ma.reviveProgress, mb.reviveProgress, t);
+            mb.muzzleFlash = mb.muzzleFlash > ma.muzzleFlash
+                                 ? mb.muzzleFlash
+                                 : lerp(ma.muzzleFlash, mb.muzzleFlash, t);
             break;
         }
     }
-    if (a.zuschauer.aktiv && b.zuschauer.aktiv && a.zuschauer.platz == b.zuschauer.platz) {
-        z.zuschauer.spieler = mischeSpieler(a.zuschauer.spieler, b.zuschauer.spieler, t);
-        z.zuschauer.spieler.gier = a.zuschauer.spieler.gier +
-                                   std::remainder(b.zuschauer.spieler.gier - a.zuschauer.spieler.gier, 2.0f * PI) * t;
-        z.zuschauer.spieler.plattenAnteil = mische(a.zuschauer.spieler.plattenAnteil, b.zuschauer.spieler.plattenAnteil, t);
-        z.zuschauer.spieler.messerAnteil =
-            b.zuschauer.spieler.messerAnteil > a.zuschauer.spieler.messerAnteil
-                ? mische(a.zuschauer.spieler.messerAnteil, b.zuschauer.spieler.messerAnteil, t)
-                : b.zuschauer.spieler.messerAnteil;
-        z.zuschauer.spieler.wurfAnteil = mische(a.zuschauer.spieler.wurfAnteil, b.zuschauer.spieler.wurfAnteil, t);
-        z.zuschauer.spieler.granateKochen = mische(a.zuschauer.spieler.granateKochen, b.zuschauer.spieler.granateKochen, t);
-        z.zuschauer.spieler.hebeAufAnteil = mische(a.zuschauer.spieler.hebeAufAnteil, b.zuschauer.spieler.hebeAufAnteil, t);
-        z.zuschauer.spieler.aufhebeFortschritt =
-            mische(a.zuschauer.spieler.aufhebeFortschritt, b.zuschauer.spieler.aufhebeFortschritt, t);
-        z.zuschauer.ansicht = mischeAnsicht(a.zuschauer.ansicht, b.zuschauer.ansicht, t);
-        mischeWaffePov(z.zuschauer.waffe, a.zuschauer.waffe, b.zuschauer.waffe, t);
-        if (z.zuschauer.aktiveWaffe >= 0 && z.zuschauer.aktiveWaffe < ZUSTAND_WAFFEN_PLAETZE) {
-            z.zuschauer.waffenPlaetze[static_cast<std::size_t>(z.zuschauer.aktiveWaffe)] = z.zuschauer.waffe;
+    if (a.spectator.active && b.spectator.active && a.spectator.slot == b.spectator.slot) {
+        s.spectator.player = lerpPlayer(a.spectator.player, b.spectator.player, t);
+        s.spectator.player.yaw = a.spectator.player.yaw +
+                                 std::remainder(b.spectator.player.yaw - a.spectator.player.yaw, 2.0f * PI) * t;
+        s.spectator.player.plateRatio = lerp(a.spectator.player.plateRatio, b.spectator.player.plateRatio, t);
+        s.spectator.player.knifeRatio =
+            b.spectator.player.knifeRatio > a.spectator.player.knifeRatio
+                ? lerp(a.spectator.player.knifeRatio, b.spectator.player.knifeRatio, t)
+                : b.spectator.player.knifeRatio;
+        s.spectator.player.throwRatio = lerp(a.spectator.player.throwRatio, b.spectator.player.throwRatio, t);
+        s.spectator.player.grenadeCook = lerp(a.spectator.player.grenadeCook, b.spectator.player.grenadeCook, t);
+        s.spectator.player.revivingRatio = lerp(a.spectator.player.revivingRatio, b.spectator.player.revivingRatio, t);
+        s.spectator.player.reviveProgress =
+            lerp(a.spectator.player.reviveProgress, b.spectator.player.reviveProgress, t);
+        s.spectator.view = lerpView(a.spectator.view, b.spectator.view, t);
+        lerpWeaponPov(s.spectator.weapon, a.spectator.weapon, b.spectator.weapon, t);
+        if (s.spectator.activeWeapon >= 0 && s.spectator.activeWeapon < STATE_WEAPON_SLOTS) {
+            s.spectator.weaponSlots[static_cast<std::size_t>(s.spectator.activeWeapon)] = s.spectator.weapon;
         }
     }
-    return z;
+    return s;
 }
 
 } // namespace milly

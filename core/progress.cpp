@@ -15,27 +15,27 @@
 namespace milly {
 
 // ---------------------------------------------------------------------------
-// Kalender
+// Calendar
 // ---------------------------------------------------------------------------
 
-int tagNummer(int jahr, int monat, int tag) {
-    // Tage seit dem 1.1.1970 (Verfahren „days_from_civil“ von Howard Hinnant).
-    const int y = jahr - (monat <= 2 ? 1 : 0);
+int dayNumber(int year, int month, int day) {
+    // Days since 1970-01-01 (Howard Hinnant's days_from_civil).
+    const int y = year - (month <= 2 ? 1 : 0);
     const int era = (y >= 0 ? y : y - 399) / 400;
     const int yoe = y - era * 400;
-    const int doy = (153 * (monat + (monat > 2 ? -3 : 9)) + 2) / 5 + tag - 1;
+    const int doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
     const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     return era * 146097 + doe - 719468;
 }
 
-int montagDerWoche(int tag) {
-    // Der 1.1.1970 (Tag 0) war ein Donnerstag; Montag = 0 ... Sonntag = 6.
-    const int wochentag = ((tag + 3) % 7 + 7) % 7;
-    return tag - wochentag;
+int mondayOfWeek(int day) {
+    // 1970-01-01 (day 0) was a Thursday; Monday = 0 ... Sunday = 6.
+    const int weekday = ((day + 3) % 7 + 7) % 7;
+    return day - weekday;
 }
 
-std::string datumText(int tag) {
-    const int z = tag + 719468;
+std::string dateText(int day) {
+    const int z = day + 719468;
     const int era = (z >= 0 ? z : z - 146096) / 146097;
     const int doe = z - era * 146097;
     const int yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
@@ -50,1047 +50,1023 @@ std::string datumText(int tag) {
 }
 
 // ---------------------------------------------------------------------------
-// Level
+// Levels
 // ---------------------------------------------------------------------------
 
 namespace {
 
-LevelStand levelAus(const std::vector<int>& kurve, int xp) {
-    LevelStand l;
-    std::size_t erreicht = 0;
-    while (erreicht < kurve.size() && xp >= kurve[erreicht]) ++erreicht;
-    l.level = 1 + static_cast<int>(erreicht);
-    const int anfang = erreicht == 0 ? 0 : kurve[erreicht - 1];
-    l.xpImLevel = xp - anfang;
-    if (erreicht < kurve.size()) {
-        l.xpFuersLevel = kurve[erreicht] - anfang;
+LevelInfo levelFrom(const std::vector<int>& curve, int xp) {
+    LevelInfo l;
+    std::size_t reached = 0;
+    while (reached < curve.size() && xp >= curve[reached]) ++reached;
+    l.level = 1 + static_cast<int>(reached);
+    const int start = reached == 0 ? 0 : curve[reached - 1];
+    l.xpInLevel = xp - start;
+    if (reached < curve.size()) {
+        l.xpForLevel = curve[reached] - start;
     } else {
-        l.hoechstes = true;
-        l.xpFuersLevel = 0;
+        l.maxed = true;
+        l.xpForLevel = 0;
     }
     return l;
 }
 
-bool enthaelt(const std::vector<std::string>& liste, const std::string& id) {
-    return std::find(liste.begin(), liste.end(), id) != liste.end();
+bool contains(const std::vector<std::string>& list, const std::string& id) {
+    return std::find(list.begin(), list.end(), id) != list.end();
 }
 
-const TarnAufgabe* tarnAufgabe(const FortschrittWerte& fw, const std::string& id) {
-    for (const TarnAufgabe& t : fw.tarnmuster) {
-        if (t.teil == id) return &t;
+const CamoChallenge* camoChallenge(const ProgressValues& pv, const std::string& id) {
+    for (const CamoChallenge& t : pv.camoChallenges) {
+        if (t.partId == id) return &t;
     }
     return nullptr;
 }
 
-std::string teilName(const Werte& werte, WaffenKlasse k, const std::string& id) {
-    const AttachmentWerte* a = findeAttachment(werte, id, k);
+std::string partName(const Values& values, WeaponClass k, const std::string& id) {
+    const AttachmentValues* a = findAttachment(values, id, k);
     return a ? a->name : id;
 }
 
-// "A", "A und B", "A, B und C"
-std::string aufzaehlung(const std::vector<std::string>& teile) {
+// "A", "A and B", "A, B and C"
+std::string joinList(const std::vector<std::string>& parts) {
     std::string text;
-    for (std::size_t i = 0; i < teile.size(); ++i) {
-        if (i > 0) text += i + 1 == teile.size() ? " und " : ", ";
-        text += teile[i];
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        if (i > 0) text += i + 1 == parts.size() ? " and " : ", ";
+        text += parts[i];
     }
     return text;
 }
 
-int& tarnStandVon(WaffenFortschritt& wf, const std::string& id) {
-    for (auto& [teil, stand] : wf.tarnStand) {
-        if (teil == id) return stand;
+int& camoProgressOf(WeaponProgress& wf, const std::string& id) {
+    for (auto& [part, prog] : wf.camoProgress) {
+        if (part == id) return prog;
     }
-    wf.tarnStand.push_back({id, 0});
-    return wf.tarnStand.back().second;
+    wf.camoProgress.push_back({id, 0});
+    return wf.camoProgress.back().second;
 }
 
-int tarnStand(const WaffenFortschritt& wf, const std::string& id) {
-    for (const auto& [teil, stand] : wf.tarnStand) {
-        if (teil == id) return stand;
+int getCamoProgress(const WeaponProgress& wf, const std::string& id) {
+    for (const auto& [part, prog] : wf.camoProgress) {
+        if (part == id) return prog;
     }
     return 0;
 }
 
 } // namespace
 
-LevelStand spielerLevel(const FortschrittWerte& w, int xp) {
-    return levelAus(w.spielerXp, xp);
+LevelInfo playerLevel(const ProgressValues& w, int xp) {
+    return levelFrom(w.playerXp, xp);
 }
 
-LevelStand waffenLevel(const FortschrittWerte& w, int xp) {
-    return levelAus(w.waffenXp, xp);
+LevelInfo weaponLevel(const ProgressValues& w, int xp) {
+    return levelFrom(w.weaponXp, xp);
 }
 
-int hoechstesSpielerLevel(const FortschrittWerte& w) {
-    return 1 + static_cast<int>(w.spielerXp.size());
+int maxPlayerLevel(const ProgressValues& w) {
+    return 1 + static_cast<int>(w.playerXp.size());
 }
 
-int hoechstesWaffenLevel(const FortschrittWerte& w) {
-    return 1 + static_cast<int>(w.waffenXp.size());
+int maxWeaponLevel(const ProgressValues& w) {
+    return 1 + static_cast<int>(w.weaponXp.size());
 }
 
 // ---------------------------------------------------------------------------
-// Was ist frei?
+// Unlocks
 // ---------------------------------------------------------------------------
 
-int teilAbSpielerlevel(const Werte& werte, const std::string& id) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    for (const auto& [teil, level] : fw.anhaengerAbLevel) {
-        if (teil == id) return level;
+int partUnlockPlayerLevel(const Values& values, const std::string& id) {
+    const ProgressValues& pv = values.progress;
+    for (const auto& [part, level] : pv.charmUnlockLevel) {
+        if (part == id) return level;
     }
-    for (const auto& [teil, level] : fw.skinAbLevel) {
-        if (teil == id) return level;
+    for (const auto& [part, level] : pv.skinUnlockLevel) {
+        if (part == id) return level;
     }
     return 0;
 }
 
-int teilAbWaffenlevel(const Werte& werte, WaffenKlasse klasse, const std::string& id) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    for (const auto& [teil, level] : fw.teilAbLevel[static_cast<std::size_t>(klasse)]) {
-        if (teil == id) return level;
+int partUnlockWeaponLevel(const Values& values, WeaponClass weaponClass, const std::string& id) {
+    const ProgressValues& pv = values.progress;
+    for (const auto& [part, level] : pv.partUnlockLevel[static_cast<std::size_t>(weaponClass)]) {
+        if (part == id) return level;
     }
-    for (const auto& [teil, level] : fw.anhaengerAbLevel) {
-        if (teil == id) return 0;
+    for (const auto& [part, level] : pv.charmUnlockLevel) {
+        if (part == id) return 0;
     }
-    for (const auto& [teil, level] : fw.skinAbLevel) {
-        if (teil == id) return 0;
+    for (const auto& [part, level] : pv.skinUnlockLevel) {
+        if (part == id) return 0;
     }
-    for (const TrophaeenAufgabe& ta : fw.trophaeen) {
-        if (ta.teil == id) return 0;
+    for (const TrophyChallenge& tc : pv.trophyChallenges) {
+        if (tc.partId == id) return 0;
     }
-    if (tarnAufgabe(fw, id)) return 0;
+    if (camoChallenge(pv, id)) return 0;
     return 1;
 }
 
-bool teilFrei(const Werte& werte, const Fortschritt& f, WaffenKlasse klasse, const std::string& id) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen || id.empty()) return true;
-    for (const auto& [teil, level] : fw.teilAbLevel[static_cast<std::size_t>(klasse)]) {
-        if (teil == id) return waffenLevel(fw, f.waffe(klasse).xp).level >= level;
+bool isPartUnlocked(const Values& values, const Progress& p, WeaponClass weaponClass, const std::string& id) {
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded || id.empty()) return true;
+    for (const auto& [part, level] : pv.partUnlockLevel[static_cast<std::size_t>(weaponClass)]) {
+        if (part == id) return weaponLevel(pv, p.weapon(weaponClass).xp).level >= level;
     }
-    for (const auto& [teil, level] : fw.anhaengerAbLevel) {
-        if (teil == id) return spielerLevel(fw, f.spielerXp).level >= level;
+    for (const auto& [part, level] : pv.charmUnlockLevel) {
+        if (part == id) return playerLevel(pv, p.playerXp).level >= level;
     }
-    for (const TrophaeenAufgabe& ta : fw.trophaeen) {
-        if (ta.teil == id) return trophaeeFrei(werte, f, id);
+    for (const TrophyChallenge& tc : pv.trophyChallenges) {
+        if (tc.partId == id) return isTrophyUnlocked(values, p, id);
     }
-    for (const auto& [teil, level] : fw.skinAbLevel) {
-        if (teil == id) return spielerLevel(fw, f.spielerXp).level >= level;
+    for (const auto& [part, level] : pv.skinUnlockLevel) {
+        if (part == id) return playerLevel(pv, p.playerXp).level >= level;
     }
-    if (tarnAufgabe(fw, id)) return enthaelt(f.waffe(klasse).tarnFrei, id);
+    if (camoChallenge(pv, id)) return contains(p.weapon(weaponClass).unlockedCamos, id);
     return true;
 }
 
-std::string sperrGrund(const Werte& werte, const Fortschritt& f, WaffenKlasse klasse, const std::string& id) {
-    if (teilFrei(werte, f, klasse, id)) return {};
-    const FortschrittWerte& fw = werte.fortschritt;
-    for (const auto& [teil, level] : fw.teilAbLevel[static_cast<std::size_t>(klasse)]) {
-        if (teil == id) return "ab Waffenlevel " + std::to_string(level);
+std::string lockReason(const Values& values, const Progress& p, WeaponClass weaponClass, const std::string& id) {
+    if (isPartUnlocked(values, p, weaponClass, id)) return {};
+    const ProgressValues& pv = values.progress;
+    for (const auto& [part, level] : pv.partUnlockLevel[static_cast<std::size_t>(weaponClass)]) {
+        if (part == id) return "Weapon Level " + std::to_string(level);
     }
-    for (const auto& [teil, level] : fw.anhaengerAbLevel) {
-        if (teil == id) return "ab Spielerlevel " + std::to_string(level);
+    for (const auto& [part, level] : pv.charmUnlockLevel) {
+        if (part == id) return "Player Level " + std::to_string(level);
     }
-    for (const TrophaeenAufgabe& ta : fw.trophaeen) {
-        if (ta.teil == id) return trophaeeSperrGrund(werte, f, id);
+    for (const TrophyChallenge& tc : pv.trophyChallenges) {
+        if (tc.partId == id) return trophyLockReason(values, p, id);
     }
-    for (const auto& [teil, level] : fw.skinAbLevel) {
-        if (teil == id) return "ab Spielerlevel " + std::to_string(level);
+    for (const auto& [part, level] : pv.skinUnlockLevel) {
+        if (part == id) return "Player Level " + std::to_string(level);
     }
-    if (const TarnAufgabe* t = tarnAufgabe(fw, id)) {
-        if (t->goldAlle) {
-            int geschafft = 0;
-            for (const WaffenFortschritt& wf : f.waffen) {
-                bool hatAlle = !t->nach.empty();
-                for (const std::string& vorher : t->nach) hatAlle = hatAlle && enthaelt(wf.tarnFrei, vorher);
-                geschafft += hatAlle ? 1 : 0;
+    if (const CamoChallenge* t = camoChallenge(pv, id)) {
+        if (t->allGold) {
+            int done = 0;
+            for (const WeaponProgress& wf : p.weapons) {
+                bool hasAll = !t->prerequisite.empty();
+                for (const std::string& prev : t->prerequisite) hasAll = hasAll && contains(wf.unlockedCamos, prev);
+                done += hasAll ? 1 : 0;
             }
-            std::vector<std::string> namen;
-            for (const std::string& vorher : t->nach) namen.push_back(teilName(werte, klasse, vorher));
-            return aufzaehlung(namen) + " an allen " + std::to_string(WAFFEN_ANZAHL) +
-                   " Waffen (" + std::to_string(geschafft) + "/" + std::to_string(WAFFEN_ANZAHL) + ")";
+            std::vector<std::string> names;
+            for (const std::string& prev : t->prerequisite) names.push_back(partName(values, weaponClass, prev));
+            return joinList(names) + " on all " + std::to_string(WEAPON_COUNT) +
+                   " weapons (" + std::to_string(done) + "/" + std::to_string(WEAPON_COUNT) + ")";
         }
-        const WaffenFortschritt& wf = f.waffe(klasse);
-        std::vector<std::string> fehlt;
-        for (const std::string& vorher : t->nach) {
-            if (!enthaelt(wf.tarnFrei, vorher)) fehlt.push_back(teilName(werte, klasse, vorher));
+        const WeaponProgress& wf = p.weapon(weaponClass);
+        std::vector<std::string> missing;
+        for (const std::string& prev : t->prerequisite) {
+            if (!contains(wf.unlockedCamos, prev)) missing.push_back(partName(values, weaponClass, prev));
         }
-        std::string was;
-        const bool projektilWaffe = werte.grundwaffe(klasse).projektil &&
-                                    werte.grundwaffe(klasse).projektilWirkung == ProjektilWirkung::Explosion;
-        const std::string zahl = std::to_string(t->anzahl);
-        const bool einer = t->anzahl == 1;
-        switch (t->art) {
-        case AufgabenArt::Kopfschuesse:
-            was = zahl + (projektilWaffe ? " Direkttreffer" : (einer ? " Kopfschuss" : " Kopfschüsse"));
+        std::string what;
+        const bool isExplosiveProjectile = values.baseWeapon(weaponClass).isProjectile &&
+                                           values.baseWeapon(weaponClass).projectileEffect == ProjectileEffect::Explosion;
+        const std::string countStr = std::to_string(t->target);
+        const bool one = t->target == 1;
+        switch (t->kind) {
+        case ChallengeKind::Headshots:
+            what = countStr + (isExplosiveProjectile ? (one ? " Direct Hit" : " Direct Hits") : (one ? " Headshot" : " Headshots"));
             break;
-        case AufgabenArt::Gepanzerte: was = zahl + (einer ? " Gepanzerter" : " Gepanzerte"); break;
-        case AufgabenArt::Stuermer: was = zahl + " Stürmer"; break;
-        case AufgabenArt::Spezialisten: was = zahl + (einer ? " Spezialist" : " Spezialisten"); break;
-        case AufgabenArt::Infiltrator: was = zahl + (einer ? " Infiltrator" : " Infiltratoren"); break;
-        case AufgabenArt::Grenadier: was = zahl + (einer ? " Grenadier" : " Grenadiere"); break;
-        case AufgabenArt::Sniper: was = zahl + " Sniper"; break;
-        case AufgabenArt::Juggernaut: was = zahl + (einer ? " Juggernaut" : " Juggernauts"); break;
-        case AufgabenArt::Serie: was = zahl + (einer ? " Serie" : " Serien"); break;
-        case AufgabenArt::InBewegung: was = zahl + (einer ? " Kill in Bewegung" : " Kills in Bewegung"); break;
-        default: was = zahl + (einer ? " Kill" : " Kills"); break;
+        case ChallengeKind::Armored: what = countStr + " Armored"; break;
+        case ChallengeKind::Rusher: what = countStr + (one ? " Rusher" : " Rushers"); break;
+        case ChallengeKind::Specialists: what = countStr + (one ? " Specialist" : " Specialists"); break;
+        case ChallengeKind::Infiltrator: what = countStr + (one ? " Infiltrator" : " Infiltrators"); break;
+        case ChallengeKind::Grenadier: what = countStr + (one ? " Grenadier" : " Grenadiers"); break;
+        case ChallengeKind::Sniper: what = countStr + (one ? " Sniper" : " Snipers"); break;
+        case ChallengeKind::Juggernaut: what = countStr + (one ? " Juggernaut" : " Juggernauts"); break;
+        case ChallengeKind::Streak: what = countStr + (one ? " Streak" : " Streaks"); break;
+        case ChallengeKind::Moving: what = countStr + (one ? " Kill on the Move" : " Kills on the Move"); break;
+        default: what = countStr + (one ? " Kill" : " Kills"); break;
         }
-        if (!t->nach.empty()) was = zahl + " weitere" + was.substr(zahl.size());
-        if (!fehlt.empty()) return "erst " + aufzaehlung(fehlt) + ", dann " + was;
-        return was + " mit dieser Waffe (" + std::to_string(tarnStand(wf, id)) + "/" + zahl + ")";
+        if (!t->prerequisite.empty()) what = countStr + " more" + what.substr(countStr.size());
+        if (!missing.empty()) return "First " + joinList(missing) + ", then " + what;
+        return what + " with this weapon (" + std::to_string(getCamoProgress(wf, id)) + "/" + countStr + ")";
     }
-    return "gesperrt";
+    return "locked";
 }
 
-bool waffeFrei(const Werte& werte, const Fortschritt& f, WaffenKlasse klasse) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen) return true;
-    return spielerLevel(fw, f.spielerXp).level >= fw.waffeAbLevel[static_cast<std::size_t>(klasse)];
+bool isWeaponUnlocked(const Values& values, const Progress& p, WeaponClass weaponClass) {
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded) return true;
+    return playerLevel(pv, p.playerXp).level >= pv.weaponUnlockLevel[static_cast<std::size_t>(weaponClass)];
 }
 
-bool rauchFrei(const Werte& werte, const Fortschritt& f) {
-    return taktikFrei(werte, f, TaktikArt::Rauch);
+bool isSmokeUnlocked(const Values& values, const Progress& p) {
+    return isTacticalUnlocked(values, p, TacticalKind::Smoke);
 }
 
-int perkPlaetze(const Werte& werte, const Fortschritt& f) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen) return PERK_PLAETZE;
-    const int level = spielerLevel(fw, f.spielerXp).level;
-    int plaetze = 0;
-    for (int ab : fw.perkPlatzAbLevel) plaetze += level >= ab ? 1 : 0;
-    return plaetze;
+int unlockedPerkSlots(const Values& values, const Progress& p) {
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded) return PERK_SLOTS;
+    const int level = playerLevel(pv, p.playerXp).level;
+    int slots = 0;
+    for (int req : pv.perkSlotUnlockLevel) slots += level >= req ? 1 : 0;
+    return slots;
 }
 
-bool perkPlatzFrei(const Werte& werte, const Fortschritt& f, int platz) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (platz < 0 || platz >= PERK_PLAETZE) return false;
-    if (!fw.geladen) return true;
-    return spielerLevel(fw, f.spielerXp).level >= fw.perkPlatzAbLevel[static_cast<std::size_t>(platz)];
+bool isPerkSlotUnlocked(const Values& values, const Progress& p, int slot) {
+    const ProgressValues& pv = values.progress;
+    if (slot < 0 || slot >= PERK_SLOTS) return false;
+    if (!pv.loaded) return true;
+    return playerLevel(pv, p.playerXp).level >= pv.perkSlotUnlockLevel[static_cast<std::size_t>(slot)];
 }
 
-bool perkFrei(const Werte& werte, const Fortschritt& f, const std::string& id) {
-    const PerkWerte* p = findePerk(werte, id);
-    if (!p) return false;
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen) return true;
-    return spielerLevel(fw, f.spielerXp).level >= p->abSpielerlevel;
+bool isPerkUnlocked(const Values& values, const Progress& p, const std::string& id) {
+    const PerkValues* pk = findPerk(values, id);
+    if (!pk) return false;
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded) return true;
+    return playerLevel(pv, p.playerXp).level >= pk->unlockLevel;
 }
 
-Loadout wirksamesLoadout(const Loadout& loadout, const Werte& werte, const Fortschritt* f) {
+Loadout effectiveLoadout(const Loadout& loadout, const Values& values, const Progress* p) {
     Loadout l = loadout;
-    if (!f || !werte.fortschritt.geladen) {
-        bereinige(l, werte);
+    if (!p || !values.progress.loaded) {
+        sanitize(l, values);
         return l;
     }
-    if (!waffeFrei(werte, *f, l.primaer)) l.primaer = WaffenKlasse::Sturmgewehr;
-    if (!waffeFrei(werte, *f, l.sekundaer)) l.sekundaer = WaffenKlasse::Pistole;
-    if (!toedlichFrei(werte, *f, l.toedlich)) l.toedlich = ToedlichArt::Splitter;
-    if (l.taktik == TaktikArt::Blend && l.rauch) l.taktik = TaktikArt::Rauch;
-    if (!taktikFrei(werte, *f, l.taktik)) l.taktik = TaktikArt::Blend;
-    l.rauch = (l.taktik == TaktikArt::Rauch);
-    if (!feldFrei(werte, *f, l.feld)) l.feld = FeldAusruestungArt::Munitionskiste;
-    // Gesperrte Killserien (Grundgerüst 29.11.2026): Der Platz wird ungültig; ordneKillstreaks (in bereinige unten)
-    // füllt ihn mit der ersten freien, noch unbenutzten Serie (UAV, Mörser, Overdrive sind immer frei).
-    for (KillstreakArt& ks : l.killstreaks) {
-        if (!killstreakFrei(werte, *f, ks)) ks = static_cast<KillstreakArt>(KILLSTREAK_ANZAHL);
+    if (!isWeaponUnlocked(values, *p, l.primary)) l.primary = WeaponClass::AssaultRifle;
+    if (!isWeaponUnlocked(values, *p, l.secondary)) l.secondary = WeaponClass::Pistol;
+    if (!isLethalUnlocked(values, *p, l.lethal)) l.lethal = LethalKind::Frag;
+    if (l.tactical == TacticalKind::Flash && l.smoke) l.tactical = TacticalKind::Smoke;
+    if (!isTacticalUnlocked(values, *p, l.tactical)) l.tactical = TacticalKind::Flash;
+    l.smoke = (l.tactical == TacticalKind::Smoke);
+    if (!isFieldUpgradeUnlocked(values, *p, l.field)) l.field = FieldUpgradeKind::AmmoBox;
+    for (KillstreakKind& ks : l.killstreaks) {
+        if (!isKillstreakUnlocked(values, *p, ks)) ks = static_cast<KillstreakKind>(KILLSTREAK_COUNT);
     }
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        Bau& bau = l.baue[static_cast<std::size_t>(k)];
-        for (std::string& teil : bau.teil) {
-            if (!teil.empty() && !teilFrei(werte, *f, static_cast<WaffenKlasse>(k), teil)) teil.clear();
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        Build& build = l.builds[static_cast<std::size_t>(k)];
+        for (std::string& part : build.part) {
+            if (!part.empty() && !isPartUnlocked(values, *p, static_cast<WeaponClass>(k), part)) part.clear();
         }
     }
-    // Perks (M5d, Schritt 16.4): Jeder steht auf seinem Platz; es zählt nur, was frei ist und dessen Platz frei ist.
-    ordnePerks(l.perks, werte);
-    for (int i = 0; i < PERK_PLAETZE; ++i) {
+    sortPerks(l.perks, values);
+    for (int i = 0; i < PERK_SLOTS; ++i) {
         std::string& perk = l.perks[static_cast<std::size_t>(i)];
         if (perk.empty()) continue;
-        if (!perkPlatzFrei(werte, *f, i) || !perkFrei(werte, *f, perk)) perk.clear();
+        if (!isPerkSlotUnlocked(values, *p, i) || !isPerkUnlocked(values, *p, perk)) perk.clear();
     }
-    // Falls Waffenmeister aktiv ist, aber keine Spezialwaffe frei ist, fällt der Perk-Platz-3-Effekt weg.
-    if (perkWirkung(werte, l).dritterWaffenplatz && !waffeFrei(werte, *f, l.spezial)) {
+    if (computePerkEffect(values, l).thirdWeaponSlot && !isWeaponUnlocked(values, *p, l.special)) {
         for (std::string& perk : l.perks) {
-            if (const PerkWerte* p = findePerk(werte, perk); p && p->dritterWaffenplatz) perk.clear();
+            if (const PerkValues* pk = findPerk(values, perk); pk && pk->thirdWeaponSlot) perk.clear();
         }
     }
-    bereinige(l, werte);
+    sanitize(l, values);
     return l;
 }
 
-Bau erzeugeZufallsBau(const Werte& werte, WaffenKlasse klasse, const Fortschritt* f, Zufall& zufall,
-                      bool mitKosmetik, float leerAnteil) {
-    Bau bau;
-    if (f && !waffeFrei(werte, *f, klasse)) return bau;
-    const float leerW = std::clamp(leerAnteil, 0.0f, 1.0f);
-    const std::vector<const AttachmentWerte*> alle = teileFuer(werte, klasse);
+Build generateRandomBuild(const Values& values, WeaponClass weaponClass, const Progress* p, Random& rng,
+                          bool withCosmetics, float emptyRatio) {
+    Build build;
+    if (p && !isWeaponUnlocked(values, *p, weaponClass)) return build;
+    const float emptyProb = std::clamp(emptyRatio, 0.0f, 1.0f);
+    const std::vector<const AttachmentValues*> all = partsFor(values, weaponClass);
 
-    // Pro Slot alle freigeschalteten Teile sammeln (deterministische Reihenfolge aus attachments.toml).
-    std::array<std::vector<const AttachmentWerte*>, SLOT_ANZAHL> freiProSlot;
-    for (const AttachmentWerte* a : alle) {
+    std::array<std::vector<const AttachmentValues*>, SLOT_COUNT> unlockedBySlot;
+    for (const AttachmentValues* a : all) {
         if (!a) continue;
-        if (!mitKosmetik && istKosmetik(a->slot)) continue;
-        if (f && !teilFrei(werte, *f, klasse, a->id)) continue;
-        freiProSlot[static_cast<std::size_t>(a->slot)].push_back(a);
+        if (!withCosmetics && isCosmeticSlot(a->slot)) continue;
+        if (p && !isPartUnlocked(values, *p, weaponClass, a->id)) continue;
+        unlockedBySlot[static_cast<std::size_t>(a->slot)].push_back(a);
     }
 
-    int belegt = 0;
-    std::vector<int> verfuegbareSlots;
-    std::vector<int> verfuegbareTechnikSlots;
-    for (int i = 0; i < SLOT_ANZAHL; ++i) {
-        const auto& kandidaten = freiProSlot[static_cast<std::size_t>(i)];
-        if (kandidaten.empty()) continue;
+    int equipped = 0;
+    std::vector<int> availableSlots;
+    std::vector<int> availableTechSlots;
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        const auto& candidates = unlockedBySlot[static_cast<std::size_t>(i)];
+        if (candidates.empty()) continue;
         const Slot sl = static_cast<Slot>(i);
-        verfuegbareSlots.push_back(i);
-        if (!istKosmetik(sl)) verfuegbareTechnikSlots.push_back(i);
+        availableSlots.push_back(i);
+        if (!isCosmeticSlot(sl)) availableTechSlots.push_back(i);
 
-        // Kosmetik etwas seltener automatisch füllen (Abwechslung, nicht jeder Zufalls-Bau mit Anhänger).
-        const float slotLeer = (sl == Slot::Anhaenger) ? std::max(leerW, 0.55f)
-                             : (sl == Slot::Kosmetik ? std::max(leerW, 0.35f) : leerW);
-        if (zufall.einheit() < slotLeer) continue;
-        const std::uint32_t wahl = zufall.ganzzahl(static_cast<std::uint32_t>(kandidaten.size()));
-        bau.in(sl) = kandidaten[wahl]->id;
-        ++belegt;
+        const float slotEmpty = (sl == Slot::Charm) ? std::max(emptyProb, 0.55f)
+                              : (sl == Slot::Cosmetic ? std::max(emptyProb, 0.35f) : emptyProb);
+        if (rng.unit() < slotEmpty) continue;
+        const std::uint32_t choice = rng.nextInt(static_cast<std::uint32_t>(candidates.size()));
+        build.in(sl) = candidates[choice]->id;
+        ++equipped;
     }
 
-    // Falls trotz verfügbarer Teile zufällig alle Slots leer blieben (und leerW < 1), mindestens einen Slot füllen.
-    if (belegt == 0 && leerW < 1.0f && !verfuegbareSlots.empty()) {
-        const auto& quelle = !verfuegbareTechnikSlots.empty() ? verfuegbareTechnikSlots : verfuegbareSlots;
-        const int slotIdx = quelle[zufall.ganzzahl(static_cast<std::uint32_t>(quelle.size()))];
-        const auto& kandidaten = freiProSlot[static_cast<std::size_t>(slotIdx)];
-        bau.in(static_cast<Slot>(slotIdx)) = kandidaten[zufall.ganzzahl(static_cast<std::uint32_t>(kandidaten.size()))]->id;
+    if (equipped == 0 && emptyProb < 1.0f && !availableSlots.empty()) {
+        const auto& source = !availableTechSlots.empty() ? availableTechSlots : availableSlots;
+        const int slotIdx = source[rng.nextInt(static_cast<std::uint32_t>(source.size()))];
+        const auto& candidates = unlockedBySlot[static_cast<std::size_t>(slotIdx)];
+        build.in(static_cast<Slot>(slotIdx)) = candidates[rng.nextInt(static_cast<std::uint32_t>(candidates.size()))]->id;
     }
 
-    bereinige(bau, werte, klasse);
-    return bau;
+    sanitize(build, values, weaponClass);
+    return build;
 }
 
 // ---------------------------------------------------------------------------
-// Buchen
+// Recording Events
 // ---------------------------------------------------------------------------
 
 namespace {
 
-// Marke „NEU“ (M5d, Schritt 16.3): merkt sich frisch Freigeschaltetes (höchstens 400 Einträge).
-void merkeNeu(Fortschritt& f, const std::string& schluessel) {
-    if (schluessel.empty() || enthaelt(f.neu, schluessel)) return;
-    if (f.neu.size() >= 400) f.neu.erase(f.neu.begin());
-    f.neu.push_back(schluessel);
+void markUnseen(Progress& p, const std::string& key) {
+    if (key.empty() || contains(p.unseen, key)) return;
+    if (p.unseen.size() >= 400) p.unseen.erase(p.unseen.begin());
+    p.unseen.push_back(key);
 }
 
-// Was mit diesem Spielerlevel neu frei wird (Namen zum Anzeigen).
-std::vector<std::string> neuBeiSpielerlevel(const Werte& werte, int level) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    std::vector<std::string> neu;
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        if (fw.waffeAbLevel[static_cast<std::size_t>(k)] == level) neu.push_back(werte.grundwaffe(static_cast<WaffenKlasse>(k)).name);
+std::vector<std::string> newAtPlayerLevel(const Values& values, int level) {
+    const ProgressValues& pv = values.progress;
+    std::vector<std::string> items;
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        if (pv.weaponUnlockLevel[static_cast<std::size_t>(k)] == level) items.push_back(values.baseWeapon(static_cast<WeaponClass>(k)).name);
     }
-    if (fw.rauchAbLevel == level) neu.push_back("Rauchgranate");
-    for (int i = 1; i < PERK_PLAETZE; ++i) {
-        if (fw.perkPlatzAbLevel[static_cast<std::size_t>(i)] == level) neu.push_back("Perk-Platz " + std::to_string(i + 1));
+    if (pv.smokeUnlockLevel == level) items.push_back("Smoke Grenade");
+    for (int i = 1; i < PERK_SLOTS; ++i) {
+        if (pv.perkSlotUnlockLevel[static_cast<std::size_t>(i)] == level) items.push_back("Perk Slot " + std::to_string(i + 1));
     }
-    for (const PerkWerte& p : werte.perks) {
-        if (p.abSpielerlevel == level) neu.push_back("Perk „" + p.name + "“");
+    for (const PerkValues& p : values.perks) {
+        if (p.unlockLevel == level) items.push_back("Perk \"" + p.name + "\"");
     }
-    for (const auto& [teil, ab] : fw.anhaengerAbLevel) {
-        if (ab == level) neu.push_back(teilName(werte, WaffenKlasse::Sturmgewehr, teil));
+    for (const auto& [part, req] : pv.charmUnlockLevel) {
+        if (req == level) items.push_back(partName(values, WeaponClass::AssaultRifle, part));
     }
-    for (const auto& [teil, ab] : fw.skinAbLevel) {
-        if (ab == level) neu.push_back(teilName(werte, WaffenKlasse::Sturmgewehr, teil));
+    for (const auto& [part, req] : pv.skinUnlockLevel) {
+        if (req == level) items.push_back(partName(values, WeaponClass::AssaultRifle, part));
     }
-    return neu;
+    return items;
 }
 
-std::vector<std::string> neuBeiWaffenlevel(const Werte& werte, WaffenKlasse k, int level) {
-    std::vector<std::string> neu;
-    for (const auto& [teil, ab] : werte.fortschritt.teilAbLevel[static_cast<std::size_t>(k)]) {
-        if (ab == level) neu.push_back(teilName(werte, k, teil));
+std::vector<std::string> newAtWeaponLevel(const Values& values, WeaponClass k, int level) {
+    std::vector<std::string> items;
+    for (const auto& [part, req] : values.progress.partUnlockLevel[static_cast<std::size_t>(k)]) {
+        if (req == level) items.push_back(partName(values, k, part));
     }
-    return neu;
+    return items;
 }
 
-void gibSpielerXp(Fortschritt& f, const Werte& werte, int xp, std::vector<FortschrittsMeldung>& meldungen) {
+void grantPlayerXp(Progress& p, const Values& values, int xp, std::vector<ProgressNotice>& notices) {
     if (xp <= 0) return;
-    const FortschrittWerte& fw = werte.fortschritt;
-    const int vorher = spielerLevel(fw, f.spielerXp).level;
-    f.spielerXp = static_cast<int>(std::min<long long>(static_cast<long long>(f.spielerXp) + xp, 1000000000LL));
-    const int nachher = spielerLevel(fw, f.spielerXp).level;
-    for (int level = vorher + 1; level <= nachher; ++level) {
-        FortschrittsMeldung m;
-        m.art = FortschrittsMeldung::Art::SpielerLevel;
+    const ProgressValues& pv = values.progress;
+    const int before = playerLevel(pv, p.playerXp).level;
+    p.playerXp = static_cast<int>(std::min<long long>(static_cast<long long>(p.playerXp) + xp, 1000000000LL));
+    const int after = playerLevel(pv, p.playerXp).level;
+    for (int level = before + 1; level <= after; ++level) {
+        ProgressNotice m;
+        m.kind = ProgressNotice::Kind::PlayerLevel;
         m.level = level;
-        const std::vector<std::string> neu = neuBeiSpielerlevel(werte, level);
-        m.text = "Spielerlevel " + std::to_string(level) + (neu.empty() ? "" : " – neu: " + aufzaehlung(neu));
-        meldungen.push_back(m);
-        // Marke „NEU“ (M5d): Waffen, Perks, Anhänger und Spielerlevel-Skins dieses Levels.
-        for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-            if (fw.waffeAbLevel[static_cast<std::size_t>(k)] == level) merkeNeu(f, neuSchluesselWaffe(static_cast<WaffenKlasse>(k)));
+        const std::vector<std::string> items = newAtPlayerLevel(values, level);
+        m.text = "Player Level " + std::to_string(level) + (items.empty() ? "" : " - new: " + joinList(items));
+        notices.push_back(m);
+        for (int k = 0; k < WEAPON_COUNT; ++k) {
+            if (pv.weaponUnlockLevel[static_cast<std::size_t>(k)] == level) markUnseen(p, unseenKeyWeapon(static_cast<WeaponClass>(k)));
         }
-        for (const PerkWerte& p : werte.perks) {
-            if (p.abSpielerlevel == level) merkeNeu(f, neuSchluesselPerk(p.id));
+        for (const PerkValues& pk : values.perks) {
+            if (pk.unlockLevel == level) markUnseen(p, unseenKeyPerk(pk.id));
         }
-        for (const auto& [teil, ab] : fw.anhaengerAbLevel) {
-            if (ab != level) continue;
-            for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-                if (findeAttachment(werte, teil, static_cast<WaffenKlasse>(k))) merkeNeu(f, neuSchluessel(static_cast<WaffenKlasse>(k), teil));
+        for (const auto& [part, req] : pv.charmUnlockLevel) {
+            if (req != level) continue;
+            for (int k = 0; k < WEAPON_COUNT; ++k) {
+                if (findAttachment(values, part, static_cast<WeaponClass>(k))) markUnseen(p, unseenKeyPart(static_cast<WeaponClass>(k), part));
             }
         }
-        for (const auto& [teil, ab] : fw.skinAbLevel) {
-            if (ab != level) continue;
-            for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-                if (findeAttachment(werte, teil, static_cast<WaffenKlasse>(k))) merkeNeu(f, neuSchluessel(static_cast<WaffenKlasse>(k), teil));
+        for (const auto& [part, req] : pv.skinUnlockLevel) {
+            if (req != level) continue;
+            for (int k = 0; k < WEAPON_COUNT; ++k) {
+                if (findAttachment(values, part, static_cast<WeaponClass>(k))) markUnseen(p, unseenKeyPart(static_cast<WeaponClass>(k), part));
             }
         }
     }
 }
 
-void gibWaffenXp(Fortschritt& f, const Werte& werte, WaffenKlasse k, int xp, std::vector<FortschrittsMeldung>& meldungen) {
+void grantWeaponXp(Progress& p, const Values& values, WeaponClass k, int xp, std::vector<ProgressNotice>& notices) {
     if (xp <= 0) return;
-    const FortschrittWerte& fw = werte.fortschritt;
-    WaffenFortschritt& wf = f.waffe(k);
-    const int vorher = waffenLevel(fw, wf.xp).level;
+    const ProgressValues& pv = values.progress;
+    WeaponProgress& wf = p.weapon(k);
+    const int before = weaponLevel(pv, wf.xp).level;
     wf.xp = static_cast<int>(std::min<long long>(static_cast<long long>(wf.xp) + xp, 1000000000LL));
-    const int nachher = waffenLevel(fw, wf.xp).level;
-    for (int level = vorher + 1; level <= nachher; ++level) {
-        FortschrittsMeldung m;
-        m.art = FortschrittsMeldung::Art::WaffenLevel;
-        m.waffe = static_cast<int>(k);
+    const int after = weaponLevel(pv, wf.xp).level;
+    for (int level = before + 1; level <= after; ++level) {
+        ProgressNotice m;
+        m.kind = ProgressNotice::Kind::WeaponLevel;
+        m.weapon = static_cast<int>(k);
         m.level = level;
-        const std::vector<std::string> neu = neuBeiWaffenlevel(werte, k, level);
-        m.text = werte.grundwaffe(k).name + " Level " + std::to_string(level) + (neu.empty() ? "" : " – neu: " + aufzaehlung(neu));
-        meldungen.push_back(m);
-        for (const auto& [teil, ab] : fw.teilAbLevel[static_cast<std::size_t>(k)]) {
-            if (ab == level) merkeNeu(f, neuSchluessel(k, teil)); // Marke „NEU“ (M5d)
+        const std::vector<std::string> items = newAtWeaponLevel(values, k, level);
+        m.text = values.baseWeapon(k).name + " Level " + std::to_string(level) + (items.empty() ? "" : " - new: " + joinList(items));
+        notices.push_back(m);
+        for (const auto& [part, req] : pv.partUnlockLevel[static_cast<std::size_t>(k)]) {
+            if (req == level) markUnseen(p, unseenKeyPart(k, part));
         }
     }
 }
 
-bool istSpezialist(GegnerTyp typ) {
-    return istSpezialistGegner(typ);
+bool isSpecialist(EnemyType type) {
+    return isSpecialistEnemy(type);
 }
 
-bool tarnZaehlt(AufgabenArt art, const FortschrittsEreignis& e) {
-    if (e.art == FortschrittsEreignis::Art::Kill) {
-        switch (art) {
-        case AufgabenArt::Kills: return true;
-        case AufgabenArt::Kopfschuesse: return e.kopf;
-        case AufgabenArt::Gepanzerte: return e.gegner == GegnerTyp::Gepanzerter;
-        case AufgabenArt::Stuermer: return e.gegner == GegnerTyp::Stuermer;
-        case AufgabenArt::Spezialisten: return istSpezialist(e.gegner);
-        case AufgabenArt::Infiltrator: return e.gegner == GegnerTyp::Infiltrator;
-        case AufgabenArt::Grenadier: return e.gegner == GegnerTyp::Grenadier;
-        case AufgabenArt::Sniper: return e.gegner == GegnerTyp::Sniper;
-        case AufgabenArt::Juggernaut: return e.gegner == GegnerTyp::Juggernaut;
+bool camoCounts(ChallengeKind kind, const ProgressEvent& e) {
+    if (e.kind == ProgressEvent::Kind::Kill) {
+        switch (kind) {
+        case ChallengeKind::Kills: return true;
+        case ChallengeKind::Headshots: return e.headshot;
+        case ChallengeKind::Armored: return e.enemy == EnemyType::Armored;
+        case ChallengeKind::Rusher: return e.enemy == EnemyType::Rusher;
+        case ChallengeKind::Specialists: return isSpecialist(e.enemy);
+        case ChallengeKind::Infiltrator: return e.enemy == EnemyType::Infiltrator;
+        case ChallengeKind::Grenadier: return e.enemy == EnemyType::Grenadier;
+        case ChallengeKind::Sniper: return e.enemy == EnemyType::Sniper;
+        case ChallengeKind::Juggernaut: return e.enemy == EnemyType::Juggernaut;
         default: return false;
         }
     }
-    if (e.art == FortschrittsEreignis::Art::Serie) {
-        return art == AufgabenArt::Serie && e.serie >= 2;
+    if (e.kind == ProgressEvent::Kind::Streak) {
+        return kind == ChallengeKind::Streak && e.streak >= 2;
     }
-    if (e.art == FortschrittsEreignis::Art::Medaille) {
-        return art == AufgabenArt::InBewegung && e.medaille == Medaille::InBewegung;
-    }
-    return false;
-}
-
-// Tarnmuster-Herausforderungen einer Waffe nach einem Kill, einer Serie oder einer Medaille mit ihr.
-void bucheTarnmuster(Fortschritt& f, const Werte& werte, WaffenKlasse k, const FortschrittsEreignis& e,
-                     std::vector<FortschrittsMeldung>& meldungen) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    WaffenFortschritt& wf = f.waffe(k);
-    for (const TarnAufgabe& t : fw.tarnmuster) {
-        if (t.goldAlle || enthaelt(wf.tarnFrei, t.teil)) continue;
-        bool bereit = true;
-        for (const std::string& vorher : t.nach) bereit = bereit && enthaelt(wf.tarnFrei, vorher);
-        if (!bereit) continue;
-        if (!tarnZaehlt(t.art, e)) continue;
-        int& stand = tarnStandVon(wf, t.teil);
-        ++stand;
-        if (stand >= t.anzahl) {
-            wf.tarnFrei.push_back(t.teil);
-            merkeNeu(f, neuSchluessel(k, t.teil));
-            FortschrittsMeldung m;
-            m.art = FortschrittsMeldung::Art::Tarnmuster;
-            m.waffe = static_cast<int>(k);
-            m.text = werte.grundwaffe(k).name + ": Tarnmuster „" + teilName(werte, k, t.teil) + "“ freigeschaltet";
-            meldungen.push_back(m);
-        }
-    }
-    // Diamant / Dunkle Materie: sobald alle Waffen alle Muster aus "nach" haben, für alle Waffen.
-    for (const TarnAufgabe& t : fw.tarnmuster) {
-        if (!t.goldAlle || t.nach.empty()) continue;
-        bool alle = true, schonFrei = true;
-        for (const WaffenFortschritt& w : f.waffen) {
-            for (const std::string& vorher : t.nach) alle = alle && enthaelt(w.tarnFrei, vorher);
-            schonFrei = schonFrei && enthaelt(w.tarnFrei, t.teil);
-        }
-        if (!alle || schonFrei) continue;
-        for (WaffenFortschritt& w : f.waffen) {
-            if (!enthaelt(w.tarnFrei, t.teil)) w.tarnFrei.push_back(t.teil);
-        }
-        for (int wk = 0; wk < WAFFEN_ANZAHL; ++wk) merkeNeu(f, neuSchluessel(static_cast<WaffenKlasse>(wk), t.teil));
-        FortschrittsMeldung m;
-        m.art = FortschrittsMeldung::Art::Tarnmuster;
-        m.text = "Tarnmuster „" + teilName(werte, k, t.teil) + "“ für alle Waffen freigeschaltet";
-        meldungen.push_back(m);
-    }
-}
-
-bool aufgabeZaehlt(const AufgabeStand& a, const FortschrittsEreignis& e) {
-    if (e.art == FortschrittsEreignis::Art::Welle) return a.vorlage.art == AufgabenArt::Welle;
-    if (e.art == FortschrittsEreignis::Art::Serie) return a.vorlage.art == AufgabenArt::Serie && e.serie >= 2;
-    if (e.art == FortschrittsEreignis::Art::Medaille) {
-        return a.vorlage.art == AufgabenArt::InBewegung && e.medaille == Medaille::InBewegung;
-    }
-    if (e.art != FortschrittsEreignis::Art::Kill) return false;
-    switch (a.vorlage.art) {
-    case AufgabenArt::Kills: return true;
-    case AufgabenArt::KillsWaffe: return e.quelle == KillQuelle::Waffe && e.waffe == a.vorlage.waffe;
-    case AufgabenArt::Kopfschuesse: return e.kopf;
-    case AufgabenArt::Messer: return e.quelle == KillQuelle::Messer;
-    case AufgabenArt::Granaten: return e.quelle == KillQuelle::Granate;
-    case AufgabenArt::Faesser: return e.quelle == KillQuelle::Fass;
-    case AufgabenArt::Gepanzerte: return e.gegner == GegnerTyp::Gepanzerter;
-    case AufgabenArt::Stuermer: return e.gegner == GegnerTyp::Stuermer;
-    case AufgabenArt::Spezialisten: return istSpezialist(e.gegner);
-    case AufgabenArt::Infiltrator: return e.gegner == GegnerTyp::Infiltrator;
-    case AufgabenArt::Grenadier: return e.gegner == GegnerTyp::Grenadier;
-    case AufgabenArt::Sniper: return e.gegner == GegnerTyp::Sniper;
-    case AufgabenArt::Juggernaut: return e.gegner == GegnerTyp::Juggernaut;
-    case AufgabenArt::Bomber: return e.gegner == GegnerTyp::Bomber;
-    case AufgabenArt::Schildtraeger: return e.gegner == GegnerTyp::Schildtraeger;
-    case AufgabenArt::Welle:
-    case AufgabenArt::Serie:
-    case AufgabenArt::InBewegung:
-    case AufgabenArt::HardcoreWelle: return false;
+    if (e.kind == ProgressEvent::Kind::Medal) {
+        return kind == ChallengeKind::Moving && e.medal == Medal::OnTheMove;
     }
     return false;
 }
 
-void bucheAufgaben(Fortschritt& f, const Werte& werte, const FortschrittsEreignis& e,
-                   std::vector<FortschrittsMeldung>& meldungen) {
-    for (int woche = 0; woche < 2; ++woche) {
-        std::vector<AufgabeStand>& liste = woche ? f.woechentlich : f.taeglich;
-        for (AufgabeStand& a : liste) {
-            if (a.erledigt || !aufgabeZaehlt(a, e)) continue;
-            if (a.vorlage.art == AufgabenArt::Welle) a.stand = std::max(a.stand, e.welle);
-            else ++a.stand;
-            if (a.stand < a.vorlage.anzahl) continue;
-            a.stand = a.vorlage.anzahl;
-            a.erledigt = true;
-            FortschrittsMeldung m;
-            m.art = FortschrittsMeldung::Art::Aufgabe;
-            m.xp = aufgabenXp(a, werte, woche == 1);
-            m.text = std::string(woche ? "Wöchentliche" : "Tägliche") + " Aufgabe erledigt: " + aufgabenText(a, werte) +
+void recordCamos(Progress& p, const Values& values, WeaponClass k, const ProgressEvent& e,
+                 std::vector<ProgressNotice>& notices) {
+    const ProgressValues& pv = values.progress;
+    WeaponProgress& wf = p.weapon(k);
+    for (const CamoChallenge& t : pv.camoChallenges) {
+        if (t.allGold || contains(wf.unlockedCamos, t.partId)) continue;
+        bool ready = true;
+        for (const std::string& prev : t.prerequisite) ready = ready && contains(wf.unlockedCamos, prev);
+        if (!ready) continue;
+        if (!camoCounts(t.kind, e)) continue;
+        int& prog = camoProgressOf(wf, t.partId);
+        ++prog;
+        if (prog >= t.target) {
+            wf.unlockedCamos.push_back(t.partId);
+            markUnseen(p, unseenKeyPart(k, t.partId));
+            ProgressNotice m;
+            m.kind = ProgressNotice::Kind::Camo;
+            m.weapon = static_cast<int>(k);
+            m.text = values.baseWeapon(k).name + ": Camo \"" + partName(values, k, t.partId) + "\" unlocked";
+            notices.push_back(m);
+        }
+    }
+    // Diamond / Dark Matter: once all weapons have all prerequisite camos, unlock for all weapons.
+    for (const CamoChallenge& t : pv.camoChallenges) {
+        if (!t.allGold || t.prerequisite.empty()) continue;
+        bool all = true, alreadyUnlocked = true;
+        for (const WeaponProgress& w : p.weapons) {
+            for (const std::string& prev : t.prerequisite) all = all && contains(w.unlockedCamos, prev);
+            alreadyUnlocked = alreadyUnlocked && contains(w.unlockedCamos, t.partId);
+        }
+        if (!all || alreadyUnlocked) continue;
+        for (WeaponProgress& w : p.weapons) {
+            if (!contains(w.unlockedCamos, t.partId)) w.unlockedCamos.push_back(t.partId);
+        }
+        for (int wk = 0; wk < WEAPON_COUNT; ++wk) markUnseen(p, unseenKeyPart(static_cast<WeaponClass>(wk), t.partId));
+        ProgressNotice m;
+        m.kind = ProgressNotice::Kind::Camo;
+        m.text = "Camo \"" + partName(values, k, t.partId) + "\" unlocked for all weapons";
+        notices.push_back(m);
+    }
+}
+
+bool challengeCounts(const ChallengeState& c, const ProgressEvent& e) {
+    if (e.kind == ProgressEvent::Kind::Wave) return c.templateData.kind == ChallengeKind::Wave;
+    if (e.kind == ProgressEvent::Kind::Streak) return c.templateData.kind == ChallengeKind::Streak && e.streak >= 2;
+    if (e.kind == ProgressEvent::Kind::Medal) {
+        return c.templateData.kind == ChallengeKind::Moving && e.medal == Medal::OnTheMove;
+    }
+    if (e.kind != ProgressEvent::Kind::Kill) return false;
+    switch (c.templateData.kind) {
+    case ChallengeKind::Kills: return true;
+    case ChallengeKind::WeaponKills: return e.source == KillSource::Weapon && e.weapon == c.templateData.weapon;
+    case ChallengeKind::Headshots: return e.headshot;
+    case ChallengeKind::Knife: return e.source == KillSource::Knife;
+    case ChallengeKind::Grenades: return e.source == KillSource::Grenade;
+    case ChallengeKind::Barrels: return e.source == KillSource::Barrel;
+    case ChallengeKind::Armored: return e.enemy == EnemyType::Armored;
+    case ChallengeKind::Rusher: return e.enemy == EnemyType::Rusher;
+    case ChallengeKind::Specialists: return isSpecialist(e.enemy);
+    case ChallengeKind::Infiltrator: return e.enemy == EnemyType::Infiltrator;
+    case ChallengeKind::Grenadier: return e.enemy == EnemyType::Grenadier;
+    case ChallengeKind::Sniper: return e.enemy == EnemyType::Sniper;
+    case ChallengeKind::Juggernaut: return e.enemy == EnemyType::Juggernaut;
+    case ChallengeKind::Bomber: return e.enemy == EnemyType::Bomber;
+    case ChallengeKind::Shieldbearer: return e.enemy == EnemyType::Shieldbearer;
+    case ChallengeKind::Wave:
+    case ChallengeKind::Streak:
+    case ChallengeKind::Moving:
+    case ChallengeKind::HardcoreWave: return false;
+    }
+    return false;
+}
+
+void recordChallenges(Progress& p, const Values& values, const ProgressEvent& e,
+                      std::vector<ProgressNotice>& notices) {
+    for (int weekly = 0; weekly < 2; ++weekly) {
+        std::vector<ChallengeState>& list = weekly ? p.weekly : p.daily;
+        for (ChallengeState& c : list) {
+            if (c.completed || !challengeCounts(c, e)) continue;
+            if (c.templateData.kind == ChallengeKind::Wave) c.progress = std::max(c.progress, e.wave);
+            else ++c.progress;
+            if (c.progress < c.templateData.target) continue;
+            c.progress = c.templateData.target;
+            c.completed = true;
+            ProgressNotice m;
+            m.kind = ProgressNotice::Kind::Challenge;
+            m.xp = challengeXp(c, values, weekly == 1);
+            m.text = std::string(weekly ? "Weekly" : "Daily") + " challenge completed: " + challengeText(c, values) +
                      " (+" + std::to_string(m.xp) + " XP)";
-            meldungen.push_back(m);
-            gibSpielerXp(f, werte, m.xp, meldungen);
+            notices.push_back(m);
+            grantPlayerXp(p, values, m.xp, notices);
         }
     }
 }
 
 } // namespace
 
-std::vector<FortschrittsMeldung> bucheEreignis(Fortschritt& f, const Werte& werte, const FortschrittsEreignis& e) {
-    std::vector<FortschrittsMeldung> meldungen;
-    // Spieler-Profil: Was vor dem Buchen schon frei war (der Vergleich danach setzt die Marke „NEU“).
-    const std::vector<std::uint8_t> profilVorher = profilFreiListe(werte, f);
-    switch (e.art) {
-    case FortschrittsEreignis::Art::Kill: {
-        ++f.statistik.kills;
-        if (e.kopf) ++f.statistik.kopfschuesse;
-        gibSpielerXp(f, werte, e.xp, meldungen);
-        if (e.quelle == KillQuelle::Waffe && e.waffe >= 0 && e.waffe < WAFFEN_ANZAHL) {
-            const WaffenKlasse k = static_cast<WaffenKlasse>(e.waffe);
-            ++f.waffe(k).kills;
-            if (e.kopf) ++f.waffe(k).kopfKills;
-            gibWaffenXp(f, werte, k, e.xp, meldungen);
-            bucheTarnmuster(f, werte, k, e, meldungen);
+std::vector<ProgressNotice> recordProgressEvent(Progress& p, const Values& values, const ProgressEvent& e) {
+    std::vector<ProgressNotice> notices;
+    const std::vector<std::uint8_t> profileBefore = unlockedProfileItems(values, p);
+    switch (e.kind) {
+    case ProgressEvent::Kind::Kill: {
+        ++p.stats.kills;
+        if (e.headshot) ++p.stats.headshots;
+        grantPlayerXp(p, values, e.xp, notices);
+        if (e.source == KillSource::Weapon && e.weapon >= 0 && e.weapon < WEAPON_COUNT) {
+            const WeaponClass k = static_cast<WeaponClass>(e.weapon);
+            ++p.weapon(k).kills;
+            if (e.headshot) ++p.weapon(k).headKills;
+            grantWeaponXp(p, values, k, e.xp, notices);
+            recordCamos(p, values, k, e, notices);
         }
         break;
     }
-    case FortschrittsEreignis::Art::Welle:
-        f.statistik.besteWelle = std::max(f.statistik.besteWelle, e.welle);
-        if (e.hardcore) f.statistik.besteHardcoreWelle = std::max(f.statistik.besteHardcoreWelle, e.welle);
+    case ProgressEvent::Kind::Wave:
+        p.stats.bestWave = std::max(p.stats.bestWave, e.wave);
+        if (e.hardcore) p.stats.bestHardcoreWave = std::max(p.stats.bestHardcoreWave, e.wave);
         break;
-    // Spieler-Profil (30.11.2026): dauerhafte Zähler, ohne XP.
-    case FortschrittsEreignis::Art::BossSieg: {
-        const std::size_t g = static_cast<std::size_t>(e.gegner);
-        if (istBossGegner(e.gegner) && g < f.statistik.bossSiege.size() && f.statistik.bossSiege[g] < 1000000000) {
-            ++f.statistik.bossSiege[g];
+    case ProgressEvent::Kind::BossWin: {
+        const std::size_t g = static_cast<std::size_t>(e.enemy);
+        if (isBossEnemy(e.enemy) && g < p.stats.bossWins.size() && p.stats.bossWins[g] < 1000000000) {
+            ++p.stats.bossWins[g];
         }
         break;
     }
-    case FortschrittsEreignis::Art::Wiederbelebung:
-        if (f.statistik.wiederbelebungen < 1000000000) ++f.statistik.wiederbelebungen;
+    case ProgressEvent::Kind::Revive:
+        if (p.stats.revives < 1000000000) ++p.stats.revives;
         break;
-    case FortschrittsEreignis::Art::Zwischenziel:
-    case FortschrittsEreignis::Art::TeamBonus:
-        gibSpielerXp(f, werte, e.xp, meldungen);
+    case ProgressEvent::Kind::Checkpoint:
+    case ProgressEvent::Kind::TeamBonus:
+        grantPlayerXp(p, values, e.xp, notices);
         break;
-    // M5a: Serien und Medaillen bringen Bonus-XP nur fürs Spielerlevel und werden gezählt (plus Tarnmuster-Fortschritt).
-    case FortschrittsEreignis::Art::Serie:
-        f.statistik.besteSerie = std::max(f.statistik.besteSerie, e.serie);
-        gibSpielerXp(f, werte, e.xp, meldungen);
-        if (e.serie >= 2 && e.quelle == KillQuelle::Waffe && e.waffe >= 0 && e.waffe < WAFFEN_ANZAHL) {
-            bucheTarnmuster(f, werte, static_cast<WaffenKlasse>(e.waffe), e, meldungen);
+    case ProgressEvent::Kind::Streak:
+        p.stats.bestStreak = std::max(p.stats.bestStreak, e.streak);
+        grantPlayerXp(p, values, e.xp, notices);
+        if (e.streak >= 2 && e.source == KillSource::Weapon && e.weapon >= 0 && e.weapon < WEAPON_COUNT) {
+            recordCamos(p, values, static_cast<WeaponClass>(e.weapon), e, notices);
         }
         break;
-    case FortschrittsEreignis::Art::Medaille: {
-        const std::size_t m = static_cast<std::size_t>(e.medaille);
-        if (m < f.statistik.medaillen.size()) ++f.statistik.medaillen[m];
-        gibSpielerXp(f, werte, e.xp, meldungen);
-        if (e.medaille == Medaille::InBewegung && e.quelle == KillQuelle::Waffe && e.waffe >= 0 && e.waffe < WAFFEN_ANZAHL) {
-            bucheTarnmuster(f, werte, static_cast<WaffenKlasse>(e.waffe), e, meldungen);
+    case ProgressEvent::Kind::Medal: {
+        const std::size_t m = static_cast<std::size_t>(e.medal);
+        if (m < p.stats.medals.size()) ++p.stats.medals[m];
+        grantPlayerXp(p, values, e.xp, notices);
+        if (e.medal == Medal::OnTheMove && e.source == KillSource::Weapon && e.weapon >= 0 && e.weapon < WEAPON_COUNT) {
+            recordCamos(p, values, static_cast<WeaponClass>(e.weapon), e, notices);
         }
         break;
     }
     }
-    bucheAufgaben(f, werte, e, meldungen);
-    bucheTrophaeen(f, werte, e, meldungen);
-    bucheProfilNeu(f, werte, profilVorher, &meldungen);
-    return meldungen;
+    recordChallenges(p, values, e, notices);
+    recordTrophies(p, values, e, notices);
+    markNewProfileUnlocks(p, values, profileBefore, &notices);
+    return notices;
 }
 
-void bucheRundenEnde(Fortschritt& f, int welle, float sekunden) {
-    ++f.statistik.runden;
-    f.statistik.besteWelle = std::max(f.statistik.besteWelle, welle);
-    f.statistik.spielzeit += std::max(sekunden, 0.0f);
+void recordRoundEnd(Progress& p, int wave, float seconds) {
+    ++p.stats.rounds;
+    p.stats.bestWave = std::max(p.stats.bestWave, wave);
+    p.stats.playtime += std::max(seconds, 0.0f);
 }
 
-void bucheRundenEnde(Fortschritt& f, int welle, float sekunden, const AnzeigeZustand& runde) {
-    bucheRundenEnde(f, welle, sekunden);
-    f.statistik.laengsterTreffer = std::max(f.statistik.laengsterTreffer, std::min(runde.laengsterTreffer, 100000.0f));
-    f.statistik.besteKills = std::max(f.statistik.besteKills, runde.kills);
-    for (int k = 0; k < WAFFEN_ANZAHL && k < WAFFEN_ZAEHLER; ++k) {
-        WaffenFortschritt& wf = f.waffen[static_cast<std::size_t>(k)];
-        const WaffenZaehler& z = runde.waffen[static_cast<std::size_t>(k)];
-        wf.schuesse = static_cast<int>(std::min<long long>(static_cast<long long>(wf.schuesse) + std::max(z.schuesse, 0), 1000000000LL));
-        wf.treffer = static_cast<int>(std::min<long long>(static_cast<long long>(wf.treffer) + std::max(z.treffer, 0), 1000000000LL));
+void recordRoundEnd(Progress& p, int wave, float seconds, const HudState& round) {
+    recordRoundEnd(p, wave, seconds);
+    p.stats.longestHit = std::max(p.stats.longestHit, std::min(round.longestHit, 100000.0f));
+    p.stats.bestKills = std::max(p.stats.bestKills, round.kills);
+    for (int k = 0; k < WEAPON_COUNT && k < WEAPON_COUNTER_COUNT; ++k) {
+        WeaponProgress& wf = p.weapons[static_cast<std::size_t>(k)];
+        const WeaponCounter& z = round.weapons[static_cast<std::size_t>(k)];
+        wf.shots = static_cast<int>(std::min<long long>(static_cast<long long>(wf.shots) + std::max(z.shots, 0), 1000000000LL));
+        wf.hits = static_cast<int>(std::min<long long>(static_cast<long long>(wf.hits) + std::max(z.hits, 0), 1000000000LL));
     }
 }
 
-void bucheRundenEnde(Fortschritt& f, const Werte& werte, int welle, float sekunden, const AnzeigeZustand& runde) {
-    const std::vector<std::uint8_t> profilVorher = profilFreiListe(werte, f);
-    bucheRundenEnde(f, welle, sekunden, runde);
-    bucheProfilNeu(f, werte, profilVorher, nullptr);
+void recordRoundEnd(Progress& p, const Values& values, int wave, float seconds, const HudState& round) {
+    const std::vector<std::uint8_t> profileBefore = unlockedProfileItems(values, p);
+    recordRoundEnd(p, wave, seconds, round);
+    markNewProfileUnlocks(p, values, profileBefore, nullptr);
 }
 
-// --- Marke „NEU“ -----------------------------------------------------------------------
+// --- "NEW" Badge ------------------------------------------------------------
 
-std::string neuSchluessel(WaffenKlasse klasse, const std::string& teil) {
-    return std::string(waffenKennung(klasse)) + ":" + teil;
+std::string unseenKeyPart(WeaponClass weaponClass, const std::string& part) {
+    return std::string(weaponId(weaponClass)) + ":" + part;
 }
 
-std::string neuSchluesselPerk(const std::string& id) {
+std::string unseenKeyPerk(const std::string& id) {
     return "perk:" + id;
 }
 
-std::string neuSchluesselWaffe(WaffenKlasse klasse) {
-    return std::string("waffe:") + waffenKennung(klasse);
+std::string unseenKeyWeapon(WeaponClass weaponClass) {
+    return std::string("waffe:") + weaponId(weaponClass);
 }
 
-bool istNeu(const Fortschritt& f, const std::string& schluessel) {
-    return enthaelt(f.neu, schluessel);
+bool isUnseen(const Progress& p, const std::string& key) {
+    return contains(p.unseen, key);
 }
 
-bool nimmNeu(Fortschritt& f, const std::string& schluessel) {
-    const auto ort = std::find(f.neu.begin(), f.neu.end(), schluessel);
-    if (ort == f.neu.end()) return false;
-    f.neu.erase(ort);
+bool clearUnseen(Progress& p, const std::string& key) {
+    const auto it = std::find(p.unseen.begin(), p.unseen.end(), key);
+    if (it == p.unseen.end()) return false;
+    p.unseen.erase(it);
     return true;
 }
 
-// --- „Fast geschafft!“ -------------------------------------------------------------------
+// --- "Almost There!" --------------------------------------------------------
 
-std::vector<NaechstesZiel> naechsteZiele(const Fortschritt& f, const Werte& werte, std::size_t anzahl) {
-    std::vector<NaechstesZiel> ziele;
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen) return ziele;
-    auto nurNoch = [](int fehlt) { return std::string(fehlt <= 10 ? "Nur noch " : "Noch ") + std::to_string(fehlt); };
+std::vector<NextGoal> nextGoals(const Progress& p, const Values& values, std::size_t count) {
+    std::vector<NextGoal> goals;
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded) return goals;
+    auto onlyLeft = [](int rem) { return std::string(rem <= 10 ? "Only " : "") + std::to_string(rem); };
 
-    // Nächstes Spielerlevel.
-    const LevelStand sl = spielerLevel(fw, f.spielerXp);
-    if (!sl.hoechstes && sl.xpFuersLevel > 0) {
-        NaechstesZiel z;
-        z.art = NaechstesZiel::Art::SpielerLevel;
-        z.fehlt = sl.xpFuersLevel - sl.xpImLevel;
-        z.anteil = static_cast<float>(sl.xpImLevel) / static_cast<float>(sl.xpFuersLevel);
-        z.text = std::to_string(z.fehlt) + " XP bis Spielerlevel " + std::to_string(sl.level + 1);
-        ziele.push_back(z);
+    const LevelInfo sl = playerLevel(pv, p.playerXp);
+    if (!sl.maxed && sl.xpForLevel > 0) {
+        NextGoal z;
+        z.kind = NextGoal::Kind::PlayerLevel;
+        z.remaining = sl.xpForLevel - sl.xpInLevel;
+        z.ratio = static_cast<float>(sl.xpInLevel) / static_cast<float>(sl.xpForLevel);
+        z.text = std::to_string(z.remaining) + " XP to Player Level " + std::to_string(sl.level + 1);
+        goals.push_back(z);
     }
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        const WaffenKlasse klasse = static_cast<WaffenKlasse>(k);
-        const WaffenFortschritt& wf = f.waffe(klasse);
-        // Nur Waffen, mit denen der Spieler schon gespielt hat.
-        if (!waffeFrei(werte, f, klasse) || (wf.xp <= 0 && wf.kills <= 0)) continue;
-        const std::string name = werte.grundwaffe(klasse).name;
-        const LevelStand wl = waffenLevel(fw, wf.xp);
-        if (!wl.hoechstes && wl.xpFuersLevel > 0) {
-            NaechstesZiel z;
-            z.art = NaechstesZiel::Art::WaffenLevel;
-            z.waffe = k;
-            z.fehlt = wl.xpFuersLevel - wl.xpImLevel;
-            z.anteil = static_cast<float>(wl.xpImLevel) / static_cast<float>(wl.xpFuersLevel);
-            z.text = std::to_string(z.fehlt) + " XP bis " + name + " Level " + std::to_string(wl.level + 1);
-            ziele.push_back(z);
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        const WeaponClass wc = static_cast<WeaponClass>(k);
+        const WeaponProgress& wf = p.weapon(wc);
+        if (!isWeaponUnlocked(values, p, wc) || (wf.xp <= 0 && wf.kills <= 0)) continue;
+        const std::string name = values.baseWeapon(wc).name;
+        const LevelInfo wl = weaponLevel(pv, wf.xp);
+        if (!wl.maxed && wl.xpForLevel > 0) {
+            NextGoal z;
+            z.kind = NextGoal::Kind::WeaponLevel;
+            z.weapon = k;
+            z.remaining = wl.xpForLevel - wl.xpInLevel;
+            z.ratio = static_cast<float>(wl.xpInLevel) / static_cast<float>(wl.xpForLevel);
+            z.text = std::to_string(z.remaining) + " XP to " + name + " Level " + std::to_string(wl.level + 1);
+            goals.push_back(z);
         }
-        for (const TarnAufgabe& t : fw.tarnmuster) {
-            if (t.goldAlle || t.anzahl <= 0 || enthaelt(wf.tarnFrei, t.teil)) continue;
-            bool bereit = true;
-            for (const std::string& vorher : t.nach) bereit = bereit && enthaelt(wf.tarnFrei, vorher);
-            if (!bereit) continue;
-            int stand = 0;
-            for (const auto& [id, n] : wf.tarnStand) stand = id == t.teil ? n : stand;
-            NaechstesZiel z;
-            z.art = NaechstesZiel::Art::Tarnmuster;
-            z.waffe = k;
-            z.fehlt = std::max(t.anzahl - stand, 1);
-            z.anteil = std::clamp(static_cast<float>(stand) / static_cast<float>(t.anzahl), 0.0f, 1.0f);
-            const bool einer = z.fehlt == 1;
-            const bool projektilWaffe = werte.grundwaffe(klasse).projektil &&
-                                    werte.grundwaffe(klasse).projektilWirkung == ProjektilWirkung::Explosion;
-            const char* was = einer ? "Kill" : "Kills";
-            switch (t.art) {
-            case AufgabenArt::Kopfschuesse:
-                was = projektilWaffe ? "Direkttreffer" : (einer ? "Kopfschuss" : "Kopfschüsse");
+        for (const CamoChallenge& t : pv.camoChallenges) {
+            if (t.allGold || t.target <= 0 || contains(wf.unlockedCamos, t.partId)) continue;
+            bool ready = true;
+            for (const std::string& prev : t.prerequisite) ready = ready && contains(wf.unlockedCamos, prev);
+            if (!ready) continue;
+            int prog = 0;
+            for (const auto& [id, n] : wf.camoProgress) prog = id == t.partId ? n : prog;
+            NextGoal z;
+            z.kind = NextGoal::Kind::Camo;
+            z.weapon = k;
+            z.remaining = std::max(t.target - prog, 1);
+            z.ratio = std::clamp(static_cast<float>(prog) / static_cast<float>(t.target), 0.0f, 1.0f);
+            const bool one = z.remaining == 1;
+            const bool isExplosiveProjectile = values.baseWeapon(wc).isProjectile &&
+                                               values.baseWeapon(wc).projectileEffect == ProjectileEffect::Explosion;
+            const char* what = one ? "Kill" : "Kills";
+            switch (t.kind) {
+            case ChallengeKind::Headshots:
+                what = isExplosiveProjectile ? (one ? "Direct Hit" : "Direct Hits") : (one ? "Headshot" : "Headshots");
                 break;
-            case AufgabenArt::Gepanzerte: was = einer ? "Gepanzerter" : "Gepanzerte"; break;
-            case AufgabenArt::Stuermer: was = "Stürmer"; break;
-            case AufgabenArt::Spezialisten: was = einer ? "Spezialist" : "Spezialisten"; break;
-            case AufgabenArt::Infiltrator: was = einer ? "Infiltrator" : "Infiltratoren"; break;
-            case AufgabenArt::Grenadier: was = einer ? "Grenadier" : "Grenadiere"; break;
-            case AufgabenArt::Sniper: was = "Sniper"; break;
-            case AufgabenArt::Juggernaut: was = einer ? "Juggernaut" : "Juggernauts"; break;
-            case AufgabenArt::Serie: was = einer ? "Serie" : "Serien"; break;
-            case AufgabenArt::InBewegung: was = einer ? "Kill in Bewegung" : "Kills in Bewegung"; break;
+            case ChallengeKind::Armored: what = "Armored"; break;
+            case ChallengeKind::Rusher: what = one ? "Rusher" : "Rushers"; break;
+            case ChallengeKind::Specialists: what = one ? "Specialist" : "Specialists"; break;
+            case ChallengeKind::Infiltrator: what = one ? "Infiltrator" : "Infiltrators"; break;
+            case ChallengeKind::Grenadier: what = one ? "Grenadier" : "Grenadiers"; break;
+            case ChallengeKind::Sniper: what = one ? "Sniper" : "Snipers"; break;
+            case ChallengeKind::Juggernaut: what = one ? "Juggernaut" : "Juggernauts"; break;
+            case ChallengeKind::Streak: what = one ? "Streak" : "Streaks"; break;
+            case ChallengeKind::Moving: what = one ? "Kill on the Move" : "Kills on the Move"; break;
             default: break;
             }
-            z.text = nurNoch(z.fehlt) + " " + was + " bis " + teilName(werte, klasse, t.teil) + " (" + name + ")";
-            ziele.push_back(z);
+            z.text = onlyLeft(z.remaining) + " " + what + " to " + partName(values, wc, t.partId) + " (" + name + ")";
+            goals.push_back(z);
         }
     }
-    // Offene Aufgaben (Welle-Aufgaben zählen pro Runde und stehen deshalb nicht hier).
-    for (int woche = 0; woche < 2; ++woche) {
-        for (const AufgabeStand& a : woche ? f.woechentlich : f.taeglich) {
-            if (a.erledigt || a.vorlage.art == AufgabenArt::Welle || a.vorlage.anzahl <= 0) continue;
-            NaechstesZiel z;
-            z.art = NaechstesZiel::Art::Aufgabe;
-            z.fehlt = std::max(a.vorlage.anzahl - a.stand, 1);
-            z.anteil = std::clamp(static_cast<float>(a.stand) / static_cast<float>(a.vorlage.anzahl), 0.0f, 1.0f);
-            z.text = nurNoch(z.fehlt) + " für die " + (woche ? "Wochen-Aufgabe" : "Aufgabe von heute") + " „" +
-                     aufgabenText(a, werte) + "“ (+" + std::to_string(aufgabenXp(a, werte, woche == 1)) + " XP)";
-            ziele.push_back(z);
+    for (int weekly = 0; weekly < 2; ++weekly) {
+        for (const ChallengeState& c : weekly ? p.weekly : p.daily) {
+            if (c.completed || c.templateData.kind == ChallengeKind::Wave || c.templateData.target <= 0) continue;
+            NextGoal z;
+            z.kind = NextGoal::Kind::Challenge;
+            z.remaining = std::max(c.templateData.target - c.progress, 1);
+            z.ratio = std::clamp(static_cast<float>(c.progress) / static_cast<float>(c.templateData.target), 0.0f, 1.0f);
+            z.text = onlyLeft(z.remaining) + " left for " + (weekly ? "Weekly" : "Daily") + " \"" +
+                     challengeText(c, values) + "\" (+" + std::to_string(challengeXp(c, values, weekly == 1)) + " XP)";
+            goals.push_back(z);
         }
     }
-    std::stable_sort(ziele.begin(), ziele.end(), [](const NaechstesZiel& a, const NaechstesZiel& b) { return a.anteil > b.anteil; });
-    if (ziele.size() > anzahl) ziele.resize(anzahl);
-    return ziele;
+    std::stable_sort(goals.begin(), goals.end(), [](const NextGoal& a, const NextGoal& b) { return a.ratio > b.ratio; });
+    if (goals.size() > count) goals.resize(count);
+    return goals;
 }
 
 // ---------------------------------------------------------------------------
-// Tägliche und wöchentliche Aufgaben
+// Daily and Weekly Challenges
 // ---------------------------------------------------------------------------
 
 namespace {
 
-void zieheAufgaben(std::vector<AufgabeStand>& ziel, const std::vector<AufgabenVorlage>& vorrat, int anzahl, int standardXp,
-                   std::uint64_t saat, const Werte& werte, const Fortschritt& f) {
-    // Nur Aufgaben, die man mit den freigeschalteten Waffen schaffen kann.
-    std::vector<AufgabenVorlage> moeglich;
-    for (const AufgabenVorlage& v : vorrat) {
-        if (v.art == AufgabenArt::KillsWaffe && !waffeFrei(werte, f, static_cast<WaffenKlasse>(v.waffe))) continue;
-        moeglich.push_back(v);
+void rollChallenges(std::vector<ChallengeState>& dst, const std::vector<ChallengeTemplate>& pool, int count, int defaultXp,
+                    std::uint64_t seed, const Values& values, const Progress& p) {
+    std::vector<ChallengeTemplate> possible;
+    for (const ChallengeTemplate& v : pool) {
+        if (v.kind == ChallengeKind::WeaponKills && !isWeaponUnlocked(values, p, static_cast<WeaponClass>(v.weapon))) continue;
+        possible.push_back(v);
     }
-    Zufall zufall(saat);
-    // Mischen (Fisher-Yates) und die ersten nehmen: keine Aufgabe doppelt.
-    for (std::size_t i = moeglich.size(); i > 1; --i) {
-        const std::size_t j = zufall.ganzzahl(static_cast<std::uint32_t>(i));
-        std::swap(moeglich[i - 1], moeglich[j]);
+    Random rng(seed);
+    // Fisher-Yates shuffle and take the first `count`: no duplicate challenges.
+    for (std::size_t i = possible.size(); i > 1; --i) {
+        const std::size_t j = rng.nextInt(static_cast<std::uint32_t>(i));
+        std::swap(possible[i - 1], possible[j]);
     }
-    ziel.clear();
-    for (std::size_t i = 0; i < moeglich.size() && static_cast<int>(i) < anzahl; ++i) {
-        AufgabeStand a;
-        a.vorlage = moeglich[i];
-        if (a.vorlage.xp <= 0) a.vorlage.xp = standardXp;
-        ziel.push_back(a);
+    dst.clear();
+    for (std::size_t i = 0; i < possible.size() && static_cast<int>(i) < count; ++i) {
+        ChallengeState c;
+        c.templateData = possible[i];
+        if (c.templateData.xp <= 0) c.templateData.xp = defaultXp;
+        dst.push_back(c);
     }
 }
 
 } // namespace
 
-bool aktualisiereAufgaben(Fortschritt& f, const Werte& werte, int heute) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen) return false;
-    bool neu = false;
-    if (f.aufgabenTag != heute) {
-        zieheAufgaben(f.taeglich, fw.taeglich, fw.taeglichAnzahl, fw.taeglichXp,
-                      f.saat ^ (static_cast<std::uint64_t>(heute) * 0x9E3779B97F4A7C15ull), werte, f);
-        f.aufgabenTag = heute;
-        neu = true;
+bool refreshChallenges(Progress& p, const Values& values, int today) {
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded) return false;
+    bool updated = false;
+    if (p.dailyDay != today) {
+        rollChallenges(p.daily, pv.daily, pv.dailyCount, pv.dailyXp,
+                       p.seed ^ (static_cast<std::uint64_t>(today) * 0x9E3779B97F4A7C15ull), values, p);
+        p.dailyDay = today;
+        updated = true;
     }
-    const int woche = montagDerWoche(heute);
-    if (f.aufgabenWoche != woche) {
-        zieheAufgaben(f.woechentlich, fw.woechentlich, fw.woechentlichAnzahl, fw.woechentlichXp,
-                      f.saat ^ (static_cast<std::uint64_t>(woche) * 0xC2B2AE3D27D4EB4Full + 0x165667B19E3779F9ull), werte, f);
-        f.aufgabenWoche = woche;
-        neu = true;
+    const int week = mondayOfWeek(today);
+    if (p.weeklyWeek != week) {
+        rollChallenges(p.weekly, pv.weekly, pv.weeklyCount, pv.weeklyXp,
+                       p.seed ^ (static_cast<std::uint64_t>(week) * 0xC2B2AE3D27D4EB4Full + 0x165667B19E3779F9ull), values, p);
+        p.weeklyWeek = week;
+        updated = true;
     }
-    return neu;
+    return updated;
 }
 
-std::string aufgabenText(const AufgabeStand& a, const Werte& werte) {
-    const int n = a.vorlage.anzahl;
-    const std::string zahl = std::to_string(n);
-    switch (a.vorlage.art) {
-    case AufgabenArt::Kills: return zahl + (n == 1 ? " Kill" : " Kills");
-    case AufgabenArt::KillsWaffe: {
-        const std::string waffe = a.vorlage.waffe >= 0 && a.vorlage.waffe < WAFFEN_ANZAHL
-                                      ? werte.grundwaffe(static_cast<WaffenKlasse>(a.vorlage.waffe)).name
-                                      : std::string("?");
-        return zahl + (n == 1 ? " Kill" : " Kills") + " mit " + waffe;
+std::string challengeText(const ChallengeState& c, const Values& values) {
+    const int n = c.templateData.target;
+    const std::string num = std::to_string(n);
+    switch (c.templateData.kind) {
+    case ChallengeKind::Kills: return num + (n == 1 ? " Kill" : " Kills");
+    case ChallengeKind::WeaponKills: {
+        const std::string weapon = c.templateData.weapon >= 0 && c.templateData.weapon < WEAPON_COUNT
+                                       ? values.baseWeapon(static_cast<WeaponClass>(c.templateData.weapon)).name
+                                       : std::string("?");
+        return num + (n == 1 ? " Kill" : " Kills") + " with " + weapon;
     }
-    case AufgabenArt::Kopfschuesse: return zahl + (n == 1 ? " Kill mit Kopfschuss" : " Kills mit Kopfschuss");
-    case AufgabenArt::Messer: return zahl + (n == 1 ? " Kill" : " Kills") + " mit dem Messer";
-    case AufgabenArt::Granaten: return zahl + (n == 1 ? " Kill" : " Kills") + " mit Handgranaten";
-    case AufgabenArt::Faesser: return zahl + (n == 1 ? " Kill" : " Kills") + " mit explodierenden Fässern";
-    case AufgabenArt::Gepanzerte: return n == 1 ? "1 Gepanzerten ausschalten" : zahl + " Gepanzerte ausschalten";
-    case AufgabenArt::Stuermer: return zahl + " Stürmer ausschalten";
-    case AufgabenArt::Welle: return "Erreiche Welle " + zahl;
-    case AufgabenArt::Spezialisten: return zahl + " Spezialisten ausschalten";
-    case AufgabenArt::Infiltrator: return n == 1 ? "1 Infiltrator ausschalten" : zahl + " Infiltratoren ausschalten";
-    case AufgabenArt::Grenadier: return n == 1 ? "1 Grenadier ausschalten" : zahl + " Grenadiere ausschalten";
-    case AufgabenArt::Sniper: return zahl + " Sniper ausschalten";
-    case AufgabenArt::Juggernaut: return n == 1 ? "1 Juggernaut ausschalten" : zahl + " Juggernauts ausschalten";
-    case AufgabenArt::Serie: return zahl + (n == 1 ? " Serie" : " Serien");
-    case AufgabenArt::InBewegung: return zahl + (n == 1 ? " Kill in Bewegung" : " Kills in Bewegung");
-    case AufgabenArt::Bomber: return zahl + " Bomber ausschalten";
-    case AufgabenArt::Schildtraeger: return zahl + " Schildträger ausschalten";
-    case AufgabenArt::HardcoreWelle: return "Erreiche Welle " + zahl + " (Hardcore)";
+    case ChallengeKind::Headshots: return num + (n == 1 ? " Headshot Kill" : " Headshot Kills");
+    case ChallengeKind::Knife: return num + (n == 1 ? " Knife Kill" : " Knife Kills");
+    case ChallengeKind::Grenades: return num + (n == 1 ? " Grenade Kill" : " Grenade Kills");
+    case ChallengeKind::Barrels: return num + (n == 1 ? " Barrel Kill" : " Barrel Kills");
+    case ChallengeKind::Armored: return "Eliminate " + num + " Armored";
+    case ChallengeKind::Rusher: return "Eliminate " + num + (n == 1 ? " Rusher" : " Rushers");
+    case ChallengeKind::Wave: return "Reach Wave " + num;
+    case ChallengeKind::Specialists: return "Eliminate " + num + (n == 1 ? " Specialist" : " Specialists");
+    case ChallengeKind::Infiltrator: return "Eliminate " + num + (n == 1 ? " Infiltrator" : " Infiltrators");
+    case ChallengeKind::Grenadier: return "Eliminate " + num + (n == 1 ? " Grenadier" : " Grenadiers");
+    case ChallengeKind::Sniper: return "Eliminate " + num + (n == 1 ? " Sniper" : " Snipers");
+    case ChallengeKind::Juggernaut: return "Eliminate " + num + (n == 1 ? " Juggernaut" : " Juggernauts");
+    case ChallengeKind::Streak: return num + (n == 1 ? " Streak" : " Streaks");
+    case ChallengeKind::Moving: return num + (n == 1 ? " Kill on the Move" : " Kills on the Move");
+    case ChallengeKind::Bomber: return "Eliminate " + num + (n == 1 ? " Bomber" : " Bombers");
+    case ChallengeKind::Shieldbearer: return "Eliminate " + num + (n == 1 ? " Shieldbearer" : " Shieldbearers");
+    case ChallengeKind::HardcoreWave: return "Reach Wave " + num + " (Hardcore)";
     }
-    return zahl;
+    return num;
 }
 
-int aufgabenXp(const AufgabeStand& a, const Werte& werte, bool woechentlich) {
-    if (a.vorlage.xp > 0) return a.vorlage.xp;
-    return woechentlich ? werte.fortschritt.woechentlichXp : werte.fortschritt.taeglichXp;
+int challengeXp(const ChallengeState& c, const Values& values, bool weekly) {
+    if (c.templateData.xp > 0) return c.templateData.xp;
+    return weekly ? values.progress.weeklyXp : values.progress.dailyXp;
 }
 
 // ---------------------------------------------------------------------------
-// Datei
+// File Persistence
 // ---------------------------------------------------------------------------
 
 namespace {
 
-toml::array aufgabenAlsToml(const std::vector<AufgabeStand>& liste) {
+toml::array challengesToToml(const std::vector<ChallengeState>& list) {
     toml::array a;
-    for (const AufgabeStand& s : liste) {
+    for (const ChallengeState& s : list) {
         toml::table t;
-        t.insert("challenge", aufgabenKennung(s.vorlage.art));
-        if (s.vorlage.waffe >= 0 && s.vorlage.waffe < WAFFEN_ANZAHL) {
-            t.insert("weapon", waffenKennung(static_cast<WaffenKlasse>(s.vorlage.waffe)));
+        t.insert("challenge", challengeKindId(s.templateData.kind));
+        if (s.templateData.weapon >= 0 && s.templateData.weapon < WEAPON_COUNT) {
+            t.insert("weapon", weaponId(static_cast<WeaponClass>(s.templateData.weapon)));
         }
-        t.insert("count", s.vorlage.anzahl);
-        t.insert("xp", s.vorlage.xp);
-        t.insert("progress", s.stand);
-        t.insert("done", s.erledigt);
+        t.insert("count", s.templateData.target);
+        t.insert("xp", s.templateData.xp);
+        t.insert("progress", s.progress);
+        t.insert("done", s.completed);
         a.push_back(std::move(t));
     }
     return a;
 }
 
-std::vector<AufgabeStand> aufgabenAusToml(const toml::array* a) {
-    std::vector<AufgabeStand> liste;
-    if (!a) return liste;
+std::vector<ChallengeState> challengesFromToml(const toml::array* a) {
+    std::vector<ChallengeState> list;
+    if (!a) return list;
     for (const toml::node& n : *a) {
         const toml::table* t = n.as_table();
         if (!t) continue;
-        const std::optional<AufgabenArt> art = aufgabeAusKennung((*t)["challenge"].value_or(std::string()));
-        if (!art) continue;
-        AufgabeStand s;
-        s.vorlage.art = *art;
-        if (const std::optional<WaffenKlasse> k = waffeAusKennung((*t)["weapon"].value_or(std::string()))) {
-            s.vorlage.waffe = static_cast<int>(*k);
+        const std::optional<ChallengeKind> kind = challengeKindFromId((*t)["challenge"].value_or(std::string()));
+        if (!kind) continue;
+        ChallengeState s;
+        s.templateData.kind = *kind;
+        if (const std::optional<WeaponClass> k = weaponFromId((*t)["weapon"].value_or(std::string()))) {
+            s.templateData.weapon = static_cast<int>(*k);
         }
-        if (s.vorlage.art == AufgabenArt::KillsWaffe && s.vorlage.waffe < 0) continue;
-        s.vorlage.anzahl = std::max(1, static_cast<int>((*t)["count"].value_or(std::int64_t{1})));
-        s.vorlage.xp = std::max(0, static_cast<int>((*t)["xp"].value_or(std::int64_t{0})));
-        s.stand = std::clamp(static_cast<int>((*t)["progress"].value_or(std::int64_t{0})), 0, s.vorlage.anzahl);
-        s.erledigt = (*t)["done"].value_or(false);
-        liste.push_back(s);
+        if (s.templateData.kind == ChallengeKind::WeaponKills && s.templateData.weapon < 0) continue;
+        s.templateData.target = std::max(1, static_cast<int>((*t)["count"].value_or(std::int64_t{1})));
+        s.templateData.xp = std::max(0, static_cast<int>((*t)["xp"].value_or(std::int64_t{0})));
+        s.progress = std::clamp(static_cast<int>((*t)["progress"].value_or(std::int64_t{0})), 0, s.templateData.target);
+        s.completed = (*t)["done"].value_or(false);
+        list.push_back(s);
     }
-    return liste;
+    return list;
 }
 
-template <typename Sicht>
-int ganz(const Sicht& n, int standard = 0) {
-    const std::int64_t wert = n.value_or(static_cast<std::int64_t>(standard));
-    return static_cast<int>(std::clamp<std::int64_t>(wert, 0, 1000000000));
+template <typename View>
+int clampInt(const View& n, int defaultVal = 0) {
+    const std::int64_t val = n.value_or(static_cast<std::int64_t>(defaultVal));
+    return static_cast<int>(std::clamp<std::int64_t>(val, 0, 1000000000));
 }
 
 } // namespace
 
-std::string alsText(const Fortschritt& f) {
+std::string toText(const Progress& p) {
     toml::table t;
     t.insert("version", 1);
-    t.insert("player_xp", f.spielerXp);
-    t.insert("seed", static_cast<std::int64_t>(f.saat & 0x3FFFFFFFFFFFFFFFull));
+    t.insert("player_xp", p.playerXp);
+    t.insert("seed", static_cast<std::int64_t>(p.seed & 0x3FFFFFFFFFFFFFFFull));
 
-    toml::table waffen;
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        const WaffenFortschritt& wf = f.waffen[static_cast<std::size_t>(k)];
+    toml::table weapons;
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        const WeaponProgress& wf = p.weapons[static_cast<std::size_t>(k)];
         toml::table w;
         w.insert("xp", wf.xp);
         w.insert("kills", wf.kills);
-        w.insert("head_kills", wf.kopfKills);
-        w.insert("kills_before_head_count", wf.killsVorKopfzaehlung);
-        w.insert("shots", wf.schuesse);
-        w.insert("hits", wf.treffer);
-        toml::array frei;
-        for (const std::string& id : wf.tarnFrei) frei.push_back(id);
-        w.insert("camos", std::move(frei));
-        toml::table stand;
-        for (const auto& [id, n] : wf.tarnStand) stand.insert(id, n);
-        w.insert("camo_progress", std::move(stand));
-        waffen.insert(waffenKennung(static_cast<WaffenKlasse>(k)), std::move(w));
+        w.insert("head_kills", wf.headKills);
+        w.insert("kills_before_head_count", wf.killsBeforeHeadTracking);
+        w.insert("shots", wf.shots);
+        w.insert("hits", wf.hits);
+        toml::array unlocked;
+        for (const std::string& id : wf.unlockedCamos) unlocked.push_back(id);
+        w.insert("camos", std::move(unlocked));
+        toml::table prog;
+        for (const auto& [id, n] : wf.camoProgress) prog.insert(id, n);
+        w.insert("camo_progress", std::move(prog));
+        weapons.insert(weaponId(static_cast<WeaponClass>(k)), std::move(w));
     }
-    t.insert("weapons", std::move(waffen));
+    t.insert("weapons", std::move(weapons));
 
-    toml::table aufgaben;
-    aufgaben.insert("day", f.aufgabenTag);
-    aufgaben.insert("week", f.aufgabenWoche);
-    aufgaben.insert("daily", aufgabenAlsToml(f.taeglich));
-    aufgaben.insert("weekly", aufgabenAlsToml(f.woechentlich));
-    t.insert("challenges", std::move(aufgaben));
+    toml::table challenges;
+    challenges.insert("day", p.dailyDay);
+    challenges.insert("week", p.weeklyWeek);
+    challenges.insert("daily", challengesToToml(p.daily));
+    challenges.insert("weekly", challengesToToml(p.weekly));
+    t.insert("challenges", std::move(challenges));
 
-    toml::table statistik;
-    statistik.insert("matches", f.statistik.runden);
-    statistik.insert("kills", f.statistik.kills);
-    statistik.insert("headshots", f.statistik.kopfschuesse);
-    statistik.insert("best_wave", f.statistik.besteWelle);
-    statistik.insert("playtime_seconds", f.statistik.spielzeit);
-    statistik.insert("best_streak", f.statistik.besteSerie);
-    statistik.insert("longest_hit", static_cast<double>(f.statistik.laengsterTreffer));
-    statistik.insert("best_kills", f.statistik.besteKills);
-    toml::table medaillen;
-    for (int m = 0; m < MEDAILLEN_ANZAHL; ++m) {
-        medaillen.insert(medaillenKennung(static_cast<Medaille>(m)), f.statistik.medaillen[static_cast<std::size_t>(m)]);
+    toml::table stats;
+    stats.insert("matches", p.stats.rounds);
+    stats.insert("kills", p.stats.kills);
+    stats.insert("headshots", p.stats.headshots);
+    stats.insert("best_wave", p.stats.bestWave);
+    stats.insert("playtime_seconds", p.stats.playtime);
+    stats.insert("best_streak", p.stats.bestStreak);
+    stats.insert("longest_hit", static_cast<double>(p.stats.longestHit));
+    stats.insert("best_kills", p.stats.bestKills);
+    toml::table medals;
+    for (int m = 0; m < MEDAL_COUNT; ++m) {
+        medals.insert(medalId(static_cast<Medal>(m)), p.stats.medals[static_cast<std::size_t>(m)]);
     }
-    statistik.insert("medals", std::move(medaillen));
-    // Spieler-Profil (30.11.2026): neue Zähler. Nur geschrieben, wenn etwas gezählt wurde – ein Spielstand ohne
-    // sie bleibt Zeichen für Zeichen wie vorher.
-    if (f.statistik.besteHardcoreWelle > 0) statistik.insert("best_hardcore_wave", f.statistik.besteHardcoreWelle);
-    if (f.statistik.wiederbelebungen > 0) statistik.insert("revives", f.statistik.wiederbelebungen);
-    toml::table bossSiege;
-    for (int g = 0; g < GEGNER_TYPEN; ++g) {
-        const char* kennung = bossKennung(g);
-        const int siege = f.statistik.bossSiege[static_cast<std::size_t>(g)];
-        if (kennung && siege > 0) bossSiege.insert(kennung, siege);
+    stats.insert("medals", std::move(medals));
+    if (p.stats.bestHardcoreWave > 0) stats.insert("best_hardcore_wave", p.stats.bestHardcoreWave);
+    if (p.stats.revives > 0) stats.insert("revives", p.stats.revives);
+    toml::table bossWins;
+    for (int g = 0; g < ENEMY_TYPE_COUNT; ++g) {
+        const char* id = bossId(g);
+        const int wins = p.stats.bossWins[static_cast<std::size_t>(g)];
+        if (id && wins > 0) bossWins.insert(id, wins);
     }
-    if (!bossSiege.empty()) statistik.insert("boss_kills", std::move(bossSiege));
-    t.insert("stats", std::move(statistik));
-    // M5d, Schritt 16.3: frisch Freigeschaltetes, das in der Werkbank noch die Marke „NEU“ trägt.
-    toml::array neu;
-    for (const std::string& schluessel : f.neu) neu.push_back(schluessel);
-    t.insert("new", std::move(neu));
-    // Trophäen-Anhänger
-    if (!f.trophaeenFrei.empty()) {
+    if (!bossWins.empty()) stats.insert("boss_kills", std::move(bossWins));
+    t.insert("stats", std::move(stats));
+
+    toml::array unseenArr;
+    for (const std::string& key : p.unseen) unseenArr.push_back(key);
+    t.insert("new", std::move(unseenArr));
+
+    if (!p.unlockedTrophies.empty()) {
         toml::array tf;
-        for (const std::string& s : f.trophaeenFrei) tf.push_back(s);
+        for (const std::string& s : p.unlockedTrophies) tf.push_back(s);
         t.insert("trophies_unlocked", std::move(tf));
     }
-    if (!f.trophaeenStand.empty()) {
+    if (!p.trophyProgress.empty()) {
         toml::table ts;
-        for (const auto& [id, n] : f.trophaeenStand) ts.insert(id, n);
+        for (const auto& [id, n] : p.trophyProgress) ts.insert(id, n);
         t.insert("trophy_progress", std::move(ts));
     }
 
     std::ostringstream text;
-    text << "# Spielstand von Milly (Level, Freischaltungen, Tarnmuster, Aufgaben).\n";
-    text << "# Wird vom Spiel geschrieben: nach jeder Welle, am Rundenende und beim Beenden.\n";
-    text << "# Die Fassung davor liegt daneben als Sicherung.\n\n";
+    text << "# Milly save file (levels, unlocks, camos, challenges).\n";
+    text << "# Written by the game: after each wave, at round end, and on exit.\n";
+    text << "# The previous version is kept alongside as a backup.\n\n";
     text << t << "\n";
     return text.str();
 }
 
-bool fortschrittAusText(const std::string& text, Fortschritt* ziel, std::string* fehler) {
+bool progressFromText(const std::string& text, Progress* dst, std::string* error) {
     toml::table t;
     try {
         t = toml::parse(text);
     } catch (const toml::parse_error& e) {
-        if (fehler) {
+        if (error) {
             std::ostringstream m;
-            m << "Zeile " << e.source().begin.line << ": " << e.description();
-            *fehler = m.str();
+            m << "Line " << e.source().begin.line << ": " << e.description();
+            *error = m.str();
         }
         return false;
     }
     const std::optional<std::int64_t> version = t["version"].value<std::int64_t>();
     if (!version || *version != 1 || !t["player_xp"].value<std::int64_t>()) {
-        if (fehler) *fehler = "Kein gültiger Spielstand (version oder spieler_xp fehlt).";
+        if (error) *error = "Not a valid save file (version or player_xp missing).";
         return false;
     }
-    Fortschritt f;
-    f.spielerXp = ganz(t["player_xp"]);
-    f.saat = static_cast<std::uint64_t>(t["seed"].value_or(std::int64_t{1}));
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        const auto w = t["weapons"][waffenKennung(static_cast<WaffenKlasse>(k))];
-        WaffenFortschritt& wf = f.waffen[static_cast<std::size_t>(k)];
-        wf.xp = ganz(w["xp"]);
-        wf.kills = ganz(w["kills"]);
-        // M5d, Schritt 16: fehlen in alten Spielständen und beginnen dann bei 0.
-        wf.kopfKills = ganz(w["head_kills"]);
-        // Alter Spielstand: Die bisherigen Kills zählen nicht für die Kopfschuss-Quote (sonst wäre sie zu niedrig).
-        wf.killsVorKopfzaehlung = w["head_kills"] ? std::min(ganz(w["kills_before_head_count"]), wf.kills) : wf.kills;
-        wf.schuesse = ganz(w["shots"]);
-        wf.treffer = ganz(w["hits"]);
-        if (const toml::array* frei = w["camos"].as_array()) {
-            for (const toml::node& n : *frei) {
-                if (const std::optional<std::string> id = n.value<std::string>(); id && !enthaelt(wf.tarnFrei, *id)) {
-                    wf.tarnFrei.push_back(*id);
+    Progress p;
+    p.playerXp = clampInt(t["player_xp"]);
+    p.seed = static_cast<std::uint64_t>(t["seed"].value_or(std::int64_t{1}));
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        const auto w = t["weapons"][weaponId(static_cast<WeaponClass>(k))];
+        WeaponProgress& wf = p.weapons[static_cast<std::size_t>(k)];
+        wf.xp = clampInt(w["xp"]);
+        wf.kills = clampInt(w["kills"]);
+        wf.headKills = clampInt(w["head_kills"]);
+        wf.killsBeforeHeadTracking = w["head_kills"] ? std::min(clampInt(w["kills_before_head_count"]), wf.kills) : wf.kills;
+        wf.shots = clampInt(w["shots"]);
+        wf.hits = clampInt(w["hits"]);
+        if (const toml::array* unlocked = w["camos"].as_array()) {
+            for (const toml::node& n : *unlocked) {
+                if (const std::optional<std::string> id = n.value<std::string>(); id && !contains(wf.unlockedCamos, *id)) {
+                    wf.unlockedCamos.push_back(*id);
                 }
             }
         }
-        if (const toml::table* stand = w["camo_progress"].as_table()) {
-            for (const auto& [id, n] : *stand) {
-                wf.tarnStand.push_back({std::string(id.str()), static_cast<int>(std::max<std::int64_t>(n.value_or(std::int64_t{0}), 0))});
+        if (const toml::table* prog = w["camo_progress"].as_table()) {
+            for (const auto& [id, n] : *prog) {
+                wf.camoProgress.push_back({std::string(id.str()), static_cast<int>(std::max<std::int64_t>(n.value_or(std::int64_t{0}), 0))});
             }
         }
     }
-    f.aufgabenTag = static_cast<int>(t["challenges"]["day"].value_or(std::int64_t{-1}));
-    f.aufgabenWoche = static_cast<int>(t["challenges"]["week"].value_or(std::int64_t{-1}));
-    f.taeglich = aufgabenAusToml(t["challenges"]["daily"].as_array());
-    f.woechentlich = aufgabenAusToml(t["challenges"]["weekly"].as_array());
-    f.statistik.runden = ganz(t["stats"]["matches"]);
-    f.statistik.kills = ganz(t["stats"]["kills"]);
-    f.statistik.kopfschuesse = ganz(t["stats"]["headshots"]);
-    f.statistik.besteWelle = ganz(t["stats"]["best_wave"]);
-    f.statistik.spielzeit = std::max(t["stats"]["playtime_seconds"].value_or(0.0), 0.0);
-    // M5a (fehlt in älteren Spielständen, dann 0).
-    f.statistik.besteSerie = ganz(t["stats"]["best_streak"]);
-    f.statistik.laengsterTreffer =
+    p.dailyDay = static_cast<int>(t["challenges"]["day"].value_or(std::int64_t{-1}));
+    p.weeklyWeek = static_cast<int>(t["challenges"]["week"].value_or(std::int64_t{-1}));
+    p.daily = challengesFromToml(t["challenges"]["daily"].as_array());
+    p.weekly = challengesFromToml(t["challenges"]["weekly"].as_array());
+    p.stats.rounds = clampInt(t["stats"]["matches"]);
+    p.stats.kills = clampInt(t["stats"]["kills"]);
+    p.stats.headshots = clampInt(t["stats"]["headshots"]);
+    p.stats.bestWave = clampInt(t["stats"]["best_wave"]);
+    p.stats.playtime = std::max(t["stats"]["playtime_seconds"].value_or(0.0), 0.0);
+    p.stats.bestStreak = clampInt(t["stats"]["best_streak"]);
+    p.stats.longestHit =
         static_cast<float>(std::clamp(t["stats"]["longest_hit"].value_or(0.0), 0.0, 100000.0));
-    f.statistik.besteKills = ganz(t["stats"]["best_kills"]);
-    for (int m = 0; m < MEDAILLEN_ANZAHL; ++m) {
-        f.statistik.medaillen[static_cast<std::size_t>(m)] = ganz(t["stats"]["medals"][medaillenKennung(static_cast<Medaille>(m))]);
+    p.stats.bestKills = clampInt(t["stats"]["best_kills"]);
+    for (int m = 0; m < MEDAL_COUNT; ++m) {
+        p.stats.medals[static_cast<std::size_t>(m)] = clampInt(t["stats"]["medals"][medalId(static_cast<Medal>(m))]);
     }
-    // Spieler-Profil (fehlt in älteren Spielständen, dann 0).
-    f.statistik.besteHardcoreWelle = ganz(t["stats"]["best_hardcore_wave"]);
-    f.statistik.wiederbelebungen = ganz(t["stats"]["revives"]);
-    for (int g = 0; g < GEGNER_TYPEN; ++g) {
-        if (const char* kennung = bossKennung(g)) {
-            f.statistik.bossSiege[static_cast<std::size_t>(g)] = ganz(t["stats"]["boss_kills"][kennung]);
+    p.stats.bestHardcoreWave = clampInt(t["stats"]["best_hardcore_wave"]);
+    p.stats.revives = clampInt(t["stats"]["revives"]);
+    for (int g = 0; g < ENEMY_TYPE_COUNT; ++g) {
+        if (const char* id = bossId(g)) {
+            p.stats.bossWins[static_cast<std::size_t>(g)] = clampInt(t["stats"]["boss_kills"][id]);
         }
     }
-    if (const toml::array* neu = t["new"].as_array()) {
-        for (const toml::node& n : *neu) {
-            const std::optional<std::string> schluessel = n.value<std::string>();
-            if (!schluessel || schluessel->empty()) continue;
+    if (const toml::array* unseenArr = t["new"].as_array()) {
+        for (const toml::node& n : *unseenArr) {
+            const std::optional<std::string> key = n.value<std::string>();
+            if (!key || key->empty()) continue;
             constexpr std::string_view pfx = ":trophaee_prestige_stern";
-            if (schluessel->size() >= pfx.size() &&
-                schluessel->compare(schluessel->size() - pfx.size(), pfx.size(), pfx) == 0) {
+            if (key->size() >= pfx.size() &&
+                key->compare(key->size() - pfx.size(), pfx.size(), pfx) == 0) {
                 continue;
             }
-            if (f.neu.size() < 400 && !enthaelt(f.neu, *schluessel)) f.neu.push_back(*schluessel);
+            if (p.unseen.size() < 400 && !contains(p.unseen, *key)) p.unseen.push_back(*key);
         }
     }
     const toml::array* tf = t["trophies_unlocked"].as_array();
@@ -1098,128 +1074,126 @@ bool fortschrittAusText(const std::string& text, Fortschritt* ziel, std::string*
     if (tf) {
         for (const toml::node& n : *tf) {
             const std::optional<std::string> s = n.value<std::string>();
-            if (s && !s->empty() && *s != "trophaee_prestige_stern" && f.trophaeenFrei.size() < 200 &&
-                !enthaelt(f.trophaeenFrei, *s)) {
-                f.trophaeenFrei.push_back(*s);
+            if (s && !s->empty() && *s != "trophaee_prestige_stern" && p.unlockedTrophies.size() < 200 &&
+                !contains(p.unlockedTrophies, *s)) {
+                p.unlockedTrophies.push_back(*s);
             }
         }
     }
     if (const toml::table* ts = t["trophy_progress"].as_table()) {
         for (const auto& [id, n] : *ts) {
             if (id.str() == "trophaee_prestige_stern") continue;
-            f.trophaeenStand.push_back({std::string(id.str()), static_cast<int>(std::max<std::int64_t>(n.value_or(std::int64_t{0}), 0))});
+            p.trophyProgress.push_back({std::string(id.str()), static_cast<int>(std::max<std::int64_t>(n.value_or(std::int64_t{0}), 0))});
         }
     }
-    *ziel = f;
+    *dst = p;
     return true;
 }
 
 namespace {
 
-std::string mitZusatz(const std::string& datei, const char* zusatz) {
-    const std::string endung = ".toml";
-    if (datei.size() > endung.size() && datei.compare(datei.size() - endung.size(), endung.size(), endung) == 0) {
-        return datei.substr(0, datei.size() - endung.size()) + "." + zusatz + endung;
+std::string withSuffix(const std::string& file, const char* suffix) {
+    const std::string ext = ".toml";
+    if (file.size() > ext.size() && file.compare(file.size() - ext.size(), ext.size(), ext) == 0) {
+        return file.substr(0, file.size() - ext.size()) + "." + suffix + ext;
     }
-    return datei + "." + zusatz;
+    return file + "." + suffix;
 }
 
-// 0 = Datei fehlt, 1 = gelesen, 2 = kaputt
-int liesDatei(const std::string& datei, Fortschritt* f, std::string* fehler) {
+// 0 = missing, 1 = loaded, 2 = corrupt
+int readSaveFile(const std::string& file, Progress* p, std::string* error) {
     std::error_code ec;
-    if (!std::filesystem::exists(datei, ec)) return 0;
-    std::ifstream ein(datei, std::ios::binary);
-    if (!ein) return 2;
-    std::ostringstream inhalt;
-    inhalt << ein.rdbuf();
-    return fortschrittAusText(inhalt.str(), f, fehler) ? 1 : 2;
+    if (!std::filesystem::exists(file, ec)) return 0;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return 2;
+    std::ostringstream content;
+    content << in.rdbuf();
+    return progressFromText(content.str(), p, error) ? 1 : 2;
 }
 
 } // namespace
 
-std::string sicherungVon(const std::string& datei) {
-    return mitZusatz(datei, "backup");
+std::string backupPathOf(const std::string& file) {
+    return withSuffix(file, "backup");
 }
 
-std::string kaputtVon(const std::string& datei) {
-    return mitZusatz(datei, "broken");
+std::string corruptPathOf(const std::string& file) {
+    return withSuffix(file, "broken");
 }
 
-LadeErgebnis ladeFortschritt(const std::string& datei) {
-    LadeErgebnis e;
-    std::string fehler;
-    const int haupt = liesDatei(datei, &e.fortschritt, &fehler);
-    if (haupt == 1) return e;
+ProgressLoadResult loadProgress(const std::string& file) {
+    ProgressLoadResult res;
+    std::string error;
+    const int mainRes = readSaveFile(file, &res.progress, &error);
+    if (mainRes == 1) return res;
 
-    std::string fehlerSicherung;
-    const int sicherung = liesDatei(sicherungVon(datei), &e.fortschritt, &fehlerSicherung);
-    if (haupt == 2) {
-        e.hauptKaputt = true;
-        if (sicherung == 1) {
-            e.ausSicherung = true;
-            e.meldung = "Der Spielstand war beschädigt (" + fehler + "). Die Sicherung wurde geladen; die beschädigte Datei " +
-                        "wird beim nächsten Speichern als " + kaputtVon(datei) + " aufgehoben.";
+    std::string backupError;
+    const int backupRes = readSaveFile(backupPathOf(file), &res.progress, &backupError);
+    if (mainRes == 2) {
+        res.mainCorrupt = true;
+        if (backupRes == 1) {
+            res.fromBackup = true;
+            res.message = "Save file was corrupted (" + error + "). Loaded backup; the corrupted file " +
+                          "will be preserved as " + corruptPathOf(file) + " on next save.";
         } else {
-            e.neu = true;
-            e.fortschritt = Fortschritt{};
-            e.meldung = "Der Spielstand war beschädigt (" + fehler + ") und die Sicherung nicht lesbar. Neuer Spielstand; " +
-                        "die beschädigte Datei wird als " + kaputtVon(datei) + " aufgehoben.";
+            res.isNew = true;
+            res.progress = Progress{};
+            res.message = "Save file was corrupted (" + error + ") and backup was unreadable. Starting fresh; " +
+                          "the corrupted file will be preserved as " + corruptPathOf(file) + ".";
         }
-        return e;
+        return res;
     }
-    // Kein Spielstand: vielleicht ist nur die Sicherung da (z. B. nach einem Absturz beim Speichern).
-    if (sicherung == 1) {
-        e.ausSicherung = true;
-        e.meldung = "Der Spielstand fehlte; die Sicherung wurde geladen.";
+    if (backupRes == 1) {
+        res.fromBackup = true;
+        res.message = "Save file was missing; loaded backup.";
     } else {
-        e.neu = true;
-        e.fortschritt = Fortschritt{};
+        res.isNew = true;
+        res.progress = Progress{};
     }
-    return e;
+    return res;
 }
 
-bool speichereFortschritt(const Fortschritt& f, const std::string& datei, bool* hauptKaputt, std::string* fehler) {
+bool saveProgress(const Progress& p, const std::string& file, bool* mainCorrupt, std::string* error) {
     namespace fs = std::filesystem;
-    const std::string zwischen = mitZusatz(datei, "new");
+    const std::string tmp = withSuffix(file, "new");
     {
-        std::ofstream aus(zwischen, std::ios::binary | std::ios::trunc);
-        if (!aus) {
-            if (fehler) *fehler = "Die Datei " + zwischen + " lässt sich nicht schreiben.";
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            if (error) *error = "Cannot write file " + tmp + ".";
             return false;
         }
-        aus << alsText(f);
-        aus.flush();
-        if (!aus) {
-            if (fehler) *fehler = "Beim Schreiben von " + zwischen + " ging etwas schief.";
+        out << toText(p);
+        out.flush();
+        if (!out) {
+            if (error) *error = "Write error on " + tmp + ".";
             return false;
         }
     }
     std::error_code ec;
-    if (fs::exists(datei, ec)) {
-        if (hauptKaputt && *hauptKaputt) {
-            // Die kaputte Datei nicht zur Sicherung machen (die gute Sicherung bleibt), sondern beiseitelegen.
-            fs::remove(kaputtVon(datei), ec);
-            fs::rename(datei, kaputtVon(datei), ec);
+    if (fs::exists(file, ec)) {
+        if (mainCorrupt && *mainCorrupt) {
+            fs::remove(corruptPathOf(file), ec);
+            fs::rename(file, corruptPathOf(file), ec);
             if (ec) {
-                if (fehler) *fehler = "Der beschädigte Spielstand ließ sich nicht beiseitelegen: " + ec.message();
+                if (error) *error = "Could not move corrupted save aside: " + ec.message();
                 return false;
             }
         } else {
-            fs::copy_file(datei, sicherungVon(datei), fs::copy_options::overwrite_existing, ec);
+            fs::copy_file(file, backupPathOf(file), fs::copy_options::overwrite_existing, ec);
             if (ec) {
-                if (fehler) *fehler = "Die Sicherung ließ sich nicht schreiben: " + ec.message();
+                if (error) *error = "Could not write backup: " + ec.message();
                 return false;
             }
         }
     }
-    if (hauptKaputt) *hauptKaputt = false;
-    fs::rename(zwischen, datei, ec);
+    if (mainCorrupt) *mainCorrupt = false;
+    fs::rename(tmp, file, ec);
     if (ec) {
         ec.clear();
-        fs::remove(datei, ec);
-        fs::rename(zwischen, datei, ec);
+        fs::remove(file, ec);
+        fs::rename(tmp, file, ec);
         if (ec) {
-            if (fehler) *fehler = "Der Spielstand ließ sich nicht ersetzen: " + ec.message();
+            if (error) *error = "Could not replace save file: " + ec.message();
             return false;
         }
     }

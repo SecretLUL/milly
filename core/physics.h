@@ -1,13 +1,8 @@
-// Physik des Spielkerns: Kollisionen der Spielfigur mit der Map, Treffer-Strahlen
-// gegen die Map und umfallende Körper. Dahinter steckt die Bibliothek Jolt Physics.
-// Nur diese Datei und physics.cpp kennen Jolt; der Rest des Kerns nicht.
 #pragma once
 
-#include "core/figures.h"
-#include "core/map.h"
-#include "core/math.h"
-#include "core/game_state.h"
-
+#include "figures.h"
+#include "map.h"
+#include "math.h"
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -15,80 +10,84 @@
 
 namespace milly {
 
-struct FigurForm {
-    float radius = 0.35f;
-    float hoeheStehend = 1.8f;
-    float hoeheGeduckt = 1.1f;
+// Physics world powered by JoltPhysics — collision, characters, raycasts, and ragdolls.
+// Runs deterministically in the core without graphics dependencies.
+
+struct CharacterShape {
+    float radius = 0.36f;
+    float standHeight = 1.80f;
+    float crouchHeight = 1.15f;
 };
 
-struct FigurBewegung {
-    Vec3 ort;           // Punkt zwischen den Füßen
-    Vec3 tempo;         // tatsächliches Tempo nach allen Kollisionen (aus der zurückgelegten Strecke)
-    bool amBoden = false;
-    Vec3 bodenNormale{0.0f, 1.0f, 0.0f};
+struct CharacterMotion {
+    Vec3 pos{};
+    Vec3 vel{};
+    bool onGround = false;
+    Vec3 groundNormal{0.0f, 1.0f, 0.0f};
 };
 
-struct StrahlTreffer {
-    bool getroffen = false;
-    float entfernung = 0.0f;
-    Vec3 ort;
-    Vec3 normale;
+struct RayHit {
+    bool hit = false;
+    float distance = 0.0f;
+    Vec3 pos{};
+    Vec3 normal{};
 };
 
-class Physik {
+using RagdollParts = std::array<Mat4, PARTS_PER_FIGURE>;
+
+class Physics {
 public:
-    Physik();
-    ~Physik();
-    Physik(const Physik&) = delete;
-    Physik& operator=(const Physik&) = delete;
+    Physics();
+    ~Physics();
 
-    // Legt die festen Quader der Map an.
-    void baueKarte(const std::vector<Block>& bloecke);
-    // Ein zusätzlicher fester Quader, der später wieder verschwinden kann (z. B. ein
-    // Fass, M3). Liefert eine Nummer für entferneQuader.
-    int neuerQuader(const Block& block);
-    void entferneQuader(int nummer);
+    Physics(const Physics&) = delete;
+    Physics& operator=(const Physics&) = delete;
 
-    // --- Spielfigur (bis zu 4 Plätze für Koop; Solo benutzt immer Platz 0) ---
-    void erzeugeFigur(const FigurForm& form, Vec3 ort);
-    void erzeugeFigurAnPlatz(int platz, const FigurForm& form, Vec3 ort);
-    void entferneFigurAnPlatz(int platz);
-    void waehleFigur(int platz);
-    // Bewegt die Figur einen Takt lang mit dem gewünschten Tempo. Wände, Treppen
-    // und Schrägen werden berücksichtigt.
-    FigurBewegung bewegeFigur(Vec3 wunschTempo, float dt, float schwerkraft);
-    // Wechselt zwischen stehend und geduckt. Liefert false, wenn zum Aufstehen kein Platz ist.
-    bool setzeGeduckt(bool geduckt);
-    bool istGeduckt() const;
-    // Stellt die Figur ohne Kollisionsprüfung an einen Ort (Klettern, Neustart).
-    void versetzeFigur(Vec3 ort);
-    // Ist an diesem Ort Platz für die Figur?
-    bool figurPasst(Vec3 ort, bool geduckt) const;
+    // Builds static map geometry (floor + boxes + smooth stair wedges).
+    void buildMap(const std::vector<Block>& blocks);
 
-    // --- Strahlen gegen die feste Map ----------------------------------------
-    // richtung muss die Länge 1 haben. Offene Geländer (BlockArt::Gelaender) lassen
-    // Schüsse, Laser, Sichtlinien und Granaten durch; nur Klettern und Zweibein-Auflage
-    // tasten sie mit mitGelaender = true ab.
-    StrahlTreffer strahl(Vec3 start, Vec3 richtung, float maxEntfernung, bool mitGelaender = false) const;
+    // Dynamically adds or removes a static box (e.g., barrels / player-placed cover).
+    // Returns a handle >= 1, or -1 on error.
+    int addBox(const Block& block);
+    void removeBox(int handle);
 
-    // --- Umfallende Körper ----------------------------------------------------
-    // Macht aus einer Figur einen umfallenden Körper aus ihren Einzelteilen.
-    // tempo: Bewegung der Figur beim Tod. stoss: Stoß auf das getroffene Teil.
-    // Liefert eine Nummer, unter der der Körper wiedergefunden wird.
-    int erzeugeLeiche(const FigurPose& pose, Vec3 tempo, int getroffenesTeil, Vec3 stoss);
-    void entferneLeiche(int nummer);
-    // Aktuelle Lage aller Teile (wie FigurTeil::welt). false, wenn es die Nummer nicht gibt.
-    bool leseLeiche(int nummer, LeichenTeile& teile) const;
+    // Creates a player character (capsule) at start position.
+    // Slot 0 is the primary player; slots 1..MAX_PLAYERS-1 are co-op players.
+    void createCharacter(const CharacterShape& shape, Vec3 pos);
+    void createCharacterAtSlot(int slot, const CharacterShape& shape, Vec3 pos);
+    void removeCharacterAtSlot(int slot);
+    void selectCharacter(int slot);
 
-    // Rechnet die Physik der umfallenden Körper einen Takt weiter.
-    void schritt(float dt);
+    // Moves the active character (dt = 1/60s, gravity & slope handling inside Jolt).
+    CharacterMotion moveCharacter(Vec3 desiredVel, float dt, float gravity);
 
-    // Fasst den Zustand zusammen (für den Vergleich zweier Läufe).
-    std::uint64_t pruefsumme() const;
+    // Switches between standing and crouched capsule (returns false if no headroom).
+    bool setCrouched(bool crouched);
+    bool isCrouched() const;
+
+    // Teleports the active character (e.g., on restart/respawn).
+    void teleportCharacter(Vec3 pos);
+
+    // Checks if the character capsule fits at pos without overlapping static geometry.
+    bool characterFits(Vec3 pos, bool crouched) const;
+
+    // Raycast against static map geometry.
+    RayHit raycast(Vec3 origin, Vec3 dir, float maxDistance, bool withRailings = false) const;
+
+    // Dynamic ragdoll (multi-part articulated corpse). Returns handle >= 1.
+    int createRagdoll(const FigurePose& pose, Vec3 vel, int hitPart, Vec3 impulse);
+    void removeRagdoll(int handle);
+    bool readRagdoll(int handle, RagdollParts& parts) const;
+
+    // Advances the physics world (ragdoll bodies).
+    void step(float dt);
+
+    // Deterministic checksum of active characters and ragdoll bodies.
+    std::uint64_t checksum() const;
 
 private:
-    struct Innen;
-    std::unique_ptr<Innen> innen_;
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 } // namespace milly

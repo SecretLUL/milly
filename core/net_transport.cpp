@@ -1,4 +1,4 @@
-// ENet-Lebenszyklus, Server-Statusabfrage, NetzClient und NetzServer (aus core/net.cpp ausgegliedert).
+// ENet lifecycle, server status query, NetClient, and NetServer (split from core/net.cpp).
 #include "core/net.h"
 
 #ifdef _WIN32
@@ -21,309 +21,309 @@ namespace milly {
 
 namespace {
 
-int enetNutzer = 0;
+int enetUsers = 0;
 
 } // namespace
 
 // ---------------------------------------------------------------------------
-// ENet-Lebenszyklus, Client & Server
+// ENet lifecycle, Client & Server
 // ---------------------------------------------------------------------------
 
-// Seit M5d fragt ein eigener Thread den Server-Status ab: Der Zähler ist deshalb mit einer Sperre geschützt.
-std::mutex& enetSperre() {
-    static std::mutex sperre;
-    return sperre;
+// Since M5d a dedicated thread queries server status: the counter is therefore protected by a mutex.
+std::mutex& enetMutex() {
+    static std::mutex mtx;
+    return mtx;
 }
 
-bool netzInitialisiere() {
-    const std::lock_guard<std::mutex> halter(enetSperre());
-    if (enetNutzer > 0) {
-        ++enetNutzer;
+bool netInit() {
+    const std::lock_guard<std::mutex> lock(enetMutex());
+    if (enetUsers > 0) {
+        ++enetUsers;
         return true;
     }
     if (enet_initialize() != 0) return false;
-    enetNutzer = 1;
+    enetUsers = 1;
     return true;
 }
 
-void netzBeende() {
-    const std::lock_guard<std::mutex> halter(enetSperre());
-    if (enetNutzer <= 0) return;
-    if (--enetNutzer == 0) enet_deinitialize();
+void netShutdown() {
+    const std::lock_guard<std::mutex> lock(enetMutex());
+    if (enetUsers <= 0) return;
+    if (--enetUsers == 0) enet_deinitialize();
 }
 
 // ---------------------------------------------------------------------------
-// Status-Abfrage ohne Beitritt (M5d, Schritt 14.5)
+// Status query without joining (M5d, step 14.5)
 // ---------------------------------------------------------------------------
 
-struct ServerAbfrage::Gemeinsam {
-    std::mutex sperre;
+struct ServerQuery::Shared {
+    std::mutex mtx;
     ServerStatus status;
-    std::atomic<bool> abbruch{false};
+    std::atomic<bool> cancel{false};
 };
 
 namespace {
 
-// Läuft im eigenen Thread: verbinden, fragen, Antwort eintragen, trennen. Höchstens etwa 5 s
-// (dazu kommt, falls nötig, das Nachschlagen der Adresse durch das Betriebssystem).
-void frageServer(std::shared_ptr<ServerAbfrage::Gemeinsam> g, std::string adresse, std::uint16_t port) {
-    using Uhr = std::chrono::steady_clock;
+// Runs in its own thread: connect, query, record response, disconnect. At most ~5 s
+// (plus OS address resolution if needed).
+void queryServer(std::shared_ptr<ServerQuery::Shared> g, std::string address, std::uint16_t port) {
+    using Clock = std::chrono::steady_clock;
     ServerStatus s;
-    s.lage = ServerStatus::Lage::Fragt;
-    auto trageEin = [&]() {
-        const std::lock_guard<std::mutex> halter(g->sperre);
+    s.state = ServerStatus::State::Querying;
+    auto publish = [&]() {
+        const std::lock_guard<std::mutex> lock(g->mtx);
         g->status = s;
     };
-    auto scheitere = [&](const char* grund) {
-        s.lage = ServerStatus::Lage::NichtErreichbar;
-        s.fehler = grund;
-        s.fertig = true;
-        trageEin();
+    auto fail = [&](const char* reason) {
+        s.state = ServerStatus::State::Unreachable;
+        s.error = reason;
+        s.done = true;
+        publish();
     };
-    if (!netzInitialisiere()) {
-        scheitere("Das Netzwerk konnte nicht gestartet werden.");
+    if (!netInit()) {
+        fail("Could not start the network.");
         return;
     }
-    ENetHost* host = enet_host_create(nullptr, 1, NETZ_KANAL_ANZAHL, 0, 0);
-    ENetAddress ziel{};
+    ENetHost* host = enet_host_create(nullptr, 1, NET_CHANNEL_COUNT, 0, 0);
+    ENetAddress dest{};
     ENetPeer* peer = nullptr;
     if (!host) {
-        scheitere("Das Netzwerk konnte nicht gestartet werden.");
-    } else if (enet_address_set_host(&ziel, adresse.c_str()) != 0) {
-        scheitere("Die Adresse wurde nicht gefunden.");
+        fail("Could not start the network.");
+    } else if (enet_address_set_host(&dest, address.c_str()) != 0) {
+        fail("Address not found.");
     } else {
-        ziel.port = port;
-        peer = enet_host_connect(host, &ziel, NETZ_KANAL_ANZAHL, 0);
-        if (!peer) scheitere("Die Verbindung konnte nicht gestartet werden.");
+        dest.port = port;
+        peer = enet_host_connect(host, &dest, NET_CHANNEL_COUNT, 0);
+        if (!peer) fail("Could not initiate connection.");
     }
     if (peer) {
-        const Uhr::time_point start = Uhr::now();
-        Uhr::time_point antwortBis = start;
-        bool verbunden = false;
-        while (!g->abbruch.load()) {
+        const Clock::time_point start = Clock::now();
+        Clock::time_point replyUntil = start;
+        bool connected = false;
+        while (!g->cancel.load()) {
             ENetEvent ev{};
             const int n = enet_host_service(host, &ev, 25);
-            const Uhr::time_point jetzt = Uhr::now();
+            const Clock::time_point now = Clock::now();
             if (n > 0 && ev.type == ENET_EVENT_TYPE_CONNECT) {
-                verbunden = true;
-                s.lage = ServerStatus::Lage::Erreichbar;
-                s.pingMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(jetzt - start).count());
-                trageEin(); // Ping steht schon; die Angaben des Servers folgen
-                const std::vector<std::uint8_t> frage = packeStatusAnfrage();
-                if (ENetPacket* pkt = enet_packet_create(frage.data(), frage.size(), ENET_PACKET_FLAG_RELIABLE)) {
-                    if (enet_peer_send(peer, NETZ_KANAL_ZUVERLAESSIG, pkt) != 0) enet_packet_destroy(pkt);
+                connected = true;
+                s.state = ServerStatus::State::Reachable;
+                s.pingMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count());
+                publish(); // Ping is already known; server info follows
+                const std::vector<std::uint8_t> req = packStatusRequest();
+                if (ENetPacket* pkt = enet_packet_create(req.data(), req.size(), ENET_PACKET_FLAG_RELIABLE)) {
+                    if (enet_peer_send(peer, NET_CHANNEL_RELIABLE, pkt) != 0) enet_packet_destroy(pkt);
                 }
                 enet_host_flush(host);
-                antwortBis = jetzt + std::chrono::milliseconds(1500);
+                replyUntil = now + std::chrono::milliseconds(1500);
             } else if (n > 0 && ev.type == ENET_EVENT_TYPE_RECEIVE) {
-                PaketStatusAntwort a;
-                const bool gelesen = ev.packet && entpackeStatusAntwort(ev.packet->data, ev.packet->dataLength, a);
+                PacketStatusResponse r;
+                const bool parsed = ev.packet && unpackStatusResponse(ev.packet->data, ev.packet->dataLength, r);
                 if (ev.packet) enet_packet_destroy(ev.packet);
-                if (gelesen) {
-                    s.angaben = true;
-                    s.version = a.version;
-                    s.spieler = a.spieler;
-                    s.maxSpieler = a.maxSpieler;
-                    s.imSpiel = a.imSpiel;
-                    s.allesFrei = a.allesFrei;
-                    s.welle = a.welle;
+                if (parsed) {
+                    s.hasInfo = true;
+                    s.version = r.version;
+                    s.players = r.players;
+                    s.maxPlayers = r.maxPlayers;
+                    s.inGame = r.inGame;
+                    s.openMode = r.openMode;
+                    s.wave = r.wave;
                     break;
                 }
             } else if (n > 0 && ev.type == ENET_EVENT_TYPE_DISCONNECT) {
                 peer = nullptr;
-                if (!verbunden) {
-                    s.lage = ServerStatus::Lage::NichtErreichbar;
-                    s.fehler = "Der Server antwortet nicht.";
+                if (!connected) {
+                    s.state = ServerStatus::State::Unreachable;
+                    s.error = "Server is not responding.";
                 }
                 break;
             }
-            if (!verbunden && jetzt - start > std::chrono::seconds(3)) {
-                s.lage = ServerStatus::Lage::NichtErreichbar;
-                s.fehler = "Der Server antwortet nicht.";
+            if (!connected && now - start > std::chrono::seconds(3)) {
+                s.state = ServerStatus::State::Unreachable;
+                s.error = "Server is not responding.";
                 break;
             }
-            // Ein älterer Server kennt die Frage nicht und schweigt: Dann bleibt es bei „erreichbar“ mit Ping.
-            if (verbunden && jetzt > antwortBis) break;
+            // An older server does not know the query and stays silent: remains "reachable" with ping.
+            if (connected && now > replyUntil) break;
         }
         if (peer) enet_peer_disconnect_now(peer, 0);
         enet_host_flush(host);
-        s.fertig = true;
-        trageEin();
+        s.done = true;
+        publish();
     }
     if (host) enet_host_destroy(host);
-    netzBeende();
+    netShutdown();
 }
 
 } // namespace
 
-ServerAbfrage::ServerAbfrage() : gemeinsam_(std::make_shared<Gemeinsam>()) {}
+ServerQuery::ServerQuery() : shared_(std::make_shared<Shared>()) {}
 
-ServerAbfrage::~ServerAbfrage() {
-    // Der Thread hält seine eigene Kopie des Zeigers und beendet sich nach dem Abbruch selbst.
-    gemeinsam_->abbruch.store(true);
+ServerQuery::~ServerQuery() {
+    // The thread holds its own copy of the pointer and exits on its own after cancellation.
+    shared_->cancel.store(true);
 }
 
-void ServerAbfrage::starte(const std::string& adresse, std::uint16_t port) {
-    gemeinsam_->abbruch.store(true); // eine laufende Abfrage fallen lassen
-    gemeinsam_ = std::make_shared<Gemeinsam>();
-    gemeinsam_->status.lage = ServerStatus::Lage::Fragt;
-    adresse_ = adresse;
+void ServerQuery::start(const std::string& address, std::uint16_t port) {
+    shared_->cancel.store(true); // drop any running query
+    shared_ = std::make_shared<Shared>();
+    shared_->status.state = ServerStatus::State::Querying;
+    address_ = address;
     port_ = port;
-    std::thread(frageServer, gemeinsam_, adresse, port).detach();
+    std::thread(queryServer, shared_, address, port).detach();
 }
 
-ServerStatus ServerAbfrage::status() const {
-    const std::lock_guard<std::mutex> halter(gemeinsam_->sperre);
-    return gemeinsam_->status;
+ServerStatus ServerQuery::status() const {
+    const std::lock_guard<std::mutex> lock(shared_->mtx);
+    return shared_->status;
 }
 
-struct NetzClient::Innen {
+struct NetClient::Impl {
     ENetHost* host = nullptr;
     ENetPeer* peer = nullptr;
 };
 
-NetzClient::NetzClient() : innen_(std::make_unique<Innen>()) {}
+NetClient::NetClient() : impl_(std::make_unique<Impl>()) {}
 
-NetzClient::~NetzClient() {
-    trenne();
+NetClient::~NetClient() {
+    disconnect();
 }
 
-bool NetzClient::verbinde(const std::string& adresse, std::uint16_t port, std::string* fehler) {
-    trenne();
-    if (!netzInitialisiere()) {
-        if (fehler) *fehler = "ENet konnte nicht initialisiert werden.";
+bool NetClient::connect(const std::string& address, std::uint16_t port, std::string* error) {
+    disconnect();
+    if (!netInit()) {
+        if (error) *error = "Could not initialize ENet.";
         return false;
     }
-    innen_->host = enet_host_create(nullptr, 1, NETZ_KANAL_ANZAHL, 0, 0);
-    if (!innen_->host) {
-        netzBeende();
-        if (fehler) *fehler = "Netzwerk-Client konnte nicht angelegt werden.";
+    impl_->host = enet_host_create(nullptr, 1, NET_CHANNEL_COUNT, 0, 0);
+    if (!impl_->host) {
+        netShutdown();
+        if (error) *error = "Could not create network client.";
         return false;
     }
-    ENetAddress ziel{};
-    if (enet_address_set_host(&ziel, adresse.c_str()) != 0) {
-        enet_host_destroy(innen_->host);
-        innen_->host = nullptr;
-        netzBeende();
-        if (fehler) *fehler = "Adresse nicht gefunden: " + adresse;
+    ENetAddress dest{};
+    if (enet_address_set_host(&dest, address.c_str()) != 0) {
+        enet_host_destroy(impl_->host);
+        impl_->host = nullptr;
+        netShutdown();
+        if (error) *error = "Address not found: " + address;
         return false;
     }
-    ziel.port = port;
-    innen_->peer = enet_host_connect(innen_->host, &ziel, NETZ_KANAL_ANZAHL, 0);
-    if (!innen_->peer) {
-        enet_host_destroy(innen_->host);
-        innen_->host = nullptr;
-        netzBeende();
-        if (fehler) *fehler = "Verbindung konnte nicht gestartet werden.";
+    dest.port = port;
+    impl_->peer = enet_host_connect(impl_->host, &dest, NET_CHANNEL_COUNT, 0);
+    if (!impl_->peer) {
+        enet_host_destroy(impl_->host);
+        impl_->host = nullptr;
+        netShutdown();
+        if (error) *error = "Could not initiate connection.";
         return false;
     }
-    // Schnelleres Erkennen abgebrochener Verbindungen (Timeout ca. 8 s).
-    enet_peer_timeout(innen_->peer, 0, 4000, 8000);
-    status_ = Status::Verbindet;
+    // Faster detection of dropped connections (timeout ~8 s).
+    enet_peer_timeout(impl_->peer, 0, 4000, 8000);
+    status_ = Status::Connecting;
     return true;
 }
 
-void NetzClient::trenne() {
-    if (innen_->peer) {
-        enet_peer_disconnect_now(innen_->peer, 0);
-        innen_->peer = nullptr;
+void NetClient::disconnect() {
+    if (impl_->peer) {
+        enet_peer_disconnect_now(impl_->peer, 0);
+        impl_->peer = nullptr;
     }
-    if (innen_->host) {
-        enet_host_flush(innen_->host);
-        enet_host_destroy(innen_->host);
-        innen_->host = nullptr;
-        netzBeende();
+    if (impl_->host) {
+        enet_host_flush(impl_->host);
+        enet_host_destroy(impl_->host);
+        impl_->host = nullptr;
+        netShutdown();
     }
-    status_ = Status::Getrennt;
+    status_ = Status::Disconnected;
 }
 
-int NetzClient::pingMs() const {
-    if (!innen_->peer || status_ != Status::Verbunden) return 0;
-    return static_cast<int>(innen_->peer->roundTripTime);
+int NetClient::pingMs() const {
+    if (!impl_->peer || status_ != Status::Connected) return 0;
+    return static_cast<int>(impl_->peer->roundTripTime);
 }
 
-void NetzClient::aktualisiere(std::vector<Nachricht>& ausgabe) {
-    aktualisiereMitWartezeit(ausgabe, 0);
+void NetClient::poll(std::vector<Message>& out) {
+    pollWait(out, 0);
 }
 
-void NetzClient::aktualisiereMitWartezeit(std::vector<Nachricht>& ausgabe, int warteMs) {
-    ausgabe.clear();
-    if (!innen_->host) return;
+void NetClient::pollWait(std::vector<Message>& out, int waitMs) {
+    out.clear();
+    if (!impl_->host) return;
     ENetEvent ev{};
-    int timeout = std::max(warteMs, 0);
-    while (enet_host_service(innen_->host, &ev, static_cast<enet_uint32>(timeout)) > 0) {
-        timeout = 0; // danach alle wartenden Ereignisse sofort abholen
+    int timeout = std::max(waitMs, 0);
+    while (enet_host_service(impl_->host, &ev, static_cast<enet_uint32>(timeout)) > 0) {
+        timeout = 0; // drain all remaining pending events immediately
         if (ev.type == ENET_EVENT_TYPE_CONNECT) {
-            status_ = Status::Verbunden;
-            Nachricht n;
-            n.art = Nachricht::Art::Verbunden;
-            ausgabe.push_back(std::move(n));
+            status_ = Status::Connected;
+            Message m;
+            m.kind = Message::Kind::Connected;
+            out.push_back(std::move(m));
         } else if (ev.type == ENET_EVENT_TYPE_DISCONNECT) {
-            innen_->peer = nullptr;
-            status_ = Status::Getrennt;
-            Nachricht n;
-            n.art = Nachricht::Art::Getrennt;
-            ausgabe.push_back(std::move(n));
+            impl_->peer = nullptr;
+            status_ = Status::Disconnected;
+            Message m;
+            m.kind = Message::Kind::Disconnected;
+            out.push_back(std::move(m));
         } else if (ev.type == ENET_EVENT_TYPE_RECEIVE) {
             if (ev.packet && ev.packet->dataLength >= 1) {
-                Nachricht n;
-                n.art = Nachricht::Art::Paket;
-                n.paketArt = static_cast<PaketArt>(ev.packet->data[0]);
-                n.daten.assign(ev.packet->data, ev.packet->data + ev.packet->dataLength);
-                ausgabe.push_back(std::move(n));
+                Message m;
+                m.kind = Message::Kind::Packet;
+                m.packetKind = static_cast<PacketKind>(ev.packet->data[0]);
+                m.data.assign(ev.packet->data, ev.packet->data + ev.packet->dataLength);
+                out.push_back(std::move(m));
             }
             enet_packet_destroy(ev.packet);
         }
     }
 }
 
-bool NetzClient::sende(const std::vector<std::uint8_t>& daten, bool zuverlaessig) {
-    if (!innen_->host || !innen_->peer || status_ != Status::Verbunden || daten.empty()) return false;
-    ENetPacket* pkt = enet_packet_create(daten.data(), daten.size(),
-                                         zuverlaessig ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNSEQUENCED);
+bool NetClient::send(const std::vector<std::uint8_t>& data, bool reliable) {
+    if (!impl_->host || !impl_->peer || status_ != Status::Connected || data.empty()) return false;
+    ENetPacket* pkt = enet_packet_create(data.data(), data.size(),
+                                         reliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNSEQUENCED);
     if (!pkt) return false;
-    const int kanal = zuverlaessig ? NETZ_KANAL_ZUVERLAESSIG : NETZ_KANAL_SCHNELL;
-    if (enet_peer_send(innen_->peer, static_cast<enet_uint8>(kanal), pkt) != 0) {
+    const int channel = reliable ? NET_CHANNEL_RELIABLE : NET_CHANNEL_FAST;
+    if (enet_peer_send(impl_->peer, static_cast<enet_uint8>(channel), pkt) != 0) {
         enet_packet_destroy(pkt);
         return false;
     }
-    enet_host_flush(innen_->host);
+    enet_host_flush(impl_->host);
     return true;
 }
 
-struct NetzServer::Innen {
+struct NetServer::Impl {
     ENetHost* host = nullptr;
     std::map<int, ENetPeer*> clients;
-    int naechsteId = 1;
+    int nextId = 1;
 };
 
-NetzServer::NetzServer() : innen_(std::make_unique<Innen>()) {}
+NetServer::NetServer() : impl_(std::make_unique<Impl>()) {}
 
-NetzServer::~NetzServer() {
-    stoppe();
+NetServer::~NetServer() {
+    stop();
 }
 
-bool NetzServer::starte(std::uint16_t port, std::string* fehler) {
-    stoppe();
-    if (!netzInitialisiere()) {
-        if (fehler) *fehler = "ENet konnte nicht initialisiert werden.";
+bool NetServer::start(std::uint16_t port, std::string* error) {
+    stop();
+    if (!netInit()) {
+        if (error) *error = "Could not initialize ENet.";
         return false;
     }
-    ENetAddress adr{};
-    adr.host = ENET_HOST_ANY;
-    adr.port = port;
-    innen_->host = enet_host_create(&adr, 160, NETZ_KANAL_ANZAHL, 0, 0);
-    if (!innen_->host) {
-        netzBeende();
-        if (fehler) *fehler = "Server konnte Port " + std::to_string(port) + " nicht öffnen (schon belegt?).";
+    ENetAddress addr{};
+    addr.host = ENET_HOST_ANY;
+    addr.port = port;
+    impl_->host = enet_host_create(&addr, 160, NET_CHANNEL_COUNT, 0, 0);
+    if (!impl_->host) {
+        netShutdown();
+        if (error) *error = "Server could not open port " + std::to_string(port) + " (already in use?).";
         return false;
     }
     if (port == 0) {
-        ENetAddress echt{};
-        if (enet_socket_get_address(innen_->host->socket, &echt) == 0 && echt.port > 0) {
-            port_ = echt.port;
+        ENetAddress actual{};
+        if (enet_socket_get_address(impl_->host->socket, &actual) == 0 && actual.port > 0) {
+            port_ = actual.port;
         } else {
-            port_ = innen_->host->address.port;
+            port_ = impl_->host->address.port;
         }
     } else {
         port_ = port;
@@ -331,96 +331,96 @@ bool NetzServer::starte(std::uint16_t port, std::string* fehler) {
     return true;
 }
 
-void NetzServer::stoppe() {
-    if (innen_->host) {
-        for (auto& [id, peer] : innen_->clients) {
+void NetServer::stop() {
+    if (impl_->host) {
+        for (auto& [id, peer] : impl_->clients) {
             (void)id;
             enet_peer_disconnect_now(peer, 0);
         }
-        innen_->clients.clear();
-        enet_host_flush(innen_->host);
-        enet_host_destroy(innen_->host);
-        innen_->host = nullptr;
-        netzBeende();
+        impl_->clients.clear();
+        enet_host_flush(impl_->host);
+        enet_host_destroy(impl_->host);
+        impl_->host = nullptr;
+        netShutdown();
     }
     port_ = 0;
 }
 
-bool NetzServer::laeuft() const {
-    return innen_->host != nullptr;
+bool NetServer::running() const {
+    return impl_->host != nullptr;
 }
 
-void NetzServer::aktualisiere(std::vector<Nachricht>& ausgabe) {
-    aktualisiereMitWartezeit(ausgabe, 0);
+void NetServer::poll(std::vector<Message>& out) {
+    pollWait(out, 0);
 }
 
-void NetzServer::aktualisiereMitWartezeit(std::vector<Nachricht>& ausgabe, int warteMs) {
-    ausgabe.clear();
-    if (!innen_->host) return;
+void NetServer::pollWait(std::vector<Message>& out, int waitMs) {
+    out.clear();
+    if (!impl_->host) return;
     ENetEvent ev{};
-    int timeout = std::max(warteMs, 0);
-    while (enet_host_service(innen_->host, &ev, static_cast<enet_uint32>(timeout)) > 0) {
-        timeout = 0; // danach alle wartenden Ereignisse sofort ohne Wartezeit abholen
+    int timeout = std::max(waitMs, 0);
+    while (enet_host_service(impl_->host, &ev, static_cast<enet_uint32>(timeout)) > 0) {
+        timeout = 0; // drain all remaining pending events immediately without waiting
         if (ev.type == ENET_EVENT_TYPE_CONNECT) {
-            const int id = innen_->naechsteId++;
+            const int id = impl_->nextId++;
             ev.peer->data = reinterpret_cast<void*>(static_cast<std::intptr_t>(id));
             enet_peer_timeout(ev.peer, 0, 4000, 10000);
-            innen_->clients[id] = ev.peer;
-            Nachricht n;
-            n.art = Nachricht::Art::Verbunden;
-            n.clientId = id;
-            ausgabe.push_back(std::move(n));
+            impl_->clients[id] = ev.peer;
+            Message m;
+            m.kind = Message::Kind::Connected;
+            m.clientId = id;
+            out.push_back(std::move(m));
         } else if (ev.type == ENET_EVENT_TYPE_DISCONNECT) {
             const int id = static_cast<int>(reinterpret_cast<std::intptr_t>(ev.peer->data));
-            innen_->clients.erase(id);
+            impl_->clients.erase(id);
             ev.peer->data = nullptr;
-            Nachricht n;
-            n.art = Nachricht::Art::Getrennt;
-            n.clientId = id;
-            ausgabe.push_back(std::move(n));
+            Message m;
+            m.kind = Message::Kind::Disconnected;
+            m.clientId = id;
+            out.push_back(std::move(m));
         } else if (ev.type == ENET_EVENT_TYPE_RECEIVE) {
             const int id = static_cast<int>(reinterpret_cast<std::intptr_t>(ev.peer->data));
             if (ev.packet && ev.packet->dataLength >= 1) {
-                Nachricht n;
-                n.art = Nachricht::Art::Paket;
-                n.clientId = id;
-                n.paketArt = static_cast<PaketArt>(ev.packet->data[0]);
-                n.daten.assign(ev.packet->data, ev.packet->data + ev.packet->dataLength);
-                ausgabe.push_back(std::move(n));
+                Message m;
+                m.kind = Message::Kind::Packet;
+                m.clientId = id;
+                m.packetKind = static_cast<PacketKind>(ev.packet->data[0]);
+                m.data.assign(ev.packet->data, ev.packet->data + ev.packet->dataLength);
+                out.push_back(std::move(m));
             }
             enet_packet_destroy(ev.packet);
         }
     }
 }
 
-bool NetzServer::sendeAn(int clientId, const std::vector<std::uint8_t>& daten, bool zuverlaessig) {
-    if (!innen_->host || daten.empty()) return false;
-    const auto it = innen_->clients.find(clientId);
-    if (it == innen_->clients.end()) return false;
-    ENetPacket* pkt = enet_packet_create(daten.data(), daten.size(),
-                                         zuverlaessig ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNSEQUENCED);
+bool NetServer::sendTo(int clientId, const std::vector<std::uint8_t>& data, bool reliable) {
+    if (!impl_->host || data.empty()) return false;
+    const auto it = impl_->clients.find(clientId);
+    if (it == impl_->clients.end()) return false;
+    ENetPacket* pkt = enet_packet_create(data.data(), data.size(),
+                                         reliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNSEQUENCED);
     if (!pkt) return false;
-    const int kanal = zuverlaessig ? NETZ_KANAL_ZUVERLAESSIG : NETZ_KANAL_SCHNELL;
-    if (enet_peer_send(it->second, static_cast<enet_uint8>(kanal), pkt) != 0) {
+    const int channel = reliable ? NET_CHANNEL_RELIABLE : NET_CHANNEL_FAST;
+    if (enet_peer_send(it->second, static_cast<enet_uint8>(channel), pkt) != 0) {
         enet_packet_destroy(pkt);
         return false;
     }
     return true;
 }
 
-void NetzServer::flushe() {
-    if (innen_->host) enet_host_flush(innen_->host);
+void NetServer::flush() {
+    if (impl_->host) enet_host_flush(impl_->host);
 }
 
-void NetzServer::trenneClient(int clientId) {
-    const auto it = innen_->clients.find(clientId);
-    if (it == innen_->clients.end()) return;
+void NetServer::disconnectClient(int clientId) {
+    const auto it = impl_->clients.find(clientId);
+    if (it == impl_->clients.end()) return;
     enet_peer_disconnect_later(it->second, 0);
 }
 
-int NetzServer::pingMs(int clientId) const {
-    const auto it = innen_->clients.find(clientId);
-    if (it == innen_->clients.end()) return 0;
+int NetServer::pingMs(int clientId) const {
+    const auto it = impl_->clients.find(clientId);
+    if (it == impl_->clients.end()) return 0;
     return static_cast<int>(it->second->roundTripTime);
 }
 

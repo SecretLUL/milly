@@ -1,37 +1,37 @@
-// Zufallszahlen mit fester Saat: gleiche Saat ergibt immer dieselbe Folge.
-// Dadurch läuft jeder Testlauf gleich ab (PLAN.md, Abschnitt 9 „Testmodus“).
+// Deterministic PRNG with fixed seed: the same seed always yields the same sequence.
+// Ensures every test run is reproducible.
 #pragma once
 
 #include <cstdint>
 
 namespace milly {
 
-class Zufall {
+class Random {
 public:
-    explicit Zufall(std::uint64_t saat) : zustand_(saat) {}
+    explicit Random(std::uint64_t seed) : state_(seed) {}
 
-    // Nächste 64-Bit-Zahl (Verfahren: SplitMix64).
-    std::uint64_t naechste() {
-        zustand_ += 0x9E3779B97F4A7C15ull;
-        std::uint64_t z = zustand_;
+    // Next 64-bit number (SplitMix64).
+    std::uint64_t next() {
+        state_ += 0x9E3779B97F4A7C15ull;
+        std::uint64_t z = state_;
         z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
         z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
         return z ^ (z >> 31);
     }
 
-    // Zahl zwischen 0 (einschließlich) und 1 (ausschließlich).
-    float einheit() { return static_cast<float>(naechste() >> 40) / 16777216.0f; }
+    // Number between 0 (inclusive) and 1 (exclusive).
+    float unit() { return static_cast<float>(next() >> 40) / 16777216.0f; }
 
-    // Zahl zwischen von und bis.
-    float bereich(float von, float bis) { return von + (bis - von) * einheit(); }
+    // Number between min and max.
+    float range(float min, float max) { return min + (max - min) * unit(); }
 
-    // Ganze Zahl von 0 bis anzahl-1.
-    std::uint32_t ganzzahl(std::uint32_t anzahl) {
-        return anzahl == 0 ? 0u : static_cast<std::uint32_t>(naechste() % anzahl);
+    // Integer from 0 to count-1.
+    std::uint32_t nextInt(std::uint32_t count) {
+        return count == 0 ? 0u : static_cast<std::uint32_t>(next() % count);
     }
 
 private:
-    std::uint64_t zustand_;
+    std::uint64_t state_;
 };
 
 } // namespace milly

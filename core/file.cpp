@@ -5,33 +5,33 @@
 
 namespace milly {
 
-AtomarFehler schreibeDateiAtomar(const std::string& pfad, const std::string& inhalt, const char* endung,
-                                 std::error_code* ecAus) {
+AtomicFileError writeFileAtomic(const std::string& path, const std::string& content, const char* suffix,
+                                std::error_code* ecOut) {
     namespace fs = std::filesystem;
-    const std::string tmp = pfad + endung;
+    const std::string tmp = path + suffix;
     {
-        std::ofstream aus(tmp, std::ios::binary | std::ios::trunc);
-        if (!aus) return AtomarFehler::Anlegen;
-        aus.write(inhalt.data(), static_cast<std::streamsize>(inhalt.size()));
-        aus.flush();
-        if (!aus) return AtomarFehler::Schreiben;
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return AtomicFileError::Create;
+        out.write(content.data(), static_cast<std::streamsize>(content.size()));
+        out.flush();
+        if (!out) return AtomicFileError::Write;
     }
     std::error_code ec;
-    fs::rename(tmp, pfad, ec);
+    fs::rename(tmp, path, ec);
     if (ec) {
 #ifdef _WIN32
-        fs::remove(pfad, ec);
+        fs::remove(path, ec);
         ec.clear();
-        fs::rename(tmp, pfad, ec);
+        fs::rename(tmp, path, ec);
 #endif
     }
     if (ec) {
-        std::error_code wegEc;
-        fs::remove(tmp, wegEc);
-        if (ecAus) *ecAus = ec;
-        return AtomarFehler::Ersetzen;
+        std::error_code removeEc;
+        fs::remove(tmp, removeEc);
+        if (ecOut) *ecOut = ec;
+        return AtomicFileError::Replace;
     }
-    return AtomarFehler::Keiner;
+    return AtomicFileError::None;
 }
 
 } // namespace milly

@@ -1,9 +1,5 @@
-// Gruppe „feld“ (Grundgerüst 29.11.2026): Zustand der drei neuen Feld-Ausrüstungen
-// Sanitäter-Station, Spezial-Magazin und Notfall-Adrenalin.
-//
-// Diese Datei gehört der Gruppe „feld“. Wer hier Felder ergänzt, passt auch das Packen in core/game_field_new.cpp an
-// (schreibe…/lese…). Werte stehen in config/player.toml ([feld_sanitaeter], [feld_spezialmagazin], [feld_adrenalin],
-// Abklingzeiten in [feld_ausruestung]); Logik in core/game_field_new.cpp; Darstellung in client/scene_field_new.cpp.
+// State of the three field equipment items:
+// Medic Station, Special Magazine, and Emergency Adrenaline.
 #pragma once
 
 #include "core/math.h"
@@ -14,72 +10,71 @@
 
 namespace milly {
 
-namespace netzbytes {
-struct Schreiber;
-struct Leser;
-} // namespace netzbytes
+namespace net_bytes {
+struct Writer;
+struct Reader;
+} // namespace net_bytes
 
-// --- Sichtbarer Zustand je Spieler: SpielerZustand::feldNeu (reist im Snapshot des eigenen Spielers, Protokoll v14) ---
-struct FeldNeuSpieler {
-    int spezialMagazinSchuss = 0;     // > 0: so viele Schuss Spezialmunition sind noch geladen
-    float adrenalinSchutzRest = 0.0f; // Sekunden kurze Unverwundbarkeit nach dem Selbst-Aufstehen
-    float aufstehAnteil = 0.0f;       // 0..1: Aufsteh-Animation nach dem Adrenalin (1.-Person)
-    bool imHeilRing = false;          // steht gerade im Ring einer Sanitäter-Station (grünes HUD-Leuchten)
+// --- Visible state per player: PlayerState::fieldExtra (travels in own player's snapshot, Protocol v14+) ---
+struct FieldExtraPlayer {
+    int specialMagRounds = 0;         // > 0: special ammo rounds remaining in magazine
+    float adrenalineShieldRem = 0.0f; // seconds of brief invulnerability after self-revive
+    float reviveFraction = 0.0f;      // 0..1: stand-up animation after adrenaline (1st-person)
+    bool inHealRing = false;          // currently standing inside a Medic Station ring (green HUD glow)
 
-    bool operator==(const FeldNeuSpieler&) const = default;
+    bool operator==(const FieldExtraPlayer&) const = default;
 };
-// Mitspieler sehen davon 2 Bit (MitspielerZustand::feldNeuBits): Bit 0 = Spezial-Magazin geladen, Bit 1 = im Heil-Ring.
-std::uint8_t feldNeuMitspielerBits(const FeldNeuSpieler& s);
-// Nur senden, wenn etwas da ist (sonst 0 Extra-Bytes).
-bool hatFeldNeuSpieler(const FeldNeuSpieler& s);
-void schreibeFeldNeuSpieler(netzbytes::Schreiber& w, const FeldNeuSpieler& s);
-bool leseFeldNeuSpieler(netzbytes::Leser& r, FeldNeuSpieler& s);
+// Teammates see 2 bits of this (TeammateState::fieldNewBits): bit 0 = special mag loaded, bit 1 = in heal ring.
+std::uint8_t fieldExtraTeammateBits(const FieldExtraPlayer& s);
+// Only send when non-empty (otherwise 0 extra bytes).
+bool hasFieldExtraPlayer(const FieldExtraPlayer& s);
+void writeFieldExtraPlayer(net_bytes::Writer& w, const FieldExtraPlayer& s);
+bool readFieldExtraPlayer(net_bytes::Reader& r, FieldExtraPlayer& s);
 
-// --- Welt: SpielZustand::feldKs.feld (reist im eigenen Paket PaketArt::FeldKsWelt, nur wenn nicht leer) ---
-// Höchstens eine Station je Spieler (MAX_KOOP_SPIELER = 10). Eigene Liste, zählt NICHT gegen die 24 Welt-Objekte.
-inline constexpr std::size_t MAX_SANITAETER_STATIONEN = 10;
-struct SanitaeterStation {
-    std::int8_t besitzer = -1; // Spieler-Platz
-    Vec3 ort;
-    float gier = 0.0f;
-    float alter = 0.0f;        // Sekunden seit dem Aufstellen
-    float dauer = 0.0f;        // Sekunden Lebensdauer (aus [feld_sanitaeter])
-    float gesundheit = 0.0f;   // 0 = unzerstörbar
+// --- World: GameState::fieldKs.field (travels in PacketType::FieldKsWorld, only if non-empty) ---
+// At most one station per player (MAX_COOP_PLAYERS = 10). Separate list, does NOT count against the 24 world objects.
+inline constexpr std::size_t MAX_MEDIC_STATIONS = 10;
+struct MedicStation {
+    std::int8_t owner = -1; // player slot
+    Vec3 pos;
+    float yaw = 0.0f;
+    float age = 0.0f;       // seconds since placement
+    float duration = 0.0f;  // lifetime in seconds (from [feld_sanitaeter])
+    float health = 0.0f;    // 0 = indestructible
 
-    bool operator==(const SanitaeterStation&) const = default;
+    bool operator==(const MedicStation&) const = default;
 };
-struct FeldNeuWelt {
-    std::vector<SanitaeterStation> stationen;
+struct FieldExtraWorld {
+    std::vector<MedicStation> stations;
 
-    bool operator==(const FeldNeuWelt&) const = default;
+    bool operator==(const FieldExtraWorld&) const = default;
 };
-bool hatFeldNeuWelt(const FeldNeuWelt& w);
-void schreibeFeldNeuWelt(netzbytes::Schreiber& w, const FeldNeuWelt& welt);
-bool leseFeldNeuWelt(netzbytes::Leser& r, FeldNeuWelt& welt);
+bool hasFieldExtraWorld(const FieldExtraWorld& w);
+void writeFieldExtraWorld(net_bytes::Writer& w, const FieldExtraWorld& world);
+bool readFieldExtraWorld(net_bytes::Reader& r, FieldExtraWorld& world);
 
-// --- Nur Spielkern (nicht im Netz) ---
-// Je Spieler (wird mit dem Spieler-Kontext im Koop geladen/gespeichert: Spiel::p_.feldNeu <-> SpielerSlot::intern.feldNeu).
-struct FeldNeuSpielerIntern {
-    // Spezial-Magazin: Die Spezialpatronen stecken im Magazin EINER Waffe (Platz + Klasse). Beim Waffenwechsel bleiben
-    // sie in diesem Magazin stecken und wirken nach dem Rückwechsel weiter; Nachladen oder ein neues Magazin beendet sie.
-    int smPlatz = -1;             // Waffenplatz mit Spezialmunition (-1 = keiner)
-    int smKlasse = -1;            // WaffenKlasse beim Laden (andere Waffe im Platz, z. B. Leihwaffe, beendet die Wirkung)
-    int smSchuss = 0;             // Spezialpatronen, die noch im Magazin stecken
-    int smMagazineRest = 0;       // weitere volle Spezial-Magazine nach dem Nachladen ([feld_spezialmagazin] magazine - 1)
-    int smLetzteMunition = 0;     // Munition beim letzten Abgleich (mehr Munition = neues Magazin)
-    bool smNachfuellen = false;   // Nachladen läuft, und das nächste Magazin ist wieder Spezialmunition
-    bool smLaedtSpezial = false;  // [C] Spezial-Magazin-Nachlade-Animation läuft gerade (erst am Ende wird geladen)
-    int smLadePlatz = -1;         // Waffenplatz, für den gerade das Spezial-Magazin nachgeladen wird
-    int smLadeKlasse = -1;        // WaffenKlasse beim Start des Spezial-Nachladens
-    // Notfall-Adrenalin
-    bool adrenalinWarBereit = false; // für die Meldung „wieder bereit“ (nur beim Wechsel auf bereit)
+// --- Core-only (not networked) ---
+// Per player (loaded/saved with player context in co-op: Game::p_.fieldExtra <-> PlayerSlot::internal.fieldExtra).
+struct FieldExtraPlayerInternal {
+    // Special Magazine: special rounds reside in ONE weapon's magazine (slot + kind). Switching weapons preserves
+    // them in that magazine and resumes effect on switch-back; reloading or a new magazine ends them.
+    int smSlot = -1;           // weapon slot with special ammo (-1 = none)
+    int smKind = -1;           // WeaponKind when loaded (different weapon in slot ends effect)
+    int smRounds = 0;          // special rounds remaining in magazine
+    int smMagsRemaining = 0;   // additional full special magazines after reload ([feld_spezialmagazin] magazine - 1)
+    int smLastAmmo = 0;        // ammo at last check (more ammo = new magazine)
+    bool smRefill = false;     // reload in progress, and next magazine is also special ammo
+    bool smLoadingSpecial = false; // [C] special-magazine reload animation in progress (loaded at end)
+    int smLoadSlot = -1;       // weapon slot currently reloading special magazine
+    int smLoadKind = -1;       // WeaponKind at start of special reload
+    // Emergency Adrenaline
+    bool adrenalineWasReady = false; // for "ready again" notification (only on transition to ready)
 };
-// Einmal je Spiel (Spiel::feldNeuWelt_).
-struct FeldNeuWeltIntern {
-    // Alter aller Explosionen in SpielZustand::explosionen beim letzten Welt-Takt (in Listen-Reihenfolge). Daran erkennt
-    // der nächste Takt, welche Explosionen schon verarbeitet sind; jede trifft die Stationen genau einmal, auch zwei
-    // Explosionen am selben Ort.
-    std::vector<float> explosionAlter;
+// Once per game (Game::fieldNewWorld_).
+struct FieldExtraWorldInternal {
+    // Age of all explosions in GameState::explosions at the last world tick (in list order).
+    // Ensures each explosion hits stations exactly once, even two explosions at the same position.
+    std::vector<float> explosionAges;
 };
 
 } // namespace milly
