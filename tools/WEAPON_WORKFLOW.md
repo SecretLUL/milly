@@ -24,20 +24,20 @@ Before writing the first line of C++:
    - **`+Z`**: forward toward the muzzle (in meters; labeled in cm on the grid)
    - **`+Y`**: upward (iron sights, top rail)
    - **`+X`**: sideways (weapon centerline is `x = 0`)
-   - Measure: stock/buttstock, receiver (lower/upper), grip angle & length, trigger guard, magazine, handguard, barrel, muzzle, sights, and attachment anchor points (`slotAnker`).
+   - Measure: stock/buttstock, receiver (lower/upper), grip angle & length, trigger guard, magazine, handguard, barrel, muzzle, sights, and attachment anchor points (`slotAnchor`).
 
 ---
 
 ### Step (b): Build Blockout (Rough Silhouette) & Compare Against Reference Overlay
 1. Create (or open) `client/weapons/<name>.cpp` (English filename, e.g. `assault_rifle.cpp` for weapon ID `sturmgewehr`) and build **only the main assemblies** first (receiver, stock, barrel, handguard, grip, magazine) using clean primitives.
 2. **Use LEGO docking instead of blind coordinates** (see `client/weapons/builder.h`):
-   - Every `Bauer` method returns a `TeilBox` (`min`/`max`, `links()`, `rechts()`, `unten()`, `oben()`, `hinten()`, `vorn()`, `breite()`, `hoehe()`, `laenge()`, `mitte()`, `groesse()`).
-   - Dock subsequent parts directly relative to prior parts (`ANDOCK_UEBERLAPP = 1 mm` prevents unintended air gaps):
-     - `b.darueber(base, ...)` / `b.aufOberkante(base, ...)`
-     - `b.darunter(base, ...)` / `b.unterUnterkante(base, ...)`
-     - `b.davor(base, ...)` / `b.dahinter(base, ...)`
-     - `b.linksAn(base, ...)` / `b.rechtsAn(base, ...)`
-     - `b.rohrDavor(base, ...)`
+   - Every `WeaponBuilder` method returns a `PartBox` (`min`/`max`, `left()`, `right()`, `bottom()`, `top()`, `back()`, `front()`, `width()`, `height()`, `length()`, `center()`, `size()`).
+   - Dock subsequent parts directly relative to prior parts (`DOCK_OVERLAP = 1 mm` prevents unintended air gaps):
+     - `b.above(base, ...)` / `b.onTop(base, ...)`
+     - `b.below(base, ...)` / `b.onBottom(base, ...)`
+     - `b.inFrontOf(base, ...)` / `b.behind(base, ...)`
+     - `b.leftOf(base, ...)` / `b.rightOf(base, ...)`
+     - `b.tubeInFrontOf(base, ...)`
 3. Build (`tools\build.bat release --ohne-linux --ohne-nas` or `./tools/build_linux.sh release`) and immediately run the **reference comparison**:
    ```powershell
    python tools\weapon_check.py <weapon_id> --reference path\to\reference.png --output output\blockout_<weapon_id>
@@ -53,22 +53,22 @@ Before writing the first line of C++:
 Once the blockout fits, add details cleanly:
 
 1. **Available primitives & helpers in `client/weapons/builder.h`:**
-   - `teil` / `stahl` / `polymer` / `blank` (`Form::Quader`, `Form::Fase`)
-   - `zylinderZ` / `zylinderY` / `zylinderX` (`Form::Zylinder`)
-   - `keil` (`Form::Keil`)
-   - `kegelZ` / `kegelY` / `kegelX` (`Form::Kegel`) – e.g. warhead tips, cones, front sight posts
-   - `kegelstumpfZ` / `kegelstumpfY` / `kegelstumpfX` (`Form::Kegelstumpf`) – e.g. venturi nozzles, muzzle tapers, optic bells, gas blocks
-   - `bogen(start, control, end, width, thickness, segments, ...)` – quadratic Bézier curve with unified plane, automatic joint overlap, and anti-Z-fighting width offset for trigger guards, curved magazines, carry handles, and crossbow limbs
+   - `part` / `steel` / `polymer` / `bare` (`Shape::Box`, `Shape::Bevel`)
+   - `cylinderZ` / `cylinderY` / `cylinderX` (`Shape::Cylinder`)
+   - `wedge` (`Shape::Wedge`)
+   - `coneZ` / `coneY` / `coneX` (`Shape::Cone`) – e.g. warhead tips, cones, front sight posts
+   - `frustumZ` / `frustumY` / `frustumX` (`Shape::Frustum`) – e.g. venturi nozzles, muzzle tapers, optic bells, gas blocks
+   - `arc(start, control, end, width, thickness, segments, ...)` – quadratic Bézier curve with unified plane, automatic joint overlap, and anti-Z-fighting width offset for trigger guards, curved magazines, carry handles, and crossbow limbs
 2. **Avoid Z-fighting:**
    - Two parts with **different colors or material types** must never have overlapping coplanar exterior faces (`< 0.12 mm`).
    - Surface details (engravings, plates, rails, badges, glowing dots) must always sit at least **0.3–1.0 mm** proud of the backing surface or cleanly recessed.
 3. **Explicitly mark intentionally floating exceptions:**
-   - Only genuine exceptions (such as a floating holographic reticle) belong in a `{ auto s = b.schwebend(); ... }` scope. Everything else must be physically connected.
+   - Only genuine exceptions (such as a floating holographic reticle) belong in a `{ auto s = b.floating(); ... }` scope. Everything else must be physically connected.
 4. **Support all 41 skins cleanly:**
-   - For camouflaged base surfaces, always call `b.tarne(light, dark, t.muster())`, and for darker/lighter skin accents always use `b.ton(color, factor)` (instead of raw `dunkler(...)`) so animated/patterned skins (`Streak Energy`, `Dark Matter`, `Leopard`, etc.) have no untextured flat accent blocks.
+   - For camouflaged base surfaces, always call `b.applyCamo(light, dark, p.pattern())`, and for darker/lighter skin accents always use `b.tone(color, factor)` (instead of raw `darken(...)`) so animated/patterned skins (`Streak Energy`, `Dark Matter`, `Leopard`, etc.) have no untextured flat accent blocks.
 5. **Wire up moving parts & attachments:**
-   - Verify that bolt (`verschluss`), charging handle (`spannhebel`), pump forend (`pumpAnteil`), folding stock (`schaftSichtbar`), bipod (`zweibeinAnteil`), and detached magazine (`magazinWeg`) do not detach or leave floating pieces even at their extreme positions.
-   - Dock all compatible attachments from `config/attachments.toml` cleanly via `slotAnker(...)`.
+   - Verify that bolt (`bolt`), charging handle (`chargingHandle`), pump forend (`pumpRatio`), folding stock (`stockVisible`), bipod (`bipodRatio`), and detached magazine (`magRemoved`) do not detach or leave floating pieces even at their extreme positions.
+   - Dock all compatible attachments from `config/attachments.toml` cleanly via `slotAnchor(...)`.
 
 ---
 

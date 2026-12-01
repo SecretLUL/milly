@@ -1,4 +1,4 @@
-// Tests für die Laufwege der Gegner (Recast/Detour, ab M3).
+// Tests for enemy navigation (Recast/Detour, from M3).
 #include <doctest/doctest.h>
 
 #include "core/map.h"
@@ -11,317 +11,316 @@ using namespace milly;
 
 namespace {
 
-Block quader(Vec3 mitte, Vec3 groesse, float drehen = 0.0f, float kippen = 0.0f) {
+Block makeBox(Vec3 center, Vec3 size, float yaw = 0.0f, float pitch = 0.0f) {
     Block b;
-    b.mitte = mitte;
-    b.groesse = groesse;
-    b.drehen = drehen;
-    b.kippen = kippen;
+    b.center = center;
+    b.size = size;
+    b.yaw = yaw;
+    b.pitch = pitch;
     return b;
 }
 
-float hoeheBei(const Navigation& nav, Vec3 ort) {
-    const auto p = nav.naechsterPunkt(ort, 0.5f);
+float heightAt(const Navigation& nav, Vec3 pos) {
+    const auto p = nav.nearestPoint(pos, 0.5f);
     REQUIRE(p.has_value());
     return p->y;
 }
 
-// Lässt alle Läufer laufen, bis der erste sein Ziel erreicht hat oder die Zeit um ist.
-int laufeBisAngekommen(Navigation& nav, int laeufer, Vec3 ziel, float maxSekunden) {
-    const int takte = static_cast<int>(maxSekunden * 60.0f);
-    for (int t = 0; t < takte; ++t) {
-        nav.schritt(1.0f / 60.0f);
-        const Vec3 o = nav.ort(laeufer);
-        if (std::hypot(o.x - ziel.x, o.z - ziel.z) < 0.6f && std::fabs(o.y - ziel.y) < 0.6f) return t;
+// Steps all agents until the given agent reaches its target or time runs out.
+int walkUntilArrived(Navigation& nav, int agent, Vec3 target, float maxSeconds) {
+    const int ticks = static_cast<int>(maxSeconds * 60.0f);
+    for (int t = 0; t < ticks; ++t) {
+        nav.step(1.0f / 60.0f);
+        const Vec3 o = nav.position(agent);
+        if (std::hypot(o.x - target.x, o.z - target.z) < 0.6f && std::fabs(o.y - target.y) < 0.6f) return t;
     }
     return -1;
 }
 
 } // namespace
 
-TEST_CASE("Lauffläche: aus der Testmap entsteht eine Lauffläche") {
+TEST_CASE("NavMesh: builds a navmesh from the test map") {
     Navigation nav;
-    std::string fehler;
-    REQUIRE(nav.baue(baueTestkarte().bloecke, {}, &fehler));
-    CHECK(nav.bereit());
-    CHECK(nav.flaechen() > 20);
-    // Der Boden ist begehbar, die Plattform oben auch (Oberkante 2,5 m).
-    CHECK(hoeheBei(nav, {0.0f, 0.0f, -20.0f}) == doctest::Approx(0.0f).epsilon(0.2));
-    CHECK(hoeheBei(nav, {15.0f, 2.5f, 15.0f}) == doctest::Approx(2.5f).epsilon(0.1));
-    // In einer Kiste gibt es keine Lauffläche.
-    CHECK_FALSE(nav.naechsterPunkt({-20.0f, 1.0f, -12.0f}, 0.2f).has_value());
+    std::string err;
+    REQUIRE(nav.build(buildTestMap().blocks, {}, &err));
+    CHECK(nav.ready());
+    CHECK(nav.polyCount() > 20);
+    // Floor is walkable, and the upper platform is too (top at 2.5 m).
+    CHECK(heightAt(nav, {0.0f, 0.0f, -20.0f}) == doctest::Approx(0.0f).epsilon(0.2));
+    CHECK(heightAt(nav, {15.0f, 2.5f, 15.0f}) == doctest::Approx(2.5f).epsilon(0.1));
+    // Inside a crate there is no navmesh.
+    CHECK_FALSE(nav.nearestPoint({-20.0f, 1.0f, -12.0f}, 0.2f).has_value());
 }
 
-TEST_CASE("Lauffläche: Wege führen um Hindernisse und über Rampe oder Treppe nach oben") {
+TEST_CASE("NavMesh: paths go around obstacles and up via ramp or stairs") {
     Navigation nav;
-    REQUIRE(nav.baue(baueTestkarte().bloecke));
-    const Vec3 start{0.0f, 0.0f, -25.0f}; // Startpunkt des Spielers, hinter der Mauer
-    const Vec3 oben{16.0f, 2.5f, 14.0f};  // auf der Plattform
-    const std::vector<Vec3> weg = nav.weg(start, oben);
-    REQUIRE(weg.size() >= 3);
-    CHECK(weg.back().y == doctest::Approx(2.5f).epsilon(0.1));
-    const float laenge = nav.wegLaenge(start, oben);
-    // Luftlinie ca. 42 m; der Weg muss um die Mauer und hinauf, ist also länger, aber nicht absurd.
-    CHECK(laenge > 42.0f);
-    CHECK(laenge < 90.0f);
-    // Ins geschlossene Haus führt ein Weg nur durch die Tür.
-    const float insHaus = nav.wegLaenge({-17.0f, 0.0f, 5.0f}, {-17.0f, 0.0f, 15.0f});
-    CHECK(insHaus > 9.5f);
-    CHECK(insHaus < 14.0f);
+    REQUIRE(nav.build(buildTestMap().blocks));
+    const Vec3 start{0.0f, 0.0f, -25.0f}; // player spawn, behind the wall
+    const Vec3 top{16.0f, 2.5f, 14.0f};   // on the platform
+    const std::vector<Vec3> path = nav.findPath(start, top);
+    REQUIRE(path.size() >= 3);
+    CHECK(path.back().y == doctest::Approx(2.5f).epsilon(0.1));
+    const float len = nav.pathLength(start, top);
+    // Straight-line distance ~42 m; path must go around the wall and up, so longer, but not absurd.
+    CHECK(len > 42.0f);
+    CHECK(len < 90.0f);
+    // Into the enclosed house, a path only leads through the door.
+    const float intoHouse = nav.pathLength({-17.0f, 0.0f, 5.0f}, {-17.0f, 0.0f, 15.0f});
+    CHECK(intoHouse > 9.5f);
+    CHECK(intoHouse < 14.0f);
 }
 
-TEST_CASE("Lauffläche: gedrehte und gekippte Quader werden richtig berücksichtigt") {
-    std::vector<Block> bloecke;
-    bloecke.push_back(quader({0.0f, -0.5f, 0.0f}, {40.0f, 1.0f, 40.0f}));                     // Boden
-    bloecke.push_back(quader({0.0f, 1.0f, 0.0f}, {12.0f, 2.0f, 1.0f}, 0.7853982f));           // um 45° gedrehte Mauer
-    const float winkel = std::atan2(2.0f, 8.0f);
-    bloecke.push_back(quader({10.0f, 1.0f, 0.0f}, {3.0f, 0.3f, 8.25f}, 0.0f, -winkel));       // Rampe nach +Z
-    bloecke.push_back(quader({10.0f, 1.0f, 7.0f}, {6.0f, 2.0f, 6.0f}));                       // Podest am oberen Ende
+TEST_CASE("NavMesh: rotated and tilted boxes are handled properly") {
+    std::vector<Block> blocks;
+    blocks.push_back(makeBox({0.0f, -0.5f, 0.0f}, {40.0f, 1.0f, 40.0f}));                    // floor
+    blocks.push_back(makeBox({0.0f, 1.0f, 0.0f}, {12.0f, 2.0f, 1.0f}, 0.7853982f));          // wall rotated 45 deg
+    const float angle = std::atan2(2.0f, 8.0f);
+    blocks.push_back(makeBox({10.0f, 1.0f, 0.0f}, {3.0f, 0.3f, 8.25f}, 0.0f, -angle));       // ramp toward +Z
+    blocks.push_back(makeBox({10.0f, 1.0f, 7.0f}, {6.0f, 2.0f, 6.0f}));                      // platform at top
     Navigation nav;
-    std::string fehler;
-    REQUIRE(nav.baue(bloecke, {}, &fehler));
-    // Auf der Mauerkrone gibt es eine Lauffläche, aber keinen Weg dorthin. Nach dem
-    // Entfernen solcher Inseln bleibt nur, was zu Fuß erreichbar ist.
-    const int vorher = nav.flaechen();
-    CHECK(nav.entferneInseln({-3.0f, 0.0f, -3.0f}) < vorher);
-    // In der gedrehten Mauer und auf ihr ist keine Lauffläche, direkt daneben schon.
-    const auto inDerMauer = nav.naechsterPunkt({0.0f, 0.0f, 0.0f}, 0.2f);
-    CHECK_FALSE(inDerMauer.has_value());
-    CHECK(nav.naechsterPunkt({-3.0f, 0.0f, -3.0f}, 0.3f).has_value());
-    // Der Weg quer durch die Mauer muss außen herum.
-    CHECK(nav.wegLaenge({-3.0f, 0.0f, -3.0f}, {3.0f, 0.0f, 3.0f}) > 10.0f);
-    // Über die Rampe aufs Podest (Oberkante 2 m).
-    const std::vector<Vec3> weg = nav.weg({10.0f, 0.0f, -10.0f}, {10.0f, 2.0f, 8.0f});
-    REQUIRE_FALSE(weg.empty());
-    CHECK(weg.back().y == doctest::Approx(2.0f).epsilon(0.1));
+    std::string err;
+    REQUIRE(nav.build(blocks, {}, &err));
+    // On top of the wall there is navmesh, but no path to it. Removing such islands leaves only reachable areas.
+    const int before = nav.polyCount();
+    CHECK(nav.removeIslands({-3.0f, 0.0f, -3.0f}) < before);
+    // Inside and on the rotated wall there is no navmesh, right next to it there is.
+    const auto inWall = nav.nearestPoint({0.0f, 0.0f, 0.0f}, 0.2f);
+    CHECK_FALSE(inWall.has_value());
+    CHECK(nav.nearestPoint({-3.0f, 0.0f, -3.0f}, 0.3f).has_value());
+    // Path across the wall must go around the outside.
+    CHECK(nav.pathLength({-3.0f, 0.0f, -3.0f}, {3.0f, 0.0f, 3.0f}) > 10.0f);
+    // Up the ramp onto the platform (top at 2 m).
+    const std::vector<Vec3> path = nav.findPath({10.0f, 0.0f, -10.0f}, {10.0f, 2.0f, 8.0f});
+    REQUIRE_FALSE(path.empty());
+    CHECK(path.back().y == doctest::Approx(2.0f).epsilon(0.1));
 }
 
-TEST_CASE("Läufer: erreichen ihr Ziel und weichen einander aus") {
+TEST_CASE("Agents: reach their target and avoid each other") {
     Navigation nav;
-    REQUIRE(nav.baue(baueTestkarte().bloecke));
-    // Zwei Läufer laufen aufeinander zu.
-    const int a = nav.neuerLaeufer({-8.0f, 0.0f, 8.0f}, 3.0f);
-    const int b = nav.neuerLaeufer({8.0f, 0.0f, 8.0f}, 3.0f);
+    REQUIRE(nav.build(buildTestMap().blocks));
+    // Two agents walk toward each other.
+    const int a = nav.addAgent({-8.0f, 0.0f, 8.0f}, 3.0f);
+    const int b = nav.addAgent({8.0f, 0.0f, 8.0f}, 3.0f);
     REQUIRE(a >= 0);
     REQUIRE(b >= 0);
-    REQUIRE(nav.setzeZiel(a, {8.0f, 0.0f, 8.0f}));
-    REQUIRE(nav.setzeZiel(b, {-8.0f, 0.0f, 8.0f}));
-    float naechster = 100.0f;
+    REQUIRE(nav.setTarget(a, {8.0f, 0.0f, 8.0f}));
+    REQUIRE(nav.setTarget(b, {-8.0f, 0.0f, 8.0f}));
+    float closest = 100.0f;
     for (int t = 0; t < 60 * 10; ++t) {
-        nav.schritt(1.0f / 60.0f);
-        const Vec3 pa = nav.ort(a), pb = nav.ort(b);
-        naechster = std::min(naechster, std::hypot(pa.x - pb.x, pa.z - pb.z));
+        nav.step(1.0f / 60.0f);
+        const Vec3 pa = nav.position(a), pb = nav.position(b);
+        closest = std::min(closest, std::hypot(pa.x - pb.x, pa.z - pb.z));
     }
-    // Sie sind aneinander vorbeigekommen, ohne durcheinander hindurchzulaufen.
-    CHECK(nav.ort(a).x > 6.0f);
-    CHECK(nav.ort(b).x < -6.0f);
-    CHECK(naechster > 0.6f);
-    CHECK_FALSE(nav.unterwegs(a));
+    // They passed each other without walking through one another.
+    CHECK(nav.position(a).x > 6.0f);
+    CHECK(nav.position(b).x < -6.0f);
+    CHECK(closest > 0.6f);
+    CHECK_FALSE(nav.isMoving(a));
 
     // Ein Läufer findet über die Rampe auf die Plattform.
-    const int c = nav.neuerLaeufer({0.0f, 0.0f, -20.0f}, 4.0f);
-    const Vec3 oben{16.0f, 2.5f, 14.0f};
-    REQUIRE(nav.setzeZiel(c, oben));
-    CHECK(nav.unterwegs(c));
-    CHECK(laufeBisAngekommen(nav, c, oben, 30.0f) > 0);
+    const int c = nav.addAgent({0.0f, 0.0f, -20.0f}, 4.0f);
+    const Vec3 top{16.0f, 2.5f, 14.0f};
+    REQUIRE(nav.setTarget(c, top));
+    CHECK(nav.isMoving(c));
+    CHECK(walkUntilArrived(nav, c, top, 30.0f) > 0);
 }
 
-TEST_CASE("Läufer: zwei Läufe mit derselben Saat sind exakt gleich") {
-    auto lauf = []() {
+TEST_CASE("Agents: two runs with the same seed are bit-identical") {
+    auto run = []() {
         Navigation nav;
-        REQUIRE(nav.baue(baueTestkarte().bloecke));
-        Zufall zufall(42);
-        std::vector<int> laeufer;
+        REQUIRE(nav.build(buildTestMap().blocks));
+        Random rng(42);
+        std::vector<int> agents;
         for (int i = 0; i < 20; ++i) {
-            const auto ort = nav.zufallsPunkt({0.0f, 0.0f, 0.0f}, 25.0f, zufall);
-            REQUIRE(ort.has_value());
-            laeufer.push_back(nav.neuerLaeufer(*ort, 3.5f));
+            const auto pos = nav.randomPoint({0.0f, 0.0f, 0.0f}, 25.0f, rng);
+            REQUIRE(pos.has_value());
+            agents.push_back(nav.addAgent(*pos, 3.5f));
         }
         for (int t = 0; t < 60 * 20; ++t) {
             if (t % 120 == 0) {
-                for (int l : laeufer) {
-                    const auto ziel = nav.zufallsPunkt(nav.ort(l), 15.0f, zufall);
-                    if (ziel) nav.setzeZiel(l, *ziel);
+                for (int l : agents) {
+                    const auto target = nav.randomPoint(nav.position(l), 15.0f, rng);
+                    if (target) nav.setTarget(l, *target);
                 }
             }
-            nav.setzeHindernis({0.0f, 0.0f, 0.0f}, {}, true);
-            nav.schritt(1.0f / 60.0f);
+            nav.setObstacle({0.0f, 0.0f, 0.0f}, {}, true);
+            nav.step(1.0f / 60.0f);
         }
-        return nav.pruefsumme();
+        return nav.checksum();
     };
-    const std::uint64_t erster = lauf();
-    const std::uint64_t zweiter = lauf();
-    CHECK(erster == zweiter);
+    const std::uint64_t first = run();
+    const std::uint64_t second = run();
+    CHECK(first == second);
 }
 
-TEST_CASE("Läufer: der Spieler ist ein Hindernis, durch das niemand hindurchläuft") {
+TEST_CASE("Agents: the player is an obstacle that nobody walks through") {
     Navigation nav;
-    REQUIRE(nav.baue(baueLeereKarte().bloecke));
-    const int a = nav.neuerLaeufer({0.0f, 0.0f, -10.0f}, 3.0f);
-    REQUIRE(nav.setzeZiel(a, {0.0f, 0.0f, 10.0f}));
-    float naechster = 100.0f;
+    REQUIRE(nav.build(buildEmptyMap().blocks));
+    const int a = nav.addAgent({0.0f, 0.0f, -10.0f}, 3.0f);
+    REQUIRE(nav.setTarget(a, {0.0f, 0.0f, 10.0f}));
+    float closest = 100.0f;
     for (int t = 0; t < 60 * 10; ++t) {
-        nav.setzeHindernis({0.0f, 0.0f, 0.0f}, {}, true);
-        nav.schritt(1.0f / 60.0f);
-        const Vec3 p = nav.ort(a);
-        naechster = std::min(naechster, std::hypot(p.x, p.z));
+        nav.setObstacle({0.0f, 0.0f, 0.0f}, {}, true);
+        nav.step(1.0f / 60.0f);
+        const Vec3 p = nav.position(a);
+        closest = std::min(closest, std::hypot(p.x, p.z));
     }
-    CHECK(nav.ort(a).z > 8.0f);
-    CHECK(naechster > 0.5f);
+    CHECK(nav.position(a).z > 8.0f);
+    CHECK(closest > 0.5f);
 }
 
-TEST_CASE("Industriegelände: alle Bereiche sind zu Fuß erreichbar, auch von jedem Tor aus") {
-    const Karte karte = baueIndustriegelaende();
-    CHECK(karte.wellen);
-    CHECK(karte.eingaenge.size() == 4);
-    CHECK(karte.faesser.size() == 14);
+TEST_CASE("Industrial map: all areas are reachable on foot, including from every gate") {
+    const Map map = buildIndustrialMap();
+    CHECK(map.waves);
+    CHECK(map.entrances.size() == 4);
+    CHECK(map.barrels.size() == 14);
     Navigation nav;
-    std::string fehler;
-    REQUIRE(nav.baue(karte.bloecke, {}, &fehler));
-    const int alle = nav.flaechen();
-    const int erreichbar = nav.entferneInseln(karte.spielerStart);
-    MESSAGE("Flächenstücke: " << alle << ", davon erreichbar: " << erreichbar);
-    CHECK(erreichbar > 100);
-    const Vec3 ziele[] = {industrie::AUF_DEM_LAUFSTEG, industrie::AUF_DEM_DACH, industrie::AUF_DEN_CONTAINERN,
-                          industrie::AUF_DER_RAMPE};
-    for (const Vec3& ziel : ziele) {
-        CAPTURE(ziel.x);
-        CAPTURE(ziel.z);
-        const auto punkt = nav.naechsterPunkt(ziel, 0.8f);
-        REQUIRE(punkt.has_value());
-        CHECK(punkt->y == doctest::Approx(ziel.y).epsilon(0.05));
-        const std::vector<Vec3> weg = nav.weg(karte.spielerStart, ziel);
-        CHECK_FALSE(weg.empty());
+    std::string err;
+    REQUIRE(nav.build(map.blocks, {}, &err));
+    const int all = nav.polyCount();
+    const int reachable = nav.removeIslands(map.playerSpawn);
+    MESSAGE("NavMesh polys: " << all << ", reachable: " << reachable);
+    CHECK(reachable > 100);
+    const Vec3 targets[] = {industrial::ON_CATWALK, industrial::ON_ROOF, industrial::ON_CONTAINERS,
+                            industrial::ON_RAMP};
+    for (const Vec3& target : targets) {
+        CAPTURE(target.x);
+        CAPTURE(target.z);
+        const auto point = nav.nearestPoint(target, 0.8f);
+        REQUIRE(point.has_value());
+        CHECK(point->y == doctest::Approx(target.y).epsilon(0.05));
+        const std::vector<Vec3> path = nav.findPath(map.playerSpawn, target);
+        CHECK_FALSE(path.empty());
     }
-    for (const Vec3& tor : karte.eingaenge) {
-        CAPTURE(tor.x);
-        CAPTURE(tor.z);
-        const float laenge = nav.wegLaenge(tor, karte.spielerStart);
-        CHECK(laenge > 30.0f);
-        CHECK(laenge < 120.0f);
+    for (const Vec3& gate : map.entrances) {
+        CAPTURE(gate.x);
+        CAPTURE(gate.z);
+        const float len = nav.pathLength(gate, map.playerSpawn);
+        CHECK(len > 30.0f);
+        CHECK(len < 120.0f);
     }
-    // Auch alle neuen Außenbereiche rund um die neuen Deckungen bleiben flüssig begehbar.
-    const Vec3 zonen[] = {{-42.0f, 0.0f, 10.0f}, {-40.0f, 0.0f, -34.0f}, {42.0f, 0.0f, -34.0f},
+    // All new outer areas around the new cover are also smoothly walkable.
+    const Vec3 zones[] = {{-42.0f, 0.0f, 10.0f}, {-40.0f, 0.0f, -34.0f}, {42.0f, 0.0f, -34.0f},
                           {40.0f, 0.0f, 18.0f},  {4.0f, 0.0f, 32.0f},    {23.0f, 0.0f, -22.0f}};
-    for (const Vec3& ort : zonen) {
-        CAPTURE(ort.x);
-        CAPTURE(ort.z);
-        CHECK_FALSE(nav.weg(karte.spielerStart, ort).empty());
+    for (const Vec3& pos : zones) {
+        CAPTURE(pos.x);
+        CAPTURE(pos.z);
+        CHECK_FALSE(nav.findPath(map.playerSpawn, pos).empty());
     }
 }
 
-TEST_CASE("Industriegelände: Deckungen brechen kartenweite Sichtlinien zwischen Toren und Randzonen") {
-    const Karte karte = baueIndustriegelaende();
-    auto sichtBlockiert = [&](Vec3 von, Vec3 bis) {
-        const Vec3 d = bis - von;
-        const float dist = laenge(d);
+TEST_CASE("Industrial map: cover breaks map-wide sightlines between gates and outer zones") {
+    const Map map = buildIndustrialMap();
+    auto lineBlocked = [&](Vec3 from, Vec3 to) {
+        const Vec3 d = to - from;
+        const float dist = length(d);
         const Vec3 dir = d * (1.0f / dist);
-        for (const Block& b : karte.bloecke) {
-            if (b.art == BlockArt::Boden || b.art == BlockArt::Gelaender || b.art == BlockArt::Markierung) continue;
-            const float treffer = strahlTrifftQuader(von, dir, b.lage());
-            if (treffer > 0.0f && treffer < dist) return true;
+        for (const Block& b : map.blocks) {
+            if (b.kind == BlockKind::Floor || b.kind == BlockKind::Railing || b.kind == BlockKind::Marker) continue;
+            const float hit = rayHitsBox(from, dir, b.modelMatrix());
+            if (hit > 0.0f && hit < dist) return true;
         }
         return false;
     };
-    // West-Tor -> Ost-Tor, West-Tor -> Ost-Hof, Nord-Tor -> Südost-Allee, Süd-Tor -> Hallentor, SW -> Ost-Tor.
-    CHECK(sichtBlockiert({-56.0f, 1.7f, 6.0f}, {56.0f, 1.7f, 19.0f}));
-    CHECK(sichtBlockiert({-56.0f, 1.7f, 6.0f}, {25.0f, 1.7f, 6.0f}));
-    CHECK(sichtBlockiert({23.0f, 1.7f, -41.0f}, {23.0f, 1.7f, 22.0f}));
-    CHECK(sichtBlockiert({-5.0f, 1.7f, 41.0f}, {-6.0f, 1.7f, -18.0f}));
-    CHECK(sichtBlockiert({-52.0f, 1.7f, 15.0f}, {56.0f, 1.7f, 19.0f}));
+    // West gate -> East gate, West gate -> East yard, North gate -> SE lane, South gate -> Hall gate, SW -> East gate.
+    CHECK(lineBlocked({-56.0f, 1.7f, 6.0f}, {56.0f, 1.7f, 19.0f}));
+    CHECK(lineBlocked({-56.0f, 1.7f, 6.0f}, {25.0f, 1.7f, 6.0f}));
+    CHECK(lineBlocked({23.0f, 1.7f, -41.0f}, {23.0f, 1.7f, 22.0f}));
+    CHECK(lineBlocked({-5.0f, 1.7f, 41.0f}, {-6.0f, 1.7f, -18.0f}));
+    CHECK(lineBlocked({-52.0f, 1.7f, 15.0f}, {56.0f, 1.7f, 19.0f}));
 }
 
-TEST_CASE("Klettern: Off-Mesh-Links verbinden einzelne Container & Sperren fuer Kletterer, aber nicht fuer Nicht-Kletterer") {
-    const Karte karte = baueIndustriegelaende();
+TEST_CASE("Climbing: off-mesh links connect single containers & barriers for climbers, not for non-climbers") {
+    const Map map = buildIndustrialMap();
     Navigation nav;
-    std::string fehler;
-    REQUIRE(nav.baue(karte.bloecke, {}, &fehler, karte.aufgaenge, karte.gebaeude));
-    nav.entferneInseln(karte.spielerStart);
-    MESSAGE("Erzeugte Kletter-/Uebersteig-Links auf Industriegelaende: " << nav.kletterLinks());
-    CHECK(nav.kletterLinks() >= 40);
+    std::string err;
+    REQUIRE(nav.build(map.blocks, {}, &err, map.climbLinks, map.buildings));
+    nav.removeIslands(map.playerSpawn);
+    MESSAGE("Generated climb/vault links on industrial map: " << nav.climbLinkCount());
+    CHECK(nav.climbLinkCount() >= 40);
 
-    // Einzelne Container (ohne Treppe): Hof-Container (-20.. -17.56, 18..24.1) und Containerhof Reihe B (38..40.44, -20..-13.9).
-    const Vec3 hofContainer{-18.8f, 2.6f, 21.0f};
-    const Vec3 reiheBContainer{39.2f, 2.6f, -17.0f};
-    for (const Vec3& dach : {hofContainer, reiheBContainer}) {
-        CAPTURE(dach.x);
-        CAPTURE(dach.z);
-        // Fuer Nicht-Kletterer bleibt das Containerdach unbetretbar (kein Punkt oben, kein Weg nach oben).
-        CHECK_FALSE(nav.naechsterPunkt(dach, 0.8f, false).has_value());
-        const std::vector<Vec3> wegOhne = nav.weg(karte.spielerStart, dach, false, false);
-        CHECK((wegOhne.empty() || wegOhne.back().y < 0.5f));
-        // Fuer Kletterer gibt es sowohl eine Flaeche als auch einen vollstaendigen Weg nach oben!
-        const auto p = nav.naechsterPunkt(dach, 0.8f, true);
+    // Single containers (no stairs): Yard container (-20..-17.56, 18..24.1) and Container yard row B (38..40.44, -20..-13.9).
+    const Vec3 yardContainer{-18.8f, 2.6f, 21.0f};
+    const Vec3 rowBContainer{39.2f, 2.6f, -17.0f};
+    for (const Vec3& roof : {yardContainer, rowBContainer}) {
+        CAPTURE(roof.x);
+        CAPTURE(roof.z);
+        // For non-climbers the container roof remains unreachable (no point on top, no path up).
+        CHECK_FALSE(nav.nearestPoint(roof, 0.8f, false).has_value());
+        const std::vector<Vec3> pathWithout = nav.findPath(map.playerSpawn, roof, false, false);
+        CHECK((pathWithout.empty() || pathWithout.back().y < 0.5f));
+        // For climbers there is both a navmesh poly and a complete path up!
+        const auto p = nav.nearestPoint(roof, 0.8f, true);
         REQUIRE(p.has_value());
         CHECK(p->y == doctest::Approx(2.6f).epsilon(0.15));
-        const std::vector<Vec3> weg = nav.weg(karte.spielerStart, dach, false, true);
-        REQUIRE_FALSE(weg.empty());
-        CHECK(weg.back().y == doctest::Approx(2.6f).epsilon(0.15));
+        const std::vector<Vec3> path = nav.findPath(map.playerSpawn, roof, false, true);
+        REQUIRE_FALSE(path.empty());
+        CHECK(path.back().y == doctest::Approx(2.6f).epsilon(0.15));
     }
 
-    // 9-m-Hallendach und 3-m-Zaun bleiben fuer ALLE (auch Kletterer) unerreichbar.
-    CHECK_FALSE(nav.naechsterPunkt({-4.0f, 9.0f, -27.0f}, 0.8f, true).has_value());
-    CHECK_FALSE(nav.naechsterPunkt({0.0f, 3.0f, -45.0f}, 0.5f, true).has_value());
+    // 9 m hall roof and 3 m fence remain unreachable for EVERYONE (even climbers).
+    CHECK_FALSE(nav.nearestPoint({-4.0f, 9.0f, -27.0f}, 0.8f, true).has_value());
+    CHECK_FALSE(nav.nearestPoint({0.0f, 3.0f, -45.0f}, 0.5f, true).has_value());
 
-    // Ein kletterfaehiger Laeufer klettert fluessig auf den Hof-Container hoch und danach wieder herunter.
-    const int kletterer = nav.neuerLaeufer({-23.5f, 0.0f, 21.0f}, 5.5f, false, true);
-    REQUIRE(kletterer >= 0);
-    REQUIRE(nav.setzeZiel(kletterer, hofContainer));
-    int kletterTakte = 0;
-    bool zwischenHoeheGesehen = false;
-    int angekommenOben = -1;
+    // A climb-capable agent climbs onto the yard container smoothly and back down afterward.
+    const int climber = nav.addAgent({-23.5f, 0.0f, 21.0f}, 5.5f, false, true);
+    REQUIRE(climber >= 0);
+    REQUIRE(nav.setTarget(climber, yardContainer));
+    int climbTicks = 0;
+    bool midHeightSeen = false;
+    int arrivedTop = -1;
     for (int t = 0; t < 60 * 10; ++t) {
-        nav.schritt(1.0f / 60.0f);
-        const Vec3 p = nav.ort(kletterer);
-        if (nav.klettert(kletterer)) ++kletterTakte;
-        if (p.y > 0.6f && p.y < 2.1f) zwischenHoeheGesehen = true;
-        if (angekommenOben < 0 && std::hypot(p.x - hofContainer.x, p.z - hofContainer.z) < 0.8f &&
+        nav.step(1.0f / 60.0f);
+        const Vec3 p = nav.position(climber);
+        if (nav.isClimbing(climber)) ++climbTicks;
+        if (p.y > 0.6f && p.y < 2.1f) midHeightSeen = true;
+        if (arrivedTop < 0 && std::hypot(p.x - yardContainer.x, p.z - yardContainer.z) < 0.8f &&
             std::fabs(p.y - 2.6f) < 0.35f) {
-            angekommenOben = t;
+            arrivedTop = t;
             break;
         }
     }
-    MESSAGE("Hof-Container erklommen nach " << angekommenOben << " Takten, davon " << kletterTakte << " Kletter-Takte");
-    CHECK(angekommenOben > 0);
-    CHECK(kletterTakte >= 30); // kein sofortiges Teleportieren (mind. 0,5 s Kletterdauer)
-    CHECK(zwischenHoeheGesehen);
+    MESSAGE("Yard container climbed after " << arrivedTop << " ticks, of which " << climbTicks << " climb ticks");
+    CHECK(arrivedTop > 0);
+    CHECK(climbTicks >= 30); // no instant teleport (at least 0.5 s climb duration)
+    CHECK(midHeightSeen);
 
-    // Auch wieder herunterklettern funktioniert fluessig.
-    const Vec3 bodenZiel{-23.5f, 0.0f, 21.0f};
-    REQUIRE(nav.setzeZiel(kletterer, bodenZiel));
-    int angekommenUnten = -1;
+    // Climbing back down also works smoothly.
+    const Vec3 groundTarget{-23.5f, 0.0f, 21.0f};
+    REQUIRE(nav.setTarget(climber, groundTarget));
+    int arrivedBottom = -1;
     for (int t = 0; t < 60 * 10; ++t) {
-        nav.schritt(1.0f / 60.0f);
-        const Vec3 p = nav.ort(kletterer);
-        if (std::hypot(p.x - bodenZiel.x, p.z - bodenZiel.z) < 0.8f && std::fabs(p.y) < 0.35f) {
-            angekommenUnten = t;
+        nav.step(1.0f / 60.0f);
+        const Vec3 p = nav.position(climber);
+        if (std::hypot(p.x - groundTarget.x, p.z - groundTarget.z) < 0.8f && std::fabs(p.y) < 0.35f) {
+            arrivedBottom = t;
             break;
         }
     }
-    CHECK(angekommenUnten > 0);
+    CHECK(arrivedBottom > 0);
 }
 
-TEST_CASE("Klettern: Laeufer uebersteigt huefthohe Betonsperre fluessig ohne Steckenbleiben") {
-    std::vector<Block> bloecke;
-    bloecke.push_back(quader({0.0f, -0.5f, 0.0f}, {30.0f, 1.0f, 30.0f}));       // Boden
-    bloecke.push_back(quader({0.0f, 0.5f, 0.0f}, {16.0f, 1.0f, 0.6f}));         // 1 m hohe, 16 m breite Betonsperre
+TEST_CASE("Climbing: agent vaults waist-high concrete barrier smoothly without getting stuck") {
+    std::vector<Block> blocks;
+    blocks.push_back(makeBox({0.0f, -0.5f, 0.0f}, {30.0f, 1.0f, 30.0f}));       // floor
+    blocks.push_back(makeBox({0.0f, 0.5f, 0.0f}, {16.0f, 1.0f, 0.6f}));         // 1 m high, 16 m wide concrete barrier
     Navigation nav;
-    REQUIRE(nav.baue(bloecke));
-    CHECK(nav.kletterLinks() >= 1);
+    REQUIRE(nav.build(blocks));
+    CHECK(nav.climbLinkCount() >= 1);
 
-    const int laeufer = nav.neuerLaeufer({0.0f, 0.0f, -4.0f}, 5.0f, false, true);
-    REQUIRE(laeufer >= 0);
-    REQUIRE(nav.setzeZiel(laeufer, {0.0f, 0.0f, 4.0f}));
+    const int agent = nav.addAgent({0.0f, 0.0f, -4.0f}, 5.0f, false, true);
+    REQUIRE(agent >= 0);
+    REQUIRE(nav.setTarget(agent, {0.0f, 0.0f, 4.0f}));
     float maxY = 0.0f;
-    int kletterTakte = 0;
+    int climbTicks = 0;
     for (int t = 0; t < 60 * 6; ++t) {
-        nav.schritt(1.0f / 60.0f);
-        const Vec3 p = nav.ort(laeufer);
+        nav.step(1.0f / 60.0f);
+        const Vec3 p = nav.position(agent);
         maxY = std::max(maxY, p.y);
-        if (nav.klettert(laeufer)) ++kletterTakte;
+        if (nav.isClimbing(agent)) ++climbTicks;
     }
-    CHECK(nav.ort(laeufer).z > 3.2f);
-    CHECK(std::fabs(nav.ort(laeufer).x) < 2.0f); // geradeaus drueber geklettert statt 8 m aussen herum
+    CHECK(nav.position(agent).z > 3.2f);
+    CHECK(std::fabs(nav.position(agent).x) < 2.0f); // climbed straight over instead of walking 8 m around
     CHECK(maxY > 0.85f);
-    CHECK(kletterTakte >= 20);
+    CHECK(climbTicks >= 20);
 }

@@ -134,7 +134,7 @@ function LeseLokalesProtokoll([string]$wurzelPfad) {
     $netzH = Join-Path $wurzelPfad 'core\net.h'
     if (-not (Test-Path $netzH)) { return $null }
     $inhalt = Get-Content -Raw -Encoding UTF8 $netzH
-    if ($inhalt -match 'NETZ_PROTOKOLL_VERSION\s*=\s*(\d+)') {
+    if ($inhalt -match 'NET_PROTOCOL_VERSION\s*=\s*(\d+)') {
         return [int]$Matches[1]
     }
     return $null

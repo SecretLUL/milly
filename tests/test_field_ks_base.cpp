@@ -1,7 +1,7 @@
-// Grundgerüst 29.11.2026 (Worker „basis“): 3 neue Feld-Ausrüstungen & 5 neue Killserien.
-// Prüft Kennungen (Loadout-Text hin und zurück), ordneKillstreaks, Freischalt-Level, Werte laden & prüfen,
-// Netz-Protokoll v14 (Feldart 3 Bit, Killserie-Zähler > 255, Gruppen-Blöcke, Mitspieler-Bits) und die
-// Paketgrößen im schlimmsten Fall (Snapshot < 1350 B, eigenes Paket FeldKsWelt < 1350 B).
+// Base scaffold 29.11.2026 (Worker "basis"): 3 new field equipment & 5 new killstreaks.
+// Checks IDs (loadout text roundtrip), sortKillstreaks, unlock levels, load & validate values,
+// net protocol v14 (field kind 3 bits, killstreak counter > 255, group blocks, teammate bits) and
+// worst-case packet sizes (Snapshot < 1350 B, dedicated FeldKsWorld packet < 1350 B).
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -16,527 +16,527 @@
 #include <thread>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
-TEST_CASE("Grundgeruest Feld & Killserien: alle Kennungen hin und zurueck, Zahlenwerte unveraendert") {
-    // Bestehende Zahlenwerte stehen in Spielständen/Loadouts: nie verschieben.
-    CHECK(static_cast<int>(FeldAusruestungArt::Munitionskiste) == 0);
-    CHECK(static_cast<int>(FeldAusruestungArt::Plattenkiste) == 1);
-    CHECK(static_cast<int>(KillstreakArt::Uav) == 0);
-    CHECK(static_cast<int>(KillstreakArt::Moerserschlag) == 1);
-    CHECK(static_cast<int>(KillstreakArt::Overdrive) == 2);
-    CHECK(FELD_ANZAHL == 5);
-    CHECK(KILLSTREAK_ANZAHL == 8);
+TEST_CASE("Base scaffold Field & Killstreaks: all IDs roundtrip, numeric values unchanged") {
+    // Existing numeric values are stored in save files/loadouts: never shift them.
+    CHECK(static_cast<int>(FieldUpgradeKind::AmmoBox) == 0);
+    CHECK(static_cast<int>(FieldUpgradeKind::PlateBox) == 1);
+    CHECK(static_cast<int>(KillstreakKind::Uav) == 0);
+    CHECK(static_cast<int>(KillstreakKind::MortarStrike) == 1);
+    CHECK(static_cast<int>(KillstreakKind::Overdrive) == 2);
+    CHECK(FIELD_COUNT == 5);
+    CHECK(KILLSTREAK_COUNT == 8);
 
-    std::set<std::string> feldKennungen, feldSymbole;
-    for (int i = 0; i < FELD_ANZAHL; ++i) {
-        const auto art = static_cast<FeldAusruestungArt>(i);
-        const std::string k = feldKennung(art);
-        CHECK(feldAusKennung(k) == art);
-        CHECK(std::string(feldInfo(art).kennung) == k);
-        feldKennungen.insert(k);
-        feldSymbole.insert(feldInfo(art).symbol);
-        // Loadout-Text hin und zurück
+    std::set<std::string> fieldIds, fieldIcons;
+    for (int i = 0; i < FIELD_COUNT; ++i) {
+        const auto kind = static_cast<FieldUpgradeKind>(i);
+        const std::string id = fieldUpgradeId(kind);
+        CHECK(fieldUpgradeFromId(id) == kind);
+        CHECK(std::string(fieldUpgradeInfo(kind).id) == id);
+        fieldIds.insert(id);
+        fieldIcons.insert(fieldUpgradeInfo(kind).icon);
+        // Loadout text roundtrip
         Loadout l;
-        l.feld = art;
-        CHECK(loadoutAusText(alsText(l)).feld == art);
+        l.field = kind;
+        CHECK(loadoutFromText(toText(l)).field == kind);
     }
-    CHECK(feldKennungen.size() == static_cast<std::size_t>(FELD_ANZAHL));
-    CHECK(feldSymbole.size() == static_cast<std::size_t>(FELD_ANZAHL));
+    CHECK(fieldIds.size() == static_cast<std::size_t>(FIELD_COUNT));
+    CHECK(fieldIcons.size() == static_cast<std::size_t>(FIELD_COUNT));
 
-    std::set<std::string> ksKennungen, ksSymbole;
-    for (int i = 0; i < KILLSTREAK_ANZAHL; ++i) {
-        const auto art = static_cast<KillstreakArt>(i);
-        const std::string k = killstreakKennung(art);
-        CHECK(killstreakAusKennung(k) == art);
-        CHECK(killstreakInfo(art).art == art);
-        CHECK(std::string(killstreakInfo(art).kennung) == k);
-        ksKennungen.insert(k);
-        ksSymbole.insert(killstreakInfo(art).symbol);
+    std::set<std::string> ksIds, ksIcons;
+    for (int i = 0; i < KILLSTREAK_COUNT; ++i) {
+        const auto kind = static_cast<KillstreakKind>(i);
+        const std::string id = killstreakId(kind);
+        CHECK(killstreakFromId(id) == kind);
+        CHECK(killstreakInfo(kind).kind == kind);
+        CHECK(std::string(killstreakInfo(kind).id) == id);
+        ksIds.insert(id);
+        ksIcons.insert(killstreakInfo(kind).icon);
     }
-    CHECK(ksKennungen.size() == static_cast<std::size_t>(KILLSTREAK_ANZAHL));
-    CHECK(ksSymbole.size() == static_cast<std::size_t>(KILLSTREAK_ANZAHL));
-    // Alte Kennung „moerserschlag“ (vor dem Werkbank-Redesign) gilt weiter.
-    CHECK(killstreakAusKennung("mortar") == KillstreakArt::Moerserschlag);
+    CHECK(ksIds.size() == static_cast<std::size_t>(KILLSTREAK_COUNT));
+    CHECK(ksIcons.size() == static_cast<std::size_t>(KILLSTREAK_COUNT));
+    // Legacy ID "mortar" (before workbench redesign) still applies.
+    CHECK(killstreakFromId("mortar") == KillstreakKind::MortarStrike);
 
-    // Drei neue Killserien auf den Plätzen: Loadout-Text hin und zurück.
+    // Three new killstreaks in the slots: loadout text roundtrip.
     Loadout l;
-    l.killstreaks = {KillstreakArt::JuggernautAnzug, KillstreakArt::StoerImpuls, KillstreakArt::Napalm};
-    const std::string text = alsText(l);
+    l.killstreaks = {KillstreakKind::JuggernautSuit, KillstreakKind::JammerPulse, KillstreakKind::Napalm};
+    const std::string text = toText(l);
     CHECK(text.find("killstreaks=juggernaut,jammer_pulse,napalm") != std::string::npos);
-    CHECK(loadoutAusText(text).killstreaks == l.killstreaks);
-    l.killstreaks = {KillstreakArt::SpielerSentry, KillstreakArt::JaegerDrohnen, KillstreakArt::Uav};
-    CHECK(loadoutAusText(alsTextMitgenommen(l)).killstreaks == l.killstreaks);
+    CHECK(loadoutFromText(text).killstreaks == l.killstreaks);
+    l.killstreaks = {KillstreakKind::PlayerSentry, KillstreakKind::HunterDrones, KillstreakKind::Uav};
+    CHECK(loadoutFromText(toTextEquipped(l)).killstreaks == l.killstreaks);
 }
 
-TEST_CASE("Grundgeruest Feld & Killserien: ordneKillstreaks und setzeKillstreakPlatz mit den neuen Arten") {
-    // Doppelte werden ersetzt (durch die erste unbenutzte Art), gültige neue Arten bleiben auf ihrem Platz.
-    std::array<KillstreakArt, KILLSTREAK_PLAETZE> ks = {KillstreakArt::Napalm, KillstreakArt::Napalm,
-                                                         KillstreakArt::SpielerSentry};
-    CHECK(ordneKillstreaks(ks) == 1);
-    CHECK(ks[0] == KillstreakArt::Napalm);
-    CHECK(ks[1] == KillstreakArt::Uav);
-    CHECK(ks[2] == KillstreakArt::SpielerSentry);
-    // Ungültige Zahl (z. B. aus einem kaputten Spielstand) wird ersetzt.
-    ks = {static_cast<KillstreakArt>(200), KillstreakArt::JuggernautAnzug, KillstreakArt::Uav};
-    CHECK(ordneKillstreaks(ks) == 1);
-    CHECK(ks[0] == KillstreakArt::Moerserschlag);
+TEST_CASE("Base scaffold Field & Killstreaks: sortKillstreaks and setKillstreakSlot with new kinds") {
+    // Duplicates are replaced (by the first unused kind), valid new kinds stay in their slot.
+    std::array<KillstreakKind, KILLSTREAK_SLOTS> ks = {KillstreakKind::Napalm, KillstreakKind::Napalm,
+                                                        KillstreakKind::PlayerSentry};
+    CHECK(sortKillstreaks(ks) == 1);
+    CHECK(ks[0] == KillstreakKind::Napalm);
+    CHECK(ks[1] == KillstreakKind::Uav);
+    CHECK(ks[2] == KillstreakKind::PlayerSentry);
+    // Invalid number (e.g. from a corrupted save) is replaced.
+    ks = {static_cast<KillstreakKind>(200), KillstreakKind::JuggernautSuit, KillstreakKind::Uav};
+    CHECK(sortKillstreaks(ks) == 1);
+    CHECK(ks[0] == KillstreakKind::MortarStrike);
 
     Loadout l;
-    setzeKillstreakPlatz(l, 0, KillstreakArt::JaegerDrohnen);
-    CHECK(l.killstreaks[0] == KillstreakArt::JaegerDrohnen);
-    setzeKillstreakPlatz(l, 2, KillstreakArt::JaegerDrohnen); // tauscht mit Platz 0
-    CHECK(l.killstreaks[2] == KillstreakArt::JaegerDrohnen);
-    CHECK(l.killstreaks[0] == KillstreakArt::Overdrive);
-    std::set<KillstreakArt> eindeutig(l.killstreaks.begin(), l.killstreaks.end());
-    CHECK(eindeutig.size() == 3);
+    setKillstreakSlot(l, 0, KillstreakKind::HunterDrones);
+    CHECK(l.killstreaks[0] == KillstreakKind::HunterDrones);
+    setKillstreakSlot(l, 2, KillstreakKind::HunterDrones); // swaps with slot 0
+    CHECK(l.killstreaks[2] == KillstreakKind::HunterDrones);
+    CHECK(l.killstreaks[0] == KillstreakKind::Overdrive);
+    std::set<KillstreakKind> unique(l.killstreaks.begin(), l.killstreaks.end());
+    CHECK(unique.size() == 3);
 }
 
-TEST_CASE("Grundgeruest Feld & Killserien: Werte laden, Kill-Zahlen ohne Gleichstand, Freischalt-Level") {
-    const auto werte = ladeTestWerte();
-    const KillstreakWerte& ks = werte->killstreaks;
-    // Startwerte laut Auftrag (Ammar, 29.11.2026).
-    CHECK(ks.stoerImpuls.kills == 6);
+TEST_CASE("Base scaffold Field & Killstreaks: load values, kill counts without ties, unlock levels") {
+    const auto values = loadTestValues();
+    const KillstreakValues& ks = values->killstreaks;
+    // Initial values per spec (Ammar, 29.11.2026).
+    CHECK(ks.jammerPulse.kills == 6);
     CHECK(ks.sentry.kills == 7);
-    CHECK(ks.drohnen.kills == 8);
+    CHECK(ks.drones.kills == 8);
     CHECK(ks.napalm.kills == 10);
     CHECK(ks.juggernaut.kills == 15);
     std::set<int> kills;
-    for (int i = 0; i < KILLSTREAK_ANZAHL; ++i) {
-        const int n = killstreakKills(ks, static_cast<KillstreakArt>(i));
+    for (int i = 0; i < KILLSTREAK_COUNT; ++i) {
+        const int n = killstreakKills(ks, static_cast<KillstreakKind>(i));
         CHECK(n > 0);
         kills.insert(n);
     }
-    CHECK(kills.size() == static_cast<std::size_t>(KILLSTREAK_ANZAHL)); // kein Gleichstand
-    CHECK(werte->sanitaeter.radius == doctest::Approx(4.5f));
-    CHECK(werte->sanitaeter.dauer == doctest::Approx(19.0f));
-    CHECK(werte->spezialMagazin.schadenFaktor == doctest::Approx(1.37f));
-    CHECK(werte->feld.cooldownAdrenalin == doctest::Approx(150.0f));
-    CHECK(ks.sentry.dauer == doctest::Approx(45.0f));
-    CHECK(ks.sentry.schuss == 120);
-    CHECK(ks.drohnen.anzahl == 3);
-    CHECK(ks.napalm.dauer == doctest::Approx(12.0f));
-    CHECK(ks.juggernaut.munition == 300); // Welle 2 juggernaut: Ammar #37 (vorher 250)
-    CHECK(ks.stoerImpuls.debuffDauer == doctest::Approx(15.0f));
-    for (int i = 0; i < FELD_ANZAHL; ++i) {
-        CHECK(feldCooldownSekunden(werte->feld, static_cast<FeldAusruestungArt>(i)) >= 1.0f);
+    CHECK(kills.size() == static_cast<std::size_t>(KILLSTREAK_COUNT)); // no ties
+    CHECK(values->medicStation.radius == doctest::Approx(4.5f));
+    CHECK(values->medicStation.duration == doctest::Approx(19.0f));
+    CHECK(values->specialMagazine.damageFactor == doctest::Approx(1.37f));
+    CHECK(values->field.cooldownAdrenaline == doctest::Approx(150.0f));
+    CHECK(ks.sentry.duration == doctest::Approx(45.0f));
+    CHECK(ks.sentry.ammo == 120);
+    CHECK(ks.drones.count == 3);
+    CHECK(ks.napalm.duration == doctest::Approx(12.0f));
+    CHECK(ks.juggernaut.ammo == 300); // Wave 2 juggernaut: Ammar #37 (previously 250)
+    CHECK(ks.jammerPulse.debuffDuration == doctest::Approx(15.0f));
+    for (int i = 0; i < FIELD_COUNT; ++i) {
+        CHECK(fieldUpgradeCooldownSec(values->field, static_cast<FieldUpgradeKind>(i)) >= 1.0f);
     }
 
-    // Freischalt-Level: alte Einträge unverändert frei, neue später.
-    const FortschrittWerte& fw = werte->fortschritt;
-    CHECK(fw.feldAbLevel[0] == 1);
-    CHECK(fw.feldAbLevel[1] == 17);
-    for (int i = 2; i < FELD_ANZAHL; ++i) CHECK(fw.feldAbLevel[static_cast<std::size_t>(i)] > 1);
-    for (int i = 0; i < 3; ++i) CHECK(fw.killstreakAbLevel[static_cast<std::size_t>(i)] == 1);
-    for (int i = 3; i < KILLSTREAK_ANZAHL; ++i) CHECK(fw.killstreakAbLevel[static_cast<std::size_t>(i)] > 1);
+    // Unlock levels: existing entries unchanged, new ones later.
+    const ProgressValues& pv = values->progress;
+    CHECK(pv.fieldUnlockLevel[0] == 1);
+    CHECK(pv.fieldUnlockLevel[1] == 17);
+    for (int i = 2; i < FIELD_COUNT; ++i) CHECK(pv.fieldUnlockLevel[static_cast<std::size_t>(i)] > 1);
+    for (int i = 0; i < 3; ++i) CHECK(pv.killstreakUnlockLevel[static_cast<std::size_t>(i)] == 1);
+    for (int i = 3; i < KILLSTREAK_COUNT; ++i) CHECK(pv.killstreakUnlockLevel[static_cast<std::size_t>(i)] > 1);
 
-    // Ein frischer Spielstand (Level 1) darf die neuen Sachen noch nicht nutzen: wirksamesLoadout ersetzt sie.
-    Fortschritt neu;
-    CHECK_FALSE(killstreakFrei(*werte, neu, KillstreakArt::JuggernautAnzug));
-    CHECK(killstreakFrei(*werte, neu, KillstreakArt::Uav));
+    // A fresh save (level 1) cannot use the new items yet: effectiveLoadout replaces them.
+    Progress fresh;
+    CHECK_FALSE(isKillstreakUnlocked(*values, fresh, KillstreakKind::JuggernautSuit));
+    CHECK(isKillstreakUnlocked(*values, fresh, KillstreakKind::Uav));
     Loadout l;
-    l.feld = FeldAusruestungArt::NotfallAdrenalin;
-    l.killstreaks = {KillstreakArt::JuggernautAnzug, KillstreakArt::Napalm, KillstreakArt::Uav};
-    const Loadout w = wirksamesLoadout(l, *werte, &neu);
-    CHECK(w.feld == FeldAusruestungArt::Munitionskiste);
-    for (KillstreakArt a : w.killstreaks) CHECK(killstreakFrei(*werte, neu, a));
-    CHECK(w.killstreaks[2] == KillstreakArt::Uav);
-    // Mit genug XP bleibt alles stehen.
-    Fortschritt profi;
-    profi.spielerXp = 100000000;
-    const Loadout w2 = wirksamesLoadout(l, *werte, &profi);
-    CHECK(w2.feld == FeldAusruestungArt::NotfallAdrenalin);
-    CHECK(w2.killstreaks == l.killstreaks);
+    l.field = FieldUpgradeKind::EmergencyAdrenaline;
+    l.killstreaks = {KillstreakKind::JuggernautSuit, KillstreakKind::Napalm, KillstreakKind::Uav};
+    const Loadout eff = effectiveLoadout(l, *values, &fresh);
+    CHECK(eff.field == FieldUpgradeKind::AmmoBox);
+    for (KillstreakKind k : eff.killstreaks) CHECK(isKillstreakUnlocked(*values, fresh, k));
+    CHECK(eff.killstreaks[2] == KillstreakKind::Uav);
+    // With enough XP everything stays.
+    Progress pro;
+    pro.playerXp = 100000000;
+    const Loadout eff2 = effectiveLoadout(l, *values, &pro);
+    CHECK(eff2.field == FieldUpgradeKind::EmergencyAdrenaline);
+    CHECK(eff2.killstreaks == l.killstreaks);
 }
 
-TEST_CASE("Grundgeruest Feld & Killserien: Werte-Pruefung meldet Gleichstand bei den Kill-Zahlen") {
-    std::string spieler = liesDatei("player.toml");
-    const std::size_t secPos = spieler.find("[ks_sentry]");
+TEST_CASE("Base scaffold Field & Killstreaks: value validation reports tie in kill counts") {
+    std::string playerToml = readConfigFile("player.toml");
+    const std::size_t secPos = playerToml.find("[ks_sentry]");
     REQUIRE(secPos != std::string::npos);
-    const std::size_t pos = spieler.find("7", secPos);
+    const std::size_t pos = playerToml.find("7", secPos);
     REQUIRE(pos != std::string::npos);
-    spieler.replace(pos, 1, "6"); // wie der Stör-Impuls
-    std::string fehler;
-    const std::string wellen = liesDatei("waves.toml");
-    const std::string perks = liesDatei("perks.toml");
-    const std::string fortschritt = liesDatei("progress.toml");
-    const auto w = ladeWerteAusText(spieler, liesDatei("weapons.toml"), liesDatei("enemies.toml"),
-                                    liesDatei("attachments.toml"), &fehler, &wellen, &perks, &fortschritt);
-    CHECK_FALSE(w.has_value());
-    CHECK(fehler.find("gleich viele Kills") != std::string::npos);
+    playerToml.replace(pos, 1, "6"); // same as Jammer Pulse
+    std::string error;
+    const std::string waves = readConfigFile("waves.toml");
+    const std::string perks = readConfigFile("perks.toml");
+    const std::string progress = readConfigFile("progress.toml");
+    const auto v = loadValuesFromText(playerToml, readConfigFile("weapons.toml"), readConfigFile("enemies.toml"),
+                                      readConfigFile("attachments.toml"), &error, &waves, &perks, &progress);
+    CHECK_FALSE(v.has_value());
+    CHECK(error.find("same number of kills") != std::string::npos);
 }
 
-TEST_CASE("Grundgeruest Feld & Killserien: Protokoll v14 eigener Spieler, Mitspieler-Bits, Zaehler > 255") {
-    PaketSnapshot snap;
-    snap.serverTakt = 77;
-    snap.wellen.phase = WellenPhase::Kampf;
-    snap.spieler.feldArt = static_cast<std::uint8_t>(FeldAusruestungArt::NotfallAdrenalin);
-    snap.spieler.killstreak = 300;
-    snap.spieler.streakBereitMaske = 0x05;
-    snap.spieler.feldNeu.spezialMagazinSchuss = 30;
-    snap.spieler.feldNeu.adrenalinSchutzRest = 1.5f;
-    snap.spieler.feldNeu.imHeilRing = true;
-    snap.spieler.ksLuftschlag.napalmZielt = true;
-    snap.spieler.ksLuftschlag.napalmZielGueltig = true;
-    snap.spieler.ksLuftschlag.napalmZielOrt = {12.5f, 0.0f, -8.25f};
-    snap.spieler.ksLuftschlag.napalmRichtung = 1.2f;
-    snap.spieler.ksGeschuetz.sentryVorschau = true;
-    snap.spieler.ksGeschuetz.vorschauFrei = true; // Welle 2 geschuetz: alle Felder in 1 Byte
-    snap.spieler.ksGeschuetz.hinweis = KS_GESCHUETZ_HINWEIS_LUFTRAUM_VOLL;
-    snap.spieler.ksJuggernaut.anzugAktiv = true;
-    snap.spieler.ksJuggernaut.munition = 250;
-    snap.spieler.ksJuggernaut.panzerung = 600.0f;
-    snap.spieler.ksJuggernaut.panzerungMax = 600.0f;
-    snap.spieler.ksJuggernaut.anlauf = 1.0f;
-    snap.spieler.ksJuggernaut.feuert = true; // Welle 2 juggernaut: Bit 1 im vorhandenen Flag-Byte (0 B mehr)
-    snap.hatFeldKs = true;
-    MitspielerZustand m;
-    m.platz = 3;
-    m.name = "Bravo";
-    m.feldNeuBits = 3;
-    m.ksLuftschlagBits = 1;
-    m.ksGeschuetzBits = 2;
-    m.ksJuggernautBits = 3;
-    snap.mitspieler.push_back(m);
+TEST_CASE("Base scaffold Field & Killstreaks: protocol v14 local player, teammate bits, counter > 255") {
+    PacketSnapshot snap;
+    snap.serverTick = 77;
+    snap.waves.phase = WavePhase::Combat;
+    snap.player.fieldKind = static_cast<std::uint8_t>(FieldUpgradeKind::EmergencyAdrenaline);
+    snap.player.killstreak = 300;
+    snap.player.streakReadyMask = 0x05;
+    snap.player.fieldExtra.specialMagRounds = 30;
+    snap.player.fieldExtra.adrenalineShieldRem = 1.5f;
+    snap.player.fieldExtra.inHealRing = true;
+    snap.player.ksAirstrike.napalmAiming = true;
+    snap.player.ksAirstrike.napalmTargetValid = true;
+    snap.player.ksAirstrike.napalmTargetPos = {12.5f, 0.0f, -8.25f};
+    snap.player.ksAirstrike.napalmDir = 1.2f;
+    snap.player.ksTurret.sentryPreview = true;
+    snap.player.ksTurret.previewClear = true; // Wave 2 turret: all fields in 1 byte
+    snap.player.ksTurret.hint = KS_TURRET_HINT_AIRSPACE_FULL;
+    snap.player.ksJuggernaut.suitActive = true;
+    snap.player.ksJuggernaut.ammo = 250;
+    snap.player.ksJuggernaut.armor = 600.0f;
+    snap.player.ksJuggernaut.armorMax = 600.0f;
+    snap.player.ksJuggernaut.spinUp = 1.0f;
+    snap.player.ksJuggernaut.firing = true; // Wave 2 juggernaut: bit 1 in existing flags byte (0 B extra)
+    snap.hasFieldKs = true;
+    TeammateState tm;
+    tm.slot = 3;
+    tm.name = "Bravo";
+    tm.fieldNewBits = 3;
+    tm.ksAirstrikeBits = 1;
+    tm.ksTurretBits = 2;
+    tm.ksJuggernautBits = 3;
+    snap.teammates.push_back(tm);
 
-    const auto roh = packeSnapshot(snap);
-    PaketSnapshot r;
-    REQUIRE(entpackeSnapshot(roh.data(), roh.size(), r));
-    CHECK(r.spieler.feldArt == static_cast<std::uint8_t>(FeldAusruestungArt::NotfallAdrenalin));
-    CHECK(r.spieler.killstreak == 300);
-    CHECK(r.spieler.streakBereitMaske == 0x05);
-    CHECK(r.spieler.feldNeu.spezialMagazinSchuss == 30);
-    CHECK(r.spieler.feldNeu.adrenalinSchutzRest == doctest::Approx(1.5f));
-    CHECK(r.spieler.feldNeu.imHeilRing);
-    CHECK(r.spieler.ksLuftschlag.napalmZielt);
-    CHECK(r.spieler.ksLuftschlag.napalmZielGueltig);
-    CHECK(r.spieler.ksLuftschlag.napalmZielOrt.x == doctest::Approx(12.5f));
-    CHECK(r.spieler.ksLuftschlag.napalmRichtung == doctest::Approx(1.2f).epsilon(0.001));
-    CHECK(r.spieler.ksGeschuetz.sentryVorschau);
-    CHECK(r.spieler.ksGeschuetz.vorschauFrei);
-    CHECK(r.spieler.ksGeschuetz.hinweis == KS_GESCHUETZ_HINWEIS_LUFTRAUM_VOLL);
-    CHECK(r.spieler.ksJuggernaut.anzugAktiv);
-    CHECK(r.spieler.ksJuggernaut.munition == 250);
-    CHECK(r.spieler.ksJuggernaut.panzerung == doctest::Approx(600.0f));
-    CHECK(r.spieler.ksJuggernaut.feuert); // Welle 2 juggernaut
-    CHECK(r.hatFeldKs);
-    REQUIRE(r.mitspieler.size() == 1);
-    CHECK(r.mitspieler[0].feldNeuBits == 3);
-    CHECK(r.mitspieler[0].ksLuftschlagBits == 1);
-    CHECK(r.mitspieler[0].ksGeschuetzBits == 2);
-    CHECK(r.mitspieler[0].ksJuggernautBits == 3);
+    const auto raw = packSnapshot(snap);
+    PacketSnapshot r;
+    REQUIRE(unpackSnapshot(raw.data(), raw.size(), r));
+    CHECK(r.player.fieldKind == static_cast<std::uint8_t>(FieldUpgradeKind::EmergencyAdrenaline));
+    CHECK(r.player.killstreak == 300);
+    CHECK(r.player.streakReadyMask == 0x05);
+    CHECK(r.player.fieldExtra.specialMagRounds == 30);
+    CHECK(r.player.fieldExtra.adrenalineShieldRem == doctest::Approx(1.5f));
+    CHECK(r.player.fieldExtra.inHealRing);
+    CHECK(r.player.ksAirstrike.napalmAiming);
+    CHECK(r.player.ksAirstrike.napalmTargetValid);
+    CHECK(r.player.ksAirstrike.napalmTargetPos.x == doctest::Approx(12.5f));
+    CHECK(r.player.ksAirstrike.napalmDir == doctest::Approx(1.2f).epsilon(0.001));
+    CHECK(r.player.ksTurret.sentryPreview);
+    CHECK(r.player.ksTurret.previewClear);
+    CHECK(r.player.ksTurret.hint == KS_TURRET_HINT_AIRSPACE_FULL);
+    CHECK(r.player.ksJuggernaut.suitActive);
+    CHECK(r.player.ksJuggernaut.ammo == 250);
+    CHECK(r.player.ksJuggernaut.armor == doctest::Approx(600.0f));
+    CHECK(r.player.ksJuggernaut.firing); // Wave 2 juggernaut
+    CHECK(r.hasFieldKs);
+    REQUIRE(r.teammates.size() == 1);
+    CHECK(r.teammates[0].fieldNewBits == 3);
+    CHECK(r.teammates[0].ksAirstrikeBits == 1);
+    CHECK(r.teammates[0].ksTurretBits == 2);
+    CHECK(r.teammates[0].ksJuggernautBits == 3);
 
-    // Ohne Wirkung kosten die Gruppen-Blöcke nichts außer dem einen flags3-Byte.
-    PaketSnapshot leer;
-    leer.spieler.feldArt = 4;
-    PaketSnapshot leerR;
-    const auto rohLeer = packeSnapshot(leer);
-    REQUIRE(entpackeSnapshot(rohLeer.data(), rohLeer.size(), leerR));
-    CHECK(leerR.spieler.feldArt == 4);
-    CHECK(leerR.spieler.feldNeu == FeldNeuSpieler{});
-    CHECK(leerR.spieler.ksJuggernaut == KsJuggernautSpieler{});
-    CHECK_FALSE(leerR.hatFeldKs);
+    // Without effect, the group blocks cost nothing except the single flags3 byte.
+    PacketSnapshot emptySnap;
+    emptySnap.player.fieldKind = 4;
+    PacketSnapshot emptyR;
+    const auto rawEmpty = packSnapshot(emptySnap);
+    REQUIRE(unpackSnapshot(rawEmpty.data(), rawEmpty.size(), emptyR));
+    CHECK(emptyR.player.fieldKind == 4);
+    CHECK(emptyR.player.fieldExtra == FieldExtraPlayer{});
+    CHECK(emptyR.player.ksJuggernaut == KsJuggernautPlayer{});
+    CHECK_FALSE(emptyR.hasFieldKs);
 }
 
-TEST_CASE("Grundgeruest Feld & Killserien: schlimmster 10-Spieler-Boss-Snapshot mit allen neuen Feldern < 1350 B") {
-    PaketSnapshot snap;
-    snap.serverTakt = 9001;
-    snap.bestaetigteSeq = 9000;
-    snap.wellen.phase = WellenPhase::Kampf;
-    snap.wellen.welle = 10;
-    snap.wellen.risikoAngebot = WellenRisiko::OhneRegeneration;
-    snap.wellen.risikoAktiv = WellenRisiko::MehrSpezialisten;
-    snap.wellen.risikoAngenommen = true;
-    snap.wellen.risikoStimmenMaske = static_cast<std::uint16_t>((1u << 0) | (1u << 5) | (1u << 8) | (1u << 9));
-    snap.wellen.risikoBenoetigt = 6;
-    snap.waffenAnzahl = 3;
-    for (int p = 1; p < MAX_KOOP_SPIELER; ++p) {
-        MitspielerZustand m;
-        m.platz = p;
-        m.name = "Team" + std::to_string(p);
-        m.ort = {static_cast<float>(p) * 2.0f, 0.0f, -3.0f};
-        m.tempo = {1.5f, 0.0f, -0.5f};
-        m.gesundheit = 150.0f;
-        m.gesundheitMax = 150.0f;
-        m.panzerung = 180.0f;
-        m.panzerungMax = 180.0f;
-        m.ersatzPlatten = 3;
-        m.kills = p * 7;
-        m.pingMs = 20 + p;
-        m.aktiv = true;
-        m.feldNeuBits = 3;
-        m.ksLuftschlagBits = 1;
-        m.ksGeschuetzBits = 1;
-        m.ksJuggernautBits = 3;
-        snap.mitspieler.push_back(m);
+TEST_CASE("Base scaffold Field & Killstreaks: worst-case 10-player boss snapshot with all new fields < 1350 B") {
+    PacketSnapshot snap;
+    snap.serverTick = 9001;
+    snap.ackedSeq = 9000;
+    snap.waves.phase = WavePhase::Combat;
+    snap.waves.wave = 10;
+    snap.waves.riskOffer = WaveRisk::NoRegen;
+    snap.waves.riskActive = WaveRisk::MoreSpecialists;
+    snap.waves.riskAccepted = true;
+    snap.waves.riskVotesMask = static_cast<std::uint16_t>((1u << 0) | (1u << 5) | (1u << 8) | (1u << 9));
+    snap.waves.riskRequired = 6;
+    snap.weaponCount = 3;
+    for (int p = 1; p < MAX_COOP_PLAYERS; ++p) {
+        TeammateState tm;
+        tm.slot = p;
+        tm.name = "Team" + std::to_string(p);
+        tm.pos = {static_cast<float>(p) * 2.0f, 0.0f, -3.0f};
+        tm.vel = {1.5f, 0.0f, -0.5f};
+        tm.health = 150.0f;
+        tm.healthMax = 150.0f;
+        tm.armor = 180.0f;
+        tm.armorMax = 180.0f;
+        tm.sparePlates = 3;
+        tm.kills = p * 7;
+        tm.pingMs = 20 + p;
+        tm.active = true;
+        tm.fieldNewBits = 3;
+        tm.ksAirstrikeBits = 1;
+        tm.ksTurretBits = 1;
+        tm.ksJuggernautBits = 3;
+        snap.teammates.push_back(tm);
     }
     for (std::uint16_t i = 0; i < 25; ++i) {
-        PaketSnapshot::GegnerEintrag ge;
-        ge.index = i;
-        ge.zustand.typ = (i == 0) ? GegnerTyp::KommandantVex : GegnerTyp::Soldat;
-        ge.zustand.gesundheit = 120.0f;
-        ge.zustand.figur.pos = {static_cast<float>(i), 0.0f, 10.0f};
-        snap.gegner.push_back(ge);
+        PacketSnapshot::EnemyEntry ee;
+        ee.index = i;
+        ee.state.type = (i == 0) ? EnemyType::CommanderVex : EnemyType::Soldier;
+        ee.state.health = 120.0f;
+        ee.state.figure.pos = {static_cast<float>(i), 0.0f, 10.0f};
+        snap.enemies.push_back(ee);
     }
-    snap.vex.aktiv = true;
-    snap.vex.soldatIndex = 0;
+    snap.vex.active = true;
+    snap.vex.soldierIndex = 0;
     snap.vex.phase = 2;
-    snap.vex.gesundheit = 60600.0f;
-    snap.vex.gesundheitMax = 60600.0f;
-    snap.vex.schild = 2400.0f;
-    snap.vex.schildMax = 2400.0f;
-    snap.vex.modulMaske = 0x0Fu;
-    // Alle neuen Felder des eigenen Spielers gleichzeitig (in Wirklichkeit nie alle auf einmal).
-    snap.spieler.feldArt = 2;
-    snap.spieler.killstreak = 999;
-    snap.spieler.feldNeu.spezialMagazinSchuss = 200;
-    snap.spieler.feldNeu.adrenalinSchutzRest = 1.5f;
-    snap.spieler.feldNeu.aufstehAnteil = 0.5f;
-    snap.spieler.feldNeu.imHeilRing = true;
-    snap.spieler.ksLuftschlag.napalmZielt = true;
-    snap.spieler.ksGeschuetz.sentryVorschau = true;
-    snap.spieler.ksGeschuetz.vorschauFrei = true; // Welle 2 geschuetz: weiter genau 1 Byte
-    snap.spieler.ksGeschuetz.hinweis = KS_GESCHUETZ_HINWEIS_LUFTRAUM_VOLL;
-    snap.spieler.ksJuggernaut.anzugAktiv = true;
-    snap.spieler.ksJuggernaut.munition = 250;
-    snap.spieler.ksJuggernaut.panzerung = 600.0f;
-    snap.spieler.ksJuggernaut.panzerungMax = 600.0f;
-    snap.spieler.ksJuggernaut.anlauf = 1.0f;
-    snap.spieler.ksJuggernaut.rest = 30.0f;
-    snap.spieler.ksJuggernaut.feuert = true; // Welle 2 juggernaut: kein Byte mehr (Bit im Flag-Byte)
-    snap.hatFeldKs = true;
+    snap.vex.health = 60600.0f;
+    snap.vex.healthMax = 60600.0f;
+    snap.vex.shield = 2400.0f;
+    snap.vex.shieldMax = 2400.0f;
+    snap.vex.moduleMask = 0x0Fu;
+    // All new fields of the local player simultaneously (in reality never all at once).
+    snap.player.fieldKind = 2;
+    snap.player.killstreak = 999;
+    snap.player.fieldExtra.specialMagRounds = 200;
+    snap.player.fieldExtra.adrenalineShieldRem = 1.5f;
+    snap.player.fieldExtra.reviveFraction = 0.5f;
+    snap.player.fieldExtra.inHealRing = true;
+    snap.player.ksAirstrike.napalmAiming = true;
+    snap.player.ksTurret.sentryPreview = true;
+    snap.player.ksTurret.previewClear = true; // Wave 2 turret: still exactly 1 byte
+    snap.player.ksTurret.hint = KS_TURRET_HINT_AIRSPACE_FULL;
+    snap.player.ksJuggernaut.suitActive = true;
+    snap.player.ksJuggernaut.ammo = 250;
+    snap.player.ksJuggernaut.armor = 600.0f;
+    snap.player.ksJuggernaut.armorMax = 600.0f;
+    snap.player.ksJuggernaut.spinUp = 1.0f;
+    snap.player.ksJuggernaut.remaining = 30.0f;
+    snap.player.ksJuggernaut.firing = true; // Wave 2 juggernaut: no extra byte (bit in flags byte)
+    snap.hasFieldKs = true;
 
-    const auto roh = packeSnapshot(snap);
-    MESSAGE("Protokoll v14 10-Spieler-Boss-Snapshot (9 Mitspieler + 25 Gegner + VEX + alle neuen Felder): " << roh.size()
-                                                                                                          << " Bytes");
-    CHECK(roh.size() < 1350);
-    PaketSnapshot r;
-    REQUIRE(entpackeSnapshot(roh.data(), roh.size(), r));
-    CHECK(r.mitspieler.size() == 9);
-    CHECK(r.spieler.killstreak == 999);
-    CHECK(r.spieler.ksJuggernaut.rest == doctest::Approx(30.0f));
-    CHECK(r.spieler.ksJuggernaut.feuert); // Welle 2 juggernaut
+    const auto raw = packSnapshot(snap);
+    MESSAGE("Protocol v14 10-player boss snapshot (9 teammates + 25 enemies + VEX + all new fields): " << raw.size()
+                                                                                                      << " bytes");
+    CHECK(raw.size() < 1350);
+    PacketSnapshot r;
+    REQUIRE(unpackSnapshot(raw.data(), raw.size(), r));
+    CHECK(r.teammates.size() == 9);
+    CHECK(r.player.killstreak == 999);
+    CHECK(r.player.ksJuggernaut.remaining == doctest::Approx(30.0f));
+    CHECK(r.player.ksJuggernaut.firing); // Wave 2 juggernaut
 }
 
-TEST_CASE("Grundgeruest Feld & Killserien: Paket FeldKsWelt im schlimmsten Fall (alle Listen voll) < 1350 B") {
-    PaketFeldKsWelt p;
-    p.serverTakt = 1234;
-    FeldKsWelt& w = p.welt;
-    CHECK(w.leer());
-    for (std::size_t i = 0; i < MAX_SANITAETER_STATIONEN; ++i) {
-        SanitaeterStation st;
-        st.besitzer = static_cast<std::int8_t>(i);
-        st.ort = {static_cast<float>(i), 0.0f, 2.0f};
-        st.gier = 0.5f;
-        st.alter = 3.0f;
-        st.dauer = 19.0f;
-        st.gesundheit = 250.0f;
-        w.feld.stationen.push_back(st);
+TEST_CASE("Base scaffold Field & Killstreaks: PacketFieldKsWorld worst case (all lists full) < 1350 B") {
+    PacketFieldKsWorld p;
+    p.serverTick = 1234;
+    FieldKsWorld& w = p.world;
+    CHECK(w.empty());
+    for (std::size_t i = 0; i < MAX_MEDIC_STATIONS; ++i) {
+        MedicStation st;
+        st.owner = static_cast<std::int8_t>(i);
+        st.pos = {static_cast<float>(i), 0.0f, 2.0f};
+        st.yaw = 0.5f;
+        st.age = 3.0f;
+        st.duration = 19.0f;
+        st.health = 250.0f;
+        w.field.stations.push_back(st);
     }
-    w.luftschlag.stoerImpulsAnflug = 1.2f;
-    w.luftschlag.stoerImpulsRest = 15.0f;
-    w.luftschlag.stoerImpulsBesitzer = 4;
-    w.luftschlag.stoerMaske.assign(MAX_STOER_MASKE_BYTES, 0xFFu); // Welle 2 luftschlag: volle Gegner-Maske (256 Plätze)
-    for (std::size_t i = 0; i < MAX_NAPALM_FLAECHEN; ++i) {
-        NapalmFlaeche f;
-        f.besitzer = static_cast<std::int8_t>(i);
-        f.mitte = {10.0f, 0.0f, static_cast<float>(i) * 5.0f};
-        f.richtung = -0.75f;
-        f.laenge = 22.0f;
-        f.breite = 6.0f;
-        f.vorwarnung = 0.8f;
-        f.alter = 4.0f;
-        f.dauer = 12.0f;
-        w.luftschlag.napalm.push_back(f);
+    w.airstrike.jammerIncoming = 1.2f;
+    w.airstrike.jammerRemaining = 15.0f;
+    w.airstrike.jammerOwner = 4;
+    w.airstrike.jammerMask.assign(MAX_JAMMER_MASK_BYTES, 0xFFu); // Wave 2 airstrike: full enemy mask (256 slots)
+    for (std::size_t i = 0; i < MAX_NAPALM_ZONES; ++i) {
+        NapalmZone f;
+        f.owner = static_cast<std::int8_t>(i);
+        f.center = {10.0f, 0.0f, static_cast<float>(i) * 5.0f};
+        f.dir = -0.75f;
+        f.length = 22.0f;
+        f.width = 6.0f;
+        f.warning = 0.8f;
+        f.age = 4.0f;
+        f.duration = 12.0f;
+        w.airstrike.napalm.push_back(f);
     }
-    for (std::size_t i = 0; i < MAX_SPIELER_SENTRIES; ++i) {
-        SpielerSentry s;
+    for (std::size_t i = 0; i < MAX_PLAYER_SENTRIES; ++i) {
+        PlayerSentry s;
         s.id = static_cast<std::uint16_t>(100 + i);
-        s.besitzer = static_cast<std::int8_t>(i);
-        s.ort = {-5.0f, 0.0f, static_cast<float>(i)};
-        s.gier = 2.0f;
-        s.neigung = -0.1f;
-        s.gesundheit = 300.0f;
-        s.gesundheitMax = 400.0f;
-        s.munition = 120;
-        s.rest = 40.0f;
-        s.aufbauAnteil = 1.0f;
-        s.zielGegner = 55;
-        s.muendungsfeuer = 0.5f;
-        w.geschuetz.sentries.push_back(s);
+        s.owner = static_cast<std::int8_t>(i);
+        s.pos = {-5.0f, 0.0f, static_cast<float>(i)};
+        s.yaw = 2.0f;
+        s.pitch = -0.1f;
+        s.health = 300.0f;
+        s.healthMax = 400.0f;
+        s.ammo = 120;
+        s.remaining = 40.0f;
+        s.deployFraction = 1.0f;
+        s.targetEnemy = 55;
+        s.muzzleFlash = 0.5f;
+        w.turret.sentries.push_back(s);
     }
-    for (std::size_t i = 0; i < MAX_JAEGER_DROHNEN; ++i) {
-        JaegerDrohne d;
+    for (std::size_t i = 0; i < MAX_HUNTER_DRONES; ++i) {
+        HunterDrone d;
         d.id = static_cast<std::uint16_t>(500 + i);
-        d.besitzer = static_cast<std::int8_t>(i % 10);
-        d.ort = {1.0f, 6.0f, static_cast<float>(i)};
-        d.tempo = {0.0f, -2.0f, 14.0f};
-        d.zielGegner = static_cast<std::int16_t>(i);
+        d.owner = static_cast<std::int8_t>(i % 10);
+        d.pos = {1.0f, 6.0f, static_cast<float>(i)};
+        d.vel = {0.0f, -2.0f, 14.0f};
+        d.targetEnemy = static_cast<std::int16_t>(i);
         d.phase = 2;
-        d.alter = 3.3f;
-        w.geschuetz.drohnen.push_back(d);
+        d.age = 3.3f;
+        w.turret.drones.push_back(d);
     }
-    CHECK_FALSE(w.leer());
+    CHECK_FALSE(w.empty());
 
-    const auto roh = packeFeldKsWelt(p);
-    MESSAGE("Protokoll v14 FeldKsWelt-Paket im schlimmsten Fall (10 Stationen, Stör-Impuls, 6 Napalm, 10 Sentries, 15 Drohnen): "
-            << roh.size() << " Bytes");
-    CHECK(roh.size() < 1350);
+    const auto raw = packFieldKsWorld(p);
+    MESSAGE("Protocol v14 FieldKsWorld packet worst case (10 stations, Jammer Pulse, 6 Napalm, 10 Sentries, 15 Drones): "
+            << raw.size() << " bytes");
+    CHECK(raw.size() < 1350);
 
-    PaketFeldKsWelt r;
-    REQUIRE(entpackeFeldKsWelt(roh.data(), roh.size(), r));
-    CHECK(r.serverTakt == 1234);
-    REQUIRE(r.welt.feld.stationen.size() == MAX_SANITAETER_STATIONEN);
-    CHECK(r.welt.feld.stationen[3].ort.x == doctest::Approx(3.0f));
-    CHECK(r.welt.feld.stationen[3].dauer == doctest::Approx(19.0f));
-    CHECK(r.welt.luftschlag.stoerImpulsRest == doctest::Approx(15.0f));
-    CHECK(r.welt.luftschlag.stoerImpulsBesitzer == 4);
-    CHECK(r.welt.luftschlag.stoerMaske.size() == MAX_STOER_MASKE_BYTES); // Welle 2 luftschlag
-    REQUIRE(r.welt.luftschlag.napalm.size() == MAX_NAPALM_FLAECHEN);
-    CHECK(r.welt.luftschlag.napalm[2].laenge == doctest::Approx(22.0f));
-    REQUIRE(r.welt.geschuetz.sentries.size() == MAX_SPIELER_SENTRIES);
-    CHECK(r.welt.geschuetz.sentries[7].munition == 120);
-    CHECK(r.welt.geschuetz.sentries[7].zielGegner == 55);
-    REQUIRE(r.welt.geschuetz.drohnen.size() == MAX_JAEGER_DROHNEN);
-    CHECK(r.welt.geschuetz.drohnen[9].tempo.z == doctest::Approx(14.0f));
+    PacketFieldKsWorld r;
+    REQUIRE(unpackFieldKsWorld(raw.data(), raw.size(), r));
+    CHECK(r.serverTick == 1234);
+    REQUIRE(r.world.field.stations.size() == MAX_MEDIC_STATIONS);
+    CHECK(r.world.field.stations[3].pos.x == doctest::Approx(3.0f));
+    CHECK(r.world.field.stations[3].duration == doctest::Approx(19.0f));
+    CHECK(r.world.airstrike.jammerRemaining == doctest::Approx(15.0f));
+    CHECK(r.world.airstrike.jammerOwner == 4);
+    CHECK(r.world.airstrike.jammerMask.size() == MAX_JAMMER_MASK_BYTES); // Wave 2 airstrike
+    REQUIRE(r.world.airstrike.napalm.size() == MAX_NAPALM_ZONES);
+    CHECK(r.world.airstrike.napalm[2].length == doctest::Approx(22.0f));
+    REQUIRE(r.world.turret.sentries.size() == MAX_PLAYER_SENTRIES);
+    CHECK(r.world.turret.sentries[7].ammo == 120);
+    CHECK(r.world.turret.sentries[7].targetEnemy == 55);
+    REQUIRE(r.world.turret.drones.size() == MAX_HUNTER_DRONES);
+    CHECK(r.world.turret.drones[9].vel.z == doctest::Approx(14.0f));
 
-    // Leere Welt: nur Kopf (Takt + Maske).
-    PaketFeldKsWelt leer;
-    const auto rohLeer = packeFeldKsWelt(leer);
-    CHECK(rohLeer.size() == 6u);
+    // Empty world: header only (tick + mask).
+    PacketFieldKsWorld emptyPkt;
+    const auto rawEmpty = packFieldKsWorld(emptyPkt);
+    CHECK(rawEmpty.size() == 6u);
 }
 
-TEST_CASE("Integration Feld & Killserien: Kill-Feed traegt die Killserien-Art ohne Protokoll-Wechsel und ohne Zusatz-Byte") {
-    // Kill-Feed-Symbol (Board #35): Bei KillQuelle::Killstreak steht die KillstreakArt im vorhandenen Feld `waffe`
-    // (i8 im Ereignis-Paket). Gleiche Paketgröße wie vorher (-1), Rundreise exakt, Protokoll bleibt v14.
-    CHECK(NETZ_PROTOKOLL_VERSION == 16); // v16: 33 Medaillen (sparsame Codierung)
-    PaketEreignis alt;
-    alt.serverTakt = 77;
-    KillMeldung km;
-    km.quelle = KillQuelle::Killstreak;
-    km.waffe = -1;
-    km.gegner = GegnerTyp::Sniper;
-    alt.killFeed.push_back(km);
-    const std::size_t groesseAlt = packeEreignis(alt).size();
-    for (const KillstreakArt art : {KillstreakArt::Moerserschlag, KillstreakArt::SpielerSentry, KillstreakArt::JaegerDrohnen,
-                                    KillstreakArt::Napalm, KillstreakArt::JuggernautAnzug}) {
-        PaketEreignis p = alt;
-        p.killFeed[0].waffe = static_cast<int>(art);
-        const auto roh = packeEreignis(p);
-        CHECK(roh.size() == groesseAlt);
-        PaketEreignis r;
-        REQUIRE(entpackeEreignis(roh.data(), roh.size(), r));
+TEST_CASE("Integration Field & Killstreaks: kill feed carries killstreak kind without protocol change or extra byte") {
+    // Kill feed icon (Board #35): for KillSource::Killstreak, KillstreakKind is stored in existing `weapon` field
+    // (i8 in Event packet). Same packet size as before (-1), exact roundtrip, protocol stays v16.
+    CHECK(NET_PROTOCOL_VERSION == 16); // v16: 33 medals (compact encoding)
+    PacketEvents oldPkt;
+    oldPkt.serverTick = 77;
+    KillFeedEntry km;
+    km.source = KillSource::Killstreak;
+    km.weapon = -1;
+    km.enemy = EnemyType::Sniper;
+    oldPkt.killFeed.push_back(km);
+    const std::size_t sizeOld = packEvent(oldPkt).size();
+    for (const KillstreakKind kind : {KillstreakKind::MortarStrike, KillstreakKind::PlayerSentry, KillstreakKind::HunterDrones,
+                                      KillstreakKind::Napalm, KillstreakKind::JuggernautSuit}) {
+        PacketEvents p = oldPkt;
+        p.killFeed[0].weapon = static_cast<int>(kind);
+        const auto raw = packEvent(p);
+        CHECK(raw.size() == sizeOld);
+        PacketEvents r;
+        REQUIRE(unpackEvent(raw.data(), raw.size(), r));
         REQUIRE(r.killFeed.size() == 1u);
-        CHECK(r.killFeed[0].quelle == KillQuelle::Killstreak);
-        CHECK(r.killFeed[0].waffe == static_cast<int>(art));
+        CHECK(r.killFeed[0].source == KillSource::Killstreak);
+        CHECK(r.killFeed[0].weapon == static_cast<int>(kind));
     }
 }
 
-TEST_CASE("Integration Feld & Killserien: KoopServer Test-Option (--test-killserien-bereit / --test-gegner) fuer 2. Client") {
-    auto werte = ladeTestWerte();
-    KoopServer server(werte, true);
-    CHECK_FALSE(server.testOptionen().killserienBereit);
-    CHECK_FALSE(server.testOptionen().testGegner);
-    server.setzeTestOptionen({true, true});
+TEST_CASE("Integration Field & Killstreaks: CoopServer test option (--test-killserien-bereit / --test-gegner) for 2nd client") {
+    auto values = loadTestValues();
+    CoopServer server(values, true);
+    CHECK_FALSE(server.testOptions().killstreaksReady);
+    CHECK_FALSE(server.testOptions().testEnemies);
+    server.setTestOptions({true, true});
 
-    std::string fehler;
+    std::string error;
     constexpr std::uint16_t TEST_PORT = 27976;
-    REQUIRE_MESSAGE(server.starte(TEST_PORT, &fehler), fehler);
+    REQUIRE_MESSAGE(server.start(TEST_PORT, &error), error);
 
-    NetzClient host, gast;
-    REQUIRE_MESSAGE(host.verbinde("127.0.0.1", TEST_PORT, &fehler), fehler);
-    REQUIRE_MESSAGE(gast.verbinde("127.0.0.1", TEST_PORT, &fehler), fehler);
+    NetClient host, guest;
+    REQUIRE_MESSAGE(host.connect("127.0.0.1", TEST_PORT, &error), error);
+    REQUIRE_MESSAGE(guest.connect("127.0.0.1", TEST_PORT, &error), error);
 
-    bool hostRunde = false, gastRunde = false;
-    bool hostSnapDa = false, gastSnapDa = false;
-    int hostPlatz = -1, gastPlatz = -1;
-    PaketSnapshot hostSnap, gastSnap;
-    PaketFeldKsWelt hostFeldKs;
-    bool hostHatFeldKs = false;
-    std::uint32_t hostSeq = 1, gastSeq = 1;
-    std::vector<NetzClient::Nachricht> msgs;
+    bool hostRound = false, guestRound = false;
+    bool hostSnapReady = false, guestSnapReady = false;
+    int hostSlot = -1, guestSlot = -1;
+    PacketSnapshot hostSnap, guestSnap;
+    PacketFieldKsWorld hostFieldKs;
+    bool hostHasFieldKs = false;
+    std::uint32_t hostSeq = 1, guestSeq = 1;
+    std::vector<NetClient::Message> msgs;
 
-    auto pumpe = [&](NetzClient& c, const char* name, const char* bau, bool& runde, int& platz, PaketSnapshot& snap,
-                     bool& snapDa, PaketFeldKsWelt* fkOut, bool* fkDa) {
-        c.aktualisiere(msgs);
+    auto pump = [&](NetClient& c, const char* name, const char* build, bool& round, int& slot, PacketSnapshot& snap,
+                    bool& snapReady, PacketFieldKsWorld* fkOut, bool* fkReady) {
+        c.poll(msgs);
         for (const auto& m : msgs) {
-            if (m.art == NetzClient::Nachricht::Art::Verbunden) {
-                PaketHallo h;
+            if (m.kind == NetClient::Message::Kind::Connected) {
+                PacketHello h;
                 h.name = name;
-                h.loadoutText = bau;
-                c.sende(packeHallo(h), true);
-            } else if (m.art == NetzClient::Nachricht::Art::Paket) {
-                if (m.paketArt == PaketArt::Willkommen) {
-                    PaketWillkommen wk;
-                    REQUIRE(entpackeWillkommen(m.daten.data(), m.daten.size(), wk));
-                    REQUIRE(wk.angenommen);
-                    platz = wk.eigenerPlatz;
-                    PaketLobbyAktion a;
-                    a.bereit = true;
-                    c.sende(packeLobbyAktion(a), true);
-                } else if (m.paketArt == PaketArt::RundeStart) {
-                    runde = true;
-                } else if (m.paketArt == PaketArt::Snapshot) {
-                    PaketSnapshot sn;
-                    if (entpackeSnapshot(m.daten.data(), m.daten.size(), sn)) {
+                h.loadoutText = build;
+                c.send(packHello(h), true);
+            } else if (m.kind == NetClient::Message::Kind::Packet) {
+                if (m.packetKind == PacketKind::Welcome) {
+                    PacketWelcome wk;
+                    REQUIRE(unpackWelcome(m.data.data(), m.data.size(), wk));
+                    REQUIRE(wk.accepted);
+                    slot = wk.ownSlot;
+                    PacketLobbyAction a;
+                    a.ready = true;
+                    c.send(packLobbyAction(a), true);
+                } else if (m.packetKind == PacketKind::RoundStart) {
+                    round = true;
+                } else if (m.packetKind == PacketKind::Snapshot) {
+                    PacketSnapshot sn;
+                    if (unpackSnapshot(m.data.data(), m.data.size(), sn)) {
                         snap = std::move(sn);
-                        snapDa = true;
+                        snapReady = true;
                     }
-                } else if (m.paketArt == PaketArt::FeldKsWelt && fkOut && fkDa) {
-                    PaketFeldKsWelt fk;
-                    if (entpackeFeldKsWelt(m.daten.data(), m.daten.size(), fk)) {
+                } else if (m.packetKind == PacketKind::FieldKsWorld && fkOut && fkReady) {
+                    PacketFieldKsWorld fk;
+                    if (unpackFieldKsWorld(m.data.data(), m.data.size(), fk)) {
                         *fkOut = std::move(fk);
-                        *fkDa = true;
+                        *fkReady = true;
                     }
                 }
             }
         }
     };
 
-    auto takt = [&](std::uint32_t gastTasten) {
-        if (hostRunde) {
-            PaketClientEingabe ce;
+    auto tick = [&](std::uint32_t guestKeys) {
+        if (hostRound) {
+            PacketClientInput ce;
             ce.seq = hostSeq++;
-            ce.eingabe.gier = PI;
-            host.sende(packeClientEingabe(ce), false);
+            ce.input.yaw = PI;
+            host.send(packClientInput(ce), false);
         }
-        if (gastRunde) {
-            PaketClientEingabe ce;
-            ce.seq = gastSeq++;
-            ce.eingabe.tasten = gastTasten;
-            ce.eingabe.gier = PI;
-            gast.sende(packeClientEingabe(ce), false);
+        if (guestRound) {
+            PacketClientInput ce;
+            ce.seq = guestSeq++;
+            ce.input.buttons = guestKeys;
+            ce.input.yaw = PI;
+            guest.send(packClientInput(ce), false);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        server.schritt();
-        pumpe(host, "Host", "primary=assault_rifle", hostRunde, hostPlatz, hostSnap, hostSnapDa, &hostFeldKs, &hostHatFeldKs);
-        pumpe(gast, "Gast", "primary=assault_rifle;field=medic;killstreaks=sentry,napalm,juggernaut",
-              gastRunde, gastPlatz, gastSnap, gastSnapDa, nullptr, nullptr);
+        server.step();
+        pump(host, "Host", "primary=assault_rifle", hostRound, hostSlot, hostSnap, hostSnapReady, &hostFieldKs, &hostHasFieldKs);
+        pump(guest, "Guest", "primary=assault_rifle;field=medic;killstreaks=sentry,napalm,juggernaut",
+             guestRound, guestSlot, guestSnap, guestSnapReady, nullptr, nullptr);
     };
 
-    for (int i = 0; i < 400 && !(hostRunde && gastRunde && hostSnapDa && gastSnapDa); ++i) takt(0);
-    REQUIRE(hostRunde);
-    REQUIRE(gastRunde);
-    REQUIRE(gastPlatz != hostPlatz);
+    for (int i = 0; i < 400 && !(hostRound && guestRound && hostSnapReady && guestSnapReady); ++i) tick(0);
+    REQUIRE(hostRound);
+    REQUIRE(guestRound);
+    REQUIRE(guestSlot != hostSlot);
 
-    // Gast (Nicht-Host) bekommt sofort volle Feld-Ladung, alle 3 Killserien bereit und 5 stehende Test-Gegner.
-    CHECK(gastSnap.spieler.streakBereitMaske == 0x7u);
-    CHECK(gastSnap.spieler.feldLadung == doctest::Approx(1.0f));
-    CHECK(gastSnap.gegner.size() == 5u);
+    // Guest (non-host) immediately gets full field charge, all 3 killstreaks ready, and 5 stationary test enemies.
+    CHECK(guestSnap.player.streakReadyMask == 0x7u);
+    CHECK(guestSnap.player.fieldCharge == doctest::Approx(1.0f));
+    CHECK(guestSnap.enemies.size() == 5u);
 
-    // Gast stellt Sanitäter-Station auf & wählt Geschütz (Aufstell-Modus), bestätigt dann per [LMB] -> Host sieht beides.
-    for (int i = 0; i < 6; ++i) takt(TASTE_STREAK_1 | TASTE_FELD_AUSRUESTUNG);
-    for (int i = 0; i < 6; ++i) takt(0);
-    for (int i = 0; i < 6; ++i) takt(TASTE_FEUERN);
-    for (int i = 0; i < 30; ++i) takt(0);
+    // Guest deploys Medic Station & selects Sentry (placement mode), then confirms via [LMB] -> Host sees both.
+    for (int i = 0; i < 6; ++i) tick(BTN_STREAK_1 | BTN_FIELD_UPGRADE);
+    for (int i = 0; i < 6; ++i) tick(0);
+    for (int i = 0; i < 6; ++i) tick(BTN_FIRE);
+    for (int i = 0; i < 30; ++i) tick(0);
 
-    REQUIRE(hostHatFeldKs);
-    CHECK(hostFeldKs.welt.feld.stationen.size() == 1u);
-    CHECK(hostFeldKs.welt.geschuetz.sentries.size() == 1u);
-    CHECK((gastSnap.spieler.streakBereitMaske & 1u) == 0u);
-    CHECK(gastSnap.spieler.feldLadung < 0.5f);
+    REQUIRE(hostHasFieldKs);
+    CHECK(hostFieldKs.world.field.stations.size() == 1u);
+    CHECK(hostFieldKs.world.turret.sentries.size() == 1u);
+    CHECK((guestSnap.player.streakReadyMask & 1u) == 0u);
+    CHECK(guestSnap.player.fieldCharge < 0.5f);
 
-    gast.trenne();
-    host.trenne();
-    server.stoppe();
+    guest.disconnect();
+    host.disconnect();
+    server.stop();
 }

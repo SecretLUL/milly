@@ -1,6 +1,5 @@
-// Tests fuer das Attachment-System (M2, PLAN.md Abschnitt 5):
-// Jede Wirkung jedes Teils wird im laufenden Spielkern nachgemessen.
-// (Ohne Umlaute in den Testnamen, damit jede Konsole sie richtig zeigt.)
+// Tests for the attachment system (M2, PLAN.md section 5):
+// Every effect of every part is measured in the running game core.
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -16,1661 +15,1662 @@
 #include <vector>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-const float DT = static_cast<float>(TAKT_DAUER);
-const Vec3 BRUST{0.0f, 1.25f, 0.0f};
-const Vec3 KOPF{0.0f, 1.66f, 0.0f};
+const float DT = static_cast<float>(TICK_DURATION);
+const Vec3 CHEST{0.0f, 1.25f, 0.0f};
+const Vec3 HEAD{0.0f, 1.66f, 0.0f};
 
-template <typename Aenderung>
-std::shared_ptr<const Werte> werteMit(Aenderung aenderung) {
-    Werte werte = *ladeTestWerte();
-    werte.soldat.anzahl = 0;
-    aenderung(werte);
-    return std::make_shared<const Werte>(werte);
+template <typename Change>
+std::shared_ptr<const Values> valuesWith(Change change) {
+    Values values = *loadTestValues();
+    values.soldier.count = 0;
+    change(values);
+    return std::make_shared<const Values>(values);
 }
 
-std::shared_ptr<const Werte> grundwerte() {
-    static const std::shared_ptr<const Werte> werte = werteMit([](Werte&) {});
-    return werte;
+std::shared_ptr<const Values> baseValues() {
+    static const std::shared_ptr<const Values> values = valuesWith([](Values&) {});
+    return values;
 }
 
-// Ein Bau aus den genannten Teilen (jedes landet in seinem Slot).
-Bau bauMit(const Werte& werte, std::initializer_list<const char*> ids, WaffenKlasse klasse = WaffenKlasse::Sturmgewehr) {
-    Bau bau;
+// A build from the given part IDs (each goes into its own slot).
+Build buildWith(const Values& values, std::initializer_list<const char*> ids,
+                      WeaponClass weaponClass = WeaponClass::AssaultRifle) {
+    Build build;
     for (const char* id : ids) {
-        const AttachmentWerte* a = findeAttachment(werte, id, klasse);
-        REQUIRE_MESSAGE(a != nullptr, "Dieses Attachment fehlt in attachments.toml: " << id << " an " << waffenKennung(klasse));
-        bau.in(a->slot) = id;
+        const AttachmentValues* a = findAttachment(values, id, weaponClass);
+        REQUIRE_MESSAGE(a != nullptr, "Missing attachment in attachments.toml: " << id << " on " << weaponId(weaponClass));
+        build.in(a->slot) = id;
     }
-    return bau;
+    return build;
 }
 
-const AttachmentWerte& teil(const Werte& werte, const char* id, WaffenKlasse klasse = WaffenKlasse::Sturmgewehr) {
-    const AttachmentWerte* a = findeAttachment(werte, id, klasse);
-    REQUIRE_MESSAGE(a != nullptr, "Dieses Attachment fehlt in attachments.toml: " << id << " an " << waffenKennung(klasse));
+const AttachmentValues& part(const Values& values, const char* id,
+                             WeaponClass weaponClass = WeaponClass::AssaultRifle) {
+    const AttachmentValues* a = findAttachment(values, id, weaponClass);
+    REQUIRE_MESSAGE(a != nullptr, "Missing attachment in attachments.toml: " << id << " on " << weaponId(weaponClass));
     return *a;
 }
 
-// Ein Loadout, in dem genau diese Waffe (mit diesem Bau) steckt (M4). Die Pistole steckt wie im Spiel im
-// zweiten Platz (tests/helpers.h, loadoutMitWaffe); nach dem Start nimmt nimmInDieHand sie in die Hand.
-Loadout loadoutMit(WaffenKlasse klasse, const Bau& bau) {
-    return loadoutMitWaffe(klasse, bau);
+// A loadout containing this weapon (with this build) in its proper slot.
+Loadout loadoutWith(WeaponClass weaponClass, const Build& build) {
+    return loadoutWithWeapon(weaponClass, build);
 }
 
-// Alle vier Waffen: großes Magazin, damit Messungen nicht vom Nachladen gestört
-// werden, und Schrot fast ohne Streuung, damit alle Kugeln dasselbe Teil treffen.
-void fuerMessungen(Werte& w) {
-    for (int i = 0; i < WAFFEN_ANZAHL; ++i) {
-        WaffenWerte& g = w.grundwaffe(static_cast<WaffenKlasse>(i));
-        g.magazin = 300;
-        if (g.kugeln > 1) g.schrotStreuung = 0.005f;
+// All weapons: large magazine so measurements are not interrupted by reloading,
+// and shotguns with near-zero spread so all pellets hit the same part.
+void forMeasurements(Values& w) {
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        WeaponValues& g = w.baseWeapon(static_cast<WeaponClass>(i));
+        g.magazine = 300;
+        if (g.pellets > 1) g.pelletSpread = 0.005f;
     }
 }
 
-// Leere Flaeche mit Puppen. Der Spieler startet im Nullpunkt und schaut nach +Z.
-Karte karteMitPuppen(std::initializer_list<PuppenPlatz> puppen) {
-    Karte karte = baueLeereKarte();
-    for (const PuppenPlatz& p : puppen) karte.puppen.push_back(p);
-    return karte;
+// Empty area with dummies. Player starts at origin facing +Z.
+Map mapWithDummies(std::initializer_list<DummySpot> dummies) {
+    Map map = buildEmptyMap();
+    for (const DummySpot& p : dummies) map.dummies.push_back(p);
+    return map;
 }
 
-// Geht ins Visier, zielt auf einen Punkt und gibt genau einen Schuss ab.
-void schiesseAuf(Spiel& spiel, Vec3 punkt) {
-    const Blick blick = zieleAuf(spiel, punkt);
-    laufe(spiel, TASTE_ZIELEN, sekunden(spiel.waffe().zielzeit) + 3, blick.gier, blick.neigung);
-    spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
+// Aims down sights at a point and fires exactly one shot.
+void shootAt(Game& game, Vec3 point) {
+    const AimAngles aim = aimAt(game, point);
+    runTicks(game, BTN_AIM, seconds(game.weapon().adsTime) + 3, aim.yaw, aim.pitch);
+    game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
 }
 
-// Feuert: Dauerfeuer bei automatischen Waffen, sonst so schnell geklickt wie möglich
-// (jeden zweiten Takt). So misst man bei jeder Waffe die Feuerrate.
-std::uint32_t feuerTaste(const Spiel& spiel, int takt) {
-    if (spiel.waffe().automatisch || spiel.zustand().waffe.feuermodus == FEUERMODUS_AUTO) return TASTE_FEUERN;
-    return (takt % 2 == 0) ? TASTE_FEUERN : 0u;
+// Fires: full-auto for automatic weapons, otherwise clicked as fast as possible (every other tick).
+std::uint32_t fireButton(const Game& game, int tick) {
+    if (game.weapon().automatic || game.state().weapon.fireMode == FIRE_MODE_AUTO) return BTN_FIRE;
+    return (tick % 2 == 0) ? BTN_FIRE : 0u;
 }
 
-// Rueckstoss nach sechs Schuessen aus der Huefte (hoch und seitlich, Bogenmass).
-// Die Erholung ist fuer die Messung fast abgeschaltet: So zaehlt nur, wie weit
-// die Waffe gestiegen ist, egal wie schnell sie feuert.
-struct Rueckstoss {
-    float hoch = 0.0f, seite = 0.0f;
+// Recoil after six hipfire shots (up and side, radians).
+// Recovery is almost disabled for measurement so only total climb counts.
+struct RecoilMeasure {
+    float up = 0.0f, side = 0.0f;
 };
-Rueckstoss messeRueckstoss(const Bau& bau, std::uint32_t zusatzTasten = 0, int vorlauf = 0,
-                           WaffenKlasse klasse = WaffenKlasse::Sturmgewehr) {
-    const auto werte = werteMit([](Werte& w) {
-        fuerMessungen(w);
-        for (int i = 0; i < WAFFEN_ANZAHL; ++i) w.grundwaffe(static_cast<WaffenKlasse>(i)).rueckstossErholung = 0.0001f;
+RecoilMeasure measureRecoil(const Build& build, std::uint32_t extraButtons = 0, int preTicks = 0,
+                            WeaponClass weaponClass = WeaponClass::AssaultRifle) {
+    const auto values = valuesWith([](Values& w) {
+        forMeasurements(w);
+        for (int i = 0; i < WEAPON_COUNT; ++i) w.baseWeapon(static_cast<WeaponClass>(i)).recoilRecovery = 0.0001f;
     });
-    Spiel spiel(baueLeereKarte(), werte, 1, loadoutMit(klasse, bau));
-    REQUIRE(nimmInDieHand(spiel, klasse));
-    laufe(spiel, zusatzTasten, vorlauf);
-    for (int takt = 0; spiel.zustand().waffe.schussNummer < 6 && takt < 3000; ++takt) {
-        spiel.schritt({feuerTaste(spiel, takt) | zusatzTasten, 0.0f, 0.0f});
+    Game game(buildEmptyMap(), values, 1, loadoutWith(weaponClass, build));
+    REQUIRE(equipWeapon(game, weaponClass));
+    runTicks(game, extraButtons, preTicks);
+    for (int tick = 0; game.state().weapon.shotNumber < 6 && tick < 3000; ++tick) {
+        game.step({fireButton(game, tick) | extraButtons, 0.0f, 0.0f});
     }
-    laufe(spiel, zusatzTasten, 18); // der letzte Stoss kommt noch an
-    return {spiel.zustand().spieler.rueckstossNeigung, -spiel.zustand().spieler.rueckstossGier};
+    runTicks(game, extraButtons, 18); // last impulse arrives
+    return {game.state().player.recoilPitch, -game.state().player.recoilYaw};
 }
 
-// Schuesse in drei Sekunden Dauerfeuer (oder schnellem Klicken).
-int messeSchuesse(const Bau& bau, WaffenKlasse klasse = WaffenKlasse::Sturmgewehr) {
-    const auto werte = werteMit([](Werte& w) { fuerMessungen(w); });
-    Spiel spiel(baueLeereKarte(), werte, 1, loadoutMit(klasse, bau));
-    REQUIRE(nimmInDieHand(spiel, klasse));
-    for (int takt = 0; takt < 180; ++takt) spiel.schritt({feuerTaste(spiel, takt), 0.0f, 0.0f});
-    return spiel.zustand().waffe.schussNummer;
+// Shots in three seconds of sustained fire (or fast clicking).
+int measureShots(const Build& build, WeaponClass weaponClass = WeaponClass::AssaultRifle) {
+    const auto values = valuesWith([](Values& w) { forMeasurements(w); });
+    Game game(buildEmptyMap(), values, 1, loadoutWith(weaponClass, build));
+    REQUIRE(equipWeapon(game, weaponClass));
+    for (int tick = 0; tick < 180; ++tick) game.step({fireButton(game, tick), 0.0f, 0.0f});
+    return game.state().weapon.shotNumber;
 }
 
-// Takte zwischen dem ersten und zweiten Schuss, wenn in jedem Takt neu geklickt
-// wird (für Waffen mit einem Schuss pro Klick).
-int messeSchussAbstand(const Bau& bau, WaffenKlasse klasse) {
-    const auto werte = werteMit([](Werte& w) { fuerMessungen(w); });
-    Spiel spiel(baueLeereKarte(), werte, 1, loadoutMit(klasse, bau));
-    REQUIRE(nimmInDieHand(spiel, klasse));
-    int erster = -1;
-    for (int takt = 0; takt < 600; ++takt) {
-        // Abwechselnd drücken und loslassen ergibt in jedem zweiten Takt einen Klick;
-        // dazwischen bleibt ein Klick gemerkt, bis die Waffe wieder schießen kann.
-        spiel.schritt({(takt % 2 == 0) ? TASTE_FEUERN : 0u, 0.0f, 0.0f});
-        const int n = spiel.zustand().waffe.schussNummer;
-        if (n == 1 && erster < 0) erster = takt;
-        if (n == 2) return takt - erster;
+// Ticks between the first and second shot when clicking every other tick
+// (for weapons that fire one shot per click).
+int measureShotInterval(const Build& build, WeaponClass weaponClass) {
+    const auto values = valuesWith([](Values& w) { forMeasurements(w); });
+    Game game(buildEmptyMap(), values, 1, loadoutWith(weaponClass, build));
+    REQUIRE(equipWeapon(game, weaponClass));
+    int first = -1;
+    for (int tick = 0; tick < 600; ++tick) {
+        // Alternating press and release yields a click every other tick;
+        // in between, a click is buffered until the weapon can fire again.
+        game.step({(tick % 2 == 0) ? BTN_FIRE : 0u, 0.0f, 0.0f});
+        const int n = game.state().weapon.shotNumber;
+        if (n == 1 && first < 0) first = tick;
+        if (n == 2) return tick - first;
     }
     return -1;
 }
 
-// Takte vom Druck auf R bis das Magazin wieder voll ist.
-int messeNachladen(Spiel& spiel) {
-    spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
-    laufe(spiel, 0, 60); // die Schrotflinte pumpt erst noch
-    int takte = 0;
-    spiel.schritt({TASTE_NACHLADEN, 0.0f, 0.0f}); // in diesem Takt beginnt das Nachladen
-    while (spiel.zustand().waffe.laedtNach && takte < 2000) {
-        spiel.schritt({0, 0.0f, 0.0f});
-        ++takte;
+// Ticks from pressing R until the magazine is full again.
+int measureReload(Game& game) {
+    game.step({BTN_FIRE, 0.0f, 0.0f});
+    runTicks(game, 0, 60); // shotgun pumps first
+    int ticks = 0;
+    game.step({BTN_RELOAD, 0.0f, 0.0f}); // reload starts on this tick
+    while (game.state().weapon.reloading && ticks < 2000) {
+        game.step({0, 0.0f, 0.0f});
+        ++ticks;
     }
-    return takte;
+    return ticks;
 }
 
-int messeZielen(const Bau& bau, WaffenKlasse klasse = WaffenKlasse::Sturmgewehr) {
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadoutMit(klasse, bau));
-    REQUIRE(nimmInDieHand(spiel, klasse));
-    int takte = 0;
-    while (spiel.zustand().spieler.zielAnteil < 1.0f && takte < 2000) {
-        spiel.schritt({TASTE_ZIELEN, 0.0f, 0.0f});
-        ++takte;
+int measureAds(const Build& build, WeaponClass weaponClass = WeaponClass::AssaultRifle) {
+    Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(weaponClass, build));
+    REQUIRE(equipWeapon(game, weaponClass));
+    int ticks = 0;
+    while (game.state().player.adsRatio < 1.0f && ticks < 2000) {
+        game.step({BTN_AIM, 0.0f, 0.0f});
+        ++ticks;
     }
-    return takte;
+    return ticks;
 }
 
-int messeSprintZuSchuss(const Bau& bau, WaffenKlasse klasse = WaffenKlasse::Sturmgewehr) {
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadoutMit(klasse, bau));
-    REQUIRE(nimmInDieHand(spiel, klasse));
-    laufe(spiel, TASTE_VOR | TASTE_SPRINTEN, 90);
-    int takte = 0;
-    while (spiel.zustand().waffe.schussNummer == 0 && takte < 2000) {
-        spiel.schritt({TASTE_VOR | TASTE_SPRINTEN | TASTE_FEUERN, 0.0f, 0.0f});
-        ++takte;
+int measureSprintToFire(const Build& build, WeaponClass weaponClass = WeaponClass::AssaultRifle) {
+    Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(weaponClass, build));
+    REQUIRE(equipWeapon(game, weaponClass));
+    runTicks(game, BTN_FORWARD | BTN_SPRINT, 90);
+    int ticks = 0;
+    while (game.state().weapon.shotNumber == 0 && ticks < 2000) {
+        game.step({BTN_FORWARD | BTN_SPRINT | BTN_FIRE, 0.0f, 0.0f});
+        ++ticks;
     }
-    return takte;
+    return ticks;
 }
 
-float messeLauftempo(const Bau& bau, WaffenKlasse klasse = WaffenKlasse::Sturmgewehr) {
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadoutMit(klasse, bau));
-    REQUIRE(nimmInDieHand(spiel, klasse));
-    laufe(spiel, TASTE_VOR, 120);
-    return tempoFlach(spiel);
+float measureWalkSpeed(const Build& build, WeaponClass weaponClass = WeaponClass::AssaultRifle) {
+    Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(weaponClass, build));
+    REQUIRE(equipWeapon(game, weaponClass));
+    runTicks(game, BTN_FORWARD, 120);
+    return flatSpeed(game);
 }
 
-// Schaden eines Brusttreffers an einer Puppe (Schrot: alle Kugeln zusammen).
-float messeSchaden(const Bau& bau, float entfernung, bool gepanzert, WaffenKlasse klasse = WaffenKlasse::Sturmgewehr) {
-    const auto werte = werteMit([](Werte& w) {
-        w.puppe.gesundheit = 10000.0f;
-        fuerMessungen(w);
+// Damage of a chest hit on a dummy (shotgun: all pellets combined).
+float measureDamage(const Build& build, float distance, bool armored,
+                    WeaponClass weaponClass = WeaponClass::AssaultRifle) {
+    const auto values = valuesWith([](Values& w) {
+        w.dummy.health = 10000.0f;
+        forMeasurements(w);
     });
-    const Vec3 ort{0.0f, 0.0f, entfernung};
-    Spiel spiel(karteMitPuppen({{ort, PI, gepanzert}}), werte, 1, loadoutMit(klasse, bau));
-    REQUIRE(nimmInDieHand(spiel, klasse));
-    schiesseAuf(spiel, ort + BRUST);
-    return 10000.0f - spiel.zustand().soldaten[0].gesundheit;
+    const Vec3 pos{0.0f, 0.0f, distance};
+    Game game(mapWithDummies({{pos, PI, armored}}), values, 1, loadoutWith(weaponClass, build));
+    REQUIRE(equipWeapon(game, weaponClass));
+    shootAt(game, pos + CHEST);
+    return 10000.0f - game.state().soldiers[0].health;
 }
 
-// Wie das Gewicht eines Teils die Waffe bremst.
-float gewichtFaktor(float proKg, float gewicht) {
-    return 1.0f + proKg * gewicht;
+// How a part's weight slows the weapon.
+float weightFactor(float perKg, float weight) {
+    return 1.0f + perKg * weight;
 }
 
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Die Datei
+// The config file
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Attachments: die Datei enthaelt 42 Teile plus Kosmetik in allen 13 Slots fuer das Sturmgewehr") {
-    const Werte& werte = *grundwerte();
-    // 42 Teile (inkl. 7 Movement- & Quickscope-Teile), 41 Tarnmuster, 9 Anhaenger.
-    CHECK(teileFuer(werte, WaffenKlasse::Sturmgewehr).size() == 92);
-    std::map<Slot, int> proSlot;
-    for (const AttachmentWerte* a : teileFuer(werte, WaffenKlasse::Sturmgewehr)) ++proSlot[a->slot];
-    CHECK(proSlot.size() == SLOT_ANZAHL);
-    CHECK(proSlot[Slot::Optik] == 7);
-    CHECK(proSlot[Slot::Muendung] == 4);
-    CHECK(proSlot[Slot::Lauf] == 4);
-    CHECK(proSlot[Slot::Unterlauf] == 6);
-    CHECK(proSlot[Slot::Magazin] == 4);
-    CHECK(proSlot[Slot::Munition] == 4);
-    CHECK(proSlot[Slot::Schaft] == 4);
-    CHECK(proSlot[Slot::Griff] == 3);
-    CHECK(proSlot[Slot::Seitenschiene] == 3);
-    CHECK(proSlot[Slot::Abzug] == 2);
-    CHECK(proSlot[Slot::UmbauKit] == 1);
-    CHECK(proSlot[Slot::Kosmetik] == 41);
-    CHECK(proSlot[Slot::Anhaenger] == 9);
-    for (const AttachmentWerte& a : werte.attachments) {
+TEST_CASE("Attachments: file contains 42 parts plus cosmetics across all 13 slots for assault rifle") {
+    const Values& values = *baseValues();
+    // 42 parts (incl. 7 movement & quickscope parts), 41 camos, 9 charms.
+    CHECK(partsFor(values, WeaponClass::AssaultRifle).size() == 92);
+    std::map<Slot, int> perSlot;
+    for (const AttachmentValues* a : partsFor(values, WeaponClass::AssaultRifle)) ++perSlot[a->slot];
+    CHECK(perSlot.size() == SLOT_COUNT);
+    CHECK(perSlot[Slot::Optic] == 7);
+    CHECK(perSlot[Slot::Muzzle] == 4);
+    CHECK(perSlot[Slot::Barrel] == 4);
+    CHECK(perSlot[Slot::Underbarrel] == 6);
+    CHECK(perSlot[Slot::Magazine] == 4);
+    CHECK(perSlot[Slot::Ammo] == 4);
+    CHECK(perSlot[Slot::Stock] == 4);
+    CHECK(perSlot[Slot::Grip] == 3);
+    CHECK(perSlot[Slot::SideRail] == 3);
+    CHECK(perSlot[Slot::Trigger] == 2);
+    CHECK(perSlot[Slot::ConversionKit] == 1);
+    CHECK(perSlot[Slot::Cosmetic] == 41);
+    CHECK(perSlot[Slot::Charm] == 9);
+    for (const AttachmentValues& a : values.attachments) {
         CAPTURE(a.id);
-        CAPTURE(waffenKennung(a.klasse));
+        CAPTURE(weaponId(a.weaponClass));
         CHECK_FALSE(a.name.empty());
-        CHECK_FALSE(a.beschreibung.empty());
-        CHECK_FALSE(a.modell.empty()); // jedes Teil ist an der Waffe sichtbar
+        CHECK_FALSE(a.description.empty());
+        CHECK_FALSE(a.model.empty()); // every part is visible on the weapon
     }
 }
 
-TEST_CASE("Attachments: MP 38, Schrotflinte 33 und Pistole 23 Teile (plus Kosmetik)") {
-    const Werte& werte = *grundwerte();
-    auto ohneKosmetik = [&](WaffenKlasse k) {
+TEST_CASE("Attachments: SMG 38, Shotgun 33, and Pistol 23 parts (plus cosmetics)") {
+    const Values& values = *baseValues();
+    auto withoutCosmetics = [&](WeaponClass k) {
         int n = 0;
-        for (const AttachmentWerte* a : teileFuer(werte, k)) n += istKosmetik(a->slot) ? 0 : 1;
+        for (const AttachmentValues* a : partsFor(values, k)) n += isCosmeticSlot(a->slot) ? 0 : 1;
         return n;
     };
-    CHECK(ohneKosmetik(WaffenKlasse::Sturmgewehr) == 42);
-    CHECK(ohneKosmetik(WaffenKlasse::Mp) == 38);
-    CHECK(ohneKosmetik(WaffenKlasse::Schrotflinte) == 33);
-    CHECK(ohneKosmetik(WaffenKlasse::Pistole) == 23);
-    for (int i = 0; i < WAFFEN_ANZAHL; ++i) {
-        CHECK(teileFuer(werte, static_cast<WaffenKlasse>(i)).size() - ohneKosmetik(static_cast<WaffenKlasse>(i)) == 50);
+    CHECK(withoutCosmetics(WeaponClass::AssaultRifle) == 42);
+    CHECK(withoutCosmetics(WeaponClass::Smg) == 38);
+    CHECK(withoutCosmetics(WeaponClass::Shotgun) == 33);
+    CHECK(withoutCosmetics(WeaponClass::Pistol) == 23);
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        CHECK(partsFor(values, static_cast<WeaponClass>(i)).size() - withoutCosmetics(static_cast<WeaponClass>(i)) == 50);
     }
-    // Die Pistole hat keinen Unterlauf-Slot; die Schrotflinte keinen Feuermodus-Umbau.
-    CHECK_FALSE(hatSlot(werte, WaffenKlasse::Pistole, Slot::Unterlauf));
-    CHECK(findeAttachment(werte, "fire_mode_conversion", WaffenKlasse::Schrotflinte) == nullptr);
-    CHECK(findeAttachment(werte, "scope_8x", WaffenKlasse::Mp) == nullptr);
-    CHECK(findeAttachment(werte, "bipod", WaffenKlasse::Mp) == nullptr);
-    CHECK(findeAttachment(werte, "grenade_launcher", WaffenKlasse::Mp) == nullptr);
-    // Teile, die es nur an einer Waffe gibt.
+    // Pistol has no underbarrel slot; shotgun has no fire mode conversion.
+    CHECK_FALSE(hasSlot(values, WeaponClass::Pistol, Slot::Underbarrel));
+    CHECK(findAttachment(values, "fire_mode_conversion", WeaponClass::Shotgun) == nullptr);
+    CHECK(findAttachment(values, "scope_8x", WeaponClass::Smg) == nullptr);
+    CHECK(findAttachment(values, "bipod", WeaponClass::Smg) == nullptr);
+    CHECK(findAttachment(values, "grenade_launcher", WeaponClass::Smg) == nullptr);
+    // Parts exclusive to one weapon.
     for (const char* id : {"choke_tight", "choke_wide", "tube_extension", "shell_holder", "slug",
                            "dragons_breath", "flechette", "semi_auto_conversion"}) {
         CAPTURE(id);
-        CHECK(findeAttachment(werte, id, WaffenKlasse::Schrotflinte) != nullptr);
-        CHECK(findeAttachment(werte, id, WaffenKlasse::Sturmgewehr) == nullptr);
+        CHECK(findAttachment(values, id, WeaponClass::Shotgun) != nullptr);
+        CHECK(findAttachment(values, id, WeaponClass::AssaultRifle) == nullptr);
     }
     for (const char* id : {"shoulder_stock", "full_auto_conversion", "carbine_kit"}) {
         CAPTURE(id);
-        CHECK(findeAttachment(werte, id, WaffenKlasse::Pistole) != nullptr);
-        CHECK(findeAttachment(werte, id, WaffenKlasse::Sturmgewehr) == nullptr);
+        CHECK(findAttachment(values, id, WeaponClass::Pistol) != nullptr);
+        CHECK(findAttachment(values, id, WeaponClass::AssaultRifle) == nullptr);
     }
-    // Abweichungen pro Waffe (Unterabschnitte wie [magazin_erweitert.mp]) kommen an.
-    CHECK(teil(werte, "mag_extended", WaffenKlasse::Mp).magazin != teil(werte, "mag_extended").magazin);
-    CHECK(teil(werte, "mag_extended", WaffenKlasse::Pistole).magazin != teil(werte, "mag_extended").magazin);
-    CHECK(teil(werte, "caliber_conversion", WaffenKlasse::Mp).name != teil(werte, "caliber_conversion").name);
-    CHECK(teil(werte, "red_dot", WaffenKlasse::Pistole).modell == "red_dot_mini");
-    CHECK(teil(werte, "red_dot").modell == "red_dot");
+    // Per-weapon overrides (subsections like [mag_extended.smg]) take effect.
+    CHECK(part(values, "mag_extended", WeaponClass::Smg).magazine != part(values, "mag_extended").magazine);
+    CHECK(part(values, "mag_extended", WeaponClass::Pistol).magazine != part(values, "mag_extended").magazine);
+    CHECK(part(values, "caliber_conversion", WeaponClass::Smg).name != part(values, "caliber_conversion").name);
+    CHECK(part(values, "red_dot", WeaponClass::Pistol).model == "red_dot_mini");
+    CHECK(part(values, "red_dot").model == "red_dot");
 }
 
-TEST_CASE("Attachments: jedes Teil hat mindestens einen Vorteil (Kosmetik ausgenommen)") {
-    for (const AttachmentWerte& a : grundwerte()->attachments) {
+TEST_CASE("Attachments: every part has at least one advantage (except cosmetics)") {
+    for (const AttachmentValues& a : baseValues()->attachments) {
         CAPTURE(a.id);
-        CAPTURE(waffenKennung(a.klasse));
-        if (istKosmetik(a.slot)) {
-            CHECK(a.gewichtKg == 0.0f); // Kosmetik aendert nichts
-            CHECK(berechneWaffe(*grundwerte(), bauMit(*grundwerte(), {a.id.c_str()}, a.klasse), a.klasse).zielzeit ==
-                  grundwerte()->grundwaffe(a.klasse).zielzeit);
+        CAPTURE(weaponId(a.weaponClass));
+        if (isCosmeticSlot(a.slot)) {
+            CHECK(a.weightKg == 0.0f); // cosmetics change nothing
+            CHECK(computeWeapon(*baseValues(), buildWith(*baseValues(), {a.id.c_str()}, a.weaponClass), a.weaponClass).adsTime ==
+                  baseValues()->baseWeapon(a.weaponClass).adsTime);
         } else {
-            CHECK(hatVorteil(a));
+            CHECK(hasAdvantage(a));
         }
     }
 }
 
-TEST_CASE("Attachments: Tippfehler in der Datei werden mit verstaendlicher Meldung abgelehnt") {
-    const std::string spieler = liesDatei("player.toml"), waffen = liesDatei("weapons.toml");
-    const std::string gegner = liesDatei("enemies.toml"), gut = liesDatei("attachments.toml");
-    std::string fehler;
-    REQUIRE(ladeWerteAusText(spieler, waffen, gegner, gut, &fehler).has_value());
+TEST_CASE("Attachments: typos in the file are rejected with a clear message") {
+    const std::string player = readConfigFile("player.toml"), weapons = readConfigFile("weapons.toml");
+    const std::string enemies = readConfigFile("enemies.toml"), good = readConfigFile("attachments.toml");
+    std::string err;
+    REQUIRE(loadValuesFromText(player, weapons, enemies, good, &err).has_value());
 
-    auto lade = [&](const std::string& zusatz) {
-        fehler.clear();
-        return ladeWerteAusText(spieler, waffen, gegner, gut + zusatz, &fehler).has_value();
+    auto loadWith = [&](const std::string& extra) {
+        err.clear();
+        return loadValuesFromText(player, weapons, enemies, good + extra, &err).has_value();
     };
     const std::string w = "weapons = [\"assault_rifle\"]\n";
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "recoil_up_typo = -0.1\n")); // Tippfehler im Namen
-    CHECK(fehler.find("recoil_up_typo") != std::string::npos);
-    CHECK(fehler.find("[kaputt]") != std::string::npos);
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzl\"\n" + w)); // unbekannter Slot
-    CHECK(fehler.find("muzzl") != std::string::npos);
-    CHECK_FALSE(lade("\n[kaputt]\nslot = \"muzzle\"\n" + w)); // Name fehlt
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "damage = 99\n")); // ausserhalb des Bereichs
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "optic = \"holo\"\n")); // Optik im falschen Slot
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"cosmetic\"\n" + w + "color = \"green\"\n"));
-    // M4: Die Liste der Waffen fehlt, nennt eine unbekannte Waffe, oder eine Abweichung passt nicht.
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\nrecoil_up = -0.1\n"));
-    CHECK(fehler.find("weapons") != std::string::npos);
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\nweapons = [\"bazooka\"]\nrecoil_up = -0.1\n"));
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "recoil_up = -0.1\n[kaputt.pistol]\nrecoil_up = -0.2\n"));
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "recoil_up = -0.1\n[kaputt.assault_rifle]\nrecoil_up_typo = -0.2\n"));
-    CHECK(fehler.find("kaputt.assault_rifle") != std::string::npos);
+    CHECK_FALSE(loadWith("\n[broken]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "recoil_up_typo = -0.1\n")); // key typo
+    CHECK(err.find("recoil_up_typo") != std::string::npos);
+    CHECK(err.find("[broken]") != std::string::npos);
+    CHECK_FALSE(loadWith("\n[broken]\nname = \"X\"\nslot = \"muzzl\"\n" + w)); // unknown slot
+    CHECK(err.find("muzzl") != std::string::npos);
+    CHECK_FALSE(loadWith("\n[broken]\nslot = \"muzzle\"\n" + w)); // missing name
+    CHECK_FALSE(loadWith("\n[broken]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "damage = 99\n")); // out of range
+    CHECK_FALSE(loadWith("\n[broken]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "optic = \"holo\"\n")); // optic in wrong slot
+    CHECK_FALSE(loadWith("\n[broken]\nname = \"X\"\nslot = \"cosmetic\"\n" + w + "color = \"green\"\n"));
+    // M4: weapon list missing, names an unknown weapon, or an override does not match.
+    CHECK_FALSE(loadWith("\n[broken]\nname = \"X\"\nslot = \"muzzle\"\nrecoil_up = -0.1\n"));
+    CHECK(err.find("weapons") != std::string::npos);
+    CHECK_FALSE(loadWith("\n[broken]\nname = \"X\"\nslot = \"muzzle\"\nweapons = [\"bazooka\"]\nrecoil_up = -0.1\n"));
+    CHECK_FALSE(loadWith("\n[broken]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "recoil_up = -0.1\n[broken.pistol]\nrecoil_up = -0.2\n"));
+    CHECK_FALSE(loadWith("\n[broken]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "recoil_up = -0.1\n[broken.assault_rifle]\nrecoil_up_typo = -0.2\n"));
+    CHECK(err.find("broken.assault_rifle") != std::string::npos);
 }
 
-TEST_CASE("Attachments: ein neuer Abschnitt in der Datei ist ein neues Teil, ohne Aenderung am Programm") {
-    const std::string neu = "\n[testbremse]\nname = \"Testbremse\"\nslot = \"muzzle\"\nweapons = [\"assault_rifle\", \"pistol\"]\n"
-                            "recoil_up = -0.40\nweight_kg = 0.5\n[testbremse.pistol]\nrecoil_up = -0.20\n";
-    std::string fehler;
-    auto geladen = ladeWerteAusText(liesDatei("player.toml"), liesDatei("weapons.toml"), liesDatei("enemies.toml"),
-                                    liesDatei("attachments.toml") + neu, &fehler);
-    REQUIRE_MESSAGE(geladen.has_value(), fehler);
-    geladen->soldat.anzahl = 0;
-    const auto werte = std::make_shared<const Werte>(*geladen);
-    CHECK(teileFuer(*werte, WaffenKlasse::Sturmgewehr).size() == 93);
-    CHECK(teileFuer(*werte, WaffenKlasse::Sturmgewehr).back()->id == "testbremse"); // Reihenfolge wie in der Datei
+TEST_CASE("Attachments: a new section in the file is a new part without changing code") {
+    const std::string extra = "\n[testbrake]\nname = \"Testbrake\"\nslot = \"muzzle\"\nweapons = [\"assault_rifle\", \"pistol\"]\n"
+                              "recoil_up = -0.40\nweight_kg = 0.5\n[testbrake.pistol]\nrecoil_up = -0.20\n";
+    std::string err;
+    auto loaded = loadValuesFromText(readConfigFile("player.toml"), readConfigFile("weapons.toml"), readConfigFile("enemies.toml"),
+                                     readConfigFile("attachments.toml") + extra, &err);
+    REQUIRE_MESSAGE(loaded.has_value(), err);
+    loaded->soldier.count = 0;
+    const auto values = std::make_shared<const Values>(*loaded);
+    CHECK(partsFor(*values, WeaponClass::AssaultRifle).size() == 93);
+    CHECK(partsFor(*values, WeaponClass::AssaultRifle).back()->id == "testbrake"); // order as in file
 
-    const WaffenWerte nackt = berechneWaffe(*werte, Bau{});
-    const WaffenWerte mit = berechneWaffe(*werte, bauMit(*werte, {"testbremse"}));
-    CHECK(mit.rueckstossHoch == doctest::Approx(nackt.rueckstossHoch * 0.6f));
-    CHECK(mit.gewichtGesamt == doctest::Approx(nackt.gewichtGesamt + 0.5f));
-    // An der Pistole gilt die Abweichung aus [testbremse.pistole], das Gewicht aus dem Hauptabschnitt.
-    const WaffenKlasse P = WaffenKlasse::Pistole;
-    const WaffenWerte pistole = berechneWaffe(*werte, bauMit(*werte, {"testbremse"}, P), P);
-    CHECK(pistole.rueckstossHoch == doctest::Approx(werte->pistole.rueckstossHoch * 0.8f));
-    CHECK(pistole.gewichtGesamt == doctest::Approx(werte->pistole.gewichtKg + 0.5f));
+    const WeaponValues naked = computeWeapon(*values, Build{});
+    const WeaponValues with = computeWeapon(*values, buildWith(*values, {"testbrake"}));
+    CHECK(with.recoilUp == doctest::Approx(naked.recoilUp * 0.6f));
+    CHECK(with.totalWeight == doctest::Approx(naked.totalWeight + 0.5f));
+    // On pistol, the override from [testbrake.pistol] applies, weight from the main section.
+    const WeaponClass P = WeaponClass::Pistol;
+    const WeaponValues pistol = computeWeapon(*values, buildWith(*values, {"testbrake"}, P), P);
+    CHECK(pistol.recoilUp == doctest::Approx(values->pistol.recoilUp * 0.8f));
+    CHECK(pistol.totalWeight == doctest::Approx(values->pistol.weightKg + 0.5f));
 }
 
 // ---------------------------------------------------------------------------
-// Jede Zahl jedes Teils, im laufenden Spiel nachgemessen
+// Every number of every part, measured in the running game
 // ---------------------------------------------------------------------------
 
-// Misst jede Wirkung jedes Teils einer Waffe im laufenden Spiel nach. Liefert,
-// wie viele Wirkungen gemessen wurden.
-int pruefeAlleTeile(WaffenKlasse klasse) {
-    const Werte& werte = *grundwerte();
-    const WaffenWerte& basis = werte.grundwaffe(klasse);
-    const GewichtWerte& gw = werte.gewicht;
-    const float kugeln = static_cast<float>(basis.kugeln);
+// Measures every effect of every part of a weapon in the running game. Returns
+// how many effects were measured.
+int checkAllParts(WeaponClass weaponClass) {
+    const Values& values = *baseValues();
+    const WeaponValues& base = values.baseWeapon(weaponClass);
+    const WeightValues& gw = values.weight;
+    const float pellets = static_cast<float>(base.pellets);
 
-    // Messwerte der nackten Waffe.
-    const Bau nackt;
-    const Rueckstoss rueckNackt = messeRueckstoss(nackt, 0, 0, klasse);
-    const int schuesseNackt = messeSchuesse(nackt, klasse);
-    const float tempoNackt = messeLauftempo(nackt, klasse);
-    const float schadenNah = messeSchaden(nackt, 3.0f, false, klasse);
-    const float schadenPanzer = messeSchaden(nackt, 3.0f, true, klasse);
-    REQUIRE(rueckNackt.hoch > 0.0f);
-    CHECK(schadenNah == doctest::Approx(basis.schaden * kugeln * basis.koerperFaktor));
-    CHECK(schadenPanzer == doctest::Approx(schadenNah * werte.puppe.panzerFaktor));
-    CHECK(std::abs(messeZielen(nackt, klasse) - sekunden(basis.zielzeit)) <= 1);
-    // Entfernung im Schadensabfall der nackten Waffe (für die Reichweite).
-    // (Die leere Testkarte reicht nur bis 40 m.)
-    const float abfallOrt = std::min(basis.reichweiteVoll + 0.6f * (basis.reichweiteMin - basis.reichweiteVoll), 36.0f);
-    // Die Kugel trifft die Brust etwas vor dem Mittelpunkt der Puppe. Wie weit genau,
-    // zeigt der Schadensabfall der nackten Waffe; damit rechnen die Erwartungen.
-    const float anteilNackt = (1.0f - messeSchaden(nackt, abfallOrt, false, klasse) / schadenNah) /
-                              (1.0f - basis.schadenMinFaktor);
-    const float trefferEntfernung = basis.reichweiteVoll + anteilNackt * (basis.reichweiteMin - basis.reichweiteVoll);
-    REQUIRE(anteilNackt > 0.05f);
-    REQUIRE(anteilNackt < 0.95f);
+    // Measurements of the naked weapon.
+    const Build naked;
+    const RecoilMeasure recNaked = measureRecoil(naked, 0, 0, weaponClass);
+    const int shotsNaked = measureShots(naked, weaponClass);
+    const float speedNaked = measureWalkSpeed(naked, weaponClass);
+    const float dmgClose = measureDamage(naked, 3.0f, false, weaponClass);
+    const float dmgArmored = measureDamage(naked, 3.0f, true, weaponClass);
+    REQUIRE(recNaked.up > 0.0f);
+    CHECK(dmgClose == doctest::Approx(base.damage * pellets * base.bodyFactor));
+    CHECK(dmgArmored == doctest::Approx(dmgClose * values.dummy.armorFactor));
+    CHECK(std::abs(measureAds(naked, weaponClass) - seconds(base.adsTime)) <= 1);
+    // Distance in the damage falloff of the naked weapon (for range).
+    // (The empty test map only reaches 40 m.)
+    const float falloffPos = std::min(base.rangeFull + 0.6f * (base.rangeMin - base.rangeFull), 36.0f);
+    // The bullet hits the chest slightly in front of the dummy's center. How far exactly
+    // is shown by the naked weapon's damage falloff; expectations use that.
+    const float ratioNaked = (1.0f - measureDamage(naked, falloffPos, false, weaponClass) / dmgClose) /
+                             (1.0f - base.minDamageFactor);
+    const float hitDistance = base.rangeFull + ratioNaked * (base.rangeMin - base.rangeFull);
+    REQUIRE(ratioNaked > 0.05f);
+    REQUIRE(ratioNaked < 0.95f);
 
-    int geprueft = 0;
-    for (const AttachmentWerte* teil : teileFuer(werte, klasse)) {
-        const AttachmentWerte& a = *teil;
+    int checked = 0;
+    for (const AttachmentValues* p : partsFor(values, weaponClass)) {
+        const AttachmentValues& a = *p;
         CAPTURE(a.id);
-        const Bau bau = bauMit(werte, {a.id.c_str()}, klasse);
-        const WaffenWerte w = berechneWaffe(werte, bau, klasse);
-        // Teile, die Kugeln zusammenfassen (Flintenlaufgeschoss), verteilen den Schaden neu.
-        const float kugelFaktor = a.kugeln > 0 ? kugeln / static_cast<float>(a.kugeln) : 1.0f;
-        CHECK(w.gewichtGesamt == doctest::Approx(basis.gewichtKg + a.gewichtKg));
+        const Build build = buildWith(values, {a.id.c_str()}, weaponClass);
+        const WeaponValues w = computeWeapon(values, build, weaponClass);
+        // Parts that combine pellets (slug) redistribute damage.
+        const float pelletFactor = a.pellets > 0 ? pellets / static_cast<float>(a.pellets) : 1.0f;
+        CHECK(w.totalWeight == doctest::Approx(base.weightKg + a.weightKg));
 
-        if (a.rueckstossHoch != 0.0f || a.rueckstossSeite != 0.0f) {
-            const Rueckstoss r = messeRueckstoss(bau, 0, 0, klasse);
-            CHECK(r.hoch == doctest::Approx(rueckNackt.hoch * (1.0f + a.rueckstossHoch)).epsilon(0.01));
-            // Bei Waffen mit einem Schuss pro Klick hängt das seitliche Muster davon ab, wie
-            // schnell die Schüsse folgen; ändert das Teil die Feuerrate, zählt nur der Wert.
-            if (basis.automatisch || a.feuerrate == 0.0f) {
-                CHECK(r.seite == doctest::Approx(rueckNackt.seite * (1.0f + a.rueckstossSeite)).epsilon(0.01).scale(0.01));
+        if (a.recoilUp != 0.0f || a.recoilSide != 0.0f) {
+            const RecoilMeasure r = measureRecoil(build, 0, 0, weaponClass);
+            CHECK(r.up == doctest::Approx(recNaked.up * (1.0f + a.recoilUp)).epsilon(0.01));
+            // For semi-auto weapons the lateral pattern depends on shot cadence;
+            // if the part changes fire rate, only the computed value is checked.
+            if (base.automatic || a.fireRate == 0.0f) {
+                CHECK(r.side == doctest::Approx(recNaked.side * (1.0f + a.recoilSide)).epsilon(0.01).scale(0.01));
             } else {
-                CHECK(w.rueckstossSeite == doctest::Approx(basis.rueckstossSeite * (1.0f + a.rueckstossSeite)));
+                CHECK(w.recoilSide == doctest::Approx(base.recoilSide * (1.0f + a.recoilSide)));
             }
-            ++geprueft;
+            ++checked;
         }
-        // Die Feuerrate einer Pistole hängt vom Klicken ab; ihr Vollautomatik-Umbau wird eigens geprüft.
-        if (a.feuerrate != 0.0f && basis.automatisch) {
-            const float erwartet = static_cast<float>(schuesseNackt) * (1.0f + a.feuerrate);
-            CHECK(std::fabs(static_cast<float>(messeSchuesse(bau, klasse)) - erwartet) <= 1.01f);
-            ++geprueft;
-        } else if (a.feuerrate != 0.0f) {
-            // Ein Schuss pro Klick: Der Abstand zweier Schüsse ist mindestens 60 / Feuerrate.
-            const float abstand = 60.0f / (basis.feuerrate * (1.0f + a.feuerrate));
-            const int takte = messeSchussAbstand(bau, klasse);
-            CHECK(takte >= sekunden(abstand) - 1);
-            CHECK(takte <= sekunden(abstand) + 2);
-            CHECK(w.feuerrate == doctest::Approx(basis.feuerrate * (1.0f + a.feuerrate)));
-            ++geprueft;
+        // A pistol's fire rate depends on clicking; its full-auto conversion is tested separately.
+        if (a.fireRate != 0.0f && base.automatic) {
+            const float expected = static_cast<float>(shotsNaked) * (1.0f + a.fireRate);
+            CHECK(std::fabs(static_cast<float>(measureShots(build, weaponClass)) - expected) <= 1.01f);
+            ++checked;
+        } else if (a.fireRate != 0.0f) {
+            // Semi-auto: interval between two shots is at least 60 / fireRate.
+            const float interval = 60.0f / (base.fireRate * (1.0f + a.fireRate));
+            const int ticks = measureShotInterval(build, weaponClass);
+            CHECK(ticks >= seconds(interval) - 1);
+            CHECK(ticks <= seconds(interval) + 2);
+            CHECK(w.fireRate == doctest::Approx(base.fireRate * (1.0f + a.fireRate)));
+            ++checked;
         }
-        if (a.magazin != 0.0f) {
-            Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadoutMit(klasse, bau));
-            REQUIRE(nimmInDieHand(spiel, klasse));
-            CHECK(spiel.zustand().waffe.munition ==
-                  static_cast<int>(std::lround(static_cast<float>(basis.magazin) * (1.0f + a.magazin))));
-            CHECK(spiel.zustand().waffe.magazin == spiel.zustand().waffe.munition);
-            ++geprueft;
+        if (a.magazine != 0.0f) {
+            Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(weaponClass, build));
+            REQUIRE(equipWeapon(game, weaponClass));
+            CHECK(game.state().weapon.ammo ==
+                  static_cast<int>(std::lround(static_cast<float>(base.magazine) * (1.0f + a.magazine))));
+            CHECK(game.state().weapon.magazine == game.state().weapon.ammo);
+            ++checked;
         }
-        if (a.nachladezeit != 0.0f) {
-            Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadoutMit(klasse, bau));
-            REQUIRE(nimmInDieHand(spiel, klasse));
-            // Schrotflinte: eine Patrone nachladen (es wurde ein Schuss abgegeben).
-            const int erwartet = sekunden(basis.nachladezeit * (1.0f + a.nachladezeit));
-            CHECK(std::abs(messeNachladen(spiel) - erwartet) <= 1);
-            ++geprueft;
+        if (a.reloadTime != 0.0f) {
+            Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(weaponClass, build));
+            REQUIRE(equipWeapon(game, weaponClass));
+            // Shotgun: reload one shell (one shot was fired).
+            const int expected = seconds(base.reloadTime * (1.0f + a.reloadTime));
+            CHECK(std::abs(measureReload(game) - expected) <= 1);
+            ++checked;
         }
-        if (a.zielzeit != 0.0f || a.gewichtKg != 0.0f) {
-            const float zeit = basis.zielzeit * (1.0f + a.zielzeit) * gewichtFaktor(gw.zielzeitProKg, a.gewichtKg);
-            CHECK(w.zielzeit == doctest::Approx(zeit));
-            CHECK(std::abs(messeZielen(bau, klasse) - sekunden(zeit)) <= 1);
-            ++geprueft;
+        if (a.adsTime != 0.0f || a.weightKg != 0.0f) {
+            const float time = base.adsTime * (1.0f + a.adsTime) * weightFactor(gw.adsTimePerKg, a.weightKg);
+            CHECK(w.adsTime == doctest::Approx(time));
+            CHECK(std::abs(measureAds(build, weaponClass) - seconds(time)) <= 1);
+            ++checked;
         }
-        if (a.sprintZuSchuss != 0.0f || a.gewichtKg != 0.0f) {
-            const float zeit =
-                basis.sprintZuSchuss * (1.0f + a.sprintZuSchuss) * gewichtFaktor(gw.sprintZuSchussProKg, a.gewichtKg);
-            CHECK(w.sprintZuSchuss == doctest::Approx(zeit));
-            const int takte = messeSprintZuSchuss(bau, klasse);
-            CHECK(takte >= sekunden(zeit));
-            CHECK(takte <= sekunden(zeit) + 2);
-            ++geprueft;
+        if (a.sprintToFire != 0.0f || a.weightKg != 0.0f) {
+            const float time =
+                base.sprintToFire * (1.0f + a.sprintToFire) * weightFactor(gw.sprintToFirePerKg, a.weightKg);
+            CHECK(w.sprintToFire == doctest::Approx(time));
+            const int ticks = measureSprintToFire(build, weaponClass);
+            CHECK(ticks >= seconds(time));
+            CHECK(ticks <= seconds(time) + 2);
+            ++checked;
         }
-        if (a.laufTempo != 0.0f || a.gewichtKg != 0.0f) {
-            const float erwartet = tempoNackt * (1.0f + a.laufTempo) * (1.0f - gw.laufTempoProKg * a.gewichtKg);
-            CHECK(messeLauftempo(bau, klasse) == doctest::Approx(erwartet).epsilon(0.005));
-            ++geprueft;
+        if (a.moveSpeed != 0.0f || a.weightKg != 0.0f) {
+            const float expected = speedNaked * (1.0f + a.moveSpeed) * (1.0f - gw.moveSpeedPerKg * a.weightKg);
+            CHECK(measureWalkSpeed(build, weaponClass) == doctest::Approx(expected).epsilon(0.005));
+            ++checked;
         }
-        if (a.streuungHuefte != 0.0f || a.streuungZiel != 0.0f) {
-            Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadoutMit(klasse, bau));
-            REQUIRE(nimmInDieHand(spiel, klasse));
-            laufe(spiel, 0, 5);
-            CHECK(spiel.zustand().waffe.streuungGrad == doctest::Approx(basis.streuungHuefte * (1.0f + a.streuungHuefte)));
-            laufe(spiel, TASTE_ZIELEN, sekunden(w.zielzeit) + 3);
-            CHECK(spiel.zustand().waffe.streuungGrad == doctest::Approx(basis.streuungZiel * (1.0f + a.streuungZiel)));
-            ++geprueft;
+        if (a.hipSpread != 0.0f || a.adsSpread != 0.0f) {
+            Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(weaponClass, build));
+            REQUIRE(equipWeapon(game, weaponClass));
+            runTicks(game, 0, 5);
+            CHECK(game.state().weapon.spreadDeg == doctest::Approx(base.hipSpread * (1.0f + a.hipSpread)));
+            runTicks(game, BTN_AIM, seconds(w.adsTime) + 3);
+            CHECK(game.state().weapon.spreadDeg == doctest::Approx(base.adsSpread * (1.0f + a.adsSpread)));
+            ++checked;
         }
-        if (a.schaden != 0.0f || a.schadenUngepanzert != 0.0f || a.schadenGepanzert != 0.0f) {
-            // Brandmunition: Im Takt des Treffers brennt das Ziel schon einen Takt lang.
-            const float brand = a.brandDauer > 0.0f ? a.brandSchadenProSekunde * DT : 0.0f;
-            const float faktor = (1.0f + a.schaden) * kugelFaktor;
-            CHECK(messeSchaden(bau, 3.0f, false, klasse) ==
-                  doctest::Approx(schadenNah * faktor / kugelFaktor * (1.0f + a.schadenUngepanzert) + brand).epsilon(0.001));
-            CHECK(messeSchaden(bau, 3.0f, true, klasse) ==
-                  doctest::Approx(schadenPanzer * faktor / kugelFaktor * (1.0f + a.schadenGepanzert) + brand).epsilon(0.001));
-            ++geprueft;
+        if (a.damage != 0.0f || a.damageUnarmored != 0.0f || a.damageArmored != 0.0f) {
+            // Incendiary ammo: on the hit tick the target already burns for one tick.
+            const float burn = a.burnDuration > 0.0f ? a.burnDamagePerSec * DT : 0.0f;
+            const float factor = (1.0f + a.damage) * pelletFactor;
+            CHECK(measureDamage(build, 3.0f, false, weaponClass) ==
+                  doctest::Approx(dmgClose * factor / pelletFactor * (1.0f + a.damageUnarmored) + burn).epsilon(0.001));
+            CHECK(measureDamage(build, 3.0f, true, weaponClass) ==
+                  doctest::Approx(dmgArmored * factor / pelletFactor * (1.0f + a.damageArmored) + burn).epsilon(0.001));
+            ++checked;
         }
-        if (a.reichweite != 0.0f) {
-            const float voll = basis.reichweiteVoll * (1.0f + a.reichweite), min = basis.reichweiteMin * (1.0f + a.reichweite);
-            const float anteil = std::clamp((trefferEntfernung - voll) / (min - voll), 0.0f, 1.0f);
-            const float erwartet = schadenNah * (1.0f + a.schaden) * mische(1.0f, basis.schadenMinFaktor, anteil);
-            const float brand = a.brandDauer > 0.0f ? a.brandSchadenProSekunde * DT : 0.0f;
-            CHECK(messeSchaden(bau, abfallOrt, false, klasse) == doctest::Approx(erwartet + brand).epsilon(0.002));
-            CHECK((messeSchaden(bau, abfallOrt, false, klasse) > messeSchaden(nackt, abfallOrt, false, klasse)) ==
-                  (a.reichweite > 0.0f));
-            ++geprueft;
+        if (a.range != 0.0f) {
+            const float full = base.rangeFull * (1.0f + a.range), min = base.rangeMin * (1.0f + a.range);
+            const float ratio = std::clamp((hitDistance - full) / (min - full), 0.0f, 1.0f);
+            const float expected = dmgClose * (1.0f + a.damage) * lerp(1.0f, base.minDamageFactor, ratio);
+            const float burn = a.burnDuration > 0.0f ? a.burnDamagePerSec * DT : 0.0f;
+            CHECK(measureDamage(build, falloffPos, false, weaponClass) == doctest::Approx(expected + burn).epsilon(0.002));
+            CHECK((measureDamage(build, falloffPos, false, weaponClass) > measureDamage(naked, falloffPos, false, weaponClass)) ==
+                  (a.range > 0.0f));
+            ++checked;
         }
-        if (a.lautstaerke != 0.0f) {
-            CHECK(w.lautstaerke == doctest::Approx(basis.lautstaerke * (1.0f + a.lautstaerke)));
-            ++geprueft;
+        if (a.loudness != 0.0f) {
+            CHECK(w.loudness == doctest::Approx(base.loudness * (1.0f + a.loudness)));
+            ++checked;
         }
-        if (a.durchschlag > 0.0f) {
-            CHECK(w.durchschlag == doctest::Approx(basis.durchschlag + a.durchschlag));
-            ++geprueft;
+        if (a.penetration > 0.0f) {
+            CHECK(w.penetration == doctest::Approx(base.penetration + a.penetration));
+            ++checked;
         }
         if (a.zoom > 0.0f) {
             CHECK(w.zoom == a.zoom);
-            CHECK(w.zielSichtfeld == doctest::Approx(1.0f / a.zoom)); // das Bild wird beim Zielen enger
-            CHECK(w.zielEmpfindlichkeit < basis.zielEmpfindlichkeit);  // und die Maus langsamer
-            ++geprueft;
+            CHECK(w.adsFov == doctest::Approx(1.0f / a.zoom)); // view narrows when aiming
+            CHECK(w.adsSensitivity < base.adsSensitivity);     // and mouse becomes slower
+            ++checked;
         }
-        if (a.ziehen != 0.0f) {
-            CHECK(w.ziehen == doctest::Approx(basis.ziehen * (1.0f + a.ziehen)));
-            ++geprueft;
+        if (a.drawTime != 0.0f) {
+            CHECK(w.drawTime == doctest::Approx(base.drawTime * (1.0f + a.drawTime)));
+            ++checked;
         }
-        if (a.schrotStreuung != 0.0f) {
-            CHECK(w.schrotStreuung == doctest::Approx(basis.schrotStreuung * (1.0f + a.schrotStreuung)));
-            ++geprueft;
+        if (a.pelletSpread != 0.0f) {
+            CHECK(w.pelletSpread == doctest::Approx(base.pelletSpread * (1.0f + a.pelletSpread)));
+            ++checked;
         }
     }
-    return geprueft;
+    return checked;
 }
 
-TEST_CASE("Attachments: jede Wirkung jedes Teils kommt im Spiel genau so an, wie sie in der Datei steht (Sturmgewehr)") {
-    CHECK(pruefeAlleTeile(WaffenKlasse::Sturmgewehr) >= 60); // es wurde wirklich gemessen
+TEST_CASE("Attachments: every effect of every part arrives in-game as configured (Assault Rifle)") {
+    CHECK(checkAllParts(WeaponClass::AssaultRifle) >= 60); // actually measured
 }
 
-TEST_CASE("Attachments: jede Wirkung jedes Teils kommt im Spiel genau so an (MP)") {
-    CHECK(pruefeAlleTeile(WaffenKlasse::Mp) >= 45);
+TEST_CASE("Attachments: every effect of every part arrives in-game (SMG)") {
+    CHECK(checkAllParts(WeaponClass::Smg) >= 45);
 }
 
-TEST_CASE("Attachments: jede Wirkung jedes Teils kommt im Spiel genau so an (Schrotflinte)") {
-    CHECK(pruefeAlleTeile(WaffenKlasse::Schrotflinte) >= 35);
+TEST_CASE("Attachments: every effect of every part arrives in-game (Shotgun)") {
+    CHECK(checkAllParts(WeaponClass::Shotgun) >= 35);
 }
 
-TEST_CASE("Attachments: jede Wirkung jedes Teils kommt im Spiel genau so an (Pistole)") {
-    CHECK(pruefeAlleTeile(WaffenKlasse::Pistole) >= 25);
+TEST_CASE("Attachments: every effect of every part arrives in-game (Pistol)") {
+    CHECK(checkAllParts(WeaponClass::Pistol) >= 25);
 }
 
-TEST_CASE("Attachments: Muendungsbremse senkt den Rueckstoss nach oben um den Wert aus der Datei (15 %)") {
-    const Werte& werte = *grundwerte();
-    const AttachmentWerte& bremse = teil(werte, "muzzle_brake");
-    REQUIRE(bremse.rueckstossHoch < 0.0f);
-    const Rueckstoss ohne = messeRueckstoss(Bau{});
-    const Rueckstoss mit = messeRueckstoss(bauMit(werte, {"muzzle_brake"}));
-    CHECK(mit.hoch == doctest::Approx(ohne.hoch * (1.0f + bremse.rueckstossHoch)).epsilon(0.01));
-    CHECK(mit.hoch < ohne.hoch);
-    CHECK(mit.seite == doctest::Approx(ohne.seite).epsilon(0.01)); // seitlich aendert sie nichts
+TEST_CASE("Attachments: muzzle brake reduces vertical recoil by the configured value (15%)") {
+    const Values& values = *baseValues();
+    const AttachmentValues& brake = part(values, "muzzle_brake");
+    REQUIRE(brake.recoilUp < 0.0f);
+    const RecoilMeasure without = measureRecoil(Build{});
+    const RecoilMeasure with = measureRecoil(buildWith(values, {"muzzle_brake"}));
+    CHECK(with.up == doctest::Approx(without.up * (1.0f + brake.recoilUp)).epsilon(0.01));
+    CHECK(with.up < without.up);
+    CHECK(with.side == doctest::Approx(without.side).epsilon(0.01)); // changes nothing laterally
 
-    // Der Kompensator wirkt umgekehrt: seitlich weniger, nach oben gleich.
-    const Rueckstoss komp = messeRueckstoss(bauMit(werte, {"compensator"}));
-    CHECK(std::fabs(komp.seite) < std::fabs(ohne.seite));
-    CHECK(komp.hoch == doctest::Approx(ohne.hoch).epsilon(0.01));
+    // The compensator works the other way around: less lateral, same vertical.
+    const RecoilMeasure comp = measureRecoil(buildWith(values, {"compensator"}));
+    CHECK(std::fabs(comp.side) < std::fabs(without.side));
+    CHECK(comp.up == doctest::Approx(without.up).epsilon(0.01));
 }
 
 // ---------------------------------------------------------------------------
-// Gewicht und Vollausbau
+// Weight and full build
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Gewicht: alle Slots gleichzeitig belegt, die Waffe wird schwer und dadurch langsamer") {
-    const Werte& werte = *grundwerte();
-    const Bau voll = bauMit(werte, {"scope_4x", "silencer", "barrel_heavy", "grenade_launcher", "mag_drum",
-                                    "armor_piercing", "stock_heavy", "grip_ergonomic", "laser",
-                                    "fire_mode_conversion", "caliber_conversion", "camo_olive", "charm_crosshair"});
-    CHECK(voll.anzahl() == SLOT_ANZAHL);
-    const WaffenWerte nackt = berechneWaffe(werte, Bau{});
-    const WaffenWerte w = berechneWaffe(werte, voll);
+TEST_CASE("Weight: all slots equipped simultaneously, weapon becomes heavy and slower") {
+    const Values& values = *baseValues();
+    const Build full = buildWith(values, {"scope_4x", "silencer", "barrel_heavy", "grenade_launcher", "mag_drum",
+                                                "armor_piercing", "stock_heavy", "grip_ergonomic", "laser",
+                                                "fire_mode_conversion", "caliber_conversion", "camo_olive", "charm_crosshair"});
+    CHECK(full.count() == SLOT_COUNT);
+    const WeaponValues naked = computeWeapon(values, Build{});
+    const WeaponValues w = computeWeapon(values, full);
 
-    float gewicht = werte.sturmgewehr.gewichtKg;
-    for (const AttachmentWerte* a : teileVon(werte, voll)) gewicht += a->gewichtKg;
-    CHECK(w.gewichtGesamt == doctest::Approx(gewicht));
-    CHECK(w.gewichtGesamt > nackt.gewichtGesamt + 3.0f);
+    float weight = values.assaultRifle.weightKg;
+    for (const AttachmentValues* a : partsOf(values, full)) weight += a->weightKg;
+    CHECK(w.totalWeight == doctest::Approx(weight));
+    CHECK(w.totalWeight > naked.totalWeight + 3.0f);
 
-    // Der Preis fuers Vollpacken: langsamer zielen, langsamer schussbereit, langsamer laufen.
-    CHECK(messeZielen(voll) > messeZielen(Bau{}));
-    CHECK(messeSprintZuSchuss(voll) > messeSprintZuSchuss(Bau{}));
-    CHECK(messeLauftempo(voll) < messeLauftempo(Bau{}) - 0.1f);
+    // The price for loading up: slower ADS, slower sprint-to-fire, slower movement.
+    CHECK(measureAds(full) > measureAds(Build{}));
+    CHECK(measureSprintToFire(full) > measureSprintToFire(Build{}));
+    CHECK(measureWalkSpeed(full) < measureWalkSpeed(Build{}) - 0.1f);
 
-    // Nur das Gewicht allein (zwei Teile ohne eigene Zielzeit-Aenderung):
-    const Bau schwer = bauMit(werte, {"barrel_heavy", "mag_drum"});
-    const float mehr = teil(werte, "barrel_heavy").gewichtKg + teil(werte, "mag_drum").gewichtKg;
-    CHECK(berechneWaffe(werte, schwer).zielzeit ==
-          doctest::Approx(nackt.zielzeit * (1.0f + werte.gewicht.zielzeitProKg * mehr)));
+    // Weight alone (two parts without their own ADS time modifier):
+    const Build heavy = buildWith(values, {"barrel_heavy", "mag_drum"});
+    const float extra = part(values, "barrel_heavy").weightKg + part(values, "mag_drum").weightKg;
+    CHECK(computeWeapon(values, heavy).adsTime ==
+          doctest::Approx(naked.adsTime * (1.0f + values.weight.adsTimePerKg * extra)));
 
-    // Ein leichteres Teil macht entsprechend schneller.
-    CHECK(teil(werte, "no_stock").gewichtKg < 0.0f);
-    CHECK(messeLauftempo(bauMit(werte, {"no_stock"})) > messeLauftempo(Bau{}));
+    // A lighter part makes it correspondingly faster.
+    CHECK(part(values, "no_stock").weightKg < 0.0f);
+    CHECK(measureWalkSpeed(buildWith(values, {"no_stock"})) > measureWalkSpeed(Build{}));
 }
 
-TEST_CASE("Movement & Quick-Scoping: Tempo im Visier, Rutsch-Schub und Sniper-Quickscope-Bau wirken messbar") {
-    const Werte& werte = *grundwerte();
+TEST_CASE("Movement & quick-scoping: ADS strafe speed, slide boost, and sniper quickscope build") {
+    const Values& values = *baseValues();
 
-    // 1. Tempo im Visier (ADS-Strafe): Sturm-Skelettschaft + Skelett-Handstopp machen beim Zielen deutlich schneller.
-    auto messeZielLauftempo = [&](const Bau& bau, WaffenKlasse klasse) {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadoutMit(klasse, bau));
-        REQUIRE(nimmInDieHand(spiel, klasse));
-        laufe(spiel, TASTE_ZIELEN | TASTE_RECHTS, 120);
-        return tempoFlach(spiel);
+    // 1. ADS strafe speed: assault stock + skeleton handstop make aiming movement noticeably faster.
+    auto measureAdsStrafe = [&](const Build& build, WeaponClass weaponClass) {
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(weaponClass, build));
+        REQUIRE(equipWeapon(game, weaponClass));
+        runTicks(game, BTN_AIM | BTN_RIGHT, 120);
+        return flatSpeed(game);
     };
-    const Bau strafeBau = bauMit(werte, {"stock_assault", "handstop"});
-    const float adsNackt = messeZielLauftempo(Bau{}, WaffenKlasse::Sturmgewehr);
-    const float adsBau = messeZielLauftempo(strafeBau, WaffenKlasse::Sturmgewehr);
-    CHECK(adsBau > adsNackt * 1.30f);
+    const Build strafeBuild = buildWith(values, {"stock_assault", "handstop"});
+    const float adsNaked = measureAdsStrafe(Build{}, WeaponClass::AssaultRifle);
+    const float adsBuild = measureAdsStrafe(strafeBuild, WeaponClass::AssaultRifle);
+    CHECK(adsBuild > adsNaked * 1.30f);
 
-    // 2. Rutsch-Tempo: Sturm-Skelettschaft + Skelett-Handstopp starten schneller ins Rutschen und gleiten weiter.
-    auto messeRutschen = [&](const Bau& bau, float* maxTempo) {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadoutMit(WaffenKlasse::Sturmgewehr, bau));
-        laufe(spiel, TASTE_VOR | TASTE_SPRINTEN, 90);
-        const Vec3 start = spiel.zustand().spieler.ort;
-        *maxTempo = 0.0f;
+    // 2. Slide speed: assault stock + handstop start sliding faster and glide farther.
+    auto measureSlide = [&](const Build& build, float* maxSpeed) {
+        Game game(buildEmptyMap(), baseValues(), 1, loadoutWith(WeaponClass::AssaultRifle, build));
+        runTicks(game, BTN_FORWARD | BTN_SPRINT, 90);
+        const Vec3 start = game.state().player.pos;
+        *maxSpeed = 0.0f;
         for (int t = 0; t < 120; ++t) {
-            spiel.schritt({TASTE_VOR | TASTE_DUCKEN, 0.0f, 0.0f});
-            *maxTempo = std::max(*maxTempo, tempoFlach(spiel));
-            if (t > 5 && !spiel.zustand().spieler.rutscht) break;
+            game.step({BTN_FORWARD | BTN_CROUCH, 0.0f, 0.0f});
+            *maxSpeed = std::max(*maxSpeed, flatSpeed(game));
+            if (t > 5 && !game.state().player.sliding) break;
         }
-        return std::hypot(spiel.zustand().spieler.ort.x - start.x, spiel.zustand().spieler.ort.z - start.z);
+        return std::hypot(game.state().player.pos.x - start.x, game.state().player.pos.z - start.z);
     };
-    float maxNackt = 0.0f, maxMove = 0.0f;
-    const float streckeNackt = messeRutschen(Bau{}, &maxNackt);
-    const float streckeMove = messeRutschen(strafeBau, &maxMove);
-    CHECK(maxMove > maxNackt * 1.20f);
-    CHECK(streckeMove > streckeNackt * 1.30f);
+    float maxNaked = 0.0f, maxMove = 0.0f;
+    const float distNaked = measureSlide(Build{}, &maxNaked);
+    const float distMove = measureSlide(strafeBuild, &maxMove);
+    CHECK(maxMove > maxNaked * 1.20f);
+    CHECK(distMove > distNaked * 1.30f);
 
-    // 3. Sniper Quick-Scoping: voller Quickscope-Bau auf der L115A3 senkt Zielzeit und Sprint-zu-Schuss drastisch.
-    const Bau qsBau = bauMit(werte,
-                             {"quickscope_optic", "barrel_carbon", "handstop", "mag_compact", "stock_assault",
-                              "grip_quick_ads", "tactical_laser"},
-                             WaffenKlasse::Scharfschuetze);
-    const WaffenWerte snNackt = berechneWaffe(werte, Bau{}, WaffenKlasse::Scharfschuetze);
-    const WaffenWerte snQs = berechneWaffe(werte, qsBau, WaffenKlasse::Scharfschuetze);
+    // 3. Sniper quick-scoping: full quickscope build on L115A3 drastically reduces ADS and sprint-to-fire.
+    const Build qsBuild = buildWith(values,
+                                          {"quickscope_optic", "barrel_carbon", "handstop", "mag_compact", "stock_assault",
+                                           "grip_quick_ads", "tactical_laser"},
+                                          WeaponClass::Sniper);
+    const WeaponValues snNaked = computeWeapon(values, Build{}, WeaponClass::Sniper);
+    const WeaponValues snQs = computeWeapon(values, qsBuild, WeaponClass::Sniper);
     CHECK(snQs.zoom == doctest::Approx(5.0f));
     CHECK(snQs.laser);
-    CHECK(snQs.zielzeit < 0.14f);
-    CHECK(snQs.zielzeit < 0.35f * snNackt.zielzeit);
-    CHECK(snQs.sprintZuSchuss < 0.14f);
-    CHECK(messeZielen(qsBau, WaffenKlasse::Scharfschuetze) < messeZielen(Bau{}, WaffenKlasse::Scharfschuetze) / 2);
-    CHECK(messeSprintZuSchuss(qsBau, WaffenKlasse::Scharfschuetze) <
-          messeSprintZuSchuss(Bau{}, WaffenKlasse::Scharfschuetze) / 2);
+    CHECK(snQs.adsTime < 0.14f);
+    CHECK(snQs.adsTime < 0.35f * snNaked.adsTime);
+    CHECK(snQs.sprintToFire < 0.14f);
+    CHECK(measureAds(qsBuild, WeaponClass::Sniper) < measureAds(Build{}, WeaponClass::Sniper) / 2);
+    CHECK(measureSprintToFire(qsBuild, WeaponClass::Sniper) <
+          measureSprintToFire(Build{}, WeaponClass::Sniper) / 2);
 
-    // 4. Taktik-Laser: senkt Zielzeit, Sprint-zu-Schuss und Wackeln auf der L115A3.
-    const WaffenWerte snLaser = berechneWaffe(werte, bauMit(werte, {"tactical_laser"}, WaffenKlasse::Scharfschuetze),
-                                              WaffenKlasse::Scharfschuetze);
+    // 4. Tactical laser: reduces ADS time, sprint-to-fire, and sway on L115A3.
+    const WeaponValues snLaser = computeWeapon(values, buildWith(values, {"tactical_laser"}, WeaponClass::Sniper),
+                                               WeaponClass::Sniper);
     CHECK(snLaser.laser);
-    CHECK(snLaser.zielzeit < snNackt.zielzeit);
-    CHECK(snLaser.sprintZuSchuss < snNackt.sprintZuSchuss);
-    CHECK(snLaser.wackeln < snNackt.wackeln);
+    CHECK(snLaser.adsTime < snNaked.adsTime);
+    CHECK(snLaser.sprintToFire < snNaked.sprintToFire);
+    CHECK(snLaser.sway < snNaked.sway);
 }
 
-TEST_CASE("Werkbank: die Werte-Balken aendern sich mit jedem Teil, das etwas bewirkt") {
-    const Werte& werte = *grundwerte();
-    for (int w = 0; w < WAFFEN_ANZAHL; ++w) {
-    const WaffenKlasse klasse = static_cast<WaffenKlasse>(w);
-    // (Als std::string, damit im Protokoll der Name steht und nicht nur „1“.)
-    const std::string waffe = waffenKennung(klasse);
-    CAPTURE(waffe);
-    const std::vector<Kennzahl> nackt = kennzahlen(berechneWaffe(werte, Bau{}, klasse));
-    REQUIRE(nackt.size() >= 14);
-    bool hatGewicht = false;
-    for (const Kennzahl& k : nackt) {
-        const std::string balken = k.name;
-        CAPTURE(balken);
+TEST_CASE("Workbench: stat bars change with every part that has an effect") {
+    const Values& values = *baseValues();
+    for (int w = 0; w < WEAPON_COUNT; ++w) {
+    const WeaponClass weaponClass = static_cast<WeaponClass>(w);
+    const std::string weaponName = weaponId(weaponClass);
+    CAPTURE(weaponName);
+    const std::vector<WeaponStat> naked = weaponStats(computeWeapon(values, Build{}, weaponClass));
+    REQUIRE(naked.size() >= 14);
+    bool hasWeight = false;
+    for (const WeaponStat& k : naked) {
+        const std::string bar = k.name;
+        CAPTURE(bar);
         CHECK(k.min < k.max);
-        CHECK(k.wert >= k.min);
-        CHECK(k.wert <= k.max);
-        hatGewicht = hatGewicht || std::string(k.name) == "Gewicht";
+        CHECK(k.value >= k.min);
+        CHECK(k.value <= k.max);
+        hasWeight = hasWeight || std::string(k.name) == "Weight" || std::string(k.name) == "Gewicht";
     }
-    CHECK(hatGewicht);
+    CHECK(hasWeight);
 
-    for (const AttachmentWerte* teil : teileFuer(werte, klasse)) {
-        const AttachmentWerte& a = *teil;
+    for (const AttachmentValues* p : partsFor(values, weaponClass)) {
+        const AttachmentValues& a = *p;
         CAPTURE(a.id);
-        const std::vector<Kennzahl> mit = kennzahlen(berechneWaffe(werte, bauMit(werte, {a.id.c_str()}, klasse), klasse));
-        REQUIRE(mit.size() == nackt.size());
-        int geaendert = 0;
-        for (std::size_t i = 0; i < mit.size(); ++i) geaendert += mit[i].wert != nackt[i].wert ? 1 : 0;
-        // Kein einzelnes Teil schiebt einen Wert über das Ende seines Balkens hinaus.
-        for (const Kennzahl& kz : mit) {
-            const std::string balken = kz.name;
-            CAPTURE(balken);
+        const std::vector<WeaponStat> with = weaponStats(computeWeapon(values, buildWith(values, {a.id.c_str()}, weaponClass), weaponClass));
+        REQUIRE(with.size() == naked.size());
+        int changed = 0;
+        for (std::size_t i = 0; i < with.size(); ++i) changed += with[i].value != naked[i].value ? 1 : 0;
+        // No single part pushes a stat past the end of its bar.
+        for (const WeaponStat& kz : with) {
+            const std::string bar = kz.name;
+            CAPTURE(bar);
             CAPTURE(kz.min);
             CAPTURE(kz.max);
-            CHECK(kz.wert >= kz.min);
-            CHECK(kz.wert <= kz.max);
+            CHECK(kz.value >= kz.min);
+            CHECK(kz.value <= kz.max);
         }
-        // Teile, die nur Verhalten aendern (z. B. Laser-Strahl, Feuermodi) oder nur Aussehen,
-        // bewegen keinen Balken; alle anderen muessen mindestens einen bewegen.
-        const bool nurVerhalten = istKosmetik(a.slot) || a.id == "fire_mode_conversion" || a.id == "shell_holder";
-        if (!nurVerhalten) CHECK(geaendert >= 1);
+        // Parts that only change behavior (e.g. laser beam, fire modes) or cosmetics
+        // do not move any bar; all others must move at least one.
+        const bool behaviorOnly = isCosmeticSlot(a.slot) || a.id == "fire_mode_conversion" || a.id == "shell_holder";
+        if (!behaviorOnly) CHECK(changed >= 1);
     }
 
-    // Die Bereiche der Balken reichen auch fuer den schwersten und den leichtesten Bau.
-    Bau schwerster, leichtester;
-    for (const AttachmentWerte* teil : teileFuer(werte, klasse)) {
-        const AttachmentWerte& a = *teil;
-        const AttachmentWerte* bisher = findeAttachment(werte, schwerster.in(a.slot), klasse);
-        if (!bisher || a.gewichtKg > bisher->gewichtKg) schwerster.in(a.slot) = a.id;
-        const AttachmentWerte* leicht = findeAttachment(werte, leichtester.in(a.slot), klasse);
-        if (a.gewichtKg < 0.0f && (!leicht || a.gewichtKg < leicht->gewichtKg)) leichtester.in(a.slot) = a.id;
+    // The bar ranges also cover the heaviest and lightest builds.
+    Build heaviest, lightest;
+    for (const AttachmentValues* p : partsFor(values, weaponClass)) {
+        const AttachmentValues& a = *p;
+        const AttachmentValues* prev = findAttachment(values, heaviest.in(a.slot), weaponClass);
+        if (!prev || a.weightKg > prev->weightKg) heaviest.in(a.slot) = a.id;
+        const AttachmentValues* light = findAttachment(values, lightest.in(a.slot), weaponClass);
+        if (a.weightKg < 0.0f && (!light || a.weightKg < light->weightKg)) lightest.in(a.slot) = a.id;
     }
-    for (const Bau& bau : {schwerster, leichtester}) {
-        for (const Kennzahl& kz : kennzahlen(berechneWaffe(werte, bau, klasse))) {
-            const std::string balken = kz.name;
-            CAPTURE(balken);
-            CAPTURE(kz.wert);
+    for (const Build& build : {heaviest, lightest}) {
+        for (const WeaponStat& kz : weaponStats(computeWeapon(values, build, weaponClass))) {
+            const std::string bar = kz.name;
+            CAPTURE(bar);
+            CAPTURE(kz.value);
             CAPTURE(kz.max);
-            CHECK(kz.wert >= kz.min);
-            CHECK(kz.wert <= kz.max);
+            CHECK(kz.value >= kz.min);
+            CHECK(kz.value <= kz.max);
         }
     }
     }
 }
 
-TEST_CASE("Werkbank: jedes Teil bewegt einen Uebersichts-Balken oder steht unter Ausserdem") {
-    const Werte& werte = *grundwerte();
-    for (int w = 0; w < WAFFEN_ANZAHL; ++w) {
-        const WaffenKlasse klasse = static_cast<WaffenKlasse>(w);
-        const std::string waffe = waffenKennung(klasse);
-        CAPTURE(waffe);
-        const WaffenWerte nackt = berechneWaffe(werte, Bau{}, klasse);
-        const auto nacktBalken = kernBalken(nackt);
-        // Kein Balken steht am Anschlag: Nach oben und unten bleibt Platz fuer Aenderungen.
-        for (const KernBalken& b : nacktBalken) {
-            CAPTURE(static_cast<int>(b.art));
-            CHECK(b.anteil > 0.03f);
-            CHECK(b.anteil < 0.97f);
+TEST_CASE("Workbench: every part moves an overview bar or appears under Extra changes") {
+    const Values& values = *baseValues();
+    for (int w = 0; w < WEAPON_COUNT; ++w) {
+        const WeaponClass weaponClass = static_cast<WeaponClass>(w);
+        const std::string weaponName = weaponId(weaponClass);
+        CAPTURE(weaponName);
+        const WeaponValues naked = computeWeapon(values, Build{}, weaponClass);
+        const auto nakedBars = coreBars(naked);
+        // No bar is pegged at the limit: room remains for changes up and down.
+        for (const CoreBar& b : nakedBars) {
+            CAPTURE(static_cast<int>(b.kind));
+            CHECK(b.ratio > 0.03f);
+            CHECK(b.ratio < 0.97f);
         }
-        CHECK(weitereAenderungen(nackt, nackt).empty());
+        CHECK(extraStatChanges(naked, naked).empty());
 
-        for (const AttachmentWerte* teil : teileFuer(werte, klasse)) {
-            const AttachmentWerte& a = *teil;
-            if (istKosmetik(a.slot)) continue;
+        for (const AttachmentValues* p : partsFor(values, weaponClass)) {
+            const AttachmentValues& a = *p;
+            if (isCosmeticSlot(a.slot)) continue;
             CAPTURE(a.id);
-            const WaffenWerte mit = berechneWaffe(werte, bauMit(werte, {a.id.c_str()}, klasse), klasse);
-            const auto mitBalken = kernBalken(mit);
-            int bewegt = 0;
-            for (int i = 0; i < KERNBALKEN_ANZAHL; ++i) {
+            const WeaponValues with = computeWeapon(values, buildWith(values, {a.id.c_str()}, weaponClass), weaponClass);
+            const auto withBars = coreBars(with);
+            int moving = 0;
+            for (int i = 0; i < CORE_BAR_COUNT; ++i) {
                 const std::size_t k = static_cast<std::size_t>(i);
-                CHECK(mitBalken[k].anteil > 0.0f);
-                CHECK(mitBalken[k].anteil < 1.0f);
-                // Dieselbe Schwelle wie die Anzeige: Nur was die Werkbank farbig zeigt, zählt als bewegt.
-                if (std::fabs(mitBalken[k].zahl - nacktBalken[k].zahl) >= KERNBALKEN_SCHWELLE) {
-                    ++bewegt;
-                    // Balken und Zahl laufen immer in dieselbe Richtung.
-                    CHECK((mitBalken[k].anteil > nacktBalken[k].anteil) == (mitBalken[k].zahl > nacktBalken[k].zahl));
+                CHECK(withBars[k].ratio > 0.0f);
+                CHECK(withBars[k].ratio < 1.0f);
+                // Same threshold as the UI: only what the workbench highlights in color counts as moving.
+                if (std::fabs(withBars[k].value - nakedBars[k].value) >= CORE_BAR_THRESHOLD) {
+                    ++moving;
+                    // Bar and number always move in the same direction.
+                    CHECK((withBars[k].ratio > nakedBars[k].ratio) == (withBars[k].value > nakedBars[k].value));
                 }
             }
-            CHECK(bewegt + static_cast<int>(weitereAenderungen(nackt, mit).size()) >= 1);
+            CHECK(moving + static_cast<int>(extraStatChanges(naked, with).size()) >= 1);
         }
     }
 
-    // Der Schalldaempfer am M4A1: weniger Reichweite im Balken, die leisere Waffe steht gruen unter „Ausserdem“.
-    const WaffenWerte m4 = berechneWaffe(werte, Bau{}, WaffenKlasse::Sturmgewehr);
-    const WaffenWerte leise = berechneWaffe(werte, bauMit(werte, {"silencer"}), WaffenKlasse::Sturmgewehr);
-    const std::size_t reichweite = static_cast<std::size_t>(KernBalkenArt::Reichweite);
-    CHECK(kernBalken(leise)[reichweite].zahl < kernBalken(m4)[reichweite].zahl);
-    bool leiser = false;
-    for (const WeitereAenderung& ae : weitereAenderungen(m4, leise)) {
-        if (std::string(ae.kennung) == "lautstaerke") leiser = ae.wertung > 0 && ae.nachher < ae.vorher;
+    // Silencer on M4A1: less range in bar, quieter weapon shown green under Extra changes.
+    const WeaponValues m4 = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
+    const WeaponValues quiet = computeWeapon(values, buildWith(values, {"silencer"}), WeaponClass::AssaultRifle);
+    const std::size_t rangeIdx = static_cast<std::size_t>(CoreBarKind::Range);
+    CHECK(coreBars(quiet)[rangeIdx].value < coreBars(m4)[rangeIdx].value);
+    bool quieter = false;
+    for (const ExtraStatChange& ae : extraStatChanges(m4, quiet)) {
+        if (std::string(ae.id) == "loudness" || std::string(ae.id) == "lautstaerke") {
+            quieter = ae.rating > 0 && ae.after < ae.before;
+        }
     }
-    CHECK(leiser);
-    // Umgekehrt (Teil abbauen) dreht sich die Wertung um.
-    for (const WeitereAenderung& ae : weitereAenderungen(leise, m4)) {
-        if (std::string(ae.kennung) == "lautstaerke") CHECK(ae.wertung < 0);
+    CHECK(quieter);
+    // Conversely (removing the part) the rating flips.
+    for (const ExtraStatChange& ae : extraStatChanges(quiet, m4)) {
+        if (std::string(ae.id) == "loudness" || std::string(ae.id) == "lautstaerke") CHECK(ae.rating < 0);
     }
 }
 
 // ---------------------------------------------------------------------------
-// Teile, die das Verhalten aendern
+// Parts that change behavior
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Schalldaempfer: gedaempfter Schuss, kein Muendungsfeuer; Unterschall: keine Leuchtspur") {
-    const Werte& werte = *grundwerte();
+TEST_CASE("Silencer: suppressed shot, no muzzle flash; Subsonic: no tracer") {
+    const Values& values = *baseValues();
     {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1);
-        spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
-        CHECK(zaehle(spiel, EreignisArt::Schuss) == 1);
-        CHECK(zaehle(spiel, EreignisArt::SchussGedaempft) == 0);
-        CHECK(spiel.zustand().waffe.muendungsfeuerStaerke == doctest::Approx(1.0f));
-        CHECK(spiel.zustand().spuren.size() == 1);
+        Game game(buildEmptyMap(), baseValues(), 1);
+        game.step({BTN_FIRE, 0.0f, 0.0f});
+        CHECK(countEvents(game, EventKind::Shot) == 1);
+        CHECK(countEvents(game, EventKind::ShotSuppressed) == 0);
+        CHECK(game.state().weapon.muzzleFlashStrength == doctest::Approx(1.0f));
+        CHECK(game.state().tracers.size() == 1);
     }
     {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"silencer"}));
-        spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
-        CHECK(zaehle(spiel, EreignisArt::Schuss) == 0);
-        CHECK(zaehle(spiel, EreignisArt::SchussGedaempft) == 1); // eigener, gedaempfter Klang
-        CHECK(spiel.zustand().waffe.muendungsfeuerStaerke == doctest::Approx(0.0f));
-        CHECK(spiel.waffe().lautstaerke < 0.5f * werte.sturmgewehr.lautstaerke);
+        Game game(buildEmptyMap(), baseValues(), 1, buildWith(values, {"silencer"}));
+        game.step({BTN_FIRE, 0.0f, 0.0f});
+        CHECK(countEvents(game, EventKind::Shot) == 0);
+        CHECK(countEvents(game, EventKind::ShotSuppressed) == 1); // distinct suppressed sound
+        CHECK(game.state().weapon.muzzleFlashStrength == doctest::Approx(0.0f));
+        CHECK(game.weapon().loudness < 0.5f * values.assaultRifle.loudness);
     }
     {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"flash_hider"}));
-        spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
-        CHECK(spiel.zustand().waffe.muendungsfeuerStaerke < 0.2f);
-        CHECK(zaehle(spiel, EreignisArt::Schuss) == 1);
+        Game game(buildEmptyMap(), baseValues(), 1, buildWith(values, {"flash_hider"}));
+        game.step({BTN_FIRE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.muzzleFlashStrength < 0.2f);
+        CHECK(countEvents(game, EventKind::Shot) == 1);
     }
     {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"subsonic"}));
-        spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
-        CHECK(spiel.zustand().spuren.empty());
-        CHECK(spiel.zustand().waffe.schussNummer == 1);
+        Game game(buildEmptyMap(), baseValues(), 1, buildWith(values, {"subsonic"}));
+        game.step({BTN_FIRE, 0.0f, 0.0f});
+        CHECK(game.state().tracers.empty());
+        CHECK(game.state().weapon.shotNumber == 1);
     }
 }
 
-TEST_CASE("Zweibein: geduckt im Visier fast kein Rueckstoss, im Stehen ohne Auflage kein Vorteil") {
-    const Werte& werte = *grundwerte();
-    const AttachmentWerte& zweibein = teil(werte, "bipod");
-    REQUIRE(zweibein.zweibeinRueckstoss < -0.5f);
-    const Bau bau = bauMit(werte, {"bipod"});
-    const int vorlauf = sekunden(berechneWaffe(werte, bau).zielzeit) + 20;
+TEST_CASE("Bipod: crouched in ADS almost no recoil, standing without rest no benefit") {
+    const Values& values = *baseValues();
+    const AttachmentValues& bipod = part(values, "bipod");
+    REQUIRE(bipod.bipodRecoil < -0.5f);
+    const Build build = buildWith(values, {"bipod"});
+    const int preTicks = seconds(computeWeapon(values, build).adsTime) + 20;
 
-    const Rueckstoss stehend = messeRueckstoss(bau, TASTE_ZIELEN, vorlauf);
-    const Rueckstoss stehendOhne = messeRueckstoss(Bau{}, TASTE_ZIELEN, vorlauf);
-    CHECK(stehend.hoch == doctest::Approx(stehendOhne.hoch).epsilon(0.01)); // nicht aufgelegt
+    const RecoilMeasure standing = measureRecoil(build, BTN_AIM, preTicks);
+    const RecoilMeasure standingWithout = measureRecoil(Build{}, BTN_AIM, preTicks);
+    CHECK(standing.up == doctest::Approx(standingWithout.up).epsilon(0.01)); // not resting
 
-    const Rueckstoss geduckt = messeRueckstoss(bau, TASTE_ZIELEN | TASTE_DUCKEN, vorlauf);
-    const Rueckstoss geducktOhne = messeRueckstoss(Bau{}, TASTE_ZIELEN | TASTE_DUCKEN, vorlauf);
-    CHECK(geduckt.hoch == doctest::Approx(geducktOhne.hoch * (1.0f + zweibein.zweibeinRueckstoss)).epsilon(0.01));
-    CHECK(geduckt.hoch < 0.25f * stehend.hoch);
+    const RecoilMeasure crouched = measureRecoil(build, BTN_AIM | BTN_CROUCH, preTicks);
+    const RecoilMeasure crouchedWithout = measureRecoil(Build{}, BTN_AIM | BTN_CROUCH, preTicks);
+    CHECK(crouched.up == doctest::Approx(crouchedWithout.up * (1.0f + bipod.bipodRecoil)).epsilon(0.01));
+    CHECK(crouched.up < 0.25f * standing.up);
 
-    // Der Zustand zeigt es an (die Darstellung klappt die Beine aus), und es gibt ein Ereignis dazu.
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1, bau);
-    int ausgeklappt = 0;
-    for (int t = 0; t < vorlauf; ++t) {
-        spiel.schritt({TASTE_ZIELEN | TASTE_DUCKEN, 0.0f, 0.0f});
-        ausgeklappt += zaehle(spiel, EreignisArt::ZweibeinAuf);
+    // State reflects it (renderer deploys the legs), and an event is emitted.
+    Game game(buildEmptyMap(), baseValues(), 1, build);
+    int deployed = 0;
+    for (int t = 0; t < preTicks; ++t) {
+        game.step({BTN_AIM | BTN_CROUCH, 0.0f, 0.0f});
+        deployed += countEvents(game, EventKind::BipodDeploy);
     }
-    CHECK(spiel.zustand().waffe.zweibeinAufgelegt);
-    CHECK(spiel.zustand().waffe.zweibeinAnteil == doctest::Approx(1.0f));
-    CHECK(ausgeklappt == 1);
-    laufe(spiel, 0, 30); // aufstehen und Visier verlassen
-    CHECK_FALSE(spiel.zustand().waffe.zweibeinAufgelegt);
-    CHECK(spiel.zustand().waffe.zweibeinAnteil == doctest::Approx(0.0f));
+    CHECK(game.state().weapon.bipodDeployed);
+    CHECK(game.state().weapon.bipodRatio == doctest::Approx(1.0f));
+    CHECK(deployed == 1);
+    runTicks(game, 0, 30); // stand up and leave ADS
+    CHECK_FALSE(game.state().weapon.bipodDeployed);
+    CHECK(game.state().weapon.bipodRatio == doctest::Approx(0.0f));
 
-    // Ohne Zweibein nie.
-    Spiel ohne(baueLeereKarte(), grundwerte(), 1);
-    laufe(ohne, TASTE_ZIELEN | TASTE_DUCKEN, vorlauf);
-    CHECK_FALSE(ohne.zustand().waffe.zweibeinAufgelegt);
+    // Without bipod, never.
+    Game without(buildEmptyMap(), baseValues(), 1);
+    runTicks(without, BTN_AIM | BTN_CROUCH, preTicks);
+    CHECK_FALSE(without.state().weapon.bipodDeployed);
 }
 
-TEST_CASE("Zweibein: im Stehen aufgelegt, wenn man beim Zielen vor einer Kante steht (Auflage im Schiessstand)") {
-    const Werte& werte = *grundwerte();
-    const Bau bau = bauMit(werte, {"bipod"});
-    Spiel spiel(baueSchiessstand(), grundwerte(), 1, bau);
+TEST_CASE("Bipod: deployed while standing when aiming in front of a ledge (shooting range rest)") {
+    const Values& values = *baseValues();
+    const Build build = buildWith(values, {"bipod"});
+    Game game(buildShootingRange(), baseValues(), 1, build);
 
-    const float gier = schiessstand::SCHUSSRICHTUNG_GIER; // Blick die Bahnen entlang (nach -Z)
+    const float yaw = range::FIRE_DIRECTION_YAW; // looking down the lanes (toward -Z)
 
-    // Am Start steht man frei: nicht aufgelegt.
-    laufe(spiel, TASTE_ZIELEN, 60, gier);
-    CHECK_FALSE(spiel.zustand().waffe.zweibeinAufgelegt);
+    // At spawn you stand in the open: not deployed.
+    runTicks(game, BTN_AIM, 60, yaw);
+    CHECK_FALSE(game.state().weapon.bipodDeployed);
 
-    // Vor die Auflage stellen und bis an sie heranlaufen, dann zielen.
-    spiel.versetzeSpieler({schiessstand::AUFLAGE.x, 0.0f, schiessstand::AUFLAGE.z + 2.0f}, gier);
-    laufe(spiel, TASTE_VOR, 90, gier);
-    CHECK(spiel.zustand().spieler.ort.z < schiessstand::AUFLAGE.z + 1.0f); // er ist herangelaufen ...
-    CHECK(spiel.zustand().spieler.ort.z > schiessstand::AUFLAGE.z);        // ... und steht davor
-    laufe(spiel, TASTE_ZIELEN, 60, gier);
-    CHECK(spiel.zustand().spieler.duckAnteil == doctest::Approx(0.0f)); // er steht
-    CHECK(spiel.zustand().waffe.zweibeinAufgelegt);
+    // Move in front of the rest and walk up to it, then aim.
+    game.teleportPlayer({range::BIPOD_LEDGE.x, 0.0f, range::BIPOD_LEDGE.z + 2.0f}, yaw);
+    runTicks(game, BTN_FORWARD, 90, yaw);
+    CHECK(game.state().player.pos.z < range::BIPOD_LEDGE.z + 1.0f); // walked up to it ...
+    CHECK(game.state().player.pos.z > range::BIPOD_LEDGE.z);        // ... and standing in front of it
+    runTicks(game, BTN_AIM, 60, yaw);
+    CHECK(game.state().player.crouchRatio == doctest::Approx(0.0f)); // standing
+    CHECK(game.state().weapon.bipodDeployed);
 
-    // Laeuft man los, ist die Waffe nicht mehr aufgelegt.
-    laufe(spiel, TASTE_ZIELEN | TASTE_ZURUECK, 40, gier);
-    CHECK_FALSE(spiel.zustand().waffe.zweibeinAufgelegt);
+    // Walking away undeploys the bipod.
+    runTicks(game, BTN_AIM | BTN_BACK, 40, yaw);
+    CHECK_FALSE(game.state().weapon.bipodDeployed);
 }
 
-TEST_CASE("Feuermodus-Umbau: Taste V schaltet Vollautomatik, 3er-Feuerstoss und Einzelfeuer") {
-    const Werte& werte = *grundwerte();
-    const AttachmentWerte& umbau = teil(werte, "fire_mode_conversion");
-    const Bau bau = bauMit(werte, {"fire_mode_conversion"});
+TEST_CASE("Fire mode conversion: key V cycles full-auto, 3-round burst, and semi-auto") {
+    const Values& values = *baseValues();
+    const AttachmentValues& conv = part(values, "fire_mode_conversion");
+    const Build build = buildWith(values, {"fire_mode_conversion"});
 
-    // Ohne den Umbau bewirkt V nichts.
+    // Without the conversion, V does nothing.
     {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1);
-        spiel.schritt({TASTE_FEUERMODUS, 0.0f, 0.0f});
-        CHECK(spiel.zustand().waffe.feuermodus == FEUERMODUS_AUTO);
-        CHECK(zaehle(spiel, EreignisArt::FeuermodusWechsel) == 0);
+        Game game(buildEmptyMap(), baseValues(), 1);
+        game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+        CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
+        CHECK(countEvents(game, EventKind::FireModeSwitch) == 0);
     }
 
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1, bau);
-    CHECK(spiel.zustand().waffe.feuermodus == FEUERMODUS_AUTO);
+    Game game(buildEmptyMap(), baseValues(), 1, build);
+    CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
 
-    // --- 3er-Feuerstoss: ein kurzer Klick ergibt genau drei Schuesse ---
-    spiel.schritt({TASTE_FEUERMODUS, 0.0f, 0.0f});
-    CHECK(zaehle(spiel, EreignisArt::FeuermodusWechsel) == 1);
-    CHECK(spiel.zustand().waffe.feuermodus == FEUERMODUS_FEUERSTOSS);
-    spiel.schritt({0, 0.0f, 0.0f});
-    std::vector<double> zeiten;
+    // --- 3-round burst: a short click fires exactly three shots ---
+    game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+    CHECK(countEvents(game, EventKind::FireModeSwitch) == 1);
+    CHECK(game.state().weapon.fireMode == FIRE_MODE_BURST);
+    game.step({0, 0.0f, 0.0f});
+    std::vector<double> times;
     for (int t = 0; t < 60; ++t) {
-        spiel.schritt({t == 0 ? static_cast<std::uint32_t>(TASTE_FEUERN) : 0u, 0.0f, 0.0f});
-        for (const Ereignis& e : spiel.ereignisse()) {
-            if (e.art == EreignisArt::Schuss) zeiten.push_back(t * TAKT_DAUER + e.verzoegerung);
+        game.step({t == 0 ? static_cast<std::uint32_t>(BTN_FIRE) : 0u, 0.0f, 0.0f});
+        for (const Event& e : game.events()) {
+            if (e.kind == EventKind::Shot) times.push_back(t * TICK_DURATION + e.delay);
         }
     }
-    REQUIRE(zeiten.size() == 3);
-    // Im Feuerstoss feuert die Waffe schneller als im Dauerfeuer.
-    const double abstand = 60.0 / (werte.sturmgewehr.feuerrate * (1.0f + umbau.feuerstossFeuerrate));
-    CHECK(zeiten[1] - zeiten[0] == doctest::Approx(abstand).epsilon(0.001));
-    CHECK(zeiten[2] - zeiten[1] == doctest::Approx(abstand).epsilon(0.001));
-    CHECK(umbau.feuerstossFeuerrate > 0.0f);
-    // Taste halten ergibt trotzdem nur einen Feuerstoss.
-    int vorher = spiel.zustand().waffe.schussNummer;
-    laufe(spiel, TASTE_FEUERN, 60);
-    CHECK(spiel.zustand().waffe.schussNummer == vorher + 3);
-    laufe(spiel, 0, 5);
+    REQUIRE(times.size() == 3);
+    // In burst mode the weapon fires faster than full-auto.
+    const double interval = 60.0 / (values.assaultRifle.fireRate * (1.0f + conv.burstFireRate));
+    CHECK(times[1] - times[0] == doctest::Approx(interval).epsilon(0.001));
+    CHECK(times[2] - times[1] == doctest::Approx(interval).epsilon(0.001));
+    CHECK(conv.burstFireRate > 0.0f);
+    // Holding the button still fires only one burst.
+    int before = game.state().weapon.shotNumber;
+    runTicks(game, BTN_FIRE, 60);
+    CHECK(game.state().weapon.shotNumber == before + 3);
+    runTicks(game, 0, 5);
 
-    // --- Einzelfeuer: ein Schuss pro Klick, auch wenn man die Taste haelt ---
-    spiel.schritt({TASTE_FEUERMODUS, 0.0f, 0.0f});
-    CHECK(spiel.zustand().waffe.feuermodus == FEUERMODUS_EINZEL);
-    spiel.schritt({0, 0.0f, 0.0f});
-    vorher = spiel.zustand().waffe.schussNummer;
-    laufe(spiel, TASTE_FEUERN, 60);
-    CHECK(spiel.zustand().waffe.schussNummer == vorher + 1);
-    laufe(spiel, 0, 5);
-    laufe(spiel, TASTE_FEUERN, 2);
-    laufe(spiel, 0, 20);
-    CHECK(spiel.zustand().waffe.schussNummer == vorher + 2);
+    // --- Semi-auto: one shot per click, even if held ---
+    game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+    CHECK(game.state().weapon.fireMode == FIRE_MODE_SEMI);
+    game.step({0, 0.0f, 0.0f});
+    before = game.state().weapon.shotNumber;
+    runTicks(game, BTN_FIRE, 60);
+    CHECK(game.state().weapon.shotNumber == before + 1);
+    runTicks(game, 0, 5);
+    runTicks(game, BTN_FIRE, 2);
+    runTicks(game, 0, 20);
+    CHECK(game.state().weapon.shotNumber == before + 2);
 
-    // --- zurueck zur Vollautomatik ---
-    spiel.schritt({TASTE_FEUERMODUS, 0.0f, 0.0f});
-    CHECK(spiel.zustand().waffe.feuermodus == FEUERMODUS_AUTO);
-    spiel.schritt({0, 0.0f, 0.0f});
-    vorher = spiel.zustand().waffe.schussNummer;
-    laufe(spiel, TASTE_FEUERN, 60);
-    CHECK(spiel.zustand().waffe.schussNummer > vorher + 8);
+    // --- back to full-auto ---
+    game.step({BTN_FIRE_MODE, 0.0f, 0.0f});
+    CHECK(game.state().weapon.fireMode == FIRE_MODE_AUTO);
+    game.step({0, 0.0f, 0.0f});
+    before = game.state().weapon.shotNumber;
+    runTicks(game, BTN_FIRE, 60);
+    CHECK(game.state().weapon.shotNumber > before + 8);
 }
 
-TEST_CASE("Magazine: erweitert 45, Trommel 75, Kaliber-Umbau 20 Schuss; Doppelmagazin laedt jedes zweite Mal schnell") {
-    const Werte& werte = *grundwerte();
-    REQUIRE(werte.sturmgewehr.magazin == 30);
-    auto magazin = [&](std::initializer_list<const char*> ids) {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, ids));
-        return spiel.zustand().waffe.munition;
+TEST_CASE("Magazines: extended 45, drum 75, caliber conversion 20 rounds; dual mag reloads fast every other time") {
+    const Values& values = *baseValues();
+    REQUIRE(values.assaultRifle.magazine == 30);
+    auto magSize = [&](std::initializer_list<const char*> ids) {
+        Game game(buildEmptyMap(), baseValues(), 1, buildWith(values, ids));
+        return game.state().weapon.ammo;
     };
-    CHECK(magazin({"mag_extended"}) == 45);
-    CHECK(magazin({"mag_drum"}) == 75);
-    CHECK(magazin({"caliber_conversion"}) == 20);
-    CHECK(magazin({"caliber_conversion", "mag_extended"}) == 30);
+    CHECK(magSize({"mag_extended"}) == 45);
+    CHECK(magSize({"mag_drum"}) == 75);
+    CHECK(magSize({"caliber_conversion"}) == 20);
+    CHECK(magSize({"caliber_conversion", "mag_extended"}) == 30);
 
-    // Doppelmagazin: 1. Nachladen schnell (das zweite Magazin steckt daneben), 2. normal, 3. wieder schnell.
-    const AttachmentWerte& doppel = teil(werte, "dual_mag");
-    REQUIRE(doppel.schnellesNachladen < -0.3f);
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"dual_mag"}));
-    const float normal = spiel.waffe().nachladezeit;
-    const int schnell = sekunden(normal * (1.0f + doppel.schnellesNachladen));
-    CHECK(std::abs(messeNachladen(spiel) - schnell) <= 1);
-    CHECK(std::abs(messeNachladen(spiel) - sekunden(normal)) <= 1);
-    CHECK(std::abs(messeNachladen(spiel) - schnell) <= 1);
-    CHECK(schnell < sekunden(normal) / 2 + 3);
+    // Dual mag: 1st reload fast (second mag is taped alongside), 2nd normal, 3rd fast again.
+    const AttachmentValues& dual = part(values, "dual_mag");
+    REQUIRE(dual.fastReload < -0.3f);
+    Game game(buildEmptyMap(), baseValues(), 1, buildWith(values, {"dual_mag"}));
+    const float normal = game.weapon().reloadTime;
+    const int fast = seconds(normal * (1.0f + dual.fastReload));
+    CHECK(std::abs(measureReload(game) - fast) <= 1);
+    CHECK(std::abs(measureReload(game) - seconds(normal)) <= 1);
+    CHECK(std::abs(measureReload(game) - fast) <= 1);
+    CHECK(fast < seconds(normal) / 2 + 3);
 
-    // Ohne Doppelmagazin dauert jedes Nachladen gleich lang.
-    Spiel ohne(baueLeereKarte(), grundwerte(), 1);
-    const int erstes = messeNachladen(ohne);
-    CHECK(messeNachladen(ohne) == erstes);
+    // Without dual mag, every reload takes the same time.
+    Game without(buildEmptyMap(), baseValues(), 1);
+    const int first = measureReload(without);
+    CHECK(measureReload(without) == first);
 }
 
-TEST_CASE("Munition: Hohlspitz gegen Ungepanzerte, panzerbrechend gegen Panzerung") {
-    const Werte& werte = *grundwerte();
-    const float normalFrei = messeSchaden(Bau{}, 10.0f, false);
-    const float normalPanzer = messeSchaden(Bau{}, 10.0f, true);
-    CHECK(normalPanzer < normalFrei); // Panzerung schuetzt
+TEST_CASE("Ammo: hollow point against unarmored, armor-piercing against armor") {
+    const Values& values = *baseValues();
+    const float normalUnarmored = measureDamage(Build{}, 10.0f, false);
+    const float normalArmored = measureDamage(Build{}, 10.0f, true);
+    CHECK(normalArmored < normalUnarmored); // armor protects
 
-    const Bau hohl = bauMit(werte, {"hollow_point"});
-    CHECK(messeSchaden(hohl, 10.0f, false) > normalFrei);
-    CHECK(messeSchaden(hohl, 10.0f, true) < normalPanzer);
+    const Build hp = buildWith(values, {"hollow_point"});
+    CHECK(measureDamage(hp, 10.0f, false) > normalUnarmored);
+    CHECK(measureDamage(hp, 10.0f, true) < normalArmored);
 
-    const Bau ap = bauMit(werte, {"armor_piercing"});
-    CHECK(messeSchaden(ap, 10.0f, true) == doctest::Approx(normalFrei)); // voller Schaden trotz Panzerung
-    CHECK(messeSchaden(ap, 10.0f, true) > 1.5f * normalPanzer);
-    CHECK(messeSchaden(ap, 10.0f, false) < normalFrei);
+    const Build ap = buildWith(values, {"armor_piercing"});
+    CHECK(measureDamage(ap, 10.0f, true) == doctest::Approx(normalUnarmored)); // full damage despite armor
+    CHECK(measureDamage(ap, 10.0f, true) > 1.5f * normalArmored);
+    CHECK(measureDamage(ap, 10.0f, false) < normalUnarmored);
 
-    // Panzerung schuetzt Kopf und Koerper, nicht Arme und Beine.
-    const auto zaeh = werteMit([](Werte& w) { w.puppe.gesundheit = 10000.0f; });
-    const Vec3 ort{0.0f, 0.0f, 10.0f};
-    auto treffer = [&](Vec3 stelle, bool gepanzert) {
-        Spiel spiel(karteMitPuppen({{ort, PI, gepanzert}}), zaeh, 1);
-        schiesseAuf(spiel, ort + stelle);
-        return 10000.0f - spiel.zustand().soldaten[0].gesundheit;
+    // Armor protects head and torso, not arms and legs.
+    const auto tough = valuesWith([](Values& w) { w.dummy.health = 10000.0f; });
+    const Vec3 pos{0.0f, 0.0f, 10.0f};
+    auto hitAt = [&](Vec3 offset, bool armored) {
+        Game game(mapWithDummies({{pos, PI, armored}}), tough, 1);
+        shootAt(game, pos + offset);
+        return 10000.0f - game.state().soldiers[0].health;
     };
-    CHECK(treffer(KOPF, true) == doctest::Approx(treffer(KOPF, false) * werte.puppe.panzerFaktor));
-    CHECK(treffer({0.095f, 0.65f, 0.0f}, true) == doctest::Approx(treffer({0.095f, 0.65f, 0.0f}, false)));
+    CHECK(hitAt(HEAD, true) == doctest::Approx(hitAt(HEAD, false) * values.dummy.armorFactor));
+    CHECK(hitAt({0.095f, 0.65f, 0.0f}, true) == doctest::Approx(hitAt({0.095f, 0.65f, 0.0f}, false)));
 }
 
-TEST_CASE("Brandmunition: das Ziel brennt nach und verliert genau Schaden pro Sekunde mal Dauer") {
-    const Werte& werte = *grundwerte();
-    const AttachmentWerte& brand = teil(werte, "incendiary");
-    REQUIRE(brand.brandDauer > 0.0f);
-    const auto zaeh = werteMit([](Werte& w) { w.puppe.gesundheit = 10000.0f; });
-    const Vec3 ort{0.0f, 0.0f, 10.0f};
-    Spiel spiel(karteMitPuppen({{ort, PI, false}}), zaeh, 1, bauMit(werte, {"incendiary"}));
-    schiesseAuf(spiel, ort + BRUST);
-    CHECK(spiel.zustand().soldaten[0].brennt > 0.0f);
-    const float direkt = werte.sturmgewehr.schaden * (1.0f + brand.schaden) * werte.sturmgewehr.koerperFaktor;
+TEST_CASE("Incendiary ammo: target burns afterward and loses exactly damagePerSec * duration") {
+    const Values& values = *baseValues();
+    const AttachmentValues& inc = part(values, "incendiary");
+    REQUIRE(inc.burnDuration > 0.0f);
+    const auto tough = valuesWith([](Values& w) { w.dummy.health = 10000.0f; });
+    const Vec3 pos{0.0f, 0.0f, 10.0f};
+    Game game(mapWithDummies({{pos, PI, false}}), tough, 1, buildWith(values, {"incendiary"}));
+    shootAt(game, pos + CHEST);
+    CHECK(game.state().soldiers[0].burning > 0.0f);
+    const float direct = values.assaultRifle.damage * (1.0f + inc.damage) * values.assaultRifle.bodyFactor;
 
-    laufe(spiel, 0, sekunden(0.5f * brand.brandDauer));
-    const float halb = 10000.0f - spiel.zustand().soldaten[0].gesundheit;
-    CHECK(halb > direkt + 0.4f * brand.brandSchadenProSekunde * brand.brandDauer);
-    CHECK(spiel.zustand().soldaten[0].brennt > 0.0f);
+    runTicks(game, 0, seconds(0.5f * inc.burnDuration));
+    const float half = 10000.0f - game.state().soldiers[0].health;
+    CHECK(half > direct + 0.4f * inc.burnDamagePerSec * inc.burnDuration);
+    CHECK(game.state().soldiers[0].burning > 0.0f);
 
-    laufe(spiel, 0, sekunden(brand.brandDauer));
-    const float gesamt = 10000.0f - spiel.zustand().soldaten[0].gesundheit;
-    CHECK(gesamt == doctest::Approx(direkt + brand.brandSchadenProSekunde * brand.brandDauer).epsilon(0.005));
-    CHECK(spiel.zustand().soldaten[0].brennt == doctest::Approx(0.0f));
+    runTicks(game, 0, seconds(inc.burnDuration));
+    const float total = 10000.0f - game.state().soldiers[0].health;
+    CHECK(total == doctest::Approx(direct + inc.burnDamagePerSec * inc.burnDuration).epsilon(0.005));
+    CHECK(game.state().soldiers[0].burning == doctest::Approx(0.0f));
 
-    // Verbrennt eine Puppe, zaehlt das als Kill.
-    Spiel knapp(karteMitPuppen({{ort, PI, false}}), werteMit([&](Werte& w) { w.puppe.gesundheit = direkt + 5.0f; }), 1,
-                bauMit(werte, {"incendiary"}));
-    schiesseAuf(knapp, ort + BRUST);
-    CHECK(knapp.zustand().soldaten[0].lebt);
+    // Burning a dummy to death counts as a kill.
+    Game close(mapWithDummies({{pos, PI, false}}), valuesWith([&](Values& w) { w.dummy.health = direct + 5.0f; }), 1,
+               buildWith(values, {"incendiary"}));
+    shootAt(close, pos + CHEST);
+    CHECK(close.state().soldiers[0].alive);
     int kills = 0;
-    for (int t = 0; t < sekunden(brand.brandDauer) && knapp.zustand().soldaten[0].lebt; ++t) {
-        knapp.schritt({0, 0.0f, 0.0f});
-        kills += zaehle(knapp, EreignisArt::Kill);
+    for (int t = 0; t < seconds(inc.burnDuration) && close.state().soldiers[0].alive; ++t) {
+        close.step({0, 0.0f, 0.0f});
+        kills += countEvents(close, EventKind::Kill);
     }
-    CHECK_FALSE(knapp.zustand().soldaten[0].lebt);
+    CHECK_FALSE(close.state().soldiers[0].alive);
     CHECK(kills == 1);
-    CHECK(knapp.zustand().anzeige.kills == 1);
+    CHECK(close.state().hud.kills == 1);
 }
 
-TEST_CASE("Durchschlag: panzerbrechend und Kaliber-Umbau durchschlagen die duenne Wand, die dicke haelt") {
-    const Werte& werte = *grundwerte();
-    const auto zaeh = werteMit([](Werte& w) { w.puppe.gesundheit = 10000.0f; });
-    const Vec3 puppe{0.0f, 0.0f, 12.0f};
+TEST_CASE("Penetration: armor-piercing and caliber conversion penetrate thin wall, thick wall stops") {
+    const Values& values = *baseValues();
+    const auto tough = valuesWith([](Values& w) { w.dummy.health = 10000.0f; });
+    const Vec3 dummy{0.0f, 0.0f, 12.0f};
 
-    // Schaden an einer Puppe, die 2 m hinter einer Wand der gegebenen Dicke steht.
-    auto schadenHinterWand = [&](const Bau& bau, float dicke) {
-        Karte karte = karteMitPuppen({{puppe, PI, false}});
-        if (dicke > 0.0f) karte.bloecke.push_back(wand({0.0f, 1.5f, 10.0f}, {4.0f, 3.0f, dicke}));
-        Spiel spiel(karte, zaeh, 1, bau);
-        schiesseAuf(spiel, puppe + BRUST);
-        return 10000.0f - spiel.zustand().soldaten[0].gesundheit;
+    // Damage to a dummy standing 2 m behind a wall of the given thickness.
+    auto damageBehindWall = [&](const Build& build, float thickness) {
+        Map map = mapWithDummies({{dummy, PI, false}});
+        if (thickness > 0.0f) map.blocks.push_back(wall({0.0f, 1.5f, 10.0f}, {4.0f, 3.0f, thickness}));
+        Game game(map, tough, 1, build);
+        shootAt(game, dummy + CHEST);
+        return 10000.0f - game.state().soldiers[0].health;
     };
 
-    const float duenn = schiessstand::DUENNE_WAND, dick = schiessstand::DICKE_WAND;
-    const Bau ap = bauMit(werte, {"armor_piercing"}), kaliber = bauMit(werte, {"caliber_conversion"});
-    REQUIRE(berechneWaffe(werte, ap).durchschlag >= duenn);
-    REQUIRE(berechneWaffe(werte, kaliber).durchschlag >= duenn);
-    REQUIRE(berechneWaffe(werte, ap).durchschlag < dick);
+    const float thin = range::THIN_WALL, thick = range::THICK_WALL;
+    const Build ap = buildWith(values, {"armor_piercing"}), cal = buildWith(values, {"caliber_conversion"});
+    REQUIRE(computeWeapon(values, ap).penetration >= thin);
+    REQUIRE(computeWeapon(values, cal).penetration >= thin);
+    REQUIRE(computeWeapon(values, ap).penetration < thick);
 
-    // Normale Munition: Die Wand schuetzt.
-    CHECK(schadenHinterWand(Bau{}, duenn) == 0.0f);
-    // Panzerbrechend: geht durch, mit dem Schadens-Faktor aus der Werte-Datei.
-    const float frei = schadenHinterWand(ap, 0.0f);
-    REQUIRE(frei > 0.0f);
-    CHECK(schadenHinterWand(ap, duenn) == doctest::Approx(frei * werte.sturmgewehr.durchschlagSchadenFaktor));
-    CHECK(schadenHinterWand(kaliber, duenn) > 0.0f);
-    // Die dicke Wand haelt alles auf.
-    CHECK(schadenHinterWand(ap, dick) == 0.0f);
-    CHECK(schadenHinterWand(kaliber, dick) == 0.0f);
-    // Hohlspitz hebt den Durchschlag auf, auch den des Kaliber-Umbaus.
-    CHECK(berechneWaffe(werte, bauMit(werte, {"caliber_conversion", "hollow_point"})).durchschlag == 0.0f);
-    CHECK(schadenHinterWand(bauMit(werte, {"caliber_conversion", "hollow_point"}), duenn) == 0.0f);
+    // Normal ammo: wall protects.
+    CHECK(damageBehindWall(Build{}, thin) == 0.0f);
+    // Armor-piercing: penetrates with the damage factor from config.
+    const float freeDmg = damageBehindWall(ap, 0.0f);
+    REQUIRE(freeDmg > 0.0f);
+    CHECK(damageBehindWall(ap, thin) == doctest::Approx(freeDmg * values.assaultRifle.penetrationDamageFactor));
+    CHECK(damageBehindWall(cal, thin) > 0.0f);
+    // Thick wall stops everything.
+    CHECK(damageBehindWall(ap, thick) == 0.0f);
+    CHECK(damageBehindWall(cal, thick) == 0.0f);
+    // Hollow point removes penetration, even from caliber conversion.
+    CHECK(computeWeapon(values, buildWith(values, {"caliber_conversion", "hollow_point"})).penetration == 0.0f);
+    CHECK(damageBehindWall(buildWith(values, {"caliber_conversion", "hollow_point"}), thin) == 0.0f);
 }
 
-TEST_CASE("Laser: weniger Hueftstreuung, und der Punkt liegt dort, wohin die Waffe zeigt") {
-    const Werte& werte = *grundwerte();
-    Karte karte = baueLeereKarte();
-    karte.bloecke.push_back(wand({0.0f, 2.0f, 20.0f}, {10.0f, 4.0f, 1.0f}));
-    Spiel spiel(karte, grundwerte(), 1, bauMit(werte, {"laser"}));
-    laufe(spiel, 0, 5);
-    CHECK(spiel.zustand().waffe.laserAn);
-    CHECK(spiel.zustand().waffe.laserEnde.z == doctest::Approx(19.5f).epsilon(0.001));
-    CHECK(spiel.zustand().waffe.laserEnde.x == doctest::Approx(0.0f));
-    CHECK(spiel.zustand().waffe.streuungGrad < werte.sturmgewehr.streuungHuefte);
+TEST_CASE("Laser: tighter hip spread, and dot lands where the weapon points") {
+    const Values& values = *baseValues();
+    Map map = buildEmptyMap();
+    map.blocks.push_back(wall({0.0f, 2.0f, 20.0f}, {10.0f, 4.0f, 1.0f}));
+    Game game(map, baseValues(), 1, buildWith(values, {"laser"}));
+    runTicks(game, 0, 5);
+    CHECK(game.state().weapon.laserOn);
+    CHECK(game.state().weapon.laserEnd.z == doctest::Approx(19.5f).epsilon(0.001));
+    CHECK(game.state().weapon.laserEnd.x == doctest::Approx(0.0f));
+    CHECK(game.state().weapon.spreadDeg < values.assaultRifle.hipSpread);
 
-    Spiel ohne(karte, grundwerte(), 1);
-    laufe(ohne, 0, 5);
-    CHECK_FALSE(ohne.zustand().waffe.laserAn);
-    // Die Taschenlampe ist anbaubar; ihre Wirkung (Blenden) kommt mit der Gegner-KI in M3.
-    CHECK(berechneWaffe(werte, bauMit(werte, {"flashlight"})).lampe);
-    CHECK(berechneWaffe(werte, bauMit(werte, {"thermal"})).optik == OptikArt::Waermebild);
+    Game without(map, baseValues(), 1);
+    runTicks(without, 0, 5);
+    CHECK_FALSE(without.state().weapon.laserOn);
+    // Flashlight is attachable; its effect (blinding) comes with enemy AI in M3.
+    CHECK(computeWeapon(values, buildWith(values, {"flashlight"})).flashlight);
+    CHECK(computeWeapon(values, buildWith(values, {"thermal"})).optic == OpticKind::Thermal);
 }
 
 // ---------------------------------------------------------------------------
-// Unterlauf-Waffen
+// Underbarrel weapons
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Granatwerfer: Taste X schaltet um, die Granate fliegt im Bogen und trifft die ganze Gruppe") {
-    const Werte& werte = *grundwerte();
-    const GranatwerferWerte& g = werte.granatwerfer;
-    const auto zaeh = werteMit([](Werte& w) { w.puppe.gesundheit = 10000.0f; });
-    // Drei Puppen: am Einschlag, 3 m daneben und ausserhalb des Radius.
-    const Vec3 mitte{0.0f, 0.0f, 30.0f};
-    Karte karte = karteMitPuppen({{mitte, PI, false},
-                                  {mitte + Vec3{3.0f, 0.0f, 0.0f}, PI, false},
-                                  {mitte + Vec3{g.radius + 2.0f, 0.0f, 0.0f}, PI, false}});
-    Spiel spiel(karte, zaeh, 1, bauMit(werte, {"grenade_launcher"}));
-    CHECK(spiel.zustand().waffe.unterlaufArt == 1);
-    CHECK(spiel.zustand().waffe.unterlaufMunition == g.magazin);
-    CHECK_FALSE(spiel.zustand().waffe.unterlaufAktiv);
+TEST_CASE("Grenade launcher: key X toggles, grenade arcs and hits the whole group") {
+    const Values& values = *baseValues();
+    const GrenadeLauncherValues& g = values.grenadeLauncher;
+    const auto tough = valuesWith([](Values& w) { w.dummy.health = 10000.0f; });
+    // Three dummies: at impact, 3 m aside, and outside radius.
+    const Vec3 center{0.0f, 0.0f, 30.0f};
+    Map map = mapWithDummies({{center, PI, false},
+                              {center + Vec3{3.0f, 0.0f, 0.0f}, PI, false},
+                              {center + Vec3{g.radius + 2.0f, 0.0f, 0.0f}, PI, false}});
+    Game game(map, tough, 1, buildWith(values, {"grenade_launcher"}));
+    CHECK(game.state().weapon.underbarrelKind == 1);
+    CHECK(game.state().weapon.underbarrelAmmo == g.magazine);
+    CHECK_FALSE(game.state().weapon.underbarrelActive);
 
-    spiel.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-    CHECK(spiel.zustand().waffe.unterlaufAktiv);
-    CHECK(zaehle(spiel, EreignisArt::UnterlaufWechsel) == 1);
-    laufe(spiel, 0, 30);
+    game.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+    CHECK(game.state().weapon.underbarrelActive);
+    CHECK(countEvents(game, EventKind::UnderbarrelSwitch) == 1);
+    runTicks(game, 0, 30);
 
-    // Leicht nach oben zielen: Die Granate faellt unterwegs.
-    const Blick blick = zieleAuf(spiel, mitte + Vec3{0.0f, 3.0f, 0.0f});
-    const int schuesseVorher = spiel.zustand().waffe.munition;
-    spiel.schritt({TASTE_FEUERN, blick.gier, blick.neigung});
-    CHECK(zaehle(spiel, EreignisArt::GranatAbschuss) == 1);
-    CHECK(spiel.zustand().waffe.munition == schuesseVorher); // die Hauptwaffe bleibt voll
-    CHECK(spiel.zustand().waffe.unterlaufMunition == g.magazin - 1);
-    REQUIRE(spiel.zustand().granaten.size() == 1);
+    // Aim slightly upward: grenade drops in flight.
+    const AimAngles aim = aimAt(game, center + Vec3{0.0f, 3.0f, 0.0f});
+    const int ammoBefore = game.state().weapon.ammo;
+    game.step({BTN_FIRE, aim.yaw, aim.pitch});
+    CHECK(countEvents(game, EventKind::GrenadeLaunch) == 1);
+    CHECK(game.state().weapon.ammo == ammoBefore); // primary weapon stays full
+    CHECK(game.state().weapon.underbarrelAmmo == g.magazine - 1);
+    REQUIRE(game.state().grenades.size() == 1);
 
-    float hoechste = 0.0f;
-    Vec3 einschlag;
-    int explosionen = 0, flugTakte = 0;
-    for (int t = 0; t < 300 && explosionen == 0; ++t) {
-        spiel.schritt({0, blick.gier, blick.neigung});
-        for (const Granate& granate : spiel.zustand().granaten) hoechste = std::max(hoechste, granate.ort.y);
-        for (const Ereignis& e : spiel.ereignisse()) {
-            if (e.art == EreignisArt::Explosion) {
-                ++explosionen;
-                einschlag = e.ort;
+    float highest = 0.0f;
+    Vec3 impact;
+    int explosions = 0, flightTicks = 0;
+    for (int t = 0; t < 300 && explosions == 0; ++t) {
+        game.step({0, aim.yaw, aim.pitch});
+        for (const Grenade& grenade : game.state().grenades) highest = std::max(highest, grenade.pos.y);
+        for (const Event& e : game.events()) {
+            if (e.kind == EventKind::Explosion) {
+                ++explosions;
+                impact = e.pos;
             }
         }
-        ++flugTakte;
+        ++flightTicks;
     }
-    REQUIRE(explosionen == 1);
-    CHECK(spiel.zustand().granaten.empty());
-    CHECK(hoechste > 1.7f);          // sie steigt erst ...
-    CHECK(flugTakte > 15);           // ... und braucht Zeit (kein Sofort-Treffer)
-    CHECK(laenge(einschlag - mitte) < 6.0f);
+    REQUIRE(explosions == 1);
+    CHECK(game.state().grenades.empty());
+    CHECK(highest > 1.7f);          // rises first ...
+    CHECK(flightTicks > 15);        // ... and takes time (not hitscan)
+    CHECK(length(impact - center) < 6.0f);
 
-    // Schaden: am Einschlag am meisten, weiter weg weniger, ausserhalb des Radius keiner.
-    const auto& puppen = spiel.zustand().soldaten;
-    auto erwartet = [&](const Vec3& ort) {
-        const float d = laenge(ort + Vec3{0.0f, 0.9f, 0.0f} - einschlag);
-        return d < g.radius ? g.schaden * (1.0f - d / g.radius) : 0.0f;
+    // Damage: most at impact, less farther away, none outside radius.
+    const auto& dummies = game.state().soldiers;
+    auto expected = [&](const Vec3& pos) {
+        const float d = length(pos + Vec3{0.0f, 0.9f, 0.0f} - impact);
+        return d < g.radius ? g.damage * (1.0f - d / g.radius) : 0.0f;
     };
     for (std::size_t i = 0; i < 3; ++i) {
         CAPTURE(i);
-        CHECK(10000.0f - puppen[i].gesundheit == doctest::Approx(erwartet(puppen[i].figur.pos)).epsilon(0.001));
+        CHECK(10000.0f - dummies[i].health == doctest::Approx(expected(dummies[i].figure.pos)).epsilon(0.001));
     }
-    CHECK(10000.0f - puppen[0].gesundheit > 0.0f);
-    CHECK(10000.0f - puppen[1].gesundheit > 0.0f);
-    CHECK(10000.0f - puppen[2].gesundheit == 0.0f);
-    CHECK(spiel.zustand().spieler.gesundheit == doctest::Approx(werte.spieler.gesundheitMax)); // weit genug weg
+    CHECK(10000.0f - dummies[0].health > 0.0f);
+    CHECK(10000.0f - dummies[1].health > 0.0f);
+    CHECK(10000.0f - dummies[2].health == 0.0f);
+    CHECK(game.state().player.health == doctest::Approx(values.player.maxHealth)); // far enough away
 
-    // Leer: Die Unterlauf-Waffe laedt von selbst nach, mit ihrer eigenen Nachladezeit.
-    CHECK(spiel.zustand().waffe.laedtNach);
-    laufe(spiel, 0, sekunden(g.nachladezeit) + 2);
-    CHECK(spiel.zustand().waffe.unterlaufMunition == g.magazin);
+    // Empty: underbarrel weapon reloads automatically with its own reload time.
+    CHECK(game.state().weapon.reloading);
+    runTicks(game, 0, seconds(g.reloadTime) + 2);
+    CHECK(game.state().weapon.underbarrelAmmo == g.magazine);
 
-    // X schaltet zurueck auf das Gewehr.
-    spiel.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-    CHECK_FALSE(spiel.zustand().waffe.unterlaufAktiv);
+    // X switches back to the rifle.
+    game.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+    CHECK_FALSE(game.state().weapon.underbarrelActive);
 
-    // Ohne das Teil bewirkt X nichts.
-    Spiel ohne(baueLeereKarte(), grundwerte(), 1);
-    ohne.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-    CHECK_FALSE(ohne.zustand().waffe.unterlaufAktiv);
+    // Without the part, X does nothing.
+    Game without(buildEmptyMap(), baseValues(), 1);
+    without.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+    CHECK_FALSE(without.state().weapon.underbarrelActive);
 }
 
-TEST_CASE("Granatwerfer: die eigene Granate verletzt auch den Spieler, eine Wand schuetzt") {
-    const Werte& werte = *grundwerte();
-    const GranatwerferWerte& g = werte.granatwerfer;
-    const Bau bau = bauMit(werte, {"grenade_launcher"});
+TEST_CASE("Grenade launcher: own grenade also damages player, a wall protects") {
+    const Values& values = *baseValues();
+    const GrenadeLauncherValues& g = values.grenadeLauncher;
+    const Build build = buildWith(values, {"grenade_launcher"});
 
-    // Auf den Boden 3 m vor die eigenen Fuesse.
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1, bau);
-    spiel.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-    laufe(spiel, 0, 30);
-    const Blick blick = zieleAuf(spiel, {0.0f, 0.0f, 3.0f});
-    spiel.schritt({TASTE_FEUERN, blick.gier, blick.neigung});
-    laufe(spiel, 0, 30, blick.gier, blick.neigung);
-    const float verlust = werte.spieler.gesundheitMax - spiel.zustand().spieler.gesundheit;
-    CHECK(verlust > 0.0f);
-    CHECK(verlust <= g.schaden * g.eigenschadenFaktor);
-    CHECK_FALSE(spiel.zustand().anzeige.schaden.empty()); // die Schadensrichtung wird angezeigt
+    // At the ground 3 m in front of own feet.
+    Game game(buildEmptyMap(), baseValues(), 1, build);
+    game.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+    runTicks(game, 0, 30);
+    const AimAngles aim = aimAt(game, {0.0f, 0.0f, 3.0f});
+    game.step({BTN_FIRE, aim.yaw, aim.pitch});
+    runTicks(game, 0, 30, aim.yaw, aim.pitch);
+    const float loss = values.player.maxHealth - game.state().player.health;
+    CHECK(loss > 0.0f);
+    CHECK(loss <= g.damage * g.selfDamageFactor);
+    CHECK_FALSE(game.state().hud.damage.empty()); // damage direction is shown
 
-    // Eine Puppe hinter einer dicken Mauer bekommt nichts ab, obwohl sie im Radius steht.
-    const auto zaeh = werteMit([](Werte& w) { w.puppe.gesundheit = 10000.0f; });
-    Karte karte = karteMitPuppen({{{0.0f, 0.0f, 22.5f}, PI, false}});
-    karte.bloecke.push_back(wand({0.0f, 1.5f, 21.0f}, {8.0f, 3.0f, 1.0f}));
-    Spiel hinter(karte, zaeh, 1, bau);
-    hinter.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-    laufe(hinter, 0, 30);
-    const Blick aufWand = zieleAuf(hinter, {0.0f, 1.5f, 20.5f});
-    hinter.schritt({TASTE_FEUERN, aufWand.gier, aufWand.neigung});
-    int explosionen = 0;
+    // A dummy behind a thick wall takes no damage even though inside radius.
+    const auto tough = valuesWith([](Values& w) { w.dummy.health = 10000.0f; });
+    Map map = mapWithDummies({{{0.0f, 0.0f, 22.5f}, PI, false}});
+    map.blocks.push_back(wall({0.0f, 1.5f, 21.0f}, {8.0f, 3.0f, 1.0f}));
+    Game behind(map, tough, 1, build);
+    behind.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+    runTicks(behind, 0, 30);
+    const AimAngles atWall = aimAt(behind, {0.0f, 1.5f, 20.5f});
+    behind.step({BTN_FIRE, atWall.yaw, atWall.pitch});
+    int explosions = 0;
     for (int t = 0; t < 120; ++t) {
-        hinter.schritt({0, aufWand.gier, aufWand.neigung});
-        explosionen += zaehle(hinter, EreignisArt::Explosion);
+        behind.step({0, atWall.yaw, atWall.pitch});
+        explosions += countEvents(behind, EventKind::Explosion);
     }
-    CHECK(explosionen == 1);
-    CHECK(hinter.zustand().soldaten[0].gesundheit == 10000.0f);
+    CHECK(explosions == 1);
+    CHECK(behind.state().soldiers[0].health == 10000.0f);
 }
 
-TEST_CASE("Unterlauf-Schrotflinte: viele Kugeln pro Schuss, stark in der Naehe, schwach auf Entfernung") {
-    const Werte& werte = *grundwerte();
-    const SchrotWerte& sch = werte.schrot;
-    const auto zaeh = werteMit([](Werte& w) { w.puppe.gesundheit = 10000.0f; });
-    const Bau bau = bauMit(werte, {"underbarrel_shotgun"});
+TEST_CASE("Underbarrel shotgun: many pellets per shot, strong up close, weak at range") {
+    const Values& values = *baseValues();
+    const UnderbarrelShotgunValues& sh = values.underbarrelShotgun;
+    const auto tough = valuesWith([](Values& w) { w.dummy.health = 10000.0f; });
+    const Build build = buildWith(values, {"underbarrel_shotgun"});
 
-    auto schuss = [&](float entfernung, int* spuren) {
-        const Vec3 ort{0.0f, 0.0f, entfernung};
-        Spiel spiel(karteMitPuppen({{ort, PI, false}}), zaeh, 1, bau);
-        spiel.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-        laufe(spiel, 0, 30);
-        const Blick blick = zieleAuf(spiel, ort + BRUST);
-        spiel.schritt({TASTE_FEUERN, blick.gier, blick.neigung});
-        if (spuren) *spuren = static_cast<int>(spiel.zustand().spuren.size());
+    auto shot = [&](float distance, int* tracers) {
+        const Vec3 pos{0.0f, 0.0f, distance};
+        Game game(mapWithDummies({{pos, PI, false}}), tough, 1, build);
+        game.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+        runTicks(game, 0, 30);
+        const AimAngles aim = aimAt(game, pos + CHEST);
+        game.step({BTN_FIRE, aim.yaw, aim.pitch});
+        if (tracers) *tracers = static_cast<int>(game.state().tracers.size());
 
-        CHECK(zaehle(spiel, EreignisArt::SchrotSchuss) == 1);
-        CHECK(zaehle(spiel, EreignisArt::TrefferKoerper) + zaehle(spiel, EreignisArt::TrefferKopf) <= 3); // nicht 8 Toene auf einmal
-        CHECK(spiel.zustand().waffe.unterlaufMunition == sch.magazin - 1);
-        return 10000.0f - spiel.zustand().soldaten[0].gesundheit;
+        CHECK(countEvents(game, EventKind::ShotgunShot) == 1);
+        CHECK(countEvents(game, EventKind::HitBody) + countEvents(game, EventKind::HitHead) <= 3); // not 8 sounds at once
+        CHECK(game.state().weapon.underbarrelAmmo == sh.magazine - 1);
+        return 10000.0f - game.state().soldiers[0].health;
     };
 
-    int spuren = 0;
-    const float nah = schuss(3.0f, &spuren);
-    CHECK(spuren == sch.kugeln);
-    // Auf 3 m treffen alle Kugeln mit vollem Schaden.
-    CHECK(nah == doctest::Approx(static_cast<float>(sch.kugeln) * sch.schaden));
-    const float fern = schuss(30.0f, nullptr);
-    CHECK(fern < 0.3f * nah);
+    int tracers = 0;
+    const float closeDmg = shot(3.0f, &tracers);
+    CHECK(tracers == sh.pellets);
+    // At 3 m all pellets hit for full damage.
+    CHECK(closeDmg == doctest::Approx(static_cast<float>(sh.pellets) * sh.damage));
+    const float farDmg = shot(30.0f, nullptr);
+    CHECK(farDmg < 0.3f * closeDmg);
 
-    // Ein Schuss pro Klick, mit Pause dazwischen; nach vier Schuessen ist sie leer und laedt nach.
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1, bau);
-    spiel.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-    laufe(spiel, 0, 30);
-    laufe(spiel, TASTE_FEUERN, 60); // halten: nur ein Schuss
-    CHECK(spiel.zustand().waffe.unterlaufMunition == sch.magazin - 1);
-    laufe(spiel, 0, 5);
-    int klicks = 0;
-    while (spiel.zustand().waffe.unterlaufMunition > 0 && klicks < 20) {
-        spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
-        laufe(spiel, 0, sekunden(sch.feuerabstand));
-        ++klicks;
+    // One shot per click, with interval between; after four shots it is empty and reloads.
+    Game game(buildEmptyMap(), baseValues(), 1, build);
+    game.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+    runTicks(game, 0, 30);
+    runTicks(game, BTN_FIRE, 60); // holding: only one shot
+    CHECK(game.state().weapon.underbarrelAmmo == sh.magazine - 1);
+    runTicks(game, 0, 5);
+    int clicks = 0;
+    while (game.state().weapon.underbarrelAmmo > 0 && clicks < 20) {
+        game.step({BTN_FIRE, 0.0f, 0.0f});
+        runTicks(game, 0, seconds(sh.fireInterval));
+        ++clicks;
     }
-    CHECK(klicks == sch.magazin - 1);
-    laufe(spiel, 0, 40);
-    CHECK(spiel.zustand().waffe.laedtNach);
-    laufe(spiel, 0, sekunden(sch.nachladezeit));
-    CHECK(spiel.zustand().waffe.unterlaufMunition == sch.magazin);
+    CHECK(clicks == sh.magazine - 1);
+    runTicks(game, 0, 40);
+    CHECK(game.state().weapon.reloading);
+    runTicks(game, 0, seconds(sh.reloadTime));
+    CHECK(game.state().weapon.underbarrelAmmo == sh.magazine);
 }
 
 // ---------------------------------------------------------------------------
-// Schiessstand
+// Shooting range
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Schiessstand: jede Zielscheibe laesst sich vom Standplatz treffen, die Entfernungen stimmen") {
-    using namespace schiessstand;
-    for (int i = 0; i < SCHEIBEN_ANZAHL; ++i) {
+TEST_CASE("Shooting range: every target can be hit from the stand, distances match") {
+    using namespace range;
+    for (int i = 0; i < TARGET_COUNT; ++i) {
         CAPTURE(i);
-        Spiel spiel(baueSchiessstand(), grundwerte(), 1);
-        spiel.versetzeSpieler(STAND_SCHEIBEN, 0.0f);
-        laufe(spiel, 0, 10);
-        const Vec3 mitte{SCHEIBEN_X[i], SCHEIBEN_HOEHE, -SCHEIBEN_ENTFERNUNG[i]};
-        CHECK(laenge(Vec3{mitte.x, 0.0f, mitte.z} - STAND_SCHEIBEN) == doctest::Approx(SCHEIBEN_ENTFERNUNG[i]).epsilon(0.015));
-        schiesseAuf(spiel, mitte);
-        REQUIRE(spiel.zustand().marken.size() == 1); // der Einschuss bleibt als Marke sichtbar
-        const Vec3 marke = spiel.zustand().marken[0].ort;
-        CHECK(std::fabs(marke.x - mitte.x) < 0.25f);
-        CHECK(std::fabs(marke.y - mitte.y) < 0.25f);
-        CHECK(std::fabs(marke.z - mitte.z) < 0.1f);
-        CHECK(spiel.zustand().marken[0].normale.z > 0.9f); // die Marke liegt auf der Seite zum Schuetzen
+        Game game(buildShootingRange(), baseValues(), 1);
+        game.teleportPlayer(range::BAY_TARGETS, 0.0f);
+        runTicks(game, 0, 10);
+        const Vec3 center{TARGET_X[i], TARGET_HEIGHT, -TARGET_DISTANCES[i]};
+        CHECK(length(Vec3{center.x, 0.0f, center.z} - range::BAY_TARGETS) == doctest::Approx(TARGET_DISTANCES[i]).epsilon(0.015));
+        shootAt(game, center);
+        REQUIRE(game.state().marks.size() == 1); // impact remains visible as a mark
+        const Vec3 mark = game.state().marks[0].pos;
+        CHECK(std::fabs(mark.x - center.x) < 0.25f);
+        CHECK(std::fabs(mark.y - center.y) < 0.25f);
+        CHECK(std::fabs(mark.z - center.z) < 0.1f);
+        CHECK(game.state().marks[0].normal.z > 0.9f); // mark is on the shooter-facing side
     }
 
-    // Auch vom Startpunkt aus ist jede Scheibe frei zu sehen.
-    for (int i = 0; i < SCHEIBEN_ANZAHL; ++i) {
+    // Every target is also clearly visible from spawn.
+    for (int i = 0; i < TARGET_COUNT; ++i) {
         CAPTURE(i);
-        Spiel spiel(baueSchiessstand(), grundwerte(), 1);
-        schiesseAuf(spiel, {SCHEIBEN_X[i], SCHEIBEN_HOEHE, -SCHEIBEN_ENTFERNUNG[i]});
-        REQUIRE(spiel.zustand().marken.size() == 1);
-        CHECK(std::fabs(spiel.zustand().marken[0].ort.z + SCHEIBEN_ENTFERNUNG[i]) < 0.1f);
+        Game game(buildShootingRange(), baseValues(), 1);
+        shootAt(game, {TARGET_X[i], TARGET_HEIGHT, -TARGET_DISTANCES[i]});
+        REQUIRE(game.state().marks.size() == 1);
+        CHECK(std::fabs(game.state().marks[0].pos.z + TARGET_DISTANCES[i]) < 0.1f);
     }
 }
 
-TEST_CASE("Schiessstand: die Wand zeigt das Rueckstoss-Muster, mit Muendungsbremse liegt es tiefer") {
-    using namespace schiessstand;
-    const Werte& werte = *grundwerte();
-    auto muster = [&](const Bau& bau) {
-        const auto ruhig = werteMit([](Werte& w) {
-            w.sturmgewehr.streuungZiel = 0.0f; // nur der Rueckstoss, keine Streuung
+TEST_CASE("Shooting range: wall shows recoil pattern, lower with muzzle brake") {
+    using namespace range;
+    const Values& values = *baseValues();
+    auto pattern = [&](const Build& build) {
+        const auto steady = valuesWith([](Values& w) {
+            w.assaultRifle.adsSpread = 0.0f; // recoil only, no spread
         });
-        Spiel spiel(baueSchiessstand(), ruhig, 1, bau);
-        spiel.versetzeSpieler(STAND_RUECKSTOSS, 0.0f);
-        laufe(spiel, 0, 10);
-        const Blick blick = zieleAuf(spiel, {RUECKSTOSS_WAND.x, 1.5f, RUECKSTOSS_WAND_VORN});
-        laufe(spiel, TASTE_ZIELEN, 40, blick.gier, blick.neigung);
-        while (spiel.zustand().waffe.schussNummer < 10) spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-        std::vector<Vec3> orte;
-        for (const Einschussmarke& marke : spiel.zustand().marken) orte.push_back(marke.ort);
-        return orte;
+        Game game(buildShootingRange(), steady, 1, build);
+        game.teleportPlayer(range::BAY_RECOIL, 0.0f);
+        runTicks(game, 0, 10);
+        const AimAngles aim = aimAt(game, {RECOIL_WALL.x, 1.5f, RECOIL_WALL_FRONT});
+        runTicks(game, BTN_AIM, 40, aim.yaw, aim.pitch);
+        while (game.state().weapon.shotNumber < 10) game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+        std::vector<Vec3> positions;
+        for (const BulletHole& mark : game.state().marks) positions.push_back(mark.pos);
+        return positions;
     };
-    const std::vector<Vec3> ohne = muster(Bau{});
-    REQUIRE(ohne.size() == 10); // jeder Schuss hinterlaesst eine Marke
-    CHECK(ohne[0].y == doctest::Approx(1.5f).epsilon(0.01)); // der erste Schuss sitzt im Zielkreuz
-    for (std::size_t i = 1; i < ohne.size(); ++i) CHECK(ohne[i].y > ohne[i - 1].y); // das Muster steigt
-    for (const Vec3& ort : ohne) CHECK(ort.z == doctest::Approx(RUECKSTOSS_WAND_VORN).epsilon(0.001));
+    const std::vector<Vec3> without = pattern(Build{});
+    REQUIRE(without.size() == 10); // every shot leaves a mark
+    CHECK(without[0].y == doctest::Approx(1.5f).epsilon(0.01)); // first shot lands on crosshair
+    for (std::size_t i = 1; i < without.size(); ++i) CHECK(without[i].y > without[i - 1].y); // pattern climbs
+    for (const Vec3& pos : without) CHECK(pos.z == doctest::Approx(RECOIL_WALL_FRONT).epsilon(0.001));
 
-    const std::vector<Vec3> mit = muster(bauMit(werte, {"muzzle_brake"}));
-    REQUIRE(mit.size() == 10);
-    CHECK(mit.back().y < ohne.back().y - 0.02f); // sichtbar tiefer
-    CHECK(mit.back().y - 1.5f ==
-          doctest::Approx((ohne.back().y - 1.5f) * (1.0f + teil(werte, "muzzle_brake").rueckstossHoch)).epsilon(0.05));
+    const std::vector<Vec3> with = pattern(buildWith(values, {"muzzle_brake"}));
+    REQUIRE(with.size() == 10);
+    CHECK(with.back().y < without.back().y - 0.02f); // visibly lower
+    CHECK(with.back().y - 1.5f ==
+          doctest::Approx((without.back().y - 1.5f) * (1.0f + part(values, "muzzle_brake").recoilUp)).epsilon(0.05));
 
-    // Die Marken werden nicht unendlich viele.
-    const auto viel = werteMit([](Werte& w) { w.sturmgewehr.magazin = 1000; });
-    Spiel spiel(baueSchiessstand(), viel, 1);
-    spiel.versetzeSpieler(STAND_RUECKSTOSS, SCHUSSRICHTUNG_GIER);
-    for (int i = 0; i < 130; ++i) { // kurze Feuerstoesse, damit das Muster auf der Wand bleibt
-        laufe(spiel, TASTE_FEUERN, 20, SCHUSSRICHTUNG_GIER);
-        laufe(spiel, 0, 70, SCHUSSRICHTUNG_GIER);
+    // Marks do not grow unbounded.
+    const auto lots = valuesWith([](Values& w) { w.assaultRifle.magazine = 1000; });
+    Game game(buildShootingRange(), lots, 1);
+    game.teleportPlayer(range::BAY_RECOIL, range::FIRE_DIRECTION_YAW);
+    for (int i = 0; i < 130; ++i) { // short bursts so the pattern stays on the wall
+        runTicks(game, BTN_FIRE, 20, range::FIRE_DIRECTION_YAW);
+        runTicks(game, 0, 70, range::FIRE_DIRECTION_YAW);
     }
-    CHECK(spiel.zustand().waffe.schussNummer > static_cast<int>(MAX_EINSCHUSSMARKEN));
-    CHECK(spiel.zustand().marken.size() == MAX_EINSCHUSSMARKEN);
+    CHECK(game.state().weapon.shotNumber > static_cast<int>(MAX_BULLET_HOLES));
+    CHECK(game.state().marks.size() == MAX_BULLET_HOLES);
 }
 
-TEST_CASE("Schiessstand: Puppen stehen still, schiessen nicht, zeigen Schadenszahlen und stehen wieder auf") {
-    using namespace schiessstand;
-    const Werte& werte = *grundwerte();
-    const Karte karte = baueSchiessstand();
-    REQUIRE(karte.puppen.size() == 12); // seit dem Sniper-Einschub mit der Puppe auf 150 m
-    CHECK(karte.schadenszahlen);
-    CHECK(karte.patrouillen.empty());
-    CHECK(karte.puppen[PUPPE_GEPANZERT].gepanzert);
-    CHECK_FALSE(karte.puppen[PUPPE_UNGEPANZERT].gepanzert);
+TEST_CASE("Shooting range: dummies stand still, do not shoot, show damage numbers, and respawn") {
+    using namespace range;
+    const Values& values = *baseValues();
+    const Map map = buildShootingRange();
+    REQUIRE(map.dummies.size() == 12); // since sniper update with dummy at 150 m
+    CHECK(map.damageNumbers);
+    CHECK(map.patrols.empty());
+    CHECK(map.dummies[DUMMY_ARMORED].armored);
+    CHECK_FALSE(map.dummies[DUMMY_UNARMORED].armored);
 
-    Spiel spiel(karte, ladeTestWerte(), 1); // mit der normalen Soldatenzahl: Auf dem Schiessstand gibt es trotzdem nur Puppen
-    REQUIRE(spiel.zustand().soldaten.size() == 12);
-    for (const SoldatZustand& puppe : spiel.zustand().soldaten) CHECK(puppe.puppe);
-    CHECK(spiel.zustand().soldaten[PUPPE_GEPANZERT].gepanzert);
+    Game game(map, loadTestValues(), 1); // with normal soldier count: shooting range still only has dummies
+    REQUIRE(game.state().soldiers.size() == 12);
+    for (const SoldierState& dummy : game.state().soldiers) CHECK(dummy.dummy);
+    CHECK(game.state().soldiers[DUMMY_ARMORED].armored);
 
-    // Eine Minute davorstehen: kein Schuss, kein Schaden, keine Bewegung.
-    const Vec3 vorher = spiel.zustand().soldaten[PUPPE_UNGEPANZERT].figur.pos;
-    int gegnerSchuesse = 0;
+    // Stand in front for one minute: no shot, no damage, no movement.
+    const Vec3 before = game.state().soldiers[DUMMY_UNARMORED].figure.pos;
+    int enemyShots = 0;
     for (int t = 0; t < 3600; ++t) {
-        spiel.schritt({0, 0.0f, 0.0f});
-        gegnerSchuesse += zaehle(spiel, EreignisArt::GegnerSchuss);
+        game.step({0, 0.0f, 0.0f});
+        enemyShots += countEvents(game, EventKind::EnemyShot);
     }
-    CHECK(gegnerSchuesse == 0);
-    CHECK(spiel.zustand().spieler.gesundheit == doctest::Approx(werte.spieler.gesundheitMax));
-    CHECK(laenge(spiel.zustand().soldaten[PUPPE_UNGEPANZERT].figur.pos - vorher) == 0.0f);
+    CHECK(enemyShots == 0);
+    CHECK(game.state().player.health == doctest::Approx(values.player.maxHealth));
+    CHECK(length(game.state().soldiers[DUMMY_UNARMORED].figure.pos - before) == 0.0f);
 
-    // Treffer: Schadenszahl erscheint (genau der abgezogene Schaden) und verschwindet wieder.
-    const Vec3 ort = karte.puppen[PUPPE_UNGEPANZERT].ort;
-    schiesseAuf(spiel, ort + BRUST);
-    REQUIRE(spiel.zustand().anzeige.zahlen.size() == 1);
-    CHECK(spiel.zustand().anzeige.zahlen[0].schaden ==
-          doctest::Approx(werte.puppe.gesundheit - spiel.zustand().soldaten[PUPPE_UNGEPANZERT].gesundheit));
-    CHECK_FALSE(spiel.zustand().anzeige.zahlen[0].kopf);
-    laufe(spiel, 0, 90);
-    CHECK(spiel.zustand().anzeige.zahlen.empty());
+    // Hit: damage number appears (exact damage dealt) and disappears again.
+    const Vec3 pos = map.dummies[DUMMY_UNARMORED].pos;
+    shootAt(game, pos + CHEST);
+    REQUIRE(game.state().hud.numbers.size() == 1);
+    CHECK(game.state().hud.numbers[0].damage ==
+          doctest::Approx(values.dummy.health - game.state().soldiers[DUMMY_UNARMORED].health));
+    CHECK_FALSE(game.state().hud.numbers[0].head);
+    runTicks(game, 0, 90);
+    CHECK(game.state().hud.numbers.empty());
 
-    // Kopfschuss toetet; die Puppe faellt um und steht nach der Zeit aus der Werte-Datei wieder.
-    schiesseAuf(spiel, ort + KOPF);
-    CHECK_FALSE(spiel.zustand().soldaten[PUPPE_UNGEPANZERT].lebt);
-    CHECK(spiel.zustand().soldaten[PUPPE_UNGEPANZERT].leiche);
-    REQUIRE_FALSE(spiel.zustand().anzeige.zahlen.empty());
-    CHECK(spiel.zustand().anzeige.zahlen.back().kopf);
-    CHECK(spiel.zustand().anzeige.zahlen.back().kill);
-    laufe(spiel, 0, sekunden(werte.puppe.wiederkehrNach) - 5);
-    CHECK_FALSE(spiel.zustand().soldaten[PUPPE_UNGEPANZERT].lebt);
-    laufe(spiel, 0, 10);
-    CHECK(spiel.zustand().soldaten[PUPPE_UNGEPANZERT].lebt);
-    CHECK(spiel.zustand().soldaten[PUPPE_UNGEPANZERT].gesundheit == doctest::Approx(werte.puppe.gesundheit));
-    CHECK(laenge(spiel.zustand().soldaten[PUPPE_UNGEPANZERT].figur.pos - vorher) == 0.0f); // am selben Platz
+    // Headshot kills; dummy falls over and respawns after the configured delay.
+    shootAt(game, pos + HEAD);
+    CHECK_FALSE(game.state().soldiers[DUMMY_UNARMORED].alive);
+    CHECK(game.state().soldiers[DUMMY_UNARMORED].corpse);
+    REQUIRE_FALSE(game.state().hud.numbers.empty());
+    CHECK(game.state().hud.numbers.back().head);
+    CHECK(game.state().hud.numbers.back().kill);
+    runTicks(game, 0, seconds(values.dummy.respawnDelay) - 5);
+    CHECK_FALSE(game.state().soldiers[DUMMY_UNARMORED].alive);
+    runTicks(game, 0, 10);
+    CHECK(game.state().soldiers[DUMMY_UNARMORED].alive);
+    CHECK(game.state().soldiers[DUMMY_UNARMORED].health == doctest::Approx(values.dummy.health));
+    CHECK(length(game.state().soldiers[DUMMY_UNARMORED].figure.pos - before) == 0.0f); // at the same spot
 
-    // Schrot: Alle Kugeln eines Schusses ergeben EINE Zahl mit der Summe, nicht acht Zahlen uebereinander.
+    // Shotgun: all pellets of one shot produce ONE number with the sum, not eight stacked numbers.
     {
-        const auto zaeh = werteMit([](Werte& w) { w.puppe.gesundheit = 10000.0f; });
-        Spiel schrot(karte, zaeh, 1, bauMit(werte, {"underbarrel_shotgun"}));
-        schrot.versetzeSpieler(ort + Vec3{0.0f, 0.0f, 3.0f}, SCHUSSRICHTUNG_GIER);
-        schrot.schritt({TASTE_UNTERLAUF, SCHUSSRICHTUNG_GIER, 0.0f});
-        laufe(schrot, 0, 30, SCHUSSRICHTUNG_GIER);
-        const Blick blick = zieleAuf(schrot, ort + BRUST);
-        schrot.schritt({TASTE_FEUERN, blick.gier, blick.neigung});
-        REQUIRE(schrot.zustand().anzeige.zahlen.size() == 1);
-        CHECK(schrot.zustand().anzeige.zahlen[0].schaden ==
-              doctest::Approx(static_cast<float>(werte.schrot.kugeln) * werte.schrot.schaden));
-        CHECK(schrot.zustand().anzeige.zahlen[0].ziel == PUPPE_UNGEPANZERT);
+        const auto tough = valuesWith([](Values& w) { w.dummy.health = 10000.0f; });
+        Game shotgun(map, tough, 1, buildWith(values, {"underbarrel_shotgun"}));
+        shotgun.teleportPlayer(pos + Vec3{0.0f, 0.0f, 3.0f}, range::FIRE_DIRECTION_YAW);
+        shotgun.step({BTN_UNDERBARREL, range::FIRE_DIRECTION_YAW, 0.0f});
+        runTicks(shotgun, 0, 30, range::FIRE_DIRECTION_YAW);
+        const AimAngles aim = aimAt(shotgun, pos + CHEST);
+        shotgun.step({BTN_FIRE, aim.yaw, aim.pitch});
+        REQUIRE(shotgun.state().hud.numbers.size() == 1);
+        CHECK(shotgun.state().hud.numbers[0].damage ==
+              doctest::Approx(static_cast<float>(values.underbarrelShotgun.pellets) * values.underbarrelShotgun.damage));
+        CHECK(shotgun.state().hud.numbers[0].target == DUMMY_UNARMORED);
     }
 
-    // Auf der Testmap gibt es standardmaessig keine Schadenszahlen (Entscheidung 3: im Wellen-Modus aus, einschaltbar).
-    Karte test = baueLeereKarte();
-    test.patrouillen = {{{0.0f, 0.0f, 10.0f}}};
-    Spiel kampf(test, werteMitSoldaten(1), 1);
-    schiesseAuf(kampf, Vec3{0.0f, 0.0f, 10.0f} + BRUST);
-    CHECK(kampf.zustand().soldaten[0].gesundheit < werte.soldat.gesundheit);
-    CHECK(kampf.zustand().anzeige.zahlen.empty());
+    // On the test map there are no damage numbers by default (off in wave mode, toggleable).
+    Map test = buildEmptyMap();
+    test.patrols = {{{0.0f, 0.0f, 10.0f}}};
+    Game combat(test, valuesWithSoldiers(1), 1);
+    shootAt(combat, Vec3{0.0f, 0.0f, 10.0f} + CHEST);
+    CHECK(combat.state().soldiers[0].health < values.soldier.health);
+    CHECK(combat.state().hud.numbers.empty());
 
-    // Eingeschaltet (M5d, Schritt 15.5): Schadenszahlen entstehen auch ausserhalb des Schiessstands,
-    // ohne die Pruefsumme des Spielkerns zu veraendern.
-    Spiel kampfMitZahlen(test, werteMitSoldaten(1), 1);
-    kampfMitZahlen.setzeSchadenszahlen(true);
-    schiesseAuf(kampfMitZahlen, Vec3{0.0f, 0.0f, 10.0f} + BRUST);
-    CHECK_FALSE(kampfMitZahlen.zustand().anzeige.zahlen.empty());
-    CHECK(kampfMitZahlen.pruefsumme() == kampf.pruefsumme());
+    // Enabled (M5d, step 15.5): damage numbers also appear outside the shooting range
+    // without changing the core checksum.
+    Game combatWithNumbers(test, valuesWithSoldiers(1), 1);
+    combatWithNumbers.setDamageNumbers(true);
+    shootAt(combatWithNumbers, Vec3{0.0f, 0.0f, 10.0f} + CHEST);
+    CHECK_FALSE(combatWithNumbers.state().hud.numbers.empty());
+    CHECK(combatWithNumbers.checksum() == combat.checksum());
 }
 
-TEST_CASE("Schiessstand: gepanzerte Puppe, Durchschlag-Waende und Puppengruppe stehen dort, wo man sie braucht") {
-    using namespace schiessstand;
-    const Werte& werte = *grundwerte();
-    const auto zaeh = werteMit([](Werte& w) { w.puppe.gesundheit = 10000.0f; });
-    const Karte karte = baueSchiessstand();
+TEST_CASE("Shooting range: armored dummy, penetration walls, and dummy group are where expected") {
+    using namespace range;
+    const Values& values = *baseValues();
+    const auto tough = valuesWith([](Values& w) { w.dummy.health = 10000.0f; });
+    const Map map = buildShootingRange();
 
-    auto schaden = [&](const Bau& bau, Vec3 stand, int puppe) {
-        Spiel spiel(karte, zaeh, 1, bau);
-        spiel.versetzeSpieler(stand, 0.0f);
-        laufe(spiel, 0, 10);
-        schiesseAuf(spiel, karte.puppen[static_cast<std::size_t>(puppe)].ort + BRUST);
-        return 10000.0f - spiel.zustand().soldaten[static_cast<std::size_t>(puppe)].gesundheit;
+    auto damage = [&](const Build& build, Vec3 stand, int dummy) {
+        Game game(map, tough, 1, build);
+        game.teleportPlayer(stand, 0.0f);
+        runTicks(game, 0, 10);
+        shootAt(game, map.dummies[static_cast<std::size_t>(dummy)].pos + CHEST);
+        return 10000.0f - game.state().soldiers[static_cast<std::size_t>(dummy)].health;
     };
-    const Bau ap = bauMit(werte, {"armor_piercing"});
+    const Build ap = buildWith(values, {"armor_piercing"});
 
-    // Bahn mit den zwei Puppen: Die gepanzerte haelt mit normaler Munition doppelt so viel aus.
-    const float frei = schaden(Bau{}, STAND_PUPPEN, PUPPE_UNGEPANZERT);
-    CHECK(frei > 0.0f);
-    CHECK(schaden(Bau{}, STAND_PUPPEN, PUPPE_GEPANZERT) == doctest::Approx(frei * werte.puppe.panzerFaktor));
-    CHECK(schaden(ap, STAND_PUPPEN, PUPPE_GEPANZERT) == doctest::Approx(frei));
+    // Lane with the two dummies: armored takes half as much with normal ammo.
+    const float freeDmg = damage(Build{}, range::BAY_DUMMIES, DUMMY_UNARMORED);
+    CHECK(freeDmg > 0.0f);
+    CHECK(damage(Build{}, range::BAY_DUMMIES, DUMMY_ARMORED) == doctest::Approx(freeDmg * values.dummy.armorFactor));
+    CHECK(damage(ap, range::BAY_DUMMIES, DUMMY_ARMORED) == doctest::Approx(freeDmg));
 
-    // Bahn mit den zwei Waenden: nur die duenne laesst sich durchschlagen, und nur mit passender Munition.
-    CHECK(schaden(Bau{}, STAND_WAENDE, PUPPE_HINTER_DUENN) == 0.0f);
-    CHECK(schaden(ap, STAND_WAENDE, PUPPE_HINTER_DUENN) > 0.0f);
-    CHECK(schaden(ap, STAND_WAENDE, PUPPE_HINTER_DICK) == 0.0f);
+    // Lane with the two walls: only the thin one can be penetrated, and only with matching ammo.
+    CHECK(damage(Build{}, range::BAY_WALLS, DUMMY_BEHIND_THIN) == 0.0f);
+    CHECK(damage(ap, range::BAY_WALLS, DUMMY_BEHIND_THIN) > 0.0f);
+    CHECK(damage(ap, range::BAY_WALLS, DUMMY_BEHIND_THICK) == 0.0f);
 
-    // Reichweite: Die Puppe auf 60 m nimmt weniger Schaden als die auf 30 m (vom Startpunkt aus).
-    const float auf30 = schaden(Bau{}, karte.spielerStart, PUPPE_30M);
-    const float auf60 = schaden(Bau{}, karte.spielerStart, PUPPE_60M);
-    CHECK(auf30 > 0.0f);
-    CHECK(auf60 > 0.0f);
-    CHECK(auf60 < auf30);
-    CHECK(schaden(bauMit(werte, {"barrel_long"}), karte.spielerStart, PUPPE_60M) > auf60);
+    // Range: dummy at 60 m takes less damage than dummy at 30 m (from spawn).
+    const float at30 = damage(Build{}, map.playerSpawn, DUMMY_30M);
+    const float at60 = damage(Build{}, map.playerSpawn, DUMMY_60M);
+    CHECK(at30 > 0.0f);
+    CHECK(at60 > 0.0f);
+    CHECK(at60 < at30);
+    CHECK(damage(buildWith(values, {"barrel_long"}), map.playerSpawn, DUMMY_60M) > at60);
 
-    // Granate in die Gruppe: mindestens vier der fuenf Puppen nehmen Schaden.
-    Spiel spiel(karte, zaeh, 1, bauMit(werte, {"grenade_launcher"}));
-    spiel.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-    laufe(spiel, 0, 30);
-    const Vec3 gruppe = karte.puppen[PUPPE_GRUPPE].ort;
-    // Den Abschusswinkel suchen, bei dem die Granate bei der Gruppe landet (so wie ein Spieler sich einschiesst).
-    int getroffen = 0;
-    for (float hoehe = 1.0f; hoehe < 12.0f && getroffen < 4; hoehe += 0.5f) {
-        Spiel versuch(karte, zaeh, 1, bauMit(werte, {"grenade_launcher"}));
-        versuch.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-        laufe(versuch, 0, 30);
-        const Blick blick = zieleAuf(versuch, gruppe + Vec3{0.0f, hoehe, 0.0f});
-        versuch.schritt({TASTE_FEUERN, blick.gier, blick.neigung});
-        laufe(versuch, 0, 240, blick.gier, blick.neigung);
-        getroffen = 0;
-        for (int i = PUPPE_GRUPPE; i < PUPPE_GRUPPE + 5; ++i) {
-            getroffen += versuch.zustand().soldaten[static_cast<std::size_t>(i)].gesundheit < 10000.0f ? 1 : 0;
+    // Grenade into the group: at least four of the five dummies take damage.
+    Game game(map, tough, 1, buildWith(values, {"grenade_launcher"}));
+    game.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+    runTicks(game, 0, 30);
+    const Vec3 group = map.dummies[DUMMY_GROUP].pos;
+    // Find the launch angle where the grenade lands at the group (like a player walking shots in).
+    int hitCount = 0;
+    for (float height = 1.0f; height < 12.0f && hitCount < 4; height += 0.5f) {
+        Game attempt(map, tough, 1, buildWith(values, {"grenade_launcher"}));
+        attempt.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+        runTicks(attempt, 0, 30);
+        const AimAngles aim = aimAt(attempt, group + Vec3{0.0f, height, 0.0f});
+        attempt.step({BTN_FIRE, aim.yaw, aim.pitch});
+        runTicks(attempt, 0, 240, aim.yaw, aim.pitch);
+        hitCount = 0;
+        for (int i = DUMMY_GROUP; i < DUMMY_GROUP + 5; ++i) {
+            hitCount += attempt.state().soldiers[static_cast<std::size_t>(i)].health < 10000.0f ? 1 : 0;
         }
     }
-    CHECK(getroffen >= 4);
+    CHECK(hitCount >= 4);
 }
 
 // ---------------------------------------------------------------------------
-// Bau: Text, Speichern, Aufnahme
+// Build: text, saving, recording
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Bau: als Text und zurueck; unbekannte Teile werden entfernt") {
-    const Werte& werte = *grundwerte();
-    CHECK(alsText(Bau{}) == "-");
-    CHECK(bauAusText("-").leer());
-    CHECK(bauAusText("").leer());
+TEST_CASE("Build: to text and back; unknown parts are removed") {
+    const Values& values = *baseValues();
+    CHECK(toText(Build{}) == "-");
+    CHECK(buildFromText("-").empty());
+    CHECK(buildFromText("").empty());
 
-    const Bau bau = bauMit(werte, {"red_dot", "silencer", "mag_extended", "camo_sand"});
-    const std::string text = alsText(bau);
+    const Build build = buildWith(values, {"red_dot", "silencer", "mag_extended", "camo_sand"});
+    const std::string text = toText(build);
     CHECK(text == "optic=red_dot,muzzle=silencer,magazine=mag_extended,cosmetic=camo_sand");
     CHECK(text.find(' ') == std::string::npos);
-    CHECK(bauAusText(text) == bau);
+    CHECK(buildFromText(text) == build);
 
-    // Ein Teil, das es nicht gibt, und eines im falschen Slot: Ist sein eigener Slot frei,
-    // wird es umgesteckt (M4b), sonst entfernt.
-    Bau kaputt = bauAusText("optic=gibtesnicht,muzzle=red_dot,barrel=barrel_short,quatsch=x");
-    CHECK(bereinige(kaputt, werte) == 1);
-    CHECK(alsText(kaputt) == "optic=red_dot,barrel=barrel_short");
-    Bau besetzt = bauAusText("optic=holo,muzzle=red_dot,barrel=barrel_short");
-    CHECK(bereinige(besetzt, werte) == 1);
-    CHECK(alsText(besetzt) == "optic=holo,barrel=barrel_short");
-    // Ein alter Bau (vor M4b) mit dem Anhänger im Kosmetik-Slot: Er wandert in den eigenen Slot.
-    Bau alt = bauAusText("cosmetic=charm_crosshair");
-    CHECK(bereinige(alt, werte) == 0);
-    CHECK(alsText(alt) == "charm=charm_crosshair");
+    // A non-existent part and one in the wrong slot: if its own slot is free,
+    // it is moving there (M4b), otherwise removed.
+    Build broken = buildFromText("optic=doesnotexist,muzzle=red_dot,barrel=barrel_short,nonsense=x");
+    CHECK(sanitize(broken, values) == 1);
+    CHECK(toText(broken) == "optic=red_dot,barrel=barrel_short");
+    Build occupied = buildFromText("optic=holo,muzzle=red_dot,barrel=barrel_short");
+    CHECK(sanitize(occupied, values) == 1);
+    CHECK(toText(occupied) == "optic=holo,barrel=barrel_short");
+    // An old build (pre-M4b) with the charm in the cosmetic slot: moves to its own slot.
+    Build oldBuild = buildFromText("cosmetic=charm_crosshair");
+    CHECK(sanitize(oldBuild, values) == 0);
+    CHECK(toText(oldBuild) == "charm=charm_crosshair");
 
-    // Pro Slot nur ein Teil: Ein zweites ersetzt das erste.
-    Bau wechsel = bauMit(werte, {"red_dot"});
-    wechsel.in(Slot::Optik) = "holo";
-    CHECK(wechsel.anzahl() == 1);
-    CHECK(berechneWaffe(werte, wechsel).optik == OptikArt::Holo);
+    // Only one part per slot: a second one replaces the first.
+    Build swap = buildWith(values, {"red_dot"});
+    swap.in(Slot::Optic) = "holo";
+    CHECK(swap.count() == 1);
+    CHECK(computeWeapon(values, swap).optic == OpticKind::Holo);
 }
 
-TEST_CASE("Bau: fuenf Speicherplaetze und der zuletzt benutzte Bau ueberstehen Speichern und Laden") {
+TEST_CASE("Build: five save slots and last used build survive save and load") {
     namespace fs = std::filesystem;
-    const Werte& werte = *grundwerte();
-    const fs::path datei = fs::temp_directory_path() / "milly_test_bauten.toml";
-    fs::remove(datei);
+    const Values& values = *baseValues();
+    const fs::path file = fs::temp_directory_path() / "milly_test_builds.toml";
+    fs::remove(file);
 
-    // Fehlt die Datei: nackte Waffen, alle Plaetze leer.
-    const BauSpeicher leer = ladeBauSpeicher(datei.string(), werte);
-    CHECK(leer.aktuell == Loadout{});
-    for (bool belegt : leer.belegt) CHECK_FALSE(belegt);
-    CHECK(BAU_PLAETZE == 5);
+    // Missing file: naked weapons, all slots empty.
+    const BuildStore empty = loadBuildStore(file.string(), values);
+    CHECK(empty.current == Loadout{});
+    for (bool occ : empty.occupied) CHECK_FALSE(occ);
+    CHECK(LOADOUT_PRESET_SLOTS == 5);
 
-    BauSpeicher speicher;
-    speicher.aktuell = loadoutMit(bauMit(werte, {"scope_4x", "bipod", "barrel_long"}));
-    speicher.platz[0] = loadoutMit(bauMit(werte, {"red_dot", "silencer"}));
-    speicher.belegt[0] = true;
-    speicher.platz[4] = Loadout{}; // auch die nackten Waffen lassen sich speichern
-    speicher.belegt[4] = true;
-    REQUIRE(speichereBauSpeicher(speicher, datei.string()));
+    BuildStore store;
+    store.current = loadoutWith(buildWith(values, {"scope_4x", "bipod", "barrel_long"}));
+    store.slots[0] = loadoutWith(buildWith(values, {"red_dot", "silencer"}));
+    store.occupied[0] = true;
+    store.slots[4] = Loadout{}; // naked weapons can also be saved
+    store.occupied[4] = true;
+    REQUIRE(saveBuildStore(store, file.string()));
 
-    const BauSpeicher geladen = ladeBauSpeicher(datei.string(), werte);
-    CHECK(geladen.aktuell == speicher.aktuell);
-    CHECK(geladen.belegt[0]);
-    CHECK(geladen.platz[0] == speicher.platz[0]);
-    CHECK_FALSE(geladen.belegt[1]);
-    CHECK_FALSE(geladen.belegt[2]);
-    CHECK_FALSE(geladen.belegt[3]);
-    CHECK(geladen.belegt[4]);
-    CHECK(geladen.platz[4] == Loadout{});
-    fs::remove(datei);
+    const BuildStore loaded = loadBuildStore(file.string(), values);
+    CHECK(loaded.current == store.current);
+    CHECK(loaded.occupied[0]);
+    CHECK(loaded.slots[0] == store.slots[0]);
+    CHECK_FALSE(loaded.occupied[1]);
+    CHECK_FALSE(loaded.occupied[2]);
+    CHECK_FALSE(loaded.occupied[3]);
+    CHECK(loaded.occupied[4]);
+    CHECK(loaded.slots[4] == Loadout{});
+    fs::remove(file);
 }
 
-TEST_CASE("Bau: dynamische Loadout-Plaetze starten bei 1, wachsen per Plus bis 5 und bleiben lueckenlos") {
-    const Werte& werte = *grundwerte();
+TEST_CASE("Build: dynamic loadout slots start at 1, grow via plus up to 5, and stay contiguous") {
+    const Values& values = *baseValues();
 
-    // Leerer Speicher wird auf genau 1 aktiven Platz normalisiert.
-    BauSpeicher s;
-    Loadout start = loadoutMit(bauMit(werte, {"red_dot"}));
-    normalisiereLoadoutPlaetze(s, start);
-    CHECK(anzahlLoadoutPlaetze(s) == 1);
-    CHECK(s.aktiverPlatz == 0);
-    CHECK(s.belegt[0]);
-    CHECK_FALSE(s.belegt[1]);
-    CHECK(s.platz[0] == start);
+    // Empty store is normalized to 1 active slot.
+    BuildStore s;
+    Loadout start = loadoutWith(buildWith(values, {"red_dot"}));
+    normalizeLoadoutSlots(s, start);
+    CHECK(loadoutSlotCount(s) == 1);
+    CHECK(s.activeSlot == 0);
+    CHECK(s.occupied[0]);
+    CHECK_FALSE(s.occupied[1]);
+    CHECK(s.slots[0] == start);
 
-    // Bis zu BAU_PLAETZE (5) hinzufuegen; der 6. Versuch scheitert mit -1.
-    for (int i = 1; i < BAU_PLAETZE; ++i) {
+    // Add up to LOADOUT_PRESET_SLOTS (5); the 6th attempt fails with -1.
+    for (int i = 1; i < LOADOUT_PRESET_SLOTS; ++i) {
         Loadout l;
-        l.primaer = (i % 2 == 0) ? WaffenKlasse::Sturmgewehr : WaffenKlasse::Mp;
-        const int idx = fuegeLoadoutPlatzHinzu(s, l);
+        l.primary = (i % 2 == 0) ? WeaponClass::AssaultRifle : WeaponClass::Smg;
+        const int idx = addLoadoutSlot(s, l);
         CHECK(idx == i);
-        CHECK(anzahlLoadoutPlaetze(s) == i + 1);
-        CHECK(s.aktiverPlatz == i);
-        CHECK(s.aktuell == l);
+        CHECK(loadoutSlotCount(s) == i + 1);
+        CHECK(s.activeSlot == i);
+        CHECK(s.current == l);
     }
-    CHECK(fuegeLoadoutPlatzHinzu(s, Loadout{}) == -1);
-    CHECK(anzahlLoadoutPlaetze(s) == 5);
+    CHECK(addLoadoutSlot(s, Loadout{}) == -1);
+    CHECK(loadoutSlotCount(s) == 5);
 
-    // Loeschen in der Mitte kompaktiert und fuehrt aktiverPlatz mit.
-    s.aktiverPlatz = 3;
-    CHECK(loescheLoadoutPlatz(s, 1));
-    CHECK(anzahlLoadoutPlaetze(s) == 4);
-    CHECK(s.aktiverPlatz == 2);
+    // Deleting in the middle compacts and updates activeSlot.
+    s.activeSlot = 3;
+    CHECK(deleteLoadoutSlot(s, 1));
+    CHECK(loadoutSlotCount(s) == 4);
+    CHECK(s.activeSlot == 2);
 
-    // Bis auf 1 Platz herunterloeschen; der letzte Platz darf nicht geloescht werden.
-    CHECK(loescheLoadoutPlatz(s, 0));
-    CHECK(loescheLoadoutPlatz(s, 0));
-    CHECK(loescheLoadoutPlatz(s, 0));
-    CHECK(anzahlLoadoutPlaetze(s) == 1);
-    CHECK_FALSE(loescheLoadoutPlatz(s, 0));
+    // Delete down to 1 slot; the last slot cannot be deleted.
+    CHECK(deleteLoadoutSlot(s, 0));
+    CHECK(deleteLoadoutSlot(s, 0));
+    CHECK(deleteLoadoutSlot(s, 0));
+    CHECK(loadoutSlotCount(s) == 1);
+    CHECK_FALSE(deleteLoadoutSlot(s, 0));
 
-    // Lueckenhafte Alt-Dateien (z. B. platz_2 und platz_4) werden sauber kompaktiert + aktiverPlatz erhalten.
+    // Sparse legacy files (e.g. slot 2 and slot 4) are cleanly compacted + activeSlot preserved.
     const std::string altText =
         "current = \"primary=sniper_rifle\"\n"
         "active = 4\n"
         "slot_2 = \"primary=smg\"\n"
         "slot_4 = \"primary=sniper_rifle\"\n";
-    BauSpeicher alt = bauSpeicherAusText(altText, werte);
-    CHECK(alt.aktiverPlatz == 3);
-    normalisiereLoadoutPlaetze(alt, Loadout{});
-    CHECK(anzahlLoadoutPlaetze(alt) == 2);
-    CHECK(alt.aktiverPlatz == 1);
-    CHECK(alt.platz[0].primaer == WaffenKlasse::Mp);
-    CHECK(alt.platz[1].primaer == WaffenKlasse::Scharfschuetze);
+    BuildStore alt = buildStoreFromText(altText, values);
+    CHECK(alt.activeSlot == 3);
+    normalizeLoadoutSlots(alt, Loadout{});
+    CHECK(loadoutSlotCount(alt) == 2);
+    CHECK(alt.activeSlot == 1);
+    CHECK(alt.slots[0].primary == WeaponClass::Smg);
+    CHECK(alt.slots[1].primary == WeaponClass::Sniper);
 
-    // Roundtrip ueber alsText/bauSpeicherAusText behaelt aktiverPlatz.
-    const BauSpeicher runde = bauSpeicherAusText(alsText(alt), werte);
-    CHECK(anzahlLoadoutPlaetze(runde) == 2);
-    CHECK(runde.aktiverPlatz == 1);
-    CHECK(runde.platz[1].primaer == WaffenKlasse::Scharfschuetze);
+    // Roundtrip via toText/buildStoreFromText preserves activeSlot.
+    const BuildStore round = buildStoreFromText(toText(alt), values);
+    CHECK(loadoutSlotCount(round) == 2);
+    CHECK(round.activeSlot == 1);
+    CHECK(round.slots[1].primary == WeaponClass::Sniper);
 
-    // Alt-Datei ohne `aktiv`-Feld erkennt den passenden Slot anhand von `aktuell`.
-    const std::string ohneAktivText =
+    // Legacy file without `active` field detects the matching slot from `current`.
+    const std::string noActiveText =
         "current = \"primary=lmg\"\n"
         "slot_1 = \"primary=assault_rifle\"\n"
         "slot_2 = \"primary=lmg\"\n";
-    const BauSpeicher ohneAktiv = bauSpeicherAusText(ohneAktivText, werte);
-    CHECK(ohneAktiv.aktiverPlatz == 1);
+    const BuildStore noActive = buildStoreFromText(noActiveText, values);
+    CHECK(noActive.activeSlot == 1);
 }
 
-TEST_CASE("Bau: ein neuer Bau aus der Werkbank gilt sofort, mit vollem Magazin") {
-    const Werte& werte = *grundwerte();
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1);
-    laufe(spiel, TASTE_FEUERN, 20);
-    CHECK(spiel.zustand().waffe.munition < 30);
+TEST_CASE("Build: a new build from the workbench applies immediately, with full magazine") {
+    const Values& values = *baseValues();
+    Game game(buildEmptyMap(), baseValues(), 1);
+    runTicks(game, BTN_FIRE, 20);
+    CHECK(game.state().weapon.ammo < 30);
 
-    spiel.setzeBau(bauMit(werte, {"mag_drum", "grenade_launcher"}));
-    CHECK(spiel.zustand().waffe.munition == 75);
-    CHECK(spiel.zustand().waffe.magazin == 75);
-    CHECK(spiel.zustand().waffe.unterlaufMunition == werte.granatwerfer.magazin);
-    CHECK(alsText(spiel.bau()) == "underbarrel=grenade_launcher,magazine=mag_drum");
+    game.setBuild(buildWith(values, {"mag_drum", "grenade_launcher"}));
+    CHECK(game.state().weapon.ammo == 75);
+    CHECK(game.state().weapon.magazine == 75);
+    CHECK(game.state().weapon.underbarrelAmmo == values.grenadeLauncher.magazine);
+    CHECK(toText(game.build()) == "underbarrel=grenade_launcher,magazine=mag_drum");
 
-    // Auch derselbe Bau noch einmal (Werkbank geoeffnet und ohne Umbau verlassen) fuellt das Magazin.
-    laufe(spiel, TASTE_FEUERN, 20);
-    REQUIRE(spiel.zustand().waffe.munition < 75);
-    spiel.setzeBau(spiel.bau());
-    CHECK(spiel.zustand().waffe.munition == 75);
-    CHECK_FALSE(spiel.zustand().waffe.laedtNach);
+    // Re-applying the same build (workbench opened and closed without changes) also refills the mag.
+    runTicks(game, BTN_FIRE, 20);
+    REQUIRE(game.state().weapon.ammo < 75);
+    game.setBuild(game.build());
+    CHECK(game.state().weapon.ammo == 75);
+    CHECK_FALSE(game.state().weapon.reloading);
 
-    // Zurueck zur nackten Waffe: Die Unterlauf-Waffe ist wieder weg.
-    spiel.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-    CHECK(spiel.zustand().waffe.unterlaufAktiv);
-    spiel.setzeBau(Bau{});
-    CHECK_FALSE(spiel.zustand().waffe.unterlaufAktiv);
-    CHECK(spiel.zustand().waffe.unterlaufArt == 0);
-    CHECK(spiel.zustand().waffe.munition == 30);
+    // Back to naked weapon: underbarrel weapon is gone again.
+    game.step({BTN_UNDERBARREL, 0.0f, 0.0f});
+    CHECK(game.state().weapon.underbarrelActive);
+    game.setBuild(Build{});
+    CHECK_FALSE(game.state().weapon.underbarrelActive);
+    CHECK(game.state().weapon.underbarrelKind == 0);
+    CHECK(game.state().weapon.ammo == 30);
 }
 
-TEST_CASE("Werte live: eine geaenderte Attachment-Zahl wirkt sofort auf die angebaute Waffe") {
-    const Werte& werte = *grundwerte();
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"muzzle_brake", "mag_extended"}));
-    const float vorher = spiel.waffe().rueckstossHoch;
-    laufe(spiel, TASTE_FEUERN, 20);
-    const int munition = spiel.zustand().waffe.munition;
+TEST_CASE("Values live: a changed attachment number takes effect immediately on the equipped weapon") {
+    const Values& values = *baseValues();
+    Game game(buildEmptyMap(), baseValues(), 1, buildWith(values, {"muzzle_brake", "mag_extended"}));
+    const float before = game.weapon().recoilUp;
+    runTicks(game, BTN_FIRE, 20);
+    const int ammo = game.state().weapon.ammo;
 
-    spiel.setzeWerte(werteMit([](Werte& w) {
-        for (AttachmentWerte& a : w.attachments) {
-            if (a.id == "muzzle_brake") a.rueckstossHoch = -0.50f;
+    game.setValues(valuesWith([](Values& w) {
+        for (AttachmentValues& a : w.attachments) {
+            if (a.id == "muzzle_brake") a.recoilUp = -0.50f;
         }
     }));
-    CHECK(spiel.waffe().rueckstossHoch == doctest::Approx(werte.sturmgewehr.rueckstossHoch * 0.5f));
-    CHECK(spiel.waffe().rueckstossHoch < vorher);
-    CHECK(spiel.zustand().waffe.munition == munition); // das Magazin wird dabei nicht aufgefuellt
-    CHECK(alsText(spiel.bau()) == "muzzle=muzzle_brake,magazine=mag_extended");
+    CHECK(game.weapon().recoilUp == doctest::Approx(values.assaultRifle.recoilUp * 0.5f));
+    CHECK(game.weapon().recoilUp < before);
+    CHECK(game.state().weapon.ammo == ammo); // magazine is not refilled in the process
+    CHECK(toText(game.build()) == "muzzle=muzzle_brake,magazine=mag_extended");
 
-    // Wird ein angebautes Teil aus der Datei geloescht, faellt es von der Waffe ab.
-    spiel.setzeWerte(werteMit([](Werte& w) {
-        std::erase_if(w.attachments, [](const AttachmentWerte& a) { return a.id == "mag_extended"; });
+    // If an equipped part is deleted from the file, it falls off the weapon.
+    game.setValues(valuesWith([](Values& w) {
+        std::erase_if(w.attachments, [](const AttachmentValues& a) { return a.id == "mag_extended"; });
     }));
-    CHECK(alsText(spiel.bau()) == "muzzle=muzzle_brake");
-    CHECK(spiel.zustand().waffe.magazin == 30);
-    CHECK(spiel.zustand().waffe.munition <= 30);
+    CHECK(toText(game.build()) == "muzzle=muzzle_brake");
+    CHECK(game.state().weapon.magazine == 30);
+    CHECK(game.state().weapon.ammo <= 30);
 }
 
-TEST_CASE("Aufnahme: der Bau der Waffe und Wechsel in der Werkbank werden mit aufgenommen") {
-    Aufnahme aufnahme = erzeugeTestAufnahme(7, 50, "range");
-    CHECK(aufnahme.szene == "range");
-    aufnahme.bau = "optic=red_dot,muzzle=silencer";
-    aufnahme.bauWechsel.push_back({20, "-"});
-    aufnahme.bauWechsel.push_back({35, "underbarrel=grenade_launcher"});
+TEST_CASE("Recording: weapon build and workbench changes are recorded") {
+    Recording rec = generateTestRecording(7, 50, "range");
+    CHECK(rec.scene == "range");
+    rec.build = "optic=red_dot,muzzle=silencer";
+    rec.buildChanges.push_back({20, "-"});
+    rec.buildChanges.push_back({35, "underbarrel=grenade_launcher"});
 
-    std::string fehler;
-    const std::optional<Aufnahme> zurueck = ausText(alsText(aufnahme), &fehler);
-    REQUIRE_MESSAGE(zurueck.has_value(), fehler);
-    CHECK(*zurueck == aufnahme);
-    CHECK(zurueck->bau == "optic=red_dot,muzzle=silencer");
-    REQUIRE(zurueck->bauWechsel.size() == 2);
-    CHECK(zurueck->bauWechsel[1].takt == 35);
+    std::string err;
+    const std::optional<Recording> back = recordingFromText(toText(rec), &err);
+    REQUIRE_MESSAGE(back.has_value(), err);
+    CHECK(*back == rec);
+    CHECK(back->build == "optic=red_dot,muzzle=silencer");
+    REQUIRE(back->buildChanges.size() == 2);
+    CHECK(back->buildChanges[1].tick == 35);
 
-    // Alte Aufnahmen (Version 1, ohne Bau) bleiben lesbar: nackte Waffe.
-    const std::string alt = "MILLY-RECORDING 1\nscene game\nseed 3\nticks_per_second 60\nconfig 0\nticks 1\n128 0 0\n";
-    const std::optional<Aufnahme> alte = ausText(alt, &fehler);
-    REQUIRE_MESSAGE(alte.has_value(), fehler);
-    CHECK(alte->bau == "-");
-    CHECK(alte->bauWechsel.empty());
-    CHECK(alte->takte.size() == 1);
+    // Old recordings (version 1, without build) remain readable: naked weapon.
+    const std::string old = "MILLY-RECORDING 1\nscene game\nseed 3\nticks_per_second 60\nconfig 0\nticks 1\n128 0 0\n";
+    const std::optional<Recording> legacy = recordingFromText(old, &err);
+    REQUIRE_MESSAGE(legacy.has_value(), err);
+    CHECK(legacy->build == "-");
+    CHECK(legacy->buildChanges.empty());
+    CHECK(legacy->ticks.size() == 1);
 }
 
-TEST_CASE("Bot: kaempft im Schiessstand mit vollem Bau, benutzt Unterlauf-Waffe und Feuermodi, exakt wiederholbar") {
-    const auto werte = ladeTestWerte();
-    const Bau bau = bauMit(*werte, {"scope_2_5x", "muzzle_brake", "barrel_long", "grenade_launcher", "mag_extended",
-                                    "incendiary", "stock_heavy", "grip_tape", "laser", "fire_mode_conversion",
-                                    "caliber_conversion", "camo_urban"});
-    const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 2026, 3000, "range", bau);
-    CHECK(aufnahme.szene == "range");
-    CHECK(aufnahme.bau == alsText(loadoutMit(bau)));
-    CHECK(aufnahme.takte.size() == 3000);
-    CHECK(aufnahme == erzeugeKampfAufnahme(werte, 2026, 3000, "range", bau)); // gleiche Saat, gleiche Aufnahme
+TEST_CASE("Bot: fights on shooting range with full build, uses underbarrel and fire modes, bit-identical") {
+    const auto values = loadTestValues();
+    const Build build = buildWith(*values, {"scope_2_5x", "muzzle_brake", "barrel_long", "grenade_launcher", "mag_extended",
+                                                  "incendiary", "stock_heavy", "grip_tape", "laser", "fire_mode_conversion",
+                                                  "caliber_conversion", "camo_urban"});
+    const Recording rec = generateCombatRecording(values, 2026, 3000, "range", build);
+    CHECK(rec.scene == "range");
+    CHECK(rec.build == toText(loadoutWith(build)));
+    CHECK(rec.ticks.size() == 3000);
+    CHECK(rec == generateCombatRecording(values, 2026, 3000, "range", build)); // same seed, same recording
 
-    auto spiele = [&](const Loadout& mit, int* kills, int* explosionen, int* moduswechsel) {
-        Welt welt(Szene::Schiessstand, aufnahme.saat, werte, mit);
-        for (std::size_t t = 0; t < aufnahme.takte.size(); ++t) {
-            welt.schritt(aufnahme.fuerTakt(t));
-            for (const Ereignis& e : welt.ereignisse()) {
-                if (explosionen && e.art == EreignisArt::Explosion) ++*explosionen;
-                if (moduswechsel && e.art == EreignisArt::FeuermodusWechsel) ++*moduswechsel;
+    auto play = [&](const Loadout& with, int* kills, int* explosions, int* modeSwitches) {
+        World world(Scene::Range, rec.seed, values, with);
+        for (std::size_t t = 0; t < rec.ticks.size(); ++t) {
+            world.step(rec.forTick(t));
+            for (const Event& e : world.events()) {
+                if (explosions && e.kind == EventKind::Explosion) ++*explosions;
+                if (modeSwitches && e.kind == EventKind::FireModeSwitch) ++*modeSwitches;
             }
         }
-        if (kills) *kills = welt.zustand().spiel.anzeige.kills;
-        return welt.pruefsumme();
+        if (kills) *kills = world.state().game.hud.kills;
+        return world.checksum();
     };
-    int kills = 0, explosionen = 0, moduswechsel = 0;
-    const std::uint64_t a = spiele(loadoutAusText(aufnahme.bau), &kills, &explosionen, &moduswechsel);
-    const std::uint64_t b = spiele(loadoutAusText(aufnahme.bau), nullptr, nullptr, nullptr);
-    CHECK(a == b); // zwei Laeufe, exakt derselbe Zustand
+    int kills = 0, explosions = 0, modeSwitches = 0;
+    const std::uint64_t a = play(loadoutFromText(rec.build), &kills, &explosions, &modeSwitches);
+    const std::uint64_t b = play(loadoutFromText(rec.build), nullptr, nullptr, nullptr);
+    CHECK(a == b); // two runs, exact same state
     CHECK(kills > 0);
-    CHECK(explosionen > 0);
-    CHECK(moduswechsel > 0);
-    // Mit einer anderen Waffe laeuft dieselbe Aufnahme anders ab: Der Bau gehoert zur Aufnahme.
-    CHECK(spiele(Loadout{}, nullptr, nullptr, nullptr) != a);
+    CHECK(explosions > 0);
+    CHECK(modeSwitches > 0);
+    // With a different weapon the same recording plays out differently: the build belongs to the recording.
+    CHECK(play(Loadout{}, nullptr, nullptr, nullptr) != a);
 }

@@ -1,7 +1,7 @@
-// Tests für M4b „Grind“ (PLAN.md, Abschnitt 11, „Festlegungen für M4“): Spieler- und
-// Waffenlevel, Freischaltungen, Perks, Tarnmuster, tägliche und wöchentliche Aufgaben,
-// Speicherstand mit Sicherung, und wofür ein Kill zählt.
-// Die Tests prüfen bewusst kaum feste Startwerte, damit Feintunen in config\ sie nicht rot macht.
+// Tests for M4b "Grind" (PLAN.md, section 11): player and
+// weapon levels, unlocks, perks, camos, daily and weekly challenges,
+// save file with backup, and what counts for a kill.
+// Tests intentionally avoid hardcoded starting values so tuning in config/ does not break them.
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -17,1020 +17,1020 @@
 #include <string>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-constexpr WaffenKlasse STURM = WaffenKlasse::Sturmgewehr, MP = WaffenKlasse::Mp, SCHROT = WaffenKlasse::Schrotflinte,
-                       PISTOLE = WaffenKlasse::Pistole, SNIPER = WaffenKlasse::Scharfschuetze;
+constexpr WeaponClass ASSAULT = WeaponClass::AssaultRifle, SMG = WeaponClass::Smg, SHOTGUN = WeaponClass::Shotgun,
+                      PISTOL = WeaponClass::Pistol, SNIPER = WeaponClass::Sniper;
 
-std::shared_ptr<const Werte> grundwerte() {
-    static const std::shared_ptr<const Werte> werte = [] {
-        Werte w = *ladeTestWerte();
-        w.soldat.anzahl = 0;
-        return std::make_shared<const Werte>(w);
+std::shared_ptr<const Values> baseValues() {
+    static const std::shared_ptr<const Values> values = [] {
+        Values v = *loadTestValues();
+        v.soldier.count = 0;
+        return std::make_shared<const Values>(v);
     }();
-    return werte;
+    return values;
 }
 
-// XP, die man für dieses Level insgesamt braucht.
-int xpFuerSpielerlevel(const Werte& w, int level) {
-    return level <= 1 ? 0 : w.fortschritt.spielerXp[static_cast<std::size_t>(level - 2)];
+// Total XP needed for this level.
+int xpForPlayerLevel(const Values& v, int level) {
+    return level <= 1 ? 0 : v.progress.playerXp[static_cast<std::size_t>(level - 2)];
 }
-int xpFuerWaffenlevel(const Werte& w, int level) {
-    return level <= 1 ? 0 : w.fortschritt.waffenXp[static_cast<std::size_t>(level - 2)];
+int xpForWeaponLevel(const Values& v, int level) {
+    return level <= 1 ? 0 : v.progress.weaponXp[static_cast<std::size_t>(level - 2)];
 }
 
-FortschrittsEreignis kill(int waffe, bool kopf = false, GegnerTyp typ = GegnerTyp::Soldat,
-                          KillQuelle quelle = KillQuelle::Waffe, int xp = 100) {
-    FortschrittsEreignis e;
-    e.art = FortschrittsEreignis::Art::Kill;
-    e.gegner = typ;
-    e.quelle = quelle;
-    e.waffe = quelle == KillQuelle::Waffe ? waffe : -1;
-    e.kopf = kopf;
+ProgressEvent kill(int weapon, bool headshot = false, EnemyType type = EnemyType::Soldier,
+                   KillSource source = KillSource::Weapon, int xp = 100) {
+    ProgressEvent e;
+    e.kind = ProgressEvent::Kind::Kill;
+    e.enemy = type;
+    e.source = source;
+    e.weapon = source == KillSource::Weapon ? weapon : -1;
+    e.headshot = headshot;
     e.xp = xp;
     return e;
 }
 
-std::string tmpOrdner(const std::string& name) {
+std::string tmpDir(const std::string& name) {
     const std::filesystem::path p = std::filesystem::temp_directory_path() / ("milly_test_" + name);
     std::filesystem::remove_all(p);
     std::filesystem::create_directories(p);
     return p.string();
 }
 
-std::string liesText(const std::string& datei) {
-    std::ifstream ein(datei, std::ios::binary);
-    std::ostringstream inhalt;
-    inhalt << ein.rdbuf();
-    return inhalt.str();
+std::string readText(const std::string& file) {
+    std::ifstream in(file, std::ios::binary);
+    std::ostringstream content;
+    content << in.rdbuf();
+    return content.str();
 }
 
-void schreibeText(const std::string& datei, const std::string& text) {
-    std::ofstream(datei, std::ios::binary) << text;
+void writeText(const std::string& file, const std::string& text) {
+    std::ofstream(file, std::ios::binary) << text;
 }
 
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Werte-Dateien
+// Config files
 // ---------------------------------------------------------------------------
 
-// (Seit dem 24.11.2026: „Waffenmeister“; seit dem 29.11.2026: „Sanitäter“ -> elf Perks.)
-TEST_CASE("Fortschritt: perks.toml hat die elf Perks; zwei sind von Anfang an frei, die anderen bis Level 50") {
-    const Werte& w = *grundwerte();
-    REQUIRE(w.perks.size() == 11);
-    int vonAnfang = 0, spaetestens = 0;
-    for (const PerkWerte& p : w.perks) {
+// (Since 2026-11-24: "Gunsmith"; since 2026-11-29: "Medic" -> eleven perks.)
+TEST_CASE("Progress: perks.toml has the eleven perks; two unlocked from start, others up to level 50") {
+    const Values& v = *baseValues();
+    REQUIRE(v.perks.size() == 11);
+    int fromStart = 0, latest = 0;
+    for (const PerkValues& p : v.perks) {
         CAPTURE(p.id);
         CHECK_FALSE(p.name.empty());
-        CHECK_FALSE(p.beschreibung.empty());
-        vonAnfang += p.abSpielerlevel == 1 ? 1 : 0;
-        spaetestens = std::max(spaetestens, p.abSpielerlevel);
+        CHECK_FALSE(p.description.empty());
+        fromStart += p.unlockLevel == 1 ? 1 : 0;
+        latest = std::max(latest, p.unlockLevel);
     }
-    CHECK(vonAnfang == 2);
-    CHECK(spaetestens <= 50);
+    CHECK(fromStart == 2);
+    CHECK(latest <= 50);
     for (const char* id : {"quick_hands", "grenade_belt", "sprint_reflex", "heavy_vest", "plate_pro",
                            "quiet_step", "ammo_belt", "tough", "medic", "looter", "gunsmith"}) {
         CAPTURE(id);
-        CHECK(findePerk(w, id) != nullptr);
+        CHECK(findPerk(v, id) != nullptr);
     }
-    const PerkWerte* sani = findePerk(w, "medic");
-    REQUIRE(sani != nullptr);
-    CHECK(sani->platz == 3);
-    CHECK(sani->abSpielerlevel == 32);
-    CHECK(sani->aufhebenDauer == doctest::Approx(-0.50f));
-    // Nur „Waffenmeister“ öffnet den dritten Waffenplatz; er bringt für jede Spezialwaffe Bonus-Munition mit.
-    for (const PerkWerte& p : w.perks) {
+    const PerkValues* medic = findPerk(v, "medic");
+    REQUIRE(medic != nullptr);
+    CHECK(medic->slot == 3);
+    CHECK(medic->unlockLevel == 32);
+    CHECK(medic->reviveDuration == doctest::Approx(-0.50f));
+    // Only "Gunsmith" opens the third weapon slot; it brings bonus ammo for every special weapon.
+    for (const PerkValues& p : v.perks) {
         CAPTURE(p.id);
-        CHECK(p.dritterWaffenplatz == (p.id == "gunsmith"));
+        CHECK(p.thirdWeaponSlot == (p.id == "gunsmith"));
     }
-    const PerkWerte* wm = findePerk(w, "gunsmith");
-    REQUIRE(wm != nullptr);
-    int spezialSumme = 0;
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        const WaffenKlasse kl = static_cast<WaffenKlasse>(k);
-        if (!istSpezial(kl)) continue;
-        CAPTURE(waffenKennung(kl));
-        const int bonus = wm->reserveSpezialFuer(kl);
+    const PerkValues* gs = findPerk(v, "gunsmith");
+    REQUIRE(gs != nullptr);
+    int specialSum = 0;
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        const WeaponClass cl = static_cast<WeaponClass>(k);
+        if (!isSpecialWeapon(cl)) continue;
+        CAPTURE(weaponId(cl));
+        const int bonus = gs->reserveSpecialFor(cl);
         CHECK(bonus >= 0);
-        spezialSumme += bonus;
+        specialSum += bonus;
     }
-    CHECK(spezialSumme > 0);
+    CHECK(specialSum > 0);
 }
 
-TEST_CASE("Fortschritt: jedes Teil jeder Waffe wird genau einmal freigeschaltet, jedes Waffenlevel bringt etwas") {
-    const Werte& w = *grundwerte();
-    const FortschrittWerte& fw = w.fortschritt;
-    REQUIRE(fw.geladen);
-    CHECK(hoechstesWaffenLevel(fw) == 20);
-    CHECK(hoechstesSpielerLevel(fw) == 100);
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        const WaffenKlasse klasse = static_cast<WaffenKlasse>(k);
-        CAPTURE(waffenKennung(klasse));
+TEST_CASE("Progress: every attachment of every weapon is unlocked exactly once, every weapon level grants something") {
+    const Values& v = *baseValues();
+    const ProgressValues& pv = v.progress;
+    REQUIRE(pv.loaded);
+    CHECK(maxWeaponLevel(pv) == 20);
+    CHECK(maxPlayerLevel(pv) == 100);
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        const WeaponClass weaponClass = static_cast<WeaponClass>(k);
+        CAPTURE(weaponId(weaponClass));
         std::map<std::string, int> level;
-        for (const auto& [teil, l] : fw.teilAbLevel[static_cast<std::size_t>(k)]) level[teil] = l;
-        int vonAnfang = 0;
-        for (const AttachmentWerte* a : teileFuer(w, klasse)) {
+        for (const auto& [part, l] : pv.partUnlockLevel[static_cast<std::size_t>(k)]) level[part] = l;
+        int fromStart = 0;
+        for (const AttachmentValues* a : partsFor(v, weaponClass)) {
             CAPTURE(a->id);
-            if (a->slot == Slot::Anhaenger) {
-                bool gefunden = false;
-                for (const auto& [teil, l] : fw.anhaengerAbLevel) gefunden = gefunden || teil == a->id;
-                for (const TrophaeenAufgabe& tr : fw.trophaeen) gefunden = gefunden || tr.teil == a->id;
-                CHECK(gefunden);
+            if (a->slot == Slot::Charm) {
+                bool found = false;
+                for (const auto& [part, l] : pv.charmUnlockLevel) found = found || part == a->id;
+                for (const TrophyChallenge& tr : pv.trophyChallenges) found = found || tr.partId == a->id;
+                CHECK(found);
                 continue;
             }
-            bool spielerSkin = false;
-            for (const auto& [teil, l] : fw.skinAbLevel) spielerSkin = spielerSkin || teil == a->id;
-            if (spielerSkin) {
-                CHECK(a->slot == Slot::Kosmetik);
+            bool playerSkin = false;
+            for (const auto& [part, l] : pv.skinUnlockLevel) playerSkin = playerSkin || part == a->id;
+            if (playerSkin) {
+                CHECK(a->slot == Slot::Cosmetic);
                 CHECK(level.count(a->id) == 0);
-                bool auchAufgabe = false;
-                for (const TarnAufgabe& t : fw.tarnmuster) auchAufgabe = auchAufgabe || t.teil == a->id;
-                CHECK_FALSE(auchAufgabe);
+                bool alsoChallenge = false;
+                for (const CamoChallenge& t : pv.camoChallenges) alsoChallenge = alsoChallenge || t.partId == a->id;
+                CHECK_FALSE(alsoChallenge);
                 continue;
             }
-            bool herausforderung = false;
-            for (const TarnAufgabe& t : fw.tarnmuster) herausforderung = herausforderung || t.teil == a->id;
-            if (herausforderung) {
+            bool challenge = false;
+            for (const CamoChallenge& t : pv.camoChallenges) challenge = challenge || t.partId == a->id;
+            if (challenge) {
                 CHECK(level.count(a->id) == 0);
                 continue;
             }
-            REQUIRE(level.count(a->id) == 1); // steht in [freischaltung.<waffe>]
-            vonAnfang += level[a->id] == 1 ? 1 : 0;
+            REQUIRE(level.count(a->id) == 1); // listed in [unlock.<weapon>]
+            fromStart += level[a->id] == 1 ? 1 : 0;
         }
-        CHECK(vonAnfang >= 1);
-        CHECK(vonAnfang <= 2); // „wenige Teile“ von Anfang an
-        // Jedes Level 2 bis 20 bringt ein bis drei Teile (die drei Tarnfarben mitgezählt).
-        for (int l = 2; l <= hoechstesWaffenLevel(fw); ++l) {
-            int neu = 0;
-            for (const auto& [teil, ab] : fw.teilAbLevel[static_cast<std::size_t>(k)]) neu += ab == l ? 1 : 0;
+        CHECK(fromStart >= 1);
+        CHECK(fromStart <= 2); // "a few parts" from the start
+        // Every level 2 to 20 grants one to three parts (counting the three camo colors).
+        for (int l = 2; l <= maxWeaponLevel(pv); ++l) {
+            int added = 0;
+            for (const auto& [part, at] : pv.partUnlockLevel[static_cast<std::size_t>(k)]) added += at == l ? 1 : 0;
             CAPTURE(l);
-            CHECK(neu >= 1);
-            CHECK(neu <= 3);
+            CHECK(added >= 1);
+            CHECK(added <= 3);
         }
-        // Die drei Tarnfarben aus M2 gibt es über das Waffenlevel.
-        for (const char* tarn : {"camo_olive", "camo_sand", "camo_urban"}) CHECK(level.count(tarn) == 1);
+        // The three camo colors from M2 are unlocked via weapon level.
+        for (const char* camo : {"camo_olive", "camo_sand", "camo_urban"}) CHECK(level.count(camo) == 1);
     }
 }
 
-TEST_CASE("Fortschritt: Spielerlevel schaltet Waffen, Rauchgranate, Perk-Plätze und Anhänger frei") {
-    const Werte& w = *grundwerte();
-    Fortschritt f;
-    CHECK(waffeFrei(w, f, STURM));
-    CHECK(waffeFrei(w, f, PISTOLE));
-    CHECK_FALSE(waffeFrei(w, f, MP));
-    CHECK_FALSE(waffeFrei(w, f, SCHROT));
-    CHECK_FALSE(rauchFrei(w, f));
-    CHECK(perkPlaetze(w, f) == 1);
-    CHECK_FALSE(teilFrei(w, f, STURM, "charm_crosshair"));
-    // Spielerlevel 100: alles frei.
-    f.spielerXp = xpFuerSpielerlevel(w, 100);
-    CHECK(spielerLevel(w.fortschritt, f.spielerXp).level == 100);
-    CHECK(spielerLevel(w.fortschritt, f.spielerXp).hoechstes);
-    CHECK(waffeFrei(w, f, MP));
-    CHECK(waffeFrei(w, f, SCHROT));
-    CHECK(rauchFrei(w, f));
-    CHECK(perkPlaetze(w, f) == PERK_PLAETZE);
-    for (const PerkWerte& p : w.perks) CHECK(perkFrei(w, f, p.id));
-    for (const char* a : {"charm_crosshair", "charm_dogtag", "charm_cube", "charm_star"}) CHECK(teilFrei(w, f, MP, a));
-    // Genau an der Grenze: MP ab ihrem Level, eins darunter noch nicht.
-    const int mpAb = w.fortschritt.waffeAbLevel[static_cast<std::size_t>(MP)];
-    f.spielerXp = xpFuerSpielerlevel(w, mpAb) - 1;
-    CHECK_FALSE(waffeFrei(w, f, MP));
-    f.spielerXp += 1;
-    CHECK(waffeFrei(w, f, MP));
+TEST_CASE("Progress: player level unlocks weapons, smoke grenade, perk slots and charms") {
+    const Values& v = *baseValues();
+    Progress prog;
+    CHECK(isWeaponUnlocked(v, prog, ASSAULT));
+    CHECK(isWeaponUnlocked(v, prog, PISTOL));
+    CHECK_FALSE(isWeaponUnlocked(v, prog, SMG));
+    CHECK_FALSE(isWeaponUnlocked(v, prog, SHOTGUN));
+    CHECK_FALSE(isSmokeUnlocked(v, prog));
+    CHECK(unlockedPerkSlots(v, prog) == 1);
+    CHECK_FALSE(isPartUnlocked(v, prog, ASSAULT, "charm_crosshair"));
+    // Player level 100: everything unlocked.
+    prog.playerXp = xpForPlayerLevel(v, 100);
+    CHECK(playerLevel(v.progress, prog.playerXp).level == 100);
+    CHECK(playerLevel(v.progress, prog.playerXp).maxed);
+    CHECK(isWeaponUnlocked(v, prog, SMG));
+    CHECK(isWeaponUnlocked(v, prog, SHOTGUN));
+    CHECK(isSmokeUnlocked(v, prog));
+    CHECK(unlockedPerkSlots(v, prog) == PERK_SLOTS);
+    for (const PerkValues& p : v.perks) CHECK(isPerkUnlocked(v, prog, p.id));
+    for (const char* a : {"charm_crosshair", "charm_dogtag", "charm_cube", "charm_star"}) CHECK(isPartUnlocked(v, prog, SMG, a));
+    // Right at the boundary: SMG from its level, one below not yet.
+    const int smgAt = v.progress.weaponUnlockLevel[static_cast<std::size_t>(SMG)];
+    prog.playerXp = xpForPlayerLevel(v, smgAt) - 1;
+    CHECK_FALSE(isWeaponUnlocked(v, prog, SMG));
+    prog.playerXp += 1;
+    CHECK(isWeaponUnlocked(v, prog, SMG));
 }
 
-TEST_CASE("Fortschritt: Level aus XP, mit XP im Level und bis zum nächsten") {
-    FortschrittWerte fw;
-    fw.waffenXp = {100, 300, 600};
-    CHECK(waffenLevel(fw, 0).level == 1);
-    CHECK(waffenLevel(fw, 0).xpFuersLevel == 100);
-    CHECK(waffenLevel(fw, 99).level == 1);
-    CHECK(waffenLevel(fw, 100).level == 2);
-    CHECK(waffenLevel(fw, 250).xpImLevel == 150);
-    CHECK(waffenLevel(fw, 250).xpFuersLevel == 200);
-    CHECK(waffenLevel(fw, 600).level == 4);
-    CHECK(waffenLevel(fw, 600).hoechstes);
-    CHECK(waffenLevel(fw, 99999).level == 4);
+TEST_CASE("Progress: level from XP, with XP in level and XP needed for next") {
+    ProgressValues pv;
+    pv.weaponXp = {100, 300, 600};
+    CHECK(weaponLevel(pv, 0).level == 1);
+    CHECK(weaponLevel(pv, 0).xpForLevel == 100);
+    CHECK(weaponLevel(pv, 99).level == 1);
+    CHECK(weaponLevel(pv, 100).level == 2);
+    CHECK(weaponLevel(pv, 250).xpInLevel == 150);
+    CHECK(weaponLevel(pv, 250).xpForLevel == 200);
+    CHECK(weaponLevel(pv, 600).level == 4);
+    CHECK(weaponLevel(pv, 600).maxed);
+    CHECK(weaponLevel(pv, 99999).level == 4);
 }
 
 // ---------------------------------------------------------------------------
-// Gesperrt und wirksam
+// Locked and effective
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Fortschritt: Neuanfang - gesperrte Teile, Waffe, Rauchgranate und Perks werden weggelassen") {
-    const Werte& w = *grundwerte();
-    // Ammars Bau vor M4b: Schrotflinte als Primärwaffe, Rauchgranate, viele Teile.
-    const std::string alt =
+TEST_CASE("Progress: fresh start - locked parts, weapon, smoke grenade and perks are omitted") {
+    const Values& v = *baseValues();
+    // Ammar's build before M4b: shotgun as primary, smoke grenade, many parts.
+    const std::string old =
         "primary=shotgun;tactical=smoke;assault_rifle:optic=thermal,muzzle=compensator,barrel=barrel_long,underbarrel="
         "grenade_launcher,magazine=mag_drum,stock=stock_heavy,grip=grip_ergonomic,side_rail=laser,trigger="
         "match_trigger,conversion=caliber_conversion,cosmetic=camo_sand;shotgun:optic=red_dot,muzzle=choke_tight;pistol:"
         "optic=red_dot,muzzle=silencer,magazine=mag_drum,grip=grip_tape";
-    Loadout wunsch = loadoutAusText(alt);
-    CHECK(bereinige(wunsch, w) == 0);
-    Fortschritt f; // Spielerlevel 1, alle Waffen auf Level 1
-    const Loadout l = wirksamesLoadout(wunsch, w, &f);
-    CHECK(l.primaer == STURM); // die Schrotflinte ist noch gesperrt
-    CHECK_FALSE(l.rauch);      // die Rauchgranate auch
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        for (const std::string& teil : l.baue[static_cast<std::size_t>(k)].teil) {
-            CAPTURE(teil);
-            if (!teil.empty()) CHECK(teilFrei(w, f, static_cast<WaffenKlasse>(k), teil));
+    Loadout wish = loadoutFromText(old);
+    CHECK(sanitize(wish, v) == 0);
+    Progress prog; // Player level 1, all weapons at level 1
+    const Loadout l = effectiveLoadout(wish, v, &prog);
+    CHECK(l.primary == ASSAULT); // shotgun is still locked
+    CHECK_FALSE(l.smoke);        // smoke grenade too
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        for (const std::string& part : l.builds[static_cast<std::size_t>(k)].part) {
+            CAPTURE(part);
+            if (!part.empty()) CHECK(isPartUnlocked(v, prog, static_cast<WeaponClass>(k), part));
         }
     }
-    CHECK(l.bauVon(PISTOLE).in(Slot::Griff) == "grip_tape"); // Level-1-Teil bleibt dran
-    CHECK(l.bauVon(PISTOLE).in(Slot::Muendung).empty());
-    // Mit allem frei bleibt alles dran.
-    f.spielerXp = xpFuerSpielerlevel(w, 100);
-    for (WaffenFortschritt& wf : f.waffen) wf.xp = xpFuerWaffenlevel(w, 20);
-    CHECK(wirksamesLoadout(wunsch, w, &f) == wunsch);
-    // Ohne Fortschritt (Sandkasten): alles, wie es ist.
-    Fortschritt neu;
-    CHECK(wirksamesLoadout(wunsch, w, nullptr) == wunsch);
-    (void)neu;
+    CHECK(l.buildOf(PISTOL).in(Slot::Grip) == "grip_tape"); // level 1 part stays on
+    CHECK(l.buildOf(PISTOL).in(Slot::Muzzle).empty());
+    // With everything unlocked, everything stays on.
+    prog.playerXp = xpForPlayerLevel(v, 100);
+    for (WeaponProgress& wp : prog.weapons) wp.xp = xpForWeaponLevel(v, 20);
+    CHECK(effectiveLoadout(wish, v, &prog) == wish);
+    // Without progress (sandbox): everything as-is.
+    Progress fresh;
+    CHECK(effectiveLoadout(wish, v, nullptr) == wish);
+    (void)fresh;
 }
 
-TEST_CASE("Fortschritt: Perks im Loadout (Text, Bereinigen, Plätze und Sperren)") {
-    const Werte& w = *grundwerte();
-    // Seit M5d (Schritt 16.4) gehört jeder Perk fest zu einem Platz: Zäh und Leisetreter sind beide „Überleben“
-    // (Platz 3). Ein altes Loadout mit beiden behält den ersten.
-    Loadout l = loadoutAusText("primary=smg;perks=tough,quiet_step,tough,gibtesnicht;smg:optic=holo");
-    CHECK(l.perks[0] == "tough"); // direkt nach dem Lesen: Reihenfolge des Textes
-    CHECK(bereinige(l, w) == 2); // Leisetreter (derselbe Platz) und das doppelte Zäh (der vierte passt gar nicht erst hinein)
+TEST_CASE("Progress: perks in loadout (text, sanitize, slots and locks)") {
+    const Values& v = *baseValues();
+    // Since M5d (step 16.4) every perk belongs to a fixed slot: Tough and Quiet Step are both "Survival"
+    // (slot 3). An old loadout with both keeps the first one.
+    Loadout l = loadoutFromText("primary=smg;perks=tough,quiet_step,tough,doesnotexist;smg:optic=holo");
+    CHECK(l.perks[0] == "tough"); // right after reading: order from text
+    CHECK(sanitize(l, v) == 2); // Quiet Step (same slot) and duplicate Tough (4th doesn't even fit)
     CHECK(l.perks[0].empty());
     CHECK(l.perks[1].empty());
     CHECK(l.perks[2] == "tough");
-    CHECK(alsText(l) == "primary=smg;perks=tough;smg:optic=holo");
-    Loadout wieder = loadoutAusText(alsText(l));
-    bereinige(wieder, w);
-    CHECK(wieder == l);
-    // Ohne Perks steht nichts davon im Text (alte Aufnahmen und Bauten bleiben gleich).
-    CHECK(alsText(loadoutAusText("primary=smg;smg:optic=holo")) == "primary=smg;smg:optic=holo");
-    // Level 1: ein Platz, nur die beiden Start-Perks.
-    Fortschritt f;
-    Loadout drei = loadoutAusText("perks=tough,quick_hands,sprint_reflex");
-    bereinige(drei, w);
-    const Loadout wirksam = wirksamesLoadout(drei, w, &f);
-    int anzahl = 0;
-    for (const std::string& p : wirksam.perks) anzahl += p.empty() ? 0 : 1;
-    CHECK(anzahl == 1);
-    CHECK(perkFrei(w, f, wirksam.perks[0]));
+    CHECK(toText(l) == "primary=smg;perks=tough;smg:optic=holo");
+    Loadout again = loadoutFromText(toText(l));
+    sanitize(again, v);
+    CHECK(again == l);
+    // Without perks, nothing about them is in the text (old recordings and builds stay identical).
+    CHECK(toText(loadoutFromText("primary=smg;smg:optic=holo")) == "primary=smg;smg:optic=holo");
+    // Level 1: one slot, only the two starting perks.
+    Progress prog;
+    Loadout three = loadoutFromText("perks=tough,quick_hands,sprint_reflex");
+    sanitize(three, v);
+    const Loadout eff = effectiveLoadout(three, v, &prog);
+    int count = 0;
+    for (const std::string& p : eff.perks) count += p.empty() ? 0 : 1;
+    CHECK(count == 1);
+    CHECK(isPerkUnlocked(v, prog, eff.perks[0]));
 }
 
-TEST_CASE("Perk-Plätze (M5d, Schritt 16.4): jeder Perk hat seinen Platz, je Platz genau einer") {
-    const Werte& w = *grundwerte();
-    // Die Aufteilung aus PLAN.md (Klärung 4).
+TEST_CASE("Perk slots (M5d, step 16.4): each perk has its slot, at most one per slot") {
+    const Values& v = *baseValues();
+    // The split from PLAN.md (clarification 4).
     const char* const TEMPO[] = {"quick_hands", "sprint_reflex", "plate_pro"};
-    // (Seit dem 24.11.2026 hat „Ausrüstung“ einen vierten Perk: „Waffenmeister“.)
-    const char* const AUSRUESTUNG[] = {"grenade_belt", "ammo_belt", "looter", "gunsmith"};
-    const char* const UEBERLEBEN[] = {"tough", "medic", "heavy_vest", "quiet_step"};
-    REQUIRE(w.perks.size() == 11);
-    // Jeder Perk gehört in genau einen der drei Plätze.
-    for (const PerkWerte& p : w.perks) {
+    // (Since 2026-11-24 "Equipment" has a fourth perk: "Gunsmith".)
+    const char* const EQUIPMENT[] = {"grenade_belt", "ammo_belt", "looter", "gunsmith"};
+    const char* const SURVIVAL[] = {"tough", "medic", "heavy_vest", "quiet_step"};
+    REQUIRE(v.perks.size() == 11);
+    // Every perk belongs to exactly one of the three slots.
+    for (const PerkValues& p : v.perks) {
         CAPTURE(p.id);
-        CHECK(p.platz >= 1);
-        CHECK(p.platz <= 3);
+        CHECK(p.slot >= 1);
+        CHECK(p.slot <= 3);
     }
     for (const char* id : TEMPO) {
-        REQUIRE(findePerk(w, id));
-        CHECK(findePerk(w, id)->platz == 1);
+        REQUIRE(findPerk(v, id));
+        CHECK(findPerk(v, id)->slot == 1);
     }
-    for (const char* id : AUSRUESTUNG) {
-        REQUIRE(findePerk(w, id));
-        CHECK(findePerk(w, id)->platz == 2);
+    for (const char* id : EQUIPMENT) {
+        REQUIRE(findPerk(v, id));
+        CHECK(findPerk(v, id)->slot == 2);
     }
-    for (const char* id : UEBERLEBEN) CHECK(findePerk(w, id)->platz == 3);
-    CHECK(std::string(perkPlatzName(0)) == "Tempo");
-    CHECK(std::string(perkPlatzName(1)) == "Equipment");
-    CHECK(std::string(perkPlatzName(2)) == "Survival");
+    for (const char* id : SURVIVAL) CHECK(findPerk(v, id)->slot == 3);
+    CHECK(std::string(perkSlotName(0)) == "Tempo");
+    CHECK(std::string(perkSlotName(1)) == "Equipment");
+    CHECK(std::string(perkSlotName(2)) == "Survival");
 
-    // Ein Perk passt nur in seinen eigenen Platz.
-    CHECK(perkPasstInPlatz(w, "sprint_reflex", 0));
-    CHECK_FALSE(perkPasstInPlatz(w, "sprint_reflex", 1));
-    CHECK_FALSE(perkPasstInPlatz(w, "sprint_reflex", 2));
-    CHECK(perkPasstInPlatz(w, "looter", 1));
-    CHECK_FALSE(perkPasstInPlatz(w, "looter", 0));
-    CHECK(perkPasstInPlatz(w, "heavy_vest", 2));
-    CHECK_FALSE(perkPasstInPlatz(w, "gibtesnicht", 0));
+    // A perk only fits into its own slot.
+    CHECK(perkFitsSlot(v, "sprint_reflex", 0));
+    CHECK_FALSE(perkFitsSlot(v, "sprint_reflex", 1));
+    CHECK_FALSE(perkFitsSlot(v, "sprint_reflex", 2));
+    CHECK(perkFitsSlot(v, "looter", 1));
+    CHECK_FALSE(perkFitsSlot(v, "looter", 0));
+    CHECK(perkFitsSlot(v, "heavy_vest", 2));
+    CHECK_FALSE(perkFitsSlot(v, "doesnotexist", 0));
 
-    // Falscher Platz wird abgelehnt: Wer einen Perk von Hand in einen fremden Platz schreibt, bekommt ihn dort nicht.
-    Loadout falsch;
-    falsch.perks = {"tough", "sprint_reflex", "looter"}; // alle drei im falschen Platz
-    CHECK(bereinige(falsch, w) == 0);                      // keiner fällt weg, aber jeder rückt auf seinen Platz
-    CHECK(falsch.perks[0] == "sprint_reflex");
-    CHECK(falsch.perks[1] == "looter");
-    CHECK(falsch.perks[2] == "tough");
+    // Wrong slot is rejected: if someone manually puts a perk in a foreign slot, they don't get it there.
+    Loadout wrong;
+    wrong.perks = {"tough", "sprint_reflex", "looter"}; // all three in wrong slot
+    CHECK(sanitize(wrong, v) == 0);                      // none dropped, each moves to its own slot
+    CHECK(wrong.perks[0] == "sprint_reflex");
+    CHECK(wrong.perks[1] == "looter");
+    CHECK(wrong.perks[2] == "tough");
 
-    // Altes Loadout mit zwei Perks aus derselben Gruppe: Der erste bleibt (PLAN.md, 16.4).
-    Loadout alt = loadoutAusText("perks=quick_hands,plate_pro");
-    CHECK(bereinige(alt, w) == 1);
-    CHECK(alt.perks[0] == "quick_hands");
-    CHECK(alt.perks[1].empty());
-    CHECK(alt.perks[2].empty());
-    Loadout alt3 = loadoutAusText("perks=looter,ammo_belt,grenade_belt");
-    CHECK(bereinige(alt3, w) == 2);
-    CHECK(alt3.perks[0].empty());
-    CHECK(alt3.perks[1] == "looter");
-    CHECK(alt3.perks[2].empty());
+    // Old loadout with two perks from the same group: first one stays (PLAN.md, 16.4).
+    Loadout old = loadoutFromText("perks=quick_hands,plate_pro");
+    CHECK(sanitize(old, v) == 1);
+    CHECK(old.perks[0] == "quick_hands");
+    CHECK(old.perks[1].empty());
+    CHECK(old.perks[2].empty());
+    Loadout old3 = loadoutFromText("perks=looter,ammo_belt,grenade_belt");
+    CHECK(sanitize(old3, v) == 2);
+    CHECK(old3.perks[0].empty());
+    CHECK(old3.perks[1] == "looter");
+    CHECK(old3.perks[2].empty());
 
-    // Die Wirkung zählt je Platz höchstens einen Perk, auch wenn das Loadout nicht bereinigt ankommt.
-    Loadout roh = loadoutAusText("perks=quick_hands,plate_pro,sprint_reflex");
-    const PerkWirkung wirkung = perkWirkung(w, roh);
-    CHECK(wirkung.nachladeFaktor == doctest::Approx(0.75f)); // Schnelle Hände wirkt
-    CHECK(wirkung.platteFaktor == doctest::Approx(1.0f));    // Plattenprofi nicht (derselbe Platz)
-    CHECK(wirkung.sprintZuSchussFaktor == doctest::Approx(1.0f));
-    Loadout gut = loadoutAusText("perks=quick_hands,grenade_belt,heavy_vest");
-    bereinige(gut, w);
-    const PerkWirkung alle = perkWirkung(w, gut);
-    CHECK(alle.nachladeFaktor == doctest::Approx(0.75f));
-    CHECK(alle.splitterGranaten == 1);
-    CHECK(alle.westenPlatten == 1);
-    CHECK(alle.aufhebenFaktor == doctest::Approx(1.0f));
+    // Effect counts at most one perk per slot, even if loadout arrives unsanitized.
+    Loadout raw = loadoutFromText("perks=quick_hands,plate_pro,sprint_reflex");
+    const PerkEffect effect = computePerkEffect(v, raw);
+    CHECK(effect.reloadFactor == doctest::Approx(0.75f)); // Quick Hands applies
+    CHECK(effect.plateFactor == doctest::Approx(1.0f));   // Plate Pro does not (same slot)
+    CHECK(effect.sprintToFireFactor == doctest::Approx(1.0f));
+    Loadout good = loadoutFromText("perks=quick_hands,grenade_belt,heavy_vest");
+    sanitize(good, v);
+    const PerkEffect all = computePerkEffect(v, good);
+    CHECK(all.reloadFactor == doctest::Approx(0.75f));
+    CHECK(all.fragGrenades == 1);
+    CHECK(all.vestPlates == 1);
+    CHECK(all.reviveFactor == doctest::Approx(1.0f));
 
-    // Perk „Sanitäter“ (Platz 3 „Überleben“) halbiert die Aufhebezeit im Koop.
-    CHECK(perkPasstInPlatz(w, "medic", 2));
-    CHECK_FALSE(perkPasstInPlatz(w, "medic", 0));
-    Loadout mitSani = loadoutAusText("perks=medic");
-    bereinige(mitSani, w);
-    CHECK(mitSani.perks[2] == "medic");
-    CHECK(perkWirkung(w, mitSani).aufhebenFaktor == doctest::Approx(0.50f));
+    // Perk "Medic" (slot 3 "Survival") halves revive time in co-op.
+    CHECK(perkFitsSlot(v, "medic", 2));
+    CHECK_FALSE(perkFitsSlot(v, "medic", 0));
+    Loadout withMedic = loadoutFromText("perks=medic");
+    sanitize(withMedic, v);
+    CHECK(withMedic.perks[2] == "medic");
+    CHECK(computePerkEffect(v, withMedic).reviveFactor == doctest::Approx(0.50f));
 
-    // Die Plätze 2 und 3 kommen über das Spielerlevel (progress.toml: 5 und 10, seit dem 24.11.2026).
-    Fortschritt f;
-    CHECK(perkPlatzFrei(w, f, 0));
-    CHECK_FALSE(perkPlatzFrei(w, f, 1));
-    CHECK_FALSE(perkPlatzFrei(w, f, 2));
-    CHECK_FALSE(perkPlatzFrei(w, f, 3));
-    // Level 1: Ein Perk aus Platz 3 zählt nicht, auch wenn er der einzige ist (sein Platz ist noch zu).
-    Loadout nurDrei = loadoutAusText("perks=quiet_step");
-    bereinige(nurDrei, w);
-    const Loadout w1 = wirksamesLoadout(nurDrei, w, &f);
+    // Slots 2 and 3 unlock via player level (progress.toml: 5 and 10, since 2026-11-24).
+    Progress prog;
+    CHECK(isPerkSlotUnlocked(v, prog, 0));
+    CHECK_FALSE(isPerkSlotUnlocked(v, prog, 1));
+    CHECK_FALSE(isPerkSlotUnlocked(v, prog, 2));
+    CHECK_FALSE(isPerkSlotUnlocked(v, prog, 3));
+    // Level 1: a perk from slot 3 does not count, even if it's the only one (its slot is still locked).
+    Loadout onlyThree = loadoutFromText("perks=quiet_step");
+    sanitize(onlyThree, v);
+    const Loadout w1 = effectiveLoadout(onlyThree, v, &prog);
     CHECK(w1.perks[0].empty());
     CHECK(w1.perks[1].empty());
     CHECK(w1.perks[2].empty());
-    // Ohne Spielstand (Sandkasten) bleibt alles.
-    CHECK(wirksamesLoadout(gut, w, nullptr) == gut);
+    // Without save (sandbox) everything stays.
+    CHECK(effectiveLoadout(good, v, nullptr) == good);
 
-    // Perks ohne `platz` (alte perks.toml) passen weiter in jeden Platz.
-    Werte ohne = w;
-    for (PerkWerte& p : ohne.perks) p.platz = 0;
-    Loadout frei = loadoutAusText("perks=tough,quiet_step,tough");
-    CHECK(bereinige(frei, ohne) == 1);
-    CHECK(frei.perks[0] == "tough");
-    CHECK(frei.perks[1] == "quiet_step");
-    CHECK(frei.perks[2].empty());
-    CHECK(perkPasstInPlatz(ohne, "tough", 0));
+    // Perks without `slot` (old perks.toml) still fit in any slot.
+    Values without = v;
+    for (PerkValues& p : without.perks) p.slot = 0;
+    Loadout free = loadoutFromText("perks=tough,quiet_step,tough");
+    CHECK(sanitize(free, without) == 1);
+    CHECK(free.perks[0] == "tough");
+    CHECK(free.perks[1] == "quiet_step");
+    CHECK(free.perks[2].empty());
+    CHECK(perkFitsSlot(without, "tough", 0));
 }
 
-TEST_CASE("Zähler für Auswertung und Statistik (M5d, Schritt 16): Buchen, Speichern, alte Spielstände") {
-    const Werte& w = *grundwerte();
-    Fortschritt f;
-    // Kopfschuss-Kills je Waffe.
-    FortschrittsEreignis kill;
-    kill.art = FortschrittsEreignis::Art::Kill;
-    kill.quelle = KillQuelle::Waffe;
-    kill.waffe = static_cast<int>(WaffenKlasse::Mp);
-    kill.xp = 10;
-    kill.kopf = true;
-    bucheEreignis(f, w, kill);
-    kill.kopf = false;
-    bucheEreignis(f, w, kill);
-    CHECK(f.waffe(WaffenKlasse::Mp).kills == 2);
-    CHECK(f.waffe(WaffenKlasse::Mp).kopfKills == 1);
-    CHECK(f.waffe(WaffenKlasse::Sturmgewehr).kopfKills == 0);
+TEST_CASE("Counters for summary and stats (M5d, step 16): recording, saving, old saves") {
+    const Values& v = *baseValues();
+    Progress prog;
+    // Headshot kills per weapon.
+    ProgressEvent killEvt;
+    killEvt.kind = ProgressEvent::Kind::Kill;
+    killEvt.source = KillSource::Weapon;
+    killEvt.weapon = static_cast<int>(WeaponClass::Smg);
+    killEvt.xp = 10;
+    killEvt.headshot = true;
+    recordProgressEvent(prog, v, killEvt);
+    killEvt.headshot = false;
+    recordProgressEvent(prog, v, killEvt);
+    CHECK(prog.weapon(WeaponClass::Smg).kills == 2);
+    CHECK(prog.weapon(WeaponClass::Smg).headKills == 1);
+    CHECK(prog.weapon(WeaponClass::AssaultRifle).headKills == 0);
 
-    // Rundenende: Schüsse und Treffer je Waffe, Bestwerte.
-    AnzeigeZustand runde;
-    runde.kills = 17;
-    runde.laengsterTreffer = 118.4f;
-    runde.schadenSumme = 2345.0f;
-    runde.waffen[static_cast<std::size_t>(WaffenKlasse::Mp)] = {200, 96};
-    runde.waffen[static_cast<std::size_t>(WaffenKlasse::Pistole)] = {12, 5};
-    bucheRundenEnde(f, 6, 300.0f, runde);
-    CHECK(f.statistik.runden == 1);
-    CHECK(f.statistik.besteWelle == 6);
-    CHECK(f.statistik.besteKills == 17);
-    CHECK(f.statistik.laengsterTreffer == doctest::Approx(118.4f));
-    CHECK(f.waffe(WaffenKlasse::Mp).schuesse == 200);
-    CHECK(f.waffe(WaffenKlasse::Mp).treffer == 96);
-    CHECK(f.waffe(WaffenKlasse::Pistole).schuesse == 12);
-    // Eine schwächere Runde senkt die Bestwerte nicht, die Schüsse zählen weiter.
-    AnzeigeZustand zweite;
-    zweite.kills = 3;
-    zweite.laengsterTreffer = 20.0f;
-    zweite.waffen[static_cast<std::size_t>(WaffenKlasse::Mp)] = {50, 10};
-    bucheRundenEnde(f, 2, 60.0f, zweite);
-    CHECK(f.statistik.besteKills == 17);
-    CHECK(f.statistik.laengsterTreffer == doctest::Approx(118.4f));
-    CHECK(f.waffe(WaffenKlasse::Mp).schuesse == 250);
-    CHECK(f.waffe(WaffenKlasse::Mp).treffer == 106);
+    // Round end: shots and hits per weapon, best values.
+    HudState round;
+    round.kills = 17;
+    round.longestHit = 118.4f;
+    round.damageSum = 2345.0f;
+    round.weapons[static_cast<std::size_t>(WeaponClass::Smg)] = {200, 96};
+    round.weapons[static_cast<std::size_t>(WeaponClass::Pistol)] = {12, 5};
+    recordRoundEnd(prog, 6, 300.0f, round);
+    CHECK(prog.stats.rounds == 1);
+    CHECK(prog.stats.bestWave == 6);
+    CHECK(prog.stats.bestKills == 17);
+    CHECK(prog.stats.longestHit == doctest::Approx(118.4f));
+    CHECK(prog.weapon(WeaponClass::Smg).shots == 200);
+    CHECK(prog.weapon(WeaponClass::Smg).hits == 96);
+    CHECK(prog.weapon(WeaponClass::Pistol).shots == 12);
+    // A weaker round does not lower best values, shots keep accumulating.
+    HudState second;
+    second.kills = 3;
+    second.longestHit = 20.0f;
+    second.weapons[static_cast<std::size_t>(WeaponClass::Smg)] = {50, 10};
+    recordRoundEnd(prog, 2, 60.0f, second);
+    CHECK(prog.stats.bestKills == 17);
+    CHECK(prog.stats.longestHit == doctest::Approx(118.4f));
+    CHECK(prog.weapon(WeaponClass::Smg).shots == 250);
+    CHECK(prog.weapon(WeaponClass::Smg).hits == 106);
 
-    // Speichern und Laden.
-    f.neu = {"smg:holo", "perk:tough"};
-    Fortschritt gelesen;
-    std::string fehler;
-    REQUIRE(fortschrittAusText(alsText(f), &gelesen, &fehler));
-    CHECK(gelesen.waffe(WaffenKlasse::Mp).kopfKills == 1);
-    CHECK(gelesen.waffe(WaffenKlasse::Mp).schuesse == 250);
-    CHECK(gelesen.waffe(WaffenKlasse::Mp).treffer == 106);
-    CHECK(gelesen.statistik.besteKills == 17);
-    CHECK(gelesen.statistik.laengsterTreffer == doctest::Approx(118.4f));
-    CHECK(gelesen.neu == f.neu);
+    // Save and load.
+    prog.unseen = {"smg:holo", "perk:tough"};
+    Progress read;
+    std::string error;
+    REQUIRE(progressFromText(toText(prog), &read, &error));
+    CHECK(read.weapon(WeaponClass::Smg).headKills == 1);
+    CHECK(read.weapon(WeaponClass::Smg).shots == 250);
+    CHECK(read.weapon(WeaponClass::Smg).hits == 106);
+    CHECK(read.stats.bestKills == 17);
+    CHECK(read.stats.longestHit == doctest::Approx(118.4f));
+    CHECK(read.unseen == prog.unseen);
 
-    // Ein alter Spielstand (ohne die neuen Felder) wird weiter gelesen; die neuen Zähler beginnen bei 0.
-    const std::string alt =
+    // An old save (without the new fields) is still readable; new counters start at 0.
+    const std::string old =
         "version = 1\nplayer_xp = 9250\nseed = 5\n"
         "[weapons.smg]\nxp = 700\nkills = 31\ncamos = [\"camo_woodland\"]\n"
         "[stats]\nmatches = 4\nkills = 80\nheadshots = 12\nbest_wave = 7\nplaytime_seconds = 1234.5\nbest_streak = 4\n"
         "[stats.medals]\nlong_shot = 2\n";
-    Fortschritt altGelesen;
-    REQUIRE(fortschrittAusText(alt, &altGelesen, &fehler));
-    CHECK(altGelesen.spielerXp == 9250);
-    CHECK(altGelesen.waffe(WaffenKlasse::Mp).kills == 31);
-    CHECK(altGelesen.waffe(WaffenKlasse::Mp).kopfKills == 0);
-    CHECK(altGelesen.waffe(WaffenKlasse::Mp).killsVorKopfzaehlung == 31); // die alten Kills zählen nicht für die Quote
-    CHECK(gelesen.waffe(WaffenKlasse::Mp).killsVorKopfzaehlung == 0);
-    CHECK(altGelesen.waffe(WaffenKlasse::Mp).schuesse == 0);
-    CHECK(altGelesen.waffe(WaffenKlasse::Mp).treffer == 0);
-    CHECK(altGelesen.statistik.besteWelle == 7);
-    CHECK(altGelesen.statistik.besteKills == 0);
-    CHECK(altGelesen.statistik.laengsterTreffer == doctest::Approx(0.0f));
-    CHECK(altGelesen.statistik.medaillen[static_cast<std::size_t>(Medaille::Weitschuss)] == 2);
-    CHECK(altGelesen.neu.empty()); // nichts schon Freigeschaltetes gilt nachträglich als „neu“
+    Progress oldRead;
+    REQUIRE(progressFromText(old, &oldRead, &error));
+    CHECK(oldRead.playerXp == 9250);
+    CHECK(oldRead.weapon(WeaponClass::Smg).kills == 31);
+    CHECK(oldRead.weapon(WeaponClass::Smg).headKills == 0);
+    CHECK(oldRead.weapon(WeaponClass::Smg).killsBeforeHeadTracking == 31); // old kills do not count toward ratio
+    CHECK(read.weapon(WeaponClass::Smg).killsBeforeHeadTracking == 0);
+    CHECK(oldRead.weapon(WeaponClass::Smg).shots == 0);
+    CHECK(oldRead.weapon(WeaponClass::Smg).hits == 0);
+    CHECK(oldRead.stats.bestWave == 7);
+    CHECK(oldRead.stats.bestKills == 0);
+    CHECK(oldRead.stats.longestHit == doctest::Approx(0.0f));
+    CHECK(oldRead.stats.medals[static_cast<std::size_t>(Medal::Longshot)] == 2);
+    CHECK(oldRead.unseen.empty()); // nothing already unlocked is retroactively marked "new"
 }
 
-TEST_CASE("Marke NEU (M5d, Schritt 16.3): nur frisch Freigeschaltetes, verschwindet nach dem Ansehen") {
-    const Werte& w = *grundwerte();
-    Fortschritt f;
-    CHECK(f.neu.empty());
-    // Genug XP mit der MP für mehrere Waffenlevel: Die Teile dieser Level sind danach „neu“.
-    FortschrittsEreignis kill;
-    kill.art = FortschrittsEreignis::Art::Kill;
-    kill.quelle = KillQuelle::Waffe;
-    kill.waffe = static_cast<int>(WaffenKlasse::Sturmgewehr);
-    kill.xp = 100;
-    for (int i = 0; i < 60; ++i) bucheEreignis(f, w, kill);
-    const int level = waffenLevel(w.fortschritt, f.waffe(WaffenKlasse::Sturmgewehr).xp).level;
+TEST_CASE("NEW badge (M5d, step 16.3): only newly unlocked items, disappears after viewing") {
+    const Values& v = *baseValues();
+    Progress prog;
+    CHECK(prog.unseen.empty());
+    // Enough XP with the SMG for multiple weapon levels: the parts of those levels are then "new".
+    ProgressEvent killEvt;
+    killEvt.kind = ProgressEvent::Kind::Kill;
+    killEvt.source = KillSource::Weapon;
+    killEvt.weapon = static_cast<int>(WeaponClass::AssaultRifle);
+    killEvt.xp = 100;
+    for (int i = 0; i < 60; ++i) recordProgressEvent(prog, v, killEvt);
+    const int level = weaponLevel(v.progress, prog.weapon(WeaponClass::AssaultRifle).xp).level;
     REQUIRE(level >= 2);
-    int erwartet = 0;
-    for (const auto& [teil, ab] : w.fortschritt.teilAbLevel[static_cast<std::size_t>(WaffenKlasse::Sturmgewehr)]) {
-        if (ab >= 2 && ab <= level) {
-            ++erwartet;
-            CHECK(istNeu(f, neuSchluessel(WaffenKlasse::Sturmgewehr, teil)));
+    int expected = 0;
+    for (const auto& [part, at] : v.progress.partUnlockLevel[static_cast<std::size_t>(WeaponClass::AssaultRifle)]) {
+        if (at >= 2 && at <= level) {
+            ++expected;
+            CHECK(isUnseen(prog, unseenKeyPart(WeaponClass::AssaultRifle, part)));
         } else {
-            CHECK_FALSE(istNeu(f, neuSchluessel(WaffenKlasse::Sturmgewehr, teil))); // von Anfang an frei oder noch gesperrt
+            CHECK_FALSE(isUnseen(prog, unseenKeyPart(WeaponClass::AssaultRifle, part))); // unlocked from start or still locked
         }
     }
-    CHECK(erwartet > 0);
-    // Ansehen nimmt die Marke weg, genau einmal.
-    const std::string erster = f.neu.front();
-    CHECK(nimmNeu(f, erster));
-    CHECK_FALSE(istNeu(f, erster));
-    CHECK_FALSE(nimmNeu(f, erster));
+    CHECK(expected > 0);
+    // Viewing removes the badge, exactly once.
+    const std::string first = prog.unseen.front();
+    CHECK(clearUnseen(prog, first));
+    CHECK_FALSE(isUnseen(prog, first));
+    CHECK_FALSE(clearUnseen(prog, first));
 }
 
-TEST_CASE("Fast geschafft (M5d, Schritt 16.5): das nächste Ziel steht vorn") {
-    const Werte& w = *grundwerte();
-    Fortschritt f;
-    // Neuer Spielstand: Es gibt immer das nächste Spielerlevel.
-    std::vector<NaechstesZiel> ziele = naechsteZiele(f, w, 3);
-    REQUIRE_FALSE(ziele.empty());
-    bool hatSpieler = false;
-    for (const NaechstesZiel& z : ziele) hatSpieler = hatSpieler || z.art == NaechstesZiel::Art::SpielerLevel;
-    CHECK(hatSpieler);
-    for (std::size_t i = 1; i < ziele.size(); ++i) CHECK(ziele[i - 1].anteil >= ziele[i].anteil);
+TEST_CASE("Almost there (M5d, step 16.5): the closest goal is first") {
+    const Values& v = *baseValues();
+    Progress prog;
+    // Fresh save: there is always the next player level.
+    std::vector<NextGoal> goals = nextGoals(prog, v, 3);
+    REQUIRE_FALSE(goals.empty());
+    bool hasPlayer = false;
+    for (const NextGoal& g : goals) hasPlayer = hasPlayer || g.kind == NextGoal::Kind::PlayerLevel;
+    CHECK(hasPlayer);
+    for (std::size_t i = 1; i < goals.size(); ++i) CHECK(goals[i - 1].ratio >= goals[i].ratio);
 
-    // Kurz vor dem nächsten Spielerlevel: Dieses Ziel steht ganz vorn, mit den fehlenden XP im Text.
-    const LevelStand eins = spielerLevel(w.fortschritt, 0);
-    REQUIRE(eins.xpFuersLevel > 10);
-    f.spielerXp = eins.xpFuersLevel - 7;
-    ziele = naechsteZiele(f, w, 3);
-    REQUIRE_FALSE(ziele.empty());
-    CHECK(ziele.front().art == NaechstesZiel::Art::SpielerLevel);
-    CHECK(ziele.front().fehlt == 7);
-    CHECK(ziele.front().text == "7 XP bis Spielerlevel 2");
+    // Just before the next player level: this goal is first, with missing XP in text.
+    const LevelInfo one = playerLevel(v.progress, 0);
+    REQUIRE(one.xpForLevel > 10);
+    prog.playerXp = one.xpForLevel - 7;
+    goals = nextGoals(prog, v, 3);
+    REQUIRE_FALSE(goals.empty());
+    CHECK(goals.front().kind == NextGoal::Kind::PlayerLevel);
+    CHECK(goals.front().remaining == 7);
+    CHECK(goals.front().text == "7 XP to Player Level 2");
 
-    // Ein Tarnmuster, dem nur noch ein Kill fehlt, schlägt alles andere.
-    const TarnAufgabe* erste = nullptr;
-    for (const TarnAufgabe& t : w.fortschritt.tarnmuster) {
-        if (!t.goldAlle && t.nach.empty() && t.art == AufgabenArt::Kills && !erste) erste = &t;
+    // A camo with only one kill remaining beats everything else.
+    const CamoChallenge* firstCamo = nullptr;
+    for (const CamoChallenge& t : v.progress.camoChallenges) {
+        if (!t.allGold && t.prerequisite.empty() && t.kind == ChallengeKind::Kills && !firstCamo) firstCamo = &t;
     }
-    REQUIRE(erste);
-    Fortschritt g;
-    g.waffe(WaffenKlasse::Sturmgewehr).kills = erste->anzahl - 1;
-    g.waffe(WaffenKlasse::Sturmgewehr).tarnStand.push_back({erste->teil, erste->anzahl - 1});
-    ziele = naechsteZiele(g, w, 3);
-    REQUIRE_FALSE(ziele.empty());
-    CHECK(ziele.front().art == NaechstesZiel::Art::Tarnmuster);
-    CHECK(ziele.front().fehlt == 1);
-    CHECK(ziele.front().waffe == static_cast<int>(WaffenKlasse::Sturmgewehr));
-    CHECK(ziele.front().text.rfind("Nur noch 1 Kill bis ", 0) == 0);
-    // Höchstens so viele, wie verlangt.
-    CHECK(naechsteZiele(g, w, 2).size() <= 2);
+    REQUIRE(firstCamo);
+    Progress g;
+    g.weapon(WeaponClass::AssaultRifle).kills = firstCamo->target - 1;
+    g.weapon(WeaponClass::AssaultRifle).camoProgress.push_back({firstCamo->partId, firstCamo->target - 1});
+    goals = nextGoals(g, v, 3);
+    REQUIRE_FALSE(goals.empty());
+    CHECK(goals.front().kind == NextGoal::Kind::Camo);
+    CHECK(goals.front().remaining == 1);
+    CHECK(goals.front().weapon == static_cast<int>(WeaponClass::AssaultRifle));
+    CHECK(goals.front().text.rfind("Only 1 Kill to ", 0) == 0);
+    // At most as many as requested.
+    CHECK(nextGoals(g, v, 2).size() <= 2);
 }
 
 // ---------------------------------------------------------------------------
-// Buchen: XP, Level, Meldungen
+// Recording: XP, level, notices
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Fortschritt: Kill mit Waffe gibt Spieler- und Waffen-XP, Granate und Messer nur Spieler-XP") {
-    const Werte& w = *grundwerte();
-    Fortschritt f;
-    bucheEreignis(f, w, kill(static_cast<int>(MP), true, GegnerTyp::Soldat, KillQuelle::Waffe, 150));
-    CHECK(f.spielerXp == 150);
-    CHECK(f.waffe(MP).xp == 150);
-    CHECK(f.waffe(STURM).xp == 0);
-    bucheEreignis(f, w, kill(-1, false, GegnerTyp::Soldat, KillQuelle::Granate, 100));
-    bucheEreignis(f, w, kill(-1, false, GegnerTyp::Soldat, KillQuelle::Messer, 100));
-    bucheEreignis(f, w, kill(-1, false, GegnerTyp::Soldat, KillQuelle::Fass, 100));
-    CHECK(f.spielerXp == 450);
-    CHECK(f.waffe(MP).xp == 150);
-    CHECK(f.statistik.kills == 4);
-    CHECK(f.statistik.kopfschuesse == 1);
-    FortschrittsEreignis bonus;
-    bonus.art = FortschrittsEreignis::Art::Zwischenziel;
+TEST_CASE("Progress: weapon kill gives player and weapon XP, grenade and knife only player XP") {
+    const Values& v = *baseValues();
+    Progress prog;
+    recordProgressEvent(prog, v, kill(static_cast<int>(SMG), true, EnemyType::Soldier, KillSource::Weapon, 150));
+    CHECK(prog.playerXp == 150);
+    CHECK(prog.weapon(SMG).xp == 150);
+    CHECK(prog.weapon(ASSAULT).xp == 0);
+    recordProgressEvent(prog, v, kill(-1, false, EnemyType::Soldier, KillSource::Grenade, 100));
+    recordProgressEvent(prog, v, kill(-1, false, EnemyType::Soldier, KillSource::Knife, 100));
+    recordProgressEvent(prog, v, kill(-1, false, EnemyType::Soldier, KillSource::Barrel, 100));
+    CHECK(prog.playerXp == 450);
+    CHECK(prog.weapon(SMG).xp == 150);
+    CHECK(prog.stats.kills == 4);
+    CHECK(prog.stats.headshots == 1);
+    ProgressEvent bonus;
+    bonus.kind = ProgressEvent::Kind::Checkpoint;
     bonus.xp = 500;
-    bucheEreignis(f, w, bonus);
-    CHECK(f.spielerXp == 950);
+    recordProgressEvent(prog, v, bonus);
+    CHECK(prog.playerXp == 950);
 }
 
-TEST_CASE("Fortschritt: Levelaufstieg meldet die neuen Teile, z. B. 'Waffe Level 2 - neu: ...'") {
-    const Werte& w = *grundwerte();
-    Fortschritt f;
-    const int bisLevel2 = xpFuerWaffenlevel(w, 2);
-    const std::vector<FortschrittsMeldung> m = bucheEreignis(f, w, kill(static_cast<int>(STURM), false, GegnerTyp::Soldat, KillQuelle::Waffe, bisLevel2));
-    bool waffenMeldung = false;
-    for (const FortschrittsMeldung& meldung : m) {
-        if (meldung.art != FortschrittsMeldung::Art::WaffenLevel) continue;
-        waffenMeldung = true;
-        CHECK(meldung.level == 2);
-        CHECK(meldung.text.find(w.sturmgewehr.name + " Level 2") == 0);
-        // Alle Teile von Level 2 stehen im Text.
-        for (const auto& [teil, ab] : w.fortschritt.teilAbLevel[static_cast<std::size_t>(STURM)]) {
-            if (ab == 2) CHECK(meldung.text.find(findeAttachment(w, teil, STURM)->name) != std::string::npos);
+TEST_CASE("Progress: level up reports the new parts, e.g. 'Weapon Level 2 - new: ...'") {
+    const Values& v = *baseValues();
+    Progress prog;
+    const int toLevel2 = xpForWeaponLevel(v, 2);
+    const std::vector<ProgressNotice> m = recordProgressEvent(prog, v, kill(static_cast<int>(ASSAULT), false, EnemyType::Soldier, KillSource::Weapon, toLevel2));
+    bool weaponNotice = false;
+    for (const ProgressNotice& notice : m) {
+        if (notice.kind != ProgressNotice::Kind::WeaponLevel) continue;
+        weaponNotice = true;
+        CHECK(notice.level == 2);
+        CHECK(notice.text.find(v.assaultRifle.name + " Level 2") == 0);
+        // All parts of level 2 are in the text.
+        for (const auto& [part, at] : v.progress.partUnlockLevel[static_cast<std::size_t>(ASSAULT)]) {
+            if (at == 2) CHECK(notice.text.find(findAttachment(v, part, ASSAULT)->name) != std::string::npos);
         }
     }
-    CHECK(waffenMeldung);
-    // Spielerlevel bis zur MP: Die Meldung nennt die MP.
-    const int mpAb = w.fortschritt.waffeAbLevel[static_cast<std::size_t>(MP)];
-    Fortschritt g;
-    g.spielerXp = xpFuerSpielerlevel(w, mpAb) - 1;
-    const std::vector<FortschrittsMeldung> m2 = bucheEreignis(g, w, kill(-1, false, GegnerTyp::Soldat, KillQuelle::Messer, 1));
+    CHECK(weaponNotice);
+    // Player level up to SMG: notice names the SMG.
+    const int smgAt = v.progress.weaponUnlockLevel[static_cast<std::size_t>(SMG)];
+    Progress g;
+    g.playerXp = xpForPlayerLevel(v, smgAt) - 1;
+    const std::vector<ProgressNotice> m2 = recordProgressEvent(g, v, kill(-1, false, EnemyType::Soldier, KillSource::Knife, 1));
     REQUIRE(m2.size() >= 1);
-    CHECK(m2[0].art == FortschrittsMeldung::Art::SpielerLevel);
-    CHECK(m2[0].text.find(w.mp.name) != std::string::npos);
-    // Viele XP auf einmal: jede Stufe bekommt eine eigene Meldung.
-    Fortschritt h;
-    const std::vector<FortschrittsMeldung> m3 = bucheEreignis(h, w, kill(-1, false, GegnerTyp::Soldat, KillQuelle::Messer, xpFuerSpielerlevel(w, 4)));
-    int stufen = 0;
-    for (const FortschrittsMeldung& meldung : m3) stufen += meldung.art == FortschrittsMeldung::Art::SpielerLevel ? 1 : 0;
-    CHECK(stufen == 3);
+    CHECK(m2[0].kind == ProgressNotice::Kind::PlayerLevel);
+    CHECK(m2[0].text.find(v.smg.name) != std::string::npos);
+    // Lots of XP at once: each level gets its own notice.
+    Progress h;
+    const std::vector<ProgressNotice> m3 = recordProgressEvent(h, v, kill(-1, false, EnemyType::Soldier, KillSource::Knife, xpForPlayerLevel(v, 4)));
+    int levels = 0;
+    for (const ProgressNotice& notice : m3) levels += notice.kind == ProgressNotice::Kind::PlayerLevel ? 1 : 0;
+    CHECK(levels == 3);
 }
 
 // ---------------------------------------------------------------------------
-// Tarnmuster
+// Camos
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Tarnmuster: Flecktarn, Tigerstreifen, Digital, dann Gold, und Diamant für Gold an allen Waffen") {
-    const Werte& w = *grundwerte();
-    const FortschrittWerte& fw = w.fortschritt;
-    auto aufgabe = [&](const char* id) {
-        for (const TarnAufgabe& t : fw.tarnmuster) {
-            if (t.teil == id) return t;
+TEST_CASE("Camos: Woodland, Tiger, Digital, then Gold, and Diamond for Gold on all weapons") {
+    const Values& v = *baseValues();
+    const ProgressValues& pv = v.progress;
+    auto challenge = [&](const char* id) {
+        for (const CamoChallenge& t : pv.camoChallenges) {
+            if (t.partId == id) return t;
         }
-        FAIL("Tarnmuster fehlt: " << id);
-        return TarnAufgabe{};
+        FAIL("Camo missing: " << id);
+        return CamoChallenge{};
     };
-    const int kills = aufgabe("camo_woodland").anzahl, kopf = aufgabe("camo_tiger").anzahl;
-    const int gepanzerte = aufgabe("camo_digital").anzahl, gold = aufgabe("camo_gold").anzahl;
-    Fortschritt f;
-    const int m = static_cast<int>(MP);
-    CHECK_FALSE(teilFrei(w, f, MP, "camo_woodland"));
-    CHECK(sperrGrund(w, f, MP, "camo_woodland").find("(0/" + std::to_string(kills) + ")") != std::string::npos);
-    // Kopfschüsse vor dem Gold zählen nicht fürs Gold.
-    for (int i = 0; i < kills - 1; ++i) bucheEreignis(f, w, kill(m, i < kopf));
-    CHECK_FALSE(teilFrei(w, f, MP, "camo_woodland"));
-    CHECK(teilFrei(w, f, MP, "camo_tiger") == (kills - 1 >= kopf));
-    const std::vector<FortschrittsMeldung> meldungen = bucheEreignis(f, w, kill(m));
-    CHECK(teilFrei(w, f, MP, "camo_woodland"));
-    bool gemeldet = false;
-    for (const FortschrittsMeldung& meldung : meldungen) gemeldet = gemeldet || meldung.art == FortschrittsMeldung::Art::Tarnmuster;
-    CHECK(gemeldet);
-    CHECK_FALSE(teilFrei(w, f, STURM, "camo_woodland")); // gilt nur für diese Waffe
-    for (int i = 0; i < kopf; ++i) bucheEreignis(f, w, kill(m, true));
-    CHECK(teilFrei(w, f, MP, "camo_tiger"));
-    CHECK(sperrGrund(w, f, MP, "camo_gold").find("erst") == 0); // Digital fehlt noch
-    for (int i = 0; i < gepanzerte; ++i) bucheEreignis(f, w, kill(m, false, GegnerTyp::Gepanzerter));
-    CHECK(teilFrei(w, f, MP, "camo_digital"));
-    CHECK_FALSE(teilFrei(w, f, MP, "camo_gold"));
-    for (int i = 0; i < gold - 1; ++i) bucheEreignis(f, w, kill(m, true));
-    CHECK_FALSE(teilFrei(w, f, MP, "camo_gold"));
-    bucheEreignis(f, w, kill(m, true));
-    CHECK(teilFrei(w, f, MP, "camo_gold"));
-    // Diamant: erst, wenn alle Waffen Gold haben (alle 17 Waffen).
-    CHECK_FALSE(teilFrei(w, f, MP, "camo_diamond"));
-    REQUIRE(WAFFEN_ANZAHL == 17);
-    const WaffenKlasse GL = WaffenKlasse::Granatwerfer;
-    const std::string von = "/" + std::to_string(WAFFEN_ANZAHL) + ")";
-    CHECK(sperrGrund(w, f, MP, "camo_diamond").find("(1" + von) != std::string::npos);
-    // Gold an den übrigen Waffen außer Pistole und Granatwerfer reicht noch nicht.
-    for (int i = 0; i < WAFFEN_ANZAHL; ++i) {
-        const WaffenKlasse k = static_cast<WaffenKlasse>(i);
-        if (k == MP || k == PISTOLE || k == GL) continue;
-        f.waffe(k).tarnFrei = {"camo_woodland", "camo_tiger", "camo_digital", "camo_gold"};
+    const int kills = challenge("camo_woodland").target, head = challenge("camo_tiger").target;
+    const int armored = challenge("camo_digital").target, gold = challenge("camo_gold").target;
+    Progress prog;
+    const int m = static_cast<int>(SMG);
+    CHECK_FALSE(isPartUnlocked(v, prog, SMG, "camo_woodland"));
+    CHECK(lockReason(v, prog, SMG, "camo_woodland").find("(0/" + std::to_string(kills) + ")") != std::string::npos);
+    // Headshots before gold do not count toward gold.
+    for (int i = 0; i < kills - 1; ++i) recordProgressEvent(prog, v, kill(m, i < head));
+    CHECK_FALSE(isPartUnlocked(v, prog, SMG, "camo_woodland"));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_tiger") == (kills - 1 >= head));
+    const std::vector<ProgressNotice> notices = recordProgressEvent(prog, v, kill(m));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_woodland"));
+    bool noticed = false;
+    for (const ProgressNotice& notice : notices) noticed = noticed || notice.kind == ProgressNotice::Kind::Camo;
+    CHECK(noticed);
+    CHECK_FALSE(isPartUnlocked(v, prog, ASSAULT, "camo_woodland")); // only applies to this weapon
+    for (int i = 0; i < head; ++i) recordProgressEvent(prog, v, kill(m, true));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_tiger"));
+    CHECK(lockReason(v, prog, SMG, "camo_gold").find("First") == 0); // Digital still missing
+    for (int i = 0; i < armored; ++i) recordProgressEvent(prog, v, kill(m, false, EnemyType::Armored));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_digital"));
+    CHECK_FALSE(isPartUnlocked(v, prog, SMG, "camo_gold"));
+    for (int i = 0; i < gold - 1; ++i) recordProgressEvent(prog, v, kill(m, true));
+    CHECK_FALSE(isPartUnlocked(v, prog, SMG, "camo_gold"));
+    recordProgressEvent(prog, v, kill(m, true));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_gold"));
+    // Diamond: only when all weapons have Gold (all 17 weapons).
+    CHECK_FALSE(isPartUnlocked(v, prog, SMG, "camo_diamond"));
+    REQUIRE(WEAPON_COUNT == 17);
+    const WeaponClass GL = WeaponClass::GrenadeLauncher;
+    const std::string ofTotal = "/" + std::to_string(WEAPON_COUNT) + ")";
+    CHECK(lockReason(v, prog, SMG, "camo_diamond").find("(1" + ofTotal) != std::string::npos);
+    // Gold on the remaining weapons except Pistol and Grenade Launcher is not enough yet.
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass k = static_cast<WeaponClass>(i);
+        if (k == SMG || k == PISTOL || k == GL) continue;
+        prog.weapon(k).unlockedCamos = {"camo_woodland", "camo_tiger", "camo_digital", "camo_gold"};
     }
-    f.waffe(PISTOLE).tarnFrei = {"camo_woodland", "camo_tiger", "camo_digital"};
-    f.waffe(PISTOLE).tarnStand = {{"camo_gold", gold - 1}};
-    CHECK(sperrGrund(w, f, MP, "camo_diamond").find("(" + std::to_string(WAFFEN_ANZAHL - 2) + von) != std::string::npos);
-    bucheEreignis(f, w, kill(static_cast<int>(PISTOLE), true));
-    CHECK(teilFrei(w, f, PISTOLE, "camo_gold"));
-    CHECK(sperrGrund(w, f, MP, "camo_diamond").find("(" + std::to_string(WAFFEN_ANZAHL - 1) + von) != std::string::npos);
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) CHECK_FALSE(teilFrei(w, f, static_cast<WaffenKlasse>(k), "camo_diamond"));
-    // Die letzte Waffe ist der Granatwerfer: Seinem Gold fehlt noch ein Treffer.
-    f.waffe(GL).tarnFrei = {"camo_woodland", "camo_tiger", "camo_digital"};
-    f.waffe(GL).tarnStand = {{"camo_gold", gold - 1}};
-    bucheEreignis(f, w, kill(static_cast<int>(GL), true));
-    CHECK(teilFrei(w, f, GL, "camo_gold"));
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
+    prog.weapon(PISTOL).unlockedCamos = {"camo_woodland", "camo_tiger", "camo_digital"};
+    prog.weapon(PISTOL).camoProgress = {{"camo_gold", gold - 1}};
+    CHECK(lockReason(v, prog, SMG, "camo_diamond").find("(" + std::to_string(WEAPON_COUNT - 2) + ofTotal) != std::string::npos);
+    recordProgressEvent(prog, v, kill(static_cast<int>(PISTOL), true));
+    CHECK(isPartUnlocked(v, prog, PISTOL, "camo_gold"));
+    CHECK(lockReason(v, prog, SMG, "camo_diamond").find("(" + std::to_string(WEAPON_COUNT - 1) + ofTotal) != std::string::npos);
+    for (int k = 0; k < WEAPON_COUNT; ++k) CHECK_FALSE(isPartUnlocked(v, prog, static_cast<WeaponClass>(k), "camo_diamond"));
+    // Last weapon is Grenade Launcher: its Gold is still missing one hit.
+    prog.weapon(GL).unlockedCamos = {"camo_woodland", "camo_tiger", "camo_digital"};
+    prog.weapon(GL).camoProgress = {{"camo_gold", gold - 1}};
+    recordProgressEvent(prog, v, kill(static_cast<int>(GL), true));
+    CHECK(isPartUnlocked(v, prog, GL, "camo_gold"));
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
         CAPTURE(k);
-        CHECK(teilFrei(w, f, static_cast<WaffenKlasse>(k), "camo_diamond"));
+        CHECK(isPartUnlocked(v, prog, static_cast<WeaponClass>(k), "camo_diamond"));
     }
 }
 
-TEST_CASE("Skins: 39 Skins in 5 Kategorien, Spielerlevel-Skins, neue Herausforderungen und Dunkle Materie") {
-    const Werte& w = *grundwerte();
-    const FortschrittWerte& fw = w.fortschritt;
-    REQUIRE(fw.geladen);
+TEST_CASE("Skins: 39 skins in 5 categories, player-level skins, new challenges and Dark Matter") {
+    const Values& v = *baseValues();
+    const ProgressValues& pv = v.progress;
+    REQUIRE(pv.loaded);
 
-    // 1. Alle 5 Skin-Kategorien haben Kennung und Namen.
-    CHECK(std::string(skinKategorieKennung(SkinKategorie::Taktik)) == "tactical");
-    CHECK(std::string(skinKategorieKennung(SkinKategorie::Design)) == "design");
-    CHECK(std::string(skinKategorieKennung(SkinKategorie::Metall)) == "metal");
-    CHECK(std::string(skinKategorieKennung(SkinKategorie::Animiert)) == "animated");
-    CHECK(std::string(skinKategorieKennung(SkinKategorie::Reaktiv)) == "reactive");
-    CHECK(std::string(skinKategorieName(SkinKategorie::Metall)) == "Metal & Crystal");
+    // 1. All 5 skin categories have id and name.
+    CHECK(std::string(skinCategoryId(SkinCategory::Tactical)) == "tactical");
+    CHECK(std::string(skinCategoryId(SkinCategory::Design)) == "design");
+    CHECK(std::string(skinCategoryId(SkinCategory::Metallic)) == "metal");
+    CHECK(std::string(skinCategoryId(SkinCategory::Animated)) == "animated");
+    CHECK(std::string(skinCategoryId(SkinCategory::Reactive)) == "reactive");
+    CHECK(std::string(skinCategoryName(SkinCategory::Metallic)) == "Metal & Crystal");
 
-    // 2. Alle 39 Skins existieren für alle 7 Waffen mit erwarteten Kategorien.
-    std::array<int, SKIN_KATEGORIE_ANZAHL> proKat{};
-    int skinsAnSturm = 0;
-    for (const AttachmentWerte* a : teileFuer(w, STURM)) {
-        if (a->slot != Slot::Kosmetik) continue;
-        ++skinsAnSturm;
-        ++proKat[static_cast<std::size_t>(a->skinKategorie)];
+    // 2. All 39 skins exist for all 7 weapons with expected categories.
+    std::array<int, SKIN_CATEGORY_COUNT> perCat{};
+    int skinsOnAssault = 0;
+    for (const AttachmentValues* a : partsFor(v, ASSAULT)) {
+        if (a->slot != Slot::Cosmetic) continue;
+        ++skinsOnAssault;
+        ++perCat[static_cast<std::size_t>(a->skinCategory)];
         CHECK_FALSE(a->name.empty());
-        CHECK_FALSE(a->beschreibung.empty());
-        for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-            CHECK(findeAttachment(w, a->id, static_cast<WaffenKlasse>(k)) != nullptr);
+        CHECK_FALSE(a->description.empty());
+        for (int k = 0; k < WEAPON_COUNT; ++k) {
+            CHECK(findAttachment(v, a->id, static_cast<WeaponClass>(k)) != nullptr);
         }
     }
-    CHECK(skinsAnSturm == 41);
-    CHECK(proKat[static_cast<std::size_t>(SkinKategorie::Taktik)] == 12);
-    CHECK(proKat[static_cast<std::size_t>(SkinKategorie::Design)] == 8);
-    CHECK(proKat[static_cast<std::size_t>(SkinKategorie::Metall)] == 9);
-    CHECK(proKat[static_cast<std::size_t>(SkinKategorie::Animiert)] == 10);
-    CHECK(proKat[static_cast<std::size_t>(SkinKategorie::Reaktiv)] == 2);
-    const AttachmentWerte* leo = findeAttachment(w, "camo_leopard", STURM);
-    const AttachmentWerte* leoPink = findeAttachment(w, "camo_leopard_pink", STURM);
+    CHECK(skinsOnAssault == 41);
+    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Tactical)] == 12);
+    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Design)] == 8);
+    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Metallic)] == 9);
+    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Animated)] == 10);
+    CHECK(perCat[static_cast<std::size_t>(SkinCategory::Reactive)] == 2);
+    const AttachmentValues* leo = findAttachment(v, "camo_leopard", ASSAULT);
+    const AttachmentValues* leoPink = findAttachment(v, "camo_leopard_pink", ASSAULT);
     REQUIRE(leo != nullptr);
     REQUIRE(leoPink != nullptr);
-    CHECK(leo->muster == TarnMuster::Leopard);
-    CHECK(leo->skinKategorie == SkinKategorie::Design);
-    CHECK(leoPink->muster == TarnMuster::LeopardPink);
-    CHECK(leoPink->skinKategorie == SkinKategorie::Design);
+    CHECK(leo->pattern == CamoPattern::Leopard);
+    CHECK(leo->skinCategory == SkinCategory::Design);
+    CHECK(leoPink->pattern == CamoPattern::LeopardPink);
+    CHECK(leoPink->skinCategory == SkinCategory::Design);
 
-    // 3. [skins_spielerlevel]: 8 Skins, teilAbSpielerlevel, teilAbWaffenlevel, sperrGrund, Meldung & NEU.
-    CHECK(fw.skinAbLevel.size() == 8);
-    CHECK(teilAbSpielerlevel(w, "camo_arctic") == 2);
-    CHECK(teilAbSpielerlevel(w, "camo_mercury") == 95);
-    CHECK(teilAbSpielerlevel(w, "charm_crosshair") == 10);
-    CHECK(teilAbSpielerlevel(w, "camo_woodland") == 0);
-    CHECK(teilAbWaffenlevel(w, STURM, "camo_arctic") == 0);
+    // 3. [skins_player_level]: 8 skins, partUnlockPlayerLevel, partUnlockWeaponLevel, lockReason, notice & NEW.
+    CHECK(pv.skinUnlockLevel.size() == 8);
+    CHECK(partUnlockPlayerLevel(v, "camo_arctic") == 2);
+    CHECK(partUnlockPlayerLevel(v, "camo_mercury") == 95);
+    CHECK(partUnlockPlayerLevel(v, "charm_crosshair") == 10);
+    CHECK(partUnlockPlayerLevel(v, "camo_woodland") == 0);
+    CHECK(partUnlockWeaponLevel(v, ASSAULT, "camo_arctic") == 0);
 
-    Fortschritt sl;
-    CHECK_FALSE(teilFrei(w, sl, STURM, "camo_arctic"));
-    CHECK(sperrGrund(w, sl, STURM, "camo_arctic") == "ab Spielerlevel 2");
-    const std::vector<FortschrittsMeldung> lvl2 =
-        bucheEreignis(sl, w, kill(-1, false, GegnerTyp::Soldat, KillQuelle::Messer, xpFuerSpielerlevel(w, 2)));
-    CHECK(teilFrei(w, sl, STURM, "camo_arctic"));
-    CHECK(teilFrei(w, sl, PISTOLE, "camo_arctic"));
-    CHECK(istNeu(sl, neuSchluessel(STURM, "camo_arctic")));
-    bool meldetArktis = false;
-    for (const FortschrittsMeldung& m : lvl2) {
-        if (m.art == FortschrittsMeldung::Art::SpielerLevel && m.text.find("Arctic") != std::string::npos) meldetArktis = true;
+    Progress sl;
+    CHECK_FALSE(isPartUnlocked(v, sl, ASSAULT, "camo_arctic"));
+    CHECK(lockReason(v, sl, ASSAULT, "camo_arctic") == "Player Level 2");
+    const std::vector<ProgressNotice> lvl2 =
+        recordProgressEvent(sl, v, kill(-1, false, EnemyType::Soldier, KillSource::Knife, xpForPlayerLevel(v, 2)));
+    CHECK(isPartUnlocked(v, sl, ASSAULT, "camo_arctic"));
+    CHECK(isPartUnlocked(v, sl, PISTOL, "camo_arctic"));
+    CHECK(isUnseen(sl, unseenKeyPart(ASSAULT, "camo_arctic")));
+    bool noticedArctic = false;
+    for (const ProgressNotice& m : lvl2) {
+        if (m.kind == ProgressNotice::Kind::PlayerLevel && m.text.find("Arctic") != std::string::npos) noticedArctic = true;
     }
-    CHECK(meldetArktis);
+    CHECK(noticedArctic);
 
-    // 4. Neue Herausforderungen: Stürmer, Spezialisten, Infiltrator, Grenadier, Sniper, Juggernaut, Serie, InBewegung.
-    auto aufgabe = [&](const char* id) {
-        for (const TarnAufgabe& t : fw.tarnmuster) {
-            if (t.teil == id) return t;
+    // 4. New challenges: Rusher, Specialists, Infiltrator, Grenadier, Sniper, Juggernaut, Streak, OnTheMove.
+    auto challenge = [&](const char* id) {
+        for (const CamoChallenge& t : pv.camoChallenges) {
+            if (t.partId == id) return t;
         }
-        FAIL("Tarnmuster fehlt: " << id);
-        return TarnAufgabe{};
+        FAIL("Camo missing: " << id);
+        return CamoChallenge{};
     };
-    Fortschritt f;
-    const int m = static_cast<int>(MP);
-    // Stürmer -> tarn_warnung
-    const int warnungN = aufgabe("camo_hazard").anzahl;
-    for (int i = 0; i < warnungN; ++i) bucheEreignis(f, w, kill(m, false, GegnerTyp::Stuermer));
-    CHECK(teilFrei(w, f, MP, "camo_hazard"));
-    // Spezialisten zählen für tarn_damast, Soldat & Stürmer nicht.
-    CHECK(sperrGrund(w, f, MP, "camo_damascus").find("(0/") != std::string::npos);
-    bucheEreignis(f, w, kill(m, false, GegnerTyp::Soldat));
-    CHECK(sperrGrund(w, f, MP, "camo_damascus").find("(0/") != std::string::npos);
-    // Infiltrator, Grenadier, Sniper, Juggernaut -> eigene Skins + Spezialisten.
-    for (int i = 0; i < aufgabe("camo_viper").anzahl; ++i) bucheEreignis(f, w, kill(m, false, GegnerTyp::Infiltrator));
-    CHECK(teilFrei(w, f, MP, "camo_viper"));
-    for (int i = 0; i < aufgabe("camo_wasteland").anzahl; ++i) bucheEreignis(f, w, kill(m, false, GegnerTyp::Grenadier));
-    CHECK(teilFrei(w, f, MP, "camo_wasteland"));
-    CHECK(teilFrei(w, f, MP, "camo_damascus")); // 10 Infiltrator + 10 Grenadier = 20 Spezialisten!
-    for (int i = 0; i < aufgabe("camo_titanium").anzahl; ++i) bucheEreignis(f, w, kill(m, false, GegnerTyp::Sniper));
-    CHECK(teilFrei(w, f, MP, "camo_titanium"));
-    for (int i = 0; i < aufgabe("camo_obsidian").anzahl; ++i) bucheEreignis(f, w, kill(m, false, GegnerTyp::Juggernaut));
-    CHECK(teilFrei(w, f, MP, "camo_obsidian"));
-    CHECK(teilFrei(w, f, MP, "camo_emerald")); // 35 Spezialisten erreicht!
+    Progress prog;
+    const int m = static_cast<int>(SMG);
+    // Rusher -> camo_hazard
+    const int hazardN = challenge("camo_hazard").target;
+    for (int i = 0; i < hazardN; ++i) recordProgressEvent(prog, v, kill(m, false, EnemyType::Rusher));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_hazard"));
+    // Specialists count for camo_damascus, Soldier & Rusher do not.
+    CHECK(lockReason(v, prog, SMG, "camo_damascus").find("(0/") != std::string::npos);
+    recordProgressEvent(prog, v, kill(m, false, EnemyType::Soldier));
+    CHECK(lockReason(v, prog, SMG, "camo_damascus").find("(0/") != std::string::npos);
+    // Infiltrator, Grenadier, Sniper, Juggernaut -> own skins + specialists.
+    for (int i = 0; i < challenge("camo_viper").target; ++i) recordProgressEvent(prog, v, kill(m, false, EnemyType::Infiltrator));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_viper"));
+    for (int i = 0; i < challenge("camo_wasteland").target; ++i) recordProgressEvent(prog, v, kill(m, false, EnemyType::Grenadier));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_wasteland"));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_damascus")); // 10 Infiltrator + 10 Grenadier = 20 Specialists!
+    for (int i = 0; i < challenge("camo_titanium").target; ++i) recordProgressEvent(prog, v, kill(m, false, EnemyType::Sniper));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_titanium"));
+    for (int i = 0; i < challenge("camo_obsidian").target; ++i) recordProgressEvent(prog, v, kill(m, false, EnemyType::Juggernaut));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_obsidian"));
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_emerald")); // 35 Specialists reached!
 
-    // Serie -> tarn_marmor (nur mit Waffe und serie >= 2)
-    FortschrittsEreignis serieMesser;
-    serieMesser.art = FortschrittsEreignis::Art::Serie;
-    serieMesser.quelle = KillQuelle::Messer;
-    serieMesser.waffe = -1;
-    serieMesser.serie = 2;
-    bucheEreignis(f, w, serieMesser);
-    CHECK(sperrGrund(w, f, MP, "camo_marble").find("(0/") != std::string::npos);
-    FortschrittsEreignis serieWaffe;
-    serieWaffe.art = FortschrittsEreignis::Art::Serie;
-    serieWaffe.quelle = KillQuelle::Waffe;
-    serieWaffe.waffe = m;
-    serieWaffe.serie = 2;
-    for (int i = 0; i < aufgabe("camo_marble").anzahl; ++i) bucheEreignis(f, w, serieWaffe);
-    CHECK(teilFrei(w, f, MP, "camo_marble"));
-    CHECK_FALSE(teilFrei(w, f, STURM, "camo_marble"));
+    // Streak -> camo_marble (only with weapon and streak >= 2)
+    ProgressEvent streakKnife;
+    streakKnife.kind = ProgressEvent::Kind::Streak;
+    streakKnife.source = KillSource::Knife;
+    streakKnife.weapon = -1;
+    streakKnife.streak = 2;
+    recordProgressEvent(prog, v, streakKnife);
+    CHECK(lockReason(v, prog, SMG, "camo_marble").find("(0/") != std::string::npos);
+    ProgressEvent streakWeapon;
+    streakWeapon.kind = ProgressEvent::Kind::Streak;
+    streakWeapon.source = KillSource::Weapon;
+    streakWeapon.weapon = m;
+    streakWeapon.streak = 2;
+    for (int i = 0; i < challenge("camo_marble").target; ++i) recordProgressEvent(prog, v, streakWeapon);
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_marble"));
+    CHECK_FALSE(isPartUnlocked(v, prog, ASSAULT, "camo_marble"));
 
-    // InBewegung -> tarn_splatter (nur Medaille::InBewegung mit Waffe)
-    FortschrittsEreignis andereMedaille;
-    andereMedaille.art = FortschrittsEreignis::Art::Medaille;
-    andereMedaille.quelle = KillQuelle::Waffe;
-    andereMedaille.waffe = m;
-    andereMedaille.medaille = Medaille::Weitschuss;
-    bucheEreignis(f, w, andereMedaille);
-    CHECK(sperrGrund(w, f, MP, "camo_splatter").find("(0/") != std::string::npos);
-    FortschrittsEreignis bewegtMedaille;
-    bewegtMedaille.art = FortschrittsEreignis::Art::Medaille;
-    bewegtMedaille.quelle = KillQuelle::Waffe;
-    bewegtMedaille.waffe = m;
-    bewegtMedaille.medaille = Medaille::InBewegung;
-    for (int i = 0; i < aufgabe("camo_splatter").anzahl; ++i) bucheEreignis(f, w, bewegtMedaille);
-    CHECK(teilFrei(w, f, MP, "camo_splatter"));
+    // OnTheMove -> camo_splatter (only Medal::OnTheMove with weapon)
+    ProgressEvent otherMedal;
+    otherMedal.kind = ProgressEvent::Kind::Medal;
+    otherMedal.source = KillSource::Weapon;
+    otherMedal.weapon = m;
+    otherMedal.medal = Medal::Longshot;
+    recordProgressEvent(prog, v, otherMedal);
+    CHECK(lockReason(v, prog, SMG, "camo_splatter").find("(0/") != std::string::npos);
+    ProgressEvent moveMedal;
+    moveMedal.kind = ProgressEvent::Kind::Medal;
+    moveMedal.source = KillSource::Weapon;
+    moveMedal.weapon = m;
+    moveMedal.medal = Medal::OnTheMove;
+    for (int i = 0; i < challenge("camo_splatter").target; ++i) recordProgressEvent(prog, v, moveMedal);
+    CHECK(isPartUnlocked(v, prog, SMG, "camo_splatter"));
 
-    // 5. Dunkle Materie: gold_alle mit mehreren Voraussetzungen ["camo_gold", "camo_galaxy"].
-    Fortschritt dm;
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        dm.waffen[static_cast<std::size_t>(k)].tarnFrei = {"camo_gold"};
+    // 5. Dark Matter: goldAll with multiple prerequisites ["camo_gold", "camo_galaxy"].
+    Progress dm;
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        dm.weapons[static_cast<std::size_t>(k)].unlockedCamos = {"camo_gold"};
     }
-    CHECK_FALSE(teilFrei(w, dm, STURM, "camo_dark_matter"));
-    const std::string dmGrund = sperrGrund(w, dm, STURM, "camo_dark_matter");
-    CHECK(dmGrund.find("Gold") != std::string::npos);
-    CHECK(dmGrund.find("Galaxy") != std::string::npos);
-    CHECK(dmGrund.find("(0/" + std::to_string(WAFFEN_ANZAHL) + ")") != std::string::npos);
-    for (int k = 0; k < WAFFEN_ANZAHL - 1; ++k) {
-        dm.waffen[static_cast<std::size_t>(k)].tarnFrei.push_back("camo_galaxy");
+    CHECK_FALSE(isPartUnlocked(v, dm, ASSAULT, "camo_dark_matter"));
+    const std::string dmReason = lockReason(v, dm, ASSAULT, "camo_dark_matter");
+    CHECK(dmReason.find("Gold") != std::string::npos);
+    CHECK(dmReason.find("Galaxy") != std::string::npos);
+    CHECK(dmReason.find("(0/" + std::to_string(WEAPON_COUNT) + ")") != std::string::npos);
+    for (int k = 0; k < WEAPON_COUNT - 1; ++k) {
+        dm.weapons[static_cast<std::size_t>(k)].unlockedCamos.push_back("camo_galaxy");
     }
-    CHECK(sperrGrund(w, dm, STURM, "camo_dark_matter")
-              .find("(" + std::to_string(WAFFEN_ANZAHL - 1) + "/" + std::to_string(WAFFEN_ANZAHL) + ")") !=
+    CHECK(lockReason(v, dm, ASSAULT, "camo_dark_matter")
+              .find("(" + std::to_string(WEAPON_COUNT - 1) + "/" + std::to_string(WEAPON_COUNT) + ")") !=
           std::string::npos);
-    const int galaxieN = aufgabe("camo_galaxy").anzahl;
-    const WaffenKlasse letzte = static_cast<WaffenKlasse>(WAFFEN_ANZAHL - 1);
-    dm.waffe(letzte).tarnStand = {{"camo_galaxy", galaxieN - 1}};
-    bucheEreignis(dm, w, kill(static_cast<int>(letzte)));
-    CHECK(teilFrei(w, dm, letzte, "camo_galaxy"));
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        CHECK(teilFrei(w, dm, static_cast<WaffenKlasse>(k), "camo_dark_matter"));
+    const int galaxyN = challenge("camo_galaxy").target;
+    const WeaponClass lastWeapon = static_cast<WeaponClass>(WEAPON_COUNT - 1);
+    dm.weapon(lastWeapon).camoProgress = {{"camo_galaxy", galaxyN - 1}};
+    recordProgressEvent(dm, v, kill(static_cast<int>(lastWeapon)));
+    CHECK(isPartUnlocked(v, dm, lastWeapon, "camo_galaxy"));
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        CHECK(isPartUnlocked(v, dm, static_cast<WeaponClass>(k), "camo_dark_matter"));
     }
 }
 
 // ---------------------------------------------------------------------------
-// Tägliche und wöchentliche Aufgaben
+// Daily and weekly challenges
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Aufgaben: Kalender - Tag, Montag der Woche, Datum") {
-    const int tag = tagNummer(2026, 11, 21); // ein Samstag
-    CHECK(datumText(tag) == "21.11.2026");
-    CHECK(datumText(montagDerWoche(tag)) == "16.11.2026");
-    CHECK(montagDerWoche(tagNummer(2026, 11, 16)) == tagNummer(2026, 11, 16));
-    CHECK(montagDerWoche(tagNummer(2026, 11, 22)) == tagNummer(2026, 11, 16)); // Sonntag
-    CHECK(montagDerWoche(tagNummer(2026, 11, 23)) == tagNummer(2026, 11, 23));
-    CHECK(tagNummer(1970, 1, 1) == 0);
-    CHECK(datumText(tagNummer(2028, 2, 29)) == "29.02.2028");
+TEST_CASE("Challenges: calendar - day, Monday of the week, date") {
+    const int day = dayNumber(2026, 11, 21); // a Saturday
+    CHECK(dateText(day) == "21.11.2026");
+    CHECK(dateText(mondayOfWeek(day)) == "16.11.2026");
+    CHECK(mondayOfWeek(dayNumber(2026, 11, 16)) == dayNumber(2026, 11, 16));
+    CHECK(mondayOfWeek(dayNumber(2026, 11, 22)) == dayNumber(2026, 11, 16)); // Sunday
+    CHECK(mondayOfWeek(dayNumber(2026, 11, 23)) == dayNumber(2026, 11, 23));
+    CHECK(dayNumber(1970, 1, 1) == 0);
+    CHECK(dateText(dayNumber(2028, 2, 29)) == "29.02.2028");
 }
 
-TEST_CASE("Aufgaben: je drei, keine doppelt, nur mit freien Waffen; neuer Tag, neue Aufgaben") {
-    const Werte& w = *grundwerte();
-    Fortschritt f;
-    f.saat = 12345;
-    const int heute = tagNummer(2026, 11, 21);
-    CHECK(aktualisiereAufgaben(f, w, heute));
-    CHECK(f.taeglich.size() == static_cast<std::size_t>(w.fortschritt.taeglichAnzahl));
-    CHECK(f.woechentlich.size() == static_cast<std::size_t>(w.fortschritt.woechentlichAnzahl));
-    std::set<std::string> texte;
-    for (const AufgabeStand& a : f.taeglich) {
-        texte.insert(aufgabenText(a, w));
-        CHECK(a.vorlage.xp > 0);
-        if (a.vorlage.art == AufgabenArt::KillsWaffe) CHECK(waffeFrei(w, f, static_cast<WaffenKlasse>(a.vorlage.waffe)));
+TEST_CASE("Challenges: three each, no duplicates, only unlocked weapons; new day, new challenges") {
+    const Values& v = *baseValues();
+    Progress prog;
+    prog.seed = 12345;
+    const int today = dayNumber(2026, 11, 21);
+    CHECK(refreshChallenges(prog, v, today));
+    CHECK(prog.daily.size() == static_cast<std::size_t>(v.progress.dailyCount));
+    CHECK(prog.weekly.size() == static_cast<std::size_t>(v.progress.weeklyCount));
+    std::set<std::string> texts;
+    for (const ChallengeState& a : prog.daily) {
+        texts.insert(challengeText(a, v));
+        CHECK(a.templateData.xp > 0);
+        if (a.templateData.kind == ChallengeKind::WeaponKills) CHECK(isWeaponUnlocked(v, prog, static_cast<WeaponClass>(a.templateData.weapon)));
     }
-    CHECK(texte.size() == f.taeglich.size());
-    // Gleicher Tag: nichts Neues. Neuer Tag: neue tägliche, gleiche wöchentliche.
-    const std::vector<AufgabeStand> woche = f.woechentlich;
-    CHECK_FALSE(aktualisiereAufgaben(f, w, heute));
-    CHECK(aktualisiereAufgaben(f, w, heute + 1)); // Sonntag
-    CHECK(f.woechentlich.size() == woche.size());
-    for (std::size_t i = 0; i < woche.size(); ++i) CHECK(aufgabenText(f.woechentlich[i], w) == aufgabenText(woche[i], w));
-    // Montag: neue wöchentliche.
-    f.woechentlich[0].stand = 3;
-    CHECK(aktualisiereAufgaben(f, w, heute + 2));
-    for (const AufgabeStand& a : f.woechentlich) CHECK(a.stand == 0);
-    // Mit Spielerlevel 1 werden nie Aufgaben für MP oder Schrotflinte gezogen (viele Tage probieren).
+    CHECK(texts.size() == prog.daily.size());
+    // Same day: nothing new. New day: new daily, same weekly.
+    const std::vector<ChallengeState> week = prog.weekly;
+    CHECK_FALSE(refreshChallenges(prog, v, today));
+    CHECK(refreshChallenges(prog, v, today + 1)); // Sunday
+    CHECK(prog.weekly.size() == week.size());
+    for (std::size_t i = 0; i < week.size(); ++i) CHECK(challengeText(prog.weekly[i], v) == challengeText(week[i], v));
+    // Monday: new weekly.
+    prog.weekly[0].progress = 3;
+    CHECK(refreshChallenges(prog, v, today + 2));
+    for (const ChallengeState& a : prog.weekly) CHECK(a.progress == 0);
+    // At player level 1, challenges for SMG or Shotgun are never drawn (try many days).
     for (int t = 0; t < 200; ++t) {
-        aktualisiereAufgaben(f, w, heute + 10 + t);
-        for (const AufgabeStand& a : f.taeglich) {
-            if (a.vorlage.art == AufgabenArt::KillsWaffe) CHECK(waffeFrei(w, f, static_cast<WaffenKlasse>(a.vorlage.waffe)));
+        refreshChallenges(prog, v, today + 10 + t);
+        for (const ChallengeState& a : prog.daily) {
+            if (a.templateData.kind == ChallengeKind::WeaponKills) CHECK(isWeaponUnlocked(v, prog, static_cast<WeaponClass>(a.templateData.weapon)));
         }
     }
 }
 
-TEST_CASE("Aufgaben: zählen mit, sind einmal erledigt und geben Spieler-XP") {
-    const Werte& w = *grundwerte();
-    Fortschritt f;
-    AufgabeStand mp;
-    mp.vorlage = {AufgabenArt::KillsWaffe, static_cast<int>(MP), 3, 1500};
-    AufgabeStand welle;
-    welle.vorlage = {AufgabenArt::Welle, -1, 6, 1500};
-    AufgabeStand messer;
-    messer.vorlage = {AufgabenArt::Messer, -1, 1, 6000};
-    f.taeglich = {mp, welle};
-    f.woechentlich = {messer};
-    bucheEreignis(f, w, kill(static_cast<int>(STURM)));
-    CHECK(f.taeglich[0].stand == 0);
-    bucheEreignis(f, w, kill(static_cast<int>(MP)));
-    bucheEreignis(f, w, kill(static_cast<int>(MP)));
-    CHECK(f.taeglich[0].stand == 2);
-    const int vorher = f.spielerXp;
-    const std::vector<FortschrittsMeldung> m = bucheEreignis(f, w, kill(static_cast<int>(MP)));
-    CHECK(f.taeglich[0].erledigt);
-    CHECK(f.spielerXp == vorher + 100 + 1500);
-    bool erledigt = false;
-    for (const FortschrittsMeldung& meldung : m) erledigt = erledigt || meldung.art == FortschrittsMeldung::Art::Aufgabe;
-    CHECK(erledigt);
-    bucheEreignis(f, w, kill(static_cast<int>(MP)));
-    CHECK(f.taeglich[0].stand == 3); // bleibt erledigt, zählt nicht weiter
-    CHECK(f.spielerXp == vorher + 100 + 1500 + 100);
-    // Welle: zählt die höchste erreichte Welle.
-    FortschrittsEreignis e;
-    e.art = FortschrittsEreignis::Art::Welle;
-    e.welle = 5;
-    bucheEreignis(f, w, e);
-    CHECK(f.taeglich[1].stand == 5);
-    CHECK_FALSE(f.taeglich[1].erledigt);
-    e.welle = 6;
-    bucheEreignis(f, w, e);
-    CHECK(f.taeglich[1].erledigt);
-    CHECK(f.statistik.besteWelle == 6);
-    // Messer-Kill erledigt die wöchentliche.
-    bucheEreignis(f, w, kill(-1, false, GegnerTyp::Soldat, KillQuelle::Messer));
-    CHECK(f.woechentlich[0].erledigt);
+TEST_CASE("Challenges: track progress, complete once and grant player XP") {
+    const Values& v = *baseValues();
+    Progress prog;
+    ChallengeState smg;
+    smg.templateData = {ChallengeKind::WeaponKills, static_cast<int>(SMG), 3, 1500};
+    ChallengeState wave;
+    wave.templateData = {ChallengeKind::Wave, -1, 6, 1500};
+    ChallengeState knife;
+    knife.templateData = {ChallengeKind::Knife, -1, 1, 6000};
+    prog.daily = {smg, wave};
+    prog.weekly = {knife};
+    recordProgressEvent(prog, v, kill(static_cast<int>(ASSAULT)));
+    CHECK(prog.daily[0].progress == 0);
+    recordProgressEvent(prog, v, kill(static_cast<int>(SMG)));
+    recordProgressEvent(prog, v, kill(static_cast<int>(SMG)));
+    CHECK(prog.daily[0].progress == 2);
+    const int before = prog.playerXp;
+    const std::vector<ProgressNotice> m = recordProgressEvent(prog, v, kill(static_cast<int>(SMG)));
+    CHECK(prog.daily[0].completed);
+    CHECK(prog.playerXp == before + 100 + 1500);
+    bool completed = false;
+    for (const ProgressNotice& notice : m) completed = completed || notice.kind == ProgressNotice::Kind::Challenge;
+    CHECK(completed);
+    recordProgressEvent(prog, v, kill(static_cast<int>(SMG)));
+    CHECK(prog.daily[0].progress == 3); // stays completed, does not increment further
+    CHECK(prog.playerXp == before + 100 + 1500 + 100);
+    // Wave: tracks the highest reached wave.
+    ProgressEvent e;
+    e.kind = ProgressEvent::Kind::Wave;
+    e.wave = 5;
+    recordProgressEvent(prog, v, e);
+    CHECK(prog.daily[1].progress == 5);
+    CHECK_FALSE(prog.daily[1].completed);
+    e.wave = 6;
+    recordProgressEvent(prog, v, e);
+    CHECK(prog.daily[1].completed);
+    CHECK(prog.stats.bestWave == 6);
+    // Knife kill completes the weekly.
+    recordProgressEvent(prog, v, kill(-1, false, EnemyType::Soldier, KillSource::Knife));
+    CHECK(prog.weekly[0].completed);
 }
 
 // ---------------------------------------------------------------------------
-// Speicherstand
+// Save file
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Speicherstand: Neustart behält alles (Text und zurück, Datei und zurück)") {
-    const Werte& w = *grundwerte();
-    Fortschritt f;
-    f.saat = 987654321;
-    f.spielerXp = 12345;
-    f.waffe(MP).xp = 777;
-    f.waffe(MP).kills = 12;
-    f.waffe(MP).tarnFrei = {"camo_woodland"};
-    f.waffe(MP).tarnStand = {{"camo_tiger", 7}, {"camo_digital", 2}};
-    aktualisiereAufgaben(f, w, tagNummer(2026, 11, 21));
-    f.taeglich[0].stand = 1;
-    f.woechentlich[1].erledigt = true;
-    f.statistik = {3, 99, 20, 8, 1234.5};
+TEST_CASE("Save file: restart preserves everything (text roundtrip, file roundtrip)") {
+    const Values& v = *baseValues();
+    Progress prog;
+    prog.seed = 987654321;
+    prog.playerXp = 12345;
+    prog.weapon(SMG).xp = 777;
+    prog.weapon(SMG).kills = 12;
+    prog.weapon(SMG).unlockedCamos = {"camo_woodland"};
+    prog.weapon(SMG).camoProgress = {{"camo_tiger", 7}, {"camo_digital", 2}};
+    refreshChallenges(prog, v, dayNumber(2026, 11, 21));
+    prog.daily[0].progress = 1;
+    prog.weekly[1].completed = true;
+    prog.stats = {3, 99, 20, 8, 1234.5};
 
-    Fortschritt zurueck;
-    std::string fehler;
-    REQUIRE_MESSAGE(fortschrittAusText(alsText(f), &zurueck, &fehler), fehler);
-    CHECK(alsText(zurueck) == alsText(f));
-    CHECK(zurueck.waffe(MP).tarnFrei == f.waffe(MP).tarnFrei);
-    CHECK(zurueck.taeglich.size() == f.taeglich.size());
-    CHECK(zurueck.statistik.spielzeit == doctest::Approx(1234.5));
+    Progress back;
+    std::string error;
+    REQUIRE_MESSAGE(progressFromText(toText(prog), &back, &error), error);
+    CHECK(toText(back) == toText(prog));
+    CHECK(back.weapon(SMG).unlockedCamos == prog.weapon(SMG).unlockedCamos);
+    CHECK(back.daily.size() == prog.daily.size());
+    CHECK(back.stats.playtime == doctest::Approx(1234.5));
 
-    const std::string ordner = tmpOrdner("speichern");
-    const std::string datei = ordner + "/save.toml";
-    bool kaputt = false;
-    REQUIRE(speichereFortschritt(f, datei, &kaputt, &fehler));
-    const LadeErgebnis e = ladeFortschritt(datei);
-    CHECK_FALSE(e.neu);
-    CHECK_FALSE(e.ausSicherung);
-    CHECK(alsText(e.fortschritt) == alsText(f));
-    // Beim zweiten Speichern wird die erste Fassung zur Sicherung.
-    Fortschritt g = f;
-    g.spielerXp = 20000;
-    REQUIRE(speichereFortschritt(g, datei, &kaputt, &fehler));
-    CHECK(liesText(sicherungVon(datei)) == alsText(f));
-    CHECK(liesText(datei) == alsText(g));
-    CHECK_FALSE(std::filesystem::exists(ordner + "/save.new.toml"));
+    const std::string dir = tmpDir("speichern");
+    const std::string file = dir + "/save.toml";
+    bool broken = false;
+    REQUIRE(saveProgress(prog, file, &broken, &error));
+    const ProgressLoadResult res = loadProgress(file);
+    CHECK_FALSE(res.isNew);
+    CHECK_FALSE(res.fromBackup);
+    CHECK(toText(res.progress) == toText(prog));
+    // On second save, the first version becomes the backup.
+    Progress g = prog;
+    g.playerXp = 20000;
+    REQUIRE(saveProgress(g, file, &broken, &error));
+    CHECK(readText(backupPathOf(file)) == toText(prog));
+    CHECK(readText(file) == toText(g));
+    CHECK_FALSE(std::filesystem::exists(dir + "/save.new.toml"));
 }
 
-TEST_CASE("Speicherstand: kaputte Datei - die Sicherung wird geladen und bleibt beim nächsten Speichern erhalten") {
-    const std::string ordner = tmpOrdner("kaputt");
-    const std::string datei = ordner + "/save.toml";
-    Fortschritt gut;
-    gut.spielerXp = 5000;
-    Fortschritt neuer;
-    neuer.spielerXp = 6000;
-    bool kaputt = false;
-    std::string fehler;
-    REQUIRE(speichereFortschritt(gut, datei, &kaputt, &fehler));
-    REQUIRE(speichereFortschritt(neuer, datei, &kaputt, &fehler)); // Sicherung = gut
-    // Der Spielstand wird beschädigt (z. B. Absturz mitten im Schreiben).
-    schreibeText(datei, "version = 1\nspieler_xp = 60[[[ kaputt");
-    LadeErgebnis e = ladeFortschritt(datei);
-    CHECK(e.ausSicherung);
-    CHECK(e.hauptKaputt);
-    CHECK_FALSE(e.meldung.empty());
-    CHECK(e.fortschritt.spielerXp == 5000);
-    // Speichern: Die kaputte Datei wandert beiseite, die gute Sicherung bleibt.
-    Fortschritt weiter = e.fortschritt;
-    weiter.spielerXp = 5100;
-    REQUIRE(speichereFortschritt(weiter, datei, &e.hauptKaputt, &fehler));
-    CHECK_FALSE(e.hauptKaputt);
-    CHECK(liesText(sicherungVon(datei)) == alsText(gut));
-    CHECK(liesText(kaputtVon(datei)).find("kaputt") != std::string::npos);
-    CHECK(ladeFortschritt(datei).fortschritt.spielerXp == 5100);
-    // Ab jetzt wieder normal: Die nächste Fassung schiebt die vorige in die Sicherung.
-    Fortschritt danach = weiter;
-    danach.spielerXp = 5200;
-    REQUIRE(speichereFortschritt(danach, datei, &e.hauptKaputt, &fehler));
-    CHECK(liesText(sicherungVon(datei)) == alsText(weiter));
+TEST_CASE("Save file: corrupt file - backup is loaded and preserved on next save") {
+    const std::string dir = tmpDir("kaputt");
+    const std::string file = dir + "/save.toml";
+    Progress good;
+    good.playerXp = 5000;
+    Progress newer;
+    newer.playerXp = 6000;
+    bool broken = false;
+    std::string error;
+    REQUIRE(saveProgress(good, file, &broken, &error));
+    REQUIRE(saveProgress(newer, file, &broken, &error)); // backup = good
+    // Save file gets corrupted (e.g. crash mid-write).
+    writeText(file, "version = 1\nplayer_xp = 60[[[ kaputt");
+    ProgressLoadResult res = loadProgress(file);
+    CHECK(res.fromBackup);
+    CHECK(res.mainCorrupt);
+    CHECK_FALSE(res.message.empty());
+    CHECK(res.progress.playerXp == 5000);
+    // Saving: the corrupt file is moving aside, the good backup remains.
+    Progress next = res.progress;
+    next.playerXp = 5100;
+    REQUIRE(saveProgress(next, file, &res.mainCorrupt, &error));
+    CHECK_FALSE(res.mainCorrupt);
+    CHECK(readText(backupPathOf(file)) == toText(good));
+    CHECK(readText(corruptPathOf(file)).find("kaputt") != std::string::npos);
+    CHECK(loadProgress(file).progress.playerXp == 5100);
+    // From now on normal again: next version pushes the previous one into backup.
+    Progress after = next;
+    after.playerXp = 5200;
+    REQUIRE(saveProgress(after, file, &res.mainCorrupt, &error));
+    CHECK(readText(backupPathOf(file)) == toText(next));
 }
 
-TEST_CASE("Speicherstand: alles kaputt oder fehlt - neuer Spielstand, die Dateien bleiben liegen") {
-    const std::string ordner = tmpOrdner("leer");
-    const std::string datei = ordner + "/save.toml";
-    LadeErgebnis e = ladeFortschritt(datei);
-    CHECK(e.neu);
-    CHECK(e.meldung.empty());
-    schreibeText(datei, "das ist kein toml ][");
-    schreibeText(sicherungVon(datei), "version = 99\nspieler_xp = 1\n");
-    e = ladeFortschritt(datei);
-    CHECK(e.neu);
-    CHECK(e.hauptKaputt);
-    CHECK(e.fortschritt.spielerXp == 0);
-    CHECK(std::filesystem::exists(datei)); // nichts gelöscht
-    // Nur die Sicherung ist da (Absturz zwischen den Schritten des Speicherns).
-    std::filesystem::remove(datei);
-    Fortschritt f;
-    f.spielerXp = 42;
-    schreibeText(sicherungVon(datei), alsText(f));
-    e = ladeFortschritt(datei);
-    CHECK(e.ausSicherung);
-    CHECK(e.fortschritt.spielerXp == 42);
+TEST_CASE("Save file: everything corrupt or missing - new save, files are kept") {
+    const std::string dir = tmpDir("leer");
+    const std::string file = dir + "/save.toml";
+    ProgressLoadResult res = loadProgress(file);
+    CHECK(res.isNew);
+    CHECK(res.message.empty());
+    writeText(file, "this is not toml ][");
+    writeText(backupPathOf(file), "version = 99\nplayer_xp = 1\n");
+    res = loadProgress(file);
+    CHECK(res.isNew);
+    CHECK(res.mainCorrupt);
+    CHECK(res.progress.playerXp == 0);
+    CHECK(std::filesystem::exists(file)); // nothing deleted
+    // Only the backup exists (crash between save steps).
+    std::filesystem::remove(file);
+    Progress prog;
+    prog.playerXp = 42;
+    writeText(backupPathOf(file), toText(prog));
+    res = loadProgress(file);
+    CHECK(res.fromBackup);
+    CHECK(res.progress.playerXp == 42);
 }
 
 // ---------------------------------------------------------------------------
-// Im Spiel: Wofür zählt ein Kill? (Spielkern)
+// In-game: what does a kill count for? (game core)
 // ---------------------------------------------------------------------------
 
 namespace {
 
-Karte leereWellenKarte() {
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
-    return k;
+Map emptyWavesMap() {
+    Map m = buildEmptyMap();
+    m.waves = true;
+    m.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
+    return m;
 }
 
-std::unique_ptr<Spiel> wellenSpiel(const Loadout& l, Karte karte = leereWellenKarte()) {
-    auto spiel = std::make_unique<Spiel>(std::move(karte), grundwerte(), 7, l);
-    spiel->stoppeWellen();
-    spiel->setzeUnverwundbar(true);
-    return spiel;
+std::unique_ptr<Game> wavesGame(const Loadout& l, Map map = emptyWavesMap()) {
+    auto game = std::make_unique<Game>(std::move(map), baseValues(), 7, l);
+    game->stopWaves();
+    game->setInvulnerable(true);
+    return game;
 }
 
-// Läuft, bis ein Kill-Ereignis kommt (höchstens so viele Takte).
-std::vector<FortschrittsEreignis> laufeBisKill(Spiel& spiel, std::uint32_t tasten, int takte, float gier = 0.0f,
-                                                float neigung = 0.0f) {
-    for (int t = 0; t < takte; ++t) {
-        spiel.schritt({tasten, gier, neigung});
-        // Nur die Kills (seit M5a kommen Serien und Medaillen als eigene Einträge dazu).
-        std::vector<FortschrittsEreignis> kills;
-        for (const FortschrittsEreignis& e : spiel.fortschrittsEreignisse()) {
-            if (e.art == FortschrittsEreignis::Art::Kill) kills.push_back(e);
+// Runs until a Kill event arrives (at most `ticks` ticks).
+std::vector<ProgressEvent> runUntilKill(Game& game, std::uint32_t buttons, int ticks, float yaw = 0.0f,
+                                        float pitch = 0.0f) {
+    for (int t = 0; t < ticks; ++t) {
+        game.step({buttons, yaw, pitch});
+        // Only kills (since M5a streaks and medals are also emitted as separate entries).
+        std::vector<ProgressEvent> kills;
+        for (const ProgressEvent& e : game.progressEvents()) {
+            if (e.kind == ProgressEvent::Kind::Kill) kills.push_back(e);
         }
         if (!kills.empty()) return kills;
     }
@@ -1039,314 +1039,314 @@ std::vector<FortschrittsEreignis> laufeBisKill(Spiel& spiel, std::uint32_t taste
 
 } // namespace
 
-TEST_CASE("Kill-Quelle: Waffe in der Hand, Messer, Handgranate, Fass, Granatwerfer und Brand nach dem Waffenwechsel") {
-    const Werte& w = *grundwerte();
-    // Waffe: Kopfschuss mit der MP aus der Nähe.
+TEST_CASE("Kill source: weapon in hand, knife, hand grenade, barrel, grenade launcher and fire after weapon swap") {
+    const Values& v = *baseValues();
+    // Weapon: headshot with SMG at close range.
     {
         Loadout l;
-        l.primaer = MP;
-        auto spiel = wellenSpiel(l);
-        spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 6.0f}, 0.0f);
-        laufe(*spiel, 0, 2);
-        const Blick b = zieleAuf(*spiel, {0.0f, 1.62f, 6.0f});
-        const auto e = laufeBisKill(*spiel, TASTE_FEUERN, sekunden(3.0f), b.gier, b.neigung);
+        l.primary = SMG;
+        auto game = wavesGame(l);
+        game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 6.0f}, 0.0f);
+        runTicks(*game, 0, 2);
+        const AimAngles aim = aimAt(*game, {0.0f, 1.62f, 6.0f});
+        const auto e = runUntilKill(*game, BTN_FIRE, seconds(3.0f), aim.yaw, aim.pitch);
         REQUIRE(e.size() == 1);
-        CHECK(e[0].quelle == KillQuelle::Waffe);
-        CHECK(e[0].waffe == static_cast<int>(MP));
-        CHECK(e[0].gegner == GegnerTyp::Soldat);
-        CHECK(e[0].xp == w.soldat.xpKill + (e[0].kopf ? w.soldat.xpKopfschuss : 0));
+        CHECK(e[0].source == KillSource::Weapon);
+        CHECK(e[0].weapon == static_cast<int>(SMG));
+        CHECK(e[0].enemy == EnemyType::Soldier);
+        CHECK(e[0].xp == v.soldier.xpKill + (e[0].headshot ? v.soldier.xpHeadshot : 0));
     }
-    // Messer von hinten.
+    // Knife from behind.
     {
-        auto spiel = wellenSpiel(Loadout{});
-        spiel->setzeGegner(GegnerTyp::Stuermer, {0.0f, 0.0f, 1.5f}, 0.0f);
-        laufe(*spiel, 0, 2);
-        const auto e = laufeBisKill(*spiel, TASTE_MESSER, sekunden(1.5f));
+        auto game = wavesGame(Loadout{});
+        game->spawnEnemy(EnemyType::Rusher, {0.0f, 0.0f, 1.5f}, 0.0f);
+        runTicks(*game, 0, 2);
+        const auto e = runUntilKill(*game, BTN_KNIFE, seconds(1.5f));
         REQUIRE(e.size() == 1);
-        CHECK(e[0].quelle == KillQuelle::Messer);
-        CHECK(e[0].waffe == -1);
-        CHECK(e[0].gegner == GegnerTyp::Stuermer);
+        CHECK(e[0].source == KillSource::Knife);
+        CHECK(e[0].weapon == -1);
+        CHECK(e[0].enemy == EnemyType::Rusher);
     }
-    // Handgranate: zu lange gehalten, geht beim Spieler los; Gegner direkt daneben.
+    // Hand grenade: held too long, explodes on player; enemy right next to them.
     {
-        auto spiel = wellenSpiel(Loadout{});
-        spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 1.2f}, 0.0f);
-        laufe(*spiel, 0, 2);
-        const auto e = laufeBisKill(*spiel, TASTE_GRANATE, sekunden(w.handgranate.zuender + 1.0f));
+        auto game = wavesGame(Loadout{});
+        game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 1.2f}, 0.0f);
+        runTicks(*game, 0, 2);
+        const auto e = runUntilKill(*game, BTN_GRENADE, seconds(v.handGrenade.fuse + 1.0f));
         REQUIRE(e.size() >= 1);
-        CHECK(e[0].quelle == KillQuelle::Granate);
-        CHECK(e[0].waffe == -1);
+        CHECK(e[0].source == KillSource::Grenade);
+        CHECK(e[0].weapon == -1);
     }
-    // Fass: drei Treffer, der Gegner daneben stirbt in der Explosion.
+    // Barrel: three hits, enemy next to it dies in the explosion.
     {
-        Karte karte = leereWellenKarte();
-        karte.faesser = {{0.0f, 0.0f, 12.0f}};
-        auto spiel = wellenSpiel(Loadout{}, karte);
-        const int g = spiel->setzeGegner(GegnerTyp::Soldat, {1.2f, 0.0f, 12.5f}, PI);
-        const Blick b = zieleAuf(*spiel, {0.0f, 0.45f, 12.0f});
-        std::vector<FortschrittsEreignis> e;
+        Map map = emptyWavesMap();
+        map.barrels = {{0.0f, 0.0f, 12.0f}};
+        auto game = wavesGame(Loadout{}, map);
+        const int eIdx = game->spawnEnemy(EnemyType::Soldier, {1.2f, 0.0f, 12.5f}, PI);
+        const AimAngles aim = aimAt(*game, {0.0f, 0.45f, 12.0f});
+        std::vector<ProgressEvent> e;
         for (int i = 0; i < 6 && e.empty(); ++i) {
-            laufe(*spiel, TASTE_ZIELEN, sekunden(0.6f), b.gier, b.neigung);
-            // Das Fass kann noch im selben Takt explodieren wie der Schuss.
-            e = laufeBisKill(*spiel, TASTE_ZIELEN | TASTE_FEUERN, 1, b.gier, b.neigung);
-            if (e.empty()) e = laufeBisKill(*spiel, TASTE_ZIELEN, sekunden(0.6f), b.gier, b.neigung);
+            runTicks(*game, BTN_AIM, seconds(0.6f), aim.yaw, aim.pitch);
+            // The barrel can explode in the same tick as the shot.
+            e = runUntilKill(*game, BTN_AIM | BTN_FIRE, 1, aim.yaw, aim.pitch);
+            if (e.empty()) e = runUntilKill(*game, BTN_AIM, seconds(0.6f), aim.yaw, aim.pitch);
         }
-        REQUIRE_FALSE(spiel->zustand().soldaten[static_cast<std::size_t>(g)].lebt);
+        REQUIRE_FALSE(game->state().soldiers[static_cast<std::size_t>(eIdx)].alive);
         REQUIRE(e.size() == 1);
-        CHECK(e[0].quelle == KillQuelle::Fass);
+        CHECK(e[0].source == KillSource::Barrel);
     }
-    // Granatwerfer unter dem Sturmgewehr: zählt für das Sturmgewehr, auch nach dem Wechsel zur Pistole.
+    // Grenade launcher under assault rifle: counts for assault rifle, even after swapping to pistol.
     {
         Loadout l;
-        l.bauVon(STURM).in(Slot::Unterlauf) = "grenade_launcher";
-        auto spiel = wellenSpiel(l);
-        for (float x : {-1.0f, 0.0f, 1.0f}) spiel->setzeGegner(GegnerTyp::Soldat, {x, 0.0f, 14.0f}, 0.0f);
-        laufe(*spiel, TASTE_UNTERLAUF, 1);
-        laufe(*spiel, 0, sekunden(0.5f));
-        const Blick b = zieleAuf(*spiel, {0.0f, 0.3f, 14.0f});
-        spiel->schritt({TASTE_FEUERN, b.gier, b.neigung});
-        REQUIRE(spiel->zustand().granaten.size() == 1);
-        laufe(*spiel, TASTE_WAFFE_2, 1, b.gier, b.neigung); // gleich zur Pistole
-        const auto e = laufeBisKill(*spiel, 0, sekunden(3.0f), b.gier, b.neigung);
-        CHECK(spiel->zustand().aktiveWaffe == 1);
+        l.buildOf(ASSAULT).in(Slot::Underbarrel) = "grenade_launcher";
+        auto game = wavesGame(l);
+        for (float x : {-1.0f, 0.0f, 1.0f}) game->spawnEnemy(EnemyType::Soldier, {x, 0.0f, 14.0f}, 0.0f);
+        runTicks(*game, BTN_UNDERBARREL, 1);
+        runTicks(*game, 0, seconds(0.5f));
+        const AimAngles aim = aimAt(*game, {0.0f, 0.3f, 14.0f});
+        game->step({BTN_FIRE, aim.yaw, aim.pitch});
+        REQUIRE(game->state().grenades.size() == 1);
+        runTicks(*game, BTN_WEAPON_2, 1, aim.yaw, aim.pitch); // immediately to pistol
+        const auto e = runUntilKill(*game, 0, seconds(3.0f), aim.yaw, aim.pitch);
+        CHECK(game->state().activeWeapon == 1);
         REQUIRE(e.size() >= 1);
-        for (const FortschrittsEreignis& k : e) {
-            CHECK(k.quelle == KillQuelle::Waffe);
-            CHECK(k.waffe == static_cast<int>(STURM));
+        for (const ProgressEvent& k : e) {
+            CHECK(k.source == KillSource::Weapon);
+            CHECK(k.weapon == static_cast<int>(ASSAULT));
         }
     }
-    // Brandmunition: Der Gegner verbrennt, nachdem schon die Pistole in der Hand ist.
+    // Incendiary ammo: enemy burns to death after pistol is already in hand.
     {
         Loadout l;
-        l.bauVon(STURM).in(Slot::Munition) = "incendiary";
-        auto spiel = wellenSpiel(l);
-        const int g = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 20.0f}, 0.0f);
-        laufe(*spiel, 0, 2);
-        const Blick b = zieleAuf(*spiel, {0.0f, 1.0f, 20.0f}); // Bein/Hüfte: wenig Schaden, brennt weiter
-        // Einzelne Treffer, bis der Gegner fast tot ist, dann Waffe wechseln.
-        std::vector<FortschrittsEreignis> e;
+        l.buildOf(ASSAULT).in(Slot::Ammo) = "incendiary";
+        auto game = wavesGame(l);
+        const int g = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 20.0f}, 0.0f);
+        runTicks(*game, 0, 2);
+        const AimAngles aim = aimAt(*game, {0.0f, 1.0f, 20.0f}); // leg/hip: low damage, keeps burning
+        // Single hits until enemy is almost dead, then swap weapon.
+        std::vector<ProgressEvent> e;
         for (int i = 0; i < 40 && e.empty(); ++i) {
-            if (spiel->zustand().soldaten[static_cast<std::size_t>(g)].gesundheit < 35.0f) break;
-            spiel->schritt({TASTE_FEUERN, b.gier, b.neigung});
-            for (const FortschrittsEreignis& f : spiel->fortschrittsEreignisse()) e.push_back(f);
-            laufe(*spiel, 0, 8, b.gier, b.neigung);
+            if (game->state().soldiers[static_cast<std::size_t>(g)].health < 35.0f) break;
+            game->step({BTN_FIRE, aim.yaw, aim.pitch});
+            for (const ProgressEvent& pe : game->progressEvents()) e.push_back(pe);
+            runTicks(*game, 0, 8, aim.yaw, aim.pitch);
         }
         if (e.empty()) {
-            laufe(*spiel, TASTE_WAFFE_2, 1, PI, 0.0f); // weg vom Ziel, Pistole
-            e = laufeBisKill(*spiel, 0, sekunden(5.0f), PI, 0.0f);
+            runTicks(*game, BTN_WEAPON_2, 1, PI, 0.0f); // away from target, pistol
+            e = runUntilKill(*game, 0, seconds(5.0f), PI, 0.0f);
             REQUIRE(e.size() == 1);
-            CHECK(spiel->zustand().aktiveWaffe == 1);
+            CHECK(game->state().activeWeapon == 1);
         }
         REQUIRE_FALSE(e.empty());
-        CHECK(e[0].quelle == KillQuelle::Waffe);
-        CHECK(e[0].waffe == static_cast<int>(STURM));
+        CHECK(e[0].source == KillSource::Weapon);
+        CHECK(e[0].weapon == static_cast<int>(ASSAULT));
     }
 }
 
-TEST_CASE("Kill-Quelle: Wellen melden Beginn und Bonus-XP für den Fortschritt") {
-    auto spiel = std::make_unique<Spiel>(leereWellenKarte(), grundwerte(), 7, Loadout{});
-    spiel->starteWelle(5);
-    // starteWelle läuft außerhalb eines Takts: Die Meldung steht bis zum nächsten Takt da.
-    bool welle = false;
-    for (const FortschrittsEreignis& e : spiel->fortschrittsEreignisse()) welle = welle || (e.art == FortschrittsEreignis::Art::Welle && e.welle == 5);
-    CHECK(welle);
+TEST_CASE("Kill source: waves report start and bonus XP for progress") {
+    auto game = std::make_unique<Game>(emptyWavesMap(), baseValues(), 7, Loadout{});
+    game->startWave(5);
+    // startWave runs outside a tick: the event stays until the next tick.
+    bool wave = false;
+    for (const ProgressEvent& e : game->progressEvents()) wave = wave || (e.kind == ProgressEvent::Kind::Wave && e.wave == 5);
+    CHECK(wave);
 }
 
-TEST_CASE("Kill-Quelle: Serie-Ereignisse melden quelle und waffe für Skin-Herausforderungen") {
+TEST_CASE("Kill source: streak events report source and weapon for skin challenges") {
     Loadout l;
-    l.primaer = MP;
-    auto spiel = wellenSpiel(l);
-    spiel->setzeGegner(GegnerTyp::Soldat, {-0.4f, 0.0f, 5.0f}, 0.0f);
-    spiel->setzeGegner(GegnerTyp::Soldat, {0.4f, 0.0f, 5.0f}, 0.0f);
-    laufe(*spiel, 0, 2);
-    bool hatSerienWaffe = false;
-    for (const Vec3 ziel : {Vec3{-0.4f, 1.50f, 5.0f}, Vec3{0.4f, 1.50f, 5.0f}}) {
-        for (int t = 0; t < sekunden(2.0f); ++t) {
-            const SpielerZustand& sp = spiel->zustand().spieler;
-            const Blick b = zieleAuf(*spiel, ziel);
-            spiel->schritt({TASTE_FEUERN, b.gier - sp.rueckstossGier,
-                            std::clamp(b.neigung - sp.rueckstossNeigung, -1.4f, 1.4f)});
-            bool killDa = false;
-            for (const FortschrittsEreignis& e : spiel->fortschrittsEreignisse()) {
-                if (e.art == FortschrittsEreignis::Art::Kill) killDa = true;
-                if (e.art == FortschrittsEreignis::Art::Serie) {
-                    CHECK(e.quelle == KillQuelle::Waffe);
-                    CHECK(e.waffe == static_cast<int>(MP));
-                    hatSerienWaffe = true;
+    l.primary = SMG;
+    auto game = wavesGame(l);
+    game->spawnEnemy(EnemyType::Soldier, {-0.4f, 0.0f, 5.0f}, 0.0f);
+    game->spawnEnemy(EnemyType::Soldier, {0.4f, 0.0f, 5.0f}, 0.0f);
+    runTicks(*game, 0, 2);
+    bool hasStreakWeapon = false;
+    for (const Vec3 target : {Vec3{-0.4f, 1.50f, 5.0f}, Vec3{0.4f, 1.50f, 5.0f}}) {
+        for (int t = 0; t < seconds(2.0f); ++t) {
+            const PlayerState& sp = game->state().player;
+            const AimAngles aim = aimAt(*game, target);
+            game->step({BTN_FIRE, aim.yaw - sp.recoilYaw,
+                        std::clamp(aim.pitch - sp.recoilPitch, -1.4f, 1.4f)});
+            bool killFound = false;
+            for (const ProgressEvent& e : game->progressEvents()) {
+                if (e.kind == ProgressEvent::Kind::Kill) killFound = true;
+                if (e.kind == ProgressEvent::Kind::Streak) {
+                    CHECK(e.source == KillSource::Weapon);
+                    CHECK(e.weapon == static_cast<int>(SMG));
+                    hasStreakWeapon = true;
                 }
             }
-            if (killDa) break;
+            if (killFound) break;
         }
     }
-    CHECK(hatSerienWaffe);
+    CHECK(hasStreakWeapon);
 }
 
 // ---------------------------------------------------------------------------
-// Perks im Spiel
+// Perks in game
 // ---------------------------------------------------------------------------
 
 namespace {
 
-Loadout mitPerk(const char* perk, WaffenKlasse primaer = STURM) {
+Loadout withPerk(const char* perk, WeaponClass primary = ASSAULT) {
     Loadout l;
-    l.primaer = primaer;
+    l.primary = primary;
     l.perks[0] = perk;
     return l;
 }
 
 } // namespace
 
-TEST_CASE("Perks: Schnelle Hände, Sprintreflex, Granatengürtel, Schwere Weste, Munitionsgurt") {
-    const Werte& w = *grundwerte();
-    auto ohne = wellenSpiel(Loadout{});
+TEST_CASE("Perks: Quick Hands, Sprint Reflex, Grenade Belt, Heavy Vest, Ammo Belt") {
+    const Values& v = *baseValues();
+    auto without = wavesGame(Loadout{});
     {
-        auto spiel = wellenSpiel(mitPerk("quick_hands"));
-        CHECK(spiel->waffe().nachladezeit == doctest::Approx(ohne->waffe().nachladezeit * (1.0f + findePerk(w, "quick_hands")->nachladezeit)));
-        CHECK(spiel->waffeImPlatz(1).nachladezeit < ohne->waffeImPlatz(1).nachladezeit); // auch die Pistole
-        // Wirklich schneller nachgeladen: ein Schuss, dann R.
-        auto zeit = [](Spiel& s) {
-            laufe(s, TASTE_FEUERN, 1);
-            laufe(s, 0, 10);
-            laufe(s, TASTE_NACHLADEN, 1);
+        auto game = wavesGame(withPerk("quick_hands"));
+        CHECK(game->weapon().reloadTime == doctest::Approx(without->weapon().reloadTime * (1.0f + findPerk(v, "quick_hands")->reloadTime)));
+        CHECK(game->weaponAtSlot(1).reloadTime < without->weaponAtSlot(1).reloadTime); // also the pistol
+        // Actually reloads faster: one shot, then R.
+        auto time = [](Game& g) {
+            runTicks(g, BTN_FIRE, 1);
+            runTicks(g, 0, 10);
+            runTicks(g, BTN_RELOAD, 1);
             int t = 0;
-            while (s.zustand().waffe.laedtNach && t < 600) {
-                s.schritt({});
+            while (g.state().weapon.reloading && t < 600) {
+                g.step({});
                 ++t;
             }
             return t;
         };
-        CHECK(zeit(*spiel) < zeit(*ohne));
+        CHECK(time(*game) < time(*without));
     }
     {
-        auto spiel = wellenSpiel(mitPerk("sprint_reflex"));
-        CHECK(spiel->waffe().sprintZuSchuss < ohne->waffe().sprintZuSchuss);
+        auto game = wavesGame(withPerk("sprint_reflex"));
+        CHECK(game->weapon().sprintToFire < without->weapon().sprintToFire);
     }
     {
-        auto spiel = wellenSpiel(mitPerk("grenade_belt"));
-        // Wellen-Modus beginnt erst, wenn nicht gestoppt: Ausrüstung zu Beginn prüfen.
-        Spiel echt(leereWellenKarte(), grundwerte(), 7, mitPerk("grenade_belt"));
-        Spiel normal(leereWellenKarte(), grundwerte(), 7, Loadout{});
-        CHECK(echt.zustand().spieler.splitterGranaten == normal.zustand().spieler.splitterGranaten + 1);
-        CHECK(echt.zustand().spieler.taktischeGranaten == normal.zustand().spieler.taktischeGranaten + 1);
+        auto game = wavesGame(withPerk("grenade_belt"));
+        // Waves mode only starts when not stopped: check equipment at start.
+        Game real(emptyWavesMap(), baseValues(), 7, withPerk("grenade_belt"));
+        Game normal(emptyWavesMap(), baseValues(), 7, Loadout{});
+        CHECK(real.state().player.fragGrenades == normal.state().player.fragGrenades + 1);
+        CHECK(real.state().player.tacticalGrenades == normal.state().player.tacticalGrenades + 1);
     }
     {
-        Spiel echt(leereWellenKarte(), grundwerte(), 7, mitPerk("heavy_vest"));
-        Spiel normal(leereWellenKarte(), grundwerte(), 7, Loadout{});
-        CHECK(echt.zustand().spieler.panzerungMax == doctest::Approx(normal.zustand().spieler.panzerungMax + w.panzer.punkteProPlatte));
-        CHECK(echt.zustand().spieler.panzerung == doctest::Approx(echt.zustand().spieler.panzerungMax));
+        Game real(emptyWavesMap(), baseValues(), 7, withPerk("heavy_vest"));
+        Game normal(emptyWavesMap(), baseValues(), 7, Loadout{});
+        CHECK(real.state().player.armorMax == doctest::Approx(normal.state().player.armorMax + v.armor.pointsPerPlate));
+        CHECK(real.state().player.armor == doctest::Approx(real.state().player.armorMax));
     }
     {
-        Spiel echt(leereWellenKarte(), grundwerte(), 7, mitPerk("ammo_belt"));
-        Spiel normal(leereWellenKarte(), grundwerte(), 7, Loadout{});
-        CHECK(echt.zustand().waffe.reserveMax == normal.zustand().waffe.reserveMax + 2 * normal.zustand().waffe.magazin);
-        Spiel schrot(leereWellenKarte(), grundwerte(), 7, mitPerk("ammo_belt", SCHROT));
-        Loadout ohnePerk;
-        ohnePerk.primaer = SCHROT;
-        Spiel schrotNormal(leereWellenKarte(), grundwerte(), 7, ohnePerk);
-        CHECK(schrot.zustand().waffe.reserveMax == schrotNormal.zustand().waffe.reserveMax + findePerk(w, "ammo_belt")->reservePatronenSchrot);
+        Game real(emptyWavesMap(), baseValues(), 7, withPerk("ammo_belt"));
+        Game normal(emptyWavesMap(), baseValues(), 7, Loadout{});
+        CHECK(real.state().weapon.reserveMax == normal.state().weapon.reserveMax + 2 * normal.state().weapon.magazine);
+        Game shotgun(emptyWavesMap(), baseValues(), 7, withPerk("ammo_belt", SHOTGUN));
+        Loadout noPerk;
+        noPerk.primary = SHOTGUN;
+        Game shotgunNormal(emptyWavesMap(), baseValues(), 7, noPerk);
+        CHECK(shotgun.state().weapon.reserveMax == shotgunNormal.state().weapon.reserveMax + findPerk(v, "ammo_belt")->reserveShotgunShells);
     }
 }
 
-TEST_CASE("Perks: Zäh heilt früher, Plattenprofi setzt schneller ein, Leisetreter, Plünderer") {
-    const Werte& w = *grundwerte();
-    auto heiltNach = [&](const Loadout& l) {
-        auto spiel = wellenSpiel(l);
-        spiel->setzeUnverwundbar(false);
-        spiel->schadeSpieler(200.0f, {0.0f, 0.0f, 10.0f}); // Panzerung weg, Gesundheit halb
-        const float g = spiel->zustand().spieler.gesundheit;
-        REQUIRE(g < w.spieler.gesundheitMax);
+TEST_CASE("Perks: Tough heals earlier, Plate Pro applies faster, Quiet Step, Looter") {
+    const Values& v = *baseValues();
+    auto healsAfter = [&](const Loadout& l) {
+        auto game = wavesGame(l);
+        game->setInvulnerable(false);
+        game->damagePlayer(200.0f, {0.0f, 0.0f, 10.0f}); // armor gone, health half
+        const float h = game->state().player.health;
+        REQUIRE(h < v.player.maxHealth);
         int t = 0;
-        while (spiel->zustand().spieler.gesundheit <= g && t < 600) {
-            spiel->schritt({});
+        while (game->state().player.health <= h && t < 600) {
+            game->step({});
             ++t;
         }
         return t;
     };
-    const int normal = heiltNach(Loadout{}), zaeh = heiltNach(mitPerk("tough"));
-    CHECK(normal == doctest::Approx(sekunden(w.spieler.regenerationVerzoegerung)).epsilon(0.03));
-    CHECK(zaeh == doctest::Approx(sekunden(w.spieler.regenerationVerzoegerung * (1.0f + findePerk(w, "tough")->regenerationVerzoegerung))).epsilon(0.05));
+    const int normal = healsAfter(Loadout{}), tough = healsAfter(withPerk("tough"));
+    CHECK(normal == doctest::Approx(seconds(v.player.regenDelay)).epsilon(0.03));
+    CHECK(tough == doctest::Approx(seconds(v.player.regenDelay * (1.0f + findPerk(v, "tough")->regenDelay))).epsilon(0.05));
 
-    auto platteDauert = [&](const Loadout& l) {
-        auto spiel = wellenSpiel(l);
-        spiel->setzeUnverwundbar(false);
-        spiel->schadeSpieler(60.0f, {0.0f, 0.0f, 10.0f});
-        const float vorher = spiel->zustand().spieler.panzerung;
+    auto plateTakes = [&](const Loadout& l) {
+        auto game = wavesGame(l);
+        game->setInvulnerable(false);
+        game->damagePlayer(60.0f, {0.0f, 0.0f, 10.0f});
+        const float before = game->state().player.armor;
         int t = 0;
-        while (spiel->zustand().spieler.panzerung <= vorher && t < 600) {
-            spiel->schritt({TASTE_PLATTE, 0.0f, 0.0f});
+        while (game->state().player.armor <= before && t < 600) {
+            game->step({BTN_PLATE, 0.0f, 0.0f});
             ++t;
         }
         return t;
     };
-    CHECK(platteDauert(mitPerk("plate_pro")) < platteDauert(Loadout{}));
+    CHECK(plateTakes(withPerk("plate_pro")) < plateTakes(Loadout{}));
 
-    CHECK(wellenSpiel(mitPerk("quiet_step"))->perks().schrittHoerFaktor == doctest::Approx(0.5f));
-    CHECK(wellenSpiel(mitPerk("looter"))->perks().beuteFaktor == doctest::Approx(2.0f));
-    // Ohne Perks: alles neutral (ändert nichts am Ablauf alter Aufnahmen).
-    const PerkWirkung neutral = wellenSpiel(Loadout{})->perks();
-    CHECK(neutral.nachladeFaktor == 1.0f);
-    CHECK(neutral.beuteFaktor == 1.0f);
-    CHECK(neutral.reserveMagazine == 0);
+    CHECK(wavesGame(withPerk("quiet_step"))->perks().stepHearFactor == doctest::Approx(0.5f));
+    CHECK(wavesGame(withPerk("looter"))->perks().lootFactor == doctest::Approx(2.0f));
+    // Without perks: everything neutral (does not change old recordings).
+    const PerkEffect neutral = wavesGame(Loadout{})->perks();
+    CHECK(neutral.reloadFactor == 1.0f);
+    CHECK(neutral.lootFactor == 1.0f);
+    CHECK(neutral.reserveMags == 0);
 }
 
-TEST_CASE("Perks: Plünderer - im Mittel doppelt so viel Beute, ohne den Ablauf durcheinanderzubringen") {
-    // Viele Gegner per Messer von hinten töten und die Beute zählen (gleiche Saat).
-    auto beute = [](const Loadout& l) {
-        int stuecke = 0;
-        for (int runde = 0; runde < 30; ++runde) {
-            auto spiel = std::make_unique<Spiel>(leereWellenKarte(), grundwerte(), 100 + static_cast<std::uint64_t>(runde), l);
-            spiel->stoppeWellen();
-            spiel->setzeUnverwundbar(true);
-            spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 1.5f}, 0.0f);
-            laufe(*spiel, 0, 2);
-            laufeBisKill(*spiel, TASTE_MESSER, sekunden(1.5f));
-            stuecke += static_cast<int>(spiel->zustand().beute.size());
+TEST_CASE("Perks: Looter - on average twice as much loot, without disrupting the flow") {
+    // Kill many enemies by knife from behind and count the loot (same seed).
+    auto loot = [](const Loadout& l) {
+        int items = 0;
+        for (int round = 0; round < 30; ++round) {
+            auto game = std::make_unique<Game>(emptyWavesMap(), baseValues(), 100 + static_cast<std::uint64_t>(round), l);
+            game->stopWaves();
+            game->setInvulnerable(true);
+            game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 1.5f}, 0.0f);
+            runTicks(*game, 0, 2);
+            runUntilKill(*game, BTN_KNIFE, seconds(1.5f));
+            items += static_cast<int>(game->state().loot.size());
         }
-        return stuecke;
+        return items;
     };
-    const int normal = beute(Loadout{}), pluenderer = beute(mitPerk("looter"));
-    MESSAGE("Beute aus 30 Kills: ohne Perk " << normal << ", mit Plünderer " << pluenderer);
-    CHECK(pluenderer > normal);
+    const int normal = loot(Loadout{}), looter = loot(withPerk("looter"));
+    MESSAGE("LootDrop from 30 kills: without perk " << normal << ", with Looter " << looter);
+    CHECK(looter > normal);
 }
 
-TEST_CASE("Perks: Waffenmeister vergibt Bonus-Munition je Spezialwaffe aus perks.toml") {
-    const Werte& w = *grundwerte();
-    const PerkWerte* wm = findePerk(w, "gunsmith");
-    REQUIRE(wm != nullptr);
+TEST_CASE("Perks: Gunsmith grants bonus ammo per special weapon from perks.toml") {
+    const Values& v = *baseValues();
+    const PerkValues* gs = findPerk(v, "gunsmith");
+    REQUIRE(gs != nullptr);
 
-    // 1. Echte config/perks.toml: Jede Spezialwaffe im 3. Platz bekommt genau ihren konfigurierten Bonus.
-    for (WaffenKlasse kl : {WaffenKlasse::Granatwerfer, WaffenKlasse::Armbrust, WaffenKlasse::Rpg}) {
-        CAPTURE(waffenKennung(kl));
-        Loadout ohne;
-        ohne.sekundaer = kl;
-        Loadout mit = mitPerk("gunsmith");
-        mit.spezial = kl;
+    // 1. Real config/perks.toml: each special weapon in slot 3 gets its configured bonus.
+    for (WeaponClass cl : {WeaponClass::GrenadeLauncher, WeaponClass::Crossbow, WeaponClass::Rpg}) {
+        CAPTURE(weaponId(cl));
+        Loadout without;
+        without.secondary = cl;
+        Loadout with = withPerk("gunsmith");
+        with.special = cl;
 
-        Spiel spielOhne(leereWellenKarte(), grundwerte(), 11, ohne);
-        Spiel spielMit(leereWellenKarte(), grundwerte(), 11, mit);
-        const WaffenWerte& gw = w.grundwaffe(kl);
-        const int basis = gw.magazin * gw.reserveMagazine;
-        CHECK(spielOhne.zustand().waffenPlaetze[1].reserveMax == basis);
-        CHECK(spielMit.zustand().waffenPlaetze[2].reserveMax == basis + wm->reserveSpezialFuer(kl));
-        CHECK(spielMit.zustand().waffenPlaetze[2].reserve == spielMit.zustand().waffenPlaetze[2].reserveMax);
+        Game gameWithout(emptyWavesMap(), baseValues(), 11, without);
+        Game gameWith(emptyWavesMap(), baseValues(), 11, with);
+        const WeaponValues& bw = v.baseWeapon(cl);
+        const int base = bw.magazine * bw.reserveMags;
+        CHECK(gameWithout.state().weaponSlots[1].reserveMax == base);
+        CHECK(gameWith.state().weaponSlots[2].reserveMax == base + gs->reserveSpecialFor(cl));
+        CHECK(gameWith.state().weaponSlots[2].reserve == gameWith.state().weaponSlots[2].reserveMax);
     }
 
-    // Hilfsfunktion: lädt die echten Dateien aus config\ und tauscht nur perks.toml gegen einen Test-Text aus.
-    auto liesDatei = [](const std::string& pfad) {
-        std::ifstream ein(pfad, std::ios::binary);
-        REQUIRE(ein.good());
+    // Helper: loads the real files from config/ and swaps only perks.toml for a test text.
+    auto readFile = [](const std::string& path) {
+        std::ifstream in(path, std::ios::binary);
+        REQUIRE(in.good());
         std::ostringstream out;
-        out << ein.rdbuf();
+        out << in.rdbuf();
         return out.str();
     };
-    const std::string ordner = std::string(MILLY_SOURCE_DIR) + "/config";
-    const std::string spielerTxt = liesDatei(ordner + "/player.toml");
-    const std::string waffenTxt = liesDatei(ordner + "/weapons.toml");
-    const std::string gegnerTxt = liesDatei(ordner + "/enemies.toml");
-    const std::string attTxt = liesDatei(ordner + "/attachments.toml");
-    const std::string wellenTxt = liesDatei(ordner + "/waves.toml");
+    const std::string dir = std::string(MILLY_SOURCE_DIR) + "/config";
+    const std::string playerTxt = readFile(dir + "/player.toml");
+    const std::string weaponsTxt = readFile(dir + "/weapons.toml");
+    const std::string enemiesTxt = readFile(dir + "/enemies.toml");
+    const std::string attTxt = readFile(dir + "/attachments.toml");
+    const std::string wavesTxt = readFile(dir + "/waves.toml");
 
-    // 2. Eigene Einzelwerte + standard + explizite 0 überschreibt standard + Live-Reload über setzeWerte().
+    // 2. Individual values + standard + explicit 0 overrides standard + live reload via setValues().
     {
         const std::string perksTxt = R"(
 [gunsmith]
@@ -1361,25 +1361,25 @@ standard = 3
 grenade_launcher = 9
 rpg = 0
 )";
-        std::string fehler;
-        const auto geladen = ladeWerteAusText(spielerTxt, waffenTxt, gegnerTxt, attTxt, &fehler, &wellenTxt, &perksTxt);
-        INFO(fehler);
-        REQUIRE(geladen.has_value());
-        const PerkWerte* p = findePerk(*geladen, "gunsmith");
+        std::string error;
+        const auto loaded = loadValuesFromText(playerTxt, weaponsTxt, enemiesTxt, attTxt, &error, &wavesTxt, &perksTxt);
+        INFO(error);
+        REQUIRE(loaded.has_value());
+        const PerkValues* p = findPerk(*loaded, "gunsmith");
         REQUIRE(p != nullptr);
-        CHECK(p->reserveSpezialFuer(WaffenKlasse::Granatwerfer) == 9);
-        CHECK(p->reserveSpezialFuer(WaffenKlasse::Armbrust) == 3); // nicht genannt -> standard
-        CHECK(p->reserveSpezialFuer(WaffenKlasse::Rpg) == 0);      // explizit 0 überschreibt standard
+        CHECK(p->reserveSpecialFor(WeaponClass::GrenadeLauncher) == 9);
+        CHECK(p->reserveSpecialFor(WeaponClass::Crossbow) == 3); // not listed -> standard
+        CHECK(p->reserveSpecialFor(WeaponClass::Rpg) == 0);      // explicit 0 overrides standard
 
-        auto ptr1 = std::make_shared<const Werte>(*geladen);
+        auto ptr1 = std::make_shared<const Values>(*loaded);
         Loadout l;
         l.perks[1] = "gunsmith";
-        l.spezial = WaffenKlasse::Rpg;
-        Spiel sp(leereWellenKarte(), ptr1, 13, l);
-        const int rpgBasis = ptr1->rpg.magazin * ptr1->rpg.reserveMagazine;
-        CHECK(sp.zustand().waffenPlaetze[2].reserveMax == rpgBasis);
+        l.special = WeaponClass::Rpg;
+        Game sp(emptyWavesMap(), ptr1, 13, l);
+        const int rpgBase = ptr1->rpg.magazine * ptr1->rpg.reserveMags;
+        CHECK(sp.state().weaponSlots[2].reserveMax == rpgBase);
 
-        // Live-Reload mit höherem RPG-Bonus (rpg = 4) aktualisiert reserveMax & reserve sofort.
+        // Live reload with higher RPG bonus (rpg = 4) updates reserveMax & reserve immediately.
         const std::string perksTxt2 = R"(
 [gunsmith]
 name = "Gunsmith"
@@ -1393,15 +1393,15 @@ grenade_launcher = 9
 crossbow = 5
 rpg = 4
 )";
-        const auto geladen2 = ladeWerteAusText(spielerTxt, waffenTxt, gegnerTxt, attTxt, &fehler, &wellenTxt, &perksTxt2);
-        INFO(fehler);
-        REQUIRE(geladen2.has_value());
-        sp.setzeWerte(std::make_shared<const Werte>(*geladen2));
-        CHECK(sp.zustand().waffenPlaetze[2].reserveMax == rpgBasis + 4);
-        CHECK(sp.zustand().waffenPlaetze[2].reserve == rpgBasis + 4);
+        const auto loaded2 = loadValuesFromText(playerTxt, weaponsTxt, enemiesTxt, attTxt, &error, &wavesTxt, &perksTxt2);
+        INFO(error);
+        REQUIRE(loaded2.has_value());
+        sp.setValues(std::make_shared<const Values>(*loaded2));
+        CHECK(sp.state().weaponSlots[2].reserveMax == rpgBase + 4);
+        CHECK(sp.state().weaponSlots[2].reserve == rpgBase + 4);
     }
 
-    // 3. Abwärtskompatibilität: einzelne Zahl reserve_spezial = 5 gilt für alle Spezialwaffen.
+    // 3. Backwards compatibility: single number reserve_special = 5 applies to all special weapons.
     {
         const std::string perksTxt = R"(
 [gunsmith]
@@ -1412,20 +1412,20 @@ min_player_level = 1
 third_weapon_slot = true
 reserve_special = 5
 )";
-        std::string fehler;
-        const auto geladen = ladeWerteAusText(spielerTxt, waffenTxt, gegnerTxt, attTxt, &fehler, &wellenTxt, &perksTxt);
-        INFO(fehler);
-        REQUIRE(geladen.has_value());
-        const PerkWerte* p = findePerk(*geladen, "gunsmith");
+        std::string error;
+        const auto loaded = loadValuesFromText(playerTxt, weaponsTxt, enemiesTxt, attTxt, &error, &wavesTxt, &perksTxt);
+        INFO(error);
+        REQUIRE(loaded.has_value());
+        const PerkValues* p = findPerk(*loaded, "gunsmith");
         REQUIRE(p != nullptr);
-        CHECK(p->reserveSpezialFuer(WaffenKlasse::Granatwerfer) == 5);
-        CHECK(p->reserveSpezialFuer(WaffenKlasse::Armbrust) == 5);
-        CHECK(p->reserveSpezialFuer(WaffenKlasse::Rpg) == 5);
+        CHECK(p->reserveSpecialFor(WeaponClass::GrenadeLauncher) == 5);
+        CHECK(p->reserveSpecialFor(WeaponClass::Crossbow) == 5);
+        CHECK(p->reserveSpecialFor(WeaponClass::Rpg) == 5);
     }
 
-    // 4. Validierung lehnt Nicht-Spezialwaffen und ungültige Werte sauber ab.
+    // 4. Validation cleanly rejects non-special weapons and invalid values.
     {
-        const std::string perksFalschWaffe = R"(
+        const std::string perksWrongWeapon = R"(
 [gunsmith]
 name = "Gunsmith"
 description = "Test"
@@ -1436,11 +1436,11 @@ third_weapon_slot = true
 [gunsmith.reserve_special]
 assault_rifle = 4
 )";
-        std::string fehler;
-        CHECK_FALSE(ladeWerteAusText(spielerTxt, waffenTxt, gegnerTxt, attTxt, &fehler, &wellenTxt, &perksFalschWaffe).has_value());
-        CHECK(fehler.find("assault_rifle") != std::string::npos);
+        std::string error;
+        CHECK_FALSE(loadValuesFromText(playerTxt, weaponsTxt, enemiesTxt, attTxt, &error, &wavesTxt, &perksWrongWeapon).has_value());
+        CHECK(error.find("assault_rifle") != std::string::npos);
 
-        const std::string perksNegativ = R"(
+        const std::string perksNegative = R"(
 [gunsmith]
 name = "Gunsmith"
 description = "Test"
@@ -1451,8 +1451,8 @@ third_weapon_slot = true
 [gunsmith.reserve_special]
 rpg = -1
 )";
-        fehler.clear();
-        CHECK_FALSE(ladeWerteAusText(spielerTxt, waffenTxt, gegnerTxt, attTxt, &fehler, &wellenTxt, &perksNegativ).has_value());
-        CHECK(fehler.find("rpg") != std::string::npos);
+        error.clear();
+        CHECK_FALSE(loadValuesFromText(playerTxt, weaponsTxt, enemiesTxt, attTxt, &error, &wavesTxt, &perksNegative).has_value());
+        CHECK(error.find("rpg") != std::string::npos);
     }
 }

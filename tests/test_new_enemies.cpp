@@ -1,6 +1,6 @@
-// Tests für die vier neuen Gegner vom 24.11.2026 (PLAN.md, Abschnitt 6): Juggernaut, Infiltrator, Grenadier, Sniper.
-// Sie rechnen mit den echten Werte-Dateien (config\enemies.toml, config\waves.toml) und prüfen die dort
-// eingetragenen Zahlen im laufenden Spielkern nach.
+// Tests for the four new enemies from 2026-11-24 (PLAN.md, section 6): Juggernaut, Infiltrator, Grenadier, Sniper.
+// They use the real config files (config/enemies.toml, config/waves.toml) and verify the configured
+// numbers in the running game core.
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -14,2168 +14,2166 @@
 #include <vector>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-// Leere Fläche (80 x 80 m) im Wellen-Modus, ohne automatische Wellen. Der Spieler steht im Nullpunkt, Blick nach +Z.
-Karte freieFlaeche(std::vector<Block> zusatz = {}) {
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    for (const Block& b : zusatz) k.bloecke.push_back(b);
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
-    return k;
+// Empty area (80 x 80 m) in waves mode, without automatic waves. Player stands at origin, facing +Z.
+Map openArea(std::vector<Block> extra = {}) {
+    Map m = buildEmptyMap();
+    m.waves = true;
+    for (const Block& b : extra) m.blocks.push_back(b);
+    m.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
+    return m;
 }
 
-std::unique_ptr<Spiel> neuesSpiel(Karte karte, std::shared_ptr<const Werte> werte, Bau bau = {}) {
-    auto spiel = std::make_unique<Spiel>(std::move(karte), std::move(werte), 7, bau);
-    spiel->stoppeWellen();
-    return spiel;
+std::unique_ptr<Game> newGame(Map map, std::shared_ptr<const Values> values, Build build = {}) {
+    auto game = std::make_unique<Game>(std::move(map), std::move(values), 7, build);
+    game->stopWaves();
+    return game;
 }
 
-template <typename Aenderung>
-std::shared_ptr<const Werte> werteMit(Aenderung aenderung) {
-    Werte w = *ladeTestWerte();
-    aenderung(w);
-    return std::make_shared<const Werte>(w);
+template <typename Mutator>
+std::shared_ptr<const Values> valuesWith(Mutator mutator) {
+    Values v = *loadTestValues();
+    mutator(v);
+    return std::make_shared<const Values>(v);
 }
 
-const SoldatZustand& gegner(const Spiel& spiel, int nummer) {
-    return spiel.zustand().soldaten[static_cast<std::size_t>(nummer)];
+const SoldierState& enemy(const Game& game, int index) {
+    return game.state().soldiers[static_cast<std::size_t>(index)];
 }
 
-float abstandFlach(Vec3 a, Vec3 b) {
+float flatDist(Vec3 a, Vec3 b) {
     return std::hypot(a.x - b.x, a.z - b.z);
 }
 
-// Wurde der Spieler in diesem Takt getroffen? (Die Schadensrichtung wird auch für Unverwundbare eingetragen.)
-bool spielerGetroffen(const Spiel& spiel) {
-    for (const SchadenRichtung& r : spiel.zustand().anzeige.schaden) {
-        if (r.alter < 0.02f) return true;
+// Was the player hit in this tick? (Damage direction is also recorded for invulnerable players.)
+bool playerHit(const Game& game) {
+    for (const DamageIndicator& d : game.state().hud.damage) {
+        if (d.age < 0.02f) return true;
     }
     return false;
 }
 
-// Sieht der Spieler den Kopf des Gegners (und der Gegner damit ihn)?
-bool sichtbarVomGegner(const Spiel& spiel, int nummer) {
-    return spiel.sichtbarVomSpieler(gegner(spiel, nummer).figur.pos + Vec3{0.0f, 1.6f, 0.0f});
+// Does the player see the enemy's head (and thus the enemy sees the player)?
+bool visibleFromEnemy(const Game& game, int index) {
+    return game.visibleFromPlayer(enemy(game, index).figure.pos + Vec3{0.0f, 1.6f, 0.0f});
 }
 
-int erwarteteSpezialisten(int welle, int ab, int alle, int hoechstens) {
-    return welle >= ab ? std::min(1 + (welle - ab) / std::max(alle, 1), hoechstens) : 0;
+int expectedSpecialists(int wave, int minWave, int every, int maxCount) {
+    return wave >= minWave ? std::min(1 + (wave - minWave) / std::max(every, 1), maxCount) : 0;
 }
 
 } // namespace
 
-TEST_CASE("Neue Gegner: Sie kommen ab ihrer Welle, und Stürmer und Gepanzerte bleiben, wie sie waren") {
-    // Alle Gegner einer Welle gleichzeitig zulassen, damit man sie zählen kann.
-    const auto werte = werteMit([](Werte& w) { w.wellen.gleichzeitig = w.wellen.gleichzeitigSpaet = 64; });
-    const WellenWerte& ww = werte->wellen;
-    struct Zahl {
-        int gesamt = 0;
-        int je[GEGNER_TYPEN] = {};
+TEST_CASE("New enemies: they appear from their wave, and Rushers and Armored remain as before") {
+    // Allow all enemies of a wave simultaneously so we can count them.
+    const auto values = valuesWith([](Values& v) { v.waves.maxActive = v.waves.maxActiveLate = 64; });
+    const WaveValues& wv = values->waves;
+    struct Count {
+        int total = 0;
+        int per[ENEMY_TYPE_COUNT] = {};
     };
-    auto zaehle = [&](int welle) {
-        Spiel spiel(baueIndustriegelaende(), werte, 5);
-        spiel.setzeUnverwundbar(true);
-        spiel.starteWelle(welle);
-        laufe(spiel, 0, sekunden(45.0f));
-        Zahl z;
-        z.gesamt = spiel.zustand().wellen.gesamt;
-        for (const SoldatZustand& g : spiel.zustand().soldaten) ++z.je[static_cast<int>(g.typ)];
-        return z;
+    auto count = [&](int wave) {
+        Game game(buildIndustrialMap(), values, 5);
+        game.setInvulnerable(true);
+        game.startWave(wave);
+        runTicks(game, 0, seconds(45.0f));
+        Count c;
+        c.total = game.state().waves.total;
+        for (const SoldierState& s : game.state().soldiers) ++c.per[static_cast<int>(s.type)];
+        return c;
     };
-    auto typ = [](GegnerTyp t) { return static_cast<int>(t); };
-    for (int welle : {2, 3, 6, 8}) {
-        CAPTURE(welle);
-        const Zahl z = zaehle(welle);
-        CHECK(z.gesamt == ww.gegnerStart + ww.gegnerProWelle * (welle - 1));
-        int summe = 0;
-        for (int n : z.je) summe += n;
-        CHECK(summe == z.gesamt); // alle sind erschienen
-        CHECK(z.je[typ(GegnerTyp::Infiltrator)] ==
-              erwarteteSpezialisten(welle, ww.infiltratorAbWelle, ww.infiltratorAlle, ww.infiltratorMax));
-        CHECK(z.je[typ(GegnerTyp::Grenadier)] ==
-              erwarteteSpezialisten(welle, ww.grenadierAbWelle, ww.grenadierAlle, ww.grenadierMax));
-        CHECK(z.je[typ(GegnerTyp::Sniper)] == erwarteteSpezialisten(welle, ww.sniperAbWelle, ww.sniperAlle, ww.sniperMax));
-        CHECK(z.je[typ(GegnerTyp::Juggernaut)] ==
-              erwarteteSpezialisten(welle, ww.juggernautAbWelle, ww.juggernautAlle, ww.juggernautMax));
-        // Wie vor den neuen Gegnern: etwa ein Drittel Stürmer ab Welle 2, Gepanzerte ab Welle 4.
-        const int stuermer = welle >= ww.stuermerAbWelle
-                                 ? static_cast<int>(std::lround(static_cast<float>(z.gesamt) * ww.stuermerAnteil))
-                                 : 0;
-        const int gepanzerte = welle >= ww.gepanzerteAbWelle ? 1 + (welle - ww.gepanzerteAbWelle) / ww.gepanzerteAlle : 0;
-        CHECK(z.je[typ(GegnerTyp::Stuermer)] == stuermer);
-        CHECK(z.je[typ(GegnerTyp::Gepanzerter)] == gepanzerte);
-        MESSAGE("Welle " << welle << ": " << z.gesamt << " Gegner, davon Söldner " << z.je[0] << ", Stürmer " << z.je[1]
-                         << ", Gepanzerte " << z.je[2] << ", Juggernauts " << z.je[3] << ", Infiltratoren " << z.je[4]
-                         << ", Grenadiere " << z.je[5] << ", Sniper " << z.je[6]);
+    auto typeIdx = [](EnemyType t) { return static_cast<int>(t); };
+    for (int wave : {2, 3, 6, 8}) {
+        CAPTURE(wave);
+        const Count c = count(wave);
+        CHECK(c.total == wv.startEnemies + wv.enemiesPerWave * (wave - 1));
+        int sum = 0;
+        for (int n : c.per) sum += n;
+        CHECK(sum == c.total); // all spawned
+        CHECK(c.per[typeIdx(EnemyType::Infiltrator)] ==
+              expectedSpecialists(wave, wv.infiltratorFromWave, wv.infiltratorEvery, wv.infiltratorMax));
+        CHECK(c.per[typeIdx(EnemyType::Grenadier)] ==
+              expectedSpecialists(wave, wv.grenadierFromWave, wv.grenadierEvery, wv.grenadierMax));
+        CHECK(c.per[typeIdx(EnemyType::Sniper)] == expectedSpecialists(wave, wv.sniperFromWave, wv.sniperEvery, wv.sniperMax));
+        CHECK(c.per[typeIdx(EnemyType::Juggernaut)] ==
+              expectedSpecialists(wave, wv.juggernautFromWave, wv.juggernautEvery, wv.juggernautMax));
+        // As before the new enemies: about one third Rushers from wave 2, Armored from wave 4.
+        const int rushers = wave >= wv.rusherFromWave
+                                ? static_cast<int>(std::lround(static_cast<float>(c.total) * wv.rusherRatio))
+                                : 0;
+        const int armored = wave >= wv.armoredFromWave ? 1 + (wave - wv.armoredFromWave) / wv.armoredEvery : 0;
+        CHECK(c.per[typeIdx(EnemyType::Rusher)] == rushers);
+        CHECK(c.per[typeIdx(EnemyType::Armored)] == armored);
+        MESSAGE("Wave " << wave << ": " << c.total << " enemies, Soldiers " << c.per[0] << ", Rushers " << c.per[1]
+                        << ", Armored " << c.per[2] << ", Juggernauts " << c.per[3] << ", Infiltrators " << c.per[4]
+                        << ", Grenadiers " << c.per[5] << ", Snipers " << c.per[6]);
     }
-    // Spezialisten ersetzen höchstens die Hälfte der Söldner: In einer Welle mit nur einem Gegner kommt keiner.
-    const auto winzig = werteMit([](Werte& w) {
-        w.wellen.gegnerStart = 1;
-        w.wellen.gegnerProWelle = 0;
-        w.wellen.stuermerAbWelle = w.wellen.gepanzerteAbWelle = 1000;
-        w.wellen.juggernautAbWelle = w.wellen.infiltratorAbWelle = w.wellen.grenadierAbWelle = w.wellen.sniperAbWelle = 1;
+    // Specialists replace at most half of the soldiers: in a wave with only one enemy, none spawn.
+    const auto tiny = valuesWith([](Values& v) {
+        v.waves.startEnemies = 1;
+        v.waves.enemiesPerWave = 0;
+        v.waves.rusherFromWave = v.waves.armoredFromWave = 1000;
+        v.waves.juggernautFromWave = v.waves.infiltratorFromWave = v.waves.grenadierFromWave = v.waves.sniperFromWave = 1;
     });
-    Spiel spiel(baueIndustriegelaende(), winzig, 5);
-    spiel.setzeUnverwundbar(true);
-    spiel.starteWelle(9);
-    laufe(spiel, 0, sekunden(5.0f));
-    REQUIRE(spiel.zustand().soldaten.size() == 1);
-    CHECK(spiel.zustand().soldaten[0].typ == GegnerTyp::Soldat);
+    Game game(buildIndustrialMap(), tiny, 5);
+    game.setInvulnerable(true);
+    game.startWave(9);
+    runTicks(game, 0, seconds(5.0f));
+    REQUIRE(game.state().soldiers.size() == 1);
+    CHECK(game.state().soldiers[0].type == EnemyType::Soldier);
 }
 
-TEST_CASE("Juggernaut: Helm und Rüstung laut Werte-Datei, ein Stich von hinten tötet ihn nicht") {
-    const auto werte = ladeTestWerte();
-    const JuggernautWerte& j = werte->juggernaut;
-    // Ein Schuss auf ein Körperteil; der Juggernaut schaut weg (so sind keine Arme vor der Brust).
-    auto treffer = [&](TeilArt teil, const Bau& bau) {
-        auto spiel = neuesSpiel(freieFlaeche(), werte, bau);
-        spiel->setzeUnverwundbar(true);
-        const int g = spiel->setzeGegner(GegnerTyp::Juggernaut, {0.0f, 0.0f, 8.0f}, 0.0f);
-        const SoldatZustand& gz = gegner(*spiel, g);
-        const FigurPose pose = berechnePose(gz.figur);
-        const Vec3 punkt = transformierePunkt(pose[static_cast<std::size_t>(teil)].welt, {0.0f, 0.1f, 0.0f});
-        const Blick blick = zieleAuf(*spiel, punkt);
-        laufe(*spiel, TASTE_ZIELEN, sekunden(spiel->waffe().zielzeit) + 30, blick.gier, blick.neigung);
-        const float vorher = gz.gesundheit;
-        spiel->schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-        return vorher - gz.gesundheit;
+TEST_CASE("Juggernaut: helmet and armor per config, a stab from behind does not kill him") {
+    const auto values = loadTestValues();
+    const JuggernautValues& j = values->juggernaut;
+    // One shot at a body part; Juggernaut faces away (so no arms in front of chest).
+    auto hit = [&](BodyPartKind part, const Build& build) {
+        auto game = newGame(openArea(), values, build);
+        game->setInvulnerable(true);
+        const int eIdx = game->spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 8.0f}, 0.0f);
+        const SoldierState& es = enemy(*game, eIdx);
+        const FigurePose pose = computePose(es.figure);
+        const Vec3 point = transformPoint(pose[static_cast<std::size_t>(part)].world, {0.0f, 0.1f, 0.0f});
+        const AimAngles aim = aimAt(*game, point);
+        runTicks(*game, BTN_AIM, seconds(game->weapon().adsTime) + 30, aim.yaw, aim.pitch);
+        const float before = es.health;
+        game->step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+        return before - es.health;
     };
-    const auto& gewehr = werte->sturmgewehr;
-    CHECK(treffer(TeilArt::Brust, {}) == doctest::Approx(gewehr.schaden * gewehr.koerperFaktor * j.panzerFaktor));
-    CHECK(treffer(TeilArt::UnterschenkelLinks, {}) == doctest::Approx(gewehr.schaden * gewehr.gliederFaktor * j.gliederFaktor));
-    // Der Helm fängt Kopftreffer ab, bis er wegfliegt; so lange verliert der Juggernaut nichts.
+    const auto& rifle = values->assaultRifle;
+    CHECK(hit(BodyPartKind::Chest, {}) == doctest::Approx(rifle.damage * rifle.bodyFactor * j.armorFactor));
+    CHECK(hit(BodyPartKind::ShinLeft, {}) == doctest::Approx(rifle.damage * rifle.limbFactor * j.limbFactor));
+    // Helmet absorbs headshots until it flies off; until then Juggernaut loses no health.
     {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->setzeGegnerStehen(true);
-        const int g = spiel->setzeGegner(GegnerTyp::Juggernaut, {0.0f, 0.0f, 12.0f}, 0.0f);
-        const SoldatZustand& gz = gegner(*spiel, g);
-        REQUIRE(gz.helm);
-        CHECK(gz.gesundheit == doctest::Approx(j.gesundheit));
-        int kopfschuesse = 0;
-        while (gz.helm && kopfschuesse < 40) {
-            const FigurPose pose = berechnePose(gz.figur);
-            const Vec3 kopf = transformierePunkt(pose[static_cast<std::size_t>(TeilArt::Kopf)].welt, {0.0f, 0.0f, 0.0f});
-            const Blick blick = zieleAuf(*spiel, kopf);
-            laufe(*spiel, TASTE_ZIELEN, sekunden(spiel->waffe().zielzeit) + 30, blick.gier, blick.neigung);
-            spiel->schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-            ++kopfschuesse;
-            laufe(*spiel, TASTE_ZIELEN, 2, blick.gier, blick.neigung);
+        auto game = newGame(openArea(), values);
+        game->setInvulnerable(true);
+        game->setEnemiesStandStill(true);
+        const int eIdx = game->spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 12.0f}, 0.0f);
+        const SoldierState& es = enemy(*game, eIdx);
+        REQUIRE(es.helmet);
+        CHECK(es.health == doctest::Approx(j.health));
+        int headshots = 0;
+        while (es.helmet && headshots < 40) {
+            const FigurePose pose = computePose(es.figure);
+            const Vec3 head = transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Head)].world, {0.0f, 0.0f, 0.0f});
+            const AimAngles aim = aimAt(*game, head);
+            runTicks(*game, BTN_AIM, seconds(game->weapon().adsTime) + 30, aim.yaw, aim.pitch);
+            game->step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+            ++headshots;
+            runTicks(*game, BTN_AIM, 2, aim.yaw, aim.pitch);
         }
-        MESSAGE("Kopfschüsse mit dem Sturmgewehr, bis der Helm des Juggernauts wegfliegt: " << kopfschuesse);
-        CHECK_FALSE(gz.helm);
-        CHECK(gz.gesundheit == doctest::Approx(j.gesundheit));
-        CHECK(spiel->zustand().helme.size() == 1);
+        MESSAGE("Headshots with assault rifle until Juggernaut helmet flies off: " << headshots);
+        CHECK_FALSE(es.helmet);
+        CHECK(es.health == doctest::Approx(j.health));
+        CHECK(game->state().helmets.size() == 1);
     }
-    // Messer von hinten: voller Messerschaden, aber kein Sofort-Kill.
+    // Knife from behind: full knife damage, but no instant kill.
     {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        const int g = spiel->setzeGegner(GegnerTyp::Juggernaut, {0.0f, 0.0f, 1.5f}, 0.0f);
-        laufe(*spiel, 0, 2);
-        laufe(*spiel, TASTE_MESSER, 1);
-        laufe(*spiel, 0, sekunden(werte->messer.dauer) + 2);
-        CHECK(gegner(*spiel, g).lebt);
-        CHECK(gegner(*spiel, g).gesundheit == doctest::Approx(j.gesundheit - werte->messer.schaden));
+        auto game = newGame(openArea(), values);
+        const int eIdx = game->spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 1.5f}, 0.0f);
+        runTicks(*game, 0, 2);
+        runTicks(*game, BTN_KNIFE, 1);
+        runTicks(*game, 0, seconds(values->knife.duration) + 2);
+        CHECK(enemy(*game, eIdx).alive);
+        CHECK(enemy(*game, eIdx).health == doctest::Approx(j.health - values->knife.damage));
     }
 }
 
-TEST_CASE("Juggernaut: Die Trefferzonen sind so dick wie sein Schutzanzug, der Helm so groß, wie er aussieht") {
-    const auto werte = ladeTestWerte();
-    // Ein Schuss von hinten auf einen Punkt neben der Körpermitte (seite Meter daneben, hoch Meter über dem Boden).
-    // Liefert, ob er den Gegner getroffen hat.
-    auto trifft = [&](GegnerTyp typ, float seite, float hoch, bool helmAb) {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->setzeGegnerStehen(true);
-        const int g = spiel->setzeGegner(typ, {0.0f, 0.0f, 8.0f}, 0.0f); // schaut weg, bemerkt den Spieler nicht
-        if (helmAb) spiel->zustandVeraenderbar().soldaten[static_cast<std::size_t>(g)].helm = false;
-        const Blick blick = zieleAuf(*spiel, {seite, hoch, 8.0f});
-        laufe(*spiel, TASTE_ZIELEN, sekunden(spiel->waffe().zielzeit) + 30, blick.gier, blick.neigung);
-        const int vorher = spiel->zustand().wellen.treffer;
-        spiel->schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-        return spiel->zustand().wellen.treffer > vorher;
+TEST_CASE("Juggernaut: hitboxes are as thick as his armor suit, helmet as big as it looks") {
+    const auto values = loadTestValues();
+    // Shot from behind at a point beside body center (side meters beside, height meters above ground).
+    // Returns whether it hit the enemy.
+    auto hits = [&](EnemyType type, float side, float height, bool noHelmet) {
+        auto game = newGame(openArea(), values);
+        game->setInvulnerable(true);
+        game->setEnemiesStandStill(true);
+        const int eIdx = game->spawnEnemy(type, {0.0f, 0.0f, 8.0f}, 0.0f); // facing away, does not notice player
+        if (noHelmet) game->mutableState().soldiers[static_cast<std::size_t>(eIdx)].helmet = false;
+        const AimAngles aim = aimAt(*game, {side, height, 8.0f});
+        runTicks(*game, BTN_AIM, seconds(game->weapon().adsTime) + 30, aim.yaw, aim.pitch);
+        const int before = game->state().waves.hits;
+        game->step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+        return game->state().waves.hits > before;
     };
-    // Die Figur des Juggernauts ist dicker (Figur::fuelle), die aller anderen wie bisher.
+    // Juggernaut figure is bulkier (Figure::bulk), all others as before.
     {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        const int j = spiel->setzeGegner(GegnerTyp::Juggernaut, {0.0f, 0.0f, 8.0f}, 0.0f);
-        const int s = spiel->setzeGegner(GegnerTyp::Soldat, {3.0f, 0.0f, 8.0f}, 0.0f);
-        CHECK(gegner(*spiel, j).figur.fuelle == 1.0f);
-        CHECK(gegner(*spiel, s).figur.fuelle == 0.0f);
+        auto game = newGame(openArea(), values);
+        const int j = game->spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 8.0f}, 0.0f);
+        const int s = game->spawnEnemy(EnemyType::Soldier, {3.0f, 0.0f, 8.0f}, 0.0f);
+        CHECK(enemy(*game, j).figure.bulk == 1.0f);
+        CHECK(enemy(*game, s).figure.bulk == 0.0f);
     }
-    // Unterschenkel, 19 cm neben der Mitte: beim Söldner Luft, beim Juggernaut der Beinschutz.
-    CHECK_FALSE(trifft(GegnerTyp::Soldat, 0.19f, 0.25f, false));
-    CHECK(trifft(GegnerTyp::Juggernaut, 0.19f, 0.25f, false));
-    CHECK(trifft(GegnerTyp::Juggernaut, -0.19f, 0.25f, false));
-    // Hüfte, 20,5 cm neben der Mitte: beim Söldner vorbei, beim Juggernaut der Schurz.
-    CHECK_FALSE(trifft(GegnerTyp::Soldat, 0.205f, 0.99f, false));
-    CHECK(trifft(GegnerTyp::Juggernaut, 0.205f, 0.99f, false));
-    // Weit daneben trifft auch den Juggernaut nicht.
-    CHECK_FALSE(trifft(GegnerTyp::Juggernaut, 0.40f, 0.99f, false));
-    // Kopf, 15 cm neben der Mitte auf 1,95 m Höhe: Der überragende große Helm des Juggernauts wird getroffen;
-    // ist er weggeschossen, ist dort Luft. Beim normalen Söldner ist 1,95 m komplett über dem Kopf!
-    CHECK(trifft(GegnerTyp::Juggernaut, 0.15f, 1.95f, false));
-    CHECK_FALSE(trifft(GegnerTyp::Juggernaut, 0.15f, 1.95f, true));
-    CHECK(trifft(GegnerTyp::Juggernaut, 0.0f, 1.95f, true)); // der Kopf selbst bleibt treffbar
-    CHECK_FALSE(trifft(GegnerTyp::Soldat, 0.0f, 1.95f, false));
-    CHECK_FALSE(trifft(GegnerTyp::Soldat, 0.15f, 1.78f, false));
+    // Shin, 19 cm beside center: air on Soldier, leg armor on Juggernaut.
+    CHECK_FALSE(hits(EnemyType::Soldier, 0.19f, 0.25f, false));
+    CHECK(hits(EnemyType::Juggernaut, 0.19f, 0.25f, false));
+    CHECK(hits(EnemyType::Juggernaut, -0.19f, 0.25f, false));
+    // Hip, 20.5 cm beside center: misses Soldier, hits Juggernaut skirt.
+    CHECK_FALSE(hits(EnemyType::Soldier, 0.205f, 0.99f, false));
+    CHECK(hits(EnemyType::Juggernaut, 0.205f, 0.99f, false));
+    // Far to the side misses Juggernaut too.
+    CHECK_FALSE(hits(EnemyType::Juggernaut, 0.40f, 0.99f, false));
+    // Head, 15 cm beside center at 1.95 m height: Juggernaut's oversized helmet is hit;
+    // once shot off, it's air. On normal Soldier 1.95 m is completely above the head!
+    CHECK(hits(EnemyType::Juggernaut, 0.15f, 1.95f, false));
+    CHECK_FALSE(hits(EnemyType::Juggernaut, 0.15f, 1.95f, true));
+    CHECK(hits(EnemyType::Juggernaut, 0.0f, 1.95f, true)); // head itself remains hittable
+    CHECK_FALSE(hits(EnemyType::Soldier, 0.0f, 1.95f, false));
+    CHECK_FALSE(hits(EnemyType::Soldier, 0.15f, 1.78f, false));
 }
 
-TEST_CASE("Juggernaut: Boss-HP, Minigun-Anlauf, Dauerfeuer, Abkuehlen und Nachladen") {
-    const auto werte = ladeTestWerte();
-    const JuggernautWerte& j = werte->juggernaut;
-    CHECK(j.gesundheit >= 1500.0f);
-    CHECK(j.helm >= 400.0f);
-    CHECK(j.anlauf > 0.2f);
-    auto spiel = neuesSpiel(freieFlaeche(), werte);
-    spiel->setzeUnverwundbar(true);
-    spiel->setzeGegnerStehen(true);
-    const int g = spiel->setzeGegner(GegnerTyp::Juggernaut, {0.0f, 0.0f, 8.0f}, PI);
-    std::vector<int> schuesse; // Takt jedes Schusses
-    int schwereSchritte = 0;
-    int anlaufTakte = 0;
-    for (int t = 0; t < sekunden(35.0f) && static_cast<int>(schuesse.size()) < j.gurt + 5; ++t) {
-        spiel->schritt({});
-        const float anschlag = gegner(*spiel, g).figur.anschlag;
-        if (schuesse.empty() && anschlag >= 0.58f && anschlag < 0.95f) ++anlaufTakte;
-        for (int k = zaehle(*spiel, EreignisArt::GegnerLmg); k > 0; --k) schuesse.push_back(t);
-        schwereSchritte += zaehle(*spiel, EreignisArt::GegnerSchrittSchwer);
+TEST_CASE("Juggernaut: boss HP, minigun spin-up, sustained fire, cool-down and reload") {
+    const auto values = loadTestValues();
+    const JuggernautValues& j = values->juggernaut;
+    CHECK(j.health >= 1500.0f);
+    CHECK(j.helmet >= 400.0f);
+    CHECK(j.spinup > 0.2f);
+    auto game = newGame(openArea(), values);
+    game->setInvulnerable(true);
+    game->setEnemiesStandStill(true);
+    const int eIdx = game->spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 8.0f}, PI);
+    std::vector<int> shots; // tick of each shot
+    int heavySteps = 0;
+    int spinUpTicks = 0;
+    for (int t = 0; t < seconds(35.0f) && static_cast<int>(shots.size()) < j.belt + 5; ++t) {
+        game->step({});
+        const float aimWeight = enemy(*game, eIdx).figure.aim;
+        if (shots.empty() && aimWeight >= 0.58f && aimWeight < 0.95f) ++spinUpTicks;
+        for (int k = countEvents(*game, EventKind::EnemyLmg); k > 0; --k) shots.push_back(t);
+        heavySteps += countEvents(*game, EventKind::EnemyStepHeavy);
     }
-    REQUIRE(static_cast<int>(schuesse.size()) >= j.gurt + 5);
-    CHECK(gegner(*spiel, g).lebt);
-    CHECK(schwereSchritte == 0); // er steht (Test-Gegner)
-    CHECK(anlaufTakte >= sekunden(j.anlauf) - 3); // sicht-/hörbare Anlauf-Phase vor dem ersten Schuss
-    auto luecke = [&](int nach) {
-        return static_cast<float>(schuesse[static_cast<std::size_t>(nach)] - schuesse[static_cast<std::size_t>(nach - 1)]) /
-               static_cast<float>(TAKTE_PRO_SEKUNDE);
+    REQUIRE(static_cast<int>(shots.size()) >= j.belt + 5);
+    CHECK(enemy(*game, eIdx).alive);
+    CHECK(heavySteps == 0); // standing still (test enemy)
+    CHECK(spinUpTicks >= seconds(j.spinup) - 3); // visible/audible spin-up phase before first shot
+    auto gap = [&](int after) {
+        return static_cast<float>(shots[static_cast<std::size_t>(after)] - shots[static_cast<std::size_t>(after - 1)]) /
+               static_cast<float>(TICKS_PER_SECOND);
     };
-    // Der erste Feuerstoß kommt am Stück mit der Feuerrate.
-    const float stoss = static_cast<float>(schuesse[static_cast<std::size_t>(j.feuerstoss - 1)] - schuesse[0]) /
-                        static_cast<float>(TAKTE_PRO_SEKUNDE);
-    CHECK(stoss == doctest::Approx(static_cast<float>(j.feuerstoss - 1) * 60.0f / j.feuerrate).epsilon(0.05));
-    // Dann die Abkühl-Pause + erneuter Minigun-Anlauf.
-    CHECK(luecke(j.feuerstoss) >= 0.85f * j.abkuehlen + j.anlauf - 0.08f);
-    CHECK(luecke(j.feuerstoss) <= 1.2f * j.abkuehlen + j.anlauf + 0.15f);
-    // Nach dem ganzen Gurt die lange Nachlade-Pause + erneuter Anlauf.
-    CHECK(luecke(j.gurt) >= j.nachladen + j.anlauf - 0.08f);
-    CHECK(luecke(j.gurt) <= j.nachladen + j.anlauf + 0.55f);
-    MESSAGE("Juggernaut: Anlauf " << static_cast<float>(anlaufTakte) / 60.0f << " s, Feuerstoß " << stoss << " s, Abkühlen+Anlauf "
-                                  << luecke(j.feuerstoss) << " s, Nachladen+Anlauf " << luecke(j.gurt) << " s");
+    // First burst arrives continuously at the fire rate.
+    const float burst = static_cast<float>(shots[static_cast<std::size_t>(j.burstCount - 1)] - shots[0]) /
+                        static_cast<float>(TICKS_PER_SECOND);
+    CHECK(burst == doctest::Approx(static_cast<float>(j.burstCount - 1) * 60.0f / j.fireRate).epsilon(0.05));
+    // Then cool-down pause + another minigun spin-up.
+    CHECK(gap(j.burstCount) >= 0.85f * j.cooldown + j.spinup - 0.08f);
+    CHECK(gap(j.burstCount) <= 1.2f * j.cooldown + j.spinup + 0.15f);
+    // After the whole belt, long reload pause + another spin-up.
+    CHECK(gap(j.belt) >= j.reload + j.spinup - 0.08f);
+    CHECK(gap(j.belt) <= j.reload + j.spinup + 0.55f);
+    MESSAGE("Juggernaut: spin-up " << static_cast<float>(spinUpTicks) / 60.0f << " s, burst " << burst << " s, cool-down+spin-up "
+                                   << gap(j.burstCount) << " s, reload+spin-up " << gap(j.belt) << " s");
 }
 
-TEST_CASE("Juggernaut: Er geht langsam, und seine schweren Schritte werden gemeldet") {
-    const auto werte = ladeTestWerte();
-    auto spiel = neuesSpiel(freieFlaeche(), werte);
-    spiel->setzeUnverwundbar(true);
-    const int g = spiel->setzeGegner(GegnerTyp::Juggernaut, {0.0f, 0.0f, 30.0f}, PI);
-    const Vec3 start = gegner(*spiel, g).figur.pos;
-    int schwer = 0, normal = 0;
-    laufe(*spiel, 0, sekunden(2.0f)); // entdecken und loslaufen
-    const Vec3 a = gegner(*spiel, g).figur.pos;
-    for (int t = 0; t < sekunden(8.0f); ++t) {
-        spiel->schritt({});
-        schwer += zaehle(*spiel, EreignisArt::GegnerSchrittSchwer);
-        normal += zaehle(*spiel, EreignisArt::GegnerSchritt);
+TEST_CASE("Juggernaut: walks slowly, and his heavy footsteps are reported") {
+    const auto values = loadTestValues();
+    auto game = newGame(openArea(), values);
+    game->setInvulnerable(true);
+    const int eIdx = game->spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 30.0f}, PI);
+    const Vec3 start = enemy(*game, eIdx).figure.pos;
+    int heavy = 0, normal = 0;
+    runTicks(*game, 0, seconds(2.0f)); // spot and start walking
+    const Vec3 a = enemy(*game, eIdx).figure.pos;
+    for (int t = 0; t < seconds(8.0f); ++t) {
+        game->step({});
+        heavy += countEvents(*game, EventKind::EnemyStepHeavy);
+        normal += countEvents(*game, EventKind::EnemyFootstep);
     }
-    const Vec3 b = gegner(*spiel, g).figur.pos;
-    const float tempo = abstandFlach(a, b) / 8.0f;
-    MESSAGE("Juggernaut: Tempo " << tempo << " m/s, schwere Schritte in 8 s: " << schwer);
-    CHECK(abstandFlach(b, {}) < abstandFlach(start, {})); // er kommt näher
-    CHECK(tempo == doctest::Approx(werte->juggernaut.laufTempo).epsilon(0.15));
-    CHECK(schwer >= 8);
+    const Vec3 b = enemy(*game, eIdx).figure.pos;
+    const float speed = flatDist(a, b) / 8.0f;
+    MESSAGE("Juggernaut: speed " << speed << " m/s, heavy steps in 8 s: " << heavy);
+    CHECK(flatDist(b, {}) < flatDist(start, {})); // gets closer
+    CHECK(speed == doctest::Approx(values->juggernaut.walkSpeed).epsilon(0.15));
+    CHECK(heavy >= 8);
     CHECK(normal == 0);
 }
 
-TEST_CASE("Infiltrator: Er umlaeuft lautlos ohne Warnung in den Ruecken und sticht mit dem Messer zu") {
-    const auto werte = ladeTestWerte();
-    const InfiltratorWerte& in = werte->infiltrator;
-    auto spiel = neuesSpiel(freieFlaeche(), werte);
-    spiel->setzePanzerung(0.0f);
-    const int g = spiel->setzeGegner(GegnerTyp::Infiltrator, {0.0f, 0.0f, 30.0f}, PI);
-    int warnung = -1, stich = -1, treffer = -1, ersterSchuss = -1;
-    float seitlich = 0.0f, naechster = 100.0f, schnellstes = 0.0f;
-    float gesundheitVorStich = 0.0f, gesundheitNachStich = 0.0f;
-    Vec3 vorher = gegner(*spiel, g).figur.pos;
-    for (int t = 0; t < sekunden(20.0f) && treffer < 0; ++t) {
-        const float gesundheit = spiel->zustand().spieler.gesundheit;
-        spiel->schritt({});
-        const Vec3 p = gegner(*spiel, g).figur.pos;
-        seitlich = std::max(seitlich, std::fabs(p.x));
-        naechster = std::min(naechster, abstandFlach(p, {}));
-        schnellstes = std::max(schnellstes, abstandFlach(p, vorher) * static_cast<float>(TAKTE_PRO_SEKUNDE));
-        vorher = p;
-        if (warnung < 0 && zaehle(*spiel, EreignisArt::GegnerNah) > 0) warnung = t;
-        if (ersterSchuss < 0 && zaehle(*spiel, EreignisArt::GegnerMp) > 0) ersterSchuss = t;
-        for (const Ereignis& e : spiel->ereignisse()) {
-            if (e.art != EreignisArt::GegnerMesser) continue;
-            if (stich < 0) stich = t;
-            if (e.wert == 1) {
-                treffer = t;
-                gesundheitVorStich = gesundheit;
-                gesundheitNachStich = spiel->zustand().spieler.gesundheit;
+TEST_CASE("Infiltrator: flanks silently without warning to the back and stabs with knife") {
+    const auto values = loadTestValues();
+    const InfiltratorValues& inf = values->infiltrator;
+    auto game = newGame(openArea(), values);
+    game->setArmor(0.0f);
+    const int eIdx = game->spawnEnemy(EnemyType::Infiltrator, {0.0f, 0.0f, 30.0f}, PI);
+    int warning = -1, stab = -1, hit = -1, firstShot = -1;
+    float lateral = 0.0f, closest = 100.0f, fastest = 0.0f;
+    float hpBeforeStab = 0.0f, hpAfterStab = 0.0f;
+    Vec3 prev = enemy(*game, eIdx).figure.pos;
+    for (int t = 0; t < seconds(20.0f) && hit < 0; ++t) {
+        const float hp = game->state().player.health;
+        game->step({});
+        const Vec3 p = enemy(*game, eIdx).figure.pos;
+        lateral = std::max(lateral, std::fabs(p.x));
+        closest = std::min(closest, flatDist(p, {}));
+        fastest = std::max(fastest, flatDist(p, prev) * static_cast<float>(TICKS_PER_SECOND));
+        prev = p;
+        if (warning < 0 && countEvents(*game, EventKind::EnemyClose) > 0) warning = t;
+        if (firstShot < 0 && countEvents(*game, EventKind::EnemySmg) > 0) firstShot = t;
+        for (const Event& e : game->events()) {
+            if (e.kind != EventKind::EnemyKnife) continue;
+            if (stab < 0) stab = t;
+            if (e.value == 1) {
+                hit = t;
+                hpBeforeStab = hp;
+                hpAfterStab = game->state().player.health;
             }
         }
     }
-    MESSAGE("Infiltrator: Warnung " << warnung << " (Soll -1 = entfernt), erster MP-Schuss nach "
-                                    << static_cast<float>(ersterSchuss) / 60.0f << " s, Stich trifft nach "
-                                    << static_cast<float>(treffer) / 60.0f << " s; größter seitlicher Abstand " << seitlich
-                                    << " m, schnellstes Tempo " << schnellstes << " m/s");
-    CHECK(seitlich > 3.0f); // nicht auf der geraden Linie
-    CHECK(schnellstes > 0.85f * in.rennTempo);
-    CHECK(warnung < 0); // Warnsignal wurde vollständig entfernt
-    REQUIRE(treffer >= 0);
-    CHECK(ersterSchuss >= 0);
-    CHECK(naechster < in.messerReichweite + 0.6f);
-    // Der Stich zieht mindestens den normalen Messerschaden ab (von hinten sogar den Rückenstich-Schaden).
-    CHECK(gesundheitVorStich - gesundheitNachStich >= std::min(in.messerSchaden, gesundheitVorStich) - 0.01f);
-    // Er schleicht: Seine Schritte werden nur ganz nah und leise gemeldet.
-    auto leise = neuesSpiel(freieFlaeche(), werte);
-    leise->setzeUnverwundbar(true);
-    leise->setzeGegner(GegnerTyp::Infiltrator, {0.0f, 0.0f, 38.0f}, PI);
-    int schritteFern = 0;
-    for (int t = 0; t < sekunden(2.5f); ++t) {
-        leise->schritt({});
-        schritteFern += zaehle(*leise, EreignisArt::GegnerSchritt);
+    MESSAGE("Infiltrator: warning " << warning << " (expected -1 = removed), first SMG shot after "
+                                    << static_cast<float>(firstShot) / 60.0f << " s, stab hits after "
+                                    << static_cast<float>(hit) / 60.0f << " s; max lateral dist " << lateral
+                                    << " m, top speed " << fastest << " m/s");
+    CHECK(lateral > 3.0f); // not on the straight line
+    CHECK(fastest > 0.85f * inf.runSpeed);
+    CHECK(warning < 0); // warning signal was completely removed
+    REQUIRE(hit >= 0);
+    CHECK(firstShot >= 0);
+    CHECK(closest < inf.knifeRange + 0.6f);
+    // Stab deals at least normal knife damage (from behind even backstab damage).
+    CHECK(hpBeforeStab - hpAfterStab >= std::min(inf.knifeDamage, hpBeforeStab) - 0.01f);
+    // He sneaks: his footsteps are only reported very close and quietly.
+    auto quiet = newGame(openArea(), values);
+    quiet->setInvulnerable(true);
+    quiet->spawnEnemy(EnemyType::Infiltrator, {0.0f, 0.0f, 38.0f}, PI);
+    int stepsFar = 0;
+    for (int t = 0; t < seconds(2.5f); ++t) {
+        quiet->step({});
+        stepsFar += countEvents(*quiet, EventKind::EnemyFootstep);
     }
-    CHECK(schritteFern == 0);
+    CHECK(stepsFar == 0);
 }
 
-TEST_CASE("Grenadier: Granate im Bogen auf den Spieler, nicht aus der Nähe, und sie verletzt keine Gegner") {
-    const auto werte = ladeTestWerte();
-    const GrenadierWerte& gr = werte->grenadier;
-    // Auf 25 m: Abschuss, Granate vom Gegner im Flug, Explosion beim Spieler, Schaden.
+TEST_CASE("Grenadier: grenade in an arc at the player, not at close range, and does not hurt enemies") {
+    const auto values = loadTestValues();
+    const GrenadierValues& gr = values->grenadier;
+    // At 25 m: launch, enemy grenade in flight, explosion near player, damage.
     {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeGegnerStehen(true);
-        spiel->setzePanzerung(0.0f);
-        const int g = spiel->setzeGegner(GegnerTyp::Grenadier, {0.0f, 0.0f, 25.0f}, PI);
-        int abschuss = -1, explosion = -1, kampf = -1;
-        Vec3 ort;
-        bool imFlug = false;
-        float hoechste = 0.0f;
-        for (int t = 0; t < sekunden(12.0f) && explosion < 0; ++t) {
-            spiel->schritt({});
-            if (kampf < 0 && spiel->gegnerImKampf(g)) kampf = t;
-            if (abschuss < 0 && zaehle(*spiel, EreignisArt::GegnerGranatwerfer) > 0) abschuss = t;
-            for (const Granate& granate : spiel->zustand().granaten) {
-                imFlug = imFlug || (granate.vomGegner && granate.art == GRANATE_WERFER);
-                hoechste = std::max(hoechste, granate.ort.y);
+        auto game = newGame(openArea(), values);
+        game->setEnemiesStandStill(true);
+        game->setArmor(0.0f);
+        const int eIdx = game->spawnEnemy(EnemyType::Grenadier, {0.0f, 0.0f, 25.0f}, PI);
+        int launch = -1, explosion = -1, combat = -1;
+        Vec3 pos;
+        bool inFlight = false;
+        float highest = 0.0f;
+        for (int t = 0; t < seconds(12.0f) && explosion < 0; ++t) {
+            game->step({});
+            if (combat < 0 && game->enemyInCombat(eIdx)) combat = t;
+            if (launch < 0 && countEvents(*game, EventKind::EnemyGrenadeLauncher) > 0) launch = t;
+            for (const Grenade& grenade : game->state().grenades) {
+                inFlight = inFlight || (grenade.fromEnemy && grenade.kind == GRENADE_LAUNCHER);
+                highest = std::max(highest, grenade.pos.y);
             }
-            for (const Ereignis& e : spiel->ereignisse()) {
-                if (e.art != EreignisArt::Explosion) continue;
+            for (const Event& e : game->events()) {
+                if (e.kind != EventKind::Explosion) continue;
                 explosion = t;
-                ort = e.ort;
+                pos = e.pos;
             }
         }
-        REQUIRE(abschuss >= 0);
+        REQUIRE(launch >= 0);
         REQUIRE(explosion >= 0);
-        const float flug = static_cast<float>(explosion - abschuss) / 60.0f;
-        MESSAGE("Grenadier auf 25 m: Abschuss " << static_cast<float>(abschuss - kampf) / 60.0f << " s nach dem Entdecken, Flug "
-                                                << flug << " s, höchster Punkt " << hoechste << " m, Einschlag "
-                                                << abstandFlach(ort, {}) << " m neben dem Spieler, Gesundheit danach "
-                                                << spiel->zustand().spieler.gesundheit);
-        CHECK(imFlug);
-        CHECK(abschuss - kampf >= sekunden(gr.anlegen) - 2); // er legt erst sichtbar an
-        CHECK(flug > 0.6f);                                  // Zeit zum Ausweichen
-        CHECK(flug < 3.0f);                                  // der flache Bogen
-        CHECK(abstandFlach(ort, {}) <= gr.streuung * 1.5f + 1.0f);
-        CHECK(spiel->zustand().spieler.gesundheit < werte->spieler.gesundheitMax);
-        CHECK(gegner(*spiel, g).gesundheit == doctest::Approx(gr.gesundheit));
+        const float flight = static_cast<float>(explosion - launch) / 60.0f;
+        MESSAGE("Grenadier at 25 m: launch " << static_cast<float>(launch - combat) / 60.0f << " s after spotting, flight "
+                                             << flight << " s, apex " << highest << " m, impact "
+                                             << flatDist(pos, {}) << " m from player, health after "
+                                             << game->state().player.health);
+        CHECK(inFlight);
+        CHECK(launch - combat >= seconds(gr.aimTime) - 2); // visibly aims first
+        CHECK(flight > 0.6f);                              // time to dodge
+        CHECK(flight < 3.0f);                              // flat arc
+        CHECK(flatDist(pos, {}) <= gr.spread * 1.5f + 1.0f);
+        CHECK(game->state().player.health < values->player.maxHealth);
+        CHECK(enemy(*game, eIdx).health == doctest::Approx(gr.health));
     }
-    // Näher als reichweite_min schießt er nicht.
+    // Closer than minRange he does not fire.
     {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeGegnerStehen(true);
-        spiel->setzeUnverwundbar(true);
-        spiel->setzeGegner(GegnerTyp::Grenadier, {0.0f, 0.0f, gr.reichweiteMin - 3.0f}, PI);
-        int abschuesse = 0;
-        for (int t = 0; t < sekunden(10.0f); ++t) {
-            spiel->schritt({});
-            abschuesse += zaehle(*spiel, EreignisArt::GegnerGranatwerfer);
+        auto game = newGame(openArea(), values);
+        game->setEnemiesStandStill(true);
+        game->setInvulnerable(true);
+        game->spawnEnemy(EnemyType::Grenadier, {0.0f, 0.0f, gr.rangeMin - 3.0f}, PI);
+        int launches = 0;
+        for (int t = 0; t < seconds(10.0f); ++t) {
+            game->step({});
+            launches += countEvents(*game, EventKind::EnemyGrenadeLauncher);
         }
-        CHECK(abschuesse == 0);
+        CHECK(launches == 0);
     }
-    // Frei beweglich weicht er zurück, wenn der Spieler zu nah ist.
+    // Free to move, he backs away when the player is too close.
     {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeUnverwundbar(true);
-        const int g = spiel->setzeGegner(GegnerTyp::Grenadier, {0.0f, 0.0f, 5.0f}, PI);
-        laufe(*spiel, 0, sekunden(6.0f));
-        CHECK(abstandFlach(gegner(*spiel, g).figur.pos, {}) > gr.reichweiteMin);
+        auto game = newGame(openArea(), values);
+        game->setInvulnerable(true);
+        const int eIdx = game->spawnEnemy(EnemyType::Grenadier, {0.0f, 0.0f, 5.0f}, PI);
+        runTicks(*game, 0, seconds(6.0f));
+        CHECK(flatDist(enemy(*game, eIdx).figure.pos, {}) > gr.rangeMin);
     }
-    // Ein Söldner direkt neben dem Spieler bleibt unverletzt (Gegner-Granaten verletzen keine Gegner).
+    // A soldier right next to the player stays unharmed (enemy grenades do not hurt enemies).
     {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeGegnerStehen(true);
-        spiel->setzeUnverwundbar(true);
-        spiel->setzeGegner(GegnerTyp::Grenadier, {0.0f, 0.0f, 25.0f}, PI);
-        const int nachbar = spiel->setzeGegner(GegnerTyp::Soldat, {1.2f, 0.0f, 0.5f}, 0.0f);
-        int explosionen = 0;
-        float naechste = 100.0f;
-        for (int t = 0; t < sekunden(14.0f); ++t) {
-            spiel->schritt({});
-            for (const Ereignis& e : spiel->ereignisse()) {
-                if (e.art != EreignisArt::Explosion) continue;
-                ++explosionen;
-                naechste = std::min(naechste, laenge(e.ort - (gegner(*spiel, nachbar).figur.pos + Vec3{0.0f, 0.9f, 0.0f})));
+        auto game = newGame(openArea(), values);
+        game->setEnemiesStandStill(true);
+        game->setInvulnerable(true);
+        game->spawnEnemy(EnemyType::Grenadier, {0.0f, 0.0f, 25.0f}, PI);
+        const int neighbor = game->spawnEnemy(EnemyType::Soldier, {1.2f, 0.0f, 0.5f}, 0.0f);
+        int explosions = 0;
+        float closest = 100.0f;
+        for (int t = 0; t < seconds(14.0f); ++t) {
+            game->step({});
+            for (const Event& e : game->events()) {
+                if (e.kind != EventKind::Explosion) continue;
+                ++explosions;
+                closest = std::min(closest, length(e.pos - (enemy(*game, neighbor).figure.pos + Vec3{0.0f, 0.9f, 0.0f})));
             }
         }
-        MESSAGE("Grenadier: " << explosionen << " Explosionen in 14 s, die nächste " << naechste << " m vom Söldner entfernt");
-        REQUIRE(explosionen >= 2);
-        CHECK(naechste < gr.radius); // er stand im Explosionsradius
-        CHECK(gegner(*spiel, nachbar).gesundheit == doctest::Approx(werte->soldat.gesundheit));
+        MESSAGE("Grenadier: " << explosions << " explosions in 14 s, closest " << closest << " m from Soldier");
+        REQUIRE(explosions >= 2);
+        CHECK(closest < gr.radius); // he stood inside the explosion radius
+        CHECK(enemy(*game, neighbor).health == doctest::Approx(values->soldier.health));
     }
 }
 
-TEST_CASE("Grenadier: Wer knapp neben der zuletzt gesehenen Stelle hinter eine Mauer tritt, wird trotzdem getroffen") {
-    const auto werte = ladeTestWerte();
-    const GrenadierWerte& gr = werte->grenadier;
-    // Der Spieler steht neben dem Ende einer 3 m hohen Mauer, der Grenadier entdeckt ihn. Dann tritt der Spieler
-    // zwei Schritte zur Seite hinter die Mauer (wie beim Spielen: knapp neben der Stelle, an der er gesehen wurde).
-    auto spiel = neuesSpiel(freieFlaeche({wand({2.6f, 1.5f, 2.0f}, {4.0f, 3.0f, 0.4f})}), werte);
-    spiel->setzeGegnerStehen(true);
-    spiel->setzeUnverwundbar(true);
-    const int g = spiel->setzeGegner(GegnerTyp::Grenadier, {0.0f, 0.0f, 26.0f}, PI);
+TEST_CASE("Grenadier: stepping behind a wall just beside the last seen spot still gets hit") {
+    const auto values = loadTestValues();
+    const GrenadierValues& gr = values->grenadier;
+    // Player stands beside the end of a 3 m high wall, Grenadier spots him. Then player steps
+    // two paces to the side behind the wall (like in real play: just beside where he was seen).
+    auto game = newGame(openArea({wall({2.6f, 1.5f, 2.0f}, {4.0f, 3.0f, 0.4f})}), values);
+    game->setEnemiesStandStill(true);
+    game->setInvulnerable(true);
+    const int eIdx = game->spawnEnemy(EnemyType::Grenadier, {0.0f, 0.0f, 26.0f}, PI);
     int t = 0;
-    for (; t < sekunden(3.0f) && !spiel->gegnerImKampf(g); ++t) spiel->schritt({});
-    REQUIRE(spiel->gegnerImKampf(g));
-    spiel->versetzeSpieler({1.8f, 0.0f, 0.8f}, 0.0f); // 1,2 m hinter der Mauer, 2 m neben der alten Stelle
-    int explosionen = 0, treffer = 0, abschuesse = 0;
-    for (t = 0; t < sekunden(gr.ohneSichtBis + 6.0f); ++t) {
-        spiel->schritt({});
-        abschuesse += zaehle(*spiel, EreignisArt::GegnerGranatwerfer);
-        explosionen += zaehle(*spiel, EreignisArt::Explosion);
-        treffer += spielerGetroffen(*spiel) ? 1 : 0;
+    for (; t < seconds(3.0f) && !game->enemyInCombat(eIdx); ++t) game->step({});
+    REQUIRE(game->enemyInCombat(eIdx));
+    game->teleportPlayer({1.8f, 0.0f, 0.8f}, 0.0f); // 1.2 m behind the wall, 2 m beside the old spot
+    int explosions = 0, hits = 0, launches = 0;
+    for (t = 0; t < seconds(gr.noSightMaxTime + 6.0f); ++t) {
+        game->step({});
+        launches += countEvents(*game, EventKind::EnemyGrenadeLauncher);
+        explosions += countEvents(*game, EventKind::Explosion);
+        hits += playerHit(*game) ? 1 : 0;
     }
-    CHECK_FALSE(sichtbarVomGegner(*spiel, g)); // er hat den Spieler die ganze Zeit nicht mehr gesehen
-    CHECK(abschuesse == explosionen);
-    MESSAGE("Grenadier gegen einen Spieler hinter der Mauer: " << explosionen << " Explosionen, davon haben " << treffer
-                                                              << " den Spieler erreicht");
-    CHECK(explosionen >= 1);
-    // Die Granate geht auf die Stelle, an der er den Spieler zuletzt gesehen hat (hier im Freien neben der Mauer);
-    // die Explosion reicht um die Ecke. Deckung hilft also erst, wenn man weiter als der Explosionsradius von
-    // dieser Stelle weg ist.
-    CHECK(treffer >= 1);
+    CHECK_FALSE(visibleFromEnemy(*game, eIdx)); // he did not see the player the whole time
+    CHECK(launches == explosions);
+    MESSAGE("Grenadier against player behind wall: " << explosions << " explosions, " << hits << " reached player");
+    CHECK(explosions >= 1);
+    // Grenade aims at the last seen spot (here in the open beside the wall);
+    // the explosion reaches around the corner. Cover only helps beyond the explosion radius.
+    CHECK(hits >= 1);
 }
 
-TEST_CASE("Grenadier: Steht der Spieler hinter einer niedrigen Mauer, kommt die Granate im hohen Bogen darüber") {
-    const auto werte = ladeTestWerte();
-    const GrenadierWerte& gr = werte->grenadier;
-    // 1,2 m hohe Mauer einen Meter vor dem Spieler: Der Grenadier sieht nur den Kopf. Der flache Bogen schlüge
-    // vorn in die Mauer ein (die den Spieler dann schützt), also muss er den hohen nehmen.
-    auto spiel = neuesSpiel(freieFlaeche({wand({0.0f, 0.6f, 1.0f}, {8.0f, 1.2f, 0.3f})}), werte);
-    spiel->setzeGegnerStehen(true);
-    spiel->setzeUnverwundbar(true);
-    const int g = spiel->setzeGegner(GegnerTyp::Grenadier, {0.0f, 0.0f, 25.0f}, PI);
-    int abschuss = -1, explosion = -1, treffer = 0;
-    float hoechste = 0.0f;
-    Vec3 ort;
-    for (int t = 0; t < sekunden(14.0f) && explosion < 0; ++t) {
-        spiel->schritt({});
-        if (abschuss < 0 && zaehle(*spiel, EreignisArt::GegnerGranatwerfer) > 0) abschuss = t;
-        for (const Granate& granate : spiel->zustand().granaten) hoechste = std::max(hoechste, granate.ort.y);
-        for (const Ereignis& e : spiel->ereignisse()) {
-            if (e.art != EreignisArt::Explosion) continue;
+TEST_CASE("Grenadier: if player stands behind a low wall, the grenade arcs high over it") {
+    const auto values = loadTestValues();
+    const GrenadierValues& gr = values->grenadier;
+    // 1.2 m high wall one meter in front of the player: Grenadier only sees the head. Flat arc would
+    // hit the front of the wall (protecting the player), so he must use the high arc.
+    auto game = newGame(openArea({wall({0.0f, 0.6f, 1.0f}, {8.0f, 1.2f, 0.3f})}), values);
+    game->setEnemiesStandStill(true);
+    game->setInvulnerable(true);
+    const int eIdx = game->spawnEnemy(EnemyType::Grenadier, {0.0f, 0.0f, 25.0f}, PI);
+    int launch = -1, explosion = -1, hits = 0;
+    float highest = 0.0f;
+    Vec3 pos;
+    for (int t = 0; t < seconds(14.0f) && explosion < 0; ++t) {
+        game->step({});
+        if (launch < 0 && countEvents(*game, EventKind::EnemyGrenadeLauncher) > 0) launch = t;
+        for (const Grenade& grenade : game->state().grenades) highest = std::max(highest, grenade.pos.y);
+        for (const Event& e : game->events()) {
+            if (e.kind != EventKind::Explosion) continue;
             explosion = t;
-            ort = e.ort;
+            pos = e.pos;
         }
-        treffer += spielerGetroffen(*spiel) ? 1 : 0;
+        hits += playerHit(*game) ? 1 : 0;
     }
-    REQUIRE(spiel->gegnerImKampf(g));
-    REQUIRE(abschuss >= 0);
+    REQUIRE(game->enemyInCombat(eIdx));
+    REQUIRE(launch >= 0);
     REQUIRE(explosion >= 0);
-    const float flug = static_cast<float>(explosion - abschuss) / 60.0f;
-    MESSAGE("Grenadier über die niedrige Mauer: Flug " << flug << " s, höchster Punkt " << hoechste << " m, Einschlag bei z = "
-                                                       << ort.z << " (die Mauer steht bei z = 1), " << treffer
-                                                       << "-mal Schaden beim Spieler");
-    CHECK(hoechste > 8.0f);          // der hohe Bogen
-    CHECK(flug > 2.5f);              // er ist lange unterwegs: Zeit zum Weglaufen
-    CHECK(ort.z < 0.85f);            // auf der Seite des Spielers eingeschlagen
-    CHECK(abstandFlach(ort, {}) <= gr.streuung * 1.5f + 1.0f);
-    CHECK(treffer >= 1);
+    const float flight = static_cast<float>(explosion - launch) / 60.0f;
+    MESSAGE("Grenadier over low wall: flight " << flight << " s, apex " << highest << " m, impact at z = "
+                                               << pos.z << " (wall is at z = 1), " << hits
+                                               << "x damage on player");
+    CHECK(highest > 8.0f);          // the high arc
+    CHECK(flight > 2.5f);           // long in flight: time to run away
+    CHECK(pos.z < 0.85f);           // landed on player's side
+    CHECK(flatDist(pos, {}) <= gr.spread * 1.5f + 1.0f);
+    CHECK(hits >= 1);
 }
 
-TEST_CASE("Sniper: sieht weiter als ein Söldner, zielt erst (Anschlag = Blitzen), schießt, repetiert") {
-    const auto werte = ladeTestWerte();
-    const SniperWerte& sn = werte->sniper;
-    const float weite = 65.0f;
-    REQUIRE(weite > werte->soldat.sichtweite);
-    REQUIRE(weite < sn.sichtweite);
-    // Gegenprobe: Ein Söldner bemerkt den Spieler auf diese Entfernung nicht.
+TEST_CASE("Sniper: sees farther than a Soldier, aims first (aimWeight = glint), shoots, cycles bolt") {
+    const auto values = loadTestValues();
+    const SniperValues& sn = values->sniperEnemy;
+    const float dist = 65.0f;
+    REQUIRE(dist > values->soldier.sightRange);
+    REQUIRE(dist < sn.sightRange);
+    // Counter-check: a Soldier does not notice the player at this distance.
     {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->setzeGegnerStehen(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, -35.0f}, 0.0f);
-        const int g = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 30.0f}, PI);
-        laufe(*spiel, 0, sekunden(6.0f));
-        CHECK_FALSE(spiel->gegnerImKampf(g));
+        auto game = newGame(openArea(), values);
+        game->setInvulnerable(true);
+        game->setEnemiesStandStill(true);
+        game->teleportPlayer({0.0f, 0.0f, -35.0f}, 0.0f);
+        const int eIdx = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 30.0f}, PI);
+        runTicks(*game, 0, seconds(6.0f));
+        CHECK_FALSE(game->enemyInCombat(eIdx));
     }
-    auto spiel = neuesSpiel(freieFlaeche(), werte);
-    spiel->setzeUnverwundbar(true);
-    spiel->setzeGegnerStehen(true);
-    spiel->versetzeSpieler({0.0f, 0.0f, -35.0f}, 0.0f);
-    const int g = spiel->setzeGegner(GegnerTyp::Sniper, {0.0f, 0.0f, 30.0f}, PI);
-    const SoldatZustand& gz = gegner(*spiel, g);
-    std::vector<int> schuesse;
-    int kampf = -1, blitzVorErstemSchuss = 0, blitzKurzNachSchuss = 0, treffer = 0;
-    for (int t = 0; t < sekunden(40.0f) && schuesse.size() < 6; ++t) {
-        spiel->schritt({});
-        if (kampf < 0 && spiel->gegnerImKampf(g)) kampf = t;
-        const bool blitzt = gz.figur.anschlag >= 0.8f; // ab hier zeichnet die Darstellung das Blitzen
-        if (schuesse.empty() && blitzt) ++blitzVorErstemSchuss;
-        if (!schuesse.empty() && t - schuesse.back() == sekunden(1.0f) && blitzt) ++blitzKurzNachSchuss;
-        if (zaehle(*spiel, EreignisArt::GegnerSniper) > 0) {
-            schuesse.push_back(t);
-            treffer += spielerGetroffen(*spiel) ? 1 : 0;
+    auto game = newGame(openArea(), values);
+    game->setInvulnerable(true);
+    game->setEnemiesStandStill(true);
+    game->teleportPlayer({0.0f, 0.0f, -35.0f}, 0.0f);
+    const int eIdx = game->spawnEnemy(EnemyType::Sniper, {0.0f, 0.0f, 30.0f}, PI);
+    const SoldierState& es = enemy(*game, eIdx);
+    std::vector<int> shots;
+    int combat = -1, glintBeforeFirstShot = 0, glintShortlyAfterShot = 0, hits = 0;
+    for (int t = 0; t < seconds(40.0f) && shots.size() < 6; ++t) {
+        game->step({});
+        if (combat < 0 && game->enemyInCombat(eIdx)) combat = t;
+        const bool glints = es.figure.aim >= 0.8f; // renderer draws scope glint from here
+        if (shots.empty() && glints) ++glintBeforeFirstShot;
+        if (!shots.empty() && t - shots.back() == seconds(1.0f) && glints) ++glintShortlyAfterShot;
+        if (countEvents(*game, EventKind::EnemySniper) > 0) {
+            shots.push_back(t);
+            hits += playerHit(*game) ? 1 : 0;
         }
     }
-    REQUIRE(kampf >= 0);
-    REQUIRE(schuesse.size() == 6);
-    const float vorwarnung = static_cast<float>(blitzVorErstemSchuss) / 60.0f;
-    const float abstand = static_cast<float>(schuesse[1] - schuesse[0]) / 60.0f;
-    MESSAGE("Sniper auf " << weite << " m: entdeckt nach " << static_cast<float>(kampf) / 60.0f << " s, erster Schuss nach "
-                          << static_cast<float>(schuesse[0]) / 60.0f << " s, davor " << vorwarnung
-                          << " s Blitzen; zwischen zwei Schüssen " << abstand << " s; " << treffer
-                          << " von 6 Schüssen auf den stehenden Spieler treffen");
-    // Die Vorwarnung: Das Zielfernrohr blitzt mindestens die Zielzeit lang, bevor der Schuss fällt.
-    CHECK(vorwarnung >= sn.zielzeit - 0.05f);
-    CHECK(vorwarnung <= sn.zielzeit + 0.6f);
-    // Beim Repetieren nimmt er das Gewehr herunter: eine Sekunde nach dem Schuss blitzt nichts.
-    CHECK(blitzKurzNachSchuss == 0);
-    // Zwischen zwei Schüssen: Repetieren plus neu zielen.
-    CHECK(abstand >= 0.9f * sn.repetieren + sn.zielzeit - 0.05f);
-    CHECK(abstand <= 1.2f * sn.repetieren + sn.zielzeit + 0.8f);
-    CHECK(gz.figur.pos.z == doctest::Approx(30.0f).epsilon(0.05)); // er bleibt auf seinem Posten
+    REQUIRE(combat >= 0);
+    REQUIRE(shots.size() == 6);
+    const float warning = static_cast<float>(glintBeforeFirstShot) / 60.0f;
+    const float gap = static_cast<float>(shots[1] - shots[0]) / 60.0f;
+    MESSAGE("Sniper at " << dist << " m: spotted after " << static_cast<float>(combat) / 60.0f << " s, first shot after "
+                         << static_cast<float>(shots[0]) / 60.0f << " s, preceded by " << warning
+                         << " s glint; between two shots " << gap << " s; " << hits
+                         << " of 6 shots hit stationary player");
+    // Warning: scope glints at least for aimTime before the shot fires.
+    CHECK(warning >= sn.aimTime - 0.05f);
+    CHECK(warning <= sn.aimTime + 0.6f);
+    // While cycling bolt he lowers the rifle: one second after the shot no glint.
+    CHECK(glintShortlyAfterShot == 0);
+    // Between two shots: bolt cycle plus re-aiming.
+    CHECK(gap >= 0.9f * sn.boltTime + sn.aimTime - 0.05f);
+    CHECK(gap <= 1.2f * sn.boltTime + sn.aimTime + 0.8f);
+    CHECK(es.figure.pos.z == doctest::Approx(30.0f).epsilon(0.05)); // he stays at his post
 }
 
-TEST_CASE("Sniper: Wer rennt, wird viel seltener getroffen als wer stillsteht") {
-    const auto werte = ladeTestWerte();
-    const SniperWerte& sn = werte->sniper;
-    // tasten: was der Spieler tut; alle 3 s dreht er um (damit er auf der Fläche bleibt).
-    auto quote = [&](std::uint32_t tasten, int* schuesseAus) {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->setzeGegnerStehen(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, -30.0f}, 0.0f);
-        spiel->setzeGegner(GegnerTyp::Sniper, {0.0f, 0.0f, 30.0f}, PI);
-        int schuesse = 0, treffer = 0;
-        for (int t = 0; t < sekunden(240.0f) && schuesse < 40; ++t) {
-            const float gier = (t / sekunden(3.0f)) % 2 == 0 ? 0.5f * PI : -0.5f * PI; // quer zum Sniper hin und her
-            spiel->schritt({tasten, tasten != 0 ? gier : 0.0f, 0.0f});
-            if (zaehle(*spiel, EreignisArt::GegnerSniper) > 0) {
-                ++schuesse;
-                treffer += spielerGetroffen(*spiel) ? 1 : 0;
+TEST_CASE("Sniper: running gets hit much less often than standing still") {
+    const auto values = loadTestValues();
+    const SniperValues& sn = values->sniperEnemy;
+    // buttons: what the player does; turns around every 3 s (to stay on the area).
+    auto ratio = [&](std::uint32_t buttons, int* shotsOut) {
+        auto game = newGame(openArea(), values);
+        game->setInvulnerable(true);
+        game->setEnemiesStandStill(true);
+        game->teleportPlayer({0.0f, 0.0f, -30.0f}, 0.0f);
+        game->spawnEnemy(EnemyType::Sniper, {0.0f, 0.0f, 30.0f}, PI);
+        int shots = 0, hits = 0;
+        for (int t = 0; t < seconds(240.0f) && shots < 40; ++t) {
+            const float yaw = (t / seconds(3.0f)) % 2 == 0 ? 0.5f * PI : -0.5f * PI; // back and forth perpendicular to sniper
+            game->step({buttons, buttons != 0 ? yaw : 0.0f, 0.0f});
+            if (countEvents(*game, EventKind::EnemySniper) > 0) {
+                ++shots;
+                hits += playerHit(*game) ? 1 : 0;
             }
         }
-        *schuesseAus = schuesse;
-        return schuesse > 0 ? static_cast<float>(treffer) / static_cast<float>(schuesse) : -1.0f;
+        *shotsOut = shots;
+        return shots > 0 ? static_cast<float>(hits) / static_cast<float>(shots) : -1.0f;
     };
-    int nStill = 0, nGehen = 0, nRennen = 0;
-    const float still = quote(0, &nStill);
-    const float gehen = quote(TASTE_VOR, &nGehen);
-    const float rennen = quote(TASTE_VOR | TASTE_SPRINTEN, &nRennen);
-    MESSAGE("Sniper-Trefferquote bei je " << nStill << " Schüssen: stehend " << still << " (Soll " << sn.trefferStill
-                                          << "), laufend " << gehen << " (Soll " << sn.trefferBewegung << "), rennend "
-                                          << rennen << " (Soll " << sn.trefferSprint << ")");
+    int nStill = 0, nWalk = 0, nSprint = 0;
+    const float still = ratio(0, &nStill);
+    const float walk = ratio(BTN_FORWARD, &nWalk);
+    const float sprint = ratio(BTN_FORWARD | BTN_SPRINT, &nSprint);
+    MESSAGE("Sniper hit rate over " << nStill << " shots each: standing " << still << " (target " << sn.hitStill
+                                    << "), walking " << walk << " (target " << sn.hitMoving << "), sprinting "
+                                    << sprint << " (target " << sn.hitSprinting << ")");
     REQUIRE(nStill == 40);
-    REQUIRE(nGehen == 40);
-    REQUIRE(nRennen == 40);
-    CHECK(still == doctest::Approx(sn.trefferStill).epsilon(0.2));
-    CHECK(gehen < still - 0.2f);
-    CHECK(rennen < gehen);
-    CHECK(rennen <= sn.trefferSprint + 0.15f);
+    REQUIRE(nWalk == 40);
+    REQUIRE(nSprint == 40);
+    CHECK(still == doctest::Approx(sn.hitStill).epsilon(0.2));
+    CHECK(walk < still - 0.2f);
+    CHECK(sprint < walk);
+    CHECK(sprint <= sn.hitSprinting + 0.15f);
 }
 
-TEST_CASE("Sniper: Kommt der Spieler zu nah, weicht er zurück") {
-    const auto werte = ladeTestWerte();
-    auto spiel = neuesSpiel(freieFlaeche(), werte);
-    spiel->setzeUnverwundbar(true);
-    const int g = spiel->setzeGegner(GegnerTyp::Sniper, {0.0f, 0.0f, 7.0f}, PI);
-    laufe(*spiel, 0, sekunden(6.0f));
-    const float abstand = abstandFlach(gegner(*spiel, g).figur.pos, {});
-    MESSAGE("Sniper, der 7 m vor dem Spieler stand, ist nach 6 s " << abstand << " m entfernt");
-    CHECK(abstand > werte->sniper.fluchtAbstand);
+TEST_CASE("Sniper: when player gets too close, he retreats") {
+    const auto values = loadTestValues();
+    auto game = newGame(openArea(), values);
+    game->setInvulnerable(true);
+    const int eIdx = game->spawnEnemy(EnemyType::Sniper, {0.0f, 0.0f, 7.0f}, PI);
+    runTicks(*game, 0, seconds(6.0f));
+    const float dist = flatDist(enemy(*game, eIdx).figure.pos, {});
+    MESSAGE("Sniper that stood 7 m in front of player is " << dist << " m away after 6 s");
+    CHECK(dist > values->sniperEnemy.fleeDistance);
 }
 
-// Ammar, 25.11.2026: „Der Sniper soll, wenn ich in einem Gebäude bin, nicht rein rushen. Er soll auf Distanz
-// bleiben und versuchen, mich von weitem zu snipen.“
+// Ammar, 2026-11-25: "When I am inside a building, the Sniper should not rush in. He should keep his distance
+// and try to snipe me from afar."
 namespace {
 
-struct SniperMessung {
-    int sniper = 0;           // so viele Sniper waren im Spiel
-    int takteImGebaeude = 0;  // so viele Takte stand irgendein Sniper in einem Gebäude
-    float naechster = 1.0e9f; // so nah kam ein Sniper dem Spieler
-    float zuNah = 0.0f;       // so viele Meter näher als erlaubt (0 = nie)
-    float amEnde = 1.0e9f;    // so nah steht der nächste Sniper am Ende
-    int schuesse = 0, treffer = 0;
-    float schussWeiteMin = 1.0e9f, schussWeiteMax = 0.0f;
-    int spielerSchuesse = 0;  // so oft hat der Spieler selbst geschossen
+struct SniperMetrics {
+    int snipers = 0;            // how many snipers were in the game
+    int ticksInBuilding = 0;    // how many ticks any sniper stood inside a building
+    float closest = 1.0e9f;     // closest a sniper got to the player
+    float tooClose = 0.0f;      // meters closer than allowed (0 = never)
+    float atEnd = 1.0e9f;       // closest sniper at the end
+    int shots = 0, hits = 0;
+    float shotDistMin = 1.0e9f, shotDistMax = 0.0f;
+    int playerShots = 0;        // how many times the player fired
 };
 
-// Eine echte Welle 3 mit Snipern und Söldnern auf dem Industriegelände. Der Spieler steht unverwundbar und still.
-// davor: erst so viele Sekunden am Start im Hof stehen (die Sniper sehen ihn dort), dann nach `ort` versetzen.
-// Gemessen wird ab dem Versetzen. tasten: was der Spieler dabei tut (z. B. TASTE_FEUERN: Er schießt im Gebäude).
-SniperMessung messeSniper(std::uint32_t saat, Vec3 ort, float davor, float dauer, std::uint32_t tasten = 0) {
-    const auto werte = werteMit([](Werte& w) {
-        w.wellen.sniperAbWelle = 1;
-        w.wellen.sniperAlle = 1;
-        w.wellen.sniperMax = 3;
-        // Alle Gegner der Welle gleichzeitig zulassen: Der Spieler tötet niemanden, sonst käme der Rest nie.
-        w.wellen.gleichzeitig = w.wellen.gleichzeitigSpaet = 64;
-        w.wellen.juggernautAbWelle = w.wellen.infiltratorAbWelle = w.wellen.grenadierAbWelle = 99;
+// A real wave 3 with Snipers and Soldiers on the industrial map. Player stands invulnerable and still.
+// before: stand at spawn in the yard for this many seconds (snipers see him there), then teleport to `pos`.
+// Measurement starts after teleporting. buttons: what the player does (e.g. BTN_FIRE: shoots inside building).
+SniperMetrics measureSniper(std::uint32_t seed, Vec3 pos, float before, float duration, std::uint32_t buttons = 0) {
+    const auto values = valuesWith([](Values& v) {
+        v.waves.sniperFromWave = 1;
+        v.waves.sniperEvery = 1;
+        v.waves.sniperMax = 3;
+        // Allow all enemies of the wave simultaneously: player kills nobody, otherwise the rest never spawn.
+        v.waves.maxActive = v.waves.maxActiveLate = 64;
+        v.waves.juggernautFromWave = v.waves.infiltratorFromWave = v.waves.grenadierFromWave = 99;
     });
-    const Karte karte = baueIndustriegelaende();
-    Spiel spiel(karte, werte, saat);
-    spiel.setzeUnverwundbar(true);
-    if (davor <= 0.0f) spiel.versetzeSpieler(ort, 0.0f);
-    spiel.starteWelle(3);
-    if (davor > 0.0f) {
-        laufe(spiel, 0, sekunden(davor));
-        spiel.versetzeSpieler(ort, 0.0f);
+    const Map map = buildIndustrialMap();
+    Game game(map, values, seed);
+    game.setInvulnerable(true);
+    if (before <= 0.0f) game.teleportPlayer(pos, 0.0f);
+    game.startWave(3);
+    if (before > 0.0f) {
+        runTicks(game, 0, seconds(before));
+        game.teleportPlayer(pos, 0.0f);
     }
-    // Erlaubt: nie näher als der Halte-Abstand; wer beim Start der Messung schon näher steht, nicht noch näher.
-    // (Geprüft wird mit 3 m Spielraum: 2 m braucht er, um sich wegzudrehen, dazu weicht er anderen Gegnern aus.)
-    const float halten = werte->sniper.halteAbstand;
-    std::vector<float> grenze;
-    SniperMessung m;
-    for (int t = 0; t < sekunden(dauer); ++t) {
-        // Schießen: Feuerstöße von 2 s, dann nachladen und 1 s Pause.
-        std::uint32_t jetzt = tasten;
-        if ((tasten & TASTE_FEUERN) != 0) {
-            if (t % sekunden(3.0f) >= sekunden(2.0f)) jetzt &= ~static_cast<std::uint32_t>(TASTE_FEUERN);
-            if (t % sekunden(3.0f) == sekunden(2.0f)) jetzt = TASTE_NACHLADEN;
+    // Allowed: never closer than holdDist; if already closer at start of measurement, not even closer.
+    // (Checked with 3 m margin: needs 2 m to turn away, plus avoids other enemies.)
+    const float hold = values->sniperEnemy.holdDistance;
+    std::vector<float> limit;
+    SniperMetrics m;
+    for (int t = 0; t < seconds(duration); ++t) {
+        // Shooting: 2 s bursts, then reload and 1 s pause.
+        std::uint32_t now = buttons;
+        if ((buttons & BTN_FIRE) != 0) {
+            if (t % seconds(3.0f) >= seconds(2.0f)) now &= ~static_cast<std::uint32_t>(BTN_FIRE);
+            if (t % seconds(3.0f) == seconds(2.0f)) now = BTN_RELOAD;
         }
-        spiel.schritt({jetzt, 0.0f, 0.0f});
-        m.spielerSchuesse += zaehle(spiel, EreignisArt::Schuss);
-        const Vec3 spieler = spiel.zustand().spieler.ort;
-        const auto& soldaten = spiel.zustand().soldaten;
-        grenze.resize(soldaten.size(), -1.0f);
-        for (std::size_t i = 0; i < soldaten.size(); ++i) {
-            const SoldatZustand& g = soldaten[i];
-            if (g.typ != GegnerTyp::Sniper || !g.lebt) continue;
-            const float d = abstandFlach(g.figur.pos, spieler);
-            if (grenze[i] < 0.0f) {
-                grenze[i] = std::min(d, halten);
-                ++m.sniper;
+        game.step({now, 0.0f, 0.0f});
+        m.playerShots += countEvents(game, EventKind::Shot);
+        const Vec3 player = game.state().player.pos;
+        const auto& soldiers = game.state().soldiers;
+        limit.resize(soldiers.size(), -1.0f);
+        for (std::size_t i = 0; i < soldiers.size(); ++i) {
+            const SoldierState& s = soldiers[i];
+            if (s.type != EnemyType::Sniper || !s.alive) continue;
+            const float d = flatDist(s.figure.pos, player);
+            if (limit[i] < 0.0f) {
+                limit[i] = std::min(d, hold);
+                ++m.snipers;
             }
-            m.naechster = std::min(m.naechster, d);
-            if (t == sekunden(dauer) - 1) m.amEnde = std::min(m.amEnde, d);
-            m.zuNah = std::max(m.zuNah, grenze[i] - d);
-            bool drin = false;
-            for (const Gebaeude& geb : karte.gebaeude) drin = drin || geb.enthaelt(g.figur.pos);
-            m.takteImGebaeude += drin ? 1 : 0;
+            m.closest = std::min(m.closest, d);
+            if (t == seconds(duration) - 1) m.atEnd = std::min(m.atEnd, d);
+            m.tooClose = std::max(m.tooClose, limit[i] - d);
+            bool inside = false;
+            for (const Building& bld : map.buildings) inside = inside || bld.contains(s.figure.pos);
+            m.ticksInBuilding += inside ? 1 : 0;
         }
-        for (const Ereignis& e : spiel.ereignisse()) {
-            if (e.art != EreignisArt::GegnerSniper) continue;
-            ++m.schuesse;
-            m.treffer += spielerGetroffen(spiel) ? 1 : 0;
-            const float weite = abstandFlach(e.ort, spieler);
-            m.schussWeiteMin = std::min(m.schussWeiteMin, weite);
-            m.schussWeiteMax = std::max(m.schussWeiteMax, weite);
+        for (const Event& e : game.events()) {
+            if (e.kind != EventKind::EnemySniper) continue;
+            ++m.shots;
+            m.hits += playerHit(game) ? 1 : 0;
+            const float dist = flatDist(e.pos, player);
+            m.shotDistMin = std::min(m.shotDistMin, dist);
+            m.shotDistMax = std::max(m.shotDistMax, dist);
         }
     }
     return m;
 }
 
-struct SniperOrt {
+struct SniperSpot {
     const char* name;
-    Vec3 ort;
+    Vec3 pos;
 };
-// Orte in den zwei Gebäuden: versteckt hinter den Regalen der Halle, im Büro (Erdgeschoss und 1. Stock),
-// und in der Halle 5 m hinter dem großen Tor (dort ist man vom Hof aus zu sehen).
-const SniperOrt SNIPER_ORTE[] = {{"Halle, hinter den Regalen", {-4.0f, 0.0f, -34.0f}},
-                                 {"Büro, Erdgeschoss", {-47.0f, 0.0f, -16.0f}},
-                                 {"Büro, 1. Stock", {-47.0f, 3.5f, -16.0f}},
-                                 {"Halle, hinter dem großen Tor", {-6.0f, 0.0f, -20.0f}}};
+// Spots in the two buildings: hidden behind shelves in the hall, in the office (ground floor and 1st floor),
+// and in the hall 5 m behind the big gate (visible from the yard).
+const SniperSpot SNIPER_SPOTS[] = {{"Hall, behind shelves", {-4.0f, 0.0f, -34.0f}},
+                                   {"Office, ground floor", {-47.0f, 0.0f, -16.0f}},
+                                   {"Office, 1st floor", {-47.0f, 3.5f, -16.0f}},
+                                   {"Hall, behind big gate", {-6.0f, 0.0f, -20.0f}}};
 
-void zeigeSniperMessung(const char* was, const char* name, std::uint32_t saat, const SniperMessung& m) {
-    MESSAGE(std::string(was) << ", " << std::string(name) << ", Saat " << saat << ": " << m.sniper << " Sniper, " << m.takteImGebaeude
-                << " Takte in einem Gebäude, nächster Abstand zum Spieler " << m.naechster << " m (näher als erlaubt: "
-                << m.zuNah << " m), am Ende " << m.amEnde << " m, " << m.schuesse
-                << " Schüsse (" << m.treffer << " Treffer) aus " << (m.schuesse > 0 ? m.schussWeiteMin : 0.0f) << " bis "
-                << m.schussWeiteMax << " m");
+void logSniperMetrics(const char* label, const char* name, std::uint32_t seed, const SniperMetrics& m) {
+    MESSAGE(std::string(label) << ", " << std::string(name) << ", seed " << seed << ": " << m.snipers << " Snipers, " << m.ticksInBuilding
+                << " ticks inside building, closest to player " << m.closest << " m (closer than allowed: "
+                << m.tooClose << " m), at end " << m.atEnd << " m, " << m.shots
+                << " shots (" << m.hits << " hits) from " << (m.shots > 0 ? m.shotDistMin : 0.0f) << " to "
+                << m.shotDistMax << " m");
 }
 
 } // namespace
 
-TEST_CASE("Sniper: Ist der Spieler von Anfang an in einem Gebäude, bleibt der Sniper draußen und auf Abstand") {
-    int schuesseAmTor = 0;
-    for (const SniperOrt& o : SNIPER_ORTE) {
-        for (std::uint32_t saat : {3u, 11u}) {
+TEST_CASE("Sniper: if player starts inside a building, Sniper stays outside and keeps distance") {
+    int shotsAtGate = 0;
+    for (const SniperSpot& o : SNIPER_SPOTS) {
+        for (std::uint32_t seed : {3u, 11u}) {
             CAPTURE(o.name);
-            CAPTURE(saat);
-            // 150 s: lang genug, dass alle Gegner den Ort des Spielers erfahren (kontakt_nach) und dass der
-            // Sniper nach 30 s ohne Sicht nachsehen ginge.
-            const SniperMessung m = messeSniper(saat, o.ort, 0.0f, 150.0f);
-            zeigeSniperMessung("Von Anfang an drin", o.name, saat, m);
-            CHECK(m.sniper >= 2);
-            CHECK(m.takteImGebaeude == 0);
-            CHECK(m.zuNah < 3.0f);
-            if (o.ort.z == -20.0f) schuesseAmTor += m.schuesse;
+            CAPTURE(seed);
+            // 150 s: long enough for all enemies to learn player's position (contactAfter) and for
+            // Sniper to go investigate after 30 s without sight.
+            const SniperMetrics m = measureSniper(seed, o.pos, 0.0f, 150.0f);
+            logSniperMetrics("Inside from start", o.name, seed, m);
+            CHECK(m.snipers >= 2);
+            CHECK(m.ticksInBuilding == 0);
+            CHECK(m.tooClose < 3.0f);
+            if (o.pos.z == -20.0f) shotsAtGate += m.shots;
         }
     }
-    // Er versucht es von weitem: Wer hinter dem offenen Tor steht, wird von draußen beschossen.
-    CHECK(schuesseAmTor > 0);
+    // He tries from afar: anyone standing behind the open gate gets shot at from outside.
+    CHECK(shotsAtGate > 0);
 }
 
-TEST_CASE("Sniper: Auch wenn der Spieler im Gebäude schießt (und sich so verrät), bleibt der Sniper draußen") {
-    // Jeder Schuss ohne Schalldämpfer verrät den Gegnern den Ort des Spielers.
-    int schuesseAmTor = 0;
-    for (const SniperOrt& o : SNIPER_ORTE) {
-        for (std::uint32_t saat : {3u, 11u}) {
+TEST_CASE("Sniper: even when player shoots inside building (revealing himself), Sniper stays outside") {
+    // Every unsuppressed shot reveals the player's position to enemies.
+    int shotsAtGate = 0;
+    for (const SniperSpot& o : SNIPER_SPOTS) {
+        for (std::uint32_t seed : {3u, 11u}) {
             CAPTURE(o.name);
-            CAPTURE(saat);
-            const SniperMessung m = messeSniper(saat, o.ort, 0.0f, 150.0f, TASTE_FEUERN);
-            zeigeSniperMessung("Drin und schießt", o.name, saat, m);
-            MESSAGE("  der Spieler hat dabei " << m.spielerSchuesse << "-mal geschossen");
-            CHECK(m.spielerSchuesse > 50);
-            CHECK(m.sniper >= 2);
-            CHECK(m.takteImGebaeude == 0);
-            CHECK(m.zuNah < 3.0f);
-            if (o.ort.z == -20.0f) schuesseAmTor += m.schuesse;
+            CAPTURE(seed);
+            const SniperMetrics m = measureSniper(seed, o.pos, 0.0f, 150.0f, BTN_FIRE);
+            logSniperMetrics("Inside and shooting", o.name, seed, m);
+            MESSAGE("  player fired " << m.playerShots << " times");
+            CHECK(m.playerShots > 50);
+            CHECK(m.snipers >= 2);
+            CHECK(m.ticksInBuilding == 0);
+            CHECK(m.tooClose < 3.0f);
+            if (o.pos.z == -20.0f) shotsAtGate += m.shots;
         }
     }
-    CHECK(schuesseAmTor > 0);
+    CHECK(shotsAtGate > 0);
 }
 
-TEST_CASE("Sniper: Geht der Spieler vor seinen Augen in ein Gebäude, läuft der Sniper nicht hinterher") {
-    for (const SniperOrt& o : SNIPER_ORTE) {
-        for (std::uint32_t saat : {3u, 11u}) {
+TEST_CASE("Sniper: if player enters a building in front of him, Sniper does not chase inside") {
+    for (const SniperSpot& o : SNIPER_SPOTS) {
+        for (std::uint32_t seed : {3u, 11u}) {
             CAPTURE(o.name);
-            CAPTURE(saat);
-            // 60 s im Hof (die Sniper sehen ihn und schießen), dann im Gebäude: 120 s messen.
-            const SniperMessung m = messeSniper(saat, o.ort, 60.0f, 120.0f);
-            zeigeSniperMessung("Erst im Hof, dann drin", o.name, saat, m);
-            CHECK(m.sniper >= 2);
-            CHECK(m.takteImGebaeude == 0);
-            CHECK(m.zuNah < 3.0f);
+            CAPTURE(seed);
+            // 60 s in the yard (snipers see him and shoot), then inside building: measure 120 s.
+            const SniperMetrics m = measureSniper(seed, o.pos, 60.0f, 120.0f);
+            logSniperMetrics("First in yard, then inside", o.name, seed, m);
+            CHECK(m.snipers >= 2);
+            CHECK(m.ticksInBuilding == 0);
+            CHECK(m.tooClose < 3.0f);
         }
     }
 }
 
-TEST_CASE("Neue Gegner: XP je Typ, und der Juggernaut lässt immer eine Platte fallen") {
-    const auto werte = ladeTestWerte();
-    struct Fall {
-        GegnerTyp typ;
+TEST_CASE("New enemies: XP per type, and Juggernaut always drops an armor plate") {
+    const auto values = loadTestValues();
+    struct Case {
+        EnemyType type;
         int xp;
     };
-    const Fall faelle[] = {{GegnerTyp::Juggernaut, werte->juggernaut.xpKill},
-                           {GegnerTyp::Infiltrator, werte->infiltrator.xpKill},
-                           {GegnerTyp::Grenadier, werte->grenadier.xpKill},
-                           {GegnerTyp::Sniper, werte->sniper.xpKill}};
-    for (const Fall& fall : faelle) {
-        CAPTURE(static_cast<int>(fall.typ));
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->setzeGegnerStehen(true);
-        // Der Gegner schaut weg; Messer von hinten (beim Juggernaut mehrere Stiche).
-        const int g = spiel->setzeGegner(fall.typ, {0.0f, 0.0f, 1.5f}, 0.0f);
+    const Case cases[] = {{EnemyType::Juggernaut, values->juggernaut.xpKill},
+                          {EnemyType::Infiltrator, values->infiltrator.xpKill},
+                          {EnemyType::Grenadier, values->grenadier.xpKill},
+                          {EnemyType::Sniper, values->sniperEnemy.xpKill}};
+    for (const Case& c : cases) {
+        CAPTURE(static_cast<int>(c.type));
+        auto game = newGame(openArea(), values);
+        game->setInvulnerable(true);
+        game->setEnemiesStandStill(true);
+        // Enemy faces away; knife from behind (Juggernaut takes multiple stabs).
+        const int eIdx = game->spawnEnemy(c.type, {0.0f, 0.0f, 1.5f}, 0.0f);
         int xp = 0;
-        bool killGemeldet = false;
-        bool platte = false; // lag irgendwann eine Platte da? (Der Spieler steht daneben und hebt sie gleich auf.)
-        for (int stich = 0; stich < 120 && gegner(*spiel, g).lebt; ++stich) {
-            const Blick blick = zieleAuf(*spiel, gegner(*spiel, g).figur.pos + Vec3{0.0f, 1.2f, 0.0f});
-            for (int t = 0; t < sekunden(werte->messer.dauer) + 30; ++t) {
-                spiel->schritt({t == 0 ? TASTE_MESSER : 0u, blick.gier, 0.0f});
-                for (const Beute& b : spiel->zustand().beute) platte = platte || b.art == BEUTE_PLATTE;
-                platte = platte || zaehle(*spiel, EreignisArt::Aufheben) > 0;
-                for (const FortschrittsEreignis& e : spiel->fortschrittsEreignisse()) {
-                    if (e.art != FortschrittsEreignis::Art::Kill) continue;
-                    killGemeldet = true;
+        bool killReported = false;
+        bool plate = false; // was a plate ever on the ground? (Player stands next to it and picks it up immediately.)
+        for (int stab = 0; stab < 120 && enemy(*game, eIdx).alive; ++stab) {
+            const AimAngles aim = aimAt(*game, enemy(*game, eIdx).figure.pos + Vec3{0.0f, 1.2f, 0.0f});
+            for (int t = 0; t < seconds(values->knife.duration) + 30; ++t) {
+                game->step({t == 0 ? BTN_KNIFE : 0u, aim.yaw, 0.0f});
+                for (const LootDrop& b : game->state().loot) plate = plate || b.kind == LOOT_PLATE;
+                plate = plate || countEvents(*game, EventKind::Pickup) > 0;
+                for (const ProgressEvent& e : game->progressEvents()) {
+                    if (e.kind != ProgressEvent::Kind::Kill) continue;
+                    killReported = true;
                     xp = e.xp;
-                    CHECK(e.gegner == fall.typ);
+                    CHECK(e.enemy == c.type);
                 }
             }
         }
-        CHECK_FALSE(gegner(*spiel, g).lebt);
-        CHECK(killGemeldet);
-        CHECK(xp == fall.xp);
-        if (fall.typ == GegnerTyp::Juggernaut) CHECK(platte);
+        CHECK_FALSE(enemy(*game, eIdx).alive);
+        CHECK(killReported);
+        CHECK(xp == c.xp);
+        if (c.type == EnemyType::Juggernaut) CHECK(plate);
     }
 }
 
-TEST_CASE("Neue Gegner: Eine Bot-Runde mit allen vier Typen läuft durch und beim Abspielen exakt gleich ab") {
-    // Alle vier kommen schon in Welle 1 (so, wie Ammar sie zum Ausprobieren einstellen kann).
-    const auto werte = werteMit([](Werte& w) {
-        w.wellen.juggernautAbWelle = w.wellen.infiltratorAbWelle = w.wellen.grenadierAbWelle = w.wellen.sniperAbWelle = 1;
+TEST_CASE("New enemies: a bot round with all four types completes and replays identically") {
+    // All four appear in wave 1 already (as Ammar can configure for testing).
+    const auto values = valuesWith([](Values& v) {
+        v.waves.juggernautFromWave = v.waves.infiltratorFromWave = v.waves.grenadierFromWave = v.waves.sniperFromWave = 1;
     });
-    const int takte = 60 * 140; // 20 s Vorbereitung, dann 120 s Kampf
-    const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 3, takte, "wellen");
-    struct Ergebnis {
-        std::uint64_t summe = 0;
-        int kills = 0, lmg = 0, mp = 0, sniper = 0, granaten = 0, stiche = 0, warnungen = 0, schwereSchritte = 0;
-        int je[GEGNER_TYPEN] = {};
-        int imKampf[GEGNER_TYPEN] = {};                 // so viele haben den Spieler bemerkt
-        float weitesterWeg[GEGNER_TYPEN] = {};          // vom Tor aus
-        float naechsterZumSpieler[GEGNER_TYPEN] = {};   // kleinster Abstand zum Spieler
-        float amEnde = 0.0f;                            // Gesundheit des Spielers am Ende
-        int welle = 0;
+    const int ticks = 60 * 140; // 20 s prep, then 120 s combat
+    const Recording rec = generateCombatRecording(values, 3, ticks, "wellen");
+    struct Result {
+        std::uint64_t checksum = 0;
+        int kills = 0, lmg = 0, smg = 0, sniper = 0, grenades = 0, stabs = 0, warnings = 0, heavySteps = 0;
+        int per[ENEMY_TYPE_COUNT] = {};
+        int inCombat[ENEMY_TYPE_COUNT] = {};           // how many noticed the player
+        float maxTravel[ENEMY_TYPE_COUNT] = {};        // from gate
+        float closestToPlayer[ENEMY_TYPE_COUNT] = {};  // smallest distance to player
+        float atEnd = 0.0f;                            // player health at end
+        int wave = 0;
     };
-    auto spiele = [&]() {
-        Ergebnis e;
-        Spiel spiel(baueIndustriegelaende(), werte, aufnahme.saat, loadoutAusText(aufnahme.bau));
+    auto play = [&]() {
+        Result r;
+        Game game(buildIndustrialMap(), values, rec.seed, loadoutFromText(rec.build));
         std::vector<Vec3> start;
-        std::vector<char> lebte, kaempfte;
-        for (float& n : e.naechsterZumSpieler) n = 1000.0f;
-        for (int t = 0; t < takte; ++t) {
-            spiel.schritt(aufnahme.fuerTakt(static_cast<std::size_t>(t)));
-            e.lmg += zaehle(spiel, EreignisArt::GegnerLmg);
-            e.mp += zaehle(spiel, EreignisArt::GegnerMp);
-            e.sniper += zaehle(spiel, EreignisArt::GegnerSniper);
-            e.granaten += zaehle(spiel, EreignisArt::GegnerGranatwerfer);
-            e.stiche += zaehle(spiel, EreignisArt::GegnerMesser);
-            e.warnungen += zaehle(spiel, EreignisArt::GegnerNah);
-            e.schwereSchritte += zaehle(spiel, EreignisArt::GegnerSchrittSchwer);
-            const auto& soldaten = spiel.zustand().soldaten;
-            start.resize(soldaten.size());
-            lebte.resize(soldaten.size(), 0);
-            kaempfte.resize(soldaten.size(), 0);
-            const Vec3 spieler = spiel.zustand().spieler.ort;
-            for (std::size_t i = 0; i < soldaten.size(); ++i) {
-                const int typ = static_cast<int>(soldaten[i].typ);
-                if (soldaten[i].lebt && !lebte[i]) { // neu erschienen (auch auf dem Platz eines toten Gegners)
-                    start[i] = soldaten[i].figur.pos;
-                    kaempfte[i] = 0;
-                    ++e.je[typ];
+        std::vector<char> wasAlive, fought;
+        for (float& n : r.closestToPlayer) n = 1000.0f;
+        for (int t = 0; t < ticks; ++t) {
+            game.step(rec.forTick(static_cast<std::size_t>(t)));
+            r.lmg += countEvents(game, EventKind::EnemyLmg);
+            r.smg += countEvents(game, EventKind::EnemySmg);
+            r.sniper += countEvents(game, EventKind::EnemySniper);
+            r.grenades += countEvents(game, EventKind::EnemyGrenadeLauncher);
+            r.stabs += countEvents(game, EventKind::EnemyKnife);
+            r.warnings += countEvents(game, EventKind::EnemyClose);
+            r.heavySteps += countEvents(game, EventKind::EnemyStepHeavy);
+            const auto& soldiers = game.state().soldiers;
+            start.resize(soldiers.size());
+            wasAlive.resize(soldiers.size(), 0);
+            fought.resize(soldiers.size(), 0);
+            const Vec3 player = game.state().player.pos;
+            for (std::size_t i = 0; i < soldiers.size(); ++i) {
+                const int type = static_cast<int>(soldiers[i].type);
+                if (soldiers[i].alive && !wasAlive[i]) { // newly spawned (even in a dead enemy's slot)
+                    start[i] = soldiers[i].figure.pos;
+                    fought[i] = 0;
+                    ++r.per[type];
                 }
-                lebte[i] = soldaten[i].lebt ? 1 : 0;
-                if (!soldaten[i].lebt) continue;
-                e.weitesterWeg[typ] = std::max(e.weitesterWeg[typ], abstandFlach(soldaten[i].figur.pos, start[i]));
-                e.naechsterZumSpieler[typ] = std::min(e.naechsterZumSpieler[typ], abstandFlach(soldaten[i].figur.pos, spieler));
-                if (!kaempfte[i] && spiel.gegnerImKampf(static_cast<int>(i))) {
-                    kaempfte[i] = 1;
-                    ++e.imKampf[typ];
+                wasAlive[i] = soldiers[i].alive ? 1 : 0;
+                if (!soldiers[i].alive) continue;
+                r.maxTravel[type] = std::max(r.maxTravel[type], flatDist(soldiers[i].figure.pos, start[i]));
+                r.closestToPlayer[type] = std::min(r.closestToPlayer[type], flatDist(soldiers[i].figure.pos, player));
+                if (!fought[i] && game.enemyInCombat(static_cast<int>(i))) {
+                    fought[i] = 1;
+                    ++r.inCombat[type];
                 }
             }
         }
-        e.amEnde = spiel.zustand().spieler.gesundheit;
-        e.welle = spiel.zustand().wellen.welle;
-        e.kills = spiel.zustand().anzeige.kills;
-        e.summe = spiel.pruefsumme();
-        return e;
+        r.atEnd = game.state().player.health;
+        r.wave = game.state().waves.wave;
+        r.kills = game.state().hud.kills;
+        r.checksum = game.checksum();
+        return r;
     };
-    const Ergebnis a = spiele();
-    const Ergebnis b = spiele();
-    MESSAGE("Bot-Runde, 120 s Kampf: " << a.kills << " Kills, Welle " << a.welle << ", Gesundheit am Ende " << a.amEnde
-                                       << "; erschienen: Juggernauts " << a.je[3] << ", Infiltratoren "
-                                      << a.je[4] << ", Grenadiere " << a.je[5] << ", Sniper " << a.je[6] << "; LMG-Schüsse "
-                                      << a.lmg << ", MP-Schüsse " << a.mp << ", Sniper-Schüsse " << a.sniper << ", Granaten "
-                                      << a.granaten << ", Messerstiche " << a.stiche << ", Warnungen " << a.warnungen
-                                      << ", schwere Schritte " << a.schwereSchritte);
-    MESSAGE("Weitester Weg vom Tor (Meter): Juggernaut " << a.weitesterWeg[3] << ", Infiltrator " << a.weitesterWeg[4]
-                                                         << ", Grenadier " << a.weitesterWeg[5] << ", Sniper "
-                                                         << a.weitesterWeg[6]);
-    MESSAGE("Kleinster Abstand zum Spieler (Meter): Juggernaut " << a.naechsterZumSpieler[3] << ", Infiltrator "
-                                                                 << a.naechsterZumSpieler[4] << ", Grenadier "
-                                                                 << a.naechsterZumSpieler[5] << ", Sniper "
-                                                                 << a.naechsterZumSpieler[6]);
-    MESSAGE("Haben den Spieler bemerkt: Juggernaut " << a.imKampf[3] << " von " << a.je[3] << ", Infiltrator " << a.imKampf[4]
-                                                     << " von " << a.je[4] << ", Grenadier " << a.imKampf[5] << " von "
-                                                     << a.je[5] << ", Sniper " << a.imKampf[6] << " von " << a.je[6]);
-    CHECK(a.summe == b.summe);
+    const Result a = play();
+    const Result b = play();
+    MESSAGE("Bot round, 120 s combat: " << a.kills << " kills, wave " << a.wave << ", health at end " << a.atEnd
+                                        << "; spawned: Juggernauts " << a.per[3] << ", Infiltrators "
+                                        << a.per[4] << ", Grenadiers " << a.per[5] << ", Snipers " << a.per[6] << "; LMG shots "
+                                        << a.lmg << ", SMG shots " << a.smg << ", Sniper shots " << a.sniper << ", grenades "
+                                        << a.grenades << ", knife stabs " << a.stabs << ", warnings " << a.warnings
+                                        << ", heavy steps " << a.heavySteps);
+    MESSAGE("Max travel from gate (m): Juggernaut " << a.maxTravel[3] << ", Infiltrator " << a.maxTravel[4]
+                                                    << ", Grenadier " << a.maxTravel[5] << ", Sniper "
+                                                    << a.maxTravel[6]);
+    MESSAGE("Closest distance to player (m): Juggernaut " << a.closestToPlayer[3] << ", Infiltrator "
+                                                          << a.closestToPlayer[4] << ", Grenadier "
+                                                          << a.closestToPlayer[5] << ", Sniper "
+                                                          << a.closestToPlayer[6]);
+    MESSAGE("Noticed player: Juggernaut " << a.inCombat[3] << " of " << a.per[3] << ", Infiltrator " << a.inCombat[4]
+                                          << " of " << a.per[4] << ", Grenadier " << a.inCombat[5] << " of "
+                                          << a.per[5] << ", Sniper " << a.inCombat[6] << " of " << a.per[6]);
+    CHECK(a.checksum == b.checksum);
     CHECK(a.kills == b.kills);
-    // Jeder Typ ist erschienen und hat sich vom Tor wegbewegt (niemand hängt am Eingang fest).
-    for (GegnerTyp typ : {GegnerTyp::Juggernaut, GegnerTyp::Infiltrator, GegnerTyp::Grenadier, GegnerTyp::Sniper}) {
-        CAPTURE(static_cast<int>(typ));
-        CHECK(a.je[static_cast<int>(typ)] >= 1);
-        CHECK(a.weitesterWeg[static_cast<int>(typ)] > 5.0f);
+    // Every type spawned and moving away from the gate (nobody stuck at entrance).
+    for (EnemyType type : {EnemyType::Juggernaut, EnemyType::Infiltrator, EnemyType::Grenadier, EnemyType::Sniper}) {
+        CAPTURE(static_cast<int>(type));
+        CHECK(a.per[static_cast<int>(type)] >= 1);
+        CHECK(a.maxTravel[static_cast<int>(type)] > 5.0f);
     }
-    CHECK(a.schwereSchritte > 0);
+    CHECK(a.heavySteps > 0);
 }
 
-TEST_CASE("Neue Gegner: Auf dem Industriegelände finden alle vier den Spieler und greifen ihn auf ihre Art an") {
-    // Welle 1 mit je einem der vier neuen Gegner. Der Spieler steht unverwundbar am Start und tut nichts;
-    // gezählt wird, was die Gegner in drei Minuten tun.
-    const auto werte = werteMit([](Werte& w) {
-        w.wellen.juggernautAbWelle = w.wellen.infiltratorAbWelle = w.wellen.grenadierAbWelle = w.wellen.sniperAbWelle = 1;
+TEST_CASE("New enemies: on the industrial map all four find the player and attack in their own way") {
+    // Wave 1 with one of each of the four new enemies. Player stands invulnerable at spawn doing nothing;
+    // we count what the enemies do over three minutes.
+    const auto values = valuesWith([](Values& v) {
+        v.waves.juggernautFromWave = v.waves.infiltratorFromWave = v.waves.grenadierFromWave = v.waves.sniperFromWave = 1;
     });
-    Spiel spiel(baueIndustriegelaende(), werte, 9);
-    spiel.setzeUnverwundbar(true);
-    spiel.starteWelle(1);
-    int lmg = 0, mp = 0, sniper = 0, granaten = 0, stiche = 0, sticheTreffer = 0, warnungen = 0, schwer = 0;
-    int ersterLmg = -1, ersterMp = -1, ersterSniper = -1, ersteGranate = -1, ersterStich = -1, ersteWarnung = -1;
-    int explosionenNah = 0, sniperTreffer = 0;
-    float sniperWeite = 0.0f, grenadierWeite = 0.0f;
-    const Vec3 spieler = spiel.zustand().spieler.ort;
-    for (int t = 0; t < sekunden(180.0f); ++t) {
-        spiel.schritt({});
-        for (const Ereignis& e : spiel.ereignisse()) {
-            const float weite = abstandFlach(e.ort, spieler);
-            switch (e.art) {
-            case EreignisArt::GegnerLmg:
+    Game game(buildIndustrialMap(), values, 9);
+    game.setInvulnerable(true);
+    game.startWave(1);
+    int lmg = 0, smg = 0, sniper = 0, grenades = 0, stabs = 0, stabHits = 0, warnings = 0, heavy = 0;
+    int firstLmg = -1, firstSmg = -1, firstSniper = -1, firstGrenade = -1, firstStab = -1, firstWarning = -1;
+    int explosionsClose = 0, sniperHits = 0;
+    float sniperDist = 0.0f, grenadierDist = 0.0f;
+    const Vec3 player = game.state().player.pos;
+    for (int t = 0; t < seconds(180.0f); ++t) {
+        game.step({});
+        for (const Event& e : game.events()) {
+            const float dist = flatDist(e.pos, player);
+            switch (e.kind) {
+            case EventKind::EnemyLmg:
                 ++lmg;
-                if (ersterLmg < 0) ersterLmg = t;
+                if (firstLmg < 0) firstLmg = t;
                 break;
-            case EreignisArt::GegnerMp:
-                ++mp;
-                if (ersterMp < 0) ersterMp = t;
+            case EventKind::EnemySmg:
+                ++smg;
+                if (firstSmg < 0) firstSmg = t;
                 break;
-            case EreignisArt::GegnerSniper:
+            case EventKind::EnemySniper:
                 ++sniper;
-                sniperTreffer += spielerGetroffen(spiel) ? 1 : 0;
-                sniperWeite = std::max(sniperWeite, weite);
-                if (ersterSniper < 0) ersterSniper = t;
+                sniperHits += playerHit(game) ? 1 : 0;
+                sniperDist = std::max(sniperDist, dist);
+                if (firstSniper < 0) firstSniper = t;
                 break;
-            case EreignisArt::GegnerGranatwerfer:
-                ++granaten;
-                grenadierWeite = std::max(grenadierWeite, weite);
-                if (ersteGranate < 0) ersteGranate = t;
+            case EventKind::EnemyGrenadeLauncher:
+                ++grenades;
+                grenadierDist = std::max(grenadierDist, dist);
+                if (firstGrenade < 0) firstGrenade = t;
                 break;
-            case EreignisArt::GegnerMesser:
-                ++stiche;
-                sticheTreffer += e.wert == 1 ? 1 : 0;
-                if (ersterStich < 0) ersterStich = t;
+            case EventKind::EnemyKnife:
+                ++stabs;
+                stabHits += e.value == 1 ? 1 : 0;
+                if (firstStab < 0) firstStab = t;
                 break;
-            case EreignisArt::GegnerNah:
-                ++warnungen;
-                if (ersteWarnung < 0) ersteWarnung = t;
+            case EventKind::EnemyClose:
+                ++warnings;
+                if (firstWarning < 0) firstWarning = t;
                 break;
-            case EreignisArt::GegnerSchrittSchwer: ++schwer; break;
-            case EreignisArt::Explosion: explosionenNah += weite < werte->grenadier.radius ? 1 : 0; break;
+            case EventKind::EnemyStepHeavy: ++heavy; break;
+            case EventKind::Explosion: explosionsClose += dist < values->grenadier.radius ? 1 : 0; break;
             default: break;
             }
         }
     }
-    auto sek = [](int takt) { return takt < 0 ? -1.0f : static_cast<float>(takt) / 60.0f; };
-    MESSAGE("Industriegelände, 3 Minuten, Spieler steht am Start:");
-    MESSAGE("  Juggernaut: " << lmg << " LMG-Schüsse (erster nach " << sek(ersterLmg) << " s), " << schwer << " schwere Schritte");
-    MESSAGE("  Infiltrator: Warnung " << warnungen << "-mal (erste nach " << sek(ersteWarnung) << " s), " << mp
-                                      << " MP-Schüsse (erster nach " << sek(ersterMp) << " s), " << stiche << " Stiche, davon "
-                                      << sticheTreffer << " Treffer (erster nach " << sek(ersterStich) << " s)");
-    MESSAGE("  Grenadier: " << granaten << " Granaten (erste nach " << sek(ersteGranate) << " s, aus bis zu " << grenadierWeite
-                            << " m), " << explosionenNah << " Explosionen näher als " << werte->grenadier.radius << " m");
-    MESSAGE("  Sniper: " << sniper << " Schüsse (erster nach " << sek(ersterSniper) << " s, aus bis zu " << sniperWeite
-                         << " m), davon " << sniperTreffer << " Treffer");
+    auto sec = [](int tick) { return tick < 0 ? -1.0f : static_cast<float>(tick) / 60.0f; };
+    MESSAGE("Industrial map, 3 minutes, player at spawn:");
+    MESSAGE("  Juggernaut: " << lmg << " LMG shots (first after " << sec(firstLmg) << " s), " << heavy << " heavy steps");
+    MESSAGE("  Infiltrator: warning " << warnings << "x (first after " << sec(firstWarning) << " s), " << smg
+                                      << " SMG shots (first after " << sec(firstSmg) << " s), " << stabs << " stabs, "
+                                      << stabHits << " hits (first after " << sec(firstStab) << " s)");
+    MESSAGE("  Grenadier: " << grenades << " grenades (first after " << sec(firstGrenade) << " s, from up to " << grenadierDist
+                            << " m), " << explosionsClose << " explosions closer than " << values->grenadier.radius << " m");
+    MESSAGE("  Sniper: " << sniper << " shots (first after " << sec(firstSniper) << " s, from up to " << sniperDist
+                         << " m), " << sniperHits << " hits");
     CHECK(lmg > 0);
-    CHECK(schwer > 0);
-    CHECK(warnungen == 0); // Infiltrator-Warnsignal wurde entfernt
-    CHECK(stiche > 0);
-    CHECK(granaten > 0);
-    CHECK(explosionenNah > 0);
+    CHECK(heavy > 0);
+    CHECK(warnings == 0); // Infiltrator warning signal was removed
+    CHECK(stabs > 0);
+    CHECK(grenades > 0);
+    CHECK(explosionsClose > 0);
     CHECK(sniper > 0);
-    // Der Sniper bleibt auf Abstand, der Grenadier außerhalb seiner Mindestweite.
-    CHECK(sniperWeite > werte->sniper.fluchtAbstand);
-    CHECK(grenadierWeite >= werte->grenadier.reichweiteMin);
+    // Sniper keeps distance, Grenadier stays outside his minRange.
+    CHECK(sniperDist > values->sniperEnemy.fleeDistance);
+    CHECK(grenadierDist >= values->grenadier.rangeMin);
 }
 
 // ---------------------------------------------------------------------------
-// Koop (so läuft auch Ammars Online-Solo): derselbe Spielkern, aber über Spieler-Plätze, Snapshots und Ereignis-Pakete.
+// Co-op (how Ammar's online solo also runs): same game core, via player slots, snapshots and event packets.
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Neue Gegner im Koop: Zwei Spieler, alle vier greifen an, und es bleibt bei jedem Lauf gleich") {
-    const auto werte = werteMit([](Werte& w) {
-        w.wellen.juggernautAbWelle = w.wellen.infiltratorAbWelle = w.wellen.grenadierAbWelle = w.wellen.sniperAbWelle = 1;
+TEST_CASE("New enemies in Co-op: two players, all four attack, and every run is identical") {
+    const auto values = valuesWith([](Values& v) {
+        v.waves.juggernautFromWave = v.waves.infiltratorFromWave = v.waves.grenadierFromWave = v.waves.sniperFromWave = 1;
     });
-    struct Ergebnis {
-        std::uint64_t summe = 0;
-        int lmg = 0, mp = 0, sniper = 0, granaten = 0, stiche = 0, warnungen = 0, schwer = 0, explosionenNah = 0;
-        int je[GEGNER_TYPEN] = {};
-        int juggernautDick = 0, andereDick = 0;
+    struct Result {
+        std::uint64_t checksum = 0;
+        int lmg = 0, smg = 0, sniper = 0, grenades = 0, stabs = 0, warnings = 0, heavy = 0, explosionsClose = 0;
+        int per[ENEMY_TYPE_COUNT] = {};
+        int juggernautBulk = 0, othersBulk = 0;
     };
-    auto spiele = [&]() {
-        Ergebnis e;
+    auto play = [&]() {
+        Result r;
         Loadout lo;
-        Spiel spiel(baueIndustriegelaende(), werte, 42, lo);
-        spiel.aktiviereKoop(true);
-        REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-        REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Freund", lo));
-        spiel.setzeUnverwundbar(true);
-        spiel.starteWelle(1);
-        std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-        const std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true, false, false};
-        std::vector<char> lebte;
-        for (int t = 0; t < sekunden(150.0f); ++t) {
-            spiel.schrittKoop(eing, aktiv);
-            const Vec3 a = spiel.zustandFuerSpieler(0).spieler.ort, b = spiel.zustandFuerSpieler(1).spieler.ort;
-            for (const Ereignis& ev : spiel.ereignisse()) {
-                e.lmg += ev.art == EreignisArt::GegnerLmg ? 1 : 0;
-                e.mp += ev.art == EreignisArt::GegnerMp ? 1 : 0;
-                e.sniper += ev.art == EreignisArt::GegnerSniper ? 1 : 0;
-                e.granaten += ev.art == EreignisArt::GegnerGranatwerfer ? 1 : 0;
-                e.stiche += ev.art == EreignisArt::GegnerMesser ? 1 : 0;
-                e.warnungen += ev.art == EreignisArt::GegnerNah ? 1 : 0;
-                e.schwer += ev.art == EreignisArt::GegnerSchrittSchwer ? 1 : 0;
-                if (ev.art == EreignisArt::Explosion &&
-                    std::min(abstandFlach(ev.ort, a), abstandFlach(ev.ort, b)) < werte->grenadier.radius) {
-                    ++e.explosionenNah;
+        Game game(buildIndustrialMap(), values, 42, lo);
+        game.enableCoop(true);
+        REQUIRE(game.addCoopPlayer(0, "Ammar", lo));
+        REQUIRE(game.addCoopPlayer(1, "Freund", lo));
+        game.setInvulnerable(true);
+        game.startWave(1);
+        std::array<Input, MAX_COOP_PLAYERS> inp{};
+        const std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
+        std::vector<char> wasAlive;
+        for (int t = 0; t < seconds(150.0f); ++t) {
+            game.stepCoop(inp, active);
+            const Vec3 a = game.stateForPlayer(0).player.pos, b = game.stateForPlayer(1).player.pos;
+            for (const Event& ev : game.events()) {
+                r.lmg += ev.kind == EventKind::EnemyLmg ? 1 : 0;
+                r.smg += ev.kind == EventKind::EnemySmg ? 1 : 0;
+                r.sniper += ev.kind == EventKind::EnemySniper ? 1 : 0;
+                r.grenades += ev.kind == EventKind::EnemyGrenadeLauncher ? 1 : 0;
+                r.stabs += ev.kind == EventKind::EnemyKnife ? 1 : 0;
+                r.warnings += ev.kind == EventKind::EnemyClose ? 1 : 0;
+                r.heavy += ev.kind == EventKind::EnemyStepHeavy ? 1 : 0;
+                if (ev.kind == EventKind::Explosion &&
+                    std::min(flatDist(ev.pos, a), flatDist(ev.pos, b)) < values->grenadier.radius) {
+                    ++r.explosionsClose;
                 }
-                // Das Warnsignal des Infiltrators gilt nur dem Spieler, den er jagt; alles andere hören alle.
-                if (ev.art == EreignisArt::GegnerNah) CHECK(ev.spieler >= 0);
+                // Infiltrator warning only goes to the hunted player; everything else is heard by all.
+                if (ev.kind == EventKind::EnemyClose) CHECK(ev.player >= 0);
             }
-            const auto& soldaten = spiel.zustand().soldaten;
-            lebte.resize(soldaten.size(), 0);
-            for (std::size_t i = 0; i < soldaten.size(); ++i) {
-                if (soldaten[i].lebt && !lebte[i]) {
-                    ++e.je[static_cast<int>(soldaten[i].typ)];
-                    if (soldaten[i].figur.fuelle > 0.0f) ++(soldaten[i].typ == GegnerTyp::Juggernaut ? e.juggernautDick : e.andereDick);
+            const auto& soldiers = game.state().soldiers;
+            wasAlive.resize(soldiers.size(), 0);
+            for (std::size_t i = 0; i < soldiers.size(); ++i) {
+                if (soldiers[i].alive && !wasAlive[i]) {
+                    ++r.per[static_cast<int>(soldiers[i].type)];
+                    if (soldiers[i].figure.bulk > 0.0f) ++(soldiers[i].type == EnemyType::Juggernaut ? r.juggernautBulk : r.othersBulk);
                 }
-                lebte[i] = soldaten[i].lebt ? 1 : 0;
+                wasAlive[i] = soldiers[i].alive ? 1 : 0;
             }
         }
-        e.summe = spiel.pruefsumme();
-        return e;
+        r.checksum = game.checksum();
+        return r;
     };
-    const Ergebnis a = spiele();
-    const Ergebnis b = spiele();
-    MESSAGE("Koop, 2 Spieler, 150 s: erschienen Juggernauts " << a.je[3] << ", Infiltratoren " << a.je[4] << ", Grenadiere "
-                                                               << a.je[5] << ", Sniper " << a.je[6] << "; LMG-Schüsse " << a.lmg
-                                                               << ", MP-Schüsse " << a.mp << ", Sniper-Schüsse " << a.sniper
-                                                               << ", Granaten " << a.granaten << " (davon " << a.explosionenNah
-                                                               << " nah bei einem Spieler), Messerstiche " << a.stiche
-                                                               << ", Warnungen " << a.warnungen << ", schwere Schritte "
-                                                               << a.schwer);
-    CHECK(a.summe == b.summe);
-    for (GegnerTyp typ : {GegnerTyp::Juggernaut, GegnerTyp::Infiltrator, GegnerTyp::Grenadier, GegnerTyp::Sniper}) {
-        CAPTURE(static_cast<int>(typ));
-        CHECK(a.je[static_cast<int>(typ)] >= 1);
+    const Result a = play();
+    const Result b = play();
+    MESSAGE("Co-op, 2 players, 150 s: spawned Juggernauts " << a.per[3] << ", Infiltrators " << a.per[4] << ", Grenadiers "
+                                                              << a.per[5] << ", Snipers " << a.per[6] << "; LMG shots " << a.lmg
+                                                              << ", SMG shots " << a.smg << ", Sniper shots " << a.sniper
+                                                              << ", grenades " << a.grenades << " (" << a.explosionsClose
+                                                              << " close to a player), knife stabs " << a.stabs
+                                                              << ", warnings " << a.warnings << ", heavy steps "
+                                                              << a.heavy);
+    CHECK(a.checksum == b.checksum);
+    for (EnemyType type : {EnemyType::Juggernaut, EnemyType::Infiltrator, EnemyType::Grenadier, EnemyType::Sniper}) {
+        CAPTURE(static_cast<int>(type));
+        CHECK(a.per[static_cast<int>(type)] >= 1);
     }
-    CHECK(a.juggernautDick == a.je[static_cast<int>(GegnerTyp::Juggernaut)]);
-    CHECK(a.andereDick == 0);
+    CHECK(a.juggernautBulk == a.per[static_cast<int>(EnemyType::Juggernaut)]);
+    CHECK(a.othersBulk == 0);
     CHECK(a.lmg > 0);
-    CHECK(a.schwer > 0);
+    CHECK(a.heavy > 0);
     CHECK(a.sniper > 0);
-    CHECK(a.granaten > 0);
-    CHECK(a.explosionenNah > 0);
-    CHECK(a.stiche > 0);
-    CHECK(a.warnungen == 0); // Infiltrator-Warnsignal wurde entfernt
+    CHECK(a.grenades > 0);
+    CHECK(a.explosionsClose > 0);
+    CHECK(a.stabs > 0);
+    CHECK(a.warnings == 0); // Infiltrator warning signal was removed
 }
 
-TEST_CASE("Neue Gegner im Koop: Die Granate des Grenadiers verletzt den Spieler, auf den er schießt") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("New enemies in Co-op: Grenadier's grenade hurts the player he shoots at") {
+    const auto values = loadTestValues();
     Loadout lo;
-    Spiel spiel(baueIndustriegelaende(), werte, 99, lo);
-    spiel.aktiviereKoop(true);
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Freund", lo));
-    spiel.stoppeWellen();
-    spiel.setzeGegnerStehen(true);
-    const SpielerZustand vorher = spiel.zustandFuerSpieler(0).spieler;
-    // Ein Platz 15 bis 30 m vom Spieler mit freier Sicht (auf dem Gelände stehen Hindernisse; ein paar Richtungen probieren).
-    int g = -1;
-    for (float winkel = 0.0f; winkel < 6.2f && g < 0; winkel += 0.39f) {
-        const Vec3 ort = vorher.ort + Vec3{std::sin(winkel) * 20.0f, 0.0f, std::cos(winkel) * 20.0f};
-        if (!spiel.sichtbarVomSpieler(ort + Vec3{0.0f, 1.6f, 0.0f})) continue;
-        g = spiel.setzeGegner(GegnerTyp::Grenadier, ort, winkel + PI);
-        if (g >= 0 && abstandFlach(gegner(spiel, g).figur.pos, vorher.ort) < 12.0f) g = -2; // an einen zu nahen Platz gerutscht
+    Game game(buildIndustrialMap(), values, 99, lo);
+    game.enableCoop(true);
+    REQUIRE(game.addCoopPlayer(0, "Ammar", lo));
+    REQUIRE(game.addCoopPlayer(1, "Freund", lo));
+    game.stopWaves();
+    game.setEnemiesStandStill(true);
+    const PlayerState before = game.stateForPlayer(0).player;
+    // A spot 15 to 30 m from player with clear line of sight (map has obstacles; try a few angles).
+    int eIdx = -1;
+    for (float angle = 0.0f; angle < 6.2f && eIdx < 0; angle += 0.39f) {
+        const Vec3 pos = before.pos + Vec3{std::sin(angle) * 20.0f, 0.0f, std::cos(angle) * 20.0f};
+        if (!game.visibleFromPlayer(pos + Vec3{0.0f, 1.6f, 0.0f})) continue;
+        eIdx = game.spawnEnemy(EnemyType::Grenadier, pos, angle + PI);
+        if (eIdx >= 0 && flatDist(enemy(game, eIdx).figure.pos, before.pos) < 12.0f) eIdx = -2; // slid too close
     }
-    REQUIRE(g >= 0);
-    std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-    const std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true, false, false};
-    int abschuesse = 0, explosionen = 0;
-    bool granateImSnapshot = false;
-    for (int t = 0; t < sekunden(20.0f) && explosionen == 0; ++t) {
-        spiel.schrittKoop(eing, aktiv);
-        abschuesse += zaehle(spiel, EreignisArt::GegnerGranatwerfer);
-        explosionen += zaehle(spiel, EreignisArt::Explosion);
-        for (const Granate& granate : spiel.zustandFuerSpieler(1).granaten) {
-            granateImSnapshot = granateImSnapshot || (granate.vomGegner && granate.art == GRANATE_WERFER);
+    REQUIRE(eIdx >= 0);
+    std::array<Input, MAX_COOP_PLAYERS> inp{};
+    const std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
+    int launches = 0, explosions = 0;
+    bool grenadeInSnapshot = false;
+    for (int t = 0; t < seconds(20.0f) && explosions == 0; ++t) {
+        game.stepCoop(inp, active);
+        launches += countEvents(game, EventKind::EnemyGrenadeLauncher);
+        explosions += countEvents(game, EventKind::Explosion);
+        for (const Grenade& grenade : game.stateForPlayer(1).grenades) {
+            grenadeInSnapshot = grenadeInSnapshot || (grenade.fromEnemy && grenade.kind == GRENADE_LAUNCHER);
         }
     }
-    REQUIRE(abschuesse >= 1);
-    REQUIRE(explosionen >= 1);
-    CHECK(granateImSnapshot); // auch der andere Spieler sieht die Granate fliegen
-    const SpielerZustand nachher = spiel.zustandFuerSpieler(0).spieler;
-    MESSAGE("Koop: Panzerung des getroffenen Spielers " << vorher.panzerung << " -> " << nachher.panzerung << ", Gesundheit "
-                                                        << vorher.gesundheit << " -> " << nachher.gesundheit);
-    CHECK(nachher.panzerung + nachher.gesundheit < vorher.panzerung + vorher.gesundheit);
-    CHECK(gegner(spiel, g).gesundheit == doctest::Approx(werte->grenadier.gesundheit)); // er selbst bleibt heil
+    REQUIRE(launches >= 1);
+    REQUIRE(explosions >= 1);
+    CHECK(grenadeInSnapshot); // other player also sees the grenade flying
+    const PlayerState after = game.stateForPlayer(0).player;
+    MESSAGE("Co-op: hit player's armor " << before.armor << " -> " << after.armor << ", health "
+                                                        << before.health << " -> " << after.health);
+    CHECK(after.armor + after.health < before.armor + before.health);
+    CHECK(enemy(game, eIdx).health == doctest::Approx(values->grenadier.health)); // he himself stays unharmed
 }
 
-TEST_CASE("Neue Gegner im Netz: Typ, dicke Figur, Anschlag (Blitzen) und Gegner-Granate kommen beim Client an") {
-    PaketSnapshot snap;
-    const GegnerTyp typen[] = {GegnerTyp::Juggernaut, GegnerTyp::Infiltrator, GegnerTyp::Grenadier, GegnerTyp::Sniper};
+TEST_CASE("New enemies in Net: type, bulk figure, aimWeight (glint) and enemy grenade arrive at client") {
+    PacketSnapshot snap;
+    const EnemyType types[] = {EnemyType::Juggernaut, EnemyType::Infiltrator, EnemyType::Grenadier, EnemyType::Sniper};
     for (std::uint16_t i = 0; i < 4; ++i) {
-        PaketSnapshot::GegnerEintrag e;
+        PacketSnapshot::EnemyEntry e;
         e.index = i;
-        e.zustand.typ = typen[i];
-        e.zustand.helm = typen[i] == GegnerTyp::Juggernaut;
-        e.zustand.gesundheit = 700.0f;
-        e.zustand.figur.pos = {static_cast<float>(i), 0.0f, 5.0f};
-        e.zustand.figur.anschlag = typen[i] == GegnerTyp::Sniper ? 1.0f : 0.3f;
-        e.zustand.figur.fuelle = gegnerFuelle(typen[i]);
-        snap.gegner.push_back(e);
+        e.state.type = types[i];
+        e.state.helmet = types[i] == EnemyType::Juggernaut;
+        e.state.health = 700.0f;
+        e.state.figure.pos = {static_cast<float>(i), 0.0f, 5.0f};
+        e.state.figure.aim = types[i] == EnemyType::Sniper ? 1.0f : 0.3f;
+        e.state.figure.bulk = enemyBulk(types[i]);
+        snap.enemies.push_back(e);
     }
-    Granate granate;
-    granate.art = GRANATE_WERFER;
-    granate.vomGegner = true;
-    granate.ort = {1.0f, 2.0f, 3.0f};
-    snap.granaten.push_back(granate);
-    const auto bytes = packeSnapshot(snap);
-    PaketSnapshot gelesen;
-    REQUIRE(entpackeSnapshot(bytes.data(), bytes.size(), gelesen));
-    REQUIRE(gelesen.gegner.size() == 4);
+    Grenade grenade;
+    grenade.kind = GRENADE_LAUNCHER;
+    grenade.fromEnemy = true;
+    grenade.pos = {1.0f, 2.0f, 3.0f};
+    snap.grenades.push_back(grenade);
+    const auto bytes = packSnapshot(snap);
+    PacketSnapshot read;
+    REQUIRE(unpackSnapshot(bytes.data(), bytes.size(), read));
+    REQUIRE(read.enemies.size() == 4);
     for (std::size_t i = 0; i < 4; ++i) {
         CAPTURE(i);
-        CHECK(gelesen.gegner[i].zustand.typ == typen[i]);
-        CHECK(gelesen.gegner[i].zustand.figur.fuelle == gegnerFuelle(typen[i])); // steht nicht im Paket, folgt aus dem Typ
+        CHECK(read.enemies[i].state.type == types[i]);
+        CHECK(read.enemies[i].state.figure.bulk == enemyBulk(types[i])); // not in packet, derived from type
     }
-    CHECK(gelesen.gegner[0].zustand.helm);
-    CHECK(gelesen.gegner[0].zustand.gesundheit == doctest::Approx(700.0f));
-    // Das Blitzen des Zielfernrohrs zeichnet der Client ab Anschlag 0,8: Der Wert muss die Übertragung überstehen.
-    CHECK(gelesen.gegner[3].zustand.figur.anschlag >= 0.8f);
-    CHECK(gelesen.gegner[1].zustand.figur.anschlag < 0.8f);
-    REQUIRE(gelesen.granaten.size() == 1);
-    CHECK(gelesen.granaten[0].vomGegner);
-    CHECK(gelesen.granaten[0].art == GRANATE_WERFER);
-    // Die neuen Ereignisse überstehen das Ereignis-Paket.
-    PaketEreignis ep;
-    const EreignisArt arten[] = {EreignisArt::GegnerLmg,          EreignisArt::GegnerMp,     EreignisArt::GegnerSniper,
-                                 EreignisArt::GegnerGranatwerfer, EreignisArt::GegnerMesser, EreignisArt::GegnerSchrittSchwer,
-                                 EreignisArt::GegnerNah};
-    for (EreignisArt art : arten) {
-        Ereignis ev;
-        ev.art = art;
-        ev.wert = art == EreignisArt::GegnerMesser ? 1 : 0;
-        ep.ereignisse.push_back(ev);
+    CHECK(read.enemies[0].state.helmet);
+    CHECK(read.enemies[0].state.health == doctest::Approx(700.0f));
+    // Client draws scope glint from aimWeight 0.8: the value must survive transmission.
+    CHECK(read.enemies[3].state.figure.aim >= 0.8f);
+    CHECK(read.enemies[1].state.figure.aim < 0.8f);
+    REQUIRE(read.grenades.size() == 1);
+    CHECK(read.grenades[0].fromEnemy);
+    CHECK(read.grenades[0].kind == GRENADE_LAUNCHER);
+    // The new events survive the event packet.
+    PacketEvents ep;
+    const EventKind kinds[] = {EventKind::EnemyLmg,             EventKind::EnemySmg,   EventKind::EnemySniper,
+                               EventKind::EnemyGrenadeLauncher, EventKind::EnemyKnife, EventKind::EnemyStepHeavy,
+                               EventKind::EnemyClose};
+    for (EventKind kind : kinds) {
+        Event ev;
+        ev.kind = kind;
+        ev.value = kind == EventKind::EnemyKnife ? 1 : 0;
+        ep.events.push_back(ev);
     }
-    KillMeldung km;
-    km.gegner = GegnerTyp::Sniper;
+    KillFeedEntry km;
+    km.enemy = EnemyType::Sniper;
     ep.killFeed.push_back(km);
-    const auto eb = packeEreignis(ep);
-    PaketEreignis ep2;
-    REQUIRE(entpackeEreignis(eb.data(), eb.size(), ep2));
-    REQUIRE(ep2.ereignisse.size() == 7);
-    for (std::size_t i = 0; i < 7; ++i) CHECK(ep2.ereignisse[i].art == arten[i]);
-    CHECK(ep2.ereignisse[4].wert == 1);
+    const auto eb = packEvent(ep);
+    PacketEvents ep2;
+    REQUIRE(unpackEvent(eb.data(), eb.size(), ep2));
+    REQUIRE(ep2.events.size() == 7);
+    for (std::size_t i = 0; i < 7; ++i) CHECK(ep2.events[i].kind == kinds[i]);
+    CHECK(ep2.events[4].value == 1);
     REQUIRE(ep2.killFeed.size() == 1);
-    CHECK(ep2.killFeed[0].gegner == GegnerTyp::Sniper);
+    CHECK(ep2.killFeed[0].enemy == EnemyType::Sniper);
 }
 
-TEST_CASE("Neue Gegner im Koop: Der Client lässt den toten Juggernaut mit seiner dicken Figur umfallen") {
-    const auto werte = ladeTestWerte();
-    Spiel client(baueIndustriegelaende(), werte, 5);
-    const Vec3 ort = client.zustand().spieler.ort + Vec3{0.0f, 0.0f, 3.0f};
-    client.erzeugeClientLeiche(GegnerTyp::Juggernaut, true, ort, 0.0f, 0.0f, static_cast<int>(TeilArt::Brust), {0.0f, 0.0f, 160.0f});
-    client.erzeugeClientLeiche(GegnerTyp::Soldat, true, ort + Vec3{3.0f, 0.0f, 0.0f}, 0.0f, 0.0f,
-                               static_cast<int>(TeilArt::Brust), {0.0f, 0.0f, 160.0f});
-    REQUIRE(client.zustand().koerper.size() == 2);
-    auto breite = [](const LiegenderKoerper& k, TeilArt teil) {
-        const Mat4& m = k.teile[static_cast<std::size_t>(teil)];
-        return laenge(Vec3{m.m[0], m.m[1], m.m[2]});
+TEST_CASE("New enemies in Co-op: client drops dead Juggernaut with his bulky figure") {
+    const auto values = loadTestValues();
+    Game client(buildIndustrialMap(), values, 5);
+    const Vec3 pos = client.state().player.pos + Vec3{0.0f, 0.0f, 3.0f};
+    client.spawnClientCorpse(EnemyType::Juggernaut, true, pos, 0.0f, 0.0f, static_cast<int>(BodyPartKind::Chest), {0.0f, 0.0f, 160.0f});
+    client.spawnClientCorpse(EnemyType::Soldier, true, pos + Vec3{3.0f, 0.0f, 0.0f}, 0.0f, 0.0f,
+                              static_cast<int>(BodyPartKind::Chest), {0.0f, 0.0f, 160.0f});
+    REQUIRE(client.state().corpses.size() == 2);
+    auto width = [](const Corpse& b, BodyPartKind part) {
+        const Mat4& m = b.parts[static_cast<std::size_t>(part)];
+        return length(Vec3{m.m[0], m.m[1], m.m[2]});
     };
-    for (int t = 0; t < sekunden(4.0f); ++t) client.pflegeClientLeichen();
-    const LiegenderKoerper& juggernaut = client.zustand().koerper[0];
-    const LiegenderKoerper& soldat = client.zustand().koerper[1];
-    CHECK(juggernaut.typ == GegnerTyp::Juggernaut);
-    CHECK(breite(juggernaut, TeilArt::Brust) == doctest::Approx(0.62f).epsilon(0.02));
-    CHECK(breite(soldat, TeilArt::Brust) == doctest::Approx(0.40f).epsilon(0.02));
-    CHECK(breite(juggernaut, TeilArt::Helm) == doctest::Approx(0.35f).epsilon(0.02));
-    for (const LiegenderKoerper& k : client.zustand().koerper) {
-        for (const Mat4& m : k.teile) {
+    for (int t = 0; t < seconds(4.0f); ++t) client.updateClientCorpses();
+    const Corpse& juggernaut = client.state().corpses[0];
+    const Corpse& soldier = client.state().corpses[1];
+    CHECK(juggernaut.type == EnemyType::Juggernaut);
+    CHECK(width(juggernaut, BodyPartKind::Chest) == doctest::Approx(0.62f).epsilon(0.02));
+    CHECK(width(soldier, BodyPartKind::Chest) == doctest::Approx(0.40f).epsilon(0.02));
+    CHECK(width(juggernaut, BodyPartKind::Helmet) == doctest::Approx(0.35f).epsilon(0.02));
+    for (const Corpse& b : client.state().corpses) {
+        for (const Mat4& m : b.parts) {
             for (float f : m.m) CHECK(std::isfinite(f));
         }
-        // Umgefallen: Die Brust liegt deutlich tiefer als im Stehen (dort etwa 1,3 m).
-        CHECK(k.teile[static_cast<std::size_t>(TeilArt::Brust)].m[13] < ort.y + 0.8f);
+        // Fallen over: chest lies significantly lower than standing (there about 1.3 m).
+        CHECK(b.parts[static_cast<std::size_t>(BodyPartKind::Chest)].m[13] < pos.y + 0.8f);
     }
 }
 
-TEST_CASE("Bomber (Sprenglaeufer): stuermt schreiend an, explodiert mit schwerem Schaden ohne vollen Spieler zu toeten") {
-    const auto werte = ladeTestWerte();
-    const BomberWerte& b = werte->bomber;
-    CHECK(b.gesundheit > 0.0f);
-    CHECK(b.rennTempo > werte->soldat.rennTempo);
-    // Voller Spieler (150 HP + 180 Panzerung = 330) überlebt selbst einen direkten Treffer in der Mitte.
-    const float spielerGesamt = werte->spieler.gesundheitMax +
-                                static_cast<float>(werte->panzer.platten) * werte->panzer.punkteProPlatte;
-    CHECK(b.schaden < spielerGesamt);
-    CHECK(b.schaden > werte->spieler.gesundheitMax); // ohne Panzerung bzw. starker Treffer spürbar heftig!
+TEST_CASE("Bomber (Suicide Runner): charges screaming, explodes with heavy damage without killing full player") {
+    const auto values = loadTestValues();
+    const BomberValues& b = values->bomber;
+    CHECK(b.health > 0.0f);
+    CHECK(b.runSpeed > values->soldier.runSpeed);
+    // Full player (150 HP + 180 armor = 330) survives even a direct hit in the center.
+    const float playerTotal = values->player.maxHealth +
+                              static_cast<float>(values->armor.plates) * values->armor.pointsPerPlate;
+    CHECK(b.damage < playerTotal);
+    CHECK(b.damage > values->player.maxHealth); // without armor or strong hit, noticeably brutal!
 
-    // 1. Ansturm, Kampfschrei und Explosion beim Spieler (mit voller Panzerung: überlebt schwer verletzt).
+    // 1. Charge, battle cry and explosion near player (with full armor: survives badly hurt).
     {
-        Spiel spiel(freieFlaeche(), werte, 11);
-        spiel.stoppeWellen();
-        const Vec3 ort = spiel.zustand().spieler.ort;
-        const int nr = spiel.setzeGegner(GegnerTyp::Bomber, ort + Vec3{0.0f, 0.0f, 10.0f}, PI);
-        REQUIRE(nr >= 0);
+        Game game(openArea(), values, 11);
+        game.stopWaves();
+        const Vec3 pos = game.state().player.pos;
+        const int idx = game.spawnEnemy(EnemyType::Bomber, pos + Vec3{0.0f, 0.0f, 10.0f}, PI);
+        REQUIRE(idx >= 0);
 
-        bool schrei = false, piep = false, explosion = false;
-        for (int t = 0; t < sekunden(6.0f); ++t) {
-            spiel.schritt(Eingabe{});
-            for (const Ereignis& e : spiel.ereignisse()) {
-                if (e.art == EreignisArt::GegnerSchrei && (e.wert == 0 || e.wert == 1)) schrei = true;
-                if (e.art == EreignisArt::GegnerSchrei && e.wert == 2) piep = true;
-                if (e.art == EreignisArt::Explosion) explosion = true;
+        bool cry = false, beep = false, explosion = false;
+        for (int t = 0; t < seconds(6.0f); ++t) {
+            game.step(Input{});
+            for (const Event& e : game.events()) {
+                if (e.kind == EventKind::EnemyScream && (e.value == 0 || e.value == 1)) cry = true;
+                if (e.kind == EventKind::EnemyScream && e.value == 2) beep = true;
+                if (e.kind == EventKind::Explosion) explosion = true;
             }
             if (explosion) break;
         }
-        CHECK(schrei);
-        CHECK(piep);
+        CHECK(cry);
+        CHECK(beep);
         CHECK(explosion);
-        CHECK_FALSE(spiel.zustand().soldaten[static_cast<std::size_t>(nr)].lebt);
-        // Spieler mit voller Panzerung überlebt, hat aber spürbar Schaden genommen!
-        CHECK_FALSE(spiel.zustand().spieler.tot);
-        const float rest = spiel.zustand().spieler.gesundheit + spiel.zustand().spieler.panzerung;
-        CHECK(rest < spielerGesamt - 80.0f);
-        CHECK(spiel.zustand().spieler.gesundheit > 0.0f);
+        CHECK_FALSE(game.state().soldiers[static_cast<std::size_t>(idx)].alive);
+        // Player with full armor survives, but took noticeable damage!
+        CHECK_FALSE(game.state().player.dead);
+        const float rem = game.state().player.health + game.state().player.armor;
+        CHECK(rem < playerTotal - 80.0f);
+        CHECK(game.state().player.health > 0.0f);
     }
 
-    // 2. Wird er erschossen, explodiert er beim Tod mit größerem Radius und reißt umliegende Gegner (und Bomber) mit.
+    // 2. When shot dead, explodes on death with larger radius and kills nearby enemies (and Bombers).
     {
-        CHECK(b.todRadius > b.radius);
-        Spiel spiel(freieFlaeche(), werte, 12);
-        spiel.stoppeWellen();
-        const Vec3 ort = spiel.zustand().spieler.ort;
-        const int nr = spiel.setzeGegner(GegnerTyp::Bomber, ort + Vec3{0.0f, 0.0f, 12.0f}, PI);
-        // Daneben stehen ein normaler Soldat (3,8 m seitlich) und ein zweiter Bomber (4,2 m seitlich):
-        // beide müssen durch die Todes-Explosion sterben (inkl. sauberer Kettenreaktion ohne Endlosschleife).
-        const int nachbar = spiel.setzeGegner(GegnerTyp::Soldat, ort + Vec3{3.8f, 0.0f, 12.0f}, PI);
-        const int bomber2 = spiel.setzeGegner(GegnerTyp::Bomber, ort + Vec3{-4.2f, 0.0f, 12.0f}, PI);
-        REQUIRE(nr >= 0);
-        REQUIRE(nachbar >= 0);
+        CHECK(b.deathRadius > b.radius);
+        Game game(openArea(), values, 12);
+        game.stopWaves();
+        const Vec3 pos = game.state().player.pos;
+        const int idx = game.spawnEnemy(EnemyType::Bomber, pos + Vec3{0.0f, 0.0f, 12.0f}, PI);
+        // Nearby stand a normal Soldier (3.8 m to the side) and a second Bomber (4.2 m to the side):
+        // both must die from the death explosion (incl. clean chain reaction without infinite loop).
+        const int neighbor = game.spawnEnemy(EnemyType::Soldier, pos + Vec3{3.8f, 0.0f, 12.0f}, PI);
+        const int bomber2 = game.spawnEnemy(EnemyType::Bomber, pos + Vec3{-4.2f, 0.0f, 12.0f}, PI);
+        REQUIRE(idx >= 0);
+        REQUIRE(neighbor >= 0);
         REQUIRE(bomber2 >= 0);
-        // Direkt auf den ersten Bomber zielen und feuern, bis er fällt.
-        int explosionen = 0;
-        for (int t = 0; t < sekunden(2.5f); ++t) {
-            const SoldatZustand& g = spiel.zustand().soldaten[static_cast<std::size_t>(nr)];
-            const Blick blick = zieleAuf(spiel, g.figur.pos + Vec3{0.0f, 1.35f, 0.0f});
-            spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-            for (const Ereignis& ev : spiel.ereignisse()) {
-                if (ev.art == EreignisArt::Explosion) ++explosionen;
+        // Aim directly at the first Bomber and fire until he drops.
+        int explosions = 0;
+        for (int t = 0; t < seconds(2.5f); ++t) {
+            const SoldierState& s = game.state().soldiers[static_cast<std::size_t>(idx)];
+            const AimAngles aim = aimAt(game, s.figure.pos + Vec3{0.0f, 1.35f, 0.0f});
+            game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+            for (const Event& ev : game.events()) {
+                if (ev.kind == EventKind::Explosion) ++explosions;
             }
-            if (!g.lebt) break;
+            if (!s.alive) break;
         }
-        CHECK_FALSE(spiel.zustand().soldaten[static_cast<std::size_t>(nr)].lebt);
-        CHECK_FALSE(spiel.zustand().soldaten[static_cast<std::size_t>(nachbar)].lebt);
-        CHECK_FALSE(spiel.zustand().soldaten[static_cast<std::size_t>(bomber2)].lebt);
-        CHECK(explosionen >= 2); // Bomber 1 explodiert beim Tod und löst Bomber 2 mit aus
-        CHECK(spiel.zustand().anzeige.kills >= 3);
-        // Spieler in sicherer Entfernung bleibt unverletzt.
-        CHECK(spiel.zustand().spieler.gesundheit == doctest::Approx(werte->spieler.gesundheitMax));
+        CHECK_FALSE(game.state().soldiers[static_cast<std::size_t>(idx)].alive);
+        CHECK_FALSE(game.state().soldiers[static_cast<std::size_t>(neighbor)].alive);
+        CHECK_FALSE(game.state().soldiers[static_cast<std::size_t>(bomber2)].alive);
+        CHECK(explosions >= 2); // Bomber 1 explodes on death and triggers Bomber 2
+        CHECK(game.state().hud.kills >= 3);
+        // Player at safe distance stays unharmed.
+        CHECK(game.state().player.health == doctest::Approx(values->player.maxHealth));
     }
 
-    // 3. Netzwerk-Übertragung: GegnerTyp::Bomber (Index 7) und EreignisArt::GegnerSchrei überstehen Packen/Entpacken.
+    // 3. Network transmission: EnemyType::Bomber (index 7) and EventKind::EnemyScream survive pack/unpack.
     {
-        PaketSnapshot snap;
-        PaketSnapshot::GegnerEintrag ge;
+        PacketSnapshot snap;
+        PacketSnapshot::EnemyEntry ge;
         ge.index = 0;
-        ge.zustand.typ = GegnerTyp::Bomber;
-        ge.zustand.gesundheit = b.gesundheit;
-        ge.zustand.figur.anschlag = 1.0f;
-        snap.gegner.push_back(ge);
-        const auto bytes = packeSnapshot(snap);
-        PaketSnapshot gelesen;
-        REQUIRE(entpackeSnapshot(bytes.data(), bytes.size(), gelesen));
-        REQUIRE(gelesen.gegner.size() == 1);
-        CHECK(gelesen.gegner[0].zustand.typ == GegnerTyp::Bomber);
+        ge.state.type = EnemyType::Bomber;
+        ge.state.health = b.health;
+        ge.state.figure.aim = 1.0f;
+        snap.enemies.push_back(ge);
+        const auto bytes = packSnapshot(snap);
+        PacketSnapshot read;
+        REQUIRE(unpackSnapshot(bytes.data(), bytes.size(), read));
+        REQUIRE(read.enemies.size() == 1);
+        CHECK(read.enemies[0].state.type == EnemyType::Bomber);
 
-        PaketEreignis ep;
-        Ereignis ev;
-        ev.art = EreignisArt::GegnerSchrei;
-        ev.wert = 1;
-        ep.ereignisse.push_back(ev);
-        const auto eb = packeEreignis(ep);
-        PaketEreignis ep2;
-        REQUIRE(entpackeEreignis(eb.data(), eb.size(), ep2));
-        REQUIRE(ep2.ereignisse.size() == 1);
-        CHECK(ep2.ereignisse[0].art == EreignisArt::GegnerSchrei);
-        CHECK(ep2.ereignisse[0].wert == 1);
+        PacketEvents ep;
+        Event ev;
+        ev.kind = EventKind::EnemyScream;
+        ev.value = 1;
+        ep.events.push_back(ev);
+        const auto eb = packEvent(ep);
+        PacketEvents ep2;
+        REQUIRE(unpackEvent(eb.data(), eb.size(), ep2));
+        REQUIRE(ep2.events.size() == 1);
+        CHECK(ep2.events[0].kind == EventKind::EnemyScream);
+        CHECK(ep2.events[0].value == 1);
     }
 }
 
-TEST_CASE("Schildtraeger (Breacher): Schild-Block, Sichtfenster -> Kopfschuss, Beine/Ruecken, Blend/Explosion & Netz") {
-    const auto werte = ladeTestWerte();
-    const SchildtraegerWerte& st = werte->schildtraeger;
-    CHECK(st.gesundheit > werte->soldat.gesundheit);
-    CHECK(st.fenster > 0.0f);
-    CHECK(st.laufTempo < werte->soldat.laufTempo);
-    CHECK(st.drehTempo < werte->soldat.drehTempo);
+TEST_CASE("Shieldbearer (Breacher): shield block, viewport -> headshot, legs/back, flash/explosion & net") {
+    const auto values = loadTestValues();
+    const ShieldbearerValues& st = values->shieldbearer;
+    CHECK(st.health > values->soldier.health);
+    CHECK(st.windowHp > 0.0f);
+    CHECK(st.walkSpeed < values->soldier.walkSpeed);
+    CHECK(st.turnSpeed < values->soldier.turnSpeed);
 
-    // 1. Schildplatte blockt normale Kugeln (0 Schaden, Metall-Abprall + Funken); starke AP-Munition richtet reduzierten Schaden an.
+    // 1. Shield plate blocks normal bullets (0 damage, metal ricochet + sparks); strong AP ammo deals reduced damage.
     {
-        Spiel spiel(freieFlaeche(), werte, 31);
-        spiel.stoppeWellen();
-        spiel.setzeGegnerStehen(true);
-        const Vec3 ort = spiel.zustand().spieler.ort;
-        const int nr = spiel.setzeGegner(GegnerTyp::Schildtraeger, ort + Vec3{0.0f, 0.0f, 8.0f}, PI);
-        REQUIRE(nr >= 0);
-        const float hpStart = gegner(spiel, nr).gesundheit;
-        CHECK(gegner(spiel, nr).schildFenster);
+        Game game(openArea(), values, 31);
+        game.stopWaves();
+        game.setEnemiesStandStill(true);
+        const Vec3 pos = game.state().player.pos;
+        const int idx = game.spawnEnemy(EnemyType::Shieldbearer, pos + Vec3{0.0f, 0.0f, 8.0f}, PI);
+        REQUIRE(idx >= 0);
+        const float hpStart = enemy(game, idx).health;
+        CHECK(enemy(game, idx).shieldWindow);
 
-        // Brustmitte (y = 1,10 m) durch den Schild anvisieren und abfeuern.
-        const Blick brust = zieleAuf(spiel, gegner(spiel, nr).figur.pos + Vec3{0.0f, 1.10f, 0.0f});
-        laufe(spiel, TASTE_ZIELEN, sekunden(0.4f), brust.gier, brust.neigung);
-        bool schildTreffer = false, funken = false;
+        // Aim at chest center (y = 1.10 m) through the shield and fire.
+        const AimAngles chest = aimAt(game, enemy(game, idx).figure.pos + Vec3{0.0f, 1.10f, 0.0f});
+        runTicks(game, BTN_AIM, seconds(0.4f), chest.yaw, chest.pitch);
+        bool shieldHit = false, sparks = false;
         for (int t = 0; t < 15; ++t) {
-            spiel.schritt({TASTE_ZIELEN | (t == 0 ? TASTE_FEUERN : 0u), brust.gier, brust.neigung});
-            for (const Ereignis& e : spiel.ereignisse()) {
-                if (e.art == EreignisArt::SchildTreffer) schildTreffer = true;
-                if (e.art == EreignisArt::GegnerTreffer && (e.wert & 1) != 0) funken = true;
+            game.step({BTN_AIM | (t == 0 ? BTN_FIRE : 0u), chest.yaw, chest.pitch});
+            for (const Event& e : game.events()) {
+                if (e.kind == EventKind::ShieldHit) shieldHit = true;
+                if (e.kind == EventKind::EnemyHit && (e.value & 1) != 0) sparks = true;
             }
         }
-        CHECK(schildTreffer);
-        CHECK(funken);
-        CHECK(gegner(spiel, nr).gesundheit == doctest::Approx(hpStart)); // normale Kugel komplett geblockt!
+        CHECK(shieldHit);
+        CHECK(sparks);
+        CHECK(enemy(game, idx).health == doctest::Approx(hpStart)); // normal bullet completely blocked!
 
-        // Mit panzerbrechender Munition (AP): reduzierter Schaden kommt durch die Schildplatte.
-        Bau apBau = bauAusText("ammo=armor_piercing");
-        bereinige(apBau, *werte);
-        REQUIRE_FALSE(apBau.leer());
-        Spiel apSpiel(freieFlaeche(), werte, 32, apBau);
-        apSpiel.stoppeWellen();
-        apSpiel.setzeGegnerStehen(true);
-        const int apNr = apSpiel.setzeGegner(GegnerTyp::Schildtraeger, apSpiel.zustand().spieler.ort + Vec3{0.0f, 0.0f, 8.0f}, PI);
-        REQUIRE(apNr >= 0);
-        const Blick apBrust = zieleAuf(apSpiel, gegner(apSpiel, apNr).figur.pos + Vec3{0.0f, 1.10f, 0.0f});
-        laufe(apSpiel, TASTE_ZIELEN, sekunden(0.4f), apBrust.gier, apBrust.neigung);
-        apSpiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, apBrust.gier, apBrust.neigung});
-        CHECK(gegner(apSpiel, apNr).gesundheit < hpStart);
-        CHECK(gegner(apSpiel, apNr).gesundheit > hpStart - apSpiel.waffe().schaden); // deutlich reduziert
+        // With armor-piercing ammo (AP): reduced damage gets through the shield plate.
+        Build apBuild = buildFromText("ammo=armor_piercing");
+        sanitize(apBuild, *values);
+        REQUIRE_FALSE(apBuild.empty());
+        Game apGame(openArea(), values, 32, apBuild);
+        apGame.stopWaves();
+        apGame.setEnemiesStandStill(true);
+        const int apIdx = apGame.spawnEnemy(EnemyType::Shieldbearer, apGame.state().player.pos + Vec3{0.0f, 0.0f, 8.0f}, PI);
+        REQUIRE(apIdx >= 0);
+        const AimAngles apChest = aimAt(apGame, enemy(apGame, apIdx).figure.pos + Vec3{0.0f, 1.10f, 0.0f});
+        runTicks(apGame, BTN_AIM, seconds(0.4f), apChest.yaw, apChest.pitch);
+        apGame.step({BTN_AIM | BTN_FIRE, apChest.yaw, apChest.pitch});
+        CHECK(enemy(apGame, apIdx).health < hpStart);
+        CHECK(enemy(apGame, apIdx).health > hpStart - apGame.weapon().damage); // significantly reduced
     }
 
-    // 2. Sichtfenster im Schild zerschießen -> danach Kopfschuss direkt durch den Ausschnitt möglich!
+    // 2. Shatter the shield viewport -> then direct headshot through the cutout is possible!
     {
-        Spiel spiel(freieFlaeche(), werte, 33);
-        spiel.stoppeWellen();
-        spiel.setzeGegnerStehen(true);
-        spiel.setzeUnverwundbar(true);
-        const Vec3 ort = spiel.zustand().spieler.ort;
-        const int nr = spiel.setzeGegner(GegnerTyp::Schildtraeger, ort + Vec3{0.0f, 0.0f, 7.0f}, PI);
-        REQUIRE(nr >= 0);
-        const float hpStart = gegner(spiel, nr).gesundheit;
-        const Blick fensterBlick = zieleAuf(spiel, gegner(spiel, nr).figur.pos + Vec3{0.0f, 1.61f, 0.0f});
-        laufe(spiel, TASTE_ZIELEN, sekunden(0.45f), fensterBlick.gier, fensterBlick.neigung);
+        Game game(openArea(), values, 33);
+        game.stopWaves();
+        game.setEnemiesStandStill(true);
+        game.setInvulnerable(true);
+        const Vec3 pos = game.state().player.pos;
+        const int idx = game.spawnEnemy(EnemyType::Shieldbearer, pos + Vec3{0.0f, 0.0f, 7.0f}, PI);
+        REQUIRE(idx >= 0);
+        const float hpStart = enemy(game, idx).health;
+        const AimAngles windowAim = aimAt(game, enemy(game, idx).figure.pos + Vec3{0.0f, 1.61f, 0.0f});
+        runTicks(game, BTN_AIM, seconds(0.45f), windowAim.yaw, windowAim.pitch);
 
-        // Erster Schuss trifft das Glas-Sichtfenster (noch intakt -> kein HP-Schaden).
-        bool fensterGetroffen = false, fensterBruch = false;
-        spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, fensterBlick.gier, fensterBlick.neigung});
-        for (const Ereignis& e : spiel.ereignisse()) {
-            if (e.art == EreignisArt::SchildFensterTreffer) fensterGetroffen = true;
+        // First shot hits the glass viewport (still intact -> no HP damage).
+        bool windowHit = false, windowShattered = false;
+        game.step({BTN_AIM | BTN_FIRE, windowAim.yaw, windowAim.pitch});
+        for (const Event& e : game.events()) {
+            if (e.kind == EventKind::ShieldWindowHit) windowHit = true;
         }
-        CHECK(fensterGetroffen);
-        CHECK(gegner(spiel, nr).schildFenster);
-        CHECK(gegner(spiel, nr).gesundheit == doctest::Approx(hpStart));
+        CHECK(windowHit);
+        CHECK(enemy(game, idx).shieldWindow);
+        CHECK(enemy(game, idx).health == doctest::Approx(hpStart));
 
-        // Weiter kontrolliert auf das Sichtfenster schießen, bis es zerspringt.
-        for (int schuss = 0; schuss < 12 && gegner(spiel, nr).schildFenster; ++schuss) {
-            laufe(spiel, TASTE_ZIELEN, sekunden(0.35f), fensterBlick.gier, fensterBlick.neigung);
-            spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, fensterBlick.gier, fensterBlick.neigung});
-            for (const Ereignis& e : spiel.ereignisse()) {
-                if (e.art == EreignisArt::SchildFensterTreffer && e.wert == 1) fensterBruch = true;
+        // Keep shooting controlled shots at the viewport until it shatters.
+        for (int shot = 0; shot < 12 && enemy(game, idx).shieldWindow; ++shot) {
+            runTicks(game, BTN_AIM, seconds(0.35f), windowAim.yaw, windowAim.pitch);
+            game.step({BTN_AIM | BTN_FIRE, windowAim.yaw, windowAim.pitch});
+            for (const Event& e : game.events()) {
+                if (e.kind == EventKind::ShieldWindowHit && e.value == 1) windowShattered = true;
             }
         }
-        CHECK(fensterBruch);
-        CHECK_FALSE(gegner(spiel, nr).schildFenster);
-        CHECK(gegner(spiel, nr).gesundheit == doctest::Approx(hpStart));
+        CHECK(windowShattered);
+        CHECK_FALSE(enemy(game, idx).shieldWindow);
+        CHECK(enemy(game, idx).health == doctest::Approx(hpStart));
 
-        // Jetzt durch das zerbrochene Fenster zielen: direkter Kopfschuss!
-        laufe(spiel, TASTE_ZIELEN, sekunden(0.35f), fensterBlick.gier, fensterBlick.neigung);
-        bool kopfTreffer = false;
-        spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, fensterBlick.gier, fensterBlick.neigung});
-        for (const Ereignis& e : spiel.ereignisse()) {
-            if (e.art == EreignisArt::TrefferKopf) kopfTreffer = true;
+        // Now aim through the broken window: direct headshot!
+        runTicks(game, BTN_AIM, seconds(0.35f), windowAim.yaw, windowAim.pitch);
+        bool headHit = false;
+        game.step({BTN_AIM | BTN_FIRE, windowAim.yaw, windowAim.pitch});
+        for (const Event& e : game.events()) {
+            if (e.kind == EventKind::HitHead) headHit = true;
         }
-        CHECK(kopfTreffer);
-        CHECK(gegner(spiel, nr).gesundheit < hpStart - 30.0f);
+        CHECK(headHit);
+        CHECK(enemy(game, idx).health < hpStart - 30.0f);
     }
 
-    // 3. Füße/Unterschenkel unter dem Schild und Rücken/Flanken bleiben normal verwundbar.
+    // 3. Feet/shins under the shield and back/flanks remain normally vulnerable.
     {
-        Spiel spiel(freieFlaeche(), werte, 34);
-        spiel.stoppeWellen();
-        spiel.setzeGegnerStehen(true);
-        const Vec3 ort = spiel.zustand().spieler.ort;
-        const int nr = spiel.setzeGegner(GegnerTyp::Schildtraeger, ort + Vec3{0.0f, 0.0f, 7.0f}, PI);
-        REQUIRE(nr >= 0);
-        const float hpStart = gegner(spiel, nr).gesundheit;
-        // Ziel auf das linke Schienbein (y = 0,25 m, x = +0,095 m) unterhalb der Schildkante (0,46 m).
-        const Blick bein = zieleAuf(spiel, gegner(spiel, nr).figur.pos + Vec3{0.095f, 0.25f, 0.0f});
-        laufe(spiel, TASTE_ZIELEN, sekunden(0.45f), bein.gier, bein.neigung);
-        spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, bein.gier, bein.neigung});
-        CHECK(gegner(spiel, nr).gesundheit < hpStart);
+        Game game(openArea(), values, 34);
+        game.stopWaves();
+        game.setEnemiesStandStill(true);
+        const Vec3 pos = game.state().player.pos;
+        const int idx = game.spawnEnemy(EnemyType::Shieldbearer, pos + Vec3{0.0f, 0.0f, 7.0f}, PI);
+        REQUIRE(idx >= 0);
+        const float hpStart = enemy(game, idx).health;
+        // Aim at left shin (y = 0.25 m, x = +0.095 m) below the shield edge (0.46 m).
+        const AimAngles leg = aimAt(game, enemy(game, idx).figure.pos + Vec3{0.095f, 0.25f, 0.0f});
+        runTicks(game, BTN_AIM, seconds(0.45f), leg.yaw, leg.pitch);
+        game.step({BTN_AIM | BTN_FIRE, leg.yaw, leg.pitch});
+        CHECK(enemy(game, idx).health < hpStart);
 
-        // Rücken-Treffer: Schildträger schaut weg (+Z), Spieler schießt von hinten auf die Brust/Rücken.
-        Spiel rueckSpiel(freieFlaeche(), werte, 35);
-        rueckSpiel.stoppeWellen();
-        rueckSpiel.setzeGegnerStehen(true);
-        const int rNr = rueckSpiel.setzeGegner(GegnerTyp::Schildtraeger, rueckSpiel.zustand().spieler.ort + Vec3{0.0f, 0.0f, 8.0f}, 0.0f);
-        REQUIRE(rNr >= 0);
-        const Blick ruecken = zieleAuf(rueckSpiel, gegner(rueckSpiel, rNr).figur.pos + Vec3{0.0f, 1.30f, 0.0f});
-        laufe(rueckSpiel, TASTE_ZIELEN, sekunden(0.45f), ruecken.gier, ruecken.neigung);
-        rueckSpiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, ruecken.gier, ruecken.neigung});
-        CHECK(gegner(rueckSpiel, rNr).gesundheit < hpStart - 15.0f);
+        // Back hit: Shieldbearer faces away (+Z), player shoots from behind at chest/back.
+        Game backGame(openArea(), values, 35);
+        backGame.stopWaves();
+        backGame.setEnemiesStandStill(true);
+        const int rIdx = backGame.spawnEnemy(EnemyType::Shieldbearer, backGame.state().player.pos + Vec3{0.0f, 0.0f, 8.0f}, 0.0f);
+        REQUIRE(rIdx >= 0);
+        const AimAngles back = aimAt(backGame, enemy(backGame, rIdx).figure.pos + Vec3{0.0f, 1.30f, 0.0f});
+        runTicks(backGame, BTN_AIM, seconds(0.45f), back.yaw, back.pitch);
+        backGame.step({BTN_AIM | BTN_FIRE, back.yaw, back.pitch});
+        CHECK(enemy(backGame, rIdx).health < hpStart - 15.0f);
     }
 
-    // 4. Blendgranate und Explosion bringen ihn ins Taumeln und öffnen seine Deckung (frontaler Körpertreffer möglich!).
+    // 4. Flashbang and explosion stagger him and open his guard (frontal body shot possible!).
     {
-        // 4a: Blendgranate öffnet die Deckung.
-        Spiel spiel(freieFlaeche(), werte, 36);
-        spiel.stoppeWellen();
-        spiel.setzeGegnerStehen(true);
-        spiel.setzeUnverwundbar(true);
-        spiel.setzeTaktischeGranate(GRANATE_BLEND);
-        const Vec3 ort = spiel.zustand().spieler.ort;
-        const int nr = spiel.setzeGegner(GegnerTyp::Schildtraeger, ort + Vec3{0.0f, 0.0f, 7.0f}, PI);
-        REQUIRE(nr >= 0);
-        const Blick blick = zieleAuf(spiel, gegner(spiel, nr).figur.pos + Vec3{0.0f, 1.15f, 0.0f});
-        // Blendgranate kurz kochen und vor den Schildträger werfen.
-        spiel.schritt({TASTE_TAKTISCH, blick.gier, blick.neigung + 0.05f});
-        spiel.schritt({0u, blick.gier, blick.neigung + 0.05f});
-        bool geblendet = false;
-        for (int t = 0; t < sekunden(3.5f); ++t) {
-            spiel.schritt({0u, blick.gier, blick.neigung});
-            if (gegner(spiel, nr).schildOffen > 0.75f) {
-                geblendet = true;
+        // 4a: Flashbang opens his guard.
+        Game game(openArea(), values, 36);
+        game.stopWaves();
+        game.setEnemiesStandStill(true);
+        game.setInvulnerable(true);
+        game.setTacticalGrenade(GRENADE_FLASH);
+        const Vec3 pos = game.state().player.pos;
+        const int idx = game.spawnEnemy(EnemyType::Shieldbearer, pos + Vec3{0.0f, 0.0f, 7.0f}, PI);
+        REQUIRE(idx >= 0);
+        const AimAngles aim = aimAt(game, enemy(game, idx).figure.pos + Vec3{0.0f, 1.15f, 0.0f});
+        // Briefly cook flashbang and throw in front of Shieldbearer.
+        game.step({BTN_TACTICAL, aim.yaw, aim.pitch + 0.05f});
+        game.step({0u, aim.yaw, aim.pitch + 0.05f});
+        bool flashed = false;
+        for (int t = 0; t < seconds(3.5f); ++t) {
+            game.step({0u, aim.yaw, aim.pitch});
+            if (enemy(game, idx).shieldOpen > 0.75f) {
+                flashed = true;
                 break;
             }
         }
-        CHECK(geblendet);
-        CHECK(gegner(spiel, nr).schildOffen > 0.75f);
-        // Jetzt frontal auf die Brust schießen: Deckung ist offen -> voller Körpertreffer!
-        const float hpVorher = gegner(spiel, nr).gesundheit;
-        laufe(spiel, TASTE_ZIELEN, sekunden(0.30f), blick.gier, blick.neigung);
-        spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-        CHECK(gegner(spiel, nr).gesundheit < hpVorher - 15.0f);
+        CHECK(flashed);
+        CHECK(enemy(game, idx).shieldOpen > 0.75f);
+        // Now shoot frontally at chest: guard is open -> full body hit!
+        const float hpBefore = enemy(game, idx).health;
+        runTicks(game, BTN_AIM, seconds(0.30f), aim.yaw, aim.pitch);
+        game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+        CHECK(enemy(game, idx).health < hpBefore - 15.0f);
 
-        // 4b: Splittergranate/Explosion macht Schaden und öffnet die Deckung.
-        Spiel explSpiel(freieFlaeche(), werte, 37);
-        explSpiel.stoppeWellen();
-        explSpiel.setzeGegnerStehen(true);
-        explSpiel.setzeUnverwundbar(true);
-        const int eNr = explSpiel.setzeGegner(GegnerTyp::Schildtraeger, explSpiel.zustand().spieler.ort + Vec3{0.0f, 0.0f, 8.0f}, PI);
-        REQUIRE(eNr >= 0);
-        const float hpExplStart = gegner(explSpiel, eNr).gesundheit;
-        const Blick eBlick = zieleAuf(explSpiel, gegner(explSpiel, eNr).figur.pos + Vec3{0.0f, 0.6f, 0.0f});
-        explSpiel.schritt({TASTE_GRANATE, eBlick.gier, eBlick.neigung + 0.08f});
-        explSpiel.schritt({0u, eBlick.gier, eBlick.neigung + 0.08f});
-        bool explOffen = false;
-        for (int t = 0; t < sekunden(4.0f); ++t) {
-            explSpiel.schritt({0u, eBlick.gier, eBlick.neigung});
-            if (gegner(explSpiel, eNr).schildOffen > 0.7f) {
-                explOffen = true;
+        // 4b: Frag grenade/explosion deals damage and opens his guard.
+        Game explGame(openArea(), values, 37);
+        explGame.stopWaves();
+        explGame.setEnemiesStandStill(true);
+        explGame.setInvulnerable(true);
+        const int eIdx = explGame.spawnEnemy(EnemyType::Shieldbearer, explGame.state().player.pos + Vec3{0.0f, 0.0f, 8.0f}, PI);
+        REQUIRE(eIdx >= 0);
+        const float hpExplStart = enemy(explGame, eIdx).health;
+        const AimAngles eAim = aimAt(explGame, enemy(explGame, eIdx).figure.pos + Vec3{0.0f, 0.6f, 0.0f});
+        explGame.step({BTN_GRENADE, eAim.yaw, eAim.pitch + 0.08f});
+        explGame.step({0u, eAim.yaw, eAim.pitch + 0.08f});
+        bool explOpen = false;
+        for (int t = 0; t < seconds(4.0f); ++t) {
+            explGame.step({0u, eAim.yaw, eAim.pitch});
+            if (enemy(explGame, eIdx).shieldOpen > 0.7f) {
+                explOpen = true;
                 break;
             }
         }
-        CHECK(explOffen);
-        CHECK(gegner(explSpiel, eNr).gesundheit < hpExplStart);
+        CHECK(explOpen);
+        CHECK(enemy(explGame, eIdx).health < hpExplStart);
     }
 
-    // 5. Vorrücken, Pistolen-Schüsse & Determinismus (identische Saat -> identische Prüfsumme).
+    // 5. Advancing, pistol shots & determinism (identical seed -> identical checksum).
     {
-        auto lauf = [&]() {
-            Spiel spiel(freieFlaeche(), werte, 38);
-            spiel.stoppeWellen();
-            spiel.setzeUnverwundbar(true);
-            const Vec3 ort = spiel.zustand().spieler.ort;
-            const int nr = spiel.setzeGegner(GegnerTyp::Schildtraeger, ort + Vec3{0.0f, 0.0f, 14.0f}, PI);
-            REQUIRE(nr >= 0);
-            bool pistole = false;
-            for (int t = 0; t < sekunden(4.0f); ++t) {
-                spiel.schritt({});
-                for (const Ereignis& e : spiel.ereignisse()) {
-                    if (e.art == EreignisArt::GegnerPistole) pistole = true;
+        auto run = [&]() {
+            Game game(openArea(), values, 38);
+            game.stopWaves();
+            game.setInvulnerable(true);
+            const Vec3 pos = game.state().player.pos;
+            const int idx = game.spawnEnemy(EnemyType::Shieldbearer, pos + Vec3{0.0f, 0.0f, 14.0f}, PI);
+            REQUIRE(idx >= 0);
+            bool pistol = false;
+            for (int t = 0; t < seconds(4.0f); ++t) {
+                game.step({});
+                for (const Event& e : game.events()) {
+                    if (e.kind == EventKind::EnemyPistol) pistol = true;
                 }
             }
-            CHECK(pistole);
-            // Rückt gezielt auf den Spieler vor (Abstand deutlich kleiner als 14 m).
-            CHECK(gegner(spiel, nr).figur.pos.z < ort.z + 12.0f);
-            return spiel.pruefsumme();
+            CHECK(pistol);
+            // Advances purposefully toward player (distance significantly less than 14 m).
+            CHECK(enemy(game, idx).figure.pos.z < pos.z + 12.0f);
+            return game.checksum();
         };
-        CHECK(lauf() == lauf());
+        CHECK(run() == run());
     }
 
-    // 6. Netzwerk-Übertragung (Protokoll v8): GegnerTyp::Schildtraeger (Index 8), schildFenster & schildOffen.
+    // 6. Network transmission (Protocol v8): EnemyType::Shieldbearer (index 8), shieldWindow & shieldOpen.
     {
-        PaketSnapshot snap;
-        PaketSnapshot::GegnerEintrag ge;
+        PacketSnapshot snap;
+        PacketSnapshot::EnemyEntry ge;
         ge.index = 7;
-        ge.zustand.typ = GegnerTyp::Schildtraeger;
-        ge.zustand.gesundheit = st.gesundheit;
-        ge.zustand.schildFenster = true;
-        ge.zustand.schildOffen = 1.0f;
-        snap.gegner.push_back(ge);
-        PaketSnapshot::GegnerEintrag ge2 = ge;
+        ge.state.type = EnemyType::Shieldbearer;
+        ge.state.health = st.health;
+        ge.state.shieldWindow = true;
+        ge.state.shieldOpen = 1.0f;
+        snap.enemies.push_back(ge);
+        PacketSnapshot::EnemyEntry ge2 = ge;
         ge2.index = 8;
-        ge2.zustand.schildFenster = false;
-        ge2.zustand.schildOffen = 0.0f;
-        snap.gegner.push_back(ge2);
-        const auto bytes = packeSnapshot(snap);
-        PaketSnapshot gelesen;
-        REQUIRE(entpackeSnapshot(bytes.data(), bytes.size(), gelesen));
-        REQUIRE(gelesen.gegner.size() == 2);
-        CHECK(gelesen.gegner[0].index == 7);
-        CHECK(gelesen.gegner[0].zustand.typ == GegnerTyp::Schildtraeger);
-        CHECK(gelesen.gegner[0].zustand.schildFenster);
-        CHECK(gelesen.gegner[0].zustand.schildOffen == doctest::Approx(1.0f));
-        CHECK(gelesen.gegner[1].index == 8);
-        CHECK(gelesen.gegner[1].zustand.typ == GegnerTyp::Schildtraeger);
-        CHECK_FALSE(gelesen.gegner[1].zustand.schildFenster);
-        CHECK(gelesen.gegner[1].zustand.schildOffen == doctest::Approx(0.0f));
+        ge2.state.shieldWindow = false;
+        ge2.state.shieldOpen = 0.0f;
+        snap.enemies.push_back(ge2);
+        const auto bytes = packSnapshot(snap);
+        PacketSnapshot read;
+        REQUIRE(unpackSnapshot(bytes.data(), bytes.size(), read));
+        REQUIRE(read.enemies.size() == 2);
+        CHECK(read.enemies[0].index == 7);
+        CHECK(read.enemies[0].state.type == EnemyType::Shieldbearer);
+        CHECK(read.enemies[0].state.shieldWindow);
+        CHECK(read.enemies[0].state.shieldOpen == doctest::Approx(1.0f));
+        CHECK(read.enemies[1].index == 8);
+        CHECK(read.enemies[1].state.type == EnemyType::Shieldbearer);
+        CHECK_FALSE(read.enemies[1].state.shieldWindow);
+        CHECK(read.enemies[1].state.shieldOpen == doctest::Approx(0.0f));
 
-        PaketEreignis ep;
-        Ereignis e1, e2, e3;
-        e1.art = EreignisArt::GegnerPistole;
-        e2.art = EreignisArt::SchildTreffer;
-        e3.art = EreignisArt::SchildFensterTreffer;
-        e3.wert = 1;
-        ep.ereignisse = {e1, e2, e3};
-        const auto eb = packeEreignis(ep);
-        PaketEreignis ep2;
-        REQUIRE(entpackeEreignis(eb.data(), eb.size(), ep2));
-        REQUIRE(ep2.ereignisse.size() == 3);
-        CHECK(ep2.ereignisse[0].art == EreignisArt::GegnerPistole);
-        CHECK(ep2.ereignisse[1].art == EreignisArt::SchildTreffer);
-        CHECK(ep2.ereignisse[2].art == EreignisArt::SchildFensterTreffer);
-        CHECK(ep2.ereignisse[2].wert == 1);
+        PacketEvents ep;
+        Event e1, e2, e3;
+        e1.kind = EventKind::EnemyPistol;
+        e2.kind = EventKind::ShieldHit;
+        e3.kind = EventKind::ShieldWindowHit;
+        e3.value = 1;
+        ep.events = {e1, e2, e3};
+        const auto eb = packEvent(ep);
+        PacketEvents ep2;
+        REQUIRE(unpackEvent(eb.data(), eb.size(), ep2));
+        REQUIRE(ep2.events.size() == 3);
+        CHECK(ep2.events[0].kind == EventKind::EnemyPistol);
+        CHECK(ep2.events[1].kind == EventKind::ShieldHit);
+        CHECK(ep2.events[2].kind == EventKind::ShieldWindowHit);
+        CHECK(ep2.events[2].value == 1);
     }
 }
 
-TEST_CASE("Integration: Armbrust-Bolzen gegen Schildtraeger (Block, AP-Fenster-Durchschlag, Sprengbolzen)") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("Integration: Crossbow bolts against Shieldbearer (block, AP window penetration, explosive bolt)") {
+    const auto values = loadTestValues();
 
-    auto schiesseArmbrustAuf = [&](const std::string& munition, float zielY, bool& schildTreffer, bool& fensterBruch,
-                                   float& hpNachher, float& schildOffenNachher, bool& fensterNachher) {
-        Loadout lo = loadoutAusText("secondary=crossbow" + (munition.empty() ? "" : (";crossbow:ammo=" + munition)));
-        REQUIRE(bereinige(lo, *werte) == 0);
-        Spiel spiel(freieFlaeche(), werte, 77, lo);
-        spiel.stoppeWellen();
-        spiel.setzeGegnerStehen(true);
-        spiel.setzeUnverwundbar(true);
-        // Auf Platz 1 (Armbrust) wechseln.
-        spiel.schritt({TASTE_WAFFE_2, 0.0f, 0.0f});
-        laufe(spiel, 0, sekunden(1.0f));
-        REQUIRE(spiel.zustand().waffe.klasse == static_cast<int>(WaffenKlasse::Armbrust));
+    auto shootCrossbowAt = [&](const std::string& ammo, float targetY, bool& shieldHit, bool& windowShattered,
+                               float& hpAfter, float& shieldOpenAfter, bool& windowAfter) {
+        Loadout lo = loadoutFromText("secondary=crossbow" + (ammo.empty() ? "" : (";crossbow:ammo=" + ammo)));
+        REQUIRE(sanitize(lo, *values) == 0);
+        Game game(openArea(), values, 77, lo);
+        game.stopWaves();
+        game.setEnemiesStandStill(true);
+        game.setInvulnerable(true);
+        // Switch to slot 1 (Crossbow).
+        game.step({BTN_WEAPON_2, 0.0f, 0.0f});
+        runTicks(game, 0, seconds(1.0f));
+        REQUIRE(game.state().weapon.weaponClass == static_cast<int>(WeaponClass::Crossbow));
 
-        const Vec3 ort = spiel.zustand().spieler.ort;
-        const int nr = spiel.setzeGegner(GegnerTyp::Schildtraeger, ort + Vec3{0.0f, 0.0f, 7.0f}, PI);
-        REQUIRE(nr >= 0);
-        const Blick blick = zieleAuf(spiel, gegner(spiel, nr).figur.pos + Vec3{0.0f, zielY, 0.0f});
-        laufe(spiel, TASTE_ZIELEN, sekunden(0.4f), blick.gier, blick.neigung);
-        spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-        schildTreffer = false;
-        fensterBruch = false;
-        for (int t = 0; t < sekunden(1.2f); ++t) {
-            spiel.schritt({TASTE_ZIELEN, blick.gier, blick.neigung});
-            for (const Ereignis& e : spiel.ereignisse()) {
-                if (e.art == EreignisArt::SchildTreffer) schildTreffer = true;
-                if (e.art == EreignisArt::SchildFensterTreffer && e.wert == 1) fensterBruch = true;
+        const Vec3 pos = game.state().player.pos;
+        const int idx = game.spawnEnemy(EnemyType::Shieldbearer, pos + Vec3{0.0f, 0.0f, 7.0f}, PI);
+        REQUIRE(idx >= 0);
+        const AimAngles aim = aimAt(game, enemy(game, idx).figure.pos + Vec3{0.0f, targetY, 0.0f});
+        runTicks(game, BTN_AIM, seconds(0.4f), aim.yaw, aim.pitch);
+        game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+        shieldHit = false;
+        windowShattered = false;
+        for (int t = 0; t < seconds(1.2f); ++t) {
+            game.step({BTN_AIM, aim.yaw, aim.pitch});
+            for (const Event& e : game.events()) {
+                if (e.kind == EventKind::ShieldHit) shieldHit = true;
+                if (e.kind == EventKind::ShieldWindowHit && e.value == 1) windowShattered = true;
             }
         }
-        hpNachher = gegner(spiel, nr).gesundheit;
-        schildOffenNachher = gegner(spiel, nr).schildOffen;
-        fensterNachher = gegner(spiel, nr).schildFenster;
+        hpAfter = enemy(game, idx).health;
+        shieldOpenAfter = enemy(game, idx).shieldOpen;
+        windowAfter = enemy(game, idx).shieldWindow;
     };
 
-    const float hpStart = werte->schildtraeger.gesundheit;
-    bool schildTreffer = false, fensterBruch = false, fensterNachher = true;
-    float hpNachher = 0.0f, schildOffenNachher = 0.0f;
+    const float hpStart = values->shieldbearer.health;
+    bool shieldHit = false, windowShattered = false, windowAfter = true;
+    float hpAfter = 0.0f, shieldOpenAfter = 0.0f;
 
-    // 1. Standard-Bolzen auf Schildplatte (Brusthöhe): wird geblockt (0 Schaden, SchildTreffer).
-    schiesseArmbrustAuf("", 1.10f, schildTreffer, fensterBruch, hpNachher, schildOffenNachher, fensterNachher);
-    CHECK(schildTreffer);
-    CHECK(hpNachher == doctest::Approx(hpStart));
+    // 1. Standard bolt at shield plate (chest height): blocked (0 damage, ShieldHit).
+    shootCrossbowAt("", 1.10f, shieldHit, windowShattered, hpAfter, shieldOpenAfter, windowAfter);
+    CHECK(shieldHit);
+    CHECK(hpAfter == doctest::Approx(hpStart));
 
-    // 2. Panzerbrechender Bolzen auf Schildplatte: reduzierter AP-Durchschlag.
-    schiesseArmbrustAuf("bolt_ap", 1.10f, schildTreffer, fensterBruch, hpNachher, schildOffenNachher, fensterNachher);
-    CHECK(schildTreffer);
-    CHECK(hpNachher < hpStart);
-    CHECK(hpNachher > hpStart - 120.0f);
+    // 2. Armor-piercing bolt at shield plate: reduced AP penetration.
+    shootCrossbowAt("bolt_ap", 1.10f, shieldHit, windowShattered, hpAfter, shieldOpenAfter, windowAfter);
+    CHECK(shieldHit);
+    CHECK(hpAfter < hpStart);
+    CHECK(hpAfter > hpStart - 120.0f);
 
-    // 3. Panzerbrechender Bolzen auf Glas-Sichtfenster: durchschlägt Glas sofort -> Kopfschuss!
-    schiesseArmbrustAuf("bolt_ap", 1.61f, schildTreffer, fensterBruch, hpNachher, schildOffenNachher, fensterNachher);
-    CHECK(fensterBruch);
-    CHECK_FALSE(fensterNachher);
-    CHECK(hpNachher < hpStart - 100.0f);
+    // 3. Armor-piercing bolt at glass viewport: penetrates glass immediately -> headshot!
+    shootCrossbowAt("bolt_ap", 1.61f, shieldHit, windowShattered, hpAfter, shieldOpenAfter, windowAfter);
+    CHECK(windowShattered);
+    CHECK_FALSE(windowAfter);
+    CHECK(hpAfter < hpStart - 100.0f);
 
-    // 4. Sprengspitzen-Bolzen auf Schildplatte: klebt am Schild, explodiert und öffnet die Deckung!
-    schiesseArmbrustAuf("bolt_explosive", 1.10f, schildTreffer, fensterBruch, hpNachher, schildOffenNachher, fensterNachher);
-    CHECK(schildTreffer);
-    CHECK(hpNachher < hpStart);
-    CHECK(schildOffenNachher > 0.4f);
+    // 4. Explosive-tip bolt at shield plate: sticks to shield, explodes and opens guard!
+    shootCrossbowAt("bolt_explosive", 1.10f, shieldHit, windowShattered, hpAfter, shieldOpenAfter, windowAfter);
+    CHECK(shieldHit);
+    CHECK(hpAfter < hpStart);
+    CHECK(shieldOpenAfter > 0.4f);
 }
 
 // ---------------------------------------------------------------------------
-// Sniper-Upgrade: Schaden 75, Hochpunkte, Eck-Halt, schneller Stellungswechsel,
-// Durchschlag durch leichte Holzdeckung (Kisten).
+// Sniper upgrade: damage 75, vantage points, corner hold, fast reposition,
+// penetration through light wooden cover (crates).
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Sniper-Upgrade: Schaden 75 und neue TOML-Werte werden sauber geladen und geprueft") {
-    const auto werte = ladeTestWerte();
-    const SniperWerte& sn = werte->sniper;
-    CHECK(sn.schaden == doctest::Approx(75.0f));
-    CHECK(sn.zielzeit == doctest::Approx(1.5f));
-    CHECK(sn.eckHalt == doctest::Approx(2.5f));
-    CHECK(sn.stellungswechsel == doctest::Approx(2.2f));
-    CHECK(sn.rennTempo == doctest::Approx(4.8f));
-    CHECK(sn.halteAbstand == doctest::Approx(24.0f));
-    CHECK(sn.durchschlagFaktor == doctest::Approx(0.55f));
-    CHECK(sn.durchschlagDicke == doctest::Approx(1.65f));
+TEST_CASE("Sniper upgrade: damage 75 and new TOML values load and validate cleanly") {
+    const auto values = loadTestValues();
+    const SniperValues& sn = values->sniperEnemy;
+    CHECK(sn.damage == doctest::Approx(75.0f));
+    CHECK(sn.aimTime == doctest::Approx(1.5f));
+    CHECK(sn.cornerHold == doctest::Approx(2.5f));
+    CHECK(sn.repositionTime == doctest::Approx(2.2f));
+    CHECK(sn.runSpeed == doctest::Approx(4.8f));
+    CHECK(sn.holdDistance == doctest::Approx(24.0f));
+    CHECK(sn.penetrationFactor == doctest::Approx(0.55f));
+    CHECK(sn.penetrationThickness == doctest::Approx(1.65f));
 
-    // TOML-Validierung: Ungültige Werte werden abgelehnt; weggelassene optionale Felder behalten sinnvolle Standards.
-    const std::string spieler = liesDatei("player.toml");
-    const std::string waffen = liesDatei("weapons.toml");
-    const std::string gegnerText = liesDatei("enemies.toml");
-    const std::string attachments = liesDatei("attachments.toml");
+    // TOML validation: invalid values are rejected; omitted optional fields keep sensible defaults.
+    const std::string player = readConfigFile("player.toml");
+    const std::string weapons = readConfigFile("weapons.toml");
+    const std::string enemiesText = readConfigFile("enemies.toml");
+    const std::string attachments = readConfigFile("attachments.toml");
     {
-        std::string schlecht = gegnerText;
-        const auto pos = schlecht.find("penetration_factor");
+        std::string bad = enemiesText;
+        const auto pos = bad.find("penetration_factor");
         REQUIRE(pos != std::string::npos);
-        const auto ende = schlecht.find('\n', pos);
-        schlecht.replace(pos, ende - pos, "penetration_factor = 1.5");
-        std::string fehler;
-        CHECK_FALSE(ladeWerteAusText(spieler, waffen, schlecht, attachments, &fehler).has_value());
-        CHECK(fehler.find("penetration_factor") != std::string::npos);
+        const auto end = bad.find('\n', pos);
+        bad.replace(pos, end - pos, "penetration_factor = 1.5");
+        std::string error;
+        CHECK_FALSE(loadValuesFromText(player, weapons, bad, attachments, &error).has_value());
+        CHECK(error.find("penetration_factor") != std::string::npos);
     }
     {
-        std::string ohneNeu = gegnerText;
-        for (const char* schluessel : {"corner_hold", "penetration_factor", "penetration_thickness"}) {
-            const auto pos = ohneNeu.find(schluessel);
+        std::string withoutNew = enemiesText;
+        for (const char* key : {"corner_hold", "penetration_factor", "penetration_thickness"}) {
+            const auto pos = withoutNew.find(key);
             if (pos != std::string::npos) {
-                const auto ende = ohneNeu.find('\n', pos);
-                ohneNeu.erase(pos, ende == std::string::npos ? ohneNeu.size() - pos : ende - pos + 1);
+                const auto end = withoutNew.find('\n', pos);
+                withoutNew.erase(pos, end == std::string::npos ? withoutNew.size() - pos : end - pos + 1);
             }
         }
-        std::string fehler;
-        const auto geladen = ladeWerteAusText(spieler, waffen, ohneNeu, attachments, &fehler);
-        REQUIRE_MESSAGE(geladen.has_value(), fehler);
-        CHECK(geladen->sniper.eckHalt == doctest::Approx(2.5f));
-        CHECK(geladen->sniper.durchschlagFaktor == doctest::Approx(0.55f));
-        CHECK(geladen->sniper.durchschlagDicke == doctest::Approx(1.65f));
+        std::string error;
+        const auto loaded = loadValuesFromText(player, weapons, withoutNew, attachments, &error);
+        REQUIRE_MESSAGE(loaded.has_value(), error);
+        CHECK(loaded->sniperEnemy.cornerHold == doctest::Approx(2.5f));
+        CHECK(loaded->sniperEnemy.penetrationFactor == doctest::Approx(0.55f));
+        CHECK(loaded->sniperEnemy.penetrationThickness == doctest::Approx(1.65f));
     }
 
-    // Direkter Treffer richtet exakt 75 Schaden an (bei 0 Panzerung und 100 % Trefferchance im Stillstand).
+    // Direct hit deals exactly 75 damage (at 0 armor and 100% hit chance while standing).
     {
-        const auto sicher = werteMit([](Werte& w) { w.sniper.trefferStill = 1.0f; });
-        auto spiel = neuesSpiel(freieFlaeche(), sicher);
-        spiel->setzePanzerung(0.0f);
-        spiel->setzeGegnerStehen(true);
-        spiel->setzeGegner(GegnerTyp::Sniper, {0.0f, 0.0f, 28.0f}, PI);
-        const float vorher = spiel->zustand().spieler.gesundheit;
-        int schuss = -1;
-        for (int t = 0; t < sekunden(6.0f) && schuss < 0; ++t) {
-            spiel->schritt({});
-            if (zaehle(*spiel, EreignisArt::GegnerSniper) > 0) schuss = t;
+        const auto certain = valuesWith([](Values& v) { v.sniperEnemy.hitStill = 1.0f; });
+        auto game = newGame(openArea(), certain);
+        game->setArmor(0.0f);
+        game->setEnemiesStandStill(true);
+        game->spawnEnemy(EnemyType::Sniper, {0.0f, 0.0f, 28.0f}, PI);
+        const float before = game->state().player.health;
+        int shot = -1;
+        for (int t = 0; t < seconds(6.0f) && shot < 0; ++t) {
+            game->step({});
+            if (countEvents(*game, EventKind::EnemySniper) > 0) shot = t;
         }
-        REQUIRE(schuss >= 0);
-        CHECK(vorher - spiel->zustand().spieler.gesundheit == doctest::Approx(75.0f));
+        REQUIRE(shot >= 0);
+        CHECK(before - game->state().player.health == doctest::Approx(75.0f));
     }
 }
 
-TEST_CASE("Sniper-Upgrade: Bevorzugt erreichbare Hochpunkte und weicht ohne Sicht auf Boden-Flanken aus") {
-    const auto werte = ladeTestWerte();
-    // 1. Industriegelände: erhöhte Stellungen draußen (Rohrbrücke, Container-Deck, Verladerampe) werden automatisch erkannt.
+TEST_CASE("Sniper upgrade: prefers reachable vantage points and falls back to ground flanks without sight") {
+    const auto values = loadTestValues();
+    // 1. Industrial map: elevated outdoor positions (pipe bridge, container deck, loading ramp) are auto-detected.
     {
-        Spiel ind(baueIndustriegelaende(), werte, 7);
-        CHECK(ind.sniperHoehenPunkte() >= 6);
+        Game ind(buildIndustrialMap(), values, 7);
+        CHECK(ind.sniperVantageCount() >= 6);
     }
 
-    // Hilfs-Map: 3 m hohe begehbare Plattform mit Treppe an der Rückseite und 2 m hoher Boden-Deckung davor.
-    auto baueHochpunktKarte = [&](bool hochpunktBlockiert) {
-        std::vector<Block> zusatz;
-        // 2 m hohe Deckung quer vor dem Spieler: am Boden keine Sicht, vom 3-m-Hochpunkt freie Sicht darüber hinweg.
-        Block sperre;
-        sperre.mitte = {0.0f, 1.0f, 10.0f};
-        sperre.groesse = {28.0f, 2.0f, 0.6f};
-        sperre.art = BlockArt::Wand;
-        zusatz.push_back(sperre);
-        // Erhöhte Plattform (Oberkante y = 3,0 m, x -3..3, z 22..28).
-        Block plattform;
-        plattform.mitte = {0.0f, 1.5f, 25.0f};
-        plattform.groesse = {6.0f, 3.0f, 6.0f};
-        plattform.art = BlockArt::Metall;
-        zusatz.push_back(plattform);
-        // Begehbare Treppe von hinten (z = 35 -> 28, y = 0 -> 3,0 m, 12 Stufen à 25 cm).
+    // Helper map: 3 m high walkable platform with stairs at the back and 2 m high ground cover in front.
+    auto buildVantageMap = [&](bool vantageBlocked) {
+        std::vector<Block> extra;
+        // 2 m high cover across in front of player: no sight on ground, clear sight from 3 m vantage point above.
+        Block barrier;
+        barrier.center = {0.0f, 1.0f, 10.0f};
+        barrier.size = {28.0f, 2.0f, 0.6f};
+        barrier.kind = BlockKind::Wall;
+        extra.push_back(barrier);
+        // Elevated platform (top y = 3.0 m, x -3..3, z 22..28).
+        Block platform;
+        platform.center = {0.0f, 1.5f, 25.0f};
+        platform.size = {6.0f, 3.0f, 6.0f};
+        platform.kind = BlockKind::Metal;
+        extra.push_back(platform);
+        // Walkable stairs from behind (z = 35 -> 28, y = 0 -> 3.0 m, 12 steps of 25 cm).
         for (int i = 1; i <= 12; ++i) {
             const float h = 3.0f * static_cast<float>(i) / 12.0f;
             const float z0 = 35.0f - 7.0f * static_cast<float>(i) / 12.0f;
             const float z1 = 35.0f - 7.0f * static_cast<float>(i - 1) / 12.0f;
-            Block stufe;
-            stufe.mitte = {0.0f, 0.5f * h, 0.5f * (z0 + z1)};
-            stufe.groesse = {2.4f, h, z1 - z0};
-            stufe.art = BlockArt::Metall;
-            zusatz.push_back(stufe);
+            Block step;
+            step.center = {0.0f, 0.5f * h, 0.5f * (z0 + z1)};
+            step.size = {2.4f, h, z1 - z0};
+            step.kind = BlockKind::Metal;
+            extra.push_back(step);
         }
-        if (hochpunktBlockiert) {
-            // 6 m hohe Wand direkt vor der Plattform: der Hochpunkt ist blind, aber die Boden-Flanke bei x > 14 hat Sicht.
-            Block wandHoch;
-            wandHoch.mitte = {0.0f, 3.0f, 18.0f};
-            wandHoch.groesse = {10.0f, 6.0f, 0.6f};
-            wandHoch.art = BlockArt::Wand;
-            zusatz.push_back(wandHoch);
+        if (vantageBlocked) {
+            // 6 m high wall right in front of the platform: vantage is blind, but ground flank at x > 14 has sight.
+            Block highWall;
+            highWall.center = {0.0f, 3.0f, 18.0f};
+            highWall.size = {10.0f, 6.0f, 0.6f};
+            highWall.kind = BlockKind::Wall;
+            extra.push_back(highWall);
         }
-        Karte k = freieFlaeche(zusatz);
-        k.eingaenge = {{-35.0f, 0.0f, -35.0f}};
-        return k;
+        Map m = openArea(extra);
+        m.entrances = {{-35.0f, 0.0f, -35.0f}};
+        return m;
     };
 
-    // 2. Hochpunkt hat freie Sicht über die Boden-Deckung hinweg -> Sniper steigt hinauf und schießt von oben.
+    // 2. Vantage point has clear sight over ground cover -> Sniper climbs up and shoots from above.
     {
-        auto spiel = neuesSpiel(baueHochpunktKarte(false), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, -6.0f}, 0.0f);
-        REQUIRE(spiel->sniperHoehenPunkte() >= 1);
-        const int g = spiel->setzeGegner(GegnerTyp::Sniper, {10.0f, 0.0f, 33.0f}, PI);
-        REQUIRE(g >= 0);
-        // Ein Schuss des Spielers verrät seine Position -> Sniper geht in den Kampf und sucht sich den Hochpunkt.
-        spiel->schritt({TASTE_FEUERN, 0.0f, 0.0f});
-        REQUIRE(spiel->gegnerImKampf(g));
-        float maxHoehe = 0.0f;
-        int schuesseOben = 0;
-        for (int t = 0; t < sekunden(14.0f); ++t) {
-            spiel->schritt({});
-            const float y = gegner(*spiel, g).figur.pos.y;
-            maxHoehe = std::max(maxHoehe, y);
-            if (y >= 2.2f && zaehle(*spiel, EreignisArt::GegnerSniper) > 0) ++schuesseOben;
+        auto game = newGame(buildVantageMap(false), values);
+        game->setInvulnerable(true);
+        game->teleportPlayer({0.0f, 0.0f, -6.0f}, 0.0f);
+        REQUIRE(game->sniperVantageCount() >= 1);
+        const int eIdx = game->spawnEnemy(EnemyType::Sniper, {10.0f, 0.0f, 33.0f}, PI);
+        REQUIRE(eIdx >= 0);
+        // One shot from player reveals his position -> Sniper enters combat and seeks the vantage point.
+        game->step({BTN_FIRE, 0.0f, 0.0f});
+        REQUIRE(game->enemyInCombat(eIdx));
+        float maxHeight = 0.0f;
+        int shotsAbove = 0;
+        for (int t = 0; t < seconds(14.0f); ++t) {
+            game->step({});
+            const float y = enemy(*game, eIdx).figure.pos.y;
+            maxHeight = std::max(maxHeight, y);
+            if (y >= 2.2f && countEvents(*game, EventKind::EnemySniper) > 0) ++shotsAbove;
         }
-        MESSAGE("Sniper-Hochpunkt: erreichte Höhe " << maxHoehe << " m, Schüsse von oben: " << schuesseOben);
-        CHECK(maxHoehe >= 2.5f);
-        CHECK(schuesseOben >= 1);
+        MESSAGE("Sniper vantage: reached height " << maxHeight << " m, shots from above: " << shotsAbove);
+        CHECK(maxHeight >= 2.5f);
+        CHECK(shotsAbove >= 1);
     }
 
-    // 3. Fallback: Ist der Hochpunkt ohne Sichtlinie blockiert, wählt der Sniper stattdessen eine freie Boden-Flanke.
+    // 3. Fallback: if vantage point is blocked without line of sight, Sniper picks a clear ground flank instead.
     {
-        auto spiel = neuesSpiel(baueHochpunktKarte(true), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, -6.0f}, 0.0f);
-        const int g = spiel->setzeGegner(GegnerTyp::Sniper, {10.0f, 0.0f, 33.0f}, PI);
-        REQUIRE(g >= 0);
-        spiel->schritt({TASTE_FEUERN, 0.0f, 0.0f});
-        REQUIRE(spiel->gegnerImKampf(g));
-        float maxHoehe = 0.0f;
-        int schuesse = 0;
-        for (int t = 0; t < sekunden(14.0f); ++t) {
-            spiel->schritt({});
-            maxHoehe = std::max(maxHoehe, gegner(*spiel, g).figur.pos.y);
-            schuesse += zaehle(*spiel, EreignisArt::GegnerSniper);
+        auto game = newGame(buildVantageMap(true), values);
+        game->setInvulnerable(true);
+        game->teleportPlayer({0.0f, 0.0f, -6.0f}, 0.0f);
+        const int eIdx = game->spawnEnemy(EnemyType::Sniper, {10.0f, 0.0f, 33.0f}, PI);
+        REQUIRE(eIdx >= 0);
+        game->step({BTN_FIRE, 0.0f, 0.0f});
+        REQUIRE(game->enemyInCombat(eIdx));
+        float maxHeight = 0.0f;
+        int shots = 0;
+        for (int t = 0; t < seconds(14.0f); ++t) {
+            game->step({});
+            maxHeight = std::max(maxHeight, enemy(*game, eIdx).figure.pos.y);
+            shots += countEvents(*game, EventKind::EnemySniper);
         }
-        MESSAGE("Sniper-Fallback bei blindem Hochpunkt: max Höhe " << maxHoehe << " m, Schüsse von Boden-Flanke: " << schuesse);
-        CHECK(maxHoehe < 1.5f);
-        CHECK(schuesse >= 1);
+        MESSAGE("Sniper fallback on blind vantage: max height " << maxHeight << " m, shots from ground flank: " << shots);
+        CHECK(maxHeight < 1.5f);
+        CHECK(shots >= 1);
     }
 }
 
-TEST_CASE("Sniper-Upgrade: Eck-Halt behaelt Zielfortschritt bei kurzem Deckungswechsel und verfaellt bei Ablauf oder Treffer") {
-    const auto werte = ladeTestWerte();
-    const SniperWerte& sn = werte->sniper;
-    // 3 m hohe dicke Betonmauer direkt neben dem Spieler (kein Durchschlag).
-    const Block mauer = wand({2.5f, 1.5f, 0.0f}, {3.0f, 3.0f, 0.6f});
+TEST_CASE("Sniper upgrade: corner hold keeps aim progress during brief cover duck and decays on timeout or hit") {
+    const auto values = loadTestValues();
+    const SniperValues& sn = values->sniperEnemy;
+    // 3 m high thick concrete wall right beside the player (no penetration).
+    const Block wallBlock = wall({2.5f, 1.5f, 0.0f}, {3.0f, 3.0f, 0.6f});
 
-    // 1. Kurzes Abtauchen (1,0 s < eck_halt): Anschlag und Zielfortschritt bleiben erhalten -> schneller Schuss beim Wieder-Lugen.
+    // 1. Brief duck (1.0 s < corner_hold): aimWeight and aim progress remain -> fast shot on re-peek.
     {
-        auto spiel = neuesSpiel(freieFlaeche({mauer}), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->setzeGegnerStehen(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, -1.0f}, 0.0f);
-        const int g = spiel->setzeGegner(GegnerTyp::Sniper, {0.0f, 0.0f, 28.0f}, PI);
-        const SoldatZustand& gz = gegner(*spiel, g);
-        for (int t = 0; t < sekunden(3.0f) && !spiel->gegnerImKampf(g); ++t) spiel->schritt({});
-        REQUIRE(spiel->gegnerImKampf(g));
-        // 1,45 s im Kampf zielen (Reaktion ~0,5 s + ~0,95 s Zielen von 1,5 s -> noch kein Schuss).
-        int vorabSchuesse = 0;
-        for (int t = 0; t < sekunden(1.45f); ++t) {
-            spiel->schritt({});
-            vorabSchuesse += zaehle(*spiel, EreignisArt::GegnerSniper);
+        auto game = newGame(openArea({wallBlock}), values);
+        game->setInvulnerable(true);
+        game->setEnemiesStandStill(true);
+        game->teleportPlayer({0.0f, 0.0f, -1.0f}, 0.0f);
+        const int eIdx = game->spawnEnemy(EnemyType::Sniper, {0.0f, 0.0f, 28.0f}, PI);
+        const SoldierState& es = enemy(*game, eIdx);
+        for (int t = 0; t < seconds(3.0f) && !game->enemyInCombat(eIdx); ++t) game->step({});
+        REQUIRE(game->enemyInCombat(eIdx));
+        // Aim for 1.45 s in combat (reaction ~0.5 s + ~0.95 s aiming of 1.5 s -> no shot yet).
+        int preShots = 0;
+        for (int t = 0; t < seconds(1.45f); ++t) {
+            game->step({});
+            preShots += countEvents(*game, EventKind::EnemySniper);
         }
-        REQUIRE(vorabSchuesse == 0);
-        REQUIRE(gz.figur.anschlag >= 0.85f);
+        REQUIRE(preShots == 0);
+        REQUIRE(es.figure.aim >= 0.85f);
 
-        // Für 1,0 s hinter die dicke Betonmauer abtauchen (< eck_halt = 2,5 s).
-        spiel->versetzeSpieler({2.5f, 0.0f, -1.5f}, 0.0f);
-        REQUIRE_FALSE(sichtbarVomGegner(*spiel, g));
-        int schuesseHinterMauer = 0;
-        float minAnschlag = 1.0f;
-        for (int t = 0; t < sekunden(1.0f); ++t) {
-            spiel->schritt({});
-            schuesseHinterMauer += zaehle(*spiel, EreignisArt::GegnerSniper);
-            minAnschlag = std::min(minAnschlag, gz.figur.anschlag);
+        // Duck behind the thick concrete wall for 1.0 s (< corner_hold = 2.5 s).
+        game->teleportPlayer({2.5f, 0.0f, -1.5f}, 0.0f);
+        REQUIRE_FALSE(visibleFromEnemy(*game, eIdx));
+        int shotsBehindWall = 0;
+        float minAimWeight = 1.0f;
+        for (int t = 0; t < seconds(1.0f); ++t) {
+            game->step({});
+            shotsBehindWall += countEvents(*game, EventKind::EnemySniper);
+            minAimWeight = std::min(minAimWeight, es.figure.aim);
         }
-        CHECK(schuesseHinterMauer == 0);
-        CHECK(minAnschlag >= 0.80f); // hält sichtbar den Anschlag auf die Kante
+        CHECK(shotsBehindWall == 0);
+        CHECK(minAimWeight >= 0.80f); // visibly holds aim on the corner
 
-        // Wieder hervorlugen: Schuss muss deutlich schneller kommen als eine volle Zielzeit!
-        spiel->versetzeSpieler({0.0f, 0.0f, -1.0f}, 0.0f);
-        int bisSchuss = -1;
-        for (int t = 0; t < sekunden(3.0f) && bisSchuss < 0; ++t) {
-            spiel->schritt({});
-            if (zaehle(*spiel, EreignisArt::GegnerSniper) > 0) bisSchuss = t;
+        // Re-peek: shot must arrive significantly faster than a full aimTime!
+        game->teleportPlayer({0.0f, 0.0f, -1.0f}, 0.0f);
+        int untilShot = -1;
+        for (int t = 0; t < seconds(3.0f) && untilShot < 0; ++t) {
+            game->step({});
+            if (countEvents(*game, EventKind::EnemySniper) > 0) untilShot = t;
         }
-        REQUIRE(bisSchuss >= 0);
-        const float sekBisSchuss = static_cast<float>(bisSchuss) / 60.0f;
-        MESSAGE("Eck-Halt nach 1,0 s Deckung: Schuss nach " << sekBisSchuss << " s (volle Zielzeit: " << sn.zielzeit << " s)");
-        CHECK(sekBisSchuss < sn.zielzeit - 0.45f);
+        REQUIRE(untilShot >= 0);
+        const float secUntilShot = static_cast<float>(untilShot) / 60.0f;
+        MESSAGE("Corner hold after 1.0 s cover: shot after " << secUntilShot << " s (full aimTime: " << sn.aimTime << " s)");
+        CHECK(secUntilShot < sn.aimTime - 0.45f);
     }
 
-    // 2. Gegenprobe: Bleibt der Spieler länger als eck_halt weg, verfällt der Anschlag -> volle Zielzeit nötig.
+    // 2. Counter-check: if player stays away longer than corner_hold, aim decays -> full aimTime needed.
     {
-        auto spiel = neuesSpiel(freieFlaeche({mauer}), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->setzeGegnerStehen(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, -1.0f}, 0.0f);
-        const int g = spiel->setzeGegner(GegnerTyp::Sniper, {0.0f, 0.0f, 28.0f}, PI);
-        const SoldatZustand& gz = gegner(*spiel, g);
-        for (int t = 0; t < sekunden(3.0f) && !spiel->gegnerImKampf(g); ++t) spiel->schritt({});
-        REQUIRE(spiel->gegnerImKampf(g));
-        laufe(*spiel, 0, sekunden(1.45f));
+        auto game = newGame(openArea({wallBlock}), values);
+        game->setInvulnerable(true);
+        game->setEnemiesStandStill(true);
+        game->teleportPlayer({0.0f, 0.0f, -1.0f}, 0.0f);
+        const int eIdx = game->spawnEnemy(EnemyType::Sniper, {0.0f, 0.0f, 28.0f}, PI);
+        const SoldierState& es = enemy(*game, eIdx);
+        for (int t = 0; t < seconds(3.0f) && !game->enemyInCombat(eIdx); ++t) game->step({});
+        REQUIRE(game->enemyInCombat(eIdx));
+        runTicks(*game, 0, seconds(1.45f));
 
-        spiel->versetzeSpieler({2.5f, 0.0f, -1.5f}, 0.0f);
-        laufe(*spiel, 0, sekunden(sn.eckHalt + 1.0f));
-        CHECK(gz.figur.anschlag < 0.6f); // Gewehr wieder gesenkt
+        game->teleportPlayer({2.5f, 0.0f, -1.5f}, 0.0f);
+        runTicks(*game, 0, seconds(sn.cornerHold + 1.0f));
+        CHECK(es.figure.aim < 0.6f); // rifle lowered again
 
-        spiel->versetzeSpieler({0.0f, 0.0f, -1.0f}, 0.0f);
-        int bisSchuss = -1;
-        for (int t = 0; t < sekunden(4.0f) && bisSchuss < 0; ++t) {
-            spiel->schritt({});
-            if (zaehle(*spiel, EreignisArt::GegnerSniper) > 0) bisSchuss = t;
+        game->teleportPlayer({0.0f, 0.0f, -1.0f}, 0.0f);
+        int untilShot = -1;
+        for (int t = 0; t < seconds(4.0f) && untilShot < 0; ++t) {
+            game->step({});
+            if (countEvents(*game, EventKind::EnemySniper) > 0) untilShot = t;
         }
-        REQUIRE(bisSchuss >= 0);
-        const float sekBisSchuss = static_cast<float>(bisSchuss) / 60.0f;
-        MESSAGE("Nach Ablauf von eck_halt: Schuss nach " << sekBisSchuss << " s");
-        CHECK(sekBisSchuss >= sn.zielzeit - 0.10f);
+        REQUIRE(untilShot >= 0);
+        const float secUntilShot = static_cast<float>(untilShot) / 60.0f;
+        MESSAGE("After corner_hold expired: shot after " << secUntilShot << " s");
+        CHECK(secUntilShot >= sn.aimTime - 0.10f);
     }
 
-    // 3. Gegenprobe: Ein Treffer auf den Sniper (Zucken) wirft ihn aus dem Anschlag und setzt den Zielfortschritt zurück.
+    // 3. Counter-check: hitting the Sniper (flinch) knocks him out of aim and resets aim progress.
     {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->setzeGegnerStehen(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, -1.0f}, 0.0f);
-        const int g = spiel->setzeGegner(GegnerTyp::Sniper, {0.0f, 0.0f, 26.0f}, PI);
-        const SoldatZustand& gz = gegner(*spiel, g);
-        for (int t = 0; t < sekunden(3.0f) && !spiel->gegnerImKampf(g); ++t) spiel->schritt({});
-        REQUIRE(spiel->gegnerImKampf(g));
-        const Blick blick = zieleAuf(*spiel, gz.figur.pos + Vec3{0.0f, 1.15f, 0.0f});
-        laufe(*spiel, TASTE_ZIELEN, sekunden(1.45f), blick.gier, blick.neigung);
-        const float hpVorher = gz.gesundheit;
-        spiel->schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-        REQUIRE(gz.lebt);
-        REQUIRE(gz.gesundheit < hpVorher); // Treffer gelandet -> Zucken
-        int bisSchuss = -1;
-        for (int t = 0; t < sekunden(4.0f) && bisSchuss < 0; ++t) {
-            spiel->schritt({});
-            if (zaehle(*spiel, EreignisArt::GegnerSniper) > 0) bisSchuss = t;
+        auto game = newGame(openArea(), values);
+        game->setInvulnerable(true);
+        game->setEnemiesStandStill(true);
+        game->teleportPlayer({0.0f, 0.0f, -1.0f}, 0.0f);
+        const int eIdx = game->spawnEnemy(EnemyType::Sniper, {0.0f, 0.0f, 26.0f}, PI);
+        const SoldierState& es = enemy(*game, eIdx);
+        for (int t = 0; t < seconds(3.0f) && !game->enemyInCombat(eIdx); ++t) game->step({});
+        REQUIRE(game->enemyInCombat(eIdx));
+        const AimAngles aim = aimAt(*game, es.figure.pos + Vec3{0.0f, 1.15f, 0.0f});
+        runTicks(*game, BTN_AIM, seconds(1.45f), aim.yaw, aim.pitch);
+        const float hpBefore = es.health;
+        game->step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+        REQUIRE(es.alive);
+        REQUIRE(es.health < hpBefore); // hit landed -> flinch
+        int untilShot = -1;
+        for (int t = 0; t < seconds(4.0f) && untilShot < 0; ++t) {
+            game->step({});
+            if (countEvents(*game, EventKind::EnemySniper) > 0) untilShot = t;
         }
-        REQUIRE(bisSchuss >= 0);
-        const float sekBisSchuss = static_cast<float>(bisSchuss) / 60.0f;
-        MESSAGE("Nach Treffer/Zucken am Sniper: Schuss nach " << sekBisSchuss << " s");
-        CHECK(sekBisSchuss >= sn.zielzeit - 0.15f);
+        REQUIRE(untilShot >= 0);
+        const float secUntilShot = static_cast<float>(untilShot) / 60.0f;
+        MESSAGE("After hit/flinch on Sniper: shot after " << secUntilShot << " s");
+        CHECK(secUntilShot >= sn.aimTime - 0.15f);
     }
 }
 
-TEST_CASE("Sniper-Upgrade: Schneller Stellungswechsel (~2,2 s) und Flanken-Sprint ohne Sicht") {
-    const auto werte = ladeTestWerte();
-    const SniperWerte& sn = werte->sniper;
-    // 12 m breite, 4 m hohe Betonwand zwischen Spieler und Sniper.
-    const Block mauer = wand({0.0f, 2.0f, 12.0f}, {12.0f, 4.0f, 0.6f});
-    auto spiel = neuesSpiel(freieFlaeche({mauer}), werte);
-    spiel->setzeUnverwundbar(true);
-    // Spieler steht kurz deutlich neben der Wand (Sichtlinie kreuzt z = 12 bei x = 7 > 6), damit der Sniper ihn sieht.
-    spiel->versetzeSpieler({14.0f, 0.0f, -4.0f}, 0.0f);
-    const int g = spiel->setzeGegner(GegnerTyp::Sniper, {0.0f, 0.0f, 28.0f}, PI);
-    const SoldatZustand& gz = gegner(*spiel, g);
-    for (int t = 0; t < sekunden(3.0f) && !spiel->gegnerImKampf(g); ++t) spiel->schritt({});
-    REQUIRE(spiel->gegnerImKampf(g));
+TEST_CASE("Sniper upgrade: fast reposition (~2.2 s) and flank sprint without sight") {
+    const auto values = loadTestValues();
+    const SniperValues& sn = values->sniperEnemy;
+    // 12 m wide, 4 m high concrete wall between player and Sniper.
+    const Block wallBlock = wall({0.0f, 2.0f, 12.0f}, {12.0f, 4.0f, 0.6f});
+    auto game = newGame(openArea({wallBlock}), values);
+    game->setInvulnerable(true);
+    // Player stands briefly clearly beside the wall (sightline crosses z = 12 at x = 7 > 6), so Sniper sees him.
+    game->teleportPlayer({14.0f, 0.0f, -4.0f}, 0.0f);
+    const int eIdx = game->spawnEnemy(EnemyType::Sniper, {0.0f, 0.0f, 28.0f}, PI);
+    const SoldierState& es = enemy(*game, eIdx);
+    for (int t = 0; t < seconds(3.0f) && !game->enemyInCombat(eIdx); ++t) game->step({});
+    REQUIRE(game->enemyInCombat(eIdx));
 
-    // Jetzt hinter die breite Mauer gehen: Sichtlinie ist komplett unterbrochen.
-    spiel->versetzeSpieler({0.0f, 0.0f, -4.0f}, 0.0f);
-    REQUIRE_FALSE(sichtbarVomGegner(*spiel, g));
-    const Vec3 startOrt = gz.figur.pos;
-    Vec3 vorher = startOrt;
-    int bewegtBei = -1, schussBei = -1;
-    float maxTempo = 0.0f;
-    for (int t = 0; t < sekunden(12.0f); ++t) {
-        spiel->schritt({});
-        const Vec3 p = gz.figur.pos;
-        if (bewegtBei < 0 && abstandFlach(p, startOrt) > 0.5f) bewegtBei = t;
-        maxTempo = std::max(maxTempo, abstandFlach(p, vorher) * static_cast<float>(TAKTE_PRO_SEKUNDE));
-        vorher = p;
-        if (schussBei < 0 && zaehle(*spiel, EreignisArt::GegnerSniper) > 0) schussBei = t;
+    // Now step behind the wide wall: line of sight is completely broken.
+    game->teleportPlayer({0.0f, 0.0f, -4.0f}, 0.0f);
+    REQUIRE_FALSE(visibleFromEnemy(*game, eIdx));
+    const Vec3 startPos = es.figure.pos;
+    Vec3 prev = startPos;
+    int movedAt = -1, shotAt = -1;
+    float maxSpeed = 0.0f;
+    for (int t = 0; t < seconds(12.0f); ++t) {
+        game->step({});
+        const Vec3 p = es.figure.pos;
+        if (movedAt < 0 && flatDist(p, startPos) > 0.5f) movedAt = t;
+        maxSpeed = std::max(maxSpeed, flatDist(p, prev) * static_cast<float>(TICKS_PER_SECOND));
+        prev = p;
+        if (shotAt < 0 && countEvents(*game, EventKind::EnemySniper) > 0) shotAt = t;
     }
-    REQUIRE(bewegtBei >= 0);
-    const float wechselSek = static_cast<float>(bewegtBei) / 60.0f;
-    MESSAGE("Sniper Stellungswechsel nach " << wechselSek << " s (Soll ~" << sn.stellungswechsel
-                                            << " s), Spitzentempo " << maxTempo << " m/s (Soll " << sn.rennTempo
-                                            << "), Schuss nach " << static_cast<float>(schussBei) / 60.0f << " s");
-    CHECK(wechselSek >= sn.stellungswechsel - 0.15f);
-    CHECK(wechselSek <= sn.stellungswechsel + 1.0f);
-    CHECK(maxTempo >= 0.80f * sn.rennTempo);
-    CHECK(schussBei >= 0); // hat die Mauer seitlich umgangen und wieder Sicht gewonnen
+    REQUIRE(movedAt >= 0);
+    const float repoSec = static_cast<float>(movedAt) / 60.0f;
+    MESSAGE("Sniper reposition after " << repoSec << " s (target ~" << sn.repositionTime
+                                       << " s), top speed " << maxSpeed << " m/s (target " << sn.runSpeed
+                                       << "), shot after " << static_cast<float>(shotAt) / 60.0f << " s");
+    CHECK(repoSec >= sn.repositionTime - 0.15f);
+    CHECK(repoSec <= sn.repositionTime + 1.0f);
+    CHECK(maxSpeed >= 0.80f * sn.runSpeed);
+    CHECK(shotAt >= 0); // flanked around the wall and regained sight
 }
 
-TEST_CASE("Sniper-Upgrade: Durchschlag durch leichte Holzdeckung (Kiste), Beton/Container blocken 100%, kein blindes Wallhacking") {
-    const auto werte = werteMit([](Werte& w) { w.sniper.trefferStill = 1.0f; });
-    const SniperWerte& sn = werte->sniper;
+TEST_CASE("Sniper upgrade: penetration through light wooden cover (crate), concrete/container block 100%, no blind wallhacking") {
+    const auto values = valuesWith([](Values& v) { v.sniperEnemy.hitStill = 1.0f; });
+    const SniperValues& sn = values->sniperEnemy;
 
-    auto baueDeckung = [](BlockArt art, Vec3 mitte, Vec3 groesse) {
+    auto buildCover = [](BlockKind kind, Vec3 center, Vec3 size) {
         Block b;
-        b.mitte = mitte;
-        b.groesse = groesse;
-        b.art = art;
+        b.center = center;
+        b.size = size;
+        b.kind = kind;
         return b;
     };
 
-    // 1. Leichte Holzdeckung (Kiste, 1,2 m tief): Nach direktem Sichtkontakt durchschlägt der Sniper die Kiste mit reduziertem Schaden.
+    // 1. Light wooden cover (crate, 1.2 m deep): after direct sight contact, Sniper penetrates crate with reduced damage.
     {
-        const Block kiste = baueDeckung(BlockArt::Kiste, {2.2f, 0.9f, 1.5f}, {2.4f, 1.8f, 1.2f});
-        auto spiel = neuesSpiel(freieFlaeche({kiste}), werte);
-        spiel->setzePanzerung(0.0f);
-        spiel->setzeGegnerStehen(true);
-        spiel->versetzeSpieler({-0.2f, 0.0f, 0.0f}, 0.0f);
-        const int g = spiel->setzeGegner(GegnerTyp::Sniper, {0.0f, 0.0f, 26.0f}, PI);
-        for (int t = 0; t < sekunden(3.0f) && !spiel->gegnerImKampf(g); ++t) spiel->schritt({});
-        REQUIRE(spiel->gegnerImKampf(g));
-        // Kurz anzielen lassen, dann direkt hinter die Holzkiste ducken.
-        laufe(*spiel, 0, sekunden(0.7f));
-        spiel->versetzeSpieler({2.2f, 0.0f, 0.0f}, 0.0f);
-        REQUIRE_FALSE(sichtbarVomGegner(*spiel, g));
+        const Block crate = buildCover(BlockKind::Crate, {2.2f, 0.9f, 1.5f}, {2.4f, 1.8f, 1.2f});
+        auto game = newGame(openArea({crate}), values);
+        game->setArmor(0.0f);
+        game->setEnemiesStandStill(true);
+        game->teleportPlayer({-0.2f, 0.0f, 0.0f}, 0.0f);
+        const int eIdx = game->spawnEnemy(EnemyType::Sniper, {0.0f, 0.0f, 26.0f}, PI);
+        for (int t = 0; t < seconds(3.0f) && !game->enemyInCombat(eIdx); ++t) game->step({});
+        REQUIRE(game->enemyInCombat(eIdx));
+        // Let him aim briefly, then duck right behind the wooden crate.
+        runTicks(*game, 0, seconds(0.7f));
+        game->teleportPlayer({2.2f, 0.0f, 0.0f}, 0.0f);
+        REQUIRE_FALSE(visibleFromEnemy(*game, eIdx));
 
-        const float hpVorher = spiel->zustand().spieler.gesundheit;
-        int schuesse = 0, einschlaege = 0, austritte = 0;
-        for (int t = 0; t < sekunden(3.0f) && schuesse == 0; ++t) {
-            spiel->schritt({});
-            schuesse += zaehle(*spiel, EreignisArt::GegnerSniper);
-            einschlaege += zaehle(*spiel, EreignisArt::Einschlag);
-            austritte += zaehle(*spiel, EreignisArt::Austritt);
+        const float hpBefore = game->state().player.health;
+        int shots = 0, impacts = 0, exits = 0;
+        for (int t = 0; t < seconds(3.0f) && shots == 0; ++t) {
+            game->step({});
+            shots += countEvents(*game, EventKind::EnemySniper);
+            impacts += countEvents(*game, EventKind::Impact);
+            exits += countEvents(*game, EventKind::ExitHole);
         }
-        const float schaden = hpVorher - spiel->zustand().spieler.gesundheit;
-        MESSAGE("Sniper-Durchschlag durch Holzkiste: Schüsse " << schuesse << ", Einschläge " << einschlaege
-                                                               << ", Austritte " << austritte << ", Schaden " << schaden
-                                                               << " (Soll " << sn.schaden * sn.durchschlagFaktor << ")");
-        CHECK(schuesse == 1);
-        CHECK(einschlaege >= 1);
-        CHECK(austritte >= 1);
-        CHECK(schaden == doctest::Approx(sn.schaden * sn.durchschlagFaktor));
+        const float dmg = hpBefore - game->state().player.health;
+        MESSAGE("Sniper penetration through wooden crate: shots " << shots << ", impacts " << impacts
+                                                                 << ", exits " << exits << ", damage " << dmg
+                                                                 << " (expected " << sn.damage * sn.penetrationFactor << ")");
+        CHECK(shots == 1);
+        CHECK(impacts >= 1);
+        CHECK(exits >= 1);
+        CHECK(dmg == doctest::Approx(sn.damage * sn.penetrationFactor));
     }
 
-    // 2. Harte Deckung (Betonwand 0,5 m und Metall-Container 2,44 m): blockt 100 %.
-    const Block harteDeckungen[2] = {
-        baueDeckung(BlockArt::Wand, {2.2f, 1.5f, 1.5f}, {3.0f, 3.0f, 0.5f}),
-        baueDeckung(BlockArt::Metall, {2.2f, 1.3f, 2.2f}, {2.44f, 2.6f, 2.44f}),
+    // 2. Hard cover (concrete wall 0.5 m and metal container 2.44 m): blocks 100%.
+    const Block hardCover[2] = {
+        buildCover(BlockKind::Wall, {2.2f, 1.5f, 1.5f}, {3.0f, 3.0f, 0.5f}),
+        buildCover(BlockKind::Metal, {2.2f, 1.3f, 2.2f}, {2.44f, 2.6f, 2.44f}),
     };
     for (int idx = 0; idx < 2; ++idx) {
         CAPTURE(idx);
-        auto spiel = neuesSpiel(freieFlaeche({harteDeckungen[idx]}), werte);
-        spiel->setzePanzerung(0.0f);
-        spiel->setzeGegnerStehen(true);
-        spiel->versetzeSpieler({-0.2f, 0.0f, 0.0f}, 0.0f);
-        const int g = spiel->setzeGegner(GegnerTyp::Sniper, {0.0f, 0.0f, 26.0f}, PI);
-        for (int t = 0; t < sekunden(3.0f) && !spiel->gegnerImKampf(g); ++t) spiel->schritt({});
-        REQUIRE(spiel->gegnerImKampf(g));
-        laufe(*spiel, 0, sekunden(0.7f));
-        spiel->versetzeSpieler({2.2f, 0.0f, 0.0f}, 0.0f);
-        REQUIRE_FALSE(sichtbarVomGegner(*spiel, g));
+        auto game = newGame(openArea({hardCover[idx]}), values);
+        game->setArmor(0.0f);
+        game->setEnemiesStandStill(true);
+        game->teleportPlayer({-0.2f, 0.0f, 0.0f}, 0.0f);
+        const int eIdx = game->spawnEnemy(EnemyType::Sniper, {0.0f, 0.0f, 26.0f}, PI);
+        for (int t = 0; t < seconds(3.0f) && !game->enemyInCombat(eIdx); ++t) game->step({});
+        REQUIRE(game->enemyInCombat(eIdx));
+        runTicks(*game, 0, seconds(0.7f));
+        game->teleportPlayer({2.2f, 0.0f, 0.0f}, 0.0f);
+        REQUIRE_FALSE(visibleFromEnemy(*game, eIdx));
 
-        const float hpVorher = spiel->zustand().spieler.gesundheit;
-        int schuesse = 0;
-        for (int t = 0; t < sekunden(3.5f); ++t) {
-            spiel->schritt({});
-            schuesse += zaehle(*spiel, EreignisArt::GegnerSniper);
+        const float hpBefore = game->state().player.health;
+        int shots = 0;
+        for (int t = 0; t < seconds(3.5f); ++t) {
+            game->step({});
+            shots += countEvents(*game, EventKind::EnemySniper);
         }
-        CHECK(schuesse == 0);
-        CHECK(spiel->zustand().spieler.gesundheit == doctest::Approx(hpVorher));
+        CHECK(shots == 0);
+        CHECK(game->state().player.health == doctest::Approx(hpBefore));
     }
 
-    // 3. Fairness: Kein blindes Wallhacking, wenn der Sniper den Spieler zuvor nie direkt gesehen hat.
+    // 3. Fairness: no blind wallhacking if the Sniper never saw the player directly before.
     {
-        const Block kiste = baueDeckung(BlockArt::Kiste, {2.2f, 0.9f, 1.5f}, {2.4f, 1.8f, 1.2f});
-        auto spiel = neuesSpiel(freieFlaeche({kiste}), werte);
-        spiel->setzePanzerung(0.0f);
-        spiel->setzeGegnerStehen(true);
-        spiel->versetzeSpieler({2.2f, 0.0f, 0.0f}, 0.0f); // von Anfang an hinter der Kiste versteckt
-        const int g = spiel->setzeGegner(GegnerTyp::Sniper, {0.0f, 0.0f, 26.0f}, PI);
-        REQUIRE_FALSE(sichtbarVomGegner(*spiel, g));
-        // Spieler schießt einmal: Sniper hört den Schuss und geht in den Kampf, darf aber nicht blind durchschießen.
-        spiel->schritt({TASTE_FEUERN, 0.0f, 0.0f});
-        REQUIRE(spiel->gegnerImKampf(g));
-        const float hpVorher = spiel->zustand().spieler.gesundheit;
-        int schuesse = 0;
-        for (int t = 0; t < sekunden(3.5f); ++t) {
-            spiel->schritt({});
-            schuesse += zaehle(*spiel, EreignisArt::GegnerSniper);
+        const Block crate = buildCover(BlockKind::Crate, {2.2f, 0.9f, 1.5f}, {2.4f, 1.8f, 1.2f});
+        auto game = newGame(openArea({crate}), values);
+        game->setArmor(0.0f);
+        game->setEnemiesStandStill(true);
+        game->teleportPlayer({2.2f, 0.0f, 0.0f}, 0.0f); // hidden behind crate from the start
+        const int eIdx = game->spawnEnemy(EnemyType::Sniper, {0.0f, 0.0f, 26.0f}, PI);
+        REQUIRE_FALSE(visibleFromEnemy(*game, eIdx));
+        // Player shoots once: Sniper hears the shot and enters combat, but must not shoot blindly through cover.
+        game->step({BTN_FIRE, 0.0f, 0.0f});
+        REQUIRE(game->enemyInCombat(eIdx));
+        const float hpBefore = game->state().player.health;
+        int shots = 0;
+        for (int t = 0; t < seconds(3.5f); ++t) {
+            game->step({});
+            shots += countEvents(*game, EventKind::EnemySniper);
         }
-        CHECK(schuesse == 0);
-        CHECK(spiel->zustand().spieler.gesundheit == doctest::Approx(hpVorher));
+        CHECK(shots == 0);
+        CHECK(game->state().player.health == doctest::Approx(hpBefore));
     }
 }
 
 // ---------------------------------------------------------------------------
-// Infiltrator-Upgrade: Keine Warnung, Backstab 115 vs Frontal 60, echtes Rücken-
-// Flankieren, einmaliger taktischer Rauch, deterministische Ausweich-Haken.
+// Infiltrator upgrade: no warning, backstab 115 vs frontal 60, true rear
+// flanking, one-time tactical smoke, deterministic evasive zig-zags.
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Infiltrator-Upgrade: Keine Warnung, Backstab 115 vs Frontalstich 60 und neue TOML-Werte") {
-    const auto werte = ladeTestWerte();
-    const InfiltratorWerte& in = werte->infiltrator;
-    CHECK(in.gesundheit == doctest::Approx(70.0f));
-    CHECK(in.schaden == doctest::Approx(6.0f));
-    CHECK(in.warnAbstand == doctest::Approx(0.0f));
-    CHECK(in.flankeBis == doctest::Approx(4.5f));
-    CHECK(in.messerSchaden == doctest::Approx(60.0f));
-    CHECK(in.messerRueckenSchaden == doctest::Approx(115.0f));
-    CHECK(in.messerRueckenWinkel == doctest::Approx(75.0f));
-    CHECK(in.rauchDauer == doctest::Approx(7.0f));
-    CHECK(in.rauchRadius == doctest::Approx(4.2f));
-    CHECK(in.hakenWeite == doctest::Approx(2.6f));
-    CHECK(in.hakenTakt == doctest::Approx(0.75f));
+TEST_CASE("Infiltrator upgrade: no warning, backstab 115 vs frontal stab 60 and new TOML values") {
+    const auto values = loadTestValues();
+    const InfiltratorValues& inf = values->infiltrator;
+    CHECK(inf.health == doctest::Approx(70.0f));
+    CHECK(inf.damage == doctest::Approx(6.0f));
+    CHECK(inf.warnDistance == doctest::Approx(0.0f));
+    CHECK(inf.flankMaxTime == doctest::Approx(4.5f));
+    CHECK(inf.knifeDamage == doctest::Approx(60.0f));
+    CHECK(inf.knifeBackstabDamage == doctest::Approx(115.0f));
+    CHECK(inf.knifeBackstabAngle == doctest::Approx(75.0f));
+    CHECK(inf.smokeDuration == doctest::Approx(7.0f));
+    CHECK(inf.smokeRadius == doctest::Approx(4.2f));
+    CHECK(inf.zigzagWidth == doctest::Approx(2.6f));
+    CHECK(inf.zigzagInterval == doctest::Approx(0.75f));
 
-    // Reine Messerschaden-Messung ohne MP-Streutreffer.
-    const auto nurMesser = werteMit([](Werte& w) {
-        w.infiltrator.trefferNah = 0.0f;
-        w.infiltrator.trefferFern = 0.0f;
+    // Pure knife damage measurement without stray SMG hits.
+    const auto knifeOnly = valuesWith([](Values& v) {
+        v.infiltrator.hitClose = 0.0f;
+        v.infiltrator.hitDistant = 0.0f;
     });
 
-    auto messeStich = [&](Vec3 gegnerOrt, float gegnerRichtung) {
-        auto spiel = neuesSpiel(freieFlaeche(), nurMesser);
-        spiel->setzePanzerung(0.0f);
-        spiel->setzeGegnerStehen(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f); // Spieler blickt nach +Z
-        spiel->setzeGegner(GegnerTyp::Infiltrator, gegnerOrt, gegnerRichtung);
-        const float hpVorher = spiel->zustand().spieler.gesundheit;
-        int warnungen = 0;
-        bool getroffen = false;
-        for (int t = 0; t < sekunden(5.0f) && !getroffen; ++t) {
-            spiel->schritt({});
-            warnungen += zaehle(*spiel, EreignisArt::GegnerNah);
-            for (const Ereignis& e : spiel->ereignisse()) {
-                if (e.art == EreignisArt::GegnerMesser && e.wert == 1) getroffen = true;
+    auto measureStab = [&](Vec3 enemyPos, float enemyFacing) {
+        auto game = newGame(openArea(), knifeOnly);
+        game->setArmor(0.0f);
+        game->setEnemiesStandStill(true);
+        game->teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f); // player faces +Z
+        game->spawnEnemy(EnemyType::Infiltrator, enemyPos, enemyFacing);
+        const float hpBefore = game->state().player.health;
+        int warnings = 0;
+        bool hit = false;
+        for (int t = 0; t < seconds(5.0f) && !hit; ++t) {
+            game->step({});
+            warnings += countEvents(*game, EventKind::EnemyClose);
+            for (const Event& e : game->events()) {
+                if (e.kind == EventKind::EnemyKnife && e.value == 1) hit = true;
             }
         }
-        REQUIRE(getroffen);
-        CHECK(warnungen == 0);
-        return hpVorher - spiel->zustand().spieler.gesundheit;
+        REQUIRE(hit);
+        CHECK(warnings == 0);
+        return hpBefore - game->state().player.health;
     };
 
-    // Frontal (+Z) und seitlich (90°): normaler Stich = 60 Schaden.
-    CHECK(messeStich({0.0f, 0.0f, 1.4f}, PI) == doctest::Approx(60.0f));
-    CHECK(messeStich({1.4f, 0.0f, 0.0f}, -0.5f * PI) == doctest::Approx(60.0f));
-    // Direkt von hinten (-Z) und schräg von hinten (45° hinter dem Rücken, innerhalb ±75°): Rückenstich = 115 Schaden!
-    CHECK(messeStich({0.0f, 0.0f, -1.4f}, 0.0f) == doctest::Approx(115.0f));
-    CHECK(messeStich({1.0f, 0.0f, -1.0f}, -0.25f * PI) == doctest::Approx(115.0f));
+    // Frontal (+Z) and side (90 deg): normal stab = 60 damage.
+    CHECK(measureStab({0.0f, 0.0f, 1.4f}, PI) == doctest::Approx(60.0f));
+    CHECK(measureStab({1.4f, 0.0f, 0.0f}, -0.5f * PI) == doctest::Approx(60.0f));
+    // Directly from behind (-Z) and diagonally from behind (45 deg behind back, within +-75 deg): backstab = 115 damage!
+    CHECK(measureStab({0.0f, 0.0f, -1.4f}, 0.0f) == doctest::Approx(115.0f));
+    CHECK(measureStab({1.0f, 0.0f, -1.0f}, -0.25f * PI) == doctest::Approx(115.0f));
 }
 
-TEST_CASE("Infiltrator-Upgrade: Echtes Ruecken-Flankieren anhand der Spieler-Blickrichtung") {
-    // Rauch kurz abschalten, um die reine Flanken-Route um das Sichtfeld herum in den Rücken zu messen.
-    const auto ohneRauch = werteMit([](Werte& w) { w.infiltrator.rauchDauer = 0.0f; });
+TEST_CASE("Infiltrator upgrade: true rear flanking based on player look direction") {
+    // Briefly disable smoke to measure the pure flanking route around the field of view to the back.
+    const auto noSmoke = valuesWith([](Values& v) { v.infiltrator.smokeDuration = 0.0f; });
 
-    // Fall 1: Spieler blickt nach +Z (gier = 0), Infiltrator startet frontal bei z = +22 -> umläuft in den Rücken (z < -0,5).
+    // Case 1: player faces +Z (yaw = 0), Infiltrator starts frontally at z = +22 -> flanks to the back (z < -0.5).
     {
-        auto spiel = neuesSpiel(freieFlaeche(), ohneRauch);
-        spiel->setzeUnverwundbar(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        const int g = spiel->setzeGegner(GegnerTyp::Infiltrator, {0.0f, 0.0f, 22.0f}, PI);
-        float maxSeite = 0.0f, minZ = 100.0f;
-        int stichTakt = -1;
-        Vec3 stichOrt;
-        for (int t = 0; t < sekunden(16.0f) && stichTakt < 0; ++t) {
-            spiel->schritt({});
-            const Vec3 p = gegner(*spiel, g).figur.pos;
-            maxSeite = std::max(maxSeite, std::fabs(p.x));
+        auto game = newGame(openArea(), noSmoke);
+        game->setInvulnerable(true);
+        game->teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        const int eIdx = game->spawnEnemy(EnemyType::Infiltrator, {0.0f, 0.0f, 22.0f}, PI);
+        float maxSide = 0.0f, minZ = 100.0f;
+        int stabTick = -1;
+        Vec3 stabPos;
+        for (int t = 0; t < seconds(16.0f) && stabTick < 0; ++t) {
+            game->step({});
+            const Vec3 p = enemy(*game, eIdx).figure.pos;
+            maxSide = std::max(maxSide, std::fabs(p.x));
             minZ = std::min(minZ, p.z);
-            if (zaehle(*spiel, EreignisArt::GegnerMesser) > 0) {
-                stichTakt = t;
-                stichOrt = p;
+            if (countEvents(*game, EventKind::EnemyKnife) > 0) {
+                stabTick = t;
+                stabPos = p;
             }
         }
-        MESSAGE("Infiltrator-Flanke (+Z Blick): max |x| = " << maxSeite << " m, min z = " << minZ << " m, Stich bei ("
-                                                            << stichOrt.x << ", " << stichOrt.z << ")");
-        REQUIRE(stichTakt >= 0);
-        CHECK(maxSeite > 5.0f);
-        CHECK(minZ < -0.5f); // wirklich hinter den Rücken des Spielers gelaufen
+        MESSAGE("Infiltrator flank (+Z look): max |x| = " << maxSide << " m, min z = " << minZ << " m, stab at ("
+                                                          << stabPos.x << ", " << stabPos.z << ")");
+        REQUIRE(stabTick >= 0);
+        CHECK(maxSide > 5.0f);
+        CHECK(minZ < -0.5f); // genuinely walked behind the player's back
     }
 
-    // Fall 2: Spieler blickt nach -Z (gier = PI), Infiltrator startet frontal bei z = -22 -> umläuft in den Rücken (z > +0,5).
+    // Case 2: player faces -Z (yaw = PI), Infiltrator starts frontally at z = -22 -> flanks to the back (z > +0.5).
     {
-        auto spiel = neuesSpiel(freieFlaeche(), ohneRauch);
-        spiel->setzeUnverwundbar(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, 0.0f}, PI);
-        const int g = spiel->setzeGegner(GegnerTyp::Infiltrator, {0.0f, 0.0f, -22.0f}, 0.0f);
-        float maxSeite = 0.0f, maxZ = -100.0f;
-        int stichTakt = -1;
-        for (int t = 0; t < sekunden(16.0f) && stichTakt < 0; ++t) {
-            spiel->schritt({0, PI, 0.0f});
-            const Vec3 p = gegner(*spiel, g).figur.pos;
-            maxSeite = std::max(maxSeite, std::fabs(p.x));
+        auto game = newGame(openArea(), noSmoke);
+        game->setInvulnerable(true);
+        game->teleportPlayer({0.0f, 0.0f, 0.0f}, PI);
+        const int eIdx = game->spawnEnemy(EnemyType::Infiltrator, {0.0f, 0.0f, -22.0f}, 0.0f);
+        float maxSide = 0.0f, maxZ = -100.0f;
+        int stabTick = -1;
+        for (int t = 0; t < seconds(16.0f) && stabTick < 0; ++t) {
+            game->step({0, PI, 0.0f});
+            const Vec3 p = enemy(*game, eIdx).figure.pos;
+            maxSide = std::max(maxSide, std::fabs(p.x));
             maxZ = std::max(maxZ, p.z);
-            if (zaehle(*spiel, EreignisArt::GegnerMesser) > 0) stichTakt = t;
+            if (countEvents(*game, EventKind::EnemyKnife) > 0) stabTick = t;
         }
-        MESSAGE("Infiltrator-Flanke (-Z Blick): max |x| = " << maxSeite << " m, max z = " << maxZ << " m");
-        REQUIRE(stichTakt >= 0);
-        CHECK(maxSeite > 5.0f);
-        CHECK(maxZ > 0.5f); // spiegelt sauber mit der Blickrichtung des Spielers
+        MESSAGE("Infiltrator flank (-Z look): max |x| = " << maxSide << " m, max z = " << maxZ << " m");
+        REQUIRE(stabTick >= 0);
+        CHECK(maxSide > 5.0f);
+        CHECK(maxZ > 0.5f); // mirrors cleanly with player's look direction
     }
 }
 
-TEST_CASE("Infiltrator-Upgrade: Einmalige taktische Rauchwolke blockiert Sicht und loest Gegenflanke aus") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("Infiltrator upgrade: one-time tactical smoke cloud blocks sight and triggers counter-flank") {
+    const auto values = loadTestValues();
 
-    // 1. Frontal auf Distanz entdeckt -> genau eine echte Rauchwolke, die Sichtlinien tatsächlich blockiert.
+    // 1. Spotted frontally at range -> exactly one real smoke cloud that actually blocks sightlines.
     {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f); // Blick direkt nach +Z auf den Infiltrator
-        const int g = spiel->setzeGegner(GegnerTyp::Infiltrator, {0.0f, 0.0f, 18.0f}, PI);
-        int rauchStarts = 0;
-        bool sichtBlockiert = false;
-        for (int t = 0; t < sekunden(4.0f); ++t) {
-            spiel->schritt({});
-            rauchStarts += zaehle(*spiel, EreignisArt::RauchStart);
-            if (!spiel->zustand().rauch.empty() && !sichtbarVomGegner(*spiel, g)) sichtBlockiert = true;
+        auto game = newGame(openArea(), values);
+        game->setInvulnerable(true);
+        game->teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f); // looking directly +Z at Infiltrator
+        const int eIdx = game->spawnEnemy(EnemyType::Infiltrator, {0.0f, 0.0f, 18.0f}, PI);
+        int smokeStarts = 0;
+        bool sightBlocked = false;
+        for (int t = 0; t < seconds(4.0f); ++t) {
+            game->step({});
+            smokeStarts += countEvents(*game, EventKind::SmokeStart);
+            if (!game->state().smoke.empty() && !visibleFromEnemy(*game, eIdx)) sightBlocked = true;
         }
-        MESSAGE("Infiltrator frontal entdeckt: Rauch-Starts " << rauchStarts << ", aktive Wolken "
-                                                            << spiel->zustand().rauch.size() << ", Sicht blockiert "
-                                                            << sichtBlockiert);
-        CHECK(rauchStarts == 1);
-        CHECK(spiel->zustand().rauch.size() == 1);
-        CHECK(sichtBlockiert);
+        MESSAGE("Infiltrator spotted frontally: smoke starts " << smokeStarts << ", active clouds "
+                                                              << game->state().smoke.size() << ", sight blocked "
+                                                              << sightBlocked);
+        CHECK(smokeStarts == 1);
+        CHECK(game->state().smoke.size() == 1);
+        CHECK(sightBlocked);
     }
 
-    // 2. Angeschossen (schaut vorher weg, bemerkt Spieler also erst durch den Treffer) -> zündet sofort seinen einmaligen Rauch.
+    // 2. Shot while facing away (notices player only via hit) -> immediately pops his one-time smoke.
     {
-        auto spiel = neuesSpiel(freieFlaeche(), werte);
-        spiel->setzeUnverwundbar(true);
-        spiel->versetzeSpieler({0.0f, 0.0f, 0.0f}, PI);
-        const int g = spiel->setzeGegner(GegnerTyp::Infiltrator, {12.0f, 0.0f, 12.0f}, 0.25f * PI); // schaut weg
-        const SoldatZustand& gz = gegner(*spiel, g);
-        const Blick blick = zieleAuf(*spiel, gz.figur.pos + Vec3{0.0f, 1.15f, 0.0f});
-        laufe(*spiel, TASTE_ZIELEN, sekunden(spiel->waffe().zielzeit) + 10, blick.gier, blick.neigung);
-        REQUIRE(spiel->zustand().rauch.empty()); // vorher kein Rauch gezündet
-        int rauchStarts = 0;
-        for (int t = 0; t < sekunden(1.0f) && rauchStarts == 0; ++t) {
-            const Blick b = zieleAuf(*spiel, gz.figur.pos + Vec3{0.0f, 1.15f, 0.0f});
-            spiel->schritt({TASTE_ZIELEN | (t == 0 ? TASTE_FEUERN : 0u), b.gier, b.neigung});
-            rauchStarts += zaehle(*spiel, EreignisArt::RauchStart);
+        auto game = newGame(openArea(), values);
+        game->setInvulnerable(true);
+        game->teleportPlayer({0.0f, 0.0f, 0.0f}, PI);
+        const int eIdx = game->spawnEnemy(EnemyType::Infiltrator, {12.0f, 0.0f, 12.0f}, 0.25f * PI); // facing away
+        const SoldierState& es = enemy(*game, eIdx);
+        const AimAngles aim = aimAt(*game, es.figure.pos + Vec3{0.0f, 1.15f, 0.0f});
+        runTicks(*game, BTN_AIM, seconds(game->weapon().adsTime) + 10, aim.yaw, aim.pitch);
+        REQUIRE(game->state().smoke.empty()); // no smoke popped beforehand
+        int smokeStarts = 0;
+        for (int t = 0; t < seconds(1.0f) && smokeStarts == 0; ++t) {
+            const AimAngles b = aimAt(*game, es.figure.pos + Vec3{0.0f, 1.15f, 0.0f});
+            game->step({BTN_AIM | (t == 0 ? BTN_FIRE : 0u), b.yaw, b.pitch});
+            smokeStarts += countEvents(*game, EventKind::SmokeStart);
         }
-        CHECK(rauchStarts == 1);
-        // Noch einmal länger laufen lassen: niemals ein zweiter Rauch!
-        for (int t = 0; t < sekunden(4.0f); ++t) {
-            spiel->schritt({});
-            rauchStarts += zaehle(*spiel, EreignisArt::RauchStart);
+        CHECK(smokeStarts == 1);
+        // Run longer: never pops a second smoke!
+        for (int t = 0; t < seconds(4.0f); ++t) {
+            game->step({});
+            smokeStarts += countEvents(*game, EventKind::SmokeStart);
         }
-        CHECK(rauchStarts == 1);
+        CHECK(smokeStarts == 1);
     }
 }
 
-TEST_CASE("Infiltrator-Upgrade: Deterministische Ausweich-Haken (Zickzack) im Sprint") {
-    const auto ohneRauch = werteMit([](Werte& w) { w.infiltrator.rauchDauer = 0.0f; });
-    auto laufeHaken = [&]() {
-        auto spiel = neuesSpiel(freieFlaeche(), ohneRauch);
-        spiel->setzeUnverwundbar(true);
-        // Spieler schaut nach -Z: Infiltrator bei +Z ist bereits hinter ihm und sprintet im Zickzack heran.
-        spiel->versetzeSpieler({0.0f, 0.0f, 0.0f}, PI);
-        const int g = spiel->setzeGegner(GegnerTyp::Infiltrator, {0.0f, 0.0f, 26.0f}, PI);
-        int richtung = 0, wechsel = 0;
-        Vec3 vorher = gegner(*spiel, g).figur.pos;
-        for (int t = 0; t < sekunden(6.0f); ++t) {
-            spiel->schritt({0, PI, 0.0f});
-            const Vec3 p = gegner(*spiel, g).figur.pos;
-            const float vx = (p.x - vorher.x) * static_cast<float>(TAKTE_PRO_SEKUNDE);
-            vorher = p;
-            if (abstandFlach(p, {}) < 4.0f) break;
-            if (vx > 0.8f && richtung != 1) {
-                if (richtung != 0) ++wechsel;
-                richtung = 1;
-            } else if (vx < -0.8f && richtung != -1) {
-                if (richtung != 0) ++wechsel;
-                richtung = -1;
+TEST_CASE("Infiltrator upgrade: deterministic evasive zig-zags while sprinting") {
+    const auto noSmoke = valuesWith([](Values& v) { v.infiltrator.smokeDuration = 0.0f; });
+    auto runZigZag = [&]() {
+        auto game = newGame(openArea(), noSmoke);
+        game->setInvulnerable(true);
+        // Player faces -Z: Infiltrator at +Z is already behind him and sprints in zig-zags.
+        game->teleportPlayer({0.0f, 0.0f, 0.0f}, PI);
+        const int eIdx = game->spawnEnemy(EnemyType::Infiltrator, {0.0f, 0.0f, 26.0f}, PI);
+        int dir = 0, changes = 0;
+        Vec3 prev = enemy(*game, eIdx).figure.pos;
+        for (int t = 0; t < seconds(6.0f); ++t) {
+            game->step({0, PI, 0.0f});
+            const Vec3 p = enemy(*game, eIdx).figure.pos;
+            const float vx = (p.x - prev.x) * static_cast<float>(TICKS_PER_SECOND);
+            prev = p;
+            if (flatDist(p, {}) < 4.0f) break;
+            if (vx > 0.8f && dir != 1) {
+                if (dir != 0) ++changes;
+                dir = 1;
+            } else if (vx < -0.8f && dir != -1) {
+                if (dir != 0) ++changes;
+                dir = -1;
             }
         }
-        return std::pair<int, std::uint64_t>{wechsel, spiel->pruefsumme()};
+        return std::pair<int, std::uint64_t>{changes, game->checksum()};
     };
-    const auto a = laufeHaken();
-    const auto b = laufeHaken();
-    MESSAGE("Infiltrator Zickzack-Haken: " << a.first << " Richtungswechsel im Sprint");
+    const auto a = runZigZag();
+    const auto b = runZigZag();
+    MESSAGE("Infiltrator zig-zag: " << a.first << " direction changes while sprinting");
     CHECK(a.first >= 2);
-    CHECK(a.second == b.second); // 100 % deterministisch
+    CHECK(a.second == b.second); // 100% deterministic
 }

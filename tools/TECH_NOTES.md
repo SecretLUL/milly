@@ -40,16 +40,16 @@
 ### Graphics, OpenGL & AMD Drivers
 - **Never use raylib headless screenshots or read directly from a hidden window:** Always render into an offscreen render target (texture) and export as PNG (avoids software fallback without shaders and AMD driver glitches).
 - **AMD OpenGL freeze guard:** Instance, smoke/fire, and light-cone VBOs use **buffer orphaning** (`glBufferData(NULL, GL_STREAM_DRAW)` + `glBufferSubData`), plus a **`glFenceSync` frame pacer** (max 2 frames in flight) and a **minimized guard** (skip 3D draw/`SwapBuffers` at 0×0). Default window mode for fresh installs is **Borderless Window** instead of exclusive fullscreen.
-- **Pixel-identical verification screenshots:** On the same GPU/PC, reproducible recordings must produce 0 differing pixels. Visual randomness in `client/` depends strictly on tick time (`zeitBild`) and a client-side RNG separated from core simulation.
+- **Pixel-identical verification screenshots:** On the same GPU/PC, reproducible recordings must produce 0 differing pixels. Visual randomness in `client/` depends strictly on tick time (`visualTime`) and a client-side RNG separated from core simulation.
 
 ### Recast/Detour (Enemy Navigation, `core/navigation.cpp`)
 - **`separationWeight` is a speed in m/s**, not a multiplier — active across the full `collisionQueryRange` (4.8 m). Values ≥ walk speed cause slow enemies (e.g. Heavy) to deadlock each other. Current tuned value: `0.5`.
-- **Stopped agents (`halteAn`) do not yield:** Check `Navigation::istEng` on stairs/doorways before stopping (`Spiel::bleibeStehen`).
-- **Blocked destinations:** `Navigation::unterwegs` treats "close to goal & no progress" as arrived.
-- **Do not repeatedly call `requestMoveTarget` for the same destination:** Discards the path and fills the 8-slot path queue. Always go through `Navigation::setzeZiel`.
+- **Stopped agents (`stopAgent`) do not yield:** Check `Navigation::isTight` on stairs/doorways before stopping (`Game::standStill`).
+- **Blocked destinations:** `Navigation::isMoving` treats "close to goal & no progress" as arrived.
+- **Do not repeatedly call `requestMoveTarget` for the same destination:** Discards the path and fills the 8-slot path queue. Always go through `Navigation::setTarget`.
 - **NavMesh changes (`rcMarkBoxArea`):** Alter polygon counts and therefore core checksums of fixed input recordings.
 
 ### Determinism, Networking & Linux
 - **Linux client & server build:** Natively on Linux via `./tools/build_linux.sh release` (GCC ≥ 12, X11, OpenGL 4.3, optional `libcurl`). On Windows, `tools\build.bat linux` builds the Linux server & core tests inside Docker (`milly-linux`, Debian 12).
 - **Snapshot budget:** Keep ENet snapshots strictly under **1,350 bytes MTU** (including 10-player boss worst case).
-- **Config validation:** Always validate new fields in `config/*.toml` inside `core/values.cpp` (`pruefeAbschnitte`).
+- **Config validation:** Always validate new fields in `config/*.toml` inside `core/values.cpp` (`validateSections`).

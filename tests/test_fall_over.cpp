@@ -1,7 +1,7 @@
-// Tests fuer das Umfallen (M5a, Schritt 3; PLAN.md „Festlegungen fuer M5“, Bereich „Umfallen“):
-// Gelenke mit Grenzen (nichts verdreht sich mehr), der Koerper faellt in Schussrichtung, Schrot wirft
-// staerker, Koerper bleiben 30 s liegen. Der Spielablauf darf sich dabei nicht aendern: Der Platz eines
-// toten Gegners wird so frei wie vorher.
+// Tests for falling over / ragdolls (M5a, step 3; PLAN.md "Fall over"):
+// Joint limits (nothing twists unnaturally), body falls in shot direction,
+// shotgun knocks back harder, bodies stay on the ground for 30 s.
+// Gameplay must not change: a dead enemy's space frees up just as before.
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -14,61 +14,61 @@
 #include <vector>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-constexpr float DT_TEST = static_cast<float>(TAKT_DAUER);
-// So weit darf ein Gelenk ueber seine Grenze hinaus: waehrend des Fallens (der Aufprall federt kurz nach)
-// und wenn der Koerper liegt (dann bleibt nichts verdreht). Bogenmass bzw. Meter beim Abstand der Gelenkpunkte.
-constexpr float TOLERANZ_FALLEN = 0.30f, TOLERANZ_LIEGT = 0.08f;
-constexpr float RISS_FALLEN = 0.08f, RISS_LIEGT = 0.02f;
-constexpr int LIEGT_AB_TAKT = 270; // nach 4,5 s
+constexpr float DT_TEST = static_cast<float>(TICK_DURATION);
+// How far a joint may exceed its limit: while falling (impact bounces briefly)
+// and when resting on the ground (nothing stays twisted). Radians or meters for joint gap.
+constexpr float TOLERANCE_FALLING = 0.30f, TOLERANCE_RESTING = 0.08f;
+constexpr float GAP_FALLING = 0.08f, GAP_RESTING = 0.02f;
+constexpr int RESTING_AFTER_TICK = 270; // after 4.5 s
 
-// Die Gelenke des Koerpers (wie in physics.cpp): Kind, Eltern, Gelenkpunkt im Einheitswuerfel des Kindes.
-struct GelenkTest {
-    TeilArt kind, eltern;
-    Vec3 anker;
+// Body joints (as in physics.cpp): child, parent, pivot in child unit cube.
+struct JointTest {
+    BodyPartKind child, parent;
+    Vec3 anchor;
 };
-const GelenkTest GELENKE[] = {
-    {TeilArt::Kopf, TeilArt::Brust, {0.0f, -0.5f, 0.0f}},
-    {TeilArt::Brust, TeilArt::Huefte, {0.0f, -0.5f, 0.0f}},
-    {TeilArt::OberarmLinks, TeilArt::Brust, {0.0f, 0.5f, 0.0f}},
-    {TeilArt::UnterarmLinks, TeilArt::OberarmLinks, {0.0f, 0.5f, 0.0f}},
-    {TeilArt::OberarmRechts, TeilArt::Brust, {0.0f, 0.5f, 0.0f}},
-    {TeilArt::UnterarmRechts, TeilArt::OberarmRechts, {0.0f, 0.5f, 0.0f}},
-    {TeilArt::OberschenkelLinks, TeilArt::Huefte, {0.0f, 0.5f, 0.0f}},
-    {TeilArt::UnterschenkelLinks, TeilArt::OberschenkelLinks, {0.0f, 0.5f, 0.0f}},
-    {TeilArt::FussLinks, TeilArt::UnterschenkelLinks, {0.0f, 0.39f, -0.22f}},
-    {TeilArt::OberschenkelRechts, TeilArt::Huefte, {0.0f, 0.5f, 0.0f}},
-    {TeilArt::UnterschenkelRechts, TeilArt::OberschenkelRechts, {0.0f, 0.5f, 0.0f}},
-    {TeilArt::FussRechts, TeilArt::UnterschenkelRechts, {0.0f, 0.39f, -0.22f}},
+const JointTest JOINTS[] = {
+    {BodyPartKind::Head, BodyPartKind::Chest, {0.0f, -0.5f, 0.0f}},
+    {BodyPartKind::Chest, BodyPartKind::Hips, {0.0f, -0.5f, 0.0f}},
+    {BodyPartKind::UpperArmLeft, BodyPartKind::Chest, {0.0f, 0.5f, 0.0f}},
+    {BodyPartKind::LowerArmLeft, BodyPartKind::UpperArmLeft, {0.0f, 0.5f, 0.0f}},
+    {BodyPartKind::UpperArmRight, BodyPartKind::Chest, {0.0f, 0.5f, 0.0f}},
+    {BodyPartKind::LowerArmRight, BodyPartKind::UpperArmRight, {0.0f, 0.5f, 0.0f}},
+    {BodyPartKind::ThighLeft, BodyPartKind::Hips, {0.0f, 0.5f, 0.0f}},
+    {BodyPartKind::ShinLeft, BodyPartKind::ThighLeft, {0.0f, 0.5f, 0.0f}},
+    {BodyPartKind::FootLeft, BodyPartKind::ShinLeft, {0.0f, 0.39f, -0.22f}},
+    {BodyPartKind::ThighRight, BodyPartKind::Hips, {0.0f, 0.5f, 0.0f}},
+    {BodyPartKind::ShinRight, BodyPartKind::ThighRight, {0.0f, 0.5f, 0.0f}},
+    {BodyPartKind::FootRight, BodyPartKind::ShinRight, {0.0f, 0.39f, -0.22f}},
 };
 
-const Mat4& teil(const LeichenTeile& t, TeilArt a) { return t[static_cast<std::size_t>(a)]; }
-const Mat4& teil(const FigurPose& p, TeilArt a) { return p[static_cast<std::size_t>(a)].welt; }
+const Mat4& partTransform(const RagdollParts& t, BodyPartKind a) { return t[static_cast<std::size_t>(a)]; }
+const Mat4& partTransform(const FigurePose& p, BodyPartKind a) { return p[static_cast<std::size_t>(a)].world; }
 
-Vec3 achse(const Mat4& m, int i) { return normiert(Vec3{m.m[4 * i], m.m[4 * i + 1], m.m[4 * i + 2]}); }
-// Richtung in den Achsen eines Teils (ohne seine Groesse).
-Vec3 inTeil(const Mat4& m, Vec3 r) { return {skalar(r, achse(m, 0)), skalar(r, achse(m, 1)), skalar(r, achse(m, 2))}; }
-float winkel(Vec3 a, Vec3 b) { return std::acos(std::clamp(skalar(normiert(a), normiert(b)), -1.0f, 1.0f)); }
+Vec3 axisOf(const Mat4& m, int i) { return normalized(Vec3{m.m[4 * i], m.m[4 * i + 1], m.m[4 * i + 2]}); }
+// Direction in the local axes of a part (without its scale).
+Vec3 inPartAxes(const Mat4& m, Vec3 r) { return {dot(r, axisOf(m, 0)), dot(r, axisOf(m, 1)), dot(r, axisOf(m, 2))}; }
+float angleBetween(Vec3 a, Vec3 b) { return std::acos(std::clamp(dot(normalized(a), normalized(b)), -1.0f, 1.0f)); }
 
-// Beugung eines Scharniers wie in figures.cpp gezaehlt: positiv = das Kind-Teil schwingt nach hinten (Knie).
-float beugung(const Mat4& eltern, const Mat4& kind) {
-    const Vec3 a = achse(eltern, 0);
-    Vec3 u = -achse(eltern, 1), v = -achse(kind, 1);
-    u = normiert(u - a * skalar(u, a));
-    v = normiert(v - a * skalar(v, a));
-    return std::atan2(skalar(kreuz(u, v), a), skalar(u, v));
+// Hinge flexion as measured in figures.cpp: positive = child swings backward (knee).
+float hingeFlexion(const Mat4& parent, const Mat4& child) {
+    const Vec3 a = axisOf(parent, 0);
+    Vec3 u = -axisOf(parent, 1), v = -axisOf(child, 1);
+    u = normalized(u - a * dot(u, a));
+    v = normalized(v - a * dot(v, a));
+    return std::atan2(dot(cross(u, v), a), dot(u, v));
 }
-// Wie weit das Kind-Teil seitlich aus der Ebene des Scharniers kippt (0 = gar nicht).
-float seitlich(const Mat4& eltern, const Mat4& kind) {
-    return std::asin(std::clamp(std::fabs(skalar(achse(kind, 1), achse(eltern, 0))), 0.0f, 1.0f));
+// How far the child part tilts sideways out of the hinge plane (0 = not at all).
+float lateralTilt(const Mat4& parent, const Mat4& child) {
+    return std::asin(std::clamp(std::fabs(dot(axisOf(child, 1), axisOf(parent, 0))), 0.0f, 1.0f));
 }
-// Laengsachse vom Gelenk ins Kind-Teil.
-Vec3 laengs(const Mat4& kind, Vec3 anker) { return normiert(ortVon(kind) - transformierePunkt(kind, anker)); }
+// Longitudinal axis from the joint into the child part.
+Vec3 longAxis(const Mat4& child, Vec3 anchor) { return normalized(positionOf(child) - transformPoint(child, anchor)); }
 
-bool endlich(const LeichenTeile& t) {
+bool allFinite(const RagdollParts& t) {
     for (const Mat4& m : t) {
         for (float f : m.m) {
             if (!std::isfinite(f)) return false;
@@ -77,427 +77,424 @@ bool endlich(const LeichenTeile& t) {
     return true;
 }
 
-// Eine Flaeche als Boden, darauf ein Koerper aus einer Haltung. Liefert die Physik.
-std::unique_ptr<Physik> bodenPhysik() {
-    auto p = std::make_unique<Physik>();
-    p->baueKarte({wand({0.0f, -0.5f, 0.0f}, {200.0f, 1.0f, 200.0f})});
+// A flat floor with a body from a pose. Returns the physics world.
+std::unique_ptr<Physics> floorPhysics() {
+    auto p = std::make_unique<Physics>();
+    p->buildMap({wall({0.0f, -0.5f, 0.0f}, {200.0f, 1.0f, 200.0f})});
     return p;
 }
 
-struct Haltung {
+struct PoseCase {
     std::string name;
-    Figur figur;
+    Figure figure;
 };
-std::vector<Haltung> haltungen() {
-    std::vector<Haltung> h;
-    Figur f;
+std::vector<PoseCase> testPoses() {
+    std::vector<PoseCase> h;
+    Figure f;
     f.pos = {0.0f, 0.0f, 0.0f};
-    f.schrittWeite = 0.0f;
-    h.push_back({"steht", f});
+    f.stride = 0.0f;
+    h.push_back({"standing", f});
     for (float phase : {0.0f, 1.2f, 2.5f, 4.0f, 5.5f}) {
-        Figur l = f;
-        l.schrittWeite = 1.0f;
-        l.laufPhase = phase;
-        h.push_back({"laeuft, Phase " + std::to_string(phase), l});
+        Figure l = f;
+        l.stride = 1.0f;
+        l.walkPhase = phase;
+        h.push_back({"walking, phase " + std::to_string(phase), l});
     }
-    Figur a = f;
-    a.anschlag = 1.0f;
-    a.zucken = 1.0f;
-    h.push_back({"im Anschlag, zuckt", a});
+    Figure a = f;
+    a.aim = 1.0f;
+    a.flinch = 1.0f;
+    h.push_back({"aiming, flinching", a});
     for (float phase : {0.0f, 2.0f}) {
-        Figur d = f;
-        d.ducken = 1.0f;
-        d.schrittWeite = 1.0f;
-        d.laufPhase = phase;
-        h.push_back({"geduckt, Phase " + std::to_string(phase), d});
+        Figure d = f;
+        d.crouch = 1.0f;
+        d.stride = 1.0f;
+        d.walkPhase = phase;
+        h.push_back({"crouched, phase " + std::to_string(phase), d});
     }
-    // Juggernaut (24.11.2026): die dicke Figur (Figur::fuelle = 1) muss genauso sauber umfallen.
-    Figur j = f;
-    j.fuelle = 1.0f;
-    h.push_back({"Juggernaut, steht", j});
-    Figur jl = j;
-    jl.schrittWeite = 1.0f;
-    jl.laufPhase = 1.2f;
-    jl.anschlag = 1.0f;
-    h.push_back({"Juggernaut, laeuft im Anschlag", jl});
+    // Juggernaut (24.11.2026): the bulky figure (Figure::bulk = 1) must fall over just as cleanly.
+    Figure j = f;
+    j.bulk = 1.0f;
+    h.push_back({"Juggernaut, standing", j});
+    Figure jl = j;
+    jl.stride = 1.0f;
+    jl.walkPhase = 1.2f;
+    jl.aim = 1.0f;
+    h.push_back({"Juggernaut, walking aiming", jl});
     return h;
 }
 
 } // namespace
 
-TEST_CASE("Umfallen: Gelenke bleiben in ihren Grenzen, haengen zusammen, und der Koerper kommt zur Ruhe") {
-    struct Stoss {
-        TeilArt teil;
-        Vec3 stoss;
+TEST_CASE("Fall over: joints stay within limits, remain connected, and the body comes to rest") {
+    struct Impulse {
+        BodyPartKind part;
+        Vec3 impulse;
     };
-    const float gewehr = 160.0f, schrot = 160.0f * 2.2f, explosion = 240.0f;
-    const std::vector<Stoss> stoesse = {
-        {TeilArt::Kopf, Vec3{0.0f, 0.1f, 1.0f} * gewehr},
-        {TeilArt::Brust, Vec3{0.7f, 0.0f, -0.7f} * schrot},
-        {TeilArt::OberschenkelLinks, Vec3{-1.0f, 0.2f, 0.0f} * gewehr},
-        {TeilArt::UnterarmRechts, Vec3{0.0f, 0.3f, -1.0f} * schrot},
-        {TeilArt::FussRechts, Vec3{1.0f, 0.0f, 0.3f} * gewehr},
-        {TeilArt::Brust, normiert(Vec3{0.3f, 0.8f, 0.5f}) * explosion},
+    const float rifle = 160.0f, shotgun = 160.0f * 2.2f, explosion = 240.0f;
+    const std::vector<Impulse> impulses = {
+        {BodyPartKind::Head, Vec3{0.0f, 0.1f, 1.0f} * rifle},
+        {BodyPartKind::Chest, Vec3{0.7f, 0.0f, -0.7f} * shotgun},
+        {BodyPartKind::ThighLeft, Vec3{-1.0f, 0.2f, 0.0f} * rifle},
+        {BodyPartKind::LowerArmRight, Vec3{0.0f, 0.3f, -1.0f} * shotgun},
+        {BodyPartKind::FootRight, Vec3{1.0f, 0.0f, 0.3f} * rifle},
+        {BodyPartKind::Chest, normalized(Vec3{0.3f, 0.8f, 0.5f}) * explosion},
     };
 
-    int faelle = 0;
-    float schlimmsteUeberschreitung = 0.0f, groessterRiss = 0.0f, groessteBewegungAmEnde = 0.0f;
-    float ueberschreitungLiegt = 0.0f, rissLiegt = 0.0f;
-    int spaetesteUnruhe = 0; // letzter Takt über alle Fälle, in dem sich noch ein Teil merklich bewegt hat
-    std::string spaetesterFall;
-    for (const Haltung& h : haltungen()) {
-        const FigurPose start = berechnePose(h.figur);
-        for (const Stoss& s : stoesse) {
+    int cases = 0;
+    float worstViolation = 0.0f, largestGap = 0.0f, maxEndMotion = 0.0f;
+    float restingViolation = 0.0f, restingGap = 0.0f;
+    int latestMotion = 0; // last tick across all cases in which any part still moving noticeably
+    std::string latestCase;
+    for (const PoseCase& h : testPoses()) {
+        const FigurePose start = computePose(h.figure);
+        for (const Impulse& s : impulses) {
             CAPTURE(h.name);
-            CAPTURE(static_cast<int>(s.teil));
-            auto physik = bodenPhysik();
-            const int nummer = physik->erzeugeLeiche(start, {0.0f, 0.0f, 1.5f}, static_cast<int>(s.teil), s.stoss);
+            CAPTURE(static_cast<int>(s.part));
+            auto physics = floorPhysics();
+            const int id = physics->createRagdoll(start, {0.0f, 0.0f, 1.5f}, static_cast<int>(s.part), s.impulse);
 
-            // Gelenkpunkte im Eltern-Teil (fuer den Test "haengt zusammen").
-            std::vector<Vec3> ankerImEltern;
-            for (const GelenkTest& g : GELENKE) {
-                Mat4 umgekehrt;
-                REQUIRE(kehreUm(teil(start, g.eltern), &umgekehrt));
-                ankerImEltern.push_back(transformierePunkt(umgekehrt, transformierePunkt(teil(start, g.kind), g.anker)));
+            // Joint anchors in parent part (for the "remains connected" test).
+            std::vector<Vec3> anchorInParent;
+            for (const JointTest& g : JOINTS) {
+                Mat4 inv;
+                REQUIRE(invert(partTransform(start, g.parent), &inv));
+                anchorInParent.push_back(transformPoint(inv, transformPoint(partTransform(start, g.child), g.anchor)));
             }
-            // Hals und Ruecken: Abweichung von der Lage beim Tod (im Eltern-Teil).
-            const Vec3 halsStart = inTeil(teil(start, TeilArt::Brust), laengs(teil(start, TeilArt::Kopf), {0.0f, -0.5f, 0.0f}));
-            const Vec3 rueckenStart = inTeil(teil(start, TeilArt::Huefte), laengs(teil(start, TeilArt::Brust), {0.0f, -0.5f, 0.0f}));
-            // Knoechel: Grenzen wie in physics.cpp, geoeffnet fuer die Haltung beim Tod.
-            const float knoechelL = beugung(teil(start, TeilArt::UnterschenkelLinks), teil(start, TeilArt::FussLinks));
-            const float knoechelR = beugung(teil(start, TeilArt::UnterschenkelRechts), teil(start, TeilArt::FussRechts));
+            // Neck and back: deviation from pose at death (in parent part).
+            const Vec3 neckStart = inPartAxes(partTransform(start, BodyPartKind::Chest), longAxis(partTransform(start, BodyPartKind::Head), {0.0f, -0.5f, 0.0f}));
+            const Vec3 backStart = inPartAxes(partTransform(start, BodyPartKind::Hips), longAxis(partTransform(start, BodyPartKind::Chest), {0.0f, -0.5f, 0.0f}));
+            // Ankles: limits as in physics.cpp, widened for the pose at death.
+            const float ankleL = hingeFlexion(partTransform(start, BodyPartKind::ShinLeft), partTransform(start, BodyPartKind::FootLeft));
+            const float ankleR = hingeFlexion(partTransform(start, BodyPartKind::ShinRight), partTransform(start, BodyPartKind::FootRight));
 
-            // Fuer jede Pruefung die schlimmste Ueberschreitung in diesem Fall (und in welchem Takt).
-            std::vector<std::pair<std::string, float>> schlimmste;
-            std::vector<int> schlimmsterTakt;
-            auto ueber = [&](const std::string& name0, float wert, float min, float max, int takt) {
-                const float u = std::max(min - wert, wert - max);
-                const std::string name = name0 + (takt >= LIEGT_AB_TAKT ? " (liegt)" : " (faellt)");
-                for (std::size_t i = 0; i < schlimmste.size(); ++i) {
-                    if (schlimmste[i].first != name) continue;
-                    if (u > schlimmste[i].second) {
-                        schlimmste[i].second = u;
-                        schlimmsterTakt[i] = takt;
+            // For each check, the worst violation in this case (and at which tick).
+            std::vector<std::pair<std::string, float>> worst;
+            std::vector<int> worstTick;
+            auto checkRange = [&](const std::string& name0, float val, float minVal, float maxVal, int tick) {
+                const float u = std::max(minVal - val, val - maxVal);
+                const std::string name = name0 + (tick >= RESTING_AFTER_TICK ? " (resting)" : " (falling)");
+                for (std::size_t i = 0; i < worst.size(); ++i) {
+                    if (worst[i].first != name) continue;
+                    if (u > worst[i].second) {
+                        worst[i].second = u;
+                        worstTick[i] = tick;
                     }
                     return;
                 }
-                schlimmste.push_back({name, u});
-                schlimmsterTakt.push_back(takt);
+                worst.push_back({name, u});
+                worstTick.push_back(tick);
             };
-            LeichenTeile t{}, vorher{}, fenster{};
-            int letzteUnruhe = 0;
-            for (int takt = 0; takt < 330; ++takt) {
-                physik->schritt(DT_TEST);
-                REQUIRE(physik->leseLeiche(nummer, t));
-                REQUIRE(endlich(t));
-                // Alle halbe Sekunde: Hat sich seit dem letzten Mal ein Teil 2 cm oder mehr bewegt?
-                if (takt % 30 == 29) {
-                    if (takt > 29) {
-                        float weg = 0.0f;
-                        for (std::size_t k = 0; k < t.size(); ++k) weg = std::max(weg, laenge(ortVon(t[k]) - ortVon(fenster[k])));
-                        if (weg >= 0.02f) letzteUnruhe = takt + 1;
+            RagdollParts t{}, prev{}, window{};
+            int lastMotion = 0;
+            for (int tick = 0; tick < 330; ++tick) {
+                physics->step(DT_TEST);
+                REQUIRE(physics->readRagdoll(id, t));
+                REQUIRE(allFinite(t));
+                // Every half second: did any part move 2 cm or more since last time?
+                if (tick % 30 == 29) {
+                    if (tick > 29) {
+                        float dist = 0.0f;
+                        for (std::size_t k = 0; k < t.size(); ++k) dist = std::max(dist, length(positionOf(t[k]) - positionOf(window[k])));
+                        if (dist >= 0.02f) lastMotion = tick + 1;
                     }
-                    fenster = t;
+                    window = t;
                 }
-                // Knie beugen sich nur nach hinten, Ellbogen nur nach vorn, keins seitlich.
-                ueber("Knie links", beugung(teil(t, TeilArt::OberschenkelLinks), teil(t, TeilArt::UnterschenkelLinks)), -0.05f, 2.95f, takt);
-                ueber("Knie rechts", beugung(teil(t, TeilArt::OberschenkelRechts), teil(t, TeilArt::UnterschenkelRechts)), -0.05f, 2.95f, takt);
-                ueber("Ellbogen links", beugung(teil(t, TeilArt::OberarmLinks), teil(t, TeilArt::UnterarmLinks)), -2.60f, 0.05f, takt);
-                ueber("Ellbogen rechts", beugung(teil(t, TeilArt::OberarmRechts), teil(t, TeilArt::UnterarmRechts)), -2.60f, 0.05f, takt);
-                ueber("Knoechel links", beugung(teil(t, TeilArt::UnterschenkelLinks), teil(t, TeilArt::FussLinks)),
-                      std::min(-1.0f, knoechelL - 0.05f), std::max(0.6f, knoechelL + 0.05f), takt);
-                ueber("Knoechel rechts", beugung(teil(t, TeilArt::UnterschenkelRechts), teil(t, TeilArt::FussRechts)),
-                      std::min(-1.0f, knoechelR - 0.05f), std::max(0.6f, knoechelR + 0.05f), takt);
-                ueber("Knie links seitlich", seitlich(teil(t, TeilArt::OberschenkelLinks), teil(t, TeilArt::UnterschenkelLinks)), 0.0f, 0.0f, takt);
-                ueber("Knie rechts seitlich", seitlich(teil(t, TeilArt::OberschenkelRechts), teil(t, TeilArt::UnterschenkelRechts)), 0.0f, 0.0f, takt);
-                ueber("Ellbogen links seitlich", seitlich(teil(t, TeilArt::OberarmLinks), teil(t, TeilArt::UnterarmLinks)), 0.0f, 0.0f, takt);
-                ueber("Ellbogen rechts seitlich", seitlich(teil(t, TeilArt::OberarmRechts), teil(t, TeilArt::UnterarmRechts)), 0.0f, 0.0f, takt);
-                // Schultern und Hueften: im Kegel um ihre Mitte; Hals und Ruecken: nah an der Lage beim Tod.
-                ueber("Schulter links", winkel(inTeil(teil(t, TeilArt::Brust), laengs(teil(t, TeilArt::OberarmLinks), {0, 0.5f, 0})), {0.25f, -0.707f, 0.707f}), 0.0f, 1.30f, takt);
-                ueber("Schulter rechts", winkel(inTeil(teil(t, TeilArt::Brust), laengs(teil(t, TeilArt::OberarmRechts), {0, 0.5f, 0})), {-0.25f, -0.707f, 0.707f}), 0.0f, 1.30f, takt);
-                ueber("Huefte links", winkel(inTeil(teil(t, TeilArt::Huefte), laengs(teil(t, TeilArt::OberschenkelLinks), {0, 0.5f, 0})), {0.10f, -0.88f, 0.48f}), 0.0f, 1.15f, takt);
-                ueber("Huefte rechts", winkel(inTeil(teil(t, TeilArt::Huefte), laengs(teil(t, TeilArt::OberschenkelRechts), {0, 0.5f, 0})), {-0.10f, -0.88f, 0.48f}), 0.0f, 1.15f, takt);
-                ueber("Hals", winkel(inTeil(teil(t, TeilArt::Brust), laengs(teil(t, TeilArt::Kopf), {0, -0.5f, 0})), halsStart), 0.0f, 0.60f, takt);
-                ueber("Ruecken", winkel(inTeil(teil(t, TeilArt::Huefte), laengs(teil(t, TeilArt::Brust), {0, -0.5f, 0})), rueckenStart), 0.0f, 0.45f, takt);
-                // Die Teile haengen zusammen (Abstand der beiden Gelenkpunkte, in Metern).
-                for (std::size_t g = 0; g < std::size(GELENKE); ++g) {
-                    const Vec3 a = transformierePunkt(teil(t, GELENKE[g].kind), GELENKE[g].anker);
-                    const Vec3 b = transformierePunkt(teil(t, GELENKE[g].eltern), ankerImEltern[g]);
-                    ueber("Riss Gelenk " + std::to_string(g), laenge(a - b), 0.0f, 0.0f, takt);
+                // Knees bend only backward, elbows only forward, neither sideways.
+                checkRange("Knee left", hingeFlexion(partTransform(t, BodyPartKind::ThighLeft), partTransform(t, BodyPartKind::ShinLeft)), -0.05f, 2.95f, tick);
+                checkRange("Knee right", hingeFlexion(partTransform(t, BodyPartKind::ThighRight), partTransform(t, BodyPartKind::ShinRight)), -0.05f, 2.95f, tick);
+                checkRange("Elbow left", hingeFlexion(partTransform(t, BodyPartKind::UpperArmLeft), partTransform(t, BodyPartKind::LowerArmLeft)), -2.60f, 0.05f, tick);
+                checkRange("Elbow right", hingeFlexion(partTransform(t, BodyPartKind::UpperArmRight), partTransform(t, BodyPartKind::LowerArmRight)), -2.60f, 0.05f, tick);
+                checkRange("Ankle left", hingeFlexion(partTransform(t, BodyPartKind::ShinLeft), partTransform(t, BodyPartKind::FootLeft)),
+                           std::min(-1.0f, ankleL - 0.05f), std::max(0.6f, ankleL + 0.05f), tick);
+                checkRange("Ankle right", hingeFlexion(partTransform(t, BodyPartKind::ShinRight), partTransform(t, BodyPartKind::FootRight)),
+                           std::min(-1.0f, ankleR - 0.05f), std::max(0.6f, ankleR + 0.05f), tick);
+                checkRange("Knee left lateral", lateralTilt(partTransform(t, BodyPartKind::ThighLeft), partTransform(t, BodyPartKind::ShinLeft)), 0.0f, 0.0f, tick);
+                checkRange("Knee right lateral", lateralTilt(partTransform(t, BodyPartKind::ThighRight), partTransform(t, BodyPartKind::ShinRight)), 0.0f, 0.0f, tick);
+                checkRange("Elbow left lateral", lateralTilt(partTransform(t, BodyPartKind::UpperArmLeft), partTransform(t, BodyPartKind::LowerArmLeft)), 0.0f, 0.0f, tick);
+                checkRange("Elbow right lateral", lateralTilt(partTransform(t, BodyPartKind::UpperArmRight), partTransform(t, BodyPartKind::LowerArmRight)), 0.0f, 0.0f, tick);
+                // Shoulders and hips: within cone around center; neck and back: close to pose at death.
+                checkRange("Shoulder left", angleBetween(inPartAxes(partTransform(t, BodyPartKind::Chest), longAxis(partTransform(t, BodyPartKind::UpperArmLeft), {0, 0.5f, 0})), {0.25f, -0.707f, 0.707f}), 0.0f, 1.30f, tick);
+                checkRange("Shoulder right", angleBetween(inPartAxes(partTransform(t, BodyPartKind::Chest), longAxis(partTransform(t, BodyPartKind::UpperArmRight), {0, 0.5f, 0})), {-0.25f, -0.707f, 0.707f}), 0.0f, 1.30f, tick);
+                checkRange("Hip left", angleBetween(inPartAxes(partTransform(t, BodyPartKind::Hips), longAxis(partTransform(t, BodyPartKind::ThighLeft), {0, 0.5f, 0})), {0.10f, -0.88f, 0.48f}), 0.0f, 1.15f, tick);
+                checkRange("Hip right", angleBetween(inPartAxes(partTransform(t, BodyPartKind::Hips), longAxis(partTransform(t, BodyPartKind::ThighRight), {0, 0.5f, 0})), {-0.10f, -0.88f, 0.48f}), 0.0f, 1.15f, tick);
+                checkRange("Neck", angleBetween(inPartAxes(partTransform(t, BodyPartKind::Chest), longAxis(partTransform(t, BodyPartKind::Head), {0, -0.5f, 0})), neckStart), 0.0f, 0.60f, tick);
+                checkRange("Back", angleBetween(inPartAxes(partTransform(t, BodyPartKind::Hips), longAxis(partTransform(t, BodyPartKind::Chest), {0, -0.5f, 0})), backStart), 0.0f, 0.45f, tick);
+                // Parts stay connected (distance between the two joint anchors, in meters).
+                for (std::size_t g = 0; g < std::size(JOINTS); ++g) {
+                    const Vec3 a = transformPoint(partTransform(t, JOINTS[g].child), JOINTS[g].anchor);
+                    const Vec3 b = transformPoint(partTransform(t, JOINTS[g].parent), anchorInParent[g]);
+                    checkRange("Gap joint " + std::to_string(g), length(a - b), 0.0f, 0.0f, tick);
                 }
-                if (takt == 299) vorher = t;
+                if (tick == 299) prev = t;
             }
-            for (std::size_t i = 0; i < schlimmste.size(); ++i) {
-                CAPTURE(schlimmste[i].first);
-                CAPTURE(schlimmste[i].second);
-                CAPTURE(schlimmsterTakt[i]);
-                const bool riss = schlimmste[i].first.rfind("Riss", 0) == 0;
-                const bool liegt = schlimmste[i].first.find("(liegt)") != std::string::npos;
-                const float grenze = riss ? (liegt ? RISS_LIEGT : RISS_FALLEN) : (liegt ? TOLERANZ_LIEGT : TOLERANZ_FALLEN);
-                CHECK(schlimmste[i].second <= grenze);
-                float& gesamt = riss ? (liegt ? rissLiegt : groessterRiss) : (liegt ? ueberschreitungLiegt : schlimmsteUeberschreitung);
-                gesamt = std::max(gesamt, schlimmste[i].second);
+            for (std::size_t i = 0; i < worst.size(); ++i) {
+                CAPTURE(worst[i].first);
+                CAPTURE(worst[i].second);
+                CAPTURE(worstTick[i]);
+                const bool isGap = worst[i].first.rfind("Gap", 0) == 0;
+                const bool resting = worst[i].first.find("(resting)") != std::string::npos;
+                const float limit = isGap ? (resting ? GAP_RESTING : GAP_FALLING) : (resting ? TOLERANCE_RESTING : TOLERANCE_FALLING);
+                CHECK(worst[i].second <= limit);
+                float& overall = isGap ? (resting ? restingGap : largestGap) : (resting ? restingViolation : worstViolation);
+                overall = std::max(overall, worst[i].second);
             }
-            // Nach 5 s liegt der Koerper still (in der halben Sekunde danach bewegt sich kein Teil mehr als 2 cm).
-            float bewegung = 0.0f;
-            for (std::size_t k = 0; k < t.size(); ++k) bewegung = std::max(bewegung, laenge(ortVon(t[k]) - ortVon(vorher[k])));
-            groessteBewegungAmEnde = std::max(groessteBewegungAmEnde, bewegung);
-            CHECK(bewegung < 0.02f);
-            // Und zwar mit Abstand: Schon nach 4 s rührt sich nichts mehr. (Am 24.11.2026 pendelte der frei hängende
-            // Arm eines Juggernauts, der auf der Seite lag, unter Linux über 15 s lang aus; seitdem bremst die Physik
-            // einen Körper stärker, sobald sein Rumpf still liegt. Gemessen danach: spätestens nach 3 s Ruhe, unter
-            // Windows und unter Linux.)
-            CHECK(letzteUnruhe <= 240);
-            if (letzteUnruhe > spaetesteUnruhe) {
-                spaetesteUnruhe = letzteUnruhe;
-                spaetesterFall = h.name + ", Stoss auf Teil " + std::to_string(static_cast<int>(s.teil));
+            // After 5 s the body lies still (in the half second after, no part moves more than 2 cm).
+            float motion = 0.0f;
+            for (std::size_t k = 0; k < t.size(); ++k) motion = std::max(motion, length(positionOf(t[k]) - positionOf(prev[k])));
+            maxEndMotion = std::max(maxEndMotion, motion);
+            CHECK(motion < 0.02f);
+            // With plenty of margin: after 4 s nothing moves anymore.
+            CHECK(lastMotion <= 240);
+            if (lastMotion > latestMotion) {
+                latestMotion = lastMotion;
+                latestCase = h.name + ", impulse on part " + std::to_string(static_cast<int>(s.part));
             }
-            // Er liegt auf dem Boden, nicht darin und nicht in der Luft.
+            // Body lies on the floor, not inside it and not floating in the air.
             for (const Mat4& m : t) {
-                CHECK(ortVon(m).y > -0.05f);
-                CHECK(ortVon(m).y < 0.8f);
+                CHECK(positionOf(m).y > -0.05f);
+                CHECK(positionOf(m).y < 0.8f);
             }
-            ++faelle;
+            ++cases;
         }
     }
-    MESSAGE("Umfallen: " << faelle << " Faelle. Schlimmste Ueberschreitung einer Gelenkgrenze beim Fallen "
-                         << schlimmsteUeberschreitung << " rad, im Liegen " << ueberschreitungLiegt
-                         << " rad; groesster Abstand der Gelenkpunkte beim Fallen " << groessterRiss << " m, im Liegen "
-                         << rissLiegt << " m; Bewegung nach 5 s hoechstens " << groessteBewegungAmEnde
-                         << " m; der unruhigste Fall liegt nach " << spaetesteUnruhe << " Takten still (" << spaetesterFall << ")");
+    MESSAGE("Fall over: " << cases << " cases. Worst joint limit violation while falling "
+                          << worstViolation << " rad, while resting " << restingViolation
+                          << " rad; largest joint anchor gap while falling " << largestGap << " m, while resting "
+                          << restingGap << " m; max motion after 5 s " << maxEndMotion
+                          << " m; latest case to settle took " << latestMotion << " ticks (" << latestCase << ")");
 }
 
-TEST_CASE("Umfallen: der Koerper faellt in Schussrichtung, Schrot wirft staerker") {
-    Figur f;
-    f.schrittWeite = 0.0f; // steht, schaut nach +Z
-    const FigurPose pose = berechnePose(f);
-    // Schuss von links auf die Brust: Stoss nach +X.
-    auto seitwaerts = [&](float staerke) {
-        auto physik = bodenPhysik();
-        const int nummer = physik->erzeugeLeiche(pose, {}, static_cast<int>(TeilArt::Brust), Vec3{1.0f, 0.0f, 0.0f} * staerke);
-        for (int i = 0; i < 120; ++i) physik->schritt(DT_TEST);
-        LeichenTeile t{};
-        REQUIRE(physik->leseLeiche(nummer, t));
-        return ortVon(teil(t, TeilArt::Huefte)).x;
+TEST_CASE("Fall over: body falls in shot direction, shotgun knocks back harder") {
+    Figure f;
+    f.stride = 0.0f; // standing, facing +Z
+    const FigurePose pose = computePose(f);
+    // Shot from the left on the chest: impulse toward +X.
+    auto sideways = [&](float strength) {
+        auto physics = floorPhysics();
+        const int id = physics->createRagdoll(pose, {}, static_cast<int>(BodyPartKind::Chest), Vec3{1.0f, 0.0f, 0.0f} * strength);
+        for (int i = 0; i < 120; ++i) physics->step(DT_TEST);
+        RagdollParts t{};
+        REQUIRE(physics->readRagdoll(id, t));
+        return positionOf(partTransform(t, BodyPartKind::Hips)).x;
     };
-    const float ohne = seitwaerts(0.0f), gewehr = seitwaerts(160.0f), schrot = seitwaerts(160.0f * 2.2f);
-    MESSAGE("Huefte nach 2 s seitlich: ohne Stoss " << ohne << " m, Gewehr " << gewehr << " m, Schrot " << schrot << " m");
-    CHECK(gewehr - ohne > 0.25f);
-    CHECK(schrot > gewehr * 1.3f);
+    const float none = sideways(0.0f), rifle = sideways(160.0f), shotgun = sideways(160.0f * 2.2f);
+    MESSAGE("Hips after 2 s sideways: no impulse " << none << " m, rifle " << rifle << " m, shotgun " << shotgun << " m");
+    CHECK(rifle - none > 0.25f);
+    CHECK(shotgun > rifle * 1.3f);
 
-    // Kopfschuss von vorn (Stoss nach +Z, der Gegner schaut zum Schuetzen, also nach -Z): faellt nach hinten.
-    Figur zumSchuetzen;
-    zumSchuetzen.richtung = PI;
-    const FigurPose p2 = berechnePose(zumSchuetzen);
-    auto physik = bodenPhysik();
-    const int nummer = physik->erzeugeLeiche(p2, {}, static_cast<int>(TeilArt::Kopf), Vec3{0.0f, 0.0f, 160.0f});
-    for (int i = 0; i < 120; ++i) physik->schritt(DT_TEST);
-    LeichenTeile t{};
-    REQUIRE(physik->leseLeiche(nummer, t));
-    CHECK(ortVon(teil(t, TeilArt::Kopf)).z > 0.6f); // der Kopf liegt in Schussrichtung hinter den Fuessen
+    // Headshot from the front (impulse toward +Z, enemy faces shooter, i.e. -Z): falls backward.
+    Figure facingShooter;
+    facingShooter.yaw = PI;
+    const FigurePose p2 = computePose(facingShooter);
+    auto physics = floorPhysics();
+    const int id = physics->createRagdoll(p2, {}, static_cast<int>(BodyPartKind::Head), Vec3{0.0f, 0.0f, 160.0f});
+    for (int i = 0; i < 120; ++i) physics->step(DT_TEST);
+    RagdollParts t{};
+    REQUIRE(physics->readRagdoll(id, t));
+    CHECK(positionOf(partTransform(t, BodyPartKind::Head)).z > 0.6f); // head lies behind the feet in shot direction
 }
 
-TEST_CASE("Koerper bleiben 30 s liegen; der Platz des Gegners wird nach 12 s frei wie bisher") {
-    Werte w = *ladeTestWerte();
-    w.soldat.anzahl = 0;
-    w.soldat.gesundheit = 1.0f;
-    const auto werte = std::make_shared<const Werte>(w);
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
-    Spiel spiel(std::move(k), werte, 7, Bau{});
-    spiel.stoppeWellen();
-    spiel.setzeUnverwundbar(true);
+TEST_CASE("Bodies stay on the ground for 30 s; enemy slot frees up after 12 s as before") {
+    Values w = *loadTestValues();
+    w.soldier.count = 0;
+    w.soldier.health = 1.0f;
+    const auto values = std::make_shared<const Values>(w);
+    Map k = buildEmptyMap();
+    k.waves = true;
+    k.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
+    Game game(std::move(k), values, 7, Build{});
+    game.stopWaves();
+    game.setInvulnerable(true);
 
-    const int g = spiel.setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 12.0f}, 0.0f);
+    const int g = game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 12.0f}, 0.0f);
     REQUIRE(g >= 0);
-    const Blick blick = zieleAuf(spiel, spiel.zustand().soldaten[static_cast<std::size_t>(g)].figur.pos + Vec3{0.0f, 1.25f, 0.0f});
-    laufe(spiel, TASTE_ZIELEN, sekunden(spiel.waffe().zielzeit) + 3, blick.gier, blick.neigung);
-    spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-    REQUIRE_FALSE(spiel.zustand().soldaten[static_cast<std::size_t>(g)].lebt);
-    CHECK(spiel.zustand().soldaten[static_cast<std::size_t>(g)].leiche);
+    const AimAngles aim = aimAt(game, game.state().soldiers[static_cast<std::size_t>(g)].figure.pos + Vec3{0.0f, 1.25f, 0.0f});
+    runTicks(game, BTN_AIM, seconds(game.weapon().adsTime) + 3, aim.yaw, aim.pitch);
+    game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+    REQUIRE_FALSE(game.state().soldiers[static_cast<std::size_t>(g)].alive);
+    CHECK(game.state().soldiers[static_cast<std::size_t>(g)].corpse);
 
-    // Kurz vor 12 s: Der Koerper liegt noch auf dem Platz des Gegners.
-    laufe(spiel, 0, sekunden(11.9f));
-    CHECK(spiel.zustand().soldaten[static_cast<std::size_t>(g)].leiche);
-    CHECK(spiel.zustand().koerper.empty());
-    // Nach 12 s: Der Platz ist frei (ein neuer Gegner bekommt ihn, wie bisher), der Koerper liegt weiter.
-    laufe(spiel, 0, sekunden(0.2f));
-    CHECK_FALSE(spiel.zustand().soldaten[static_cast<std::size_t>(g)].leiche);
-    REQUIRE(spiel.zustand().koerper.size() == 1);
-    CHECK(spiel.zustand().koerper[0].alter == doctest::Approx(12.1f).epsilon(0.02));
-    CHECK(spiel.setzeGegner(GegnerTyp::Soldat, {5.0f, 0.0f, 12.0f}, 0.0f) == g);
-    CHECK(leichenAusblendung(spiel.zustand().koerper[0].alter) == 0.0f);
+    // Just before 12 s: body is still on the enemy's slot.
+    runTicks(game, 0, seconds(11.9f));
+    CHECK(game.state().soldiers[static_cast<std::size_t>(g)].corpse);
+    CHECK(game.state().corpses.empty());
+    // After 12 s: slot is free (a new enemy gets it, as before), body continues lying there.
+    runTicks(game, 0, seconds(0.2f));
+    CHECK_FALSE(game.state().soldiers[static_cast<std::size_t>(g)].corpse);
+    REQUIRE(game.state().corpses.size() == 1);
+    CHECK(game.state().corpses[0].age == doctest::Approx(12.1f).epsilon(0.02));
+    CHECK(game.spawnEnemy(EnemyType::Soldier, {5.0f, 0.0f, 12.0f}, 0.0f) == g);
+    CHECK(corpseFade(game.state().corpses[0].age) == 0.0f);
 
-    // Bei 29 s blendet er aus, nach 30 s ist er weg.
-    laufe(spiel, 0, sekunden(29.0f - 12.1f));
-    REQUIRE(spiel.zustand().koerper.size() == 1);
-    const float aus = leichenAusblendung(spiel.zustand().koerper[0].alter);
-    CHECK(aus > 0.2f);
-    CHECK(aus < 0.9f);
-    laufe(spiel, 0, sekunden(1.1f));
-    CHECK(spiel.zustand().koerper.empty());
+    // At 29 s it fades out, after 30 s it is gone.
+    runTicks(game, 0, seconds(29.0f - 12.1f));
+    REQUIRE(game.state().corpses.size() == 1);
+    const float fade = corpseFade(game.state().corpses[0].age);
+    CHECK(fade > 0.2f);
+    CHECK(fade < 0.9f);
+    runTicks(game, 0, seconds(1.1f));
+    CHECK(game.state().corpses.empty());
 }
 
-TEST_CASE("Koerper bleiben liegen: Testmap (Gegner erscheint neu) und hoechstens 32, die aeltesten blenden frueher aus") {
-    SUBCASE("Ohne Wellen (wie die Testmap): Der Gegner erscheint neu, sein alter Koerper bleibt liegen") {
-        Werte w = *ladeTestWerte();
-        w.soldat.anzahl = 1;
-        w.soldat.gesundheit = 1.0f;
-        w.soldat.wiederkehrNach = 2.0f;
-        Karte k = baueLeereKarte();
-        k.patrouillen = {{{0.0f, 0.0f, 12.0f}}}; // ein Soldat steht 12 m vor dem Spieler
-        Spiel spiel(std::move(k), std::make_shared<const Werte>(w), 3, Bau{});
-        spiel.setzeUnverwundbar(true);
-        const SoldatZustand& s = spiel.zustand().soldaten[0];
-        int schuesse = 0;
-        while (s.lebt && schuesse < 40) {
-            const Blick blick = zieleAuf(spiel, s.figur.pos + Vec3{0.0f, 1.25f, 0.0f});
-            laufe(spiel, TASTE_ZIELEN, sekunden(spiel.waffe().zielzeit) + 3, blick.gier, blick.neigung);
-            spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-            ++schuesse;
+TEST_CASE("Bodies stay on the ground: test map (enemy respawns) and at most 32, oldest fade out earlier") {
+    SUBCASE("Without waves (like the test map): enemy respawns, old body stays on the ground") {
+        Values w = *loadTestValues();
+        w.soldier.count = 1;
+        w.soldier.health = 1.0f;
+        w.soldier.respawnDelay = 2.0f;
+        Map k = buildEmptyMap();
+        k.patrols = {{{0.0f, 0.0f, 12.0f}}}; // one soldier standing 12 m in front of the player
+        Game game(std::move(k), std::make_shared<const Values>(w), 3, Build{});
+        game.setInvulnerable(true);
+        const SoldierState& s = game.state().soldiers[0];
+        int shots = 0;
+        while (s.alive && shots < 40) {
+            const AimAngles aim = aimAt(game, s.figure.pos + Vec3{0.0f, 1.25f, 0.0f});
+            runTicks(game, BTN_AIM, seconds(game.weapon().adsTime) + 3, aim.yaw, aim.pitch);
+            game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+            ++shots;
         }
-        REQUIRE_FALSE(s.lebt);
-        laufe(spiel, 0, sekunden(2.2f));
-        CHECK(s.lebt); // neu erschienen, nach 2 s wie bisher
-        REQUIRE(spiel.zustand().koerper.size() == 1);
-        CHECK(spiel.zustand().koerper[0].alter > 2.0f);
+        REQUIRE_FALSE(s.alive);
+        runTicks(game, 0, seconds(2.2f));
+        CHECK(s.alive); // respawned after 2 s as before
+        REQUIRE(game.state().corpses.size() == 1);
+        CHECK(game.state().corpses[0].age > 2.0f);
     }
-    SUBCASE("Viele Koerper: hoechstens 32 bleiben ganz sichtbar") {
-        Werte w = *ladeTestWerte();
-        w.soldat.anzahl = 0;
-        w.soldat.gesundheit = 1.0f;
-        w.sturmgewehr.magazin = 100; // ohne Nachladen, damit alle Kills in kurzer Zeit fallen
-        const auto werte = std::make_shared<const Werte>(w);
-        Karte k = baueLeereKarte();
-        k.wellen = true;
-        k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
-        Spiel spiel(std::move(k), werte, 7, Bau{});
-        spiel.stoppeWellen();
-        spiel.setzeUnverwundbar(true);
+    SUBCASE("Many bodies: at most 32 remain fully visible") {
+        Values w = *loadTestValues();
+        w.soldier.count = 0;
+        w.soldier.health = 1.0f;
+        w.assaultRifle.magazine = 100; // no reloading so all kills happen quickly
+        const auto values = std::make_shared<const Values>(w);
+        Map k = buildEmptyMap();
+        k.waves = true;
+        k.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
+        Game game(std::move(k), values, 7, Build{});
+        game.stopWaves();
+        game.setInvulnerable(true);
         int kills = 0;
-        int meisteSichtbar = 0, meisteGesamt = 0;
+        int maxVisible = 0, maxTotal = 0;
         for (int i = 0; i < 44; ++i) {
             const float x = -8.0f + static_cast<float>(i % 9) * 2.0f;
-            const int g = spiel.setzeGegner(GegnerTyp::Soldat, {x, 0.0f, 12.0f}, 0.0f);
+            const int g = game.spawnEnemy(EnemyType::Soldier, {x, 0.0f, 12.0f}, 0.0f);
             REQUIRE(g >= 0);
-            const SoldatZustand& s = spiel.zustand().soldaten[static_cast<std::size_t>(g)];
-            const Blick blick = zieleAuf(spiel, s.figur.pos + Vec3{0.0f, 1.25f, 0.0f});
-            laufe(spiel, TASTE_ZIELEN, sekunden(spiel.waffe().zielzeit) + 3, blick.gier, blick.neigung);
-            spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-            kills += s.lebt ? 0 : 1;
+            const SoldierState& s = game.state().soldiers[static_cast<std::size_t>(g)];
+            const AimAngles aim = aimAt(game, s.figure.pos + Vec3{0.0f, 1.25f, 0.0f});
+            runTicks(game, BTN_AIM, seconds(game.weapon().adsTime) + 3, aim.yaw, aim.pitch);
+            game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+            kills += s.alive ? 0 : 1;
         }
-        for (int t = 0; t < sekunden(14.0f); ++t) {
-            spiel.schritt({0, 0.0f, 0.0f});
-            int sichtbar = 0;
-            for (const LiegenderKoerper& koerper : spiel.zustand().koerper) sichtbar += koerper.alter < LEICHE_LIEGT - LEICHE_AUSBLENDEN ? 1 : 0;
-            meisteSichtbar = std::max(meisteSichtbar, sichtbar);
-            meisteGesamt = std::max(meisteGesamt, static_cast<int>(spiel.zustand().koerper.size()));
+        for (int t = 0; t < seconds(14.0f); ++t) {
+            game.step({0, 0.0f, 0.0f});
+            int visible = 0;
+            for (const Corpse& corpse : game.state().corpses) visible += corpse.age < CORPSE_DURATION - CORPSE_FADE ? 1 : 0;
+            maxVisible = std::max(maxVisible, visible);
+            maxTotal = std::max(maxTotal, static_cast<int>(game.state().corpses.size()));
         }
-        MESSAGE("Viele Koerper: " << kills << " Kills, hoechstens " << meisteSichtbar << " ganz sichtbar, " << meisteGesamt
-                                  << " gleichzeitig in der Liste");
+        MESSAGE("Many bodies: " << kills << " kills, at most " << maxVisible << " fully visible, " << maxTotal
+                                << " simultaneously in the list");
         CHECK(kills >= 40);
-        CHECK(meisteSichtbar <= LEICHEN_MAX);
-        CHECK(meisteGesamt > LEICHEN_MAX); // es waren wirklich mehr, die aeltesten blenden gerade aus
+        CHECK(maxVisible <= CORPSES_MAX);
+        CHECK(maxTotal > CORPSES_MAX); // there really were more, the oldest are fading out
     }
 }
 
 namespace {
 
-// Leere Flaeche im Wellen-Modus, ohne Wellen, Spieler unverwundbar; Gegner halten viel aus.
-std::unique_ptr<Spiel> trefferArena(WaffenKlasse primaer = WaffenKlasse::Sturmgewehr) {
-    Werte w = *ladeTestWerte();
-    w.soldat.anzahl = 0;
-    w.soldat.gesundheit = 5000.0f;
-    w.gepanzerter.gesundheit = 5000.0f;
-    w.gepanzerter.helm = 5000.0f;
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
+// Open area in wave mode, without waves, player invulnerable; enemies have high HP.
+std::unique_ptr<Game> hitArena(WeaponClass primary = WeaponClass::AssaultRifle) {
+    Values w = *loadTestValues();
+    w.soldier.count = 0;
+    w.soldier.health = 5000.0f;
+    w.armored.health = 5000.0f;
+    w.armored.helmet = 5000.0f;
+    Map k = buildEmptyMap();
+    k.waves = true;
+    k.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
     Loadout l;
-    l.primaer = primaer;
-    auto spiel = std::make_unique<Spiel>(std::move(k), std::make_shared<const Werte>(w), 7, l);
-    spiel->stoppeWellen();
-    spiel->setzeUnverwundbar(true);
-    return spiel;
+    l.primary = primary;
+    auto game = std::make_unique<Game>(std::move(k), std::make_shared<const Values>(w), 7, l);
+    game->stopWaves();
+    game->setInvulnerable(true);
+    return game;
 }
 
-void schiesseEinmal(Spiel& spiel, Vec3 punkt) {
-    const Blick blick = zieleAuf(spiel, punkt);
-    laufe(spiel, TASTE_ZIELEN, sekunden(spiel.waffe().zielzeit) + 3, blick.gier, blick.neigung);
-    spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
+void shootOnce(Game& game, Vec3 point) {
+    const AimAngles aim = aimAt(game, point);
+    runTicks(game, BTN_AIM, seconds(game.weapon().adsTime) + 3, aim.yaw, aim.pitch);
+    game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
 }
 
-std::vector<Ereignis> gegnerTreffer(const Spiel& spiel) {
-    std::vector<Ereignis> liste;
-    for (const Ereignis& e : spiel.ereignisse()) {
-        if (e.art == EreignisArt::GegnerTreffer) liste.push_back(e);
+std::vector<Event> enemyHits(const Game& game) {
+    std::vector<Event> list;
+    for (const Event& e : game.events()) {
+        if (e.kind == EventKind::EnemyHit) list.push_back(e);
     }
-    return liste;
+    return list;
 }
 
-Vec3 mitteVon(const SoldatZustand& s, TeilArt t) {
-    return ortVon(berechnePose(s.figur)[static_cast<std::size_t>(t)].welt);
+Vec3 centerOf(const SoldierState& s, BodyPartKind t) {
+    return positionOf(computePose(s.figure)[static_cast<std::size_t>(t)].world);
 }
 
 } // namespace
 
-TEST_CASE("Treffer am Gegner: Reaktion je nach Stelle, Trefferwolke, Funken auf Panzerung und blauer Hitmarker") {
-    SUBCASE("Bein eines Soldaten: Reaktion am Bein, rote Wolke, weisser Hitmarker") {
-        auto spiel = trefferArena();
-        const int g = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 10.0f}, PI);
-        const SoldatZustand& s = spiel->zustand().soldaten[static_cast<std::size_t>(g)];
-        const Figur vorher = s.figur;
-        schiesseEinmal(*spiel, mitteVon(s, TeilArt::OberschenkelLinks));
-        REQUIRE(s.lebt);
-        const TeilArt teil = static_cast<TeilArt>(s.reaktionTeil);
-        CHECK((teil == TeilArt::OberschenkelLinks || teil == TeilArt::OberschenkelRechts ||
-               teil == TeilArt::UnterschenkelLinks || teil == TeilArt::UnterschenkelRechts));
-        CHECK(s.reaktionAlter < 0.02f);
-        CHECK(s.reaktionStaerke < 0.6f); // ein Gewehrtreffer: kein Taumeln
-        CHECK(s.reaktionRichtung.z > 0.9f); // die Kugel flog vom Spieler weg nach +Z
-        const auto e = gegnerTreffer(*spiel);
+TEST_CASE("Enemy hit: reaction depends on hit part, hit cloud, armor sparks, and blue hitmarker") {
+    SUBCASE("Soldier leg: reaction on leg, red cloud, white hitmarker") {
+        auto game = hitArena();
+        const int g = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 10.0f}, PI);
+        const SoldierState& s = game->state().soldiers[static_cast<std::size_t>(g)];
+        const Figure before = s.figure;
+        shootOnce(*game, centerOf(s, BodyPartKind::ThighLeft));
+        REQUIRE(s.alive);
+        const BodyPartKind part = static_cast<BodyPartKind>(s.reactPart);
+        CHECK((part == BodyPartKind::ThighLeft || part == BodyPartKind::ThighRight ||
+               part == BodyPartKind::ShinLeft || part == BodyPartKind::ShinRight));
+        CHECK(s.reactAge < 0.02f);
+        CHECK(s.reactStrength < 0.6f); // rifle hit: no stagger
+        CHECK(s.reactDir.z > 0.9f); // bullet flew away from player toward +Z
+        const auto e = enemyHits(*game);
         REQUIRE(e.size() == 1);
-        CHECK(e[0].wert == 0); // keine Panzerung, kein Kopf
-        CHECK_FALSE(spiel->zustand().anzeige.trefferMarkePanzer);
-        // Der Spielkern bewegt die Figur dafuer nicht: Ort und Richtung bleiben (die Reaktion zeichnet nur die Darstellung).
-        CHECK(laenge(s.figur.pos - vorher.pos) < 1.0e-4f);
-        CHECK(s.figur.richtung == doctest::Approx(vorher.richtung));
-        laufe(*spiel, 0, sekunden(0.5f));
-        CHECK(s.reaktionAlter > 0.45f);
+        CHECK(e[0].value == 0); // no armor, no head
+        CHECK_FALSE(game->state().hud.hitmarkerArmor);
+        // The game core does not move the figure for this: pos and yaw stay unchanged (reaction is visual only).
+        CHECK(length(s.figure.pos - before.pos) < 1.0e-4f);
+        CHECK(s.figure.yaw == doctest::Approx(before.yaw));
+        runTicks(*game, 0, seconds(0.5f));
+        CHECK(s.reactAge > 0.45f);
     }
-    SUBCASE("Gepanzerter: Brust und Helm geben Funken und den blauen Hitmarker") {
-        auto spiel = trefferArena();
-        const int g = spiel->setzeGegner(GegnerTyp::Gepanzerter, {0.0f, 0.0f, 10.0f}, PI);
-        const SoldatZustand& s = spiel->zustand().soldaten[static_cast<std::size_t>(g)];
-        schiesseEinmal(*spiel, mitteVon(s, TeilArt::Brust));
-        auto e = gegnerTreffer(*spiel);
+    SUBCASE("Armored: chest and helmet produce sparks and blue hitmarker") {
+        auto game = hitArena();
+        const int g = game->spawnEnemy(EnemyType::Armored, {0.0f, 0.0f, 10.0f}, PI);
+        const SoldierState& s = game->state().soldiers[static_cast<std::size_t>(g)];
+        shootOnce(*game, centerOf(s, BodyPartKind::Chest));
+        auto e = enemyHits(*game);
         REQUIRE(e.size() == 1);
-        CHECK(e[0].wert == 1);
-        CHECK(spiel->zustand().anzeige.trefferMarkePanzer);
-        laufe(*spiel, 0, sekunden(1.0f));
-        schiesseEinmal(*spiel, mitteVon(s, TeilArt::Kopf));
-        e = gegnerTreffer(*spiel);
+        CHECK(e[0].value == 1);
+        CHECK(game->state().hud.hitmarkerArmor);
+        runTicks(*game, 0, seconds(1.0f));
+        shootOnce(*game, centerOf(s, BodyPartKind::Head));
+        e = enemyHits(*game);
         REQUIRE(e.size() == 1);
-        CHECK(e[0].wert == 3); // Helm: Panzerung und Kopf
-        CHECK(spiel->zustand().anzeige.trefferMarkePanzer);
-        CHECK(static_cast<TeilArt>(s.reaktionTeil) == TeilArt::Kopf);
-        // Ein ungepanzertes Bein danach: wieder weiss.
-        laufe(*spiel, 0, sekunden(1.0f));
-        schiesseEinmal(*spiel, mitteVon(s, TeilArt::OberschenkelRechts));
-        e = gegnerTreffer(*spiel);
+        CHECK(e[0].value == 3); // helmet: armor and head
+        CHECK(game->state().hud.hitmarkerArmor);
+        CHECK(static_cast<BodyPartKind>(s.reactPart) == BodyPartKind::Head);
+        // Unarmored leg afterward: white again.
+        runTicks(*game, 0, seconds(1.0f));
+        shootOnce(*game, centerOf(s, BodyPartKind::ThighRight));
+        e = enemyHits(*game);
         REQUIRE(e.size() == 1);
-        CHECK(e[0].wert == 0);
-        CHECK_FALSE(spiel->zustand().anzeige.trefferMarkePanzer);
+        CHECK(e[0].value == 0);
+        CHECK_FALSE(game->state().hud.hitmarkerArmor);
     }
-    SUBCASE("Schrot: viele Kugeln, eine Reaktion mit voller Wucht (taumeln), hoechstens eine Meldung je Kugel") {
-        auto spiel = trefferArena(WaffenKlasse::Schrotflinte);
-        const int g = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 6.0f}, PI);
-        const SoldatZustand& s = spiel->zustand().soldaten[static_cast<std::size_t>(g)];
-        schiesseEinmal(*spiel, mitteVon(s, TeilArt::Brust));
-        const auto e = gegnerTreffer(*spiel);
+    SUBCASE("Shotgun: many pellets, one full-force reaction (stagger), at most one event per pellet") {
+        auto game = hitArena(WeaponClass::Shotgun);
+        const int g = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 6.0f}, PI);
+        const SoldierState& s = game->state().soldiers[static_cast<std::size_t>(g)];
+        shootOnce(*game, centerOf(s, BodyPartKind::Chest));
+        const auto e = enemyHits(*game);
         CHECK(e.size() >= 3);
-        CHECK(e.size() <= static_cast<std::size_t>(spiel->waffe().kugeln));
-        CHECK(s.reaktionStaerke >= 0.99f);
+        CHECK(e.size() <= static_cast<std::size_t>(game->weapon().pellets));
+        CHECK(s.reactStrength >= 0.99f);
     }
 }

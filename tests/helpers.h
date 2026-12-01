@@ -1,4 +1,4 @@
-// Gemeinsame Helfer für die Tests der Szene „spiel“.
+// Shared helpers for game simulation tests.
 #pragma once
 
 #include "core/input.h"
@@ -13,101 +13,97 @@
 #include <sstream>
 #include <string>
 
-namespace testhilfe {
+namespace test_helpers {
 
 using namespace milly;
 
-// Ordner mit den echten Werte-Dateien des Projekts. Die Tests rechnen mit den
-// Werten, die auch das Spiel benutzt.
-inline std::string werteOrdner() {
+// Directory with the project's real config files. Tests run with the same values the game uses.
+inline std::string configDir() {
     return std::string(MILLY_SOURCE_DIR) + "/config";
 }
 
-inline std::string liesDatei(const std::string& name) {
-    std::ifstream ein(werteOrdner() + "/" + name, std::ios::binary);
-    std::ostringstream inhalt;
-    inhalt << ein.rdbuf();
-    return inhalt.str();
+inline std::string readConfigFile(const std::string& name) {
+    std::ifstream in(configDir() + "/" + name, std::ios::binary);
+    std::ostringstream content;
+    content << in.rdbuf();
+    return content.str();
 }
 
-inline std::shared_ptr<const Werte> ladeTestWerte() {
-    std::string fehler;
-    const auto werte = ladeWerte(werteOrdner(), &fehler);
-    if (!werte) throw std::runtime_error("Werte nicht lesbar: " + fehler);
-    return std::make_shared<const Werte>(*werte);
+inline std::shared_ptr<const Values> loadTestValues() {
+    std::string err;
+    const auto values = loadValues(configDir(), &err);
+    if (!values) throw std::runtime_error("Values not readable: " + err);
+    return std::make_shared<const Values>(*values);
 }
 
-// Wie ladeTestWerte, aber mit einer festen Zahl von Soldaten.
-inline std::shared_ptr<const Werte> werteMitSoldaten(int anzahl) {
-    Werte werte = *ladeTestWerte();
-    werte.soldat.anzahl = anzahl;
-    return std::make_shared<const Werte>(werte);
+// Like loadTestValues, but with a fixed number of soldiers.
+inline std::shared_ptr<const Values> valuesWithSoldiers(int count) {
+    Values values = *loadTestValues();
+    values.soldier.count = count;
+    return std::make_shared<const Values>(values);
 }
 
-inline Block wand(Vec3 mitte, Vec3 groesse) {
+inline Block wall(Vec3 center, Vec3 size) {
     Block b;
-    b.mitte = mitte;
-    b.groesse = groesse;
+    b.center = center;
+    b.size = size;
     return b;
 }
 
-// Lässt das Spiel einige Takte mit denselben Tasten und demselben Blick laufen.
-inline void laufe(Spiel& spiel, std::uint32_t tasten, int takte, float gier = 0.0f, float neigung = 0.0f) {
-    for (int i = 0; i < takte; ++i) spiel.schritt({tasten, gier, neigung});
+// Steps the game for a number of ticks with the same keys and look angles.
+inline void runTicks(Game& game, std::uint32_t keys, int ticks, float yaw = 0.0f, float pitch = 0.0f) {
+    for (int i = 0; i < ticks; ++i) game.step({keys, yaw, pitch});
 }
 
-inline int sekunden(float s) {
-    return static_cast<int>(std::ceil(s * TAKTE_PRO_SEKUNDE));
+inline int seconds(float s) {
+    return static_cast<int>(std::ceil(s * TICKS_PER_SECOND));
 }
 
-inline float tempoFlach(const Spiel& spiel) {
-    const Vec3 t = spiel.zustand().spieler.bewegt; // das tatsächliche Tempo
-    return std::sqrt(t.x * t.x + t.z * t.z);
+inline float flatSpeed(const Game& game) {
+    const Vec3 v = game.state().player.moving; // actual velocity
+    return std::sqrt(v.x * v.x + v.z * v.z);
 }
 
-inline int zaehle(const Spiel& spiel, EreignisArt art) {
-    int anzahl = 0;
-    for (const Ereignis& e : spiel.ereignisse()) anzahl += e.art == art ? 1 : 0;
-    return anzahl;
+inline int countEvents(const Game& game, EventKind kind) {
+    int count = 0;
+    for (const Event& e : game.events()) count += e.kind == kind ? 1 : 0;
+    return count;
 }
 
-// Blickwinkel, um vom Auge des Spielers genau auf einen Punkt zu zielen.
-struct Blick {
-    float gier = 0.0f, neigung = 0.0f;
+// Look angles to aim from the player's eye directly at a point.
+struct AimAngles {
+    float yaw = 0.0f, pitch = 0.0f;
 };
-inline Blick zieleAuf(const Spiel& spiel, Vec3 punkt) {
-    const SpielerZustand& s = spiel.zustand().spieler;
-    const Vec3 auge = s.ort + Vec3{0.0f, s.augenhoehe, 0.0f};
-    const Vec3 d = punkt - auge;
+inline AimAngles aimAt(const Game& game, Vec3 point) {
+    const PlayerState& s = game.state().player;
+    const Vec3 eye = s.pos + Vec3{0.0f, s.eyeHeight, 0.0f};
+    const Vec3 d = point - eye;
     return {std::atan2(d.x, d.z), std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z))};
 }
 
-// Ein Loadout, in dem diese Waffe mit diesem Bau steckt, und zwar dort, wo sie auch im Spiel steckt:
-// Primärwaffen im ersten Platz, Pistole und Spezialwaffen im zweiten. (Bis zum 24.11.2026 durfte für die
-// Tests auch die Pistole im ersten Platz stecken. Seit es den dritten Waffenplatz gibt, räumt das Spiel
-// so ein Loadout auf und gibt dem Spieler stattdessen das Sturmgewehr; die Tests hätten dann das falsche
-// Gewehr gemessen.)
-inline Loadout loadoutMitWaffe(WaffenKlasse klasse, const Bau& bau = {}) {
+// A loadout containing this weapon with this build, placed in the same slot as in-game:
+// primary weapons in the first slot, pistols and special weapons in the second.
+inline Loadout loadoutWithWeapon(WeaponClass weaponClass, const Build& build = {}) {
     Loadout l;
-    if (istPrimaer(klasse)) {
-        l.primaer = klasse;
+    if (isPrimaryWeapon(weaponClass)) {
+        l.primary = weaponClass;
     } else {
-        l.sekundaer = klasse;
+        l.secondary = weaponClass;
     }
-    l.bauVon(klasse) = bau;
+    l.buildOf(weaponClass) = build;
     return l;
 }
 
-// Nimmt diese Waffe in die Hand (Taste 2, falls sie im zweiten Platz steckt) und wartet, bis sie schussbereit
-// ist. Liefert false, wenn der Spieler sie danach nicht in der Hand hat; die Tests prüfen das mit REQUIRE,
-// damit keine Messung unbemerkt an einer anderen Waffe gemacht wird.
-inline bool nimmInDieHand(Spiel& spiel, WaffenKlasse klasse) {
-    if (spiel.waffe().klasse != klasse) {
-        spiel.schritt({TASTE_WAFFE_2, 0.0f, 0.0f});
-        for (int i = 0; i < 600 && spiel.zustand().spieler.wechselAnteil > 0.0f; ++i) spiel.schritt({0, 0.0f, 0.0f});
+// Equips this weapon (key 2 if in the second slot) and waits until it is ready to fire.
+// Returns false if the player does not have it equipped afterward; tests check this with REQUIRE
+// so no measurement is accidentally performed on the wrong weapon.
+inline bool equipWeapon(Game& game, WeaponClass weaponClass) {
+    if (game.weapon().weaponClass != weaponClass) {
+        game.step({BTN_WEAPON_2, 0.0f, 0.0f});
+        for (int i = 0; i < 600 && game.state().player.swapRatio > 0.0f; ++i) game.step({0, 0.0f, 0.0f});
     }
-    return spiel.waffe().klasse == klasse && spiel.zustand().waffe.klasse == static_cast<int>(klasse) &&
-           spiel.zustand().spieler.wechselAnteil <= 0.0f;
+    return game.weapon().weaponClass == weaponClass && game.state().weapon.weaponClass == static_cast<int>(weaponClass) &&
+           game.state().player.swapRatio <= 0.0f;
 }
 
-} // namespace testhilfe
+} // namespace test_helpers

@@ -106,7 +106,7 @@ try {
     $netzH = Join-Path $wurzel 'core\net.h'
     if (Test-Path $netzH) {
         $inhalt = Get-Content -Raw -Encoding UTF8 $netzH
-        if ($inhalt -match 'NETZ_PROTOKOLL_VERSION\s*=\s*(\d+)') { $info.Protokoll = "v$($Matches[1])" }
+        if ($inhalt -match 'NET_PROTOCOL_VERSION\s*=\s*(\d+)') { $info.Protokoll = "v$($Matches[1])" }
     }
 } catch {
 } finally {

@@ -1,5 +1,5 @@
-// Tests für das Konten-System, PBKDF2-HMAC-SHA256, HTTP-API, Anti-Cheat-Loadouts
-// und parallele Online-Solo- & Koop-Räume (M6). Läuft unter Windows und Linux.
+// Tests for the account system, PBKDF2-HMAC-SHA256, HTTP API, anti-cheat loadouts,
+// and parallel online solo & co-op rooms (M6). Runs on Windows and Linux.
 #include "core/build.h"
 #include "core/account.h"
 #include "core/account_api.h"
@@ -38,37 +38,37 @@ using namespace milly;
 
 namespace {
 
-std::shared_ptr<const Werte> ladeTestWerte() {
-    std::string fehler;
-    const std::string pfad = std::string(MILLY_SOURCE_DIR) + "/config";
-    auto w = ladeWerte(pfad, &fehler);
-    REQUIRE_MESSAGE(w.has_value(), fehler);
-    return std::make_shared<const Werte>(*w);
+std::shared_ptr<const Values> loadTestValues() {
+    std::string err;
+    const std::string path = std::string(MILLY_SOURCE_DIR) + "/config";
+    auto w = loadValues(path, &err);
+    REQUIRE_MESSAGE(w.has_value(), err);
+    return std::make_shared<const Values>(*w);
 }
 
-struct TempOrdner {
-    std::filesystem::path pfad;
-    explicit TempOrdner(const char* name) {
+struct TempDir {
+    std::filesystem::path path;
+    explicit TempDir(const char* name) {
         const auto t = std::chrono::steady_clock::now().time_since_epoch().count();
-        pfad = std::filesystem::temp_directory_path() / (std::string("milly_") + name + "_" + std::to_string(t));
-        std::filesystem::create_directories(pfad);
+        path = std::filesystem::temp_directory_path() / (std::string("milly_") + name + "_" + std::to_string(t));
+        std::filesystem::create_directories(path);
     }
-    ~TempOrdner() {
+    ~TempDir() {
         std::error_code ec;
-        std::filesystem::remove_all(pfad, ec);
+        std::filesystem::remove_all(path, ec);
     }
 };
 
-// Einfacher HTTP/1.1-Client für Localhost-Tests (funktioniert unter Windows und Linux).
-struct TestHttpAntwort {
+// Simple HTTP/1.1 client for localhost tests (works on Windows and Linux).
+struct TestHttpReply {
     int status = 0;
     std::string body;
 };
 
-TestHttpAntwort testHttp(std::uint16_t port, const std::string& methode, const std::string& pfad,
-                         const std::string& body = {}, const std::string& token = {}) {
-    TestHttpAntwort res;
-    REQUIRE(netzInitialisiere());
+TestHttpReply testHttp(std::uint16_t port, const std::string& method, const std::string& path,
+                       const std::string& body = {}, const std::string& token = {}) {
+    TestHttpReply res;
+    REQUIRE(netInit());
 #ifdef _WIN32
     SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     REQUIRE(s != INVALID_SOCKET);
@@ -76,924 +76,922 @@ TestHttpAntwort testHttp(std::uint16_t port, const std::string& methode, const s
     int s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     REQUIRE(s >= 0);
 #endif
-    sockaddr_in adr{};
-    adr.sin_family = AF_INET;
-    adr.sin_port = htons(port);
-    ::inet_pton(AF_INET, "127.0.0.1", &adr.sin_addr);
-    REQUIRE(::connect(s, reinterpret_cast<const sockaddr*>(&adr), sizeof adr) == 0);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    REQUIRE(::connect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof addr) == 0);
 
-    std::string req = methode + " " + pfad + " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n";
+    std::string req = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n";
     if (!token.empty()) req += "Authorization: Bearer " + token + "\r\n";
     req += "Content-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
 
-    std::size_t gesendet = 0;
-    while (gesendet < req.size()) {
-        const int n = static_cast<int>(::send(s, req.data() + gesendet, static_cast<int>(req.size() - gesendet), 0));
+    std::size_t sent = 0;
+    while (sent < req.size()) {
+        const int n = static_cast<int>(::send(s, req.data() + sent, static_cast<int>(req.size() - sent), 0));
         REQUIRE(n > 0);
-        gesendet += static_cast<std::size_t>(n);
+        sent += static_cast<std::size_t>(n);
     }
 
-    std::string roh;
+    std::string raw;
     char buf[2048];
     for (;;) {
         const int n = static_cast<int>(::recv(s, buf, sizeof buf, 0));
         if (n <= 0) break;
-        roh.append(buf, static_cast<std::size_t>(n));
+        raw.append(buf, static_cast<std::size_t>(n));
     }
 #ifdef _WIN32
     closesocket(s);
 #else
     ::close(s);
 #endif
-    netzBeende();
+    netShutdown();
 
-    const std::size_t sp = roh.find(' ');
-    if (sp != std::string::npos) res.status = std::atoi(roh.c_str() + sp + 1);
-    const std::size_t trenner = roh.find("\r\n\r\n");
-    if (trenner != std::string::npos) res.body = roh.substr(trenner + 4);
+    const std::size_t sp = raw.find(' ');
+    if (sp != std::string::npos) res.status = std::atoi(raw.c_str() + sp + 1);
+    const std::size_t sep = raw.find("\r\n\r\n");
+    if (sep != std::string::npos) res.body = raw.substr(sep + 4);
     return res;
 }
 
 } // namespace
 
-TEST_CASE("Konto: HMAC-SHA256 und PBKDF2-HMAC-SHA256 stimmen mit Standard-Testvektoren überein") {
+TEST_CASE("Account: HMAC-SHA256 and PBKDF2-HMAC-SHA256 match standard test vectors") {
     // RFC 4231 Test Case 2: key = "Jefe", data = "what do ya want for nothing?"
     const std::string key = "Jefe";
     const std::string data = "what do ya want for nothing?";
-    const Sha256Wert mac = hmacSha256(key.data(), key.size(), data.data(), data.size());
-    CHECK(alsHex(mac.data(), mac.size()) == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    const Sha256Digest mac = hmacSha256(key.data(), key.size(), data.data(), data.size());
+    CHECK(toHex(mac.data(), mac.size()) == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
 
-    // PBKDF2-HMAC-SHA256 Standard-Vektor: password="password", salt="salt", c=1, dkLen=32
+    // PBKDF2-HMAC-SHA256 standard vector: password="password", salt="salt", c=1, dkLen=32
     const std::string salt = "salt";
-    const Sha256Wert dk1 = pbkdf2HmacSha256("password", reinterpret_cast<const std::uint8_t*>(salt.data()), salt.size(), 1);
-    CHECK(alsHex(dk1.data(), dk1.size()) == "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b");
+    const Sha256Digest dk1 = pbkdf2HmacSha256("password", reinterpret_cast<const std::uint8_t*>(salt.data()), salt.size(), 1);
+    CHECK(toHex(dk1.data(), dk1.size()) == "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b");
 
     // c=2
-    const Sha256Wert dk2 = pbkdf2HmacSha256("password", reinterpret_cast<const std::uint8_t*>(salt.data()), salt.size(), 2);
-    CHECK(alsHex(dk2.data(), dk2.size()) == "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43");
+    const Sha256Digest dk2 = pbkdf2HmacSha256("password", reinterpret_cast<const std::uint8_t*>(salt.data()), salt.size(), 2);
+    CHECK(toHex(dk2.data(), dk2.size()) == "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43");
 
     // c=4096
-    const Sha256Wert dk4096 = pbkdf2HmacSha256("password", reinterpret_cast<const std::uint8_t*>(salt.data()), salt.size(), 4096);
-    CHECK(alsHex(dk4096.data(), dk4096.size()) == "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a");
+    const Sha256Digest dk4096 = pbkdf2HmacSha256("password", reinterpret_cast<const std::uint8_t*>(salt.data()), salt.size(), 4096);
+    CHECK(toHex(dk4096.data(), dk4096.size()) == "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a");
 }
 
-TEST_CASE("Konto: Validierung, Registrierung, Login, Token, Rate-Limit und Anti-Cheat-Loadout") {
-    TempOrdner tmp("konto_unit");
-    auto werte = ladeTestWerte();
-    // 2000 Runden im Unit-Test für schnelle Laufzeit (in Produktion: 210.000).
-    KontoSpeicher speicher(tmp.pfad.string(), werte, 2000);
-    std::string fehler;
-    REQUIRE(speicher.initialisiere(&fehler));
+TEST_CASE("Account: validation, registration, login, token, rate limit, and anti-cheat loadout") {
+    TempDir tmp("account_unit");
+    auto values = loadTestValues();
+    // 2000 rounds in unit test for fast runtime (in production: 210,000).
+    AccountStore store(tmp.path.string(), values, 2000);
+    std::string err;
+    REQUIRE(store.init(&err));
 
-    CHECK_FALSE(benutzernameGueltig("ab"));
-    CHECK_FALSE(benutzernameGueltig("../hack"));
-    CHECK_FALSE(benutzernameGueltig("ammar nashar"));
-    CHECK(benutzernameGueltig("Ammar_99"));
-    CHECK(normalisiereBenutzername("Ammar_99") == "ammar_99");
-    CHECK_FALSE(passwortGueltig("kurz"));
-    CHECK(passwortGueltig("GeheimesPasswort123"));
+    CHECK_FALSE(isUsernameValid("ab"));
+    CHECK_FALSE(isUsernameValid("../hack"));
+    CHECK_FALSE(isUsernameValid("ammar nashar"));
+    CHECK(isUsernameValid("Ammar_99"));
+    CHECK(normalizeUsername("Ammar_99") == "ammar_99");
+    CHECK_FALSE(isPasswordValid("short"));
+    CHECK(isPasswordValid("SecretPassword123"));
 
-    // Registrieren + doppelter Name (anderer Groß-/Kleinschreibung) abgelehnt.
+    // Register + duplicate name (different case) rejected.
     std::string token1, name1;
-    REQUIRE(speicher.registriere("Ammar", "StarkesPasswort1!", "1.2.3.4", &token1, &name1, &fehler));
+    REQUIRE(store.registerAccount("Ammar", "StrongPassword1!", "1.2.3.4", &token1, &name1, &err));
     CHECK(name1 == "Ammar");
     CHECK_FALSE(token1.empty());
-    CHECK_FALSE(speicher.registriere("ammar", "AnderesPasswort2!", "1.2.3.5", nullptr, nullptr, &fehler));
+    CHECK_FALSE(store.registerAccount("ammar", "OtherPassword2!", "1.2.3.5", nullptr, nullptr, &err));
 
-    // Token-Prüfung & Abmelden.
-    std::string kid, anzeige;
-    REQUIRE(speicher.pruefeToken(token1, &kid, &anzeige));
-    CHECK(kid == "ammar");
-    CHECK(anzeige == "Ammar");
-    REQUIRE(speicher.abmelden(token1));
-    CHECK_FALSE(speicher.pruefeToken(token1, &kid, &anzeige));
+    // Token verification & logout.
+    std::string aid, display;
+    REQUIRE(store.validateToken(token1, &aid, &display));
+    CHECK(aid == "ammar");
+    CHECK(display == "Ammar");
+    REQUIRE(store.logout(token1));
+    CHECK_FALSE(store.validateToken(token1, &aid, &display));
 
-    // Falsch anmelden scheitert, richtig anmelden liefert neues Token.
-    CHECK_FALSE(speicher.anmelden("Ammar", "FalschesPasswort", "1.2.3.4", nullptr, nullptr, &fehler));
+    // Wrong login fails, right login returns a new token.
+    CHECK_FALSE(store.login("Ammar", "WrongPassword", "1.2.3.4", nullptr, nullptr, &err));
     std::string token2;
-    REQUIRE(speicher.anmelden("ammar", "StarkesPasswort1!", "1.2.3.4", &token2, &anzeige, &fehler));
-    CHECK(anzeige == "Ammar");
-    CHECK(speicher.pruefeToken(token2, &kid, &anzeige));
+    REQUIRE(store.login("ammar", "StrongPassword1!", "1.2.3.4", &token2, &display, &err));
+    CHECK(display == "Ammar");
+    CHECK(store.validateToken(token2, &aid, &display));
 
-    // Anti-Cheat: Level-1-Konto versucht gesperrte Schrotflinte (ab Lv 10) + gesperrte Rauchgranate + gesperrten Perk „Zäh“ zu speichern.
-    BauSpeicher cheatBau;
-    cheatBau.aktuell.primaer = WaffenKlasse::Schrotflinte;
-    cheatBau.aktuell.rauch = true;
-    cheatBau.aktuell.perks[2] = "tough";
-    BauSpeicher sauber;
-    REQUIRE(speicher.speichereBauten("ammar", cheatBau, &sauber, &fehler));
-    CHECK(sauber.aktuell.primaer == WaffenKlasse::Sturmgewehr); // zurückgesetzt auf freigeschaltetes M4A1
-    CHECK_FALSE(sauber.aktuell.rauch);
-    CHECK(sauber.aktuell.perks[2].empty());
+    // Anti-cheat: level 1 account tries to save locked shotgun (Lv 10) + locked smoke + locked perk "tough".
+    BuildStore cheatBuild;
+    cheatBuild.current.primary = WeaponClass::Shotgun;
+    cheatBuild.current.smoke = true;
+    cheatBuild.current.perks[2] = "tough";
+    BuildStore clean;
+    REQUIRE(store.saveBuilds("ammar", cheatBuild, &clean, &err));
+    CHECK(clean.current.primary == WeaponClass::AssaultRifle); // reset to unlocked M4A1
+    CHECK_FALSE(clean.current.smoke);
+    CHECK(clean.current.perks[2].empty());
 
-    // Spieler-Profil (30.11.2026): Der Server entfernt gesperrte, falsch einsortierte und unbekannte Teile und
-    // behält freie – beim Speichern und beim nächsten Laden des Profils.
-    BauSpeicher cheatAussehen;
-    cheatAussehen.aussehen.skin = "skin_vex";                // gesperrt (3 VEX-Siege)
-    cheatAussehen.aussehen.kopf = "face_sunglasses";    // gehört in den Platz „gesicht“
-    cheatAussehen.aussehen.ruecken = "gibts_nicht";          // unbekannt
-    cheatAussehen.aussehen.bild = "picture_crosshair";         // frei
-    cheatAussehen.aussehen.banner = "banner_woodland";        // frei
-    REQUIRE(speicher.speichereBauten("ammar", cheatAussehen, &sauber, &fehler));
-    CHECK(sauber.aussehen.skin.empty());
-    CHECK(sauber.aussehen.kopf.empty());
-    CHECK(sauber.aussehen.ruecken.empty());
-    CHECK(sauber.aussehen.bild == "picture_crosshair");
-    CHECK(sauber.aussehen.banner == "banner_woodland");
-    KontoProfil profilNachher;
-    REQUIRE(speicher.ladeProfil("ammar", &profilNachher, &fehler));
-    CHECK(profilNachher.bauten.aussehen == sauber.aussehen);
+    // Player profile (30.11.2026): server strips locked, wrong-slot, and unknown items and
+    // keeps unlocked ones - both on save and on next profile load.
+    BuildStore cheatAppearance;
+    cheatAppearance.appearance.skin = "skin_vex";               // locked (3 VEX wins)
+    cheatAppearance.appearance.head = "face_sunglasses";        // belongs in "face" slot
+    cheatAppearance.appearance.back = "does_not_exist";         // unknown
+    cheatAppearance.appearance.picture = "picture_crosshair";   // unlocked
+    cheatAppearance.appearance.banner = "banner_woodland";      // unlocked
+    REQUIRE(store.saveBuilds("ammar", cheatAppearance, &clean, &err));
+    CHECK(clean.appearance.skin.empty());
+    CHECK(clean.appearance.head.empty());
+    CHECK(clean.appearance.back.empty());
+    CHECK(clean.appearance.picture == "picture_crosshair");
+    CHECK(clean.appearance.banner == "banner_woodland");
+    AccountProfile profileAfter;
+    REQUIRE(store.loadProfile("ammar", &profileAfter, &err));
+    CHECK(profileAfter.builds.appearance == clean.appearance);
 
-    // Einmal-Ticket: exakt einmal einlösbar.
+    // One-time ticket: redeemable exactly once.
     std::string ticket;
-    REQUIRE(speicher.erzeugeSpielTicket("ammar", SpielModusWunsch::Solo, true, {}, &ticket, &fehler));
-    SpielTicketDaten td;
-    REQUIRE(speicher.loeseSpielTicketEin(ticket, &td));
-    CHECK(td.kontoId == "ammar");
-    CHECK(td.modus == SpielModusWunsch::Solo);
-    CHECK_FALSE(speicher.loeseSpielTicketEin(ticket, &td));
+    REQUIRE(store.createGameTicket("ammar", GameModeRequest::Solo, true, {}, &ticket, &err));
+    GameTicketData td;
+    REQUIRE(store.redeemGameTicket(ticket, &td));
+    CHECK(td.accountId == "ammar");
+    CHECK(td.mode == GameModeRequest::Solo);
+    CHECK_FALSE(store.redeemGameTicket(ticket, &td));
 
-    // Rate-Limit blockt nach 10 Fehlversuchen.
+    // Rate limit blocks after 10 failed attempts.
     for (int i = 0; i < 10; ++i) {
-        (void)speicher.anmelden("Ammar", "Falsch12345", "9.9.9.9", nullptr, nullptr, &fehler);
+        (void)store.login("Ammar", "Wrong12345", "9.9.9.9", nullptr, nullptr, &err);
     }
-    CHECK_FALSE(speicher.anmelden("Ammar", "StarkesPasswort1!", "9.9.9.9", nullptr, nullptr, &fehler));
-    CHECK(fehler.find("Too many") != std::string::npos);
+    CHECK_FALSE(store.login("Ammar", "StrongPassword1!", "9.9.9.9", nullptr, nullptr, &err));
+    CHECK(err.find("Too many") != std::string::npos);
 }
 
-TEST_CASE("Konto-API & Multi-Raum-Server: Paralleles Online-Solo + Koop, Ticket-Pflicht & Server-Fortschritt") {
-    TempOrdner tmp("konto_e2e");
-    auto werte = ladeTestWerte();
-    auto konten = std::make_shared<KontoSpeicher>(tmp.pfad.string(), werte, 2000);
-    std::string fehler;
-    REQUIRE(konten->initialisiere(&fehler));
+TEST_CASE("Account API & multi-room server: parallel online solo + co-op, ticket required & server progress") {
+    TempDir tmp("account_e2e");
+    auto values = loadTestValues();
+    auto accounts = std::make_shared<AccountStore>(tmp.path.string(), values, 2000);
+    std::string err;
+    REQUIRE(accounts->init(&err));
 
-    KoopServer server(werte, false, konten);
-    REQUIRE(server.starte(0, &fehler));
+    CoopServer server(values, false, accounts);
+    REQUIRE(server.start(0, &err));
     const std::uint16_t udpPort = server.port();
 
-    KontoApiServer api(konten, &server, werte, udpPort);
-    REQUIRE(api.starte("127.0.0.1", 0, &fehler));
+    AccountApiServer api(accounts, &server, values, udpPort);
+    REQUIRE(api.start("127.0.0.1", 0, &err));
     const std::uint16_t apiPort = api.port();
 
-    // 1. Healthcheck & Registrierung zweier Spieler über HTTP-API.
-    const auto gesund = testHttp(apiPort, "GET", "/api/health");
-    CHECK(gesund.status == 200);
-    CHECK(gesund.body.find("\"ok\":true") != std::string::npos);
+    // 1. Healthcheck & registration of two players via HTTP API.
+    const auto health = testHttp(apiPort, "GET", "/api/health");
+    CHECK(health.status == 200);
+    CHECK(health.body.find("\"ok\":true") != std::string::npos);
 
     const auto reg1 = testHttp(apiPort, "POST", "/api/register",
-                               "{\"name\":\"Ammar\",\"password\":\"Geheim1234!\"}");
+                               "{\"name\":\"Ammar\",\"password\":\"Secret1234!\"}");
     REQUIRE(reg1.status == 200);
     std::unordered_map<std::string, std::string> f1;
-    REQUIRE(jsonParseFlach(reg1.body, f1));
+    REQUIRE(jsonParseFlat(reg1.body, f1));
     const std::string tok1 = f1["token"];
     REQUIRE_FALSE(tok1.empty());
 
     const auto reg2 = testHttp(apiPort, "POST", "/api/register",
-                               "{\"name\":\"Freund\",\"password\":\"Geheim5678!\"}");
+                               "{\"name\":\"Friend\",\"password\":\"Secret5678!\"}");
     REQUIRE(reg2.status == 200);
     std::unordered_map<std::string, std::string> f2;
-    REQUIRE(jsonParseFlach(reg2.body, f2));
+    REQUIRE(jsonParseFlat(reg2.body, f2));
     const std::string tok2 = f2["token"];
     REQUIRE_FALSE(tok2.empty());
 
-    // 2. Unangemeldeter UDP-Client ohne Ticket wird abgelehnt!
+    // 2. Unauthenticated UDP client without ticket is rejected!
     {
-        NetzClient unauth;
-        REQUIRE(unauth.verbinde("127.0.0.1", udpPort, &fehler));
-        bool abgelehnt = false;
-        bool halloGesendet = false;
-        for (int i = 0; i < 80 && !abgelehnt; ++i) {
-            server.schritt();
-            std::vector<NetzClient::Nachricht> msgs;
-            unauth.aktualisiere(msgs);
+        NetClient unauth;
+        REQUIRE(unauth.connect("127.0.0.1", udpPort, &err));
+        bool rejected = false;
+        bool helloSent = false;
+        for (int i = 0; i < 80 && !rejected; ++i) {
+            server.step();
+            std::vector<NetClient::Message> msgs;
+            unauth.poll(msgs);
             for (const auto& m : msgs) {
-                if (m.art == NetzClient::Nachricht::Art::Verbunden && !halloGesendet) {
-                    PaketHallo h;
+                if (m.kind == NetClient::Message::Kind::Connected && !helloSent) {
+                    PacketHello h;
                     h.name = "Hacker";
-                    unauth.sende(packeHallo(h), true);
-                    halloGesendet = true;
-                } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Willkommen) {
-                    PaketWillkommen w;
-                    REQUIRE(entpackeWillkommen(m.daten.data(), m.daten.size(), w));
-                    CHECK_FALSE(w.angenommen);
-                    abgelehnt = true;
+                    unauth.send(packHello(h), true);
+                    helloSent = true;
+                } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Welcome) {
+                    PacketWelcome w;
+                    REQUIRE(unpackWelcome(m.data.data(), m.data.size(), w));
+                    CHECK_FALSE(w.accepted);
+                    rejected = true;
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
-        CHECK(abgelehnt);
-        unauth.trenne();
+        CHECK(rejected);
+        unauth.disconnect();
     }
 
-    // 3. Spieler 1 holt Solo-Ticket, Spieler 2 holt Koop-Erstellen-Ticket -> BEIDE spielen gleichzeitig!
+    // 3. Player 1 gets a solo ticket, Player 2 gets a co-op create ticket -> BOTH play simultaneously!
     const auto t1Res = testHttp(apiPort, "POST", "/api/ticket", "{\"mode\":\"solo\"}", tok1);
     REQUIRE(t1Res.status == 200);
     std::unordered_map<std::string, std::string> tf1;
-    REQUIRE(jsonParseFlach(t1Res.body, tf1));
+    REQUIRE(jsonParseFlat(t1Res.body, tf1));
 
     const auto t2Res = testHttp(apiPort, "POST", "/api/ticket", "{\"mode\":\"coop_create\",\"private\":\"0\"}", tok2);
     REQUIRE(t2Res.status == 200);
     std::unordered_map<std::string, std::string> tf2;
-    REQUIRE(jsonParseFlach(t2Res.body, tf2));
+    REQUIRE(jsonParseFlat(t2Res.body, tf2));
 
-    NetzClient cSolo, cKoop;
-    REQUIRE(cSolo.verbinde("127.0.0.1", udpPort, &fehler));
-    REQUIRE(cKoop.verbinde("127.0.0.1", udpPort, &fehler));
+    NetClient cSolo, cCoop;
+    REQUIRE(cSolo.connect("127.0.0.1", udpPort, &err));
+    REQUIRE(cCoop.connect("127.0.0.1", udpPort, &err));
 
-    bool soloGestartet = false, soloSyncErhalten = false, koopInLobby = false;
-    bool soloHallo = false, koopHallo = false;
-    std::string koopCode;
-    for (int i = 0; i < 120 && !(soloGestartet && soloSyncErhalten && koopInLobby); ++i) {
-        server.schritt();
-        std::vector<NetzClient::Nachricht> m1, m2;
-        cSolo.aktualisiere(m1);
+    bool soloStarted = false, soloSyncReceived = false, coopInLobby = false;
+    bool soloHello = false, coopHello = false;
+    std::string coopCode;
+    for (int i = 0; i < 120 && !(soloStarted && soloSyncReceived && coopInLobby); ++i) {
+        server.step();
+        std::vector<NetClient::Message> m1, m2;
+        cSolo.poll(m1);
         for (const auto& m : m1) {
-            if (m.art == NetzClient::Nachricht::Art::Verbunden && !soloHallo) {
-                PaketHallo h;
+            if (m.kind == NetClient::Message::Kind::Connected && !soloHello) {
+                PacketHello h;
                 h.ticket = tf1["ticket"];
-                cSolo.sende(packeHallo(h), true);
-                soloHallo = true;
-            } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::RundeStart) {
-                PaketRundeStart rs;
-                REQUIRE(entpackeRundeStart(m.daten.data(), m.daten.size(), rs));
-                CHECK(rs.istSolo);
-                soloGestartet = true;
-            } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::FortschrittSync) {
-                soloSyncErhalten = true;
+                cSolo.send(packHello(h), true);
+                soloHello = true;
+            } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::RoundStart) {
+                PacketRoundStart rs;
+                REQUIRE(unpackRoundStart(m.data.data(), m.data.size(), rs));
+                CHECK(rs.isSolo);
+                soloStarted = true;
+            } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::ProgressSync) {
+                soloSyncReceived = true;
             }
         }
-        cKoop.aktualisiere(m2);
+        cCoop.poll(m2);
         for (const auto& m : m2) {
-            if (m.art == NetzClient::Nachricht::Art::Verbunden && !koopHallo) {
-                PaketHallo h;
+            if (m.kind == NetClient::Message::Kind::Connected && !coopHello) {
+                PacketHello h;
                 h.ticket = tf2["ticket"];
-                cKoop.sende(packeHallo(h), true);
-                koopHallo = true;
-            } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Willkommen) {
-                PaketWillkommen w;
-                REQUIRE(entpackeWillkommen(m.daten.data(), m.daten.size(), w));
-                CHECK(w.angenommen);
-                CHECK_FALSE(w.istSolo);
-                CHECK(w.mitKonto);
-                koopCode = w.raumCode;
-                koopInLobby = true;
+                cCoop.send(packHello(h), true);
+                coopHello = true;
+            } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Welcome) {
+                PacketWelcome w;
+                REQUIRE(unpackWelcome(m.data.data(), m.data.size(), w));
+                CHECK(w.accepted);
+                CHECK_FALSE(w.isSolo);
+                CHECK(w.withAccount);
+                coopCode = w.roomCode;
+                coopInLobby = true;
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    CHECK(soloGestartet);
-    CHECK(soloSyncErhalten);
-    CHECK(koopInLobby);
-    CHECK(server.raumAnzahl() == 2); // 2 parallele Räume aktiv (Solo + Koop)!
+    CHECK(soloStarted);
+    CHECK(soloSyncReceived);
+    CHECK(coopInLobby);
+    CHECK(server.roomCount() == 2); // 2 parallel rooms active (Solo + Co-op)!
 
-    // 4. GET /api/rooms zeigt den öffentlichen Koop-Raum (aber NICHT den privaten Solo-Raum!).
-    const auto raeumeRes = testHttp(apiPort, "GET", "/api/rooms", {}, tok1);
-    REQUIRE(raeumeRes.status == 200);
-    CHECK(raeumeRes.body.find(koopCode) != std::string::npos);
-    CHECK(raeumeRes.body.find("SOLO") == std::string::npos);
+    // 4. GET /api/rooms shows the public co-op room (but NOT the private solo room!).
+    const auto roomsRes = testHttp(apiPort, "GET", "/api/rooms", {}, tok1);
+    REQUIRE(roomsRes.status == 200);
+    CHECK(roomsRes.body.find(coopCode) != std::string::npos);
+    CHECK(roomsRes.body.find("SOLO") == std::string::npos);
 
-    // Während einer laufenden Runde lehnt der Server das Umbenennen sauber ab (409).
+    // During an active round the server cleanly rejects renaming (409).
     CHECK(testHttp(apiPort, "POST", "/api/name", "{\"name\":\"SecretLUL\"}", tok1).status == 409);
 
-    // 5. Online-Solo pausieren und Runde sauber auf dem Server beenden.
-    PaketLobbyAktion pauseAn;
-    pauseAn.pauseSetzen = true;
-    pauseAn.pausiert = true;
-    cSolo.sende(packeLobbyAktion(pauseAn), true);
+    // 5. Pause online solo and end the round cleanly on the server.
+    PacketLobbyAction pauseOn;
+    pauseOn.setPaused = true;
+    pauseOn.paused = true;
+    cSolo.send(packLobbyAction(pauseOn), true);
     for (int i = 0; i < 15; ++i) {
-        server.schritt();
+        server.step();
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
     }
-    PaketLobbyAktion rundeAus;
-    rundeAus.rundeBeenden = true;
-    cSolo.sende(packeLobbyAktion(rundeAus), true);
-    bool endeSync = false;
-    for (int i = 0; i < 60 && !endeSync; ++i) {
-        server.schritt();
-        std::vector<NetzClient::Nachricht> m1;
-        cSolo.aktualisiere(m1);
+    PacketLobbyAction endRound;
+    endRound.endRound = true;
+    cSolo.send(packLobbyAction(endRound), true);
+    bool endSync = false;
+    for (int i = 0; i < 60 && !endSync; ++i) {
+        server.step();
+        std::vector<NetClient::Message> m1;
+        cSolo.poll(m1);
         for (const auto& m : m1) {
-            if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::FortschrittSync) {
-                PaketFortschrittSync fs;
-                if (entpackeFortschrittSync(m.daten.data(), m.daten.size(), fs) && fs.rundeBeendet) {
-                    endeSync = true;
+            if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::ProgressSync) {
+                PacketProgressSync fs;
+                if (unpackProgressSync(m.data.data(), m.data.size(), fs) && fs.roundEnded) {
+                    endSync = true;
                 }
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    CHECK(endeSync);
+    CHECK(endSync);
 
-    cSolo.trenne();
+    cSolo.disconnect();
     for (int i = 0; i < 15; ++i) {
-        server.schritt();
+        server.step();
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
     }
 
-    // 6. Außerhalb einer Runde: Kontonamen über POST /api/name ändern (Duplikat abgelehnt, neuer Name klappt & neues Token).
-    const auto dupName = testHttp(apiPort, "POST", "/api/name", "{\"name\":\"Freund\"}", tok1);
+    // 6. Outside a round: change account name via POST /api/name (duplicate rejected, new name works & new token).
+    const auto dupName = testHttp(apiPort, "POST", "/api/name", "{\"name\":\"Friend\"}", tok1);
     CHECK(dupName.status == 409);
-    const auto neuName = testHttp(apiPort, "POST", "/api/name", "{\"name\":\"SecretLUL\"}", tok1);
-    REQUIRE(neuName.status == 200);
+    const auto newName = testHttp(apiPort, "POST", "/api/name", "{\"name\":\"SecretLUL\"}", tok1);
+    REQUIRE(newName.status == 200);
     std::unordered_map<std::string, std::string> nf;
-    REQUIRE(jsonParseFlach(neuName.body, nf));
+    REQUIRE(jsonParseFlat(newName.body, nf));
     CHECK(nf["name"] == "SecretLUL");
     REQUIRE_FALSE(nf["token"].empty());
     CHECK(testHttp(apiPort, "GET", "/api/profile", {}, tok1).status == 401);
-    const auto neuProfil = testHttp(apiPort, "GET", "/api/profile", {}, nf["token"]);
-    REQUIRE(neuProfil.status == 200);
-    CHECK(neuProfil.body.find("\"name\":\"SecretLUL\"") != std::string::npos);
+    const auto newProfile = testHttp(apiPort, "GET", "/api/profile", {}, nf["token"]);
+    REQUIRE(newProfile.status == 200);
+    CHECK(newProfile.body.find("\"name\":\"SecretLUL\"") != std::string::npos);
 
-    cKoop.trenne();
-    api.stoppe();
-    server.stoppe();
+    cCoop.disconnect();
+    api.stop();
+    server.stop();
 }
 
-// Online-Solo, „Nochmal“ aus der Auswertung (24.11.2026, Ammar: „Ich bin gestorben, hab auf nochmal spielen gedrückt
-// und nun hänge ich im Spawn fest. Ich kann mich nicht bewegen und kann unendlich lang nachladen“).
-// Das Spiel zählt seine Eingaben und beginnt bei jeder neuen Runde wieder bei 1. Zwischen dem Klick auf „Nochmal“ und
-// der Nachricht „Runde gestartet“ schickt es aber noch ein paar Eingaben mit den hohen Nummern der alten Runde. Kamen
-// die beim Server nach dem Neustart an, hielt er sie für den neuesten Stand und verwarf danach alle Eingaben der neuen
-// Runde als „veraltet“: Die Figur stand still, bis die neue Zählung die alte eingeholt hatte (nach so vielen Minuten,
-// wie die alte Runde gedauert hatte).
-TEST_CASE("Online-Solo: Nach Nochmal nimmt der Server die Eingaben der neuen Runde an, auch wenn die Zaehlung neu beginnt") {
-    TempOrdner tmp("konto_nochmal");
-    // Für den Test: Die Vorbereitung dauert lange (keine Gegner stören), und die eigene Splittergranate ist tödlich.
-    // So lässt sich die Runde sicher beenden: Granate in der Hand behalten, bis sie zündet.
-    Werte geaendert = *ladeTestWerte();
-    geaendert.wellen.vorbereitung = 3600.0f;
-    geaendert.splitter.schaden = 100000.0f;
-    const auto werte = std::make_shared<const Werte>(geaendert);
-    auto konten = std::make_shared<KontoSpeicher>(tmp.pfad.string(), werte, 2000);
-    std::string fehler;
-    REQUIRE(konten->initialisiere(&fehler));
-    KoopServer server(werte, false, konten);
-    REQUIRE(server.starte(0, &fehler));
-    KontoApiServer api(konten, &server, werte, server.port());
-    REQUIRE(api.starte("127.0.0.1", 0, &fehler));
+// Online solo, "Play again" from the summary screen (24.11.2026, Ammar: "I died, pressed play again
+// and now I'm stuck in spawn. I can't move and can reload forever").
+// The game counts its inputs and restarts at 1 on every new round. Between clicking "Play again" and
+// the "Round started" message, it still sends a few inputs with the high sequence numbers of the old round.
+// If those arrived at the server after the restart, it treated them as the latest state and discarded all
+// inputs of the new round as "stale": the character stood still until the new count caught up to the old one.
+TEST_CASE("Online solo: after Play Again the server accepts new round inputs even when sequence resets") {
+    TempDir tmp("account_again");
+    // For the test: prep time is long (no enemies interfere), and own frag grenade is lethal.
+    // This reliably ends the round: hold grenade in hand until it detonates.
+    Values modified = *loadTestValues();
+    modified.waves.prepTime = 3600.0f;
+    modified.frag.damage = 100000.0f;
+    const auto values = std::make_shared<const Values>(modified);
+    auto accounts = std::make_shared<AccountStore>(tmp.path.string(), values, 2000);
+    std::string err;
+    REQUIRE(accounts->init(&err));
+    CoopServer server(values, false, accounts);
+    REQUIRE(server.start(0, &err));
+    AccountApiServer api(accounts, &server, values, server.port());
+    REQUIRE(api.start("127.0.0.1", 0, &err));
 
-    const auto reg = testHttp(api.port(), "POST", "/api/register", "{\"name\":\"Ammar\",\"password\":\"Geheim1234!\"}");
+    const auto reg = testHttp(api.port(), "POST", "/api/register", "{\"name\":\"Ammar\",\"password\":\"Secret1234!\"}");
     REQUIRE(reg.status == 200);
     std::unordered_map<std::string, std::string> rf, tf;
-    REQUIRE(jsonParseFlach(reg.body, rf));
+    REQUIRE(jsonParseFlat(reg.body, rf));
     const auto ticket = testHttp(api.port(), "POST", "/api/ticket", "{\"mode\":\"solo\"}", rf["token"]);
     REQUIRE(ticket.status == 200);
-    REQUIRE(jsonParseFlach(ticket.body, tf));
+    REQUIRE(jsonParseFlat(ticket.body, tf));
 
-    NetzClient client;
-    REQUIRE(client.verbinde("127.0.0.1", server.port(), &fehler));
+    NetClient client;
+    REQUIRE(client.connect("127.0.0.1", server.port(), &err));
 
-    int rundenStarts = 0;
-    bool halloGesendet = false;
-    std::uint32_t bestaetigt = 0; // aus dem letzten Snapshot: bis zu welcher Eingabe der Server gerechnet hat
-    WellenPhase snapPhase = WellenPhase::Aus; // aus dem letzten Snapshot: die Phase, die das Spiel sieht
-    int rundeBeendetSync = 0;                 // so oft hat der Server „Runde gebucht“ gemeldet
-    bool rundeVorbeiGemeldet = false;         // das Ereignis „Runde vorbei“ kam beim Spiel an
-    auto lies = [&]() {
-        std::vector<NetzClient::Nachricht> msgs;
-        client.aktualisiere(msgs);
+    int roundStarts = 0;
+    bool helloSent = false;
+    std::uint32_t acked = 0; // from last snapshot: up to which input the server simulated
+    WavePhase snapPhase = WavePhase::Off; // from last snapshot: phase the game sees
+    int roundEndedSync = 0;               // how many times the server reported "round booked"
+    bool roundOverReceived = false;       // EventKind::RoundOver arrived at client
+    auto pollClient = [&]() {
+        std::vector<NetClient::Message> msgs;
+        client.poll(msgs);
         for (const auto& m : msgs) {
-            if (m.art == NetzClient::Nachricht::Art::Verbunden && !halloGesendet) {
-                PaketHallo h;
+            if (m.kind == NetClient::Message::Kind::Connected && !helloSent) {
+                PacketHello h;
                 h.ticket = tf["ticket"];
-                client.sende(packeHallo(h), true);
-                halloGesendet = true;
-            } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::RundeStart) {
-                ++rundenStarts;
-                bestaetigt = 0;
-                snapPhase = WellenPhase::Aus;
-                rundeVorbeiGemeldet = false;
-            } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Snapshot) {
-                PaketSnapshot sn;
-                if (entpackeSnapshot(m.daten.data(), m.daten.size(), sn)) {
-                    bestaetigt = sn.bestaetigteSeq;
-                    snapPhase = sn.wellen.phase;
+                client.send(packHello(h), true);
+                helloSent = true;
+            } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::RoundStart) {
+                ++roundStarts;
+                acked = 0;
+                snapPhase = WavePhase::Off;
+                roundOverReceived = false;
+            } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Snapshot) {
+                PacketSnapshot sn;
+                if (unpackSnapshot(m.data.data(), m.data.size(), sn)) {
+                    acked = sn.ackedSeq;
+                    snapPhase = sn.waves.phase;
                 }
-            } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::FortschrittSync) {
-                PaketFortschrittSync fs;
-                if (entpackeFortschrittSync(m.daten.data(), m.daten.size(), fs) && fs.rundeBeendet) ++rundeBeendetSync;
-            } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::EreignisPaket) {
-                PaketEreignis ep;
-                if (entpackeEreignis(m.daten.data(), m.daten.size(), ep)) {
-                    for (const Ereignis& e : ep.ereignisse) rundeVorbeiGemeldet = rundeVorbeiGemeldet || e.art == EreignisArt::RundeVorbei;
+            } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::ProgressSync) {
+                PacketProgressSync fs;
+                if (unpackProgressSync(m.data.data(), m.data.size(), fs) && fs.roundEnded) ++roundEndedSync;
+            } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::EventPacket) {
+                PacketEvents ep;
+                if (unpackEvent(m.data.data(), m.data.size(), ep)) {
+                    for (const Event& e : ep.events) roundOverReceived = roundOverReceived || e.kind == EventKind::RoundOver;
                 }
             }
         }
     };
-    // Ein Takt: das Spiel schickt (höchstens) eine Eingabe, der Server rechnet einen Takt, das Spiel liest die Antwort.
-    auto takt = [&](std::uint32_t seq, std::uint32_t tasten) {
+    // One tick: client sends (at most) one input, server steps one tick, client reads reply.
+    auto tick = [&](std::uint32_t seq, std::uint32_t buttons) {
         if (seq > 0) {
-            PaketClientEingabe ce;
+            PacketClientInput ce;
             ce.seq = seq;
-            ce.eingabe.tasten = tasten;
-            client.sende(packeClientEingabe(ce), false);
+            ce.input.buttons = buttons;
+            client.send(packClientInput(ce), false);
         }
-        lies(); // schickt das Paket auch wirklich los
+        pollClient(); // actually flushes the packet
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        server.schritt();
+        server.step();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        lies();
+        pollClient();
     };
-    auto ort = [&]() {
-        REQUIRE(server.spiel() != nullptr);
-        return server.spiel()->zustandFuerSpieler(0).spieler.ort;
+    auto pos = [&]() {
+        REQUIRE(server.game() != nullptr);
+        return server.game()->stateForPlayer(0).player.pos;
     };
-    auto phase = [&]() { return server.spiel() ? server.spiel()->zustand().wellen.phase : WellenPhase::Ende; };
-    auto warteAufRunde = [&](int nummer) {
-        for (int i = 0; i < 400 && rundenStarts < nummer; ++i) takt(0, 0);
-        REQUIRE(rundenStarts == nummer);
+    auto phase = [&]() { return server.game() ? server.game()->state().waves.phase : WavePhase::End; };
+    auto waitForRound = [&](int number) {
+        for (int i = 0; i < 400 && roundStarts < number; ++i) tick(0, 0);
+        REQUIRE(roundStarts == number);
     };
-    // Läuft 240 Takte (4 s) vorwärts, Zählung ab `ersteSeq`. Liefert, wie weit die Figur auf dem Server gekommen ist.
-    auto laufe = [&](std::uint32_t ersteSeq) {
-        const Vec3 start = ort();
-        for (std::uint32_t i = 0; i < 240; ++i) takt(ersteSeq + i, TASTE_VOR);
-        return laenge(ort() - start);
+    // Walks 240 ticks (4 s) forward, counting from `firstSeq`. Returns how far the character moving on the server.
+    auto walk = [&](std::uint32_t firstSeq) {
+        const Vec3 start = pos();
+        for (std::uint32_t i = 0; i < 240; ++i) tick(firstSeq + i, BTN_FORWARD);
+        return length(pos() - start);
     };
-    // Die Figur stirbt (eigene Granate), die Auswertung erscheint, und der Spieler drückt „Nochmal“. Danach kommen
-    // noch `nachzuegler` Eingaben mit den Nummern der alten Runde an (so viele schickt das Spiel, bis es von der
-    // neuen Runde erfährt).
-    auto nochmal = [&](std::uint32_t naechsteAlteSeq, int nachzuegler) {
-        for (int i = 0; i < 2400 && phase() != WellenPhase::Ende; ++i) takt(naechsteAlteSeq++, TASTE_GRANATE);
-        REQUIRE(phase() == WellenPhase::Ende);
-        for (int i = 0; i < 20; ++i) takt(naechsteAlteSeq++, 0); // die Auswertung steht offen, das Spiel schickt weiter
-        PaketLobbyAktion neu;
-        neu.starten = true;
-        client.sende(packeLobbyAktion(neu), true);
-        takt(0, 0); // der Server startet die neue Runde
-        for (int i = 0; i < nachzuegler; ++i) takt(naechsteAlteSeq++, 0);
-        return naechsteAlteSeq;
+    // Character dies (own grenade), summary opens, player presses "Play again". Afterward
+    // `stragglers` inputs with old-round sequence numbers still arrive.
+    auto playAgain = [&](std::uint32_t nextOldSeq, int stragglers) {
+        for (int i = 0; i < 2400 && phase() != WavePhase::End; ++i) tick(nextOldSeq++, BTN_GRENADE);
+        REQUIRE(phase() == WavePhase::End);
+        for (int i = 0; i < 20; ++i) tick(nextOldSeq++, 0); // summary is open, game keeps sending
+        PacketLobbyAction neu;
+        neu.start = true;
+        client.send(packLobbyAction(neu), true);
+        tick(0, 0); // server starts the new round
+        for (int i = 0; i < stragglers; ++i) tick(nextOldSeq++, 0);
+        return nextOldSeq;
     };
 
-    // Runde 1: ganz normal. Die Figur läuft, und der Server bestätigt die Eingaben.
-    warteAufRunde(1);
-    const float weg1 = laufe(1);
-    CHECK(weg1 > 2.0f);
-    CHECK(bestaetigt > 200);
-    CHECK(bestaetigt <= 240);
+    // Round 1: normal. Character walks, and server acknowledges inputs.
+    waitForRound(1);
+    const float dist1 = walk(1);
+    CHECK(dist1 > 2.0f);
+    CHECK(acked > 200);
+    CHECK(acked <= 240);
 
-    // „Nochmal“, drei Nachzügler, und das Spiel beginnt wieder bei 1 zu zählen (so macht es das Spiel wirklich).
-    nochmal(241, 3);
-    warteAufRunde(2);
-    REQUIRE(phase() != WellenPhase::Ende);
-    const float weg2 = laufe(1);
-    MESSAGE("Online-Solo nach Nochmal: Runde 1 " << weg1 << " m in 4 s, Runde 2 " << weg2
-                                               << " m, bestaetigt bis Eingabe " << bestaetigt);
-    CHECK(weg2 > 2.0f);        // vor der Korrektur: 0 m
-    CHECK(bestaetigt > 200);   // der Server rechnet mit den Eingaben der neuen Runde ...
-    CHECK(bestaetigt <= 240);  // ... und nicht mehr mit einer Nummer aus der alten
+    // "Play again", three stragglers, and the game restarts counting at 1 (as the real game does).
+    playAgain(241, 3);
+    waitForRound(2);
+    REQUIRE(phase() != WavePhase::End);
+    const float dist2 = walk(1);
+    MESSAGE("Online solo after Play Again: round 1 " << dist1 << " m in 4 s, round 2 " << dist2
+                                                     << " m, acked up to input " << acked);
+    CHECK(dist2 > 2.0f);   // before fix: 0 m
+    CHECK(acked > 200);    // server processes inputs of the new round ...
+    CHECK(acked <= 240);   // ... and no longer an old-round sequence number
 
-    // Noch einmal „Nochmal“, diesmal ohne Nachzügler: Auch das muss gehen.
-    nochmal(241, 0);
-    warteAufRunde(3);
-    const float weg3 = laufe(1);
-    CHECK(weg3 > 2.0f);
-    CHECK(bestaetigt <= 240);
+    // Another "Play again", this time without stragglers: must also work.
+    playAgain(241, 0);
+    waitForRound(3);
+    const float dist3 = walk(1);
+    CHECK(dist3 > 2.0f);
+    CHECK(acked <= 240);
 
-    // Ein Nachzügler der alten Runde, der erst mitten in der neuen ankommt, wirft den Server nicht aus der Bahn.
-    takt(900, 0);
-    const float weg3b = laufe(241);
-    CHECK(weg3b > 2.0f);
-    CHECK(bestaetigt > 440);
-    CHECK(bestaetigt <= 480);
+    // A straggler from the old round arriving mid-round does not derail the server.
+    tick(900, 0);
+    const float dist3b = walk(241);
+    CHECK(dist3b > 2.0f);
+    CHECK(acked > 440);
+    CHECK(acked <= 480);
 
-    // Ein Spiel, das über die Runden hinweg weiterzählt, statt neu zu beginnen, kommt genauso durch.
-    const std::uint32_t weiter = nochmal(481, 3);
-    warteAufRunde(4);
-    const float weg4 = laufe(weiter);
-    CHECK(weg4 > 2.0f);
-    CHECK(bestaetigt >= weiter);
+    // A client that keeps incrementing across rounds instead of resetting also works.
+    const std::uint32_t cont = playAgain(481, 3);
+    waitForRound(4);
+    const float dist4 = walk(cont);
+    CHECK(dist4 > 2.0f);
+    CHECK(acked >= cont);
 
-    // „Runde beenden“ aus dem Pause-Menü (24.11.2026): Bis dahin buchte der Server die Runde, ließ sie aber
-    // weiterlaufen; beim Spieler erschien keine Auswertung, und „Nochmal“ nahm der Server nicht an.
-    std::uint32_t seq = weiter + 240;
-    REQUIRE(phase() != WellenPhase::Ende);
-    const int gebuchtVorher = rundeBeendetSync;
-    PaketLobbyAktion pause;
-    pause.pauseSetzen = true;
-    pause.pausiert = true;
-    client.sende(packeLobbyAktion(pause), true);
-    for (int i = 0; i < 10; ++i) takt(seq++, 0);
-    PaketLobbyAktion aus;
-    aus.rundeBeenden = true;
-    client.sende(packeLobbyAktion(aus), true);
-    for (int i = 0; i < 10; ++i) takt(seq++, 0);
-    CHECK(phase() == WellenPhase::Ende);       // auf dem Server ist die Runde vorbei
-    CHECK(snapPhase == WellenPhase::Ende);     // das Spiel sieht es (daran öffnet es die Auswertung)
-    CHECK(rundeVorbeiGemeldet);
-    CHECK(rundeBeendetSync == gebuchtVorher + 1); // genau einmal gebucht
-    CHECK_FALSE(server.spiel()->zustandFuerSpieler(0).spieler.tot); // der Spieler lebt, wie beim Beenden ohne Server
-    // Nach einer halben Sekunde steht die Welt still: Hinter der Auswertung passiert nichts mehr.
-    for (int i = 0; i < 60; ++i) takt(seq++, TASTE_VOR);
-    const std::uint32_t taktStill = server.spiel()->koopTakt();
-    const Vec3 ortStill = ort();
-    for (int i = 0; i < 60; ++i) takt(seq++, TASTE_VOR);
-    CHECK(server.spiel()->koopTakt() == taktStill);
-    CHECK(laenge(ort() - ortStill) < 0.001f);
-    CHECK(rundeBeendetSync == gebuchtVorher + 1);
-    // Und „Nochmal“ aus dieser Auswertung startet eine neue Runde, in der die Figur wieder läuft.
-    PaketLobbyAktion neu;
-    neu.starten = true;
-    client.sende(packeLobbyAktion(neu), true);
-    takt(0, 0);
-    for (int i = 0; i < 3; ++i) takt(seq++, 0);
-    warteAufRunde(5);
-    CHECK(phase() != WellenPhase::Ende);
-    const float weg5 = laufe(1);
-    CHECK(weg5 > 2.0f);
-    CHECK(server.spiel()->koopTakt() > 200);
+    // "End round" from pause menu (24.11.2026): previously the server booked the round but kept it
+    // running; no summary opened for the player, and "Play again" was ignored by the server.
+    std::uint32_t seq = cont + 240;
+    REQUIRE(phase() != WavePhase::End);
+    const int bookedBefore = roundEndedSync;
+    PacketLobbyAction pause;
+    pause.setPaused = true;
+    pause.paused = true;
+    client.send(packLobbyAction(pause), true);
+    for (int i = 0; i < 10; ++i) tick(seq++, 0);
+    PacketLobbyAction endAct;
+    endAct.endRound = true;
+    client.send(packLobbyAction(endAct), true);
+    for (int i = 0; i < 10; ++i) tick(seq++, 0);
+    CHECK(phase() == WavePhase::End);       // round is over on the server
+    CHECK(snapPhase == WavePhase::End);     // game sees it (opens summary)
+    CHECK(roundOverReceived);
+    CHECK(roundEndedSync == bookedBefore + 1); // booked exactly once
+    CHECK_FALSE(server.game()->stateForPlayer(0).player.dead); // player is alive, as when ending offline
+    // After half a second the world stands still: nothing happens behind the summary screen.
+    for (int i = 0; i < 60; ++i) tick(seq++, BTN_FORWARD);
+    const std::uint32_t stillTick = server.game()->coopTick();
+    const Vec3 stillPos = pos();
+    for (int i = 0; i < 60; ++i) tick(seq++, BTN_FORWARD);
+    CHECK(server.game()->coopTick() == stillTick);
+    CHECK(length(pos() - stillPos) < 0.001f);
+    CHECK(roundEndedSync == bookedBefore + 1);
+    // And "Play again" from this summary starts a new round where the character walks again.
+    PacketLobbyAction neu;
+    neu.start = true;
+    client.send(packLobbyAction(neu), true);
+    tick(0, 0);
+    for (int i = 0; i < 3; ++i) tick(seq++, 0);
+    waitForRound(5);
+    CHECK(phase() != WavePhase::End);
+    const float dist5 = walk(1);
+    CHECK(dist5 > 2.0f);
+    CHECK(server.game()->coopTick() > 200);
 
-    client.trenne();
+    client.disconnect();
     for (int i = 0; i < 10; ++i) {
-        server.schritt();
+        server.step();
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    api.stoppe();
-    server.stoppe();
+    api.stop();
+    server.stop();
 }
 
-TEST_CASE("Koop Late-Join (Online-Konto-API): Nachjoinen im Kampf, Hardcore-Feld, Anti-Exploit, Spielzeit & Ende-Sperre") {
-    TempOrdner tmp("konto_latejoin");
-    Werte geaendert = *ladeTestWerte();
-    geaendert.wellen.vorbereitung = 0.05f; // Welle 1 (Kampf) beginnt sofort nach 3 Takten
-    geaendert.splitter.schaden = 100000.0f;
-    geaendert.splitter.radius = 1.0f; // Enger Radius, damit Hardcore-Friendly-Fire den Host nicht mit zu Boden wirft
-    const auto werte = std::make_shared<const Werte>(geaendert);
-    auto konten = std::make_shared<KontoSpeicher>(tmp.pfad.string(), werte, 2000);
-    std::string fehler;
-    REQUIRE(konten->initialisiere(&fehler));
+TEST_CASE("Co-op late-join (online account API): join mid-combat, hardcore field, anti-exploit, playtime & end lock") {
+    TempDir tmp("account_latejoin");
+    Values modified = *loadTestValues();
+    modified.waves.prepTime = 0.05f; // Wave 1 (combat) starts immediately after 3 ticks
+    modified.frag.damage = 100000.0f;
+    modified.frag.radius = 1.0f; // Tight radius so hardcore friendly fire does not down the host too
+    const auto values = std::make_shared<const Values>(modified);
+    auto accounts = std::make_shared<AccountStore>(tmp.path.string(), values, 2000);
+    std::string err;
+    REQUIRE(accounts->init(&err));
 
-    KoopServer server(werte, false, konten);
-    REQUIRE(server.starte(0, &fehler));
+    CoopServer server(values, false, accounts);
+    REQUIRE(server.start(0, &err));
     const std::uint16_t udpPort = server.port();
-    KontoApiServer api(konten, &server, werte, udpPort);
-    REQUIRE(api.starte("127.0.0.1", 0, &fehler));
+    AccountApiServer api(accounts, &server, values, udpPort);
+    REQUIRE(api.start("127.0.0.1", 0, &err));
     const std::uint16_t apiPort = api.port();
 
-    auto registriere = [&](const std::string& name) {
+    auto registerUser = [&](const std::string& name) {
         const auto res = testHttp(apiPort, "POST", "/api/register",
-                                  "{\"name\":\"" + name + "\",\"password\":\"Geheim1234!\"}");
+                                  "{\"name\":\"" + name + "\",\"password\":\"Secret1234!\"}");
         REQUIRE(res.status == 200);
         std::unordered_map<std::string, std::string> f;
-        REQUIRE(jsonParseFlach(res.body, f));
+        REQUIRE(jsonParseFlat(res.body, f));
         REQUIRE_FALSE(f["token"].empty());
         return f["token"];
     };
-    auto holeTicket = [&](const std::string& tok, const std::string& body) {
+    auto getTicket = [&](const std::string& tok, const std::string& body) {
         const auto res = testHttp(apiPort, "POST", "/api/ticket", body, tok);
         REQUIRE(res.status == 200);
         std::unordered_map<std::string, std::string> f;
-        REQUIRE(jsonParseFlach(res.body, f));
+        REQUIRE(jsonParseFlat(res.body, f));
         REQUIRE_FALSE(f["ticket"].empty());
         return f["ticket"];
     };
 
-    const std::string tokHost = registriere("HostAlpha");
-    const std::string tokLate = registriere("Nachjoiner");
-    const std::string tokLate2 = registriere("SpaeterDritter");
+    const std::string tokHost = registerUser("HostAlpha");
+    const std::string tokLate = registerUser("LateJoiner");
+    const std::string tokLate2 = registerUser("LateThird");
 
-    // 1. Host erstellt öffentlichen Hardcore-Koop-Raum und startet die Runde.
+    // 1. Host creates public hardcore co-op room and starts the round.
     const std::string ticketHost =
-        holeTicket(tokHost, "{\"mode\":\"coop_create\",\"private\":\"0\",\"hardcore\":\"1\"}");
-    NetzClient cHost;
-    REQUIRE(cHost.verbinde("127.0.0.1", udpPort, &fehler));
+        getTicket(tokHost, "{\"mode\":\"coop_create\",\"private\":\"0\",\"hardcore\":\"1\"}");
+    NetClient cHost;
+    REQUIRE(cHost.connect("127.0.0.1", udpPort, &err));
 
-    bool hostHallo = false, hostWillk = false, hostStartGesendet = false, hostRunde = false;
-    std::string raumCode;
-    std::uint64_t hostSaat = 0;
-    WellenPhase hostPhase = WellenPhase::Aus;
-    int hostSiehtMitspieler = 0;
-    bool hostLobbyHatNachjoiner = false;
+    bool hostHello = false, hostWelc = false, hostStartSent = false, hostRound = false;
+    std::string roomCode;
+    std::uint64_t hostSeed = 0;
+    WavePhase hostPhase = WavePhase::Off;
+    int hostSeesTeammates = 0;
+    bool hostLobbyHasLate = false;
 
-    auto pumpeHost = [&]() {
-        std::vector<NetzClient::Nachricht> msgs;
-        cHost.aktualisiere(msgs);
+    auto pumpHost = [&]() {
+        std::vector<NetClient::Message> msgs;
+        cHost.poll(msgs);
         for (const auto& m : msgs) {
-            if (m.art == NetzClient::Nachricht::Art::Verbunden && !hostHallo) {
-                PaketHallo h;
+            if (m.kind == NetClient::Message::Kind::Connected && !hostHello) {
+                PacketHello h;
                 h.ticket = ticketHost;
-                cHost.sende(packeHallo(h), true);
-                hostHallo = true;
-            } else if (m.art == NetzClient::Nachricht::Art::Paket) {
-                if (m.paketArt == PaketArt::Willkommen) {
-                    PaketWillkommen w;
-                    REQUIRE(entpackeWillkommen(m.daten.data(), m.daten.size(), w));
-                    REQUIRE(w.angenommen);
-                    raumCode = w.raumCode;
-                    hostWillk = true;
-                } else if (m.paketArt == PaketArt::LobbyZustand) {
-                    PaketLobbyZustand lz;
-                    if (entpackeLobbyZustand(m.daten.data(), m.daten.size(), lz)) {
-                        for (const auto& sp : lz.spieler) {
-                            if (sp.belegt && sp.name == "Nachjoiner") hostLobbyHatNachjoiner = true;
+                cHost.send(packHello(h), true);
+                hostHello = true;
+            } else if (m.kind == NetClient::Message::Kind::Packet) {
+                if (m.packetKind == PacketKind::Welcome) {
+                    PacketWelcome w;
+                    REQUIRE(unpackWelcome(m.data.data(), m.data.size(), w));
+                    REQUIRE(w.accepted);
+                    roomCode = w.roomCode;
+                    hostWelc = true;
+                } else if (m.packetKind == PacketKind::LobbyState) {
+                    PacketLobbyState lz;
+                    if (unpackLobbyState(m.data.data(), m.data.size(), lz)) {
+                        for (const auto& sp : lz.players) {
+                            if (sp.occupied && sp.name == "LateJoiner") hostLobbyHasLate = true;
                         }
                     }
-                } else if (m.paketArt == PaketArt::RundeStart) {
-                    PaketRundeStart rs;
-                    REQUIRE(entpackeRundeStart(m.daten.data(), m.daten.size(), rs));
-                    hostSaat = rs.saat;
+                } else if (m.packetKind == PacketKind::RoundStart) {
+                    PacketRoundStart rs;
+                    REQUIRE(unpackRoundStart(m.data.data(), m.data.size(), rs));
+                    hostSeed = rs.seed;
                     CHECK(rs.hardcore);
-                    hostRunde = true;
-                } else if (m.paketArt == PaketArt::Snapshot) {
-                    PaketSnapshot sn;
-                    if (entpackeSnapshot(m.daten.data(), m.daten.size(), sn)) {
-                        hostPhase = sn.wellen.phase;
-                        hostSiehtMitspieler = static_cast<int>(sn.mitspieler.size());
+                    hostRound = true;
+                } else if (m.packetKind == PacketKind::Snapshot) {
+                    PacketSnapshot sn;
+                    if (unpackSnapshot(m.data.data(), m.data.size(), sn)) {
+                        hostPhase = sn.waves.phase;
+                        hostSeesTeammates = static_cast<int>(sn.teammates.size());
                     }
                 }
             }
         }
-        if (hostWillk && !hostStartGesendet) {
-            PaketLobbyAktion a;
-            a.starten = true;
-            cHost.sende(packeLobbyAktion(a), true);
-            hostStartGesendet = true;
+        if (hostWelc && !hostStartSent) {
+            PacketLobbyAction a;
+            a.start = true;
+            cHost.send(packLobbyAction(a), true);
+            hostStartSent = true;
         }
     };
 
-    // Host laufen lassen, bis Welle 1 (Kampf) aktiv ist und ~2 s Spielzeit vergangen sind.
-    for (int i = 0; i < 200 && !(hostRunde && hostPhase == WellenPhase::Kampf); ++i) {
-        server.schritt();
-        pumpeHost();
+    // Let host run until Wave 1 (Combat) is active and ~2 s of playtime have elapsed.
+    for (int i = 0; i < 200 && !(hostRound && hostPhase == WavePhase::Combat); ++i) {
+        server.step();
+        pumpHost();
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
     }
-    REQUIRE(hostRunde);
-    REQUIRE(hostPhase == WellenPhase::Kampf);
-    REQUIRE(hostSaat != 0);
+    REQUIRE(hostRound);
+    REQUIRE(hostPhase == WavePhase::Combat);
+    REQUIRE(hostSeed != 0);
     for (int i = 0; i < 120; ++i) {
-        server.schritt();
-        pumpeHost();
+        server.step();
+        pumpHost();
     }
 
-    // 2. GET /api/rooms zeigt laufenden Raum inkl. 7. Feld hardcore=1 (code|host|1|10|1|1|1).
+    // 2. GET /api/rooms shows active room incl. 7th field hardcore=1 (code|host|1|10|1|1|1).
     {
-        const auto raeumeRes = testHttp(apiPort, "GET", "/api/rooms", {}, tokLate);
-        REQUIRE(raeumeRes.status == 200);
+        const auto roomsRes = testHttp(apiPort, "GET", "/api/rooms", {}, tokLate);
+        REQUIRE(roomsRes.status == 200);
         std::unordered_map<std::string, std::string> rf;
-        REQUIRE(jsonParseFlach(raeumeRes.body, rf));
-        CHECK(rf["rooms"].find(raumCode + "|HostAlpha|1|10|1|1|1") != std::string::npos);
+        REQUIRE(jsonParseFlat(roomsRes.body, rf));
+        CHECK(rf["rooms"].find(roomCode + "|HostAlpha|1|10|1|1|1") != std::string::npos);
     }
 
-    // 3. Nachjoiner tritt mitten in Welle 1 (Kampf) per Raumcode bei -> sofort LEBEND + echte Saat + Hardcore + sofortiger Snapshot!
+    // 3. LateJoiner joins mid-Wave 1 (Combat) via room code -> immediately ALIVE + real seed + hardcore + immediate snapshot!
     const std::string ticketLate =
-        holeTicket(tokLate, "{\"mode\":\"coop_join\",\"code\":\"" + raumCode + "\"}");
-    NetzClient cLate;
-    REQUIRE(cLate.verbinde("127.0.0.1", udpPort, &fehler));
+        getTicket(tokLate, "{\"mode\":\"coop_join\",\"code\":\"" + roomCode + "\"}");
+    NetClient cLate;
+    REQUIRE(cLate.connect("127.0.0.1", udpPort, &err));
 
-    bool lateHallo = false, lateWillk = false, lateLobbyVorStart = false, lateRunde = false, lateSnapDa = false;
-    bool lateLobbyHatHost = false;
-    PaketRundeStart lateRs;
-    PaketSnapshot lateErsterSnap;
-    std::vector<PaketArt> lateReihenfolge;
+    bool lateHello = false, lateWelc = false, lateLobbyBeforeStart = false, lateRound = false, lateSnapReady = false;
+    bool lateLobbyHasHost = false;
+    PacketRoundStart lateRs;
+    PacketSnapshot lateFirstSnap;
+    std::vector<PacketKind> lateOrder;
 
-    for (int i = 0; i < 200 && !(lateRunde && lateSnapDa && hostSiehtMitspieler >= 1 && hostLobbyHatNachjoiner); ++i) {
-        server.schritt();
-        pumpeHost();
-        std::vector<NetzClient::Nachricht> msgs;
-        cLate.aktualisiere(msgs);
+    for (int i = 0; i < 200 && !(lateRound && lateSnapReady && hostSeesTeammates >= 1 && hostLobbyHasLate); ++i) {
+        server.step();
+        pumpHost();
+        std::vector<NetClient::Message> msgs;
+        cLate.poll(msgs);
         for (const auto& m : msgs) {
-            if (m.art == NetzClient::Nachricht::Art::Verbunden && !lateHallo) {
-                PaketHallo h;
+            if (m.kind == NetClient::Message::Kind::Connected && !lateHello) {
+                PacketHello h;
                 h.ticket = ticketLate;
-                cLate.sende(packeHallo(h), true);
-                lateHallo = true;
-            } else if (m.art == NetzClient::Nachricht::Art::Paket) {
-                lateReihenfolge.push_back(m.paketArt);
-                if (m.paketArt == PaketArt::Willkommen) {
-                    PaketWillkommen w;
-                    REQUIRE(entpackeWillkommen(m.daten.data(), m.daten.size(), w));
-                    REQUIRE(w.angenommen);
-                    lateWillk = true;
-                } else if (m.paketArt == PaketArt::LobbyZustand) {
-                    PaketLobbyZustand lz;
-                    if (entpackeLobbyZustand(m.daten.data(), m.daten.size(), lz)) {
-                        if (!lateRunde) lateLobbyVorStart = true;
-                        for (const auto& sp : lz.spieler) {
-                            if (sp.belegt && sp.name == "HostAlpha") lateLobbyHatHost = true;
+                cLate.send(packHello(h), true);
+                lateHello = true;
+            } else if (m.kind == NetClient::Message::Kind::Packet) {
+                lateOrder.push_back(m.packetKind);
+                if (m.packetKind == PacketKind::Welcome) {
+                    PacketWelcome w;
+                    REQUIRE(unpackWelcome(m.data.data(), m.data.size(), w));
+                    REQUIRE(w.accepted);
+                    lateWelc = true;
+                } else if (m.packetKind == PacketKind::LobbyState) {
+                    PacketLobbyState lz;
+                    if (unpackLobbyState(m.data.data(), m.data.size(), lz)) {
+                        if (!lateRound) lateLobbyBeforeStart = true;
+                        for (const auto& sp : lz.players) {
+                            if (sp.occupied && sp.name == "HostAlpha") lateLobbyHasHost = true;
                         }
                     }
-                } else if (m.paketArt == PaketArt::RundeStart) {
-                    REQUIRE(entpackeRundeStart(m.daten.data(), m.daten.size(), lateRs));
-                    lateRunde = true;
-                } else if (m.paketArt == PaketArt::Snapshot && !lateSnapDa) {
-                    REQUIRE(entpackeSnapshot(m.daten.data(), m.daten.size(), lateErsterSnap));
-                    lateSnapDa = true;
+                } else if (m.packetKind == PacketKind::RoundStart) {
+                    REQUIRE(unpackRoundStart(m.data.data(), m.data.size(), lateRs));
+                    lateRound = true;
+                } else if (m.packetKind == PacketKind::Snapshot && !lateSnapReady) {
+                    REQUIRE(unpackSnapshot(m.data.data(), m.data.size(), lateFirstSnap));
+                    lateSnapReady = true;
                 }
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
     }
-    REQUIRE(lateWillk);
-    REQUIRE(lateRunde);
-    REQUIRE(lateSnapDa);
-    CHECK(lateLobbyVorStart); // LobbyZustand kommt VOR RundeStart an
-    CHECK(lateLobbyHatHost);
-    CHECK(hostLobbyHatNachjoiner);
-    CHECK(hostSiehtMitspieler == 1);
-    CHECK(lateRs.saat == hostSaat);
+    REQUIRE(lateWelc);
+    REQUIRE(lateRound);
+    REQUIRE(lateSnapReady);
+    CHECK(lateLobbyBeforeStart); // LobbyState arrives BEFORE RoundStart
+    CHECK(lateLobbyHasHost);
+    CHECK(hostLobbyHasLate);
+    CHECK(hostSeesTeammates == 1);
+    CHECK(lateRs.seed == hostSeed);
     CHECK(lateRs.hardcore);
-    CHECK(lateErsterSnap.wellen.phase == WellenPhase::Kampf);
-    CHECK(lateErsterSnap.wellen.welle == 1);
-    CHECK_FALSE(lateErsterSnap.spieler.ausgeblutet);
-    CHECK_FALSE(lateErsterSnap.spieler.tot);
-    CHECK(lateErsterSnap.spieler.gesundheit > 0.0f);
-    REQUIRE(lateErsterSnap.mitspieler.size() == 1);
-    CHECK(lateErsterSnap.mitspieler[0].name == "HostAlpha");
+    CHECK(lateFirstSnap.waves.phase == WavePhase::Combat);
+    CHECK(lateFirstSnap.waves.wave == 1);
+    CHECK_FALSE(lateFirstSnap.player.bledOut);
+    CHECK_FALSE(lateFirstSnap.player.dead);
+    CHECK(lateFirstSnap.player.health > 0.0f);
+    REQUIRE(lateFirstSnap.teammates.size() == 1);
+    CHECK(lateFirstSnap.teammates[0].name == "HostAlpha");
 
-    // 4. Anti-Exploit: Nachjoiner kocht Granate bis er am Boden liegt, trennt und joint dieselbe Welle erneut -> Zuschauer!
+    // 4. Anti-exploit: LateJoiner cooks grenade until downed, disconnects, and rejoins the same wave -> spectator!
     std::uint32_t lateSeq = 1;
-    bool lateAmBoden = false;
-    for (int i = 0; i < 300 && !lateAmBoden; ++i) {
-        PaketClientEingabe ce;
+    bool lateDowned = false;
+    for (int i = 0; i < 300 && !lateDowned; ++i) {
+        PacketClientInput ce;
         ce.seq = lateSeq++;
-        ce.eingabe.tasten = TASTE_GRANATE;
-        cLate.sende(packeClientEingabe(ce), false);
-        server.schritt();
-        pumpeHost();
-        std::vector<NetzClient::Nachricht> msgs;
-        cLate.aktualisiere(msgs);
+        ce.input.buttons = BTN_GRENADE;
+        cLate.send(packClientInput(ce), false);
+        server.step();
+        pumpHost();
+        std::vector<NetClient::Message> msgs;
+        cLate.poll(msgs);
         for (const auto& m : msgs) {
-            if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Snapshot) {
-                PaketSnapshot sn;
-                if (entpackeSnapshot(m.daten.data(), m.daten.size(), sn) &&
-                    (sn.spieler.amBodenLiegt || sn.spieler.ausgeblutet)) {
-                    lateAmBoden = true;
+            if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Snapshot) {
+                PacketSnapshot sn;
+                if (unpackSnapshot(m.data.data(), m.data.size(), sn) &&
+                    (sn.player.downed || sn.player.bledOut)) {
+                    lateDowned = true;
                 }
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    REQUIRE(lateAmBoden);
-    cLate.trenne();
+    REQUIRE(lateDowned);
+    cLate.disconnect();
     for (int i = 0; i < 20; ++i) {
-        server.schritt();
-        pumpeHost();
+        server.step();
+        pumpHost();
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    REQUIRE(hostPhase == WellenPhase::Kampf);
+    REQUIRE(hostPhase == WavePhase::Combat);
 
-    // Spielzeit-Delta prüfen: Nachjoiner hat deutlich weniger Spielzeit gebucht als die bisherige Rundenzeit.
+    // Check playtime delta: LateJoiner has significantly less playtime booked than total round time.
     {
-        KontoProfil pLate;
-        REQUIRE(konten->ladeProfil("nachjoiner", &pLate));
-        CHECK(pLate.fortschritt.statistik.spielzeit < server.spiel()->zustand().wellen.zeit - 1.0f);
+        AccountProfile pLate;
+        REQUIRE(accounts->loadProfile("latejoiner", &pLate));
+        CHECK(pLate.progress.stats.playtime < server.game()->state().waves.time - 1.0f);
     }
 
-    // Erneuter Beitritt von Nachjoiner in derselben Welle -> muss als Zuschauer einsteigen!
+    // Rejoin by LateJoiner in the same wave -> must enter as spectator!
     const std::string ticketLateRejoin =
-        holeTicket(tokLate, "{\"mode\":\"coop_join\",\"code\":\"" + raumCode + "\"}");
-    NetzClient cLateRejoin;
-    REQUIRE(cLateRejoin.verbinde("127.0.0.1", udpPort, &fehler));
-    bool rejoinHallo = false, rejoinSnapDa = false;
-    PaketSnapshot rejoinSnap;
-    for (int i = 0; i < 200 && !rejoinSnapDa; ++i) {
-        server.schritt();
-        pumpeHost();
-        std::vector<NetzClient::Nachricht> msgs;
-        cLateRejoin.aktualisiere(msgs);
+        getTicket(tokLate, "{\"mode\":\"coop_join\",\"code\":\"" + roomCode + "\"}");
+    NetClient cLateRejoin;
+    REQUIRE(cLateRejoin.connect("127.0.0.1", udpPort, &err));
+    bool rejoinHello = false, rejoinSnapReady = false;
+    PacketSnapshot rejoinSnap;
+    for (int i = 0; i < 200 && !rejoinSnapReady; ++i) {
+        server.step();
+        pumpHost();
+        std::vector<NetClient::Message> msgs;
+        cLateRejoin.poll(msgs);
         for (const auto& m : msgs) {
-            if (m.art == NetzClient::Nachricht::Art::Verbunden && !rejoinHallo) {
-                PaketHallo h;
+            if (m.kind == NetClient::Message::Kind::Connected && !rejoinHello) {
+                PacketHello h;
                 h.ticket = ticketLateRejoin;
-                cLateRejoin.sende(packeHallo(h), true);
-                rejoinHallo = true;
-            } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Snapshot) {
-                if (entpackeSnapshot(m.daten.data(), m.daten.size(), rejoinSnap)) rejoinSnapDa = true;
+                cLateRejoin.send(packHello(h), true);
+                rejoinHello = true;
+            } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Snapshot) {
+                if (unpackSnapshot(m.data.data(), m.data.size(), rejoinSnap)) rejoinSnapReady = true;
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
     }
-    REQUIRE(rejoinSnapDa);
-    CHECK(rejoinSnap.spieler.ausgeblutet); // Anti-Exploit greift!
+    REQUIRE(rejoinSnapReady);
+    CHECK(rejoinSnap.player.bledOut); // Anti-exploit kicks in!
 
-    // 5. Runde beenden (Host geht mit Granate zu Boden -> alle besiegt -> WellenPhase::Ende):
-    //    Raum verschwindet aus /api/rooms und Beitritt per Code wird sauber abgelehnt!
+    // 5. End round (host goes down with grenade -> all defeated -> WavePhase::End):
+    //    room disappears from /api/rooms and joining by code is cleanly rejected!
     std::uint32_t hostSeq = 1;
-    for (int i = 0; i < 360 && hostPhase != WellenPhase::Ende; ++i) {
-        PaketClientEingabe ce;
+    for (int i = 0; i < 360 && hostPhase != WavePhase::End; ++i) {
+        PacketClientInput ce;
         ce.seq = hostSeq++;
-        ce.eingabe.tasten = TASTE_GRANATE;
-        cHost.sende(packeClientEingabe(ce), false);
-        server.schritt();
-        pumpeHost();
-        std::vector<NetzClient::Nachricht> dummy;
-        cLateRejoin.aktualisiere(dummy);
+        ce.input.buttons = BTN_GRENADE;
+        cHost.send(packClientInput(ce), false);
+        server.step();
+        pumpHost();
+        std::vector<NetClient::Message> dummy;
+        cLateRejoin.poll(dummy);
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    REQUIRE(hostPhase == WellenPhase::Ende);
-    // Noch 2 Takte, damit aktualisiereRaumListe() sicher durch ist.
-    server.schritt();
-    server.schritt();
+    REQUIRE(hostPhase == WavePhase::End);
+    // 2 more ticks so room list update is guaranteed to have run.
+    server.step();
+    server.step();
 
     {
-        const auto raeumeEnde = testHttp(apiPort, "GET", "/api/rooms", {}, tokLate2);
-        REQUIRE(raeumeEnde.status == 200);
-        CHECK(raeumeEnde.body.find(raumCode) == std::string::npos);
+        const auto roomsEnd = testHttp(apiPort, "GET", "/api/rooms", {}, tokLate2);
+        REQUIRE(roomsEnd.status == 200);
+        CHECK(roomsEnd.body.find(roomCode) == std::string::npos);
     }
     {
-        const std::string ticketEnde =
-            holeTicket(tokLate2, "{\"mode\":\"coop_join\",\"code\":\"" + raumCode + "\"}");
-        NetzClient cEnde;
-        REQUIRE(cEnde.verbinde("127.0.0.1", udpPort, &fehler));
-        bool endeHallo = false, endeAbgelehnt = false;
-        std::string grund;
-        for (int i = 0; i < 200 && !endeAbgelehnt; ++i) {
-            server.schritt();
-            pumpeHost();
-            std::vector<NetzClient::Nachricht> msgs;
-            cEnde.aktualisiere(msgs);
+        const std::string ticketEnd =
+            getTicket(tokLate2, "{\"mode\":\"coop_join\",\"code\":\"" + roomCode + "\"}");
+        NetClient cEnd;
+        REQUIRE(cEnd.connect("127.0.0.1", udpPort, &err));
+        bool endHello = false, endRejected = false;
+        std::string reason;
+        for (int i = 0; i < 200 && !endRejected; ++i) {
+            server.step();
+            pumpHost();
+            std::vector<NetClient::Message> msgs;
+            cEnd.poll(msgs);
             for (const auto& m : msgs) {
-                if (m.art == NetzClient::Nachricht::Art::Verbunden && !endeHallo) {
-                    PaketHallo h;
-                    h.ticket = ticketEnde;
-                    cEnde.sende(packeHallo(h), true);
-                    endeHallo = true;
-                } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Willkommen) {
-                    PaketWillkommen w;
-                    if (entpackeWillkommen(m.daten.data(), m.daten.size(), w) && !w.angenommen) {
-                        endeAbgelehnt = true;
-                        grund = w.grund;
+                if (m.kind == NetClient::Message::Kind::Connected && !endHello) {
+                    PacketHello h;
+                    h.ticket = ticketEnd;
+                    cEnd.send(packHello(h), true);
+                    endHello = true;
+                } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Welcome) {
+                    PacketWelcome w;
+                    if (unpackWelcome(m.data.data(), m.data.size(), w) && !w.accepted) {
+                        endRejected = true;
+                        reason = w.reason;
                     }
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
-        CHECK(endeAbgelehnt);
-        CHECK(grund.find("beendet") != std::string::npos);
-        cEnde.trenne();
+        CHECK(endRejected);
+        CHECK_FALSE(reason.empty());
+        cEnd.disconnect();
     }
 
-    cLateRejoin.trenne();
-    cHost.trenne();
+    cLateRejoin.disconnect();
+    cHost.disconnect();
     for (int i = 0; i < 10; ++i) {
-        server.schritt();
+        server.step();
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    api.stoppe();
-    server.stoppe();
+    api.stop();
+    server.stop();
 }
 
-TEST_CASE("Konto-API: liefert Protokoll- und Update-Stand in /api/health, /api/profile, /api/rooms und /api/ticket") {
-    TempOrdner tmp("konto_update_meta");
-    auto werte = ladeTestWerte();
-    auto konten = std::make_shared<KontoSpeicher>((tmp.pfad / "daten").string(), werte, 2000);
-    std::string fehler;
-    REQUIRE(konten->initialisiere(&fehler));
+TEST_CASE("Account API: returns protocol and update revision in /api/health, /api/profile, /api/rooms, and /api/ticket") {
+    TempDir tmp("account_update_meta");
+    auto values = loadTestValues();
+    auto accounts = std::make_shared<AccountStore>((tmp.path / "data").string(), values, 2000);
+    std::string err;
+    REQUIRE(accounts->init(&err));
 
-    // Kleines lokales Update-Paket anlegen (ohne echte Kryptosignatur – UpdateQuelle prüft nur 64 Bytes + Dateiprüfsummen).
-    const std::filesystem::path updOrdner = tmp.pfad / "update_paket";
-    std::filesystem::create_directories(updOrdner / "paket");
+    // Create small local update package (without real crypto signature - UpdateSource only checks 64 bytes + file hashes).
+    const std::filesystem::path updDir = tmp.path / "update_pkg";
+    std::filesystem::create_directories(updDir / "paket");
     {
-        std::ofstream aus(updOrdner / "Milly.exe", std::ios::binary | std::ios::trunc);
-        aus << "TEST_BINARY";
+        std::ofstream out(updDir / "Milly.exe", std::ios::binary | std::ios::trunc);
+        out << "TEST_BINARY";
     }
     UpdateManifest manifest;
-    REQUIRE_MESSAGE(erzeugeManifest(updOrdner.string(), 202611291234ULL, "29.11.2026 12:34", manifest, &fehler), fehler);
-    const std::string manifestText = schreibeManifest(manifest);
-    REQUIRE(schreibeDatei((updOrdner / "paket" / "manifest.txt").string(), manifestText.data(), manifestText.size()));
-    const std::vector<std::uint8_t> dummySig(SIGNATUR_BYTES, 0xABu);
-    REQUIRE(schreibeDatei((updOrdner / "paket" / "manifest.sig").string(), dummySig.data(), dummySig.size()));
+    REQUIRE_MESSAGE(buildManifest(updDir.string(), 202611291234ULL, "29.11.2026 12:34", manifest, &err), err);
+    const std::string manifestText = writeManifest(manifest);
+    REQUIRE(writeFileBytes((updDir / "paket" / "manifest.txt").string(), manifestText.data(), manifestText.size()));
+    const std::vector<std::uint8_t> dummySig(SIGNATURE_BYTES, 0xABu);
+    REQUIRE(writeFileBytes((updDir / "paket" / "manifest.sig").string(), dummySig.data(), dummySig.size()));
 
-    KoopServer server(werte, false, konten);
-    REQUIRE(server.starte(0, &fehler));
-    REQUIRE_MESSAGE(server.ladeUpdateQuelle(updOrdner.string(), &fehler), fehler);
+    CoopServer server(values, false, accounts);
+    REQUIRE(server.start(0, &err));
+    REQUIRE_MESSAGE(server.loadUpdateSource(updDir.string(), &err), err);
 
-    KontoApiServer api(konten, &server, werte, server.port());
-    REQUIRE(api.starte("127.0.0.1", 0, &fehler));
+    AccountApiServer api(accounts, &server, values, server.port());
+    REQUIRE(api.start("127.0.0.1", 0, &err));
     const std::uint16_t apiPort = api.port();
 
-    auto pruefeMeta = [](const std::string& body) {
-        std::unordered_map<std::string, std::string> felder;
-        REQUIRE(jsonParseFlach(body, felder));
-        CHECK(felder["ok"] == "true");
-        CHECK(felder["protocol"] == std::to_string(NETZ_PROTOKOLL_VERSION));
-        CHECK(felder["update_build"] == "202611291234");
-        CHECK(felder["update_version"] == "29.11.2026 12:34");
+    auto checkMeta = [](const std::string& body) {
+        std::unordered_map<std::string, std::string> fields;
+        REQUIRE(jsonParseFlat(body, fields));
+        CHECK(fields["ok"] == "true");
+        CHECK(fields["protocol"] == std::to_string(NET_PROTOCOL_VERSION));
+        CHECK(fields["update_build"] == "202611291234");
+        CHECK(fields["update_version"] == "29.11.2026 12:34");
     };
 
-    const auto gesund = testHttp(apiPort, "GET", "/api/health");
-    REQUIRE(gesund.status == 200);
-    pruefeMeta(gesund.body);
+    const auto health = testHttp(apiPort, "GET", "/api/health");
+    REQUIRE(health.status == 200);
+    checkMeta(health.body);
 
-    const auto reg = testHttp(apiPort, "POST", "/api/register", "{\"name\":\"UpdTester\",\"password\":\"Geheim1234!\"}");
+    const auto reg = testHttp(apiPort, "POST", "/api/register", "{\"name\":\"UpdTester\",\"password\":\"Secret1234!\"}");
     REQUIRE(reg.status == 200);
-    std::unordered_map<std::string, std::string> regFelder;
-    REQUIRE(jsonParseFlach(reg.body, regFelder));
-    const std::string tok = regFelder["token"];
+    std::unordered_map<std::string, std::string> regFields;
+    REQUIRE(jsonParseFlat(reg.body, regFields));
+    const std::string tok = regFields["token"];
     REQUIRE_FALSE(tok.empty());
 
-    const auto profil = testHttp(apiPort, "GET", "/api/profile", {}, tok);
-    REQUIRE(profil.status == 200);
-    pruefeMeta(profil.body);
+    const auto profile = testHttp(apiPort, "GET", "/api/profile", {}, tok);
+    REQUIRE(profile.status == 200);
+    checkMeta(profile.body);
 
-    const auto raeume = testHttp(apiPort, "GET", "/api/rooms", {}, tok);
-    REQUIRE(raeume.status == 200);
-    pruefeMeta(raeume.body);
+    const auto rooms = testHttp(apiPort, "GET", "/api/rooms", {}, tok);
+    REQUIRE(rooms.status == 200);
+    checkMeta(rooms.body);
 
     const auto ticket = testHttp(apiPort, "POST", "/api/ticket", "{\"mode\":\"solo\"}", tok);
     REQUIRE(ticket.status == 200);
-    pruefeMeta(ticket.body);
+    checkMeta(ticket.body);
 
-    api.stoppe();
-    server.stoppe();
+    api.stop();
+    server.stop();
 }

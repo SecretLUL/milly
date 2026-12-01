@@ -8,96 +8,96 @@
 
 using namespace milly;
 
-TEST_CASE("Aufnahme: Text hin und zurueck ergibt exakt dieselbe Aufnahme") {
-    Aufnahme a;
-    a.szene = "trial";
-    a.saat = 123456789012345ull;
-    a.takte.push_back({TASTE_VOR | TASTE_SPRINTEN, 0.1f, -0.2f});
-    a.takte.push_back({0u, 3.14159274f, 1.0e-7f});
-    a.takte.push_back({TASTE_TESTTON, -123.456789f, 0.333333343f});
+TEST_CASE("Recording: text roundtrip yields the exact same recording") {
+    Recording a;
+    a.scene = "trial";
+    a.seed = 123456789012345ull;
+    a.ticks.push_back({BTN_FORWARD | BTN_SPRINT, 0.1f, -0.2f});
+    a.ticks.push_back({0u, 3.14159274f, 1.0e-7f});
+    a.ticks.push_back({BTN_TEST_SOUND, -123.456789f, 0.333333343f});
 
-    std::string fehler;
-    const auto b = ausText(alsText(a), &fehler);
-    REQUIRE_MESSAGE(b.has_value(), fehler);
-    CHECK(*b == a); // bitgenau, auch die Kommazahlen
+    std::string err;
+    const auto b = recordingFromText(toText(a), &err);
+    REQUIRE_MESSAGE(b.has_value(), err);
+    CHECK(*b == a); // bit-exact, including floating-point numbers
 }
 
-TEST_CASE("Aufnahme: 2000 erzeugte Takte ueberstehen Speichern und Laden bitgenau") {
-    const Aufnahme a = erzeugeTestAufnahme(42, 2000);
-    REQUIRE(a.takte.size() == 2000);
+TEST_CASE("Recording: 2000 generated ticks survive save and load bit-exact") {
+    const Recording a = generateTestRecording(42, 2000);
+    REQUIRE(a.ticks.size() == 2000);
 
-    const std::filesystem::path datei =
-        std::filesystem::temp_directory_path() / "milly_test_aufnahme.txt";
-    REQUIRE(speichere(a, datei.string()));
-    std::string fehler;
-    const auto b = lade(datei.string(), &fehler);
-    std::filesystem::remove(datei);
-    REQUIRE_MESSAGE(b.has_value(), fehler);
+    const std::filesystem::path file =
+        std::filesystem::temp_directory_path() / "milly_test_recording.txt";
+    REQUIRE(saveRecording(a, file.string()));
+    std::string err;
+    const auto b = loadRecording(file.string(), &err);
+    std::filesystem::remove(file);
+    REQUIRE_MESSAGE(b.has_value(), err);
     CHECK(*b == a);
 }
 
-TEST_CASE("Aufnahme: gleiche Saat ergibt dieselbe Test-Aufnahme, andere Saat eine andere") {
-    CHECK(erzeugeTestAufnahme(7, 600) == erzeugeTestAufnahme(7, 600));
-    CHECK_FALSE(erzeugeTestAufnahme(7, 600) == erzeugeTestAufnahme(8, 600));
+TEST_CASE("Recording: same seed yields same test recording, different seed yields different") {
+    CHECK(generateTestRecording(7, 600) == generateTestRecording(7, 600));
+    CHECK_FALSE(generateTestRecording(7, 600) == generateTestRecording(8, 600));
 }
 
-TEST_CASE("Aufnahme: die Test-Aufnahme bewegt sich wirklich") {
-    const Aufnahme a = erzeugeTestAufnahme(1, 600);
-    bool laeuft = false, dreht = false, ton = false;
-    for (const Eingabe& e : a.takte) {
-        if (e.tasten & (TASTE_VOR | TASTE_ZURUECK | TASTE_LINKS | TASTE_RECHTS)) laeuft = true;
-        if (e.gier != 0.0f) dreht = true;
-        if (e.tasten & TASTE_TESTTON) ton = true;
+TEST_CASE("Recording: test recording actually moves") {
+    const Recording a = generateTestRecording(1, 600);
+    bool moves = false, turns = false, sound = false;
+    for (const Input& e : a.ticks) {
+        if (e.buttons & (BTN_FORWARD | BTN_BACK | BTN_LEFT | BTN_RIGHT)) moves = true;
+        if (e.yaw != 0.0f) turns = true;
+        if (e.buttons & BTN_TEST_SOUND) sound = true;
     }
-    CHECK(laeuft);
-    CHECK(dreht);
-    CHECK(ton);
+    CHECK(moves);
+    CHECK(turns);
+    CHECK(sound);
 }
 
-TEST_CASE("Aufnahme: der Bot schaut immer nach unten, damit der Boden im Bild ist") {
-    // Sonst zeigt ein Test-Screenshot womoeglich nur Himmel und beweist nichts.
-    for (std::uint64_t saat : {1ull, 2026ull, 99ull}) {
-        const Aufnahme a = erzeugeTestAufnahme(saat, 3000);
-        for (const Eingabe& e : a.takte) {
-            CHECK(e.neigung <= -0.08f);
-            CHECK(e.neigung >= -0.45f);
+TEST_CASE("Recording: bot always looks down so the ground is in frame") {
+    // Otherwise a test screenshot might only show the sky and prove nothing.
+    for (std::uint64_t seed : {1ull, 2026ull, 99ull}) {
+        const Recording a = generateTestRecording(seed, 3000);
+        for (const Input& e : a.ticks) {
+            CHECK(e.pitch <= -0.08f);
+            CHECK(e.pitch >= -0.45f);
         }
     }
 }
 
-TEST_CASE("Aufnahme: pro Takt kommt genau die aufgenommene Eingabe zurueck") {
-    const Aufnahme a = erzeugeTestAufnahme(3, 100);
-    for (std::size_t t = 0; t < a.takte.size(); ++t) CHECK(a.fuerTakt(t) == a.takte[t]);
+TEST_CASE("Recording: each tick returns the exact recorded input") {
+    const Recording a = generateTestRecording(3, 100);
+    for (std::size_t t = 0; t < a.ticks.size(); ++t) CHECK(a.forTick(t) == a.ticks[t]);
 }
 
-TEST_CASE("Aufnahme: nach dem Ende keine Tasten mehr, der Blick bleibt stehen") {
-    Aufnahme a;
-    a.takte.push_back({TASTE_VOR, 1.0f, 0.5f});
-    a.takte.push_back({TASTE_FEUERN, 2.0f, 0.25f});
-    const Eingabe e = a.fuerTakt(99);
-    CHECK(e.tasten == 0u);
-    CHECK(e.gier == 2.0f);
-    CHECK(e.neigung == 0.25f);
+TEST_CASE("Recording: after the end no buttons are pressed, look angle holds") {
+    Recording a;
+    a.ticks.push_back({BTN_FORWARD, 1.0f, 0.5f});
+    a.ticks.push_back({BTN_FIRE, 2.0f, 0.25f});
+    const Input e = a.forTick(99);
+    CHECK(e.buttons == 0u);
+    CHECK(e.yaw == 2.0f);
+    CHECK(e.pitch == 0.25f);
 
-    const Aufnahme leer;
-    CHECK(leer.fuerTakt(0) == Eingabe{});
+    const Recording empty;
+    CHECK(empty.forTick(0) == Input{});
 }
 
-TEST_CASE("Aufnahme: kaputte Dateien werden mit verstaendlichem Fehler abgelehnt") {
-    std::string fehler;
-    CHECK_FALSE(ausText("irgendein Text", &fehler).has_value());
-    CHECK_FALSE(fehler.empty());
+TEST_CASE("Recording: corrupt files are rejected with a clear error") {
+    std::string err;
+    CHECK_FALSE(recordingFromText("some random text", &err).has_value());
+    CHECK_FALSE(err.empty());
 
-    // Abgeschnitten: 3 Takte angekuendigt, nur 1 vorhanden.
-    fehler.clear();
-    const std::string abgeschnitten =
+    // Truncated: 3 ticks declared, only 1 present.
+    err.clear();
+    const std::string truncated =
         "MILLY-RECORDING 1\nscene trial\nseed 1\nticks_per_second 60\nticks 3\n1 0 0\n";
-    CHECK_FALSE(ausText(abgeschnitten, &fehler).has_value());
-    CHECK(fehler.find("truncated") != std::string::npos);
+    CHECK_FALSE(recordingFromText(truncated, &err).has_value());
+    CHECK(err.find("truncated") != std::string::npos);
 
-    // Falsche Version.
-    CHECK_FALSE(ausText("MILLY-RECORDING 99\n", &fehler).has_value());
+    // Wrong version.
+    CHECK_FALSE(recordingFromText("MILLY-RECORDING 99\n", &err).has_value());
 
-    // Datei gibt es nicht.
-    CHECK_FALSE(lade("gibt/es/nicht.txt", &fehler).has_value());
+    // File does not exist.
+    CHECK_FALSE(loadRecording("does/not/exist.txt", &err).has_value());
 }

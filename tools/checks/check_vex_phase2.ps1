@@ -155,8 +155,8 @@ function StarteMillySpiel([string]$unterOrdner, [string[]]$extraArgs, [switch]$M
 }
 
 function PruefeProtokollSauber([string]$protText) {
-    $hatSymbole = ($protText -match 'Symbole: keins fehlt')
-    $hatTexte = ($protText -match 'Texte: keins fehlt')
+    $hatSymbole = ($protText -match 'Icons: none missing')
+    $hatTexte = ($protText -match 'Texts: none missing')
     $hatFehlendeSymbole = ($protText -match 'FEHLENDE SYMBOLE')
     $hatFehlendeTexte = ($protText -match 'FEHLENDE TEXTE')
     $hatSpeicherFehler = ($protText -match 'FEHLER beim Speichern')
