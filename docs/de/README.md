@@ -27,17 +27,21 @@
 
 ---
 
-## Download & Installation (Windows 10/11)
+## Download & Installation (Windows & Linux)
 
-Den fertigen Windows-Installer gibt es direkt auf der Landingpage oder in den GitHub Releases:
+Die fertigen Pakete gibt es direkt auf der Landingpage oder in den GitHub Releases:
 
 - **Landingpage:** [milly.ammarnashar.dev](https://milly.ammarnashar.dev)
-- **GitHub Releases:** [`Milly_Setup.exe`](https://github.com/SecretLUL/milly/releases/latest)
+- **GitHub Releases:** [`Milly_Setup.exe`](https://github.com/SecretLUL/milly/releases/latest) (Windows) & [`Milly-Linux-x86_64.tar.gz`](https://github.com/SecretLUL/milly/releases/latest) (Linux)
 
-**So installierst du Milly:**
+**Windows 10/11:**
 1. **`Milly_Setup.exe`** herunterladen und starten *(läuft ohne Administratorrechte im lokalen Benutzerordner)*.
 2. **Hinweis zu Windows SmartScreen:** Da Milly ein kostenloses Open-Source-Hobbyprojekt ohne kostenpflichtiges Code-Signing-Zertifikat ist, kann Windows beim ersten Start *„Der Computer wurde durch Windows geschützt“* anzeigen. Klicke dort einfach auf **„Weitere Informationen“ → „Trotzdem ausführen“**.
 3. Beim ersten Spielstart kurz Maus-Empfindlichkeit, Sichtfeld und Namen festlegen und loslegen.
+
+**Linux (x86_64):**
+1. **`Milly-Linux-x86_64.tar.gz`** herunterladen und entpacken (`tar -xzf Milly-Linux-x86_64.tar.gz && cd milly-linux`).
+2. Spiel mit **`./Milly`** *(oder `./run.sh`)* starten — benötigt einen OpenGL-4.3-Treiber (Mesa / NVIDIA / AMD) und X11/XWayland.
 
 ---
 
