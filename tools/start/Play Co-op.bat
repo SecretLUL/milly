@@ -1,16 +1,15 @@
 @echo off
-rem Startet Milly im Koop-Multiplayer (bis zu 4 Spieler im Wellen-Modus).
-rem Oeffnet das Verbindungsfenster (Server-IP, Port 27015, dein Spielername).
+rem Launches Milly in Co-op multiplayer mode.
 chcp 65001 >nul
 cd /d "%~dp0..\.."
 if not exist "build\release\bin\milly.exe" (
-  echo Das Spiel ist noch nicht gebaut. Es wird jetzt gebaut, das dauert ein paar Minuten ...
-  call "tools\build.bat" release
+  echo Game is not built yet. Building now...
+  call "tools\build.bat" release --no-linux
   if errorlevel 1 ( pause & exit /b 1 )
 )
-build\release\bin\milly.exe --coop --fullscreen --output output\koop
+build\release\bin\milly.exe --coop --fullscreen --output output\coop
 if errorlevel 2 (
   echo.
-  echo Das Spiel konnte nicht starten. Die Meldung steht oben.
+  echo Failed to start the game. See message above.
   pause
 )

@@ -18,15 +18,15 @@ param(
     [switch]$AufNas,
     [switch]$AllesFrei,
     [switch]$KeinBau,
-    [switch]$OhneTests
+    [switch]$NoTests
 )
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 . (Join-Path $PSScriptRoot 'nas_config.ps1')
-$nasKonfig = LadeNasKonfig
-$StandardServer = WertOderKonfig $StandardServer $nasKonfig 'StandardServer' ''
-$StandardPort = ZahlOderKonfig $StandardPort $nasKonfig 'Port' 27015
+$nasKonfig = LoadNasConfig
+$StandardServer = ValueOrConfig $StandardServer $nasKonfig 'DefaultServer' ''
+$StandardPort = IntOrConfig $StandardPort $nasKonfig 'Port' 27015
 if ($StandardServer -eq '' -and $AufNas) {
     throw 'StandardServer fehlt. Bitte in tools\nas_local.psd1 setzen oder -DefaultServer angeben.'
 }
@@ -38,7 +38,7 @@ $kopfDatei = Join-Path $wurzel 'client\update_key.h'
 
 if (-not $KeinBau -or -not (Test-Path $werkzeugExe)) {
     Write-Host '=== 1. Release bauen ==='
-    & (Join-Path $wurzel 'tools\build.bat') release --ohne-nas
+    & (Join-Path $wurzel 'tools\build.bat') release --no-nas
     if ($LASTEXITCODE -ne 0) { throw 'Bauen fehlgeschlagen.' }
 }
 
@@ -51,7 +51,7 @@ if (-not (Test-Path $Schluessel)) {
     & $werkzeugExe --update-keygen $Schluessel --update-header $kopfDatei
     if ($LASTEXITCODE -ne 0) { throw 'Schluessel konnte nicht erzeugt werden.' }
     Write-Host '=== Neu bauen, damit der oeffentliche Schluessel in Milly.exe steckt ==='
-    & (Join-Path $wurzel 'tools\build.bat') release --ohne-nas
+    & (Join-Path $wurzel 'tools\build.bat') release --no-nas
     if ($LASTEXITCODE -ne 0) { throw 'Neubau nach Schluessel-Erzeugung fehlgeschlagen.' }
     Write-Host "WICHTIG: Den geheimen Schluessel bitte sichern: $Schluessel"
 }
@@ -75,7 +75,7 @@ if ($AufNas) {
         Port         = $StandardPort
     }
     if ($AllesFrei) { $nasArgs['AllesFrei'] = $true }
-    if ($OhneTests) { $nasArgs['OhneTests'] = $true }
+    if ($NoTests) { $nasArgs['OhneTests'] = $true }
     & (Join-Path $PSScriptRoot 'nas_coop_server.ps1') @nasArgs
     if ($LASTEXITCODE -ne 0) { throw 'NAS-Deployment fehlgeschlagen.' }
 }

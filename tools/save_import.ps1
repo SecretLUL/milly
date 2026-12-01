@@ -18,10 +18,10 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 . (Join-Path $PSScriptRoot 'nas_config.ps1')
-$nasKonfig = LadeNasKonfig
-$Nas = WertOderKonfig $Nas $nasKonfig 'Nas' ''
-$Konto = WertOderKonfig $Konto $nasKonfig 'Konto' ''
-$StackOrdner = WertOderKonfig $StackOrdner $nasKonfig 'StackOrdner' '/opt/milly'
+$nasKonfig = LoadNasConfig
+$Nas = ValueOrConfig $Nas $nasKonfig 'Nas' ''
+$Konto = ValueOrConfig $Konto $nasKonfig 'Account' ''
+$StackOrdner = ValueOrConfig $StackOrdner $nasKonfig 'StackDir' '/opt/milly'
 if ($Nas -eq '' -or $Konto -eq '') {
     Write-Host 'FEHLER: Server-Zugangsdaten fehlen (tools\nas_local.psd1 anlegen oder -Nas / -Konto angeben).'
     exit 2

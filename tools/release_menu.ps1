@@ -116,10 +116,10 @@ try {
 
 # --- Auswahl (Startwerte = bisheriges "release.bat" ohne Argumente) ----------
 $wahl = @{
-    Bauen       = $true    # aus -> --kein-bau
-    Tests       = 0        # 0 schnell (Standard), 1 alle (--volle-tests), 2 keine (--ohne-tests)
-    Pushen      = $true    # aus -> --ohne-push
-    AllesStagen = $false   # an  -> --alles-stagen
+    Bauen       = $true    # aus -> --no-build
+    Tests       = 0        # 0 schnell (Standard), 1 alle (--full-tests), 2 keine (--no-tests)
+    Pushen      = $true    # aus -> --no-push
+    AllesStagen = $false   # an  -> --stage-all
     AllesFrei   = $false   # an  -> --unlock-all
     Nachricht   = ''
     Version     = ''
@@ -130,12 +130,12 @@ $zeiger = 0
 
 function BaueArgumente {
     $liste = New-Object System.Collections.Generic.List[string]
-    if (-not $wahl.Bauen) { $liste.Add('--kein-bau') }
-    if ($wahl.Tests -eq 1) { $liste.Add('--volle-tests') }
-    if ($wahl.Tests -eq 2) { $liste.Add('--ohne-tests') }
-    if (-not $wahl.Pushen) { $liste.Add('--ohne-push') }
-    # --alles-stagen wirkt in release.ps1 nur zusammen mit Commit/Push.
-    if ($wahl.AllesStagen -and $wahl.Pushen) { $liste.Add('--alles-stagen') }
+    if (-not $wahl.Bauen) { $liste.Add('--no-build') }
+    if ($wahl.Tests -eq 1) { $liste.Add('--full-tests') }
+    if ($wahl.Tests -eq 2) { $liste.Add('--no-tests') }
+    if (-not $wahl.Pushen) { $liste.Add('--no-push') }
+    # --stage-all wirkt in release.ps1 nur zusammen mit Commit/Push.
+    if ($wahl.AllesStagen -and $wahl.Pushen) { $liste.Add('--stage-all') }
     if ($wahl.AllesFrei) { $liste.Add('--unlock-all') }
     if ($wahl.Version -ne '') { $liste.Add('--version'); $liste.Add($wahl.Version) }
     if ($wahl.Nachricht -ne '') { $liste.Add('--nachricht'); $liste.Add($wahl.Nachricht) }
@@ -219,7 +219,7 @@ function Bestaetige([string[]]$argListe = @()) {
     if ($wahl.Version -ne '') { Write-Host "  - OEFFENTLICHES GitHub-Release $($wahl.Version) (Installer + Docker)" -ForegroundColor Yellow }
     Write-Host ''
     $anzeige = @($argListe | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' '
-    if ($anzeige -eq '') { $anzeige = '--ohne-menue' }
+    if ($anzeige -eq '') { $anzeige = '--no-menu' }
     Write-Host "Befehl: release.bat $anzeige" -ForegroundColor Gray
     Write-Host ''
     Write-Host 'Wirklich starten?  J = ja   jede andere Taste = zurueck' -ForegroundColor Green
@@ -272,7 +272,7 @@ while ($true) {
             # Die Schalter oben gelten nur fuer das Release und spielen hier keine Rolle.
             Leeren
             Write-Host '=== Nur bauen (lokal, nichts geht live) ===' -ForegroundColor Cyan
-            & $BauSkript release --ohne-linux --ohne-nas
+            & $BauSkript release --no-linux --no-nas
             exit $LASTEXITCODE
         }
         'Start'       {

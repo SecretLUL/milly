@@ -1,12 +1,12 @@
 @echo off
-rem Spielt die Eingaben der letzten Probe wieder ab (wie ein Bot).
+rem Replays inputs from the last trial recording.
 chcp 65001 >nul
 cd /d "%~dp0..\.."
-if not exist "output\probe\recording.txt" (
-  echo Es gibt noch keine Aufnahme. Starte zuerst "Start Trial.bat".
+if not exist "output\trial\recording.txt" (
+  echo No recording found yet. Run "Start Trial.bat" first.
   pause
   exit /b 1
 )
-build\release\bin\milly.exe --replay output\probe\recording.txt --fps-limit 330 --output output\abspielen
+build\release\bin\milly.exe --replay output\trial\recording.txt --fps-limit 330 --output output\replay
 echo.
 pause

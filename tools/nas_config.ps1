@@ -1,28 +1,28 @@
-# Laedt die optionale, von Git ignorierte lokale Server-/NAS-Konfiguration (tools\nas_local.psd1).
-# So bleiben private IPs, Benutzernamen und Server-Pfade sauber ausserhalb des oeffentlichen Repositories.
+# Loads optional gitignored local server/NAS configuration (tools/nas_local.psd1).
+# Keeps private IPs, usernames, and server paths out of the public repository.
 
-function LadeNasKonfig {
-    $pfad = Join-Path $PSScriptRoot 'nas_local.psd1'
-    if (-not (Test-Path $pfad)) {
+function LoadNasConfig {
+    $path = Join-Path $PSScriptRoot 'nas_local.psd1'
+    if (-not (Test-Path $path)) {
         return @{}
     }
-    $daten = Import-PowerShellDataFile -Path $pfad
-    if ($null -eq $daten) { return @{} }
-    return $daten
+    $data = Import-PowerShellDataFile -Path $path
+    if ($null -eq $data) { return @{} }
+    return $data
 }
 
-function WertOderKonfig([string]$paramWert, [hashtable]$konfig, [string]$schluessel, [string]$standard = '') {
-    if ($paramWert -ne '') { return $paramWert }
-    if ($konfig.ContainsKey($schluessel) -and $null -ne $konfig[$schluessel] -and [string]$konfig[$schluessel] -ne '') {
-        return [string]$konfig[$schluessel]
+function ValueOrConfig([string]$paramVal, [hashtable]$config, [string]$key, [string]$default = '') {
+    if ($paramVal -ne '') { return $paramVal }
+    if ($config.ContainsKey($key) -and $null -ne $config[$key] -and [string]$config[$key] -ne '') {
+        return [string]$config[$key]
     }
-    return $standard
+    return $default
 }
 
-function ZahlOderKonfig([int]$paramWert, [hashtable]$konfig, [string]$schluessel, [int]$standard) {
-    if ($paramWert -gt 0) { return $paramWert }
-    if ($konfig.ContainsKey($schluessel) -and $null -ne $konfig[$schluessel] -and [int]$konfig[$schluessel] -gt 0) {
-        return [int]$konfig[$schluessel]
+function IntOrConfig([int]$paramVal, [hashtable]$config, [string]$key, [int]$default) {
+    if ($paramVal -gt 0) { return $paramVal }
+    if ($config.ContainsKey($key) -and $null -ne $config[$key] -and [int]$config[$key] -gt 0) {
+        return [int]$config[$key]
     }
-    return $standard
+    return $default
 }

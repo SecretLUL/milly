@@ -25,9 +25,9 @@ param(
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 . (Join-Path $PSScriptRoot 'nas_config.ps1')
-$nasKonfig = LadeNasKonfig
-$Nas = WertOderKonfig $Nas $nasKonfig 'Nas' ''
-$Konto = WertOderKonfig $Konto $nasKonfig 'Konto' ''
+$nasKonfig = LoadNasConfig
+$Nas = ValueOrConfig $Nas $nasKonfig 'Nas' ''
+$Konto = ValueOrConfig $Konto $nasKonfig 'Account' ''
 if ($Nas -eq '' -or $Konto -eq '') {
     Write-Host 'FEHLER: Server-Zugangsdaten fehlen (tools\nas_local.psd1 anlegen oder -Nas / -Konto angeben).'
     exit 2

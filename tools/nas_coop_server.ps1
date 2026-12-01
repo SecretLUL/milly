@@ -33,8 +33,8 @@ param(
     [string]$UpdateOrdner = '',
     [switch]$AllesFrei,
     [switch]$NurDeploy,
-    [switch]$OhneTests,
-    [switch]$ErzwingeProtokollWechsel,
+    [switch]$NoTests,
+    [switch]$ForceProtocolChange,
     [switch]$Status,
     [switch]$Stopp
 )
@@ -42,15 +42,15 @@ param(
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 . (Join-Path $PSScriptRoot 'nas_config.ps1')
-$nasKonfig = LadeNasKonfig
-$Nas = WertOderKonfig $Nas $nasKonfig 'Nas' ''
-$TailscaleIp = WertOderKonfig $TailscaleIp $nasKonfig 'TailscaleIp' ''
-$ShimIp = WertOderKonfig $ShimIp $nasKonfig 'ShimIp' ''
-$Konto = WertOderKonfig $Konto $nasKonfig 'Konto' ''
-$StackOrdner = WertOderKonfig $StackOrdner $nasKonfig 'StackOrdner' '/opt/milly'
-$Port = ZahlOderKonfig $Port $nasKonfig 'Port' 27015
-$ApiPort = ZahlOderKonfig $ApiPort $nasKonfig 'ApiPort' 8770
-$WebPort = ZahlOderKonfig $WebPort $nasKonfig 'WebPort' 8771
+$nasKonfig = LoadNasConfig
+$Nas = ValueOrConfig $Nas $nasKonfig 'Nas' ''
+$TailscaleIp = ValueOrConfig $TailscaleIp $nasKonfig 'TailscaleIp' ''
+$ShimIp = ValueOrConfig $ShimIp $nasKonfig 'ShimIp' ''
+$Konto = ValueOrConfig $Konto $nasKonfig 'Account' ''
+$StackOrdner = ValueOrConfig $StackOrdner $nasKonfig 'StackDir' '/opt/milly'
+$Port = IntOrConfig $Port $nasKonfig 'Port' 27015
+$ApiPort = IntOrConfig $ApiPort $nasKonfig 'ApiPort' 8770
+$WebPort = IntOrConfig $WebPort $nasKonfig 'WebPort' 8771
 $ApiBindIp = if ($ShimIp -ne '') { $ShimIp } else { '127.0.0.1' }
 if ($Nas -eq '' -or $Konto -eq '') {
     Write-Host 'FEHLER: NAS-Zugangsdaten fehlen. Bitte tools\nas_local.example.psd1 nach tools\nas_local.psd1 kopieren und ausfuellen.' -ForegroundColor Red
@@ -100,7 +100,7 @@ $lokalesProtokoll = LeseLokalesProtokoll $wurzel
 $lokalesProtokollText = if ($null -ne $lokalesProtokoll) { [string]$lokalesProtokoll } else { '' }
 
 # --- 0. Protokoll-Kompatibilitaetspruefung vor Bau/Deploy (Bug 1d) ------------
-if ($UpdateOrdner -eq '' -and -not $ErzwingeProtokollWechsel -and $null -ne $lokalesProtokoll) {
+if ($UpdateOrdner -eq '' -and -not $ForceProtocolChange -and $null -ne $lokalesProtokoll) {
     Schritt "Protokoll-Schutz pruefen (lokal v$lokalesProtokoll gegen NAS-Update-Paket)"
     $protoSkript = @"
 set -u
@@ -169,7 +169,7 @@ echo "NAS_PROTO=`$PROTO"
 
 # --- 1. Linux-Server bauen (und optional Linux-Tests laufen lassen) -----------
 if (-not $NurDeploy) {
-    if ($OhneTests) {
+    if ($NoTests) {
         Schritt 'milly_server fuer Linux bauen (Docker, Debian 12, ohne Tests)'
     } else {
         Schritt 'milly_server fuer Linux bauen & Kern-Tests pruefen (Docker, Debian 12)'
@@ -193,7 +193,7 @@ if (-not $NurDeploy) {
         exit 2
     }
     docker build -q -t milly-linux (Join-Path $PSScriptRoot 'linux') | Out-Null
-    if ($OhneTests) {
+    if ($NoTests) {
         $befehl = 'cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/build/cmake.log 2>&1 || { cat /build/cmake.log; exit 1; }; ' +
                   'cmake --build /bau --target milly_server && cp /build/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
     } else {

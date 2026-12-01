@@ -1,5 +1,5 @@
 # Baut Milly, prueft schnelle Release-Smoke-Tests (volle Windows- & Linux-Tests nur mit
-# --volle-tests bzw. in tools\checks.ps1), committet sauber vor dem Live-Deploy,
+# --full-tests bzw. in tools\checks.ps1), committet sauber vor dem Live-Deploy,
 # veroeffentlicht das unterschriebene Update-Paket samt Server auf dem konfigurierten NAS/Server
 # (Zugangsdaten aus tools\nas_local.psd1), prueft die Online-API hart (Abbruch vor Push bei Fehler)
 # und pusht den Stand auf GitHub (origin/main).
@@ -10,12 +10,12 @@
 #   release.bat
 #   release.bat "Kurze Commit-Nachricht"
 #   release.bat --version v1.1.0 "Kurze Commit-Nachricht"
-#   release.bat --kein-bau
-#   release.bat --ohne-push
-#   release.bat --volle-tests
-#   release.bat --ohne-tests
-#   release.bat --alles-stagen
-#   release.bat --hilfe
+#   release.bat --no-build
+#   release.bat --no-push
+#   release.bat --full-tests
+#   release.bat --no-tests
+#   release.bat --stage-all
+#   release.bat --help
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -33,14 +33,14 @@ $versionTag = ''
 for ($i = 0; $i -lt $args.Count; $i++) {
     $a = [string]$args[$i]
     switch -Regex ($a.ToLowerInvariant()) {
-        '^(--hilfe|-hilfe|-h|-\?|/\?|--help|-help)$' { $zeigeHilfe = $true }
-        '^(--ohne-menue|-ohnemenue)$'                 { }   # nur fuer release.bat: Menue ueberspringen
-        '^(--kein-bau|-keinbau)$'                     { $keinBau = $true }
-        '^(--ohne-push|-ohnepush)$'                   { $ohnePush = $true }
-        '^(--ohne-tests|-ohnetests)$'                 { $ohneTests = $true }
-        '^(--volle-tests|-volletests)$'               { $volleTests = $true }
+        '^(--help|-help|-h|-\?|/\?|--help|-help)$' { $zeigeHilfe = $true }
+        '^(--no-menu|-nomenu)$'                 { }   # nur fuer release.bat: Menue ueberspringen
+        '^(--no-build|-nobuild)$'                     { $keinBau = $true }
+        '^(--no-push|-nopush)$'                   { $ohnePush = $true }
+        '^(--no-tests|-notests)$'                 { $ohneTests = $true }
+        '^(--full-tests|-fulltests)$'               { $volleTests = $true }
         '^(--unlock-all|-allesfrei)$'                 { $allesFrei = $true }
-        '^(--alles-stagen|-allesstagen)$'             { $allesStagen = $true }
+        '^(--stage-all|-allesstagen)$'             { $allesStagen = $true }
         '^(--nachricht|-nachricht|-m)$' {
             if ($i + 1 -ge $args.Count) {
                 Write-Host 'FEHLER: Nach --nachricht fehlt der Text.' -ForegroundColor Red
@@ -59,7 +59,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
         }
         default {
             if ($a.StartsWith('-')) {
-                Write-Host "FEHLER: Unbekannte Option '$a'. Nutze 'release.bat --hilfe'." -ForegroundColor Red
+                Write-Host "FEHLER: Unbekannte Option '$a'. Nutze 'release.bat --help'." -ForegroundColor Red
                 exit 2
             }
             if ($nachricht -eq '') { $nachricht = $a } else { $nachricht = "$nachricht $a" }
@@ -73,7 +73,7 @@ Milly Release-Werkzeug (release.bat)
 
 Ablauf:
   1. Sicherheitspruefungen (Branch main, NAS-SSH & Signaturschluessel, Git-BuildNumber ohne blindes git add -A)
-  2. Windows-Release bauen (tools\build.bat release --no-linux --ohne-nas)
+  2. Windows-Release bauen (tools\build.bat release --no-linux --no-nas)
   3. Schnelle Release-Smoke-Tests ausfuehren (Werte, Signatur/Update, Takt/Welt, Loadout, Trophaeen/Hardcore, 16-Waffen-Geometrie)
   4. Geprueften Stand lokal committen (VOR dem Live-Deploy auf das NAS)
   5. Update-Paket packen & unterschreiben, Linux-Server bauen (ohne Linux-Tests), NAS-Deploy (mit Backup & Auto-Rollback)
@@ -85,18 +85,18 @@ Ablauf:
 Ohne Argumente oeffnet release.bat ein Auswahl-Menue (tools\release_menu.ps1).
 
 Optionen:
-  --ohne-menue                  Schneller Release ohne Menue und ohne weitere Optionen
+  --no-menu                  Schneller Release ohne Menue und ohne weitere Optionen
   "Text" / --nachricht "Text"   Commit-Nachricht (sonst kurze Abfrage oder Standard)
   --version vX.Y.Z              Zusaetzlich oeffentliches GitHub-Release mit dieser Versionsnummer
                                 (Patch vX.Y.Z+1: nur Fehlerbehebungen, gleiches Protokoll;
                                  Minor vX.Y+1.0: neue Inhalte oder Protokoll-Wechsel)
-  --kein-bau                    Windows-Bau ueberspringen (z. B. reine Werte-Aenderung)
-  --ohne-push                   Kein Git-Commit und kein GitHub-Push
-  --volle-tests                 Alle Windows- & Linux-Kern-Tests vor dem Deploy ausfuehren
-  --ohne-tests                  Auch die schnellen Windows-Smoke-Tests ueberspringen
-  --alles-stagen                Alle vorab geprueften Aenderungen im Arbeitsverzeichnis ohne Rueckfrage stagen
+  --no-build                    Windows-Bau ueberspringen (z. B. reine Werte-Aenderung)
+  --no-push                   Kein Git-Commit und kein GitHub-Push
+  --full-tests                 Alle Windows- & Linux-Kern-Tests vor dem Deploy ausfuehren
+  --no-tests                  Auch die schnellen Windows-Smoke-Tests ueberspringen
+  --stage-all                Alle vorab geprueften Aenderungen im Arbeitsverzeichnis ohne Rueckfrage stagen
   --unlock-all                  Server auf NAS mit --unlock-all starten
-  --hilfe                       Diese Hilfe anzeigen
+  --help                       Diese Hilfe anzeigen
 
 Hinweis: Alle vollständigen Windows- und Linux-Tests laufen in tools\checks.ps1 ("Run Checks.bat").
 '@
@@ -111,11 +111,11 @@ if ($versionTag -ne '') {
     }
     if (-not $versionTag.StartsWith('v')) { $versionTag = "v$versionTag" }
     if ($ohnePush) {
-        Write-Host 'FEHLER: --version braucht den GitHub-Push und passt nicht zu --ohne-push.' -ForegroundColor Red
+        Write-Host 'FEHLER: --version braucht den GitHub-Push und passt nicht zu --no-push.' -ForegroundColor Red
         exit 2
     }
     if ($keinBau) {
-        Write-Host 'FEHLER: --version braucht einen frischen Bau (sonst landet evtl. eine alte Milly.exe im oeffentlichen Installer). Bitte ohne --kein-bau starten.' -ForegroundColor Red
+        Write-Host 'FEHLER: --version braucht einen frischen Bau (sonst landet evtl. eine alte Milly.exe im oeffentlichen Installer). Bitte ohne --no-build starten.' -ForegroundColor Red
         exit 2
     }
 }
@@ -123,7 +123,7 @@ if ($versionTag -ne '') {
 $wurzel = Split-Path -Parent $PSScriptRoot
 Set-Location $wurzel
 . (Join-Path $PSScriptRoot 'nas_config.ps1')
-$nasKonfig = LadeNasKonfig
+$nasKonfig = LoadNasConfig
 
 function Schritt([string]$text) {
     Write-Host ''
@@ -221,9 +221,9 @@ try {
 
     $signaturSchluessel = Join-Path $env:USERPROFILE '.milly\update_schluessel.key'
     $sshSchluessel = Join-Path $env:USERPROFILE '.ssh\id_ed25519'
-    $nasHost = WertOderKonfig '' $nasKonfig 'Nas' ''
-    $nasKonto = WertOderKonfig '' $nasKonfig 'Konto' ''
-    $accountApiUrl = (WertOderKonfig '' $nasKonfig 'KontoApiUrl' '').TrimEnd('/')
+    $nasHost = ValueOrConfig '' $nasKonfig 'Nas' ''
+    $nasKonto = ValueOrConfig '' $nasKonfig 'Account' ''
+    $accountApiUrl = (ValueOrConfig '' $nasKonfig 'AccountApiUrl' '').TrimEnd('/')
     $hatNas = ($nasHost -ne '') -and ($nasKonto -ne '') -and (Test-Path $sshSchluessel)
 
     if (-not $hatNas) {
@@ -240,7 +240,7 @@ try {
             $_.Path -like '*\build\release\start\Milly.exe'
         }
         if ($laufend) {
-            throw 'Milly.exe laeuft gerade. Bitte das Spiel zuerst schliessen (oder mit --kein-bau starten, wenn nur Werte geaendert wurden).'
+            throw 'Milly.exe laeuft gerade. Bitte das Spiel zuerst schliessen (oder mit --no-build starten, wenn nur Werte geaendert wurden).'
         }
     }
 
@@ -258,8 +258,8 @@ try {
 
     # Private Server-Angaben, die nie im oeffentlichen Installer landen duerfen.
     $privateAngaben = New-Object System.Collections.Generic.List[string]
-    foreach ($k in @('Nas', 'StandardServer', 'TailscaleIp', 'ShimIp')) {
-        $w = (WertOderKonfig '' $nasKonfig $k '').Trim()
+    foreach ($k in @('Nas', 'DefaultServer', 'TailscaleIp', 'ShimIp')) {
+        $w = (ValueOrConfig '' $nasKonfig $k '').Trim()
         if ($w.Length -ge 4) { $privateAngaben.Add($w) }
     }
     if ($accountApiUrl -ne '') {
@@ -352,7 +352,7 @@ try {
             # Kein blindes git add -A! Fremde/halbfertige Dateien aus anderen Sitzungen duerfen nie
             # unbemerkt mit in den Release-Commit rutschen.
             if ($allesStagen) {
-                Write-Host 'Hinweis: --alles-stagen gesetzt -> oben angezeigte Dateien werden gezielt gestagt.' -ForegroundColor Yellow
+                Write-Host 'Hinweis: --stage-all gesetzt -> oben angezeigte Dateien werden gezielt gestagt.' -ForegroundColor Yellow
                 foreach ($p in $ungestagtePfade) { if (-not $zuStagendePfade.Contains($p)) { $zuStagendePfade.Add($p) } }
                 foreach ($p in $untrackedPfade) { if (-not $zuStagendePfade.Contains($p)) { $zuStagendePfade.Add($p) } }
             } elseif ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
@@ -363,7 +363,7 @@ try {
                 foreach ($p in $ungestagtePfade) { if (-not $zuStagendePfade.Contains($p)) { $zuStagendePfade.Add($p) } }
                 foreach ($p in $untrackedPfade) { if (-not $zuStagendePfade.Contains($p)) { $zuStagendePfade.Add($p) } }
             } else {
-                throw "Im Arbeitsverzeichnis liegen ungestagte/ungetrackte Dateien (kein blindes 'git add -A'). Bitte gewuenschte Dateien vorher explizit per 'git add <dateien>' stagen oder committen (oder nach Pruefung '--alles-stagen' uebergeben)."
+                throw "Im Arbeitsverzeichnis liegen ungestagte/ungetrackte Dateien (kein blindes 'git add -A'). Bitte gewuenschte Dateien vorher explizit per 'git add <dateien>' stagen oder committen (oder nach Pruefung '--stage-all' uebergeben)."
             }
         }
 
@@ -380,31 +380,31 @@ try {
 
     # --- 2. Windows-Release bauen --------------------------------------------
     if (-not $keinBau) {
-        Schritt '2. Windows-Release bauen (tools\build.bat release --no-linux --ohne-nas)'
-        & (Join-Path $wurzel 'tools\build.bat') release --ohne-linux --ohne-nas
+        Schritt '2. Windows-Release bauen (tools\build.bat release --no-linux --no-nas)'
+        & (Join-Path $wurzel 'tools\build.bat') release --no-linux --no-nas
         if ($LASTEXITCODE -ne 0) { throw "Windows-Release-Bau fehlgeschlagen (Exit $LASTEXITCODE)." }
     } else {
-        Schritt '2. Windows-Release-Bau ueberjumpen (--kein-bau)'
+        Schritt '2. Windows-Release-Bau ueberjumpen (--no-build)'
     }
 
-    # --- 3. Windows-Tests (Standard: schnelle Smoke-Tests; --volle-tests: alle) ---
+    # --- 3. Windows-Tests (Standard: schnelle Smoke-Tests; --full-tests: alle) ---
     $testExe = Join-Path $wurzel 'build\release\bin\milly_tests.exe'
     $releaseSmokeFilter = '*test_values*,*test_update*,*test_world*,*test_tick*,*test_input*,*test_workbench_practice*,*test_trophies_hardcore*,*test_weapons_geometry*'
     if ($ohneTests) {
-        Schritt '3. Windows-Tests ueberjumpen (--ohne-tests)'
+        Schritt '3. Windows-Tests ueberjumpen (--no-tests)'
     } elseif ($volleTests) {
-        Schritt '3. Alle Windows-Kern-Tests ausfuehren (--volle-tests)'
+        Schritt '3. Alle Windows-Kern-Tests ausfuehren (--full-tests)'
         if (-not (Test-Path $testExe)) {
-            throw "milly_tests.exe fehlt: $testExe (bitte ohne --kein-bau starten)."
+            throw "milly_tests.exe fehlt: $testExe (bitte ohne --no-build starten)."
         }
         & $testExe
         if ($LASTEXITCODE -ne 0) {
             throw "Windows-Kern-Tests fehlgeschlagen (Exit $LASTEXITCODE). Release, Commit und Push abgebrochen!"
         }
     } else {
-        Schritt '3. Schnelle Release-Smoke-Tests ausfuehren (volle Tests: checks.ps1 oder --volle-tests)'
+        Schritt '3. Schnelle Release-Smoke-Tests ausfuehren (volle Tests: checks.ps1 oder --full-tests)'
         if (-not (Test-Path $testExe)) {
-            throw "milly_tests.exe fehlt: $testExe (bitte ohne --kein-bau starten)."
+            throw "milly_tests.exe fehlt: $testExe (bitte ohne --no-build starten)."
         }
         & $testExe "-sf=$releaseSmokeFilter"
         if ($LASTEXITCODE -ne 0) {
@@ -450,7 +450,7 @@ try {
             Write-Host "Lokaler Release-Commit erstellt: $commitHash ($($gestagt.Count) Datei(en))" -ForegroundColor Green
         }
     } else {
-        Schritt '4. Kein neuer lokaler Commit noetig (oder --ohne-push)'
+        Schritt '4. Kein neuer lokaler Commit noetig (oder --no-push)'
     }
 
     # --- 5. Update-Paket packen, unterschreiben, Linux-Server & NAS-Deploy ----
@@ -523,7 +523,7 @@ try {
             Write-Host 'GitHub (origin/main) ist bereits auf dem aktuellen Stand.' -ForegroundColor Green
         }
     } else {
-        Schritt '7. GitHub-Push ueberjumpen (--ohne-push)'
+        Schritt '7. GitHub-Push ueberjumpen (--no-push)'
     }
 
     # --- 8. Oeffentliches GitHub-Release (nur --version) ---------------------
