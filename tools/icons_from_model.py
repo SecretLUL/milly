@@ -194,8 +194,8 @@ def zeichne(kennung, toleranz=2.0):
         punkte = [(RAND + (x - x0) * mass, RAND + (y - y0) * mass) for x, y in zug]
         teile.append("M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in punkte) + " Z")
     svg = (f'<?xml version="1.0" encoding="UTF-8"?>\n'
-           f'<!-- Milly-Symbol "waffe_{kennung}". Vom Waffenmodell des Spiels abgezeichnet '
-           f'(tools/icons_from_model.py). Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->\n'
+           f'<!-- Milly icon "{os.path.splitext(symbol_datei(f"waffe_{kennung}"))[0]}". Traced from the in-game weapon model '
+           f'(tools/icons_from_model.py). Monochrome: the game uses only the shape and tints it dynamically. -->\n'
            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {breite:.2f} {HOEHE:.0f}" '
            f'width="{breite * 8:.0f}" height="{HOEHE * 8:.0f}">\n'
            f'<path fill="{FARBE}" fill-rule="evenodd" d="{" ".join(teile)}"/>\n</svg>\n')

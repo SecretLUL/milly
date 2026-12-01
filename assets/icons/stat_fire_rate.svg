@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "wert_feuerrate". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "stat_fire_rate". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="#20252c" d="M2 5l5.500 7L2 19h3.500L11 12 5.500 5z M9 5l5.500 7L9 19h3.500L18 12l-5.500-7z M16 5l5.500 7L16 19h2.500l4.500-7-4.500-7z" />
 </svg>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "gegner_stuermer". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "enemy_rusher". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="#20252c" fill-rule="evenodd" d="M12 2.500a6.500 6.500 0 0 1 6.500 6.500v3a6.500 6.500 0 0 1-13 0V9A6.500 6.500 0 0 1 12 2.500z M7.500 8.500V11h9V8.500z"/>
 <path fill="#20252c" d="M3 22c0-2.800 2.500-4.300 5.500-4.800l3.500 2.300 3.500-2.300c3 .500 5.500 2 5.500 4.800z"/>

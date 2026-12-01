@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "medaille_dosenoeffner". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "medal_can_opener". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="#20252c" d="M2.500 15.500a9.500 9.500 0 0 1 8.500-9.400v4.400l-2 2.500 2 2.500z M13 6.100a9.500 9.500 0 0 1 8.500 9.400H15.500l-2.500-2.500 2.500-2.500L13 9z M1.500 17.500h21V20h-21z"/>
 </svg>

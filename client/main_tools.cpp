@@ -4,7 +4,7 @@
 // Dateien, Fenster-Symbol und der künstliche Freeze für den Test des Freeze-Wächters.
 #include "client/main_internal.h"
 
-#include "client/diagnose.h"
+#include "client/diagnostics.h"
 #include "client/message.h"
 #include "client/options.h"
 #include "client/icons.h"

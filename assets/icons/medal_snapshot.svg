@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "medaille_blitzschuss". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "medal_snapshot". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="#20252c" d="M13 2L4 14h6l-1 8 9-12h-6z"/>
 </svg>

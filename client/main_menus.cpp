@@ -5,7 +5,7 @@
 
 #include "client/account_client.h"
 #include "client/coop_client.h"
-#include "client/diagnose.h"
+#include "client/diagnostics.h"
 #include "client/hud.h"
 #include "client/keys.h"
 #include "client/options.h"
@@ -184,8 +184,8 @@ void zeichneStartUndHauptmenue(AppZustand& a, FrameKontext& f) {
     hd.ohneEigenesEinblenden = a.ui.hauptmenueEigeneBlende || blendetGeradeAus;
     // In einem Paket für Freunde steht auch der Stand (Datum der Veröffentlichung) dabei.
     hd.stand = a.paketVersion.empty()
-                   ? std::string(TextFormat("Milly  ·  M6  ·  Netz v%u", static_cast<unsigned>(NETZ_PROTOKOLL_VERSION)))
-                   : std::string(TextFormat("Milly  ·  M6  ·  %s  ·  Netz v%u", a.paketVersion.c_str(),
+                   ? std::string(TextFormat(Tw("Milly  ·  M6  ·  Netz v%u"), static_cast<unsigned>(NETZ_PROTOKOLL_VERSION)))
+                   : std::string(TextFormat(Tw("Milly  ·  M6  ·  %s  ·  Netz v%u"), a.paketVersion.c_str(),
                                             static_cast<unsigned>(NETZ_PROTOKOLL_VERSION)));
     // Erst schwenkt die Kamera steiler auf den Taktik-Tisch (~0,35 s), Hauptmenü blendet weich aus (~0,15 s).
     auto oeffneWerkbank = [&](int reiter) {

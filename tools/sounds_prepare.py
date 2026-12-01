@@ -1047,10 +1047,10 @@ def main():
         return 0
 
     print("1. Alt-Referenzen für die Klangprobe (Alt vs. Neu):")
-    bereite_alt_referenz(WAFFEN / "AR-15" / "D_32P.wav", "alt_shot.wav", 0.85, False, 0.95)
-    bereite_alt_referenz(WAFFEN / "Carl Gustav M45" / "G_31P.wav", "alt_shot_smg.wav", 0.70, False, 0.90)
-    bereite_alt_referenz(WAFFEN / "Model 12" / "K_22P.wav", "alt_shot_buckshot.wav", 1.10, False, 0.95)
-    bereite_alt_referenz(WAFFEN / "Walther PPQ" / "X_39P.wav", "alt_shot_pistol.wav", 0.60, False, 0.90)
+    bereite_alt_referenz(WAFFEN / "AR-15" / "D_32P.wav", "old_shot.wav", 0.85, False, 0.95)
+    bereite_alt_referenz(WAFFEN / "Carl Gustav M45" / "G_31P.wav", "old_shot_smg.wav", 0.70, False, 0.90)
+    bereite_alt_referenz(WAFFEN / "Model 12" / "K_22P.wav", "old_shot_buckshot.wav", 1.10, False, 0.95)
+    bereite_alt_referenz(WAFFEN / "Walther PPQ" / "X_39P.wav", "old_shot_pistol.wav", 0.60, False, 0.90)
 
     print("2. Geschichtete Schüsse (M5c):")
     # M4A1 (AR-15 nah + mittel + Verschluss + 5.56-Druck)

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "trophaee". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "trophy". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="#ffffff" fill-rule="evenodd" d="M6.4 2.6 H17.6 V4.6 H21.0 V8.6 A4.2 4.2 0 0 1 16.8 12.8 H16.2 A5.2 5.2 0 0 1 13.4 15.6 V18.4 H16.6 V21.6 H7.4 V18.4 H10.6 V15.6 A5.2 5.2 0 0 1 7.8 12.8 H7.2 A4.2 4.2 0 0 1 3.0 8.6 V4.6 H6.4 Z M4.8 6.4 V8.4 A2.2 2.2 0 0 0 6.6 10.6 V6.4 Z M17.4 6.4 V10.6 A2.2 2.2 0 0 0 19.2 8.4 V6.4 Z M12.0 5.4 L12.9 7.8 L15.4 7.9 L13.4 9.5 L14.1 11.9 L12.0 10.5 L9.9 11.9 L10.6 9.5 L8.6 7.9 L11.1 7.8 Z"/>
 </svg>

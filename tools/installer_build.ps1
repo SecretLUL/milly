@@ -1,108 +1,108 @@
-# Baut den Windows-Wizard-Installer (Milly_Setup.exe) mit Inno Setup 6
-# aus einem fertigen Spiel-Ordner (Standard: output\Milly_Koop).
+# Builds the Windows wizard installer (Milly_Setup.exe) with Inno Setup 6
+# from a prepared game package folder (default: output\Milly_Koop).
 #
-# Aufruf:
+# Usage:
 #   powershell -ExecutionPolicy Bypass -File tools\installer_build.ps1
-#   powershell -ExecutionPolicy Bypass -File tools\installer_build.ps1 -QuellOrdner output\Milly_Koop -Version 2026.11.30
+#   powershell -ExecutionPolicy Bypass -File tools\installer_build.ps1 -SourceDir output\Milly_Koop -Version 2026.11.30
 param(
-    [string]$QuellOrdner = '',
-    [string]$AusgabeOrdner = '',
-    [string]$AusgabeName = 'Milly_Setup',
+    [string]$SourceDir = '',
+    [string]$OutputDir = '',
+    [string]$OutputName = 'Milly_Setup',
     [string]$Version = ''
 )
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$wurzel = Split-Path -Parent $PSScriptRoot
+$rootDir = Split-Path -Parent $PSScriptRoot
 $installerDir = Join-Path $PSScriptRoot 'installer'
-$issPfad = Join-Path $installerDir 'milly_setup.iss'
+$issPath = Join-Path $installerDir 'milly_setup.iss'
 
-if ($QuellOrdner -eq '') {
-    $QuellOrdner = Join-Path $wurzel 'output\Milly_Koop'
-} elseif (-not [System.IO.Path]::IsPathRooted($QuellOrdner)) {
-    $QuellOrdner = Join-Path $wurzel $QuellOrdner
+if ($SourceDir -eq '') {
+    $SourceDir = Join-Path $rootDir 'output\Milly_Koop'
+} elseif (-not [System.IO.Path]::IsPathRooted($SourceDir)) {
+    $SourceDir = Join-Path $rootDir $SourceDir
 }
 
-if ($AusgabeOrdner -eq '') {
-    $AusgabeOrdner = Join-Path $wurzel 'output'
-} elseif (-not [System.IO.Path]::IsPathRooted($AusgabeOrdner)) {
-    $AusgabeOrdner = Join-Path $wurzel $AusgabeOrdner
+if ($OutputDir -eq '') {
+    $OutputDir = Join-Path $rootDir 'output'
+} elseif (-not [System.IO.Path]::IsPathRooted($OutputDir)) {
+    $OutputDir = Join-Path $rootDir $OutputDir
 }
 
 if ($Version -eq '') {
     $Version = Get-Date -Format 'yyyy.MM.dd'
 }
 
-if (-not (Test-Path (Join-Path $QuellOrdner 'Milly.exe'))) {
-    throw "Im Quellordner fehlt Milly.exe: $QuellOrdner (zuerst tools\build.bat / coop_package_build.ps1 ausfuehren)."
+if (-not (Test-Path (Join-Path $SourceDir 'Milly.exe'))) {
+    throw "Milly.exe is missing in source folder: $SourceDir (run tools\build.bat / coop_package_build.ps1 first)."
 }
 
-# ISCC.exe (Inno Setup 6) suchen
+# Locate ISCC.exe (Inno Setup 6)
 $iscc = $null
 $cmd = Get-Command iscc -ErrorAction SilentlyContinue
 if ($cmd) {
     $iscc = $cmd.Source
 } else {
-    $kandidaten = @(
+    $candidates = @(
         (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
         'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
         'C:\Program Files\Inno Setup 6\ISCC.exe'
     )
-    foreach ($k in $kandidaten) {
-        if (Test-Path $k) {
-            $iscc = $k
+    foreach ($c in $candidates) {
+        if (Test-Path $c) {
+            $iscc = $c
             break
         }
     }
 }
 
 if (-not $iscc) {
-    throw 'Inno Setup 6 (ISCC.exe) nicht gefunden. Bitte installieren mit: winget install --id JRSoftware.InnoSetup --exact'
+    throw 'Inno Setup 6 (ISCC.exe) not found. Install via: winget install --id JRSoftware.InnoSetup --exact'
 }
 
-# Wizard-Grafiken und Icon bei Bedarf erzeugen
-$benoetigteGrafiken = @(
+# Generate wizard graphics and icon if missing
+$requiredGraphics = @(
     'milly.ico',
     'wizard_side.bmp',
     'wizard_side_200.bmp',
     'wizard_header.bmp',
     'wizard_header_200.bmp'
 )
-$fehltGrafik = $false
-foreach ($g in $benoetigteGrafiken) {
+$missingGraphic = $false
+foreach ($g in $requiredGraphics) {
     if (-not (Test-Path (Join-Path $installerDir $g))) {
-        $fehltGrafik = $true
+        $missingGraphic = $true
         break
     }
 }
 
-if ($fehltGrafik) {
-    Write-Host '=== Erzeuge Milly Wizard-Grafiken & Icon ==='
+if ($missingGraphic) {
+    Write-Host '=== Generating Milly wizard graphics & icon ==='
     & python (Join-Path $installerDir 'graphics_generate.py')
-    if ($LASTEXITCODE -ne 0) { throw 'graphics_generate.py fehlgeschlagen.' }
+    if ($LASTEXITCODE -ne 0) { throw 'graphics_generate.py failed.' }
 }
 
-if (-not (Test-Path $AusgabeOrdner)) {
-    New-Item -ItemType Directory -Force $AusgabeOrdner | Out-Null
+if (-not (Test-Path $OutputDir)) {
+    New-Item -ItemType Directory -Force $OutputDir | Out-Null
 }
 
-Write-Host "=== Kompiliere Installer ($AusgabeName.exe, Version $Version) ==="
+Write-Host "=== Compiling installer ($OutputName.exe, version $Version) ==="
 & $iscc `
     "/DAppVersion=$Version" `
-    "/DQuellOrdner=$QuellOrdner" `
-    "/DAusgabeOrdner=$AusgabeOrdner" `
-    "/DAusgabeName=$AusgabeName" `
-    $issPfad
+    "/DSourceDir=$SourceDir" `
+    "/DOutputDir=$OutputDir" `
+    "/DOutputName=$OutputName" `
+    $issPath
 
 if ($LASTEXITCODE -ne 0) {
-    throw "ISCC.exe fehlgeschlagen (Exit-Code $LASTEXITCODE)."
+    throw "ISCC.exe failed (exit code $LASTEXITCODE)."
 }
 
-$fertigExe = Join-Path $AusgabeOrdner "$AusgabeName.exe"
-if (-not (Test-Path $fertigExe)) {
-    throw "Erwartete Installer-Datei fehlt: $fertigExe"
+$outputExe = Join-Path $OutputDir "$OutputName.exe"
+if (-not (Test-Path $outputExe)) {
+    throw "Expected installer file is missing: $outputExe"
 }
 
-$groesseMb = [math]::Round((Get-Item $fertigExe).Length / 1MB, 2)
-Write-Host "FERTIG: $fertigExe ($groesseMb MB)" -ForegroundColor Green
+$sizeMb = [math]::Round((Get-Item $outputExe).Length / 1MB, 2)
+Write-Host "DONE: $outputExe ($sizeMb MB)" -ForegroundColor Green

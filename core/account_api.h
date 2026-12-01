@@ -2,7 +2,7 @@
 // Läuft im selben Prozess wie milly_server (hinter Nginx Proxy Manager mit HTTPS) ohne neue externe Bibliothek.
 #pragma once
 
-#include "core/diagnose_memory.h"
+#include "core/diagnostics_memory.h"
 #include "core/account.h"
 #include "core/coop_server.h"
 

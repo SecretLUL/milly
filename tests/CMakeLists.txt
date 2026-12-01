@@ -10,7 +10,7 @@ add_executable(milly_tests
   test_image_compare.cpp
   test_boss_vex.cpp
   test_bosses_phase1.cpp
-  test_diagnose.cpp
+  test_diagnostics.cpp
   test_input.cpp
   test_impact.cpp
   test_explosion.cpp

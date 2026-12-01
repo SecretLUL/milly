@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "pokal". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "trophy_cup". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="#20252c" fill-rule="evenodd" d="M7 2.500h10v2h3.500v3.500a4 4 0 0 1-4 4h-.300a5 5 0 0 1-2.700 2.800V18H16v3.500H8V18h2.500v-3.200A5 5 0 0 1 7.800 12H7.500a4 4 0 0 1-4-4V4.500H7z M5.500 6.500V8A2 2 0 0 0 7 9.900V6.500z M17 6.500v3.400A2 2 0 0 0 18.500 8V6.500z"/>
 </svg>

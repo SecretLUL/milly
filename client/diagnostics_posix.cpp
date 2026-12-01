@@ -1,8 +1,8 @@
 // Absturz- & Freeze-Wächter sowie anonymer Diagnose-Upload für Linux/POSIX.
 #include "client/account_client.h"
-#include "client/diagnose.h"
+#include "client/diagnostics.h"
 #include "client/message.h"
-#include "core/diagnose_memory.h"
+#include "core/diagnostics_memory.h"
 
 #include <atomic>
 #include <chrono>
@@ -72,17 +72,17 @@ void schreibeHaengerBericht(std::int64_t stillstandMs) {
     }
     std::error_code ec;
     std::filesystem::create_directories(berichtOrdner, ec);
-    const std::string pfad = berichtOrdner + "/haenger_" + zeitStempelDatei() + ".txt";
+    const std::string pfad = berichtOrdner + "/hang_" + zeitStempelDatei() + ".txt";
     std::ofstream aus(pfad, std::ios::binary | std::ios::trunc);
     if (!aus) return;
-    aus << "Milly - Haengerbericht (Linux)\n";
-    aus << "Stillstand: " << stillstandMs << " ms\n";
+    aus << "Milly - Hang Report (Linux)\n";
+    aus << "Stall duration: " << stillstandMs << " ms\n";
     char kontext[1400] = {};
     fuegeDiagnoseKontextAn(kontext, sizeof kontext);
     if (kontext[0]) aus << kontext;
     char notizen[8192] = {};
     if (kopiereAbsturzNotizen(notizen, sizeof notizen) > 0) {
-        aus << "\nLetzte Protokollzeilen:\n" << notizen;
+        aus << "\nRecent log lines:\n" << notizen;
     }
 }
 
@@ -197,7 +197,7 @@ void pruefeVorherigeSitzungUndMarkiereStart() {
     if (berichtOrdner.empty()) return;
     std::error_code ec;
     std::filesystem::create_directories(berichtOrdner, ec);
-    const std::string marker = berichtOrdner + "/sitzung_aktiv.txt";
+    const std::string marker = berichtOrdner + "/session_active.txt";
     std::ofstream aus(marker, std::ios::binary | std::ios::trunc);
     if (aus) {
         aus << "pid=" << static_cast<unsigned long>(getpid()) << "\n";
@@ -213,7 +213,7 @@ void beendeDiagnoseSitzungSauber() {
     }
     if (berichtOrdner.empty()) return;
     std::error_code ec;
-    std::filesystem::remove(berichtOrdner + "/sitzung_aktiv.txt", ec);
+    std::filesystem::remove(berichtOrdner + "/session_active.txt", ec);
 }
 
 bool sendeAusstehendeDiagnosenSynchron(const std::string& ausgangOrdner, const std::string& apiUrl) {
@@ -275,12 +275,12 @@ void meldeAusnahmeBericht(const char* quelle, const char* meldung) {
     }
     std::error_code ec;
     std::filesystem::create_directories(berichtOrdner, ec);
-    const std::string pfad = berichtOrdner + "/ausnahme_" + zeitStempelDatei() + ".txt";
+    const std::string pfad = berichtOrdner + "/exception_" + zeitStempelDatei() + ".txt";
     std::ofstream aus(pfad, std::ios::binary | std::ios::trunc);
     if (!aus) return;
-    aus << "Milly - Ausnahmebericht (Linux)\n";
-    aus << "Quelle: " << (quelle ? quelle : "") << "\n";
-    aus << "Meldung: " << (meldung ? meldung : "") << "\n";
+    aus << "Milly - Exception Report (Linux)\n";
+    aus << "Source: " << (quelle ? quelle : "") << "\n";
+    aus << "Message: " << (meldung ? meldung : "") << "\n";
     char kontext[1400] = {};
     fuegeDiagnoseKontextAn(kontext, sizeof kontext);
     if (kontext[0]) aus << kontext;
@@ -292,8 +292,8 @@ void fuegeDiagnoseKontextAn(char* ziel, std::size_t groesse) {
     const char* szene = g_szene.load(std::memory_order_acquire);
     const char* modus = g_modus.load(std::memory_order_acquire);
     std::snprintf(ziel, groesse,
-                  "Plattform: Linux\nPhase: %s\nSzene: %s\nModus: %s\nWelle: %d | Takt: %llu | Gegner: %d\n"
-                  "Frame: %.1f ms | Fokus: %d | Minimiert: %d\n",
+                  "Platform: Linux\nPhase: %s\nScene: %s\nMode: %s\nWave: %d | Tick: %llu | Enemies: %d\n"
+                  "Frame: %.1f ms | Focused: %d | Minimized: %d\n",
                   phase ? phase : "", szene ? szene : "", modus ? modus : "",
                   g_welle.load(std::memory_order_relaxed),
                   static_cast<unsigned long long>(g_takt.load(std::memory_order_relaxed)),

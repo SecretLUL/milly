@@ -101,7 +101,7 @@ add_library(milly_spiel STATIC
 if(WIN32)
   target_sources(milly_spiel PRIVATE
     console_win.cpp
-    diagnose_win.cpp
+    diagnostics_win.cpp
     message_win.cpp
     process_win.cpp
     raw_mouse_win.cpp)
@@ -109,7 +109,7 @@ if(WIN32)
 else()
   target_sources(milly_spiel PRIVATE
     console_posix.cpp
-    diagnose_posix.cpp
+    diagnostics_posix.cpp
     message_posix.cpp
     process_posix.cpp
     raw_mouse_posix.cpp)

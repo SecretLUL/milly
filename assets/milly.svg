@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly: Symbol des Programms (Fenster, Taskleiste, Milly.exe). Anders als die Symbole in assets\icons ist es
-     farbig. Nach einer Aenderung: python tools\window_icon_build.py (schreibt client\milly.ico neu). -->
+<!-- Milly: application icon (window, taskbar, Milly.exe). Unlike icons in assets/icons, this icon is
+     colored. After edits, run: python tools/window_icon_build.py (regenerates client/milly.ico). -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
 <path fill="#f2a93b" d="M7 1h39.500L63 17.500V57a6 6 0 0 1-6 6H7a6 6 0 0 1-6-6V7a6 6 0 0 1 6-6z"/>
 <path fill="#14181d" d="M8 4h37.200L60 18.800V56a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z"/>

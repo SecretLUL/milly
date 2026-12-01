@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optionaler Release-Tag (z. B. v1.0) fuer festes Image-Tagging"
+        description: "Optional release tag (e.g. v1.0) for pinned image tagging"
         required: false
         default: ""
         type: string
@@ -19,20 +19,20 @@ jobs:
   docker-server:
     runs-on: ubuntu-latest
     steps:
-      - name: Quellcode auschecken
+      - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Docker Buildx einrichten
+      - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Bei GHCR anmelden
+      - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Image-Tags bestimmen
+      - name: Determine image tags
         id: meta
         shell: bash
         run: |
@@ -48,9 +48,9 @@ jobs:
             TAGS="${TAGS},${IMAGE}:${VERSION_TAG}"
           fi
           echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
-          echo "Image-Tags: ${TAGS}"
+          echo "Image tags: ${TAGS}"
 
-      - name: Docker-Image bauen und nach GHCR pushen
+      - name: Build and push Docker image to GHCR
         uses: docker/build-push-action@v6
         with:
           context: .

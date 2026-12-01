@@ -1,4 +1,4 @@
-#include "client/diagnose.h"
+#include "client/diagnostics.h"
 #include "client/message.h"
 #include "client/text.h"
 #include "client/update_start.h"
@@ -50,20 +50,20 @@ void zeigeFenster(const wchar_t* text, const wchar_t* titel, UINT art) {
 
 const char* nameDerAusnahme(DWORD code) {
     switch (code) {
-    case EXCEPTION_ACCESS_VIOLATION: return "Zugriff auf ungueltigen Speicher (Access Violation)";
-    case EXCEPTION_STACK_OVERFLOW: return "Stapel uebergelaufen (Stack Overflow)";
-    case EXCEPTION_ILLEGAL_INSTRUCTION: return "Ungueltiger Befehl (Illegal Instruction)";
-    case EXCEPTION_INT_DIVIDE_BY_ZERO: return "Division durch null";
-    case EXCEPTION_ARRAY_BOUNDS_EXCEEDED: return "Feldgrenze ueberschritten";
-    case EXCEPTION_IN_PAGE_ERROR: return "Speicherseite nicht lesbar (In Page Error)";
-    case EXCEPTION_PRIV_INSTRUCTION: return "Gesperrter Befehl (Privileged Instruction)";
-    case 0xE06D7363: return "Nicht abgefangener C++-Fehler (Exception)";
-    case 0xE0000001: return "Programm hat sich selbst abgebrochen (terminate)";
-    case 0xE0000002: return "Programmabbruch durch SIGABRT (abort)";
-    case 0xE0000003: return "Aufruf einer rein virtuellen Funktion (purecall)";
-    case 0xE0000004: return "Ungueltiger CRT-Parameter (invalid_parameter)";
-    case 0xC0000409: return "Sicherheitspruefung fehlgeschlagen (Stack Buffer Overrun / fastfail)";
-    default: return "Unbekannter Fehler";
+    case EXCEPTION_ACCESS_VIOLATION: return "Invalid memory access (Access Violation)";
+    case EXCEPTION_STACK_OVERFLOW: return "Stack overflow (Stack Overflow)";
+    case EXCEPTION_ILLEGAL_INSTRUCTION: return "Illegal instruction (Illegal Instruction)";
+    case EXCEPTION_INT_DIVIDE_BY_ZERO: return "Integer division by zero";
+    case EXCEPTION_ARRAY_BOUNDS_EXCEEDED: return "Array bounds exceeded";
+    case EXCEPTION_IN_PAGE_ERROR: return "Memory page unreadable (In Page Error)";
+    case EXCEPTION_PRIV_INSTRUCTION: return "Privileged instruction";
+    case 0xE06D7363: return "Uncaught C++ exception";
+    case 0xE0000001: return "Process terminated itself (std::terminate)";
+    case 0xE0000002: return "Process aborted via SIGABRT (abort)";
+    case 0xE0000003: return "Pure virtual function call (purecall)";
+    case 0xE0000004: return "Invalid CRT parameter (invalid_parameter)";
+    case 0xC0000409: return "Security check failed (Stack Buffer Overrun / fastfail)";
+    default: return "Unknown error";
     }
 }
 
@@ -81,7 +81,7 @@ void schreibeF(HANDLE datei, const char* format, ...) {
     schreibe(datei, zeile);
 }
 
-// „milly.exe + 0x1234 [Funktion (Datei:Zeile)]“: Mit dieser Angabe und der Symboldatei findet man die Stelle im Code.
+// "milly.exe + 0x1234 [Function (file:line)]": lets us locate the crash site using the PDB symbol file.
 void schreibeAdresse(HANDLE datei, DWORD64 adresse) {
     char buf[320] = {};
     formatiereAdresseMitSymbol(static_cast<std::uint64_t>(adresse), buf, sizeof buf);
@@ -89,14 +89,14 @@ void schreibeAdresse(HANDLE datei, DWORD64 adresse) {
 }
 
 LONG WINAPI absturzFilter(EXCEPTION_POINTERS* info) {
-    // Stürzt der Bericht selbst ab (oder ein zweiter Thread gleichzeitig), nicht noch einmal anfangen.
+    // Do not re-enter if the crash handler itself faults or a second thread crashes simultaneously.
     if (InterlockedExchange(&g_berichtLaeuft, 1) != 0) return EXCEPTION_EXECUTE_HANDLER;
 
     SYSTEMTIME zeit;
     GetLocalTime(&zeit);
     CreateDirectoryA(g_ordner, nullptr);
     char basis[MAX_PATH + 64];
-    std::snprintf(basis, sizeof basis, "%s\\absturz_%04u-%02u-%02u_%02u%02u%02u", g_ordner[0] ? g_ordner : ".",
+    std::snprintf(basis, sizeof basis, "%s\\crash_%04u-%02u-%02u_%02u%02u%02u", g_ordner[0] ? g_ordner : ".",
                   zeit.wYear, zeit.wMonth, zeit.wDay, zeit.wHour, zeit.wMinute, zeit.wSecond);
     char textDatei[MAX_PATH + 80], abbildDatei[MAX_PATH + 80];
     std::snprintf(textDatei, sizeof textDatei, "%s.txt", basis);
@@ -108,9 +108,9 @@ LONG WINAPI absturzFilter(EXCEPTION_POINTERS* info) {
 
     HANDLE datei = CreateFileA(textDatei, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (datei != INVALID_HANDLE_VALUE) {
-        schreibe(datei, "\xEF\xBB\xBF"); // UTF-8-Marke: So zeigt der Editor die Umlaute des Protokolls richtig
-        schreibe(datei, "Milly - Absturzbericht\r\n");
-        schreibeF(datei, "Zeit: %02u.%02u.%04u %02u:%02u:%02u\r\n", zeit.wDay, zeit.wMonth, zeit.wYear, zeit.wHour,
+        schreibe(datei, "\xEF\xBB\xBF"); // UTF-8 BOM so Windows editors display log characters properly
+        schreibe(datei, "Milly - Crash Report\r\n");
+        schreibeF(datei, "Time: %04u-%02u-%02u %02u:%02u:%02u\r\n", zeit.wYear, zeit.wMonth, zeit.wDay, zeit.wHour,
                   zeit.wMinute, zeit.wSecond);
         if (g_kopf[0]) schreibeF(datei, "%s\r\n", g_kopf);
         {
@@ -118,17 +118,17 @@ LONG WINAPI absturzFilter(EXCEPTION_POINTERS* info) {
             fuegeDiagnoseKontextAn(kontextBuf, sizeof kontextBuf);
             if (kontextBuf[0]) schreibe(datei, kontextBuf);
         }
-        schreibeF(datei, "Fehler: %s (Code 0x%08lx)\r\n", nameDerAusnahme(code), static_cast<unsigned long>(code));
+        schreibeF(datei, "Error: %s (Code 0x%08lx)\r\n", nameDerAusnahme(code), static_cast<unsigned long>(code));
         if (code == EXCEPTION_ACCESS_VIOLATION && info->ExceptionRecord->NumberParameters >= 2) {
             const ULONG_PTR art = info->ExceptionRecord->ExceptionInformation[0];
-            schreibeF(datei, "Zugriff: %s an Adresse 0x%016llx\r\n", art == 0 ? "Lesen" : art == 1 ? "Schreiben" : "Ausfuehren",
+            schreibeF(datei, "Access: %s at address 0x%016llx\r\n", art == 0 ? "Read" : art == 1 ? "Write" : "Execute",
                       static_cast<unsigned long long>(info->ExceptionRecord->ExceptionInformation[1]));
         }
-        schreibe(datei, "Stelle: ");
+        schreibe(datei, "Location: ");
         schreibeAdresse(datei, ort);
-        schreibe(datei, "\r\n\r\nAufrufkette (innen zuerst):\r\n");
+        schreibe(datei, "\r\n\r\nCall stack (innermost first):\r\n");
         if (info && info->ContextRecord) {
-            // Die Kette vom Absturzort aus ablaufen (mit einer Kopie der Register; StackWalk verändert sie).
+            // Walk the stack from the crash site (using a copy of the registers, as StackWalk modifies them).
             CONTEXT kontext = *info->ContextRecord;
             STACKFRAME64 rahmen{};
             rahmen.AddrPC.Offset = kontext.Rip;
@@ -150,8 +150,8 @@ LONG WINAPI absturzFilter(EXCEPTION_POINTERS* info) {
                 schreibe(datei, "\r\n");
             }
         }
-        schreibe(datei, "\r\nLetzte Zeilen des Protokolls:\r\n");
-        // Ohne die Sperre: Hält sie der abgestürzte Thread gerade, würde der Bericht sonst für immer warten.
+        schreibe(datei, "\r\nRecent log lines:\r\n");
+        // Without locking: if the crashed thread holds the lock, locking here would deadlock forever.
         const std::size_t laenge = g_notizLaenge < NOTIZ_PLATZ ? g_notizLaenge : NOTIZ_PLATZ;
         DWORD geschrieben = 0;
         WriteFile(datei, g_notizen, static_cast<DWORD>(laenge), &geschrieben, nullptr);
@@ -159,7 +159,7 @@ LONG WINAPI absturzFilter(EXCEPTION_POINTERS* info) {
         CloseHandle(datei);
     }
 
-    // Speicherabbild (klein): Damit lässt sich der Absturz später mit den Symbolen des Baus genau ansehen.
+    // Minidump: allows inspecting the crash with matching build symbols later.
     HANDLE abbild = CreateFileA(abbildDatei, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (abbild != INVALID_HANDLE_VALUE) {
         MINIDUMP_EXCEPTION_INFORMATION ausnahme{};
@@ -171,10 +171,10 @@ LONG WINAPI absturzFilter(EXCEPTION_POINTERS* info) {
         CloseHandle(abbild);
     }
 
-    // Anonymen Bericht in den Ausgang stellen und ggf. stillen Upload-Prozess starten.
+    // Queue anonymous report in outbox and launch silent uploader if enabled.
     stelleCrashBerichtInAusgangUndSende(textDatei);
 
-    std::printf("\nABSTURZ: %s. Bericht: %s\n", nameDerAusnahme(code), textDatei);
+    std::printf("\nCRASH: %s. Report: %s\n", nameDerAusnahme(code), textDatei);
     std::fflush(stdout);
     if (g_fensterProgramm) {
         wchar_t breit[MAX_PATH + 720];
@@ -182,23 +182,23 @@ LONG WINAPI absturzFilter(EXCEPTION_POINTERS* info) {
         MultiByteToWideChar(CP_ACP, 0, textDatei, -1, pfadBreit, MAX_PATH + 80);
         if (diagnoseUploadErlaubt()) {
             swprintf(breit, sizeof breit / sizeof breit[0],
-                     L"Milly ist leider abgestürzt.\n\nEin Bericht wurde gespeichert:\n%ls\n\n"
-                     L"Ein anonymer Fehlerbericht wurde automatisch zur Analyse an Ammar gesendet.\n"
-                     L"Dein Spielstand ist davon nicht betroffen.",
+                     L"Milly has crashed unexpectedly.\n\nA crash report was saved to:\n%ls\n\n"
+                     L"An anonymous diagnostic report was sent automatically for analysis.\n"
+                     L"Your save data is not affected.",
                      pfadBreit);
         } else {
             swprintf(breit, sizeof breit / sizeof breit[0],
-                     L"Milly ist leider abgestürzt.\n\nEin Bericht wurde gespeichert:\n%ls\n\n"
-                     L"Dein Spielstand ist davon nicht betroffen. Schick die Datei bitte an Ammar, "
-                     L"damit der Fehler behoben werden kann.",
+                     L"Milly has crashed unexpectedly.\n\nA crash report was saved to:\n%ls\n\n"
+                     L"Your save data is not affected. Please attach this file when reporting the issue "
+                     L"on GitHub so it can be fixed.",
                      pfadBreit);
         }
-        zeigeFenster(breit, L"Milly – Absturz", MB_ICONERROR);
+        zeigeFenster(breit, L"Milly - Crash", MB_ICONERROR);
     }
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
-// Ein nicht abgefangener C++-Fehler oder ein Selbstabbruch: als eigene Ausnahme melden, damit der Bericht entsteht.
+// Uncaught C++ exception or abort: raise a synthetic SEH exception so a crash report is written.
 void beiAbbruch() {
     RaiseException(0xE0000001, EXCEPTION_NONCONTINUABLE, 0, nullptr);
     std::abort();
@@ -242,18 +242,18 @@ void entferneImmerImVordergrund(void* fenster) {
 }
 
 void meldeFehler(const std::string& text) {
-    std::printf("FEHLER: %s\n", text.c_str());
+    std::printf("ERROR: %s\n", text.c_str());
     std::fflush(stdout);
-    absturzNotiz(("FEHLER: " + text).c_str());
-    if (g_fensterProgramm) zeigeFenster(alsBreit(Tw(text)).c_str(), L"Milly – Fehler", MB_ICONERROR);
+    absturzNotiz(("ERROR: " + text).c_str());
+    if (g_fensterProgramm) zeigeFenster(alsBreit(Tw(text)).c_str(), L"Milly - Error", MB_ICONERROR);
 }
 
 void meldeHinweisFenster(const std::string& titel, const std::string& text) {
-    std::printf("HINWEIS (%s): %s\n", titel.c_str(), text.c_str());
+    std::printf("NOTICE (%s): %s\n", titel.c_str(), text.c_str());
     std::fflush(stdout);
-    absturzNotiz(("HINWEIS: " + text).c_str());
+    absturzNotiz(("NOTICE: " + text).c_str());
     if (g_fensterProgramm) {
-        const std::wstring wTitel = titel.empty() ? L"Milly – Hinweis" : alsBreit(titel);
+        const std::wstring wTitel = titel.empty() ? L"Milly - Notice" : alsBreit(titel);
         zeigeFenster(alsBreit(Tw(text)).c_str(), wTitel.c_str(), MB_ICONWARNING);
     }
 }

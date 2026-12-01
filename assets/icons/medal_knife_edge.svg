@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "medaille_messers_schneide". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "medal_knife_edge". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="none" stroke="#20252c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 20.500C6.500 16.500 3 13 3 8.800A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.800c0 4.200-3.500 7.700-9 11.700z"/>
 <path fill="none" stroke="#20252c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M5.500 12.500H9l1.500-3 2.500 6 1.500-3h4"/>

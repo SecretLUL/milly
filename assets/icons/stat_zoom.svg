@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "wert_zoom". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "stat_zoom". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <circle fill="none" stroke="#20252c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" cx="10.500" cy="10.500" r="6.800"/><path fill="none" stroke="#20252c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15.700 15.700L21.500 21.500"/><path fill="none" stroke="#20252c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M7.500 10.500h6M10.500 7.500v6"/>
 </svg>

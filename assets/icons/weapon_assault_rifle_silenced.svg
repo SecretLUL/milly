@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "waffe_sturmgewehr_leise" (AS VAL). Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "weapon_assault_rifle_silenced" (AS VAL). Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 24" width="544" height="192">
 <path fill="#20252c" fill-rule="evenodd" d="M2 9.5h15V8.5h16v1.5h8.5v-1h3v1H63v-1.5h2V10h1v3.2H42l-7 1.3h-3.2l2 7.5h-5.2l-2-7.5h-4.5l-1.8 6.5h-4l1.5-6.8H16L2 17.5V9.5z M5 11.4v3.8l9.8-1.8v-2H5z"/>
 </svg>

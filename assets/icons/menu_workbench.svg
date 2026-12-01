@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "menue_werkbank". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
+<!-- Milly icon "menu_workbench". Monochrome: the game uses only the shape and tints it dynamically. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="192" height="192">
 <path fill="#20252c" d="M1.500 10h21v3h-21z M4 13h3v8.500H4z M17 13h3v8.500h-3z M8.500 5.500H11V3h2v2.500h2.500V10h-7z"/>
 </svg>

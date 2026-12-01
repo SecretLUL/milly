@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Milly-Symbol "neu". Einfarbig: Das Spiel benutzt nur die Form und faerbt sie selbst ein. -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24" width="384" height="192">
-<path fill="none" stroke="#20252c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M6 19V5l10 14V5M30 5h-8v14h8M22 12h6.500M35 5v9a5 5 0 0 0 10 0V5"/>
+<!-- Milly icon "new". Monochrome: the game uses only the shape and tints it dynamically. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 24" width="400" height="192">
+<path fill="none" stroke="#20252c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 19V5l9 14V5M27 5h-8v14h8M19 12h6.500M32 5l2.5 14 3.5-9 3.5 9L44 5"/>
 </svg>

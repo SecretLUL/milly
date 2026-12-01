@@ -37,7 +37,7 @@ void absturzKopfzeile(const char* zeile);
 // Für den Test: absichtlich abstürzen (Schreiben an Adresse 0).
 [[noreturn]] void stuerzeAbsichtlichAb();
 
-// Hilfen für den Freeze-Wächter (client/diagnose_win.cpp):
+// Hilfen für den Freeze-Wächter (client/diagnostics_win.cpp):
 bool istAbsturzBerichtAktiv();
 std::size_t kopiereAbsturzNotizen(char* ziel, std::size_t groesse);
 
