@@ -28,7 +28,7 @@ const Vec3 ANHAENGER{-0.021f, -0.014f, -0.088f};
 void baueSchrotflinte(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) {
     Bauer b{modell};
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "tarnfarbe";
+    const bool getarnt = kosmetik == "camo";
     unsigned int kunststoff = 0x202226, gehaeuse = 0x2B2F35;
     if (getarnt) {
         kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
@@ -37,7 +37,7 @@ void baueSchrotflinte(const Teile& t, const WaffenHaltung& haltung, WaffenModell
     }
     const unsigned int laufFarbe = getarnt ? b.ton(gehaeuse, 0.85f) : 0x262A30;
     const unsigned int rippeFarbe = getarnt ? b.ton(kunststoff, 0.82f) : 0x17191D;
-    const bool halbautomatik = t.form(Slot::UmbauKit) == "halbautomatik";
+    const bool halbautomatik = t.form(Slot::UmbauKit) == "semi_auto";
     const float pump = haltung.pumpAnteil;
 
     // --- 1) Charakteristischer oben hinten abgerundeter Remington-870-Stahl-Receiver ---
@@ -78,7 +78,7 @@ void baueSchrotflinte(const Teile& t, const WaffenHaltung& haltung, WaffenModell
     b.strebe({0.0f, -0.054f, -0.058f}, {0.0f, -0.027f, -0.024f}, 0.014f, 0.006f, DUNKEL);
     b.zylinderX({0.0f, -0.052f, -0.090f}, 0.0065f, 0.014f, DUNKEL);
     b.zylinderX({0.0f, -0.054f, -0.058f}, 0.0065f, 0.014f, DUNKEL);
-    const bool matchAbzug = t.form(Slot::Abzug) == "abzug_match";
+    const bool matchAbzug = t.form(Slot::Abzug) == "match_trigger";
     b.stahl({0.0f, -0.038f, -0.064f}, {0.0055f, 0.024f, 0.0065f}, matchAbzug ? 0xC43A2E : STIFT, drehungX(-0.24f));
     b.zylinderX({0.0f, -0.032f, -0.092f}, 0.0060f, 0.028f, matchAbzug ? 0xC8372B : DUNKEL); // Quersicherung
 
@@ -89,27 +89,27 @@ void baueSchrotflinte(const Teile& t, const WaffenHaltung& haltung, WaffenModell
     // --- 2) Langer glatter Lauf & bündiges Röhrenmagazin in voller Länge --------
     const std::string& lauf = t.form(Slot::Lauf);
     float laufLaenge = 0.455f, laufDicke = 0.0245f;
-    if (lauf == "lauf_kurz") laufLaenge = 0.310f;
-    else if (lauf == "lauf_carbon") laufLaenge = 0.375f;
-    else if (lauf == "lauf_lang") laufLaenge = 0.595f;
-    else if (lauf == "lauf_schwer") laufDicke = 0.0305f;
+    if (lauf == "barrel_short") laufLaenge = 0.310f;
+    else if (lauf == "barrel_carbon") laufLaenge = 0.375f;
+    else if (lauf == "barrel_long") laufLaenge = 0.595f;
+    else if (lauf == "barrel_heavy") laufDicke = 0.0305f;
     const float laufEnde = schrot::LAUF_ANFANG + laufLaenge;
 
     // Glatter runder Stahl-Lauf (ohne schwebende Schiene – sauber wie im Referenzbild!)
     b.zylinderZ({0.0f, schrot::LAUF_Y, schrot::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke, laufLaenge + 0.008f,
                 laufFarbe);
-    if (lauf == "lauf_schwer") {
+    if (lauf == "barrel_heavy") {
         for (int i = 0; i < 4; ++i) {
             b.zylinderZ({0.0f, schrot::LAUF_Y, laufEnde - 0.065f - 0.032f * static_cast<float>(i)}, laufDicke + 0.0045f,
                         0.008f, STAHL);
         }
-    } else if (lauf == "lauf_carbon") {
+    } else if (lauf == "barrel_carbon") {
         b.zylinderZ({0.0f, schrot::LAUF_Y, schrot::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke + 0.0018f,
                     laufLaenge - 0.08f, 0x242830);
     }
 
     // Röhrenmagazin direkt unter dem Lauf in voller Länge (bündig bis fast zur Mündung!)
-    const bool roehreLang = t.form(Slot::Magazin) == "roehre_lang";
+    const bool roehreLang = t.form(Slot::Magazin) == "tube_long";
     const float roehreLaenge = roehreLang ? (laufLaenge + 0.028f) : (laufLaenge - 0.004f);
     const float roehreEnde = schrot::LAUF_ANFANG + roehreLaenge;
     b.zylinderZ({0.0f, schrot::ROEHRE_Y, schrot::LAUF_ANFANG + 0.5f * roehreLaenge}, 0.0235f, roehreLaenge + 0.016f,
@@ -118,7 +118,7 @@ void baueSchrotflinte(const Teile& t, const WaffenHaltung& haltung, WaffenModell
     b.zylinderZ({0.0f, schrot::ROEHRE_Y, roehreEnde + 0.003f}, 0.0220f, 0.007f, DUNKEL);
 
     // Geriffelte Verlängerungs-Kupplung / Überwurfmutter direkt vor dem Vorderschaft (Referenzbild!)
-    const float kuppelZ = std::min(lauf == "lauf_kurz" ? 0.345f : 0.394f, roehreEnde - 0.042f);
+    const float kuppelZ = std::min(lauf == "barrel_short" ? 0.345f : 0.394f, roehreEnde - 0.042f);
     b.zylinderZ({0.0f, schrot::ROEHRE_Y, kuppelZ}, 0.0290f, 0.022f, STAHL);
     for (int i = 0; i < 4; ++i) {
         b.zylinderZ({0.0f, schrot::ROEHRE_Y, kuppelZ - 0.0075f + 0.0050f * static_cast<float>(i)}, 0.0298f, 0.0016f,
@@ -140,7 +140,7 @@ void baueSchrotflinte(const Teile& t, const WaffenHaltung& haltung, WaffenModell
     }
 
     // --- 3) Markanter gerippter Pump-Action-Vorderschaft & doppelte Gleitstangen ---
-    const float pumpBasis = lauf == "lauf_kurz" ? 0.252f : 0.292f;
+    const float pumpBasis = lauf == "barrel_short" ? 0.252f : 0.292f;
     const float pumpZ = pumpBasis - 0.072f * pump;
     // Zwei stabile Stahl-Gleitstangen (Action Bars) links & rechts – reichen immer tief in Receiver & Pumpe!
     const float stangeStart = 0.088f;
@@ -181,7 +181,7 @@ void baueSchrotflinte(const Teile& t, const WaffenHaltung& haltung, WaffenModell
         b.zylinderX({0.0f, 0.014f, -0.118f}, 0.028f, 0.036f, kunststoff, InstanzArt::WaffenPolymer);
         // Integrierter ergonomischer Pistolengriff direkt hinter dem Abzugsbügel (Referenzbild!)
         const Mat4 griffNeig = drehungX(0.32f);
-        const bool ergoGriff = griff == "griff_ergonomisch";
+        const bool ergoGriff = griff == "grip_ergonomic";
         b.polymer({0.0f, -0.064f, -0.132f}, {ergoGriff ? 0.038f : 0.033f, 0.112f, ergoGriff ? 0.044f : 0.039f},
                   kunststoff, griffNeig);
         b.polymer({0.0f, -0.066f, -0.133f}, {ergoGriff ? 0.0405f : 0.0355f, 0.072f, 0.025f},
@@ -213,12 +213,12 @@ void baueSchrotflinte(const Teile& t, const WaffenHaltung& haltung, WaffenModell
             b.zylinderX({0.0f, -0.114f, -0.362f}, 0.0095f, 0.0050f, STIFT, InstanzArt::WaffenBlank);
         }
 
-        if (griff == "griffband") {
+        if (griff == "grip_tape") {
             for (int i = 0; i < 3; ++i) {
                 b.polymer({0.0f, -0.044f - 0.023f * static_cast<float>(i), -0.125f - 0.0075f * static_cast<float>(i)},
                           {0.0375f, 0.011f, 0.043f}, 0x8F7F5E, griffNeig);
             }
-        } else if (griff == "griff_schnellziel") {
+        } else if (griff == "grip_quick_ads") {
             for (int i = 0; i < 3; ++i) {
                 b.polymer({0.0f, -0.044f - 0.023f * static_cast<float>(i), -0.125f - 0.0075f * static_cast<float>(i)},
                           {0.0378f, 0.009f, 0.0435f}, 0xC83A28, griffNeig);
@@ -268,7 +268,7 @@ void baueSchrotflinte(const Teile& t, const WaffenHaltung& haltung, WaffenModell
 
     // --- 7) Patronenhalter links am Gehäuse & Munitionsmarke -------------------
     const unsigned int patronenFarbe = t.farbeVon(Slot::Munition, 0xB0302A);
-    if (t.form(Slot::Magazin) == "patronenhalter") {
+    if (t.form(Slot::Magazin) == "shell_holder") {
         b.polymer({-0.0205f, 0.000f, 0.005f}, {0.004f, 0.042f, 0.104f}, DUNKEL);
         for (int i = 0; i < 4; ++i) {
             const float z = -0.032f + 0.024f * static_cast<float>(i);

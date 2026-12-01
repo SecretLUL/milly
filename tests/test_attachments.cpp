@@ -252,28 +252,28 @@ TEST_CASE("Attachments: MP 38, Schrotflinte 33 und Pistole 23 Teile (plus Kosmet
     }
     // Die Pistole hat keinen Unterlauf-Slot; die Schrotflinte keinen Feuermodus-Umbau.
     CHECK_FALSE(hatSlot(werte, WaffenKlasse::Pistole, Slot::Unterlauf));
-    CHECK(findeAttachment(werte, "feuermodus_umbau", WaffenKlasse::Schrotflinte) == nullptr);
-    CHECK(findeAttachment(werte, "zf_8x", WaffenKlasse::Mp) == nullptr);
-    CHECK(findeAttachment(werte, "zweibein", WaffenKlasse::Mp) == nullptr);
-    CHECK(findeAttachment(werte, "granatwerfer", WaffenKlasse::Mp) == nullptr);
+    CHECK(findeAttachment(werte, "fire_mode_conversion", WaffenKlasse::Schrotflinte) == nullptr);
+    CHECK(findeAttachment(werte, "scope_8x", WaffenKlasse::Mp) == nullptr);
+    CHECK(findeAttachment(werte, "bipod", WaffenKlasse::Mp) == nullptr);
+    CHECK(findeAttachment(werte, "grenade_launcher", WaffenKlasse::Mp) == nullptr);
     // Teile, die es nur an einer Waffe gibt.
-    for (const char* id : {"choke_eng", "choke_weit", "roehrenverlaengerung", "patronenhalter", "flintenlaufgeschoss",
-                           "drachenatem", "flechette", "halbautomatik_umbau"}) {
+    for (const char* id : {"choke_tight", "choke_wide", "tube_extension", "shell_holder", "slug",
+                           "dragons_breath", "flechette", "semi_auto_conversion"}) {
         CAPTURE(id);
         CHECK(findeAttachment(werte, id, WaffenKlasse::Schrotflinte) != nullptr);
         CHECK(findeAttachment(werte, id, WaffenKlasse::Sturmgewehr) == nullptr);
     }
-    for (const char* id : {"anschlagschaft", "vollautomatik_umbau", "karabiner_kit"}) {
+    for (const char* id : {"shoulder_stock", "full_auto_conversion", "carbine_kit"}) {
         CAPTURE(id);
         CHECK(findeAttachment(werte, id, WaffenKlasse::Pistole) != nullptr);
         CHECK(findeAttachment(werte, id, WaffenKlasse::Sturmgewehr) == nullptr);
     }
     // Abweichungen pro Waffe (Unterabschnitte wie [magazin_erweitert.mp]) kommen an.
-    CHECK(teil(werte, "magazin_erweitert", WaffenKlasse::Mp).magazin != teil(werte, "magazin_erweitert").magazin);
-    CHECK(teil(werte, "magazin_erweitert", WaffenKlasse::Pistole).magazin != teil(werte, "magazin_erweitert").magazin);
-    CHECK(teil(werte, "kaliber_umbau", WaffenKlasse::Mp).name != teil(werte, "kaliber_umbau").name);
-    CHECK(teil(werte, "rotpunkt", WaffenKlasse::Pistole).modell == "rotpunkt_mini");
-    CHECK(teil(werte, "rotpunkt").modell == "rotpunkt");
+    CHECK(teil(werte, "mag_extended", WaffenKlasse::Mp).magazin != teil(werte, "mag_extended").magazin);
+    CHECK(teil(werte, "mag_extended", WaffenKlasse::Pistole).magazin != teil(werte, "mag_extended").magazin);
+    CHECK(teil(werte, "caliber_conversion", WaffenKlasse::Mp).name != teil(werte, "caliber_conversion").name);
+    CHECK(teil(werte, "red_dot", WaffenKlasse::Pistole).modell == "red_dot_mini");
+    CHECK(teil(werte, "red_dot").modell == "red_dot");
 }
 
 TEST_CASE("Attachments: jedes Teil hat mindestens einen Vorteil (Kosmetik ausgenommen)") {
@@ -300,27 +300,27 @@ TEST_CASE("Attachments: Tippfehler in der Datei werden mit verstaendlicher Meldu
         fehler.clear();
         return ladeWerteAusText(spieler, waffen, gegner, gut + zusatz, &fehler).has_value();
     };
-    const std::string w = "waffen = [\"sturmgewehr\"]\n";
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muendung\"\n" + w + "rueckstos_hoch = -0.1\n")); // Tippfehler im Namen
+    const std::string w = "waffen = [\"assault_rifle\"]\n";
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "rueckstos_hoch = -0.1\n")); // Tippfehler im Namen
     CHECK(fehler.find("rueckstos_hoch") != std::string::npos);
     CHECK(fehler.find("[kaputt]") != std::string::npos);
     CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muendng\"\n" + w)); // unbekannter Slot
     CHECK(fehler.find("muendng") != std::string::npos);
-    CHECK_FALSE(lade("\n[kaputt]\nslot = \"muendung\"\n" + w)); // Name fehlt
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muendung\"\n" + w + "schaden = 99\n")); // ausserhalb des Bereichs
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muendung\"\n" + w + "optik = \"holo\"\n")); // Optik im falschen Slot
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"kosmetik\"\n" + w + "farbe = \"gruen\"\n"));
+    CHECK_FALSE(lade("\n[kaputt]\nslot = \"muzzle\"\n" + w)); // Name fehlt
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "schaden = 99\n")); // ausserhalb des Bereichs
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "optik = \"holo\"\n")); // Optik im falschen Slot
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"cosmetic\"\n" + w + "farbe = \"gruen\"\n"));
     // M4: Die Liste der Waffen fehlt, nennt eine unbekannte Waffe, oder eine Abweichung passt nicht.
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muendung\"\nrueckstoss_hoch = -0.1\n"));
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\nrueckstoss_hoch = -0.1\n"));
     CHECK(fehler.find("waffen") != std::string::npos);
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muendung\"\nwaffen = [\"bazooka\"]\nrueckstoss_hoch = -0.1\n"));
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muendung\"\n" + w + "rueckstoss_hoch = -0.1\n[kaputt.pistole]\nrueckstoss_hoch = -0.2\n"));
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muendung\"\n" + w + "rueckstoss_hoch = -0.1\n[kaputt.sturmgewehr]\nrueckstos_hoch = -0.2\n"));
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\nwaffen = [\"bazooka\"]\nrueckstoss_hoch = -0.1\n"));
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "rueckstoss_hoch = -0.1\n[kaputt.pistole]\nrueckstoss_hoch = -0.2\n"));
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "rueckstoss_hoch = -0.1\n[kaputt.sturmgewehr]\nrueckstos_hoch = -0.2\n"));
     CHECK(fehler.find("kaputt.sturmgewehr") != std::string::npos);
 }
 
 TEST_CASE("Attachments: ein neuer Abschnitt in der Datei ist ein neues Teil, ohne Aenderung am Programm") {
-    const std::string neu = "\n[testbremse]\nname = \"Testbremse\"\nslot = \"muendung\"\nwaffen = [\"sturmgewehr\", \"pistole\"]\n"
+    const std::string neu = "\n[testbremse]\nname = \"Testbremse\"\nslot = \"muzzle\"\nwaffen = [\"assault_rifle\", \"pistol\"]\n"
                             "rueckstoss_hoch = -0.40\ngewicht_kg = 0.5\n[testbremse.pistole]\nrueckstoss_hoch = -0.20\n";
     std::string fehler;
     auto geladen = ladeWerteAusText(liesDatei("player.toml"), liesDatei("weapons.toml"), liesDatei("enemies.toml"),
@@ -521,16 +521,16 @@ TEST_CASE("Attachments: jede Wirkung jedes Teils kommt im Spiel genau so an (Pis
 
 TEST_CASE("Attachments: Muendungsbremse senkt den Rueckstoss nach oben um den Wert aus der Datei (15 %)") {
     const Werte& werte = *grundwerte();
-    const AttachmentWerte& bremse = teil(werte, "muendungsbremse");
+    const AttachmentWerte& bremse = teil(werte, "muzzle_brake");
     REQUIRE(bremse.rueckstossHoch < 0.0f);
     const Rueckstoss ohne = messeRueckstoss(Bau{});
-    const Rueckstoss mit = messeRueckstoss(bauMit(werte, {"muendungsbremse"}));
+    const Rueckstoss mit = messeRueckstoss(bauMit(werte, {"muzzle_brake"}));
     CHECK(mit.hoch == doctest::Approx(ohne.hoch * (1.0f + bremse.rueckstossHoch)).epsilon(0.01));
     CHECK(mit.hoch < ohne.hoch);
     CHECK(mit.seite == doctest::Approx(ohne.seite).epsilon(0.01)); // seitlich aendert sie nichts
 
     // Der Kompensator wirkt umgekehrt: seitlich weniger, nach oben gleich.
-    const Rueckstoss komp = messeRueckstoss(bauMit(werte, {"kompensator"}));
+    const Rueckstoss komp = messeRueckstoss(bauMit(werte, {"compensator"}));
     CHECK(std::fabs(komp.seite) < std::fabs(ohne.seite));
     CHECK(komp.hoch == doctest::Approx(ohne.hoch).epsilon(0.01));
 }
@@ -541,9 +541,9 @@ TEST_CASE("Attachments: Muendungsbremse senkt den Rueckstoss nach oben um den We
 
 TEST_CASE("Gewicht: alle Slots gleichzeitig belegt, die Waffe wird schwer und dadurch langsamer") {
     const Werte& werte = *grundwerte();
-    const Bau voll = bauMit(werte, {"zf_4x", "schalldaempfer", "lauf_schwer", "granatwerfer", "magazin_trommel",
-                                    "panzerbrechend", "schaft_schwer", "griff_ergonomisch", "laser",
-                                    "feuermodus_umbau", "kaliber_umbau", "tarn_oliv", "anhaenger"});
+    const Bau voll = bauMit(werte, {"scope_4x", "silencer", "barrel_heavy", "grenade_launcher", "mag_drum",
+                                    "armor_piercing", "stock_heavy", "grip_ergonomic", "laser",
+                                    "fire_mode_conversion", "caliber_conversion", "camo_olive", "charm_crosshair"});
     CHECK(voll.anzahl() == SLOT_ANZAHL);
     const WaffenWerte nackt = berechneWaffe(werte, Bau{});
     const WaffenWerte w = berechneWaffe(werte, voll);
@@ -559,14 +559,14 @@ TEST_CASE("Gewicht: alle Slots gleichzeitig belegt, die Waffe wird schwer und da
     CHECK(messeLauftempo(voll) < messeLauftempo(Bau{}) - 0.1f);
 
     // Nur das Gewicht allein (zwei Teile ohne eigene Zielzeit-Aenderung):
-    const Bau schwer = bauMit(werte, {"lauf_schwer", "magazin_trommel"});
-    const float mehr = teil(werte, "lauf_schwer").gewichtKg + teil(werte, "magazin_trommel").gewichtKg;
+    const Bau schwer = bauMit(werte, {"barrel_heavy", "mag_drum"});
+    const float mehr = teil(werte, "barrel_heavy").gewichtKg + teil(werte, "mag_drum").gewichtKg;
     CHECK(berechneWaffe(werte, schwer).zielzeit ==
           doctest::Approx(nackt.zielzeit * (1.0f + werte.gewicht.zielzeitProKg * mehr)));
 
     // Ein leichteres Teil macht entsprechend schneller.
-    CHECK(teil(werte, "schaft_ohne").gewichtKg < 0.0f);
-    CHECK(messeLauftempo(bauMit(werte, {"schaft_ohne"})) > messeLauftempo(Bau{}));
+    CHECK(teil(werte, "no_stock").gewichtKg < 0.0f);
+    CHECK(messeLauftempo(bauMit(werte, {"no_stock"})) > messeLauftempo(Bau{}));
 }
 
 TEST_CASE("Movement & Quick-Scoping: Tempo im Visier, Rutsch-Schub und Sniper-Quickscope-Bau wirken messbar") {
@@ -579,7 +579,7 @@ TEST_CASE("Movement & Quick-Scoping: Tempo im Visier, Rutsch-Schub und Sniper-Qu
         laufe(spiel, TASTE_ZIELEN | TASTE_RECHTS, 120);
         return tempoFlach(spiel);
     };
-    const Bau strafeBau = bauMit(werte, {"schaft_sturm", "handstopp"});
+    const Bau strafeBau = bauMit(werte, {"stock_assault", "handstop"});
     const float adsNackt = messeZielLauftempo(Bau{}, WaffenKlasse::Sturmgewehr);
     const float adsBau = messeZielLauftempo(strafeBau, WaffenKlasse::Sturmgewehr);
     CHECK(adsBau > adsNackt * 1.30f);
@@ -605,8 +605,8 @@ TEST_CASE("Movement & Quick-Scoping: Tempo im Visier, Rutsch-Schub und Sniper-Qu
 
     // 3. Sniper Quick-Scoping: voller Quickscope-Bau auf der L115A3 senkt Zielzeit und Sprint-zu-Schuss drastisch.
     const Bau qsBau = bauMit(werte,
-                             {"schnellziel_visier", "lauf_carbon", "handstopp", "magazin_kompakt", "schaft_sturm",
-                              "schnellziel_griff", "taktik_laser"},
+                             {"quickscope_optic", "barrel_carbon", "handstop", "mag_compact", "stock_assault",
+                              "grip_quick_ads", "tactical_laser"},
                              WaffenKlasse::Scharfschuetze);
     const WaffenWerte snNackt = berechneWaffe(werte, Bau{}, WaffenKlasse::Scharfschuetze);
     const WaffenWerte snQs = berechneWaffe(werte, qsBau, WaffenKlasse::Scharfschuetze);
@@ -620,7 +620,7 @@ TEST_CASE("Movement & Quick-Scoping: Tempo im Visier, Rutsch-Schub und Sniper-Qu
           messeSprintZuSchuss(Bau{}, WaffenKlasse::Scharfschuetze) / 2);
 
     // 4. Taktik-Laser: senkt Zielzeit, Sprint-zu-Schuss und Wackeln auf der L115A3.
-    const WaffenWerte snLaser = berechneWaffe(werte, bauMit(werte, {"taktik_laser"}, WaffenKlasse::Scharfschuetze),
+    const WaffenWerte snLaser = berechneWaffe(werte, bauMit(werte, {"tactical_laser"}, WaffenKlasse::Scharfschuetze),
                                               WaffenKlasse::Scharfschuetze);
     CHECK(snLaser.laser);
     CHECK(snLaser.zielzeit < snNackt.zielzeit);
@@ -666,7 +666,7 @@ TEST_CASE("Werkbank: die Werte-Balken aendern sich mit jedem Teil, das etwas bew
         }
         // Teile, die nur Verhalten aendern (z. B. Laser-Strahl, Feuermodi) oder nur Aussehen,
         // bewegen keinen Balken; alle anderen muessen mindestens einen bewegen.
-        const bool nurVerhalten = istKosmetik(a.slot) || a.id == "feuermodus_umbau" || a.id == "patronenhalter";
+        const bool nurVerhalten = istKosmetik(a.slot) || a.id == "fire_mode_conversion" || a.id == "shell_holder";
         if (!nurVerhalten) CHECK(geaendert >= 1);
     }
 
@@ -732,7 +732,7 @@ TEST_CASE("Werkbank: jedes Teil bewegt einen Uebersichts-Balken oder steht unter
 
     // Der Schalldaempfer am M4A1: weniger Reichweite im Balken, die leisere Waffe steht gruen unter „Ausserdem“.
     const WaffenWerte m4 = berechneWaffe(werte, Bau{}, WaffenKlasse::Sturmgewehr);
-    const WaffenWerte leise = berechneWaffe(werte, bauMit(werte, {"schalldaempfer"}), WaffenKlasse::Sturmgewehr);
+    const WaffenWerte leise = berechneWaffe(werte, bauMit(werte, {"silencer"}), WaffenKlasse::Sturmgewehr);
     const std::size_t reichweite = static_cast<std::size_t>(KernBalkenArt::Reichweite);
     CHECK(kernBalken(leise)[reichweite].zahl < kernBalken(m4)[reichweite].zahl);
     bool leiser = false;
@@ -761,7 +761,7 @@ TEST_CASE("Schalldaempfer: gedaempfter Schuss, kein Muendungsfeuer; Unterschall:
         CHECK(spiel.zustand().spuren.size() == 1);
     }
     {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"schalldaempfer"}));
+        Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"silencer"}));
         spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
         CHECK(zaehle(spiel, EreignisArt::Schuss) == 0);
         CHECK(zaehle(spiel, EreignisArt::SchussGedaempft) == 1); // eigener, gedaempfter Klang
@@ -769,13 +769,13 @@ TEST_CASE("Schalldaempfer: gedaempfter Schuss, kein Muendungsfeuer; Unterschall:
         CHECK(spiel.waffe().lautstaerke < 0.5f * werte.sturmgewehr.lautstaerke);
     }
     {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"feuerdaempfer"}));
+        Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"flash_hider"}));
         spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
         CHECK(spiel.zustand().waffe.muendungsfeuerStaerke < 0.2f);
         CHECK(zaehle(spiel, EreignisArt::Schuss) == 1);
     }
     {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"unterschall"}));
+        Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"subsonic"}));
         spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
         CHECK(spiel.zustand().spuren.empty());
         CHECK(spiel.zustand().waffe.schussNummer == 1);
@@ -784,9 +784,9 @@ TEST_CASE("Schalldaempfer: gedaempfter Schuss, kein Muendungsfeuer; Unterschall:
 
 TEST_CASE("Zweibein: geduckt im Visier fast kein Rueckstoss, im Stehen ohne Auflage kein Vorteil") {
     const Werte& werte = *grundwerte();
-    const AttachmentWerte& zweibein = teil(werte, "zweibein");
+    const AttachmentWerte& zweibein = teil(werte, "bipod");
     REQUIRE(zweibein.zweibeinRueckstoss < -0.5f);
-    const Bau bau = bauMit(werte, {"zweibein"});
+    const Bau bau = bauMit(werte, {"bipod"});
     const int vorlauf = sekunden(berechneWaffe(werte, bau).zielzeit) + 20;
 
     const Rueckstoss stehend = messeRueckstoss(bau, TASTE_ZIELEN, vorlauf);
@@ -820,7 +820,7 @@ TEST_CASE("Zweibein: geduckt im Visier fast kein Rueckstoss, im Stehen ohne Aufl
 
 TEST_CASE("Zweibein: im Stehen aufgelegt, wenn man beim Zielen vor einer Kante steht (Auflage im Schiessstand)") {
     const Werte& werte = *grundwerte();
-    const Bau bau = bauMit(werte, {"zweibein"});
+    const Bau bau = bauMit(werte, {"bipod"});
     Spiel spiel(baueSchiessstand(), grundwerte(), 1, bau);
 
     const float gier = schiessstand::SCHUSSRICHTUNG_GIER; // Blick die Bahnen entlang (nach -Z)
@@ -845,8 +845,8 @@ TEST_CASE("Zweibein: im Stehen aufgelegt, wenn man beim Zielen vor einer Kante s
 
 TEST_CASE("Feuermodus-Umbau: Taste V schaltet Vollautomatik, 3er-Feuerstoss und Einzelfeuer") {
     const Werte& werte = *grundwerte();
-    const AttachmentWerte& umbau = teil(werte, "feuermodus_umbau");
-    const Bau bau = bauMit(werte, {"feuermodus_umbau"});
+    const AttachmentWerte& umbau = teil(werte, "fire_mode_conversion");
+    const Bau bau = bauMit(werte, {"fire_mode_conversion"});
 
     // Ohne den Umbau bewirkt V nichts.
     {
@@ -911,15 +911,15 @@ TEST_CASE("Magazine: erweitert 45, Trommel 75, Kaliber-Umbau 20 Schuss; Doppelma
         Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, ids));
         return spiel.zustand().waffe.munition;
     };
-    CHECK(magazin({"magazin_erweitert"}) == 45);
-    CHECK(magazin({"magazin_trommel"}) == 75);
-    CHECK(magazin({"kaliber_umbau"}) == 20);
-    CHECK(magazin({"kaliber_umbau", "magazin_erweitert"}) == 30);
+    CHECK(magazin({"mag_extended"}) == 45);
+    CHECK(magazin({"mag_drum"}) == 75);
+    CHECK(magazin({"caliber_conversion"}) == 20);
+    CHECK(magazin({"caliber_conversion", "mag_extended"}) == 30);
 
     // Doppelmagazin: 1. Nachladen schnell (das zweite Magazin steckt daneben), 2. normal, 3. wieder schnell.
-    const AttachmentWerte& doppel = teil(werte, "doppelmagazin");
+    const AttachmentWerte& doppel = teil(werte, "dual_mag");
     REQUIRE(doppel.schnellesNachladen < -0.3f);
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"doppelmagazin"}));
+    Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"dual_mag"}));
     const float normal = spiel.waffe().nachladezeit;
     const int schnell = sekunden(normal * (1.0f + doppel.schnellesNachladen));
     CHECK(std::abs(messeNachladen(spiel) - schnell) <= 1);
@@ -939,11 +939,11 @@ TEST_CASE("Munition: Hohlspitz gegen Ungepanzerte, panzerbrechend gegen Panzerun
     const float normalPanzer = messeSchaden(Bau{}, 10.0f, true);
     CHECK(normalPanzer < normalFrei); // Panzerung schuetzt
 
-    const Bau hohl = bauMit(werte, {"hohlspitz"});
+    const Bau hohl = bauMit(werte, {"hollow_point"});
     CHECK(messeSchaden(hohl, 10.0f, false) > normalFrei);
     CHECK(messeSchaden(hohl, 10.0f, true) < normalPanzer);
 
-    const Bau ap = bauMit(werte, {"panzerbrechend"});
+    const Bau ap = bauMit(werte, {"armor_piercing"});
     CHECK(messeSchaden(ap, 10.0f, true) == doctest::Approx(normalFrei)); // voller Schaden trotz Panzerung
     CHECK(messeSchaden(ap, 10.0f, true) > 1.5f * normalPanzer);
     CHECK(messeSchaden(ap, 10.0f, false) < normalFrei);
@@ -962,11 +962,11 @@ TEST_CASE("Munition: Hohlspitz gegen Ungepanzerte, panzerbrechend gegen Panzerun
 
 TEST_CASE("Brandmunition: das Ziel brennt nach und verliert genau Schaden pro Sekunde mal Dauer") {
     const Werte& werte = *grundwerte();
-    const AttachmentWerte& brand = teil(werte, "brandmunition");
+    const AttachmentWerte& brand = teil(werte, "incendiary");
     REQUIRE(brand.brandDauer > 0.0f);
     const auto zaeh = werteMit([](Werte& w) { w.puppe.gesundheit = 10000.0f; });
     const Vec3 ort{0.0f, 0.0f, 10.0f};
-    Spiel spiel(karteMitPuppen({{ort, PI, false}}), zaeh, 1, bauMit(werte, {"brandmunition"}));
+    Spiel spiel(karteMitPuppen({{ort, PI, false}}), zaeh, 1, bauMit(werte, {"incendiary"}));
     schiesseAuf(spiel, ort + BRUST);
     CHECK(spiel.zustand().soldaten[0].brennt > 0.0f);
     const float direkt = werte.sturmgewehr.schaden * (1.0f + brand.schaden) * werte.sturmgewehr.koerperFaktor;
@@ -983,7 +983,7 @@ TEST_CASE("Brandmunition: das Ziel brennt nach und verliert genau Schaden pro Se
 
     // Verbrennt eine Puppe, zaehlt das als Kill.
     Spiel knapp(karteMitPuppen({{ort, PI, false}}), werteMit([&](Werte& w) { w.puppe.gesundheit = direkt + 5.0f; }), 1,
-                bauMit(werte, {"brandmunition"}));
+                bauMit(werte, {"incendiary"}));
     schiesseAuf(knapp, ort + BRUST);
     CHECK(knapp.zustand().soldaten[0].lebt);
     int kills = 0;
@@ -1011,7 +1011,7 @@ TEST_CASE("Durchschlag: panzerbrechend und Kaliber-Umbau durchschlagen die duenn
     };
 
     const float duenn = schiessstand::DUENNE_WAND, dick = schiessstand::DICKE_WAND;
-    const Bau ap = bauMit(werte, {"panzerbrechend"}), kaliber = bauMit(werte, {"kaliber_umbau"});
+    const Bau ap = bauMit(werte, {"armor_piercing"}), kaliber = bauMit(werte, {"caliber_conversion"});
     REQUIRE(berechneWaffe(werte, ap).durchschlag >= duenn);
     REQUIRE(berechneWaffe(werte, kaliber).durchschlag >= duenn);
     REQUIRE(berechneWaffe(werte, ap).durchschlag < dick);
@@ -1027,8 +1027,8 @@ TEST_CASE("Durchschlag: panzerbrechend und Kaliber-Umbau durchschlagen die duenn
     CHECK(schadenHinterWand(ap, dick) == 0.0f);
     CHECK(schadenHinterWand(kaliber, dick) == 0.0f);
     // Hohlspitz hebt den Durchschlag auf, auch den des Kaliber-Umbaus.
-    CHECK(berechneWaffe(werte, bauMit(werte, {"kaliber_umbau", "hohlspitz"})).durchschlag == 0.0f);
-    CHECK(schadenHinterWand(bauMit(werte, {"kaliber_umbau", "hohlspitz"}), duenn) == 0.0f);
+    CHECK(berechneWaffe(werte, bauMit(werte, {"caliber_conversion", "hollow_point"})).durchschlag == 0.0f);
+    CHECK(schadenHinterWand(bauMit(werte, {"caliber_conversion", "hollow_point"}), duenn) == 0.0f);
 }
 
 TEST_CASE("Laser: weniger Hueftstreuung, und der Punkt liegt dort, wohin die Waffe zeigt") {
@@ -1046,8 +1046,8 @@ TEST_CASE("Laser: weniger Hueftstreuung, und der Punkt liegt dort, wohin die Waf
     laufe(ohne, 0, 5);
     CHECK_FALSE(ohne.zustand().waffe.laserAn);
     // Die Taschenlampe ist anbaubar; ihre Wirkung (Blenden) kommt mit der Gegner-KI in M3.
-    CHECK(berechneWaffe(werte, bauMit(werte, {"taschenlampe"})).lampe);
-    CHECK(berechneWaffe(werte, bauMit(werte, {"waermebild"})).optik == OptikArt::Waermebild);
+    CHECK(berechneWaffe(werte, bauMit(werte, {"flashlight"})).lampe);
+    CHECK(berechneWaffe(werte, bauMit(werte, {"thermal"})).optik == OptikArt::Waermebild);
 }
 
 // ---------------------------------------------------------------------------
@@ -1063,7 +1063,7 @@ TEST_CASE("Granatwerfer: Taste X schaltet um, die Granate fliegt im Bogen und tr
     Karte karte = karteMitPuppen({{mitte, PI, false},
                                   {mitte + Vec3{3.0f, 0.0f, 0.0f}, PI, false},
                                   {mitte + Vec3{g.radius + 2.0f, 0.0f, 0.0f}, PI, false}});
-    Spiel spiel(karte, zaeh, 1, bauMit(werte, {"granatwerfer"}));
+    Spiel spiel(karte, zaeh, 1, bauMit(werte, {"grenade_launcher"}));
     CHECK(spiel.zustand().waffe.unterlaufArt == 1);
     CHECK(spiel.zustand().waffe.unterlaufMunition == g.magazin);
     CHECK_FALSE(spiel.zustand().waffe.unterlaufAktiv);
@@ -1135,7 +1135,7 @@ TEST_CASE("Granatwerfer: Taste X schaltet um, die Granate fliegt im Bogen und tr
 TEST_CASE("Granatwerfer: die eigene Granate verletzt auch den Spieler, eine Wand schuetzt") {
     const Werte& werte = *grundwerte();
     const GranatwerferWerte& g = werte.granatwerfer;
-    const Bau bau = bauMit(werte, {"granatwerfer"});
+    const Bau bau = bauMit(werte, {"grenade_launcher"});
 
     // Auf den Boden 3 m vor die eigenen Fuesse.
     Spiel spiel(baueLeereKarte(), grundwerte(), 1, bau);
@@ -1171,7 +1171,7 @@ TEST_CASE("Unterlauf-Schrotflinte: viele Kugeln pro Schuss, stark in der Naehe, 
     const Werte& werte = *grundwerte();
     const SchrotWerte& sch = werte.schrot;
     const auto zaeh = werteMit([](Werte& w) { w.puppe.gesundheit = 10000.0f; });
-    const Bau bau = bauMit(werte, {"unterlauf_schrotflinte"});
+    const Bau bau = bauMit(werte, {"underbarrel_shotgun"});
 
     auto schuss = [&](float entfernung, int* spuren) {
         const Vec3 ort{0.0f, 0.0f, entfernung};
@@ -1271,11 +1271,11 @@ TEST_CASE("Schiessstand: die Wand zeigt das Rueckstoss-Muster, mit Muendungsbrem
     for (std::size_t i = 1; i < ohne.size(); ++i) CHECK(ohne[i].y > ohne[i - 1].y); // das Muster steigt
     for (const Vec3& ort : ohne) CHECK(ort.z == doctest::Approx(RUECKSTOSS_WAND_VORN).epsilon(0.001));
 
-    const std::vector<Vec3> mit = muster(bauMit(werte, {"muendungsbremse"}));
+    const std::vector<Vec3> mit = muster(bauMit(werte, {"muzzle_brake"}));
     REQUIRE(mit.size() == 10);
     CHECK(mit.back().y < ohne.back().y - 0.02f); // sichtbar tiefer
     CHECK(mit.back().y - 1.5f ==
-          doctest::Approx((ohne.back().y - 1.5f) * (1.0f + teil(werte, "muendungsbremse").rueckstossHoch)).epsilon(0.05));
+          doctest::Approx((ohne.back().y - 1.5f) * (1.0f + teil(werte, "muzzle_brake").rueckstossHoch)).epsilon(0.05));
 
     // Die Marken werden nicht unendlich viele.
     const auto viel = werteMit([](Werte& w) { w.sturmgewehr.magazin = 1000; });
@@ -1342,7 +1342,7 @@ TEST_CASE("Schiessstand: Puppen stehen still, schiessen nicht, zeigen Schadensza
     // Schrot: Alle Kugeln eines Schusses ergeben EINE Zahl mit der Summe, nicht acht Zahlen uebereinander.
     {
         const auto zaeh = werteMit([](Werte& w) { w.puppe.gesundheit = 10000.0f; });
-        Spiel schrot(karte, zaeh, 1, bauMit(werte, {"unterlauf_schrotflinte"}));
+        Spiel schrot(karte, zaeh, 1, bauMit(werte, {"underbarrel_shotgun"}));
         schrot.versetzeSpieler(ort + Vec3{0.0f, 0.0f, 3.0f}, SCHUSSRICHTUNG_GIER);
         schrot.schritt({TASTE_UNTERLAUF, SCHUSSRICHTUNG_GIER, 0.0f});
         laufe(schrot, 0, 30, SCHUSSRICHTUNG_GIER);
@@ -1384,7 +1384,7 @@ TEST_CASE("Schiessstand: gepanzerte Puppe, Durchschlag-Waende und Puppengruppe s
         schiesseAuf(spiel, karte.puppen[static_cast<std::size_t>(puppe)].ort + BRUST);
         return 10000.0f - spiel.zustand().soldaten[static_cast<std::size_t>(puppe)].gesundheit;
     };
-    const Bau ap = bauMit(werte, {"panzerbrechend"});
+    const Bau ap = bauMit(werte, {"armor_piercing"});
 
     // Bahn mit den zwei Puppen: Die gepanzerte haelt mit normaler Munition doppelt so viel aus.
     const float frei = schaden(Bau{}, STAND_PUPPEN, PUPPE_UNGEPANZERT);
@@ -1403,17 +1403,17 @@ TEST_CASE("Schiessstand: gepanzerte Puppe, Durchschlag-Waende und Puppengruppe s
     CHECK(auf30 > 0.0f);
     CHECK(auf60 > 0.0f);
     CHECK(auf60 < auf30);
-    CHECK(schaden(bauMit(werte, {"lauf_lang"}), karte.spielerStart, PUPPE_60M) > auf60);
+    CHECK(schaden(bauMit(werte, {"barrel_long"}), karte.spielerStart, PUPPE_60M) > auf60);
 
     // Granate in die Gruppe: mindestens vier der fuenf Puppen nehmen Schaden.
-    Spiel spiel(karte, zaeh, 1, bauMit(werte, {"granatwerfer"}));
+    Spiel spiel(karte, zaeh, 1, bauMit(werte, {"grenade_launcher"}));
     spiel.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
     laufe(spiel, 0, 30);
     const Vec3 gruppe = karte.puppen[PUPPE_GRUPPE].ort;
     // Den Abschusswinkel suchen, bei dem die Granate bei der Gruppe landet (so wie ein Spieler sich einschiesst).
     int getroffen = 0;
     for (float hoehe = 1.0f; hoehe < 12.0f && getroffen < 4; hoehe += 0.5f) {
-        Spiel versuch(karte, zaeh, 1, bauMit(werte, {"granatwerfer"}));
+        Spiel versuch(karte, zaeh, 1, bauMit(werte, {"grenade_launcher"}));
         versuch.schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
         laufe(versuch, 0, 30);
         const Blick blick = zieleAuf(versuch, gruppe + Vec3{0.0f, hoehe, 0.0f});
@@ -1437,18 +1437,18 @@ TEST_CASE("Bau: als Text und zurueck; unbekannte Teile werden entfernt") {
     CHECK(bauAusText("-").leer());
     CHECK(bauAusText("").leer());
 
-    const Bau bau = bauMit(werte, {"rotpunkt", "schalldaempfer", "magazin_erweitert", "tarn_sand"});
+    const Bau bau = bauMit(werte, {"red_dot", "silencer", "mag_extended", "camo_sand"});
     const std::string text = alsText(bau);
-    CHECK(text == "optik=rotpunkt,muendung=schalldaempfer,magazin=magazin_erweitert,kosmetik=tarn_sand");
+    CHECK(text == "optik=red_dot,muendung=silencer,magazin=magazin_erweitert,kosmetik=camo_sand");
     CHECK(text.find(' ') == std::string::npos);
     CHECK(bauAusText(text) == bau);
 
     // Ein Teil, das es nicht gibt, und eines im falschen Slot: Ist sein eigener Slot frei,
     // wird es umgesteckt (M4b), sonst entfernt.
-    Bau kaputt = bauAusText("optik=gibtesnicht,muendung=rotpunkt,lauf=lauf_kurz,quatsch=x");
+    Bau kaputt = bauAusText("optik=gibtesnicht,muendung=red_dot,lauf=lauf_kurz,quatsch=x");
     CHECK(bereinige(kaputt, werte) == 1);
-    CHECK(alsText(kaputt) == "optik=rotpunkt,lauf=lauf_kurz");
-    Bau besetzt = bauAusText("optik=holo,muendung=rotpunkt,lauf=lauf_kurz");
+    CHECK(alsText(kaputt) == "optik=red_dot,lauf=lauf_kurz");
+    Bau besetzt = bauAusText("optik=holo,muendung=red_dot,lauf=lauf_kurz");
     CHECK(bereinige(besetzt, werte) == 1);
     CHECK(alsText(besetzt) == "optik=holo,lauf=lauf_kurz");
     // Ein alter Bau (vor M4b) mit dem Anhänger im Kosmetik-Slot: Er wandert in den eigenen Slot.
@@ -1457,7 +1457,7 @@ TEST_CASE("Bau: als Text und zurueck; unbekannte Teile werden entfernt") {
     CHECK(alsText(alt) == "anhaenger=anhaenger");
 
     // Pro Slot nur ein Teil: Ein zweites ersetzt das erste.
-    Bau wechsel = bauMit(werte, {"rotpunkt"});
+    Bau wechsel = bauMit(werte, {"red_dot"});
     wechsel.in(Slot::Optik) = "holo";
     CHECK(wechsel.anzahl() == 1);
     CHECK(berechneWaffe(werte, wechsel).optik == OptikArt::Holo);
@@ -1476,8 +1476,8 @@ TEST_CASE("Bau: fuenf Speicherplaetze und der zuletzt benutzte Bau ueberstehen S
     CHECK(BAU_PLAETZE == 5);
 
     BauSpeicher speicher;
-    speicher.aktuell = loadoutMit(bauMit(werte, {"zf_4x", "zweibein", "lauf_lang"}));
-    speicher.platz[0] = loadoutMit(bauMit(werte, {"rotpunkt", "schalldaempfer"}));
+    speicher.aktuell = loadoutMit(bauMit(werte, {"scope_4x", "bipod", "barrel_long"}));
+    speicher.platz[0] = loadoutMit(bauMit(werte, {"red_dot", "silencer"}));
     speicher.belegt[0] = true;
     speicher.platz[4] = Loadout{}; // auch die nackten Waffen lassen sich speichern
     speicher.belegt[4] = true;
@@ -1500,7 +1500,7 @@ TEST_CASE("Bau: dynamische Loadout-Plaetze starten bei 1, wachsen per Plus bis 5
 
     // Leerer Speicher wird auf genau 1 aktiven Platz normalisiert.
     BauSpeicher s;
-    Loadout start = loadoutMit(bauMit(werte, {"rotpunkt"}));
+    Loadout start = loadoutMit(bauMit(werte, {"red_dot"}));
     normalisiereLoadoutPlaetze(s, start);
     CHECK(anzahlLoadoutPlaetze(s) == 1);
     CHECK(s.aktiverPlatz == 0);
@@ -1536,10 +1536,10 @@ TEST_CASE("Bau: dynamische Loadout-Plaetze starten bei 1, wachsen per Plus bis 5
 
     // Lueckenhafte Alt-Dateien (z. B. platz_2 und platz_4) werden sauber kompaktiert + aktiverPlatz erhalten.
     const std::string altText =
-        "aktuell = \"primaer=scharfschuetze\"\n"
+        "aktuell = \"primary=sniper_rifle\"\n"
         "aktiv = 4\n"
-        "platz_2 = \"primaer=mp\"\n"
-        "platz_4 = \"primaer=scharfschuetze\"\n";
+        "platz_2 = \"primary=mp\"\n"
+        "platz_4 = \"primary=sniper_rifle\"\n";
     BauSpeicher alt = bauSpeicherAusText(altText, werte);
     CHECK(alt.aktiverPlatz == 3);
     normalisiereLoadoutPlaetze(alt, Loadout{});
@@ -1556,9 +1556,9 @@ TEST_CASE("Bau: dynamische Loadout-Plaetze starten bei 1, wachsen per Plus bis 5
 
     // Alt-Datei ohne `aktiv`-Feld erkennt den passenden Slot anhand von `aktuell`.
     const std::string ohneAktivText =
-        "aktuell = \"primaer=lmg\"\n"
-        "platz_1 = \"primaer=sturmgewehr\"\n"
-        "platz_2 = \"primaer=lmg\"\n";
+        "aktuell = \"primary=lmg\"\n"
+        "platz_1 = \"primary=assault_rifle\"\n"
+        "platz_2 = \"primary=lmg\"\n";
     const BauSpeicher ohneAktiv = bauSpeicherAusText(ohneAktivText, werte);
     CHECK(ohneAktiv.aktiverPlatz == 1);
 }
@@ -1569,7 +1569,7 @@ TEST_CASE("Bau: ein neuer Bau aus der Werkbank gilt sofort, mit vollem Magazin")
     laufe(spiel, TASTE_FEUERN, 20);
     CHECK(spiel.zustand().waffe.munition < 30);
 
-    spiel.setzeBau(bauMit(werte, {"magazin_trommel", "granatwerfer"}));
+    spiel.setzeBau(bauMit(werte, {"mag_drum", "grenade_launcher"}));
     CHECK(spiel.zustand().waffe.munition == 75);
     CHECK(spiel.zustand().waffe.magazin == 75);
     CHECK(spiel.zustand().waffe.unterlaufMunition == werte.granatwerfer.magazin);
@@ -1593,14 +1593,14 @@ TEST_CASE("Bau: ein neuer Bau aus der Werkbank gilt sofort, mit vollem Magazin")
 
 TEST_CASE("Werte live: eine geaenderte Attachment-Zahl wirkt sofort auf die angebaute Waffe") {
     const Werte& werte = *grundwerte();
-    Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"muendungsbremse", "magazin_erweitert"}));
+    Spiel spiel(baueLeereKarte(), grundwerte(), 1, bauMit(werte, {"muzzle_brake", "mag_extended"}));
     const float vorher = spiel.waffe().rueckstossHoch;
     laufe(spiel, TASTE_FEUERN, 20);
     const int munition = spiel.zustand().waffe.munition;
 
     spiel.setzeWerte(werteMit([](Werte& w) {
         for (AttachmentWerte& a : w.attachments) {
-            if (a.id == "muendungsbremse") a.rueckstossHoch = -0.50f;
+            if (a.id == "muzzle_brake") a.rueckstossHoch = -0.50f;
         }
     }));
     CHECK(spiel.waffe().rueckstossHoch == doctest::Approx(werte.sturmgewehr.rueckstossHoch * 0.5f));
@@ -1610,7 +1610,7 @@ TEST_CASE("Werte live: eine geaenderte Attachment-Zahl wirkt sofort auf die ange
 
     // Wird ein angebautes Teil aus der Datei geloescht, faellt es von der Waffe ab.
     spiel.setzeWerte(werteMit([](Werte& w) {
-        std::erase_if(w.attachments, [](const AttachmentWerte& a) { return a.id == "magazin_erweitert"; });
+        std::erase_if(w.attachments, [](const AttachmentWerte& a) { return a.id == "mag_extended"; });
     }));
     CHECK(alsText(spiel.bau()) == "muendung=muendungsbremse");
     CHECK(spiel.zustand().waffe.magazin == 30);
@@ -1620,7 +1620,7 @@ TEST_CASE("Werte live: eine geaenderte Attachment-Zahl wirkt sofort auf die ange
 TEST_CASE("Aufnahme: der Bau der Waffe und Wechsel in der Werkbank werden mit aufgenommen") {
     Aufnahme aufnahme = erzeugeTestAufnahme(7, 50, "schiessstand");
     CHECK(aufnahme.szene == "range");
-    aufnahme.bau = "optik=rotpunkt,muendung=schalldaempfer";
+    aufnahme.bau = "optik=red_dot,muendung=silencer";
     aufnahme.bauWechsel.push_back({20, "-"});
     aufnahme.bauWechsel.push_back({35, "unterlauf=granatwerfer"});
 
@@ -1628,7 +1628,7 @@ TEST_CASE("Aufnahme: der Bau der Waffe und Wechsel in der Werkbank werden mit au
     const std::optional<Aufnahme> zurueck = ausText(alsText(aufnahme), &fehler);
     REQUIRE_MESSAGE(zurueck.has_value(), fehler);
     CHECK(*zurueck == aufnahme);
-    CHECK(zurueck->bau == "optik=rotpunkt,muendung=schalldaempfer");
+    CHECK(zurueck->bau == "optik=red_dot,muendung=silencer");
     REQUIRE(zurueck->bauWechsel.size() == 2);
     CHECK(zurueck->bauWechsel[1].takt == 35);
 
@@ -1643,9 +1643,9 @@ TEST_CASE("Aufnahme: der Bau der Waffe und Wechsel in der Werkbank werden mit au
 
 TEST_CASE("Bot: kaempft im Schiessstand mit vollem Bau, benutzt Unterlauf-Waffe und Feuermodi, exakt wiederholbar") {
     const auto werte = ladeTestWerte();
-    const Bau bau = bauMit(*werte, {"zf_2_5x", "muendungsbremse", "lauf_lang", "granatwerfer", "magazin_erweitert",
-                                    "brandmunition", "schaft_schwer", "griffband", "laser", "feuermodus_umbau",
-                                    "kaliber_umbau", "tarn_stadt"});
+    const Bau bau = bauMit(*werte, {"scope_2_5x", "muzzle_brake", "barrel_long", "grenade_launcher", "mag_extended",
+                                    "incendiary", "stock_heavy", "grip_tape", "laser", "fire_mode_conversion",
+                                    "caliber_conversion", "camo_urban"});
     const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 2026, 3000, "schiessstand", bau);
     CHECK(aufnahme.szene == "range");
     CHECK(aufnahme.bau == alsText(loadoutMit(bau)));

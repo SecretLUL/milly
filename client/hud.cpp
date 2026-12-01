@@ -259,15 +259,15 @@ void zeichneHudTodUndBlendung(const hud_intern::HudFrame& f) {
     const WellenZustand& wz = f.z.wellen;
     if (s.tot && wz.phase == WellenPhase::Aus) {
         DrawRectangle(0, 0, f.breite, f.hoehe, Color{20, 0, 0, 120});
-        const std::string oben = Tw("Du bist gefallen");
+        const std::string oben = Tw("You went down");
         const std::string unten =
-            Tw("Neustart in ") + std::to_string(static_cast<int>(std::ceil(std::max(s.neustartRest, 0.0f)))) + " …";
+            Tw("Respawn in ") + std::to_string(static_cast<int>(std::ceil(std::max(s.neustartRest, 0.0f)))) + " …";
         f.anzeige.text(oben, f.mx - 0.5f * f.anzeige.textBreite(oben, f.gross), f.my - f.gross, f.gross, ROT);
         f.anzeige.text(unten, f.mx - 0.5f * f.anzeige.textBreite(unten, f.mittel), f.my + 12.0f * f.m, f.mittel, WEISS);
     } else if (s.tot && (!f.zusatz.koopAktiv || wz.phase == WellenPhase::Ende)) {
         // Wellen-Modus: Die Runde ist vorbei; die Auswertung kommt als Fenster darüber.
         DrawRectangle(0, 0, f.breite, f.hoehe, Color{20, 0, 0, 140});
-        const std::string oben = Tw("Runde vorbei");
+        const std::string oben = Tw("Match over");
         f.anzeige.text(oben, f.mx - 0.5f * f.anzeige.textBreite(oben, f.gross), 0.16f * static_cast<float>(f.hoehe), f.gross, ROT);
     }
 
@@ -287,7 +287,7 @@ const char* waffenSymbol(int klasse) {
     static std::string namen[WAFFEN_ANZAHL];
     if (klasse < 0 || klasse >= WAFFEN_ANZAHL) klasse = 0;
     std::string& name = namen[static_cast<std::size_t>(klasse)];
-    if (name.empty()) name = std::string("waffe_") + waffenKennung(static_cast<WaffenKlasse>(klasse));
+    if (name.empty()) name = std::string("weapon_") + waffenKennung(static_cast<WaffenKlasse>(klasse));
     return name.c_str();
 }
 

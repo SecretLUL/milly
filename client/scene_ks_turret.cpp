@@ -417,10 +417,10 @@ void zeichneHudKsGeschuetz(const HudKontext& ctx) {
         std::string text;
         float anteil = 1.0f;
         if (sg.aufbauAnteil < 1.0f) {
-            text = T("events.ks_geschuetz_aufbau", "GESCHÜTZ BAUT AUF …");
+            text = T("events.sentry_deploying", "SENTRY DEPLOYING …");
             anteil = sg.aufbauAnteil;
         } else {
-            text = Tf("events.ks_geschuetz_panel", "GESCHÜTZ  ·  {0} s  ·  {1} Schuss",
+            text = Tf("events.sentry_s_shots", "SENTRY  ·  {0} s  ·  {1} shots",
                       {std::to_string(std::max(0, static_cast<int>(std::ceil(sg.rest)))), std::to_string(sg.munition)});
             anteil = std::min(sg.rest / dauer, static_cast<float>(sg.munition) / static_cast<float>(schussMax));
         }
@@ -439,9 +439,9 @@ void zeichneHudKsGeschuetz(const HudKontext& ctx) {
     }
     if (drohnen > 0) {
         const std::string text =
-            Tf("events.ks_geschuetz_drohnen_panel", "JÄGER-DROHNEN  ·  {0} in der Luft  ·  {1} mit Ziel",
+            Tf("events.hunter_drones_airborne_locked_on", "HUNTER DRONES  ·  {0} airborne  ·  {1} locked on",
                {std::to_string(drohnen), std::to_string(mitZiel)});
-        ksBalken(ctx, "streak_drohnen", text, static_cast<float>(drohnen) / 3.0f, Color{255, 96, 80, 255});
+        ksBalken(ctx, "streak_drones", text, static_cast<float>(drohnen) / 3.0f, Color{255, 96, 80, 255});
     }
 
     // 3. Aufstell-Modus (erst nach Auswahl der Geschütz-Killserie, wie Mörser/Napalm) & kurze Fehler-Hinweise.
@@ -457,22 +457,22 @@ void zeichneHudKsGeschuetz(const HudKontext& ctx) {
     Color farbe = WHITE;
     switch (s.ksGeschuetz.hinweis) {
     case KS_GESCHUETZ_HINWEIS_KEIN_PLATZ:
-        hinweis = T("events.ks_geschuetz_kein_platz", "Kein Platz für das Geschütz – such eine freie Stelle");
+        hinweis = T("events.no_room_for_the_sentry", "No room for the sentry – find a clear spot");
         farbe = warnRot;
         break;
     case KS_GESCHUETZ_HINWEIS_STEHT_NOCH:
-        hinweis = T("events.ks_geschuetz_steht_noch", "Dein Geschütz arbeitet noch");
+        hinweis = T("events.your_sentry_is_still_working", "Your sentry is still working");
         farbe = Color{255, 196, 90, 255};
         break;
     case KS_GESCHUETZ_HINWEIS_LUFTRAUM_VOLL:
-        hinweis = T("events.ks_geschuetz_luftraum_voll", "Zu viele Drohnen in der Luft – gleich noch mal");
+        hinweis = T("events.too_many_drones_in_the", "Too many drones in the air – try again shortly");
         farbe = Color{255, 196, 90, 255};
         break;
     default:
         break;
     }
     if (hinweis.empty() && s.ksGeschuetz.sentryVorschau && !s.ksGeschuetz.vorschauFrei) {
-        hinweis = T("events.ks_geschuetz_vorschau_blockiert", "Hier ist kein Platz für das Geschütz");
+        hinweis = T("events.no_room_for_the_sentry_2", "No room for the sentry here");
         farbe = warnRot;
     }
     if (!hinweis.empty()) {
@@ -497,7 +497,7 @@ void zeichneHudKsGeschuetz(const HudKontext& ctx) {
         const std::string tFeuern = tasteText(Aktion::Feuern, "LMB");
         const std::string tAbbrechen = tasteText(Aktion::Zielen, "RMB");
         const std::string bedien =
-            Tf("events.ks_geschuetz_bedien", "[{0}] Aufstellen  ·  [{1}] Abbrechen", {tFeuern, tAbbrechen});
+            Tf("events.deploy_cancel", "[{0}] Deploy  ·  [{1}] Cancel", {tFeuern, tAbbrechen});
         Symbole& sym = symbole();
         const float gb = 0.86f * ctx.klein;
         const float symH = std::round(20.0f * m);

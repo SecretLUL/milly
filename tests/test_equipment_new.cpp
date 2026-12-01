@@ -464,9 +464,9 @@ TEST_CASE("RPG-7: Rakete fliegt schnell und flach, explodiert mit EXPLOSION_RAKE
 
     // Attachment-Check: Tandem-Hohlladung erhöht Panzerungsschaden, Thermobar fügt Brand hinzu, Schnell erhöht Flugtempo.
     Bau bTandem, bThermo, bSchnell;
-    bTandem.in(Slot::Munition) = "rakete_tandem";
-    bThermo.in(Slot::Munition) = "rakete_thermobar";
-    bSchnell.in(Slot::Munition) = "rakete_schnell";
+    bTandem.in(Slot::Munition) = "rocket_tandem";
+    bThermo.in(Slot::Munition) = "rocket_thermobaric";
+    bSchnell.in(Slot::Munition) = "rocket_fast";
     const WaffenWerte wBasis = berechneWaffe(*werte, Bau{}, WaffenKlasse::Rpg);
     const WaffenWerte wTandem = berechneWaffe(*werte, bTandem, WaffenKlasse::Rpg);
     const WaffenWerte wThermo = berechneWaffe(*werte, bThermo, WaffenKlasse::Rpg);

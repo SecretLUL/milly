@@ -184,18 +184,18 @@ void wechsleSzene(AppZustand& a, double laufzeit) {
     if (a.ui.imHauptmenue) {
         a.ui.meldung.clear();
     } else if (a.sandkasten) {
-        a.ui.meldung = Tw("Sandkasten: alles frei, Werkbank (B) immer offen, Menü mit F4. Es wird nichts gespeichert.");
+        a.ui.meldung = Tw("Sandbox: everything unlocked, Workbench (B) always open, menu with F4. Nothing is saved.");
         a.ui.meldungFarbe = Color{255, 222, 110, 255};
         a.ui.meldungBis = laufzeit + 7.0;
     } else {
-        a.ui.meldung = *a.szene == Szene::Schiessstand ? Tw("Schießstand") : (*a.szene == Szene::Wellen ? Tw("Wellen-Modus") : Tw("Testmap"));
+        a.ui.meldung = *a.szene == Szene::Schiessstand ? Tw("Shooting Range") : (*a.szene == Szene::Wellen ? Tw("Wave Mode") : Tw("Test Map"));
         a.ui.meldungFarbe = RAYWHITE;
         a.ui.meldungBis = laufzeit + 2.5;
     }
     if (a.wb.schiessstandTest.aktiv && !zurWerkbank && *a.szene == Szene::Schiessstand) {
-        a.ui.meldung = Tw("Schießstand-Test  ·  Esc oder ") +
+        a.ui.meldung = Tw("Shooting Range Test  ·  Esc or ") +
                        tasteKurzName(a.einstellungen.tasten[static_cast<std::size_t>(Aktion::Werkbank)]) +
-                       Tw(": zurück zur Werkbank");
+                       Tw(": back to Workbench");
         a.ui.meldungFarbe = Color{255, 222, 110, 255};
         a.ui.meldungBis = laufzeit + 6.0;
     }

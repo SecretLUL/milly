@@ -181,7 +181,7 @@ void AppZustand::speichereSpielstand(const char* anlass) {
                         spielerLevel(werte->fortschritt, fortschritt.spielerXp).level, fortschritt.spielerXp);
     } else {
         protokoll.zeile("FEHLER: Spielstand nicht gespeichert (%s): %s", anlass, fehler.c_str());
-        ui.meldung = Tw("Der Spielstand konnte nicht gespeichert werden:\n") + fehler;
+        ui.meldung = Tw("Save data could not be saved:\n") + fehler;
         ui.meldungFarbe = Color{255, 140, 130, 255};
         ui.meldungBis = 0.0; // wird beim Zeichnen auf die Laufzeit gesetzt
     }
@@ -277,9 +277,8 @@ int ladeLaufKonfiguration(AppZustand& a, InstanzSperreGuard& instanzSperre, bool
     if (einzelInstanzPruefen) {
         if (!sperreSpielInstanz(o.nachUpdate || o.wartePid != 0)) {
             meldeHinweisFenster(
-                T("start.instanz_laeuft_titel", "Milly läuft bereits"),
-                T("start.instanz_laeuft_text",
-                  "Milly läuft bereits!\n\nBitte schließe das offene Spiel zuerst (auch minimiert/in der Taskleiste), bevor du Milly neu startest oder ein Update einspielst."));
+                T("startup.milly_is_already_running", "Milly is already running"),
+                T("startup.milly_is_already_running_please", "Milly is already running!\n\nPlease close the open game first (including minimized/in the taskbar) before restarting Milly or installing an update."));
             return 0;
         }
         instanzSperre.aktiv = true;
@@ -811,7 +810,7 @@ bool starteSpielweltUndZustand(AppZustand& a, bool ohneEinstellungsDatei) {
         a.ui.meldungFarbe = Color{255, 190, 110, 255};
         a.ui.meldungBis = 12.0;
     } else if (a.sandkasten && a.istSpiel) {
-        a.ui.meldung = Tw("Sandkasten: alles frei, Werkbank (B) immer offen, Menü mit F4. Es wird nichts gespeichert.");
+        a.ui.meldung = Tw("Sandbox: everything unlocked, Workbench (B) always open, menu with F4. Nothing is saved.");
         a.ui.meldungFarbe = Color{255, 222, 110, 255};
         a.ui.meldungBis = 8.0;
     }
@@ -990,7 +989,7 @@ void verarbeiteFensterUndSondertasten(AppZustand& a, FrameKontext& f, bool lobby
         } else if (a.wb.offen) {
             f.werkbankSchliessen = true;
         } else if (!werkbankErlaubt) {
-            a.ui.meldung = Tw("Die Werkbank geht nur vor Welle 1 und nach der Runde.");
+            a.ui.meldung = Tw("The Workbench is only available before Wave 1 and after the match.");
             a.ui.meldungFarbe = Color{255, 222, 110, 255};
             a.ui.meldungBis = f.laufzeit + 2.5;
         } else {
@@ -1073,13 +1072,13 @@ void pruefeWerteLiveReload(AppZustand& a, double laufzeit, WerteWaechter& waecht
         a.welt->setzeWerte(a.werte);
         bereinige(a.wb.loadout, *a.werte);
         bereinige(a.spielerLoadout, *a.werte);
-        a.ui.meldung = Tw("Werte neu geladen");
+        a.ui.meldung = Tw("Values reloaded");
         a.ui.meldungFarbe = Color{150, 255, 150, 255};
         a.ui.meldungBis = laufzeit + 2.5;
         a.werteWaehrendAufnahmeGeaendert = true;
         a.protokoll.zeile("Werte neu geladen (Prüfsumme %016llx)", static_cast<unsigned long long>(neu->pruefsumme));
     } else {
-        a.ui.meldung = Tw("Fehler in den Werte-Dateien (die alten Werte bleiben):\n") + werteFehler;
+        a.ui.meldung = Tw("Error in the value files (the old values remain):\n") + werteFehler;
         a.ui.meldungFarbe = Color{255, 140, 130, 255};
         a.ui.meldungBis = laufzeit + 12.0;
         a.protokoll.zeile("Fehler in den Werte-Dateien: %s", werteFehler.c_str());
@@ -1677,7 +1676,7 @@ int spiele(const Optionen& o) {
                 a.ausgabe + "/screenshot_manuell_" + std::to_string(++a.stats.manuelleScreenshots) + ".png";
             if (speichereBild(*a.zeichner, datei)) {
                 a.protokoll.zeile("Screenshot gespeichert: %s", datei.c_str());
-                a.ui.notizText = Tw("Screenshot gespeichert");
+                a.ui.notizText = Tw("Screenshot saved");
                 a.ui.notizStart = f.laufzeit;
             }
             letztesBild = Uhr::now();
@@ -1727,7 +1726,7 @@ int spiele(const Optionen& o) {
     if (a.updateNeustartGewuenscht) {
         if (!starteProgrammNeu("")) {
             meldeHinweisFenster(
-                T("start.update_neustart_knopf", "JETZT NEU STARTEN & UPDATEN"),
+                T("startup.restart_update_now", "RESTART & UPDATE NOW"),
                 "Milly konnte sich nicht automatisch neu starten.\n\nBitte starte Milly.exe einfach erneut, um das Update zu laden.");
         }
         return 0;

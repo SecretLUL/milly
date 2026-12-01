@@ -715,7 +715,7 @@ struct NetzTestRunde {
 
 TEST_CASE("Feld neu (Netz): zweiter Client (nicht Host) sieht Station, Heil-Ring, Spezial-Magazin und helle Spur") {
     NetzTestRunde r(std::make_shared<Werte>(*ladeTestWerte()));
-    Spiel* sp = r.starte("primaer=sturmgewehr;feld=sanitaeter_station", "primaer=sturmgewehr;feld=spezial_magazin");
+    Spiel* sp = r.starte("primary=assault_rifle;field=sanitaeter_station", "primary=assault_rifle;field=spezial_magazin");
     sp->setzeUnverwundbar(true);
     NetzTestClient& host = r.c[0];
     NetzTestClient& gast = r.c[1];
@@ -796,7 +796,7 @@ TEST_CASE("Feld neu (Netz): Notfall-Adrenalin des Gasts faengt das Zu-Boden-Gehe
     auto w = std::make_shared<Werte>(*ladeTestWerte());
     w->splitter.eigenschadenFaktor = 5.0f; // die gekochte Granate ist sicher tödlich (würde zu Boden legen), egal wo sie hochgeht
     NetzTestRunde r(w);
-    Spiel* sp = r.starte("primaer=sturmgewehr", "primaer=sturmgewehr;feld=notfall_adrenalin");
+    Spiel* sp = r.starte("primary=assault_rifle", "primary=assault_rifle;field=notfall_adrenalin");
     NetzTestClient& gast = r.c[1];
     REQUIRE(gast.snap.spieler.feldLadung >= 0.999f);
     REQUIRE(sp->zustandFuerSpieler(gast.platz).spieler.feldArt ==
@@ -824,7 +824,7 @@ TEST_CASE("Feld neu (Netz): Notfall-Adrenalin des Gasts faengt das Zu-Boden-Gehe
 
 TEST_CASE("Spezial-Magazin: Nachladen der Unterlauf-Waffe laesst die Spezialmunition im Hauptmagazin (Pruefer-1, Fehler 4)") {
     const auto werte = ladeTestWerte();
-    const Loadout l = loadoutAusText("primaer=sturmgewehr;sturmgewehr:unterlauf=unterlauf_schrotflinte;feld=spezial_magazin");
+    const Loadout l = loadoutAusText("primary=assault_rifle;assault_rifle:unterlauf=unterlauf_schrotflinte;field=spezial_magazin");
     auto spiel = feldSpiel(FeldAusruestungArt::SpezialMagazin, werte, 71, l);
     spiel->setzeUnverwundbar(true);
     REQUIRE(spiel->waffe().unterlauf == UnterlaufArt::Schrotflinte);

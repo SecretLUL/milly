@@ -7,7 +7,7 @@
 # ihrer Unterlauf-Waffe) zählen zusätzlich für ihr Waffenlevel; Messer, Granaten und
 # Fässer nur fürs Spielerlevel.
 
-[spielerlevel]
+[player_level]
 # XP insgesamt, die man für Level 2, 3, 4 ... braucht (die Zahlen müssen wachsen).
 # Die Anzahl der Zahlen bestimmt das höchste Level (hier 99 Zahlen = Level 100).
 xp = [
@@ -24,40 +24,40 @@ xp = [
 ]
 # Ab welchem Spielerlevel frei. M4A1, Glock, Splitter- und Blendgranate und Perk-Platz 1
 # gibt es von Anfang an; ab wann die einzelnen Perks frei sind, steht in perks.toml.
-mp                = 5
-dmr               = 3   # SKS (DMR)
-rauchgranate      = 11
-perk_platz_2      = 8   # Platz "Ausrüstung"
-lmg               = 10  # M249 (LMG)
-sturmgewehr_leise = 16  # AS VAL (Sturmgewehr, gedämpft)
-schrotflinte      = 23
-scharfschuetze    = 1   # Sniper-Einschub (Ammar, 22.11.2026: sofort frei)
-perk_platz_3      = 18  # Platz "Überleben"
-granatwerfer      = 28  # M32 GL (Spezialwaffe)
-revolver          = 7   # .357 Revolver (Pistole)
-deagle            = 13  # Desert Eagle (Pistole)
-p90               = 20  # P90 (Maschinenpistole)
-vector            = 26  # KRISS Vector (Maschinenpistole)
-armbrust          = 33  # Taktische Armbrust (Spezialwaffe)
-aa12              = 37  # AA-12 (Schrotflinte)
-rpg               = 42  # RPG-7 (Spezialwaffe)
-flammenwerfer     = 47  # M2 Flammenwerfer (Spezialwaffe)
-molotov           = 6   # Tödlich: Molotov-Cocktail
-c4                = 21  # Tödlich: C4-Sprengladung
-claymore          = 31  # Tödlich: Claymore-Mine
-stim              = 15  # Taktik: Stim-Spritze
-plattenkiste      = 17  # Feld-Ausrüstung: Plattenkiste
-sanitaeter_station = 25 # Feld-Ausrüstung: Sanitäter-Station
-spezial_magazin   = 38  # Feld-Ausrüstung: Spezial-Magazin
-notfall_adrenalin = 48  # Feld-Ausrüstung: Notfall-Adrenalin
+smg                = 5
+dmr               = 3
+smoke_grenade      = 11
+perk_slot_2      = 8
+lmg               = 10
+assault_rifle_silenced = 16
+shotgun      = 23
+sniper_rifle    = 1
+perk_slot_3      = 18
+grenade_launcher      = 28
+revolver          = 7
+deagle            = 13
+p90               = 20
+vector            = 26
+crossbow          = 33
+aa12              = 37
+rpg               = 42
+flamethrower     = 47
+molotov           = 6
+c4                = 21
+claymore          = 31
+stim              = 15
+plates      = 17
+medic = 25
+special_mag   = 38
+adrenaline = 48
 # Killserien (UAV, Mörserschlag und Kampf-Overdrive gibt es von Anfang an)
-stoer_impuls      = 9   # Killserie: Stör-Impuls
-sentry            = 22  # Killserie: Selbstschuss-Geschütz
-jaeger_drohnen    = 34  # Killserie: Jäger-Drohnen-Schwarm
-napalm            = 44  # Killserie: Napalm-Schlag
-juggernaut_anzug  = 55  # Killserie: Juggernaut-Anzug
+jammer_pulse      = 9
+sentry            = 22
+drones    = 34
+napalm            = 44
+juggernaut  = 55
 
-[waffenlevel]
+[weapon_level]
 # XP insgesamt mit dieser Waffe für Level 2, 3, 4 ... (19 Zahlen = Level 20).
 xp = [
     2500, 6500, 12000, 19000, 27500, 37500, 49000, 62000, 76500, 92500,
@@ -67,418 +67,418 @@ xp = [
 # Welche Teile mit welchem Waffenlevel frei werden (level_1 = von Anfang an).
 # Ein Teil, das hier fehlt, ist von Anfang an frei.
 
-[freischaltung.sturmgewehr]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["vertikalgriff", "feuerdaempfer"]
-level_3  = ["magazin_erweitert", "laser", "schnellziel_griff"]
-level_4  = ["holo", "schaft_leicht"]
-level_5  = ["muendungsbremse", "hohlspitz", "handstopp"]
-level_6  = ["zf_2_5x", "tarn_oliv"]
-level_7  = ["winkelgriff", "taschenlampe", "taktik_laser"]
-level_8  = ["kompensator", "lauf_kurz"]
-level_9  = ["schalldaempfer", "griff_ergonomisch", "magazin_kompakt"]
-level_10 = ["zf_4x", "panzerbrechend"]
-level_11 = ["lauf_lang", "match_abzug", "schnellziel_visier"]
-level_12 = ["schaft_schwer", "tarn_sand"]
-level_13 = ["unterschall", "doppelmagazin"]
-level_14 = ["zweibein", "feuermodus_umbau", "schaft_sturm"]
-level_15 = ["lauf_schwer", "magazin_trommel"]
-level_16 = ["zf_8x", "brandmunition"]
-level_17 = ["unterlauf_schrotflinte", "schaft_ohne"]
-level_18 = ["waermebild", "tarn_stadt"]
-level_19 = ["granatwerfer", "lauf_carbon"]
-level_20 = ["kaliber_umbau"]
+[unlocks.assault_rifle]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["vertical_grip", "flash_hider"]
+level_3  = ["mag_extended", "laser", "grip_quick_ads"]
+level_4  = ["holo", "stock_light"]
+level_5  = ["muzzle_brake", "hollow_point", "handstop"]
+level_6  = ["scope_2_5x", "camo_olive"]
+level_7  = ["angled_grip", "flashlight", "tactical_laser"]
+level_8  = ["compensator", "barrel_short"]
+level_9  = ["silencer", "grip_ergonomic", "mag_compact"]
+level_10 = ["scope_4x", "armor_piercing"]
+level_11 = ["barrel_long", "match_trigger", "quickscope_optic"]
+level_12 = ["stock_heavy", "camo_sand"]
+level_13 = ["subsonic", "dual_mag"]
+level_14 = ["bipod", "fire_mode_conversion", "stock_assault"]
+level_15 = ["barrel_heavy", "mag_drum"]
+level_16 = ["scope_8x", "incendiary"]
+level_17 = ["underbarrel_shotgun", "no_stock"]
+level_18 = ["thermal", "camo_urban"]
+level_19 = ["grenade_launcher", "barrel_carbon"]
+level_20 = ["caliber_conversion"]
 
-[freischaltung.mp]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["vertikalgriff", "feuerdaempfer"]
-level_3  = ["magazin_erweitert", "laser", "schnellziel_griff"]
-level_4  = ["holo", "schaft_leicht"]
-level_5  = ["kompensator", "hohlspitz"]
-level_6  = ["lauf_kurz", "tarn_oliv", "handstopp"]
-level_7  = ["winkelgriff", "taschenlampe"]
-level_8  = ["schalldaempfer", "griff_ergonomisch", "taktik_laser"]
-level_9  = ["zf_2_5x", "muendungsbremse"]
-level_10 = ["lauf_lang", "match_abzug", "magazin_kompakt"]
-level_11 = ["panzerbrechend", "unterschall"]
-level_12 = ["schaft_ohne", "tarn_sand"]
-level_13 = ["doppelmagazin", "schnellziel_visier"]
-level_14 = ["feuermodus_umbau"]
-level_15 = ["lauf_schwer", "schaft_sturm"]
-level_16 = ["magazin_trommel", "zf_4x"]
-level_17 = ["brandmunition", "lauf_carbon"]
-level_18 = ["waermebild", "tarn_stadt"]
-level_19 = ["schaft_schwer"]
-level_20 = ["kaliber_umbau"]
+[unlocks.smg]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["vertical_grip", "flash_hider"]
+level_3  = ["mag_extended", "laser", "grip_quick_ads"]
+level_4  = ["holo", "stock_light"]
+level_5  = ["compensator", "hollow_point"]
+level_6  = ["barrel_short", "camo_olive", "handstop"]
+level_7  = ["angled_grip", "flashlight"]
+level_8  = ["silencer", "grip_ergonomic", "tactical_laser"]
+level_9  = ["scope_2_5x", "muzzle_brake"]
+level_10 = ["barrel_long", "match_trigger", "mag_compact"]
+level_11 = ["armor_piercing", "subsonic"]
+level_12 = ["no_stock", "camo_sand"]
+level_13 = ["dual_mag", "quickscope_optic"]
+level_14 = ["fire_mode_conversion"]
+level_15 = ["barrel_heavy", "stock_assault"]
+level_16 = ["mag_drum", "scope_4x"]
+level_17 = ["incendiary", "barrel_carbon"]
+level_18 = ["thermal", "camo_urban"]
+level_19 = ["stock_heavy"]
+level_20 = ["caliber_conversion"]
 
-[freischaltung.schrotflinte]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["choke_eng", "vertikalgriff"]
-level_3  = ["patronenhalter", "laser"]
-level_4  = ["holo", "schaft_leicht", "schnellziel_griff"]
-level_5  = ["choke_weit", "taschenlampe"]
-level_6  = ["lauf_kurz", "tarn_oliv"]
-level_7  = ["roehrenverlaengerung", "handstopp"]
-level_8  = ["winkelgriff", "griff_ergonomisch"]
-level_9  = ["flechette", "taktik_laser"]
-level_10 = ["lauf_lang", "match_abzug"]
-level_11 = ["muendungsbremse", "schnellziel_visier"]
-level_12 = ["schaft_schwer", "tarn_sand"]
-level_13 = ["drachenatem"]
-level_14 = ["zf_2_5x", "schaft_sturm"]
-level_15 = ["schalldaempfer"]
-level_16 = ["lauf_schwer", "lauf_carbon"]
-level_17 = ["flintenlaufgeschoss"]
-level_18 = ["waermebild", "tarn_stadt"]
-level_19 = ["schaft_ohne"]
-level_20 = ["halbautomatik_umbau"]
+[unlocks.shotgun]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["choke_tight", "vertical_grip"]
+level_3  = ["shell_holder", "laser"]
+level_4  = ["holo", "stock_light", "grip_quick_ads"]
+level_5  = ["choke_wide", "flashlight"]
+level_6  = ["barrel_short", "camo_olive"]
+level_7  = ["tube_extension", "handstop"]
+level_8  = ["angled_grip", "grip_ergonomic"]
+level_9  = ["flechette", "tactical_laser"]
+level_10 = ["barrel_long", "match_trigger"]
+level_11 = ["muzzle_brake", "quickscope_optic"]
+level_12 = ["stock_heavy", "camo_sand"]
+level_13 = ["dragons_breath"]
+level_14 = ["scope_2_5x", "stock_assault"]
+level_15 = ["silencer"]
+level_16 = ["barrel_heavy", "barrel_carbon"]
+level_17 = ["slug"]
+level_18 = ["thermal", "camo_urban"]
+level_19 = ["no_stock"]
+level_20 = ["semi_auto_conversion"]
 
-[freischaltung.pistole]
-level_1  = ["griffband"]
-level_2  = ["magazin_erweitert"]
+[unlocks.pistol]
+level_1  = ["grip_tape"]
+level_2  = ["mag_extended"]
 level_3  = ["laser"]
-level_4  = ["rotpunkt"]
-level_5  = ["hohlspitz", "schnellziel_griff"]
-level_6  = ["kompensator", "tarn_oliv"]
-level_7  = ["taschenlampe"]
-level_8  = ["lauf_lang", "taktik_laser"]
-level_9  = ["schalldaempfer"]
-level_10 = ["match_abzug"]
-level_11 = ["panzerbrechend", "magazin_kompakt"]
-level_12 = ["anschlagschaft", "tarn_sand"]
-level_13 = ["unterschall"]
-level_14 = ["lauf_schwer"]
-level_15 = ["magazin_trommel", "lauf_carbon"]
-level_16 = ["brandmunition"]
-level_17 = ["vollautomatik_umbau"]
-level_18 = ["tarn_stadt"]
-level_19 = ["griff_ergonomisch"]
-level_20 = ["karabiner_kit"]
+level_4  = ["red_dot"]
+level_5  = ["hollow_point", "grip_quick_ads"]
+level_6  = ["compensator", "camo_olive"]
+level_7  = ["flashlight"]
+level_8  = ["barrel_long", "tactical_laser"]
+level_9  = ["silencer"]
+level_10 = ["match_trigger"]
+level_11 = ["armor_piercing", "mag_compact"]
+level_12 = ["shoulder_stock", "camo_sand"]
+level_13 = ["subsonic"]
+level_14 = ["barrel_heavy"]
+level_15 = ["mag_drum", "barrel_carbon"]
+level_16 = ["incendiary"]
+level_17 = ["full_auto_conversion"]
+level_18 = ["camo_urban"]
+level_19 = ["grip_ergonomic"]
+level_20 = ["carbine_kit"]
 
-[freischaltung.scharfschuetze]
-level_1  = ["griffband"]
-level_2  = ["zweibein", "feuerdaempfer"]
-level_3  = ["magazin_erweitert", "laser", "schnellziel_griff"]
-level_4  = ["rotpunkt", "schaft_leicht"]
-level_5  = ["muendungsbremse", "hohlspitz", "taktik_laser"]
-level_6  = ["zf_4x", "tarn_oliv"]
-level_7  = ["taschenlampe", "griff_ergonomisch", "handstopp"]
-level_8  = ["lauf_kurz"]
-level_9  = ["schalldaempfer", "schnellziel_visier"]
-level_10 = ["panzerbrechend", "match_abzug"]
-level_11 = ["lauf_lang", "magazin_kompakt"]
-level_12 = ["schaft_schwer", "tarn_sand"]
-level_13 = ["zf_2_5x"]
-level_14 = ["unterschall", "schaft_sturm"]
-level_15 = ["geradezug"]
-level_16 = ["lauf_schwer", "lauf_carbon"]
-level_17 = ["brandmunition"]
-level_18 = ["waermebild", "tarn_stadt"]
-level_19 = ["schaft_ohne"]
-level_20 = ["halbautomatik_umbau"]
+[unlocks.sniper_rifle]
+level_1  = ["grip_tape"]
+level_2  = ["bipod", "flash_hider"]
+level_3  = ["mag_extended", "laser", "grip_quick_ads"]
+level_4  = ["red_dot", "stock_light"]
+level_5  = ["muzzle_brake", "hollow_point", "tactical_laser"]
+level_6  = ["scope_4x", "camo_olive"]
+level_7  = ["flashlight", "grip_ergonomic", "handstop"]
+level_8  = ["barrel_short"]
+level_9  = ["silencer", "quickscope_optic"]
+level_10 = ["armor_piercing", "match_trigger"]
+level_11 = ["barrel_long", "mag_compact"]
+level_12 = ["stock_heavy", "camo_sand"]
+level_13 = ["scope_2_5x"]
+level_14 = ["subsonic", "stock_assault"]
+level_15 = ["straight_pull"]
+level_16 = ["barrel_heavy", "barrel_carbon"]
+level_17 = ["incendiary"]
+level_18 = ["thermal", "camo_urban"]
+level_19 = ["no_stock"]
+level_20 = ["semi_auto_conversion"]
 
-[freischaltung.lmg]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["zweibein", "feuerdaempfer"]
-level_3  = ["magazin_klein_lmg", "laser"]
-level_4  = ["holo", "schaft_leicht", "schnellziel_griff"]
-level_5  = ["muendungsbremse", "hohlspitz"]
-level_6  = ["zf_2_5x", "tarn_oliv"]
-level_7  = ["vertikalgriff", "taschenlampe", "handstopp"]
-level_8  = ["kompensator", "lauf_kurz"]
-level_9  = ["schalldaempfer", "griff_ergonomisch", "taktik_laser"]
-level_10 = ["zf_4x", "panzerbrechend"]
-level_11 = ["lauf_lang", "match_abzug"]
-level_12 = ["schaft_schwer", "tarn_sand", "schnellziel_visier"]
-level_13 = ["unterschall", "winkelgriff"]
-level_14 = ["magazin_erweitert", "feuermodus_umbau"]
-level_15 = ["lauf_schwer", "schaft_sturm"]
-level_16 = ["brandmunition"]
-level_17 = ["schaft_ohne", "lauf_carbon"]
-level_18 = ["waermebild", "tarn_stadt"]
-level_19 = ["magazin_gurt_200"]
-level_20 = ["kaliber_umbau"]
+[unlocks.lmg]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["bipod", "flash_hider"]
+level_3  = ["mag_small_lmg", "laser"]
+level_4  = ["holo", "stock_light", "grip_quick_ads"]
+level_5  = ["muzzle_brake", "hollow_point"]
+level_6  = ["scope_2_5x", "camo_olive"]
+level_7  = ["vertical_grip", "flashlight", "handstop"]
+level_8  = ["compensator", "barrel_short"]
+level_9  = ["silencer", "grip_ergonomic", "tactical_laser"]
+level_10 = ["scope_4x", "armor_piercing"]
+level_11 = ["barrel_long", "match_trigger"]
+level_12 = ["stock_heavy", "camo_sand", "quickscope_optic"]
+level_13 = ["subsonic", "angled_grip"]
+level_14 = ["mag_extended", "fire_mode_conversion"]
+level_15 = ["barrel_heavy", "stock_assault"]
+level_16 = ["incendiary"]
+level_17 = ["no_stock", "barrel_carbon"]
+level_18 = ["thermal", "camo_urban"]
+level_19 = ["mag_belt_200"]
+level_20 = ["caliber_conversion"]
 
-[freischaltung.granatwerfer]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["vertikalgriff"]
-level_3  = ["laser", "schnellziel_griff"]
-level_4  = ["holo", "schaft_leicht"]
-level_5  = ["granate_hochexplosiv"]
-level_6  = ["zf_2_5x", "tarn_oliv"]
-level_7  = ["taschenlampe", "handstopp"]
-level_8  = ["lauf_kurz"]
-level_9  = ["griff_ergonomisch"]
-level_10 = ["granate_panzerbrechend"]
-level_11 = ["lauf_lang", "taktik_laser"]
-level_12 = ["schaft_schwer", "tarn_sand"]
-level_13 = ["winkelgriff"]
-level_14 = ["match_abzug", "schaft_sturm"]
-level_15 = ["granate_hochgeschwindigkeit"]
-level_16 = ["granate_brand"]
-level_17 = ["schaft_ohne"]
-level_18 = ["waermebild"]
-level_19 = ["tarn_stadt"]
-level_20 = ["schnelllader_trommel"]
+[unlocks.grenade_launcher]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["vertical_grip"]
+level_3  = ["laser", "grip_quick_ads"]
+level_4  = ["holo", "stock_light"]
+level_5  = ["grenade_he"]
+level_6  = ["scope_2_5x", "camo_olive"]
+level_7  = ["flashlight", "handstop"]
+level_8  = ["barrel_short"]
+level_9  = ["grip_ergonomic"]
+level_10 = ["grenade_ap"]
+level_11 = ["barrel_long", "tactical_laser"]
+level_12 = ["stock_heavy", "camo_sand"]
+level_13 = ["angled_grip"]
+level_14 = ["match_trigger", "stock_assault"]
+level_15 = ["grenade_hv"]
+level_16 = ["grenade_incendiary"]
+level_17 = ["no_stock"]
+level_18 = ["thermal"]
+level_19 = ["camo_urban"]
+level_20 = ["speedloader_cylinder"]
 
-[freischaltung.dmr]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["vertikalgriff", "feuerdaempfer"]
-level_3  = ["zf_2_5x", "laser"]
-level_4  = ["holo", "schaft_leicht", "schnellziel_griff"]
-level_5  = ["muendungsbremse", "hohlspitz"]
-level_6  = ["magazin_erweitert", "tarn_oliv", "taktik_laser"]
-level_7  = ["winkelgriff", "taschenlampe"]
-level_8  = ["kompensator", "lauf_kurz", "handstopp"]
-level_9  = ["schalldaempfer", "griff_ergonomisch"]
-level_10 = ["zf_4x", "panzerbrechend", "schnellziel_visier"]
-level_11 = ["lauf_lang", "match_abzug"]
-level_12 = ["schaft_schwer", "tarn_sand", "magazin_kompakt"]
-level_13 = ["unterschall", "doppelmagazin"]
-level_14 = ["zweibein"]
-level_15 = ["lauf_schwer", "schaft_sturm"]
-level_16 = ["zf_8x", "brandmunition"]
-level_17 = ["schaft_ohne", "lauf_carbon"]
-level_18 = ["waermebild", "tarn_stadt"]
-level_19 = ["vollautomatik_umbau"]
-level_20 = ["kaliber_umbau"]
+[unlocks.dmr]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["vertical_grip", "flash_hider"]
+level_3  = ["scope_2_5x", "laser"]
+level_4  = ["holo", "stock_light", "grip_quick_ads"]
+level_5  = ["muzzle_brake", "hollow_point"]
+level_6  = ["mag_extended", "camo_olive", "tactical_laser"]
+level_7  = ["angled_grip", "flashlight"]
+level_8  = ["compensator", "barrel_short", "handstop"]
+level_9  = ["silencer", "grip_ergonomic"]
+level_10 = ["scope_4x", "armor_piercing", "quickscope_optic"]
+level_11 = ["barrel_long", "match_trigger"]
+level_12 = ["stock_heavy", "camo_sand", "mag_compact"]
+level_13 = ["subsonic", "dual_mag"]
+level_14 = ["bipod"]
+level_15 = ["barrel_heavy", "stock_assault"]
+level_16 = ["scope_8x", "incendiary"]
+level_17 = ["no_stock", "barrel_carbon"]
+level_18 = ["thermal", "camo_urban"]
+level_19 = ["full_auto_conversion"]
+level_20 = ["caliber_conversion"]
 
-[freischaltung.sturmgewehr_leise]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["vertikalgriff"]
-level_3  = ["magazin_erweitert", "laser", "schnellziel_griff"]
-level_4  = ["holo", "schaft_leicht"]
-level_5  = ["hohlspitz", "handstopp"]
-level_6  = ["zf_2_5x", "tarn_oliv"]
-level_7  = ["winkelgriff", "taschenlampe"]
-level_8  = ["lauf_kurz", "taktik_laser"]
-level_9  = ["griff_ergonomisch"]
-level_10 = ["zf_4x", "panzerbrechend", "magazin_kompakt"]
-level_11 = ["lauf_lang", "match_abzug"]
-level_12 = ["schaft_schwer", "tarn_sand", "schnellziel_visier"]
-level_13 = ["unterschall", "doppelmagazin"]
-level_14 = ["zweibein", "feuermodus_umbau"]
-level_15 = ["lauf_schwer", "schaft_sturm"]
-level_16 = ["brandmunition"]
-level_17 = ["schaft_ohne"]
-level_18 = ["tarn_stadt", "lauf_carbon"]
-level_19 = ["waermebild"]
-level_20 = ["kaliber_umbau"]
+[unlocks.assault_rifle_silenced]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["vertical_grip"]
+level_3  = ["mag_extended", "laser", "grip_quick_ads"]
+level_4  = ["holo", "stock_light"]
+level_5  = ["hollow_point", "handstop"]
+level_6  = ["scope_2_5x", "camo_olive"]
+level_7  = ["angled_grip", "flashlight"]
+level_8  = ["barrel_short", "tactical_laser"]
+level_9  = ["grip_ergonomic"]
+level_10 = ["scope_4x", "armor_piercing", "mag_compact"]
+level_11 = ["barrel_long", "match_trigger"]
+level_12 = ["stock_heavy", "camo_sand", "quickscope_optic"]
+level_13 = ["subsonic", "dual_mag"]
+level_14 = ["bipod", "fire_mode_conversion"]
+level_15 = ["barrel_heavy", "stock_assault"]
+level_16 = ["incendiary"]
+level_17 = ["no_stock"]
+level_18 = ["camo_urban", "barrel_carbon"]
+level_19 = ["thermal"]
+level_20 = ["caliber_conversion"]
 
-[freischaltung.deagle]
-level_1  = ["griffband"]
-level_2  = ["magazin_erweitert"]
+[unlocks.deagle]
+level_1  = ["grip_tape"]
+level_2  = ["mag_extended"]
 level_3  = ["laser"]
-level_4  = ["rotpunkt", "schnellziel_griff"]
-level_5  = ["hohlspitz"]
-level_6  = ["muendungsbremse", "tarn_oliv"]
-level_7  = ["taschenlampe", "taktik_laser"]
-level_8  = ["kompensator"]
-level_9  = ["lauf_lang"]
-level_10 = ["match_abzug", "magazin_kompakt"]
-level_11 = ["panzerbrechend"]
-level_12 = ["zf_2_5x", "tarn_sand"]
-level_13 = ["schalldaempfer", "schnellziel_visier"]
-level_14 = ["lauf_schwer"]
-level_15 = ["unterschall", "lauf_carbon"]
-level_16 = ["brandmunition"]
-level_17 = ["anschlagschaft"]
-level_18 = ["zf_4x", "tarn_stadt"]
-level_19 = ["griff_ergonomisch"]
-level_20 = ["jagd_kit"]
+level_4  = ["red_dot", "grip_quick_ads"]
+level_5  = ["hollow_point"]
+level_6  = ["muzzle_brake", "camo_olive"]
+level_7  = ["flashlight", "tactical_laser"]
+level_8  = ["compensator"]
+level_9  = ["barrel_long"]
+level_10 = ["match_trigger", "mag_compact"]
+level_11 = ["armor_piercing"]
+level_12 = ["scope_2_5x", "camo_sand"]
+level_13 = ["silencer", "quickscope_optic"]
+level_14 = ["barrel_heavy"]
+level_15 = ["subsonic", "barrel_carbon"]
+level_16 = ["incendiary"]
+level_17 = ["shoulder_stock"]
+level_18 = ["scope_4x", "camo_urban"]
+level_19 = ["grip_ergonomic"]
+level_20 = ["hunting_kit"]
 
-[freischaltung.revolver]
-level_1  = ["griffband"]
+[unlocks.revolver]
+level_1  = ["grip_tape"]
 level_2  = ["laser"]
-level_3  = ["lauf_kurz"]
-level_4  = ["rotpunkt", "schnellziel_griff"]
-level_5  = ["hohlspitz"]
-level_6  = ["muendungsbremse", "tarn_oliv"]
-level_7  = ["taschenlampe", "taktik_laser"]
-level_8  = ["kompensator"]
-level_9  = ["lauf_lang"]
-level_10 = ["match_abzug"]
-level_11 = ["panzerbrechend", "schnellziel_visier"]
-level_12 = ["zf_2_5x", "tarn_sand"]
-level_13 = ["unterschall"]
-level_14 = ["lauf_schwer", "lauf_carbon"]
-level_15 = ["anschlagschaft"]
-level_16 = ["brandmunition"]
-level_17 = ["griff_ergonomisch"]
-level_18 = ["zf_4x", "tarn_stadt"]
-level_19 = ["schnelllader_trommel"]
-level_20 = ["jagd_kit"]
+level_3  = ["barrel_short"]
+level_4  = ["red_dot", "grip_quick_ads"]
+level_5  = ["hollow_point"]
+level_6  = ["muzzle_brake", "camo_olive"]
+level_7  = ["flashlight", "tactical_laser"]
+level_8  = ["compensator"]
+level_9  = ["barrel_long"]
+level_10 = ["match_trigger"]
+level_11 = ["armor_piercing", "quickscope_optic"]
+level_12 = ["scope_2_5x", "camo_sand"]
+level_13 = ["subsonic"]
+level_14 = ["barrel_heavy", "barrel_carbon"]
+level_15 = ["shoulder_stock"]
+level_16 = ["incendiary"]
+level_17 = ["grip_ergonomic"]
+level_18 = ["scope_4x", "camo_urban"]
+level_19 = ["speedloader_cylinder"]
+level_20 = ["hunting_kit"]
 
-[freischaltung.aa12]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["choke_eng", "vertikalgriff"]
-level_3  = ["laser", "schnellziel_griff"]
-level_4  = ["holo", "schaft_leicht"]
-level_5  = ["choke_weit", "taschenlampe"]
-level_6  = ["lauf_kurz", "tarn_oliv", "handstopp"]
-level_7  = ["magazin_erweitert"]
-level_8  = ["winkelgriff", "griff_ergonomisch", "taktik_laser"]
+[unlocks.aa12]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["choke_tight", "vertical_grip"]
+level_3  = ["laser", "grip_quick_ads"]
+level_4  = ["holo", "stock_light"]
+level_5  = ["choke_wide", "flashlight"]
+level_6  = ["barrel_short", "camo_olive", "handstop"]
+level_7  = ["mag_extended"]
+level_8  = ["angled_grip", "grip_ergonomic", "tactical_laser"]
 level_9  = ["flechette"]
-level_10 = ["lauf_lang", "match_abzug", "magazin_kompakt"]
-level_11 = ["muendungsbremse"]
-level_12 = ["schaft_schwer", "tarn_sand"]
-level_13 = ["drachenatem", "schnellziel_visier"]
-level_14 = ["zf_2_5x"]
-level_15 = ["schalldaempfer", "schaft_sturm"]
-level_16 = ["lauf_schwer"]
-level_17 = ["flintenlaufgeschoss", "lauf_carbon"]
-level_18 = ["waermebild", "tarn_stadt"]
-level_19 = ["feuermodus_umbau"]
-level_20 = ["magazin_trommel"]
+level_10 = ["barrel_long", "match_trigger", "mag_compact"]
+level_11 = ["muzzle_brake"]
+level_12 = ["stock_heavy", "camo_sand"]
+level_13 = ["dragons_breath", "quickscope_optic"]
+level_14 = ["scope_2_5x"]
+level_15 = ["silencer", "stock_assault"]
+level_16 = ["barrel_heavy"]
+level_17 = ["slug", "barrel_carbon"]
+level_18 = ["thermal", "camo_urban"]
+level_19 = ["fire_mode_conversion"]
+level_20 = ["mag_drum"]
 
-[freischaltung.p90]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["feuerdaempfer"]
-level_3  = ["laser", "schnellziel_griff"]
-level_4  = ["holo", "schaft_leicht"]
-level_5  = ["kompensator", "hohlspitz"]
-level_6  = ["lauf_kurz", "tarn_oliv", "taktik_laser"]
-level_7  = ["taschenlampe"]
-level_8  = ["schalldaempfer", "griff_ergonomisch"]
-level_9  = ["zf_2_5x", "muendungsbremse", "magazin_kompakt"]
-level_10 = ["lauf_lang", "match_abzug"]
-level_11 = ["panzerbrechend", "unterschall"]
-level_12 = ["tarn_sand", "schnellziel_visier"]
-level_13 = ["magazin_erweitert"]
-level_14 = ["feuermodus_umbau", "schaft_sturm"]
-level_15 = ["lauf_schwer"]
-level_16 = ["zf_4x", "lauf_carbon"]
-level_17 = ["brandmunition"]
-level_18 = ["waermebild", "tarn_stadt"]
-level_19 = ["schaft_schwer"]
-level_20 = ["kaliber_umbau"]
+[unlocks.p90]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["flash_hider"]
+level_3  = ["laser", "grip_quick_ads"]
+level_4  = ["holo", "stock_light"]
+level_5  = ["compensator", "hollow_point"]
+level_6  = ["barrel_short", "camo_olive", "tactical_laser"]
+level_7  = ["flashlight"]
+level_8  = ["silencer", "grip_ergonomic"]
+level_9  = ["scope_2_5x", "muzzle_brake", "mag_compact"]
+level_10 = ["barrel_long", "match_trigger"]
+level_11 = ["armor_piercing", "subsonic"]
+level_12 = ["camo_sand", "quickscope_optic"]
+level_13 = ["mag_extended"]
+level_14 = ["fire_mode_conversion", "stock_assault"]
+level_15 = ["barrel_heavy"]
+level_16 = ["scope_4x", "barrel_carbon"]
+level_17 = ["incendiary"]
+level_18 = ["thermal", "camo_urban"]
+level_19 = ["stock_heavy"]
+level_20 = ["caliber_conversion"]
 
-[freischaltung.vector]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["vertikalgriff", "feuerdaempfer"]
-level_3  = ["magazin_erweitert", "laser", "schnellziel_griff"]
-level_4  = ["holo", "schaft_leicht"]
-level_5  = ["kompensator", "hohlspitz", "handstopp"]
-level_6  = ["lauf_kurz", "tarn_oliv"]
-level_7  = ["winkelgriff", "taschenlampe"]
-level_8  = ["schalldaempfer", "griff_ergonomisch", "taktik_laser"]
-level_9  = ["zf_2_5x", "muendungsbremse"]
-level_10 = ["lauf_lang", "match_abzug", "magazin_kompakt"]
-level_11 = ["panzerbrechend", "unterschall"]
-level_12 = ["schaft_ohne", "tarn_sand"]
-level_13 = ["doppelmagazin", "schnellziel_visier"]
-level_14 = ["feuermodus_umbau"]
-level_15 = ["lauf_schwer", "schaft_sturm"]
-level_16 = ["magazin_trommel", "zf_4x"]
-level_17 = ["brandmunition", "lauf_carbon"]
-level_18 = ["waermebild", "tarn_stadt"]
-level_19 = ["schaft_schwer"]
-level_20 = ["kaliber_umbau"]
+[unlocks.vector]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["vertical_grip", "flash_hider"]
+level_3  = ["mag_extended", "laser", "grip_quick_ads"]
+level_4  = ["holo", "stock_light"]
+level_5  = ["compensator", "hollow_point", "handstop"]
+level_6  = ["barrel_short", "camo_olive"]
+level_7  = ["angled_grip", "flashlight"]
+level_8  = ["silencer", "grip_ergonomic", "tactical_laser"]
+level_9  = ["scope_2_5x", "muzzle_brake"]
+level_10 = ["barrel_long", "match_trigger", "mag_compact"]
+level_11 = ["armor_piercing", "subsonic"]
+level_12 = ["no_stock", "camo_sand"]
+level_13 = ["dual_mag", "quickscope_optic"]
+level_14 = ["fire_mode_conversion"]
+level_15 = ["barrel_heavy", "stock_assault"]
+level_16 = ["mag_drum", "scope_4x"]
+level_17 = ["incendiary", "barrel_carbon"]
+level_18 = ["thermal", "camo_urban"]
+level_19 = ["stock_heavy"]
+level_20 = ["caliber_conversion"]
 
-[freischaltung.armbrust]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["vertikalgriff"]
-level_3  = ["laser", "schnellziel_griff"]
-level_4  = ["holo", "schaft_leicht"]
-level_5  = ["bolzen_blend"]
-level_6  = ["zf_2_5x", "tarn_oliv", "handstopp"]
-level_7  = ["taschenlampe"]
-level_8  = ["lauf_kurz", "taktik_laser"]
-level_9  = ["griff_ergonomisch", "bolzen_rauch"]
-level_10 = ["zf_4x"]
-level_11 = ["lauf_lang", "schnellziel_visier"]
-level_12 = ["schaft_schwer", "tarn_sand"]
-level_13 = ["winkelgriff", "schaft_sturm"]
-level_14 = ["match_abzug", "bolzen_panzer"]
-level_15 = ["zweibein"]
-level_16 = ["lauf_schwer", "lauf_carbon"]
-level_17 = ["schaft_ohne", "bolzen_spreng"]
-level_18 = ["waermebild"]
-level_19 = ["tarn_stadt"]
-level_20 = ["repetier_magazin"]
+[unlocks.crossbow]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["vertical_grip"]
+level_3  = ["laser", "grip_quick_ads"]
+level_4  = ["holo", "stock_light"]
+level_5  = ["bolt_flash"]
+level_6  = ["scope_2_5x", "camo_olive", "handstop"]
+level_7  = ["flashlight"]
+level_8  = ["barrel_short", "tactical_laser"]
+level_9  = ["grip_ergonomic", "bolt_smoke"]
+level_10 = ["scope_4x"]
+level_11 = ["barrel_long", "quickscope_optic"]
+level_12 = ["stock_heavy", "camo_sand"]
+level_13 = ["angled_grip", "stock_assault"]
+level_14 = ["match_trigger", "bolt_ap"]
+level_15 = ["bipod"]
+level_16 = ["barrel_heavy", "barrel_carbon"]
+level_17 = ["no_stock", "bolt_explosive"]
+level_18 = ["thermal"]
+level_19 = ["camo_urban"]
+level_20 = ["bolt_action_mag"]
 
-[freischaltung.rpg]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["schnellziel_griff"] # RPG ohne Unterlauf (30.11.2026): ein Level vorgezogen
+[unlocks.rpg]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["grip_quick_ads"]
 level_3  = ["laser"]
 level_4  = ["holo"]
-level_5  = ["rakete_schnell"]
-level_6  = ["zf_2_5x", "tarn_oliv"]
-level_7  = ["taschenlampe"]
-level_8  = ["schaft_leicht"]
-level_9  = ["lauf_kurz"]
-level_10 = ["griff_ergonomisch", "taktik_laser"]
-level_11 = ["rakete_tandem"]
-level_12 = ["tarn_sand"]
-level_13 = ["schaft_sturm"]      # RPG ohne Unterlauf (30.11.2026): ein Level vorgezogen
-level_14 = ["lauf_lang"]
-level_15 = ["schaft_schwer"]
-level_16 = ["rakete_thermobar"]
-level_17 = ["schaft_ohne"]
-level_18 = ["waermebild"]
-level_19 = ["tarn_stadt"]
-level_20 = ["rpg_schnelllader"]
+level_5  = ["rocket_fast"]
+level_6  = ["scope_2_5x", "camo_olive"]
+level_7  = ["flashlight"]
+level_8  = ["stock_light"]
+level_9  = ["barrel_short"]
+level_10 = ["grip_ergonomic", "tactical_laser"]
+level_11 = ["rocket_tandem"]
+level_12 = ["camo_sand"]
+level_13 = ["stock_assault"]
+level_14 = ["barrel_long"]
+level_15 = ["stock_heavy"]
+level_16 = ["rocket_thermobaric"]
+level_17 = ["no_stock"]
+level_18 = ["thermal"]
+level_19 = ["camo_urban"]
+level_20 = ["rpg_speedloader"]
 
-[freischaltung.flammenwerfer]
-level_1  = ["rotpunkt", "griffband"]
-level_2  = ["vertikalgriff"]
-level_3  = ["laser", "schnellziel_griff"]
+[unlocks.flamethrower]
+level_1  = ["red_dot", "grip_tape"]
+level_2  = ["vertical_grip"]
+level_3  = ["laser", "grip_quick_ads"]
 level_4  = ["holo"]
-level_5  = ["duese_breit"]
-level_6  = ["zf_2_5x", "tarn_oliv"]
-level_7  = ["taschenlampe", "handstopp"]
-level_8  = ["tank_leicht"]
-level_9  = ["lauf_kurz"]
-level_10 = ["griff_ergonomisch", "taktik_laser"]
-level_11 = ["treibstoff_napalm"]
-level_12 = ["tarn_sand"]
-level_13 = ["winkelgriff", "duese_druck"]
-level_14 = ["lauf_lang", "match_abzug"]
-level_15 = ["tank_erweitert"]
-level_16 = ["treibstoff_hochdruck"]
-level_17 = ["treibstoff_thermit"]
-level_18 = ["waermebild"]
-level_19 = ["tarn_stadt"]
-level_20 = ["flamme_nachbrenner"]
+level_5  = ["nozzle_wide"]
+level_6  = ["scope_2_5x", "camo_olive"]
+level_7  = ["flashlight", "handstop"]
+level_8  = ["tank_light"]
+level_9  = ["barrel_short"]
+level_10 = ["grip_ergonomic", "tactical_laser"]
+level_11 = ["fuel_napalm"]
+level_12 = ["camo_sand"]
+level_13 = ["angled_grip", "nozzle_pressure"]
+level_14 = ["barrel_long", "match_trigger"]
+level_15 = ["tank_extended"]
+level_16 = ["fuel_high_pressure"]
+level_17 = ["fuel_thermite"]
+level_18 = ["thermal"]
+level_19 = ["camo_urban"]
+level_20 = ["flamethrower_afterburner"]
 
 # Anhänger: ab welchem Spielerlevel (gelten für alle Waffen).
-[anhaenger]
-anhaenger         = 10
-anhaenger_marke   = 35
-anhaenger_wuerfel = 60
-anhaenger_stern   = 90
+[charms]
+charm_crosshair         = 10
+charm_dogtag   = 35
+charm_cube = 60
+charm_star   = 90
 
 # Trophäen-Anhänger: freigeschaltet durch globale Meilensteine.
-[trophaeen.trophaee_juggernaut_helm]
-aufgabe = "juggernaut"
-anzahl  = 10
+[trophies.trophy_juggernaut_helmet]
+challenge = "juggernaut"
+count  = 10
 
-[trophaeen.trophaee_rotes_fass]
-aufgabe = "faesser"
-anzahl  = 25
+[trophies.trophy_red_barrel]
+challenge = "barrels"
+count  = 25
 
-[trophaeen.trophaee_sniper_patrone]
-aufgabe = "sniper"
-anzahl  = 15
+[trophies.trophy_sniper_round]
+challenge = "sniper"
+count  = 15
 
-[trophaeen.trophaee_bomber_zuender]
-aufgabe = "bomber"
-anzahl  = 20
+[trophies.trophy_bomber_detonator]
+challenge = "bomber"
+count  = 20
 
-[trophaeen.trophaee_hardcore_schaedel]
-aufgabe = "hardcore_welle"
-anzahl  = 10
+[trophies.trophy_hardcore_skull]
+challenge = "hardcore_wave"
+count  = 10
 
 # Skins über das Spielerlevel (gelten für alle Waffen).
-[skins_spielerlevel]
-tarn_arktis      = 2
-tarn_splitter    = 14
-tarn_wabe        = 27
-tarn_carbon      = 39
-tarn_topografie  = 52
-tarn_prototyp    = 65
-tarn_chrom       = 80
-tarn_quecksilber = 95
+[skins_player_level]
+camo_arctic      = 2
+camo_splinter    = 14
+camo_hex        = 27
+camo_carbon      = 39
+camo_topography  = 52
+camo_prototype    = 65
+camo_chrome       = 80
+camo_mercury = 95
 
 # Tarnmuster als Herausforderung, für jede Waffe einzeln.
 #   aufgabe = "kills" | "kopfschuesse" | "gepanzerte" | "stuermer" | "spezialisten" |
@@ -486,126 +486,126 @@ tarn_quecksilber = 95
 #   anzahl  = wie viele
 #   nach    = erst zählen, wenn diese Muster an der Waffe frei sind
 #   aufgabe = "gold_alle": frei für alle Waffen, sobald alle alle Muster aus "nach" haben
-[tarnmuster.tarn_flecken]
-aufgabe = "kills"
-anzahl  = 100
+[camos.camo_woodland]
+challenge = "kills"
+count  = 100
 
-[tarnmuster.tarn_tiger]
-aufgabe = "kopfschuesse"
-anzahl  = 50
+[camos.camo_tiger]
+challenge = "headshots"
+count  = 50
 
-[tarnmuster.tarn_digital]
-aufgabe = "gepanzerte"
-anzahl  = 15
+[camos.camo_digital]
+challenge = "heavies"
+count  = 15
 
-[tarnmuster.tarn_gold]
-aufgabe = "kopfschuesse"
-anzahl  = 100
-nach    = ["tarn_flecken", "tarn_tiger", "tarn_digital"]
+[camos.camo_gold]
+challenge = "headshots"
+count  = 100
+after    = ["camo_woodland", "camo_tiger", "camo_digital"]
 
-[tarnmuster.tarn_diamant]
-aufgabe = "gold_alle"
-nach    = ["tarn_gold"]
+[camos.camo_diamond]
+challenge = "gold_alle"
+after    = ["camo_gold"]
 
-[tarnmuster.tarn_bluttiger]
-aufgabe = "kopfschuesse"
-anzahl  = 30
+[camos.camo_blood_tiger]
+challenge = "headshots"
+count  = 30
 
-[tarnmuster.tarn_warnung]
-aufgabe = "stuermer"
-anzahl  = 25
+[camos.camo_hazard]
+challenge = "rushers"
+count  = 25
 
-[tarnmuster.tarn_viper]
-aufgabe = "infiltrator"
-anzahl  = 10
+[camos.camo_viper]
+challenge = "infiltrator"
+count  = 10
 
-[tarnmuster.tarn_marmor]
-aufgabe = "serie"
-anzahl  = 10
+[camos.camo_marble]
+challenge = "streak"
+count  = 10
 
-[tarnmuster.tarn_endzeit]
-aufgabe = "grenadier"
-anzahl  = 10
+[camos.camo_wasteland]
+challenge = "grenadier"
+count  = 10
 
-[tarnmuster.tarn_splatter]
-aufgabe = "in_bewegung"
-anzahl  = 15
+[camos.camo_splatter]
+challenge = "on_the_move"
+count  = 15
 
-[tarnmuster.tarn_leopard]
-aufgabe = "stuermer"
-anzahl  = 15
+[camos.camo_leopard]
+challenge = "rushers"
+count  = 15
 
-[tarnmuster.tarn_leopard_pink]
-aufgabe = "serie"
-anzahl  = 5
+[camos.camo_leopard_pink]
+challenge = "streak"
+count  = 5
 
-[tarnmuster.tarn_kupfer]
-aufgabe = "kills"
-anzahl  = 200
+[camos.camo_copper]
+challenge = "kills"
+count  = 200
 
-[tarnmuster.tarn_damast]
-aufgabe = "spezialisten"
-anzahl  = 20
+[camos.camo_damascus]
+challenge = "spezialisten"
+count  = 20
 
-[tarnmuster.tarn_titan]
-aufgabe = "sniper"
-anzahl  = 10
+[camos.camo_titanium]
+challenge = "sniper"
+count  = 10
 
-[tarnmuster.tarn_obsidian]
-aufgabe = "juggernaut"
-anzahl  = 5
+[camos.camo_obsidian]
+challenge = "juggernaut"
+count  = 5
 
-[tarnmuster.tarn_rubin]
-aufgabe = "kopfschuesse"
-anzahl  = 75
+[camos.camo_ruby]
+challenge = "headshots"
+count  = 75
 
-[tarnmuster.tarn_smaragd]
-aufgabe = "spezialisten"
-anzahl  = 35
+[camos.camo_emerald]
+challenge = "spezialisten"
+count  = 35
 
-[tarnmuster.tarn_magma]
-aufgabe = "kills"
-anzahl  = 250
+[camos.camo_magma]
+challenge = "kills"
+count  = 250
 
-[tarnmuster.tarn_plasma]
-aufgabe = "serie"
-anzahl  = 20
+[camos.camo_plasma]
+challenge = "streak"
+count  = 20
 
-[tarnmuster.tarn_platine]
-aufgabe = "spezialisten"
-anzahl  = 40
+[camos.camo_circuit]
+challenge = "spezialisten"
+count  = 40
 
-[tarnmuster.tarn_blitz]
-aufgabe = "stuermer"
-anzahl  = 60
+[camos.camo_lightning]
+challenge = "rushers"
+count  = 60
 
-[tarnmuster.tarn_datenstrom]
-aufgabe = "infiltrator"
-anzahl  = 15
+[camos.camo_datastream]
+challenge = "infiltrator"
+count  = 15
 
-[tarnmuster.tarn_galaxie]
-aufgabe = "kills"
-anzahl  = 350
+[camos.camo_galaxy]
+challenge = "kills"
+count  = 350
 
-[tarnmuster.tarn_biohazard]
-aufgabe = "grenadier"
-anzahl  = 20
+[camos.camo_biohazard]
+challenge = "grenadier"
+count  = 20
 
-[tarnmuster.tarn_hologramm]
-aufgabe = "sniper"
-anzahl  = 15
+[camos.camo_hologram]
+challenge = "sniper"
+count  = 15
 
-[tarnmuster.tarn_ueberhitzt]
-aufgabe = "juggernaut"
-anzahl  = 8
+[camos.camo_overheated]
+challenge = "juggernaut"
+count  = 8
 
-[tarnmuster.tarn_serien_energie]
-aufgabe = "serie"
-anzahl  = 35
+[camos.camo_streak_energy]
+challenge = "streak"
+count  = 35
 
-[tarnmuster.tarn_dunkle_materie]
-aufgabe = "gold_alle"
-nach    = ["tarn_gold", "tarn_galaxie"]
+[camos.camo_dark_matter]
+challenge = "gold_alle"
+after    = ["camo_gold", "camo_galaxy"]
 
 # ============================== Spieler-Profil ==============================
 # Charakter-Skins, Accessoires, Profilbilder und Banner (30.11.2026). Alles nur Aussehen.
@@ -626,815 +626,815 @@ nach    = ["tarn_gold", "tarn_galaxie"]
 # --- Skins: palette = Helm, Oberkörper, Hüfte, Oberarm, Unterarm, Oberschenkel, Unterschenkel,
 #                      Weste, Taschen, Rucksack, Ausrüstung (Handschuhe, Knieschoner, Stiefel)
 #            band    = Leuchtfarbe des Freund-Bands am Kopf (hell wählen: Daran erkennt man Mitspieler; Standard Cyan)
-[profil.skin_wueste]
-art       = "skin"
-nr        = 1
-name      = "Wüstenfuchs"
-bedingung = "spielerlevel"
-anzahl    = 8
-farbe     = "#B79E6E"
+[profile.skin_desert]
+type       = "skin"
+order        = 1
+name      = "Desert Fox"
+condition = "player_level"
+count    = 8
+color     = "#B79E6E"
 palette   = ["#C2A878", "#B79E6E", "#8C7750", "#B09868", "#BCA57A", "#A08A5E", "#8C7750", "#7A6744", "#5E4F34", "#6B5A3C", "#3A2F22"]
 band      = "#FFC86A"
 
-[profil.skin_wald]
-art       = "skin"
-nr        = 2
-name      = "Waldläufer"
-bedingung = "spielerlevel"
-anzahl    = 24
-farbe     = "#4B5E36"
+[profile.skin_forest]
+type       = "skin"
+order        = 2
+name      = "Woodsman"
+condition = "player_level"
+count    = 24
+color     = "#4B5E36"
 palette   = ["#3F4F2E", "#4B5E36", "#2F3A24", "#45552F", "#506338", "#39472A", "#2F3A24", "#5A4A2E", "#3E3320", "#33401F", "#1C1F18"]
 band      = "#8BE06A"
 
-[profil.skin_arktis]
-art       = "skin"
-nr        = 3
-name      = "Polarwacht"
-bedingung = "spielerlevel"
-anzahl    = 40
-farbe     = "#D5DCE3"
+[profile.skin_arctic]
+type       = "skin"
+order        = 3
+name      = "Polar Guard"
+condition = "player_level"
+count    = 40
+color     = "#D5DCE3"
 palette   = ["#E4E9EE", "#D5DCE3", "#AEB7C1", "#CBD3DB", "#DCE2E8", "#B9C2CC", "#A3ADB8", "#8D99A6", "#6F7B88", "#7C8793", "#3C444D"]
 band      = "#BFEFFF"
 
-[profil.skin_nacht]
-art       = "skin"
-nr        = 4
-name      = "Nachtschicht"
-bedingung = "kills"
-anzahl    = 1500
-farbe     = "#23272D"
+[profile.skin_night]
+type       = "skin"
+order        = 4
+name      = "Night Shift"
+condition = "kills"
+count    = 1500
+color     = "#23272D"
 palette   = ["#16181C", "#1E2126", "#131518", "#1B1E23", "#23272D", "#181A1E", "#121417", "#2B2F36", "#20242A", "#1A1D22", "#0C0D0F"]
 band      = "#B48CFF"
 
-[profil.skin_bauleiter]
-art       = "skin"
-nr        = 5
-name      = "Bauleiter"
-bedingung = "runden"
-anzahl    = 25
-farbe     = "#F07A1A"
+[profile.skin_site_lead]
+type       = "skin"
+order        = 5
+name      = "Site Foreman"
+condition = "matches"
+count    = 25
+color     = "#F07A1A"
 palette   = ["#F2C230", "#3B4A5C", "#2A3442", "#3B4A5C", "#465668", "#2F3B4A", "#27313D", "#F07A1A", "#C25E12", "#4A4F57", "#1D1E21"]
 band      = "#FFE14A"
 
-[profil.skin_blutmond]
-art       = "skin"
-nr        = 6
-name      = "Blutmond"
-bedingung = "hardcore_welle"
-anzahl    = 10
-farbe     = "#7A1A22"
+[profile.skin_blood_moon]
+type       = "skin"
+order        = 6
+name      = "Blood Moon"
+condition = "hardcore_wave"
+count    = 10
+color     = "#7A1A22"
 palette   = ["#5A1218", "#7A1A22", "#2A0E12", "#631419", "#7A1A22", "#3A1014", "#2A0C10", "#1C1214", "#120B0D", "#24161A", "#0E0808"]
 band      = "#FF2E55"
 
-[profil.skin_vex]
-art       = "skin"
-nr        = 7
-name      = "VEX-Bezwinger"
-bedingung = "boss_sieg"
-gegner    = "vex"
-anzahl    = 3
-farbe     = "#C8962A"
+[profile.skin_vex]
+type       = "skin"
+order        = 7
+name      = "VEX Slayer"
+condition = "boss_kill"
+enemy    = "vex"
+count    = 3
+color     = "#C8962A"
 palette   = ["#2A2E36", "#343A45", "#1E2229", "#2E343E", "#3A414D", "#262B33", "#1E2229", "#C8962A", "#8E6A1C", "#2A2E36", "#15171B"]
 band      = "#FFD75A"
 
 # --- Weibliche Skins (30.11.2026): figur = "weiblich" zeichnet die Figur mit Haaren und Zopf, schmaler Taille und
 #     schlankeren Armen und Beinen (nur Aussehen, die Trefferzonen bleiben gleich). haar = Haarfarbe.
 #     Es gibt gleich viele weibliche wie männliche Skins (der Standard „Spezialeinheit“ zählt als männlich mit).
-[profil.skin_spezialistin]
-art       = "skin"
-nr        = 8
-name      = "Spezialistin"
-bedingung = "frei"
-figur     = "weiblich"
-farbe     = "#2C5578"
+[profile.skin_specialist]
+type       = "skin"
+order        = 8
+name      = "Specialist"
+condition = "free"
+body     = "female"
+color     = "#2C5578"
 palette   = ["#1E3D5C", "#2C5578", "#222B36", "#2C5578", "#36628A", "#25303C", "#1E2630", "#4A5563", "#353E4A", "#3C352B", "#1D1E21"]
 band      = "#52C8FF"
-haar      = "#5A3A22"
+hair      = "#5A3A22"
 
-[profil.skin_duenenlaeuferin]
-art       = "skin"
-nr        = 9
-name      = "Dünenläuferin"
-bedingung = "spielerlevel"
-anzahl    = 12
-figur     = "weiblich"
-farbe     = "#BFA574"
+[profile.skin_dune_runner]
+type       = "skin"
+order        = 9
+name      = "Dune Runner"
+condition = "player_level"
+count    = 12
+body     = "female"
+color     = "#BFA574"
 palette   = ["#C9B083", "#BFA574", "#8A7350", "#B89C6C", "#C7AE80", "#9C8459", "#8A7350", "#8C5A3C", "#6B4630", "#6B5A3C", "#3A2F22"]
 band      = "#FFB86A"
-haar      = "#2A1C14"
+hair      = "#2A1C14"
 
-[profil.skin_jaegerin]
-art       = "skin"
-nr        = 10
-name      = "Jägerin"
-bedingung = "spielerlevel"
-anzahl    = 30
-figur     = "weiblich"
-farbe     = "#566B3C"
+[profile.skin_huntress]
+type       = "skin"
+order        = 10
+name      = "Huntress"
+condition = "player_level"
+count    = 30
+body     = "female"
+color     = "#566B3C"
 palette   = ["#4A5A32", "#566B3C", "#333F26", "#4E6136", "#5B7040", "#3D4C2C", "#333F26", "#6B4A2A", "#4A331E", "#3A4722", "#1C1F18"]
 band      = "#A6F06A"
-haar      = "#B5552A"
+hair      = "#B5552A"
 
-[profil.skin_nachtfalke]
-art       = "skin"
-nr        = 11
-name      = "Nachtfalke"
-bedingung = "kopfschuesse"
-anzahl    = 400
-figur     = "weiblich"
-farbe     = "#4B2E83"
+[profile.skin_nighthawk]
+type       = "skin"
+order        = 11
+name      = "Night Falcon"
+condition = "headshots"
+count    = 400
+body     = "female"
+color     = "#4B2E83"
 palette   = ["#17161D", "#201E29", "#141318", "#1D1B26", "#272432", "#1A1820", "#131217", "#4B2E83", "#35205E", "#1C1A22", "#0C0C0F"]
 band      = "#C79BFF"
-haar      = "#E6E1F2"
+hair      = "#E6E1F2"
 
-[profil.skin_zuckerwatte]
-art       = "skin"
-nr        = 12
-name      = "Zuckerwatte"
-bedingung = "runden"
-anzahl    = 15
-figur     = "weiblich"
-farbe     = "#FF6FB5"
+[profile.skin_cotton_candy]
+type       = "skin"
+order        = 12
+name      = "Cotton Candy"
+condition = "matches"
+count    = 15
+body     = "female"
+color     = "#FF6FB5"
 palette   = ["#FF8FC7", "#FF6FB5", "#E0559A", "#FF9ACB", "#FFB3D9", "#F27FBD", "#E0559A", "#FFF2F8", "#8FE3F5", "#FFD1E8", "#F4F4F8"]
 band      = "#9CF3FF"
-haar      = "#8FE3F5"
+hair      = "#8FE3F5"
 
-[profil.skin_papagei]
-art       = "skin"
-nr        = 13
-name      = "Papagei"
-bedingung = "beste_welle"
-anzahl    = 15
-figur     = "weiblich"
-farbe     = "#1FA84A"
+[profile.skin_parrot]
+type       = "skin"
+order        = 13
+name      = "Parrot"
+condition = "best_wave"
+count    = 15
+body     = "female"
+color     = "#1FA84A"
 palette   = ["#E0281E", "#1FA84A", "#1E5FD0", "#F7C81E", "#1E8FE0", "#1E5FD0", "#F7C81E", "#E0281E", "#F7C81E", "#178A3C", "#F2801E"]
 band      = "#FFF06A"
-haar      = "#F2801E"
+hair      = "#F2801E"
 
-[profil.skin_einhorn]
-art       = "skin"
-nr        = 14
-name      = "Einhorn"
-bedingung = "wiederbelebungen"
-anzahl    = 15
-figur     = "weiblich"
-farbe     = "#C9A8FF"
+[profile.skin_unicorn]
+type       = "skin"
+order        = 14
+name      = "Unicorn"
+condition = "revives"
+count    = 15
+body     = "female"
+color     = "#C9A8FF"
 palette   = ["#F5F0FF", "#EDE6FF", "#C9A8FF", "#FFB8E0", "#B8F0D8", "#B8DCFF", "#FFF0A8", "#FFFFFF", "#FFC8A8", "#C9A8FF", "#F0C860"]
 band      = "#FF9CF0"
-haar      = "#B07CFF"
+hair      = "#B07CFF"
 
-[profil.skin_discofieber]
-art       = "skin"
-nr        = 15
-name      = "Discofieber"
-bedingung = "wellen_boss_siege"
-anzahl    = 5
-figur     = "weiblich"
-farbe     = "#FF2EB8"
+[profile.skin_disco_fever]
+type       = "skin"
+order        = 15
+name      = "Disco Fever"
+condition = "wave_boss_kills"
+count    = 5
+body     = "female"
+color     = "#FF2EB8"
 palette   = ["#2A0F4A", "#7A1FD6", "#12E0C8", "#FF2EB8", "#7A1FD6", "#12E0C8", "#FF2EB8", "#F7E21E", "#FF2EB8", "#2A0F4A", "#F2F2F7"]
 band      = "#3CFFDC"
-haar      = "#B6FF2E"
+hair      = "#B6FF2E"
 
 # --- Accessoires ---
-[profil.kopf_baerenohren]
-art       = "accessoire"
-nr        = 1
-slot      = "kopf"
-name      = "Bärenohren"
-bedingung = "spielerlevel"
-anzahl    = 6
-farbe     = "#8A5A36"
+[profile.head_bear_ears]
+type       = "accessory"
+order        = 1
+slot      = "head"
+name      = "Bear Ears"
+condition = "player_level"
+count    = 6
+color     = "#8A5A36"
 
-[profil.kopf_basecap]
-art          = "accessoire"
-nr           = 2
-slot         = "kopf"
-name         = "Basecap"
-bedingung    = "spielerlevel"
-anzahl       = 14
-farbe        = "#C0392B"
-ersetzt_helm = true
+[profile.head_baseball_cap]
+type          = "accessory"
+order           = 2
+slot         = "head"
+name         = "Baseball Cap"
+condition    = "player_level"
+count       = 14
+color        = "#C0392B"
+replaces_helmet = true
 
-[profil.kopf_partyhut]
-art       = "accessoire"
-nr        = 3
-slot      = "kopf"
-name      = "Partyhut"
-bedingung = "runden"
-anzahl    = 10
-farbe     = "#E84FA0"
+[profile.head_party_hat]
+type       = "accessory"
+order        = 3
+slot      = "head"
+name      = "Party Hat"
+condition = "matches"
+count    = 10
+color     = "#E84FA0"
 
-[profil.kopf_cowboyhut]
-art          = "accessoire"
-nr           = 4
-slot         = "kopf"
-name         = "Cowboyhut"
-bedingung    = "medaille"
-medaille     = "weitschuss"
-anzahl       = 25
-farbe        = "#7A5230"
-ersetzt_helm = true
+[profile.head_cowboy_hat]
+type          = "accessory"
+order           = 4
+slot         = "head"
+name         = "Cowboy Hat"
+condition    = "medal"
+medal     = "long_shot"
+count       = 25
+color        = "#7A5230"
+replaces_helmet = true
 
-[profil.kopf_teufelshoerner]
-art       = "accessoire"
-nr        = 5
-slot      = "kopf"
-name      = "Teufelshörner"
-bedingung = "hardcore_welle"
-anzahl    = 5
-farbe     = "#C0261E"
+[profile.head_devil_horns]
+type       = "accessory"
+order        = 5
+slot      = "head"
+name      = "Devil Horns"
+condition = "hardcore_wave"
+count    = 5
+color     = "#C0261E"
 
-[profil.kopf_heiligenschein]
-art       = "accessoire"
-nr        = 6
-slot      = "kopf"
-name      = "Heiligenschein"
-bedingung = "wiederbelebungen"
-anzahl    = 25
-farbe     = "#FFD75A"
+[profile.head_halo]
+type       = "accessory"
+order        = 6
+slot      = "head"
+name      = "Halo"
+condition = "revives"
+count    = 25
+color     = "#FFD75A"
 
-[profil.kopf_krone]
-art       = "accessoire"
-nr        = 7
-slot      = "kopf"
-name      = "Krone"
-bedingung = "beste_welle"
-anzahl    = 25
-farbe     = "#E8B93A"
+[profile.head_crown]
+type       = "accessory"
+order        = 7
+slot      = "head"
+name      = "Crown"
+condition = "best_wave"
+count    = 25
+color     = "#E8B93A"
 
-[profil.gesicht_sonnenbrille]
-art       = "accessoire"
-nr        = 8
-slot      = "gesicht"
-name      = "Sonnenbrille"
-bedingung = "spielerlevel"
-anzahl    = 2
-farbe     = "#15171B"
+[profile.face_sunglasses]
+type       = "accessory"
+order        = 8
+slot      = "face"
+name      = "Sunglasses"
+condition = "player_level"
+count    = 2
+color     = "#15171B"
 
-[profil.gesicht_schnurrbart]
-art       = "accessoire"
-nr        = 9
-slot      = "gesicht"
-name      = "Schnurrbart"
-bedingung = "kills"
-anzahl    = 500
-farbe     = "#3A2618"
+[profile.face_mustache]
+type       = "accessory"
+order        = 9
+slot      = "face"
+name      = "Mustache"
+condition = "kills"
+count    = 500
+color     = "#3A2618"
 
-[profil.gesicht_clownsnase]
-art       = "accessoire"
-nr        = 10
-slot      = "gesicht"
-name      = "Clownsnase"
-bedingung = "medaille"
-medaille  = "feuerwerk"
-anzahl    = 5
-farbe     = "#E0241C"
+[profile.face_clown_nose]
+type       = "accessory"
+order        = 10
+slot      = "face"
+name      = "Clown Nose"
+condition = "medal"
+medal  = "fireworks"
+count    = 5
+color     = "#E0241C"
 
-[profil.ruecken_umhang]
-art       = "accessoire"
-nr        = 11
-slot      = "ruecken"
-name      = "Heldenumhang"
-bedingung = "wellen_boss_siege"
-anzahl    = 10
-farbe     = "#B01E28"
+[profile.back_cape]
+type       = "accessory"
+order        = 11
+slot      = "back"
+name      = "Hero Cape"
+condition = "wave_boss_kills"
+count    = 10
+color     = "#B01E28"
 
-[profil.ruecken_teddy]
-art       = "accessoire"
-nr        = 12
-slot      = "ruecken"
-name      = "Teddy-Rucksack"
-bedingung = "spielzeit_stunden"
-anzahl    = 5
-farbe     = "#A9743F"
+[profile.back_teddy]
+type       = "accessory"
+order        = 12
+slot      = "back"
+name      = "Teddy Backpack"
+condition = "playtime_hours"
+count    = 5
+color     = "#A9743F"
 
 # --- Profilbilder: symbol = Symbol aus assets/icons (farbe auf grund), oder datei = eigene Farb-SVG aus assets/profile
-[profil.bild_fadenkreuz]
-art       = "bild"
-nr        = 1
-name      = "Fadenkreuz"
-bedingung = "frei"
-symbol    = "kopfschuss"
-farbe     = "#FF6B4A"
-grund     = "#20262E"
+[profile.picture_crosshair]
+type       = "picture"
+order        = 1
+name      = "Crosshair"
+condition = "free"
+icon    = "headshot"
+color     = "#FF6B4A"
+reason     = "#20262E"
 
-[profil.bild_level10]
-art       = "bild"
-nr        = 2
-name      = "Unteroffizier"
-bedingung = "spielerlevel"
-anzahl    = 25
-symbol    = "xp"
-farbe     = "#FFD75A"
-grund     = "#2A3340"
-rahmen    = "bronze"
+[profile.picture_level10]
+type       = "picture"
+order        = 2
+name      = "Sergeant"
+condition = "player_level"
+count    = 25
+icon    = "xp"
+color     = "#FFD75A"
+reason     = "#2A3340"
+frame    = "bronze"
 
-[profil.bild_level20]
-art       = "bild"
-nr        = 3
-name      = "Hauptmann"
-bedingung = "spielerlevel"
-anzahl    = 55
-symbol    = "pokal"
-farbe     = "#FFE08A"
-grund     = "#33405A"
-rahmen    = "silber"
+[profile.picture_level20]
+type       = "picture"
+order        = 3
+name      = "Captain"
+condition = "player_level"
+count    = 55
+icon    = "trophy_cup"
+color     = "#FFE08A"
+reason     = "#33405A"
+frame    = "silver"
 
-[profil.bild_welle]
-art       = "bild"
-nr        = 4
-name      = "Wellenbrecher"
-bedingung = "beste_welle"
-anzahl    = 10
-symbol    = "welle"
-farbe     = "#7FD4FF"
-grund     = "#17324A"
+[profile.picture_wave]
+type       = "picture"
+order        = 4
+name      = "Wave Breaker"
+condition = "best_wave"
+count    = 10
+icon    = "wave"
+color     = "#7FD4FF"
+reason     = "#17324A"
 
-[profil.bild_adlerauge]
-art       = "bild"
-nr        = 5
-name      = "Adlerauge"
-bedingung = "kopfschuesse"
-anzahl    = 1000
-symbol    = "medaille_weitschuss"
-farbe     = "#F2F4F7"
-grund     = "#4A2A2A"
-rahmen    = "silber"
+[profile.picture_eagle_eye]
+type       = "picture"
+order        = 5
+name      = "Eagle Eye"
+condition = "headshots"
+count    = 1000
+icon    = "medal_long_shot"
+color     = "#F2F4F7"
+reason     = "#4A2A2A"
+frame    = "silver"
 
-[profil.bild_sprengmeister]
-art       = "bild"
-nr        = 6
-name      = "Sprengmeister"
-bedingung = "medaille"
-medaille  = "volltreffer"
-anzahl    = 10
-symbol    = "granate_splitter"
-farbe     = "#C9E265"
-grund     = "#2C3A1E"
+[profile.picture_demolitionist]
+type       = "picture"
+order        = 6
+name      = "Demolition Master"
+condition = "medal"
+medal  = "bullseye"
+count    = 10
+icon    = "grenade_frag"
+color     = "#C9E265"
+reason     = "#2C3A1E"
 
-[profil.bild_fassroller]
-art       = "bild"
-nr        = 7
-name      = "Fassroller"
-bedingung = "medaille"
-medaille  = "feuerwerk"
-anzahl    = 10
-symbol    = "fass"
-farbe     = "#FF8A3C"
-grund     = "#3A2014"
+[profile.picture_barrel_roller]
+type       = "picture"
+order        = 7
+name      = "Barrel Roller"
+condition = "medal"
+medal  = "fireworks"
+count    = 10
+icon    = "barrel"
+color     = "#FF8A3C"
+reason     = "#3A2014"
 
-[profil.bild_klinge]
-art       = "bild"
-nr        = 8
-name      = "Klingenfreund"
-bedingung = "medaille"
-medaille  = "lautlos"
-anzahl    = 10
-symbol    = "messer"
-farbe     = "#DCE2E8"
-grund     = "#1E2229"
+[profile.picture_blade]
+type       = "picture"
+order        = 8
+name      = "Blade Enthusiast"
+condition = "medal"
+medal  = "silent"
+count    = 10
+icon    = "knife"
+color     = "#DCE2E8"
+reason     = "#1E2229"
 
-[profil.bild_feldarzt]
-art       = "bild"
-nr        = 9
-name      = "Feldarzt"
-bedingung = "wiederbelebungen"
-anzahl    = 10
-symbol    = "feld_sanitaeter"
-farbe     = "#6ED778"
-grund     = "#1B3324"
+[profile.picture_field_medic]
+type       = "picture"
+order        = 9
+name      = "Field Medic"
+condition = "revives"
+count    = 10
+icon    = "field_medic"
+color     = "#6ED778"
+reason     = "#1B3324"
 
-[profil.bild_hartgesotten]
-art       = "bild"
-nr        = 10
-name      = "Hartgesotten"
-bedingung = "hardcore_welle"
-anzahl    = 5
-symbol    = "hardcore"
-farbe     = "#FF4A3C"
-grund     = "#2A1214"
-rahmen    = "bronze"
+[profile.picture_hardened]
+type       = "picture"
+order        = 10
+name      = "Hardened"
+condition = "hardcore_wave"
+count    = 5
+icon    = "hardcore"
+color     = "#FF4A3C"
+reason     = "#2A1214"
+frame    = "bronze"
 
-[profil.bild_juggernaut]
-art       = "bild"
-nr        = 11
-name      = "Dosenöffner"
-bedingung = "boss_sieg"
-gegner    = "juggernaut"
-anzahl    = 5
-symbol    = "gegner_juggernaut"
-farbe     = "#C8CED6"
-grund     = "#30363F"
+[profile.picture_juggernaut]
+type       = "picture"
+order        = 11
+name      = "Can Opener"
+condition = "boss_kill"
+enemy    = "juggernaut"
+count    = 5
+icon    = "enemy_juggernaut"
+color     = "#C8CED6"
+reason     = "#30363F"
 
-[profil.bild_pyromane]
-art       = "bild"
-nr        = 12
-name      = "Feuerlöscher"
-bedingung = "boss_sieg"
-gegner    = "pyromane"
-anzahl    = 3
-symbol    = "gegner_pyromane"
-farbe     = "#FFA23C"
-grund     = "#3D1C12"
+[profile.picture_pyro]
+type       = "picture"
+order        = 12
+name      = "Fire Extinguisher"
+condition = "boss_kill"
+enemy    = "pyro"
+count    = 3
+icon    = "enemy_pyro"
+color     = "#FFA23C"
+reason     = "#3D1C12"
 
-[profil.bild_phantom]
-art       = "bild"
-nr        = 13
-name      = "Geisterjäger"
-bedingung = "boss_sieg"
-gegner    = "phantom"
-anzahl    = 3
-symbol    = "gegner_phantom"
-farbe     = "#B9A4FF"
-grund     = "#231C3A"
+[profile.picture_phantom]
+type       = "picture"
+order        = 13
+name      = "Ghost Hunter"
+condition = "boss_kill"
+enemy    = "phantom"
+count    = 3
+icon    = "enemy_phantom"
+color     = "#B9A4FF"
+reason     = "#231C3A"
 
-[profil.bild_techniker]
-art       = "bild"
-nr        = 14
-name      = "Kurzschluss"
-bedingung = "boss_sieg"
-gegner    = "techniker"
-anzahl    = 3
-symbol    = "gegner_techniker"
-farbe     = "#5FE0D0"
-grund     = "#143230"
+[profile.picture_technician]
+type       = "picture"
+order        = 14
+name      = "Short Circuit"
+condition = "boss_kill"
+enemy    = "technician"
+count    = 3
+icon    = "enemy_technician"
+color     = "#5FE0D0"
+reason     = "#143230"
 
-[profil.bild_vex]
-art       = "bild"
-nr        = 15
-name      = "VEX-Jäger"
-bedingung = "boss_sieg"
-gegner    = "vex"
-anzahl    = 1
-symbol    = "gegner_vex"
-farbe     = "#FF5A4A"
-grund     = "#1A1216"
-rahmen    = "gold"
+[profile.picture_vex]
+type       = "picture"
+order        = 15
+name      = "VEX Hunter"
+condition = "boss_kill"
+enemy    = "vex"
+count    = 1
+icon    = "enemy_vex"
+color     = "#FF5A4A"
+reason     = "#1A1216"
+frame    = "gold"
 
-[profil.bild_milly]
-art       = "bild"
-nr        = 16
+[profile.picture_milly]
+type       = "picture"
+order        = 16
 name      = "Milly"
-bedingung = "spielerlevel"
-anzahl    = 100
-datei     = "picture_milly.svg"
-rahmen    = "gold"
+condition = "player_level"
+count    = 100
+file     = "picture_milly.svg"
+frame    = "gold"
 
-[profil.bild_kampfbaer]
-art       = "bild"
-nr        = 17
-name      = "Kampfbär"
-bedingung = "kills"
-anzahl    = 10000
-datei     = "picture_combat_bear.svg"
-rahmen    = "gold"
+[profile.picture_combat_bear]
+type       = "picture"
+order        = 17
+name      = "Combat Bear"
+condition = "kills"
+count    = 10000
+file     = "picture_combat_bear.svg"
+frame    = "gold"
 
-[profil.bild_kommandant]
-art       = "bild"
-nr        = 18
-name      = "Kommandant a. D."
-bedingung = "boss_sieg"
-gegner    = "vex"
-anzahl    = 10
-datei     = "picture_commander.svg"
-rahmen    = "gold"
+[profile.picture_commander]
+type       = "picture"
+order        = 18
+name      = "Commander (Ret.)"
+condition = "boss_kill"
+enemy    = "vex"
+count    = 10
+file     = "picture_commander.svg"
+frame    = "gold"
 
-[profil.bild_blutmond]
-art       = "bild"
-nr        = 19
-name      = "Blutmond"
-bedingung = "hardcore_welle"
-anzahl    = 20
-datei     = "picture_blood_moon.svg"
-rahmen    = "gold"
+[profile.picture_blood_moon]
+type       = "picture"
+order        = 19
+name      = "Blood Moon"
+condition = "hardcore_wave"
+count    = 20
+file     = "picture_blood_moon.svg"
+frame    = "gold"
 
 # --- Banner: muster = Tarnmuster aus attachments.toml (Slot kosmetik)
-[profil.banner_flecken]
-art       = "banner"
-nr        = 1
+[profile.banner_woodland]
+type       = "banner"
+order        = 1
 name      = "Flecktarn"
-bedingung = "frei"
-muster    = "tarn_flecken"
+condition = "free"
+pattern    = "camo_woodland"
 
-[profil.banner_arktis]
-art       = "banner"
-nr        = 2
-name      = "Arktis"
-bedingung = "spielerlevel"
-anzahl    = 5
-muster    = "tarn_arktis"
+[profile.banner_arctic]
+type       = "banner"
+order        = 2
+name      = "Arctic"
+condition = "player_level"
+count    = 5
+pattern    = "camo_arctic"
 
-[profil.banner_tiger]
-art       = "banner"
-nr        = 3
-name      = "Tigerstreifen"
-bedingung = "kills"
-anzahl    = 250
-muster    = "tarn_tiger"
+[profile.banner_tiger]
+type       = "banner"
+order        = 3
+name      = "Tiger Stripes"
+condition = "kills"
+count    = 250
+pattern    = "camo_tiger"
 
-[profil.banner_carbon]
-art       = "banner"
-nr        = 4
+[profile.banner_carbon]
+type       = "banner"
+order        = 4
 name      = "Carbon"
-bedingung = "spielerlevel"
-anzahl    = 30
-muster    = "tarn_carbon"
+condition = "player_level"
+count    = 30
+pattern    = "camo_carbon"
 
-[profil.banner_topografie]
-art       = "banner"
-nr        = 5
-name      = "Topografie"
-bedingung = "beste_welle"
-anzahl    = 15
-muster    = "tarn_topografie"
+[profile.banner_topography]
+type       = "banner"
+order        = 5
+name      = "Topography"
+condition = "best_wave"
+count    = 15
+pattern    = "camo_topography"
 
-[profil.banner_warnung]
-art       = "banner"
-nr        = 6
-name      = "Warnstreifen"
-bedingung = "runden"
-anzahl    = 25
-muster    = "tarn_warnung"
+[profile.banner_hazard]
+type       = "banner"
+order        = 6
+name      = "Warning Stripes"
+condition = "matches"
+count    = 25
+pattern    = "camo_hazard"
 
-[profil.banner_bluttiger]
-art       = "banner"
-nr        = 7
-name      = "Bluttiger"
-bedingung = "hardcore_welle"
-anzahl    = 10
-muster    = "tarn_bluttiger"
+[profile.banner_blood_tiger]
+type       = "banner"
+order        = 7
+name      = "Bloodthirsty"
+condition = "hardcore_wave"
+count    = 10
+pattern    = "camo_blood_tiger"
 
-[profil.banner_chrom]
-art       = "banner"
-nr        = 8
-name      = "Chrom"
-bedingung = "spielerlevel"
-anzahl    = 70
-muster    = "tarn_chrom"
+[profile.banner_chrome]
+type       = "banner"
+order        = 8
+name      = "Chrome"
+condition = "player_level"
+count    = 70
+pattern    = "camo_chrome"
 
-[profil.banner_gold]
-art       = "banner"
-nr        = 9
+[profile.banner_gold]
+type       = "banner"
+order        = 9
 name      = "Gold"
-bedingung = "kills"
-anzahl    = 5000
-muster    = "tarn_gold"
+condition = "kills"
+count    = 5000
+pattern    = "camo_gold"
 
-[profil.banner_magma]
-art       = "banner"
-nr        = 10
+[profile.banner_magma]
+type       = "banner"
+order        = 10
 name      = "Magma"
-bedingung = "boss_sieg"
-gegner    = "vex"
-anzahl    = 5
-muster    = "tarn_magma"
+condition = "boss_kill"
+enemy    = "vex"
+count    = 5
+pattern    = "camo_magma"
 
-[profil.banner_galaxie]
-art       = "banner"
-nr        = 11
-name      = "Galaxie"
-bedingung = "spielerlevel"
-anzahl    = 100
-muster    = "tarn_galaxie"
+[profile.banner_galaxy]
+type       = "banner"
+order        = 11
+name      = "Galaxy"
+condition = "player_level"
+count    = 100
+pattern    = "camo_galaxy"
 
 # Tägliche und wöchentliche Aufgaben: je so viele, zufällig aus dem Vorrat unten.
 # Neue tägliche um 0:00 Uhr, neue wöchentliche am Montag um 0:00 Uhr (Uhr des PCs).
 # Gezogen werden nur Aufgaben, die man mit den freigeschalteten Waffen schaffen kann.
-[aufgaben]
-taeglich_anzahl     = 3
-woechentlich_anzahl = 3
-taeglich_xp         = 1500   # Belohnung (Spieler-XP), wenn bei der Aufgabe nichts anderes steht
-woechentlich_xp     = 6000
+[challenges]
+daily_count     = 3
+weekly_count = 3
+daily_xp         = 1500
+weekly_xp     = 6000
 
 # Vorrat. aufgabe = kills | kills_waffe (mit waffe = "...") | kopfschuesse | messer |
 #   granaten | faesser | gepanzerte | stuermer | welle (eine Welle erreichen)
 # Optional: xp = ... (eigene Belohnung)
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "sturmgewehr"
-anzahl  = 40
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "assault_rifle"
+count  = 40
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "mp"
-anzahl  = 40
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "smg"
+count  = 40
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "schrotflinte"
-anzahl  = 30
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "shotgun"
+count  = 30
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "pistole"
-anzahl  = 15
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "pistol"
+count  = 15
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "scharfschuetze"
-anzahl  = 15
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "sniper_rifle"
+count  = 15
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "lmg"
-anzahl  = 40
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "lmg"
+count  = 40
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "granatwerfer"
-anzahl  = 15
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "grenade_launcher"
+count  = 15
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "dmr"
-anzahl  = 30
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "dmr"
+count  = 30
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "sturmgewehr_leise"
-anzahl  = 40
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "assault_rifle_silenced"
+count  = 40
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "deagle"
-anzahl  = 15
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "deagle"
+count  = 15
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "revolver"
-anzahl  = 15
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "revolver"
+count  = 15
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "aa12"
-anzahl  = 30
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "aa12"
+count  = 30
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "p90"
-anzahl  = 40
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "p90"
+count  = 40
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "vector"
-anzahl  = 40
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "vector"
+count  = 40
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "armbrust"
-anzahl  = 15
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "crossbow"
+count  = 15
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "rpg"
-anzahl  = 12
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "rpg"
+count  = 12
 
-[[taeglich]]
-aufgabe = "kills_waffe"
-waffe   = "flammenwerfer"
-anzahl  = 20
+[[daily]]
+challenge = "kills_weapon"
+weapon   = "flamethrower"
+count  = 20
 
-[[taeglich]]
-aufgabe = "kills"
-anzahl  = 60
+[[daily]]
+challenge = "kills"
+count  = 60
 
-[[taeglich]]
-aufgabe = "kopfschuesse"
-anzahl  = 15
+[[daily]]
+challenge = "headshots"
+count  = 15
 
-[[taeglich]]
-aufgabe = "messer"
-anzahl  = 5
+[[daily]]
+challenge = "knife"
+count  = 5
 
-[[taeglich]]
-aufgabe = "granaten"
-anzahl  = 5
+[[daily]]
+challenge = "grenades"
+count  = 5
 
-[[taeglich]]
-aufgabe = "faesser"
-anzahl  = 3
+[[daily]]
+challenge = "barrels"
+count  = 3
 
-[[taeglich]]
-aufgabe = "gepanzerte"
-anzahl  = 4
+[[daily]]
+challenge = "heavies"
+count  = 4
 
-[[taeglich]]
-aufgabe = "stuermer"
-anzahl  = 15
+[[daily]]
+challenge = "rushers"
+count  = 15
 
-[[taeglich]]
-aufgabe = "welle"
-anzahl  = 6
+[[daily]]
+challenge = "wave"
+count  = 6
 
-[[woechentlich]]
-aufgabe = "welle"
-anzahl  = 10
+[[weekly]]
+challenge = "wave"
+count  = 10
 
-[[woechentlich]]
-aufgabe = "kills"
-anzahl  = 300
+[[weekly]]
+challenge = "kills"
+count  = 300
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "pistole"
-anzahl  = 50
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "pistol"
+count  = 50
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "sturmgewehr"
-anzahl  = 200
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "assault_rifle"
+count  = 200
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "mp"
-anzahl  = 200
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "smg"
+count  = 200
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "schrotflinte"
-anzahl  = 150
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "shotgun"
+count  = 150
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "scharfschuetze"
-anzahl  = 80
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "sniper_rifle"
+count  = 80
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "lmg"
-anzahl  = 200
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "lmg"
+count  = 200
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "granatwerfer"
-anzahl  = 75
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "grenade_launcher"
+count  = 75
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "dmr"
-anzahl  = 150
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "dmr"
+count  = 150
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "sturmgewehr_leise"
-anzahl  = 200
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "assault_rifle_silenced"
+count  = 200
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "deagle"
-anzahl  = 60
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "deagle"
+count  = 60
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "revolver"
-anzahl  = 60
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "revolver"
+count  = 60
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "aa12"
-anzahl  = 150
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "aa12"
+count  = 150
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "p90"
-anzahl  = 200
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "p90"
+count  = 200
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "vector"
-anzahl  = 200
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "vector"
+count  = 200
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "armbrust"
-anzahl  = 75
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "crossbow"
+count  = 75
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "rpg"
-anzahl  = 60
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "rpg"
+count  = 60
 
-[[woechentlich]]
-aufgabe = "kills_waffe"
-waffe   = "flammenwerfer"
-anzahl  = 80
+[[weekly]]
+challenge = "kills_weapon"
+weapon   = "flamethrower"
+count  = 80
 
-[[woechentlich]]
-aufgabe = "kopfschuesse"
-anzahl  = 80
+[[weekly]]
+challenge = "headshots"
+count  = 80
 
-[[woechentlich]]
-aufgabe = "messer"
-anzahl  = 20
+[[weekly]]
+challenge = "knife"
+count  = 20
 
-[[woechentlich]]
-aufgabe = "granaten"
-anzahl  = 25
+[[weekly]]
+challenge = "grenades"
+count  = 25
 
-[[woechentlich]]
-aufgabe = "gepanzerte"
-anzahl  = 25
+[[weekly]]
+challenge = "heavies"
+count  = 25
 
-[[woechentlich]]
-aufgabe = "faesser"
-anzahl  = 15
+[[weekly]]
+challenge = "barrels"
+count  = 15

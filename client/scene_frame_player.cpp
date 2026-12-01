@@ -77,24 +77,24 @@ const Mat4 OHNE_DREHUNG = drehungY(0.0f);
 // --- Kopf: Der Rahmen liegt in der Mitte des Kopfes (20 x 22 x 21 cm). `oben` ist die Höhe, auf der etwas
 // aufsitzt: auf dem Helm (14,5 cm über der Kopfmitte) oder, wenn der Hut den Helm ersetzt, auf dem Kopf (11 cm).
 void baueKopfAccessoire(Anbau& a, const std::string& id, unsigned int farbe, float oben, float zeit) {
-    if (id == "kopf_baerenohren") {
+    if (id == "head_bear_ears") {
         for (const float seite : {-1.0f, 1.0f}) {
             a.gedreht({0.088f * seite, oben + 0.030f, 0.0f}, drehungX(0.5f * PI), {0.085f, 0.034f, 0.085f}, farbe, Form::Zylinder);
             a.gedreht({0.088f * seite, oben + 0.030f, 0.014f}, drehungX(0.5f * PI), {0.048f, 0.012f, 0.048f},
                       helleAuf(farbe, 0.55f), Form::Zylinder);
         }
-    } else if (id == "kopf_basecap") {
+    } else if (id == "head_baseball_cap") {
         a.teil({0.0f, oben + 0.020f, -0.004f}, {0.218f, 0.085f, 0.228f}, farbe);                          // Kappe
         a.teil({0.0f, oben + 0.066f, -0.004f}, {0.030f, 0.014f, 0.030f}, helleAuf(farbe, 0.35f), Form::Zylinder); // Knopf
         a.gedreht({0.0f, oben - 0.012f, 0.158f}, drehungX(0.10f), {0.176f, 0.014f, 0.110f}, dunkler(farbe, 0.72f)); // Schirm
         a.teil({0.0f, oben + 0.016f, 0.112f}, {0.090f, 0.050f, 0.008f}, 0xF2F4F7);                        // Emblem vorn
-    } else if (id == "kopf_partyhut") {
+    } else if (id == "head_party_hat") {
         // Spitzer Hut aus einem Kegel mit Ringen und Bommel.
         a.teil({0.0f, oben + 0.105f, 0.0f}, {0.150f, 0.210f, 0.150f}, farbe, Form::Kegel);
         a.teil({0.0f, oben + 0.014f, 0.0f}, {0.160f, 0.028f, 0.160f}, 0xFFD75A, Form::Zylinder);
         a.teil({0.0f, oben + 0.092f, 0.0f}, {0.094f, 0.020f, 0.094f}, 0x5FE0D0, Form::Zylinder);
         a.teil({0.0f, oben + 0.222f, 0.0f}, {0.040f, 0.040f, 0.040f}, 0xF2F4F7);
-    } else if (id == "kopf_cowboyhut") {
+    } else if (id == "head_cowboy_hat") {
         const unsigned int dunkel = dunkler(farbe, 0.62f);
         a.teil({0.0f, oben + 0.004f, 0.0f}, {0.400f, 0.016f, 0.400f}, farbe, Form::Zylinder);  // Krempe
         a.gedreht({0.192f, oben + 0.020f, 0.0f}, drehungZ(0.55f), {0.060f, 0.014f, 0.300f}, farbe); // hochgebogene Seiten
@@ -102,21 +102,21 @@ void baueKopfAccessoire(Anbau& a, const std::string& id, unsigned int farbe, flo
         a.teil({0.0f, oben + 0.066f, 0.0f}, {0.216f, 0.120f, 0.226f}, farbe, Form::Kegelstumpf); // Krone
         a.teil({0.0f, oben + 0.024f, 0.0f}, {0.222f, 0.026f, 0.232f}, dunkel, Form::Zylinder);  // Hutband
         a.teil({0.0f, oben + 0.024f, 0.112f}, {0.030f, 0.030f, 0.010f}, 0xE8B93A);             // Schnalle
-    } else if (id == "kopf_teufelshoerner") {
+    } else if (id == "head_devil_horns") {
         for (const float seite : {-1.0f, 1.0f}) {
             a.gedreht({0.072f * seite, oben + 0.030f, 0.030f}, drehungZ(-0.35f * seite), {0.046f, 0.070f, 0.046f}, farbe,
                       Form::Kegelstumpf);
             a.gedreht({0.094f * seite, oben + 0.082f, 0.030f}, drehungZ(-0.75f * seite), {0.026f, 0.064f, 0.026f},
                       helleAuf(farbe, 0.18f), Form::Kegel);
         }
-    } else if (id == "kopf_heiligenschein") {
+    } else if (id == "head_halo") {
         // Leuchtender Ring aus zwölf Stücken, der ganz leicht über dem Kopf schwebt und sich dreht.
         const float hoehe = oben + 0.105f + 0.008f * std::sin(1.7f * zeit);
         for (int i = 0; i < 12; ++i) {
             const float w = 0.5236f * static_cast<float>(i) + 0.4f * zeit;
             a.licht({0.105f * std::sin(w), hoehe, 0.105f * std::cos(w)}, drehungY(w), {0.058f, 0.016f, 0.020f}, farbe);
         }
-    } else if (id == "kopf_krone") {
+    } else if (id == "head_crown") {
         a.teil({0.0f, oben + 0.022f, 0.0f}, {0.215f, 0.044f, 0.215f}, farbe, Form::Zylinder); // Reif
         for (int i = 0; i < 6; ++i) {
             const float w = 1.0472f * static_cast<float>(i);
@@ -130,18 +130,18 @@ void baueKopfAccessoire(Anbau& a, const std::string& id, unsigned int farbe, flo
 
 // --- Gesicht: vorn am Kopf (die Vorderseite liegt bei z = +10,5 cm).
 void baueGesichtAccessoire(Anbau& a, const std::string& id, unsigned int farbe) {
-    if (id == "gesicht_sonnenbrille") {
+    if (id == "face_sunglasses") {
         for (const float seite : {-1.0f, 1.0f}) {
             a.glas({0.050f * seite, 0.022f, 0.110f}, {0.082f, 0.048f, 0.014f}, farbe);                   // Gläser
             a.teil({0.103f * seite, 0.030f, 0.050f}, {0.010f, 0.012f, 0.124f}, 0x15171B, Form::Quader);  // Bügel
         }
         a.teil({0.0f, 0.036f, 0.110f}, {0.030f, 0.012f, 0.012f}, 0x15171B, Form::Quader);                // Steg
-    } else if (id == "gesicht_schnurrbart") {
+    } else if (id == "face_mustache") {
         for (const float seite : {-1.0f, 1.0f}) {
             a.gedreht({0.030f * seite, -0.046f, 0.110f}, drehungZ(-0.28f * seite), {0.060f, 0.022f, 0.016f}, farbe);
             a.gedreht({0.062f * seite, -0.040f, 0.108f}, drehungZ(0.55f * seite), {0.026f, 0.014f, 0.014f}, farbe);
         }
-    } else if (id == "gesicht_clownsnase") {
+    } else if (id == "face_clown_nose") {
         a.teil({0.0f, -0.012f, 0.124f}, {0.052f, 0.052f, 0.052f}, farbe);
         a.teil({0.012f, 0.004f, 0.148f}, {0.012f, 0.012f, 0.006f}, 0xFFFFFF, Form::Quader); // Glanzpunkt
     }
@@ -149,13 +149,13 @@ void baueGesichtAccessoire(Anbau& a, const std::string& id, unsigned int farbe) 
 
 // --- Rücken: an der Brust (40 x 48 x 23 cm; die Rückseite liegt bei z = -11,5 cm). Ersetzt den Funk-Rucksack.
 void baueRueckenAccessoire(Anbau& a, const std::string& id, unsigned int farbe, float zeit) {
-    if (id == "ruecken_umhang") {
+    if (id == "back_cape") {
         const float wehen = 0.035f * std::sin(1.3f * zeit);
         a.teil({0.0f, 0.215f, -0.060f}, {0.440f, 0.050f, 0.200f}, dunkler(farbe, 0.80f));                  // Kragen
         a.gedreht({0.0f, -0.050f, -0.150f}, drehungX(0.10f + wehen), {0.400f, 0.520f, 0.020f}, farbe);     // oberes Tuch
         a.gedreht({0.0f, -0.500f, -0.215f + 0.3f * wehen}, drehungX(0.20f + 1.6f * wehen), {0.430f, 0.420f, 0.018f}, farbe);
         a.teil({0.0f, 0.205f, 0.062f}, {0.050f, 0.050f, 0.012f}, 0xE8B93A, Form::Zylinder);                // Spange vorn
-    } else if (id == "ruecken_teddy") {
+    } else if (id == "back_teddy") {
         const unsigned int hell = helleAuf(farbe, 0.42f);
         a.teil({0.0f, -0.020f, -0.180f}, {0.200f, 0.230f, 0.130f}, farbe);                     // Körper
         a.teil({0.0f, -0.030f, -0.250f}, {0.110f, 0.120f, 0.020f}, hell);                      // Bauch
@@ -172,7 +172,7 @@ void baueRueckenAccessoire(Anbau& a, const std::string& id, unsigned int farbe, 
     }
 }
 
-// --- Weibliche Figur (figur = "weiblich" im Skin): reines Aussehen. Die Körperteile werden um ihre eigene Mitte
+// --- Weibliche Figur (figur = "female" im Skin): reines Aussehen. Die Körperteile werden um ihre eigene Mitte
 // schlanker gezeichnet; Lage und Trefferzonen (core/figures.cpp) bleiben, wie sie sind. Kopf und Helm bleiben
 // gleich groß, damit jedes Accessoire weiter passt.
 Vec3 weiblichFaktor(TeilArt art) {

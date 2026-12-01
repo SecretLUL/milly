@@ -3,7 +3,7 @@ scene waves
 seed 1
 ticks_per_second 60
 config 0
-build primaer=scharfschuetze;scharfschuetze:munition=panzerbrechend
+build primary=sniper_rifle;sniper_rifle:ammo=armor_piercing
 ticks 400
 # buttons yaw pitch
 256 0.224711 0.001393

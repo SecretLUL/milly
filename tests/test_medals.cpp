@@ -226,9 +226,9 @@ TEST_CASE("Medaille Weitschuss: Kill aus mindestens 50 m, aus 30 m nicht") {
 TEST_CASE("Medaille Wandkill: Kill durch eine durchschlagene Wand, ohne Wand nicht") {
     const auto werte = zerbrechlich();
     Bau ap;
-    const AttachmentWerte* teil = findeAttachment(*werte, "panzerbrechend", WaffenKlasse::Sturmgewehr);
+    const AttachmentWerte* teil = findeAttachment(*werte, "armor_piercing", WaffenKlasse::Sturmgewehr);
     REQUIRE(teil != nullptr);
-    ap.in(teil->slot) = "panzerbrechend";
+    ap.in(teil->slot) = "armor_piercing";
     const Vec3 puppe{0.0f, 0.0f, 12.0f};
 
     Karte mitWand = puppenKarte({puppe});

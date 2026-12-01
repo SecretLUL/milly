@@ -220,9 +220,9 @@ void ergaenzeSzeneAusruestung(const Welt& welt, const SpielZustand& z, const Kam
             const float neigR = -std::asin(std::clamp(dir.y, -1.0f, 1.0f));
             const Mat4 rm = verschiebung(zeigeOrt) * drehungY(gierR) * drehungX(neigR);
 
-            const bool tandem = !g.vomGegner && rpgMun == "rakete_tandem";
-            const bool thermobar = !g.vomGegner && rpgMun == "rakete_thermobar";
-            const bool schnell = !g.vomGegner && rpgMun == "rakete_schnell";
+            const bool tandem = !g.vomGegner && rpgMun == "rocket_tandem";
+            const bool thermobar = !g.vomGegner && rpgMun == "rocket_thermobaric";
+            const bool schnell = !g.vomGegner && rpgMun == "rocket_fast";
             const unsigned int kopfFarbe = tandem ? 0x2A3035 : (thermobar ? 0x5E3E2E : (schnell ? 0x354D66 : 0x445235));
             const unsigned int kopfHals = tandem ? 0x22262B : (thermobar ? 0x463024 : (schnell ? 0x293B4E : 0x323E27));
             const unsigned int bandFarbe = tandem ? 0xE2AE28 : (thermobar ? 0xE85828 : (schnell ? 0x6CB6F0 : 0u));

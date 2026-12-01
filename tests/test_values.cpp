@@ -94,9 +94,9 @@ TEST_CASE("Werte: der Waffenname kommt aus der Werte-Datei") {
 
 TEST_CASE("Werte: ein geaenderter Wert kommt im Spiel an") {
     Dateien d;
-    d.waffen = setze(d.waffen, "magazin", "45");
-    d.spieler = setze(d.spieler, "lauf_tempo", "6.5");
-    d.gegner = setze(d.gegner, "anzahl", "9");
+    d.waffen = setze(d.waffen, "magazine", "45");
+    d.spieler = setze(d.spieler, "walk_speed", "6.5");
+    d.gegner = setze(d.gegner, "count", "9");
     std::string fehler;
     const auto werte = d.lade(&fehler);
     REQUIRE_MESSAGE(werte.has_value(), fehler);
@@ -107,7 +107,7 @@ TEST_CASE("Werte: ein geaenderter Wert kommt im Spiel an") {
 
 TEST_CASE("Werte: Tippfehler in einem Namen wird gemeldet") {
     Dateien d;
-    d.waffen = benenneUm(d.waffen, "schaden", "schadn");
+    d.waffen = benenneUm(d.waffen, "damage", "schadn");
     std::string fehler;
     CHECK_FALSE(d.lade(&fehler).has_value());
     CHECK(fehler.find("\"schadn\"") != std::string::npos);  // der falsche Name wird genannt
@@ -119,22 +119,22 @@ TEST_CASE("Werte: unsinnige Zahlen werden abgelehnt") {
     std::string fehler;
     {
         Dateien d;
-        d.waffen = setze(d.waffen, "feuerrate", "-5");
+        d.waffen = setze(d.waffen, "fire_rate", "-5");
         CHECK_FALSE(d.lade(&fehler).has_value());
-        CHECK(fehler.find("feuerrate") != std::string::npos);
+        CHECK(fehler.find("fire_rate") != std::string::npos);
     }
     {
         Dateien d; // geduckt groesser als stehend
-        d.spieler = setze(d.spieler, "hoehe_geduckt", "1.95");
-        d.spieler = setze(d.spieler, "hoehe_stehend", "1.80");
+        d.spieler = setze(d.spieler, "crouch_height", "1.95");
+        d.spieler = setze(d.spieler, "standing_height", "1.80");
         CHECK_FALSE(d.lade(&fehler).has_value());
-        CHECK(fehler.find("hoehe_geduckt") != std::string::npos);
+        CHECK(fehler.find("crouch_height") != std::string::npos);
     }
     {
         Dateien d; // Text statt Zahl
-        d.gegner = setze(d.gegner, "gesundheit", "\"viel\"");
+        d.gegner = setze(d.gegner, "health", "\"viel\"");
         CHECK_FALSE(d.lade(&fehler).has_value());
-        CHECK(fehler.find("gesundheit") != std::string::npos);
+        CHECK(fehler.find("health") != std::string::npos);
     }
 }
 
@@ -149,10 +149,10 @@ TEST_CASE("Werte: kaputte Datei nennt die Zeile") {
 
 TEST_CASE("Werte: fehlerhaftes Rueckstoss-Muster wird abgelehnt") {
     Dateien d;
-    d.waffen = setze(d.waffen, "rueckstoss_muster", "[ [0.1],");
+    d.waffen = setze(d.waffen, "recoil_pattern", "[ [0.1],");
     std::string fehler;
     CHECK_FALSE(d.lade(&fehler).has_value());
-    CHECK(fehler.find("rueckstoss_muster") != std::string::npos);
+    CHECK(fehler.find("recoil_pattern") != std::string::npos);
 }
 
 TEST_CASE("Werte: fehlende Datei wird gemeldet") {
@@ -180,7 +180,7 @@ TEST_CASE("Werte: die Pruefsumme aendert sich mit den Werten, nicht mit den Zeil
     CHECK(a->pruefsumme == b->pruefsumme);
 
     Dateien anders = d;
-    anders.waffen = setze(anders.waffen, "nachladezeit", "9.75");
+    anders.waffen = setze(anders.waffen, "reload_time", "9.75");
     const auto c = anders.lade(&fehler);
     REQUIRE_MESSAGE(c.has_value(), fehler);
     CHECK(a->pruefsumme != c->pruefsumme);
@@ -198,7 +198,7 @@ TEST_CASE("Werte: der Waechter bemerkt eine geaenderte Datei") {
     CHECK_FALSE(waechter.geaendert()); // nichts passiert
 
     // Datei neu schreiben, mit sicher anderem Zeitstempel.
-    std::ofstream(ordner / "weapons.toml", std::ios::binary) << setze(liesDatei("weapons.toml"), "magazin", "31");
+    std::ofstream(ordner / "weapons.toml", std::ios::binary) << setze(liesDatei("weapons.toml"), "magazine", "31");
     fs::last_write_time(ordner / "weapons.toml", fs::last_write_time(ordner / "weapons.toml") + std::chrono::seconds(5));
     CHECK(waechter.geaendert());
     CHECK_FALSE(waechter.geaendert()); // nur einmal melden

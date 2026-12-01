@@ -101,19 +101,19 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
         // Links: ← ZURÜCK ZUM LOADOUT
         const float backB = std::round(224.0f * m);
         ImGui::SetCursorScreenPos(ImVec2(randX, ky));
-        if (zeichnePillKnopf("##wechsler_zurueck_loadout", T("werkbank.wechsler_zurueck_lang", "ZURÜCK ZUM LOADOUT"),
-                             ImVec2(backB, knopfH), false, false, false, "pfeil_links", nullptr, 0.84f)) {
+        if (zeichnePillKnopf("##wechsler_zurueck_loadout", T("workbench.back_to_loadout", "BACK TO LOADOUT"),
+                             ImVec2(backB, knopfH), false, false, false, "arrow_left", nullptr, 0.84f)) {
             ctx.seite = WerkbankSeite::Loadout;
         }
         ctx.merkeOrt("zurueck_loadout");
 
         // Titel: PRIMÄRWAFFE WÄHLEN / SEKUNDÄRWAFFE WÄHLEN / PISTOLE WÄHLEN / SPEZIALWAFFE WÄHLEN
-        const char* titelTxt = T("werkbank.wechsler_titel_primaer", "PRIMÄRWAFFE WÄHLEN");
+        const char* titelTxt = T("workbench.choose_primary_weapon", "CHOOSE PRIMARY WEAPON");
         if (ctx.wechslerPlatz == 2) {
-            titelTxt = T("werkbank.wechsler_titel_spezial", "SPEZIALWAFFE WÄHLEN");
+            titelTxt = T("workbench.choose_special_weapon", "CHOOSE SPECIAL WEAPON");
         } else if (ctx.wechslerPlatz == 1) {
-            titelTxt = hatDrei ? T("werkbank.wechsler_titel_pistole", "PISTOLE WÄHLEN")
-                               : T("werkbank.wechsler_titel_sekundaer", "SEKUNDÄRWAFFE WÄHLEN");
+            titelTxt = hatDrei ? T("workbench.choose_pistol", "CHOOSE PISTOL")
+                               : T("workbench.choose_secondary_weapon", "CHOOSE SECONDARY WEAPON");
         }
         const float titelG = 1.62f * s.schrift;
         const ImVec2 titelGr = schriftFett()->CalcTextSizeA(titelG, 10000.0f, 0.0f, titelTxt);
@@ -124,7 +124,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
         const float zurueckB = std::round(154.0f * m);
         const float zurueckX = B - randX - zurueckB;
         ImGui::SetCursorScreenPos(ImVec2(zurueckX, ky));
-        if (zeichnePillKnopf("##wechsler_schliessen", T("werkbank.loadout_zurueck_taste", "ZURÜCK [B]"),
+        if (zeichnePillKnopf("##wechsler_schliessen", T("workbench.back_b", "BACK [B]"),
                              ImVec2(zurueckB, knopfH), false, true, false, nullptr, nullptr, 0.88f)) {
             ctx.ergebnis.schliessen = true;
         }
@@ -165,7 +165,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
             ImGui::PushID(5100 + static_cast<int>(i));
             const bool klick = ImGui::InvisibleButton("##wechsler_kat", ImVec2(pb, pillH));
             ImGui::PopID();
-            ctx.merkeOrt(std::string("kategorie_") + kategorieKennung(kat));
+            ctx.merkeOrt(std::string("category_") + kategorieKennung(kat));
             const bool ueber = ImGui::IsItemHovered();
             if (klick && !aktiv) {
                 ctx.wechslerKategorie = static_cast<int>(kat);
@@ -265,7 +265,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
             ImGui::SetCursorScreenPos(ka);
             ImGui::SetNextItemAllowOverlap();
             const bool karteKlick = ImGui::InvisibleButton("##waffe_karte", ImVec2(kartenB, kartenH));
-            ctx.merkeOrt(std::string("waffe_") + waffenKennung(w));
+            ctx.merkeOrt(std::string("weapon_") + waffenKennung(w));
 
             const bool karteUeber = ImGui::IsMouseHoveringRect(ka, kb) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
             if (karteUeber) {
@@ -292,7 +292,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
             menueSymbolMitte(dl, sym, silMitteX, silMitteY, drawH,
                              offen ? IM_COL32(236, 240, 246, 250) : IM_COL32(150, 158, 170, 96));
             if (!offen) {
-                menueSymbolMitte(dl, "schloss", silMitteX, silMitteY + 6.0f * m, std::round(32.0f * m),
+                menueSymbolMitte(dl, "lock", silMitteX, silMitteY + 6.0f * m, std::round(32.0f * m),
                                  IM_COL32(224, 230, 240, 235));
             } else if (ctx.fortschritt && ctx.werte.fortschritt.geladen) {
                 const LevelStand wl = waffenLevel(ctx.werte.fortschritt, ctx.fortschritt->waffe(w).xp);
@@ -312,7 +312,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
 
             float badgeX = textX + nameGr.x + std::round(14.0f * m);
             if (imLoadout) {
-                const char* badgeTxt = T("werkbank.wechsler_im_loadout", "IM LOADOUT");
+                const char* badgeTxt = T("workbench.in_loadout", "IN LOADOUT");
                 const float bgG = 0.74f * s.schrift;
                 const ImVec2 bGr = schriftFett()->CalcTextSizeA(bgG, 10000.0f, 0.0f, badgeTxt);
                 const float bh = std::round(26.0f * m);
@@ -331,16 +331,16 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
             // Unterzeile (Teile-Anzahl oder Gesperrt-Hinweis)
             const float infoY = kb.y - std::round(42.0f * m);
             if (!offen) {
-                const std::string spTxt = Tf("werkbank.wechsler_gesperrt_level", "GESPERRT · AB LEVEL {0}", {std::to_string(abLevel)});
+                const std::string spTxt = Tf("workbench.locked_unlocks_at_level", "LOCKED · UNLOCKS AT LEVEL {0}", {std::to_string(abLevel)});
                 dl->AddText(schriftFett(), 0.88f * s.schrift, ImVec2(textX, nameY + nameGr.y + 10.0f * m),
                             IM_COL32(166, 174, 184, 215), spTxt.c_str());
             } else {
                 const std::string teileTxt =
                     teileAnzahl == 0
-                        ? T("werkbank.waffe_keine_teile", "Keine Teile angebaut")
+                        ? T("workbench.no_attachments", "No attachments")
                         : (teileAnzahl == 1
-                               ? T("werkbank.waffe_teil_eins", "1 Teil angebaut")
-                               : Tf("werkbank.waffe_teile_anzahl", "{0} Teile angebaut", {std::to_string(teileAnzahl)}));
+                               ? T("workbench.k_1_attachment", "1 attachment")
+                               : Tf("workbench.attachments", "{0} attachments", {std::to_string(teileAnzahl)}));
                 dl->AddText(schriftNormal(), 0.90f * s.schrift, ImVec2(textX, infoY), BLASS, teileTxt.c_str());
             }
 
@@ -349,8 +349,8 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
             if (offen) {
                 ImGui::SetCursorScreenPos(btnPos);
                 if (imLoadout) {
-                    if (zeichnePillKnopf("##karte_umbauen", T("werkbank.knopf_umbauen", "UMBAUEN"), ImVec2(btnB, btnH),
-                                         false, false, false, nullptr, "slot_umbau", 0.82f)) {
+                    if (zeichnePillKnopf("##karte_umbauen", T("workbench.modify", "MODIFY"), ImVec2(btnB, btnH),
+                                         false, false, false, nullptr, "slot_conversion", 0.82f)) {
                         ctx.waffe = w;
                         ctx.seite = WerkbankSeite::Umbau;
                         ctx.popoverOffen = false;
@@ -358,7 +358,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
                     }
                     ctx.merkeOrt(std::string("wechsler_umbauen_") + waffenKennung(w));
                 } else {
-                    if (zeichnePillKnopf("##karte_ausruesten", T("werkbank.wechsler_auswaehlen", "AUSWÄHLEN"), ImVec2(btnB, btnH),
+                    if (zeichnePillKnopf("##karte_ausruesten", T("workbench.select", "SELECT"), ImVec2(btnB, btnH),
                                          false, false, false, nullptr, nullptr, 0.82f)) {
                         ruesteWaffeAus(ctx, w);
                         ctx.seite = WerkbankSeite::Loadout;
@@ -444,9 +444,9 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
 
         // Praxis-Kurzfassung: TTK 25m · Treffer · Magazin
         const PraxisWerte pw = berechnePraxisWerte(ctx.werte, wZeige);
-        const std::string ttkStr = pw.ttkKoerper25m <= 0.004f ? T("werkbank_praxis.sofort", "Sofort")
+        const std::string ttkStr = pw.ttkKoerper25m <= 0.004f ? T("workbench_stats.instant", "Instant")
                                                               : (zahlText(pw.ttkKoerper25m, 2) + " s");
-        const std::string praxisZeile = Tf("werkbank.wechsler_praxis_zeile", "TTK 25m: {0} · {1} Treffer · Magazin: {2}",
+        const std::string praxisZeile = Tf("workbench.ttk_25m_hits_magazine", "TTK 25m: {0} · {1} hits · Magazine: {2}",
                                            {ttkStr, std::to_string(pw.koerperTreffer25m), std::to_string(pw.magazin)});
         float pG = 0.84f * s.schrift;
         ImVec2 pGr = schriftNormal()->CalcTextSizeA(pG, 10000.0f, 0.0f, praxisZeile.c_str());
@@ -465,14 +465,14 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
                 const float ausruestenB = std::round(availBtnB * 0.36f);
                 const float umbauenB = availBtnB - ausruestenB - gapBtn;
                 ImGui::SetCursorScreenPos(ImVec2(wa.x + pad, btnY));
-                if (zeichnePillKnopf("##wechsler_ausruesten_unten", T("werkbank.wechsler_ausruesten", "AUSRÜSTEN"),
+                if (zeichnePillKnopf("##wechsler_ausruesten_unten", T("workbench.equip", "EQUIP"),
                                      ImVec2(ausruestenB, btnH), false, false, false, nullptr, nullptr, 0.86f)) {
                     ruesteWaffeAus(ctx, zeigeWaffe);
                     ctx.seite = WerkbankSeite::Loadout;
                 }
                 ctx.merkeOrt("wechsler_ausruesten");
                 ImGui::SetCursorScreenPos(ImVec2(wa.x + pad + ausruestenB + gapBtn, btnY));
-                if (zeichnePillKnopf("##wechsler_umbauen_unten", T("werkbank.wechsler_ausruesten_umbauen", "AUSRÜSTEN & UMBAUEN"),
+                if (zeichnePillKnopf("##wechsler_umbauen_unten", T("workbench.equip_modify", "EQUIP & MODIFY"),
                                      ImVec2(umbauenB, btnH), false, true, false, nullptr, nullptr, 0.86f)) {
                     ruesteWaffeAus(ctx, zeigeWaffe);
                     ctx.seite = WerkbankSeite::Umbau;
@@ -481,7 +481,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
                 ctx.merkeOrt("wechsler_ausruesten_umbauen");
             } else {
                 ImGui::SetCursorScreenPos(ImVec2(wa.x + pad, btnY));
-                if (zeichnePillKnopf("##wechsler_umbauen_voll", T("werkbank.wechsler_ausruesten_umbauen", "AUSRÜSTEN & UMBAUEN"),
+                if (zeichnePillKnopf("##wechsler_umbauen_voll", T("workbench.equip_modify", "EQUIP & MODIFY"),
                                      ImVec2(availBtnB, btnH), false, true, false, nullptr, nullptr, 0.92f)) {
                     ctx.waffe = zeigeWaffe;
                     ctx.seite = WerkbankSeite::Umbau;
@@ -492,7 +492,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
         } else {
             // Gesperrte Waffe: Schloss-Banner, KEIN Umbauen-Knopf!
             const int abLvl = ctx.werte.fortschritt.waffeAbLevel[static_cast<std::size_t>(zeigeWaffe)];
-            const std::string sperrTxt = Tf("werkbank.wechsler_gesperrt_level", "GESPERRT · AB LEVEL {0}", {std::to_string(abLvl)});
+            const std::string sperrTxt = Tf("workbench.locked_unlocks_at_level", "LOCKED · UNLOCKS AT LEVEL {0}", {std::to_string(abLvl)});
             const ImVec2 ba(wa.x + pad, btnY);
             const ImVec2 bb(wa.x + pad + availBtnB, btnY + btnH);
             dl->AddRectFilled(ba, bb, IM_COL32(28, 34, 42, 210), 6.0f * m);
@@ -501,7 +501,7 @@ void zeichneWerkbankWechsler(WerkbankKontext& ctx) {
             const ImVec2 tGr = schriftFett()->CalcTextSizeA(0.86f * s.schrift, 10000.0f, 0.0f, sperrTxt.c_str());
             const float ges = sh + 10.0f * m + tGr.x;
             const float sx = std::round(ba.x + 0.5f * (availBtnB - ges));
-            menueSymbolBei(dl, "schloss", sx, std::round(ba.y + 0.5f * (btnH - sh)), sh, BLASS);
+            menueSymbolBei(dl, "lock", sx, std::round(ba.y + 0.5f * (btnH - sh)), sh, BLASS);
             dl->AddText(schriftFett(), 0.86f * s.schrift, ImVec2(sx + sh + 10.0f * m, std::round(ba.y + 0.5f * (btnH - tGr.y))),
                         BLASS, sperrTxt.c_str());
         }

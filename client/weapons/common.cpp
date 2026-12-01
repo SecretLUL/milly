@@ -161,7 +161,7 @@ void zeichneSchienenKerben(Bauer& b, float y, float zStart, float zEnde, float b
 // Mündung am Laufende (Laufachse auf Höhe 0.010). Liefert das vorderste Ende.
 float zeichneMuendung(Bauer& b, const std::string& muendung, float laufEnde) {
     float vorn = laufEnde;
-    if (muendung == "schalldaempfer") {
+    if (muendung == "silencer") {
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.009f}, 0.042f, 0.016f, STAHL);                  // QD-Kupplung
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.019f}, 0.044f, 0.005f, STIFT, InstanzArt::WaffenBlank); // Sperrring
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.090f}, 0.038f, 0.158f, 0x24262A);               // Körper
@@ -171,7 +171,7 @@ float zeichneMuendung(Bauer& b, const std::string& muendung, float laufEnde) {
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.168f}, 0.035f, 0.009f, STAHL);                  // Endkappe
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.172f}, 0.016f, 0.004f, SCHWARZ, InstanzArt::Normal);
         vorn = laufEnde + 0.17f;
-    } else if (muendung == "muendungsbremse") {
+    } else if (muendung == "muzzle_brake") {
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.004f}, 0.026f, 0.008f, STIFT, InstanzArt::WaffenBlank); // Kontermutter
         b.stahl({0.0f, 0.010f, laufEnde + 0.030f}, {0.036f, 0.027f, 0.052f}, STAHL);
         b.teil({0.0f, 0.010f, laufEnde + 0.019f}, {0.039f, 0.012f, 0.011f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
@@ -179,7 +179,7 @@ float zeichneMuendung(Bauer& b, const std::string& muendung, float laufEnde) {
         b.teil({0.0f, 0.024f, laufEnde + 0.028f}, {0.010f, 0.003f, 0.006f}, SCHWARZ, Mat4{}, InstanzArt::Normal); // Port oben
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.057f}, 0.014f, 0.003f, SCHWARZ, InstanzArt::Normal);
         vorn = laufEnde + 0.056f;
-    } else if (muendung == "kompensator") {
+    } else if (muendung == "compensator") {
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.004f}, 0.025f, 0.008f, STIFT, InstanzArt::WaffenBlank);
         b.stahl({0.0f, 0.010f, laufEnde + 0.028f}, {0.027f, 0.032f, 0.048f}, STAHL);
         b.teil({0.0f, 0.027f, laufEnde + 0.017f}, {0.012f, 0.004f, 0.010f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
@@ -187,7 +187,7 @@ float zeichneMuendung(Bauer& b, const std::string& muendung, float laufEnde) {
         b.teil({0.0f, 0.014f, laufEnde + 0.027f}, {0.029f, 0.006f, 0.010f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.053f}, 0.014f, 0.003f, SCHWARZ, InstanzArt::Normal);
         vorn = laufEnde + 0.052f;
-    } else if (muendung == "feuerdaempfer") {
+    } else if (muendung == "flash_hider") {
         // Drei lange Zinken mit rundem Kragen.
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.008f}, 0.029f, 0.016f, STAHL);
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.017f}, 0.026f, 0.006f, DUNKEL);
@@ -195,14 +195,14 @@ float zeichneMuendung(Bauer& b, const std::string& muendung, float laufEnde) {
         b.stahl({-0.0105f, 0.004f, laufEnde + 0.046f}, {0.0055f, 0.007f, 0.068f}, DUNKEL);
         b.stahl({0.0105f, 0.004f, laufEnde + 0.046f}, {0.0055f, 0.007f, 0.068f}, DUNKEL);
         vorn = laufEnde + 0.08f;
-    } else if (muendung == "choke_eng") {
+    } else if (muendung == "choke_tight") {
         // Schlanke runde Verlängerung mit geriffeltem Bund (Schrotflinte).
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.035f}, 0.025f, 0.070f, STAHL);
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.011f}, 0.030f, 0.010f, DUNKEL);
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.056f}, 0.030f, 0.014f, STIFT, InstanzArt::WaffenBlank);
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.071f}, 0.016f, 0.003f, SCHWARZ, InstanzArt::Normal);
         vorn = laufEnde + 0.07f;
-    } else if (muendung == "choke_weit") {
+    } else if (muendung == "choke_wide") {
         // Runder Trichter mit abgestuften Ringen.
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.014f}, 0.028f, 0.028f, STAHL);
         b.zylinderZ({0.0f, 0.010f, laufEnde + 0.038f}, 0.036f, 0.024f, STAHL);
@@ -226,7 +226,7 @@ float zeichneMuendung(Bauer& b, const std::string& muendung, float laufEnde) {
 
 // Schaft (bei leerem Slot der taktische SOPMOD/Crane-Schaft des Sturmgewehrs).
 void zeichneSchaft(Bauer& b, const std::string& schaft, unsigned int kunststoff) {
-    if (schaft == "schaft_leicht") {
+    if (schaft == "stock_light") {
         // Minimalistischer Skelett-Schaft mit Pufferrohr, schräger Strebe und schlanker Kappe.
         b.zylinderZ({0.0f, 0.008f, -0.125f}, 0.032f, 0.020f, STAHL); // Kronenmutter (satt angedockt)
         b.zylinderZ({0.0f, 0.008f, -0.215f}, 0.020f, 0.185f, DUNKEL);
@@ -234,7 +234,7 @@ void zeichneSchaft(Bauer& b, const std::string& schaft, unsigned int kunststoff)
         b.polymer({0.0f, -0.028f, -0.312f}, {0.030f, 0.098f, 0.020f}, kunststoff);
         b.polymer({0.0f, -0.028f, -0.324f}, {0.031f, 0.100f, 0.009f}, GUMMI);
         b.zylinderX({-0.015f, -0.014f, -0.312f}, 0.010f, 0.006f, STIFT, InstanzArt::WaffenBlank); // QD-Buchse bündig in Kappe
-    } else if (schaft == "schaft_schwer") {
+    } else if (schaft == "stock_heavy") {
         // Präzisions-Schaft mit verstellbarer Wangenauflage, Rändelrad und dicker Kappe.
         b.zylinderZ({0.0f, 0.008f, -0.125f}, 0.034f, 0.022f, STAHL);
         b.polymer({0.0f, -0.012f, -0.225f}, {0.046f, 0.084f, 0.205f}, kunststoff);
@@ -245,11 +245,11 @@ void zeichneSchaft(Bauer& b, const std::string& schaft, unsigned int kunststoff)
         b.zylinderY({0.0f, 0.022f, -0.255f}, 0.008f, 0.026f, STIFT, InstanzArt::WaffenBlank);
         b.zylinderX({0.0f, -0.004f, -0.295f}, 0.018f, 0.050f, DUNKEL); // Verstellrad
         b.polymer({0.0f, -0.030f, -0.332f}, {0.048f, 0.118f, 0.024f}, GUMMI);
-    } else if (schaft == "schaft_ohne") {
+    } else if (schaft == "no_stock") {
         b.stahl({0.0f, -0.002f, -0.128f}, {0.042f, 0.054f, 0.020f}, DUNKEL);
         b.zylinderZ({0.0f, 0.006f, -0.141f}, 0.024f, 0.009f, STAHL);
         b.zylinderZ({0.0f, 0.006f, -0.147f}, 0.012f, 0.005f, STIFT, InstanzArt::WaffenBlank); // QD-Ring
-    } else if (schaft == "schaft_sturm") {
+    } else if (schaft == "stock_assault") {
         // Eingeschobener PDW-Drahtschaft mit Doppelstangen und minimalistischer L-Schaftkappe.
         b.stahl({0.0f, -0.002f, -0.128f}, {0.044f, 0.052f, 0.022f}, DUNKEL);
         b.zylinderZ({-0.019f, 0.002f, -0.202f}, 0.009f, 0.145f, VERSCHLUSS, InstanzArt::WaffenBlank);
@@ -280,7 +280,7 @@ void zeichneSchaft(Bauer& b, const std::string& schaft, unsigned int kunststoff)
 // Pistolengriff (bei leerem Slot der konturierte Standardgriff; neigt sich unten nach hinten).
 void zeichneGriff(Bauer& b, const std::string& griff, unsigned int kunststoff) {
     const Mat4 neig = drehungX(0.28f);
-    if (griff == "griff_ergonomisch") {
+    if (griff == "grip_ergonomic") {
         b.polymer({0.0f, -0.080f, -0.075f}, {0.038f, 0.098f, 0.050f}, kunststoff, neig);
         b.polymer({0.0f, -0.080f, -0.075f}, {0.041f, 0.068f, 0.034f}, b.ton(kunststoff, 0.82f), neig);
         b.polymer({0.0f, -0.040f, -0.105f}, {0.042f, 0.014f, 0.030f}, kunststoff);
@@ -290,7 +290,7 @@ void zeichneGriff(Bauer& b, const std::string& griff, unsigned int kunststoff) {
         b.polymer({0.0f, -0.080f, -0.075f}, {0.0355f, 0.064f, 0.030f}, b.ton(kunststoff, 0.82f), neig);
         b.polymer({0.0f, -0.070f, -0.052f}, {0.022f, 0.010f, 0.007f}, kunststoff, neig); // Fingerrille
         b.polymer({0.0f, -0.122f, -0.088f}, {0.036f, 0.009f, 0.046f}, GUMMI, neig);      // Bodenkappe
-        if (griff == "griffband") {
+        if (griff == "grip_tape") {
             for (int i = 0; i < 3; ++i) {
                 b.polymer({0.0f, -0.054f - 0.025f * static_cast<float>(i), -0.068f - 0.007f * static_cast<float>(i)},
                           {0.038f, 0.012f, 0.048f}, 0x8F7F5E, neig);
@@ -298,7 +298,7 @@ void zeichneGriff(Bauer& b, const std::string& griff, unsigned int kunststoff) {
             // In der Hand verdeckt die Hand den Griff: Das Band läuft deshalb links am Gehäuse
             // über dem Griff weiter (dort, wo der Daumen liegt), damit man es auch in der Hand sieht.
             b.polymer({-0.0215f, -0.024f, -0.080f}, {0.010f, 0.020f, 0.044f}, 0x8F7F5E);
-        } else if (griff == "griff_schnellziel") {
+        } else if (griff == "grip_quick_ads") {
             // Schlankes Wettkampf-Schnellziel-Tape (tiefes Anthrazit mit markanten roten Wickelstreifen).
             b.polymer({0.0f, -0.078f, -0.075f}, {0.036f, 0.082f, 0.046f}, GUMMI, neig);
             for (int i = 0; i < 3; ++i) {
@@ -316,18 +316,18 @@ void zeichneGriff(Bauer& b, const std::string& griff, unsigned int kunststoff) {
 void zeichneAbzug(Bauer& b, const std::string& abzug) {
     b.stahl({0.0f, -0.066f, -0.018f}, {0.012f, 0.0055f, 0.058f}, DUNKEL); // Abzugsbügel unten
     b.stahl({0.0f, -0.052f, 0.011f}, {0.012f, 0.028f, 0.006f}, DUNKEL, drehungX(0.18f)); // Bügel vorn
-    b.stahl({0.0f, -0.050f, -0.022f}, {0.0055f, 0.022f, 0.0065f}, abzug == "abzug_match" ? 0xC43A2E : STIFT,
+    b.stahl({0.0f, -0.050f, -0.022f}, {0.0055f, 0.022f, 0.0065f}, abzug == "match_trigger" ? 0xC43A2E : STIFT,
             drehungX(-0.22f));
     b.zylinderX({-0.0215f, -0.010f, -0.045f}, 0.011f, 0.008f, STIFT, InstanzArt::WaffenBlank); // Feuerwahl-Achse links
-    if (abzug == "abzug_match") {
+    if (abzug == "match_trigger") {
         // Roter Abzugsstift an der linken Gehäuseseite: Den Abzug selbst verdeckt in der Hand das Gehäuse.
         b.zylinderX({-0.0215f, -0.020f, -0.022f}, 0.012f, 0.010f, 0xC8372B);
         b.stahl({-0.0225f, -0.020f, -0.004f}, {0.008f, 0.006f, 0.018f}, 0xC8372B, Mat4{}, Form::Quader);
     }
-    if (abzug == "abzug_umbau") {
+    if (abzug == "trigger_conversion") {
         b.stahl({-0.0245f, -0.010f, -0.055f}, {0.0045f, 0.008f, 0.026f}, GELB, drehungX(-0.6f));
         b.zylinderX({-0.0245f, -0.010f, -0.045f}, 0.012f, 0.004f, DUNKEL);
-    } else if (!abzug.empty() && abzug != "abzug_match") {
+    } else if (!abzug.empty() && abzug != "match_trigger") {
         b.stahl({-0.0245f, -0.010f, -0.050f}, {0.004f, 0.010f, 0.016f}, GELB);
     } else {
         b.stahl({-0.0245f, -0.010f, -0.054f}, {0.0035f, 0.006f, 0.019f}, DUNKEL, drehungX(-0.35f)); // Sicherung
@@ -336,7 +336,7 @@ void zeichneAbzug(Bauer& b, const std::string& abzug) {
 
 // Eine Optik (nicht leer). Liefert die Höhe der Visierlinie (im Raum des Sturmgewehrs).
 float zeichneOptik(Bauer& b, const std::string& optik) {
-    if (optik == "rotpunkt") {
+    if (optik == "red_dot") {
         // Kompakter Reflex-Rahmen mit Klemmfuß, flachem Emitter und Helligkeitsrad.
         // Ammar, 24.11.2026 (Mängelliste M5e): das alte Design behalten und verschönern, dazu zweimal „weniger
         // Höhe“ und einmal „weniger Breite“; gewählt hat er die Variante „Flach und breit“. Der Rahmen ist jetzt
@@ -360,7 +360,7 @@ float zeichneOptik(Bauer& b, const std::string& optik) {
         b.stahl({0.0f, oben + 0.0022f, z0}, {0.012f, 0.0014f, 0.020f}, STAHL);                        // Steg auf dem Dach
         return y;
     }
-    if (optik == "rotpunkt_mini") {
+    if (optik == "red_dot_mini") {
         // Kleines offenes Fenster mit dünnem Rahmen direkt auf dem Schlitten der Pistole (M4).
         // Keine Scheibe: Ein Quader wäre undurchsichtig und verdeckte das Ziel.
         // Ammar, 24.11.2026: „deutlich kleiner dimensionieren. Kleiner als das Rotpunkt bei normalen Waffen.“
@@ -379,7 +379,7 @@ float zeichneOptik(Bauer& b, const std::string& optik) {
         b.stahl({0.0f, oben, -0.002f}, {2.0f * (a - 0.004f) + 0.002f, 0.0025f, 0.012f}, DUNKEL, Mat4{}, Form::Quader);
         return y;
     }
-    if (optik == "optik_mikro") {
+    if (optik == "optic_micro") {
         // Ultraleichtes offenes Wettkampf-Mikrovisier mit flacher Skelett-Montage und breiter Sichtöffnung.
         const float z0 = -0.008f, y = 0.0665f, oben = 0.0750f, a = 0.0155f;
         b.stahl({0.0f, 0.0525f, z0}, {0.025f, 0.0070f, 0.040f}, DUNKEL);
@@ -443,7 +443,7 @@ float zeichneOptik(Bauer& b, const std::string& optik) {
         b.zylinderX({aussen + 0.0006f, 0.0675f, haubeZ + 0.006f}, 0.0062f, 0.0016f, STIFT, InstanzArt::WaffenBlank);
         return y;
     }
-    if (optik == "waermebild") {
+    if (optik == "thermal") {
         const float y = 0.090f;
         b.polymer({0.0f, y, 0.01f}, {0.054f, 0.054f, 0.145f}, 0x2F3A33);
         b.zylinderZ({0.0f, y, 0.086f}, 0.048f, 0.024f, DUNKEL);
@@ -463,12 +463,12 @@ float zeichneOptik(Bauer& b, const std::string& optik) {
     }
     // Zielfernrohr: rundes Rohr mit weich abgestuftem Objektiv & Okular, glänzenden Linsen, Türmen und Klemmringen.
     float laenge = 0.17f, dicke = 0.033f;
-    const bool quickscope = optik == "zielfernrohr_quickscope";
-    if (optik == "zielfernrohr_kurz") laenge = 0.12f;
+    const bool quickscope = optik == "scope_quickscope";
+    if (optik == "scope_short") laenge = 0.12f;
     else if (quickscope) {
         laenge = 0.145f;
         dicke = 0.034f;
-    } else if (optik == "zielfernrohr_lang") {
+    } else if (optik == "scope_long") {
         laenge = 0.25f;
         dicke = 0.037f;
     }
@@ -501,21 +501,21 @@ float zeichneOptik(Bauer& b, const std::string& optik) {
 // Magazin am Schacht des Sturmgewehrs (versatz: herausgezogen beim Nachladen). Liefert die Unterkante.
 float zeichneMagazin(Bauer& b, const std::string& magazin, Vec3 versatz) {
     float magazinUnten = -0.150f;
-    if (magazin == "trommel") {
+    if (magazin == "drum") {
         b.stahl(Vec3{0.0f, -0.060f, 0.035f} + versatz, {0.028f, 0.052f, 0.052f}, DUNKEL);
         b.zylinderX(Vec3{0.0f, -0.135f, 0.045f} + versatz, 0.120f, 0.056f, STAHL);
         b.zylinderX(Vec3{0.0f, -0.135f, 0.045f} + versatz, 0.096f, 0.060f, DUNKEL);
         b.zylinderX(Vec3{0.0f, -0.135f, 0.045f} + versatz, 0.044f, 0.067f, STAHL);
         b.zylinderX(Vec3{0.0f, -0.135f, 0.045f} + versatz, 0.018f, 0.071f, STIFT, InstanzArt::WaffenBlank); // Spannwelle
         magazinUnten = -0.200f;
-    } else if (magazin == "doppelmagazin") {
+    } else if (magazin == "dual_mag") {
         const Mat4 neig = drehungX(-0.14f);
         b.stahl(Vec3{-0.015f, -0.088f, 0.037f} + versatz, {0.025f, 0.125f, 0.055f}, DUNKEL, neig);
         b.stahl(Vec3{0.017f, -0.104f, 0.039f} + versatz, {0.025f, 0.125f, 0.055f}, STAHL, neig);
         b.polymer(Vec3{0.001f, -0.110f, 0.039f} + versatz, {0.064f, 0.020f, 0.061f}, 0x5A5C45, neig);
         b.zylinderX(Vec3{-0.032f, -0.110f, 0.039f} + versatz, 0.007f, 0.004f, STIFT, InstanzArt::WaffenBlank);
         magazinUnten = -0.168f;
-    } else if (magazin == "magazin_kompakt") {
+    } else if (magazin == "mag_compact") {
         // Kurzes, leichtes 20-Schuss-Polymer-Kurzmagazin mit Ranger-Zuglasche unten.
         b.polymer(Vec3{0.0f, -0.072f, 0.036f} + versatz, {0.026f, 0.068f, 0.052f}, DUNKEL, drehungX(-0.04f));
         b.polymer(Vec3{0.0f, -0.107f, 0.038f} + versatz, {0.031f, 0.010f, 0.057f}, GUMMI, drehungX(-0.04f));
@@ -552,7 +552,7 @@ void zeichneMunitionsMarke(Bauer& b, unsigned int farbe) {
 Vec3 zeichneUnterlauf(Bauer& b, WaffenModell& modell, const std::string& unterlauf, float zweibeinAnteil,
                       unsigned int kunststoff) {
     Vec3 linkeHand{-0.004f, -0.030f, 0.20f};
-    if (unterlauf == "vertikalgriff") {
+    if (unterlauf == "vertical_grip") {
         b.stahl({0.0f, -0.028f, 0.24f}, {0.030f, 0.012f, 0.038f}, DUNKEL);
         b.zylinderX({-0.016f, -0.028f, 0.24f}, 0.006f, 0.004f, STIFT, InstanzArt::WaffenBlank);
         b.zylinderY({0.0f, -0.072f, 0.24f}, 0.026f, 0.082f, kunststoff, InstanzArt::WaffenPolymer);
@@ -562,19 +562,19 @@ Vec3 zeichneUnterlauf(Bauer& b, WaffenModell& modell, const std::string& unterla
         }
         b.zylinderY({0.0f, -0.112f, 0.24f}, 0.029f, 0.009f, GUMMI, InstanzArt::WaffenPolymer);
         linkeHand = {-0.004f, -0.072f, 0.24f};
-    } else if (unterlauf == "winkelgriff") {
+    } else if (unterlauf == "angled_grip") {
         b.stahl({0.0f, -0.028f, 0.235f}, {0.028f, 0.010f, 0.105f}, DUNKEL);
         b.polymer({0.0f, -0.044f, 0.235f}, {0.0256f, 0.028f, 0.105f}, kunststoff, drehungX(-0.36f));
         b.polymer({0.0f, -0.044f, 0.285f}, {0.026f, 0.026f, 0.016f}, GUMMI); // Handstopp vorn
         linkeHand = {-0.004f, -0.050f, 0.215f};
-    } else if (unterlauf == "handstopp") {
+    } else if (unterlauf == "handstop") {
         // Ultraleichter CNC-Skelett-Handstopp: flache Schiene mit gebogenem Fingerhaken vorn & Barrikaden-Anschlag.
         b.stahl({0.0f, -0.027f, 0.245f}, {0.024f, 0.007f, 0.090f}, DUNKEL);
         b.stahl({0.0f, -0.042f, 0.278f}, {0.020f, 0.026f, 0.018f}, kunststoff, drehungX(-0.42f)); // vorderer Fingerhaken
         b.stahl({0.0f, -0.036f, 0.212f}, {0.018f, 0.016f, 0.014f}, STAHL, drehungX(0.30f));      // hinterer Anschlag
         b.zylinderX({0.0f, -0.027f, 0.245f}, 0.0055f, 0.026f, STIFT, InstanzArt::WaffenBlank);
         linkeHand = {-0.004f, -0.040f, 0.228f};
-    } else if (unterlauf == "zweibein") {
+    } else if (unterlauf == "bipod") {
         // Zwei runde Beine mit Gelenkblock, Federringen und Gummifüßen.
         const float auf = std::clamp(zweibeinAnteil, 0.0f, 1.0f);
         b.stahl({0.0f, -0.030f, 0.32f}, {0.042f, 0.014f, 0.028f}, STAHL);
@@ -589,7 +589,7 @@ Vec3 zeichneUnterlauf(Bauer& b, WaffenModell& modell, const std::string& unterla
             b.roh(gelenk * verschiebung({0.0f, 0.0f, -0.205f}) * skalierung({0.017f, 0.013f, 0.015f}), GUMMI,
                   InstanzArt::WaffenPolymer, Form::Fase);
         }
-    } else if (unterlauf == "granatwerfer") {
+    } else if (unterlauf == "grenade_launcher") {
         b.zylinderZ({0.0f, -0.052f, 0.25f}, 0.044f, 0.23f, STAHL);
         b.zylinderZ({0.0f, -0.052f, 0.185f}, 0.048f, 0.095f, kunststoff, InstanzArt::WaffenPolymer); // gerippter Griff
         for (int i = 0; i < 4; ++i) {
@@ -600,7 +600,7 @@ Vec3 zeichneUnterlauf(Bauer& b, WaffenModell& modell, const std::string& unterla
         b.stahl({0.0f, -0.050f, 0.115f}, {0.030f, 0.034f, 0.050f}, DUNKEL);
         b.stahl({0.0f, 0.040f, 0.16f}, {0.006f, 0.024f, 0.004f}, GELB, Mat4{}, Form::Quader);
         linkeHand = {-0.004f, -0.082f, 0.22f};
-    } else if (unterlauf == "schrotflinte") {
+    } else if (unterlauf == "shotgun") {
         b.stahl({0.0f, -0.028f, 0.245f}, {0.024f, 0.016f, 0.16f}, DUNKEL); // Schienen-Klemmbrücke
         b.zylinderZ({0.0f, -0.044f, 0.27f}, 0.026f, 0.30f, STAHL);
         b.zylinderZ({0.0f, -0.068f, 0.24f}, 0.020f, 0.20f, DUNKEL);
@@ -625,7 +625,7 @@ Vec3 zeichneSeitenschiene(Bauer& b, const std::string& seite) {
         b.zylinderY({-0.038f, 0.025f, 0.292f}, 0.012f, 0.005f, STIFT, InstanzArt::WaffenBlank); // Modus-Rad
         return {-0.038f, 0.016f, 0.335f};
     }
-    if (seite == "taktik_laser") {
+    if (seite == "tactical_laser") {
         // Kompakter Taktik-Quickscope-Laser im schlanken FDE/Bronze-Gehäuse mit grüner Laserdiode.
         b.stahl({-0.024f, 0.012f, 0.302f}, {0.014f, 0.014f, 0.038f}, DUNKEL); // Seitenhalter-Klemmbrücke
         b.stahl({-0.036f, 0.012f, 0.302f}, {0.018f, 0.019f, 0.054f}, BRONZE);
@@ -635,7 +635,7 @@ Vec3 zeichneSeitenschiene(Bauer& b, const std::string& seite) {
         b.zylinderY({-0.036f, 0.023f, 0.302f}, 0.010f, 0.004f, STIFT, InstanzArt::WaffenBlank);
         return {-0.036f, 0.014f, 0.338f};
     }
-    if (seite == "lampe") {
+    if (seite == "flashlight") {
         b.stahl({-0.028f, 0.012f, 0.290f}, {0.012f, 0.016f, 0.036f}, STAHL); // Seitenhalter
         b.zylinderZ({-0.040f, 0.012f, 0.290f}, 0.024f, 0.078f, DUNKEL);
         b.zylinderZ({-0.040f, 0.012f, 0.249f}, 0.021f, 0.008f, GUMMI, InstanzArt::WaffenPolymer); // Druckschalter hinten
@@ -658,19 +658,19 @@ void zeichneAnhaenger(Bauer& b, const std::string& form, unsigned int farbe, flo
     b.setze(altEins ? schwenk : altBasis * schwenk);
 
     b.zylinderY({-0.026f, -0.031f, -0.095f}, 0.003f, 0.028f, STIFT, InstanzArt::WaffenBlank);
-    if (form == "anhaenger_marke") {
+    if (form == "charm_dogtag") {
         b.blank({-0.026f, -0.055f, -0.093f}, {0.003f, 0.026f, 0.017f}, farbe, drehungY(0.25f));
         b.blank({-0.028f, -0.057f, -0.098f}, {0.003f, 0.026f, 0.017f}, dunkler(farbe, 0.85f), drehungY(-0.35f));
-    } else if (form == "anhaenger_wuerfel") {
+    } else if (form == "charm_cube") {
         b.polymer({-0.026f, -0.054f, -0.095f}, {0.016f, 0.016f, 0.016f}, farbe, drehungY(0.6f));
         b.teil({-0.035f, -0.054f, -0.095f}, {0.002f, 0.004f, 0.004f}, 0xF2F2F2, drehungY(0.6f), InstanzArt::Normal);
         b.teil({-0.026f, -0.046f, -0.095f}, {0.004f, 0.002f, 0.004f}, 0xF2F2F2, drehungY(0.6f), InstanzArt::Normal);
-    } else if (form == "anhaenger_stern") {
+    } else if (form == "charm_star") {
         for (int i = 0; i < 3; ++i) {
             b.blank({-0.026f, -0.056f, -0.095f}, {0.004f, 0.026f, 0.007f}, farbe,
                     drehungX(static_cast<float>(i) * PI / 3.0f));
         }
-    } else if (form == "trophaee_juggernaut_helm") {
+    } else if (form == "trophy_juggernaut_helmet") {
         // Mini-Juggernaut-Vollhelm: schwere oliv-braune Bombenanzug-Kuppel, Warnstreifen & leuchtendes Amber-Visier.
         const Vec3 c{-0.026f, -0.056f, -0.095f};
         constexpr unsigned int OLIV = 0x565440;
@@ -686,7 +686,7 @@ void zeichneAnhaenger(Bauer& b, const std::string& form, unsigned int farbe, flo
         // Seitliche Ohr-Kapseln / Schrauben
         b.zylinderZ(c + Vec3{0.0f, -0.001f, 0.010f}, 0.006f, 0.004f, STIFT, InstanzArt::WaffenBlank);
         b.zylinderZ(c + Vec3{0.0f, -0.001f, -0.010f}, 0.006f, 0.004f, STIFT, InstanzArt::WaffenBlank);
-    } else if (form == "trophaee_rotes_fass") {
+    } else if (form == "trophy_red_barrel") {
         // Mini-Explosivfass: karmesinroter Zylinder mit Metall-Sicken, schwarz-gelbem Warnring & Deckelstopfen.
         const Vec3 c{-0.026f, -0.057f, -0.095f};
         constexpr unsigned int ROT_FASS = 0xCC241C;
@@ -703,7 +703,7 @@ void zeichneAnhaenger(Bauer& b, const std::string& form, unsigned int farbe, flo
         // Deckel-Verschlüsse oben
         b.zylinderY(c + Vec3{0.003f, 0.0135f, 0.002f}, 0.003f, 0.0025f, STIFT, InstanzArt::WaffenBlank);
         b.zylinderY(c + Vec3{-0.003f, 0.0135f, -0.002f}, 0.002f, 0.002f, STIFT, InstanzArt::WaffenBlank);
-    } else if (form == "trophaee_sniper_patrone") {
+    } else if (form == "trophy_sniper_round") {
         // Polierte .338-Lapua-Scharfschützenpatrone: Messinghülse + Kupfer-Spitzgeschoss nach unten.
         const Vec3 c{-0.026f, -0.059f, -0.095f};
         constexpr unsigned int MESSING = 0xD8B044;
@@ -719,7 +719,7 @@ void zeichneAnhaenger(Bauer& b, const std::string& form, unsigned int farbe, flo
         b.zylinderY(c + Vec3{0.0f, -0.0155f, 0.0f}, 0.0038f, 0.0035f, KUPFER, InstanzArt::WaffenBlank);
         b.zylinderY(c + Vec3{0.0f, -0.0185f, 0.0f}, 0.0020f, 0.0030f, KUPFER, InstanzArt::WaffenBlank);
         b.zylinderY(c + Vec3{0.0f, -0.0205f, 0.0f}, 0.0010f, 0.0016f, VERSCHLUSS, InstanzArt::WaffenBlank); // Stahlspitze
-    } else if (form == "trophaee_bomber_zuender") {
+    } else if (form == "trophy_bomber_detonator") {
         // Entschärfter Sprengzünder: kompaktes dunkles Sprengpaket, blinkende rote LED, Status-LED & Antennenstummel.
         const Vec3 c{-0.026f, -0.056f, -0.095f};
         b.polymer(c, {0.012f, 0.022f, 0.017f}, DUNKEL);                                     // Zünder-Gehäuse
@@ -733,7 +733,7 @@ void zeichneAnhaenger(Bauer& b, const std::string& form, unsigned int farbe, flo
         // Kippschalter & Antennen-Stummel oben
         b.zylinderY(c + Vec3{0.001f, 0.015f, 0.005f}, 0.0020f, 0.011f, STIFT, InstanzArt::WaffenBlank);
         b.zylinderY(c + Vec3{0.001f, 0.021f, 0.005f}, 0.0034f, 0.0026f, 0xCC2820, InstanzArt::Normal);
-    } else if (form == "trophaee_hardcore_schaedel") {
+    } else if (form == "trophy_hardcore_skull") {
         // Hardcore-Schädel: scharf geschnittener Elfenbein-/Gold-Schädel mit dunklen Augenhöhlen & gekreuzten Akzenten.
         const Vec3 c{-0.026f, -0.056f, -0.095f};
         constexpr unsigned int ELFENBEIN = 0xE6DFCC;

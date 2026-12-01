@@ -487,8 +487,8 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         }
         std::string token, name, fehler;
         if (!konten_->registriere(felder["name"], felder["password"], quelleIp, &token, &name, &fehler)) {
-            const int code = fehler.find("vergeben") != std::string::npos ? 409
-                             : (fehler.find("Zu viele") != std::string::npos ? 429 : 400);
+            const int code = fehler.find("already taken") != std::string::npos ? 409
+                             : (fehler.find("Too many") != std::string::npos ? 429 : 400);
             fehlerAntwort(code, fehler);
             return;
         }
@@ -505,7 +505,7 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         }
         std::string token, name, fehler;
         if (!konten_->anmelden(felder["name"], felder["password"], quelleIp, &token, &name, &fehler)) {
-            const int code = fehler.find("Zu viele") != std::string::npos ? 429 : 401;
+            const int code = fehler.find("Too many") != std::string::npos ? 429 : 401;
             fehlerAntwort(code, fehler);
             return;
         }
@@ -567,7 +567,7 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         }
         std::string neuesToken, neuerName, fehler;
         if (!konten_->aendereName(kontoId, felder["name"], &neuesToken, &neuerName, &fehler)) {
-            const int code = fehler.find("vergeben") != std::string::npos ? 409 : 400;
+            const int code = fehler.find("already taken") != std::string::npos ? 409 : 400;
             fehlerAntwort(code, fehler);
             return;
         }

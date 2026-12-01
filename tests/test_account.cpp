@@ -179,7 +179,7 @@ TEST_CASE("Konto: Validierung, Registrierung, Login, Token, Rate-Limit und Anti-
     BauSpeicher cheatBau;
     cheatBau.aktuell.primaer = WaffenKlasse::Schrotflinte;
     cheatBau.aktuell.rauch = true;
-    cheatBau.aktuell.perks[2] = "zaeh";
+    cheatBau.aktuell.perks[2] = "tough";
     BauSpeicher sauber;
     REQUIRE(speicher.speichereBauten("ammar", cheatBau, &sauber, &fehler));
     CHECK(sauber.aktuell.primaer == WaffenKlasse::Sturmgewehr); // zurückgesetzt auf freigeschaltetes M4A1
@@ -190,16 +190,16 @@ TEST_CASE("Konto: Validierung, Registrierung, Login, Token, Rate-Limit und Anti-
     // behält freie – beim Speichern und beim nächsten Laden des Profils.
     BauSpeicher cheatAussehen;
     cheatAussehen.aussehen.skin = "skin_vex";                // gesperrt (3 VEX-Siege)
-    cheatAussehen.aussehen.kopf = "gesicht_sonnenbrille";    // gehört in den Platz „gesicht“
+    cheatAussehen.aussehen.kopf = "face_sunglasses";    // gehört in den Platz „gesicht“
     cheatAussehen.aussehen.ruecken = "gibts_nicht";          // unbekannt
-    cheatAussehen.aussehen.bild = "bild_fadenkreuz";         // frei
-    cheatAussehen.aussehen.banner = "banner_flecken";        // frei
+    cheatAussehen.aussehen.bild = "picture_crosshair";         // frei
+    cheatAussehen.aussehen.banner = "banner_woodland";        // frei
     REQUIRE(speicher.speichereBauten("ammar", cheatAussehen, &sauber, &fehler));
     CHECK(sauber.aussehen.skin.empty());
     CHECK(sauber.aussehen.kopf.empty());
     CHECK(sauber.aussehen.ruecken.empty());
-    CHECK(sauber.aussehen.bild == "bild_fadenkreuz");
-    CHECK(sauber.aussehen.banner == "banner_flecken");
+    CHECK(sauber.aussehen.bild == "picture_crosshair");
+    CHECK(sauber.aussehen.banner == "banner_woodland");
     KontoProfil profilNachher;
     REQUIRE(speicher.ladeProfil("ammar", &profilNachher, &fehler));
     CHECK(profilNachher.bauten.aussehen == sauber.aussehen);

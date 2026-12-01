@@ -330,7 +330,7 @@ void zeichneSchriftAnzeige(AppZustand& a, const FrameKontext& f, const AnzeigeZu
     }
     // M5d, Schritt 16.2: kurze Meldung unten rechts (Screenshot gespeichert).
     if (!a.ui.notizText.empty()) {
-        anzeige.zeichneNotiz(a.ui.notizText, "kamera", static_cast<float>(f.laufzeit - a.ui.notizStart), zeichner.breite(),
+        anzeige.zeichneNotiz(a.ui.notizText, "camera", static_cast<float>(f.laufzeit - a.ui.notizStart), zeichner.breite(),
                              zeichner.hoehe(), akzentRgb(a.einstellungen.akzent));
         if (f.laufzeit - a.ui.notizStart > 3.0) a.ui.notizText.clear();
     }

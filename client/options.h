@@ -72,9 +72,9 @@ struct Optionen {
     bool messen = false;          // Bildzeiten mitschreiben und auswerten
     bool testMenue = false;       // Menü und Debug-Anzeige sofort öffnen und ein Bild davon speichern
     bool testWerkbank = false;    // Werkbank sofort öffnen und ein Bild davon speichern
-    std::string testSlot;         // welcher Slot dabei gewählt ist (z. B. "muendung")
+    std::string testSlot;         // welcher Slot dabei gewählt ist (z. B. "muzzle")
     bool testWerkbankOrte = false; // schreibt laufend auf, wo die anklickbaren Stellen der Werkbank liegen
-    std::string testWerkbankWaffe; // welche Waffe die Werkbank zeigt (M4), z. B. "pistole"
+    std::string testWerkbankWaffe; // welche Waffe die Werkbank zeigt (M4), z. B. "pistol"
     bool testWerkbankLoadout = false; // die Werkbank öffnet im Loadout-Hauptmenü
     bool testWerkbankPraxis = false;  // öffnet die Details-Spalte in der Umbau-Ansicht
     bool testWerkbankUiAus = false;   // startet die Werkbank mit ausgeblendetem UI (Taste H)

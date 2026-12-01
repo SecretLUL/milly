@@ -62,7 +62,7 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
 
     const float kleinG = s.schrift * 0.86f;
     d->AddText(s.normal, kleinG, ImVec2(ta.x + rand, ta.y + std::round(24.0f * m)), stilFarbe(s.akzent),
-               T("konto.ueber", "ONLINE-KONTO"));
+               T("account.online_account", "ONLINE ACCOUNT"));
     const float titelG = std::round(56.0f * m);
     const float titelY = ta.y + std::round(24.0f * m) + kleinG * 1.05f;
     d->AddText(s.fett, titelG, ImVec2(ta.x + rand - 0.03f * titelG, titelY), stilFarbe(s.text), "MILLY");
@@ -85,19 +85,18 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
 
         ImGui::PushTextWrapPos(ta.x + rand + innenB);
         ImGui::TextColored(s.blass, "%s",
-                           T("konto.angemeldet_hinweis",
-                             "Du bist online angemeldet. Dein Fortschritt (Level, Waffen, Tarnmuster, Aufgaben und Loadouts) "
+                           T("account.you_re_logged_in_online", "You're logged in online. Your progress (level, weapons, camos, challenges and loadouts) is saved securely on the server – in Solo and Co-op."
                              "wird sicher auf dem Server gespeichert – im Solo und im Koop."));
         ImGui::PopTextWrapPos();
         ImGui::Dummy(ImVec2(0.0f, 22.0f * m));
 
         const float knopfH = std::round(46.0f * m);
-        if (stilKnopf(T("konto.abmelden", "ABMELDEN"), ImVec2(innenB, knopfH))) {
+        if (stilKnopf(T("account.logout", "LOG OUT"), ImVec2(innenB, knopfH))) {
             ergebnis.abmelden = true;
             leereKontoPasswoerter();
         }
         ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
-        if (stilKnopf(T("allgemein.zurueck", "ZURÜCK"), ImVec2(innenB, knopfH), true)) {
+        if (stilKnopf(T("common.back", "BACK"), ImVec2(innenB, knopfH), true)) {
             ergebnis.schliessen = true;
         }
         if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ergebnis.schliessen = true;
@@ -126,8 +125,8 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
                 kontoLokalFehler_.clear();
             }
         };
-        zeichneReiter(0, T("konto.tab_anmelden", "ANMELDEN"), rStart.x, halb);
-        zeichneReiter(1, T("konto.tab_erstellen", "KONTO ERSTELLEN"), rStart.x + halb, innenB - halb);
+        zeichneReiter(0, T("account.log_in_2", "LOG IN"), rStart.x, halb);
+        zeichneReiter(1, T("account.create_account_2", "CREATE ACCOUNT"), rStart.x + halb, innenB - halb);
         ImGui::SetCursorScreenPos(ImVec2(rStart.x, rStart.y + reiterH + std::round(16.0f * m)));
 
         auto feldTitel = [&](const char* titel) {
@@ -137,22 +136,22 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
         };
 
         ImGui::BeginDisabled(daten.arbeitet);
-        feldTitel(T("konto.benutzername", "BENUTZERNAME"));
+        feldTitel(T("account.username", "USERNAME"));
         ImGui::InputText("##k_name", kontoName_, sizeof kontoName_);
         ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
 
-        feldTitel(T("konto.passwort", "PASSWORT"));
+        feldTitel(T("account.password", "PASSWORD"));
         const bool enter1 = ImGui::InputText("##k_pw", kontoPasswort_, sizeof kontoPasswort_,
                                              ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
         bool enter2 = false;
         if (kontoReiter_ == 1) {
             ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
-            feldTitel(T("konto.passwort_wiederholen", "PASSWORT WIEDERHOLEN"));
+            feldTitel(T("account.repeat_password", "REPEAT PASSWORD"));
             enter2 = ImGui::InputText("##k_pw2", kontoPasswort2_, sizeof kontoPasswort2_,
                                       ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
         }
         ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
-        feldTitel(T("konto.server", "SERVER-ADRESSE (API)"));
+        feldTitel(T("account.server_address_api", "SERVER ADDRESS (API)"));
         const bool enter3 = ImGui::InputTextWithHint("##k_api", "https://milly-api.example.com", kontoApi_,
                                                      sizeof kontoApi_, ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::EndDisabled();
@@ -171,8 +170,8 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
                 ImGui::PushFont(s.normal, s.schrift * 0.86f);
                 ImGui::TextColored(s.blass, "%s",
                                    kontoReiter_ == 1
-                                       ? T("konto.hinweis_erstellen", "3–20 Zeichen (Buchstaben, Ziffern, _ oder -), Passwort ab 8 Zeichen.")
-                                       : T("konto.hinweis_anmelden", "Nach der Anmeldung bleibst du automatisch eingeloggt. Übertragung per HTTPS."));
+                                       ? T("account.k_3_20_characters_letters_digits", "3–20 characters (letters, digits, _ or -), password at least 8 characters.")
+                                       : T("account.after_logging_in_you_stay", "After logging in, you stay signed in automatically. Transmitted via HTTPS."));
                 ImGui::PopFont();
                 ImGui::PopTextWrapPos();
             }
@@ -181,8 +180,8 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
         ImGui::Dummy(ImVec2(0.0f, 12.0f * m));
         const float knopfH = std::round(46.0f * m);
         ImGui::BeginDisabled(daten.arbeitet);
-        const bool los = stilKnopf(kontoReiter_ == 1 ? T("konto.knopf_erstellen", "KONTO ERSTELLEN")
-                                                     : T("konto.knopf_anmelden", "ANMELDEN"),
+        const bool los = stilKnopf(kontoReiter_ == 1 ? T("account.create_account", "CREATE ACCOUNT")
+                                                     : T("account.log_in", "LOG IN"),
                                    ImVec2(innenB, knopfH), true) ||
                          enter1 || enter2 || enter3;
         if (los) {
@@ -198,14 +197,14 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
             ergebnis.apiUrl = apiStr;
             std::string f;
             if (apiStr.empty()) {
-                kontoLokalFehler_ = T("konto.fehler_server_leer", "Bitte die Server-Adresse (API) eingeben.");
+                kontoLokalFehler_ = T("account.please_enter_the_server_address", "Please enter the server address (API).");
             } else if (kontoReiter_ == 1) {
                 if (!benutzernameGueltig(nameStr, &f)) {
                     kontoLokalFehler_ = f;
                 } else if (!passwortGueltig(pwStr, &f)) {
                     kontoLokalFehler_ = f;
                 } else if (pwStr != std::string(kontoPasswort2_)) {
-                    kontoLokalFehler_ = T("konto.fehler_pw_ungleich", "Die beiden Passwörter stimmen nicht überein.");
+                    kontoLokalFehler_ = T("account.the_two_passwords_don_t", "The two passwords don't match.");
                 } else {
                     kontoLokalFehler_.clear();
                     ergebnis.registrieren = true;
@@ -214,7 +213,7 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
                 }
             } else {
                 if (nameStr.empty() || pwStr.empty()) {
-                    kontoLokalFehler_ = T("konto.fehler_leer", "Bitte Benutzername und Passwort eingeben.");
+                    kontoLokalFehler_ = T("account.please_enter_a_username_and", "Please enter a username and password.");
                 } else {
                     kontoLokalFehler_.clear();
                     ergebnis.anmelden = true;
@@ -231,21 +230,20 @@ KontoMenueErgebnis Menue::zeichneKonto(const KontoMenueDaten& daten) {
         ImGui::Dummy(ImVec2(0.0f, 12.0f * m));
 
         if (daten.beimStart) {
-            if (stilKnopf(T("konto.offline_spielen", "OFFLINE SPIELEN"), ImVec2(innenB, std::round(42.0f * m)))) {
+            if (stilKnopf(T("account.play_offline", "PLAY OFFLINE"), ImVec2(innenB, std::round(42.0f * m)))) {
                 ergebnis.offlineSpielen = true;
             }
             ImGui::PushTextWrapPos(ta.x + rand + innenB);
             ImGui::PushFont(s.normal, s.schrift * 0.82f);
             ImGui::TextColored(s.blass, "%s",
-                               T("konto.offline_hinweis",
-                                 "Getrennter lokaler Offline-Spielstand (wird nicht aufs Online-Konto übertragen)."));
+                               T("account.separate_local_offline_save_not", "Separate local offline save (not transferred to the online account)."));
             ImGui::PopFont();
             ImGui::PopTextWrapPos();
             if (!daten.arbeitet && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsAnyItemActive()) {
                 ergebnis.offlineSpielen = true;
             }
         } else {
-            if (stilKnopf(T("allgemein.zurueck", "ZURÜCK"), ImVec2(innenB, std::round(42.0f * m)))) {
+            if (stilKnopf(T("common.back", "BACK"), ImVec2(innenB, std::round(42.0f * m)))) {
                 ergebnis.schliessen = true;
             }
             if (!daten.arbeitet && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsAnyItemActive()) {

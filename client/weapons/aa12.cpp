@@ -34,7 +34,7 @@ constexpr unsigned int MAG_GRAU = 0x2F333A;    // dunkles Anthrazit-Stahlmagazin
 void baueAa12(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) {
     Bauer b{modell};
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "tarnfarbe";
+    const bool getarnt = kosmetik == "camo";
     unsigned int kunststoff = 0x24272C;
     if (getarnt) {
         kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
@@ -111,17 +111,17 @@ void baueAa12(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell
     // --- 2) Freiliegender gebürsteter 12-Gauge-Stahllauf & Mündung --------------
     const std::string& lauf = t.form(Slot::Lauf);
     float laufLaenge = 0.215f, laufDicke = 0.023f;
-    if (lauf == "lauf_kurz") laufLaenge = 0.130f;
-    else if (lauf == "lauf_carbon") {
+    if (lauf == "barrel_short") laufLaenge = 0.130f;
+    else if (lauf == "barrel_carbon") {
         laufLaenge = 0.160f;
         laufDicke = 0.024f;
-    } else if (lauf == "lauf_lang") laufLaenge = 0.310f;
-    else if (lauf == "lauf_schwer") laufDicke = 0.0305f;
+    } else if (lauf == "barrel_long") laufLaenge = 0.310f;
+    else if (lauf == "barrel_heavy") laufDicke = 0.0305f;
     const float laufEnde = aa12::LAUF_ANFANG + laufLaenge;
     // Laufbuchse bündig in der Stirnwand
     b.zylinderZ({0.0f, aa12::LAUF_Y, naseVorn}, laufDicke + 0.0055f, 0.010f, DUNKEL);
     // Runder freiliegender Lauf (Standard: blanker gebürsteter Edelstahl wie im Foto!)
-    if (lauf == "lauf_carbon") {
+    if (lauf == "barrel_carbon") {
         b.zylinderZ({0.0f, aa12::LAUF_Y, aa12::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke, laufLaenge, 0x22252A);
         for (int i = 0; i < 3; ++i) {
             b.zylinderZ({0.0f, aa12::LAUF_Y, naseVorn + 0.032f + 0.034f * static_cast<float>(i)}, laufDicke + 0.0028f,
@@ -132,7 +132,7 @@ void baueAa12(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell
                     InstanzArt::WaffenBlank);
         // Feine gedrehte Mündungsring-Kerbe kurz vor dem Laufende (wie im Referenzfoto!)
         b.zylinderZ({0.0f, aa12::LAUF_Y, laufEnde - 0.024f}, laufDicke + 0.0006f, 0.0020f, STAHL);
-        if (lauf == "lauf_schwer") {
+        if (lauf == "barrel_heavy") {
             for (int i = 0; i < 3; ++i) {
                 b.zylinderZ({0.0f, aa12::LAUF_Y, naseVorn + 0.040f + 0.048f * static_cast<float>(i)}, 0.0365f, 0.010f,
                             aa12::EDELSTAHL, InstanzArt::WaffenBlank);
@@ -187,27 +187,27 @@ void baueAa12(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell
         // Bündiger Griffhals unter dem System
         b.polymer({0.0f, -0.047f, -0.071f}, {0.036f, 0.022f, 0.046f}, kunststoff);
         // Geschwungener 2-Segment-Griff mit weicher Fingerkontur, gerundetem Rücken & ausgestelltem Fuß
-        const float breiteExtra = griff == "griff_ergonomisch" ? 0.005f : 0.0f;
+        const float breiteExtra = griff == "grip_ergonomic" ? 0.005f : 0.0f;
         b.polymer({0.0f, -0.074f, -0.077f}, {0.034f + breiteExtra, 0.056f, 0.040f}, kunststoff, obenNeig);
         b.polymer({0.0f, -0.068f, -0.056f}, {0.028f + breiteExtra, 0.014f, 0.011f}, kunststoff, obenNeig); // Fingerkontur
         b.polymer({0.0f, -0.111f, -0.093f}, {0.035f + breiteExtra, 0.052f, 0.043f}, kunststoff, untenNeig);
         b.teil({0.0f, -0.091f, -0.103f}, {0.031f + breiteExtra, 0.078f, 0.018f}, kunststoff, drehungX(0.37f),
                InstanzArt::WaffenPolymer, Form::Zylinder); // gerundeter Griff-Rücken
         b.polymer({0.0f, -0.134f, -0.101f}, {0.037f + breiteExtra, 0.013f, 0.050f},
-                  griff == "griff_ergonomisch" ? GUMMI : kunststoff, drehungX(0.22f)); // gerundete Ferse
+                  griff == "grip_ergonomic" ? GUMMI : kunststoff, drehungX(0.22f)); // gerundete Ferse
 
         // Vertiefte dunkle Griffschalen-Inlays beidseitig (folgen dem Griffbogen, tragen auch alle Skins!)
         b.polymer({0.0f, -0.076f, -0.078f}, {0.0358f + breiteExtra, 0.040f, 0.024f}, inlayFarbe, obenNeig);
         b.polymer({0.0f, -0.109f, -0.093f}, {0.0364f + breiteExtra, 0.037f, 0.025f}, inlayFarbe, untenNeig);
 
-        if (griff == "griffband") {
+        if (griff == "grip_tape") {
             for (int i = 0; i < 3; ++i) {
                 const float f = static_cast<float>(i);
                 b.polymer({0.0f, -0.062f - 0.024f * f, -0.072f - 0.0095f * f}, {0.039f, 0.011f, 0.046f}, 0x8F7F5E,
                           i == 0 ? obenNeig : untenNeig);
             }
             b.polymer({-0.0246f, -0.024f, -0.078f}, {0.004f, 0.016f, 0.036f}, 0x8F7F5E);
-        } else if (griff == "griff_schnellziel") {
+        } else if (griff == "grip_quick_ads") {
             for (int i = 0; i < 3; ++i) {
                 const float f = static_cast<float>(i);
                 b.polymer({0.0f, -0.062f - 0.024f * f, -0.072f - 0.0095f * f}, {0.039f, 0.0095f, 0.046f}, 0xC83A28,
@@ -234,7 +234,7 @@ void baueAa12(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell
 
     // 3) Gebogener Edelstahl-Abzug (Match-Abzug rot eloxiert; Feuerwahlhebel links)
     const std::string& abzug = t.form(Slot::Abzug);
-    const bool matchAbzug = abzug == "abzug_match";
+    const bool matchAbzug = abzug == "match_trigger";
     const InstanzArt abzugArt = matchAbzug ? InstanzArt::WaffenStahl : InstanzArt::WaffenBlank;
     const unsigned int abzugFarbe = matchAbzug ? 0xC43A2E : aa12::EDELSTAHL;
     b.teil({0.0f, -0.050f, -0.025f}, {0.0052f, 0.015f, 0.0055f}, abzugFarbe, drehungX(-0.12f), abzugArt, Form::Fase);
@@ -244,7 +244,7 @@ void baueAa12(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell
         b.stahl({-0.0244f, -0.024f, -0.008f}, {0.0036f, 0.0055f, 0.016f}, 0xC8372B, Mat4{}, Form::Quader);
     }
     b.zylinderX({-0.0244f, -0.016f, -0.056f}, 0.009f, 0.0046f, STIFT, InstanzArt::WaffenBlank);
-    if (abzug == "abzug_umbau") {
+    if (abzug == "trigger_conversion") {
         b.stahl({-0.0248f, -0.016f, -0.066f}, {0.0042f, 0.0075f, 0.024f}, GELB, drehungX(-0.55f));
     } else {
         b.stahl({-0.0246f, -0.016f, -0.064f}, {0.0034f, 0.0055f, 0.018f}, DUNKEL, drehungX(-0.30f));
@@ -304,7 +304,7 @@ void baueAa12(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell
     const Vec3 versatz{0.0f, -0.22f * tief, 0.011f * tief};
     const std::string& mag = t.form(Slot::Magazin);
     if (!haltung.magazinWeg) {
-        if (mag == "trommel") {
+        if (mag == "drum") {
             // Ikonische große 20-Schuss-AA-12-Trommel mit Zuführturm, gerippter Stirn & Edelstahl-Spannknopf!
             const Vec3 tm = Vec3{0.0f, -0.128f, 0.074f} + versatz;
             b.stahl(Vec3{0.0f, -0.052f, 0.069f} + versatz, {0.035f, 0.054f, 0.070f}, aa12::MAG_GRAU);
@@ -323,8 +323,8 @@ void baueAa12(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell
             }
         } else {
             // Leicht nach vorn geneigtes anthrazitfarbenes AA-12-Stahl-Kastenmagazin (wie im Referenzfoto!)
-            const bool lang = mag == "magazin_erweitert";
-            const bool kurz = mag == "magazin_kompakt";
+            const bool lang = mag == "mag_extended";
+            const bool kurz = mag == "mag_compact";
             const float h = lang ? 0.214f : (kurz ? 0.108f : 0.156f);
             const float neigW = -0.050f;
             const Mat4 magNeig = drehungX(neigW);

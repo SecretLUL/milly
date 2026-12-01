@@ -1569,19 +1569,19 @@ TEST_CASE("Integration: Armbrust-Bolzen gegen Schildtraeger (Block, AP-Fenster-D
     CHECK(hpNachher == doctest::Approx(hpStart));
 
     // 2. Panzerbrechender Bolzen auf Schildplatte: reduzierter AP-Durchschlag.
-    schiesseArmbrustAuf("bolzen_panzer", 1.10f, schildTreffer, fensterBruch, hpNachher, schildOffenNachher, fensterNachher);
+    schiesseArmbrustAuf("bolt_ap", 1.10f, schildTreffer, fensterBruch, hpNachher, schildOffenNachher, fensterNachher);
     CHECK(schildTreffer);
     CHECK(hpNachher < hpStart);
     CHECK(hpNachher > hpStart - 120.0f);
 
     // 3. Panzerbrechender Bolzen auf Glas-Sichtfenster: durchschlägt Glas sofort -> Kopfschuss!
-    schiesseArmbrustAuf("bolzen_panzer", 1.61f, schildTreffer, fensterBruch, hpNachher, schildOffenNachher, fensterNachher);
+    schiesseArmbrustAuf("bolt_ap", 1.61f, schildTreffer, fensterBruch, hpNachher, schildOffenNachher, fensterNachher);
     CHECK(fensterBruch);
     CHECK_FALSE(fensterNachher);
     CHECK(hpNachher < hpStart - 100.0f);
 
     // 4. Sprengspitzen-Bolzen auf Schildplatte: klebt am Schild, explodiert und öffnet die Deckung!
-    schiesseArmbrustAuf("bolzen_spreng", 1.10f, schildTreffer, fensterBruch, hpNachher, schildOffenNachher, fensterNachher);
+    schiesseArmbrustAuf("bolt_explosive", 1.10f, schildTreffer, fensterBruch, hpNachher, schildOffenNachher, fensterNachher);
     CHECK(schildTreffer);
     CHECK(hpNachher < hpStart);
     CHECK(schildOffenNachher > 0.4f);

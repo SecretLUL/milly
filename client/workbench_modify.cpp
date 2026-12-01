@@ -515,7 +515,7 @@ BuehneErgebnis zeichneCalloutBuehne(WerkbankKontext& ctx, const UmbauLayout& lay
 
                 // Untere Zeile: Name des angebauten Teils oder „Standard“.
                 const float zeile2Y = k.rectMax.y - teilG - std::round(10.0f * m);
-                const std::string teilName = teil ? Tw(teil->name) : std::string(T("werkbank.slot_standard", "Standard"));
+                const std::string teilName = teil ? Tw(teil->name) : std::string(T("workbench.default", "Default"));
                 const ImU32 teilFarbe = k.aktiv ? HELL : (belegt ? HELL : stilFarbe(s.blass, 0.72f));
                 const std::string teilKurz = kuerzeText(belegt ? schriftFett() : schriftNormal(), teilG, teilName,
                                                         std::max(30.0f, (k.rectMax.x - k.rectMin.x) - 2.0f * kartenPadX));
@@ -642,7 +642,7 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
         const bool zuUeber = ImGui::IsItemHovered();
         dl->AddRectFilled(zuPos, ImVec2(zuPos.x + zuKante, zuPos.y + zuKante),
                           zuUeber ? IM_COL32(55, 65, 80, 220) : IM_COL32(30, 38, 48, 160), 4.0f * m);
-        menueSymbolMitte(dl, "kreuz", zuPos.x + 0.5f * zuKante, zuPos.y + 0.5f * zuKante, 0.52f * zuKante,
+        menueSymbolMitte(dl, "cross", zuPos.x + 0.5f * zuKante, zuPos.y + 0.5f * zuKante, 0.52f * zuKante,
                          zuUeber ? HELL : BLASS);
 
         const float trennY = popMin.y + padInnen + kopfH - 2.0f * m;
@@ -681,7 +681,7 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
                 const ImU32 tf = istLeer ? SCHRIFT_DUNKEL : (ueber ? HELL : BLASS);
                 ldl->AddText(istLeer ? schriftFett() : schriftNormal(), textG,
                              ImVec2(std::round(ra.x + 10.0f * m), std::round(ra.y + 0.5f * (zeileH - textG))),
-                             tf, T("werkbank.slot_leer", "Leer"));
+                             tf, T("workbench.empty", "Empty"));
             }
 
             // Alle kompatiblen Teile dieses Slots.
@@ -731,7 +731,7 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
                 if (!offen) {
                     const float lh = std::round(13.5f * m);
                     rechtsX -= lh;
-                    menueSymbolBei(ldl, "schloss", rechtsX, ra.y + 0.5f * (zeileH - lh), lh, BLASS);
+                    menueSymbolBei(ldl, "lock", rechtsX, ra.y + 0.5f * (zeileH - lh), lh, BLASS);
                     const std::string stand = !waffeGesperrt ? kurzerSperrStand(werte, ctx.fortschritt, klasse, a.id) : std::string();
                     if (!stand.empty()) {
                         const ImVec2 stG = schriftFett()->CalcTextSizeA(chipG, 10000.0f, 0.0f, stand.c_str());
@@ -776,12 +776,12 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
 
                 if (ueber) {
                     if (!offen) {
-                        ImGui::SetTooltip("%s", Tf("werkbank.gesperrt_grund", "Gesperrt: {0}",
-                                                   {waffeGesperrt ? std::string(T("werkbank.waffe_gesperrt", "Waffe gesperrt"))
+                        ImGui::SetTooltip("%s", Tf("workbench.locked", "Locked: {0}",
+                                                   {waffeGesperrt ? std::string(T("workbench.weapon_locked", "Weapon locked"))
                                                                   : Tw(ctx.teilSperrGrund(klasse, a.id))})
                                                     .c_str());
                     } else if (angebaut) {
-                        ImGui::SetTooltip("%s", T("werkbank.popover_abwaehlen", "Klicken zum Abbauen"));
+                        ImGui::SetTooltip("%s", T("workbench.click_to_remove", "Click to remove"));
                     }
                 }
             }
@@ -833,7 +833,7 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
             dl->PopClipRect();
         } else {
             dl->AddText(schriftNormal(), descG, ImVec2(popMin.x + padInnen, infoY + 8.0f * m), BLASS,
-                        T("werkbank.slot_leer_hinweis", "In diesem Slot steckt nichts."));
+                        T("workbench.nothing_is_attached_to_this", "Nothing is attached to this slot."));
         }
     }
     ImGui::End();
@@ -874,7 +874,7 @@ void zeichneUmbauWerteKarte(WerkbankKontext& ctx, const UmbauLayout& layout, con
         if (layout.detailsAnteil > 0.02f) {
             const float kopfG = 0.90f * s.schrift;
             const float kopfY = layout.karteOben + layout.kartePad;
-            dl->AddText(schriftFett(), kopfG, ImVec2(innenX, kopfY), stilFarbe(s.akzentHell), T("werkbank.details_titel", "DETAILS"));
+            dl->AddText(schriftFett(), kopfG, ImVec2(innenX, kopfY), stilFarbe(s.akzentHell), T("workbench.details", "DETAILS"));
 
             const float zuKante = std::round(24.0f * m);
             const ImVec2 zuPos(kb.x - layout.kartePad - zuKante, kopfY - 3.0f * m);
@@ -885,7 +885,7 @@ void zeichneUmbauWerteKarte(WerkbankKontext& ctx, const UmbauLayout& layout, con
             const bool zuUeber = ImGui::IsItemHovered();
             dl->AddRectFilled(zuPos, ImVec2(zuPos.x + zuKante, zuPos.y + zuKante),
                               zuUeber ? IM_COL32(55, 65, 80, 220) : IM_COL32(28, 36, 46, 175), 4.0f * m);
-            menueSymbolMitte(dl, "kreuz", zuPos.x + 0.5f * zuKante, zuPos.y + 0.5f * zuKante, 0.52f * zuKante,
+            menueSymbolMitte(dl, "cross", zuPos.x + 0.5f * zuKante, zuPos.y + 0.5f * zuKante, 0.52f * zuKante,
                              zuUeber ? HELL : BLASS);
 
             const float kindY = kopfY + kopfG + std::round(14.0f * m);
@@ -901,11 +901,11 @@ void zeichneUmbauWerteKarte(WerkbankKontext& ctx, const UmbauLayout& layout, con
                         ImGui::GetWindowDrawList()->AddText(schriftFett(), 0.78f * s.schrift, p, BLASS, titel);
                         ImGui::Dummy(ImVec2(1.0f, std::round(22.0f * m)));
                     };
-                    abschnitt(T("werkbank.praxis_tabelle_titel", "PRAXIS"));
+                    abschnitt(T("workbench.range_2", "RANGE"));
                     // (Vergleich mit der nackten Waffe ist aus: Farbe gehört allein der Vorschau.)
                     zeichnePraxisTabelle(ctx, wJetzt, wJetzt, wDann, zeigtVorschau);
                     ImGui::Dummy(ImVec2(1.0f, std::round(8.0f * m)));
-                    abschnitt(T("werkbank.detailwerte_titel", "ALLE WERTE"));
+                    abschnitt(T("workbench.all_values", "ALL VALUES"));
                     zeichneAlleWerteListe(ctx, wJetzt, wDann, zeigtVorschau);
                 }
                 ImGui::EndChild();
@@ -916,13 +916,13 @@ void zeichneUmbauWerteKarte(WerkbankKontext& ctx, const UmbauLayout& layout, con
 
         // 7b. Fester Block am unteren Rand: Titel, sechs Balken, darunter „Außerdem“ bzw. die Praxis-Kurzzeile.
         const float titelG = 0.90f * s.schrift;
-        const char* werteTitel = T("werkbank.waffenwerte_titel", "WAFFENWERTE");
+        const char* werteTitel = T("workbench.weapon_stats", "WEAPON STATS");
         dl->AddText(schriftFett(), titelG, ImVec2(innenX, blockOben + 2.0f * m), stilFarbe(s.akzentHell), werteTitel);
         if (zeigtVorschau) {
             // Rechts neben dem Titel: Für welches Teil die Vorschau gerade gilt.
             const AttachmentWerte* vt = findeAttachment(werte, vorschauTeil, klasse);
-            const std::string voll = Tf("werkbank.vorschau_mit", "Vorschau: {0}",
-                                        {vt ? Tw(vt->name) : std::string(T("werkbank.slot_leer", "Leer"))});
+            const std::string voll = Tf("workbench.preview", "Preview: {0}",
+                                        {vt ? Tw(vt->name) : std::string(T("workbench.empty", "Empty"))});
             const float titelB = schriftFett()->CalcTextSizeA(titelG, 10000.0f, 0.0f, werteTitel).x;
             const float vG = 0.80f * s.schrift;
             const std::string kurz = kuerzeText(schriftNormal(), vG, voll, innenB - titelB - 16.0f * m);
@@ -951,15 +951,15 @@ void zeichneUmbauWerteKarte(WerkbankKontext& ctx, const UmbauLayout& layout, con
         };
         if (zeigtVorschau) {
             if (zeichneWeitereAenderungen(ctx, dl, infoOrt, innenB, wJetzt, wDann, layout.karteInfoZeilen) == 0) {
-                infoZeile(0, BLASS, T("werkbank.aenderung_keine", "Sonst ändert sich nichts."));
+                infoZeile(0, BLASS, T("workbench.nothing_else_changes", "Nothing else changes."));
             }
         } else {
             const PraxisWerte pw = berechnePraxisWerte(werte, wJetzt);
-            const std::string ttk = pw.ttkKoerper25m <= 0.004f ? std::string(T("werkbank_praxis.sofort", "Sofort"))
+            const std::string ttk = pw.ttkKoerper25m <= 0.004f ? std::string(T("workbench_stats.instant", "Instant"))
                                                                : (zahlText(pw.ttkKoerper25m, 2) + " s");
-            infoZeile(0, HELL, Tf("werkbank.wechsler_praxis_zeile", "TTK 25m: {0} · {1} Treffer · Magazin: {2}",
+            infoZeile(0, HELL, Tf("workbench.ttk_25m_hits_magazine", "TTK 25m: {0} · {1} hits · Magazine: {2}",
                                   {ttk, std::to_string(pw.koerperTreffer25m), std::to_string(pw.magazin)}));
-            infoZeile(1, BLASS, T("werkbank.vorschau_hinweis", "Maus über ein Teil: Die Balken zeigen, was es ändert."));
+            infoZeile(1, BLASS, T("workbench.hover_over_a_part_the", "Hover over a part: the bars show what it changes."));
         }
     }
     ImGui::End();
@@ -982,32 +982,30 @@ void zeichneUmbauFussleiste(WerkbankKontext& ctx, const UmbauLayout& layout, boo
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     if (ImGui::Begin("##werkbank_umbau_fuss", nullptr, fussFlags)) {
         ImGui::SetCursorScreenPos(ImVec2(layout.padX, layout.footerTop));
-        if (zeichnePillKnopf("##umbau_details", T("werkbank.details_knopf", "[1] Details"), ImVec2(knopfB, layout.footerH),
+        if (zeichnePillKnopf("##umbau_details", T("workbench.k_1_details", "[1] Details"), ImVec2(knopfB, layout.footerH),
                              layout.alleWerteAktiv, false, false, nullptr, nullptr, 0.86f)) {
             ctx.alleWerteOffen = !ctx.alleWerteOffen;
         }
         ctx.merkeOrt("details");
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", T("werkbank.details_tip",
-                                      "Alle genauen Werte der Waffe ein- und ausblenden (Taste 1).\n"
+            ImGui::SetTooltip("%s", T("workbench.show_or_hide_all_exact", "Show or hide all exact weapon values (1 key).\nYou can still switch parts while here."
                                       "Teile lassen sich dabei weiter wechseln."));
         }
 
         ImGui::SetCursorScreenPos(ImVec2(layout.padX + knopfB + knopfLuecke, layout.footerTop));
-        if (zeichnePillKnopf("##umbau_zufall", T("werkbank_praxis.zufalls_bau", "Zufalls-Bau"),
+        if (zeichnePillKnopf("##umbau_zufall", T("workbench_stats.random_build", "Random Build"),
                              ImVec2(knopfB, layout.footerH), false, false, waffeGesperrt, nullptr, nullptr, 0.86f)) {
             wendeZufallsBauAn(ctx);
         }
         ctx.merkeOrt("zufalls_bau");
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("%s", waffeGesperrt
-                                        ? T("werkbank_praxis.zufalls_bau_gesperrt_tip", "Die Waffe ist noch gesperrt.")
-                                        : T("werkbank_praxis.zufalls_bau_tip",
-                                            "Wählt zufällig freigeschaltete Teile für diese Waffe aus."));
+                                        ? T("workbench_stats.the_weapon_is_still_locked", "The weapon is still locked.")
+                                        : T("workbench_stats.randomly_picks_unlocked_parts_for", "Randomly picks unlocked parts for this weapon."));
         }
 
         ImGui::SetCursorScreenPos(ImVec2(layout.padX + 2.0f * (knopfB + knopfLuecke), layout.footerTop));
-        if (zeichnePillKnopf("##umbau_alles_abbauen", T("werkbank.alles_abbauen", "Alles abbauen"),
+        if (zeichnePillKnopf("##umbau_alles_abbauen", T("workbench.remove_all", "Remove All"),
                              ImVec2(knopfB, layout.footerH), false, false, bau.leer(), nullptr, nullptr, 0.86f)) {
             if (!bau.leer()) {
                 bau = Bau{};
@@ -1016,7 +1014,7 @@ void zeichneUmbauFussleiste(WerkbankKontext& ctx, const UmbauLayout& layout, boo
         }
         ctx.merkeOrt("alles_abbauen");
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            ImGui::SetTooltip("%s", T("werkbank_praxis.alles_abbauen_tip", "Alle angebauten Teile von dieser Waffe entfernen."));
+            ImGui::SetTooltip("%s", T("workbench_stats.remove_all_attached_parts_from", "Remove all attached parts from this weapon."));
         }
     }
     ImGui::End();

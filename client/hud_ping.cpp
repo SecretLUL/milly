@@ -13,19 +13,19 @@ namespace milly {
 namespace {
 
 struct PingStil {
-    const char* symbol = "ping_ort";
-    const char* textSchluessel = "ping.ort";
+    const char* symbol = "ping_location";
+    const char* textSchluessel = "ping.position";
     const char* textErsatz = "Position";
     Color farbe = {90, 228, 255, 255};
 };
 
 PingStil stilFuerPing(PingArt art) {
     switch (art) {
-    case PingArt::Gegner: return {"ping_gefahr", "ping.gegner", "Gegner", Color{255, 76, 66, 255}};
-    case PingArt::Fass: return {"ping_fass", "ping.fass", "Fass", Color{255, 152, 54, 255}};
-    case PingArt::Kiste: return {"ping_ort", "ping.kiste", "Kiste", Color{82, 232, 134, 255}};
-    case PingArt::Beute: return {"ping_beute", "ping.beute", "Beute", Color{255, 214, 78, 255}};
-    case PingArt::Ort: return {"ping_ort", "ping.ort", "Position", Color{90, 228, 255, 255}};
+    case PingArt::Gegner: return {"ping_danger", "ping.enemy", "Gegner", Color{255, 76, 66, 255}};
+    case PingArt::Fass: return {"ping_barrel", "ping.barrel", "Fass", Color{255, 152, 54, 255}};
+    case PingArt::Kiste: return {"ping_location", "ping.crate", "Kiste", Color{82, 232, 134, 255}};
+    case PingArt::Beute: return {"ping_loot", "ping.loot", "Beute", Color{255, 214, 78, 255}};
+    case PingArt::Ort: return {"ping_location", "ping.position", "Position", Color{90, 228, 255, 255}};
     }
     return {};
 }
@@ -63,7 +63,7 @@ void zeichneHudPing(const HudKontext& ctx) {
 
         const float entf = laenge(ping.ort - ctx.kamera.auge);
         const int meter = std::max(1, static_cast<int>(std::lround(entf)));
-        const std::string distText = Tf("ping.distanz", "{0} m", {std::to_string(meter)});
+        const std::string distText = Tf("ping.m", "{0} m", {std::to_string(meter)});
         const std::string typText = T(stil.textSchluessel, stil.textErsatz);
         const std::string spielerTag = spielerNameFuerPing(ctx, ping.spieler);
 
@@ -167,7 +167,7 @@ void zeichneHudPing(const HudKontext& ctx) {
     // 2. Last-Stand-Hinweis für die Am-Boden-Pistole (sauber über dem Ausblut-/Aufhebe-Bereich, ohne das Fadenkreuz zu verdecken).
     const SpielerZustand& s = ctx.z.spieler;
     if (s.amBodenLiegt && !s.ausgeblutet && !s.tot && istPistole(static_cast<WaffenKlasse>(ctx.z.waffe.klasse))) {
-        const std::string titel = T("koop_hud.boden_pistole", "Am Boden – Pistole bereit!");
+        const std::string titel = T("coop_hud.downed_pistol_ready", "Downed – Pistol ready!");
         const float mx = 0.5f * w;
         const float bannerY = 0.365f * h;
 
@@ -182,7 +182,7 @@ void zeichneHudPing(const HudKontext& ctx) {
             ctx.anzeige.text(titel, mx - 0.5f * tw, bannerY + 6.0f * m, g, Color{255, 208, 92, 235});
         } else {
             const std::string hinweis =
-                T("koop_hud.boden_pistole_hinweis", "Schießen & Nachladen möglich · Teamkollege kann dich aufheben");
+                T("coop_hud.shooting_reloading_possible_teammate_can", "Shooting & reloading possible · Teammate can revive you");
             const float gTitel = ctx.mittel * 0.78f;
             const float gHinweis = ctx.klein * 0.84f;
             const float wTitel = ctx.anzeige.textBreite(titel, gTitel);

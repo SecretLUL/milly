@@ -124,7 +124,7 @@ void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltu
     }
 
     const std::string& lauf = form(Slot::Lauf);
-    const float vornExtra = lauf == "lauf_lang" ? 0.10f : (lauf == "lauf_kurz" ? -0.07f : 0.0f);
+    const float vornExtra = lauf == "barrel_long" ? 0.10f : (lauf == "barrel_short" ? -0.07f : 0.0f);
     const float rohrVorn = 0.390f + vornExtra;
     const float rohrHinten = -0.415f;
     const float y0 = 0.020f;
@@ -150,7 +150,7 @@ void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltu
     b.stahl({0.0f, y0 + 0.027f, rohrVorn - 0.012f}, {0.012f, 0.008f, 0.016f}, RPG_DUNKEL);
 
     // Optionales Umbau-Kit: Schnelllade-Rohr (verstärkter Einrast-Kragen & Führungsschienen an der Mündung)
-    if (form(Slot::UmbauKit) == "schnelllader") {
+    if (form(Slot::UmbauKit) == "speedloader") {
         b.zylinderZ({0.0f, y0, rohrVorn - 0.028f}, 0.057f, 0.018f, RPG_DUNKEL);
         b.blank({0.0f, y0 + 0.031f, rohrVorn - 0.028f}, {0.014f, 0.007f, 0.030f}, RPG_STIFT);
         b.blank({-0.028f, y0, rohrVorn - 0.024f}, {0.006f, 0.010f, 0.036f}, RPG_STIFT);
@@ -178,15 +178,15 @@ void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltu
 
     // --- 3. Trichterförmiger schwarzer Venturi-Auslass hinten mit breitem Randflansch ---
     const std::string& schaft = form(Slot::Schaft);
-    if (schaft == "schaft_ohne") {
+    if (schaft == "no_stock") {
         // Kompakter kurzer Ausstoßring
         konusZ(b, y0, rohrHinten, 0.050f, rohrHinten - 0.048f, 0.064f, 6, rohrDunkel);
         b.zylinderZ({0.0f, y0, rohrHinten - 0.052f}, 0.070f, 0.010f, RPG_DUNKEL);
         b.zylinderZ({0.0f, y0, rohrHinten - 0.057f}, 0.052f, 0.006f, RPG_SCHWARZ, InstanzArt::Normal);
     } else {
         const float trichterScale =
-            schaft == "schaft_schwer" ? 1.14f : (schaft == "schaft_leicht" ? 0.90f : (schaft == "schaft_sturm" ? 0.84f : 1.0f));
-        const float len = 0.155f * (schaft == "schaft_sturm" ? 0.82f : 1.0f);
+            schaft == "stock_heavy" ? 1.14f : (schaft == "stock_light" ? 0.90f : (schaft == "stock_assault" ? 0.84f : 1.0f));
+        const float len = 0.155f * (schaft == "stock_assault" ? 0.82f : 1.0f);
         const float zEnde = rohrHinten - len;
         // Halsschelle am Übergang zum Rohr
         b.zylinderZ({0.0f, y0, rohrHinten - 0.008f}, 0.052f * trichterScale, 0.016f, RPG_DUNKEL);
@@ -197,7 +197,7 @@ void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltu
         b.zylinderZ({0.0f, y0, zEnde + 0.006f}, 0.108f * trichterScale, 0.012f, RPG_STAHL);          // breiter Abschlussflansch
         b.zylinderZ({0.0f, y0, zEnde - 0.001f}, 0.098f * trichterScale, 0.005f, RPG_DUNKEL);         // innere Lippe
         b.zylinderZ({0.0f, y0, zEnde - 0.004f}, 0.080f * trichterScale, 0.006f, RPG_SCHWARZ, InstanzArt::Normal); // tiefe Düse
-        if (schaft == "schaft_schwer") {
+        if (schaft == "stock_heavy") {
             // Zusätzlicher Verstärkungsring außen am schweren Auslass
             b.zylinderZ({0.0f, y0, rohrHinten - 0.075f}, 0.074f * trichterScale, 0.014f, STAHL_RING);
         }
@@ -205,8 +205,8 @@ void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltu
 
     // --- 4. Schwarzes Abzugsgehäuse mit Abzugsbügel, vorderem Holz-Pistolengriff & zweitem vertikalen Holzgriff ---
     const std::string& griff = form(Slot::Griff);
-    const unsigned int griffF = griff == "griff_ergonomisch" ? 0x24272C : holzFarbe;
-    const unsigned int griffD = griff == "griff_ergonomisch" ? 0x181A1E : holzDunkel;
+    const unsigned int griffF = griff == "grip_ergonomic" ? 0x24272C : holzFarbe;
+    const unsigned int griffD = griff == "grip_ergonomic" ? 0x181A1E : holzDunkel;
 
     // 4a) Abzugsgehäuse fest ins Vorderrohr eingebettet (z = 0.148 .. 0.242, Oberkante tief im Rohr bei y = +0.006)
     b.stahl({0.0f, -0.022f, 0.195f}, {0.027f, 0.056f, 0.092f}, RPG_DUNKEL);
@@ -233,17 +233,17 @@ void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltu
     b.polymer({0.0f, -0.141f, 0.186f}, {0.025f, 0.009f, 0.035f}, griffD, griffNeig, Form::Fase); // Griffboden
     // Glänzende Griffschalen-Schraube (beidseitig mittig, genau wie im Referenzbild)
     b.zylinderX({0.0f, -0.096f, 0.188f}, 0.0065f, 0.0295f, BLANK_STAHL, InstanzArt::WaffenBlank);
-    if (griff == "griffband") {
+    if (griff == "grip_tape") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.074f - 0.022f * static_cast<float>(i), 0.189f - 0.001f * static_cast<float>(i)},
                       {0.031f, 0.011f, 0.041f}, 0x9A8662, griffNeig, Form::Fase);
         }
-    } else if (griff == "griff_schnellziel") {
+    } else if (griff == "grip_quick_ads") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.074f - 0.022f * static_cast<float>(i), 0.189f - 0.001f * static_cast<float>(i)},
                       {0.031f, 0.010f, 0.041f}, 0xC83A28, griffNeig, Form::Fase);
         }
-    } else if (griff == "griff_ergonomisch") {
+    } else if (griff == "grip_ergonomic") {
         // Ergonomische Fingerrillen vorn am Polymergriff
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.076f - 0.020f * static_cast<float>(i), 0.207f},
@@ -269,7 +269,7 @@ void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltu
             b.stahl({-0.045f, y0, 0.305f}, {0.022f, 0.024f, 0.068f}, RPG_STAHL);
             b.zylinderZ({-0.045f, y0, 0.341f}, 0.008f, 0.005f, 0xD83024, InstanzArt::Leuchtend);
             modell.seitenschiene = {-0.045f, y0, 0.346f};
-        } else if (seite == "taktik_laser") {
+        } else if (seite == "tactical_laser") {
             b.stahl({-0.044f, y0, 0.305f}, {0.019f, 0.021f, 0.062f}, 0x826842);
             b.zylinderZ({-0.044f, y0, 0.338f}, 0.008f, 0.005f, 0x38FF68, InstanzArt::Leuchtend);
             modell.seitenschiene = {-0.044f, y0, 0.342f};
@@ -323,7 +323,7 @@ void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltu
         b.stahl({-0.024f, 0.039f, 0.052f}, {0.012f, 0.042f, 0.074f}, RPG_DUNKEL);
         b.stahl({-0.010f, 0.058f, 0.052f}, {0.034f, 0.010f, 0.095f}, RPG_DUNKEL);
         b.stahl({0.0f, 0.064f, 0.055f}, {0.022f, 0.010f, 0.132f}, RPG_STAHL);
-        if (optik == "rotpunkt") {
+        if (optik == "red_dot") {
             const float oy = 0.088f;
             b.stahl({0.0f, 0.073f, 0.055f}, {0.030f, 0.012f, 0.052f}, RPG_DUNKEL);
             b.stahl({-0.016f, oy, 0.055f}, {0.0035f, 0.024f, 0.028f}, RPG_DUNKEL);
@@ -337,7 +337,7 @@ void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltu
             b.stahl({0.015f, oy, 0.045f}, {0.004f, 0.026f, 0.032f}, RPG_STAHL);
             b.stahl({0.0f, oy + 0.012f, 0.045f}, {0.032f, 0.004f, 0.032f}, RPG_STAHL);
             modell.visierHoehe = oy;
-        } else if (optik == "waermebild") {
+        } else if (optik == "thermal") {
             const float oy = 0.100f;
             b.stahl({0.0f, 0.074f, 0.055f}, {0.026f, 0.016f, 0.096f}, RPG_DUNKEL); // Montagefuß ohne Luftspalt
             b.polymer({0.0f, oy, 0.055f}, {0.048f, 0.046f, 0.138f}, 0x2F3A33);
@@ -375,9 +375,9 @@ void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltu
             }
         }
         const std::string& munId = idVon(Slot::Munition);
-        const bool tandem = munId == "rakete_tandem";
-        const bool thermobar = munId == "rakete_thermobar";
-        const bool schnell = munId == "rakete_schnell";
+        const bool tandem = munId == "rocket_tandem";
+        const bool thermobar = munId == "rocket_thermobaric";
+        const bool schnell = munId == "rocket_fast";
 
         const unsigned int kopfFarbe = tandem ? 0x2A3035 : (thermobar ? 0x5E3E2E : (schnell ? 0x354D66 : OLIV_KOPF));
         const unsigned int kopfHals = tandem ? 0x22262B : (thermobar ? 0x463024 : (schnell ? 0x293B4E : OLIV_KOPF_DUNKEL));

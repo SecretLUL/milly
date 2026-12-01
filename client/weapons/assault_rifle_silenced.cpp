@@ -81,7 +81,7 @@ void baueSturmgewehrLeise(const Teile& t, const WaffenHaltung& haltung, WaffenMo
     Bauer b{modell};
     unsigned int kunststoff = 0x292C31, gehaeuse = 0x22262B;
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "tarnfarbe";
+    const bool getarnt = kosmetik == "camo";
     if (getarnt) {
         kunststoff = t.farbeVon(Slot::Kosmetik, 0x292C31);
         gehaeuse = dunkler(kunststoff, 0.72f);
@@ -138,12 +138,12 @@ void baueSturmgewehrLeise(const Teile& t, const WaffenHaltung& haltung, WaffenMo
     // --- Dicker zylindrischer Integralschalldämpfer (AS VAL Markenzeichen!) -----
     const std::string& lauf = t.form(Slot::Lauf);
     float daempferLaenge = 0.345f, daempferDicke = 0.0365f;
-    if (lauf == "lauf_kurz") daempferLaenge = 0.235f;
-    else if (lauf == "lauf_carbon") {
+    if (lauf == "barrel_short") daempferLaenge = 0.235f;
+    else if (lauf == "barrel_carbon") {
         daempferLaenge = 0.265f;
         daempferDicke = 0.0335f;
-    } else if (lauf == "lauf_lang") daempferLaenge = 0.445f;
-    else if (lauf == "lauf_schwer") daempferDicke = 0.043f;
+    } else if (lauf == "barrel_long") daempferLaenge = 0.445f;
+    else if (lauf == "barrel_heavy") daempferDicke = 0.043f;
     if (vssUmbau) daempferLaenge += 0.030f;
     const float laufEnde = val::LAUF_ANFANG + daempferLaenge;
     // Hinterer Abschnitt des Dämpfers (dunkler Stahl) + vorderer Mantel (leicht abgesetzt wie auf Bild 2!)
@@ -161,14 +161,14 @@ void baueSturmgewehrLeise(const Teile& t, const WaffenHaltung& haltung, WaffenMo
     const float kimmeZ = val::LAUF_ANFANG + 0.042f;
     const float kornZ = laufEnde - 0.022f;
     const bool flacheOptik =
-        t.form(Slot::Optik) == "rotpunkt" || t.form(Slot::Optik) == "holo" || t.form(Slot::Optik) == "optik_mikro";
+        t.form(Slot::Optik) == "red_dot" || t.form(Slot::Optik) == "holo" || t.form(Slot::Optik) == "optic_micro";
     const float kornH = flacheOptik ? 0.012f : 0.018f;
     b.stahl({0.0f, val::LAUF_Y + 0.5f * daempferDicke + 0.004f, kimmeZ}, {0.020f, 0.010f, 0.034f}, DUNKEL);
     b.stahl({0.0f, val::LAUF_Y + 0.5f * daempferDicke + 0.5f * kornH, kornZ}, {0.013f, kornH, 0.018f}, DUNKEL);
 
     // --- Schaft: Standard = Klappschaft, schaft_ohne = eingeklappt, schaft_schwer = VSS-Holzschaft ---
     const std::string& schaft = t.form(Slot::Schaft);
-    if (schaft.empty() || schaft == "schaft_ohne") {
+    if (schaft.empty() || schaft == "no_stock") {
         // Scharnierstück am Gehäuseende (bleibt stehen, wenn der Schaft eingeklappt ist): oberer Block und
         // unterer Riegel mit Fuge, links das senkrechte Scharnierrohr
         b.stahl({0.0f, 0.5f * (0.019f + val::GEHAEUSE_UNTEN), -0.1335f}, {0.032f, 0.019f - val::GEHAEUSE_UNTEN, 0.025f},
@@ -177,7 +177,7 @@ void baueSturmgewehrLeise(const Teile& t, const WaffenHaltung& haltung, WaffenMo
         b.zylinderY({-0.0175f, 0.0015f, val::SCHARNIER.z}, 0.010f, 0.040f, gehaeuse);
         b.zylinderY({-0.0175f, 0.0225f, val::SCHARNIER.z}, 0.006f, 0.003f, STIFT, InstanzArt::WaffenBlank);
     }
-    if (schaft == "schaft_ohne") {
+    if (schaft == "no_stock") {
         // Skelettschaft links an das Gehäuse eingeklappt!
         b.setze(verschiebung(val::SCHARNIER) * drehungY(PI) * verschiebung(val::SCHARNIER * -1.0f));
         zeichneValKlappschaft(b, gehaeuse);
@@ -185,7 +185,7 @@ void baueSturmgewehrLeise(const Teile& t, const WaffenHaltung& haltung, WaffenMo
     } else if (haltung.schaftSichtbar) {
         if (schaft.empty()) {
             zeichneValKlappschaft(b, gehaeuse);
-        } else if (schaft == "schaft_schwer") {
+        } else if (schaft == "stock_heavy") {
             // VSS-Vintorez-Schichtholz-Daumenlochschaft (wie die obere Waffe im 2. Bild!)
             const unsigned int holz = getarnt ? kunststoff : val::VSS_HOLZ;
             const unsigned int holzDunkel = b.ton(holz, 0.78f);
@@ -211,7 +211,7 @@ void baueSturmgewehrLeise(const Teile& t, const WaffenHaltung& haltung, WaffenMo
 
     // --- Pistolengriff & Abzug --------------------------------------------------
     const std::string& griff = t.form(Slot::Griff);
-    if (schaft == "schaft_schwer" && griff.empty()) {
+    if (schaft == "stock_heavy" && griff.empty()) {
         // Integrierter Holz-Griffbereich für den VSS-Daumenlochschaft
         const unsigned int holz = getarnt ? kunststoff : val::VSS_HOLZ;
         b.polymer({0.0f, -0.076f, -0.088f}, {0.034f, 0.092f, 0.044f}, holz, drehungX(0.22f));
@@ -259,15 +259,15 @@ void baueSturmgewehrLeise(const Teile& t, const WaffenHaltung& haltung, WaffenMo
     const std::string& mag = t.form(Slot::Magazin);
     float magUnten = -0.155f;
     if (!haltung.magazinWeg) {
-        if (mag == "doppelmagazin") {
+        if (mag == "dual_mag") {
             const Mat4 neig = drehungX(-0.14f);
             b.polymer(Vec3{-0.015f, -0.095f, 0.048f} + versatz, {0.025f, 0.125f, 0.056f}, DUNKEL, neig);
             b.polymer(Vec3{0.016f, -0.108f, 0.050f} + versatz, {0.025f, 0.125f, 0.056f}, STAHL, neig);
             b.polymer(Vec3{0.001f, -0.110f, 0.049f} + versatz, {0.064f, 0.020f, 0.062f}, 0x5A5C45, neig);
             magUnten = -0.172f;
         } else {
-            const bool lang = mag == "magazin_erweitert";
-            const bool kurz = (vssUmbau || mag == "magazin_kompakt") && !lang;
+            const bool lang = mag == "mag_extended";
+            const bool kurz = (vssUmbau || mag == "mag_compact") && !lang;
             const float hoehe = kurz ? 0.076f : (lang ? 0.168f : 0.118f);
             const Mat4 neig = drehungX(lang ? -0.18f : -0.12f);
             const float mitteY = -0.036f - 0.5f * hoehe;
@@ -296,7 +296,7 @@ void baueSturmgewehrLeise(const Teile& t, const WaffenHaltung& haltung, WaffenMo
     // --- Unterlauf (Klemmring am Dämpfer), Seitenschiene, Anhänger --------------
     if (t.hat(Slot::Unterlauf) || t.hat(Slot::Seitenschiene)) {
         // Taktische 3-Seiten-Rohrklemme um den Integralschalldämpfer (wie bei modernen AS VAL / SR-3M)
-        const bool istZweibein = t.form(Slot::Unterlauf) == "zweibein";
+        const bool istZweibein = t.form(Slot::Unterlauf) == "bipod";
         const float klemmeZ = istZweibein ? 0.340f : 0.285f;
         const float schieneL = istZweibein ? 0.145f : 0.088f;
         b.zylinderZ({0.0f, val::LAUF_Y, klemmeZ}, daempferDicke + 0.008f, 0.056f, DUNKEL);

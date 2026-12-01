@@ -68,7 +68,7 @@ void zeichneZielfernrohr(const HudFrame& f) {
             DrawRectangleRec(Rectangle{sx - 0.5f * sb, sy - 0.5f * sh, sb, sh},
                              mitDeckkraft(i % 3 == 0 ? Color{70, 235, 255, 255} : WEISS, 0.35f * f.optikBild));
         }
-        const std::string keinSig = T("bosse.emp_kein_signal", "EMP · KEIN SIGNAL");
+        const std::string keinSig = T("bosses.emp_no_signal", "EMP · NO SIGNAL");
         const float sg = std::max(14.0f, 1.05f * f.mittel);
         f.anzeige.text(keinSig, f.mx - 0.5f * f.anzeige.textBreite(keinSig, sg), f.my - 0.5f * sg, sg,
                        mitDeckkraft(Color{110, 240, 255, 255}, 0.92f * f.optikBild));
@@ -133,7 +133,7 @@ void zeichneSniperAtem(const HudFrame& f) {
     DrawRectangleRec(Rectangle{x, y, b * std::clamp(f.hs.atem, 0.0f, 1.0f), h}, mitDeckkraft(farbe, 0.85f * sichtbar));
     if (!f.zuschauerHud && !f.hs.atemHaelt && f.hs.atemNot <= 0.0f) {
         const int sprintCode = f.e ? f.e->tasten[static_cast<std::size_t>(Aktion::Sprinten)] : standardTaste(Aktion::Sprinten);
-        const std::string atemText = Tf("hud.atem_anhalten", "{0}: Atem anhalten", {tasteAnzeigeName(sprintCode)});
+        const std::string atemText = Tf("hud.hold_breath", "{0}: Hold Breath", {tasteAnzeigeName(sprintCode)});
         f.anzeige.text(atemText, x, y + h + 4.0f * f.m, f.klein, mitDeckkraft(Color{210, 210, 210, 255}, 0.6f * sichtbar));
     }
 }
@@ -277,7 +277,7 @@ void zeichneGranatWarnung(const HudFrame& f) {
                        mitDeckkraft(f.gelb, blinken));
     }
     if (warnung) {
-        const std::string t = Tw("Granate!");
+        const std::string t = Tw("Grenade!");
         f.anzeige.text(t, f.mx - 0.5f * f.anzeige.textBreite(t, f.mittel), f.my - 120.0f * f.m, f.mittel, ROT);
     }
 }

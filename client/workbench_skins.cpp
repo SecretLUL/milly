@@ -78,7 +78,7 @@ void zeichneAnhaengerKachelMuster(ImDrawList* dl, ImVec2 a, ImVec2 b, const Atta
 
     if (!teil) {
         dl->AddCircle(ImVec2(mx, my), h * 0.20f, rgbaSkal(130, 142, 158, 120, dim), 24, 1.5f);
-        menueSymbolMitte(dl, "kreuz", mx, my, h * 0.22f, rgbaSkal(155, 166, 180, 180, dim));
+        menueSymbolMitte(dl, "cross", mx, my, h * 0.22f, rgbaSkal(155, 166, 180, 180, dim));
         dl->PopClipRect();
         return;
     }
@@ -89,18 +89,18 @@ void zeichneAnhaengerKachelMuster(ImDrawList* dl, ImVec2 a, ImVec2 b, const Atta
     dl->AddCircleFilled(ImVec2(mx, my), h * 0.30f, hexSkal(hex, dim, 52), 28);
     dl->AddCircle(ImVec2(mx, my), h * 0.26f, hexSkal(hex, dim, istTrophaee ? 190 : 120), 28, istTrophaee ? 1.8f : 1.2f);
 
-    const char* sym = "slot_anhaenger";
-    if (teil->id == "trophaee_juggernaut_helm") sym = "gegner_juggernaut";
-    else if (teil->id == "trophaee_rotes_fass") sym = "fass";
-    else if (teil->id == "trophaee_sniper_patrone") sym = "gegner_sniper";
-    else if (teil->id == "trophaee_bomber_zuender") sym = "gegner_bomber";
-    else if (teil->id == "trophaee_hardcore_schaedel") sym = "hardcore";
-    else if (istTrophaee) sym = "trophaee";
+    const char* sym = "slot_charm";
+    if (teil->id == "trophy_juggernaut_helmet") sym = "enemy_juggernaut";
+    else if (teil->id == "trophy_red_barrel") sym = "barrel";
+    else if (teil->id == "trophy_sniper_round") sym = "enemy_sniper";
+    else if (teil->id == "trophy_bomber_detonator") sym = "enemy_bomber";
+    else if (teil->id == "trophy_hardcore_skull") sym = "hardcore";
+    else if (istTrophaee) sym = "trophy";
 
     menueSymbolMitte(dl, sym, mx, my, h * 0.36f, hexSkal(hex, dim, 255));
     if (istTrophaee) {
         const float th = std::max(12.0f, h * 0.14f);
-        menueSymbolBei(dl, "trophaee", a.x + 8.0f, a.y + 8.0f, th, rgbaSkal(246, 198, 72, 230, dim));
+        menueSymbolBei(dl, "trophy", a.x + 8.0f, a.y + 8.0f, th, rgbaSkal(246, 198, 72, 230, dim));
     }
     dl->PopClipRect();
 }
@@ -118,7 +118,7 @@ FreischaltStand berechneFreischaltStand(const WerkbankKontext& ctx, WaffenKlasse
     if (!teil) {
         out.frei = true;
         out.anteil = 1.0f;
-        out.statusText = T("werkbank.status_freigeschaltet", "Freigeschaltet");
+        out.statusText = T("workbench.unlocked", "Unlocked");
         return out;
     }
 
@@ -129,13 +129,13 @@ FreischaltStand berechneFreischaltStand(const WerkbankKontext& ctx, WaffenKlasse
     if (out.frei || !f) {
         out.frei = true;
         out.anteil = 1.0f;
-        out.statusText = T("werkbank.status_freigeschaltet", "Freigeschaltet");
+        out.statusText = T("workbench.unlocked", "Unlocked");
         return out;
     }
 
     if (!waffeOffen) {
         out.anteil = 0.0f;
-        out.statusText = T("werkbank.waffe_gesperrt", "Waffe gesperrt");
+        out.statusText = T("workbench.weapon_locked", "Weapon locked");
         out.bedingungText = ctx.teilSperrGrund(klasse, teil->id);
         return out;
     }
@@ -189,7 +189,7 @@ FreischaltStand berechneFreischaltStand(const WerkbankKontext& ctx, WaffenKlasse
             }
             if (!bereit) {
                 out.anteil = 0.0f;
-                out.statusText = T("fortschritt.erst_davor", "erst die Muster davor");
+                out.statusText = T("progress.unlock_the_camos_before_it", "unlock the camos before it first");
                 out.bedingungText = ctx.teilSperrGrund(klasse, teil->id);
                 return out;
             }
@@ -228,12 +228,12 @@ FreischaltStand berechneFreischaltStand(const WerkbankKontext& ctx, WaffenKlasse
 
 const char* skinPillText(int filter) {
     switch (filter) {
-    case 0: return T("werkbank.skin_pill_taktik", "TAKTIK");
-    case 1: return T("werkbank.skin_pill_design", "DESIGN");
-    case 2: return T("werkbank.skin_pill_metall", "METALL");
-    case 3: return T("werkbank.skin_pill_animiert", "ANIMIERT");
-    case 4: return T("werkbank.skin_pill_reaktiv", "REAKTIV");
-    default: return T("werkbank.skin_pill_alle", "ALLE");
+    case 0: return T("workbench.tactical_3", "TACTICAL");
+    case 1: return T("workbench.design_2", "DESIGN");
+    case 2: return T("workbench.metal_2", "METAL");
+    case 3: return T("workbench.animated_2", "ANIMATED");
+    case 4: return T("workbench.reactive_2", "REACTIVE");
+    default: return T("workbench.all_2", "ALL");
     }
 }
 
@@ -341,8 +341,8 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
         const float pillG = 0.78f * s.schrift;
 
         // Rechts zuerst messen, damit die Pills links immer sauber Platz haben.
-        const char* lblTarn = T("werkbank.dock_tarnmuster", "Tarnmuster");
-        const char* lblAnh = T("werkbank.dock_anhaenger", "Anhänger");
+        const char* lblTarn = T("workbench.camos_2", "Camos");
+        const char* lblAnh = T("workbench.charms", "Charms");
         const float swG = 0.84f * s.schrift;
         const float swTarnB = schriftFett()->CalcTextSizeA(swG, 10000.0f, 0.0f, lblTarn).x;
         const float swAnhB = schriftFett()->CalcTextSizeA(swG, 10000.0f, 0.0f, lblAnh).x;
@@ -436,16 +436,16 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
                     dl->AddCircleFilled(ImVec2(pc.x - 4.0f * m, pa.y + 4.0f * m), 3.2f * m, stilFarbe(s.akzentHell), 10);
                 }
                 if (ueber) {
-                    const char* voll = filter < 0 ? T("werkbank.skin_kat_alle_lang", "Alle Tarnmuster")
+                    const char* voll = filter < 0 ? T("workbench.all_camos", "All Camos")
                                                   : Tw(skinKategorieName(static_cast<SkinKategorie>(filter)));
                     const int ges = filter < 0 ? alleGesamt : katGesamt[static_cast<std::size_t>(filter)];
                     const int fr = filter < 0 ? alleFrei : katFrei[static_cast<std::size_t>(filter)];
                     if (ctx.fortschritt) {
-                        ImGui::SetTooltip("%s", Tf("werkbank.skin_kat_tip_frei", "{0}\n{1} von {2} frei",
+                        ImGui::SetTooltip("%s", Tf("workbench.of_unlocked", "{0}\n{1} of {2} unlocked",
                                                    {voll, std::to_string(fr), std::to_string(ges)})
                                                     .c_str());
                     } else {
-                        ImGui::SetTooltip("%s", Tf("werkbank.skin_kat_tip_anzahl", "{0}\n{1} Tarnmuster",
+                        ImGui::SetTooltip("%s", Tf("workbench.camos", "{0}\n{1} camos",
                                                    {voll, std::to_string(ges)})
                                                     .c_str());
                     }
@@ -454,7 +454,7 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
             }
             // Kompakter Zähler „X / Y frei“, falls rechts neben den Pills noch Platz ist.
             if (ctx.fortschritt) {
-                const std::string zaehler = Tf("werkbank.dock_frei_zaehler", "{0} / {1} frei",
+                const std::string zaehler = Tf("workbench.unlocked_2", "{0} / {1} unlocked",
                                                {std::to_string(alleFrei), std::to_string(alleGesamt)});
                 const ImVec2 zTs = schriftNormal()->CalcTextSizeA(pillG, 10000.0f, 0.0f, zaehler.c_str());
                 if (px + zTs.x + 12.0f * m < maxLinksX) {
@@ -469,7 +469,7 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
                         stilFarbe(s.akzentHell), titel.c_str());
             if (ctx.fortschritt) {
                 const float tw = schriftFett()->CalcTextSizeA(swG, 10000.0f, 0.0f, titel.c_str()).x;
-                const std::string zaehler = Tf("werkbank.dock_frei_zaehler", "{0} / {1} frei",
+                const std::string zaehler = Tf("workbench.unlocked_2", "{0} / {1} unlocked",
                                                {std::to_string(alleFrei), std::to_string(alleGesamt)});
                 dl->AddText(schriftNormal(), pillG,
                             ImVec2(std::round(px + tw + 14.0f * m), std::round(dockY + 0.5f * (kopfH - pillG))),
@@ -517,7 +517,7 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
             if (kacheln.empty()) {
                 const ImVec2 p = ImGui::GetCursorScreenPos();
                 gdl->AddText(schriftNormal(), s.schrift * 0.94f, ImVec2(p.x + 6.0f * m, p.y + 10.0f * m), BLASS,
-                             T("werkbank.skin_kat_leer", "Keine Tarnmuster in dieser Kategorie."));
+                             T("workbench.no_camos_in_this_category", "No camos in this category."));
             } else {
                 const ImVec2 start = ImGui::GetCursorScreenPos();
                 const bool hatTestFokus = !ctx.daten.testVorschauTeil.empty() && ctx.daten.testVorschauTeil != "ui_aus";
@@ -605,12 +605,12 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
                         const float br = std::round(10.0f * m);
                         const ImVec2 bc(kb.x - br - 5.0f * m, ka.y + br + 5.0f * m);
                         gdl->AddCircleFilled(bc, br, stilFarbe(s.akzent, 0.95f), 16);
-                        menueSymbolMitte(gdl, "haken", bc.x, bc.y, br * 1.15f, SCHRIFT_DUNKEL);
+                        menueSymbolMitte(gdl, "check", bc.x, bc.y, br * 1.15f, SCHRIFT_DUNKEL);
                     } else if (!offen) {
                         const float lh = std::round(13.0f * m);
                         const ImVec2 la(kb.x - lh - 10.0f * m, ka.y + 5.0f * m);
                         gdl->AddRectFilled(la, ImVec2(kb.x - 5.0f * m, la.y + lh + 6.0f * m), IM_COL32(10, 14, 20, 210), 4.0f * m);
-                        menueSymbolBei(gdl, "schloss", la.x + 2.5f * m, la.y + 3.0f * m, lh, BLASS);
+                        menueSymbolBei(gdl, "lock", la.x + 2.5f * m, la.y + 3.0f * m, lh, BLASS);
                     }
 
                     // NEU-Marke oben links, falls frisch freigeschaltet.
@@ -622,8 +622,8 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
                     // Name unten links auf der Kachel.
                     const std::string kachelName =
                         a ? Tw(a->name)
-                          : std::string(ctx.anhaengerModus ? T("werkbank.anhaenger_standard_name", "Kein Anhänger")
-                                                           : T("werkbank.skin_standard_name", "Standard"));
+                          : std::string(ctx.anhaengerModus ? T("workbench.no_charm", "No Charm")
+                                                           : T("workbench.default_2", "Default"));
                     const std::string kurzName = kuerzeDockText(schriftFett(), nameG, kachelName, tileW - 16.0f * m);
                     gdl->AddText(schriftFett(), nameG,
                                  ImVec2(std::round(ka.x + 9.0f * m), std::round(kb.y - nameG - 7.0f * m)),
@@ -679,8 +679,8 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
         // 1. Großer Titel
         const std::string fokusName =
             fokusTeil ? Tw(fokusTeil->name)
-                      : std::string(ctx.anhaengerModus ? T("werkbank.anhaenger_standard_name", "Kein Anhänger")
-                                                       : T("werkbank.skin_standard_name", "Standard"));
+                      : std::string(ctx.anhaengerModus ? T("workbench.no_charm", "No Charm")
+                                                       : T("workbench.default_2", "Default"));
         const float titelG = 1.24f * s.schrift;
         const std::string titelKurz = kuerzeDockText(schriftFett(), titelG, fokusName, infoB);
         dl->AddText(schriftFett(), titelG, ImVec2(std::round(infoX), std::round(iy)), HELL, titelKurz.c_str());
@@ -691,8 +691,8 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
         if (fokusTeil) {
             if (ctx.anhaengerModus) {
                 const bool istTrophaee = fokusTeil->id.rfind("trophaee_", 0) == 0;
-                katTag = istTrophaee ? T("werkbank.anhaenger_typ_trophaee", "Trophäen-Anhänger")
-                                     : T("werkbank.anhaenger_typ_spielerlevel", "Spielerlevel-Anhänger");
+                katTag = istTrophaee ? T("workbench.trophy_charm", "Trophy Charm")
+                                     : T("workbench.player_level_charm", "Player Level Charm");
             } else {
                 katTag = Tw(skinKategorieName(fokusTeil->skinKategorie));
             }
@@ -717,8 +717,8 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
 
         const std::string beschreibung =
             fokusTeil ? Tw(fokusTeil->beschreibung)
-                      : std::string(ctx.anhaengerModus ? T("werkbank.anhaenger_standard_info", "Kein Anhänger an der Waffe befestigt.")
-                                                       : T("werkbank.skin_standard_info", "Ungetarnte Werksoberfläche der Waffe."));
+                      : std::string(ctx.anhaengerModus ? T("workbench.no_charm_attached_to_the", "No charm attached to the weapon.")
+                                                       : T("workbench.the_weapon_s_untouched_factory", "The weapon's untouched factory finish."));
         if (!beschreibung.empty() && statusY > iy + 12.0f * m) {
             dl->PushClipRect(ImVec2(infoX, iy), ImVec2(infoX + infoB, statusY - 4.0f * m), true);
             dl->AddText(schriftNormal(), 0.84f * s.schrift, ImVec2(std::round(infoX), std::round(iy)), BLASS,
@@ -733,11 +733,11 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
             const float sh = std::round(14.0f * m);
             float sx = infoX;
             if (stand.frei) {
-                menueSymbolBei(dl, "haken", sx, statusY + 0.5f * (stG - sh), sh, stilFarbe(s.akzentHell));
-                sx += symbole().breite("haken", sh) + 6.0f * m;
+                menueSymbolBei(dl, "check", sx, statusY + 0.5f * (stG - sh), sh, stilFarbe(s.akzentHell));
+                sx += symbole().breite("check", sh) + 6.0f * m;
             } else {
-                menueSymbolBei(dl, "schloss", sx, statusY + 0.5f * (stG - sh), sh, BLASS);
-                sx += symbole().breite("schloss", sh) + 6.0f * m;
+                menueSymbolBei(dl, "lock", sx, statusY + 0.5f * (stG - sh), sh, BLASS);
+                sx += symbole().breite("lock", sh) + 6.0f * m;
             }
             const std::string stKurz = kuerzeDockText(schriftFett(), stG, Tw(stand.statusText), std::max(30.0f, infoX + infoB - sx));
             dl->AddText(schriftFett(), stG, ImVec2(std::round(sx), std::round(statusY)),
@@ -763,16 +763,16 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
         const bool fokusAusgeruestet = ausgeruestetId == fokusId;
         const bool kannAktion = stand.frei && !(fokusId.empty() && fokusAusgeruestet);
         const char* aktionText = !stand.frei
-                                     ? T("werkbank.status_gesperrt", "GESPERRT")
+                                     ? T("workbench.locked_2", "LOCKED")
                                      : (fokusAusgeruestet
-                                            ? (fokusId.empty() ? T("werkbank.ausgeruestet", "AUSGERÜSTET")
-                                                               : T("werkbank.knopf_entfernen", "ENTFERNEN"))
-                                            : T("werkbank.knopf_ausruesten", "AUSRÜSTEN"));
+                                            ? (fokusId.empty() ? T("workbench.equipped", "EQUIPPED")
+                                                               : T("workbench.remove", "REMOVE"))
+                                            : T("workbench.equip_2", "EQUIP"));
         const bool betont = stand.frei && !fokusAusgeruestet;
 
         ImGui::SetCursorScreenPos(ImVec2(infoX, aktionY));
         if (zeichnePillKnopf("##dock_aktion_btn", aktionText, ImVec2(infoB, aktionH), false, betont, !kannAktion,
-                             !stand.frei ? "schloss" : nullptr, nullptr, 0.94f)) {
+                             !stand.frei ? "lock" : nullptr, nullptr, 0.94f)) {
             if (fokusAusgeruestet && !fokusId.empty()) {
                 bau.in(zielSlot).clear();
                 ctx.ergebnis.bauGeaendert = true;

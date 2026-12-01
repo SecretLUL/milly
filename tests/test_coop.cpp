@@ -37,12 +37,12 @@ TEST_CASE("Koop-Loadout im Netz: nur die mitgenommenen Waffen, die Primaerwaffe 
     // Jede der 9 Waffen voll ausgebaut (in jedem Slot das letzte passende Teil der Datei), dazu Perks und Skin.
     Loadout l;
     l.primaer = WaffenKlasse::SturmgewehrLeise;
-    l.perks = {"schnelle_haende", "munitionsgurt", "zaeh"};
+    l.perks = {"quick_hands", "ammo_belt", "tough"};
     for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
         const WaffenKlasse klasse = static_cast<WaffenKlasse>(k);
         for (const AttachmentWerte* a : teileFuer(werte, klasse)) l.bauVon(klasse).in(a->slot) = a->id;
     }
-    l.bauVon(WaffenKlasse::SturmgewehrLeise).in(Slot::Kosmetik) = "tarn_magma";
+    l.bauVon(WaffenKlasse::SturmgewehrLeise).in(Slot::Kosmetik) = "camo_magma";
     bereinige(l, werte);
 
     const std::string voll = alsText(l);
@@ -50,7 +50,7 @@ TEST_CASE("Koop-Loadout im Netz: nur die mitgenommenen Waffen, die Primaerwaffe 
     MESSAGE("Loadout-Text: alle Waffen " << voll.size() << " Zeichen, nur mitgenommene " << netz.size() << " Zeichen");
     CHECK(voll.size() > 1024);  // so lang kann ein Loadout werden: Beitritt (1024) und Lobby (512) schnitten es ab
     CHECK(netz.size() <= 1024); // Beitritt/Loadout-Wechsel: Der Server bekommt alle mitgenommenen Waffen ganz
-    CHECK(netz.find("sturmgewehr_leise:") < netz.find("pistole:")); // die Waffe in der Hand steht vorn
+    CHECK(netz.find("sturmgewehr_leise:") < netz.find("pistol:")); // die Waffe in der Hand steht vorn
 
     const Loadout zurueck = loadoutAusText(netz);
     CHECK(zurueck.primaer == l.primaer);
@@ -60,7 +60,7 @@ TEST_CASE("Koop-Loadout im Netz: nur die mitgenommenen Waffen, die Primaerwaffe 
     CHECK(zurueck.bauVon(l.primaer) == l.bauVon(l.primaer));
     CHECK(zurueck.bauVon(l.sekundaer) == l.bauVon(l.sekundaer));
     CHECK(zurueck.bauVon(l.spezial) == l.bauVon(l.spezial));
-    CHECK(zurueck.bauVon(l.primaer).in(Slot::Kosmetik) == "tarn_magma");
+    CHECK(zurueck.bauVon(l.primaer).in(Slot::Kosmetik) == "camo_magma");
     CHECK(zurueck.bauVon(WaffenKlasse::Mp).leer()); // nicht mitgenommen: bleibt weg
 
     // Durch das Lobby-Paket (höchstens 512 Zeichen je Spieler) kommt selbst bei diesem voll ausgebauten Loadout die
@@ -78,14 +78,14 @@ TEST_CASE("Koop-Loadout im Netz: nur die mitgenommenen Waffen, die Primaerwaffe 
 
     // Ein gewöhnliches Loadout (Ammars Bauten vom 25.11.2026 plus SKS und AS VAL mit Skin) passt ganz hinein.
     Loadout ueblich = loadoutAusText(
-        "primaer=sturmgewehr_leise;perks=schnelle_haende,munitionsgurt,zaeh;"
-        "sturmgewehr:optik=rotpunkt,muendung=feuerdaempfer,unterlauf=vertikalgriff,magazin=magazin_erweitert,griff=griffband,"
-        "kosmetik=tarn_tiger,anhaenger=anhaenger;mp:optik=rotpunkt,muendung=kompensator,unterlauf=vertikalgriff,"
-        "magazin=magazin_erweitert,griff=griffband,seitenschiene=laser,kosmetik=tarn_gold,anhaenger=anhaenger;"
-        "schrotflinte:griff=griffband,anhaenger=anhaenger_marke;pistole:magazin=magazin_erweitert,griff=griffband,"
-        "seitenschiene=laser,anhaenger=anhaenger_marke;scharfschuetze:muendung=muendungsbremse,magazin=magazin_erweitert,"
-        "griff=griffband,anhaenger=anhaenger_marke;dmr:optik=zf_4x,kosmetik=tarn_gold,anhaenger=anhaenger;"
-        "sturmgewehr_leise:optik=rotpunkt,magazin=magazin_erweitert,seitenschiene=laser,kosmetik=tarn_magma,"
+        "primary=assault_rifle_leise;perks=schnelle_haende,munitionsgurt,zaeh;"
+        "assault_rifle:optic=red_dot,muendung=feuerdaempfer,unterlauf=vertikalgriff,magazin=magazin_erweitert,griff=griffband,"
+        "kosmetik=camo_tiger,anhaenger=anhaenger;smg:optic=red_dot,muendung=kompensator,unterlauf=vertikalgriff,"
+        "magazin=magazin_erweitert,griff=griffband,seitenschiene=laser,kosmetik=camo_gold,anhaenger=anhaenger;"
+        "shotgun:griff=griffband,anhaenger=anhaenger_marke;pistol:magazin=magazin_erweitert,griff=griffband,"
+        "seitenschiene=laser,anhaenger=anhaenger_marke;sniper_rifle:muzzle=muendungsbremse,magazin=magazin_erweitert,"
+        "griff=griffband,anhaenger=anhaenger_marke;dmr:optic=zf_4x,kosmetik=camo_gold,anhaenger=anhaenger;"
+        "sturmgewehr_leise:optic=red_dot,magazin=magazin_erweitert,seitenschiene=laser,kosmetik=camo_magma,"
         "anhaenger=anhaenger_marke");
     bereinige(ueblich, werte);
     MESSAGE("Gewöhnliches Loadout: alle Waffen " << alsText(ueblich).size() << " Zeichen, nur mitgenommene "
@@ -100,7 +100,7 @@ TEST_CASE("Koop-Protokoll: alle Pakete packen und exakt entpacken") {
     PaketHallo h;
     h.version = NETZ_PROTOKOLL_VERSION;
     h.name = "Ammar";
-    h.loadoutText = "primaer=sturmgewehr";
+    h.loadoutText = "primary=assault_rifle";
     const auto bh = packeHallo(h);
     PaketHallo h2;
     REQUIRE(entpackeHallo(bh.data(), bh.size(), h2));
@@ -644,7 +644,7 @@ TEST_CASE("Koop-Spielkern: Waffe in der Hand und weggesteckte Waffe stehen in je
     Loadout zwei;
     Loadout drei;
     drei.primaer = WaffenKlasse::Lmg;
-    drei.perks[1] = "waffenmeister";
+    drei.perks[1] = "gunsmith";
     Spiel spiel(baueIndustriegelaende(), werte, 7, zwei);
     spiel.aktiviereKoop(true);
     REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", zwei));
@@ -925,7 +925,7 @@ TEST_CASE("Koop-Netzwerk: ENet-Server + 2 Clients verbinden, Lobby, Rundenstart 
                 if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
                     PaketHallo h;
                     h.name = name;
-                    h.loadoutText = "primaer=sturmgewehr";
+                    h.loadoutText = "primary=assault_rifle";
                     c.sende(packeHallo(h), true);
                 } else if (msg.art == NetzClient::Nachricht::Art::Paket) {
                     if (msg.paketArt == PaketArt::Willkommen) {
@@ -991,7 +991,7 @@ TEST_CASE("Koop-Protokoll (M5d): Status-Abfrage und Lobby mit ganzem Loadout pac
     const auto frage = packeStatusAnfrage();
     CHECK(entpackeStatusAnfrage(frage.data(), frage.size()));
     // Ein anderes Paket ist keine Status-Abfrage.
-    const auto anderes = packeLoadoutUpdate("primaer=mp");
+    const auto anderes = packeLoadoutUpdate("primary=mp");
     CHECK(!entpackeStatusAnfrage(anderes.data(), anderes.size()));
 
     PaketStatusAntwort a;
@@ -1016,7 +1016,7 @@ TEST_CASE("Koop-Protokoll (M5d): Status-Abfrage und Lobby mit ganzem Loadout pac
     lz.spieler[0].primaerWaffe = static_cast<std::uint8_t>(WaffenKlasse::Mp);
     lz.spieler[0].bereit = true;
     lz.spieler[0].pingMs = 14;
-    lz.spieler[0].loadoutText = "primaer=mp;mp:optik=holo";
+    lz.spieler[0].loadoutText = "primary=smg;smg:optic=holo";
     lz.spieler[2].belegt = true;
     lz.spieler[2].name = "Freund";
     const auto bl = packeLobbyZustand(lz);
@@ -1026,7 +1026,7 @@ TEST_CASE("Koop-Protokoll (M5d): Status-Abfrage und Lobby mit ganzem Loadout pac
     CHECK(lz2.spieler[0].name == "Ammar");
     CHECK(lz2.spieler[0].bereit);
     CHECK(lz2.spieler[0].pingMs == 14);
-    CHECK(lz2.spieler[0].loadoutText == "primaer=mp;mp:optik=holo");
+    CHECK(lz2.spieler[0].loadoutText == "primary=smg;smg:optic=holo");
     CHECK(!lz2.spieler[1].belegt);
     CHECK(lz2.spieler[2].name == "Freund");
     CHECK(lz2.spieler[2].loadoutText.empty());
@@ -1085,7 +1085,7 @@ TEST_CASE("Koop-Netzwerk (M5d): Server-Status und Ping ohne Beitritt, ein stumme
             if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
                 PaketHallo h;
                 h.name = "Ammar";
-                h.loadoutText = "primaer=mp";
+                h.loadoutText = "primary=mp";
                 c0.sende(packeHallo(h), true);
             } else if (msg.art == NetzClient::Nachricht::Art::Paket && msg.paketArt == PaketArt::Willkommen) {
                 willkommen = true;
@@ -1117,7 +1117,7 @@ TEST_CASE("Koop-Netzwerk (M5d): Server-Status und Ping ohne Beitritt, ein stumme
         }
         if (!lobbyMitLoadout) {
             // Ein neues Loadout melden: Der Server schickt die Lobby dann noch einmal.
-            c0.sende(packeLoadoutUpdate("primaer=mp"), true);
+            c0.sende(packeLoadoutUpdate("primary=mp"), true);
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     }
@@ -1398,7 +1398,7 @@ TEST_CASE("Koop: In der Hand explodierende Granate von Spieler 1 ueberschreibt S
     // Spieler 0: AS VAL + Waffenmeister (3 Waffenplaetze), Spieler 1: M4A1 (2 Waffenplaetze).
     Loadout lo0;
     lo0.primaer = WaffenKlasse::SturmgewehrLeise;
-    lo0.perks[1] = "waffenmeister";
+    lo0.perks[1] = "gunsmith";
     Loadout lo1;
     lo1.primaer = WaffenKlasse::Sturmgewehr;
 
@@ -1488,12 +1488,12 @@ TEST_CASE("Koop-Client: synchronisiereClientWaffe synchronisiert Leihwaffe und s
     Loadout lo;
     lo.primaer = WaffenKlasse::Sturmgewehr;
     lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Optik) = "holo";
-    lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Kosmetik) = "tarn_gold";
-    lo.bauVon(WaffenKlasse::Mp).in(Slot::Optik) = "rotpunkt";
+    lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Kosmetik) = "camo_gold";
+    lo.bauVon(WaffenKlasse::Mp).in(Slot::Optik) = "red_dot";
 
     Spiel clientSpiel(baueIndustriegelaende(), werte, 91, lo);
     REQUIRE(clientSpiel.bau().in(Slot::Optik) == "holo");
-    REQUIRE(clientSpiel.bau().in(Slot::Kosmetik) == "tarn_gold");
+    REQUIRE(clientSpiel.bau().in(Slot::Kosmetik) == "camo_gold");
 
     // 1. Server meldet Leihwaffe (MP, Saat 77777) in Platz 0 -> Client generiert exakt denselben Leih-Bau.
     const std::uint32_t saat = 77777u;
@@ -1518,8 +1518,8 @@ TEST_CASE("Koop-Client: synchronisiereClientWaffe synchronisiert Leihwaffe und s
     CHECK(clientSpiel.zustand().spieler.leihwaffeSaat == 0u);
     CHECK(clientSpiel.waffe().klasse == WaffenKlasse::Sturmgewehr);
     CHECK(clientSpiel.bau().in(Slot::Optik) == "holo");
-    CHECK(clientSpiel.bau().in(Slot::Kosmetik) == "tarn_gold");
-    CHECK(clientSpiel.loadout().bauVon(WaffenKlasse::Mp).in(Slot::Optik) == "rotpunkt");
+    CHECK(clientSpiel.bau().in(Slot::Kosmetik) == "camo_gold");
+    CHECK(clientSpiel.loadout().bauVon(WaffenKlasse::Mp).in(Slot::Optik) == "red_dot");
 }
 
 TEST_CASE("Koop-Mitspieler: Panzerplatten und Ersatzplatten werden im Zustand und Snapshot korrekt uebertragen") {
@@ -2037,7 +2037,7 @@ TEST_CASE("Koop bis 10 Spieler (Protokoll v13): Spawns, Skalierung, 16-Bit-Maske
                     if (m.art == NetzClient::Nachricht::Art::Verbunden && !halloGesendet[static_cast<std::size_t>(i)]) {
                         PaketHallo h;
                         h.name = "Spieler" + std::to_string(i + 1);
-                        h.loadoutText = "primaer=sturmgewehr";
+                        h.loadoutText = "primary=assault_rifle";
                         clients[static_cast<std::size_t>(i)].sende(packeHallo(h), true);
                         halloGesendet[static_cast<std::size_t>(i)] = true;
                     } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Willkommen) {
@@ -2177,7 +2177,7 @@ TEST_CASE("Koop Perk Sanitaeter: Helfer hebt Mitspieler doppelt so schnell auf (
 
     Loadout ohne;
     Loadout mitSani;
-    mitSani.perks[2] = "sanitaeter";
+    mitSani.perks[2] = "medic";
 
     float fortschrittOhne45 = 0.0f, helferOhne45 = 0.0f;
     const int takteOhne = messeAufhebeTakte(ohne, ohne, fortschrittOhne45, helferOhne45);
@@ -2396,7 +2396,7 @@ TEST_CASE("Koop Late-Join: Kampf-Einstieg lebend mit Schutz, sicherer Spawn, Har
                 if (m.art == NetzClient::Nachricht::Art::Verbunden && !hostHallo) {
                     PaketHallo h;
                     h.name = "Host";
-                    h.loadoutText = "primaer=sturmgewehr";
+                    h.loadoutText = "primary=assault_rifle";
                     host.sende(packeHallo(h), true);
                     hostHallo = true;
                 } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Willkommen) {
@@ -2443,7 +2443,7 @@ TEST_CASE("Koop Late-Join: Kampf-Einstieg lebend mit Schutz, sicherer Spawn, Har
                     if (m.art == NetzClient::Nachricht::Art::Verbunden && !hallo[static_cast<std::size_t>(k)]) {
                         PaketHallo h;
                         h.name = "Late" + std::to_string(k + 1);
-                        h.loadoutText = "primaer=mp";
+                        h.loadoutText = "primary=mp";
                         spaete[static_cast<std::size_t>(k)].sende(packeHallo(h), true);
                         hallo[static_cast<std::size_t>(k)] = true;
                     } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::RundeStart) {

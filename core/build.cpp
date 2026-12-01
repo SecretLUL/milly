@@ -33,7 +33,7 @@ std::string alsText(const Bau& bau) {
     }
     if (bau.rauch) {
         if (!text.empty()) text += ',';
-        text += "taktisch=rauch";
+        text += "tactical=smoke";
     }
     return text.empty() ? "-" : text;
 }
@@ -47,8 +47,8 @@ Bau bauAusText(const std::string& text) {
         const std::string eintrag = text.substr(anfang, ende - anfang);
         const std::size_t gleich = eintrag.find('=');
         if (gleich != std::string::npos) {
-            if (eintrag.substr(0, gleich) == "taktisch") {
-                bau.rauch = eintrag.substr(gleich + 1) == "rauch";
+            if (eintrag.substr(0, gleich) == "tactical") {
+                bau.rauch = eintrag.substr(gleich + 1) == "smoke";
             } else if (const std::optional<Slot> slot = slotAusKennung(eintrag.substr(0, gleich))) {
                 bau.in(*slot) = eintrag.substr(gleich + 1);
             }
@@ -397,7 +397,7 @@ std::vector<WeitereAenderung> weitereAenderungen(const WaffenWerte& v, const Waf
     };
     auto zoomVon = [](const WaffenWerte& w) { return w.zoom > 0.0f ? w.zoom : 1.0f / std::max(w.zielSichtfeld, 0.01f); };
 
-    zahl("magazin", static_cast<float>(v.magazin), static_cast<float>(n.magazin), "", 0, 1);
+    zahl("magazine", static_cast<float>(v.magazin), static_cast<float>(n.magazin), "", 0, 1);
     zahl("lautstaerke", 100.0f * v.lautstaerke, 100.0f * n.lautstaerke, "%", 0, -1);
     zahl("muendungsfeuer", 100.0f * v.muendungsfeuerFaktor, 100.0f * n.muendungsfeuerFaktor, "%", 0, -1);
     zahl("gegen_panzerung", 100.0f * v.schadenGepanzertFaktor, 100.0f * n.schadenGepanzertFaktor, "%", 0, 1);
@@ -407,7 +407,7 @@ std::vector<WeitereAenderung> weitereAenderungen(const WaffenWerte& v, const Waf
     zahl("zoom", zoomVon(v), zoomVon(n), "x", 1, 0);
     zahl("kugeln", static_cast<float>(std::max(v.kugeln, 1)), static_cast<float>(std::max(n.kugeln, 1)), "", 0, 0);
     zahl("brandschaden", v.brandSchadenProSekunde, n.brandSchadenProSekunde, "/s", 0, 1);
-    zahl("zweibein", 100.0f * v.zweibeinFaktor, 100.0f * n.zweibeinFaktor, "%", 0, -1);
+    zahl("bipod", 100.0f * v.zweibeinFaktor, 100.0f * n.zweibeinFaktor, "%", 0, -1);
     zahl("zweites_nachladen", 100.0f * v.schnellesNachladenFaktor, 100.0f * n.schnellesNachladenFaktor, "%", 0, -1);
     zahl("feuerstoss", 100.0f * v.feuerstossFeuerrateFaktor, 100.0f * n.feuerstossFeuerrateFaktor, "%", 0, 1);
     zahl("schnelle_patronen", static_cast<float>(v.schnellePatronen), static_cast<float>(n.schnellePatronen), "", 0, 1);
@@ -439,9 +439,9 @@ std::vector<WeitereAenderung> weitereAenderungen(const WaffenWerte& v, const Waf
     if (v.projektilWirkung != n.projektilWirkung) {
         auto wirkungKennung = [](ProjektilWirkung p) -> const char* {
             switch (p) {
-            case ProjektilWirkung::Sprengbolzen: return "sprengbolzen";
-            case ProjektilWirkung::Blendbolzen: return "blendbolzen";
-            case ProjektilWirkung::Rauchbolzen: return "rauchbolzen";
+            case ProjektilWirkung::Sprengbolzen: return "explosive_bolt";
+            case ProjektilWirkung::Blendbolzen: return "flash_bolt";
+            case ProjektilWirkung::Rauchbolzen: return "smoke_bolt";
             default: return nullptr;
             }
         };
@@ -449,7 +449,7 @@ std::vector<WeitereAenderung> weitereAenderungen(const WaffenWerte& v, const Waf
         else if (const char* alt = wirkungKennung(v.projektilWirkung)) schalter(alt, true, false);
     }
     schalter("laser", v.laser, n.laser);
-    schalter("lampe", v.lampe, n.lampe);
+    schalter("flashlight", v.lampe, n.lampe);
     schalter("feuermodi", v.feuermodi, n.feuermodi);
     schalter("keine_leuchtspur", !v.leuchtspur, !n.leuchtspur);
     schalter("helm_durchschlag", v.helmDurchschlag, n.helmDurchschlag);
@@ -541,13 +541,13 @@ namespace {
 
 // Der Kopf eines Loadout-Texts: Waffenplätze, Tödlich/Taktik/Feld, Perks, Kill-Serien (nur bei Abweichung vom Standard).
 std::string loadoutKopf(const Loadout& l) {
-    std::string text = std::string("primaer=") + waffenKennung(l.primaer);
-    if (l.sekundaer != WaffenKlasse::Pistole) text += std::string(";sekundaer=") + waffenKennung(l.sekundaer);
-    if (l.spezial != WaffenKlasse::Granatwerfer) text += std::string(";spezial=") + waffenKennung(l.spezial);
-    if (l.toedlich != ToedlichArt::Splitter) text += std::string(";toedlich=") + toedlichKennung(l.toedlich);
+    std::string text = std::string("primary=") + waffenKennung(l.primaer);
+    if (l.sekundaer != WaffenKlasse::Pistole) text += std::string(";secondary=") + waffenKennung(l.sekundaer);
+    if (l.spezial != WaffenKlasse::Granatwerfer) text += std::string(";special=") + waffenKennung(l.spezial);
+    if (l.toedlich != ToedlichArt::Splitter) text += std::string(";lethal=") + toedlichKennung(l.toedlich);
     const TaktikArt takt = (l.taktik == TaktikArt::Blend && l.rauch) ? TaktikArt::Rauch : l.taktik;
-    if (takt != TaktikArt::Blend) text += std::string(";taktisch=") + taktikKennung(takt);
-    if (l.feld != FeldAusruestungArt::Munitionskiste) text += std::string(";feld=") + feldKennung(l.feld);
+    if (takt != TaktikArt::Blend) text += std::string(";tactical=") + taktikKennung(takt);
+    if (l.feld != FeldAusruestungArt::Munitionskiste) text += std::string(";field=") + feldKennung(l.feld);
     std::string perks;
     for (const std::string& perk : l.perks) {
         if (perk.empty()) continue;
@@ -592,9 +592,9 @@ std::string alsTextMitgenommen(const Loadout& l) {
 }
 
 Loadout loadoutAusText(const std::string& text) {
-    // Alter Text (vor M4): nur der Bau des Sturmgewehrs, z. B. "optik=rotpunkt,taktisch=rauch".
+    // Alter Text (vor M4): nur der Bau des Sturmgewehrs, z. B. "optik=red_dot,tactical=smoke".
     if (text.find(';') == std::string::npos && text.find(':') == std::string::npos &&
-        text.rfind("primaer=", 0) != 0 && text.rfind("sekundaer=", 0) != 0 && text.rfind("spezial=", 0) != 0 &&
+        text.rfind("primary=", 0) != 0 && text.rfind("secondary=", 0) != 0 && text.rfind("special=", 0) != 0 &&
         text.rfind("perks=", 0) != 0 && text.rfind("killstreaks=", 0) != 0) {
         return loadoutMit(bauAusText(text));
     }
@@ -614,23 +614,23 @@ Loadout loadoutAusText(const std::string& text) {
             }
         } else if (gleich != std::string::npos) {
             const std::string name = teil.substr(0, gleich), wert = teil.substr(gleich + 1);
-            if (name == "primaer") {
+            if (name == "primary") {
                 if (const std::optional<WaffenKlasse> k = waffeAusKennung(wert); k && istPrimaer(*k)) l.primaer = *k;
-            } else if (name == "sekundaer") {
+            } else if (name == "secondary") {
                 if (const std::optional<WaffenKlasse> k = waffeAusKennung(wert); k && istSekundaer(*k)) l.sekundaer = *k;
-            } else if (name == "spezial") {
+            } else if (name == "special") {
                 if (const std::optional<WaffenKlasse> k = waffeAusKennung(wert); k && istSpezial(*k)) l.spezial = *k;
-            } else if (name == "toedlich") {
+            } else if (name == "lethal") {
                 if (const std::optional<ToedlichArt> ta = toedlichAusKennung(wert)) l.toedlich = *ta;
-            } else if (name == "taktisch") {
+            } else if (name == "tactical") {
                 if (const std::optional<TaktikArt> ta = taktikAusKennung(wert)) {
                     l.taktik = *ta;
                     l.rauch = (*ta == TaktikArt::Rauch);
                 } else {
-                    l.rauch = wert == "rauch";
+                    l.rauch = wert == "smoke";
                     l.taktik = l.rauch ? TaktikArt::Rauch : TaktikArt::Blend;
                 }
-            } else if (name == "feld") {
+            } else if (name == "field") {
                 if (const std::optional<FeldAusruestungArt> fa = feldAusKennung(wert)) l.feld = *fa;
             } else if (name == "perks") {
                 std::size_t a = 0;
@@ -906,10 +906,10 @@ std::string alsText(const Aussehen& aussehen) {
         aus += id;
     };
     dazu("skin", aussehen.skin);
-    dazu("kopf", aussehen.kopf);
-    dazu("gesicht", aussehen.gesicht);
-    dazu("ruecken", aussehen.ruecken);
-    dazu("bild", aussehen.bild);
+    dazu("head", aussehen.kopf);
+    dazu("face", aussehen.gesicht);
+    dazu("back", aussehen.ruecken);
+    dazu("picture", aussehen.bild);
     dazu("banner", aussehen.banner);
     return aus.empty() ? std::string("-") : aus;
 }
@@ -931,10 +931,10 @@ Aussehen aussehenAusText(const std::string& text) {
         for (const char c : id) gut = gut && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_');
         if (!gut) continue;
         if (name == "skin") aussehen.skin = id;
-        else if (name == "kopf") aussehen.kopf = id;
-        else if (name == "gesicht") aussehen.gesicht = id;
-        else if (name == "ruecken") aussehen.ruecken = id;
-        else if (name == "bild") aussehen.bild = id;
+        else if (name == "head") aussehen.kopf = id;
+        else if (name == "face") aussehen.gesicht = id;
+        else if (name == "back") aussehen.ruecken = id;
+        else if (name == "picture") aussehen.bild = id;
         else if (name == "banner") aussehen.banner = id;
     }
     return aussehen;
@@ -981,7 +981,7 @@ BauSpeicher bauSpeicherAusText(const std::string& text, const Werte& werte) {
         kuerze(wert);
         if (wert.empty()) continue;
 
-        if (name == "aktiv") {
+        if (name == "active") {
             const int nummer = std::atoi(wert.c_str());
             if (nummer >= 1 && nummer <= BAU_PLAETZE) {
                 speicher.aktiverPlatz = nummer - 1;
@@ -989,14 +989,14 @@ BauSpeicher bauSpeicherAusText(const std::string& text, const Werte& werte) {
             }
             continue;
         }
-        if (name == "aussehen") {
+        if (name == "appearance") {
             speicher.aussehen = aussehenAusText(wert);
             continue;
         }
 
         Loadout bau = loadoutAusText(wert);
         bereinige(bau, werte);
-        if (name == "aktuell") {
+        if (name == "current") {
             speicher.aktuell = bau;
         } else if (name.rfind("platz_", 0) == 0) {
             const int nummer = std::atoi(name.c_str() + 6);

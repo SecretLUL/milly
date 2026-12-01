@@ -116,7 +116,7 @@ void rechneTaktSchleife(AppZustand& a, FrameKontext& f, int faellig) {
                     fuegeVexEv(EreignisArt::VexLaserWarnung, szVex.vex.warnLaserVon, 0,
                                normiert(szVex.vex.warnLaserNach - szVex.vex.warnLaserVon));
                 }
-            } else if (eff == "moerser") {
+            } else if (eff == "mortar") {
                 if (szVex.moerserZiele.size() < 3) {
                     szVex.moerserZiele.clear();
                     const Vec3 ziele[3] = {
@@ -412,7 +412,7 @@ void rechneTaktSchleife(AppZustand& a, FrameKontext& f, int faellig) {
                             }
                         }
                     }
-                    a.banner.letzteTeamStreakName = caller.empty() ? (Tw("Spieler ") + std::to_string(ev.spieler + 1)) : caller;
+                    a.banner.letzteTeamStreakName = caller.empty() ? (Tw("Player ") + std::to_string(ev.spieler + 1)) : caller;
                 } else if (f.koopImSpiel && ev.art == EreignisArt::FriendlyFireTreffer && ev.spieler == eigenerHudPlatz) {
                     a.banner.letzteFfZeit = taktZeit;
                     a.banner.letzteFfOpfer = (ev.wert & 32) != 0;
@@ -430,7 +430,7 @@ void rechneTaktSchleife(AppZustand& a, FrameKontext& f, int faellig) {
                             }
                         }
                     }
-                    a.banner.letzteFfName = andererName.empty() ? (Tw("Spieler ") + std::to_string(andererPlatz + 1)) : andererName;
+                    a.banner.letzteFfName = andererName.empty() ? (Tw("Player ") + std::to_string(andererPlatz + 1)) : andererName;
                 }
             }
         }

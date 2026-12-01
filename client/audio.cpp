@@ -1326,9 +1326,9 @@ int Ton::schreibeErzeugteKlaenge(const std::string& ordner) {
     anzahl += schreibe("kopfschuss_treffer", erzeugeKlang(Klang::AltKopfschuss), 1.0);
     anzahl += schreibe("kopfschuss_kill", erzeugeKlang(Klang::AltKopfschussKill), 1.0);
     for (int kills = 2; kills <= 6; ++kills) {
-        anzahl += schreibe("serie_" + std::to_string(kills), erzeugeKlang(Klang::AltSerie), serienTonhoehe(kills));
+        anzahl += schreibe("streak_" + std::to_string(kills), erzeugeKlang(Klang::AltSerie), serienTonhoehe(kills));
     }
-    anzahl += schreibe("medaille", erzeugeKlang(Klang::AltMedaille), 1.0);
+    anzahl += schreibe("medal", erzeugeKlang(Klang::AltMedaille), 1.0);
     anzahl += schreibe("herzschlag", erzeugeKlang(Klang::AltHerzschlag), 1.0);
     return anzahl;
 }

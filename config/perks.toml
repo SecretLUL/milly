@@ -22,86 +22,86 @@
 #   als Schalter:
 #     dritter_waffenplatz = true (schaltet den 3. Waffenplatz für Spezialwaffen frei)
 
-[schnelle_haende]
-name            = "Schnelle Hände"
-beschreibung    = "25 % schneller nachladen (auch die Unterlauf-Waffe)."
-platz           = 1
-ab_spielerlevel = 1
-nachladezeit    = -0.25
+[quick_hands]
+name            = "Quick Hands"
+description    = "Reload 25% faster (including the underbarrel weapon)."
+slot           = 1
+min_player_level = 1
+reload_time    = -0.25
 
-[sprintreflex]
-name             = "Sprintreflex"
-beschreibung     = "Nach dem Sprint 40 % schneller schussbereit."
-platz            = 1
-ab_spielerlevel  = 1
-sprint_zu_schuss = -0.40
+[sprint_reflex]
+name             = "Sprint Reflex"
+description     = "Weapon ready 40% faster after sprinting."
+slot            = 1
+min_player_level  = 1
+sprint_to_fire = -0.40
 
-[plattenprofi]
-name             = "Plattenprofi"
-beschreibung     = "Panzerplatten 40 % schneller einsetzen."
-platz            = 1
-ab_spielerlevel  = 4
-platte_einsetzen = -0.40
+[plate_pro]
+name             = "Plate Pro"
+description     = "Deploy armor plates 40% faster."
+slot            = 1
+min_player_level  = 4
+plate_insert = -0.40
 
-[leisetreter]
-name              = "Leisetreter"
-beschreibung      = "Gegner hören deine Schritte nur halb so weit."
-platz             = 3
-ab_spielerlevel   = 19  # nicht früher frei als sein Platz "Überleben" (ab Level 18)
-schritt_hoerweite = -0.50
+[quiet_step]
+name              = "Quiet Step"
+description      = "Enemies hear your footsteps only half as far."
+slot             = 3
+min_player_level   = 19
+footstep_hearing_range = -0.50
 
-[granatenguertel]
-name               = "Granatengürtel"
-beschreibung       = "Je eine Splitter- und eine taktische Granate mehr."
-platz              = 2
-ab_spielerlevel    = 12
-splitter_granaten  = 1
-taktische_granaten = 1
+[grenade_belt]
+name               = "Grenade Belt"
+description       = "One extra frag and one tactical grenade each."
+slot              = 2
+min_player_level    = 12
+frag_grenades  = 1
+tactical_grenades = 1
 
-[waffenmeister]
-name                = "Waffenmeister"
-beschreibung        = "3. Waffenplatz für Spezialwaffen (Taste 3) plus Bonus-Munition."
-platz               = 2
-ab_spielerlevel     = 29
-dritter_waffenplatz = true
+[gunsmith]
+name                = "Gunsmith"
+description        = "3rd weapon slot for special weapons (key 3) plus bonus ammo."
+slot               = 2
+min_player_level     = 29
+third_weapon_slot = true
 
-[waffenmeister.reserve_spezial]
-granatwerfer = 6   # M32 GL: +6 Granaten Reserve
-armbrust     = 6   # Taktische Armbrust: +6 Bolzen Reserve
-rpg          = 2   # RPG-7: +2 Raketen Reserve
+[gunsmith.reserve_special]
+grenade_launcher = 6
+crossbow     = 6
+rpg          = 2
 
-[zaeh]
-name                      = "Zäh"
-beschreibung              = "Die Gesundheit heilt schon nach 2,5 s ohne Treffer statt nach 4 s."
-platz                     = 3
-ab_spielerlevel           = 24
-regeneration_verzoegerung = -0.375
+[tough]
+name                      = "Tough"
+description              = "Health regenerates after 2.5 s without damage instead of 4 s."
+slot                     = 3
+min_player_level           = 24
+regen_delay = -0.375
 
-[sanitaeter]
-name            = "Sanitäter"
-beschreibung    = "Mitspieler im Koop doppelt so schnell aufheben (1,5 s statt 3 s)."
-platz           = 3
-ab_spielerlevel = 32
-aufheben_dauer  = -0.50
+[medic]
+name            = "Medic"
+description    = "Revive teammates in co-op twice as fast (1.5 s instead of 3 s)."
+slot           = 3
+min_player_level = 32
+pickup_duration  = -0.50
 
-[munitionsgurt]
-name                    = "Munitionsgurt"
-beschreibung            = "2 Reserve-Magazine mehr (Schrotflinte: 8 Patronen mehr)."
-platz                   = 2
-ab_spielerlevel         = 36
-reserve_magazine        = 2
-reserve_patronen_schrot = 8
+[ammo_belt]
+name                    = "Ammo Belt"
+description            = "2 extra reserve magazines (shotgun: 8 extra shells)."
+slot                   = 2
+min_player_level         = 36
+reserve_magazines        = 2
+reserve_shells = 8
 
-[pluenderer]
-name            = "Plünderer"
-beschreibung    = "Gegner lassen doppelt so oft Magazine und Platten fallen."
-platz           = 2
-ab_spielerlevel = 45
-beute_chance    = 1.0
+[looter]
+name            = "Looter"
+description    = "Enemies drop magazines and plates twice as often."
+slot           = 2
+min_player_level = 45
+loot_chance    = 1.0
 
-[schwere_weste]
-name            = "Schwere Weste"
-beschreibung    = "Eine Panzerplatte mehr in der Weste (4 statt 3)."
-platz           = 3
-ab_spielerlevel = 50
+[heavy_vest]
+name            = "Heavy Vest"
+description    = "One extra armor plate in the vest (4 instead of 3)."
+slot           = 3
+min_player_level = 50
 westen_platten  = 1

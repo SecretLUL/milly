@@ -38,7 +38,7 @@ void holeKontoAntworten(AppZustand& a, double laufzeit) {
             a.einstellungen.kontoApi = aktiveApi;
             a.sichereEinstellungen();
         }
-        a.ui.meldung = Tw("Angemeldet als ") + onlineName;
+        a.ui.meldung = Tw("Signed in as ") + onlineName;
         a.ui.meldungFarbe = Color{150, 255, 150, 255};
         a.ui.meldungBis = laufzeit + 3.0;
     }
@@ -61,7 +61,7 @@ void holeKontoAntworten(AppZustand& a, double laufzeit) {
     if (kontoClient.nehmeNameGeaendert(&geaenderterName)) {
         a.einstellungen.spielerName = geaenderterName;
         a.sichereEinstellungen();
-        a.ui.meldung = Tw("Benutzername geändert zu ") + geaenderterName;
+        a.ui.meldung = Tw("Username changed to ") + geaenderterName;
         a.ui.meldungFarbe = Color{150, 255, 150, 255};
         a.ui.meldungBis = laufzeit + 3.5;
     }
@@ -173,12 +173,12 @@ void aktualisiereKoopNetz(AppZustand& a, double laufzeit) {
         a.clickWinkelGemerkt = false;
         const int startWelle = a.welt->zustand().spiel.wellen.welle;
         a.ui.meldung = koop.istSolo()
-                           ? Tw("Online-Solo gestartet (Fortschritt wird auf dem Server gespeichert)")
+                           ? Tw("Online Solo started (progress is saved on the server)")
                            : ((hatErstenSnap && startWelle >= 1)
-                                  ? Tf("koop.nachgejoint_welle", "Laufender Runde beigetreten (Welle {0})",
+                                  ? Tf("coop.joined_a_running_match_wave", "Joined a running match (Wave {0})",
                                        {std::to_string(startWelle)})
-                                  : std::string(koop.allesFrei() ? Tw("Koop-Runde gestartet (Alles frei)")
-                                                                 : Tw("Koop-Runde gestartet")));
+                                  : std::string(koop.allesFrei() ? Tw("Co-op match started (everything unlocked)")
+                                                                 : Tw("Co-op match started")));
         a.ui.meldungFarbe = Color{130, 225, 255, 255};
         a.ui.meldungBis = laufzeit + 3.0;
         a.protokoll.zeile("%s-Runde gestartet (Platz %d, Saat %llu)", koop.istSolo() ? "Online-Solo" : "Koop",
@@ -188,8 +188,8 @@ void aktualisiereKoopNetz(AppZustand& a, double laufzeit) {
         KoopClient::MitspielerWechsel mw;
         while (koop.nehmeMitspielerWechsel(mw)) {
             a.ui.meldung = mw.beigetreten
-                               ? Tf("koop.spieler_beigetreten", "{0} ist der Runde beigetreten", {mw.name})
-                               : Tf("koop.spieler_verlassen", "{0} hat die Runde verlassen", {mw.name});
+                               ? Tf("coop.joined_the_match", "{0} joined the match", {mw.name})
+                               : Tf("coop.left_the_match", "{0} left the match", {mw.name});
             a.ui.meldungFarbe = mw.beigetreten ? Color{130, 235, 175, 255} : Color{255, 200, 120, 255};
             a.ui.meldungBis = laufzeit + 3.5;
         }

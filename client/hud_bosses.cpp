@@ -60,35 +60,35 @@ void zeichneBossPlaketten(const HudKontext& ctx) {
             deck *= std::clamp((mitteAbst - 30.0f * m) / (80.0f * m), 0.22f, 1.0f);
         }
 
-        const char* icon = "gegner_juggernaut";
-        std::string name = T("sandkasten.gegner_juggernaut", "Juggernaut");
+        const char* icon = "enemy_juggernaut";
+        std::string name = T("sandbox.juggernaut", "Juggernaut");
         Color akzent{255, 206, 72, 255};
         std::string zusatzStatus;
         Color zusatzFarbe = BOSS_WEISS;
         float miniBalken = -1.0f;
         if (g.typ == GegnerTyp::Pyromane) {
-            icon = "gegner_pyromane";
-            name = T("bosse.pyromane_name", "Pyromane");
+            icon = "enemy_pyro";
+            name = T("bosses.pyro", "Pyro");
             akzent = Color{255, 138, 52, 255};
-            zusatzStatus = g.tankIntakt ? T("bosse.tank_intakt", "Tank intakt")
-                                        : T("bosse.tank_defekt", "Tank zerstört");
+            zusatzStatus = g.tankIntakt ? T("bosses.tank_intact", "Tank intact")
+                                        : T("bosses.tank_destroyed_2", "Tank destroyed");
             zusatzFarbe = g.tankIntakt ? Color{255, 162, 68, 255} : Color{168, 174, 184, 215};
         } else if (g.typ == GegnerTyp::Phantom) {
-            icon = "gegner_phantom";
-            name = T("bosse.phantom_name", "Phantom");
+            icon = "enemy_phantom";
+            name = T("bosses.phantom", "Phantom");
             akzent = Color{96, 245, 200, 255};
         } else if (g.typ == GegnerTyp::Techniker) {
-            icon = "gegner_techniker";
-            name = T("bosse.techniker_name", "Techniker");
+            icon = "enemy_technician";
+            name = T("bosses.technician", "Technician");
             akzent = Color{88, 198, 255, 255};
-            zusatzStatus = g.drohneAktiv ? T("bosse.drohne_schild", "Schutz-Drohne")
-                                         : T("bosse.drohne_aus", "Drohne zerstört");
+            zusatzStatus = g.drohneAktiv ? T("bosses.shield_drone", "Shield Drone")
+                                         : T("bosses.drone_destroyed_2", "Drone destroyed");
             zusatzFarbe = g.drohneAktiv ? Color{102, 226, 255, 255} : Color{255, 136, 118, 220};
             if (g.drohneAktiv) miniBalken = std::clamp(g.drohneHpAnteil, 0.0f, 1.0f);
         } else if (g.typ == GegnerTyp::KommandantVex) {
             if (z.vex.aktiv) continue; // Kommandant VEX nutzt die große Endboss-Lebensleiste oben am Bildschirm.
-            icon = "gegner_vex";
-            name = T("bosse.vex_name", "Kommandant VEX");
+            icon = "enemy_vex";
+            name = T("bosses.commander_vex", "Commander VEX");
             akzent = Color{255, 68, 52, 255};
         }
 
@@ -260,12 +260,12 @@ void zeichneEmpStoerung(const HudKontext& ctx) {
     // EMP-STÖRUNG Hinweis-Karte oben mittig (sauber unter obenBelegtBis)
     const int zehntel = std::max(1, static_cast<int>(std::ceil(s.empRest * 10.0f)));
     const std::string zeitStr = std::to_string(zehntel / 10) + "," + std::to_string(zehntel % 10);
-    const std::string titel = T("bosse.emp_titel", "EMP-STÖRUNG");
-    const std::string sub = Tf("bosse.emp_hinweis", "Optiken, HUD & Gadgets gestört  ·  {0} s", {zeitStr});
+    const std::string titel = T("bosses.emp_disruption", "EMP DISRUPTION");
+    const std::string sub = Tf("bosses.optics_hud_gadgets_disrupted_s", "Optics, HUD & gadgets disrupted  ·  {0} s", {zeitStr});
     const float g1 = 0.98f * ctx.klein;
     const float g2 = 0.78f * ctx.klein;
     const float symH = std::round(24.0f * m);
-    const float symB = sym.breite("warnung", symH) + 10.0f * m;
+    const float symB = sym.breite("warning", symH) + 10.0f * m;
     const float textB = std::max(ctx.anzeige.textBreite(titel, g1), ctx.anzeige.textBreite(sub, g2));
     const float padX = 16.0f * m;
     const float boxB = std::max(270.0f * m, padX * 2.0f + 5.0f * m + symB + textB);
@@ -278,7 +278,7 @@ void zeichneEmpStoerung(const HudKontext& ctx) {
     DrawRectangleRec(Rectangle{bx, by, std::max(3.5f, 4.0f * m), boxH}, cyan);
     DrawRectangleLinesEx(Rectangle{bx, by, boxB, boxH}, std::max(1.3f, 1.5f * m), mitDeckkraft(cyan, 0.65f + 0.35f * flacker));
     const float ix = bx + padX + 3.0f * m;
-    sym.zeichneMitSchatten("warnung", ix, by + 0.5f * (boxH - symH) - 2.0f * m, symH, cyan);
+    sym.zeichneMitSchatten("warning", ix, by + 0.5f * (boxH - symH) - 2.0f * m, symH, cyan);
     ctx.anzeige.text(titel, ix + symB, by + 7.0f * m, g1, Color{155, 242, 255, 255});
     ctx.anzeige.text(sub, ix + symB, by + 10.0f * m + g1, g2, mitDeckkraft(BOSS_WEISS, 0.90f));
     const float maxEmp = ctx.zusatz.werte ? std::max(ctx.zusatz.werte->techniker.empDauer, 0.5f) : 2.5f;
@@ -328,12 +328,12 @@ void zeichneSentryPrioritaetsziel(const HudKontext& ctx) {
     DrawRectangleRec(Rectangle{w - eckAbst - eckDicke, h - eckAbst - eckLen, eckDicke, eckLen}, eckFarbe);
 
     // Prominentes Warnbanner oben mittig
-    const std::string titel = T("bosse.sentry_ziel_titel", "SENTRY-PRIORITÄTSZIEL!");
-    const std::string sub = T("bosse.sentry_ziel_hinweis", "Alle aktiven Sentry Guns visieren dich an!");
+    const std::string titel = T("bosses.sentry_priority_target", "SENTRY PRIORITY TARGET!");
+    const std::string sub = T("bosses.all_active_sentry_guns_are", "All active Sentry Guns are targeting you!");
     const float g1 = 1.00f * ctx.klein;
     const float g2 = 0.78f * ctx.klein;
     const float symH = std::round(24.0f * m);
-    const float symB = sym.breite("ziel", symH) + 10.0f * m;
+    const float symB = sym.breite("target", symH) + 10.0f * m;
     const float textB = std::max(ctx.anzeige.textBreite(titel, g1), ctx.anzeige.textBreite(sub, g2));
     const float padX = 16.0f * m;
     const float boxB = std::max(310.0f * m, padX * 2.0f + 5.0f * m + symB + textB);
@@ -345,7 +345,7 @@ void zeichneSentryPrioritaetsziel(const HudKontext& ctx) {
     DrawRectangleRec(Rectangle{bx, by, std::max(3.5f, 4.5f * m), boxH}, alarmRot);
     DrawRectangleLinesEx(Rectangle{bx, by, boxB, boxH}, std::max(1.5f, 1.8f * m), mitDeckkraft(alarmRot, 0.70f + 0.30f * rotPuls));
     const float ix = bx + padX + 4.0f * m;
-    sym.zeichneMitSchatten("ziel", ix, by + 0.5f * (boxH - symH), symH, alarmRot);
+    sym.zeichneMitSchatten("target", ix, by + 0.5f * (boxH - symH), symH, alarmRot);
     ctx.anzeige.text(titel, ix + symB, by + 7.0f * m, g1, Color{255, 112, 98, 255});
     ctx.anzeige.text(sub, ix + symB, by + 10.0f * m + g1, g2, alarmHell);
     ctx.anzeige.belegeObenBis(by + boxH + 6.0f * m);
@@ -386,8 +386,8 @@ void zeichnePhantomBetaeubung(const HudKontext& ctx) {
                               mitDeckkraft(Color{230, 255, 248, 255}, 0.25f * anteil), 1.5f * m);
 
     // Prägnanter „BETÄUBT“-Hinweis über dem Fadenkreuz
-    const std::string titel = T("bosse.betaebt_titel", "BETÄUBT");
-    const std::string sub = T("bosse.betaebt_hinweis", "Phantom-Überfall!");
+    const std::string titel = T("bosses.stunned", "STUNNED");
+    const std::string sub = T("bosses.phantom_ambush", "Phantom Ambush!");
     const float g1 = 1.15f * ctx.mittel;
     const float g2 = 0.88f * ctx.klein;
     const float tw1 = ctx.anzeige.textBreite(titel, g1);
@@ -441,14 +441,14 @@ void zeichneSchwachstellenBanner(const HudKontext& ctx, float seit, const std::s
 void zeichneSchwachstellenCallouts(const HudKontext& ctx) {
     float calloutY = 0.0f;
     if (ctx.zusatz.tankZerstoertSeit >= 0.0f && ctx.zusatz.tankZerstoertSeit < 3.0f) {
-        zeichneSchwachstellenBanner(ctx, ctx.zusatz.tankZerstoertSeit, T("bosse.tank_zerstoert", "TANK ZERSTÖRT!"),
-                                    T("bosse.tank_zerstoert_info", "Pyromane taumelt · Flammenwerfer ausgefallen"),
+        zeichneSchwachstellenBanner(ctx, ctx.zusatz.tankZerstoertSeit, T("bosses.tank_destroyed", "TANK DESTROYED!"),
+                                    T("bosses.pyro_staggered_flamethrower_down", "Pyro staggered · Flamethrower down"),
                                     Color{255, 148, 52, 255}, calloutY);
         calloutY -= 58.0f * ctx.m;
     }
     if (ctx.zusatz.drohneZerstoertSeit >= 0.0f && ctx.zusatz.drohneZerstoertSeit < 3.0f) {
-        zeichneSchwachstellenBanner(ctx, ctx.zusatz.drohneZerstoertSeit, T("bosse.drohne_zerstoert", "DROHNE ZERSTÖRT!"),
-                                    T("bosse.drohne_zerstoert_info", "Techniker verwundbar · Sentry-Aggro ausgelöst!"),
+        zeichneSchwachstellenBanner(ctx, ctx.zusatz.drohneZerstoertSeit, T("bosses.drone_destroyed", "DRONE DESTROYED!"),
+                                    T("bosses.technician_vulnerable_sentry", "Technician vulnerable · Sentry aggro triggered!"),
                                     ctx.zusatz.drohneSelbstZerstoert ? Color{255, 84, 68, 255} : Color{88, 212, 255, 255},
                                     calloutY);
     }
@@ -458,45 +458,45 @@ void zeichneSchwachstellenCallouts(const HudKontext& ctx) {
 
 std::string vexBuffText(VexBuffArt art) {
     switch (art) {
-    case VexBuffArt::Schaden: return T("vex.buff_schaden", "+25 % Schaden");
-    case VexBuffArt::Tempo: return T("vex.buff_tempo", "+20 % Lauftempo");
-    case VexBuffArt::Feuerrate: return T("vex.buff_feuerrate", "+20 % Feuerrate");
-    case VexBuffArt::Nachladen: return T("vex.buff_nachladen", "+30 % Nachladetempo");
+    case VexBuffArt::Schaden: return T("vex.k_25_damage", "+25 % Damage");
+    case VexBuffArt::Tempo: return T("vex.k_20_movement_speed", "+20 % Movement Speed");
+    case VexBuffArt::Feuerrate: return T("vex.k_20_fire_rate", "+20 % Fire Rate");
+    case VexBuffArt::Nachladen: return T("vex.k_30_reload_speed", "+30 % Reload Speed");
     case VexBuffArt::Keiner: break;
     }
-    return T("vex.buff_unbekannt", "Kampf-Bonus");
+    return T("vex.combat_bonus", "Combat Bonus");
 }
 
 std::string vexLeibwaechterName(int typ) {
     switch (static_cast<GegnerTyp>(typ)) {
-    case GegnerTyp::Pyromane: return T("bosse.pyromane_name", "Pyromane");
-    case GegnerTyp::Phantom: return T("bosse.phantom_name", "Phantom");
-    case GegnerTyp::Techniker: return T("bosse.techniker_name", "Techniker");
-    case GegnerTyp::Juggernaut: return T("sandkasten.gegner_juggernaut", "Juggernaut");
-    default: return T("bosse.boss_tag", "BOSS");
+    case GegnerTyp::Pyromane: return T("bosses.pyro", "Pyro");
+    case GegnerTyp::Phantom: return T("bosses.phantom", "Phantom");
+    case GegnerTyp::Techniker: return T("bosses.technician", "Technician");
+    case GegnerTyp::Juggernaut: return T("sandbox.juggernaut", "Juggernaut");
+    default: return T("bosses.boss", "BOSS");
     }
 }
 
 std::string vexModulName(int teil) {
-    if (teil == TEIL_VEX_RAKETENWERFER) return T("vex.modul_raketen", "RAKETEN");
-    if (teil == TEIL_VEX_MODUL_LINKS) return T("vex.modul_links", "ENERGIE L");
-    if (teil == TEIL_VEX_MODUL_RECHTS) return T("vex.modul_rechts", "ENERGIE R");
-    if (teil == TEIL_VEX_PANZERUNG) return T("vex.modul_panzerung", "PANZERUNG");
-    return T("vex.name", "Kommandant VEX");
+    if (teil == TEIL_VEX_RAKETENWERFER) return T("vex.missiles", "MISSILES");
+    if (teil == TEIL_VEX_MODUL_LINKS) return T("vex.power_l", "POWER L");
+    if (teil == TEIL_VEX_MODUL_RECHTS) return T("vex.power_r", "POWER R");
+    if (teil == TEIL_VEX_PANZERUNG) return T("vex.armor", "ARMOR");
+    return T("vex.commander_vex", "Commander VEX");
 }
 
 std::string vexUntertitelText(int linie) {
     switch (linie) {
-    case 1: return T("vex.stimme_landung", "Commander VEX on the ground. Eliminate them.");
-    case 2: return T("vex.stimme_phase2", "Enough games. Purging armor. Siege protocol active.");
-    case 3: return T("vex.stimme_phase3", "Overdrive engaged. I will crush you myself!");
-    case 4: return T("vex.stimme_laser", "Target locked. Nowhere to hide.");
-    case 5: return T("vex.stimme_raketen", "Missiles away.");
-    case 6: return T("vex.stimme_stromausfall", "Cut the power. Fight in the dark.");
-    case 7: return T("vex.stimme_schild", "Shields at maximum.");
-    case 8: return T("vex.stimme_modul", "Critical hit... that won't save you.");
-    case 9: return T("vex.stimme_leibwaechter", "Escort unit, deploy! Finish them!");
-    case 10: return T("vex.stimme_tod", "Reactor... failing... impossible!");
+    case 1: return T("vex.commander_vex_on_the_ground", "Commander VEX on the ground. Eliminate them.");
+    case 2: return T("vex.enough_games_purging_armor_siege", "Enough games. Purging armor. Siege protocol active.");
+    case 3: return T("vex.overdrive_engaged_i_will_crush", "Overdrive engaged. I will crush you myself!");
+    case 4: return T("vex.target_locked_nowhere_to_hide", "Target locked. Nowhere to hide.");
+    case 5: return T("vex.missiles_away", "Missiles away.");
+    case 6: return T("vex.cut_the_power_fight_in", "Cut the power. Fight in the dark.");
+    case 7: return T("vex.shields_at_maximum", "Shields at maximum.");
+    case 8: return T("vex.critical_hit_that_won_t", "Critical hit... that won't save you.");
+    case 9: return T("vex.escort_unit_deploy_finish_them", "Escort unit, deploy! Finish them!");
+    case 10: return T("vex.reactor_failing_impossible", "Reactor... failing... impossible!");
     default: return {};
     }
 }
@@ -519,11 +519,11 @@ void zeichneVexLebensleiste(const HudKontext& ctx, float puls) {
     if (phase == 2) {
         phaseFarbe = Color{118, 234, 255, 255};
         hpFarbe = Color{240, 102, 42, 255};
-        phaseLabel = T("vex.phase_2", "PHASE 2 · SCHILD & RAKETEN");
+        phaseLabel = T("vex.phase_2_shield_missiles", "PHASE 2 · SHIELD & MISSILES");
     } else if (phase >= 3) {
         phaseFarbe = Color{255, 102, 90, 255};
         hpFarbe = Color{255, 38, 46, 255};
-        phaseLabel = T("vex.phase_3", "PHASE 3 · OVERDRIVE");
+        phaseLabel = T("vex.phase_3_overdrive", "PHASE 3 · OVERDRIVE");
     }
 
     const bool zeigeSchild = vx.schildAktiv || vx.schild > 0.5f;
@@ -538,7 +538,7 @@ void zeichneVexLebensleiste(const HudKontext& ctx, float puls) {
     float gPhase = std::max(12.5f, std::round(16.5f * m));
     const float kopfH = std::max({symH, gName, gHp});
 
-    const std::string bossName = T("vex.name", "Kommandant VEX");
+    const std::string bossName = T("vex.commander_vex", "Commander VEX");
     const float hpMax = std::max(vx.gesundheitMax, 1.0f);
     const float hpAnteil = std::clamp(vx.gesundheit / hpMax, 0.0f, 1.0f);
     const int hpJetztInt = std::max(0, static_cast<int>(std::ceil(vx.gesundheit)));
@@ -563,7 +563,7 @@ void zeichneVexLebensleiste(const HudKontext& ctx, float puls) {
 
     // Links: Symbol + großer Name + farbiger Phasen-Akzenttext (ohne Kasten drumherum)
     float lx = barX;
-    lx += sym.zeichneMitSchatten("gegner_vex", lx, kopfY + 0.5f * (kopfH - symH), symH, phaseFarbe) + 9.0f * m;
+    lx += sym.zeichneMitSchatten("enemy_vex", lx, kopfY + 0.5f * (kopfH - symH), symH, phaseFarbe) + 9.0f * m;
     ctx.anzeige.textKontur(bossName, lx, kopfY + 0.5f * (kopfH - gName), gName, VEX_WEISS);
     lx += ctx.anzeige.textBreite(bossName, gName) + 12.0f * m;
 
@@ -631,16 +631,16 @@ void zeichneVexLebensleiste(const HudKontext& ctx, float puls) {
         Color farbe;
     };
     const ModulEintrag module[4] = {
-        {0x01u, T("vex.modul_raketen", "RAKETEN"), Color{255, 146, 64, 255}},
-        {0x02u, T("vex.modul_links", "ENERGIE L"), Color{78, 222, 255, 255}},
-        {0x04u, T("vex.modul_rechts", "ENERGIE R"), Color{78, 222, 255, 255}},
-        {0x08u, T("vex.modul_panzerung", "PANZERUNG"), Color{250, 210, 86, 255}},
+        {0x01u, T("vex.missiles", "MISSILES"), Color{255, 146, 64, 255}},
+        {0x02u, T("vex.power_l", "POWER L"), Color{78, 222, 255, 255}},
+        {0x04u, T("vex.power_r", "POWER R"), Color{78, 222, 255, 255}},
+        {0x08u, T("vex.armor", "ARMOR"), Color{250, 210, 86, 255}},
     };
 
     std::string schildText;
     float schildTextW = 0.0f;
     if (zeigeSchild) {
-        schildText = std::string(T("vex.schild_label", "SCHILD")) + " " +
+        schildText = std::string(T("vex.shield", "SHIELD")) + " " +
                      std::to_string(std::max(0, static_cast<int>(std::ceil(vx.schild))));
         schildTextW = ctx.anzeige.textBreite(schildText, gMod);
     }
@@ -700,12 +700,12 @@ void zeichneVexStromausfallBadge(const HudKontext& ctx, float puls) {
     const float m = ctx.m;
     const float mx = 0.5f * static_cast<float>(ctx.breite);
     const int sek = std::max(1, static_cast<int>(std::ceil(ctx.z.wellen.bossStromausfallRest)));
-    const std::string hackTxt = T("vex.stromausfall_hack", "VEX STROMAUSFALL-HACK") +
+    const std::string hackTxt = T("vex.vex_power_outage_hack", "VEX POWER OUTAGE HACK") +
                                 std::string("  ·  ") + std::to_string(sek) + " s";
     const float g = std::max(12.0f, std::round(0.80f * ctx.klein));
     const float symH = std::round(1.12f * g);
     const float padX = 12.0f * m;
-    const float pb = padX * 2.0f + 4.0f * m + sym.breite("event_stromausfall", symH) + 8.0f * m +
+    const float pb = padX * 2.0f + 4.0f * m + sym.breite("event_blackout", symH) + 8.0f * m +
                      ctx.anzeige.textBreite(hackTxt, g);
     const float ph = std::round(28.0f * m);
     const float px = mx - 0.5f * pb;
@@ -715,7 +715,7 @@ void zeichneVexStromausfallBadge(const HudKontext& ctx, float puls) {
     DrawRectangleRec(Rectangle{px, py, std::max(3.0f, 3.5f * m), ph}, rot);
     DrawRectangleLinesEx(Rectangle{px, py, pb, ph}, std::max(1.1f, 1.2f * m), mitDeckkraft(rot, 0.58f + 0.38f * puls));
     float ix = px + padX + 3.0f * m;
-    ix += sym.zeichneMitSchatten("event_stromausfall", ix, py + 0.5f * (ph - symH), symH, rot) + 8.0f * m;
+    ix += sym.zeichneMitSchatten("event_blackout", ix, py + 0.5f * (ph - symH), symH, rot) + 8.0f * m;
     ctx.anzeige.text(hackTxt, ix, py + 0.5f * (ph - g), g, Color{255, 198, 178, 255});
     ctx.anzeige.belegeObenBis(py + ph + 4.0f * m);
 }
@@ -788,8 +788,8 @@ void zeichneVexBannerListe(const HudKontext& ctx, float puls) {
             DrawRectangleRec(Rectangle{0.0f, 0.0f, w, rahmen}, warnGlanz);
             DrawRectangleRec(Rectangle{0.0f, h - rahmen, w, rahmen}, warnGlanz);
         }
-        zeichneVexBanner("gegner_vex", T("vex.ankuendigung_titel", "KOMMANDANT VEX"),
-                         T("vex.ankuendigung_untertitel", "Schwerer Exo-Anzug im Anflug – Position halten!"),
+        zeichneVexBanner("enemy_vex", T("vex.commander_vex_2", "COMMANDER VEX"),
+                         T("vex.heavy_exo_suit_inbound_hold", "Heavy exo-suit inbound – hold position!"),
                          Color{255, 68, 52, 255}, deck, true);
     }
 
@@ -797,9 +797,9 @@ void zeichneVexBannerListe(const HudKontext& ctx, float puls) {
     if (ctx.zusatz.vexLeibwaechterSeit >= 0.0f && ctx.zusatz.vexLeibwaechterSeit < 4.2f) {
         const float sZeit = ctx.zusatz.vexLeibwaechterSeit;
         const float deck = std::clamp(sZeit / 0.15f, 0.0f, 1.0f) * (1.0f - std::clamp((sZeit - 3.5f) / 0.7f, 0.0f, 1.0f));
-        const std::string sub = Tf("vex.leibwaechter_untertitel", "Kommandant VEX ruft Verstärkung: {0}",
+        const std::string sub = Tf("vex.commander_vex_calls_for_reinforcements", "Commander VEX calls for reinforcements: {0}",
                                    {vexLeibwaechterName(ctx.zusatz.vexLeibwaechterTyp)});
-        zeichneVexBanner("gegner_vex", T("vex.leibwaechter_titel", "LEIBWACHE ANGEFORDERT!"), sub,
+        zeichneVexBanner("enemy_vex", T("vex.bodyguards_requested", "BODYGUARDS REQUESTED!"), sub,
                          Color{255, 178, 56, 255}, deck, false);
     }
 
@@ -809,16 +809,16 @@ void zeichneVexBannerListe(const HudKontext& ctx, float puls) {
         const float sZeit = ctx.zusatz.vexPhaseWechselSeit;
         const float deck = std::clamp(sZeit / 0.15f, 0.0f, 1.0f) * (1.0f - std::clamp((sZeit - 2.75f) / 0.65f, 0.0f, 1.0f));
         const bool p3 = ctx.zusatz.vexPhaseWechselNr >= 3;
-        const std::string titel = p3 ? T("vex.phase_wechsel_3", "PHASE 3 – OVERDRIVE AKTIV!")
-                                     : T("vex.phase_wechsel_2", "PHASE 2 – PANZERUNG ABGEWORFEN!");
-        zeichneVexBanner("gegner_vex", titel, {}, p3 ? Color{255, 58, 48, 255} : Color{78, 214, 255, 255}, deck, false);
+        const std::string titel = p3 ? T("vex.phase_3_overdrive_active", "PHASE 3 – OVERDRIVE ACTIVE!")
+                                     : T("vex.phase_2_armor_shed", "PHASE 2 – ARMOR SHED!");
+        zeichneVexBanner("enemy_vex", titel, {}, p3 ? Color{255, 58, 48, 255} : Color{78, 214, 255, 255}, deck, false);
     }
 
     // 3d. Schildbruch (2,8 s)
     if (ctx.zusatz.vexSchildBruchSeit >= 0.0f && ctx.zusatz.vexSchildBruchSeit < 2.8f) {
         const float sZeit = ctx.zusatz.vexSchildBruchSeit;
         const float deck = std::clamp(sZeit / 0.12f, 0.0f, 1.0f) * (1.0f - std::clamp((sZeit - 2.2f) / 0.6f, 0.0f, 1.0f));
-        zeichneVexBanner("explosion", T("vex.schild_bruch", "SCHILD DURCHBROCHEN!"), {}, Color{72, 226, 255, 255},
+        zeichneVexBanner("explosion", T("vex.shield_broken", "SHIELD BROKEN!"), {}, Color{72, 226, 255, 255},
                          deck, false);
     }
 
@@ -826,7 +826,7 @@ void zeichneVexBannerListe(const HudKontext& ctx, float puls) {
     if (ctx.zusatz.vexModulZerstoertSeit >= 0.0f && ctx.zusatz.vexModulZerstoertSeit < 3.0f) {
         const float sZeit = ctx.zusatz.vexModulZerstoertSeit;
         const float deck = std::clamp(sZeit / 0.12f, 0.0f, 1.0f) * (1.0f - std::clamp((sZeit - 2.35f) / 0.65f, 0.0f, 1.0f));
-        const std::string titel = Tf("vex.modul_zerstoert", "MODUL ZERSTÖRT: {0}",
+        const std::string titel = Tf("vex.module_destroyed", "MODULE DESTROYED: {0}",
                                      {vexModulName(ctx.zusatz.vexModulZerstoertTeil)});
         zeichneVexBanner("explosion", titel, {}, Color{255, 166, 58, 255}, deck, false);
     }
@@ -837,8 +837,8 @@ void zeichneVexBannerListe(const HudKontext& ctx, float puls) {
         const float deck = std::clamp(sZeit / 0.18f, 0.0f, 1.0f) * (1.0f - std::clamp((sZeit - 3.7f) / 0.8f, 0.0f, 1.0f));
         const VexBuffArt bArt = ctx.zusatz.vexBesiegtBuff > 0 ? static_cast<VexBuffArt>(ctx.zusatz.vexBesiegtBuff)
                                                               : s.vexBuffArt;
-        const std::string sub = Tf("vex.besiegt_untertitel", "2-Wellen-Siegerbuff aktiv: {0}", {vexBuffText(bArt)});
-        zeichneVexBanner("gegner_vex", T("vex.besiegt_titel", "KOMMANDANT VEX BESIEGT!"), sub,
+        const std::string sub = Tf("vex.k_2_wave_victory_buff_active", "2-Wave victory buff active: {0}", {vexBuffText(bArt)});
+        zeichneVexBanner("enemy_vex", T("vex.commander_vex_defeated", "COMMANDER VEX DEFEATED!"), sub,
                          Color{255, 208, 66, 255}, deck, true);
     }
 }
@@ -854,18 +854,18 @@ void zeichneVexSiegerbuffKarte(const HudKontext& ctx, float puls) {
     const float m = ctx.m;
     const Color gold{255, 206, 68, 255};
     const Color goldHell{255, 234, 150, 255};
-    const std::string kopf = T("vex.buff_titel", "VEX-SIEGERBUFF");
+    const std::string kopf = T("vex.vex_victory_buff", "VEX VICTORY BUFF");
     const std::string wertTxt = vexBuffText(s.vexBuffArt);
     const std::string wellenTxt =
         (s.vexBuffWellen == 1)
-            ? T("vex.buff_welle_eins", "1 Welle übrig")
-            : Tf("vex.buff_wellen", "{0} Wellen übrig", {std::to_string(static_cast<int>(s.vexBuffWellen))});
+            ? T("vex.k_1_wave_left", "1 wave left")
+            : Tf("vex.waves_left", "{0} waves left", {std::to_string(static_cast<int>(s.vexBuffWellen))});
 
     const float gKopf = std::max(11.0f, std::round(0.68f * ctx.klein));
     const float gWert = std::max(13.0f, std::round(0.90f * ctx.klein));
     const float gWelle = std::max(10.5f, std::round(0.66f * ctx.klein));
     const float symH = std::round(24.0f * m);
-    const float symB = sym.breite("gegner_vex", symH) + 10.0f * m;
+    const float symB = sym.breite("enemy_vex", symH) + 10.0f * m;
     const float zeile1B = ctx.anzeige.textBreite(kopf, gKopf) + 14.0f * m + ctx.anzeige.textBreite(wellenTxt, gWelle) + 12.0f * m;
     const float zeile2B = ctx.anzeige.textBreite(wertTxt, gWert);
     const float boxB = std::max(276.0f * m, 24.0f * m + symB + std::max(zeile1B, zeile2B));
@@ -878,7 +878,7 @@ void zeichneVexSiegerbuffKarte(const HudKontext& ctx, float puls) {
     DrawRectangleRec(Rectangle{bx + 1.0f, by + 4.0f * m, std::max(3.5f, 4.0f * m), boxH - 8.0f * m}, gold);
 
     const float ix = bx + 12.0f * m;
-    sym.zeichneMitSchatten("gegner_vex", ix, by + 0.5f * (boxH - symH), symH, gold);
+    sym.zeichneMitSchatten("enemy_vex", ix, by + 0.5f * (boxH - symH), symH, gold);
     const float tx = ix + symB;
     ctx.anzeige.text(kopf, tx, by + 7.0f * m, gKopf, goldHell);
 
@@ -923,7 +923,7 @@ void zeichneVexUntertitel(const HudKontext& ctx) {
     const float h = static_cast<float>(ctx.hoehe);
     const float mx = 0.5f * w;
     const Color SPRECHER_ROT{255, 46, 40, 255};
-    const std::string sprecher = std::string(T("vex.untertitel_sprecher", "VEX")) + ":";
+    const std::string sprecher = std::string(T("vex.vex", "VEX")) + ":";
     const float g = std::max(16.0f, std::round(1.22f * ctx.klein));
     const float sprecherB = ctx.anzeige.textBreiteExtraFett(sprecher, g);
     const float leerB = ctx.anzeige.textBreiteNormal(" ", g);

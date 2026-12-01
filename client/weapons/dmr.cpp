@@ -36,7 +36,7 @@ void baueDmr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
     Bauer b{modell};
     unsigned int kunststoff = dmr::SKS_CHASSIS, gehaeuse = STAHL;
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "tarnfarbe";
+    const bool getarnt = kosmetik == "camo";
     if (getarnt) {
         kunststoff = t.farbeVon(Slot::Kosmetik, dmr::SKS_CHASSIS);
         gehaeuse = dunkler(kunststoff, 0.72f);
@@ -127,8 +127,8 @@ void baueDmr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
 
     const std::string& optik = t.form(Slot::Optik);
     // Bei Zielfernrohren trägt ein schlanker Ausleger den vorderen Montagering sauber über dem offenen Verschluss.
-    const bool zfOptik = optik == "zielfernrohr_kurz" || optik == "zielfernrohr_mittel" ||
-                         optik == "zielfernrohr_lang" || optik == "zielfernrohr_quickscope";
+    const bool zfOptik = optik == "scope_short" || optik == "scope_medium" ||
+                         optik == "scope_long" || optik == "scope_quickscope";
     if (zfOptik) {
         b.stahl({0.0f, 0.0435f, 0.044f}, {0.020f, 0.006f, 0.068f}, DUNKEL);
         for (float z = 0.020f; z <= 0.074f; z += 0.013f) {
@@ -145,10 +145,10 @@ void baueDmr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
     // --- Schlanker SKS-Lauf, paralleles Gasrohr, Gasblock & Kornschutz-Haube ----
     const std::string& lauf = t.form(Slot::Lauf);
     float laufLaenge = 0.295f, laufDicke = 0.0165f;
-    if (lauf == "lauf_kurz") laufLaenge = 0.185f;
-    else if (lauf == "lauf_carbon") laufLaenge = 0.220f;
-    else if (lauf == "lauf_lang") laufLaenge = 0.395f;
-    else if (lauf == "lauf_schwer") laufDicke = 0.024f;
+    if (lauf == "barrel_short") laufLaenge = 0.185f;
+    else if (lauf == "barrel_carbon") laufLaenge = 0.220f;
+    else if (lauf == "barrel_long") laufLaenge = 0.395f;
+    else if (lauf == "barrel_heavy") laufDicke = 0.024f;
     if (kaliber) laufDicke *= 1.18f;
     const float laufEnde = dmr::LAUF_ANFANG + laufLaenge;
     const float laufStart = dmr::LAUF_ANFANG - 0.018f;
@@ -166,7 +166,7 @@ void baueDmr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
                  kaliber ? BRONZE : DUNKEL);
     }
     const float kornZ = laufEnde - 0.028f;
-    if (lauf == "lauf_schwer") {
+    if (lauf == "barrel_heavy") {
         for (int i = 0; i < 3; ++i) {
             const float rz = gasEnde + 0.032f + 0.034f * static_cast<float>(i);
             if (rz < kornZ - 0.028f) b.zylinderZ({0.0f, dmr::LAUF_Y, rz}, 0.029f, 0.008f, STAHL);
@@ -174,7 +174,7 @@ void baueDmr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
     }
 
     // Klassischer offener SKS-Kornträger mit Schutzhaube + unterer Bajonett-/Riemenhalter
-    const bool flacheOptik = optik == "rotpunkt" || optik == "holo" || optik == "optik_mikro";
+    const bool flacheOptik = optik == "red_dot" || optik == "holo" || optik == "optic_micro";
     const float yKorn = flacheOptik ? 0.0465f : 0.0555f;
     b.zylinderZ({0.0f, dmr::LAUF_Y, kornZ}, laufDicke + 0.0065f, 0.022f, DUNKEL); // Laufklemme
     const float sockelUnten = dmr::LAUF_Y + 0.007f, sockelOben = yKorn - 0.0065f;
@@ -239,7 +239,7 @@ void baueDmr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
         const Mat4 neig = drehungX(0.24f);
         // Bündiger Griffansatz direkt im Chassis (kein Spalt!)
         b.polymer({0.0f, -0.040f, -0.084f}, {0.032f, 0.020f, 0.044f}, kunststoff);
-        if (griff == "griff_ergonomisch") {
+        if (griff == "grip_ergonomic") {
             b.polymer({0.0f, -0.082f, -0.090f}, {0.037f, 0.094f, 0.048f}, kunststoff, neig);
             b.polymer({0.0f, -0.082f, -0.090f}, {0.0395f, 0.066f, 0.032f}, b.ton(kunststoff, 0.80f), neig);
             b.polymer({0.0f, -0.042f, -0.106f}, {0.036f, 0.014f, 0.026f}, kunststoff);
@@ -254,14 +254,14 @@ void baueDmr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
             // Leicht ausgestellte Lippe am Griffboden (wie auf dem Vorbild)
             b.polymer({0.0f, -0.125f, -0.100f}, {0.035f, 0.010f, 0.048f}, kunststoff, neig);
             b.polymer({0.0f, -0.128f, -0.097f}, {0.033f, 0.007f, 0.052f}, b.ton(kunststoff, 0.84f), neig);
-            if (griff == "griffband") {
+            if (griff == "grip_tape") {
                 for (int i = 0; i < 3; ++i) {
                     const float f = static_cast<float>(i);
                     b.polymer({0.0f, -0.058f - 0.023f * f, -0.084f - 0.0056f * f}, {0.0385f, 0.012f, 0.046f}, 0x8F7F5E,
                               neig);
                 }
                 b.polymer({-0.0222f, -0.018f, -0.084f}, {0.004f, 0.016f, 0.034f}, 0x8F7F5E);
-            } else if (griff == "griff_schnellziel") {
+            } else if (griff == "grip_quick_ads") {
                 for (int i = 0; i < 3; ++i) {
                     const float f = static_cast<float>(i);
                     b.polymer({0.0f, -0.058f - 0.023f * f, -0.084f - 0.0056f * f}, {0.0385f, 0.009f, 0.046f}, 0xC83A28,
@@ -341,7 +341,7 @@ void baueDmr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
             }
         };
 
-        if (mag == "trommel") {
+        if (mag == "drum") {
             // Zuführschacht sitzt tief im Chassis (y = -0.018)
             b.stahl(Vec3{0.0f, -0.046f, dmr::MAGAZIN.z} + versatz, {0.028f, 0.060f, 0.054f}, DUNKEL);
             b.zylinderX(Vec3{0.0f, -0.126f, dmr::MAGAZIN.z + 0.004f} + versatz, 0.118f, 0.054f, STAHL);
@@ -351,7 +351,7 @@ void baueDmr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
                         InstanzArt::WaffenBlank);
             bodenOrt = {0.0f, -0.186f, dmr::MAGAZIN.z + 0.004f};
             bodenWinkel = 0.0f;
-        } else if (mag == "doppelmagazin") {
+        } else if (mag == "dual_mag") {
             // Hauptmagazin tief und bündig im Chassis, gekoppeltes Ersatzmagazin sauber daneben mit Klemme
             zeichneKurvenMag(-0.006f, -0.018f, dmr::MAGAZIN.z - 0.001f, 0.024f, dmr::SKS_MAG,
                              {{0.056f, -0.18f}, {0.052f, -0.34f}, {0.048f, -0.48f}}, true, bodenOrt, bodenWinkel);
@@ -361,12 +361,12 @@ void baueDmr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
                              {{0.054f, -0.18f}, {0.052f, -0.34f}, {0.048f, -0.48f}}, true, ersatzEnde, ersatzW);
             b.polymer(Vec3{0.0085f, -0.096f, 0.097f} + versatz, {0.058f, 0.022f, 0.062f}, 0x454A42, drehungX(-0.34f));
             b.zylinderX(Vec3{-0.021f, -0.096f, 0.097f} + versatz, 0.007f, 0.004f, STIFT, InstanzArt::WaffenBlank);
-        } else if (mag == "magazin_erweitert") {
+        } else if (mag == "mag_extended") {
             // Langes gebogenes 30-Schuss-Magazin (4 Segmente, bündig im Chassis!)
             zeichneKurvenMag(0.0f, -0.018f, dmr::MAGAZIN.z - 0.001f, 0.026f, dmr::SKS_MAG,
                              {{0.058f, -0.18f}, {0.056f, -0.32f}, {0.056f, -0.46f}, {0.052f, -0.58f}}, true, bodenOrt,
                              bodenWinkel);
-        } else if (kaliber || mag == "magazin_kompakt") {
+        } else if (kaliber || mag == "mag_compact") {
             // Kompaktes 10-/12-Schuss-Kurzmagazin (2 Segmente, bündig im Chassis!)
             zeichneKurvenMag(0.0f, -0.018f, dmr::MAGAZIN.z - 0.001f, 0.026f, dmr::SKS_MAG,
                              {{0.050f, -0.16f}, {0.044f, -0.28f}}, true, bodenOrt, bodenWinkel);

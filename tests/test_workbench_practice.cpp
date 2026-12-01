@@ -55,7 +55,7 @@ TEST_CASE("Werkbank Praxis-Zahlen: berechnen sich dynamisch fuer alle Waffen und
 
     // Mit Schalldaempfer sinkt die Schuss-Hoerweite deutlich.
     Bau mitSchall;
-    mitSchall.in(Slot::Muendung) = "schalldaempfer";
+    mitSchall.in(Slot::Muendung) = "silencer";
     const PraxisWerte pSchall = berechnePraxisWerte(werte, berechneWaffe(werte, mitSchall, WaffenKlasse::Sturmgewehr));
     CHECK(pSchall.hoerweiteMeter < pNackt.hoerweiteMeter);
 
@@ -231,34 +231,34 @@ TEST_CASE("KillstreakArt: Metadaten, Loadout-Standardwerte, Serialisierung, buil
     CHECK(killstreakKills(werte.killstreaks, KillstreakArt::Moerserschlag) == 9);
     CHECK(killstreakKills(werte.killstreaks, KillstreakArt::Overdrive) == 13);
     CHECK(std::string(uav.kennung) == "uav");
-    CHECK(std::string(moerser.kennung) == "moerser");
+    CHECK(std::string(moerser.kennung) == "mortar");
     CHECK(std::string(overdrive.kennung) == "overdrive");
     CHECK(std::string(uav.symbol) == "streak_uav");
     CHECK(std::string(moerser.symbol) == "streak_moerser");
     CHECK(std::string(overdrive.symbol) == "streak_overdrive");
     CHECK(killstreakAusKennung("uav") == KillstreakArt::Uav);
-    CHECK(killstreakAusKennung("moerser") == KillstreakArt::Moerserschlag);
-    CHECK(killstreakAusKennung("moerserschlag") == KillstreakArt::Moerserschlag);
+    CHECK(killstreakAusKennung("mortar") == KillstreakArt::Moerserschlag);
+    CHECK(killstreakAusKennung("mortar") == KillstreakArt::Moerserschlag);
     CHECK(killstreakAusKennung("overdrive") == KillstreakArt::Overdrive);
     CHECK_FALSE(killstreakAusKennung("unbekannt").has_value());
 
     // 2. Standard-Loadout hat {Uav, Moerserschlag, Overdrive} und schreibt im Standardfall KEIN ;killstreaks= (100 % abwaertskompatibel!)
     Loadout standard;
     CHECK(standard.killstreaks == STANDARD_KILLSTREAKS);
-    CHECK(alsText(standard) == "primaer=sturmgewehr");
-    CHECK(alsTextMitgenommen(standard) == "primaer=sturmgewehr");
+    CHECK(alsText(standard) == "primary=assault_rifle");
+    CHECK(alsTextMitgenommen(standard) == "primary=assault_rifle");
 
     // 3. Alte --bau Texte & alte builds.toml ohne killstreaks-Feld lesen sauber den Standard
-    const Loadout altLoadout = loadoutAusText("primaer=mp;taktisch=rauch;mp:optik=rotpunkt");
+    const Loadout altLoadout = loadoutAusText("primary=smg;tactical=smoke;smg:optic=red_dot");
     CHECK(altLoadout.killstreaks == STANDARD_KILLSTREAKS);
-    CHECK(alsText(altLoadout) == "primaer=mp;taktisch=rauch;mp:optik=rotpunkt");
+    CHECK(alsText(altLoadout) == "primary=smg;tactical=smoke;smg:optic=red_dot");
 
-    const Loadout vorM4 = loadoutAusText("optik=rotpunkt,taktisch=rauch");
+    const Loadout vorM4 = loadoutAusText("optik=red_dot,tactical=smoke");
     CHECK(vorM4.killstreaks == STANDARD_KILLSTREAKS);
 
     const std::string altBautenToml =
-        "aktuell = \"primaer=mp;mp:optik=holo\"\n"
-        "platz_1 = \"primaer=lmg;perks=zaeh\"\n";
+        "aktuell = \"primary=smg;smg:optic=holo\"\n"
+        "platz_1 = \"primary=lmg;perks=zaeh\"\n";
     const BauSpeicher altSpeicher = bauSpeicherAusText(altBautenToml, werte);
     CHECK(altSpeicher.aktuell.killstreaks == STANDARD_KILLSTREAKS);
     CHECK(altSpeicher.belegt[0]);
@@ -294,7 +294,7 @@ TEST_CASE("KillstreakArt: Metadaten, Loadout-Standardwerte, Serialisierung, buil
     CHECK(geladen.platz[2] == nurKs);
 
     // 5. Duplikate / ungueltige Eintraege werden in bereinige() deterministisch repariert
-    Loadout doppelt = loadoutAusText("primaer=sturmgewehr;killstreaks=uav,uav,gibtesnicht");
+    Loadout doppelt = loadoutAusText("primary=assault_rifle;killstreaks=uav,uav,gibtesnicht");
     const int korrigiert = bereinige(doppelt, werte);
     CHECK(korrigiert >= 1);
     std::set<KillstreakArt> eindeutig(doppelt.killstreaks.begin(), doppelt.killstreaks.end());

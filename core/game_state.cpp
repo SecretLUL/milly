@@ -6,78 +6,78 @@ namespace milly {
 
 const char* medaillenName(Medaille m) {
     switch (m) {
-    case Medaille::Kollateral: return "Kollateral";
-    case Medaille::Weitschuss: return "Weitschuss";
-    case Medaille::Wandkill: return "Wandkill";
-    case Medaille::Kopfjaeger: return "Kopfjäger";
-    case Medaille::Lautlos: return "Lautlos";
-    case Medaille::Feuerwerk: return "Feuerwerk";
-    case Medaille::Volltreffer: return "Volltreffer";
-    case Medaille::MessersSchneide: return "Auf Messers Schneide";
-    case Medaille::InBewegung: return "In Bewegung";
-    case Medaille::Dosenoeffner: return "Dosenöffner";
-    case Medaille::LetztePatrone: return "Letzte Patrone";
-    case Medaille::EinSchussWunder: return "Ein-Schuss-Wunder";
-    case Medaille::Blitzschuss: return "Blitzschuss";
-    case Medaille::Schnellzieher: return "Schnellzieher";
-    case Medaille::Rauchgeist: return "Rauchgeist";
-    case Medaille::UnterlaufAss: return "Unterlauf-Ass";
-    case Medaille::Entschaerft: return "Entschärft";
-    case Medaille::Kettenreaktion: return "Kettenreaktion";
-    case Medaille::DurchsVisier: return "Durchs Visier";
-    case Medaille::Gegensniper: return "Gegensniper";
-    case Medaille::TankKnacker: return "Tank-Knacker";
-    case Medaille::Kurzschluss: return "Kurzschluss";
-    case Medaille::Demontiert: return "Demontiert";
-    case Medaille::TodVonOben: return "Tod von oben";
-    case Medaille::Parkour: return "Parkour-Kill";
-    case Medaille::Geblendet: return "Geblendet!";
-    case Medaille::Falle: return "Falle zugeschnappt";
-    case Medaille::Feuerteufel: return "Feuerteufel";
-    case Medaille::Unantastbar: return "Unantastbar";
-    case Medaille::Nachtjaeger: return "Nachtjäger";
-    case Medaille::RisikoSieger: return "Risiko-Sieger";
-    case Medaille::Schutzengel: return "Schutzengel";
-    case Medaille::LetzterAtemzug: return "Im letzten Atemzug";
+    case Medaille::Kollateral: return "Collateral";
+    case Medaille::Weitschuss: return "Long Shot";
+    case Medaille::Wandkill: return "Wallkill";
+    case Medaille::Kopfjaeger: return "Headhunter";
+    case Medaille::Lautlos: return "Silent";
+    case Medaille::Feuerwerk: return "Fireworks";
+    case Medaille::Volltreffer: return "Bullseye";
+    case Medaille::MessersSchneide: return "On a Knife's Edge";
+    case Medaille::InBewegung: return "On the Move";
+    case Medaille::Dosenoeffner: return "Can Opener";
+    case Medaille::LetztePatrone: return "Last Bullet";
+    case Medaille::EinSchussWunder: return "One-Shot Wonder";
+    case Medaille::Blitzschuss: return "Lightning Shot";
+    case Medaille::Schnellzieher: return "Quick Draw";
+    case Medaille::Rauchgeist: return "Smoke Ghost";
+    case Medaille::UnterlaufAss: return "Underbarrel Ace";
+    case Medaille::Entschaerft: return "Defused";
+    case Medaille::Kettenreaktion: return "Chain Reaction";
+    case Medaille::DurchsVisier: return "Through the Sights";
+    case Medaille::Gegensniper: return "Counter-Sniper";
+    case Medaille::TankKnacker: return "Tank Buster";
+    case Medaille::Kurzschluss: return "Short Circuit";
+    case Medaille::Demontiert: return "Dismantled";
+    case Medaille::TodVonOben: return "Death from Above";
+    case Medaille::Parkour: return "Parkour Kill";
+    case Medaille::Geblendet: return "Blinded!";
+    case Medaille::Falle: return "Trap Triggered";
+    case Medaille::Feuerteufel: return "Firebug";
+    case Medaille::Unantastbar: return "Untouchable";
+    case Medaille::Nachtjaeger: return "Night Hunter";
+    case Medaille::RisikoSieger: return "Risk Master";
+    case Medaille::Schutzengel: return "Guardian Angel";
+    case Medaille::LetzterAtemzug: return "On Your Last Breath";
     }
     return "?";
 }
 
 const char* medaillenKennung(Medaille m) {
     switch (m) {
-    case Medaille::Kollateral: return "kollateral";
-    case Medaille::Weitschuss: return "weitschuss";
-    case Medaille::Wandkill: return "wandkill";
-    case Medaille::Kopfjaeger: return "kopfjaeger";
-    case Medaille::Lautlos: return "lautlos";
-    case Medaille::Feuerwerk: return "feuerwerk";
-    case Medaille::Volltreffer: return "volltreffer";
-    case Medaille::MessersSchneide: return "messers_schneide";
-    case Medaille::InBewegung: return "in_bewegung";
-    case Medaille::Dosenoeffner: return "dosenoeffner";
-    case Medaille::LetztePatrone: return "letzte_patrone";
-    case Medaille::EinSchussWunder: return "ein_schuss_wunder";
-    case Medaille::Blitzschuss: return "blitzschuss";
-    case Medaille::Schnellzieher: return "schnellzieher";
-    case Medaille::Rauchgeist: return "rauchgeist";
-    case Medaille::UnterlaufAss: return "unterlauf_ass";
-    case Medaille::Entschaerft: return "entschaerft";
-    case Medaille::Kettenreaktion: return "kettenreaktion";
-    case Medaille::DurchsVisier: return "durchs_visier";
-    case Medaille::Gegensniper: return "gegensniper";
-    case Medaille::TankKnacker: return "tank_knacker";
-    case Medaille::Kurzschluss: return "kurzschluss";
-    case Medaille::Demontiert: return "demontiert";
-    case Medaille::TodVonOben: return "tod_von_oben";
+    case Medaille::Kollateral: return "collateral";
+    case Medaille::Weitschuss: return "long_shot";
+    case Medaille::Wandkill: return "wallbang";
+    case Medaille::Kopfjaeger: return "headhunter";
+    case Medaille::Lautlos: return "silent";
+    case Medaille::Feuerwerk: return "fireworks";
+    case Medaille::Volltreffer: return "bullseye";
+    case Medaille::MessersSchneide: return "knife_edge";
+    case Medaille::InBewegung: return "on_the_move";
+    case Medaille::Dosenoeffner: return "can_opener";
+    case Medaille::LetztePatrone: return "last_round";
+    case Medaille::EinSchussWunder: return "one_shot_wonder";
+    case Medaille::Blitzschuss: return "snapshot";
+    case Medaille::Schnellzieher: return "quick_draw";
+    case Medaille::Rauchgeist: return "smoke_ghost";
+    case Medaille::UnterlaufAss: return "underbarrel_ace";
+    case Medaille::Entschaerft: return "defused";
+    case Medaille::Kettenreaktion: return "chain_reaction";
+    case Medaille::DurchsVisier: return "through_sights";
+    case Medaille::Gegensniper: return "counter_sniper";
+    case Medaille::TankKnacker: return "tank_cracker";
+    case Medaille::Kurzschluss: return "short_circuit";
+    case Medaille::Demontiert: return "dismantled";
+    case Medaille::TodVonOben: return "death_from_above";
     case Medaille::Parkour: return "parkour";
-    case Medaille::Geblendet: return "geblendet";
-    case Medaille::Falle: return "falle";
-    case Medaille::Feuerteufel: return "feuerteufel";
-    case Medaille::Unantastbar: return "unantastbar";
-    case Medaille::Nachtjaeger: return "nachtjaeger";
-    case Medaille::RisikoSieger: return "risiko_sieger";
-    case Medaille::Schutzengel: return "schutzengel";
-    case Medaille::LetzterAtemzug: return "letzter_atemzug";
+    case Medaille::Geblendet: return "blinded";
+    case Medaille::Falle: return "trap";
+    case Medaille::Feuerteufel: return "firebug";
+    case Medaille::Unantastbar: return "untouchable";
+    case Medaille::Nachtjaeger: return "night_hunter";
+    case Medaille::RisikoSieger: return "risk_winner";
+    case Medaille::Schutzengel: return "guardian_angel";
+    case Medaille::LetzterAtemzug: return "last_breath";
     }
     return "?";
 }
@@ -116,21 +116,21 @@ MedaillenStufe medaillenStufe(Medaille m) {
 
 const char* torName(int tor) {
     switch (tor) {
-    case 0: return "Nordtor";
-    case 1: return "Osttor";
-    case 2: return "Südtor";
-    case 3: return "Westtor";
+    case 0: return "North Gate";
+    case 1: return "East Gate";
+    case 2: return "South Gate";
+    case 3: return "West Gate";
     }
     return "";
 }
 
 const char* serienName(int kills) {
     if (kills <= 1) return "";
-    if (kills == 2) return "Doppel-Kill";
-    if (kills == 3) return "Dreifach-Kill";
-    if (kills == 4) return "Vierfach-Kill";
+    if (kills == 2) return "Double Kill";
+    if (kills == 3) return "Triple Kill";
+    if (kills == 4) return "Quad Kill";
     if (kills == 5) return "Rampage";
-    return "Unaufhaltsam";
+    return "Unstoppable";
 }
 
 std::vector<RundenAuszeichnung> berechneRundenAuszeichnungen(const std::vector<RundenAuszeichnungSpieler>& spieler,

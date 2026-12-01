@@ -621,7 +621,7 @@ void schreibeScreenshotBericht(AppZustand& a) {
             if (!soldaten[i].lebt) continue;
             const Vec3 brust = soldaten[i].figur.pos + Vec3{0.0f, 1.3f, 0.0f};
             sicht += TextFormat("%s%d: %s", sicht.empty() ? "" : ", ", static_cast<int>(i),
-                                a.welt->spiel()->sichtbarVomSpieler(brust) ? "frei" : "verdeckt");
+                                a.welt->spiel()->sichtbarVomSpieler(brust) ? "free" : "verdeckt");
         }
         a.protokoll.zeile("Sicht auf Gegner (Spielkern): %s", sicht.empty() ? "keine Gegner" : sicht.c_str());
     }

@@ -28,7 +28,7 @@ constexpr unsigned int FDE = 0x7E623F; // echtes L115A3 Coyote Tan / Flat Dark E
 } // namespace sniper
 
 void zeichneSniperSchaft(Bauer& b, const std::string& schaft, unsigned int kunststoff) {
-    const bool leicht = schaft == "schaft_leicht", schwer = schaft == "schaft_schwer", sturm = schaft == "schaft_sturm";
+    const bool leicht = schaft == "stock_light", schwer = schaft == "stock_heavy", sturm = schaft == "stock_assault";
     const float d = sturm ? 0.024f : (leicht ? 0.028f : (schwer ? 0.044f : 0.040f));
 
     // Schwarzes Klappschaft-Scharnier direkt hinter dem Daumenloch-Obersteg
@@ -97,13 +97,13 @@ void baueScharfschuetze(const Teile& t, const WaffenHaltung& haltung, WaffenMode
     Bauer b{modell};
     unsigned int kunststoff = sniper::FDE, gehaeuse = STAHL;
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    if (kosmetik == "tarnfarbe") {
+    if (kosmetik == "camo") {
         kunststoff = t.farbeVon(Slot::Kosmetik, sniper::FDE);
         gehaeuse = dunkler(kunststoff, 0.72f);
         b.tarne(kunststoff, gehaeuse, t.muster());
     }
     const std::string& umbau = t.form(Slot::UmbauKit);
-    const bool halbautomatik = umbau == "halbautomatik", geradezug = umbau == "geradezug";
+    const bool halbautomatik = umbau == "semi_auto", geradezug = umbau == "straight_pull";
 
     // --- FDE-AICS-Chassis (schlanker Vorderschaft, schräger Übergang zum Magazinschacht, runde Systemhülse) ---
     // Mittel-Chassis um Systemhülse und Magazinschacht
@@ -175,17 +175,17 @@ void baueScharfschuetze(const Teile& t, const WaffenHaltung& haltung, WaffenMode
     // --- Lauf: schwerer, rund gefluteter Matchlauf mit 3-Kammer-Bremse ----------
     const std::string& lauf = t.form(Slot::Lauf);
     float laufLaenge = 0.66f, laufDicke = 0.026f;
-    if (lauf == "lauf_kurz") laufLaenge = 0.50f;
-    else if (lauf == "lauf_carbon") {
+    if (lauf == "barrel_short") laufLaenge = 0.50f;
+    else if (lauf == "barrel_carbon") {
         laufLaenge = 0.54f;
         laufDicke = 0.024f;
-    } else if (lauf == "lauf_lang") laufLaenge = 0.78f;
-    else if (lauf == "lauf_schwer") laufDicke = 0.034f;
+    } else if (lauf == "barrel_long") laufLaenge = 0.78f;
+    else if (lauf == "barrel_heavy") laufDicke = 0.034f;
     const float laufEnde = sniper::LAUF_ANFANG + laufLaenge;
     b.zylinderZ({0.0f, sniper::LAUF_Y, sniper::LAUF_ANFANG + 0.030f}, laufDicke + 0.008f, 0.060f, DUNKEL); // Laufansatz
     b.zylinderZ({0.0f, sniper::LAUF_Y, sniper::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke, laufLaenge,
-                lauf == "lauf_carbon" ? 0x22252A : DUNKEL);
-    if (lauf == "lauf_carbon") {
+                lauf == "barrel_carbon" ? 0x22252A : DUNKEL);
+    if (lauf == "barrel_carbon") {
         for (int i = 0; i < 4; ++i) {
             b.zylinderZ({0.0f, sniper::LAUF_Y, sniper::LAUF_ANFANG + 0.25f + 0.065f * static_cast<float>(i)},
                         laufDicke + 0.0025f, 0.005f, VERSCHLUSS, InstanzArt::WaffenBlank);
@@ -225,7 +225,7 @@ void baueScharfschuetze(const Teile& t, const WaffenHaltung& haltung, WaffenMode
     b.polymer({0.0f, -0.074f, -0.025f}, {0.018f, 0.007f, 0.062f}, kunststoff);
     b.polymer({0.0f, -0.058f, 0.006f}, {0.018f, 0.034f, 0.008f}, kunststoff, drehungX(0.18f));
     const std::string& schaft = t.form(Slot::Schaft);
-    if (schaft == "schaft_ohne") {
+    if (schaft == "no_stock") {
         b.setze(verschiebung(sniper::SCHARNIER) * drehungY(PI) * verschiebung(sniper::SCHARNIER * -1.0f));
         zeichneSniperSchaft(b, "", kunststoff);
         b.zuruecksetzen();
@@ -237,7 +237,7 @@ void baueScharfschuetze(const Teile& t, const WaffenHaltung& haltung, WaffenMode
     b.setze(versetze(M4_ABZUG, sniper::ABZUG));
     zeichneAbzug(b, t.form(Slot::Abzug));
     b.zuruecksetzen();
-    if (t.form(Slot::Abzug) == "abzug_match") {
+    if (t.form(Slot::Abzug) == "match_trigger") {
         b.zylinderX({-0.0280f, -0.030f, -0.030f}, 0.014f, 0.004f, 0xC8372B);
         b.stahl({-0.0280f, -0.030f, -0.010f}, {0.004f, 0.007f, 0.026f}, 0xC8372B, Mat4{}, Form::Quader);
     }
@@ -283,8 +283,8 @@ void baueScharfschuetze(const Teile& t, const WaffenHaltung& haltung, WaffenMode
     // --- Magazin (5 Schuss, erweitert 10, kompakt 3): blankes Stahl-Kastenmagazin wie im Original ---
     const float tief = haltung.magazinTief;
     const Vec3 versatz{0.0f, -0.22f * tief, 0.03f * tief};
-    const bool gross = t.form(Slot::Magazin) == "magazin_erweitert";
-    const bool kurz = t.form(Slot::Magazin) == "magazin_kompakt";
+    const bool gross = t.form(Slot::Magazin) == "mag_extended";
+    const bool kurz = t.form(Slot::Magazin) == "mag_compact";
     const float hoehe = gross ? 0.116f : (kurz ? 0.044f : 0.070f);
     const float oben = sniper::MAGAZIN.y + 0.030f, unten = oben - hoehe;
     if (!haltung.magazinWeg) {

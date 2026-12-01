@@ -32,7 +32,7 @@ void baueLmg(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
     Bauer b{modell};
     unsigned int kunststoff = POLYMER, gehaeuse = STAHL;
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    if (kosmetik == "tarnfarbe") {
+    if (kosmetik == "camo") {
         kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
         gehaeuse = dunkler(kunststoff, 0.72f);
         b.tarne(kunststoff, gehaeuse, t.muster());
@@ -90,19 +90,19 @@ void baueLmg(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
     // --- Schwerer Lauf mit Gaszylinder & Kornträger -----------------------------
     const std::string& lauf = t.form(Slot::Lauf);
     float laufLaenge = 0.39f, laufDicke = 0.024f;
-    if (lauf == "lauf_kurz") laufLaenge = 0.26f;
-    else if (lauf == "lauf_carbon") {
+    if (lauf == "barrel_short") laufLaenge = 0.26f;
+    else if (lauf == "barrel_carbon") {
         laufLaenge = 0.30f;
         laufDicke = 0.022f;
-    } else if (lauf == "lauf_lang") laufLaenge = 0.50f;
-    else if (lauf == "lauf_schwer") laufDicke = 0.033f;
+    } else if (lauf == "barrel_long") laufLaenge = 0.50f;
+    else if (lauf == "barrel_heavy") laufDicke = 0.033f;
     const float laufEnde = lmg::LAUF_ANFANG + laufLaenge;
     b.zylinderZ({0.0f, lmg::LAUF_Y, lmg::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke, laufLaenge, DUNKEL);
     // Unterer Gaszylinder mit Gasregler
     const float gasEnde = std::min(laufEnde - 0.07f, 0.43f);
     b.zylinderZ({0.0f, -0.012f, 0.5f * (0.36f + gasEnde)}, 0.018f, std::max(gasEnde - 0.36f, 0.03f), STAHL);
     b.stahl({0.0f, 0.004f, gasEnde}, {0.024f, 0.042f, 0.028f}, STAHL); // Gasblock
-    if (lauf == "lauf_schwer") {
+    if (lauf == "barrel_heavy") {
         for (int i = 0; i < 4; ++i) {
             const float rz = std::min(laufEnde - 0.03f, 0.39f + 0.036f * static_cast<float>(i));
             b.zylinderZ({0.0f, lmg::LAUF_Y, rz}, 0.040f, 0.010f, STAHL);
@@ -168,13 +168,13 @@ void baueLmg(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
     const std::string& mag = t.form(Slot::Magazin);
     float kastenUnten = -0.155f;
     if (!haltung.magazinWeg) {
-        if (mag == "gurt_klein") {
+        if (mag == "belt_small") {
             // Kompakter 60-Schuss-Stoffgurt (Nylon-Beutel)
             b.polymer(Vec3{0.0f, -0.088f, 0.030f} + versatz, {0.070f, 0.092f, 0.086f}, lmg::STOFF_GURT);
             b.polymer(Vec3{0.0f, -0.088f, 0.030f} + versatz, {0.073f, 0.014f, 0.088f}, DUNKEL); // Gurtband
             b.stahl(Vec3{0.0f, -0.044f, 0.030f} + versatz, {0.056f, 0.012f, 0.078f}, DUNKEL);
             kastenUnten = -0.134f;
-        } else if (mag == "gurt_gross") {
+        } else if (mag == "belt_large") {
             // Großer 200-Schuss-Gurtkasten mit Verstärkungsrippen
             b.polymer(Vec3{0.0f, -0.114f, 0.030f} + versatz, {0.118f, 0.146f, 0.126f}, dunkler(lmg::KASTEN_GRUEN, 0.85f));
             for (int i = -1; i <= 1; ++i) {
@@ -183,7 +183,7 @@ void baueLmg(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
             }
             b.stahl(Vec3{0.0f, -0.043f, 0.030f} + versatz, {0.088f, 0.014f, 0.110f}, DUNKEL);
             kastenUnten = -0.187f;
-        } else if (mag == "magazin_erweitert") {
+        } else if (mag == "mag_extended") {
             // 150-Schuss-Kasten
             b.polymer(Vec3{0.0f, -0.106f, 0.030f} + versatz, {0.098f, 0.134f, 0.114f}, lmg::KASTEN_GRUEN);
             b.polymer(Vec3{0.0f, -0.106f, 0.030f} + versatz, {0.101f, 0.014f, 0.116f}, dunkler(lmg::KASTEN_GRUEN, 0.75f));

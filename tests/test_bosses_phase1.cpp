@@ -680,8 +680,8 @@ TEST_CASE("M2 Flammenwerfer (Spezialwaffe): Kern-Vertrag, Flammenstrahl, Nachbre
     const auto w = ladeBossWerte();
 
     CHECK(WAFFEN_ANZAHL == 17);
-    CHECK(std::string(waffenKennung(WaffenKlasse::Flammenwerfer)) == "flammenwerfer");
-    CHECK(waffeAusKennung("flammenwerfer") == WaffenKlasse::Flammenwerfer);
+    CHECK(std::string(waffenKennung(WaffenKlasse::Flammenwerfer)) == "flamethrower");
+    CHECK(waffeAusKennung("flamethrower") == WaffenKlasse::Flammenwerfer);
     CHECK(istSpezial(WaffenKlasse::Flammenwerfer));
     CHECK(waffenKategorie(WaffenKlasse::Flammenwerfer) == WaffenKategorie::Spezialwaffen);
     CHECK(w->fortschritt.waffeAbLevel[static_cast<int>(WaffenKlasse::Flammenwerfer)] >= 1);

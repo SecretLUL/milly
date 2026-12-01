@@ -4,8 +4,8 @@
 // Code. Eine Übersetzung braucht später nur eine neue Datei (z. B. en.toml), ohne Code zu ändern.
 //
 // Benutzung:
-//   T("hauptmenue.spielen", "SPIELEN")                -> const char* (gültig bis zum nächsten ladeTexte())
-//   Tf("auswertung.treffer_tip", "{0} von {1}", {a,b}) -> std::string (Platzhalter {0}, {1}, ... frei umstellbar)
+//   T("main_menu.play", "PLAY")                -> const char* (gültig bis zum nächsten ladeTexte())
+//   Tf("results.of_shots_hit", "{0} of {1} shots hit", {a,b}) -> std::string (Platzhalter {0}, {1}, ... frei umstellbar)
 #pragma once
 
 #include <initializer_list>

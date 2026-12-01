@@ -465,7 +465,7 @@ bool Zeichner::starte(const ZeichnerEinstellung& einstellung, std::string* fehle
     ortSchattenWeltTexelFern_ = GetShaderLocation(szene_, "schattenWeltTexelFern");
     ortFernSchattenAn_ = GetShaderLocation(szene_, "fernSchattenAn");
     ortTiefeLichtVP_ = GetShaderLocation(tiefe_, "lichtSichtProjektion");
-    ortWaermebild_ = GetShaderLocation(szene_, "waermebild");
+    ortWaermebild_ = GetShaderLocation(szene_, "thermal");
     ortLampeOrt_ = GetShaderLocation(szene_, "lampeOrt");
     ortLampeRichtung_ = GetShaderLocation(szene_, "lampeRichtung");
     ortLampeStaerke_ = GetShaderLocation(szene_, "lampeStaerke");
@@ -505,7 +505,7 @@ bool Zeichner::starte(const ZeichnerEinstellung& einstellung, std::string* fehle
     ortWBoden_ = GetShaderLocation(weich_, "bodenFarbe");
     ortWNebel_ = GetShaderLocation(weich_, "nebelFarbe");
     ortWNebelDichte_ = GetShaderLocation(weich_, "nebelDichte");
-    ortWWaermebild_ = GetShaderLocation(weich_, "waermebild");
+    ortWWaermebild_ = GetShaderLocation(weich_, "thermal");
     if (ortWSichtProjektion_ < 0 || ortWInvers_ < 0 || ortWTiefe_ < 0) {
         return scheitere("Im Shader für Rauch und Feuer fehlen erwartete Einstellungen (Uniforms).");
     }

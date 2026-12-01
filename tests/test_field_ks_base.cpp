@@ -57,7 +57,7 @@ TEST_CASE("Grundgeruest Feld & Killserien: alle Kennungen hin und zurueck, Zahle
     CHECK(ksKennungen.size() == static_cast<std::size_t>(KILLSTREAK_ANZAHL));
     CHECK(ksSymbole.size() == static_cast<std::size_t>(KILLSTREAK_ANZAHL));
     // Alte Kennung „moerserschlag“ (vor dem Werkbank-Redesign) gilt weiter.
-    CHECK(killstreakAusKennung("moerserschlag") == KillstreakArt::Moerserschlag);
+    CHECK(killstreakAusKennung("mortar") == KillstreakArt::Moerserschlag);
 
     // Drei neue Killserien auf den Plätzen: Loadout-Text hin und zurück.
     Loadout l;

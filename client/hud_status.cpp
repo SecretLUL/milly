@@ -16,20 +16,20 @@ namespace milly::hud_intern {
 namespace {
 
 const char* gegnerName(GegnerTyp typ, bool puppe) {
-    if (puppe) return Tw("Übungspuppe");
-    if (typ == GegnerTyp::Stuermer) return Tw("Stürmer");
-    if (typ == GegnerTyp::Gepanzerter) return Tw("Gepanzerter");
+    if (puppe) return Tw("Training Dummy");
+    if (typ == GegnerTyp::Stuermer) return Tw("Rusher");
+    if (typ == GegnerTyp::Gepanzerter) return Tw("Heavy");
     if (typ == GegnerTyp::Juggernaut) return Tw("Juggernaut");
     if (typ == GegnerTyp::Infiltrator) return Tw("Infiltrator");
     if (typ == GegnerTyp::Grenadier) return Tw("Grenadier");
     if (typ == GegnerTyp::Sniper) return Tw("Sniper");
-    if (typ == GegnerTyp::Bomber) return Tw("Sprengläufer");
-    if (typ == GegnerTyp::Schildtraeger) return T("schildtraeger.name", "Schildträger");
-    if (typ == GegnerTyp::Pyromane) return T("bosse.pyromane_name", "Pyromane");
-    if (typ == GegnerTyp::Phantom) return T("bosse.phantom_name", "Phantom");
-    if (typ == GegnerTyp::Techniker) return T("bosse.techniker_name", "Techniker");
-    if (typ == GegnerTyp::KommandantVex) return T("bosse.vex_name", "Kommandant VEX");
-    return Tw("Söldner");
+    if (typ == GegnerTyp::Bomber) return Tw("Bomber");
+    if (typ == GegnerTyp::Schildtraeger) return T("shieldbearer.shieldbearer", "Shieldbearer");
+    if (typ == GegnerTyp::Pyromane) return T("bosses.pyro", "Pyro");
+    if (typ == GegnerTyp::Phantom) return T("bosses.phantom", "Phantom");
+    if (typ == GegnerTyp::Techniker) return T("bosses.technician", "Technician");
+    if (typ == GegnerTyp::KommandantVex) return T("bosses.commander_vex", "Commander VEX");
+    return Tw("Mercenary");
 }
 
 Color gegnerAkzentFarbe(GegnerTyp typ) {
@@ -42,11 +42,11 @@ Color gegnerAkzentFarbe(GegnerTyp typ) {
 }
 
 const char* serienTitel(int kills) {
-    if (kills == 2) return Tw("DOPPEL-KILL");
-    if (kills == 3) return Tw("DREIFACH-KILL");
-    if (kills == 4) return Tw("VIERFACH-KILL");
+    if (kills == 2) return Tw("DOUBLE KILL");
+    if (kills == 3) return Tw("TRIPLE KILL");
+    if (kills == 4) return Tw("QUAD KILL");
     if (kills == 5) return Tw("RAMPAGE");
-    return Tw("UNAUFHALTSAM");
+    return Tw("UNSTOPPABLE");
 }
 
 Color serienFarbe(int kills, Color gelb) {
@@ -107,41 +107,41 @@ Color abzeichenRahmenFarbe(Medaille m) {
 }
 
 std::string medaillenSymbol(Medaille m) {
-    return std::string("medaille_") + medaillenKennung(m);
+    return std::string("medal_") + medaillenKennung(m);
 }
 
 const char* gegnerSymbol(GegnerTyp typ, bool puppe) {
-    if (puppe) return "puppe";
-    if (typ == GegnerTyp::Stuermer) return "gegner_stuermer";
-    if (typ == GegnerTyp::Gepanzerter) return "gegner_gepanzert";
-    if (typ == GegnerTyp::Juggernaut) return "gegner_juggernaut";
-    if (typ == GegnerTyp::Infiltrator) return "gegner_infiltrator";
-    if (typ == GegnerTyp::Grenadier) return "gegner_grenadier";
-    if (typ == GegnerTyp::Sniper) return "gegner_sniper";
-    if (typ == GegnerTyp::Bomber) return "gegner_bomber";
-    if (typ == GegnerTyp::Schildtraeger) return "gegner_schildtraeger";
-    if (typ == GegnerTyp::Pyromane) return "gegner_pyromane";
-    if (typ == GegnerTyp::Phantom) return "gegner_phantom";
-    if (typ == GegnerTyp::Techniker) return "gegner_techniker";
-    if (typ == GegnerTyp::KommandantVex) return "gegner_vex";
-    return "gegner_soldat";
+    if (puppe) return "dummy";
+    if (typ == GegnerTyp::Stuermer) return "enemy_rusher";
+    if (typ == GegnerTyp::Gepanzerter) return "enemy_heavy";
+    if (typ == GegnerTyp::Juggernaut) return "enemy_juggernaut";
+    if (typ == GegnerTyp::Infiltrator) return "enemy_infiltrator";
+    if (typ == GegnerTyp::Grenadier) return "enemy_grenadier";
+    if (typ == GegnerTyp::Sniper) return "enemy_sniper";
+    if (typ == GegnerTyp::Bomber) return "enemy_bomber";
+    if (typ == GegnerTyp::Schildtraeger) return "enemy_shieldbearer";
+    if (typ == GegnerTyp::Pyromane) return "enemy_pyro";
+    if (typ == GegnerTyp::Phantom) return "enemy_phantom";
+    if (typ == GegnerTyp::Techniker) return "enemy_technician";
+    if (typ == GegnerTyp::KommandantVex) return "enemy_vex";
+    return "enemy_soldier";
 }
 
 const char* quellenSymbol(const KillMeldung& k) {
     switch (k.quelle) {
     case KillQuelle::Waffe: return waffenSymbol(k.waffe);
-    case KillQuelle::Messer: return "messer";
-    case KillQuelle::Granate: return "granate_splitter";
-    case KillQuelle::Fass: return "fass";
+    case KillQuelle::Messer: return "knife";
+    case KillQuelle::Granate: return "grenade_frag";
+    case KillQuelle::Fass: return "barrel";
     case KillQuelle::Killstreak:
         // Integration 29.11.2026: `waffe` trägt die KillstreakArt (-1 = alter Server: Mörser wie bisher).
         switch (k.waffe) {
         case static_cast<int>(KillstreakArt::Napalm): return "streak_napalm";
         case static_cast<int>(KillstreakArt::SpielerSentry): return "streak_sentry";
-        case static_cast<int>(KillstreakArt::JaegerDrohnen): return "streak_drohnen";
-        case static_cast<int>(KillstreakArt::JuggernautAnzug): return "waffe_minigun";
-        case static_cast<int>(KillstreakArt::StoerImpuls): return "streak_stoerimpuls";
-        default: return "streak_moerser";
+        case static_cast<int>(KillstreakArt::JaegerDrohnen): return "streak_drones";
+        case static_cast<int>(KillstreakArt::JuggernautAnzug): return "weapon_minigun";
+        case static_cast<int>(KillstreakArt::StoerImpuls): return "streak_jammer_pulse";
+        default: return "streak_mortar";
         }
     case KillQuelle::Sonstiges: break;
     }
@@ -171,20 +171,20 @@ void zeichneXpKette(const HudFrame& f) {
         const char* was = "Kill";
         Color farbe = WEISS;
         switch (xp.art) {
-        case XpArt::Kopfschuss: was = Tw("Kopfschuss"); farbe = f.gelb; break;
-        case XpArt::Messer: was = Tw("Messer"); break;
-        case XpArt::Zwischenziel: was = Tw("Zwischenziel"); farbe = Color{150, 255, 150, 255}; break;
-        case XpArt::Serie: was = Tw("Serie"); farbe = Color{255, 170, 80, 255}; break;
-        case XpArt::Medaille: was = Tw("Medaille"); farbe = Color{150, 205, 255, 255}; break;
-        case XpArt::Vorlage: was = T("koop_hud.xp_vorlage", "Vorlage"); farbe = Color{120, 225, 255, 255}; break;
-        case XpArt::Retter: was = T("koop_hud.xp_retter", "Retter"); farbe = Color{140, 255, 180, 255}; break;
-        case XpArt::Sanitaeter: was = T("koop_hud.xp_sanitaeter", "Sanitäter"); farbe = Color{110, 240, 220, 255}; break;
-        case XpArt::WellenRisiko: was = T("koop_hud.xp_wellen_risiko", "Risiko-Bonus"); farbe = f.gelb; break;
-        case XpArt::Auftrag: was = T("koop_hud.xp_auftrag", "Auftrag"); farbe = Color{150, 255, 160, 255}; break;
-        case XpArt::Killstreak: was = T("koop_hud.xp_killstreak", "Killstreak"); farbe = Color{255, 185, 95, 255}; break;
-        case XpArt::Beute: was = T("koop_hud.xp_beute", "Beute"); farbe = Color{220, 170, 255, 255}; break;
-        case XpArt::HardcoreBonus: was = T("koop_hud.xp_hardcore", "Hardcore"); farbe = Color{255, 115, 95, 255}; break;
-        case XpArt::BossKill: was = T("bosse.xp_boss_kill", "Boss-Abschuss"); farbe = Color{255, 110, 75, 255}; break;
+        case XpArt::Kopfschuss: was = Tw("Headshot"); farbe = f.gelb; break;
+        case XpArt::Messer: was = Tw("Knife"); break;
+        case XpArt::Zwischenziel: was = Tw("Checkpoint"); farbe = Color{150, 255, 150, 255}; break;
+        case XpArt::Serie: was = Tw("Streak"); farbe = Color{255, 170, 80, 255}; break;
+        case XpArt::Medaille: was = Tw("Medal"); farbe = Color{150, 205, 255, 255}; break;
+        case XpArt::Vorlage: was = T("coop_hud.assist", "Assist"); farbe = Color{120, 225, 255, 255}; break;
+        case XpArt::Retter: was = T("coop_hud.rescuer", "Rescuer"); farbe = Color{140, 255, 180, 255}; break;
+        case XpArt::Sanitaeter: was = T("coop_hud.medic", "Medic"); farbe = Color{110, 240, 220, 255}; break;
+        case XpArt::WellenRisiko: was = T("coop_hud.risk_bonus", "Risk Bonus"); farbe = f.gelb; break;
+        case XpArt::Auftrag: was = T("coop_hud.mini_objective", "Mini-Objective"); farbe = Color{150, 255, 160, 255}; break;
+        case XpArt::Killstreak: was = T("coop_hud.killstreak", "Killstreak"); farbe = Color{255, 185, 95, 255}; break;
+        case XpArt::Beute: was = T("coop_hud.loot_bonus", "Loot Bonus"); farbe = Color{220, 170, 255, 255}; break;
+        case XpArt::HardcoreBonus: was = T("coop_hud.hardcore_bonus", "Hardcore Bonus"); farbe = Color{255, 115, 95, 255}; break;
+        case XpArt::BossKill: was = T("bosses.boss_kill", "Boss Kill"); farbe = Color{255, 110, 75, 255}; break;
         case XpArt::Kill: break;
         }
         const std::string zeile = "+" + std::to_string(xp.punkte) + "  " + was;
@@ -322,7 +322,7 @@ void zeichneGesundheitUndPanzerung(const HudFrame& f) {
                                        b / 6.0f - 4.0f * f.m, h - 4.0f * f.m},
                              empCyan);
         }
-        f.sym.zeichneMitSchatten("gesundheit", x, zahlY + 0.5f * (f.gross - sh) + 1.0f * f.m, sh, empCyan);
+        f.sym.zeichneMitSchatten("health", x, zahlY + 0.5f * (f.gross - sh) + 1.0f * f.m, sh, empCyan);
         f.anzeige.text("---", x + sh + 10.0f * f.m, zahlY, f.gross, empCyan);
         f.anzeige.belegeUntenLinksBis(zahlY - 6.0f * f.m);
         if (f.hs.panzerungMax > 0.0f) {
@@ -342,7 +342,7 @@ void zeichneGesundheitUndPanzerung(const HudFrame& f) {
         const Color farbe = anteil > 0.5f ? WEISS : (anteil > 0.25f ? f.gelb : ROT);
         DrawRectangleRec(Rectangle{x - 2.0f, y - 2.0f, b + 4.0f, h + 4.0f}, SCHATTEN);
         DrawRectangleRec(Rectangle{x, y, b * anteil, h}, farbe);
-        f.sym.zeichneMitSchatten("gesundheit", x, zahlY + 0.5f * (f.gross - sh) + 1.0f * f.m, sh, farbe);
+        f.sym.zeichneMitSchatten("health", x, zahlY + 0.5f * (f.gross - sh) + 1.0f * f.m, sh, farbe);
         f.anzeige.text(std::to_string(static_cast<int>(std::ceil(f.hs.gesundheit))), x + sh + 10.0f * f.m, zahlY, f.gross,
                        farbe);
         f.anzeige.belegeUntenLinksBis(zahlY - 6.0f * f.m);
@@ -367,10 +367,10 @@ void zeichneGesundheitUndPanzerung(const HudFrame& f) {
             const Color plattenFarbe = f.hs.ersatzPlatten > 0 ? PANZERFARBE : mitDeckkraft(WEISS, 0.35f);
             if (f.hs.ersatzPlatten <= 4) {
                 for (int i = 0; i < std::max(f.hs.ersatzPlatten, 1); ++i) {
-                    ix += f.sym.zeichneMitSchatten("platte", ix, iy, ih, plattenFarbe) + 4.0f * f.m;
+                    ix += f.sym.zeichneMitSchatten("plate", ix, iy, ih, plattenFarbe) + 4.0f * f.m;
                 }
             } else {
-                ix += f.sym.zeichneMitSchatten("platte", ix, iy, ih, plattenFarbe) + 6.0f * f.m;
+                ix += f.sym.zeichneMitSchatten("plate", ix, iy, ih, plattenFarbe) + 6.0f * f.m;
                 const std::string n = "×" + std::to_string(f.hs.ersatzPlatten);
                 f.anzeige.text(n, ix, iy + 0.5f * (ih - f.klein), f.klein, plattenFarbe);
                 ix += f.anzeige.textBreite(n, f.klein) + 4.0f * f.m;
@@ -400,19 +400,19 @@ void zeichneGesundheitUndPanzerung(const HudFrame& f) {
 
         const int zehntel = static_cast<int>(std::ceil(f.hs.aufhebSchutzRest * 10.0f));
         const std::string zeitStr = std::to_string(zehntel / 10) + "," + std::to_string(zehntel % 10);
-        const std::string label = Tf("koop_hud.aufheb_schutz", "AUFHEB-SCHUTZ  {0} s", {zeitStr});
+        const std::string label = Tf("coop_hud.revive_protection_s", "REVIVE PROTECTION  {0} s", {zeitStr});
         const float sg = 0.88f * f.klein;
         const float ish = std::round(1.05f * sg);
         const float padX = 12.0f * f.m;
         const float boxH = std::round(34.0f * f.m);
-        const float boxB = std::max(b, padX * 2.0f + f.sym.breite("platte", ish) + 8.0f * f.m + f.anzeige.textBreite(label, sg) +
+        const float boxB = std::max(b, padX * 2.0f + f.sym.breite("plate", ish) + 8.0f * f.m + f.anzeige.textBreite(label, sg) +
                                            6.0f * f.m);
         const float sy = f.anzeige.untenLinksBis() - boxH;
         DrawRectangleRec(Rectangle{x, sy, boxB, boxH}, Color{10, 22, 34, 205});
         DrawRectangleRec(Rectangle{x, sy, std::max(3.0f, 4.0f * f.m), boxH}, PANZERFARBE);
         DrawRectangleLinesEx(Rectangle{x, sy, boxB, boxH}, std::max(1.0f, f.m), mitDeckkraft(PANZERFARBE, 0.6f));
         float sx = x + padX + 4.0f * f.m;
-        sx += f.sym.zeichneMitSchatten("platte", sx, sy + 0.5f * (boxH - ish) - 2.0f * f.m, ish, PANZERFARBE) + 8.0f * f.m;
+        sx += f.sym.zeichneMitSchatten("plate", sx, sy + 0.5f * (boxH - ish) - 2.0f * f.m, ish, PANZERFARBE) + 8.0f * f.m;
         f.anzeige.text(label, sx, sy + 0.5f * (boxH - sg) - 2.0f * f.m, sg, Color{200, 238, 255, 255});
         DrawRectangleRec(Rectangle{x, sy + boxH - 4.0f * f.m, boxB * anteilSchutz, 4.0f * f.m}, PANZERFARBE);
         f.anzeige.belegeUntenLinksBis(sy - 8.0f * f.m);
@@ -445,14 +445,14 @@ void zeichneMunitionUndWaffen(const HudFrame& f) {
     const float tg = 0.78f * f.klein;
 
     if (messerAktiv) {
-        const std::string messerTitel = T("hud.messer_gross", "MESSER");
+        const std::string messerTitel = T("hud.knife", "KNIFE");
         const float gMesser = std::round(0.76f * f.gross);
         const float bm = f.anzeige.textBreite(messerTitel, gMesser);
         f.anzeige.text(messerTitel, rechts - bm, unten - gMesser - 4.0f * f.m, gMesser, f.gelb);
         const float mh = std::round(36.0f * f.m);
-        const float mb = f.sym.breite("messer", mh);
+        const float mb = f.sym.breite("knife", mh);
         zeileY = unten - gMesser - mh - 10.0f * f.m;
-        f.sym.zeichneMitSchatten("messer", rechts - mb, zeileY, mh, WEISS);
+        f.sym.zeichneMitSchatten("knife", rechts - mb, zeileY, mh, WEISS);
     } else if (f.empAktiv) {
         const float empFl = 0.48f + 0.42f * std::fabs(std::sin(f.empTakt * 5.9f));
         const Color empCyan = mitDeckkraft(Color{74, 224, 255, 255}, empFl);
@@ -476,7 +476,7 @@ void zeichneMunitionUndWaffen(const HudFrame& f) {
         if (reserveKnapp && !f.hs.tot) {
             // Warnzeichen links neben der Zahl: Die Reserve geht zur Neige.
             const float warnH = std::round(0.9f * f.mittel);
-            f.sym.zeichneMitSchatten("warnung", rechts - bVoll - bZahl - warnH - 12.0f * f.m,
+            f.sym.zeichneMitSchatten("warning", rechts - bVoll - bZahl - warnH - 12.0f * f.m,
                                      unten - f.mittel - 2.0f * f.m, warnH, reserve == 0 ? ROT : f.gelb);
         }
 
@@ -500,18 +500,18 @@ void zeichneMunitionUndWaffen(const HudFrame& f) {
             xl -= 16.0f * f.m;
         };
         if (f.hwWerte.feuermodi) {
-            const char* modus = f.hw.feuermodus == FEUERMODUS_EINZEL ? "feuer_einzel"
-                                : (f.hw.feuermodus == FEUERMODUS_FEUERSTOSS ? "feuer_stoss" : "feuer_auto");
+            const char* modus = f.hw.feuermodus == FEUERMODUS_EINZEL ? "fire_single"
+                                : (f.hw.feuermodus == FEUERMODUS_FEUERSTOSS ? "fire_burst" : "fire_auto");
             symbolMitTaste(modus, Aktion::Feuermodus, unterlauf ? mitDeckkraft(WEISS, 0.45f) : WEISS, {});
         }
         if (f.hw.unterlaufArt != 0) {
-            const char* ul = f.hw.unterlaufArt == 1 ? "unterlauf_granatwerfer" : "unterlauf_schrot";
+            const char* ul = f.hw.unterlaufArt == 1 ? "underbarrel_grenade_launcher" : "underbarrel_buckshot";
             symbolMitTaste(ul, Aktion::Unterlauf, unterlauf ? f.gelb : mitDeckkraft(WEISS, 0.8f),
                            unterlauf ? std::string() : std::to_string(f.hw.unterlaufMunition));
         }
         if (f.hw.zweibeinAufgelegt) {
-            xl -= f.sym.breite("zweibein", ih);
-            f.sym.zeichneMitSchatten("zweibein", xl, zeileY + 0.5f * (wh - ih), ih, GRUEN);
+            xl -= f.sym.breite("bipod", ih);
+            f.sym.zeichneMitSchatten("bipod", xl, zeileY + 0.5f * (wh - ih), ih, GRUEN);
             xl -= 16.0f * f.m;
         }
     }
@@ -528,13 +528,13 @@ void zeichneMunitionUndWaffen(const HudFrame& f) {
             // Kompakter [4] Messer-Slot unten in der Waffenliste.
             zeileY -= rh + abstandY;
             const std::string tasteM = tasteKurz(f, Aktion::WaffeMesser);
-            const std::string labelM = T("hud.messer_gross", "MESSER");
+            const std::string labelM = T("hud.knife", "KNIFE");
             float xm = rechts - kappenBreite(f, tasteM, tg);
             zeichneKappe(f, tasteM, xm, zeileY + 0.5f * (rh - 1.24f * tg), tg, 0.5f);
             xm -= f.anzeige.textBreite(labelM, tg) + 8.0f * f.m;
             f.anzeige.text(labelM, xm, zeileY + 0.5f * (rh - tg), tg, mitDeckkraft(WEISS, 0.55f));
-            xm -= f.sym.breite("messer", rh) + 8.0f * f.m;
-            f.sym.zeichneMitSchatten("messer", xm, zeileY, rh, mitDeckkraft(WEISS, 0.55f));
+            xm -= f.sym.breite("knife", rh) + 8.0f * f.m;
+            f.sym.zeichneMitSchatten("knife", xm, zeileY, rh, mitDeckkraft(WEISS, 0.55f));
         }
         if (!f.andereWaffe.empty() || waffenAnzahl > 1 || messerAktiv) {
             for (int platz = waffenAnzahl - 1; platz >= 0; --platz) {
@@ -571,13 +571,13 @@ void zeichneMunitionUndWaffen(const HudFrame& f) {
             x -= 20.0f * f.m;
         };
         const char* taktikSym = f.hs.taktischArt == GRANATE_STIM
-                                    ? "taktik_stim"
-                                    : (f.hs.taktischArt == GRANATE_RAUCH ? "granate_rauch" : "granate_blend");
-        const char* toedlichSym = "granate_splitter";
+                                    ? "tactical_stim"
+                                    : (f.hs.taktischArt == GRANATE_RAUCH ? "grenade_smoke" : "grenade_flash");
+        const char* toedlichSym = "grenade_frag";
         switch (static_cast<ToedlichArt>(std::clamp(static_cast<int>(f.hs.toedlichArt), 0, TOEDLICH_ANZAHL - 1))) {
-        case ToedlichArt::Molotov: toedlichSym = "granate_molotov"; break;
-        case ToedlichArt::C4: toedlichSym = "granate_c4"; break;
-        case ToedlichArt::Claymore: toedlichSym = "granate_claymore"; break;
+        case ToedlichArt::Molotov: toedlichSym = "grenade_molotov"; break;
+        case ToedlichArt::C4: toedlichSym = "grenade_c4"; break;
+        case ToedlichArt::Claymore: toedlichSym = "grenade_claymore"; break;
         case ToedlichArt::Splitter: break;
         }
         granate(taktikSym, f.hs.taktischeGranaten, Aktion::Taktisch);
@@ -594,7 +594,7 @@ void zeichneMunitionUndWaffen(const HudFrame& f) {
         // Deutliche Warnung unter dem Fadenkreuz: Taste und was zu tun ist, auf dunklem Grund.
         const bool leer = f.hw.munition == 0;
         const bool nichtsMehr = leer && f.hw.reserve == 0;
-        std::string hinweis = nichtsMehr ? Tw("Keine Munition mehr") : (leer ? Tw("Magazin leer") : Tw("Nachladen"));
+        std::string hinweis = nichtsMehr ? Tw("Out of ammo") : (leer ? Tw("Magazine empty") : Tw("Reload"));
         std::string taste = (nichtsMehr || f.zuschauerHud) ? std::string() : tasteKurz(f, Aktion::Nachladen);
         // Leer und ohne Reserve: Eine andere Waffe im Loadout hat vielleicht noch Munition.
         if (nichtsMehr && (!f.andereWaffe.empty() || waffenAnzahl > 1)) {
@@ -603,8 +603,8 @@ void zeichneMunitionUndWaffen(const HudFrame& f) {
                 const WaffenZustand& r = f.hwPlaetze[static_cast<std::size_t>(platz)];
                 if (r.munition > 0 || r.reserve != 0) {
                     if (!f.zuschauerHud) taste = tasteKurz(f, aktionFuerPlatz(platz));
-                    hinweis += platz == 0 ? Tw("  ·  Primärwaffe ziehen")
-                                          : (platz == 1 ? Tw("  ·  Sekundärwaffe ziehen") : Tw("  ·  Spezialwaffe ziehen"));
+                    hinweis += platz == 0 ? Tw("  ·  Draw Primary")
+                                          : (platz == 1 ? Tw("  ·  Draw Secondary") : Tw("  ·  Draw Special Weapon"));
                     break;
                 }
             }
@@ -631,7 +631,7 @@ void zeichneKompass(const HudFrame& f, float& oben) {
         DrawRectangleRec(Rectangle{kx, oben, kb, kh}, Color{8, 16, 24, 195});
         DrawRectangleRec(Rectangle{kx, oben + kh - std::max(1.0f, f.m), kb, std::max(1.0f, f.m)},
                          mitDeckkraft(Color{74, 224, 255, 255}, 0.55f));
-        const std::string sig = T("bosse.emp_kein_signal", "EMP · KEIN SIGNAL");
+        const std::string sig = T("bosses.emp_no_signal", "EMP · NO SIGNAL");
         const float sg = 0.78f * f.klein;
         f.anzeige.text(sig, f.mx - 0.5f * f.anzeige.textBreite(sig, sg), oben + 0.5f * (kh - sg) - 1.0f * f.m, sg,
                        mitDeckkraft(Color{110, 238, 255, 255}, 0.72f + 0.25f * std::sin(f.empTakt * 7.1f)));
@@ -682,7 +682,7 @@ void zeichneKompass(const HudFrame& f, float& oben) {
         const float th = std::round(0.95f * kh);
         DrawRectangleRec(Rectangle{x - 0.5f * th - 3.0f * f.m, oben, th + 6.0f * f.m, kh},
                          mitDeckkraft(Color{150, 26, 20, 215}, deck));
-        f.sym.zeichneMitte("tor", x, oben + 0.5f * kh, 0.8f * th, mitDeckkraft(WEISS, deck));
+        f.sym.zeichneMitte("gate", x, oben + 0.5f * kh, 0.8f * th, mitDeckkraft(WEISS, deck));
     }
     oben += kh + 12.0f * f.m;
 }
@@ -696,26 +696,26 @@ void zeichneWellenRisiko(const HudFrame& f, float& oben) {
         switch (r) {
         case WellenRisiko::MehrSpezialisten: {
             const std::string pct = std::to_string(static_cast<int>(std::lround(wr.spezialistenXpBonus * 100.0f)));
-            name = T("wellen_risiko.spezialisten_name", "Spezialisten-Sturm");
-            info = T("wellen_risiko.spezialisten_info", "Mehr Spezialisten in der nächsten Welle");
-            belohnung = Tf("wellen_risiko.spezialisten_belohnung", "+{0} % Waffen- & Spieler-XP", {pct});
-            kurz = Tf("wellen_risiko.spezialisten_kurz", "+{0} % XP", {pct});
+            name = T("wave_risk.specialist_assault", "Specialist Assault");
+            info = T("wave_risk.more_specialists_in_the_next", "More specialists in the next wave");
+            belohnung = Tf("wave_risk.weapon_player_xp", "+{0} % Weapon & Player XP", {pct});
+            kurz = Tf("wave_risk.xp", "+{0} % XP", {pct});
             break;
         }
         case WellenRisiko::Aggressiv: {
             const std::string pct = std::to_string(static_cast<int>(std::lround(wr.aggressivXpBonus * 100.0f)));
-            name = T("wellen_risiko.aggressiv_name", "Sturmangriff");
-            info = T("wellen_risiko.aggressiv_info", "Schnellere & aggressivere Gegner");
-            belohnung = Tf("wellen_risiko.aggressiv_belohnung", "Garantierte Panzerplatte je Spezialist & +{0} % XP", {pct});
-            kurz = Tf("wellen_risiko.aggressiv_kurz", "Platte/Spezialist & +{0} % XP", {pct});
+            name = T("wave_risk.rush_attack", "Rush Attack");
+            info = T("wave_risk.faster_and_more_aggressive_enemies", "Faster and more aggressive enemies");
+            belohnung = Tf("wave_risk.guaranteed_armor_plate_per_specialist", "Guaranteed Armor Plate per Specialist & +{0} % XP", {pct});
+            kurz = Tf("wave_risk.plate_specialist_xp", "Plate/Specialist & +{0} % XP", {pct});
             break;
         }
         case WellenRisiko::OhneRegeneration: {
             const std::string pct = std::to_string(static_cast<int>(std::lround(wr.ohneRegenXpBonus * 100.0f)));
-            name = T("wellen_risiko.ohne_regen_name", "Keine Gnade");
-            info = T("wellen_risiko.ohne_regen_info", "Keine Auto-Regeneration & härtere Treffer");
-            belohnung = Tf("wellen_risiko.ohne_regen_belohnung", "+{0} % Waffen- & Spieler-XP", {pct});
-            kurz = Tf("wellen_risiko.ohne_regen_kurz", "+{0} % XP", {pct});
+            name = T("wave_risk.no_mercy", "No Mercy");
+            info = T("wave_risk.no_auto_regeneration_harsher_hits", "No auto-regeneration & harsher hits");
+            belohnung = Tf("wave_risk.weapon_player_xp_2", "+{0} % Weapon & Player XP", {pct});
+            kurz = Tf("wave_risk.xp_2", "+{0} % XP", {pct});
             break;
         }
         case WellenRisiko::Keins: break;
@@ -732,9 +732,9 @@ void zeichneWellenRisiko(const HudFrame& f, float& oben) {
         const Color smaragd = Color{76, 232, 138, 255};
         const Color kante = angenommen ? smaragd : gold;
         const std::string zeile1 = angenommen
-                                       ? Tf("wellen_risiko.banner_aktiviert", "WELLENRISIKO ANGENOMMEN  ·  {0}", {rName})
-                                       : Tf("wellen_risiko.banner_titel", "WELLENRISIKO  ·  {0}", {rName});
-        const std::string belLabel = Tf("wellen_risiko.belohnung_label", "Belohnung: {0}", {rBel});
+                                       ? Tf("wave_risk.wave_risk_accepted", "WAVE RISK ACCEPTED  ·  {0}", {rName})
+                                       : Tf("wave_risk.wave_risk", "WAVE RISK  ·  {0}", {rName});
+        const std::string belLabel = Tf("wave_risk.reward", "Reward: {0}", {rBel});
         int stimmen = 0;
         for (int b = 0; b < MAX_KOOP_SPIELER; ++b) {
             if ((wz.risikoStimmenMaske & (1u << b)) != 0) ++stimmen;
@@ -745,15 +745,15 @@ void zeichneWellenRisiko(const HudFrame& f, float& oben) {
             (wz.risikoStimmenMaske & (1u << f.zusatz.eigenerPlatz)) != 0u;
         std::string aktionText;
         if (angenommen) {
-            aktionText = T("wellen_risiko.aktiv_naechste", "Aktiv ab nächster Welle");
+            aktionText = T("wave_risk.active_from_next_wave", "Active from next wave");
         } else if (selbstGestimmt && benoetigt > 1) {
-            aktionText = Tf("wellen_risiko.bereit_stimmen", "Zugestimmt ({0}/{1})",
+            aktionText = Tf("wave_risk.agreed", "Agreed ({0}/{1})",
                             {std::to_string(stimmen), std::to_string(benoetigt)});
         } else if (benoetigt > 1) {
-            aktionText = Tf("wellen_risiko.annehmen_stimmen", "Annehmen ({0}/{1})",
+            aktionText = Tf("wave_risk.accept_2", "Accept ({0}/{1})",
                             {std::to_string(stimmen), std::to_string(benoetigt)});
         } else {
-            aktionText = T("wellen_risiko.annehmen", "Annehmen");
+            aktionText = T("wave_risk.accept", "Accept");
         }
 
         const float g1 = 1.12f * f.klein;
@@ -808,7 +808,7 @@ void zeichneWellenRisiko(const HudFrame& f, float& oben) {
                                         mitDeckkraft(kante, angenommen ? 0.18f : (0.16f + 0.09f * puls)),
                                         mitDeckkraft(kante, 0.65f));
         const float symH = std::round(28.0f * f.m);
-        const char* iconName = angenommen ? "haken" : "warnung";
+        const char* iconName = angenommen ? "check" : "warning";
         const float symW = f.sym.breite(iconName, symH);
         f.sym.zeichneMitSchatten(iconName, medX + 0.5f * (medGroesse - symW), medY + 0.5f * (medGroesse - symH),
                                  symH, angenommen ? smaragd : goldHell);
@@ -876,13 +876,13 @@ void zeichneWellenRisiko(const HudFrame& f, float& oben) {
     } else if (wz.phase == WellenPhase::Kampf && wz.risikoAktiv != WellenRisiko::Keins && !s.tot) {
         std::string rName, rInfo, rBel, rKurz;
         risikoInfos(wz.risikoAktiv, rName, rInfo, rBel, rKurz);
-        const std::string pillText = Tf("wellen_risiko.aktiv_kurz", "RISIKO AKTIV: {0}  ·  {1}", {rName, rKurz});
+        const std::string pillText = Tf("wave_risk.risk_active", "RISK ACTIVE: {0}  ·  {1}", {rName, rKurz});
         const Color gold = Color{255, 196, 56, 255};
         const Color goldHell = Color{255, 224, 118, 255};
         const float pg = 0.86f * f.klein;
         const float psh = std::round(1.10f * pg);
         const float padX = 14.0f * f.m;
-        const float pb = padX * 2.0f + 4.0f * f.m + f.sym.breite("warnung", psh) + 8.0f * f.m + f.anzeige.textBreite(pillText, pg);
+        const float pb = padX * 2.0f + 4.0f * f.m + f.sym.breite("warning", psh) + 8.0f * f.m + f.anzeige.textBreite(pillText, pg);
         const float ph = std::round(30.0f * f.m);
         const float px = f.mx - 0.5f * pb;
         const float py = oben + 4.0f * f.m;
@@ -890,7 +890,7 @@ void zeichneWellenRisiko(const HudFrame& f, float& oben) {
                                         Color{14, 18, 26, 222}, mitDeckkraft(gold, 0.78f));
         DrawRectangleRec(Rectangle{px + 1.0f, py + 4.0f * f.m, std::max(3.0f, 3.5f * f.m), ph - 8.0f * f.m}, gold);
         float sx = px + padX + 3.0f * f.m;
-        sx += f.sym.zeichneMitSchatten("warnung", sx, py + 0.5f * (ph - psh), psh, goldHell) + 8.0f * f.m;
+        sx += f.sym.zeichneMitSchatten("warning", sx, py + 0.5f * (ph - psh), psh, goldHell) + 8.0f * f.m;
         f.anzeige.textKontur(pillText, sx, py + 0.5f * (ph - pg), pg, goldHell);
         oben = py + ph + 5.0f * f.m;
     }
@@ -909,39 +909,39 @@ void zeichneWellenStatus(const HudFrame& f) {
     std::string titel;
     Color titelFarbe = WEISS;
     if (wz.pausiert) {
-        titel = wz.welle >= 1 ? (Tw("Welle ") + std::to_string(wz.welle) + Tw(" · Gestoppt")) : Tw("Wellen gestoppt");
+        titel = wz.welle >= 1 ? (Tw("Wave ") + std::to_string(wz.welle) + Tw(" · Stopped")) : Tw("Waves stopped");
         titelFarbe = f.gelb;
     } else if (wz.phase == WellenPhase::Vorbereitung) {
-        titel = Tw("Vorbereitung");
+        titel = Tw("Preparation");
     } else if (wz.phase == WellenPhase::Pause) {
-        titel = Tw("Welle ") + std::to_string(wz.welle) + Tw(" geschafft");
+        titel = Tw("Wave ") + std::to_string(wz.welle) + Tw(" completed");
         titelFarbe = GRUEN;
     } else {
-        titel = Tw("Welle ") + std::to_string(wz.welle);
+        titel = Tw("Wave ") + std::to_string(wz.welle);
     }
     const float sh = std::round(0.82f * f.mittel);
     std::string zusatzText;
     const char* zusatzSymbol = nullptr;
     if (wz.phase == WellenPhase::Kampf && !f.hc) {
         zusatzText = std::to_string(wz.uebrig);
-        zusatzSymbol = "gegner_soldat";
+        zusatzSymbol = "enemy_soldier";
     } else if (!wz.pausiert && (wz.phase == WellenPhase::Vorbereitung || wz.phase == WellenPhase::Pause)) {
         zusatzText = TextFormat("%d:%02d", rest / 60, rest % 60);
-        zusatzSymbol = "uhr";
+        zusatzSymbol = "clock";
     } else if (wz.pausiert) {
         int aktiv = 0;
         for (const SoldatZustand& g : f.z.soldaten) aktiv += (g.lebt && !g.puppe) ? 1 : 0;
         if (aktiv > 0) {
             zusatzText = std::to_string(aktiv);
-            zusatzSymbol = "gegner_soldat";
+            zusatzSymbol = "enemy_soldier";
         }
     }
     const float bTitel = f.anzeige.textBreite(titel, f.mittel);
     const float bZusatz =
         zusatzSymbol ? 26.0f * f.m + f.sym.breite(zusatzSymbol, sh) + 7.0f * f.m + f.anzeige.textBreite(zusatzText, f.mittel)
                      : 0.0f;
-    float x = f.mx - 0.5f * (f.sym.breite("welle", sh) + 9.0f * f.m + bTitel + bZusatz);
-    x += f.sym.zeichneMitSchatten("welle", x, oben + 0.5f * (f.mittel - sh), sh, titelFarbe) + 9.0f * f.m;
+    float x = f.mx - 0.5f * (f.sym.breite("wave", sh) + 9.0f * f.m + bTitel + bZusatz);
+    x += f.sym.zeichneMitSchatten("wave", x, oben + 0.5f * (f.mittel - sh), sh, titelFarbe) + 9.0f * f.m;
     f.anzeige.textKontur(titel, x, oben, f.mittel, titelFarbe);
     x += bTitel;
     if (zusatzSymbol) {
@@ -954,12 +954,12 @@ void zeichneWellenStatus(const HudFrame& f) {
     // Tor-Ansage: „Gegner am Nordtor“ (4 s lang, sobald Gegner an einem anderen Tor erscheinen).
     if (wz.phase == WellenPhase::Kampf && wz.tor >= 0 && wz.seitTor < 4.0f && wz.seitWellenStart >= 3.5f) {
         const float deck = sanft(wz.seitTor / 0.2f) * (1.0f - sanft((wz.seitTor - 3.3f) / 0.7f));
-        const std::string ansage = std::string(Tw("Gegner am ")) + Tw(torName(wz.tor));
+        const std::string ansage = std::string(Tw("Enemies at ")) + Tw(torName(wz.tor));
         f.anzeige.textKontur(ansage, f.mx - 0.5f * f.anzeige.textBreite(ansage, f.klein), oben, f.klein,
                              mitDeckkraft(Color{255, 150, 130, 255}, deck));
         oben += f.klein + 4.0f * f.m;
     } else if (wz.phase == WellenPhase::Pause && wz.rest > 0.0f && wz.seitWellenStart > 0.0f) {
-        const std::string info = Tw("Munition, Panzerung und Granaten aufgefüllt");
+        const std::string info = Tw("Ammo, armor and grenades refilled");
         f.anzeige.textKontur(info, f.mx - 0.5f * f.anzeige.textBreite(info, 0.9f * f.klein), oben, 0.9f * f.klein,
                              mitDeckkraft(WEISS, 0.8f));
         oben += f.klein + 4.0f * f.m;
@@ -973,7 +973,7 @@ void zeichneWellenStatus(const HudFrame& f) {
         const float t = wz.seitWellenStart;
         const float deck = sanft(t / 0.18f) * (1.0f - sanft((t - 2.9f) / 0.7f));
         const float pop = 1.0f + 0.9f * (1.0f - sanft(t / 0.28f));
-        const std::string gross1 = Tw("WELLE ") + std::to_string(wz.welle);
+        const std::string gross1 = Tw("WAVE ") + std::to_string(wz.welle);
         const float g = 1.35f * f.gross * pop;
         const float y = 0.22f * static_cast<float>(f.hoehe);
         f.anzeige.textKontur(gross1, f.mx - 0.5f * f.anzeige.textBreite(gross1, g), y - 0.5f * (g - 1.35f * f.gross), g,
@@ -981,7 +981,7 @@ void zeichneWellenStatus(const HudFrame& f) {
         const float strich = 0.5f * f.anzeige.textBreite(gross1, 1.35f * f.gross) * sanft((t - 0.1f) / 0.45f);
         const float sy = y + 1.35f * f.gross + 4.0f * f.m;
         DrawRectangleRec(Rectangle{f.mx - strich, sy, 2.0f * strich, std::max(3.0f, 5.0f * f.m)}, mitDeckkraft(f.akzent, deck));
-        std::string zeile = std::string(Tw("Die ")) + Tw(GEGNER_FRAKTION) + Tw(" greift an");
+        std::string zeile = std::string(Tw("The ")) + Tw(GEGNER_FRAKTION) + Tw(" attacks");
         if (wz.tor >= 0) zeile += std::string("  ·  ") + Tw(torName(wz.tor));
         const float zdeck = deck * sanft((t - 0.35f) / 0.3f);
         f.anzeige.textKontur(zeile, f.mx - 0.5f * f.anzeige.textBreite(zeile, f.mittel), sy + 16.0f * f.m, f.mittel,
@@ -996,7 +996,7 @@ void zeichneWellenStatus(const HudFrame& f) {
         const std::string zahl = std::to_string(rest);
         const float g = 1.9f * f.gross * pop;
         const float y = 0.20f * static_cast<float>(f.hoehe);
-        const std::string kopf = Tw("Welle ") + std::to_string(wz.welle + 1) + Tw(" in");
+        const std::string kopf = Tw("Wave ") + std::to_string(wz.welle + 1) + Tw(" in");
         f.anzeige.textKontur(kopf, f.mx - 0.5f * f.anzeige.textBreite(kopf, f.mittel), y, f.mittel, mitDeckkraft(WEISS, 0.9f));
         f.anzeige.textKontur(zahl, f.mx - 0.5f * f.anzeige.textBreite(zahl, g),
                              y + f.mittel + 6.0f * f.m - 0.5f * (g - 1.9f * f.gross), g,
@@ -1006,8 +1006,8 @@ void zeichneWellenStatus(const HudFrame& f) {
     if (wz.seitZwischenziel < 4.0f) {
         const float deckkraft = sanft(wz.seitZwischenziel / 0.3f) * (1.0f - sanft((wz.seitZwischenziel - 3.3f) / 0.7f));
         const float pop = 1.0f + 0.4f * (1.0f - sanft(wz.seitZwischenziel / 0.2f));
-        const std::string gross1 = Tw("Zwischenziel erreicht!");
-        const std::string zeile = "+" + std::to_string(wz.zwischenzielXp) + Tw(" Bonus-XP");
+        const std::string gross1 = Tw("Checkpoint reached!");
+        const std::string zeile = "+" + std::to_string(wz.zwischenzielXp) + Tw(" Bonus XP");
         const float g = f.gross * pop;
         const float y = 0.30f * static_cast<float>(f.hoehe);
         f.anzeige.textKontur(gross1, f.mx - 0.5f * f.anzeige.textBreite(gross1, g), y - 0.5f * (g - f.gross), g,
@@ -1033,14 +1033,14 @@ void zeichnePunktestand(const HudFrame& f) {
     };
     if (f.zusatz.koopAktiv) {
         if (f.zusatz.allesFrei) {
-            const std::string frei = Tw("Alles frei");
+            const std::string frei = Tw("All clear");
             x -= f.anzeige.textBreite(frei, 0.85f * f.klein);
             f.anzeige.text(frei, x, f.rand + 0.08f * f.klein, 0.85f * f.klein, f.gelb);
             x -= 22.0f * f.m;
         }
         posten("ping", std::to_string(f.zusatz.pingMs) + " ms", mitDeckkraft(WEISS, 0.8f));
     }
-    posten("kopfschuss", std::to_string(a.kopfschuesse), f.gelb);
+    posten("headshot", std::to_string(a.kopfschuesse), f.gelb);
     posten("kill", std::to_string(a.kills), WEISS);
     posten("xp", std::to_string(a.xpGesamt), Color{150, 205, 255, 255});
 }
@@ -1064,7 +1064,7 @@ void zeichneKillFeed(const HudFrame& f) {
                 : (k.vorlageName.empty() ? (k.spielerName + "  ") : (k.spielerName + " + " + k.vorlageName + "  "));
         const std::string gegner = gegnerName(k.gegner, k.puppe);
         const bool istBoss = !k.puppe && istBossGegner(k.gegner);
-        const std::string bossTag = istBoss ? T("bosse.boss_tag", "BOSS") : std::string();
+        const std::string bossTag = istBoss ? T("bosses.boss", "BOSS") : std::string();
         const float bossTagG = std::max(11.0f, std::round(0.68f * f.klein));
         const float bossTagB = istBoss ? (f.anzeige.textBreite(bossTag, bossTagG) + 10.0f * f.m) : 0.0f;
         const char* quelle = quellenSymbol(k);
@@ -1088,8 +1088,8 @@ void zeichneKillFeed(const HudFrame& f) {
             x += f.anzeige.textBreite(spieler, f.klein);
         }
         x += f.sym.zeichne(quelle, x, y + 0.5f * (zh - qh), qh, mitDeckkraft(WEISS, deck)) + luecke;
-        if (k.kopf) x += f.sym.zeichne("kopfschuss", x, y + 0.5f * (zh - ih), ih, mitDeckkraft(f.gelb, deck)) + luecke;
-        if (k.durchWand) x += f.sym.zeichne("wandkill", x, y + 0.5f * (zh - ih), ih, mitDeckkraft(PANZERFARBE, deck)) + luecke;
+        if (k.kopf) x += f.sym.zeichne("headshot", x, y + 0.5f * (zh - ih), ih, mitDeckkraft(f.gelb, deck)) + luecke;
+        if (k.durchWand) x += f.sym.zeichne("wallbang", x, y + 0.5f * (zh - ih), ih, mitDeckkraft(PANZERFARBE, deck)) + luecke;
         const Color gf = mitDeckkraft(bossAkzent, deck);
         if (istBoss) {
             const float pillH = bossTagG + 4.0f * f.m;
@@ -1120,36 +1120,36 @@ void zeichneBedienHinweise(const HudFrame& f) {
     const bool wellen = wz.phase != WellenPhase::Aus;
     if (wellen && s.panzerungMax > 0.0f && s.panzerung < s.panzerungMax - 0.5f && s.ersatzPlatten > 0 && s.plattenAnteil <= 0.0f &&
         wz.phase == WellenPhase::Kampf) {
-        liste.push_back({tasteKurz(f, Aktion::Platte), Tw("Platte einsetzen (halten: mehrere)")});
+        liste.push_back({tasteKurz(f, Aktion::Platte), Tw("Insert plate (hold: multiple)")});
     } else if (wz.phase == WellenPhase::Vorbereitung && wz.rest > 5.0f) {
-        liste.push_back({tasteKurz(f, Aktion::Werkbank), Tw("Werkbank")});
-        liste.push_back({tasteKurz(f, Aktion::Scoreboard), Tw("Übersicht")});
+        liste.push_back({tasteKurz(f, Aktion::Werkbank), Tw("Workbench")});
+        liste.push_back({tasteKurz(f, Aktion::Scoreboard), Tw("Overview")});
         liste.push_back({"Esc", Tw("Pause")});
     } else if (wz.phase == WellenPhase::Kampf && wz.welle == 1 && wz.seitWellenStart > 4.0f && wz.seitWellenStart < 16.0f) {
         deck = sanft((wz.seitWellenStart - 4.0f) / 0.5f) * (1.0f - sanft((wz.seitWellenStart - 14.5f) / 1.5f));
-        const char* toedlichText = Tw("Splittergranate");
+        const char* toedlichText = Tw("Frag Grenade");
         switch (static_cast<ToedlichArt>(std::clamp(static_cast<int>(s.toedlichArt), 0, TOEDLICH_ANZAHL - 1))) {
         case ToedlichArt::Molotov: toedlichText = Tw("Molotov"); break;
-        case ToedlichArt::C4: toedlichText = Tw("C4-Sprengladung"); break;
-        case ToedlichArt::Claymore: toedlichText = Tw("Claymore-Mine"); break;
+        case ToedlichArt::C4: toedlichText = Tw("C4 Charge"); break;
+        case ToedlichArt::Claymore: toedlichText = Tw("Claymore Mine"); break;
         case ToedlichArt::Splitter: break;
         }
         const char* taktikText = s.taktischArt == GRANATE_STIM
-                                     ? Tw("Stim-Spritze")
-                                     : (s.taktischArt == GRANATE_RAUCH ? Tw("Rauchgranate") : Tw("Blendgranate"));
+                                     ? Tw("Stim Shot")
+                                     : (s.taktischArt == GRANATE_RAUCH ? Tw("Smoke Grenade") : Tw("Flashbang"));
         liste.push_back({tasteKurz(f, Aktion::Granate), toedlichText});
         liste.push_back({tasteKurz(f, Aktion::Taktisch), taktikText});
-        liste.push_back({tasteKurz(f, Aktion::Messer), Tw("Messer")});
+        liste.push_back({tasteKurz(f, Aktion::Messer), Tw("Knife")});
     } else if (wz.phase == WellenPhase::Kampf && wz.welle == 2 && wz.seitWellenStart > 4.0f && wz.seitWellenStart < 14.0f &&
                (f.waffe.feuermodi || w.unterlaufArt != 0)) {
         deck = sanft((wz.seitWellenStart - 4.0f) / 0.5f) * (1.0f - sanft((wz.seitWellenStart - 12.5f) / 1.5f));
-        if (f.waffe.feuermodi) liste.push_back({tasteKurz(f, Aktion::Feuermodus), Tw("Feuermodus")});
-        if (w.unterlaufArt != 0) liste.push_back({tasteKurz(f, Aktion::Unterlauf), Tw("Unterlauf-Waffe")});
-        liste.push_back({tasteKurz(f, Aktion::Inspizieren), Tw("Waffe ansehen")});
+        if (f.waffe.feuermodi) liste.push_back({tasteKurz(f, Aktion::Feuermodus), Tw("Fire Mode")});
+        if (w.unterlaufArt != 0) liste.push_back({tasteKurz(f, Aktion::Unterlauf), Tw("Underbarrel Weapon")});
+        liste.push_back({tasteKurz(f, Aktion::Inspizieren), Tw("Inspect Weapon")});
     } else if (!wellen && f.spielzeit < 10.0) {
         deck = 1.0f - sanft(static_cast<float>(f.spielzeit - 8.5) / 1.5f);
-        liste.push_back({tasteKurz(f, Aktion::Werkbank), Tw("Werkbank")});
-        if (f.schiessstand) liste.push_back({"", Tw("Rechts Zielscheiben (10 bis 150 m)  ·  Mitte Puppen  ·  Links Auflage und Wände")});
+        liste.push_back({tasteKurz(f, Aktion::Werkbank), Tw("Workbench")});
+        if (f.schiessstand) liste.push_back({"", Tw("Right: targets (10 to 150 m)  ·  Center: dummies  ·  Left: rest and walls")});
     }
     if (liste.empty() || deck <= 0.01f) return;
 
@@ -1181,7 +1181,7 @@ void zeichneSchiessstandZurueck(const HudFrame& f) {
     const float g = std::max(14.0f, std::round(0.84f * f.klein));
     const float kg = std::max(12.0f, std::round(0.84f * g));
     const std::string taste = "ESC";
-    const std::string label = T("schiessstand.esc_zurueck", "Zurück");
+    const std::string label = T("range.back", "Back");
     const float padX = std::round(10.0f * f.m);
     const float padY = std::round(6.0f * f.m);
     const float kb = kappenBreite(f, taste, kg);
@@ -1210,12 +1210,12 @@ void zeichneSandkastenHinweis(const HudFrame& f) {
     const float padX = std::round(10.0f * f.m);
     const float padY = std::round(6.0f * f.m);
     const float sh = std::round(1.05f * g);
-    const std::string titelS = Tw("SANDKASTEN");
+    const std::string titelS = Tw("SANDBOX");
     const std::string tMenue = "F4";
-    const std::string lMenue = Tw("Menü");
+    const std::string lMenue = Tw("Menu");
     const std::string tWerk = tasteKurz(f, Aktion::Werkbank);
-    const std::string lWerk = Tw("Werkbank");
-    const float b = 3.0f * f.m + padX + f.sym.breite("menue_sandkasten", sh) + 7.0f * f.m + f.anzeige.textBreite(titelS, g) +
+    const std::string lWerk = Tw("Workbench");
+    const float b = 3.0f * f.m + padX + f.sym.breite("menu_sandbox", sh) + 7.0f * f.m + f.anzeige.textBreite(titelS, g) +
                     14.0f * f.m + kappenBreite(f, tMenue, 0.88f * g) + 5.0f * f.m + f.anzeige.textBreite(lMenue, g) +
                     12.0f * f.m + kappenBreite(f, tWerk, 0.88f * g) + 5.0f * f.m + f.anzeige.textBreite(lWerk, g) + padX;
     const float h = std::max(sh, 1.24f * 0.88f * g) + 2.0f * padY;
@@ -1223,7 +1223,7 @@ void zeichneSandkastenHinweis(const HudFrame& f) {
     DrawRectangleRec(Rectangle{sx, sy, std::max(2.0f, std::round(3.0f * f.m)), h}, f.akzent);
     float x = sx + 3.0f * f.m + padX;
     const float mitteY = sy + 0.5f * h;
-    x += f.sym.zeichne("menue_sandkasten", x, mitteY - 0.5f * sh, sh, f.akzent) + 7.0f * f.m;
+    x += f.sym.zeichne("menu_sandbox", x, mitteY - 0.5f * sh, sh, f.akzent) + 7.0f * f.m;
     f.anzeige.text(titelS, x, mitteY - 0.5f * g, g, f.gelb);
     x += f.anzeige.textBreite(titelS, g) + 14.0f * f.m;
     x += zeichneKappe(f, tMenue, x, mitteY - 0.62f * 0.88f * g, 0.88f * g, 0.92f) + 5.0f * f.m;
@@ -1243,8 +1243,8 @@ void zeichneSandkastenHinweis(const HudFrame& f) {
             f.anzeige.text(label, px + 9.0f * f.m, sy + 4.0f * f.m, pg, farbe);
             px += pb + 8.0f * f.m;
         };
-        if (f.zusatz.wellenPausiert) pill(Tw("WELLEN GESTOPPT"), f.gelb);
-        if (f.zusatz.unverwundbar) pill(Tw("UNVERWUNDBAR"), PANZERFARBE);
+        if (f.zusatz.wellenPausiert) pill(Tw("WAVES STOPPED"), f.gelb);
+        if (f.zusatz.unverwundbar) pill(Tw("INVULNERABLE"), PANZERFARBE);
     }
 }
 

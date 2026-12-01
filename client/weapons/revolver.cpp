@@ -27,14 +27,14 @@ void baueRevolver(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mo
     Bauer b{modell};
     unsigned int stahlF = 0x5B626B, griffF = revolver::HOLZGRIFF;
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "tarnfarbe";
+    const bool getarnt = kosmetik == "camo";
     if (getarnt) {
         stahlF = t.farbeVon(Slot::Kosmetik, STAHL);
         griffF = dunkler(stahlF, 0.72f);
         b.tarne(stahlF, griffF, t.muster());
     }
-    const bool jagd = t.form(Slot::UmbauKit) == "karabiner_kit";
-    const bool schnelllader = t.form(Slot::UmbauKit) == "schnelllader";
+    const bool jagd = t.form(Slot::UmbauKit) == "carbine_kit";
+    const bool schnelllader = t.form(Slot::UmbauKit) == "speedloader";
 
     // --- Massiver Revolver-Rahmen (Oberbrücke, Stoßboden, Unterrahmen) ----------
     b.stahl({0.0f, 0.036f, 0.042f}, {0.022f, 0.010f, 0.118f}, stahlF);         // obere Rahmenbrücke über Trommel
@@ -49,7 +49,7 @@ void baueRevolver(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mo
     b.stahl({0.0f, -0.044f, 0.016f}, {0.012f, 0.006f, 0.048f}, stahlF);
     b.stahl({0.0f, -0.032f, 0.038f}, {0.012f, 0.024f, 0.006f}, stahlF, drehungX(0.18f));
     b.stahl({0.0f, -0.029f, 0.012f}, {0.005f, 0.020f, 0.006f},
-            t.form(Slot::Abzug) == "abzug_match" ? 0xC43A2E : VERSCHLUSS, drehungX(-0.26f));
+            t.form(Slot::Abzug) == "match_trigger" ? 0xC43A2E : VERSCHLUSS, drehungX(-0.26f));
 
     // --- 6-Schuss-Trommel (schwenkt beim Nachladen seitlich nach links aus!) ----
     float schwenk = 0.0f;
@@ -78,10 +78,10 @@ void baueRevolver(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mo
     // --- Schwerer Revolverlauf mit ventilierter Schiene & Unterlauf-Gewicht -----
     const std::string& lauf = t.form(Slot::Lauf);
     float laufLaenge = 0.125f, laufDicke = 0.020f;
-    if (lauf == "lauf_kurz") laufLaenge = 0.068f;
-    else if (lauf == "lauf_carbon") laufLaenge = 0.095f;
-    else if (lauf == "lauf_lang") laufLaenge = 0.185f;
-    else if (lauf == "lauf_schwer") laufDicke = 0.026f;
+    if (lauf == "barrel_short") laufLaenge = 0.068f;
+    else if (lauf == "barrel_carbon") laufLaenge = 0.095f;
+    else if (lauf == "barrel_long") laufLaenge = 0.185f;
+    else if (lauf == "barrel_heavy") laufDicke = 0.026f;
     if (jagd) laufLaenge += 0.055f;
     const float laufEnde = revolver::LAUF_ANFANG + laufLaenge;
     const float laufMitteZ = revolver::LAUF_ANFANG + 0.5f * laufLaenge;
@@ -106,17 +106,17 @@ void baueRevolver(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mo
     b.polymer({0.0f, -0.056f, -0.026f}, {0.028f, 0.104f, 0.040f}, griffF, griffNeig);
     b.teil({0.0f, -0.056f, -0.043f}, {0.026f, 0.098f, 0.014f}, stahlF, griffNeig, InstanzArt::WaffenStahl, Form::Zylinder);
     b.polymer({0.0f, -0.102f, -0.045f}, {0.032f, 0.018f, 0.046f}, griffF, griffNeig); // ausgestellter Griffboden
-    if (griff == "griffband") {
+    if (griff == "grip_tape") {
         for (int i = 0; i < 4; ++i) {
             b.polymer({0.0f, -0.034f - 0.019f * static_cast<float>(i), -0.017f - 0.007f * static_cast<float>(i)},
                       {0.032f, 0.009f, 0.044f}, 0x8F7F5E, griffNeig);
         }
-    } else if (griff == "griff_schnellziel") {
+    } else if (griff == "grip_quick_ads") {
         for (int i = 0; i < 4; ++i) {
             b.polymer({0.0f, -0.034f - 0.019f * static_cast<float>(i), -0.017f - 0.007f * static_cast<float>(i)},
                       {0.032f, 0.0085f, 0.044f}, 0xC83A28, griffNeig);
         }
-    } else if (griff == "griff_ergonomisch") {
+    } else if (griff == "grip_ergonomic") {
         b.polymer({0.0f, -0.058f, -0.028f}, {0.034f, 0.088f, 0.044f}, GUMMI, griffNeig);
     }
 
@@ -129,7 +129,7 @@ void baueRevolver(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mo
     } else {
         modell.muendung = {0.0f, revolver::LAUF_Y, laufEnde + 0.004f};
     }
-    if (t.form(Slot::Schaft) == "anschlagschaft" && haltung.schaftSichtbar) {
+    if (t.form(Slot::Schaft) == "shoulder_stock" && haltung.schaftSichtbar) {
         b.stahl({0.0f, -0.048f, -0.068f}, {0.024f, 0.028f, 0.028f}, DUNKEL);
         b.zylinderZ({0.012f, -0.048f, -0.165f}, 0.008f, 0.19f, STAHL);
         b.zylinderZ({-0.012f, -0.048f, -0.165f}, 0.008f, 0.19f, STAHL);
@@ -148,7 +148,7 @@ void baueRevolver(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mo
         modell.visierHoehe = yVis + 0.008f;
     } else {
         b.stahl({0.0f, 0.041f, 0.090f}, {0.018f, 0.005f, 0.095f}, DUNKEL);
-        b.setze(versetze(M4_OPTIK, revolver::OPTIK, (optik == "rotpunkt_mini" || optik == "optik_mikro") ? 1.0f : 0.82f));
+        b.setze(versetze(M4_OPTIK, revolver::OPTIK, (optik == "red_dot_mini" || optik == "optic_micro") ? 1.0f : 0.82f));
         modell.visierHoehe = b.punkt({0.0f, zeichneOptik(b, optik), 0.0f}).y;
         b.zuruecksetzen();
     }

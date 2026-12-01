@@ -271,10 +271,10 @@ bool KontoSpeicher::leseKontoDatei(const std::string& kontoId, KontoDatei* out) 
         const std::string schluessel = kuerzeRand(zeile.substr(0, eq));
         const std::string wert = ohneAnfuehrung(zeile.substr(eq + 1));
         if (schluessel == "name") k.anzeigeName = wert;
-        else if (schluessel == "erstellt") k.erstellt = std::strtoll(wert.c_str(), nullptr, 10);
-        else if (schluessel == "passwort_runden") k.runden = static_cast<std::uint32_t>(std::strtoul(wert.c_str(), nullptr, 10));
-        else if (schluessel == "passwort_salt") hatSalt = ausHex(wert, k.salt.data(), k.salt.size());
-        else if (schluessel == "passwort_hash") hatHash = ausHex(wert, k.hash.data(), k.hash.size());
+        else if (schluessel == "created") k.erstellt = std::strtoll(wert.c_str(), nullptr, 10);
+        else if (schluessel == "password_rounds") k.runden = static_cast<std::uint32_t>(std::strtoul(wert.c_str(), nullptr, 10));
+        else if (schluessel == "password_salt") hatSalt = ausHex(wert, k.salt.data(), k.salt.size());
+        else if (schluessel == "password_hash") hatHash = ausHex(wert, k.hash.data(), k.hash.size());
     }
     if (k.anzeigeName.empty() || !hatSalt || !hatHash || k.runden < 1000) return false;
     *out = std::move(k);
@@ -285,8 +285,8 @@ bool KontoSpeicher::schreibeKontoDatei(const std::string& kontoId, const KontoDa
     std::ostringstream aus;
     aus << "# Milly-Konto (Passwort nur als PBKDF2-HMAC-SHA256-Hash gespeichert)\n";
     aus << "name = \"" << k.anzeigeName << "\"\n";
-    aus << "erstellt = " << k.erstellt << "\n";
-    aus << "passwort_runden = " << k.runden << "\n";
+    aus << "created = " << k.erstellt << "\n";
+    aus << "password_rounds = " << k.runden << "\n";
     aus << "passwort_salt = \"" << alsHex(k.salt.data(), k.salt.size()) << "\"\n";
     aus << "passwort_hash = \"" << alsHex(k.hash.data(), k.hash.size()) << "\"\n";
     return schreibeDateiAtomar((std::filesystem::path(kontoOrdner(kontoId)) / "konto.toml").string(), aus.str());
@@ -384,12 +384,12 @@ bool KontoSpeicher::registriere(const std::string& name, const std::string& pass
     std::lock_guard<std::mutex> lock(sperre_);
     const std::int64_t jetzt = jetztUnix();
     if (!pruefeRateLimitRegistrierung(quelleIp, jetzt)) {
-        if (fehler) *fehler = "Zu viele Registrierungen in kurzer Zeit. Bitte später erneut versuchen.";
+        if (fehler) *fehler = "Too many registrations in a short time. Please try again later.";
         return false;
     }
     const std::filesystem::path ordner = kontoOrdner(id);
     if (std::filesystem::exists(ordner / "konto.toml")) {
-        if (fehler) *fehler = "Dieser Benutzername ist bereits vergeben.";
+        if (fehler) *fehler = "This username is already taken.";
         return false;
     }
     std::error_code ec;
@@ -437,7 +437,7 @@ bool KontoSpeicher::anmelden(const std::string& name, const std::string& passwor
                              std::string* token, std::string* anzeigeName, std::string* fehler) {
     const std::string id = normalisiereBenutzername(name);
     if (id.empty() || passwort.empty()) {
-        if (fehler) *fehler = "Bitte Benutzername und Passwort eingeben.";
+        if (fehler) *fehler = "Please enter username and password.";
         return false;
     }
 
@@ -447,7 +447,7 @@ bool KontoSpeicher::anmelden(const std::string& name, const std::string& passwor
         std::lock_guard<std::mutex> lock(sperre_);
         const std::int64_t jetzt = jetztUnix();
         if (!pruefeRateLimitLogin("ip:" + quelleIp, jetzt) || !pruefeRateLimitLogin("u:" + id, jetzt)) {
-            if (fehler) *fehler = "Zu viele Fehlversuche. Bitte 5 Minuten warten.";
+            if (fehler) *fehler = "Too many failed attempts. Please wait 5 minutes.";
             return false;
         }
         gefunden = leseKontoDatei(id, &k);
@@ -461,7 +461,7 @@ bool KontoSpeicher::anmelden(const std::string& name, const std::string& passwor
         const std::int64_t jetzt = jetztUnix();
         merkeLoginFehlversuch("ip:" + quelleIp, jetzt);
         merkeLoginFehlversuch("u:" + id, jetzt);
-        if (fehler) *fehler = "Benutzername oder Passwort falsch.";
+        if (fehler) *fehler = "Invalid username or password.";
         return false;
     }
 
@@ -473,7 +473,7 @@ bool KontoSpeicher::anmelden(const std::string& name, const std::string& passwor
     if (!passt) {
         merkeLoginFehlversuch("ip:" + quelleIp, jetzt);
         merkeLoginFehlversuch("u:" + id, jetzt);
-        if (fehler) *fehler = "Benutzername oder Passwort falsch.";
+        if (fehler) *fehler = "Invalid username or password.";
         return false;
     }
     std::string neuesToken;
@@ -551,7 +551,7 @@ bool KontoSpeicher::aendereName(const std::string& kontoId, const std::string& n
     std::lock_guard<std::mutex> lock(sperre_);
     KontoDatei k;
     if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Konto nicht gefunden.";
+        if (fehler) *fehler = "Account not found.";
         return false;
     }
     if (k.anzeigeName == neuerName) {
@@ -565,7 +565,7 @@ bool KontoSpeicher::aendereName(const std::string& kontoId, const std::string& n
         const fs::path altOrdner = kontoOrdner(kontoId);
         const fs::path neuOrdner = kontoOrdner(neueId);
         if (fs::exists(neuOrdner / "konto.toml")) {
-            if (fehler) *fehler = "Dieser Benutzername ist bereits vergeben.";
+            if (fehler) *fehler = "This username is already taken.";
             return false;
         }
         std::error_code ec;
@@ -608,7 +608,7 @@ bool KontoSpeicher::ladeProfil(const std::string& kontoId, KontoProfil* profil, 
     std::lock_guard<std::mutex> lock(sperre_);
     KontoDatei k;
     if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Konto nicht gefunden.";
+        if (fehler) *fehler = "Account not found.";
         return false;
     }
     const std::filesystem::path ordner = kontoOrdner(kontoId);
@@ -649,7 +649,7 @@ bool KontoSpeicher::speichereBauten(const std::string& kontoId, const BauSpeiche
     std::lock_guard<std::mutex> lock(sperre_);
     KontoDatei k;
     if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Konto nicht gefunden.";
+        if (fehler) *fehler = "Account not found.";
         return false;
     }
     const std::filesystem::path ordner = kontoOrdner(kontoId);
@@ -679,7 +679,7 @@ bool KontoSpeicher::markiereNeuGesehen(const std::string& kontoId, const std::ve
     std::lock_guard<std::mutex> lock(sperre_);
     KontoDatei k;
     if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Konto nicht gefunden.";
+        if (fehler) *fehler = "Account not found.";
         return false;
     }
     const std::filesystem::path datei = std::filesystem::path(kontoOrdner(kontoId)) / "save.toml";
@@ -698,7 +698,7 @@ bool KontoSpeicher::speichereServerFortschritt(const std::string& kontoId, const
     std::lock_guard<std::mutex> lock(sperre_);
     KontoDatei k;
     if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Konto nicht gefunden.";
+        if (fehler) *fehler = "Account not found.";
         return false;
     }
     const std::filesystem::path datei = std::filesystem::path(kontoOrdner(kontoId)) / "save.toml";
@@ -712,7 +712,7 @@ bool KontoSpeicher::erzeugeSpielTicket(const std::string& kontoId, SpielModusWun
     std::lock_guard<std::mutex> lock(sperre_);
     KontoDatei k;
     if (!leseKontoDatei(kontoId, &k)) {
-        if (fehler) *fehler = "Konto nicht gefunden.";
+        if (fehler) *fehler = "Account not found.";
         return false;
     }
     const std::int64_t jetzt = jetztUnix();

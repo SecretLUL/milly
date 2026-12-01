@@ -25,7 +25,7 @@ const Vec3 ANHAENGER{-0.026f, -0.024f, -0.155f};
 void baueP90(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) {
     Bauer b{modell};
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "tarnfarbe";
+    const bool getarnt = kosmetik == "camo";
     unsigned int kunststoff = 0x26292E, gehaeuse = 0x1E2025;
     if (getarnt) {
         kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
@@ -58,9 +58,9 @@ void baueP90(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
 
     // --- 1) Durchgehendes Obergehäuse & geschwungener Bullpup-Hinterschaft ------
     const std::string& schaft = t.form(Slot::Schaft);
-    const float schaftExtra = schaft == "schaft_schwer"
+    const float schaftExtra = schaft == "stock_heavy"
                                   ? 0.032f
-                                  : (schaft == "schaft_leicht" ? -0.022f : (schaft == "schaft_sturm" ? -0.028f : 0.0f));
+                                  : (schaft == "stock_light" ? -0.022f : (schaft == "stock_assault" ? -0.028f : 0.0f));
     const float schaftHinten = -0.222f - schaftExtra;
     const float schaftMitte = 0.5f * (-0.094f + schaftHinten);
     const float schaftLaenge = -0.094f - schaftHinten;
@@ -89,7 +89,7 @@ void baueP90(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
         b.polymer({0.0f, -0.064f + 0.020f * static_cast<float>(i), schaftHinten - 0.0155f}, {0.041f, 0.0045f, 0.003f},
                   SCHWARZ, Mat4{}, Form::Quader);
     }
-    if (schaft == "schaft_schwer") {
+    if (schaft == "stock_heavy") {
         // Erhöhte Wangenauflage für den schweren Präzisionsschaft
         b.polymer({0.0f, 0.056f, schaftMitte}, {0.042f, 0.016f, schaftLaenge - 0.025f}, GUMMI);
     }
@@ -150,12 +150,12 @@ void baueP90(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
 
     // Authentischer P90-Schiebeabzug: sitzt bündig im Gehäuse (oben im Oberbau, hinten im Griffgehäuse, unten
     // direkt über der horizontalen Feuerwahlscheibe – wie im P90-Referenzbild, null Schweben!)
-    const unsigned int abzugFarbe = t.form(Slot::Abzug) == "abzug_match" ? 0xC43A2E : DUNKEL;
+    const unsigned int abzugFarbe = t.form(Slot::Abzug) == "match_trigger" ? 0xC43A2E : DUNKEL;
     b.polymer({0.0f, -0.023f, 0.095f}, {0.015f, 0.036f, 0.024f}, abzugFarbe); // fester Abzugskörper bis ins Obergehäuse
     b.zylinderX({0.0f, -0.024f, 0.100f}, 0.027f, 0.015f, abzugFarbe, InstanzArt::WaffenPolymer); // gerundete P90-Abzugszunge
     // Dunkler Führungsschlitz direkt unter dem Abzug + gerippte horizontale P90-Feuerwahlscheibe (S / 1 / A)!
     b.teil({0.0f, -0.0435f, 0.096f}, {0.0450f, 0.0095f, 0.020f}, fuge, Mat4{}, InstanzArt::Normal);
-    const unsigned int wahlFarbe = t.form(Slot::Abzug) == "abzug_umbau" ? GELB : 0x1D2025;
+    const unsigned int wahlFarbe = t.form(Slot::Abzug) == "trigger_conversion" ? GELB : 0x1D2025;
     b.stahl({0.0f, -0.0435f, 0.101f}, {0.036f, 0.0075f, 0.022f}, wahlFarbe);
     for (int i = 0; i < 4; ++i) {
         b.teil({0.0f, -0.0435f, 0.095f + 0.0042f * static_cast<float>(i)}, {0.0372f, 0.0068f, 0.0014f}, SCHWARZ,
@@ -163,17 +163,17 @@ void baueP90(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
     }
 
     // Griff-Attachments sauber am mittleren Pistolengriff-Steg
-    if (t.form(Slot::Griff) == "griffband") {
+    if (t.form(Slot::Griff) == "grip_tape") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.022f - 0.016f * static_cast<float>(i), 0.058f - 0.005f * static_cast<float>(i)},
                       {0.047f, 0.009f, 0.042f}, 0x8F7F5E, griffNeig);
         }
-    } else if (t.form(Slot::Griff) == "griff_schnellziel") {
+    } else if (t.form(Slot::Griff) == "grip_quick_ads") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.022f - 0.016f * static_cast<float>(i), 0.058f - 0.005f * static_cast<float>(i)},
                       {0.047f, 0.0085f, 0.042f}, 0xC83A28, griffNeig);
         }
-    } else if (t.form(Slot::Griff) == "griff_ergonomisch") {
+    } else if (t.form(Slot::Griff) == "grip_ergonomic") {
         b.polymer({0.0f, -0.036f, 0.053f}, {0.0485f, 0.060f, 0.042f}, GUMMI, griffNeig);
     }
 
@@ -235,8 +235,8 @@ void baueP90(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
     // und das Magazin NACH HINTEN Richtung Spieler/Schaft herausziehen – beim Einsetzen umgekehrt von hinten
     // nach vorn unter die Brücke einschieben und vorn/hinten sauber einrasten.
     const float tief = haltung.magazinTief;
-    const bool langMag = t.form(Slot::Magazin) == "magazin_erweitert";
-    const bool kurzMag = t.form(Slot::Magazin) == "magazin_kompakt";
+    const bool langMag = t.form(Slot::Magazin) == "mag_extended";
+    const bool kurzMag = t.form(Slot::Magazin) == "mag_compact";
     const float magVorn = 0.180f; // bündig bis an den vorderen Brückenpfeiler wie im Referenzfoto!
     const float magHinten = langMag ? -0.132f : (kurzMag ? -0.064f : -0.104f);
     const float magL = magVorn - magHinten;
@@ -319,10 +319,10 @@ void baueP90(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell)
     // --- 5) Kompakter Lauf & ikonischer P90-Schrägport-Mündungsfeuerdämpfer -----
     const std::string& lauf = t.form(Slot::Lauf);
     float laufLaenge = 0.026f, laufDicke = 0.0165f;
-    if (lauf == "lauf_kurz") laufLaenge = 0.010f;
-    else if (lauf == "lauf_carbon") laufLaenge = 0.018f;
-    else if (lauf == "lauf_lang") laufLaenge = 0.145f; // langer PS90-Lauf
-    else if (lauf == "lauf_schwer") laufDicke = 0.023f;
+    if (lauf == "barrel_short") laufLaenge = 0.010f;
+    else if (lauf == "barrel_carbon") laufLaenge = 0.018f;
+    else if (lauf == "barrel_long") laufLaenge = 0.145f; // langer PS90-Lauf
+    else if (lauf == "barrel_heavy") laufDicke = 0.023f;
     const float laufEnde = p90::LAUF_ANFANG + laufLaenge;
     // Lauf + gerändelte Überwurfmutter am Austritt
     b.zylinderZ({0.0f, p90::LAUF_Y, p90::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke, laufLaenge + 0.004f, DUNKEL);

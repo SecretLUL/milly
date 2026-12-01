@@ -65,20 +65,20 @@ ImFont* schriftNormal() {
 }
 
 std::string slotSymbol(Slot s) {
-    if (s == Slot::UmbauKit) return "slot_umbau";
+    if (s == Slot::UmbauKit) return "slot_conversion";
     return std::string("slot_") + slotKennung(s);
 }
 
 const char* kategorieKurzText(WaffenKategorie kat) {
     switch (kat) {
-    case WaffenKategorie::Sturmgewehre: return T("werkbank.kat_kurz_ar", kategorieKurzName(kat));
-    case WaffenKategorie::Maschinenpistolen: return T("werkbank.kat_kurz_smg", kategorieKurzName(kat));
-    case WaffenKategorie::Schrotflinten: return T("werkbank.kat_kurz_schrot", kategorieKurzName(kat));
-    case WaffenKategorie::Dmr: return T("werkbank.kat_kurz_dmr", kategorieKurzName(kat));
-    case WaffenKategorie::Scharfschuetzengewehre: return T("werkbank.kat_kurz_sniper", kategorieKurzName(kat));
-    case WaffenKategorie::Lmgs: return T("werkbank.kat_kurz_lmg", kategorieKurzName(kat));
-    case WaffenKategorie::Pistolen: return T("werkbank.kat_kurz_pistole", kategorieKurzName(kat));
-    case WaffenKategorie::Spezialwaffen: return T("werkbank.kat_kurz_spezial", kategorieKurzName(kat));
+    case WaffenKategorie::Sturmgewehre: return T("workbench.ar", kategorieKurzName(kat));
+    case WaffenKategorie::Maschinenpistolen: return T("workbench.smg", kategorieKurzName(kat));
+    case WaffenKategorie::Schrotflinten: return T("workbench.shotgun", kategorieKurzName(kat));
+    case WaffenKategorie::Dmr: return T("workbench.dmr", kategorieKurzName(kat));
+    case WaffenKategorie::Scharfschuetzengewehre: return T("workbench.sniper", kategorieKurzName(kat));
+    case WaffenKategorie::Lmgs: return T("workbench.lmg", kategorieKurzName(kat));
+    case WaffenKategorie::Pistolen: return T("workbench.pistol", kategorieKurzName(kat));
+    case WaffenKategorie::Spezialwaffen: return T("workbench.special", kategorieKurzName(kat));
     }
     return kategorieKurzName(kat);
 }
@@ -94,91 +94,91 @@ std::vector<Wirkung> wirkungenVon(const AttachmentWerte& a) {
     };
     auto vorteil = [&](const std::string& text) { liste.push_back({nullptr, {}, text, 1}); };
 
-    if (a.optik == OptikArt::Rotpunkt) vorteil(T("werkbank.wirkung_rotpunkt", "Leuchtpunkt, freies Sichtbild"));
-    if (a.optik == OptikArt::Holo) vorteil(T("werkbank.wirkung_holo", "Kreis mit Punkt"));
-    if (a.optik == OptikArt::Waermebild) vorteil(T("werkbank.wirkung_waermebild", "Wärmebild: Gegner leuchten hell"));
+    if (a.optik == OptikArt::Rotpunkt) vorteil(T("workbench.red_dot_unobstructed_view", "Red dot, unobstructed view"));
+    if (a.optik == OptikArt::Holo) vorteil(T("workbench.circle_with_dot", "Circle with dot"));
+    if (a.optik == OptikArt::Waermebild) vorteil(T("workbench.thermal_enemies_glow_bright", "Thermal: enemies glow bright"));
     if (a.zoom > 0.0f) {
-        liste.push_back({"wert_zoom", zahlText(a.zoom, 1) + "x", Tf("werkbank.wirkung_zoom", "Zoom {0}x", {zahlText(a.zoom, 1)}), 1});
+        liste.push_back({"stat_zoom", zahlText(a.zoom, 1) + "x", Tf("workbench.zoom_x", "Zoom {0}x", {zahlText(a.zoom, 1)}), 1});
     }
-    if (a.unterlauf == UnterlaufArt::Granatwerfer) vorteil(T("werkbank.wirkung_granatwerfer", "Zweite Waffe: Granatwerfer"));
-    if (a.unterlauf == UnterlaufArt::Schrotflinte) vorteil(T("werkbank.wirkung_schrot", "Zweite Waffe: Schrot"));
-    if (a.schalldaempfer) vorteil(T("werkbank.wirkung_schalldaempfer", "Gedämpfter Schuss"));
-    if (a.feuermodi) vorteil(T("werkbank.wirkung_feuermodi", "Feuermodi wählbar"));
-    if (a.ohnePumpe) vorteil(T("werkbank.wirkung_ohne_pumpe", "Kein Pumpen: schießt so schnell du klickst"));
-    if (a.keinEinzelnNachladen) vorteil(T("werkbank.wirkung_schnelllader", "Lädt die ganze Trommel auf einmal"));
-    if (a.kugeln == 1) vorteil(T("werkbank.wirkung_slug", "Eine Kugel statt Schrot: trifft weit und genau"));
+    if (a.unterlauf == UnterlaufArt::Granatwerfer) vorteil(T("workbench.secondary_weapon_grenade_launcher", "Secondary weapon: Grenade Launcher"));
+    if (a.unterlauf == UnterlaufArt::Schrotflinte) vorteil(T("workbench.secondary_weapon_shotgun", "Secondary weapon: Shotgun"));
+    if (a.schalldaempfer) vorteil(T("workbench.suppressed_shot", "Suppressed shot"));
+    if (a.feuermodi) vorteil(T("workbench.selectable_fire_modes", "Selectable fire modes"));
+    if (a.ohnePumpe) vorteil(T("workbench.no_pump_fires_as_fast", "No pump: fires as fast as you click"));
+    if (a.keinEinzelnNachladen) vorteil(T("workbench.reloads_the_entire_drum_at", "Reloads the entire drum at once"));
+    if (a.kugeln == 1) vorteil(T("workbench.one_slug_instead_of_shot", "One slug instead of shot: long, accurate reach"));
     if (a.schnellePatronen > 0 && a.schnellesNachladen < 0.0f) {
-        vorteil(Tf("werkbank.wirkung_schnelle_patronen", "Die ersten {0} Patronen {1} % schneller",
+        vorteil(Tf("workbench.first_rounds_faster", "First {0} rounds {1} % faster",
                    {std::to_string(a.schnellePatronen), zahlText(-a.schnellesNachladen * 100.0f, 0)}));
     }
-    if (a.laser) vorteil(T("werkbank.wirkung_laser", "Laserstrahl"));
-    if (a.lampe) vorteil(T("werkbank.wirkung_lampe", "Lichtkegel nach vorn"));
-    if (a.leuchtspurAus) vorteil(T("werkbank.wirkung_keine_leuchtspur", "Keine Leuchtspur"));
+    if (a.laser) vorteil(T("workbench.laser_beam", "Laser beam"));
+    if (a.lampe) vorteil(T("workbench.light_cone_forward", "Light cone forward"));
+    if (a.leuchtspurAus) vorteil(T("workbench.no_tracers", "No tracers"));
     if (a.hatProjektilWirkung) {
         if (a.projektilWirkung == ProjektilWirkung::Sprengbolzen) {
-            vorteil(Tf("werkbank.wirkung_sprengbolzen", "Sprengspitze: klebt und explodiert nach {0} s",
+            vorteil(Tf("workbench.explosive_tip_sticks_and_detonates", "Explosive tip: sticks and detonates after {0} s",
                        {zahlText(a.projektilZuender > 0.0f ? a.projektilZuender : 0.45f, 2)}));
         } else if (a.projektilWirkung == ProjektilWirkung::Blendbolzen) {
-            vorteil(T("werkbank.wirkung_blendbolzen", "Blendspitze: blendet Gegner im Umfeld"));
+            vorteil(T("workbench.flash_tip_blinds_enemies_nearby", "Flash tip: blinds enemies nearby"));
         } else if (a.projektilWirkung == ProjektilWirkung::Rauchbolzen) {
-            vorteil(T("werkbank.wirkung_rauchbolzen", "Rauchspitze: zündet eine Rauchwolke"));
+            vorteil(T("workbench.smoke_tip_releases_a_smoke", "Smoke tip: releases a smoke cloud"));
         } else if (a.projektilWirkung == ProjektilWirkung::Rakete) {
-            vorteil(T("ausruestung.wirkung_rakete", "Panzerbrechende Rakete mit großer Druckwelle"));
+            vorteil(T("equipment.armor_piercing_rocket_with_a", "Armor-piercing rocket with a large shockwave"));
         }
     }
     if (a.explosionsRadiusFest > 0.0f) {
         const std::string rm = zahlText(a.explosionsRadiusFest, 1);
-        liste.push_back({"explosion", rm + " m", Tf("werkbank.wirkung_explosionsradius_fest", "Explosionsradius {0} m", {rm}), 1});
+        liste.push_back({"explosion", rm + " m", Tf("workbench.blast_radius_m", "Blast radius {0} m", {rm}), 1});
     }
 
-    prozent("wert_schaden", T("werkbank.wirkung_schaden", "Schaden"), a.schaden, true);
-    prozent("gegner_soldat", T("werkbank.wirkung_schaden_ungepanzert", "Schaden gegen Ungepanzerte"), a.schadenUngepanzert, true);
-    prozent("platte", T("werkbank.wirkung_schaden_gepanzert", "Schaden gegen Panzerung"), a.schadenGepanzert, true);
-    prozent("wert_feuerrate", T("werkbank.wirkung_feuerrate", "Feuerrate"), a.feuerrate, true);
-    prozent("wert_feuerrate", T("werkbank.wirkung_feuerrate_stoss", "Feuerrate im Feuerstoß"), a.feuerstossFeuerrate, true);
-    prozent("wert_reichweite", T("werkbank.wirkung_reichweite", "Reichweite"), a.reichweite, true);
-    prozent("wert_rueckstoss", T("werkbank.wirkung_rueckstoss_hoch", "Rückstoß nach oben"), a.rueckstossHoch, false);
-    prozent("wert_rueckstoss_seite", T("werkbank.wirkung_rueckstoss_seite", "Rückstoß zur Seite"), a.rueckstossSeite, false);
-    prozent("zweibein", T("werkbank.wirkung_zweibein", "Rückstoß, wenn aufgelegt"), a.zweibeinRueckstoss, false);
-    prozent("wert_streuung", T("werkbank.wirkung_hueftstreuung", "Hüftstreuung"), a.streuungHuefte, false);
-    prozent("wert_zielzeit", T("werkbank.wirkung_zielstreuung", "Streuung im Visier"), a.streuungZiel, false);
-    prozent("wert_zielzeit", T("werkbank.wirkung_zielzeit", "Zielzeit"), a.zielzeit, false);
-    prozent("wert_sprint", T("werkbank.wirkung_sprint", "Sprint zu Schuss"), a.sprintZuSchuss, false);
-    prozent("wert_tempo", T("werkbank.wirkung_tempo", "Lauftempo"), a.laufTempo, true);
-    prozent("wert_tempo", T("werkbank.wirkung_ziel_tempo", "Tempo im Visier"), a.zielTempo, true);
-    prozent("wert_sprint", T("werkbank.wirkung_rutsch_tempo", "Rutsch-Tempo"), a.rutschTempo, true);
-    prozent("wert_zielzeit", T("werkbank.wirkung_wackeln", "Wackeln im Visier"), a.wackeln, false);
-    prozent("wert_nachladen", T("werkbank.wirkung_nachladen", "Nachladezeit"), a.nachladezeit, false);
-    if (a.schnellePatronen == 0) prozent("wert_nachladen", T("werkbank.wirkung_doppelmagazin", "Jedes zweite Nachladen"), a.schnellesNachladen, false);
-    prozent("wert_streuung", T("werkbank.wirkung_schrotstreuung", "Streuung der Schrotkugeln"), a.schrotStreuung, false);
-    prozent("wert_ziehen", T("werkbank.wirkung_ziehen", "Waffe ziehen"), a.ziehen, false);
-    prozent("magazin", T("werkbank.wirkung_magazin", "Magazin"), a.magazin, true);
-    prozent("wert_lautstaerke", T("werkbank.wirkung_lautstaerke", "Lautstärke"), a.lautstaerke, false);
-    prozent("explosion", T("werkbank.wirkung_muendungsfeuer", "Mündungsfeuer"), a.muendungsfeuer, false);
-    prozent("explosion", T("werkbank.wirkung_explosionsradius", "Explosionsradius"), a.explosionsRadius, true);
-    prozent("wert_reichweite", T("werkbank.wirkung_projektiltempo", "Flugtempo"), a.projektilTempo, true);
+    prozent("stat_damage", T("workbench.damage", "Damage"), a.schaden, true);
+    prozent("enemy_soldier", T("workbench.damage_vs_unarmored", "Damage vs. unarmored"), a.schadenUngepanzert, true);
+    prozent("plate", T("workbench.damage_vs_armor", "Damage vs. armor"), a.schadenGepanzert, true);
+    prozent("stat_fire_rate", T("workbench.fire_rate", "Fire rate"), a.feuerrate, true);
+    prozent("stat_fire_rate", T("workbench.fire_rate_in_burst", "Fire rate in burst"), a.feuerstossFeuerrate, true);
+    prozent("stat_range", T("workbench.range", "Range"), a.reichweite, true);
+    prozent("stat_recoil", T("workbench.vertical_recoil", "Vertical recoil"), a.rueckstossHoch, false);
+    prozent("stat_recoil_side", T("workbench.horizontal_recoil", "Horizontal recoil"), a.rueckstossSeite, false);
+    prozent("bipod", T("workbench.recoil_when_bipodded", "Recoil when bipodded"), a.zweibeinRueckstoss, false);
+    prozent("stat_spread", T("workbench.hip_spread", "Hip spread"), a.streuungHuefte, false);
+    prozent("stat_ads_time", T("workbench.spread_when_aiming", "Spread when aiming"), a.streuungZiel, false);
+    prozent("stat_ads_time", T("workbench.aim_time", "Aim time"), a.zielzeit, false);
+    prozent("stat_sprint", T("workbench.sprint_to_shot", "Sprint to shot"), a.sprintZuSchuss, false);
+    prozent("stat_tempo", T("workbench.move_speed", "Move speed"), a.laufTempo, true);
+    prozent("stat_tempo", T("workbench.speed_when_aiming", "Speed when aiming"), a.zielTempo, true);
+    prozent("stat_sprint", T("workbench.slide_speed", "Slide speed"), a.rutschTempo, true);
+    prozent("stat_ads_time", T("workbench.sway_when_aiming", "Sway when aiming"), a.wackeln, false);
+    prozent("stat_reload", T("workbench.reload_time", "Reload time"), a.nachladezeit, false);
+    if (a.schnellePatronen == 0) prozent("stat_reload", T("workbench.every_second_reload", "Every second reload"), a.schnellesNachladen, false);
+    prozent("stat_spread", T("workbench.pellet_spread", "Pellet spread"), a.schrotStreuung, false);
+    prozent("stat_draw", T("workbench.draw_weapon", "Draw weapon"), a.ziehen, false);
+    prozent("magazine", T("workbench.magazine", "Magazine"), a.magazin, true);
+    prozent("stat_loudness", T("workbench.volume", "Volume"), a.lautstaerke, false);
+    prozent("explosion", T("workbench.muzzle_flash", "Muzzle flash"), a.muendungsfeuer, false);
+    prozent("explosion", T("workbench.blast_radius", "Blast radius"), a.explosionsRadius, true);
+    prozent("stat_range", T("workbench.projectile_speed", "Projectile speed"), a.projektilTempo, true);
     if (a.durchschlag > 0.0f) {
         const std::string cm = zahlText(a.durchschlag * 100.0f, 0);
-        liste.push_back({"wert_durchschlag", cm + " cm", Tf("werkbank.wirkung_durchschlag", "Durchschlägt {0} cm Wand", {cm}), 1});
+        liste.push_back({"stat_penetration", cm + " cm", Tf("workbench.penetrates_cm_of_wall", "Penetrates {0} cm of wall", {cm}), 1});
     }
-    if (a.durchschlag < 0.0f) liste.push_back({"wert_durchschlag", "0", T("werkbank.wirkung_kein_durchschlag", "Kein Durchschlag"), -1});
+    if (a.durchschlag < 0.0f) liste.push_back({"stat_penetration", "0", T("workbench.no_penetration", "No penetration"), -1});
     if (a.brandDauer > 0.0f) {
-        vorteil(Tf("werkbank.wirkung_brand", "Brennt {0} s nach ({1} Schaden pro Sekunde)",
+        vorteil(Tf("workbench.ignites_after_s_damage_per", "Ignites after {0} s ({1} damage per second)",
                    {zahlText(a.brandDauer, 0), zahlText(a.brandSchadenProSekunde, 0)}));
     }
     if (a.gewichtKg != 0.0f) {
         const std::string kurz = std::string(a.gewichtKg > 0.0f ? "+" : "") + zahlText(a.gewichtKg, 2) + " kg";
-        liste.push_back({"wert_gewicht", kurz, Tf("werkbank.wirkung_gewicht", "Gewicht {0}", {kurz}), a.gewichtKg < 0.0f ? 1 : -1});
+        liste.push_back({"stat_weight", kurz, Tf("workbench.weight", "Weight {0}", {kurz}), a.gewichtKg < 0.0f ? 1 : -1});
     }
-    if (liste.empty()) liste.push_back({nullptr, {}, T("werkbank.wirkung_nur_aussehen", "Nur Aussehen"), 0});
+    if (liste.empty()) liste.push_back({nullptr, {}, T("workbench.cosmetic_only", "Cosmetic only"), 0});
     return liste;
 }
 
 std::string kurzerSperrStand(const Werte& werte, const Fortschritt* f, WaffenKlasse klasse, const std::string& id) {
     const int abWaffe = teilAbWaffenlevel(werte, klasse, id);
-    if (abWaffe > 1) return Tf("allgemein.level_kurz", "Lv {0}", {std::to_string(abWaffe)});
+    if (abWaffe > 1) return Tf("common.level_short", "Lv {0}", {std::to_string(abWaffe)});
     const int abSpieler = teilAbSpielerlevel(werte, id);
-    if (abSpieler > 0) return Tf("allgemein.spielerlevel_kurz", "SLv {0}", {std::to_string(abSpieler)});
+    if (abSpieler > 0) return Tf("common.player_level_short", "PLv {0}", {std::to_string(abSpieler)});
     if (!f) return {};
     for (const TarnAufgabe& t : werte.fortschritt.tarnmuster) {
         if (t.teil != id) continue;
@@ -243,13 +243,13 @@ void zeichneTafelRahmen(ImDrawList* dl, ImVec2 a, ImVec2 b, float rund, float de
 
 void zeichneNeuMarke(ImDrawList* dl, float x, float y, float hoehe) {
     const Stil& s = stil();
-    const float b = symbole().breite("neu", 0.62f * hoehe) + 0.5f * hoehe;
+    const float b = symbole().breite("new", 0.62f * hoehe) + 0.5f * hoehe;
     dl->AddRectFilled(ImVec2(x, y), ImVec2(x + b, y + hoehe), stilFarbe(s.akzent), 0.22f * hoehe);
-    menueSymbolBei(dl, "neu", x + 0.25f * hoehe, y + 0.19f * hoehe, 0.62f * hoehe, SCHRIFT_DUNKEL);
+    menueSymbolBei(dl, "new", x + 0.25f * hoehe, y + 0.19f * hoehe, 0.62f * hoehe, SCHRIFT_DUNKEL);
 }
 
 float neuMarkeBreite(float hoehe) {
-    return symbole().breite("neu", 0.62f * hoehe) + 0.5f * hoehe;
+    return symbole().breite("new", 0.62f * hoehe) + 0.5f * hoehe;
 }
 
 void zeichneXpBalken(ImDrawList* dl, ImVec2 a, float breite, float hoehe, float anteil) {
@@ -374,7 +374,7 @@ bool zeichneSymbolKachel(const char* kennung, const char* symbol, ImVec2 groesse
     }
     if (zustand == 2) {
         const float lh = 0.78f * s.schrift;
-        menueSymbolBei(d, "schloss", b.x - lh - 5.0f * m, a.y + 5.0f * m, lh, stilFarbe(s.blass, 0.8f));
+        menueSymbolBei(d, "lock", b.x - lh - 5.0f * m, a.y + 5.0f * m, lh, stilFarbe(s.blass, 0.8f));
     }
     return klick && zustand != 2;
 }
@@ -432,8 +432,8 @@ float zeichneWaffenHeader(WerkbankKontext& ctx) {
         // Links: ← LOADOUT + Waffenname · Kategorie · LV N
         const float zurueckB = std::round(136.0f * m);
         ImGui::SetCursorScreenPos(ImVec2(randX, knopfY));
-        if (zeichnePillKnopf("##hdr_loadout", T("werkbank.reiter_loadout", "LOADOUT"), ImVec2(zurueckB, knopfH),
-                             false, false, false, "pfeil_links", nullptr, 0.88f)) {
+        if (zeichnePillKnopf("##hdr_loadout", T("workbench.loadout", "LOADOUT"), ImVec2(zurueckB, knopfH),
+                             false, false, false, "arrow_left", nullptr, 0.88f)) {
             ctx.seite = WerkbankSeite::Loadout;
             ctx.popoverOffen = false;
         }
@@ -458,13 +458,13 @@ float zeichneWaffenHeader(WerkbankKontext& ctx) {
             dl->AddText(schriftFett(), titelG, ImVec2(tx + nameGr.x, ty), BLASS, lvText.c_str());
         } else if (gesperrt) {
             const float sh = 0.86f * titelG;
-            menueSymbolBei(dl, "schloss", tx + nameGr.x + 10.0f * m, std::round(0.5f * (headerH - sh)), sh, stilFarbe(s.akzent));
+            menueSymbolBei(dl, "lock", tx + nameGr.x + 10.0f * m, std::round(0.5f * (headerH - sh)), sh, stilFarbe(s.akzent));
         }
 
         // Mitte: genau 2 Unter-Reiter: UMBAU | SKINS & ANHÄNGER
         const char* tabText[2] = {
-            T("werkbank.reiter_umbau", "UMBAU"),
-            T("werkbank.reiter_skins_anhaenger", "SKINS & ANHÄNGER"),
+            T("workbench.modify_2", "MODIFY"),
+            T("workbench.skins_charms", "SKINS & CHARMS"),
         };
         const char* tabOrte[2] = {"reiter_umbau", "reiter_skins"};
         const float tabG = 0.94f * s.schrift;
@@ -507,12 +507,12 @@ float zeichneWaffenHeader(WerkbankKontext& ctx) {
 
         // Rechts: [H] UI ausblenden | Schießstand | ZURÜCK [B]
         const float gapR = std::round(10.0f * m);
-        const char* zurueckLabel = T("werkbank.loadout_zurueck_taste", "ZURÜCK [B]");
+        const char* zurueckLabel = T("workbench.back_b", "BACK [B]");
         const float zurueckKnopfB = std::round(142.0f * m);
-        const char* schiessLabel = T("werkbank.knopf_schiessstand", "Schießstand");
+        const char* schiessLabel = T("workbench.shooting_range", "Shooting Range");
         const bool zeigeSchiess = ctx.daten.testKnopf || (!ctx.daten.vomHauptmenue && !ctx.daten.imSchiessstand);
         const float schiessKnopfB = zeigeSchiess ? std::round(138.0f * m) : 0.0f;
-        const char* uiAusLabel = T("werkbank.ui_ausblenden_kurz", "[H] UI ausblenden");
+        const char* uiAusLabel = T("workbench.h_hide_ui", "[H] Hide UI");
         const float uiAusB = std::round(176.0f * m);
 
         float rx = B - randX - zurueckKnopfB;
@@ -531,8 +531,7 @@ float zeichneWaffenHeader(WerkbankKontext& ctx) {
             }
             ctx.merkeOrt(ctx.daten.testKnopf ? "schiessstand_testen" : "zum_schiessstand");
             if (ctx.daten.testKnopf && ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s", T("werkbank.schiessstand_testen_tip",
-                                          "Mit diesem Umbau auf den Schießstand.\nEsc oder B bringt dich genau hierher zurück."));
+                ImGui::SetTooltip("%s", T("workbench.apply_this_build_to_the", "Apply this build to the Shooting Range.\nEsc or B brings you right back here."));
             }
         }
 
@@ -543,8 +542,7 @@ float zeichneWaffenHeader(WerkbankKontext& ctx) {
         }
         ctx.merkeOrt("ui_ausblenden");
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", T("werkbank.ui_ausblenden_tip",
-                                      "Alle UI-Elemente ausblenden, um die Waffe frei anzusehen (Taste H).\n"
+            ImGui::SetTooltip("%s", T("workbench.hide_all_ui_elements_to", "Hide all UI elements to view the weapon freely (H key).\nDrag: rotate · Mouse wheel: zoom · H or Esc: show UI again"
                                       "Ziehen: drehen · Mausrad: zoomen · H oder Esc: UI wieder einblenden"));
         }
     }
@@ -585,7 +583,7 @@ void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const
     ImDrawList* zeichnung = ImGui::GetWindowDrawList();
     const float breiteGesamt = ImGui::GetContentRegionAvail().x;
     const float unterG = 0.82f * s.schrift;
-    const std::string unterText = Tf("werkbank_praxis.untertitel", "Gegen Soldat ({0} HP) · {1} m Referenz",
+    const std::string unterText = Tf("workbench_stats.subtitle", "Against Soldier ({0} HP) · {1} m reference",
                                      {zahlText(pJetzt.soldatGesundheit, 0), zahlText(pJetzt.referenzDistanz, 0)});
     zeichnung->AddText(schriftNormal(), unterG, ImGui::GetCursorScreenPos(), BLASS, unterText.c_str());
     ImGui::Dummy(ImVec2(breiteGesamt, std::round(1.05f * zeile)));
@@ -603,7 +601,7 @@ void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const
         return nahA != nahB ? (nahA < nahB) : (fernA < fernB);
     };
     auto ttkText = [](float sek) -> std::string {
-        if (sek <= 0.004f) return T("werkbank_praxis.sofort", "Sofort");
+        if (sek <= 0.004f) return T("workbench_stats.instant", "Instant");
         return zahlText(sek, 2) + " s";
     };
     auto nachladeText = [](float takt, float leer) -> std::string {
@@ -611,7 +609,7 @@ void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const
         return zahlText(takt, 2) + " / " + zahlText(leer, 2) + " s";
     };
     auto hoerText = [](float meter) -> std::string {
-        if (meter < 0.5f) return T("werkbank_praxis.lautlos", "Lautlos");
+        if (meter < 0.5f) return T("workbench_stats.silent", "Silent");
         return std::to_string(static_cast<int>(std::lround(meter))) + " m";
     };
     auto magGewText = [](int mag, float kg) -> std::string {
@@ -647,7 +645,7 @@ void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const
             float g = wertG;
             const float pfeilPad = 4.0f * m;
             float pfeilH = std::round(0.74f * g);
-            float pfeilB = symbole().breite("pfeil_rechts", pfeilH);
+            float pfeilB = symbole().breite("arrow_right", pfeilH);
             ImVec2 sAlt = schriftNormal()->CalcTextSizeA(g, 10000.0f, 0.0f, jetztTxt.c_str());
             ImVec2 sNeu = schriftFett()->CalcTextSizeA(g, 10000.0f, 0.0f, dannTxt.c_str());
             const float maxWertB = 0.56f * breiteGesamt;
@@ -655,7 +653,7 @@ void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const
             if (gesB > maxWertB && gesB > 1.0f) {
                 g *= std::max(0.72f, maxWertB / gesB);
                 pfeilH = std::round(0.74f * g);
-                pfeilB = symbole().breite("pfeil_rechts", pfeilH);
+                pfeilB = symbole().breite("arrow_right", pfeilH);
                 sAlt = schriftNormal()->CalcTextSizeA(g, 10000.0f, 0.0f, jetztTxt.c_str());
                 sNeu = schriftFett()->CalcTextSizeA(g, 10000.0f, 0.0f, dannTxt.c_str());
             }
@@ -664,7 +662,7 @@ void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const
             const float xAlt = xPfeil - pfeilPad - sAlt.x;
             wertLinksX = xAlt;
             zeichnung->AddText(schriftNormal(), g, ImVec2(std::round(xAlt), std::round(ort.y + 0.5f * (zh - sAlt.y))), BLASS, jetztTxt.c_str());
-            menueSymbolBei(zeichnung, "pfeil_rechts", std::round(xPfeil), std::round(ort.y + 0.5f * (zh - pfeilH)), pfeilH, stilFarbe(s.akzentHell));
+            menueSymbolBei(zeichnung, "arrow_right", std::round(xPfeil), std::round(ort.y + 0.5f * (zh - pfeilH)), pfeilH, stilFarbe(s.akzentHell));
             zeichnung->AddText(schriftFett(), g, ImVec2(std::round(xNeu), std::round(ort.y + 0.5f * (zh - sNeu.y))), akzFarbe, dannTxt.c_str());
         } else {
             const ImVec2 sWert = schriftFett()->CalcTextSizeA(wertG, 10000.0f, 0.0f, jetztTxt.c_str());
@@ -680,13 +678,13 @@ void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const
 
         if (ueber) {
             std::string tip = tipBasis;
-            if (andersAlsNackt) tip += Tf("werkbank_praxis.nackt_hinweis", "\nNackte Waffe: {0}", {nacktTxt});
-            if (vorschauAnders) tip += Tf("werkbank_praxis.vorschau_hinweis", "\nMit dem Teil unter der Maus: {0}", {dannTxt});
+            if (andersAlsNackt) tip += Tf("workbench_stats.bare_weapon", "\nBare weapon: {0}", {nacktTxt});
+            if (vorschauAnders) tip += Tf("workbench_stats.with_the_part_under_the", "\nWith the part under the cursor: {0}", {dannTxt});
             ImGui::SetTooltip("%s", tip.c_str());
         }
     };
 
-    praxisZeile("gegner_soldat", T("werkbank_praxis.koerper_treffer", "Körpertreffer (nah / fern)"),
+    praxisZeile("enemy_soldier", T("workbench_stats.body_hits_near_far", "Body Hits (near / far)"),
                 trefferPaar(pJetzt.koerperTrefferNah, pJetzt.koerperTrefferFern),
                 trefferPaar(pDann.koerperTrefferNah, pDann.koerperTrefferFern),
                 trefferPaar(pNackt.koerperTrefferNah, pNackt.koerperTrefferFern),
@@ -694,13 +692,12 @@ void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const
                 trefferBesser(pJetzt.koerperTrefferNah, pJetzt.koerperTrefferFern, pNackt.koerperTrefferNah, pNackt.koerperTrefferFern),
                 hatVorschau && (pDann.koerperTrefferNah != pJetzt.koerperTrefferNah || pDann.koerperTrefferFern != pJetzt.koerperTrefferFern),
                 trefferBesser(pDann.koerperTrefferNah, pDann.koerperTrefferFern, pJetzt.koerperTrefferNah, pJetzt.koerperTrefferFern),
-                Tf("werkbank_praxis.koerper_treffer_tip",
-                   "Nötige Körpertreffer bis ein Soldat ({0} HP) fällt.\nNah (bis {1} m): {2} Schaden/Schuss ({3} Treffer)\nFern (ab {4} m): {5} Schaden/Schuss ({6} Treffer)",
+                Tf("workbench_stats.body_hits_needed_until_a", "Body hits needed until a Soldier ({0} HP) falls.\nNear (up to {1} m): {2} damage/shot ({3} hits)\nFar (from {4} m): {5} damage/shot ({6} hits)",
                    {zahlText(pJetzt.soldatGesundheit, 0), zahlText(wJetzt.reichweiteVoll, 0), zahlText(pJetzt.schadenNah, 1),
                     std::to_string(pJetzt.koerperTrefferNah), zahlText(wJetzt.reichweiteMin, 0), zahlText(pJetzt.schadenFern, 1),
                     std::to_string(pJetzt.koerperTrefferFern)}));
 
-    praxisZeile("kopfschuss", T("werkbank_praxis.kopf_treffer", "Kopftreffer (nah / fern)"),
+    praxisZeile("headshot", T("workbench_stats.headshots_near_far", "Headshots (near / far)"),
                 trefferPaar(pJetzt.kopfTrefferNah, pJetzt.kopfTrefferFern),
                 trefferPaar(pDann.kopfTrefferNah, pDann.kopfTrefferFern),
                 trefferPaar(pNackt.kopfTrefferNah, pNackt.kopfTrefferFern),
@@ -708,8 +705,7 @@ void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const
                 trefferBesser(pJetzt.kopfTrefferNah, pJetzt.kopfTrefferFern, pNackt.kopfTrefferNah, pNackt.kopfTrefferFern),
                 hatVorschau && (pDann.kopfTrefferNah != pJetzt.kopfTrefferNah || pDann.kopfTrefferFern != pJetzt.kopfTrefferFern),
                 trefferBesser(pDann.kopfTrefferNah, pDann.kopfTrefferFern, pJetzt.kopfTrefferNah, pJetzt.kopfTrefferFern),
-                Tf("werkbank_praxis.kopf_treffer_tip",
-                   "Nötige Kopftreffer bis ein Soldat ({0} HP) fällt.\nNah (bis {1} m): {2} Schaden/Schuss ({3} Treffer)\nFern (ab {4} m): {5} Schaden/Schuss ({6} Treffer)",
+                Tf("workbench_stats.headshots_needed_until_a_soldier", "Headshots needed until a Soldier ({0} HP) falls.\nNear (up to {1} m): {2} damage/shot ({3} hits)\nFar (from {4} m): {5} damage/shot ({6} hits)",
                    {zahlText(pJetzt.soldatGesundheit, 0), zahlText(wJetzt.reichweiteVoll, 0), zahlText(pJetzt.schadenKopfNah, 1),
                     std::to_string(pJetzt.kopfTrefferNah), zahlText(wJetzt.reichweiteMin, 0), zahlText(pJetzt.schadenKopfFern, 1),
                     std::to_string(pJetzt.kopfTrefferFern)}));
@@ -717,30 +713,29 @@ void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const
     const long long jDps = static_cast<long long>(std::lround(pJetzt.dps));
     const long long dDps = static_cast<long long>(std::lround(pDann.dps));
     const long long nDps = static_cast<long long>(std::lround(pNackt.dps));
-    praxisZeile("wert_schaden", T("werkbank_praxis.dps", "Schaden / Sekunde (DPS)"),
+    praxisZeile("stat_damage", T("workbench_stats.damage_second_dps", "Damage / Second (DPS)"),
                 tausender(jDps), tausender(dDps), tausender(nDps),
                 jDps != nDps, jDps > nDps, hatVorschau && dDps != jDps, dDps > jDps,
-                T("werkbank_praxis.dps_tip",
-                  "Theoretischer Körperschaden pro Sekunde auf kurze Distanz (Schaden × Kugeln × Feuerrate/60)."));
+                T("workbench_stats.theoretical_body_damage_per_second", "Theoretical body damage per second at short range (damage × bullets × fire rate/60)."));
 
     const std::string distTxt = zahlText(pJetzt.referenzDistanz, 0);
-    praxisZeile("uhr", Tf("werkbank_praxis.ttk_koerper", "TTK {0} m (Körper)", {distTxt}),
+    praxisZeile("clock", Tf("workbench_stats.ttk_m_body", "TTK {0} m (Body)", {distTxt}),
                 ttkText(pJetzt.ttkKoerper25m), ttkText(pDann.ttkKoerper25m), ttkText(pNackt.ttkKoerper25m),
                 std::fabs(pJetzt.ttkKoerper25m - pNackt.ttkKoerper25m) >= 0.005f, pJetzt.ttkKoerper25m < pNackt.ttkKoerper25m,
                 hatVorschau && std::fabs(pDann.ttkKoerper25m - pJetzt.ttkKoerper25m) >= 0.005f, pDann.ttkKoerper25m < pJetzt.ttkKoerper25m,
-                Tf("werkbank_praxis.ttk_koerper_tip", "Zeit bis Kill auf {0} m bei Körpertreffern ({1} Treffer).",
+                Tf("workbench_stats.time_to_kill_at_m", "Time to kill at {0} m with body hits ({1} hits).",
                    {distTxt, std::to_string(pJetzt.koerperTreffer25m)}));
 
-    praxisZeile("ziel", Tf("werkbank_praxis.ttk_kopf", "TTK {0} m (Kopf)", {distTxt}),
+    praxisZeile("target", Tf("workbench_stats.ttk_m_head", "TTK {0} m (Head)", {distTxt}),
                 ttkText(pJetzt.ttkKopf25m), ttkText(pDann.ttkKopf25m), ttkText(pNackt.ttkKopf25m),
                 std::fabs(pJetzt.ttkKopf25m - pNackt.ttkKopf25m) >= 0.005f, pJetzt.ttkKopf25m < pNackt.ttkKopf25m,
                 hatVorschau && std::fabs(pDann.ttkKopf25m - pJetzt.ttkKopf25m) >= 0.005f, pDann.ttkKopf25m < pJetzt.ttkKopf25m,
-                Tf("werkbank_praxis.ttk_kopf_tip", "Zeit bis Kill auf {0} m bei Kopftreffern ({1} Treffer).",
+                Tf("workbench_stats.time_to_kill_at_m_2", "Time to kill at {0} m with headshots ({1} hits).",
                    {distTxt, std::to_string(pJetzt.kopfTreffer25m)}));
 
-    praxisZeile("wert_nachladen",
-                pJetzt.einzelnNachladen ? T("werkbank_praxis.nachladen_einzeln", "Nachladen (1 / voll)")
-                                        : T("werkbank_praxis.nachladen", "Nachladen (takt. / leer)"),
+    praxisZeile("stat_reload",
+                pJetzt.einzelnNachladen ? T("workbench_stats.reload_1_full", "Reload (1 / full)")
+                                        : T("workbench_stats.reload_tact_empty", "Reload (tact. / empty)"),
                 nachladeText(pJetzt.nachladenTaktisch, pJetzt.nachladenLeer),
                 nachladeText(pDann.nachladenTaktisch, pDann.nachladenLeer),
                 nachladeText(pNackt.nachladenTaktisch, pNackt.nachladenLeer),
@@ -751,31 +746,31 @@ void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const
                                 std::fabs(pDann.nachladenLeer - pJetzt.nachladenLeer) >= 0.005f),
                 (pDann.nachladenTaktisch + pDann.nachladenLeer) < (pJetzt.nachladenTaktisch + pJetzt.nachladenLeer),
                 pJetzt.einzelnNachladen
-                    ? Tf("werkbank_praxis.nachladen_einzeln_tip", "Einzelnachladen: {0} s pro Patrone\nKomplett aus leer ({1} Schuss): {2} s",
+                    ? Tf("workbench_stats.single_reload_s_per_round", "Single reload: {0} s per round\nFull reload from empty ({1} shots): {2} s",
                          {zahlText(pJetzt.nachladenTaktisch, 2), std::to_string(pJetzt.magazin), zahlText(pJetzt.nachladenLeer, 2)})
-                    : Tf("werkbank_praxis.nachladen_tip", "Taktisches Nachladen (Rest im Magazin): {0} s\nAus leer (inkl. Durchladen): {1} s",
+                    : Tf("workbench_stats.tactical_reload_rest_in_magazine", "Tactical reload (rest in magazine): {0} s\nFrom empty (incl. chambering): {1} s",
                          {zahlText(pJetzt.nachladenTaktisch, 2), zahlText(pJetzt.nachladenLeer, 2)}));
 
     const bool magAndersN = pJetzt.magazin != pNackt.magazin;
     const bool gewAndersN = std::fabs(pJetzt.gewichtKg - pNackt.gewichtKg) >= 0.005f;
     const bool magAndersV = pDann.magazin != pJetzt.magazin;
     const bool gewAndersV = std::fabs(pDann.gewichtKg - pJetzt.gewichtKg) >= 0.005f;
-    praxisZeile("magazin", T("werkbank_praxis.magazin_gewicht", "Magazin / Gewicht"),
+    praxisZeile("magazine", T("workbench_stats.magazine_weight", "Magazine / Weight"),
                 magGewText(pJetzt.magazin, pJetzt.gewichtKg),
                 magAndersV ? magGewText(pDann.magazin, pDann.gewichtKg) : (zahlText(pDann.gewichtKg, 2) + " kg"),
                 magGewText(pNackt.magazin, pNackt.gewichtKg),
                 magAndersN || gewAndersN, magAndersN ? (pJetzt.magazin > pNackt.magazin) : (pJetzt.gewichtKg < pNackt.gewichtKg),
                 hatVorschau && (magAndersV || gewAndersV), magAndersV ? (pDann.magazin > pJetzt.magazin) : (pDann.gewichtKg < pJetzt.gewichtKg),
-                Tf("werkbank_praxis.magazin_gewicht_tip", "Magazinkapazität: {0} Schuss\nGesamtgewicht: {1} kg",
+                Tf("workbench_stats.magazine_capacity_rounds_total_weight", "Magazine capacity: {0} rounds\nTotal weight: {1} kg",
                    {std::to_string(pJetzt.magazin), zahlText(pJetzt.gewichtKg, 2)}));
 
     const long long jM = static_cast<long long>(std::lround(pJetzt.hoerweiteMeter));
     const long long dM = static_cast<long long>(std::lround(pDann.hoerweiteMeter));
     const long long nM = static_cast<long long>(std::lround(pNackt.hoerweiteMeter));
-    praxisZeile("wert_lautstaerke", T("werkbank_praxis.hoerweite", "Schuss-Hörweite"),
+    praxisZeile("stat_loudness", T("workbench_stats.shot_hearing_range", "Shot Hearing Range"),
                 hoerText(pJetzt.hoerweiteMeter), hoerText(pDann.hoerweiteMeter), hoerText(pNackt.hoerweiteMeter),
                 jM != nM, jM < nM, hatVorschau && dM != jM, dM < jM,
-                Tf("werkbank_praxis.hoerweite_tip", "Entfernung, bis zu der Gegner deine Schüsse hören ({0} m).",
+                Tf("workbench_stats.distance_at_which_enemies_hear", "Distance at which enemies hear your shots ({0} m).",
                    {std::to_string(jM)}));
 }
 

@@ -269,7 +269,7 @@ TEST_CASE("Killserien (Bugfix 29.11.2026): echter Netz-Client gegen lokalen Koop
             if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
                 PaketHallo h;
                 h.name = "Ammar";
-                h.loadoutText = "primaer=sturmgewehr";
+                h.loadoutText = "primary=assault_rifle";
                 client.sende(packeHallo(h), true);
             } else if (msg.art == NetzClient::Nachricht::Art::Paket) {
                 if (msg.paketArt == PaketArt::Willkommen) {

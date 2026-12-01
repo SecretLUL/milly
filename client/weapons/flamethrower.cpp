@@ -42,7 +42,7 @@ void baueFlammenwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModel
     unsigned int dueseHell = flw::DUESE_HELL;
     unsigned int griffSchale = flw::GRIFF_BRAUN;
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    if (kosmetik == "tarnfarbe") {
+    if (kosmetik == "camo") {
         oliv = t.farbeVon(Slot::Kosmetik, flw::OLIV_M2);
         olivDunkel = dunkler(oliv, 0.72f);
         b.tarne(oliv, olivDunkel, t.muster());
@@ -59,11 +59,11 @@ void baueFlammenwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModel
     const std::string& optik = t.form(Slot::Optik);
     const std::string& seite = t.form(Slot::Seitenschiene);
     const std::string& abzug = t.form(Slot::Abzug);
-    const bool nachbrenner = t.form(Slot::UmbauKit) == "flamme_nachbrenner";
+    const bool nachbrenner = t.form(Slot::UmbauKit) == "flamethrower_afterburner";
 
     float rohrDelta = 0.0f;
-    if (lauf == "lauf_kurz") rohrDelta = -0.065f;
-    else if (lauf == "lauf_lang") rohrDelta = 0.105f;
+    if (lauf == "barrel_short") rohrDelta = -0.065f;
+    else if (lauf == "barrel_long") rohrDelta = 0.105f;
 
     const float y0 = flw::ROHR_Y;
 
@@ -132,14 +132,14 @@ void baueFlammenwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModel
     b.zylinderZ({0.0f, y0, rohrMitte}, 0.024f, rohrLaenge, flw::ROHR_DUNKEL);
 
     // Bei Langrohr-Brennlanze: zusätzlicher belüfteter Schutzkragen & Verstärkungsringe auf dem langen Rohr
-    if (lauf == "lauf_lang") {
+    if (lauf == "barrel_long") {
         b.zylinderZ({0.0f, y0, rohrMitte + 0.025f}, 0.034f, 0.115f, oliv);
         b.zylinderZ({0.0f, y0, rohrMitte - 0.032f}, 0.037f, 0.012f, STAHL);
         b.zylinderZ({0.0f, y0, rohrMitte + 0.082f}, 0.037f, 0.012f, STAHL);
     }
 
     // --- 5. Optionales Magazin-Attachment (Zusatztank / Leichtbau-Druckregler, NICHT leuchtend, voll skinnable!) ---
-    if (magazin == "tank_erweitert") {
+    if (magazin == "tank_extended") {
         // Kompakter Hochdruck-Zusatztank rechts am Brennstoffrohr, mit 2 festen Rohrschellen angedockt
         const float tz = rohrMitte - 0.015f;
         for (float dz : {-0.042f, 0.042f}) {
@@ -153,7 +153,7 @@ void baueFlammenwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModel
         b.zylinderZ({0.048f, y0, tz - 0.084f}, 0.018f, 0.014f, flw::MESSING_M2, InstanzArt::WaffenBlank); // Druckventil
         b.zylinderY({0.048f, y0 + 0.029f, tz - 0.040f}, 0.015f, 0.010f, STAHL); // Manometer-Gehäuse
         b.zylinderY({0.048f, y0 + 0.0345f, tz - 0.040f}, 0.011f, 0.002f, VERSCHLUSS, InstanzArt::WaffenBlank);
-    } else if (magazin == "tank_leicht") {
+    } else if (magazin == "tank_light") {
         // Kompakter Leichtbau-Druckregler mit geripptem Messing-Handrad hinten am Ventil
         b.zylinderZ({0.0f, y0, -0.172f}, 0.044f, 0.024f, oliv);
         b.zylinderZ({0.0f, y0, -0.172f}, 0.047f, 0.006f, flw::MESSING_M2, InstanzArt::WaffenBlank);
@@ -181,8 +181,8 @@ void baueFlammenwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModel
     // Übergangs-Hals unter dem Receiver
     b.stahl({0.0f, -0.034f, fGriffZ + 0.014f}, {0.034f, 0.022f, 0.056f}, oliv);
     // Haupt-Pistolengriffkörper
-    const float gBreite = griff == "griff_ergonomisch" ? 0.038f : 0.032f;
-    const float gTiefe = griff == "griff_ergonomisch" ? 0.050f : 0.045f;
+    const float gBreite = griff == "grip_ergonomic" ? 0.038f : 0.032f;
+    const float gTiefe = griff == "grip_ergonomic" ? 0.050f : 0.045f;
     b.polymer({0.0f, -0.088f, fGriffZ - 0.006f}, {gBreite, 0.122f, gTiefe}, oliv, frontNeig);
     // Eingelassene Griffschalen links und rechts (stolz um 1.8 mm abgesetzt -> kein Z-Fighting!)
     b.polymer({0.0f, -0.088f, fGriffZ - 0.006f}, {gBreite + 0.0036f, 0.092f, gTiefe - 0.014f}, griffSchale, frontNeig);
@@ -190,7 +190,7 @@ void baueFlammenwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModel
     b.polymer({0.0f, -0.143f, fGriffZ - 0.026f}, {gBreite + 0.003f, 0.010f, gTiefe + 0.003f}, olivDunkel, frontNeig);
 
     // Griff-Attachments (Griffband / Schnellziel-Tape / Ergonomische Fingerrillen)
-    if (griff == "griffband") {
+    if (griff == "grip_tape") {
         for (int i = 0; i < 3; ++i) {
             const float f = static_cast<float>(i);
             b.polymer({0.0f, -0.062f - 0.024f * f, fGriffZ + 0.004f - 0.009f * f},
@@ -198,14 +198,14 @@ void baueFlammenwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModel
         }
         // Zweites Band am hinteren Sicherheitsgriff (auch in 1st-Person sichtbar!)
         b.polymer({0.0f, -0.068f, -0.112f}, {0.038f, 0.016f, 0.049f}, 0x8F7F5E, heckNeig);
-    } else if (griff == "griff_schnellziel") {
+    } else if (griff == "grip_quick_ads") {
         for (int i = 0; i < 3; ++i) {
             const float f = static_cast<float>(i);
             b.polymer({0.0f, -0.062f - 0.024f * f, fGriffZ + 0.004f - 0.009f * f},
                       {gBreite + 0.007f, 0.010f, gTiefe + 0.005f}, 0xC83A28, frontNeig);
         }
         b.polymer({0.0f, -0.068f, -0.112f}, {0.038f, 0.014f, 0.049f}, 0xC83A28, heckNeig);
-    } else if (griff == "griff_ergonomisch") {
+    } else if (griff == "grip_ergonomic") {
         for (int i = 0; i < 3; ++i) {
             const float f = static_cast<float>(i);
             b.polymer({0.0f, -0.066f - 0.021f * f, fGriffZ + 0.026f - 0.0075f * f},
@@ -219,9 +219,9 @@ void baueFlammenwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModel
     // Vorderer vertikaler Bügelsteg (0.8 mm schmaler als Untersteg -> garantiert 0 Z-Fight!)
     b.stahl({0.0f, -0.044f, recStart + 0.141f}, {0.0115f, 0.046f, 0.0065f}, olivDunkel, drehungX(0.10f));
     // Gebogener Abzug (hängt sauber aus dem Receiver in den Bügel)
-    const unsigned int abzugF = abzug == "abzug_match" ? 0xD8A238 : STIFT;
+    const unsigned int abzugF = abzug == "match_trigger" ? 0xD8A238 : STIFT;
     b.stahl({0.0f, -0.041f, recStart + 0.108f}, {0.0055f, 0.028f, 0.0075f}, abzugF, drehungX(-0.26f));
-    if (abzug == "abzug_match") {
+    if (abzug == "match_trigger") {
         // Schnellzünder-Ventilstange links am Receiver (sichtbares Match-Abzug-Upgrade)
         b.stahl({-0.0205f, -0.012f, recStart + 0.118f}, {0.005f, 0.008f, 0.044f}, 0xD8A238);
         b.zylinderX({-0.0215f, -0.012f, recStart + 0.136f}, 0.009f, 0.005f, STIFT, InstanzArt::WaffenBlank);
@@ -272,7 +272,7 @@ void baueFlammenwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModel
     float muendungVorn = dueseEnde + 0.005f;
 
     // --- 10. Mündungs-Attachments (Hochdruck-Düse / Breitstrahl-Fächerdüse) ---
-    if (muendung == "duese_druck") {
+    if (muendung == "nozzle_pressure") {
         // Verlängerte Hochdruck-Strahllanze mit Kühlrippen & engem Strahlkopf
         b.zylinderZ({0.0f, y0, dueseEnde + 0.008f}, 0.056f, 0.018f, STAHL); // Überwurfkragen
         b.kegelstumpfZ({0.0f, y0, dueseEnde + 0.056f}, 0.048f, 0.030f, 0.084f, dueseFarbe);
@@ -283,7 +283,7 @@ void baueFlammenwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModel
         b.zylinderZ({0.0f, y0, dueseEnde + 0.099f}, 0.034f, 0.008f, flw::MESSING_M2, InstanzArt::WaffenBlank);
         b.zylinderZ({0.0f, y0, dueseEnde + 0.104f}, 0.022f, 0.004f, SCHWARZ, InstanzArt::Normal);
         muendungVorn = dueseEnde + 0.108f;
-    } else if (muendung == "duese_breit") {
+    } else if (muendung == "nozzle_wide") {
         // Breite horizontale Fächerdüse für flächige Napalm-Ausbreitung
         b.zylinderZ({0.0f, y0, dueseEnde + 0.009f}, 0.056f, 0.020f, STAHL);
         b.stahl({0.0f, y0, dueseEnde + 0.038f}, {0.096f, 0.044f, 0.044f}, dueseFarbe);

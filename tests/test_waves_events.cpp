@@ -506,9 +506,9 @@ TEST_CASE("Events: Leihwaffe kompletter Lebenszyklus (Original-Bau, 2. Leihwaffe
         Loadout lo;
         lo.primaer = WaffenKlasse::Sturmgewehr;
         lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Optik) = "holo";
-        lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Kosmetik) = "tarn_gold";
-        lo.bauVon(WaffenKlasse::Mp).in(Slot::Optik) = "rotpunkt";
-        lo.bauVon(WaffenKlasse::Lmg).in(Slot::Optik) = "zf_4x";
+        lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Kosmetik) = "camo_gold";
+        lo.bauVon(WaffenKlasse::Mp).in(Slot::Optik) = "red_dot";
+        lo.bauVon(WaffenKlasse::Lmg).in(Slot::Optik) = "scope_4x";
 
         Spiel spiel(offeneWellenKarte(), werte, 71, lo);
         spiel.setzeUnverwundbar(true);
@@ -545,7 +545,7 @@ TEST_CASE("Events: Leihwaffe kompletter Lebenszyklus (Original-Bau, 2. Leihwaffe
         CHECK(spiel.zustand().spieler.leihwaffePlatz == 0);
         CHECK(spiel.zustand().spieler.leihwaffeSaat == 22222u);
         CHECK(spiel.waffe().klasse == WaffenKlasse::Lmg);
-        CHECK(spiel.loadout().bauVon(WaffenKlasse::Mp).in(Slot::Optik) == "rotpunkt");
+        CHECK(spiel.loadout().bauVon(WaffenKlasse::Mp).in(Slot::Optik) == "red_dot");
         spiel.schritt({});
 
         // Welle beenden (Gegner töten) -> automatische Rückgabe stellt Original-Sturmgewehr + alle Bauten wieder her!
@@ -559,8 +559,8 @@ TEST_CASE("Events: Leihwaffe kompletter Lebenszyklus (Original-Bau, 2. Leihwaffe
         CHECK(spiel.zustand().spieler.leihwaffeSaat == 0u);
         CHECK(spiel.waffe().klasse == WaffenKlasse::Sturmgewehr);
         CHECK(spiel.bau().in(Slot::Optik) == "holo");
-        CHECK(spiel.bau().in(Slot::Kosmetik) == "tarn_gold");
-        CHECK(spiel.loadout().bauVon(WaffenKlasse::Lmg).in(Slot::Optik) == "zf_4x");
+        CHECK(spiel.bau().in(Slot::Kosmetik) == "camo_gold");
+        CHECK(spiel.loadout().bauVon(WaffenKlasse::Lmg).in(Slot::Optik) == "scope_4x");
     }
 
     // 2) Komplett leere Munition (0/0) gibt die Leihwaffe automatisch zurück und stellt Original + Bau wieder her.
@@ -571,8 +571,8 @@ TEST_CASE("Events: Leihwaffe kompletter Lebenszyklus (Original-Bau, 2. Leihwaffe
         });
         Loadout lo;
         lo.primaer = WaffenKlasse::Sturmgewehr;
-        lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Optik) = "rotpunkt";
-        lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Kosmetik) = "tarn_magma";
+        lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Optik) = "red_dot";
+        lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Kosmetik) = "camo_magma";
 
         Spiel spiel(offeneWellenKarte(), werte, 72, lo);
         spiel.setzeUnverwundbar(true);
@@ -598,8 +598,8 @@ TEST_CASE("Events: Leihwaffe kompletter Lebenszyklus (Original-Bau, 2. Leihwaffe
         laufe(spiel, 0, sekunden(0.6f));
         CHECK_FALSE(spiel.zustand().spieler.hatLeihwaffe);
         CHECK(spiel.waffe().klasse == WaffenKlasse::Sturmgewehr);
-        CHECK(spiel.bau().in(Slot::Optik) == "rotpunkt");
-        CHECK(spiel.bau().in(Slot::Kosmetik) == "tarn_magma");
+        CHECK(spiel.bau().in(Slot::Optik) == "red_dot");
+        CHECK(spiel.bau().in(Slot::Kosmetik) == "camo_magma");
     }
 }
 

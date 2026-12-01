@@ -42,7 +42,7 @@ std::string trimme(const std::string& s) {
 
 bool leseZeichenkette(const std::string& s, std::size_t& pos, std::string& aus, std::string* fehler, int zeileNr) {
     if (pos >= s.size() || s[pos] != '"') {
-        if (fehler) *fehler = "Zeile " + std::to_string(zeileNr) + ": Wert muss mit \" beginnen.";
+        if (fehler) *fehler = "Line " + std::to_string(zeileNr) + ": value must start with \".";
         return false;
     }
     ++pos;
@@ -52,7 +52,7 @@ bool leseZeichenkette(const std::string& s, std::size_t& pos, std::string& aus, 
         if (c == '"') return true;
         if (c == '\\') {
             if (pos >= s.size()) {
-                if (fehler) *fehler = "Zeile " + std::to_string(zeileNr) + ": Unvollständige Escape-Folge am Zeilenende.";
+                if (fehler) *fehler = "Line " + std::to_string(zeileNr) + ": incomplete escape sequence at end of line.";
                 return false;
             }
             const char e = s[pos++];
@@ -63,14 +63,14 @@ bool leseZeichenkette(const std::string& s, std::size_t& pos, std::string& aus, 
             case '"': aus.push_back('"'); break;
             case '\\': aus.push_back('\\'); break;
             default:
-                if (fehler) *fehler = "Zeile " + std::to_string(zeileNr) + ": Unbekannte Escape-Folge \\" + std::string(1, e) + ".";
+                if (fehler) *fehler = "Line " + std::to_string(zeileNr) + ": unknown escape sequence \\" + std::string(1, e) + ".";
                 return false;
             }
         } else {
             aus.push_back(c);
         }
     }
-    if (fehler) *fehler = "Zeile " + std::to_string(zeileNr) + ": Schließendes \" fehlt.";
+    if (fehler) *fehler = "Line " + std::to_string(zeileNr) + ": missing closing \".";
     return false;
 }
 
@@ -137,7 +137,7 @@ void merkeFehlendenBegriff(std::string_view s) {
 bool ladeTexte(const std::string& datei, std::string* fehler) {
     std::ifstream ein(datei, std::ios::binary);
     if (!ein) {
-        if (fehler) *fehler = "Sprachdatei nicht gefunden: " + datei;
+        if (fehler) *fehler = "Language file not found: " + datei;
         return false;
     }
     TextTabelle neu;

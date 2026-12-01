@@ -3,7 +3,7 @@ scene waves
 seed 1
 ticks_per_second 60
 config 0
-build primaer=sturmgewehr
+build primary=assault_rifle
 ticks 300
 # buttons yaw pitch
 256 3.141593 -0.447520
