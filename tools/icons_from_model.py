@@ -8,7 +8,7 @@
 # verglichen (Deckung in Prozent), und ein Blatt mit Modell oben und Symbol unten entsteht.
 #
 #   python tools\icons_from_model.py                 alle Waffen
-#   python tools\icons_from_model.py mp pistole      nur diese (Kennungen wie in weapons.toml)
+#   python tools\icons_from_model.py mp pistol      nur diese (Kennungen wie in weapons.toml)
 #
 # Kommt später eine Waffe dazu: ihre Kennung unten in WAFFEN eintragen und das Skript laufen lassen.
 # Achtung: Das Skript überschreibt assets\icons\waffe_<kennung>.svg. Wer ein Symbol von Hand nachgebessert
@@ -24,23 +24,15 @@ from scipy import ndimage
 
 WURZEL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MILLY = os.path.join(WURZEL, "build", "release", "bin", "milly.exe")
-AUS = os.path.join(WURZEL, "output", "symbole_aus_modell")
+AUS = os.path.join(WURZEL, "output", "icons_aus_modell")
 ZIEL = os.path.join(WURZEL, "assets", "icons")
 
 
 def symbol_datei(kennung):
-    """Dateiname zur Symbol-Kennung laut assets/icons/ids.toml (ohne Eintrag: Kennung als Dateiname)."""
-    try:
-        with open(os.path.join(ZIEL, "ids.toml"), encoding="utf-8") as f:
-            for zeile in f:
-                teile = zeile.split("=", 1)
-                if len(teile) == 2 and teile[0].strip() == kennung:
-                    return teile[1].strip().strip('"') + ".svg"
-    except OSError:
-        pass
+    """Map icon ID directly to its SVG filename in assets/icons/."""
     return kennung + ".svg"
-WAFFEN = ["sturmgewehr", "mp", "schrotflinte", "pistole", "scharfschuetze", "lmg", "granatwerfer", "dmr", "sturmgewehr_leise",
-          "deagle", "revolver", "aa12", "p90", "vector", "armbrust", "rpg", "flammenwerfer"]
+WAFFEN = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced",
+          "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
 FARBE = "#20252c"
 HOEHE = 24.0   # Hoehe der Zeichenflaeche in SVG-Einheiten
 RAND = 1.0     # freier Rand oben und unten
@@ -53,9 +45,9 @@ def rendere(kennung, nummer):
     bild = os.path.join(ordner, "werkbank_waffe.png")
     if os.path.exists(bild):
         os.remove(bild)
-    subprocess.run([MILLY, "--szene", "schiessstand", "--test-werkbank", "--test-werkbank-waffe", kennung,
-                    "--test-waffenform", str(nummer), "--versteckt", "--stumm", "--fenster", "1920x1080",
-                    "--aufloesung", "2560x1440", "--bauten", os.path.join(AUS, "bauten_leer.toml"), "--ausgabe", ordner],
+    subprocess.run([MILLY, "--scene", "range", "--test-workbench", "--test-workbench-weapon", kennung,
+                    "--test-weapon-shape", str(nummer), "--hidden", "--mute", "--window", "1920x1080",
+                    "--resolution", "2560x1440", "--builds", os.path.join(AUS, "bauten_leer.toml"), "--output", ordner],
                    cwd=WURZEL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     if not os.path.exists(bild):
         raise SystemExit(f"FEHLER: kein Bild fuer {kennung} ({bild}). Ist das Spiel gebaut?")

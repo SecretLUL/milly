@@ -1,35 +1,32 @@
 #version 330
 
-// Leuchten (Bloom) - Herunterrechnen mit 13-Tap-Filter (M5b, Schritt 7).
-// Im ersten Durchgang (erstesMal > 0.5) werden nur sehr helle Stellen (> schwelle) uebernommen.
 
 in vec2 uv;
 
-uniform sampler2D quelle;
-uniform vec2 texelGroesse; // 1 / Groesse der Quelle
-uniform float erstesMal;   // 1 = mit Helligkeitsschwelle, 0 = normal verkleinern
+uniform sampler2D sourceTex;
+uniform vec2 texelSize;
+uniform float firstPass;
 
 out vec4 finalColor;
 
 vec3 schwelleAnwenden(vec3 c)
 {
     float hell = max(c.r, max(c.g, c.b));
-    const float schwelle = 1.08;
+    const float threshold = 1.08;
     const float knie = 0.35;
-    float weich = clamp(hell - schwelle + knie, 0.0, 2.0*knie);
+    float weich = clamp(hell - threshold + knie, 0.0, 2.0*knie);
     weich = (weich*weich)/(4.0*knie + 1.0e-5);
-    float anteil = max(weich, hell - schwelle)/max(hell, 1.0e-5);
-    // Harte Spitzen begrenzen, damit einzelne Pixel nicht unruhig aufblitzen.
-    vec3 ergebnis = c*anteil;
-    float maxWert = max(ergebnis.r, max(ergebnis.g, ergebnis.b));
-    if (maxWert > 6.0) ergebnis *= 6.0/maxWert;
-    return ergebnis;
+    float anteil = max(weich, hell - threshold)/max(hell, 1.0e-5);
+    vec3 result = c*anteil;
+    float maxWert = max(result.r, max(result.g, result.b));
+    if (maxWert > 6.0) result *= 6.0/maxWert;
+    return result;
 }
 
 vec3 lies(vec2 versatz)
 {
-    vec3 c = max(texture(quelle, uv + versatz*texelGroesse).rgb, vec3(0.0));
-    return erstesMal > 0.5 ? schwelleAnwenden(c) : c;
+    vec3 c = max(texture(sourceTex, uv + versatz*texelSize).rgb, vec3(0.0));
+    return firstPass > 0.5 ? schwelleAnwenden(c) : c;
 }
 
 void main()
@@ -49,9 +46,9 @@ void main()
     vec3 l = lies(vec2(-1.0, -1.0));
     vec3 m = lies(vec2( 1.0, -1.0));
 
-    vec3 summe = e*0.125;
-    summe += (a + c + g + i)*0.03125;
-    summe += (b + d + f + h)*0.0625;
-    summe += (j + k + l + m)*0.125;
-    finalColor = vec4(summe, 1.0);
+    vec3 sum = e*0.125;
+    sum += (a + c + g + i)*0.03125;
+    sum += (b + d + f + h)*0.0625;
+    sum += (j + k + l + m)*0.125;
+    finalColor = vec4(sum, 1.0);
 }

@@ -46,8 +46,8 @@ function Pruefe([string]$name, [bool]$gut, [string]$detail = '') {
 
 # 1. 17.1 Alt-Tab: allein pausiert das Spiel, wenn der Fokus weggeht
 $altDir = Join-Path $aus 'alt_tab'
-& $milly --szene wellen --versteckt --stumm --fenster 1280x720 --aufloesung 1280x720 --saat 1 `
-    --test-fokus-weg 0.5 --test-bild alt_tab --test-bild-nach 1.2 --ausgabe $altDir *> $null
+& $milly --scene wellen --hidden --mute --window 1280x720 --resolution 1280x720 --seed 1 `
+    --test-focus-lost 0.5 --test-image alt_tab --test-image-after 1.2 --output $altDir *> $null
 $altCode = $LASTEXITCODE
 $altLog = if (Test-Path (Join-Path $altDir 'protokoll.txt')) { Get-Content -Raw -Encoding UTF8 (Join-Path $altDir 'protokoll.txt') } else { '' }
 $altOk = ($altCode -eq 0) -and (Test-Path (Join-Path $altDir 'alt_tab.png')) -and
@@ -57,15 +57,15 @@ $altOk = ($altCode -eq 0) -and (Test-Path (Join-Path $altDir 'alt_tab.png')) -an
 Pruefe '17.1 Alt-Tab pausiert allein bei Fokusverlust' $altOk "Code=$altCode"
 
 # 2. 17.3 Verstaendliche Meldungen statt Absturz (fehlender Ordner, kaputte Werte, fehlende Sprachdatei)
-$m1 = & $milly --szene wellen --versteckt --stumm --werte (Join-Path $aus 'gibt_es_nicht') 2>&1 | Out-String
+$m1 = & $milly --scene wellen --hidden --mute --config (Join-Path $aus 'gibt_es_nicht') 2>&1 | Out-String
 $c1 = $LASTEXITCODE
 $kaputtDir = Join-Path $aus 'kaputt_werte'
 if (Test-Path $kaputtDir) { Remove-Item -Recurse -Force $kaputtDir }
 Copy-Item -Recurse (Join-Path $wurzel 'config') $kaputtDir
 Add-Content -Path (Join-Path $kaputtDir 'weapons.toml') -Value "`nkaputt = ???"
-$m2 = & $milly --szene wellen --versteckt --stumm --werte $kaputtDir 2>&1 | Out-String
+$m2 = & $milly --scene wellen --hidden --mute --config $kaputtDir 2>&1 | Out-String
 $c2 = $LASTEXITCODE
-$m3 = & $milly --szene wellen --versteckt --stumm --sprache (Join-Path $aus 'fehlt.toml') 2>&1 | Out-String
+$m3 = & $milly --scene wellen --hidden --mute --lang (Join-Path $aus 'fehlt.toml') 2>&1 | Out-String
 $c3 = $LASTEXITCODE
 Pruefe '17.3 Meldung bei fehlendem/kaputtem Werte-Ordner und fehlender Sprache' `
     ($c1 -eq 2 -and $c2 -eq 2 -and $c3 -eq 2 -and ($m1 -match 'fehlt') -and ($m2 -match 'weapons\.toml') -and ($m3 -match 'Sprachdatei')) `
@@ -75,7 +75,7 @@ Pruefe '17.3 Meldung bei fehlendem/kaputtem Werte-Ordner und fehlender Sprache' 
 $absturzDir = Join-Path $aus 'absturz'
 if (Test-Path $absturzDir) { Remove-Item -Recurse -Force $absturzDir }
 New-Item -ItemType Directory -Force $absturzDir | Out-Null
-& $milly --szene probe --versteckt --stumm --fenster 640x360 --aufloesung 640x360 --test-absturz --ausgabe $absturzDir *> $null
+& $milly --scene probe --hidden --mute --window 640x360 --resolution 640x360 --test-crash --output $absturzDir *> $null
 $txtDateien = @(Get-ChildItem $absturzDir -Filter 'absturz_*.txt' -ErrorAction SilentlyContinue)
 $dmpDateien = @(Get-ChildItem $absturzDir -Filter 'absturz_*.dmp' -ErrorAction SilentlyContinue)
 $txtInhalt = if ($txtDateien.Count -gt 0) { Get-Content -Raw -Encoding UTF8 $txtDateien[0].FullName } else { '' }
@@ -101,18 +101,18 @@ Pruefe '17.4 Milly.exe, Symbol und aufgeraeumte .bat-Dateien in tools\start' $st
     "Root-Bats=$($wurzelBats -join ','), start=$($startBats.Count)"
 
 # 5. 17.5 Erster Start (ohne settings.toml)
-$esDir = Join-Path $aus 'erster_start'
+$esDir = Join-Path $aus 'first_run'
 $esEinst = Join-Path $esDir 'noch_nicht_da.toml'
 if (Test-Path $esEinst) { Remove-Item -Force $esEinst }
-& $milly --versteckt --stumm --fenster 1280x720 --aufloesung 1280x720 --saat 1 `
-    --einstellungen $esEinst --test-bild erster_start --test-bild-nach 0.8 --ausgabe $esDir *> $null
+& $milly --hidden --mute --window 1280x720 --resolution 1280x720 --seed 1 `
+    --settings $esEinst --test-image first_run --test-image-after 0.8 --output $esDir *> $null
 $esCode = $LASTEXITCODE
 $esLog = if (Test-Path (Join-Path $esDir 'protokoll.txt')) { Get-Content -Raw -Encoding UTF8 (Join-Path $esDir 'protokoll.txt') } else { '' }
 Pruefe '17.5 Erster Start erscheint ohne settings.toml' `
-    ($esCode -eq 0 -and (Test-Path (Join-Path $esDir 'erster_start.png')) -and ($esLog -match 'Erster Start:') -and ($esLog -match 'Texte: keins fehlt')) `
+    ($esCode -eq 0 -and (Test-Path (Join-Path $esDir 'first_run.png')) -and ($esLog -match 'Erster Start:') -and ($esLog -match 'Texte: keins fehlt')) `
     "Code=$esCode"
 
-# 6. 17.6 Zentrale Texte: TOML-Pruefung + alle Code-Schluessel vorhanden + Gegenprobe mit geaenderter Datei
+# 6. 17.6 Zentrale Texte: TOML-Pruefung + alle Code-KeyFile vorhanden + Gegenprobe mit geaenderter Datei
 $pyCheck = @'
 import pathlib, re, sys, tomllib
 data = tomllib.loads(pathlib.Path('assets/lang/de.toml').read_text('utf-8'))
@@ -135,17 +135,17 @@ if missing:
 $pyCode = $LASTEXITCODE
 
 # Gegenprobe: zwei Texte in einer Kopie aendern -> das Hauptmenue-Bild muss anders aussehen
-$spracheDir = Join-Path $aus 'sprache_probe'
-New-Item -ItemType Directory -Force $spracheDir | Out-Null
-$enProbe = Join-Path $spracheDir 'probe.toml'
+$languageDir = Join-Path $aus 'language_probe'
+New-Item -ItemType Directory -Force $languageDir | Out-Null
+$enProbe = Join-Path $languageDir 'probe.toml'
 $deInhalt = [System.IO.File]::ReadAllText((Join-Path $wurzel 'assets\lang\de.toml'))
 $deInhalt = $deInhalt.Replace('spielen = "SPIELEN"', 'spielen = "PLAY NOW"').Replace('werkbank = "WERKBANK"', 'werkbank = "WORKBENCH"')
 [System.IO.File]::WriteAllText($enProbe, $deInhalt, (New-Object System.Text.UTF8Encoding($false)))
-$normDir = Join-Path $spracheDir 'norm'
-$altSprDir = Join-Path $spracheDir 'anders'
-& $milly --versteckt --stumm --fenster 1280x720 --aufloesung 1280x720 --saat 7 --test-bild hauptmenue --test-bild-nach 0.8 --ausgabe $normDir *> $null
-& $milly --versteckt --stumm --fenster 1280x720 --aufloesung 1280x720 --saat 7 --sprache $enProbe --test-bild hauptmenue --test-bild-nach 0.8 --ausgabe $altSprDir *> $null
-& $milly --vergleiche (Join-Path $normDir 'hauptmenue.png') (Join-Path $altSprDir 'hauptmenue.png') *> $null
+$normDir = Join-Path $languageDir 'norm'
+$altSprDir = Join-Path $languageDir 'anders'
+& $milly --hidden --mute --window 1280x720 --resolution 1280x720 --seed 7 --test-image main_menu --test-image-after 0.8 --output $normDir *> $null
+& $milly --hidden --mute --window 1280x720 --resolution 1280x720 --seed 7 --lang $enProbe --test-image main_menu --test-image-after 0.8 --output $altSprDir *> $null
+& $milly --compare (Join-Path $normDir 'main_menu.png') (Join-Path $altSprDir 'main_menu.png') *> $null
 $andersCode = $LASTEXITCODE
 Pruefe '17.6 Zentrale Texte (de.toml gueltig, 0 fehlend, Gegenprobe aendert Bild)' `
     ($pyCode -eq 0 -and $andersCode -ne 0) ($pyCheck.Trim() + ", VergleichCode=$andersCode")
@@ -157,12 +157,12 @@ $formate = @(
     @{ Name = '4zu3';   Groesse = '1280x960'  }
 )
 $bilderListe = if ($Kurz) {
-    @('hauptmenue', 'einstellungen_steuerung', 'werkbank', 'fortschritt', 'auswertung', 'hud')
+    @('main_menu', 'settings_controls', 'werkbank', 'progress', 'results', 'hud')
 } else {
-    @('hauptmenue', 'spielen', 'erster_start', 'pause', 'einstellungen_steuerung', 'einstellungen_anzeige',
-      'werkbank', 'loadout', 'fortschritt', 'fortschritt_waffen', 'statistik', 'auswertung', 'koop', 'hud', 'scoreboard')
+    @('main_menu', 'spielen', 'first_run', 'pause', 'settings_controls', 'settings_hud',
+      'werkbank', 'loadout', 'progress', 'progress_weapons', 'statistik', 'results', 'koop', 'hud', 'scoreboard')
 }
-$hudBau = 'primaer=sturmgewehr;taktisch=rauch;perks=schnelle_haende,granatenguertel,zaeh;sturmgewehr:optik=rotpunkt,unterlauf=granatwerfer,abzug=feuermodus_umbau'
+$hudBau = 'primary=assault_rifle;tactical=rauch;perks=schnelle_haende,granatenguertel,zaeh;assault_rifle:optic=red_dot,unterlauf=grenade_launcher,abzug=feuermodus_umbau'
 $formatFehler = @()
 $formatBilder = 0
 $formatDir = Join-Path $wurzel 'output\m5d_nachweise\schritt17\formate'
@@ -171,21 +171,21 @@ foreach ($fmt in $formate) {
     New-Item -ItemType Directory -Force $zielFmt | Out-Null
     foreach ($b in $bilderListe) {
         $lauf = Join-Path $zielFmt "lauf_$b"
-        $basis = @('--versteckt', '--stumm', '--fenster', $fmt.Groesse, '--aufloesung', $fmt.Groesse, '--saat', '7', '--ausgabe', $lauf)
+        $basis = @('--hidden', '--mute', '--window', $fmt.Groesse, '--resolution', $fmt.Groesse, '--seed', '7', '--output', $lauf)
         $quelle = "$b.png"
         if ($b -eq 'hud') {
-            $arg = $basis + @('--szene', 'wellen', '--bau', $hudBau, '--schnell', '--screenshot-takt', '150', '--ende-takt', '150')
+            $arg = $basis + @('--scene', 'wellen', '--build', $hudBau, '--fast', '--screenshot-tick', '150', '--end-tick', '150')
             $quelle = 'screenshot.png'
         } elseif ($b -eq 'scoreboard') {
-            $arg = $basis + @('--szene', 'wellen', '--bau', $hudBau, '--schnell', '--test-scoreboard', '--screenshot-takt', '150', '--ende-takt', '150')
+            $arg = $basis + @('--scene', 'wellen', '--build', $hudBau, '--fast', '--test-scoreboard', '--screenshot-tick', '150', '--end-tick', '150')
             $quelle = 'screenshot.png'
         } else {
-            $nach = if ($b -eq 'auswertung') { '2.6' } else { '1.0' }
-            $arg = $basis + @('--test-bild', $b, '--test-bild-nach', $nach)
-            if (Test-Path $bautenKopie) { $arg += @('--bauten', $bautenKopie) }
-            if (Test-Path $standKopie) { $arg += @('--fortschritt', $standKopie, '--heute', (Get-Date -Format 'yyyy-MM-dd')) }
-            if ($b -eq 'erster_start') { $arg += @('--einstellungen', (Join-Path $lauf 'keine.toml')) }
-            elseif (Test-Path $einstKopie) { $arg += @('--einstellungen', $einstKopie) }
+            $nach = if ($b -eq 'results') { '2.6' } else { '1.0' }
+            $arg = $basis + @('--test-image', $b, '--test-image-after', $nach)
+            if (Test-Path $bautenKopie) { $arg += @('--builds', $bautenKopie) }
+            if (Test-Path $standKopie) { $arg += @('--save', $standKopie, '--heute', (Get-Date -Format 'yyyy-MM-dd')) }
+            if ($b -eq 'first_run') { $arg += @('--settings', (Join-Path $lauf 'keine.toml')) }
+            elseif (Test-Path $einstKopie) { $arg += @('--settings', $einstKopie) }
             # Koop-Reiter nie gegen den Live-Server abfragen lassen (AGENTS.md Regel 6): lokale, unbelegte Adresse.
             if ($b -eq 'koop') { $arg += @('--server', '127.0.0.1', '--port', '27991') }
         }
@@ -208,7 +208,7 @@ Pruefe '17.2 Bildformate 16:10, 21:9 und 4:3 ohne Fehler/fehlende Texte oder Sym
 # 8. 17.7 Koop-Paket bauen (in Testordner, ohne das echte Paket anzufassen)
 $paketTest = Join-Path $aus 'paket_test'
 $zipTest = Join-Path $aus 'paket_test.zip'
-& (Join-Path $wurzel 'tools\coop_package_build.ps1') -ZielOrdner $paketTest -ZipZiel $zipTest *> $null
+& (Join-Path $wurzel 'tools\coop_package_build.ps1') -OutputDir $paketTest -ZipPath $zipTest *> $null
 $paketCode = $LASTEXITCODE
 $paketGut = ($paketCode -eq 0) -and (Test-Path $zipTest) -and
             (Test-Path (Join-Path $paketTest 'Milly.exe')) -and
@@ -230,10 +230,10 @@ if (Test-Path $updDir) { Remove-Item -Recurse -Force $updDir }
 New-Item -ItemType Directory -Force $updDir | Out-Null
 $tmpKey = Join-Path $updDir 'test.key'
 $tmpKopf = Join-Path $updDir 'test_schluessel.h'
-& $milly --update-schluessel-erzeugen $tmpKey --update-kopf $tmpKopf *> $null
+& $milly --update-keygen $tmpKey --update-header $tmpKopf *> $null
 $keyCode = $LASTEXITCODE
 $keyGroesse = if (Test-Path $tmpKey) { (Get-Item $tmpKey).Length } else { 0 }
-& $milly --versteckt --stumm --fenster 1280x720 --aufloesung 1280x720 --test-bild update --ausgabe (Join-Path $updDir 'bild') *> $null
+& $milly --hidden --mute --window 1280x720 --resolution 1280x720 --test-image update --output (Join-Path $updDir 'bild') *> $null
 $updBildCode = $LASTEXITCODE
 Pruefe 'Selbst-Updater: Schluessel-Werkzeug (96 Bytes + Kopfdatei) & Update-Ladebild' `
     ($keyCode -eq 0 -and $keyGroesse -eq 96 -and (Test-Path $tmpKopf) -and $updBildCode -eq 0 -and (Test-Path (Join-Path $updDir 'bild\update.png'))) `
@@ -242,9 +242,9 @@ Pruefe 'Selbst-Updater: Schluessel-Werkzeug (96 Bytes + Kopfdatei) & Update-Lade
 # 10. Determinismus: feste Aufnahmen liefern dieselben Spielkern-Pruefsummen wie vor Schritt 17
 $kDir = Join-Path $aus 'aufn_kopf'
 $fDir = Join-Path $aus 'aufn_fass'
-& $milly --versteckt --stumm --schnell --abspielen (Join-Path $wurzel 'tools\recordings\headshots.txt') --ausgabe $kDir *> $null
+& $milly --hidden --mute --fast --replay (Join-Path $wurzel 'tools\recordings\headshots.txt') --output $kDir *> $null
 $kLog = if (Test-Path (Join-Path $kDir 'protokoll.txt')) { Get-Content -Raw -Encoding UTF8 (Join-Path $kDir 'protokoll.txt') } else { '' }
-& $milly --versteckt --stumm --schnell --abspielen (Join-Path $wurzel 'tools\recordings\barrel_near.txt') --ausgabe $fDir *> $null
+& $milly --hidden --mute --fast --replay (Join-Path $wurzel 'tools\recordings\barrel_near.txt') --output $fDir *> $null
 $fLog = if (Test-Path (Join-Path $fDir 'protokoll.txt')) { Get-Content -Raw -Encoding UTF8 (Join-Path $fDir 'protokoll.txt') } else { '' }
 Pruefe 'Feste Aufnahmen (kopfschuesse & fass_nah) unveraendert' `
     (($kLog -match 'd9d863a701223223') -and ($fLog -match '61f7ab1c51030d43')) # Soll-Werte seit 27.11.2026, siehe m5d_step16_check.ps1

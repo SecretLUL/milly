@@ -451,7 +451,7 @@ def bereite_deagle_schuesse(ffmpeg, zielname="schuss_deagle"):
     print(f"  {zielname} (.50 AE geschichtet) -> {', '.join(dateien)}")
 
 
-def bereite_glock_schuesse(mech_klick, zielname="schuss_pistole"):
+def bereite_glock_schuesse(mech_klick, zielname="schuss_pistol"):
     """Kräftiger, trockener 9-mm-Schuss (Glock 17): präsenter Tiefmitten-Körper + knackiger Snap, klar unterhalb der Deagle."""
     dauer = 0.68
     n = int(dauer * ZIEL_RATE)
@@ -1017,7 +1017,7 @@ def kopiere(quelle, zielname):
 def main():
     parser = argparse.ArgumentParser(description="Bereitet CC0-Sound-Pakete für Milly auf.")
     parser.add_argument("--roh", type=Path, default=WURZEL / "downloads", help="Pfad zum Rohdaten-Ordner")
-    parser.add_argument("--nur", type=str, default="", help="Optional: nur bestimmte Gruppen (z. B. deagle,pistole)")
+    parser.add_argument("--nur", type=str, default="", help="Optional: nur bestimmte Gruppen (z. B. deagle,pistol)")
     args = parser.parse_args()
     setze_roh_ordner(args.roh)
     nur = {teil.strip().lower() for teil in args.nur.split(",") if teil.strip()}
@@ -1040,8 +1040,8 @@ def main():
 
     if nur:
         print(f"Gezielte Sound-Aufbereitung ({', '.join(sorted(nur))}):")
-        if "pistole" in nur or "glock" in nur:
-            bereite_glock_schuesse(mech_klick, "schuss_pistole")
+        if "pistol" in nur or "glock" in nur:
+            bereite_glock_schuesse(mech_klick, "schuss_pistol")
         if "deagle" in nur:
             bereite_deagle_schuesse(ffmpeg, "schuss_deagle")
         return 0
@@ -1084,7 +1084,7 @@ def main():
         nah_gew=1.00, mit_gew=0.85, mech_gew=0.12, mech_pitch=1.05, stereo_refl=0.16, ziel_rms_db=-10.0, hp_hz=34.0,
     )
     # Glock 17 (Walther PPQ nah + mittel + 1911-Tiefmitten-Körper + Schlitten-Snap)
-    bereite_glock_schuesse(mech_klick, "schuss_pistole")
+    bereite_glock_schuesse(mech_klick, "schuss_pistol")
     # Desert Eagle (.50 AE Handkanone: 1911 + 1917 + Arisaka + Model 12 + schwerer Stahl-Schlitten + Donner-Tail)
     bereite_deagle_schuesse(ffmpeg, "schuss_deagle")
     # Gegner (AK-47 nah + mittel, Mono für 3D-Raum & Hall)

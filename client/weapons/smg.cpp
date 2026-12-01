@@ -29,7 +29,7 @@ void baueMp(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) 
     Bauer b{modell};
     unsigned int kunststoff = POLYMER, gehaeuse = STAHL;
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    if (kosmetik == "tarnfarbe") {
+    if (kosmetik == "camo") {
         kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
         gehaeuse = dunkler(kunststoff, 0.72f);
         b.tarne(kunststoff, gehaeuse, t.muster());
@@ -82,16 +82,16 @@ void baueMp(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) 
     // --- Lauf (rund) mit 3-Lug-Bund und offenem Korntunnel ----------------------
     const std::string& lauf = t.form(Slot::Lauf);
     float laufLaenge = 0.05f, laufDicke = 0.018f;
-    if (lauf == "lauf_kurz") laufLaenge = 0.022f;
-    else if (lauf == "lauf_carbon") laufLaenge = 0.032f;
-    else if (lauf == "lauf_lang") laufLaenge = 0.14f;
-    else if (lauf == "lauf_schwer") laufDicke = 0.028f;
+    if (lauf == "barrel_short") laufLaenge = 0.022f;
+    else if (lauf == "barrel_carbon") laufLaenge = 0.032f;
+    else if (lauf == "barrel_long") laufLaenge = 0.14f;
+    else if (lauf == "barrel_heavy") laufDicke = 0.028f;
     if (kaliber) laufDicke *= 1.2f;
     const float laufEnde = mp::LAUF_ANFANG + laufLaenge;
     b.zylinderZ({0.0f, mp::LAUF_Y, mp::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke, laufLaenge, DUNKEL);
     b.zylinderZ({0.0f, mp::LAUF_Y, laufEnde - 0.012f}, laufDicke + 0.005f, 0.008f,
-                lauf == "lauf_carbon" ? VERSCHLUSS : STAHL); // 3-Lug-Kragen
-    if (lauf == "lauf_schwer") {
+                lauf == "barrel_carbon" ? VERSCHLUSS : STAHL); // 3-Lug-Kragen
+    if (lauf == "barrel_heavy") {
         for (int i = 0; i < 2; ++i) {
             b.zylinderZ({0.0f, mp::LAUF_Y, mp::LAUF_ANFANG + 0.015f + 0.02f * static_cast<float>(i)}, 0.034f, 0.009f, STAHL);
         }
@@ -101,7 +101,7 @@ void baueMp(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) 
     // direkt unter dem Leuchtpunkt im Fenster (vorher verdeckte ihn der hohe Emitter-Block des alten Visiers).
     // Das Holo-Visier hat seit dem 24.11.2026 dieselbe tiefe Visierlinie und braucht dasselbe.
     const bool flacheOptik =
-        t.form(Slot::Optik) == "rotpunkt" || t.form(Slot::Optik) == "holo" || t.form(Slot::Optik) == "optik_mikro";
+        t.form(Slot::Optik) == "red_dot" || t.form(Slot::Optik) == "holo" || t.form(Slot::Optik) == "optic_micro";
     const float tunnelTiefer = flacheOptik ? 0.008f : 0.0f;
     b.stahl({0.0f, 0.031f, 0.300f}, {0.028f, 0.020f, 0.018f}, DUNKEL);
     b.stahl({0.0f, 0.061f - tunnelTiefer, 0.300f}, {0.028f, 0.0035f, 0.016f}, DUNKEL, Mat4{}, Form::Quader);

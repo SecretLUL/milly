@@ -29,7 +29,7 @@ const Vec3 ANHAENGER{-0.024f, 0.026f, -0.092f};
 void baueVector(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) {
     Bauer b{modell};
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "tarnfarbe";
+    const bool getarnt = kosmetik == "camo";
     unsigned int kunststoff = 0x22252A, gehaeuse = 0x191B1F;
     if (getarnt) {
         kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
@@ -79,7 +79,7 @@ void baueVector(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
             Form::Quader);
 
     // Beidseitige Sicherungs-/Feuerwahlhebel & charakteristische ROTE Feuerwahl-Markierungen!
-    const bool abzugUmbau = t.form(Slot::Abzug) == "abzug_umbau";
+    const bool abzugUmbau = t.form(Slot::Abzug) == "trigger_conversion";
     for (float seite : {-1.0f, 1.0f}) {
         // Hinterer Sicherungshebel über dem Griff
         b.zylinderX({seite * 0.0215f, 0.039f, -0.072f}, 0.0085f, 0.0035f, DUNKEL);
@@ -169,20 +169,20 @@ void baueVector(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
     // --- 3) Tiefsitzender, ergonomisch geneigter Pistolengriff & große Brücke ---
     const Mat4 griffNeig = drehungX(0.38f);
     const std::string& griff = t.form(Slot::Griff);
-    const bool ergoGriff = griff == "griff_ergonomisch";
+    const bool ergoGriff = griff == "grip_ergonomic";
     b.polymer({0.0f, -0.021f, -0.071f}, {ergoGriff ? 0.039f : 0.034f, 0.106f, ergoGriff ? 0.048f : 0.043f},
               kunststoff, griffNeig);
     // Feine dunkle Griff-Strukturfelder seitlich & hinten
     b.polymer({0.0f, -0.028f, -0.073f}, {ergoGriff ? 0.0415f : 0.0365f, 0.068f, 0.028f},
               getarnt ? b.ton(kunststoff, 0.80f) : GUMMI, griffNeig);
     b.polymer({0.0f, -0.068f, -0.090f}, {0.036f, 0.009f, 0.045f}, GUMMI, griffNeig); // Griffboden
-    if (griff == "griffband") {
+    if (griff == "grip_tape") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.006f - 0.022f * static_cast<float>(i), -0.064f - 0.0085f * static_cast<float>(i)},
                       {0.0385f, 0.011f, 0.0485f}, 0x8F7F5E, griffNeig);
         }
         b.polymer({-0.0218f, 0.026f, -0.072f}, {0.005f, 0.016f, 0.038f}, 0x8F7F5E);
-    } else if (griff == "griff_schnellziel") {
+    } else if (griff == "grip_quick_ads") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.006f - 0.022f * static_cast<float>(i), -0.064f - 0.0085f * static_cast<float>(i)},
                       {0.0388f, 0.009f, 0.0485f}, 0xC83A28, griffNeig);
@@ -201,7 +201,7 @@ void baueVector(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
     b.strebe({0.0f, -0.022f, -0.022f}, {0.0f, -0.010f, 0.010f}, 0.014f, 0.006f, kunststoff,
              InstanzArt::WaffenPolymer);
     b.zylinderX({0.0f, -0.022f, -0.022f}, 0.0065f, 0.014f, kunststoff, InstanzArt::WaffenPolymer);
-    const bool matchAbzug = t.form(Slot::Abzug) == "abzug_match";
+    const bool matchAbzug = t.form(Slot::Abzug) == "match_trigger";
     b.stahl({0.0f, 0.010f, -0.024f}, {0.006f, 0.028f, 0.007f}, matchAbzug ? 0xC43A2E : DUNKEL, drehungX(-0.24f));
     if (matchAbzug) {
         b.zylinderX({-0.0222f, 0.028f, -0.024f}, 0.010f, 0.0035f, 0xC8372B);
@@ -210,19 +210,19 @@ void baueVector(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
     // --- 4) Kurzer tief liegender Lauf mit Mündungsgewinde (fluchtet mit Super-V) ---
     const std::string& lauf = t.form(Slot::Lauf);
     float laufLaenge = 0.024f, laufDicke = 0.0175f;
-    if (lauf == "lauf_kurz") laufLaenge = 0.010f;
-    else if (lauf == "lauf_carbon") laufLaenge = 0.044f;
-    else if (lauf == "lauf_lang") laufLaenge = 0.185f;
-    else if (lauf == "lauf_schwer") {
+    if (lauf == "barrel_short") laufLaenge = 0.010f;
+    else if (lauf == "barrel_carbon") laufLaenge = 0.044f;
+    else if (lauf == "barrel_long") laufLaenge = 0.185f;
+    else if (lauf == "barrel_heavy") {
         laufLaenge = 0.040f;
         laufDicke = 0.025f;
     }
     const float laufEnde = vecw::LAUF_ANFANG + laufLaenge;
     b.zylinderZ({0.0f, vecw::LAUF_Y, vecw::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke, laufLaenge + 0.004f, DUNKEL);
-    if (lauf == "lauf_lang") {
+    if (lauf == "barrel_long") {
         // Eckiger KRISS-CRB-Laufmantel
         b.stahl({0.0f, vecw::LAUF_Y, vecw::LAUF_ANFANG + 0.084f}, {0.034f, 0.034f, 0.156f}, gehaeuse);
-    } else if (lauf == "lauf_carbon") {
+    } else if (lauf == "barrel_carbon") {
         b.zylinderZ({0.0f, vecw::LAUF_Y, vecw::LAUF_ANFANG + 0.022f}, laufDicke + 0.003f, 0.032f, 0x262930);
     }
     const std::string& muendung = t.form(Slot::Muendung);
@@ -333,14 +333,14 @@ void baueVector(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
     const Vec3 versatz = magRicht * (0.22f * tief);
     const std::string& mag = t.form(Slot::Magazin);
     if (!haltung.magazinWeg) {
-        if (mag == "trommel") {
+        if (mag == "drum") {
             const Vec3 turm = magAustritt + magRicht * 0.028f + versatz;
             const Vec3 trommel = magAustritt + magRicht * 0.088f + versatz;
             b.polymer(turm, {0.025f, 0.066f, 0.036f}, DUNKEL, magNeig);
             b.zylinderZ(trommel, 0.104f, 0.056f, DUNKEL);
             b.zylinderZ(trommel, 0.074f, 0.062f, STAHL);
             b.zylinderZ(trommel, 0.024f, 0.066f, STIFT, InstanzArt::WaffenBlank);
-        } else if (mag == "doppelmagazin") {
+        } else if (mag == "dual_mag") {
             const float h = 0.158f;
             const Vec3 mitte = magAustritt + magRicht * (0.5f * h - 0.010f) + versatz;
             const Vec3 boden = magAustritt + magRicht * (h - 0.008f) + versatz;
@@ -350,8 +350,8 @@ void baueVector(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
             b.polymer(boden + Vec3{0.0155f, -0.008f, -0.003f}, {0.028f, 0.012f, 0.041f}, GUMMI, magNeig);
             b.polymer(mitte, {0.060f, 0.022f, 0.042f}, 0x5A5C45, magNeig);
         } else {
-            const bool lang = mag == "magazin_erweitert";
-            const bool kurz = mag == "magazin_kompakt";
+            const bool lang = mag == "mag_extended";
+            const bool kurz = mag == "mag_compact";
             const float h = lang ? 0.218f : (kurz ? 0.092f : 0.165f);
             const Vec3 mitte = magAustritt + magRicht * (0.5f * h - 0.010f) + versatz;
             const Vec3 boden = magAustritt + magRicht * (h - 0.006f) + versatz;

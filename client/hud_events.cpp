@@ -22,7 +22,7 @@ inline constexpr Color EVENT_WEISS{245, 245, 245, 255};
 inline constexpr Color EVENT_DUNKEL{10, 14, 20, 214};
 
 struct SpezialInfo {
-    const char* symbol = "event_stromausfall";
+    const char* symbol = "event_blackout";
     std::string name;
     std::string untertitel;
     std::string kurz;
@@ -36,33 +36,30 @@ SpezialInfo spezialInfos(SpezialWelle w, const Werte* werte) {
     SpezialInfo info;
     switch (w) {
     case SpezialWelle::Stromausfall:
-        info.symbol = "event_stromausfall";
+        info.symbol = "event_blackout";
         info.xpProzent = static_cast<int>(std::lround(sw.stromausfallXpBonus * 100.0f));
-        info.name = T("events.stromausfall_name", "Stromausfall");
-        info.untertitel = Tf("events.stromausfall_untertitel",
-                             "Dunkelheit auf dem Gelände – Taschenlampe & Notlicht aktiv (+{0} % XP)",
+        info.name = T("events.blackout", "Blackout");
+        info.untertitel = Tf("events.darkness_across_the_site_flashlight", "Darkness across the site – flashlight & emergency lights active (+{0} % XP)",
                              {std::to_string(info.xpProzent)});
-        info.kurz = T("events.stromausfall_kurz", "Eingeschränkte Sicht · Notbeleuchtung");
+        info.kurz = T("events.limited_visibility_emergency_lighting", "Limited visibility · Emergency lighting");
         info.akzent = Color{255, 68, 56, 255};
         break;
     case SpezialWelle::Ueberfall:
-        info.symbol = "event_ueberfall";
+        info.symbol = "event_ambush";
         info.xpProzent = static_cast<int>(std::lround(sw.ueberfallXpBonus * 100.0f));
-        info.name = T("events.ueberfall_name", "Überfall");
-        info.untertitel = Tf("events.ueberfall_untertitel",
-                             "Schnelle Sturmtruppen greifen in hoher Taktung an (+{0} % XP)",
+        info.name = T("events.ambush", "Ambush");
+        info.untertitel = Tf("events.fast_assault_troops_attack_in", "Fast assault troops attack in rapid succession (+{0} % XP)",
                              {std::to_string(info.xpProzent)});
-        info.kurz = T("events.ueberfall_kurz", "Schnelle Wellen · Mehr Stürmer");
+        info.kurz = T("events.fast_waves_more_rushers", "Fast waves · More Rushers");
         info.akzent = Color{255, 152, 52, 255};
         break;
     case SpezialWelle::JuggernautEinsatz:
         info.symbol = "event_juggernaut";
         info.xpProzent = static_cast<int>(std::lround(sw.juggernautXpBonus * 100.0f));
-        info.name = T("events.juggernaut_name", "Juggernaut-Einsatz");
-        info.untertitel = Tf("events.juggernaut_untertitel",
-                             "Schwere Juggernaut-Einheiten rücken vor (+{0} % XP)",
+        info.name = T("events.juggernaut_deployment", "Juggernaut Deployment");
+        info.untertitel = Tf("events.heavy_juggernaut_units_advance_xp", "Heavy Juggernaut units advance (+{0} % XP)",
                              {std::to_string(info.xpProzent)});
-        info.kurz = T("events.juggernaut_kurz", "Schwere Panzerung · Hohe Belohnung");
+        info.kurz = T("events.heavy_armor_high_reward", "Heavy armor · High reward");
         info.akzent = Color{255, 206, 62, 255};
         break;
     case SpezialWelle::Keine:
@@ -79,9 +76,9 @@ Color seltenheitFarbe(BeuteSeltenheit s, int art) {
 }
 
 std::string seltenheitName(BeuteSeltenheit s, int art) {
-    if (art == BEUTE_LEIHWAFFE || s == BeuteSeltenheit::Legendaer) return T("events.beute_legendaer", "Legendär");
-    if (s == BeuteSeltenheit::Episch) return T("events.beute_episch", "Episch");
-    return T("events.beute_selten", "Selten");
+    if (art == BEUTE_LEIHWAFFE || s == BeuteSeltenheit::Legendaer) return T("events.legendary", "Legendary");
+    if (s == BeuteSeltenheit::Episch) return T("events.epic", "Epic");
+    return T("events.rare", "Rare");
 }
 
 void zeichneWeltMarkierung(const HudKontext& ctx, Vec3 weltOrt, const char* symbolName, const std::string& label,
@@ -233,10 +230,10 @@ void zeichneSpezialWellenBanner(const HudKontext& ctx, float puls) {
     if ((wz.phase == WellenPhase::Pause || wz.phase == WellenPhase::Vorbereitung) &&
         wz.spezialVorschau != SpezialWelle::Keine) {
         const SpezialInfo sp = spezialInfos(wz.spezialVorschau, ctx.zusatz.werte);
-        const std::string titel = Tf("events.spezial_ankuendigung", "SPEZIAL-WELLE  ·  {0}", {sp.name});
+        const std::string titel = Tf("events.special_wave", "SPECIAL WAVE  ·  {0}", {sp.name});
         const int restSek = std::max(1, static_cast<int>(std::ceil(wz.rest)));
         const std::string countdown =
-            Tf("events.spezial_countdown", "Nächste Welle: {0} in {1} s", {sp.name, std::to_string(restSek)});
+            Tf("events.next_wave_in_s", "Next Wave: {0} in {1} s", {sp.name, std::to_string(restSek)});
 
         const float g1 = 1.02f * ctx.klein;
         const float g2 = 0.82f * ctx.klein;
@@ -266,7 +263,7 @@ void zeichneSpezialWellenBanner(const HudKontext& ctx, float puls) {
         ctx.anzeige.belegeObenBis(by + boxH + 6.0f * m);
     } else if (wz.phase == WellenPhase::Kampf && wz.spezialAktiv != SpezialWelle::Keine) {
         const SpezialInfo sp = spezialInfos(wz.spezialAktiv, ctx.zusatz.werte);
-        const std::string aktivText = Tf("events.spezial_aktiv", "AKTIV: {0}", {sp.name}) + "  ·  +" +
+        const std::string aktivText = Tf("events.active", "ACTIVE: {0}", {sp.name}) + "  ·  +" +
                                       std::to_string(sp.xpProzent) + " % XP";
         const float g = 0.86f * ctx.klein;
         const float symH = std::round(1.12f * g);
@@ -298,15 +295,15 @@ void zeichneMiniAuftrag(const HudKontext& ctx, float puls) {
     const float rand = 26.0f * m;
 
     const bool istHvt = wz.auftragArt == MiniAuftragArt::Hvt;
-    const char* symName = istHvt ? "auftrag_hvt" : "auftrag_nachschub";
+    const char* symName = istHvt ? "mission_hvt" : "mission_supply";
     const Color farbe = istHvt ? Color{226, 186, 86, 255} : Color{74, 232, 255, 255};
-    const std::string kopf = T("events.auftrag_titel", "MINI-AUFTRAG");
-    const std::string name = istHvt ? T("events.auftrag_hvt_name", "Hochwertziel (HVT)")
-                                    : T("events.auftrag_nachschub_name", "Nachschub-Kiste");
-    const std::string info = istHvt ? T("events.auftrag_hvt_info", "Schalte das markierte Hochwertziel aus!")
-                                    : T("events.auftrag_nachschub_info", "Sichere die abgeworfene Nachschub-Kiste!");
+    const std::string kopf = T("events.mini_objective", "MINI-OBJECTIVE");
+    const std::string name = istHvt ? T("events.high_value_target_hvt", "High-Value Target (HVT)")
+                                    : T("events.supply_crate", "Supply Crate");
+    const std::string info = istHvt ? T("events.take_out_the_marked_high", "Take out the marked High-Value Target!")
+                                    : T("events.secure_the_dropped_supply_crate", "Secure the dropped supply crate!");
     const int sek = std::max(0, static_cast<int>(std::ceil(wz.auftragRest)));
-    const std::string zeitStr = Tf("events.auftrag_zeit", "Noch {0} s", {std::to_string(sek)});
+    const std::string zeitStr = Tf("events.s_left", "{0} s left", {std::to_string(sek)});
 
     // Im Koop sauber unter die Team-Boxen rücken, im Sandkasten unter den Sandkasten-Badge.
     float oy = std::max(rand + 4.0f * m, ctx.anzeige.obenLinksBis());
@@ -383,17 +380,17 @@ void zeichneInteraktionsHinweis(const HudKontext& ctx) {
     const float promptY = 0.5f * static_cast<float>(ctx.hoehe) + 86.0f * m;
 
     if (s.kannInteragieren && s.interaktionArt == 3 && wz.auftragAktiv && wz.auftragArt == MiniAuftragArt::Nachschub) {
-        const std::string hinweis = Tf("events.auftrag_nachschub_halten", "[{0}] Nachschub-Kiste sichern", {tasteE});
+        const std::string hinweis = Tf("events.secure_supply_crate", "[{0}] Secure supply crate", {tasteE});
         const float g = 0.92f * ctx.klein;
         const float symH = std::round(22.0f * m);
         const float tw = ctx.anzeige.textBreite(hinweis, g);
-        const float bw = 24.0f * m + sym.breite("auftrag_nachschub", symH) + 10.0f * m + tw;
+        const float bw = 24.0f * m + sym.breite("mission_supply", symH) + 10.0f * m + tw;
         const float bh = 36.0f * m;
         const float bx = mx - 0.5f * bw;
         DrawRectangleRec(Rectangle{bx, promptY, bw, bh}, Color{10, 18, 28, 212});
         DrawRectangleLinesEx(Rectangle{bx, promptY, bw, bh}, std::max(1.2f, m), Color{74, 232, 255, 220});
         float ix = bx + 12.0f * m;
-        ix += sym.zeichneMitSchatten("auftrag_nachschub", ix, promptY + 0.5f * (bh - symH), symH,
+        ix += sym.zeichneMitSchatten("mission_supply", ix, promptY + 0.5f * (bh - symH), symH,
                                      Color{74, 232, 255, 255}) + 10.0f * m;
         ctx.anzeige.text(hinweis, ix, promptY + 0.5f * (bh - g), g, EVENT_WEISS);
     } else if (s.kannInteragieren && s.interaktionArt == 4) {
@@ -421,28 +418,28 @@ void zeichneInteraktionsHinweis(const HudKontext& ctx) {
             const std::string rName = seltenheitName(nahBeute->seltenheit, nahBeute->art);
             std::string hinweis;
             if (nahBeute->art == BEUTE_LEIHWAFFE) {
-                std::string wName = T("events.buff_leihwaffe", "Leih-Waffe");
+                std::string wName = T("events.loan_weapon", "Loan Weapon");
                 if (ctx.zusatz.werte && nahBeute->waffe >= 0 && nahBeute->waffe < WAFFEN_ANZAHL) {
                     wName = Tw(ctx.zusatz.werte->grundwaffe(static_cast<WaffenKlasse>(nahBeute->waffe)).name);
                 }
-                hinweis = Tf("events.beute_leihwaffe_aufheben", "[{0}] Leih-Waffe: {1} ({2})", {tasteE, wName, rName});
+                hinweis = Tf("events.loan_weapon_2", "[{0}] Loan Weapon: {1} ({2})", {tasteE, wName, rName});
             } else {
-                std::string bName = T("events.buff_titan_platten", "Titan-Platten");
-                if (nahBeute->art == BEUTE_BUFF_TEMPO) bName = T("events.buff_adrenalin", "Adrenalin");
-                else if (nahBeute->art == BEUTE_BUFF_SCHADEN) bName = T("events.buff_ueberladung", "Überladung");
-                hinweis = Tf("events.beute_aufheben", "[{0}] {1} aufnehmen ({2})", {tasteE, bName, rName});
+                std::string bName = T("events.titan_plates", "Titan Plates");
+                if (nahBeute->art == BEUTE_BUFF_TEMPO) bName = T("events.adrenaline", "Adrenaline");
+                else if (nahBeute->art == BEUTE_BUFF_SCHADEN) bName = T("events.overcharge", "Overcharge");
+                hinweis = Tf("events.pick_up", "[{0}] Pick up {1} ({2})", {tasteE, bName, rName});
             }
             const float g = 0.90f * ctx.klein;
             const float symH = std::round(22.0f * m);
             const float tw = ctx.anzeige.textBreite(hinweis, g);
-            const float bw = 24.0f * m + sym.breite("beute_kiste", symH) + 10.0f * m + tw;
+            const float bw = 24.0f * m + sym.breite("loot_crate", symH) + 10.0f * m + tw;
             const float bh = 36.0f * m;
             const float bx = mx - 0.5f * bw;
             DrawRectangleRec(Rectangle{bx, promptY, bw, bh}, Color{12, 14, 22, 218});
             DrawRectangleRec(Rectangle{bx, promptY, std::max(3.0f, 3.5f * m), bh}, rf);
             DrawRectangleLinesEx(Rectangle{bx, promptY, bw, bh}, std::max(1.2f, m), mitDeckkraft(rf, 0.78f));
             float ix = bx + 12.0f * m;
-            ix += sym.zeichneMitSchatten("beute_kiste", ix, promptY + 0.5f * (bh - symH), symH, rf) + 10.0f * m;
+            ix += sym.zeichneMitSchatten("loot_crate", ix, promptY + 0.5f * (bh - symH), symH, rf) + 10.0f * m;
             ctx.anzeige.text(hinweis, ix, promptY + 0.5f * (bh - g), g, rf);
         }
     }
@@ -483,25 +480,25 @@ void zeichneBuffChips(const HudKontext& ctx) {
     if (s.overdriveRest > 0.05f || (s.buffMaske & (1u << 2)) != 0) {
         const float rest = s.overdriveRest > 0.05f ? s.overdriveRest : std::min(s.buffSchadenRest, s.buffTempoRest);
         const float maxOd = ctx.zusatz.werte ? std::max(ctx.zusatz.werte->killstreaks.overdriveDauer, 1.0f) : 15.0f;
-        const std::string txt = Tf("events.streak_aktiv", "{0} AKTIV  ·  {1} s",
-                                   {T("events.streak_overdrive_kurz", "Overdrive"),
+        const std::string txt = Tf("events.active_s", "{0} ACTIVE  ·  {1} s",
+                                   {T("events.overdrive", "Overdrive"),
                                     std::to_string(std::max(1, static_cast<int>(std::ceil(rest))))});
         zeichneBuffChip("streak_overdrive", txt, rest / maxOd, Color{255, 208, 54, 255});
     }
     if (s.buffSchadenRest > 0.05f) {
-        const std::string txt = Tf("events.buff_aktiv_rest", "{0}  {1} s",
-                                   {T("events.buff_ueberladung", "Überladung"),
+        const std::string txt = Tf("events.s", "{0}  {1} s",
+                                   {T("events.overcharge", "Overcharge"),
                                     std::to_string(static_cast<int>(std::ceil(s.buffSchadenRest)))});
-        zeichneBuffChip("beute_kiste", txt, s.buffSchadenRest / buffMax, Color{230, 96, 255, 255});
+        zeichneBuffChip("loot_crate", txt, s.buffSchadenRest / buffMax, Color{230, 96, 255, 255});
     }
     if (s.buffTempoRest > 0.05f) {
-        const std::string txt = Tf("events.buff_aktiv_rest", "{0}  {1} s",
-                                   {T("events.buff_adrenalin", "Adrenalin"),
+        const std::string txt = Tf("events.s", "{0}  {1} s",
+                                   {T("events.adrenaline", "Adrenaline"),
                                     std::to_string(static_cast<int>(std::ceil(s.buffTempoRest)))});
-        zeichneBuffChip("beute_kiste", txt, s.buffTempoRest / buffMax, Color{180, 120, 255, 255});
+        zeichneBuffChip("loot_crate", txt, s.buffTempoRest / buffMax, Color{180, 120, 255, 255});
     }
     if (s.hatLeihwaffe) {
-        zeichneBuffChip("beute_kiste", T("events.buff_leihwaffe", "Leih-Waffe"), -1.0f, Color{255, 204, 52, 255});
+        zeichneBuffChip("loot_crate", T("events.loan_weapon", "Loan Weapon"), -1.0f, Color{255, 204, 52, 255});
     }
     if (chipGezeichnet) ctx.anzeige.belegeUntenLinksBis(by - 8.0f * m);
 }
@@ -552,17 +549,17 @@ void zeichneKillstreakStapel(const HudKontext& ctx, float puls) {
         switch (art) {
         case KillstreakArt::Uav:
             slots[static_cast<std::size_t>(i)] = {
-                art, "streak_uav", T("events.streak_uav_kurz", "UAV"), taste, schwelle, bereit, eigenerUavAktiv,
+                art, "streak_uav", T("events.uav", "UAV"), taste, schwelle, bereit, eigenerUavAktiv,
                 Color{72, 232, 255, 255}};
             break;
         case KillstreakArt::Moerserschlag:
             slots[static_cast<std::size_t>(i)] = {
-                art, "streak_moerser", T("events.streak_moerser_kurz", "Mörser"), taste, schwelle, bereit,
+                art, "streak_mortar", T("events.mortar", "Mortar"), taste, schwelle, bereit,
                 eigenerMoerserAktiv, Color{255, 132, 54, 255}};
             break;
         case KillstreakArt::Overdrive:
             slots[static_cast<std::size_t>(i)] = {
-                art, "streak_overdrive", T("events.streak_overdrive_kurz", "Overdrive"), taste, schwelle, bereit,
+                art, "streak_overdrive", T("events.overdrive", "Overdrive"), taste, schwelle, bereit,
                 eigenerOverdriveAktiv, Color{255, 208, 52, 255}};
             break;
         default: {
@@ -588,7 +585,7 @@ void zeichneKillstreakStapel(const HudKontext& ctx, float puls) {
 
     // Kompakter Serien-Zähler über den 3 Killstreak-Karten (im Hardcore ausblenden, nur bereite Icons zeigen).
     if (!ctx.hardcore) {
-        const std::string serieStr = Tf("events.streak_zaehler", "Serie {0}", {std::to_string(s.killstreak)});
+        const std::string serieStr = Tf("events.streak", "Streak {0}", {std::to_string(s.killstreak)});
         const float g = 0.76f * ctx.klein;
         const float tw = ctx.anzeige.textBreite(serieStr, g);
         DrawRectangleRec(Rectangle{sx, sy - 24.0f * m, slotB, 20.0f * m}, Color{10, 14, 20, 185});
@@ -648,16 +645,16 @@ void zeichneKillstreakStapel(const HudKontext& ctx, float puls) {
                                       deck));
         const float subG = 0.66f * ctx.klein;
         if (empGesperrt && (st.bereit || st.aktiv || zieltSlot)) {
-            ctx.anzeige.text(T("bosse.emp_gesperrt", "EMP"), tx, sy + 21.0f * m, subG, mitDeckkraft(empCyan, 0.85f));
+            ctx.anzeige.text(T("bosses.emp", "EMP"), tx, sy + 21.0f * m, subG, mitDeckkraft(empCyan, 0.85f));
         } else if (zieltSlot) {
             const char* statusTxt = (st.art == KillstreakArt::SpielerSentry)
-                                        ? T("events.streak_aufstellen", "AUFSTELLEN")
-                                        : T("events.streak_zielt", "ZIELT");
+                                        ? T("events.deploying", "DEPLOYING")
+                                        : T("events.targeting", "TARGETING");
             ctx.anzeige.text(statusTxt, tx, sy + 21.0f * m, subG, mitDeckkraft(zielGruen, 0.85f + 0.15f * puls));
         } else if (st.bereit) {
-            ctx.anzeige.text(Tw("BEREIT"), tx, sy + 21.0f * m, subG, mitDeckkraft(st.farbe, 0.80f + 0.20f * puls));
+            ctx.anzeige.text(Tw("READY"), tx, sy + 21.0f * m, subG, mitDeckkraft(st.farbe, 0.80f + 0.20f * puls));
         } else if (st.aktiv) {
-            ctx.anzeige.text(Tw("AKTIV"), tx, sy + 21.0f * m, subG, Color{140, 255, 160, 255});
+            ctx.anzeige.text(Tw("ACTIVE"), tx, sy + 21.0f * m, subG, Color{140, 255, 160, 255});
         } else {
             // Bugfix 29.11.2026: Nach dem Einsatz zählt der Platz bis zum nächsten Vielfachen neu hoch (statt „5/5“).
             const int fortschritt = killstreakFortschritt(s.killstreak, st.schwelle);
@@ -686,7 +683,7 @@ void zeichneUavHud(const HudKontext& ctx) {
     const bool fremdUav = ctx.zusatz.koopAktiv && wz.uavBesitzer >= 0 && wz.uavBesitzer != ctx.zusatz.eigenerPlatz;
     std::string uavText;
     if (empRadarAus) {
-        uavText = T("bosse.emp_kein_signal", "EMP · KEIN SIGNAL");
+        uavText = T("bosses.emp_no_signal", "EMP · NO SIGNAL");
     } else if (fremdUav) {
         std::string ausloeser;
         for (const MitspielerZustand& ms : z.mitspieler) {
@@ -696,9 +693,9 @@ void zeichneUavHud(const HudKontext& ctx) {
             }
         }
         if (ausloeser.empty()) ausloeser = Tw("Team");
-        uavText = Tf("events.streak_uav_team", "TEAM-UAV ({0})  ·  {1} s", {ausloeser, sekStr});
+        uavText = Tf("events.team_uav_s", "TEAM UAV ({0})  ·  {1} s", {ausloeser, sekStr});
     } else {
-        uavText = Tf("events.streak_aktiv", "{0} AKTIV  ·  {1} s", {T("events.streak_uav_kurz", "UAV"), sekStr});
+        uavText = Tf("events.active_s", "{0} ACTIVE  ·  {1} s", {T("events.uav", "UAV"), sekStr});
     }
     const float g = 0.80f * ctx.klein;
     const float symH = std::round(18.0f * m);
@@ -781,12 +778,12 @@ void zeichneTeamStreakHinweis(const HudKontext& ctx) {
 
     const char* symName = ctx.zusatz.teamStreakArt == 0
                               ? "streak_uav"
-                              : (ctx.zusatz.teamStreakArt == 1 ? "streak_moerser" : "streak_overdrive");
+                              : (ctx.zusatz.teamStreakArt == 1 ? "streak_mortar" : "streak_overdrive");
     std::string streakName = ctx.zusatz.teamStreakArt == 0
-                                 ? T("events.streak_uav_kurz", "UAV")
+                                 ? T("events.uav", "UAV")
                                  : (ctx.zusatz.teamStreakArt == 1
-                                        ? T("events.streak_moerser_name", "Mörserschlag")
-                                        : T("events.streak_overdrive_name", "Kampf-Overdrive"));
+                                        ? T("events.mortar_strike", "Mortar Strike")
+                                        : T("events.combat_overdrive", "Combat Overdrive"));
     Color akzent = ctx.zusatz.teamStreakArt == 0
                        ? Color{72, 232, 255, 255}
                        : (ctx.zusatz.teamStreakArt == 1 ? Color{255, 168, 66, 255} : Color{255, 208, 52, 255});
@@ -799,7 +796,7 @@ void zeichneTeamStreakHinweis(const HudKontext& ctx) {
                        static_cast<unsigned char>((ki.farbe >> 8) & 0xFFu),
                        static_cast<unsigned char>(ki.farbe & 0xFFu), 255};
     }
-    const std::string textStr = Tf("events.streak_team_aktiviert", "{0} aktiviert {1}",
+    const std::string textStr = Tf("events.activated", "{0} activated {1}",
                                    {ctx.zusatz.teamStreakName.empty() ? std::string(Tw("Team")) : ctx.zusatz.teamStreakName,
                                     streakName});
     const float g = 0.78f * ctx.klein;
@@ -835,14 +832,14 @@ void zeichneFriendlyFireBanner(const HudKontext& ctx) {
     const float mx = 0.5f * static_cast<float>(ctx.breite);
     const bool opfer = ctx.zusatz.friendlyFireAlsOpfer;
     const bool boden = ctx.zusatz.friendlyFireAmBoden;
-    const std::string name = ctx.zusatz.friendlyFireName.empty() ? std::string(Tw("Mitspieler")) : ctx.zusatz.friendlyFireName;
-    const std::string titel = opfer ? T("hardcore.ff_opfer_titel", "EIGENBESCHUSS!")
-                                    : T("hardcore.ff_warnung", "FRIENDLY FIRE!");
+    const std::string name = ctx.zusatz.friendlyFireName.empty() ? std::string(Tw("Teammate")) : ctx.zusatz.friendlyFireName;
+    const std::string titel = opfer ? T("hardcore.self_hit", "SELF-HIT!")
+                                    : T("hardcore.friendly_fire_2", "FRIENDLY FIRE!");
     const std::string sub = opfer
-                                ? (boden ? Tf("hardcore.ff_opfer_boden", "Von {0} durch Friendly Fire zu Boden gebracht!", {name})
-                                         : Tf("hardcore.ff_opfer_info", "Getroffen von {0} (Friendly Fire)", {name}))
-                                : (boden ? Tf("hardcore.ff_schuetze_boden", "{0} durch Friendly Fire am Boden!", {name})
-                                         : Tf("hardcore.ff_schuetze_info", "Vorsicht! Du hast {0} getroffen!", {name}));
+                                ? (boden ? Tf("hardcore.downed_by_through_friendly_fire", "Downed by {0} through Friendly Fire!", {name})
+                                         : Tf("hardcore.hit_by_friendly_fire", "Hit by {0} (Friendly Fire)", {name}))
+                                : (boden ? Tf("hardcore.downed_by_friendly_fire", "{0} downed by Friendly Fire!", {name})
+                                         : Tf("hardcore.careful_you_hit", "Careful! You hit {0}!", {name}));
     const Color akzent = (opfer || boden) ? Color{255, 68, 56, 255} : Color{255, 168, 52, 255};
     const Color bg = (opfer || boden) ? Color{44, 10, 10, 224} : Color{38, 22, 8, 220};
     const float g1 = 0.96f * ctx.klein;
@@ -875,7 +872,7 @@ void zeichneMoerserGefahr(const HudKontext& ctx) {
         if (!gefahr) continue;
         const float d = std::hypot(mz.ort.x - ctx.kamera.auge.x, mz.ort.z - ctx.kamera.auge.z);
         if (d <= mz.radius + 2.5f) {
-            const std::string warn = T("events.streak_moerser_warnung", "MÖRSEREINSCHLAG!");
+            const std::string warn = T("events.mortar_impact", "MORTAR IMPACT!");
             const float g = 1.05f * ctx.klein;
             const float tw = ctx.anzeige.textBreite(warn, g);
             const float bw = tw + 30.0f * m;
@@ -938,7 +935,7 @@ void zeichneMoerserZiellaser(const HudKontext& ctx) {
         DrawRectangleRec(Rectangle{dx - 6.0f * m, dy - 3.0f * m, dw + 12.0f * m, gd + 6.0f * m}, Color{8, 14, 12, 175});
         ctx.anzeige.text(distTxt, dx, dy, gd, aktivFarbe);
     } else {
-        const std::string hinw = T("events.moerser_ziel_waehlen", "Zielpunkt am Boden markieren");
+        const std::string hinw = T("events.mark_a_ground_target_point", "Mark a ground target point");
         const float gh = 0.84f * ctx.klein;
         const float tw = ctx.anzeige.textBreite(hinw, gh);
         const float bw = tw + 22.0f * m;
@@ -949,7 +946,7 @@ void zeichneMoerserZiellaser(const HudKontext& ctx) {
     }
 
     if (gueltig && dachBlockiert) {
-        const std::string dachWarn = T("events.moerser_kein_himmel", "KEIN FREIER HIMMEL – Dach im Weg");
+        const std::string dachWarn = T("events.no_clear_sky_roof_in", "NO CLEAR SKY – roof in the way");
         const float gw = 0.90f * ctx.klein;
         const float tw = ctx.anzeige.textBreite(dachWarn, gw);
         const float bw = tw + 28.0f * m;
@@ -967,11 +964,11 @@ void zeichneMoerserZiellaser(const HudKontext& ctx) {
     const std::string tFeuern = tasteFuer(ctx.zusatz, Aktion::Feuern);
     const std::string tAbbrechen = tasteFuer(ctx.zusatz, Aktion::Zielen);
     const std::string bedienTxt =
-        Tf("events.moerser_hinweis", "[{0}] Anfordern  ·  [{1}] Abbrechen", {tFeuern, tAbbrechen});
+        Tf("events.call_in_cancel", "[{0}] Call in  ·  [{1}] Cancel", {tFeuern, tAbbrechen});
     const float gb = 0.86f * ctx.klein;
     const float symH = std::round(20.0f * m);
     const float tw = ctx.anzeige.textBreite(bedienTxt, gb);
-    const float bw = 26.0f * m + sym.breite("streak_moerser", symH) + 10.0f * m + tw;
+    const float bw = 26.0f * m + sym.breite("streak_mortar", symH) + 10.0f * m + tw;
     const float bh = 34.0f * m;
     const float bx = mx - 0.5f * bw;
     const float by = static_cast<float>(ctx.hoehe) - rand - (s.hatC4Aktiv ? 162.0f : 86.0f) * m;
@@ -979,7 +976,7 @@ void zeichneMoerserZiellaser(const HudKontext& ctx) {
     ctx.anzeige.zeichneRundRechteckAA(Rectangle{bx, by, bw, bh}, 0.25f, 1.6f * m, Color{10, 18, 14, 210},
                                       mitDeckkraft(rahmen, 0.85f));
     float ix = bx + 11.0f * m;
-    ix += sym.zeichneMitSchatten("streak_moerser", ix, by + 0.5f * (bh - symH), symH, rahmen) + 10.0f * m;
+    ix += sym.zeichneMitSchatten("streak_mortar", ix, by + 0.5f * (bh - symH), symH, rahmen) + 10.0f * m;
     ctx.anzeige.text(bedienTxt, ix, by + 0.5f * (bh - gb), gb, EVENT_WEISS);
 }
 

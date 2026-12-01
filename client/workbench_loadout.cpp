@@ -72,7 +72,7 @@ std::string kurzeTeileListe(const Werte& werte, const Bau& bau, WaffenKlasse kla
         }
     }
     if (rest > 0) out += " +" + std::to_string(rest);
-    if (out.empty()) return T("werkbank.waffe_keine_teile", "Keine Teile angebaut");
+    if (out.empty()) return T("workbench.no_attachments", "No attachments");
     return out;
 }
 
@@ -116,7 +116,7 @@ void zeichneWaffenKarte(WerkbankKontext& ctx, ImVec2 pos, ImVec2 gr, int platz, 
 
     // Optionales Waffenmeister-Badge oben rechts auf der 3. Karte
     if (waffenmeisterBadge) {
-        const char* badgeTxt = T("werkbank.badge_waffenmeister", "Waffenmeister");
+        const char* badgeTxt = T("workbench.gunsmith", "Gunsmith");
         const float bgG = 0.72f * s.schrift;
         const ImVec2 bts = schriftNormal()->CalcTextSizeA(bgG, 10000.0f, 0.0f, badgeTxt);
         const float bpX = std::round(10.0f * m);
@@ -145,7 +145,7 @@ void zeichneWaffenKarte(WerkbankKontext& ctx, ImVec2 pos, ImVec2 gr, int platz, 
 
     if (gesperrtDurchPerk) {
         const float lh = std::round(24.0f * m);
-        menueSymbolMitte(dl, "schloss", silMitteX, silMitteY, lh, stilFarbe(s.akzent, 0.85f));
+        menueSymbolMitte(dl, "lock", silMitteX, silMitteY, lh, stilFarbe(s.akzent, 0.85f));
     }
 
     // Rechte Hälfte: Waffenname + Level (+ NEU-Marke)
@@ -179,7 +179,7 @@ void zeichneWaffenKarte(WerkbankKontext& ctx, ImVec2 pos, ImVec2 gr, int platz, 
     const float subY = nameY + nameGr.y + std::round(4.0f * m);
     const float subG = 0.76f * s.schrift;
     if (gesperrtDurchPerk) {
-        const char* hinweis = T("werkbank.spezial_perk_hinweis", "Mit Perk Waffenmeister (Platz 2) freischaltbar");
+        const char* hinweis = T("workbench.unlocked_with_the_gunsmith_perk", "Unlocked with the Gunsmith perk (slot 2)");
         dl->AddText(schriftNormal(), subG, ImVec2(rechtsX, subY), stilFarbe(s.akzentHell, 0.85f), hinweis, nullptr, rechtsB);
     } else {
         const std::string teileTxt = kurzeTeileListe(ctx.werte, ctx.loadout.bauVon(waffe), waffe);
@@ -195,8 +195,8 @@ void zeichneWaffenKarte(WerkbankKontext& ctx, ImVec2 pos, ImVec2 gr, int platz, 
 
     ImGui::PushID(2000 + platz);
     ImGui::SetCursorScreenPos(ImVec2(rechtsX, knopfY));
-    if (zeichnePillKnopf("##umbauen", T("werkbank.knopf_umbauen", "UMBAUEN"), ImVec2(knopfB, knopfH),
-                         false, !gesperrtDurchPerk, gesperrtDurchPerk, nullptr, "slot_umbau", 0.80f)) {
+    if (zeichnePillKnopf("##umbauen", T("workbench.modify", "MODIFY"), ImVec2(knopfB, knopfH),
+                         false, !gesperrtDurchPerk, gesperrtDurchPerk, nullptr, "slot_conversion", 0.80f)) {
         ctx.waffe = waffe;
         ctx.ansicht.drehung = 0.0f;
         ctx.ansicht.kippen = 0.0f;
@@ -207,7 +207,7 @@ void zeichneWaffenKarte(WerkbankKontext& ctx, ImVec2 pos, ImVec2 gr, int platz, 
     ctx.merkeOrt(platz == 0 ? "primaer_umbauen" : (platz == 1 ? "pistole_umbauen" : "spezial_umbauen"));
 
     ImGui::SetCursorScreenPos(ImVec2(rechtsX + knopfB + knopfGap, knopfY));
-    if (zeichnePillKnopf("##wechseln", T("werkbank.knopf_wechseln", "WECHSELN"), ImVec2(rechtsB - knopfB - knopfGap, knopfH),
+    if (zeichnePillKnopf("##wechseln", T("workbench.swap", "SWAP"), ImVec2(rechtsB - knopfB - knopfGap, knopfH),
                          false, false, gesperrtDurchPerk, nullptr, nullptr, 0.80f)) {
         ctx.wechslerPlatz = platz;
         ctx.wechslerAuswahlWaffe = static_cast<int>(waffe);
@@ -226,7 +226,7 @@ void zeichneLoadoutAktionen(WerkbankKontext& ctx, float B, float randX, float ra
     const float m = ctx.m;
     const float knopfH = std::round(42.0f * m);
     const float knopfGap = std::round(10.0f * m);
-    const char* zurueckTxt = T("werkbank.loadout_zurueck_taste", "ZURÜCK [B]");
+    const char* zurueckTxt = T("workbench.back_b", "BACK [B]");
     const float zurueckB = std::round(156.0f * m);
     float rx = B - randX - zurueckB;
 
@@ -240,21 +240,20 @@ void zeichneLoadoutAktionen(WerkbankKontext& ctx, float B, float randX, float ra
         const float testB = std::round(196.0f * m);
         rx -= knopfGap + testB;
         ImGui::SetCursorScreenPos(ImVec2(rx, randOben));
-        if (zeichnePillKnopf("##loadout_schiessstand_test", T("werkbank.loadout_schiessstand_kurz", "Schießstand testen"),
+        if (zeichnePillKnopf("##loadout_schiessstand_test", T("workbench.test_at_shooting_range", "Test at Shooting Range"),
                              ImVec2(testB, knopfH), false, false, false, nullptr, nullptr, 0.88f)) {
             ctx.ergebnis.schiessstandTest = true;
         }
         ctx.merkeOrt("schiessstand_testen");
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", T("werkbank.schiessstand_testen_tip",
-                                      "Mit diesem Umbau auf den Schießstand.\nEsc oder B bringt dich genau hierher zurück."));
+            ImGui::SetTooltip("%s", T("workbench.apply_this_build_to_the", "Apply this build to the Shooting Range.\nEsc or B brings you right back here."));
         }
     } else if (!ctx.daten.vomHauptmenue) {
         const float modusB = std::round(152.0f * m);
         if (!ctx.daten.imWellenModus) {
             rx -= knopfGap + modusB;
             ImGui::SetCursorScreenPos(ImVec2(rx, randOben));
-            if (zeichnePillKnopf("##loadout_wellen", T("werkbank.knopf_wellen", "Wellen-Modus"),
+            if (zeichnePillKnopf("##loadout_wellen", T("workbench.wave_mode", "Wave Mode"),
                                  ImVec2(modusB, knopfH), false, false, false, nullptr, nullptr, 0.86f)) {
                 ctx.ergebnis.wellen = true;
             }
@@ -263,7 +262,7 @@ void zeichneLoadoutAktionen(WerkbankKontext& ctx, float B, float randX, float ra
         if (!ctx.daten.imSchiessstand) {
             rx -= knopfGap + modusB;
             ImGui::SetCursorScreenPos(ImVec2(rx, randOben));
-            if (zeichnePillKnopf("##loadout_schiessstand", T("werkbank.knopf_schiessstand", "Schießstand"),
+            if (zeichnePillKnopf("##loadout_schiessstand", T("workbench.shooting_range", "Shooting Range"),
                                  ImVec2(modusB, knopfH), false, false, false, nullptr, nullptr, 0.86f)) {
                 ctx.ergebnis.schiessstand = true;
             }
@@ -271,7 +270,7 @@ void zeichneLoadoutAktionen(WerkbankKontext& ctx, float B, float randX, float ra
         } else {
             rx -= knopfGap + modusB;
             ImGui::SetCursorScreenPos(ImVec2(rx, randOben));
-            if (zeichnePillKnopf("##loadout_testmap", T("werkbank.knopf_testmap", "Testmap"),
+            if (zeichnePillKnopf("##loadout_testmap", T("workbench.test_map", "Test Map"),
                                  ImVec2(modusB, knopfH), false, false, false, nullptr, nullptr, 0.86f)) {
                 ctx.ergebnis.testmap = true;
             }
@@ -288,20 +287,20 @@ void zeichneLoadoutKopfZeile2(WerkbankKontext& ctx, ImDrawList* dl, float randX,
     if (ctx.daten.sandkasten) {
         const float badgeH = std::round(30.0f * m);
         const float badgeY = subY + 0.5f * (subH - badgeH);
-        const char* skTxt = T("werkbank.sandkasten", "Sandkasten");
+        const char* skTxt = T("workbench.sandbox", "Sandbox");
         const float iconH = std::round(18.0f * m);
         const ImVec2 ts = schriftFett()->CalcTextSizeA(0.92f * s.schrift, 10000.0f, 0.0f, skTxt);
-        const float badgeB = symbole().breite("menue_sandkasten", iconH) + ts.x + 28.0f * m;
+        const float badgeB = symbole().breite("menu_sandbox", iconH) + ts.x + 28.0f * m;
         dl->AddRectFilled(ImVec2(x, badgeY), ImVec2(x + badgeB, badgeY + badgeH), IM_COL32(48, 38, 18, 225), 6.0f * m);
         dl->AddRect(ImVec2(x, badgeY), ImVec2(x + badgeB, badgeY + badgeH), stilFarbe(s.akzent, 0.85f), 6.0f * m);
-        menueSymbolBei(dl, "menue_sandkasten", x + 10.0f * m, badgeY + 0.5f * (badgeH - iconH), iconH, stilFarbe(s.akzent));
+        menueSymbolBei(dl, "menu_sandbox", x + 10.0f * m, badgeY + 0.5f * (badgeH - iconH), iconH, stilFarbe(s.akzent));
         dl->AddText(schriftFett(), 0.92f * s.schrift,
-                    ImVec2(x + 18.0f * m + symbole().breite("menue_sandkasten", iconH), badgeY + 0.5f * (badgeH - ts.y)),
+                    ImVec2(x + 18.0f * m + symbole().breite("menu_sandbox", iconH), badgeY + 0.5f * (badgeH - ts.y)),
                     stilFarbe(s.akzentHell), skTxt);
         ImGui::SetCursorScreenPos(ImVec2(x, badgeY));
         ImGui::Dummy(ImVec2(badgeB, badgeH));
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", T("werkbank.sandkasten_tip", "Alles frei, nichts wird gespeichert."));
+            ImGui::SetTooltip("%s", T("workbench.everything_unlocked_nothing_is_saved", "Everything unlocked, nothing is saved."));
         }
     } else if (ctx.fortschritt && ctx.werte.fortschritt.geladen) {
         const LevelStand sl = spielerLevel(ctx.werte.fortschritt, ctx.fortschritt->spielerXp);
@@ -323,11 +322,11 @@ void zeichneLoadoutKopfZeile2(WerkbankKontext& ctx, ImDrawList* dl, float randX,
         ImGui::Dummy(ImVec2(lvBereichB, subH));
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("%s\n%s",
-                              Tf("allgemein.spielerlevel_n", "Spielerlevel {0}", {std::to_string(sl.level)}).c_str(),
+                              Tf("common.player_level_n", "Player Level {0}", {std::to_string(sl.level)}).c_str(),
                               levelText(sl).c_str());
         }
     } else {
-        const char* pausiert = T("werkbank.spiel_pausiert", "Das Spiel ist pausiert.");
+        const char* pausiert = T("workbench.the_game_is_paused", "The game is paused.");
         dl->AddText(schriftNormal(), 0.90f * s.schrift, ImVec2(x, subY + 0.5f * (subH - ctx.zeile)), BLASS, pausiert);
     }
 
@@ -340,7 +339,7 @@ void zeichneLoadoutKopfZeile2(WerkbankKontext& ctx, ImDrawList* dl, float randX,
     for (int i = 0; i < anzahl; ++i) {
         const std::size_t idx = static_cast<std::size_t>(i);
         const bool aktiv = ctx.aktiverLoadoutTab == i;
-        const std::string tabLabel = Tf("werkbank.loadout_tab", "LOADOUT {0}", {std::to_string(i + 1)});
+        const std::string tabLabel = Tf("workbench.loadout_2", "LOADOUT {0}", {std::to_string(i + 1)});
         ImGui::SetCursorScreenPos(ImVec2(tx, subY));
         ImGui::PushID(3100 + i);
         if (zeichnePillKnopf("##loadout_tab", tabLabel.c_str(), ImVec2(tabB, subH), aktiv, false, false, nullptr, nullptr, 0.82f)) {
@@ -363,7 +362,7 @@ void zeichneLoadoutKopfZeile2(WerkbankKontext& ctx, ImDrawList* dl, float randX,
         ctx.merkeOrt("laden_" + std::to_string(i + 1));
         if (ImGui::IsItemHovered()) {
             const Loadout& l = (i == ctx.aktiverLoadoutTab) ? ctx.loadout : ctx.speicher.platz[idx];
-            std::string tip = Tf("werkbank.speicherplatz_tip", "Platz {0}: {1} ({2} Teile), {3} ({4} Teile)",
+            std::string tip = Tf("workbench.slot_parts_parts", "Slot {0}: {1} ({2} parts), {3} ({4} parts)",
                                  {std::to_string(i + 1), Tw(ctx.werte.grundwaffe(l.primaer).name),
                                   std::to_string(static_cast<int>(teileVon(ctx.werte, l.bauVon(l.primaer), l.primaer).size())),
                                   Tw(ctx.werte.grundwaffe(l.sekundaer).name),
@@ -395,7 +394,7 @@ void zeichneLoadoutKopfZeile2(WerkbankKontext& ctx, ImDrawList* dl, float randX,
         dl->AddRectFilled(ImVec2(pmx - parm, pmy - 0.5f * pdicke), ImVec2(pmx + parm, pmy + 0.5f * pdicke), pFarbe, 1.0f);
         dl->AddRectFilled(ImVec2(pmx - 0.5f * pdicke, pmy - parm), ImVec2(pmx + 0.5f * pdicke, pmy + parm), pFarbe, 1.0f);
         if (plusUeber) {
-            ImGui::SetTooltip("%s", Tf("werkbank.loadout_hinzufuegen_tip", "Neues Loadout hinzufügen ({0}/{1})",
+            ImGui::SetTooltip("%s", Tf("workbench.add_new_loadout", "Add new loadout ({0}/{1})",
                                        {std::to_string(anzahl), std::to_string(BAU_PLAETZE)})
                                         .c_str());
         }
@@ -426,9 +425,9 @@ void zeichneLoadoutKopfZeile2(WerkbankKontext& ctx, ImDrawList* dl, float randX,
         const bool scharf = ctx.loeschenScharf == ctx.aktiverLoadoutTab &&
                             ImGui::GetTime() - ctx.loeschenScharfSeit < 3.0;
         ImGui::SetCursorScreenPos(ImVec2(tx, subY));
-        if (zeichneSymbolKnopf("##loadout_loeschen", "leeren", subH,
-                               scharf ? T("werkbank.loeschen_scharf_tip", "Noch einmal klicken: Dieses Loadout wird gelöscht")
-                                      : T("werkbank.loeschen_tip", "Dieses Loadout löschen"),
+        if (zeichneSymbolKnopf("##loadout_loeschen", "clear", subH,
+                               scharf ? T("workbench.click_again_this_loadout_will", "Click again: this loadout will be deleted")
+                                      : T("workbench.delete_this_loadout", "Delete this loadout"),
                                true, scharf)) {
             if (scharf) {
                 if (loescheLoadoutPlatz(ctx.speicher, ctx.aktiverLoadoutTab)) {
@@ -464,11 +463,11 @@ void zeichneWaffenSpalte(WerkbankKontext& ctx, float col1X, float gridOben, floa
     const float karte3H = spaltenH - 2.0f * (karteH + kartenGap);
 
     zeichneWaffenKarte(ctx, ImVec2(col1X, gridOben), ImVec2(col1B, karteH),
-                       0, T("werkbank.primaerwaffe", "PRIMÄRWAFFE"), ctx.loadout.primaer, false, false);
+                       0, T("workbench.primary_weapon", "PRIMARY WEAPON"), ctx.loadout.primaer, false, false);
     zeichneWaffenKarte(ctx, ImVec2(col1X, gridOben + karteH + kartenGap), ImVec2(col1B, karteH),
-                       1, T("werkbank.sekundaerwaffe", "SEKUNDÄRWAFFE"), ctx.loadout.sekundaer, false, false);
+                       1, T("workbench.secondary_weapon", "SECONDARY WEAPON"), ctx.loadout.sekundaer, false, false);
     zeichneWaffenKarte(ctx, ImVec2(col1X, gridOben + 2.0f * (karteH + kartenGap)), ImVec2(col1B, karte3H),
-                       2, T("werkbank.spezialwaffe", "SPEZIALWAFFE"), ctx.loadout.spezial, true, !hatWaffenmeister);
+                       2, T("workbench.special_weapon", "SPECIAL WEAPON"), ctx.loadout.spezial, true, !hatWaffenmeister);
 }
 
 void zeichneAusruestungSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col2X, float gridOben, float col2B, float spaltenH) {
@@ -492,7 +491,7 @@ void zeichneAusruestungSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col2X,
     {
         const ImVec2 p(col2X, gridOben);
         zeichneTafelRahmen(dl, p, ImVec2(p.x + col2B, p.y + boxH), rund, 0.88f);
-        zeichneKopf(p, T("werkbank.ausruestung_toedlich_label", "TÖDLICH"), "[G]");
+        zeichneKopf(p, T("workbench.lethal", "LETHAL"), "[G]");
 
         struct ToedlichEintrag {
             ToedlichArt art;
@@ -506,17 +505,17 @@ void zeichneAusruestungSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col2X,
             const char* infoDef;
         };
         static const ToedlichEintrag EINTRAG[TOEDLICH_ANZAHL] = {
-            {ToedlichArt::Splitter, "splitter", "granate_splitter", "ausruestung.splitter_kurz", "Splitter",
-             "ausruestung.splitter_lang", "Splittergranate", "ausruestung.splitter_info",
+            {ToedlichArt::Splitter, "splinter", "grenade_frag", "equipment.frag", "Splitter",
+             "equipment.frag_grenade", "Splittergranate", "equipment.classic_frag_grenade_with_a",
              "Klassische Splittergranate mit starkem Explosionsradius."},
-            {ToedlichArt::Molotov, "molotov", "granate_molotov", "ausruestung.molotov_kurz", "Molotov",
-             "ausruestung.molotov_lang", "Molotov-Cocktail", "ausruestung.molotov_info",
+            {ToedlichArt::Molotov, "molotov", "grenade_molotov", "equipment.molotov", "Molotov",
+             "equipment.molotov_cocktail", "Molotov-Cocktail", "equipment.ignites_a_blazing_fire_zone",
              "Entzündet beim Aufprall ein loderndes Feuerfeld für Flächenschaden."},
-            {ToedlichArt::C4, "c4", "granate_c4", "ausruestung.c4_kurz", "C4",
-             "ausruestung.c4_lang", "C4-Sprengladung", "ausruestung.c4_info",
+            {ToedlichArt::C4, "c4", "grenade_c4", "equipment.c4", "C4",
+             "equipment.c4_explosive_charge", "C4-Sprengladung", "equipment.sticks_to_walls_and_floors",
              "Haftet an Wänden und Böden – zündet manuell per Knopfdruck."},
-            {ToedlichArt::Claymore, "claymore", "granate_claymore", "ausruestung.claymore_kurz", "Claymore",
-             "ausruestung.claymore_lang", "Claymore-Mine", "ausruestung.claymore_info",
+            {ToedlichArt::Claymore, "claymore", "grenade_claymore", "equipment.claymore", "Claymore",
+             "equipment.claymore_mine", "Claymore-Mine", "equipment.directional_mine_with_laser_trigger",
              "Richtmine mit Laser-Auslöser zur Flankensicherung."},
         };
         const float ky = p.y + std::round(40.0f * m);
@@ -541,7 +540,7 @@ void zeichneAusruestungSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col2X,
                 else {
                     const int abLvl = ctx.werte.fortschritt.toedlichAbLevel[static_cast<std::size_t>(e.art)];
                     ImGui::SetTooltip("%s\n%s\n%s", lang, info,
-                                      Tf("ausruestung.gesperrt_level", "{0}: ab Spielerlevel {1}", {lang, std::to_string(abLvl)}).c_str());
+                                      Tf("equipment.from_player_level", "{0}: from Player Level {1}", {lang, std::to_string(abLvl)}).c_str());
                 }
             }
         }
@@ -551,7 +550,7 @@ void zeichneAusruestungSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col2X,
     {
         const ImVec2 p(col2X, gridOben + boxH + boxGap);
         zeichneTafelRahmen(dl, p, ImVec2(p.x + col2B, p.y + boxH), rund, 0.88f);
-        zeichneKopf(p, T("werkbank.ausruestung_taktik_label", "TAKTIK"), "[Q]");
+        zeichneKopf(p, T("workbench.tactical_2", "TACTICAL"), "[Q]");
 
         struct TaktikEintrag {
             TaktikArt art;
@@ -565,14 +564,14 @@ void zeichneAusruestungSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col2X,
             const char* infoDef;
         };
         static const TaktikEintrag EINTRAG[TAKTIK_ANZAHL] = {
-            {TaktikArt::Blend, "blend", "granate_blend", "ausruestung.blend_kurz", "Blend",
-             "ausruestung.blend_lang", "Blendgranate", "ausruestung.blend_info",
+            {TaktikArt::Blend, "flash", "grenade_flash", "equipment.flash", "Blend",
+             "equipment.flashbang", "Blendgranate", "equipment.blinds_and_stuns_enemies_in",
              "Blendet und betäubt Gegner im Explosionsbereich."},
-            {TaktikArt::Rauch, "rauch", "granate_rauch", "ausruestung.rauch_kurz", "Rauch",
-             "ausruestung.rauch_lang", "Rauchgranate", "ausruestung.rauch_info",
+            {TaktikArt::Rauch, "smoke", "grenade_smoke", "equipment.smoke", "Rauch",
+             "equipment.smoke_grenade", "Rauchgranate", "equipment.creates_a_dense_smoke_wall",
              "Erzeugt eine dichte Rauchwand als Sichtschutz."},
-            {TaktikArt::Stim, "stim", "taktik_stim", "ausruestung.stim_kurz", "Stim",
-             "ausruestung.stim_lang", "Stim-Spritze", "ausruestung.stim_info",
+            {TaktikArt::Stim, "stim", "tactical_stim", "equipment.stim", "Stim",
+             "equipment.stim_shot", "Stim-Spritze", "equipment.heals_instantly_and_grants_a",
              "Heilt sofort und gibt einen kurzen Geschwindigkeitsschub."},
         };
         const TaktikArt aktuell = ctx.loadout.effektiveTaktik();
@@ -599,7 +598,7 @@ void zeichneAusruestungSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col2X,
                 else {
                     const int abLvl = ctx.werte.fortschritt.taktikAbLevel[static_cast<std::size_t>(e.art)];
                     ImGui::SetTooltip("%s\n%s\n%s", lang, info,
-                                      Tf("ausruestung.gesperrt_level", "{0}: ab Spielerlevel {1}", {lang, std::to_string(abLvl)}).c_str());
+                                      Tf("equipment.from_player_level", "{0}: from Player Level {1}", {lang, std::to_string(abLvl)}).c_str());
                 }
             }
         }
@@ -609,7 +608,7 @@ void zeichneAusruestungSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col2X,
     {
         const ImVec2 p(col2X, gridOben + 2.0f * (boxH + boxGap));
         zeichneTafelRahmen(dl, p, ImVec2(p.x + col2B, p.y + box3H), rund, 0.88f);
-        zeichneKopf(p, T("werkbank.ausruestung_feld_label", "FELD-AUSRÜSTUNG"), "[C]");
+        zeichneKopf(p, T("workbench.field_upgrade", "FIELD UPGRADE"), "[C]");
 
         struct FeldEintrag {
             FeldAusruestungArt art;
@@ -639,7 +638,7 @@ void zeichneAusruestungSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col2X,
                 if (ctx.loadout.feld != e.art) ctx.ergebnis.bauGeaendert = true;
                 ctx.loadout.feld = e.art;
             }
-            ctx.merkeOrt(std::string("feld_") + e.id);
+            ctx.merkeOrt(std::string("field_") + e.id);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
                 const char* lang = T(e.langKey, e.langDef);
                 const char* info = T(e.infoKey, e.infoDef);
@@ -648,13 +647,13 @@ void zeichneAusruestungSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col2X,
                 std::snprintf(killBuf, sizeof killBuf, "%.1f", static_cast<double>(ctx.werte.feld.killBonus));
                 std::snprintf(hebBuf, sizeof hebBuf, "%.0f", static_cast<double>(ctx.werte.feld.aufhebenBonus));
                 const std::string cdText =
-                    Tf("ausruestung.feld_cooldown_info", "Abklingzeit: {0} s  (Kill -{1} s · Aufheben -{2} s)",
+                    Tf("equipment.cooldown_s_kill_s_revive", "Cooldown: {0} s  (Kill -{1} s · Revive -{2} s)",
                        {std::to_string(cdSek), killBuf, hebBuf});
                 if (offen) ImGui::SetTooltip("%s\n%s\n%s", lang, info, cdText.c_str());
                 else {
                     const int abLvl = ctx.werte.fortschritt.feldAbLevel[static_cast<std::size_t>(e.art)];
                     ImGui::SetTooltip("%s\n%s\n%s\n%s", lang, info, cdText.c_str(),
-                                      Tf("ausruestung.gesperrt_level", "{0}: ab Spielerlevel {1}", {lang, std::to_string(abLvl)}).c_str());
+                                      Tf("equipment.from_player_level", "{0}: from Player Level {1}", {lang, std::to_string(abLvl)}).c_str());
                 }
             }
         }
@@ -670,7 +669,7 @@ void zeichnePerksSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col3X, float
     const float pad = std::round(16.0f * m);
     zeichneTafelRahmen(dl, panelPos, panelEnd, rund, 0.88f);
     dl->AddText(schriftFett(), 0.90f * s.schrift, ImVec2(panelPos.x + pad, panelPos.y + std::round(13.0f * m)),
-                HELL, T("werkbank.loadout_spalte_perks", "PERKS (3 PLÄTZE)"));
+                HELL, T("workbench.perks_3_slots", "PERKS (3 SLOTS)"));
 
     const float listeY = panelPos.y + std::round(44.0f * m);
     const float listeH = spaltenH - std::round(58.0f * m);
@@ -741,7 +740,7 @@ void zeichnePerksSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col3X, float
                 menueSymbolMitte(pdl, ("perk_" + aktivPerk->id).c_str(), symMitteX, symMitteY, symH,
                                  platzOffen ? HELL : BLASS);
             } else {
-                menueSymbolMitte(pdl, platzOffen ? "aufgabe" : "schloss", symMitteX, symMitteY, 0.78f * symH,
+                menueSymbolMitte(pdl, platzOffen ? "challenge" : "lock", symMitteX, symMitteY, 0.78f * symH,
                                  stilFarbe(s.blass, 0.65f));
             }
 
@@ -749,10 +748,10 @@ void zeichnePerksSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col3X, float
             const float textX = ka.x + symFeld + 22.0f * m;
             const float rechtsRand = kb.x - 36.0f * m;
             const float textB = std::max(60.0f * m, rechtsRand - textX);
-            static const char* const PLATZ_GROSS[PERK_PLAETZE] = {"TEMPO", "AUSRÜSTUNG", "ÜBERLEBEN"};
+            static const char* const PLATZ_GROSS[PERK_PLAETZE] = {"TEMPO", "EQUIPMENT", "SURVIVAL"};
             std::string kopf = std::to_string(i + 1) + " · " + Tw(PLATZ_GROSS[i]);
             if (aktivPerk) kopf += " — " + Tw(aktivPerk->name);
-            else kopf += std::string(" — ") + T("werkbank.perk_frei_platz", "Kein Perk gewählt");
+            else kopf += std::string(" — ") + T("workbench.no_perk_selected", "No perk selected");
 
             float tG = 0.96f * s.schrift;
             ImVec2 tGr = schriftFett()->CalcTextSizeA(tG, 10000.0f, 0.0f, kopf.c_str());
@@ -763,12 +762,12 @@ void zeichnePerksSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col3X, float
             const float effG = 0.78f * s.schrift;
             std::string effekt;
             if (!platzOffen) {
-                effekt = Tf("werkbank.perk_platz_gesperrt", "Platz „{0}“: ab Spielerlevel {1}",
+                effekt = Tf("workbench.slot_unlocks_at_player_level", "Slot „{0}“: unlocks at Player Level {1}",
                             {Tw(perkPlatzName(i)), std::to_string(ctx.werte.fortschritt.perkPlatzAbLevel[static_cast<std::size_t>(i)])});
             } else if (aktivPerk) {
                 effekt = Tw(aktivPerk->beschreibung);
             } else {
-                effekt = T("werkbank.perk_tip_wechseln", "Klicken zum Wechseln");
+                effekt = T("workbench.click_to_swap", "Click to swap");
             }
             const ImVec2 eGr = schriftNormal()->CalcTextSizeA(effG, 10000.0f, 0.0f, effekt.c_str());
             const float blockH = tGr.y + 5.0f * m + eGr.y;
@@ -787,7 +786,7 @@ void zeichnePerksSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col3X, float
 
             // Rechts: Wechsel-Pfeile (oder Schloss bei gesperrtem Platz)
             if (!platzOffen) {
-                menueSymbolMitte(pdl, "schloss", kb.x - 20.0f * m, ka.y + 0.5f * karteH, 0.86f * s.schrift, BLASS);
+                menueSymbolMitte(pdl, "lock", kb.x - 20.0f * m, ka.y + 0.5f * karteH, 0.86f * s.schrift, BLASS);
             } else {
                 zeichneWechselPfeile(pdl, ImVec2(kb.x - 20.0f * m, ka.y + 0.5f * karteH), 16.0f * m,
                                      ausgeklappt ? stilFarbe(s.akzentHell) : BLASS);
@@ -861,18 +860,18 @@ void zeichnePerksSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col3X, float
                         const ImVec2 lGr = schriftFett()->CalcTextSizeA(0.72f * s.schrift, 10000.0f, 0.0f, lvTxt.c_str());
                         pdl->AddText(schriftFett(), 0.72f * s.schrift,
                                      ImVec2(ob.x - lGr.x - 24.0f * m, oa.y + 0.5f * (optH - lGr.y)), BLASS, lvTxt.c_str());
-                        menueSymbolMitte(pdl, "schloss", ob.x - 14.0f * m, oa.y + 0.5f * optH, 0.72f * s.schrift, BLASS);
+                        menueSymbolMitte(pdl, "lock", ob.x - 14.0f * m, oa.y + 0.5f * optH, 0.72f * s.schrift, BLASS);
                     } else if (aktiv) {
-                        menueSymbolMitte(pdl, "haken", ob.x - 16.0f * m, oa.y + 0.5f * optH, 0.76f * s.schrift, stilFarbe(s.akzentHell));
+                        menueSymbolMitte(pdl, "check", ob.x - 16.0f * m, oa.y + 0.5f * optH, 0.76f * s.schrift, stilFarbe(s.akzentHell));
                     }
                     if (optUeber) {
                         if (!platzOffen) {
-                            ImGui::SetTooltip("%s", Tf("werkbank.perk_tip_platz", "{0}\n{1}\nPlatz „{2}“: ab Spielerlevel {3}",
+                            ImGui::SetTooltip("%s", Tf("workbench.slot_unlocks_at_player_level_2", "{0}\n{1}\nSlot „{2}“: unlocks at Player Level {3}",
                                                        {Tw(p.name), Tw(p.beschreibung), Tw(perkPlatzName(i)),
                                                         std::to_string(ctx.werte.fortschritt.perkPlatzAbLevel[static_cast<std::size_t>(i)])})
                                                         .c_str());
                         } else if (!offen) {
-                            ImGui::SetTooltip("%s", Tf("werkbank.perk_tip_level", "{0}\n{1}\nAb Spielerlevel {2}",
+                            ImGui::SetTooltip("%s", Tf("workbench.unlocks_at_player_level", "{0}\n{1}\nUnlocks at Player Level {2}",
                                                        {Tw(p.name), Tw(p.beschreibung), std::to_string(p.abSpielerlevel)})
                                                         .c_str());
                         } else {
@@ -912,7 +911,7 @@ void zeichneKillserienPoolPicker(WerkbankKontext& ctx, ImVec2 panelA, float pad,
         const ImVec2 wb(wa.x + popB, wa.y + popH);
         zeichneTafelRahmen(pdl, wa, wb, std::round(8.0f * m), 0.96f, true, 1.4f);
 
-        const std::string popTitel = Tf("werkbank.killserien_platz_waehlen", "Kill-Serie für Platz {0} wählen",
+        const std::string popTitel = Tf("workbench.choose_killstreak_for_slot", "Choose killstreak for slot {0}",
                                         {std::to_string(pIdx + 1)});
         pdl->AddText(schriftFett(), 0.82f * s.schrift, ImVec2(wa.x + 12.0f * m, wa.y + 9.0f * m),
                      stilFarbe(s.akzentHell), popTitel.c_str());
@@ -940,7 +939,7 @@ void zeichneKillserienPoolPicker(WerkbankKontext& ctx, ImVec2 panelA, float pad,
             }
             if (oUeber && !frei) {
                 const int abLvl = ctx.werte.fortschritt.killstreakAbLevel[static_cast<std::size_t>(k)];
-                ImGui::SetTooltip("%s", Tf("ausruestung.gesperrt_level", "{0}: ab Spielerlevel {1}",
+                ImGui::SetTooltip("%s", Tf("equipment.from_player_level", "{0}: from Player Level {1}",
                                            {ki.titel, std::to_string(abLvl)})
                                             .c_str());
             }
@@ -949,12 +948,12 @@ void zeichneKillserienPoolPicker(WerkbankKontext& ctx, ImVec2 panelA, float pad,
                                      : (oUeber && frei ? IM_COL32(34, 42, 54, 235) : IM_COL32(18, 24, 32, 225)),
                                6.0f * m);
             pdl->AddRect(oa, ob, aktiv ? stilFarbe(s.akzent) : KARTE_RAND, 6.0f * m);
-            menueSymbolMitte(pdl, frei ? ki.symbol : "schloss", oa.x + 22.0f * m, oa.y + 0.5f * zeilenH, 24.0f * m,
+            menueSymbolMitte(pdl, frei ? ki.symbol : "lock", oa.x + 22.0f * m, oa.y + 0.5f * zeilenH, 24.0f * m,
                              aktiv ? stilFarbe(s.akzentHell) : (frei ? HELL : BLASS));
             const char* kt = ki.titel;
             const std::string kdGesperrt =
                 frei ? std::string()
-                     : Tf("ausruestung.gesperrt_level", "{0}: ab Spielerlevel {1}",
+                     : Tf("equipment.from_player_level", "{0}: from Player Level {1}",
                           {ki.titel, std::to_string(ctx.werte.fortschritt.killstreakAbLevel[static_cast<std::size_t>(k)])});
             const char* kd = frei ? ki.info : kdGesperrt.c_str();
             pdl->PushClipRect(ImVec2(oa.x + 42.0f * m, oa.y), ImVec2(ob.x - 66.0f * m, ob.y), true);
@@ -983,7 +982,7 @@ void zeichneKillserienLeiste(WerkbankKontext& ctx, ImDrawList* dl, float randX, 
     const float pad = std::round(16.0f * m);
     zeichneTafelRahmen(dl, panelA, panelB, rund, 0.88f);
     dl->AddText(schriftFett(), 0.90f * s.schrift, ImVec2(panelA.x + pad, panelA.y + std::round(12.0f * m)),
-                HELL, T("werkbank.killserien_titel", "KILL-SERIEN (3 PLÄTZE)"));
+                HELL, T("workbench.killstreaks_3_slots", "KILLSTREAKS (3 SLOTS)"));
 
     const float slotY = panelA.y + std::round(42.0f * m);
     const float slotH = killH - std::round(56.0f * m);
@@ -1024,7 +1023,7 @@ void zeichneKillserienLeiste(WerkbankKontext& ctx, ImDrawList* dl, float randX, 
 
         // Oben rechts: Gold-Pill "5 KILLS" / "9 KILLS" / "13 KILLS" (dynamisch aus config/waves.toml)
         const int benoetigteKills = killstreakKills(ctx.werte.killstreaks, static_cast<KillstreakArt>(ksId));
-        const std::string killsTxt = Tf("werkbank.killserien_kills_badge", "{0} KILLS", {std::to_string(benoetigteKills)});
+        const std::string killsTxt = Tf("workbench.kills", "{0} KILLS", {std::to_string(benoetigteKills)});
         const float pillG = 0.74f * s.schrift;
         const ImVec2 kts = schriftFett()->CalcTextSizeA(pillG, 10000.0f, 0.0f, killsTxt.c_str());
         const float pillH = std::round(22.0f * m);
@@ -1112,7 +1111,7 @@ void zeichneWerkbankLoadout(WerkbankKontext& ctx) {
     const float titelG = 1.92f * s.schrift;
     const float titelH = std::round(44.0f * m);
     dl->AddText(schriftFett(), titelG, ImVec2(randX, randOben), HELL,
-                T("werkbank.loadout_titel", "WERKBANK · LOADOUT"));
+                T("workbench.workbench_loadout", "WORKBENCH · LOADOUT"));
     zeichneLoadoutAktionen(ctx, B, randX, randOben);
 
     const float subY = randOben + titelH + std::round(12.0f * m);

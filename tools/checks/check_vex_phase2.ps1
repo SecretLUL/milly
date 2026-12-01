@@ -120,23 +120,23 @@ function StarteMillySpiel([string]$unterOrdner, [string[]]$extraArgs, [switch]$M
         if ($extraArgs[$i] -eq '--server' -and ($i + 1) -lt $extraArgs.Count) {
             PruefeServerZiel $extraArgs[$i + 1]
         }
-        if ($extraArgs[$i] -eq '--stumm' -and $MitTonLeise) {
-            throw "Interner Fehler: --stumm und -MitTonLeise duerfen nicht kombiniert werden."
+        if ($extraArgs[$i] -eq '--mute' -and $MitTonLeise) {
+            throw "Interner Fehler: --mute und -MitTonLeise duerfen nicht kombiniert werden."
         }
     }
 
     $basis = New-Object System.Collections.Generic.List[string]
-    $basis.Add('--versteckt')
-    $basis.Add('--sandkasten')
-    $basis.Add('--kein-update')
-    $basis.Add('--kein-diagnose-upload')
+    $basis.Add('--hidden')
+    $basis.Add('--sandbox')
+    $basis.Add('--no-update')
+    $basis.Add('--no-diagnostics-upload')
     if ($MitTonLeise) {
-        $basis.Add('--lautstaerke')
+        $basis.Add('--volume')
         $basis.Add('0')
     } else {
-        $basis.Add('--stumm')
+        $basis.Add('--mute')
     }
-    $basis.Add('--ausgabe')
+    $basis.Add('--output')
     $basis.Add($zielOrdner)
     foreach ($a in $extraArgs) {
         $basis.Add($a)
@@ -217,22 +217,22 @@ function ErmittlePlanMatrix {
         $liste.Add('  2. Kern-Tests (F1-F11):')
         $liste.Add('     - build\release\bin\milly_tests.exe -sf="*Phase-2-Boss VEX*" (passed > 0, failed == 0)')
         $liste.Add('  3. Sandbox-Spawn-Smoke (F1, F3, F11):')
-        $liste.Add('     - milly.exe --versteckt --stumm --sandkasten --kein-update --kein-diagnose-upload --szene wellen --test-vex --fenster 1920x1080 --aufloesung 1920x1080 --screenshot-takt 5 --ende-takt 6 --ausgabe <aus>\t1_vex_smoke')
+        $liste.Add('     - milly.exe --hidden --mute --sandbox --no-update --no-diagnostics-upload --scene wellen --test-vex --window 1920x1080 --resolution 1920x1080 --screenshot-tick 5 --end-tick 6 --output <aus>\t1_vex_smoke')
     }
     if (SollTier '2') {
         $liste.Add('')
         $liste.Add('[Tier 2 - Boundary, Negative & Determinismus (58 Pruefpunkte, F1-F11 >= 5/Feature)]')
-        $liste.Add('  1. Lautlose Sound-Asset-Pruefung (F11, ohne --stumm):')
-        $liste.Add('     - milly.exe --versteckt --lautstaerke 0 --sandkasten --kein-update --kein-diagnose-upload --szene wellen --test-vex --test-vex-effekt alle --fenster 1280x720 --aufloesung 1280x720 --ende-takt 20 --ausgabe <aus>\t2_audio')
+        $liste.Add('  1. Lautlose Sound-Asset-Pruefung (F11, ohne --mute):')
+        $liste.Add('     - milly.exe --hidden --volume 0 --sandbox --no-update --no-diagnostics-upload --scene wellen --test-vex --test-vex-effect alle --window 1280x720 --resolution 1280x720 --end-tick 20 --output <aus>\t2_audio')
         $liste.Add('  2. Negative CLI-Pruefungen (F3, F11):')
         $liste.Add('     - milly.exe ... --test-vex-phase 0  (Exit 2)')
         $liste.Add('     - milly.exe ... --test-vex-phase 4  (Exit 2)')
-        $liste.Add('     - milly.exe ... --test-vex-effekt ungueltig  (Exit 2)')
+        $liste.Add('     - milly.exe ... --test-vex-effect ungueltig  (Exit 2)')
         $liste.Add('  3. Determinismus-Doppellauf + 1-Takt-Gegenprobe (F11):')
-        $liste.Add('     - t2_det1 / t2_det2: --szene wellen --test-vex --saat 2026 --screenshot-takt 40 --ende-takt 41')
-        $liste.Add('     - t2_gegen:          --szene wellen --test-vex --saat 2026 --screenshot-takt 41 --ende-takt 42')
-        $liste.Add('     - milly.exe --vergleiche t2_det1\screenshot.png t2_det2\screenshot.png  (Exit 0)')
-        $liste.Add('     - milly.exe --vergleiche t2_det1\screenshot.png t2_gegen\screenshot.png (Exit 1)')
+        $liste.Add('     - t2_det1 / t2_det2: --scene wellen --test-vex --seed 2026 --screenshot-tick 40 --end-tick 41')
+        $liste.Add('     - t2_gegen:          --scene wellen --test-vex --seed 2026 --screenshot-tick 41 --end-tick 42')
+        $liste.Add('     - milly.exe --compare t2_det1\screenshot.png t2_det2\screenshot.png  (Exit 0)')
+        $liste.Add('     - milly.exe --compare t2_det1\screenshot.png t2_gegen\screenshot.png (Exit 1)')
     }
     if (SollTier '3') {
         $liste.Add('')
@@ -240,24 +240,24 @@ function ErmittlePlanMatrix {
         $liste.Add('  1. Volle Kern-Regression:')
         $liste.Add('     - build\release\bin\milly_tests.exe (failed == 0, passed > 0)')
         $liste.Add("  2. Lokaler Loopback-Koop-Test (nur 127.0.0.1:$Port, nie Live-NAS):")
-        $liste.Add("     - milly_server.exe --koop --port $Port --alles-frei --koop-dauer 90 --werte werte")
-        $liste.Add("     - 2x milly.exe --test-bild koop_runde --test-bild-nach 4 --versteckt --stumm --sandkasten --kein-update --kein-diagnose-upload --fenster 1280x720 --aufloesung 1280x720 --server 127.0.0.1 --port $Port")
+        $liste.Add("     - milly_server.exe --coop --port $Port --unlock-all --coop-duration 90 --config werte")
+        $liste.Add("     - 2x milly.exe --test-image coop_match --test-image-after 4 --hidden --mute --sandbox --no-update --no-diagnostics-upload --window 1280x720 --resolution 1280x720 --server 127.0.0.1 --port $Port")
     }
     if (SollTier '4') {
         $liste.Add('')
         $liste.Add('[Tier 4 - Real-World Visual/HUD/Shake/Effect Matrix (9 Szenarien)]')
-        $liste.Add('  1. Landung + Kamera-Wackeln (OHNE --test-kamera) + Gegenprobe kamera_wackeln=0:')
-        $liste.Add('     - t4_landung:              --test-vex --test-vex-effekt landung --test-ort 0,1.7,-12 --test-blick 0,-0.08 (|gier|+|neigung|+|rolle| > 0.05 Grad)')
-        $liste.Add('     - t4_landung_ohne_wackeln: + --einstellungen <tmp>\wackeln_0.toml (Summe == 0.00 Grad)')
-        $liste.Add('  2. Phasen 1/2/3 + Ohne-HUD-Gegenprobe + --vergleiche (1920x1080):')
-        $liste.Add('     - t4_phase1, t4_phase2, t4_phase3, t4_phase1_ohne_hud (--test-ohne-anzeige)')
-        $liste.Add('     - --vergleiche t4_phase1 vs t4_phase3 (Exit 1) & t4_phase1 vs t4_phase1_ohne_hud (Exit 1)')
+        $liste.Add('  1. Landung + Kamera-Wackeln (OHNE --test-camera) + Gegenprobe kamera_wackeln=0:')
+        $liste.Add('     - t4_landing:              --test-vex --test-vex-effect landing --test-pos 0,1.7,-12 --test-look 0,-0.08 (|gier|+|neigung|+|rolle| > 0.05 Grad)')
+        $liste.Add('     - t4_landing_ohne_wackeln: + --settings <tmp>\wackeln_0.toml (Summe == 0.00 Grad)')
+        $liste.Add('  2. Phasen 1/2/3 + Ohne-HUD-Gegenprobe + --compare (1920x1080):')
+        $liste.Add('     - t4_phase1, t4_phase2, t4_phase3, t4_phase1_ohne_hud (--test-no-hud)')
+        $liste.Add('     - --compare t4_phase1 vs t4_phase3 (Exit 1) & t4_phase1 vs t4_phase1_ohne_hud (Exit 1)')
         $liste.Add('  3. Alle Kampf- & HUD-Effekte (1920x1080):')
-        $liste.Add('     - laser, moerser, raketen, stromausfall, schild, napalm, sprung, leibwaechter, buff, alle')
+        $liste.Add('     - laser, mortar, rockets, blackout, schild, napalm, jump, bodyguards, buff, alle')
         $liste.Add('  4. Aufloesungs-Proben (Phase 2): 1280x720 und 2560x1440')
         $liste.Add('  5. Sandkasten-Menue VEX-Spawn-Schalter (1920x1080):')
-        $liste.Add('     - t4_sandkasten_menue: --versteckt --stumm --sandkasten --kein-update --kein-diagnose-upload --test-bild sandkasten --fenster 1920x1080 --aufloesung 1920x1080 -> sandkasten.png (> 40 KB)')
-        $liste.Add('  6. Waffen-Geometrie-Abnahme: milly.exe --pruefe-waffen alle')
+        $liste.Add('     - t4_sandbox_menue: --hidden --mute --sandbox --no-update --no-diagnostics-upload --test-image sandbox --window 1920x1080 --resolution 1920x1080 -> sandbox.png (> 40 KB)')
+        $liste.Add('  6. Waffen-Geometrie-Abnahme: milly.exe --check-weapons all')
     }
     return $liste
 }
@@ -293,7 +293,7 @@ try {
             @{ Name = 'assets\lang\de.toml VEX-Texte'; Ok = ($deToml -match 'kommandant_vex|vex\.') },
             @{ Name = 'assets\icons\enemy_vex.svg'; Ok = ((Test-Path $svgPfad) -and ((LeseUtf8 $svgPfad) -match '<svg')) },
             @{ Name = 'tests\test_boss_vex.cpp'; Ok = ((Test-Path $vexTestPfad) -and ((LeseUtf8 $vexTestPfad) -match 'Phase-2-Boss VEX')) },
-            @{ Name = 'client\options.cpp --test-vex*'; Ok = (($optCpp -match '--test-vex') -and ($optCpp -match '--test-vex-phase') -and ($optCpp -match '--test-vex-effekt')) },
+            @{ Name = 'client\options.cpp --test-vex*'; Ok = (($optCpp -match '--test-vex') -and ($optCpp -match '--test-vex-phase') -and ($optCpp -match '--test-vex-effect')) },
             @{ Name = 'Release-Binaerdateien (milly, milly_tests, milly_server)'; Ok = ((Test-Path $milly) -and (Test-Path $tests) -and (Test-Path $serverExe)) }
         )
 
@@ -363,8 +363,8 @@ try {
                 Melde 'T1: milly_tests.exe -sf="*Phase-2-Boss VEX*"' ($t1Kern.Code -eq 0 -and $t1Passed -gt 0 -and $t1Failed -eq 0) "passed=$t1Passed, failed=$t1Failed, code=$($t1Kern.Code)"
 
                 $t1Smoke = StarteMillySpiel 't1_vex_smoke' @(
-                    '--szene', 'wellen', '--test-vex', '--fenster', '1920x1080', '--aufloesung', '1920x1080',
-                    '--screenshot-takt', '5', '--ende-takt', '6'
+                    '--scene', 'wellen', '--test-vex', '--window', '1920x1080', '--resolution', '1920x1080',
+                    '--screenshot-tick', '5', '--end-tick', '6'
                 )
                 [void](PruefeBildLauf 'T1: Sandbox-VEX-Smoke (--test-vex)' $t1Smoke)
             }
@@ -373,8 +373,8 @@ try {
             if (SollTier '2') {
                 Write-Host '=== Tier 2: Lautlose Audio-Pruefung, Negative CLI & Determinismus ==='
                 $t2Audio = StarteMillySpiel 't2_audio' @(
-                    '--szene', 'wellen', '--test-vex', '--test-vex-effekt', 'alle',
-                    '--fenster', '1280x720', '--aufloesung', '1280x720', '--ende-takt', '20'
+                    '--scene', 'wellen', '--test-vex', '--test-vex-effect', 'alle',
+                    '--window', '1280x720', '--resolution', '1280x720', '--end-tick', '20'
                 ) -MitTonLeise
                 $tonAn = ($t2Audio.Protokoll -match 'Ton: an')
                 $soundAnzahl = 0
@@ -383,24 +383,24 @@ try {
                 }
                 $soundFehlen = ($t2Audio.Protokoll -match 'Sound-Dateien fehlen')
                 $audioSauber = PruefeProtokollSauber $t2Audio.Protokoll
-                Melde 'T2: Lautlose Sound-Asset-Pruefung (--lautstaerke 0)' `
+                Melde 'T2: Lautlose Sound-Asset-Pruefung (--volume 0)' `
                     ($t2Audio.Code -eq 0 -and $tonAn -and $soundAnzahl -ge 100 -and -not $soundFehlen -and $audioSauber) `
                     "Code=$($t2Audio.Code), TonAn=$tonAn, Geladen=$soundAnzahl, Fehlend=$soundFehlen"
 
                 foreach ($neg in @(
-                    @{ Name = 'T2: Negativ-CLI --test-vex-phase 0'; Args = @('--szene', 'wellen', '--test-vex', '--test-vex-phase', '0', '--ende-takt', '2') },
-                    @{ Name = 'T2: Negativ-CLI --test-vex-phase 4'; Args = @('--szene', 'wellen', '--test-vex', '--test-vex-phase', '4', '--ende-takt', '2') },
-                    @{ Name = 'T2: Negativ-CLI --test-vex-effekt ungueltig'; Args = @('--szene', 'wellen', '--test-vex', '--test-vex-effekt', 'ungueltig', '--ende-takt', '2') }
+                    @{ Name = 'T2: Negativ-CLI --test-vex-phase 0'; Args = @('--scene', 'wellen', '--test-vex', '--test-vex-phase', '0', '--end-tick', '2') },
+                    @{ Name = 'T2: Negativ-CLI --test-vex-phase 4'; Args = @('--scene', 'wellen', '--test-vex', '--test-vex-phase', '4', '--end-tick', '2') },
+                    @{ Name = 'T2: Negativ-CLI --test-vex-effect ungueltig'; Args = @('--scene', 'wellen', '--test-vex', '--test-vex-effect', 'ungueltig', '--end-tick', '2') }
                 )) {
                     $ord = ($neg.Name -replace '[^a-zA-Z0-9_]', '_')
                     $negRes = StarteMillySpiel $ord $neg.Args
                     Melde $neg.Name ($negRes.Code -eq 2) "Exit=$($negRes.Code)"
                 }
 
-                $detArgs = @('--schnell', '--szene', 'wellen', '--test-vex', '--saat', '2026', '--fenster', '1280x720', '--aufloesung', '1280x720')
-                $det1 = StarteMillySpiel 't2_det1' ($detArgs + @('--screenshot-takt', '40', '--ende-takt', '41'))
-                $det2 = StarteMillySpiel 't2_det2' ($detArgs + @('--screenshot-takt', '40', '--ende-takt', '41'))
-                $gegen = StarteMillySpiel 't2_gegen' ($detArgs + @('--screenshot-takt', '41', '--ende-takt', '42'))
+                $detArgs = @('--fast', '--scene', 'wellen', '--test-vex', '--seed', '2026', '--window', '1280x720', '--resolution', '1280x720')
+                $det1 = StarteMillySpiel 't2_det1' ($detArgs + @('--screenshot-tick', '40', '--end-tick', '41'))
+                $det2 = StarteMillySpiel 't2_det2' ($detArgs + @('--screenshot-tick', '40', '--end-tick', '41'))
+                $gegen = StarteMillySpiel 't2_gegen' ($detArgs + @('--screenshot-tick', '41', '--end-tick', '42'))
 
                 $p1 = PruefeBildLauf 'T2: Determinismus Lauf 1 (Takt 40)' $det1
                 $p2 = PruefeBildLauf 'T2: Determinismus Lauf 2 (Takt 40)' $det2
@@ -410,11 +410,11 @@ try {
                 $hash2 = PruefsummeKern $det2.Protokoll
                 Melde 'T2: Spielkern-Pruefsumme Lauf 1 == Lauf 2' ($hash1 -ne '' -and $hash1 -eq $hash2) "Hash1=$hash1, Hash2=$hash2"
 
-                $vglGleich = StarteExe $milly @('--vergleiche', $p1, $p2)
-                Melde 'T2: --vergleiche Lauf 1 == Lauf 2 (Exit 0)' ($vglGleich.Code -eq 0) "Code=$($vglGleich.Code)"
+                $vglGleich = StarteExe $milly @('--compare', $p1, $p2)
+                Melde 'T2: --compare Lauf 1 == Lauf 2 (Exit 0)' ($vglGleich.Code -eq 0) "Code=$($vglGleich.Code)"
 
-                $vglDiff = StarteExe $milly @('--vergleiche', $p1, $pg)
-                Melde 'T2: --vergleiche Gegenprobe Takt 40 != Takt 41 (Exit 1)' ($vglDiff.Code -eq 1) "Code=$($vglDiff.Code)"
+                $vglDiff = StarteExe $milly @('--compare', $p1, $pg)
+                Melde 'T2: --compare Gegenprobe Takt 40 != Takt 41 (Exit 1)' ($vglDiff.Code -eq 1) "Code=$($vglDiff.Code)"
             }
 
             # === TIER 3 ============================================================
@@ -434,7 +434,7 @@ try {
                     PruefeServerZiel '127.0.0.1'
                     $srvLog = Join-Path $aus 't3_server.log'
                     $srv = Start-Process -FilePath $serverExe -ArgumentList @(
-                        '--koop', '--port', "$Port", '--alles-frei', '--koop-dauer', '90', '--werte', 'config'
+                        '--coop', '--port', "$Port", '--unlock-all', '--coop-duration', '90', '--config', 'config'
                     ) -WindowStyle Hidden -PassThru -RedirectStandardOutput $srvLog
                     $script:spawnedProzesse.Add($srv)
 
@@ -449,13 +449,13 @@ try {
                         $cDir = Join-Path $aus $c.Dir
                         New-Item -ItemType Directory -Force $cDir | Out-Null
                         $cArgs = @(
-                            '--test-bild', 'koop_runde', '--test-bild-nach', '4',
-                            '--versteckt', '--stumm', '--sandkasten', '--kein-update', '--kein-diagnose-upload',
-                            '--fenster', '1280x720', '--aufloesung', '1280x720',
+                            '--test-image', 'coop_match', '--test-image-after', '4',
+                            '--hidden', '--mute', '--sandbox', '--no-update', '--no-diagnostics-upload',
+                            '--window', '1280x720', '--resolution', '1280x720',
                             '--server', '127.0.0.1', '--port', "$Port", '--name', $c.Name,
-                            '--bauten', (Join-Path $ausTmp ("bauten_" + $c.Name + ".toml")),
-                            '--fortschritt', (Join-Path $ausTmp ("stand_" + $c.Name + ".toml")),
-                            '--ausgabe', $cDir
+                            '--builds', (Join-Path $ausTmp ("bauten_" + $c.Name + ".toml")),
+                            '--save', (Join-Path $ausTmp ("stand_" + $c.Name + ".toml")),
+                            '--output', $cDir
                         )
                         $cp = Start-Process -FilePath $milly -ArgumentList $cArgs -WindowStyle Hidden -PassThru `
                             -RedirectStandardOutput (Join-Path $aus ($c.Name + '.log'))
@@ -483,7 +483,7 @@ try {
                     $laeuftMuster = 'Koop-Runde: l' + [char]0x00E4 + 'uft'
                     foreach ($item in $clientProcs) {
                         $prot = LeseUtf8 (Join-Path $item.Dir 'protokoll.txt')
-                        $png = Join-Path $item.Dir 'koop_runde.png'
+                        $png = Join-Path $item.Dir 'coop_match.png'
                         $pngSize = if (Test-Path $png) { (Get-Item $png).Length } else { 0 }
                         if (Test-Path $png) { $script:bilder.Add($png) }
                         $cOk = ($prot -match $laeuftMuster) -and ($prot -match '[1-9]\d* Mitspieler im Bild-Zustand') -and `
@@ -496,59 +496,59 @@ try {
             # === TIER 4 ============================================================
             if (SollTier '4') {
                 Write-Host '=== Tier 4: Visuelle Matrix (1920x1080), Shake, Effekte & Aufloesungen ==='
-                $basis1080 = @('--schnell', '--szene', 'wellen', '--saat', '7', '--fenster', '1920x1080', '--aufloesung', '1920x1080')
+                $basis1080 = @('--fast', '--scene', 'wellen', '--seed', '7', '--window', '1920x1080', '--resolution', '1920x1080')
 
-                # 1. Landung mit aktivem Shake (KEIN --test-kamera!) + Gegenprobe kamera_wackeln = 0
-                $t4Landung = StarteMillySpiel 't4_landung' ($basis1080 + @(
-                    '--test-vex', '--test-vex-effekt', 'landung', '--test-ort', '0,1.7,-12', '--test-blick', '0,-0.08',
-                    '--screenshot-takt', '3', '--ende-takt', '4'
+                # 1. Landung mit aktivem Shake (KEIN --test-camera!) + Gegenprobe kamera_wackeln = 0
+                $t4Landung = StarteMillySpiel 't4_landing' ($basis1080 + @(
+                    '--test-vex', '--test-vex-effect', 'landing', '--test-pos', '0,1.7,-12', '--test-look', '0,-0.08',
+                    '--screenshot-tick', '3', '--end-tick', '4'
                 ))
                 [void](PruefeBildLauf 'T4: Landung 1920x1080 Bild & Protokoll' $t4Landung)
                 $wackelnMit = WackelnSumme $t4Landung.Protokoll
-                Melde 'T4: Landung loest Kamera-Wackeln > 0.05 Grad aus (ohne --test-kamera)' ($wackelnMit -gt 0.05) ("Summe={0:F3} Grad" -f $wackelnMit)
+                Melde 'T4: Landung loest Kamera-Wackeln > 0.05 Grad aus (ohne --test-camera)' ($wackelnMit -gt 0.05) ("Summe={0:F3} Grad" -f $wackelnMit)
 
-                $t4LandungOhne = StarteMillySpiel 't4_landung_ohne_wackeln' ($basis1080 + @(
-                    '--test-vex', '--test-vex-effekt', 'landung', '--test-ort', '0,1.7,-12', '--test-blick', '0,-0.08',
-                    '--einstellungen', $wackeln0Pfad, '--screenshot-takt', '3', '--ende-takt', '4'
+                $t4LandungOhne = StarteMillySpiel 't4_landing_ohne_wackeln' ($basis1080 + @(
+                    '--test-vex', '--test-vex-effect', 'landing', '--test-pos', '0,1.7,-12', '--test-look', '0,-0.08',
+                    '--settings', $wackeln0Pfad, '--screenshot-tick', '3', '--end-tick', '4'
                 ))
                 [void](PruefeBildLauf 'T4: Landung Gegenprobe (kamera_wackeln=0) Bild & Protokoll' $t4LandungOhne)
                 $wackelnOhne = WackelnSumme $t4LandungOhne.Protokoll
                 Melde 'T4: Gegenprobe kamera_wackeln=0 ergibt exakt 0.00 Grad' ($wackelnOhne -eq 0.0) ("Summe={0:F3} Grad" -f $wackelnOhne)
 
                 # 2. Phasen 1, 2, 3 + Ohne-HUD + Pixel-Diff-Gegenproben
-                $p1Run = StarteMillySpiel 't4_phase1' ($basis1080 + @('--test-vex', '--test-vex-phase', '1', '--screenshot-takt', '5', '--ende-takt', '6'))
-                $p2Run = StarteMillySpiel 't4_phase2' ($basis1080 + @('--test-vex', '--test-vex-phase', '2', '--screenshot-takt', '5', '--ende-takt', '6'))
-                $p3Run = StarteMillySpiel 't4_phase3' ($basis1080 + @('--test-vex', '--test-vex-phase', '3', '--screenshot-takt', '5', '--ende-takt', '6'))
-                $p1OhneHud = StarteMillySpiel 't4_phase1_ohne_hud' ($basis1080 + @('--test-vex', '--test-vex-phase', '1', '--test-ohne-anzeige', '--screenshot-takt', '5', '--ende-takt', '6'))
+                $p1Run = StarteMillySpiel 't4_phase1' ($basis1080 + @('--test-vex', '--test-vex-phase', '1', '--screenshot-tick', '5', '--end-tick', '6'))
+                $p2Run = StarteMillySpiel 't4_phase2' ($basis1080 + @('--test-vex', '--test-vex-phase', '2', '--screenshot-tick', '5', '--end-tick', '6'))
+                $p3Run = StarteMillySpiel 't4_phase3' ($basis1080 + @('--test-vex', '--test-vex-phase', '3', '--screenshot-tick', '5', '--end-tick', '6'))
+                $p1OhneHud = StarteMillySpiel 't4_phase1_ohne_hud' ($basis1080 + @('--test-vex', '--test-vex-phase', '1', '--test-no-hud', '--screenshot-tick', '5', '--end-tick', '6'))
 
                 $pngP1 = PruefeBildLauf 'T4: Phase 1 (1920x1080)' $p1Run
                 [void](PruefeBildLauf 'T4: Phase 2 (1920x1080)' $p2Run)
                 $pngP3 = PruefeBildLauf 'T4: Phase 3 (1920x1080)' $p3Run
                 $pngP1Ohne = PruefeBildLauf 'T4: Phase 1 ohne HUD (1920x1080)' $p1OhneHud
 
-                $vglP1P3 = StarteExe $milly @('--vergleiche', $pngP1, $pngP3)
-                Melde 'T4: --vergleiche Phase 1 != Phase 3 (Exit 1)' ($vglP1P3.Code -eq 1) "Code=$($vglP1P3.Code)"
+                $vglP1P3 = StarteExe $milly @('--compare', $pngP1, $pngP3)
+                Melde 'T4: --compare Phase 1 != Phase 3 (Exit 1)' ($vglP1P3.Code -eq 1) "Code=$($vglP1P3.Code)"
 
-                $vglHud = StarteExe $milly @('--vergleiche', $pngP1, $pngP1Ohne)
-                Melde 'T4: --vergleiche Phase 1 mit HUD != ohne HUD (Exit 1)' ($vglHud.Code -eq 1) "Code=$($vglHud.Code)"
+                $vglHud = StarteExe $milly @('--compare', $pngP1, $pngP1Ohne)
+                Melde 'T4: --compare Phase 1 mit HUD != ohne HUD (Exit 1)' ($vglHud.Code -eq 1) "Code=$($vglHud.Code)"
 
                 # 3. Alle Kampf- und HUD-Effekte (1920x1080)
                 $effektMatrix = @(
                     @{ Effekt = 'laser'; Phase = '1' },
-                    @{ Effekt = 'moerser'; Phase = '1' },
-                    @{ Effekt = 'raketen'; Phase = '2' },
-                    @{ Effekt = 'stromausfall'; Phase = '2' },
+                    @{ Effekt = 'mortar'; Phase = '1' },
+                    @{ Effekt = 'rockets'; Phase = '2' },
+                    @{ Effekt = 'blackout'; Phase = '2' },
                     @{ Effekt = 'schild'; Phase = '2' },
                     @{ Effekt = 'napalm'; Phase = '3' },
-                    @{ Effekt = 'sprung'; Phase = '3' },
-                    @{ Effekt = 'leibwaechter'; Phase = '3' },
+                    @{ Effekt = 'jump'; Phase = '3' },
+                    @{ Effekt = 'bodyguards'; Phase = '3' },
                     @{ Effekt = 'buff'; Phase = '3' },
                     @{ Effekt = 'alle'; Phase = '3' }
                 )
                 foreach ($em in $effektMatrix) {
                     $effRun = StarteMillySpiel ("t4_effekt_" + $em.Effekt) ($basis1080 + @(
-                        '--test-vex', '--test-vex-phase', $em.Phase, '--test-vex-effekt', $em.Effekt,
-                        '--screenshot-takt', '6', '--ende-takt', '7'
+                        '--test-vex', '--test-vex-phase', $em.Phase, '--test-vex-effect', $em.Effekt,
+                        '--screenshot-tick', '6', '--end-tick', '7'
                     ))
                     [void](PruefeBildLauf "T4: Effekt '$($em.Effekt)' (Phase $($em.Phase), 1920x1080)" $effRun)
                 }
@@ -556,22 +556,22 @@ try {
                 # 4. Aufloesungsproben 720p & 1440p
                 foreach ($res in @('1280x720', '2560x1440')) {
                     $resRun = StarteMillySpiel ("t4_res_" + $res) @(
-                        '--schnell', '--szene', 'wellen', '--saat', '7',
-                        '--fenster', $res, '--aufloesung', $res,
-                        '--test-vex', '--test-vex-phase', '2', '--screenshot-takt', '5', '--ende-takt', '6'
+                        '--fast', '--scene', 'wellen', '--seed', '7',
+                        '--window', $res, '--resolution', $res,
+                        '--test-vex', '--test-vex-phase', '2', '--screenshot-tick', '5', '--end-tick', '6'
                     )
                     [void](PruefeBildLauf "T4: Layout-Probe Phase 2 ($res)" $resRun)
                 }
 
                 # 5. Sandkasten-Menue VEX-Spawn-Schalter (1920x1080)
-                $t4Sandkasten = StarteMillySpiel 't4_sandkasten_menue' @(
-                    '--test-bild', 'sandkasten', '--fenster', '1920x1080', '--aufloesung', '1920x1080'
+                $t4Sandkasten = StarteMillySpiel 't4_sandbox_menue' @(
+                    '--test-image', 'sandbox', '--window', '1920x1080', '--resolution', '1920x1080'
                 )
-                [void](PruefeBildLauf 'T4: Sandkasten-Menue (--test-bild sandkasten)' $t4Sandkasten 'sandkasten.png')
+                [void](PruefeBildLauf 'T4: Sandkasten-Menue (--test-image sandbox)' $t4Sandkasten 'sandbox.png')
 
                 # 6. Waffen-Geometrie-Abnahme
-                $waffenProbe = StarteExe $milly @('--pruefe-waffen', 'alle')
-                Melde 'T4: milly.exe --pruefe-waffen alle' ($waffenProbe.Code -eq 0) "Code=$($waffenProbe.Code)"
+                $waffenProbe = StarteExe $milly @('--check-weapons', 'alle')
+                Melde 'T4: milly.exe --check-weapons all' ($waffenProbe.Code -eq 0) "Code=$($waffenProbe.Code)"
             }
         }
     }

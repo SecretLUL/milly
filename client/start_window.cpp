@@ -41,16 +41,16 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     // neu startet: Das zählt nicht als eigene Startoption.
     std::size_t eigene = 0;
     for (std::size_t i = 1; i < texte.size(); ++i) {
-        if (texte[i] == "--nach-update") continue;
-        if (texte[i] == "--warte-pid") {
+        if (texte[i] == "--after-update") continue;
+        if (texte[i] == "--wait-pid") {
             if (i + 1 < texte.size()) ++i;
             continue;
         }
         ++eigene;
     }
     if (eigene == 0) {
-        // Doppelklick: ins Hauptmenü; die Runde wird mitgeschnitten, Ausgaben landen in output\spiel.
-        texte.insert(texte.end(), {"--hauptmenue", "--aufnehmen", "--ausgabe", "output\\spiel"});
+        // Double-click launch: open main menu; record inputs and write outputs to output\game.
+        texte.insert(texte.end(), {"--main-menu", "--record", "--output", "output\\game"});
     }
     std::vector<char*> zeiger;
     for (std::string& t : texte) zeiger.push_back(t.data());

@@ -57,13 +57,13 @@ TEST_CASE("Grundgeruest Feld & Killserien: alle Kennungen hin und zurueck, Zahle
     CHECK(ksKennungen.size() == static_cast<std::size_t>(KILLSTREAK_ANZAHL));
     CHECK(ksSymbole.size() == static_cast<std::size_t>(KILLSTREAK_ANZAHL));
     // Alte Kennung „moerserschlag“ (vor dem Werkbank-Redesign) gilt weiter.
-    CHECK(killstreakAusKennung("moerserschlag") == KillstreakArt::Moerserschlag);
+    CHECK(killstreakAusKennung("mortar") == KillstreakArt::Moerserschlag);
 
     // Drei neue Killserien auf den Plätzen: Loadout-Text hin und zurück.
     Loadout l;
     l.killstreaks = {KillstreakArt::JuggernautAnzug, KillstreakArt::StoerImpuls, KillstreakArt::Napalm};
     const std::string text = alsText(l);
-    CHECK(text.find("killstreaks=juggernaut_anzug,stoer_impuls,napalm") != std::string::npos);
+    CHECK(text.find("killstreaks=juggernaut,jammer_pulse,napalm") != std::string::npos);
     CHECK(loadoutAusText(text).killstreaks == l.killstreaks);
     l.killstreaks = {KillstreakArt::SpielerSentry, KillstreakArt::JaegerDrohnen, KillstreakArt::Uav};
     CHECK(loadoutAusText(alsTextMitgenommen(l)).killstreaks == l.killstreaks);
@@ -151,10 +151,11 @@ TEST_CASE("Grundgeruest Feld & Killserien: Werte laden, Kill-Zahlen ohne Gleichs
 
 TEST_CASE("Grundgeruest Feld & Killserien: Werte-Pruefung meldet Gleichstand bei den Kill-Zahlen") {
     std::string spieler = liesDatei("player.toml");
-    const std::string alt = "[ks_sentry]\nkills         = 7";
-    const std::size_t pos = spieler.find(alt);
+    const std::size_t secPos = spieler.find("[ks_sentry]");
+    REQUIRE(secPos != std::string::npos);
+    const std::size_t pos = spieler.find("7", secPos);
     REQUIRE(pos != std::string::npos);
-    spieler.replace(pos, alt.size(), "[ks_sentry]\nkills         = 6"); // wie der Stör-Impuls
+    spieler.replace(pos, 1, "6"); // wie der Stör-Impuls
     std::string fehler;
     const std::string wellen = liesDatei("waves.toml");
     const std::string perks = liesDatei("perks.toml");
@@ -508,8 +509,8 @@ TEST_CASE("Integration Feld & Killserien: KoopServer Test-Option (--test-killser
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
         server.schritt();
-        pumpe(host, "Host", "primaer=sturmgewehr", hostRunde, hostPlatz, hostSnap, hostSnapDa, &hostFeldKs, &hostHatFeldKs);
-        pumpe(gast, "Gast", "primaer=sturmgewehr;feld=sanitaeter_station;killstreaks=sentry,napalm,juggernaut_anzug",
+        pumpe(host, "Host", "primary=assault_rifle", hostRunde, hostPlatz, hostSnap, hostSnapDa, &hostFeldKs, &hostHatFeldKs);
+        pumpe(gast, "Gast", "primary=assault_rifle;field=medic;killstreaks=sentry,napalm,juggernaut",
               gastRunde, gastPlatz, gastSnap, gastSnapDa, nullptr, nullptr);
     };
 

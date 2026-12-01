@@ -13,7 +13,7 @@
 - **Dedicated Linux/Docker server:** `ghcr.io/secretlul/milly-server:latest` (also tagged as `:v1.0`, platform `linux/amd64`)
 - **Network ports:**
   - `27015/udp` — Required for co-op play (**UDP**, ENet! Not TCP!)
-  - `8770/tcp` — Optional for the account & save data API (only needed with `MILLY_KONTO_MODUS=1`; the client accepts **HTTPS ONLY** for this!)
+  - `8770/tcp` — Optional for the account & save data API (only needed with `MILLY_ACCOUNT_MODE=1`; the client accepts **HTTPS ONLY** for this!)
 
 ---
 
@@ -32,8 +32,8 @@ When a person gives you this link or text and asks for help setting up or hostin
      B) Via Tailscale / ZeroTier (free virtual LAN – **no** router port needed, ideal for friends over the internet)
      C) Publicly over the internet (router port forwarding or your own domain)
    - **Question 3 – Which game mode for server-side storage?**
-     A) **Simple direct co-op (default & recommended):** Everyone uses their local save data, **no** account login, **no** HTTPS certificate needed. Optional: *Sandbox mode (`--alles-frei`), where all weapons & attachments are unlocked right away?*
-     B) **Online accounts (`MILLY_KONTO_MODUS=1`):** Central player accounts and save data on the server *(strictly requires a domain with a valid HTTPS certificate in front of port `8770`!)*.
+     A) **Simple direct co-op (default & recommended):** Everyone uses their local save data, **no** account login, **no** HTTPS certificate needed. Optional: *Sandbox mode (`--unlock-all`), where all weapons & attachments are unlocked right away?*
+     B) **Online accounts (`MILLY_ACCOUNT_MODE=1`):** Central player accounts and save data on the server *(strictly requires a domain with a valid HTTPS certificate in front of port `8770`!)*.
 3. **After each answer, briefly check** whether any detail is still missing (e.g., router port forwarding for UDP `27015` only, client SmartScreen warning), and always explain at the end **how friends connect in the game**.
 
 ---
@@ -58,7 +58,7 @@ services:
       - TZ=Europe/Berlin
       - MILLY_PORT=27015
       # Optional: unlock everything right away (sandbox co-op):
-      # - MILLY_ALLES_FREI=1
+      # - MILLY_UNLOCK_ALL=1
     ports:
       - "27015:27015/udp"
     mem_limit: 512m
@@ -80,32 +80,32 @@ docker compose pull && docker compose up -d
     environment:
       - TZ=Europe/Berlin
       - MILLY_PORT=27015
-      - MILLY_KONTO_MODUS=1
+      - MILLY_ACCOUNT_MODE=1
       - MILLY_API_PORT=8770
       - MILLY_API_HOST=0.0.0.0
     volumes:
-      - ./daten:/app/daten
+      - ./data:/app/data
     ports:
       - "27015:27015/udp"
       - "127.0.0.1:8770:8770/tcp"
 ```
 All supported environment variables of the image:
 - `MILLY_PORT` (default: `27015`)
-- `MILLY_WERTE` (default: `/app/werte`)
-- `MILLY_KONTO_MODUS` (`0` = direct co-op, `1` = online accounts + API + multi-room)
-- `MILLY_DATEN` (default: `/app/daten`, stores accounts & authoritative save data)
+- `MILLY_CONFIG` (default: `/app/config`)
+- `MILLY_ACCOUNT_MODE` (`0` = direct co-op, `1` = online accounts + API + multi-room)
+- `MILLY_DATA` (default: `/app/data`, stores accounts & authoritative save data)
 - `MILLY_API_PORT` (default: `8770`)
 - `MILLY_API_HOST` (default: `0.0.0.0`)
-- `MILLY_ALLES_FREI` (`0` or `1` → sets `--alles-frei`)
+- `MILLY_UNLOCK_ALL` (`0` or `1` → sets `--unlock-all`)
 - `MILLY_EXTRA_ARGS` (optional additional CLI flags)
 
 ### B) Windows PC without Docker (simple for a game night)
 1. Build Milly yourself (`tools\build.bat release --ohne-linux`) → the server is located at `build\release\bin\milly_server.exe`.
 2. Start it in a PowerShell (in the directory containing `config\`):
    ```powershell
-   .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\config
+   .\build\release\bin\milly_server.exe --coop --port 27015 --config .\config
    ```
-   *(Optionally append `--alles-frei`, or for online accounts `--daten .\server_daten --api-port 8770 --api-host 127.0.0.1`.)*
+   *(Optionally append `--unlock-all`, or for online accounts `--data .\server_daten --api-port 8770 --api-host 127.0.0.1`.)*
 3. In Windows Firewall, allow **inbound UDP port 27015** (TCP is not enough!).
 
 ### C) Linux VPS HTTPS reverse proxy for online accounts (Caddy example)
@@ -135,7 +135,7 @@ For the actual game, keep **UDP port `27015`** open directly on the server (`sud
 - **"Server unreachable" even though the port is forwarded on the router:** Almost always **TCP** was accidentally forwarded instead of **UDP** for port `27015` (or Windows Firewall is blocking inbound UDP). Alternatively: DS-Lite / CGNAT from your internet provider → then **Tailscale** or **ZeroTier** solves the problem immediately without port forwarding.
 - **Account login fails:** `konto_api` in the client requires real **HTTPS** with a valid certificate (e.g., Let's Encrypt via Caddy or Nginx Proxy Manager); direct `http://...:8770` intentionally does not work.
 - **"Other game version (Net v…)":** Client and server must speak the same network protocol (currently `v15`). Update server and client to the same release (`v1.0` / `:latest`).
-- **Write errors in the `/app/daten` folder under Docker:** The container runs as `UID:GID 1000:1000`. If you mount `./daten:/app/daten`, the host folder must be writable for UID `1000` (`chown -R 1000:1000 ./daten`).
+- **Write errors in the `/app/data` folder under Docker:** The container runs as `UID:GID 1000:1000`. If you mount `./data:/app/data`, the host folder must be writable for UID `1000` (`chown -R 1000:1000 ./data`).
 
 ---
 

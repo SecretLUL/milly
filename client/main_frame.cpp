@@ -54,7 +54,7 @@ void baueBildSzene(AppZustand& a, FrameKontext& f) {
         baueWaffenformBild(*a.werte, a.wb.waffe, a.bild, a.o.testWaffenform == 1);
     } else if (a.wb.offen) {
         // M5d, Schritt 16.3 & Werkbank-Redesign: Bühnen-Modus synchronisieren und Vorschau-Waffe/-Teil live zeigen.
-        const bool sofortBuehne = (a.test.menueTest && a.o.testBild != "fahrt") || a.test.ablaufTest || a.o.testWerkbank;
+        const bool sofortBuehne = (a.test.menueTest && a.o.testBild != "flyby") || a.test.ablaufTest || a.o.testWerkbank;
         synchronisiereWerkbankBuehne(a.wb.ansicht, a.menue->werkbankSeite(), sofortBuehne, f.uiDt);
         if (a.menue->werkbankSeite() != a.wb.seiteVorher) {
             a.wb.seiteVorher = a.menue->werkbankSeite();
@@ -140,7 +140,7 @@ void baueBildSzene(AppZustand& a, FrameKontext& f) {
             a.ui.hauptmenueBlendetAus = false;
             a.ui.hauptmenueUiAlpha = 0.0f;
             a.wb.blendetAus = false;
-            a.wb.uiAlpha = (a.test.menueTest && a.o.testBild != "fahrt") ? 1.0f : 0.0f;
+            a.wb.uiAlpha = (a.test.menueTest && a.o.testBild != "flyby") ? 1.0f : 0.0f;
             a.protokoll.zeile("Werkbank geöffnet (aus dem Hauptmenü)");
         }
     } else {
@@ -330,7 +330,7 @@ void zeichneSchriftAnzeige(AppZustand& a, const FrameKontext& f, const AnzeigeZu
     }
     // M5d, Schritt 16.2: kurze Meldung unten rechts (Screenshot gespeichert).
     if (!a.ui.notizText.empty()) {
-        anzeige.zeichneNotiz(a.ui.notizText, "kamera", static_cast<float>(f.laufzeit - a.ui.notizStart), zeichner.breite(),
+        anzeige.zeichneNotiz(a.ui.notizText, "camera", static_cast<float>(f.laufzeit - a.ui.notizStart), zeichner.breite(),
                              zeichner.hoehe(), akzentRgb(a.einstellungen.akzent));
         if (f.laufzeit - a.ui.notizStart > 3.0) a.ui.notizText.clear();
     }

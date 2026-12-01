@@ -129,13 +129,12 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
     const ImVec2 groesse = fenster->Size;
     ImGui::SetNextWindowPos(fenster->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(std::min(groesse.x * 0.78f, 1180.0f), std::min(groesse.y * 0.84f, 820.0f)));
-    ImGui::Begin(T("klangprobe.titel", "Milly - Sound Preview (Old vs. New)"), nullptr,
+    ImGui::Begin(T("sound_preview.milly_sound_test_m5c_old", "Milly - Sound Test (M5c: Old vs. New)"), nullptr,
                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_NoSavedSettings);
 
     const TonStatus ts = ton.status();
-    ImGui::TextWrapped("%s", T("klangprobe.beschreibung",
-                               "Click any sound individually to compare old vs. new audio. "
+    ImGui::TextWrapped("%s", T("sound_preview.here_you_can_click_each", "Here you can click each sound individually and compare Old vs. New. Test with headphones; the game is paused."
                                "Test with headphones; the game is paused."));
     ImGui::Spacing();
 
@@ -190,7 +189,7 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
     };
 
     if (ImGui::BeginTabBar("SoundPreviewTabs")) {
-        if (ImGui::BeginTabItem(T("klangprobe.reiter_treffer", "Hits & Kills (Feedback)"))) {
+        if (ImGui::BeginTabItem(T("sound_preview.hits_kills_dopamine", "Hits & Kills (Dopamine)"))) {
             if (ImGui::BeginChild("kp_hits", ImVec2(0.0f, -46.0f), false)) {
                 if (ImGui::BeginTable("tbl_feedback", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
                     ImGui::TableSetupColumn("Sound", ImGuiTableColumnFlags_WidthStretch, 2.8f);
@@ -217,7 +216,7 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
             ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem(T("klangprobe.reiter_waffen", "Weapons (Layered)"))) {
+        if (ImGui::BeginTabItem(T("sound_preview.weapons_layered", "Weapons (Layered)"))) {
             if (ImGui::BeginChild("kp_weapons", ImVec2(0.0f, -46.0f), false)) {
                 if (ImGui::BeginTable("tbl_weapons", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
                     ImGui::TableSetupColumn("Weapon", ImGuiTableColumnFlags_WidthStretch, 2.2f);
@@ -304,7 +303,7 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
             ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem(T("klangprobe.reiter_welt", "Combat & World (New)"))) {
+        if (ImGui::BeginTabItem(T("sound_preview.combat_world_new", "Combat & World (New)"))) {
             if (ImGui::BeginChild("kp_world", ImVec2(0.0f, -46.0f), false)) {
                 auto gruppe = [](const char* titel) {
                     ImGui::Spacing();
@@ -357,7 +356,7 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
             ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem(T("klangprobe.reiter_raum", "Space, Reverb & Occlusion"))) {
+        if (ImGui::BeginTabItem(T("sound_preview.room_reverb_damping", "Room, Reverb & Damping"))) {
             if (ImGui::BeginChild("kp_space", ImVec2(0.0f, -46.0f), false)) {
                 ImGui::TextWrapped("Select an environment for reverb, then trigger a shot or explosion:");
                 ImGui::Spacing();
@@ -410,7 +409,7 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
             ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem(T("klangprobe.reiter_umgebung", "Ambience, Music & Voices (New)"))) {
+        if (ImGui::BeginTabItem(T("sound_preview.ambience_music_voices_new", "Ambience, Music & Voices (New)"))) {
             if (ImGui::BeginChild("kp_ambience", ImVec2(0.0f, -46.0f), false)) {
                 ImGui::SeparatorText("Menu & workbench music (always off in combat)");
                 ImGui::TextDisabled("\"Pondering the Cosmos\" (Ruskerdax, CC0) - plays in menus, workbench, lobby and results.");
@@ -467,7 +466,7 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
     }
 
     ImGui::Separator();
-    if (ImGui::Button(T("klangprobe.schliessen", "Back to Settings (Esc)"))) ergebnis.schliessen = true;
+    if (ImGui::Button(T("sound_preview.back_to_settings_esc", "Back to Settings (Esc)"))) ergebnis.schliessen = true;
     ImGui::End();
     e.begrenze();
     return ergebnis;

@@ -94,7 +94,7 @@ bool Ladebild::zeichne(const char* text, float anteil, const char* klein, const 
 bool zeigeLadebild(int schriftKandidat, int akzent, const char* bildDatei) {
     Ladebild bild(schriftKandidat, akzent);
     // Zweimal zeichnen: Bei doppeltem Bildpuffer steht das Bild dann sicher im sichtbaren Puffer.
-    const char* text = T("start.laedt", "Wird geladen …");
+    const char* text = T("startup.loading", "Loading …");
     bild.zeichne(text);
     return bild.zeichne(text, -1.0f, nullptr, bildDatei);
 }

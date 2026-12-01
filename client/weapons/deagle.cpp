@@ -26,7 +26,7 @@ const Vec3 ANHAENGER{-0.017f, -0.104f, -0.030f};
 void baueDeagle(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) {
     Bauer b{modell};
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "tarnfarbe";
+    const bool getarnt = kosmetik == "camo";
     // Authentischer gebürsteter Edelstahl: sattes metallisches Silber-Grau (kein überstrahltes Weiß!)
     unsigned int metallHell = 0x9CA5B0, metallMittel = 0x848E9A, metallDunkel = 0x6B7480;
     if (getarnt) {
@@ -45,19 +45,19 @@ void baueDeagle(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
         b.zylinderZ(mitte, durchmesser, laenge, farbe, metallArt);
     };
 
-    const bool jagd = t.form(Slot::UmbauKit) == "karabiner_kit";
+    const bool jagd = t.form(Slot::UmbauKit) == "carbine_kit";
     const std::string& lauf = t.form(Slot::Lauf);
 
     // --- Fester polygonaler Desert-Eagle-Laufblock (bleibt beim Schuss stehen!) --
     float laufExtra = 0.0f;
-    if (lauf == "lauf_lang") laufExtra = 0.068f;
-    else if (lauf == "lauf_carbon") laufExtra = -0.014f;
-    else if (lauf == "lauf_schwer") laufExtra = 0.036f;
+    if (lauf == "barrel_long") laufExtra = 0.068f;
+    else if (lauf == "barrel_carbon") laufExtra = -0.014f;
+    else if (lauf == "barrel_heavy") laufExtra = 0.036f;
     if (jagd) laufExtra += 0.075f;
     const float laufEnde = deagle::LAUF_ANFANG + laufExtra;
     const float splitZ = 0.036f; // Trennfuge zwischen festem Laufblock vorn und beweglichem Schlitten hinten
     const float chinStart = laufEnde - 0.017f;
-    const float blockBreite = lauf == "lauf_schwer" ? 0.0345f : 0.0305f;
+    const float blockBreite = lauf == "barrel_heavy" ? 0.0345f : 0.0305f;
     const float schieneStart = 0.068f;
     const float schieneEnde = laufEnde - 0.031f;
 
@@ -213,10 +213,10 @@ void baueDeagle(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
     metallKeil({0.0f, -0.0325f, 0.009f}, {0.0160f, 0.0080f, 0.012f}, metallMittel, drehungZ(PI)); // Übergang zum Griff
 
     // Gebogener schwarzer Abzug (Match-Abzug rot eloxiert)
-    const unsigned int abzugFarbe = t.form(Slot::Abzug) == "abzug_match" ? 0xC43A2E : DUNKEL;
+    const unsigned int abzugFarbe = t.form(Slot::Abzug) == "match_trigger" ? 0xC43A2E : DUNKEL;
     b.stahl({0.0f, -0.0135f, 0.030f}, {0.0062f, 0.0135f, 0.0062f}, abzugFarbe, drehungX(-0.14f));
     b.stahl({0.0f, -0.0240f, 0.033f}, {0.0062f, 0.0135f, 0.0058f}, abzugFarbe, drehungX(-0.48f));
-    if (t.form(Slot::Abzug) == "abzug_match") {
+    if (t.form(Slot::Abzug) == "match_trigger") {
         b.zylinderX({-0.0148f, -0.003f, 0.030f}, 0.0075f, 0.003f, 0xC8372B);
     }
 
@@ -249,19 +249,19 @@ void baueDeagle(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
     b.zylinderX({0.0f, -0.056f, -0.018f}, 0.0180f, 0.0370f, 0x22252A, InstanzArt::WaffenPolymer);
     b.zylinderX({0.0f, -0.088f, -0.040f}, 0.0052f, 0.0362f, STIFT, InstanzArt::WaffenBlank); // Griffschraube
 
-    if (griff == "griffband") {
+    if (griff == "grip_tape") {
         for (int i = 0; i < 4; ++i) {
             b.polymer({0.0f, -0.034f - 0.021f * static_cast<float>(i), -0.010f - 0.0045f * static_cast<float>(i)},
                       {0.0382f, 0.0105f, 0.0560f}, 0x8F7F5E, griffNeig);
         }
         b.polymer({-0.0155f, -0.003f, -0.014f}, {0.0045f, 0.010f, 0.028f}, 0x8F7F5E);
-    } else if (griff == "griff_schnellziel") {
+    } else if (griff == "grip_quick_ads") {
         for (int i = 0; i < 4; ++i) {
             b.polymer({0.0f, -0.034f - 0.021f * static_cast<float>(i), -0.010f - 0.0045f * static_cast<float>(i)},
                       {0.0382f, 0.0095f, 0.0560f}, 0xC83A28, griffNeig);
         }
         b.polymer({-0.0155f, -0.003f, -0.014f}, {0.0045f, 0.009f, 0.028f}, 0xC83A28);
-    } else if (griff == "griff_ergonomisch") {
+    } else if (griff == "grip_ergonomic") {
         b.polymer({0.0f, -0.059f, -0.042f}, {0.0348f, 0.092f, 0.015f}, GUMMI, griffNeig);
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.038f - 0.022f * static_cast<float>(i), 0.012f - 0.0046f * static_cast<float>(i)},
@@ -276,10 +276,10 @@ void baueDeagle(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
     if (tief > 0.01f) {
         b.stahl(Vec3{0.0f, -0.070f, -0.017f} + magVersatz, {0.024f, 0.104f, 0.043f}, DUNKEL, griffNeig);
     }
-    if (t.form(Slot::Magazin) == "magazin_erweitert") {
+    if (t.form(Slot::Magazin) == "mag_extended") {
         b.stahl(Vec3{0.0f, -0.138f, -0.032f} + magVersatz, {0.026f, 0.044f, 0.046f}, DUNKEL, griffNeig);
         b.stahl(Vec3{0.0f, -0.161f, -0.037f} + magVersatz, {0.032f, 0.010f, 0.053f}, STAHL, griffNeig);
-    } else if (t.form(Slot::Magazin) == "magazin_kompakt") {
+    } else if (t.form(Slot::Magazin) == "mag_compact") {
         b.stahl(Vec3{0.0f, -0.120f, -0.027f} + magVersatz, {0.028f, 0.005f, 0.048f}, DUNKEL, griffNeig);
     } else {
         // Flache schwarze Desert-Eagle-Bodenplatte direkt unter dem Edelstahl-Magwell
@@ -296,7 +296,7 @@ void baueDeagle(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
     } else {
         modell.muendung = {0.0f, deagle::LAUF_Y, laufEnde + 0.005f};
     }
-    if (t.form(Slot::Schaft) == "anschlagschaft" && haltung.schaftSichtbar) {
+    if (t.form(Slot::Schaft) == "shoulder_stock" && haltung.schaftSichtbar) {
         b.stahl({0.0f, -0.054f, -0.062f}, {0.026f, 0.032f, 0.032f}, DUNKEL);
         b.zylinderZ({0.013f, -0.054f, -0.162f}, 0.009f, 0.20f, STAHL);
         b.zylinderZ({-0.013f, -0.054f, -0.162f}, 0.009f, 0.20f, STAHL);
@@ -326,7 +326,7 @@ void baueDeagle(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mode
                InstanzArt::Leuchtend);
         modell.visierHoehe = yVis + 0.0074f;
     } else {
-        b.setze(versetze(M4_OPTIK, deagle::OPTIK, (optik == "rotpunkt_mini" || optik == "optik_mikro") ? 1.05f : 0.84f));
+        b.setze(versetze(M4_OPTIK, deagle::OPTIK, (optik == "red_dot_mini" || optik == "optic_micro") ? 1.05f : 0.84f));
         modell.visierHoehe = b.punkt({0.0f, zeichneOptik(b, optik), 0.0f}).y;
         b.zuruecksetzen();
     }

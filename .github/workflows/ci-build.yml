@@ -33,15 +33,15 @@ jobs:
         run: ./build/linux-release/bin/milly_tests --no-color
 
       - name: Verify weapon geometry (18/18)
-        run: ./build/linux-release/bin/milly --pruefe-waffen alle
+        run: ./build/linux-release/bin/milly --check-weapons all
 
       - name: Headless OpenGL startup & main menu screenshot (Xvfb)
         run: |
           xvfb-run -a -s "-screen 0 1280x720x24" \
-            ./build/linux-release/bin/milly --versteckt --stumm --sandkasten \
-            --test-bild hauptmenue --fenster 1280x720 --aufloesung 1280x720 \
-            --ausgabe output/ci_menue
-          test -s output/ci_menue/hauptmenue.png
+            ./build/linux-release/bin/milly --hidden --mute --sandbox \
+            --test-image main_menu --window 1280x720 --resolution 1280x720 \
+            --output output/ci_menu
+          test -s output/ci_menu/main_menu.png
 
       - name: Package portable Linux archive
         run: ./tools/package_linux.sh output/Milly-Linux-x86_64.tar.gz
@@ -76,4 +76,4 @@ jobs:
             if (-not (Test-Path $f)) { throw "Expected file missing: $f" }
           }
           .\build\release\bin\milly_tests.exe --no-color
-          .\build\release\bin\milly.exe --pruefe-waffen alle
+          .\build\release\bin\milly.exe --check-weapons all

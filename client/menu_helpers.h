@@ -40,7 +40,7 @@ inline std::string zahlText(float wert, int stellen) {
 }
 
 inline std::string levelText(const LevelStand& l) {
-    if (l.hoechstes) return T("allgemein.hoechstes_level", "höchstes Level");
+    if (l.hoechstes) return T("common.max_level", "max level");
     return tausender(l.xpImLevel) + " / " + tausender(l.xpFuersLevel) + " XP";
 }
 
@@ -100,9 +100,9 @@ inline unsigned int stufenRahmenRgb(MedaillenStufe stufe) {
 
 inline const char* medaillenStufeName(Medaille m) {
     switch (medaillenStufe(m)) {
-    case MedaillenStufe::Bronze: return T("fortschritt.stufe_bronze", "Bronze");
-    case MedaillenStufe::Silber: return T("fortschritt.stufe_silber", "Silber");
-    case MedaillenStufe::Gold: return T("fortschritt.stufe_gold", "Gold");
+    case MedaillenStufe::Bronze: return T("progress.bronze", "Bronze");
+    case MedaillenStufe::Silber: return T("progress.silver", "Silver");
+    case MedaillenStufe::Gold: return T("progress.gold", "Gold");
     }
     return "";
 }
@@ -110,45 +110,45 @@ inline const char* medaillenStufeName(Medaille m) {
 // Wofür es die Medaille gibt (ein Satz, für die Medaillen-Vitrine).
 inline const char* medaillenErklaerung(Medaille m) {
     switch (m) {
-    case Medaille::Kollateral: return T("fortschritt.medaille_kollateral", "Ein Schuss, zwei oder mehr Kills.");
-    case Medaille::Weitschuss: return T("fortschritt.medaille_weitschuss", "Kill aus großer Entfernung (ab 50 m).");
-    case Medaille::Wandkill: return T("fortschritt.medaille_wandkill", "Kill durch eine Wand.");
-    case Medaille::Kopfjaeger: return T("fortschritt.medaille_kopfjaeger", "Drei Kopfschuss-Kills hintereinander.");
-    case Medaille::Lautlos: return T("fortschritt.medaille_lautlos", "Messer-Kill von hinten, bevor der Gegner dich entdeckt hat.");
-    case Medaille::Feuerwerk: return T("fortschritt.medaille_feuerwerk", "Zwei oder mehr Kills mit einem Fass.");
-    case Medaille::Volltreffer: return T("fortschritt.medaille_volltreffer", "Zwei oder mehr Kills mit einer Granate.");
-    case Medaille::MessersSchneide: return T("fortschritt.medaille_messers_schneide", "Kill mit weniger als 20 Gesundheit.");
-    case Medaille::InBewegung: return T("fortschritt.medaille_in_bewegung", "Kill im Rutschen oder im Sprung.");
-    case Medaille::Dosenoeffner: return T("fortschritt.medaille_dosenoeffner", "Einen Gepanzerten mit einem Kopfschuss getötet.");
-    case Medaille::LetztePatrone: return T("fortschritt.medaille_letzte_patrone", "Kill mit der allerletzten Kugel im Magazin.");
-    case Medaille::EinSchussWunder: return T("fortschritt.medaille_ein_schuss_wunder", "Vollen Gegner mit einem einzigen Treffer erledigt.");
-    case Medaille::Blitzschuss: return T("fortschritt.medaille_blitzschuss", "Sniper-Kill kurz nach dem Anvisieren.");
-    case Medaille::Schnellzieher: return T("fortschritt.medaille_schnellzieher", "Kill kurz nach dem Waffenwechsel.");
-    case Medaille::Rauchgeist: return T("fortschritt.medaille_rauchgeist", "Kill durch dichten Rauch hindurch.");
-    case Medaille::UnterlaufAss: return T("fortschritt.medaille_unterlauf_ass", "Kill mit der Unterlauf-Schrotflinte oder dem Unterlauf-Granatwerfer.");
-    case Medaille::Entschaerft: return T("fortschritt.medaille_entschaerft", "Einen Bomber aus nächster Nähe vor dem Zünden erschossen.");
-    case Medaille::Kettenreaktion: return T("fortschritt.medaille_kettenreaktion", "Bomber-Tod oder Fass-Kette reißt weitere Gegner mit.");
-    case Medaille::DurchsVisier: return T("fortschritt.medaille_durchs_visier", "Einen Schildträger per Kopfschuss durch das zerschossene Visier erledigt.");
-    case Medaille::Gegensniper: return T("fortschritt.medaille_gegensniper", "Einen feindlichen Sniper im Anschlag ausgeschaltet.");
-    case Medaille::TankKnacker: return T("fortschritt.medaille_tank_knacker", "Den Rückentank des Pyromanen zur Explosion gebracht.");
-    case Medaille::Kurzschluss: return T("fortschritt.medaille_kurzschluss", "Die Schutz-Drohne des Technikers abgeschossen.");
-    case Medaille::Demontiert: return T("fortschritt.medaille_demontiert", "Ein zerstörbares Modul von Kommandant VEX abgesprengt.");
-    case Medaille::TodVonOben: return T("fortschritt.medaille_tod_von_oben", "Kill aus erhöhter Position (über 3 m über dem Gegner).");
-    case Medaille::Parkour: return T("fortschritt.medaille_parkour", "Kill kurz nach dem Hochklettern.");
-    case Medaille::Geblendet: return T("fortschritt.medaille_geblendet", "Einen geblendeten Gegner getötet.");
-    case Medaille::Falle: return T("fortschritt.medaille_falle", "Kill mit einer Claymore oder ferngezündetem C4.");
-    case Medaille::Feuerteufel: return T("fortschritt.medaille_feuerteufel", "Zwei oder mehr Feuer-Kills in kurzer Folge.");
-    case Medaille::Unantastbar: return T("fortschritt.medaille_unantastbar", "Eine komplette Welle ohne eigenen Schaden überstanden.");
-    case Medaille::Nachtjaeger: return T("fortschritt.medaille_nachtjaeger", "5 Kills während eines Stromausfalls.");
-    case Medaille::RisikoSieger: return T("fortschritt.medaille_risiko_sieger", "Eine angenommene Wellenrisiko-Welle überlebt.");
-    case Medaille::Schutzengel: return T("fortschritt.medaille_schutzengel", "Einen am Boden liegenden Mitspieler im Koop aufgehoben.");
-    case Medaille::LetzterAtemzug: return T("fortschritt.medaille_letzter_atemzug", "Am Boden mit der Last-Stand-Pistole einen Gegner erledigt.");
+    case Medaille::Kollateral: return T("progress.one_shot_two_or_more", "One shot, two or more kills.");
+    case Medaille::Weitschuss: return T("progress.kill_from_long_range_50", "Kill from long range (50 m+).");
+    case Medaille::Wandkill: return T("progress.kill_through_a_wall", "Kill through a wall.");
+    case Medaille::Kopfjaeger: return T("progress.three_headshot_kills_in_a", "Three headshot kills in a row.");
+    case Medaille::Lautlos: return T("progress.knife_kill_from_behind_before", "Knife kill from behind before the enemy spots you.");
+    case Medaille::Feuerwerk: return T("progress.two_or_more_kills_with", "Two or more kills with one explosive barrel.");
+    case Medaille::Volltreffer: return T("progress.two_or_more_kills_with_2", "Two or more kills with one grenade.");
+    case Medaille::MessersSchneide: return T("progress.kill_with_less_than_20", "Kill with less than 20 health.");
+    case Medaille::InBewegung: return T("progress.kill_while_sliding_or_jumping", "Kill while sliding or jumping.");
+    case Medaille::Dosenoeffner: return T("progress.killed_a_heavy_with_a", "Killed a Heavy with a headshot.");
+    case Medaille::LetztePatrone: return T("progress.kill_with_the_very_last", "Kill with the very last round in the magazine.");
+    case Medaille::EinSchussWunder: return T("progress.killed_a_full_health_enemy", "Killed a full-health enemy with a single hit.");
+    case Medaille::Blitzschuss: return T("progress.sniper_kill_shortly_after_aiming", "Sniper kill shortly after aiming.");
+    case Medaille::Schnellzieher: return T("progress.kill_shortly_after_switching_weapons", "Kill shortly after switching weapons.");
+    case Medaille::Rauchgeist: return T("progress.kill_through_thick_smoke", "Kill through thick smoke.");
+    case Medaille::UnterlaufAss: return T("progress.kill_with_the_underbarrel_shotgun", "Kill with the Underbarrel Shotgun or Underbarrel Grenade Launcher.");
+    case Medaille::Entschaerft: return T("progress.shot_a_bomber_point_blank", "Shot a Bomber point-blank before it detonated.");
+    case Medaille::Kettenreaktion: return T("progress.a_bomber_s_death_or", "A Bomber's death or an explosive-barrel chain takes out more enemies.");
+    case Medaille::DurchsVisier: return T("progress.killed_a_shieldbearer_with_a", "Killed a Shieldbearer with a headshot through the shattered visor.");
+    case Medaille::Gegensniper: return T("progress.took_out_an_enemy_sniper", "Took out an enemy Sniper while it was aiming.");
+    case Medaille::TankKnacker: return T("progress.set_off_the_pyro_s", "Set off the Pyro's backpack tank in an explosion.");
+    case Medaille::Kurzschluss: return T("progress.shot_down_the_technician_s", "Shot down the Technician's protection drone.");
+    case Medaille::Demontiert: return T("progress.blew_off_a_destructible_module", "Blew off a destructible module on Commander VEX.");
+    case Medaille::TodVonOben: return T("progress.kill_from_an_elevated_position", "Kill from an elevated position (over 3 m above the enemy).");
+    case Medaille::Parkour: return T("progress.kill_shortly_after_climbing_up", "Kill shortly after climbing up.");
+    case Medaille::Geblendet: return T("progress.killed_a_blinded_enemy", "Killed a blinded enemy.");
+    case Medaille::Falle: return T("progress.kill_with_a_claymore_or", "Kill with a Claymore or remotely detonated C4.");
+    case Medaille::Feuerteufel: return T("progress.two_or_more_fire_kills", "Two or more fire kills in quick succession.");
+    case Medaille::Unantastbar: return T("progress.survived_an_entire_wave_without", "Survived an entire wave without taking damage.");
+    case Medaille::Nachtjaeger: return T("progress.k_5_kills_during_a_blackout", "5 kills during a blackout.");
+    case Medaille::RisikoSieger: return T("progress.survived_an_accepted_wave_risk", "Survived an accepted Wave Risk wave.");
+    case Medaille::Schutzengel: return T("progress.revived_a_downed_teammate_in", "Revived a downed teammate in Co-op.");
+    case Medaille::LetzterAtemzug: return T("progress.killed_an_enemy_while_downed", "Killed an enemy while downed with the Last Stand pistol.");
     }
     return "";
 }
 
 inline std::string medaillenSymbolName(Medaille m) {
-    return std::string("medaille_") + medaillenKennung(m);
+    return std::string("medal_") + medaillenKennung(m);
 }
 
 inline ImU32 rgbZuImU32(unsigned int hex, float deckkraft = 1.0f) {
@@ -181,7 +181,7 @@ inline void menueAbzeichen(ImDrawList* d, Medaille m, float mx, float my, float 
 inline const char* waffenSymbolName(WaffenKlasse k) {
     static std::string namen[WAFFEN_ANZAHL];
     std::string& name = namen[static_cast<std::size_t>(k)];
-    if (name.empty()) name = std::string("waffe_") + waffenKennung(k);
+    if (name.empty()) name = std::string("weapon_") + waffenKennung(k);
     return name.c_str();
 }
 

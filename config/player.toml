@@ -1,287 +1,256 @@
-# Werte des Spielers. Du kannst sie ändern, während das Spiel läuft:
-# Datei speichern, das Spiel liest sie sofort neu ein.
-# Längen in Metern, Zeiten in Sekunden, Tempo in Metern pro Sekunde.
+# Player tuning values (live-reloaded on save). Distances in meters, times in seconds, speeds in m/s.
 
-[bewegung]
-lauf_tempo        = 5.0
-sprint_tempo      = 7.4
-duck_tempo        = 2.6
-ziel_tempo_faktor = 0.75   # beim Zielen läuft man langsamer (1.0 = gleich schnell)
-beschleunigung    = 55.0   # wie schnell man auf Tempo kommt
-bremsen           = 45.0   # wie schnell man stehen bleibt
-luft_steuerung    = 14.0   # wie stark man in der Luft noch lenken kann
-sprung_hoehe      = 1.05
-schwerkraft       = 22.0   # höher = man fällt schneller (echte Erde: 9.8)
+[movement]
+walk_speed        = 5.0
+sprint_speed      = 7.4
+crouch_speed        = 2.6
+ads_speed_factor = 0.75
+acceleration    = 55.0
+deceleration           = 45.0
+air_control    = 14.0
+jump_height      = 1.05
+gravity       = 22.0
 
-[rutschen]
-mindest_tempo = 6.0   # so schnell muss man sein, um ins Rutschen zu kommen
-start_tempo   = 9.5   # Tempo direkt zu Beginn des Rutschens
-reibung       = 7.0   # wie schnell das Rutschen langsamer wird
-ende_tempo    = 3.0   # darunter hört das Rutschen auf
-abklingzeit   = 0.5   # Pause, bevor man wieder rutschen kann
+[slide]
+min_speed = 6.0
+start_speed   = 9.5
+friction       = 7.0
+end_speed    = 3.0
+cooldown   = 0.5
 
-[klettern]
-min_hoehe  = 0.6    # niedrigere Kanten steigt man einfach hoch
-max_hoehe  = 2.2    # höhere Kanten erreicht man nicht
-reichweite = 0.75   # so nah muss man an der Kante stehen
-dauer      = 0.40   # Dauer für eine 1 m hohe Kante; höhere dauern etwas länger
+[mantle]
+min_height  = 0.6
+max_height  = 2.2
+range = 0.75
+duration      = 0.40
 
-[koerper]
+[body]
 radius             = 0.35
-hoehe_stehend      = 1.80
-hoehe_geduckt      = 1.10
-augenhoehe_stehend = 1.65
-augenhoehe_geduckt = 0.95
-duck_dauer         = 0.14
+standing_height      = 1.80
+crouch_height      = 1.10
+standing_eye_height = 1.65
+crouch_eye_height = 0.95
+crouch_duration         = 0.14
 
-[gesundheit]
-maximum                   = 150    # Ammar, 25.11.2026 (vorher 100): das Spiel war zu schwer
-regeneration_verzoegerung = 4.0    # so lange ohne Treffer, dann heilt man
-regeneration_pro_sekunde  = 30
-neustart_nach_tod         = 3.0
+[health]
+max                   = 150
+regen_delay = 4.0
+regen_per_second  = 30
+respawn_delay         = 3.0
 
-# --- Ausrüstung (M3) ---
+# --- Equipment (M3) ---
 
-# Panzerung: fängt Schaden ab, bevor die Gesundheit sinkt. Lädt sich nicht von
-# selbst auf; man setzt Platten ein (Taste E) oder bekommt sie in der Wellenpause.
-[panzerung]
-platten           = 3      # so viele Platten passen in die Weste
-punkte_pro_platte = 60     # Ammar, 25.11.2026 (vorher 50)
-ersatz_start      = 2      # Ersatzplatten zu Beginn einer Runde
-ersatz_max        = 5      # höchstens so viele Ersatzplatten
-einsetzen_dauer   = 1.0    # Sekunden pro Platte; man kann dabei nicht schießen
+[armor]
+plates           = 3
+points_per_plate = 60
+reserve_start      = 2
+reserve_max        = 5
+insert_duration   = 1.0
 
-# Messer (Taste F = Schnellstich; Taste 4 = Kampfmesser als eigener Waffenplatz)
-[messer]
-schaden                    = 150
-reichweite                 = 2.0    # so nah muss der Gegner sein ...
-ausfall_reichweite         = 3.0    # ... oder so nah, dann zieht dich ein Ausfallschritt heran
-dauer                      = 0.5    # Sekunden für einen Stich
-treffer_nach               = 0.15   # so spät nach dem Tastendruck trifft der Stich
-rueckseite_winkel          = 100    # Grad: Stich von hinten (tötet jeden Gegner sofort)
-ausgeruestet_tempo_faktor  = 1.15   # +15 % Lauf-/Sprinttempo mit ausgerüstetem Messer
-ausgeruestet_rutsch_faktor = 1.08   # +8 % Rutsch-Schub mit ausgerüstetem Messer
-ziehen                     = 0.28   # Sekunden zum Ziehen des Kampfmessers
-schnell_dauer              = 0.34   # LMB: schneller Hieb (Sekunden)
-schnell_treffer_nach       = 0.11   # LMB: Trefferzeitpunkt
-schnell_schaden            = 110    # LMB: Schaden pro Hieb
-schnell_reichweite         = 2.3    # LMB: Reichweite (Meter)
-schwer_dauer               = 0.56   # RMB: schwerer Stich (Sekunden)
-schwer_treffer_nach        = 0.17   # RMB: Trefferzeitpunkt
-schwer_schaden             = 180    # RMB: Schaden pro Schwerstich
-schwer_reichweite          = 3.1    # RMB: Reichweite inkl. Ausfallschritt (Meter)
+[knife]
+damage                    = 150
+range                 = 2.0
+lunge_range         = 3.0
+duration                      = 0.5
+hit_delay               = 0.15
+backstab_angle          = 100
+equipped_speed_factor  = 1.15
+equipped_slide_factor = 1.08
+draw_time                     = 0.28
+quick_duration              = 0.34
+quick_hit_delay       = 0.11
+quick_damage            = 110
+quick_range         = 2.3
+heavy_duration               = 0.56
+heavy_hit_delay        = 0.17
+heavy_damage             = 180
+heavy_range          = 3.1
 
-# Munition im Wellen-Modus (in den anderen Szenen bleibt die Reserve unbegrenzt).
-# Die Wellenpause füllt alles auf. Die Reserve der Waffen selbst steht seit M4
-# bei jeder Waffe in weapons.toml (reserve_magazine).
-[munition]
-granatwerfer_reserve = 3    # Granaten für den Unterlauf-Granatwerfer
-schrot_reserve       = 12   # Schuss für die Unterlauf-Schrotflinte
+[ammo]
+grenade_launcher_reserve = 3
+buckshot_reserve       = 12
 
-# Serien (M5a): mehrere Kills kurz nacheinander. Doppel-Kill, Dreifach-Kill,
-# Vierfach-Kill, Rampage (5), Unaufhaltsam (ab 6). Die Bonus-XP zählen nur
-# fürs Spielerlevel (wie die Zwischenziele), nicht fürs Waffenlevel.
-[serien]
-fenster         = 3.0   # Sekunden: so lange nach einem Kill zählt der nächste zur Serie
-xp_doppel       = 25
-xp_dreifach     = 50
-xp_vierfach     = 75
+[streaks]
+window         = 3.0
+xp_double       = 25
+xp_triple     = 50
+xp_quad     = 75
 xp_rampage      = 100
-xp_unaufhaltsam = 25    # je weiterem Kill ab dem sechsten
+xp_unstoppable = 25
 
-# Medaillen (M5a + 30.11.2026) für besondere Kills & Aktionen, Bonus-XP nur fürs Spielerlevel.
-[medaillen]
-weitschuss_ab          = 50.0   # Meter: Kill aus mindestens dieser Entfernung
-messers_schneide_unter = 20.0   # Gesundheit: Kill mit weniger als so viel Gesundheit
-blitzschuss_bis        = 0.65   # Sekunden: Sniper-Kill kurz nach dem Anvisieren
-schnellzieher_bis      = 2.0    # Sekunden: Kill kurz nach dem Waffenwechsel
-entschaerft_unter      = 5.0    # Meter: Bomber auf kurze Distanz erschossen
-tod_von_oben_ab        = 3.0    # Meter: Höhenunterschied über dem Gegner
-parkour_bis            = 2.5    # Sekunden: Kill kurz nach dem Hochklettern
-feuerteufel_fenster    = 4.0    # Sekunden: Zeitfenster für 2+ Feuer-Kills
-nachtjaeger_kills      = 5      # Kills während eines Stromausfalls
+[medals]
+long_shot_min          = 50.0
+knife_edge_max = 20.0
+snapshot_max        = 0.65
+quick_draw_max      = 2.0
+defused_max      = 5.0
+death_from_above_min        = 3.0
+parkour_max            = 2.5
+firebug_window    = 4.0
+night_hunter_kills      = 5
 # --- Bestehende 10 Medaillen ---
-xp_kollateral          = 250    # [Gold]   ein Schuss, zwei oder mehr Kills
-xp_weitschuss          = 125    # [Silber] Kill aus mindestens 50 m
-xp_wandkill            = 125    # [Silber] Kill durch eine Wand
-xp_kopfjaeger          = 250    # [Gold]   drei Kopfschuss-Kills hintereinander
-xp_lautlos             = 125    # [Silber] Messer von hinten, bevor der Gegner dich entdeckt hat
-xp_feuerwerk           = 150    # [Silber] zwei oder mehr Kills mit einem Fass
-xp_volltreffer         = 150    # [Silber] zwei oder mehr Kills mit einer Granate
-xp_messers_schneide    = 75     # [Bronze] Kill mit weniger als 20 Gesundheit
-xp_in_bewegung         = 50     # [Bronze] Kill im Rutschen oder im Sprung
-xp_dosenoeffner        = 125    # [Silber] Gepanzerter per Kopfschuss getötet
+xp_collateral          = 250
+xp_long_shot          = 125
+xp_wallbang            = 125
+xp_headhunter          = 250
+xp_silent             = 125
+xp_fireworks           = 150
+xp_bullseye         = 150
+xp_knife_edge    = 75
+xp_on_the_move         = 50
+xp_can_opener        = 125
 # --- Neue 23 Medaillen ---
-xp_letzte_patrone      = 75     # [Bronze] Kill mit der allerletzten Kugel im Magazin
-xp_ein_schuss_wunder   = 75     # [Bronze] Vollen Gegner mit einem einzigen Treffer erledigt
-xp_blitzschuss         = 150    # [Silber] Sniper-Kill kurz nach dem Anvisieren
-xp_schnellzieher       = 75     # [Bronze] Kill kurz nach dem Waffenwechsel
-xp_rauchgeist          = 150    # [Silber] Kill durch Rauch hindurch
-xp_unterlauf_ass       = 75     # [Bronze] Kill mit Unterlauf-Schrotflinte oder -Granatwerfer
-xp_entschaerft         = 150    # [Silber] Bomber auf kurze Distanz erschossen
-xp_kettenreaktion      = 250    # [Gold]   Bomber-Tod oder Fass-Kette reißt weitere Gegner mit
-xp_durchs_visier       = 150    # [Silber] Schildträger per Kopfschuss durchs Sichtfenster erledigt
-xp_gegensniper         = 150    # [Silber] Feindlichen Sniper im Anschlag ausgeschaltet
-xp_tank_knacker        = 250    # [Gold]   Rückentank des Pyromanen zur Explosion gebracht
-xp_kurzschluss         = 175    # [Silber] Schutz-Drohne des Technikers abgeschossen
-xp_demontiert          = 300    # [Gold]   Zerstörbares Modul von Kommandant VEX abgesprengt
-xp_tod_von_oben        = 75     # [Bronze] Kill aus erhöhter Position (> 3 m über dem Gegner)
-xp_parkour             = 75     # [Bronze] Kill kurz nach dem Hochklettern
-xp_geblendet           = 75     # [Bronze] Geblendeten Gegner getötet
-xp_falle               = 75     # [Bronze] Kill mit Claymore oder C4
-xp_feuerteufel         = 150    # [Silber] 2+ Feuer-Kills in kurzer Zeit
-xp_unantastbar         = 300    # [Gold]   Komplette Welle ohne eigenen Schaden überstanden
-xp_nachtjaeger         = 175    # [Silber] 5 Kills während eines Stromausfalls
-xp_risiko_sieger       = 250    # [Gold]   Angenommene Wellenrisiko-Welle überlebt
-xp_schutzengel         = 150    # [Silber] Mitspieler im Koop aufgehoben
-xp_letzter_atemzug     = 250    # [Gold]   Im Last-Stand am Boden einen Gegner erledigt
+xp_last_round      = 75
+xp_one_shot_wonder   = 75
+xp_snapshot         = 150
+xp_quick_draw       = 75
+xp_smoke_ghost          = 150
+xp_underbarrel_ace       = 75
+xp_defused         = 150
+xp_chain_reaction      = 250
+xp_through_sights       = 150
+xp_counter_sniper         = 150
+xp_tank_cracker        = 250
+xp_short_circuit         = 175
+xp_dismantled          = 300
+xp_death_from_above        = 75
+xp_parkour             = 75
+xp_blinded           = 75
+xp_trap               = 75
+xp_firebug         = 150
+xp_untouchable         = 300
+xp_night_hunter         = 175
+xp_risk_winner       = 250
+xp_guardian_angel         = 150
+xp_last_breath     = 250
 
-# Koop-Aufheb-Schutz & Teamplay-Belohnungen
-[koop]
-aufheb_schutz_dauer       = 3.0    # Sekunden Schadensschutz für Helfer und Aufgehobenen nach dem Aufheben
-aufheb_schutz_faktor      = 0.50   # erlittener Schaden mal diesem Wert (0.50 = 50 % weniger, 0.0 = unverwundbar)
-assist_min_schaden_anteil = 0.25   # ab 25 % der Gegner-Max-HP zählt der Schaden als Vorlage (Assist)
-assist_xp                 = 40     # Bonus-XP für eine Vorlage (Assist)
-retter_fenster            = 4.0    # Sekunden: Gegner hat kürzlich einen Mitspieler verletzt oder bedroht
-retter_xp                 = 60     # Bonus-XP für einen Retter-Kill
-sanitaeter_xp             = 75     # Bonus-XP fürs Aufheben eines Mitspielers
+[coop]
+revive_shield_duration       = 3.0
+revive_shield_factor      = 0.50
+assist_min_damage_share = 0.25
+assist_xp                 = 40
+savior_window            = 4.0
+savior_xp                 = 60
+medic_xp             = 75
 
-# Feld-Ausrüstung (Taste C, Zeit-Cooldown mit Aktiv-Bonus; Munitions- oder Plattenkiste mit [E] nutzbar)
-[feld_ausruestung]
-cooldown_munition = 60.0   # Sekunden Abklingzeit für die Munitionskiste
-cooldown_platten  = 75.0   # Sekunden Abklingzeit für die Plattenkiste
-cooldown_sanitaeter     = 80.0   # Sekunden Abklingzeit für die Sanitäter-Station (Werte: [feld_sanitaeter])
-cooldown_spezialmagazin = 60.0   # Sekunden Abklingzeit für das Spezial-Magazin (Werte: [feld_spezialmagazin])
-cooldown_adrenalin      = 150.0  # Sekunden Abklingzeit für das Notfall-Adrenalin (Werte: [feld_adrenalin])
-kill_bonus        = 1.5    # Sekunden Cooldown-Abzug pro eigenem Kill
-aufheben_bonus    = 5.0    # Sekunden Cooldown-Abzug fürs Aufheben eines Mitspielers im Koop
-start_ladung      = 1.0    # Start-Ladung zu Rundenbeginn / ab Welle 1 (1.0 = sofort einsatzbereit)
-dauer             = 40.0   # Sekunden Lebensdauer einer abgestellten Kiste (kürzer als Cooldown)
-ladungen          = 4      # maximale Nutzungen einer Kiste
-reichweite        = 2.4    # Meter [E]-Interaktionsreichweite
-platten_bonus     = 2      # Ersatzplatten aus der Plattenkiste (plus volle Weste)
+[field_equipment]
+cooldown_ammo = 60.0
+cooldown_plates  = 75.0
+cooldown_medic     = 80.0
+cooldown_special_mag = 60.0
+cooldown_adrenaline      = 150.0
+kill_bonus        = 1.5
+revive_bonus    = 5.0
+start_charge      = 1.0
+duration             = 40.0
+charges          = 4
+range        = 2.4
+plates_bonus     = 2
 
-# Killstreak-Belohnungen (Kills ohne Tod / Am-Boden; Standard-Tasten 5, 6, 7). Jeder Platz wird bei jedem Vielfachen
-# seiner Kill-Zahl wieder bereit (Bugfix 29.11.2026); Kills durch Killserien selbst zählen nicht für die Serie.
-# Keine zwei Killserien dürfen gleich viele Kills brauchen (das Spiel meldet sonst einen Fehler).
 [killstreaks]
-uav_kills               = 5      # Kills für Aufklärungsdrohne (UAV)
-uav_dauer               = 25.0   # Sekunden: zeigt alle Gegner auf Kompass & im Feld
-moerser_kills           = 9      # Kills für gezielten Mörserschlag
-moerser_salven          = 5      # Anzahl Mörsergranaten pro Schlag
-moerser_dauer           = 1.6    # Sekunden über die die Salve niedergeht
-moerser_vorwarnung      = 0.50   # Sekunden Vorwarnzeit je Einschlagpunkt
-moerser_streuung        = 5.2    # Meter Streuradius um den Zielpunkt
-moerser_schaden         = 240.0  # Explosionsschaden je Granate
-moerser_radius          = 6.5    # Meter Explosionsradius je Granate
-overdrive_kills         = 13     # Kills für Kampf-Overdrive (persönlicher Kampf-Boost)
-overdrive_dauer         = 15.0   # Sekunden Kampf-Boost
-overdrive_schaden_faktor   = 1.25  # +25 % Waffenschaden
-overdrive_tempo_faktor     = 1.20  # +20 % Lauftempo
-overdrive_feuerrate_faktor = 1.25  # +25 % Feuerrate
+uav_kills               = 5
+uav_duration               = 25.0
+mortar_kills           = 9
+mortar_salvos          = 5
+mortar_duration           = 1.6
+mortar_warning      = 0.50
+mortar_spread        = 5.2
+mortar_damage         = 240.0
+mortar_radius          = 6.5
+overdrive_kills         = 13
+overdrive_duration         = 15.0
+overdrive_damage_factor   = 1.25
+overdrive_speed_factor     = 1.20
+overdrive_fire_rate_factor = 1.25
 
-# =====================================================================================================================
-# Grundgerüst 29.11.2026: neue Feld-Ausrüstungen & Killserien. Je Feature ein eigener Abschnitt (Startwerte zum
-# Feintunen; Ammar, 29.11.2026). Abklingzeiten der Feld-Ausrüstungen stehen oben in [feld_ausruestung].
-# =====================================================================================================================
 
-# Feld-Ausrüstung: Sanitäter-Station (Koffer mit grünem Heil-Ring)
-[feld_sanitaeter]
-radius          = 4.5    # Meter Heil-Ring
-dauer           = 19.0   # Sekunden, die die Station steht
-heilung_pro_sek = 14.0   # HP pro Sekunde für Spieler im Ring (überbrückt die Regenerationspause)
-aufheben_faktor = 0.6    # Koop-Aufheben im Ring dauert so viel mal so lange (0.6 = 40 % schneller)
-station_hp      = 250.0  # Explosionen (Granaten, Bomber, Mörser ...) können die Station zerstören (0 = unzerstörbar);
-                         # Gegner zielen nicht gezielt auf sie, Kugeln schaden ihr nicht
-explosion_schaden = 160.0 # Schaden einer Explosion an der Station in der Mitte (zum Rand des Radius hin 0)
+[field_medic]
+radius          = 4.5
+duration           = 19.0
+heal_per_sec = 14.0
+revive_factor = 0.6
+station_hp      = 250.0
+explosion_damage = 160.0
 
-# Feld-Ausrüstung: Spezial-Magazin (überladene, panzerbrechende Munition)
-[feld_spezialmagazin]
-schaden_faktor     = 1.37  # +37 % Schaden
-helm_durchschlag   = 1.0   # 1.0 = voller Helm-Durchschlag
-panzer_durchschlag = 1.0   # 1.0 = voller Körperpanzer-Durchschlag
-magazine           = 1     # so viele volle Magazine Spezialmunition
+[field_special_mag]
+damage_factor     = 1.37
+helmet_penetration   = 1.0
+armor_penetration = 1.0
+magazine           = 1
 
-# Feld-Ausrüstung: Notfall-Adrenalin (einmaliges Selbst-Aufstehen bei Tod / Am-Boden, auch im Solo)
-[feld_adrenalin]
-hp_anteil     = 0.5   # Anteil der max. Gesundheit nach dem Aufstehen
-unverwundbar  = 1.5   # Sekunden kurze Unverwundbarkeit danach
-aufsteh_dauer = 0.6   # Sekunden Aufsteh-Animation
+[field_adrenaline]
+hp_share     = 0.5
+invulnerable  = 1.5
+self_revive_duration = 0.6
 
-# Killserie: Stör-Impuls / Konter-Drohne (EMP-Überflug)
-[ks_stoerimpuls]
+[ks_jammer_pulse]
 kills              = 6
-vorwarnung         = 2.0   # Sekunden Überflug bis zum Impuls (Welle 2: 1.2 -> 2.0, damit man die Drohne kommen sieht)
-stun_dauer         = 1.5   # Sekunden kartenweiter Kurz-Stun
-debuff_dauer       = 15.0  # Sekunden ungenauere & langsamere Gegner
-genauigkeit_faktor = 0.55  # Trefferchance der Gegner mal diesem Wert
-tempo_faktor       = 0.70  # Lauftempo der Gegner mal diesem Wert
-boss_faktor        = 0.5   # Bosse: Stun- und Debuff-Dauer mal diesem Wert
+warning_time         = 2.0
+stun_duration         = 1.5
+debuff_duration       = 15.0
+accuracy_factor = 0.55
+speed_factor       = 0.70
+boss_factor        = 0.5
 
-# Killserie: Napalm- / Brand-Schlag (per Laser gesetzt, wie der Mörser)
 [ks_napalm]
 kills                  = 10
-laenge                 = 22.0   # Meter Teppich-Länge (entlang der Blickrichtung)
-breite                 = 6.0    # Meter Teppich-Breite
-dauer                  = 12.0   # Sekunden Brennen
-schaden_pro_sek        = 45.0   # Brandschaden pro Sekunde an Gegnern
-vorwarnung             = 1.5    # Sekunden vom Bestätigen bis zum Einschlag
-ziel_reichweite        = 120.0  # Meter Laser-Reichweite
-spieler_schaden_faktor = 0.0    # Brandschaden für Spieler mal diesem Wert (0 = keiner)
+length                 = 22.0
+width                 = 6.0
+duration                  = 12.0
+damage_per_sec        = 45.0
+warning_time             = 1.5
+target_range        = 120.0
+player_damage_factor = 0.0
 
-# Killserie: Selbstschuss-Geschütz (Sentry Gun des Spielers)
 [ks_sentry]
 kills         = 7
-dauer         = 45.0   # Sekunden Einsatzzeit
-schuss        = 120    # Munition
-schaden       = 26.0   # Schaden pro Schuss
-feuerrate     = 600    # Schuss pro Minute
-reichweite    = 35.0   # Meter
-schwenk_tempo = 240.0  # Grad pro Sekunde
-streuung      = 1.6    # Grad
-hp            = 400.0  # Gegner können das Geschütz zerstören
-aufbau_zeit   = 1.2    # Sekunden Aufklappen
-aufstell_abstand    = 1.5   # Meter vor dem Spieler (kein Platz: nichts verbraucht, HUD-Hinweis)
-gegner_treffer_nah  = 0.7   # Trefferchance eines Gegners auf das Geschütz bis 10 m ...
-gegner_treffer_fern = 0.35  # ... und auf gegner_reichweite
-gegner_reichweite   = 35.0  # Meter: so weit beschießen Gegner das Geschütz
+duration         = 45.0
+ammo        = 120
+damage       = 26.0
+fire_rate     = 600
+range    = 35.0
+turn_speed = 240.0
+spread      = 1.6
+hp            = 400.0
+deploy_time   = 1.2
+deploy_distance    = 1.5
+enemy_hit_near  = 0.7
+enemy_hit_far = 0.35
+enemy_range   = 35.0
 
-# Killserie: Jäger-Drohnen-Schwarm (Kamikaze-Drohnen, auch in Lagerhalle & Büro)
-[ks_drohnen]
+[ks_drones]
 kills          = 8
-anzahl         = 3      # Drohnen pro Einsatz (höchstens 3)
-tempo          = 14.0   # m/s
-spreng_radius  = 4.5    # Meter
-spreng_schaden = 420.0
-lebensdauer    = 25.0   # Sekunden bis zur Selbstzerstörung
-start_abstand  = 0.35   # Sekunden zwischen zwei Starts
-such_radius    = 70.0   # Meter
-flug_hoehe     = 1.3    # Meter über dem Boden auf dem Weg (Türen sind 2,3 m hoch)
-zuender_abstand = 1.2   # Meter: so nah an einem Gegner explodiert die Drohne
-prio_sniper    = 5.0    # Ziel-Prioritäten (größer = wichtiger)
+count         = 3
+speed          = 14.0
+blast_radius  = 4.5
+blast_damage = 420.0
+lifetime    = 25.0
+start_abstand  = 0.35
+search_radius    = 70.0
+flight_height     = 1.3
+detonate_distance = 1.2
+prio_sniper    = 5.0
 prio_grenadier = 4.0
 prio_hvt       = 6.0
 prio_boss      = 3.0
-prio_gruppe    = 2.0
+prio_group    = 2.0
 
-# Killserie: Juggernaut-Anzug (eigene 6-läufige Minigun + dicke Bonus-Panzerung)
 [ks_juggernaut]
 kills           = 15
-munition        = 300     # Minigun-Schuss (Ammar #37: „ein wenig mehr“, vorher 250)
-schaden         = 30.0    # pro Schuss
-feuerrate       = 1100    # Schuss pro Minute
-anlauf_zeit     = 0.45    # Sekunden Hochdrehen
-streuung        = 2.4     # Grad
-bonus_panzerung = 750.0   # fängt vor Platten und Gesundheit ab (Ammar #37, vorher 600)
-tempo_faktor    = 0.80    # Lauftempo mal diesem Wert
-schaden_faktor  = 0.6     # eingehender Schaden mal diesem Wert
-dauer           = 0.0     # Sekunden (0 = bis die Minigun leer ist; dann endet der Anzug bei leerer Minigun
-                          # oder aufgebrauchter Bonus-Panzerung)
-anlege_zeit     = 0.8     # Sekunden Anlege-Geste (so lange feuert die Minigun nicht)
-auslauf_zeit    = 0.9     # Sekunden, bis die Läufe nach dem Loslassen stehen
-kopf_faktor     = 2.0     # Kopftreffer: Schaden mal diesem Wert
-glieder_faktor  = 0.8     # Arme und Beine
-reichweite_voll = 35.0    # bis hier voller Schaden (Meter)
-reichweite_min  = 80.0    # ab hier nur noch der Mindestschaden
-schaden_min_faktor = 0.6
-leuchtspur_jede = 3       # jeder n-te Schuss zieht eine Leuchtspur (0 = keine)
+ammo        = 300
+damage         = 30.0
+fire_rate       = 1100
+spinup_time     = 0.45
+spread        = 2.4
+bonus_armor = 750.0
+speed_factor    = 0.80
+damage_factor  = 0.6
+duration           = 0.0
+ads_time     = 0.8
+spindown_time    = 0.9
+head_factor     = 2.0
+limb_factor  = 0.8
+range_full = 35.0
+range_min  = 80.0
+damage_min_factor = 0.6
+tracer_every = 3

@@ -16,12 +16,12 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 . (Join-Path $PSScriptRoot 'nas_config.ps1')
-$nasKonfig = LadeNasKonfig
-$Nas = WertOderKonfig $Nas $nasKonfig 'Nas' ''
-$ShimIp = WertOderKonfig $ShimIp $nasKonfig 'ShimIp' '127.0.0.1'
-$Konto = WertOderKonfig $Konto $nasKonfig 'Konto' ''
-$StackOrdner = WertOderKonfig $StackOrdner $nasKonfig 'StackOrdner' '/opt/milly'
-$WebPort = ZahlOderKonfig $WebPort $nasKonfig 'WebPort' 8771
+$nasKonfig = LoadNasConfig
+$Nas = ValueOrConfig $Nas $nasKonfig 'Nas' ''
+$ShimIp = ValueOrConfig $ShimIp $nasKonfig 'ShimIp' '127.0.0.1'
+$Konto = ValueOrConfig $Konto $nasKonfig 'Account' ''
+$StackOrdner = ValueOrConfig $StackOrdner $nasKonfig 'StackDir' '/opt/milly'
+$WebPort = IntOrConfig $WebPort $nasKonfig 'WebPort' 8771
 if ($Nas -eq '' -or $Konto -eq '') {
     throw 'NAS-Zugangsdaten fehlen. Bitte tools\nas_local.example.psd1 nach tools\nas_local.psd1 kopieren und ausfuellen.'
 }
@@ -39,7 +39,7 @@ if (-not (Test-Path $nginxConf)) {
     throw "Nginx-Konfiguration fehlt: $nginxConf"
 }
 if (-not (Test-Path $Schluessel)) {
-    throw "SSH-Schluessel fehlt: $Schluessel"
+    throw "SSH-KeyFile fehlt: $Schluessel"
 }
 
 $ziel = "$Konto@$Nas"

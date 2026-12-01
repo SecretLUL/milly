@@ -32,13 +32,13 @@ void baueGranatwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModell
     Bauer b{modell};
     unsigned int kunststoff = POLYMER, gehaeuse = STAHL;
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    if (kosmetik == "tarnfarbe") {
+    if (kosmetik == "camo") {
         kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
         gehaeuse = dunkler(kunststoff, 0.72f);
         b.tarne(kunststoff, gehaeuse, t.muster());
     }
     const unsigned int granateFarbe = t.hat(Slot::Munition) ? t.farbeVon(Slot::Munition, 0xD2AA48) : 0xD2AA48;
-    const bool schnelllader = t.form(Slot::Magazin) == "schnelllader";
+    const bool schnelllader = t.form(Slot::Magazin) == "speedloader";
 
     // --- Fester Außenrahmen: Vorderjoch, runde Front-/Heckringe, hohe Rückenstange ---
     // Hinterer runder Trommel-Trägerring (geschlossener Rahmen direkt hinter der Trommel)
@@ -83,7 +83,7 @@ void baueGranatwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModell
     b.stahl({0.0f, -0.034f, -0.038f}, {0.013f, 0.036f, 0.006f}, DUNKEL);                  // Bügel vorn am Heckring
     b.stahl({0.0f, -0.038f, -0.100f}, {0.013f, 0.030f, 0.006f}, DUNKEL, drehungX(0.28f)); // Bügel hinten zum Griff
     b.stahl({0.0f, -0.032f, -0.070f}, {0.006f, 0.024f, 0.007f},
-            t.form(Slot::Abzug) == "abzug_match" ? 0xC43A2E : STIFT, drehungX(-0.26f));
+            t.form(Slot::Abzug) == "match_trigger" ? 0xC43A2E : STIFT, drehungX(-0.26f));
 
     // --- 6-Kammer-Revolvertrommel (schwenkt beim Nachladen seitlich aus!) -------
     float schwenk = 0.0f;
@@ -114,8 +114,8 @@ void baueGranatwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModell
     // --- Dicker 40mm-Lauf & belüfteter Quad-Rail-Handschutz ---------------------
     const std::string& lauf = t.form(Slot::Lauf);
     float laufLaenge = 0.255f;
-    if (lauf == "lauf_kurz") laufLaenge = 0.175f;
-    else if (lauf == "lauf_lang") laufLaenge = 0.355f;
+    if (lauf == "barrel_short") laufLaenge = 0.175f;
+    else if (lauf == "barrel_long") laufLaenge = 0.355f;
     const float laufEnde = gw::LAUF_ANFANG + laufLaenge;
     b.zylinderZ({0.0f, gw::LAUF_Y, gw::LAUF_ANFANG + 0.5f * laufLaenge}, 0.050f, laufLaenge, DUNKEL);
     b.zylinderZ({0.0f, gw::LAUF_Y, laufEnde - 0.007f}, 0.055f, 0.014f, STAHL);                  // Mündungsring
@@ -189,13 +189,13 @@ void baueGranatwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModell
                       Form::Quader);
         }
         b.polymer({0.0f, -0.122f, -0.150f}, {0.038f, 0.010f, 0.050f}, GUMMI, gNeig);
-        if (griff == "griffband") {
+        if (griff == "grip_tape") {
             for (int i = 0; i < 3; ++i) {
                 const float f = static_cast<float>(i);
                 b.polymer({0.0f, -0.048f - 0.024f * f, -0.118f - 0.010f * f}, {0.040f, 0.012f, 0.050f}, 0x8F7F5E, gNeig);
             }
             b.polymer({-0.020f, -0.014f, -0.116f}, {0.008f, 0.018f, 0.034f}, 0x8F7F5E);
-        } else if (griff == "griff_ergonomisch") {
+        } else if (griff == "grip_ergonomic") {
             b.polymer({0.0f, -0.072f, -0.130f}, {0.041f, 0.088f, 0.052f}, kunststoff, gNeig);
         }
     }

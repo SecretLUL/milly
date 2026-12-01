@@ -13,7 +13,7 @@
 - **Dedizierter Linux-/Docker-Server:** `ghcr.io/secretlul/milly-server:latest` (ebenfalls getaggt als `:v1.0`, Plattform `linux/amd64`)
 - **Netzwerk-Ports:**
   - `27015/udp` — Pflicht für das Koop-Spiel (**UDP**, ENet! Kein TCP!)
-  - `8770/tcp` — Optional für die Konto- & Spielstand-API (nur nötig bei `MILLY_KONTO_MODUS=1`; der Client akzeptiert dafür **ausschließlich HTTPS**!)
+  - `8770/tcp` — Optional für die Konto- & Spielstand-API (nur nötig bei `MILLY_ACCOUNT_MODE=1`; der Client akzeptiert dafür **ausschließlich HTTPS**!)
 
 ---
 
@@ -32,8 +32,8 @@ Wenn ein Mensch dir diesen Link oder Text gibt und Hilfe beim Einrichten oder Ho
      B) Über Tailscale / ZeroTier (kostenloses virtuelles LAN – **kein** Router-Port nötig, ideal für Freunde übers Internet)
      C) Öffentlich übers Internet (Router-Portfreigabe oder eigene Domain)
    - **Frage 3 – Welcher Spielmodus für die Server-Speicherung?**
-     A) **Einfacher Direkt-Koop (Standard & empfohlen):** Jeder nutzt seinen lokalen Spielstand, **kein** Konto-Login, **kein** HTTPS-Zertifikat nötig. Optional: *Sandkasten-Modus (`--alles-frei`), bei dem direkt alle Waffen & Aufsätze freigeschaltet sind?*
-     B) **Online-Konten (`MILLY_KONTO_MODUS=1`):** Zentrale Spieler-Konten und Spielstände auf dem Server *(erfordert zwingend eine Domain mit gültigem HTTPS-Zertifikat vor Port `8770`!)*.
+     A) **Einfacher Direkt-Koop (Standard & empfohlen):** Jeder nutzt seinen lokalen Spielstand, **kein** Konto-Login, **kein** HTTPS-Zertifikat nötig. Optional: *Sandkasten-Modus (`--unlock-all`), bei dem direkt alle Waffen & Aufsätze freigeschaltet sind?*
+     B) **Online-Konten (`MILLY_ACCOUNT_MODE=1`):** Zentrale Spieler-Konten und Spielstände auf dem Server *(erfordert zwingend eine Domain mit gültigem HTTPS-Zertifikat vor Port `8770`!)*.
 3. **Prüfe nach jeder Antwort kurz**, ob noch ein Detail fehlt (z. B. Router-Portfreigabe nur UDP `27015`, Client-SmartScreen-Hinweis), und erkläre am Schluss immer **wie sich Freunde im Spiel verbinden**.
 
 ---
@@ -58,7 +58,7 @@ services:
       - TZ=Europe/Berlin
       - MILLY_PORT=27015
       # Optional: Alles sofort freischalten (Sandkasten-Koop):
-      # - MILLY_ALLES_FREI=1
+      # - MILLY_UNLOCK_ALL=1
     ports:
       - "27015:27015/udp"
     mem_limit: 512m
@@ -80,32 +80,32 @@ docker compose pull && docker compose up -d
     environment:
       - TZ=Europe/Berlin
       - MILLY_PORT=27015
-      - MILLY_KONTO_MODUS=1
+      - MILLY_ACCOUNT_MODE=1
       - MILLY_API_PORT=8770
       - MILLY_API_HOST=0.0.0.0
     volumes:
-      - ./daten:/app/daten
+      - ./data:/app/data
     ports:
       - "27015:27015/udp"
       - "127.0.0.1:8770:8770/tcp"
 ```
 Alle unterstützten Umgebungsvariablen des Images:
 - `MILLY_PORT` (Standard: `27015`)
-- `MILLY_WERTE` (Standard: `/app/werte`)
-- `MILLY_KONTO_MODUS` (`0` = Direkt-Koop, `1` = Online-Konten + API + Multi-Raum)
-- `MILLY_DATEN` (Standard: `/app/daten`, speichert Konten & autoritäre Spielstände)
+- `MILLY_CONFIG` (Standard: `/app/config`)
+- `MILLY_ACCOUNT_MODE` (`0` = Direkt-Koop, `1` = Online-Konten + API + Multi-Raum)
+- `MILLY_DATA` (Standard: `/app/data`, speichert Konten & autoritäre Spielstände)
 - `MILLY_API_PORT` (Standard: `8770`)
 - `MILLY_API_HOST` (Standard: `0.0.0.0`)
-- `MILLY_ALLES_FREI` (`0` oder `1` → setzt `--alles-frei`)
+- `MILLY_UNLOCK_ALL` (`0` oder `1` → setzt `--unlock-all`)
 - `MILLY_EXTRA_ARGS` (optionale weitere CLI-Flags)
 
 ### B) Windows-PC ohne Docker (einfach für einen Spieleabend)
 1. Milly selbst bauen (`tools\build.bat release --ohne-linux`) → Server liegt unter `build\release\bin\milly_server.exe`.
 2. In einer PowerShell starten (im Verzeichnis mit `config\`):
    ```powershell
-   .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\config
+   .\build\release\bin\milly_server.exe --coop --port 27015 --config .\config
    ```
-   *(Optional `--alles-frei` anhängen, oder für Online-Konten `--daten .\server_daten --api-port 8770 --api-host 127.0.0.1`.)*
+   *(Optional `--unlock-all` anhängen, oder für Online-Konten `--data .\server_daten --api-port 8770 --api-host 127.0.0.1`.)*
 3. In der Windows-Firewall eingehend **UDP Port 27015** erlauben (TCP reicht nicht!).
 
 ### C) Linux-VPS HTTPS-Reverse-Proxy für Online-Konten (Beispiel Caddy)
@@ -135,7 +135,7 @@ Fürs eigentliche Spiel bleibt direkt auf dem Server **UDP Port `27015`** offen 
 - **„Server nicht erreichbar“ obwohl der Port im Router freigegeben wurde:** Fast immer wurde versehentlich **TCP** statt **UDP** für Port `27015` freigegeben (oder die Windows-Firewall blockiert eingehendes UDP). Alternativ: DS-Lite / CGNAT beim Internetanbieter → dann löst **Tailscale** oder **ZeroTier** das Problem sofort ohne Portfreigabe.
 - **Konto-Anmeldung schlägt fehl:** `konto_api` im Client erfordert echtes **HTTPS** mit gültigem Zertifikat (z. B. Let's Encrypt über Caddy oder Nginx Proxy Manager); direktes `http://...:8770` funktioniert absichtlich nicht.
 - **„Andere Spielversion (Netz v…)“:** Client und Server müssen dasselbe Netzwerk-Protokoll sprechen (aktuell `v15`). Server und Client auf den gleichen Release-Stand (`v1.0` / `:latest`) aktualisieren.
-- **Schreibfehler im Ordner `/app/daten` unter Docker:** Der Container läuft als `UID:GID 1000:1000`. Falls du `./daten:/app/daten` einbindest, muss der Host-Ordner für UID `1000` schreibbar sein (`chown -R 1000:1000 ./daten`).
+- **Schreibfehler im Ordner `/app/data` unter Docker:** Der Container läuft als `UID:GID 1000:1000`. Falls du `./data:/app/data` einbindest, muss der Host-Ordner für UID `1000` schreibbar sein (`chown -R 1000:1000 ./data`).
 
 ---
 

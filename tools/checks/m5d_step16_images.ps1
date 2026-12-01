@@ -3,7 +3,7 @@
 # aufnehmen (Vorher-nachher-Vergleich). Die echten Dateien des Spielers werden nur gelesen (Pruefsummen am Ende).
 #
 #   powershell -ExecutionPolicy Bypass -File tools\checks\m5d_step16_images.ps1 -Ziel nachher
-#   ... -Programm output\m5d_nachweise\schritt16\vorher_programm\milly.exe -Ziel vorher -Bilder werkbank,loadout,fortschritt,auswertung,hud
+#   ... -Programm output\m5d_nachweise\schritt16\vorher_programm\milly.exe -Ziel vorher -Bilder werkbank,loadout,progress,results,hud
 #
 # Ergebnis: output\m5d_nachweise\schritt16\<Ziel>\<Aufloesung>\<Bild>.png
 # (Ohne Umlaute geschrieben, damit jede PowerShell-Version die Datei richtig liest.)
@@ -13,10 +13,10 @@ param(
     # Ordner mit den Werte-Dateien (leer = die des Projekts). Ein aelteres Programm braucht die Werte von damals:
     # Es kennt neuere Eintraege nicht (z. B. "platz" in perks.toml) und startet sonst nicht.
     [string]$Werte = '',
-    # fortschritt, fortschritt_waffen, statistik: die drei Reiter des Fortschritt-Menues (eigenes Menue seit dem 24.11.2026);
-    # pause_fortschritt: dasselbe Menue, aus der Pause geoeffnet.
-    [string[]]$Bilder = @('symbole', 'werkbank', 'loadout', 'fortschritt', 'fortschritt_waffen', 'statistik', 'pause_fortschritt',
-                          'auswertung', 'hud', 'hud_kills', 'scoreboard'),
+    # progress, progress_weapons, statistik: die drei Reiter des Fortschritt-Menues (eigenes Menue seit dem 24.11.2026);
+    # pause_progress: dasselbe Menue, aus der Pause geoeffnet.
+    [string[]]$Bilder = @('icons', 'werkbank', 'loadout', 'progress', 'progress_weapons', 'statistik', 'pause_progress',
+                          'results', 'hud', 'hud_kills', 'scoreboard'),
     [string[]]$Aufloesungen = @('1280x720', '1920x1080', '2560x1440')
 )
 
@@ -47,7 +47,7 @@ if (Test-Path $bauten) {
     if ($zeile -match '^aktuell\s*=\s*"(.*)"') { $spielerBau = $Matches[1] }
 }
 # Ein Loadout, das moeglichst viele Anzeigen zeigt (Feuermodi, Unterlauf-Waffe, Rauchgranate, Perks).
-$hudBau = 'primaer=sturmgewehr;taktisch=rauch;perks=schnelle_haende,granatenguertel,zaeh;sturmgewehr:optik=rotpunkt,unterlauf=granatwerfer,abzug=feuermodus_umbau'
+$hudBau = 'primary=assault_rifle;tactical=rauch;perks=schnelle_haende,granatenguertel,zaeh;assault_rifle:optic=red_dot,unterlauf=grenade_launcher,abzug=feuermodus_umbau'
 
 $fehler = 0
 foreach ($g in $Aufloesungen) {
@@ -55,24 +55,24 @@ foreach ($g in $Aufloesungen) {
     New-Item -ItemType Directory -Force $ordner | Out-Null
     foreach ($b in $Bilder) {
         $lauf = Join-Path $ordner "lauf_$b"
-        $basis = @('--versteckt', '--stumm', '--fenster', $g, '--aufloesung', $g, '--saat', '7', '--ausgabe', $lauf)
-        if ($Werte -ne '') { $basis += @('--werte', (Resolve-Path $Werte).Path) }
+        $basis = @('--hidden', '--mute', '--window', $g, '--resolution', $g, '--seed', '7', '--output', $lauf)
+        if ($Werte -ne '') { $basis += @('--config', (Resolve-Path $Werte).Path) }
         $quelle = "$b.png"
         if ($b -eq 'hud') {
-            $argumente = $basis + @('--szene', 'wellen', '--bau', $hudBau, '--schnell', '--screenshot-takt', '150', '--ende-takt', '150')
+            $argumente = $basis + @('--scene', 'wellen', '--build', $hudBau, '--fast', '--screenshot-tick', '150', '--end-tick', '150')
             $quelle = 'screenshot.png'
         } elseif ($b -eq 'hud_kills') {
-            $argumente = $basis + @('--abspielen', $aufnahme, '--test-ort', '0,0,4', '--test-blick', '0,0', '--test-gegner', '--schnell',
-                                    '--screenshot-takt', '184', '--ende-takt', '184')
+            $argumente = $basis + @('--replay', $aufnahme, '--test-pos', '0,0,4', '--test-look', '0,0', '--test-enemies', '--fast',
+                                    '--screenshot-tick', '184', '--end-tick', '184')
             $quelle = 'screenshot.png'
         } elseif ($b -eq 'scoreboard') {
-            $argumente = $basis + @('--szene', 'wellen', '--bau', $hudBau, '--schnell', '--test-scoreboard', '--screenshot-takt', '150', '--ende-takt', '150')
+            $argumente = $basis + @('--scene', 'wellen', '--build', $hudBau, '--fast', '--test-scoreboard', '--screenshot-tick', '150', '--end-tick', '150')
             $quelle = 'screenshot.png'
         } else {
             # Die Auswertung braucht laenger: Ihre XP-Balken fuellen sich erst (etwa zwei Sekunden).
-            $nach = if ($b -eq 'auswertung') { '3.0' } else { '1.2' }
-            $argumente = $basis + @('--test-bild', $b, '--bauten', $bauten, '--bau', $spielerBau, '--test-bild-nach', $nach)
-            if (Test-Path $stand) { $argumente += @('--fortschritt', $stand, '--heute', (Get-Date -Format 'yyyy-MM-dd')) }
+            $nach = if ($b -eq 'results') { '3.0' } else { '1.2' }
+            $argumente = $basis + @('--test-image', $b, '--builds', $bauten, '--build', $spielerBau, '--test-image-after', $nach)
+            if (Test-Path $stand) { $argumente += @('--save', $stand, '--heute', (Get-Date -Format 'yyyy-MM-dd')) }
         }
         $text = & $milly @argumente 2>&1 | Out-String
         $code = $LASTEXITCODE

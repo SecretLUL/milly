@@ -19,19 +19,19 @@ struct SlotName {
     const char* titel;
 };
 const SlotName SLOTS[SLOT_ANZAHL] = {
-    {Slot::Optik, "optik", "Optik"},
-    {Slot::Muendung, "muendung", "Mündung"},
-    {Slot::Lauf, "lauf", "Lauf"},
-    {Slot::Unterlauf, "unterlauf", "Unterlauf"},
-    {Slot::Magazin, "magazin", "Magazin"},
-    {Slot::Munition, "munition", "Munition"},
-    {Slot::Schaft, "schaft", "Schaft"},
-    {Slot::Griff, "griff", "Griff"},
-    {Slot::Seitenschiene, "seitenschiene", "Seitenschiene"},
-    {Slot::Abzug, "abzug", "Abzug"},
-    {Slot::UmbauKit, "umbau_kit", "Umbau-Kit"},
-    {Slot::Kosmetik, "kosmetik", "Tarnmuster"},
-    {Slot::Anhaenger, "anhaenger", "Anhänger"},
+    {Slot::Optik, "optic", "Optic"},
+    {Slot::Muendung, "muzzle", "Muzzle"},
+    {Slot::Lauf, "barrel", "Barrel"},
+    {Slot::Unterlauf, "underbarrel", "Underbarrel"},
+    {Slot::Magazin, "magazine", "Magazine"},
+    {Slot::Munition, "ammo", "Ammo"},
+    {Slot::Schaft, "stock", "Stock"},
+    {Slot::Griff, "grip", "Grip"},
+    {Slot::Seitenschiene, "side_rail", "Side Rail"},
+    {Slot::Abzug, "trigger", "Trigger"},
+    {Slot::UmbauKit, "conversion", "Conversion Kit"},
+    {Slot::Kosmetik, "cosmetic", "Camo"},
+    {Slot::Anhaenger, "charm", "Charm"},
 };
 
 std::vector<int> leseKurve(const toml::table* t, const std::string& ort, const char* schluessel,
@@ -39,17 +39,17 @@ std::vector<int> leseKurve(const toml::table* t, const std::string& ort, const c
     std::vector<int> kurve;
     const toml::array* liste = t ? (*t)[schluessel].as_array() : nullptr;
     if (!liste || liste->empty()) {
-        fehler.push_back(ort + "Die Liste \"" + schluessel + "\" fehlt oder ist leer.");
+        fehler.push_back(ort + "The list \"" + schluessel + "\" is missing or empty.");
         return kurve;
     }
     for (const toml::node& n : *liste) {
         const std::optional<std::int64_t> wert = n.value<std::int64_t>();
         if (!wert || *wert <= 0 || *wert > 1000000000) {
-            fehler.push_back(ort + "In \"" + schluessel + "\" stehen nur ganze Zahlen über 0.");
+            fehler.push_back(ort + "In \"" + schluessel + "\" only whole numbers above 0 are allowed.");
             return {};
         }
         if (!kurve.empty() && *wert <= kurve.back()) {
-            fehler.push_back(ort + "Die Zahlen in \"" + schluessel + "\" müssen von Level zu Level größer werden.");
+            fehler.push_back(ort + "The numbers in \"" + schluessel + "\" must increase from level to level.");
             return {};
         }
         kurve.push_back(static_cast<int>(*wert));
@@ -62,39 +62,39 @@ std::vector<AufgabenVorlage> leseVorrat(const toml::table& datei, const char* na
     std::vector<AufgabenVorlage> vorrat;
     const toml::array* liste = datei[name].as_array();
     if (!liste) {
-        fehler.push_back(d + ": Die Aufgaben [[" + name + "]] fehlen.");
+        fehler.push_back(d + ": The challenges [[" + name + "]] are missing.");
         return vorrat;
     }
     int nummer = 0;
     for (const toml::node& n : *liste) {
         ++nummer;
-        const std::string ort = d + ", [[" + name + "]] Nummer " + std::to_string(nummer) + ": ";
+        const std::string ort = d + ", [[" + name + "]] number " + std::to_string(nummer) + ": ";
         const toml::table* t = n.as_table();
         if (!t) {
-            fehler.push_back(ort + "kein Abschnitt.");
+            fehler.push_back(ort + "not a section.");
             continue;
         }
         AufgabenVorlage v;
-        const std::optional<std::string> art = (*t)["aufgabe"].value<std::string>();
+        const std::optional<std::string> art = (*t)["challenge"].value<std::string>();
         const std::optional<AufgabenArt> a = art ? aufgabeAusKennung(*art) : std::nullopt;
         if (!a) {
-            fehler.push_back(ort + "\"aufgabe\" fehlt oder ist unbekannt. Es gibt: kills, kills_waffe, kopfschuesse, messer, "
+            fehler.push_back(ort + "\"aufgabe\" is missing or unknown. Options: kills, kills_waffe, kopfschuesse, messer, "
                                    "granaten, faesser, gepanzerte, stuermer, welle.");
             continue;
         }
         v.art = *a;
-        const std::optional<std::int64_t> anzahl = (*t)["anzahl"].value<std::int64_t>();
+        const std::optional<std::int64_t> anzahl = (*t)["count"].value<std::int64_t>();
         if (!anzahl || *anzahl < 1 || *anzahl > 100000) {
-            fehler.push_back(ort + "\"anzahl\" fehlt oder liegt nicht zwischen 1 und 100000.");
+            fehler.push_back(ort + "\"anzahl\" is missing or not between 1 and 100000.");
             continue;
         }
         v.anzahl = static_cast<int>(*anzahl);
         if (const std::optional<std::int64_t> xp = (*t)["xp"].value<std::int64_t>()) v.xp = static_cast<int>(*xp);
         if (v.art == AufgabenArt::KillsWaffe) {
-            const std::optional<std::string> waffe = (*t)["waffe"].value<std::string>();
+            const std::optional<std::string> waffe = (*t)["weapon"].value<std::string>();
             const std::optional<WaffenKlasse> k = waffe ? waffeAusKennung(*waffe) : std::nullopt;
             if (!k) {
-                fehler.push_back(ort + "Bei kills_waffe fehlt \"waffe\" (sturmgewehr, mp, schrotflinte, pistole, scharfschuetze).");
+                fehler.push_back(ort + "For kills_waffe, \"waffe\" is missing (sturmgewehr, mp, schrotflinte, pistole, scharfschuetze).");
                 continue;
             }
             v.waffe = static_cast<int>(*k);
@@ -102,8 +102,8 @@ std::vector<AufgabenVorlage> leseVorrat(const toml::table& datei, const char* na
         for (const auto& [schluessel, wert] : *t) {
             (void)wert;
             const std::string s(schluessel.str());
-            if (s != "aufgabe" && s != "anzahl" && s != "xp" && s != "waffe") {
-                fehler.push_back(ort + "Unbekannter Name \"" + s + "\". Vielleicht ein Tippfehler?");
+            if (s != "challenge" && s != "count" && s != "xp" && s != "weapon") {
+                fehler.push_back(ort + "Unknown name \"" + s + "\". Maybe a typo?");
             }
         }
         vorrat.push_back(v);
@@ -113,23 +113,23 @@ std::vector<AufgabenVorlage> leseVorrat(const toml::table& datei, const char* na
 
 void leseSpielerLevel(const toml::table& datei, const std::string& d, FortschrittWerte& f,
                       std::vector<std::string>& fehler) {
-    werte_intern::Abschnitt a(datei, d, "spielerlevel", fehler);
-    f.spielerXp = leseKurve(datei["spielerlevel"].as_table(), d + ", [spielerlevel]: ", "xp", fehler);
+    werte_intern::Abschnitt a(datei, d, "player_level", fehler);
+    f.spielerXp = leseKurve(datei["player_level"].as_table(), d + ", [spielerlevel]: ", "xp", fehler);
     a.markiere("xp"); // die Liste prüft leseKurve
     f.waffeAbLevel.fill(1);
-    f.waffeAbLevel[static_cast<int>(WaffenKlasse::Mp)] = a.ganzzahl("mp", 1, 1000);
-    f.waffeAbLevel[static_cast<int>(WaffenKlasse::Schrotflinte)] = a.ganzzahl("schrotflinte", 1, 1000);
+    f.waffeAbLevel[static_cast<int>(WaffenKlasse::Mp)] = a.ganzzahl("smg", 1, 1000);
+    f.waffeAbLevel[static_cast<int>(WaffenKlasse::Schrotflinte)] = a.ganzzahl("shotgun", 1, 1000);
     // Sniper-Einschub (Ammar, 22.11.2026: sofort frei). Fehlt der Eintrag, ist die Waffe von Anfang an frei.
     f.waffeAbLevel[static_cast<int>(WaffenKlasse::Scharfschuetze)] =
-        static_cast<int>(a.optZahl("scharfschuetze", 1, 1000, 1.0f) + 0.5f);
+        static_cast<int>(a.optZahl("sniper_rifle", 1, 1000, 1.0f) + 0.5f);
     f.waffeAbLevel[static_cast<int>(WaffenKlasse::Lmg)] =
         static_cast<int>(a.optZahl("lmg", 1, 1000, 1.0f) + 0.5f);
     f.waffeAbLevel[static_cast<int>(WaffenKlasse::Granatwerfer)] =
-        static_cast<int>(a.optZahl("granatwerfer", 1, 1000, 1.0f) + 0.5f);
+        static_cast<int>(a.optZahl("grenade_launcher", 1, 1000, 1.0f) + 0.5f);
     f.waffeAbLevel[static_cast<int>(WaffenKlasse::Dmr)] =
         static_cast<int>(a.optZahl("dmr", 1, 1000, 1.0f) + 0.5f);
     f.waffeAbLevel[static_cast<int>(WaffenKlasse::SturmgewehrLeise)] =
-        static_cast<int>(a.optZahl("sturmgewehr_leise", 1, 1000, 1.0f) + 0.5f);
+        static_cast<int>(a.optZahl("assault_rifle_silenced", 1, 1000, 1.0f) + 0.5f);
     // --- waffen-dev: 6 neue Waffen ---
     f.waffeAbLevel[static_cast<int>(WaffenKlasse::Deagle)] =
         static_cast<int>(a.optZahl("deagle", 1, 1000, 1.0f) + 0.5f);
@@ -142,42 +142,42 @@ void leseSpielerLevel(const toml::table& datei, const std::string& d, Fortschrit
     f.waffeAbLevel[static_cast<int>(WaffenKlasse::Vector)] =
         static_cast<int>(a.optZahl("vector", 1, 1000, 1.0f) + 0.5f);
     f.waffeAbLevel[static_cast<int>(WaffenKlasse::Armbrust)] =
-        static_cast<int>(a.optZahl("armbrust", 1, 1000, 1.0f) + 0.5f);
+        static_cast<int>(a.optZahl("crossbow", 1, 1000, 1.0f) + 0.5f);
     f.waffeAbLevel[static_cast<int>(WaffenKlasse::Rpg)] =
         static_cast<int>(a.optZahl("rpg", 1, 1000, 15.0f) + 0.5f);
     f.waffeAbLevel[static_cast<int>(WaffenKlasse::Flammenwerfer)] =
-        static_cast<int>(a.optZahl("flammenwerfer", 1, 1000, 16.0f) + 0.5f);
-    f.rauchAbLevel = a.ganzzahl("rauchgranate", 1, 1000);
+        static_cast<int>(a.optZahl("flamethrower", 1, 1000, 16.0f) + 0.5f);
+    f.rauchAbLevel = a.ganzzahl("smoke_grenade", 1, 1000);
     f.toedlichAbLevel = {1,
                          static_cast<int>(a.optZahl("molotov", 1, 1000, 4.0f) + 0.5f),
                          static_cast<int>(a.optZahl("c4", 1, 1000, 8.0f) + 0.5f),
                          static_cast<int>(a.optZahl("claymore", 1, 1000, 12.0f) + 0.5f)};
     f.taktikAbLevel = {1, f.rauchAbLevel, static_cast<int>(a.optZahl("stim", 1, 1000, 7.0f) + 0.5f)};
-    f.feldAbLevel = {1, static_cast<int>(a.optZahl("plattenkiste", 1, 1000, 9.0f) + 0.5f),
-                     static_cast<int>(a.optZahl("sanitaeter_station", 1, 1000, 11.0f) + 0.5f),
-                     static_cast<int>(a.optZahl("spezial_magazin", 1, 1000, 15.0f) + 0.5f),
-                     static_cast<int>(a.optZahl("notfall_adrenalin", 1, 1000, 19.0f) + 0.5f)};
+    f.feldAbLevel = {1, static_cast<int>(a.optZahl("plates", 1, 1000, 9.0f) + 0.5f),
+                     static_cast<int>(a.optZahl("medic", 1, 1000, 11.0f) + 0.5f),
+                     static_cast<int>(a.optZahl("special_mag", 1, 1000, 15.0f) + 0.5f),
+                     static_cast<int>(a.optZahl("adrenaline", 1, 1000, 19.0f) + 0.5f)};
     // Grundgerüst 29.11.2026: Killserien ab Spielerlevel (UAV, Mörserschlag, Kampf-Overdrive von Anfang an).
     f.killstreakAbLevel = {1, 1, 1,
-                           static_cast<int>(a.optZahl("stoer_impuls", 1, 1000, 5.0f) + 0.5f),
+                           static_cast<int>(a.optZahl("jammer_pulse", 1, 1000, 5.0f) + 0.5f),
                            static_cast<int>(a.optZahl("sentry", 1, 1000, 10.0f) + 0.5f),
-                           static_cast<int>(a.optZahl("jaeger_drohnen", 1, 1000, 13.0f) + 0.5f),
+                           static_cast<int>(a.optZahl("drones", 1, 1000, 13.0f) + 0.5f),
                            static_cast<int>(a.optZahl("napalm", 1, 1000, 17.0f) + 0.5f),
-                           static_cast<int>(a.optZahl("juggernaut_anzug", 1, 1000, 20.0f) + 0.5f)};
-    f.perkPlatzAbLevel = {1, a.ganzzahl("perk_platz_2", 1, 1000), a.ganzzahl("perk_platz_3", 1, 1000)};
+                           static_cast<int>(a.optZahl("juggernaut", 1, 1000, 20.0f) + 0.5f)};
+    f.perkPlatzAbLevel = {1, a.ganzzahl("perk_slot_2", 1, 1000), a.ganzzahl("perk_slot_3", 1, 1000)};
     a.pruefeUnbekannte();
 }
 
 void leseFreischaltungen(const toml::table& datei, const std::string& d, Werte& werte,
                          std::vector<std::string>& fehler) {
     FortschrittWerte& f = werte.fortschritt;
-if (const toml::table* frei = datei["freischaltung"].as_table()) {
+if (const toml::table* frei = datei["unlocks"].as_table()) {
     for (const auto& [schluessel, wert] : *frei) {
         const std::string waffe(schluessel.str());
         const std::optional<WaffenKlasse> k = waffeAusKennung(waffe);
         const toml::table* t = wert.as_table();
         if (!k || !t) {
-            fehler.push_back(d + ": Unbekannter Abschnitt [freischaltung." + waffe + "].");
+            fehler.push_back(d + ": Unknown section [freischaltung." + waffe + "].");
             continue;
         }
         auto& liste = f.teilAbLevel[static_cast<std::size_t>(*k)];
@@ -187,7 +187,7 @@ if (const toml::table* frei = datei["freischaltung"].as_table()) {
             const int level = name.rfind("level_", 0) == 0 ? std::atoi(name.c_str() + 6) : 0;
             const toml::array* teile = lwert.as_array();
             if (level < 1 || !teile) {
-                fehler.push_back(ort + "Erwartet wird z. B. level_3 = [\"holo\", \"griffband\"].");
+                fehler.push_back(ort + "Erwartet wird z. B. level_3 = [\"holo\", \"grip_tape\"].");
                 continue;
             }
             for (const toml::node& n : *teile) {
@@ -196,35 +196,35 @@ if (const toml::table* frei = datei["freischaltung"].as_table()) {
                 bool gibt = false;
                 for (const AttachmentWerte& at : werte.attachments) gibt = gibt || (at.id == *id && at.klasse == *k);
                 if (!gibt) {
-                    fehler.push_back(ort + "Das Teil \"" + *id + "\" gibt es an dieser Waffe nicht.");
+                    fehler.push_back(ort + "The part \"" + *id + "\" is not available for this weapon.");
                     continue;
                 }
                 for (const auto& [vorhanden, l] : liste) {
                     (void)l;
-                    if (vorhanden == *id) fehler.push_back(ort + "Das Teil \"" + *id + "\" steht zweimal in der Liste.");
+                    if (vorhanden == *id) fehler.push_back(ort + "The part \"" + *id + "\" appears twice in the list.");
                 }
                 liste.push_back({*id, level});
             }
         }
     }
 } else {
-    fehler.push_back(d + ": Die Abschnitte [freischaltung.<waffe>] fehlen.");
+    fehler.push_back(d + ": The sections [freischaltung.<waffe>] are missing.");
 }
 }
 
 void leseAnhaengerUndSkins(const toml::table& datei, const std::string& d, Werte& werte,
                            std::vector<std::string>& fehler) {
     FortschrittWerte& f = werte.fortschritt;
-if (const toml::table* t = datei["anhaenger"].as_table()) {
+if (const toml::table* t = datei["charms"].as_table()) {
     for (const auto& [schluessel, wert] : *t) {
         const std::string id(schluessel.str());
         bool gibt = false;
         for (const AttachmentWerte& at : werte.attachments) gibt = gibt || (at.id == id && at.slot == Slot::Anhaenger);
         const std::optional<std::int64_t> level = wert.value<std::int64_t>();
         if (!gibt) {
-            fehler.push_back(d + ", [anhaenger]: Den Anhänger \"" + id + "\" gibt es nicht in attachments.toml.");
+            fehler.push_back(d + ", [anhaenger]: The charm \"" + id + "\" does not exist in attachments.toml.");
         } else if (!level || *level < 1 || *level > 1000) {
-            fehler.push_back(d + ", [anhaenger]: Bei \"" + id + "\" steht das Spielerlevel (eine ganze Zahl ab 1).");
+            fehler.push_back(d + ", [anhaenger]: For \"" + id + "\" needs the player level (a whole number, 1 or higher).");
         } else {
             f.anhaengerAbLevel.push_back({id, static_cast<int>(*level)});
         }
@@ -232,16 +232,16 @@ if (const toml::table* t = datei["anhaenger"].as_table()) {
     std::stable_sort(f.anhaengerAbLevel.begin(), f.anhaengerAbLevel.end(),
                      [](const auto& a, const auto& b) { return a.second < b.second; });
 }
-if (const toml::table* t = datei["skins_spielerlevel"].as_table()) {
+if (const toml::table* t = datei["skins_player_level"].as_table()) {
     for (const auto& [schluessel, wert] : *t) {
         const std::string id(schluessel.str());
         bool gibt = false;
         for (const AttachmentWerte& at : werte.attachments) gibt = gibt || (at.id == id && at.slot == Slot::Kosmetik);
         const std::optional<std::int64_t> level = wert.value<std::int64_t>();
         if (!gibt) {
-            fehler.push_back(d + ", [skins_spielerlevel]: Das Tarnmuster \"" + id + "\" gibt es nicht in attachments.toml.");
+            fehler.push_back(d + ", [skins_spielerlevel]: The camo \"" + id + "\" does not exist in attachments.toml.");
         } else if (!level || *level < 1 || *level > 1000) {
-            fehler.push_back(d + ", [skins_spielerlevel]: Bei \"" + id + "\" steht das Spielerlevel (eine ganze Zahl ab 1).");
+            fehler.push_back(d + ", [skins_spielerlevel]: For \"" + id + "\" needs the player level (a whole number, 1 or higher).");
         } else {
             f.skinAbLevel.push_back({id, static_cast<int>(*level)});
         }
@@ -253,7 +253,7 @@ if (const toml::table* t = datei["skins_spielerlevel"].as_table()) {
 
 void leseTarnmuster(const toml::table& datei, const std::string& d, Werte& werte, std::vector<std::string>& fehler) {
     FortschrittWerte& f = werte.fortschritt;
-if (const toml::table* tarn = datei["tarnmuster"].as_table()) {
+if (const toml::table* tarn = datei["camos"].as_table()) {
     // In der Reihenfolge der Datei (toml++ sortiert sonst nach Namen).
     std::vector<std::pair<std::uint32_t, std::string>> reihe;
     for (const auto& [schluessel, wert] : *tarn) {
@@ -268,12 +268,12 @@ if (const toml::table* tarn = datei["tarnmuster"].as_table()) {
         bool gibt = false;
         for (const AttachmentWerte& at : werte.attachments) gibt = gibt || (at.id == id && at.slot == Slot::Kosmetik);
         if (!t || !gibt) {
-            fehler.push_back(ort + "Dieses Tarnmuster gibt es nicht in attachments.toml (Slot kosmetik).");
+            fehler.push_back(ort + "This camo does not exist in attachments.toml (slot kosmetik).");
             continue;
         }
         TarnAufgabe ta;
         ta.teil = id;
-        const std::string art = (*t)["aufgabe"].value_or(std::string());
+        const std::string art = (*t)["challenge"].value_or(std::string());
         auto istTarnAufgabeArt = [](AufgabenArt aa) {
             switch (aa) {
             case AufgabenArt::Kills:
@@ -294,24 +294,24 @@ if (const toml::table* tarn = datei["tarnmuster"].as_table()) {
             ta.goldAlle = true;
         } else if (const std::optional<AufgabenArt> aa = aufgabeAusKennung(art); aa && istTarnAufgabeArt(*aa)) {
             ta.art = *aa;
-            ta.anzahl = static_cast<int>((*t)["anzahl"].value_or(std::int64_t{0}));
-            if (ta.anzahl < 1) fehler.push_back(ort + "\"anzahl\" fehlt oder ist kleiner als 1.");
+            ta.anzahl = static_cast<int>((*t)["count"].value_or(std::int64_t{0}));
+            if (ta.anzahl < 1) fehler.push_back(ort + "\"anzahl\" is missing or less than 1.");
         } else {
-            fehler.push_back(ort + "\"aufgabe\" ist unbekannt für ein Tarnmuster.");
+            fehler.push_back(ort + "\"aufgabe\" is unknown for a camo.");
             continue;
         }
-        if (const toml::array* nach = (*t)["nach"].as_array()) {
+        if (const toml::array* nach = (*t)["after"].as_array()) {
             for (const toml::node& n : *nach) {
                 if (const std::optional<std::string> v = n.value<std::string>()) ta.nach.push_back(*v);
             }
         }
         if (ta.goldAlle && ta.nach.empty()) {
-            fehler.push_back(ort + "Bei gold_alle steht in \"nach\" mindestens ein Muster, das alle Waffen brauchen.");
+            fehler.push_back(ort + "For gold_alle, \"nach\" contains at least one camo that all weapons need.");
         }
         for (const auto& [k2, w2] : *t) {
             (void)w2;
             const std::string s(k2.str());
-            if (s != "aufgabe" && s != "anzahl" && s != "nach") fehler.push_back(ort + "Unbekannter Name \"" + s + "\".");
+            if (s != "challenge" && s != "count" && s != "after") fehler.push_back(ort + "Unknown name \"" + s + "\".");
         }
         f.tarnmuster.push_back(ta);
     }
@@ -320,7 +320,7 @@ if (const toml::table* tarn = datei["tarnmuster"].as_table()) {
 
 void leseTrophaeen(const toml::table& datei, const std::string& d, Werte& werte, std::vector<std::string>& fehler) {
     FortschrittWerte& f = werte.fortschritt;
-if (const toml::table* troph = datei["trophaeen"].as_table()) {
+if (const toml::table* troph = datei["trophies"].as_table()) {
     std::vector<std::pair<std::uint32_t, std::string>> reihe;
     for (const auto& [schluessel, wert] : *troph) {
         reihe.push_back({static_cast<std::uint32_t>(wert.source().begin.line), std::string(schluessel.str())});
@@ -333,24 +333,24 @@ if (const toml::table* troph = datei["trophaeen"].as_table()) {
         bool gibt = false;
         for (const AttachmentWerte& at : werte.attachments) gibt = gibt || (at.id == id && at.slot == Slot::Anhaenger);
         if (!t || !gibt) {
-            fehler.push_back(ort + "Diesen Trophäen-Anhänger gibt es nicht in attachments.toml (Slot anhaenger).");
+            fehler.push_back(ort + "This Trophy Charm does not exist in attachments.toml (slot anhaenger).");
             continue;
         }
         TrophaeenAufgabe ta;
         ta.teil = id;
-        const std::string art = (*t)["aufgabe"].value_or(std::string());
+        const std::string art = (*t)["challenge"].value_or(std::string());
         const std::optional<AufgabenArt> aa = aufgabeAusKennung(art);
         if (!aa) {
-            fehler.push_back(ort + "\"aufgabe\" fehlt oder ist unbekannt.");
+            fehler.push_back(ort + "\"aufgabe\" is missing or unknown.");
             continue;
         }
         ta.art = *aa;
-        ta.anzahl = static_cast<int>((*t)["anzahl"].value_or(std::int64_t{0}));
-        if (ta.anzahl < 1) fehler.push_back(ort + "\"anzahl\" fehlt oder ist kleiner als 1.");
+        ta.anzahl = static_cast<int>((*t)["count"].value_or(std::int64_t{0}));
+        if (ta.anzahl < 1) fehler.push_back(ort + "\"anzahl\" is missing or less than 1.");
         for (const auto& [k2, w2] : *t) {
             (void)w2;
             const std::string s(k2.str());
-            if (s != "aufgabe" && s != "anzahl") fehler.push_back(ort + "Unbekannter Name \"" + s + "\".");
+            if (s != "challenge" && s != "count") fehler.push_back(ort + "Unknown name \"" + s + "\".");
         }
         f.trophaeen.push_back(ta);
     }
@@ -359,7 +359,7 @@ if (const toml::table* troph = datei["trophaeen"].as_table()) {
 
 void leseProfilTeile(const toml::table& datei, const std::string& d, Werte& werte, std::vector<std::string>& fehler) {
     FortschrittWerte& f = werte.fortschritt;
-if (const toml::table* profil = datei["profil"].as_table()) {
+if (const toml::table* profil = datei["profile"].as_table()) {
     std::vector<std::pair<std::uint32_t, std::string>> reihe;
     for (const auto& [schluessel, wert] : *profil) {
         reihe.push_back({static_cast<std::uint32_t>(wert.source().begin.line), std::string(schluessel.str())});
@@ -367,149 +367,149 @@ if (const toml::table* profil = datei["profil"].as_table()) {
     std::sort(reihe.begin(), reihe.end());
     for (const auto& [zeile, id] : reihe) {
         (void)zeile;
-        const std::string ort = d + ", [profil." + id + "]: ";
+        const std::string ort = d + ", [profile." + id + "]: ";
         const toml::table* t = profil->get(id)->as_table();
         if (!t) {
-            fehler.push_back(ort + "Erwartet wird ein Abschnitt mit art, nr, name und bedingung.");
+            fehler.push_back(ort + "Expected a section with art, nr, name and bedingung.");
             continue;
         }
         // Die id steht später in builds.toml in einer Zeile ohne Anführungszeichen-Schutz: nur a-z, 0-9 und _.
         bool idGut = !id.empty() && id.size() <= 40;
         for (const char c : id) idGut = idGut && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_');
         if (!idGut) {
-            fehler.push_back(ort + "Der Name darf nur a-z, 0-9 und _ enthalten (höchstens 40 Zeichen).");
+            fehler.push_back(ort + "The name may only contain a-z, 0-9 and _ (max. 40 characters).");
             continue;
         }
         ProfilTeilWerte p;
         p.id = id;
-        const std::optional<ProfilArt> art = profilArtAusKennung((*t)["art"].value_or(std::string()));
+        const std::optional<ProfilArt> art = profilArtAusKennung((*t)["type"].value_or(std::string()));
         if (!art) {
-            fehler.push_back(ort + "\"art\" fehlt oder ist unbekannt (skin, accessoire, bild, banner).");
+            fehler.push_back(ort + "\"art\" is missing or unknown (skin, accessoire, bild, banner).");
             continue;
         }
         p.art = *art;
-        p.nr = static_cast<int>((*t)["nr"].value_or(std::int64_t{0}));
-        if (p.nr < 1 || p.nr > 255) fehler.push_back(ort + "\"nr\" fehlt oder liegt nicht zwischen 1 und 255.");
+        p.nr = static_cast<int>((*t)["order"].value_or(std::int64_t{0}));
+        if (p.nr < 1 || p.nr > 255) fehler.push_back(ort + "\"nr\" is missing or not between 1 and 255.");
         for (const ProfilTeilWerte& vorhanden : f.profilTeile) {
             if (vorhanden.art == p.art && vorhanden.nr == p.nr) {
-                fehler.push_back(ort + "Die Nummer " + std::to_string(p.nr) + " hat schon \"" + vorhanden.id + "\".");
+                fehler.push_back(ort + "The number " + std::to_string(p.nr) + " is already used by \"" + vorhanden.id + "\".");
             }
         }
         p.name = (*t)["name"].value_or(std::string());
-        if (p.name.empty()) fehler.push_back(ort + "\"name\" fehlt.");
+        if (p.name.empty()) fehler.push_back(ort + "\"name\" is missing.");
         const std::string slot = (*t)["slot"].value_or(std::string());
         if (p.art == ProfilArt::Accessoire) {
             const std::optional<ProfilSlot> s = profilSlotAusKennung(slot);
-            if (!s) fehler.push_back(ort + "\"slot\" fehlt oder ist unbekannt (kopf, gesicht, ruecken).");
+            if (!s) fehler.push_back(ort + "\"slot\" is missing or unknown (kopf, gesicht, ruecken).");
             else p.slot = *s;
         } else if (!slot.empty()) {
-            fehler.push_back(ort + "\"slot\" gibt es nur bei Accessoires.");
+            fehler.push_back(ort + "\"slot\" is only available for accessories.");
         }
-        const std::optional<ProfilBedingung> bed = profilBedingungAusKennung((*t)["bedingung"].value_or(std::string()));
+        const std::optional<ProfilBedingung> bed = profilBedingungAusKennung((*t)["condition"].value_or(std::string()));
         if (!bed) {
-            fehler.push_back(ort + "\"bedingung\" fehlt oder ist unbekannt.");
+            fehler.push_back(ort + "\"bedingung\" is missing or unknown.");
             continue;
         }
         p.bedingung = *bed;
-        p.anzahl = static_cast<int>((*t)["anzahl"].value_or(std::int64_t{0}));
+        p.anzahl = static_cast<int>((*t)["count"].value_or(std::int64_t{0}));
         if (p.bedingung == ProfilBedingung::Frei) {
             p.anzahl = 0;
         } else if (p.anzahl < 1 || p.anzahl > 100000000) {
-            fehler.push_back(ort + "\"anzahl\" fehlt oder ist kleiner als 1.");
+            fehler.push_back(ort + "\"anzahl\" is missing or less than 1.");
         }
-        const std::string gegner = (*t)["gegner"].value_or(std::string());
+        const std::string gegner = (*t)["enemy"].value_or(std::string());
         if (p.bedingung == ProfilBedingung::BossSieg) {
             p.gegner = bossAusKennung(gegner);
             if (p.gegner < 0) {
-                fehler.push_back(ort + "\"gegner\" fehlt oder ist kein Boss (juggernaut, pyromane, phantom, techniker, vex).");
+                fehler.push_back(ort + "\"gegner\" is missing or not a boss (juggernaut, pyromane, phantom, techniker, vex).");
             }
         } else if (!gegner.empty()) {
-            fehler.push_back(ort + "\"gegner\" gibt es nur bei bedingung = \"boss_sieg\".");
+            fehler.push_back(ort + "\"gegner\" gibt es nur bei bedingung = \"boss_kill\".");
         }
-        const std::string medaille = (*t)["medaille"].value_or(std::string());
+        const std::string medaille = (*t)["medal"].value_or(std::string());
         if (p.bedingung == ProfilBedingung::Medaille) {
             for (int m = 0; m < MEDAILLEN_ANZAHL; ++m) {
                 if (medaille == medaillenKennung(static_cast<Medaille>(m))) p.medaille = m;
             }
-            if (p.medaille < 0) fehler.push_back(ort + "\"medaille\" fehlt oder ist unbekannt.");
+            if (p.medaille < 0) fehler.push_back(ort + "\"medal\" fehlt oder ist unbekannt.");
         } else if (!medaille.empty()) {
-            fehler.push_back(ort + "\"medaille\" gibt es nur bei bedingung = \"medaille\".");
+            fehler.push_back(ort + "\"medal\" gibt es nur bei bedingung = \"medal\".");
         }
         // Hinweise für die Darstellung.
-        p.symbol = (*t)["symbol"].value_or(std::string());
-        p.datei = (*t)["datei"].value_or(std::string());
-        p.muster = (*t)["muster"].value_or(std::string());
+        p.symbol = (*t)["icon"].value_or(std::string());
+        p.datei = (*t)["file"].value_or(std::string());
+        p.muster = (*t)["pattern"].value_or(std::string());
         if (!p.muster.empty()) {
             bool gibt = false;
             for (const AttachmentWerte& at : werte.attachments) gibt = gibt || (at.id == p.muster && at.slot == Slot::Kosmetik);
-            if (p.art != ProfilArt::Banner) fehler.push_back(ort + "\"muster\" gibt es nur bei Bannern.");
-            else if (!gibt) fehler.push_back(ort + "Das Tarnmuster \"" + p.muster + "\" gibt es nicht in attachments.toml.");
+            if (p.art != ProfilArt::Banner) fehler.push_back(ort + "\"muster\" is only allowed for banners.");
+            else if (!gibt) fehler.push_back(ort + "The camo \"" + p.muster + "\" does not exist in attachments.toml.");
         }
         if (p.art == ProfilArt::Bild && p.symbol.empty() == p.datei.empty()) {
-            fehler.push_back(ort + "Ein Bild braucht genau eins von \"symbol\" oder \"datei\".");
+            fehler.push_back(ort + "An image needs exactly one of \"symbol\" or \"datei\".");
         }
         if (p.art != ProfilArt::Bild && (!p.symbol.empty() || !p.datei.empty())) {
-            fehler.push_back(ort + "\"symbol\" und \"datei\" gibt es nur bei Bildern.");
+            fehler.push_back(ort + "\"symbol\" and \"datei\" are only allowed for images.");
         }
         for (const char c : p.datei) {
             if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.')) {
-                fehler.push_back(ort + "\"datei\" darf nur a-z, 0-9, _ und . enthalten (liegt in assets/profile).");
+                fehler.push_back(ort + "\"datei\" may only contain a-z, 0-9, _ and . (must be in assets/profile).");
                 break;
             }
         }
         auto farbeVon = [&](const char* name, std::uint32_t* ziel) {
             const std::string text = (*t)[name].value_or(std::string());
             if (!text.empty() && !werte_intern::leseFarbe(text, ziel)) {
-                fehler.push_back(ort + "Die Farbe \"" + text + "\" bei \"" + name + "\" ist nicht lesbar. Beispiel: \"#6B7A4F\".");
+                fehler.push_back(ort + "The color \"" + text + "\" bei \"" + name + "\" is unreadable. Example: \"#6B7A4F\".");
             }
         };
-        farbeVon("farbe", &p.farbe);
-        farbeVon("grund", &p.grund);
+        farbeVon("color", &p.farbe);
+        farbeVon("reason", &p.grund);
         farbeVon("band", &p.band);
         if (p.art != ProfilArt::Skin && !(*t)["band"].value_or(std::string()).empty()) {
-            fehler.push_back(ort + "\"band\" gibt es nur bei Skins.");
+            fehler.push_back(ort + "\"band\" is only allowed for skins.");
         }
         // Weibliche Figur (nur Aussehen; die Trefferzonen bleiben gleich) und ihre Haarfarbe.
-        const std::string figur = (*t)["figur"].value_or(std::string());
-        if (figur == "weiblich") p.weiblich = true;
-        else if (!figur.empty() && figur != "maennlich") fehler.push_back(ort + "\"figur\" ist unbekannt (maennlich, weiblich).");
-        if (p.art != ProfilArt::Skin && !figur.empty()) fehler.push_back(ort + "\"figur\" gibt es nur bei Skins.");
-        farbeVon("haar", &p.haar);
-        if (!p.weiblich && !(*t)["haar"].value_or(std::string()).empty()) {
-            fehler.push_back(ort + "\"haar\" gibt es nur bei Skins mit figur = \"weiblich\".");
+        const std::string figur = (*t)["body"].value_or(std::string());
+        if (figur == "female") p.weiblich = true;
+        else if (!figur.empty() && figur != "male") fehler.push_back(ort + "\"body\" is unknown (male, female).");
+        if (p.art != ProfilArt::Skin && !figur.empty()) fehler.push_back(ort + "\"body\" is only allowed for skins.");
+        farbeVon("hair", &p.haar);
+        if (!p.weiblich && !(*t)["hair"].value_or(std::string()).empty()) {
+            fehler.push_back(ort + "\"hair\" is only available for skins with body = \"female\".");
         }
-        const std::string rahmen = (*t)["rahmen"].value_or(std::string("grau"));
-        if (rahmen == "grau") p.rahmen = ProfilRahmen::Grau;
+        const std::string rahmen = (*t)["frame"].value_or(std::string("gray"));
+        if (rahmen == "gray") p.rahmen = ProfilRahmen::Grau;
         else if (rahmen == "bronze") p.rahmen = ProfilRahmen::Bronze;
-        else if (rahmen == "silber") p.rahmen = ProfilRahmen::Silber;
+        else if (rahmen == "silver") p.rahmen = ProfilRahmen::Silber;
         else if (rahmen == "gold") p.rahmen = ProfilRahmen::Gold;
-        else fehler.push_back(ort + "\"rahmen\" ist unbekannt (grau, bronze, silber, gold).");
-        p.ersetztHelm = (*t)["ersetzt_helm"].value_or(false);
+        else fehler.push_back(ort + "\"rahmen\" is unknown (grau, bronze, silber, gold).");
+        p.ersetztHelm = (*t)["replaces_helmet"].value_or(false);
         if (p.ersetztHelm && !(p.art == ProfilArt::Accessoire && p.slot == ProfilSlot::Kopf)) {
-            fehler.push_back(ort + "\"ersetzt_helm\" gibt es nur bei Accessoires im Slot kopf.");
+            fehler.push_back(ort + "\"ersetzt_helm\" is only allowed for accessoires in slot kopf.");
         }
         if (const toml::array* palette = (*t)["palette"].as_array()) {
-            if (p.art != ProfilArt::Skin) fehler.push_back(ort + "\"palette\" gibt es nur bei Skins.");
+            if (p.art != ProfilArt::Skin) fehler.push_back(ort + "\"palette\" is only allowed for skins.");
             for (const toml::node& n : *palette) {
                 std::uint32_t farbe = 0;
                 const std::string text = n.value_or(std::string());
                 if (!werte_intern::leseFarbe(text, &farbe)) {
-                    fehler.push_back(ort + "Die Farbe \"" + text + "\" in \"palette\" ist nicht lesbar.");
+                    fehler.push_back(ort + "The color \"" + text + "\" in \"palette\" is not readable.");
                     break;
                 }
                 p.palette.push_back(farbe);
             }
-            if (p.palette.size() > 16) fehler.push_back(ort + "\"palette\" hat höchstens 16 Farben.");
+            if (p.palette.size() > 16) fehler.push_back(ort + "\"palette\" has at most 16 colors.");
         }
         for (const auto& [k2, w2] : *t) {
             (void)w2;
             const std::string s(k2.str());
-            static const char* const BEKANNT[] = {"art", "nr", "name", "slot", "bedingung", "anzahl", "gegner",
-                                                  "medaille", "symbol", "datei", "muster", "farbe", "grund",
-                                                  "rahmen", "ersetzt_helm", "palette", "band", "figur", "haar"};
+            static const char* const BEKANNT[] = {"type", "order", "name", "slot", "condition", "count", "enemy",
+                                                  "medal", "icon", "file", "pattern", "color", "reason",
+                                                  "frame", "replaces_helmet", "palette", "band", "body", "hair"};
             bool bekannt = false;
             for (const char* b : BEKANNT) bekannt = bekannt || s == b;
-            if (!bekannt) fehler.push_back(ort + "Unbekannter Name \"" + s + "\".");
+            if (!bekannt) fehler.push_back(ort + "Unknown name \"" + s + "\".");
         }
         f.profilTeile.push_back(std::move(p));
     }
@@ -524,13 +524,13 @@ void leseFortschritt(const toml::table& datei, Werte& werte, std::vector<std::st
     const std::string d = DATEIEN[6];
     FortschrittWerte& f = werte.fortschritt;
     f.geladen = true;
-    pruefeAbschnitte(datei, d, {"spielerlevel", "waffenlevel", "freischaltung", "anhaenger", "skins_spielerlevel",
-                                "tarnmuster", "trophaeen", "profil", "aufgaben", "taeglich", "woechentlich"},
+    pruefeAbschnitte(datei, d, {"player_level", "weapon_level", "unlocks", "charms", "skins_player_level",
+                                "camos", "trophies", "profile", "challenges", "daily", "weekly"},
                      fehler);
     leseSpielerLevel(datei, d, f, fehler);
     {
-        Abschnitt a(datei, d, "waffenlevel", fehler);
-        f.waffenXp = leseKurve(datei["waffenlevel"].as_table(), d + ", [waffenlevel]: ", "xp", fehler);
+        Abschnitt a(datei, d, "weapon_level", fehler);
+        f.waffenXp = leseKurve(datei["weapon_level"].as_table(), d + ", [waffenlevel]: ", "xp", fehler);
         a.markiere("xp");
         a.pruefeUnbekannte();
     }
@@ -540,15 +540,15 @@ void leseFortschritt(const toml::table& datei, Werte& werte, std::vector<std::st
     leseTrophaeen(datei, d, werte, fehler);
     leseProfilTeile(datei, d, werte, fehler);
     {
-        Abschnitt a(datei, d, "aufgaben", fehler);
-        f.taeglichAnzahl = a.ganzzahl("taeglich_anzahl", 0, 10);
-        f.woechentlichAnzahl = a.ganzzahl("woechentlich_anzahl", 0, 10);
-        f.taeglichXp = a.ganzzahl("taeglich_xp", 0, 10000000);
-        f.woechentlichXp = a.ganzzahl("woechentlich_xp", 0, 10000000);
+        Abschnitt a(datei, d, "challenges", fehler);
+        f.taeglichAnzahl = a.ganzzahl("daily_count", 0, 10);
+        f.woechentlichAnzahl = a.ganzzahl("weekly_count", 0, 10);
+        f.taeglichXp = a.ganzzahl("daily_xp", 0, 10000000);
+        f.woechentlichXp = a.ganzzahl("weekly_xp", 0, 10000000);
         a.pruefeUnbekannte();
     }
-    f.taeglich = leseVorrat(datei, "taeglich", fehler);
-    f.woechentlich = leseVorrat(datei, "woechentlich", fehler);
+    f.taeglich = leseVorrat(datei, "daily", fehler);
+    f.woechentlich = leseVorrat(datei, "weekly", fehler);
 }
 
 } // namespace werte_intern
@@ -563,25 +563,25 @@ const char* slotTitel(Slot slot) {
 
 const char* waffenKennung(WaffenKlasse klasse) {
     switch (klasse) {
-    case WaffenKlasse::Sturmgewehr: return "sturmgewehr";
-    case WaffenKlasse::Mp: return "mp";
-    case WaffenKlasse::Schrotflinte: return "schrotflinte";
-    case WaffenKlasse::Pistole: return "pistole";
-    case WaffenKlasse::Scharfschuetze: return "scharfschuetze";
+    case WaffenKlasse::Sturmgewehr: return "assault_rifle";
+    case WaffenKlasse::Mp: return "smg";
+    case WaffenKlasse::Schrotflinte: return "shotgun";
+    case WaffenKlasse::Pistole: return "pistol";
+    case WaffenKlasse::Scharfschuetze: return "sniper_rifle";
     case WaffenKlasse::Lmg: return "lmg";
-    case WaffenKlasse::Granatwerfer: return "granatwerfer";
+    case WaffenKlasse::Granatwerfer: return "grenade_launcher";
     case WaffenKlasse::Dmr: return "dmr";
-    case WaffenKlasse::SturmgewehrLeise: return "sturmgewehr_leise";
+    case WaffenKlasse::SturmgewehrLeise: return "assault_rifle_silenced";
     case WaffenKlasse::Deagle: return "deagle";
     case WaffenKlasse::Revolver: return "revolver";
     case WaffenKlasse::Aa12: return "aa12";
     case WaffenKlasse::P90: return "p90";
     case WaffenKlasse::Vector: return "vector";
-    case WaffenKlasse::Armbrust: return "armbrust";
+    case WaffenKlasse::Armbrust: return "crossbow";
     case WaffenKlasse::Rpg: return "rpg";
-    case WaffenKlasse::Flammenwerfer: return "flammenwerfer";
+    case WaffenKlasse::Flammenwerfer: return "flamethrower";
     }
-    return "sturmgewehr";
+    return "assault_rifle";
 }
 
 WaffenKategorie waffenKategorie(WaffenKlasse klasse) {
@@ -609,28 +609,28 @@ WaffenKategorie waffenKategorie(WaffenKlasse klasse) {
 
 const char* kategorieKennung(WaffenKategorie kategorie) {
     switch (kategorie) {
-    case WaffenKategorie::Sturmgewehre: return "sturmgewehre";
-    case WaffenKategorie::Maschinenpistolen: return "maschinenpistolen";
-    case WaffenKategorie::Schrotflinten: return "schrotflinten";
+    case WaffenKategorie::Sturmgewehre: return "assault_rifles";
+    case WaffenKategorie::Maschinenpistolen: return "smgs";
+    case WaffenKategorie::Schrotflinten: return "shotguns";
     case WaffenKategorie::Dmr: return "dmrs";
-    case WaffenKategorie::Scharfschuetzengewehre: return "scharfschuetzengewehre";
+    case WaffenKategorie::Scharfschuetzengewehre: return "sniper_rifles";
     case WaffenKategorie::Lmgs: return "lmgs";
-    case WaffenKategorie::Pistolen: return "pistolen";
-    case WaffenKategorie::Spezialwaffen: return "spezialwaffen";
+    case WaffenKategorie::Pistolen: return "pistols";
+    case WaffenKategorie::Spezialwaffen: return "special_weapons";
     }
-    return "sturmgewehre";
+    return "assault_rifles";
 }
 
 const char* kategorieName(WaffenKategorie kategorie) {
     switch (kategorie) {
-    case WaffenKategorie::Sturmgewehre: return "Sturmgewehre";
-    case WaffenKategorie::Maschinenpistolen: return "Maschinenpistolen";
-    case WaffenKategorie::Schrotflinten: return "Schrotflinten";
+    case WaffenKategorie::Sturmgewehre: return "Assault Rifles";
+    case WaffenKategorie::Maschinenpistolen: return "SMGs";
+    case WaffenKategorie::Schrotflinten: return "Shotguns";
     case WaffenKategorie::Dmr: return "DMRs";
-    case WaffenKategorie::Scharfschuetzengewehre: return "Scharfschützengewehre";
+    case WaffenKategorie::Scharfschuetzengewehre: return "Sniper Rifles";
     case WaffenKategorie::Lmgs: return "LMGs";
-    case WaffenKategorie::Pistolen: return "Pistolen";
-    case WaffenKategorie::Spezialwaffen: return "Spezialwaffen";
+    case WaffenKategorie::Pistolen: return "Pistols";
+    case WaffenKategorie::Spezialwaffen: return "Special Weapons";
     }
     return "";
 }
@@ -639,12 +639,12 @@ const char* kategorieKurzName(WaffenKategorie kategorie) {
     switch (kategorie) {
     case WaffenKategorie::Sturmgewehre: return "AR";
     case WaffenKategorie::Maschinenpistolen: return "SMG";
-    case WaffenKategorie::Schrotflinten: return "SCHROT";
+    case WaffenKategorie::Schrotflinten: return "SHOTGUN";
     case WaffenKategorie::Dmr: return "DMR";
     case WaffenKategorie::Scharfschuetzengewehre: return "SNIPER";
     case WaffenKategorie::Lmgs: return "LMG";
-    case WaffenKategorie::Pistolen: return "PISTOLE";
-    case WaffenKategorie::Spezialwaffen: return "SPEZIAL";
+    case WaffenKategorie::Pistolen: return "PISTOL";
+    case WaffenKategorie::Spezialwaffen: return "SPECIAL";
     }
     return "AR";
 }
@@ -694,8 +694,8 @@ std::optional<Slot> slotAusKennung(const std::string& kennung) {
 const char* perkPlatzName(int platz) {
     switch (platz) {
     case 0: return "Tempo";
-    case 1: return "Ausrüstung";
-    case 2: return "Überleben";
+    case 1: return "Equipment";
+    case 2: return "Survival";
     }
     return "";
 }
@@ -710,24 +710,24 @@ const PerkWerte* findePerk(const Werte& werte, const std::string& id) {
 
 const char* skinKategorieKennung(SkinKategorie k) {
     switch (k) {
-    case SkinKategorie::Taktik: return "taktik";
+    case SkinKategorie::Taktik: return "tactical";
     case SkinKategorie::Design: return "design";
-    case SkinKategorie::Metall: return "metall";
-    case SkinKategorie::Animiert: return "animiert";
-    case SkinKategorie::Reaktiv: return "reaktiv";
+    case SkinKategorie::Metall: return "metal";
+    case SkinKategorie::Animiert: return "animated";
+    case SkinKategorie::Reaktiv: return "reactive";
     }
-    return "taktik";
+    return "tactical";
 }
 
 const char* skinKategorieName(SkinKategorie k) {
     switch (k) {
-    case SkinKategorie::Taktik: return "Taktik";
+    case SkinKategorie::Taktik: return "Tactical";
     case SkinKategorie::Design: return "Design";
-    case SkinKategorie::Metall: return "Metall & Kristall";
-    case SkinKategorie::Animiert: return "Animiert";
-    case SkinKategorie::Reaktiv: return "Reaktiv";
+    case SkinKategorie::Metall: return "Metal & Crystal";
+    case SkinKategorie::Animiert: return "Animated";
+    case SkinKategorie::Reaktiv: return "Reactive";
     }
-    return "Taktik";
+    return "Tactical";
 }
 
 namespace {
@@ -737,35 +737,35 @@ struct AufgabenName {
 };
 const AufgabenName AUFGABEN[] = {
     {AufgabenArt::Kills, "kills"},
-    {AufgabenArt::KillsWaffe, "kills_waffe"},
-    {AufgabenArt::Kopfschuesse, "kopfschuesse"},
-    {AufgabenArt::Messer, "messer"},
-    {AufgabenArt::Granaten, "granaten"},
-    {AufgabenArt::Faesser, "faesser"},
-    {AufgabenArt::Gepanzerte, "gepanzerte"},
-    {AufgabenArt::Stuermer, "stuermer"},
-    {AufgabenArt::Welle, "welle"},
-    {AufgabenArt::Spezialisten, "spezialisten"},
+    {AufgabenArt::KillsWaffe, "kills_weapon"},
+    {AufgabenArt::Kopfschuesse, "headshots"},
+    {AufgabenArt::Messer, "knife"},
+    {AufgabenArt::Granaten, "grenades"},
+    {AufgabenArt::Faesser, "barrels"},
+    {AufgabenArt::Gepanzerte, "heavies"},
+    {AufgabenArt::Stuermer, "rushers"},
+    {AufgabenArt::Welle, "wave"},
+    {AufgabenArt::Spezialisten, "specialists"},
     {AufgabenArt::Infiltrator, "infiltrator"},
     {AufgabenArt::Grenadier, "grenadier"},
     {AufgabenArt::Sniper, "sniper"},
     {AufgabenArt::Juggernaut, "juggernaut"},
-    {AufgabenArt::Serie, "serie"},
-    {AufgabenArt::InBewegung, "in_bewegung"},
+    {AufgabenArt::Serie, "streak"},
+    {AufgabenArt::InBewegung, "on_the_move"},
     {AufgabenArt::Bomber, "bomber"},
-    {AufgabenArt::Schildtraeger, "schildtraeger"},
-    {AufgabenArt::HardcoreWelle, "hardcore_welle"},
+    {AufgabenArt::Schildtraeger, "shieldbearers"},
+    {AufgabenArt::HardcoreWelle, "hardcore_wave"},
 };
 } // namespace
 
 const char* toedlichKennung(ToedlichArt art) {
     switch (art) {
-    case ToedlichArt::Splitter: return "splitter";
+    case ToedlichArt::Splitter: return "splinter";
     case ToedlichArt::Molotov: return "molotov";
     case ToedlichArt::C4: return "c4";
     case ToedlichArt::Claymore: return "claymore";
     }
-    return "splitter";
+    return "splinter";
 }
 
 std::optional<ToedlichArt> toedlichAusKennung(const std::string& kennung) {
@@ -778,11 +778,11 @@ std::optional<ToedlichArt> toedlichAusKennung(const std::string& kennung) {
 
 const char* taktikKennung(TaktikArt art) {
     switch (art) {
-    case TaktikArt::Blend: return "blend";
-    case TaktikArt::Rauch: return "rauch";
+    case TaktikArt::Blend: return "flash";
+    case TaktikArt::Rauch: return "smoke";
     case TaktikArt::Stim: return "stim";
     }
-    return "blend";
+    return "flash";
 }
 
 std::optional<TaktikArt> taktikAusKennung(const std::string& kennung) {
@@ -795,37 +795,37 @@ std::optional<TaktikArt> taktikAusKennung(const std::string& kennung) {
 
 const char* feldKennung(FeldAusruestungArt art) {
     switch (art) {
-    case FeldAusruestungArt::Munitionskiste: return "munition";
-    case FeldAusruestungArt::Plattenkiste: return "platten";
-    case FeldAusruestungArt::SanitaeterStation: return "sanitaeter_station";
-    case FeldAusruestungArt::SpezialMagazin: return "spezial_magazin";
-    case FeldAusruestungArt::NotfallAdrenalin: return "notfall_adrenalin";
+    case FeldAusruestungArt::Munitionskiste: return "ammo";
+    case FeldAusruestungArt::Plattenkiste: return "plates";
+    case FeldAusruestungArt::SanitaeterStation: return "medic";
+    case FeldAusruestungArt::SpezialMagazin: return "special_mag";
+    case FeldAusruestungArt::NotfallAdrenalin: return "adrenaline";
     }
-    return "munition";
+    return "ammo";
 }
 
 FeldInfo feldInfo(FeldAusruestungArt art) {
     switch (art) {
     case FeldAusruestungArt::Munitionskiste:
-        return {art, "munition", "feld_munition", "ausruestung.munition_kurz", "Munition", "ausruestung.munition_lang",
-                "Munitionskiste", "ausruestung.munition_info",
-                "Stellt eine Kiste auf, die Munition und Granaten für das Team auffüllt."};
+        return {art, "ammo", "field_ammo", "equipment.ammo_box", "Ammo", "equipment.ammo_box_2",
+                "Ammo Box", "equipment.deploys_a_box_that_restocks",
+                "Deploys a crate that refills ammo and grenades for the team."};
     case FeldAusruestungArt::Plattenkiste:
-        return {art, "platten", "feld_platten", "ausruestung.platten_kurz", "Platten", "ausruestung.platten_lang",
-                "Plattenkiste", "ausruestung.platten_info",
-                "Stellt eine Kiste auf, die Reserve-Panzerplatten für das Team liefert."};
+        return {art, "plates", "field_plates", "equipment.plate_box", "Plates", "equipment.plate_box_2",
+                "Plate Box", "equipment.deploys_a_box_that_supplies",
+                "Deploys a crate that supplies reserve armor plates to the team."};
     case FeldAusruestungArt::SanitaeterStation:
-        return {art, "sanitaeter_station", "feld_sanitaeter", "ausruestung.sanitaeter_kurz", "Sanitäter",
-                "ausruestung.sanitaeter_lang", "Sanitäter-Station", "ausruestung.sanitaeter_info",
-                "Koffer mit grünem Heil-Ring: heilt im Ring und beschleunigt das Aufheben."};
+        return {art, "medic", "field_medic", "equipment.medic", "Medic",
+                "equipment.medic_station", "Medic Station", "equipment.case_with_a_green_heal",
+                "Case with a green heal ring: heals inside the ring and speeds up revives."};
     case FeldAusruestungArt::SpezialMagazin:
-        return {art, "spezial_magazin", "feld_spezialmagazin", "ausruestung.spezialmagazin_kurz", "Spezial-Mag.",
-                "ausruestung.spezialmagazin_lang", "Spezial-Magazin", "ausruestung.spezialmagazin_info",
-                "Lädt sofort panzerbrechende Munition: mehr Schaden, voller Helm- und Panzerdurchschlag."};
+        return {art, "special_mag", "field_special_mag", "equipment.special_mag", "Special Mag.",
+                "equipment.special_magazine", "Special Magazine", "equipment.instantly_loads_armor_piercing_rounds",
+                "Instantly loads armor-piercing ammo: more damage, full helmet and armor penetration."};
     case FeldAusruestungArt::NotfallAdrenalin:
-        return {art, "notfall_adrenalin", "feld_adrenalin", "ausruestung.adrenalin_kurz", "Adrenalin",
-                "ausruestung.adrenalin_lang", "Notfall-Adrenalin", "ausruestung.adrenalin_info",
-                "Bei voller Ladung stehst du einmal selbst wieder auf, wenn du fällst – auch im Solo."};
+        return {art, "adrenaline", "field_adrenaline", "equipment.adrenaline", "Adrenaline",
+                "equipment.emergency_adrenaline", "Emergency Adrenaline", "equipment.at_full_charge_you_get",
+                "At full charge, you get back up once on your own if you go down – even solo."};
     }
     return feldInfo(FeldAusruestungArt::Munitionskiste);
 }
@@ -841,13 +841,13 @@ std::optional<FeldAusruestungArt> feldAusKennung(const std::string& kennung) {
 const char* killstreakKennung(KillstreakArt art) {
     switch (art) {
     case KillstreakArt::Uav: return "uav";
-    case KillstreakArt::Moerserschlag: return "moerser";
+    case KillstreakArt::Moerserschlag: return "mortar";
     case KillstreakArt::Overdrive: return "overdrive";
-    case KillstreakArt::StoerImpuls: return "stoer_impuls";
+    case KillstreakArt::StoerImpuls: return "jammer_pulse";
     case KillstreakArt::SpielerSentry: return "sentry";
-    case KillstreakArt::JaegerDrohnen: return "jaeger_drohnen";
+    case KillstreakArt::JaegerDrohnen: return "drones";
     case KillstreakArt::Napalm: return "napalm";
-    case KillstreakArt::JuggernautAnzug: return "juggernaut_anzug";
+    case KillstreakArt::JuggernautAnzug: return "juggernaut";
     }
     return "uav";
 }
@@ -857,44 +857,44 @@ std::optional<KillstreakArt> killstreakAusKennung(const std::string& kennung) {
         const KillstreakArt a = static_cast<KillstreakArt>(i);
         if (kennung == killstreakKennung(a)) return a;
     }
-    if (kennung == "moerserschlag") return KillstreakArt::Moerserschlag;
+    if (kennung == "mortar") return KillstreakArt::Moerserschlag;
     return std::nullopt;
 }
 
 KillstreakInfo killstreakInfo(KillstreakArt art) {
     switch (art) {
     case KillstreakArt::Uav:
-        return {KillstreakArt::Uav, "uav", "werkbank.killstreak_uav_titel", "events.streak_uav_kurz",
-                "werkbank.killstreak_uav_kurz_info", "streak_uav", 5, "UAV · Aufklärungsdrohne", "UAV",
-                "Markiert Gegner 25 s auf dem Radar", 0x48E8FF};
+        return {KillstreakArt::Uav, "uav", "workbench.uav_recon_drone", "events.uav",
+                "workbench.marks_enemies_on_radar_for", "streak_uav", 5, "UAV · Recon Drone", "UAV",
+                "Marks enemies on radar for 25 s", 0x48E8FF};
     case KillstreakArt::Moerserschlag:
-        return {KillstreakArt::Moerserschlag, "moerser", "events.streak_moerser_name", "events.streak_moerser_kurz",
-                "werkbank.killstreak_moerser_kurz_info", "streak_moerser", 9, "Mörserschlag", "Mörser",
-                "5 Artillerie-Salven auf Zielposition", 0xFF8436};
+        return {KillstreakArt::Moerserschlag, "mortar", "events.mortar_strike", "events.mortar",
+                "workbench.green_target_laser_5_rapid", "streak_mortar", 9, "Mortar Strike", "Mortar",
+                "5 artillery salvos on target position", 0xFF8436};
     case KillstreakArt::Overdrive:
-        return {KillstreakArt::Overdrive, "overdrive", "events.streak_overdrive_name", "events.streak_overdrive_kurz",
-                "werkbank.killstreak_overdrive_kurz_info", "streak_overdrive", 13, "Kampf-Overdrive", "Overdrive",
-                "15 s +25 % Schaden, Feuerrate & Tempo", 0xFFD034};
+        return {KillstreakArt::Overdrive, "overdrive", "events.combat_overdrive", "events.overdrive",
+                "workbench.k_15_s_25_damage_fire", "streak_overdrive", 13, "Combat Overdrive", "Overdrive",
+                "15 s +25 % Damage, Fire Rate & Speed", 0xFFD034};
     case KillstreakArt::StoerImpuls:
-        return {art, "stoer_impuls", "events.streak_stoerimpuls_name", "events.streak_stoerimpuls_kurz",
-                "werkbank.killstreak_stoerimpuls_kurz_info", "streak_stoerimpuls", 6, "Stör-Impuls", "Stör-Impuls",
-                "EMP-Überflug: Kurz-Stun, danach ungenauere & langsamere Gegner", 0x60B9EE};
+        return {art, "jammer_pulse", "events.jammer_pulse", "events.jammer",
+                "workbench.emp_flyover_brief_stun_then", "streak_jammer_pulse", 6, "Jammer Pulse", "Jammer Pulse",
+                "EMP flyover: brief stun, then enemies are less accurate & slower", 0x60B9EE};
     case KillstreakArt::SpielerSentry:
-        return {art, "sentry", "events.streak_sentry_name", "events.streak_sentry_kurz",
-                "werkbank.killstreak_sentry_kurz_info", "streak_sentry", 7, "Selbstschuss-Geschütz", "Geschütz",
-                "Aufstellbares Geschütz: 45 s oder 120 Schuss", 0x8CE05A};
+        return {art, "sentry", "events.sentry_gun", "events.sentry",
+                "workbench.deployable_turret_45_s_or", "streak_sentry", 7, "Sentry Gun", "Sentry Gun",
+                "Deployable sentry gun: 45 s or 120 shots", 0x8CE05A};
     case KillstreakArt::JaegerDrohnen:
-        return {art, "jaeger_drohnen", "events.streak_drohnen_name", "events.streak_drohnen_kurz",
-                "werkbank.killstreak_drohnen_kurz_info", "streak_drohnen", 8, "Jäger-Drohnen-Schwarm", "Drohnen",
-                "3 Kamikaze-Drohnen jagen gefährliche Gegner", 0xC08CFF};
+        return {art, "drones", "events.hunter_drone_swarm", "events.drones",
+                "workbench.k_3_kamikaze_drones_hunt_dangerous", "streak_drones", 8, "Hunter Drone Swarm", "Drones",
+                "3 kamikaze drones hunt dangerous enemies", 0xC08CFF};
     case KillstreakArt::Napalm:
-        return {art, "napalm", "events.streak_napalm_name", "events.streak_napalm_kurz",
-                "werkbank.killstreak_napalm_kurz_info", "streak_napalm", 10, "Napalm-Schlag", "Napalm",
-                "Per Laser gesetzter Brand-Teppich (12 s)", 0xFF5A24};
+        return {art, "napalm", "events.napalm_strike", "events.napalm",
+                "workbench.laser_marked_fire_carpet_12", "streak_napalm", 10, "Napalm Strike", "Napalm",
+                "Fire carpet placed by laser (12 s)", 0xFF5A24};
     case KillstreakArt::JuggernautAnzug:
-        return {art, "juggernaut_anzug", "events.streak_juggernaut_name", "events.streak_juggernaut_kurz",
-                "werkbank.killstreak_juggernaut_kurz_info", "streak_juggernaut", 15, "Juggernaut-Anzug", "Juggernaut",
-                "Minigun (250 Schuss) + dicke Bonus-Panzerung", 0xE23A3A};
+        return {art, "juggernaut", "events.juggernaut_suit", "events.juggernaut",
+                "workbench.own_minigun_300_shots_thick", "streak_juggernaut", 15, "Juggernaut Suit", "Juggernaut",
+                "Minigun (250 shots) + heavy bonus armor", 0xE23A3A};
     }
     return killstreakInfo(KillstreakArt::Uav);
 }
@@ -943,16 +943,16 @@ std::optional<AufgabenArt> aufgabeAusKennung(const std::string& kennung) {
 
 // --- Spieler-Profil: Kennungen ---------------------------------------------------------------------------
 namespace {
-const char* const PROFIL_ART_NAMEN[PROFIL_ARTEN] = {"skin", "accessoire", "bild", "banner"};
-const char* const PROFIL_SLOT_NAMEN[PROFIL_SLOTS] = {"kopf", "gesicht", "ruecken"};
+const char* const PROFIL_ART_NAMEN[PROFIL_ARTEN] = {"skin", "accessory", "picture", "banner"};
+const char* const PROFIL_SLOT_NAMEN[PROFIL_SLOTS] = {"head", "face", "back"};
 const char* const PROFIL_BEDINGUNG_NAMEN[PROFIL_BEDINGUNGEN] = {
-    "frei", "spielerlevel", "kills", "kopfschuesse", "beste_welle", "runden", "spielzeit_stunden",
-    "medaille", "boss_sieg", "wellen_boss_siege", "hardcore_welle", "wiederbelebungen"};
+    "free", "player_level", "kills", "headshots", "best_wave", "matches", "playtime_hours",
+    "medal", "boss_kill", "wave_boss_kills", "hardcore_wave", "revives"};
 } // namespace
 
 const char* profilArtKennung(ProfilArt art) {
     const int i = static_cast<int>(art);
-    return i >= 0 && i < PROFIL_ARTEN ? PROFIL_ART_NAMEN[i] : "bild";
+    return i >= 0 && i < PROFIL_ARTEN ? PROFIL_ART_NAMEN[i] : "picture";
 }
 
 std::optional<ProfilArt> profilArtAusKennung(const std::string& kennung) {
@@ -971,7 +971,7 @@ std::optional<ProfilSlot> profilSlotAusKennung(const std::string& kennung) {
 
 const char* profilBedingungKennung(ProfilBedingung bedingung) {
     const int i = static_cast<int>(bedingung);
-    return i >= 0 && i < PROFIL_BEDINGUNGEN ? PROFIL_BEDINGUNG_NAMEN[i] : "frei";
+    return i >= 0 && i < PROFIL_BEDINGUNGEN ? PROFIL_BEDINGUNG_NAMEN[i] : "free";
 }
 
 std::optional<ProfilBedingung> profilBedingungAusKennung(const std::string& kennung) {
@@ -984,9 +984,9 @@ std::optional<ProfilBedingung> profilBedingungAusKennung(const std::string& kenn
 const char* bossKennung(int gegnerTyp) {
     switch (static_cast<GegnerTyp>(gegnerTyp)) {
     case GegnerTyp::Juggernaut: return "juggernaut";
-    case GegnerTyp::Pyromane: return "pyromane";
+    case GegnerTyp::Pyromane: return "pyro";
     case GegnerTyp::Phantom: return "phantom";
-    case GegnerTyp::Techniker: return "techniker";
+    case GegnerTyp::Techniker: return "technician";
     case GegnerTyp::KommandantVex: return "vex";
     default: return nullptr;
     }

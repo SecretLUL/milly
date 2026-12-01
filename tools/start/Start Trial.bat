@@ -1,15 +1,13 @@
 @echo off
-rem Startet die Technik-Probe: ein Wuerfel, Umsehen mit der Maus, Testton.
-rem Deine Eingaben werden mitgeschnitten (output\probe\aufnahme.txt) und
-rem lassen sich danach mit "Play Last Recording.bat" wieder abspielen.
+rem Launches the minimal trial scene.
 chcp 65001 >nul
 cd /d "%~dp0..\.."
 if not exist "build\release\bin\milly.exe" (
-  echo Das Spiel ist noch nicht gebaut. Es wird jetzt gebaut, das dauert ein paar Minuten ...
-  call "tools\build.bat" release
+  echo Game is not built yet. Building now...
+  call "tools\build.bat" release --no-linux
   if errorlevel 1 ( pause & exit /b 1 )
 )
-build\release\bin\milly.exe --szene probe --fps-limit 330 --aufnehmen --ausgabe output\probe
+build\release\bin\milly.exe --scene trial --fps-limit 330 --record --output output\trial
 echo.
-echo Screenshots (F12), Aufnahme und Protokoll liegen in: output\probe
+echo Screenshots (F12), recording, and log are in: output\trial
 pause

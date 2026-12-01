@@ -571,7 +571,7 @@ void KoopClient::aktualisiereNetz(Welt* welt, double zeitSek) {
                     if (fehler_.find("Spielversion") != std::string::npos ||
                         fehler_.find("Protokoll") != std::string::npos) {
                         meldeUpdateErforderlich(true);
-                        if (fehler_.find("Milly.exe") == std::string::npos && fehler_.find("neu") == std::string::npos) {
+                        if (fehler_.find("Milly.exe") == std::string::npos && fehler_.find("new") == std::string::npos) {
                             fehler_ += " Bitte schließe Milly und starte Milly.exe neu, um das Update automatisch zu laden.";
                         }
                     }

@@ -26,7 +26,7 @@ void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mod
     Bauer b{modell};
     unsigned int rahmen = 0x1D1F23, schlitten = 0x282B30;
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "tarnfarbe";
+    const bool getarnt = kosmetik == "camo";
     if (getarnt) {
         rahmen = t.farbeVon(Slot::Kosmetik, POLYMER);
         schlitten = dunkler(rahmen, 0.68f);
@@ -35,7 +35,7 @@ void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mod
     const unsigned int schlittenDunkel = getarnt ? b.ton(schlitten, 0.86f) : 0x1E2126;
     const unsigned int rahmenTextur = getarnt ? b.ton(rahmen, 0.78f) : 0x15171A;
     const unsigned int fuge = 0x0B0C0E;
-    const bool karabiner = t.form(Slot::UmbauKit) == "karabiner_kit";
+    const bool karabiner = t.form(Slot::UmbauKit) == "carbine_kit";
     const float groesse = pistole::GROESSE;
 
     // --- 1) Kantiger Glock-17-Gen-4-Schlitten (fährt beim Schuss zurück) -----
@@ -75,7 +75,7 @@ void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mod
     b.stahl({0.0128f, 0.0218f, 0.038f}, {0.0018f, 0.0044f, 0.015f}, STIFT, Mat4{}, Form::Quader);
 
     // Optionaler Glock-18-Feuerwahlschalter hinten links am Schlitten
-    if (t.form(Slot::Abzug) == "abzug_umbau") {
+    if (t.form(Slot::Abzug) == "trigger_conversion") {
         b.stahl({-0.0136f, 0.0215f, -0.035f}, {0.0032f, 0.0075f, 0.011f}, DUNKEL);
         b.stahl({-0.0148f, 0.0205f, -0.032f}, {0.0022f, 0.0045f, 0.007f}, GELB);
     }
@@ -157,7 +157,7 @@ void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mod
     b.polymer({0.0f, -0.076f, -0.0405f}, {0.0273f, 0.012f, 0.011f}, rahmen, griffNeig);
 
     const std::string& griff = t.form(Slot::Griff);
-    if (griff == "griffband") {
+    if (griff == "grip_tape") {
         for (int i = 0; i < 4; ++i) {
             const float f = static_cast<float>(i);
             b.polymer({0.0f, -0.030f - 0.0175f * f, -0.013f - 0.0062f * f}, {0.0276f, 0.0090f, 0.0455f}, 0x8F7F5E,
@@ -165,14 +165,14 @@ void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mod
         }
         // Sichtbares Band links am Rahmen, da die Hände in 1st-Person den Griff umfassen
         b.polymer({-0.0126f, -0.001f, -0.016f}, {0.0030f, 0.0085f, 0.024f}, 0x8F7F5E);
-    } else if (griff == "griff_schnellziel") {
+    } else if (griff == "grip_quick_ads") {
         for (int i = 0; i < 4; ++i) {
             const float f = static_cast<float>(i);
             b.polymer({0.0f, -0.030f - 0.0175f * f, -0.013f - 0.0062f * f}, {0.0276f, 0.0082f, 0.0455f}, 0xC83A28,
                       griffNeig);
         }
         b.polymer({-0.0126f, -0.001f, -0.016f}, {0.0030f, 0.0080f, 0.024f}, 0xC83A28);
-    } else if (griff == "griff_ergonomisch") {
+    } else if (griff == "grip_ergonomic") {
         // Voluminöser Gen-4-Beavertail-Wechselrücken
         b.polymer({0.0f, -0.046f, -0.042f}, {0.0245f, 0.078f, 0.014f}, b.ton(rahmen, 0.85f), griffNeig);
         b.polymer({0.0f, 0.003f, -0.048f}, {0.0225f, 0.008f, 0.016f}, b.ton(rahmen, 0.85f));
@@ -186,12 +186,12 @@ void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mod
     b.keil({0.0f, -0.0075f, 0.0730f}, {0.0138f, 0.0085f, 0.0110f}, rahmen, drehungX(PI), InstanzArt::WaffenPolymer);
 
     // Gebogener Glock-Abzug + vorstehendes mittiges Safe-Action-Sicherungszüngel
-    const unsigned int abzugFarbe = t.form(Slot::Abzug) == "abzug_match" ? 0xC43A2E : DUNKEL;
+    const unsigned int abzugFarbe = t.form(Slot::Abzug) == "match_trigger" ? 0xC43A2E : DUNKEL;
     b.stahl({0.0f, -0.0135f, 0.0385f}, {0.0054f, 0.0140f, 0.0056f}, abzugFarbe, drehungX(-0.20f));
     b.stahl({0.0f, -0.0220f, 0.0415f}, {0.0054f, 0.0130f, 0.0052f}, abzugFarbe, drehungX(-0.44f));
     b.stahl({0.0f, -0.0205f, 0.0430f}, {0.0024f, 0.0110f, 0.0034f},
-            t.form(Slot::Abzug) == "abzug_match" ? 0xE84B3C : 0x2C3036, drehungX(-0.40f));
-    if (t.form(Slot::Abzug) == "abzug_match") {
+            t.form(Slot::Abzug) == "match_trigger" ? 0xE84B3C : 0x2C3036, drehungX(-0.40f));
+    if (t.form(Slot::Abzug) == "match_trigger") {
         b.zylinderX({-0.0126f, -0.0042f, 0.041f}, 0.0068f, 0.0030f, 0xC8372B);
     }
 
@@ -204,7 +204,7 @@ void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mod
     if (tief > 0.01f) {
         b.stahl(Vec3{0.0f, -0.056f, -0.022f} + magVersatz, {0.0205f, 0.088f, 0.0355f}, DUNKEL, griffNeig);
     }
-    if (magazin == "trommel") {
+    if (magazin == "drum") {
         // Entlang GRIFF_WINKEL nach unten verlaufender Hals-Schacht direkt in die Trommel (0 Luftspalt!)
         b.polymer(Vec3{0.0f, -0.104f, -0.039f} + magVersatz, {0.0225f, 0.032f, 0.0385f}, DUNKEL, griffNeig);
         const Vec3 m = Vec3{0.0f, -0.148f, -0.054f} + magVersatz;
@@ -212,7 +212,7 @@ void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mod
         b.zylinderX(m, 0.062f, 0.048f, DUNKEL);
         b.zylinderX(m, 0.030f, 0.052f, STAHL);
         b.zylinderX(m, 0.014f, 0.056f, STIFT, InstanzArt::WaffenBlank);
-    } else if (magazin == "magazin_kompakt") {
+    } else if (magazin == "mag_compact") {
         b.polymer(Vec3{0.0f, -0.0940f, -0.0358f} + magVersatz, {0.0255f, 0.0060f, 0.0430f}, GUMMI, griffNeig);
         b.stahl(Vec3{0.0f, -0.0985f, -0.0372f} + magVersatz, {0.0195f, 0.0036f, 0.0320f}, 0xC83A28, griffNeig);
     } else if (!magazin.empty()) {
@@ -230,18 +230,18 @@ void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mod
     const std::string& lauf = t.form(Slot::Lauf);
     const std::string& muendung = t.form(Slot::Muendung);
     float laufEnde = pistole::LAUF_ANFANG;
-    if (lauf == "lauf_lang") {
+    if (lauf == "barrel_long") {
         b.zylinderZ({0.0f, pistole::LAUF_Y, pistole::LAUF_ANFANG + 0.018f}, 0.0142f, 0.040f, 0x262930);
         b.zylinderZ({0.0f, pistole::LAUF_Y, pistole::LAUF_ANFANG + 0.036f}, 0.0154f, 0.007f, DUNKEL);
         b.zylinderZ({0.0f, pistole::LAUF_Y, pistole::LAUF_ANFANG + 0.039f}, 0.0102f, 0.003f, fuge, InstanzArt::Normal);
         laufEnde += 0.038f;
-    } else if (lauf == "lauf_carbon") {
+    } else if (lauf == "barrel_carbon") {
         b.zylinderZ({0.0f, pistole::LAUF_Y, pistole::LAUF_ANFANG + 0.008f}, 0.0142f, 0.018f, 0x22252A);
         b.zylinderZ({0.0f, pistole::LAUF_Y, pistole::LAUF_ANFANG + 0.015f}, 0.0152f, 0.004f, STIFT,
                     InstanzArt::WaffenBlank);
         b.zylinderZ({0.0f, pistole::LAUF_Y, pistole::LAUF_ANFANG + 0.017f}, 0.0102f, 0.003f, fuge, InstanzArt::Normal);
         laufEnde += 0.016f;
-    } else if (lauf == "lauf_schwer") {
+    } else if (lauf == "barrel_heavy") {
         b.zylinderZ({0.0f, pistole::LAUF_Y, pistole::LAUF_ANFANG + 0.014f}, 0.0180f, 0.032f, STAHL);
         b.teil({0.0f, pistole::LAUF_Y + 0.0092f, pistole::LAUF_ANFANG + 0.019f}, {0.0058f, 0.0020f, 0.009f}, fuge,
                Mat4{}, InstanzArt::Normal);
@@ -291,7 +291,7 @@ void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mod
     }
 
     // --- 9) Anschlagschaft (Adapterblock direkt im unteren Griffrücken) -------
-    if (t.form(Slot::Schaft) == "anschlagschaft" && haltung.schaftSichtbar) {
+    if (t.form(Slot::Schaft) == "shoulder_stock" && haltung.schaftSichtbar) {
         b.stahl({0.0f, -0.068f, -0.049f}, {0.022f, 0.026f, 0.024f}, DUNKEL);
         b.zylinderZ({0.011f, -0.068f, -0.148f}, 0.0075f, 0.190f, STAHL);
         b.zylinderZ({-0.011f, -0.068f, -0.148f}, 0.0075f, 0.190f, STAHL);
@@ -328,7 +328,7 @@ void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mod
         }
         b.setze((schlittenBewegt ? schlittenWeg : Mat4{}) *
                 versetze(M4_OPTIK, {0.0f, schieneY, karabiner ? 0.0f : pistole::OPTIK.z},
-                         optik == "rotpunkt_mini" || !karabiner ? 1.0f : 0.9f));
+                         optik == "red_dot_mini" || !karabiner ? 1.0f : 0.9f));
         modell.visierHoehe = b.punkt({0.0f, zeichneOptik(b, optik), 0.0f}).y;
         b.zuruecksetzen();
     }

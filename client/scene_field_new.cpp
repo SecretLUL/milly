@@ -282,7 +282,7 @@ void zeichneHudFeldNeu(const HudKontext& ctx) {
                                                             (phase > 0.22f ? 1.0f : 0.0f);
         const float staerke = std::clamp(0.30f + 0.70f * schlag, 0.0f, 1.0f) * (0.45f + 0.55f * anteil);
         randLeuchten(ctx.breite, ctx.hoehe, (70.0f + 50.0f * schlag) * m, mitDeckkraft(Color{255, 40, 90, 255}, 0.55f * staerke));
-        const std::string titel = T("ausruestung.feldneu_adrenalin_titel", "NOTFALL-ADRENALIN");
+        const std::string titel = T("equipment.emergency_adrenaline_2", "EMERGENCY ADRENALINE");
         const float tg = std::round(1.35f * ctx.mittel);
         const float tw = anz.textBreite(titel, tg);
         const float ty = my - 150.0f * m;
@@ -290,7 +290,7 @@ void zeichneHudFeldNeu(const HudKontext& ctx) {
         anz.text(titel, mx - 0.5f * tw, ty, tg, mitDeckkraft(ADR_PINK, 0.75f + 0.25f * schlag));
         if (f.adrenalinSchutzRest > 0.01f) {
             const std::string unter =
-                Tf("ausruestung.feldneu_adrenalin_schutz", "Unverwundbar {0} s", {formatSekunden(f.adrenalinSchutzRest)});
+                Tf("equipment.invulnerable_s", "Invulnerable {0} s", {formatSekunden(f.adrenalinSchutzRest)});
             const float ug = std::round(1.0f * klein);
             const float uw = anz.textBreite(unter, ug);
             anz.text(unter, mx - 0.5f * uw, ty + tg + 6.0f * m, ug, WEISS);
@@ -303,18 +303,18 @@ void zeichneHudFeldNeu(const HudKontext& ctx) {
         randLeuchten(ctx.breite, ctx.hoehe, 34.0f * m, mitDeckkraft(GRUEN, 0.20f * puls));
         const int heilung = werte ? static_cast<int>(std::lround(werte->sanitaeter.heilungProSek)) : 14;
         const std::string txt = s.amBodenLiegt
-                                    ? T("ausruestung.feldneu_ring_aufheben", "HEIL-RING · Aufheben schneller")
-                                    : Tf("ausruestung.feldneu_ring_heilt", "HEIL-RING · +{0} HP/s", {std::to_string(heilung)});
+                                    ? T("equipment.heal_ring_faster_revive", "HEAL RING · Faster revive")
+                                    : Tf("equipment.heal_ring_hp_s", "HEAL RING · +{0} HP/s", {std::to_string(heilung)});
         const float ih = std::round(22.0f * m);
         const float tg = std::round(0.88f * klein);
-        const float boxW = sym.breite("feld_sanitaeter", ih) + anz.textBreite(txt, tg) + 28.0f * m;
+        const float boxW = sym.breite("field_medic", ih) + anz.textBreite(txt, tg) + 28.0f * m;
         const float boxH = 34.0f * m;
         const float bx = 36.0f * m;
         const float by = anz.untenLinksBis() - boxH;
         anz.zeichneRundRechteckAA(Rectangle{bx, by, boxW, boxH}, 0.25f, 1.5f * m, Color{10, 20, 14, 190},
                                   mitDeckkraft(GRUEN, 0.85f));
-        sym.zeichneMitSchatten("feld_sanitaeter", bx + 9.0f * m, by + 0.5f * (boxH - ih), ih, GRUEN);
-        anz.text(txt, bx + 16.0f * m + sym.breite("feld_sanitaeter", ih), by + 0.5f * (boxH - tg), tg,
+        sym.zeichneMitSchatten("field_medic", bx + 9.0f * m, by + 0.5f * (boxH - ih), ih, GRUEN);
+        anz.text(txt, bx + 16.0f * m + sym.breite("field_medic", ih), by + 0.5f * (boxH - tg), tg,
                  Color{214, 255, 226, 255});
         anz.belegeUntenLinksBis(by - 8.0f * m);
     }
@@ -331,7 +331,7 @@ void zeichneHudFeldNeu(const HudKontext& ctx) {
             const float deck = std::clamp(1.0f - (dist - 30.0f) / 15.0f, 0.35f, 0.95f);
             const float ih = std::round(20.0f * m);
             const float sx = px * static_cast<float>(ctx.breite), sy = py * static_cast<float>(ctx.hoehe);
-            sym.zeichneMitte("feld_sanitaeter", sx, sy, ih, mitDeckkraft(GRUEN, deck));
+            sym.zeichneMitte("field_medic", sx, sy, ih, mitDeckkraft(GRUEN, deck));
             const std::string rest = std::to_string(std::max(1, static_cast<int>(std::ceil(st.dauer - st.alter)))) + "s";
             const float rg = std::round(0.66f * klein);
             anz.text(rest, sx - 0.5f * anz.textBreite(rest, rg), sy + 0.5f * ih + 2.0f * m, rg,
@@ -359,17 +359,17 @@ void zeichneHudFeldNeu(const HudKontext& ctx) {
         // Links daneben das Kennzeichen (bei knapper Reserve steht dort das Warnzeichen: weiter links).
         const bool reserveKnapp = reserve >= 0 && reserve <= w.magazin;
         const float warnPlatz = reserveKnapp ? std::round(0.9f * ctx.mittel) + 12.0f * m : 0.0f;
-        const std::string ap = Tf("ausruestung.feldneu_spezial_hud", "PANZERBRECHEND {0}", {std::to_string(spezialAnzeige)});
+        const std::string ap = Tf("equipment.armor_piercing", "ARMOR-PIERCING {0}", {std::to_string(spezialAnzeige)});
         const float tg = std::round(0.70f * klein);
         const float sh = std::round(17.0f * m);
-        const float pw = 10.0f * m + sym.breite("feld_spezialmagazin", sh) + 6.0f * m + anz.textBreite(ap, tg) + 10.0f * m;
+        const float pw = 10.0f * m + sym.breite("field_special_mag", sh) + 6.0f * m + anz.textBreite(ap, tg) + 10.0f * m;
         const float ph = std::round(tg + 10.0f * m);
         const float px = rechts - bVoll - bZahl - warnPlatz - 14.0f * m - pw;
         const float py = unten - 0.5f * ctx.gross - 0.5f * ph;
         anz.zeichneRundRechteckAA(Rectangle{px, py, pw, ph}, 0.3f, 1.3f * m, Color{26, 14, 8, 205},
                                   mitDeckkraft(SM_ORANGE, 0.95f));
-        sym.zeichneMitSchatten("feld_spezialmagazin", px + 10.0f * m, py + 0.5f * (ph - sh), sh, SM_ORANGE);
-        anz.text(ap, px + 16.0f * m + sym.breite("feld_spezialmagazin", sh), py + 0.5f * (ph - tg), tg,
+        sym.zeichneMitSchatten("field_special_mag", px + 10.0f * m, py + 0.5f * (ph - sh), sh, SM_ORANGE);
+        anz.text(ap, px + 16.0f * m + sym.breite("field_special_mag", sh), py + 0.5f * (ph - tg), tg,
                  Color{255, 226, 196, 255});
     }
 
@@ -377,11 +377,11 @@ void zeichneHudFeldNeu(const HudKontext& ctx) {
     if (lebt && !s.amBodenLiegt && s.feldLadung >= 0.999f) {
         if (feldArt == FeldAusruestungArt::NotfallAdrenalin) {
             if (s.empRest > 0.01f) {
-                pilleUntenRechts(ctx, "feld_adrenalin", T("ausruestung.feldneu_adrenalin_emp", "NOTFALL-ADRENALIN GESTÖRT (EMP)"),
+                pilleUntenRechts(ctx, "field_adrenaline", T("equipment.emergency_adrenaline_jammed_emp", "EMERGENCY ADRENALINE JAMMED (EMP)"),
                                  EMP_CYAN, Color{200, 246, 255, 255});
             } else {
                 const float puls = 0.7f + 0.3f * std::sin(zeit * 6.5f);
-                pilleUntenRechts(ctx, "feld_adrenalin", T("ausruestung.feldneu_adrenalin_bereit", "NOTFALL-ADRENALIN BEREIT · passiv"),
+                pilleUntenRechts(ctx, "field_adrenaline", T("equipment.emergency_adrenaline_ready_passive", "EMERGENCY ADRENALINE READY · passive"),
                                  mitDeckkraft(ADR_PINK, puls), Color{255, 222, 236, 255});
             }
         } else if (feldArt == FeldAusruestungArt::SpezialMagazin && !ctx.waffe.projektil &&
@@ -389,8 +389,8 @@ void zeichneHudFeldNeu(const HudKontext& ctx) {
                    !s.messerAusgeruestet) {
             // passt: kein Hinweis
         } else if (feldArt == FeldAusruestungArt::SpezialMagazin) {
-            pilleUntenRechts(ctx, "feld_spezialmagazin",
-                             T("ausruestung.feldneu_spezial_nicht", "SPEZIAL-MAG.: nicht mit dieser Waffe"),
+            pilleUntenRechts(ctx, "field_special_mag",
+                             T("equipment.special_mag_not_with_this", "SPECIAL MAG.: not with this weapon"),
                              Color{170, 150, 140, 255}, Color{226, 216, 208, 255});
         }
     }

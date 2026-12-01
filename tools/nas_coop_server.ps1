@@ -5,12 +5,12 @@
 # Sicherheitsmechanismen (26.11.2026):
 #   - Protokoll-Schutz: Ohne -UpdateOrdner wird geprueft, ob NETZ_PROTOKOLL_VERSION lokal und auf dem NAS
 #     uebereinstimmen (sonst Schutzstopp mit Exit 4, damit Freunde nicht ausgesperrt werden).
-#   - Backup vor Deploy: Der aktive Live-Stand (milly_server, werte/, Compose-Dateien, ggf. update/,
+#   - Backup vor Deploy: Der aktive Live-BuildNumber (milly_server, werte/, Compose-Dateien, ggf. update/,
 #     Docker-Image) wird vor dem Tausch nach backup_vor_deploy/ gesichert.
 #   - Staging-Upload: Neue Dateien landen zuerst in deploy_staging/ und werden erst nach vollstaendiger
 #     Uebertragung sauber eingetauscht.
 #   - Mehrstufiger Health-Check (8 s, 4 Pruefungen): Container muss stabil laufen (running, kein
-#     Crash-Loop, RestartCount == 0) und /api/gesund muss ok=true liefern.
+#     Crash-Loop, RestartCount == 0) und /api/health muss ok=true liefern.
 #   - Automatischer Rollback: Schlaegt Start oder Health-Check fehl, wird backup_vor_deploy/ automatisch
 #     wiederhergestellt, der alte Container neu gestartet und mit Exit-Code != 0 abgebrochen.
 #
@@ -33,8 +33,8 @@ param(
     [string]$UpdateOrdner = '',
     [switch]$AllesFrei,
     [switch]$NurDeploy,
-    [switch]$OhneTests,
-    [switch]$ErzwingeProtokollWechsel,
+    [switch]$NoTests,
+    [switch]$ForceProtocolChange,
     [switch]$Status,
     [switch]$Stopp
 )
@@ -42,15 +42,15 @@ param(
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 . (Join-Path $PSScriptRoot 'nas_config.ps1')
-$nasKonfig = LadeNasKonfig
-$Nas = WertOderKonfig $Nas $nasKonfig 'Nas' ''
-$TailscaleIp = WertOderKonfig $TailscaleIp $nasKonfig 'TailscaleIp' ''
-$ShimIp = WertOderKonfig $ShimIp $nasKonfig 'ShimIp' ''
-$Konto = WertOderKonfig $Konto $nasKonfig 'Konto' ''
-$StackOrdner = WertOderKonfig $StackOrdner $nasKonfig 'StackOrdner' '/opt/milly'
-$Port = ZahlOderKonfig $Port $nasKonfig 'Port' 27015
-$ApiPort = ZahlOderKonfig $ApiPort $nasKonfig 'ApiPort' 8770
-$WebPort = ZahlOderKonfig $WebPort $nasKonfig 'WebPort' 8771
+$nasKonfig = LoadNasConfig
+$Nas = ValueOrConfig $Nas $nasKonfig 'Nas' ''
+$TailscaleIp = ValueOrConfig $TailscaleIp $nasKonfig 'TailscaleIp' ''
+$ShimIp = ValueOrConfig $ShimIp $nasKonfig 'ShimIp' ''
+$Konto = ValueOrConfig $Konto $nasKonfig 'Account' ''
+$StackOrdner = ValueOrConfig $StackOrdner $nasKonfig 'StackDir' '/opt/milly'
+$Port = IntOrConfig $Port $nasKonfig 'Port' 27015
+$ApiPort = IntOrConfig $ApiPort $nasKonfig 'ApiPort' 8770
+$WebPort = IntOrConfig $WebPort $nasKonfig 'WebPort' 8771
 $ApiBindIp = if ($ShimIp -ne '') { $ShimIp } else { '127.0.0.1' }
 if ($Nas -eq '' -or $Konto -eq '') {
     Write-Host 'FEHLER: NAS-Zugangsdaten fehlen. Bitte tools\nas_local.example.psd1 nach tools\nas_local.psd1 kopieren und ausfuellen.' -ForegroundColor Red
@@ -100,7 +100,7 @@ $lokalesProtokoll = LeseLokalesProtokoll $wurzel
 $lokalesProtokollText = if ($null -ne $lokalesProtokoll) { [string]$lokalesProtokoll } else { '' }
 
 # --- 0. Protokoll-Kompatibilitaetspruefung vor Bau/Deploy (Bug 1d) ------------
-if ($UpdateOrdner -eq '' -and -not $ErzwingeProtokollWechsel -and $null -ne $lokalesProtokoll) {
+if ($UpdateOrdner -eq '' -and -not $ForceProtocolChange -and $null -ne $lokalesProtokoll) {
     Schritt "Protokoll-Schutz pruefen (lokal v$lokalesProtokoll gegen NAS-Update-Paket)"
     $protoSkript = @"
 set -u
@@ -115,11 +115,11 @@ fi
 if [ -z "`$PROTO" ]; then
     RESP=""
     if command -v curl >/dev/null 2>&1; then
-        RESP=`$(curl -fsS --max-time 4 "http://${ApiBindIp}:${ApiPort}/api/gesund" 2>/dev/null || true)
+        RESP=`$(curl -fsS --max-time 4 "http://${ApiBindIp}:${ApiPort}/api/health" 2>/dev/null || true)
     elif command -v wget >/dev/null 2>&1; then
-        RESP=`$(wget -qO- -T 4 "http://${ApiBindIp}:${ApiPort}/api/gesund" 2>/dev/null || true)
+        RESP=`$(wget -qO- -T 4 "http://${ApiBindIp}:${ApiPort}/api/health" 2>/dev/null || true)
     elif command -v python3 >/dev/null 2>&1; then
-        RESP=`$(python3 -c "import urllib.request; print(urllib.request.urlopen('http://${ApiBindIp}:${ApiPort}/api/gesund', timeout=4).read().decode())" 2>/dev/null || true)
+        RESP=`$(python3 -c "import urllib.request; print(urllib.request.urlopen('http://${ApiBindIp}:${ApiPort}/api/health', timeout=4).read().decode())" 2>/dev/null || true)
     fi
     if [ -n "`$RESP" ]; then
         PROTO=`$(printf '%s' "`$RESP" | sed -n 's/.*"protokoll"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
@@ -144,20 +144,20 @@ echo "NAS_PROTO=`$PROTO"
     }
     if ($nasProtokollText -ne '' -and [int]$nasProtokollText -ne $lokalesProtokoll) {
         Write-Host ''
-        Write-Host 'SCHUTZSTOPP: Netzwerk-Protokoll weicht vom aktuellen NAS-Stand / Freunde-Paket ab!' -ForegroundColor Yellow
+        Write-Host 'SCHUTZSTOPP: Netzwerk-Protokoll weicht vom aktuellen NAS-BuildNumber / Freunde-Paket ab!' -ForegroundColor Yellow
         Write-Host "  Lokal (core\net.h): Protokoll v$lokalesProtokoll" -ForegroundColor Yellow
         Write-Host "  NAS (live / Paket):  Protokoll v$nasProtokollText" -ForegroundColor Yellow
         Write-Host '  Ohne passendes Update-Paket wuerden Freunde sofort ausgesperrt.' -ForegroundColor Yellow
         Write-Host "  -> Bitte 'release.bat' ausfuehren (baut & signiert Server + Freunde-Paket zusammen)" -ForegroundColor Yellow
-        Write-Host "     oder 'tools\build.bat release --ohne-nas' fuer reinen lokalen Bau nutzen." -ForegroundColor Yellow
-        Write-Host '     (Bewusstes Ueberschreiben nur mit -ErzwingeProtokollWechsel.)' -ForegroundColor Yellow
+        Write-Host "     oder 'tools\build.bat release --no-nas' fuer reinen lokalen Bau nutzen." -ForegroundColor Yellow
+        Write-Host '     (Bewusstes Ueberschreiben nur mit -ForceProtocolChange.)' -ForegroundColor Yellow
         exit 4
     }
     if ($hatUpdateAufNas -and $nasProtokollText -eq '') {
         Write-Host ''
         Write-Host 'SCHUTZSTOPP: Auf dem NAS liegt ein Freunde-Update-Paket, dessen Protokoll-Version nicht sicher ermittelt werden konnte.' -ForegroundColor Yellow
         Write-Host "  Lokal (core\net.h): Protokoll v$lokalesProtokoll" -ForegroundColor Yellow
-        Write-Host "  -> Bitte 'release.bat' ausfuehren (oder bewusst mit -ErzwingeProtokollWechsel aufspielen)." -ForegroundColor Yellow
+        Write-Host "  -> Bitte 'release.bat' ausfuehren (oder bewusst mit -ForceProtocolChange aufspielen)." -ForegroundColor Yellow
         exit 4
     }
     if ($nasProtokollText -ne '') {
@@ -169,7 +169,7 @@ echo "NAS_PROTO=`$PROTO"
 
 # --- 1. Linux-Server bauen (und optional Linux-Tests laufen lassen) -----------
 if (-not $NurDeploy) {
-    if ($OhneTests) {
+    if ($NoTests) {
         Schritt 'milly_server fuer Linux bauen (Docker, Debian 12, ohne Tests)'
     } else {
         Schritt 'milly_server fuer Linux bauen & Kern-Tests pruefen (Docker, Debian 12)'
@@ -193,21 +193,21 @@ if (-not $NurDeploy) {
         exit 2
     }
     docker build -q -t milly-linux (Join-Path $PSScriptRoot 'linux') | Out-Null
-    if ($OhneTests) {
-        $befehl = 'cmake -S /quelle -B /bau -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON >/bau/cmake.log 2>&1 || { cat /bau/cmake.log; exit 1; }; ' +
-                  'cmake --build /bau --target milly_server && cp /bau/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
+    if ($NoTests) {
+        $befehl = 'cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/build/cmake.log 2>&1 || { cat /build/cmake.log; exit 1; }; ' +
+                  'cmake --build /bau --target milly_server && cp /build/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
     } else {
-        $befehl = 'cmake -S /quelle -B /bau -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON >/bau/cmake.log 2>&1 || { cat /bau/cmake.log; exit 1; }; ' +
-                  'cmake --build /bau && /bau/bin/milly_tests && cp /bau/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
+        $befehl = 'cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/build/cmake.log 2>&1 || { cat /build/cmake.log; exit 1; }; ' +
+                  'cmake --build /bau && /build/bin/milly_tests && cp /build/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
     }
-    docker run --rm -v "${wurzel}:/quelle:ro" -v milly-linux-bau:/bau -v "${aus}:/aus" milly-linux sh -c $befehl
+    docker run --rm -v "${wurzel}:/src:ro" -v milly-linux-build:/build -v "${aus}:/aus" milly-linux sh -c $befehl
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $aus 'milly_server'))) {
         Write-Host 'FEHLER: Linux-Build oder Linux-Tests fehlgeschlagen.'
         exit 1
     }
 }
 
-# --- 2. In Staging-Ordner auf das NAS kopieren (Live-Stand bleibt bis Tausch unberuehrt) ---
+# --- 2. In Staging-Ordner auf das NAS kopieren (Live-BuildNumber bleibt bis Tausch unberuehrt) ---
 Schritt "NAS-Staging vorbereiten ($ziel, $StackOrdner/deploy_staging)"
 & ssh @sshOptionen $ziel "mkdir -p $StackOrdner/werte $StackOrdner/update $StackOrdner/daten && rm -rf $StackOrdner/deploy_staging && mkdir -p $StackOrdner/deploy_staging/werte"
 if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER: SSH-Verbindung zum NAS fehlgeschlagen.'; exit 2 }
@@ -256,7 +256,7 @@ if ($mitWeb) {
 }
 
 # --- 3. Backup, sauberer Tausch, Neustart, Health-Check & Auto-Rollback -------
-$extraArgs = if ($AllesFrei) { '--alles-frei' } else { '' }
+$extraArgs = if ($AllesFrei) { '--unlock-all' } else { '' }
 $mitUpdateFlag = if ($UpdateOrdner -ne '') { '1' } else { '0' }
 $udpPortListe = New-Object System.Collections.Generic.List[string]
 $udpPortListe.Add("      - `"${Nas}:`${MILLY_PORT:-27015}:`${MILLY_PORT:-27015}/udp`"")
@@ -267,7 +267,7 @@ if ($ShimIp -ne '' -and $ShimIp -ne $Nas -and $ShimIp -ne $TailscaleIp) {
     $udpPortListe.Add("      - `"${ShimIp}:`${MILLY_PORT:-27015}:`${MILLY_PORT:-27015}/udp`"")
 }
 $serverPortsBlock = ($udpPortListe.ToArray() -join "`n") + "`n      - `"${ApiBindIp}:`${MILLY_API_PORT:-8770}:`${MILLY_API_PORT:-8770}/tcp`""
-Schritt "Backup, Docker-Stack-Tausch & Health-Check (UDP $Port + Konto-API ${ApiBindIp}:$ApiPort$(if ($AllesFrei) { ', --alles-frei' }))"
+Schritt "Backup, Docker-Stack-Tausch & Health-Check (UDP $Port + Konto-API ${ApiBindIp}:$ApiPort$(if ($AllesFrei) { ', --unlock-all' }))"
 $composeSkript = @"
 set -u
 cd "$StackOrdner" || { echo "FEHLER: Stack-Ordner fehlt: $StackOrdner"; exit 1; }
@@ -279,7 +279,7 @@ ERWARTETES_PROTOKOLL="$lokalesProtokollText"
 HAT_BACKUP=0
 HAT_IMAGE_BACKUP=0
 
-echo "--- Backup des laufenden Live-Stands nach `$BACKUP_DIR ---"
+echo "--- Backup des laufenden Live-BuildNumbers nach `$BACKUP_DIR ---"
 rm -rf "`$BACKUP_DIR"
 mkdir -p "`$BACKUP_DIR"
 if [ -f "$StackOrdner/milly_server" ]; then
@@ -357,13 +357,13 @@ rollback_und_abbruch() {
 pruefe_api_gesund() {
     RESP=""
     if command -v curl >/dev/null 2>&1; then
-        RESP=`$(curl -fsS --max-time 3 "http://${ApiBindIp}:${ApiPort}/api/gesund" 2>/dev/null || true)
+        RESP=`$(curl -fsS --max-time 3 "http://${ApiBindIp}:${ApiPort}/api/health" 2>/dev/null || true)
     elif command -v wget >/dev/null 2>&1; then
-        RESP=`$(wget -qO- -T 3 "http://${ApiBindIp}:${ApiPort}/api/gesund" 2>/dev/null || true)
+        RESP=`$(wget -qO- -T 3 "http://${ApiBindIp}:${ApiPort}/api/health" 2>/dev/null || true)
     elif command -v python3 >/dev/null 2>&1; then
-        RESP=`$(python3 -c "import urllib.request; print(urllib.request.urlopen('http://${ApiBindIp}:${ApiPort}/api/gesund', timeout=3).read().decode())" 2>/dev/null || true)
+        RESP=`$(python3 -c "import urllib.request; print(urllib.request.urlopen('http://${ApiBindIp}:${ApiPort}/api/health', timeout=3).read().decode())" 2>/dev/null || true)
     else
-        RESP=`$(exec 3<>/dev/tcp/${ApiBindIp}/${ApiPort} 2>/dev/null && printf 'GET /api/gesund HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && cat <&3 && exec 3<&- || true)
+        RESP=`$(exec 3<>/dev/tcp/${ApiBindIp}/${ApiPort} 2>/dev/null && printf 'GET /api/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && cat <&3 && exec 3<&- || true)
     fi
     case "`$RESP" in
         *'"ok":true'*)
@@ -417,7 +417,7 @@ cat > "$StackOrdner/entrypoint.sh" << 'EOF'
 set -eu
 PORT="`${MILLY_PORT:-27015}"
 API_PORT="`${MILLY_API_PORT:-8770}"
-set -- /app/milly_server --koop --port "`$PORT" --werte /app/werte --daten /app/daten --api-port "`$API_PORT" --api-host 0.0.0.0
+set -- /app/milly_server --coop --port "`$PORT" --config /app/werte --data /app/daten --api-port "`$API_PORT" --api-host 0.0.0.0
 if [ -f /app/update/paket/manifest.txt ]; then
     set -- "`$@" --update /app/update
 fi
@@ -517,10 +517,10 @@ EOF_INSPECT
     fi
     if pruefe_api_gesund; then
         API_OK_ZAEHLER=`$((API_OK_ZAEHLER + 1))
-        echo "Health-Check `$runde/4 OK: status=`$C_STATUS, restarts=`$C_RESTARTS, pid=`$C_PID, /api/gesund=OK"
+        echo "Health-Check `$runde/4 OK: status=`$C_STATUS, restarts=`$C_RESTARTS, pid=`$C_PID, /api/health=OK"
     else
         if [ "`$runde" -ge 3 ]; then
-            rollback_und_abbruch "API-Gesundheitscheck (/api/gesund auf ${ApiBindIp}:${ApiPort}) fehlgeschlagen in Pruefung `$runde/4"
+            rollback_und_abbruch "API-Gesundheitscheck (/api/health auf ${ApiBindIp}:${ApiPort}) fehlgeschlagen in Pruefung `$runde/4"
         fi
         echo "Health-Check `$runde/4: Container laeuft (restarts=0), API startet noch ..."
     fi

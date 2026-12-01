@@ -39,23 +39,23 @@ Block macheBlock(Vec3 mitte, Vec3 groesse, std::uint32_t farbe, BlockArt art) {
 } // namespace
 
 std::optional<Szene> szeneAusName(const std::string& name) {
-    if (name == "probe") return Szene::Probe;
-    if (name == "belastung") return Szene::Belastung;
-    if (name == "spiel") return Szene::Spiel;
-    if (name == "schiessstand") return Szene::Schiessstand;
-    if (name == "wellen") return Szene::Wellen;
+    if (name == "trial") return Szene::Probe;
+    if (name == "stress") return Szene::Belastung;
+    if (name == "game") return Szene::Spiel;
+    if (name == "range") return Szene::Schiessstand;
+    if (name == "waves") return Szene::Wellen;
     return std::nullopt;
 }
 
 const char* nameVon(Szene szene) {
     switch (szene) {
-    case Szene::Probe: return "probe";
-    case Szene::Belastung: return "belastung";
-    case Szene::Spiel: return "spiel";
-    case Szene::Schiessstand: return "schiessstand";
-    case Szene::Wellen: return "wellen";
+    case Szene::Probe: return "trial";
+    case Szene::Belastung: return "stress";
+    case Szene::Spiel: return "game";
+    case Szene::Schiessstand: return "range";
+    case Szene::Wellen: return "waves";
     }
-    return "probe";
+    return "trial";
 }
 
 Welt::Welt(Szene szene, std::uint64_t saat, std::shared_ptr<const Werte> werte, const Bau& bau)

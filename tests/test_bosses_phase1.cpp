@@ -24,7 +24,7 @@ std::shared_ptr<const milly::Werte> ladeBossWerte() {
     static std::shared_ptr<const milly::Werte> cache;
     if (!cache) {
         std::string fehler;
-        auto w = milly::ladeWerte(std::string(MILLY_QUELLORDNER) + "/config", &fehler);
+        auto w = milly::ladeWerte(std::string(MILLY_SOURCE_DIR) + "/config", &fehler);
         REQUIRE_MESSAGE(w.has_value(), fehler);
         cache = std::make_shared<const milly::Werte>(*w);
     }
@@ -680,8 +680,8 @@ TEST_CASE("M2 Flammenwerfer (Spezialwaffe): Kern-Vertrag, Flammenstrahl, Nachbre
     const auto w = ladeBossWerte();
 
     CHECK(WAFFEN_ANZAHL == 17);
-    CHECK(std::string(waffenKennung(WaffenKlasse::Flammenwerfer)) == "flammenwerfer");
-    CHECK(waffeAusKennung("flammenwerfer") == WaffenKlasse::Flammenwerfer);
+    CHECK(std::string(waffenKennung(WaffenKlasse::Flammenwerfer)) == "flamethrower");
+    CHECK(waffeAusKennung("flamethrower") == WaffenKlasse::Flammenwerfer);
     CHECK(istSpezial(WaffenKlasse::Flammenwerfer));
     CHECK(waffenKategorie(WaffenKlasse::Flammenwerfer) == WaffenKategorie::Spezialwaffen);
     CHECK(w->fortschritt.waffeAbLevel[static_cast<int>(WaffenKlasse::Flammenwerfer)] >= 1);
@@ -744,7 +744,7 @@ TEST_CASE("Phase-1-Boss Techniker EMP-Overhaul: Panzer-Schock, Sprint-Sperre, La
     {
         Loadout lo;
         lo.primaer = WaffenKlasse::Sturmgewehr;
-        lo.bauVon(WaffenKlasse::Sturmgewehr) = bauAusText("seitenschiene=laser");
+        lo.bauVon(WaffenKlasse::Sturmgewehr) = bauAusText("side_rail=laser");
         lo.toedlich = ToedlichArt::C4;
         lo.feld = FeldAusruestungArt::Munitionskiste;
 

@@ -75,7 +75,7 @@ TEST_CASE("Einschlag: eine durchschlagene Wand meldet auch das Austrittsloch auf
     karte.bloecke.push_back(wand({0.0f, 1.5f, 10.0f}, {4.0f, 3.0f, dicke}));
 
     // Panzerbrechende Munition schlaegt die duenne Wand durch.
-    Spiel spiel(karte, werte, 1, bauMitTeil(*werte, "panzerbrechend"));
+    Spiel spiel(karte, werte, 1, bauMitTeil(*werte, "armor_piercing"));
     REQUIRE(spiel.waffe().durchschlag >= dicke);
     const std::vector<Ereignis> alle = schuss(spiel, {0.0f, 1.6f, 10.0f});
     const std::vector<Ereignis> ein = nur(alle, EreignisArt::Einschlag);

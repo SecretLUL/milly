@@ -447,41 +447,41 @@ bool Zeichner::starte(const ZeichnerEinstellung& einstellung, std::string* fehle
     if (!himmel_.id) return false;
 
     // Uniforms: Szene & Tiefe
-    ortSichtProjektion_ = GetShaderLocation(szene_, "sichtProjektion");
-    ortLichtRichtung_ = GetShaderLocation(szene_, "lichtRichtung");
-    ortLichtFarbe_ = GetShaderLocation(szene_, "lichtFarbe");
-    ortHimmel_ = GetShaderLocation(szene_, "himmelFarbe");
-    ortBoden_ = GetShaderLocation(szene_, "bodenFarbe");
-    ortAuge_ = GetShaderLocation(szene_, "augPosition");
-    ortNebelFarbe_ = GetShaderLocation(szene_, "nebelFarbe");
-    ortNebelDichte_ = GetShaderLocation(szene_, "nebelDichte");
-    ortLichtVP_ = GetShaderLocation(szene_, "lichtSichtProjektion");
-    ortSchattenKarte_ = GetShaderLocation(szene_, "schattenKarte");
-    ortSchattenTexel_ = GetShaderLocation(szene_, "schattenTexel");
-    ortSchattenWeltTexel_ = GetShaderLocation(szene_, "schattenWeltTexel");
-    ortLichtVPFern_ = GetShaderLocation(szene_, "lichtSichtProjektionFern");
-    ortSchattenKarteFern_ = GetShaderLocation(szene_, "schattenKarteFern");
-    ortSchattenTexelFern_ = GetShaderLocation(szene_, "schattenTexelFern");
-    ortSchattenWeltTexelFern_ = GetShaderLocation(szene_, "schattenWeltTexelFern");
-    ortFernSchattenAn_ = GetShaderLocation(szene_, "fernSchattenAn");
-    ortTiefeLichtVP_ = GetShaderLocation(tiefe_, "lichtSichtProjektion");
-    ortWaermebild_ = GetShaderLocation(szene_, "waermebild");
-    ortLampeOrt_ = GetShaderLocation(szene_, "lampeOrt");
-    ortLampeRichtung_ = GetShaderLocation(szene_, "lampeRichtung");
-    ortLampeStaerke_ = GetShaderLocation(szene_, "lampeStaerke");
-    ortLichterAnzahl_ = GetShaderLocation(szene_, "punktLichterAnzahl");
-    ortLichtOrtRadius_ = GetShaderLocation(szene_, "punktLichtOrtRadius");
-    ortLichtFarbePunkt_ = GetShaderLocation(szene_, "punktLichtFarbe");
-    ortGegnerLampenAnzahl_ = GetShaderLocation(szene_, "gegnerLampenAnzahl");
-    ortGegnerLampeOrtWeite_ = GetShaderLocation(szene_, "gegnerLampeOrtWeite");
-    ortGegnerLampeRichtStaerke_ = GetShaderLocation(szene_, "gegnerLampeRichtStaerke");
-    ortGegnerLampeFarbe_ = GetShaderLocation(szene_, "gegnerLampeFarbe");
-    ortWaffenInvers_ = GetShaderLocation(szene_, "waffenInvers");
-    ortWaffenMusterAn_ = GetShaderLocation(szene_, "waffenMusterAn");
-    ortSkinZeit_ = GetShaderLocation(szene_, "skinZeit");
-    ortSkinHitze_ = GetShaderLocation(szene_, "skinHitze");
-    ortSkinStufe_ = GetShaderLocation(szene_, "skinStufe");
-    ortSkinZielen_ = GetShaderLocation(szene_, "skinZielen");
+    ortSichtProjektion_ = GetShaderLocation(szene_, "viewProjection");
+    ortLichtRichtung_ = GetShaderLocation(szene_, "lightDirection");
+    ortLichtFarbe_ = GetShaderLocation(szene_, "lightColor");
+    ortHimmel_ = GetShaderLocation(szene_, "skyColor");
+    ortBoden_ = GetShaderLocation(szene_, "groundColor");
+    ortAuge_ = GetShaderLocation(szene_, "eyePosition");
+    ortNebelFarbe_ = GetShaderLocation(szene_, "fogColor");
+    ortNebelDichte_ = GetShaderLocation(szene_, "fogDensity");
+    ortLichtVP_ = GetShaderLocation(szene_, "lightViewProjection");
+    ortSchattenKarte_ = GetShaderLocation(szene_, "shadowMap");
+    ortSchattenTexel_ = GetShaderLocation(szene_, "shadowTexel");
+    ortSchattenWeltTexel_ = GetShaderLocation(szene_, "shadowWorldTexel");
+    ortLichtVPFern_ = GetShaderLocation(szene_, "lightViewProjectionFar");
+    ortSchattenKarteFern_ = GetShaderLocation(szene_, "shadowMapFar");
+    ortSchattenTexelFern_ = GetShaderLocation(szene_, "shadowTexelFar");
+    ortSchattenWeltTexelFern_ = GetShaderLocation(szene_, "shadowWorldTexelFar");
+    ortFernSchattenAn_ = GetShaderLocation(szene_, "farShadowEnabled");
+    ortTiefeLichtVP_ = GetShaderLocation(tiefe_, "lightViewProjection");
+    ortWaermebild_ = GetShaderLocation(szene_, "thermal");
+    ortLampeOrt_ = GetShaderLocation(szene_, "flashlightPos");
+    ortLampeRichtung_ = GetShaderLocation(szene_, "flashlightDir");
+    ortLampeStaerke_ = GetShaderLocation(szene_, "flashlightStrength");
+    ortLichterAnzahl_ = GetShaderLocation(szene_, "pointLightCount");
+    ortLichtOrtRadius_ = GetShaderLocation(szene_, "pointLightPosRadius");
+    ortLichtFarbePunkt_ = GetShaderLocation(szene_, "pointLightColor");
+    ortGegnerLampenAnzahl_ = GetShaderLocation(szene_, "enemyLightCount");
+    ortGegnerLampeOrtWeite_ = GetShaderLocation(szene_, "enemyLightPosRange");
+    ortGegnerLampeRichtStaerke_ = GetShaderLocation(szene_, "enemyLightDirStrength");
+    ortGegnerLampeFarbe_ = GetShaderLocation(szene_, "enemyLightColor");
+    ortWaffenInvers_ = GetShaderLocation(szene_, "weaponInvMatrix");
+    ortWaffenMusterAn_ = GetShaderLocation(szene_, "weaponCamoEnabled");
+    ortSkinZeit_ = GetShaderLocation(szene_, "skinTime");
+    ortSkinHitze_ = GetShaderLocation(szene_, "skinHeat");
+    ortSkinStufe_ = GetShaderLocation(szene_, "skinLevel");
+    ortSkinZielen_ = GetShaderLocation(szene_, "skinAim");
     if (ortSichtProjektion_ < 0 || ortLichtVP_ < 0 || ortTiefeLichtVP_ < 0) {
         return scheitere("Im Szenen-Shader fehlen erwartete Einstellungen (Uniforms).");
     }
@@ -494,18 +494,18 @@ bool Zeichner::starte(const ZeichnerEinstellung& einstellung, std::string* fehle
     SetShaderValue(szene_, ortNebelDichte_, &NEBEL_DICHTE, SHADER_UNIFORM_FLOAT);
 
     // Uniforms: Weiche Teilchen
-    ortWSichtProjektion_ = GetShaderLocation(weich_, "sichtProjektion");
-    ortWInvers_ = GetShaderLocation(weich_, "sichtProjektionInvers");
-    ortWAuge_ = GetShaderLocation(weich_, "augPosition");
-    ortWTiefe_ = GetShaderLocation(weich_, "tiefeKarte");
-    ortWBild_ = GetShaderLocation(weich_, "bildGroesse");
-    ortWLicht_ = GetShaderLocation(weich_, "lichtRichtung");
-    ortWLichtFarbe_ = GetShaderLocation(weich_, "lichtFarbe");
-    ortWHimmel_ = GetShaderLocation(weich_, "himmelFarbe");
-    ortWBoden_ = GetShaderLocation(weich_, "bodenFarbe");
-    ortWNebel_ = GetShaderLocation(weich_, "nebelFarbe");
-    ortWNebelDichte_ = GetShaderLocation(weich_, "nebelDichte");
-    ortWWaermebild_ = GetShaderLocation(weich_, "waermebild");
+    ortWSichtProjektion_ = GetShaderLocation(weich_, "viewProjection");
+    ortWInvers_ = GetShaderLocation(weich_, "invViewProjection");
+    ortWAuge_ = GetShaderLocation(weich_, "eyePosition");
+    ortWTiefe_ = GetShaderLocation(weich_, "depthMap");
+    ortWBild_ = GetShaderLocation(weich_, "screenSize");
+    ortWLicht_ = GetShaderLocation(weich_, "lightDirection");
+    ortWLichtFarbe_ = GetShaderLocation(weich_, "lightColor");
+    ortWHimmel_ = GetShaderLocation(weich_, "skyColor");
+    ortWBoden_ = GetShaderLocation(weich_, "groundColor");
+    ortWNebel_ = GetShaderLocation(weich_, "fogColor");
+    ortWNebelDichte_ = GetShaderLocation(weich_, "fogDensity");
+    ortWWaermebild_ = GetShaderLocation(weich_, "thermal");
     if (ortWSichtProjektion_ < 0 || ortWInvers_ < 0 || ortWTiefe_ < 0) {
         return scheitere("Im Shader für Rauch und Feuer fehlen erwartete Einstellungen (Uniforms).");
     }
@@ -517,44 +517,44 @@ bool Zeichner::starte(const ZeichnerEinstellung& einstellung, std::string* fehle
     SetShaderValue(weich_, ortWNebelDichte_, &NEBEL_DICHTE, SHADER_UNIFORM_FLOAT);
 
     // Uniforms: Volumetrische Lichtkegel
-    ortKSichtProjektion_ = GetShaderLocation(kegel_, "sichtProjektion");
-    ortKInvers_ = GetShaderLocation(kegel_, "sichtProjektionInvers");
-    ortKAuge_ = GetShaderLocation(kegel_, "augPosition");
-    ortKTiefe_ = GetShaderLocation(kegel_, "tiefeKarte");
-    ortKBild_ = GetShaderLocation(kegel_, "bildGroesse");
+    ortKSichtProjektion_ = GetShaderLocation(kegel_, "viewProjection");
+    ortKInvers_ = GetShaderLocation(kegel_, "invViewProjection");
+    ortKAuge_ = GetShaderLocation(kegel_, "eyePosition");
+    ortKTiefe_ = GetShaderLocation(kegel_, "depthMap");
+    ortKBild_ = GetShaderLocation(kegel_, "screenSize");
     if (ortKSichtProjektion_ < 0 || ortKInvers_ < 0 || ortKTiefe_ < 0) {
         return scheitere("Im Shader für Lichtkegel fehlen erwartete Einstellungen (Uniforms).");
     }
 
     // Uniforms: SSAO, Bloom, Nachbearbeitung
-    ortSsaoTiefe_ = GetShaderLocation(ssao_, "tiefeKarte");
-    ortSsaoVP_ = GetShaderLocation(ssao_, "sichtProjektion");
-    ortSsaoInvVP_ = GetShaderLocation(ssao_, "sichtProjektionInvers");
-    ortSsaoAuge_ = GetShaderLocation(ssao_, "augPosition");
-    ortSsaoTexel_ = GetShaderLocation(ssao_, "texelGroesse");
-    ortSsaoWeichKarte_ = GetShaderLocation(ssaoWeichShader_, "ssaoKarte");
-    ortSsaoWeichTiefe_ = GetShaderLocation(ssaoWeichShader_, "tiefeKarte");
-    ortSsaoWeichTexel_ = GetShaderLocation(ssaoWeichShader_, "texelGroesse");
-    ortSsaoAnwendenKarte_ = GetShaderLocation(ssaoAnwenden_, "ssaoKarte");
-    ortBloomRunterQuelle_ = GetShaderLocation(bloomRunter_, "quelle");
-    ortBloomRunterTexel_ = GetShaderLocation(bloomRunter_, "texelGroesse");
-    ortBloomRunterErstes_ = GetShaderLocation(bloomRunter_, "erstesMal");
-    ortBloomHochQuelle_ = GetShaderLocation(bloomHoch_, "quelle");
-    ortBloomHochTexel_ = GetShaderLocation(bloomHoch_, "texelGroesse");
-    ortNachHdr_ = GetShaderLocation(nachbearbeitung_, "hdrBild");
-    ortNachBloom_ = GetShaderLocation(nachbearbeitung_, "bloomBild");
-    ortNachBloomStaerke_ = GetShaderLocation(nachbearbeitung_, "bloomStaerke");
-    ortNachTonemapping_ = GetShaderLocation(nachbearbeitung_, "tonemapping");
-    ortNachHelligkeit_ = GetShaderLocation(nachbearbeitung_, "helligkeit");
-    ortHimmelInvVP_ = GetShaderLocation(himmel_, "sichtProjektionInvers");
-    ortHimmelLicht_ = GetShaderLocation(himmel_, "lichtRichtung");
-    ortHimmelHorizont_ = GetShaderLocation(himmel_, "horizontFarbe");
-    ortHimmelZenit_ = GetShaderLocation(himmel_, "zenitFarbe");
-    ortHimmelSonne_ = GetShaderLocation(himmel_, "sonneFarbe");
-    ortHimmelWolke_ = GetShaderLocation(himmel_, "wolkenFarbe");
-    ortHimmelWolkeSchatten_ = GetShaderLocation(himmel_, "wolkenSchatten");
-    ortHimmelDeckung_ = GetShaderLocation(himmel_, "wolkenDeckung");
-    ortHimmelSonneStaerke_ = GetShaderLocation(himmel_, "sonneStaerke");
+    ortSsaoTiefe_ = GetShaderLocation(ssao_, "depthMap");
+    ortSsaoVP_ = GetShaderLocation(ssao_, "viewProjection");
+    ortSsaoInvVP_ = GetShaderLocation(ssao_, "invViewProjection");
+    ortSsaoAuge_ = GetShaderLocation(ssao_, "eyePosition");
+    ortSsaoTexel_ = GetShaderLocation(ssao_, "texelSize");
+    ortSsaoWeichKarte_ = GetShaderLocation(ssaoWeichShader_, "ssaoMap");
+    ortSsaoWeichTiefe_ = GetShaderLocation(ssaoWeichShader_, "depthMap");
+    ortSsaoWeichTexel_ = GetShaderLocation(ssaoWeichShader_, "texelSize");
+    ortSsaoAnwendenKarte_ = GetShaderLocation(ssaoAnwenden_, "ssaoMap");
+    ortBloomRunterQuelle_ = GetShaderLocation(bloomRunter_, "sourceTex");
+    ortBloomRunterTexel_ = GetShaderLocation(bloomRunter_, "texelSize");
+    ortBloomRunterErstes_ = GetShaderLocation(bloomRunter_, "firstPass");
+    ortBloomHochQuelle_ = GetShaderLocation(bloomHoch_, "sourceTex");
+    ortBloomHochTexel_ = GetShaderLocation(bloomHoch_, "texelSize");
+    ortNachHdr_ = GetShaderLocation(nachbearbeitung_, "hdrTex");
+    ortNachBloom_ = GetShaderLocation(nachbearbeitung_, "bloomTex");
+    ortNachBloomStaerke_ = GetShaderLocation(nachbearbeitung_, "bloomStrength");
+    ortNachTonemapping_ = GetShaderLocation(nachbearbeitung_, "toneMapping");
+    ortNachHelligkeit_ = GetShaderLocation(nachbearbeitung_, "brightness");
+    ortHimmelInvVP_ = GetShaderLocation(himmel_, "invViewProjection");
+    ortHimmelLicht_ = GetShaderLocation(himmel_, "lightDirection");
+    ortHimmelHorizont_ = GetShaderLocation(himmel_, "horizonColor");
+    ortHimmelZenit_ = GetShaderLocation(himmel_, "zenithColor");
+    ortHimmelSonne_ = GetShaderLocation(himmel_, "sunColor");
+    ortHimmelWolke_ = GetShaderLocation(himmel_, "cloudColor");
+    ortHimmelWolkeSchatten_ = GetShaderLocation(himmel_, "cloudShadow");
+    ortHimmelDeckung_ = GetShaderLocation(himmel_, "cloudCoverage");
+    ortHimmelSonneStaerke_ = GetShaderLocation(himmel_, "sunStrength");
 
     // Die sechs Grundformen an die Grafikkarte schicken.
     formen_[static_cast<int>(Form::Quader)] = GenMeshCube(1.0f, 1.0f, 1.0f);

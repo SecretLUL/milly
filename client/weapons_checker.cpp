@@ -531,7 +531,7 @@ WaffenKomplettBefund pruefeWaffeKomplett(const Werte& werte, WaffenKlasse klasse
     Bau vollbau;
     for (const AttachmentWerte& a : werte.attachments) {
         if (a.klasse != klasse) continue;
-        if (a.slot == Slot::Unterlauf && a.modell == "zweibein") zweibein = &a;
+        if (a.slot == Slot::Unterlauf && a.modell == "bipod") zweibein = &a;
         if (a.slot == Slot::Lauf) laeufe.push_back(&a);
         else if (a.slot == Slot::Muendung) muendungen.push_back(&a);
         else if (a.slot == Slot::Unterlauf) unterlaeufe.push_back(&a);
@@ -545,8 +545,8 @@ WaffenKomplettBefund pruefeWaffeKomplett(const Werte& werte, WaffenKlasse klasse
         }
         if (a.slot == Slot::Kosmetik) {
             // Wichtige Skins gesondert auf Abdeckung & vergessene Akzentteile prüfen.
-            if (a.id == "tarn_serien_energie" || a.id == "tarn_dunkle_materie" ||
-                a.id == "tarn_gold" || a.id == "tarn_leopard_pink") {
+            if (a.id == "camo_streak_energy" || a.id == "camo_dark_matter" ||
+                a.id == "camo_gold" || a.id == "camo_leopard_pink") {
                 ergebnis.skins.push_back(pruefeWaffenSkin(werte, klasse, a));
             }
             continue;

@@ -75,10 +75,10 @@ void pruefeServerUpdateMeta(const std::unordered_map<std::string, std::string>& 
     unsigned protokoll = 0;
     std::uint64_t stand = 0;
     std::string version;
-    if (const auto it = felder.find("protokoll"); it != felder.end() && !it->second.empty()) {
+    if (const auto it = felder.find("protocol"); it != felder.end() && !it->second.empty()) {
         protokoll = static_cast<unsigned>(std::strtoul(it->second.c_str(), nullptr, 10));
     }
-    if (const auto it = felder.find("update_stand"); it != felder.end() && !it->second.empty()) {
+    if (const auto it = felder.find("update_build"); it != felder.end() && !it->second.empty()) {
         stand = static_cast<std::uint64_t>(std::strtoull(it->second.c_str(), nullptr, 10));
     }
     if (const auto it = felder.find("update_version"); it != felder.end()) {
@@ -352,7 +352,7 @@ bool KontoClient::starteAutoLogin(const std::string& apiUrl) {
     const std::string url = apiUrl;
     const std::string tok = s.token;
     std::thread([k, url, tok]() {
-        const HttpAntwort ant = httpAnfrage(url, "GET", "/api/profil", {}, tok);
+        const HttpAntwort ant = httpAnfrage(url, "GET", "/api/profile", {}, tok);
         std::unordered_map<std::string, std::string> felder;
         const bool jsonOk = ant.verbunden && jsonParseFlach(ant.koerper, felder);
 
@@ -376,13 +376,13 @@ bool KontoClient::starteAutoLogin(const std::string& apiUrl) {
         if (ant.statusCode != 200 || !jsonOk || felder["ok"] != "true") {
             k->status = Status::Abgemeldet;
             k->statusText.clear();
-            k->fehler = jsonOk && !felder["fehler"].empty() ? felder["fehler"] : "Profil konnte nicht geladen werden.";
+            k->fehler = jsonOk && !felder["error"].empty() ? felder["error"] : "Profil konnte nicht geladen werden.";
             return;
         }
         pruefeServerUpdateMeta(felder);
         Fortschritt f;
         std::string parseFehler;
-        if (!fortschrittAusText(felder["fortschritt"], &f, &parseFehler)) {
+        if (!fortschrittAusText(felder["progress"], &f, &parseFehler)) {
             k->status = Status::Abgemeldet;
             k->statusText.clear();
             k->fehler = "Server-Spielstand unlesbar.";
@@ -390,7 +390,7 @@ bool KontoClient::starteAutoLogin(const std::string& apiUrl) {
         }
         k->name = felder["name"];
         k->fortschritt = std::move(f);
-        if (k->werte) k->bauten = bauSpeicherAusText(felder["bauten"], *k->werte);
+        if (k->werte) k->bauten = bauSpeicherAusText(felder["builds"], *k->werte);
         k->profilNeu = true;
         k->status = Status::Angemeldet;
         k->statusText.clear();
@@ -418,7 +418,7 @@ void KontoClient::starteAuth(const std::string& apiUrl, const std::string& pfad,
     }
     auto k = kern_;
     std::thread([k, apiUrl, pfad, name, passwort]() {
-        const std::string body = "{\"name\":\"" + jsonEscape(name) + "\",\"passwort\":\"" + jsonEscape(passwort) + "\"}";
+        const std::string body = "{\"name\":\"" + jsonEscape(name) + "\",\"password\":\"" + jsonEscape(passwort) + "\"}";
         const HttpAntwort ant = httpAnfrage(apiUrl, "POST", pfad, body);
         std::unordered_map<std::string, std::string> felder;
         const bool jsonOk = ant.verbunden && jsonParseFlach(ant.koerper, felder);
@@ -427,7 +427,7 @@ void KontoClient::starteAuth(const std::string& apiUrl, const std::string& pfad,
             k->status = Status::Abgemeldet;
             k->statusText.clear();
             if (!ant.verbunden) k->fehler = ant.fehler;
-            else if (jsonOk && !felder["fehler"].empty()) k->fehler = felder["fehler"];
+            else if (jsonOk && !felder["error"].empty()) k->fehler = felder["error"];
             else k->fehler = "Anmeldung fehlgeschlagen (HTTP " + std::to_string(ant.statusCode) + ").";
             return;
         }
@@ -435,12 +435,12 @@ void KontoClient::starteAuth(const std::string& apiUrl, const std::string& pfad,
         const std::string anzeige = felder["name"].empty() ? name : felder["name"];
 
         // Direkt das autoritäre Profil laden.
-        const HttpAntwort profAnt = httpAnfrage(apiUrl, "GET", "/api/profil", {}, tok);
+        const HttpAntwort profAnt = httpAnfrage(apiUrl, "GET", "/api/profile", {}, tok);
         std::unordered_map<std::string, std::string> pf;
         const bool pOk = profAnt.verbunden && profAnt.statusCode == 200 && jsonParseFlach(profAnt.koerper, pf) && pf["ok"] == "true";
         if (pOk) pruefeServerUpdateMeta(pf);
         Fortschritt f;
-        if (!pOk || !fortschrittAusText(pf["fortschritt"], &f, nullptr)) {
+        if (!pOk || !fortschrittAusText(pf["progress"], &f, nullptr)) {
             std::lock_guard<std::mutex> lock(k->sperre);
             k->status = Status::Abgemeldet;
             k->statusText.clear();
@@ -452,7 +452,7 @@ void KontoClient::starteAuth(const std::string& apiUrl, const std::string& pfad,
         k->token = tok;
         k->name = pf["name"].empty() ? anzeige : pf["name"];
         k->fortschritt = std::move(f);
-        if (k->werte) k->bauten = bauSpeicherAusText(pf["bauten"], *k->werte);
+        if (k->werte) k->bauten = bauSpeicherAusText(pf["builds"], *k->werte);
         k->profilNeu = true;
         k->status = Status::Angemeldet;
         k->statusText.clear();
@@ -462,11 +462,11 @@ void KontoClient::starteAuth(const std::string& apiUrl, const std::string& pfad,
 }
 
 void KontoClient::registriere(const std::string& apiUrl, const std::string& name, const std::string& passwort) {
-    starteAuth(apiUrl, "/api/registrieren", name, passwort, "Erstelle Konto …");
+    starteAuth(apiUrl, "/api/register", name, passwort, "Erstelle Konto …");
 }
 
 void KontoClient::anmelden(const std::string& apiUrl, const std::string& name, const std::string& passwort) {
-    starteAuth(apiUrl, "/api/anmelden", name, passwort, "Melde an …");
+    starteAuth(apiUrl, "/api/login", name, passwort, "Melde an …");
 }
 
 void KontoClient::abmelden() {
@@ -484,7 +484,7 @@ void KontoClient::abmelden() {
         loescheSitzung(kern_->sitzungsDatei);
     }
     if (!url.empty() && !tok.empty()) {
-        std::thread([url, tok]() { (void)httpAnfrage(url, "POST", "/api/abmelden", "{}", tok); }).detach();
+        std::thread([url, tok]() { (void)httpAnfrage(url, "POST", "/api/logout", "{}", tok); }).detach();
     }
 }
 
@@ -511,7 +511,7 @@ void KontoClient::aendereName(const std::string& neuerName) {
         if (k->token != tok) return;
         if (!ant.verbunden || ant.statusCode != 200 || !jsonOk || felder["ok"] != "true" || felder["name"].empty()) {
             if (!ant.verbunden) k->nameFehler = ant.fehler;
-            else if (jsonOk && !felder["fehler"].empty()) k->nameFehler = felder["fehler"];
+            else if (jsonOk && !felder["error"].empty()) k->nameFehler = felder["error"];
             else k->nameFehler = "Name konnte nicht geändert werden.";
             return;
         }
@@ -533,7 +533,7 @@ void KontoClient::ladeProfilNeu() {
     }
     auto k = kern_;
     std::thread([k, url, tok]() {
-        const HttpAntwort ant = httpAnfrage(url, "GET", "/api/profil", {}, tok);
+        const HttpAntwort ant = httpAnfrage(url, "GET", "/api/profile", {}, tok);
         std::unordered_map<std::string, std::string> felder;
         if (!ant.verbunden) return;
         if (ant.statusCode == 401) {
@@ -549,12 +549,12 @@ void KontoClient::ladeProfilNeu() {
         if (ant.statusCode != 200 || !jsonParseFlach(ant.koerper, felder) || felder["ok"] != "true") return;
         pruefeServerUpdateMeta(felder);
         Fortschritt f;
-        if (!fortschrittAusText(felder["fortschritt"], &f, nullptr)) return;
+        if (!fortschrittAusText(felder["progress"], &f, nullptr)) return;
         std::lock_guard<std::mutex> lock(k->sperre);
         if (k->token != tok) return;
         k->name = felder["name"];
         k->fortschritt = std::move(f);
-        if (k->werte) k->bauten = bauSpeicherAusText(felder["bauten"], *k->werte);
+        if (k->werte) k->bauten = bauSpeicherAusText(felder["builds"], *k->werte);
         k->profilNeu = true;
     }).detach();
 }
@@ -569,15 +569,15 @@ void KontoClient::speichereBautenAsync(const BauSpeicher& bauten) {
         tok = kern_->token;
         gen = ++kern_->bautenGeneration;
     }
-    const std::string body = "{\"bauten\":\"" + jsonEscape(alsText(bauten)) + "\"}";
+    const std::string body = "{\"builds\":\"" + jsonEscape(alsText(bauten)) + "\"}";
     auto k = kern_;
     std::thread([k, url, tok, body, gen]() {
-        const HttpAntwort ant = httpAnfrage(url, "PUT", "/api/bauten", body, tok);
+        const HttpAntwort ant = httpAnfrage(url, "PUT", "/api/builds", body, tok);
         std::unordered_map<std::string, std::string> felder;
         if (!ant.verbunden || ant.statusCode != 200 || !jsonParseFlach(ant.koerper, felder) || felder["ok"] != "true") return;
         std::lock_guard<std::mutex> lock(k->sperre);
         if (k->token != tok || !k->werte || k->bautenGeneration != gen) return;
-        k->bereinigteBauten = bauSpeicherAusText(felder["bauten"], *k->werte);
+        k->bereinigteBauten = bauSpeicherAusText(felder["builds"], *k->werte);
         k->bautenNeu = true;
     }).detach();
 }
@@ -593,8 +593,8 @@ void KontoClient::markiereNeuGesehenAsync(const std::vector<std::string>& schlue
     }
     std::string zeilen;
     for (const std::string& s : schluessel) zeilen += s + "\n";
-    const std::string body = "{\"schluessel\":\"" + jsonEscape(zeilen) + "\"}";
-    std::thread([url, tok, body]() { (void)httpAnfrage(url, "POST", "/api/neu-gesehen", body, tok); }).detach();
+    const std::string body = "{\"keys\":\"" + jsonEscape(zeilen) + "\"}";
+    std::thread([url, tok, body]() { (void)httpAnfrage(url, "POST", "/api/mark-seen", body, tok); }).detach();
 }
 
 void KontoClient::frageRaeumeAb() {
@@ -608,12 +608,12 @@ void KontoClient::frageRaeumeAb() {
     }
     auto k = kern_;
     std::thread([k, url, tok]() {
-        const HttpAntwort ant = httpAnfrage(url, "GET", "/api/raeume", {}, tok);
+        const HttpAntwort ant = httpAnfrage(url, "GET", "/api/rooms", {}, tok);
         std::unordered_map<std::string, std::string> felder;
         std::vector<OffenerRaumInfo> liste;
         if (ant.verbunden && ant.statusCode == 200 && jsonParseFlach(ant.koerper, felder) && felder["ok"] == "true") {
             pruefeServerUpdateMeta(felder);
-            liste = parseRaeumeText(felder["raeume"]);
+            liste = parseRaeumeText(felder["rooms"]);
         }
         std::lock_guard<std::mutex> lock(k->sperre);
         k->raeumeLaden = false;
@@ -636,9 +636,9 @@ void KontoClient::holeSpielTicket(SpielModusWunsch modus, bool privat, const std
         gen = ++kern_->ticketGeneration;
     }
     const char* modusStr = modus == SpielModusWunsch::KoopErstellen
-                               ? "koop_erstellen"
-                               : (modus == SpielModusWunsch::KoopBeitreten ? "koop_beitreten" : "solo");
-    const std::string body = "{\"modus\":\"" + std::string(modusStr) + "\",\"privat\":\"" +
+                               ? "coop_create"
+                               : (modus == SpielModusWunsch::KoopBeitreten ? "coop_join" : "solo");
+    const std::string body = "{\"mode\":\"" + std::string(modusStr) + "\",\"private\":\"" +
                              std::string(privat ? "1" : "0") + "\",\"hardcore\":\"" +
                              std::string(hardcore ? "1" : "0") + "\",\"code\":\"" + jsonEscape(raumCode) + "\"}";
     auto k = kern_;
@@ -662,7 +662,7 @@ void KontoClient::holeSpielTicket(SpielModusWunsch modus, bool privat, const std
         } else {
             res.erfolg = false;
             if (!ant.verbunden) res.fehler = ant.fehler;
-            else if (jsonOk && !felder["fehler"].empty()) res.fehler = felder["fehler"];
+            else if (jsonOk && !felder["error"].empty()) res.fehler = felder["error"];
             else res.fehler = "Spiel-Ticket konnte nicht geholt werden.";
         }
         k->ticketErgebnis = std::move(res);

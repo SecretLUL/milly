@@ -16,7 +16,7 @@ void baueSturmgewehr(const Teile& t, const WaffenHaltung& haltung, WaffenModell&
     Bauer b{modell};
     unsigned int kunststoff = POLYMER, gehaeuse = STAHL;
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    if (kosmetik == "tarnfarbe") {
+    if (kosmetik == "camo") {
         kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
         gehaeuse = dunkler(kunststoff, 0.72f);
         b.tarne(kunststoff, gehaeuse, t.muster());
@@ -92,24 +92,24 @@ void baueSturmgewehr(const Teile& t, const WaffenHaltung& haltung, WaffenModell&
     // --- Lauf (rund) mit Gasblock -----------------------------------------------
     const std::string& lauf = t.form(Slot::Lauf);
     float laufLaenge = 0.18f, laufDicke = 0.018f;
-    if (lauf == "lauf_kurz") laufLaenge = 0.10f;
-    else if (lauf == "lauf_carbon") {
+    if (lauf == "barrel_short") laufLaenge = 0.10f;
+    else if (lauf == "barrel_carbon") {
         laufLaenge = 0.13f;
         laufDicke = 0.021f;
-    } else if (lauf == "lauf_lang") laufLaenge = 0.28f;
-    else if (lauf == "lauf_schwer") laufDicke = 0.030f;
+    } else if (lauf == "barrel_long") laufLaenge = 0.28f;
+    else if (lauf == "barrel_heavy") laufDicke = 0.030f;
     else if (!lauf.empty()) laufDicke = 0.022f;
     if (kaliber) laufDicke *= 1.25f;
     const float laufAnfang = 0.33f, laufEnde = laufAnfang + laufLaenge;
     b.zylinderZ({0.0f, 0.010f, laufAnfang + 0.5f * laufLaenge}, laufDicke, laufLaenge,
-                lauf == "lauf_carbon" ? 0x22252A : DUNKEL);
+                lauf == "barrel_carbon" ? 0x22252A : DUNKEL);
     // Niederprofil-Gasblock auf dem Lauf
     b.stahl({0.0f, 0.014f, laufAnfang + 0.036f}, {laufDicke + 0.012f, laufDicke + 0.018f, 0.028f}, STAHL);
-    if (lauf == "lauf_schwer") {
+    if (lauf == "barrel_heavy") {
         for (int i = 0; i < 3; ++i) {
             b.zylinderZ({0.0f, 0.010f, laufAnfang + 0.055f + 0.045f * static_cast<float>(i)}, 0.036f, 0.009f, STAHL);
         }
-    } else if (lauf == "lauf_carbon") {
+    } else if (lauf == "barrel_carbon") {
         for (int i = 0; i < 3; ++i) {
             b.zylinderZ({0.0f, 0.010f, laufAnfang + 0.058f + 0.024f * static_cast<float>(i)}, laufDicke + 0.003f, 0.004f,
                         VERSCHLUSS, InstanzArt::WaffenBlank);

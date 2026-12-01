@@ -56,11 +56,11 @@ TEST_CASE("Trophaeen: Alle 5 Trophaeen-Anhaenger schalten gezielt frei und bleib
 
     Fortschritt f;
     const char* alleIds[5] = {
-        "trophaee_juggernaut_helm",
-        "trophaee_rotes_fass",
-        "trophaee_sniper_patrone",
-        "trophaee_bomber_zuender",
-        "trophaee_hardcore_schaedel",
+        "trophy_juggernaut_helmet",
+        "trophy_red_barrel",
+        "trophy_sniper_round",
+        "trophy_bomber_detonator",
+        "trophy_hardcore_skull",
     };
 
     for (const char* id : alleIds) {
@@ -73,60 +73,60 @@ TEST_CASE("Trophaeen: Alle 5 Trophaeen-Anhaenger schalten gezielt frei und bleib
     // 1. Juggernaut-Helm: 10 Juggernaut-Kills
     for (int i = 0; i < 9; ++i) {
         auto m = bucheEreignis(f, w, killEvent(GegnerTyp::Juggernaut));
-        CHECK_FALSE(trophaeeFrei(w, f, "trophaee_juggernaut_helm"));
+        CHECK_FALSE(trophaeeFrei(w, f, "trophy_juggernaut_helmet"));
         CHECK_FALSE(hatMeldungArt(m, FortschrittsMeldung::Art::Trophaee));
     }
-    CHECK(trophaeeSperrGrund(w, f, "trophaee_juggernaut_helm").find("9 / 10") != std::string::npos);
+    CHECK(trophaeeSperrGrund(w, f, "trophy_juggernaut_helmet").find("9 / 10") != std::string::npos);
     {
         auto m = bucheEreignis(f, w, killEvent(GegnerTyp::Juggernaut));
-        CHECK(trophaeeFrei(w, f, "trophaee_juggernaut_helm"));
-        CHECK(teilFrei(w, f, WaffenKlasse::Sturmgewehr, "trophaee_juggernaut_helm"));
+        CHECK(trophaeeFrei(w, f, "trophy_juggernaut_helmet"));
+        CHECK(teilFrei(w, f, WaffenKlasse::Sturmgewehr, "trophy_juggernaut_helmet"));
         CHECK(hatMeldungArt(m, FortschrittsMeldung::Art::Trophaee));
-        CHECK(trophaeeSperrGrund(w, f, "trophaee_juggernaut_helm").empty());
+        CHECK(trophaeeSperrGrund(w, f, "trophy_juggernaut_helmet").empty());
     }
 
     // 2. Rotes Fass: 25 Fass-Kills
     for (int i = 0; i < 24; ++i) bucheEreignis(f, w, killEvent(GegnerTyp::Soldat, KillQuelle::Fass));
-    CHECK_FALSE(trophaeeFrei(w, f, "trophaee_rotes_fass"));
+    CHECK_FALSE(trophaeeFrei(w, f, "trophy_red_barrel"));
     {
         auto m = bucheEreignis(f, w, killEvent(GegnerTyp::Soldat, KillQuelle::Fass));
-        CHECK(trophaeeFrei(w, f, "trophaee_rotes_fass"));
+        CHECK(trophaeeFrei(w, f, "trophy_red_barrel"));
         CHECK(hatMeldungArt(m, FortschrittsMeldung::Art::Trophaee));
     }
 
     // 3. Sniper-Patrone: 15 Sniper-Kills
     for (int i = 0; i < 14; ++i) bucheEreignis(f, w, killEvent(GegnerTyp::Sniper));
-    CHECK_FALSE(trophaeeFrei(w, f, "trophaee_sniper_patrone"));
+    CHECK_FALSE(trophaeeFrei(w, f, "trophy_sniper_round"));
     {
         auto m = bucheEreignis(f, w, killEvent(GegnerTyp::Sniper));
-        CHECK(trophaeeFrei(w, f, "trophaee_sniper_patrone"));
+        CHECK(trophaeeFrei(w, f, "trophy_sniper_round"));
         CHECK(hatMeldungArt(m, FortschrittsMeldung::Art::Trophaee));
     }
 
     // 4. Bomber-Zünder: 20 Bomber-Kills
     for (int i = 0; i < 19; ++i) bucheEreignis(f, w, killEvent(GegnerTyp::Bomber));
-    CHECK_FALSE(trophaeeFrei(w, f, "trophaee_bomber_zuender"));
+    CHECK_FALSE(trophaeeFrei(w, f, "trophy_bomber_detonator"));
     {
         auto m = bucheEreignis(f, w, killEvent(GegnerTyp::Bomber));
-        CHECK(trophaeeFrei(w, f, "trophaee_bomber_zuender"));
+        CHECK(trophaeeFrei(w, f, "trophy_bomber_detonator"));
         CHECK(hatMeldungArt(m, FortschrittsMeldung::Art::Trophaee));
     }
 
     // 5. Hardcore-Schädel: normale Welle 10 zählt NICHT, Hardcore-Welle 10 schaltet frei
     bucheEreignis(f, w, welleEvent(10, false));
-    CHECK_FALSE(trophaeeFrei(w, f, "trophaee_hardcore_schaedel"));
+    CHECK_FALSE(trophaeeFrei(w, f, "trophy_hardcore_skull"));
     bucheEreignis(f, w, welleEvent(9, true));
-    CHECK_FALSE(trophaeeFrei(w, f, "trophaee_hardcore_schaedel"));
+    CHECK_FALSE(trophaeeFrei(w, f, "trophy_hardcore_skull"));
     {
         auto m = bucheEreignis(f, w, welleEvent(10, true));
-        CHECK(trophaeeFrei(w, f, "trophaee_hardcore_schaedel"));
+        CHECK(trophaeeFrei(w, f, "trophy_hardcore_skull"));
         CHECK(hatMeldungArt(m, FortschrittsMeldung::Art::Trophaee));
     }
 
     // Speichern und Laden (Roundtrip)
     const std::string text = alsText(f);
-    CHECK(text.find("trophaeen_frei") != std::string::npos);
-    CHECK(text.find("trophaeen_stand") != std::string::npos);
+    CHECK(text.find("trophies_unlocked") != std::string::npos);
+    CHECK(text.find("trophy_progress") != std::string::npos);
 
     Fortschritt geladen;
     std::string fehler;
@@ -140,23 +140,23 @@ TEST_CASE("Trophaeen: Alle 5 Trophaeen-Anhaenger schalten gezielt frei und bleib
     // Abwärtskompatibilität: Alt-Spielstand mit entfernten Prestige-Feldern wird sauber geladen & bereinigt
     const std::string altText =
         "version = 1\n"
-        "spieler_xp = 52443\n"
+        "player_xp = 52443\n"
         "prestige = 1\n"
         "prestige_tokens = 2\n"
         "dauerhaft_frei = ['waffe:mp']\n"
-        "neu = ['sturmgewehr:trophaee_prestige_stern', 'mp:holo']\n"
-        "trophaeen_frei = ['trophaee_rotes_fass', 'trophaee_prestige_stern']\n"
-        "[trophaeen_stand]\n"
-        "trophaee_rotes_fass = 25\n"
+        "new = ['assault_rifle:trophaee_prestige_stern', 'smg:holo']\n"
+        "trophies_unlocked = ['trophy_red_barrel', 'trophaee_prestige_stern']\n"
+        "[trophy_progress]\n"
+        "trophy_red_barrel = 25\n"
         "trophaee_prestige_stern = 1\n";
     Fortschritt alt;
     REQUIRE(fortschrittAusText(altText, &alt, &fehler));
     CHECK(alt.spielerXp == 52443);
-    CHECK(trophaeeFrei(w, alt, "trophaee_rotes_fass"));
+    CHECK(trophaeeFrei(w, alt, "trophy_red_barrel"));
     CHECK(alt.trophaeenFrei.size() == 1);
     CHECK(alt.trophaeenStand.size() == 1);
     CHECK(alt.neu.size() == 1);
-    CHECK(alt.neu[0] == "mp:holo");
+    CHECK(alt.neu[0] == "smg:holo");
     const std::string neuText = alsText(alt);
     CHECK(neuText.find("prestige") == std::string::npos);
     CHECK(neuText.find("dauerhaft_frei") == std::string::npos);
@@ -320,7 +320,7 @@ TEST_CASE("Hardcore: HP, Panzerung, keine Regeneration, Waffenschaden, Gegnersch
             }
         }
         CHECK(welleHardcoreGesehen);
-        CHECK(trophaeeSperrGrund(*werte, f, "trophaee_hardcore_schaedel").find("1 / 10") != std::string::npos);
+        CHECK(trophaeeSperrGrund(*werte, f, "trophy_hardcore_skull").find("1 / 10") != std::string::npos);
     }
 }
 

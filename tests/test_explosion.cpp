@@ -78,10 +78,10 @@ TEST_CASE("Explosion: ein Fass meldet seinen Radius und die Quelle Fass (für di
 
 TEST_CASE("Explosion: der Granatwerfer meldet seinen Radius und die Quelle Granatwerfer") {
     const auto werte = ladeTestWerte();
-    const AttachmentWerte* teil = findeAttachment(*werte, "granatwerfer", WaffenKlasse::Sturmgewehr);
+    const AttachmentWerte* teil = findeAttachment(*werte, "grenade_launcher", WaffenKlasse::Sturmgewehr);
     REQUIRE(teil != nullptr);
     Bau bau;
-    bau.in(teil->slot) = "granatwerfer";
+    bau.in(teil->slot) = "grenade_launcher";
     auto spiel = neuesSpiel(freieKarte(), werte, bau);
     spiel->schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
     REQUIRE(spiel->zustand().waffe.unterlaufAktiv);

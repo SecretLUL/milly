@@ -1,12 +1,11 @@
 @echo off
-rem Startet den Milly Koop-Server lokal auf diesem PC (UDP-Port 27015).
-rem Fuer den Modus "Alles frei" einfach --alles-frei als Argument uebergeben.
+rem Starts the Milly Co-op server locally on this PC (UDP port 27015).
 chcp 65001 >nul
 cd /d "%~dp0..\.."
 if not exist "build\release\bin\milly_server.exe" (
-  echo Der Server ist noch nicht gebaut. Er wird jetzt gebaut ...
-  call "tools\build.bat" release
+  echo Server is not built yet. Building now...
+  call "tools\build.bat" release --no-linux
   if errorlevel 1 ( pause & exit /b 1 )
 )
-build\release\bin\milly_server.exe --koop --port 27015 --werte werte %*
+build\release\bin\milly_server.exe --coop --port 27015 --config config %*
 pause

@@ -134,7 +134,7 @@ void zeichneStartUndHauptmenue(AppZustand& a, FrameKontext& f) {
             a.wechselZuOffline();
             a.online.kontoOffen = false;
             a.online.kontoBeimStart = false;
-            a.ui.meldung = Tw("Abgemeldet – lokaler Offline-Spielstand aktiv");
+            a.ui.meldung = Tw("Signed out – local offline save data active");
             a.ui.meldungFarbe = Color{255, 222, 110, 255};
             a.ui.meldungBis = f.laufzeit + 3.5;
         }
@@ -172,7 +172,7 @@ void zeichneStartUndHauptmenue(AppZustand& a, FrameKontext& f) {
     if (a.fortschrittAn) hd.waffenLevel = waffenLevel(a.werte->fortschritt, a.fortschritt.waffe(a.spielerLoadout.primaer).xp).level;
     hd.online = a.online.aktiv;
     hd.kontoName = a.kontoClient->benutzerName();
-    if (a.o.testBild == "hauptmenue_online") {
+    if (a.o.testBild == "main_menu_online") {
         // Testbild: so sieht die Profilkarte angemeldet aus (ohne Konto und ohne Netz).
         hd.online = true;
         hd.kontoName = "Testspieler";
@@ -184,8 +184,8 @@ void zeichneStartUndHauptmenue(AppZustand& a, FrameKontext& f) {
     hd.ohneEigenesEinblenden = a.ui.hauptmenueEigeneBlende || blendetGeradeAus;
     // In einem Paket für Freunde steht auch der Stand (Datum der Veröffentlichung) dabei.
     hd.stand = a.paketVersion.empty()
-                   ? std::string(TextFormat(Tw("Milly  ·  M6  ·  Netz v%u"), static_cast<unsigned>(NETZ_PROTOKOLL_VERSION)))
-                   : std::string(TextFormat(Tw("Milly  ·  M6  ·  %s  ·  Netz v%u"), a.paketVersion.c_str(),
+                   ? std::string(TextFormat(Tw("Milly  ·  M6  ·  Network v%u"), static_cast<unsigned>(NETZ_PROTOKOLL_VERSION)))
+                   : std::string(TextFormat(Tw("Milly  ·  M6  ·  %s  ·  Network v%u"), a.paketVersion.c_str(),
                                             static_cast<unsigned>(NETZ_PROTOKOLL_VERSION)));
     // Erst schwenkt die Kamera steiler auf den Taktik-Tisch (~0,35 s), Hauptmenü blendet weich aus (~0,15 s).
     auto oeffneWerkbank = [&](int reiter) {
@@ -218,7 +218,7 @@ void zeichneStartUndHauptmenue(AppZustand& a, FrameKontext& f) {
             // Online-Solo: cheat-sicherer privater Raum auf dem NAS (startet direkt ohne Lobby).
             a.online.soloStartet = true;
             a.kontoClient->holeSpielTicket(SpielModusWunsch::Solo, false, {}, a.hardcoreModus);
-            a.ui.meldung = Tw("Starte Online-Solo auf dem Server …");
+            a.ui.meldung = Tw("Starting Online Solo on the server …");
             a.ui.meldungFarbe = Color{130, 225, 255, 255};
             a.ui.meldungBis = f.laufzeit + 6.0;
         } else {
@@ -265,14 +265,14 @@ void zeichnePauseMenue(AppZustand& a, FrameKontext& f) {
     pd.sandkasten = a.sandkasten && *a.szene == Szene::Wellen && !f.koopImSpiel;
     if (*a.szene == Szene::Wellen) {
         pd.ort = f.koopImSpiel ? (a.koop->istSolo() ? "Online-Solo" : "Koop")
-                               : (a.sandkasten ? Tw("Sandkasten") : Tw("Wellen-Modus (Offline)"));
+                               : (a.sandkasten ? Tw("Sandbox") : Tw("Wave Mode (Offline)"));
         if (f.echtesKoopImSpiel && !a.koop->raumCode().empty() && a.koop->raumCode() != "LOKAL" && a.koop->raumCode() != "SOLO") {
-            pd.ort += Tw("  ·  Raum ") + a.koop->raumCode();
+            pd.ort += Tw("  ·  Room ") + a.koop->raumCode();
         }
-        if (pw.welle >= 1) pd.ort += Tw("  ·  Welle ") + std::to_string(pw.welle);
-        if (pw.pausiert) pd.ort += Tw("  ·  Wellen gestoppt");
+        if (pw.welle >= 1) pd.ort += Tw("  ·  Wave ") + std::to_string(pw.welle);
+        if (pw.pausiert) pd.ort += Tw("  ·  Waves stopped");
     } else {
-        pd.ort = *a.szene == Szene::Schiessstand ? (a.sandkasten ? Tw("Sandkasten (Schießstand)") : Tw("Schießstand")) : Tw("Testmap");
+        pd.ort = *a.szene == Szene::Schiessstand ? (a.sandkasten ? Tw("Sandbox (Shooting Range)") : Tw("Shooting Range")) : Tw("Test Map");
     }
     MenueAktion pauseAktion = a.menue->zeichnePause(pd);
     if (a.test.testPauseAktion != MenueAktion::Keine) {
@@ -353,14 +353,14 @@ void zeichneSandkastenMenue(AppZustand& a, const FrameKontext& f) {
     if (sk.welleStarten > 0) {
         sp.springeZuWelle(sk.welleStarten);
         weltAktualisiert = true;
-        a.ui.meldung = Tw("Sandkasten: Welle ") + std::to_string(sk.welleStarten) + Tw(" gestartet");
+        a.ui.meldung = Tw("Sandbox: Wave ") + std::to_string(sk.welleStarten) + Tw(" started");
         a.ui.meldungFarbe = Color{255, 222, 110, 255};
         a.ui.meldungBis = f.laufzeit + 2.5;
     }
     if (sk.naechsteWelle) {
         sp.ueberspringeWelle();
         weltAktualisiert = true;
-        a.ui.meldung = Tw("Sandkasten: Welle ") + std::to_string(sp.zustand().wellen.welle) + Tw(" gestartet");
+        a.ui.meldung = Tw("Sandbox: Wave ") + std::to_string(sp.zustand().wellen.welle) + Tw(" started");
         a.ui.meldungFarbe = Color{255, 222, 110, 255};
         a.ui.meldungBis = f.laufzeit + 2.5;
     }
@@ -368,7 +368,7 @@ void zeichneSandkastenMenue(AppZustand& a, const FrameKontext& f) {
         const bool neu = !sp.wellenPausiert();
         sp.setzeWellenPausiert(neu);
         weltAktualisiert = true;
-        a.ui.meldung = neu ? Tw("Sandkasten: Wellen gestoppt") : Tw("Sandkasten: Wellen fortgesetzt");
+        a.ui.meldung = neu ? Tw("Sandbox: Waves stopped") : Tw("Sandbox: Waves resumed");
         a.ui.meldungFarbe = Color{255, 222, 110, 255};
         a.ui.meldungBis = f.laufzeit + 2.5;
     }
@@ -380,8 +380,8 @@ void zeichneSandkastenMenue(AppZustand& a, const FrameKontext& f) {
         weltAktualisiert = true;
         if (nr < 0) {
             a.ui.meldung = (typ == GegnerTyp::KommandantVex)
-                               ? Tw("Kommandant VEX ist bereits aktiv")
-                               : Tw("Kein freier Platz für weiteren Gegner");
+                               ? Tw("Commander VEX is already active")
+                               : Tw("No free space for another enemy");
             a.ui.meldungFarbe = Color{255, 140, 130, 255};
             a.ui.meldungBis = f.laufzeit + 2.5;
         }
@@ -389,28 +389,28 @@ void zeichneSandkastenMenue(AppZustand& a, const FrameKontext& f) {
     if (sk.alleGegnerEntfernen) {
         sp.entferneAlleGegner();
         weltAktualisiert = true;
-        a.ui.meldung = Tw("Sandkasten: Alle Gegner entfernt");
+        a.ui.meldung = Tw("Sandbox: All enemies removed");
         a.ui.meldungFarbe = Color{255, 222, 110, 255};
         a.ui.meldungBis = f.laufzeit + 2.5;
     }
     if (sk.unverwundbarUmschalten) {
         const bool neu = !sp.istUnverwundbar();
         sp.setzeUnverwundbar(neu);
-        a.ui.meldung = neu ? Tw("Sandkasten: Unverwundbarkeit AN") : Tw("Sandkasten: Unverwundbarkeit AUS");
+        a.ui.meldung = neu ? Tw("Sandbox: Invulnerability ON") : Tw("Sandbox: Invulnerability OFF");
         a.ui.meldungFarbe = neu ? Color{110, 215, 255, 255} : Color{255, 222, 110, 255};
         a.ui.meldungBis = f.laufzeit + 2.5;
     }
     if (sk.heilenUndPlatten) {
         sp.heileUndPlattenVoll();
         weltAktualisiert = true;
-        a.ui.meldung = Tw("Sandkasten: Gesundheit & Platten voll");
+        a.ui.meldung = Tw("Sandbox: Health & Plates full");
         a.ui.meldungFarbe = Color{150, 255, 150, 255};
         a.ui.meldungBis = f.laufzeit + 2.0;
     }
     if (sk.munitionUndGranaten) {
         sp.fuelleMunitionUndGranaten();
         weltAktualisiert = true;
-        a.ui.meldung = Tw("Sandkasten: Munition & Granaten voll");
+        a.ui.meldung = Tw("Sandbox: Ammo & Grenades full");
         a.ui.meldungFarbe = Color{150, 255, 150, 255};
         a.ui.meldungBis = f.laufzeit + 2.0;
     }
@@ -449,7 +449,7 @@ void zeichneKoopVerbindenMenue(AppZustand& a, FrameKontext& f) {
     onlineDaten.benutzerName = a.kontoClient->benutzerName();
     onlineDaten.raeumeLaden = a.kontoClient->raeumeLaden();
     onlineDaten.raeume = a.kontoClient->offeneRaeume();
-    if (a.o.testBild == "koop_online") {
+    if (a.o.testBild == "coop_online") {
         // Testbild: die rechte Tafel wie angemeldet, mit zwei ausgedachten Räumen (onlineModus bleibt aus,
         // es geht also nichts ins Netz).
         onlineDaten.angemeldet = true;
@@ -474,7 +474,7 @@ void zeichneKoopVerbindenMenue(AppZustand& a, FrameKontext& f) {
         onlineDaten.raeume = {frei, laeuft, voll};
     }
     const bool verbindeJetzt = a.koop->phase() == KoopClient::Phase::Verbinden || a.kontoClient->ticketLaeuft();
-    const std::string statusAnzeige = a.kontoClient->ticketLaeuft() ? Tw("Hole Spiel-Ticket …") : Tw(a.koop->statusText());
+    const std::string statusAnzeige = a.kontoClient->ticketLaeuft() ? Tw("Get Game Ticket …") : Tw(a.koop->statusText());
     const KoopVerbindenErgebnis kv = a.menue->zeichneKoopVerbinden(
         a.einstellungen, verbindeJetzt, statusAnzeige, Tw(a.koop->fehler()), a.ui.imHauptmenue, &onlineDaten);
     if (kv.geaendert) a.sichereEinstellungen();
@@ -789,7 +789,7 @@ void zeichneEinstellungenMenue(AppZustand& a, FrameKontext& f) {
         a.kontoClient->abmelden();
         a.wechselZuOffline();
         f.menueSchliessen = true;
-        a.ui.meldung = Tw("Abgemeldet – lokaler Offline-Spielstand aktiv");
+        a.ui.meldung = Tw("Signed out – local offline save data active");
         a.ui.meldungFarbe = Color{255, 222, 110, 255};
         a.ui.meldungBis = f.laufzeit + 3.5;
     }
@@ -861,8 +861,8 @@ void zeichneProfilMenue(AppZustand& a, FrameKontext& f) {
     pd.werte = a.werte.get();
     pd.fortschritt = a.fortschrittAn ? &a.fortschritt : nullptr;
     pd.aussehen = &a.bauSpeicher.aussehen;
-    pd.online = a.online.aktiv || a.o.testBild == "hauptmenue_online";
-    pd.name = a.online.aktiv ? a.kontoClient->benutzerName() : std::string(T("profil.name_offline", "Spieler"));
+    pd.online = a.online.aktiv || a.o.testBild == "main_menu_online";
+    pd.name = a.online.aktiv ? a.kontoClient->benutzerName() : std::string(T("profile.player", "Player"));
     pd.texturen = &a.zeichner->skinVorschauTexturen();
     pd.drehung = &a.ui.profilDrehung;
     const ProfilMenueErgebnis pe = a.menue->zeichneProfil(pd);
@@ -1009,7 +1009,7 @@ void zeichneWerkbankMenue(AppZustand& a, FrameKontext& f) {
         }
         if (orte != a.wb.orteText) {
             a.wb.orteText = orte;
-            std::ofstream(a.ausgabe + "/werkbank_orte.txt", std::ios::binary) << orte;
+            std::ofstream(a.ausgabe + "/workbench_regions.txt", std::ios::binary) << orte;
         }
     }
     if (ergebnis.speicherGeaendert && !a.test.testlauf && !a.sandkasten && !(a.koop->aktiv() && a.koop->allesFrei())) {
@@ -1025,7 +1025,7 @@ void zeichneWerkbankMenue(AppZustand& a, FrameKontext& f) {
             speichereBauSpeicher(a.bauSpeicher, a.o.bautenDatei);
         }
         if (ergebnis.speicherGeloescht || ergebnis.speicherHinzugefuegt) {
-            a.ui.meldung = ergebnis.speicherGeloescht ? Tw("Loadout gelöscht") : Tw("Neues Loadout erstellt");
+            a.ui.meldung = ergebnis.speicherGeloescht ? Tw("Loadout deleted") : Tw("New loadout created");
             a.ui.meldungFarbe = ergebnis.speicherGeloescht ? Color{255, 170, 150, 255} : Color{150, 255, 150, 255};
             a.ui.meldungBis = f.laufzeit + 2.0;
         }

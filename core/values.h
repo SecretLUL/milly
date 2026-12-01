@@ -893,7 +893,7 @@ struct AufgabenVorlage {
 
 // Tarnmuster als Herausforderung pro Waffe.
 struct TarnAufgabe {
-    std::string teil;     // z. B. "tarn_flecken"
+    std::string teil;     // z. B. "camo_woodland"
     AufgabenArt art = AufgabenArt::Kills; // Kills, Kopfschuesse oder Gepanzerte (mit dieser Waffe)
     int anzahl = 0;
     std::vector<std::string> nach; // erst zählen, wenn diese Muster frei sind (Gold)
@@ -902,7 +902,7 @@ struct TarnAufgabe {
 
 // Trophäen-Anhänger als globale Leistung (v9).
 struct TrophaeenAufgabe {
-    std::string teil; // z. B. "trophaee_juggernaut_helm"
+    std::string teil; // z. B. "trophy_juggernaut_helmet"
     AufgabenArt art = AufgabenArt::Kills;
     int anzahl = 1;
 };
@@ -936,13 +936,13 @@ std::optional<ProfilArt> profilArtAusKennung(const std::string& kennung);
 std::optional<ProfilSlot> profilSlotAusKennung(const std::string& kennung);
 const char* profilBedingungKennung(ProfilBedingung bedingung);
 std::optional<ProfilBedingung> profilBedingungAusKennung(const std::string& kennung);
-// Kennung eines Bosses in progress.toml und im Spielstand ("juggernaut", "pyromane", "phantom", "techniker",
+// Kennung eines Bosses in progress.toml und im Spielstand ("juggernaut", "pyro", "phantom", "technician",
 // "vex"); nullptr bzw. -1, wenn der Gegnertyp kein Boss ist. Der Gegnertyp reist hier als Zahl (GegnerTyp).
 const char* bossKennung(int gegnerTyp);
 int bossAusKennung(const std::string& kennung);
 
 struct ProfilTeilWerte {
-    std::string id;   // z. B. "kopf_baerenohren"
+    std::string id;   // z. B. "head_bear_ears"
     int nr = 0;       // feste Nummer 1..255 je Art fürs Netz (0 = Standard); darf sich nie ändern
     ProfilArt art = ProfilArt::Bild;
     ProfilSlot slot = ProfilSlot::Kopf; // nur bei Accessoires
@@ -961,7 +961,7 @@ struct ProfilTeilWerte {
     bool ersetztHelm = false;             // Accessoire (Kopf): der Helm wird nicht gezeichnet
     std::vector<std::uint32_t> palette;   // Skin: Farben der Körperteile (Bedeutung legt die Darstellung fest)
     std::uint32_t band = 0x52C8FF;        // Skin: Leuchtfarbe des Freund-Bands am Kopf (Standard: Cyan)
-    bool weiblich = false;                // Skin: weibliche Figur (figur = "weiblich"); reines Aussehen
+    bool weiblich = false;                // Skin: weibliche Figur (figur = "female"); reines Aussehen
     std::uint32_t haar = 0x5A3A22;        // Skin (weiblich): Haarfarbe
 };
 

@@ -74,18 +74,18 @@ void zeichneHudAusruestung(const HudKontext& ctx) {
                                Color{62, 238, 192, 0}, randFarbe);
 
         if (s.stimRest > 0.01f) {
-            const std::string text = Tf("ausruestung.hud_stim_aktiv", "STIM AKTIV  {0} s", {formatSekunden(s.stimRest)});
+            const std::string text = Tf("equipment.stim_active_s", "STIM ACTIVE  {0} s", {formatSekunden(s.stimRest)});
             const float ih = std::round(22.0f * m);
             const float tg = std::round(0.88f * klein);
             const float tw = anz.textBreite(text, tg);
-            const float boxW = sym.breite("taktik_stim", ih) + tw + 28.0f * m;
+            const float boxW = sym.breite("tactical_stim", ih) + tw + 28.0f * m;
             const float boxH = 34.0f * m;
             const float bx = 36.0f * m;
             const float by = anz.untenLinksBis() - boxH;
             anz.zeichneRundRechteckAA(Rectangle{bx, by, boxW, boxH}, 0.25f, 1.5f * m, HINTERGRUND,
                                       mitDeckkraft(STIM_FARBE, 0.85f));
-            sym.zeichneMitSchatten("taktik_stim", bx + 9.0f * m, by + 0.5f * (boxH - ih), ih, STIM_FARBE);
-            anz.text(text, bx + 16.0f * m + sym.breite("taktik_stim", ih), by + 0.5f * (boxH - tg), tg, STIM_FARBE);
+            sym.zeichneMitSchatten("tactical_stim", bx + 9.0f * m, by + 0.5f * (boxH - ih), ih, STIM_FARBE);
+            anz.text(text, bx + 16.0f * m + sym.breite("tactical_stim", ih), by + 0.5f * (boxH - tg), tg, STIM_FARBE);
             anz.belegeUntenLinksBis(by - 8.0f * m);
         }
     }
@@ -95,9 +95,9 @@ void zeichneHudAusruestung(const HudKontext& ctx) {
         const bool platten = s.interaktionArt == 2;
         const std::string taste = tasteOhneErsatz(ctx.zusatz, Aktion::Platte);
         const std::string hinweis = platten
-                                        ? Tf("ausruestung.hud_platten_nutzen", "[{0}] Plattenkiste nutzen", {taste})
-                                        : Tf("ausruestung.hud_munition_nutzen", "[{0}] Munitionskiste nutzen", {taste});
-        const char* icon = platten ? "feld_platten" : "feld_munition";
+                                        ? Tf("equipment.use_plate_box", "[{0}] Use Plate Box", {taste})
+                                        : Tf("equipment.use_ammo_box", "[{0}] Use Ammo Box", {taste});
+        const char* icon = platten ? "field_plates" : "field_ammo";
         const Color akzent = platten ? BLAU : GOLD_TON;
         const float ih = std::round(24.0f * m);
         const float tw = anz.textBreite(hinweis, klein);
@@ -114,18 +114,18 @@ void zeichneHudAusruestung(const HudKontext& ctx) {
     // --- 3. C4-Fernzünder-Hinweis (wenn eigenes C4 in der Welt klebt) ---
     if (s.hatC4Aktiv) {
         const std::string taste = tasteOhneErsatz(ctx.zusatz, Aktion::C4Zuenden);
-        const std::string label = Tf("ausruestung.hud_c4_zuenden", "[{0}] C4 zünden", {taste});
+        const std::string label = Tf("equipment.detonate_c4", "[{0}] Detonate C4", {taste});
         const float ih = std::round(22.0f * m);
         const float tg = std::round(0.90f * klein);
         const float tw = anz.textBreite(label, tg);
-        const float boxW = sym.breite("granate_c4", ih) + tw + 30.0f * m;
+        const float boxW = sym.breite("grenade_c4", ih) + tw + 30.0f * m;
         const float boxH = 34.0f * m;
         const float bx = mx - 0.5f * boxW;
         const float by = static_cast<float>(ctx.hoehe) - rand - 120.0f * m;
         anz.zeichneRundRechteckAA(Rectangle{bx, by, boxW, boxH}, 0.25f, 1.8f * m, Color{24, 12, 12, 200},
                                   mitDeckkraft(WARN_ROT, puls));
-        sym.zeichneMitSchatten("granate_c4", bx + 10.0f * m, by + 0.5f * (boxH - ih), ih, WARN_ROT);
-        anz.text(label, bx + 18.0f * m + sym.breite("granate_c4", ih), by + 0.5f * (boxH - tg), tg, WEISS);
+        sym.zeichneMitSchatten("grenade_c4", bx + 10.0f * m, by + 0.5f * (boxH - ih), ih, WARN_ROT);
+        anz.text(label, bx + 18.0f * m + sym.breite("grenade_c4", ih), by + 0.5f * (boxH - tg), tg, WEISS);
     }
 
     // --- 4. Feld-Ausrüstung: kompakter runder Fortschrittsring unten rechts über dem Waffen-Element ---
@@ -190,7 +190,7 @@ void zeichneHudAusruestung(const HudKontext& ctx) {
         const float iconY = cy - 1.5f * m;
         if (empGesperrt) {
             sym.zeichneMitte(fSym, cx, iconY, ih, mitDeckkraft(akzent, 0.30f));
-            const std::string empTxt = T("bosse.emp_gesperrt", "EMP");
+            const std::string empTxt = T("bosses.emp", "EMP");
             const float stg = std::max(11.0f, std::round(0.72f * klein));
             const float stw = anz.textBreite(empTxt, stg);
             anz.text(empTxt, cx - 0.5f * stw, iconY - 0.5f * stg - 0.5f * m, stg, Color{110, 238, 255, 235});
@@ -246,13 +246,13 @@ void zeichneHudAusruestung(const HudKontext& ctx) {
                     rx -= 8.0f * m;
                 };
                 if (claymoreAktiv > 0) {
-                    zeichneZaehler("granate_claymore",
-                                   Tf("ausruestung.hud_claymore_aktiv", "{0} Claymore scharf", {std::to_string(claymoreAktiv)}),
+                    zeichneZaehler("grenade_claymore",
+                                   Tf("equipment.claymore_armed", "{0} Claymore armed", {std::to_string(claymoreAktiv)}),
                                    GOLD_TON);
                 }
                 if (c4Aktiv > 0) {
-                    zeichneZaehler("granate_c4",
-                                   Tf("ausruestung.hud_c4_aktiv", "{0} C4 platziert", {std::to_string(c4Aktiv)}),
+                    zeichneZaehler("grenade_c4",
+                                   Tf("equipment.c4_placed", "{0} C4 placed", {std::to_string(c4Aktiv)}),
                                    WARN_ROT);
                 }
             }
@@ -276,7 +276,7 @@ void zeichneHudAusruestung(const HudKontext& ctx) {
             const bool platten = obj.art == WeltObjektArt::Plattenkiste;
             const float deck = std::clamp(1.0f - (dist - 12.0f) / 6.0f, 0.25f, 0.90f);
             const float ih = std::round(20.0f * m);
-            sym.zeichneMitte(platten ? "feld_platten" : "feld_munition", px * static_cast<float>(ctx.breite),
+            sym.zeichneMitte(platten ? "field_plates" : "field_ammo", px * static_cast<float>(ctx.breite),
                              py * static_cast<float>(ctx.hoehe), ih, mitDeckkraft(platten ? BLAU : GOLD_TON, deck));
         }
     }

@@ -73,48 +73,48 @@ int erkenneGrafikStufe(const Einstellungen& e) {
 
 const char* grafikStufenName(int stufe) {
     switch (stufe) {
-    case GRAFIK_NIEDRIG: return T("einstellungen.grafik_niedrig", "Niedrig");
-    case GRAFIK_MITTEL: return T("einstellungen.grafik_mittel", "Mittel");
-    case GRAFIK_HOCH: return T("einstellungen.grafik_hoch", "Hoch");
-    case GRAFIK_ULTRA: return T("einstellungen.grafik_ultra", "Ultra");
-    default: return T("einstellungen.grafik_eigene", "Eigene");
+    case GRAFIK_NIEDRIG: return T("settings.graphics_low", "Low");
+    case GRAFIK_MITTEL: return T("settings.graphics_medium", "Medium");
+    case GRAFIK_HOCH: return T("settings.graphics_high", "High");
+    case GRAFIK_ULTRA: return T("settings.graphics_ultra", "Ultra");
+    default: return T("settings.graphics_custom", "Custom");
     }
 }
 
 const char* fensterModusName(int modus) {
     switch (modus) {
-    case FENSTER_VOLLBILD: return T("einstellungen.fenster_vollbild", "Vollbild");
-    case FENSTER_RANDLOS: return T("einstellungen.fenster_randlos", "Randloses Fenster");
-    case FENSTER_FENSTER: return T("einstellungen.fenster_fenster", "Fenster");
-    default: return T("einstellungen.fenster_randlos", "Randloses Fenster");
+    case FENSTER_VOLLBILD: return T("settings.window_fullscreen", "Fullscreen");
+    case FENSTER_RANDLOS: return T("settings.window_borderless", "Borderless Window");
+    case FENSTER_FENSTER: return T("settings.window_windowed", "Window");
+    default: return T("settings.window_borderless", "Borderless Window");
     }
 }
 
 const char* fadenkreuzFormName(int form) {
     switch (form) {
-    case FADENKREUZ_KREUZ: return T("einstellungen.fk_kreuz", "Kreuz");
-    case FADENKREUZ_PUNKT: return T("einstellungen.fk_punkt", "Punkt");
-    case FADENKREUZ_TFORM: return T("einstellungen.fk_tform", "T-Form");
-    case FADENKREUZ_KREIS: return T("einstellungen.fk_kreis", "Kreis");
-    default: return T("einstellungen.fk_kreuz", "Kreuz");
+    case FADENKREUZ_KREUZ: return T("settings.cross", "Cross");
+    case FADENKREUZ_PUNKT: return T("settings.dot", "Dot");
+    case FADENKREUZ_TFORM: return T("settings.t_shape", "T-Shape");
+    case FADENKREUZ_KREIS: return T("settings.circle", "Circle");
+    default: return T("settings.cross", "Cross");
     }
 }
 
 const char* fadenkreuzFarbeName(int farbe) {
     switch (farbe) {
-    case 0: return T("einstellungen.farbe_weiss", "Weiß");
-    case 1: return T("einstellungen.farbe_gruen", "Grün");
-    case 2: return T("einstellungen.farbe_cyan", "Cyan");
-    case 3: return T("einstellungen.farbe_gelb", "Gelb");
-    case 4: return T("einstellungen.farbe_rot", "Rot");
-    case 5: return T("einstellungen.farbe_bernstein", "Bernstein");
-    case 6: return T("einstellungen.farbe_neongruen", "Neongrün");
-    case 7: return T("einstellungen.farbe_magenta", "Magenta");
-    case 8: return T("einstellungen.farbe_orange", "Orange");
-    case 9: return T("einstellungen.farbe_violett", "Violett");
-    case 10: return T("einstellungen.farbe_hellblau", "Hellblau");
-    case 11: return T("einstellungen.farbe_schwarz", "Schwarz");
-    default: return T("einstellungen.farbe_weiss", "Weiß");
+    case 0: return T("settings.white", "White");
+    case 1: return T("settings.green", "Green");
+    case 2: return T("settings.cyan", "Cyan");
+    case 3: return T("settings.yellow", "Yellow");
+    case 4: return T("settings.red", "Red");
+    case 5: return T("settings.amber", "Amber");
+    case 6: return T("settings.neon_green", "Neon Green");
+    case 7: return T("settings.magenta", "Magenta");
+    case 8: return T("settings.orange", "Orange");
+    case 9: return T("settings.violet", "Violet");
+    case 10: return T("settings.light_blue", "Light Blue");
+    case 11: return T("settings.black", "Black");
+    default: return T("settings.white", "White");
     }
 }
 
@@ -138,10 +138,10 @@ unsigned int fadenkreuzFarbeRgb(int farbe) {
 
 const char* leistungsAnzeigeName(int modus) {
     switch (modus) {
-    case LEISTUNG_FPS: return T("einstellungen.leistung_nur_fps", "Nur FPS");
-    case LEISTUNG_VOLL: return T("einstellungen.leistung_voll", "FPS + Bildzeit + Ping");
+    case LEISTUNG_FPS: return T("settings.fps_only", "FPS only");
+    case LEISTUNG_VOLL: return T("settings.fps_frame_time_ping", "FPS + frame time + ping");
     case LEISTUNG_AUS:
-    default: return T("allgemein.aus", "Aus");
+    default: return T("common.off", "Off");
     }
 }
 
@@ -261,7 +261,7 @@ void Einstellungen::begrenze() {
     schrift = std::clamp(schrift, 0, 2);
     akzent = std::clamp(akzent, 0, 2);
     if (sprache != "de") sprache = "en";
-    if (spielerName.empty()) spielerName = "Spieler";
+    if (spielerName.empty()) spielerName = "Player";
     if (static_cast<int>(koopFavoriten.size()) > KOOP_FAVORITEN_MAX) koopFavoriten.resize(KOOP_FAVORITEN_MAX);
     for (KoopFavorit& f : koopFavoriten) {
         f.port = std::clamp(f.port, 1, 65535);
@@ -322,9 +322,9 @@ Einstellungen ladeEinstellungen(const std::string& datei) {
         const std::string text = ohneAnfuehrung(wert);
 
         // --- Steuerung ---
-        if (name == "maus_empfindlichkeit") e.mausEmpfindlichkeit = zahl;
-        else if (name == "ziel_empfindlichkeit") e.zielEmpfindlichkeit = zahl;
-        else if (name.rfind("zoom_empfindlichkeit_", 0) == 0) {
+        if (name == "mouse_sensitivity") e.mausEmpfindlichkeit = zahl;
+        else if (name == "ads_sensitivity") e.zielEmpfindlichkeit = zahl;
+        else if (name.rfind("zoom_sensitivity_", 0) == 0) {
             const int schluessel = parseZoomSchluesselAusTomlName(name.substr(21));
             char* ende = nullptr;
             const float f = std::strtof(wert.c_str(), &ende);
@@ -332,11 +332,11 @@ Einstellungen ladeEinstellungen(const std::string& datei) {
                 e.zoomEmpfindlichkeit[schluessel] = f;
             }
         }
-        else if (name == "maus_umkehren") e.mausUmkehren = wert == "true";
-        else if (name == "zielen_umschalten") e.zielenUmschalten = wert == "true";
-        else if (name == "ducken_umschalten") e.duckenUmschalten = wert == "true";
-        else if (name == "sprinten_umschalten") e.sprintenUmschalten = wert == "true";
-        else if (name.rfind("taste_", 0) == 0) {
+        else if (name == "invert_mouse") e.mausUmkehren = wert == "true";
+        else if (name == "toggle_aim") e.zielenUmschalten = wert == "true";
+        else if (name == "toggle_crouch") e.duckenUmschalten = wert == "true";
+        else if (name == "toggle_sprint") e.sprintenUmschalten = wert == "true";
+        else if (name.rfind("key_", 0) == 0) {
             const std::string kennung = name.substr(6);
             if (kennung == "waffe_messer") tasteWaffeMesserGelesen = true;
             for (int i = 0; i < AKTION_ANZAHL; ++i) {
@@ -348,93 +348,93 @@ Einstellungen ladeEinstellungen(const std::string& datei) {
             }
         }
         // --- Bild ---
-        else if (name == "fenster_modus") {
-            if (text == "vollbild" || text == "0") e.fensterModus = FENSTER_VOLLBILD;
-            else if (text == "randlos" || text == "1") e.fensterModus = FENSTER_RANDLOS;
-            else if (text == "fenster" || text == "2") e.fensterModus = FENSTER_FENSTER;
-        } else if (name == "aufloesung_breite") e.aufloesungBreite = static_cast<int>(zahl);
-        else if (name == "aufloesung_hoehe") e.aufloesungHoehe = static_cast<int>(zahl);
-        else if (name == "sichtfeld") e.sichtfeld = zahl;
-        else if (name == "helligkeit") e.helligkeit = zahl;
+        else if (name == "window_mode") {
+            if (text == "fullscreen" || text == "0") e.fensterModus = FENSTER_VOLLBILD;
+            else if (text == "borderless" || text == "1") e.fensterModus = FENSTER_RANDLOS;
+            else if (text == "window" || text == "2") e.fensterModus = FENSTER_FENSTER;
+        } else if (name == "resolution_width") e.aufloesungBreite = static_cast<int>(zahl);
+        else if (name == "resolution_height") e.aufloesungHoehe = static_cast<int>(zahl);
+        else if (name == "fov") e.sichtfeld = zahl;
+        else if (name == "brightness") e.helligkeit = zahl;
         else if (name == "fps_limit") e.fpsLimit = static_cast<int>(zahl);
         else if (name == "vsync") e.vsync = wert == "true";
-        else if (name == "grafik_stufe") {
+        else if (name == "graphics_preset") {
             grafikStufeGelesen = true;
-            if (text == "niedrig" || text == "0") geleseneStufe = GRAFIK_NIEDRIG;
-            else if (text == "mittel" || text == "1") geleseneStufe = GRAFIK_MITTEL;
-            else if (text == "hoch" || text == "2") geleseneStufe = GRAFIK_HOCH;
+            if (text == "low" || text == "0") geleseneStufe = GRAFIK_NIEDRIG;
+            else if (text == "medium" || text == "1") geleseneStufe = GRAFIK_MITTEL;
+            else if (text == "high" || text == "2") geleseneStufe = GRAFIK_HOCH;
             else if (text == "ultra" || text == "3") geleseneStufe = GRAFIK_ULTRA;
             else geleseneStufe = GRAFIK_EIGENE;
             if (geleseneStufe <= GRAFIK_ULTRA && !einzelGrafikGelesen) wendeGrafikStufeAn(e, geleseneStufe);
-        } else if (name == "schatten_aufloesung") {
+        } else if (name == "shadow_resolution") {
             e.schattenAufloesung = static_cast<int>(zahl);
             einzelGrafikGelesen = true;
-        } else if (name == "fern_schatten") {
+        } else if (name == "far_shadows") {
             e.fernSchatten = wert == "true";
             einzelGrafikGelesen = true;
-        } else if (name == "kantenglaettung") {
+        } else if (name == "msaa") {
             e.kantenglaettung = static_cast<int>(zahl);
             einzelGrafikGelesen = true;
-        } else if (name == "effekt_menge") {
+        } else if (name == "effect_quality") {
             e.effektMenge = static_cast<int>(zahl);
             einzelGrafikGelesen = true;
-        } else if (name == "bildeffekte") {
+        } else if (name == "post_effects") {
             e.bildeffekte = wert == "true";
             einzelGrafikGelesen = true;
-        } else if (name == "eckenschatten") {
+        } else if (name == "ssao") {
             e.eckenschatten = wert == "true";
             einzelGrafikGelesen = true;
-        } else if (name == "bildgroesse_prozent") {
+        } else if (name == "render_scale_percent") {
             e.bildGroesseProzent = static_cast<int>(zahl);
             einzelGrafikGelesen = true;
         }
         // --- Ton ---
-        else if (name == "lautstaerke") e.lautstaerke = zahl;
-        else if (name == "lautstaerke_effekte") e.lautstaerkeEffekte = zahl;
-        else if (name == "lautstaerke_treffer") e.lautstaerkeTreffer = zahl;
-        else if (name == "lautstaerke_musik") e.lautstaerkeMusik = zahl;
-        else if (name == "lautstaerke_menue") e.lautstaerkeMenue = zahl;
-        else if (name == "stumm_im_hintergrund") e.stummImHintergrund = wert == "true";
-        else if (name == "untertitel") e.untertitel = wert == "true";
-        else if (name == "ton_geraet") e.tonGeraet = text;
+        else if (name == "volume") e.lautstaerke = zahl;
+        else if (name == "volume_effects") e.lautstaerkeEffekte = zahl;
+        else if (name == "volume_hits") e.lautstaerkeTreffer = zahl;
+        else if (name == "volume_music") e.lautstaerkeMusik = zahl;
+        else if (name == "volume_menu") e.lautstaerkeMenue = zahl;
+        else if (name == "mute_in_background") e.stummImHintergrund = wert == "true";
+        else if (name == "subtitles") e.untertitel = wert == "true";
+        else if (name == "audio_device") e.tonGeraet = text;
         // --- Anzeige ---
-        else if (name == "fadenkreuz_form") {
-            if (text == "kreuz" || text == "0") e.fadenkreuzForm = FADENKREUZ_KREUZ;
-            else if (text == "punkt" || text == "1") e.fadenkreuzForm = FADENKREUZ_PUNKT;
-            else if (text == "t_form" || text == "tform" || text == "2") e.fadenkreuzForm = FADENKREUZ_TFORM;
-            else if (text == "kreis" || text == "3") e.fadenkreuzForm = FADENKREUZ_KREIS;
-        } else if (name == "fadenkreuz_farbe") e.fadenkreuzFarbe = static_cast<int>(zahl);
-        else if (name == "fadenkreuz_groesse") e.fadenkreuzGroesse = zahl;
-        else if (name == "fadenkreuz_luecke") e.fadenkreuzLuecke = zahl;
-        else if (name == "fadenkreuz_punkt") e.fadenkreuzPunkt = wert == "true";
-        else if (name == "fadenkreuz_dynamisch") e.fadenkreuzDynamisch = wert == "true";
-        else if (name == "fadenkreuz_umriss") e.fadenkreuzUmriss = wert == "true";
-        else if (name == "fadenkreuz_umriss_dicke") e.fadenkreuzUmrissDicke = zahl;
+        else if (name == "crosshair_shape") {
+            if (text == "cross" || text == "0") e.fadenkreuzForm = FADENKREUZ_KREUZ;
+            else if (text == "dot" || text == "1") e.fadenkreuzForm = FADENKREUZ_PUNKT;
+            else if (text == "t_shape" || text == "tform" || text == "2") e.fadenkreuzForm = FADENKREUZ_TFORM;
+            else if (text == "circle" || text == "3") e.fadenkreuzForm = FADENKREUZ_KREIS;
+        } else if (name == "crosshair_color") e.fadenkreuzFarbe = static_cast<int>(zahl);
+        else if (name == "crosshair_size") e.fadenkreuzGroesse = zahl;
+        else if (name == "crosshair_gap") e.fadenkreuzLuecke = zahl;
+        else if (name == "crosshair_dot") e.fadenkreuzPunkt = wert == "true";
+        else if (name == "crosshair_dynamic") e.fadenkreuzDynamisch = wert == "true";
+        else if (name == "crosshair_outline") e.fadenkreuzUmriss = wert == "true";
+        else if (name == "crosshair_outline_thickness") e.fadenkreuzUmrissDicke = zahl;
         else if (name == "hitmarker") e.hitmarkerAn = wert == "true";
-        else if (name == "schadenszahlen") e.schadenszahlen = wert == "true";
+        else if (name == "damage_numbers") e.schadenszahlen = wert == "true";
         else if (name == "kill_feed") e.killFeedAn = wert == "true";
-        else if (name == "kompass") e.kompassAn = wert == "true";
-        else if (name == "blut") e.blut = static_cast<int>(zahl);
+        else if (name == "compass") e.kompassAn = wert == "true";
+        else if (name == "blood") e.blut = static_cast<int>(zahl);
         // Alter Schalter (bis M5d): „aus“ bleibt aus, „an“ wird zur neuen Voreinstellung.
-        else if (name == "trefferwolke") { if (wert != "true") e.blut = 0; }
-        else if (name == "kamera_wackeln") e.kameraWackeln = zahl;
-        else if (name == "anzeige_groesse") e.anzeigeGroesse = zahl;
-        else if (name == "fortschrittsring") e.fortschrittsring = wert == "true";
-        else if (name == "leistungs_anzeige") e.leistungsAnzeige = static_cast<int>(zahl);
+        else if (name == "hit_cloud") { if (wert != "true") e.blut = 0; }
+        else if (name == "camera_shake") e.kameraWackeln = zahl;
+        else if (name == "hud_scale") e.anzeigeGroesse = zahl;
+        else if (name == "progress_ring") e.fortschrittsring = wert == "true";
+        else if (name == "perf_overlay") e.leistungsAnzeige = static_cast<int>(zahl);
         // --- Aussehen & Koop ---
-        else if (name == "schrift") e.schrift = static_cast<int>(zahl);
-        else if (name == "akzent") e.akzent = static_cast<int>(zahl);
-        else if (name == "sprache") e.sprache = text;
+        else if (name == "font") e.schrift = static_cast<int>(zahl);
+        else if (name == "accent") e.akzent = static_cast<int>(zahl);
+        else if (name == "language") e.sprache = text;
         // Offline gibt es keinen eigenen Spielernamen (immer Standard „Spieler“); Online-Namen kommen vom Konto-Server.
-        else if (name == "spieler_name") { /* bewusst ignoriert */ }
-        else if (name == "koop_server") e.koopServer = text;
-        else if (name == "koop_port") e.koopPort = static_cast<int>(zahl);
-        else if (name == "konto_api") e.kontoApi = text;
-        else if (name == "diagnose_berichte") e.diagnoseBerichte = wert == "true";
-        else if (name == "koop_favoriten") {
+        else if (name == "player_name") { /* bewusst ignoriert */ }
+        else if (name == "coop_server") e.koopServer = text;
+        else if (name == "coop_port") e.koopPort = static_cast<int>(zahl);
+        else if (name == "account_api") e.kontoApi = text;
+        else if (name == "diagnostics_reports") e.diagnoseBerichte = wert == "true";
+        else if (name == "coop_favorites") {
             // Die Datei kennt Favoriten: Dann gilt ihre Liste (auch eine leere), nicht der Startwert.
             e.koopFavoriten.clear();
-        } else if (name.rfind("koop_favorit_", 0) == 0) {
+        } else if (name.rfind("coop_favorite_", 0) == 0) {
             // "Name;Adresse;Port"
             const std::size_t zweites = text.rfind(';');
             const std::size_t erstes =
@@ -481,92 +481,92 @@ Einstellungen ladeEinstellungen(const std::string& datei) {
 bool speichereEinstellungen(const Einstellungen& e, const std::string& datei) {
     std::ofstream aus(datei, std::ios::binary);
     if (!aus) return false;
-    const char* stufeText = e.grafikStufe == GRAFIK_NIEDRIG  ? "niedrig"
-                            : e.grafikStufe == GRAFIK_MITTEL ? "mittel"
-                            : e.grafikStufe == GRAFIK_HOCH   ? "hoch"
+    const char* stufeText = e.grafikStufe == GRAFIK_NIEDRIG  ? "low"
+                            : e.grafikStufe == GRAFIK_MITTEL ? "medium"
+                            : e.grafikStufe == GRAFIK_HOCH   ? "high"
                             : e.grafikStufe == GRAFIK_ULTRA  ? "ultra"
-                                                             : "eigene";
-    const char* fensterText = e.fensterModus == FENSTER_RANDLOS  ? "randlos"
-                              : e.fensterModus == FENSTER_FENSTER ? "fenster"
-                                                                  : "vollbild";
-    const char* fkFormText = e.fadenkreuzForm == FADENKREUZ_PUNKT   ? "punkt"
-                             : e.fadenkreuzForm == FADENKREUZ_TFORM ? "t_form"
-                             : e.fadenkreuzForm == FADENKREUZ_KREIS ? "kreis"
-                                                                    : "kreuz";
+                                                             : "custom";
+    const char* fensterText = e.fensterModus == FENSTER_RANDLOS  ? "borderless"
+                              : e.fensterModus == FENSTER_FENSTER ? "window"
+                                                                  : "fullscreen";
+    const char* fkFormText = e.fadenkreuzForm == FADENKREUZ_PUNKT   ? "dot"
+                             : e.fadenkreuzForm == FADENKREUZ_TFORM ? "t_shape"
+                             : e.fadenkreuzForm == FADENKREUZ_KREIS ? "circle"
+                                                                    : "cross";
 
     aus << "# Einstellungen von Milly. Im Spiel über das Einstellungsmenü (F1 / Pause) änderbar.\n\n";
     aus << "# --- Steuerung ---\n";
-    aus << "maus_empfindlichkeit = " << e.mausEmpfindlichkeit << "   # 1.0 = Startwert, größer = schneller\n";
-    aus << "ziel_empfindlichkeit = " << e.zielEmpfindlichkeit << "   # zusätzlicher Faktor beim Zielen\n";
+    aus << "mouse_sensitivity = " << e.mausEmpfindlichkeit << "   # 1.0 = Startwert, größer = schneller\n";
+    aus << "ads_sensitivity = " << e.zielEmpfindlichkeit << "   # zusätzlicher Faktor beim Zielen\n";
     for (const auto& [schluessel, faktor] : e.zoomEmpfindlichkeit) {
         aus << zoomSchluesselZuTomlName(schluessel) << " = " << faktor
             << "   # Zoom-Empfindlichkeit (" << zoomSchluesselZuText(schluessel) << ")\n";
     }
-    aus << "maus_umkehren = " << (e.mausUmkehren ? "true" : "false") << "         # Maus senkrecht umkehren\n";
-    aus << "zielen_umschalten = " << (e.zielenUmschalten ? "true" : "false") << "     # false = halten, true = umschalten\n";
-    aus << "ducken_umschalten = " << (e.duckenUmschalten ? "true" : "false") << "\n";
-    aus << "sprinten_umschalten = " << (e.sprintenUmschalten ? "true" : "false") << "\n";
+    aus << "invert_mouse = " << (e.mausUmkehren ? "true" : "false") << "         # Maus senkrecht umkehren\n";
+    aus << "toggle_aim = " << (e.zielenUmschalten ? "true" : "false") << "     # false = halten, true = umschalten\n";
+    aus << "toggle_crouch = " << (e.duckenUmschalten ? "true" : "false") << "\n";
+    aus << "toggle_sprint = " << (e.sprintenUmschalten ? "true" : "false") << "\n";
     for (int i = 0; i < AKTION_ANZAHL; ++i) {
         const Aktion a = static_cast<Aktion>(i);
-        aus << "taste_" << aktionKennung(a) << " = \"" << tasteCodeZuText(e.tasten[static_cast<std::size_t>(i)]) << "\"\n";
+        aus << "key_" << aktionKennung(a) << " = \"" << tasteCodeZuText(e.tasten[static_cast<std::size_t>(i)]) << "\"\n";
     }
 
     aus << "\n# --- Bild ---\n";
     aus << "fenster_modus = \"" << fensterText << "\"   # vollbild, randlos, fenster\n";
-    aus << "aufloesung_breite = " << e.aufloesungBreite << "       # 0 = Monitor-Auflösung\n";
-    aus << "aufloesung_hoehe = " << e.aufloesungHoehe << "\n";
-    aus << "sichtfeld = " << e.sichtfeld << "              # waagerecht, in Grad (90 bis 140)\n";
-    aus << "helligkeit = " << e.helligkeit << "            # 0.5 bis 1.5 (1 = 100 %)\n";
+    aus << "resolution_width = " << e.aufloesungBreite << "       # 0 = Monitor-Auflösung\n";
+    aus << "resolution_height = " << e.aufloesungHoehe << "\n";
+    aus << "fov = " << e.sichtfeld << "              # waagerecht, in Grad (90 bis 140)\n";
+    aus << "brightness = " << e.helligkeit << "            # 0.5 bis 1.5 (1 = 100 %)\n";
     aus << "fps_limit = " << e.fpsLimit << "               # 0 = unbegrenzt\n";
     aus << "vsync = " << (e.vsync ? "true" : "false") << "\n";
-    aus << "grafik_stufe = " << stufeText << "          # niedrig, mittel, hoch, ultra, eigene\n";
-    aus << "schatten_aufloesung = " << e.schattenAufloesung << " # 1024, 2048 oder 4096\n";
-    aus << "fern_schatten = " << (e.fernSchatten ? "true" : "false") << "        # Schatten auch in der Ferne\n";
-    aus << "kantenglaettung = " << e.kantenglaettung << "        # 1 (aus), 2 oder 4\n";
-    aus << "effekt_menge = " << e.effektMenge << "           # 0 = Niedrig, 1 = Mittel, 2 = Voll\n";
-    aus << "bildeffekte = " << (e.bildeffekte ? "true" : "false") << "         # Leuchten (Bloom) und kurze Lichtblitze\n";
-    aus << "eckenschatten = " << (e.eckenschatten ? "true" : "false") << "       # Eckenschatten (SSAO)\n";
-    aus << "bildgroesse_prozent = " << e.bildGroesseProzent << " # 3D-Auflösung in Prozent (50 bis 100)\n";
+    aus << "graphics_preset = " << stufeText << "          # niedrig, mittel, hoch, ultra, eigene\n";
+    aus << "shadow_resolution = " << e.schattenAufloesung << " # 1024, 2048 oder 4096\n";
+    aus << "far_shadows = " << (e.fernSchatten ? "true" : "false") << "        # Schatten auch in der Ferne\n";
+    aus << "msaa = " << e.kantenglaettung << "        # 1 (aus), 2 oder 4\n";
+    aus << "effect_quality = " << e.effektMenge << "           # 0 = Niedrig, 1 = Mittel, 2 = Voll\n";
+    aus << "post_effects = " << (e.bildeffekte ? "true" : "false") << "         # Leuchten (Bloom) und kurze Lichtblitze\n";
+    aus << "ssao = " << (e.eckenschatten ? "true" : "false") << "       # Eckenschatten (SSAO)\n";
+    aus << "render_scale_percent = " << e.bildGroesseProzent << " # 3D-Auflösung in Prozent (50 bis 100)\n";
 
     aus << "\n# --- Ton ---\n";
-    aus << "lautstaerke = " << e.lautstaerke << "           # Gesamt, 0 bis 1\n";
-    aus << "lautstaerke_effekte = " << e.lautstaerkeEffekte << "   # Waffen, Explosionen, Schritte, Welt (0 bis 1)\n";
-    aus << "lautstaerke_treffer = " << e.lautstaerkeTreffer << "   # Hitmarker, Kopfschuss, Kill, Serien, Medaillen (0 bis 1)\n";
-    aus << "lautstaerke_musik = " << e.lautstaerkeMusik << "     # Musik in Menü und Werkbank (0 bis 1)\n";
-    aus << "lautstaerke_menue = " << e.lautstaerkeMenue << "     # Menü-Klicks, Ansagen, Levelaufstieg (0 bis 1)\n";
-    aus << "stumm_im_hintergrund = " << (e.stummImHintergrund ? "true" : "false") << " # nach Alt-Tab stumm\n";
-    aus << "untertitel = " << (e.untertitel ? "true" : "false") << "         # Untertitel für Boss-Stimmen\n";
+    aus << "volume = " << e.lautstaerke << "           # Gesamt, 0 bis 1\n";
+    aus << "volume_effects = " << e.lautstaerkeEffekte << "   # Waffen, Explosionen, Schritte, Welt (0 bis 1)\n";
+    aus << "volume_hits = " << e.lautstaerkeTreffer << "   # Hitmarker, Kopfschuss, Kill, Serien, Medaillen (0 bis 1)\n";
+    aus << "volume_music = " << e.lautstaerkeMusik << "     # Musik in Menü und Werkbank (0 bis 1)\n";
+    aus << "volume_menu = " << e.lautstaerkeMenue << "     # Menü-Klicks, Ansagen, Levelaufstieg (0 bis 1)\n";
+    aus << "mute_in_background = " << (e.stummImHintergrund ? "true" : "false") << " # nach Alt-Tab stumm\n";
+    aus << "subtitles = " << (e.untertitel ? "true" : "false") << "         # Untertitel für Boss-Stimmen\n";
     aus << "ton_geraet = \"" << sauberText(e.tonGeraet) << "\"\n";
 
     aus << "\n# --- Anzeige ---\n";
     aus << "fadenkreuz_form = \"" << fkFormText << "\"   # kreuz, punkt, t_form, kreis\n";
-    aus << "fadenkreuz_farbe = " << e.fadenkreuzFarbe << "        # 0 bis 11\n";
-    aus << "fadenkreuz_groesse = " << e.fadenkreuzGroesse << "      # 0.5 bis 2.0\n";
-    aus << "fadenkreuz_luecke = " << e.fadenkreuzLuecke << "       # 0.0 bis 2.5\n";
-    aus << "fadenkreuz_punkt = " << (e.fadenkreuzPunkt ? "true" : "false") << "\n";
-    aus << "fadenkreuz_dynamisch = " << (e.fadenkreuzDynamisch ? "true" : "false") << "\n";
-    aus << "fadenkreuz_umriss = " << (e.fadenkreuzUmriss ? "true" : "false") << "    # schwarzer Umriss an/aus\n";
-    aus << "fadenkreuz_umriss_dicke = " << e.fadenkreuzUmrissDicke << " # Stärke des Umrisses in Pixeln (0.5 bis 3.0)\n";
+    aus << "crosshair_color = " << e.fadenkreuzFarbe << "        # 0 bis 11\n";
+    aus << "crosshair_size = " << e.fadenkreuzGroesse << "      # 0.5 bis 2.0\n";
+    aus << "crosshair_gap = " << e.fadenkreuzLuecke << "       # 0.0 bis 2.5\n";
+    aus << "crosshair_dot = " << (e.fadenkreuzPunkt ? "true" : "false") << "\n";
+    aus << "crosshair_dynamic = " << (e.fadenkreuzDynamisch ? "true" : "false") << "\n";
+    aus << "crosshair_outline = " << (e.fadenkreuzUmriss ? "true" : "false") << "    # schwarzer Umriss an/aus\n";
+    aus << "crosshair_outline_thickness = " << e.fadenkreuzUmrissDicke << " # Stärke des Umrisses in Pixeln (0.5 bis 3.0)\n";
     aus << "hitmarker = " << (e.hitmarkerAn ? "true" : "false") << "\n";
-    aus << "schadenszahlen = " << (e.schadenszahlen ? "true" : "false") << "      # im Wellen-Modus (im Schießstand immer an)\n";
+    aus << "damage_numbers = " << (e.schadenszahlen ? "true" : "false") << "      # im Wellen-Modus (im Schießstand immer an)\n";
     aus << "kill_feed = " << (e.killFeedAn ? "true" : "false") << "\n";
-    aus << "kompass = " << (e.kompassAn ? "true" : "false") << "\n";
-    aus << "blut = " << e.blut << "                   # Blut bei Treffern auf Gegner: 0 = Aus, 1 = Wenig, 2 = Viel\n";
-    aus << "kamera_wackeln = " << e.kameraWackeln << "     # Wackeln bei Explosionen, 0 bis 1.5 (25er-Schritte)\n";
-    aus << "anzeige_groesse = " << e.anzeigeGroesse << "    # 0.75 bis 1.50 (25er-Schritte)\n";
-    aus << "fortschrittsring = " << (e.fortschrittsring ? "true" : "false") << "\n";
-    aus << "leistungs_anzeige = " << e.leistungsAnzeige << "      # 0 = Aus, 1 = Nur FPS, 2 = FPS + Bildzeit + Ping\n";
+    aus << "compass = " << (e.kompassAn ? "true" : "false") << "\n";
+    aus << "blood = " << e.blut << "                   # Blut bei Treffern auf Gegner: 0 = Aus, 1 = Wenig, 2 = Viel\n";
+    aus << "camera_shake = " << e.kameraWackeln << "     # Wackeln bei Explosionen, 0 bis 1.5 (25er-Schritte)\n";
+    aus << "hud_scale = " << e.anzeigeGroesse << "    # 0.75 bis 1.50 (25er-Schritte)\n";
+    aus << "progress_ring = " << (e.fortschrittsring ? "true" : "false") << "\n";
+    aus << "perf_overlay = " << e.leistungsAnzeige << "      # 0 = Aus, 1 = Nur FPS, 2 = FPS + Bildzeit + Ping\n";
 
     aus << "\n# --- Aussehen & Koop ---\n";
-    aus << "schrift = " << e.schrift << "                # Schrift: 0 = Barlow Semi Condensed, 1 = Rajdhani, 2 = Chakra Petch\n";
-    aus << "akzent = " << e.akzent << "                 # Akzentfarbe der Menüs: 0 = Bernstein, 1 = Eisblau, 2 = Signalrot\n";
+    aus << "font = " << e.schrift << "                # Schrift: 0 = Barlow Semi Condensed, 1 = Rajdhani, 2 = Chakra Petch\n";
+    aus << "accent = " << e.akzent << "                 # Akzentfarbe der Menüs: 0 = Bernstein, 1 = Eisblau, 2 = Signalrot\n";
     aus << "sprache = \"" << (e.sprache == "de" ? "de" : "en") << "\"             # Sprache: en = English, de = Deutsch\n";
     aus << "koop_server = \"" << sauberText(e.koopServer) << "\"\n";
-    aus << "koop_port = " << e.koopPort << "\n";
+    aus << "coop_port = " << e.koopPort << "\n";
     aus << "konto_api = \"" << sauberText(e.kontoApi) << "\"\n";
-    aus << "diagnose_berichte = " << (e.diagnoseBerichte ? "true" : "false") << " # Anonyme Absturz- & Freeze-Berichte senden\n";
+    aus << "diagnostics_reports = " << (e.diagnoseBerichte ? "true" : "false") << " # Anonyme Absturz- & Freeze-Berichte senden\n";
     // Favoriten des Koop-Reiters: "Name;Adresse;Port". Zeichen, die das Format stören würden, fallen weg.
-    aus << "koop_favoriten = " << e.koopFavoriten.size() << "\n";
+    aus << "coop_favorites = " << e.koopFavoriten.size() << "\n";
     for (std::size_t i = 0; i < e.koopFavoriten.size(); ++i) {
         auto sauberFav = [](std::string t) {
             t.erase(std::remove_if(t.begin(), t.end(),
@@ -575,7 +575,7 @@ bool speichereEinstellungen(const Einstellungen& e, const std::string& datei) {
             return t;
         };
         const KoopFavorit& f = e.koopFavoriten[i];
-        aus << "koop_favorit_" << (i + 1) << " = \"" << sauberFav(f.name) << ";" << sauberFav(f.adresse) << ";" << f.port << "\"\n";
+        aus << "coop_favorite_" << (i + 1) << " = \"" << sauberFav(f.name) << ";" << sauberFav(f.adresse) << ";" << f.port << "\"\n";
     }
     return static_cast<bool>(aus);
 }
@@ -597,8 +597,8 @@ std::string zoomSchluesselZuTomlName(int zehntel) {
     const int z = std::clamp(zehntel, 10, 400);
     const int ganz = z / 10;
     const int rest = z % 10;
-    if (rest == 0) return "zoom_empfindlichkeit_" + std::to_string(ganz) + "x";
-    return "zoom_empfindlichkeit_" + std::to_string(ganz) + "_" + std::to_string(rest) + "x";
+    if (rest == 0) return "zoom_sensitivity_" + std::to_string(ganz) + "x";
+    return "zoom_sensitivity_" + std::to_string(ganz) + "_" + std::to_string(rest) + "x";
 }
 
 int parseZoomSchluesselAusTomlName(const std::string& suffix) {

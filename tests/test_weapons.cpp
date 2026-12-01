@@ -121,18 +121,18 @@ TEST_CASE("Bauten: eine alte builds.toml (vor M4) wird als Loadout mit dem Bau d
     {
         std::ofstream aus(datei, std::ios::binary);
         aus << "# Bauten (Loadouts) von Milly. Wird von der Werkbank geschrieben (Taste B im Spiel).\n";
-        aus << "aktuell = \"optik=waermebild,muendung=kompensator,unterlauf=granatwerfer,taktisch=rauch\"\n";
-        aus << "platz_1 = \"optik=rotpunkt,muendung=schalldaempfer\"\n";
+        aus << "current = \"optic=thermal,muzzle=compensator,underbarrel=grenade_launcher,tactical=smoke\"\n";
+        aus << "slot_1 = \"optic=red_dot,muzzle=silencer\"\n";
     }
     const BauSpeicher speicher = ladeBauSpeicher(datei.string(), werte);
     CHECK(speicher.aktuell.primaer == STURM);
     CHECK(speicher.aktuell.rauch);
-    CHECK(speicher.aktuell.bauVon(STURM).in(Slot::Optik) == "waermebild");
-    CHECK(speicher.aktuell.bauVon(STURM).in(Slot::Unterlauf) == "granatwerfer");
+    CHECK(speicher.aktuell.bauVon(STURM).in(Slot::Optik) == "thermal");
+    CHECK(speicher.aktuell.bauVon(STURM).in(Slot::Unterlauf) == "grenade_launcher");
     CHECK(speicher.aktuell.bauVon(PISTOLE).leer());
     CHECK(speicher.belegt[0]);
     CHECK_FALSE(speicher.platz[0].rauch);
-    CHECK(speicher.platz[0].bauVon(STURM).in(Slot::Muendung) == "schalldaempfer");
+    CHECK(speicher.platz[0].bauVon(STURM).in(Slot::Muendung) == "silencer");
     CHECK_FALSE(speicher.belegt[1]);
     // Wieder gespeichert, steht es im neuen Format und bleibt gleich.
     REQUIRE(speichereBauSpeicher(speicher, datei.string()));
@@ -144,27 +144,27 @@ TEST_CASE("Bauten: eine alte builds.toml (vor M4) wird als Loadout mit dem Bau d
 
 TEST_CASE("Loadout: als Text und zurueck, auch alte Bauten von vor M4") {
     const Werte& werte = *grundwerte();
-    Loadout l = loadout(SCHROT, bauMit(werte, {"choke_eng", "patronenhalter"}, SCHROT),
-                        bauMit(werte, {"schalldaempfer", "karabiner_kit"}, PISTOLE));
-    l.bauVon(MP) = bauMit(werte, {"rotpunkt"}, MP); // jede Waffe merkt sich ihren Bau
+    Loadout l = loadout(SCHROT, bauMit(werte, {"choke_tight", "shell_holder"}, SCHROT),
+                        bauMit(werte, {"silencer", "carbine_kit"}, PISTOLE));
+    l.bauVon(MP) = bauMit(werte, {"red_dot"}, MP); // jede Waffe merkt sich ihren Bau
     l.rauch = true;
     const std::string text = alsText(l);
     CHECK(text.find(' ') == std::string::npos); // ohne Leerzeichen (für die Aufnahme)
     CHECK(loadoutAusText(text) == l);
 
     // Ein alter Bau-Text (vor M4) ist der Bau des Sturmgewehrs, mit nackter Pistole.
-    const Loadout alt = loadoutAusText("optik=rotpunkt,muendung=schalldaempfer,taktisch=rauch");
+    const Loadout alt = loadoutAusText("optic=red_dot,muzzle=silencer,tactical=smoke");
     CHECK(alt.primaer == STURM);
     CHECK(alt.rauch);
-    CHECK(alt.bauVon(STURM).in(Slot::Optik) == "rotpunkt");
+    CHECK(alt.bauVon(STURM).in(Slot::Optik) == "red_dot");
     CHECK(alt.bauVon(PISTOLE).leer());
     CHECK(loadoutAusText("-") == Loadout{});
 
     // Teile, die an eine Waffe nicht passen, fallen beim Bereinigen ab.
     Loadout falsch;
-    falsch.bauVon(PISTOLE).in(Slot::Unterlauf) = "granatwerfer";
-    falsch.bauVon(PISTOLE).in(Slot::Optik) = "zf_8x";
-    falsch.bauVon(SCHROT).in(Slot::Abzug) = "feuermodus_umbau";
+    falsch.bauVon(PISTOLE).in(Slot::Unterlauf) = "grenade_launcher";
+    falsch.bauVon(PISTOLE).in(Slot::Optik) = "scope_8x";
+    falsch.bauVon(SCHROT).in(Slot::Abzug) = "fire_mode_conversion";
     CHECK(bereinige(falsch, werte) == 3);
     CHECK(falsch == Loadout{});
 }
@@ -238,7 +238,7 @@ TEST_CASE("Waffenwechsel: jede Waffe behaelt ihre Munition, Nachladen bricht ab,
 
 TEST_CASE("Waffenwechsel: Anschlagschaft und Karabiner-Kit machen das Ziehen der Pistole langsamer") {
     const Werte& werte = *grundwerte();
-    for (const char* id : {"anschlagschaft", "karabiner_kit"}) {
+    for (const char* id : {"shoulder_stock", "carbine_kit"}) {
         CAPTURE(id);
         const Bau bau = bauMit(werte, {id}, PISTOLE);
         const WaffenWerte w = berechneWaffe(werte, bau, PISTOLE);
@@ -269,7 +269,7 @@ TEST_CASE("Pistole: ein Schuss pro Klick, mit Vollautomatik-Umbau auf Taste V au
         CHECK(spiel.zustand().waffe.feuermodus == FEUERMODUS_EINZEL);
     }
     {
-        const Bau bau = bauMit(werte, {"vollautomatik_umbau"}, PISTOLE);
+        const Bau bau = bauMit(werte, {"full_auto_conversion"}, PISTOLE);
         Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadout(STURM, {}, bau));
         REQUIRE(nimmInDieHand(spiel, PISTOLE));
         CHECK(spiel.zustand().waffe.feuermodus == FEUERMODUS_EINZEL); // beginnt im Einzelfeuer
@@ -358,9 +358,9 @@ TEST_CASE("Schrotflinte: Patronenhalter macht die ersten Patronen jedes Nachlade
         return takte;
     };
     const int ohne = ladeVoll({});
-    const AttachmentWerte* halter = findeAttachment(werte, "patronenhalter", SCHROT);
+    const AttachmentWerte* halter = findeAttachment(werte, "shell_holder", SCHROT);
     REQUIRE(halter != nullptr);
-    const int mit = ladeVoll(bauMit(werte, {"patronenhalter"}, SCHROT));
+    const int mit = ladeVoll(bauMit(werte, {"shell_holder"}, SCHROT));
     const float t = werte.schrotflinte.nachladezeit;
     const float leer = werte.schrotflinte.nachladenLeer;
     const int schnell = std::min(halter->schnellePatronen, magazin);
@@ -385,13 +385,13 @@ TEST_CASE("Schrotflinte: Halbautomatik-Umbau schiesst ohne Pumpen, Flintenlaufge
         };
         int pumpenOhne = 0, pumpenMit = 0;
         const int ohne = klicke({}, &pumpenOhne);
-        const int mit = klicke(bauMit(werte, {"halbautomatik_umbau"}, SCHROT), &pumpenMit);
+        const int mit = klicke(bauMit(werte, {"semi_auto_conversion"}, SCHROT), &pumpenMit);
         CHECK(pumpenOhne > 0);
         CHECK(pumpenMit == 0);
         CHECK(mit > ohne);
     }
     {
-        Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadout(SCHROT, bauMit(werte, {"flintenlaufgeschoss"}, SCHROT)));
+        Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadout(SCHROT, bauMit(werte, {"slug"}, SCHROT)));
         spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
         CHECK(spiel.zustand().spuren.size() == 1);
         // Auf 18 m trifft das Flintenlaufgeschoss viel härter als Schrot.
@@ -403,7 +403,7 @@ TEST_CASE("Schrotflinte: Halbautomatik-Umbau schiesst ohne Pumpen, Flintenlaufge
             s.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
             return 10000.0f - s.zustand().soldaten[0].gesundheit;
         };
-        CHECK(schadenAuf18m(bauMit(werte, {"flintenlaufgeschoss"}, SCHROT)) > 2.0f * schadenAuf18m({}));
+        CHECK(schadenAuf18m(bauMit(werte, {"slug"}, SCHROT)) > 2.0f * schadenAuf18m({}));
     }
 }
 
@@ -430,7 +430,7 @@ TEST_CASE("Schrotflinte: ein Schrotschuss zaehlt in der Treffsicherheit nur einm
 
 TEST_CASE("Munition: jede Waffe hat ihre eigene Reserve, die Wellenpause fuellt beide") {
     const auto werte = ladeTestWerte();
-    Spiel spiel(baueKarte("wellen"), werte, 1, loadout(SCHROT));
+    Spiel spiel(baueKarte("waves"), werte, 1, loadout(SCHROT));
     const SpielZustand& z = spiel.zustand();
     CHECK(z.waffe.reserve == werte->schrotflinte.magazin * werte->schrotflinte.reserveMagazine);
     CHECK(z.ruhendeWaffe.reserve == werte->pistole.magazin * werte->pistole.reserveMagazine);
@@ -442,11 +442,11 @@ TEST_CASE("Waffen: der Bot spielt den Wellen-Modus mit MP, Schrotflinte und Pist
     for (WaffenKlasse primaer : {MP, SCHROT}) {
         CAPTURE(waffenKennung(primaer));
         const int takte = 60 * 50; // 50 Sekunden: Vorbereitung und ein Stück Welle 1
-        const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 11, takte, "wellen", loadout(primaer));
+        const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 11, takte, "waves", loadout(primaer));
         CHECK(loadoutAusText(aufnahme.bau).primaer == primaer);
         // Abspielen: gleiche Prüfsumme wie beim Aufnehmen.
-        Spiel a(baueKarte("wellen"), werte, aufnahme.saat, loadoutAusText(aufnahme.bau));
-        Spiel b(baueKarte("wellen"), werte, aufnahme.saat, loadoutAusText(aufnahme.bau));
+        Spiel a(baueKarte("waves"), werte, aufnahme.saat, loadoutAusText(aufnahme.bau));
+        Spiel b(baueKarte("waves"), werte, aufnahme.saat, loadoutAusText(aufnahme.bau));
         for (const Eingabe& e : aufnahme.takte) {
             a.schritt(e);
             b.schritt(e);
@@ -524,8 +524,8 @@ TEST_CASE("Waffen-Kategorien (M5d): jede Waffe hat eine Kategorie, Primärwaffen
     CHECK(waffenKategorie(WaffenKlasse::Pistole) == WaffenKategorie::Pistolen);
     CHECK(std::string(kategorieName(WaffenKategorie::Dmr)) == "DMRs");
     CHECK(std::string(kategorieKennung(WaffenKategorie::Dmr)) == "dmrs");
-    CHECK(std::string(kategorieName(WaffenKategorie::Scharfschuetzengewehre)) == "Scharfschützengewehre");
-    CHECK(std::string(kategorieKennung(WaffenKategorie::Maschinenpistolen)) == "maschinenpistolen");
+    CHECK(std::string(kategorieName(WaffenKategorie::Scharfschuetzengewehre)) == "Sniper Rifles");
+    CHECK(std::string(kategorieKennung(WaffenKategorie::Maschinenpistolen)) == "smgs");
     CHECK(proKategorie[static_cast<int>(WaffenKategorie::Sturmgewehre)] >= 2);
 }
 
@@ -546,24 +546,24 @@ TEST_CASE("SKS (DMR) und AS VAL (gedaempftes Sturmgewehr): Werte, fest verbauter
     CHECK(werte.fortschritt.waffeAbLevel[static_cast<std::size_t>(DMR)] == 3);
     CHECK(hatSlot(werte, DMR, Slot::Muendung));
     CHECK(hatSlot(werte, DMR, Slot::Optik));
-    CHECK(findeAttachment(werte, "zf_8x", DMR) != nullptr);
-    CHECK(findeAttachment(werte, "zweibein", DMR) != nullptr);
+    CHECK(findeAttachment(werte, "scope_8x", DMR) != nullptr);
+    CHECK(findeAttachment(werte, "bipod", DMR) != nullptr);
 
     // SKS-Umbauten: Erweitertes Magazin (30), 7,62x54-Präzisionsumbau (10 Schuss, mehr Schaden), Vollautomatik-Umbau.
     {
         Bau b;
-        b.in(Slot::Magazin) = "magazin_erweitert";
+        b.in(Slot::Magazin) = "mag_extended";
         CHECK(berechneWaffe(werte, b, DMR).magazin == 30);
 
         Bau kal;
-        kal.in(Slot::UmbauKit) = "kaliber_umbau";
+        kal.in(Slot::UmbauKit) = "caliber_conversion";
         const WaffenWerte wKal = berechneWaffe(werte, kal, DMR);
         CHECK(wKal.magazin == 10);
         CHECK(wKal.schaden > sks.schaden * 1.30f);
         CHECK(wKal.durchschlag >= 0.29f);
 
         Bau voll;
-        voll.in(Slot::Abzug) = "vollautomatik_umbau";
+        voll.in(Slot::Abzug) = "full_auto_conversion";
         Loadout l;
         l.primaer = DMR;
         l.bauVon(DMR) = voll;
@@ -578,7 +578,7 @@ TEST_CASE("SKS (DMR) und AS VAL (gedaempftes Sturmgewehr): Werte, fest verbauter
     // 2. AS VAL: Kategorie Sturmgewehre, Vollautomatik, 20 Schuss, ab Spielerlevel 16, fest verbauter Schalldämpfer.
     // Seit 25.11.2026 (Ammar): langsamer als die M4A1, dafür mehr Schaden pro Schuss (3 Körpertreffer pro Soldat).
     const WaffenWerte& val = werte.grundwaffe(VAL);
-    CHECK(waffenKennung(VAL) == std::string("sturmgewehr_leise"));
+    CHECK(waffenKennung(VAL) == std::string("assault_rifle_silenced"));
     CHECK(val.name == "AS VAL");
     CHECK(istPrimaer(VAL));
     CHECK(val.automatisch);
@@ -613,14 +613,14 @@ TEST_CASE("SKS (DMR) und AS VAL (gedaempftes Sturmgewehr): Werte, fest verbauter
     // AS VAL Umbauten: 30-Schuss-Magazin, VSS-Holzschaft, VSS-Präzisionsumbau (10 Schuss, deutlich mehr Schaden & Reichweite).
     {
         Bau b;
-        b.in(Slot::Magazin) = "magazin_erweitert";
-        b.in(Slot::Schaft) = "schaft_schwer";
+        b.in(Slot::Magazin) = "mag_extended";
+        b.in(Slot::Schaft) = "stock_heavy";
         const WaffenWerte wMag = berechneWaffe(werte, b, VAL);
         CHECK(wMag.magazin == 30);
         CHECK(wMag.rueckstossHoch < val.rueckstossHoch);
 
         Bau vss;
-        vss.in(Slot::UmbauKit) = "kaliber_umbau";
+        vss.in(Slot::UmbauKit) = "caliber_conversion";
         const WaffenWerte wVss = berechneWaffe(werte, vss, VAL);
         CHECK(wVss.magazin == 10);
         CHECK(wVss.schaden > val.schaden * 1.40f);
@@ -649,9 +649,9 @@ TEST_CASE("Waffenplaetze: Pistole und Granatwerfer stecken nie im ersten Platz, 
         Spiel spiel(baueLeereKarte(), grundwerte(), 1, roh);
         CHECK(spiel.waffe().klasse == STURM);
     }
-    CHECK(loadoutAusText("primaer=pistole").primaer == STURM);
-    CHECK(loadoutAusText("primaer=granatwerfer").primaer == STURM);
-    CHECK(loadoutAusText("primaer=lmg").primaer == WaffenKlasse::Lmg);
+    CHECK(loadoutAusText("primary=pistol").primaer == STURM);
+    CHECK(loadoutAusText("primary=granatwerfer").primaer == STURM);
+    CHECK(loadoutAusText("primary=lmg").primaer == WaffenKlasse::Lmg);
 
     // Ohne den Perk: zwei Plätze. Im zweiten steckt die Pistole oder stattdessen der Granatwerfer; Taste 3 tut nichts.
     Loadout zwei;
@@ -672,7 +672,7 @@ TEST_CASE("Waffenplaetze: Pistole und Granatwerfer stecken nie im ersten Platz, 
 
     // Mit „Waffenmeister“: drei Plätze. Die Pistole kommt zurück in den zweiten, der Granatwerfer in den dritten.
     Loadout drei = zwei;
-    drei.perks[1] = "waffenmeister";
+    drei.perks[1] = "gunsmith";
     bereinige(drei, werte);
     CHECK(anzahlWaffenPlaetze(drei, werte) == 3);
     CHECK(drei.primaer == STURM);
@@ -752,8 +752,8 @@ TEST_CASE("Sechs neue Waffen: Kategorien, Plaetze, Grundwerte und Umbauten") {
     CHECK(deagle.rueckstossHoch > werte.pistole.rueckstossHoch * 2.0f);
     {
         Bau b;
-        b.in(Slot::Optik) = "zf_2_5x";
-        b.in(Slot::UmbauKit) = "jagd_kit";
+        b.in(Slot::Optik) = "scope_2_5x";
+        b.in(Slot::UmbauKit) = "hunting_kit";
         const WaffenWerte j = berechneWaffe(werte, b, DEAGLE);
         CHECK(j.zoom == doctest::Approx(2.5f));
         CHECK(j.schaden > deagle.schaden);
@@ -769,7 +769,7 @@ TEST_CASE("Sechs neue Waffen: Kategorien, Plaetze, Grundwerte und Umbauten") {
     CHECK(rev.durchschlag >= 0.12f);
     {
         Bau b;
-        b.in(Slot::UmbauKit) = "schnelllader_trommel";
+        b.in(Slot::UmbauKit) = "speedloader_cylinder";
         const WaffenWerte sl = berechneWaffe(werte, b, REV);
         CHECK_FALSE(sl.einzelnNachladen);
         CHECK(sl.nachladezeit < 6.0f * rev.nachladezeit);
@@ -784,7 +784,7 @@ TEST_CASE("Sechs neue Waffen: Kategorien, Plaetze, Grundwerte und Umbauten") {
     CHECK(aa12.gewichtKg > werte.schrotflinte.gewichtKg);
     {
         Bau b;
-        b.in(Slot::Magazin) = "magazin_trommel";
+        b.in(Slot::Magazin) = "mag_drum";
         CHECK(berechneWaffe(werte, b, AA12).magazin == 20);
         Spiel spiel(baueLeereKarte(), grundwerte(), 1, loadout(AA12));
         laufe(spiel, TASTE_FEUERN, 40);
@@ -809,7 +809,7 @@ TEST_CASE("Sechs neue Waffen: Kategorien, Plaetze, Grundwerte und Umbauten") {
     l.primaer = P90;
     l.sekundaer = DEAGLE;
     l.spezial = ARM;
-    l.perks[1] = "waffenmeister";
+    l.perks[1] = "gunsmith";
     bereinige(l, werte);
     CHECK(l.primaer == P90);
     CHECK(l.sekundaer == DEAGLE);
@@ -853,7 +853,7 @@ TEST_CASE("Taktische Armbrust: lautlos, schneller Projektil-Bolzen und Bolzen-Um
     {
         Loadout l;
         l.sekundaer = ARM;
-        l.bauVon(ARM).in(Slot::Munition) = "bolzen_spreng";
+        l.bauVon(ARM).in(Slot::Munition) = "bolt_explosive";
         const WaffenWerte sp = berechneWaffe(werte, l.bauVon(ARM), ARM);
         CHECK(sp.projektilWirkung == ProjektilWirkung::Sprengbolzen);
         CHECK(sp.explosionsRadius >= 4.0f);
@@ -875,7 +875,7 @@ TEST_CASE("Taktische Armbrust: lautlos, schneller Projektil-Bolzen und Bolzen-Um
     {
         Loadout l;
         l.sekundaer = ARM;
-        l.bauVon(ARM).in(Slot::Munition) = "bolzen_rauch";
+        l.bauVon(ARM).in(Slot::Munition) = "bolt_smoke";
         Spiel spiel(baueLeereKarte(), grundwerte(), 1, l);
         messeWechsel(spiel, TASTE_WAFFE_2);
         spiel.schritt({TASTE_FEUERN, 0.0f, -0.35f}); // schräg auf den Boden
@@ -887,7 +887,7 @@ TEST_CASE("Taktische Armbrust: lautlos, schneller Projektil-Bolzen und Bolzen-Um
     {
         Loadout l;
         l.sekundaer = ARM;
-        l.bauVon(ARM).in(Slot::Munition) = "bolzen_blend";
+        l.bauVon(ARM).in(Slot::Munition) = "bolt_flash";
         Spiel spiel(baueLeereKarte(), grundwerte(), 1, l);
         messeWechsel(spiel, TASTE_WAFFE_2);
         spiel.schritt({TASTE_FEUERN, 0.0f, -0.35f});
@@ -902,7 +902,7 @@ TEST_CASE("Taktische Armbrust: lautlos, schneller Projektil-Bolzen und Bolzen-Um
     // 5. Repetiermagazin: 5 Bolzen im Magazin.
     {
         Bau b;
-        b.in(Slot::UmbauKit) = "repetier_magazin";
+        b.in(Slot::UmbauKit) = "bolt_action_mag";
         CHECK(berechneWaffe(werte, b, ARM).magazin == 5);
     }
 }

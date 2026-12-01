@@ -1,447 +1,413 @@
-# Werte der Gegner. Du kannst sie ändern, während das Spiel läuft:
-# Datei speichern, das Spiel liest sie sofort neu ein.
+# Enemy & boss tuning values (live-reloaded on save).
 
-[soldat]
-gesundheit = 100
-lauf_tempo = 2.2       # Meter pro Sekunde auf der Patrouille und beim Suchen
-renn_tempo = 4.2       # Meter pro Sekunde im Kampf (zur Deckung, beim Flankieren)
+[soldier]
+health = 100
+walk_speed = 2.2
+run_speed = 4.2
 
 # --- Wahrnehmung (einfach; die richtige KI kommt in M3) ---
-sichtweite         = 42.0   # Meter (früher 65; große Reichweite bleibt für späteren Sniper-Gegner)
-sichtwinkel        = 110.0  # Grad, gesamter Blickwinkel nach vorn
-nahbereich         = 6.0    # so nah bemerkt er dich auch von hinten
-reaktionszeit      = 0.62   # Sekunden, bis er nach dem Entdecken schießt
-vergessen_nach     = 3.0    # Sekunden ohne Sicht, dann patrouilliert er weiter
-dreh_tempo         = 320.0  # Grad pro Sekunde
+sight_range         = 42.0
+sight_angle        = 110.0
+near_range         = 6.0
+reaction_time      = 0.62
+forget_after     = 3.0
+turn_speed         = 320.0
 
-# --- Schießen ---
-schaden            = 9
-feuerrate          = 600    # Schuss pro Minute innerhalb eines Feuerstoßes
-feuerstoss         = 3      # Schüsse pro Feuerstoß
-feuerstoss_pause   = 1.3    # Sekunden zwischen zwei Feuerstößen
-treffer_nah        = 0.38   # Trefferchance pro Schuss auf 10 Meter
-treffer_fern       = 0.08   # Trefferchance pro Schuss auf 50 Meter
-treffer_bewegung   = 0.52   # Chance mal diesem Wert, wenn du rennst
+# ---
+damage            = 9
+fire_rate          = 600
+burst_count         = 3
+burst_pause   = 1.3
+hit_near        = 0.38
+hit_far       = 0.08
+hit_moving   = 0.52
 
 # --- Runde ---
-anzahl           = 6        # so viele Soldaten sind gleichzeitig auf der Map (wirkt nach einem Neustart
-                            # des Spiels; die Testmap hat 6 Wege, bei mehr teilen sich Soldaten einen Weg)
-wiederkehr_nach  = 5.0      # Sekunden, bis ein getöteter Soldat neu erscheint
+count           = 6
+reappear_delay  = 5.0
 xp_kill          = 100
-xp_kopfschuss    = 50
+xp_headshot    = 50
 
-# --- Übungspuppen im Schießstand ---
-[puppe]
-gesundheit      = 100
-panzer_faktor   = 0.5    # gepanzerte Puppe: Schaden an Kopf und Körper mal diesem Wert
-wiederkehr_nach = 2.0    # Sekunden, bis eine umgefallene Puppe wieder steht
+# ---
+[dummy]
+health      = 100
+armor_factor   = 0.5
+reappear_delay = 2.0
 
-# --- Ab hier: neue Gegner und Verhalten im Wellen-Modus (M3) ---
-# Die Soldaten auf der Testmap verhalten sich weiter wie in M1.
+# ---
 
-[stuermer]
-gesundheit     = 80
-lauf_tempo     = 2.6
-renn_tempo     = 5.5      # rennt auf dich zu
-schaden        = 7        # pro Schrotkugel
-kugeln         = 6        # Kugeln pro Schuss
-schuss_abstand = 1.05     # Sekunden zwischen zwei Schüssen
-reichweite     = 12.0     # schießt erst ab dieser Entfernung
-treffer_nah    = 0.40     # Trefferchance pro Kugel auf 3 Meter
-treffer_fern   = 0.08     # Trefferchance pro Kugel an der Grenze der Reichweite
+[rusher]
+health     = 80
+walk_speed     = 2.6
+run_speed     = 5.5
+damage        = 7
+pellets         = 6
+shot_interval = 1.05
+range     = 12.0
+hit_near    = 0.40
+hit_far   = 0.08
 xp_kill        = 100
 
-[gepanzerter]
-gesundheit       = 200
-helm             = 100     # so viel Schaden hält der Helm, dann fliegt er weg
-panzer_faktor    = 0.5     # Körperpanzer: Schaden an Brust und Hüfte mal diesem Wert
-                           # (panzerbrechende Munition wirkt voll)
-lauf_tempo       = 1.8
-schaden          = 8
-feuerrate        = 650
-feuerstoss       = 10      # lange MG-Feuerstöße
-feuerstoss_pause = 1.85
-treffer_nah      = 0.32
-treffer_fern     = 0.07
-kampf_abstand    = 13.0    # so nah kommt er, dann bleibt er stehen und schießt
+[heavy]
+health       = 200
+helmet             = 100
+armor_factor    = 0.5
+walk_speed       = 1.8
+damage          = 8
+fire_rate        = 650
+burst_count       = 10
+burst_pause = 1.85
+hit_near      = 0.32
+hit_far     = 0.07
+combat_distance    = 13.0
 xp_kill          = 250
 
-# --- Neue Gegner (24.11.2026). Ab welcher Welle sie kommen, steht in waves.toml. ---
+# ---
 
-# Juggernaut: riesiger schwerstgepanzerter Boss im Kampfanzug, glühendes rotes Visier, Rotary-Minigun
-# mit hörbarem Anlauf und glühenden Läufen, dröhnende Metallschritte.
-# So kommt man ihm bei: den massiven Helm knacken und auf den Kopf zielen, panzerbrechende Munition,
-# Deckung nutzen, sobald die Minigun anläuft, um ihn herumlaufen und Abkühl-/Nachladepausen ausnutzen.
 [juggernaut]
-gesundheit        = 2000    # massiver Boss-Lebensbalken (vorher 700)
-helm              = 480     # schwerer ballistischer Vollhelm, hält ordentlich Feuer aus (vorher 220)
-panzer_faktor     = 0.30    # Brust und Hüfte: extrem dicke Panzerplatten (vorher 0.4)
-glieder_faktor    = 0.50    # gepanzerte Schultern, Arme und Beinschienen (vorher 0.6)
-explosion_faktor  = 0.55    # steckt auch Explosionen zäh weg (vorher 0.7)
-lauf_tempo        = 1.4     # unaufhaltsamer schwerer Vormarsch (rennt nie)
-dreh_tempo        = 120     # Grad pro Sekunde (Söldner: 320; Flankieren lohnt sich weiterhin)
-schaden           = 7       # schwere Minigun-Geschosse
-feuerrate         = 840     # gnadenloses Rotary-Dauerfeuer
-feuerstoss        = 45      # lange, unterdrückende Feuerstöße (~3,2 s), dann ...
-anlauf            = 0.70    # ... Sekunden hörbares Warnsignal & Minigun-Anlauf vor dem Feuerstoß
-abkuehlen         = 2.4     # ... kühlen die glühenden Läufe so viele Sekunden ab
-gurt              = 120     # nach so vielen Schüssen ist der Munitionsrucksack leer ...
-nachladen         = 4.6     # ... und er lädt so viele Sekunden nach
-treffer_nah       = 0.38    # Trefferchance pro Schuss auf 10 Meter (vorher 0.30)
-treffer_fern      = 0.13    # Trefferchance pro Schuss auf 50 Meter (vorher 0.08)
-reichweite        = 40.0    # weiter weg schießt er nicht
-kampf_abstand     = 8.0     # rückt bedrohlich nah heran, erst dann bleibt er stehen
-schritt_hoerweite = 55.0    # so weit hört man seine dröhnenden Metallschritte (Meter)
+health        = 2000
+helmet              = 480
+armor_factor     = 0.30
+limb_factor    = 0.50
+explosion_factor  = 0.55
+walk_speed        = 1.4
+turn_speed        = 120
+damage           = 7
+fire_rate         = 840
+burst_count        = 45
+charge_time            = 0.70
+cool_down         = 2.4
+belt_ammo              = 120
+reload_time         = 4.6
+hit_near       = 0.38
+hit_far      = 0.13
+range        = 40.0
+combat_distance     = 8.0
+footstep_hearing_range = 55.0
 xp_kill           = 1000
 
-# Infiltrator: sehr schnell und lautlos, umläuft dein Sichtfeld in den Rücken, Rauch-Rückzug bei Entdeckung,
-# Ausweich-Haken im Sprint, gedämpfte MP und tödliches Messer (extrem stark von hinten).
 [infiltrator]
-gesundheit            = 70
-lauf_tempo            = 3.0
-renn_tempo            = 6.4     # schneller als der Stürmer (5.5)
-schaden               = 6
-feuerrate             = 850
-feuerstoss            = 5
-feuerstoss_pause      = 1.1
-reichweite            = 16.0    # schießt erst ab dieser Entfernung
-treffer_nah           = 0.36    # Trefferchance pro Schuss auf 3 Meter
-treffer_fern          = 0.09    # Trefferchance pro Schuss an der Grenze der Reichweite
-flanke_abstand        = 9.0     # weiter Bogen außerhalb deines Sichtfelds Richtung Rücken (0 = frontal)
-flanke_bis            = 4.5     # erst so nah stößt er direkt zum Messerangriff vor (vorher 12.0)
-messer_schaden        = 60      # Stich von vorn oder der Seite (vorher 45)
-messer_ruecken_schaden = 115    # verheerender Rückenstich aus dem toten Winkel (±75° hinter dir)
-messer_ruecken_winkel = 75.0    # halber Winkel hinter deinem Rücken (Grad), der als Rückenstich zählt
-messer_reichweite     = 2.0
-messer_ausholen       = 0.35    # Sekunden vom Ausholen bis zum Stich (deine Zeit zum Ausweichen)
-messer_pause          = 1.3     # Sekunden bis zum nächsten Stich
-warn_abstand          = 0.0     # Warnsignal komplett entfernt: lautloser Flankierer
-rauch_dauer           = 7.0     # Sekunden: einmalige taktische Rauchwolke bei frontaler Entdeckung oder Treffer
-rauch_radius          = 4.2     # Meter: Radius der Rauchwolke
-haken_weite           = 2.6     # Meter: seitliche Ausweich-Haken beim Sprinten
-haken_takt            = 0.75    # Sekunden zwischen zwei Richtungswechseln im Zickzack-Sprint
+health            = 70
+walk_speed            = 3.0
+run_speed            = 6.4
+damage               = 6
+fire_rate             = 850
+burst_count            = 5
+burst_pause      = 1.1
+range            = 16.0
+hit_near           = 0.36
+hit_far          = 0.09
+flank_distance        = 9.0
+flank_max_time            = 4.5
+knife_damage        = 60
+knife_back_damage = 115
+knife_back_angle = 75.0
+knife_range     = 2.0
+knife_windup       = 0.35
+knife_cooldown          = 1.3
+warn_distance          = 0.0
+smoke_duration           = 7.0
+smoke_radius          = 4.2
+zig_width           = 2.6
+zig_interval            = 0.75
 xp_kill               = 200
 
-# Grenadier: schießt Granaten im Bogen, auch hinter deine Deckung. Ist man nah an ihm dran,
-# kann er nicht schießen und weicht zurück.
 [grenadier]
-gesundheit     = 110
-lauf_tempo     = 2.0
-renn_tempo     = 4.0
-schaden        = 85        # in der Mitte der Explosion; fällt bis zum Rand auf 0
-radius         = 4.5       # Meter
-tempo          = 22        # Flugtempo der Granate (Meter pro Sekunde; damit reicht sie höchstens etwa 49 m weit)
-schwerkraft    = 9.8
-anlegen        = 0.8       # Sekunden vom Anlegen bis zum Abschuss (vorher 0.9)
-pause          = 3.2       # Sekunden zwischen zwei Granaten (Ammar, 25.11.2026; vorher 4.5)
-reichweite_min = 9.0       # näher schießt er nicht
-reichweite_max = 42.0
-streuung       = 2.1       # so viele Meter liegt er höchstens daneben (wenn du rennst: mehr)
-ohne_sicht_bis = 7.0       # so viele Sekunden schießt er noch auf die Stelle, an der er dich zuletzt gesehen hat
+health     = 110
+walk_speed     = 2.0
+run_speed     = 4.0
+damage        = 85
+radius         = 4.5
+speed          = 22
+gravity    = 9.8
+aim_time        = 0.8
+break_duration          = 3.2
+range_min = 9.0
+range_max = 42.0
+spread       = 2.1
+no_sight_max = 7.0
 xp_kill        = 250
 
-# Sniper: sieht sehr weit, zielt erst (dabei blitzt sein Zielfernrohr), dann ein starker Schuss.
-# Wer in Bewegung bleibt, wird viel seltener getroffen.
-# Er geht in kein Gebäude und läuft dir nicht hinterher: Er sucht sich draußen eine Stellung mit Sicht auf dich.
 [sniper]
-gesundheit         = 90
-lauf_tempo         = 2.0
-renn_tempo         = 4.8     # schneller Stellungswechsel beim Flankieren oder Hochlaufen
-sichtweite         = 95.0    # Meter (Söldner: 42)
-schaden            = 75      # starker schwerer Treffer (vorher 70)
-zielzeit           = 1.5     # Sekunden im Anschlag bis zum Schuss; so lange blitzt das Zielfernrohr (vorher 2.0)
-eck_halt           = 2.5     # Sekunden: hält den Anschlag auf die letzte Kante, wenn du kurz in Deckung gehst
-repetieren         = 2.8     # Sekunden bis zum nächsten Zielen
-treffer_still      = 0.72    # Trefferchance, wenn du stehst oder schleichst
-treffer_bewegung   = 0.28    # Trefferchance, wenn du läufst
-treffer_sprint     = 0.10    # Trefferchance, wenn du rennst
-flucht_abstand     = 14.0    # kommst du näher, weicht er zurück (und zielt hastiger)
-halte_abstand      = 24.0    # so weit weg von dir sucht er sich seine Stellung; näher kommt er von selbst nie
-stellungswechsel   = 2.2     # Sekunden ohne Sicht auf dich, dann sucht er eine neue Flanke oder erhöhte Stellung
-durchschlag_faktor = 0.55    # Schaden mal diesem Wert beim Durchschuss durch leichte Holzdeckung (Kisten)
-durchschlag_dicke  = 1.65    # maximale Dicke leichter Deckung (Meter), die das schwere Geschoss durchschlägt
+health         = 90
+walk_speed         = 2.0
+run_speed         = 4.8
+sight_range         = 95.0
+damage            = 75
+ads_time           = 1.5
+corner_hold           = 2.5
+bolt_cycle         = 2.8
+hit_still      = 0.72
+hit_moving   = 0.28
+hit_sprint     = 0.10
+retreat_distance     = 14.0
+hold_distance      = 24.0
+reposition_time   = 2.2
+penetration_factor = 0.55
+penetration_thickness  = 1.65
 xp_kill            = 300
 
-# Sprengläufer (Bomber): rennt schreiend mit erhobenen Armen und Sprengstoffweste auf dich zu
-# und explodiert in deiner Nähe. Macht massiven Schaden, tötet einen Spieler mit voller Panzerung aber nicht sofort.
 [bomber]
-gesundheit     = 85
-lauf_tempo     = 3.2
-renn_tempo     = 6.2     # sprintet direkt auf dich zu
-schaden        = 230     # in der Mitte; bei voller Panzerung (150 HP + 180 Panzerung = 330) überlebt man schwer verletzt
-radius         = 5.2     # Meter Explosionsradius beim Selbstzünden
-tod_schaden    = 230     # Schaden der Explosion, wenn er erschossen/getötet wird
-tod_radius     = 7.5     # größerer Explosionsradius beim Tod, damit umliegende Gegner sterben
-zuend_abstand  = 2.6     # Meter: ab hier startet der kurze Zünder
-zuend_zeit     = 0.45    # Sekunden kurzes Warnsignal vor der Explosion
-schrei_abstand = 28.0    # Meter: ab hier hört man seinen Kampfschrei
-schrei_pause   = 3.2     # Sekunden zwischen den Schreien
+health     = 85
+walk_speed     = 3.2
+run_speed     = 6.2
+damage        = 230
+radius         = 5.2
+death_damage    = 230
+death_radius     = 7.5
+detonate_distance  = 2.6
+fuse_time     = 0.45
+scream_range = 28.0
+scream_interval   = 3.2
 xp_kill        = 220
 
-# Schildträger (Breacher): rückt langsam hinter einem großen ballistischen Schild mit Pistole vor.
-# So kommt man ihm bei: Sichtfenster im Schild zerschießen (danach Kopfschüsse durch das Fenster!),
-# auf Füße/Beine unter dem Schild zielen, flankieren (er dreht sich langsam) oder mit Blendgranate/Explosion
-# ins Taumeln bringen, sodass er seine Deckung öffnet.
-[schildtraeger]
-gesundheit       = 160
-fenster          = 90      # Haltbarkeit des Glas-Sichtfensters im Schild (zerschießbar wie ein Helm)
-lauf_tempo       = 1.65    # Meter pro Sekunde (langsamer als ein Soldat; er rennt nie)
-dreh_tempo       = 115     # Grad pro Sekunde (begrenzt, damit man ihn flankieren kann)
-schild_ap_faktor = 0.25    # reduzierter Durchschlag-Faktor bei starker panzerbrechender Munition auf die Schildplatte
-explosion_faktor = 0.55    # Explosionen von vorn werden durch den Schild etwas gedämpft
-taumel_explosion = 2.2     # Sekunden offene Deckung (Taumeln) nach einer Explosion
-taumel_blend     = 2.6     # Sekunden offene Deckung nach einer Blendgranate
-schaden          = 10      # Pistolen-Schaden pro Schuss
-feuerrate        = 240     # Schuss pro Minute
-feuerstoss       = 4       # Schüsse pro Feuerstoß
-feuerstoss_pause = 1.55    # Sekunden zwischen zwei Feuerstößen
-treffer_nah      = 0.38    # Trefferchance auf 5 Meter
-treffer_fern     = 0.09    # Trefferchance an der Reichweitengrenze
-reichweite       = 26.0    # Meter: Pistolen-Kampfreichweite
-kampf_abstand    = 4.5     # rückt nah heran, um Druck aufzubauen
+[shieldbearer]
+health       = 160
+window          = 90
+walk_speed       = 1.65
+turn_speed       = 115
+shield_ap_factor = 0.25
+explosion_factor = 0.55
+stagger_explosion = 2.2
+stagger_flash     = 2.6
+damage          = 10
+fire_rate        = 240
+burst_count       = 4
+burst_pause = 1.55
+hit_near      = 0.38
+hit_far     = 0.09
+range       = 26.0
+combat_distance    = 4.5
 xp_kill          = 300
 
 # --- Boss-Offensive Phase 1 (28.11.2026): Pyromane, Phantom, Techniker ---
 
-# Pyromane (Flächenkontrolle & Rücken-Schwachstelle): Söldner im gelb-schwarzen Hitzeschutz-Anzug
-# mit Flammenwerfer, Brandgranaten und großem orange-rotem Drucktank auf dem Rücken.
-[pyromane]
-gesundheit               = 1000    # ~900-1100 HP laut PLAN.md
-panzer_faktor            = 0.75    # hitzebeständiger Schutzanzug am Rumpf
-explosion_faktor         = 0.70    # steckt Explosionen etwas besser weg
-lauf_tempo               = 1.9
-renn_tempo               = 3.2
-dreh_tempo               = 105     # Grad/s (schwerer Hitzeschutz-Boss -> Flankieren auf den Rückentank auch im Solo machbar)
-flamme_schaden_sek       = 44.0    # Schaden pro Sekunde im Flammenwerfer-Strahl
-flamme_reichweite        = 11.5    # Meter Reichweite des Flammenwerfers
-flamme_winkel            = 22.0    # Grad: halber Kegelwinkel des Flammenstrahls
-flamme_dauer             = 3.4     # Sekunden Feuerstoß am Stück
-flamme_pause             = 1.8     # Sekunden Abkühlpause
-flamme_feld_intervall    = 1.1     # Sekunden: legt beim Sprühen brennende Feuerfelder
-feuerfeld_radius         = 2.6     # Meter Radius der Feuerfelder
-feuerfeld_dauer          = 6.0     # Sekunden Brenndauer
-feuerfeld_schaden_sek    = 26.0    # Schaden/s im Feuerfeld
-brandgranate_abstand_min = 9.0
-brandgranate_abstand_max = 30.0
-brandgranate_pause       = 6.5     # Sekunden zwischen Brandgranaten
-brandgranate_tempo       = 18.0
-tank_hp                  = 140     # HP des Kraftstofftanks auf dem Rücken
-tank_explosion_schaden   = 380     # großer Sofort-Schaden am Pyromanen bei Tank-Explosion
-tank_umgebung_schaden    = 140     # Explosionsschaden im Umkreis
-tank_umgebung_radius     = 6.5     # Meter Radius der Tank-Explosion
-tank_taumel              = 2.8     # Sekunden Taumeln nach Tank-Explosion
-reserve_schaden          = 11      # Reserve-Pistole nach Flammenwerfer-Ausfall
-reserve_feuerrate        = 260
-reserve_feuerstoss       = 4
+[pyro]
+health               = 1000
+armor_factor            = 0.75
+explosion_factor         = 0.70
+walk_speed               = 1.9
+run_speed               = 3.2
+turn_speed               = 105
+flame_damage_sec       = 44.0
+flame_range        = 11.5
+flame_angle            = 22.0
+flame_duration             = 3.4
+flame_cooldown             = 1.8
+flame_pool_interval    = 1.1
+fire_pool_radius         = 2.6
+fire_pool_duration          = 6.0
+fire_pool_damage_sec    = 26.0
+incendiary_range_min = 9.0
+incendiary_range_max = 30.0
+incendiary_cooldown       = 6.5
+incendiary_speed       = 18.0
+tank_hp                  = 140
+tank_explosion_damage   = 380
+tank_aoe_damage    = 140
+tank_aoe_radius     = 6.5
+tank_stagger              = 2.8
+reserve_damage          = 11
+reserve_fire_rate        = 260
+reserve_burst       = 4
 reserve_pause            = 1.4
-reserve_treffer_nah      = 0.42
-reserve_treffer_fern     = 0.12
-reserve_reichweite       = 26.0
+reserve_hit_near      = 0.42
+reserve_hit_far     = 0.12
+reserve_range       = 26.0
 xp_kill                  = 850
 
-# Das Phantom (Hochmobiler Ninja-Attentäter mit 3er-Shuriken-Salve & Teleport-Katana-Konter):
-# Rennt im Zickzack und wirft 3er-Salven aus Shurikens; bei Treffer sofortiger Teleport hinter den Schützen,
-# Rauchwolke neben dem Spieler, 0,5 s Betäubung und gewaltiger Katana-Hieb (mit Cooldown).
 [phantom]
-gesundheit              = 350
-lauf_tempo              = 3.4
-renn_tempo              = 6.2      # schneller Zickzack-Ansturm
-dreh_tempo              = 420
-haken_weite             = 4.0      # Meter: Zickzack-Haken
-haken_takt              = 0.55     # Sekunden zwischen Richtungswechseln
-shuriken_anzahl         = 3        # 3 Shurikens schnell hintereinander pro Salve
-shuriken_salve_abstand  = 0.16     # Sekunden Abstand zwischen zwei Würfen in einer 3er-Salve
-shuriken_streuung       = 1.4      # Grad leichte Zielstreuung pro Wurf
-shuriken_schaden        = 24       # Schaden pro einzelnem Shuriken-Treffer
-shuriken_tempo          = 34.0     # Fluggeschwindigkeit (Meter pro Sekunde)
-shuriken_schwerkraft    = 1.8      # leichter Bogen (m/s²) für realistischen, flachen Flug
-shuriken_pause          = 1.35     # Sekunden Pause zwischen zwei 3er-Salven
-shuriken_reichweite     = 36.0     # Meter maximale Wurfweite
-teleport_abklingzeit    = 11.0     # Sekunden Cooldown nach Teleport-Katana-Konter
-teleport_hinter_abstand = 1.75     # Meter hinter dem Schützen
-rauch_dauer             = 6.5
-rauch_radius            = 4.0
-betaebung_dauer         = 0.50     # Sekunden Betäubung (exakt 0,5 s laut PLAN.md)
-katana_ausholen         = 0.32     # Sekunden kurzes Ausholen nach Ziehen
-katana_dauer            = 0.65     # Sekunden gesamte Katana-Animation
-katana_schaden          = 135      # gewaltiger Katana-Schaden
-katana_reichweite       = 2.9
-katana_pause            = 1.6
+health              = 350
+walk_speed              = 3.4
+run_speed              = 6.2
+turn_speed              = 420
+zig_width             = 4.0
+zig_interval              = 0.55
+shuriken_count         = 3
+shuriken_burst_interval  = 0.16
+shuriken_spread       = 1.4
+shuriken_damage        = 24
+shuriken_speed          = 34.0
+shuriken_gravity    = 1.8
+shuriken_cooldown          = 1.35
+shuriken_range     = 36.0
+teleport_cooldown    = 11.0
+teleport_behind_distance = 1.75
+smoke_duration             = 6.5
+smoke_radius            = 4.0
+stun_duration         = 0.50
+katana_windup         = 0.32
+katana_duration            = 0.65
+katana_damage          = 135
+katana_range       = 2.9
+katana_cooldown            = 1.6
 xp_kill                 = 900
 
-# Der Techniker / Pionier (Gadgets, Sentry Guns & Drohnen-Falle):
-# Platziert bis zu 3 Sentry Guns mit rotem Ziel-Laser, trägt schwebende Schutz-Drohne (Schutz/Regen)
-# und wirft EMP-Granaten. Drohnen-Abschuss -> Explosion + Taumeln + Sentry-Aggro-Twist auf Zerstörer!
-[techniker]
-gesundheit               = 850     # ~850 HP laut PLAN.md
-lauf_tempo               = 2.1
-renn_tempo               = 3.8
-dreh_tempo               = 240
-kampf_abstand            = 14.0
-schaden                  = 10
-feuerrate                = 520
-feuerstoss               = 5
-feuerstoss_pause         = 1.45
-treffer_nah              = 0.36
-treffer_fern             = 0.10
-reichweite               = 32.0
-drohne_hp                = 140     # eigene abschießbare HP der Schutz-Drohne
-drohne_schutz_faktor     = 0.55    # Schaden am Techniker mal diesem Wert, solange Drohne aktiv
-drohne_regen_sek         = 14.0    # HP/s Regeneration für den Techniker, solange Drohne aktiv
-drohne_explosion_schaden = 240     # Sofort-Schaden am Techniker bei Drohnen-Abschuss
-drohne_explosion_radius  = 4.0
-drohne_taumel            = 3.0     # Sekunden Betäubung/Taumeln nach Drohnen-Explosion
-sentry_max               = 3       # bis zu 3 aktive Sentry Guns pro Techniker
+[technician]
+health               = 850
+walk_speed               = 2.1
+run_speed               = 3.8
+turn_speed               = 240
+combat_distance            = 14.0
+damage                  = 10
+fire_rate                = 520
+burst_count               = 5
+burst_pause         = 1.45
+hit_near              = 0.36
+hit_far             = 0.10
+range               = 32.0
+drone_hp                = 140
+drone_shield_factor     = 0.55
+drone_regen_sec         = 14.0
+drone_explosion_damage = 240
+drone_explosion_radius  = 4.0
+drone_stagger            = 3.0
+sentry_max               = 3
 sentry_hp                = 130
-sentry_aufbau_dauer      = 0.85
-sentry_abklingzeit       = 9.0
-sentry_schaden           = 7
-sentry_feuerrate         = 420
-sentry_reichweite        = 26.0
-sentry_dreh_tempo        = 190
-sentry_anvisier_zeit     = 0.65    # Sekunden roter Ziel-Laser vor dem ersten Schuss
-sentry_prio_faktor       = 0.55    # kürzere Anvisierzeit im Aggro-Twist
-sentry_treffer_nah       = 0.44
-sentry_treffer_fern      = 0.14
-emp_abklingzeit          = 10.5
-emp_reichweite_min       = 6.0
-emp_reichweite_max       = 28.0
-emp_radius               = 8.0     # Meter Wirkradius (vorher 6.0)
-emp_dauer                = 6.0     # Sekunden Elektronik-/HUD-/Visier-Ausfall (vorher 4.5)
-emp_zuender              = 1.6
-emp_schaden              = 25      # HP-Schock-Schaden ohne Panzerung (vorher 18)
-emp_panzer_schaden       = 55      # hoher Schock-Schaden gegen Panzerplatten (~1 Platte)
-emp_schock_dauer         = 1.8     # Sekunden Sprint-/Rutsch-Sperre & Verlangsamung
-emp_schock_tempo_faktor  = 0.72    # Lauftempo-Faktor während des Elektro-Schocks (-28 %)
-emp_sentry_faktor        = 0.50    # Anvisierzeit-Faktor der Sentry Guns gegen EMP-Ziele (2x schneller)
+sentry_deploy_duration      = 0.85
+sentry_cooldown       = 9.0
+sentry_damage           = 7
+sentry_fire_rate         = 420
+sentry_range        = 26.0
+sentry_turn_speed        = 190
+sentry_lock_time     = 0.65
+sentry_prio_factor       = 0.55
+sentry_hit_near       = 0.44
+sentry_hit_far      = 0.14
+emp_cooldown          = 10.5
+emp_range_min       = 6.0
+emp_range_max       = 28.0
+emp_radius               = 8.0
+emp_duration                = 6.0
+emp_fuse              = 1.6
+emp_damage              = 25
+emp_armor_damage       = 55
+emp_shock_duration         = 1.8
+emp_shock_speed_factor  = 0.72
+emp_sentry_factor        = 0.50
 xp_kill                  = 900
 
-# Wie Gegner dich bemerken. Sichtweite und Sichtwinkel stehen oben bei [soldat].
-[wahrnehmung]
-entdeckung_nah      = 0.25   # Sekunden, bis dich ein Gegner auf 10 m entdeckt hat
-entdeckung_fern     = 1.6    # ... auf der vollen Sichtweite
-entdeckung_geduckt  = 1.6    # geduckt dauert es so viel länger
-entdeckung_still    = 1.3    # stillstehen dauert so viel länger
-laser_faktor        = 2.0    # mit Laser entdecken sie dich so viel schneller ...
-laser_sichtwinkel   = 220    # ... und sehen den Strahl auch weiter seitlich (Grad)
-hoerweite_schuss    = 100    # Schuss ohne Schalldämpfer (mal der Lautstärke der Waffe)
-hoerweite_sprint    = 15     # Schritte beim Sprinten
-hoerweite_gehen     = 6
-hoerweite_geduckt   = 2
-hoerweite_explosion = 80
-suchradius          = 20     # so ungefähr wissen Gegner zu Beginn, wo du bist
-kontakt_nach        = 60     # Sekunden ohne Kontakt, dann erfahren sie deinen Ort
-lampe_reichweite    = 10     # Taschenlampe blendet bis zu dieser Entfernung ...
-lampe_winkel        = 12     # ... im Lichtkegel (Grad zur Mitte) ...
-lampe_max           = 2.0    # ... höchstens so viele Sekunden am Stück
-lampe_treffer_faktor = 0.3   # geblendete Gegner treffen mal diesem Wert
+[perception]
+detect_near      = 0.25
+detect_far     = 1.6
+detect_crouch  = 1.6
+detect_still    = 1.3
+laser_factor        = 2.0
+laser_fov   = 220
+hearing_shot    = 100
+hearing_sprint    = 15
+hearing_walk     = 6
+hearing_crouch   = 2
+hearing_explosion = 80
+search_radius          = 20
+contact_delay        = 60
+light_range    = 10
+light_angle        = 12
+light_max           = 2.0
+light_hit_factor = 0.3
 
-# Wie Gegner kämpfen.
-[verhalten]
-deckung_radius      = 18     # so weit laufen sie höchstens zu einer Deckung
-flanke_chance       = 0.40   # so oft versucht ein Soldat, dich von der Seite zu nehmen
-lugen_min           = 1.8    # Sekunden, die ein Soldat aus der Deckung schießt
-lugen_max           = 3.2
-verstecken_min      = 0.6    # Sekunden, die er sich danach duckt
-verstecken_max      = 1.3
-nach_kontakt_suchen = 6      # so lange sehen sie am letzten bekannten Ort nach
+[behavior]
+cover_radius      = 18
+flank_chance       = 0.40
+peek_min           = 1.8
+peek_max           = 3.2
+hide_min      = 0.6
+hide_max      = 1.3
+search_after_contact = 6
 
-# Gegner werfen Granaten, wenn du dich lange versteckst.
-[gegner_granate]
-schaden        = 120
+[enemy_grenade]
+damage        = 120
 radius         = 6.0
-zuender        = 2.5     # Sekunden ab dem Wurf
-wurf_min       = 8       # Meter
-wurf_max       = 30
-sperre         = 20      # Sekunden, bis derselbe Gegner wieder wirft
-abstand_global = 6       # Sekunden zwischen zwei Gegnergranaten insgesamt
-versteckt      = 3.5     # so lange musst du in Deckung sein, bevor geworfen wird
+detonator        = 2.5
+throw_min       = 8
+throw_max       = 30
+suppress_duration         = 20
+global_cooldown = 6
+hidden      = 3.5
 
-# Was getötete Gegner fallen lassen (der Gepanzerte immer eine Platte).
-[beute]
-platte_chance        = 0.10
-magazin_chance       = 0.30
-liegt                = 65     # Sekunden, dann verschwindet es (genug Zeit auch für Leih-Waffen im Gefecht)
-# Seltene Beute-Drops (v9): Selten (Blau), Episch (Violett), Legendär (Gold / Leih-Waffe)
-selten_chance        = 0.06
-episch_chance        = 0.03
-legendaer_chance     = 0.012
-buff_dauer           = 45.0   # Sekunden Dauer temporärer Runden-Buffs
-schaden_buff_faktor  = 1.25   # Episch: +25 % Waffenschaden
-tempo_buff_faktor    = 1.20   # Selten: +20 % Lauftempo
-nachlade_buff_faktor = 0.80   # Selten: 20 % schnelleres Nachladen
+[loot]
+plate_chance        = 0.10
+ammo_chance       = 0.30
+lying_down                = 65
+rare_chance        = 0.06
+epic_chance        = 0.03
+legendary_chance     = 0.012
+buff_duration           = 45.0
+damage_buff_factor  = 1.25
+speed_buff_factor    = 1.20
+reload_buff_factor = 0.80
 
-# --- Phase 2: BIG BOSS „Kommandant VEX“ (erscheint alle 10 Wellen als eigene Endboss-Welle) ---
-[kommandant_vex]
-gesundheit                = 17000   # Basis-Boss-HP in Welle 10 (Solo, Gigant-Mech-Boss)
-panzer_faktor             = 0.65    # Außenpanzerung am Rumpf dämpft Körpertreffer
-glieder_faktor            = 0.80    # Exo-Anzug an Armen/Beinen
-explosion_faktor          = 0.70    # Dämpfung gegen Explosionen
-kopf_faktor               = 1.45    # Visier-Kopftreffer-Bonus
-phase2_schwelle           = 0.66    # Ab <= 66 % HP: Phase 2 (Belagerungs-Protokoll + Panzerabwurf)
-phase3_schwelle           = 0.33    # Ab <= 33 % HP: Phase 3 (Overdrive + Leibwächter + Napalm/Sprung)
-lauf_tempo                = 1.7     # m/s in Phase 1 (schwerer, bedrohlicher 5,5-m-Koloss)
-phase2_tempo              = 2.9     # m/s in Phase 2 (nach Abwurf der Außenpanzerung)
-phase3_tempo              = 3.6     # m/s in Phase 3 (Overdrive)
-dreh_tempo                = 115     # Grad/s (langsameres, schwereres Mech-Drehen)
-sichtweite                = 65.0    # Meter
-kampf_abstand             = 16.0    # Meter bevorzugter Gefechtsabstand
-landung_dauer             = 2.5     # Sekunden epischer Raketendüsen-Abstieg mitten in der Arena
-landung_hoehe             = 24.0    # Meter Starthöhe beim Abstieg (epischer 5,5-m-Gigant-Drop)
-landung_radius            = 7.0     # Meter Schockwellen-Radius bei Landung
-landung_schaden           = 35.0    # Aufprall-Schaden direkt im Zentrum
-schaden                   = 24      # Kombi-Salvengewehr: Schaden pro Schuss
-feuerrate                 = 200     # Schuss/min
-feuerstoss                = 4       # Schüsse pro Feuerstoß
-feuerstoss_pause          = 2.4     # Sekunden zwischen Salven (slow-paced Rhythmus)
-treffer_nah               = 0.71    # Trefferchance nah
-treffer_fern              = 0.42    # Trefferchance fern
-reichweite                = 65.0    # Meter
-laser_vorlauf             = 1.4     # Sekunden klar lesbare rote Laser-Vorwarnung vor Durchschuss
-laser_schaden             = 55.0    # Schaden des angekündigten Durchschusses
-laser_abklingzeit         = 16.0    # Sekunden Cooldown (slow-paced)
-laser_reichweite          = 60.0    # Meter
-moerser_abklingzeit       = 20.0    # Sekunden Cooldown Mörser-Sperrfeuer
-moerser_anzahl            = 3       # Gefahrenkreise am Boden
-moerser_vorlauf           = 2.0     # Sekunden Vorwarnzeit bis Einschlag
-moerser_radius            = 5.5     # Meter Radius pro Mörser-Kreis
-moerser_schaden           = 55.0    # Max-Schaden im Zentrum
-fackel_abklingzeit        = 30.0    # Sekunden Cooldown rote Verstärkungs-Fackel
-rakete_vorlauf            = 1.5     # Sekunden 3-Ziel-Laser-Warnung vor Raketen-Fächer
-rakete_schaden            = 52.0    # Schaden je Schulter-Rakete
-rakete_radius             = 5.5     # Meter Explosionsradius
-rakete_abklingzeit        = 16.0    # Sekunden Cooldown
-rakete_anzahl             = 3       # gleichzeitige Raketen im Fächer
-schild_max                = 5000.0  # Schild-HP bei Schild-Überladung (kein Schild-Regen während aktiv -> +50 % HP)
-schild_regen_sek          = 0.0     # Kein Schild-Regen während aktiver Schild-Überladung (Schlüssel bleibt kompatibel)
-ueberladung_abklingzeit   = 20.0    # Sekunden Cooldown Schild-Überladung
-ueberladung_schock_schaden = 40.0   # Nahbereichs-Impuls bei Schild-Überladung
-ueberladung_radius        = 8.0     # Meter
-stromausfall_dauer        = 15.0    # Sekunden Boss-Stromausfall-Hack (~15 s Dunkelheit)
-stromausfall_abklingzeit  = 45.0    # Sekunden Cooldown
-napalm_abklingzeit        = 22.0    # Sekunden Cooldown Napalm-Teppich
-napalm_dauer              = 6.5     # Sekunden Brenndauer der Feuerlinie
-napalm_dps                = 24.0    # Schaden/s im Napalm-Teppich
-napalm_laenge             = 20.0    # Meter Länge der Feuerlinie
-napalm_breite             = 7.4     # Meter Breite der Feuerlinie
-sprung_abklingzeit        = 18.0    # Sekunden Cooldown Exo-Sprung
-sprung_dauer              = 1.0     # Sekunden Flugzeit
-sprung_schaden            = 45.0    # Schockwellen-Schaden bei Aufschlag
-sprung_radius             = 5.5     # Meter Schockwellen-Radius
-modul_raketen_hp          = 1200.0  # HP Schulter-Raketenwerfer (Zerstörung -> Raketenfächer aus)
-modul_links_hp            = 1100.0  # HP linkes Energie-Modul
-modul_rechts_hp           = 1100.0  # HP rechtes Energie-Modul
-modul_panzerung_hp        = 1800.0  # HP absprengbare Brust-/Schulterpanzerung
-modul_bruch_bonus_schaden = 600.0   # Sofort-Bonus-Schaden bei Modul-Zerstörung
-modul_taumel              = 2.2     # Sekunden Taumeln bei Modul-Zerstörung
-leibwaechter_hp_faktor    = 0.55    # Leibwächter-Boss-HP relativ zur regulären Boss-HP (0.50..0.60)
-overdrive_cooldown_faktor = 0.80    # Sanft verkürzte Cooldowns in Phase 3 (Overdrive, bleibt slow-paced)
-xp_kill                   = 3500    # Großer Boss-Kill-XP-Jackpot
-xp_kopfschuss             = 500     # Extra-XP bei Kopfschuss-Finish
-team_bonus_xp             = 1500    # Team-Jackpot-XP für alle Spieler beim Sieg
-buff_wellen               = 3       # Dauer des zufälligen Sieger-Buffs in Wellen
-buff_schaden_faktor       = 1.25    # +25 % Waffenschaden
-buff_tempo_faktor         = 1.20    # +20 % Lauftempo
-buff_feuerrate_faktor     = 1.20    # +20 % Feuerrate
-buff_nachlade_faktor      = 0.75    # 25 % schnelleres Nachladen
+# --- Phase 2: BIG BOSS „Kommandant VEX“ (erscheint alle 10 Waves als eigene Endboss-Welle) ---
+[commander_vex]
+health                = 17000
+armor_factor             = 0.65
+limb_factor            = 0.80
+explosion_factor          = 0.70
+head_factor               = 1.45
+phase2_threshold           = 0.66
+phase3_threshold           = 0.33
+walk_speed                = 1.7
+phase2_speed              = 2.9
+phase3_speed              = 3.6
+turn_speed                = 115
+sight_range                = 65.0
+combat_distance             = 16.0
+landing_duration             = 2.5
+landing_height             = 24.0
+landing_radius            = 7.0
+landing_damage           = 35.0
+damage                   = 24
+fire_rate                 = 200
+burst_count                = 4
+burst_pause          = 2.4
+hit_near               = 0.71
+hit_far              = 0.42
+range                = 65.0
+laser_windup             = 1.4
+laser_damage             = 55.0
+laser_cooldown         = 16.0
+laser_range          = 60.0
+mortar_cooldown       = 20.0
+mortar_count            = 3
+mortar_windup           = 2.0
+mortar_radius            = 5.5
+mortar_damage           = 55.0
+flare_cooldown        = 30.0
+rocket_windup            = 1.5
+rocket_damage            = 52.0
+rocket_radius             = 5.5
+rocket_cooldown        = 16.0
+rocket_count             = 3
+shield_max                = 5000.0
+shield_regen_sec          = 0.0
+overload_cooldown   = 20.0
+overload_shock_damage = 40.0
+overload_radius        = 8.0
+blackout_duration        = 15.0
+blackout_cooldown  = 45.0
+napalm_cooldown        = 22.0
+napalm_duration              = 6.5
+napalm_dps                = 24.0
+napalm_length             = 20.0
+napalm_width             = 7.4
+jump_cooldown        = 18.0
+jump_duration              = 1.0
+jump_damage            = 45.0
+jump_radius             = 5.5
+module_rockets_hp          = 1200.0
+module_left_hp            = 1100.0
+module_right_hp           = 1100.0
+module_armor_hp        = 1800.0
+module_break_bonus_damage = 600.0
+module_stagger              = 2.2
+bodyguard_hp_factor    = 0.55
+overdrive_cooldown_factor = 0.80
+xp_kill                   = 3500
+xp_headshot             = 500
+team_bonus_xp             = 1500
+buff_waves               = 3
+buff_damage_factor       = 1.25
+buff_speed_factor         = 1.20
+buff_fire_rate_factor     = 1.20
+buff_reload_factor      = 0.75
 

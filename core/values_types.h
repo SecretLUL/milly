@@ -33,14 +33,14 @@ enum class Slot : std::uint8_t {
     Seitenschiene,
     Abzug,
     UmbauKit,
-    Kosmetik,  // Tarnmuster (die Kennung bleibt "kosmetik", damit alte Bauten lesbar bleiben)
+    Kosmetik,  // Tarnmuster (die Kennung bleibt "cosmetic", damit alte Bauten lesbar bleiben)
     Anhaenger, // M4b: eigener Platz, damit Tarnmuster und Anhänger zugleich passen
 };
 inline constexpr int SLOT_ANZAHL = 13;
 // Nur Aussehen: Tarnmuster und Anhänger.
 inline bool istKosmetik(Slot slot) { return slot == Slot::Kosmetik || slot == Slot::Anhaenger; }
 
-// Name des Slots in den Textdateien, z. B. "muendung".
+// Name des Slots in den Textdateien, z. B. "muzzle".
 const char* slotKennung(Slot slot);
 // Name des Slots zum Anzeigen, z. B. "Mündung".
 const char* slotTitel(Slot slot);
@@ -78,7 +78,7 @@ std::optional<FeldAusruestungArt> feldAusKennung(const std::string& kennung);
 struct FeldInfo {
     FeldAusruestungArt art = FeldAusruestungArt::Munitionskiste;
     const char* kennung = "";      // wie feldKennung (Loadout-Text „feld=…“)
-    const char* symbol = "";       // SVG-Symbolname, z. B. "feld_munition"
+    const char* symbol = "";       // SVG-Symbolname, z. B. "field_ammo"
     const char* kurzSchluessel = "";
     const char* kurzStandard = "";
     const char* langSchluessel = "";
@@ -115,7 +115,7 @@ inline constexpr std::array<KillstreakArt, KILLSTREAK_PLAETZE> STANDARD_KILLSTRE
 };
 struct KillstreakInfo {
     KillstreakArt art = KillstreakArt::Uav;
-    const char* kennung = "";                // Serialisierung, z. B. "uav", "moerser", "overdrive"
+    const char* kennung = "";                // Serialisierung, z. B. "uav", "mortar", "overdrive"
     const char* nameSchluessel = "";         // de.toml-Schlüssel für den Anzeigenamen
     const char* kurzSchluessel = "";         // de.toml-Schlüssel für den Kurznamen
     const char* beschreibungSchluessel = ""; // de.toml-Schlüssel für die 1-Zeilen-Beschreibung
@@ -218,7 +218,7 @@ enum class WaffenKlasse : std::uint8_t {
 inline constexpr int WAFFEN_ANZAHL = 17;
 inline constexpr int MAX_WAFFEN_PLAETZE = 3; // Primär + Sekundär (+ Spezialwaffe mit Perk „Waffenmeister“)
 
-// Name der Klasse in den Textdateien, z. B. "mp".
+// Name der Klasse in den Textdateien, z. B. "smg".
 const char* waffenKennung(WaffenKlasse klasse);
 std::optional<WaffenKlasse> waffeAusKennung(const std::string& kennung);
 // Rollen der Waffenklassen: Primärwaffen (Platz 1), Pistolen (Platz 2), Spezialwaffen (Platz 2 oder mit Waffenmeister Platz 3).
@@ -268,7 +268,7 @@ inline bool istSpezialKategorie(WaffenKategorie kategorie) { return kategorie ==
 // mehrere Waffen passt, steht hier einmal pro Waffe (mit den Werten für diese Waffe).
 // „relativ“ heißt: 0.10 = 10 % mehr, -0.15 = 15 % weniger.
 struct AttachmentWerte {
-    std::string id;           // Name des Abschnitts, z. B. "muendungsbremse"
+    std::string id;           // Name des Abschnitts, z. B. "muzzle_brake"
     std::string name;         // zum Anzeigen, z. B. "Mündungsbremse"
     std::string beschreibung; // ein Satz für die Werkbank
     std::string modell;       // wie das Teil an der Waffe aussieht

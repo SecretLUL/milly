@@ -22,30 +22,30 @@ namespace {
 
 const char* balkenName(const KernBalken& b) {
     switch (b.art) {
-    case KernBalkenArt::Schaden: return T("werkbank.wirkung_schaden", "Schaden");
-    case KernBalkenArt::Feuerrate: return T("werkbank.wirkung_feuerrate", "Feuerrate");
+    case KernBalkenArt::Schaden: return T("workbench.damage", "Damage");
+    case KernBalkenArt::Feuerrate: return T("workbench.fire_rate", "Fire rate");
     case KernBalkenArt::Reichweite:
-        return b.flugtempo ? T("werkbank.wirkung_projektiltempo", "Flugtempo") : T("werkbank.wirkung_reichweite", "Reichweite");
-    case KernBalkenArt::Kontrolle: return T("werkbank.wechsler_stat_kontrolle", "Kontrolle");
-    case KernBalkenArt::Mobilitaet: return T("werkbank.wechsler_stat_mobilitaet", "Mobilität");
-    case KernBalkenArt::Handhabung: return T("werkbank.stat_handhabung", "Handhabung");
+        return b.flugtempo ? T("workbench.projectile_speed", "Projectile speed") : T("workbench.range", "Range");
+    case KernBalkenArt::Kontrolle: return T("workbench.control", "Control");
+    case KernBalkenArt::Mobilitaet: return T("workbench.mobility", "Mobility");
+    case KernBalkenArt::Handhabung: return T("workbench.handling", "Handling");
     }
     return "";
 }
 
 const char* balkenErklaerung(const KernBalken& b) {
     switch (b.art) {
-    case KernBalkenArt::Schaden: return T("werkbank.balken_tip_schaden", "Schaden pro Schuss auf kurze Entfernung.");
-    case KernBalkenArt::Feuerrate: return T("werkbank.balken_tip_feuerrate", "Schüsse pro Minute.");
+    case KernBalkenArt::Schaden: return T("workbench.damage_per_shot_at_close", "Damage per shot at close range.");
+    case KernBalkenArt::Feuerrate: return T("workbench.shots_per_minute", "Shots per minute.");
     case KernBalkenArt::Reichweite:
-        return b.flugtempo ? T("werkbank.balken_tip_flugtempo", "So schnell fliegt das Geschoss.")
-                           : T("werkbank.balken_tip_reichweite", "Bis zu dieser Entfernung macht die Waffe vollen Schaden.");
+        return b.flugtempo ? T("workbench.how_fast_the_projectile_travels", "How fast the projectile travels.")
+                           : T("workbench.the_weapon_deals_full_damage", "The weapon deals full damage up to this distance.");
     case KernBalkenArt::Kontrolle:
-        return T("werkbank.balken_tip_kontrolle", "Wie ruhig die Waffe bleibt: Rückstoß, Streuung und Wackeln im Visier.");
+        return T("workbench.how_steady_the_weapon_stays", "How steady the weapon stays: recoil, spread and sway when aiming.");
     case KernBalkenArt::Mobilitaet:
-        return T("werkbank.balken_tip_mobilitaet", "Wie schnell du mit der Waffe bist: Laufen, Bewegen im Visier, Rutschen.");
+        return T("workbench.how_fast_you_move_with", "How fast you move with the weapon: running, moving while aiming, sliding.");
     case KernBalkenArt::Handhabung:
-        return T("werkbank.balken_tip_handhabung", "Wie schnell die Waffe schussbereit ist: Zielen, Sprint zu Schuss, Ziehen, Nachladen.");
+        return T("workbench.how_quickly_the_weapon_is", "How quickly the weapon is ready to fire: aiming, sprint to shot, drawing, reloading.");
     }
     return "";
 }
@@ -75,7 +75,7 @@ float zeichneAltNeu(ImDrawList* dl, const Stil& s, float m, float rechtsX, float
     const float pad = 4.0f * m;
     auto messe = [&](float gg, float* pfeilH, float* pfeilB, ImVec2* sAlt, ImVec2* sNeu) {
         *pfeilH = std::round(0.74f * gg);
-        *pfeilB = symbole().breite("pfeil_rechts", *pfeilH);
+        *pfeilB = symbole().breite("arrow_right", *pfeilH);
         *sAlt = schriftNormal()->CalcTextSizeA(gg, 10000.0f, 0.0f, alt.c_str());
         *sNeu = schriftFett()->CalcTextSizeA(gg, 10000.0f, 0.0f, neu.c_str());
         return sAlt->x + *pfeilB + 2.0f * pad + sNeu->x;
@@ -91,7 +91,7 @@ float zeichneAltNeu(ImDrawList* dl, const Stil& s, float m, float rechtsX, float
     const float xPfeil = xNeu - pad - pfeilB;
     const float xAlt = xPfeil - pad - sAlt.x;
     dl->AddText(schriftNormal(), g, ImVec2(std::round(xAlt), std::round(mitteY - 0.5f * sAlt.y)), BLASS, alt.c_str());
-    menueSymbolBei(dl, "pfeil_rechts", std::round(xPfeil), std::round(mitteY - 0.5f * pfeilH), pfeilH, stilFarbe(s.akzentHell));
+    menueSymbolBei(dl, "arrow_right", std::round(xPfeil), std::round(mitteY - 0.5f * pfeilH), pfeilH, stilFarbe(s.akzentHell));
     dl->AddText(schriftFett(), g, ImVec2(std::round(xNeu), std::round(mitteY - 0.5f * sNeu.y)), farbe, neu.c_str());
     return xAlt;
 }
@@ -103,35 +103,35 @@ struct AenderungName {
     const char* standard;
 };
 const AenderungName AENDERUNG_NAMEN[] = {
-    {"magazin", "werkbank_aenderung.magazin", "Magazin"},
-    {"lautstaerke", "werkbank_aenderung.lautstaerke", "Lautstärke"},
-    {"muendungsfeuer", "werkbank_aenderung.muendungsfeuer", "Mündungsfeuer"},
-    {"gegen_panzerung", "werkbank_aenderung.gegen_panzerung", "Schaden gegen Panzerung"},
-    {"gegen_ungepanzerte", "werkbank_aenderung.gegen_ungepanzerte", "Schaden gegen Ungepanzerte"},
-    {"durchschlag", "werkbank_aenderung.durchschlag", "Durchschlag"},
-    {"explosionsradius", "werkbank_aenderung.explosionsradius", "Explosionsradius"},
-    {"zoom", "werkbank_aenderung.zoom", "Zoom"},
-    {"kugeln", "werkbank_aenderung.kugeln", "Kugeln pro Schuss"},
-    {"brandschaden", "werkbank_aenderung.brandschaden", "Brandschaden"},
-    {"zweibein", "werkbank_aenderung.zweibein", "Rückstoß, wenn aufgelegt"},
-    {"zweites_nachladen", "werkbank_aenderung.zweites_nachladen", "Jedes zweite Nachladen"},
-    {"feuerstoss", "werkbank_aenderung.feuerstoss", "Feuerrate im Feuerstoß"},
-    {"schnelle_patronen", "werkbank_aenderung.schnelle_patronen", "Schnell geladene Patronen"},
-    {"optik_rotpunkt", "werkbank_aenderung.optik_rotpunkt", "Rotpunkt-Visier"},
-    {"optik_holo", "werkbank_aenderung.optik_holo", "Holo-Visier"},
-    {"optik_waermebild", "werkbank_aenderung.optik_waermebild", "Wärmebild"},
-    {"unterlauf_granatwerfer", "werkbank_aenderung.unterlauf_granatwerfer", "Zweite Waffe: Granatwerfer"},
-    {"unterlauf_schrot", "werkbank_aenderung.unterlauf_schrot", "Zweite Waffe: Schrot"},
-    {"sprengbolzen", "werkbank_aenderung.sprengbolzen", "Sprengspitze"},
-    {"blendbolzen", "werkbank_aenderung.blendbolzen", "Blendspitze"},
-    {"rauchbolzen", "werkbank_aenderung.rauchbolzen", "Rauchspitze"},
-    {"laser", "werkbank_aenderung.laser", "Laserstrahl"},
-    {"lampe", "werkbank_aenderung.lampe", "Taschenlampe"},
-    {"feuermodi", "werkbank_aenderung.feuermodi", "Feuermodi wählbar"},
-    {"keine_leuchtspur", "werkbank_aenderung.keine_leuchtspur", "Keine Leuchtspur"},
-    {"helm_durchschlag", "werkbank_aenderung.helm_durchschlag", "Durchschlägt Helme"},
-    {"ohne_pumpe", "werkbank_aenderung.ohne_pumpe", "Schießt ohne Pumpen"},
-    {"trommel_nachladen", "werkbank_aenderung.trommel_nachladen", "Lädt alles auf einmal"},
+    {"magazine", "workbench_delta.magazine", "Magazin"},
+    {"lautstaerke", "workbench_delta.volume", "Lautstärke"},
+    {"muendungsfeuer", "workbench_delta.muzzle_flash", "Mündungsfeuer"},
+    {"gegen_panzerung", "workbench_delta.damage_vs_armor", "Schaden gegen Panzerung"},
+    {"gegen_ungepanzerte", "workbench_delta.damage_vs_unarmored", "Schaden gegen Ungepanzerte"},
+    {"durchschlag", "workbench_delta.penetration", "Durchschlag"},
+    {"explosionsradius", "workbench_delta.blast_radius", "Explosionsradius"},
+    {"zoom", "workbench_delta.zoom", "Zoom"},
+    {"kugeln", "workbench_delta.bullets_per_shot", "Kugeln pro Schuss"},
+    {"brandschaden", "workbench_delta.burn_damage", "Brandschaden"},
+    {"bipod", "workbench_delta.recoil_when_bipod_deployed", "Rückstoß, wenn aufgelegt"},
+    {"zweites_nachladen", "workbench_delta.every_second_reload", "Jedes zweite Nachladen"},
+    {"feuerstoss", "workbench_delta.fire_rate_in_burst", "Feuerrate im Feuerstoß"},
+    {"schnelle_patronen", "workbench_delta.fast_loaded_rounds", "Schnell geladene Patronen"},
+    {"optik_rotpunkt", "workbench_delta.red_dot_sight", "Rotpunkt-Visier"},
+    {"optik_holo", "workbench_delta.holo_sight", "Holo-Visier"},
+    {"optik_waermebild", "workbench_delta.thermal_imaging", "Wärmebild"},
+    {"underbarrel_grenade_launcher", "workbench_delta.secondary_weapon_grenade_launcher", "Zweite Waffe: Granatwerfer"},
+    {"underbarrel_buckshot", "workbench_delta.secondary_weapon_shotgun", "Zweite Waffe: Schrot"},
+    {"explosive_bolt", "workbench_delta.explosive_tip", "Sprengspitze"},
+    {"flash_bolt", "workbench_delta.flash_tip", "Blendspitze"},
+    {"smoke_bolt", "workbench_delta.smoke_tip", "Rauchspitze"},
+    {"laser", "workbench_delta.laser_beam", "Laserstrahl"},
+    {"flashlight", "workbench_delta.flashlight", "Taschenlampe"},
+    {"feuermodi", "workbench_delta.selectable_fire_modes", "Feuermodi wählbar"},
+    {"keine_leuchtspur", "workbench_delta.no_tracer", "Keine Leuchtspur"},
+    {"helm_durchschlag", "workbench_delta.penetrates_helmets", "Durchschlägt Helme"},
+    {"ohne_pumpe", "workbench_delta.fires_without_pumping", "Schießt ohne Pumpen"},
+    {"trommel_nachladen", "workbench_delta.loads_everything_at_once", "Lädt alles auf einmal"},
 };
 
 const char* aenderungName(const char* kennung) {
@@ -225,7 +225,7 @@ void zeichneKernBalkenBlock(WerkbankKontext& ctx, ImDrawList* dl, ImVec2 ort, fl
         ImGui::PopID();
         if (ImGui::IsItemHovered()) {
             std::string tip = std::string(balkenName(b)) + ": " + wert + "\n" + balkenErklaerung(b);
-            if (anders) tip += Tf("werkbank.balken_tip_vorher", "\nBisher: {0}", {balkenWertText(v)});
+            if (anders) tip += Tf("workbench.before", "\nBefore: {0}", {balkenWertText(v)});
             ImGui::SetTooltip("%s", tip.c_str());
         }
     }
@@ -251,7 +251,7 @@ int zeichneWeitereAenderungen(WerkbankKontext& ctx, ImDrawList* dl, ImVec2 ort, 
         const float rechts = ort.x + breite;
         float wertLinks = rechts;
         if (ae.schalter) {
-            const char* zustand = ae.nachher > 0.5f ? T("werkbank.aenderung_dazu", "kommt dazu") : T("werkbank.aenderung_weg", "entfällt");
+            const char* zustand = ae.nachher > 0.5f ? T("workbench.added", "added") : T("workbench.removed", "removed");
             const ImVec2 zGr = schriftFett()->CalcTextSizeA(wertG, 10000.0f, 0.0f, zustand);
             wertLinks = rechts - zGr.x;
             dl->AddText(schriftFett(), wertG, ImVec2(std::round(wertLinks), std::round(mitteY - 0.5f * zGr.y)), farbe, zustand);
@@ -266,7 +266,7 @@ int zeichneWeitereAenderungen(WerkbankKontext& ctx, ImDrawList* dl, ImVec2 ort, 
         dl->PopClipRect();
     }
     if (voll < anzahl) {
-        const std::string rest = Tf("werkbank.aenderung_weitere", "+ {0} weitere (siehe Details)", {std::to_string(anzahl - voll)});
+        const std::string rest = Tf("workbench.more_see_details", "+ {0} more (see Details)", {std::to_string(anzahl - voll)});
         const ImVec2 rGr = schriftNormal()->CalcTextSizeA(nameG, 10000.0f, 0.0f, rest.c_str());
         const float mitteY = ort.y + (static_cast<float>(voll) + 0.5f) * zh;
         dl->AddText(schriftNormal(), nameG, ImVec2(ort.x, std::round(mitteY - 0.5f * rGr.y)), BLASS, rest.c_str());

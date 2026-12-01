@@ -34,21 +34,21 @@ constexpr int FPS_SLIDER_UNBEGRENZT = FPS_SLIDER_MAX + 1;
 
 const char* einstellungenReiterName(int r) {
     switch (r) {
-    case 0: return T("einstellungen.reiter_steuerung", "STEUERUNG");
-    case 1: return T("einstellungen.reiter_bild", "BILD");
-    case 2: return T("einstellungen.reiter_ton", "TON");
-    case 3: return T("einstellungen.reiter_anzeige", "ANZEIGE");
-    default: return T("einstellungen.reiter_konto", "KONTO");
+    case 0: return T("settings.controls", "CONTROLS");
+    case 1: return T("settings.video", "VIDEO");
+    case 2: return T("settings.audio", "AUDIO");
+    case 3: return T("settings.display", "DISPLAY");
+    default: return T("settings.account", "ACCOUNT");
     }
 }
 
 const char* einstellungenReiterKlartext(int r) {
     switch (r) {
-    case 0: return T("einstellungen.reiter_steuerung_klein", "Steuerung");
-    case 1: return T("einstellungen.reiter_bild_klein", "Bild");
-    case 2: return T("einstellungen.reiter_ton_klein", "Ton");
-    case 3: return T("einstellungen.reiter_anzeige_klein", "Anzeige");
-    default: return T("einstellungen.reiter_konto_klein", "Konto");
+    case 0: return T("settings.controls_2", "Controls");
+    case 1: return T("settings.video_2", "Video");
+    case 2: return T("settings.audio_2", "Audio");
+    case 3: return T("settings.display_2", "Display");
+    default: return T("settings.account_2", "Account");
     }
 }
 
@@ -62,7 +62,7 @@ std::vector<AufloesungWahl> baueAufloesungen(int monB, int monH, int aktuellB, i
     std::vector<AufloesungWahl> liste;
     const int mb = monB > 0 ? monB : 1920;
     const int mh = monH > 0 ? monH : 1080;
-    liste.push_back({0, 0, Tf("einstellungen.monitor_aufloesung", "Monitor ({0} × {1})", {std::to_string(mb), std::to_string(mh)})});
+    liste.push_back({0, 0, Tf("settings.monitor", "Monitor ({0} × {1})", {std::to_string(mb), std::to_string(mh)})});
 
     static constexpr int KANDIDATEN[][2] = {
         {3840, 2160}, {3440, 1440}, {2560, 1440}, {2560, 1080}, {1920, 1200}, {1920, 1080},
@@ -135,14 +135,14 @@ bool haltenOderUmschalten(const char* label, bool& umschalten, float breite) {
     ImGui::TextUnformatted(label);
     ImGui::SameLine();
     ImGui::SetCursorPosX(startX + breite - 2.0f * knopfB - luecke);
-    if (stilKnopf(T("einstellungen.halten", "Halten"), ImVec2(knopfB, h), !umschalten)) {
+    if (stilKnopf(T("settings.hold", "Hold"), ImVec2(knopfB, h), !umschalten)) {
         if (umschalten) {
             umschalten = false;
             geaendert = true;
         }
     }
     ImGui::SameLine(0.0f, luecke);
-    if (stilKnopf(T("einstellungen.umschalten", "Umschalten"), ImVec2(knopfB, h), umschalten)) {
+    if (stilKnopf(T("settings.toggle", "Toggle"), ImVec2(knopfB, h), umschalten)) {
         if (!umschalten) {
             umschalten = true;
             geaendert = true;
@@ -186,8 +186,8 @@ void zeichneFadenkreuzVorschau(const Einstellungen& e, float breite, float hoehe
     // Kleine Beschriftungen unten in den Ecken.
     const float gKlein = s.schrift * 0.72f;
     d->AddText(s.normal, gKlein, ImVec2(a.x + 8.0f * m, b.y - gKlein - 6.0f * m), IM_COL32(30, 38, 48, 210),
-               T("einstellungen.vorschau_himmel", "Heller Himmel"));
-    const char* rechtsText = T("einstellungen.vorschau_halle", "Dunkle Halle");
+               T("settings.bright_sky", "Bright sky"));
+    const char* rechtsText = T("settings.dark_hall", "Dark hall");
     const float rb = s.normal->CalcTextSizeA(gKlein, 1000.0f, 0.0f, rechtsText).x;
     d->AddText(s.normal, gKlein, ImVec2(b.x - rb - 8.0f * m, b.y - gKlein - 6.0f * m), IM_COL32(175, 185, 196, 200), rechtsText);
 
@@ -251,30 +251,29 @@ void zeichneReiterSteuerung(Einstellungen& e, const EinstellungenDaten& daten, M
     // Oben: Maus links, Halten/Umschalten rechts.
     ImGui::BeginGroup();
     ImGui::PushItemWidth(spalteB);
-    abschnitt(T("einstellungen.abschnitt_maus", "MAUS"));
+    abschnitt(T("settings.mouse", "MOUSE"));
     ImGui::PushItemWidth(std::round(spalteB * 0.56f));
-    ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.empfindlichkeit", "Empfindlichkeit"), &e.mausEmpfindlichkeit, 0.10f, 5.00f, "%.2f");
-    ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.beim_zielen", "Beim Zielen"), &e.zielEmpfindlichkeit, 0.10f, 3.00f, "%.2f");
+    ergebnis.geaendert |= ImGui::SliderFloat(T("settings.sensitivity", "Sensitivity"), &e.mausEmpfindlichkeit, 0.10f, 5.00f, "%.2f");
+    ergebnis.geaendert |= ImGui::SliderFloat(T("settings.while_aiming", "While aiming"), &e.zielEmpfindlichkeit, 0.10f, 3.00f, "%.2f");
     ImGui::PopItemWidth();
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.maus_umkehren", "Maus senkrecht umkehren"), &e.mausUmkehren);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.invert_mouse_vertically", "Invert mouse vertically"), &e.mausUmkehren);
     ImGui::PopItemWidth();
     ImGui::EndGroup();
 
     ImGui::SameLine(spalteB + spaltenAbstand);
     ImGui::BeginGroup();
-    abschnitt(T("einstellungen.abschnitt_halten_umschalten", "HALTEN ODER UMSCHALTEN"));
-    ergebnis.geaendert |= haltenOderUmschalten(T("einstellungen.zielen", "Zielen"), e.zielenUmschalten, spalteB);
-    ergebnis.geaendert |= haltenOderUmschalten(T("einstellungen.ducken", "Ducken"), e.duckenUmschalten, spalteB);
-    ergebnis.geaendert |= haltenOderUmschalten(T("einstellungen.sprinten", "Sprinten"), e.sprintenUmschalten, spalteB);
+    abschnitt(T("settings.hold_or_toggle", "HOLD OR TOGGLE"));
+    ergebnis.geaendert |= haltenOderUmschalten(T("settings.aim", "Aim"), e.zielenUmschalten, spalteB);
+    ergebnis.geaendert |= haltenOderUmschalten(T("settings.crouch", "Crouch"), e.duckenUmschalten, spalteB);
+    ergebnis.geaendert |= haltenOderUmschalten(T("settings.sprint", "Sprint"), e.sprintenUmschalten, spalteB);
     ImGui::EndGroup();
 
     // Mitte: Individuelle Maus-Empfindlichkeit je Zoom-Multiplier.
     ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
-    abschnitt(T("einstellungen.abschnitt_zoom_empfindlichkeit", "ZOOM-EMPFINDLICHKEIT"));
+    abschnitt(T("settings.zoom_sensitivity", "ZOOM SENSITIVITY"));
     ImGui::PushFont(s.normal, s.schrift * 0.82f);
     ImGui::TextColored(s.blass, "%s",
-                       T("einstellungen.zoom_empfindlichkeit_hinweis",
-                         "Eigener Faktor je Zoom-Stufe (wirkt zusätzlich zu „Beim Zielen“, 1,00 = Standard)."));
+                       T("settings.separate_factor_per_zoom_level", "Separate factor per zoom level (applies on top of “While aiming”, 1.00 = default)."));
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
 
@@ -286,8 +285,8 @@ void zeichneReiterSteuerung(Einstellungen& e, const EinstellungenDaten& daten, M
         float wert = e.zoomFaktorSchluessel(schluessel);
         const std::string label =
             schluessel == 10
-                ? std::string(T("einstellungen.zoom_1x", "1x (Kein Zoom)"))
-                : Tf("einstellungen.zoom_stufe", "{0} Zoom", {zoomSchluesselZuText(schluessel)});
+                ? std::string(T("settings.k_1x_no_zoom", "1x (No Zoom)"))
+                : Tf("settings.zoom", "{0} Zoom", {zoomSchluesselZuText(schluessel)});
         if (ImGui::SliderFloat(label.c_str(), &wert, 0.10f, 3.00f, "%.2f")) {
             e.setzeZoomFaktorSchluessel(schluessel, wert);
             ergebnis.geaendert = true;
@@ -320,7 +319,7 @@ void zeichneReiterSteuerung(Einstellungen& e, const EinstellungenDaten& daten, M
     }
     ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
     ImGui::BeginDisabled(alleStandard);
-    if (stilKnopf(T("einstellungen.zoom_zuruecksetzen", "Zoom-Stufen auf 1,00"),
+    if (stilKnopf(T("settings.reset_zoom_levels_to_1", "Reset zoom levels to 1.00"),
                   ImVec2(std::round(240.0f * m), std::round(34.0f * m)))) {
         e.zoomEmpfindlichkeit.clear();
         ergebnis.geaendert = true;
@@ -330,7 +329,7 @@ void zeichneReiterSteuerung(Einstellungen& e, const EinstellungenDaten& daten, M
 
     // Unten: Tastenbelegung (zwei Spalten, sauber nach Gruppen).
     ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
-    abschnitt(T("einstellungen.abschnitt_tasten", "TASTENBELEGUNG  ·  Klicken, dann neue Taste oder Maustaste drücken (Esc bricht ab)"));
+    abschnitt(T("settings.key_bindings_click_then_press", "KEY BINDINGS  ·  Click, then press a new key or mouse button (Esc cancels)"));
 
     // Wenn gerade auf eine neue Taste gewartet wird, Eingabe abfragen.
     if (tasten.wartet >= 0 && !modalOffen) {
@@ -375,7 +374,7 @@ void zeichneReiterSteuerung(Einstellungen& e, const EinstellungenDaten& daten, M
             ImGui::SameLine();
             ImGui::SetCursorPosX(startX + breite - knopfB);
             const bool wartet = tasten.wartet == i;
-            const std::string knopfText = wartet ? std::string(T("einstellungen.taste_druecken", "Taste drücken …"))
+            const std::string knopfText = wartet ? std::string(T("settings.press_a_key", "Press a key …"))
                                                  : tasteAnzeigeName(e.tasten[static_cast<std::size_t>(i)]);
             if (stilKnopf(knopfText.c_str(), ImVec2(knopfB, zeilenH), wartet)) {
                 tasten.wartet = wartet ? -1 : i;
@@ -388,14 +387,14 @@ void zeichneReiterSteuerung(Einstellungen& e, const EinstellungenDaten& daten, M
 
     const float spalte2B = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand - 8.0f * m));
     ImGui::BeginGroup();
-    zeichneGruppe("Bewegung", T("tasten.gruppe_bewegung", "Bewegung"), spalte2B);
-    zeichneGruppe("Ausrüstung", T("tasten.gruppe_ausruestung", "Ausrüstung"), spalte2B);
+    zeichneGruppe("Bewegung", T("keys.movement", "Movement"), spalte2B);
+    zeichneGruppe("Ausrüstung", T("keys.equipment", "Equipment"), spalte2B);
     ImGui::EndGroup();
 
     ImGui::SameLine(spalte2B + spaltenAbstand);
     ImGui::BeginGroup();
-    zeichneGruppe("Kampf", T("tasten.gruppe_kampf", "Kampf"), spalte2B);
-    zeichneGruppe("Menüs", T("tasten.gruppe_menues", "Menüs"), spalte2B);
+    zeichneGruppe("Kampf", T("keys.combat", "Combat"), spalte2B);
+    zeichneGruppe("Menüs", T("keys.menus", "Menus"), spalte2B);
     ImGui::EndGroup();
 }
 
@@ -409,7 +408,7 @@ void zeichneReiterBild(Einstellungen& e, const EinstellungenDaten& daten, MenueE
 
     // Linke Spalte: Fenster, Auflösung, Bildrate, Sichtfeld, Helligkeit.
     ImGui::BeginGroup();
-    abschnitt(T("einstellungen.abschnitt_fenster", "ANZEIGE & FENSTER"));
+    abschnitt(T("settings.display_window", "DISPLAY & WINDOW"));
     ImGui::PushItemWidth(feldB);
 
     const int alterModus = e.fensterModus;
@@ -417,7 +416,7 @@ void zeichneReiterBild(Einstellungen& e, const EinstellungenDaten& daten, MenueE
     const int alteHoehe = e.aufloesungHoehe;
 
     const char* modusNamen[] = {fensterModusName(0), fensterModusName(1), fensterModusName(2)};
-    if (ImGui::Combo(T("einstellungen.fenster_art", "Fenster-Art"), &e.fensterModus, modusNamen, 3)) {
+    if (ImGui::Combo(T("settings.window_mode", "Window mode"), &e.fensterModus, modusNamen, 3)) {
         if (e.fensterModus != alterModus) {
             bestaetigung = {true, alterModus, alteBreite, alteHoehe};
             ergebnis.anzeigeGeaendert = true;
@@ -435,7 +434,7 @@ void zeichneReiterBild(Einstellungen& e, const EinstellungenDaten& daten, MenueE
             break;
         }
     }
-    if (ImGui::BeginCombo(T("einstellungen.aufloesung", "Auflösung"), aufloesungen[static_cast<std::size_t>(aufIdx)].text.c_str())) {
+    if (ImGui::BeginCombo(T("settings.resolution", "Resolution"), aufloesungen[static_cast<std::size_t>(aufIdx)].text.c_str())) {
         for (int i = 0; i < static_cast<int>(aufloesungen.size()); ++i) {
             const bool gewaehlt = i == aufIdx;
             if (ImGui::Selectable(aufloesungen[static_cast<std::size_t>(i)].text.c_str(), gewaehlt)) {
@@ -454,23 +453,23 @@ void zeichneReiterBild(Einstellungen& e, const EinstellungenDaten& daten, MenueE
         ImGui::EndCombo();
     }
     ImGui::PushFont(s.normal, s.schrift * 0.80f);
-    ImGui::TextColored(s.blass, "%s", T("einstellungen.bestaetigung_hinweis", "Nach dem Umstellen fragt das Spiel 15 s lang nach."));
+    ImGui::TextColored(s.blass, "%s", T("settings.after_changing_it_the_game", "After changing it, the game asks for confirmation for 15 s."));
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
 
     int fpsWert = (e.fpsLimit <= 0 || e.fpsLimit > FPS_SLIDER_MAX)
                       ? FPS_SLIDER_UNBEGRENZT
                       : std::clamp(e.fpsLimit, FPS_SLIDER_MIN, FPS_SLIDER_MAX);
-    const char* fpsFormat = fpsWert >= FPS_SLIDER_UNBEGRENZT ? T("einstellungen.fps_unbegrenzt", "Unbegrenzt") : "%d FPS";
-    if (ImGui::SliderInt(T("einstellungen.fps_limit", "FPS-Limit"), &fpsWert, FPS_SLIDER_MIN, FPS_SLIDER_UNBEGRENZT,
+    const char* fpsFormat = fpsWert >= FPS_SLIDER_UNBEGRENZT ? T("settings.unlimited", "Unlimited") : "%d FPS";
+    if (ImGui::SliderInt(T("settings.fps_limit", "FPS limit"), &fpsWert, FPS_SLIDER_MIN, FPS_SLIDER_UNBEGRENZT,
                          fpsFormat)) {
         e.fpsLimit = fpsWert >= FPS_SLIDER_UNBEGRENZT ? 0 : fpsWert;
         ergebnis.geaendert = true;
     }
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.vsync", "Vsync"), &e.vsync);
-    ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.sichtfeld", "Sichtfeld"), &e.sichtfeld, 90.0f, 140.0f, "%.0f °");
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.v_sync", "V-Sync"), &e.vsync);
+    ergebnis.geaendert |= ImGui::SliderFloat(T("settings.field_of_view", "Field of view"), &e.sichtfeld, 90.0f, 140.0f, "%.0f °");
     float helligkeitProz = e.helligkeit * 100.0f;
-    if (ImGui::SliderFloat(T("einstellungen.helligkeit", "Helligkeit"), &helligkeitProz, 50.0f, 150.0f, "%.0f %%")) {
+    if (ImGui::SliderFloat(T("settings.brightness", "Brightness"), &helligkeitProz, 50.0f, 150.0f, "%.0f %%")) {
         e.helligkeit = helligkeitProz / 100.0f;
         ergebnis.geaendert = true;
     }
@@ -480,39 +479,39 @@ void zeichneReiterBild(Einstellungen& e, const EinstellungenDaten& daten, MenueE
     // Rechte Spalte: Grafikstufe und Einzelschalter.
     ImGui::SameLine(spalteB + spaltenAbstand);
     ImGui::BeginGroup();
-    abschnitt(T("einstellungen.abschnitt_grafik", "GRAFIK-QUALITÄT"));
+    abschnitt(T("settings.graphics_quality", "GRAPHICS QUALITY"));
     ImGui::PushItemWidth(feldB);
 
     const char* stufenNamen[] = {grafikStufenName(0), grafikStufenName(1), grafikStufenName(2), grafikStufenName(3), grafikStufenName(4)};
     int gStufe = e.grafikStufe;
-    if (ImGui::Combo(T("einstellungen.grafikstufe", "Grafikstufe"), &gStufe, stufenNamen, 5)) {
+    if (ImGui::Combo(T("settings.graphics_preset", "Graphics preset"), &gStufe, stufenNamen, 5)) {
         if (gStufe <= GRAFIK_ULTRA) wendeGrafikStufeAn(e, gStufe);
         ergebnis.geaendert = true;
     }
     const int schattenWerte[] = {1024, 2048, 4096};
-    const char* schattenNamen[] = {T("einstellungen.schatten_niedrig", "Niedrig (1024)"),
-                                   T("einstellungen.schatten_hoch", "Hoch (2048)"),
-                                   T("einstellungen.schatten_ultra", "Ultra (4096)")};
+    const char* schattenNamen[] = {T("settings.low_1024", "Low (1024)"),
+                                   T("settings.high_2048", "High (2048)"),
+                                   T("settings.ultra_4096", "Ultra (4096)")};
     int sIdx = e.schattenAufloesung >= 4096 ? 2 : (e.schattenAufloesung >= 2048 ? 1 : 0);
-    if (ImGui::Combo(T("einstellungen.schatten", "Schatten"), &sIdx, schattenNamen, 3)) {
+    if (ImGui::Combo(T("settings.shadows", "Shadows"), &sIdx, schattenNamen, 3)) {
         e.schattenAufloesung = schattenWerte[sIdx];
         ergebnis.geaendert = true;
     }
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.fern_schatten", "Schatten auch in der Ferne"), &e.fernSchatten);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.shadows_at_distance", "Shadows at distance"), &e.fernSchatten);
     const int msaaWerte[] = {1, 2, 4};
-    const char* msaaNamen[] = {T("allgemein.aus", "Aus"), "2x", "4x"};
+    const char* msaaNamen[] = {T("common.off", "Off"), "2x", "4x"};
     int mIdx = e.kantenglaettung >= 4 ? 2 : (e.kantenglaettung >= 2 ? 1 : 0);
-    if (ImGui::Combo(T("einstellungen.kantenglaettung", "Kantenglättung"), &mIdx, msaaNamen, 3)) {
+    if (ImGui::Combo(T("settings.anti_aliasing", "Anti-aliasing"), &mIdx, msaaNamen, 3)) {
         e.kantenglaettung = msaaWerte[mIdx];
         ergebnis.geaendert = true;
     }
-    const char* effektNamen[] = {T("einstellungen.effekt_niedrig", "Niedrig"),
-                                 T("einstellungen.effekt_mittel", "Mittel"),
-                                 T("einstellungen.effekt_voll", "Voll")};
-    ergebnis.geaendert |= ImGui::Combo(T("einstellungen.effekt_menge", "Effekt-Menge"), &e.effektMenge, effektNamen, 3);
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.bildeffekte", "Bildeffekte (Leuchten & Lichtblitze)"), &e.bildeffekte);
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.eckenschatten", "Eckenschatten (Tiefe in Ecken)"), &e.eckenschatten);
-    ergebnis.geaendert |= ImGui::SliderInt(T("einstellungen.bildgroesse", "3D-Bildgröße"), &e.bildGroesseProzent, 50, 100, "%d %%");
+    const char* effektNamen[] = {T("settings.low", "Low"),
+                                 T("settings.medium", "Medium"),
+                                 T("settings.full", "Full")};
+    ergebnis.geaendert |= ImGui::Combo(T("settings.effect_amount", "Effect amount"), &e.effektMenge, effektNamen, 3);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.visual_effects_glow_flashes", "Visual effects (glow & flashes)"), &e.bildeffekte);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.corner_shadows_depth_in_corners", "Corner shadows (depth in corners)"), &e.eckenschatten);
+    ergebnis.geaendert |= ImGui::SliderInt(T("settings.k_3d_render_scale", "3D render scale"), &e.bildGroesseProzent, 50, 100, "%d %%");
     ImGui::PopItemWidth();
     ImGui::EndGroup();
 }
@@ -525,7 +524,7 @@ void zeichneReiterTon(Einstellungen& e, const EinstellungenDaten& daten, MenueEr
 
     // Linke Spalte: die fünf Lautstärke-Regler.
     ImGui::BeginGroup();
-    abschnitt(T("einstellungen.abschnitt_lautstaerken", "LAUTSTÄRKEN"));
+    abschnitt(T("settings.volume", "VOLUME"));
     auto tonRegler = [&](const char* titel, const char* untertitel, float& wert) {
         ImGui::PushID(titel);
         ImGui::TextUnformatted(titel);
@@ -541,25 +540,25 @@ void zeichneReiterTon(Einstellungen& e, const EinstellungenDaten& daten, MenueEr
         ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
         ImGui::PopID();
     };
-    tonRegler(T("einstellungen.ton_gesamt", "Gesamt-Lautstärke"), T("einstellungen.ton_gesamt_info", "Regelt alle Klänge zusammen"), e.lautstaerke);
-    tonRegler(T("einstellungen.ton_effekte", "Effekte"), T("einstellungen.ton_effekte_info", "Waffen, Explosionen, Schritte, Umgebung"), e.lautstaerkeEffekte);
-    tonRegler(T("einstellungen.ton_treffer", "Treffer-Töne"), T("einstellungen.ton_treffer_info", "Hitmarker, Panzerung, Kopfschuss, Kill, Serien"), e.lautstaerkeTreffer);
-    tonRegler(T("einstellungen.ton_musik", "Musik"), T("einstellungen.ton_musik_info", "Menü, Werkbank und kurze Runden-Akzente"), e.lautstaerkeMusik);
-    tonRegler(T("einstellungen.ton_menue", "Menü & Ansagen"), T("einstellungen.ton_menue_info", "Klicks, Wellen-Signale, Levelaufstieg, Warnungen"), e.lautstaerkeMenue);
+    tonRegler(T("settings.master_volume", "Master volume"), T("settings.controls_all_sounds_together", "Controls all sounds together"), e.lautstaerke);
+    tonRegler(T("settings.effects", "Effects"), T("settings.weapons_explosions_footsteps_environment", "Weapons, explosions, footsteps, environment"), e.lautstaerkeEffekte);
+    tonRegler(T("settings.hit_sounds", "Hit sounds"), T("settings.hitmarkers_armor_headshot_kill_streaks", "Hitmarkers, armor, headshot, kill, streaks"), e.lautstaerkeTreffer);
+    tonRegler(T("settings.music", "Music"), T("settings.menu_workbench_and_short_match", "Menu, workbench and short match accents"), e.lautstaerkeMusik);
+    tonRegler(T("settings.menu_announcements", "Menu & announcements"), T("settings.clicks_wave_signals_level_up", "Clicks, wave signals, level-up, warnings"), e.lautstaerkeMenue);
     ImGui::EndGroup();
 
     // Rechte Spalte: Komfort, Ausgabegerät, Klangprobe.
     ImGui::SameLine(spalteB + spaltenAbstand);
     ImGui::BeginGroup();
-    abschnitt(T("einstellungen.abschnitt_komfort", "KOMFORT & AUSGABEGERÄT"));
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.stumm_hintergrund", "Stumm im Hintergrund (nach Alt-Tab)"), &e.stummImHintergrund);
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.untertitel_an", "Untertitel für Boss-Stimmen"), &e.untertitel);
+    abschnitt(T("settings.comfort_output_device", "COMFORT & OUTPUT DEVICE"));
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.mute_in_background_after_alt", "Mute in background (after Alt-Tab)"), &e.stummImHintergrund);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.subtitles_for_boss_voices", "Subtitles for boss voices"), &e.untertitel);
     ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
 
-    ImGui::TextUnformatted(T("einstellungen.ausgabegeraet", "Ausgabegerät (Kopfhörer oder Boxen)"));
+    ImGui::TextUnformatted(T("settings.output_device_headphones_or_speakers", "Output device (headphones or speakers)"));
     const float neuKnopfB = std::round(118.0f * m);
     const float luecke = std::round(8.0f * m);
-    const char* sysStd = T("einstellungen.systemstandard", "Systemstandard");
+    const char* sysStd = T("settings.system_default", "System default");
     const std::string aktuell = e.tonGeraet.empty() ? std::string(sysStd) : e.tonGeraet;
     ImGui::SetNextItemWidth(spalteB - neuKnopfB - luecke);
     if (ImGui::BeginCombo("##tongeraet", aktuell.c_str())) {
@@ -586,24 +585,23 @@ void zeichneReiterTon(Einstellungen& e, const EinstellungenDaten& daten, MenueEr
         ImGui::EndCombo();
     }
     ImGui::SameLine(0.0f, luecke);
-    if (stilKnopf(T("einstellungen.neu_suchen", "Neu suchen"), ImVec2(neuKnopfB, ImGui::GetFrameHeight()))) ergebnis.tonGeraeteNeu = true;
+    if (stilKnopf(T("settings.search_again", "Search again"), ImVec2(neuKnopfB, ImGui::GetFrameHeight()))) ergebnis.tonGeraeteNeu = true;
     if (!daten.aktivesTonGeraet.empty()) {
         ImGui::PushFont(s.normal, s.schrift * 0.80f);
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + spalteB);
-        ImGui::TextColored(s.blass, "%s", Tf("einstellungen.geraet_aktiv", "Aktiv: {0}", {daten.aktivesTonGeraet}).c_str());
+        ImGui::TextColored(s.blass, "%s", Tf("settings.active", "Active: {0}", {daten.aktivesTonGeraet}).c_str());
         ImGui::PopTextWrapPos();
         ImGui::PopFont();
     }
 
     ImGui::Dummy(ImVec2(0.0f, 18.0f * m));
-    abschnitt(T("einstellungen.abschnitt_klangprobe", "KLANGPROBE"));
+    abschnitt(T("settings.sound_test", "SOUND TEST"));
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + spalteB);
     ImGui::TextColored(s.blass, "%s",
-                       T("einstellungen.klangprobe_info",
-                         "Höre jeden Waffen-, Treffer-, Raum- und Umgebungsklang einzeln an und vergleiche Alt gegen Neu."));
+                       T("settings.listen_to_each_weapon_hit", "Listen to each weapon, hit, room and ambient sound individually and compare old vs. new."));
     ImGui::PopTextWrapPos();
     ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
-    if (stilKnopf(T("einstellungen.klangprobe_oeffnen", "KLANGPROBE ÖFFNEN"), ImVec2(spalteB, std::round(46.0f * m)), true)) {
+    if (stilKnopf(T("settings.open_sound_test", "OPEN SOUND TEST"), ImVec2(spalteB, std::round(46.0f * m)), true)) {
         ergebnis.klangprobe = true;
     }
     ImGui::EndGroup();
@@ -618,17 +616,17 @@ void zeichneReiterAnzeige(Einstellungen& e, MenueErgebnis& ergebnis) {
 
     // Linke Spalte: Fadenkreuz + Live-Vorschau.
     ImGui::BeginGroup();
-    abschnitt(T("einstellungen.abschnitt_fadenkreuz", "FADENKREUZ"));
+    abschnitt(T("settings.crosshair", "CROSSHAIR"));
     zeichneFadenkreuzVorschau(e, spalteB, std::round(148.0f * m));
     ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
 
     ImGui::PushItemWidth(feldB);
     const char* formen[] = {fadenkreuzFormName(0), fadenkreuzFormName(1), fadenkreuzFormName(2), fadenkreuzFormName(3)};
-    ergebnis.geaendert |= ImGui::Combo(T("einstellungen.form", "Form"), &e.fadenkreuzForm, formen, FADENKREUZ_FORMEN);
+    ergebnis.geaendert |= ImGui::Combo(T("settings.shape", "Shape"), &e.fadenkreuzForm, formen, FADENKREUZ_FORMEN);
 
     // Farb-Wahl mit kleinem Farbfeld (12 Farben).
     const ImVec2 farbStart = ImGui::GetCursorScreenPos();
-    if (ImGui::BeginCombo(T("einstellungen.farbe", "Farbe"), fadenkreuzFarbeName(e.fadenkreuzFarbe))) {
+    if (ImGui::BeginCombo(T("settings.color", "Color"), fadenkreuzFarbeName(e.fadenkreuzFarbe))) {
         for (int f = 0; f < FADENKREUZ_FARBEN; ++f) {
             ImGui::PushID(f);
             const bool gewaehlt = e.fadenkreuzFarbe == f;
@@ -659,23 +657,23 @@ void zeichneReiterAnzeige(Einstellungen& e, MenueErgebnis& ergebnis) {
     }
 
     float fkGroesse = e.fadenkreuzGroesse * 100.0f;
-    if (ImGui::SliderFloat(T("einstellungen.groesse", "Größe"), &fkGroesse, 50.0f, 200.0f, "%.0f %%")) {
+    if (ImGui::SliderFloat(T("settings.size", "Size"), &fkGroesse, 50.0f, 200.0f, "%.0f %%")) {
         e.fadenkreuzGroesse = fkGroesse / 100.0f;
         ergebnis.geaendert = true;
     }
     const bool nurPunkt = e.fadenkreuzForm == FADENKREUZ_PUNKT;
     ImGui::BeginDisabled(nurPunkt);
     float fkLuecke = e.fadenkreuzLuecke * 100.0f;
-    if (ImGui::SliderFloat(T("einstellungen.luecke", "Lücke"), &fkLuecke, 0.0f, 250.0f, "%.0f %%")) {
+    if (ImGui::SliderFloat(T("settings.gap", "Gap"), &fkLuecke, 0.0f, 250.0f, "%.0f %%")) {
         e.fadenkreuzLuecke = fkLuecke / 100.0f;
         ergebnis.geaendert = true;
     }
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.mittelpunkt", "Mittelpunkt anzeigen"), &e.fadenkreuzPunkt);
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.dynamisch", "Dynamisch (öffnet sich beim Laufen & Schießen)"), &e.fadenkreuzDynamisch);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.show_center_dot", "Show center dot"), &e.fadenkreuzPunkt);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.dynamic_expands_when_moving_firing", "Dynamic (expands when moving & firing)"), &e.fadenkreuzDynamisch);
     ImGui::EndDisabled();
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.umriss", "Schwarzer Umriss"), &e.fadenkreuzUmriss);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.black_outline", "Black outline"), &e.fadenkreuzUmriss);
     ImGui::BeginDisabled(!e.fadenkreuzUmriss);
-    ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.umriss_dicke", "Umriss-Dicke"), &e.fadenkreuzUmrissDicke, 0.5f, 3.0f, "%.1f px");
+    ergebnis.geaendert |= ImGui::SliderFloat(T("settings.outline_thickness", "Outline thickness"), &e.fadenkreuzUmrissDicke, 0.5f, 3.0f, "%.1f px");
     ImGui::EndDisabled();
     ImGui::PopItemWidth();
     ImGui::EndGroup();
@@ -683,21 +681,21 @@ void zeichneReiterAnzeige(Einstellungen& e, MenueErgebnis& ergebnis) {
     // Rechte Spalte: Gefechts-Anzeige, Kamera-Wackeln, Größe, Leistungs-Anzeige.
     ImGui::SameLine(spalteB + spaltenAbstand);
     ImGui::BeginGroup();
-    abschnitt(T("einstellungen.abschnitt_gefechtsanzeige", "GEFECHTS-ANZEIGE"));
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.hitmarker", "Hitmarker"), &e.hitmarkerAn);
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.schadenszahlen", "Schadenszahlen im Wellen-Modus"), &e.schadenszahlen);
+    abschnitt(T("settings.combat_display", "COMBAT DISPLAY"));
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.hitmarkers", "Hitmarkers"), &e.hitmarkerAn);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.damage_numbers_in_wave_mode", "Damage numbers in Wave Mode"), &e.schadenszahlen);
     ImGui::PushFont(s.normal, s.schrift * 0.78f);
-    ImGui::TextColored(s.blass, "%s", T("einstellungen.schadenszahlen_hinweis", "    Im Schießstand bleiben Schadenszahlen immer an."));
+    ImGui::TextColored(s.blass, "%s", T("settings.damage_numbers_always_stay_on", "    Damage numbers always stay on at the Shooting Range."));
     ImGui::PopFont();
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.killfeed", "Kill-Feed oben rechts"), &e.killFeedAn);
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.kompass", "Kompass-Leiste"), &e.kompassAn);
-    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.fortschrittsring", "Fortschrittsring am Fadenkreuz"), &e.fortschrittsring);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.kill_feed_top_right", "Kill feed top right"), &e.killFeedAn);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.compass_bar", "Compass bar"), &e.kompassAn);
+    ergebnis.geaendert |= ImGui::Checkbox(T("settings.progress_ring_at_crosshair", "Progress ring at crosshair"), &e.fortschrittsring);
     {
         // M5e: Blut in drei Stufen (ersetzt den Schalter „Trefferwolke“).
-        const char* blutNamen[] = {T("einstellungen.blut_aus", "Aus"), T("einstellungen.blut_wenig", "Wenig"),
-                                   T("einstellungen.blut_viel", "Viel")};
+        const char* blutNamen[] = {T("settings.off", "Off"), T("settings.few", "Few"),
+                                   T("settings.many", "Many")};
         ImGui::PushItemWidth(feldB);
-        ergebnis.geaendert |= ImGui::Combo(T("einstellungen.blut", "Blut"), &e.blut, blutNamen, 3);
+        ergebnis.geaendert |= ImGui::Combo(T("settings.blood", "Blood"), &e.blut, blutNamen, 3);
         ImGui::PopItemWidth();
     }
 
@@ -705,9 +703,9 @@ void zeichneReiterAnzeige(Einstellungen& e, MenueErgebnis& ergebnis) {
     ImGui::PushItemWidth(feldB);
     {
         static constexpr float WACKEL_WERTE[] = {0.0f, 0.25f, 0.50f, 0.75f, 1.00f, 1.25f, 1.50f};
-        const char* wackelNamen[] = {T("einstellungen.wackeln_aus", "0 % (Aus)"), "25 %", "50 %", "75 %", "100 %", "125 %", "150 %"};
+        const char* wackelNamen[] = {T("settings.k_0_off", "0 % (Off)"), "25 %", "50 %", "75 %", "100 %", "125 %", "150 %"};
         int wIdx = std::clamp(static_cast<int>(std::lround(e.kameraWackeln * 4.0f)), 0, 6);
-        if (ImGui::Combo(T("einstellungen.kamera_wackeln", "Kamera-Wackeln"), &wIdx, wackelNamen, 7)) {
+        if (ImGui::Combo(T("settings.camera_shake", "Camera shake"), &wIdx, wackelNamen, 7)) {
             e.kameraWackeln = WACKEL_WERTE[wIdx];
             ergebnis.geaendert = true;
         }
@@ -716,29 +714,29 @@ void zeichneReiterAnzeige(Einstellungen& e, MenueErgebnis& ergebnis) {
         static constexpr float HUD_WERTE[] = {0.75f, 1.00f, 1.25f, 1.50f};
         static const char* const HUD_NAMEN[] = {"75 %", "100 %", "125 %", "150 %"};
         int hIdx = std::clamp(static_cast<int>(std::lround((e.anzeigeGroesse - 0.75f) * 4.0f)), 0, 3);
-        if (ImGui::Combo(T("einstellungen.anzeigegroesse", "Größe der Anzeige"), &hIdx, HUD_NAMEN, 4)) {
+        if (ImGui::Combo(T("settings.display_scale", "Display scale"), &hIdx, HUD_NAMEN, 4)) {
             e.anzeigeGroesse = HUD_WERTE[hIdx];
             ergebnis.geaendert = true;
         }
     }
 
     ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
-    abschnitt(T("einstellungen.abschnitt_sprache", "SPRACHE"));
+    abschnitt(T("settings.language", "LANGUAGE"));
     {
         static const char* const SPRACH_NAMEN[] = {"English", "Deutsch"};
         int sIdx = e.sprache == "de" ? 1 : 0;
-        if (ImGui::Combo(T("einstellungen.sprache", "Sprache"), &sIdx, SPRACH_NAMEN, 2)) {
+        if (ImGui::Combo(T("settings.language_2", "Language"), &sIdx, SPRACH_NAMEN, 2)) {
             e.sprache = sIdx == 1 ? "de" : "en";
             ergebnis.geaendert = true;
         }
     }
 
     ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
-    abschnitt(T("einstellungen.abschnitt_leistung", "LEISTUNGS-ANZEIGE"));
+    abschnitt(T("settings.performance_overlay", "PERFORMANCE OVERLAY"));
     const char* leistungNamen[] = {leistungsAnzeigeName(0), leistungsAnzeigeName(1), leistungsAnzeigeName(2)};
-    ergebnis.geaendert |= ImGui::Combo(T("einstellungen.in_der_ecke", "In der Ecke"), &e.leistungsAnzeige, leistungNamen, 3);
+    ergebnis.geaendert |= ImGui::Combo(T("settings.in_the_corner", "In the corner"), &e.leistungsAnzeige, leistungNamen, 3);
     ImGui::PushFont(s.normal, s.schrift * 0.78f);
-    ImGui::TextColored(s.blass, "%s", T("einstellungen.debug_hinweis", "Die große Debug-Anzeige bleibt auf F3."));
+    ImGui::TextColored(s.blass, "%s", T("settings.the_large_debug_display_stays", "The large debug display stays on F3."));
     ImGui::PopFont();
     ImGui::PopItemWidth();
     ImGui::EndGroup();
@@ -750,7 +748,7 @@ void zeichneReiterKonto(Einstellungen& e, const EinstellungenDaten& daten, Menue
     const Stil& s = stil();
     const float m = s.mass;
     const float bereichB = ImGui::GetContentRegionAvail().x;
-    abschnitt(T("einstellungen.abschnitt_konto", "ONLINE-KONTO & SPIELERNAME"));
+    abschnitt(T("settings.online_account_player_name", "ONLINE ACCOUNT & PLAYER NAME"));
     if (daten.online) {
         const float feldB = std::round(std::min(460.0f * m, bereichB * 0.65f));
         if (kontoNameZuletzt != daten.kontoName) {
@@ -758,14 +756,13 @@ void zeichneReiterKonto(Einstellungen& e, const EinstellungenDaten& daten, Menue
             kontoNameZuletzt = daten.kontoName;
             kontoFehler.clear();
         }
-        ImGui::TextColored(s.gut, "%s", Tf("einstellungen.konto_angemeldet", "Angemeldet als {0}  ·  Server-Spielstand aktiv", {daten.kontoName}).c_str());
+        ImGui::TextColored(s.gut, "%s", Tf("settings.signed_in_as_server_save", "Signed in as {0}  ·  Server save data active", {daten.kontoName}).c_str());
         ImGui::Dummy(ImVec2(0.0f, 12.0f * m));
 
-        abschnitt(T("einstellungen.abschnitt_name", "BENUTZERNAME ÄNDERN"));
+        abschnitt(T("settings.change_username", "CHANGE USERNAME"));
         ImGui::PushTextWrapPos(bereichB);
         ImGui::TextColored(s.blass, "%s",
-                           T("einstellungen.name_hinweis_online",
-                             "Ändert deinen Benutzernamen für das gesamte Konto (Anmeldung, Lobby, Scoreboard und Kill-Feed). "
+                           T("settings.changes_your_username_for_your", "Changes your username for your entire account (sign-in, lobby, scoreboard and kill feed). In the Co-op menu, the name is therefore tied to your account."
                              "Im Koop-Menü ist der Name deshalb fest an dein Konto gebunden."));
         ImGui::PopTextWrapPos();
         ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
@@ -777,8 +774,8 @@ void zeichneReiterKonto(Einstellungen& e, const EinstellungenDaten& daten, Menue
                                             ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::PopItemWidth();
         ImGui::SameLine();
-        const bool speichern = stilKnopf(daten.nameAendert ? T("einstellungen.speichert", "SPEICHERT …")
-                                                           : T("einstellungen.name_speichern", "NAMEN SPEICHERN"),
+        const bool speichern = stilKnopf(daten.nameAendert ? T("settings.saving", "SAVING …")
+                                                           : T("settings.save_name", "SAVE NAME"),
                                          ImVec2(std::round(210.0f * m), ImGui::GetFrameHeight()), true) ||
                                enter;
         ImGui::EndDisabled();
@@ -787,7 +784,7 @@ void zeichneReiterKonto(Einstellungen& e, const EinstellungenDaten& daten, Menue
             const std::string neu = kontoNameBuf;
             std::string f;
             if (neu == daten.kontoName) {
-                kontoFehler = T("einstellungen.name_unveraendert", "Das ist bereits dein aktueller Name.");
+                kontoFehler = T("settings.this_is_already_your_current", "This is already your current name.");
             } else if (!benutzernameGueltig(neu, &f)) {
                 kontoFehler = f;
             } else {
@@ -798,7 +795,7 @@ void zeichneReiterKonto(Einstellungen& e, const EinstellungenDaten& daten, Menue
         }
 
         if (daten.imLobbyOderSpiel) {
-            ImGui::TextColored(s.warnung, "%s", T("einstellungen.name_nicht_im_spiel", "Den Kontonamen kannst du nur im Hauptmenü (außerhalb einer Runde/Lobby) ändern."));
+            ImGui::TextColored(s.warnung, "%s", T("settings.you_can_only_change_your", "You can only change your account name in the Main Menu (outside a match or lobby)."));
         } else if (!kontoFehler.empty()) {
             ImGui::TextColored(s.schlecht, "%s", Tw(kontoFehler).c_str());
         } else if (!daten.nameFehler.empty()) {
@@ -807,40 +804,38 @@ void zeichneReiterKonto(Einstellungen& e, const EinstellungenDaten& daten, Menue
             ImGui::TextColored(s.gut, "%s", Tw(daten.nameErfolg).c_str());
         } else {
             ImGui::PushFont(s.normal, s.schrift * 0.84f);
-            ImGui::TextColored(s.blass, "%s", T("konto.hinweis_erstellen", "3–20 Zeichen (Buchstaben, Ziffern, _ oder -), Passwort ab 8 Zeichen."));
+            ImGui::TextColored(s.blass, "%s", T("account.k_3_20_characters_letters_digits", "3–20 characters (letters, digits, _ or -), password at least 8 characters."));
             ImGui::PopFont();
         }
 
         if (!daten.imLobbyOderSpiel) {
             ImGui::Dummy(ImVec2(0.0f, 22.0f * m));
-            abschnitt(T("einstellungen.abschnitt_sitzung", "SITZUNG"));
-            if (stilKnopf(T("konto.abmelden", "ABMELDEN"), ImVec2(std::round(220.0f * m), std::round(42.0f * m)))) {
+            abschnitt(T("settings.session", "SESSION"));
+            if (stilKnopf(T("account.logout", "LOG OUT"), ImVec2(std::round(220.0f * m), std::round(42.0f * m)))) {
                 ergebnis.abmelden = true;
             }
         }
     } else {
-        ImGui::TextColored(s.blass, "%s", T("einstellungen.konto_offline", "Offline-Stand aktiv (nicht bei einem Online-Konto angemeldet)."));
+        ImGui::TextColored(s.blass, "%s", T("settings.offline_save_data_active_not", "Offline save data active (not signed in to an online account)."));
         ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
         ImGui::PushTextWrapPos(bereichB);
         ImGui::PushFont(s.normal, s.schrift * 0.88f);
         ImGui::TextColored(s.blass, "%s",
-                           T("einstellungen.konto_offline_hinweis",
-                             "Im Offline-Modus kann kein eigener Spielername vergeben werden. "
+                           T("settings.in_offline_mode_you_can", "In offline mode you can't set your own player name. For a custom name, online progression and online co-op, sign in to an online account in the Main Menu."
                              "Für einen eigenen Namen, Online-Fortschritt und Online-Koop melde dich im Hauptmenü bei einem Online-Konto an."));
         ImGui::PopFont();
         ImGui::PopTextWrapPos();
     }
 
     ImGui::Dummy(ImVec2(0.0f, 22.0f * m));
-    abschnitt(T("einstellungen.abschnitt_diagnose", "FEHLERBERICHTE"));
+    abschnitt(T("settings.error_reports", "ERROR REPORTS"));
     ergebnis.geaendert |= ImGui::Checkbox(
-        T("einstellungen.diagnose_berichte", "Anonyme Absturz- & Freeze-Berichte senden"), &e.diagnoseBerichte);
+        T("settings.send_anonymous_crash_freeze_reports", "Send anonymous crash & freeze reports"), &e.diagnoseBerichte);
     ImGui::PushTextWrapPos(bereichB);
     ImGui::PushFont(s.normal, s.schrift * 0.84f);
     ImGui::TextColored(
         s.blass, "%s",
-        T("einstellungen.diagnose_hinweis",
-          "Sendet bei Abstürzen oder Hängern nur technische Daten (Aufrufkette, Grafikkarte, Spielphase) – ohne Kontoname, Benutzername oder IP."));
+        T("settings.when_crashes_or_freezes_occur", "When crashes or freezes occur, only technical data is sent (call chain, graphics card, game phase) – no account name, username or IP."));
     ImGui::PopFont();
     ImGui::PopTextWrapPos();
 }
@@ -854,13 +849,13 @@ void zeichneBildBestaetigungModal(Einstellungen& e, const EinstellungenDaten& da
     const std::string neuAufl =
         (e.aufloesungBreite > 0 && e.aufloesungHoehe > 0)
             ? (std::to_string(e.aufloesungBreite) + " × " + std::to_string(e.aufloesungHoehe))
-            : Tf("einstellungen.monitor_aufloesung", "Monitor ({0} × {1})",
+            : Tf("settings.monitor", "Monitor ({0} × {1})",
                  {std::to_string(daten.monitorBreite), std::to_string(daten.monitorHoehe)});
     const std::string text =
         sek == 1
-            ? Tf("einstellungen.bild_behalten_text_eins", "{0}  ·  {1}\nSpringt in {2} Sekunde von selbst zurück.",
+            ? Tf("settings.reverts_automatically_in_second", "{0}  ·  {1}\nReverts automatically in {2} second.",
                  {fensterModusName(e.fensterModus), neuAufl, std::to_string(sek)})
-            : Tf("einstellungen.bild_behalten_text_viele", "{0}  ·  {1}\nSpringt in {2} Sekunden von selbst zurück.",
+            : Tf("settings.reverts_automatically_in_seconds", "{0}  ·  {1}\nReverts automatically in {2} seconds.",
                  {fensterModusName(e.fensterModus), neuAufl, std::to_string(sek)});
 
     const float breiteFenster = std::round(540.0f * m);
@@ -876,7 +871,7 @@ void zeichneBildBestaetigungModal(Einstellungen& e, const EinstellungenDaten& da
     ImDrawList* bd = ImGui::GetWindowDrawList();
     bd->ChannelsSplit(2);
     bd->ChannelsSetCurrent(1);
-    stilUeberschrift(T("einstellungen.bild_behalten_titel", "Anzeige behalten?"), 1.35f);
+    stilUeberschrift(T("settings.keep_display_settings", "Keep display settings?"), 1.35f);
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextColored(s.text, "%s", text.c_str());
     ImGui::PopTextWrapPos();
@@ -895,9 +890,9 @@ void zeichneBildBestaetigungModal(Einstellungen& e, const EinstellungenDaten& da
 
     int antwort = 0;
     const float kb = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x));
-    if (stilKnopf(T("einstellungen.behalten", "BEHALTEN"), ImVec2(kb, std::round(44.0f * m)), true)) antwort = 1;
+    if (stilKnopf(T("settings.keep", "KEEP"), ImVec2(kb, std::round(44.0f * m)), true)) antwort = 1;
     ImGui::SameLine();
-    if (stilKnopf(T("einstellungen.zuruecksetzen", "ZURÜCKSETZEN"), ImVec2(kb, std::round(44.0f * m)))) antwort = -1;
+    if (stilKnopf(T("settings.revert", "REVERT"), ImVec2(kb, std::round(44.0f * m)))) antwort = -1;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) antwort = -1;
     if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) antwort = 1;
 
@@ -1010,12 +1005,12 @@ MenueErgebnis Menue::zeichneEinstellungen(Einstellungen& e, const EinstellungenD
     // --- Kopfzeile: Titel + Hinweis rechts ---
     const float titelG = std::round(40.0f * m);
     d->AddText(s.fett, titelG, ImVec2(ta.x + rand, ta.y + std::round(20.0f * m)), stilFarbe(s.text),
-               T("einstellungen.titel", "EINSTELLUNGEN"));
+               T("settings.settings", "SETTINGS"));
     const float strichY = ta.y + std::round(20.0f * m) + titelG * 1.04f;
     d->AddRectFilled(ImVec2(ta.x + rand, strichY), ImVec2(ta.x + rand + 86.0f * m, strichY + std::round(4.0f * m)),
                      stilFarbe(s.akzent));
-    const char* hinweis = daten.imKoop ? T("allgemein.koop_warnung_kurz", "KOOP: DIE RUNDE LÄUFT WEITER")
-                                       : T("einstellungen.hinweis", "Änderungen gelten sofort  ·  Esc schließt");
+    const char* hinweis = daten.imKoop ? T("common.coop_warning_short", "CO-OP: THE MATCH KEEPS GOING")
+                                       : T("settings.changes_apply_immediately_esc_closes", "Changes apply immediately  ·  Esc closes");
     const ImVec4 hinweisFarbe = daten.imKoop ? s.schlecht : s.blass;
     const ImVec2 hm = s.normal->CalcTextSizeA(s.schrift * 0.88f, 10000.0f, 0.0f, hinweis);
     d->AddText(daten.imKoop ? s.fett : s.normal, s.schrift * 0.88f,
@@ -1089,13 +1084,13 @@ MenueErgebnis Menue::zeichneEinstellungen(Einstellungen& e, const EinstellungenD
     const float knopfH = std::round(40.0f * m);
     if (einstReiter_ < 4) {
         ImGui::SetCursorScreenPos(ImVec2(ta.x + rand, knopfY));
-        const std::string resetText = Tf("einstellungen.auf_standard", "{0} auf Standard", {einstellungenReiterKlartext(einstReiter_)});
+        const std::string resetText = Tf("settings.to_default", "{0} to default", {einstellungenReiterKlartext(einstReiter_)});
         if (stilKnopf(resetText.c_str(), ImVec2(std::round(240.0f * m), knopfH))) einstStandardFrage_ = true;
     }
 
     const float zurueckB = std::round(180.0f * m);
     ImGui::SetCursorScreenPos(ImVec2(tb.x - rand - zurueckB, knopfY));
-    if (stilKnopf(T("allgemein.zurueck", "ZURÜCK"), ImVec2(zurueckB, knopfH), true)) ergebnis.schliessen = true;
+    if (stilKnopf(T("common.back", "BACK"), ImVec2(zurueckB, knopfH), true)) ergebnis.schliessen = true;
 
     ImGui::EndDisabled();
     ImGui::PopStyleVar();
@@ -1103,10 +1098,10 @@ MenueErgebnis Menue::zeichneEinstellungen(Einstellungen& e, const EinstellungenD
 
     // --- Modale Rückfrage 1: Tastenkonflikt („R ist schon Nachladen – tauschen?“) ---
     if (konfliktZiel_ >= 0 && konfliktAndere_ >= 0) {
-        const std::string text = Tf("einstellungen.konflikt_text", "„{0}“ ist schon „{1}“ – tauschen?",
+        const std::string text = Tf("settings.is_already_swap", "“{0}” is already “{1}” – swap?",
                                     {tasteAnzeigeName(konfliktCode_), aktionName(static_cast<Aktion>(konfliktAndere_))});
-        const int antwort = zeichneFrage(T("einstellungen.konflikt_titel", "Tastenkonflikt"), text.c_str(),
-                                         T("einstellungen.konflikt_tauschen", "Tauschen"), T("allgemein.abbrechen", "Abbrechen"));
+        const int antwort = zeichneFrage(T("settings.key_conflict", "Key conflict"), text.c_str(),
+                                         T("settings.swap", "Swap"), T("common.cancel", "Cancel"));
         if (antwort == 1) {
             setzeOderTauscheTaste(e.tasten, static_cast<Aktion>(konfliktZiel_), konfliktCode_);
             ergebnis.geaendert = true;
@@ -1120,10 +1115,10 @@ MenueErgebnis Menue::zeichneEinstellungen(Einstellungen& e, const EinstellungenD
     // --- Modale Rückfrage 2: Reiter auf Standard zurücksetzen ---
     else if (einstStandardFrage_) {
         const std::string reiterKlar = einstellungenReiterKlartext(einstReiter_);
-        const std::string titel = Tf("einstellungen.reset_titel", "{0} zurücksetzen?", {reiterKlar});
-        const std::string text = Tf("einstellungen.reset_text", "Alle Einstellungen im Reiter „{0}“ werden auf ihre Startwerte zurückgesetzt.", {reiterKlar});
-        const int antwort = zeichneFrage(titel.c_str(), text.c_str(), T("einstellungen.reset_ja", "Zurücksetzen"),
-                                         T("allgemein.abbrechen", "Abbrechen"));
+        const std::string titel = Tf("settings.reset", "Reset {0}?", {reiterKlar});
+        const std::string text = Tf("settings.all_settings_in_the_tab", "All settings in the “{0}” tab will be reset to their defaults.", {reiterKlar});
+        const int antwort = zeichneFrage(titel.c_str(), text.c_str(), T("settings.reset_2", "Reset"),
+                                         T("common.cancel", "Cancel"));
         if (antwort == 1) {
             const int altModus = e.fensterModus, altB = e.aufloesungBreite, altH = e.aufloesungHoehe;
             const std::string altGeraet = e.tonGeraet;

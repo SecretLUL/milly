@@ -1,105 +1,105 @@
-﻿# Packt ein eigenstaendiges, sofort spielbares Paket (output\Milly_Koop.zip)
-# zum Weitergeben — ohne lokalen Spielstand, Bauten oder Einstellungen.
-# Startet ueber Milly.exe direkt ins Hauptmenue (mit Erster-Start-Schritt beim ersten Oeffnen).
-# Mit -Schluessel wird das Paket zusaetzlich fuer den Selbst-Updater unterschrieben (paket\manifest.txt + .sig).
+﻿# Packages a standalone, ready-to-play client archive (output\Milly_Coop.zip)
+# for sharing — without local saves, builds, or settings.
+# Launches directly into the main menu via Milly.exe (with first-run onboarding on first open).
+# With -KeyFile, the package is also signed for the self-updater (paket\manifest.txt + .sig).
 param(
-    [string]$StandardServer = '',
-    [int]$StandardPort = 27015,
-    [string]$Schluessel = '',
-    [UInt64]$Stand = 0,
+    [string]$DefaultServer = '',
+    [int]$DefaultPort = 27015,
+    [string]$KeyFile = '',
+    [UInt64]$BuildNumber = 0,
     [string]$Version = '',
-    [string]$ZielOrdner = '',
-    [string]$ZipZiel = ''
+    [string]$OutputDir = '',
+    [string]$ZipPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$wurzel = Split-Path -Parent $PSScriptRoot
-Set-Location $wurzel
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
 
-$startExe = Join-Path $wurzel 'build\release\start\Milly.exe'
-if (-not (Test-Path $startExe)) {
-    $startExe = Join-Path $wurzel 'Milly.exe'
+$launcherExe = Join-Path $root 'build\release\start\Milly.exe'
+if (-not (Test-Path $launcherExe)) {
+    $launcherExe = Join-Path $root 'Milly.exe'
 }
-if (-not (Test-Path $startExe)) {
-    throw 'Milly.exe fehlt. Bitte zuerst tools\build.bat ausfuehren.'
+if (-not (Test-Path $launcherExe)) {
+    throw 'Milly.exe is missing. Please run tools\build.bat first.'
 }
-$werkzeugExe = Join-Path $wurzel 'build\release\bin\milly.exe'
+$toolExe = Join-Path $root 'build\release\bin\milly.exe'
 
-$paketOrdner = if ($ZielOrdner -ne '') { $ZielOrdner } else { Join-Path $wurzel 'output\Milly_Koop' }
-$zipPfad = if ($ZipZiel -ne '') { $ZipZiel } else { Join-Path $wurzel 'output\Milly_Koop.zip' }
-if (Test-Path $paketOrdner) { Remove-Item -Recurse -Force $paketOrdner }
-if (Test-Path $zipPfad) { Remove-Item -Force $zipPfad }
+$packageDir = if ($OutputDir -ne '') { $OutputDir } else { Join-Path $root 'output\Milly_Coop' }
+$zipOut = if ($ZipPath -ne '') { $ZipPath } else { Join-Path $root 'output\Milly_Coop.zip' }
+if (Test-Path $packageDir) { Remove-Item -Recurse -Force $packageDir }
+if (Test-Path $zipOut) { Remove-Item -Force $zipOut }
 
-New-Item -ItemType Directory -Force $paketOrdner | Out-Null
-Copy-Item $startExe (Join-Path $paketOrdner 'Milly.exe')
+New-Item -ItemType Directory -Force $packageDir | Out-Null
+Copy-Item $launcherExe (Join-Path $packageDir 'Milly.exe')
 
-# MSVC-Laufzeit-DLLs mitliefern, damit das Spiel auf jedem Windows-10/11-PC sofort startet.
+# Bundle MSVC runtime DLLs so the game starts immediately on any Windows 10/11 PC.
 foreach ($dll in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
-    $quelle = Join-Path $env:SystemRoot "System32\$dll"
-    if (Test-Path $quelle) { Copy-Item $quelle (Join-Path $paketOrdner $dll) }
+    $src = Join-Path $env:SystemRoot "System32\$dll"
+    if (Test-Path $src) { Copy-Item $src (Join-Path $packageDir $dll) }
 }
 
-Copy-Item -Recurse (Join-Path $wurzel 'config') (Join-Path $paketOrdner 'config')
-Copy-Item -Recurse (Join-Path $wurzel 'assets') (Join-Path $paketOrdner 'assets')
+Copy-Item -Recurse (Join-Path $root 'config') (Join-Path $packageDir 'config')
+Copy-Item -Recurse (Join-Path $root 'assets') (Join-Path $packageDir 'assets')
 
-# Quelle fuer den Selbst-Updater (paket\quelle.toml, nur wenn ein Server angegeben wurde).
-# Keine settings.toml mitliefern, damit beim ersten Start automatisch der Einstell-Schritt erscheint.
-if ($StandardServer -ne '') {
-    $paketMeta = Join-Path $paketOrdner 'paket'
-    New-Item -ItemType Directory -Force $paketMeta | Out-Null
+# Self-updater source (paket\quelle.toml, only when a server is configured).
+# Do not bundle settings.toml so the first-run onboarding step appears automatically.
+if ($DefaultServer -ne '') {
+    $pkgMeta = Join-Path $packageDir 'paket'
+    New-Item -ItemType Directory -Force $pkgMeta | Out-Null
     @"
-# Server fuer automatische Updates (wird beim Start von Milly.exe abgefragt).
-server = "$StandardServer"
-port = $StandardPort
-"@ | Set-Content -Encoding UTF8 (Join-Path $paketMeta 'quelle.toml')
+# Server for automatic updates (queried when Milly.exe starts).
+server = "$DefaultServer"
+port = $DefaultPort
+"@ | Set-Content -Encoding UTF8 (Join-Path $pkgMeta 'quelle.toml')
 }
 
-$koopHinweis = if ($StandardServer -ne '') {
-    "   Fuer Koop ist der Server $StandardServer (Port $StandardPort) vorkonfiguriert."
+$coopHint = if ($DefaultServer -ne '') {
+    "   For co-op, server $DefaultServer (port $DefaultPort) is preconfigured."
 } else {
-    "   Fuer Koop einfach eine Server-Adresse im Koop-Menue eingeben (z. B. 127.0.0.1:27015 oder eigenen Server laut SELF_HOSTING.md)."
+    "   For co-op, enter a server address in the Co-op menu (e.g. 127.0.0.1:27015 or your own server per SELF_HOSTING.md)."
 }
 
 @"
 Milly
 =====
 
-So startest du:
-1. Diesen gesamten Ordner entpacken bzw. per Milly_Setup.exe installieren (nicht direkt aus einer ZIP starten!).
-2. "Milly.exe" doppelklicken.
-   (Falls Windows SmartScreen warnt: "Weitere Informationen" -> "Trotzdem ausfuehren".)
-3. Beim ersten Start stellst du kurz Maus-Empfindlichkeit, Sichtfeld und deinen Namen ein.
-4. Im Hauptmenue unter "SPIELEN" findest du Solo (Wellen), Koop beitreten, Schiessstand und Sandkasten.
-$koopHinweis
+How to start:
+1. Extract this entire folder or install via Milly_Setup.exe (do not launch directly from inside a ZIP!).
+2. Double-click "Milly.exe".
+   (If Windows SmartScreen warns: "More info" -> "Run anyway".)
+3. On first launch, configure mouse sensitivity, FOV, and your player name.
+4. In the main menu under "PLAY", choose Solo (Waves), Join Co-op, Shooting Range, or Sandbox.
+$coopHint
 
-Automatische Updates:
-Wenn ein Update-Server in paket\quelle.toml hinterlegt ist, fragt Milly.exe beim Start kurz nach einer neuen Version.
-Dein Spielstand, deine Bauten und deine Einstellungen bleiben dabei immer erhalten. (Esc ueberspringt ein Update.)
+Automatic updates:
+If an update server is configured in paket\quelle.toml, Milly.exe checks for a new version at startup.
+Your save data, builds, and settings are always preserved. (Esc skips an update.)
 
-Steuerung im Spiel (in den Einstellungen frei umbelegbar):
-- WASD: Laufen | Umschalt: Sprinten / Atem anhalten | Leertaste: Springen & Klettern | Strg: Ducken / Rutschen
-- Linksklick: Feuern | Rechtsklick: Zielen | R: Nachladen | V: Feuermodus | X: Unterlauf-Waffe | 1/2/Mausrad: Waffe wechseln
-- E: Panzerplatte einsetzen ODER gedrueckt halten (3 s), um einen liegenden Mitspieler aufzuheben
-- F: Messer | G: Splittergranate | Q: Blend- oder Rauchgranate | I: Waffe ansehen | Tab: Scoreboard
-- B: Werkbank (in der Lobby und vor Welle 1) | F1: Einstellungen | F12: Screenshot | Esc: Pause-Menue
+In-game controls (rebindable in Settings):
+- WASD: Move | Shift: Sprint / Hold Breath | Space: Jump & Mantle | Ctrl: Crouch / Slide
+- Left Click: Fire | Right Click: Aim | R: Reload | V: Fire Mode | X: Underbarrel | 1/2/Scroll: Switch Weapon
+- E: Insert Armor Plate OR hold (3s) to revive a downed teammate
+- F: Melee | G: Frag Grenade | Q: Flashbang or Smoke | I: Inspect Weapon | Tab: Scoreboard
+- B: Workbench (in lobby and before Wave 1) | F1: Settings | F12: Screenshot | Esc: Pause Menu
 
-Tipp bei schwacher Grafikkarte:
-In den Einstellungen unter "Bild" die Grafikstufe auf "Mittel" oder "Niedrig" stellen.
-"@ | Set-Content -Encoding UTF8 (Join-Path $paketOrdner 'LIESMICH.txt')
+Tip for lower-end GPUs:
+In Settings -> Display, set the Graphics preset to "Medium" or "Low".
+"@ | Set-Content -Encoding UTF8 (Join-Path $packageDir 'README.txt')
 
-if ($Schluessel -ne '') {
-    if (-not (Test-Path $werkzeugExe)) {
-        throw 'build\release\bin\milly.exe fehlt (wird zum Unterschreiben gebraucht). Bitte zuerst tools\build.bat ausfuehren.'
+if ($KeyFile -ne '') {
+    if (-not (Test-Path $toolExe)) {
+        throw 'build\release\bin\milly.exe is missing (needed for signing). Please run tools\build.bat first.'
     }
-    if ($Stand -eq 0) { $Stand = [UInt64](Get-Date -Format 'yyyyMMddHHmm') }
-    if ($Version -eq '') { $Version = Get-Date -Format 'dd.MM.yyyy HH:mm' }
-    & $werkzeugExe --update-paket $paketOrdner --update-schluessel $Schluessel --update-stand $Stand --update-version $Version
-    if ($LASTEXITCODE -ne 0) { throw "Paket unterschreiben fehlgeschlagen (Code $LASTEXITCODE)." }
+    if ($BuildNumber -eq 0) { $BuildNumber = [UInt64](Get-Date -Format 'yyyyMMddHHmm') }
+    if ($Version -eq '') { $Version = Get-Date -Format 'yyyy-MM-dd HH:mm' }
+    & $toolExe --update-package $packageDir --update-key $KeyFile --update-build $BuildNumber --update-version $Version
+    if ($LASTEXITCODE -ne 0) { throw "Package signing failed (exit code $LASTEXITCODE)." }
 }
 
-$zipDir = Split-Path -Parent $zipPfad
+$zipDir = Split-Path -Parent $zipOut
 if ($zipDir -ne '' -and -not (Test-Path $zipDir)) { New-Item -ItemType Directory -Force $zipDir | Out-Null }
-Compress-Archive -Path (Join-Path $paketOrdner '*') -DestinationPath $zipPfad -CompressionLevel Optimal
-$groesseMB = [math]::Round((Get-Item $zipPfad).Length / 1MB, 2)
-Write-Host "FERTIG: $zipPfad ($groesseMB MB)"
+Compress-Archive -Path (Join-Path $packageDir '*') -DestinationPath $zipOut -CompressionLevel Optimal
+$sizeMB = [math]::Round((Get-Item $zipOut).Length / 1MB, 2)
+Write-Host "DONE: $zipOut ($sizeMB MB)"

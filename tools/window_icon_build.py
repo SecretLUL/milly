@@ -23,7 +23,7 @@ def main():
     if not os.path.exists(MILLY):
         print("FEHLER: build\\release\\bin\\milly.exe fehlt. Bitte zuerst bauen.")
         return 2
-    lauf = subprocess.run([MILLY, "--symbol-bilder", ORDNER], cwd=WURZEL)
+    lauf = subprocess.run([MILLY, "--render-icons", ORDNER], cwd=WURZEL)
     if lauf.returncode != 0:
         print("FEHLER: Das Spiel konnte die Bilder nicht schreiben.")
         return 1

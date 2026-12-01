@@ -25,44 +25,44 @@ struct AktionInfo {
 
 constexpr AktionInfo AKTIONEN[AKTION_ANZAHL] = {
     // Bewegung
-    {"vor", "Vorwärts", "Bewegung", KEY_W, TASTE_VOR},
-    {"zurueck", "Rückwärts", "Bewegung", KEY_S, TASTE_ZURUECK},
-    {"links", "Nach links", "Bewegung", KEY_A, TASTE_LINKS},
-    {"rechts", "Nach rechts", "Bewegung", KEY_D, TASTE_RECHTS},
-    {"springen", "Springen / Klettern", "Bewegung", KEY_SPACE, TASTE_SPRINGEN},
-    {"ducken", "Ducken / Rutschen", "Bewegung", KEY_LEFT_CONTROL, TASTE_DUCKEN},
-    {"sprinten", "Sprinten / Atem anhalten", "Bewegung", KEY_LEFT_SHIFT, TASTE_SPRINTEN},
+    {"forward", "Move Forward", "Movement", KEY_W, TASTE_VOR},
+    {"backward", "Move Backward", "Movement", KEY_S, TASTE_ZURUECK},
+    {"left", "Move Left", "Movement", KEY_A, TASTE_LINKS},
+    {"right", "Move Right", "Movement", KEY_D, TASTE_RECHTS},
+    {"jump", "Jump / Mantle", "Movement", KEY_SPACE, TASTE_SPRINGEN},
+    {"crouch", "Crouch / Slide", "Movement", KEY_LEFT_CONTROL, TASTE_DUCKEN},
+    {"sprint", "Sprint / Hold Breath", "Movement", KEY_LEFT_SHIFT, TASTE_SPRINTEN},
     // Kampf
-    {"feuern", "Feuern", "Kampf", TASTE_CODE_MAUS_LINKS, TASTE_FEUERN},
-    {"zielen", "Zielen", "Kampf", TASTE_CODE_MAUS_RECHTS, TASTE_ZIELEN},
-    {"nachladen", "Nachladen", "Kampf", KEY_R, TASTE_NACHLADEN},
-    {"feuermodus", "Feuermodus wechseln", "Kampf", KEY_V, TASTE_FEUERMODUS},
-    {"unterlauf", "Unterlauf-Waffe", "Kampf", KEY_X, TASTE_UNTERLAUF},
-    {"waffe_1", "Primärwaffe", "Kampf", KEY_ONE, TASTE_WAFFE_1},
-    {"waffe_2", "Sekundärwaffe", "Kampf", KEY_TWO, TASTE_WAFFE_2},
-    {"waffe_3", "Spezialwaffe (Waffenmeister)", "Kampf", KEY_THREE, TASTE_WAFFE_3},
-    {"waffe_messer", "Messer (ausrüsten)", "Kampf", KEY_FOUR, TASTE_WAFFE_MESSER},
-    {"waffe_wechsel", "Waffe wechseln", "Kampf", TASTE_CODE_MAUSRAD, TASTE_WAFFE_WECHSEL},
+    {"fire", "Fire", "Combat", TASTE_CODE_MAUS_LINKS, TASTE_FEUERN},
+    {"aim", "Aim Down Sights", "Combat", TASTE_CODE_MAUS_RECHTS, TASTE_ZIELEN},
+    {"reload", "Reload", "Combat", KEY_R, TASTE_NACHLADEN},
+    {"fire_mode", "Switch Fire Mode", "Combat", KEY_V, TASTE_FEUERMODUS},
+    {"underbarrel", "Underbarrel Weapon", "Combat", KEY_X, TASTE_UNTERLAUF},
+    {"weapon_1", "Primary Weapon", "Combat", KEY_ONE, TASTE_WAFFE_1},
+    {"weapon_2", "Secondary Weapon", "Combat", KEY_TWO, TASTE_WAFFE_2},
+    {"weapon_3", "Special Weapon (Gunsmith)", "Combat", KEY_THREE, TASTE_WAFFE_3},
+    {"weapon_knife", "Knife (equip)", "Combat", KEY_FOUR, TASTE_WAFFE_MESSER},
+    {"weapon_switch", "Switch Weapon", "Combat", TASTE_CODE_MAUSRAD, TASTE_WAFFE_WECHSEL},
     // Ausrüstung
-    {"platte", "Panzerplatte / Aufheben", "Ausrüstung", KEY_E, TASTE_PLATTE},
-    {"messer", "Messer", "Ausrüstung", KEY_F, TASTE_MESSER},
-    {"granate", "Tödliche Ausrüstung", "Ausrüstung", KEY_G, TASTE_GRANATE},
-    {"taktisch", "Taktische Ausrüstung", "Ausrüstung", KEY_Q, TASTE_TAKTISCH},
-    {"inspizieren", "Waffe ansehen", "Ausrüstung", KEY_I, TASTE_INSPIZIEREN},
+    {"plate", "Insert Plate / Revive", "Equipment", KEY_E, TASTE_PLATTE},
+    {"knife", "Melee / Knife", "Equipment", KEY_F, TASTE_MESSER},
+    {"lethal", "Lethal Equipment", "Equipment", KEY_G, TASTE_GRANATE},
+    {"tactical", "Tactical Equipment", "Equipment", KEY_Q, TASTE_TAKTISCH},
+    {"inspect", "Inspect Weapon", "Equipment", KEY_I, TASTE_INSPIZIEREN},
     // Menüs & Anzeige
-    {"werkbank", "Werkbank", "Menüs", KEY_B, 0u},
-    {"scoreboard", "Scoreboard", "Menüs", KEY_TAB, 0u},
-    {"einstellungen", "Einstellungen", "Menüs", KEY_F1, 0u},
-    {"screenshot", "Screenshot", "Menüs", KEY_F12, 0u},
+    {"workbench", "Workbench", "Menus", KEY_B, 0u},
+    {"scoreboard", "Scoreboard", "Menus", KEY_TAB, 0u},
+    {"settings", "Settings", "Menus", KEY_F1, 0u},
+    {"screenshot", "Screenshot", "Menus", KEY_F12, 0u},
     // --- koop-wellen-dev ---
-    {"wellen_risiko", "Wellenrisiko annehmen", "Ausrüstung", KEY_H, TASTE_WELLEN_RISIKO},
+    {"wave_risk", "Accept Wave Risk", "Equipment", KEY_H, TASTE_WELLEN_RISIKO},
     // --- Mega-Update (v9) ---
-    {"feld_ausruestung", "Feld-Ausrüstung", "Ausrüstung", KEY_C, TASTE_FELD_AUSRUESTUNG},
-    {"ping", "Taktischer Ping", "Ausrüstung", TASTE_CODE_MAUS_MITTE, TASTE_PING},
-    {"killstreak_1", "Kill-Serie Platz 1", "Ausrüstung", KEY_FIVE, TASTE_STREAK_1},
-    {"killstreak_2", "Kill-Serie Platz 2", "Ausrüstung", KEY_SIX, TASTE_STREAK_2},
-    {"killstreak_3", "Kill-Serie Platz 3", "Ausrüstung", KEY_SEVEN, TASTE_STREAK_3},
-    {"c4_zuenden", "C4 zünden", "Ausrüstung", KEY_J, TASTE_C4_ZUENDEN},
+    {"field_equipment", "Field Equipment", "Equipment", KEY_C, TASTE_FELD_AUSRUESTUNG},
+    {"ping", "Tactical Ping", "Equipment", TASTE_CODE_MAUS_MITTE, TASTE_PING},
+    {"killstreak_1", "Killstreak Slot 1", "Equipment", KEY_FIVE, TASTE_STREAK_1},
+    {"killstreak_2", "Killstreak Slot 2", "Equipment", KEY_SIX, TASTE_STREAK_2},
+    {"killstreak_3", "Killstreak Slot 3", "Equipment", KEY_SEVEN, TASTE_STREAK_3},
+    {"detonate_c4", "Detonate C4", "Equipment", KEY_J, TASTE_C4_ZUENDEN},
 };
 
 struct CodeName {
@@ -73,26 +73,26 @@ struct CodeName {
 };
 
 constexpr CodeName SONDER_CODES[] = {
-    {TASTE_CODE_MAUS_LINKS, "MausLinks", "Linksklick", "LMB"},
-    {TASTE_CODE_MAUS_RECHTS, "MausRechts", "Rechtsklick", "RMB"},
-    {TASTE_CODE_MAUS_MITTE, "MausMitte", "Mittelklick", "MMB"},
-    {TASTE_CODE_MAUS_4, "Maus4", "Maus 4", "M4"},
-    {TASTE_CODE_MAUS_5, "Maus5", "Maus 5", "M5"},
-    {TASTE_CODE_MAUS_6, "Maus6", "Maus 6", "M6"},
-    {TASTE_CODE_MAUS_7, "Maus7", "Maus 7", "M7"},
-    {TASTE_CODE_MAUSRAD, "Mausrad", "Mausrad", "Rad"},
-    {TASTE_CODE_MAUSRAD_HOCH, "MausradHoch", "Mausrad hoch", "Rad+"},
-    {TASTE_CODE_MAUSRAD_RUNTER, "MausradRunter", "Mausrad runter", "Rad-"},
-    {KEY_SPACE, "Leertaste", "Leertaste", "Leer"},
+    {TASTE_CODE_MAUS_LINKS, "MouseLeft", "Linksklick", "LMB"},
+    {TASTE_CODE_MAUS_RECHTS, "MouseRight", "Rechtsklick", "RMB"},
+    {TASTE_CODE_MAUS_MITTE, "MouseMiddle", "Mittelklick", "MMB"},
+    {TASTE_CODE_MAUS_4, "Mouse4", "Maus 4", "M4"},
+    {TASTE_CODE_MAUS_5, "Mouse5", "Maus 5", "M5"},
+    {TASTE_CODE_MAUS_6, "Mouse6", "Maus 6", "M6"},
+    {TASTE_CODE_MAUS_7, "Mouse7", "Maus 7", "M7"},
+    {TASTE_CODE_MAUSRAD, "MouseWheel", "MouseWheel", "Rad"},
+    {TASTE_CODE_MAUSRAD_HOCH, "WheelUp", "Mausrad hoch", "Rad+"},
+    {TASTE_CODE_MAUSRAD_RUNTER, "WheelDown", "Mausrad runter", "Rad-"},
+    {KEY_SPACE, "Space", "Space", "Leer"},
     {KEY_TAB, "Tab", "Tab", "Tab"},
     {KEY_ENTER, "Enter", "Enter", "Ent"},
-    {KEY_BACKSPACE, "Rucktaste", "Rücktaste", "Rück"},
-    {KEY_INSERT, "Einfg", "Einfg", "Einfg"},
-    {KEY_DELETE, "Entf", "Entf", "Entf"},
-    {KEY_HOME, "Pos1", "Pos1", "Pos1"},
-    {KEY_END, "Ende", "Ende", "Ende"},
-    {KEY_PAGE_UP, "BildHoch", "Bild hoch", "Bild+"},
-    {KEY_PAGE_DOWN, "BildRunter", "Bild runter", "Bild-"},
+    {KEY_BACKSPACE, "Backspace", "Rücktaste", "Rück"},
+    {KEY_INSERT, "Insert", "Insert", "Insert"},
+    {KEY_DELETE, "Delete", "Delete", "Delete"},
+    {KEY_HOME, "Home", "Home", "Home"},
+    {KEY_END, "End", "End", "End"},
+    {KEY_PAGE_UP, "PageUp", "Bild hoch", "Bild+"},
+    {KEY_PAGE_DOWN, "PageDown", "Bild runter", "Bild-"},
     {KEY_UP, "PfeilHoch", "Pfeil hoch", "Hoch"},
     {KEY_DOWN, "PfeilRunter", "Pfeil runter", "Runter"},
     {KEY_LEFT, "PfeilLinks", "Pfeil links", "Links"},
@@ -219,8 +219,8 @@ std::string tasteCodeZuText(int code) {
     for (const CodeName& c : SONDER_CODES) {
         if (c.code == code) return c.toml;
     }
-    if (code > 0) return "Code" + std::to_string(code);
-    return "Keine";
+    if (code > 0) return "Key" + std::to_string(code);
+    return "None";
 }
 
 int tasteCodeAusText(const std::string& text) {
@@ -249,7 +249,7 @@ std::string tasteAnzeigeName(int code) {
         if (c.code == code) return Tw(c.anzeige);
     }
     if (code > 0) return Tw("Taste " + std::to_string(code));
-    return Tw("Nicht belegt");
+    return Tw("Unbound");
 }
 
 std::string tasteKurzName(int code) {

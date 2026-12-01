@@ -9,16 +9,16 @@
 #   - Ein uebersichtliches Kontaktblatt (pruefblatt_<kennung>.png)
 #
 # Ausserdem fuer Schritt (a) des 4-Schritte-Workflows:
-#   python tools\weapon_check.py --raster-vorlage bild.png --laenge-cm 82 [--ref-spiegeln]
+#   python tools\weapon_check.py --grid-template bild.png --length-cm 82 [--ref-spiegeln]
 #   -> legt ein Referenzbild massstabsgerecht auf ein beschriftetes 1-cm-Raster zum Ablesen der Mass-Tabelle.
 #
 # Beispiele:
-#   python tools\weapon_check.py sturmgewehr
-#   python tools\weapon_check.py sturmgewehr --bau "optik=holo,kosmetik=tarn_serien_energie"
-#   python tools\weapon_check.py armbrust --referenz referenz\armbrust.png
-#   python tools\weapon_check.py --raster-vorlage referenz\neue_waffe.png --laenge-cm 78
+#   python tools\weapon_check.py assault_rifle
+#   python tools\weapon_check.py assault_rifle --build "optic=holo,cosmetic=camo_serien_energie"
+#   python tools\weapon_check.py crossbow --reference referenz\crossbow.png
+#   python tools\weapon_check.py --grid-template referenz\neue_waffe.png --length-cm 78
 #
-# Hinweis: Alle automatischen Aufrufe von milly.exe laufen strikt mit --versteckt --stumm --sandkasten.
+# Hinweis: Alle automatischen Aufrufe von milly.exe laufen strikt mit --hidden --mute --sandbox.
 # (Ohne Umlaute in den Konsolenmeldungen, damit jede Windows-Konsole sie sauber darstellt.)
 
 import argparse
@@ -37,10 +37,10 @@ WURZEL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MILLY = os.path.join(WURZEL, "build", "release", "bin", "milly.exe")
 STANDARD_AUS = os.path.join(WURZEL, "output", "waffe_pruefen")
 
-SEKUNDAER_WAFFEN = {"pistole", "deagle", "revolver", "granatwerfer", "armbrust", "rpg", "flammenwerfer"}
+SEKUNDAER_WAFFEN = {"pistol", "deagle", "revolver", "grenade_launcher", "crossbow", "rpg", "flamethrower"}
 # Sonderwaffen (Grundgerüst 29.11.2026): eigene Modelle ohne Werkbank-Platz, z. B. die Minigun des Juggernaut-Anzugs.
 # Die Studio-Ansichten gehen wie bei jeder Waffe; die In-Game-Handhaltung zeigt das Spiel erst mit dem Anzug
-# (Gruppe „juggernaut“), deshalb wird Schritt 2 bei Sonderwaffen übersprungen.
+# (Gruppe „juggernaut“), deshalb wird Schritt 2 bei Sonderwaffen überjumpen.
 SONDERWAFFEN = {"minigun"}
 TASTE_ZIELEN = 1 << 8        # 256
 TASTE_WAFFE_2 = 1 << 18      # 262144
@@ -74,25 +74,25 @@ def lade_schrift(groesse, fett=False):
 def pruefe_milly_exe():
     if not os.path.exists(MILLY):
         raise SystemExit(
-            f"FEHLER: {MILLY} nicht gefunden. Bitte zuerst bauen (z. B. tools\\build.bat release --ohne-linux --ohne-nas)."
+            f"FEHLER: {MILLY} nicht gefunden. Bitte zuerst bauen (z. B. tools\\build.bat release --no-linux --no-nas)."
         )
 
 
 def normalisiere_bau(kennung, bau_text):
-    """Erzeugt einen gueltigen --bau-String fuer Loadout + gewuenschte Waffe."""
+    """Erzeugt einen gueltigen --build-String fuer Loadout + gewuenschte Waffe."""
     platz = "sekundaer" if kennung in SEKUNDAER_WAFFEN else "primaer"
     if kennung in SONDERWAFFEN:
-        return "primaer=sturmgewehr"  # Sonderwaffen haben keinen Bau; die Prüfbank zeigt sie über --test-werkbank-waffe
+        return "primary=assault_rifle"  # Sonderwaffen haben keinen Bau; die Prüfbank zeigt sie über --test-workbench-weapon
     if not bau_text or bau_text.strip() in ("", "-"):
         return f"{platz}={kennung}"
     t = bau_text.strip()
     # Bereits vollstaendiges Loadout?
-    if any(p in t for p in ("primaer=", "sekundaer=", "spezial=")):
+    if any(p in t for p in ("primary=", "secondary=", "special=")):
         return t
-    # Schon mit Waffenkennung prefixiert (z. B. sturmgewehr:optik=holo)?
+    # Schon mit Waffenkennung prefixiert (z. B. assault_rifle:optic=holo)?
     if ":" in t.split(";")[0]:
         return f"{platz}={kennung};{t}"
-    # Kurzform (z. B. "optik=holo,kosmetik=tarn_gold")
+    # Kurzform (z. B. "optic=holo,cosmetic=camo_gold")
     return f"{platz}={kennung};{kennung}:{t}"
 
 
@@ -180,7 +180,7 @@ def segmentiere_referenz(bild_pfad, spiegeln=False, feste_schwelle=0.0):
     return Image.fromarray(out_arr, mode="RGBA"), maske
 
 
-def zeichne_cm_raster(bild, px_pro_cm, ursprung_x, ursprung_y, aabb_min_cm=None, aabb_max_cm=None, titel_info=None):
+def zeichne_cm_raster(bild, px_pro_cm, urjump_x, urjump_y, aabb_min_cm=None, aabb_max_cm=None, titel_info=None):
     """Zeichnet ein exaktes 1-cm-Koordinatenraster (C++-Waffenraum: z nach rechts, y nach oben)."""
     basis = bild.convert("RGBA")
     w, h = basis.size
@@ -190,15 +190,15 @@ def zeichne_cm_raster(bild, px_pro_cm, ursprung_x, ursprung_y, aabb_min_cm=None,
     font_b = lade_schrift(max(14, int(h * 0.018)), fett=True)
 
     # Grenzen in cm berechnen
-    z_min_cm = int(math.floor(-ursprung_x / px_pro_cm))
-    z_max_cm = int(math.ceil((w - ursprung_x) / px_pro_cm))
-    y_min_cm = int(math.floor((ursprung_y - h) / px_pro_cm))
-    y_max_cm = int(math.ceil(ursprung_y / px_pro_cm))
+    z_min_cm = int(math.floor(-urjump_x / px_pro_cm))
+    z_max_cm = int(math.ceil((w - urjump_x) / px_pro_cm))
+    y_min_cm = int(math.floor((urjump_y - h) / px_pro_cm))
+    y_max_cm = int(math.ceil(urjump_y / px_pro_cm))
 
     # 1-cm-Hilfslinien (nur wenn Abstand >= 5 px, sonst 2-cm-Schritt)
     fein_schritt = 1 if px_pro_cm >= 5.0 else 2
     for z in range(z_min_cm, z_max_cm + 1):
-        x = int(round(ursprung_x + z * px_pro_cm))
+        x = int(round(urjump_x + z * px_pro_cm))
         if x < 0 or x >= w:
             continue
         if z == 0:
@@ -209,7 +209,7 @@ def zeichne_cm_raster(bild, px_pro_cm, ursprung_x, ursprung_y, aabb_min_cm=None,
             draw.line([(x, 0), (x, h)], fill=(180, 210, 235, 42), width=1)
 
     for y in range(y_min_cm, y_max_cm + 1):
-        py = int(round(ursprung_y - y * px_pro_cm))
+        py = int(round(urjump_y - y * px_pro_cm))
         if py < 0 or py >= h:
             continue
         if y == 0:
@@ -224,7 +224,7 @@ def zeichne_cm_raster(bild, px_pro_cm, ursprung_x, ursprung_y, aabb_min_cm=None,
     for z in range(z_min_cm, z_max_cm + 1):
         if z % beschriftung_schritt != 0:
             continue
-        x = int(round(ursprung_x + z * px_pro_cm))
+        x = int(round(urjump_x + z * px_pro_cm))
         if 38 <= x <= w - 34:
             farbe = (255, 215, 95, 245) if z == 0 else (200, 225, 248, 220)
             draw.text((x + 3, h - 24), f"{z:+d}" if z != 0 else "z=0", fill=farbe, font=font_s)
@@ -232,17 +232,17 @@ def zeichne_cm_raster(bild, px_pro_cm, ursprung_x, ursprung_y, aabb_min_cm=None,
     for y in range(y_min_cm, y_max_cm + 1):
         if y % beschriftung_schritt != 0:
             continue
-        py = int(round(ursprung_y - y * px_pro_cm))
+        py = int(round(urjump_y - y * px_pro_cm))
         if 28 <= py <= h - 32:
             farbe = (255, 215, 95, 245) if y == 0 else (200, 225, 248, 220)
             draw.text((8, py - 15), f"{y:+d}" if y != 0 else "y=0", fill=farbe, font=font_s)
 
     # AABB-Masspfeile (Gesamtlaenge & Gesamthoehe)
     if aabb_min_cm is not None and aabb_max_cm is not None:
-        x0 = ursprung_x + aabb_min_cm[2] * px_pro_cm
-        x1 = ursprung_x + aabb_max_cm[2] * px_pro_cm
-        y0 = ursprung_y - aabb_max_cm[1] * px_pro_cm
-        y1 = ursprung_y - aabb_min_cm[1] * px_pro_cm
+        x0 = urjump_x + aabb_min_cm[2] * px_pro_cm
+        x1 = urjump_x + aabb_max_cm[2] * px_pro_cm
+        y0 = urjump_y - aabb_max_cm[1] * px_pro_cm
+        y1 = urjump_y - aabb_min_cm[1] * px_pro_cm
         draw.rectangle([x0, y0, x1, y1], outline=(105, 240, 155, 160), width=1)
         laenge_cm = aabb_max_cm[2] - aabb_min_cm[2]
         hoehe_cm = aabb_max_cm[1] - aabb_min_cm[1]
@@ -540,14 +540,14 @@ def fuehre_raster_vorlage_aus(args):
     oy = (ch - ziel_h) // 2
     leinwand.paste(skaliert, (ox, oy), skaliert)
 
-    # Ursprung (z=0, y=0) mittig in die Waffe legen (leicht nach hinten/unten nahe Abzug/Gehaeusemitte)
-    ursprung_x = ox + 0.42 * ziel_w
-    ursprung_y = oy + 0.48 * ziel_h
-    aabb_min_cm = (0.0, (ursprung_y - (oy + ziel_h)) / px_pro_cm, (ox - ursprung_x) / px_pro_cm)
-    aabb_max_cm = (0.0, (ursprung_y - oy) / px_pro_cm, (ox + ziel_w - ursprung_x) / px_pro_cm)
+    # Urjump (z=0, y=0) mittig in die Waffe legen (leicht nach hinten/unten nahe Abzug/Gehaeusemitte)
+    urjump_x = ox + 0.42 * ziel_w
+    urjump_y = oy + 0.48 * ziel_h
+    aabb_min_cm = (0.0, (urjump_y - (oy + ziel_h)) / px_pro_cm, (ox - urjump_x) / px_pro_cm)
+    aabb_max_cm = (0.0, (urjump_y - oy) / px_pro_cm, (ox + ziel_w - urjump_x) / px_pro_cm)
 
     titel = f"SCHRITT (a) RASTER-VORLAGE  |  Soll-Laenge: {laenge_cm:.1f} cm  |  Gemessene Hoehe: {hoehe_cm:.1f} cm"
-    fertig = zeichne_cm_raster(leinwand, px_pro_cm, ursprung_x, ursprung_y, aabb_min_cm, aabb_max_cm, titel)
+    fertig = zeichne_cm_raster(leinwand, px_pro_cm, urjump_x, urjump_y, aabb_min_cm, aabb_max_cm, titel)
 
     aus_pfad = args.ausgabe if args.ausgabe else os.path.join(STANDARD_AUS, "raster_vorlage.png")
     if os.path.isdir(aus_pfad) or not aus_pfad.lower().endswith(".png"):
@@ -565,17 +565,17 @@ def main():
     parser = argparse.ArgumentParser(
         description="Milly Waffen-Pruefbank (6 Ansichten + 1-cm-Raster + In-Game Hand/ADS + Referenz-Overlay)."
     )
-    parser.add_argument("kennung", nargs="?", help="Waffenkennung aus weapons.toml (z. B. sturmgewehr, pistole, armbrust)")
-    parser.add_argument("--bau", default="", help="Optionaler Bau (z. B. 'optik=holo,kosmetik=tarn_gold')")
-    parser.add_argument("--referenz", default="", help="Optionales Referenzbild fuer Overlay + Kontur-Diff + IoU")
+    parser.add_argument("kennung", nargs="?", help="Waffenkennung aus weapons.toml (z. B. assault_rifle, pistol, crossbow)")
+    parser.add_argument("--build", default="", help="Optionaler Bau (z. B. 'optic=holo,cosmetic=camo_gold')")
+    parser.add_argument("--reference", default="", help="Optionales Referenzbild fuer Overlay + Kontur-Diff + IoU")
     parser.add_argument("--ref-spiegeln", action="store_true", help="Referenzbild horizontal spiegeln")
     parser.add_argument("--ref-versatz", default="0,0", help="Manueller Referenz-Versatz in cm (z,y), z. B. '0.5,-0.3'")
-    parser.add_argument("--ref-schwelle", type=float, default=0.0, help="Optionale RGB-Abstandsschwelle fuer Referenz-Freistellung (0 = automatisch)")
+    parser.add_argument("--ref-threshold", type=float, default=0.0, help="Optionale RGB-Abstandsschwelle fuer Referenz-Freistellung (0 = automatisch)")
     parser.add_argument("--groesse", default="1600x900", help="Aufloesung der Studio-Ansichten (Standard: 1600x900)")
     parser.add_argument("--ohne-ingame", action="store_true", help="In-Game Handhaltung & ADS ueberspringen")
-    parser.add_argument("--ausgabe", default="", help="Ausgabeordner (oder PNG-Datei bei --raster-vorlage)")
-    parser.add_argument("--raster-vorlage", default="", help="Schritt (a): Referenzbild auf 1-cm-Raster legen")
-    parser.add_argument("--laenge-cm", type=float, default=75.0, help="Soll-Gesamtlaenge in cm fuer --raster-vorlage")
+    parser.add_argument("--output", default="", help="Ausgabeordner (oder PNG-Datei bei --grid-template)")
+    parser.add_argument("--grid-template", default="", help="Schritt (a): Referenzbild auf 1-cm-Raster legen")
+    parser.add_argument("--length-cm", type=float, default=75.0, help="Soll-Gesamtlaenge in cm fuer --grid-template")
     args = parser.parse_args()
 
     if args.raster_vorlage:
@@ -583,7 +583,7 @@ def main():
         return
 
     if not args.kennung:
-        parser.error("Bitte eine Waffenkennung angeben (oder --raster-vorlage DATEI benutzen).")
+        parser.error("Bitte eine Waffenkennung angeben (oder --grid-template DATEI benutzen).")
 
     pruefe_milly_exe()
     kennung = args.kennung.strip()
@@ -594,16 +594,16 @@ def main():
     # 1) Studio-Pruefbank (alle 7 Ansichten + Metadaten + Geometrie-Check in einem Start)
     print(f"[1/3] Rendere 6 Studio-Ansichten + Leerbild fuer '{kennung}' (Bau: {bau_voll}) ...")
     starte_milly([
-        "--versteckt", "--stumm", "--sandkasten",
-        "--szene", "schiessstand",
-        "--test-werkbank", "--test-werkbank-waffe", kennung,
-        "--test-waffe-pruefbank",
-        "--bau", bau_voll,
-        "--fenster", args.groesse, "--aufloesung", args.groesse,
-        "--ausgabe", ordner,
+        "--hidden", "--mute", "--sandbox",
+        "--scene", "range",
+        "--test-workbench", "--test-workbench-weapon", kennung,
+        "--test-weapon-bench",
+        "--build", bau_voll,
+        "--window", args.groesse, "--resolution", args.groesse,
+        "--output", ordner,
     ])
 
-    meta_pfad = os.path.join(ordner, "pruefbank_meta.json")
+    meta_pfad = os.path.join(ordner, "bench_meta.json")
     if not os.path.exists(meta_pfad):
         raise SystemExit(f"FEHLER: {meta_pfad} wurde nicht erzeugt.")
     with open(meta_pfad, "r", encoding="utf-8") as f:
@@ -616,12 +616,12 @@ def main():
     # 2) In-Game Handhaltung & ADS-Blick (Schiessstand, versteckt & stumm)
     kacheln = {}
     for schluessel, dateiname in [
-        ("links", "ansicht_links.png"),
-        ("rechts", "ansicht_rechts.png"),
-        ("oben", "ansicht_oben.png"),
-        ("unten", "ansicht_unten.png"),
-        ("vorne", "ansicht_vorne.png"),
-        ("schraeg", "ansicht_schraeg.png"),
+        ("links", "view_left.png"),
+        ("rechts", "view_right.png"),
+        ("oben", "view_top.png"),
+        ("unten", "view_bottom.png"),
+        ("vorne", "view_front.png"),
+        ("schraeg", "view_angle.png"),
     ]:
         pfad = os.path.join(ordner, dateiname)
         if not os.path.exists(pfad):
@@ -629,7 +629,7 @@ def main():
         kacheln[schluessel] = Image.open(pfad).convert("RGB")
 
     if kennung in SONDERWAFFEN and not args.ohne_ingame:
-        print(f"[2/3] '{kennung}' ist eine Sonderwaffe: In-Game-Handhaltung folgt mit ihrer Killserie (uebersprungen).")
+        print(f"[2/3] '{kennung}' ist eine Sonderwaffe: In-Game-Handhaltung folgt mit ihrer Killserie (ueberjumpen).")
     elif not args.ohne_ingame:
         print(f"[2/3] Rendere In-Game Handhaltung & ADS-Blick fuer '{kennung}' ...")
         ist_sek = kennung in SEKUNDAER_WAFFEN
@@ -645,17 +645,17 @@ def main():
             sub = os.path.join(ordner, f"_ingame_{name}")
             os.makedirs(sub, exist_ok=True)
             cmd = [
-                "--versteckt", "--stumm", "--schnell", "--sandkasten",
-                "--szene", "schiessstand",
-                "--test-ohne-anzeige",
-                "--bau", bau_voll,
-                "--screenshot-takt", str(takt),
-                "--ende-takt", str(takt + 1),
-                "--fenster", "1600x900", "--aufloesung", "1600x900",
-                "--ausgabe", sub,
+                "--hidden", "--mute", "--fast", "--sandbox",
+                "--scene", "range",
+                "--test-no-hud",
+                "--build", bau_voll,
+                "--screenshot-tick", str(takt),
+                "--end-tick", str(takt + 1),
+                "--window", "1600x900", "--resolution", "1600x900",
+                "--output", sub,
             ]
             if tasten != 0:
-                cmd += ["--test-tasten", str(tasten)]
+                cmd += ["--test-buttons", str(tasten)]
             starte_milly(cmd)
             quelle = os.path.join(sub, "screenshot.png")
             if not os.path.exists(quelle):
@@ -665,15 +665,15 @@ def main():
             kacheln[name] = Image.open(ziel).convert("RGB")
             shutil.rmtree(sub, ignore_errors=True)
     else:
-        print("[2/3] In-Game Handhaltung & ADS uebersprungen (--ohne-ingame).")
+        print("[2/3] In-Game Handhaltung & ADS ueberjumpen (--ohne-ingame).")
 
     # 3) 1-cm-Koordinatenraster + optionaler Referenzbild-Vergleich + Kontaktblatt
     print("[3/3] Zeichne 1-cm-Koordinatenraster und baue Kontaktblatt ...")
     links_raster = zeichne_cm_raster(
         kacheln["links"],
         meta["pixel_pro_cm"],
-        meta["ursprung_px"][0],
-        meta["ursprung_px"][1],
+        meta["urjump_px"][0],
+        meta["urjump_px"][1],
         meta["aabb_min_cm"],
         meta["aabb_max_cm"],
     )
@@ -687,8 +687,8 @@ def main():
         teile_v = args.ref_versatz.split(",")
         versatz_cm = (float(teile_v[0]), float(teile_v[1])) if len(teile_v) == 2 else (0.0, 0.0)
         maske_3d = berechne_3d_maske(
-            os.path.join(ordner, "ansicht_links.png"),
-            os.path.join(ordner, "ansicht_leer.png"),
+            os.path.join(ordner, "view_left.png"),
+            os.path.join(ordner, "view_empty.png"),
         )
         ov_im, diff_im, iou = erzeuge_referenz_vergleich(
             kacheln["links"], maske_3d, args.referenz, args.ref_spiegeln, versatz_cm, meta["pixel_pro_cm"],

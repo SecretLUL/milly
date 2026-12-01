@@ -10,7 +10,7 @@ using namespace milly;
 
 TEST_CASE("Aufnahme: Text hin und zurueck ergibt exakt dieselbe Aufnahme") {
     Aufnahme a;
-    a.szene = "probe";
+    a.szene = "trial";
     a.saat = 123456789012345ull;
     a.takte.push_back({TASTE_VOR | TASTE_SPRINTEN, 0.1f, -0.2f});
     a.takte.push_back({0u, 3.14159274f, 1.0e-7f});
@@ -91,12 +91,12 @@ TEST_CASE("Aufnahme: kaputte Dateien werden mit verstaendlichem Fehler abgelehnt
     // Abgeschnitten: 3 Takte angekuendigt, nur 1 vorhanden.
     fehler.clear();
     const std::string abgeschnitten =
-        "MILLY-AUFNAHME 1\nszene probe\nsaat 1\ntakte_pro_sekunde 60\ntakte 3\n1 0 0\n";
+        "MILLY-RECORDING 1\nscene trial\nseed 1\nticks_per_second 60\nticks 3\n1 0 0\n";
     CHECK_FALSE(ausText(abgeschnitten, &fehler).has_value());
-    CHECK(fehler.find("abgeschnitten") != std::string::npos);
+    CHECK(fehler.find("truncated") != std::string::npos);
 
     // Falsche Version.
-    CHECK_FALSE(ausText("MILLY-AUFNAHME 99\n", &fehler).has_value());
+    CHECK_FALSE(ausText("MILLY-RECORDING 99\n", &fehler).has_value());
 
     // Datei gibt es nicht.
     CHECK_FALSE(lade("gibt/es/nicht.txt", &fehler).has_value());

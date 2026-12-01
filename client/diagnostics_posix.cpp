@@ -237,7 +237,7 @@ bool sendeAusstehendeDiagnosenSynchron(const std::string& ausgangOrdner, const s
         ein.close();
         if (inhalt.empty()) continue;
 
-        const HttpAntwort ant = httpAnfrage(apiUrl, "POST", "/api/diagnose", inhalt, {});
+        const HttpAntwort ant = httpAnfrage(apiUrl, "POST", "/api/diagnostics", inhalt, {});
         if (ant.verbunden && ant.statusCode >= 200 && ant.statusCode < 300) {
             if (!gesendetOrdner.empty()) {
                 std::filesystem::create_directories(gesendetOrdner, ec);

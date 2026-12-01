@@ -29,7 +29,7 @@ void baueArmbrust(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mo
     Bauer b{modell};
     unsigned int kunststoff = 0x2B3036, gehaeuse = 0x1E2228;
     const std::string& kosmetik = t.form(Slot::Kosmetik);
-    if (kosmetik == "tarnfarbe") {
+    if (kosmetik == "camo") {
         kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
         gehaeuse = dunkler(kunststoff, 0.72f);
         b.tarne(kunststoff, gehaeuse, t.muster());
@@ -61,10 +61,10 @@ void baueArmbrust(const Teile& t, const WaffenHaltung& haltung, WaffenModell& mo
     const std::string& lauf = t.form(Slot::Lauf);
     float spannweite = 0.235f;
     bool compound = false;
-    if (lauf == "lauf_kurz") spannweite = 0.175f;
-    else if (lauf == "lauf_carbon") spannweite = 0.195f;
-    else if (lauf == "lauf_lang") spannweite = 0.295f;
-    else if (lauf == "lauf_schwer") {
+    if (lauf == "barrel_short") spannweite = 0.175f;
+    else if (lauf == "barrel_carbon") spannweite = 0.195f;
+    else if (lauf == "barrel_long") spannweite = 0.295f;
+    else if (lauf == "barrel_heavy") {
         spannweite = 0.255f;
         compound = true;
     }

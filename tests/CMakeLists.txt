@@ -1,4 +1,4 @@
-# Automatische Tests für den Spielkern. Laufen ohne Grafik und Sound.
+# Automated unit tests for the game core and weapon models (headless, no graphics or audio).
 add_executable(milly_tests
   main.cpp
   test_inspect.cpp
@@ -43,21 +43,21 @@ add_executable(milly_tests
   test_workbench_practice.cpp
   test_world.cpp
   test_values.cpp)
-target_link_libraries(milly_tests PRIVATE milly_kern milly_waffenmodell)
+target_link_libraries(milly_tests PRIVATE milly_core milly_weapon_models)
 target_include_directories(milly_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(milly_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}")
-# Vorkompilierte Kopfdateien (Refactoring Phase 3): doctest und stabile Standard-Header werden einmal statt
-# 42-mal übersetzt. Projekt-Header bleiben bewusst draußen, damit Änderungen an game.h/values.h nicht alle
-# 42 Test-Dateien neu anstoßen. Mit -DMILLY_PCH=OFF lässt sich prüfen, dass jede Datei alle Includes hat.
+# Precompiled headers: doctest and stable standard headers are compiled once instead of per test file.
+# Project headers stay excluded so edits to game.h/values.h do not rebuild all test files.
+# Pass -DMILLY_PCH=OFF to verify every test file includes its own headers.
 if(MILLY_PCH)
   target_precompile_headers(milly_tests PRIVATE
     <doctest/doctest.h>
     <algorithm> <array> <cmath> <cstdint> <filesystem> <fstream> <memory> <string> <vector>)
-  # main.cpp setzt DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN vor dem ersten doctest-Include.
+  # main.cpp defines DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN before the first doctest include.
   set_source_files_properties(main.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
-# Die Tests rechnen mit den echten Werte-Dateien des Projekts.
-target_compile_definitions(milly_tests PRIVATE MILLY_QUELLORDNER="${CMAKE_SOURCE_DIR}")
+# Tests read the project's live config/*.toml files.
+target_compile_definitions(milly_tests PRIVATE MILLY_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 if(MSVC)
   target_compile_options(milly_tests PRIVATE /W4 /permissive- /utf-8)
 else()

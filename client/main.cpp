@@ -181,7 +181,7 @@ void AppZustand::speichereSpielstand(const char* anlass) {
                         spielerLevel(werte->fortschritt, fortschritt.spielerXp).level, fortschritt.spielerXp);
     } else {
         protokoll.zeile("FEHLER: Spielstand nicht gespeichert (%s): %s", anlass, fehler.c_str());
-        ui.meldung = Tw("Der Spielstand konnte nicht gespeichert werden:\n") + fehler;
+        ui.meldung = Tw("Save data could not be saved:\n") + fehler;
         ui.meldungFarbe = Color{255, 140, 130, 255};
         ui.meldungBis = 0.0; // wird beim Zeichnen auf die Laufzeit gesetzt
     }
@@ -277,9 +277,8 @@ int ladeLaufKonfiguration(AppZustand& a, InstanzSperreGuard& instanzSperre, bool
     if (einzelInstanzPruefen) {
         if (!sperreSpielInstanz(o.nachUpdate || o.wartePid != 0)) {
             meldeHinweisFenster(
-                T("start.instanz_laeuft_titel", "Milly läuft bereits"),
-                T("start.instanz_laeuft_text",
-                  "Milly läuft bereits!\n\nBitte schließe das offene Spiel zuerst (auch minimiert/in der Taskleiste), bevor du Milly neu startest oder ein Update einspielst."));
+                T("startup.milly_is_already_running", "Milly is already running"),
+                T("startup.milly_is_already_running_please", "Milly is already running!\n\nPlease close the open game first (including minimized/in the taskbar) before restarting Milly or installing an update."));
             return 0;
         }
         instanzSperre.aktiv = true;
@@ -356,8 +355,8 @@ int ladeLaufKonfiguration(AppZustand& a, InstanzSperreGuard& instanzSperre, bool
     {
         DiagnoseKonfig dk;
         dk.berichtOrdner = (o.testAbsturz || o.testFreeze) ? a.ausgabe : "output";
-        dk.ausgangOrdner = (o.testAbsturz || o.testFreeze) ? (a.ausgabe + "/diagnose_ausgang") : "output/diagnose_ausgang";
-        dk.gesendetOrdner = (o.testAbsturz || o.testFreeze) ? (a.ausgabe + "/diagnose_gesendet") : "output/diagnose_gesendet";
+        dk.ausgangOrdner = (o.testAbsturz || o.testFreeze) ? (a.ausgabe + "/diagnostics_outbox") : "output/diagnostics_outbox";
+        dk.gesendetOrdner = (o.testAbsturz || o.testFreeze) ? (a.ausgabe + "/diagnostics_sent") : "output/diagnostics_sent";
         dk.apiUrl = diagnoseApiUrl;
         dk.uploadErlaubt = diagnoseUploadAktiv;
         dk.freezeSchwelleMs = o.testFreeze ? 600 : 8000;
@@ -441,7 +440,7 @@ int pruefeUpdateUndLadeAssets(AppZustand& a, InstanzSperreGuard& instanzSperre, 
             setzeMeldungsFenster(nullptr);
             CloseWindow();
             instanzSperre.gibFrei();
-            if (!starteProgrammNeu("--nach-update")) {
+            if (!starteProgrammNeu("--after-update")) {
                 meldeFehler("Das Update ist eingespielt, aber Milly konnte sich nicht selbst neu starten.\n\n"
                             "Bitte starte Milly.exe einfach noch einmal.");
                 return 2;
@@ -473,20 +472,20 @@ int pruefeUpdateUndLadeAssets(AppZustand& a, InstanzSperreGuard& instanzSperre, 
         CloseWindow();
         return gut ? 0 : 1;
     }
-    if (o.testBild == "ladebild") {
+    if (o.testBild == "loading") {
         std::error_code ordnerFehler;
         std::filesystem::create_directories(a.ausgabe, ordnerFehler);
-        const std::string datei = a.ausgabe + "/ladebild.png";
+        const std::string datei = a.ausgabe + "/loading.png";
         const bool gut = zeigeLadebild(a.einstellungen.schrift, a.einstellungen.akzent, datei.c_str());
         std::printf("Bild vom Ladebild: %s%s\n", datei.c_str(), gut ? "" : "  (FEHLER)");
         CloseWindow();
         return gut ? 0 : 1;
     }
     symbolAnzahl = symbole().lade("assets/icons");
-    if (o.testBild == "symbole") {
+    if (o.testBild == "icons") {
         std::error_code ordnerFehler;
         std::filesystem::create_directories(a.ausgabe, ordnerFehler);
-        const std::string datei = a.ausgabe + "/symbole.png";
+        const std::string datei = a.ausgabe + "/icons.png";
         const bool gut = symbolAnzahl > 0 && speichereSymbolUebersicht(a.einstellungen.schrift, a.einstellungen.akzent, datei.c_str());
         std::printf("Symbole: %d Dateien aus assets/icons gelesen\n", symbolAnzahl);
         std::printf("Bild der Symbole: %s%s\n", datei.c_str(), gut ? "" : "  (FEHLER)");
@@ -516,7 +515,7 @@ bool starteGrafikUndTon(AppZustand& a, int symbolAnzahl) {
     a.menue = std::make_unique<Menue>();
     a.test.menueTest = !o.testBild.empty() && !a.abspiel && a.istSpiel;
     a.menueAn = a.live || a.test.menueTest || a.test.ablaufTest;
-    a.test.testKoopRunde = a.test.menueTest && o.testBild == "koop_runde";
+    a.test.testKoopRunde = a.test.menueTest && o.testBild == "coop_match";
     a.netzAn = a.live || (a.test.menueTest && o.testBild == "lobby") || a.test.testKoopRunde;
     if (a.menueAn) a.menue->starte(GetRenderHeight(), a.einstellungen.schrift, a.einstellungen.akzent);
 
@@ -811,7 +810,7 @@ bool starteSpielweltUndZustand(AppZustand& a, bool ohneEinstellungsDatei) {
         a.ui.meldungFarbe = Color{255, 190, 110, 255};
         a.ui.meldungBis = 12.0;
     } else if (a.sandkasten && a.istSpiel) {
-        a.ui.meldung = Tw("Sandkasten: alles frei, Werkbank (B) immer offen, Menü mit F4. Es wird nichts gespeichert.");
+        a.ui.meldung = Tw("Sandbox: everything unlocked, Workbench (B) always open, menu with F4. Nothing is saved.");
         a.ui.meldungFarbe = Color{255, 222, 110, 255};
         a.ui.meldungBis = 8.0;
     }
@@ -824,14 +823,14 @@ bool starteSpielweltUndZustand(AppZustand& a, bool ohneEinstellungsDatei) {
     a.fortschrittPhase = a.istSpiel ? a.welt->zustand().spiel.wellen.phase : WellenPhase::Aus;
 
     a.ui.imHauptmenue = o.hauptmenue && a.menueAn && a.istSpiel;
-    a.ui.pauseOffen = a.menueAn && a.istSpiel && (o.testBild == "pause" || o.testBild == "pause_fortschritt");
-    if (o.testBild == "frage" && a.ui.imHauptmenue) a.menue->oeffneBeendenFrage();
-    a.ui.ersterStartOffen = a.ui.imHauptmenue && ((a.echtesSpielen && ohneEinstellungsDatei) || o.testBild == "erster_start");
+    a.ui.pauseOffen = a.menueAn && a.istSpiel && (o.testBild == "pause" || o.testBild == "pause_progress");
+    if (o.testBild == "quit_prompt" && a.ui.imHauptmenue) a.menue->oeffneBeendenFrage();
+    a.ui.ersterStartOffen = a.ui.imHauptmenue && ((a.echtesSpielen && ohneEinstellungsDatei) || o.testBild == "first_run");
     if (a.ui.ersterStartOffen) {
         a.protokoll.zeile("Erster Start: Es gibt noch keine %s; der Einstell-Schritt steht vor dem Hauptmenü", o.einstellungsDatei.c_str());
     }
-    if ((o.testBild == "konto" || o.testBild == "konto_erstellen") && a.ui.imHauptmenue) {
-        if (o.testBild == "konto_erstellen") a.menue->setzeKontoReiter(1);
+    if ((o.testBild == "account" || o.testBild == "account_create") && a.ui.imHauptmenue) {
+        if (o.testBild == "account_create") a.menue->setzeKontoReiter(1);
         a.online.kontoOffen = true;
         a.online.kontoBeimStart = true;
     } else if (a.ui.imHauptmenue && a.echtesSpielen) {
@@ -844,7 +843,7 @@ bool starteSpielweltUndZustand(AppZustand& a, bool ohneEinstellungsDatei) {
     }
     a.altTabPause = (a.echtesSpielen || o.testFokusWeg >= 0.0) && a.menueAn && a.istSpiel;
     a.paketVersion = paketVersionText();
-    a.test.testPauseAktion = a.ui.pauseOffen && o.testBild == "pause_fortschritt" ? MenueAktion::Fortschritt : MenueAktion::Keine;
+    a.test.testPauseAktion = a.ui.pauseOffen && o.testBild == "pause_progress" ? MenueAktion::Fortschritt : MenueAktion::Keine;
 
     // Testschalter: Auswertung sofort zeigen, mit ausgedachter Runde.
     a.test.testAuswertungNachher = a.fortschritt;
@@ -990,7 +989,7 @@ void verarbeiteFensterUndSondertasten(AppZustand& a, FrameKontext& f, bool lobby
         } else if (a.wb.offen) {
             f.werkbankSchliessen = true;
         } else if (!werkbankErlaubt) {
-            a.ui.meldung = Tw("Die Werkbank geht nur vor Welle 1 und nach der Runde.");
+            a.ui.meldung = Tw("The Workbench is only available before Wave 1 and after the match.");
             a.ui.meldungFarbe = Color{255, 222, 110, 255};
             a.ui.meldungBis = f.laufzeit + 2.5;
         } else {
@@ -1073,13 +1072,13 @@ void pruefeWerteLiveReload(AppZustand& a, double laufzeit, WerteWaechter& waecht
         a.welt->setzeWerte(a.werte);
         bereinige(a.wb.loadout, *a.werte);
         bereinige(a.spielerLoadout, *a.werte);
-        a.ui.meldung = Tw("Werte neu geladen");
+        a.ui.meldung = Tw("Values reloaded");
         a.ui.meldungFarbe = Color{150, 255, 150, 255};
         a.ui.meldungBis = laufzeit + 2.5;
         a.werteWaehrendAufnahmeGeaendert = true;
         a.protokoll.zeile("Werte neu geladen (Prüfsumme %016llx)", static_cast<unsigned long long>(neu->pruefsumme));
     } else {
-        a.ui.meldung = Tw("Fehler in den Werte-Dateien (die alten Werte bleiben):\n") + werteFehler;
+        a.ui.meldung = Tw("Error in the value files (the old values remain):\n") + werteFehler;
         a.ui.meldungFarbe = Color{255, 140, 130, 255};
         a.ui.meldungBis = laufzeit + 12.0;
         a.protokoll.zeile("Fehler in den Werte-Dateien: %s", werteFehler.c_str());
@@ -1199,11 +1198,11 @@ void baueAnzeigeZusatz(AppZustand& a, FrameKontext& f, bool steuerAktiv, Anzeige
 void aktualisiereStimmungUndSkinEffekte(AppZustand& a, const FrameKontext& f, Stimmung& aktiveStimmung) {
     const WeltZustand& zustand = a.bildZustand;
     aktiveStimmung = (*a.szene == Szene::Wellen && !a.wb.offen) ? stimmungNachmittag() : stimmungStandard();
-    if (a.o.stimmung == "standard") aktiveStimmung = stimmungStandard();
-    else if (a.o.stimmung == "nachmittag") aktiveStimmung = stimmungNachmittag();
-    else if (a.o.stimmung == "bedeckt") aktiveStimmung = stimmungBedeckt();
-    else if (a.o.stimmung == "daemmerung") aktiveStimmung = stimmungDaemmerung();
-    if (a.o.stimmung == "daemmerung" && *a.szene == Szene::Wellen && !a.wb.offen) {
+    if (a.o.stimmung == "default") aktiveStimmung = stimmungStandard();
+    else if (a.o.stimmung == "afternoon") aktiveStimmung = stimmungNachmittag();
+    else if (a.o.stimmung == "overcast") aktiveStimmung = stimmungBedeckt();
+    else if (a.o.stimmung == "dusk") aktiveStimmung = stimmungDaemmerung();
+    if (a.o.stimmung == "dusk" && *a.szene == Szene::Wellen && !a.wb.offen) {
         const Vec3 lampenOrte[] = {
             {-6.0f, 5.6f, -14.2f},  // Hallentor aussen
             {8.7f, 3.0f, -14.2f},   // Seitentuer Halle
@@ -1677,7 +1676,7 @@ int spiele(const Optionen& o) {
                 a.ausgabe + "/screenshot_manuell_" + std::to_string(++a.stats.manuelleScreenshots) + ".png";
             if (speichereBild(*a.zeichner, datei)) {
                 a.protokoll.zeile("Screenshot gespeichert: %s", datei.c_str());
-                a.ui.notizText = Tw("Screenshot gespeichert");
+                a.ui.notizText = Tw("Screenshot saved");
                 a.ui.notizStart = f.laufzeit;
             }
             letztesBild = Uhr::now();
@@ -1727,7 +1726,7 @@ int spiele(const Optionen& o) {
     if (a.updateNeustartGewuenscht) {
         if (!starteProgrammNeu("")) {
             meldeHinweisFenster(
-                T("start.update_neustart_knopf", "JETZT NEU STARTEN & UPDATEN"),
+                T("startup.restart_update_now", "RESTART & UPDATE NOW"),
                 "Milly konnte sich nicht automatisch neu starten.\n\nBitte starte Milly.exe einfach erneut, um das Update zu laden.");
         }
         return 0;

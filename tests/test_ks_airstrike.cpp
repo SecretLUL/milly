@@ -797,7 +797,7 @@ TEST_CASE("KS Luftschlag: echter Koop gegen lokalen KoopServer (Port 27972) - de
             if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
                 PaketHallo h;
                 h.name = c.name;
-                h.loadoutText = "primaer=sturmgewehr;killstreaks=stoer_impuls,napalm,uav";
+                h.loadoutText = "primary=assault_rifle;killstreaks=jammer_pulse,napalm,uav";
                 c.netz.sende(packeHallo(h), true);
             } else if (msg.art == NetzClient::Nachricht::Art::Paket) {
                 if (msg.paketArt == PaketArt::Willkommen) {

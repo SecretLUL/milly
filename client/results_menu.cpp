@@ -94,14 +94,14 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
 
     const bool hatFortschritt = d.werte && d.vorher && d.nachher && d.werte->fortschritt.geladen;
     const bool bestwelle = hatFortschritt && d.welle > 0 && d.welle > d.vorher->statistik.besteWelle;
-    stilUeberschrift(T("auswertung.titel", "RUNDE VORBEI"), 1.7f, true);
+    stilUeberschrift(T("results.match_over", "MATCH OVER"), 1.7f, true);
     if (d.hardcore) {
         const ImVec2 wp = ImGui::GetWindowPos();
         const float g = s.schrift * 0.96f;
         const float sh = std::round(20.0f * m);
-        const char* hcText = T("hardcore.auswertung_bonus", "Hardcore-Bonus (+200 % XP)");
+        const char* hcText = T("hardcore.hardcore_bonus_200_xp", "Hardcore Bonus (+200 % XP)");
         const ImVec2 ts = fett()->CalcTextSizeA(g, 10000.0f, 0.0f, hcText);
-        const float bx = wp.x + 26.0f * m + fett()->CalcTextSizeA(s.schrift * 1.7f, 10000.0f, 0.0f, T("auswertung.titel", "RUNDE VORBEI")).x + 22.0f * m;
+        const float bx = wp.x + 26.0f * m + fett()->CalcTextSizeA(s.schrift * 1.7f, 10000.0f, 0.0f, T("results.match_over", "MATCH OVER")).x + 22.0f * m;
         const float by = wp.y + 24.0f * m;
         const float bh = std::round(32.0f * m);
         const float bw = sh + ts.x + 26.0f * m;
@@ -113,13 +113,13 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
     if (bestwelle) {
         // „Neue Bestwelle!“ rechts neben der Überschrift: Pokal und Text in der Akzentfarbe, pulsiert leicht.
         const float puls = 0.82f + 0.18f * std::sin(seit * 5.0f);
-        const std::string text = T("auswertung.neue_bestwelle", "Neue Bestwelle!");
+        const std::string text = T("results.new_best_wave", "New best wave!");
         const float g = s.schrift * 1.3f;
         const ImVec2 ts = fett()->CalcTextSizeA(g, 10000.0f, 0.0f, text.c_str());
         const ImVec2 wp = ImGui::GetWindowPos();
         const float x = wp.x + ImGui::GetWindowWidth() - 26.0f * m - ts.x;
         const float y = wp.y + 26.0f * m;
-        menueSymbolBei(zl, "pokal", x - 1.5f * g, y - 0.1f * g, 1.2f * g, stilFarbe(s.akzent, puls));
+        menueSymbolBei(zl, "trophy_cup", x - 1.5f * g, y - 0.1f * g, 1.2f * g, stilFarbe(s.akzent, puls));
         zl->AddText(fett(), g, ImVec2(x, y), stilFarbe(s.akzentHell, puls), text.c_str());
     }
 
@@ -144,34 +144,34 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
         const ImU32 hell = stilFarbe(s.text);
         const ImU32 akz = stilFarbe(s.akzent);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(luecke, luecke));
-        menueKachel("welle", std::to_string(d.welle), T("auswertung.welle_erreicht", "Welle erreicht"), kb, kh, akz, bestwelle);
+        menueKachel("wave", std::to_string(d.welle), T("results.wave_reached", "Wave reached"), kb, kh, akz, bestwelle);
         ImGui::SameLine();
-        menueKachel("uhr", zeit, T("auswertung.zeit", "Zeit"), kb, kh, hell);
+        menueKachel("clock", zeit, T("results.time", "Time"), kb, kh, hell);
         ImGui::SameLine();
-        menueKachel("kill", std::to_string(d.kills), T("auswertung.kills", "Kills"), kb, kh, hell);
+        menueKachel("kill", std::to_string(d.kills), T("results.kills", "Kills"), kb, kh, hell);
         ImGui::SameLine();
-        menueKachel("kopfschuss", std::to_string(d.kopfschuesse), T("auswertung.kopfschuesse", "Kopfschüsse"), kb, kh, akz);
-        menueKachel("ziel", treffer, T("auswertung.treffsicherheit", "Treffsicherheit"), kb, kh, hell);
+        menueKachel("headshot", std::to_string(d.kopfschuesse), T("results.headshots", "Headshots"), kb, kh, akz);
+        menueKachel("target", treffer, T("results.accuracy", "Accuracy"), kb, kh, hell);
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", Tf("auswertung.treffer_tip", "{0} von {1} Schuss haben getroffen",
+            ImGui::SetTooltip("%s", Tf("results.of_shots_hit", "{0} of {1} shots hit",
                                        {std::to_string(d.treffer), std::to_string(d.schuesse)})
                                         .c_str());
         }
         ImGui::SameLine();
-        menueKachel("serie", std::to_string(d.besteSerie), T("auswertung.laengste_serie", "Längste Serie"), kb, kh, hell);
+        menueKachel("streak", std::to_string(d.besteSerie), T("results.longest_streak", "Longest Streak"), kb, kh, hell);
         ImGui::SameLine();
-        menueKachel("explosion", tausender(d.schaden), T("auswertung.schaden", "Schaden"), kb, kh, hell);
+        menueKachel("explosion", tausender(d.schaden), T("results.damage", "Damage"), kb, kh, hell);
         ImGui::SameLine();
-        menueKachel("xp", tausender(d.xp), T("auswertung.xp", "XP"), kb, kh, IM_COL32(150, 205, 255, 255));
+        menueKachel("xp", tausender(d.xp), T("results.xp", "XP"), kb, kh, IM_COL32(150, 205, 255, 255));
         ImGui::PopStyleVar();
 
         // Medaillen dieser Runde: Abzeichen mit Zähler, der Name steht beim Überfahren.
         int medaillenArten = 0;
         for (int i = 0; i < MEDAILLEN_ANZAHL; ++i) medaillenArten += d.medaillen[static_cast<std::size_t>(i)] > 0 ? 1 : 0;
         ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
-        stilFett(T("auswertung.medaillen", "MEDAILLEN"), 0.9f, &s.blass);
+        stilFett(T("results.medals", "MEDALS"), 0.9f, &s.blass);
         if (medaillenArten == 0) {
-            ImGui::TextDisabled("%s", T("auswertung.keine_medaillen", "Keine in dieser Runde."));
+            ImGui::TextDisabled("%s", T("results.none_this_match", "None this match."));
         } else {
             // Die Medaillen bleiben in der linken Spalte (rechts steht der Fortschritt) und brechen dort um. Bei sehr
             // vielen Arten (33 Medaillen seit Protokoll v16) werden sie schrittweise kleiner (bis 75 %), damit es möglichst bei
@@ -219,8 +219,8 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
         std::vector<Highlight> karten;
         {
             std::vector<RundenAuszeichnungSpieler> teilnehmer;
-            const std::string ichName = d.eigenerName.empty() ? std::string(T("auswertung.du", "Du"))
-                                                              : Tf("auswertung.du_klammer", "{0} (Du)", {d.eigenerName});
+            const std::string ichName = d.eigenerName.empty() ? std::string(T("results.you", "You"))
+                                                              : Tf("results.you_2", "{0} (You)", {d.eigenerName});
             teilnehmer.push_back({ichName, d.kills, d.kopfschuesse, d.eigeneWiederbelebungen, d.eigeneVorlagen,
                                   d.eigeneRetterKills, d.eigeneExplosionsKills, d.eigeneSpezialistenKills, d.schaden,
                                   d.eigenerErlittenerSchaden, d.welle});
@@ -237,80 +237,80 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
             for (const RundenAuszeichnung& a : auszeichnungen) {
                 switch (a.art) {
                 case RundenAuszeichnungArt::Sanitaeter:
-                    karten.push_back({"aufheben", T("auswertung.aw_sanitaeter", "Sanitäter"),
-                                      Tf("auswertung.aw_sanitaeter_wert", "{0}: {1}× aufgehoben",
+                    karten.push_back({"revive", T("results.medic", "Medic"),
+                                      Tf("results.revived_2", "{0}: {1}× revived",
                                          {a.spielerName, std::to_string(a.wert)})});
                     break;
                 case RundenAuszeichnungArt::Teamplayer:
-                    karten.push_back({"menue_koop", T("auswertung.aw_teamplayer", "Teamplayer"),
+                    karten.push_back({"menu_coop", T("results.teamplayer", "Teamplayer"),
                                       a.nebenWert > 0
-                                          ? Tf("auswertung.aw_teamplayer_wert_retter", "{0}: {1} Vorl. · {2} Retter",
+                                          ? Tf("results.assists_revives", "{0}: {1} assists · {2} revives",
                                                {a.spielerName, std::to_string(a.wert), std::to_string(a.nebenWert)})
-                                          : Tf("auswertung.aw_teamplayer_wert", "{0}: {1} Vorlagen",
+                                          : Tf("results.assists_2", "{0}: {1} assists",
                                                {a.spielerName, std::to_string(a.wert)})});
                     break;
                 case RundenAuszeichnungArt::Kopfjaeger:
-                    karten.push_back({"kopfschuss", T("auswertung.aw_kopfjaeger", "Kopfjäger"),
-                                      d.koop ? Tf("auswertung.aw_kopfjaeger_wert", "{0}: {1} Kopfschüsse",
+                    karten.push_back({"headshot", T("results.headhunter", "Headhunter"),
+                                      d.koop ? Tf("results.headshots_3", "{0}: {1} headshots",
                                                   {a.spielerName, std::to_string(a.wert)})
-                                             : Tf("auswertung.aw_kopfjaeger_solo", "{0} Kopfschüsse",
+                                             : Tf("results.headshots_4", "{0} headshots",
                                                   {std::to_string(a.wert)})});
                     break;
                 case RundenAuszeichnungArt::Sprengmeister:
-                    karten.push_back({"granate_splitter", T("auswertung.aw_sprengmeister", "Sprengmeister"),
-                                      d.koop ? Tf("auswertung.aw_sprengmeister_wert", "{0}: {1} Explosions-Kills",
+                    karten.push_back({"grenade_frag", T("results.demolition_expert", "Demolition Expert"),
+                                      d.koop ? Tf("results.explosive_kills", "{0}: {1} explosive kills",
                                                   {a.spielerName, std::to_string(a.wert)})
-                                             : Tf("auswertung.aw_sprengmeister_solo", "{0} Explosions-Kills",
+                                             : Tf("results.explosive_kills_2", "{0} explosive kills",
                                                   {std::to_string(a.wert)})});
                     break;
                 case RundenAuszeichnungArt::SpezialistenJaeger:
-                    karten.push_back({"gegner_gepanzert", T("auswertung.aw_spezialisten", "Spezialisten-Jäger"),
-                                      d.koop ? Tf("auswertung.aw_spezialisten_wert", "{0}: {1} Spezialisten",
+                    karten.push_back({"enemy_heavy", T("results.specialist_hunter", "Specialist Hunter"),
+                                      d.koop ? Tf("results.specialists", "{0}: {1} specialists",
                                                   {a.spielerName, std::to_string(a.wert)})
-                                             : Tf("auswertung.aw_spezialisten_solo", "{0} Spezialisten",
+                                             : Tf("results.specialists_2", "{0} specialists",
                                                   {std::to_string(a.wert)})});
                     break;
                 case RundenAuszeichnungArt::Unkaputtbar:
-                    karten.push_back({"platte", T("auswertung.aw_unkaputtbar", "Unkaputtbar"),
-                                      d.koop ? Tf("auswertung.aw_unkaputtbar_wert", "{0}: nur {1} Schaden erlitten",
+                    karten.push_back({"plate", T("results.unbreakable", "Unbreakable"),
+                                      d.koop ? Tf("results.only_damage_taken", "{0}: only {1} damage taken",
                                                   {a.spielerName, tausender(a.wert)})
-                                             : Tf("auswertung.aw_unkaputtbar_solo", "Nur {0} Schaden erlitten",
+                                             : Tf("results.only_damage_taken_2", "Only {0} damage taken",
                                                   {tausender(a.wert)})});
                     break;
                 case RundenAuszeichnungArt::SchadenSpitzenreiter:
-                    karten.push_back({"explosion", T("auswertung.aw_schaden", "Schaden-Spitzenreiter"),
-                                      d.koop ? Tf("auswertung.aw_schaden_wert", "{0}: {1} Schaden",
+                    karten.push_back({"explosion", T("results.top_damage", "Top Damage"),
+                                      d.koop ? Tf("results.damage_2", "{0}: {1} damage",
                                                   {a.spielerName, tausender(a.wert)})
-                                             : Tf("auswertung.aw_schaden_solo", "{0} Schaden", {tausender(a.wert)})});
+                                             : Tf("results.damage_3", "{0} damage", {tausender(a.wert)})});
                     break;
                 }
             }
         }
         // Klassische Solo-Highlights ergänzen, falls weniger als 3 Karten vorhanden sind.
         if (karten.size() < 3 && d.laengsterTreffer >= 1.0f) {
-            karten.push_back({"medaille_weitschuss", T("auswertung.hl_weitschuss", "Längster Treffer"),
+            karten.push_back({"medal_long_shot", T("results.longest_shot", "Longest Shot"),
                               std::to_string(static_cast<int>(std::lround(d.laengsterTreffer))) + " m"});
         }
         if (karten.size() < 3 && d.kills >= 4 && d.kopfschuesse * 4 >= d.kills) {
             const int prozent = static_cast<int>(std::lround(100.0f * static_cast<float>(d.kopfschuesse) / static_cast<float>(d.kills)));
-            karten.push_back({"kopfschuss", T("auswertung.hl_scharfschuetze", "Scharfschütze"),
-                              Tf("auswertung.hl_scharfschuetze_wert", "{0} % Kopfschüsse", {std::to_string(prozent)})});
+            karten.push_back({"headshot", T("results.sharpshooter", "Sharpshooter"),
+                              Tf("results.headshots_2", "{0} % headshots", {std::to_string(prozent)})});
         }
         if (karten.size() < 3 && d.schuesse >= 20 && treffsicherheit >= 50.0f) {
-            karten.push_back({"ziel", T("auswertung.hl_ruhige_hand", "Ruhige Hand"),
-                              Tf("auswertung.hl_ruhige_hand_wert", "{0} % Treffer", {std::to_string(static_cast<int>(std::lround(treffsicherheit)))})});
+            karten.push_back({"target", T("results.steady_hand", "Steady Hand"),
+                              Tf("results.hits", "{0} % hits", {std::to_string(static_cast<int>(std::lround(treffsicherheit)))})});
         }
         if (karten.size() < 3 && d.besteSerie >= 3) {
-            karten.push_back({"serie", T("auswertung.hl_serie", "Serie"),
-                              Tf("auswertung.hl_serie_wert", "{0} Kills in Folge", {std::to_string(d.besteSerie)})});
+            karten.push_back({"streak", T("results.streak", "Streak"),
+                              Tf("results.kills_in_a_row", "{0} kills in a row", {std::to_string(d.besteSerie)})});
         }
         if (karten.size() < 3 && d.kills > 0 && d.zeit > 30.0f) {
-            karten.push_back({"uhr", T("auswertung.hl_tempo", "Tempo"),
-                              Tf("auswertung.hl_tempo_wert", "{0} Kills pro Minute", {zahlText(static_cast<float>(d.kills) / (d.zeit / 60.0f), 1)})});
+            karten.push_back({"clock", T("results.pace", "Pace"),
+                              Tf("results.kills_per_minute", "{0} kills per minute", {zahlText(static_cast<float>(d.kills) / (d.zeit / 60.0f), 1)})});
         }
         if (!karten.empty()) {
             ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
-            stilFett(T("auswertung.auszeichnungen", "AUSZEICHNUNGEN"), 0.9f, &s.blass);
+            stilFett(T("results.awards", "AWARDS"), 0.9f, &s.blass);
             const std::size_t zeigen = std::min<std::size_t>(karten.size(), 4);
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(luecke, luecke));
             if (zeigen == 4) {
@@ -334,7 +334,7 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
 
         if (d.koop) {
             ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
-            stilFett(T("auswertung.team", "TEAM"), 0.9f, &s.blass);
+            stilFett(T("results.team", "TEAM"), 0.9f, &s.blass);
             int teamZeilen = 1;
             for (const MitspielerZustand& mp : d.team) teamZeilen += mp.aktiv ? 1 : 0;
             const bool scrollen = teamZeilen > 4;
@@ -342,12 +342,12 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
                                              (scrollen ? (ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg) : 0);
             const ImVec2 tabGroesse(linksB, scrollen ? std::min(static_cast<float>(teamZeilen) * 28.0f * m + 34.0f * m, 185.0f * m) : 0.0f);
             if (ImGui::BeginTable("koop_team", 6, tabFlags, tabGroesse)) {
-                ImGui::TableSetupColumn(T("auswertung.spalte_spieler", "Spieler"), ImGuiTableColumnFlags_WidthStretch, 2.0f);
-                ImGui::TableSetupColumn(T("auswertung.kills", "Kills"), ImGuiTableColumnFlags_WidthStretch, 0.7f);
-                ImGui::TableSetupColumn(T("auswertung.spalte_vorlagen", "Vorlagen"), ImGuiTableColumnFlags_WidthStretch, 0.9f);
-                ImGui::TableSetupColumn(T("auswertung.kopfschuesse", "Kopfschüsse"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
-                ImGui::TableSetupColumn(T("auswertung.spalte_aufgehoben", "Aufgehoben"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
-                ImGui::TableSetupColumn(T("auswertung.schaden", "Schaden"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+                ImGui::TableSetupColumn(T("results.player", "Player"), ImGuiTableColumnFlags_WidthStretch, 2.0f);
+                ImGui::TableSetupColumn(T("results.kills", "Kills"), ImGuiTableColumnFlags_WidthStretch, 0.7f);
+                ImGui::TableSetupColumn(T("results.assists", "Assists"), ImGuiTableColumnFlags_WidthStretch, 0.9f);
+                ImGui::TableSetupColumn(T("results.headshots", "Headshots"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+                ImGui::TableSetupColumn(T("results.revived", "Revived"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+                ImGui::TableSetupColumn(T("results.damage", "Damage"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
                 ImGui::TableHeadersRow();
                 auto zeile = [&](const std::string& name, int kills, int vorlagen, int kopf, int revives, int schaden, bool ich,
                                  const Aussehen& profil) {
@@ -374,7 +374,7 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
                     ImGui::TableNextColumn();
                     ImGui::TextUnformatted(tausender(schaden).c_str());
                 };
-                zeile(Tf("auswertung.du_klammer", "{0} (Du)", {d.eigenerName.empty() ? std::string(T("auswertung.du", "Du")) : d.eigenerName}),
+                zeile(Tf("results.you_2", "{0} (You)", {d.eigenerName.empty() ? std::string(T("results.you", "You")) : d.eigenerName}),
                       d.kills, d.eigeneVorlagen, d.kopfschuesse, d.eigeneWiederbelebungen, d.schaden, true, d.eigenesProfil);
                 for (const MitspielerZustand& mp : d.team) {
                     if (!mp.aktiv) continue;
@@ -393,7 +393,7 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
         ImGui::SameLine(0.0f, spaltenLuecke);
         ImGui::BeginGroup();
         const FortschrittWerte& fw = d.werte->fortschritt;
-        stilFett(T("auswertung.fortschritt", "FORTSCHRITT"), 0.9f, &s.blass);
+        stilFett(T("results.progress", "PROGRESS"), 0.9f, &s.blass);
         // Die Balken füllen sich sichtbar: Die XP laufen in 1,6 s vom Stand vor der Runde zum Stand danach.
         const float lauf = sanft((seit - 0.35f) / 1.6f);
         int zeilenNr = 0;
@@ -422,10 +422,10 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
             menueSymbolBei(zl, symbol, p.x + (waffe ? 0.0f : 0.5f * (symbolB - sh) - 12.0f * m), p.y + 0.5f * (zh - sh) - 6.0f * m, sh,
                            stilFarbe(waffe ? s.text : s.akzent));
             const float x = p.x + symbolB;
-            std::string titel = name + "  ·  " + Tf("allgemein.level_lang", "Level {0}", {std::to_string(jetzt.level)});
+            std::string titel = name + "  ·  " + Tf("common.level_long", "Level {0}", {std::to_string(jetzt.level)});
             zl->AddText(fett(), s.schrift, ImVec2(x, p.y), stilFarbe(blitz > 0.02f ? s.akzentHell : s.text), titel.c_str());
             if (nach.level > vor.level) {
-                const std::string auf = "  " + Tf("allgemein.level_gross", "LEVEL {0}", {std::to_string(nach.level)}) + "!";
+                const std::string auf = "  " + Tf("common.level_upper", "LEVEL {0}", {std::to_string(nach.level)}) + "!";
                 const ImVec2 tb = fett()->CalcTextSizeA(s.schrift, 10000.0f, 0.0f, titel.c_str());
                 if (jetzt.level == nach.level) zl->AddText(fett(), s.schrift, ImVec2(x + tb.x, p.y), stilFarbe(s.akzent, 0.55f + 0.45f * blitz), auf.c_str());
             }
@@ -440,7 +440,7 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", levelText(nach).c_str());
             ++zeilenNr;
         };
-        zeile("menue_fortschritt", T("auswertung.spieler", "Spieler"), false, d.vorher->spielerXp, d.nachher->spielerXp);
+        zeile("menu_progress", T("results.player_2", "Player"), false, d.vorher->spielerXp, d.nachher->spielerXp);
         for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
             const WaffenKlasse klasse = static_cast<WaffenKlasse>(k);
             if (d.nachher->waffe(klasse).xp - d.vorher->waffe(klasse).xp <= 0) continue;
@@ -449,17 +449,17 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
 
         if (!d.meldungen.empty()) {
             ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
-            stilFett(T("auswertung.neu_in_runde", "NEU IN DIESER RUNDE"), 0.9f, &s.blass);
+            stilFett(T("results.new_this_match", "NEW THIS MATCH"), 0.9f, &s.blass);
             const std::size_t zeigen = std::min<std::size_t>(d.meldungen.size(), 5);
             for (std::size_t i = 0; i < zeigen; ++i) {
-                menueSymbol("haken", 0.8f * s.schrift, stilFarbe(s.gut));
+                menueSymbol("check", 0.8f * s.schrift, stilFarbe(s.gut));
                 ImGui::SameLine(0.0f, 8.0f * m);
                 ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + rechtsB - 30.0f * m);
                 ImGui::TextUnformatted(Tw(d.meldungen[i]).c_str());
                 ImGui::PopTextWrapPos();
             }
             if (d.meldungen.size() > zeigen) {
-                ImGui::TextDisabled("%s", Tf("auswertung.und_weitere", "… und {0} weitere",
+                ImGui::TextDisabled("%s", Tf("results.and_more", "… and {0} more",
                                              {std::to_string(static_cast<int>(d.meldungen.size() - zeigen))})
                                               .c_str());
             }
@@ -474,14 +474,14 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
             const float kastenH = std::round(40.0f * m) + static_cast<float>(zeigen) * zeileH + 8.0f * m;
             stilTafel(zl, p, ImVec2(p.x + rechtsB, p.y + kastenH), 0.98f, true);
             zl->AddText(fett(), s.schrift * 1.15f, ImVec2(p.x + 18.0f * m, p.y + 9.0f * m), stilFarbe(s.akzentHell),
-                        T("auswertung.fast_geschafft", "Fast geschafft!"));
+                        T("results.almost_there", "Almost there!"));
             for (std::size_t i = 0; i < zeigen; ++i) {
                 const NaechstesZiel& z = d.ziele[i];
                 const float y = p.y + 40.0f * m + static_cast<float>(i) * zeileH;
-                const char* symbol = z.art == NaechstesZiel::Art::SpielerLevel ? "menue_fortschritt"
+                const char* symbol = z.art == NaechstesZiel::Art::SpielerLevel ? "menu_progress"
                                      : z.art == NaechstesZiel::Art::WaffenLevel ? "xp"
-                                     : z.art == NaechstesZiel::Art::Tarnmuster ? "slot_kosmetik"
-                                                                                : "aufgabe";
+                                     : z.art == NaechstesZiel::Art::Tarnmuster ? "slot_cosmetic"
+                                                                                : "challenge";
                 menueSymbolBei(zl, symbol, p.x + 18.0f * m, y + 2.0f * m, std::round(22.0f * m), stilFarbe(s.akzent));
                 zl->PushClipRect(ImVec2(p.x + 50.0f * m, y - 2.0f * m), ImVec2(p.x + rechtsB - 12.0f * m, y + zeileH), true);
                 zl->AddText(normal(), s.schrift * 0.95f, ImVec2(p.x + 50.0f * m, y), stilFarbe(s.text), Tw(z.text).c_str());
@@ -498,14 +498,14 @@ AuswertungErgebnis Menue::zeichneAuswertung(const AuswertungDaten& d) {
     ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
     const ImVec2 knopf(std::round(210.0f * m), std::round(46.0f * m));
     if (d.koop) {
-        if (stilKnopf(T("auswertung.zurueck_lobby", "Zurück zur Lobby"), knopf, true)) ergebnis.zurueckZurLobby = true;
+        if (stilKnopf(T("results.back_to_lobby", "Back to Lobby"), knopf, true)) ergebnis.zurueckZurLobby = true;
     } else {
-        if (stilKnopf(T("auswertung.nochmal", "Nochmal"), knopf, true)) ergebnis.nochmal = true;
+        if (stilKnopf(T("results.again", "Again"), knopf, true)) ergebnis.nochmal = true;
         ImGui::SameLine(0.0f, 12.0f * m);
-        if (stilKnopf(T("auswertung.werkbank", "Werkbank"), knopf)) ergebnis.werkbank = true;
+        if (stilKnopf(T("results.workbench", "Workbench"), knopf)) ergebnis.werkbank = true;
     }
     ImGui::SameLine(0.0f, 12.0f * m);
-    if (stilKnopf(d.zumHauptmenue ? T("auswertung.hauptmenue", "Hauptmenü") : T("allgemein.beenden", "Beenden"), knopf)) {
+    if (stilKnopf(d.zumHauptmenue ? T("results.main_menu", "Main Menu") : T("common.quit", "Quit"), knopf)) {
         ergebnis.beenden = true;
     }
     ImGui::End();

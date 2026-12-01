@@ -17,7 +17,7 @@ AUS.mkdir(parents=True, exist_ok=True)
 
 FEUERN, ZIELEN, NACHLADEN, SPRINTEN, DUCKEN = 1 << 7, 1 << 8, 1 << 10, 1 << 6, 1 << 5
 ANSEHEN = 1 << 20
-SNIPER = "primaer=scharfschuetze"
+SNIPER = "primary=sniper_rifle"
 
 
 def schrift(groesse):
@@ -28,9 +28,9 @@ def schrift(groesse):
 
 
 def aufnahme(datei, szene, bau, takte, tasten, blick="0,0"):
-    # Beim Abspielen gilt der Blick aus der Aufnahme (Bogenmaß), nicht --test-blick.
+    # Beim Abspielen gilt der Blick aus der Aufnahme (Bogenmaß), nicht --test-look.
     gier, neigung = (math.radians(float(x)) for x in blick.split(","))
-    zeilen = ["MILLY-AUFNAHME 2", f"szene {szene}", "saat 1", "takte_pro_sekunde 60", "werte 0", f"bau {bau}",
+    zeilen = ["MILLY-RECORDING 2", f"szene {szene}", "saat 1", "takte_pro_sekunde 60", "werte 0", f"bau {bau}",
               f"takte {takte}", "# tasten gier neigung"]
     for t in range(takte):
         zeilen.append(f"{tasten(t)} {gier:.6f} {neigung:.6f}")
@@ -39,19 +39,19 @@ def aufnahme(datei, szene, bau, takte, tasten, blick="0,0"):
 
 def bild(name, auf, takt, extra, ort="0,0,4", blick="0,0", anzeige=False):
     ordner = AUS / "roh" / f"{name}_{takt}"
-    args = [str(PROGRAMM), "--abspielen", str(auf), "--versteckt", "--schnell", "--stumm", "--aufloesung", "1280x720",
-            "--test-ort", ort, "--test-blick", blick, "--screenshot-takt", str(takt), "--ende-takt", str(takt),
-            "--ausgabe", str(ordner)] + extra
+    args = [str(PROGRAMM), "--replay", str(auf), "--hidden", "--fast", "--mute", "--resolution", "1280x720",
+            "--test-pos", ort, "--test-look", blick, "--screenshot-tick", str(takt), "--end-tick", str(takt),
+            "--output", str(ordner)] + extra
     if not anzeige:
-        args.append("--test-ohne-anzeige")
+        args.append("--test-no-hud")
     subprocess.run(args, cwd=WURZEL, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return ordner / "screenshot.png"
 
 
 def werkbank(name, bau):
     ordner = AUS / "roh" / f"werkbank_{name}"
-    args = [str(PROGRAMM), "--szene", "schiessstand", "--test-werkbank", "--test-werkbank-waffe", "scharfschuetze",
-            "--bau", bau, "--versteckt", "--stumm", "--aufloesung", "1600x900", "--ausgabe", str(ordner)]
+    args = [str(PROGRAMM), "--scene", "range", "--test-workbench", "--test-workbench-weapon", "sniper_rifle",
+            "--build", bau, "--hidden", "--mute", "--resolution", "1600x900", "--output", str(ordner)]
     subprocess.run(args, cwd=WURZEL, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return ordner / "werkbank_waffe.png"
 
@@ -94,17 +94,17 @@ def main():
     if not NUR or NUR == "werkbank":
         bauten = [
             ("nackt", SNIPER, "nackt (8x-Zielfernrohr fest dran)"),
-            ("voll", SNIPER + ";scharfschuetze:muendung=schalldaempfer,lauf=lauf_lang,unterlauf=zweibein,"
+            ("voll", SNIPER + ";sniper_rifle:muzzle=silencer,lauf=lauf_lang,unterlauf=zweibein,"
              "magazin=magazin_erweitert,munition=panzerbrechend,schaft=schaft_schwer,griff=griffband,"
-             "seitenschiene=laser,abzug=match_abzug,kosmetik=tarn_sand,anhaenger=anhaenger_marke",
+             "seitenschiene=laser,abzug=match_abzug,cosmetic=camo_sand,charm=charm_marke",
              "voll: Schalldämpfer, langer Lauf, Zweibein, 10er-Magazin ..."),
-            ("eingeklappt", SNIPER + ";scharfschuetze:schaft=schaft_ohne,optik=rotpunkt,lauf=lauf_kurz",
+            ("eingeklappt", SNIPER + ";sniper_rifle:schaft=schaft_ohne,optic=red_dot,lauf=lauf_kurz",
              "Schaft eingeklappt, Rotpunkt, kurzer Lauf"),
-            ("halbautomatik", SNIPER + ";scharfschuetze:umbau_kit=halbautomatik_umbau,optik=zf_4x,muendung=muendungsbremse",
+            ("halbautomatik", SNIPER + ";sniper_rifle:umbau_kit=halbautomatik_umbau,optic=zf_4x,muzzle=muzzlesbremse",
              "Halbautomatik-Umbau, 4x, Mündungsbremse"),
-            ("geradezug", SNIPER + ";scharfschuetze:umbau_kit=geradezug,optik=waermebild,schaft=schaft_leicht,"
-             "kosmetik=tarn_gold", "Geradezug, Wärmebild, leichter Schaft, Gold"),
-            ("tarn", SNIPER + ";scharfschuetze:kosmetik=tarn_flecken,unterlauf=zweibein,muendung=feuerdaempfer",
+            ("geradezug", SNIPER + ";sniper_rifle:umbau_kit=geradezug,optic=waermebild,schaft=schaft_leicht,"
+             "cosmetic=camo_gold", "Geradezug, Wärmebild, leichter Schaft, Gold"),
+            ("tarn", SNIPER + ";sniper_rifle:cosmetic=camo_flecken,unterlauf=zweibein,muzzle=feuerdaempfer",
              "Flecktarn, Zweibein, Mündungsfeuerdämpfer"),
         ]
         pfade = [werkbank(n, b) for n, b, _ in bauten]
@@ -113,25 +113,25 @@ def main():
 
     # --- Aus deiner Sicht -------------------------------------------------------------
     # Repetieren aus der Hüfte: Schuss bei Takt 60.
-    folge("repetieren", "Repetieren aus der Hüfte (Schuss bei 0 ms)", "schiessstand", SNIPER, 140,
+    folge("repetieren", "Repetieren aus der Hüfte (Schuss bei 0 ms)", "range", SNIPER, 140,
           lambda t: FEUERN if t == 60 else 0, [58, 62, 70, 78, 86, 94, 102, 112], 60)
     # Nachladen (ein Schuss, dann R): mit einer Patrone im Lauf.
-    folge("nachladen", "Nachladen mit einer Patrone im Lauf (R bei 0 ms)", "schiessstand", SNIPER, 400,
+    folge("nachladen", "Nachladen mit einer Patrone im Lauf (R bei 0 ms)", "range", SNIPER, 400,
           lambda t: FEUERN if t == 40 else (NACHLADEN if t == 150 else 0), [150, 170, 185, 200, 215, 240, 270, 330], 150)
     # Aus leer: fünf Schüsse, dann lädt die Waffe von selbst nach (mit Chambern am Ende).
     def leer(t):
         return FEUERN if t in (20, 100, 180, 260, 340) else 0
-    folge("nachladen_leer", "Nachladen aus leer: am Ende repetieren (Chambern)", "schiessstand", SNIPER, 700,
+    folge("nachladen_leer", "Nachladen aus leer: am Ende repetieren (Chambern)", "range", SNIPER, 700,
           leer, [390, 430, 470, 520, 592, 600, 610, 628], 407)
     # Waffe ansehen: rechte Seite mit dem Kammerstängel, dann die linke.
-    folge("ansehen", "Waffe ansehen (Taste I)", "schiessstand", SNIPER, 260,
+    folge("ansehen", "Waffe ansehen (Taste I)", "range", SNIPER, 260,
           lambda t: ANSEHEN if t == 30 else 0, [30, 60, 90, 110, 130, 160, 190, 222], 30, ausschnitt=(0.0, 0.0, 1.0, 1.0))
     # Zielfernrohr: auf die 100-m-Scheibe, mit Anzeige (Atem-Balken).
-    folge("zielfernrohr", "Durchs 8x-Zielfernrohr: Zielen, Schuss, Repetieren (Bild ruckt leicht)", "schiessstand",
+    folge("zielfernrohr", "Durchs 8x-Zielfernrohr: Zielen, Schuss, Repetieren (Bild ruckt leicht)", "range",
           SNIPER, 220, lambda t: ZIELEN | (FEUERN if t == 100 else 0), [40, 90, 102, 115, 130, 150, 170, 200], 100,
           ausschnitt=(0.0, 0.0, 1.0, 1.0), anzeige=True, ort="6,0,0", blick="178.85,-0.09")
     # Atem anhalten.
-    folge("atem", "Atem anhalten im Visier (Umschalt ab 0 ms)", "schiessstand", SNIPER, 520,
+    folge("atem", "Atem anhalten im Visier (Umschalt ab 0 ms)", "range", SNIPER, 520,
           lambda t: ZIELEN | (SPRINTEN if t >= 120 else 0), [100, 125, 200, 290, 310, 360, 420, 500], 120,
           ausschnitt=(0.0, 0.0, 1.0, 1.0), anzeige=True, ort="6,0,0", blick="178.85,-0.09")
 

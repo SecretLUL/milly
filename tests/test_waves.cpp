@@ -148,7 +148,7 @@ TEST_CASE("Gegner-KI: Entdecken dauert je nach Entfernung, Ducken und Laser unte
     CHECK(fern > 2 * nah);
     CHECK(nahGeduckt > nah);
     // Mit Laser geht es schneller.
-    const Bau laser = bauMit(*werte, "seitenschiene=laser");
+    const Bau laser = bauMit(*werte, "side_rail=laser");
     const int mitLaser = messe(30.0f, TASTE_ZIELEN, laser);
     const int ohneLaser = messe(30.0f, TASTE_ZIELEN);
     CAPTURE(mitLaser);
@@ -180,7 +180,7 @@ TEST_CASE("Gegner-KI: Schüsse ohne Schalldämpfer hört man weit, mit Schalldä
         return spiel->gegnerImKampf(g);
     };
     const Bau nackt;
-    const Bau gedaempft = bauMit(*werte, "muendung=schalldaempfer");
+    const Bau gedaempft = bauMit(*werte, "muzzle=silencer");
     const float laut = werte->wahrnehmung.hoerweiteSchuss;
     CHECK(hoertSchuss(35.0f, nackt));
     CHECK(hoertSchuss(laut * 0.9f, nackt));
@@ -520,9 +520,9 @@ TEST_CASE("Gegner-KI: Nach 60 s ohne Kontakt erfahren alle, wo der Spieler ist")
 TEST_CASE("Wellen: Der Bot kämpft, und seine Aufnahme läuft beim Abspielen exakt gleich ab") {
     const auto werte = ladeTestWerte();
     const int takte = 60 * 50; // 20 s Vorbereitung, dann 30 s Kampf
-    const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 3, takte, "wellen");
-    CHECK(aufnahme.szene == "wellen");
-    CHECK(aufnahme == erzeugeKampfAufnahme(werte, 3, takte, "wellen")); // gleiche Saat, gleiche Aufnahme
+    const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 3, takte, "waves");
+    CHECK(aufnahme.szene == "waves");
+    CHECK(aufnahme == erzeugeKampfAufnahme(werte, 3, takte, "waves")); // gleiche Saat, gleiche Aufnahme
     auto spiele = [&](int* kills) {
         Spiel spiel(baueIndustriegelaende(), werte, aufnahme.saat, loadoutAusText(aufnahme.bau));
         for (int t = 0; t < takte; ++t) spiel.schritt(aufnahme.fuerTakt(static_cast<std::size_t>(t)));
@@ -581,7 +581,7 @@ TEST_CASE("Gepanzerter: Körperpanzer halbiert den Schaden, panzerbrechende Muni
     };
     const float w = werte->sturmgewehr.schaden * werte->sturmgewehr.koerperFaktor;
     CHECK(koerperTreffer({}) == doctest::Approx(w * werte->gepanzerter.panzerFaktor));
-    const Bau ap = bauMit(*werte, "munition=panzerbrechend");
+    const Bau ap = bauMit(*werte, "ammo=armor_piercing");
     Spiel probe(wellenKarte(), werte, 1, ap);
     CHECK(koerperTreffer(ap) == doctest::Approx(probe.waffe().schaden * werte->sturmgewehr.koerperFaktor *
                                                 werte->gepanzerter.panzerFaktor * probe.waffe().schadenGepanzertFaktor));
@@ -590,7 +590,7 @@ TEST_CASE("Gepanzerter: Körperpanzer halbiert den Schaden, panzerbrechende Muni
 
 TEST_CASE("Lampe: blendet Gegner im Lichtkegel bis 10 m, höchstens 2 s am Stück") {
     const auto werte = ladeTestWerte();
-    const Bau lampe = bauMit(*werte, "seitenschiene=taschenlampe");
+    const Bau lampe = bauMit(*werte, "side_rail=flashlight");
     auto spiel = neuesSpiel(wellenKarte(), werte, lampe);
     spiel->setzeUnverwundbar(true);
     const int nah = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 6.0f}, PI);
@@ -632,7 +632,7 @@ TEST_CASE("Beute: Der Gepanzerte lässt eine Platte fallen, Drüberlaufen hebt s
 
 TEST_CASE("Munition: Auch die Unterlauf-Waffe hat im Wellen-Modus eine begrenzte Reserve") {
     const auto werte = ladeTestWerte();
-    auto spiel = neuesSpiel(wellenKarte(), werte, bauMit(*werte, "unterlauf=granatwerfer"));
+    auto spiel = neuesSpiel(wellenKarte(), werte, bauMit(*werte, "underbarrel=grenade_launcher"));
     spiel->setzeUnverwundbar(true);
     const WaffenZustand& wz = spiel->zustand().waffe;
     REQUIRE(wz.unterlaufReserve == werte->munition.granatwerferReserve);

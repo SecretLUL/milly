@@ -245,9 +245,9 @@ namespace {
 // Der Bot für Testmap, Schießstand und Wellen-Modus.
 Aufnahme kampfAufnahme(std::shared_ptr<const Werte> werte, std::uint64_t saat, int takte, const std::string& szene,
                        const Loadout& loadout, bool waffenWechsel) {
-    if (szene == "wellen") {
+    if (szene == "waves") {
         Aufnahme aufnahme;
-        aufnahme.szene = "wellen";
+        aufnahme.szene = "waves";
         aufnahme.saat = saat;
         aufnahme.wertePruefsumme = werte->pruefsumme;
         aufnahme.takte.reserve(static_cast<std::size_t>(std::max(takte, 0)));
@@ -262,7 +262,7 @@ Aufnahme kampfAufnahme(std::shared_ptr<const Werte> werte, std::uint64_t saat, i
         return aufnahme;
     }
     Aufnahme aufnahme;
-    aufnahme.szene = szene == "schiessstand" ? "schiessstand" : "spiel";
+    aufnahme.szene = szene == "range" ? "range" : "game";
     aufnahme.saat = saat;
     aufnahme.wertePruefsumme = werte->pruefsumme;
     aufnahme.takte.reserve(static_cast<std::size_t>(std::max(takte, 0)));

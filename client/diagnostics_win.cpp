@@ -45,7 +45,7 @@ inline constexpr int MAX_GESENDETE_BEHALTEN = 20;
 
 // Konfiguration & Basisdaten in festen Puffern, damit der Absturzfilter ohne Heap darauf zugreifen kann.
 char g_berichtOrdner[MAX_PATH] = "output";
-char g_ausgangOrdner[MAX_PATH] = "output\\diagnose_ausgang";
+char g_ausgangOrdner[MAX_PATH] = "output\\diagnostics_outbox";
 char g_gesendetOrdner[MAX_PATH] = "";
 char g_apiUrl[256] = "";
 char g_versionStr[128] = "dev";
@@ -514,9 +514,9 @@ void richteDiagnoseEin(const DiagnoseKonfig& konfig) {
     sicherKopiere(g_berichtOrdner, sizeof g_berichtOrdner,
                   konfig.berichtOrdner.empty() ? "output" : konfig.berichtOrdner.c_str());
     sicherKopiere(g_ausgangOrdner, sizeof g_ausgangOrdner,
-                  konfig.ausgangOrdner.empty() ? "output\\diagnose_ausgang" : konfig.ausgangOrdner.c_str());
+                  konfig.ausgangOrdner.empty() ? "output\\diagnostics_outbox" : konfig.ausgangOrdner.c_str());
     sicherKopiere(g_gesendetOrdner, sizeof g_gesendetOrdner,
-                  konfig.gesendetOrdner.empty() ? "output\\diagnose_gesendet" : konfig.gesendetOrdner.c_str());
+                  konfig.gesendetOrdner.empty() ? "output\\diagnostics_sent" : konfig.gesendetOrdner.c_str());
     sicherKopiere(g_apiUrl, sizeof g_apiUrl, konfig.apiUrl.c_str());
     g_uploadErlaubt.store(konfig.uploadErlaubt);
     g_freezeSchwelleMs.store(std::max(konfig.freezeSchwelleMs, 200));
@@ -647,7 +647,7 @@ void pruefeVorherigeSitzungUndMarkiereStart() {
             const std::string v = kuerzeRand(zeile.substr(eq + 1));
             if (k == "pid") altPid = static_cast<DWORD>(std::strtoul(v.c_str(), nullptr, 10));
             else if (k == "start_utc") altStart = v;
-            else if (k == "sitzung") altSitzung = v;
+            else if (k == "session") altSitzung = v;
             else if (k == "version") altVersion = v;
         }
         ein.close();
@@ -676,7 +676,7 @@ void pruefeVorherigeSitzungUndMarkiereStart() {
                 SYSTEMTIME st{};
                 GetLocalTime(&st);
                 char outPfad[MAX_PATH + 64];
-                std::snprintf(outPfad, sizeof outPfad, "%s\\unerwartetes_ende_%04u-%02u-%02u_%02u%02u%02u_%s.txt",
+                std::snprintf(outPfad, sizeof outPfad, "%s\\unexpected_exit_%04u-%02u-%02u_%02u%02u%02u_%s.txt",
                               g_ausgangOrdner, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond,
                               altSitzung.c_str());
 
@@ -685,7 +685,7 @@ void pruefeVorherigeSitzungUndMarkiereStart() {
 
                 std::ofstream aus(outPfad, std::ios::binary | std::ios::trunc);
                 if (aus) {
-                    aus << "typ=unerwartetes_ende\n"
+                    aus << "type=unexpected_exit\n"
                         << "version=" << altVersion << "\n"
                         << "sitzung=" << altSitzung << "\n"
                         << "---\n"
@@ -757,7 +757,7 @@ bool sendeAusstehendeDiagnosenSynchron(const std::string& ausgangOrdner, const s
 
     const fs::path gesendetPfad =
         g_gesendetOrdner[0] ? fs::path(g_gesendetOrdner)
-                            : (fs::path(ausgangOrdner).parent_path() / "diagnose_gesendet");
+                            : (fs::path(ausgangOrdner).parent_path() / "diagnostics_sent");
     bool alleOk = true;
     int gesendet = 0;
 
@@ -773,7 +773,7 @@ bool sendeAusstehendeDiagnosenSynchron(const std::string& ausgangOrdner, const s
         std::string inhalt((std::istreambuf_iterator<char>(ein)), std::istreambuf_iterator<char>());
         ein.close();
 
-        std::string typ = "absturz";
+        std::string typ = "crash";
         std::string version = "unknown";
         std::string sitzung = "00000000";
         std::string bericht = inhalt;
@@ -789,9 +789,9 @@ bool sendeAusstehendeDiagnosenSynchron(const std::string& ausgangOrdner, const s
                 if (eq == std::string::npos) continue;
                 const std::string k = kuerzeRand(z.substr(0, eq));
                 const std::string v = kuerzeRand(z.substr(eq + 1));
-                if (k == "typ" && !v.empty()) typ = v;
+                if (k == "type" && !v.empty()) typ = v;
                 else if (k == "version" && !v.empty()) version = v;
-                else if (k == "sitzung" && !v.empty()) sitzung = v;
+                else if (k == "session" && !v.empty()) sitzung = v;
             }
             bericht = inhalt.substr(trennCr + offset);
         }
@@ -803,11 +803,11 @@ bool sendeAusstehendeDiagnosenSynchron(const std::string& ausgangOrdner, const s
             continue;
         }
 
-        const std::string body = "{\"typ\":\"" + jsonEscape(typ) + "\",\"version\":\"" + jsonEscape(version) +
-                                 "\",\"sitzung\":\"" + jsonEscape(sitzung) + "\",\"bericht\":\"" + jsonEscape(sauber) +
+        const std::string body = "{\"type\":\"" + jsonEscape(typ) + "\",\"version\":\"" + jsonEscape(version) +
+                                 "\",\"session\":\"" + jsonEscape(sitzung) + "\",\"report\":\"" + jsonEscape(sauber) +
                                  "\"}";
         // Streng anonym: kein Bearer-Token senden!
-        const HttpAntwort ant = httpAnfrage(apiUrl, "POST", "/api/diagnose", body, "");
+        const HttpAntwort ant = httpAnfrage(apiUrl, "POST", "/api/diagnostics", body, "");
         if (ant.verbunden && ant.statusCode == 200) {
             std::unordered_map<std::string, std::string> felder;
             if (jsonParseFlach(ant.koerper, felder) && felder["ok"] == "true") {
@@ -873,10 +873,10 @@ void meldeAusnahmeBericht(const char* quelle, const char* meldung) {
     if (diagnoseUploadErlaubt() && g_ausgangOrdner[0]) {
         erzeugeOrdnerRekursivA(g_ausgangOrdner);
         char outPfad[MAX_PATH + 64];
-        std::snprintf(outPfad, sizeof outPfad, "%s\\ausnahme_%s_%s.txt", g_ausgangOrdner, stem, g_sitzungId);
+        std::snprintf(outPfad, sizeof outPfad, "%s\\exception_%s_%s.txt", g_ausgangOrdner, stem, g_sitzungId);
         std::ofstream f(outPfad, std::ios::binary | std::ios::trunc);
         if (f) {
-            f << "typ=ausnahme\n"
+            f << "type=exception\n"
               << "version=" << erstelleVersionText() << "\n"
               << "sitzung=" << g_sitzungId << "\n"
               << "---\n"
@@ -973,14 +973,14 @@ void stelleCrashBerichtInAusgangUndSende(const char* lokalTextDatei) {
     SYSTEMTIME st{};
     GetLocalTime(&st);
     char outPfad[MAX_PATH + 64];
-    std::snprintf(outPfad, sizeof outPfad, "%s\\absturz_%04u-%02u-%02u_%02u%02u%02u_%s.txt",
+    std::snprintf(outPfad, sizeof outPfad, "%s\\crash_%04u-%02u-%02u_%02u%02u%02u_%s.txt",
                   g_ausgangOrdner, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, g_sitzungId);
 
     HANDLE aus = CreateFileA(outPfad, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (aus != INVALID_HANDLE_VALUE) {
         char kopf[512];
         const int kopfLen = std::snprintf(kopf, sizeof kopf,
-                                          "typ=absturz\nversion=%s | %s | v%u | %s\nsitzung=%s\n---\n",
+                                          "type=crash\nversion=%s | %s | v%u | %s\nsession=%s\n---\n",
                                           g_versionStr, g_programmStr, g_protokollVersion,
                                           g_peInfoStr[0] ? g_peInfoStr : "?", g_sitzungId);
         DWORD geschr = 0;
@@ -1002,7 +1002,7 @@ void stelleCrashBerichtInAusgangUndSende(const char* lokalTextDatei) {
 
     wchar_t cmd[MAX_PATH * 2 + 512];
     std::swprintf(cmd, sizeof cmd / sizeof cmd[0],
-                  L"\"%ls\" --sende-diagnose \"%ls\" --diagnose-url \"%ls\"",
+                  L"\"%ls\" --send-diagnostics \"%ls\" --diagnostics-url \"%ls\"",
                   exePfad, wAusgang, wUrl);
 
     STARTUPINFOW si{};

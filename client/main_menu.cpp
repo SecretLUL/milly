@@ -162,7 +162,7 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
         d->AddRect(ba, bb, akzentCol, 3.0f * m, 0, std::max(1.5f, 1.8f * m));
         d->AddRectFilled(ba, ImVec2(ba.x + std::round(5.0f * m), bb.y), akzentCol);
         const float symH = std::round(22.0f * m);
-        menueSymbolBei(d, "warnung", ba.x + 14.0f * m, ba.y + 0.5f * (bannerH - symH), symH, akzentCol);
+        menueSymbolBei(d, "warning", ba.x + 14.0f * m, ba.y + 0.5f * (bannerH - symH), symH, akzentCol);
 
         auto formatMb = [](std::uint64_t bytes) {
             char buf[32];
@@ -179,22 +179,22 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
         if (upd.laedtGerade) {
             if (upd.gesamtBytes > 0) {
                 ladeAnteil = std::clamp(static_cast<float>(static_cast<double>(upd.geladenBytes) / static_cast<double>(upd.gesamtBytes)), 0.0f, 1.0f);
-                bannerText = Tf("start.update_banner_laden", "Update wird geladen … {0} %  ({1} / {2} MB)",
+                bannerText = Tf("startup.downloading_update_mb", "Downloading update … {0} %  ({1} / {2} MB)",
                                 {std::to_string(static_cast<int>(ladeAnteil * 100.0f)), formatMb(upd.geladenBytes),
                                  formatMb(upd.gesamtBytes)});
             } else {
-                bannerText = T("start.update_banner_pruefen", "Update wird vorbereitet …");
+                bannerText = T("startup.preparing_update", "Preparing update …");
             }
         } else if (upd.bereitZumNeustart) {
             bannerText = !standLabel.empty()
-                             ? Tf("start.update_banner_bereit", "Update bereit ({0}) – Neustart richtet es sofort ein!", {standLabel})
-                             : std::string(T("start.update_banner_bereit_kurz", "Update bereit – Neustart richtet es sofort ein!"));
+                             ? Tf("startup.update_ready_restart_to_install", "Update ready ({0}) – restart to install it right away!", {standLabel})
+                             : std::string(T("startup.update_ready_restart_to_install_2", "Update ready – restart to install it right away!"));
         } else if (hatFehler) {
-            bannerText = Tf("start.update_banner_fehler", "Update-Fehler: {0}", {Tw(upd.fehler)});
+            bannerText = Tf("startup.update_error", "Update error: {0}", {Tw(upd.fehler)});
         } else {
             bannerText = !standLabel.empty()
-                             ? Tf("start.update_banner_stand", "Neues Update verfügbar (Stand {0}) – jetzt direkt aktualisieren!", {standLabel})
-                             : std::string(T("start.update_banner_allgemein", "Neues Update verfügbar – jetzt direkt aktualisieren!"));
+                             ? Tf("startup.new_update_available_version_update", "New update available (version {0}) – update now!", {standLabel})
+                             : std::string(T("startup.new_update_available_update_now", "New update available – update now!"));
         }
 
         const float knopfH = std::round(34.0f * m);
@@ -206,14 +206,14 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
             const float abbrB = std::round(150.0f * m);
             knopfLinksX = bb.x - abbrB - rechtsPad;
             ImGui::SetCursorScreenPos(ImVec2(knopfLinksX, knopfY));
-            if (stilKnopf(T("start.update_abbrechen_knopf", "ABBRECHEN"), ImVec2(abbrB, knopfH), false) && !daten.gesperrt) {
+            if (stilKnopf(T("startup.cancel", "CANCEL"), ImVec2(abbrB, knopfH), false) && !daten.gesperrt) {
                 brecheInMenueUpdateDownloadAb();
             }
         } else if (upd.bereitZumNeustart) {
             const float einrB = std::round(270.0f * m);
             knopfLinksX = bb.x - einrB - rechtsPad;
             ImGui::SetCursorScreenPos(ImVec2(knopfLinksX, knopfY));
-            if (stilKnopf(T("start.update_einrichten_knopf", "NEU STARTEN & EINRICHTEN"), ImVec2(einrB, knopfH), true) &&
+            if (stilKnopf(T("startup.restart_install", "RESTART & INSTALL"), ImVec2(einrB, knopfH), true) &&
                 !daten.gesperrt) {
                 fordereUpdateNeustartAn();
             }
@@ -224,18 +224,18 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
             const float retryX = neuX - retryB - 8.0f * m;
             knopfLinksX = retryX;
             ImGui::SetCursorScreenPos(ImVec2(retryX, knopfY));
-            if (stilKnopf(T("start.update_nochmal_knopf", "ERNEUT VERSUCHEN"), ImVec2(retryB, knopfH), true) && !daten.gesperrt) {
+            if (stilKnopf(T("startup.try_again", "TRY AGAIN"), ImVec2(retryB, knopfH), true) && !daten.gesperrt) {
                 starteInMenueUpdateDownload();
             }
             ImGui::SetCursorScreenPos(ImVec2(neuX, knopfY));
-            if (stilKnopf(T("start.update_neustart_kurz", "NEU STARTEN"), ImVec2(neuB, knopfH), false) && !daten.gesperrt) {
+            if (stilKnopf(T("startup.restart", "RESTART"), ImVec2(neuB, knopfH), false) && !daten.gesperrt) {
                 fordereUpdateNeustartAn();
             }
         } else {
             const float updB = std::round(220.0f * m);
             knopfLinksX = bb.x - updB - rechtsPad;
             ImGui::SetCursorScreenPos(ImVec2(knopfLinksX, knopfY));
-            if (stilKnopf(T("start.update_laden_knopf", "JETZT UPDATEN"), ImVec2(updB, knopfH), true) && !daten.gesperrt) {
+            if (stilKnopf(T("startup.update_now", "UPDATE NOW"), ImVec2(updB, knopfH), true) && !daten.gesperrt) {
                 starteInMenueUpdateDownload();
             }
         }
@@ -261,7 +261,7 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
     const float strichY = titelY + titelGroesse * 1.02f;
     d->AddRectFilled(ImVec2(links, strichY), ImVec2(links + 150.0f * m, strichY + std::round(5.0f * m)), stilFarbe(s.akzent));
     // Der Name der Gegner steht an einer Stelle (client/hud.h, Entscheidung 16).
-    const std::string untertitel = Tf("hauptmenue.untertitel", "Halte das Gelände gegen die {0}.", {Tw(GEGNER_FRAKTION)});
+    const std::string untertitel = Tf("main_menu.subtitle", "Hold the site against the {0}.", {Tw(GEGNER_FRAKTION)});
     d->AddText(s.normal, std::round(22.0f * m), ImVec2(links, strichY + 16.0f * m), stilFarbe(s.blass), untertitel.c_str());
 
     // --- Die Einträge ----------------------------------------------------------
@@ -274,30 +274,30 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
     // Hauptliste und die Seite „Spielen“ (Ammar, 24.11.2026: Solo, Koop, Schießstand und Sandkasten an einem Ort).
     // Keine = Abstand; Weiter = „Spielen“ aufklappen bzw. zurück zur Hauptliste.
     const Eintrag hauptliste[] = {
-        {T("hauptmenue.spielen", "SPIELEN"), T("hauptmenue.spielen_hinweis", "Solo, Koop, Schießstand oder Sandkasten"), MenueAktion::Weiter, true},
-        {T("hauptmenue.werkbank", "WERKBANK"), T("hauptmenue.werkbank_hinweis", "Waffen umbauen und Loadout wählen"), MenueAktion::Werkbank, false},
-        {T("hauptmenue.fortschritt", "FORTSCHRITT"), T("hauptmenue.fortschritt_hinweis", "Level, Tarnmuster, Aufgaben und Statistik"), MenueAktion::Fortschritt, false},
-        {T("hauptmenue.einstellungen", "EINSTELLUNGEN"), T("hauptmenue.einstellungen_hinweis", "Steuerung, Bild und Ton"), MenueAktion::Einstellungen, false},
+        {T("main_menu.play", "PLAY"), T("main_menu.play_hint", "Solo, Co-op, Shooting Range or Sandbox"), MenueAktion::Weiter, true},
+        {T("main_menu.workbench", "WORKBENCH"), T("main_menu.workbench_hint", "Modify weapons and choose your Loadout"), MenueAktion::Werkbank, false},
+        {T("main_menu.progress", "PROGRESSION"), T("main_menu.progress_hint", "Level, Camo, Challenges and Stats"), MenueAktion::Fortschritt, false},
+        {T("main_menu.settings", "SETTINGS"), T("main_menu.settings_hint", "Controls, Display and Audio"), MenueAktion::Einstellungen, false},
         {nullptr, nullptr, MenueAktion::Keine, false},
-        {T("hauptmenue.beenden", "BEENDEN"), T("allgemein.zurueck_zu_windows", "Zurück zu Windows"), MenueAktion::Beenden, false},
+        {T("main_menu.quit", "QUIT"), T("common.back_to_windows", "Back to Windows"), MenueAktion::Beenden, false},
     };
     const Eintrag spielen[] = {
-        {daten.online ? T("hauptmenue.solo", "SOLO") : T("hauptmenue.solo_offline", "SOLO (OFFLINE)"),
-         daten.online ? T("hauptmenue.solo_online_hinweis", "Wellen-Modus auf dem Server (mit Pause, cheat-sicher)")
-                      : T("hauptmenue.solo_offline_hinweis", "Lokaler Offline-Wellen-Modus (eigener lokaler Stand)"),
+        {daten.online ? T("main_menu.solo", "SOLO") : T("main_menu.solo_offline", "SOLO (OFFLINE)"),
+         daten.online ? T("main_menu.solo_online_hint", "Wave Mode on the server (with pause, cheat-proof)")
+                      : T("main_menu.solo_offline_hint", "Local offline Wave Mode (your own local save)"),
          MenueAktion::Spielen, true},
-        {T("hauptmenue.koop_beitreten", "KOOP BEITRETEN"), T("hauptmenue.koop_beitreten_hinweis", "Mit bis zu vier Spielern gegen die Wellen"), MenueAktion::Koop, false},
-        {T("hauptmenue.schiessstand", "SCHIESSSTAND"), T("hauptmenue.schiessstand_hinweis", "Waffen und Teile in Ruhe ausprobieren"), MenueAktion::Schiessstand, false},
-        {T("hauptmenue.sandkasten", "SANDKASTEN"), T("hauptmenue.sandkasten_hinweis", "Alles frei zum Ausprobieren, nichts wird gespeichert"), MenueAktion::Sandkasten, false},
+        {T("main_menu.join_coop", "JOIN CO-OP"), T("main_menu.join_coop_hint", "Up to ten players against the waves"), MenueAktion::Koop, false},
+        {T("main_menu.shooting_range", "SHOOTING RANGE"), T("main_menu.try_out_weapons_and_parts", "Try out weapons and parts at your own pace"), MenueAktion::Schiessstand, false},
+        {T("main_menu.sandbox", "SANDBOX"), T("main_menu.wave_match_with_everything_unlocked", "Wave Match with everything unlocked, Workbench anytime & experiment menu"), MenueAktion::Sandkasten, false},
         {nullptr, nullptr, MenueAktion::Keine, false},
-        {T("allgemein.zurueck", "ZURÜCK"), T("allgemein.zum_hauptmenue_esc", "Zum Hauptmenü (Esc)"), MenueAktion::Weiter, false},
+        {T("common.back", "BACK"), T("common.to_main_menu_esc", "To Main Menu (Esc)"), MenueAktion::Weiter, false},
     };
     const bool seiteSpielen = hauptSeite_ == 1;
     const float listeY = std::round(strichY + 78.0f * m);
     float eintraegeY = listeY;
     if (seiteSpielen) {
         d->AddText(s.normal, s.schrift * 0.86f, ImVec2(links + 18.0f * m, listeY - 4.0f * m), stilFarbe(s.akzent),
-                   T("hauptmenue.spielen", "SPIELEN"));
+                   T("main_menu.play", "PLAY"));
         eintraegeY = listeY + 26.0f * m;
         // Hardcore-Modus Schalter (v9): direkt sichtbar und umschaltbar auf der Seite „Spielen“.
         if (daten.hardcore != nullptr) {
@@ -323,11 +323,11 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
             menueSymbolBei(d, "hardcore", ha.x + 14.0f * m, ha.y + 0.5f * (hcH - symH), symH,
                            hcAn ? IM_COL32(255, 110, 92, 255) : stilFarbe(s.blass));
             const float tx = ha.x + 14.0f * m + symH + 12.0f * m;
-            const std::string titelHc = hcAn ? std::string(T("hardcore.an", "HARDCORE: AN"))
-                                             : std::string(T("hardcore.aus", "HARDCORE: AUS"));
+            const std::string titelHc = hcAn ? std::string(T("hardcore.hardcore_on", "HARDCORE: ON"))
+                                             : std::string(T("hardcore.off", "HARDCORE: OFF"));
             d->AddText(s.fett, s.schrift * 0.98f, ImVec2(tx, ha.y + 8.0f * m),
                        hcAn ? IM_COL32(255, 224, 216, 255) : stilFarbe(s.text), titelHc.c_str());
-            const char* xpBonus = T("hardcore.xp_bonus", "+200 % XP");
+            const char* xpBonus = T("hardcore.k_200_xp", "+200 % XP");
             const ImVec2 xpM = s.fett->CalcTextSizeA(s.schrift * 0.84f, 10000.0f, 0.0f, xpBonus);
             const ImVec2 pa(hb.x - xpM.x - 22.0f * m, ha.y + 8.0f * m);
             const ImVec2 pb(hb.x - 10.0f * m, pa.y + s.schrift * 0.84f + 6.0f * m);
@@ -337,9 +337,9 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
             d->PushClipRect(ImVec2(tx, ha.y + 28.0f * m), ImVec2(hb.x - 10.0f * m, hb.y), true);
             d->AddText(s.normal, s.schrift * 0.78f, ImVec2(tx, ha.y + 31.0f * m),
                        hcAn ? IM_COL32(245, 190, 180, 235) : stilFarbe(s.blass),
-                       T("hardcore.kurz_info", "Halbe HP & Panzerung · Keine Regen · Friendly Fire · Minimal-HUD · +200 % XP"));
+                       T("hardcore.half_hp_armor_no_regen", "Half HP & Armor · No Regen · Friendly Fire · Minimal HUD · +200 % XP"));
             d->PopClipRect();
-            if (ueber) ImGui::SetTooltip("%s", T("hardcore.tooltip", "Hardcore-Modus (Friendly Fire · +200 % XP)"));
+            if (ueber) ImGui::SetTooltip("%s", T("hardcore.hardcore_rules_50_health_and", "Hardcore Rules:\n• 50 % Health and Armor\n• No automatic health regeneration\n• Friendly Fire active in Co-op (team fire damages teammates)\n• All weapons and enemies deal significantly more damage\n• Minimal HUD (no crosshair, reduced compass)\n• Reward: +200 % Player and Weapon XP (3× XP)"));
             eintraegeY += hcH + std::round(12.0f * m);
         }
     }
@@ -391,7 +391,7 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
             ImGui::SetCursorScreenPos(ImVec2(kb.x - knopfB - std::round(10.0f * m), ka.y + std::round(10.0f * m)));
             d->ChannelsSplit(2);
             d->ChannelsSetCurrent(1); // der Knopf liegt über der Karte
-            anmeldenGeklickt = stilKnopf(T("konto.knopf_anmelden", "ANMELDEN"), ImVec2(knopfB, knopfH), true);
+            anmeldenGeklickt = stilKnopf(T("account.log_in", "LOG IN"), ImVec2(knopfB, knopfH), true);
             d->ChannelsSetCurrent(0);
         }
         const bool knopfUeber = !daten.online && ImGui::IsItemHovered();
@@ -404,14 +404,14 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
         karte.werte = daten.werte;
         if (daten.aussehen) karte.aussehen = *daten.aussehen;
         karte.texturen = daten.profilTexturen;
-        karte.name = daten.online ? daten.kontoName : std::string(T("profil.name_offline", "Spieler"));
-        karte.status = daten.online ? T("konto.online", "Online") : T("konto.offline_stand", "Offline-Stand");
+        karte.name = daten.online ? daten.kontoName : std::string(T("profile.player", "Player"));
+        karte.status = daten.online ? T("account.online", "Online") : T("account.offline_save", "Offline Save");
         karte.statusGut = daten.online;
         karte.level = level.level;
         karte.rechtsFrei = daten.online ? 0.0f : knopfB + std::round(10.0f * m);
         zeichneProfilKarte(d, ka, kb, karte, karteT);
         if (!daten.online) d->ChannelsMerge();
-        if (karteUeber) ImGui::SetTooltip("%s", T("profil.karte_hinweis", "Profil öffnen: Bild, Banner, Skin und Accessoires"));
+        if (karteUeber) ImGui::SetTooltip("%s", T("profile.open_profile_picture_banner_skin", "Open profile: picture, banner, skin and accessories"));
         ImGui::EndDisabled();
         if (anmeldenGeklickt) aktion = MenueAktion::Konto;
         else if (karteGeklickt) aktion = MenueAktion::Profil;
@@ -425,10 +425,10 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
         float x = a.x + rand + 4.0f * m, y = a.y + rand;
         const float innen = breite - 2.0f * rand - 4.0f * m;
 
-        d->AddText(s.normal, s.schrift * 0.86f, ImVec2(x, y), stilFarbe(s.blass), T("hauptmenue.spielerlevel", "SPIELERLEVEL"));
+        d->AddText(s.normal, s.schrift * 0.86f, ImVec2(x, y), stilFarbe(s.blass), T("main_menu.player_level", "PLAYER LEVEL"));
         const std::string levelText = std::to_string(level.level);
         d->AddText(s.fett, std::round(54.0f * m), ImVec2(x, y + 16.0f * m), stilFarbe(s.akzent), levelText.c_str());
-        const std::string xpText = level.hoechstes ? std::string(T("allgemein.hoechstes_level", "höchstes Level"))
+        const std::string xpText = level.hoechstes ? std::string(T("common.max_level", "max level"))
                                                    : mitPunkten(level.xpImLevel) + " / " + mitPunkten(level.xpFuersLevel) + " XP";
         const ImVec2 xpMass = s.normal->CalcTextSizeA(s.schrift * 0.9f, 10000.0f, 0.0f, xpText.c_str());
         d->AddText(s.normal, s.schrift * 0.9f, ImVec2(x + innen - xpMass.x, y + 46.0f * m), stilFarbe(s.text), xpText.c_str());
@@ -439,7 +439,7 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
         y += 96.0f * m;
 
         if (f.statistik.besteWelle > 0) {
-            const std::string beste = Tf("hauptmenue.bestwelle_kills", "Bestwelle {0}   ·   {1} Kills",
+            const std::string beste = Tf("main_menu.best_wave_kills", "Best wave {0}   ·   {1} Kills",
                                          {std::to_string(f.statistik.besteWelle), mitPunkten(f.statistik.kills)});
             d->AddText(s.normal, s.schrift * 0.9f, ImVec2(x, y + 4.0f * m), stilFarbe(s.blass), beste.c_str());
             y += zeile + 8.0f * m;
@@ -449,14 +449,14 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
             y += 14.0f * m;
             d->AddLine(ImVec2(x, y), ImVec2(x + innen, y), stilFarbe(s.linie));
             y += 12.0f * m;
-            d->AddText(s.normal, s.schrift * 0.86f, ImVec2(x, y), stilFarbe(s.blass), T("hauptmenue.aufgaben_heute", "AUFGABEN VON HEUTE"));
+            d->AddText(s.normal, s.schrift * 0.86f, ImVec2(x, y), stilFarbe(s.blass), T("main_menu.today_s_challenges", "TODAY'S CHALLENGES"));
             y += 24.0f * m;
             for (int i = 0; i < aufgaben; ++i) {
                 const AufgabeStand& auf = f.taeglich[static_cast<std::size_t>(i)];
                 const float g = std::round(0.78f * s.schrift);
                 kaestchen(d, ImVec2(x, y + 0.5f * (zeile - g)), g, auf.erledigt);
                 const std::string text = Tw(aufgabenText(auf, *daten.werte));
-                const std::string stand = auf.erledigt ? std::string(T("allgemein.erledigt", "erledigt"))
+                const std::string stand = auf.erledigt ? std::string(T("common.done", "done"))
                                                        : std::to_string(auf.stand) + " / " + std::to_string(auf.vorlage.anzahl);
                 const ImVec2 standMass = s.normal->CalcTextSizeA(s.schrift * 0.9f, 10000.0f, 0.0f, stand.c_str());
                 const float textX = x + g + 10.0f * m;
@@ -484,8 +484,8 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
         const float y = bild.y - std::round(0.105f * bild.y) - gross;
         d->AddText(s.fett, gross, ImVec2(x, y), stilFarbe(s.text), waffeAnzeige.c_str());
         const std::string unter = daten.waffenLevel > 0
-                                      ? Tf("hauptmenue.deine_waffe_level", "DEINE WAFFE   ·   WAFFENLEVEL {0}", {std::to_string(daten.waffenLevel)})
-                                      : std::string(T("hauptmenue.deine_waffe", "DEINE WAFFE"));
+                                      ? Tf("main_menu.your_weapon_weapon_level", "YOUR WEAPON   ·   WEAPON LEVEL {0}", {std::to_string(daten.waffenLevel)})
+                                      : std::string(T("main_menu.your_weapon", "YOUR WEAPON"));
         const ImVec2 unterMass = s.normal->CalcTextSizeA(s.schrift * 0.86f, 10000.0f, 0.0f, unter.c_str());
         d->AddText(s.normal, s.schrift * 0.86f, ImVec2(bild.x - links - unterMass.x, y - 22.0f * m), stilFarbe(s.blass),
                    unter.c_str());
@@ -503,8 +503,8 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
             const float btnX = links + standMass.x + 18.0f * m;
             const float btnH = std::round(30.0f * m);
             const float btnY = standY + 0.5f * (standG - btnH);
-            const char* btnLabel = upd.prueftGerade ? T("start.update_sucht_knopf", "Suche …")
-                                                    : T("start.update_suchen_knopf", "Nach Updates suchen");
+            const char* btnLabel = upd.prueftGerade ? T("startup.checking", "Checking …")
+                                                    : T("startup.check_for_updates", "Check for updates");
             const ImVec2 lblMass = s.fett->CalcTextSizeA(s.schrift, 10000.0f, 0.0f, btnLabel);
             const float btnB = std::max(std::round(168.0f * m), lblMass.x + 28.0f * m);
             ImGui::BeginDisabled(gesperrt || upd.prueftGerade);
@@ -514,8 +514,8 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
             }
             ImGui::EndDisabled();
             if (!upd.prueftGerade && !upd.verfuegbar && upd.hatGeprueft) {
-                const char* infoTxt = upd.letztePruefungOk ? T("start.update_aktuell_kurz", "Aktuell")
-                                                           : T("start.update_offline_kurz", "Server nicht erreichbar");
+                const char* infoTxt = upd.letztePruefungOk ? T("startup.up_to_date", "Up to date")
+                                                           : T("startup.server_unreachable", "Server unreachable");
                 const ImVec4 infoCol = upd.letztePruefungOk ? s.gut : s.warnung;
                 d->AddText(s.normal, standG, ImVec2(btnX + btnB + 12.0f * m, standY), stilFarbe(infoCol, 0.85f), infoTxt);
             }
@@ -534,9 +534,9 @@ MenueAktion Menue::zeichneHauptmenue(const HauptmenueDaten& daten) {
     } else if (!gesperrt && !escVerbraucht && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
         frage_ = 1;
     } else if (frage_ == 1) {
-        const int antwort = zeichneFrage(T("hauptmenue.beenden_titel", "Spiel beenden?"),
-                                         T("hauptmenue.beenden_text", "Dein Fortschritt ist gespeichert."),
-                                         T("allgemein.beenden", "Beenden"), T("allgemein.abbrechen", "Abbrechen"));
+        const int antwort = zeichneFrage(T("main_menu.quit_game", "Quit game?"),
+                                         T("main_menu.your_progress_has_been_saved", "Your progress has been saved."),
+                                         T("common.quit", "Quit"), T("common.cancel", "Cancel"));
         if (antwort != 0) frage_ = 0;
         if (antwort == 1) aktion = MenueAktion::Beenden;
     }
@@ -565,7 +565,7 @@ MenueAktion Menue::zeichnePause(const PauseDaten& daten) {
     const bool gesperrt = frage_ != 0;
     const float titelGroesse = std::round(76.0f * m);
     const float titelY = std::round(0.17f * bild.y);
-    d->AddText(s.fett, titelGroesse, ImVec2(links - 0.03f * titelGroesse, titelY), stilFarbe(s.text), T("pause.titel", "PAUSE"));
+    d->AddText(s.fett, titelGroesse, ImVec2(links - 0.03f * titelGroesse, titelY), stilFarbe(s.text), T("pause.paused", "PAUSED"));
     const float strichY = titelY + titelGroesse * 1.04f;
     d->AddRectFilled(ImVec2(links, strichY), ImVec2(links + 96.0f * m, strichY + std::round(4.0f * m)), stilFarbe(s.akzent));
     if (!daten.ort.empty()) {
@@ -577,41 +577,41 @@ MenueAktion Menue::zeichnePause(const PauseDaten& daten) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(2.0f * m)));
     ImGui::BeginDisabled(gesperrt);
     const float breite = std::round(520.0f * m);
-    if (stilMenueZeile(T("allgemein.weiter", "WEITER"), T("pause.weiter_hinweis", "Zurück ins Spiel (Esc)"), breite, true)) aktion = MenueAktion::Weiter;
+    if (stilMenueZeile(T("common.next", "NEXT"), T("pause.back_to_game_esc", "Back to game (Esc)"), breite, true)) aktion = MenueAktion::Weiter;
     if (daten.sandkasten) {
-        if (stilMenueZeile(T("pause.sandkasten_menue", "SANDKASTEN-MENÜ"),
-                           T("pause.sandkasten_menue_hinweis", "Wellen einstellen, Gegner spawnen und Ausrüstung auffüllen (F4)"),
+        if (stilMenueZeile(T("pause.sandbox_menu", "SANDBOX MENU"),
+                           T("pause.set_waves_spawn_enemies_and", "Set waves, spawn enemies and refill gear (F4)"),
                            breite)) {
             aktion = MenueAktion::SandkastenMenue;
         }
     }
     // Fortschritt ist seit dem 24.11.2026 ein eigenes Menü; in der Runde erreicht man es von hier.
-    if (stilMenueZeile(T("hauptmenue.fortschritt", "FORTSCHRITT"),
-                       T("pause.fortschritt_hinweis", "Level, Aufgaben, Tarnmuster und Statistik"), breite)) {
+    if (stilMenueZeile(T("main_menu.progress", "PROGRESSION"),
+                       T("pause.progress_hint", "Level, Challenges, Camo and Stats"), breite)) {
         aktion = MenueAktion::Fortschritt;
     }
-    if (stilMenueZeile(T("hauptmenue.einstellungen", "EINSTELLUNGEN"),
-                       T("hauptmenue.einstellungen_hinweis", "Steuerung, Bild und Ton"), breite)) {
+    if (stilMenueZeile(T("main_menu.settings", "SETTINGS"),
+                       T("main_menu.settings_hint", "Controls, Display and Audio"), breite)) {
         aktion = MenueAktion::Einstellungen;
     }
     ImGui::Dummy(ImVec2(0.0f, 12.0f * m));
     const char* rundeHinweis = daten.koop
-                                   ? T("pause.runde_beenden_hinweis_koop", "Trennt die Verbindung zum Koop-Server")
+                                   ? T("pause.disconnects_from_the_co_op", "Disconnects from the co-op server")
                                    : (daten.rundeLaeuft
-                                          ? T("pause.runde_beenden_hinweis", "Die Runde endet jetzt und wird ausgewertet")
-                                          : T("pause.runde_beenden_hinweis_frei", "Verlässt die Runde und kehrt ins Hauptmenü zurück"));
-    if (stilMenueZeile(T("pause.runde_beenden", "RUNDE BEENDEN"), rundeHinweis, breite)) {
+                                          ? T("pause.the_match_ends_now_and", "The match ends now and results are shown")
+                                          : T("pause.leaves_the_match_and_returns", "Leaves the match and returns to the Main Menu"));
+    if (stilMenueZeile(T("pause.end_match", "END MATCH"), rundeHinweis, breite)) {
         if (daten.rundeLaeuft || daten.koop) frage_ = 3;
         else aktion = MenueAktion::RundeBeenden;
     }
-    if (stilMenueZeile(T("pause.spiel_beenden", "SPIEL BEENDEN"), T("allgemein.zurueck_zu_windows", "Zurück zu Windows"), breite)) frage_ = 1;
+    if (stilMenueZeile(T("pause.quit_game", "QUIT GAME"), T("common.back_to_windows", "Back to Windows"), breite)) frage_ = 1;
     ImGui::EndDisabled();
     ImGui::PopStyleVar();
     ImGui::EndGroup();
 
     if (daten.koop) {
         // Klarer roter Hinweis (Ammar, 24.11.2026): Im Koop hält die Pause die Zeit nicht an.
-        const char* hinweis = T("pause.koop_hinweis", "KOOP: DIE RUNDE LÄUFT WEITER  ·  Du kannst getroffen werden, solange dieses Menü offen ist.");
+        const char* hinweis = T("pause.co_op_the_match_keeps", "CO-OP: THE MATCH KEEPS GOING  ·  You can be hit while this menu is open.");
         const float g = std::round(s.schrift * 1.02f);
         const ImVec2 hm = s.fett->CalcTextSizeA(g, 10000.0f, 0.0f, hinweis);
         const ImVec2 ha(links, std::round(0.085f * bild.y));
@@ -622,7 +622,7 @@ MenueAktion Menue::zeichnePause(const PauseDaten& daten) {
         d->AddText(s.fett, g, ha, stilFarbe(ImVec4(1.0f, 0.86f, 0.84f, 1.0f)), hinweis);
     }
     if (const HintergrundUpdateStatus upd = hintergrundUpdateStatus(); upd.verfuegbar) {
-        const char* updHinweis = T("start.update_pause_hinweis", "Neues Update verfügbar – nach der Runde neu starten");
+        const char* updHinweis = T("startup.new_update_available_restart_after", "New update available – restart after the match");
         const float ug = std::round(s.schrift * 0.90f);
         const float symH = std::round(18.0f * m);
         const ImVec2 um = s.fett->CalcTextSizeA(ug, 10000.0f, 0.0f, updHinweis);
@@ -633,7 +633,7 @@ MenueAktion Menue::zeichnePause(const PauseDaten& daten) {
         d->AddRectFilled(ua, ub, IM_COL32(42, 22, 10, 220), 3.0f * m);
         d->AddRectFilled(ua, ImVec2(ua.x + std::round(4.0f * m), ub.y), IM_COL32(255, 172, 56, 255));
         d->AddRect(ua, ub, IM_COL32(255, 172, 56, 170), 3.0f * m);
-        menueSymbolBei(d, "warnung", ua.x + padX + 2.0f * m, ua.y + 0.5f * (chipH - symH), symH, IM_COL32(255, 204, 82, 255));
+        menueSymbolBei(d, "warning", ua.x + padX + 2.0f * m, ua.y + 0.5f * (chipH - symH), symH, IM_COL32(255, 204, 82, 255));
         d->AddText(s.fett, ug, ImVec2(ua.x + padX + 2.0f * m + symH + 8.0f * m, ua.y + 0.5f * (chipH - ug)),
                    IM_COL32(255, 232, 188, 255), updHinweis);
     }
@@ -642,17 +642,17 @@ MenueAktion Menue::zeichnePause(const PauseDaten& daten) {
 
     if (frage_ != 0 && gesperrt) {
         const char* gespeichert = daten.rundeLaeuft
-                                      ? T("pause.gespeichert_runde", "Die laufende Runde endet. Was du bis hier verdient hast, wird gespeichert.")
-                                      : T("pause.gespeichert_frei", "Dein Fortschritt ist gespeichert.");
+                                      ? T("pause.the_current_match_ends_what", "The current match ends. What you've earned so far will be saved.")
+                                      : T("pause.your_progress_has_been_saved", "Your progress has been saved.");
         int antwort = 0;
         if (frage_ == 1) {
-            antwort = zeichneFrage(T("hauptmenue.beenden_titel", "Spiel beenden?"), gespeichert, T("allgemein.beenden", "Beenden"),
-                                   T("allgemein.abbrechen", "Abbrechen"));
+            antwort = zeichneFrage(T("main_menu.quit_game", "Quit game?"), gespeichert, T("common.quit", "Quit"),
+                                   T("common.cancel", "Cancel"));
         } else {
-            antwort = zeichneFrage(T("pause.runde_beenden_titel", "Runde beenden?"),
-                                   daten.koop ? T("pause.zum_hauptmenue_koop", "Du verlässt die Koop-Runde und trennst die Verbindung.")
-                                              : T("pause.runde_beenden_text", "Die Runde endet jetzt und wird ausgewertet."),
-                                   T("pause.runde_beenden_ja", "Runde beenden"), T("allgemein.abbrechen", "Abbrechen"));
+            antwort = zeichneFrage(T("pause.end_match_2", "End match?"),
+                                   daten.koop ? T("pause.you_are_leaving_the_co", "You are leaving the co-op match and disconnecting.")
+                                              : T("pause.the_match_ends_now_and_2", "The match ends now and results are shown."),
+                                   T("pause.end_match_3", "End match"), T("common.cancel", "Cancel"));
         }
         if (antwort == 1) {
             aktion = frage_ == 1 ? MenueAktion::Beenden : MenueAktion::RundeBeenden;
@@ -700,10 +700,10 @@ SandkastenErgebnis Menue::zeichneSandkasten(const SandkastenDaten& daten) {
     {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float symH = std::round(20.0f * m);
-        menueSymbolBei(d, "menue_sandkasten", p.x, p.y + 2.0f * m, symH, stilFarbe(s.akzent));
+        menueSymbolBei(d, "menu_sandbox", p.x, p.y + 2.0f * m, symH, stilFarbe(s.akzent));
         d->AddText(fFett, std::round(s.schrift * 1.24f), ImVec2(p.x + symH + 9.0f * m, p.y), stilFarbe(s.text),
-                   T("sandkasten.titel", "SANDKASTEN"));
-        const char* schliessenHinweis = T("sandkasten.schliessen_hinweis", "F4 / Esc");
+                   T("sandbox.sandbox", "SANDBOX"));
+        const char* schliessenHinweis = T("sandbox.f4_esc", "F4 / Esc");
         const float hg = s.schrift * 0.78f;
         const ImVec2 hm = fNormal->CalcTextSizeA(hg, 10000.0f, 0.0f, schliessenHinweis);
         d->AddText(fNormal, hg, ImVec2(p.x + innenB - hm.x, p.y + 4.0f * m), stilFarbe(s.blass), schliessenHinweis);
@@ -715,12 +715,12 @@ SandkastenErgebnis Menue::zeichneSandkasten(const SandkastenDaten& daten) {
     // Statuszeile: aktuelle Welle, Phase und aktive Gegner.
     {
         std::string phaseText;
-        if (daten.wellenPausiert) phaseText = T("sandkasten.status_gestoppt", "Wellen gestoppt");
-        else if (daten.phase == WellenPhase::Vorbereitung) phaseText = T("sandkasten.status_vorbereitung", "Vorbereitung");
-        else if (daten.phase == WellenPhase::Pause) phaseText = T("sandkasten.status_pause", "Wellenpause");
-        else if (daten.phase == WellenPhase::Kampf) phaseText = T("sandkasten.status_kampf", "Kampf");
-        else phaseText = T("sandkasten.status_aus", "Inaktiv");
-        const std::string status = Tf("sandkasten.status_zeile", "Welle {0}  ·  {1}  ·  {2} Gegner aktiv",
+        if (daten.wellenPausiert) phaseText = T("sandbox.waves_stopped", "Waves stopped");
+        else if (daten.phase == WellenPhase::Vorbereitung) phaseText = T("sandbox.preparation", "Preparation");
+        else if (daten.phase == WellenPhase::Pause) phaseText = T("sandbox.wave_break", "Wave Break");
+        else if (daten.phase == WellenPhase::Kampf) phaseText = T("sandbox.combat", "Combat");
+        else phaseText = T("sandbox.inactive", "Inactive");
+        const std::string status = Tf("sandbox.wave_enemies_active", "Wave {0}  ·  {1}  ·  {2} enemies active",
                                       {std::to_string(daten.aktuelleWelle), phaseText, std::to_string(daten.gegnerLebend)});
         ImGui::PushFont(fNormal, s.schrift * 0.84f);
         ImGui::TextColored(daten.wellenPausiert ? s.warnung : s.blass, "%s", status.c_str());
@@ -737,7 +737,7 @@ SandkastenErgebnis Menue::zeichneSandkasten(const SandkastenDaten& daten) {
     };
 
     // --- 1. Wellen-Steuerung ---
-    abschnitt(T("sandkasten.abschnitt_wellen", "WELLEN-STEUERUNG"));
+    abschnitt(T("sandbox.wave_control", "WAVE CONTROL"));
     sandkastenWelle_ = std::clamp(sandkastenWelle_, 1, 99);
     {
         const float schrittB = std::round(42.0f * m);
@@ -749,7 +749,7 @@ SandkastenErgebnis Menue::zeichneSandkasten(const SandkastenDaten& daten) {
             const ImVec2 b(a.x + mitteB, a.y + kleinH);
             d->AddRectFilled(a, b, stilFarbe(s.flaeche, 0.85f));
             d->AddRect(a, b, stilFarbe(s.linie, 0.75f));
-            const std::string label = Tf("sandkasten.ziel_welle", "Welle {0}", {std::to_string(sandkastenWelle_)});
+            const std::string label = Tf("sandbox.wave", "Wave {0}", {std::to_string(sandkastenWelle_)});
             const float g = s.schrift * 0.98f;
             const ImVec2 tm = fFett->CalcTextSizeA(g, 10000.0f, 0.0f, label.c_str());
             d->AddText(fFett, g, ImVec2(std::round(a.x + 0.5f * (mitteB - tm.x)), std::round(a.y + 0.5f * (kleinH - tm.y))),
@@ -771,21 +771,21 @@ SandkastenErgebnis Menue::zeichneSandkasten(const SandkastenDaten& daten) {
         }
 
         const float halbB = std::floor(0.5f * (innenB - luecke));
-        const std::string startText = Tf("sandkasten.welle_starten", "Welle {0} starten", {std::to_string(sandkastenWelle_)});
+        const std::string startText = Tf("sandbox.start_wave", "Start wave {0}", {std::to_string(sandkastenWelle_)});
         if (stilKnopf(startText.c_str(), ImVec2(halbB, knopfH), true)) erg.welleStarten = sandkastenWelle_;
         ImGui::SameLine(0.0f, luecke);
-        if (stilKnopf(T("sandkasten.naechste_welle", "Nächste Welle"), ImVec2(halbB, knopfH))) erg.naechsteWelle = true;
+        if (stilKnopf(T("sandbox.next_wave", "Next Wave"), ImVec2(halbB, knopfH))) erg.naechsteWelle = true;
 
         const char* pauseLabel = daten.wellenPausiert
-                                     ? T("sandkasten.wellen_fortsetzen", "Wellen fortsetzen")
-                                     : T("sandkasten.wellen_stoppen", "Wellen stoppen");
+                                     ? T("sandbox.resume_waves", "Resume waves")
+                                     : T("sandbox.stop_waves", "Stop waves");
         if (stilKnopf(pauseLabel, ImVec2(innenB, knopfH), daten.wellenPausiert)) erg.wellenPauseUmschalten = true;
     }
 
     ImGui::Dummy(ImVec2(0.0f, 3.0f * m));
 
     // --- 2. Gegner spawnen (alle 13 Typen inkl. Phase-1-Bosse & Endboss Kommandant VEX) ---
-    abschnitt(T("sandkasten.abschnitt_gegner", "GEGNER SPAWNEN"));
+    abschnitt(T("sandbox.spawn_enemies", "SPAWN ENEMIES"));
     {
         struct GegnerKnopf {
             GegnerTyp typ;
@@ -794,19 +794,19 @@ SandkastenErgebnis Menue::zeichneSandkasten(const SandkastenDaten& daten) {
             const char* standard;
         };
         static const GegnerKnopf TYPEN[GEGNER_TYPEN] = {
-            {GegnerTyp::Soldat, "gegner_soldat", "sandkasten.gegner_soldat", "Söldner"},
-            {GegnerTyp::Stuermer, "gegner_stuermer", "sandkasten.gegner_stuermer", "Stürmer"},
-            {GegnerTyp::Gepanzerter, "gegner_gepanzert", "sandkasten.gegner_gepanzerter", "Gepanzerter"},
-            {GegnerTyp::Juggernaut, "gegner_juggernaut", "sandkasten.gegner_juggernaut", "Juggernaut"},
-            {GegnerTyp::Infiltrator, "gegner_infiltrator", "sandkasten.gegner_infiltrator", "Infiltrator"},
-            {GegnerTyp::Grenadier, "gegner_grenadier", "sandkasten.gegner_grenadier", "Grenadier"},
-            {GegnerTyp::Sniper, "gegner_sniper", "sandkasten.gegner_sniper", "Sniper"},
-            {GegnerTyp::Bomber, "gegner_bomber", "sandkasten.gegner_bomber", "Sprengläufer"},
-            {GegnerTyp::Schildtraeger, "gegner_schildtraeger", "sandkasten.gegner_schildtraeger", "Schildträger"},
-            {GegnerTyp::Pyromane, "gegner_pyromane", "sandkasten.gegner_pyromane", "Pyromane"},
-            {GegnerTyp::Phantom, "gegner_phantom", "sandkasten.gegner_phantom", "Phantom"},
-            {GegnerTyp::Techniker, "gegner_techniker", "sandkasten.gegner_techniker", "Techniker"},
-            {GegnerTyp::KommandantVex, "gegner_vex", "vex.sandkasten_spawn", "Kommandant VEX (Boss)"},
+            {GegnerTyp::Soldat, "enemy_soldier", "sandbox.mercenary", "Söldner"},
+            {GegnerTyp::Stuermer, "enemy_rusher", "sandbox.rusher", "Stürmer"},
+            {GegnerTyp::Gepanzerter, "enemy_heavy", "sandbox.heavy", "Gepanzerter"},
+            {GegnerTyp::Juggernaut, "enemy_juggernaut", "sandbox.juggernaut", "Juggernaut"},
+            {GegnerTyp::Infiltrator, "enemy_infiltrator", "sandbox.infiltrator", "Infiltrator"},
+            {GegnerTyp::Grenadier, "enemy_grenadier", "sandbox.grenadier", "Grenadier"},
+            {GegnerTyp::Sniper, "enemy_sniper", "sandbox.sniper", "Sniper"},
+            {GegnerTyp::Bomber, "enemy_bomber", "sandbox.bomber", "Sprengläufer"},
+            {GegnerTyp::Schildtraeger, "enemy_shieldbearer", "sandbox.shieldbearer", "Schildträger"},
+            {GegnerTyp::Pyromane, "enemy_pyro", "sandbox.pyro", "Pyromane"},
+            {GegnerTyp::Phantom, "enemy_phantom", "sandbox.phantom", "Phantom"},
+            {GegnerTyp::Techniker, "enemy_technician", "sandbox.technician", "Techniker"},
+            {GegnerTyp::KommandantVex, "enemy_vex", "vex.commander_vex_boss", "Kommandant VEX (Boss)"},
         };
         static_assert(std::size(TYPEN) == GEGNER_TYPEN, "Sandkasten-Gegnerliste unvollstaendig");
         const float halbB = std::floor(0.5f * (innenB - luecke));
@@ -864,7 +864,7 @@ SandkastenErgebnis Menue::zeichneSandkasten(const SandkastenDaten& daten) {
             const float t = stilWeich(ImGui::GetItemID(), ueber ? 1.0f : 0.0f);
             d->AddRectFilled(a, b, stilFarbe(ImVec4(0.36f, 0.09f, 0.08f, 0.72f + 0.23f * t)));
             d->AddRect(a, b, stilFarbe(s.schlecht, 0.65f + 0.35f * t));
-            const char* lbl = T("sandkasten.alle_entfernen", "Alle Gegner entfernen");
+            const char* lbl = T("sandbox.remove_all_enemies", "Remove all enemies");
             const float g = s.schrift * 0.90f;
             const ImVec2 tm = fFett->CalcTextSizeA(g, 10000.0f, 0.0f, lbl);
             d->AddText(fFett, g, ImVec2(std::round(a.x + 0.5f * (innenB - tm.x)), std::round(a.y + 0.5f * (knopfH - tm.y))),
@@ -876,21 +876,21 @@ SandkastenErgebnis Menue::zeichneSandkasten(const SandkastenDaten& daten) {
     ImGui::Dummy(ImVec2(0.0f, 3.0f * m));
 
     // --- 3. Spieler & Ausrüstung ---
-    abschnitt(T("sandkasten.abschnitt_spieler", "SPIELER & AUSRÜSTUNG"));
+    abschnitt(T("sandbox.player_gear", "PLAYER & GEAR"));
     {
         const std::string godLabel = daten.unverwundbar
-                                         ? std::string(T("sandkasten.godmode_an", "Unverwundbarkeit (Godmode): AN"))
-                                         : std::string(T("sandkasten.godmode_aus", "Unverwundbarkeit (Godmode): AUS"));
+                                         ? std::string(T("sandbox.invulnerability_godmode_on", "Invulnerability (Godmode): ON"))
+                                         : std::string(T("sandbox.invulnerability_godmode_off", "Invulnerability (Godmode): OFF"));
         if (stilKnopf(godLabel.c_str(), ImVec2(innenB, knopfH), daten.unverwundbar)) erg.unverwundbarUmschalten = true;
 
         const float halbB = std::floor(0.5f * (innenB - luecke));
-        if (stilKnopf(T("sandkasten.heilen_platten", "Heilen & Platten"), ImVec2(halbB, knopfH))) erg.heilenUndPlatten = true;
+        if (stilKnopf(T("sandbox.heal_plates", "Heal & Plates"), ImVec2(halbB, knopfH))) erg.heilenUndPlatten = true;
         ImGui::SameLine(0.0f, luecke);
-        if (stilKnopf(T("sandkasten.munition_granaten", "Munition & Granaten"), ImVec2(halbB, knopfH))) erg.munitionUndGranaten = true;
+        if (stilKnopf(T("sandbox.ammo_grenades", "Ammo & Grenades"), ImVec2(halbB, knopfH))) erg.munitionUndGranaten = true;
 
         ImGui::Dummy(ImVec2(0.0f, 1.0f * m));
-        if (stilKnopf(T("sandkasten.werkbank_oeffnen", "Werkbank öffnen (B)"), ImVec2(innenB, knopfH))) erg.werkbankOeffnen = true;
-        if (stilKnopf(T("sandkasten.schliessen", "Zurück ins Spiel (F4 / Esc)"), ImVec2(innenB, kleinH))) erg.schliessen = true;
+        if (stilKnopf(T("sandbox.open_workbench_b", "Open Workbench (B)"), ImVec2(innenB, knopfH))) erg.werkbankOeffnen = true;
+        if (stilKnopf(T("sandbox.back_to_game_f4_esc", "Back to game (F4 / Esc)"), ImVec2(innenB, kleinH))) erg.schliessen = true;
     }
 
     // Hintergrund-Tafel genau um den Inhalt ziehen (Ebene 0).

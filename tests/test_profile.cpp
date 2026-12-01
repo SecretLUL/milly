@@ -153,7 +153,7 @@ TEST_CASE("Profil-Katalog: progress.toml hat Skins, Accessoires, Bilder und Bann
         }
     }
     CHECK(bosse == 5);
-    CHECK(bossAusKennung("soldat") == -1);
+    CHECK(bossAusKennung("soldier") == -1);
 }
 
 TEST_CASE("Profil-Katalog: Fehler in [profil] werden beim Laden abgewiesen, ohne [profil] gibt es nur das Standard-Aussehen") {
@@ -167,32 +167,32 @@ TEST_CASE("Profil-Katalog: Fehler in [profil] werden beim Laden abgewiesen, ohne
     REQUIRE_MESSAGE(lade(fo, &fehler).has_value(), fehler);
 
     const char* const SCHLECHT[] = {
-        "[profil.test_a]\nart = \"hut\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\n",                        // Art unbekannt
-        "[profil.test_a]\nart = \"banner\"\nname = \"X\"\nbedingung = \"frei\"\n",                               // nr fehlt
-        "[profil.test_a]\nart = \"banner\"\nnr = 1\nname = \"X\"\nbedingung = \"frei\"\n",                       // nr doppelt
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nbedingung = \"frei\"\n",                                   // name fehlt
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"kills\"\n",                    // anzahl fehlt
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"zauberei\"\n",                 // Bedingung unbekannt
-        "[profil.test_a]\nart = \"accessoire\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\n",                 // slot fehlt
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\nslot = \"kopf\"\n",    // slot nur bei Accessoires
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\nmuster = \"nix\"\n",   // Muster unbekannt
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"boss_sieg\"\nanzahl = 1\ngegner = \"soldat\"\n", // kein Boss
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"medaille\"\nanzahl = 1\n",     // Medaille fehlt
-        "[profil.test_a]\nart = \"bild\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\n",                       // weder Symbol noch Datei
-        "[profil.test_a]\nart = \"bild\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\nsymbol = \"xp\"\nfarbe = \"rot\"\n", // Farbe unlesbar
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\nunsinn = 1\n",         // unbekannter Name
-        "[profil.Test-A]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\n",                     // Kennung mit falschen Zeichen
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\nersetzt_helm = true\n", // nur Kopf-Accessoires
+        "[profile.test_a]\ntype = \"hut\"\norder = 200\nname = \"X\"\ncondition = \"free\"\n",                        // Art unbekannt
+        "[profile.test_a]\ntype = \"banner\"\nname = \"X\"\ncondition = \"free\"\n",                               // nr fehlt
+        "[profile.test_a]\ntype = \"banner\"\norder = 1\nname = \"X\"\ncondition = \"free\"\n",                       // nr doppelt
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\ncondition = \"free\"\n",                                   // name fehlt
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"kills\"\n",                    // anzahl fehlt
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"zauberei\"\n",                 // Bedingung unbekannt
+        "[profile.test_a]\ntype = \"accessory\"\norder = 200\nname = \"X\"\ncondition = \"free\"\n",                 // slot fehlt
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nslot = \"head\"\n",    // slot nur bei Accessoires
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\npattern = \"nix\"\n",   // Muster unbekannt
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"boss_kill\"\ncount = 1\nenemy = \"soldier\"\n", // kein Boss
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"medal\"\ncount = 1\n",     // Medaille fehlt
+        "[profile.test_a]\ntype = \"picture\"\norder = 200\nname = \"X\"\ncondition = \"free\"\n",                       // weder Symbol noch Datei
+        "[profile.test_a]\ntype = \"picture\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nicon = \"xp\"\ncolor = \"red\"\n", // Farbe unlesbar
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nunsinn = 1\n",         // unbekannter Name
+        "[profile.Test-A]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\n",                     // Kennung mit falschen Zeichen
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nreplaces_helmet = true\n", // nur Kopf-Accessoires
     };
     for (const char* zusatz : SCHLECHT) {
         CAPTURE(zusatz);
         fehler.clear();
         CHECK_FALSE(lade(fo + "\n" + zusatz, &fehler).has_value());
-        CHECK(fehler.find("profil") != std::string::npos);
+        CHECK(fehler.find("profile") != std::string::npos);
     }
     // Ein gültiges zusätzliches Teil wird übernommen.
     fehler.clear();
-    const auto mehr = lade(fo + "\n[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"Test\"\nbedingung = \"kills\"\nanzahl = 7\n", &fehler);
+    const auto mehr = lade(fo + "\n[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"Test\"\ncondition = \"kills\"\ncount = 7\n", &fehler);
     REQUIRE_MESSAGE(mehr.has_value(), fehler);
     const ProfilTeilWerte* neu = findeProfilTeil(*mehr, "test_a");
     REQUIRE(neu != nullptr);
@@ -206,7 +206,7 @@ TEST_CASE("Profil-Katalog: Fehler in [profil] werden beim Laden abgewiesen, ohne
     CHECK(ohne->fortschritt.profilTeile.empty());
     CHECK(profilTeilFrei(*ohne, Fortschritt{}, ""));
     Aussehen wunsch;
-    wunsch.skin = "skin_wueste";
+    wunsch.skin = "skin_desert";
     CHECK(wirksamesAussehen(wunsch, *ohne, nullptr).leer());
 }
 
@@ -247,22 +247,22 @@ TEST_CASE("Profil-Katalog: gleich viele weibliche wie männliche Skins, mindeste
         return ladeWerteAusText(sp, wa, ge, at, fehler, &we, &pe, &fortschritt);
     };
     const char* const SCHLECHT[] = {
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\nfigur = \"weiblich\"\n",       // nur bei Skins
-        "[profil.test_a]\nart = \"skin\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\nfigur = \"riese\"\n",            // Figur unbekannt
-        "[profil.test_a]\nart = \"skin\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\nhaar = \"#FF00FF\"\n",           // haar ohne weiblich
-        "[profil.test_a]\nart = \"skin\"\nnr = 200\nname = \"X\"\nbedingung = \"frei\"\nfigur = \"weiblich\"\nhaar = \"lila\"\n", // Farbe unlesbar
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nbody = \"female\"\n",       // nur bei Skins
+        "[profile.test_a]\ntype = \"skin\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nbody = \"giant\"\n",            // Figur unbekannt
+        "[profile.test_a]\ntype = \"skin\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nhair = \"#FF00FF\"\n",           // haar ohne weiblich
+        "[profile.test_a]\ntype = \"skin\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nbody = \"female\"\nhair = \"purple\"\n", // Farbe unlesbar
     };
     std::string fehler;
     for (const char* zusatz : SCHLECHT) {
         CAPTURE(zusatz);
         fehler.clear();
         CHECK_FALSE(lade(fo + "\n" + zusatz, &fehler).has_value());
-        CHECK(fehler.find("profil") != std::string::npos);
+        CHECK(fehler.find("profile") != std::string::npos);
     }
     fehler.clear();
-    const auto mehr = lade(fo + "\n[profil.test_a]\nart = \"skin\"\nnr = 200\nname = \"Test\"\nbedingung = \"frei\"\nfigur = \"weiblich\"\n"
-                                "haar = \"#12AB34\"\n[profil.test_b]\nart = \"skin\"\nnr = 201\nname = \"Test2\"\nbedingung = \"frei\"\n"
-                                "figur = \"maennlich\"\n",
+    const auto mehr = lade(fo + "\n[profile.test_a]\ntype = \"skin\"\norder = 200\nname = \"Test\"\ncondition = \"free\"\nbody = \"female\"\n"
+                                "hair = \"#12AB34\"\n[profile.test_b]\ntype = \"skin\"\norder = 201\nname = \"Test2\"\ncondition = \"free\"\n"
+                                "body = \"male\"\n",
                            &fehler);
     REQUIRE_MESSAGE(mehr.has_value(), fehler);
     const ProfilTeilWerte* frau = findeProfilTeil(*mehr, "test_a");
@@ -342,7 +342,7 @@ TEST_CASE("Profil-Zähler: Boss-Sieg, Hardcore-Welle und Wiederbelebung werden g
     // Ein Spielstand ohne die neuen Zähler sieht genauso aus wie vor der Einführung (keine neuen Schlüssel).
     CHECK(leerText.find("boss_siege") == std::string::npos);
     CHECK(leerText.find("beste_hardcore_welle") == std::string::npos);
-    CHECK(leerText.find("wiederbelebungen") == std::string::npos);
+    CHECK(leerText.find("revives") == std::string::npos);
 
     FortschrittsEreignis boss;
     boss.art = FortschrittsEreignis::Art::BossSieg;
@@ -449,31 +449,31 @@ TEST_CASE("Profil-Aussehen: Text hin und zurück, in builds.toml gespeichert, al
     CHECK(alsText(a) == "-");
     CHECK(aussehenAusText("-").leer());
     CHECK(aussehenAusText("").leer());
-    a.skin = "skin_wueste";
-    a.kopf = "kopf_baerenohren";
-    a.gesicht = "gesicht_sonnenbrille";
-    a.ruecken = "ruecken_teddy";
-    a.bild = "bild_vex";
+    a.skin = "skin_desert";
+    a.kopf = "head_bear_ears";
+    a.gesicht = "face_sunglasses";
+    a.ruecken = "back_teddy";
+    a.bild = "picture_vex";
     a.banner = "banner_gold";
     CHECK_FALSE(a.leer());
     CHECK(aussehenAusText(alsText(a)) == a);
     CHECK(alsText(a).find(' ') == std::string::npos);
     // Unlesbares, unbekannte Namen und Kennungen mit fremden Zeichen fallen weg.
-    const Aussehen wirr = aussehenAusText("skin=skin_wald,quatsch=1,kopf=Böse\"Zeichen,bild,banner=banner_gold#x,ruecken=ruecken_teddy");
-    CHECK(wirr.skin == "skin_wald");
+    const Aussehen wirr = aussehenAusText("skin=skin_forest,quatsch=1,head=Böse\"Zeichen,picture,banner=banner_gold#x,back=back_teddy");
+    CHECK(wirr.skin == "skin_forest");
     CHECK(wirr.kopf.empty());
     CHECK(wirr.bild.empty());
     CHECK(wirr.banner.empty());
-    CHECK(wirr.ruecken == "ruecken_teddy");
+    CHECK(wirr.ruecken == "back_teddy");
 
     // In builds.toml: eine eigene Zeile, die Loadouts bleiben unberührt.
     BauSpeicher speicher;
     speicher.aktuell.primaer = WaffenKlasse::Mp;
     const std::string ohneAussehen = alsText(speicher);
-    CHECK(ohneAussehen.find("aussehen") == std::string::npos); // Standard-Aussehen: Datei wie vor der Einführung
+    CHECK(ohneAussehen.find("appearance") == std::string::npos); // Standard-Aussehen: Datei wie vor der Einführung
     speicher.aussehen = a;
     const std::string mitAussehen = alsText(speicher);
-    CHECK(mitAussehen.find("aussehen = \"") != std::string::npos);
+    CHECK(mitAussehen.find("appearance = \"") != std::string::npos);
     const BauSpeicher gelesen = bauSpeicherAusText(mitAussehen, w);
     CHECK(gelesen.aussehen == a);
     CHECK(gelesen.aktuell == speicher.aktuell);
@@ -570,7 +570,7 @@ TEST_CASE("Profil-Netz v15: Aussehen im Hallo, im LobbyZustand und als AussehenU
     // Hallo mit Aussehen-Block.
     PaketHallo h;
     h.name = "Ammar";
-    h.loadoutText = "primaer=sturmgewehr";
+    h.loadoutText = "primary=assault_rifle";
     h.ticket = std::string(64, 'a');
     h.hatAussehen = true;
     h.aussehen = muster;
@@ -597,7 +597,7 @@ TEST_CASE("Profil-Netz v15: Aussehen im Hallo, im LobbyZustand und als AussehenU
         LobbySpielerInfo& s = lz.spieler[static_cast<std::size_t>(p)];
         s.belegt = true;
         s.name = "Spieler" + std::to_string(p);
-        s.loadoutText = "primaer=mp";
+        s.loadoutText = "primary=mp";
         const std::uint8_t b = static_cast<std::uint8_t>(10 * p);
         s.aussehen = AussehenNetz{static_cast<std::uint8_t>(b + 1), static_cast<std::uint8_t>(b + 2), static_cast<std::uint8_t>(b + 3),
                                   static_cast<std::uint8_t>(b + 4), static_cast<std::uint8_t>(b + 5), static_cast<std::uint8_t>(b + 6),

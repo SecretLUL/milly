@@ -11,7 +11,7 @@ Diese Anleitung erklärt Schritt für Schritt – auch ohne tiefe Server-Kenntni
 
 **Ports im Überblick:**
 - **`27015/udp`** – Pflicht für das Spiel (ENet, **UDP** – nicht TCP!).
-- **`8770/tcp`** – Optional für Online-Konten & Server-Spielstände (nur nötig mit `MILLY_KONTO_MODUS=1` und HTTPS-Reverse-Proxy).
+- **`8770/tcp`** – Optional für Online-Konten & Server-Spielstände (nur nötig mit `MILLY_ACCOUNT_MODE=1` und HTTPS-Reverse-Proxy).
 
 ---
 
@@ -36,7 +36,7 @@ services:
       - TZ=Europe/Berlin
       - MILLY_PORT=27015
       # Optional: Alles sofort freischalten (Sandkasten-Koop):
-      # - MILLY_ALLES_FREI=1
+      # - MILLY_UNLOCK_ALL=1
     ports:
       - "27015:27015/udp"
     mem_limit: 512m
@@ -57,7 +57,7 @@ docker compose pull && docker compose up -d
 
 *(Tipp: Möchtest du selbst bestimmen, wann auf ein neues Netzwerk-Protokoll gewechselt wird, pinne statt `:latest` einen festen Release-Tag wie `image: ghcr.io/secretlul/milly-server:v1.0`.)*
 
-### Optional: Online-Konten & Multi-Raum aktivieren (`MILLY_KONTO_MODUS=1`)
+### Optional: Online-Konten & Multi-Raum aktivieren (`MILLY_ACCOUNT_MODE=1`)
 Falls du zentrale Online-Konten und Multi-Raum möchtest (erfordert zwingend eine Domain mit gültigem **HTTPS**-Zertifikat via Caddy oder Nginx Proxy Manager):
 
 ```yaml
@@ -72,17 +72,17 @@ services:
     environment:
       - TZ=Europe/Berlin
       - MILLY_PORT=27015
-      - MILLY_KONTO_MODUS=1
+      - MILLY_ACCOUNT_MODE=1
       - MILLY_API_PORT=8770
       - MILLY_API_HOST=0.0.0.0
     volumes:
-      - ./daten:/app/daten
+      - ./data:/app/data
     ports:
       - "27015:27015/udp"
       - "127.0.0.1:8770:8770/tcp"
     mem_limit: 512m
 ```
-Achte darauf, dass der lokale Ordner `./daten` für UID `1000` schreibbar ist (`chown -R 1000:1000 ./daten`).  
+Achte darauf, dass der lokale Ordner `./data` für UID `1000` schreibbar ist (`chown -R 1000:1000 ./data`).  
 Beispiel-`Caddyfile` für das HTTPS-Zertifikat der Konto-API:
 ```caddyfile
 milly-api.deinedomain.de {
@@ -107,9 +107,9 @@ konto_api = "https://milly-api.deinedomain.de"
 1. Nach dem Bau (`tools\build.bat release --ohne-linux`) liegt der Server unter `build\release\bin\milly_server.exe`.
 2. In einer PowerShell im Projektordner starten:
    ```powershell
-   .\build\release\bin\milly_server.exe --koop --port 27015 --werte .\config
+   .\build\release\bin\milly_server.exe --coop --port 27015 --config .\config
    ```
-   *(Optional `--alles-frei` anhängen.)*
+   *(Optional `--unlock-all` anhängen.)*
 3. In der Windows-Firewall eingehend **UDP Port `27015`** erlauben.
 4. **Im selben WLAN:** Freunde tippen deine LAN-IP (`ipconfig`) + Port `27015` ins Koop-Menü.  
    **Übers Internet ohne Router-Änderung:** Zusammen **Tailscale** oder **ZeroTier** nutzen und die dortige Server-IP eintragen.  
@@ -125,8 +125,8 @@ Falls du auf Debian 12+ / Ubuntu 22.04+ ohne Docker direkt bauen möchtest (GCC 
 sudo apt update && sudo apt install -y git cmake ninja-build g++ pkg-config python3
 git clone https://github.com/SecretLUL/milly.git
 cd milly
-cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON
+cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON
 cmake --build build/linux --target milly_server
 sudo ufw allow 27015/udp
-./build/linux/bin/milly_server --koop --port 27015 --werte ./config
+./build/linux/bin/milly_server --coop --port 27015 --config ./config
 ```

@@ -47,7 +47,7 @@ ErsterStartErgebnis Menue::zeichneErsterStart(Einstellungen& e) {
 
     const float kleinG = s.schrift * 0.86f;
     d->AddText(s.normal, kleinG, ImVec2(ta.x + rand, ta.y + std::round(24.0f * m)), stilFarbe(s.akzent),
-               T("erster_start.willkommen", "WILLKOMMEN BEI"));
+               T("first_run.welcome_to", "WELCOME TO"));
     const float titelG = std::round(64.0f * m);
     const float titelY = ta.y + std::round(24.0f * m) + kleinG * 1.05f;
     d->AddText(s.fett, titelG, ImVec2(ta.x + rand - 0.03f * titelG, titelY), stilFarbe(s.text), "MILLY");
@@ -60,7 +60,7 @@ ErsterStartErgebnis Menue::zeichneErsterStart(Einstellungen& e) {
                       false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextColored(s.blass, "%s",
-                       T("erster_start.beschreibung", "Bevor es losgeht, stell kurz Maus und Sichtfeld ein. "
+                       T("first_run.before_you_start_quickly_set", "Before you start, quickly set your mouse and field of view. You can change everything here later in Settings."
                                                       "Alles hier kannst du später jederzeit in den Einstellungen ändern."));
     ImGui::PopTextWrapPos();
     ImGui::Dummy(ImVec2(0.0f, 14.0f * m));
@@ -76,14 +76,14 @@ ErsterStartErgebnis Menue::zeichneErsterStart(Einstellungen& e) {
         ImGui::PushItemWidth(reglerB);
     };
 
-    zeile(T("erster_start.empfindlichkeit", "MAUS-EMPFINDLICHKEIT"),
-          T("erster_start.empfindlichkeit_hinweis", "Wie schnell du dich umsiehst. 1,00 ist der Startwert; bei einer Maus mit hoher DPI-Zahl eher weniger."));
+    zeile(T("first_run.mouse_sensitivity", "MOUSE SENSITIVITY"),
+          T("first_run.how_fast_you_look_around", "How fast you look around. 1.00 is the default; with a high-DPI mouse, go lower."));
     ergebnis.geaendert |= ImGui::SliderFloat("##empfindlichkeit", &e.mausEmpfindlichkeit, 0.10f, 5.00f, "%.2f");
     ImGui::PopItemWidth();
     ImGui::Dummy(ImVec2(0.0f, 12.0f * m));
 
-    zeile(T("erster_start.sichtfeld", "SICHTFELD"),
-          T("erster_start.sichtfeld_hinweis", "Wie viel du links und rechts siehst. 90 ° ist üblich; mehr zeigt mehr, macht Ziele aber kleiner."));
+    zeile(T("first_run.field_of_view", "FIELD OF VIEW"),
+          T("first_run.how_much_you_see_to", "How much you see to the left and right. 90 ° is common; higher shows more but makes targets smaller."));
     ergebnis.geaendert |= ImGui::SliderFloat("##sichtfeld", &e.sichtfeld, 90.0f, 140.0f, "%.0f °");
     ImGui::PopItemWidth();
 
@@ -92,7 +92,7 @@ ErsterStartErgebnis Menue::zeichneErsterStart(Einstellungen& e) {
     const float knopfH = std::round(48.0f * m);
     ImGui::SetCursorScreenPos(ImVec2(tb.x - rand - knopfB, tb.y - std::round(24.0f * m) - knopfH));
     const bool tipptText = ImGui::IsAnyItemActive() && ImGui::GetIO().WantTextInput;
-    if (stilKnopf(T("erster_start.los_gehts", "LOS GEHT'S"), ImVec2(knopfB, knopfH), true)) ergebnis.fertig = true;
+    if (stilKnopf(T("first_run.let_s_go", "LET'S GO"), ImVec2(knopfB, knopfH), true)) ergebnis.fertig = true;
     if (!tipptText && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
         ergebnis.fertig = true;
     }

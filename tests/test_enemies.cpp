@@ -368,7 +368,7 @@ TEST_CASE("Spieler: Tod, kurze Pause, Neustart am Startpunkt") {
 
 TEST_CASE("Spiel: dieselbe Aufnahme zweimal abgespielt ergibt exakt denselben Zustand") {
     const auto werte = ladeTestWerte();
-    const Aufnahme aufnahme = erzeugeTestAufnahme(2026, 2400, "spiel"); // 40 Sekunden Bot
+    const Aufnahme aufnahme = erzeugeTestAufnahme(2026, 2400, "game"); // 40 Sekunden Bot
 
     auto spieleAb = [&](const Aufnahme& a, std::uint64_t saat, WeltZustand* ende = nullptr) {
         Welt welt(Szene::Spiel, saat, werte);
@@ -386,7 +386,7 @@ TEST_CASE("Spiel: dieselbe Aufnahme zweimal abgespielt ergibt exakt denselben Zu
     CHECK(laenge(ende.spiel.spieler.ort - baueTestkarte().spielerStart) > 3.0f);
 
     // Gegenproben: andere Eingaben oder andere Saat ergeben einen anderen Zustand.
-    CHECK(spieleAb(erzeugeTestAufnahme(2027, 2400, "spiel"), 1) != erster);
+    CHECK(spieleAb(erzeugeTestAufnahme(2027, 2400, "game"), 1) != erster);
     CHECK(spieleAb(aufnahme, 2) != erster);
 }
 

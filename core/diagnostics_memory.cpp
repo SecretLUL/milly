@@ -53,7 +53,7 @@ bool istAsciiGleichIgnoriereGrossKlein(const std::string& s, std::size_t pos, co
 }
 
 bool istGueltigerTyp(const std::string& typ) {
-    return typ == "absturz" || typ == "freeze" || typ == "ausnahme" || typ == "unerwartetes_ende";
+    return typ == "crash" || typ == "freeze" || typ == "exception" || typ == "unexpected_exit";
 }
 
 std::string bereinigeVersion(const std::string& roh) {
@@ -65,7 +65,7 @@ std::string bereinigeVersion(const std::string& roh) {
             if (out.size() >= 64) break;
         }
     }
-    if (out.empty()) out = "unbekannt";
+    if (out.empty()) out = "unknown";
     return out;
 }
 
@@ -89,14 +89,14 @@ bool schreibeDateiAtomar(const std::string& pfad, const std::string& inhalt, std
     switch (milly::schreibeDateiAtomar(pfad, inhalt, ".tmp")) {
     case AtomarFehler::Keiner: return true;
     case AtomarFehler::Anlegen:
-        if (fehler) *fehler = "Konnte Diagnose-Datei nicht anlegen.";
+        if (fehler) *fehler = "Could not create diagnostic file.";
         return false;
     case AtomarFehler::Schreiben:
-        if (fehler) *fehler = "Schreibfehler bei Diagnose-Datei.";
+        if (fehler) *fehler = "Write error on diagnostic file.";
         return false;
     case AtomarFehler::Ersetzen: break;
     }
-    if (fehler) *fehler = "Konnte Diagnose-Datei nicht speichern.";
+    if (fehler) *fehler = "Could not save diagnostic file.";
     return false;
 }
 
@@ -125,7 +125,7 @@ std::string anonymisiereDiagnoseText(const std::string& text) {
                 ++j;
             }
             if (j > segStart) {
-                out += "<BENUTZER>";
+                out += "<USER>";
                 i = j;
                 continue;
             }
@@ -136,7 +136,7 @@ std::string anonymisiereDiagnoseText(const std::string& text) {
         static constexpr std::size_t KONTO_LEN = 20;
         if (i + KONTO_LEN <= n && text.compare(i, KONTO_LEN, KONTO_MUSTER) == 0) {
             out += KONTO_MUSTER;
-            out += "<ANONYM>";
+            out += "<ANONYMOUS>";
             std::size_t j = i + KONTO_LEN;
             while (j < n && text[j] != '(' && text[j] != '\r' && text[j] != '\n') ++j;
             if (j < n && text[j] == '(') out += " ";
@@ -149,21 +149,21 @@ std::string anonymisiereDiagnoseText(const std::string& text) {
         static constexpr std::size_t ANGEMELDET_LEN = 15;
         if (i + ANGEMELDET_LEN <= n && text.compare(i, ANGEMELDET_LEN, ANGEMELDET_MUSTER) == 0) {
             out += ANGEMELDET_MUSTER;
-            out += "<ANONYM>";
+            out += "<ANONYMOUS>";
             std::size_t j = i + ANGEMELDET_LEN;
             while (j < n && text[j] != '\r' && text[j] != '\n') ++j;
             i = j;
             continue;
         }
 
-        // 4. "Benutzername geändert zu <name>" / ASCII-Variante -> "<ANONYM>"
+        // 4. "Benutzername geändert zu <name>" / ASCII-Variante -> "<ANONYMOUS>"
         static constexpr const char* NAME_AE_MUSTER = "Benutzername ge\xC3\xA4ndert zu ";
         static constexpr std::size_t NAME_AE_LEN = 26;
         static constexpr const char* NAME_ASCII_MUSTER = "Benutzername geaendert zu ";
         static constexpr std::size_t NAME_ASCII_LEN = 26;
         if (i + NAME_AE_LEN <= n && text.compare(i, NAME_AE_LEN, NAME_AE_MUSTER) == 0) {
             out += NAME_AE_MUSTER;
-            out += "<ANONYM>";
+            out += "<ANONYMOUS>";
             std::size_t j = i + NAME_AE_LEN;
             while (j < n && text[j] != '\r' && text[j] != '\n') ++j;
             i = j;
@@ -171,17 +171,17 @@ std::string anonymisiereDiagnoseText(const std::string& text) {
         }
         if (i + NAME_ASCII_LEN <= n && text.compare(i, NAME_ASCII_LEN, NAME_ASCII_MUSTER) == 0) {
             out += NAME_ASCII_MUSTER;
-            out += "<ANONYM>";
+            out += "<ANONYMOUS>";
             std::size_t j = i + NAME_ASCII_LEN;
             while (j < n && text[j] != '\r' && text[j] != '\n') ++j;
             i = j;
             continue;
         }
 
-        // 5. "Bearer <token>" -> "Bearer <ENTFERNT>"
+        // 5. "Bearer <token>" -> "Bearer <REDACTED>"
         if (i + 7 <= n && istAsciiGleichIgnoriereGrossKlein(text, i, "bearer ") &&
             (i == 0 || !std::isalnum(static_cast<unsigned char>(text[i - 1])))) {
-            out += "Bearer <ENTFERNT>";
+            out += "Bearer <REDACTED>";
             std::size_t j = i + 7;
             while (j < n && text[j] == ' ') ++j;
             while (j < n && !std::isspace(static_cast<unsigned char>(text[j])) &&
@@ -204,7 +204,7 @@ std::string anonymisiereDiagnoseText(const std::string& text) {
                     std::size_t q = k + 1;
                     while (q < n && text[q] != '"' && text[q] != '\r' && text[q] != '\n') ++q;
                     if (q < n && text[q] == '"') {
-                        out += "token = \"<ENTFERNT>\"";
+                        out += "token = \"<REDACTED>\"";
                         i = q + 1;
                         continue;
                     }
@@ -228,7 +228,7 @@ void DiagnoseSpeicher::setzeRateLimit(bool aktiv) {
 
 std::string DiagnoseSpeicher::diagnoseOrdner() const {
     if (basisOrdner_.empty()) return {};
-    return (std::filesystem::path(basisOrdner_) / "diagnose").string();
+    return (std::filesystem::path(basisOrdner_) / "diagnostics").string();
 }
 
 bool DiagnoseSpeicher::pruefeRateLimit(const std::string& quelleIp, std::int64_t jetzt) {
@@ -237,7 +237,7 @@ bool DiagnoseSpeicher::pruefeRateLimit(const std::string& quelleIp, std::int64_t
     bereinigeZeitfenster(gesamtAnfragen_, grenze);
     if (gesamtAnfragen_.size() >= MAX_BUNDES_GESAMT_STUNDE) return false;
 
-    const std::string ipKey = quelleIp.empty() ? "unbekannt" : quelleIp;
+    const std::string ipKey = quelleIp.empty() ? "unknown" : quelleIp;
     auto& liste = ipAnfragen_[ipKey];
     bereinigeZeitfenster(liste, grenze);
     if (liste.size() >= MAX_BUNDES_PRO_IP_STUNDE) return false;
@@ -250,7 +250,7 @@ bool DiagnoseSpeicher::pruefeRateLimit(const std::string& quelleIp, std::int64_t
 void DiagnoseSpeicher::rotiereDateien() {
     namespace fs = std::filesystem;
     if (basisOrdner_.empty()) return;
-    const fs::path ordner = fs::path(basisOrdner_) / "diagnose";
+    const fs::path ordner = fs::path(basisOrdner_) / "diagnostics";
     std::error_code ec;
     if (!fs::exists(ordner, ec)) return;
 
@@ -282,13 +282,13 @@ bool DiagnoseSpeicher::speichereBericht(const DiagnoseEingang& eingang, const st
     };
 
     if (!istGueltigerTyp(eingang.typ)) {
-        return scheitere(400, "Ungültiger Diagnose-Typ.");
+        return scheitere(400, "Invalid diagnostic type.");
     }
     if (eingang.bericht.empty()) {
-        return scheitere(400, "Diagnose-Bericht ist leer.");
+        return scheitere(400, "Diagnostic report is empty.");
     }
     if (eingang.bericht.size() > MAX_DIAGNOSE_BERICHT_BYTES) {
-        return scheitere(413, "Diagnose-Bericht zu groß.");
+        return scheitere(413, "Diagnostic report too large.");
     }
 
     const std::string version = bereinigeVersion(eingang.version);
@@ -297,18 +297,18 @@ bool DiagnoseSpeicher::speichereBericht(const DiagnoseEingang& eingang, const st
 
     std::lock_guard<std::mutex> lock(sperre_);
     if (basisOrdner_.empty()) {
-        return scheitere(503, "Diagnose-Speicher nicht eingerichtet.");
+        return scheitere(503, "Diagnostic storage is not configured.");
     }
     if (!pruefeRateLimit(quelleIp, jetztUnixSek())) {
-        return scheitere(429, "Zu viele Diagnose-Berichte. Bitte später erneut versuchen.");
+        return scheitere(429, "Too many diagnostic reports. Please try again later.");
     }
 
     namespace fs = std::filesystem;
-    const fs::path ordner = fs::path(basisOrdner_) / "diagnose";
+    const fs::path ordner = fs::path(basisOrdner_) / "diagnostics";
     std::error_code ec;
     fs::create_directories(ordner, ec);
     if (ec) {
-        return scheitere(500, "Diagnose-Ordner konnte nicht angelegt werden.");
+        return scheitere(500, "Could not create diagnostics directory.");
     }
 
     std::tm utc{};
@@ -339,11 +339,11 @@ bool DiagnoseSpeicher::speichereBericht(const DiagnoseEingang& eingang, const st
                   utc.tm_hour, utc.tm_min, utc.tm_sec);
 
     std::ostringstream aus;
-    aus << "# Milly Diagnosebericht (anonym)\n"
-        << "empfangen_utc = " << utcIso << "\n"
-        << "typ = " << eingang.typ << "\n"
+    aus << "# Milly Diagnostic Report (anonymous)\n"
+        << "received_utc = " << utcIso << "\n"
+        << "type = " << eingang.typ << "\n"
         << "version = " << version << "\n"
-        << "sitzung = " << sitzung << "\n"
+        << "session = " << sitzung << "\n"
         << "---\n"
         << sauberBericht;
     if (!sauberBericht.empty() && sauberBericht.back() != '\n') aus << '\n';

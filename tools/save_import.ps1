@@ -18,10 +18,10 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 . (Join-Path $PSScriptRoot 'nas_config.ps1')
-$nasKonfig = LadeNasKonfig
-$Nas = WertOderKonfig $Nas $nasKonfig 'Nas' ''
-$Konto = WertOderKonfig $Konto $nasKonfig 'Konto' ''
-$StackOrdner = WertOderKonfig $StackOrdner $nasKonfig 'StackOrdner' '/opt/milly'
+$nasKonfig = LoadNasConfig
+$Nas = ValueOrConfig $Nas $nasKonfig 'Nas' ''
+$Konto = ValueOrConfig $Konto $nasKonfig 'Account' ''
+$StackOrdner = ValueOrConfig $StackOrdner $nasKonfig 'StackDir' '/opt/milly'
 if ($Nas -eq '' -or $Konto -eq '') {
     Write-Host 'FEHLER: Server-Zugangsdaten fehlen (tools\nas_local.psd1 anlegen oder -Nas / -Konto angeben).'
     exit 2
@@ -43,8 +43,8 @@ if ($hatBauten) {
     & scp @scpOptionen (Resolve-Path $Bauten).Path "${ziel}:${StackOrdner}/daten/_import_bauten.toml"
 }
 
-$bautenArg = if ($hatBauten) { '--import-bauten /app/daten/_import_bauten.toml' } else { '' }
-$cmd = "docker exec milly-server /app/milly_server --werte /app/werte --daten /app/daten --importiere-konto '$Spieler' --import-spielstand /app/daten/_import_spielstand.toml $bautenArg && rm -f ${StackOrdner}/daten/_import_spielstand.toml ${StackOrdner}/daten/_import_bauten.toml"
+$bautenArg = if ($hatBauten) { '--import-builds /app/daten/_import_bauten.toml' } else { '' }
+$cmd = "docker exec milly-server /app/milly_server --config /app/werte --data /app/daten --import-account '$Spieler' --import-save /app/daten/_import_spielstand.toml $bautenArg && rm -f ${StackOrdner}/daten/_import_spielstand.toml ${StackOrdner}/daten/_import_bauten.toml"
 & ssh @sshOptionen $ziel $cmd
 if ($LASTEXITCODE -ne 0) {
     & ssh @sshOptionen $ziel "rm -f ${StackOrdner}/daten/_import_spielstand.toml ${StackOrdner}/daten/_import_bauten.toml" | Out-Null

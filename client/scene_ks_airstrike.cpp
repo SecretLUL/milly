@@ -733,19 +733,19 @@ void zeichneHudKsLuftschlag(const HudKontext& ctx) {
         float anteil = 1.0f;
         if (w.stoerImpulsAnflug > 0.0f) {
             const std::string sek = std::to_string(static_cast<int>(std::ceil(w.stoerImpulsAnflug)));
-            text = Tf("events.streak_stoerimpuls_anflug", "STÖR-DROHNE IM ANFLUG  ·  {0} s", {sek});
+            text = Tf("events.jammer_drone_inbound_s", "JAMMER DRONE INBOUND  ·  {0} s", {sek});
         } else {
             const float debuff = werte ? std::max(werte->killstreaks.stoerImpuls.debuffDauer, 1.0f) : 15.0f;
             anteil = std::clamp(w.stoerImpulsRest / debuff, 0.0f, 1.0f);
             const std::string sek = std::to_string(std::max(1, static_cast<int>(std::ceil(w.stoerImpulsRest))));
             const std::string anzahl = std::to_string(betroffeneGegner(z));
-            text = fremd ? Tf("events.streak_stoerimpuls_team", "TEAM-STÖR-IMPULS ({0})  ·  {1} s  ·  {2} Gegner gestört",
+            text = fremd ? Tf("events.team_jammer_pulse_s_enemies", "TEAM JAMMER PULSE ({0})  ·  {1} s  ·  {2} enemies jammed",
                               {ausloeser, sek, anzahl})
-                         : Tf("events.streak_stoerimpuls_aktiv", "STÖR-IMPULS  ·  {0} s  ·  {1} Gegner gestört", {sek, anzahl});
+                         : Tf("events.jammer_pulse_s_enemies_jammed", "JAMMER PULSE  ·  {0} s  ·  {1} enemies jammed", {sek, anzahl});
         }
         const float g = 0.80f * ctx.klein;
         const float symH = std::round(18.0f * m);
-        const float pb = 22.0f * m + sym.breite("streak_stoerimpuls", symH) + 8.0f * m + ctx.anzeige.textBreite(text, g);
+        const float pb = 22.0f * m + sym.breite("streak_jammer_pulse", symH) + 8.0f * m + ctx.anzeige.textBreite(text, g);
         const float ph = 28.0f * m;
         const float px = mx - 0.5f * pb;
         const float py = ctx.anzeige.obenBelegtBis() + 3.0f * m;
@@ -754,7 +754,7 @@ void zeichneHudKsLuftschlag(const HudKontext& ctx) {
         DrawRectangleRec(Rectangle{px, py + ph - 3.0f * m, pb * anteil, 3.0f * m}, mitDeckkraft(empFarbe, 0.85f));
         DrawRectangleLinesEx(Rectangle{px, py, pb, ph}, 1.0f, mitDeckkraft(empFarbe, 0.75f * puls));
         float ix = px + 10.0f * m;
-        ix += sym.zeichneMitSchatten("streak_stoerimpuls", ix, py + 0.5f * (ph - symH), symH, mitDeckkraft(empFarbe, puls)) + 8.0f * m;
+        ix += sym.zeichneMitSchatten("streak_jammer_pulse", ix, py + 0.5f * (ph - symH), symH, mitDeckkraft(empFarbe, puls)) + 8.0f * m;
         ctx.anzeige.text(text, ix, py + 0.5f * (ph - g) - 1.0f * m, g, WEISS);
         ctx.anzeige.belegeObenBis(py + ph + 4.0f * m);
     }
@@ -770,8 +770,8 @@ void zeichneHudKsLuftschlag(const HudKontext& ctx) {
         }
         if (eigenRest > 0.0f) {
             const std::string text =
-                imAnflug ? T("events.streak_napalm_anflug", "NAPALM-JET IM ANFLUG")
-                         : Tf("events.streak_napalm_aktiv", "NAPALM BRENNT  ·  {0} s",
+                imAnflug ? T("events.napalm_jet_inbound", "NAPALM JET INBOUND")
+                         : Tf("events.napalm_burning_s", "NAPALM BURNING  ·  {0} s",
                               {std::to_string(std::max(1, static_cast<int>(std::ceil(eigenRest))))});
             const float g = 0.80f * ctx.klein;
             const float symH = std::round(18.0f * m);
@@ -815,7 +815,7 @@ void zeichneHudKsLuftschlag(const HudKontext& ctx) {
     {
         const float laengeM = werte ? werte->killstreaks.napalm.laenge : 22.0f;
         const float breiteM = werte ? werte->killstreaks.napalm.breite : 6.0f;
-        const std::string titel = Tf("events.streak_napalm_ziel_titel", "NAPALM-ZIELLASER  ·  Teppich {0} × {1} m",
+        const std::string titel = Tf("events.napalm_target_laser_carpet_m", "NAPALM TARGET LASER  ·  Carpet {0} × {1} m",
                                      {std::to_string(static_cast<int>(std::lround(laengeM))),
                                       std::to_string(static_cast<int>(std::lround(breiteM)))});
         const float gt = 0.78f * ctx.klein;
@@ -832,7 +832,7 @@ void zeichneHudKsLuftschlag(const HudKontext& ctx) {
         DrawRectangleRec(Rectangle{dx - 6.0f * m, dy - 3.0f * m, dw + 12.0f * m, gd + 6.0f * m}, Color{16, 10, 6, 175});
         ctx.anzeige.text(distTxt, dx, dy, gd, aktiv);
     } else {
-        const std::string hinw = T("events.moerser_ziel_waehlen", "Zielpunkt am Boden markieren");
+        const std::string hinw = T("events.mark_a_ground_target_point", "Mark a ground target point");
         const float gh = 0.84f * ctx.klein;
         const float tw = ctx.anzeige.textBreite(hinw, gh);
         const float bw = tw + 22.0f * m, bh = 28.0f * m;
@@ -841,7 +841,7 @@ void zeichneHudKsLuftschlag(const HudKontext& ctx) {
         ctx.anzeige.text(hinw, mx - 0.5f * tw, my + 56.0f * m + 0.5f * (bh - gh), gh, WEISS);
     }
     if (gueltig && dach) {
-        const std::string warn = T("events.moerser_kein_himmel", "KEIN FREIER HIMMEL – Dach im Weg");
+        const std::string warn = T("events.no_clear_sky_roof_in", "NO CLEAR SKY – roof in the way");
         const float gw = 0.90f * ctx.klein;
         const float tw = ctx.anzeige.textBreite(warn, gw);
         const float bw = tw + 28.0f * m, bh = 32.0f * m;
@@ -854,7 +854,7 @@ void zeichneHudKsLuftschlag(const HudKontext& ctx) {
     }
     const std::string tFeuern = tasteFuer(ctx.zusatz, Aktion::Feuern);
     const std::string tAbbrechen = tasteFuer(ctx.zusatz, Aktion::Zielen);
-    const std::string bedien = Tf("events.moerser_hinweis", "[{0}] Anfordern  ·  [{1}] Abbrechen", {tFeuern, tAbbrechen});
+    const std::string bedien = Tf("events.call_in_cancel", "[{0}] Call in  ·  [{1}] Cancel", {tFeuern, tAbbrechen});
     const float gb = 0.86f * ctx.klein;
     const float symH = std::round(20.0f * m);
     const float tw = ctx.anzeige.textBreite(bedien, gb);

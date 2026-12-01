@@ -28,9 +28,9 @@ constexpr ImGuiWindowFlags VOLLFLAECHE = ImGuiWindowFlags_NoDecoration | ImGuiWi
 constexpr int REITER_ANZAHL = 3;
 const char* fortschrittReiterName(int r) {
     switch (r) {
-    case 0: return T("fortschritt.reiter_uebersicht", "ÜBERSICHT");
-    case 1: return T("fortschritt.reiter_waffen", "WAFFEN");
-    default: return T("fortschritt.reiter_statistik", "STATISTIK");
+    case 0: return T("progress.overview", "OVERVIEW");
+    case 1: return T("progress.weapons", "WEAPONS");
+    default: return T("progress.stats", "STATS");
     }
 }
 
@@ -107,24 +107,24 @@ std::vector<Freischaltung> freischaltungenBei(const Werte& werte, int level) {
         const WaffenKlasse klasse = static_cast<WaffenKlasse>(k);
         if (fw.waffeAbLevel[static_cast<std::size_t>(k)] == level) neu.push_back({waffenSymbolName(klasse), Tw(werte.grundwaffe(klasse).name)});
     }
-    if (fw.rauchAbLevel == level) neu.push_back({"granate_rauch", T("werkbank.rauch_lang", "Rauchgranate")});
+    if (fw.rauchAbLevel == level) neu.push_back({"grenade_smoke", T("workbench.smoke_grenade", "Smoke Grenade")});
     for (int i = 1; i < PERK_PLAETZE; ++i) {
         if (fw.perkPlatzAbLevel[static_cast<std::size_t>(i)] == level) {
-            neu.push_back({"menue_loadout", Tf("fortschritt.perk_platz", "Perk-Platz „{0}“", {Tw(perkPlatzName(i))})});
+            neu.push_back({"menu_loadout", Tf("progress.perk_slot", "Perk slot “{0}”", {Tw(perkPlatzName(i))})});
         }
     }
     for (const PerkWerte& p : werte.perks) {
-        if (p.abSpielerlevel == level) neu.push_back({"perk_" + p.id, Tf("fortschritt.perk_prefix", "Perk {0}", {Tw(p.name)})});
+        if (p.abSpielerlevel == level) neu.push_back({"perk_" + p.id, Tf("progress.perk", "Perk {0}", {Tw(p.name)})});
     }
     for (const auto& [teil, ab] : fw.anhaengerAbLevel) {
         if (ab != level) continue;
         const AttachmentWerte* a = findeAttachment(werte, teil, WaffenKlasse::Sturmgewehr);
-        neu.push_back({"slot_anhaenger", Tf("fortschritt.anhaenger_prefix", "Anhänger {0}", {Tw(a ? a->name : teil)})});
+        neu.push_back({"slot_charm", Tf("progress.charm", "Charm {0}", {Tw(a ? a->name : teil)})});
     }
     for (const auto& [teil, ab] : fw.skinAbLevel) {
         if (ab != level) continue;
         const AttachmentWerte* a = findeAttachment(werte, teil, WaffenKlasse::Sturmgewehr);
-        neu.push_back({"slot_kosmetik", Tf("fortschritt.skin_prefix", "Skin {0}", {Tw(a ? a->name : teil)})});
+        neu.push_back({"slot_cosmetic", Tf("progress.skin", "Skin {0}", {Tw(a ? a->name : teil)})});
     }
     return neu;
 }
@@ -144,25 +144,25 @@ const char* aufgabenSymbol(AufgabenArt art) {
     switch (art) {
     case AufgabenArt::Kills:
     case AufgabenArt::KillsWaffe: return "kill";
-    case AufgabenArt::Kopfschuesse: return "kopfschuss";
-    case AufgabenArt::Messer: return "messer";
-    case AufgabenArt::Granaten: return "granate_splitter";
-    case AufgabenArt::Faesser: return "fass";
-    case AufgabenArt::Gepanzerte: return "gegner_gepanzert";
-    case AufgabenArt::Stuermer: return "gegner_stuermer";
-    case AufgabenArt::Welle: return "welle";
-    case AufgabenArt::Spezialisten: return "gegner_gepanzert";
-    case AufgabenArt::Infiltrator: return "gegner_infiltrator";
-    case AufgabenArt::Grenadier: return "gegner_grenadier";
-    case AufgabenArt::Sniper: return "gegner_sniper";
-    case AufgabenArt::Juggernaut: return "gegner_juggernaut";
-    case AufgabenArt::Serie: return "serie";
-    case AufgabenArt::InBewegung: return "medaille_in_bewegung";
-    case AufgabenArt::Bomber: return "gegner_bomber";
-    case AufgabenArt::Schildtraeger: return "gegner_schildtraeger";
+    case AufgabenArt::Kopfschuesse: return "headshot";
+    case AufgabenArt::Messer: return "knife";
+    case AufgabenArt::Granaten: return "grenade_frag";
+    case AufgabenArt::Faesser: return "barrel";
+    case AufgabenArt::Gepanzerte: return "enemy_heavy";
+    case AufgabenArt::Stuermer: return "enemy_rusher";
+    case AufgabenArt::Welle: return "wave";
+    case AufgabenArt::Spezialisten: return "enemy_heavy";
+    case AufgabenArt::Infiltrator: return "enemy_infiltrator";
+    case AufgabenArt::Grenadier: return "enemy_grenadier";
+    case AufgabenArt::Sniper: return "enemy_sniper";
+    case AufgabenArt::Juggernaut: return "enemy_juggernaut";
+    case AufgabenArt::Serie: return "streak";
+    case AufgabenArt::InBewegung: return "medal_on_the_move";
+    case AufgabenArt::Bomber: return "enemy_bomber";
+    case AufgabenArt::Schildtraeger: return "enemy_shieldbearer";
     case AufgabenArt::HardcoreWelle: return "hardcore";
     }
-    return "aufgabe";
+    return "challenge";
 }
 
 int trophaeeStandAktuell(const Fortschritt& f, const TrophaeenAufgabe& ta) {
@@ -190,12 +190,12 @@ std::string trophaeeAnzeigeInfoUi(const TrophaeenAufgabe& ta) {
 // Kurzer Name für die Skin-Kategorie-Filter im Fortschritt-Menü (-1 = Alle, 0..4 = SkinKategorie).
 const char* skinKategorieFilterKurz(int filter) {
     switch (filter) {
-    case 0: return T("werkbank.skin_kat_taktik", "Taktik");
-    case 1: return T("werkbank.skin_kat_design", "Design");
-    case 2: return T("werkbank.skin_kat_metall", "Metall");
-    case 3: return T("werkbank.skin_kat_animiert", "Animiert");
-    case 4: return T("werkbank.skin_kat_reaktiv", "Reaktiv");
-    default: return T("werkbank.skin_kat_alle", "Alle");
+    case 0: return T("workbench.tactical", "Tactical");
+    case 1: return T("workbench.design", "Design");
+    case 2: return T("workbench.metal", "Metal");
+    case 3: return T("workbench.animated", "Animated");
+    case 4: return T("workbench.reactive", "Reactive");
+    default: return T("workbench.all", "All");
     }
 }
 
@@ -254,30 +254,30 @@ std::string tarnBedingung(const Werte& werte, WaffenKlasse klasse, const TarnAuf
     if (t.goldAlle) {
         std::string basis;
         if (t.nach.empty()) {
-            basis = T("fortschritt.tarn_alle_muster", "Alle Muster");
+            basis = T("progress.all_camos", "All camos");
         } else {
             for (std::size_t i = 0; i < t.nach.size(); ++i) {
                 if (i > 0) basis += (i + 1 == t.nach.size()) ? " & " : ", ";
                 basis += tarnName(werte, klasse, t.nach[i]);
             }
         }
-        return Tf("fortschritt.tarn_alle_waffen", "{0} an allen Waffen", {basis});
+        return Tf("progress.on_all_weapons", "{0} on all weapons", {basis});
     }
     const std::string n = tausender(t.anzahl);
     switch (t.art) {
     case AufgabenArt::Kopfschuesse:
-        if (werte.grundwaffe(klasse).projektil) return Tf("fortschritt.tarn_direkttreffer", "{0} Direkttreffer", {n});
-        return Tf("fortschritt.tarn_kopfschuesse", "{0} Kopfschüsse", {n});
-    case AufgabenArt::Gepanzerte: return Tf("fortschritt.tarn_gepanzerte", "{0} Gepanzerte", {n});
-    case AufgabenArt::Stuermer: return Tf("fortschritt.tarn_stuermer", "{0} Stürmer", {n});
-    case AufgabenArt::Spezialisten: return Tf("fortschritt.tarn_spezialisten", "{0} Spezialisten", {n});
-    case AufgabenArt::Infiltrator: return Tf("fortschritt.tarn_infiltrator", "{0} Infiltratoren", {n});
-    case AufgabenArt::Grenadier: return Tf("fortschritt.tarn_grenadier", "{0} Grenadiere", {n});
-    case AufgabenArt::Sniper: return Tf("fortschritt.tarn_sniper", "{0} Sniper", {n});
-    case AufgabenArt::Juggernaut: return Tf("fortschritt.tarn_juggernaut", "{0} Juggernauts", {n});
-    case AufgabenArt::Serie: return Tf("fortschritt.tarn_serie", "{0} Serien", {n});
-    case AufgabenArt::InBewegung: return Tf("fortschritt.tarn_in_bewegung", "{0} Kills in Bewegung", {n});
-    default: return Tf("fortschritt.tarn_kills", "{0} Kills", {n});
+        if (werte.grundwaffe(klasse).projektil) return Tf("progress.direct_hits", "{0} direct hits", {n});
+        return Tf("progress.headshots", "{0} headshots", {n});
+    case AufgabenArt::Gepanzerte: return Tf("progress.heavies", "{0} Heavies", {n});
+    case AufgabenArt::Stuermer: return Tf("progress.rushers", "{0} Rushers", {n});
+    case AufgabenArt::Spezialisten: return Tf("progress.specialists", "{0} Specialists", {n});
+    case AufgabenArt::Infiltrator: return Tf("progress.infiltrators", "{0} Infiltrators", {n});
+    case AufgabenArt::Grenadier: return Tf("progress.grenadiers", "{0} Grenadiers", {n});
+    case AufgabenArt::Sniper: return Tf("progress.snipers", "{0} Snipers", {n});
+    case AufgabenArt::Juggernaut: return Tf("progress.juggernauts", "{0} Juggernauts", {n});
+    case AufgabenArt::Serie: return Tf("progress.streaks", "{0} Streaks", {n});
+    case AufgabenArt::InBewegung: return Tf("progress.kills_while_moving", "{0} kills while moving", {n});
+    default: return Tf("progress.kills", "{0} Kills", {n});
     }
 }
 
@@ -314,7 +314,7 @@ void aufgabenKarte(ImDrawList* d, ImVec2 a, ImVec2 b, const char* titel, const s
     const float rand = kartenRand();
     const float y0 = karte(d, a, b, titel, rechts);
     if (liste.empty()) {
-        schreibe(d, normal(), s.schrift, a.x + rand, y0, stilFarbe(s.blass), T("fortschritt.keine_aufgaben", "Keine Aufgaben."));
+        schreibe(d, normal(), s.schrift, a.x + rand, y0, stilFarbe(s.blass), T("progress.no_challenges", "No challenges."));
         return;
     }
     const float zh = std::min(56.0f * m, (b.y - 8.0f * m - y0) / static_cast<float>(liste.size()));
@@ -326,10 +326,10 @@ void aufgabenKarte(ImDrawList* d, ImVec2 a, ImVec2 b, const char* titel, const s
         const float y = y0 + static_cast<float>(i) * zh;
         const bool fertig = auf.erledigt;
         const float sh = std::round((kompakt ? 16.0f : 20.0f) * m);
-        menueSymbolMitte(d, fertig ? "haken" : aufgabenSymbol(auf.vorlage.art), a.x + rand + 0.5f * sh, y + topPad + 0.5f * textG, sh,
+        menueSymbolMitte(d, fertig ? "check" : aufgabenSymbol(auf.vorlage.art), a.x + rand + 0.5f * sh, y + topPad + 0.5f * textG, sh,
                          stilFarbe(fertig ? s.gut : s.blass));
         const float tx = a.x + rand + sh + 10.0f * m, rx = b.x - rand;
-        const std::string stand = fertig ? std::string(T("allgemein.erledigt", "erledigt")) : tausender(auf.stand) + " / " + tausender(auf.vorlage.anzahl);
+        const std::string stand = fertig ? std::string(T("common.done", "done")) : tausender(auf.stand) + " / " + tausender(auf.vorlage.anzahl);
         schreibeRechts(d, fett(), textG, rx, y + topPad, stilFarbe(fertig ? s.gut : s.text), stand);
         const std::string xp = "+" + tausender(aufgabenXp(auf, werte, woche)) + " XP";
         const float xpRechts = rx - (kompakt ? 96.0f : 112.0f) * m;
@@ -352,9 +352,9 @@ void trophaeenKarte(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const
     for (const TrophaeenAufgabe& ta : liste) {
         if (trophaeeFrei(werte, f, ta.teil)) ++freiN;
     }
-    const std::string rechts = Tf("trophaeen.stand", "{0} von {1} Trophäen freigeschaltet",
+    const std::string rechts = Tf("trophies.of_trophies_unlocked", "{0} of {1} trophies unlocked",
                                   {std::to_string(freiN), std::to_string(liste.size())});
-    const float y0 = karte(d, a, b, T("trophaeen.titel", "TROPHÄEN-ANHÄNGER"), rechts);
+    const float y0 = karte(d, a, b, T("trophies.trophy_charm", "TROPHY CHARM"), rechts);
     if (liste.empty()) return;
 
     const int spalten = 3;
@@ -382,18 +382,18 @@ void trophaeenKarte(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const
         if (frei) d->AddRectFilled(ka, ImVec2(ka.x + std::max(2.0f, std::round(3.0f * m)), kc.y), gold);
 
         const float sh = std::round(std::min(22.0f * m, kh * 0.48f));
-        menueSymbolBei(d, "trophaee", ka.x + 10.0f * m, ka.y + 8.0f * m, sh, frei ? gold : stilFarbe(s.blass, 0.72f));
+        menueSymbolBei(d, "trophy", ka.x + 10.0f * m, ka.y + 8.0f * m, sh, frei ? gold : stilFarbe(s.blass, 0.72f));
         const float tx = ka.x + 10.0f * m + sh + 8.0f * m;
         const float rx = kc.x - 8.0f * m;
         const float ng = s.schrift * 0.80f;
         if (frei) {
             const float hh = std::round(15.0f * m);
-            const float hb = symbole().breite("haken", hh);
+            const float hb = symbole().breite("check", hh);
             schreibe(d, fett(), ng, tx, ka.y + 7.0f * m, stilFarbe(s.text),
                      kuerze(fett(), ng, trophaeeAnzeigeNameUi(werte, ta.teil), std::max(28.0f * m, rx - tx - hb - 6.0f * m)));
-            menueSymbolBei(d, "haken", rx - hb, ka.y + 7.0f * m + 0.5f * (ng - hh), hh, stilFarbe(s.gut));
+            menueSymbolBei(d, "check", rx - hb, ka.y + 7.0f * m + 0.5f * (ng - hh), hh, stilFarbe(s.gut));
         } else {
-            const std::string statusTxt = Tf("trophaeen.fortschritt", "{0} / {1}", {std::to_string(stand), std::to_string(ziel)});
+            const std::string statusTxt = Tf("trophies.progress", "{0} / {1}", {std::to_string(stand), std::to_string(ziel)});
             const float stB = textBreite(fett(), ng * 0.90f, statusTxt);
             schreibe(d, fett(), ng, tx, ka.y + 7.0f * m, stilFarbe(s.blass),
                      kuerze(fett(), ng, trophaeeAnzeigeNameUi(werte, ta.teil), std::max(28.0f * m, rx - tx - stB - 6.0f * m)));
@@ -404,8 +404,8 @@ void trophaeenKarte(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const
 
         if (ueberFlaeche(ka, kc)) {
             const std::string tip = trophaeeAnzeigeNameUi(werte, ta.teil) + "\n" + trophaeeAnzeigeInfoUi(ta) + "\n" +
-                                    (frei ? std::string(T("trophaeen.freigeschaltet", "Freigeschaltet"))
-                                          : Tf("trophaeen.fortschritt", "{0} / {1}", {std::to_string(stand), std::to_string(ziel)}));
+                                    (frei ? std::string(T("trophies.unlocked", "Unlocked"))
+                                          : Tf("trophies.progress", "{0} / {1}", {std::to_string(stand), std::to_string(ziel)}));
             ImGui::SetTooltip("%s", tip.c_str());
         }
     }
@@ -429,15 +429,15 @@ void zeichneUebersicht(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, co
     const float levelH = std::round(134.0f * m);
     {
         const ImVec2 ka(a.x, a.y), kb(a.x + linksB, a.y + levelH);
-        const float y0 = karte(d, ka, kb, T("fortschritt.spielerlevel", "SPIELERLEVEL"));
+        const float y0 = karte(d, ka, kb, T("progress.player_level", "PLAYER LEVEL"));
         const float lx = ka.x + rand - 2.0f * m;
         schreibe(d, fett(), std::round(48.0f * m), lx, y0 - 6.0f * m, stilFarbe(s.akzent), std::to_string(level.level));
         schreibeRechts(d, normal(), s.schrift * 0.94f, kb.x - rand, y0 + 20.0f * m, stilFarbe(s.text), levelText(level));
         const float by = std::round(y0 + 50.0f * m);
         menueBalken(d, ImVec2(ka.x + rand, by), linksB - 2.0f * rand, std::round(7.0f * m), levelAnteil(level), stilFarbe(s.akzent));
         const std::string noch = level.hoechstes
-                                     ? std::string(T("fortschritt.hoechstes_erreicht", "Höchstes Level erreicht."))
-                                     : Tf("fortschritt.noch_xp", "Noch {0} XP bis Level {1}",
+                                     ? std::string(T("progress.max_level_reached", "Max level reached."))
+                                     : Tf("progress.xp_left_until_level", "{0} XP left until level {1}",
                                           {tausender(level.xpFuersLevel - level.xpImLevel), std::to_string(level.level + 1)});
         schreibe(d, normal(), s.schrift * 0.84f, ka.x + rand, by + 13.0f * m, stilFarbe(s.blass), noch);
     }
@@ -445,7 +445,7 @@ void zeichneUebersicht(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, co
     // --- links unten: die nächsten Level, die etwas freischalten ---
     {
         const ImVec2 ka(a.x, a.y + levelH + luecke), kb(a.x + linksB, obenU);
-        const float y0 = karte(d, ka, kb, T("fortschritt.naechste_freischaltungen", "NÄCHSTE FREISCHALTUNGEN"));
+        const float y0 = karte(d, ka, kb, T("progress.next_unlocks", "NEXT UNLOCKS"));
         const float zh = std::round(40.0f * m);
         const int zeilenMax = std::clamp(static_cast<int>((kb.y - 6.0f * m - y0) / zh), 1, 7);
         int zeile = 0;
@@ -456,7 +456,7 @@ void zeichneUebersicht(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, co
             if (zeile > 0) d->AddLine(ImVec2(ka.x + rand, y), ImVec2(kb.x - rand, y), stilFarbe(s.linie, 0.45f));
             const float ty = y + 0.5f * (zh - s.schrift * 0.92f);
             schreibe(d, fett(), s.schrift * 0.86f, ka.x + rand, ty + 1.0f * m, stilFarbe(s.akzent),
-                     Tf("allgemein.level_gross", "LEVEL {0}", {std::to_string(l)}));
+                     Tf("common.level_upper", "LEVEL {0}", {std::to_string(l)}));
             float x = ka.x + rand + 96.0f * m;
             const float rx = kb.x - rand;
             d->PushClipRect(ImVec2(x, y), ImVec2(rx, y + zh), true);
@@ -473,7 +473,7 @@ void zeichneUebersicht(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, co
             d->PopClipRect();
             ++zeile;
         }
-        if (zeile == 0) schreibe(d, normal(), s.schrift * 0.92f, ka.x + rand, y0, stilFarbe(s.blass), T("fortschritt.alles_frei", "Alles ist freigeschaltet."));
+        if (zeile == 0) schreibe(d, normal(), s.schrift * 0.92f, ka.x + rand, y0, stilFarbe(s.blass), T("progress.everything_is_unlocked", "Everything is unlocked."));
     }
 
     // --- rechts: Aufgaben von heute, Aufgaben der Woche, Trophäen-Anhänger ---
@@ -481,11 +481,11 @@ void zeichneUebersicht(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, co
         const float totalH = obenU - a.y;
         const float trophaeenH = std::round(156.0f * m);
         const float aufgabenH = std::floor(0.5f * (totalH - trophaeenH - 2.0f * luecke));
-        aufgabenKarte(d, ImVec2(rechtsX, a.y), ImVec2(b.x, a.y + aufgabenH), T("fortschritt.aufgaben_heute", "AUFGABEN HEUTE"),
-                      T("fortschritt.neue_morgen", "neue ab morgen, 0:00 Uhr"), f.taeglich, werte, false);
+        aufgabenKarte(d, ImVec2(rechtsX, a.y), ImVec2(b.x, a.y + aufgabenH), T("progress.challenges_today", "CHALLENGES TODAY"),
+                      T("progress.new_ones_from_tomorrow_12", "new ones from tomorrow, 12:00 AM"), f.taeglich, werte, false);
         aufgabenKarte(d, ImVec2(rechtsX, a.y + aufgabenH + luecke), ImVec2(b.x, a.y + 2.0f * aufgabenH + luecke),
-                      T("fortschritt.aufgaben_woche", "AUFGABEN DIESER WOCHE"),
-                      Tf("fortschritt.neue_montag", "neue ab Montag, {0}", {datumText(montagDerWoche(daten.heute) + 7)}),
+                      T("progress.challenges_this_week", "CHALLENGES THIS WEEK"),
+                      Tf("progress.new_ones_on_monday", "new ones on Monday, {0}", {datumText(montagDerWoche(daten.heute) + 7)}),
                       f.woechentlich, werte, true);
         trophaeenKarte(d, ImVec2(rechtsX, a.y + 2.0f * aufgabenH + 2.0f * luecke), ImVec2(b.x, obenU), werte, f);
     }
@@ -493,12 +493,12 @@ void zeichneUebersicht(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, co
     // --- unten: „Fast geschafft“ mit den drei nächsten Zielen ---
     {
         const float y = b.y - fastH;
-        schreibe(d, fett(), s.schrift * 0.82f, a.x, y + 2.0f * m, stilFarbe(s.blass), T("fortschritt.fast_geschafft", "FAST GESCHAFFT"));
+        schreibe(d, fett(), s.schrift * 0.82f, a.x, y + 2.0f * m, stilFarbe(s.blass), T("progress.almost_done", "ALMOST DONE"));
         const float ky = std::round(y + 28.0f * m);
         const std::vector<NaechstesZiel> ziele = naechsteZiele(f, werte, 3);
         if (ziele.empty()) {
             schreibe(d, normal(), s.schrift, a.x, ky + 6.0f * m, stilFarbe(s.blass),
-                     T("fortschritt.kein_ziel", "Im Moment ist kein Ziel in Reichweite."));
+                     T("progress.no_target_in_range_right", "No target in range right now."));
         }
         const float kl = std::round(12.0f * m);
         const float kbreite = std::floor((breite - 2.0f * kl) / 3.0f);
@@ -507,10 +507,10 @@ void zeichneUebersicht(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, co
             const ImVec2 ka(a.x + static_cast<float>(i) * (kbreite + kl), ky), kb(ka.x + kbreite, b.y);
             d->AddRectFilled(ka, kb, stilFarbe(s.flaeche, 0.85f));
             d->AddRectFilled(ka, ImVec2(ka.x + std::max(2.0f, std::round(3.0f * m)), kb.y), stilFarbe(s.akzent));
-            const char* symbol = z.art == NaechstesZiel::Art::SpielerLevel ? "menue_fortschritt"
+            const char* symbol = z.art == NaechstesZiel::Art::SpielerLevel ? "menu_progress"
                                  : z.art == NaechstesZiel::Art::WaffenLevel ? "xp"
-                                 : z.art == NaechstesZiel::Art::Tarnmuster ? "slot_kosmetik"
-                                                                            : "aufgabe";
+                                 : z.art == NaechstesZiel::Art::Tarnmuster ? "slot_cosmetic"
+                                                                            : "challenge";
             const float sh = std::round(26.0f * m);
             menueSymbolBei(d, symbol, ka.x + 18.0f * m, ka.y + 16.0f * m, sh, stilFarbe(s.akzent));
             const float tx = ka.x + 18.0f * m + sh + 14.0f * m, rx = kb.x - 16.0f * m;
@@ -587,7 +587,7 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                 const int freiN = offen ? tarnFreiAnzahl(werte, f, klasse) : 0;
                 const std::string zaehler = std::to_string(freiN) + "/" + std::to_string(gesamtN);
                 const float shTarn = std::round(15.0f * m);
-                const float sbTarn = symbole().breite("slot_kosmetik", shTarn);
+                const float sbTarn = symbole().breite("slot_cosmetic", shTarn);
                 const float zaehlerB = gesamtN > 0 ? (textBreite(fett(), kleinG, zaehler) + sbTarn + 5.0f * m) : 0.0f;
                 const float rechtsRand = offen
                                              ? (q.x - 14.0f * m - zaehlerB - 8.0f * m)
@@ -596,7 +596,7 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                          kuerze(an ? fett() : normal(), s.schrift, Tw(werte.grundwaffe(klasse).name), std::max(40.0f, rechtsRand - tx)));
                 if (offen) {
                     schreibe(dl, normal(), kleinG, tx, p.y + 6.0f * m + s.schrift + 1.0f * m, stilFarbe(s.blass),
-                             Tf("allgemein.level_lang", "Level {0}", {std::to_string(waffenLevel(fw, f.waffe(klasse).xp).level)}));
+                             Tf("common.level_long", "Level {0}", {std::to_string(waffenLevel(fw, f.waffe(klasse).xp).level)}));
                     // Kompakte Tarnmuster-Anzeige: Symbol + „12/28“.
                     if (gesamtN > 0) {
                         const ImU32 tarnFarbe = freiN >= gesamtN ? stilFarbe(s.gut) : (freiN > 0 ? stilFarbe(s.akzentHell) : stilFarbe(s.blass));
@@ -604,19 +604,19 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                         const float rx = q.x - 14.0f * m;
                         schreibeRechts(dl, fett(), kleinG, rx, p.y + 0.5f * (zh - kleinG), tarnFarbe, zaehler);
                         const float sx = rx - textBreite(fett(), kleinG, zaehler) - sbTarn - 5.0f * m;
-                        menueSymbolBei(dl, "slot_kosmetik", sx, p.y + 0.5f * (zh - shTarn), shTarn, symFarbe);
+                        menueSymbolBei(dl, "slot_cosmetic", sx, p.y + 0.5f * (zh - shTarn), shTarn, symFarbe);
                     }
                     if (ueber && gesamtN > 0) {
-                        ImGui::SetTooltip("%s", Tf("fortschritt.tarn_liste_tip", "{0}\n{1} von {2} Tarnmustern frei",
+                        ImGui::SetTooltip("%s", Tf("progress.of_camos_unlocked", "{0}\n{1} of {2} camos unlocked",
                                                    {Tw(werte.grundwaffe(klasse).name), std::to_string(freiN), std::to_string(gesamtN)})
                                                     .c_str());
                     }
                 } else {
                     schreibe(dl, normal(), kleinG, tx, p.y + 6.0f * m + s.schrift + 1.0f * m, stilFarbe(s.blass, 0.8f),
-                             Tf("allgemein.ab_spielerlevel", "ab Spielerlevel {0}",
+                             Tf("common.from_player_level", "from Player Level {0}",
                                 {std::to_string(fw.waffeAbLevel[static_cast<std::size_t>(k)])}));
                     const float lh = std::round(17.0f * m);
-                    menueSymbolBei(dl, "schloss", q.x - 14.0f * m - lh, p.y + 0.5f * (zh - lh), lh, stilFarbe(s.blass, 0.8f));
+                    menueSymbolBei(dl, "lock", q.x - 14.0f * m - lh, p.y + 0.5f * (zh - lh), lh, stilFarbe(s.blass, 0.8f));
                 }
             }
         }
@@ -649,32 +649,32 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
         float nx = tx + textBreite(fett(), nameG, name) + 16.0f * m;
         const float ny = ka.y + 16.0f * m + nameG - s.schrift - 3.0f * m; // kleinere Schrift auf derselben Grundlinie
         if (offen) {
-            const std::string lv = Tf("allgemein.level_gross", "LEVEL {0}", {std::to_string(wl.level)});
+            const std::string lv = Tf("common.level_upper", "LEVEL {0}", {std::to_string(wl.level)});
             schreibe(d, fett(), s.schrift, nx, ny, stilFarbe(s.akzent), lv);
             nx += textBreite(fett(), s.schrift, lv) + 16.0f * m;
-            if (gewaehlt == meist) schreibe(d, normal(), s.schrift * 0.86f, nx, ny + 2.0f * m, stilFarbe(s.blass), T("fortschritt.meistgespielt", "·  meistgespielt"));
+            if (gewaehlt == meist) schreibe(d, normal(), s.schrift * 0.86f, nx, ny + 2.0f * m, stilFarbe(s.blass), T("progress.most_played", "·  most played"));
             schreibeRechts(d, normal(), s.schrift, rx, ny, stilFarbe(s.text), levelText(wl));
         } else {
             const float lh = std::round(18.0f * m);
-            menueSymbolBei(d, "schloss", nx, ny + 2.0f * m, lh, stilFarbe(s.akzent));
+            menueSymbolBei(d, "lock", nx, ny + 2.0f * m, lh, stilFarbe(s.akzent));
             schreibe(d, fett(), s.schrift, nx + lh + 8.0f * m, ny, stilFarbe(s.akzentHell),
-                     Tf("allgemein.ab_spielerlevel", "ab Spielerlevel {0}",
+                     Tf("common.from_player_level", "from Player Level {0}",
                         {std::to_string(fw.waffeAbLevel[static_cast<std::size_t>(gewaehlt)])}));
         }
         const float by = std::round(ka.y + 16.0f * m + nameG + 14.0f * m);
         menueBalken(d, ImVec2(tx, by), rx - tx, std::round(8.0f * m), offen ? levelAnteil(wl) : 0.0f, stilFarbe(s.akzent));
         const float zy = by + 20.0f * m;
         if (!offen) {
-            schreibe(d, normal(), s.schrift * 0.95f, tx, zy, stilFarbe(s.blass), T("fortschritt.waffe_noch_gesperrt", "Die Waffe ist noch gesperrt."));
+            schreibe(d, normal(), s.schrift * 0.95f, tx, zy, stilFarbe(s.blass), T("progress.the_weapon_is_still_locked", "The weapon is still locked."));
         } else if (wl.hoechstes) {
-            schreibe(d, normal(), s.schrift * 0.95f, tx, zy, stilFarbe(s.blass), T("fortschritt.alle_teile_frei", "Alle Teile sind frei."));
+            schreibe(d, normal(), s.schrift * 0.95f, tx, zy, stilFarbe(s.blass), T("progress.all_parts_are_unlocked", "All parts are unlocked."));
         } else {
-            const std::string vor = Tf("fortschritt.level_bringt", "Level {0} bringt", {std::to_string(wl.level + 1)});
+            const std::string vor = Tf("progress.level_gives", "Level {0} gives", {std::to_string(wl.level + 1)});
             schreibe(d, normal(), s.schrift * 0.95f, tx, zy, stilFarbe(s.blass), vor);
             const float vx = tx + textBreite(normal(), s.schrift * 0.95f, vor) + 12.0f * m;
             const std::string teile = teileBei(werte, klasse, wl.level + 1);
             schreibe(d, normal(), s.schrift * 0.95f, vx, zy, stilFarbe(s.text),
-                     kuerze(normal(), s.schrift * 0.95f, teile.empty() ? std::string(T("fortschritt.nur_xp", "nur XP")) : teile, rx - vx));
+                     kuerze(normal(), s.schrift * 0.95f, teile.empty() ? std::string(T("progress.xp_only", "XP only")) : teile, rx - vx));
         }
     }
 
@@ -684,8 +684,8 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
     {
         const ImVec2 ka(x0, tarnY), kb(b.x, tarnU);
         const std::size_t n = fw.tarnmuster.size();
-        const char* titel = T("fortschritt.tarnmuster", "TARNMUSTER");
-        const std::string standText = n > 0 ? Tf("fortschritt.von_n_frei", "{0} von {1} frei",
+        const char* titel = T("progress.camos", "CAMOS");
+        const std::string standText = n > 0 ? Tf("progress.of_unlocked", "{0} of {1} unlocked",
                                                  {std::to_string(tarnFreiAnzahl(werte, f, klasse)), std::to_string(n)})
                                             : std::string();
         const float y0 = karte(d, ka, kb, titel, standText);
@@ -749,7 +749,7 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
         }
 
         if (n == 0) {
-            schreibe(d, normal(), s.schrift, ka.x + rand, y0, stilFarbe(s.blass), T("fortschritt.keine_tarnmuster", "Keine Tarnmuster."));
+            schreibe(d, normal(), s.schrift, ka.x + rand, y0, stilFarbe(s.blass), T("progress.no_camos", "No camos."));
         } else {
             std::vector<const TarnAufgabe*> sichtbar;
             sichtbar.reserve(n);
@@ -772,7 +772,7 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                 if (sichtbar.empty()) {
                     const ImVec2 p = ImGui::GetCursorScreenPos();
                     schreibe(cdl, normal(), s.schrift, p.x, p.y + 6.0f * m, stilFarbe(s.blass),
-                             T("fortschritt.keine_tarnmuster_kat", "Keine Tarnmuster in dieser Kategorie."));
+                             T("progress.no_camos_in_this_category", "No camos in this category."));
                 } else {
                     constexpr int PRO_ZEILE = 4;
                     const float kl = std::round(10.0f * m);
@@ -807,12 +807,12 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                         const float my = ta.y + 0.48f * th;
                         if (ts.frei) {
                             const float sh = std::round(24.0f * m);
-                            const float sbHaken = symbole().breite("haken", sh);
-                            const std::string freiTxt = T("fortschritt.frei", "frei");
+                            const float sbHaken = symbole().breite("check", sh);
+                            const std::string freiTxt = T("progress.unlocked", "unlocked");
                             const float fg = s.schrift * 0.92f;
                             const float gesB = sbHaken + 7.0f * m + textBreite(fett(), fg, freiTxt);
                             const float fx = mx - 0.5f * gesB;
-                            menueSymbolBei(cdl, "haken", fx, my - 0.5f * sh, sh, stilFarbe(s.gut));
+                            menueSymbolBei(cdl, "check", fx, my - 0.5f * sh, sh, stilFarbe(s.gut));
                             schreibe(cdl, fett(), fg, fx + sbHaken + 7.0f * m, my - 0.5f * fg, stilFarbe(s.gut), freiTxt);
                         } else if (laeuft) {
                             const float zg = std::round(s.schrift * 1.18f);
@@ -821,7 +821,7 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                             menueBalken(cdl, ImVec2(ta.x + 12.0f * m, std::round(my + 0.5f * zg)), tb - 24.0f * m, std::round(5.0f * m),
                                         static_cast<float>(ts.stand) / static_cast<float>(ts.ziel), stilFarbe(s.akzent));
                         } else {
-                            menueSymbolMitte(cdl, "schloss", mx, my, std::round(24.0f * m), stilFarbe(s.blass, 0.75f));
+                            menueSymbolMitte(cdl, "lock", mx, my, std::round(24.0f * m), stilFarbe(s.blass, 0.75f));
                         }
 
                         // Unten: Bedingung (und bei gesperrten: was vorher kommt).
@@ -834,21 +834,21 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
                         if (gesperrt) {
                             schreibeMitte(cdl, normal(), kg * 0.92f, mx, tc.y - 9.0f * m - kg, stilFarbe(s.blass, 0.75f),
                                           kuerze(normal(), kg * 0.92f,
-                                                 !offen && !t.goldAlle ? T("werkbank.waffe_gesperrt", "Waffe gesperrt")
-                                                                       : T("fortschritt.erst_davor", "erst die Muster davor"),
+                                                 !offen && !t.goldAlle ? T("workbench.weapon_locked", "Weapon locked")
+                                                                       : T("progress.unlock_the_camos_before_it", "unlock the camos before it first"),
                                                  tb - 10.0f * m));
                         }
                         if (ueberFlaeche(ta, tc)) {
-                            std::string hinweis = t.goldAlle ? Tf("fortschritt.tarn_tip_alle", "{0}: {1}.", {name, bedingung})
-                                                             : Tf("fortschritt.tarn_tip_waffe", "{0}: {1} mit dieser Waffe.", {name, bedingung});
+                            std::string hinweis = t.goldAlle ? Tf("progress.tarn_tip_alle", "{0}: {1}.", {name, bedingung})
+                                                             : Tf("progress.with_this_weapon", "{0}: {1} with this weapon.", {name, bedingung});
                             if (att) hinweis += std::string("\n") + Tw(skinKategorieName(att->skinKategorie));
-                            if (ts.frei) hinweis += T("fortschritt.tarn_tip_frei", "\nAn dieser Waffe frei.");
+                            if (ts.frei) hinweis += T("progress.unlocked_on_this_weapon", "\nUnlocked on this weapon.");
                             if (!t.goldAlle && !t.nach.empty()) {
                                 std::string davor;
                                 for (const std::string& v : t.nach) davor += (davor.empty() ? "" : ", ") + tarnName(werte, klasse, v);
-                                hinweis += Tf("fortschritt.tarn_tip_vorher", "\nZählt erst, wenn an dieser Waffe frei sind: {0}.", {davor});
+                                hinweis += Tf("progress.counts_only_once_these_are", "\nCounts only once these are unlocked on this weapon: {0}.", {davor});
                             }
-                            if (t.goldAlle) hinweis += T("fortschritt.tarn_tip_gilt_alle", "\nGilt dann für alle Waffen.");
+                            if (t.goldAlle) hinweis += T("progress.then_applies_to_all_weapons", "\nThen applies to all weapons.");
                             ImGui::SetTooltip("%s", hinweis.c_str());
                         }
                     }
@@ -865,24 +865,23 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
     // Zahlen dieser Waffe.
     {
         const float y = b.y - zahlenH;
-        schreibe(d, fett(), s.schrift * 0.82f, x0, y + 2.0f * m, stilFarbe(s.blass), T("fortschritt.zahlen", "ZAHLEN"));
+        schreibe(d, fett(), s.schrift * 0.82f, x0, y + 2.0f * m, stilFarbe(s.blass), T("progress.numbers", "NUMBERS"));
         const float ky = std::round(y + 28.0f * m);
         const float kl = std::round(10.0f * m);
         const float kb = std::floor((b.x - x0 - 2.0f * kl) / 3.0f);
         const float kh = b.y - ky;
         const ImU32 hell = stilFarbe(s.text);
-        const char* seitKurzem = T("fortschritt.seit_kurzem_waffe",
-                                   "Zählt erst seit diesem Stand des Spiels (vorher wurde das je Waffe nicht mitgezählt).\n"
+        const char* seitKurzem = T("progress.only_counted_since_this_game", "Only counted since this game version (before, this wasn't tracked per weapon).\nThere are no numbers for this weapon since then."
                                    "Mit dieser Waffe gibt es seitdem noch keine Zahlen.");
         ImGui::SetCursorScreenPos(ImVec2(x0, ky));
-        menueKachel("kill", tausender(wf.kills), T("fortschritt.kills", "Kills"), kb, kh, hell);
+        menueKachel("kill", tausender(wf.kills), T("progress.kills_2", "Kills"), kb, kh, hell);
         ImGui::SetCursorScreenPos(ImVec2(x0 + kb + kl, ky));
         const int gezaehlt = wf.kills - wf.killsVorKopfzaehlung; // Kills, seit Kopfschüsse je Waffe gezählt werden
-        menueKachel("kopfschuss", gezaehlt > 0 ? std::to_string(static_cast<int>(std::lround(100.0 * wf.kopfKills / gezaehlt))) + " %" : std::string("–"),
-                    T("fortschritt.kopfschuss_quote", "Kopfschuss-Quote"), kb, kh, hell);
+        menueKachel("headshot", gezaehlt > 0 ? std::to_string(static_cast<int>(std::lround(100.0 * wf.kopfKills / gezaehlt))) + " %" : std::string("–"),
+                    T("progress.headshot_rate", "Headshot Rate"), kb, kh, hell);
         if (ImGui::IsItemHovered()) {
             if (gezaehlt > 0) {
-                ImGui::SetTooltip("%s", Tf("fortschritt.kopfschuss_tip_waffe", "{0} Kopfschuss-Kills bei {1} Kills",
+                ImGui::SetTooltip("%s", Tf("progress.headshot_kills_out_of_kills", "{0} headshot kills out of {1} kills",
                                            {tausender(wf.kopfKills), tausender(gezaehlt)})
                                             .c_str());
             } else {
@@ -890,11 +889,11 @@ void zeichneWaffen(ImDrawList* d, ImVec2 a, ImVec2 b, const Werte& werte, const 
             }
         }
         ImGui::SetCursorScreenPos(ImVec2(x0 + 2.0f * (kb + kl), ky));
-        menueKachel("ziel", wf.schuesse > 0 ? std::to_string(static_cast<int>(std::lround(100.0 * wf.treffer / wf.schuesse))) + " %" : std::string("–"),
-                    T("fortschritt.treffsicherheit", "Treffsicherheit"), kb, kh, hell);
+        menueKachel("target", wf.schuesse > 0 ? std::to_string(static_cast<int>(std::lround(100.0 * wf.treffer / wf.schuesse))) + " %" : std::string("–"),
+                    T("progress.accuracy", "Accuracy"), kb, kh, hell);
         if (ImGui::IsItemHovered()) {
             if (wf.schuesse > 0) {
-                ImGui::SetTooltip("%s", Tf("fortschritt.treffer_tip_waffe", "{0} Treffer bei {1} Schüssen",
+                ImGui::SetTooltip("%s", Tf("progress.hits_from_shots", "{0} hits from {1} shots",
                                            {tausender(wf.treffer), tausender(wf.schuesse)})
                                             .c_str());
             } else {
@@ -916,7 +915,7 @@ void zeichneStatistik(ImDrawList* d, ImVec2 a, ImVec2 b, const Fortschritt& f) {
     const float titelG = s.schrift * 0.82f;
 
     // --- Bestwerte: acht Kacheln in zwei Reihen ---
-    schreibe(d, fett(), titelG, a.x, a.y + 2.0f * m, stilFarbe(s.blass), T("fortschritt.bestwerte", "BESTWERTE"));
+    schreibe(d, fett(), titelG, a.x, a.y + 2.0f * m, stilFarbe(s.blass), T("progress.best_stats", "BEST STATS"));
     const float ky = std::round(a.y + 28.0f * m);
     const float kl = std::round(8.0f * m);
     const float kb = std::floor((breite - 3.0f * kl) / 4.0f);
@@ -927,34 +926,34 @@ void zeichneStatistik(ImDrawList* d, ImVec2 a, ImVec2 b, const Fortschritt& f) {
         const int quote = st.kills > 0 ? static_cast<int>(std::lround(100.0 * st.kopfschuesse / st.kills)) : 0;
         const ImU32 hell = stilFarbe(s.text), akz = stilFarbe(s.akzent);
         // Diese beiden Bestwerte gibt es erst seit M5d: Solange nichts gezählt ist, steht dort ein Strich statt einer 0.
-        const char* seitKurzem = T("fortschritt.seit_kurzem_stat", "Zählt erst seit diesem Stand des Spiels (vorher wurde das nicht mitgezählt).");
+        const char* seitKurzem = T("progress.only_counted_since_this_game_2", "Only counted since this game version (before, this wasn't tracked).");
         const bool killsOffen = st.besteKills == 0 && st.runden > 0;
         const bool trefferOffen = st.laengsterTreffer <= 0.0f && st.runden > 0;
         auto ort = [&](int spalte, int reihe) {
             ImGui::SetCursorScreenPos(ImVec2(a.x + static_cast<float>(spalte) * (kb + kl), ky + static_cast<float>(reihe) * (kh + kl)));
         };
         ort(0, 0);
-        menueKachel("pokal", std::to_string(st.besteWelle), T("fortschritt.beste_welle", "Beste Welle"), kb, kh, akz, true);
+        menueKachel("trophy_cup", std::to_string(st.besteWelle), T("progress.best_wave", "Best Wave"), kb, kh, akz, true);
         ort(1, 0);
         menueKachel("kill", killsOffen ? std::string("–") : std::to_string(st.besteKills),
-                    T("fortschritt.meiste_kills_runde", "Meiste Kills in einer Runde"), kb, kh, hell);
+                    T("progress.most_kills_in_a_match", "Most kills in a match"), kb, kh, hell);
         if (killsOffen && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", seitKurzem);
         ort(2, 0);
-        menueKachel("serie", std::to_string(st.besteSerie), T("fortschritt.laengste_serie", "Längste Serie"), kb, kh, hell);
+        menueKachel("streak", std::to_string(st.besteSerie), T("progress.longest_streak", "Longest Streak"), kb, kh, hell);
         ort(3, 0);
-        menueKachel("medaille_weitschuss", trefferOffen ? std::string("–") : std::to_string(static_cast<int>(std::lround(st.laengsterTreffer))) + " m",
-                    T("fortschritt.laengster_treffer", "Längster Treffer"), kb, kh, hell);
+        menueKachel("medal_long_shot", trefferOffen ? std::string("–") : std::to_string(static_cast<int>(std::lround(st.laengsterTreffer))) + " m",
+                    T("progress.longest_hit", "Longest Hit"), kb, kh, hell);
         if (trefferOffen && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", seitKurzem);
         ort(0, 1);
-        menueKachel("uhr", spielzeit, T("fortschritt.spielzeit", "Spielzeit"), kb, kh, hell);
+        menueKachel("clock", spielzeit, T("progress.playtime", "Playtime"), kb, kh, hell);
         ort(1, 1);
-        menueKachel("menue_nochmal", tausender(st.runden), T("fortschritt.runden", "Runden"), kb, kh, hell);
+        menueKachel("menu_again", tausender(st.runden), T("progress.matches", "Matches"), kb, kh, hell);
         ort(2, 1);
-        menueKachel("kill", tausender(st.kills), T("fortschritt.kills_insgesamt", "Kills insgesamt"), kb, kh, hell);
+        menueKachel("kill", tausender(st.kills), T("progress.total_kills", "Total Kills"), kb, kh, hell);
         ort(3, 1);
-        menueKachel("kopfschuss", std::to_string(quote) + " %", T("fortschritt.kopfschuss_quote", "Kopfschuss-Quote"), kb, kh, akz);
+        menueKachel("headshot", std::to_string(quote) + " %", T("progress.headshot_rate", "Headshot Rate"), kb, kh, akz);
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", Tf("fortschritt.kopfschuss_tip_gesamt", "{0} Kopfschüsse bei {1} Kills",
+            ImGui::SetTooltip("%s", Tf("progress.headshots_out_of_kills", "{0} headshots out of {1} kills",
                                        {tausender(st.kopfschuesse), tausender(st.kills)})
                                         .c_str());
         }
@@ -964,9 +963,9 @@ void zeichneStatistik(ImDrawList* d, ImVec2 a, ImVec2 b, const Fortschritt& f) {
     const float my = std::round(ky + 2.0f * kh + kl + 24.0f * m);
     int errungen = 0;
     for (int i = 0; i < MEDAILLEN_ANZAHL; ++i) errungen += st.medaillen[static_cast<std::size_t>(i)] > 0 ? 1 : 0;
-    schreibe(d, fett(), titelG, a.x, my + 2.0f * m, stilFarbe(s.blass), T("fortschritt.medaillen_vitrine", "MEDAILLEN-VITRINE"));
+    schreibe(d, fett(), titelG, a.x, my + 2.0f * m, stilFarbe(s.blass), T("progress.medal_cabinet", "MEDAL CABINET"));
     schreibeRechts(d, normal(), titelG, b.x, my + 2.0f * m, stilFarbe(s.blass),
-                   Tf("fortschritt.medaillen_stand", "{0} von {1} errungen  ·  Die Maus auf einer Medaille zeigt, wofür es sie gibt",
+                   Tf("progress.of_earned_hover_over_a", "{0} of {1} earned  ·  Hover over a medal to see how to earn it",
                       {std::to_string(errungen), std::to_string(MEDAILLEN_ANZAHL)}));
     const float vy = std::round(my + 28.0f * m);
     const float vitrineH = std::max(140.0f * m, b.y - vy);
@@ -996,11 +995,11 @@ void zeichneStatistik(ImDrawList* d, ImVec2 a, ImVec2 b, const Fortschritt& f) {
         if (ueberFlaeche(za, zc)) {
             const std::string titel = std::string(name) + " · " + medaillenStufeName(md);
             if (anzahl > 0) {
-                ImGui::SetTooltip("%s", Tf("fortschritt.medaille_errungen_tip", "{0}\n{1}\n{2}-mal errungen",
+                ImGui::SetTooltip("%s", Tf("progress.earned_times", "{0}\n{1}\nEarned {2} times",
                                            {titel, medaillenErklaerung(md), tausender(anzahl)})
                                             .c_str());
             } else {
-                ImGui::SetTooltip("%s", Tf("fortschritt.medaille_offen_tip", "{0} (noch nie geschafft)\n{1}",
+                ImGui::SetTooltip("%s", Tf("progress.not_earned_yet", "{0} (not earned yet)\n{1}",
                                            {titel, medaillenErklaerung(md)})
                                             .c_str());
             }
@@ -1049,11 +1048,11 @@ FortschrittMenueErgebnis Menue::zeichneFortschritt(const FortschrittMenueDaten& 
 
     // --- Kopfzeile: Titel und Hinweis rechts ---
     const float titelG = std::round(40.0f * m);
-    d->AddText(s.fett, titelG, ImVec2(ta.x + rand, ta.y + std::round(20.0f * m)), stilFarbe(s.text), T("fortschritt.titel", "FORTSCHRITT"));
+    d->AddText(s.fett, titelG, ImVec2(ta.x + rand, ta.y + std::round(20.0f * m)), stilFarbe(s.text), T("progress.progression", "PROGRESSION"));
     const float strichY = ta.y + std::round(20.0f * m) + titelG * 1.04f;
     d->AddRectFilled(ImVec2(ta.x + rand, strichY), ImVec2(ta.x + rand + 86.0f * m, strichY + std::round(4.0f * m)), stilFarbe(s.akzent));
-    const char* hinweis = daten.imKoop ? T("allgemein.koop_warnung_kurz", "KOOP: DIE RUNDE LÄUFT WEITER")
-                                       : T("allgemein.esc_schliesst", "Esc schließt");
+    const char* hinweis = daten.imKoop ? T("common.coop_warning_short", "CO-OP: THE MATCH KEEPS GOING")
+                                       : T("common.esc_closes", "Esc to close");
     const ImVec2 hm = s.normal->CalcTextSizeA(s.schrift * 0.88f, 10000.0f, 0.0f, hinweis);
     d->AddText(daten.imKoop ? s.fett : s.normal, s.schrift * 0.88f, ImVec2(tb.x - rand - hm.x, ta.y + std::round(32.0f * m)),
                stilFarbe(daten.imKoop ? s.schlecht : s.blass), hinweis);
@@ -1103,8 +1102,8 @@ FortschrittMenueErgebnis Menue::zeichneFortschritt(const FortschrittMenueDaten& 
         }
     } else {
         // Ohne Spielstand (Sandkasten, Koop mit „alles frei“, Testlauf) gibt es nichts zu zeigen.
-        const char* satz = daten.sandkasten ? T("fortschritt.ohne_stand_sandkasten", "Im Sandkasten ist alles frei. Hier wird nichts gezählt und nichts gespeichert.")
-                                            : T("fortschritt.ohne_stand_test", "In diesem Lauf gibt es keinen Spielstand.");
+        const char* satz = daten.sandkasten ? T("progress.everything_is_unlocked_in_the", "Everything is unlocked in the Sandbox. Nothing is counted or saved here.")
+                                            : T("progress.there_is_no_save_data", "There is no save data in this run.");
         const float g = s.schrift * 1.1f;
         const ImVec2 sm = s.normal->CalcTextSizeA(g, 10000.0f, 0.0f, satz);
         d->AddText(s.normal, g, ImVec2(std::round(0.5f * (ta.x + tb.x) - 0.5f * sm.x), std::round(0.5f * (ta.y + tb.y) - 0.5f * sm.y)),
@@ -1118,11 +1117,11 @@ FortschrittMenueErgebnis Menue::zeichneFortschritt(const FortschrittMenueDaten& 
     const float knopfH = std::round(40.0f * m);
     if (hatStand) {
         d->AddText(s.normal, s.schrift * 0.88f, ImVec2(ta.x + rand, std::round(knopfY + 0.5f * (knopfH - s.schrift * 0.88f))), stilFarbe(s.blass),
-                   T("fortschritt.xp_hinweis", "XP und Zähler gibt es nur im Wellen-Modus."));
+                   T("progress.xp_and_counters_are_only", "XP and counters are only earned in Wave Mode."));
     }
     const float zurueckB = std::round(180.0f * m);
     ImGui::SetCursorScreenPos(ImVec2(tb.x - rand - zurueckB, knopfY));
-    if (stilKnopf(T("allgemein.zurueck", "ZURÜCK"), ImVec2(zurueckB, knopfH), true)) ergebnis.schliessen = true;
+    if (stilKnopf(T("common.back", "BACK"), ImVec2(zurueckB, knopfH), true)) ergebnis.schliessen = true;
 
     ImGui::PopStyleVar();
     ImGui::End();

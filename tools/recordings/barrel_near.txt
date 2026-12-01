@@ -1,11 +1,11 @@
-MILLY-AUFNAHME 2
-szene wellen
-saat 1
-takte_pro_sekunde 60
-werte 0
-bau primaer=sturmgewehr
-takte 300
-# tasten gier neigung
+MILLY-RECORDING 2
+scene waves
+seed 1
+ticks_per_second 60
+config 0
+build primary=assault_rifle
+ticks 300
+# buttons yaw pitch
 256 3.141593 -0.447520
 256 3.141593 -0.447520
 256 3.141593 -0.447520

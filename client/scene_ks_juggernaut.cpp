@@ -325,10 +325,10 @@ void zeichneHudKsJuggernaut(const HudKontext& ctx) {
     const float symH = std::round(22.0f * m);
     float tx = innen;
     if (sym.gibt("streak_juggernaut")) tx += sym.zeichneMitSchatten("streak_juggernaut", tx, y, symH, AMBER) + 8.0f * m;
-    const std::string titel = T("events.jugg_titel", "JUGGERNAUT");
+    const std::string titel = T("events.juggernaut_2", "JUGGERNAUT");
     ctx.anzeige.text(titel, tx, y + 0.5f * (symH - 0.86f * ctx.klein), 0.86f * ctx.klein, AMBER);
     if (j.rest > 0.0f) {
-        const std::string rest = Tf("events.jugg_rest", "{0} s", {std::to_string(static_cast<int>(std::ceil(j.rest)))});
+        const std::string rest = Tf("events.s_2", "{0} s", {std::to_string(static_cast<int>(std::ceil(j.rest)))});
         const float g = 0.80f * ctx.klein;
         ctx.anzeige.text(rest, rechts - ctx.anzeige.textBreite(rest, g), y + 0.5f * (symH - g), g, Color{230, 230, 230, 255});
     }
@@ -336,7 +336,7 @@ void zeichneHudKsJuggernaut(const HudKontext& ctx) {
     // Anzug-Panzerung
     const float bh = 10.0f * m;
     const float lg = 0.70f * ctx.klein;
-    const std::string pzText = T("events.jugg_panzerung", "ANZUG");
+    const std::string pzText = T("events.suit", "SUIT");
     ctx.anzeige.text(pzText, innen, y, lg, Color{200, 214, 228, 255});
     const float bx = innen + 70.0f * m, bw = rechts - bx;
     DrawRectangleRec(Rectangle{bx, y + 0.5f * (lg - bh), bw, bh}, Color{40, 44, 52, 255});
@@ -344,7 +344,7 @@ void zeichneHudKsJuggernaut(const HudKontext& ctx) {
                      kritisch ? mitDeckkraft(ROTWARN, 0.7f + 0.3f * puls) : Color{120, 186, 255, 255});
     y += lg + 8.0f * m;
     // Anlauf
-    const std::string alText = T("events.jugg_anlauf", "ANLAUF");
+    const std::string alText = T("events.spin_up", "SPIN-UP");
     ctx.anzeige.text(alText, innen, y, lg, Color{200, 214, 228, 255});
     DrawRectangleRec(Rectangle{bx, y + 0.5f * (lg - bh), bw, bh}, Color{40, 44, 52, 255});
     const float anlauf = std::clamp(j.anlauf, 0.0f, 1.0f);
@@ -361,23 +361,23 @@ void zeichneHudKsJuggernaut(const HudKontext& ctx) {
     ctx.anzeige.text(zahl, rechts - bVoll - bZahl, py + ph - ctx.gross - 6.0f * m, ctx.gross,
                      knapp ? mitDeckkraft(ROTWARN, 0.6f + 0.4f * puls) : WHITE);
     const float wsH = std::round(30.0f * m);
-    if (sym.gibt("waffe_minigun")) {
-        sym.zeichneMitSchatten("waffe_minigun", innen, py + ph - wsH - 14.0f * m, wsH, WHITE);
+    if (sym.gibt("weapon_minigun")) {
+        sym.zeichneMitSchatten("weapon_minigun", innen, py + ph - wsH - 14.0f * m, wsH, WHITE);
     } else {
-        ctx.anzeige.text(T("events.jugg_munition", "MINIGUN"), innen, py + ph - lg - 16.0f * m, lg, WHITE);
+        ctx.anzeige.text(T("events.minigun", "MINIGUN"), innen, py + ph - lg - 16.0f * m, lg, WHITE);
     }
 
     // --- Hinweise in der Mitte unten: Anlegen / Feuern / leer ---
     std::string hinweis;
     Color hf = Color{235, 235, 235, 255};
     if (anlege < 0.999f) {
-        hinweis = T("events.jugg_anlegen", "Anzug wird angelegt …");
+        hinweis = T("events.suit_being_equipped", "Suit being equipped …");
         hf = AMBER;
     } else if (j.munition <= 0) {
-        hinweis = T("events.jugg_leer", "MINIGUN LEER – Anzug wird abgelegt");
+        hinweis = T("events.minigun_empty_suit_being_removed", "MINIGUN EMPTY – Suit being removed");
         hf = ROTWARN;
     } else if (j.anlauf <= 0.01f && j.munition == voll) {
-        hinweis = Tf("events.jugg_hinweis", "[{0}] halten: Läufe drehen hoch, dann Dauerfeuer  ·  Im Anzug kein Sprinten",
+        hinweis = Tf("events.hold_barrels_spin_up_then", "[{0}] hold: barrels spin up, then sustained fire  ·  No sprinting in suit",
                      {tasteFuer(ctx.zusatz, Aktion::Feuern)});
     }
     if (!hinweis.empty()) {

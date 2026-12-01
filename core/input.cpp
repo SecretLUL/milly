@@ -12,8 +12,8 @@
 namespace milly {
 
 namespace {
-const char* const KENNUNG = "MILLY-AUFNAHME";
-const int FORMAT_VERSION = 2; // Version 1 (ohne Bau) wird weiter gelesen
+const char* const KENNUNG = "MILLY-RECORDING";
+const int FORMAT_VERSION = 2; // Version 1 (without build) is still supported
 
 void setzeFehler(std::string* fehler, const std::string& text) {
     if (fehler) *fehler = text;
@@ -33,16 +33,16 @@ Eingabe Aufnahme::fuerTakt(std::size_t takt) const {
 std::string alsText(const Aufnahme& aufnahme) {
     std::ostringstream aus;
     aus << KENNUNG << ' ' << FORMAT_VERSION << '\n';
-    aus << "szene " << aufnahme.szene << '\n';
-    aus << "saat " << aufnahme.saat << '\n';
-    aus << "takte_pro_sekunde " << aufnahme.takteProSekunde << '\n';
-    aus << "werte " << aufnahme.wertePruefsumme << '\n';
-    aus << "bau " << (aufnahme.bau.empty() ? "-" : aufnahme.bau) << '\n';
+    aus << "scene " << aufnahme.szene << '\n';
+    aus << "seed " << aufnahme.saat << '\n';
+    aus << "ticks_per_second " << aufnahme.takteProSekunde << '\n';
+    aus << "config " << aufnahme.wertePruefsumme << '\n';
+    aus << "build " << (aufnahme.bau.empty() ? "-" : aufnahme.bau) << '\n';
     for (const BauWechsel& wechsel : aufnahme.bauWechsel) {
-        aus << "bau_wechsel " << wechsel.takt << ' ' << (wechsel.bau.empty() ? "-" : wechsel.bau) << '\n';
+        aus << "build_change " << wechsel.takt << ' ' << (wechsel.bau.empty() ? "-" : wechsel.bau) << '\n';
     }
-    aus << "takte " << aufnahme.takte.size() << '\n';
-    aus << "# tasten gier neigung\n";
+    aus << "ticks " << aufnahme.takte.size() << '\n';
+    aus << "# buttons yaw pitch\n";
     char zeile[96];
     for (const Eingabe& e : aufnahme.takte) {
         // %.9g reicht, damit eine float-Zahl beim Einlesen exakt wiederkommt.
@@ -58,11 +58,11 @@ std::optional<Aufnahme> ausText(const std::string& text, std::string* fehler) {
     std::string kennung;
     int version = 0;
     if (!(ein >> kennung >> version) || kennung != KENNUNG) {
-        setzeFehler(fehler, "Das ist keine Milly-Aufnahme (Kennung fehlt).");
+        setzeFehler(fehler, "Not a valid Milly recording (missing header).");
         return std::nullopt;
     }
     if (version != 1 && version != FORMAT_VERSION) {
-        setzeFehler(fehler, "Unbekannte Version der Aufnahme: " + std::to_string(version));
+        setzeFehler(fehler, "Unknown recording version: " + std::to_string(version));
         return std::nullopt;
     }
 
@@ -71,35 +71,35 @@ std::optional<Aufnahme> ausText(const std::string& text, std::string* fehler) {
     std::string wort;
     bool anzahlGelesen = false;
     while (!anzahlGelesen && (ein >> wort)) {
-        if (wort == "szene") {
+        if (wort == "scene") {
             ein >> aufnahme.szene;
-        } else if (wort == "saat") {
+        } else if (wort == "seed") {
             ein >> aufnahme.saat;
-        } else if (wort == "takte_pro_sekunde") {
+        } else if (wort == "ticks_per_second") {
             ein >> aufnahme.takteProSekunde;
-        } else if (wort == "werte") {
+        } else if (wort == "config") {
             ein >> aufnahme.wertePruefsumme;
-        } else if (wort == "bau") {
+        } else if (wort == "build") {
             ein >> aufnahme.bau;
-        } else if (wort == "bau_wechsel") {
+        } else if (wort == "build_change") {
             BauWechsel wechsel;
             ein >> wechsel.takt >> wechsel.bau;
             aufnahme.bauWechsel.push_back(wechsel);
-        } else if (wort == "takte") {
+        } else if (wort == "ticks") {
             ein >> anzahl;
             anzahlGelesen = true;
         } else {
-            setzeFehler(fehler, "Unbekannter Eintrag im Kopf der Aufnahme: " + wort);
+            setzeFehler(fehler, "Unknown recording header entry: " + wort);
             return std::nullopt;
         }
     }
     if (!ein || !anzahlGelesen) {
-        setzeFehler(fehler, "Der Kopf der Aufnahme ist unvollständig.");
+        setzeFehler(fehler, "Recording header is incomplete.");
         return std::nullopt;
     }
 
     std::string zeile;
-    std::getline(ein, zeile); // Rest der „takte“-Zeile
+    std::getline(ein, zeile); // remainder of the 'ticks' line
     aufnahme.takte.reserve(anzahl);
     while (std::getline(ein, zeile)) {
         if (zeile.empty() || zeile[0] == '#') continue;
@@ -115,14 +115,14 @@ std::optional<Aufnahme> ausText(const std::string& text, std::string* fehler) {
         e.neigung = std::strtof(anfang, &ende);
         lesbar = lesbar && ende != anfang;
         if (!lesbar) {
-            setzeFehler(fehler, "Unlesbare Zeile in der Aufnahme: " + zeile);
+            setzeFehler(fehler, "Unreadable line in recording: " + zeile);
             return std::nullopt;
         }
         aufnahme.takte.push_back(e);
     }
     if (aufnahme.takte.size() != anzahl) {
-        setzeFehler(fehler, "Die Aufnahme ist abgeschnitten: " + std::to_string(aufnahme.takte.size()) +
-                                " von " + std::to_string(anzahl) + " Takten vorhanden.");
+        setzeFehler(fehler, "Recording is truncated: " + std::to_string(aufnahme.takte.size()) +
+                                " of " + std::to_string(anzahl) + " ticks present.");
         return std::nullopt;
     }
     return aufnahme;
@@ -199,10 +199,10 @@ Aufnahme erzeugeSpielAufnahme(std::uint64_t saat, int takte, const std::string& 
 } // namespace
 
 Aufnahme erzeugeTestAufnahme(std::uint64_t saat, int takte, const std::string& szene) {
-    if (szene == "spiel" || szene == "schiessstand") return erzeugeSpielAufnahme(saat, takte, szene);
+    if (szene == "game" || szene == "range") return erzeugeSpielAufnahme(saat, takte, szene);
 
     Aufnahme aufnahme;
-    aufnahme.szene = "probe";
+    aufnahme.szene = "trial";
     aufnahme.saat = saat;
     aufnahme.takte.reserve(static_cast<std::size_t>(std::max(takte, 0)));
 

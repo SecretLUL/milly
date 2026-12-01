@@ -222,7 +222,7 @@ def ziehe_static(static_mono: np.ndarray | None, laenge: int, rng: np.random.Gen
 
 
 # ---------------------------------------------------------------------------
-# Boss-Stimmprofile
+# Boss-Stimmprofilee
 # ---------------------------------------------------------------------------
 
 def verfremde_juggernaut(
@@ -604,7 +604,7 @@ def main() -> None:
     # 5. Kommandant VEX (11 Rohsegmente -> 10 Clips; Take 2 von "Missiles away!" gewählt)
     vex_src = EIGENE_STIMMEN / "vex.wav"
     if not vex_src.exists():
-        print(f"Hinweis: {vex_src.name} noch nicht vorhanden — VEX wird übersprungen.")
+        print(f"Hinweis: {vex_src.name} noch nicht vorhanden — VEX wird überjumpen.")
     else:
         segs = erkenne_segmente(lies_mono(vex_src, ffmpeg), pause_sek=0.85)
         print(f"Erkannte Segmente in {vex_src.name}: {len(segs)}")

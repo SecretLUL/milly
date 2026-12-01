@@ -33,16 +33,16 @@ int main(int argc, char** argv) {
     if (texte.empty()) texte.emplace_back("milly");
     std::size_t eigene = 0;
     for (std::size_t i = 1; i < texte.size(); ++i) {
-        if (texte[i] == "--nach-update") continue;
-        if (texte[i] == "--warte-pid") {
+        if (texte[i] == "--after-update") continue;
+        if (texte[i] == "--wait-pid") {
             if (i + 1 < texte.size()) ++i;
             continue;
         }
         ++eigene;
     }
     if (eigene == 0) {
-        // Direkter Start ohne Optionen: ins Hauptmenü (wie Milly.exe unter Windows).
-        texte.insert(texte.end(), {"--hauptmenue", "--aufnehmen", "--ausgabe", "output/spiel"});
+        // Direct launch without args: open main menu (same as Milly.exe on Windows).
+        texte.insert(texte.end(), {"--main-menu", "--record", "--output", "output/game"});
     }
     std::vector<char*> zeiger;
     zeiger.reserve(texte.size() + 1);

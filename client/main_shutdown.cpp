@@ -90,7 +90,7 @@ void schreibeAbschlussBericht(AppZustand& a, double gesamtzeit) {
     }
 
     if (a.o.aufnehmen) {
-        const std::string datei = a.ausgabe + "/aufnahme.txt";
+        const std::string datei = a.ausgabe + "/recording.txt";
         if (speichere(a.mitschnitt, datei)) {
             a.protokoll.zeile("Aufnahme gespeichert: %s (%zu Takte)", datei.c_str(), a.mitschnitt.takte.size());
             if (a.werteWaehrendAufnahmeGeaendert) {

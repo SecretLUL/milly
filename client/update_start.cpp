@@ -45,7 +45,7 @@ std::string megabyte(std::uint64_t bytes) {
 std::string paketVersionText() {
     const PaketInfo info = lesePaketInfo(".");
     if (!info.istPaket) return "";
-    return Tw("Stand ") + (info.version.empty() ? std::to_string(info.stand) : info.version);
+    return Tw("Version ") + (info.version.empty() ? std::to_string(info.stand) : info.version);
 }
 
 void raeumeNachUpdateAuf() {
@@ -76,13 +76,13 @@ UpdateStartErgebnis pruefeUpdateBeimStart(int schriftKandidat, int akzent, bool 
         if (!sichtbar) return;
         const double bis = GetTime() + fehlerSekunden;
         while (GetTime() < bis && !WindowShouldClose()) {
-            bild.zeichne(T("start.update_fehler", "Update fehlgeschlagen – das Spiel startet mit der bisherigen Version."), -1.0f, Tw(grund).c_str());
+            bild.zeichne(T("startup.update_failed_the_game_will", "Update failed – the game will start with the previous version."), -1.0f, Tw(grund).c_str());
             if (GetKeyPressed() != 0 || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) break;
             WaitTime(0.02);
         }
     };
     auto spieleEin = [&]() {
-        zeige(T("start.update_einrichten", "Update wird eingerichtet …"));
+        zeige(T("startup.setting_up_update", "Setting up update …"));
         std::string fehler;
         std::vector<std::string> geaendert;
         if (!wendeUpdateAn(".", schluessel, &fehler, &geaendert)) {
@@ -121,14 +121,14 @@ UpdateStartErgebnis pruefeUpdateBeimStart(int schriftKandidat, int akzent, bool 
         if (phase == UpdateFortschritt::Laden) {
             const std::uint64_t gesamt = fortschritt.gesamt.load(), geladen = fortschritt.geladen.load();
             const float anteil = gesamt > 0 ? static_cast<float>(static_cast<double>(geladen) / static_cast<double>(gesamt)) : 1.0f;
-            const std::string text = Tf("start.update_laden", "Update wird geladen … {0} %", {std::to_string(static_cast<int>(anteil * 100.0f))});
+            const std::string text = Tf("startup.downloading_update", "Downloading update … {0} %", {std::to_string(static_cast<int>(anteil * 100.0f))});
             const std::string klein =
-                Tf("start.update_laden_klein", "{0} von {1} MB  ·  Esc überspringt das Update", {megabyte(geladen), megabyte(gesamt)});
+                Tf("startup.of_mb_esc_skips_the", "{0} of {1} MB  ·  Esc skips the update", {megabyte(geladen), megabyte(gesamt)});
             bild.zeichne(text.c_str(), anteil, klein.c_str());
         } else if (phase == UpdateFortschritt::Pruefen) {
-            bild.zeichne(T("start.update_pruefen", "Update gefunden – Dateien werden geprüft …"));
+            bild.zeichne(T("startup.update_found_checking_files", "Update found – checking files …"));
         } else {
-            bild.zeichne(T("start.update_suche", "Suche nach Updates …"));
+            bild.zeichne(T("startup.checking_for_updates", "Checking for updates …"));
         }
         if (IsKeyPressed(KEY_ESCAPE) || WindowShouldClose()) fortschritt.abbruch.store(true);
         WaitTime(0.016);
@@ -496,7 +496,7 @@ int werkzeugSchluesselErzeugen(const std::string& geheimDatei, const std::string
     const OeffentlicherSchluessel o = oeffentlicherTeil(geheim);
     std::string kopf =
         "// Oeffentlicher Schluessel des Selbst-Updaters (M5d, Schritt 17). Erzeugt von\n"
-        "// `milly.exe --update-schluessel-erzeugen` (siehe tools\\publish.ps1); nicht von Hand aendern.\n"
+        "// `milly.exe --update-keygen` (see tools\\publish.ps1); do not edit manually.\n"
         "// Mit ihm prueft das Spiel, ob ein Update von Ammar stammt. Er ist nicht geheim. Der geheime Teil liegt nur\n"
         "// auf Ammars PC, ausserhalb des Projektordners.\n"
         "#pragma once\n\nnamespace milly {\n\ninline constexpr unsigned char UPDATE_OEFFENTLICHER_SCHLUESSEL[64] = {";
@@ -531,7 +531,7 @@ int werkzeugPaketUnterschreiben(const std::string& ordner, const std::string& ge
         return 2;
     }
     if (stand == 0) {
-        std::printf("FEHLER: --update-stand fehlt (eine Zahl, die mit jeder Veroeffentlichung waechst).\n");
+        std::printf("ERROR: --update-build is missing (a number that increments with each release).\n");
         return 2;
     }
     UpdateManifest m;

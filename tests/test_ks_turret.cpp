@@ -627,7 +627,7 @@ struct TestClient {
             if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
                 PaketHallo h;
                 h.name = name;
-                h.loadoutText = "primaer=sturmgewehr;killstreaks=sentry,jaeger_drohnen,uav";
+                h.loadoutText = "primary=assault_rifle;killstreaks=sentry,drones,uav";
                 netz.sende(packeHallo(h), true);
             } else if (msg.art == NetzClient::Nachricht::Art::Paket) {
                 if (msg.paketArt == PaketArt::Willkommen) {

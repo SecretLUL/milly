@@ -67,7 +67,7 @@ struct BauWechsel {
 };
 
 struct Aufnahme {
-    std::string szene = "probe";
+    std::string szene = "trial";
     std::uint64_t saat = 1;
     int takteProSekunde = 60;
     // Prüfsumme der Werte-Dateien bei der Aufnahme (0 = unbekannt). Mit anderen
@@ -98,6 +98,6 @@ std::optional<Aufnahme> lade(const std::string& datei, std::string* fehler = nul
 // Erzeugt eine künstliche Aufnahme („Bot“). Gleiche Saat ergibt dieselbe Aufnahme.
 // Szene „probe“: läuft herum, schaut sich um, löst den Testton aus.
 // Szenen „spiel“ und „schiessstand“: läuft, sprintet, springt, rutscht, zielt, schießt und lädt nach.
-Aufnahme erzeugeTestAufnahme(std::uint64_t saat, int takte, const std::string& szene = "probe");
+Aufnahme erzeugeTestAufnahme(std::uint64_t saat, int takte, const std::string& szene = "trial");
 
 } // namespace milly

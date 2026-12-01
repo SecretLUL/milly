@@ -885,14 +885,14 @@ toml::array aufgabenAlsToml(const std::vector<AufgabeStand>& liste) {
     toml::array a;
     for (const AufgabeStand& s : liste) {
         toml::table t;
-        t.insert("aufgabe", aufgabenKennung(s.vorlage.art));
+        t.insert("challenge", aufgabenKennung(s.vorlage.art));
         if (s.vorlage.waffe >= 0 && s.vorlage.waffe < WAFFEN_ANZAHL) {
-            t.insert("waffe", waffenKennung(static_cast<WaffenKlasse>(s.vorlage.waffe)));
+            t.insert("weapon", waffenKennung(static_cast<WaffenKlasse>(s.vorlage.waffe)));
         }
-        t.insert("anzahl", s.vorlage.anzahl);
+        t.insert("count", s.vorlage.anzahl);
         t.insert("xp", s.vorlage.xp);
-        t.insert("stand", s.stand);
-        t.insert("erledigt", s.erledigt);
+        t.insert("progress", s.stand);
+        t.insert("done", s.erledigt);
         a.push_back(std::move(t));
     }
     return a;
@@ -904,18 +904,18 @@ std::vector<AufgabeStand> aufgabenAusToml(const toml::array* a) {
     for (const toml::node& n : *a) {
         const toml::table* t = n.as_table();
         if (!t) continue;
-        const std::optional<AufgabenArt> art = aufgabeAusKennung((*t)["aufgabe"].value_or(std::string()));
+        const std::optional<AufgabenArt> art = aufgabeAusKennung((*t)["challenge"].value_or(std::string()));
         if (!art) continue;
         AufgabeStand s;
         s.vorlage.art = *art;
-        if (const std::optional<WaffenKlasse> k = waffeAusKennung((*t)["waffe"].value_or(std::string()))) {
+        if (const std::optional<WaffenKlasse> k = waffeAusKennung((*t)["weapon"].value_or(std::string()))) {
             s.vorlage.waffe = static_cast<int>(*k);
         }
         if (s.vorlage.art == AufgabenArt::KillsWaffe && s.vorlage.waffe < 0) continue;
-        s.vorlage.anzahl = std::max(1, static_cast<int>((*t)["anzahl"].value_or(std::int64_t{1})));
+        s.vorlage.anzahl = std::max(1, static_cast<int>((*t)["count"].value_or(std::int64_t{1})));
         s.vorlage.xp = std::max(0, static_cast<int>((*t)["xp"].value_or(std::int64_t{0})));
-        s.stand = std::clamp(static_cast<int>((*t)["stand"].value_or(std::int64_t{0})), 0, s.vorlage.anzahl);
-        s.erledigt = (*t)["erledigt"].value_or(false);
+        s.stand = std::clamp(static_cast<int>((*t)["progress"].value_or(std::int64_t{0})), 0, s.vorlage.anzahl);
+        s.erledigt = (*t)["done"].value_or(false);
         liste.push_back(s);
     }
     return liste;
@@ -932,8 +932,8 @@ int ganz(const Sicht& n, int standard = 0) {
 std::string alsText(const Fortschritt& f) {
     toml::table t;
     t.insert("version", 1);
-    t.insert("spieler_xp", f.spielerXp);
-    t.insert("saat", static_cast<std::int64_t>(f.saat & 0x3FFFFFFFFFFFFFFFull));
+    t.insert("player_xp", f.spielerXp);
+    t.insert("seed", static_cast<std::int64_t>(f.saat & 0x3FFFFFFFFFFFFFFFull));
 
     toml::table waffen;
     for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
@@ -941,67 +941,67 @@ std::string alsText(const Fortschritt& f) {
         toml::table w;
         w.insert("xp", wf.xp);
         w.insert("kills", wf.kills);
-        w.insert("kopf_kills", wf.kopfKills);
-        w.insert("kills_vor_kopfzaehlung", wf.killsVorKopfzaehlung);
-        w.insert("schuesse", wf.schuesse);
-        w.insert("treffer", wf.treffer);
+        w.insert("head_kills", wf.kopfKills);
+        w.insert("kills_before_head_count", wf.killsVorKopfzaehlung);
+        w.insert("shots", wf.schuesse);
+        w.insert("hits", wf.treffer);
         toml::array frei;
         for (const std::string& id : wf.tarnFrei) frei.push_back(id);
-        w.insert("tarnmuster", std::move(frei));
+        w.insert("camos", std::move(frei));
         toml::table stand;
         for (const auto& [id, n] : wf.tarnStand) stand.insert(id, n);
-        w.insert("tarn_stand", std::move(stand));
+        w.insert("camo_progress", std::move(stand));
         waffen.insert(waffenKennung(static_cast<WaffenKlasse>(k)), std::move(w));
     }
-    t.insert("waffen", std::move(waffen));
+    t.insert("weapons", std::move(waffen));
 
     toml::table aufgaben;
-    aufgaben.insert("tag", f.aufgabenTag);
-    aufgaben.insert("woche", f.aufgabenWoche);
-    aufgaben.insert("taeglich", aufgabenAlsToml(f.taeglich));
-    aufgaben.insert("woechentlich", aufgabenAlsToml(f.woechentlich));
-    t.insert("aufgaben", std::move(aufgaben));
+    aufgaben.insert("day", f.aufgabenTag);
+    aufgaben.insert("week", f.aufgabenWoche);
+    aufgaben.insert("daily", aufgabenAlsToml(f.taeglich));
+    aufgaben.insert("weekly", aufgabenAlsToml(f.woechentlich));
+    t.insert("challenges", std::move(aufgaben));
 
     toml::table statistik;
-    statistik.insert("runden", f.statistik.runden);
+    statistik.insert("matches", f.statistik.runden);
     statistik.insert("kills", f.statistik.kills);
-    statistik.insert("kopfschuesse", f.statistik.kopfschuesse);
-    statistik.insert("beste_welle", f.statistik.besteWelle);
-    statistik.insert("spielzeit_sekunden", f.statistik.spielzeit);
-    statistik.insert("beste_serie", f.statistik.besteSerie);
-    statistik.insert("laengster_treffer", static_cast<double>(f.statistik.laengsterTreffer));
-    statistik.insert("beste_kills", f.statistik.besteKills);
+    statistik.insert("headshots", f.statistik.kopfschuesse);
+    statistik.insert("best_wave", f.statistik.besteWelle);
+    statistik.insert("playtime_seconds", f.statistik.spielzeit);
+    statistik.insert("best_streak", f.statistik.besteSerie);
+    statistik.insert("longest_hit", static_cast<double>(f.statistik.laengsterTreffer));
+    statistik.insert("best_kills", f.statistik.besteKills);
     toml::table medaillen;
     for (int m = 0; m < MEDAILLEN_ANZAHL; ++m) {
         medaillen.insert(medaillenKennung(static_cast<Medaille>(m)), f.statistik.medaillen[static_cast<std::size_t>(m)]);
     }
-    statistik.insert("medaillen", std::move(medaillen));
+    statistik.insert("medals", std::move(medaillen));
     // Spieler-Profil (30.11.2026): neue Zähler. Nur geschrieben, wenn etwas gezählt wurde – ein Spielstand ohne
     // sie bleibt Zeichen für Zeichen wie vorher.
-    if (f.statistik.besteHardcoreWelle > 0) statistik.insert("beste_hardcore_welle", f.statistik.besteHardcoreWelle);
-    if (f.statistik.wiederbelebungen > 0) statistik.insert("wiederbelebungen", f.statistik.wiederbelebungen);
+    if (f.statistik.besteHardcoreWelle > 0) statistik.insert("best_hardcore_wave", f.statistik.besteHardcoreWelle);
+    if (f.statistik.wiederbelebungen > 0) statistik.insert("revives", f.statistik.wiederbelebungen);
     toml::table bossSiege;
     for (int g = 0; g < GEGNER_TYPEN; ++g) {
         const char* kennung = bossKennung(g);
         const int siege = f.statistik.bossSiege[static_cast<std::size_t>(g)];
         if (kennung && siege > 0) bossSiege.insert(kennung, siege);
     }
-    if (!bossSiege.empty()) statistik.insert("boss_siege", std::move(bossSiege));
-    t.insert("statistik", std::move(statistik));
+    if (!bossSiege.empty()) statistik.insert("boss_kills", std::move(bossSiege));
+    t.insert("stats", std::move(statistik));
     // M5d, Schritt 16.3: frisch Freigeschaltetes, das in der Werkbank noch die Marke „NEU“ trägt.
     toml::array neu;
     for (const std::string& schluessel : f.neu) neu.push_back(schluessel);
-    t.insert("neu", std::move(neu));
+    t.insert("new", std::move(neu));
     // Trophäen-Anhänger
     if (!f.trophaeenFrei.empty()) {
         toml::array tf;
         for (const std::string& s : f.trophaeenFrei) tf.push_back(s);
-        t.insert("trophaeen_frei", std::move(tf));
+        t.insert("trophies_unlocked", std::move(tf));
     }
     if (!f.trophaeenStand.empty()) {
         toml::table ts;
         for (const auto& [id, n] : f.trophaeenStand) ts.insert(id, n);
-        t.insert("trophaeen_stand", std::move(ts));
+        t.insert("trophy_progress", std::move(ts));
     }
 
     std::ostringstream text;
@@ -1025,63 +1025,63 @@ bool fortschrittAusText(const std::string& text, Fortschritt* ziel, std::string*
         return false;
     }
     const std::optional<std::int64_t> version = t["version"].value<std::int64_t>();
-    if (!version || *version != 1 || !t["spieler_xp"].value<std::int64_t>()) {
+    if (!version || *version != 1 || !t["player_xp"].value<std::int64_t>()) {
         if (fehler) *fehler = "Kein gültiger Spielstand (version oder spieler_xp fehlt).";
         return false;
     }
     Fortschritt f;
-    f.spielerXp = ganz(t["spieler_xp"]);
-    f.saat = static_cast<std::uint64_t>(t["saat"].value_or(std::int64_t{1}));
+    f.spielerXp = ganz(t["player_xp"]);
+    f.saat = static_cast<std::uint64_t>(t["seed"].value_or(std::int64_t{1}));
     for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        const auto w = t["waffen"][waffenKennung(static_cast<WaffenKlasse>(k))];
+        const auto w = t["weapons"][waffenKennung(static_cast<WaffenKlasse>(k))];
         WaffenFortschritt& wf = f.waffen[static_cast<std::size_t>(k)];
         wf.xp = ganz(w["xp"]);
         wf.kills = ganz(w["kills"]);
         // M5d, Schritt 16: fehlen in alten Spielständen und beginnen dann bei 0.
-        wf.kopfKills = ganz(w["kopf_kills"]);
+        wf.kopfKills = ganz(w["head_kills"]);
         // Alter Spielstand: Die bisherigen Kills zählen nicht für die Kopfschuss-Quote (sonst wäre sie zu niedrig).
-        wf.killsVorKopfzaehlung = w["kopf_kills"] ? std::min(ganz(w["kills_vor_kopfzaehlung"]), wf.kills) : wf.kills;
-        wf.schuesse = ganz(w["schuesse"]);
-        wf.treffer = ganz(w["treffer"]);
-        if (const toml::array* frei = w["tarnmuster"].as_array()) {
+        wf.killsVorKopfzaehlung = w["head_kills"] ? std::min(ganz(w["kills_before_head_count"]), wf.kills) : wf.kills;
+        wf.schuesse = ganz(w["shots"]);
+        wf.treffer = ganz(w["hits"]);
+        if (const toml::array* frei = w["camos"].as_array()) {
             for (const toml::node& n : *frei) {
                 if (const std::optional<std::string> id = n.value<std::string>(); id && !enthaelt(wf.tarnFrei, *id)) {
                     wf.tarnFrei.push_back(*id);
                 }
             }
         }
-        if (const toml::table* stand = w["tarn_stand"].as_table()) {
+        if (const toml::table* stand = w["camo_progress"].as_table()) {
             for (const auto& [id, n] : *stand) {
                 wf.tarnStand.push_back({std::string(id.str()), static_cast<int>(std::max<std::int64_t>(n.value_or(std::int64_t{0}), 0))});
             }
         }
     }
-    f.aufgabenTag = static_cast<int>(t["aufgaben"]["tag"].value_or(std::int64_t{-1}));
-    f.aufgabenWoche = static_cast<int>(t["aufgaben"]["woche"].value_or(std::int64_t{-1}));
-    f.taeglich = aufgabenAusToml(t["aufgaben"]["taeglich"].as_array());
-    f.woechentlich = aufgabenAusToml(t["aufgaben"]["woechentlich"].as_array());
-    f.statistik.runden = ganz(t["statistik"]["runden"]);
-    f.statistik.kills = ganz(t["statistik"]["kills"]);
-    f.statistik.kopfschuesse = ganz(t["statistik"]["kopfschuesse"]);
-    f.statistik.besteWelle = ganz(t["statistik"]["beste_welle"]);
-    f.statistik.spielzeit = std::max(t["statistik"]["spielzeit_sekunden"].value_or(0.0), 0.0);
+    f.aufgabenTag = static_cast<int>(t["challenges"]["day"].value_or(std::int64_t{-1}));
+    f.aufgabenWoche = static_cast<int>(t["challenges"]["week"].value_or(std::int64_t{-1}));
+    f.taeglich = aufgabenAusToml(t["challenges"]["daily"].as_array());
+    f.woechentlich = aufgabenAusToml(t["challenges"]["weekly"].as_array());
+    f.statistik.runden = ganz(t["stats"]["matches"]);
+    f.statistik.kills = ganz(t["stats"]["kills"]);
+    f.statistik.kopfschuesse = ganz(t["stats"]["headshots"]);
+    f.statistik.besteWelle = ganz(t["stats"]["best_wave"]);
+    f.statistik.spielzeit = std::max(t["stats"]["playtime_seconds"].value_or(0.0), 0.0);
     // M5a (fehlt in älteren Spielständen, dann 0).
-    f.statistik.besteSerie = ganz(t["statistik"]["beste_serie"]);
+    f.statistik.besteSerie = ganz(t["stats"]["best_streak"]);
     f.statistik.laengsterTreffer =
-        static_cast<float>(std::clamp(t["statistik"]["laengster_treffer"].value_or(0.0), 0.0, 100000.0));
-    f.statistik.besteKills = ganz(t["statistik"]["beste_kills"]);
+        static_cast<float>(std::clamp(t["stats"]["longest_hit"].value_or(0.0), 0.0, 100000.0));
+    f.statistik.besteKills = ganz(t["stats"]["best_kills"]);
     for (int m = 0; m < MEDAILLEN_ANZAHL; ++m) {
-        f.statistik.medaillen[static_cast<std::size_t>(m)] = ganz(t["statistik"]["medaillen"][medaillenKennung(static_cast<Medaille>(m))]);
+        f.statistik.medaillen[static_cast<std::size_t>(m)] = ganz(t["stats"]["medals"][medaillenKennung(static_cast<Medaille>(m))]);
     }
     // Spieler-Profil (fehlt in älteren Spielständen, dann 0).
-    f.statistik.besteHardcoreWelle = ganz(t["statistik"]["beste_hardcore_welle"]);
-    f.statistik.wiederbelebungen = ganz(t["statistik"]["wiederbelebungen"]);
+    f.statistik.besteHardcoreWelle = ganz(t["stats"]["best_hardcore_wave"]);
+    f.statistik.wiederbelebungen = ganz(t["stats"]["revives"]);
     for (int g = 0; g < GEGNER_TYPEN; ++g) {
         if (const char* kennung = bossKennung(g)) {
-            f.statistik.bossSiege[static_cast<std::size_t>(g)] = ganz(t["statistik"]["boss_siege"][kennung]);
+            f.statistik.bossSiege[static_cast<std::size_t>(g)] = ganz(t["stats"]["boss_kills"][kennung]);
         }
     }
-    if (const toml::array* neu = t["neu"].as_array()) {
+    if (const toml::array* neu = t["new"].as_array()) {
         for (const toml::node& n : *neu) {
             const std::optional<std::string> schluessel = n.value<std::string>();
             if (!schluessel || schluessel->empty()) continue;
@@ -1093,8 +1093,8 @@ bool fortschrittAusText(const std::string& text, Fortschritt* ziel, std::string*
             if (f.neu.size() < 400 && !enthaelt(f.neu, *schluessel)) f.neu.push_back(*schluessel);
         }
     }
-    const toml::array* tf = t["trophaeen_frei"].as_array();
-    if (!tf) tf = t["trophaeen"].as_array();
+    const toml::array* tf = t["trophies_unlocked"].as_array();
+    if (!tf) tf = t["trophies"].as_array();
     if (tf) {
         for (const toml::node& n : *tf) {
             const std::optional<std::string> s = n.value<std::string>();
@@ -1104,7 +1104,7 @@ bool fortschrittAusText(const std::string& text, Fortschritt* ziel, std::string*
             }
         }
     }
-    if (const toml::table* ts = t["trophaeen_stand"].as_table()) {
+    if (const toml::table* ts = t["trophy_progress"].as_table()) {
         for (const auto& [id, n] : *ts) {
             if (id.str() == "trophaee_prestige_stern") continue;
             f.trophaeenStand.push_back({std::string(id.str()), static_cast<int>(std::max<std::int64_t>(n.value_or(std::int64_t{0}), 0))});

@@ -68,13 +68,13 @@ $breite = [Eingabe]::GetSystemMetrics(0)
 $hoehe = [Eingabe]::GetSystemMetrics(1)
 
 # --- 1. Spiel im Vollbild starten (Schiessstand, nackte Waffe, eigene Bauten-Datei) ---
-# Mit --test-werkbank-orte schreibt das Spiel laufend auf, wo die anklickbaren Stellen
+# Mit --test-workbench-regions schreibt das Spiel laufend auf, wo die anklickbaren Stellen
 # der Werkbank gerade liegen. So klickt das Skript genau dorthin, wohin ein Mensch klicken wuerde.
 $bauten = Join-Path $aus 'builds.toml'
-$orteDatei = Join-Path $aus 'werkbank_orte.txt'
-$argumente = @('--szene', 'schiessstand', '--esc-beendet', '--vollbild', '--stumm', '--aufnehmen', '--bau', '-', '--bauten', "`"$bauten`"",
-               '--einstellungen', "`"$(Join-Path $aus 'settings.toml')`"", '--ausgabe', "`"$aus`"", '--dauer', '40',
-               '--test-werkbank-orte')
+$orteDatei = Join-Path $aus 'workbench_regions.txt'
+$argumente = @('--scene', 'range', '--esc-quits', '--fullscreen', '--mute', '--record', '--build', '-', '--builds', "`"$bauten`"",
+               '--settings', "`"$(Join-Path $aus 'settings.toml')`"", '--output', "`"$aus`"", '--duration', '40',
+               '--test-workbench-regions')
 $spiel = Start-Process -FilePath $milly -ArgumentList $argumente -PassThru -WorkingDirectory $wurzel
 Start-Sleep -Milliseconds 3500
 if (-not (HoleNachVorn $spiel)) {
@@ -101,17 +101,17 @@ function KlickeOrt([string]$name) {
 [Eingabe]::Taste(0x42, 60)           # B
 Start-Sleep -Milliseconds 700
 
-KlickeOrt 'slot_muendung'            # Zeile "Muendung" in der linken Liste
-KlickeOrt 'teil_schalldaempfer'      # Teil in der rechten Liste
+KlickeOrt 'slot_muzzle'            # Zeile "Muendung" in der linken Liste
+KlickeOrt 'teil_silencer'      # Teil in der rechten Liste
 KlickeOrt 'slot_unterlauf'
-KlickeOrt 'teil_granatwerfer'
-KlickeOrt 'punkt_optik'              # der Slot-Punkt direkt an der Waffe
-KlickeOrt 'teil_rotpunkt'
+KlickeOrt 'teil_grenade_launcher'
+KlickeOrt 'punkt_optic'              # der Slot-Punkt direkt an der Waffe
+KlickeOrt 'teil_red_dot'
 KlickeOrt 'reiter_loadout'           # M4: Reiter "Loadout"
 KlickeOrt 'rauch'                    # taktische Granate: Rauch
-KlickeOrt 'pistole_umbauen'          # zurueck in den Reiter "Waffe", jetzt mit der Pistole
-KlickeOrt 'slot_muendung'
-KlickeOrt 'teil_schalldaempfer'
+KlickeOrt 'pistol_umbauen'          # zurueck in den Reiter "Waffe", jetzt mit der Pistole
+KlickeOrt 'slot_muzzle'
+KlickeOrt 'teil_silencer'
 KlickeOrt 'reiter_loadout'           # die gespeicherten Loadouts stehen seit M5d nur noch im Reiter "Loadout"
 KlickeOrt 'speichern_1'              # Loadout auf Platz 1 speichern
 
@@ -139,10 +139,10 @@ if (-not $spiel.HasExited) { $spiel.Kill() }
 
 # --- 3b. Zweiter Start: Der zuletzt benutzte Bau wird geladen; aus der Werkbank auf die Testmap wechseln ---
 $aus2 = Join-Path $aus 'zweiter_start'
-$orteDatei = Join-Path $aus2 'werkbank_orte.txt'
-$argumente2 = @('--szene', 'schiessstand', '--esc-beendet', '--vollbild', '--stumm', '--aufnehmen', '--bauten', "`"$bauten`"",
-                '--einstellungen', "`"$(Join-Path $aus 'settings.toml')`"", '--ausgabe', "`"$aus2`"", '--dauer', '40',
-                '--test-werkbank-orte')
+$orteDatei = Join-Path $aus2 'workbench_regions.txt'
+$argumente2 = @('--scene', 'range', '--esc-quits', '--fullscreen', '--mute', '--record', '--builds', "`"$bauten`"",
+                '--settings', "`"$(Join-Path $aus 'settings.toml')`"", '--output', "`"$aus2`"", '--duration', '40',
+                '--test-workbench-regions')
 $spiel2 = Start-Process -FilePath $milly -ArgumentList $argumente2 -PassThru -WorkingDirectory $wurzel
 Start-Sleep -Milliseconds 3500
 if (-not (HoleNachVorn $spiel2)) {
@@ -172,17 +172,17 @@ version = 1
 spieler_xp = 25000
 saat = 4242
 
-[waffen.sturmgewehr]
+[waffen.assault_rifle]
 xp = 14000
 kills = 130
 tarnmuster = []
 '@ | Set-Content -Encoding UTF8 $spielstand3
 $stempel3 = (Get-FileHash $spielstand3).Hash
-$orteDatei = Join-Path $aus3 'werkbank_orte.txt'
-$argumente3 = @('--szene', 'schiessstand', '--esc-beendet', '--vollbild', '--stumm', '--aufnehmen', '--bau', '-', '--bauten', "`"$(Join-Path $aus3 'builds.toml')`"",
-                '--fortschritt', "`"$spielstand3`"", '--heute', '2026-11-21',
-                '--einstellungen', "`"$(Join-Path $aus 'settings.toml')`"", '--ausgabe', "`"$aus3`"", '--dauer', '40',
-                '--test-werkbank-orte')
+$orteDatei = Join-Path $aus3 'workbench_regions.txt'
+$argumente3 = @('--scene', 'range', '--esc-quits', '--fullscreen', '--mute', '--record', '--build', '-', '--builds', "`"$(Join-Path $aus3 'builds.toml')`"",
+                '--save', "`"$spielstand3`"", '--heute', '2026-11-21',
+                '--settings', "`"$(Join-Path $aus 'settings.toml')`"", '--output', "`"$aus3`"", '--duration', '40',
+                '--test-workbench-regions')
 $spiel3 = Start-Process -FilePath $milly -ArgumentList $argumente3 -PassThru -WorkingDirectory $wurzel
 Start-Sleep -Milliseconds 3500
 if (-not (HoleNachVorn $spiel3)) {
@@ -194,7 +194,7 @@ Start-Sleep -Milliseconds 800
 [Eingabe]::Taste(0x42, 60)           # B
 Start-Sleep -Milliseconds 700
 $vorher3 = $geklickt.Count
-KlickeOrt 'slot_optik'
+KlickeOrt 'slot_optic'
 KlickeOrt 'teil_zf_8x'               # gesperrt (ab Waffenlevel 16): darf nichts tun
 KlickeOrt 'teil_holo'                # frei (Waffenlevel 4)
 KlickeOrt 'reiter_loadout'
@@ -222,9 +222,9 @@ function Melde([string]$name, [bool]$ok, [string]$detail) {
 }
 
 $protokoll = if (Test-Path (Join-Path $aus 'protokoll.txt')) { Get-Content (Join-Path $aus 'protokoll.txt') -Raw -Encoding UTF8 } else { '' }
-$aufnahme = Join-Path $aus 'aufnahme.txt'
+$aufnahme = Join-Path $aus 'recording.txt'
 $kopf = if (Test-Path $aufnahme) { (Get-Content $aufnahme -TotalCount 12) -join "`n" } else { '' }
-$erwartet = 'primaer=sturmgewehr;taktisch=rauch;sturmgewehr:optik=rotpunkt,muendung=schalldaempfer,unterlauf=granatwerfer;pistole:muendung=schalldaempfer'
+$erwartet = 'primary=assault_rifle;tactical=rauch;assault_rifle:optic=red_dot,muzzle=silencer,unterlauf=grenade_launcher;pistol:muzzle=silencer'
 
 Melde 'Taste B oeffnet die Werkbank' ($protokoll -match 'Werkbank ge\S+ffnet') ''
 Melde 'Alle zwoelf Stellen der Werkbank wurden gefunden und angeklickt' ($vorher -eq 12) (($geklickt | Select-Object -First 12) -join ', ')
@@ -249,7 +249,7 @@ Melde 'Taste 2 und Mausrad kommen im Spiel an (Waffenwechsel, M4)' ($taste2 -and
 
 $summeLive = ''
 if ($protokoll -match 'summe des Spielkerns: ([0-9a-f]{16})') { $summeLive = $Matches[1] }
-$wieder = & $milly --abspielen $aufnahme --versteckt --schnell --stumm --aufloesung 1280x720 --ausgabe (Join-Path $aus 'abspielen') 2>&1 | Out-String
+$wieder = & $milly --replay $aufnahme --hidden --fast --mute --resolution 1280x720 --output (Join-Path $aus 'abspielen') 2>&1 | Out-String
 $summeWieder = ''
 if ($wieder -match 'summe des Spielkerns: ([0-9a-f]{16})') { $summeWieder = $Matches[1] }
 Melde 'Die Aufnahme laeuft beim Abspielen exakt gleich ab (gleiche Pruefsumme, mit Umbau)' ($summeLive -ne '' -and $summeLive -eq $summeWieder) "$summeLive / $summeWieder"
@@ -258,18 +258,18 @@ Melde 'Die Aufnahme laeuft beim Abspielen exakt gleich ab (gleiche Pruefsumme, m
 $protokoll2 = if (Test-Path (Join-Path $aus2 'protokoll.txt')) { Get-Content (Join-Path $aus2 'protokoll.txt') -Raw -Encoding UTF8 } else { '' }
 Melde 'Beim naechsten Start ist das zuletzt benutzte Loadout wieder da' ($protokoll2 -match "Loadout: $([regex]::Escape($erwartet))") ''
 Melde 'Aus der Werkbank geht es per Knopf auf die Testmap, mit demselben Loadout' ($wechselGeklickt -and ($protokoll2 -match "Szenenwechsel: spiel \(Loadout: $([regex]::Escape($erwartet))\)")) ''
-$aufnahme2 = Join-Path $aus2 'aufnahme.txt'
+$aufnahme2 = Join-Path $aus2 'recording.txt'
 $kopf2 = if (Test-Path $aufnahme2) { (Get-Content $aufnahme2 -TotalCount 8) -join "`n" } else { '' }
 $summeLive2 = ''
 if ($protokoll2 -match 'summe des Spielkerns: ([0-9a-f]{16})') { $summeLive2 = $Matches[1] }
-$wieder2 = & $milly --abspielen $aufnahme2 --versteckt --schnell --stumm --aufloesung 1280x720 --ausgabe (Join-Path $aus2 'abspielen') 2>&1 | Out-String
+$wieder2 = & $milly --replay $aufnahme2 --hidden --fast --mute --resolution 1280x720 --output (Join-Path $aus2 'abspielen') 2>&1 | Out-String
 $summeWieder2 = ''
 if ($wieder2 -match 'summe des Spielkerns: ([0-9a-f]{16})') { $summeWieder2 = $Matches[1] }
 Melde 'Nach dem Wechsel: Die Aufnahme gehoert zur Testmap und laeuft beim Abspielen exakt gleich ab' (($kopf2 -match 'szene spiel') -and $summeLive2 -ne '' -and $summeLive2 -eq $summeWieder2) "$summeLive2 / $summeWieder2"
 
 # Dritter Start (M4b)
 $protokoll3 = if (Test-Path (Join-Path $aus3 'protokoll.txt')) { Get-Content (Join-Path $aus3 'protokoll.txt') -Raw -Encoding UTF8 } else { '' }
-$erwartet3 = 'primaer=sturmgewehr;perks=sprintreflex;sturmgewehr:optik=holo'
+$erwartet3 = 'primary=assault_rifle;perks=sprintreflex;assault_rifle:optic=holo'
 Melde 'M4b: Test-Spielstand geladen (Spielerlevel 4)' ($protokoll3 -match 'Spielstand: .*save\.toml, Spielerlevel 4 \(25000 XP\)') ''
 Melde 'M4b: alle sieben Stellen gefunden und angeklickt (Teile, Reiter, Perk-Auswahl)' ($klicks3 -eq 7) (($geklickt | Select-Object -Skip $vorher3) -join ', ')
 $bau3 = ''
@@ -277,7 +277,7 @@ if ($protokoll3 -match 'Neues Loadout ab Takt (\d+): (\S+)') { $bau3 = $Matches[
 Melde 'M4b: gesperrtes Teil und gesperrte Rauchgranate bleiben aus, freies Teil und Perk per Klick dran' ($bau3 -eq $erwartet3) "Loadout nach der Werkbank: $bau3"
 $bauten3 = if (Test-Path (Join-Path $aus3 'builds.toml')) { Get-Content (Join-Path $aus3 'builds.toml') -Raw } else { '' }
 Melde 'M4b: das Loadout mit Perk steht in der Bauten-Datei' ($bauten3 -match "aktuell = `"$([regex]::Escape($erwartet3))`"") ''
-$aufnahme3 = Join-Path $aus3 'aufnahme.txt'
+$aufnahme3 = Join-Path $aus3 'recording.txt'
 $kopf3 = if (Test-Path $aufnahme3) { (Get-Content $aufnahme3 -TotalCount 12) -join "`n" } else { '' }
 Melde 'M4b: der Umbau mit Perk steht in der Aufnahme' ($kopf3 -match "bau_wechsel \d+ $([regex]::Escape($erwartet3))") ''
 $geschrieben3 = (Test-Path $spielstand3) -and ((Get-Content $spielstand3 -Raw) -match 'spieler_xp = 25000') -and ((Get-FileHash $spielstand3).Hash -ne $stempel3)

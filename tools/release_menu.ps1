@@ -116,11 +116,11 @@ try {
 
 # --- Auswahl (Startwerte = bisheriges "release.bat" ohne Argumente) ----------
 $wahl = @{
-    Bauen       = $true    # aus -> --kein-bau
-    Tests       = 0        # 0 schnell (Standard), 1 alle (--volle-tests), 2 keine (--ohne-tests)
-    Pushen      = $true    # aus -> --ohne-push
-    AllesStagen = $false   # an  -> --alles-stagen
-    AllesFrei   = $false   # an  -> --alles-frei
+    Bauen       = $true    # aus -> --no-build
+    Tests       = 0        # 0 schnell (Standard), 1 alle (--full-tests), 2 keine (--no-tests)
+    Pushen      = $true    # aus -> --no-push
+    AllesStagen = $false   # an  -> --stage-all
+    AllesFrei   = $false   # an  -> --unlock-all
     Nachricht   = ''
     Version     = ''
 }
@@ -130,13 +130,13 @@ $zeiger = 0
 
 function BaueArgumente {
     $liste = New-Object System.Collections.Generic.List[string]
-    if (-not $wahl.Bauen) { $liste.Add('--kein-bau') }
-    if ($wahl.Tests -eq 1) { $liste.Add('--volle-tests') }
-    if ($wahl.Tests -eq 2) { $liste.Add('--ohne-tests') }
-    if (-not $wahl.Pushen) { $liste.Add('--ohne-push') }
-    # --alles-stagen wirkt in release.ps1 nur zusammen mit Commit/Push.
-    if ($wahl.AllesStagen -and $wahl.Pushen) { $liste.Add('--alles-stagen') }
-    if ($wahl.AllesFrei) { $liste.Add('--alles-frei') }
+    if (-not $wahl.Bauen) { $liste.Add('--no-build') }
+    if ($wahl.Tests -eq 1) { $liste.Add('--full-tests') }
+    if ($wahl.Tests -eq 2) { $liste.Add('--no-tests') }
+    if (-not $wahl.Pushen) { $liste.Add('--no-push') }
+    # --stage-all wirkt in release.ps1 nur zusammen mit Commit/Push.
+    if ($wahl.AllesStagen -and $wahl.Pushen) { $liste.Add('--stage-all') }
+    if ($wahl.AllesFrei) { $liste.Add('--unlock-all') }
     if ($wahl.Version -ne '') { $liste.Add('--version'); $liste.Add($wahl.Version) }
     if ($wahl.Nachricht -ne '') { $liste.Add('--nachricht'); $liste.Add($wahl.Nachricht) }
     return $liste.ToArray()
@@ -166,7 +166,7 @@ function ZeileText([string]$name) {
             if (-not $wahl.Pushen) { $zusatz = ' (wirkungslos ohne Push)' }
             return "$(Kasten $wahl.AllesStagen) Alle geaenderten Dateien ohne Rueckfrage in den Commit nehmen$zusatz"
         }
-        'AllesFrei'   { return "$(Kasten $wahl.AllesFrei) Server mit --alles-frei starten (alles freigeschaltet)" }
+        'AllesFrei'   { return "$(Kasten $wahl.AllesFrei) Server mit --unlock-all starten (alles freigeschaltet)" }
         'Nachricht'   {
             if ($wahl.Nachricht -eq '') { return 'Commit-Nachricht: (leer - wird beim Start abgefragt)' }
             return "Commit-Nachricht: $($wahl.Nachricht)"
@@ -213,13 +213,13 @@ function Bestaetige([string[]]$argListe = @()) {
     if ($wahl.Bauen) { Write-Host '  - Windows-Spiel wird neu gebaut' } else { Write-Host '  - KEIN Windows-Neubau' }
     Write-Host "  - Tests: $($testNamen[$wahl.Tests])"
     Write-Host '  - Update-Paket + Server gehen LIVE auf das NAS (fuer Freunde)' -ForegroundColor Yellow
-    if ($wahl.AllesFrei) { Write-Host '  - Server startet mit --alles-frei' -ForegroundColor Yellow }
+    if ($wahl.AllesFrei) { Write-Host '  - Server startet mit --unlock-all' -ForegroundColor Yellow }
     if ($wahl.Pushen) { Write-Host '  - Commit + Push auf GitHub (origin/main)' } else { Write-Host '  - KEIN Commit, KEIN GitHub-Push' }
     if ($wahl.AllesStagen -and $wahl.Pushen) { Write-Host "  - Alle $($info.Geaendert) geaenderten Dateien kommen ohne Rueckfrage in den Commit" -ForegroundColor Yellow }
     if ($wahl.Version -ne '') { Write-Host "  - OEFFENTLICHES GitHub-Release $($wahl.Version) (Installer + Docker)" -ForegroundColor Yellow }
     Write-Host ''
     $anzeige = @($argListe | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' '
-    if ($anzeige -eq '') { $anzeige = '--ohne-menue' }
+    if ($anzeige -eq '') { $anzeige = '--no-menu' }
     Write-Host "Befehl: release.bat $anzeige" -ForegroundColor Gray
     Write-Host ''
     Write-Host 'Wirklich starten?  J = ja   jede andere Taste = zurueck' -ForegroundColor Green
@@ -272,7 +272,7 @@ while ($true) {
             # Die Schalter oben gelten nur fuer das Release und spielen hier keine Rolle.
             Leeren
             Write-Host '=== Nur bauen (lokal, nichts geht live) ===' -ForegroundColor Cyan
-            & $BauSkript release --ohne-linux --ohne-nas
+            & $BauSkript release --no-linux --no-nas
             exit $LASTEXITCODE
         }
         'Start'       {

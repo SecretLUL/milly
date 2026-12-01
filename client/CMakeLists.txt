@@ -1,6 +1,6 @@
-# Darstellung: Fenster, Grafik, Sound, Steuerung. Zeigt an, was der Kern sagt.
+# Client presentation: window, rendering, audio, and input. Displays state from the game core.
 
-# Dear ImGui und rlImGui bringen kein eigenes Build-Skript mit; wir bauen sie als kleine Bibliothek.
+# Dear ImGui and rlImGui do not ship a build script; build them as a small static library.
 add_library(milly_imgui STATIC
   "${imgui_SOURCE_DIR}/imgui.cpp"
   "${imgui_SOURCE_DIR}/imgui_draw.cpp"
@@ -16,10 +16,10 @@ else()
   target_compile_options(milly_imgui PRIVATE -w)
 endif()
 
-# Das ganze Spiel als Bibliothek; daraus entstehen zwei Programme (M5d, Schritt 17.4):
-#   milly.exe  (bin\)    mit Konsole: Tests, Werkzeuge, Prüfungen. Name, Ort und Verhalten bleiben, wie sie waren.
-#   Milly.exe  (start\)  ohne Konsole, mit Symbol: die Startdatei des Spielers. tools\build.bat kopiert sie in den Projektordner.
-add_library(milly_spiel STATIC
+# Full game library; two executables link against it:
+#   milly.exe  (bin/)    with console: tests, tools, and automated checks.
+#   Milly.exe  (start/)  windowed without console, with app icon: the player launcher.
+add_library(milly_game STATIC
   hud.cpp
   hud_combat.cpp
   hud_status.cpp
@@ -99,55 +99,55 @@ add_library(milly_spiel STATIC
   renderer_meshes.cpp)
 
 if(WIN32)
-  target_sources(milly_spiel PRIVATE
+  target_sources(milly_game PRIVATE
     console_win.cpp
     diagnostics_win.cpp
     message_win.cpp
     process_win.cpp
     raw_mouse_win.cpp)
-  target_link_libraries(milly_spiel PUBLIC milly_kern milly_waffenmodell milly_imgui raylib dbghelp winhttp)
+  target_link_libraries(milly_game PUBLIC milly_core milly_weapon_models milly_imgui raylib dbghelp winhttp)
 else()
-  target_sources(milly_spiel PRIVATE
+  target_sources(milly_game PRIVATE
     console_posix.cpp
     diagnostics_posix.cpp
     message_posix.cpp
     process_posix.cpp
     raw_mouse_posix.cpp)
-  target_link_libraries(milly_spiel PUBLIC milly_kern milly_waffenmodell milly_imgui raylib dl pthread)
+  target_link_libraries(milly_game PUBLIC milly_core milly_weapon_models milly_imgui raylib dl pthread)
   find_package(CURL QUIET)
   if(CURL_FOUND)
-    target_link_libraries(milly_spiel PRIVATE CURL::libcurl)
-    target_compile_definitions(milly_spiel PRIVATE MILLY_MIT_LIBCURL=1)
+    target_link_libraries(milly_game PRIVATE CURL::libcurl)
+    target_compile_definitions(milly_game PRIVATE MILLY_MIT_LIBCURL=1)
   endif()
 endif()
 
-target_include_directories(milly_spiel SYSTEM PRIVATE
+target_include_directories(milly_game SYSTEM PRIVATE
   "${miniaudio_SOURCE_DIR}"
   "${nanosvg_SOURCE_DIR}/src"
   "${raylib_SOURCE_DIR}/src")
 if(MSVC)
-  target_compile_options(milly_spiel PRIVATE /W3 /permissive- /utf-8 $<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
-  target_compile_definitions(milly_spiel PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+  target_compile_options(milly_game PRIVATE /W3 /permissive- /utf-8 $<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
+  target_compile_definitions(milly_game PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
 else()
-  target_compile_options(milly_spiel PRIVATE -Wall -Wextra)
+  target_compile_options(milly_game PRIVATE -Wall -Wextra)
 endif()
 
 add_executable(milly start_console.cpp)
-target_link_libraries(milly PRIVATE milly_spiel)
+target_link_libraries(milly PRIVATE milly_game)
 
 if(WIN32)
-  # Zielname und Ordner sind andere als bei milly.exe: Windows unterscheidet Groß- und Kleinschreibung nicht.
-  add_executable(milly_start WIN32 start_window.cpp milly.rc)
-  target_link_libraries(milly_start PRIVATE milly_spiel)
-  set_target_properties(milly_start PROPERTIES
+  # Separate target name and output directory from milly.exe because Windows filenames are case-insensitive.
+  add_executable(milly_launcher WIN32 start_window.cpp milly.rc)
+  target_link_libraries(milly_launcher PRIVATE milly_game)
+  set_target_properties(milly_launcher PROPERTIES
     OUTPUT_NAME "Milly"
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/start")
   if(MSVC)
     target_compile_options(milly PRIVATE /W3 /permissive- /utf-8 $<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
-    target_compile_options(milly_start PRIVATE /W3 /permissive- /utf-8 $<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
-    target_compile_definitions(milly_start PRIVATE NOMINMAX)
+    target_compile_options(milly_launcher PRIVATE /W3 /permissive- /utf-8 $<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
+    target_compile_definitions(milly_launcher PRIVATE NOMINMAX)
     target_link_options(milly PRIVATE $<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
-    target_link_options(milly_start PRIVATE $<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
+    target_link_options(milly_launcher PRIVATE $<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
   endif()
 else()
   target_compile_options(milly PRIVATE -Wall -Wextra)

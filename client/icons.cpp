@@ -88,22 +88,6 @@ int Symbole::lade(const std::string& ordner) {
         if (e.is_regular_file() && e.path().extension() == ".svg") dateien.push_back(e.path());
     }
     std::sort(dateien.begin(), dateien.end());
-    // Die Dateien haben englische Namen; das Spiel verlangt die Symbole über seine Kennungen (z. B. "waffe_mp").
-    // ids.toml im selben Ordner ordnet zu: kennung = "dateiname". Ohne Eintrag gilt der Dateiname als Kennung.
-    std::unordered_map<std::string, std::string> kennungZuDatei;
-    {
-        std::ifstream zuordnung(std::filesystem::path(ordner) / "ids.toml");
-        std::string zeile;
-        while (std::getline(zuordnung, zeile)) {
-            const std::size_t gleich = zeile.find('=');
-            const std::size_t auf = zeile.find('"');
-            const std::size_t zu = zeile.rfind('"');
-            if (zeile.empty() || zeile[0] == '#' || gleich == std::string::npos || auf == std::string::npos || zu <= auf) continue;
-            std::string kennung = zeile.substr(0, gleich);
-            while (!kennung.empty() && (kennung.back() == ' ' || kennung.back() == '\t')) kennung.pop_back();
-            if (!kennung.empty()) kennungZuDatei[zeile.substr(auf + 1, zu - auf - 1)] = kennung;
-        }
-    }
     for (const std::filesystem::path& pfad : dateien) {
         std::ifstream datei(pfad, std::ios::binary);
         if (!datei) continue;
@@ -120,8 +104,7 @@ int Symbole::lade(const std::string& ordner) {
             continue;
         }
         Eintrag* e = new Eintrag;
-        e->name = pfad.stem().string(); // die Dateinamen der Symbole sind reines ASCII
-        if (const auto zu = kennungZuDatei.find(e->name); zu != kennungZuDatei.end()) e->name = zu->second;
+        e->name = pfad.stem().string(); // icon filenames are pure ASCII
         e->bild = bild;
         liste_.push_back(e);
         index_.emplace(e->name, e);
@@ -282,10 +265,10 @@ bool speichereSymbolUebersicht(int schriftKandidat, int akzent, const char* bild
     if (!eigene) schrift = GetFontDefault();
 
     // Reihenfolge: nach Gruppen (Anfang des Dateinamens), in jeder Gruppe nach dem Alphabet.
-    static const char* const GRUPPEN[] = {"waffe_",      "kategorie_", "messer",
-                                          "granate_",    "fass",       "explosion",    "platte",  "magazin",        "zweibein",
-                                          "kill",        "kopfschuss", "wandkill",     "gegner_", "puppe",          "feuer_",
-                                          "unterlauf_",  "slot_",      "wert_",        "perk_",   "medaille_",      "menue_"};
+    static const char* const GRUPPEN[] = {"weapon_",      "category_", "knife",
+                                          "grenade_",    "barrel",       "explosion",    "plate",  "magazine",        "bipod",
+                                          "kill",        "headshot", "wallbang",     "enemy_", "dummy",          "fire_",
+                                          "underbarrel_",  "slot_",      "stat_",        "perk_",   "medal_",      "menu_"};
     const int gruppenAnzahl = static_cast<int>(sizeof GRUPPEN / sizeof GRUPPEN[0]);
     auto gruppe = [&](const std::string& name) {
         for (int g = 0; g < gruppenAnzahl; ++g) {

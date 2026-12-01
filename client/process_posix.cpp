@@ -131,14 +131,14 @@ bool starteProgrammNeu(const char* zusatz) {
     std::vector<std::string> neuArgs;
     neuArgs.push_back(rohArgs.empty() ? pfad : rohArgs[0]);
     for (std::size_t i = 1; i < rohArgs.size(); ++i) {
-        if (rohArgs[i] == "--nach-update") continue;
-        if (rohArgs[i] == "--warte-pid") {
+        if (rohArgs[i] == "--after-update") continue;
+        if (rohArgs[i] == "--wait-pid") {
             if (i + 1 < rohArgs.size()) ++i;
             continue;
         }
         neuArgs.push_back(rohArgs[i]);
     }
-    neuArgs.push_back("--warte-pid");
+    neuArgs.push_back("--wait-pid");
     neuArgs.push_back(std::to_string(static_cast<unsigned long>(getpid())));
     if (zusatz && *zusatz) {
         neuArgs.emplace_back(zusatz);

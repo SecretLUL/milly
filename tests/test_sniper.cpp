@@ -108,7 +108,7 @@ TEST_CASE("Sniper: Repetierer mit fest eingebautem Zielfernrohr, Name nur in wea
     const Werte& w = *grund();
     const WaffenWerte& g = w.grundwaffe(SNIPER);
     CHECK(WAFFEN_ANZAHL == 17);
-    CHECK(waffenKennung(SNIPER) == std::string("scharfschuetze"));
+    CHECK(waffenKennung(SNIPER) == std::string("sniper_rifle"));
     CHECK(g.klasse == SNIPER);
     CHECK_FALSE(g.name.empty());
     CHECK(istPrimaer(SNIPER));
@@ -133,13 +133,13 @@ TEST_CASE("Sniper: Repetierer mit fest eingebautem Zielfernrohr, Name nur in wea
     CHECK(nackt.optik == OptikArt::Zielfernrohr);
     CHECK(nackt.zielSichtfeld == doctest::Approx(1.0f / g.zoom));
     // Eine angebaute Optik ersetzt es, auch ohne Zoom (Rotpunkt).
-    const WaffenWerte rot = berechneWaffe(w, bauMit(w, {"rotpunkt"}), SNIPER);
+    const WaffenWerte rot = berechneWaffe(w, bauMit(w, {"red_dot"}), SNIPER);
     CHECK(rot.optik == OptikArt::Rotpunkt);
     CHECK(rot.zoom == 0.0f);
     CHECK(rot.zielSichtfeld == doctest::Approx(g.zielSichtfeld));
     CHECK(rot.zielzeit < nackt.zielzeit);
     CHECK(rot.gewichtGesamt < nackt.gewichtGesamt);
-    const WaffenWerte vier = berechneWaffe(w, bauMit(w, {"zf_4x"}), SNIPER);
+    const WaffenWerte vier = berechneWaffe(w, bauMit(w, {"scope_4x"}), SNIPER);
     CHECK(vier.zoom == doctest::Approx(4.0f));
     CHECK(vier.zielzeit < nackt.zielzeit);
     // Die anderen Waffen haben weiter Kimme und Korn, auch mit Rotpunkt kein Zoom.
@@ -149,7 +149,7 @@ TEST_CASE("Sniper: Repetierer mit fest eingebautem Zielfernrohr, Name nur in wea
         CAPTURE(waffenKennung(k));
         CHECK(berechneWaffe(w, Bau{}, k).zoom == 0.0f);
         CHECK(berechneWaffe(w, Bau{}, k).optik == OptikArt::Keine);
-        CHECK(berechneWaffe(w, bauMit(w, {"rotpunkt"}, k), k).zoom == 0.0f);
+        CHECK(berechneWaffe(w, bauMit(w, {"red_dot"}, k), k).zoom == 0.0f);
         CHECK(berechneWaffe(w, Bau{}, k).wackeln == 0.0f);
     }
 }
@@ -167,13 +167,13 @@ TEST_CASE("Sniper: 33 Teile, zwei davon nur fuer die L115A3, jedes wird auf eine
     }
     CHECK(teile == 33);
     // Nur für die L115A3: Geradezug-Verschluss; der Halbautomatik-Umbau hat hier eigene Werte.
-    CHECK(findeAttachment(w, "geradezug", SNIPER) != nullptr);
-    CHECK(findeAttachment(w, "geradezug", STURM) == nullptr);
-    CHECK(findeAttachment(w, "halbautomatik_umbau", SNIPER) != nullptr);
+    CHECK(findeAttachment(w, "straight_pull", SNIPER) != nullptr);
+    CHECK(findeAttachment(w, "straight_pull", STURM) == nullptr);
+    CHECK(findeAttachment(w, "semi_auto_conversion", SNIPER) != nullptr);
     // Kein Unterlauf außer dem Zweibein, kein 8x als Teil (es ist fest dran).
-    CHECK(findeAttachment(w, "zweibein", SNIPER) != nullptr);
-    for (const char* nicht : {"vertikalgriff", "winkelgriff", "granatwerfer", "unterlauf_schrotflinte", "zf_8x", "holo",
-                              "kompensator", "magazin_trommel", "doppelmagazin", "feuermodus_umbau", "kaliber_umbau"}) {
+    CHECK(findeAttachment(w, "bipod", SNIPER) != nullptr);
+    for (const char* nicht : {"vertical_grip", "angled_grip", "grenade_launcher", "underbarrel_shotgun", "scope_8x", "holo",
+                              "compensator", "mag_drum", "dual_mag", "fire_mode_conversion", "caliber_conversion"}) {
         CAPTURE(nicht);
         CHECK(findeAttachment(w, nicht, SNIPER) == nullptr);
     }
@@ -268,15 +268,15 @@ TEST_CASE("Sniper: Halbautomatik-Umbau schiesst ohne Repetieren, 10 Schuss, weni
     };
     int ohneRep = 0, mitRep = 0;
     const int ohne = klicke({}, &ohneRep);
-    const int mitUmbau = klicke(bauMit(w, {"halbautomatik_umbau"}), &mitRep);
+    const int mitUmbau = klicke(bauMit(w, {"semi_auto_conversion"}), &mitRep);
     CHECK(ohneRep > 0);
     CHECK(mitRep == 0);
     CHECK(mitUmbau > ohne);
-    const WaffenWerte halb = berechneWaffe(w, bauMit(w, {"halbautomatik_umbau"}), SNIPER);
+    const WaffenWerte halb = berechneWaffe(w, bauMit(w, {"semi_auto_conversion"}), SNIPER);
     CHECK(halb.magazin == 2 * w.grundwaffe(SNIPER).magazin);
     CHECK(halb.schaden * halb.koerperFaktor < w.soldat.gesundheit); // ein Brusttreffer tötet keinen Soldaten mehr
     // Geradezug: repetiert schneller (kürzerer Abstand zwischen zwei Schüssen).
-    CHECK(berechneWaffe(w, bauMit(w, {"geradezug"}), SNIPER).feuerrate > w.grundwaffe(SNIPER).feuerrate * 1.5f);
+    CHECK(berechneWaffe(w, bauMit(w, {"straight_pull"}), SNIPER).feuerrate > w.grundwaffe(SNIPER).feuerrate * 1.5f);
 }
 
 // ---------------------------------------------------------------------------
@@ -342,7 +342,7 @@ TEST_CASE("Sniper: der Helm haelt den ersten Kopftreffer ab, mit panzerbrechende
         CHECK_FALSE(lebt(*spiel, g));
     }
     {
-        auto spiel = wellenSpiel(werte, mit(SNIPER, bauMit(*werte, {"panzerbrechend"})));
+        auto spiel = wellenSpiel(werte, mit(SNIPER, bauMit(*werte, {"armor_piercing"})));
         const int g = spiel->setzeGegner(GegnerTyp::Gepanzerter, {0.0f, 0.0f, 15.0f}, PI);
         schiesseAufTeil(*spiel, g, TeilArt::Kopf);
         CHECK_FALSE(lebt(*spiel, g));
@@ -351,7 +351,7 @@ TEST_CASE("Sniper: der Helm haelt den ersten Kopftreffer ab, mit panzerbrechende
     }
     {
         // Die M4A1 mit panzerbrechender Munition: unverändert, der Helm fängt alles ab.
-        auto spiel = wellenSpiel(werte, mit(STURM, bauMit(*werte, {"panzerbrechend"}, STURM)));
+        auto spiel = wellenSpiel(werte, mit(STURM, bauMit(*werte, {"armor_piercing"}, STURM)));
         const int g = spiel->setzeGegner(GegnerTyp::Gepanzerter, {0.0f, 0.0f, 15.0f}, PI);
         schiesseAufTeil(*spiel, g, TeilArt::Kopf);
         CHECK(spiel->zustand().soldaten[static_cast<std::size_t>(g)].gesundheit == doctest::Approx(werte->gepanzerter.gesundheit));
@@ -373,7 +373,7 @@ TEST_CASE("Sniper: duenne Waende schafft sie immer, Buerowaende nur mit panzerbr
         spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
         return 10000.0f - spiel.zustand().soldaten[0].gesundheit;
     };
-    const Bau ap = bauMit(*werte, {"panzerbrechend"});
+    const Bau ap = bauMit(*werte, {"armor_piercing"});
     CHECK(schaden(0.12f, {}) > 0.0f);  // Holzwand im Schießstand
     CHECK(schaden(0.30f, {}) == 0.0f); // Bürowand
     CHECK(schaden(0.30f, ap) > 0.0f);
@@ -395,7 +395,7 @@ TEST_CASE("Sniper: im Visier wackelt das Bild, geduckt weniger, mit Zweibein fas
     };
     const float stehend = messe({}, TASTE_ZIELEN);
     const float geduckt = messe({}, TASTE_ZIELEN | TASTE_DUCKEN);
-    const float zweibein = messe(bauMit(*werte, {"zweibein"}), TASTE_ZIELEN | TASTE_DUCKEN);
+    const float zweibein = messe(bauMit(*werte, {"bipod"}), TASTE_ZIELEN | TASTE_DUCKEN);
     MESSAGE("Wackeln (Grad): stehend " << stehend * 180.0f / PI << ", geduckt " << geduckt * 180.0f / PI
                                        << ", Zweibein " << zweibein * 180.0f / PI);
     CHECK(stehend > 0.5f * grad);
@@ -409,7 +409,7 @@ TEST_CASE("Sniper: im Visier wackelt das Bild, geduckt weniger, mit Zweibein fas
     }
     // Die M4A1 mit 8x-Zielfernrohr wackelt nicht; der Blick bleibt bitgenau, wo er ist.
     {
-        Spiel spiel(baueLeereKarte(), werte, 1, mit(STURM, bauMit(*werte, {"zf_8x"}, STURM)));
+        Spiel spiel(baueLeereKarte(), werte, 1, mit(STURM, bauMit(*werte, {"scope_8x"}, STURM)));
         CHECK(wackelAusschlag(spiel, TASTE_ZIELEN, sekunden(3.0f)) == 0.0f);
         CHECK(spiel.zustand().spieler.rueckstossGier == 0.0f);
         CHECK(spiel.zustand().spieler.rueckstossNeigung == 0.0f);

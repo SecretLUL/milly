@@ -41,39 +41,39 @@ ProfilArt artVonReiter(int reiter) {
 
 const char* reiterName(int reiter) {
     switch (reiter) {
-    case 0: return T("profil.reiter_bild", "PROFILBILD");
-    case 1: return T("profil.reiter_banner", "BANNER");
-    case 2: return T("profil.reiter_skin", "SKIN");
-    default: return T("profil.reiter_accessoires", "ACCESSOIRES");
+    case 0: return T("profile.profile_picture", "PROFILE PICTURE");
+    case 1: return T("profile.banner", "BANNER");
+    case 2: return T("profile.skin", "SKIN");
+    default: return T("profile.accessories", "ACCESSORIES");
     }
 }
 
 const char* slotName(int slot) {
     switch (slot) {
-    case 0: return T("profil.slot_kopf", "KOPF");
-    case 1: return T("profil.slot_gesicht", "GESICHT");
-    default: return T("profil.slot_ruecken", "RÜCKEN");
+    case 0: return T("profile.head", "HEAD");
+    case 1: return T("profile.face", "FACE");
+    default: return T("profile.back", "BACK");
     }
 }
 
 // Name des Standard-Teils (leere Kennung) je Reiter.
 const char* standardName(int reiter) {
     switch (reiter) {
-    case 0: return T("profil.standard_bild", "Rekrut");
-    case 1: return T("profil.standard_banner", "Dienstgrau");
-    case 2: return T("profil.standard_skin", "Spezialeinheit");
-    default: return T("profil.keins", "Keins");
+    case 0: return T("profile.recruit", "Recruit");
+    case 1: return T("profile.service_gray", "Service Gray");
+    case 2: return T("profile.special_forces", "Special Forces");
+    default: return T("profile.none", "None");
     }
 }
 
 std::string bossName(int gegner) {
     switch (static_cast<GegnerTyp>(gegner)) {
-    case GegnerTyp::Juggernaut: return T("profil.boss_juggernaut", "Juggernaut");
-    case GegnerTyp::Pyromane: return T("profil.boss_pyromane", "Pyromane");
-    case GegnerTyp::Phantom: return T("profil.boss_phantom", "Phantom");
-    case GegnerTyp::Techniker: return T("profil.boss_techniker", "Techniker");
-    case GegnerTyp::KommandantVex: return T("profil.boss_vex", "Kommandant VEX");
-    default: return T("profil.boss", "Boss");
+    case GegnerTyp::Juggernaut: return T("profile.juggernaut", "Juggernaut");
+    case GegnerTyp::Pyromane: return T("profile.pyro", "Pyro");
+    case GegnerTyp::Phantom: return T("profile.phantom", "Phantom");
+    case GegnerTyp::Techniker: return T("profile.technician", "Technician");
+    case GegnerTyp::KommandantVex: return T("profile.commander_vex", "Commander VEX");
+    default: return T("profile.boss", "Boss");
     }
 }
 
@@ -81,20 +81,20 @@ std::string bossName(int gegner) {
 std::string bedingungText(const ProfilTeilWerte& p) {
     const std::string n = tausender(p.anzahl);
     switch (p.bedingung) {
-    case ProfilBedingung::Frei: return T("profil.bed_frei", "Von Anfang an frei");
-    case ProfilBedingung::Spielerlevel: return Tf("profil.bed_level", "Spielerlevel {0}", {n});
-    case ProfilBedingung::Kills: return Tf("profil.bed_kills", "{0} Kills", {n});
-    case ProfilBedingung::Kopfschuesse: return Tf("profil.bed_kopf", "{0} Kopfschuss-Kills", {n});
-    case ProfilBedingung::BesteWelle: return Tf("profil.bed_welle", "Welle {0} erreichen", {n});
-    case ProfilBedingung::Runden: return Tf("profil.bed_runden", "{0} Runden spielen", {n});
-    case ProfilBedingung::SpielzeitStunden: return Tf("profil.bed_spielzeit", "{0} Stunden spielen", {n});
+    case ProfilBedingung::Frei: return T("profile.unlocked_from_the_start", "Unlocked from the start");
+    case ProfilBedingung::Spielerlevel: return Tf("profile.player_level", "Player level {0}", {n});
+    case ProfilBedingung::Kills: return Tf("profile.kills", "{0} Kills", {n});
+    case ProfilBedingung::Kopfschuesse: return Tf("profile.headshot_kills", "{0} headshot kills", {n});
+    case ProfilBedingung::BesteWelle: return Tf("profile.reach_wave", "Reach wave {0}", {n});
+    case ProfilBedingung::Runden: return Tf("profile.play_matches", "Play {0} matches", {n});
+    case ProfilBedingung::SpielzeitStunden: return Tf("profile.play_hours", "Play {0} hours", {n});
     case ProfilBedingung::Medaille:
-        return Tf("profil.bed_medaille", "{0}× Medaille „{1}“",
+        return Tf("profile.medal", "{0}× medal „{1}“",
                   {n, p.medaille >= 0 && p.medaille < MEDAILLEN_ANZAHL ? Tw(medaillenName(static_cast<Medaille>(p.medaille))) : "?"});
-    case ProfilBedingung::BossSieg: return Tf("profil.bed_boss", "{0}× {1} besiegen", {n, bossName(p.gegner)});
-    case ProfilBedingung::WellenBossSiege: return Tf("profil.bed_wellenbosse", "{0} Wellen-Bosse besiegen", {n});
-    case ProfilBedingung::HardcoreWelle: return Tf("profil.bed_hardcore", "Hardcore: Welle {0} erreichen", {n});
-    case ProfilBedingung::Wiederbelebungen: return Tf("profil.bed_revive", "{0} Mitspieler aufheben", {n});
+    case ProfilBedingung::BossSieg: return Tf("profile.defeat", "Defeat {0}× {1}", {n, bossName(p.gegner)});
+    case ProfilBedingung::WellenBossSiege: return Tf("profile.defeat_wave_bosses", "Defeat {0} wave bosses", {n});
+    case ProfilBedingung::HardcoreWelle: return Tf("profile.hardcore_reach_wave", "Hardcore: reach wave {0}", {n});
+    case ProfilBedingung::Wiederbelebungen: return Tf("profile.revive_teammates", "Revive {0} teammates", {n});
     }
     return {};
 }
@@ -152,7 +152,7 @@ void zeichneSkinFigur(ImDrawList* d, ImVec2 a, ImVec2 b, const unsigned int* pal
     teil(0.10f, 9.3f, 1.45f, 10.0f, palette[10]);
 }
 
-// Dasselbe für einen weiblichen Skin (figur = "weiblich"): lange Haare mit Zopf, schmale Taille, schlankere
+// Dasselbe für einen weiblichen Skin (figur = "female"): lange Haare mit Zopf, schmale Taille, schlankere
 // Arme und Beine – passend zur Figur in client/scene_frame_player.cpp.
 void zeichneSkinFigurWeiblich(ImDrawList* d, ImVec2 a, ImVec2 b, const unsigned int* palette, unsigned int band, unsigned int haar,
                               float helligkeit) {
@@ -307,7 +307,7 @@ ProfilMenueErgebnis Menue::zeichneProfil(const ProfilMenueDaten& daten) {
 
     // --- Kopfzeile ---
     const float titelG = std::round(44.0f * m);
-    d->AddText(s.fett, titelG, ImVec2(links, oben), stilFarbe(s.text), T("profil.titel", "PROFIL"));
+    d->AddText(s.fett, titelG, ImVec2(links, oben), stilFarbe(s.text), T("profile.profile", "PROFILE"));
     const float strichY = oben + titelG * 1.04f;
     d->AddRectFilled(ImVec2(links, strichY), ImVec2(links + 86.0f * m, strichY + std::round(4.0f * m)), stilFarbe(s.akzent));
 
@@ -458,30 +458,30 @@ ProfilMenueErgebnis Menue::zeichneProfil(const ProfilMenueDaten& daten) {
             kd->AddRectFilled(va, vb, IM_COL32(12, 15, 20, static_cast<int>(200.0f * einblenden)));
             const ImVec2 mitte(0.5f * (va.x + vb.x), 0.5f * (va.y + vb.y));
             const unsigned int farbe = p ? p->farbe : 0x5A6470u;
-            const std::string symbol = "profil_" + id;
+            const std::string symbol = "profile_" + id;
             if (p && symbole().gibt(symbol)) {
                 menueSymbolMitte(kd, symbol.c_str(), mitte.x, mitte.y, 0.72f * vorschauH, rgbZuImU32(farbe, hell * einblenden));
             } else if (p) {
                 kd->AddCircleFilled(mitte, 0.34f * vorschauH, rgbZuImU32(farbe, 0.85f * hell * einblenden));
                 kd->AddCircle(mitte, 0.34f * vorschauH, IM_COL32(255, 255, 255, static_cast<int>(60.0f * einblenden)), 0, std::max(1.0f, m));
             } else {
-                menueSymbolMitte(kd, "kreuz", mitte.x, mitte.y, 0.36f * vorschauH, stilFarbe(s.blass, 0.8f));
+                menueSymbolMitte(kd, "cross", mitte.x, mitte.y, 0.36f * vorschauH, stilFarbe(s.blass, 0.8f));
             }
         }
-        if (!frei) menueSymbolMitte(kd, "schloss", 0.5f * (va.x + vb.x), 0.5f * (va.y + vb.y), std::round(30.0f * m), stilFarbe(s.text, 0.92f));
+        if (!frei) menueSymbolMitte(kd, "lock", 0.5f * (va.x + vb.x), 0.5f * (va.y + vb.y), std::round(30.0f * m), stilFarbe(s.text, 0.92f));
         if (angelegt) {
             const float hg = std::round(22.0f * m);
             kd->AddRectFilled(ImVec2(kb.x - hg - 4.0f * m, ka.y + 4.0f * m), ImVec2(kb.x - 4.0f * m, ka.y + 4.0f * m + hg), stilFarbe(s.akzent));
-            menueSymbolMitte(kd, "haken", kb.x - 4.0f * m - 0.5f * hg, ka.y + 4.0f * m + 0.5f * hg, 0.66f * hg,
+            menueSymbolMitte(kd, "check", kb.x - 4.0f * m - 0.5f * hg, ka.y + 4.0f * m + 0.5f * hg, 0.66f * hg,
                              IM_COL32(20, 16, 10, static_cast<int>(255.0f * einblenden)));
         }
         const std::string neuKey = neuSchluesselProfil(id);
         const bool neu = p && frei && istNeu(stand, neuKey);
         if (neu) {
             const float nh = 0.62f * s.schrift;
-            const float nb = symbole().breite("neu", 0.62f * nh) + 0.5f * nh;
+            const float nb = symbole().breite("new", 0.62f * nh) + 0.5f * nh;
             kd->AddRectFilled(ImVec2(ka.x + 6.0f * m, ka.y + 6.0f * m), ImVec2(ka.x + 6.0f * m + nb, ka.y + 6.0f * m + nh), stilFarbe(s.akzent), 0.22f * nh);
-            menueSymbolBei(kd, "neu", ka.x + 6.0f * m + 0.25f * nh, ka.y + 6.0f * m + 0.19f * nh, 0.62f * nh,
+            menueSymbolBei(kd, "new", ka.x + 6.0f * m + 0.25f * nh, ka.y + 6.0f * m + 0.19f * nh, 0.62f * nh,
                            IM_COL32(20, 16, 10, static_cast<int>(255.0f * einblenden)));
             if (ueber) ergebnis.gesehen.push_back(neuKey);
         }
@@ -495,10 +495,10 @@ ProfilMenueErgebnis Menue::zeichneProfil(const ProfilMenueDaten& daten) {
         std::string zeile2;
         ImVec4 farbe2 = s.blass;
         if (angelegt) {
-            zeile2 = T("profil.ausgeruestet", "Ausgerüstet");
+            zeile2 = T("profile.equipped", "Equipped");
             farbe2 = s.akzentHell;
         } else if (frei) {
-            zeile2 = p ? bedingungText(*p) : std::string(T("profil.bed_frei", "Von Anfang an frei"));
+            zeile2 = p ? bedingungText(*p) : std::string(T("profile.unlocked_from_the_start", "Unlocked from the start"));
         } else if (p) {
             zeile2 = bedingungText(*p);
         }
@@ -509,7 +509,7 @@ ProfilMenueErgebnis Menue::zeichneProfil(const ProfilMenueDaten& daten) {
             menueBalken(kd, ImVec2(ka.x + kRand, ty), vorschauB, std::round(4.0f * m),
                         static_cast<float>(sperre.stand) / static_cast<float>(sperre.ziel), stilFarbe(s.akzent, 0.9f));
             if (ueber) {
-                ImGui::SetTooltip("%s", Tf("profil.stand", "{0} von {1}", {tausender(sperre.stand), tausender(sperre.ziel)}).c_str());
+                ImGui::SetTooltip("%s", Tf("profile.of", "{0} of {1}", {tausender(sperre.stand), tausender(sperre.ziel)}).c_str());
             }
         }
 
@@ -546,12 +546,12 @@ ProfilMenueErgebnis Menue::zeichneProfil(const ProfilMenueDaten& daten) {
         karte.aussehen = profilAnsicht(auswahl);
         karte.texturen = daten.texturen;
         karte.name = daten.name;
-        karte.status = daten.online ? T("konto.online", "Online") : T("konto.offline_stand", "Offline-Stand");
+        karte.status = daten.online ? T("account.online", "Online") : T("account.offline_save", "Offline Save");
         karte.statusGut = daten.online;
         karte.level = daten.fortschritt ? spielerLevel(werte.fortschritt, daten.fortschritt->spielerXp).level : 0;
         zeichneProfilKarte(d, ka, kb, karte);
         if (profilVorschauAn_) {
-            const char* hinweis = T("profil.vorschau_hinweis", "VORSCHAU – noch gesperrt");
+            const char* hinweis = T("profile.preview_still_locked", "PREVIEW – still locked");
             const ImVec2 hm = s.fett->CalcTextSizeA(s.schrift * 0.84f, 10000.0f, 0.0f, hinweis);
             textMitSchatten(d, s.fett, s.schrift * 0.84f, ImVec2(kb.x - hm.x, ka.y - hm.y - 34.0f * m), stilFarbe(s.akzentHell), hinweis);
         }
@@ -567,14 +567,14 @@ ProfilMenueErgebnis Menue::zeichneProfil(const ProfilMenueDaten& daten) {
     const float knopfH = std::round(44.0f * m);
     const float knopfY = vp->Pos.y + bild.y - std::round(0.045f * bild.y) - knopfH;
     ImGui::SetCursorScreenPos(ImVec2(links, knopfY));
-    if (stilKnopf(T("allgemein.zurueck", "ZURÜCK"), ImVec2(std::round(190.0f * m), knopfH), true)) ergebnis.schliessen = true;
+    if (stilKnopf(T("common.back", "BACK"), ImVec2(std::round(190.0f * m), knopfH), true)) ergebnis.schliessen = true;
     ImGui::SameLine(0.0f, luecke);
-    if (stilKnopf(daten.online ? T("konto.knopf_konto", "KONTO") : T("konto.knopf_anmelden", "ANMELDEN"),
+    if (stilKnopf(daten.online ? T("account.account", "ACCOUNT") : T("account.log_in", "LOG IN"),
                   ImVec2(std::round(190.0f * m), knopfH))) {
         ergebnis.konto = true;
     }
     if (daten.drehung) {
-        const char* tipp = T("profil.drehen_hinweis", "Figur drehen: mit der Maus ziehen");
+        const char* tipp = T("profile.rotate_figure_drag_with_mouse", "Rotate figure: drag with mouse");
         const ImVec2 tm = s.normal->CalcTextSizeA(s.schrift * 0.84f, 10000.0f, 0.0f, tipp);
         textMitSchatten(d, s.normal, s.schrift * 0.84f,
                         ImVec2(vp->Pos.x + bild.x - std::round(0.062f * bild.x) - tm.x, karteOben - tm.y - 8.0f * m), stilFarbe(s.blass), tipp);
