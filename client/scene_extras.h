@@ -33,6 +33,54 @@ inline void fuegeStrichHinzu(std::vector<Instanz>& ziel, Vec3 von, Vec3 bis, flo
     ziel.push_back(macheInstanz(m, farbe, InstanzArt::Leuchtend, form));
 }
 
+// Segmentierter Leuchtring in der XZ-Ebene um `mitte`.
+inline void fuegeLeuchtRing(std::vector<Instanz>& ziel, Vec3 mitte, float radius, float dicke, int segmente,
+                            unsigned int farbe, float drehOffset, float hoehenFaktor = 0.7f, float luecke = 0.88f) {
+    if (radius <= 0.02f || segmente < 3) return;
+    const float schritt = 2.0f * PI / static_cast<float>(segmente);
+    const float segLaenge = 2.0f * radius * std::sin(0.5f * schritt) * luecke;
+    for (int i = 0; i < segmente; ++i) {
+        const float w = drehOffset + static_cast<float>(i) * schritt;
+        const Vec3 p = mitte + Vec3{std::cos(w) * radius, 0.0f, std::sin(w) * radius};
+        ziel.push_back(macheInstanz(verschiebung(p) * drehungY(-w) * skalierung({dicke, dicke * hoehenFaktor, segLaenge}),
+                                    farbe, InstanzArt::Leuchtend, Form::Quader));
+    }
+}
+
+struct LaserPunktStil {
+    float abstandFaktor = 0.0028f;
+    float minGroesse = 0.012f;
+    float maxGroesse = 0.16f;
+    float minDicke = 0.004f;
+    float versatzFaktor = 0.32f;
+    float minVersatz = 0.008f;
+    float kernAnteil = 0.50f;
+};
+
+// Leuchtender Laserpunkt (äußere Scheibe + heller Kern) senkrecht zum Strahl.
+inline void fuegeLaserPunkt(std::vector<Instanz>& ziel, Vec3 punkt, Vec3 richtung, float abstandKamera,
+                            unsigned int aussen, unsigned int kern, float skala = 1.0f,
+                            const LaserPunktStil& stil = {}) {
+    const float g = std::clamp(stil.abstandFaktor * abstandKamera, stil.minGroesse, stil.maxGroesse) * skala;
+    const Vec3 z = normiert(richtung * -1.0f);
+    Vec3 x = kreuz(std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, z);
+    x = laenge(x) > 1.0e-4f ? normiert(x) : Vec3{1.0f, 0.0f, 0.0f};
+    const Vec3 y = kreuz(z, x);
+    auto scheibe = [&](Vec3 ort, float d, float t) {
+        Mat4 m;
+        m.m[0] = x.x * d, m.m[1] = x.y * d, m.m[2] = x.z * d;
+        m.m[4] = y.x * d, m.m[5] = y.y * d, m.m[6] = y.z * d;
+        m.m[8] = z.x * t, m.m[9] = z.y * t, m.m[10] = z.z * t;
+        m.m[12] = ort.x, m.m[13] = ort.y, m.m[14] = ort.z;
+        return m;
+    };
+    const float dicke = std::max(0.32f * g, stil.minDicke);
+    const Vec3 p = punkt + z * std::max(stil.versatzFaktor * g, stil.minVersatz);
+    ziel.push_back(macheInstanz(scheibe(p, g, dicke), aussen, InstanzArt::Leuchtend, Form::Fase));
+    ziel.push_back(macheInstanz(scheibe(p + z * (0.55f * dicke), stil.kernAnteil * g, 0.55f * dicke), kern,
+                                InstanzArt::Leuchtend, Form::Fase));
+}
+
 // Kantenlängen eines (gedrehten) Quaders aus seiner Lage-Matrix, mindestens 5 cm.
 inline Vec3 oBBGroesseVon(const Mat4& quader) {
     const Vec3 sx{quader.m[0], quader.m[1], quader.m[2]};

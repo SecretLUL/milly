@@ -35,29 +35,6 @@ constexpr unsigned int GRUEN_HELL = 0xB8FFD0;
 constexpr unsigned int SPEZIAL_ORANGE = 0xFF8A2E;
 constexpr unsigned int SPEZIAL_KERN = 0xFFF0C8;
 
-void linie(std::vector<Instanz>& ziel, Vec3 von, Vec3 bis, float dicke, unsigned int farbe) {
-    const Vec3 d = bis - von;
-    const float l = laenge(d);
-    if (l < 1.0e-4f) return;
-    const Vec3 dir = d * (1.0f / l);
-    const float gier = std::atan2(dir.x, dir.z);
-    const float neig = -std::asin(std::clamp(dir.y, -1.0f, 1.0f));
-    const Mat4 lage = verschiebung((von + bis) * 0.5f) * drehungY(gier) * drehungX(neig) * skalierung({dicke, dicke, l});
-    ziel.push_back(macheInstanz(lage, farbe, InstanzArt::Leuchtend, Form::Quader));
-}
-
-void leuchtRing(std::vector<Instanz>& ziel, Vec3 mitte, float radius, float dicke, int segmente, unsigned int farbe,
-                float drehOffset, float luecke = 0.86f) {
-    const float schritt = 2.0f * PI / static_cast<float>(segmente);
-    const float segLaenge = 2.0f * radius * std::sin(0.5f * schritt) * luecke;
-    for (int i = 0; i < segmente; ++i) {
-        const float w = drehOffset + static_cast<float>(i) * schritt;
-        const Vec3 p = mitte + Vec3{std::cos(w) * radius, 0.0f, std::sin(w) * radius};
-        const Mat4 m = verschiebung(p) * drehungY(-w) * skalierung({dicke, dicke * 0.5f, segLaenge});
-        ziel.push_back(macheInstanz(m, farbe, InstanzArt::Leuchtend, Form::Quader));
-    }
-}
-
 // Helle Spezial-Leuchtspuren (nur Darstellung): aus den Ereignissen des letzten Takts gesammelt, kurz sichtbar.
 struct SpezialSpur {
     Vec3 von, richtung;
@@ -150,17 +127,17 @@ void ergaenzeSzeneFeldNeu(const Welt& welt, const SpielZustand& z, const KameraD
         const float r = radius * (0.25f + 0.75f * aufbau * aufbau * (3.0f - 2.0f * aufbau));
         const Vec3 boden = st.ort + Vec3{0.0f, 0.035f, 0.0f};
         // Äußerer Ring (kräftig) + feiner innerer Ring + langsam drehender gestrichelter Mittelring
-        leuchtRing(ohneSchatten, boden, r, 0.085f, 64, skaliereRgbGerundet(GRUEN_RING, (0.55f + 0.45f * puls) * blink * sichtbar),
-                   t * 0.15f, 0.92f);
-        leuchtRing(ohneSchatten, boden + Vec3{0.0f, 0.004f, 0.0f}, r - 0.16f, 0.03f, 48,
-                   skaliereRgbGerundet(GRUEN_HELL, 0.35f * puls * blink * sichtbar), -t * 0.2f, 0.80f);
-        leuchtRing(ohneSchatten, boden, r * 0.55f, 0.04f, 20, skaliereRgbGerundet(GRUEN_RING, 0.45f * blink * sichtbar), t * 0.6f,
-                   0.45f);
+        fuegeLeuchtRing(ohneSchatten, boden, r, 0.085f, 64,
+                        skaliereRgbGerundet(GRUEN_RING, (0.55f + 0.45f * puls) * blink * sichtbar), t * 0.15f, 0.5f, 0.92f);
+        fuegeLeuchtRing(ohneSchatten, boden + Vec3{0.0f, 0.004f, 0.0f}, r - 0.16f, 0.03f, 48,
+                        skaliereRgbGerundet(GRUEN_HELL, 0.35f * puls * blink * sichtbar), -t * 0.2f, 0.5f, 0.80f);
+        fuegeLeuchtRing(ohneSchatten, boden, r * 0.55f, 0.04f, 20, skaliereRgbGerundet(GRUEN_RING, 0.45f * blink * sichtbar),
+                        t * 0.6f, 0.5f, 0.45f);
         // Puls-Welle: läuft alle 1,2 s von der Mitte nach außen und verblasst
         const float wellenT = std::fmod(t + fi * 0.37f, 1.2f) / 1.2f;
         const float wellenR = 0.45f + (r - 0.45f) * wellenT;
-        leuchtRing(ohneSchatten, boden + Vec3{0.0f, 0.006f, 0.0f}, wellenR, 0.05f, 40,
-                   skaliereRgbGerundet(GRUEN_HELL, (1.0f - wellenT) * 0.85f * sichtbar), 0.0f, 0.75f);
+        fuegeLeuchtRing(ohneSchatten, boden + Vec3{0.0f, 0.006f, 0.0f}, wellenR, 0.05f, 40,
+                        skaliereRgbGerundet(GRUEN_HELL, (1.0f - wellenT) * 0.85f * sichtbar), 0.0f, 0.5f, 0.75f);
         // Ganz leicht grün getönte, flache Bodenscheibe als ruhiger Untergrund des Rings
         bild.welt.push_back(macheInstanz(verschiebung(st.ort + Vec3{0.0f, 0.012f, 0.0f}) *
                                              skalierung({2.0f * r, 0.01f, 2.0f * r}),
@@ -219,8 +196,8 @@ void ergaenzeSzeneFeldNeu(const Welt& welt, const SpielZustand& z, const KameraD
         if (ende - anfang < 0.3f) continue;
         const Vec3 a = s.von + s.richtung * anfang;
         const Vec3 b = s.von + s.richtung * ende;
-        linie(ohneSchatten, a, b, 0.032f, SPEZIAL_ORANGE);
-        linie(ohneSchatten, a + s.richtung * 0.5f, b, 0.013f, SPEZIAL_KERN);
+        fuegeStrichHinzu(ohneSchatten, a, b, 0.032f, SPEZIAL_ORANGE);
+        fuegeStrichHinzu(ohneSchatten, a + s.richtung * 0.5f, b, 0.013f, SPEZIAL_KERN);
     }
 }
 

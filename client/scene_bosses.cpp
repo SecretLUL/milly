@@ -33,40 +33,6 @@ void fuegeRohrZwischenHinzu(std::vector<Instanz>& ziel, Vec3 von, Vec3 bis, floa
     ziel.push_back(macheInstanz(m, farbe, art, Form::Zylinder));
 }
 
-void fuegeLaserPunkt(std::vector<Instanz>& ziel, Vec3 punkt, Vec3 richtung, float abstandKamera, unsigned int aussen,
-                     unsigned int kern, float skala = 1.0f) {
-    const float g = std::clamp(0.0028f * abstandKamera, 0.012f, 0.16f) * skala;
-    const Vec3 z = normiert(richtung * -1.0f);
-    Vec3 x = kreuz(std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, z);
-    x = laenge(x) > 1.0e-4f ? normiert(x) : Vec3{1.0f, 0.0f, 0.0f};
-    const Vec3 y = kreuz(z, x);
-    auto scheibe = [&](Vec3 ort, float d, float t) {
-        Mat4 m;
-        m.m[0] = x.x * d, m.m[1] = x.y * d, m.m[2] = x.z * d;
-        m.m[4] = y.x * d, m.m[5] = y.y * d, m.m[6] = y.z * d;
-        m.m[8] = z.x * t, m.m[9] = z.y * t, m.m[10] = z.z * t;
-        m.m[12] = ort.x, m.m[13] = ort.y, m.m[14] = ort.z;
-        return m;
-    };
-    const float dicke = std::max(0.32f * g, 0.004f);
-    const Vec3 p = punkt + z * std::max(0.32f * g, 0.008f);
-    ziel.push_back(macheInstanz(scheibe(p, g, dicke), aussen, InstanzArt::Leuchtend, Form::Fase));
-    ziel.push_back(macheInstanz(scheibe(p + z * (0.55f * dicke), 0.50f * g, 0.55f * dicke), kern, InstanzArt::Leuchtend,
-                                Form::Fase));
-}
-
-void fuegeLeuchtRing(std::vector<Instanz>& ziel, Vec3 mitte, float radius, float dicke, int segmente, unsigned int farbe,
-                     float drehOffset) {
-    const float schritt = 2.0f * PI / static_cast<float>(segmente);
-    const float segLaenge = 2.0f * radius * std::sin(0.5f * schritt) * 0.84f;
-    for (int i = 0; i < segmente; ++i) {
-        const float w = drehOffset + static_cast<float>(i) * schritt;
-        const Vec3 p = mitte + Vec3{std::cos(w) * radius, 0.0f, std::sin(w) * radius};
-        ziel.push_back(macheInstanz(verschiebung(p) * drehungY(-w) * skalierung({dicke, dicke * 0.7f, segLaenge}), farbe,
-                                    InstanzArt::Leuchtend, Form::Quader));
-    }
-}
-
 float strahlClippeAnWelt(const Welt& welt, Vec3 start, Vec3 dir, float maxLen) {
     float beste = maxLen;
     for (const Block& b : welt.bloecke()) {
@@ -530,7 +496,7 @@ void fuegePhantomExtrasHinzu(std::vector<Instanz>& welt, std::vector<Instanz>& o
 
         // Leuchtender Teleport-Ankunftsring um die Füße des Phantoms
         fuegeLeuchtRing(ohneSchatten, nach + Vec3{0.0f, 0.08f, 0.0f}, 0.45f + 0.65f * (1.0f - ef), 0.045f * ef, 12,
-                        skaliereRgb(0x36FFE4, ef), t * 5.0f);
+                        skaliereRgb(0x36FFE4, ef), t * 5.0f, 0.7f, 0.84f);
     }
 }
 
@@ -596,9 +562,9 @@ void fuegeTechnikerDrohneHinzu(std::vector<Instanz>& welt, std::vector<Instanz>&
 
         // Zwei dezente, klar lesbare Schutzfeld-Ringe um den Techniker
         const Vec3 ringBasis = soldat.figur.pos + Vec3{0.0f, 1.18f + 0.06f * std::sin(t * 3.0f), 0.0f};
-        fuegeLeuchtRing(ohneSchatten, ringBasis, 0.56f, 0.022f, 12, skaliereRgb(energieHex, 0.78f * puls), t * 1.4f);
+        fuegeLeuchtRing(ohneSchatten, ringBasis, 0.56f, 0.022f, 12, skaliereRgb(energieHex, 0.78f * puls), t * 1.4f, 0.7f, 0.84f);
         fuegeLeuchtRing(ohneSchatten, soldat.figur.pos + Vec3{0.0f, 0.72f - 0.05f * std::sin(t * 2.6f), 0.0f}, 0.50f, 0.018f,
-                        10, skaliereRgb(energieHex, 0.60f * puls), -t * 1.9f);
+                        10, skaliereRgb(energieHex, 0.60f * puls), -t * 1.9f, 0.7f, 0.84f);
     }
 }
 
@@ -729,7 +695,7 @@ void ergaenzeSzeneBosse(const Welt& welt, const SpielZustand& z, const KameraDat
         // Bei Aggro-Twist: zusätzlicher pulsierender roter Warn-Halo rund um den Geschützkopf!
         if (sg.prioAktiv) {
             fuegeLeuchtRing(ohneSchatten, kopfOrt + Vec3{0.0f, 0.22f, 0.0f}, 0.26f + 0.06f * aggroPuls, 0.024f, 8,
-                            skaliereRgb(0xFF2410, 0.65f + 0.35f * aggroPuls), t * 6.0f);
+                            skaliereRgb(0xFF2410, 0.65f + 0.35f * aggroPuls), t * 6.0f, 0.7f, 0.84f);
         }
 
         // 3. Mündungsfeuer-Stern beim Schießen

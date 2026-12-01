@@ -1,5 +1,6 @@
 #include "core/account.h"
 #include "core/file.h"
+#include "core/rate_limit.h"
 #include "core/text_helpers.h"
 
 #include <algorithm>
@@ -63,10 +64,6 @@ bool leseDateiGanz(const std::string& pfad, std::string* inhalt) {
     if (!ein) return false;
     inhalt->assign((std::istreambuf_iterator<char>(ein)), std::istreambuf_iterator<char>());
     return true;
-}
-
-void bereinigeZeitfenster(std::deque<std::int64_t>& zeiten, std::int64_t grenze) {
-    while (!zeiten.empty() && zeiten.front() < grenze) zeiten.pop_front();
 }
 
 } // namespace

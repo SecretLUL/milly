@@ -84,6 +84,7 @@ add_library(milly_spiel STATIC
   keys.cpp
   text.cpp
   audio.cpp
+  audio_synth.cpp
   audio_equipment.cpp
   audio_events.cpp
   audio_coop_ping.cpp
@@ -94,7 +95,8 @@ add_library(milly_spiel STATIC
   workbench_modify.cpp
   workbench_switcher.cpp
   workbench_values.cpp
-  renderer.cpp)
+  renderer.cpp
+  renderer_meshes.cpp)
 
 if(WIN32)
   target_sources(milly_spiel PRIVATE

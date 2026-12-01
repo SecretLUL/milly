@@ -16,40 +16,7 @@ namespace milly {
 
 namespace {
 
-void fuegeLeuchtRing(std::vector<Instanz>& ziel, Vec3 mitte, float radius, float dicke, int segmente, unsigned int farbe,
-                     float drehOffset, float hoehenFaktor = 0.7f) {
-    if (radius <= 0.02f || segmente < 3) return;
-    const float schritt = 2.0f * PI / static_cast<float>(segmente);
-    const float segLaenge = 2.0f * radius * std::sin(0.5f * schritt) * 0.88f;
-    for (int i = 0; i < segmente; ++i) {
-        const float w = drehOffset + static_cast<float>(i) * schritt;
-        const Vec3 p = mitte + Vec3{std::cos(w) * radius, 0.0f, std::sin(w) * radius};
-        ziel.push_back(macheInstanz(verschiebung(p) * drehungY(-w) * skalierung({dicke, dicke * hoehenFaktor, segLaenge}),
-                                    farbe, InstanzArt::Leuchtend, Form::Quader));
-    }
-}
-
-void fuegeLaserPunkt(std::vector<Instanz>& ziel, Vec3 punkt, Vec3 richtung, float abstandKamera, unsigned int aussen,
-                     unsigned int kern, float skala = 1.0f) {
-    const float g = std::clamp(0.0034f * abstandKamera, 0.024f, 0.24f) * skala;
-    const Vec3 z = normiert(richtung * -1.0f);
-    Vec3 x = kreuz(std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, z);
-    x = laenge(x) > 1.0e-4f ? normiert(x) : Vec3{1.0f, 0.0f, 0.0f};
-    const Vec3 y = kreuz(z, x);
-    auto scheibe = [&](Vec3 ort, float d, float t) {
-        Mat4 m;
-        m.m[0] = x.x * d, m.m[1] = x.y * d, m.m[2] = x.z * d;
-        m.m[4] = y.x * d, m.m[5] = y.y * d, m.m[6] = y.z * d;
-        m.m[8] = z.x * t, m.m[9] = z.y * t, m.m[10] = z.z * t;
-        m.m[12] = ort.x, m.m[13] = ort.y, m.m[14] = ort.z;
-        return m;
-    };
-    const float dicke = std::max(0.32f * g, 0.005f);
-    const Vec3 p = punkt + z * std::max(0.30f * g, 0.010f);
-    ziel.push_back(macheInstanz(scheibe(p, g, dicke), aussen, InstanzArt::Leuchtend, Form::Fase));
-    ziel.push_back(macheInstanz(scheibe(p + z * (0.55f * dicke), 0.52f * g, 0.55f * dicke), kern, InstanzArt::Leuchtend,
-                                Form::Fase));
-}
+constexpr LaserPunktStil VEX_LASER_STIL{0.0034f, 0.024f, 0.24f, 0.005f, 0.30f, 0.010f, 0.52f};
 
 float bodenHoeheUnter(const Welt& welt, Vec3 ort, float maxTiefe = 32.0f) {
     const Vec3 start = ort + Vec3{0.0f, 0.45f, 0.0f};
@@ -627,7 +594,7 @@ void ergaenzeSzeneVex(const Welt& welt, const SpielZustand& z, const KameraDaten
                                                 0xFFF2CC, InstanzArt::Leuchtend, Form::Fase));
             // Klarer Zielpunkt & pulsierender Zielring am Auftreffpunkt
             const float abstKam = laenge(nach - kamera.auge);
-            fuegeLaserPunkt(ohneSchatten, nach, dir, abstKam, 0xFF1A08, 0xFFF4D0, 1.75f);
+            fuegeLaserPunkt(ohneSchatten, nach, dir, abstKam, 0xFF1A08, 0xFFF4D0, 1.75f, VEX_LASER_STIL);
             fuegeLeuchtRing(ohneSchatten, nach, 0.34f + 0.12f * puls, 0.032f, 12, rotAussen, t * 5.0f);
         }
     }
@@ -651,7 +618,7 @@ void ergaenzeSzeneVex(const Welt& welt, const SpielZustand& z, const KameraDaten
                 const unsigned int strahlRot = mischeFarbe(0xFF2A0C, 0xFF701E, puls);
                 fuegeStrichHinzu(ohneSchatten, start, ziel, 0.022f + 0.008f * puls, strahlRot);
                 fuegeStrichHinzu(ohneSchatten, start, ziel, 0.009f, 0xFFE0A4);
-                fuegeLaserPunkt(ohneSchatten, ziel, dir, laenge(ziel - kamera.auge), 0xFF3410, 0xFFF0C4, 1.35f);
+                fuegeLaserPunkt(ohneSchatten, ziel, dir, laenge(ziel - kamera.auge), 0xFF3410, 0xFFF0C4, 1.35f, VEX_LASER_STIL);
             }
             // Deutlicher Gefahren-Zielkreis am Boden unter jedem der 3 Raketen-Ziele
             const float bodenY = bodenHoeheUnter(welt, ziel, 12.0f);
