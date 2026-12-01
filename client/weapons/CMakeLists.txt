@@ -1,4 +1,4 @@
-# Reine C++20-Bibliothek für alle 16 3D-Waffenmodelle und den 3D-Geometrie-Prüfer.
+# Reine C++20-Bibliothek für alle 18 3D-Waffenmodelle (17 Werkbank-Waffen + Minigun) und den 3D-Geometrie-Prüfer.
 # Bewusst ohne raylib/OpenGL/Windows, damit auch milly_tests (Windows & Linux)
 # alle Waffenmodelle mathematisch prüfen können.
 add_library(milly_waffenmodell STATIC

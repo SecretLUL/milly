@@ -235,7 +235,7 @@ TEST_CASE("Phase-1-Boss Phantom: Teleport-Katana-Konter, Rauch, 0,5 s Betäubung
     for (int t = 0; t < 45; ++t) {
         Eingabe e;
         e.gier = 0.0f;
-        e.tasten = (t < 15) ? TASTE_FEUERN : 0; // versucht während Betäubung zu feuern
+        e.tasten = (t < 15) ? static_cast<std::uint32_t>(TASTE_FEUERN) : 0u; // versucht während Betäubung zu feuern
         spiel.schritt(e);
         if (t < 15 && spiel.zustand().waffe.munition < munitionVorStun) schossImStun = true;
         for (const Ereignis& ev : spiel.ereignisse()) {
@@ -489,7 +489,7 @@ TEST_CASE("Phase-1-Bosse: Determinismus und Koop-Snapshot-Sync unter 1350 B MTU"
         s.spawneSentryFuerTest(tIdx, {3.0f, 0.0f, 2.0f}, PI);
         Eingabe e{};
         for (int t = 0; t < 90; ++t) {
-            e.tasten = (t == 15) ? TASTE_FEUERN : 0;
+            e.tasten = (t == 15) ? static_cast<std::uint32_t>(TASTE_FEUERN) : 0u;
             s.schritt(e);
         }
         return s.pruefsumme();

@@ -145,87 +145,7 @@ void Spiel::ladeSpielerKontext(int platz) {
     z_.anzeige = sl.anzeige;
     z_.wellen.schuesse = sl.schuesse;
     z_.wellen.treffer = sl.treffer;
-
-    tastenVorher_ = sl.tastenVorher;
-    sprungPuffer_ = sl.sprungPuffer;
-    luftZeit_ = sl.luftZeit;
-    rutschPause_ = sl.rutschPause;
-    rutschRichtung_ = sl.rutschRichtung;
-    kletterSperre_ = sl.kletterSperre;
-    kletterVon_ = sl.kletterVon;
-    kletterNach_ = sl.kletterNach;
-    kletterZeit_ = sl.kletterZeit;
-    kletterDauer_ = sl.kletterDauer;
-    kletterGeduckt_ = sl.kletterGeduckt;
-    schrittStrecke_ = sl.schrittStrecke;
-    ohneTreffer_ = sl.ohneTreffer;
-    sprintet_ = sl.sprintet;
-    gierVorher_ = sl.gierVorher;
-    neigungVorher_ = sl.neigungVorher;
-    schussUhr_ = sl.schussUhr;
-    nachladeRest_ = sl.nachladeRest;
-    schussImFeuerstoss_ = sl.schussImFeuerstoss;
-    feuerRuhe_ = sl.feuerRuhe;
-    rueckZielGier_ = sl.rueckZielGier;
-    rueckZielNeigung_ = sl.rueckZielNeigung;
-    schussWunsch_ = sl.schussWunsch;
-    nachladeDauer_ = sl.nachladeDauer;
-    nachladeUnterlauf_ = sl.nachladeUnterlauf;
-    nachladeZaehler_ = sl.nachladeZaehler;
-    unterlaufUhr_ = sl.unterlaufUhr;
-    nachladeZaehlerPlatz_ = sl.nachladeZaehlerPlatz;
-    wechselZiel_ = sl.wechselZiel;
-    wechselZeit_ = sl.wechselZeit;
-    wechselDauer_ = sl.wechselDauer;
-    wechselGetauscht_ = sl.wechselGetauscht;
-    patronenGeladen_ = sl.patronenGeladen;
-    pumpUhr_ = sl.pumpUhr;
-    pumpGemeldet_ = sl.pumpGemeldet;
-    trefferImSchuss_ = sl.trefferImSchuss;
-    wackelZeit_ = sl.wackelZeit;
-    wackelStaerke_ = sl.wackelStaerke;
-    nachladenMitPatrone_ = sl.nachladenMitPatrone;
-    messerZeit_ = sl.messerZeit;
-    messerZiel_ = sl.messerZiel;
-    messerGetroffen_ = sl.messerGetroffen;
-    ausfallTempo_ = sl.ausfallTempo;
-    ausruestungSperre_ = sl.ausruestungSperre;
-    empSchockRest_ = sl.empSchockRest;
-    seitKill_ = sl.seitKill;
-    kopfSerie_ = sl.kopfSerie;
-    zielZeit_ = sl.zielZeit;
-    seitWaffenwechsel_ = sl.seitWaffenwechsel;
-    seitKlettern_ = sl.seitKlettern;
-    seitFeuerKill_ = sl.seitFeuerKill;
-    feuerKillSerie_ = sl.feuerKillSerie;
-    welleSchadenGenommen_ = sl.welleSchadenGenommen;
-    stromausfallKills_ = sl.stromausfallKills;
-    feldNeuSpieler_ = sl.feldNeu;
-    ksLuftschlagSpieler_ = sl.ksLuftschlag;
-    ksGeschuetzSpieler_ = sl.ksGeschuetz;
-    ksJuggernautSpieler_ = sl.ksJuggernaut;
-    pingSperre_ = sl.pingSperre;
-    doppelGUhr_ = sl.doppelGUhr;
-    waffeVorBoden_ = sl.waffeVorBoden;
-    downedErsatzPistoleAktiv_ = sl.downedErsatzPistoleAktiv;
-    gesicherteSekundaerWaffe_ = sl.gesicherteSekundaerWaffe;
-    gesicherterSekundaerZustand_ = sl.gesicherterSekundaerZustand;
-    leihwaffeAktiv_ = sl.leihwaffeAktiv;
-    leihwaffePlatz_ = sl.leihwaffePlatz;
-    gesicherteLeihWaffe_ = sl.gesicherteLeihWaffe;
-    gesicherterLeihZustand_ = sl.gesicherterLeihZustand;
-    gesicherteLeihKlasse_ = sl.gesicherteLeihKlasse;
-    gesicherterLeihBau_ = sl.gesicherterLeihBau;
-    hatLeihZielBau_ = sl.hatLeihZielBau;
-    leihZielKlasse_ = sl.leihZielKlasse;
-    gesicherterLeihZielBau_ = sl.gesicherterLeihZielBau;
-    leihwaffeLeerUhr_ = sl.leihwaffeLeerUhr;
-    leihwaffeWelle_ = sl.leihwaffeWelle;
-    ePlattenSperre_ = sl.ePlattenSperre;
-    sprintSchussPuffer_ = sl.sprintSchussPuffer;
-    atemWunsch_ = sl.atemWunsch;
-    messerWechselHand_ = sl.messerWechselHand;
-    flammenFeldSperre_ = sl.flammenFeldSperre;
+    p_ = sl.intern;
 }
 
 void Spiel::ladeSpielerSicht(int platz) {
@@ -253,87 +173,7 @@ void Spiel::speichereSpielerKontext(int platz) {
     sl.anzeige = z_.anzeige;
     sl.schuesse = z_.wellen.schuesse;
     sl.treffer = z_.wellen.treffer;
-
-    sl.tastenVorher = tastenVorher_;
-    sl.sprungPuffer = sprungPuffer_;
-    sl.luftZeit = luftZeit_;
-    sl.rutschPause = rutschPause_;
-    sl.rutschRichtung = rutschRichtung_;
-    sl.kletterSperre = kletterSperre_;
-    sl.kletterVon = kletterVon_;
-    sl.kletterNach = kletterNach_;
-    sl.kletterZeit = kletterZeit_;
-    sl.kletterDauer = kletterDauer_;
-    sl.kletterGeduckt = kletterGeduckt_;
-    sl.schrittStrecke = schrittStrecke_;
-    sl.ohneTreffer = ohneTreffer_;
-    sl.sprintet = sprintet_;
-    sl.gierVorher = gierVorher_;
-    sl.neigungVorher = neigungVorher_;
-    sl.schussUhr = schussUhr_;
-    sl.nachladeRest = nachladeRest_;
-    sl.schussImFeuerstoss = schussImFeuerstoss_;
-    sl.feuerRuhe = feuerRuhe_;
-    sl.rueckZielGier = rueckZielGier_;
-    sl.rueckZielNeigung = rueckZielNeigung_;
-    sl.schussWunsch = schussWunsch_;
-    sl.nachladeDauer = nachladeDauer_;
-    sl.nachladeUnterlauf = nachladeUnterlauf_;
-    sl.nachladeZaehler = nachladeZaehler_;
-    sl.unterlaufUhr = unterlaufUhr_;
-    sl.nachladeZaehlerPlatz = nachladeZaehlerPlatz_;
-    sl.wechselZiel = wechselZiel_;
-    sl.wechselZeit = wechselZeit_;
-    sl.wechselDauer = wechselDauer_;
-    sl.wechselGetauscht = wechselGetauscht_;
-    sl.patronenGeladen = patronenGeladen_;
-    sl.pumpUhr = pumpUhr_;
-    sl.pumpGemeldet = pumpGemeldet_;
-    sl.trefferImSchuss = trefferImSchuss_;
-    sl.wackelZeit = wackelZeit_;
-    sl.wackelStaerke = wackelStaerke_;
-    sl.nachladenMitPatrone = nachladenMitPatrone_;
-    sl.messerZeit = messerZeit_;
-    sl.messerZiel = messerZiel_;
-    sl.messerGetroffen = messerGetroffen_;
-    sl.ausfallTempo = ausfallTempo_;
-    sl.ausruestungSperre = ausruestungSperre_;
-    sl.empSchockRest = empSchockRest_;
-    sl.seitKill = seitKill_;
-    sl.kopfSerie = kopfSerie_;
-    sl.zielZeit = zielZeit_;
-    sl.seitWaffenwechsel = seitWaffenwechsel_;
-    sl.seitKlettern = seitKlettern_;
-    sl.seitFeuerKill = seitFeuerKill_;
-    sl.feuerKillSerie = feuerKillSerie_;
-    sl.welleSchadenGenommen = welleSchadenGenommen_;
-    sl.stromausfallKills = stromausfallKills_;
-    sl.feldNeu = feldNeuSpieler_;
-    sl.ksLuftschlag = ksLuftschlagSpieler_;
-    sl.ksGeschuetz = ksGeschuetzSpieler_;
-    sl.ksJuggernaut = ksJuggernautSpieler_;
-    sl.pingSperre = pingSperre_;
-    sl.doppelGUhr = doppelGUhr_;
-    sl.waffeVorBoden = waffeVorBoden_;
-    sl.downedErsatzPistoleAktiv = downedErsatzPistoleAktiv_;
-    sl.gesicherteSekundaerWaffe = gesicherteSekundaerWaffe_;
-    sl.gesicherterSekundaerZustand = gesicherterSekundaerZustand_;
-    sl.leihwaffeAktiv = leihwaffeAktiv_;
-    sl.leihwaffePlatz = leihwaffePlatz_;
-    sl.gesicherteLeihWaffe = gesicherteLeihWaffe_;
-    sl.gesicherterLeihZustand = gesicherterLeihZustand_;
-    sl.gesicherteLeihKlasse = gesicherteLeihKlasse_;
-    sl.gesicherterLeihBau = gesicherterLeihBau_;
-    sl.hatLeihZielBau = hatLeihZielBau_;
-    sl.leihZielKlasse = leihZielKlasse_;
-    sl.gesicherterLeihZielBau = gesicherterLeihZielBau_;
-    sl.leihwaffeLeerUhr = leihwaffeLeerUhr_;
-    sl.leihwaffeWelle = leihwaffeWelle_;
-    sl.ePlattenSperre = ePlattenSperre_;
-    sl.sprintSchussPuffer = sprintSchussPuffer_;
-    sl.atemWunsch = atemWunsch_;
-    sl.messerWechselHand = messerWechselHand_;
-    sl.flammenFeldSperre = flammenFeldSperre_;
+    sl.intern = p_;
 }
 
 bool Spiel::fuegeKoopSpielerHinzu(int platz, const std::string& name, const Loadout& loadout, bool alsZuschauer) {
@@ -381,7 +221,7 @@ bool Spiel::fuegeKoopSpielerHinzu(int platz, const std::string& name, const Load
         // Kurzer Einstiegsschutz für Nachjoiner mitten in einer laufenden Welle.
         z_.spieler.aufhebSchutzRest = std::max(werte_->koop.aufhebSchutzDauer, 4.0f);
     }
-    gierVorher_ = z_.spieler.gier;
+    p_.gierVorher = z_.spieler.gier;
     speichereSpielerKontext(platz);
     aktualisiereWellenRisikoSchwelle();
     passeVexAnSpielerzahlAn();
@@ -662,13 +502,13 @@ void Spiel::aktualisiereKoopStatus(const std::array<Eingabe, MAX_KOOP_SPIELER>& 
         helfer.spieler.kannAufheben = true;
 
         const bool haeltE = (eingaben[static_cast<std::size_t>(p)].tasten & TASTE_PLATTE) != 0;
-        const bool kannHandeln = !helfer.spieler.klettert && helfer.messerZeit < 0.0f && helfer.spieler.granateInHand == 0;
+        const bool kannHandeln = !helfer.spieler.klettert && helfer.intern.messerZeit < 0.0f && helfer.spieler.granateInHand == 0;
         if (!haeltE || !kannHandeln) continue;
 
         SpielerSlot& opfer = slots_[static_cast<std::size_t>(naechster)];
         wirdAufgehoben[static_cast<std::size_t>(naechster)] = true;
         helfer.spieler.plattenAnteil = 0.0f; // Aufheben hat Vorrang vor Panzerplatte
-        helfer.ePlattenSperre = true;
+        helfer.intern.ePlattenSperre = true;
         const float aufhebeDauer =
             std::max(KOOP_AUFHEBE_DAUER * helfer.perk.aufhebenFaktor * feldNeuAufhebeDauerFaktor(p, naechster), 0.05f);
         opfer.spieler.aufhebeFortschritt =
@@ -685,7 +525,7 @@ void Spiel::aktualisiereKoopStatus(const std::array<Eingabe, MAX_KOOP_SPIELER>& 
             opfer.spieler.gesundheit = std::max(opfer.spieler.gesundheitMax * 0.5f, 50.0f);
             opfer.spieler.ausblutRest = 0.0f;
             opfer.spieler.aufhebeFortschritt = 0.0f;
-            opfer.ohneTreffer = 0.0f;
+            opfer.intern.ohneTreffer = 0.0f;
             // Koop-Aufheb-Schutz: Helfer und Aufgehobener erhalten kurzzeitigen Schadensschutz.
             const float schutzDauer = werte_->koop.aufhebSchutzDauer;
             opfer.spieler.aufhebSchutzRest = std::max(opfer.spieler.aufhebSchutzRest, schutzDauer);
@@ -805,7 +645,6 @@ int Spiel::waehleGegnerZielKoop(std::size_t nummer) const {
 
 void Spiel::bewegeGegnerKoop() {
     const WahrnehmungWerte& wa = werte_->wahrnehmung;
-    const SoldatWerte& sw = werte_->soldat;
     raeumeGegnerAuf();
     hoereGeraeusche();
     gegnerGranatUhr_ += DT;
@@ -819,25 +658,7 @@ void Spiel::bewegeGegnerKoop() {
         g.trefferBlitz = std::max(g.trefferBlitz - DT / 0.12f, 0.0f);
         if (!g.lebt) continue;
         Figur& f = g.figur;
-        f.zucken = std::max(f.zucken - DT / 0.25f, 0.0f);
-        intern.alarm = std::max(intern.alarm - DT, 0.0f);
-        intern.granatenSperre = std::max(intern.granatenSperre - DT, 0.0f);
-        g.geblendet = std::max(g.geblendet - DT, 0.0f);
-        g.wurfAnteil = std::max(g.wurfAnteil - DT / 0.55f, 0.0f);
-        intern.taumelUhr = std::max(intern.taumelUhr - DT, 0.0f);
-        g.taumelt = intern.taumelUhr > 0.0f;
-        if (g.typ == GegnerTyp::Schildtraeger) {
-            const float offenZiel = (intern.taumelUhr > 0.0f || (g.geblendet > 0.25f && intern.lampenZeit <= 0.0f)) ? 1.0f : 0.0f;
-            g.schildOffen = naehere(g.schildOffen, offenZiel, (offenZiel > g.schildOffen ? 8.0f : 3.0f) * DT);
-        } else if (g.typ == GegnerTyp::Phantom) {
-            intern.teleportSperre = std::max(intern.teleportSperre - DT, 0.0f);
-            g.teleportEffekt = std::max(g.teleportEffekt - DT / 0.45f, 0.0f);
-        } else if (g.typ == GegnerTyp::Techniker) {
-            g.schildFeldAktiv = g.drohneAktiv;
-            if (g.drohneAktiv && g.gesundheit < intern.maxGesundheit) {
-                g.gesundheit = std::min(g.gesundheit + werte_->techniker.drohneRegenSek * DT, intern.maxGesundheit);
-            }
-        }
+        tickeGegnerStatus(i);
         for (float& zt : intern.zuletztBedroht) zt = std::min(zt + DT, 999.0f);
 
         // Brandmunition: dem ursprünglichen Schützen (intern.brandSpieler / intern.brandQuelle) gutschreiben.
@@ -875,22 +696,14 @@ void Spiel::bewegeGegnerKoop() {
             const SpielerSlot& sl = slots_[static_cast<std::size_t>(p)];
             if (!sl.waffe.lampe || sl.spieler.empRest > 0.0f) continue;
             const Vec3 pAuge = sl.spieler.ort + Vec3{0.0f, sl.spieler.augenhoehe, 0.0f};
-            const float d = laenge(kopf - pAuge);
             const Vec3 blick = blickrichtung(sl.spieler.gier + sl.spieler.rueckstossGier,
                                              sl.spieler.neigung + sl.spieler.rueckstossNeigung);
-            if (d < wa.lampeReichweite && d > 0.1f &&
-                skalar(blick, (kopf - pAuge) * (1.0f / d)) > std::cos(gradZuBogen(wa.lampeWinkel)) &&
-                sichtFrei(pAuge, kopf)) {
+            if (pruefeGegnerLampeVon(pAuge, blick, kopf)) {
                 angeleuchtet = true;
                 break;
             }
         }
-        if (angeleuchtet) {
-            intern.lampenZeit += DT;
-            if (intern.lampenZeit < wa.lampeMax) g.geblendet = std::max(g.geblendet, 2.0f * DT);
-        } else {
-            intern.lampenZeit = std::max(intern.lampenZeit - 0.5f * DT, 0.0f);
-        }
+        aktualisiereGegnerLampe(i, angeleuchtet);
 
         // Ziel-Spieler bestimmen: zuerst prüfen, ob ein Spieler sichtbar ist (nächster sichtbarer gewinnt).
         // Refactoring Phase 5: Für die Sichtprüfung reicht der schlanke Kontext (Spieler + Waffe) statt des ganzen
@@ -939,48 +752,8 @@ void Spiel::bewegeGegnerKoop() {
         }
 
         ladeSpielerKontext(ziel);
-        const SpielerZustand& s = z_.spieler;
-        float entfernung = sichtSpieler == ziel ? sichtEntfernung : laenge(auge() - gegnerAuge(i));
-        intern.sieht = sichtSpieler == ziel;
-        if (intern.sieht) {
-            irgendwerSieht = true;
-            intern.ohneSicht = 0.0f;
-            intern.seitDirektSicht = 0.0f;
-            intern.letzterSichtOrt = s.ort;
-            if (intern.ki == Ki::Kampf) {
-                intern.letzterOrt = s.ort;
-                intern.entdeckung = 1.0f;
-                if (entfernung < 8.0f && (s.gesundheit < 0.7f * s.gesundheitMax || s.amBodenLiegt)) {
-                    intern.zuletztBedroht[static_cast<std::size_t>(ziel)] = 0.0f;
-                }
-            } else {
-                float dauer = mische(wa.entdeckungNah, wa.entdeckungFern,
-                                     std::clamp((entfernung - 10.0f) / std::max(sw.sichtweite - 10.0f, 1.0f), 0.0f, 1.0f));
-                if (s.duckAnteil > 0.5f) dauer *= wa.entdeckungGeduckt;
-                if (laenge(waagerecht(s.bewegt)) < 0.5f) dauer *= wa.entdeckungStill;
-                if (z_.waffe.laserAn) dauer /= wa.laserFaktor;
-                if (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::Aggressiv) {
-                    dauer *= werte_->wellenRisiko.aggressivReaktionFaktor;
-                }
-                intern.entdeckung += DT / std::max(dauer, 0.01f);
-                if (intern.entdeckung >= 1.0f) beginneKampf(i, true);
-            }
-        } else {
-            intern.ohneSicht += DT;
-            intern.seitDirektSicht += DT;
-            if (intern.ki != Ki::Kampf) intern.entdeckung = std::max(intern.entdeckung - 0.4f * DT, 0.0f);
-        }
-
-        loeseStau(i, entfernung);
-        intern.kiUhr -= DT;
-        if (intern.kiUhr <= 0.0f) denkeGegner(i);
-        if (intern.ki == Ki::Kampf) {
-            gegnerKampf(i, entfernung);
-        } else {
-            f.anschlag = naehere(f.anschlag, 0.0f, 3.0f * DT);
-            f.ducken = naehere(f.ducken, 0.0f, 4.0f * DT);
-            if (z_.soldaten[i].typ == GegnerTyp::Sniper) sniperSchautZurStelle(i);
-        }
+        const float entfernung = sichtSpieler == ziel ? sichtEntfernung : laenge(auge() - gegnerAuge(i));
+        if (schrittGegnerSichtUndKampf(i, sichtSpieler == ziel, entfernung, ziel)) irgendwerSieht = true;
         speichereSpielerKontext(ziel);
     }
 
@@ -1056,12 +829,12 @@ void Spiel::schrittKoop(const std::array<Eingabe, MAX_KOOP_SPIELER>& eingaben,
         }
         ladeSpielerKontext(p);
         if ((e.tasten & TASTE_PLATTE) == 0) {
-            ePlattenSperre_ = false;
+            p_.ePlattenSperre = false;
         }
         // Track C: Am-Boden-Pistole synchronisieren (beim Übergang in Downed aktivieren, sonst sauber beenden).
         if (z_.spieler.amBodenLiegt && !z_.spieler.ausgeblutet && !z_.spieler.tot) {
             aktiviereBodenPistole();
-        } else if (waffeVorBoden_ >= 100) {
+        } else if (p_.waffeVorBoden >= 100) {
             beendeBodenPistole();
         }
 
@@ -1122,19 +895,19 @@ void Spiel::schrittKoop(const std::array<Eingabe, MAX_KOOP_SPIELER>& eingaben,
             if (sl.spieler.hebeAufZiel >= 0 || sl.spieler.kannAufheben) {
                 eAusr.tasten &= ~TASTE_PLATTE;
                 eEvents.tasten &= ~TASTE_PLATTE;
-                if ((e.tasten & TASTE_PLATTE) != 0) ePlattenSperre_ = true;
+                if ((e.tasten & TASTE_PLATTE) != 0) p_.ePlattenSperre = true;
             } else if (z_.spieler.interaktionArt == 3) {
                 eAusr.tasten &= ~TASTE_PLATTE;
-                if ((e.tasten & TASTE_PLATTE) != 0) ePlattenSperre_ = true;
+                if ((e.tasten & TASTE_PLATTE) != 0) p_.ePlattenSperre = true;
             } else if (versucheInteraktionE(eAusr)) {
                 eAusr.tasten &= ~TASTE_PLATTE;
                 eEvents.tasten &= ~TASTE_PLATTE;
-                ePlattenSperre_ = true;
-            } else if (z_.spieler.interaktionArt == 4 && neuGedrueckt(e.tasten, tastenVorher_, TASTE_PLATTE)) {
+                p_.ePlattenSperre = true;
+            } else if (z_.spieler.interaktionArt == 4 && neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_PLATTE)) {
                 eAusr.tasten &= ~TASTE_PLATTE;
-                ePlattenSperre_ = true;
+                p_.ePlattenSperre = true;
             }
-            if (ePlattenSperre_) {
+            if (p_.ePlattenSperre) {
                 eAusr.tasten &= ~TASTE_PLATTE;
             }
             bedieneAusruestung(eAusr);
@@ -1175,9 +948,9 @@ void Spiel::schrittKoop(const std::array<Eingabe, MAX_KOOP_SPIELER>& eingaben,
             }
         }
 
-        tastenVorher_ = e.tasten;
-        gierVorher_ = z_.spieler.gier;
-        neigungVorher_ = z_.spieler.neigung;
+        p_.tastenVorher = e.tasten;
+        p_.gierVorher = z_.spieler.gier;
+        p_.neigungVorher = z_.spieler.neigung;
         speichereSpielerKontext(p);
     }
 
@@ -1207,11 +980,11 @@ void Spiel::schrittKoop(const std::array<Eingabe, MAX_KOOP_SPIELER>& eingaben,
     for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
         const SpielerSlot& sl = slots_[static_cast<std::size_t>(p)];
         if (!sl.belegt) continue;
-        if (sl.spieler.amBodenLiegt && !sl.spieler.ausgeblutet && !sl.spieler.tot && sl.waffeVorBoden < 100) {
+        if (sl.spieler.amBodenLiegt && !sl.spieler.ausgeblutet && !sl.spieler.tot && sl.intern.waffeVorBoden < 100) {
             ladeSpielerKontext(p);
             aktiviereBodenPistole();
             speichereSpielerKontext(p);
-        } else if (!sl.spieler.amBodenLiegt && sl.waffeVorBoden >= 100) {
+        } else if (!sl.spieler.amBodenLiegt && sl.intern.waffeVorBoden >= 100) {
             ladeSpielerKontext(p);
             beendeBodenPistole();
             speichereSpielerKontext(p);
@@ -1462,7 +1235,7 @@ void Spiel::schrittClientVorhersage(const Eingabe& eingabe) {
     // Wenn der Spieler ausgeblutet/tot ist, bewegt er sich nicht selbst.
     if (!z_.spieler.ausgeblutet && !z_.spieler.tot) {
         // Ausrüstungs-Sperre, Stim-Timer & Buff-Multiplikatoren lokal spiegeln (verhindert Rubberbanding & Schuss-Desync).
-        ausruestungSperre_ = std::max(ausruestungSperre_ - DT, 0.0f);
+        p_.ausruestungSperre = std::max(p_.ausruestungSperre - DT, 0.0f);
         if (z_.spieler.stimAnteil > 0.0f) {
             z_.spieler.stimAnteil = std::max(z_.spieler.stimAnteil - DT / std::max(werte_->stim.anwendungDauer, 0.10f), 0.0f);
         }
@@ -1525,20 +1298,20 @@ void Spiel::schrittClientVorhersage(const Eingabe& eingabe) {
                         TASTE_STREAK_3,
                     };
                     const bool abbrechen =
-                        neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_ZIELEN) ||
-                        neuGedrueckt(eingabe.tasten, tastenVorher_, STREAK_TASTEN[static_cast<std::size_t>(moerserPlatz)]) ||
-                        neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_WAFFE_1) ||
-                        neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_WAFFE_2) ||
-                        neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_WAFFE_3) ||
-                        neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_WAFFE_WECHSEL) ||
-                        neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_WAFFE_MESSER);
+                        neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_ZIELEN) ||
+                        neuGedrueckt(eingabe.tasten, p_.tastenVorher, STREAK_TASTEN[static_cast<std::size_t>(moerserPlatz)]) ||
+                        neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_WAFFE_1) ||
+                        neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_WAFFE_2) ||
+                        neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_WAFFE_3) ||
+                        neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_WAFFE_WECHSEL) ||
+                        neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_WAFFE_MESSER);
                     const bool bestaetigen =
-                        neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_FEUERN) && z_.spieler.moerserZielGueltig;
+                        neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_FEUERN) && z_.spieler.moerserZielGueltig;
                     if (abbrechen || bestaetigen) {
                         z_.spieler.moerserZielt = false;
                         z_.spieler.moerserZielGueltig = false;
                         z_.spieler.moerserDachBlockiert = false;
-                        ausruestungSperre_ = std::max(ausruestungSperre_, bestaetigen ? 0.25f : 0.18f);
+                        p_.ausruestungSperre = std::max(p_.ausruestungSperre, bestaetigen ? 0.25f : 0.18f);
                     }
                 }
             } else {
@@ -1554,13 +1327,13 @@ void Spiel::schrittClientVorhersage(const Eingabe& eingabe) {
                     for (int platz = 0; platz < KILLSTREAK_PLAETZE; ++platz) {
                         if (loadout_.killstreaks[static_cast<std::size_t>(platz)] == KillstreakArt::Moerserschlag &&
                             (z_.spieler.streakBereitMaske & static_cast<std::uint8_t>(1u << platz)) != 0 &&
-                            neuGedrueckt(eingabe.tasten, tastenVorher_, STREAK_TASTEN[static_cast<std::size_t>(platz)])) {
+                            neuGedrueckt(eingabe.tasten, p_.tastenVorher, STREAK_TASTEN[static_cast<std::size_t>(platz)])) {
                             z_.spieler.moerserZielt = true;
                             z_.spieler.zielAnteil = 0.0f;
                             z_.waffe.laedtNach = false;
                             z_.waffe.nachladeAnteil = 0.0f;
-                            nachladeRest_ = 0.0f;
-                            wechselZiel_ = -1;
+                            p_.nachladeRest = 0.0f;
+                            p_.wechselZiel = -1;
                             z_.spieler.wechselAnteil = 0.0f;
                             aktualisiereMoerserZiel();
                             break;
@@ -1573,9 +1346,9 @@ void Spiel::schrittClientVorhersage(const Eingabe& eingabe) {
                 z_.spieler.wurfAnteil > 0.5f || z_.spieler.stimAnteil > 0.0f || z_.spieler.hebeAufAnteil > 0.0f) {
                 z_.waffe.laedtNach = false;
                 z_.waffe.nachladeAnteil = 0.0f;
-                nachladeRest_ = 0.0f;
+                p_.nachladeRest = 0.0f;
                 if (z_.spieler.messerAnteil > 0.0f || z_.spieler.stimAnteil > 0.0f) {
-                    ausruestungSperre_ = std::max(ausruestungSperre_, DT);
+                    p_.ausruestungSperre = std::max(p_.ausruestungSperre, DT);
                 }
             }
             // 0-ms-Sofort-Abbruch bei Ausrüstungs-Eingabe während des Nachladens (noch vor dem nächsten Server-Snapshot).
@@ -1584,19 +1357,19 @@ void Spiel::schrittClientVorhersage(const Eingabe& eingabe) {
                     (eingabe.tasten & TASTE_PLATTE) != 0 && z_.spieler.ersatzPlatten > 0 &&
                     z_.spieler.panzerung < z_.spieler.panzerungMax - 0.01f && !z_.spieler.kannAufheben &&
                     !z_.spieler.kannInteragieren;
-                const bool startetMesser = neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_MESSER);
+                const bool startetMesser = neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_MESSER);
                 const bool startetGranate =
-                    neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_GRANATE) && z_.spieler.splitterGranaten > 0;
+                    neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_GRANATE) && z_.spieler.splitterGranaten > 0;
                 const bool startetTaktik =
-                    neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_TAKTISCH) && z_.spieler.taktischeGranaten > 0;
+                    neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_TAKTISCH) && z_.spieler.taktischeGranaten > 0;
                 const bool startetFeld =
-                    neuGedrueckt(eingabe.tasten, tastenVorher_, TASTE_FELD_AUSRUESTUNG) && z_.spieler.feldLadung >= 0.999f &&
+                    neuGedrueckt(eingabe.tasten, p_.tastenVorher, TASTE_FELD_AUSRUESTUNG) && z_.spieler.feldLadung >= 0.999f &&
                     static_cast<FeldAusruestungArt>(std::clamp(static_cast<int>(z_.spieler.feldArt), 0, FELD_ANZAHL - 1)) !=
                         FeldAusruestungArt::SpezialMagazin;
                 if (startetPlatte || startetMesser || startetGranate || startetTaktik || startetFeld) {
                     z_.waffe.laedtNach = false;
                     z_.waffe.nachladeAnteil = 0.0f;
-                    nachladeRest_ = 0.0f;
+                    p_.nachladeRest = 0.0f;
                 }
             }
             // Grundgerüst 29.11.2026: Spezial-Magazin („feld“), Napalm-Zielgerät („luftschlag“),
@@ -1617,9 +1390,9 @@ void Spiel::schrittClientVorhersage(const Eingabe& eingabe) {
     aktualisiereAnzeige();
     pflegeClientLeichen();
 
-    tastenVorher_ = eingabe.tasten;
-    gierVorher_ = z_.spieler.gier;
-    neigungVorher_ = z_.spieler.neigung;
+    p_.tastenVorher = eingabe.tasten;
+    p_.gierVorher = z_.spieler.gier;
+    p_.neigungVorher = z_.spieler.neigung;
 }
 
 void Spiel::synchronisiereClientWaffe(int aktiverPlatz, const WaffenZustand& aktivWaffe,
@@ -1643,40 +1416,40 @@ void Spiel::synchronisiereClientWaffe(int aktiverPlatz, const WaffenZustand& akt
     const bool hatLeih = (leihPlatz < static_cast<std::uint8_t>(n)) && (leihSaat != 0u);
     if (hatLeih) {
         const int lp = static_cast<int>(leihPlatz);
-        if (!leihwaffeAktiv_) {
-            gesicherteLeihKlasse_ = waffen_[static_cast<std::size_t>(lp)].klasse;
-            gesicherterLeihBau_ = loadout_.bauVon(gesicherteLeihKlasse_);
-            gesicherteLeihWaffe_ = waffen_[static_cast<std::size_t>(lp)];
-            gesicherterLeihZustand_ = z_.waffenPlaetze[static_cast<std::size_t>(lp)];
-        } else if (hatLeihZielBau_) {
-            loadout_.bauVon(leihZielKlasse_) = gesicherterLeihZielBau_;
-            hatLeihZielBau_ = false;
+        if (!p_.leihwaffeAktiv) {
+            p_.gesicherteLeihKlasse = waffen_[static_cast<std::size_t>(lp)].klasse;
+            p_.gesicherterLeihBau = loadout_.bauVon(p_.gesicherteLeihKlasse);
+            p_.gesicherteLeihWaffe = waffen_[static_cast<std::size_t>(lp)];
+            p_.gesicherterLeihZustand = z_.waffenPlaetze[static_cast<std::size_t>(lp)];
+        } else if (p_.hatLeihZielBau) {
+            loadout_.bauVon(p_.leihZielKlasse) = p_.gesicherterLeihZielBau;
+            p_.hatLeihZielBau = false;
         }
         const WaffenKlasse leihKl = static_cast<WaffenKlasse>(
             std::clamp(plaetze[static_cast<std::size_t>(lp)].klasse, 0, WAFFEN_ANZAHL - 1));
-        if (leihKl != gesicherteLeihKlasse_) {
-            hatLeihZielBau_ = true;
-            leihZielKlasse_ = leihKl;
-            gesicherterLeihZielBau_ = loadout_.bauVon(leihKl);
+        if (leihKl != p_.gesicherteLeihKlasse) {
+            p_.hatLeihZielBau = true;
+            p_.leihZielKlasse = leihKl;
+            p_.gesicherterLeihZielBau = loadout_.bauVon(leihKl);
         }
         z_.spieler.hatLeihwaffe = true;
         z_.spieler.leihwaffePlatz = leihPlatz;
         z_.spieler.leihwaffeSaat = leihSaat;
-        leihwaffeAktiv_ = true;
-        leihwaffePlatz_ = lp;
-    } else if (leihwaffeAktiv_) {
+        p_.leihwaffeAktiv = true;
+        p_.leihwaffePlatz = lp;
+    } else if (p_.leihwaffeAktiv) {
         // Server hat die Leih-Waffe zurückgegeben (true -> false): echten Original-Bau & Slot sofort wiederherstellen!
-        const int lp = std::clamp(leihwaffePlatz_, 0, n - 1);
-        if (hatLeihZielBau_) {
-            loadout_.bauVon(leihZielKlasse_) = gesicherterLeihZielBau_;
-            hatLeihZielBau_ = false;
+        const int lp = std::clamp(p_.leihwaffePlatz, 0, n - 1);
+        if (p_.hatLeihZielBau) {
+            loadout_.bauVon(p_.leihZielKlasse) = p_.gesicherterLeihZielBau;
+            p_.hatLeihZielBau = false;
         }
-        loadout_.bauVon(gesicherteLeihKlasse_) = gesicherterLeihBau_;
+        loadout_.bauVon(p_.gesicherteLeihKlasse) = p_.gesicherterLeihBau;
         const WaffenKlasse slotKl = static_cast<WaffenKlasse>(
             std::clamp(plaetze[static_cast<std::size_t>(lp)].klasse, 0, WAFFEN_ANZAHL - 1));
         waffen_[static_cast<std::size_t>(lp)] = baueWaffeMitPerks(loadout_.bauVon(slotKl), slotKl);
-        leihwaffeAktiv_ = false;
-        leihwaffePlatz_ = 0;
+        p_.leihwaffeAktiv = false;
+        p_.leihwaffePlatz = 0;
         z_.spieler.hatLeihwaffe = false;
         z_.spieler.leihwaffePlatz = 255;
         z_.spieler.leihwaffeSaat = 0;
@@ -1711,13 +1484,13 @@ void Spiel::synchronisiereClientWaffe(int aktiverPlatz, const WaffenZustand& akt
 
     aktualisiereSpielerBuffs();
     syncWaffenZustand();
-    wechselZiel_ = -1;
-    wechselZeit_ = 0.0f;
-    wechselGetauscht_ = false;
+    p_.wechselZiel = -1;
+    p_.wechselZeit = 0.0f;
+    p_.wechselGetauscht = false;
     z_.spieler.wechselAnteil = 0.0f;
-    nachladeRest_ = 0.0f;
-    schussWunsch_ = 0;
-    pumpUhr_ = -1.0f;
+    p_.nachladeRest = 0.0f;
+    p_.schussWunsch = 0;
+    p_.pumpUhr = -1.0f;
     z_.waffe.pumpAnteil = 0.0f;
 }
 
@@ -1732,22 +1505,22 @@ void Spiel::synchronisiereClientNachladen(bool serverLaedtNach, float serverNach
             dauer = (waffe_.unterlauf == UnterlaufArt::Granatwerfer ? werte_->granatwerfer.nachladezeit
                                                                     : werte_->schrot.nachladezeit) *
                     perk_.nachladeFaktor;
-        } else if (waffe_.einzelnNachladen && feldNeuSpieler_.smLaedtSpezial) {
+        } else if (waffe_.einzelnNachladen && p_.feldNeu.smLaedtSpezial) {
             dauer = std::max(waffe_.nachladezeit * 2.0f, 0.9f);
         } else if (!waffe_.einzelnNachladen && serverMunition == 0 && waffe_.nachladenLeer > 0.0f) {
             dauer += waffe_.nachladenLeer;
         }
-        nachladeDauer_ = std::max(dauer, 0.02f);
-        nachladeRest_ = std::max(nachladeDauer_ * (1.0f - wz.nachladeAnteil), DT);
-        nachladeUnterlauf_ = wz.unterlaufAktiv;
-        schussWunsch_ = 0;
-        pumpUhr_ = -1.0f;
+        p_.nachladeDauer = std::max(dauer, 0.02f);
+        p_.nachladeRest = std::max(p_.nachladeDauer * (1.0f - wz.nachladeAnteil), DT);
+        p_.nachladeUnterlauf = wz.unterlaufAktiv;
+        p_.schussWunsch = 0;
+        p_.pumpUhr = -1.0f;
         wz.pumpAnteil = 0.0f;
         wz.chambernAnteil = (!wz.unterlaufAktiv && !waffe_.einzelnNachladen && serverMunition == 0 && waffe_.nachladenLeer > 0.0f)
-                                ? (waffe_.nachladenLeer / nachladeDauer_)
+                                ? (waffe_.nachladenLeer / p_.nachladeDauer)
                                 : 0.0f;
     } else {
-        nachladeRest_ = 0.0f;
+        p_.nachladeRest = 0.0f;
         wz.chambernAnteil = 0.0f;
     }
     syncWaffenZustand();

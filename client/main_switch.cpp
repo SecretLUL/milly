@@ -1,13 +1,12 @@
-// Hauptprogramm der Darstellung: Werkbank schließen und Szene wechseln (Refactoring Phase 6d, aus spiele()
-// verschoben).
+// Hauptprogramm der Darstellung: Werkbank schließen und Szene wechseln.
 #include "client/main_internal.h"
 
-#include "client/diagnose.h"
-#include "client/effects.h"
-#include "client/settings.h"
 #include "client/account_client.h"
 #include "client/coop_client.h"
+#include "client/diagnose.h"
+#include "client/effects.h"
 #include "client/options.h"
+#include "client/settings.h"
 #include "client/text.h"
 #include "client/update_start.h"
 #include "core/build.h"
@@ -22,209 +21,209 @@
 namespace milly::haupt_intern {
 
 // Werkbank schließen: Der neue Bau gilt ab jetzt; die Waffe ist voll geladen.
-void WerkbankSchliessen::schliesse() {
-    const bool warUiSichtbar = !menue.werkbankUiAusgeblendet();
+void schliesseWerkbank(AppZustand& a, const FrameKontext& f) {
+    const bool warUiSichtbar = !a.menue->werkbankUiAusgeblendet();
     const bool zurueckInMenueSzene =
-        (imHauptmenue || koop.phase() == KoopClient::Phase::Lobby) &&
-        szenenWechsel == 0 && !beendenGewuenscht && !ende;
-    werkbankRueckWaffe = werkbankVorschauWaffeAktiv ? werkbankVorschauWaffe : werkbankWaffe;
-    werkbankOffen = false;
-    werkbankVorschauAktiv = false;
-    werkbankVorschauWaffeAktiv = false;
-    werkbankAnsicht.einbau = 0.0f;
-    menue.setzeWerkbankUiAusgeblendet(false);
-    if (neuGeaendert) {
+        (a.ui.imHauptmenue || a.koop->phase() == KoopClient::Phase::Lobby) &&
+        a.szenenWechsel == 0 && !f.beendenGewuenscht && !a.ende;
+    a.wb.rueckWaffe = a.wb.vorschauWaffeAktiv ? a.wb.vorschauWaffe : a.wb.waffe;
+    a.wb.offen = false;
+    a.wb.vorschauAktiv = false;
+    a.wb.vorschauWaffeAktiv = false;
+    a.wb.ansicht.einbau = 0.0f;
+    a.menue->setzeWerkbankUiAusgeblendet(false);
+    if (a.wb.neuGeaendert) {
         // Angesehene „NEU“-Marken bleiben weg (M5d, Schritt 16.3).
-        neuGeaendert = false;
-        if (onlineModus) {
-            kontoClient.markiereNeuGesehenAsync(gesehenNeuListe);
-            gesehenNeuListe.clear();
+        a.wb.neuGeaendert = false;
+        if (a.online.aktiv) {
+            a.kontoClient->markiereNeuGesehenAsync(a.online.gesehenNeuListe);
+            a.online.gesehenNeuListe.clear();
         } else {
-            speichereSpielstand("Werkbank: Neues angesehen");
+            a.speichereSpielstand("Werkbank: Neues angesehen");
         }
     }
     // Zurück im Hauptmenü oder in der Lobby: Kamera kippt geschmeidig zurück, UI blendet in ~0,15 s aus.
-    if (imHauptmenue || koop.phase() == KoopClient::Phase::Lobby) menueKamera.springeZu(MenueAnsicht::Werkbank);
+    if (a.ui.imHauptmenue || a.koop->phase() == KoopClient::Phase::Lobby) a.ui.menueKamera.springeZu(MenueAnsicht::Werkbank);
     if (zurueckInMenueSzene) {
-        if (tonAn && live) ton.spiele(Klang::WerkbankSchliessen);
-        const bool sofort = (menueTest && o.testBild != "fahrt") || ablaufTest || o.testWerkbank;
-        werkbankBlendetAus = !sofort && warUiSichtbar;
-        if (!werkbankBlendetAus) werkbankUiAlpha = 0.0f;
-        hauptmenueBlendetAus = false;
-        hauptmenueEigeneBlende = !sofort;
-        hauptmenueUiAlpha = sofort ? 1.0f : 0.0f;
+        if (a.tonAn && a.live) a.ton->spiele(Klang::WerkbankSchliessen);
+        const bool sofort = (a.test.menueTest && a.o.testBild != "fahrt") || a.test.ablaufTest || a.o.testWerkbank;
+        a.wb.blendetAus = !sofort && warUiSichtbar;
+        if (!a.wb.blendetAus) a.wb.uiAlpha = 0.0f;
+        a.ui.hauptmenueBlendetAus = false;
+        a.ui.hauptmenueEigeneBlende = !sofort;
+        a.ui.hauptmenueUiAlpha = sofort ? 1.0f : 0.0f;
     } else {
-        if (werkbankSchliessen && szenenWechsel == 0 && !beendenGewuenscht && !ende && tonAn && live) {
-            ton.spiele(Klang::WerkbankSchliessen);
+        if (f.werkbankSchliessen && a.szenenWechsel == 0 && !f.beendenGewuenscht && !a.ende && a.tonAn && a.live) {
+            a.ton->spiele(Klang::WerkbankSchliessen);
         }
-        werkbankBlendetAus = false;
-        werkbankUiAlpha = 1.0f;
+        a.wb.blendetAus = false;
+        a.wb.uiAlpha = 1.0f;
     }
-    werkbankLoadout.rauch = (werkbankLoadout.effektiveTaktik() == TaktikArt::Rauch);
-    bereinige(werkbankLoadout, *werte);
-    spielerLoadout = wirksamesLoadout(werkbankLoadout, *werte, aktiveSperre);
-    const Loadout wirksam = spielerLoadout;
-    if (koop.aktiv()) {
+    a.wb.loadout.rauch = (a.wb.loadout.effektiveTaktik() == TaktikArt::Rauch);
+    bereinige(a.wb.loadout, *a.werte);
+    a.spielerLoadout = wirksamesLoadout(a.wb.loadout, *a.werte, f.aktiveSperre);
+    const Loadout wirksam = a.spielerLoadout;
+    if (a.koop->aktiv()) {
         // Im Koop bleiben wir auf dem Server (kein lokaler Szenenwechsel); Loadout an Server schicken!
-        szenenWechsel = 0;
-        koop.sendeLoadout(wirksam);
-        if (koopImSpiel) {
-            welt->setzeLoadout(wirksam);
-            vorher = welt->zustand();
-            if (koop.istSolo() && welt->zustand().spiel.wellen.phase == WellenPhase::Ende) {
-                koop.starteNochmalImSolo();
+        a.szenenWechsel = 0;
+        a.koop->sendeLoadout(wirksam);
+        if (f.koopImSpiel) {
+            a.welt->setzeLoadout(wirksam);
+            a.vorher = a.welt->zustand();
+            if (a.koop->istSolo() && a.welt->zustand().spiel.wellen.phase == WellenPhase::Ende) {
+                a.koop->starteNochmalImSolo();
             }
         }
     } else {
         // Nach der Runde im Wellen-Modus führt „Zurück“ in eine neue Runde.
-        if (szenenWechsel == 0 && !imHauptmenue && *szene == Szene::Wellen &&
-            welt->zustand().spiel.wellen.phase == WellenPhase::Ende) {
-            szenenWechsel = 3;
+        if (a.szenenWechsel == 0 && !a.ui.imHauptmenue && *a.szene == Szene::Wellen &&
+            a.welt->zustand().spiel.wellen.phase == WellenPhase::Ende) {
+            a.szenenWechsel = 3;
         }
-        if (szenenWechsel == 0) {
+        if (a.szenenWechsel == 0) {
             // Auch ohne Umbau: Wer die Werkbank verlässt, hat ein volles Magazin (PLAN.md, Abschnitt 5).
-            const bool umgebaut = !(wirksam == *welt->loadout());
-            welt->setzeLoadout(wirksam);
-            if (sandkasten && *szene == Szene::Wellen && welt->spiel()) {
-                welt->spiel()->ruesteNeuAus();
-                welt->aktualisiereZustand();
+            const bool umgebaut = !(wirksam == *a.welt->loadout());
+            a.welt->setzeLoadout(wirksam);
+            if (a.sandkasten && *a.szene == Szene::Wellen && a.welt->spiel()) {
+                a.welt->spiel()->ruesteNeuAus();
+                a.welt->aktualisiereZustand();
             }
-            vorher = welt->zustand();
+            a.vorher = a.welt->zustand();
             // In der Aufnahme vermerken, damit sie beim Abspielen gleich abläuft.
-            mitschnitt.bauWechsel.push_back({welt->zustand().takt, alsText(wirksam)});
-            protokoll.zeile("%s ab Takt %llu: %s", umgebaut ? "Neues Loadout" : "Werkbank ohne Umbau verlassen, Magazine voll",
-                            static_cast<unsigned long long>(welt->zustand().takt), alsText(wirksam).c_str());
+            a.mitschnitt.bauWechsel.push_back({a.welt->zustand().takt, alsText(wirksam)});
+            a.protokoll.zeile("%s ab Takt %llu: %s", umgebaut ? "Neues Loadout" : "Werkbank ohne Umbau verlassen, Magazine voll",
+                              static_cast<unsigned long long>(a.welt->zustand().takt), alsText(wirksam).c_str());
         }
     }
-    normalisiereLoadoutPlaetze(bauSpeicher, spielerLoadout);
-    bauSpeicher.platz[static_cast<std::size_t>(bauSpeicher.aktiverPlatz)] = spielerLoadout;
-    bauSpeicher.aktuell = spielerLoadout;
+    normalisiereLoadoutPlaetze(a.bauSpeicher, a.spielerLoadout);
+    a.bauSpeicher.platz[static_cast<std::size_t>(a.bauSpeicher.aktiverPlatz)] = a.spielerLoadout;
+    a.bauSpeicher.aktuell = a.spielerLoadout;
     // Testläufe, Sandkasten und Alles-frei-Koop ändern die Bauten des Spielers nicht.
-    if (!testlauf && !sandkasten && !(koop.aktiv() && koop.allesFrei())) {
-        if (onlineModus) {
-            kontoClient.speichereBautenAsync(bauSpeicher);
-            onlineBautenSchmutzig = false;
+    if (!a.test.testlauf && !a.sandkasten && !(a.koop->aktiv() && a.koop->allesFrei())) {
+        if (a.online.aktiv) {
+            a.kontoClient->speichereBautenAsync(a.bauSpeicher);
+            a.online.bautenSchmutzig = false;
         } else {
-            speichereBauSpeicher(bauSpeicher, o.bautenDatei);
+            speichereBauSpeicher(a.bauSpeicher, a.o.bautenDatei);
         }
     }
-    taktGeber.zuruecksetzen();
-    tastenGemerkt = 0;
-    clickWinkelGemerkt = false;
+    a.taktGeber.zuruecksetzen();
+    a.tastenGemerkt = 0;
+    a.clickWinkelGemerkt = false;
 }
 
 // Szene wechseln (Schießstand, Testmap, Wellen-Modus, zurück ins Hauptmenü): eine neue Welt mit demselben Bau.
-void SzenenWechsel::wechsle() {
+void wechsleSzene(AppZustand& a, double laufzeit) {
     // 1 = Schießstand, 2 = Testmap, 3 = Wellen-Modus, 4 = zurück ins Hauptmenü (M5d; Welt des Wellen-Modus als Bild dahinter)
-    const bool insHauptmenue = szenenWechsel == 4;
+    const bool insHauptmenue = a.szenenWechsel == 4;
     // Schießstand-Rückkehr: Hin geht es mit `beginnt`, zurück mit `zurueck` (Esc oder B); jeder andere Wechsel löscht den Merker.
     const bool zurWerkbank =
-        insHauptmenue && schiessstandTest.herkunft == SchiessstandHerkunft::Werkbank && schiessstandTest.zurueck;
+        insHauptmenue && a.wb.schiessstandTest.herkunft == SchiessstandHerkunft::Werkbank && a.wb.schiessstandTest.zurueck;
     const bool zumHerkunftsHauptmenue =
-        insHauptmenue && schiessstandTest.herkunft == SchiessstandHerkunft::Hauptmenue && schiessstandTest.zurueck;
-    const int zielHauptSeite = zumHerkunftsHauptmenue ? schiessstandTest.hauptSeite : 0;
-    if (schiessstandTest.beginnt && szenenWechsel == 1) schiessstandTest.beginnt = false;
-    else if (!zurWerkbank) schiessstandTest = SchiessstandTest{};
-    szene = szenenWechsel == 1 ? Szene::Schiessstand : (szenenWechsel >= 3 ? Szene::Wellen : Szene::Spiel);
-    szenenWechsel = 0;
-    if (!o.saatGesetzt) ++saat; // neue Runde, anderer Ablauf
-    auswertungOffen = false;
-    pauseOffen = false;
-    sandkastenMenueOffen = false;
-    rundeVonHandBeendet = false;
-    szenenName = nameVon(*szene);
-    beendeRunde("Runde verlassen");
+        insHauptmenue && a.wb.schiessstandTest.herkunft == SchiessstandHerkunft::Hauptmenue && a.wb.schiessstandTest.zurueck;
+    const int zielHauptSeite = zumHerkunftsHauptmenue ? a.wb.schiessstandTest.hauptSeite : 0;
+    if (a.wb.schiessstandTest.beginnt && a.szenenWechsel == 1) a.wb.schiessstandTest.beginnt = false;
+    else if (!zurWerkbank) a.wb.schiessstandTest = SchiessstandTest{};
+    a.szene = a.szenenWechsel == 1 ? Szene::Schiessstand : (a.szenenWechsel >= 3 ? Szene::Wellen : Szene::Spiel);
+    a.szenenWechsel = 0;
+    if (!a.o.saatGesetzt) ++a.saat; // neue Runde, anderer Ablauf
+    a.ui.auswertungOffen = false;
+    a.ui.pauseOffen = false;
+    a.ui.sandkastenMenueOffen = false;
+    a.ui.rundeVonHandBeendet = false;
+    a.szenenName = nameVon(*a.szene);
+    a.beendeRunde("Runde verlassen");
     // Wer ins Hauptmenü zurückkommt, verlässt den Sandkasten: Spielstand und echte Bauten gelten wieder.
-    if (insHauptmenue) setzeSandkasten(false);
-    imHauptmenue = insHauptmenue && menueAn;
-    if (imHauptmenue) {
-        menue.zeigeHauptmenueSeite(zielHauptSeite);
-        menueKamera.springeZu(zielHauptSeite == 1 ? MenueAnsicht::Tor : MenueAnsicht::Tisch);
-        werkbankNachFahrt = -1;
-        werkbankBlendetAus = false;
-        hauptmenueBlendetAus = false;
-        hauptmenueUiAlpha = 1.0f;
-        werkbankUiAlpha = 1.0f;
-        if (echtesSpielen && !o.keinUpdate && !paketVersion.empty()) fordereUpdatePruefungAn(false);
+    if (insHauptmenue) a.setzeSandkasten(false);
+    a.ui.imHauptmenue = insHauptmenue && a.menueAn;
+    if (a.ui.imHauptmenue) {
+        a.menue->zeigeHauptmenueSeite(zielHauptSeite);
+        a.ui.menueKamera.springeZu(zielHauptSeite == 1 ? MenueAnsicht::Tor : MenueAnsicht::Tisch);
+        a.ui.werkbankNachFahrt = -1;
+        a.wb.blendetAus = false;
+        a.ui.hauptmenueBlendetAus = false;
+        a.ui.hauptmenueUiAlpha = 1.0f;
+        a.wb.uiAlpha = 1.0f;
+        if (a.echtesSpielen && !a.o.keinUpdate && !a.paketVersion.empty()) fordereUpdatePruefungAn(false);
     }
-    const Loadout rundenLoadout = wirksamesLoadout(spielerLoadout, *werte, sperre);
+    const Loadout rundenLoadout = wirksamesLoadout(a.spielerLoadout, *a.werte, a.sperre);
     waechterPhase("szene_laden");
     setzeWaechterLadeModus(true);
-    welt = std::make_unique<Welt>(*szene, saat, werte, rundenLoadout);
+    a.welt = std::make_unique<Welt>(*a.szene, a.saat, a.werte, rundenLoadout);
     setzeWaechterLadeModus(false);
-    if (welt->spiel()) {
-        welt->spiel()->setzeSchadenszahlen(einstellungen.schadenszahlen);
-        if (*szene == Szene::Wellen && !sandkasten && !imHauptmenue) {
-            welt->spiel()->setzeHardcore(hardcoreModus);
+    if (a.welt->spiel()) {
+        a.welt->spiel()->setzeSchadenszahlen(a.einstellungen.schadenszahlen);
+        if (*a.szene == Szene::Wellen && !a.sandkasten && !a.ui.imHauptmenue) {
+            a.welt->spiel()->setzeHardcore(a.hardcoreModus);
         }
     }
-    umschalt.leere();
-    werkbankLoadout = rundenLoadout;
-    vorher = welt->zustand();
-    effekte.zuruecksetzen(saat);
-    tonTakt.letzterCountdownSek = 0;
-    tonTakt.letzterCountdownWelle = -1;
-    tonTakt.vexStimmeSperre = VexStimmeTaktSperre{};
-    tonTakt.vexUntertitelLinie = 0;
-    tonTakt.vexUntertitelStart = -100.0;
-    tonTakt.vexUntertitelDauer = 0.0f;
-    tonTakt.vexUntertitelLetzterTakt = -1.0;
-    if (fortschrittAn) aktualisiereAufgaben(fortschritt, *werte, heute());
-    rundenStart = fortschritt;
-    rundenMeldungen.clear();
-    rundeGebucht = false;
-    fortschrittPhase = welt->zustand().spiel.wellen.phase;
-    liveGier = welt->zustand().spiel.spieler.gier;
-    liveNeigung = welt->zustand().spiel.spieler.neigung;
+    a.umschalt.leere();
+    a.wb.loadout = rundenLoadout;
+    a.vorher = a.welt->zustand();
+    a.effekte->zuruecksetzen(a.saat);
+    a.tonTakt.letzterCountdownSek = 0;
+    a.tonTakt.letzterCountdownWelle = -1;
+    a.tonTakt.vexStimmeSperre = VexStimmeTaktSperre{};
+    a.tonTakt.vexUntertitelLinie = 0;
+    a.tonTakt.vexUntertitelStart = -100.0;
+    a.tonTakt.vexUntertitelDauer = 0.0f;
+    a.tonTakt.vexUntertitelLetzterTakt = -1.0;
+    if (a.fortschrittAn) aktualisiereAufgaben(a.fortschritt, *a.werte, a.heute());
+    a.rundenStart = a.fortschritt;
+    a.rundenMeldungen.clear();
+    a.rundeGebucht = false;
+    a.fortschrittPhase = a.welt->zustand().spiel.wellen.phase;
+    a.liveGier = a.welt->zustand().spiel.spieler.gier;
+    a.liveNeigung = a.welt->zustand().spiel.spieler.neigung;
     // Die Aufnahme beginnt in der neuen Szene von vorn.
-    mitschnitt.szene = szenenName;
-    mitschnitt.saat = saat;
-    mitschnitt.bau = alsText(rundenLoadout);
-    mitschnitt.bauWechsel.clear();
-    mitschnitt.takte.clear();
-    if (imHauptmenue) {
-        meldung.clear();
-    } else if (sandkasten) {
-        meldung = Tw("Sandkasten: alles frei, Werkbank (B) immer offen, Menü mit F4. Es wird nichts gespeichert.");
-        meldungFarbe = Color{255, 222, 110, 255};
-        meldungBis = laufzeit + 7.0;
+    a.mitschnitt.szene = a.szenenName;
+    a.mitschnitt.saat = a.saat;
+    a.mitschnitt.bau = alsText(rundenLoadout);
+    a.mitschnitt.bauWechsel.clear();
+    a.mitschnitt.takte.clear();
+    if (a.ui.imHauptmenue) {
+        a.ui.meldung.clear();
+    } else if (a.sandkasten) {
+        a.ui.meldung = Tw("Sandkasten: alles frei, Werkbank (B) immer offen, Menü mit F4. Es wird nichts gespeichert.");
+        a.ui.meldungFarbe = Color{255, 222, 110, 255};
+        a.ui.meldungBis = laufzeit + 7.0;
     } else {
-        meldung = *szene == Szene::Schiessstand ? Tw("Schießstand") : (*szene == Szene::Wellen ? Tw("Wellen-Modus") : Tw("Testmap"));
-        meldungFarbe = RAYWHITE;
-        meldungBis = laufzeit + 2.5;
+        a.ui.meldung = *a.szene == Szene::Schiessstand ? Tw("Schießstand") : (*a.szene == Szene::Wellen ? Tw("Wellen-Modus") : Tw("Testmap"));
+        a.ui.meldungFarbe = RAYWHITE;
+        a.ui.meldungBis = laufzeit + 2.5;
     }
-    if (schiessstandTest.aktiv && !zurWerkbank && *szene == Szene::Schiessstand) {
-        meldung = Tw("Schießstand-Test  ·  Esc oder ") +
-                  tasteKurzName(einstellungen.tasten[static_cast<std::size_t>(Aktion::Werkbank)]) +
-                  Tw(": zurück zur Werkbank");
-        meldungFarbe = Color{255, 222, 110, 255};
-        meldungBis = laufzeit + 6.0;
+    if (a.wb.schiessstandTest.aktiv && !zurWerkbank && *a.szene == Szene::Schiessstand) {
+        a.ui.meldung = Tw("Schießstand-Test  ·  Esc oder ") +
+                       tasteKurzName(a.einstellungen.tasten[static_cast<std::size_t>(Aktion::Werkbank)]) +
+                       Tw(": zurück zur Werkbank");
+        a.ui.meldungFarbe = Color{255, 222, 110, 255};
+        a.ui.meldungBis = laufzeit + 6.0;
     }
-    if (zurWerkbank && imHauptmenue) {
+    if (zurWerkbank && a.ui.imHauptmenue) {
         // Zurück an genau dieselbe Stelle der Werkbank: gleiche Waffe, gleicher Slot, gleiche Ansicht, gleiche Drehung.
-        werkbankOffen = true;
-        werkbankLoadout = wirksamesLoadout(spielerLoadout, *werte, sperre);
-        werkbankWaffe = schiessstandTest.waffe;
-        werkbankRueckWaffe = schiessstandTest.waffe;
-        werkbankAnsicht = schiessstandTest.ansicht;
-        menue.setzeWerkbankSeite(schiessstandTest.seite);
-        menue.setzeWerkbankWechslerPlatz(schiessstandTest.wechslerPlatz);
-        menue.setzeWerkbankSlot(schiessstandTest.slot);
-        menue.setzeWerkbankAnhaenger(schiessstandTest.anhaengerModus);
-        werkbankSeiteVorher = schiessstandTest.seite;
-        werkbankUiAlpha = 1.0f;
-        werkbankBlendetAus = false;
-        menueKamera.springeZu(MenueAnsicht::Werkbank);
-        protokoll.zeile("Zurück vom Schießstand-Test: Waffe %s, Slot %s, Reiter %d, Drehung %.3f, Kippen %.3f, Zoom %.3f",
-                        waffenKennung(werkbankWaffe), slotKennung(static_cast<Slot>(schiessstandTest.slot)), schiessstandTest.reiter,
-                        static_cast<double>(werkbankAnsicht.drehung), static_cast<double>(werkbankAnsicht.kippen),
-                        static_cast<double>(werkbankAnsicht.zoom));
-        schiessstandTest = SchiessstandTest{};
+        a.wb.offen = true;
+        a.wb.loadout = wirksamesLoadout(a.spielerLoadout, *a.werte, a.sperre);
+        a.wb.waffe = a.wb.schiessstandTest.waffe;
+        a.wb.rueckWaffe = a.wb.schiessstandTest.waffe;
+        a.wb.ansicht = a.wb.schiessstandTest.ansicht;
+        a.menue->setzeWerkbankSeite(a.wb.schiessstandTest.seite);
+        a.menue->setzeWerkbankWechslerPlatz(a.wb.schiessstandTest.wechslerPlatz);
+        a.menue->setzeWerkbankSlot(a.wb.schiessstandTest.slot);
+        a.menue->setzeWerkbankAnhaenger(a.wb.schiessstandTest.anhaengerModus);
+        a.wb.seiteVorher = a.wb.schiessstandTest.seite;
+        a.wb.uiAlpha = 1.0f;
+        a.wb.blendetAus = false;
+        a.ui.menueKamera.springeZu(MenueAnsicht::Werkbank);
+        a.protokoll.zeile("Zurück vom Schießstand-Test: Waffe %s, Slot %s, Reiter %d, Drehung %.3f, Kippen %.3f, Zoom %.3f",
+                          waffenKennung(a.wb.waffe), slotKennung(static_cast<Slot>(a.wb.schiessstandTest.slot)),
+                          a.wb.schiessstandTest.reiter, static_cast<double>(a.wb.ansicht.drehung),
+                          static_cast<double>(a.wb.ansicht.kippen), static_cast<double>(a.wb.ansicht.zoom));
+        a.wb.schiessstandTest = SchiessstandTest{};
     }
-    taktGeber.zuruecksetzen();
-    tastenGemerkt = 0;
-    clickWinkelGemerkt = false;
-    protokoll.zeile("Szenenwechsel: %s (Loadout: %s)", szenenName.c_str(), alsText(rundenLoadout).c_str());
+    a.taktGeber.zuruecksetzen();
+    a.tastenGemerkt = 0;
+    a.clickWinkelGemerkt = false;
+    a.protokoll.zeile("Szenenwechsel: %s (Loadout: %s)", a.szenenName.c_str(), alsText(rundenLoadout).c_str());
 }
 
 } // namespace milly::haupt_intern

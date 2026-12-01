@@ -128,7 +128,6 @@ public:
     bool importiereStand(const std::string& nameOderId, const std::string& spielstandText,
                          const std::string& bautenText, std::string* fehler = nullptr);
 
-    bool kontoExistiert(const std::string& nameOderId) const;
     std::string datenOrdner() const { return datenOrdner_; }
 
 private:

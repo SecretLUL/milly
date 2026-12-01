@@ -226,6 +226,705 @@ void zeichneFadenkreuzVorschau(const Einstellungen& e, float breite, float hoehe
     ImGui::Dummy(ImVec2(breite, hoehe));
 }
 
+struct TastenBindungZustand {
+    int& wartet;
+    int& ueberspringen;
+    int& konfliktZiel;
+    int& konfliktAndere;
+    int& konfliktCode;
+};
+
+struct BildBestaetigungStart {
+    bool gestartet = false;
+    int modus = 0;
+    int breite = 0;
+    int hoehe = 0;
+};
+
+void zeichneReiterSteuerung(Einstellungen& e, const EinstellungenDaten& daten, MenueErgebnis& ergebnis,
+                            bool modalOffen, TastenBindungZustand& tasten) {
+    const Stil& s = stil();
+    const float m = s.mass;
+    const float spaltenAbstand = std::round(28.0f * m);
+    const float spalteB = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand - 8.0f * m));
+
+    // Oben: Maus links, Halten/Umschalten rechts.
+    ImGui::BeginGroup();
+    ImGui::PushItemWidth(spalteB);
+    abschnitt(T("einstellungen.abschnitt_maus", "MAUS"));
+    ImGui::PushItemWidth(std::round(spalteB * 0.56f));
+    ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.empfindlichkeit", "Empfindlichkeit"), &e.mausEmpfindlichkeit, 0.10f, 5.00f, "%.2f");
+    ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.beim_zielen", "Beim Zielen"), &e.zielEmpfindlichkeit, 0.10f, 3.00f, "%.2f");
+    ImGui::PopItemWidth();
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.maus_umkehren", "Maus senkrecht umkehren"), &e.mausUmkehren);
+    ImGui::PopItemWidth();
+    ImGui::EndGroup();
+
+    ImGui::SameLine(spalteB + spaltenAbstand);
+    ImGui::BeginGroup();
+    abschnitt(T("einstellungen.abschnitt_halten_umschalten", "HALTEN ODER UMSCHALTEN"));
+    ergebnis.geaendert |= haltenOderUmschalten(T("einstellungen.zielen", "Zielen"), e.zielenUmschalten, spalteB);
+    ergebnis.geaendert |= haltenOderUmschalten(T("einstellungen.ducken", "Ducken"), e.duckenUmschalten, spalteB);
+    ergebnis.geaendert |= haltenOderUmschalten(T("einstellungen.sprinten", "Sprinten"), e.sprintenUmschalten, spalteB);
+    ImGui::EndGroup();
+
+    // Mitte: Individuelle Maus-Empfindlichkeit je Zoom-Multiplier.
+    ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
+    abschnitt(T("einstellungen.abschnitt_zoom_empfindlichkeit", "ZOOM-EMPFINDLICHKEIT"));
+    ImGui::PushFont(s.normal, s.schrift * 0.82f);
+    ImGui::TextColored(s.blass, "%s",
+                       T("einstellungen.zoom_empfindlichkeit_hinweis",
+                         "Eigener Faktor je Zoom-Stufe (wirkt zusätzlich zu „Beim Zielen“, 1,00 = Standard)."));
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
+
+    const std::vector<int> zoomStufen = sammleZoomStufen(daten.werte, e);
+    const std::size_t linksAnzahl = (zoomStufen.size() + 1) / 2;
+    const float reglerB = std::round(spalteB * 0.56f);
+    auto zeichneZoomSlider = [&](int schluessel) {
+        ImGui::PushID(schluessel);
+        float wert = e.zoomFaktorSchluessel(schluessel);
+        const std::string label =
+            schluessel == 10
+                ? std::string(T("einstellungen.zoom_1x", "1x (Kein Zoom)"))
+                : Tf("einstellungen.zoom_stufe", "{0} Zoom", {zoomSchluesselZuText(schluessel)});
+        if (ImGui::SliderFloat(label.c_str(), &wert, 0.10f, 3.00f, "%.2f")) {
+            e.setzeZoomFaktorSchluessel(schluessel, wert);
+            ergebnis.geaendert = true;
+        }
+        ImGui::PopID();
+    };
+
+    ImGui::BeginGroup();
+    ImGui::PushItemWidth(reglerB);
+    for (std::size_t i = 0; i < linksAnzahl; ++i) {
+        zeichneZoomSlider(zoomStufen[i]);
+    }
+    ImGui::PopItemWidth();
+    ImGui::EndGroup();
+
+    ImGui::SameLine(spalteB + spaltenAbstand);
+    ImGui::BeginGroup();
+    ImGui::PushItemWidth(reglerB);
+    for (std::size_t i = linksAnzahl; i < zoomStufen.size(); ++i) {
+        zeichneZoomSlider(zoomStufen[i]);
+    }
+    ImGui::PopItemWidth();
+    bool alleStandard = true;
+    for (const auto& [schluessel, faktor] : e.zoomEmpfindlichkeit) {
+        (void)schluessel;
+        if (std::abs(faktor - 1.0f) > 0.005f) {
+            alleStandard = false;
+            break;
+        }
+    }
+    ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
+    ImGui::BeginDisabled(alleStandard);
+    if (stilKnopf(T("einstellungen.zoom_zuruecksetzen", "Zoom-Stufen auf 1,00"),
+                  ImVec2(std::round(240.0f * m), std::round(34.0f * m)))) {
+        e.zoomEmpfindlichkeit.clear();
+        ergebnis.geaendert = true;
+    }
+    ImGui::EndDisabled();
+    ImGui::EndGroup();
+
+    // Unten: Tastenbelegung (zwei Spalten, sauber nach Gruppen).
+    ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
+    abschnitt(T("einstellungen.abschnitt_tasten", "TASTENBELEGUNG  ·  Klicken, dann neue Taste oder Maustaste drücken (Esc bricht ab)"));
+
+    // Wenn gerade auf eine neue Taste gewartet wird, Eingabe abfragen.
+    if (tasten.wartet >= 0 && !modalOffen) {
+        if (tasten.ueberspringen > 0) {
+            --tasten.ueberspringen;
+        } else {
+            const int neu = erfasseNeueTaste();
+            if (neu < 0) {
+                tasten.wartet = -1; // Esc = Abbrechen
+            } else if (neu > 0) {
+                const Aktion ziel = static_cast<Aktion>(tasten.wartet);
+                const int alt = e.tasten[static_cast<std::size_t>(tasten.wartet)];
+                tasten.wartet = -1;
+                if (neu != alt) {
+                    const int konflikt = findeTastenKonflikt(e.tasten, ziel, neu);
+                    if (konflikt >= 0) {
+                        tasten.konfliktZiel = static_cast<int>(ziel);
+                        tasten.konfliktAndere = konflikt;
+                        tasten.konfliktCode = neu;
+                    } else {
+                        e.tasten[static_cast<std::size_t>(ziel)] = neu;
+                        ergebnis.geaendert = true;
+                    }
+                }
+            }
+        }
+    }
+
+    auto zeichneGruppe = [&](const char* gruppeId, const char* titel, float breite) {
+        ImGui::PushFont(s.fett, s.schrift * 0.84f);
+        ImGui::TextColored(s.blass, "%s", titel);
+        ImGui::PopFont();
+        const float knopfB = std::round(168.0f * m);
+        const float zeilenH = std::round(34.0f * m);
+        for (int i = 0; i < AKTION_ANZAHL; ++i) {
+            const Aktion ak = static_cast<Aktion>(i);
+            if (std::string(aktionGruppe(ak)) != gruppeId) continue;
+            ImGui::PushID(i);
+            const float startX = ImGui::GetCursorPosX();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(aktionName(ak));
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(startX + breite - knopfB);
+            const bool wartet = tasten.wartet == i;
+            const std::string knopfText = wartet ? std::string(T("einstellungen.taste_druecken", "Taste drücken …"))
+                                                 : tasteAnzeigeName(e.tasten[static_cast<std::size_t>(i)]);
+            if (stilKnopf(knopfText.c_str(), ImVec2(knopfB, zeilenH), wartet)) {
+                tasten.wartet = wartet ? -1 : i;
+                tasten.ueberspringen = 1; // den Klick auf diesen Knopf nicht als neue Taste fangen
+            }
+            ImGui::PopID();
+        }
+        ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
+    };
+
+    const float spalte2B = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand - 8.0f * m));
+    ImGui::BeginGroup();
+    zeichneGruppe("Bewegung", T("tasten.gruppe_bewegung", "Bewegung"), spalte2B);
+    zeichneGruppe("Ausrüstung", T("tasten.gruppe_ausruestung", "Ausrüstung"), spalte2B);
+    ImGui::EndGroup();
+
+    ImGui::SameLine(spalte2B + spaltenAbstand);
+    ImGui::BeginGroup();
+    zeichneGruppe("Kampf", T("tasten.gruppe_kampf", "Kampf"), spalte2B);
+    zeichneGruppe("Menüs", T("tasten.gruppe_menues", "Menüs"), spalte2B);
+    ImGui::EndGroup();
+}
+
+void zeichneReiterBild(Einstellungen& e, const EinstellungenDaten& daten, MenueErgebnis& ergebnis,
+                       BildBestaetigungStart& bestaetigung) {
+    const Stil& s = stil();
+    const float m = s.mass;
+    const float spaltenAbstand = std::round(28.0f * m);
+    const float spalteB = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand - 8.0f * m));
+    const float feldB = std::round(spalteB * 0.56f);
+
+    // Linke Spalte: Fenster, Auflösung, Bildrate, Sichtfeld, Helligkeit.
+    ImGui::BeginGroup();
+    abschnitt(T("einstellungen.abschnitt_fenster", "ANZEIGE & FENSTER"));
+    ImGui::PushItemWidth(feldB);
+
+    const int alterModus = e.fensterModus;
+    const int alteBreite = e.aufloesungBreite;
+    const int alteHoehe = e.aufloesungHoehe;
+
+    const char* modusNamen[] = {fensterModusName(0), fensterModusName(1), fensterModusName(2)};
+    if (ImGui::Combo(T("einstellungen.fenster_art", "Fenster-Art"), &e.fensterModus, modusNamen, 3)) {
+        if (e.fensterModus != alterModus) {
+            bestaetigung = {true, alterModus, alteBreite, alteHoehe};
+            ergebnis.anzeigeGeaendert = true;
+            ergebnis.geaendert = true;
+        }
+    }
+
+    const std::vector<AufloesungWahl> aufloesungen =
+        baueAufloesungen(daten.monitorBreite, daten.monitorHoehe, e.aufloesungBreite, e.aufloesungHoehe);
+    int aufIdx = 0;
+    for (int i = 0; i < static_cast<int>(aufloesungen.size()); ++i) {
+        if (aufloesungen[static_cast<std::size_t>(i)].breite == e.aufloesungBreite &&
+            aufloesungen[static_cast<std::size_t>(i)].hoehe == e.aufloesungHoehe) {
+            aufIdx = i;
+            break;
+        }
+    }
+    if (ImGui::BeginCombo(T("einstellungen.aufloesung", "Auflösung"), aufloesungen[static_cast<std::size_t>(aufIdx)].text.c_str())) {
+        for (int i = 0; i < static_cast<int>(aufloesungen.size()); ++i) {
+            const bool gewaehlt = i == aufIdx;
+            if (ImGui::Selectable(aufloesungen[static_cast<std::size_t>(i)].text.c_str(), gewaehlt)) {
+                const int nb = aufloesungen[static_cast<std::size_t>(i)].breite;
+                const int nh = aufloesungen[static_cast<std::size_t>(i)].hoehe;
+                if (nb != alteBreite || nh != alteHoehe) {
+                    e.aufloesungBreite = nb;
+                    e.aufloesungHoehe = nh;
+                    bestaetigung = {true, alterModus, alteBreite, alteHoehe};
+                    ergebnis.anzeigeGeaendert = true;
+                    ergebnis.geaendert = true;
+                }
+            }
+            if (gewaehlt) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::PushFont(s.normal, s.schrift * 0.80f);
+    ImGui::TextColored(s.blass, "%s", T("einstellungen.bestaetigung_hinweis", "Nach dem Umstellen fragt das Spiel 15 s lang nach."));
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
+
+    int fpsWert = (e.fpsLimit <= 0 || e.fpsLimit > FPS_SLIDER_MAX)
+                      ? FPS_SLIDER_UNBEGRENZT
+                      : std::clamp(e.fpsLimit, FPS_SLIDER_MIN, FPS_SLIDER_MAX);
+    const char* fpsFormat = fpsWert >= FPS_SLIDER_UNBEGRENZT ? T("einstellungen.fps_unbegrenzt", "Unbegrenzt") : "%d FPS";
+    if (ImGui::SliderInt(T("einstellungen.fps_limit", "FPS-Limit"), &fpsWert, FPS_SLIDER_MIN, FPS_SLIDER_UNBEGRENZT,
+                         fpsFormat)) {
+        e.fpsLimit = fpsWert >= FPS_SLIDER_UNBEGRENZT ? 0 : fpsWert;
+        ergebnis.geaendert = true;
+    }
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.vsync", "Vsync"), &e.vsync);
+    ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.sichtfeld", "Sichtfeld"), &e.sichtfeld, 90.0f, 140.0f, "%.0f °");
+    float helligkeitProz = e.helligkeit * 100.0f;
+    if (ImGui::SliderFloat(T("einstellungen.helligkeit", "Helligkeit"), &helligkeitProz, 50.0f, 150.0f, "%.0f %%")) {
+        e.helligkeit = helligkeitProz / 100.0f;
+        ergebnis.geaendert = true;
+    }
+    ImGui::PopItemWidth();
+    ImGui::EndGroup();
+
+    // Rechte Spalte: Grafikstufe und Einzelschalter.
+    ImGui::SameLine(spalteB + spaltenAbstand);
+    ImGui::BeginGroup();
+    abschnitt(T("einstellungen.abschnitt_grafik", "GRAFIK-QUALITÄT"));
+    ImGui::PushItemWidth(feldB);
+
+    const char* stufenNamen[] = {grafikStufenName(0), grafikStufenName(1), grafikStufenName(2), grafikStufenName(3), grafikStufenName(4)};
+    int gStufe = e.grafikStufe;
+    if (ImGui::Combo(T("einstellungen.grafikstufe", "Grafikstufe"), &gStufe, stufenNamen, 5)) {
+        if (gStufe <= GRAFIK_ULTRA) wendeGrafikStufeAn(e, gStufe);
+        ergebnis.geaendert = true;
+    }
+    const int schattenWerte[] = {1024, 2048, 4096};
+    const char* schattenNamen[] = {T("einstellungen.schatten_niedrig", "Niedrig (1024)"),
+                                   T("einstellungen.schatten_hoch", "Hoch (2048)"),
+                                   T("einstellungen.schatten_ultra", "Ultra (4096)")};
+    int sIdx = e.schattenAufloesung >= 4096 ? 2 : (e.schattenAufloesung >= 2048 ? 1 : 0);
+    if (ImGui::Combo(T("einstellungen.schatten", "Schatten"), &sIdx, schattenNamen, 3)) {
+        e.schattenAufloesung = schattenWerte[sIdx];
+        ergebnis.geaendert = true;
+    }
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.fern_schatten", "Schatten auch in der Ferne"), &e.fernSchatten);
+    const int msaaWerte[] = {1, 2, 4};
+    const char* msaaNamen[] = {T("allgemein.aus", "Aus"), "2x", "4x"};
+    int mIdx = e.kantenglaettung >= 4 ? 2 : (e.kantenglaettung >= 2 ? 1 : 0);
+    if (ImGui::Combo(T("einstellungen.kantenglaettung", "Kantenglättung"), &mIdx, msaaNamen, 3)) {
+        e.kantenglaettung = msaaWerte[mIdx];
+        ergebnis.geaendert = true;
+    }
+    const char* effektNamen[] = {T("einstellungen.effekt_niedrig", "Niedrig"),
+                                 T("einstellungen.effekt_mittel", "Mittel"),
+                                 T("einstellungen.effekt_voll", "Voll")};
+    ergebnis.geaendert |= ImGui::Combo(T("einstellungen.effekt_menge", "Effekt-Menge"), &e.effektMenge, effektNamen, 3);
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.bildeffekte", "Bildeffekte (Leuchten & Lichtblitze)"), &e.bildeffekte);
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.eckenschatten", "Eckenschatten (Tiefe in Ecken)"), &e.eckenschatten);
+    ergebnis.geaendert |= ImGui::SliderInt(T("einstellungen.bildgroesse", "3D-Bildgröße"), &e.bildGroesseProzent, 50, 100, "%d %%");
+    ImGui::PopItemWidth();
+    ImGui::EndGroup();
+}
+
+void zeichneReiterTon(Einstellungen& e, const EinstellungenDaten& daten, MenueErgebnis& ergebnis) {
+    const Stil& s = stil();
+    const float m = s.mass;
+    const float spaltenAbstand = std::round(32.0f * m);
+    const float spalteB = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand));
+
+    // Linke Spalte: die fünf Lautstärke-Regler.
+    ImGui::BeginGroup();
+    abschnitt(T("einstellungen.abschnitt_lautstaerken", "LAUTSTÄRKEN"));
+    auto tonRegler = [&](const char* titel, const char* untertitel, float& wert) {
+        ImGui::PushID(titel);
+        ImGui::TextUnformatted(titel);
+        ImGui::PushFont(s.normal, s.schrift * 0.78f);
+        ImGui::TextColored(s.blass, "%s", untertitel);
+        ImGui::PopFont();
+        ImGui::SetNextItemWidth(spalteB);
+        float prozent = wert * 100.0f;
+        if (ImGui::SliderFloat("##regler", &prozent, 0.0f, 100.0f, "%.0f %%")) {
+            wert = prozent / 100.0f;
+            ergebnis.geaendert = true;
+        }
+        ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
+        ImGui::PopID();
+    };
+    tonRegler(T("einstellungen.ton_gesamt", "Gesamt-Lautstärke"), T("einstellungen.ton_gesamt_info", "Regelt alle Klänge zusammen"), e.lautstaerke);
+    tonRegler(T("einstellungen.ton_effekte", "Effekte"), T("einstellungen.ton_effekte_info", "Waffen, Explosionen, Schritte, Umgebung"), e.lautstaerkeEffekte);
+    tonRegler(T("einstellungen.ton_treffer", "Treffer-Töne"), T("einstellungen.ton_treffer_info", "Hitmarker, Panzerung, Kopfschuss, Kill, Serien"), e.lautstaerkeTreffer);
+    tonRegler(T("einstellungen.ton_musik", "Musik"), T("einstellungen.ton_musik_info", "Menü, Werkbank und kurze Runden-Akzente"), e.lautstaerkeMusik);
+    tonRegler(T("einstellungen.ton_menue", "Menü & Ansagen"), T("einstellungen.ton_menue_info", "Klicks, Wellen-Signale, Levelaufstieg, Warnungen"), e.lautstaerkeMenue);
+    ImGui::EndGroup();
+
+    // Rechte Spalte: Komfort, Ausgabegerät, Klangprobe.
+    ImGui::SameLine(spalteB + spaltenAbstand);
+    ImGui::BeginGroup();
+    abschnitt(T("einstellungen.abschnitt_komfort", "KOMFORT & AUSGABEGERÄT"));
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.stumm_hintergrund", "Stumm im Hintergrund (nach Alt-Tab)"), &e.stummImHintergrund);
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.untertitel_an", "Untertitel für Boss-Stimmen"), &e.untertitel);
+    ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
+
+    ImGui::TextUnformatted(T("einstellungen.ausgabegeraet", "Ausgabegerät (Kopfhörer oder Boxen)"));
+    const float neuKnopfB = std::round(118.0f * m);
+    const float luecke = std::round(8.0f * m);
+    const char* sysStd = T("einstellungen.systemstandard", "Systemstandard");
+    const std::string aktuell = e.tonGeraet.empty() ? std::string(sysStd) : e.tonGeraet;
+    ImGui::SetNextItemWidth(spalteB - neuKnopfB - luecke);
+    if (ImGui::BeginCombo("##tongeraet", aktuell.c_str())) {
+        const bool istStandard = e.tonGeraet.empty();
+        if (ImGui::Selectable(sysStd, istStandard)) {
+            if (!e.tonGeraet.empty()) {
+                e.tonGeraet.clear();
+                ergebnis.tonGeraetGeaendert = true;
+                ergebnis.geaendert = true;
+            }
+        }
+        if (istStandard) ImGui::SetItemDefaultFocus();
+        for (const std::string& g : daten.tonGeraete) {
+            const bool gewaehlt = e.tonGeraet == g;
+            if (ImGui::Selectable(g.c_str(), gewaehlt)) {
+                if (e.tonGeraet != g) {
+                    e.tonGeraet = g;
+                    ergebnis.tonGeraetGeaendert = true;
+                    ergebnis.geaendert = true;
+                }
+            }
+            if (gewaehlt) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine(0.0f, luecke);
+    if (stilKnopf(T("einstellungen.neu_suchen", "Neu suchen"), ImVec2(neuKnopfB, ImGui::GetFrameHeight()))) ergebnis.tonGeraeteNeu = true;
+    if (!daten.aktivesTonGeraet.empty()) {
+        ImGui::PushFont(s.normal, s.schrift * 0.80f);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + spalteB);
+        ImGui::TextColored(s.blass, "%s", Tf("einstellungen.geraet_aktiv", "Aktiv: {0}", {daten.aktivesTonGeraet}).c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::PopFont();
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 18.0f * m));
+    abschnitt(T("einstellungen.abschnitt_klangprobe", "KLANGPROBE"));
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + spalteB);
+    ImGui::TextColored(s.blass, "%s",
+                       T("einstellungen.klangprobe_info",
+                         "Höre jeden Waffen-, Treffer-, Raum- und Umgebungsklang einzeln an und vergleiche Alt gegen Neu."));
+    ImGui::PopTextWrapPos();
+    ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
+    if (stilKnopf(T("einstellungen.klangprobe_oeffnen", "KLANGPROBE ÖFFNEN"), ImVec2(spalteB, std::round(46.0f * m)), true)) {
+        ergebnis.klangprobe = true;
+    }
+    ImGui::EndGroup();
+}
+
+void zeichneReiterAnzeige(Einstellungen& e, MenueErgebnis& ergebnis) {
+    const Stil& s = stil();
+    const float m = s.mass;
+    const float spaltenAbstand = std::round(28.0f * m);
+    const float spalteB = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand - 8.0f * m));
+    const float feldB = std::round(spalteB * 0.56f);
+
+    // Linke Spalte: Fadenkreuz + Live-Vorschau.
+    ImGui::BeginGroup();
+    abschnitt(T("einstellungen.abschnitt_fadenkreuz", "FADENKREUZ"));
+    zeichneFadenkreuzVorschau(e, spalteB, std::round(148.0f * m));
+    ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
+
+    ImGui::PushItemWidth(feldB);
+    const char* formen[] = {fadenkreuzFormName(0), fadenkreuzFormName(1), fadenkreuzFormName(2), fadenkreuzFormName(3)};
+    ergebnis.geaendert |= ImGui::Combo(T("einstellungen.form", "Form"), &e.fadenkreuzForm, formen, FADENKREUZ_FORMEN);
+
+    // Farb-Wahl mit kleinem Farbfeld (12 Farben).
+    const ImVec2 farbStart = ImGui::GetCursorScreenPos();
+    if (ImGui::BeginCombo(T("einstellungen.farbe", "Farbe"), fadenkreuzFarbeName(e.fadenkreuzFarbe))) {
+        for (int f = 0; f < FADENKREUZ_FARBEN; ++f) {
+            ImGui::PushID(f);
+            const bool gewaehlt = e.fadenkreuzFarbe == f;
+            if (ImGui::Selectable(fadenkreuzFarbeName(f), gewaehlt)) {
+                e.fadenkreuzFarbe = f;
+                ergebnis.geaendert = true;
+            }
+            const ImVec2 pMax = ImGui::GetItemRectMax();
+            const ImVec2 pMin = ImGui::GetItemRectMin();
+            const float q = pMax.y - pMin.y - 4.0f;
+            const ImVec2 qa(pMax.x - q - 4.0f, pMin.y + 2.0f);
+            const ImVec2 qb(pMax.x - 4.0f, pMax.y - 2.0f);
+            ImGui::GetWindowDrawList()->AddRectFilled(qa, qb, rgbZuU32(fadenkreuzFarbeRgb(f)));
+            ImGui::GetWindowDrawList()->AddRect(qa, qb, IM_COL32(255, 255, 255, 90));
+            if (gewaehlt) ImGui::SetItemDefaultFocus();
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    {
+        // Farbfeld auch im geschlossenen Dropdown direkt links neben dem Pfeil zeigen.
+        const float fh = ImGui::GetFrameHeight();
+        const float q = fh - 10.0f * m;
+        const ImVec2 qa(farbStart.x + feldB - fh - q - 4.0f * m, farbStart.y + 5.0f * m);
+        const ImVec2 qb(qa.x + q, qa.y + q);
+        ImGui::GetWindowDrawList()->AddRectFilled(qa, qb, rgbZuU32(fadenkreuzFarbeRgb(e.fadenkreuzFarbe)));
+        ImGui::GetWindowDrawList()->AddRect(qa, qb, IM_COL32(255, 255, 255, 110));
+    }
+
+    float fkGroesse = e.fadenkreuzGroesse * 100.0f;
+    if (ImGui::SliderFloat(T("einstellungen.groesse", "Größe"), &fkGroesse, 50.0f, 200.0f, "%.0f %%")) {
+        e.fadenkreuzGroesse = fkGroesse / 100.0f;
+        ergebnis.geaendert = true;
+    }
+    const bool nurPunkt = e.fadenkreuzForm == FADENKREUZ_PUNKT;
+    ImGui::BeginDisabled(nurPunkt);
+    float fkLuecke = e.fadenkreuzLuecke * 100.0f;
+    if (ImGui::SliderFloat(T("einstellungen.luecke", "Lücke"), &fkLuecke, 0.0f, 250.0f, "%.0f %%")) {
+        e.fadenkreuzLuecke = fkLuecke / 100.0f;
+        ergebnis.geaendert = true;
+    }
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.mittelpunkt", "Mittelpunkt anzeigen"), &e.fadenkreuzPunkt);
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.dynamisch", "Dynamisch (öffnet sich beim Laufen & Schießen)"), &e.fadenkreuzDynamisch);
+    ImGui::EndDisabled();
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.umriss", "Schwarzer Umriss"), &e.fadenkreuzUmriss);
+    ImGui::BeginDisabled(!e.fadenkreuzUmriss);
+    ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.umriss_dicke", "Umriss-Dicke"), &e.fadenkreuzUmrissDicke, 0.5f, 3.0f, "%.1f px");
+    ImGui::EndDisabled();
+    ImGui::PopItemWidth();
+    ImGui::EndGroup();
+
+    // Rechte Spalte: Gefechts-Anzeige, Kamera-Wackeln, Größe, Leistungs-Anzeige.
+    ImGui::SameLine(spalteB + spaltenAbstand);
+    ImGui::BeginGroup();
+    abschnitt(T("einstellungen.abschnitt_gefechtsanzeige", "GEFECHTS-ANZEIGE"));
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.hitmarker", "Hitmarker"), &e.hitmarkerAn);
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.schadenszahlen", "Schadenszahlen im Wellen-Modus"), &e.schadenszahlen);
+    ImGui::PushFont(s.normal, s.schrift * 0.78f);
+    ImGui::TextColored(s.blass, "%s", T("einstellungen.schadenszahlen_hinweis", "    Im Schießstand bleiben Schadenszahlen immer an."));
+    ImGui::PopFont();
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.killfeed", "Kill-Feed oben rechts"), &e.killFeedAn);
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.kompass", "Kompass-Leiste"), &e.kompassAn);
+    ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.fortschrittsring", "Fortschrittsring am Fadenkreuz"), &e.fortschrittsring);
+    {
+        // M5e: Blut in drei Stufen (ersetzt den Schalter „Trefferwolke“).
+        const char* blutNamen[] = {T("einstellungen.blut_aus", "Aus"), T("einstellungen.blut_wenig", "Wenig"),
+                                   T("einstellungen.blut_viel", "Viel")};
+        ImGui::PushItemWidth(feldB);
+        ergebnis.geaendert |= ImGui::Combo(T("einstellungen.blut", "Blut"), &e.blut, blutNamen, 3);
+        ImGui::PopItemWidth();
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
+    ImGui::PushItemWidth(feldB);
+    {
+        static constexpr float WACKEL_WERTE[] = {0.0f, 0.25f, 0.50f, 0.75f, 1.00f, 1.25f, 1.50f};
+        const char* wackelNamen[] = {T("einstellungen.wackeln_aus", "0 % (Aus)"), "25 %", "50 %", "75 %", "100 %", "125 %", "150 %"};
+        int wIdx = std::clamp(static_cast<int>(std::lround(e.kameraWackeln * 4.0f)), 0, 6);
+        if (ImGui::Combo(T("einstellungen.kamera_wackeln", "Kamera-Wackeln"), &wIdx, wackelNamen, 7)) {
+            e.kameraWackeln = WACKEL_WERTE[wIdx];
+            ergebnis.geaendert = true;
+        }
+    }
+    {
+        static constexpr float HUD_WERTE[] = {0.75f, 1.00f, 1.25f, 1.50f};
+        static const char* const HUD_NAMEN[] = {"75 %", "100 %", "125 %", "150 %"};
+        int hIdx = std::clamp(static_cast<int>(std::lround((e.anzeigeGroesse - 0.75f) * 4.0f)), 0, 3);
+        if (ImGui::Combo(T("einstellungen.anzeigegroesse", "Größe der Anzeige"), &hIdx, HUD_NAMEN, 4)) {
+            e.anzeigeGroesse = HUD_WERTE[hIdx];
+            ergebnis.geaendert = true;
+        }
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
+    abschnitt(T("einstellungen.abschnitt_sprache", "SPRACHE"));
+    {
+        static const char* const SPRACH_NAMEN[] = {"English", "Deutsch"};
+        int sIdx = e.sprache == "de" ? 1 : 0;
+        if (ImGui::Combo(T("einstellungen.sprache", "Sprache"), &sIdx, SPRACH_NAMEN, 2)) {
+            e.sprache = sIdx == 1 ? "de" : "en";
+            ergebnis.geaendert = true;
+        }
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
+    abschnitt(T("einstellungen.abschnitt_leistung", "LEISTUNGS-ANZEIGE"));
+    const char* leistungNamen[] = {leistungsAnzeigeName(0), leistungsAnzeigeName(1), leistungsAnzeigeName(2)};
+    ergebnis.geaendert |= ImGui::Combo(T("einstellungen.in_der_ecke", "In der Ecke"), &e.leistungsAnzeige, leistungNamen, 3);
+    ImGui::PushFont(s.normal, s.schrift * 0.78f);
+    ImGui::TextColored(s.blass, "%s", T("einstellungen.debug_hinweis", "Die große Debug-Anzeige bleibt auf F3."));
+    ImGui::PopFont();
+    ImGui::PopItemWidth();
+    ImGui::EndGroup();
+}
+
+void zeichneReiterKonto(Einstellungen& e, const EinstellungenDaten& daten, MenueErgebnis& ergebnis,
+                        char* kontoNameBuf, std::size_t kontoNameBufGr, std::string& kontoNameZuletzt,
+                        std::string& kontoFehler) {
+    const Stil& s = stil();
+    const float m = s.mass;
+    const float bereichB = ImGui::GetContentRegionAvail().x;
+    abschnitt(T("einstellungen.abschnitt_konto", "ONLINE-KONTO & SPIELERNAME"));
+    if (daten.online) {
+        const float feldB = std::round(std::min(460.0f * m, bereichB * 0.65f));
+        if (kontoNameZuletzt != daten.kontoName) {
+            std::snprintf(kontoNameBuf, kontoNameBufGr, "%s", daten.kontoName.c_str());
+            kontoNameZuletzt = daten.kontoName;
+            kontoFehler.clear();
+        }
+        ImGui::TextColored(s.gut, "%s", Tf("einstellungen.konto_angemeldet", "Angemeldet als {0}  ·  Server-Spielstand aktiv", {daten.kontoName}).c_str());
+        ImGui::Dummy(ImVec2(0.0f, 12.0f * m));
+
+        abschnitt(T("einstellungen.abschnitt_name", "BENUTZERNAME ÄNDERN"));
+        ImGui::PushTextWrapPos(bereichB);
+        ImGui::TextColored(s.blass, "%s",
+                           T("einstellungen.name_hinweis_online",
+                             "Ändert deinen Benutzernamen für das gesamte Konto (Anmeldung, Lobby, Scoreboard und Kill-Feed). "
+                             "Im Koop-Menü ist der Name deshalb fest an dein Konto gebunden."));
+        ImGui::PopTextWrapPos();
+        ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
+
+        const bool gesperrt = daten.nameAendert || daten.imLobbyOderSpiel;
+        ImGui::BeginDisabled(gesperrt);
+        ImGui::PushItemWidth(feldB);
+        const bool enter = ImGui::InputText("##konto_neuer_name", kontoNameBuf, kontoNameBufGr,
+                                            ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::PopItemWidth();
+        ImGui::SameLine();
+        const bool speichern = stilKnopf(daten.nameAendert ? T("einstellungen.speichert", "SPEICHERT …")
+                                                           : T("einstellungen.name_speichern", "NAMEN SPEICHERN"),
+                                         ImVec2(std::round(210.0f * m), ImGui::GetFrameHeight()), true) ||
+                               enter;
+        ImGui::EndDisabled();
+
+        if (speichern && !gesperrt) {
+            const std::string neu = kontoNameBuf;
+            std::string f;
+            if (neu == daten.kontoName) {
+                kontoFehler = T("einstellungen.name_unveraendert", "Das ist bereits dein aktueller Name.");
+            } else if (!benutzernameGueltig(neu, &f)) {
+                kontoFehler = f;
+            } else {
+                kontoFehler.clear();
+                ergebnis.nameAendern = true;
+                ergebnis.neuerName = neu;
+            }
+        }
+
+        if (daten.imLobbyOderSpiel) {
+            ImGui::TextColored(s.warnung, "%s", T("einstellungen.name_nicht_im_spiel", "Den Kontonamen kannst du nur im Hauptmenü (außerhalb einer Runde/Lobby) ändern."));
+        } else if (!kontoFehler.empty()) {
+            ImGui::TextColored(s.schlecht, "%s", Tw(kontoFehler).c_str());
+        } else if (!daten.nameFehler.empty()) {
+            ImGui::TextColored(s.schlecht, "%s", Tw(daten.nameFehler).c_str());
+        } else if (!daten.nameErfolg.empty()) {
+            ImGui::TextColored(s.gut, "%s", Tw(daten.nameErfolg).c_str());
+        } else {
+            ImGui::PushFont(s.normal, s.schrift * 0.84f);
+            ImGui::TextColored(s.blass, "%s", T("konto.hinweis_erstellen", "3–20 Zeichen (Buchstaben, Ziffern, _ oder -), Passwort ab 8 Zeichen."));
+            ImGui::PopFont();
+        }
+
+        if (!daten.imLobbyOderSpiel) {
+            ImGui::Dummy(ImVec2(0.0f, 22.0f * m));
+            abschnitt(T("einstellungen.abschnitt_sitzung", "SITZUNG"));
+            if (stilKnopf(T("konto.abmelden", "ABMELDEN"), ImVec2(std::round(220.0f * m), std::round(42.0f * m)))) {
+                ergebnis.abmelden = true;
+            }
+        }
+    } else {
+        ImGui::TextColored(s.blass, "%s", T("einstellungen.konto_offline", "Offline-Stand aktiv (nicht bei einem Online-Konto angemeldet)."));
+        ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
+        ImGui::PushTextWrapPos(bereichB);
+        ImGui::PushFont(s.normal, s.schrift * 0.88f);
+        ImGui::TextColored(s.blass, "%s",
+                           T("einstellungen.konto_offline_hinweis",
+                             "Im Offline-Modus kann kein eigener Spielername vergeben werden. "
+                             "Für einen eigenen Namen, Online-Fortschritt und Online-Koop melde dich im Hauptmenü bei einem Online-Konto an."));
+        ImGui::PopFont();
+        ImGui::PopTextWrapPos();
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, 22.0f * m));
+    abschnitt(T("einstellungen.abschnitt_diagnose", "FEHLERBERICHTE"));
+    ergebnis.geaendert |= ImGui::Checkbox(
+        T("einstellungen.diagnose_berichte", "Anonyme Absturz- & Freeze-Berichte senden"), &e.diagnoseBerichte);
+    ImGui::PushTextWrapPos(bereichB);
+    ImGui::PushFont(s.normal, s.schrift * 0.84f);
+    ImGui::TextColored(
+        s.blass, "%s",
+        T("einstellungen.diagnose_hinweis",
+          "Sendet bei Abstürzen oder Hängern nur technische Daten (Aufrufkette, Grafikkarte, Spielphase) – ohne Kontoname, Benutzername oder IP."));
+    ImGui::PopFont();
+    ImGui::PopTextWrapPos();
+}
+
+void zeichneBildBestaetigungModal(Einstellungen& e, const EinstellungenDaten& daten, const ImGuiViewport* vp,
+                                  MenueErgebnis& ergebnis, bool& offen, double restSek,
+                                  int vorherModus, int vorherBreite, int vorherHoehe) {
+    const Stil& s = stil();
+    const float m = s.mass;
+    const int sek = std::max(1, static_cast<int>(std::ceil(restSek)));
+    const std::string neuAufl =
+        (e.aufloesungBreite > 0 && e.aufloesungHoehe > 0)
+            ? (std::to_string(e.aufloesungBreite) + " × " + std::to_string(e.aufloesungHoehe))
+            : Tf("einstellungen.monitor_aufloesung", "Monitor ({0} × {1})",
+                 {std::to_string(daten.monitorBreite), std::to_string(daten.monitorHoehe)});
+    const std::string text =
+        sek == 1
+            ? Tf("einstellungen.bild_behalten_text_eins", "{0}  ·  {1}\nSpringt in {2} Sekunde von selbst zurück.",
+                 {fensterModusName(e.fensterModus), neuAufl, std::to_string(sek)})
+            : Tf("einstellungen.bild_behalten_text_viele", "{0}  ·  {1}\nSpringt in {2} Sekunden von selbst zurück.",
+                 {fensterModusName(e.fensterModus), neuAufl, std::to_string(sek)});
+
+    const float breiteFenster = std::round(540.0f * m);
+    const float pad = std::round(26.0f * m);
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(breiteFenster, 0.0f));
+    ImGui::SetNextWindowFocus();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, std::round(22.0f * m)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::Begin("##bild_bestaetigung", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize);
+    ImDrawList* bd = ImGui::GetWindowDrawList();
+    bd->ChannelsSplit(2);
+    bd->ChannelsSetCurrent(1);
+    stilUeberschrift(T("einstellungen.bild_behalten_titel", "Anzeige behalten?"), 1.35f);
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextColored(s.text, "%s", text.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
+
+    // Countdown-Balken (leert sich in 15 Sekunden).
+    const float balkenB = ImGui::GetContentRegionAvail().x;
+    const float balkenH = std::round(7.0f * m);
+    const ImVec2 bp = ImGui::GetCursorScreenPos();
+    bd->AddRectFilled(bp, ImVec2(bp.x + balkenB, bp.y + balkenH), stilFarbe(s.flaeche));
+    const float anteil = static_cast<float>(std::clamp(restSek / 15.0, 0.0, 1.0));
+    if (anteil > 0.005f) {
+        bd->AddRectFilled(bp, ImVec2(bp.x + balkenB * anteil, bp.y + balkenH), stilFarbe(s.akzent));
+    }
+    ImGui::Dummy(ImVec2(balkenB, balkenH + 10.0f * m));
+
+    int antwort = 0;
+    const float kb = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x));
+    if (stilKnopf(T("einstellungen.behalten", "BEHALTEN"), ImVec2(kb, std::round(44.0f * m)), true)) antwort = 1;
+    ImGui::SameLine();
+    if (stilKnopf(T("einstellungen.zuruecksetzen", "ZURÜCKSETZEN"), ImVec2(kb, std::round(44.0f * m)))) antwort = -1;
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) antwort = -1;
+    if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) antwort = 1;
+
+    const ImVec2 ba = ImGui::GetWindowPos();
+    const ImVec2 bb(ba.x + breiteFenster, ImGui::GetItemRectMax().y + std::round(22.0f * m));
+    bd->ChannelsSetCurrent(0);
+    bd->PushClipRectFullScreen();
+    bd->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), IM_COL32(0, 0, 0, 145));
+    stilTafel(bd, ba, bb, 1.06f);
+    bd->PopClipRect();
+    bd->ChannelsMerge();
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+
+    if (antwort == 1) {
+        offen = false;
+        ergebnis.geaendert = true;
+    } else if (antwort == -1) {
+        e.fensterModus = vorherModus;
+        e.aufloesungBreite = vorherBreite;
+        e.aufloesungHoehe = vorherHoehe;
+        offen = false;
+        ergebnis.anzeigeZurueck = true;
+        ergebnis.geaendert = true;
+    }
+}
+
 } // namespace
 
 void Menue::starteBildBestaetigung(int alterModus, int alteBreite, int alteHoehe) {
@@ -365,609 +1064,20 @@ MenueErgebnis Menue::zeichneEinstellungen(Einstellungen& e, const EinstellungenD
     ImGui::SetCursorScreenPos(ImVec2(ta.x + rand, inhaltY));
     ImGui::BeginChild("##einst_inhalt", ImVec2(innenB, inhaltH), false);
 
-    // =========================================================================
-    // REITER 0: STEUERUNG
-    // =========================================================================
     if (einstReiter_ == 0) {
-        const float spaltenAbstand = std::round(28.0f * m);
-        const float spalteB = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand - 8.0f * m));
-
-        // Oben: Maus links, Halten/Umschalten rechts.
-        ImGui::BeginGroup();
-        ImGui::PushItemWidth(spalteB);
-        abschnitt(T("einstellungen.abschnitt_maus", "MAUS"));
-        ImGui::PushItemWidth(std::round(spalteB * 0.56f));
-        ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.empfindlichkeit", "Empfindlichkeit"), &e.mausEmpfindlichkeit, 0.10f, 5.00f, "%.2f");
-        ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.beim_zielen", "Beim Zielen"), &e.zielEmpfindlichkeit, 0.10f, 3.00f, "%.2f");
-        ImGui::PopItemWidth();
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.maus_umkehren", "Maus senkrecht umkehren"), &e.mausUmkehren);
-        ImGui::PopItemWidth();
-        ImGui::EndGroup();
-
-        ImGui::SameLine(spalteB + spaltenAbstand);
-        ImGui::BeginGroup();
-        abschnitt(T("einstellungen.abschnitt_halten_umschalten", "HALTEN ODER UMSCHALTEN"));
-        ergebnis.geaendert |= haltenOderUmschalten(T("einstellungen.zielen", "Zielen"), e.zielenUmschalten, spalteB);
-        ergebnis.geaendert |= haltenOderUmschalten(T("einstellungen.ducken", "Ducken"), e.duckenUmschalten, spalteB);
-        ergebnis.geaendert |= haltenOderUmschalten(T("einstellungen.sprinten", "Sprinten"), e.sprintenUmschalten, spalteB);
-        ImGui::EndGroup();
-
-        // Mitte: Individuelle Maus-Empfindlichkeit je Zoom-Multiplier.
-        ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
-        abschnitt(T("einstellungen.abschnitt_zoom_empfindlichkeit", "ZOOM-EMPFINDLICHKEIT"));
-        ImGui::PushFont(s.normal, s.schrift * 0.82f);
-        ImGui::TextColored(s.blass, "%s",
-                           T("einstellungen.zoom_empfindlichkeit_hinweis",
-                             "Eigener Faktor je Zoom-Stufe (wirkt zusätzlich zu „Beim Zielen“, 1,00 = Standard)."));
-        ImGui::PopFont();
-        ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
-
-        const std::vector<int> zoomStufen = sammleZoomStufen(daten.werte, e);
-        const std::size_t linksAnzahl = (zoomStufen.size() + 1) / 2;
-        const float reglerB = std::round(spalteB * 0.56f);
-        auto zeichneZoomSlider = [&](int schluessel) {
-            ImGui::PushID(schluessel);
-            float wert = e.zoomFaktorSchluessel(schluessel);
-            const std::string label =
-                schluessel == 10
-                    ? std::string(T("einstellungen.zoom_1x", "1x (Kein Zoom)"))
-                    : Tf("einstellungen.zoom_stufe", "{0} Zoom", {zoomSchluesselZuText(schluessel)});
-            if (ImGui::SliderFloat(label.c_str(), &wert, 0.10f, 3.00f, "%.2f")) {
-                e.setzeZoomFaktorSchluessel(schluessel, wert);
-                ergebnis.geaendert = true;
-            }
-            ImGui::PopID();
-        };
-
-        ImGui::BeginGroup();
-        ImGui::PushItemWidth(reglerB);
-        for (std::size_t i = 0; i < linksAnzahl; ++i) {
-            zeichneZoomSlider(zoomStufen[i]);
-        }
-        ImGui::PopItemWidth();
-        ImGui::EndGroup();
-
-        ImGui::SameLine(spalteB + spaltenAbstand);
-        ImGui::BeginGroup();
-        ImGui::PushItemWidth(reglerB);
-        for (std::size_t i = linksAnzahl; i < zoomStufen.size(); ++i) {
-            zeichneZoomSlider(zoomStufen[i]);
-        }
-        ImGui::PopItemWidth();
-        bool alleStandard = true;
-        for (const auto& [schluessel, faktor] : e.zoomEmpfindlichkeit) {
-            (void)schluessel;
-            if (std::abs(faktor - 1.0f) > 0.005f) {
-                alleStandard = false;
-                break;
-            }
-        }
-        ImGui::Dummy(ImVec2(0.0f, 2.0f * m));
-        ImGui::BeginDisabled(alleStandard);
-        if (stilKnopf(T("einstellungen.zoom_zuruecksetzen", "Zoom-Stufen auf 1,00"),
-                      ImVec2(std::round(240.0f * m), std::round(34.0f * m)))) {
-            e.zoomEmpfindlichkeit.clear();
-            ergebnis.geaendert = true;
-        }
-        ImGui::EndDisabled();
-        ImGui::EndGroup();
-
-        // Unten: Tastenbelegung (zwei Spalten, sauber nach Gruppen).
-        ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
-        abschnitt(T("einstellungen.abschnitt_tasten", "TASTENBELEGUNG  ·  Klicken, dann neue Taste oder Maustaste drücken (Esc bricht ab)"));
-
-        // Wenn gerade auf eine neue Taste gewartet wird, Eingabe abfragen.
-        if (tasteWartet_ >= 0 && !modalOffen) {
-            if (tasteWartetUeberspringen_ > 0) {
-                --tasteWartetUeberspringen_;
-            } else {
-                const int neu = erfasseNeueTaste();
-                if (neu < 0) {
-                    tasteWartet_ = -1; // Esc = Abbrechen
-                } else if (neu > 0) {
-                    const Aktion ziel = static_cast<Aktion>(tasteWartet_);
-                    const int alt = e.tasten[static_cast<std::size_t>(tasteWartet_)];
-                    tasteWartet_ = -1;
-                    if (neu != alt) {
-                        const int konflikt = findeTastenKonflikt(e.tasten, ziel, neu);
-                        if (konflikt >= 0) {
-                            konfliktZiel_ = static_cast<int>(ziel);
-                            konfliktAndere_ = konflikt;
-                            konfliktCode_ = neu;
-                        } else {
-                            e.tasten[static_cast<std::size_t>(ziel)] = neu;
-                            ergebnis.geaendert = true;
-                        }
-                    }
-                }
-            }
-        }
-
-        auto zeichneGruppe = [&](const char* gruppeId, const char* titel, float breite) {
-            ImGui::PushFont(s.fett, s.schrift * 0.84f);
-            ImGui::TextColored(s.blass, "%s", titel);
-            ImGui::PopFont();
-            const float knopfB = std::round(168.0f * m);
-            const float zeilenH = std::round(34.0f * m);
-            for (int i = 0; i < AKTION_ANZAHL; ++i) {
-                const Aktion ak = static_cast<Aktion>(i);
-                if (std::string(aktionGruppe(ak)) != gruppeId) continue;
-                ImGui::PushID(i);
-                const float startX = ImGui::GetCursorPosX();
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted(aktionName(ak));
-                ImGui::SameLine();
-                ImGui::SetCursorPosX(startX + breite - knopfB);
-                const bool wartet = tasteWartet_ == i;
-                const std::string knopfText = wartet ? std::string(T("einstellungen.taste_druecken", "Taste drücken …"))
-                                                     : tasteAnzeigeName(e.tasten[static_cast<std::size_t>(i)]);
-                if (stilKnopf(knopfText.c_str(), ImVec2(knopfB, zeilenH), wartet)) {
-                    tasteWartet_ = wartet ? -1 : i;
-                    tasteWartetUeberspringen_ = 1; // den Klick auf diesen Knopf nicht als neue Taste fangen
-                }
-                ImGui::PopID();
-            }
-            ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
-        };
-
-        const float spalte2B = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand - 8.0f * m));
-        ImGui::BeginGroup();
-        zeichneGruppe("Bewegung", T("tasten.gruppe_bewegung", "Bewegung"), spalte2B);
-        zeichneGruppe("Ausrüstung", T("tasten.gruppe_ausruestung", "Ausrüstung"), spalte2B);
-        ImGui::EndGroup();
-
-        ImGui::SameLine(spalte2B + spaltenAbstand);
-        ImGui::BeginGroup();
-        zeichneGruppe("Kampf", T("tasten.gruppe_kampf", "Kampf"), spalte2B);
-        zeichneGruppe("Menüs", T("tasten.gruppe_menues", "Menüs"), spalte2B);
-        ImGui::EndGroup();
-    }
-
-    // =========================================================================
-    // REITER 1: BILD
-    // =========================================================================
-    else if (einstReiter_ == 1) {
-        const float spaltenAbstand = std::round(28.0f * m);
-        const float spalteB = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand - 8.0f * m));
-        const float feldB = std::round(spalteB * 0.56f);
-
-        // Linke Spalte: Fenster, Auflösung, Bildrate, Sichtfeld, Helligkeit.
-        ImGui::BeginGroup();
-        abschnitt(T("einstellungen.abschnitt_fenster", "ANZEIGE & FENSTER"));
-        ImGui::PushItemWidth(feldB);
-
-        const int alterModus = e.fensterModus;
-        const int alteBreite = e.aufloesungBreite;
-        const int alteHoehe = e.aufloesungHoehe;
-
-        const char* modusNamen[] = {fensterModusName(0), fensterModusName(1), fensterModusName(2)};
-        if (ImGui::Combo(T("einstellungen.fenster_art", "Fenster-Art"), &e.fensterModus, modusNamen, 3)) {
-            if (e.fensterModus != alterModus) {
-                starteBildBestaetigung(alterModus, alteBreite, alteHoehe);
-                ergebnis.anzeigeGeaendert = true;
-                ergebnis.geaendert = true;
-            }
-        }
-
-        const std::vector<AufloesungWahl> aufloesungen =
-            baueAufloesungen(daten.monitorBreite, daten.monitorHoehe, e.aufloesungBreite, e.aufloesungHoehe);
-        int aufIdx = 0;
-        for (int i = 0; i < static_cast<int>(aufloesungen.size()); ++i) {
-            if (aufloesungen[static_cast<std::size_t>(i)].breite == e.aufloesungBreite &&
-                aufloesungen[static_cast<std::size_t>(i)].hoehe == e.aufloesungHoehe) {
-                aufIdx = i;
-                break;
-            }
-        }
-        if (ImGui::BeginCombo(T("einstellungen.aufloesung", "Auflösung"), aufloesungen[static_cast<std::size_t>(aufIdx)].text.c_str())) {
-            for (int i = 0; i < static_cast<int>(aufloesungen.size()); ++i) {
-                const bool gewaehlt = i == aufIdx;
-                if (ImGui::Selectable(aufloesungen[static_cast<std::size_t>(i)].text.c_str(), gewaehlt)) {
-                    const int nb = aufloesungen[static_cast<std::size_t>(i)].breite;
-                    const int nh = aufloesungen[static_cast<std::size_t>(i)].hoehe;
-                    if (nb != alteBreite || nh != alteHoehe) {
-                        e.aufloesungBreite = nb;
-                        e.aufloesungHoehe = nh;
-                        starteBildBestaetigung(alterModus, alteBreite, alteHoehe);
-                        ergebnis.anzeigeGeaendert = true;
-                        ergebnis.geaendert = true;
-                    }
-                }
-                if (gewaehlt) ImGui::SetItemDefaultFocus();
-            }
-            ImGui::EndCombo();
-        }
-        ImGui::PushFont(s.normal, s.schrift * 0.80f);
-        ImGui::TextColored(s.blass, "%s", T("einstellungen.bestaetigung_hinweis", "Nach dem Umstellen fragt das Spiel 15 s lang nach."));
-        ImGui::PopFont();
-        ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
-
-        int fpsWert = (e.fpsLimit <= 0 || e.fpsLimit > FPS_SLIDER_MAX)
-                          ? FPS_SLIDER_UNBEGRENZT
-                          : std::clamp(e.fpsLimit, FPS_SLIDER_MIN, FPS_SLIDER_MAX);
-        const char* fpsFormat = fpsWert >= FPS_SLIDER_UNBEGRENZT ? T("einstellungen.fps_unbegrenzt", "Unbegrenzt") : "%d FPS";
-        if (ImGui::SliderInt(T("einstellungen.fps_limit", "FPS-Limit"), &fpsWert, FPS_SLIDER_MIN, FPS_SLIDER_UNBEGRENZT,
-                             fpsFormat)) {
-            e.fpsLimit = fpsWert >= FPS_SLIDER_UNBEGRENZT ? 0 : fpsWert;
-            ergebnis.geaendert = true;
-        }
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.vsync", "Vsync"), &e.vsync);
-        ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.sichtfeld", "Sichtfeld"), &e.sichtfeld, 90.0f, 140.0f, "%.0f °");
-        float helligkeitProz = e.helligkeit * 100.0f;
-        if (ImGui::SliderFloat(T("einstellungen.helligkeit", "Helligkeit"), &helligkeitProz, 50.0f, 150.0f, "%.0f %%")) {
-            e.helligkeit = helligkeitProz / 100.0f;
-            ergebnis.geaendert = true;
-        }
-        ImGui::PopItemWidth();
-        ImGui::EndGroup();
-
-        // Rechte Spalte: Grafikstufe und Einzelschalter.
-        ImGui::SameLine(spalteB + spaltenAbstand);
-        ImGui::BeginGroup();
-        abschnitt(T("einstellungen.abschnitt_grafik", "GRAFIK-QUALITÄT"));
-        ImGui::PushItemWidth(feldB);
-
-        const char* stufenNamen[] = {grafikStufenName(0), grafikStufenName(1), grafikStufenName(2), grafikStufenName(3), grafikStufenName(4)};
-        int gStufe = e.grafikStufe;
-        if (ImGui::Combo(T("einstellungen.grafikstufe", "Grafikstufe"), &gStufe, stufenNamen, 5)) {
-            if (gStufe <= GRAFIK_ULTRA) wendeGrafikStufeAn(e, gStufe);
-            ergebnis.geaendert = true;
-        }
-        const int schattenWerte[] = {1024, 2048, 4096};
-        const char* schattenNamen[] = {T("einstellungen.schatten_niedrig", "Niedrig (1024)"),
-                                       T("einstellungen.schatten_hoch", "Hoch (2048)"),
-                                       T("einstellungen.schatten_ultra", "Ultra (4096)")};
-        int sIdx = e.schattenAufloesung >= 4096 ? 2 : (e.schattenAufloesung >= 2048 ? 1 : 0);
-        if (ImGui::Combo(T("einstellungen.schatten", "Schatten"), &sIdx, schattenNamen, 3)) {
-            e.schattenAufloesung = schattenWerte[sIdx];
-            ergebnis.geaendert = true;
-        }
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.fern_schatten", "Schatten auch in der Ferne"), &e.fernSchatten);
-        const int msaaWerte[] = {1, 2, 4};
-        const char* msaaNamen[] = {T("allgemein.aus", "Aus"), "2x", "4x"};
-        int mIdx = e.kantenglaettung >= 4 ? 2 : (e.kantenglaettung >= 2 ? 1 : 0);
-        if (ImGui::Combo(T("einstellungen.kantenglaettung", "Kantenglättung"), &mIdx, msaaNamen, 3)) {
-            e.kantenglaettung = msaaWerte[mIdx];
-            ergebnis.geaendert = true;
-        }
-        const char* effektNamen[] = {T("einstellungen.effekt_niedrig", "Niedrig"),
-                                     T("einstellungen.effekt_mittel", "Mittel"),
-                                     T("einstellungen.effekt_voll", "Voll")};
-        ergebnis.geaendert |= ImGui::Combo(T("einstellungen.effekt_menge", "Effekt-Menge"), &e.effektMenge, effektNamen, 3);
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.bildeffekte", "Bildeffekte (Leuchten & Lichtblitze)"), &e.bildeffekte);
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.eckenschatten", "Eckenschatten (Tiefe in Ecken)"), &e.eckenschatten);
-        ergebnis.geaendert |= ImGui::SliderInt(T("einstellungen.bildgroesse", "3D-Bildgröße"), &e.bildGroesseProzent, 50, 100, "%d %%");
-        ImGui::PopItemWidth();
-        ImGui::EndGroup();
-    }
-
-    // =========================================================================
-    // REITER 2: TON
-    // =========================================================================
-    else if (einstReiter_ == 2) {
-        const float spaltenAbstand = std::round(32.0f * m);
-        const float spalteB = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand));
-
-        // Linke Spalte: die fünf Lautstärke-Regler.
-        ImGui::BeginGroup();
-        abschnitt(T("einstellungen.abschnitt_lautstaerken", "LAUTSTÄRKEN"));
-        auto tonRegler = [&](const char* titel, const char* untertitel, float& wert) {
-            ImGui::PushID(titel);
-            ImGui::TextUnformatted(titel);
-            ImGui::PushFont(s.normal, s.schrift * 0.78f);
-            ImGui::TextColored(s.blass, "%s", untertitel);
-            ImGui::PopFont();
-            ImGui::SetNextItemWidth(spalteB);
-            float prozent = wert * 100.0f;
-            if (ImGui::SliderFloat("##regler", &prozent, 0.0f, 100.0f, "%.0f %%")) {
-                wert = prozent / 100.0f;
-                ergebnis.geaendert = true;
-            }
-            ImGui::Dummy(ImVec2(0.0f, 4.0f * m));
-            ImGui::PopID();
-        };
-        tonRegler(T("einstellungen.ton_gesamt", "Gesamt-Lautstärke"), T("einstellungen.ton_gesamt_info", "Regelt alle Klänge zusammen"), e.lautstaerke);
-        tonRegler(T("einstellungen.ton_effekte", "Effekte"), T("einstellungen.ton_effekte_info", "Waffen, Explosionen, Schritte, Umgebung"), e.lautstaerkeEffekte);
-        tonRegler(T("einstellungen.ton_treffer", "Treffer-Töne"), T("einstellungen.ton_treffer_info", "Hitmarker, Panzerung, Kopfschuss, Kill, Serien"), e.lautstaerkeTreffer);
-        tonRegler(T("einstellungen.ton_musik", "Musik"), T("einstellungen.ton_musik_info", "Menü, Werkbank und kurze Runden-Akzente"), e.lautstaerkeMusik);
-        tonRegler(T("einstellungen.ton_menue", "Menü & Ansagen"), T("einstellungen.ton_menue_info", "Klicks, Wellen-Signale, Levelaufstieg, Warnungen"), e.lautstaerkeMenue);
-        ImGui::EndGroup();
-
-        // Rechte Spalte: Komfort, Ausgabegerät, Klangprobe.
-        ImGui::SameLine(spalteB + spaltenAbstand);
-        ImGui::BeginGroup();
-        abschnitt(T("einstellungen.abschnitt_komfort", "KOMFORT & AUSGABEGERÄT"));
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.stumm_hintergrund", "Stumm im Hintergrund (nach Alt-Tab)"), &e.stummImHintergrund);
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.untertitel_an", "Untertitel für Boss-Stimmen"), &e.untertitel);
-        ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
-
-        ImGui::TextUnformatted(T("einstellungen.ausgabegeraet", "Ausgabegerät (Kopfhörer oder Boxen)"));
-        const float neuKnopfB = std::round(118.0f * m);
-        const float luecke = std::round(8.0f * m);
-        const char* sysStd = T("einstellungen.systemstandard", "Systemstandard");
-        const std::string aktuell = e.tonGeraet.empty() ? std::string(sysStd) : e.tonGeraet;
-        ImGui::SetNextItemWidth(spalteB - neuKnopfB - luecke);
-        if (ImGui::BeginCombo("##tongeraet", aktuell.c_str())) {
-            const bool istStandard = e.tonGeraet.empty();
-            if (ImGui::Selectable(sysStd, istStandard)) {
-                if (!e.tonGeraet.empty()) {
-                    e.tonGeraet.clear();
-                    ergebnis.tonGeraetGeaendert = true;
-                    ergebnis.geaendert = true;
-                }
-            }
-            if (istStandard) ImGui::SetItemDefaultFocus();
-            for (const std::string& g : daten.tonGeraete) {
-                const bool gewaehlt = e.tonGeraet == g;
-                if (ImGui::Selectable(g.c_str(), gewaehlt)) {
-                    if (e.tonGeraet != g) {
-                        e.tonGeraet = g;
-                        ergebnis.tonGeraetGeaendert = true;
-                        ergebnis.geaendert = true;
-                    }
-                }
-                if (gewaehlt) ImGui::SetItemDefaultFocus();
-            }
-            ImGui::EndCombo();
-        }
-        ImGui::SameLine(0.0f, luecke);
-        if (stilKnopf(T("einstellungen.neu_suchen", "Neu suchen"), ImVec2(neuKnopfB, ImGui::GetFrameHeight()))) ergebnis.tonGeraeteNeu = true;
-        if (!daten.aktivesTonGeraet.empty()) {
-            ImGui::PushFont(s.normal, s.schrift * 0.80f);
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + spalteB);
-            ImGui::TextColored(s.blass, "%s", Tf("einstellungen.geraet_aktiv", "Aktiv: {0}", {daten.aktivesTonGeraet}).c_str());
-            ImGui::PopTextWrapPos();
-            ImGui::PopFont();
-        }
-
-        ImGui::Dummy(ImVec2(0.0f, 18.0f * m));
-        abschnitt(T("einstellungen.abschnitt_klangprobe", "KLANGPROBE"));
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + spalteB);
-        ImGui::TextColored(s.blass, "%s",
-                           T("einstellungen.klangprobe_info",
-                             "Höre jeden Waffen-, Treffer-, Raum- und Umgebungsklang einzeln an und vergleiche Alt gegen Neu."));
-        ImGui::PopTextWrapPos();
-        ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
-        if (stilKnopf(T("einstellungen.klangprobe_oeffnen", "KLANGPROBE ÖFFNEN"), ImVec2(spalteB, std::round(46.0f * m)), true)) {
-            ergebnis.klangprobe = true;
-        }
-        ImGui::EndGroup();
-    }
-
-    // =========================================================================
-    // REITER 3: ANZEIGE
-    // =========================================================================
-    else if (einstReiter_ == 3) {
-        const float spaltenAbstand = std::round(28.0f * m);
-        const float spalteB = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spaltenAbstand - 8.0f * m));
-        const float feldB = std::round(spalteB * 0.56f);
-
-        // Linke Spalte: Fadenkreuz + Live-Vorschau.
-        ImGui::BeginGroup();
-        abschnitt(T("einstellungen.abschnitt_fadenkreuz", "FADENKREUZ"));
-        zeichneFadenkreuzVorschau(e, spalteB, std::round(148.0f * m));
-        ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
-
-        ImGui::PushItemWidth(feldB);
-        const char* formen[] = {fadenkreuzFormName(0), fadenkreuzFormName(1), fadenkreuzFormName(2), fadenkreuzFormName(3)};
-        ergebnis.geaendert |= ImGui::Combo(T("einstellungen.form", "Form"), &e.fadenkreuzForm, formen, FADENKREUZ_FORMEN);
-
-        // Farb-Wahl mit kleinem Farbfeld (12 Farben).
-        const ImVec2 farbStart = ImGui::GetCursorScreenPos();
-        if (ImGui::BeginCombo(T("einstellungen.farbe", "Farbe"), fadenkreuzFarbeName(e.fadenkreuzFarbe))) {
-            for (int f = 0; f < FADENKREUZ_FARBEN; ++f) {
-                ImGui::PushID(f);
-                const bool gewaehlt = e.fadenkreuzFarbe == f;
-                if (ImGui::Selectable(fadenkreuzFarbeName(f), gewaehlt)) {
-                    e.fadenkreuzFarbe = f;
-                    ergebnis.geaendert = true;
-                }
-                const ImVec2 pMax = ImGui::GetItemRectMax();
-                const ImVec2 pMin = ImGui::GetItemRectMin();
-                const float q = pMax.y - pMin.y - 4.0f;
-                const ImVec2 qa(pMax.x - q - 4.0f, pMin.y + 2.0f);
-                const ImVec2 qb(pMax.x - 4.0f, pMax.y - 2.0f);
-                ImGui::GetWindowDrawList()->AddRectFilled(qa, qb, rgbZuU32(fadenkreuzFarbeRgb(f)));
-                ImGui::GetWindowDrawList()->AddRect(qa, qb, IM_COL32(255, 255, 255, 90));
-                if (gewaehlt) ImGui::SetItemDefaultFocus();
-                ImGui::PopID();
-            }
-            ImGui::EndCombo();
-        }
-        {
-            // Farbfeld auch im geschlossenen Dropdown direkt links neben dem Pfeil zeigen.
-            const float fh = ImGui::GetFrameHeight();
-            const float q = fh - 10.0f * m;
-            const ImVec2 qa(farbStart.x + feldB - fh - q - 4.0f * m, farbStart.y + 5.0f * m);
-            const ImVec2 qb(qa.x + q, qa.y + q);
-            ImGui::GetWindowDrawList()->AddRectFilled(qa, qb, rgbZuU32(fadenkreuzFarbeRgb(e.fadenkreuzFarbe)));
-            ImGui::GetWindowDrawList()->AddRect(qa, qb, IM_COL32(255, 255, 255, 110));
-        }
-
-        float fkGroesse = e.fadenkreuzGroesse * 100.0f;
-        if (ImGui::SliderFloat(T("einstellungen.groesse", "Größe"), &fkGroesse, 50.0f, 200.0f, "%.0f %%")) {
-            e.fadenkreuzGroesse = fkGroesse / 100.0f;
-            ergebnis.geaendert = true;
-        }
-        const bool nurPunkt = e.fadenkreuzForm == FADENKREUZ_PUNKT;
-        ImGui::BeginDisabled(nurPunkt);
-        float fkLuecke = e.fadenkreuzLuecke * 100.0f;
-        if (ImGui::SliderFloat(T("einstellungen.luecke", "Lücke"), &fkLuecke, 0.0f, 250.0f, "%.0f %%")) {
-            e.fadenkreuzLuecke = fkLuecke / 100.0f;
-            ergebnis.geaendert = true;
-        }
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.mittelpunkt", "Mittelpunkt anzeigen"), &e.fadenkreuzPunkt);
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.dynamisch", "Dynamisch (öffnet sich beim Laufen & Schießen)"), &e.fadenkreuzDynamisch);
-        ImGui::EndDisabled();
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.umriss", "Schwarzer Umriss"), &e.fadenkreuzUmriss);
-        ImGui::BeginDisabled(!e.fadenkreuzUmriss);
-        ergebnis.geaendert |= ImGui::SliderFloat(T("einstellungen.umriss_dicke", "Umriss-Dicke"), &e.fadenkreuzUmrissDicke, 0.5f, 3.0f, "%.1f px");
-        ImGui::EndDisabled();
-        ImGui::PopItemWidth();
-        ImGui::EndGroup();
-
-        // Rechte Spalte: Gefechts-Anzeige, Kamera-Wackeln, Größe, Leistungs-Anzeige.
-        ImGui::SameLine(spalteB + spaltenAbstand);
-        ImGui::BeginGroup();
-        abschnitt(T("einstellungen.abschnitt_gefechtsanzeige", "GEFECHTS-ANZEIGE"));
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.hitmarker", "Hitmarker"), &e.hitmarkerAn);
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.schadenszahlen", "Schadenszahlen im Wellen-Modus"), &e.schadenszahlen);
-        ImGui::PushFont(s.normal, s.schrift * 0.78f);
-        ImGui::TextColored(s.blass, "%s", T("einstellungen.schadenszahlen_hinweis", "    Im Schießstand bleiben Schadenszahlen immer an."));
-        ImGui::PopFont();
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.killfeed", "Kill-Feed oben rechts"), &e.killFeedAn);
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.kompass", "Kompass-Leiste"), &e.kompassAn);
-        ergebnis.geaendert |= ImGui::Checkbox(T("einstellungen.fortschrittsring", "Fortschrittsring am Fadenkreuz"), &e.fortschrittsring);
-        {
-            // M5e: Blut in drei Stufen (ersetzt den Schalter „Trefferwolke“).
-            const char* blutNamen[] = {T("einstellungen.blut_aus", "Aus"), T("einstellungen.blut_wenig", "Wenig"),
-                                       T("einstellungen.blut_viel", "Viel")};
-            ImGui::PushItemWidth(feldB);
-            ergebnis.geaendert |= ImGui::Combo(T("einstellungen.blut", "Blut"), &e.blut, blutNamen, 3);
-            ImGui::PopItemWidth();
-        }
-
-        ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
-        ImGui::PushItemWidth(feldB);
-        {
-            static constexpr float WACKEL_WERTE[] = {0.0f, 0.25f, 0.50f, 0.75f, 1.00f, 1.25f, 1.50f};
-            const char* wackelNamen[] = {T("einstellungen.wackeln_aus", "0 % (Aus)"), "25 %", "50 %", "75 %", "100 %", "125 %", "150 %"};
-            int wIdx = std::clamp(static_cast<int>(std::lround(e.kameraWackeln * 4.0f)), 0, 6);
-            if (ImGui::Combo(T("einstellungen.kamera_wackeln", "Kamera-Wackeln"), &wIdx, wackelNamen, 7)) {
-                e.kameraWackeln = WACKEL_WERTE[wIdx];
-                ergebnis.geaendert = true;
-            }
-        }
-        {
-            static constexpr float HUD_WERTE[] = {0.75f, 1.00f, 1.25f, 1.50f};
-            static const char* const HUD_NAMEN[] = {"75 %", "100 %", "125 %", "150 %"};
-            int hIdx = std::clamp(static_cast<int>(std::lround((e.anzeigeGroesse - 0.75f) * 4.0f)), 0, 3);
-            if (ImGui::Combo(T("einstellungen.anzeigegroesse", "Größe der Anzeige"), &hIdx, HUD_NAMEN, 4)) {
-                e.anzeigeGroesse = HUD_WERTE[hIdx];
-                ergebnis.geaendert = true;
-            }
-        }
-
-        ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
-        abschnitt(T("einstellungen.abschnitt_sprache", "SPRACHE"));
-        {
-            static const char* const SPRACH_NAMEN[] = {"English", "Deutsch"};
-            int sIdx = e.sprache == "de" ? 1 : 0;
-            if (ImGui::Combo(T("einstellungen.sprache", "Sprache"), &sIdx, SPRACH_NAMEN, 2)) {
-                e.sprache = sIdx == 1 ? "de" : "en";
-                ergebnis.geaendert = true;
-            }
-        }
-
-        ImGui::Dummy(ImVec2(0.0f, 6.0f * m));
-        abschnitt(T("einstellungen.abschnitt_leistung", "LEISTUNGS-ANZEIGE"));
-        const char* leistungNamen[] = {leistungsAnzeigeName(0), leistungsAnzeigeName(1), leistungsAnzeigeName(2)};
-        ergebnis.geaendert |= ImGui::Combo(T("einstellungen.in_der_ecke", "In der Ecke"), &e.leistungsAnzeige, leistungNamen, 3);
-        ImGui::PushFont(s.normal, s.schrift * 0.78f);
-        ImGui::TextColored(s.blass, "%s", T("einstellungen.debug_hinweis", "Die große Debug-Anzeige bleibt auf F3."));
-        ImGui::PopFont();
-        ImGui::PopItemWidth();
-        ImGui::EndGroup();
-    }
-
-    // =========================================================================
-    // REITER 4: KONTO (Benutzername fürs gesamte Konto ändern, M6)
-    // =========================================================================
-    else {
-        const float bereichB = ImGui::GetContentRegionAvail().x;
-        abschnitt(T("einstellungen.abschnitt_konto", "ONLINE-KONTO & SPIELERNAME"));
-        if (daten.online) {
-            const float feldB = std::round(std::min(460.0f * m, bereichB * 0.65f));
-            if (einstKontoNameZuletzt_ != daten.kontoName) {
-                std::snprintf(einstKontoName_, sizeof einstKontoName_, "%s", daten.kontoName.c_str());
-                einstKontoNameZuletzt_ = daten.kontoName;
-                einstKontoFehler_.clear();
-            }
-            ImGui::TextColored(s.gut, "%s", Tf("einstellungen.konto_angemeldet", "Angemeldet als {0}  ·  Server-Spielstand aktiv", {daten.kontoName}).c_str());
-            ImGui::Dummy(ImVec2(0.0f, 12.0f * m));
-
-            abschnitt(T("einstellungen.abschnitt_name", "BENUTZERNAME ÄNDERN"));
-            ImGui::PushTextWrapPos(bereichB);
-            ImGui::TextColored(s.blass, "%s",
-                               T("einstellungen.name_hinweis_online",
-                                 "Ändert deinen Benutzernamen für das gesamte Konto (Anmeldung, Lobby, Scoreboard und Kill-Feed). "
-                                 "Im Koop-Menü ist der Name deshalb fest an dein Konto gebunden."));
-            ImGui::PopTextWrapPos();
-            ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
-
-            const bool gesperrt = daten.nameAendert || daten.imLobbyOderSpiel;
-            ImGui::BeginDisabled(gesperrt);
-            ImGui::PushItemWidth(feldB);
-            const bool enter = ImGui::InputText("##konto_neuer_name", einstKontoName_, sizeof einstKontoName_,
-                                                ImGuiInputTextFlags_EnterReturnsTrue);
-            ImGui::PopItemWidth();
-            ImGui::SameLine();
-            const bool speichern = stilKnopf(daten.nameAendert ? T("einstellungen.speichert", "SPEICHERT …")
-                                                               : T("einstellungen.name_speichern", "NAMEN SPEICHERN"),
-                                             ImVec2(std::round(210.0f * m), ImGui::GetFrameHeight()), true) ||
-                                   enter;
-            ImGui::EndDisabled();
-
-            if (speichern && !gesperrt) {
-                const std::string neu = einstKontoName_;
-                std::string f;
-                if (neu == daten.kontoName) {
-                    einstKontoFehler_ = T("einstellungen.name_unveraendert", "Das ist bereits dein aktueller Name.");
-                } else if (!benutzernameGueltig(neu, &f)) {
-                    einstKontoFehler_ = f;
-                } else {
-                    einstKontoFehler_.clear();
-                    ergebnis.nameAendern = true;
-                    ergebnis.neuerName = neu;
-                }
-            }
-
-            if (daten.imLobbyOderSpiel) {
-                ImGui::TextColored(s.warnung, "%s", T("einstellungen.name_nicht_im_spiel", "Den Kontonamen kannst du nur im Hauptmenü (außerhalb einer Runde/Lobby) ändern."));
-            } else if (!einstKontoFehler_.empty()) {
-                ImGui::TextColored(s.schlecht, "%s", Tw(einstKontoFehler_).c_str());
-            } else if (!daten.nameFehler.empty()) {
-                ImGui::TextColored(s.schlecht, "%s", Tw(daten.nameFehler).c_str());
-            } else if (!daten.nameErfolg.empty()) {
-                ImGui::TextColored(s.gut, "%s", Tw(daten.nameErfolg).c_str());
-            } else {
-                ImGui::PushFont(s.normal, s.schrift * 0.84f);
-                ImGui::TextColored(s.blass, "%s", T("konto.hinweis_erstellen", "3–20 Zeichen (Buchstaben, Ziffern, _ oder -), Passwort ab 8 Zeichen."));
-                ImGui::PopFont();
-            }
-
-            if (!daten.imLobbyOderSpiel) {
-                ImGui::Dummy(ImVec2(0.0f, 22.0f * m));
-                abschnitt(T("einstellungen.abschnitt_sitzung", "SITZUNG"));
-                if (stilKnopf(T("konto.abmelden", "ABMELDEN"), ImVec2(std::round(220.0f * m), std::round(42.0f * m)))) {
-                    ergebnis.abmelden = true;
-                }
-            }
-        } else {
-            ImGui::TextColored(s.blass, "%s", T("einstellungen.konto_offline", "Offline-Stand aktiv (nicht bei einem Online-Konto angemeldet)."));
-            ImGui::Dummy(ImVec2(0.0f, 10.0f * m));
-            ImGui::PushTextWrapPos(bereichB);
-            ImGui::PushFont(s.normal, s.schrift * 0.88f);
-            ImGui::TextColored(s.blass, "%s",
-                               T("einstellungen.konto_offline_hinweis",
-                                 "Im Offline-Modus kann kein eigener Spielername vergeben werden. "
-                                 "Für einen eigenen Namen, Online-Fortschritt und Online-Koop melde dich im Hauptmenü bei einem Online-Konto an."));
-            ImGui::PopFont();
-            ImGui::PopTextWrapPos();
-        }
-
-        ImGui::Dummy(ImVec2(0.0f, 22.0f * m));
-        abschnitt(T("einstellungen.abschnitt_diagnose", "FEHLERBERICHTE"));
-        ergebnis.geaendert |= ImGui::Checkbox(
-            T("einstellungen.diagnose_berichte", "Anonyme Absturz- & Freeze-Berichte senden"), &e.diagnoseBerichte);
-        ImGui::PushTextWrapPos(bereichB);
-        ImGui::PushFont(s.normal, s.schrift * 0.84f);
-        ImGui::TextColored(
-            s.blass, "%s",
-            T("einstellungen.diagnose_hinweis",
-              "Sendet bei Abstürzen oder Hängern nur technische Daten (Aufrufkette, Grafikkarte, Spielphase) – ohne Kontoname, Benutzername oder IP."));
-        ImGui::PopFont();
-        ImGui::PopTextWrapPos();
+        TastenBindungZustand tasten{tasteWartet_, tasteWartetUeberspringen_, konfliktZiel_, konfliktAndere_, konfliktCode_};
+        zeichneReiterSteuerung(e, daten, ergebnis, modalOffen, tasten);
+    } else if (einstReiter_ == 1) {
+        BildBestaetigungStart bestaetigung;
+        zeichneReiterBild(e, daten, ergebnis, bestaetigung);
+        if (bestaetigung.gestartet) starteBildBestaetigung(bestaetigung.modus, bestaetigung.breite, bestaetigung.hoehe);
+    } else if (einstReiter_ == 2) {
+        zeichneReiterTon(e, daten, ergebnis);
+    } else if (einstReiter_ == 3) {
+        zeichneReiterAnzeige(e, ergebnis);
+    } else {
+        zeichneReiterKonto(e, daten, ergebnis, einstKontoName_, sizeof einstKontoName_, einstKontoNameZuletzt_,
+                           einstKontoFehler_);
     }
 
     ImGui::EndChild();
@@ -1007,7 +1117,6 @@ MenueErgebnis Menue::zeichneEinstellungen(Einstellungen& e, const EinstellungenD
             konfliktCode_ = 0;
         }
     }
-
     // --- Modale Rückfrage 2: Reiter auf Standard zurücksetzen ---
     else if (einstStandardFrage_) {
         const std::string reiterKlar = einstellungenReiterKlartext(einstReiter_);
@@ -1030,82 +1139,10 @@ MenueErgebnis Menue::zeichneEinstellungen(Einstellungen& e, const EinstellungenD
         }
         if (antwort != 0) einstStandardFrage_ = false;
     }
-
     // --- Modale Rückfrage 3: 15-Sekunden-Bestätigung für Auflösung / Fenster-Art ---
     else if (bildBestaetigungOffen_) {
-        const int sek = std::max(1, static_cast<int>(std::ceil(bildBestaetigungRest_)));
-        const std::string neuAufl =
-            (e.aufloesungBreite > 0 && e.aufloesungHoehe > 0)
-                ? (std::to_string(e.aufloesungBreite) + " × " + std::to_string(e.aufloesungHoehe))
-                : Tf("einstellungen.monitor_aufloesung", "Monitor ({0} × {1})",
-                     {std::to_string(daten.monitorBreite), std::to_string(daten.monitorHoehe)});
-        const std::string text =
-            sek == 1
-                ? Tf("einstellungen.bild_behalten_text_eins", "{0}  ·  {1}\nSpringt in {2} Sekunde von selbst zurück.",
-                     {fensterModusName(e.fensterModus), neuAufl, std::to_string(sek)})
-                : Tf("einstellungen.bild_behalten_text_viele", "{0}  ·  {1}\nSpringt in {2} Sekunden von selbst zurück.",
-                     {fensterModusName(e.fensterModus), neuAufl, std::to_string(sek)});
-
-        const float breiteFenster = std::round(540.0f * m);
-        const float pad = std::round(26.0f * m);
-        ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(breiteFenster, 0.0f));
-        ImGui::SetNextWindowFocus();
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, std::round(22.0f * m)));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-        ImGui::Begin("##bild_bestaetigung", nullptr,
-                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                         ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize);
-        ImDrawList* bd = ImGui::GetWindowDrawList();
-        bd->ChannelsSplit(2);
-        bd->ChannelsSetCurrent(1);
-        stilUeberschrift(T("einstellungen.bild_behalten_titel", "Anzeige behalten?"), 1.35f);
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(s.text, "%s", text.c_str());
-        ImGui::PopTextWrapPos();
-        ImGui::Dummy(ImVec2(0.0f, 8.0f * m));
-
-        // Countdown-Balken (leert sich in 15 Sekunden).
-        const float balkenB = ImGui::GetContentRegionAvail().x;
-        const float balkenH = std::round(7.0f * m);
-        const ImVec2 bp = ImGui::GetCursorScreenPos();
-        bd->AddRectFilled(bp, ImVec2(bp.x + balkenB, bp.y + balkenH), stilFarbe(s.flaeche));
-        const float anteil = static_cast<float>(std::clamp(bildBestaetigungRest_ / 15.0, 0.0, 1.0));
-        if (anteil > 0.005f) {
-            bd->AddRectFilled(bp, ImVec2(bp.x + balkenB * anteil, bp.y + balkenH), stilFarbe(s.akzent));
-        }
-        ImGui::Dummy(ImVec2(balkenB, balkenH + 10.0f * m));
-
-        int antwort = 0;
-        const float kb = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x));
-        if (stilKnopf(T("einstellungen.behalten", "BEHALTEN"), ImVec2(kb, std::round(44.0f * m)), true)) antwort = 1;
-        ImGui::SameLine();
-        if (stilKnopf(T("einstellungen.zuruecksetzen", "ZURÜCKSETZEN"), ImVec2(kb, std::round(44.0f * m)))) antwort = -1;
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) antwort = -1;
-        if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) antwort = 1;
-
-        const ImVec2 ba = ImGui::GetWindowPos();
-        const ImVec2 bb(ba.x + breiteFenster, ImGui::GetItemRectMax().y + std::round(22.0f * m));
-        bd->ChannelsSetCurrent(0);
-        bd->PushClipRectFullScreen();
-        bd->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), IM_COL32(0, 0, 0, 145));
-        stilTafel(bd, ba, bb, 1.06f);
-        bd->PopClipRect();
-        bd->ChannelsMerge();
-        ImGui::End();
-        ImGui::PopStyleVar(2);
-
-        if (antwort == 1) {
-            bildBestaetigungOffen_ = false;
-            ergebnis.geaendert = true;
-        } else if (antwort == -1) {
-            e.fensterModus = bildVorherModus_;
-            e.aufloesungBreite = bildVorherBreite_;
-            e.aufloesungHoehe = bildVorherHoehe_;
-            bildBestaetigungOffen_ = false;
-            ergebnis.anzeigeZurueck = true;
-            ergebnis.geaendert = true;
-        }
+        zeichneBildBestaetigungModal(e, daten, vp, ergebnis, bildBestaetigungOffen_, bildBestaetigungRest_,
+                                     bildVorherModus_, bildVorherBreite_, bildVorherHoehe_);
     }
 
     e.begrenze();

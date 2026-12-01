@@ -933,7 +933,6 @@ inline constexpr int PROFIL_BEDINGUNGEN = 12;
 enum class ProfilRahmen : std::uint8_t { Grau, Bronze, Silber, Gold };
 const char* profilArtKennung(ProfilArt art);
 std::optional<ProfilArt> profilArtAusKennung(const std::string& kennung);
-const char* profilSlotKennung(ProfilSlot slot);
 std::optional<ProfilSlot> profilSlotAusKennung(const std::string& kennung);
 const char* profilBedingungKennung(ProfilBedingung bedingung);
 std::optional<ProfilBedingung> profilBedingungAusKennung(const std::string& kennung);

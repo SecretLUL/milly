@@ -12,6 +12,8 @@ target_link_libraries(milly_imgui PUBLIC raylib)
 if(MSVC)
   target_compile_options(milly_imgui PRIVATE /W0 /utf-8)
   target_compile_definitions(milly_imgui PRIVATE _CRT_SECURE_NO_WARNINGS)
+else()
+  target_compile_options(milly_imgui PRIVATE -w)
 endif()
 
 # Das ganze Spiel als Bibliothek; daraus entstehen zwei Programme (M5d, Schritt 17.4):
@@ -19,6 +21,9 @@ endif()
 #   Milly.exe  (start\)  ohne Konsole, mit Symbol: die Startdatei des Spielers. tools\build.bat kopiert sie in den Projektordner.
 add_library(milly_spiel STATIC
   hud.cpp
+  hud_combat.cpp
+  hud_status.cpp
+  hud_coop.cpp
   results_menu.cpp
   effects.cpp
   effects_bosses.cpp
@@ -44,6 +49,7 @@ add_library(milly_spiel STATIC
   main_menu.cpp
   hud_equipment.cpp
   hud_events.cpp
+  hud_bosses.cpp
   hud_ping.cpp
   industrial_world.cpp
   account_client.cpp
@@ -78,6 +84,7 @@ add_library(milly_spiel STATIC
   keys.cpp
   text.cpp
   audio.cpp
+  audio_synth.cpp
   audio_equipment.cpp
   audio_events.cpp
   audio_coop_ping.cpp
@@ -88,7 +95,8 @@ add_library(milly_spiel STATIC
   workbench_modify.cpp
   workbench_switcher.cpp
   workbench_values.cpp
-  renderer.cpp)
+  renderer.cpp
+  renderer_meshes.cpp)
 
 if(WIN32)
   target_sources(milly_spiel PRIVATE
@@ -120,6 +128,8 @@ target_include_directories(milly_spiel SYSTEM PRIVATE
 if(MSVC)
   target_compile_options(milly_spiel PRIVATE /W3 /permissive- /utf-8 $<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
   target_compile_definitions(milly_spiel PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+else()
+  target_compile_options(milly_spiel PRIVATE -Wall -Wextra)
 endif()
 
 add_executable(milly start_console.cpp)
@@ -140,5 +150,6 @@ if(WIN32)
     target_link_options(milly_start PRIVATE $<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
   endif()
 else()
+  target_compile_options(milly PRIVATE -Wall -Wextra)
   target_link_options(milly PRIVATE -rdynamic)
 endif()

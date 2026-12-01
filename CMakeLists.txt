@@ -2,10 +2,11 @@ cmake_minimum_required(VERSION 3.24)
 project(milly LANGUAGES C CXX)
 
 # ---------------------------------------------------------------------------
-# Milly besteht aus zwei Teilen (PLAN.md, Abschnitt 9):
-#   core/         Spielkern: Regeln, ohne Grafik, Sound oder Fenster.
-#   client/  Fenster, Grafik, Sound, Steuerung. Zeigt an, was der Kern sagt.
-#   tests/        Automatische Tests für den Spielkern.
+# Aufbau von Milly:
+#   core/    Spielkern: deterministische 60-Hz-Regeln ohne Grafik, Sound oder Fenster.
+#   client/  Fenster, 3D-Darstellung, Sound, HUD, Menüs und Steuerung.
+#   server/  Headless-Server (milly_server) für Koop & Lasttests.
+#   tests/   Automatische doctest-Prüfungen für Spielkern & Waffenmodelle.
 # ---------------------------------------------------------------------------
 
 set(CMAKE_CXX_STANDARD 20)

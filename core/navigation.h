@@ -95,8 +95,6 @@ public:
     Vec3 tempo(int nummer) const;
     // Klettert der Läufer gerade über eine Kante oder auf/von einem Container?
     bool klettert(int nummer) const;
-    // Fortschritt des laufenden Klettervorgangs (0..1; 0 wenn er nicht klettert).
-    float kletterFortschritt(int nummer) const;
     // Blickrichtung (Gier, Bogenmaß) während des Kletterns (zur Wand/Kletterrichtung).
     float kletterRichtung(int nummer) const;
     // true beim Hochklettern oder Übersteigen, false beim Herunterklettern/Abspringen.

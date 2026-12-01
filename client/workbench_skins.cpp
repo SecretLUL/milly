@@ -67,7 +67,6 @@ void zeichneSkinKachelEcht(ImDrawList* dl, ImVec2 a, ImVec2 b, unsigned int texI
 
 // Prozedurale Vorschau-Kachel für Anhänger & Trophäen-Anhänger.
 void zeichneAnhaengerKachelMuster(ImDrawList* dl, ImVec2 a, ImVec2 b, const AttachmentWerte* teil, bool offen) {
-    const float w = b.x - a.x;
     const float h = b.y - a.y;
     const float dim = offen ? 1.0f : 0.48f;
     const float mx = 0.5f * (a.x + b.x);
@@ -512,7 +511,6 @@ void zeichneWerkbankSkins(WerkbankKontext& ctx) {
             const float tileW = std::floor((availW - scrollReserve - gapX * static_cast<float>(SPALTEN - 1) - 4.0f * m) /
                                            static_cast<float>(SPALTEN));
             const float tileH = std::max(std::round(74.0f * m), std::floor((bodyH - gapY - 2.0f * m) / 2.0f));
-            const float zeit = static_cast<float>(ImGui::GetTime());
             const float nameG = 0.80f * s.schrift;
             const float kachelRund = std::round(7.0f * m);
 

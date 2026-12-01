@@ -52,45 +52,7 @@ Mat4 quaderZwischen(Vec3 a, Vec3 b, float dicke) {
     return r;
 }
 
-void strich(std::vector<Instanz>& ziel, Vec3 a, Vec3 b, float dicke, unsigned int farbe) {
-    if (laenge(b - a) < 0.02f) return;
-    ziel.push_back(macheInstanz(quaderZwischen(a, b, dicke), farbe, InstanzArt::Leuchtend, Form::Quader));
-}
-
-// Laserpunkt (wie fuegeLaserPunktHinzu in scene_frame.cpp).
-void laserPunkt(std::vector<Instanz>& ziel, Vec3 treffer, Vec3 strahlRichtung, float abstandKamera, unsigned int aussen,
-                unsigned int kern) {
-    const float g = std::clamp(0.0020f * abstandKamera, 0.0065f, 0.12f);
-    const Vec3 z = normiert(strahlRichtung * -1.0f);
-    Vec3 x = kreuz(std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, z);
-    x = laenge(x) > 1.0e-4f ? normiert(x) : Vec3{1.0f, 0.0f, 0.0f};
-    const Vec3 y = kreuz(z, x);
-    auto scheibe = [&](Vec3 ort, float d, float dicke) {
-        Mat4 m;
-        m.m[0] = x.x * d, m.m[1] = x.y * d, m.m[2] = x.z * d;
-        m.m[4] = y.x * d, m.m[5] = y.y * d, m.m[6] = y.z * d;
-        m.m[8] = z.x * dicke, m.m[9] = z.y * dicke, m.m[10] = z.z * dicke;
-        m.m[12] = ort.x, m.m[13] = ort.y, m.m[14] = ort.z;
-        return m;
-    };
-    const float dicke = std::max(0.32f * g, 0.0025f);
-    const Vec3 punkt = treffer + z * std::max(0.30f * g, 0.004f);
-    ziel.push_back(macheInstanz(scheibe(punkt, g, dicke), aussen, InstanzArt::Leuchtend, Form::Fase));
-    ziel.push_back(macheInstanz(scheibe(punkt + z * (0.55f * dicke), 0.48f * g, 0.55f * dicke), kern,
-                                InstanzArt::Leuchtend, Form::Fase));
-}
-
-void leuchtRing(std::vector<Instanz>& ziel, Vec3 mitte, float radius, float dicke, int segmente, unsigned int farbe,
-                float drehOffset) {
-    const float schritt = 2.0f * PI / static_cast<float>(segmente);
-    const float segLaenge = 2.0f * radius * std::sin(0.5f * schritt) * 0.92f;
-    for (int i = 0; i < segmente; ++i) {
-        const float w = drehOffset + static_cast<float>(i) * schritt;
-        const Vec3 p = mitte + Vec3{std::cos(w) * radius, 0.0f, std::sin(w) * radius};
-        ziel.push_back(macheInstanz(verschiebung(p) * drehungY(-w) * skalierung({dicke, dicke * 0.6f, segLaenge}), farbe,
-                                    InstanzArt::Leuchtend, Form::Quader));
-    }
-}
+constexpr LaserPunktStil NAPALM_LASER_STIL{0.0020f, 0.0065f, 0.12f, 0.0025f, 0.30f, 0.004f, 0.48f};
 
 // Glatte Uhr: Die Zeiten im Zustand springen (Koop-Client: 30 Pakete/s). Für Jets, die schnell fliegen, wird hier
 // eine glatte Zeit aus der Bildzeit `jetzt` mitgeführt, die der Zustandszeit `roh` sanft folgt (nur Darstellung).
@@ -189,13 +151,13 @@ void zeichneTeppichUmriss(std::vector<Instanz>& ziel, const NapalmFlaeche& f, co
     const float zl = f.laenge / static_cast<float>(nl), zq = f.breite / static_cast<float>(nq);
     for (int i = 0; i < nl; ++i) {
         const float a = -hl + static_cast<float>(i) * zl, b = a + zl;
-        strich(ziel, punkt(a, -hb, hoehe(i, 0)), punkt(b, -hb, hoehe(i, 0)), dicke, farbe);
-        strich(ziel, punkt(a, hb, hoehe(i, nq - 1)), punkt(b, hb, hoehe(i, nq - 1)), dicke, farbe);
+        fuegeStrichHinzu(ziel, punkt(a, -hb, hoehe(i, 0)), punkt(b, -hb, hoehe(i, 0)), dicke, farbe);
+        fuegeStrichHinzu(ziel, punkt(a, hb, hoehe(i, nq - 1)), punkt(b, hb, hoehe(i, nq - 1)), dicke, farbe);
     }
     for (int j = 0; j < nq; ++j) {
         const float a = -hb + static_cast<float>(j) * zq, b = a + zq;
-        strich(ziel, punkt(-hl, a, hoehe(0, j)), punkt(-hl, b, hoehe(0, j)), dicke, farbe);
-        strich(ziel, punkt(hl, a, hoehe(nl - 1, j)), punkt(hl, b, hoehe(nl - 1, j)), dicke, farbe);
+        fuegeStrichHinzu(ziel, punkt(-hl, a, hoehe(0, j)), punkt(-hl, b, hoehe(0, j)), dicke, farbe);
+        fuegeStrichHinzu(ziel, punkt(hl, a, hoehe(nl - 1, j)), punkt(hl, b, hoehe(nl - 1, j)), dicke, farbe);
     }
     // Drei Winkel-Pfeile entlang der Mittellinie (zeigen, wohin der Jet fliegt).
     for (int p = -1; p <= 1; ++p) {
@@ -203,8 +165,8 @@ void zeichneTeppichUmriss(std::vector<Instanz>& ziel, const NapalmFlaeche& f, co
         const int i = std::clamp(static_cast<int>((l + hl) / zl), 0, nl - 1);
         const float y = hoehe(i, nq / 2);
         const Vec3 spitze = punkt(l + 0.9f, 0.0f, y);
-        strich(ziel, punkt(l - 0.6f, -1.2f, y), spitze, dicke, pfeilFarbe);
-        strich(ziel, punkt(l - 0.6f, 1.2f, y), spitze, dicke, pfeilFarbe);
+        fuegeStrichHinzu(ziel, punkt(l - 0.6f, -1.2f, y), spitze, dicke, pfeilFarbe);
+        fuegeStrichHinzu(ziel, punkt(l - 0.6f, 1.2f, y), spitze, dicke, pfeilFarbe);
     }
 }
 
@@ -522,8 +484,8 @@ void zeichneStoerFunken(std::vector<Instanz>& ziel, const SoldatZustand& g, std:
         const Vec3 m = (p + q) * 0.5f + Vec3{(hash01(fk, takt + 3.0f) - 0.5f) * 0.12f, 0.08f, 0.0f} * skala;
         const unsigned int farbe = (k % 3 == 0) ? EMP_WEISS : EMP_BLAU;
         // Zickzack-Funke aus zwei Stücken
-        strich(ziel, p, m, 0.022f * skala, farbe);
-        strich(ziel, m, q, 0.018f * skala, EMP_WEISS);
+        fuegeStrichHinzu(ziel, p, m, 0.022f * skala, farbe);
+        fuegeStrichHinzu(ziel, m, q, 0.018f * skala, EMP_WEISS);
     }
     if (betaeubt) {
         // Überschläge rund um den Kopf
@@ -534,7 +496,7 @@ void zeichneStoerFunken(std::vector<Instanz>& ziel, const SoldatZustand& g, std:
             const float w = 2.0f * PI * hash01(fk + 2.0f, takt + fi * 0.5f);
             const Vec3 a = kopf + Vec3{std::cos(w) * 0.22f, 0.12f * (hash01(fk, takt) - 0.5f), std::sin(w) * 0.22f} * skala;
             const Vec3 b = kopf + Vec3{std::cos(w + 1.6f) * 0.24f, 0.18f, std::sin(w + 1.6f) * 0.24f} * skala;
-            strich(ziel, a, b, 0.02f * skala, EMP_WEISS);
+            fuegeStrichHinzu(ziel, a, b, 0.02f * skala, EMP_WEISS);
         }
     }
 }
@@ -574,10 +536,12 @@ void ergaenzeSzeneKsLuftschlag(const Welt& welt, const SpielZustand& z, const Ka
             const Vec3 mitte = STOER_IMPULS_MITTE;
             const float r = 4.0f + 96.0f * u;
             if (hell > 0.02f) {
-                leuchtRing(ohneSchatten, mitte + Vec3{0.0f, 0.15f, 0.0f}, r, 0.65f * hell, 120, EMP_WEISS, t * 0.3f);
-                leuchtRing(ohneSchatten, mitte + Vec3{0.0f, 1.4f, 0.0f}, r * 0.97f, 0.40f * hell, 120, EMP_BLAU, -t * 0.2f);
-                leuchtRing(ohneSchatten, mitte + Vec3{0.0f, 2.9f, 0.0f}, r * 0.92f, 0.22f * hell, 120, EMP_BLAU, t * 0.5f);
-                if (r > 12.0f) leuchtRing(ohneSchatten, mitte + Vec3{0.0f, 0.10f, 0.0f}, r - 7.0f, 0.25f * hell, 96, EMP_BLAU, t);
+                fuegeLeuchtRing(ohneSchatten, mitte + Vec3{0.0f, 0.15f, 0.0f}, r, 0.65f * hell, 120, EMP_WEISS, t * 0.3f, 0.6f, 0.92f);
+                fuegeLeuchtRing(ohneSchatten, mitte + Vec3{0.0f, 1.4f, 0.0f}, r * 0.97f, 0.40f * hell, 120, EMP_BLAU, -t * 0.2f, 0.6f, 0.92f);
+                fuegeLeuchtRing(ohneSchatten, mitte + Vec3{0.0f, 2.9f, 0.0f}, r * 0.92f, 0.22f * hell, 120, EMP_BLAU, t * 0.5f, 0.6f, 0.92f);
+                if (r > 12.0f) {
+                    fuegeLeuchtRing(ohneSchatten, mitte + Vec3{0.0f, 0.10f, 0.0f}, r - 7.0f, 0.25f * hell, 96, EMP_BLAU, t, 0.6f, 0.92f);
+                }
             }
             if (seit < 0.4f) {
                 // Entlade-Säule von der Drohne senkrecht zum Boden (Zylinder steht entlang Y)
@@ -613,7 +577,8 @@ void ergaenzeSzeneKsLuftschlag(const Welt& welt, const SpielZustand& z, const Ka
                                  skaliereRgbGerundet(nv.dach ? 0xFF7A3A : 0xFFD070, 0.9f), 0.09f);
             // Zielkreuz in der Mitte
             const Vec3 mitte = nv.f.mitte + Vec3{0.0f, 0.08f, 0.0f};
-            leuchtRing(ohneSchatten, mitte, 1.2f, 0.08f, 14, skaliereRgbGerundet(nv.dach ? NAPALM_WARNROT : 0xFFC060, 0.95f), -t * 1.1f);
+            fuegeLeuchtRing(ohneSchatten, mitte, 1.2f, 0.08f, 14,
+                            skaliereRgbGerundet(nv.dach ? NAPALM_WARNROT : 0xFFC060, 0.95f), -t * 1.1f, 0.6f, 0.92f);
         }
     }
 
@@ -711,14 +676,14 @@ bool zeichneErstePersonKsLuftschlag(const Welt& welt, const SpielZustand& zSicht
     const std::size_t vorher = bild.welt.size();
     if (nv.gueltig) {
         const Vec3 strahlDir = normiert(nv.mv.laserTreffer - start);
-        laserPunkt(bild.welt, nv.mv.laserTreffer, strahlDir, nv.mv.entfernung, nv.dach ? 0xFF3A18 : 0xFF8A1E,
-                   nv.dach ? 0xFFD2C0 : 0xFFE8C8);
+        fuegeLaserPunkt(bild.welt, nv.mv.laserTreffer, strahlDir, nv.mv.entfernung, nv.dach ? 0xFF3A18 : 0xFF8A1E,
+                        nv.dach ? 0xFFD2C0 : 0xFFE8C8, 1.0f, NAPALM_LASER_STIL);
         if (laenge(nv.mv.laserTreffer - start) > 0.08f && skalar(nv.mv.laserTreffer - start, strahlDir) > 0.04f) {
-            strich(bild.welt, start, nv.mv.laserTreffer, 0.0022f * strecken, nv.dach ? 0xFF3A18 : 0xFF8A22);
+            fuegeStrichHinzu(bild.welt, start, nv.mv.laserTreffer, 0.0022f * strecken, nv.dach ? 0xFF3A18 : 0xFF8A22);
         }
     } else {
         const Vec3 ziel = kamera.auge + blickrichtung(kamera.gier, kamera.neigung) * 45.0f;
-        strich(bild.welt, start, ziel, 0.0016f * strecken, 0xC8661C);
+        fuegeStrichHinzu(bild.welt, start, ziel, 0.0016f * strecken, 0xC8661C);
     }
     bild.effekte.ohneSchatten += static_cast<int>(bild.welt.size() - vorher);
     return true;

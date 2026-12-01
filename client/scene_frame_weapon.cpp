@@ -10,7 +10,6 @@
 #include "client/weapon_model.h"
 #include "core/figures.h"
 #include "core/net.h"
-#include "core/game.h"
 
 #include <algorithm>
 #include <cmath>

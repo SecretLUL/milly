@@ -25,7 +25,6 @@ class DiagnoseSpeicher {
 public:
     explicit DiagnoseSpeicher(std::string basisOrdner, bool rateLimitAktiv = true);
 
-    void setzeBasisOrdner(std::string basisOrdner);
     void setzeRateLimit(bool aktiv);
 
     // Prüft Eingaben & Rate-Limit, anonymisiert den Text und speichert den Bericht atomar

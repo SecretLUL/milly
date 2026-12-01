@@ -201,8 +201,8 @@ struct Ereignis {
     // Einschlag und Austritt (M5): Lage der getroffenen Fläche (zeigt aus ihr heraus; 0, wenn
     // es keine Fläche der Map ist, z. B. ein Fass) und Flugrichtung der Kugel. Daraus macht die
     // Darstellung Einschusslöcher, Staub und Funken. Für den Spielablauf zählt beides nicht.
-    Vec3 normale;
-    Vec3 richtung;
+    Vec3 normale{};
+    Vec3 richtung{};
     // Serie: Kills in Folge; Medaille: welche (M5a).
     int wert = 0;
     // Koop-Einschub: Welcher Spieler-Platz (0..3) dieses Ereignis ausgelöst/bekommen hat (-1 = alle/Welt).

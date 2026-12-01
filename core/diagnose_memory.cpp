@@ -2,6 +2,7 @@
 
 #include "core/file.h"
 #include "core/account.h"
+#include "core/rate_limit.h"
 
 #include <algorithm>
 #include <cctype>
@@ -97,10 +98,6 @@ bool schreibeDateiAtomar(const std::string& pfad, const std::string& inhalt, std
     }
     if (fehler) *fehler = "Konnte Diagnose-Datei nicht speichern.";
     return false;
-}
-
-void bereinigeZeitfenster(std::deque<std::int64_t>& zeiten, std::int64_t grenze) {
-    while (!zeiten.empty() && zeiten.front() < grenze) zeiten.pop_front();
 }
 
 } // namespace
@@ -223,11 +220,6 @@ std::string anonymisiereDiagnoseText(const std::string& text) {
 
 DiagnoseSpeicher::DiagnoseSpeicher(std::string basisOrdner, bool rateLimitAktiv)
     : basisOrdner_(std::move(basisOrdner)), rateLimitAktiv_(rateLimitAktiv) {}
-
-void DiagnoseSpeicher::setzeBasisOrdner(std::string basisOrdner) {
-    std::lock_guard<std::mutex> lock(sperre_);
-    basisOrdner_ = std::move(basisOrdner);
-}
 
 void DiagnoseSpeicher::setzeRateLimit(bool aktiv) {
     std::lock_guard<std::mutex> lock(sperre_);

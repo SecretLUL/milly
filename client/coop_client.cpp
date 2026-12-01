@@ -1,6 +1,7 @@
 #include "client/coop_client.h"
 
 #include "client/update_start.h"
+#include "core/game.h"
 #include "core/tick.h"
 
 #include <algorithm>

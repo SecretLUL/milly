@@ -44,9 +44,9 @@ struct KsJuggernautLogik {
         SpielerZustand& s = sp.z_.spieler;
         WaffenZustand& wz = sp.z_.waffe;
         const WaffenWerte& w = sp.waffe_;
-        sp.sprintet_ = false;
-        sp.sprintSchussPuffer_ = DT; // Sprint-Sperre für den nächsten Takt
-        sp.atemWunsch_ = false;
+        sp.p_.sprintet = false;
+        sp.p_.sprintSchussPuffer = DT; // Sprint-Sperre für den nächsten Takt
+        sp.p_.atemWunsch = false;
         s.atemHaelt = false;
         s.zielAnteil = naehere(s.zielAnteil, 0.0f, DT / 0.12f);
         s.sprintAnteil = std::max(s.sprintAnteil - DT / 0.20f, 0.0f);
@@ -57,20 +57,20 @@ struct KsJuggernautLogik {
         wz.zweibeinAnteil = naehere(wz.zweibeinAnteil, 0.0f, DT / 0.18f);
         wz.laserAn = false;
         wz.muendungsfeuer = std::max(wz.muendungsfeuer - DT / 0.05f, 0.0f);
-        sp.schussWunsch_ = 0;
-        sp.pumpUhr_ = -1.0f;
+        sp.p_.schussWunsch = 0;
+        sp.p_.pumpUhr = -1.0f;
         const float faktor = std::exp(-std::max(w.rueckstossErholung, 4.0f) * DT);
-        sp.rueckZielGier_ *= faktor;
-        sp.rueckZielNeigung_ *= faktor;
+        sp.p_.rueckZielGier *= faktor;
+        sp.p_.rueckZielNeigung *= faktor;
         if (s.wackelGier != 0.0f || s.wackelNeigung != 0.0f) {
             s.rueckstossGier -= s.wackelGier;
             s.rueckstossNeigung -= s.wackelNeigung;
             s.wackelGier = s.wackelNeigung = 0.0f;
-            sp.wackelStaerke_ = 0.0f;
+            sp.p_.wackelStaerke = 0.0f;
         }
         const float folge = 1.0f - std::exp(-std::max(w.rueckstossTempo, 8.0f) * DT);
-        s.rueckstossGier += (sp.rueckZielGier_ - s.rueckstossGier) * folge;
-        s.rueckstossNeigung += (sp.rueckZielNeigung_ - s.rueckstossNeigung) * folge;
+        s.rueckstossGier += (sp.p_.rueckZielGier - s.rueckstossGier) * folge;
+        s.rueckstossNeigung += (sp.p_.rueckZielNeigung - s.rueckstossNeigung) * folge;
         if (s.atemNot > 0.0f) s.atemNot = std::max(s.atemNot - DT, 0.0f);
         else s.atem = std::min(s.atem + DT / ATEM_ERHOLUNG, 1.0f);
     }
@@ -94,10 +94,10 @@ struct KsJuggernautLogik {
     // Killstreak, Leuchtspur jeder n-te Schuss, Geräusch für die Gegner.
     static void schiesse(Spiel& sp, float versatz) {
         SpielerZustand& s = sp.z_.spieler;
-        KsJuggernautSpielerIntern& in = sp.ksJuggernautSpieler_;
+        KsJuggernautSpielerIntern& in = sp.p_.ksJuggernaut;
         const JuggernautAnzugWerte& w = werte(sp);
         const Spiel::QuellenWahl quelle(sp.quelle_, {KillQuelle::Killstreak, static_cast<int>(KillstreakArt::JuggernautAnzug)});
-        sp.trefferImSchuss_ = false;
+        sp.p_.trefferImSchuss = false;
 
         const float streuung = gradZuBogen(w.streuung) * std::sqrt(sp.zufall_.einheit());
         const float um = 2.0f * PI * sp.zufall_.einheit();
@@ -135,16 +135,16 @@ struct KsJuggernautLogik {
     static void legeAb(Spiel& sp) {
         SpielerZustand& s = sp.z_.spieler;
         s.ksJuggernaut = KsJuggernautSpieler{};
-        sp.ksJuggernautSpieler_ = KsJuggernautSpielerIntern{};
-        sp.sprintSchussPuffer_ = 0.0f; // Sprint-Sperre aufheben; sonst gäbe die Loadout-Waffe einen Puffer-Schuss ab
+        sp.p_.ksJuggernaut = KsJuggernautSpielerIntern{};
+        sp.p_.sprintSchussPuffer = 0.0f; // Sprint-Sperre aufheben; sonst gäbe die Loadout-Waffe einen Puffer-Schuss ab
         sp.melde(EreignisArt::AnzugAus, s.ort);
         if (s.tot || s.amBodenLiegt || s.ausgeblutet) return;
         const int anzahl = std::clamp(sp.z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
         const int aktiv = std::clamp(sp.z_.aktiveWaffe, 0, anzahl - 1);
-        sp.wechselZiel_ = aktiv; // nur die zweite Hälfte eines Waffenwechsels: die Waffe kommt wieder hoch
-        sp.wechselDauer_ = std::max(2.0f * sp.waffen_[static_cast<std::size_t>(aktiv)].ziehen, 2.0f * DT);
-        sp.wechselZeit_ = 0.5f * sp.wechselDauer_;
-        sp.wechselGetauscht_ = true;
+        sp.p_.wechselZiel = aktiv; // nur die zweite Hälfte eines Waffenwechsels: die Waffe kommt wieder hoch
+        sp.p_.wechselDauer = std::max(2.0f * sp.waffen_[static_cast<std::size_t>(aktiv)].ziehen, 2.0f * DT);
+        sp.p_.wechselZeit = 0.5f * sp.p_.wechselDauer;
+        sp.p_.wechselGetauscht = true;
         s.wechselAnteil = 1.0f;
         sp.melde(EreignisArt::WaffeZiehen, sp.auge());
     }
@@ -156,7 +156,7 @@ bool Spiel::ksJuggernautAktiviere(KillstreakArt art, int platz) {
     SpielerZustand& s = z_.spieler;
     KsJuggernautSpieler& j = s.ksJuggernaut;
     if (j.anzugAktiv) return false; // schon im Anzug: der Platz bleibt bereit
-    const bool frei = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert && messerZeit_ < 0.0f &&
+    const bool frei = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert && p_.messerZeit < 0.0f &&
                       s.granateInHand == 0 && s.plattenAnteil <= 0.0f && s.stimAnteil <= 0.0f &&
                       s.hebeAufAnteil <= 0.0f && !s.moerserZielt;
     if (!frei) return false;
@@ -166,21 +166,21 @@ bool Spiel::ksJuggernautAktiviere(KillstreakArt art, int platz) {
     j.munition = std::max(w.munition, 1);
     j.panzerung = j.panzerungMax = std::max(w.bonusPanzerung, 1.0f);
     j.rest = w.dauer;
-    ksJuggernautSpieler_ = KsJuggernautSpielerIntern{};
-    ksJuggernautSpieler_.anlegeRest = w.anlegeZeit;
+    p_.ksJuggernaut = KsJuggernautSpielerIntern{};
+    p_.ksJuggernaut.anlegeRest = w.anlegeZeit;
     // Was die Waffe in der Hand gerade tat, bricht ab: Wechsel, Nachladen, Zielen, Messer in der Hand.
-    wechselZiel_ = -1;
+    p_.wechselZiel = -1;
     s.wechselAnteil = 0.0f;
     s.messerAusgeruestet = false;
-    sprintet_ = false;
-    sprintSchussPuffer_ = DT; // ab dem nächsten Takt kein Sprinten mehr
+    p_.sprintet = false;
+    p_.sprintSchussPuffer = DT; // ab dem nächsten Takt kein Sprinten mehr
     s.zielAnteil = 0.0f;
     s.atemHaelt = false;
     z_.waffe.laedtNach = false;
     z_.waffe.nachladeAnteil = 0.0f;
     z_.waffe.laserAn = false;
-    schussWunsch_ = 0;
-    pumpUhr_ = -1.0f;
+    p_.schussWunsch = 0;
+    p_.pumpUhr = -1.0f;
     melde(EreignisArt::AnzugAn, s.ort);
     return true;
 }
@@ -188,7 +188,7 @@ bool Spiel::ksJuggernautAktiviere(KillstreakArt art, int platz) {
 void Spiel::ksJuggernautSpielerTakt() {
     SpielerZustand& s = z_.spieler;
     KsJuggernautSpieler& j = s.ksJuggernaut;
-    KsJuggernautSpielerIntern& in = ksJuggernautSpieler_;
+    KsJuggernautSpielerIntern& in = p_.ksJuggernaut;
     if (!j.anzugAktiv) return;
     if (s.tot || s.amBodenLiegt || s.ausgeblutet) {
         KsJuggernautLogik::legeAb(*this);
@@ -226,7 +226,7 @@ bool Spiel::ksJuggernautWaffe(const Eingabe& e) {
     SpielerZustand& s = z_.spieler;
     KsJuggernautSpieler& j = s.ksJuggernaut;
     if (!j.anzugAktiv) return false; // ohne Anzug führt die normale Waffe
-    KsJuggernautSpielerIntern& in = ksJuggernautSpieler_;
+    KsJuggernautSpielerIntern& in = p_.ksJuggernaut;
     const JuggernautAnzugWerte& w = KsJuggernautLogik::werte(*this);
     KsJuggernautLogik::haushalt(*this);
 
@@ -279,7 +279,7 @@ float Spiel::ksJuggernautSchaden(float schaden) {
     z_.anzeige.erlittenerSchaden += abgefangen;
     if (abgefangen > 0.0f) {
         // Ein voll abgefangener Treffer beendet schadeSpieler danach sofort: Rückmeldung (Blitz, Klang) kommt von hier.
-        // Die Regeneration der Gesundheit läuft weiter (ohneTreffer_ bleibt), weil die Gesundheit nicht sinkt.
+        // Die Regeneration der Gesundheit läuft weiter (p_.ohneTreffer bleibt), weil die Gesundheit nicht sinkt.
         z_.anzeige.schadenBlitz = std::max(z_.anzeige.schadenBlitz, 0.30f);
         melde(EreignisArt::AnzugTreffer, s.ort, j.panzerungMax > 0.0f ? j.panzerung / j.panzerungMax : 0.0f);
     }
@@ -298,9 +298,9 @@ float Spiel::ksJuggernautTempoFaktor() const {
 bool Spiel::ksJuggernautClientVorhersage(const Eingabe& e) {
     SpielerZustand& s = z_.spieler;
     KsJuggernautSpieler& j = s.ksJuggernaut; // vom letzten Snapshot (anzugAktiv, Munition, Panzerung)
-    KsJuggernautSpielerIntern& in = ksJuggernautSpieler_;
+    KsJuggernautSpielerIntern& in = p_.ksJuggernaut;
     if (!j.anzugAktiv) {
-        if (in.clientAktiv) sprintSchussPuffer_ = 0.0f; // Anzug eben vorbei: Sprint-Sperre aufheben, kein Puffer-Schuss
+        if (in.clientAktiv) p_.sprintSchussPuffer = 0.0f; // Anzug eben vorbei: Sprint-Sperre aufheben, kein Puffer-Schuss
         in = KsJuggernautSpielerIntern{};
         return false;
     }
@@ -312,14 +312,14 @@ bool Spiel::ksJuggernautClientVorhersage(const Eingabe& e) {
         in.clientSchussUhr = 0.0f;
         // Wie beim Anlegen auf dem Server: ein lokal laufender Waffenwechsel/Nachladen endet hier, sonst bliebe
         // handlungsfaehig() für den ganzen Anzug falsch (wechsleWaffe läuft im Anzug nicht mehr).
-        wechselZiel_ = -1;
+        p_.wechselZiel = -1;
         s.wechselAnteil = 0.0f;
         s.zielAnteil = 0.0f;
         z_.waffe.laedtNach = false;
         z_.waffe.nachladeAnteil = 0.0f;
-        nachladeRest_ = 0.0f;
-        schussWunsch_ = 0;
-        pumpUhr_ = -1.0f;
+        p_.nachladeRest = 0.0f;
+        p_.schussWunsch = 0;
+        p_.pumpUhr = -1.0f;
     }
     in.clientAnlegeRest = std::max(in.clientAnlegeRest - DT, 0.0f);
     KsJuggernautLogik::haushalt(*this);

@@ -389,7 +389,7 @@ try {
 
     # --- 3. Windows-Tests (Standard: schnelle Smoke-Tests; --volle-tests: alle) ---
     $testExe = Join-Path $wurzel 'build\release\bin\milly_tests.exe'
-    $releaseSmokeFilter = '*test_werte*,*test_update*,*test_welt*,*test_takt*,*test_eingabe*,*test_werkbank_praxis*,*test_trophaeen_hardcore*,*test_waffen_geometrie*'
+    $releaseSmokeFilter = '*test_values*,*test_update*,*test_world*,*test_tick*,*test_input*,*test_workbench_practice*,*test_trophies_hardcore*,*test_weapons_geometry*'
     if ($ohneTests) {
         Schritt '3. Windows-Tests uebersprungen (--ohne-tests)'
     } elseif ($volleTests) {

@@ -1199,13 +1199,6 @@ bool Navigation::klettert(int nummer) const {
     return i.klettern[nummer].aktiv;
 }
 
-float Navigation::kletterFortschritt(int nummer) const {
-    const Innen& i = *innen_;
-    if (nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer] || !i.klettern[nummer].aktiv) return 0.0f;
-    const KletterZustand& kl = i.klettern[nummer];
-    return kl.dauer > 1.0e-4f ? std::clamp(kl.zeit / kl.dauer, 0.0f, 1.0f) : 1.0f;
-}
-
 float Navigation::kletterRichtung(int nummer) const {
     const Innen& i = *innen_;
     if (nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer] || !i.klettern[nummer].aktiv) return 0.0f;

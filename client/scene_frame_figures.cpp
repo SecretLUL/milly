@@ -9,9 +9,9 @@
 #include "client/weapon_model.h"
 #include "core/figures.h"
 #include "core/net.h"
-#include "core/game.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -24,293 +24,81 @@ using namespace szene_intern;
 
 namespace {
 
-// Söldner (Szene Spiel): dunkle Kleidung mit brauner Weste, gut sichtbar vor der grauen Map.
-unsigned int farbeSoeldner(TeilArt art) {
+struct FigurPalette {
+    unsigned int kopf;
+    unsigned int helm;
+    unsigned int brust;
+    unsigned int huefte;
+    unsigned int oberarm;
+    unsigned int unterarm;
+    unsigned int oberschenkel;
+    unsigned int unterschenkel;
+    unsigned int fuss;
+    unsigned int waffe;
+};
+
+// Reihenfolge muss exakt zu enum class GegnerTyp in core/game_state.h passen.
+static_assert(static_cast<int>(GegnerTyp::Soldat) == 0);
+static_assert(static_cast<int>(GegnerTyp::Stuermer) == 1);
+static_assert(static_cast<int>(GegnerTyp::Gepanzerter) == 2);
+static_assert(static_cast<int>(GegnerTyp::Juggernaut) == 3);
+static_assert(static_cast<int>(GegnerTyp::Infiltrator) == 4);
+static_assert(static_cast<int>(GegnerTyp::Grenadier) == 5);
+static_assert(static_cast<int>(GegnerTyp::Sniper) == 6);
+static_assert(static_cast<int>(GegnerTyp::Bomber) == 7);
+static_assert(static_cast<int>(GegnerTyp::Schildtraeger) == 8);
+static_assert(static_cast<int>(GegnerTyp::Pyromane) == 9);
+static_assert(static_cast<int>(GegnerTyp::Phantom) == 10);
+static_assert(static_cast<int>(GegnerTyp::Techniker) == 11);
+static_assert(static_cast<int>(GegnerTyp::KommandantVex) == 12);
+
+constexpr std::array<FigurPalette, GEGNER_TYPEN> GEGNER_PALETTEN = {{
+    // 0: Soldat – dunkle Kleidung mit brauner Weste
+    {0xC99B77, 0x26282A, 0x6B4F36, 0x2F3133, 0x3A3D40, 0x45484B, 0x33363A, 0x2B2E31, 0x17181A, 0x101011},
+    // 1: Stuermer – hellere Kleidung, rotes Kopftuch statt Helm, leichte Weste
+    {0xC99B77, 0x9A2A22, 0x8A7350, 0x4A4E3A, 0x5A5F48, 0xC08F6C, 0x4A4E3A, 0x3F4232, 0x1D1D1B, 0x141414},
+    // 2: Gepanzerter – fast schwarz, schwere Platten, dunkler Helm mit Visier
+    {0xB8906F, 0x1A1D22, 0x23282F, 0x1E2228, 0x2A3038, 0x30363E, 0x262B32, 0x2E333A, 0x121314, 0x0E0E0F},
+    // 3: Juggernaut – schwerstgepanzerter Koloss in dunklem Schmiedeeisen-Graphit
+    {0xA88466, 0x22211F, 0x2B2A27, 0x232220, 0x302F2B, 0x282724, 0x2A2926, 0x242320, 0x131312, 0x121315},
+    // 4: Infiltrator – schlank und schwarz, Gesicht unter Sturmhaube
+    {0x1A1D20, 0x121416, 0x1C2126, 0x16191C, 0x1F2429, 0x23292E, 0x191C20, 0x15181B, 0x0E0F10, 0x101011},
+    // 5: Grenadier – olivgrün
+    {0xC99B77, 0x3D4A2C, 0x55623A, 0x3A4229, 0x4A5634, 0x556140, 0x3F4A2E, 0x353E27, 0x1B1C17, 0x141414},
+    // 6: Sniper – Tarnanzug in Moos- und Erdtönen
+    {0x6A6A45, 0x4B5230, 0x5A5C36, 0x4A4A2E, 0x646238, 0x55582F, 0x4E5030, 0x45462B, 0x232218, 0x2A2C1C},
+    // 7: Bomber – dunkle Kleidung, rotes Stirnband, hochgekrempelte Ärmel
+    {0xC99B77, 0x9E201A, 0x3A3732, 0x2F2C27, 0x45413A, 0xB88B68, 0x36342F, 0x2C2A26, 0x18191B, 0x141414},
+    // 8: Schildtraeger – dunkle Einsatz-Montur in Schieferblau/Anthrazit
+    {0xC89C7A, 0x1A2028, 0x252D38, 0x1E252E, 0x2A323E, 0x222831, 0x242B34, 0x1B2027, 0x111316, 0x16181B},
+    // 9: Pyromane – gelb-schwarzer Hitzeschutz-Anzug
+    {0x202226, 0xE2A816, 0xDFA414, 0x1D1F23, 0xD89E14, 0x222428, 0xCFA018, 0x1E2024, 0x121315, 0x26292E},
+    // 10: Phantom – dunkle Nacht-Stealth-Rüstung
+    {0x13161C, 0x151922, 0x1A202B, 0x141820, 0x191F29, 0x141922, 0x161B24, 0x12161E, 0x0D1016, 0x111419},
+    // 11: Techniker – Söldner-Ingenieur in Taktik-Schiefergrau/Oliv
+    {0xC49674, 0x2B343E, 0x3D4952, 0x2B3036, 0x47524A, 0x343B42, 0x30363C, 0x262B31, 0x15171A, 0x1A1E24},
+    // 12: KommandantVex – dunkle Titan-/Obsidian-Exo-Rüstung
+    {0x161A22, 0x1D232D, 0x222934, 0x1B212A, 0x262E3A, 0x1E2530, 0x232A35, 0x1B212A, 0x12151B, 0x181C24},
+}};
+static_assert(GEGNER_PALETTEN.size() == GEGNER_TYPEN, "Jeder Gegnertyp braucht eine Farbpalette");
+
+unsigned int farbeAusPalette(const FigurPalette& p, TeilArt art) {
     switch (art) {
-    case TeilArt::Kopf: return 0xC99B77;
-    case TeilArt::Helm: return 0x26282A;
-    case TeilArt::Brust: return 0x6B4F36;
-    case TeilArt::Huefte: return 0x2F3133;
+    case TeilArt::Kopf: return p.kopf;
+    case TeilArt::Helm: return p.helm;
+    case TeilArt::Brust: return p.brust;
+    case TeilArt::Huefte: return p.huefte;
     case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x3A3D40;
+    case TeilArt::OberarmRechts: return p.oberarm;
     case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x45484B;
+    case TeilArt::UnterarmRechts: return p.unterarm;
     case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x33363A;
+    case TeilArt::OberschenkelRechts: return p.oberschenkel;
     case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x2B2E31;
+    case TeilArt::UnterschenkelRechts: return p.unterschenkel;
     case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x17181A;
-    case TeilArt::Waffe: return 0x101011;
-    }
-    return 0xFF00FF;
-}
-
-// Stürmer (M3): hellere Kleidung, rotes Kopftuch statt Helm, leichte Weste.
-unsigned int farbeStuermer(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0xC99B77;
-    case TeilArt::Helm: return 0x9A2A22;
-    case TeilArt::Brust: return 0x8A7350;
-    case TeilArt::Huefte: return 0x4A4E3A;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x5A5F48;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0xC08F6C;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x4A4E3A;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x3F4232;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x1D1D1B;
-    case TeilArt::Waffe: return 0x141414;
-    }
-    return 0xFF00FF;
-}
-
-// Gepanzerter (M3): fast schwarz, schwere Platten, dunkler Helm mit Visier.
-unsigned int farbeGepanzerter(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0xB8906F;
-    case TeilArt::Helm: return 0x1A1D22;
-    case TeilArt::Brust: return 0x23282F;
-    case TeilArt::Huefte: return 0x1E2228;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x2A3038;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x30363E;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x262B32;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x2E333A;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x121314;
-    case TeilArt::Waffe: return 0x0E0E0F;
-    }
-    return 0xFF00FF;
-}
-
-// --- Neue Gegner (24.11.2026) ---------------------------------------------------------
-
-// Juggernaut: furchteinflößender schwerstgepanzerter Koloss in dunklem Schmiedeeisen-Graphit
-// mit blutroten Akzenten, Warnstreifen und glühendem rotem Visier.
-unsigned int farbeJuggernaut(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0xA88466;
-    case TeilArt::Helm: return 0x22211F;
-    case TeilArt::Brust: return 0x2B2A27;
-    case TeilArt::Huefte: return 0x232220;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x302F2B;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x282724;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x2A2926;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x242320;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x131312;
-    case TeilArt::Waffe: return 0x121315;
-    }
-    return 0xFF00FF;
-}
-
-// Infiltrator: schlank und schwarz, das Gesicht unter einer Sturmhaube.
-unsigned int farbeInfiltrator(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0x1A1D20;
-    case TeilArt::Helm: return 0x121416;
-    case TeilArt::Brust: return 0x1C2126;
-    case TeilArt::Huefte: return 0x16191C;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x1F2429;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x23292E;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x191C20;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x15181B;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x0E0F10;
-    case TeilArt::Waffe: return 0x101011;
-    }
-    return 0xFF00FF;
-}
-
-// Grenadier: olivgrün.
-unsigned int farbeGrenadier(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0xC99B77;
-    case TeilArt::Helm: return 0x3D4A2C;
-    case TeilArt::Brust: return 0x55623A;
-    case TeilArt::Huefte: return 0x3A4229;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x4A5634;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x556140;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x3F4A2E;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x353E27;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x1B1C17;
-    case TeilArt::Waffe: return 0x141414;
-    }
-    return 0xFF00FF;
-}
-
-// Sniper: Tarnanzug in Moos- und Erdtönen, das Gesicht getarnt.
-unsigned int farbeSniper(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0x6A6A45;
-    case TeilArt::Helm: return 0x4B5230;
-    case TeilArt::Brust: return 0x5A5C36;
-    case TeilArt::Huefte: return 0x4A4A2E;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x646238;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x55582F;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x4E5030;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x45462B;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x232218;
-    case TeilArt::Waffe: return 0x2A2C1C;
-    }
-    return 0xFF00FF;
-}
-
-// Sprengläufer (Bomber): dunkle Söldner-Kleidung mit markantem rotem Stirnband & Sprengstoffweste.
-unsigned int farbeBomber(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0xC99B77;
-    case TeilArt::Helm: return 0x9E201A; // rotes Stirnband
-    case TeilArt::Brust: return 0x3A3732;
-    case TeilArt::Huefte: return 0x2F2C27;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x45413A;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0xB88B68; // hochgekrempelte Ärmel
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x36342F;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x2C2A26;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x18191B;
-    case TeilArt::Waffe: return 0x141414;
-    }
-    return 0xFF00FF;
-}
-
-// Schildträger (Breacher): dunkle taktische Einsatz-Montur in Schieferblau/Anthrazit mit großem ballistischem Schild.
-unsigned int farbeSchildtraeger(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0xC89C7A;
-    case TeilArt::Helm: return 0x1A2028;
-    case TeilArt::Brust: return 0x252D38;
-    case TeilArt::Huefte: return 0x1E252E;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x2A323E;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x222831;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x242B34;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x1B2027;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x111316;
-    case TeilArt::Waffe: return 0x16181B;
-    }
-    return 0xFF00FF;
-}
-
-// --- Boss-Offensive Phase 1 (28.11.2026) -----------------------------------------------
-
-// Pyromane: gelb-schwarzer Hitzeschutz-Anzug mit hoher Signalwirkung.
-unsigned int farbePyromane(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0x202226;          // dunkle Atemschutz-Kopfhaube
-    case TeilArt::Helm: return 0xE2A816;          // leuchtend gelber Hitzeschutz-Helm
-    case TeilArt::Brust: return 0xDFA414;         // gelber Hitzeschutz-Anzug
-    case TeilArt::Huefte: return 0x1D1F23;        // schwarzer Hitzeschutz-Gurt
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0xD89E14;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x222428; // schwarze Hitzeschutz-Stulpen
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0xCFA018;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x1E2024;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x121315;
-    case TeilArt::Waffe: return 0x26292E;
-    }
-    return 0xFF00FF;
-}
-
-// Phantom: schlanker Elite-Kommandosoldat in dunkler Nacht-Stealth-Rüstung.
-unsigned int farbePhantom(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0x13161C;
-    case TeilArt::Helm: return 0x151922;
-    case TeilArt::Brust: return 0x1A202B;
-    case TeilArt::Huefte: return 0x141820;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x191F29;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x141922;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x161B24;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x12161E;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x0D1016;
-    case TeilArt::Waffe: return 0x111419;
-    }
-    return 0xFF00FF;
-}
-
-// Techniker / Pionier: Söldner-Ingenieur in Taktik-Schiefergrau/Oliv mit Werkzeug-Akzenten.
-unsigned int farbeTechniker(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0xC49674;
-    case TeilArt::Helm: return 0x2B343E;
-    case TeilArt::Brust: return 0x3D4952;
-    case TeilArt::Huefte: return 0x2B3036;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x47524A;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x343B42;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x30363C;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x262B31;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x15171A;
-    case TeilArt::Waffe: return 0x1A1E24;
-    }
-    return 0xFF00FF;
-}
-
-// Kommandant VEX (Phase 2 BIG BOSS): dunkle Titan-/Obsidian-Exo-Rüstung mit metallischen Gelenken.
-unsigned int farbeKommandantVex(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0x161A22;
-    case TeilArt::Helm: return 0x1D232D;
-    case TeilArt::Brust: return 0x222934;
-    case TeilArt::Huefte: return 0x1B212A;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x262E3A;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x1E2530;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x232A35;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x1B212A;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x12151B;
-    case TeilArt::Waffe: return 0x181C24;
+    case TeilArt::FussRechts: return p.fuss;
+    case TeilArt::Waffe: return p.waffe;
     }
     return 0xFF00FF;
 }
@@ -321,44 +109,9 @@ namespace szene_intern {
 
 // Grundfarbe eines Körperteils je Gegnertyp.
 unsigned int farbeGegner(GegnerTyp typ, TeilArt art) {
-    switch (typ) {
-    case GegnerTyp::Stuermer: return farbeStuermer(art);
-    case GegnerTyp::Gepanzerter: return farbeGepanzerter(art);
-    case GegnerTyp::Juggernaut: return farbeJuggernaut(art);
-    case GegnerTyp::Infiltrator: return farbeInfiltrator(art);
-    case GegnerTyp::Grenadier: return farbeGrenadier(art);
-    case GegnerTyp::Sniper: return farbeSniper(art);
-    case GegnerTyp::Bomber: return farbeBomber(art);
-    case GegnerTyp::Schildtraeger: return farbeSchildtraeger(art);
-    case GegnerTyp::Pyromane: return farbePyromane(art);
-    case GegnerTyp::Phantom: return farbePhantom(art);
-    case GegnerTyp::Techniker: return farbeTechniker(art);
-    case GegnerTyp::KommandantVex: return farbeKommandantVex(art);
-    case GegnerTyp::Soldat: break;
-    }
-    return farbeSoeldner(art);
-}
-
-// Spezialeinheit (Koop-Mitspieler): klares dunkles Taktik-Blaugrau mit hellem Visier — sofort von Söldnern unterscheidbar.
-unsigned int farbeMitspieler(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0xC99B77;
-    case TeilArt::Helm: return 0x1E3D5C;
-    case TeilArt::Brust: return 0x284B6E;
-    case TeilArt::Huefte: return 0x222B36;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x314254;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x3A4E62;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x25303C;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x1E2630;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x14171A;
-    case TeilArt::Waffe: return 0x141618;
-    }
-    return 0x3A86FF;
+    const int idx = static_cast<int>(typ);
+    const std::size_t sicher = (idx >= 0 && idx < GEGNER_TYPEN) ? static_cast<std::size_t>(idx) : 0u;
+    return farbeAusPalette(GEGNER_PALETTEN[sicher], art);
 }
 
 } // namespace szene_intern
@@ -890,491 +643,541 @@ void verfeinereGegnerPose(FigurPose& pose, const SoldatZustand& s, const FigurBe
     }
 }
 
-// Zeichnet ein Körperteil eines Gegners (oder einer Puppe) samt feiner Ausrüstung (M5b, Schritt 9).
-// Gilt für lebende Gegner (ausblendung == 0, InstanzArt::Warm) und liegende Körper (ausblendung >= 0) gleichermaßen.
-void fuegeGegnerTeilHinzu(std::vector<Instanz>& welt, const Mat4& lage, TeilArt art, GegnerTyp typ, bool puppe,
-                          bool gepanzertPuppe, bool mitHelm, unsigned int basisFarbe, float blitz, bool lebend,
-                          float ausblendung, float zeit) {
-    auto schiebe = [&](const Mat4& m, unsigned int farbe, Form form = Form::Fase, bool glas = false) {
+} // namespace szene_intern
+
+namespace {
+
+struct GegnerTeilHelfer {
+    std::vector<Instanz>& welt;
+    float blitz = 0.0f;
+    bool lebend = true;
+    float ausblendung = 0.0f;
+
+    void schiebe(const Mat4& m, unsigned int farbe, Form form = Form::Fase, bool glas = false) const {
         if (lebend) {
             const InstanzArt ia = glas ? InstanzArt::Glas : InstanzArt::Warm;
             welt.push_back(macheInstanz(m, glas ? farbe : helleAuf(farbe, 0.55f * blitz), ia, form));
         } else {
             welt.push_back(macheInstanzAusgeblendet(m, farbe, ausblendung, form));
         }
-    };
+    }
+
+    void leuchte(const Mat4& m, unsigned int farbe, unsigned int totFarbe, Form form = Form::Fase) const {
+        if (lebend) welt.push_back(macheInstanz(m, farbe, InstanzArt::Leuchtend, form));
+        else welt.push_back(macheInstanzAusgeblendet(m, totFarbe, ausblendung, form));
+    }
+};
+
+void fuegeGepanzerterDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art, bool mitHelm) {
+    if (art == TeilArt::Brust) {
+        // Schwere mehrschichtige Panzerplatte vorn, Rückenpack, hoher Kragen.
+        h.schiebe(lage * skalierung({1.16f, 1.02f, 1.28f}), 0x2C333C);
+        h.schiebe(lage * verschiebung({0.0f, 0.04f, 0.52f}) * skalierung({0.84f, 0.72f, 0.24f}), 0x1E242B);
+        h.schiebe(lage * verschiebung({0.0f, 0.54f, -0.02f}) * skalierung({0.92f, 0.22f, 0.96f}), 0x1F242B); // Panzerkragen
+        h.schiebe(lage * verschiebung({0.0f, 0.02f, -0.58f}) * skalierung({0.80f, 0.82f, 0.42f}), 0x1C2026); // Munitions-Rucksack
+    } else if (art == TeilArt::Helm && mitHelm) {
+        // Schweres Gesichtsvisier mit engem, glänzendem Sehschlitz.
+        h.schiebe(lage * verschiebung({0.0f, -0.68f, 0.44f}) * skalierung({0.94f, 0.80f, 0.28f}), 0x161B21);
+        h.schiebe(lage * verschiebung({0.0f, -0.52f, 0.56f}) * skalierung({0.74f, 0.24f, 0.10f}), 0x23384A, Form::Fase, true);
+    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
+        // Dicke Schulterpanzerung.
+        const float seite = art == TeilArt::OberarmLinks ? 0.20f : -0.20f;
+        h.schiebe(lage * verschiebung({seite, 0.20f, 0.0f}) * skalierung({1.35f, 0.62f, 1.32f}), 0x2A313A);
+    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.0f}) * skalierung({1.22f, 0.60f, 1.22f}), 0x242A32);
+        h.schiebe(lage * verschiebung({0.0f, -0.44f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x15171A); // Handschuh
+    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.16f}) * skalierung({1.24f, 0.72f, 1.12f}), 0x242A32); // Beinpanzer
+    }
+}
+
+void fuegeStuermerDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
+    if (art == TeilArt::Helm) {
+        // Rotes Kopftuch mit Knoten und hängendem Zipfel hinten (sofort erkennbar auf Entfernung!).
+        h.schiebe(lage * verschiebung({0.0f, -0.22f, 0.0f}) * skalierung({1.05f, 0.75f, 1.05f}), 0xB2261E);
+        h.schiebe(lage * verschiebung({0.0f, -0.52f, -0.56f}) * drehungX(0.35f) * skalierung({0.26f, 0.95f, 0.18f}), 0x961D17);
+        h.schiebe(lage * verschiebung({0.0f, -0.62f, 0.44f}) * skalierung({0.84f, 0.34f, 0.18f}), 0x1E2F3D, Form::Fase, true); // Brille
+    } else if (art == TeilArt::Brust) {
+        // Leichtes Chest-Rig mit vier roten Schrotpatronen auf der Brust.
+        h.schiebe(lage * verschiebung({0.0f, -0.02f, 0.06f}) * skalierung({1.06f, 0.78f, 1.12f}), 0x7A6444);
+        for (int i = 0; i < 4; ++i) {
+            const float x = -0.28f + 0.185f * static_cast<float>(i);
+            h.schiebe(lage * verschiebung({x, 0.02f, 0.56f}) * skalierung({0.10f, 0.22f, 0.12f}), 0xB8322A, Form::Zylinder);
+        }
+        h.schiebe(lage * verschiebung({0.0f, -0.44f, 0.0f}) * skalierung({1.08f, 0.16f, 1.16f}), 0x2A2622); // Gürtel
+    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
+        // Hochgekrempelte Ärmel + dunkle Handschuhe.
+        h.schiebe(lage * verschiebung({0.0f, 0.38f, 0.0f}) * skalierung({1.14f, 0.22f, 1.14f}), 0x5A5F48);
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x202225);
+    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.34f}) * skalierung({0.95f, 0.26f, 0.45f}), 0x2A2925); // Knieschoner
+    }
+}
+
+void fuegeJuggernautDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art, bool mitHelm) {
+    // Juggernaut-Überarbeitung: bedrohlicher schwerstgepanzerter Boss-Koloss.
+    // Die Körperteile selbst sind größer und breiter (Figur::fuelle = 1 in core/figures.cpp),
+    // hier kommen mehrschichtige Panzerplatten, hoher Splitterschutz-Kragen, düstere ballistische
+    // Gesichtsmaske mit glühend rotem Visier, gewaltige Schulterpanzer und Munitions-Rucksack
+    // samt Zuführungs-Gurt hinzu. Im Tod erlischt das rote Leuchten.
+    constexpr unsigned int TOT_ROT = 0x3A1010;
+    if (art == TeilArt::Brust) {
+        // Mehrschichtige schräge Brust-Panzerplatte + Bauchschild
+        h.schiebe(lage * verschiebung({0.0f, 0.04f, 0.49f}) * skalierung({0.88f, 0.78f, 0.16f}), 0x20201E);
+        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.48f}) * skalierung({0.74f, 0.26f, 0.14f}), 0x282724);
+        // Blutroter Kampfstreifen + gelber Gefahrgut-Warnbalken auf der Brust
+        h.schiebe(lage * verschiebung({0.0f, 0.27f, 0.58f}) * skalierung({0.72f, 0.10f, 0.04f}), 0x9E1914);
+        h.schiebe(lage * verschiebung({0.0f, 0.15f, 0.58f}) * skalierung({0.58f, 0.06f, 0.035f}), 0xE2A41C);
+        // Vier stählerne Brust-Bolzen/Klammern
+        for (float sx : {-0.34f, 0.34f}) {
+            h.schiebe(lage * verschiebung({sx, 0.02f, 0.57f}) * skalierung({0.10f, 0.54f, 0.06f}), 0x3A3936);
+        }
+        // Hoher gepanzerter Splitterschutz-Kragen rund um Hals & Kinn
+        h.schiebe(lage * verschiebung({0.0f, 0.53f, 0.04f}) * skalierung({0.84f, 0.22f, 0.90f}), 0x1B1B19);
+        h.schiebe(lage * verschiebung({0.0f, 0.56f, 0.45f}) * skalierung({0.68f, 0.24f, 0.14f}), 0x242320); // Kinnschild
+        // Zwei glühend rote Status-LEDs an den Kragen-Ecken
+        h.leuchte(lage * verschiebung({-0.36f, 0.48f, 0.52f}) * skalierung({0.08f, 0.07f, 0.05f}), 0xFF2214, TOT_ROT);
+        h.leuchte(lage * verschiebung({0.36f, 0.48f, 0.52f}) * skalierung({0.08f, 0.07f, 0.05f}), 0xFF2214, TOT_ROT);
+        // Gewaltiger gepanzerter Munitions- und Energie-Rucksack mit Druckzylindern & Glut-Lüftung
+        h.schiebe(lage * verschiebung({0.0f, 0.02f, -0.62f}) * skalierung({0.82f, 0.88f, 0.34f}), 0x1F1F1D);
+        for (float sx : {-0.26f, 0.26f}) {
+            h.schiebe(lage * verschiebung({sx, 0.06f, -0.78f}) * skalierung({0.20f, 0.72f, 0.20f}), 0x343330, Form::Zylinder);
+        }
+        h.leuchte(lage * verschiebung({0.0f, 0.12f, -0.81f}) * skalierung({0.24f, 0.30f, 0.05f}), 0xFF3414, TOT_ROT); // glühender Kern
+        h.schiebe(lage * verschiebung({0.0f, -0.26f, -0.80f}) * skalierung({0.66f, 0.08f, 0.04f}), 0xE2A41C); // Warnbalken hinten
+        h.schiebe(lage * verschiebung({0.34f, 0.58f, -0.70f}) * skalierung({0.04f, 0.60f, 0.04f}), 0x18191B, Form::Zylinder); // Funkmast
+        // Gepanzerter Munitions-Zuführschacht (rechts vom Rucksack nach vorn zur Minigun)
+        h.schiebe(lage * verschiebung({-0.50f, -0.28f, -0.34f}) * drehungY(0.28f) * skalierung({0.16f, 0.22f, 0.62f}), 0x2D2C28);
+        h.schiebe(lage * verschiebung({-0.52f, -0.28f, -0.34f}) * drehungY(0.28f) * skalierung({0.10f, 0.12f, 0.56f}), 0xC49A36); // Messinggurt
+    } else if (art == TeilArt::Helm && mitHelm) {
+        // Düstere ballistische Gesichtsplatte mit schwerer Stirnpanzerung & Atemgitter
+        h.schiebe(lage * verschiebung({0.0f, -0.02f, 0.46f}) * skalierung({0.94f, 0.92f, 0.20f}), 0x171716);
+        h.schiebe(lage * verschiebung({0.0f, 0.28f, 0.54f}) * skalierung({0.96f, 0.22f, 0.14f}), 0x272623); // wuchtige Stirnblende
+        // Glühend roter Visierschlitz + zwei wütende, schräg gestellte Predator-Leuchtaugen
+        h.leuchte(lage * verschiebung({0.0f, 0.04f, 0.565f}) * skalierung({0.78f, 0.12f, 0.06f}), 0xFF1A10, TOT_ROT);
+        h.leuchte(lage * verschiebung({-0.19f, 0.05f, 0.585f}) * drehungZ(-0.18f) * skalierung({0.24f, 0.09f, 0.04f}), 0xFF8250, TOT_ROT);
+        h.leuchte(lage * verschiebung({0.19f, 0.05f, 0.585f}) * drehungZ(0.18f) * skalierung({0.24f, 0.09f, 0.04f}), 0xFF8250, TOT_ROT);
+        // Atemfilter-Gitter am Kiefer (drei dunkle Metallrippen + seitliche Filterkapseln)
+        for (int r = -1; r <= 1; ++r) {
+            h.schiebe(lage * verschiebung({0.0f, -0.26f + 0.09f * static_cast<float>(r), 0.56f}) *
+                          skalierung({0.46f, 0.045f, 0.08f}),
+                      0x33322F);
+        }
+        for (float sx : {-0.48f, 0.48f}) {
+            h.schiebe(lage * verschiebung({sx, -0.22f, 0.26f}) * drehungZ(0.5f * PI) * skalierung({0.22f, 0.14f, 0.22f}),
+                      0x262522, Form::Zylinder); // Seitenfilter
+        }
+        // Gepanzerter Helmkamm + blutroter Kammstreifen + rotes seitliches Warnlicht
+        h.schiebe(lage * verschiebung({0.0f, 0.50f, -0.02f}) * skalierung({0.28f, 0.16f, 0.96f}), 0x262522);
+        h.schiebe(lage * verschiebung({0.0f, 0.56f, -0.02f}) * skalierung({0.14f, 0.07f, 0.92f}), 0x9E1914);
+        h.leuchte(lage * verschiebung({0.52f, 0.22f, 0.10f}) * skalierung({0.10f, 0.14f, 0.16f}), 0xFF2416, TOT_ROT);
+    } else if (art == TeilArt::Huefte) {
+        // Schwerer Becken- und Hüftschurz mit seitlichen Panzerschürzen
+        h.schiebe(lage * verschiebung({0.0f, -0.10f, 0.48f}) * skalierung({0.64f, 0.92f, 0.18f}), 0x1D1D1B);
+        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.56f}) * skalierung({0.54f, 0.14f, 0.05f}), 0x9E1914);
+        for (float sx : {-0.52f, 0.52f}) {
+            h.schiebe(lage * verschiebung({sx, -0.06f, 0.0f}) * skalierung({0.16f, 0.88f, 0.86f}), 0x262522);
+        }
+    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
+        // Mehrschichtige, ausladende Schulterpanzer (Pauldrons) mit roter Markierung
+        const float seite = art == TeilArt::OberarmLinks ? 0.20f : -0.20f;
+        h.schiebe(lage * verschiebung({seite, 0.24f, 0.0f}) * skalierung({1.34f, 0.56f, 1.28f}), 0x1E1E1C);
+        h.schiebe(lage * verschiebung({seite * 1.45f, 0.34f, 0.0f}) * skalierung({1.16f, 0.24f, 1.18f}), 0x32312D);
+        h.schiebe(lage * verschiebung({seite * 1.90f, 0.18f, 0.0f}) * skalierung({0.14f, 0.42f, 1.04f}), 0x9E1914);
+    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.08f, 0.0f}) * skalierung({1.18f, 0.58f, 1.18f}), 0x20201E); // Unterarm-Panzer
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.28f, 1.10f}), 0x131416); // Stahlhandschuh
+    } else if (art == TeilArt::OberschenkelLinks || art == TeilArt::OberschenkelRechts) {
+        const float seite = art == TeilArt::OberschenkelLinks ? 0.34f : -0.34f;
+        h.schiebe(lage * verschiebung({seite, 0.04f, 0.08f}) * skalierung({0.46f, 0.72f, 0.82f}), 0x1F1F1D); // Oberschenkel-Platte
+    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.34f, 0.46f}) * skalierung({0.98f, 0.30f, 0.28f}), 0x191918); // schwerer Knieschoner
+        h.schiebe(lage * verschiebung({0.0f, -0.06f, 0.26f}) * skalierung({1.12f, 0.66f, 0.82f}), 0x252422); // Beinschiene
+        h.schiebe(lage * verschiebung({0.0f, -0.32f, 0.52f}) * skalierung({0.78f, 0.10f, 0.08f}), 0xE2A41C); // Warnstreifen
+    } else if (art == TeilArt::FussLinks || art == TeilArt::FussRechts) {
+        h.schiebe(lage * verschiebung({0.0f, -0.05f, 0.36f}) * skalierung({1.06f, 0.86f, 0.38f}), 0x242422); // Stahlkappe
+    }
+}
+
+void fuegeInfiltratorDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
+    // Infiltrator (24.11.2026): Sturmhaube, türkis schimmernde Brille, flaches Brustgeschirr, Messer am Bein.
+    if (art == TeilArt::Helm) {
+        h.schiebe(lage * verschiebung({0.0f, -0.55f, -0.02f}) * skalierung({0.98f, 1.60f, 0.98f}), 0x101214); // Haube
+    } else if (art == TeilArt::Kopf) {
+        h.schiebe(lage * verschiebung({0.0f, 0.14f, 0.47f}) * skalierung({0.86f, 0.22f, 0.16f}), 0x2CC7B0, Form::Fase, true); // Brille
+    } else if (art == TeilArt::Brust) {
+        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.04f}) * skalierung({1.04f, 0.62f, 1.10f}), 0x23282D); // Brustgeschirr
+        h.schiebe(lage * verschiebung({0.0f, 0.12f, 0.0f}) * drehungZ(0.6f) * skalierung({1.26f, 0.09f, 1.14f}), 0x0F1113); // Schulterriemen
+    } else if (art == TeilArt::OberschenkelLinks) {
+        h.schiebe(lage * verschiebung({0.56f, 0.10f, 0.0f}) * skalierung({0.26f, 0.56f, 0.34f}), 0x0E0F10); // Messerscheide
+        h.schiebe(lage * verschiebung({0.56f, 0.44f, 0.0f}) * skalierung({0.20f, 0.20f, 0.24f}), 0x8C9298); // Messergriff
+    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x0E0F10); // Handschuh
+    }
+}
+
+void fuegeGrenadierDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
+    // Grenadier (24.11.2026): quer über der Brust ein Gurt mit 40-mm-Granaten, großer Rucksack, Gehörschutz.
+    if (art == TeilArt::Brust) {
+        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.08f, 0.90f, 1.16f}), 0x4A5633); // Weste
+        for (int i = 0; i < 5; ++i) {
+            const float t = static_cast<float>(i) - 2.0f;
+            h.schiebe(lage * verschiebung({0.17f * t, 0.11f * t, 0.60f}) * skalierung({0.13f, 0.24f, 0.20f}), 0xB89A3C,
+                      Form::Zylinder); // Granaten
+        }
+        h.schiebe(lage * verschiebung({0.0f, 0.0f, -0.66f}) * skalierung({0.86f, 0.90f, 0.52f}), 0x39422A); // Rucksack
+    } else if (art == TeilArt::Helm) {
+        h.schiebe(lage * verschiebung({0.0f, -0.56f, 0.46f}) * skalierung({0.86f, 0.38f, 0.18f}), 0x4A3A1C, Form::Fase, true); // Brille
+        for (float seite : {0.52f, -0.52f}) {
+            h.schiebe(lage * verschiebung({seite, -0.75f, 0.0f}) * skalierung({0.16f, 0.90f, 0.46f}), 0x23271B); // Gehörschutz
+        }
+    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1D1E21); // Handschuh
+    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({0.98f, 0.28f, 0.45f}), 0x23271B); // Knieschoner
+    }
+}
+
+void fuegeSniperDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
+    // Sniper (24.11.2026): Tarnanzug mit Fransen, Schlapphut mit breiter Krempe und Nackenschleier.
+    if (art == TeilArt::Helm) {
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.62f, 0.22f, 1.62f}), 0x4B5230); // Krempe
+        h.schiebe(lage * verschiebung({0.0f, -1.20f, -0.50f}) * skalierung({1.10f, 1.50f, 0.20f}), 0x55582F); // Nackenschleier
+    } else if (art == TeilArt::Brust) {
+        h.schiebe(lage * verschiebung({0.0f, 0.30f, -0.06f}) * skalierung({1.30f, 0.50f, 1.40f}), 0x4E5030); // Umhang über den Schultern
+        for (int i = 0; i < 6; ++i) {
+            const float x = -0.50f + 0.20f * static_cast<float>(i);
+            const float tiefe = i % 2 == 0 ? 0.56f : -0.56f;
+            const float schraeg = 0.25f * static_cast<float>(i % 3 - 1);
+            h.schiebe(lage * verschiebung({x, -0.10f - 0.06f * static_cast<float>(i % 2), tiefe}) * drehungZ(schraeg) *
+                          skalierung({0.16f, 0.55f, 0.10f}),
+                      i % 2 == 0 ? 0x6A6A3A : 0x3F4526); // Fransen
+        }
+    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.10f, 0.0f}) * skalierung({1.30f, 0.70f, 1.30f}), 0x5F6036);
+    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x2A2B1E); // Handschuh
+    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.20f, 0.10f}) * skalierung({1.20f, 0.40f, 1.20f}), 0x55582F);
+    }
+}
+
+void fuegeBomberDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
+    // Sprengläufer: dunkle Sprengstoffweste mit C4-Blöcken, Kabeln, leuchtender roter LED, Stirnband & Handzünder.
+    if (art == TeilArt::Brust) {
+        // Schwere dunkle Trägerweste
+        h.schiebe(lage * verschiebung({0.0f, 0.00f, 0.02f}) * skalierung({1.10f, 0.92f, 1.18f}), 0x232529);
+        // Vier helle C4-Sprengstoffblöcke quer über die Brust + Haltegurte
+        for (int i = 0; i < 4; ++i) {
+            const float x = -0.32f + 0.213f * static_cast<float>(i);
+            h.schiebe(lage * verschiebung({x, -0.04f, 0.62f}) * skalierung({0.17f, 0.46f, 0.22f}), 0xA99662);
+        }
+        h.schiebe(lage * verschiebung({0.0f, 0.10f, 0.66f}) * skalierung({0.98f, 0.09f, 0.18f}), 0x16181B); // Haltegurt oben
+        h.schiebe(lage * verschiebung({0.0f, -0.20f, 0.66f}) * skalierung({0.98f, 0.09f, 0.18f}), 0x16181B); // Haltegurt unten
+        // Rote und gelbe Zündkabel über die Blöcke
+        h.schiebe(lage * verschiebung({0.0f, 0.24f, 0.66f}) * skalierung({0.78f, 0.05f, 0.10f}), 0xD42820);
+        h.schiebe(lage * verschiebung({0.0f, -0.04f, 0.72f}) * skalierung({0.72f, 0.04f, 0.06f}), 0xE2B224);
+        // Zentraler Zünderkasten mit hell leuchtender roter Warn-LED auf der Brust
+        h.schiebe(lage * verschiebung({0.0f, 0.28f, 0.64f}) * skalierung({0.26f, 0.20f, 0.18f}), 0x141618);
+        h.leuchte(lage * verschiebung({0.0f, 0.29f, 0.75f}) * skalierung({0.12f, 0.10f, 0.06f}), 0xFF2818, 0xFF2818);
+        // Zwei zusätzliche Sprengpakete am Rücken
+        h.schiebe(lage * verschiebung({-0.18f, -0.02f, -0.64f}) * skalierung({0.28f, 0.50f, 0.24f}), 0x9C8957);
+        h.schiebe(lage * verschiebung({0.18f, -0.02f, -0.64f}) * skalierung({0.28f, 0.50f, 0.24f}), 0x9C8957);
+        h.schiebe(lage * verschiebung({0.0f, 0.00f, -0.72f}) * skalierung({0.76f, 0.08f, 0.12f}), 0x16181B);
+    } else if (art == TeilArt::Helm) {
+        // Rotes Stirnband mit Knoten & flatterndem Band hinten
+        h.schiebe(lage * verschiebung({0.0f, -0.35f, 0.0f}) * skalierung({1.06f, 0.58f, 1.06f}), 0xA8221B);
+        h.schiebe(lage * verschiebung({0.0f, -0.62f, -0.58f}) * drehungX(0.45f) * skalierung({0.24f, 1.05f, 0.16f}), 0x8F1B15);
+    } else if (art == TeilArt::UnterarmRechts) {
+        // Dunkler Handschuh + Handzünder mit rotem Knopf in der erhobenen rechten Hand
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1A1C1F);
+        h.schiebe(lage * verschiebung({0.0f, -0.62f, 0.10f}) * skalierung({0.46f, 0.36f, 0.36f}), 0x16181B);
+        h.leuchte(lage * verschiebung({0.0f, -0.74f, 0.24f}) * skalierung({0.20f, 0.16f, 0.16f}), 0xFF2818, 0xFF2818);
+    } else if (art == TeilArt::UnterarmLinks) {
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1A1C1F);
+    }
+}
+
+void fuegeSchildtraegerDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
+    // Schildträger (Breacher): taktische Einsatzweste, Schulterschutz, dunkler Einsatzhelm mit Brille, Knieschoner.
+    if (art == TeilArt::Brust) {
+        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.10f, 0.94f, 1.18f}), 0x1C222B); // taktische Weste
+        h.schiebe(lage * verschiebung({0.0f, 0.04f, -0.58f}) * skalierung({0.76f, 0.72f, 0.34f}), 0x171C23); // Rückenpack
+        h.schiebe(lage * verschiebung({0.0f, 0.50f, -0.02f}) * skalierung({0.88f, 0.18f, 0.92f}), 0x151A21); // Kragen
+    } else if (art == TeilArt::Helm) {
+        h.schiebe(lage * verschiebung({0.0f, -0.54f, 0.46f}) * skalierung({0.86f, 0.36f, 0.18f}), 0x2A4C66, Form::Fase, true); // Brille
+        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.50f}) * skalierung({0.32f, 0.42f, 0.14f}), 0x13171D); // NVG-Halter
+    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
+        const float seite = art == TeilArt::OberarmLinks ? 0.16f : -0.16f;
+        h.schiebe(lage * verschiebung({seite, 0.22f, 0.0f}) * skalierung({1.24f, 0.52f, 1.20f}), 0x1E252F); // Schulterschutz
+    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x141619); // Handschuh
+    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({0.98f, 0.28f, 0.45f}), 0x1A2028); // Knieschoner
+        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.0f}) * skalierung({1.08f, 0.34f, 1.08f}), 0x14171B); // Stiefelschaft
+    }
+}
+
+void fuegePyromaneDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
+    // Pyromane (Phase 1 Boss): auffälliger gelb-schwarzer Hitzeschutz-Anzug, Helm mit dunklem getöntem Visier,
+    // Atemschlauch, schwarze Gefahrgut-Streifen & schwere Hitzeschutz-Handschuhe (Rückentank separat in scene_bosses.cpp!).
+    if (art == TeilArt::Brust) {
+        // Gelb-schwarze Hitzeschutz-Brustpanzerung + hoher isolierter Kragen + schwarze Warnbalken
+        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.03f}) * skalierung({1.10f, 0.94f, 1.16f}), 0xE2A816);
+        h.schiebe(lage * verschiebung({0.0f, 0.04f, 0.54f}) * skalierung({0.82f, 0.72f, 0.16f}), 0x1B1D20); // schwarze Frontplatte
+        h.schiebe(lage * verschiebung({0.0f, 0.24f, 0.62f}) * skalierung({0.72f, 0.10f, 0.05f}), 0xF2B818); // gelber Bruststreifen
+        h.schiebe(lage * verschiebung({0.0f, -0.14f, 0.62f}) * skalierung({0.72f, 0.10f, 0.05f}), 0xF2B818);
+        h.schiebe(lage * verschiebung({0.0f, 0.52f, 0.02f}) * skalierung({0.90f, 0.20f, 0.94f}), 0x1E2024); // isolierter Kragen
+        // Schwarze Schultergurte (halten den schweren Drucktank auf dem Rücken!)
+        for (float sx : {-0.30f, 0.30f}) {
+            h.schiebe(lage * verschiebung({sx, 0.08f, 0.0f}) * skalierung({0.14f, 0.96f, 1.24f}), 0x181A1D);
+        }
+        // Gerippter Atemschlauch vorn rechts hoch zur Maske
+        h.schiebe(lage * verschiebung({-0.20f, 0.38f, 0.54f}) * drehungZ(0.28f) * skalierung({0.12f, 0.42f, 0.12f}),
+                  0x17191C, Form::Zylinder);
+    } else if (art == TeilArt::Helm) {
+        // Geschlossener gelber Hitzeschutz-Helm mit großem dunklem/getöntem Visier & Gasmasken-Filtern
+        h.schiebe(lage * verschiebung({0.0f, -0.26f, 0.02f}) * skalierung({1.08f, 1.48f, 1.10f}), 0xE2A816);
+        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.52f}) * skalierung({0.90f, 0.78f, 0.22f}), 0x17191C); // Visierrahmen
+        // Großes dunkel getöntes Hitzeschutz-Visier (glänzendes Glas!)
+        h.schiebe(lage * verschiebung({0.0f, -0.18f, 0.62f}) * skalierung({0.80f, 0.48f, 0.10f}), 0x2B2012, Form::Fase, true);
+        // Schwarzer Helmkamm + zwei seitliche Atemschutz-Filterkapseln
+        h.schiebe(lage * verschiebung({0.0f, 0.48f, -0.02f}) * skalierung({0.26f, 0.18f, 0.96f}), 0x1B1D20);
+        for (float sx : {-0.50f, 0.50f}) {
+            h.schiebe(lage * verschiebung({sx, -0.60f, 0.36f}) * drehungZ(0.5f * PI) * skalierung({0.26f, 0.18f, 0.26f}),
+                      0x202226, Form::Zylinder);
+        }
+    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
+        const float seite = art == TeilArt::OberarmLinks ? 0.18f : -0.18f;
+        h.schiebe(lage * verschiebung({seite, 0.22f, 0.0f}) * skalierung({1.26f, 0.52f, 1.24f}), 0x1B1D20); // schwarzer Schulterpanzer
+        h.schiebe(lage * verschiebung({seite * 1.4f, 0.22f, 0.0f}) * skalierung({0.20f, 0.18f, 1.10f}), 0xF0B618);
+    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, -0.26f, 0.0f}) * skalierung({1.16f, 0.56f, 1.16f}), 0x17191C); // Hitzeschutz-Stulpe
+    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.38f}) * skalierung({1.02f, 0.30f, 0.44f}), 0x17191C); // Knieschoner
+        h.schiebe(lage * verschiebung({0.0f, -0.24f, 0.0f}) * skalierung({1.12f, 0.46f, 1.12f}), 0x191B1E); // Stiefelschaft
+        h.schiebe(lage * verschiebung({0.0f, -0.12f, 0.48f}) * skalierung({0.84f, 0.10f, 0.10f}), 0xE2A816); // gelber Streifen
+    }
+}
+
+void fuegePhantomDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
+    // Phantom (Phase 1 Boss): schlanke dunkle Elite-Kommando-Rüstung + markantes glühendes 3-fach Nachtsicht-Visier (NVG)!
+    constexpr unsigned int TOT_CYAN = 0x102824;
+    if (art == TeilArt::Helm) {
+        // Dunkler Stealth-Helm mit Sturmhaube + markante 3-fach NVG-Röhren vorn (grün-cyan glühend!)
+        h.schiebe(lage * verschiebung({0.0f, -0.45f, -0.02f}) * skalierung({1.02f, 1.50f, 1.02f}), 0x12151C);
+        // NVG-Montagebrücke auf der Stirn
+        h.schiebe(lage * verschiebung({0.0f, -0.22f, 0.52f}) * skalierung({0.92f, 0.24f, 0.24f}), 0x1C222D);
+        // 3 markante glühende NVG-Optik-Linsen (Mitte leicht höher, links/rechts flankierend -> ikonische Silhouette!)
+        const float nvgX[3] = {-0.28f, 0.0f, 0.28f};
+        const float nvgY[3] = {-0.38f, -0.20f, -0.38f};
+        for (int n = 0; n < 3; ++n) {
+            h.schiebe(lage * verschiebung({nvgX[n], nvgY[n], 0.60f}) * drehungX(0.5f * PI) *
+                          skalierung({0.24f, 0.28f, 0.24f}),
+                      0x151922, Form::Zylinder);
+            h.leuchte(lage * verschiebung({nvgX[n], nvgY[n], 0.74f}) * drehungX(0.5f * PI) *
+                          skalierung({0.19f, 0.06f, 0.19f}),
+                      n == 1 ? 0x4CFFE0 : 0x26FFAE, TOT_CYAN, Form::Zylinder);
+        }
+    } else if (art == TeilArt::Brust) {
+        // Schlanke dunkle Komposit-Rüstung + hoher Taktik-Kragen + dezenter Cyan-Akzent
+        h.schiebe(lage * verschiebung({0.0f, 0.04f, 0.03f}) * skalierung({1.06f, 0.88f, 1.14f}), 0x1B222E);
+        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.54f}) * skalierung({0.78f, 0.64f, 0.14f}), 0x141922);
+        h.schiebe(lage * verschiebung({0.0f, 0.48f, 0.04f}) * skalierung({0.84f, 0.18f, 0.88f}), 0x11141B); // Stealth-Schal/Kragen
+        h.leuchte(lage * verschiebung({0.0f, 0.24f, 0.62f}) * skalierung({0.24f, 0.045f, 0.04f}), 0x28FFCC, TOT_CYAN, Form::Quader);
+        h.schiebe(lage * verschiebung({0.0f, -0.44f, 0.0f}) * skalierung({1.08f, 0.14f, 1.16f}), 0x0F1218); // Gürtel
+    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
+        const float seite = art == TeilArt::OberarmLinks ? 0.15f : -0.15f;
+        h.schiebe(lage * verschiebung({seite, 0.20f, 0.0f}) * skalierung({1.16f, 0.46f, 1.14f}), 0x161C26);
+    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.0f}) * skalierung({1.14f, 0.56f, 1.14f}), 0x181F2A); // Armschiene
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.06f, 0.28f, 1.06f}), 0x0E1015);
+    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.30f, 0.34f}) * skalierung({0.94f, 0.26f, 0.40f}), 0x161B24);
+        h.schiebe(lage * verschiebung({0.0f, -0.14f, 0.18f}) * skalierung({1.08f, 0.54f, 0.90f}), 0x141820);
+    }
+}
+
+void fuegeTechnikerDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art, float zeit) {
+    // Techniker / Pionier (Phase 1 Boss): Söldner-Ingenieur mit Antennen-Rucksack (blinkende LED!),
+    // taktischem Tablet-Arm (leuchtendes Display links!) und Technik-Visier am Helm.
+    constexpr unsigned int TOT_BLAU = 0x12262E;
+    const bool ledAn = std::fmod(zeit, 0.85f) < 0.45f;
+    if (art == TeilArt::Brust) {
+        // Ingenieur-Einsatzweste mit Werkzeug-/Gadget-Taschen vorn
+        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.03f}) * skalierung({1.10f, 0.92f, 1.18f}), 0x36424B);
+        for (int i = -1; i <= 1; ++i) {
+            h.schiebe(lage * verschiebung({0.26f * static_cast<float>(i), -0.12f, 0.58f}) * skalierung({0.20f, 0.30f, 0.20f}),
+                      i == 0 ? 0x8A6F3E : 0x262E36); // Werkzeug- & Modultaschen
+        }
+        h.schiebe(lage * verschiebung({0.0f, 0.22f, 0.58f}) * skalierung({0.58f, 0.10f, 0.06f}), 0xD89820); // gelb-oranger Pionier-Streifen
+        // Markanter Antennen-Rucksack (Funk- & Drohnen-Relais mit 2 Antennen + blinkender LED!)
+        h.schiebe(lage * verschiebung({0.0f, 0.02f, -0.66f}) * skalierung({0.84f, 0.88f, 0.48f}), 0x232A32);
+        h.schiebe(lage * verschiebung({0.0f, 0.10f, -0.90f}) * skalierung({0.64f, 0.52f, 0.14f}), 0x323C46); // Relais-Modul
+        h.leuchte(lage * verschiebung({-0.18f, 0.26f, -0.97f}) * skalierung({0.14f, 0.09f, 0.05f}),
+                  ledAn ? 0x32E8FF : 0x145066, TOT_BLAU); // blinkende Relais-LED
+        h.leuchte(lage * verschiebung({0.18f, 0.26f, -0.97f}) * skalierung({0.14f, 0.09f, 0.05f}), 0xFF9C24, TOT_BLAU);
+        // Lange Funkantenne (links oben) + dickere Drohnen-Steuerantenne (rechts oben) mit blinkender Spitze
+        h.schiebe(lage * verschiebung({0.30f, 0.85f, -0.74f}) * skalierung({0.05f, 1.15f, 0.05f}), 0x16191D, Form::Zylinder);
+        h.leuchte(lage * verschiebung({0.30f, 1.44f, -0.74f}) * skalierung({0.10f, 0.10f, 0.10f}),
+                  ledAn ? 0x3AF0FF : 0xFF8C1A, TOT_BLAU, Form::Zylinder);
+        h.schiebe(lage * verschiebung({-0.28f, 0.68f, -0.74f}) * skalierung({0.08f, 0.72f, 0.08f}), 0x1D232A, Form::Zylinder);
+    } else if (art == TeilArt::Helm) {
+        // Ingenieur-Helm mit Gehörschutz-Headset & leuchtendem taktischem HUD-Monokel vorn rechts
+        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.50f}) * skalierung({0.36f, 0.36f, 0.16f}), 0x1C222A);
+        for (float seite : {0.52f, -0.52f}) {
+            h.schiebe(lage * verschiebung({seite, -0.68f, 0.0f}) * skalierung({0.16f, 0.82f, 0.44f}), 0x1F252C); // Headset
+        }
+        // Taktisches Cyan-HUD-Visier / Monokel vor dem Auge
+        h.leuchte(lage * verschiebung({-0.24f, -0.52f, 0.52f}) * skalierung({0.42f, 0.26f, 0.12f}), 0x36EAFF, TOT_BLAU, Form::Fase);
+        h.schiebe(lage * verschiebung({0.24f, -0.52f, 0.48f}) * skalierung({0.38f, 0.26f, 0.14f}), 0x223848, Form::Fase, true);
+    } else if (art == TeilArt::UnterarmLinks) {
+        // Taktischer Tablet-Arm: robustes Arm-Tablet mit großem leuchtendem Cyan-Display!
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.28f, 1.10f}), 0x1B1E22); // Handschuh
+        h.schiebe(lage * verschiebung({0.46f, 0.02f, 0.26f}) * drehungY(0.55f) * skalierung({0.42f, 0.72f, 1.25f}),
+                  0x1D232B); // robustes Tablet-Gehäuse
+        h.leuchte(lage * verschiebung({0.64f, 0.02f, 0.34f}) * drehungY(0.55f) * skalierung({0.14f, 0.58f, 1.06f}),
+                  0x2EE8FF, TOT_BLAU, Form::Fase); // helles Cyan-Taktik-Display
+        h.leuchte(lage * verschiebung({0.70f, 0.14f, 0.38f}) * drehungY(0.55f) * skalierung({0.06f, 0.12f, 0.72f}),
+                  0xB8FBFF, TOT_BLAU, Form::Quader); // Datenzeile auf Display
+    } else if (art == TeilArt::UnterarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.28f, 1.10f}), 0x1B1E22); // Handschuh
+    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({1.00f, 0.28f, 0.46f}), 0x222830); // Knieschoner
+        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.0f}) * skalierung({1.08f, 0.34f, 1.08f}), 0x1A1E24); // Stiefelschaft
+    }
+}
+
+void fuegeKommandantVexDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
+    // Kommandant VEX (Phase 2 BIG BOSS, ~5,5 m Gigant-Exo-Anzug): massiver Torso, Twin-Jetpack-Triebwerke,
+    // hydraulische Exo-Beinstreben, breite Schulterplatten & gepanzerter Helm (skaliert sauber über `lage`).
+    // Das phasenabhängige glühende Visier, Overdrive-Glühen und die 4 absprengbaren Module zeichnet scene_vex.cpp!
+    if (art == TeilArt::Brust) {
+        // Massiver innerer Exo-Rahmen + hoher gepanzerter Kommandanten-Kragen
+        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.06f, 0.96f, 1.08f}), 0x1E2530);
+        h.schiebe(lage * verschiebung({0.0f, 0.54f, 0.02f}) * skalierung({0.90f, 0.24f, 0.94f}), 0x161B23); // Kragen
+        h.schiebe(lage * verschiebung({0.0f, 0.55f, 0.46f}) * skalierung({0.70f, 0.22f, 0.14f}), 0x242C38); // Kinnschutz
+        // Schweres Rücken-Jetpack mit 2 schrägen Raketendüsen-Triebwerken + Rücken-Kühlrippen
+        h.schiebe(lage * verschiebung({0.0f, 0.04f, -0.62f}) * skalierung({0.88f, 0.92f, 0.40f}), 0x1A2029);
+        for (float sx : {-0.28f, 0.28f}) {
+            h.schiebe(lage * verschiebung({sx, 0.02f, -0.78f}) * skalierung({0.26f, 0.66f, 0.26f}), 0x2A323F, Form::Zylinder);
+            h.schiebe(lage * verschiebung({sx, -0.38f, -0.78f}) * skalierung({0.30f, 0.24f, 0.30f}), 0x151920, Form::Kegelstumpf);
+        }
+        h.schiebe(lage * verschiebung({0.0f, 0.18f, -0.84f}) * skalierung({0.34f, 0.42f, 0.08f}), 0x323B48); // Reaktor-Deckel hinten
+        h.schiebe(lage * verschiebung({0.36f, 0.64f, -0.72f}) * skalierung({0.045f, 0.66f, 0.045f}), 0x161A20, Form::Zylinder); // Kommando-Antenne
+    } else if (art == TeilArt::Helm) {
+        // Gepanzerter Kommandanten-Exo-Helm: markante Stirnblende, Wangenpanzer, Helmkamm & Atemgitter
+        h.schiebe(lage * verschiebung({0.0f, -0.02f, 0.47f}) * skalierung({0.94f, 0.92f, 0.20f}), 0x151920);
+        h.schiebe(lage * verschiebung({0.0f, 0.30f, 0.54f}) * skalierung({0.98f, 0.24f, 0.18f}), 0x262F3C); // Stirnpanzer
+        h.schiebe(lage * verschiebung({0.0f, 0.52f, -0.02f}) * skalierung({0.26f, 0.20f, 0.98f}), 0x2B3442); // Kommandanten-Helmkamm
+        h.schiebe(lage * verschiebung({0.0f, 0.60f, -0.02f}) * skalierung({0.12f, 0.07f, 0.92f}), 0xC8962A); // goldener Rang-Kamm
+        // Abgeschaltetes dunkles Visier-Glas für tote Körper (lebend übermalt fuegeVexExoExtrasHinzu mit Phasen-Glühen)
+        if (!h.lebend) {
+            h.schiebe(lage * verschiebung({0.0f, 0.05f, 0.58f}) * skalierung({0.80f, 0.16f, 0.06f}), 0x221614);
+        }
+        // Kiefer-Panzerung & seitliche Atem-Module
+        for (int r = -1; r <= 1; ++r) {
+            h.schiebe(lage * verschiebung({0.0f, -0.26f + 0.085f * static_cast<float>(r), 0.57f}) *
+                          skalierung({0.48f, 0.045f, 0.08f}),
+                      0x303946);
+        }
+        for (float sx : {-0.48f, 0.48f}) {
+            h.schiebe(lage * verschiebung({sx, -0.20f, 0.28f}) * drehungZ(0.5f * PI) * skalierung({0.22f, 0.14f, 0.22f}),
+                      0x242C38, Form::Zylinder);
+        }
+    } else if (art == TeilArt::Huefte) {
+        // Schwerer Exo-Hüftgurt + gepanzerter Frontschurz + seitliche Hydraulik-Gelenke
+        h.schiebe(lage * verschiebung({0.0f, -0.08f, 0.48f}) * skalierung({0.66f, 0.94f, 0.18f}), 0x181E27);
+        h.schiebe(lage * verschiebung({0.0f, -0.32f, 0.57f}) * skalierung({0.56f, 0.12f, 0.05f}), 0xC8962A);
+        for (float sx : {-0.54f, 0.54f}) {
+            h.schiebe(lage * verschiebung({sx, -0.04f, 0.0f}) * skalierung({0.18f, 0.88f, 0.88f}), 0x252D39);
+        }
+    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
+        // Ausladende mehrschichtige Kommandanten-Schulterplatten mit Gold-Trim
+        const float seite = art == TeilArt::OberarmLinks ? 0.22f : -0.22f;
+        h.schiebe(lage * verschiebung({seite, 0.24f, 0.0f}) * skalierung({1.40f, 0.58f, 1.32f}), 0x1D242E);
+        h.schiebe(lage * verschiebung({seite * 1.45f, 0.34f, 0.0f}) * skalierung({1.18f, 0.24f, 1.22f}), 0x2F3846);
+        h.schiebe(lage * verschiebung({seite * 1.92f, 0.18f, 0.0f}) * skalierung({0.14f, 0.44f, 1.06f}), 0xC8962A);
+    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.08f, 0.0f}) * skalierung({1.22f, 0.62f, 1.22f}), 0x222934);
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.12f, 0.28f, 1.12f}), 0x14171D);
+    } else if (art == TeilArt::OberschenkelLinks || art == TeilArt::OberschenkelRechts) {
+        // Hydraulische Exo-Beinstrebe außen + Oberschenkel-Panzerplatte
+        const float seite = art == TeilArt::OberschenkelLinks ? 0.46f : -0.46f;
+        h.schiebe(lage * verschiebung({seite * 0.72f, 0.02f, 0.12f}) * skalierung({0.48f, 0.76f, 0.86f}), 0x1E2530);
+        h.schiebe(lage * verschiebung({seite * 1.18f, 0.0f, 0.0f}) * skalierung({0.20f, 0.96f, 0.22f}), 0x4C5664, Form::Zylinder); // Hydraulik-Kolben
+        h.schiebe(lage * verschiebung({seite * 1.18f, 0.18f, 0.0f}) * skalierung({0.28f, 0.42f, 0.28f}), 0x252D38, Form::Zylinder); // Zylinder-Hülse
+    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
+        // Exo-Beinschiene, schwerer Kniepanzer & äußere Hydraulik-Strebe
+        const float seite = art == TeilArt::UnterschenkelLinks ? 0.50f : -0.50f;
+        h.schiebe(lage * verschiebung({0.0f, 0.34f, 0.46f}) * skalierung({1.02f, 0.32f, 0.30f}), 0x181D25); // Kniepanzer
+        h.schiebe(lage * verschiebung({0.0f, -0.06f, 0.26f}) * skalierung({1.16f, 0.68f, 0.86f}), 0x242C38); // Beinschiene
+        h.schiebe(lage * verschiebung({seite, -0.02f, -0.04f}) * skalierung({0.20f, 0.94f, 0.20f}), 0x525D6C, Form::Zylinder); // Exo-Strebe
+        h.schiebe(lage * verschiebung({0.0f, -0.32f, 0.54f}) * skalierung({0.80f, 0.10f, 0.08f}), 0xC8962A); // Gold-Warnstreifen
+    } else if (art == TeilArt::FussLinks || art == TeilArt::FussRechts) {
+        // Schwere Exo-Sprungstiefel mit Schubdüsen-Sohle
+        h.schiebe(lage * verschiebung({0.0f, -0.04f, 0.36f}) * skalierung({1.10f, 0.88f, 0.42f}), 0x252D38);
+        h.schiebe(lage * verschiebung({0.0f, -0.18f, -0.32f}) * skalierung({0.88f, 0.52f, 0.38f}), 0x1B212A);
+    }
+}
+
+void fuegeSoeldnerDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
+    // Söldner: taktische Weste mit 3 Magazintaschen, Funk-Rucksack, Helm mit Halterung & Brille, Handschuhe, Knieschoner.
+    if (art == TeilArt::Brust) {
+        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.08f, 0.88f, 1.16f}), 0x5D4530); // Weste
+        for (int i = -1; i <= 1; ++i) {
+            h.schiebe(lage * verschiebung({0.25f * static_cast<float>(i), -0.10f, 0.58f}) * skalierung({0.20f, 0.32f, 0.22f}),
+                      0x463424); // Magazintaschen
+        }
+        h.schiebe(lage * verschiebung({0.0f, 0.04f, -0.58f}) * skalierung({0.66f, 0.66f, 0.34f}), 0x3C352B); // Kleiner Rucksack
+        h.schiebe(lage * verschiebung({0.26f, 0.46f, -0.62f}) * skalierung({0.04f, 0.62f, 0.06f}), 0x1A1B1C, Form::Zylinder); // Antenne
+    } else if (art == TeilArt::Helm) {
+        h.schiebe(lage * verschiebung({0.0f, 0.04f, 0.50f}) * skalierung({0.30f, 0.46f, 0.16f}), 0x17191B); // Nachtsicht-Halterung
+        h.schiebe(lage * verschiebung({0.0f, -0.56f, 0.46f}) * skalierung({0.86f, 0.38f, 0.18f}), 0x1B2D3B, Form::Fase, true); // Brille
+    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
+        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1D1E21); // Handschuh
+    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
+        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({0.98f, 0.28f, 0.45f}), 0x1E2022); // Knieschoner
+        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.0f}) * skalierung({1.08f, 0.34f, 1.08f}), 0x1A1B1D); // Stiefelschaft
+    }
+}
+
+} // namespace
+
+namespace szene_intern {
+
+// Zeichnet ein Körperteil eines Gegners (oder einer Puppe) samt feiner Ausrüstung (M5b, Schritt 9).
+// Gilt für lebende Gegner (ausblendung == 0, InstanzArt::Warm) und liegende Körper (ausblendung >= 0) gleichermaßen.
+void fuegeGegnerTeilHinzu(std::vector<Instanz>& welt, const Mat4& lage, TeilArt art, GegnerTyp typ, bool puppe,
+                          bool gepanzertPuppe, bool mitHelm, unsigned int basisFarbe, float blitz, bool lebend,
+                          float ausblendung, float zeit) {
+    const GegnerTeilHelfer h{welt, blitz, lebend, ausblendung};
 
     // Grundkörper mit abgefasten Kanten (Low-Poly mit Lichtkanten statt Bauklotz).
-    schiebe(lage, basisFarbe, Form::Fase);
+    h.schiebe(lage, basisFarbe, Form::Fase);
 
     if (puppe) {
         if (gepanzertPuppe && art == TeilArt::Brust) {
-            schiebe(lage * verschiebung({0.0f, 0.02f, 0.08f}) * skalierung({1.06f, 0.88f, 1.12f}), 0x223654);
+            h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.08f}) * skalierung({1.06f, 0.88f, 1.12f}), 0x223654);
         }
         return;
     }
 
-    if (typ == GegnerTyp::Gepanzerter) {
-        if (art == TeilArt::Brust) {
-            // Schwere mehrschichtige Panzerplatte vorn, Rückenpack, hoher Kragen.
-            schiebe(lage * skalierung({1.16f, 1.02f, 1.28f}), 0x2C333C);
-            schiebe(lage * verschiebung({0.0f, 0.04f, 0.52f}) * skalierung({0.84f, 0.72f, 0.24f}), 0x1E242B);
-            schiebe(lage * verschiebung({0.0f, 0.54f, -0.02f}) * skalierung({0.92f, 0.22f, 0.96f}), 0x1F242B); // Panzerkragen
-            schiebe(lage * verschiebung({0.0f, 0.02f, -0.58f}) * skalierung({0.80f, 0.82f, 0.42f}), 0x1C2026); // Munitions-Rucksack
-        } else if (art == TeilArt::Helm && mitHelm) {
-            // Schweres Gesichtsvisier mit engem, glänzendem Sehschlitz.
-            schiebe(lage * verschiebung({0.0f, -0.68f, 0.44f}) * skalierung({0.94f, 0.80f, 0.28f}), 0x161B21);
-            schiebe(lage * verschiebung({0.0f, -0.52f, 0.56f}) * skalierung({0.74f, 0.24f, 0.10f}), 0x23384A, Form::Fase, true);
-        } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-            // Dicke Schulterpanzerung.
-            const float seite = art == TeilArt::OberarmLinks ? 0.20f : -0.20f;
-            schiebe(lage * verschiebung({seite, 0.20f, 0.0f}) * skalierung({1.35f, 0.62f, 1.32f}), 0x2A313A);
-        } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.06f, 0.0f}) * skalierung({1.22f, 0.60f, 1.22f}), 0x242A32);
-            schiebe(lage * verschiebung({0.0f, -0.44f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x15171A); // Handschuh
-        } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.06f, 0.16f}) * skalierung({1.24f, 0.72f, 1.12f}), 0x242A32); // Beinpanzer
-        }
-    } else if (typ == GegnerTyp::Stuermer) {
-        if (art == TeilArt::Helm) {
-            // Rotes Kopftuch mit Knoten und hängendem Zipfel hinten (sofort erkennbar auf Entfernung!).
-            schiebe(lage * verschiebung({0.0f, -0.22f, 0.0f}) * skalierung({1.05f, 0.75f, 1.05f}), 0xB2261E);
-            schiebe(lage * verschiebung({0.0f, -0.52f, -0.56f}) * drehungX(0.35f) * skalierung({0.26f, 0.95f, 0.18f}), 0x961D17);
-            schiebe(lage * verschiebung({0.0f, -0.62f, 0.44f}) * skalierung({0.84f, 0.34f, 0.18f}), 0x1E2F3D, Form::Fase, true); // Brille
-        } else if (art == TeilArt::Brust) {
-            // Leichtes Chest-Rig mit vier roten Schrotpatronen auf der Brust.
-            schiebe(lage * verschiebung({0.0f, -0.02f, 0.06f}) * skalierung({1.06f, 0.78f, 1.12f}), 0x7A6444);
-            for (int i = 0; i < 4; ++i) {
-                const float x = -0.28f + 0.185f * static_cast<float>(i);
-                schiebe(lage * verschiebung({x, 0.02f, 0.56f}) * skalierung({0.10f, 0.22f, 0.12f}), 0xB8322A, Form::Zylinder);
-            }
-            schiebe(lage * verschiebung({0.0f, -0.44f, 0.0f}) * skalierung({1.08f, 0.16f, 1.16f}), 0x2A2622); // Gürtel
-        } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-            // Hochgekrempelte Ärmel + dunkle Handschuhe.
-            schiebe(lage * verschiebung({0.0f, 0.38f, 0.0f}) * skalierung({1.14f, 0.22f, 1.14f}), 0x5A5F48);
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x202225);
-        } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.32f, 0.34f}) * skalierung({0.95f, 0.26f, 0.45f}), 0x2A2925); // Knieschoner
-        }
-    } else if (typ == GegnerTyp::Juggernaut) {
-        // Juggernaut-Überarbeitung: bedrohlicher schwerstgepanzerter Boss-Koloss.
-        // Die Körperteile selbst sind größer und breiter (Figur::fuelle = 1 in core/figures.cpp),
-        // hier kommen mehrschichtige Panzerplatten, hoher Splitterschutz-Kragen, düstere ballistische
-        // Gesichtsmaske mit glühend rotem Visier, gewaltige Schulterpanzer und Munitions-Rucksack
-        // samt Zuführungs-Gurt hinzu. Im Tod erlischt das rote Leuchten.
-        auto leuchte = [&](const Mat4& m, unsigned int farbe, Form form = Form::Fase) {
-            if (lebend) welt.push_back(macheInstanz(m, farbe, InstanzArt::Leuchtend, form));
-            else welt.push_back(macheInstanzAusgeblendet(m, 0x3A1010, ausblendung, form));
-        };
-        if (art == TeilArt::Brust) {
-            // Mehrschichtige schräge Brust-Panzerplatte + Bauchschild
-            schiebe(lage * verschiebung({0.0f, 0.04f, 0.49f}) * skalierung({0.88f, 0.78f, 0.16f}), 0x20201E);
-            schiebe(lage * verschiebung({0.0f, -0.34f, 0.48f}) * skalierung({0.74f, 0.26f, 0.14f}), 0x282724);
-            // Blutroter Kampfstreifen + gelber Gefahrgut-Warnbalken auf der Brust
-            schiebe(lage * verschiebung({0.0f, 0.27f, 0.58f}) * skalierung({0.72f, 0.10f, 0.04f}), 0x9E1914);
-            schiebe(lage * verschiebung({0.0f, 0.15f, 0.58f}) * skalierung({0.58f, 0.06f, 0.035f}), 0xE2A41C);
-            // Vier stählerne Brust-Bolzen/Klammern
-            for (float sx : {-0.34f, 0.34f}) {
-                schiebe(lage * verschiebung({sx, 0.02f, 0.57f}) * skalierung({0.10f, 0.54f, 0.06f}), 0x3A3936);
-            }
-            // Hoher gepanzerter Splitterschutz-Kragen rund um Hals & Kinn
-            schiebe(lage * verschiebung({0.0f, 0.53f, 0.04f}) * skalierung({0.84f, 0.22f, 0.90f}), 0x1B1B19);
-            schiebe(lage * verschiebung({0.0f, 0.56f, 0.45f}) * skalierung({0.68f, 0.24f, 0.14f}), 0x242320); // Kinnschild
-            // Zwei glühend rote Status-LEDs an den Kragen-Ecken
-            leuchte(lage * verschiebung({-0.36f, 0.48f, 0.52f}) * skalierung({0.08f, 0.07f, 0.05f}), 0xFF2214);
-            leuchte(lage * verschiebung({0.36f, 0.48f, 0.52f}) * skalierung({0.08f, 0.07f, 0.05f}), 0xFF2214);
-            // Gewaltiger gepanzerter Munitions- und Energie-Rucksack mit Druckzylindern & Glut-Lüftung
-            schiebe(lage * verschiebung({0.0f, 0.02f, -0.62f}) * skalierung({0.82f, 0.88f, 0.34f}), 0x1F1F1D);
-            for (float sx : {-0.26f, 0.26f}) {
-                schiebe(lage * verschiebung({sx, 0.06f, -0.78f}) * skalierung({0.20f, 0.72f, 0.20f}), 0x343330, Form::Zylinder);
-            }
-            leuchte(lage * verschiebung({0.0f, 0.12f, -0.81f}) * skalierung({0.24f, 0.30f, 0.05f}), 0xFF3414); // glühender Kern
-            schiebe(lage * verschiebung({0.0f, -0.26f, -0.80f}) * skalierung({0.66f, 0.08f, 0.04f}), 0xE2A41C); // Warnbalken hinten
-            schiebe(lage * verschiebung({0.34f, 0.58f, -0.70f}) * skalierung({0.04f, 0.60f, 0.04f}), 0x18191B, Form::Zylinder); // Funkmast
-            // Gepanzerter Munitions-Zuführschacht (rechts vom Rucksack nach vorn zur Minigun)
-            schiebe(lage * verschiebung({-0.50f, -0.28f, -0.34f}) * drehungY(0.28f) * skalierung({0.16f, 0.22f, 0.62f}), 0x2D2C28);
-            schiebe(lage * verschiebung({-0.52f, -0.28f, -0.34f}) * drehungY(0.28f) * skalierung({0.10f, 0.12f, 0.56f}), 0xC49A36); // Messinggurt
-        } else if (art == TeilArt::Helm && mitHelm) {
-            // Düstere ballistische Gesichtsplatte mit schwerer Stirnpanzerung & Atemgitter
-            schiebe(lage * verschiebung({0.0f, -0.02f, 0.46f}) * skalierung({0.94f, 0.92f, 0.20f}), 0x171716);
-            schiebe(lage * verschiebung({0.0f, 0.28f, 0.54f}) * skalierung({0.96f, 0.22f, 0.14f}), 0x272623); // wuchtige Stirnblende
-            // Glühend roter Visierschlitz + zwei wütende, schräg gestellte Predator-Leuchtaugen
-            leuchte(lage * verschiebung({0.0f, 0.04f, 0.565f}) * skalierung({0.78f, 0.12f, 0.06f}), 0xFF1A10);
-            leuchte(lage * verschiebung({-0.19f, 0.05f, 0.585f}) * drehungZ(-0.18f) * skalierung({0.24f, 0.09f, 0.04f}), 0xFF8250);
-            leuchte(lage * verschiebung({0.19f, 0.05f, 0.585f}) * drehungZ(0.18f) * skalierung({0.24f, 0.09f, 0.04f}), 0xFF8250);
-            // Atemfilter-Gitter am Kiefer (drei dunkle Metallrippen + seitliche Filterkapseln)
-            for (int r = -1; r <= 1; ++r) {
-                schiebe(lage * verschiebung({0.0f, -0.26f + 0.09f * static_cast<float>(r), 0.56f}) *
-                            skalierung({0.46f, 0.045f, 0.08f}),
-                        0x33322F);
-            }
-            for (float sx : {-0.48f, 0.48f}) {
-                schiebe(lage * verschiebung({sx, -0.22f, 0.26f}) * drehungZ(0.5f * PI) * skalierung({0.22f, 0.14f, 0.22f}),
-                        0x262522, Form::Zylinder); // Seitenfilter
-            }
-            // Gepanzerter Helmkamm + blutroter Kammstreifen + rotes seitliches Warnlicht
-            schiebe(lage * verschiebung({0.0f, 0.50f, -0.02f}) * skalierung({0.28f, 0.16f, 0.96f}), 0x262522);
-            schiebe(lage * verschiebung({0.0f, 0.56f, -0.02f}) * skalierung({0.14f, 0.07f, 0.92f}), 0x9E1914);
-            leuchte(lage * verschiebung({0.52f, 0.22f, 0.10f}) * skalierung({0.10f, 0.14f, 0.16f}), 0xFF2416);
-        } else if (art == TeilArt::Huefte) {
-            // Schwerer Becken- und Hüftschurz mit seitlichen Panzerschürzen
-            schiebe(lage * verschiebung({0.0f, -0.10f, 0.48f}) * skalierung({0.64f, 0.92f, 0.18f}), 0x1D1D1B);
-            schiebe(lage * verschiebung({0.0f, -0.34f, 0.56f}) * skalierung({0.54f, 0.14f, 0.05f}), 0x9E1914);
-            for (float sx : {-0.52f, 0.52f}) {
-                schiebe(lage * verschiebung({sx, -0.06f, 0.0f}) * skalierung({0.16f, 0.88f, 0.86f}), 0x262522);
-            }
-        } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-            // Mehrschichtige, ausladende Schulterpanzer (Pauldrons) mit roter Markierung
-            const float seite = art == TeilArt::OberarmLinks ? 0.20f : -0.20f;
-            schiebe(lage * verschiebung({seite, 0.24f, 0.0f}) * skalierung({1.34f, 0.56f, 1.28f}), 0x1E1E1C);
-            schiebe(lage * verschiebung({seite * 1.45f, 0.34f, 0.0f}) * skalierung({1.16f, 0.24f, 1.18f}), 0x32312D);
-            schiebe(lage * verschiebung({seite * 1.90f, 0.18f, 0.0f}) * skalierung({0.14f, 0.42f, 1.04f}), 0x9E1914);
-        } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.08f, 0.0f}) * skalierung({1.18f, 0.58f, 1.18f}), 0x20201E); // Unterarm-Panzer
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.28f, 1.10f}), 0x131416); // Stahlhandschuh
-        } else if (art == TeilArt::OberschenkelLinks || art == TeilArt::OberschenkelRechts) {
-            const float seite = art == TeilArt::OberschenkelLinks ? 0.34f : -0.34f;
-            schiebe(lage * verschiebung({seite, 0.04f, 0.08f}) * skalierung({0.46f, 0.72f, 0.82f}), 0x1F1F1D); // Oberschenkel-Platte
-        } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.34f, 0.46f}) * skalierung({0.98f, 0.30f, 0.28f}), 0x191918); // schwerer Knieschoner
-            schiebe(lage * verschiebung({0.0f, -0.06f, 0.26f}) * skalierung({1.12f, 0.66f, 0.82f}), 0x252422); // Beinschiene
-            schiebe(lage * verschiebung({0.0f, -0.32f, 0.52f}) * skalierung({0.78f, 0.10f, 0.08f}), 0xE2A41C); // Warnstreifen
-        } else if (art == TeilArt::FussLinks || art == TeilArt::FussRechts) {
-            schiebe(lage * verschiebung({0.0f, -0.05f, 0.36f}) * skalierung({1.06f, 0.86f, 0.38f}), 0x242422); // Stahlkappe
-        }
-    } else if (typ == GegnerTyp::Infiltrator) {
-        // Infiltrator (24.11.2026): Sturmhaube, türkis schimmernde Brille, flaches Brustgeschirr, Messer am Bein.
-        if (art == TeilArt::Helm) {
-            schiebe(lage * verschiebung({0.0f, -0.55f, -0.02f}) * skalierung({0.98f, 1.60f, 0.98f}), 0x101214);        // Haube
-        } else if (art == TeilArt::Kopf) {
-            schiebe(lage * verschiebung({0.0f, 0.14f, 0.47f}) * skalierung({0.86f, 0.22f, 0.16f}), 0x2CC7B0, Form::Fase, true); // Brille
-        } else if (art == TeilArt::Brust) {
-            schiebe(lage * verschiebung({0.0f, 0.06f, 0.04f}) * skalierung({1.04f, 0.62f, 1.10f}), 0x23282D);          // Brustgeschirr
-            schiebe(lage * verschiebung({0.0f, 0.12f, 0.0f}) * drehungZ(0.6f) * skalierung({1.26f, 0.09f, 1.14f}), 0x0F1113); // Schulterriemen
-        } else if (art == TeilArt::OberschenkelLinks) {
-            schiebe(lage * verschiebung({0.56f, 0.10f, 0.0f}) * skalierung({0.26f, 0.56f, 0.34f}), 0x0E0F10);          // Messerscheide
-            schiebe(lage * verschiebung({0.56f, 0.44f, 0.0f}) * skalierung({0.20f, 0.20f, 0.24f}), 0x8C9298);          // Messergriff
-        } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x0E0F10);          // Handschuh
-        }
-    } else if (typ == GegnerTyp::Grenadier) {
-        // Grenadier (24.11.2026): quer über der Brust ein Gurt mit 40-mm-Granaten, großer Rucksack, Gehörschutz.
-        if (art == TeilArt::Brust) {
-            schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.08f, 0.90f, 1.16f}), 0x4A5633);          // Weste
-            for (int i = 0; i < 5; ++i) {
-                const float t = static_cast<float>(i) - 2.0f;
-                schiebe(lage * verschiebung({0.17f * t, 0.11f * t, 0.60f}) * skalierung({0.13f, 0.24f, 0.20f}), 0xB89A3C,
-                        Form::Zylinder); // Granaten
-            }
-            schiebe(lage * verschiebung({0.0f, 0.0f, -0.66f}) * skalierung({0.86f, 0.90f, 0.52f}), 0x39422A);          // Rucksack
-        } else if (art == TeilArt::Helm) {
-            schiebe(lage * verschiebung({0.0f, -0.56f, 0.46f}) * skalierung({0.86f, 0.38f, 0.18f}), 0x4A3A1C, Form::Fase, true); // Brille
-            for (float seite : {0.52f, -0.52f}) {
-                schiebe(lage * verschiebung({seite, -0.75f, 0.0f}) * skalierung({0.16f, 0.90f, 0.46f}), 0x23271B);     // Gehörschutz
-            }
-        } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1D1E21);          // Handschuh
-        } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({0.98f, 0.28f, 0.45f}), 0x23271B);          // Knieschoner
-        }
-    } else if (typ == GegnerTyp::Sniper) {
-        // Sniper (24.11.2026): Tarnanzug mit Fransen, Schlapphut mit breiter Krempe und Nackenschleier.
-        if (art == TeilArt::Helm) {
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.62f, 0.22f, 1.62f}), 0x4B5230);          // Krempe
-            schiebe(lage * verschiebung({0.0f, -1.20f, -0.50f}) * skalierung({1.10f, 1.50f, 0.20f}), 0x55582F);        // Nackenschleier
-        } else if (art == TeilArt::Brust) {
-            schiebe(lage * verschiebung({0.0f, 0.30f, -0.06f}) * skalierung({1.30f, 0.50f, 1.40f}), 0x4E5030);         // Umhang über den Schultern
-            for (int i = 0; i < 6; ++i) {
-                const float x = -0.50f + 0.20f * static_cast<float>(i);
-                const float tiefe = i % 2 == 0 ? 0.56f : -0.56f;
-                const float schraeg = 0.25f * static_cast<float>(i % 3 - 1);
-                schiebe(lage * verschiebung({x, -0.10f - 0.06f * static_cast<float>(i % 2), tiefe}) * drehungZ(schraeg) *
-                            skalierung({0.16f, 0.55f, 0.10f}),
-                        i % 2 == 0 ? 0x6A6A3A : 0x3F4526); // Fransen
-            }
-        } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.10f, 0.0f}) * skalierung({1.30f, 0.70f, 1.30f}), 0x5F6036);
-        } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x2A2B1E);          // Handschuh
-        } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.20f, 0.10f}) * skalierung({1.20f, 0.40f, 1.20f}), 0x55582F);
-        }
-    } else if (typ == GegnerTyp::Bomber) {
-        // Sprengläufer: dunkle Sprengstoffweste mit C4-Blöcken, Kabeln, leuchtender roter LED, Stirnband & Handzünder.
-        auto leuchte = [&](const Mat4& m, unsigned int farbe) {
-            if (lebend) welt.push_back(macheInstanz(m, farbe, InstanzArt::Leuchtend, Form::Fase));
-            else welt.push_back(macheInstanzAusgeblendet(m, farbe, ausblendung, Form::Fase));
-        };
-        if (art == TeilArt::Brust) {
-            // Schwere dunkle Trägerweste
-            schiebe(lage * verschiebung({0.0f, 0.00f, 0.02f}) * skalierung({1.10f, 0.92f, 1.18f}), 0x232529);
-            // Vier helle C4-Sprengstoffblöcke quer über die Brust + Haltegurte
-            for (int i = 0; i < 4; ++i) {
-                const float x = -0.32f + 0.213f * static_cast<float>(i);
-                schiebe(lage * verschiebung({x, -0.04f, 0.62f}) * skalierung({0.17f, 0.46f, 0.22f}), 0xA99662);
-            }
-            schiebe(lage * verschiebung({0.0f, 0.10f, 0.66f}) * skalierung({0.98f, 0.09f, 0.18f}), 0x16181B); // Haltegurt oben
-            schiebe(lage * verschiebung({0.0f, -0.20f, 0.66f}) * skalierung({0.98f, 0.09f, 0.18f}), 0x16181B); // Haltegurt unten
-            // Rote und gelbe Zündkabel über die Blöcke
-            schiebe(lage * verschiebung({0.0f, 0.24f, 0.66f}) * skalierung({0.78f, 0.05f, 0.10f}), 0xD42820);
-            schiebe(lage * verschiebung({0.0f, -0.04f, 0.72f}) * skalierung({0.72f, 0.04f, 0.06f}), 0xE2B224);
-            // Zentraler Zünderkasten mit hell leuchtender roter Warn-LED auf der Brust
-            schiebe(lage * verschiebung({0.0f, 0.28f, 0.64f}) * skalierung({0.26f, 0.20f, 0.18f}), 0x141618);
-            leuchte(lage * verschiebung({0.0f, 0.29f, 0.75f}) * skalierung({0.12f, 0.10f, 0.06f}), 0xFF2818);
-            // Zwei zusätzliche Sprengpakete am Rücken
-            schiebe(lage * verschiebung({-0.18f, -0.02f, -0.64f}) * skalierung({0.28f, 0.50f, 0.24f}), 0x9C8957);
-            schiebe(lage * verschiebung({0.18f, -0.02f, -0.64f}) * skalierung({0.28f, 0.50f, 0.24f}), 0x9C8957);
-            schiebe(lage * verschiebung({0.0f, 0.00f, -0.72f}) * skalierung({0.76f, 0.08f, 0.12f}), 0x16181B);
-        } else if (art == TeilArt::Helm) {
-            // Rotes Stirnband mit Knoten & flatterndem Band hinten
-            schiebe(lage * verschiebung({0.0f, -0.35f, 0.0f}) * skalierung({1.06f, 0.58f, 1.06f}), 0xA8221B);
-            schiebe(lage * verschiebung({0.0f, -0.62f, -0.58f}) * drehungX(0.45f) * skalierung({0.24f, 1.05f, 0.16f}), 0x8F1B15);
-        } else if (art == TeilArt::UnterarmRechts) {
-            // Dunkler Handschuh + Handzünder mit rotem Knopf in der erhobenen rechten Hand
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1A1C1F);
-            schiebe(lage * verschiebung({0.0f, -0.62f, 0.10f}) * skalierung({0.46f, 0.36f, 0.36f}), 0x16181B);
-            leuchte(lage * verschiebung({0.0f, -0.74f, 0.24f}) * skalierung({0.20f, 0.16f, 0.16f}), 0xFF2818);
-        } else if (art == TeilArt::UnterarmLinks) {
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1A1C1F);
-        }
-    } else if (typ == GegnerTyp::Schildtraeger) {
-        // Schildträger (Breacher): taktische Einsatzweste, Schulterschutz, dunkler Einsatzhelm mit Brille, Knieschoner.
-        if (art == TeilArt::Brust) {
-            schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.10f, 0.94f, 1.18f}), 0x1C222B); // taktische Weste
-            schiebe(lage * verschiebung({0.0f, 0.04f, -0.58f}) * skalierung({0.76f, 0.72f, 0.34f}), 0x171C23); // Rückenpack
-            schiebe(lage * verschiebung({0.0f, 0.50f, -0.02f}) * skalierung({0.88f, 0.18f, 0.92f}), 0x151A21); // Kragen
-        } else if (art == TeilArt::Helm) {
-            schiebe(lage * verschiebung({0.0f, -0.54f, 0.46f}) * skalierung({0.86f, 0.36f, 0.18f}), 0x2A4C66, Form::Fase, true); // Brille
-            schiebe(lage * verschiebung({0.0f, 0.06f, 0.50f}) * skalierung({0.32f, 0.42f, 0.14f}), 0x13171D); // NVG-Halter
-        } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-            const float seite = art == TeilArt::OberarmLinks ? 0.16f : -0.16f;
-            schiebe(lage * verschiebung({seite, 0.22f, 0.0f}) * skalierung({1.24f, 0.52f, 1.20f}), 0x1E252F); // Schulterschutz
-        } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x141619); // Handschuh
-        } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({0.98f, 0.28f, 0.45f}), 0x1A2028); // Knieschoner
-            schiebe(lage * verschiebung({0.0f, -0.34f, 0.0f}) * skalierung({1.08f, 0.34f, 1.08f}), 0x14171B); // Stiefelschaft
-        }
-    } else if (typ == GegnerTyp::Pyromane) {
-        // Pyromane (Phase 1 Boss): auffälliger gelb-schwarzer Hitzeschutz-Anzug, Helm mit dunklem getöntem Visier,
-        // Atemschlauch, schwarze Gefahrgut-Streifen & schwere Hitzeschutz-Handschuhe (Rückentank separat in scene_bosses.cpp!).
-        if (art == TeilArt::Brust) {
-            // Gelb-schwarze Hitzeschutz-Brustpanzerung + hoher isolierter Kragen + schwarze Warnbalken
-            schiebe(lage * verschiebung({0.0f, 0.02f, 0.03f}) * skalierung({1.10f, 0.94f, 1.16f}), 0xE2A816);
-            schiebe(lage * verschiebung({0.0f, 0.04f, 0.54f}) * skalierung({0.82f, 0.72f, 0.16f}), 0x1B1D20); // schwarze Frontplatte
-            schiebe(lage * verschiebung({0.0f, 0.24f, 0.62f}) * skalierung({0.72f, 0.10f, 0.05f}), 0xF2B818); // gelber Bruststreifen
-            schiebe(lage * verschiebung({0.0f, -0.14f, 0.62f}) * skalierung({0.72f, 0.10f, 0.05f}), 0xF2B818);
-            schiebe(lage * verschiebung({0.0f, 0.52f, 0.02f}) * skalierung({0.90f, 0.20f, 0.94f}), 0x1E2024); // isolierter Kragen
-            // Schwarze Schultergurte (halten den schweren Drucktank auf dem Rücken!)
-            for (float sx : {-0.30f, 0.30f}) {
-                schiebe(lage * verschiebung({sx, 0.08f, 0.0f}) * skalierung({0.14f, 0.96f, 1.24f}), 0x181A1D);
-            }
-            // Gerippter Atemschlauch vorn rechts hoch zur Maske
-            schiebe(lage * verschiebung({-0.20f, 0.38f, 0.54f}) * drehungZ(0.28f) * skalierung({0.12f, 0.42f, 0.12f}),
-                    0x17191C, Form::Zylinder);
-        } else if (art == TeilArt::Helm) {
-            // Geschlossener gelber Hitzeschutz-Helm mit großem dunklem/getöntem Visier & Gasmasken-Filtern
-            schiebe(lage * verschiebung({0.0f, -0.26f, 0.02f}) * skalierung({1.08f, 1.48f, 1.10f}), 0xE2A816);
-            schiebe(lage * verschiebung({0.0f, -0.34f, 0.52f}) * skalierung({0.90f, 0.78f, 0.22f}), 0x17191C); // Visierrahmen
-            // Großes dunkel getöntes Hitzeschutz-Visier (glänzendes Glas!)
-            schiebe(lage * verschiebung({0.0f, -0.18f, 0.62f}) * skalierung({0.80f, 0.48f, 0.10f}), 0x2B2012, Form::Fase, true);
-            // Schwarzer Helmkamm + zwei seitliche Atemschutz-Filterkapseln
-            schiebe(lage * verschiebung({0.0f, 0.48f, -0.02f}) * skalierung({0.26f, 0.18f, 0.96f}), 0x1B1D20);
-            for (float sx : {-0.50f, 0.50f}) {
-                schiebe(lage * verschiebung({sx, -0.60f, 0.36f}) * drehungZ(0.5f * PI) * skalierung({0.26f, 0.18f, 0.26f}),
-                        0x202226, Form::Zylinder);
-            }
-        } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-            const float seite = art == TeilArt::OberarmLinks ? 0.18f : -0.18f;
-            schiebe(lage * verschiebung({seite, 0.22f, 0.0f}) * skalierung({1.26f, 0.52f, 1.24f}), 0x1B1D20); // schwarzer Schulterpanzer
-            schiebe(lage * verschiebung({seite * 1.4f, 0.22f, 0.0f}) * skalierung({0.20f, 0.18f, 1.10f}), 0xF0B618);
-        } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-            schiebe(lage * verschiebung({0.0f, -0.26f, 0.0f}) * skalierung({1.16f, 0.56f, 1.16f}), 0x17191C); // Hitzeschutz-Stulpe
-        } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.32f, 0.38f}) * skalierung({1.02f, 0.30f, 0.44f}), 0x17191C); // Knieschoner
-            schiebe(lage * verschiebung({0.0f, -0.24f, 0.0f}) * skalierung({1.12f, 0.46f, 1.12f}), 0x191B1E); // Stiefelschaft
-            schiebe(lage * verschiebung({0.0f, -0.12f, 0.48f}) * skalierung({0.84f, 0.10f, 0.10f}), 0xE2A816); // gelber Streifen
-        }
-    } else if (typ == GegnerTyp::Phantom) {
-        // Phantom (Phase 1 Boss): schlanke dunkle Elite-Kommando-Rüstung + markantes glühendes 3-fach Nachtsicht-Visier (NVG)!
-        auto leuchte = [&](const Mat4& m, unsigned int farbe, Form form = Form::Zylinder) {
-            if (lebend) welt.push_back(macheInstanz(m, farbe, InstanzArt::Leuchtend, form));
-            else welt.push_back(macheInstanzAusgeblendet(m, 0x102824, ausblendung, form));
-        };
-        if (art == TeilArt::Helm) {
-            // Dunkler Stealth-Helm mit Sturmhaube + markante 3-fach NVG-Röhren vorn (grün-cyan glühend!)
-            schiebe(lage * verschiebung({0.0f, -0.45f, -0.02f}) * skalierung({1.02f, 1.50f, 1.02f}), 0x12151C);
-            // NVG-Montagebrücke auf der Stirn
-            schiebe(lage * verschiebung({0.0f, -0.22f, 0.52f}) * skalierung({0.92f, 0.24f, 0.24f}), 0x1C222D);
-            // 3 markante glühende NVG-Optik-Linsen (Mitte leicht höher, links/rechts flankierend -> ikonische Silhouette!)
-            const float nvgX[3] = {-0.28f, 0.0f, 0.28f};
-            const float nvgY[3] = {-0.38f, -0.20f, -0.38f};
-            for (int n = 0; n < 3; ++n) {
-                schiebe(lage * verschiebung({nvgX[n], nvgY[n], 0.60f}) * drehungX(0.5f * PI) *
-                            skalierung({0.24f, 0.28f, 0.24f}),
-                        0x151922, Form::Zylinder);
-                leuchte(lage * verschiebung({nvgX[n], nvgY[n], 0.74f}) * drehungX(0.5f * PI) *
-                            skalierung({0.19f, 0.06f, 0.19f}),
-                        n == 1 ? 0x4CFFE0 : 0x26FFAE, Form::Zylinder);
-            }
-        } else if (art == TeilArt::Brust) {
-            // Schlanke dunkle Komposit-Rüstung + hoher Taktik-Kragen + dezenter Cyan-Akzent
-            schiebe(lage * verschiebung({0.0f, 0.04f, 0.03f}) * skalierung({1.06f, 0.88f, 1.14f}), 0x1B222E);
-            schiebe(lage * verschiebung({0.0f, 0.06f, 0.54f}) * skalierung({0.78f, 0.64f, 0.14f}), 0x141922);
-            schiebe(lage * verschiebung({0.0f, 0.48f, 0.04f}) * skalierung({0.84f, 0.18f, 0.88f}), 0x11141B); // Stealth-Schal/Kragen
-            leuchte(lage * verschiebung({0.0f, 0.24f, 0.62f}) * skalierung({0.24f, 0.045f, 0.04f}), 0x28FFCC, Form::Quader);
-            schiebe(lage * verschiebung({0.0f, -0.44f, 0.0f}) * skalierung({1.08f, 0.14f, 1.16f}), 0x0F1218); // Gürtel
-        } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-            const float seite = art == TeilArt::OberarmLinks ? 0.15f : -0.15f;
-            schiebe(lage * verschiebung({seite, 0.20f, 0.0f}) * skalierung({1.16f, 0.46f, 1.14f}), 0x161C26);
-        } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.06f, 0.0f}) * skalierung({1.14f, 0.56f, 1.14f}), 0x181F2A); // Armschiene
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.06f, 0.28f, 1.06f}), 0x0E1015);
-        } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.30f, 0.34f}) * skalierung({0.94f, 0.26f, 0.40f}), 0x161B24);
-            schiebe(lage * verschiebung({0.0f, -0.14f, 0.18f}) * skalierung({1.08f, 0.54f, 0.90f}), 0x141820);
-        }
-    } else if (typ == GegnerTyp::Techniker) {
-        // Techniker / Pionier (Phase 1 Boss): Söldner-Ingenieur mit Antennen-Rucksack (blinkende LED!),
-        // taktischem Tablet-Arm (leuchtendes Display links!) und Technik-Visier am Helm.
-        auto leuchte = [&](const Mat4& m, unsigned int farbe, Form form = Form::Fase) {
-            if (lebend) welt.push_back(macheInstanz(m, farbe, InstanzArt::Leuchtend, form));
-            else welt.push_back(macheInstanzAusgeblendet(m, 0x12262E, ausblendung, form));
-        };
-        const bool ledAn = std::fmod(zeit, 0.85f) < 0.45f;
-        if (art == TeilArt::Brust) {
-            // Ingenieur-Einsatzweste mit Werkzeug-/Gadget-Taschen vorn
-            schiebe(lage * verschiebung({0.0f, 0.02f, 0.03f}) * skalierung({1.10f, 0.92f, 1.18f}), 0x36424B);
-            for (int i = -1; i <= 1; ++i) {
-                schiebe(lage * verschiebung({0.26f * static_cast<float>(i), -0.12f, 0.58f}) * skalierung({0.20f, 0.30f, 0.20f}),
-                        i == 0 ? 0x8A6F3E : 0x262E36); // Werkzeug- & Modultaschen
-            }
-            schiebe(lage * verschiebung({0.0f, 0.22f, 0.58f}) * skalierung({0.58f, 0.10f, 0.06f}), 0xD89820); // gelb-oranger Pionier-Streifen
-            // Markanter Antennen-Rucksack (Funk- & Drohnen-Relais mit 2 Antennen + blinkender LED!)
-            schiebe(lage * verschiebung({0.0f, 0.02f, -0.66f}) * skalierung({0.84f, 0.88f, 0.48f}), 0x232A32);
-            schiebe(lage * verschiebung({0.0f, 0.10f, -0.90f}) * skalierung({0.64f, 0.52f, 0.14f}), 0x323C46); // Relais-Modul
-            leuchte(lage * verschiebung({-0.18f, 0.26f, -0.97f}) * skalierung({0.14f, 0.09f, 0.05f}),
-                    ledAn ? 0x32E8FF : 0x145066); // blinkende Relais-LED
-            leuchte(lage * verschiebung({0.18f, 0.26f, -0.97f}) * skalierung({0.14f, 0.09f, 0.05f}), 0xFF9C24);
-            // Lange Funkantenne (links oben) + dickere Drohnen-Steuerantenne (rechts oben) mit blinkender Spitze
-            schiebe(lage * verschiebung({0.30f, 0.85f, -0.74f}) * skalierung({0.05f, 1.15f, 0.05f}), 0x16191D, Form::Zylinder);
-            leuchte(lage * verschiebung({0.30f, 1.44f, -0.74f}) * skalierung({0.10f, 0.10f, 0.10f}),
-                    ledAn ? 0x3AF0FF : 0xFF8C1A, Form::Zylinder);
-            schiebe(lage * verschiebung({-0.28f, 0.68f, -0.74f}) * skalierung({0.08f, 0.72f, 0.08f}), 0x1D232A, Form::Zylinder);
-        } else if (art == TeilArt::Helm) {
-            // Ingenieur-Helm mit Gehörschutz-Headset & leuchtendem taktischem HUD-Monokel vorn rechts
-            schiebe(lage * verschiebung({0.0f, 0.06f, 0.50f}) * skalierung({0.36f, 0.36f, 0.16f}), 0x1C222A);
-            for (float seite : {0.52f, -0.52f}) {
-                schiebe(lage * verschiebung({seite, -0.68f, 0.0f}) * skalierung({0.16f, 0.82f, 0.44f}), 0x1F252C); // Headset
-            }
-            // Taktisches Cyan-HUD-Visier / Monokel vor dem Auge
-            leuchte(lage * verschiebung({-0.24f, -0.52f, 0.52f}) * skalierung({0.42f, 0.26f, 0.12f}), 0x36EAFF, Form::Fase);
-            schiebe(lage * verschiebung({0.24f, -0.52f, 0.48f}) * skalierung({0.38f, 0.26f, 0.14f}), 0x223848, Form::Fase, true);
-        } else if (art == TeilArt::UnterarmLinks) {
-            // Taktischer Tablet-Arm: robustes Arm-Tablet mit großem leuchtendem Cyan-Display!
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.28f, 1.10f}), 0x1B1E22); // Handschuh
-            schiebe(lage * verschiebung({0.46f, 0.02f, 0.26f}) * drehungY(0.55f) * skalierung({0.42f, 0.72f, 1.25f}),
-                    0x1D232B); // robustes Tablet-Gehäuse
-            leuchte(lage * verschiebung({0.64f, 0.02f, 0.34f}) * drehungY(0.55f) * skalierung({0.14f, 0.58f, 1.06f}),
-                    0x2EE8FF, Form::Fase); // helles Cyan-Taktik-Display
-            leuchte(lage * verschiebung({0.70f, 0.14f, 0.38f}) * drehungY(0.55f) * skalierung({0.06f, 0.12f, 0.72f}),
-                    0xB8FBFF, Form::Quader); // Datenzeile auf Display
-        } else if (art == TeilArt::UnterarmRechts) {
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.28f, 1.10f}), 0x1B1E22); // Handschuh
-        } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({1.00f, 0.28f, 0.46f}), 0x222830); // Knieschoner
-            schiebe(lage * verschiebung({0.0f, -0.34f, 0.0f}) * skalierung({1.08f, 0.34f, 1.08f}), 0x1A1E24); // Stiefelschaft
-        }
-    } else if (typ == GegnerTyp::KommandantVex) {
-        // Kommandant VEX (Phase 2 BIG BOSS, ~5,5 m Gigant-Exo-Anzug): massiver Torso, Twin-Jetpack-Triebwerke,
-        // hydraulische Exo-Beinstreben, breite Schulterplatten & gepanzerter Helm (skaliert sauber über `lage`).
-        // Das phasenabhängige glühende Visier, Overdrive-Glühen und die 4 absprengbaren Module zeichnet scene_vex.cpp!
-        if (art == TeilArt::Brust) {
-            // Massiver innerer Exo-Rahmen + hoher gepanzerter Kommandanten-Kragen
-            schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.06f, 0.96f, 1.08f}), 0x1E2530);
-            schiebe(lage * verschiebung({0.0f, 0.54f, 0.02f}) * skalierung({0.90f, 0.24f, 0.94f}), 0x161B23); // Kragen
-            schiebe(lage * verschiebung({0.0f, 0.55f, 0.46f}) * skalierung({0.70f, 0.22f, 0.14f}), 0x242C38); // Kinnschutz
-            // Schweres Rücken-Jetpack mit 2 schrägen Raketendüsen-Triebwerken + Rücken-Kühlrippen
-            schiebe(lage * verschiebung({0.0f, 0.04f, -0.62f}) * skalierung({0.88f, 0.92f, 0.40f}), 0x1A2029);
-            for (float sx : {-0.28f, 0.28f}) {
-                schiebe(lage * verschiebung({sx, 0.02f, -0.78f}) * skalierung({0.26f, 0.66f, 0.26f}), 0x2A323F, Form::Zylinder);
-                schiebe(lage * verschiebung({sx, -0.38f, -0.78f}) * skalierung({0.30f, 0.24f, 0.30f}), 0x151920, Form::Kegelstumpf);
-            }
-            schiebe(lage * verschiebung({0.0f, 0.18f, -0.84f}) * skalierung({0.34f, 0.42f, 0.08f}), 0x323B48); // Reaktor-Deckel hinten
-            schiebe(lage * verschiebung({0.36f, 0.64f, -0.72f}) * skalierung({0.045f, 0.66f, 0.045f}), 0x161A20, Form::Zylinder); // Kommando-Antenne
-        } else if (art == TeilArt::Helm) {
-            // Gepanzerter Kommandanten-Exo-Helm: markante Stirnblende, Wangenpanzer, Helmkamm & Atemgitter
-            schiebe(lage * verschiebung({0.0f, -0.02f, 0.47f}) * skalierung({0.94f, 0.92f, 0.20f}), 0x151920);
-            schiebe(lage * verschiebung({0.0f, 0.30f, 0.54f}) * skalierung({0.98f, 0.24f, 0.18f}), 0x262F3C); // Stirnpanzer
-            schiebe(lage * verschiebung({0.0f, 0.52f, -0.02f}) * skalierung({0.26f, 0.20f, 0.98f}), 0x2B3442); // Kommandanten-Helmkamm
-            schiebe(lage * verschiebung({0.0f, 0.60f, -0.02f}) * skalierung({0.12f, 0.07f, 0.92f}), 0xC8962A); // goldener Rang-Kamm
-            // Abgeschaltetes dunkles Visier-Glas für tote Körper (lebend übermalt fuegeVexExoExtrasHinzu mit Phasen-Glühen)
-            if (!lebend) {
-                schiebe(lage * verschiebung({0.0f, 0.05f, 0.58f}) * skalierung({0.80f, 0.16f, 0.06f}), 0x221614);
-            }
-            // Kiefer-Panzerung & seitliche Atem-Module
-            for (int r = -1; r <= 1; ++r) {
-                schiebe(lage * verschiebung({0.0f, -0.26f + 0.085f * static_cast<float>(r), 0.57f}) *
-                            skalierung({0.48f, 0.045f, 0.08f}),
-                        0x303946);
-            }
-            for (float sx : {-0.48f, 0.48f}) {
-                schiebe(lage * verschiebung({sx, -0.20f, 0.28f}) * drehungZ(0.5f * PI) * skalierung({0.22f, 0.14f, 0.22f}),
-                        0x242C38, Form::Zylinder);
-            }
-        } else if (art == TeilArt::Huefte) {
-            // Schwerer Exo-Hüftgurt + gepanzerter Frontschurz + seitliche Hydraulik-Gelenke
-            schiebe(lage * verschiebung({0.0f, -0.08f, 0.48f}) * skalierung({0.66f, 0.94f, 0.18f}), 0x181E27);
-            schiebe(lage * verschiebung({0.0f, -0.32f, 0.57f}) * skalierung({0.56f, 0.12f, 0.05f}), 0xC8962A);
-            for (float sx : {-0.54f, 0.54f}) {
-                schiebe(lage * verschiebung({sx, -0.04f, 0.0f}) * skalierung({0.18f, 0.88f, 0.88f}), 0x252D39);
-            }
-        } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-            // Ausladende mehrschichtige Kommandanten-Schulterplatten mit Gold-Trim
-            const float seite = art == TeilArt::OberarmLinks ? 0.22f : -0.22f;
-            schiebe(lage * verschiebung({seite, 0.24f, 0.0f}) * skalierung({1.40f, 0.58f, 1.32f}), 0x1D242E);
-            schiebe(lage * verschiebung({seite * 1.45f, 0.34f, 0.0f}) * skalierung({1.18f, 0.24f, 1.22f}), 0x2F3846);
-            schiebe(lage * verschiebung({seite * 1.92f, 0.18f, 0.0f}) * skalierung({0.14f, 0.44f, 1.06f}), 0xC8962A);
-        } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.08f, 0.0f}) * skalierung({1.22f, 0.62f, 1.22f}), 0x222934);
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.12f, 0.28f, 1.12f}), 0x14171D);
-        } else if (art == TeilArt::OberschenkelLinks || art == TeilArt::OberschenkelRechts) {
-            // Hydraulische Exo-Beinstrebe außen + Oberschenkel-Panzerplatte
-            const float seite = art == TeilArt::OberschenkelLinks ? 0.46f : -0.46f;
-            schiebe(lage * verschiebung({seite * 0.72f, 0.02f, 0.12f}) * skalierung({0.48f, 0.76f, 0.86f}), 0x1E2530);
-            schiebe(lage * verschiebung({seite * 1.18f, 0.0f, 0.0f}) * skalierung({0.20f, 0.96f, 0.22f}), 0x4C5664, Form::Zylinder); // Hydraulik-Kolben
-            schiebe(lage * verschiebung({seite * 1.18f, 0.18f, 0.0f}) * skalierung({0.28f, 0.42f, 0.28f}), 0x252D38, Form::Zylinder); // Zylinder-Hülse
-        } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-            // Exo-Beinschiene, schwerer Kniepanzer & äußere Hydraulik-Strebe
-            const float seite = art == TeilArt::UnterschenkelLinks ? 0.50f : -0.50f;
-            schiebe(lage * verschiebung({0.0f, 0.34f, 0.46f}) * skalierung({1.02f, 0.32f, 0.30f}), 0x181D25); // Kniepanzer
-            schiebe(lage * verschiebung({0.0f, -0.06f, 0.26f}) * skalierung({1.16f, 0.68f, 0.86f}), 0x242C38); // Beinschiene
-            schiebe(lage * verschiebung({seite, -0.02f, -0.04f}) * skalierung({0.20f, 0.94f, 0.20f}), 0x525D6C, Form::Zylinder); // Exo-Strebe
-            schiebe(lage * verschiebung({0.0f, -0.32f, 0.54f}) * skalierung({0.80f, 0.10f, 0.08f}), 0xC8962A); // Gold-Warnstreifen
-        } else if (art == TeilArt::FussLinks || art == TeilArt::FussRechts) {
-            // Schwere Exo-Sprungstiefel mit Schubdüsen-Sohle
-            schiebe(lage * verschiebung({0.0f, -0.04f, 0.36f}) * skalierung({1.10f, 0.88f, 0.42f}), 0x252D38);
-            schiebe(lage * verschiebung({0.0f, -0.18f, -0.32f}) * skalierung({0.88f, 0.52f, 0.38f}), 0x1B212A);
-        }
-    } else {
-        // Söldner: taktische Weste mit 3 Magazintaschen, Funk-Rucksack, Helm mit Halterung & Brille, Handschuhe, Knieschoner.
-        if (art == TeilArt::Brust) {
-            schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.08f, 0.88f, 1.16f}), 0x5D4530); // Weste
-            for (int i = -1; i <= 1; ++i) {
-                schiebe(lage * verschiebung({0.25f * static_cast<float>(i), -0.10f, 0.58f}) * skalierung({0.20f, 0.32f, 0.22f}),
-                        0x463424); // Magazintaschen
-            }
-            schiebe(lage * verschiebung({0.0f, 0.04f, -0.58f}) * skalierung({0.66f, 0.66f, 0.34f}), 0x3C352B); // Kleiner Rucksack
-            schiebe(lage * verschiebung({0.26f, 0.46f, -0.62f}) * skalierung({0.04f, 0.62f, 0.06f}), 0x1A1B1C, Form::Zylinder); // Antenne
-        } else if (art == TeilArt::Helm) {
-            schiebe(lage * verschiebung({0.0f, 0.04f, 0.50f}) * skalierung({0.30f, 0.46f, 0.16f}), 0x17191B); // Nachtsicht-Halterung
-            schiebe(lage * verschiebung({0.0f, -0.56f, 0.46f}) * skalierung({0.86f, 0.38f, 0.18f}), 0x1B2D3B, Form::Fase, true); // Brille
-        } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-            schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1D1E21); // Handschuh
-        } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-            schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({0.98f, 0.28f, 0.45f}), 0x1E2022); // Knieschoner
-            schiebe(lage * verschiebung({0.0f, -0.34f, 0.0f}) * skalierung({1.08f, 0.34f, 1.08f}), 0x1A1B1D); // Stiefelschaft
-        }
+    switch (typ) {
+    case GegnerTyp::Gepanzerter: fuegeGepanzerterDetails(h, lage, art, mitHelm); break;
+    case GegnerTyp::Stuermer: fuegeStuermerDetails(h, lage, art); break;
+    case GegnerTyp::Juggernaut: fuegeJuggernautDetails(h, lage, art, mitHelm); break;
+    case GegnerTyp::Infiltrator: fuegeInfiltratorDetails(h, lage, art); break;
+    case GegnerTyp::Grenadier: fuegeGrenadierDetails(h, lage, art); break;
+    case GegnerTyp::Sniper: fuegeSniperDetails(h, lage, art); break;
+    case GegnerTyp::Bomber: fuegeBomberDetails(h, lage, art); break;
+    case GegnerTyp::Schildtraeger: fuegeSchildtraegerDetails(h, lage, art); break;
+    case GegnerTyp::Pyromane: fuegePyromaneDetails(h, lage, art); break;
+    case GegnerTyp::Phantom: fuegePhantomDetails(h, lage, art); break;
+    case GegnerTyp::Techniker: fuegeTechnikerDetails(h, lage, art, zeit); break;
+    case GegnerTyp::KommandantVex: fuegeKommandantVexDetails(h, lage, art); break;
+    case GegnerTyp::Soldat:
+    default: fuegeSoeldnerDetails(h, lage, art); break;
     }
 }
 

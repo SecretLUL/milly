@@ -42,7 +42,7 @@
 ```powershell
 # Alle Windows-Kern-Tests (oder gezielt filtern)
 .\build\release\bin\milly_tests.exe
-.\build\release\bin\milly_tests.exe -sf="*test_waffen_geometrie*"
+.\build\release\bin\milly_tests.exe -sf="*test_weapons_geometry*"
 
 # Waffen-Bau-Pipeline (Geometrie-Prüfer, 6-Ansichten-Prüfbank, 1-cm-Raster, SVG)
 .\build\release\bin\milly.exe --pruefe-waffen alle

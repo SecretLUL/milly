@@ -73,8 +73,5 @@ struct KsJuggernautSpielerIntern {
     bool clientDreht = false;
     bool clientLeerGemeldet = false;
 };
-struct KsJuggernautWeltIntern {
-    std::uint8_t reserviert = 0;
-};
 
 } // namespace milly

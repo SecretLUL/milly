@@ -78,7 +78,7 @@ Eine neue oder überarbeitete Waffe gilt erst dann als fertig, wenn **alle vier*
 1. **Automatischer 3D-Geometrie- & Skin-Prüfer (0 Fehler):**
    ```powershell
    .\build\release\bin\milly.exe --pruefe-waffen <kennung>
-   .\build\release\bin\milly_tests.exe -sf="*test_waffen_geometrie*"
+   .\build\release\bin\milly_tests.exe -sf="*test_weapons_geometry*"
    ```
    Pflicht-Ergebnis: **0 schwebende Inseln**, **0 kritische Z-Fights**, **0 Attachment-Fehler**, **0 Haltungs-Fehler**, **0 vergessene Skin-Akzentteile**.
 

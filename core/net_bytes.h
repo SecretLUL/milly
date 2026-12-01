@@ -64,6 +64,15 @@ inline float entpackeZehntel8(std::uint8_t v) {
     return static_cast<float>(v) * 0.1f;
 }
 
+// Werte in Zehnteln als u16 (0..6500,0; z. B. HP, Panzerung, Zeiten).
+inline std::uint16_t packeZehntel16(float x) {
+    return static_cast<std::uint16_t>(std::clamp(std::lround(std::clamp(x, 0.0f, 6500.0f) * 10.0f), 0l, 65000l));
+}
+
+inline float entpackeZehntel16(std::uint16_t v) {
+    return static_cast<float>(v) * 0.1f;
+}
+
 // Einfacher, überlaufsicherer Binär-Schreiber.
 struct Schreiber {
     std::vector<std::uint8_t> buf;

@@ -184,7 +184,7 @@ void Spiel::bedieneWellenRisiko(const Eingabe& e, int spielerPlatz) {
     if (!karte_.wellen) return;
     WellenZustand& wz = z_.wellen;
     if (wz.phase != WellenPhase::Pause || wz.risikoAngebot == WellenRisiko::Keins || wz.risikoAngenommen) return;
-    if (!neuGedrueckt(e.tasten, tastenVorher_, TASTE_WELLEN_RISIKO)) return;
+    if (!neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WELLEN_RISIKO)) return;
     if (spielerPlatz < 0 || spielerPlatz >= MAX_KOOP_SPIELER) return;
 
     const std::uint16_t bit = static_cast<std::uint16_t>(1u << spielerPlatz);
@@ -386,7 +386,7 @@ void Spiel::heileUndPlattenVoll() {
     const float hpFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerHpFaktor : 1.0f;
     s.gesundheitMax = std::max(werte_->spieler.gesundheitMax * hpFaktor, 1.0f);
     s.gesundheit = s.gesundheitMax;
-    ohneTreffer_ = werte_->spieler.regenerationVerzoegerung;
+    p_.ohneTreffer = werte_->spieler.regenerationVerzoegerung;
     if (karte_.wellen) {
         const PanzerWerte& p = werte_->panzer;
         const float pzFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerPanzerFaktor : 1.0f;
@@ -414,7 +414,7 @@ void Spiel::fuelleMunitionUndGranaten() {
     }
     z_.waffe = z_.waffenPlaetze[static_cast<std::size_t>(akt)];
     z_.ruhendeWaffe = z_.waffenPlaetze[static_cast<std::size_t>((akt + 1) % n)];
-    nachladeRest_ = 0.0f;
+    p_.nachladeRest = 0.0f;
     if (karte_.wellen) {
         z_.spieler.splitterGranaten = std::max(z_.spieler.splitterGranaten, werte_->handgranate.splitterAnzahl + perk_.splitterGranaten);
         z_.spieler.taktischeGranaten = std::max(z_.spieler.taktischeGranaten, werte_->handgranate.taktischAnzahl + perk_.taktischeGranaten);
@@ -743,10 +743,10 @@ void Spiel::steuereWellen() {
         const WellenRisiko altesRisiko = wz.risikoAktiv;
         auto pruefeWellenMedaillen = [&]() {
             if (z_.spieler.tot || z_.spieler.ausgeblutet) return;
-            if (!welleSchadenGenommen_) vergibMedaille(Medaille::Unantastbar);
+            if (!p_.welleSchadenGenommen) vergibMedaille(Medaille::Unantastbar);
             if (altesRisiko != WellenRisiko::Keins) vergibMedaille(Medaille::RisikoSieger);
-            welleSchadenGenommen_ = false;
-            stromausfallKills_ = 0;
+            p_.welleSchadenGenommen = false;
+            p_.stromausfallKills = 0;
         };
         if (!koopAktiv_) {
             pruefeWellenMedaillen();
@@ -804,14 +804,14 @@ void Spiel::steuereWellen() {
         waehleSpezialWelleVorschau(naechsteWelle);
         // Leih-Waffen („für diese Welle“) beim Übergang Kampf -> Pause zurückgeben, bevor fuelleNachWelle() auffüllt.
         if (!koopAktiv_) {
-            if (leihwaffeAktiv_ && wz.welle >= leihwaffeWelle_) {
+            if (p_.leihwaffeAktiv && wz.welle >= p_.leihwaffeWelle) {
                 gibLeihwaffeZurueck();
             }
         } else {
             for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
                 if (!slots_[static_cast<std::size_t>(p)].belegt) continue;
                 const SpielerKontextWechsel kontext(*this, p);
-                if (leihwaffeAktiv_ && wz.welle >= leihwaffeWelle_) {
+                if (p_.leihwaffeAktiv && wz.welle >= p_.leihwaffeWelle) {
                     gibLeihwaffeZurueck();
                 }
             }
