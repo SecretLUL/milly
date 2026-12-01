@@ -7,7 +7,6 @@
 #include "client/coop_client.h"
 #include "client/options.h"
 #include "client/audio_extras.h"
-#include "core/game.h"
 #include "core/tick.h"
 
 #include <algorithm>

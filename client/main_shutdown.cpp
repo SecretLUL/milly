@@ -9,7 +9,6 @@
 #include "client/text.h"
 #include "client/renderer.h"
 #include "core/frame_rates.h"
-#include "core/game.h"
 #include "core/tick.h"
 #include "core/values.h"
 

@@ -6,7 +6,6 @@
 #include "core/build.h"
 #include "core/input.h"
 #include "core/net.h"
-#include "core/game.h"
 #include "core/world.h"
 
 #include <array>

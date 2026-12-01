@@ -6,7 +6,6 @@
 #include "client/settings.h"
 #include "client/raw_mouse.h"
 #include "client/keys.h"
-#include "core/game.h"
 
 #include <algorithm>
 #include <cmath>

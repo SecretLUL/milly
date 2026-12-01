@@ -6,7 +6,8 @@
 
 #include "client/scene_frame.h"
 #include "core/figures.h"
-#include "core/game.h"
+#include "core/game_state.h"
+#include "core/values.h"
 
 #include <cstdint>
 #include <string>
