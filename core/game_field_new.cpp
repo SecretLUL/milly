@@ -1,620 +1,558 @@
-// Gruppe „feld“ (Welle 2, 29.11.2026): Sanitäter-Station, Spezial-Magazin, Notfall-Adrenalin.
-//
-// Diese Datei gehört der Gruppe „feld“. Die Andockpunkte (Spiel::feldNeu…) werden hier aufgerufen:
-//   feldNeuAktiviere          core/game_field.cpp, bedieneFeldAusruestung: [C] bei voller Ladung, Art ist keine Kiste
-//   feldNeuSpielerTakt        core/game.cpp schritt() und core/game_coop.cpp schrittKoop() je Spieler
-//   feldNeuWeltTakt           einmal pro Takt im Wellen-Modus (Solo & Koop, aktiverSpieler_ = -1 im Koop)
-//   feldNeuKugel              core/game.cpp bei jeder eigenen Kugel (KugelWerte: schaden, helm-/panzerDurchschlag)
-//   feldNeuVorDownOderTod     core/game.cpp schadeSpieler, bevor der Spieler fällt oder stirbt
-//   feldNeuAufhebeDauerFaktor core/game_coop.cpp, Koop-Aufheben (Sanitäter-Ring beschleunigt)
-//   feldNeuSchadenAbwehr      core/game.cpp schadeSpieler (neben unverwundbar_): kurze Unverwundbarkeit nach dem Adrenalin
-//
-// Regeln (Entscheidungen im Bericht feld-1):
-//   Sanitäter-Station: [C] stellt einen Koffer vor dem Spieler ab (höchstens 1 eigene Station, eine neue ersetzt die alte).
-//     „Im Ring“ heißt: im Radius UND freie Sicht zum Koffer (Wände unterbrechen; Ammar, Board #45/#46).
-//     Im Ring (Radius, Dauer aus [feld_sanitaeter]) heilt sie lebende Spieler um heilung_pro_sek – auch in der
-//     Regenerationspause, im Hardcore und in der Risikowelle „Ohne Regeneration“. Mehrere Ringe heilen nicht doppelt.
-//     Koop-Aufheben dauert im Ring aufheben_faktor-mal so lange (Helfer ODER Liegender im Ring). Explosionen beschädigen
-//     die Station (explosion_schaden, Wände schützen); Gegner zielen nicht gezielt auf sie.
-//   Spezial-Magazin: [C] füllt das Magazin der Waffe in der Hand sofort mit Spezialmunition (ohne Reserve-Verbrauch,
-//     bricht ein Nachladen ab). Jede Patrone: Schaden × schaden_faktor, voller Helm- und Panzerdurchschlag. Die Patronen
-//     stecken im Magazin DIESER Waffe: Beim Waffenwechsel bleiben sie drin und wirken nach dem Rückwechsel weiter.
-//     Ende: Magazin leer, Nachladen (Start), neues Magazin (mehr Munition als vorher), andere Waffe im Platz, Tod/Am-Boden.
-//     Nicht auslösbar mit Projektilwaffen (Granatwerfer, Armbrust, RPG-7), Flammenwerfer und mit dem Messer in der Hand:
-//     Die Ladung bleibt voll, das HUD zeigt den Grund, ein kurzer Klick (SpezialMagazinLeer, wert 1) gibt Rückmeldung.
-//   Notfall-Adrenalin: passiv. Bei voller Ladung fängt es einen tödlichen Treffer bzw. das Zu-Boden-Gehen einmal ab:
-//     sofort wieder stehen mit hp_anteil der max. Gesundheit, unverwundbar für `unverwundbar` Sekunden, Waffe für
-//     aufsteh_dauer gesperrt; Phantom-Betäubung endet. Danach ist die Ladung leer (Abklingzeit cooldown_adrenalin).
-//     Unter Techniker-EMP (empRest > 0) ist es gestört und fängt nichts ab (wie das Feld-HUD „EMP“ zeigt).
+// Field equipment: Medic Station, Special Magazine, Emergency Adrenaline.
 #include "core/game.h"
 
-#include "core/net_bytes.h"
 #include "core/game_helpers.h"
+#include "core/net_bytes.h"
 
 #include <algorithm>
 #include <cmath>
 
 namespace milly {
 
-using namespace netzbytes;
-using namespace spielhilfe;
+using namespace net_bytes;
+using namespace game_helpers;
 
 namespace {
 
-constexpr float SANITAETER_SUMM_TAKT = 1.2f;   // Sekunden zwischen zwei Summ-Pulsen (Ereignis SanitaeterHeilt)
-constexpr float SANITAETER_HOEHE_TOLERANZ = 2.4f; // Meter senkrecht: Ring gilt nur auf etwa gleicher Ebene
+constexpr float MEDIC_HUM_INTERVAL = 1.2f;     // seconds between hum pulses (EventKind::MedicHeals)
+constexpr float MEDIC_HEIGHT_TOLERANCE = 2.4f; // vertical meters: ring applies on roughly the same floor
 
-FeldAusruestungArt feldArtVon(const SpielerZustand& s) {
-    return static_cast<FeldAusruestungArt>(std::clamp(static_cast<int>(s.feldArt), 0, FELD_ANZAHL - 1));
+FieldUpgradeKind fieldKindOf(const PlayerState& s) {
+    return static_cast<FieldUpgradeKind>(std::clamp(static_cast<int>(s.fieldKind), 0, FIELD_COUNT - 1));
 }
 
 } // namespace
 
-// Eigene Hilfsfunktionen der Gruppe (voller Zugriff auf Spiel, siehe friend in core/game.h).
-struct FeldNeuLogik {
-    // Steht ein Spieler an diesem Ort im Ring einer Station? Nur mit freier Sicht zwischen Koffer und Spieler
-    // (Ammar, Board #45/#46: „Ring soll nur mit freier Sicht heilen“). Wände und feste Blöcke unterbrechen den Ring wie
-    // bei Explosionen (gleiche Sichtprüfung: Strahl der Physik, Geländer zählen nicht). Gilt für Heilung, HUD-Hinweis,
-    // Mitspieler-Bit und schnelleres Aufheben. Ein Strahl je Station im Radius und Takt (wenige Spieler × höchstens
-    // 10 Stationen): billig, darum jeden Takt geprüft – deterministisch.
-    static bool imRing(const Spiel& sp, Vec3 ort, bool liegt = false) {
-        const float radius = std::max(sp.werte_->sanitaeter.radius, 0.1f);
-        const Vec3 brust = ort + Vec3{0.0f, liegt ? 0.45f : 1.0f, 0.0f};
-        for (const SanitaeterStation& st : sp.z_.feldKs.feld.stationen) {
-            if (st.alter >= st.dauer) continue;
-            if (std::fabs(ort.y - st.ort.y) > SANITAETER_HOEHE_TOLERANZ) continue;
-            if (abstandWaagerecht(ort, st.ort) > radius) continue;
-            const Vec3 koffer = st.ort + Vec3{0.0f, 0.45f, 0.0f}; // knapp über dem Deckel
-            const Vec3 d = brust - koffer;
-            const float l = laenge(d);
+struct FieldNewLogic {
+    // Is a player at this position inside a station's ring? Requires clear LOS between case and player.
+    static bool inRing(const Game& gm, Vec3 pos, bool downed = false) {
+        const float radius = std::max(gm.values_->medicStation.radius, 0.1f);
+        const Vec3 chest = pos + Vec3{0.0f, downed ? 0.45f : 1.0f, 0.0f};
+        for (const MedicStation& st : gm.s_.fieldKs.field.stations) {
+            if (st.age >= st.duration) continue;
+            if (std::fabs(pos.y - st.pos.y) > MEDIC_HEIGHT_TOLERANCE) continue;
+            if (horizontalDistance(pos, st.pos) > radius) continue;
+            const Vec3 box = st.pos + Vec3{0.0f, 0.45f, 0.0f};
+            const Vec3 d = chest - box;
+            const float l = length(d);
             if (l > 0.3f) {
-                const StrahlTreffer sicht = sp.physik_.strahl(koffer, d * (1.0f / l), l);
-                if (sicht.getroffen && sicht.entfernung < l - 0.3f) continue; // Wand dazwischen
+                const RayHit sight = gm.physics_.raycast(box, d * (1.0f / l), l);
+                if (sight.hit && sight.distance < l - 0.3f) continue;
             }
             return true;
         }
         return false;
     }
 
-    // Kann die Waffe in der Hand Spezialmunition laden? (Projektilwaffen & Flammenwerfer nicht, Messer/Anzug nicht.)
-    static bool waffeTaugt(const Spiel& sp) {
-        const SpielerZustand& s = sp.z_.spieler;
-        if (s.messerAusgeruestet || s.ksJuggernaut.anzugAktiv) return false;
-        const WaffenWerte& w = sp.waffe_;
-        if (w.projektil || w.klasse == WaffenKlasse::Flammenwerfer || w.klasse == WaffenKlasse::Rpg) return false;
-        return w.magazin > 0;
+    // Can the weapon in hand load special ammo? (Projectile weapons, flamethrower, knife, and suit cannot.)
+    static bool weaponEligible(const Game& gm) {
+        const PlayerState& s = gm.s_.player;
+        if (s.knifeEquipped || s.ksJuggernaut.suitActive) return false;
+        const WeaponValues& w = gm.weapon_;
+        if (w.isProjectile || w.weaponClass == WeaponClass::Flamethrower || w.weaponClass == WeaponClass::Rpg) return false;
+        return w.magazine > 0;
     }
 
-    static void brichSpezialNachladenAb(FeldNeuSpielerIntern& in) {
-        in.smLaedtSpezial = false;
-        in.smLadePlatz = -1;
-        in.smLadeKlasse = -1;
+    static void cancelSpecialReload(FieldExtraPlayerInternal& in) {
+        in.smLoadingSpecial = false;
+        in.smLoadSlot = -1;
+        in.smLoadKind = -1;
     }
 
-    static void leereSpezialMagazin(FeldNeuSpielerIntern& in, FeldNeuSpieler& f) {
-        in.smPlatz = -1;
-        in.smKlasse = -1;
-        in.smSchuss = 0;
-        in.smMagazineRest = 0;
-        in.smLetzteMunition = 0;
-        in.smNachfuellen = false;
-        f.spezialMagazinSchuss = 0;
+    static void clearSpecialMag(FieldExtraPlayerInternal& in, FieldExtraPlayer& f) {
+        in.smSlot = -1;
+        in.smKind = -1;
+        in.smRounds = 0;
+        in.smMagsRemaining = 0;
+        in.smLastAmmo = 0;
+        in.smRefill = false;
+        f.specialMagRounds = 0;
     }
 
-    static void beendeSpezialMagazin(Spiel& sp, bool leerMelden) {
-        FeldNeuSpielerIntern& in = sp.p_.feldNeu;
-        const bool warAktiv = in.smPlatz >= 0;
-        leereSpezialMagazin(in, sp.z_.spieler.feldNeu);
-        if (warAktiv && leerMelden) {
-            sp.melde(EreignisArt::SpezialMagazinLeer, sp.auge());
-            sp.ereignisse_.back().wert = 0;
+    static void endSpecialMag(Game& gm, bool reportEmpty) {
+        FieldExtraPlayerInternal& in = gm.p_.fieldExtra;
+        const bool wasActive = in.smSlot >= 0;
+        clearSpecialMag(in, gm.s_.player.fieldExtra);
+        if (wasActive && reportEmpty) {
+            gm.emit(EventKind::SpecialMagEmpty, gm.eye());
+            gm.events_.back().value = 0;
         }
     }
 
-    // Je Takt: Spezialpatronen mit dem Magazin abgleichen (Waffe in der Hand oder weggesteckt).
-    static void pflegeSpezialMagazin(Spiel& sp) {
-        FeldNeuSpielerIntern& in = sp.p_.feldNeu;
-        SpielerZustand& s = sp.z_.spieler;
-        // Laufende [C]-Spezial-Nachlade-Animation überwachen: Bei Abbruch (Waffenwechsel, Messer, Granate, Platte,
-        // Unterlauf, Tod/Am-Boden) wird der Versuch ohne Verbrauch der Feld-Ladung zurückgesetzt.
-        if (in.smLaedtSpezial) {
-            const bool gueltig = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.messerAusgeruestet &&
-                                 !s.ksJuggernaut.anzugAktiv && !sp.z_.waffe.unterlaufAktiv &&
-                                 sp.z_.aktiveWaffe == in.smLadePlatz &&
-                                 static_cast<int>(sp.waffe_.klasse) == in.smLadeKlasse &&
-                                 sp.z_.waffe.laedtNach && !sp.p_.nachladeUnterlauf;
-            if (!gueltig) brichSpezialNachladenAb(in);
+    // Per tick: sync special rounds with the magazine (held or stowed weapon).
+    static void maintainSpecialMag(Game& gm) {
+        FieldExtraPlayerInternal& in = gm.p_.fieldExtra;
+        PlayerState& s = gm.s_.player;
+        if (in.smLoadingSpecial) {
+            const bool valid = !s.dead && !s.downed && !s.bledOut && !s.knifeEquipped &&
+                               !s.ksJuggernaut.suitActive && !gm.s_.weapon.underbarrelActive &&
+                               gm.s_.activeWeapon == in.smLoadSlot &&
+                               static_cast<int>(gm.weapon_.weaponClass) == in.smLoadKind &&
+                               gm.s_.weapon.reloading && !gm.p_.reloadUnderbarrel;
+            if (!valid) cancelSpecialReload(in);
         }
-        if (in.smPlatz < 0) {
-            s.feldNeu.spezialMagazinSchuss = 0;
+        if (in.smSlot < 0) {
+            s.fieldExtra.specialMagRounds = 0;
             return;
         }
-        if (s.tot || s.amBodenLiegt || s.ausgeblutet) {
-            beendeSpezialMagazin(sp, false);
+        if (s.dead || s.downed || s.bledOut) {
+            endSpecialMag(gm, false);
             return;
         }
-        const int platz = std::clamp(in.smPlatz, 0, MAX_WAFFEN_PLAETZE - 1);
-        const bool inHand = !s.messerAusgeruestet && sp.z_.aktiveWaffe == platz;
-        const WaffenKlasse klasse = inHand ? sp.waffe_.klasse : sp.waffen_[static_cast<std::size_t>(platz)].klasse;
-        if (static_cast<int>(klasse) != in.smKlasse || platz >= sp.z_.waffenAnzahl) {
-            beendeSpezialMagazin(sp, false);
+        const int slot = std::clamp(in.smSlot, 0, MAX_WEAPON_SLOTS - 1);
+        const bool inHand = !s.knifeEquipped && gm.s_.activeWeapon == slot;
+        const WeaponClass kind = inHand ? gm.weapon_.weaponClass : gm.weapons_[static_cast<std::size_t>(slot)].weaponClass;
+        if (static_cast<int>(kind) != in.smKind || slot >= gm.s_.weaponCount) {
+            endSpecialMag(gm, false);
             return;
         }
         if (inHand) {
-            const WaffenZustand& wz = sp.z_.waffe;
-            // Nur echtes reguläres Nachladen der Hauptwaffe beendet Spezialmunition – weder das Nachladen der
-            // Unterlauf-Waffe (Prüfer-1, Fehler 4) noch das laufende [C]-Spezial-Nachladen selbst (Ammar, 29.11.2026).
-            const bool hauptwaffeLaedtNach = wz.laedtNach && !sp.p_.nachladeUnterlauf && !in.smLaedtSpezial;
-            if (hauptwaffeLaedtNach && !in.smNachfuellen) {
-                // Nachladen beginnt: Das Spezial-Magazin kommt heraus. Nur mit weiteren Spezial-Magazinen geht es weiter.
-                if (in.smMagazineRest > 0) {
-                    --in.smMagazineRest;
-                    in.smNachfuellen = true;
+            const WeaponState& ws = gm.s_.weapon;
+            const bool mainReloading = ws.reloading && !gm.p_.reloadUnderbarrel && !in.smLoadingSpecial;
+            if (mainReloading && !in.smRefill) {
+                if (in.smMagsRemaining > 0) {
+                    --in.smMagsRemaining;
+                    in.smRefill = true;
                 } else {
-                    beendeSpezialMagazin(sp, false);
+                    endSpecialMag(gm, false);
                     return;
                 }
             }
-            if (in.smNachfuellen) {
-                if (!hauptwaffeLaedtNach) {
-                    in.smNachfuellen = false;
-                    if (wz.munition > in.smLetzteMunition) in.smSchuss = wz.munition; // neues Spezial-Magazin drin
+            if (in.smRefill) {
+                if (!mainReloading) {
+                    in.smRefill = false;
+                    if (ws.ammo > in.smLastAmmo) in.smRounds = ws.ammo;
                 }
-            } else if (wz.munition > in.smLetzteMunition) {
-                // Mehr Munition ohne Nachladen (z. B. Auffüllen zwischen den Wellen): neues Magazin -> normale Munition.
-                beendeSpezialMagazin(sp, false);
+            } else if (ws.ammo > in.smLastAmmo) {
+                endSpecialMag(gm, false);
                 return;
             }
-            in.smSchuss = std::min(in.smSchuss, wz.munition);
-            in.smLetzteMunition = wz.munition;
-            if (in.smSchuss <= 0 && !in.smNachfuellen) {
-                beendeSpezialMagazin(sp, true);
+            in.smRounds = std::min(in.smRounds, ws.ammo);
+            in.smLastAmmo = ws.ammo;
+            if (in.smRounds <= 0 && !in.smRefill) {
+                endSpecialMag(gm, true);
                 return;
             }
-            s.feldNeu.spezialMagazinSchuss = in.smNachfuellen ? 0 : in.smSchuss;
+            s.fieldExtra.specialMagRounds = in.smRefill ? 0 : in.smRounds;
         } else {
-            // Weggesteckt: Die Patronen bleiben im Magazin dieser Waffe (wirken nach dem Rückwechsel weiter).
-            const WaffenZustand& pz = sp.z_.waffenPlaetze[static_cast<std::size_t>(platz)];
-            if (pz.munition > in.smLetzteMunition && !in.smNachfuellen) {
-                beendeSpezialMagazin(sp, false);
+            const WeaponState& ps = gm.s_.weaponSlots[static_cast<std::size_t>(slot)];
+            if (ps.ammo > in.smLastAmmo && !in.smRefill) {
+                endSpecialMag(gm, false);
                 return;
             }
-            in.smSchuss = std::min(in.smSchuss, pz.munition);
-            in.smLetzteMunition = pz.munition;
-            if (in.smSchuss <= 0 && !in.smNachfuellen) {
-                beendeSpezialMagazin(sp, false);
+            in.smRounds = std::min(in.smRounds, ps.ammo);
+            in.smLastAmmo = ps.ammo;
+            if (in.smRounds <= 0 && !in.smRefill) {
+                endSpecialMag(gm, false);
                 return;
             }
-            s.feldNeu.spezialMagazinSchuss = 0;
+            s.fieldExtra.specialMagRounds = 0;
         }
     }
 
-    // Explosionen seit dem letzten Welt-Takt treffen Stationen (jede Explosion genau einmal; Wände schützen).
-    // z_.explosionen wird nur hinten ergänzt und altert gleichmäßig (alter += DT, weg ab 0,6 s, also immer vorn). Darum
-    // stehen die schon verarbeiteten Explosionen vorn: Ihr altes Alter + DT muss bitgleich dem jetzigen entsprechen.
-    // Alles dahinter ist neu – auch eine zweite Explosion am selben Ort mit demselben Radius (Prüfer-1, Fehler 2).
-    static void explosionenTreffenStationen(Spiel& sp) {
-        FeldNeuWeltIntern& wi = sp.feldNeuWelt_;
-        const std::vector<Explosion>& alle = sp.z_.explosionen;
-        std::size_t neuAb = 0;
-        for (const float altesAlter : wi.explosionAlter) {
-            const float jetzt = altesAlter + DT; // genau wie die Alterung im Spielkern
-            if (jetzt > 0.6f) continue;         // inzwischen entfernt (game.cpp / game_coop.cpp: alter > 0.6f)
-            if (neuAb >= alle.size() || alle[neuAb].alter != jetzt) break; // passt nicht (Liste neu begonnen): Rest gilt als neu
-            ++neuAb;
+    // Explosions since last world tick damage stations (each explosion hits once; walls protect).
+    static void explosionsHitStations(Game& gm) {
+        FieldExtraWorldInternal& wi = gm.fieldNewWorld_;
+        const std::vector<Explosion>& all = gm.s_.explosions;
+        std::size_t newFrom = 0;
+        for (const float oldAge : wi.explosionAges) {
+            const float now = oldAge + DT;
+            if (now > 0.6f) continue;
+            if (newFrom >= all.size() || all[newFrom].age != now) break;
+            ++newFrom;
         }
-        std::vector<SanitaeterStation>& stationen = sp.z_.feldKs.feld.stationen;
-        const float schadenVoll = std::max(sp.werte_->sanitaeter.explosionSchaden, 0.0f);
-        for (std::size_t i = neuAb; i < alle.size(); ++i) {
-            const Explosion& e = alle[i];
-            if (e.alter > 1.5f * DT) continue; // Sicherheitsnetz: nur frische Explosionen
-            if (stationen.empty() || schadenVoll <= 0.0f || e.radius <= 0.0f) continue;
-            for (SanitaeterStation& st : stationen) {
-                if (st.gesundheit <= 0.0f) continue; // unzerstörbar (station_hp = 0)
-                const Vec3 mitte = st.ort + Vec3{0.0f, 0.25f, 0.0f};
-                const float d = laenge(mitte - e.ort);
+        std::vector<MedicStation>& stations = gm.s_.fieldKs.field.stations;
+        const float fullDmg = std::max(gm.values_->medicStation.explosionDamage, 0.0f);
+        for (std::size_t i = newFrom; i < all.size(); ++i) {
+            const Explosion& e = all[i];
+            if (e.age > 1.5f * DT) continue;
+            if (stations.empty() || fullDmg <= 0.0f || e.radius <= 0.0f) continue;
+            for (MedicStation& st : stations) {
+                if (st.health <= 0.0f) continue;
+                const Vec3 center = st.pos + Vec3{0.0f, 0.25f, 0.0f};
+                const float d = length(center - e.pos);
                 if (d >= e.radius) continue;
                 if (d > 0.3f) {
-                    const StrahlTreffer sicht = sp.physik_.strahl(e.ort, normiert(mitte - e.ort), d);
-                    if (sicht.getroffen && sicht.entfernung < d - 0.35f) continue;
+                    const RayHit sight = gm.physics_.raycast(e.pos, normalized(center - e.pos), d);
+                    if (sight.hit && sight.distance < d - 0.35f) continue;
                 }
-                st.gesundheit -= schadenVoll * (1.0f - d / e.radius);
-                if (st.gesundheit <= 0.0f) {
-                    st.gesundheit = -1.0f; // zerstört: wird gleich entfernt
+                st.health -= fullDmg * (1.0f - d / e.radius);
+                if (st.health <= 0.0f) {
+                    st.health = -1.0f;
                 }
             }
         }
-        wi.explosionAlter.clear();
-        for (const Explosion& e : alle) wi.explosionAlter.push_back(e.alter);
+        wi.explosionAges.clear();
+        for (const Explosion& e : all) wi.explosionAges.push_back(e.age);
     }
 
-    // Heilt einen Spieler im Ring und setzt den HUD-Hinweis.
-    static void pflegeSpielerImRing(Spiel& sp, SpielerZustand& s) {
-        const bool lebt = !s.tot && !s.ausgeblutet;
-        const bool drin = lebt && !sp.z_.feldKs.feld.stationen.empty() && imRing(sp, s.ort, s.amBodenLiegt);
-        s.feldNeu.imHeilRing = drin;
-        if (!drin || s.amBodenLiegt) return; // Liegende heilt die Station nicht hoch (dafür geht Aufheben schneller)
-        if (s.gesundheit < s.gesundheitMax) {
-            s.gesundheit = std::min(s.gesundheit + std::max(sp.werte_->sanitaeter.heilungProSek, 0.0f) * DT,
-                                    s.gesundheitMax);
+    static void updatePlayerInRing(Game& gm, PlayerState& s) {
+        const bool alive = !s.dead && !s.bledOut;
+        const bool inside = alive && !gm.s_.fieldKs.field.stations.empty() && inRing(gm, s.pos, s.downed);
+        s.fieldExtra.inHealRing = inside;
+        if (!inside || s.downed) return;
+        if (s.health < s.healthMax) {
+            s.health = std::min(s.health + std::max(gm.values_->medicStation.healPerSec, 0.0f) * DT, s.healthMax);
         }
     }
 
-    static bool stelleStationAuf(Spiel& sp) {
-        SpielerZustand& s = sp.z_.spieler;
-        const SanitaeterWerte& sw = sp.werte_->sanitaeter;
-        // Platz ca. 1,15 m vor dem Spieler auf dem Boden (wie die Feld-Kisten).
-        const Vec3 vorn{std::sin(s.gier), 0.0f, std::cos(s.gier)};
-        const Vec3 start = s.ort + Vec3{0.0f, 0.85f, 0.0f};
-        const StrahlTreffer wand = sp.physik_.strahl(start, vorn, 1.30f);
-        const float abstand = wand.getroffen ? std::max(wand.entfernung - 0.35f, 0.35f) : 1.15f;
-        Vec3 ziel = s.ort + vorn * abstand;
-        const StrahlTreffer boden = sp.physik_.strahl(ziel + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 3.5f);
-        if (boden.getroffen) ziel.y = boden.ort.y;
+    static bool placeStation(Game& gm) {
+        PlayerState& s = gm.s_.player;
+        const MedicStationValues& sw = gm.values_->medicStation;
+        const Vec3 fwd{std::sin(s.yaw), 0.0f, std::cos(s.yaw)};
+        const Vec3 start = s.pos + Vec3{0.0f, 0.85f, 0.0f};
+        const RayHit wall = gm.physics_.raycast(start, fwd, 1.30f);
+        const float dist = wall.hit ? std::max(wall.distance - 0.35f, 0.35f) : 1.15f;
+        Vec3 target = s.pos + fwd * dist;
+        const RayHit ground = gm.physics_.raycast(target + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 3.5f);
+        if (ground.hit) target.y = ground.pos.y;
 
-        std::vector<SanitaeterStation>& stationen = sp.z_.feldKs.feld.stationen;
-        const std::int8_t besitzer = static_cast<std::int8_t>(std::max(sp.aktiverSpieler_, 0));
-        // Höchstens eine eigene Station: Die alte geht aus.
-        for (const SanitaeterStation& alt : stationen) {
-            if (alt.besitzer != besitzer) continue;
-            sp.melde(EreignisArt::SanitaeterAus, alt.ort);
-            sp.ereignisse_.back().wert = 0;
+        std::vector<MedicStation>& stations = gm.s_.fieldKs.field.stations;
+        const std::int8_t owner = static_cast<std::int8_t>(std::max(gm.activePlayer_, 0));
+        for (const MedicStation& old : stations) {
+            if (old.owner != owner) continue;
+            gm.emit(EventKind::MedicStationEnded, old.pos);
+            gm.events_.back().value = 0;
         }
-        std::erase_if(stationen, [besitzer](const SanitaeterStation& st) { return st.besitzer == besitzer; });
-        if (stationen.size() >= MAX_SANITAETER_STATIONEN) stationen.erase(stationen.begin());
+        std::erase_if(stations, [owner](const MedicStation& st) { return st.owner == owner; });
+        if (stations.size() >= MAX_MEDIC_STATIONS) stations.erase(stations.begin());
 
-        SanitaeterStation st;
-        st.besitzer = besitzer;
-        st.ort = ziel;
-        st.gier = s.gier;
-        st.alter = 0.0f;
-        st.dauer = std::max(sw.dauer, 1.0f);
-        st.gesundheit = std::max(sw.stationHp, 0.0f);
-        stationen.push_back(st);
+        MedicStation st;
+        st.owner = owner;
+        st.pos = target;
+        st.yaw = s.yaw;
+        st.age = 0.0f;
+        st.duration = std::max(sw.duration, 1.0f);
+        st.health = std::max(sw.stationHp, 0.0f);
+        stations.push_back(st);
 
-        s.feldLadung = 0.0f;
-        s.wurfAnteil = 0.75f;
-        sp.p_.ausruestungSperre = std::max(sp.p_.ausruestungSperre, 0.25f);
-        sp.z_.waffe.laedtNach = false;
-        sp.z_.waffe.nachladeAnteil = 0.0f;
-        sp.melde(EreignisArt::SanitaeterAufgestellt, st.ort);
-        sp.ereignisse_.back().wert = besitzer;
+        s.fieldCharge = 0.0f;
+        s.throwRatio = 0.75f;
+        gm.p_.equipmentCooldown = std::max(gm.p_.equipmentCooldown, 0.25f);
+        gm.s_.weapon.reloading = false;
+        gm.s_.weapon.reloadRatio = 0.0f;
+        gm.emit(EventKind::MedicStationPlaced, st.pos);
+        gm.events_.back().value = owner;
         return true;
     }
 
-    // Ammar (29.11.2026): [C] startet die echte Nachlade-Animation der aktuellen Waffe – auch bei 100 % vollem Magazin
-    // und ohne Reserve. Erst beim Abschluss der Animation wird das volle verstärkte Spezial-Magazin eingesetzt und die
-    // Feld-Ladung verbraucht; bei Abbruch (Waffenwechsel, Tod, Platte …) bleibt die Feld-Ladung unberührt.
-    static bool starteSpezialNachladen(Spiel& sp, bool client) {
-        SpielerZustand& s = sp.z_.spieler;
-        FeldNeuSpielerIntern& in = sp.p_.feldNeu;
-        if (!waffeTaugt(sp)) {
+    static bool startSpecialReload(Game& gm, bool client) {
+        PlayerState& s = gm.s_.player;
+        FieldExtraPlayerInternal& in = gm.p_.fieldExtra;
+        if (!weaponEligible(gm)) {
             if (!client) {
-                // Nicht mit dieser Waffe: Ladung bleibt voll, kurzer Klick als Rückmeldung (HUD zeigt den Grund).
-                sp.melde(EreignisArt::SpezialMagazinLeer, sp.auge());
-                sp.ereignisse_.back().wert = 1;
+                gm.emit(EventKind::SpecialMagEmpty, gm.eye());
+                gm.events_.back().value = 1;
             }
             return false;
         }
-        if (in.smLaedtSpezial) return false; // Spezial-Nachladen läuft bereits
+        if (in.smLoadingSpecial) return false;
 
-        const WaffenWerte& w = sp.waffe_;
-        WaffenZustand& wz = sp.z_.waffe;
-        if (wz.unterlaufAktiv) wz.unterlaufAktiv = false; // Hauptmagazin der Waffe nachladen
+        const WeaponValues& w = gm.weapon_;
+        WeaponState& ws = gm.s_.weapon;
+        if (ws.underbarrelActive) ws.underbarrelActive = false;
 
-        float dauer = w.einzelnNachladen ? std::max(w.nachladezeit * 2.0f, 0.9f) : w.nachladezeit;
-        wz.chambernAnteil = 0.0f;
-        sp.p_.nachladenMitPatrone = !w.ohneKammer && wz.munition > 0;
-        if (!w.einzelnNachladen && wz.munition == 0 && w.nachladenLeer > 0.0f) {
-            wz.chambernAnteil = w.nachladenLeer / (dauer + w.nachladenLeer);
-            dauer += w.nachladenLeer;
+        float duration = w.singleReload ? std::max(w.reloadTime * 2.0f, 0.9f) : w.reloadTime;
+        ws.chamberRatio = 0.0f;
+        gm.p_.reloadWithChambered = !w.openBolt && ws.ammo > 0;
+        if (!w.singleReload && ws.ammo == 0 && w.reloadEmpty > 0.0f) {
+            ws.chamberRatio = w.reloadEmpty / (duration + w.reloadEmpty);
+            duration += w.reloadEmpty;
         }
-        wz.laedtNach = true;
-        wz.nachladeAnteil = 0.0f;
-        wz.nachladeZeit = 0.0f;
-        sp.p_.nachladeRest = sp.p_.nachladeDauer = std::max(dauer, 0.02f);
-        sp.p_.nachladeUnterlauf = false;
-        sp.p_.schussWunsch = 0;
-        sp.p_.pumpUhr = -1.0f;
-        wz.pumpAnteil = 0.0f;
-        sp.p_.wechselZiel = -1;
-        s.wechselAnteil = 0.0f;
-        s.zielAnteil = 0.0f;
+        ws.reloading = true;
+        ws.reloadRatio = 0.0f;
+        ws.reloadTime = 0.0f;
+        gm.p_.reloadRem = gm.p_.reloadDuration = std::max(duration, 0.02f);
+        gm.p_.reloadUnderbarrel = false;
+        gm.p_.shotQueued = 0;
+        gm.p_.pumpTimer = -1.0f;
+        ws.pumpRatio = 0.0f;
+        gm.p_.switchTarget = -1;
+        s.swapRatio = 0.0f;
+        s.adsRatio = 0.0f;
 
-        in.smLaedtSpezial = true;
-        in.smLadePlatz = std::clamp(sp.z_.aktiveWaffe, 0, MAX_WAFFEN_PLAETZE - 1);
-        in.smLadeKlasse = static_cast<int>(w.klasse);
-        sp.melde(EreignisArt::NachladenStart, sp.auge());
+        in.smLoadingSpecial = true;
+        in.smLoadSlot = std::clamp(gm.s_.activeWeapon, 0, MAX_WEAPON_SLOTS - 1);
+        in.smLoadKind = static_cast<int>(w.weaponClass);
+        gm.emit(EventKind::ReloadStart, gm.eye());
         return true;
     }
 
-    static void vollendeSpezialMagazin(Spiel& sp) {
-        SpielerZustand& s = sp.z_.spieler;
-        FeldNeuSpielerIntern& in = sp.p_.feldNeu;
-        if (!in.smLaedtSpezial) return;
-        const bool gueltig = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.messerAusgeruestet &&
-                             !s.ksJuggernaut.anzugAktiv && !sp.z_.waffe.unterlaufAktiv &&
-                             sp.z_.aktiveWaffe == in.smLadePlatz &&
-                             static_cast<int>(sp.waffe_.klasse) == in.smLadeKlasse;
-        brichSpezialNachladenAb(in);
-        if (!gueltig) return;
+    static void completeSpecialMag(Game& gm) {
+        PlayerState& s = gm.s_.player;
+        FieldExtraPlayerInternal& in = gm.p_.fieldExtra;
+        if (!in.smLoadingSpecial) return;
+        const bool valid = !s.dead && !s.downed && !s.bledOut && !s.knifeEquipped &&
+                           !s.ksJuggernaut.suitActive && !gm.s_.weapon.underbarrelActive &&
+                           gm.s_.activeWeapon == in.smLoadSlot &&
+                           static_cast<int>(gm.weapon_.weaponClass) == in.smLoadKind;
+        cancelSpecialReload(in);
+        if (!valid) return;
 
-        const WaffenWerte& w = sp.waffe_;
-        WaffenZustand& wz = sp.z_.waffe;
-        // Volles Gratis-Magazin ohne Reserve-Verbrauch (+1 im Lauf, falls vorher eine Patrone drin war).
-        const int voll = w.magazin + ((!w.ohneKammer && sp.p_.nachladenMitPatrone) ? 1 : 0);
-        wz.munition = std::max(wz.munition, voll);
-        wz.laedtNach = false;
-        wz.nachladeAnteil = 0.0f;
-        wz.chambernAnteil = 0.0f;
+        const WeaponValues& w = gm.weapon_;
+        WeaponState& ws = gm.s_.weapon;
+        const int full = w.magazine + ((!w.openBolt && gm.p_.reloadWithChambered) ? 1 : 0);
+        ws.ammo = std::max(ws.ammo, full);
+        ws.reloading = false;
+        ws.reloadRatio = 0.0f;
+        ws.chamberRatio = 0.0f;
 
-        in.smPlatz = std::clamp(sp.z_.aktiveWaffe, 0, MAX_WAFFEN_PLAETZE - 1);
-        in.smKlasse = static_cast<int>(w.klasse);
-        in.smSchuss = wz.munition;
-        in.smMagazineRest = std::max(sp.werte_->spezialMagazin.magazine - 1, 0);
-        in.smLetzteMunition = wz.munition;
-        in.smNachfuellen = false;
-        s.feldNeu.spezialMagazinSchuss = in.smSchuss;
+        in.smSlot = std::clamp(gm.s_.activeWeapon, 0, MAX_WEAPON_SLOTS - 1);
+        in.smKind = static_cast<int>(w.weaponClass);
+        in.smRounds = ws.ammo;
+        in.smMagsRemaining = std::max(gm.values_->specialMagazine.magazines - 1, 0);
+        in.smLastAmmo = ws.ammo;
+        in.smRefill = false;
+        s.fieldExtra.specialMagRounds = in.smRounds;
 
-        s.feldLadung = 0.0f; // Feld-Ladung erst beim erfolgreichen Einlegen verbrauchen
-        sp.melde(EreignisArt::NachladenEnde, sp.auge());
-        sp.melde(EreignisArt::SpezialMagazinGeladen, sp.auge());
-        sp.ereignisse_.back().wert = in.smSchuss;
-        sp.syncWaffenZustand();
+        s.fieldCharge = 0.0f;
+        gm.emit(EventKind::ReloadEnd, gm.eye());
+        gm.emit(EventKind::SpecialMagLoaded, gm.eye());
+        gm.events_.back().value = in.smRounds;
+        gm.syncWeaponState();
     }
 
-    static bool ladeSpezialMagazin(Spiel& sp) { return starteSpezialNachladen(sp, false); }
+    static bool loadSpecialMag(Game& gm) { return startSpecialReload(gm, false); }
 
-    static void clientVorhersage(Spiel& sp, const Eingabe& e) {
-        SpielerZustand& s = sp.z_.spieler;
-        FeldNeuSpielerIntern& in = sp.p_.feldNeu;
-        if (in.smLaedtSpezial) {
-            const bool gueltig = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.messerAusgeruestet &&
-                                 !s.ksJuggernaut.anzugAktiv && !sp.z_.waffe.unterlaufAktiv &&
-                                 sp.z_.aktiveWaffe == in.smLadePlatz &&
-                                 static_cast<int>(sp.waffe_.klasse) == in.smLadeKlasse &&
-                                 sp.z_.waffe.laedtNach && !sp.p_.nachladeUnterlauf;
-            if (!gueltig) brichSpezialNachladenAb(in);
+    static void clientPrediction(Game& gm, const Input& e) {
+        PlayerState& s = gm.s_.player;
+        FieldExtraPlayerInternal& in = gm.p_.fieldExtra;
+        if (in.smLoadingSpecial) {
+            const bool valid = !s.dead && !s.downed && !s.bledOut && !s.knifeEquipped &&
+                               !s.ksJuggernaut.suitActive && !gm.s_.weapon.underbarrelActive &&
+                               gm.s_.activeWeapon == in.smLoadSlot &&
+                               static_cast<int>(gm.weapon_.weaponClass) == in.smLoadKind &&
+                               gm.s_.weapon.reloading && !gm.p_.reloadUnderbarrel;
+            if (!valid) cancelSpecialReload(in);
         }
-        if (feldArtVon(s) != FeldAusruestungArt::SpezialMagazin) return;
-        const bool frei = !s.tot && !s.amBodenLiegt && !s.ausgeblutet && !s.klettert && s.empRest <= 0.0f &&
-                          s.hebeAufAnteil <= 0.0f && s.granateInHand == 0 && s.messerAnteil <= 0.0f &&
-                          s.plattenAnteil <= 0.0f && s.stimAnteil <= 0.0f && !s.ksJuggernaut.anzugAktiv;
-        if (!frei || s.feldLadung < 0.999f) return;
-        if (!neuGedrueckt(e.tasten, sp.p_.tastenVorher, TASTE_FELD_AUSRUESTUNG)) return;
-        (void)starteSpezialNachladen(sp, true);
+        if (fieldKindOf(s) != FieldUpgradeKind::SpecialMagazine) return;
+        const bool free = !s.dead && !s.downed && !s.bledOut && !s.mantling && s.empRemaining <= 0.0f &&
+                          s.revivingRatio <= 0.0f && s.grenadeInHand == 0 && s.knifeRatio <= 0.0f &&
+                          s.plateRatio <= 0.0f && s.stimRatio <= 0.0f && !s.ksJuggernaut.suitActive;
+        if (!free || s.fieldCharge < 0.999f) return;
+        if (!newlyPressed(e.buttons, gm.p_.prevButtons, BTN_FIELD_UPGRADE)) return;
+        (void)startSpecialReload(gm, true);
     }
 };
 
-bool Spiel::feldNeuAktiviere(FeldAusruestungArt art) {
-    switch (art) {
-    case FeldAusruestungArt::SanitaeterStation:
-        return FeldNeuLogik::stelleStationAuf(*this);
-    case FeldAusruestungArt::SpezialMagazin:
-        return FeldNeuLogik::ladeSpezialMagazin(*this);
-    case FeldAusruestungArt::NotfallAdrenalin:
-        return false; // passiv: wirkt von selbst beim tödlichen Treffer
+bool Game::fieldNewActivate(FieldUpgradeKind kind) {
+    switch (kind) {
+    case FieldUpgradeKind::MedicStation:
+        return FieldNewLogic::placeStation(*this);
+    case FieldUpgradeKind::SpecialMagazine:
+        return FieldNewLogic::loadSpecialMag(*this);
+    case FieldUpgradeKind::EmergencyAdrenaline:
+        return false; // passive: triggers automatically on lethal hit
     default:
         return false;
     }
 }
 
-void Spiel::feldNeuSpielerTakt() {
-    SpielerZustand& s = z_.spieler;
-    FeldNeuSpieler& f = s.feldNeu;
-    FeldNeuSpielerIntern& in = p_.feldNeu;
+void Game::fieldNewPlayerTick() {
+    PlayerState& s = s_.player;
+    FieldExtraPlayer& f = s.fieldExtra;
+    FieldExtraPlayerInternal& in = p_.fieldExtra;
 
-    // Notfall-Adrenalin: Schutz und Aufsteh-Animation laufen herunter.
-    if (s.tot || s.ausgeblutet) {
-        f.adrenalinSchutzRest = 0.0f;
-        f.aufstehAnteil = 0.0f;
+    if (s.dead || s.bledOut) {
+        f.adrenalineShieldRem = 0.0f;
+        f.reviveFraction = 0.0f;
     } else {
-        f.adrenalinSchutzRest = std::max(f.adrenalinSchutzRest - DT, 0.0f);
-        const float aufDauer = std::max(werte_->adrenalin.aufstehDauer, 0.05f);
-        f.aufstehAnteil = std::max(f.aufstehAnteil - DT / aufDauer, 0.0f);
+        f.adrenalineShieldRem = std::max(f.adrenalineShieldRem - DT, 0.0f);
+        const float revDur = std::max(values_->adrenaline.standUpDuration, 0.05f);
+        f.reviveFraction = std::max(f.reviveFraction - DT / revDur, 0.0f);
     }
-    // „Wieder bereit“ melden (nur beim Wechsel auf bereit und nur im Kampf, nicht zu Rundenbeginn).
-    const bool bereit = feldArtVon(s) == FeldAusruestungArt::NotfallAdrenalin && s.feldLadung >= 0.999f && !s.tot &&
-                        !s.ausgeblutet;
-    if (bereit && !in.adrenalinWarBereit && karte_.wellen && z_.wellen.phase == WellenPhase::Kampf) {
-        melde(EreignisArt::AdrenalinBereit, s.ort);
+    const bool ready = fieldKindOf(s) == FieldUpgradeKind::EmergencyAdrenaline && s.fieldCharge >= 0.999f &&
+                       !s.dead && !s.bledOut;
+    if (ready && !in.adrenalineWasReady && map_.waves && s_.waves.phase == WavePhase::Combat) {
+        emit(EventKind::AdrenalineReady, s.pos);
     }
-    in.adrenalinWarBereit = bereit;
+    in.adrenalineWasReady = ready;
 
-    FeldNeuLogik::pflegeSpezialMagazin(*this);
+    FieldNewLogic::maintainSpecialMag(*this);
 }
 
-void Spiel::feldNeuWeltTakt() {
-    std::vector<SanitaeterStation>& stationen = z_.feldKs.feld.stationen;
-    FeldNeuLogik::explosionenTreffenStationen(*this);
+void Game::fieldNewWorldTick() {
+    std::vector<MedicStation>& stations = s_.fieldKs.field.stations;
+    FieldNewLogic::explosionsHitStations(*this);
 
-    // Stationen altern, gehen aus oder sind zerstört.
-    for (SanitaeterStation& st : stationen) {
-        const float vorher = st.alter;
-        st.alter += DT;
-        // Leises Summen, solange die Station steht (Welt-Ereignis für alle).
-        if (st.alter < st.dauer && std::floor(st.alter / SANITAETER_SUMM_TAKT) != std::floor(vorher / SANITAETER_SUMM_TAKT)) {
-            melde(EreignisArt::SanitaeterHeilt, st.ort, 0.6f);
-            ereignisse_.back().wert = -1;
-            ereignisse_.back().spieler = -1;
+    for (MedicStation& st : stations) {
+        const float prev = st.age;
+        st.age += DT;
+        if (st.age < st.duration && std::floor(st.age / MEDIC_HUM_INTERVAL) != std::floor(prev / MEDIC_HUM_INTERVAL)) {
+            emit(EventKind::MedicStationHeal, st.pos, 0.6f);
+            events_.back().value = -1;
+            events_.back().player = -1;
         }
     }
-    for (const SanitaeterStation& st : stationen) {
-        const bool zerstoert = st.gesundheit < 0.0f;
-        if (st.alter < st.dauer && !zerstoert) continue;
-        melde(EreignisArt::SanitaeterAus, st.ort);
-        ereignisse_.back().wert = zerstoert ? 1 : 0;
-        ereignisse_.back().spieler = -1;
+    for (const MedicStation& st : stations) {
+        const bool destroyed = st.health < 0.0f;
+        if (st.age < st.duration && !destroyed) continue;
+        emit(EventKind::MedicStationEnded, st.pos);
+        events_.back().value = destroyed ? 1 : 0;
+        events_.back().player = -1;
     }
-    std::erase_if(stationen, [](const SanitaeterStation& st) { return st.alter >= st.dauer || st.gesundheit < 0.0f; });
+    std::erase_if(stations, [](const MedicStation& st) { return st.age >= st.duration || st.health < 0.0f; });
 
-    // Heilen (auch in der Regenerationspause, im Hardcore und in „Ohne Regeneration“) und HUD-Hinweis „im Ring“.
-    if (koopAktiv_) {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            SpielerSlot& sl = slots_[static_cast<std::size_t>(p)];
-            if (!sl.belegt) continue;
-            FeldNeuLogik::pflegeSpielerImRing(*this, sl.spieler);
-            // Am Boden / tot läuft feldNeuSpielerTakt im Koop nicht: Spezialmunition hier sicher beenden (die
-            // Am-Boden-Pistole bekommt keinen Bonus, nach dem Aufheben ist normale Munition im Magazin).
-            if (sl.spieler.amBodenLiegt || sl.spieler.tot || sl.spieler.ausgeblutet) {
-                FeldNeuLogik::leereSpezialMagazin(sl.intern.feldNeu, sl.spieler.feldNeu);
+    if (coopActive_) {
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
+            if (!sl.occupied) continue;
+            FieldNewLogic::updatePlayerInRing(*this, sl.player);
+            if (sl.player.downed || sl.player.dead || sl.player.bledOut) {
+                FieldNewLogic::clearSpecialMag(sl.internal.fieldExtra, sl.player.fieldExtra);
             }
         }
     } else {
-        FeldNeuLogik::pflegeSpielerImRing(*this, z_.spieler);
+        FieldNewLogic::updatePlayerInRing(*this, s_.player);
     }
 }
 
-void Spiel::feldNeuKugel(KugelWerte& k) {
-    FeldNeuSpielerIntern& in = p_.feldNeu;
-    SpielerZustand& s = z_.spieler;
-    if (in.smPlatz < 0 || in.smSchuss <= 0 || in.smNachfuellen) return;
-    if (s.messerAusgeruestet || z_.aktiveWaffe != in.smPlatz || static_cast<int>(waffe_.klasse) != in.smKlasse) return;
-    if (p_.waffeVorBoden >= 100) return; // Am-Boden-Pistole (BODEN_WAFFE_MARKIERUNG in game_ping.cpp): kein Bonus
-    const SpezialMagazinWerte& sm = werte_->spezialMagazin;
-    k.schaden *= std::max(sm.schadenFaktor, 0.0f);
-    k.helmDurchschlag = std::max(k.helmDurchschlag, std::clamp(sm.helmDurchschlag, 0.0f, 1.0f));
-    k.panzerDurchschlag = std::max(k.panzerDurchschlag, std::clamp(sm.panzerDurchschlag, 0.0f, 1.0f));
-    --in.smSchuss;
-    s.feldNeu.spezialMagazinSchuss = in.smSchuss;
-    // Helle Spezial-Leuchtspur & Knall-Zusatz bei allen (Welt-Ereignis). Richtung = Blick samt Rückstoß.
-    melde(EreignisArt::SpezialMagazinSchuss, auge());
-    ereignisse_.back().richtung = blickrichtung(s.gier + s.rueckstossGier,
-                                                std::clamp(s.neigung + s.rueckstossNeigung, -MAX_NEIGUNG, MAX_NEIGUNG));
-    ereignisse_.back().wert = in.smSchuss;
+void Game::fieldNewBullet(BulletValues& b) {
+    FieldExtraPlayerInternal& in = p_.fieldExtra;
+    PlayerState& s = s_.player;
+    if (in.smSlot < 0 || in.smRounds <= 0 || in.smRefill) return;
+    if (s.knifeEquipped || s_.activeWeapon != in.smSlot || static_cast<int>(weapon_.weaponClass) != in.smKind) return;
+    if (p_.weaponBeforeDown >= 100) return;
+    const SpecialMagazineValues& sm = values_->specialMagazine;
+    b.damage *= std::max(sm.damageFactor, 0.0f);
+    b.helmetPenetration = std::max(b.helmetPenetration, std::clamp(sm.helmetPenetration, 0.0f, 1.0f));
+    b.armorPenetration = std::max(b.armorPenetration, std::clamp(sm.armorPenetration, 0.0f, 1.0f));
+    --in.smRounds;
+    s.fieldExtra.specialMagRounds = in.smRounds;
+    emit(EventKind::SpecialMagShot, eye());
+    events_.back().direction = lookDirection(s.yaw + s.recoilYaw,
+                                 std::clamp(s.pitch + s.recoilPitch, -MAX_PITCH, MAX_PITCH));
+    events_.back().value = in.smRounds;
 }
 
-bool Spiel::feldNeuVorDownOderTod() {
-    SpielerZustand& s = z_.spieler;
-    const bool adrenalinBereit = feldArtVon(s) == FeldAusruestungArt::NotfallAdrenalin && s.feldLadung >= 0.999f &&
-                                 s.empRest <= 0.0f; // Techniker-EMP stört die Ausrüstung (das Feld-HUD zeigt „EMP“)
-    if (!adrenalinBereit) {
-        // Der Spieler fällt oder stirbt gleich: Spezialmunition ist damit vorbei (auch für die Am-Boden-Pistole).
-        FeldNeuLogik::beendeSpezialMagazin(*this, false);
+bool Game::fieldNewBeforeDownOrDeath() {
+    PlayerState& s = s_.player;
+    const bool adrenalineReady = fieldKindOf(s) == FieldUpgradeKind::EmergencyAdrenaline && s.fieldCharge >= 0.999f &&
+                                 s.empRemaining <= 0.0f;
+    if (!adrenalineReady) {
+        FieldNewLogic::endSpecialMag(*this, false);
         return false;
     }
-    const AdrenalinWerte& aw = werte_->adrenalin;
-    s.feldLadung = 0.0f;
-    s.gesundheit = std::clamp(s.gesundheitMax * aw.hpAnteil, 1.0f, std::max(s.gesundheitMax, 1.0f));
-    s.feldNeu.adrenalinSchutzRest = std::max(aw.unverwundbar, 0.0f);
-    s.feldNeu.aufstehAnteil = aw.aufstehDauer > 0.0f ? 1.0f : 0.0f;
-    s.betaebtRest = 0.0f; // Phantom-Betäubung: Das Adrenalin reißt einen heraus
-    p_.ausruestungSperre = std::max(p_.ausruestungSperre, std::max(aw.aufstehDauer, 0.0f));
-    p_.feldNeu.adrenalinWarBereit = false;
-    melde(EreignisArt::AdrenalinAufstehen, s.ort);
-    ereignisse_.back().wert = static_cast<int>(std::lround(s.gesundheit));
+    const AdrenalineValues& aw = values_->adrenaline;
+    s.fieldCharge = 0.0f;
+    s.health = std::clamp(s.healthMax * aw.hpRatio, 1.0f, std::max(s.healthMax, 1.0f));
+    s.fieldExtra.adrenalineShieldRem = std::max(aw.invulnerableDuration, 0.0f);
+    s.fieldExtra.reviveFraction = aw.standUpDuration > 0.0f ? 1.0f : 0.0f;
+    s.stunRemaining = 0.0f;
+    p_.equipmentCooldown = std::max(p_.equipmentCooldown, std::max(aw.standUpDuration, 0.0f));
+    p_.fieldExtra.adrenalineWasReady = false;
+    emit(EventKind::AdrenalineStandUp, s.pos);
+    events_.back().value = static_cast<int>(std::lround(s.health));
     return true;
 }
 
-bool Spiel::feldNeuSchadenAbwehr() const {
-    return z_.spieler.feldNeu.adrenalinSchutzRest > 0.0f && !z_.spieler.tot && !z_.spieler.ausgeblutet;
+bool Game::fieldNewDamageShield() const {
+    return s_.player.fieldExtra.adrenalineShieldRem > 0.0f && !s_.player.dead && !s_.player.bledOut;
 }
 
-bool Spiel::feldNeuLaedtSpezial() const {
-    return p_.feldNeu.smLaedtSpezial;
+bool Game::fieldNewLoadingSpecial() const {
+    return p_.fieldExtra.smLoadingSpecial;
 }
 
-void Spiel::feldNeuVollendeSpezialMagazin() {
-    FeldNeuLogik::vollendeSpezialMagazin(*this);
+void Game::fieldNewCompleteSpecialMag() {
+    FieldNewLogic::completeSpecialMag(*this);
 }
 
-void Spiel::feldNeuClientVorhersage(const Eingabe& e) {
-    FeldNeuLogik::clientVorhersage(*this, e);
+void Game::fieldNewClientPrediction(const Input& e) {
+    FieldNewLogic::clientPrediction(*this, e);
 }
 
-float Spiel::feldNeuAufhebeDauerFaktor(int helfer, int opfer) const {
-    if (z_.feldKs.feld.stationen.empty()) return 1.0f;
-    auto ortVon = [&](int platz, Vec3* ort) {
-        if (platz < 0 || platz >= MAX_KOOP_SPIELER) return false;
-        const SpielerSlot& sl = slots_[static_cast<std::size_t>(platz)];
-        if (!sl.belegt) return false;
-        *ort = sl.spieler.ort;
+float Game::fieldNewReviveDurationFactor(int helper, int victim) const {
+    if (s_.fieldKs.field.stations.empty()) return 1.0f;
+    auto posOfSlot = [&](int slot, Vec3* pos) {
+        if (slot < 0 || slot >= MAX_COOP_PLAYERS) return false;
+        const PlayerSlot& sl = slots_[static_cast<std::size_t>(slot)];
+        if (!sl.occupied) return false;
+        *pos = sl.player.pos;
         return true;
     };
-    // Wie Heilung & HUD: im Radius UND freie Sicht zum Koffer (der Liegende mit tieferem Prüfpunkt).
-    Vec3 ort;
-    const bool drin = (ortVon(helfer, &ort) && FeldNeuLogik::imRing(*this, ort, false)) ||
-                      (ortVon(opfer, &ort) && FeldNeuLogik::imRing(*this, ort, true));
-    return drin ? std::clamp(werte_->sanitaeter.aufhebenFaktor, 0.05f, 1.0f) : 1.0f;
+    Vec3 pos;
+    const bool inside = (posOfSlot(helper, &pos) && FieldNewLogic::inRing(*this, pos, false)) ||
+                        (posOfSlot(victim, &pos) && FieldNewLogic::inRing(*this, pos, true));
+    return inside ? std::clamp(values_->medicStation.reviveFactor, 0.05f, 1.0f) : 1.0f;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Netz (Protokoll v14): eigener Spieler im Snapshot, Welt im Paket FeldKsWelt. Format gehört der Gruppe; beide Seiten
-// (schreibe/lese) immer zusammen ändern. Tests: tests/test_field_new.cpp, tests/test_field_ks_base.cpp (Größe).
+// Network (Protocol v14+)
 // ---------------------------------------------------------------------------------------------------------------------
 
-std::uint8_t feldNeuMitspielerBits(const FeldNeuSpieler& s) {
-    return static_cast<std::uint8_t>((s.spezialMagazinSchuss > 0 ? 1u : 0u) | (s.imHeilRing ? 2u : 0u));
+std::uint8_t fieldExtraTeammateBits(const FieldExtraPlayer& s) {
+    return static_cast<std::uint8_t>((s.specialMagRounds > 0 ? 1u : 0u) | (s.inHealRing ? 2u : 0u));
 }
 
-bool hatFeldNeuSpieler(const FeldNeuSpieler& s) {
-    return s.spezialMagazinSchuss > 0 || s.adrenalinSchutzRest > 0.01f || s.aufstehAnteil > 0.005f || s.imHeilRing;
+bool hasFieldExtraPlayer(const FieldExtraPlayer& s) {
+    return s.specialMagRounds > 0 || s.adrenalineShieldRem > 0.01f || s.reviveFraction > 0.005f || s.inHealRing;
 }
 
-void schreibeFeldNeuSpieler(Schreiber& w, const FeldNeuSpieler& s) {
-    const bool sm = s.spezialMagazinSchuss > 0;
-    const bool schutz = s.adrenalinSchutzRest > 0.01f;
-    const bool auf = s.aufstehAnteil > 0.005f;
-    w.u8(static_cast<std::uint8_t>((sm ? 1u : 0u) | (schutz ? 2u : 0u) | (auf ? 4u : 0u) | (s.imHeilRing ? 8u : 0u)));
-    if (sm) w.uvar(static_cast<std::uint32_t>(s.spezialMagazinSchuss));
-    if (schutz) w.u8(packeZehntel8(s.adrenalinSchutzRest));
-    if (auf) w.u8(packeNorm8(s.aufstehAnteil));
+void writeFieldExtraPlayer(Writer& w, const FieldExtraPlayer& s) {
+    const bool sm = s.specialMagRounds > 0;
+    const bool shield = s.adrenalineShieldRem > 0.01f;
+    const bool rev = s.reviveFraction > 0.005f;
+    w.u8(static_cast<std::uint8_t>((sm ? 1u : 0u) | (shield ? 2u : 0u) | (rev ? 4u : 0u) | (s.inHealRing ? 8u : 0u)));
+    if (sm) w.uvar(static_cast<std::uint32_t>(s.specialMagRounds));
+    if (shield) w.u8(packTenths8(s.adrenalineShieldRem));
+    if (rev) w.u8(packNorm8(s.reviveFraction));
 }
 
-bool leseFeldNeuSpieler(Leser& r, FeldNeuSpieler& s) {
-    s = FeldNeuSpieler{};
+bool readFieldExtraPlayer(Reader& r, FieldExtraPlayer& s) {
+    s = FieldExtraPlayer{};
     std::uint8_t f = 0;
     if (!r.u8(f)) return false;
     if ((f & 1u) != 0u) {
         std::uint32_t n = 0;
         if (!r.uvar(n)) return false;
-        s.spezialMagazinSchuss = static_cast<int>(std::min<std::uint32_t>(n, 100000u));
+        s.specialMagRounds = static_cast<int>(std::min<std::uint32_t>(n, 100000u));
     }
     if ((f & 2u) != 0u) {
         std::uint8_t z = 0;
         if (!r.u8(z)) return false;
-        s.adrenalinSchutzRest = entpackeZehntel8(z);
+        s.adrenalineShieldRem = unpackTenths8(z);
     }
     if ((f & 4u) != 0u) {
         std::uint8_t a = 0;
         if (!r.u8(a)) return false;
-        s.aufstehAnteil = entpackeNorm8(a);
+        s.reviveFraction = unpackNorm8(a);
     }
-    s.imHeilRing = (f & 8u) != 0u;
+    s.inHealRing = (f & 8u) != 0u;
     return true;
 }
 
-bool hatFeldNeuWelt(const FeldNeuWelt& w) {
-    return !w.stationen.empty();
+bool hasFieldExtraWorld(const FieldExtraWorld& w) {
+    return !w.stations.empty();
 }
 
-void schreibeFeldNeuWelt(Schreiber& w, const FeldNeuWelt& welt) {
-    const std::size_t n = std::min(welt.stationen.size(), MAX_SANITAETER_STATIONEN);
+void writeFieldExtraWorld(Writer& w, const FieldExtraWorld& world) {
+    const std::size_t n = std::min(world.stations.size(), MAX_MEDIC_STATIONS);
     w.u8(static_cast<std::uint8_t>(n));
     for (std::size_t i = 0; i < n; ++i) {
-        const SanitaeterStation& st = welt.stationen[i];
-        w.i8(st.besitzer);
-        w.ort16(st.ort);
-        w.i16(packeWinkel16(st.gier));
-        w.u16(static_cast<std::uint16_t>(std::clamp(std::lround(std::clamp(st.alter, 0.0f, 6500.0f) * 10.0f), 0l, 65000l)));
-        w.u16(static_cast<std::uint16_t>(std::clamp(std::lround(std::clamp(st.dauer, 0.0f, 6500.0f) * 10.0f), 0l, 65000l)));
-        w.u16(static_cast<std::uint16_t>(std::clamp(std::lround(std::clamp(st.gesundheit, 0.0f, 65535.0f)), 0l, 65535l)));
+        const MedicStation& st = world.stations[i];
+        w.i8(st.owner);
+        w.pos16(st.pos);
+        w.i16(packAngle16(st.yaw));
+        w.u16(static_cast<std::uint16_t>(std::clamp(std::lround(std::clamp(st.age, 0.0f, 6500.0f) * 10.0f), 0l, 65000l)));
+        w.u16(static_cast<std::uint16_t>(std::clamp(std::lround(std::clamp(st.duration, 0.0f, 6500.0f) * 10.0f), 0l, 65000l)));
+        w.u16(static_cast<std::uint16_t>(std::clamp(std::lround(std::clamp(st.health, 0.0f, 65535.0f)), 0l, 65535l)));
     }
 }
 
-bool leseFeldNeuWelt(Leser& r, FeldNeuWelt& welt) {
-    welt = FeldNeuWelt{};
+bool readFieldExtraWorld(Reader& r, FieldExtraWorld& world) {
+    world = FieldExtraWorld{};
     std::uint8_t n = 0;
-    if (!r.u8(n) || n > MAX_SANITAETER_STATIONEN) return false;
-    welt.stationen.resize(n);
-    for (SanitaeterStation& st : welt.stationen) {
+    if (!r.u8(n) || n > MAX_MEDIC_STATIONS) return false;
+    world.stations.resize(n);
+    for (MedicStation& st : world.stations) {
         std::int16_t g = 0;
-        std::uint16_t alter = 0, dauer = 0, hp = 0;
-        if (!r.i8(st.besitzer) || !r.ort16(st.ort) || !r.i16(g) || !r.u16(alter) || !r.u16(dauer) || !r.u16(hp)) return false;
-        st.gier = entpackeWinkel16(g);
-        st.alter = static_cast<float>(alter) * 0.1f;
-        st.dauer = static_cast<float>(dauer) * 0.1f;
-        st.gesundheit = static_cast<float>(hp);
+        std::uint16_t age = 0, dur = 0, hp = 0;
+        if (!r.i8(st.owner) || !r.pos16(st.pos) || !r.i16(g) || !r.u16(age) || !r.u16(dur) || !r.u16(hp)) return false;
+        st.yaw = unpackAngle16(g);
+        st.age = static_cast<float>(age) * 0.1f;
+        st.duration = static_cast<float>(dur) * 0.1f;
+        st.health = static_cast<float>(hp);
     }
     return true;
 }

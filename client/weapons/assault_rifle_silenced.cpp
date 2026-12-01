@@ -8,339 +8,338 @@
 namespace milly {
 
 // ---------------------------------------------------------------------------
-// 9. Gedämpftes Sturmgewehr (AS VAL): kompaktes AK-Stahlgehäuse, konischer
-//    schwarzer Polymer-Handschutz mit Riemenöse, dicker zylindrischer
-//    Integralschalldämpfer mit Kimme/Korn, geripptes 20-Schuss-Polymermagazin,
-//    Rohr-Klappschaft (und VSS-Schichtholz-Daumenlochschaft bei schaft_schwer!)
+// 9. Silenced Assault Rifle (AS VAL): compact AK steel receiver, tapered
+//    black polymer handguard with sling loop, thick cylindrical integral
+//    suppressor with rear/front sights, ribbed 20-round polymer magazine,
+//    tubular folding stock (and VSS laminated thumbhole stock on stock_heavy!)
 // ---------------------------------------------------------------------------
 
-// Maße des hinteren Teils nach einem Seitenfoto der echten AS VAL abgenommen (25.11.2026): hohes Gehäuse mit
-// eingebautem Abzugsbügel, AK-Pistolengriff direkt am Gehäuse, Scharnier am Gehäuseende und ein Skelett-Klappschaft
-// aus geradem Oberholm, Unterrohr (vom Scharnier schräg hinunter zur Kappe), schräger Strebe und Schaftkappe.
-namespace val {
-const float LAUF_Y = 0.012f, LAUF_ANFANG = 0.218f;
-const float GEHAEUSE_HINTEN = -0.121f, GEHAEUSE_UNTEN = -0.031f;
-const Vec3 OPTIK{0.0f, 0.052f, -0.010f};
-const Vec3 UNTERLAUF{0.0f, -0.018f, 0.285f};
-const Vec3 SEITE{-0.026f, 0.012f, 0.290f};
-const Vec3 SCHAFT{0.0f, 0.002f, -0.125f};
-const Vec3 GRIFF{0.0f, -0.081f, -0.085f};
-const float GRIFF_NEIGUNG = 0.24f; // unten nach hinten (AK-Griff, etwas steiler als der M4-Griff)
-const Vec3 ABZUG{0.0f, -0.041f, -0.023f};
-const Vec3 MARKE{-0.021f, 0.010f, 0.040f};
-const Vec3 ANHAENGER{-0.022f, -0.020f, -0.110f};
-const Vec3 SCHARNIER{-0.0175f, 0.002f, -0.146f}; // Drehpunkt des Klappschafts (bündig am Scharnierrohr)
-constexpr unsigned int VSS_HOLZ = 0x9E7246; // warmes russisches Schichtholz (VSS-Vintorez-Schaft)
-} // namespace val
+// Rear dimensions measured from a side-profile photo of a real AS VAL (25.11.2026): tall receiver with
+// integrated trigger guard, AK pistol grip directly on receiver, hinge at receiver rear, and a skeleton
+// folding stock with straight top rail, lower tube (angled down from hinge to buttpad), angled strut, and buttpad.
+namespace asval_parts {
+const float BARREL_Y = 0.012f, BARREL_START = 0.218f;
+const float RECEIVER_BACK = -0.121f, RECEIVER_BOTTOM = -0.031f;
+const Vec3 OPTIC{0.0f, 0.052f, -0.010f};
+const Vec3 UNDERBARREL{0.0f, -0.018f, 0.285f};
+const Vec3 SIDE{-0.026f, 0.012f, 0.290f};
+const Vec3 STOCK{0.0f, 0.002f, -0.125f};
+const Vec3 GRIP{0.0f, -0.081f, -0.085f};
+const float GRIP_TILT = 0.24f; // bottom angled back (AK grip, slightly steeper than M4 grip)
+const Vec3 TRIGGER{0.0f, -0.041f, -0.023f};
+const Vec3 AMMO_TAG{-0.021f, 0.010f, 0.040f};
+const Vec3 CHARM{-0.022f, -0.020f, -0.110f};
+const Vec3 HINGE{-0.0175f, 0.002f, -0.146f}; // folding stock pivot (flush with hinge pin)
+constexpr unsigned int VSS_WOOD = 0x9E7246;  // warm Russian laminated wood (VSS Vintorez stock)
+} // namespace asval_parts
 
-// Der Klappschaft ausgeklappt (ohne das Scharnierstück am Gehäuse, das bleibt beim Einklappen stehen).
-void zeichneValKlappschaft(Bauer& b, unsigned int farbe) {
-    const unsigned int rille = b.istGetarnt() ? SCHWARZ : dunkler(farbe, 0.5f);
-    // Scharnierblock des Schafts mit Entriegelungsknopf links
-    b.stahl({0.0f, 0.001f, -0.159f}, {0.026f, 0.036f, 0.026f}, farbe);
-    b.zylinderX({-0.0135f, 0.004f, -0.160f}, 0.008f, 0.003f, STIFT, InstanzArt::WaffenBlank);
-    // Gerader Oberholm (gestanztes U-Profil, Rille an beiden Seiten) vom Scharnier bis zur Kappe
-    b.stahl({0.0f, 0.0105f, -0.2595f}, {0.012f, 0.009f, 0.175f}, farbe);
-    b.teil({-0.0062f, 0.0105f, -0.259f}, {0.0008f, 0.0028f, 0.160f}, rille, Mat4{}, InstanzArt::Normal);
-    b.teil({0.0062f, 0.0105f, -0.259f}, {0.0008f, 0.0028f, 0.160f}, rille, Mat4{}, InstanzArt::Normal);
-    // Unterrohr: kommt unter dem Oberholm aus dem Scharnier, biegt nach unten und läuft schräg zum Fuß der Kappe
-    const Vec3 rohrAnfang{0.0f, -0.010f, -0.168f}, knick{0.0f, -0.017f, -0.196f}, rohrEnde{0.0f, -0.088f, -0.346f};
-    b.rohr(rohrAnfang, knick, 0.011f, farbe);
-    b.zylinderX(knick, 0.011f, 0.011f, farbe);
-    b.rohr(knick, rohrEnde, 0.011f, farbe);
-    // Schräge Strebe zwischen Oberholm und Unterrohr (mit Langloch), oben weiter hinten als unten
-    const Vec3 strebeOben{0.0f, 0.008f, -0.258f}, strebeUnten{0.0f, -0.038f, -0.244f};
-    b.strebe(strebeOben, strebeUnten, 0.009f, 0.016f, farbe);
-    b.strebe(mische(strebeOben, strebeUnten, 0.22f), mische(strebeOben, strebeUnten, 0.78f), 0.0095f, 0.005f, rille,
-             InstanzArt::Normal);
-    // Schaftkappe: Stahlrahmen und gerippte Gummiauflage
-    b.stahl({0.0f, -0.0415f, -0.352f}, {0.026f, 0.112f, 0.012f}, farbe);
-    b.polymer({0.0f, -0.0415f, -0.3625f}, {0.030f, 0.114f, 0.010f}, GUMMI);
+// Folding stock unfolded (without the receiver hinge block, which stays in place when folded).
+void drawValFoldingStock(WeaponBuilder& b, unsigned int color) {
+    const unsigned int groove = b.isCamoed() ? BLACK : darken(color, 0.5f);
+    // Stock hinge block with release button on left
+    b.steel({0.0f, 0.001f, -0.159f}, {0.026f, 0.036f, 0.026f}, color);
+    b.cylinderX({-0.0135f, 0.004f, -0.160f}, 0.008f, 0.003f, PIN, InstanceKind::WeaponBare);
+    // Straight top rail (stamped U-channel, groove on both sides) from hinge to buttpad
+    b.steel({0.0f, 0.0105f, -0.2595f}, {0.012f, 0.009f, 0.175f}, color);
+    b.part({-0.0062f, 0.0105f, -0.259f}, {0.0008f, 0.0028f, 0.160f}, groove, Mat4{}, InstanceKind::Normal);
+    b.part({0.0062f, 0.0105f, -0.259f}, {0.0008f, 0.0028f, 0.160f}, groove, Mat4{}, InstanceKind::Normal);
+    // Lower tube: exits hinge under top rail, bends down and runs diagonally to buttpad toe
+    const Vec3 tubeStart{0.0f, -0.010f, -0.168f}, bend{0.0f, -0.017f, -0.196f}, tubeEnd{0.0f, -0.088f, -0.346f};
+    b.tube(tubeStart, bend, 0.011f, color);
+    b.cylinderX(bend, 0.011f, 0.011f, color);
+    b.tube(bend, tubeEnd, 0.011f, color);
+    // Angled strut between top rail and lower tube (with lightening slot), further back at top than bottom
+    const Vec3 strutTop{0.0f, 0.008f, -0.258f}, strutBot{0.0f, -0.038f, -0.244f};
+    b.strut(strutTop, strutBot, 0.009f, 0.016f, color);
+    b.strut(lerp(strutTop, strutBot, 0.22f), lerp(strutTop, strutBot, 0.78f), 0.0095f, 0.005f, groove,
+            InstanceKind::Normal);
+    // Buttpad: steel frame and ribbed rubber pad
+    b.steel({0.0f, -0.0415f, -0.352f}, {0.026f, 0.112f, 0.012f}, color);
+    b.polymer({0.0f, -0.0415f, -0.3625f}, {0.030f, 0.114f, 0.010f}, RUBBER);
     for (int i = 0; i < 6; ++i) {
-        b.polymer({0.0f, -0.087f + 0.018f * static_cast<float>(i), -0.3683f}, {0.026f, 0.0035f, 0.003f}, SCHWARZ, Mat4{},
-                  Form::Quader);
+        b.polymer({0.0f, -0.087f + 0.018f * static_cast<float>(i), -0.3683f}, {0.026f, 0.0035f, 0.003f}, BLACK, Mat4{},
+                  Shape::Box);
     }
 }
 
-// AK-Pistolengriff der AS VAL (bei leerem Griff-Slot): glattes Griffstück mit feinem Riffelfeld, Handballen-Wulst,
-// breiterem Fuß und oben dem Griffansatz, der bündig am Gehäuse sitzt.
-void zeichneValGriff(Bauer& b, unsigned int kunststoff, unsigned int feld) {
-    b.polymer({0.0f, val::GEHAEUSE_UNTEN - 0.0085f, -0.077f}, {0.030f, 0.017f, 0.050f}, kunststoff); // Griffansatz
-    const Mat4 lage = verschiebung(val::GRIFF) * drehungX(val::GRIFF_NEIGUNG);
-    auto imGriff = [&](Vec3 mitte, Vec3 groesse, unsigned int farbe, const Mat4& drehung = Mat4{}) {
-        b.teil(transformierePunkt(lage, mitte), groesse, farbe, drehungX(val::GRIFF_NEIGUNG) * drehung,
-               InstanzArt::WaffenPolymer, Form::Fase);
+// AK pistol grip of the AS VAL (when grip slot is empty): smooth grip with fine checkered panel,
+// palm swell, wider heel, and top grip tang sitting flush against receiver.
+void drawValGrip(WeaponBuilder& b, unsigned int plastic, unsigned int panel) {
+    b.polymer({0.0f, asval_parts::RECEIVER_BOTTOM - 0.0085f, -0.077f}, {0.030f, 0.017f, 0.050f}, plastic); // grip tang
+    const Mat4 pose = translation(asval_parts::GRIP) * rotationX(asval_parts::GRIP_TILT);
+    auto inGrip = [&](Vec3 center, Vec3 size, unsigned int color, const Mat4& rot = Mat4{}) {
+        b.part(transformPoint(pose, center), size, color, rotationX(asval_parts::GRIP_TILT) * rot,
+               InstanceKind::WeaponPolymer, Shape::Bevel);
     };
-    imGriff({0.0f, 0.0f, 0.0f}, {0.030f, 0.094f, 0.040f}, kunststoff);
-    imGriff({0.0f, -0.006f, 0.001f}, {0.0308f, 0.050f, 0.024f}, feld); // feines Riffelfeld (trägt auch den Skin)
-    imGriff({0.0f, -0.018f, -0.020f}, {0.029f, 0.052f, 0.010f}, kunststoff, drehungX(0.10f)); // Handballen-Wulst hinten
-    imGriff({0.0f, -0.048f, -0.006f}, {0.032f, 0.009f, 0.052f}, kunststoff, drehungX(-0.16f)); // Fuß, nach hinten breiter
+    inGrip({0.0f, 0.0f, 0.0f}, {0.030f, 0.094f, 0.040f}, plastic);
+    inGrip({0.0f, -0.006f, 0.001f}, {0.0308f, 0.050f, 0.024f}, panel); // fine checkered panel (also carries skin)
+    inGrip({0.0f, -0.018f, -0.020f}, {0.029f, 0.052f, 0.010f}, plastic, rotationX(0.10f)); // rear palm swell
+    inGrip({0.0f, -0.048f, -0.006f}, {0.032f, 0.009f, 0.052f}, plastic, rotationX(-0.16f)); // heel, wider at rear
 }
 
-void baueSturmgewehrLeise(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) {
-    Bauer b{modell};
-    unsigned int kunststoff = 0x292C31, gehaeuse = 0x22262B;
-    const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "camo";
-    if (getarnt) {
-        kunststoff = t.farbeVon(Slot::Kosmetik, 0x292C31);
-        gehaeuse = dunkler(kunststoff, 0.72f);
-        b.tarne(kunststoff, gehaeuse, t.muster());
+void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
+    WeaponBuilder b{model};
+    unsigned int plastic = 0x292C31, receiver = 0x22262B;
+    const std::string& cosmetic = t.model(Slot::Cosmetic);
+    const bool camoed = cosmetic == "camo";
+    if (camoed) {
+        plastic = t.colorOf(Slot::Cosmetic, 0x292C31);
+        receiver = darken(plastic, 0.72f);
+        b.applyCamo(plastic, receiver, t.pattern());
     }
-    const bool vssUmbau = !t.form(Slot::UmbauKit).empty();
+    const bool vssConversion = !t.model(Slot::ConversionKit).empty();
 
-    // --- Hohes, gefrästes AK-/AS-VAL-Stahlgehäuse (unten bis zum Griffansatz, hinten bis zum Scharnier) ----------
-    const float gehaeuseVorn = 0.087f;
-    b.stahl({0.0f, 0.5f * (0.027f + val::GEHAEUSE_UNTEN), 0.5f * (gehaeuseVorn + val::GEHAEUSE_HINTEN)},
-            {0.036f, 0.027f - val::GEHAEUSE_UNTEN, gehaeuseVorn - val::GEHAEUSE_HINTEN}, gehaeuse);
-    // Gerundeter gestanzter Deckel oben mit Querrippen + hinterem Druckknopf
-    b.zylinderZ({0.0f, 0.026f, -0.019f}, 0.032f, 0.196f, gehaeuse);
+    // --- Tall, milled AK/AS-VAL steel receiver (bottom to grip tang, rear to hinge) ----------
+    const float receiverFront = 0.087f;
+    b.steel({0.0f, 0.5f * (0.027f + asval_parts::RECEIVER_BOTTOM), 0.5f * (receiverFront + asval_parts::RECEIVER_BACK)},
+            {0.036f, 0.027f - asval_parts::RECEIVER_BOTTOM, receiverFront - asval_parts::RECEIVER_BACK}, receiver);
+    // Rounded stamped dust cover on top with cross ribs + rear push button
+    b.cylinderZ({0.0f, 0.026f, -0.019f}, 0.032f, 0.196f, receiver);
     for (int i = 0; i < 3; ++i) {
-        b.stahl({0.0f, 0.036f, -0.065f + 0.045f * static_cast<float>(i)}, {0.024f, 0.003f, 0.014f},
-                b.ton(gehaeuse, 0.80f), Mat4{}, Form::Quader);
+        b.steel({0.0f, 0.036f, -0.065f + 0.045f * static_cast<float>(i)}, {0.024f, 0.003f, 0.014f},
+                b.tone(receiver, 0.80f), Mat4{}, Shape::Box);
     }
-    b.stahl({0.0f, 0.022f, -0.123f}, {0.014f, 0.014f, 0.010f}, STAHL); // Deckel-Entriegelung
-    // Fuge zwischen Deckel und Gehäuse an beiden Seiten, links die gestanzten Längssicken (wie auf dem Foto)
-    const unsigned int fuge = getarnt ? SCHWARZ : dunkler(gehaeuse, 0.55f);
+    b.steel({0.0f, 0.022f, -0.123f}, {0.014f, 0.014f, 0.010f}, STEEL); // dust cover release
+    // Seam between dust cover and receiver on both sides, stamped longitudinal grooves on left
+    const unsigned int seam = camoed ? BLACK : darken(receiver, 0.55f);
     for (float x : {-0.0183f, 0.0183f}) {
-        b.teil({x, 0.004f, -0.017f}, {0.0012f, 0.0016f, 0.200f}, fuge, Mat4{}, InstanzArt::Normal);
+        b.part({x, 0.004f, -0.017f}, {0.0012f, 0.0016f, 0.200f}, seam, Mat4{}, InstanceKind::Normal);
     }
     for (float z : {0.060f, 0.024f, -0.020f, -0.064f}) {
-        b.teil({-0.0183f, -0.013f, z}, {0.0012f, 0.0035f, 0.026f}, fuge, Mat4{}, InstanzArt::Normal);
+        b.part({-0.0183f, -0.013f, z}, {0.0012f, 0.0035f, 0.026f}, seam, Mat4{}, InstanceKind::Normal);
     }
-    // Magazinschacht unten am Gehäuse (markantes AS-VAL-Trapez); dahinter liegt gleich der Abzugsbügel
-    b.stahl({0.0f, -0.028f, 0.048f}, {0.038f, 0.028f, 0.072f}, gehaeuse);
-    // Hinterer Bügelsteg: schließt den Abzugsbügel zum Griff hin (der Bügel selbst kommt mit dem Abzug)
-    b.stahl({0.0f, -0.045f, -0.0545f}, {0.0094f, 0.028f, 0.012f}, gehaeuse);
+    // Magwell under receiver (signature AS-VAL trapezoid); trigger guard sits right behind it
+    b.steel({0.0f, -0.028f, 0.048f}, {0.038f, 0.028f, 0.072f}, receiver);
+    // Rear guard post: closes trigger guard toward grip
+    b.steel({0.0f, -0.045f, -0.0545f}, {0.0094f, 0.028f, 0.012f}, receiver);
 
-    // Rechts: Auswurffenster, blanker Verschluss, AK-Sicherungshebel & Spannhebel
-    modell.auswurf = {0.020f, 0.016f, 0.018f};
-    b.teil({0.0185f, 0.016f, 0.018f}, {0.002f, 0.015f, 0.064f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
-    const float vHub = 0.046f * std::max(haltung.verschluss, haltung.spannhebel);
-    b.blank({0.0195f, 0.016f, 0.038f - vHub}, {0.0028f, 0.012f, 0.028f}, VERSCHLUSS, Mat4{}, Form::Quader);
-    const Vec3 spannhebel{0.027f, 0.016f, 0.045f - vHub};
-    b.zylinderX(spannhebel, 0.007f, 0.018f, DUNKEL);
-    b.stahl({0.020f, -0.004f, -0.040f}, {0.004f, 0.011f, 0.072f}, DUNKEL, drehungX(-0.08f)); // AK-Sicherung
+    // Right: ejection port, bare bolt, AK safety lever & charging handle
+    model.ejectionPort = {0.020f, 0.016f, 0.018f};
+    b.part({0.0185f, 0.016f, 0.018f}, {0.002f, 0.015f, 0.064f}, BLACK, Mat4{}, InstanceKind::Normal);
+    const float boltStroke = 0.046f * std::max(pose.bolt, pose.chargingHandle);
+    b.bare({0.0195f, 0.016f, 0.038f - boltStroke}, {0.0028f, 0.012f, 0.028f}, BOLT_METAL, Mat4{}, Shape::Box);
+    const Vec3 chargingHandle{0.027f, 0.016f, 0.045f - boltStroke};
+    b.cylinderX(chargingHandle, 0.007f, 0.018f, DARK);
+    b.steel({0.020f, -0.004f, -0.040f}, {0.004f, 0.011f, 0.072f}, DARK, rotationX(-0.08f)); // AK safety
 
-    // Links: russische Schwalbenschwanz-Seitenmontage (Dovetail-Platte)
-    b.stahl({-0.020f, 0.004f, -0.026f}, {0.005f, 0.018f, 0.088f}, DUNKEL);
-    b.zylinderX({-0.0225f, 0.004f, -0.056f}, 0.005f, 0.003f, STIFT, InstanzArt::WaffenBlank);
-    b.zylinderX({-0.0225f, 0.004f, 0.004f}, 0.005f, 0.003f, STIFT, InstanzArt::WaffenBlank);
+    // Left: Russian dovetail side mount plate
+    b.steel({-0.020f, 0.004f, -0.026f}, {0.005f, 0.018f, 0.088f}, DARK);
+    b.cylinderX({-0.0225f, 0.004f, -0.056f}, 0.005f, 0.003f, PIN, InstanceKind::WeaponBare);
+    b.cylinderX({-0.0225f, 0.004f, 0.004f}, 0.005f, 0.003f, PIN, InstanceKind::WeaponBare);
 
-    // --- Konischer schwarzer Polymer-Handschutz + vordere Stahl-Riemenöse -------
-    b.polymer({0.0f, 0.008f, 0.154f}, {0.042f, 0.036f, 0.136f}, kunststoff);
-    // Charakteristische trapezförmige Unterkante (hinten tiefer am Magazinschacht, steigt nach vorn sauber an!)
-    b.keil({0.0f, -0.020f, 0.154f}, {0.040f, 0.020f, 0.134f}, kunststoff, drehungX(PI), InstanzArt::WaffenPolymer);
-    // Feine seitliche Griffstruktur + silberne Riemenöse vorn unter dem Handschutz
-    b.zylinderX({0.0f, -0.015f, 0.214f}, 0.014f, 0.010f, STIFT, InstanzArt::WaffenBlank);
-    b.stahl({0.0f, -0.010f, 0.214f}, {0.018f, 0.012f, 0.014f}, STAHL);
+    // --- Tapered black polymer handguard + front steel sling loop ------------
+    b.polymer({0.0f, 0.008f, 0.154f}, {0.042f, 0.036f, 0.136f}, plastic);
+    // Signature trapezoidal lower edge (deeper at magwell, rises cleanly forward!)
+    b.wedge({0.0f, -0.020f, 0.154f}, {0.040f, 0.020f, 0.134f}, plastic, rotationX(PI), InstanceKind::WeaponPolymer);
+    // Silver sling loop under front of handguard
+    b.cylinderX({0.0f, -0.015f, 0.214f}, 0.014f, 0.010f, PIN, InstanceKind::WeaponBare);
+    b.steel({0.0f, -0.010f, 0.214f}, {0.018f, 0.012f, 0.014f}, STEEL);
 
-    // --- Dicker zylindrischer Integralschalldämpfer (AS VAL Markenzeichen!) -----
-    const std::string& lauf = t.form(Slot::Lauf);
-    float daempferLaenge = 0.345f, daempferDicke = 0.0365f;
-    if (lauf == "barrel_short") daempferLaenge = 0.235f;
-    else if (lauf == "barrel_carbon") {
-        daempferLaenge = 0.265f;
-        daempferDicke = 0.0335f;
-    } else if (lauf == "barrel_long") daempferLaenge = 0.445f;
-    else if (lauf == "barrel_heavy") daempferDicke = 0.043f;
-    if (vssUmbau) daempferLaenge += 0.030f;
-    const float laufEnde = val::LAUF_ANFANG + daempferLaenge;
-    // Hinterer Abschnitt des Dämpfers (dunkler Stahl) + vorderer Mantel (leicht abgesetzt wie auf Bild 2!)
-    const float trenn = val::LAUF_ANFANG + 0.44f * daempferLaenge;
-    b.zylinderZ({0.0f, val::LAUF_Y, 0.5f * (val::LAUF_ANFANG + trenn)}, daempferDicke, trenn - val::LAUF_ANFANG, gehaeuse);
-    b.zylinderZ({0.0f, val::LAUF_Y, trenn}, daempferDicke + 0.0025f, 0.010f, vssUmbau ? BRONZE : DUNKEL); // Sperrring
-    b.zylinderZ({0.0f, val::LAUF_Y, 0.5f * (trenn + laufEnde)}, daempferDicke - 0.001f, laufEnde - trenn,
-                getarnt ? kunststoff : 0x2B2F35);
-    // Endkappe & Mündungsöffnung
-    b.zylinderZ({0.0f, val::LAUF_Y, laufEnde - 0.004f}, daempferDicke - 0.003f, 0.008f, DUNKEL);
-    b.zylinderZ({0.0f, val::LAUF_Y, laufEnde + 0.001f}, 0.013f, 0.003f, SCHWARZ, InstanzArt::Normal);
-    modell.muendung = {0.0f, val::LAUF_Y, laufEnde + 0.004f};
+    // --- Thick cylindrical integral suppressor (AS VAL trademark!) -----------
+    const std::string& barrel = t.model(Slot::Barrel);
+    float suppLen = 0.345f, suppThick = 0.0365f;
+    if (barrel == "barrel_short") suppLen = 0.235f;
+    else if (barrel == "barrel_carbon") {
+        suppLen = 0.265f;
+        suppThick = 0.0335f;
+    } else if (barrel == "barrel_long") suppLen = 0.445f;
+    else if (barrel == "barrel_heavy") suppThick = 0.043f;
+    if (vssConversion) suppLen += 0.030f;
+    const float barrelEnd = asval_parts::BARREL_START + suppLen;
+    // Rear suppressor section (dark steel) + front sleeve (slightly stepped)
+    const float split = asval_parts::BARREL_START + 0.44f * suppLen;
+    b.cylinderZ({0.0f, asval_parts::BARREL_Y, 0.5f * (asval_parts::BARREL_START + split)}, suppThick, split - asval_parts::BARREL_START, receiver);
+    b.cylinderZ({0.0f, asval_parts::BARREL_Y, split}, suppThick + 0.0025f, 0.010f, vssConversion ? BRONZE : DARK); // locking collar
+    b.cylinderZ({0.0f, asval_parts::BARREL_Y, 0.5f * (split + barrelEnd)}, suppThick - 0.001f, barrelEnd - split,
+                camoed ? plastic : 0x2B2F35);
+    // Endcap & muzzle bore
+    b.cylinderZ({0.0f, asval_parts::BARREL_Y, barrelEnd - 0.004f}, suppThick - 0.003f, 0.008f, DARK);
+    b.cylinderZ({0.0f, asval_parts::BARREL_Y, barrelEnd + 0.001f}, 0.013f, 0.003f, BLACK, InstanceKind::Normal);
+    model.muzzle = {0.0f, asval_parts::BARREL_Y, barrelEnd + 0.004f};
 
-    // Schiebekimme direkt auf dem Dämpfer vor dem Handschutz + Kornträger an der Mündung
-    const float kimmeZ = val::LAUF_ANFANG + 0.042f;
-    const float kornZ = laufEnde - 0.022f;
-    const bool flacheOptik =
-        t.form(Slot::Optik) == "red_dot" || t.form(Slot::Optik) == "holo" || t.form(Slot::Optik) == "optic_micro";
-    const float kornH = flacheOptik ? 0.012f : 0.018f;
-    b.stahl({0.0f, val::LAUF_Y + 0.5f * daempferDicke + 0.004f, kimmeZ}, {0.020f, 0.010f, 0.034f}, DUNKEL);
-    b.stahl({0.0f, val::LAUF_Y + 0.5f * daempferDicke + 0.5f * kornH, kornZ}, {0.013f, kornH, 0.018f}, DUNKEL);
+    // Tangent rear sight directly on suppressor ahead of handguard + front sight tower at muzzle
+    const float rearSightZ = asval_parts::BARREL_START + 0.042f;
+    const float frontSightZ = barrelEnd - 0.022f;
+    const bool lowOptic =
+        t.model(Slot::Optic) == "red_dot" || t.model(Slot::Optic) == "holo" || t.model(Slot::Optic) == "optic_micro";
+    const float frontSightH = lowOptic ? 0.012f : 0.018f;
+    b.steel({0.0f, asval_parts::BARREL_Y + 0.5f * suppThick + 0.004f, rearSightZ}, {0.020f, 0.010f, 0.034f}, DARK);
+    b.steel({0.0f, asval_parts::BARREL_Y + 0.5f * suppThick + 0.5f * frontSightH, frontSightZ}, {0.013f, frontSightH, 0.018f}, DARK);
 
-    // --- Schaft: Standard = Klappschaft, schaft_ohne = eingeklappt, schaft_schwer = VSS-Holzschaft ---
-    const std::string& schaft = t.form(Slot::Schaft);
-    if (schaft.empty() || schaft == "no_stock") {
-        // Scharnierstück am Gehäuseende (bleibt stehen, wenn der Schaft eingeklappt ist): oberer Block und
-        // unterer Riegel mit Fuge, links das senkrechte Scharnierrohr
-        b.stahl({0.0f, 0.5f * (0.019f + val::GEHAEUSE_UNTEN), -0.1335f}, {0.032f, 0.019f - val::GEHAEUSE_UNTEN, 0.025f},
-                gehaeuse);
-        b.teil({0.0f, -0.019f, -0.1335f}, {0.0325f, 0.0025f, 0.0255f}, fuge, Mat4{}, InstanzArt::Normal);
-        b.zylinderY({-0.0175f, 0.0015f, val::SCHARNIER.z}, 0.010f, 0.040f, gehaeuse);
-        b.zylinderY({-0.0175f, 0.0225f, val::SCHARNIER.z}, 0.006f, 0.003f, STIFT, InstanzArt::WaffenBlank);
+    // --- Stock: default = folding stock, no_stock = folded, stock_heavy = VSS wood stock ---
+    const std::string& stock = t.model(Slot::Stock);
+    if (stock.empty() || stock == "no_stock") {
+        // Hinge block at receiver rear (remains when stock is folded): upper block and
+        // lower latch with seam, vertical hinge pin on left
+        b.steel({0.0f, 0.5f * (0.019f + asval_parts::RECEIVER_BOTTOM), -0.1335f},
+                {0.032f, 0.019f - asval_parts::RECEIVER_BOTTOM, 0.025f}, receiver);
+        b.part({0.0f, -0.019f, -0.1335f}, {0.0325f, 0.0025f, 0.0255f}, seam, Mat4{}, InstanceKind::Normal);
+        b.cylinderY({-0.0175f, 0.0015f, asval_parts::HINGE.z}, 0.010f, 0.040f, receiver);
+        b.cylinderY({-0.0175f, 0.0225f, asval_parts::HINGE.z}, 0.006f, 0.003f, PIN, InstanceKind::WeaponBare);
     }
-    if (schaft == "no_stock") {
-        // Skelettschaft links an das Gehäuse eingeklappt!
-        b.setze(verschiebung(val::SCHARNIER) * drehungY(PI) * verschiebung(val::SCHARNIER * -1.0f));
-        zeichneValKlappschaft(b, gehaeuse);
-        b.zuruecksetzen();
-    } else if (haltung.schaftSichtbar) {
-        if (schaft.empty()) {
-            zeichneValKlappschaft(b, gehaeuse);
-        } else if (schaft == "stock_heavy") {
-            // VSS-Vintorez-Schichtholz-Daumenlochschaft (wie die obere Waffe im 2. Bild!)
-            const unsigned int holz = getarnt ? kunststoff : val::VSS_HOLZ;
-            const unsigned int holzDunkel = b.ton(holz, 0.78f);
-            // Oberer Rückenholm vom Gehäuse zur Schaftkappe
-            b.polymer({0.0f, 0.002f, -0.236f}, {0.036f, 0.034f, 0.230f}, holz);
-            // Unterer Daumenloch-Steg vom Griffboden sauber nach hinten zur Ferse
-            b.polymer({0.0f, -0.098f, -0.216f}, {0.034f, 0.024f, 0.232f}, holz, drehungX(0.05f));
-            // Hinterer Holz-Kolbenblock + Mittelstrebe im Daumenloch
-            b.polymer({0.0f, -0.044f, -0.326f}, {0.038f, 0.114f, 0.056f}, holz);
-            b.polymer({0.0f, -0.048f, -0.228f}, {0.030f, 0.088f, 0.026f}, holzDunkel);
-            // Konturierte schwarze Gummi-Schaftkappe
-            b.polymer({0.0f, -0.044f, -0.360f}, {0.040f, 0.118f, 0.018f}, GUMMI);
+    if (stock == "no_stock") {
+        // Skeleton stock folded to left side of receiver!
+        b.setBasis(translation(asval_parts::HINGE) * rotationY(PI) * translation(asval_parts::HINGE * -1.0f));
+        drawValFoldingStock(b, receiver);
+        b.resetBasis();
+    } else if (pose.stockVisible) {
+        if (stock.empty()) {
+            drawValFoldingStock(b, receiver);
+        } else if (stock == "stock_heavy") {
+            // VSS Vintorez laminated wood thumbhole stock
+            const unsigned int wood = camoed ? plastic : asval_parts::VSS_WOOD;
+            const unsigned int woodDark = b.tone(wood, 0.78f);
+            // Upper spine from receiver to buttpad
+            b.polymer({0.0f, 0.002f, -0.236f}, {0.036f, 0.034f, 0.230f}, wood);
+            // Lower thumbhole bridge from grip bottom cleanly back to heel
+            b.polymer({0.0f, -0.098f, -0.216f}, {0.034f, 0.024f, 0.232f}, wood, rotationX(0.05f));
+            // Rear wood butt block + center strut in thumbhole
+            b.polymer({0.0f, -0.044f, -0.326f}, {0.038f, 0.114f, 0.056f}, wood);
+            b.polymer({0.0f, -0.048f, -0.228f}, {0.030f, 0.088f, 0.026f}, woodDark);
+            // Contoured black rubber buttpad
+            b.polymer({0.0f, -0.044f, -0.360f}, {0.040f, 0.118f, 0.018f}, RUBBER);
             for (int i = 0; i < 4; ++i) {
-                b.polymer({0.0f, -0.084f + 0.026f * static_cast<float>(i), -0.371f}, {0.034f, 0.007f, 0.005f}, SCHWARZ,
-                          Mat4{}, Form::Quader);
+                b.polymer({0.0f, -0.084f + 0.026f * static_cast<float>(i), -0.371f}, {0.034f, 0.007f, 0.005f}, BLACK,
+                          Mat4{}, Shape::Box);
             }
         } else {
-            b.setze(versetze(M4_SCHAFT, val::SCHAFT));
-            zeichneSchaft(b, schaft, kunststoff);
-            b.zuruecksetzen();
+            b.setBasis(offsetBox(M4_STOCK, asval_parts::STOCK));
+            drawStock(b, stock, plastic);
+            b.resetBasis();
         }
     }
 
-    // --- Pistolengriff & Abzug --------------------------------------------------
-    const std::string& griff = t.form(Slot::Griff);
-    if (schaft == "stock_heavy" && griff.empty()) {
-        // Integrierter Holz-Griffbereich für den VSS-Daumenlochschaft
-        const unsigned int holz = getarnt ? kunststoff : val::VSS_HOLZ;
-        b.polymer({0.0f, -0.076f, -0.088f}, {0.034f, 0.092f, 0.044f}, holz, drehungX(0.22f));
-    } else if (griff.empty()) {
-        zeichneValGriff(b, kunststoff, gehaeuse);
+    // --- Pistol grip & trigger -------------------------------------------------
+    const std::string& grip = t.model(Slot::Grip);
+    if (stock == "stock_heavy" && grip.empty()) {
+        // Integrated wood grip area for VSS thumbhole stock
+        const unsigned int wood = camoed ? plastic : asval_parts::VSS_WOOD;
+        b.polymer({0.0f, -0.076f, -0.088f}, {0.034f, 0.092f, 0.044f}, wood, rotationX(0.22f));
+    } else if (grip.empty()) {
+        drawValGrip(b, plastic, receiver);
     } else {
-        // Angebauter Griff (gezeichnet wie am Sturmgewehr) auf einem flachen Adapter unter dem Gehäuse
-        b.stahl({0.0f, val::GEHAEUSE_UNTEN - 0.007f, -0.074f}, {0.028f, 0.014f, 0.046f}, gehaeuse);
-        b.setze(versetze(M4_GRIFF, val::GRIFF));
-        zeichneGriff(b, griff, kunststoff);
-        b.zuruecksetzen();
+        // Attached grip (authored for assault rifle) on a flat adapter under receiver
+        b.steel({0.0f, asval_parts::RECEIVER_BOTTOM - 0.007f, -0.074f}, {0.028f, 0.014f, 0.046f}, receiver);
+        b.setBasis(offsetBox(M4_GRIP, asval_parts::GRIP));
+        drawGrip(b, grip, plastic);
+        b.resetBasis();
     }
-    // Abzug & Bügel wie am Sturmgewehr, nur schmaler (das AS-VAL-Gehäuse ist schmaler als das der M4)
-    b.setze(versetze(M4_ABZUG, val::ABZUG, 1.0f, skalierung({0.78f, 1.0f, 1.0f})));
-    zeichneAbzug(b, t.form(Slot::Abzug));
-    b.zuruecksetzen();
+    // Trigger & guard like assault rifle, but narrower (AS VAL receiver is narrower than M4)
+    b.setBasis(offsetBox(M4_TRIGGER, asval_parts::TRIGGER, 1.0f, scaling({0.78f, 1.0f, 1.0f})));
+    drawTrigger(b, t.model(Slot::Trigger));
+    b.resetBasis();
 
-    // --- Optik (über russische Seitenmontage) oder offenes AS-VAL-Visier --------
-    const std::string& optik = t.form(Slot::Optik);
-    if (optik.empty()) {
-        const float yKorn = val::LAUF_Y + 0.5f * daempferDicke + kornH;
-        b.stahl({-0.0065f, val::LAUF_Y + 0.5f * daempferDicke + 0.011f, kimmeZ - 0.008f}, {0.0045f, 0.008f, 0.010f}, DUNKEL,
-                Mat4{}, Form::Quader);
-        b.stahl({0.0065f, val::LAUF_Y + 0.5f * daempferDicke + 0.011f, kimmeZ - 0.008f}, {0.0045f, 0.008f, 0.010f}, DUNKEL,
-                Mat4{}, Form::Quader);
-        b.stahl({0.0f, yKorn - 0.002f, kornZ}, {0.0028f, 0.009f, 0.004f}, DUNKEL, Mat4{}, Form::Quader);
-        // Weißer Kornpunkt 0,6 mm vor dem Kornstift (zum Auge hin): Lägen seine Flächen in derselben Ebene wie die des
-        // Stifts, flackerte er beim Zielen (Z-Fighting, Ammar 25.11.2026).
-        b.teil({0.0f, yKorn + 0.002f, kornZ - 0.0012f}, {0.0024f, 0.0022f, 0.0028f}, 0xE8ECEF, Mat4{}, InstanzArt::Leuchtend);
-        modell.visierHoehe = yKorn + 0.002f;
+    // --- Optic (via Russian side mount) or open AS-VAL iron sights -------------
+    const std::string& optic = t.model(Slot::Optic);
+    if (optic.empty()) {
+        const float frontY = asval_parts::BARREL_Y + 0.5f * suppThick + frontSightH;
+        b.steel({-0.0065f, asval_parts::BARREL_Y + 0.5f * suppThick + 0.011f, rearSightZ - 0.008f}, {0.0045f, 0.008f, 0.010f}, DARK,
+                Mat4{}, Shape::Box);
+        b.steel({0.0065f, asval_parts::BARREL_Y + 0.5f * suppThick + 0.011f, rearSightZ - 0.008f}, {0.0045f, 0.008f, 0.010f}, DARK,
+                Mat4{}, Shape::Box);
+        b.steel({0.0f, frontY - 0.002f, frontSightZ}, {0.0028f, 0.009f, 0.004f}, DARK, Mat4{}, Shape::Box);
+        // White front sight dot 0.6 mm in front of post (toward eye) to avoid Z-fighting
+        b.part({0.0f, frontY + 0.002f, frontSightZ - 0.0012f}, {0.0024f, 0.0022f, 0.0028f}, 0xE8ECEF, Mat4{}, InstanceKind::Emissive);
+        model.sightHeight = frontY + 0.002f;
     } else {
-        // Russische Seitenmontage-Brücke von der linken Dovetail-Platte über den Deckel
-        b.stahl({-0.023f, 0.025f, -0.024f}, {0.007f, 0.044f, 0.072f}, DUNKEL);
-        b.stahl({-0.011f, 0.047f, -0.016f}, {0.030f, 0.008f, 0.115f}, DUNKEL);
-        b.stahl({0.0f, 0.048f, -0.012f}, {0.022f, 0.008f, 0.135f}, DUNKEL);
-        zeichneSchienenKerben(b, 0.0525f, -0.070f, 0.045f, 0.018f);
-        b.setze(versetze(M4_OPTIK, val::OPTIK));
-        modell.visierHoehe = b.punkt({0.0f, zeichneOptik(b, optik), 0.0f}).y;
-        b.zuruecksetzen();
+        // Russian side-mount rail bridge from left dovetail plate over dust cover
+        b.steel({-0.023f, 0.025f, -0.024f}, {0.007f, 0.044f, 0.072f}, DARK);
+        b.steel({-0.011f, 0.047f, -0.016f}, {0.030f, 0.008f, 0.115f}, DARK);
+        b.steel({0.0f, 0.048f, -0.012f}, {0.022f, 0.008f, 0.135f}, DARK);
+        drawRailNotches(b, 0.0525f, -0.070f, 0.045f, 0.018f);
+        b.setBasis(offsetBox(M4_OPTIC, asval_parts::OPTIC));
+        model.sightHeight = b.point({0.0f, drawOptic(b, optic), 0.0f}).y;
+        b.resetBasis();
     }
 
-    // --- 20-Schuss-Waffel-Polymermagazin (30 erweitert, 10 bei VSS-Umbau) -------
-    const float tief = haltung.magazinTief;
-    const Vec3 versatz{0.0f, -0.22f * tief, 0.03f * tief};
-    const std::string& mag = t.form(Slot::Magazin);
-    float magUnten = -0.155f;
-    if (!haltung.magazinWeg) {
+    // --- 20-round waffle polymer magazine (30 extended, 10 on VSS conversion) --
+    const float drop = pose.magDrop;
+    const Vec3 offset{0.0f, -0.22f * drop, 0.03f * drop};
+    const std::string& mag = t.model(Slot::Magazine);
+    float magBottom = -0.155f;
+    if (!pose.magRemoved) {
         if (mag == "dual_mag") {
-            const Mat4 neig = drehungX(-0.14f);
-            b.polymer(Vec3{-0.015f, -0.095f, 0.048f} + versatz, {0.025f, 0.125f, 0.056f}, DUNKEL, neig);
-            b.polymer(Vec3{0.016f, -0.108f, 0.050f} + versatz, {0.025f, 0.125f, 0.056f}, STAHL, neig);
-            b.polymer(Vec3{0.001f, -0.110f, 0.049f} + versatz, {0.064f, 0.020f, 0.062f}, 0x5A5C45, neig);
-            magUnten = -0.172f;
+            const Mat4 tilt = rotationX(-0.14f);
+            b.polymer(Vec3{-0.015f, -0.095f, 0.048f} + offset, {0.025f, 0.125f, 0.056f}, DARK, tilt);
+            b.polymer(Vec3{0.016f, -0.108f, 0.050f} + offset, {0.025f, 0.125f, 0.056f}, STEEL, tilt);
+            b.polymer(Vec3{0.001f, -0.110f, 0.049f} + offset, {0.064f, 0.020f, 0.062f}, 0x5A5C45, tilt);
+            magBottom = -0.172f;
         } else {
-            const bool lang = mag == "mag_extended";
-            const bool kurz = (vssUmbau || mag == "mag_compact") && !lang;
-            const float hoehe = kurz ? 0.076f : (lang ? 0.168f : 0.118f);
-            const Mat4 neig = drehungX(lang ? -0.18f : -0.12f);
-            const float mitteY = -0.036f - 0.5f * hoehe;
-            b.polymer(Vec3{0.0f, mitteY, 0.048f + (lang ? 0.008f : 0.0f)} + versatz, {0.026f, hoehe, 0.056f}, DUNKEL, neig);
-            // Querrippen (Waffel-Look der echten AS-VAL- & VSS-Magazine!)
-            const int rippen = kurz ? 3 : (lang ? 7 : 5);
-            for (int i = 0; i < rippen; ++i) {
+            const bool extended = mag == "mag_extended";
+            const bool compact = (vssConversion || mag == "mag_compact") && !extended;
+            const float height = compact ? 0.076f : (extended ? 0.168f : 0.118f);
+            const Mat4 tilt = rotationX(extended ? -0.18f : -0.12f);
+            const float centerY = -0.036f - 0.5f * height;
+            b.polymer(Vec3{0.0f, centerY, 0.048f + (extended ? 0.008f : 0.0f)} + offset, {0.026f, height, 0.056f}, DARK, tilt);
+            // Cross ribs (waffle look of real AS-VAL & VSS magazines!)
+            const int ribs = compact ? 3 : (extended ? 7 : 5);
+            for (int i = 0; i < ribs; ++i) {
                 const float f = static_cast<float>(i);
-                b.polymer(Vec3{0.0f, -0.055f - 0.018f * f, 0.048f + 0.0028f * f} + versatz, {0.029f, 0.005f, 0.040f}, STAHL,
-                          neig, Form::Quader);
+                b.polymer(Vec3{0.0f, -0.055f - 0.018f * f, 0.048f + 0.0028f * f} + offset, {0.029f, 0.005f, 0.040f}, STEEL,
+                          tilt, Shape::Box);
             }
-            magUnten = -0.036f - hoehe;
-            b.polymer(Vec3{0.0f, magUnten, 0.055f + (lang ? 0.014f : 0.0f)} + versatz, {0.030f, 0.009f, 0.060f}, GUMMI, neig);
+            magBottom = -0.036f - height;
+            b.polymer(Vec3{0.0f, magBottom, 0.055f + (extended ? 0.014f : 0.0f)} + offset, {0.030f, 0.009f, 0.060f}, RUBBER, tilt);
         }
-        if (t.hat(Slot::Munition)) {
-            b.polymer(Vec3{0.0f, magUnten - 0.006f, 0.056f} + versatz, {0.026f, 0.007f, 0.050f},
-                      t.farbeVon(Slot::Munition, 0xC8A23C), drehungX(-0.14f));
+        if (t.has(Slot::Ammo)) {
+            b.polymer(Vec3{0.0f, magBottom - 0.006f, 0.056f} + offset, {0.026f, 0.007f, 0.050f},
+                      t.colorOf(Slot::Ammo, 0xC8A23C), rotationX(-0.14f));
         }
     }
-    if (t.hat(Slot::Munition)) {
-        b.setze(versetze(M4_MARKE, val::MARKE));
-        zeichneMunitionsMarke(b, t.farbeVon(Slot::Munition, 0xC8A23C));
-        b.zuruecksetzen();
+    if (t.has(Slot::Ammo)) {
+        b.setBasis(offsetBox(M4_AMMO_TAG, asval_parts::AMMO_TAG));
+        drawAmmoTag(b, t.colorOf(Slot::Ammo, 0xC8A23C));
+        b.resetBasis();
     }
 
-    // --- Unterlauf (Klemmring am Dämpfer), Seitenschiene, Anhänger --------------
-    if (t.hat(Slot::Unterlauf) || t.hat(Slot::Seitenschiene)) {
-        // Taktische 3-Seiten-Rohrklemme um den Integralschalldämpfer (wie bei modernen AS VAL / SR-3M)
-        const bool istZweibein = t.form(Slot::Unterlauf) == "bipod";
-        const float klemmeZ = istZweibein ? 0.340f : 0.285f;
-        const float schieneL = istZweibein ? 0.145f : 0.088f;
-        b.zylinderZ({0.0f, val::LAUF_Y, klemmeZ}, daempferDicke + 0.008f, 0.056f, DUNKEL);
-        b.stahl({0.0f, -0.014f, 0.5f * (0.285f + klemmeZ)}, {0.022f, 0.010f, schieneL}, STAHL);
+    // --- Underbarrel (clamp ring on suppressor), side rail, charm --------------
+    if (t.has(Slot::Underbarrel) || t.has(Slot::SideRail)) {
+        // Tactical 3-side barrel clamp around integral suppressor (as on modern AS VAL / SR-3M)
+        const bool isBipod = t.model(Slot::Underbarrel) == "bipod";
+        const float clampZ = isBipod ? 0.340f : 0.285f;
+        const float railL = isBipod ? 0.145f : 0.088f;
+        b.cylinderZ({0.0f, asval_parts::BARREL_Y, clampZ}, suppThick + 0.008f, 0.056f, DARK);
+        b.steel({0.0f, -0.014f, 0.5f * (0.285f + clampZ)}, {0.022f, 0.010f, railL}, STEEL);
     }
-    b.setze(versetze(M4_UNTERLAUF, val::UNTERLAUF));
-    Vec3 linkeHand = b.punkt(zeichneUnterlauf(b, modell, t.form(Slot::Unterlauf), haltung.zweibeinAnteil, kunststoff));
-    if (t.form(Slot::Unterlauf).empty()) linkeHand = {-0.004f, -0.024f, 0.165f};
-    const std::string& seite = t.form(Slot::Seitenschiene);
-    modell.hatSeitenschiene = !seite.empty();
-    b.setze(versetze(M4_SEITE, val::SEITE));
-    modell.seitenschiene = b.punkt(zeichneSeitenschiene(b, seite));
-    if (t.hat(Slot::Anhaenger)) {
-        b.setze(versetze(M4_ANHAENGER, val::ANHAENGER));
-        zeichneAnhaenger(b, t.form(Slot::Anhaenger), t.farbeVon(Slot::Anhaenger, 0xD4AF37), haltung.anhaengerPendel,
-                         haltung.anhaengerKipp);
+    b.setBasis(offsetBox(M4_UNDERBARREL, asval_parts::UNDERBARREL));
+    Vec3 leftHand = b.point(drawUnderbarrel(b, model, t.model(Slot::Underbarrel), pose.bipodRatio, plastic));
+    if (t.model(Slot::Underbarrel).empty()) leftHand = {-0.004f, -0.024f, 0.165f};
+    const std::string& side = t.model(Slot::SideRail);
+    model.hasSideRail = !side.empty();
+    b.setBasis(offsetBox(M4_SIDE, asval_parts::SIDE));
+    model.sideRail = b.point(drawSideRail(b, side));
+    if (t.has(Slot::Charm)) {
+        b.setBasis(offsetBox(M4_CHARM, asval_parts::CHARM));
+        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                  pose.charmTilt);
     }
-    b.zuruecksetzen();
+    b.resetBasis();
 
-    // --- Hände und Unterarme ----------------------------------------------------
-    if (haltung.haende) {
-        Vec3 hand = linkeHand + Vec3{0.0f, -0.13f * tief, -0.10f * tief};
-        if (haltung.handSpannen > 0.0f) hand = mische(hand, spannhebel + Vec3{0.008f, -0.014f, -0.018f}, haltung.handSpannen);
-        zeichneHaendeLangwaffe(b, val::GRIFF + Vec3{0.004f, 0.004f, 0.008f}, hand);
+    // --- Hands and forearms ----------------------------------------------------
+    if (pose.hands) {
+        Vec3 hand = leftHand + Vec3{0.0f, -0.13f * drop, -0.10f * drop};
+        if (pose.handCharging > 0.0f) hand = lerp(hand, chargingHandle + Vec3{0.008f, -0.014f, -0.018f}, pose.handCharging);
+        drawLongGunHands(b, asval_parts::GRIP + Vec3{0.004f, 0.004f, 0.008f}, hand);
     }
 }
 
-Vec3 slotAnkerSturmgewehrLeise(Slot slot) {
+Vec3 slotAnchorAssaultRifleSilenced(Slot slot) {
     switch (slot) {
-    case Slot::Optik: return {0.0f, 0.105f, -0.010f};
-    case Slot::Lauf: return {0.0f, 0.048f, 0.40f};
-    case Slot::Unterlauf: return {0.0f, -0.065f, 0.285f};
-    case Slot::Magazin: return {0.0f, -0.115f, 0.050f};
-    case Slot::Munition: return {-0.028f, 0.010f, 0.040f};
-    case Slot::Schaft: return {0.0f, -0.016f, -0.26f};
-    case Slot::Griff: return {0.0f, -0.118f, -0.095f};
-    case Slot::Seitenschiene: return {-0.034f, 0.012f, 0.29f};
-    case Slot::Abzug: return {0.0f, -0.060f, -0.020f};
-    case Slot::UmbauKit: return {0.0f, 0.030f, 0.07f};
-    case Slot::Kosmetik: return {0.0f, 0.005f, 0.15f};
-    case Slot::Anhaenger: return val::ANHAENGER + Vec3{-0.004f, 0.040f, 0.0f};
-    default: return slotAnkerSturmgewehr(slot);
+    case Slot::Optic: return {0.0f, 0.105f, -0.010f};
+    case Slot::Barrel: return {0.0f, 0.048f, 0.40f};
+    case Slot::Underbarrel: return {0.0f, -0.065f, 0.285f};
+    case Slot::Magazine: return {0.0f, -0.115f, 0.050f};
+    case Slot::Ammo: return {-0.028f, 0.010f, 0.040f};
+    case Slot::Stock: return {0.0f, -0.016f, -0.26f};
+    case Slot::Grip: return {0.0f, -0.118f, -0.095f};
+    case Slot::SideRail: return {-0.034f, 0.012f, 0.29f};
+    case Slot::Trigger: return {0.0f, -0.060f, -0.020f};
+    case Slot::ConversionKit: return {0.0f, 0.030f, 0.07f};
+    case Slot::Cosmetic: return {0.0f, 0.005f, 0.15f};
+    case Slot::Charm: return asval_parts::CHARM + Vec3{-0.004f, 0.040f, 0.0f};
+    default: return slotAnchorAssaultRifle(slot);
     }
-    return slotAnkerSturmgewehr(slot);
+    return slotAnchorAssaultRifle(slot);
 }
 
 } // namespace milly

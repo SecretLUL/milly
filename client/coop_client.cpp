@@ -30,39 +30,39 @@ float mischeAnteilVorwaerts(float a, float b, float t) {
     return b;
 }
 
-// Ereignisse, die der Client bei der eigenen Vorhersage schon direkt bei 0 ms lokal auslöst
-// (deshalb bei eigenem Spieler-Platz vom Server nicht nochmal doppelt abspielen).
-bool istLokalVorhergesagtesEreignis(EreignisArt art) {
-    switch (art) {
-    case EreignisArt::Schuss:
-    case EreignisArt::SchussGedaempft:
-    case EreignisArt::SchrotSchuss:
-    case EreignisArt::GranatAbschuss:
-    case EreignisArt::LeerKlick:
-    case EreignisArt::NachladenStart:
-    case EreignisArt::NachladenEnde:
-    case EreignisArt::Durchladen:
-    case EreignisArt::Pumpen:
-    case EreignisArt::PatroneRein:
-    case EreignisArt::WaffeZiehen:
-    case EreignisArt::FeuermodusWechsel:
-    case EreignisArt::UnterlaufWechsel:
-    case EreignisArt::ZweibeinAuf:
-    case EreignisArt::Schritt:
-    case EreignisArt::SchrittMetall:
-    case EreignisArt::Sprung:
-    case EreignisArt::Landung:
-    case EreignisArt::RutschenStart:
-    case EreignisArt::Klettern:
-    case EreignisArt::AtemAnhalten:
-    case EreignisArt::AtemAus:
-    // Welle 2 juggernaut: Minigun lokal vorhergesagt (0 ms)
-    case EreignisArt::MinigunAnlauf:
-    case EreignisArt::MinigunSchuss:
-    case EreignisArt::MinigunAuslauf:
-    case EreignisArt::MinigunLeer:
-    // Spezial-Magazin Abschluss lokal vorhergesagt (verhindert doppelten Klang beim Koop-Client)
-    case EreignisArt::SpezialMagazinGeladen:
+// Events that the client already triggers locally at 0 ms during own prediction
+// (so do not play twice from the server for own player slot).
+bool isLocallyPredictedEvent(EventKind kind) {
+    switch (kind) {
+    case EventKind::Shot:
+    case EventKind::ShotSuppressed:
+    case EventKind::ShotgunShot:
+    case EventKind::GrenadeLaunch:
+    case EventKind::DryFire:
+    case EventKind::ReloadStart:
+    case EventKind::ReloadEnd:
+    case EventKind::Chamber:
+    case EventKind::Pump:
+    case EventKind::ShellInsert:
+    case EventKind::WeaponDraw:
+    case EventKind::FireModeSwitch:
+    case EventKind::UnderbarrelSwitch:
+    case EventKind::BipodDeploy:
+    case EventKind::Footstep:
+    case EventKind::FootstepMetal:
+    case EventKind::Jump:
+    case EventKind::Land:
+    case EventKind::SlideStart:
+    case EventKind::Mantle:
+    case EventKind::HoldBreath:
+    case EventKind::ReleaseBreath:
+    // Wave 2 juggernaut: minigun locally predicted (0 ms)
+    case EventKind::MinigunSpinup:
+    case EventKind::MinigunShot:
+    case EventKind::MinigunSpindown:
+    case EventKind::MinigunEmpty:
+    // Special magazine completion locally predicted (prevents duplicate sound on co-op client)
+    case EventKind::SpecialMagLoaded:
         return true;
     default:
         return false;
@@ -71,635 +71,635 @@ bool istLokalVorhergesagtesEreignis(EreignisArt art) {
 
 } // namespace
 
-bool KoopClient::verbinde(const std::string& adresse, std::uint16_t port, const std::string& name, const Loadout& loadout,
+bool CoopClient::connect(const std::string& address, std::uint16_t port, const std::string& name, const Loadout& loadout,
                           const std::string& ticket) {
-    trenne();
-    adresse_ = adresse;
+    disconnect();
+    address_ = address;
     port_ = port;
-    name_ = name.empty() ? "Spieler" : name;
-    loadoutText_ = alsTextMitgenommen(loadout); // nur die mitgenommenen Waffen: bleibt kurz genug für die Pakete
+    name_ = name.empty() ? "Player" : name;
+    loadoutText_ = toTextEquipped(loadout); // only equipped weapons: stays short enough for packets
     ticket_ = ticket;
-    fehler_.clear();
-    statusText_ = "Verbinde mit " + adresse + ":" + std::to_string(port) + " ...";
+    error_.clear();
+    statusText_ = "Connecting to " + address + ":" + std::to_string(port) + " ...";
     std::string f;
-    if (!netz_.verbinde(adresse, port, &f)) {
-        fehler_ = f;
+    if (!net_.connect(address, port, &f)) {
+        error_ = f;
         statusText_.clear();
-        phase_ = Phase::Aus;
+        phase_ = Phase::Off;
         return false;
     }
-    phase_ = Phase::Verbinden;
+    phase_ = Phase::Connecting;
     return true;
 }
 
-void KoopClient::trenne() {
-    netz_.trenne();
-    phase_ = Phase::Aus;
-    eigenerPlatz_ = -1;
-    allesFrei_ = false;
-    istSolo_ = false;
-    mitKonto_ = false;
-    raumPrivat_ = false;
-    raumCode_.clear();
+void CoopClient::disconnect() {
+    net_.disconnect();
+    phase_ = Phase::Off;
+    ownSlot_ = -1;
+    allUnlocked_ = false;
+    isSolo_ = false;
+    withAccount_ = false;
+    isRoomPrivate_ = false;
+    roomCode_.clear();
     ticket_.clear();
-    bereit_ = false;
+    ready_ = false;
     hardcore_ = false;
-    hatSnapshot_ = false;
-    neuerSnapshotDa_ = false;
-    renderServerTakt_ = 0;
-    renderServerTaktFrac_ = 0;
-    hatServerUhr_ = false;
-    serverUhrVersatz_ = 0.0;
-    letzteWaffenAktionSeq_ = 0;
-    letzteSchussSeq_ = 0;
-    warAmNachladen_ = false;
-    zuschauerPlatz_ = -1;
-    snapPuffer_.clear();
-    eingabeVerlauf_.clear();
-    for (auto& vp : vorhersage_) vp = VorhersagePunkt{};
-    offeneNetzEreignisse_.clear();
-    offenerNetzFortschritt_.clear();
-    fortschrittSyncQueue_.clear();
-    mitspielerWechselQueue_.clear();
-    lobby_ = PaketLobbyZustand{};
+    hasSnapshot_ = false;
+    newSnapshotArrived_ = false;
+    renderServerTick_ = 0;
+    renderServerTickFrac_ = 0;
+    hasServerClock_ = false;
+    serverClockOffset_ = 0.0;
+    lastWeaponActionSeq_ = 0;
+    lastShotSeq_ = 0;
+    wasReloading_ = false;
+    spectatorSlot_ = -1;
+    snapBuffer_.clear();
+    inputHistory_.clear();
+    for (auto& vp : prediction_) vp = PredictionPoint{};
+    pendingNetEvents_.clear();
+    pendingNetProgress_.clear();
+    progressSyncQueue_.clear();
+    teammateChangeQueue_.clear();
+    lobby_ = PacketLobbyState{};
     statusText_.clear();
 }
 
-void KoopClient::sendeLoadout(const Loadout& loadout) {
-    loadoutText_ = alsTextMitgenommen(loadout); // nur die mitgenommenen Waffen: bleibt kurz genug für die Pakete
-    if (phase_ == Phase::Lobby || phase_ == Phase::ImSpiel) {
-        netz_.sende(packeLoadoutUpdate(loadoutText_), true);
+void CoopClient::sendLoadout(const Loadout& loadout) {
+    loadoutText_ = toTextEquipped(loadout); // only equipped weapons: stays short enough for packets
+    if (phase_ == Phase::Lobby || phase_ == Phase::InGame) {
+        net_.send(packLoadoutUpdate(loadoutText_), true);
     }
 }
 
-void KoopClient::setzeAussehen(const AussehenNetz& aussehen) {
-    if (aussehen == aussehen_) return;
-    aussehen_ = aussehen;
-    if (phase_ == Phase::Lobby || phase_ == Phase::ImSpiel) {
-        netz_.sende(packeAussehenUpdate(aussehen_), true);
+void CoopClient::setAppearance(const NetAppearance& appearance) {
+    if (appearance == appearance_) return;
+    appearance_ = appearance;
+    if (phase_ == Phase::Lobby || phase_ == Phase::InGame) {
+        net_.send(packAppearanceUpdate(appearance_), true);
     }
 }
 
-void KoopClient::setzeBereit(bool bereit) {
-    bereit_ = bereit;
+void CoopClient::setReady(bool ready) {
+    ready_ = ready;
     if (phase_ == Phase::Lobby) {
-        PaketLobbyAktion a;
-        a.bereit = bereit_;
-        netz_.sende(packeLobbyAktion(a), true);
+        PacketLobbyAction a;
+        a.ready = ready_;
+        net_.send(packLobbyAction(a), true);
     }
 }
 
-void KoopClient::sendeHardcore(bool hardcore) {
+void CoopClient::sendHardcore(bool hardcore) {
     if (phase_ == Phase::Lobby) {
-        PaketLobbyAktion a;
-        a.bereit = bereit_;
-        a.hardcoreSetzen = true;
+        PacketLobbyAction a;
+        a.ready = ready_;
+        a.setHardcore = true;
         a.hardcore = hardcore;
-        netz_.sende(packeLobbyAktion(a), true);
+        net_.send(packLobbyAction(a), true);
     }
 }
 
-void KoopClient::starteRunde() {
+void CoopClient::startRound() {
     if (phase_ == Phase::Lobby) {
-        PaketLobbyAktion a;
-        a.bereit = true;
-        a.starten = true;
-        netz_.sende(packeLobbyAktion(a), true);
+        PacketLobbyAction a;
+        a.ready = true;
+        a.start = true;
+        net_.send(packLobbyAction(a), true);
     }
 }
 
-void KoopClient::zurueckZurLobby() {
-    if (phase_ == Phase::ImSpiel) {
-        PaketLobbyAktion a;
-        a.zurueckZurLobby = true;
-        netz_.sende(packeLobbyAktion(a), true);
+void CoopClient::returnToLobby() {
+    if (phase_ == Phase::InGame) {
+        PacketLobbyAction a;
+        a.backToLobby = true;
+        net_.send(packLobbyAction(a), true);
     }
 }
 
-void KoopClient::setzeSoloPause(bool pausiert) {
-    if (phase_ == Phase::ImSpiel && istSolo_) {
-        PaketLobbyAktion a;
-        a.pauseSetzen = true;
-        a.pausiert = pausiert;
-        netz_.sende(packeLobbyAktion(a), true);
+void CoopClient::setSoloPause(bool paused) {
+    if (phase_ == Phase::InGame && isSolo_) {
+        PacketLobbyAction a;
+        a.setPaused = true;
+        a.paused = paused;
+        net_.send(packLobbyAction(a), true);
     }
 }
 
-void KoopClient::beendeRundeAufServer() {
-    if (phase_ == Phase::ImSpiel && istSolo_) {
-        PaketLobbyAktion a;
-        a.rundeBeenden = true;
-        netz_.sende(packeLobbyAktion(a), true);
+void CoopClient::endRoundOnServer() {
+    if (phase_ == Phase::InGame && isSolo_) {
+        PacketLobbyAction a;
+        a.endRound = true;
+        net_.send(packLobbyAction(a), true);
     }
 }
 
-void KoopClient::starteNochmalImSolo() {
-    if (phase_ == Phase::ImSpiel && istSolo_) {
-        PaketLobbyAktion a;
-        a.starten = true;
-        netz_.sende(packeLobbyAktion(a), true);
+void CoopClient::restartSolo() {
+    if (phase_ == Phase::InGame && isSolo_) {
+        PacketLobbyAction a;
+        a.start = true;
+        net_.send(packLobbyAction(a), true);
     }
 }
 
-bool KoopClient::nehmeRundeGestartet() {
-    const bool r = sigRundeGestartet_;
-    sigRundeGestartet_ = false;
+bool CoopClient::consumeRoundStarted() {
+    const bool r = sigRoundStarted_;
+    sigRoundStarted_ = false;
     return r;
 }
 
-bool KoopClient::nehmeZurueckInLobby() {
-    const bool r = sigZurueckInLobby_;
-    sigZurueckInLobby_ = false;
+bool CoopClient::consumeReturnedToLobby() {
+    const bool r = sigReturnedToLobby_;
+    sigReturnedToLobby_ = false;
     return r;
 }
 
-bool KoopClient::nehmeVerbindungVerloren() {
-    const bool r = sigGetrennt_;
-    sigGetrennt_ = false;
+bool CoopClient::consumeConnectionLost() {
+    const bool r = sigDisconnected_;
+    sigDisconnected_ = false;
     return r;
 }
 
-bool KoopClient::nehmeFortschrittSync(PaketFortschrittSync& out) {
-    if (fortschrittSyncQueue_.empty()) return false;
-    out = std::move(fortschrittSyncQueue_.front());
-    fortschrittSyncQueue_.pop_front();
+bool CoopClient::consumeProgressSync(PacketProgressSync& out) {
+    if (progressSyncQueue_.empty()) return false;
+    out = std::move(progressSyncQueue_.front());
+    progressSyncQueue_.pop_front();
     return true;
 }
 
-bool KoopClient::nehmeMitspielerWechsel(MitspielerWechsel& out) {
-    if (mitspielerWechselQueue_.empty()) return false;
-    out = std::move(mitspielerWechselQueue_.front());
-    mitspielerWechselQueue_.pop_front();
+bool CoopClient::consumeTeammateChange(TeammateChange& out) {
+    if (teammateChangeQueue_.empty()) return false;
+    out = std::move(teammateChangeQueue_.front());
+    teammateChangeQueue_.pop_front();
     return true;
 }
 
-bool KoopClient::wendeErstenSnapshotSofortAn(Welt& welt) {
-    if (phase_ != Phase::ImSpiel || !welt.spiel() || !neuerSnapshotDa_) return false;
-    wendeSnapshotAn(welt, letzterSnap_);
-    neuerSnapshotDa_ = false;
-    welt.aktualisiereZustand();
+bool CoopClient::applyFirstSnapshotImmediately(World& world) {
+    if (phase_ != Phase::InGame || !world.game() || !newSnapshotArrived_) return false;
+    applySnapshot(world, lastSnap_);
+    newSnapshotArrived_ = false;
+    world.refreshState();
     return true;
 }
 
-void KoopClient::wendeSnapshotAn(Welt& welt, const PaketSnapshot& snap) {
-    Spiel* spiel = welt.spiel();
-    if (!spiel) return;
-    SpielZustand& z = spiel->zustandVeraenderbar();
+void CoopClient::applySnapshot(World& world, const PacketSnapshot& snap) {
+    Game* game = world.game();
+    if (!game) return;
+    GameState& s = game->mutableState();
 
-    const bool leihWechsel = (z.spieler.hatLeihwaffe != snap.spieler.hatLeihwaffe) ||
-                             (z.spieler.leihwaffePlatz != snap.spieler.leihwaffePlatz) ||
-                             (z.spieler.leihwaffeSaat != snap.spieler.leihwaffeSaat);
-    const bool bodenWechsel = (z.spieler.amBodenLiegt != snap.spieler.amBodenLiegt) || leihWechsel;
-    const bool neuEingestiegen =
-        !hatSnapshot_ || (z.spieler.ausgeblutet && !snap.spieler.ausgeblutet) ||
-        (z.spieler.amBodenLiegt && !snap.spieler.amBodenLiegt) || (z.spieler.tot && !snap.spieler.tot);
-    hatSnapshot_ = true;
+    const bool rentalChanged = (s.player.hasRentalWeapon != snap.player.hasRentalWeapon) ||
+                               (s.player.rentalWeaponSlot != snap.player.rentalWeaponSlot) ||
+                               (s.player.rentalWeaponSeed != snap.player.rentalWeaponSeed);
+    const bool downedChanged = (s.player.downed != snap.player.downed) || rentalChanged;
+    const bool respawned =
+        !hasSnapshot_ || (s.player.bledOut && !snap.player.bledOut) ||
+        (s.player.downed && !snap.player.downed) || (s.player.dead && !snap.player.dead);
+    hasSnapshot_ = true;
 
-    // 1. Eigene Position: Client-Side-Prediction gegen Server-Position prüfen.
-    Vec3 gemerktOrt = z.spieler.ort;
-    bool seqGefunden = false;
-    if (snap.bestaetigteSeq > 0) {
-        const VorhersagePunkt& vp = vorhersage_[snap.bestaetigteSeq % vorhersage_.size()];
-        if (vp.seq == snap.bestaetigteSeq) {
-            gemerktOrt = vp.ort;
-            seqGefunden = true;
+    // 1. Own position: verify client-side prediction against server position.
+    Vec3 rememberedPos = s.player.pos;
+    bool seqFound = false;
+    if (snap.ackedSeq > 0) {
+        const PredictionPoint& vp = prediction_[snap.ackedSeq % prediction_.size()];
+        if (vp.seq == snap.ackedSeq) {
+            rememberedPos = vp.pos;
+            seqFound = true;
         }
     }
-    const Vec3 fehlerOrt = snap.spieler.ort - (seqGefunden ? gemerktOrt : z.spieler.ort);
-    const float abstand = laenge(fehlerOrt);
-    if (neuEingestiegen || snap.spieler.ausgeblutet || abstand > 1.8f) {
-        // Großer Sprung / Wiedereinstieg / erster Snapshot: direkt setzen und Verlauf leeren.
-        z.spieler.ort = snap.spieler.ort;
-        z.spieler.tempo = snap.spieler.tempo;
-        z.spieler.bewegt = snap.spieler.bewegt;
-        spiel->physik().versetzeFigur(snap.spieler.ort);
-        for (auto& vp : vorhersage_) vp = VorhersagePunkt{};
-    } else if (abstand > 0.08f) {
-        // Weiche Korrektur Richtung Server + gesamten gespeicherten Vorhersage-Verlauf mitverschieben,
-        // damit derselbe Fehler niemals doppelt korrigiert wird (kein Rubberbanding!).
-        const Vec3 korr = fehlerOrt * 0.25f;
-        z.spieler.ort = z.spieler.ort + korr;
-        spiel->physik().versetzeFigur(z.spieler.ort);
-        for (auto& vp : vorhersage_) {
-            if (vp.seq >= snap.bestaetigteSeq && vp.seq > 0) vp.ort = vp.ort + korr;
+    const Vec3 errorPos = snap.player.pos - (seqFound ? rememberedPos : s.player.pos);
+    const float dist = length(errorPos);
+    if (respawned || snap.player.bledOut || dist > 1.8f) {
+        // Large jump / respawn / first snapshot: set directly and clear history.
+        s.player.pos = snap.player.pos;
+        s.player.vel = snap.player.vel;
+        s.player.moving = snap.player.moving;
+        game->physics().teleportCharacter(snap.player.pos);
+        for (auto& vp : prediction_) vp = PredictionPoint{};
+    } else if (dist > 0.08f) {
+        // Smooth correction toward server + shift entire stored prediction history,
+        // so the same error is never corrected twice (no rubberbanding!).
+        const Vec3 corr = errorPos * 0.25f;
+        s.player.pos = s.player.pos + corr;
+        game->physics().teleportCharacter(s.player.pos);
+        for (auto& vp : prediction_) {
+            if (vp.seq >= snap.ackedSeq && vp.seq > 0) vp.pos = vp.pos + corr;
         }
     }
 
-    // 2. Autoritative Spieler-Werte (Gesundheit, Panzerung, Granaten, Koop-Status).
-    z.spieler.gesundheit = snap.spieler.gesundheit;
-    z.spieler.gesundheitMax = snap.spieler.gesundheitMax;
-    z.spieler.panzerung = snap.spieler.panzerung;
-    z.spieler.panzerungMax = snap.spieler.panzerungMax;
-    z.spieler.ersatzPlatten = snap.spieler.ersatzPlatten;
-    z.spieler.plattenAnteil = snap.spieler.plattenAnteil;
-    z.spieler.splitterGranaten = snap.spieler.splitterGranaten;
-    z.spieler.taktischeGranaten = snap.spieler.taktischeGranaten;
-    z.spieler.taktischArt = snap.spieler.taktischArt;
-    z.spieler.granateInHand = snap.spieler.granateInHand;
-    z.spieler.granateKochen = snap.spieler.granateKochen;
-    z.spieler.wurfAnteil = snap.spieler.wurfAnteil;
-    z.spieler.messerAnteil = snap.spieler.messerAnteil;
-    z.spieler.tot = snap.spieler.tot;
-    z.spieler.amBodenLiegt = snap.spieler.amBodenLiegt;
-    z.spieler.ausblutRest = snap.spieler.ausblutRest;
-    z.spieler.ausgeblutet = snap.spieler.ausgeblutet;
-    z.spieler.aufhebeFortschritt = snap.spieler.aufhebeFortschritt;
-    z.spieler.hebeAufAnteil = snap.spieler.hebeAufAnteil;
-    z.spieler.hebeAufZiel = snap.spieler.hebeAufZiel;
-    z.spieler.kannAufheben = snap.spieler.kannAufheben;
-    z.spieler.aufhebSchutzRest = snap.spieler.aufhebSchutzRest;
-    // v9: Ausrüstung, Feld, Buffs & Killstreaks
-    z.spieler.toedlichArt = snap.spieler.toedlichArt;
-    z.spieler.feldArt = snap.spieler.feldArt;
-    z.spieler.feldLadung = snap.spieler.feldLadung;
-    z.spieler.stimRest = snap.spieler.stimRest;
-    z.spieler.stimAnteil = snap.spieler.stimAnteil;
-    z.spieler.hatC4Aktiv = snap.spieler.hatC4Aktiv;
-    z.spieler.kannInteragieren = snap.spieler.kannInteragieren;
-    z.spieler.interaktionArt = snap.spieler.interaktionArt;
-    z.spieler.killstreak = snap.spieler.killstreak;
-    z.spieler.streakBereitMaske = snap.spieler.streakBereitMaske;
-    z.spieler.buffMaske = snap.spieler.buffMaske;
-    z.spieler.buffSchadenRest = snap.spieler.buffSchadenRest;
-    z.spieler.buffTempoRest = snap.spieler.buffTempoRest;
-    z.spieler.overdriveRest = snap.spieler.overdriveRest;
-    z.spieler.hatLeihwaffe = snap.spieler.hatLeihwaffe;
-    z.spieler.leihwaffePlatz = snap.spieler.leihwaffePlatz;
-    z.spieler.leihwaffeSaat = snap.spieler.leihwaffeSaat;
-    z.spieler.messerStichArt = snap.spieler.messerStichArt;
-    // Boss-Offensive Phase 1: Phantom-Betäubung, EMP-Störung & Sentry-Aggro-Prioritätsziel
-    z.spieler.betaebtRest = snap.spieler.betaebtRest;
-    z.spieler.empRest = snap.spieler.empRest;
-    z.spieler.sentryZielAktiv = snap.spieler.sentryZielAktiv;
-    // Phase 2 BIG BOSS: VEX 2-Wellen-Buff
-    z.spieler.vexBuffArt = snap.spieler.vexBuffArt;
-    z.spieler.vexBuffWellen = snap.spieler.vexBuffWellen;
-    // v14 (Grundgerüst 29.11.2026): eigene Blöcke der Feature-Gruppen (Napalm-Zielen ist lokal vorhergesagt, s. u.)
-    z.spieler.feldNeu = snap.spieler.feldNeu;
-    z.spieler.ksGeschuetz = snap.spieler.ksGeschuetz;
-    z.spieler.ksJuggernaut = snap.spieler.ksJuggernaut;
+    // 2. Authoritative player values (health, armor, grenades, co-op status).
+    s.player.health = snap.player.health;
+    s.player.healthMax = snap.player.healthMax;
+    s.player.armor = snap.player.armor;
+    s.player.armorMax = snap.player.armorMax;
+    s.player.sparePlates = snap.player.sparePlates;
+    s.player.plateRatio = snap.player.plateRatio;
+    s.player.fragGrenades = snap.player.fragGrenades;
+    s.player.tacticalGrenades = snap.player.tacticalGrenades;
+    s.player.tacticalKind = snap.player.tacticalKind;
+    s.player.grenadeInHand = snap.player.grenadeInHand;
+    s.player.grenadeCook = snap.player.grenadeCook;
+    s.player.throwRatio = snap.player.throwRatio;
+    s.player.knifeRatio = snap.player.knifeRatio;
+    s.player.dead = snap.player.dead;
+    s.player.downed = snap.player.downed;
+    s.player.bleedoutRemaining = snap.player.bleedoutRemaining;
+    s.player.bledOut = snap.player.bledOut;
+    s.player.reviveProgress = snap.player.reviveProgress;
+    s.player.revivingRatio = snap.player.revivingRatio;
+    s.player.revivingTarget = snap.player.revivingTarget;
+    s.player.canRevive = snap.player.canRevive;
+    s.player.reviveShieldRemaining = snap.player.reviveShieldRemaining;
+    // v9: Equipment, field, buffs & killstreaks
+    s.player.lethalKind = snap.player.lethalKind;
+    s.player.fieldKind = snap.player.fieldKind;
+    s.player.fieldCharge = snap.player.fieldCharge;
+    s.player.stimRemaining = snap.player.stimRemaining;
+    s.player.stimRatio = snap.player.stimRatio;
+    s.player.hasC4Active = snap.player.hasC4Active;
+    s.player.canInteract = snap.player.canInteract;
+    s.player.interactKind = snap.player.interactKind;
+    s.player.killstreak = snap.player.killstreak;
+    s.player.streakReadyMask = snap.player.streakReadyMask;
+    s.player.buffMask = snap.player.buffMask;
+    s.player.buffDamageRemaining = snap.player.buffDamageRemaining;
+    s.player.buffSpeedRemaining = snap.player.buffSpeedRemaining;
+    s.player.overdriveRemaining = snap.player.overdriveRemaining;
+    s.player.hasRentalWeapon = snap.player.hasRentalWeapon;
+    s.player.rentalWeaponSlot = snap.player.rentalWeaponSlot;
+    s.player.rentalWeaponSeed = snap.player.rentalWeaponSeed;
+    s.player.knifeStabKind = snap.player.knifeStabKind;
+    // Boss offensive Phase 1: Phantom stun, EMP disruption & Sentry aggro priority target
+    s.player.stunRemaining = snap.player.stunRemaining;
+    s.player.empRemaining = snap.player.empRemaining;
+    s.player.sentryLockActive = snap.player.sentryLockActive;
+    // Phase 2 BIG BOSS: VEX 2-wave buff
+    s.player.vexBuffKind = snap.player.vexBuffKind;
+    s.player.vexBuffWaves = snap.player.vexBuffWaves;
+    // v14: feature group blocks (Napalm aiming is locally predicted, see below)
+    s.player.fieldExtra = snap.player.fieldExtra;
+    s.player.ksTurret = snap.player.ksTurret;
+    s.player.ksJuggernaut = snap.player.ksJuggernaut;
 
-    // 3. Munition, Reserve & aktive Waffe sanft abgleichen (z. B. nach Aufheben von Beute, Wellenpause,
-    //    Am-Boden-Pistole oder falls Client & Server beim Waffenwechsel/Nachladen auseinandergelaufen sind).
-    // Wichtig: Waffen-Aktionen (Nachladen, Wechsel, Messer) und normales Schießen getrennt verfolgen, damit
-    // Geisterschüsse nach einem abgebrochenen Nachladen die Server-Korrektur niemals endlos verzögern!
-    const bool waffenAktionBestaetigt =
-        letzteWaffenAktionSeq_ == 0 ||
-        static_cast<std::int32_t>(snap.bestaetigteSeq - letzteWaffenAktionSeq_) >= 0;
-    const bool schussBestaetigt =
-        letzteSchussSeq_ == 0 ||
-        static_cast<std::int32_t>(snap.bestaetigteSeq - letzteSchussSeq_) >= 0;
-    const bool phasenWechsel = (z.wellen.phase != snap.wellen.phase) || neuEingestiegen || bodenWechsel;
-    if (phasenWechsel || waffenAktionBestaetigt) {
-        z.spieler.messerAusgeruestet = snap.spieler.messerAusgeruestet;
-        z.spieler.moerserZielt = snap.spieler.moerserZielt;
-        z.spieler.moerserDachBlockiert = snap.spieler.moerserDachBlockiert;
-        z.spieler.ksLuftschlag = snap.spieler.ksLuftschlag; // v14: Napalm-Zielgerät (wie der Mörser)
+    // 3. Gently reconcile ammo, reserve & active weapon (e.g. after picking up loot, wave pause,
+    //    downed pistol, or if client & server diverged on weapon swap/reload).
+    // Important: track weapon actions (reload, swap, knife) and normal shooting separately, so
+    // ghost shots after a cancelled reload never delay server correction indefinitely!
+    const bool weaponActionAcked =
+        lastWeaponActionSeq_ == 0 ||
+        static_cast<std::int32_t>(snap.ackedSeq - lastWeaponActionSeq_) >= 0;
+    const bool shotAcked =
+        lastShotSeq_ == 0 ||
+        static_cast<std::int32_t>(snap.ackedSeq - lastShotSeq_) >= 0;
+    const bool phaseChanged = (s.waves.phase != snap.waves.phase) || respawned || downedChanged;
+    if (phaseChanged || weaponActionAcked) {
+        s.player.knifeEquipped = snap.player.knifeEquipped;
+        s.player.mortarAiming = snap.player.mortarAiming;
+        s.player.mortarRoofBlocked = snap.player.mortarRoofBlocked;
+        s.player.ksAirstrike = snap.player.ksAirstrike; // v14: Napalm designator (like mortar)
     }
-    if (phasenWechsel || (waffenAktionBestaetigt && schussBestaetigt)) {
-        if (phasenWechsel) {
-            z.spieler.rueckstossGier = snap.spieler.rueckstossGier;
-            z.spieler.rueckstossNeigung = snap.spieler.rueckstossNeigung;
+    if (phaseChanged || (weaponActionAcked && shotAcked)) {
+        if (phaseChanged) {
+            s.player.recoilYaw = snap.player.recoilYaw;
+            s.player.recoilPitch = snap.player.recoilPitch;
         } else {
-            const float dg = snap.spieler.rueckstossGier - z.spieler.rueckstossGier;
-            const float dn = snap.spieler.rueckstossNeigung - z.spieler.rueckstossNeigung;
-            if (std::fabs(dg) > 0.04f || std::fabs(dn) > 0.04f) {
-                z.spieler.rueckstossGier = snap.spieler.rueckstossGier;
-                z.spieler.rueckstossNeigung = snap.spieler.rueckstossNeigung;
+            const float dy = snap.player.recoilYaw - s.player.recoilYaw;
+            const float dp = snap.player.recoilPitch - s.player.recoilPitch;
+            if (std::fabs(dy) > 0.04f || std::fabs(dp) > 0.04f) {
+                s.player.recoilYaw = snap.player.recoilYaw;
+                s.player.recoilPitch = snap.player.recoilPitch;
             } else {
-                z.spieler.rueckstossGier += dg * 0.35f;
-                z.spieler.rueckstossNeigung += dn * 0.35f;
+                s.player.recoilYaw += dy * 0.35f;
+                s.player.recoilPitch += dp * 0.35f;
             }
         }
     }
-    const int zielPlaetze = std::clamp(snap.waffenAnzahl, 2, ZUSTAND_WAFFEN_PLAETZE);
-    bool waffenUnterschied = (z.aktiveWaffe != snap.aktiveWaffe) ||
-                             (z.waffe.klasse != snap.waffe.klasse) ||
-                             (z.waffenAnzahl != zielPlaetze) ||
-                             leihWechsel ||
-                             (z.waffe.magazin != snap.waffe.magazin) ||
-                             (z.waffe.unterlaufArt != snap.waffe.unterlaufArt) ||
-                             (z.waffe.feuermodus != snap.waffe.feuermodus);
-    if (!waffenUnterschied) {
-        for (int i = 0; i < zielPlaetze; ++i) {
-            if (i == z.aktiveWaffe) continue;
-            const WaffenZustand& lokal = z.waffenPlaetze[static_cast<std::size_t>(i)];
-            const WaffenZustand& srv = snap.waffenPlaetze[static_cast<std::size_t>(i)];
-            if (lokal.klasse != srv.klasse || lokal.magazin != srv.magazin) {
-                waffenUnterschied = true;
+    const int targetSlots = std::clamp(snap.weaponCount, 2, STATE_WEAPON_SLOTS);
+    bool weaponMismatch = (s.activeWeapon != snap.activeWeapon) ||
+                          (s.weapon.weaponClass != snap.weapon.weaponClass) ||
+                          (s.weaponCount != targetSlots) ||
+                          rentalChanged ||
+                          (s.weapon.magazine != snap.weapon.magazine) ||
+                          (s.weapon.underbarrelKind != snap.weapon.underbarrelKind) ||
+                          (s.weapon.fireMode != snap.weapon.fireMode);
+    if (!weaponMismatch) {
+        for (int i = 0; i < targetSlots; ++i) {
+            if (i == s.activeWeapon) continue;
+            const WeaponState& local = s.weaponSlots[static_cast<std::size_t>(i)];
+            const WeaponState& srv = snap.weaponSlots[static_cast<std::size_t>(i)];
+            if (local.weaponClass != srv.weaponClass || local.magazine != srv.magazine) {
+                weaponMismatch = true;
                 break;
             }
         }
     }
-    if (waffenUnterschied && (phasenWechsel || waffenAktionBestaetigt)) {
-        spiel->synchronisiereClientWaffe(snap.aktiveWaffe, snap.waffe, snap.waffenPlaetze, snap.waffenAnzahl,
-                                         snap.spieler.leihwaffePlatz, snap.spieler.leihwaffeSaat);
+    if (weaponMismatch && (phaseChanged || weaponActionAcked)) {
+        game->syncClientWeapon(snap.activeWeapon, snap.weapon, snap.weaponSlots, snap.weaponCount,
+                               snap.player.rentalWeaponSlot, snap.player.rentalWeaponSeed);
     }
-    if (z.aktiveWaffe == snap.aktiveWaffe && z.waffe.klasse == snap.waffe.klasse) {
-        z.waffe.reserve = snap.waffe.reserve;
-        z.waffe.reserveMax = snap.waffe.reserveMax;
-        z.waffe.unterlaufReserve = snap.waffe.unterlaufReserve;
-        z.waffe.unterlaufReserveMax = snap.waffe.unterlaufReserveMax;
-        z.waffe.unterlaufMunition = snap.waffe.unterlaufMunition;
-        // Nachlade-Desync (z. B. Platte/Ausrüstung bricht Nachladen serverseitig ab) sofort heilen.
-        if (phasenWechsel || (waffenAktionBestaetigt && z.waffe.laedtNach != snap.waffe.laedtNach)) {
-            spiel->synchronisiereClientNachladen(snap.waffe.laedtNach, snap.waffe.nachladeAnteil, snap.waffe.munition);
-            if (snap.waffe.laedtNach) {
-                z.spieler.rueckstossGier = snap.spieler.rueckstossGier;
-                z.spieler.rueckstossNeigung = snap.spieler.rueckstossNeigung;
+    if (s.activeWeapon == snap.activeWeapon && s.weapon.weaponClass == snap.weapon.weaponClass) {
+        s.weapon.reserve = snap.weapon.reserve;
+        s.weapon.reserveMax = snap.weapon.reserveMax;
+        s.weapon.underbarrelReserve = snap.weapon.underbarrelReserve;
+        s.weapon.underbarrelReserveMax = snap.weapon.underbarrelReserveMax;
+        s.weapon.underbarrelAmmo = snap.weapon.underbarrelAmmo;
+        // Heal reload desync immediately (e.g. plate/equipment cancels reload on server).
+        if (phaseChanged || (weaponActionAcked && s.weapon.reloading != snap.weapon.reloading)) {
+            game->syncClientReload(snap.weapon.reloading, snap.weapon.reloadRatio, snap.weapon.ammo);
+            if (snap.weapon.reloading) {
+                s.player.recoilYaw = snap.player.recoilYaw;
+                s.player.recoilPitch = snap.player.recoilPitch;
             }
         }
-        // Munition abgleichen; hat der Client mehr Munition als der Server (Geister-Magazin), auch bei Dauerfeuer korrigieren.
-        if (phasenWechsel ||
-            (waffenAktionBestaetigt && !z.waffe.laedtNach && !snap.waffe.laedtNach &&
-             (schussBestaetigt || z.waffe.munition > snap.waffe.munition))) {
-            z.waffe.munition = snap.waffe.munition;
+        // Reconcile ammo; if client has more ammo than server (ghost magazine), also correct during sustained fire.
+        if (phaseChanged ||
+            (weaponActionAcked && !s.weapon.reloading && !snap.weapon.reloading &&
+             (shotAcked || s.weapon.ammo > snap.weapon.ammo))) {
+            s.weapon.ammo = snap.weapon.ammo;
         }
     }
-    if (z.ruhendeWaffe.klasse == snap.ruhendeWaffe.klasse) {
-        z.ruhendeWaffe.munition = snap.ruhendeWaffe.munition;
-        z.ruhendeWaffe.reserve = snap.ruhendeWaffe.reserve;
-        z.ruhendeWaffe.reserveMax = snap.ruhendeWaffe.reserveMax;
+    if (s.stowedWeapon.weaponClass == snap.stowedWeapon.weaponClass) {
+        s.stowedWeapon.ammo = snap.stowedWeapon.ammo;
+        s.stowedWeapon.reserve = snap.stowedWeapon.reserve;
+        s.stowedWeapon.reserveMax = snap.stowedWeapon.reserveMax;
     }
-    z.waffenAnzahl = zielPlaetze;
-    for (int i = 0; i < z.waffenAnzahl; ++i) {
-        WaffenZustand& lokal = z.waffenPlaetze[static_cast<std::size_t>(i)];
-        const WaffenZustand& srv = snap.waffenPlaetze[static_cast<std::size_t>(i)];
-        if (i == z.aktiveWaffe) {
-            lokal = z.waffe;
-        } else if (lokal.klasse == srv.klasse) {
-            lokal.munition = srv.munition;
-            lokal.reserve = srv.reserve;
-            lokal.reserveMax = srv.reserveMax;
-        } else if (phasenWechsel || waffenAktionBestaetigt) {
-            lokal = srv;
+    s.weaponCount = targetSlots;
+    for (int i = 0; i < s.weaponCount; ++i) {
+        WeaponState& local = s.weaponSlots[static_cast<std::size_t>(i)];
+        const WeaponState& srv = snap.weaponSlots[static_cast<std::size_t>(i)];
+        if (i == s.activeWeapon) {
+            local = s.weapon;
+        } else if (local.weaponClass == srv.weaponClass) {
+            local.ammo = srv.ammo;
+            local.reserve = srv.reserve;
+            local.reserveMax = srv.reserveMax;
+        } else if (phaseChanged || weaponActionAcked) {
+            local = srv;
         }
     }
 
-    // 4. Wellen & Statistik.
-    z.wellen = snap.wellen;
-    z.anzeige.kills = snap.kills;
-    z.anzeige.kopfschuesse = snap.kopfschuesse;
-    z.anzeige.xpGesamt = snap.xpGesamt;
-    z.anzeige.serie = snap.serie;
-    z.anzeige.besteSerie = snap.besteSerie;
-    z.anzeige.medaillen = snap.medaillen;
-    z.anzeige.laengsterTreffer = snap.laengsterTreffer;
-    z.anzeige.schadenSumme = snap.schaden;
-    z.anzeige.wiederbelebungen = snap.wiederbelebungen;
-    z.anzeige.vorlagen = snap.vorlagen;
-    z.anzeige.retterKills = snap.retterKills;
-    z.anzeige.explosionsKills = snap.explosionsKills;
-    z.anzeige.spezialistenKills = snap.spezialistenKills;
-    z.anzeige.erlittenerSchaden = static_cast<float>(snap.erlittenerSchaden);
-    z.anzeige.waffen = snap.waffenZaehler;
-    z.anzeige.blendung = std::max(z.anzeige.blendung, snap.blendung);
-    z.anzeige.pfeifen = std::max(z.anzeige.pfeifen, snap.pfeifen);
+    // 4. Waves & stats.
+    s.waves = snap.waves;
+    s.hud.kills = snap.kills;
+    s.hud.headshots = snap.headshots;
+    s.hud.xpTotal = snap.xpTotal;
+    s.hud.streak = snap.streak;
+    s.hud.bestStreak = snap.bestStreak;
+    s.hud.medals = snap.medals;
+    s.hud.longestHit = snap.longestHit;
+    s.hud.damageSum = static_cast<float>(snap.damage);
+    s.hud.revives = snap.revives;
+    s.hud.assists = snap.assists;
+    s.hud.saviorKills = snap.saviorKills;
+    s.hud.explosionKills = snap.explosionKills;
+    s.hud.specialistKills = snap.specialistKills;
+    s.hud.damageTaken = static_cast<float>(snap.damageTaken);
+    s.hud.weapons = snap.weaponCounters;
+    s.hud.flashblind = std::max(s.hud.flashblind, snap.flashbang);
+    s.hud.tinnitus = std::max(s.hud.tinnitus, snap.earRinging);
 
-    // 5. Mitspieler.
-    z.mitspieler = snap.mitspieler;
+    // 5. Teammates.
+    s.teammates = snap.teammates;
 
-    // 6. Lebende Gegner (feste Indizes, damit Interpolation in mische() sauber greift).
-    std::size_t maxIdx = z.soldaten.size();
-    for (const auto& ge : snap.gegner) maxIdx = std::max<std::size_t>(maxIdx, static_cast<std::size_t>(ge.index) + 1);
-    if (z.soldaten.size() < maxIdx) z.soldaten.resize(maxIdx);
-    for (SoldatZustand& g : z.soldaten) {
-        g.lebt = false;
-        g.leiche = false;
+    // 6. Living enemies (fixed indices, so interpolation in interpolate() works cleanly).
+    std::size_t maxIdx = s.soldiers.size();
+    for (const auto& ge : snap.enemies) maxIdx = std::max<std::size_t>(maxIdx, static_cast<std::size_t>(ge.index) + 1);
+    if (s.soldiers.size() < maxIdx) s.soldiers.resize(maxIdx);
+    for (SoldierState& g : s.soldiers) {
+        g.alive = false;
+        g.corpse = false;
     }
-    for (const auto& ge : snap.gegner) {
-        z.soldaten[ge.index] = ge.zustand;
-        z.soldaten[ge.index].lebt = true;
+    for (const auto& ge : snap.enemies) {
+        s.soldiers[ge.index] = ge.state;
+        s.soldiers[ge.index].alive = true;
     }
 
-    // 7. Welt-Objekte (Granaten, Rauch, Fässer, Beute, Helme).
-    z.granaten = snap.granaten;
-    z.rauch = snap.rauch;
-    for (std::size_t i = 0; i < z.faesser.size() && i < 32; ++i) {
-        z.faesser[i].steht = (snap.faesserStehenMaske & (1u << i)) != 0;
+    // 7. World objects (grenades, smoke, barrels, loot, helmets).
+    s.grenades = snap.grenades;
+    s.smoke = snap.smoke;
+    for (std::size_t i = 0; i < s.barrels.size() && i < 32; ++i) {
+        s.barrels[i].standing = (snap.barrelsStandingMask & (1u << i)) != 0;
     }
-    z.beute = snap.beute;
-    z.helme = snap.helme;
-    z.feuerfelder = snap.feuerfelder;
-    z.weltObjekte = snap.weltObjekte;
-    z.pings = snap.pings;
-    z.moerserZiele = snap.moerserZiele;
-    z.sentries = snap.sentries;
-    z.vex = snap.vex;
-    z.zuschauer = snap.zuschauer;
-    // v14 (Grundgerüst 29.11.2026): Welt-Block kommt im eigenen Paket; der Snapshot sagt, ob es ihn gerade gibt.
-    if (snap.hatFeldKs) {
-        z.feldKs = letzteFeldKs_.welt;
+    s.loot = snap.loot;
+    s.helmets = snap.helmets;
+    s.fireZones = snap.firePatches;
+    s.worldObjects = snap.worldObjects;
+    s.pings = snap.pings;
+    s.mortarTargets = snap.mortarTargets;
+    s.sentries = snap.sentries;
+    s.vex = snap.vex;
+    s.spectator = snap.spectator;
+    // v14: world block arrives in its own packet; snapshot indicates whether it is currently active.
+    if (snap.hasFieldKs) {
+        s.fieldKs = lastFieldKs_.world;
     } else {
-        z.feldKs = FeldKsWelt{};
-        letzteFeldKs_ = PaketFeldKsWelt{}; // auch den Takt: nach „Nochmal“ beginnt die Zählung neu
+        s.fieldKs = FieldKsWorld{};
+        lastFieldKs_ = PacketFieldKsWorld{}; // also reset tick: after "Again", counting starts fresh
     }
 }
 
-void KoopClient::wendeEreignisseAn(Welt& welt, const PaketEreignis& ep) {
-    Spiel* spiel = welt.spiel();
-    if (!spiel) return;
-    SpielZustand& z = spiel->zustandVeraenderbar();
+void CoopClient::applyEvents(World& world, const PacketEvents& ep) {
+    Game* game = world.game();
+    if (!game) return;
+    GameState& s = game->mutableState();
 
-    for (const Ereignis& ev : ep.ereignisse) {
-        if (ev.art == EreignisArt::GegnerGestorben) {
-            // Lokale Ragdoll auf dem Client erzeugen!
-            const GegnerTyp typ = static_cast<GegnerTyp>(ev.wert & 0xF);
-            const int teil = (ev.wert >> 4) & 0xFF;
-            const bool helm = (ev.wert & (1 << 12)) != 0;
-            spiel->erzeugeClientLeiche(typ, helm, ev.ort, ev.staerke, ev.verzoegerung, teil, ev.richtung);
+    for (const Event& ev : ep.events) {
+        if (ev.kind == EventKind::EnemyDied) {
+            // Spawn local ragdoll on client!
+            const EnemyType type = static_cast<EnemyType>(ev.value & 0xF);
+            const int part = (ev.value >> 4) & 0xFF;
+            const bool helmet = (ev.value & (1 << 12)) != 0;
+            game->spawnClientCorpse(type, helmet, ev.pos, ev.strength, ev.delay, part, ev.direction);
             continue;
         }
-        // Eigene lokal vorhergesagte Geräusche nicht doppelt abspielen.
-        if (ev.spieler == eigenerPlatz_ && istLokalVorhergesagtesEreignis(ev.art)) continue;
-        offeneNetzEreignisse_.push_back(ev);
+        // Do not play own locally predicted sounds twice.
+        if (ev.player == ownSlot_ && isLocallyPredictedEvent(ev.kind)) continue;
+        pendingNetEvents_.push_back(ev);
     }
 
-    for (const Leuchtspur& sp : ep.spuren) z.spuren.push_back(sp);
-    for (const KillMeldung& km : ep.killFeed) {
-        z.anzeige.killFeed.push_back(km);
-        if (z.anzeige.killFeed.size() > 5) z.anzeige.killFeed.erase(z.anzeige.killFeed.begin());
+    for (const Tracer& sp : ep.tracers) s.tracers.push_back(sp);
+    for (const KillFeedEntry& km : ep.killFeed) {
+        s.hud.killFeed.push_back(km);
+        if (s.hud.killFeed.size() > 5) s.hud.killFeed.erase(s.hud.killFeed.begin());
     }
-    for (const XpMeldung& xm : ep.xp) z.anzeige.xp.push_back(xm);
-    for (const Auszeichnung& a : ep.auszeichnungen) {
-        z.anzeige.auszeichnungen.push_back(a);
-        if (z.anzeige.auszeichnungen.size() > 24) z.anzeige.auszeichnungen.erase(z.anzeige.auszeichnungen.begin());
+    for (const XpPopup& xm : ep.xp) s.hud.xp.push_back(xm);
+    for (const AwardPopup& a : ep.awards) {
+        s.hud.awards.push_back(a);
+        if (s.hud.awards.size() > 24) s.hud.awards.erase(s.hud.awards.begin());
     }
-    for (const SchadenRichtung& sr : ep.schaden) z.anzeige.schaden.push_back(sr);
-    for (const SchadenRichtung& en : ep.entdeckt) z.anzeige.entdeckt.push_back(en);
-    if (ep.trefferMarke) {
-        z.anzeige.trefferMarke = 1.0f;
-        z.anzeige.trefferMarkeKill = ep.trefferKill;
-        z.anzeige.trefferMarkeKopf = ep.trefferKopf;
-        z.anzeige.trefferMarkePanzer = ep.trefferPanzer;
+    for (const DamageIndicator& sr : ep.damage) s.hud.damage.push_back(sr);
+    for (const DamageIndicator& en : ep.detected) s.hud.detected.push_back(en);
+    if (ep.hitMarker) {
+        s.hud.hitmarker = 1.0f;
+        s.hud.hitmarkerKill = ep.hitKill;
+        s.hud.hitmarkerHead = ep.hitHead;
+        s.hud.hitmarkerArmor = ep.hitArmor;
     }
-    if (ep.schadenBlitz > 0.0f) {
-        z.anzeige.schadenBlitz = std::max(z.anzeige.schadenBlitz, ep.schadenBlitz);
+    if (ep.damageFlash > 0.0f) {
+        s.hud.damageFlash = std::max(s.hud.damageFlash, ep.damageFlash);
     }
-    for (const FortschrittsEreignis& fe : ep.fortschritt) offenerNetzFortschritt_.push_back(fe);
+    for (const ProgressEvent& fe : ep.progress) pendingNetProgress_.push_back(fe);
 }
 
-void KoopClient::aktualisiereNetz(Welt* welt, double zeitSek) {
-    if (phase_ == Phase::Aus) return;
-    std::vector<NetzClient::Nachricht> msgs;
-    netz_.aktualisiere(msgs);
+void CoopClient::updateNetwork(World* world, double timeSec) {
+    if (phase_ == Phase::Off) return;
+    std::vector<NetClient::Message> msgs;
+    net_.poll(msgs);
 
     for (const auto& msg : msgs) {
-        if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
+        if (msg.kind == NetClient::Message::Kind::Connected) {
             statusText_ = "Verbunden, melde an ...";
-            PaketHallo h;
-            h.version = NETZ_PROTOKOLL_VERSION;
+            PacketHello h;
+            h.version = NET_PROTOCOL_VERSION;
             h.name = name_;
             h.loadoutText = loadoutText_;
             h.ticket = ticket_;
-            h.hatAussehen = true;
-            h.aussehen = aussehen_;
-            netz_.sende(packeHallo(h), true);
-        } else if (msg.art == NetzClient::Nachricht::Art::Getrennt) {
-            const bool warVerbunden = phase_ == Phase::Lobby || phase_ == Phase::ImSpiel;
-            fehler_ = warVerbunden ? "Verbindung zum Server verloren."
-                                   : ("Server nicht erreichbar (" + adresse_ + ":" + std::to_string(port_) + ").");
-            phase_ = Phase::Aus;
-            sigGetrennt_ = true;
+            h.hasAppearance = true;
+            h.appearance = appearance_;
+            net_.send(packHello(h), true);
+        } else if (msg.kind == NetClient::Message::Kind::Disconnected) {
+            const bool warVerbunden = phase_ == Phase::Lobby || phase_ == Phase::InGame;
+            error_ = warVerbunden ? "Verbindung zum Server verloren."
+                                   : ("Server nicht erreichbar (" + address_ + ":" + std::to_string(port_) + ").");
+            phase_ = Phase::Off;
+            sigDisconnected_ = true;
             return;
-        } else if (msg.art == NetzClient::Nachricht::Art::Paket) {
-            if (msg.paketArt == PaketArt::Willkommen) {
-                PaketWillkommen w;
-                if (!entpackeWillkommen(msg.daten.data(), msg.daten.size(), w)) continue;
-                if (!w.angenommen) {
-                    fehler_ = w.grund.empty() ? "Verbindung vom Server abgelehnt." : w.grund;
-                    if (fehler_.find("Spielversion") != std::string::npos ||
-                        fehler_.find("Protokoll") != std::string::npos) {
-                        meldeUpdateErforderlich(true);
-                        if (fehler_.find("Milly.exe") == std::string::npos && fehler_.find("new") == std::string::npos) {
-                            fehler_ += " Bitte schließe Milly und starte Milly.exe neu, um das Update automatisch zu laden.";
+        } else if (msg.kind == NetClient::Message::Kind::Packet) {
+            if (msg.packetKind == PacketKind::Welcome) {
+                PacketWelcome w;
+                if (!unpackWelcome(msg.data.data(), msg.data.size(), w)) continue;
+                if (!w.accepted) {
+                    error_ = w.reason.empty() ? "Connection rejected by server." : w.reason;
+                    if (error_.find("Spielversion") != std::string::npos ||
+                        error_.find("Protokoll") != std::string::npos) {
+                        notifyUpdateRequired(true);
+                        if (error_.find("Milly.exe") == std::string::npos && error_.find("new") == std::string::npos) {
+                            error_ += " Please close Milly and restart Milly.exe to download the update automatically.";
                         }
                     }
-                    trenne();
-                    sigGetrennt_ = true;
+                    disconnect();
+                    sigDisconnected_ = true;
                     return;
                 }
-                eigenerPlatz_ = w.eigenerPlatz;
-                allesFrei_ = w.allesFrei;
-                istSolo_ = w.istSolo;
-                mitKonto_ = w.mitKonto;
-                raumPrivat_ = w.raumPrivat;
-                raumCode_ = w.raumCode;
-                bereit_ = false;
+                ownSlot_ = w.ownSlot;
+                allUnlocked_ = w.openMode;
+                isSolo_ = w.isSolo;
+                withAccount_ = w.withAccount;
+                isRoomPrivate_ = w.roomPrivate;
+                roomCode_ = w.roomCode;
+                ready_ = false;
                 phase_ = Phase::Lobby;
-                statusText_ = istSolo_ ? "Starte Solo-Runde …" : "In der Lobby";
-            } else if (msg.paketArt == PaketArt::LobbyZustand) {
-                PaketLobbyZustand lz;
-                if (!entpackeLobbyZustand(msg.daten.data(), msg.daten.size(), lz)) continue;
-                if (phase_ == Phase::ImSpiel && lz.imSpiel && !istSolo_ && lobby_.imSpiel) {
-                    for (int i = 0; i < MAX_KOOP_SPIELER; ++i) {
-                        if (i == eigenerPlatz_) continue;
-                        const LobbySpielerInfo& alt = lobby_.spieler[static_cast<std::size_t>(i)];
-                        const LobbySpielerInfo& neu = lz.spieler[static_cast<std::size_t>(i)];
-                        if (!alt.belegt && neu.belegt && !neu.name.empty()) {
-                            mitspielerWechselQueue_.push_back({neu.name, true});
-                        } else if (alt.belegt && !neu.belegt && !alt.name.empty()) {
-                            mitspielerWechselQueue_.push_back({alt.name, false});
+                statusText_ = isSolo_ ? "Starte Solo-Runde …" : "In der Lobby";
+            } else if (msg.packetKind == PacketKind::LobbyState) {
+                PacketLobbyState lz;
+                if (!unpackLobbyState(msg.data.data(), msg.data.size(), lz)) continue;
+                if (phase_ == Phase::InGame && lz.inGame && !isSolo_ && lobby_.inGame) {
+                    for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+                        if (i == ownSlot_) continue;
+                        const LobbyPlayerInfo& oldInfo = lobby_.players[static_cast<std::size_t>(i)];
+                        const LobbyPlayerInfo& newInfo = lz.players[static_cast<std::size_t>(i)];
+                        if (!oldInfo.occupied && newInfo.occupied && !newInfo.name.empty()) {
+                            teammateChangeQueue_.push_back({newInfo.name, true});
+                        } else if (oldInfo.occupied && !newInfo.occupied && !oldInfo.name.empty()) {
+                            teammateChangeQueue_.push_back({oldInfo.name, false});
                         }
                     }
                 }
                 lobby_ = lz;
-                allesFrei_ = lz.allesFrei;
-                raumPrivat_ = lz.raumPrivat;
+                allUnlocked_ = lz.openMode;
+                isRoomPrivate_ = lz.roomPrivate;
                 hardcore_ = lz.hardcore;
-                if (!lz.raumCode.empty()) raumCode_ = lz.raumCode;
-                if (eigenerPlatz_ >= 0 && eigenerPlatz_ < MAX_KOOP_SPIELER) {
-                    bereit_ = lz.spieler[static_cast<std::size_t>(eigenerPlatz_)].bereit;
+                if (!lz.roomCode.empty()) roomCode_ = lz.roomCode;
+                if (ownSlot_ >= 0 && ownSlot_ < MAX_COOP_PLAYERS) {
+                    ready_ = lz.players[static_cast<std::size_t>(ownSlot_)].ready;
                 }
-                if (phase_ == Phase::ImSpiel && !lz.imSpiel) {
+                if (phase_ == Phase::InGame && !lz.inGame) {
                     phase_ = Phase::Lobby;
-                    hatSnapshot_ = false;
-                    neuerSnapshotDa_ = false;
-                    renderServerTakt_ = 0;
-                    renderServerTaktFrac_ = 0;
-                    hatServerUhr_ = false;
-                    serverUhrVersatz_ = 0.0;
-                    snapPuffer_.clear();
-                    eingabeVerlauf_.clear();
-                    mitspielerWechselQueue_.clear();
-                    sigZurueckInLobby_ = true;
+                    hasSnapshot_ = false;
+                    newSnapshotArrived_ = false;
+                    renderServerTick_ = 0;
+                    renderServerTickFrac_ = 0;
+                    hasServerClock_ = false;
+                    serverClockOffset_ = 0.0;
+                    snapBuffer_.clear();
+                    inputHistory_.clear();
+                    teammateChangeQueue_.clear();
+                    sigReturnedToLobby_ = true;
                 }
-            } else if (msg.paketArt == PaketArt::RundeStart) {
-                PaketRundeStart rs;
-                if (!entpackeRundeStart(msg.daten.data(), msg.daten.size(), rs)) continue;
-                rundenSaat_ = rs.saat;
-                allesFrei_ = rs.allesFrei;
-                eigenerPlatz_ = rs.eigenerPlatz;
-                istSolo_ = rs.istSolo;
+            } else if (msg.packetKind == PacketKind::RoundStart) {
+                PacketRoundStart rs;
+                if (!unpackRoundStart(msg.data.data(), msg.data.size(), rs)) continue;
+                roundSeed_ = rs.seed;
+                allUnlocked_ = rs.openMode;
+                ownSlot_ = rs.ownSlot;
+                isSolo_ = rs.isSolo;
                 hardcore_ = rs.hardcore;
-                phase_ = Phase::ImSpiel;
-                hatSnapshot_ = false;
-                neuerSnapshotDa_ = false;
-                naechsteSeq_ = 1;
-                letzterServerTakt_ = 0;
-                letzteFeldKs_ = PaketFeldKsWelt{}; // v14: neue Runde, neue Takt-Zählung
-                renderServerTakt_ = 0;
-                renderServerTaktFrac_ = 0;
-                hatServerUhr_ = false;
-                serverUhrVersatz_ = 0.0;
-                letzteWaffenAktionSeq_ = 0;
-                letzteSchussSeq_ = 0;
-                warAmNachladen_ = false;
-                zuschauerPlatz_ = -1;
-                snapPuffer_.clear();
-                eingabeVerlauf_.clear();
-                for (auto& vp : vorhersage_) vp = VorhersagePunkt{};
-                offeneNetzEreignisse_.clear();
-                offenerNetzFortschritt_.clear();
-                mitspielerWechselQueue_.clear();
-                sigRundeGestartet_ = true;
-            } else if (msg.paketArt == PaketArt::FortschrittSync) {
-                PaketFortschrittSync fs;
-                if (entpackeFortschrittSync(msg.daten.data(), msg.daten.size(), fs)) {
-                    fortschrittSyncQueue_.push_back(std::move(fs));
+                phase_ = Phase::InGame;
+                hasSnapshot_ = false;
+                newSnapshotArrived_ = false;
+                nextSeq_ = 1;
+                lastServerTick_ = 0;
+                lastFieldKs_ = PacketFieldKsWorld{}; // v14: new round, new beat count
+                renderServerTick_ = 0;
+                renderServerTickFrac_ = 0;
+                hasServerClock_ = false;
+                serverClockOffset_ = 0.0;
+                lastWeaponActionSeq_ = 0;
+                lastShotSeq_ = 0;
+                wasReloading_ = false;
+                spectatorSlot_ = -1;
+                snapBuffer_.clear();
+                inputHistory_.clear();
+                for (auto& vp : prediction_) vp = PredictionPoint{};
+                pendingNetEvents_.clear();
+                pendingNetProgress_.clear();
+                teammateChangeQueue_.clear();
+                sigRoundStarted_ = true;
+            } else if (msg.packetKind == PacketKind::ProgressSync) {
+                PacketProgressSync fs;
+                if (unpackProgressSync(msg.data.data(), msg.data.size(), fs)) {
+                    progressSyncQueue_.push_back(std::move(fs));
                 }
-            } else if (msg.paketArt == PaketArt::Snapshot) {
-                if (phase_ == Phase::ImSpiel) {
-                    PaketSnapshot sn;
-                    if (entpackeSnapshot(msg.daten.data(), msg.daten.size(), sn)) {
-                        // Ältere Snapshots ignorieren (UDP kann überholen).
-                        if (letzterServerTakt_ == 0 ||
-                            static_cast<std::int32_t>(sn.serverTakt - letzterServerTakt_) > 0) {
-                            letzterServerTakt_ = sn.serverTakt;
-                            letzterSnap_ = sn;
-                            neuerSnapshotDa_ = true;
-                            // Serverzeit-verankerter Zeitstempel (dämpft UDP-Ankunfts-Jitter über 4%-EMA).
-                            const double srvZeit = static_cast<double>(sn.serverTakt) * TAKT_DAUER;
-                            const double versatzJetzt = zeitSek - srvZeit;
-                            if (!hatServerUhr_ || std::fabs(versatzJetzt - serverUhrVersatz_) > 0.25) {
-                                serverUhrVersatz_ = versatzJetzt;
-                                hatServerUhr_ = true;
+            } else if (msg.packetKind == PacketKind::Snapshot) {
+                if (phase_ == Phase::InGame) {
+                    PacketSnapshot sn;
+                    if (unpackSnapshot(msg.data.data(), msg.data.size(), sn)) {
+                        // Ignore older snapshots (UDP can reorder).
+                        if (lastServerTick_ == 0 ||
+                            static_cast<std::int32_t>(sn.serverTick - lastServerTick_) > 0) {
+                            lastServerTick_ = sn.serverTick;
+                            lastSnap_ = sn;
+                            newSnapshotArrived_ = true;
+                            // Server-time-anchored timestamp (smooths UDP arrival jitter via 4% EMA).
+                            const double srvTime = static_cast<double>(sn.serverTick) * (1.0 / 60.0);
+                            const double offsetNow = timeSec - srvTime;
+                            if (!hasServerClock_ || std::fabs(offsetNow - serverClockOffset_) > 0.25) {
+                                serverClockOffset_ = offsetNow;
+                                hasServerClock_ = true;
                             } else {
-                                serverUhrVersatz_ += (versatzJetzt - serverUhrVersatz_) * 0.04;
+                                serverClockOffset_ += (offsetNow - serverClockOffset_) * 0.04;
                             }
-                            double t = srvZeit + serverUhrVersatz_;
-                            if (!snapPuffer_.empty() && t <= snapPuffer_.back().zeit) {
-                                t = snapPuffer_.back().zeit + 0.001;
+                            double t = srvTime + serverClockOffset_;
+                            if (!snapBuffer_.empty() && t <= snapBuffer_.back().time) {
+                                t = snapBuffer_.back().time + 0.001;
                             }
-                            snapPuffer_.push_back({t, std::move(sn)});
-                            while (snapPuffer_.size() > 16) snapPuffer_.pop_front();
+                            snapBuffer_.push_back({t, std::move(sn)});
+                            while (snapBuffer_.size() > 16) snapBuffer_.pop_front();
                         }
                     }
                 }
-            } else if (msg.paketArt == PaketArt::FeldKsWelt) {
-                // v14 (Grundgerüst 29.11.2026): Stationen, Napalm, Spieler-Sentries, Drohnen … (neuester gilt).
-                if (phase_ == Phase::ImSpiel) {
-                    PaketFeldKsWelt fk;
-                    if (entpackeFeldKsWelt(msg.daten.data(), msg.daten.size(), fk) &&
-                        static_cast<std::int32_t>(fk.serverTakt - letzteFeldKs_.serverTakt) >= 0) {
-                        letzteFeldKs_ = std::move(fk);
+            } else if (msg.packetKind == PacketKind::FieldKsWorld) {
+                // v14 (skeleton 29.11.2026): stations, napalm, player sentries, drones ... (newest wins).
+                if (phase_ == Phase::InGame) {
+                    PacketFieldKsWorld fk;
+                    if (unpackFieldKsWorld(msg.data.data(), msg.data.size(), fk) &&
+                        static_cast<std::int32_t>(fk.serverTick - lastFieldKs_.serverTick) >= 0) {
+                        lastFieldKs_ = std::move(fk);
                     }
                 }
-            } else if (msg.paketArt == PaketArt::EreignisPaket) {
-                if (phase_ == Phase::ImSpiel && welt) {
-                    PaketEreignis ep;
-                    if (entpackeEreignis(msg.daten.data(), msg.daten.size(), ep)) {
-                        wendeEreignisseAn(*welt, ep);
+            } else if (msg.packetKind == PacketKind::EventPacket) {
+                if (phase_ == Phase::InGame && world) {
+                    PacketEvents ep;
+                    if (unpackEvent(msg.data.data(), msg.data.size(), ep)) {
+                        applyEvents(*world, ep);
                     }
                 }
             }
@@ -707,383 +707,390 @@ void KoopClient::aktualisiereNetz(Welt* welt, double zeitSek) {
     }
 }
 
-void KoopClient::schrittImSpiel(Welt& welt, const Eingabe& eingabe) {
-    if (phase_ != Phase::ImSpiel || !welt.spiel()) return;
-    Spiel* spiel = welt.spiel();
+void CoopClient::stepInGame(World& world, const Input& input) {
+    if (phase_ != Phase::InGame || !world.game()) return;
+    Game* game = world.game();
 
-    // 0. Neuesten Snapshot sauber an der 60-Hz-Taktgrenze anwenden (niemals mitten im Frame!).
-    if (neuerSnapshotDa_) {
-        wendeSnapshotAn(welt, letzterSnap_);
-        neuerSnapshotDa_ = false;
+    // 0. Apply newest snapshot cleanly at the 60 Hz tick boundary (never mid-frame!).
+    if (newSnapshotArrived_) {
+        applySnapshot(world, lastSnap_);
+        newSnapshotArrived_ = false;
     }
 
-    // 1. Eingabe mit Sequenznummer, gerendertem Server-Takt (+ Sub-Tick) & 3 Vorgängern (Redundanz) senden.
-    const std::uint32_t seq = naechsteSeq_++;
-    const std::uint32_t zielTakt = renderServerTakt_ > 0 ? renderServerTakt_ : letzterServerTakt_;
-    const std::uint8_t zielTaktFrac = renderServerTakt_ > 0 ? renderServerTaktFrac_ : 0u;
-    PaketClientEingabe ce;
+    // 1. Send input with sequence number, rendered server tick (+ sub-tick) & 3 predecessors (redundancy).
+    const std::uint32_t seq = nextSeq_++;
+    const std::uint32_t targetTick = renderServerTick_ > 0 ? renderServerTick_ : lastServerTick_;
+    const std::uint8_t targetTickFrac = renderServerTick_ > 0 ? renderServerTickFrac_ : 0u;
+    PacketClientInput ce;
     ce.seq = seq;
-    ce.zielTakt = zielTakt;
-    ce.zielTaktFrac = zielTaktFrac;
-    ce.eingabe = eingabe;
-    ce.verlauf.assign(eingabeVerlauf_.begin(), eingabeVerlauf_.end());
-    ce.zuschauerPlatz = static_cast<std::int8_t>(zuschauerPlatz_);
-    netz_.sende(packeClientEingabe(ce), false);
+    ce.targetTick = targetTick;
+    ce.targetTickFrac = targetTickFrac;
+    ce.input = input;
+    ce.history.assign(inputHistory_.begin(), inputHistory_.end());
+    ce.spectatorSlot = static_cast<std::int8_t>(spectatorSlot_);
+    net_.send(packClientInput(ce), false);
 
-    eingabeVerlauf_.push_back({seq, zielTakt, eingabe, zielTaktFrac});
-    while (eingabeVerlauf_.size() > 3) eingabeVerlauf_.pop_front();
+    inputHistory_.push_back({seq, targetTick, input, targetTickFrac});
+    while (inputHistory_.size() > 3) inputHistory_.pop_front();
 
-    // 2. Eigene Bewegung & Waffe lokal vorhersagen (0 ms Eingabeverzögerung).
-    const int munVorher = spiel->zustand().waffe.munition;
-    const bool ludVorher = spiel->zustand().waffe.laedtNach;
-    const int aktivVorher = spiel->zustand().aktiveWaffe;
-    const float wechselVorher = spiel->zustand().spieler.wechselAnteil;
-    const bool messerVorher = spiel->zustand().spieler.messerAusgeruestet;
-    const bool moerserVorher = spiel->zustand().spieler.moerserZielt;
-    const bool napalmVorher = spiel->zustand().spieler.ksLuftschlag.napalmZielt;
-    const bool sentryVorher = spiel->zustand().spieler.ksGeschuetz.sentryVorschau;
-    spiel->schrittClientVorhersage(eingabe);
-    const int munJetzt = spiel->zustand().waffe.munition;
-    const bool laedtJetzt = spiel->zustand().waffe.laedtNach;
-    if (ludVorher != laedtJetzt || (warAmNachladen_ && !laedtJetzt) ||
-        spiel->zustand().aktiveWaffe != aktivVorher || spiel->zustand().spieler.wechselAnteil > 0.0f ||
-        wechselVorher > 0.0f || spiel->zustand().spieler.messerAusgeruestet != messerVorher ||
-        spiel->zustand().spieler.moerserZielt != moerserVorher ||
-        spiel->zustand().spieler.ksLuftschlag.napalmZielt != napalmVorher ||
-        spiel->zustand().spieler.ksGeschuetz.sentryVorschau != sentryVorher || munJetzt > munVorher) {
-        letzteWaffenAktionSeq_ = seq;
-    } else if (munJetzt < munVorher) {
-        letzteSchussSeq_ = seq;
+    // 2. Locally predict own movement & weapon (0 ms input delay).
+    const int ammoBefore = game->state().weapon.ammo;
+    const bool reloadingBefore = game->state().weapon.reloading;
+    const int activeBefore = game->state().activeWeapon;
+    const float swapBefore = game->state().player.swapRatio;
+    const bool knifeBefore = game->state().player.knifeEquipped;
+    const bool mortarBefore = game->state().player.mortarAiming;
+    const bool napalmBefore = game->state().player.ksAirstrike.napalmAiming;
+    const bool sentryBefore = game->state().player.ksTurret.sentryPreview;
+    game->stepClientPrediction(input);
+    const int ammoNow = game->state().weapon.ammo;
+    const bool reloadingNow = game->state().weapon.reloading;
+    if (reloadingBefore != reloadingNow || (wasReloading_ && !reloadingNow) ||
+        game->state().activeWeapon != activeBefore || game->state().player.swapRatio > 0.0f ||
+        swapBefore > 0.0f || game->state().player.knifeEquipped != knifeBefore ||
+        game->state().player.mortarAiming != mortarBefore ||
+        game->state().player.ksAirstrike.napalmAiming != napalmBefore ||
+        game->state().player.ksTurret.sentryPreview != sentryBefore || ammoNow > ammoBefore) {
+        lastWeaponActionSeq_ = seq;
+    } else if (ammoNow < ammoBefore) {
+        lastShotSeq_ = seq;
     }
-    warAmNachladen_ = laedtJetzt;
-    vorhersage_[seq % vorhersage_.size()] = {seq, spiel->zustand().spieler.ort};
+    wasReloading_ = reloadingNow;
+    prediction_[seq % prediction_.size()] = {seq, game->state().player.pos};
 
-    // 3. Lokale Ereignisse (eigene Schritte, Schuss-Sound, Nachladen) + Netz-Ereignisse vereinen.
-    std::vector<Ereignis> zusammen;
-    for (const Ereignis& e : spiel->ereignisse()) {
-        if (istLokalVorhergesagtesEreignis(e.art)) zusammen.push_back(e);
+    // 3. Combine local events (own footsteps, shot sound, reload) + network events.
+    std::vector<Event> combined;
+    for (const Event& e : game->events()) {
+        if (isLocallyPredictedEvent(e.kind)) combined.push_back(e);
     }
-    for (const Ereignis& e : offeneNetzEreignisse_) zusammen.push_back(e);
-    offeneNetzEreignisse_.clear();
+    for (const Event& e : pendingNetEvents_) combined.push_back(e);
+    pendingNetEvents_.clear();
 
-    std::vector<FortschrittsEreignis> fortschritt;
-    fortschritt.swap(offenerNetzFortschritt_);
-    spiel->uebernimmClientEreignisse(zusammen, std::move(fortschritt));
-    welt.schrittKoopClientAbschluss(std::move(zusammen));
+    std::vector<ProgressEvent> progress;
+    progress.swap(pendingNetProgress_);
+    game->adoptClientEvents(combined, std::move(progress));
+    world.finishCoopClientStep(std::move(combined));
 }
 
-bool KoopClient::berechneInterpFenster(double zeitSek, const SnapshotPunkt*& a, const SnapshotPunkt*& b, float& t) {
-    if (phase_ != Phase::ImSpiel || snapPuffer_.empty()) return false;
+bool CoopClient::computeInterpWindow(double timeSec, const SnapshotPoint*& a, const SnapshotPoint*& b, float& t) {
+    if (phase_ != Phase::InGame || snapBuffer_.empty()) return false;
 
-    const double zielZeit = zeitSek - INTERP_VERZOEGERUNG;
-    a = &snapPuffer_.front();
-    b = &snapPuffer_.front();
+    const double zielZeit = timeSec - INTERP_VERZOEGERUNG;
+    a = &snapBuffer_.front();
+    b = &snapBuffer_.front();
     t = 0.0f;
 
-    if (snapPuffer_.size() == 1 || zielZeit <= snapPuffer_.front().zeit) {
-        a = b = &snapPuffer_.front();
+    if (snapBuffer_.size() == 1 || zielZeit <= snapBuffer_.front().time) {
+        a = b = &snapBuffer_.front();
         t = 0.0f;
-    } else if (zielZeit >= snapPuffer_.back().zeit) {
-        a = b = &snapPuffer_.back();
+    } else if (zielZeit >= snapBuffer_.back().time) {
+        a = b = &snapBuffer_.back();
         t = 1.0f;
     } else {
-        for (std::size_t i = 0; i + 1 < snapPuffer_.size(); ++i) {
-            if (snapPuffer_[i].zeit <= zielZeit && zielZeit <= snapPuffer_[i + 1].zeit) {
-                a = &snapPuffer_[i];
-                b = &snapPuffer_[i + 1];
-                const double spanne = b->zeit - a->zeit;
-                t = spanne > 1.0e-5 ? static_cast<float>(std::clamp((zielZeit - a->zeit) / spanne, 0.0, 1.0)) : 1.0f;
+        for (std::size_t i = 0; i + 1 < snapBuffer_.size(); ++i) {
+            if (snapBuffer_[i].time <= zielZeit && zielZeit <= snapBuffer_[i + 1].time) {
+                a = &snapBuffer_[i];
+                b = &snapBuffer_[i + 1];
+                const double span = b->time - a->time;
+                t = span > 1.0e-5 ? static_cast<float>(std::clamp((zielZeit - a->time) / span, 0.0, 1.0)) : 1.0f;
                 break;
             }
         }
     }
 
-    // Exakt den gerenderten Server-Takt + Sub-Tick merken — beim Schießen wird genau dieser Takt
-    // für die Server-Lag-Compensation gemeldet!
-    const double taktF = static_cast<double>(a->snap.serverTakt) +
-                         (static_cast<double>(b->snap.serverTakt) - static_cast<double>(a->snap.serverTakt)) *
+    // Remember exact rendered server tick + sub-tick — reported on shot for server lag compensation!
+    const double taktF = static_cast<double>(a->snap.serverTick) +
+                         (static_cast<double>(b->snap.serverTick) - static_cast<double>(a->snap.serverTick)) *
                              static_cast<double>(t);
     const double taktKlammer = std::max(0.0, taktF);
     const double taktGanz = std::floor(taktKlammer);
     const double bruch = std::clamp(taktKlammer - taktGanz, 0.0, 1.0);
-    renderServerTakt_ = static_cast<std::uint32_t>(taktGanz);
-    renderServerTaktFrac_ = static_cast<std::uint8_t>(std::clamp(std::lround(bruch * 255.0), 0L, 255L));
+    renderServerTick_ = static_cast<std::uint32_t>(taktGanz);
+    renderServerTickFrac_ = static_cast<std::uint8_t>(std::clamp(std::lround(bruch * 255.0), 0L, 255L));
     return true;
 }
 
-void KoopClient::aktualisiereRenderTakt(double zeitSek) {
-    const SnapshotPunkt* a = nullptr;
-    const SnapshotPunkt* b = nullptr;
+void CoopClient::updateRenderTick(double timeSec) {
+    const SnapshotPoint* a = nullptr;
+    const SnapshotPoint* b = nullptr;
     float t = 0.0f;
-    (void)berechneInterpFenster(zeitSek, a, b, t);
+    (void)computeInterpWindow(timeSec, a, b, t);
 }
 
-void KoopClient::interpoliereFuerBild(WeltZustand& zustand, double zeitSek) {
-    const SnapshotPunkt* a = nullptr;
-    const SnapshotPunkt* b = nullptr;
+namespace {
+float mixAngleShort(float a, float b, float t) { return a + angleDiff(a, b) * t; }
+float mixFractionForward(float a, float b, float t) {
+    if (b >= a && (a > 0.0f || b > 0.0f)) return lerp(a, b, t);
+    return b;
+}
+} // namespace
+
+void CoopClient::interpolateForFrame(WorldState& state, double timeSec) {
+    const SnapshotPoint* a = nullptr;
+    const SnapshotPoint* b = nullptr;
     float t = 0.0f;
-    if (!berechneInterpFenster(zeitSek, a, b, t)) return;
-    const double zielZeit = zeitSek - INTERP_VERZOEGERUNG;
+    if (!computeInterpWindow(timeSec, a, b, t)) return;
+    const double targetTime = timeSec - INTERP_VERZOEGERUNG;
 
-    SpielZustand& sz = zustand.spiel;
+    GameState& gs = state.game;
 
-    // 0. Server-gesteuerte eigene Animationen (Panzerplatte, Messer, Granatenwurf, Stim, Aufheben)
-    //    mit voller Monitor-Bildrate (165-330 FPS) statt in 30-Hz-Stufen interpolieren!
-    sz.spieler.plattenAnteil = mischeAnteilVorwaerts(a->snap.spieler.plattenAnteil, b->snap.spieler.plattenAnteil, t);
-    sz.spieler.messerAnteil = mischeAnteilVorwaerts(a->snap.spieler.messerAnteil, b->snap.spieler.messerAnteil, t);
-    sz.spieler.wurfAnteil = mischeAnteilVorwaerts(a->snap.spieler.wurfAnteil, b->snap.spieler.wurfAnteil, t);
-    sz.spieler.granateKochen = mischeAnteilVorwaerts(a->snap.spieler.granateKochen, b->snap.spieler.granateKochen, t);
-    sz.spieler.stimAnteil = mischeAnteilVorwaerts(a->snap.spieler.stimAnteil, b->snap.spieler.stimAnteil, t);
-    sz.spieler.hebeAufAnteil = mischeAnteilVorwaerts(a->snap.spieler.hebeAufAnteil, b->snap.spieler.hebeAufAnteil, t);
-    sz.spieler.aufhebeFortschritt =
-        mischeAnteilVorwaerts(a->snap.spieler.aufhebeFortschritt, b->snap.spieler.aufhebeFortschritt, t);
-    sz.spieler.betaebtRest = (b->snap.spieler.betaebtRest > a->snap.spieler.betaebtRest)
-                                 ? b->snap.spieler.betaebtRest
-                                 : mische(a->snap.spieler.betaebtRest, b->snap.spieler.betaebtRest, t);
-    sz.spieler.empRest = (b->snap.spieler.empRest > a->snap.spieler.empRest)
-                             ? b->snap.spieler.empRest
-                             : mische(a->snap.spieler.empRest, b->snap.spieler.empRest, t);
-    sz.spieler.sentryZielAktiv = b->snap.spieler.sentryZielAktiv;
+    // 0. Server-driven own animations (armor plate, knife, grenade throw, stim, pickup)
+    //    interpolated at full monitor refresh rate (165-330 FPS) instead of 30 Hz steps!
+    gs.player.plateRatio = mixFractionForward(a->snap.player.plateRatio, b->snap.player.plateRatio, t);
+    gs.player.knifeRatio = mixFractionForward(a->snap.player.knifeRatio, b->snap.player.knifeRatio, t);
+    gs.player.throwRatio = mixFractionForward(a->snap.player.throwRatio, b->snap.player.throwRatio, t);
+    gs.player.grenadeCook = mixFractionForward(a->snap.player.grenadeCook, b->snap.player.grenadeCook, t);
+    gs.player.stimRatio = mixFractionForward(a->snap.player.stimRatio, b->snap.player.stimRatio, t);
+    gs.player.revivingRatio = mixFractionForward(a->snap.player.revivingRatio, b->snap.player.revivingRatio, t);
+    gs.player.reviveProgress =
+        mixFractionForward(a->snap.player.reviveProgress, b->snap.player.reviveProgress, t);
+    gs.player.stunRemaining = (b->snap.player.stunRemaining > a->snap.player.stunRemaining)
+                                     ? b->snap.player.stunRemaining
+                                     : lerp(a->snap.player.stunRemaining, b->snap.player.stunRemaining, t);
+    gs.player.empRemaining = (b->snap.player.empRemaining > a->snap.player.empRemaining)
+                                 ? b->snap.player.empRemaining
+                                 : lerp(a->snap.player.empRemaining, b->snap.player.empRemaining, t);
+    gs.player.sentryLockActive = b->snap.player.sentryLockActive;
 
-    // 0b. Wellen-Timer (Wellen-Ansage, Countdown 5..1, Tor-Ansage, Zwischenziel) mit voller Bildrate
-    //     interpolieren, damit die großen Einblendungen im Koop nicht mit 30 Hz ruckeln.
+    // 0b. Wave timers (wave announcement, countdown 5..1, gate announcement, sub-objective) interpolated
+    //     at full frame rate so the large overlays in co-op don't stutter at 30 Hz.
     {
-        const WellenZustand& wa = a->snap.wellen;
-        const WellenZustand& wb = b->snap.wellen;
-        if (a != b && wa.phase == wb.phase && wa.welle == wb.welle) {
-            sz.wellen = wb;
-            sz.wellen.rest = mische(wa.rest, wb.rest, t);
-            sz.wellen.zeit = mische(wa.zeit, wb.zeit, t);
-            if (wb.seitWellenStart >= wa.seitWellenStart) {
-                sz.wellen.seitWellenStart = mische(wa.seitWellenStart, wb.seitWellenStart, t);
+        const WaveState& wa = a->snap.waves;
+        const WaveState& wb = b->snap.waves;
+        if (a != b && wa.phase == wb.phase && wa.wave == wb.wave) {
+            gs.waves = wb;
+            gs.waves.remaining = lerp(wa.remaining, wb.remaining, t);
+            gs.waves.time = lerp(wa.time, wb.time, t);
+            if (wb.sinceWaveStart >= wa.sinceWaveStart) {
+                gs.waves.sinceWaveStart = lerp(wa.sinceWaveStart, wb.sinceWaveStart, t);
             }
-            if (wa.tor == wb.tor && wb.seitTor >= wa.seitTor) {
-                sz.wellen.seitTor = mische(wa.seitTor, wb.seitTor, t);
+            if (wa.gate == wb.gate && wb.sinceGate >= wa.sinceGate) {
+                gs.waves.sinceGate = lerp(wa.sinceGate, wb.sinceGate, t);
             }
-            if (wb.seitZwischenziel >= wa.seitZwischenziel) {
-                sz.wellen.seitZwischenziel = mische(wa.seitZwischenziel, wb.seitZwischenziel, t);
+            if (wb.sinceCheckpoint >= wa.sinceCheckpoint) {
+                gs.waves.sinceCheckpoint = lerp(wa.sinceCheckpoint, wb.sinceCheckpoint, t);
             }
-            if (wa.uavRest > 0.0f && wb.uavRest > 0.0f && wb.uavRest <= wa.uavRest) {
-                sz.wellen.uavRest = mische(wa.uavRest, wb.uavRest, t);
+            if (wa.uavRemaining > 0.0f && wb.uavRemaining > 0.0f && wb.uavRemaining <= wa.uavRemaining) {
+                gs.waves.uavRemaining = lerp(wa.uavRemaining, wb.uavRemaining, t);
             }
-            for (std::size_t i = 0; i < sz.wellen.torSeit.size(); ++i) {
-                if (wb.torSeit[i] >= wa.torSeit[i]) {
-                    sz.wellen.torSeit[i] = mische(wa.torSeit[i], wb.torSeit[i], t);
+            for (std::size_t i = 0; i < gs.waves.gateSince.size(); ++i) {
+                if (wb.gateSince[i] >= wa.gateSince[i]) {
+                    gs.waves.gateSince[i] = lerp(wa.gateSince[i], wb.gateSince[i], t);
                 }
             }
-        } else if (zielZeit > b->zeit && wb.phase != WellenPhase::Aus && wb.phase != WellenPhase::Ende) {
-            // Minimaler Zeitversatz bei Paket-Jitter (höchstens 60 ms) sanft weiterzählen, damit kein Stillstand entsteht.
-            const float extra = static_cast<float>(std::clamp(zielZeit - b->zeit, 0.0, 0.06));
-            sz.wellen = wb;
-            if (wb.phase == WellenPhase::Vorbereitung || wb.phase == WellenPhase::Pause) {
-                sz.wellen.rest = std::max(0.0f, wb.rest - extra);
+        } else if (targetTime > b->time && wb.phase != WavePhase::Off && wb.phase != WavePhase::End) {
+            // Minimal time offset on packet jitter (at most 60 ms) gently counted forward so no stall occurs.
+            const float extra = static_cast<float>(std::clamp(targetTime - b->time, 0.0, 0.06));
+            gs.waves = wb;
+            if (wb.phase == WavePhase::Prep || wb.phase == WavePhase::Break) {
+                gs.waves.remaining = std::max(0.0f, wb.remaining - extra);
             }
-            sz.wellen.zeit = wb.zeit + extra;
-            sz.wellen.seitWellenStart = wb.seitWellenStart + extra;
-            sz.wellen.seitTor = wb.seitTor + extra;
-            sz.wellen.seitZwischenziel = wb.seitZwischenziel + extra;
-            for (float& ts : sz.wellen.torSeit) ts += extra;
+            gs.waves.time = wb.time + extra;
+            gs.waves.sinceWaveStart = wb.sinceWaveStart + extra;
+            gs.waves.sinceGate = wb.sinceGate + extra;
+            gs.waves.sinceCheckpoint = wb.sinceCheckpoint + extra;
+            for (float& ts : gs.waves.gateSince) ts += extra;
         }
     }
 
-    // 1. Mitspieler butterweich interpolieren.
-    sz.mitspieler = b->snap.mitspieler;
+    // 1. Interpolate teammates smoothly.
+    gs.teammates = b->snap.teammates;
     if (a != b) {
-        for (MitspielerZustand& mb : sz.mitspieler) {
-            for (const MitspielerZustand& ma : a->snap.mitspieler) {
-                if (ma.platz != mb.platz) continue;
-                if (laenge(mb.ort - ma.ort) < 4.5f) {
-                    mb.ort = mische(ma.ort, mb.ort, t);
-                    mb.gier = mischeWinkelKurz(ma.gier, mb.gier, t);
-                    mb.neigung = mische(ma.neigung, mb.neigung, t);
-                    mb.duckAnteil = mische(ma.duckAnteil, mb.duckAnteil, t);
-                    mb.sprintAnteil = mische(ma.sprintAnteil, mb.sprintAnteil, t);
-                    mb.zielAnteil = mische(ma.zielAnteil, mb.zielAnteil, t);
-                    mb.schrittPhase = mische(ma.schrittPhase, mb.schrittPhase, t);
+        for (TeammateState& mb : gs.teammates) {
+            for (const TeammateState& ma : a->snap.teammates) {
+                if (ma.slot != mb.slot) continue;
+                if (length(mb.pos - ma.pos) < 4.5f) {
+                    mb.pos = lerp(ma.pos, mb.pos, t);
+                    mb.yaw = mixAngleShort(ma.yaw, mb.yaw, t);
+                    mb.pitch = lerp(ma.pitch, mb.pitch, t);
+                    mb.crouchRatio = lerp(ma.crouchRatio, mb.crouchRatio, t);
+                    mb.sprintRatio = lerp(ma.sprintRatio, mb.sprintRatio, t);
+                    mb.adsRatio = lerp(ma.adsRatio, mb.adsRatio, t);
+                    mb.stepPhase = lerp(ma.stepPhase, mb.stepPhase, t);
                 }
                 break;
             }
         }
     }
 
-    // 1b. Beobachteten Spieler (1.-Person-Zuschauermodus) mit voller Bildrate interpolieren.
-    sz.zuschauer = b->snap.zuschauer;
-    if (a != b && a->snap.zuschauer.aktiv && b->snap.zuschauer.aktiv &&
-        a->snap.zuschauer.platz == b->snap.zuschauer.platz) {
-        const ZuschauerZustand& za = a->snap.zuschauer;
-        const ZuschauerZustand& zb = b->snap.zuschauer;
-        ZuschauerZustand& zd = sz.zuschauer;
-        const SpielerZustand& sa = za.spieler;
-        const SpielerZustand& sb = zb.spieler;
-        SpielerZustand& sd = zd.spieler;
+    // 1b. Interpolate spectated player (1st-person spectator mode) at full frame rate.
+    gs.spectator = b->snap.spectator;
+    if (a != b && a->snap.spectator.active && b->snap.spectator.active &&
+        a->snap.spectator.slot == b->snap.spectator.slot) {
+        const SpectatorState& za = a->snap.spectator;
+        const SpectatorState& zb = b->snap.spectator;
+        SpectatorState& zd = gs.spectator;
+        const PlayerState& sa = za.player;
+        const PlayerState& sb = zb.player;
+        PlayerState& sd = zd.player;
 
-        if (laenge(sb.ort - sa.ort) < 4.5f) sd.ort = mische(sa.ort, sb.ort, t);
-        sd.augenhoehe = mische(sa.augenhoehe, sb.augenhoehe, t);
-        sd.gier = mischeWinkelKurz(sa.gier, sb.gier, t);
-        sd.neigung = mische(sa.neigung, sb.neigung, t);
-        sd.rueckstossGier = mische(sa.rueckstossGier, sb.rueckstossGier, t);
-        sd.rueckstossNeigung = mische(sa.rueckstossNeigung, sb.rueckstossNeigung, t);
-        sd.duckAnteil = mische(sa.duckAnteil, sb.duckAnteil, t);
-        sd.sprintAnteil = mische(sa.sprintAnteil, sb.sprintAnteil, t);
-        sd.zielAnteil = mische(sa.zielAnteil, sb.zielAnteil, t);
-        sd.atem = mische(sa.atem, sb.atem, t);
-        if (sa.inspektion > 0.0f && sb.inspektion >= sa.inspektion) sd.inspektion = mische(sa.inspektion, sb.inspektion, t);
-        sd.plattenAnteil = mischeAnteilVorwaerts(sa.plattenAnteil, sb.plattenAnteil, t);
-        sd.messerAnteil = mischeAnteilVorwaerts(sa.messerAnteil, sb.messerAnteil, t);
-        sd.wurfAnteil = mischeAnteilVorwaerts(sa.wurfAnteil, sb.wurfAnteil, t);
-        sd.granateKochen = mischeAnteilVorwaerts(sa.granateKochen, sb.granateKochen, t);
-        sd.stimAnteil = mischeAnteilVorwaerts(sa.stimAnteil, sb.stimAnteil, t);
-        sd.kletterAnteil = (sa.klettert && sb.klettert) ? mischeAnteilVorwaerts(sa.kletterAnteil, sb.kletterAnteil, t)
-                                                         : sb.kletterAnteil;
-        sd.wechselAnteil = mischeAnteilVorwaerts(sa.wechselAnteil, sb.wechselAnteil, t);
-        sd.hebeAufAnteil = mischeAnteilVorwaerts(sa.hebeAufAnteil, sb.hebeAufAnteil, t);
-        sd.aufhebeFortschritt = mischeAnteilVorwaerts(sa.aufhebeFortschritt, sb.aufhebeFortschritt, t);
-        sd.betaebtRest = (sb.betaebtRest > sa.betaebtRest) ? sb.betaebtRest : mische(sa.betaebtRest, sb.betaebtRest, t);
-        sd.empRest = (sb.empRest > sa.empRest) ? sb.empRest : mische(sa.empRest, sb.empRest, t);
-        sd.sentryZielAktiv = sb.sentryZielAktiv;
-        if (sa.moerserZielt && sb.moerserZielt && sa.moerserZielGueltig && sb.moerserZielGueltig) {
-            sd.moerserZielOrt = mische(sa.moerserZielOrt, sb.moerserZielOrt, t);
-        }
-
-        const WaffenZustand& wa = za.waffe;
-        const WaffenZustand& wb = zb.waffe;
-        WaffenZustand& wd = zd.waffe;
-        wd.nachladeAnteil = (wa.laedtNach && wb.laedtNach) ? mischeAnteilVorwaerts(wa.nachladeAnteil, wb.nachladeAnteil, t)
-                                                           : wb.nachladeAnteil;
-        if (wa.laedtNach && wb.laedtNach && wb.nachladeZeit >= wa.nachladeZeit) {
-            wd.nachladeZeit = mische(wa.nachladeZeit, wb.nachladeZeit, t);
-        }
-        if (wa.klasse == wb.klasse) {
-            wd.pumpAnteil = mischeAnteilVorwaerts(wa.pumpAnteil, wb.pumpAnteil, t);
-        }
-        wd.zweibeinAnteil = mische(wa.zweibeinAnteil, wb.zweibeinAnteil, t);
-        wd.streuungGrad = mische(wa.streuungGrad, wb.streuungGrad, t);
-        wd.muendungsfeuer = wb.muendungsfeuer > wa.muendungsfeuer
-                                ? wb.muendungsfeuer
-                                : mische(wa.muendungsfeuer, wb.muendungsfeuer, t);
-        if (zd.aktiveWaffe >= 0 && zd.aktiveWaffe < ZUSTAND_WAFFEN_PLAETZE) {
-            zd.waffenPlaetze[static_cast<std::size_t>(zd.aktiveWaffe)] = wd;
+        if (length(sb.pos - sa.pos) < 4.5f) sd.pos = lerp(sa.pos, sb.pos, t);
+        sd.eyeHeight = lerp(sa.eyeHeight, sb.eyeHeight, t);
+        sd.yaw = mixAngleShort(sa.yaw, sb.yaw, t);
+        sd.pitch = lerp(sa.pitch, sb.pitch, t);
+        sd.recoilYaw = lerp(sa.recoilYaw, sb.recoilYaw, t);
+        sd.recoilPitch = lerp(sa.recoilPitch, sb.recoilPitch, t);
+        sd.crouchRatio = lerp(sa.crouchRatio, sb.crouchRatio, t);
+        sd.sprintRatio = lerp(sa.sprintRatio, sb.sprintRatio, t);
+        sd.adsRatio = lerp(sa.adsRatio, sb.adsRatio, t);
+        sd.breath = lerp(sa.breath, sb.breath, t);
+        if (sa.inspect > 0.0f && sb.inspect >= sa.inspect) sd.inspect = lerp(sa.inspect, sb.inspect, t);
+        sd.plateRatio = mixFractionForward(sa.plateRatio, sb.plateRatio, t);
+        sd.knifeRatio = mixFractionForward(sa.knifeRatio, sb.knifeRatio, t);
+        sd.throwRatio = mixFractionForward(sa.throwRatio, sb.throwRatio, t);
+        sd.grenadeCook = mixFractionForward(sa.grenadeCook, sb.grenadeCook, t);
+        sd.stimRatio = mixFractionForward(sa.stimRatio, sb.stimRatio, t);
+        sd.mantleRatio = (sa.mantling && sb.mantling) ? mixFractionForward(sa.mantleRatio, sb.mantleRatio, t)
+                                                        : sb.mantleRatio;
+        sd.swapRatio = mixFractionForward(sa.swapRatio, sb.swapRatio, t);
+        sd.revivingRatio = mixFractionForward(sa.revivingRatio, sb.revivingRatio, t);
+        sd.reviveProgress = mixFractionForward(sa.reviveProgress, sb.reviveProgress, t);
+        sd.stunRemaining = (sb.stunRemaining > sa.stunRemaining) ? sb.stunRemaining : lerp(sa.stunRemaining, sb.stunRemaining, t);
+        sd.empRemaining = (sb.empRemaining > sa.empRemaining) ? sb.empRemaining : lerp(sa.empRemaining, sb.empRemaining, t);
+        sd.sentryLockActive = sb.sentryLockActive;
+        if (sa.mortarAiming && sb.mortarAiming && sa.mortarTargetValid && sb.mortarTargetValid) {
+            sd.mortarTargetPos = lerp(sa.mortarTargetPos, sb.mortarTargetPos, t);
         }
 
-        const AnsichtZustand& aa = za.ansicht;
-        const AnsichtZustand& ab = zb.ansicht;
-        AnsichtZustand& ad = zd.ansicht;
-        ad.wippPhase = mischeWinkelKurz(aa.wippPhase, ab.wippPhase, t);
-        ad.wippStaerke = mische(aa.wippStaerke, ab.wippStaerke, t);
-        ad.schwankGier = mische(aa.schwankGier, ab.schwankGier, t);
-        ad.schwankNeigung = mische(aa.schwankNeigung, ab.schwankNeigung, t);
-        ad.waffenRuck = ab.waffenRuck > aa.waffenRuck ? ab.waffenRuck : mische(aa.waffenRuck, ab.waffenRuck, t);
-        ad.kameraRuck = ab.kameraRuck > aa.kameraRuck ? ab.kameraRuck : mische(aa.kameraRuck, ab.kameraRuck, t);
-        ad.kameraRolle = mische(aa.kameraRolle, ab.kameraRolle, t);
-        ad.landung = ab.landung > aa.landung ? ab.landung : mische(aa.landung, ab.landung, t);
+        const WeaponState& wa = za.weapon;
+        const WeaponState& wb = zb.weapon;
+        WeaponState& wd = zd.weapon;
+        wd.reloadRatio = (wa.reloading && wb.reloading) ? mixFractionForward(wa.reloadRatio, wb.reloadRatio, t)
+                                                           : wb.reloadRatio;
+        if (wa.reloading && wb.reloading && wb.reloadTime >= wa.reloadTime) {
+            wd.reloadTime = lerp(wa.reloadTime, wb.reloadTime, t);
+        }
+        if (wa.weaponClass == wb.weaponClass) {
+            wd.pumpRatio = mixFractionForward(wa.pumpRatio, wb.pumpRatio, t);
+        }
+        wd.bipodRatio = lerp(wa.bipodRatio, wb.bipodRatio, t);
+        wd.spreadDeg = lerp(wa.spreadDeg, wb.spreadDeg, t);
+        wd.muzzleFlash = wb.muzzleFlash > wa.muzzleFlash
+                             ? wb.muzzleFlash
+                             : lerp(wa.muzzleFlash, wb.muzzleFlash, t);
+        if (zd.activeWeapon >= 0 && zd.activeWeapon < STATE_WEAPON_SLOTS) {
+            zd.weaponSlots[static_cast<std::size_t>(zd.activeWeapon)] = wd;
+        }
+
+        const ViewState& aa = za.view;
+        const ViewState& ab = zb.view;
+        ViewState& ad = zd.view;
+        ad.bobPhase = mixAngleShort(aa.bobPhase, ab.bobPhase, t);
+        ad.bobStrength = lerp(aa.bobStrength, ab.bobStrength, t);
+        ad.swayYaw = lerp(aa.swayYaw, ab.swayYaw, t);
+        ad.swayPitch = lerp(aa.swayPitch, ab.swayPitch, t);
+        ad.weaponKick = ab.weaponKick > aa.weaponKick ? ab.weaponKick : lerp(aa.weaponKick, ab.weaponKick, t);
+        ad.cameraKick = ab.cameraKick > aa.cameraKick ? ab.cameraKick : lerp(aa.cameraKick, ab.cameraKick, t);
+        ad.cameraRoll = lerp(aa.cameraRoll, ab.cameraRoll, t);
+        ad.landing = ab.landing > aa.landing ? ab.landing : lerp(aa.landing, ab.landing, t);
     }
 
-    // 2. Lebende Gegner butterweich zwischen Snapshot A und B interpolieren.
-    std::size_t maxIdx = sz.soldaten.size();
-    for (const auto& ge : b->snap.gegner) maxIdx = std::max<std::size_t>(maxIdx, static_cast<std::size_t>(ge.index) + 1);
-    if (sz.soldaten.size() < maxIdx) sz.soldaten.resize(maxIdx);
-    if (gegnerLauf_.size() < maxIdx) gegnerLauf_.resize(maxIdx);
-    for (SoldatZustand& g : sz.soldaten) {
-        g.lebt = false;
-        g.leiche = false;
+    // 2. Interpolate living enemies smoothly between Snapshot A and B.
+    std::size_t maxIdx = gs.soldiers.size();
+    for (const auto& ge : b->snap.enemies) maxIdx = std::max<std::size_t>(maxIdx, static_cast<std::size_t>(ge.index) + 1);
+    if (gs.soldiers.size() < maxIdx) gs.soldiers.resize(maxIdx);
+    if (enemyMove_.size() < maxIdx) enemyMove_.resize(maxIdx);
+    for (SoldierState& g : gs.soldiers) {
+        g.alive = false;
+        g.corpse = false;
     }
-    for (const auto& geb : b->snap.gegner) {
-        SoldatZustand dst = geb.zustand;
-        dst.lebt = true;
-        // M5e: bis ein neuer Wert da ist, gilt die zuletzt gerechnete Laufrichtung (z. B. wenn ein Snapshot zu
-        // spät kommt und es gerade kein Paar zum Ausrechnen gibt). Sonst sprängen die Beine kurz auf „geradeaus“.
-        dst.lauf = gegnerLauf_[geb.index];
+    for (const auto& geb : b->snap.enemies) {
+        SoldierState dst = geb.state;
+        dst.alive = true;
+        // M5e: until a new value arrives, keep the last computed run direction (e.g. if a snapshot
+        // arrives late and there is no pair to compute from). Otherwise legs would briefly snap to straight.
+        dst.move = enemyMove_[geb.index];
         if (a != b) {
-            for (const auto& gea : a->snap.gegner) {
+            for (const auto& gea : a->snap.enemies) {
                 if (gea.index != geb.index) continue;
-                if (laenge(geb.zustand.figur.pos - gea.zustand.figur.pos) < 4.0f) {
-                    dst.figur.pos = mische(gea.zustand.figur.pos, geb.zustand.figur.pos, t);
-                    dst.figur.richtung = mischeWinkelKurz(gea.zustand.figur.richtung, geb.zustand.figur.richtung, t);
-                    dst.figur.laufPhase = mischeWinkelKurz(gea.zustand.figur.laufPhase, geb.zustand.figur.laufPhase, t);
-                    dst.figur.schrittWeite = mische(gea.zustand.figur.schrittWeite, geb.zustand.figur.schrittWeite, t);
-                    dst.figur.anschlag = mische(gea.zustand.figur.anschlag, geb.zustand.figur.anschlag, t);
-                    dst.figur.ducken = mische(gea.zustand.figur.ducken, geb.zustand.figur.ducken, t);
-                    dst.figur.zucken = mische(gea.zustand.figur.zucken, geb.zustand.figur.zucken, t);
-                    dst.teleportEffekt = (geb.zustand.teleportEffekt > gea.zustand.teleportEffekt)
-                                             ? geb.zustand.teleportEffekt
-                                             : mische(gea.zustand.teleportEffekt, geb.zustand.teleportEffekt, t);
-                    dst.katanaAnteil = mischeAnteilVorwaerts(gea.zustand.katanaAnteil, geb.zustand.katanaAnteil, t);
-                    dst.drohneHpAnteil = mische(gea.zustand.drohneHpAnteil, geb.zustand.drohneHpAnteil, t);
-                    if (gea.zustand.typ == geb.zustand.typ &&
-                        std::fabs(geb.zustand.maxGesundheit - gea.zustand.maxGesundheit) < 1.0f) {
-                        dst.gesundheit = mische(gea.zustand.gesundheit, geb.zustand.gesundheit, t);
+                if (length(geb.state.figure.pos - gea.state.figure.pos) < 4.0f) {
+                    dst.figure.pos = lerp(gea.state.figure.pos, geb.state.figure.pos, t);
+                    dst.figure.yaw = mixAngleShort(gea.state.figure.yaw, geb.state.figure.yaw, t);
+                    dst.figure.walkPhase = mixAngleShort(gea.state.figure.walkPhase, geb.state.figure.walkPhase, t);
+                    dst.figure.stride = lerp(gea.state.figure.stride, geb.state.figure.stride, t);
+                    dst.figure.aim = lerp(gea.state.figure.aim, geb.state.figure.aim, t);
+                    dst.figure.crouch = lerp(gea.state.figure.crouch, geb.state.figure.crouch, t);
+                    dst.figure.flinch = lerp(gea.state.figure.flinch, geb.state.figure.flinch, t);
+                    dst.teleportEffect = (geb.state.teleportEffect > gea.state.teleportEffect)
+                                             ? geb.state.teleportEffect
+                                             : lerp(gea.state.teleportEffect, geb.state.teleportEffect, t);
+                    dst.katanaFraction = mixFractionForward(gea.state.katanaFraction, geb.state.katanaFraction, t);
+                    dst.droneHpFraction = lerp(gea.state.droneHpFraction, geb.state.droneHpFraction, t);
+                    if (gea.state.type == geb.state.type &&
+                        std::fabs(geb.state.maxHealth - gea.state.maxHealth) < 1.0f) {
+                        dst.health = lerp(gea.state.health, geb.state.health, t);
                     }
-                    // M5e: Laufrichtung fürs Aussehen (Seitwärts- und Rückwärtsschritte). Sie steht nicht im Paket,
-                    // also aus dem Weg zwischen den beiden Snapshots (nach der Zeit des Servers, nicht der Ankunft).
-                    if (b->snap.serverTakt > a->snap.serverTakt) {
-                        const float spanne =
-                            static_cast<float>(b->snap.serverTakt - a->snap.serverTakt) * static_cast<float>(TAKT_DAUER);
-                        const Vec3 weg = geb.zustand.figur.pos - gea.zustand.figur.pos;
-                        dst.lauf = Vec3{weg.x, 0.0f, weg.z} * (1.0f / spanne);
-                        gegnerLauf_[geb.index] = dst.lauf;
+                    // M5e: Run direction for visuals (strafe and backward steps). Not in packet,
+                    // so derived from displacement between snapshots (using server time, not arrival time).
+                    if (b->snap.serverTick > a->snap.serverTick) {
+                        const float span =
+                            static_cast<float>(b->snap.serverTick - a->snap.serverTick) * static_cast<float>(TICK_DURATION);
+                        const Vec3 delta = geb.state.figure.pos - gea.state.figure.pos;
+                        dst.move = Vec3{delta.x, 0.0f, delta.z} * (1.0f / span);
+                        enemyMove_[geb.index] = dst.move;
                     }
                 }
                 break;
             }
         }
-        sz.soldaten[geb.index] = dst;
+        gs.soldiers[geb.index] = dst;
     }
 
-    // 3. Fliegende Granaten weich interpolieren (Zuordnung nach gleicher Art & nächster Position,
-    //    damit neu geworfene oder gerade explodierte Granaten die Interpolation der übrigen nicht abbrechen).
-    sz.granaten = b->snap.granaten;
-    if (a != b && !a->snap.granaten.empty() && !sz.granaten.empty()) {
-        std::vector<bool> genutzt(a->snap.granaten.size(), false);
-        for (auto& gb : sz.granaten) {
-            std::size_t besterIdx = a->snap.granaten.size();
-            float besterAbst = 4.5f;
-            for (std::size_t j = 0; j < a->snap.granaten.size(); ++j) {
-                if (genutzt[j]) continue;
-                const auto& ga = a->snap.granaten[j];
-                if (ga.art != gb.art) continue;
-                const float d = laenge(gb.ort - ga.ort);
-                if (d < besterAbst) {
-                    besterAbst = d;
-                    besterIdx = j;
+    // 3. Interpolate flying grenades smoothly (matched by same kind & nearest position,
+    //    so newly thrown or just-exploded grenades don't break interpolation of the others).
+    gs.grenades = b->snap.grenades;
+    if (a != b && !a->snap.grenades.empty() && !gs.grenades.empty()) {
+        std::vector<bool> used(a->snap.grenades.size(), false);
+        for (auto& gb : gs.grenades) {
+            std::size_t bestIdx = a->snap.grenades.size();
+            float bestDist = 4.5f;
+            for (std::size_t j = 0; j < a->snap.grenades.size(); ++j) {
+                if (used[j]) continue;
+                const auto& ga = a->snap.grenades[j];
+                if (ga.kind != gb.kind) continue;
+                const float d = length(gb.pos - ga.pos);
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestIdx = j;
                 }
             }
-            if (besterIdx < a->snap.granaten.size()) {
-                genutzt[besterIdx] = true;
-                gb.ort = mische(a->snap.granaten[besterIdx].ort, gb.ort, t);
-                if (gb.art == GRANATE_SHURIKEN && gb.drehung >= a->snap.granaten[besterIdx].drehung) {
-                    gb.drehung = mische(a->snap.granaten[besterIdx].drehung, gb.drehung, t);
+            if (bestIdx < a->snap.grenades.size()) {
+                used[bestIdx] = true;
+                gb.pos = lerp(a->snap.grenades[bestIdx].pos, gb.pos, t);
+                if (gb.kind == GRENADE_SHURIKEN && gb.spin >= a->snap.grenades[bestIdx].spin) {
+                    gb.spin = lerp(a->snap.grenades[bestIdx].spin, gb.spin, t);
                 }
             }
         }
     }
 
-    // 4. Aktive Sentry Guns weich zwischen Snapshot A und B interpolieren (Kopf-Drehung, Laser & Aufbau).
-    sz.sentries = b->snap.sentries;
-    if (a != b && !a->snap.sentries.empty() && !sz.sentries.empty()) {
-        for (SentryZustand& sb : sz.sentries) {
-            for (const SentryZustand& sa : a->snap.sentries) {
+    // 4. Interpolate active sentry guns smoothly between Snapshot A and B (head rotation, laser & deploy).
+    gs.sentries = b->snap.sentries;
+    if (a != b && !a->snap.sentries.empty() && !gs.sentries.empty()) {
+        for (SentryState& sb : gs.sentries) {
+            for (const SentryState& sa : a->snap.sentries) {
                 if (sa.id != sb.id) continue;
-                sb.gier = mischeWinkelKurz(sa.gier, sb.gier, t);
-                sb.neigung = mische(sa.neigung, sb.neigung, t);
-                sb.aufbauAnteil = mischeAnteilVorwaerts(sa.aufbauAnteil, sb.aufbauAnteil, t);
-                sb.trefferBlitz = (sb.trefferBlitz > sa.trefferBlitz) ? sb.trefferBlitz : mische(sa.trefferBlitz, sb.trefferBlitz, t);
-                sb.muendungsfeuer =
-                    (sb.muendungsfeuer > sa.muendungsfeuer) ? sb.muendungsfeuer : mische(sa.muendungsfeuer, sb.muendungsfeuer, t);
-                if (sa.laserAn && sb.laserAn) {
-                    sb.laserEnde = mische(sa.laserEnde, sb.laserEnde, t);
+                sb.yaw = mixAngleShort(sa.yaw, sb.yaw, t);
+                sb.pitch = lerp(sa.pitch, sb.pitch, t);
+                sb.deployFraction = mixFractionForward(sa.deployFraction, sb.deployFraction, t);
+                sb.hitFlash = (sb.hitFlash > sa.hitFlash) ? sb.hitFlash : lerp(sa.hitFlash, sb.hitFlash, t);
+                sb.muzzleFlash =
+                    (sb.muzzleFlash > sa.muzzleFlash) ? sb.muzzleFlash : lerp(sa.muzzleFlash, sb.muzzleFlash, t);
+                if (sa.laserOn && sb.laserOn) {
+                    sb.laserEnd = lerp(sa.laserEnd, sb.laserEnd, t);
                 }
                 break;
             }
         }
     }
 
-    // 5. Kommandant VEX weich interpolieren (HP, Schild & Napalm-Restzeit).
-    sz.vex = b->snap.vex;
-    if (a != b && a->snap.vex.aktiv && b->snap.vex.aktiv) {
-        sz.vex.gesundheit = mische(a->snap.vex.gesundheit, b->snap.vex.gesundheit, t);
-        sz.vex.schild = mische(a->snap.vex.schild, b->snap.vex.schild, t);
-        if (b->snap.vex.napalmRest <= a->snap.vex.napalmRest) {
-            sz.vex.napalmRest = mische(a->snap.vex.napalmRest, b->snap.vex.napalmRest, t);
+    // 5. Interpolate Commander VEX smoothly (HP, shield & napalm remaining).
+    gs.vex = b->snap.vex;
+    if (a != b && a->snap.vex.active && b->snap.vex.active) {
+        gs.vex.health = lerp(a->snap.vex.health, b->snap.vex.health, t);
+        gs.vex.shield = lerp(a->snap.vex.shield, b->snap.vex.shield, t);
+        if (b->snap.vex.napalmRem <= a->snap.vex.napalmRem) {
+            gs.vex.napalmRem = lerp(a->snap.vex.napalmRem, b->snap.vex.napalmRem, t);
         }
     }
 }

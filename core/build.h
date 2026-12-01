@@ -1,9 +1,9 @@
-// Der „Bau“ einer Waffe: welches Attachment in welchem Slot steckt, und was
-// daraus für die Werte der Waffe folgt (PLAN.md, Abschnitt 5). Dazu seit M4 das
-// „Loadout“: Primärwaffe, Pistole, die Bauten aller Waffen und die taktische Granate.
+// Weapon "Build": which attachment is in which slot, and the resulting weapon stats.
+// Plus "Loadout": primary weapon, secondary weapon, special weapon (with Gunsmith),
+// builds for all weapons, equipment, perks, and killstreaks.
 //
-// Die Regeln stehen hier im Spielkern und nicht in der Darstellung: So lassen
-// sie sich ohne Grafik testen, und im Multiplayer rechnet sie der Server.
+// Rules live in the core simulation rather than the renderer so they can be tested
+// headlessly and computed authoritatively by the multiplayer server.
 #pragma once
 
 #include "core/values_types.h"
@@ -15,252 +15,235 @@
 
 namespace milly {
 
-// Pro Slot der Name eines Attachments (wie der Abschnitt in attachments.toml).
-// Ein leerer Text heißt: In diesem Slot steckt nichts.
-struct Bau {
-    std::array<std::string, SLOT_ANZAHL> teil;
-    // Taktische Granate (M3): false = Blendgranate, true = Rauchgranate.
-    // Im Text steht sie als "taktisch=rauch" (fehlt der Eintrag, gilt die Blendgranate).
-    // Seit M4 gehört sie zum Loadout; hier bleibt sie für alte Texte und Tests.
-    bool rauch = false;
+// Attachment ID per slot (matching section name in attachments.toml).
+// An empty string means the slot is empty.
+struct Build {
+    std::array<std::string, SLOT_COUNT> part;
+    // Legacy tactical grenade field: false = flash, true = smoke.
+    // Kept for backward compatibility with older serialized builds and tests.
+    bool smoke = false;
 
-    const std::string& in(Slot slot) const { return teil[static_cast<std::size_t>(slot)]; }
-    std::string& in(Slot slot) { return teil[static_cast<std::size_t>(slot)]; }
-    bool leer() const;
-    int anzahl() const;
+    const std::string& in(Slot slot) const { return part[static_cast<std::size_t>(slot)]; }
+    std::string& in(Slot slot) { return part[static_cast<std::size_t>(slot)]; }
+    bool empty() const;
+    int count() const;
 
-    bool operator==(const Bau&) const = default;
+    bool operator==(const Build&) const = default;
 };
 
-// Bau als eine Zeile Text, z. B. "optik=rotpunkt,muendung=schalldaempfer".
-// Die nackte Waffe ist "-". Der Text enthält keine Leerzeichen.
-std::string alsText(const Bau& bau);
-// Unlesbare oder unbekannte Einträge werden übersprungen.
-Bau bauAusText(const std::string& text);
+// Build as a single-line string, e.g. "optic=red_dot,muzzle=silencer".
+// A bare weapon is "-". Contains no spaces.
+std::string toText(const Build& build);
+// Unreadable or unknown entries are skipped.
+Build buildFromText(const std::string& text);
 
-// Das Teil für diese Waffe (ein Teil kann an mehreren Waffen verschiedene Werte haben).
-const AttachmentWerte* findeAttachment(const Werte& werte, const std::string& id,
-                                       WaffenKlasse klasse = WaffenKlasse::Sturmgewehr);
+// Finds the attachment for this weapon (a part can have different values per weapon).
+const AttachmentValues* findAttachment(const Values& values, const std::string& id,
+                                       WeaponClass weaponClass = WeaponClass::AssaultRifle);
 
-// Entfernt Teile, die es (für diese Waffe) nicht gibt oder die im falschen Slot
-// stecken. Liefert, wie viele entfernt wurden.
-int bereinige(Bau& bau, const Werte& werte, WaffenKlasse klasse = WaffenKlasse::Sturmgewehr);
+// Removes parts that do not exist (for this weapon) or are in the wrong slot.
+// Returns how many were removed.
+int sanitize(Build& build, const Values& values, WeaponClass weaponClass = WeaponClass::AssaultRifle);
 
-// Die angebauten Teile, in der Reihenfolge der Slots.
-std::vector<const AttachmentWerte*> teileVon(const Werte& werte, const Bau& bau,
-                                             WaffenKlasse klasse = WaffenKlasse::Sturmgewehr);
+// Equipped parts in slot order.
+std::vector<const AttachmentValues*> partsOf(const Values& values, const Build& build,
+                                             WeaponClass weaponClass = WeaponClass::AssaultRifle);
 
-// Alle Teile, die an diese Waffe passen, in der Reihenfolge der Datei.
-std::vector<const AttachmentWerte*> teileFuer(const Werte& werte, WaffenKlasse klasse);
-// Hat diese Waffe überhaupt ein Teil für diesen Slot? (Die Pistole hat z. B. keinen Unterlauf.)
-bool hatSlot(const Werte& werte, WaffenKlasse klasse, Slot slot);
+// All parts that fit this weapon, in file order.
+std::vector<const AttachmentValues*> partsFor(const Values& values, WeaponClass weaponClass);
+// Does this weapon have any part for this slot? (e.g., pistols have no underbarrel.)
+bool hasSlot(const Values& values, WeaponClass weaponClass, Slot slot);
 
-// Rechnet aus der Grundwaffe und den angebauten Teilen die Werte der fertigen
-// Waffe aus, einschließlich der Wirkung des Gesamtgewichts.
-WaffenWerte berechneWaffe(const Werte& werte, const Bau& bau, WaffenKlasse klasse = WaffenKlasse::Sturmgewehr);
+// Computes final weapon stats from the base weapon and equipped parts,
+// including total weight penalties.
+WeaponValues computeWeapon(const Values& values, const Build& build,
+                           WeaponClass weaponClass = WeaponClass::AssaultRifle);
 
-// Hat das Teil mindestens einen Vorteil? (Grundregel aus PLAN.md, Abschnitt 5.
-// Kosmetik ist ausgenommen.)
-bool hatVorteil(const AttachmentWerte& teil);
+// Does the part have at least one positive effect? (Cosmetics are exempt.)
+bool hasAdvantage(const AttachmentValues& part);
 
-// Erzeugt deterministisch aus (klasse, saat) eine voll ausgestattete legendäre Leih-Waffe
-// mit seltenem / animiertem Skin und passenden Attachments (ohne gespeicherte Loadouts anzufassen).
-Bau generiereLeihWaffeBau(const Werte& werte, WaffenKlasse klasse, std::uint32_t saat);
+// Deterministically generates a fully equipped legendary rental weapon build
+// with a rare/animated skin and matching attachments (without touching saved loadouts).
+Build generateRentalWeaponBuild(const Values& values, WeaponClass weaponClass, std::uint32_t seed);
 
-// --- Loadout (M4; erweitert um Spezialwaffen und 3. Waffenplatz mit Perk „Waffenmeister“) ----
-// Primärwaffe, Sekundärwaffe (Pistole oder Spezialwaffe) und – bei aktivem Perk „Waffenmeister“ –
-// eine Spezialwaffe auf Platz 3, dazu der Bau jeder Waffe und die taktische Granate.
+// --- Loadout ----------------------------------------------------------------
+// Primary weapon, secondary weapon (pistol or special), and (with Gunsmith perk)
+// a special weapon in slot 3, plus per-weapon builds, equipment, perks, and killstreaks.
 struct Loadout {
-    WaffenKlasse primaer = WaffenKlasse::Sturmgewehr;
-    WaffenKlasse sekundaer = WaffenKlasse::Pistole;
-    WaffenKlasse spezial = WaffenKlasse::Granatwerfer; // Platz 3, nur mit Perk „Waffenmeister“
-    std::array<Bau, WAFFEN_ANZAHL> baue;
-    bool rauch = false; // taktische Granate (Alt-Feld, synchron zu taktik == TaktikArt::Rauch)
-    ToedlichArt toedlich = ToedlichArt::Splitter;
-    TaktikArt taktik = TaktikArt::Blend;
-    FeldAusruestungArt feld = FeldAusruestungArt::Munitionskiste;
-    // M4b: bis zu drei Perks (Kennung aus perks.toml; leer = Platz frei). Seit M5d (Schritt 16.4) gehört jeder
-    // Perk fest zu einem Platz: perks[0] = „Tempo“, perks[1] = „Ausrüstung“, perks[2] = „Überleben“.
-    // Direkt nach loadoutAusText stehen sie noch in der Reihenfolge des Textes; erst `bereinige` (bzw.
-    // `ordnePerks`) setzt jeden auf seinen Platz.
-    std::array<std::string, PERK_PLAETZE> perks;
-    // Werkbank-Redesign: 3 konfigurierbare Kill-Serien-Plätze (Standard: UAV / Mörserschlag / Kampf-Overdrive).
-    std::array<KillstreakArt, KILLSTREAK_PLAETZE> killstreaks = STANDARD_KILLSTREAKS;
+    WeaponClass primary = WeaponClass::AssaultRifle;
+    WeaponClass secondary = WeaponClass::Pistol;
+    WeaponClass special = WeaponClass::GrenadeLauncher; // Slot 3, only with Gunsmith perk
+    std::array<Build, WEAPON_COUNT> builds;
+    bool smoke = false; // legacy tactical grenade field (kept synced with tactical == TacticalKind::Smoke)
+    LethalKind lethal = LethalKind::Frag;
+    TacticalKind tactical = TacticalKind::Flash;
+    FieldUpgradeKind field = FieldUpgradeKind::AmmoBox;
+    // Up to 3 perks (IDs from perks.toml; empty = slot empty).
+    // perks[0] = Mobility, perks[1] = Equipment, perks[2] = Survival.
+    std::array<std::string, PERK_SLOTS> perks;
+    // 3 configurable killstreak slots (default: UAV / Mortar Strike / Combat Overdrive).
+    std::array<KillstreakKind, KILLSTREAK_SLOTS> killstreaks = DEFAULT_KILLSTREAKS;
 
-    const Bau& bauVon(WaffenKlasse klasse) const { return baue[static_cast<std::size_t>(klasse)]; }
-    Bau& bauVon(WaffenKlasse klasse) { return baue[static_cast<std::size_t>(klasse)]; }
-    // Waffe im Platz 0 (Primärwaffe), 1 (Sekundärwaffe) oder 2 (Spezialwaffe mit Perk „Waffenmeister“).
-    WaffenKlasse waffeImPlatz(int platz) const {
-        if (platz == 0) return primaer;
-        if (platz == 2) return spezial;
-        return sekundaer;
+    const Build& buildOf(WeaponClass weaponClass) const { return builds[static_cast<std::size_t>(weaponClass)]; }
+    Build& buildOf(WeaponClass weaponClass) { return builds[static_cast<std::size_t>(weaponClass)]; }
+    // Weapon in slot 0 (primary), 1 (secondary), or 2 (special with Gunsmith perk).
+    WeaponClass weaponInSlot(int slot) const {
+        if (slot == 0) return primary;
+        if (slot == 2) return special;
+        return secondary;
     }
 
-    TaktikArt effektiveTaktik() const { return (taktik == TaktikArt::Blend && rauch) ? TaktikArt::Rauch : taktik; }
+    TacticalKind effectiveTactical() const { return (tactical == TacticalKind::Flash && smoke) ? TacticalKind::Smoke : tactical; }
 
     bool operator==(const Loadout& o) const {
-        return primaer == o.primaer && sekundaer == o.sekundaer && spezial == o.spezial && baue == o.baue &&
-               toedlich == o.toedlich && effektiveTaktik() == o.effektiveTaktik() && feld == o.feld &&
+        return primary == o.primary && secondary == o.secondary && special == o.special && builds == o.builds &&
+               lethal == o.lethal && effectiveTactical() == o.effectiveTactical() && field == o.field &&
                perks == o.perks && killstreaks == o.killstreaks;
     }
 };
 
-// Ist diese Waffe in einem der aktiven Plätze dieses Loadouts? (Berücksichtigt den 3. Waffenplatz.)
-bool istImLoadout(const Loadout& loadout, const Werte& werte, WaffenKlasse klasse);
-// Wie viele Waffenplätze sind mit diesen Perks aktiv (2 oder 3)?
-int anzahlWaffenPlaetze(const Loadout& loadout, const Werte& werte);
+// Is this weapon in one of the active slots of this loadout? (Accounts for slot 3.)
+bool isInLoadout(const Loadout& loadout, const Values& values, WeaponClass weaponClass);
+// How many weapon slots are active with these perks (2 or 3)?
+int weaponSlotCount(const Loadout& loadout, const Values& values);
 
-// Ein Loadout, das genau diesen Bau am Sturmgewehr hat (wie vor M4).
-Loadout loadoutMit(const Bau& sturmgewehr);
+// A loadout with this exact build on the assault rifle.
+Loadout loadoutWith(const Build& assaultRifle);
 
-// Als eine Zeile Text ohne Leerzeichen, z. B.
-// "primaer=mp;taktisch=rauch;perks=sprintreflex,zaeh;mp:optik=rotpunkt;pistole:muendung=schalldaempfer".
-// Ein alter Bau-Text (vor M4) wird als Bau des Sturmgewehrs gelesen.
-std::string alsText(const Loadout& loadout);
-// Wie alsText, aber nur mit den Bauten der Waffen, die der Spieler mitnimmt (Primär-, Sekundär-, Spezialwaffe), in
-// dieser Reihenfolge (25.11.2026). Für das Netz: Ein Loadout mit vielen gebauten Waffen wird sonst länger als die
-// Pakete erlauben (Lobby: 512 Zeichen je Spieler); dann fielen ausgerechnet die hinteren Waffen (SKS, AS VAL) weg.
-std::string alsTextMitgenommen(const Loadout& loadout);
-Loadout loadoutAusText(const std::string& text);
-// Entfernt unbekannte Teile und Perks und setzt jeden Perk auf seinen Platz (siehe ordnePerks).
-// Liefert, wie viele Teile und Perks entfernt wurden.
-int bereinige(Loadout& loadout, const Werte& werte);
+// Single-line text without spaces.
+std::string toText(const Loadout& loadout);
+// Like toText, but only includes builds for the equipped weapons (primary, secondary, special)
+// in that order. Used over the network to stay within packet string limits.
+std::string toTextEquipped(const Loadout& loadout);
+Loadout loadoutFromText(const std::string& text);
+// Removes unknown parts and perks and places each perk in its assigned slot.
+// Returns how many parts and perks were removed.
+int sanitize(Loadout& loadout, const Values& values);
 
-// Die Perk-Regel an einer Stelle (M5d, Schritt 16.4): Jeder Perk kommt auf seinen Platz (`platz` in perks.toml).
-// Stehen zwei Perks desselben Platzes in der Liste, bleibt der erste (so werden alte Loadouts bereinigt);
-// unbekannte und doppelte fallen weg. Perks ohne festen Platz (alte perks.toml) füllen die freien Plätze auf.
-// Liefert, wie viele entfernt wurden.
-int ordnePerks(std::array<std::string, PERK_PLAETZE>& perks, const Werte& werte);
-// Passt dieser Perk in diesen Platz (0 bis 2)?
-bool perkPasstInPlatz(const Werte& werte, const std::string& id, int platz);
+// Places each perk into its assigned slot (`slot` in perks.toml).
+// Returns how many invalid or duplicate entries were removed.
+int sortPerks(std::array<std::string, PERK_SLOTS>& perks, const Values& values);
+// Does this perk fit in this slot (0 to 2)?
+bool perkFitsSlot(const Values& values, const std::string& id, int slot);
 
-// Stellt sicher, dass alle 3 Kill-Serien-Plätze gültige, eindeutige Einträge enthalten.
-// Liefert, wie viele ungültige oder doppelte Einträge korrigiert wurden.
-int ordneKillstreaks(std::array<KillstreakArt, KILLSTREAK_PLAETZE>& killstreaks);
-// Setzt eine Kill-Serie in Platz 0..2; steckt sie schon in einem anderen Platz, werden beide Plätze getauscht.
-void setzeKillstreakPlatz(Loadout& loadout, int platz, KillstreakArt art);
+// Ensures all 3 killstreak slots contain valid, unique entries.
+// Returns how many invalid or duplicate entries were fixed.
+int sortKillstreaks(std::array<KillstreakKind, KILLSTREAK_SLOTS>& killstreaks);
+// Sets a killstreak in slot 0..2; if already in another slot, swaps the two slots.
+void setKillstreakSlot(Loadout& loadout, int slot, KillstreakKind kind);
 
-// Was die Perks des Loadouts zusammen bewirken (M4b).
-PerkWirkung perkWirkung(const Werte& werte, const Loadout& loadout);
+// Combined effect of all perks in the loadout.
+PerkEffect computePerkEffect(const Values& values, const Loadout& loadout);
 
-// --- Kennzahlen für die Werte-Balken der Werkbank ----------------------------
-struct Kennzahl {
+// --- Stat bars for the workbench --------------------------------------------
+struct WeaponStat {
     const char* name = "";
-    const char* einheit = "";
-    float wert = 0.0f;
-    float min = 0.0f, max = 1.0f; // Bereich des Balkens
-    bool hoeherIstBesser = true;
-    int nachkommastellen = 0;
+    const char* unit = "";
+    float value = 0.0f;
+    float min = 0.0f, max = 1.0f;
+    bool higherIsBetter = true;
+    int decimals = 0;
 };
-// Immer dieselben Kennzahlen in derselben Reihenfolge.
-std::vector<Kennzahl> kennzahlen(const WaffenWerte& waffe);
+// Always the same stats in the same order.
+std::vector<WeaponStat> weaponStats(const WeaponValues& weapon);
 
-// --- Übersichts-Balken der Werkbank (Waffen-Wechsler & Umbau, 30.11.2026) -----------------
-// Sechs Balken fassen die Waffe zusammen. Die Skala ist für alle Waffen dieselbe (so lassen sich Waffen
-// vergleichen) und läuft nie an den Anschlag: Jede Änderung eines Teils bleibt sichtbar. Höher ist immer besser.
-enum class KernBalkenArt : std::uint8_t { Schaden, Feuerrate, Reichweite, Kontrolle, Mobilitaet, Handhabung };
-inline constexpr int KERNBALKEN_ANZAHL = 6;
-// Ab dieser Änderung der Zahl gilt ein Balken als bewegt (dieselbe Schwelle für die Anzeige und den Test).
-inline constexpr float KERNBALKEN_SCHWELLE = 0.05f;
-struct KernBalken {
-    KernBalkenArt art = KernBalkenArt::Schaden;
-    float anteil = 0.0f;    // 0..1: Länge des Balkens
-    float zahl = 0.0f;      // die Zahl neben dem Balken (Schaden je Schuss, Schuss/min, Meter bzw. Punkte 0..100)
-    int kugeln = 1;         // nur Schaden: Kugeln pro Schuss (Schrot zeigt „24×8“)
-    bool flugtempo = false; // nur Reichweite: Projektilwaffe, die Zahl ist das Flugtempo in m/s
+// --- Overview bars in the workbench -----------------------------------------
+enum class CoreBarKind : std::uint8_t { Damage, FireRate, Range, Control, Mobility, Handling };
+inline constexpr int CORE_BAR_COUNT = 6;
+// Minimum change threshold for a bar to be considered moving.
+inline constexpr float CORE_BAR_THRESHOLD = 0.05f;
+struct CoreBar {
+    CoreBarKind kind = CoreBarKind::Damage;
+    float ratio = 0.0f;         // 0..1 bar fill
+    float value = 0.0f;         // number next to the bar
+    int pellets = 1;            // Damage only: pellets per shot
+    bool projectileSpeed = false; // Range only: projectile weapon, value is speed in m/s
 };
-std::array<KernBalken, KERNBALKEN_ANZAHL> kernBalken(const WaffenWerte& waffe);
+std::array<CoreBar, CORE_BAR_COUNT> coreBars(const WeaponValues& weapon);
 
-// Was sich zwischen zwei Bauten ändert und in keinem der sechs Balken steckt (Zeilen „Außerdem“ in der
-// Werkbank), z. B. Lautstärke, Magazin, Durchschlag oder ein Laser. Die Anzeige-Texte stehen in de.toml
-// (werkbank_aenderung.<kennung>).
-struct WeitereAenderung {
-    const char* kennung = "";
-    bool schalter = false;  // true: Eigenschaft kommt dazu (nachher = 1) oder entfällt (nachher = 0)
-    float vorher = 0.0f, nachher = 0.0f;
-    const char* einheit = "";
-    int nachkommastellen = 0;
-    int wertung = 0;        // +1 besser, -1 schlechter, 0 weder noch
+// Changes between two builds not covered by the six core bars ("Also" lines in workbench).
+struct ExtraStatChange {
+    const char* id = "";
+    bool isToggle = false; // true: feature added (after = 1) or removed (after = 0)
+    float before = 0.0f, after = 0.0f;
+    const char* unit = "";
+    int decimals = 0;
+    int rating = 0; // +1 better, -1 worse, 0 neutral
 };
-std::vector<WeitereAenderung> weitereAenderungen(const WaffenWerte& vorher, const WaffenWerte& nachher);
+std::vector<ExtraStatChange> extraStatChanges(const WeaponValues& before, const WeaponValues& after);
 
-// --- Echte Praxis-Zahlen für die Werkbank (dynamisch aus Waffen- und Gegnerwerten) ---
-struct PraxisWerte {
-    float soldatGesundheit = 100.0f; // Referenz-HP aus enemies.toml ([soldat])
-    float referenzDistanz = 25.0f;   // Referenz-Entfernung in Metern für TTK
-    float schadenNah = 0.0f;         // voller Körperschaden pro Schuss (alle Kugeln)
-    float schadenFern = 0.0f;        // Mindest-Körperschaden pro Schuss (ab reichweiteMin)
-    float schadenKopfNah = 0.0f;     // voller Kopfschaden pro Schuss
-    float schadenKopfFern = 0.0f;    // Mindest-Kopfschaden pro Schuss
-    int koerperTrefferNah = 1;       // Körpertreffer bis Soldat tot (<= reichweiteVoll)
-    int koerperTrefferFern = 1;      // Körpertreffer bis Soldat tot (>= reichweiteMin)
-    int kopfTrefferNah = 1;          // Kopftreffer bis Soldat tot (<= reichweiteVoll)
-    int kopfTrefferFern = 1;         // Kopftreffer bis Soldat tot (>= reichweiteMin)
-    int koerperTreffer25m = 1;       // Körpertreffer bis Soldat tot auf Referenz-Distanz
-    int kopfTreffer25m = 1;          // Kopftreffer bis Soldat tot auf Referenz-Distanz
-    float dps = 0.0f;                // Schaden pro Sekunde (nah, gegen Soldat)
-    float ttkKoerper25m = 0.0f;      // Zeit bis Kill in Sekunden (Referenz-Distanz, Körper)
-    float ttkKopf25m = 0.0f;         // Zeit bis Kill in Sekunden (Referenz-Distanz, Kopf)
-    float nachladenTaktisch = 0.0f;  // Sekunden (bei Einzelnachladen: 1 Patrone)
-    float nachladenLeer = 0.0f;      // Sekunden (aus leer inkl. Chambern; bei Einzelnachladen: volles Magazin aus leer)
-    bool einzelnNachladen = false;   // true: Patrone für Patrone (Schrotflinte, Trommelwerfer)
-    int magazin = 1;
-    float gewichtKg = 0.0f;
-    float hoerweiteMeter = 0.0f;     // Schuss-Hörweite für Gegner (Meter)
+// --- Practical stats for the workbench (computed from weapon & enemy values) -
+struct PracticalStats {
+    float soldierHealth = 100.0f;    // reference HP from enemies.toml ([soldier])
+    float referenceDistance = 25.0f; // reference distance in meters for TTK
+    float damageClose = 0.0f;        // full body damage per shot (all pellets)
+    float damageDistant = 0.0f;      // min body damage per shot (beyond rangeMin)
+    float headDamageClose = 0.0f;    // full head damage per shot
+    float headDamageDistant = 0.0f;  // min head damage per shot
+    int bodyHitsClose = 1;           // body hits to kill soldier (<= rangeFull)
+    int bodyHitsDistant = 1;         // body hits to kill soldier (>= rangeMin)
+    int headHitsClose = 1;           // head hits to kill soldier (<= rangeFull)
+    int headHitsDistant = 1;         // head hits to kill soldier (>= rangeMin)
+    int bodyHits25m = 1;             // body hits to kill at reference distance
+    int headHits25m = 1;             // head hits to kill at reference distance
+    float dps = 0.0f;                // damage per second (close, vs soldier)
+    float ttkBody25m = 0.0f;         // time to kill in seconds (reference distance, body)
+    float ttkHead25m = 0.0f;         // time to kill in seconds (reference distance, head)
+    float reloadTactical = 0.0f;     // seconds (single reload: 1 shell)
+    float reloadEmpty = 0.0f;        // seconds (from empty incl. chambering; single reload: full mag)
+    bool singleReload = false;       // true: shell-by-shell
+    int magazine = 1;
+    float weightKg = 0.0f;
+    float hearRangeMeters = 0.0f;    // gunshot hearing range for enemies (meters)
 };
-PraxisWerte berechnePraxisWerte(const Werte& werte, const WaffenWerte& waffe, float referenzDistanz = 25.0f);
+PracticalStats computePracticalStats(const Values& values, const WeaponValues& weapon, float referenceDistance = 25.0f);
 
-// --- Aussehen des Spielers (Spieler-Profil, 30.11.2026) ----------------------------------------
-// Was der Spieler im Profil gewählt hat: je eine Kennung aus [profil.<id>] in progress.toml.
-// Ein leerer Text heißt: das Standard-Teil (bzw. kein Accessoire). Gilt für den Spieler, nicht je Loadout.
-struct Aussehen {
-    std::string skin;                   // Charakter-Skin
-    std::string kopf, gesicht, ruecken; // Accessoires je Platz
-    std::string bild, banner;           // Profilbild und Profilbanner
+// --- Player Appearance (Player Profile) -------------------------------------
+// Selected profile items: each an ID from [profile.<id>] in progress.toml.
+// Empty string means default item (or no accessory). Applies to the player, not per loadout.
+struct Appearance {
+    std::string skin;             // Character skin
+    std::string head, face, back; // Accessories per slot
+    std::string picture, banner;  // Profile picture and banner
 
-    bool leer() const {
-        return skin.empty() && kopf.empty() && gesicht.empty() && ruecken.empty() && bild.empty() && banner.empty();
+    bool empty() const {
+        return skin.empty() && head.empty() && face.empty() && back.empty() && picture.empty() && banner.empty();
     }
-    bool operator==(const Aussehen&) const = default;
+    bool operator==(const Appearance&) const = default;
 };
-// Als eine Zeile Text ohne Leerzeichen, z. B. "skin=skin_wueste,kopf=kopf_baerenohren,bild=bild_vex".
-// Nur belegte Plätze stehen drin; das Standard-Aussehen ist "-".
-std::string alsText(const Aussehen& aussehen);
-// Unlesbare Einträge und unbekannte Namen werden übersprungen. Ob es die Teile gibt und ob sie frei sind,
-// prüft erst wirksamesAussehen (core/progress.h).
-Aussehen aussehenAusText(const std::string& text);
+// Single-line text without spaces, e.g. "skin=skin_desert,head=head_bear_ears,picture=pic_vex".
+// Default appearance is "-".
+std::string toText(const Appearance& appearance);
+// Unreadable entries and unknown names are skipped. Unlock status is checked by effectiveAppearance.
+Appearance appearanceFromText(const std::string& text);
 
-// Das Aussehen fürs Netz (Protokoll v15): je Teil die feste Nummer `nr` aus progress.toml (0 = Standard),
-// dazu das Spielerlevel für die Plakette am Profilbild. 7 Bytes, reist nur beim Beitritt und in der Lobby.
-struct AussehenNetz {
+// Network representation of appearance: fixed `order` number 0..255 per item + player level.
+struct NetAppearance {
     std::uint8_t level = 0;
-    std::uint8_t skin = 0, kopf = 0, gesicht = 0, ruecken = 0, bild = 0, banner = 0;
-    bool operator==(const AussehenNetz&) const = default;
+    std::uint8_t skin = 0, head = 0, face = 0, back = 0, picture = 0, banner = 0;
+    bool operator==(const NetAppearance&) const = default;
 };
 
-// --- Gespeicherte Loadouts -------------------------------------------------------
-inline constexpr int BAU_PLAETZE = 5;
+// --- Saved Loadouts ---------------------------------------------------------
+inline constexpr int LOADOUT_PRESET_SLOTS = 5;
 
-struct BauSpeicher {
-    Loadout aktuell; // zuletzt benutztes Loadout, wird beim Start geladen
-    std::array<Loadout, BAU_PLAETZE> platz;
-    std::array<bool, BAU_PLAETZE> belegt{};
-    int aktiverPlatz = 0; // aktiver Loadout-Tab (0..BAU_PLAETZE-1)
-    // Spieler-Profil: steht als Zeile "aussehen = ..." in derselben Datei (fehlt bei altem Stand -> Standard).
-    Aussehen aussehen;
+struct BuildStore {
+    Loadout current; // last used loadout, loaded on startup
+    std::array<Loadout, LOADOUT_PRESET_SLOTS> slots;
+    std::array<bool, LOADOUT_PRESET_SLOTS> occupied{};
+    int activeSlot = 0; // active loadout tab (0..LOADOUT_PRESET_SLOTS-1)
+    Appearance appearance;
 };
 
-// Dynamische Loadout-Plätze (Start mit 1 Slot, mit „+“ bis zu BAU_PLAETZE erweiterbar).
-int anzahlLoadoutPlaetze(const BauSpeicher& speicher);
-void normalisiereLoadoutPlaetze(BauSpeicher& speicher, const Loadout& fallback);
-int fuegeLoadoutPlatzHinzu(BauSpeicher& speicher, const Loadout& vorlage = Loadout{});
-bool loescheLoadoutPlatz(BauSpeicher& speicher, int index);
+// Dynamic loadout slots (starts with 1 slot, expandable up to LOADOUT_PRESET_SLOTS).
+int loadoutSlotCount(const BuildStore& store);
+void normalizeLoadoutSlots(BuildStore& store, const Loadout& fallback);
+int addLoadoutSlot(BuildStore& store, const Loadout& templateLoadout = Loadout{});
+bool deleteLoadoutSlot(BuildStore& store, int index);
 
-// Fehlt die Datei, kommt ein leerer Speicher zurück (nackte Waffen).
-// Alte Dateien (vor M4, nur der Bau des Sturmgewehrs) werden mitgelesen.
-std::string alsText(const BauSpeicher& speicher);
-BauSpeicher bauSpeicherAusText(const std::string& text, const Werte& werte);
-BauSpeicher ladeBauSpeicher(const std::string& datei, const Werte& werte);
-bool speichereBauSpeicher(const BauSpeicher& speicher, const std::string& datei);
+std::string toText(const BuildStore& store);
+BuildStore buildStoreFromText(const std::string& text, const Values& values);
+BuildStore loadBuildStore(const std::string& file, const Values& values);
+bool saveBuildStore(const BuildStore& store, const std::string& file);
 
 } // namespace milly

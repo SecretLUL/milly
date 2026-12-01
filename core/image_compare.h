@@ -1,6 +1,5 @@
-// Vergleich zweier Bilder Pixel für Pixel.
-// „Gleicher Screenshot“ heißt laut PLAN.md (Entscheidung vom 20.11.2026):
-// kein einziger abweichender Pixel, solange beide Läufe auf demselben PC stattfinden.
+// Pixel-by-pixel comparison of two images.
+// "Identical screenshot" means zero differing pixels when both runs are on the same PC.
 #pragma once
 
 #include <cstddef>
@@ -9,18 +8,18 @@
 
 namespace milly {
 
-struct BildVergleich {
-    bool vergleichbar = false; // false, wenn die Bilder verschieden groß sind
-    std::size_t pixel = 0;
-    std::size_t abweichend = 0;
-    double anteilAbweichend = 1.0; // 0.0 = völlig gleich
+struct ImageComparison {
+    bool comparable = false; // false if image dimensions differ
+    std::size_t pixels = 0;
+    std::size_t differing = 0;
+    double diffRatio = 1.0; // 0.0 = completely identical
 
-    bool gleich() const { return vergleichbar && abweichend == 0; }
+    bool isIdentical() const { return comparable && differing == 0; }
 };
 
-// Beide Bilder als RGBA (4 Bytes pro Pixel). Ein Pixel gilt als abweichend,
-// sobald sich einer seiner vier Werte unterscheidet.
-BildVergleich vergleicheBilder(const std::vector<std::uint8_t>& a, int breiteA, int hoeheA,
-                               const std::vector<std::uint8_t>& b, int breiteB, int hoeheB);
+// Both images as RGBA (4 bytes per pixel). A pixel counts as differing
+// if any of its four channels differ.
+ImageComparison compareImages(const std::vector<std::uint8_t>& a, int widthA, int heightA,
+                              const std::vector<std::uint8_t>& b, int widthB, int heightB);
 
 } // namespace milly

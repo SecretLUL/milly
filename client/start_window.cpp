@@ -1,5 +1,5 @@
-// Milly.exe: die Startdatei des Spielers (M5d, Schritt 17.4). Ohne Konsolenfenster; Fehler erscheinen als Fenster.
-// Ein Doppelklick startet ins Hauptmenü. Startoptionen gehen weiter wie bei milly.exe (siehe milly.exe --hilfe).
+// Milly.exe: the player launcher. No console window; errors appear as message boxes.
+// Double-clicking opens the main menu. Launch options work just like milly.exe (see milly.exe --help).
 #include "client/message.h"
 #include "client/start.h"
 
@@ -11,49 +11,49 @@
 #include <vector>
 
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
-    milly::setzeFensterProgramm(true);
+    milly::setWindowedApp(true);
 
-    // Das Spiel sucht assets\ und config\ neben sich: in den Ordner der Startdatei wechseln (wichtig bei
-    // Verknüpfungen und beim Start aus einem anderen Ordner, auch bei langen Pfaden >= MAX_PATH).
-    std::wstring exePfad;
-    for (DWORD kap = 512; kap <= 32768; kap *= 2) {
-        exePfad.assign(kap, L'\0');
-        const DWORD laenge = GetModuleFileNameW(nullptr, exePfad.data(), kap);
-        if (laenge == 0) {
-            exePfad.clear();
+    // The game looks for assets/ and config/ next to itself: switch to the executable's directory
+    // (important for shortcuts and launching from another directory, including long paths >= MAX_PATH).
+    std::wstring exePath;
+    for (DWORD cap = 512; cap <= 32768; cap *= 2) {
+        exePath.assign(cap, L'\0');
+        const DWORD len = GetModuleFileNameW(nullptr, exePath.data(), cap);
+        if (len == 0) {
+            exePath.clear();
             break;
         }
-        if (laenge < kap) {
-            exePfad.resize(laenge);
+        if (len < cap) {
+            exePath.resize(len);
             break;
         }
-        exePfad.clear();
+        exePath.clear();
     }
-    if (!exePfad.empty()) {
-        const std::size_t strich = exePfad.find_last_of(L"\\/");
-        if (strich != std::wstring::npos) SetCurrentDirectoryW(exePfad.substr(0, strich).c_str());
+    if (!exePath.empty()) {
+        const std::size_t slash = exePath.find_last_of(L"\\/");
+        if (slash != std::wstring::npos) SetCurrentDirectoryW(exePath.substr(0, slash).c_str());
     }
 
-    std::vector<std::string> texte;
-    for (int i = 0; i < __argc; ++i) texte.emplace_back(__argv[i] ? __argv[i] : "");
-    if (texte.empty()) texte.emplace_back("Milly.exe");
-    // „--nach-update“ und „--warte-pid <PID>“ hängt das Programm selbst an, wenn es sich für/nach einem Update
-    // neu startet: Das zählt nicht als eigene Startoption.
-    std::size_t eigene = 0;
-    for (std::size_t i = 1; i < texte.size(); ++i) {
-        if (texte[i] == "--after-update") continue;
-        if (texte[i] == "--wait-pid") {
-            if (i + 1 < texte.size()) ++i;
+    std::vector<std::string> args;
+    for (int i = 0; i < __argc; ++i) args.emplace_back(__argv[i] ? __argv[i] : "");
+    if (args.empty()) args.emplace_back("Milly.exe");
+    // "--after-update" and "--wait-pid <PID>" are appended by the app itself when restarting
+    // for/after an update: they do not count as user-supplied launch options.
+    std::size_t userArgs = 0;
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        if (args[i] == "--after-update") continue;
+        if (args[i] == "--wait-pid") {
+            if (i + 1 < args.size()) ++i;
             continue;
         }
-        ++eigene;
+        ++userArgs;
     }
-    if (eigene == 0) {
+    if (userArgs == 0) {
         // Double-click launch: open main menu; record inputs and write outputs to output\game.
-        texte.insert(texte.end(), {"--main-menu", "--record", "--output", "output\\game"});
+        args.insert(args.end(), {"--main-menu", "--record", "--output", "output\\game"});
     }
-    std::vector<char*> zeiger;
-    for (std::string& t : texte) zeiger.push_back(t.data());
-    zeiger.push_back(nullptr);
-    return millyHaupt(static_cast<int>(texte.size()), zeiger.data());
+    std::vector<char*> ptrs;
+    for (std::string& s : args) ptrs.push_back(s.data());
+    ptrs.push_back(nullptr);
+    return millyMain(static_cast<int>(args.size()), ptrs.data());
 }

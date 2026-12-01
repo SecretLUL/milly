@@ -1,5 +1,5 @@
-// Automatische Tests für Track A (Mega-Update v9): Molotov, C4, Claymore, Stim-Spritze,
-// Feld-Ausrüstung (Munitionskiste / Plattenkiste inkl. Koop-benutztMaske) und RPG-7.
+// Automated tests for Track A (Mega-Update v9): Molotov, C4, Claymore, Stim Syringe,
+// Field Equipment (Ammo Box / Plate Box incl. co-op usedMask) and RPG-7.
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -9,29 +9,29 @@
 #include <memory>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-Karte wellenFreiKarte() {
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
-    return k;
+Map openWaveMap() {
+    Map m = buildEmptyMap();
+    m.waves = true;
+    m.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
+    return m;
 }
 
-std::unique_ptr<Spiel> spielMitLoadout(const Loadout& l, std::shared_ptr<const Werte> werte, bool unverwundbar = true) {
-    auto s = std::make_unique<Spiel>(wellenFreiKarte(), std::move(werte), 42, l);
-    s->stoppeWellen();
-    s->setzeUnverwundbar(unverwundbar);
-    s->setzeGegnerStehen(true);
-    return s;
+std::unique_ptr<Game> gameWithLoadout(const Loadout& l, std::shared_ptr<const Values> values, bool invulnerable = true) {
+    auto g = std::make_unique<Game>(openWaveMap(), std::move(values), 42, l);
+    g->stopWaves();
+    g->setInvulnerable(invulnerable);
+    g->setEnemiesStandStill(true);
+    return g;
 }
 
-bool hatEreignis(const Spiel& spiel, EreignisArt art, int* wertAus = nullptr) {
-    for (const Ereignis& e : spiel.ereignisse()) {
-        if (e.art == art) {
-            if (wertAus) *wertAus = e.wert;
+bool hasEvent(const Game& game, EventKind kind, int* valueOut = nullptr) {
+    for (const Event& e : game.events()) {
+        if (e.kind == kind) {
+            if (valueOut) *valueOut = e.value;
             return true;
         }
     }
@@ -40,516 +40,515 @@ bool hatEreignis(const Spiel& spiel, EreignisArt art, int* wertAus = nullptr) {
 
 } // namespace
 
-TEST_CASE("Molotov: zerschellt beim Aufprall, erzeugt Feuerfeld und verursacht anhaltenden Brandschaden") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("Molotov: shatters on impact, creates fire field, and deals sustained burn damage") {
+    const auto values = loadTestValues();
     Loadout l;
-    l.toedlich = ToedlichArt::Molotov;
-    auto spiel = spielMitLoadout(l, werte, false);
-    const int gegner = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 9.5f}, PI);
-    REQUIRE(gegner >= 0);
+    l.lethal = LethalKind::Molotov;
+    auto game = gameWithLoadout(l, values, false);
+    const int enemy = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 9.5f}, PI);
+    REQUIRE(enemy >= 0);
 
-    // Molotov nach vorn werfen (leicht nach unten, damit er nah am Gegner landet).
-    const int vorWurf = spiel->zustand().spieler.splitterGranaten;
-    REQUIRE(vorWurf >= 1);
-    spiel->schritt({TASTE_GRANATE, 0.0f, -0.20f});
-    CHECK(spiel->zustand().spieler.splitterGranaten == vorWurf - 1);
-    REQUIRE_FALSE(spiel->zustand().granaten.empty());
-    CHECK(spiel->zustand().granaten.back().art == GRANATE_MOLOTOV);
+    // Throw Molotov forward (slightly downward so it lands near the enemy).
+    const int beforeThrow = game->state().player.fragGrenades;
+    REQUIRE(beforeThrow >= 1);
+    game->step({BTN_GRENADE, 0.0f, -0.20f});
+    CHECK(game->state().player.fragGrenades == beforeThrow - 1);
+    REQUIRE_FALSE(game->state().grenades.empty());
+    CHECK(game->state().grenades.back().kind == GRENADE_MOLOTOV);
 
-    bool gebrochen = false;
-    for (int t = 0; t < sekunden(3.0f); ++t) {
-        spiel->schritt({0, 0.0f, -0.20f});
-        if (hatEreignis(*spiel, EreignisArt::MolotovBruch)) {
-            gebrochen = true;
+    bool shattered = false;
+    for (int t = 0; t < seconds(3.0f); ++t) {
+        game->step({0, 0.0f, -0.20f});
+        if (hasEvent(*game, EventKind::MolotovBreak)) {
+            shattered = true;
             break;
         }
     }
-    REQUIRE(gebrochen);
-    REQUIRE(spiel->zustand().feuerfelder.size() == 1);
+    REQUIRE(shattered);
+    REQUIRE(game->state().fireZones.size() == 1);
 
-    // Gegner genau ins Feuerfeld setzen und DoT prüfen.
-    const Vec3 ffOrt = spiel->zustand().feuerfelder[0].ort;
-    const int opfer = spiel->setzeGegner(GegnerTyp::Soldat, ffOrt + Vec3{0.4f, 0.0f, 0.0f}, 0.0f);
-    REQUIRE(opfer >= 0);
-    const float hpStart = spiel->zustand().soldaten[static_cast<std::size_t>(opfer)].gesundheit;
+    // Place enemy directly inside the fire field and check DoT.
+    const Vec3 ffPos = game->state().fireZones[0].pos;
+    const int victim = game->spawnEnemy(EnemyType::Soldier, ffPos + Vec3{0.4f, 0.0f, 0.0f}, 0.0f);
+    REQUIRE(victim >= 0);
+    const float hpStart = game->state().soldiers[static_cast<std::size_t>(victim)].health;
 
-    laufe(*spiel, 0, sekunden(1.5f));
-    const SoldatZustand& sOpfer = spiel->zustand().soldaten[static_cast<std::size_t>(opfer)];
-    CHECK(sOpfer.gesundheit < hpStart - 30.0f);
+    runTicks(*game, 0, seconds(1.5f));
+    const SoldierState& sVictim = game->state().soldiers[static_cast<std::size_t>(victim)];
+    CHECK(sVictim.health < hpStart - 30.0f);
 
-    // Eigenschaden prüfen: Spieler ins eigene Feuer stellen (Panzerung + Gesundheit sinken).
-    spiel->versetzeSpieler(ffOrt + Vec3{0.2f, 0.0f, 0.0f}, 0.0f);
-    const float spPanzerVor = spiel->zustand().spieler.panzerung;
-    const float spHpVor = spiel->zustand().spieler.gesundheit;
-    laufe(*spiel, 0, sekunden(0.8f));
-    CHECK((spiel->zustand().spieler.panzerung < spPanzerVor || spiel->zustand().spieler.gesundheit < spHpVor));
+    // Check self-damage: place player inside own fire (armor + health decrease).
+    game->teleportPlayer(ffPos + Vec3{0.2f, 0.0f, 0.0f}, 0.0f);
+    const float spArmorBefore = game->state().player.armor;
+    const float spHpBefore = game->state().player.health;
+    runTicks(*game, 0, seconds(0.8f));
+    CHECK((game->state().player.armor < spArmorBefore || game->state().player.health < spHpBefore));
 
-    // Nach Ablauf der Brenndauer verschwindet das Feuerfeld wieder.
-    laufe(*spiel, 0, sekunden(werte->molotov.dauer + 0.5f));
-    CHECK(spiel->zustand().feuerfelder.empty());
+    // After burn duration expires, the fire field disappears again.
+    runTicks(*game, 0, seconds(values->molotov.duration + 0.5f));
+    CHECK(game->state().fireZones.empty());
 }
 
-TEST_CASE("C4: klebt an Oberflaeche, meldet C4Klebt und zuendet per H oder G mit hohem Anti-Panzer-Schaden") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("C4: sticks to surface, reports C4Stick, and detonates via H or G with high anti-armor damage") {
+    const auto values = loadTestValues();
     Loadout l;
-    l.toedlich = ToedlichArt::C4;
-    auto spiel = spielMitLoadout(l, werte, true);
+    l.lethal = LethalKind::C4;
+    auto game = gameWithLoadout(l, values, true);
 
-    // C4 werfen -> fliegt als GRANATE_C4 -> klebt als WeltObjektArt::C4.
-    spiel->schritt({TASTE_GRANATE, 0.0f, -0.35f});
-    REQUIRE_FALSE(spiel->zustand().granaten.empty());
-    CHECK(spiel->zustand().granaten.back().art == GRANATE_C4);
+    // Throw C4 -> flies as GRENADE_C4 -> sticks as WorldObjectKind::C4.
+    game->step({BTN_GRENADE, 0.0f, -0.35f});
+    REQUIRE_FALSE(game->state().grenades.empty());
+    CHECK(game->state().grenades.back().kind == GRENADE_C4);
 
-    bool geklebt = false;
-    for (int t = 0; t < sekunden(3.0f); ++t) {
-        spiel->schritt({0, 0.0f, -0.35f});
-        if (hatEreignis(*spiel, EreignisArt::C4Klebt)) {
-            geklebt = true;
+    bool stuck = false;
+    for (int t = 0; t < seconds(3.0f); ++t) {
+        game->step({0, 0.0f, -0.35f});
+        if (hasEvent(*game, EventKind::C4Stick)) {
+            stuck = true;
             break;
         }
     }
-    REQUIRE(geklebt);
-    REQUIRE(spiel->zustand().spieler.hatC4Aktiv);
-    REQUIRE(spiel->zustand().weltObjekte.size() == 1);
-    CHECK(spiel->zustand().weltObjekte[0].art == WeltObjektArt::C4);
+    REQUIRE(stuck);
+    REQUIRE(game->state().player.hasC4Active);
+    REQUIRE(game->state().worldObjects.size() == 1);
+    CHECK(game->state().worldObjects[0].kind == WorldObjectKind::C4);
 
-    // Gepanzerten Gegner direkt neben dem C4 platzieren.
-    const Vec3 c4Ort = spiel->zustand().weltObjekte[0].ort;
-    const int gep = spiel->setzeGegner(GegnerTyp::Gepanzerter, c4Ort + Vec3{0.8f, 0.0f, 0.0f}, 0.0f);
-    REQUIRE(gep >= 0);
+    // Place armored enemy right next to the C4.
+    const Vec3 c4Pos = game->state().worldObjects[0].pos;
+    const int armored = game->spawnEnemy(EnemyType::Armored, c4Pos + Vec3{0.8f, 0.0f, 0.0f}, 0.0f);
+    REQUIRE(armored >= 0);
 
-    // Per Taste H (TASTE_C4_ZUENDEN) fernzünden!
-    spiel->schritt({TASTE_C4_ZUENDEN, 0.0f, 0.0f});
-    CHECK(hatEreignis(*spiel, EreignisArt::C4Zuenden));
-    int explWert = -1;
-    CHECK(hatEreignis(*spiel, EreignisArt::Explosion, &explWert));
-    CHECK(explWert == EXPLOSION_C4);
-    CHECK_FALSE(spiel->zustand().spieler.hatC4Aktiv);
-    CHECK(spiel->zustand().weltObjekte.empty());
-    // C4 (280 Schaden * 1.5 Panzerfaktor) tötet oder verletzt den Gepanzerten massiv!
-    CHECK_FALSE(spiel->zustand().soldaten[static_cast<std::size_t>(gep)].lebt);
+    // Remote detonate via key H (BTN_DETONATE_C4)!
+    game->step({BTN_DETONATE_C4, 0.0f, 0.0f});
+    CHECK(hasEvent(*game, EventKind::C4Detonate));
+    int explValue = -1;
+    CHECK(hasEvent(*game, EventKind::Explosion, &explValue));
+    CHECK(explValue == EXPLOSION_C4);
+    CHECK_FALSE(game->state().player.hasC4Active);
+    CHECK(game->state().worldObjects.empty());
+    // C4 (280 damage * 1.5 armor factor) kills or heavily damages the Armored enemy!
+    CHECK_FALSE(game->state().soldiers[static_cast<std::size_t>(armored)].alive);
 
-    // Zweites C4 werfen (jetzt 0 übrig) -> erneutes Drücken von G zündet es direkt!
-    REQUIRE(spiel->zustand().spieler.splitterGranaten == 1);
-    spiel->schritt({TASTE_GRANATE, 0.0f, -0.35f});
-    CHECK(spiel->zustand().spieler.splitterGranaten == 0);
-    for (int t = 0; t < sekunden(3.0f) && !spiel->zustand().spieler.hatC4Aktiv; ++t) {
-        spiel->schritt({0, 0.0f, -0.35f});
+    // Throw second C4 (now 0 left) -> pressing G again detonates it directly!
+    REQUIRE(game->state().player.fragGrenades == 1);
+    game->step({BTN_GRENADE, 0.0f, -0.35f});
+    CHECK(game->state().player.fragGrenades == 0);
+    for (int t = 0; t < seconds(3.0f) && !game->state().player.hasC4Active; ++t) {
+        game->step({0, 0.0f, -0.35f});
     }
-    REQUIRE(spiel->zustand().spieler.hatC4Aktiv);
-    spiel->schritt({TASTE_GRANATE, 0.0f, 0.0f});
-    CHECK(hatEreignis(*spiel, EreignisArt::C4Zuenden));
-    CHECK_FALSE(spiel->zustand().spieler.hatC4Aktiv);
+    REQUIRE(game->state().player.hasC4Active);
+    game->step({BTN_GRENADE, 0.0f, 0.0f});
+    CHECK(hasEvent(*game, EventKind::C4Detonate));
+    CHECK_FALSE(game->state().player.hasC4Active);
 }
 
-TEST_CASE("Claymore: schaltet nach armZeit scharf und loest nur im vorderen Kegel aus") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("Claymore: arms after armTime and triggers only in the front cone") {
+    const auto values = loadTestValues();
     Loadout l;
-    l.toedlich = ToedlichArt::Claymore;
-    auto spiel = spielMitLoadout(l, werte, true);
+    l.lethal = LethalKind::Claymore;
+    auto game = gameWithLoadout(l, values, true);
 
-    // Spieler schaut nach +Z (gier = 0) und platziert eine Claymore vor sich.
-    spiel->schritt({TASTE_GRANATE, 0.0f, 0.0f});
-    CHECK(hatEreignis(*spiel, EreignisArt::ClaymorePlatz));
-    REQUIRE(spiel->zustand().weltObjekte.size() == 1);
-    const WeltObjekt cm = spiel->zustand().weltObjekte[0];
-    CHECK(cm.art == WeltObjektArt::Claymore);
-    CHECK(cm.armRest > 0.0f);
+    // Player faces +Z (yaw = 0) and places a Claymore in front.
+    game->step({BTN_GRENADE, 0.0f, 0.0f});
+    CHECK(hasEvent(*game, EventKind::ClaymorePlace));
+    REQUIRE(game->state().worldObjects.size() == 1);
+    const WorldObject cm = game->state().worldObjects[0];
+    CHECK(cm.kind == WorldObjectKind::Claymore);
+    CHECK(cm.armRem > 0.0f);
 
-    // Gegner HINTER der Claymore darf sie auch nach armZeit nicht auslösen.
-    const int hinten = spiel->setzeGegner(GegnerTyp::Soldat, cm.ort + Vec3{0.0f, 0.0f, -1.8f}, 0.0f);
-    REQUIRE(hinten >= 0);
-    laufe(*spiel, 0, sekunden(werte->claymore.armZeit + 0.4f));
-    REQUIRE(spiel->zustand().weltObjekte.size() == 1);
-    CHECK(spiel->zustand().weltObjekte[0].ausloeseRest < 0.0f);
-    CHECK(spiel->zustand().soldaten[static_cast<std::size_t>(hinten)].lebt);
+    // Enemy BEHIND the Claymore must not trigger it even after armTime.
+    const int behind = game->spawnEnemy(EnemyType::Soldier, cm.pos + Vec3{0.0f, 0.0f, -1.8f}, 0.0f);
+    REQUIRE(behind >= 0);
+    runTicks(*game, 0, seconds(values->claymore.armTime + 0.4f));
+    REQUIRE(game->state().worldObjects.size() == 1);
+    CHECK(game->state().worldObjects[0].triggerRem < 0.0f);
+    CHECK(game->state().soldiers[static_cast<std::size_t>(behind)].alive);
 
-    // Gegner VOR der Claymore im Auslösekegel -> löst Klick aus und explodiert gerichtet!
-    const int vorn = spiel->setzeGegner(GegnerTyp::Soldat, cm.ort + Vec3{0.0f, 0.0f, 2.0f}, PI);
-    REQUIRE(vorn >= 0);
+    // Enemy IN FRONT of the Claymore in the trigger cone -> triggers click and explodes directionally!
+    const int front = game->spawnEnemy(EnemyType::Soldier, cm.pos + Vec3{0.0f, 0.0f, 2.0f}, PI);
+    REQUIRE(front >= 0);
 
-    bool geklickt = false;
-    bool explodiert = false;
-    int explWert = -1;
-    for (int t = 0; t < sekunden(1.0f); ++t) {
-        spiel->schritt({0, 0.0f, 0.0f});
-        if (hatEreignis(*spiel, EreignisArt::ClaymoreAusloesen)) geklickt = true;
-        if (hatEreignis(*spiel, EreignisArt::Explosion, &explWert)) {
-            explodiert = true;
+    bool clicked = false;
+    bool exploded = false;
+    int explValue = -1;
+    for (int t = 0; t < seconds(1.0f); ++t) {
+        game->step({0, 0.0f, 0.0f});
+        if (hasEvent(*game, EventKind::ClaymoreTrigger)) clicked = true;
+        if (hasEvent(*game, EventKind::Explosion, &explValue)) {
+            exploded = true;
             break;
         }
     }
-    CHECK(geklickt);
-    REQUIRE(explodiert);
-    CHECK(explWert == EXPLOSION_CLAYMORE);
-    CHECK(spiel->zustand().weltObjekte.empty());
-    CHECK_FALSE(spiel->zustand().soldaten[static_cast<std::size_t>(vorn)].lebt);
-    CHECK(spiel->zustand().soldaten[static_cast<std::size_t>(hinten)].lebt);
+    CHECK(clicked);
+    REQUIRE(exploded);
+    CHECK(explValue == EXPLOSION_CLAYMORE);
+    CHECK(game->state().worldObjects.empty());
+    CHECK_FALSE(game->state().soldiers[static_cast<std::size_t>(front)].alive);
+    CHECK(game->state().soldiers[static_cast<std::size_t>(behind)].alive);
 }
 
-TEST_CASE("Stim-Spritze: heilt sofort bis Maximum und erhoeht das Lauftempo fuer speedDauer") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("Stim Syringe: heals immediately up to maximum and increases sprint speed for speedDuration") {
+    const auto values = loadTestValues();
     Loadout l;
-    l.taktik = TaktikArt::Stim;
-    auto spiel = spielMitLoadout(l, werte, false);
+    l.tactical = TacticalKind::Stim;
+    auto game = gameWithLoadout(l, values, false);
 
-    // Ohne Stim: Strecke beim 1-Sekunden-Lauf messen.
-    auto spielNormal = spielMitLoadout(l, werte, true);
-    laufe(*spielNormal, TASTE_VOR, sekunden(1.0f));
-    const float wegNormal = std::hypot(spielNormal->zustand().spieler.ort.x, spielNormal->zustand().spieler.ort.z);
+    // Without Stim: measure distance in a 1-second run.
+    auto gameNormal = gameWithLoadout(l, values, true);
+    runTicks(*gameNormal, BTN_FORWARD, seconds(1.0f));
+    const float distNormal = std::hypot(gameNormal->state().player.pos.x, gameNormal->state().player.pos.z);
 
-    // Spieler verletzen (Panzerung auf 0, HP reduzieren), dann Stim per Taste Q auslösen.
-    spiel->setzePanzerung(0.0f);
-    spiel->schadeSpieler(90.0f, {0.0f, 0.0f, 10.0f});
-    const float hpVerletzt = spiel->zustand().spieler.gesundheit;
-    REQUIRE(hpVerletzt < spiel->zustand().spieler.gesundheitMax - 50.0f);
+    // Injure player (armor to 0, reduce HP), then trigger Stim via key Q.
+    game->setArmor(0.0f);
+    game->damagePlayer(90.0f, {0.0f, 0.0f, 10.0f});
+    const float hpInjured = game->state().player.health;
+    REQUIRE(hpInjured < game->state().player.healthMax - 50.0f);
 
-    const int vorStim = spiel->zustand().spieler.taktischeGranaten;
-    REQUIRE(vorStim >= 1);
-    spiel->schritt({TASTE_TAKTISCH, 0.0f, 0.0f});
-    CHECK(hatEreignis(*spiel, EreignisArt::StimNutzen));
-    CHECK(spiel->zustand().spieler.taktischeGranaten == vorStim - 1);
-    CHECK(spiel->zustand().spieler.gesundheit ==
-          doctest::Approx(std::min(hpVerletzt + werte->stim.heilung, spiel->zustand().spieler.gesundheitMax)));
-    CHECK(spiel->zustand().spieler.stimRest > werte->stim.speedDauer - 0.1f);
-    CHECK(spiel->zustand().spieler.stimAnteil > 0.5f);
+    const int beforeStim = game->state().player.tacticalGrenades;
+    REQUIRE(beforeStim >= 1);
+    game->step({BTN_TACTICAL, 0.0f, 0.0f});
+    CHECK(hasEvent(*game, EventKind::StimUse));
+    CHECK(game->state().player.tacticalGrenades == beforeStim - 1);
+    CHECK(game->state().player.health ==
+          doctest::Approx(std::min(hpInjured + values->stim.heal, game->state().player.healthMax)));
+    CHECK(game->state().player.stimRemaining > values->stim.speedDuration - 0.1f);
+    CHECK(game->state().player.stimRatio > 0.5f);
 
-    // 1 Sekunde mit aktivem Stim laufen -> deutlich weiter als ohne Stim!
-    const Vec3 startOrt = spiel->zustand().spieler.ort;
-    laufe(*spiel, TASTE_VOR, sekunden(1.0f));
-    const float wegStim = std::hypot(spiel->zustand().spieler.ort.x - startOrt.x,
-                                     spiel->zustand().spieler.ort.z - startOrt.z);
-    CHECK(wegStim > wegNormal * 1.12f);
+    // Run 1 second with active Stim -> significantly farther than without Stim!
+    const Vec3 startPos = game->state().player.pos;
+    runTicks(*game, BTN_FORWARD, seconds(1.0f));
+    const float distStim = std::hypot(game->state().player.pos.x - startPos.x,
+                                      game->state().player.pos.z - startPos.z);
+    CHECK(distStim > distNormal * 1.12f);
 }
 
-TEST_CASE("Feld-Ausruestung: Zeit-Cooldown, Aktiv-Bonus, Max-1-Kiste, Plattenkiste und Koop-benutztMaske") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("Field Equipment: time cooldown, active bonus, max-1 box, plate box, and co-op usedMask") {
+    const auto values = loadTestValues();
 
-    SUBCASE("Solo: Start-Ladung 100 %, Zeit-Cooldown nur im Kampf, Kill-Bonus, Max 1 Kiste und [E]-Nutzung") {
+    SUBCASE("Solo: start charge 100%, time cooldown only in combat, kill bonus, max 1 box, and [E] usage") {
         Loadout l;
-        l.feld = FeldAusruestungArt::Munitionskiste;
-        auto spiel = spielMitLoadout(l, werte, true);
+        l.field = FieldUpgradeKind::AmmoBox;
+        auto game = gameWithLoadout(l, values, true);
 
-        CHECK(werte->feld.startLadung == doctest::Approx(1.0f));
-        CHECK(werte->feld.dauer < werte->feld.cooldownMunition);
-        CHECK(werte->feld.cooldownMunition < werte->feld.cooldownPlatten);
+        CHECK(values->field.startCharge == doctest::Approx(1.0f));
+        CHECK(values->field.duration < values->field.cooldownAmmo);
+        CHECK(values->field.cooldownAmmo < values->field.cooldownPlates);
 
-        // Startladung ist sofort 100 % ab Rundenbeginn / Welle 1.
-        CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(1.0f));
+        // Start charge is immediately 100% from round start / wave 1.
+        CHECK(game->state().player.fieldCharge == doctest::Approx(1.0f));
 
-        // Munition und Granaten vorher verbrauchen.
-        laufe(*spiel, TASTE_FEUERN, 6);
-        spiel->schritt({TASTE_GRANATE, 0.0f, 0.0f});
-        laufe(*spiel, 0, 10);
-        const int magVorKiste = spiel->zustand().waffe.munition;
-        const int granVorKiste = spiel->zustand().spieler.splitterGranaten;
-        REQUIRE(magVorKiste < spiel->zustand().waffe.magazin);
+        // Spend ammo and grenades first.
+        runTicks(*game, BTN_FIRE, 6);
+        game->step({BTN_GRENADE, 0.0f, 0.0f});
+        runTicks(*game, 0, 10);
+        const int magBeforeBox = game->state().weapon.ammo;
+        const int fragBeforeBox = game->state().player.fragGrenades;
+        REQUIRE(magBeforeBox < game->state().weapon.magazine);
 
-        // Mit Taste C Munitionskiste aufstellen -> Cooldown startet bei 0.0.
-        spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        int platzWert = -1;
-        CHECK(hatEreignis(*spiel, EreignisArt::FeldKistePlatz, &platzWert));
-        CHECK(platzWert == static_cast<int>(FeldAusruestungArt::Munitionskiste));
-        CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(0.0f));
-        REQUIRE(spiel->zustand().weltObjekte.size() == 1);
-        CHECK(spiel->zustand().weltObjekte[0].art == WeltObjektArt::Munitionskiste);
+        // Place Ammo Box with key C -> cooldown starts at 0.0.
+        game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        int placeValue = -1;
+        CHECK(hasEvent(*game, EventKind::FieldCratePlace, &placeValue));
+        CHECK(placeValue == static_cast<int>(FieldUpgradeKind::AmmoBox));
+        CHECK(game->state().player.fieldCharge == doctest::Approx(0.0f));
+        REQUIRE(game->state().worldObjects.size() == 1);
+        CHECK(game->state().worldObjects[0].kind == WorldObjectKind::AmmoCrate);
 
-        // Hinweis prüfen, dann mit [E] nutzen -> Munition & Granaten wieder voll!
-        spiel->schritt({0, 0.0f, 0.0f});
-        CHECK(spiel->zustand().spieler.kannInteragieren);
-        CHECK(spiel->zustand().spieler.interaktionArt == 1);
+        // Check prompt, then use with [E] -> ammo & grenades full again!
+        game->step({0, 0.0f, 0.0f});
+        CHECK(game->state().player.canInteract);
+        CHECK(game->state().player.interactKind == 1);
 
-        spiel->schritt({TASTE_PLATTE, 0.0f, 0.0f});
-        CHECK(hatEreignis(*spiel, EreignisArt::FeldKisteNutzen));
-        CHECK(spiel->zustand().waffe.munition == spiel->zustand().waffe.magazin);
-        CHECK(spiel->zustand().spieler.splitterGranaten >= granVorKiste);
-        CHECK(spiel->zustand().weltObjekte[0].ladungen == werte->feld.ladungen - 1);
+        game->step({BTN_PLATE, 0.0f, 0.0f});
+        CHECK(hasEvent(*game, EventKind::FieldCrateUse));
+        CHECK(game->state().weapon.ammo == game->state().weapon.magazine);
+        CHECK(game->state().player.fragGrenades >= fragBeforeBox);
+        CHECK(game->state().worldObjects[0].charges == values->field.charges - 1);
 
-        // Außerhalb aktiver Kampfwellen (z. B. Phase Aus/Vorbereitung) tickt der Cooldown NICHT.
-        const float vorAus = spiel->zustand().spieler.feldLadung;
-        laufe(*spiel, 0, sekunden(5.0f));
-        CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(vorAus));
+        // Outside active combat waves (e.g. Off/Prep phase), cooldown does NOT tick.
+        const float beforeOff = game->state().player.fieldCharge;
+        runTicks(*game, 0, seconds(5.0f));
+        CHECK(game->state().player.fieldCharge == doctest::Approx(beforeOff));
 
-        // Während einer aktiven Kampfwelle tickt der Zeit-Cooldown proportional zu DT / cooldownMunition.
-        auto spielKampf = std::make_unique<Spiel>(wellenFreiKarte(), werte, 43, l);
-        spielKampf->setzeUnverwundbar(true);
-        spielKampf->setzeGegnerStehen(true);
-        spielKampf->starteWelle(1);
-        spielKampf->zustandVeraenderbar().spieler.feldLadung = 0.0f;
-        laufe(*spielKampf, 0, sekunden(6.0f));
-        CHECK(spielKampf->zustand().spieler.feldLadung ==
-              doctest::Approx(6.0f / werte->feld.cooldownMunition).epsilon(0.02));
+        // During an active combat wave, time cooldown ticks proportional to DT / cooldownAmmo.
+        auto gameCombat = std::make_unique<Game>(openWaveMap(), values, 43, l);
+        gameCombat->setInvulnerable(true);
+        gameCombat->setEnemiesStandStill(true);
+        gameCombat->startWave(1);
+        gameCombat->mutableState().player.fieldCharge = 0.0f;
+        runTicks(*gameCombat, 0, seconds(6.0f));
+        CHECK(gameCombat->state().player.fieldCharge ==
+              doctest::Approx(6.0f / values->field.cooldownAmmo).epsilon(0.02));
 
-        // Kill-Bonus (-1,5 s) gibt zusätzlichen Fortschritt pro eigenem Kill.
-        const float vorKill = spielKampf->zustand().spieler.feldLadung;
-        const int g = spielKampf->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 8.0f}, PI);
+        // Kill bonus (-1.5 s) gives additional progress per own kill.
+        const float beforeKill = gameCombat->state().player.fieldCharge;
+        const int g = gameCombat->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 8.0f}, PI);
         REQUIRE(g >= 0);
-        const Blick b = zieleAuf(*spielKampf, {0.0f, 1.25f, 8.0f});
-        laufe(*spielKampf, TASTE_ZIELEN, sekunden(spielKampf->waffe().zielzeit) + 8, b.gier, b.neigung);
-        const float vorSchuss = spielKampf->zustand().spieler.feldLadung;
-        int schussTakte = 0;
-        for (; schussTakte < sekunden(1.5f) && spielKampf->zustand().soldaten[static_cast<std::size_t>(g)].lebt; ++schussTakte) {
-            spielKampf->schritt({TASTE_ZIELEN | TASTE_FEUERN, b.gier, b.neigung});
+        const AimAngles b = aimAt(*gameCombat, {0.0f, 1.25f, 8.0f});
+        runTicks(*gameCombat, BTN_AIM, seconds(gameCombat->weapon().adsTime) + 8, b.yaw, b.pitch);
+        const float beforeShot = gameCombat->state().player.fieldCharge;
+        int shotTicks = 0;
+        for (; shotTicks < seconds(1.5f) && gameCombat->state().soldiers[static_cast<std::size_t>(g)].alive; ++shotTicks) {
+            gameCombat->step({BTN_AIM | BTN_FIRE, b.yaw, b.pitch});
         }
-        REQUIRE_FALSE(spielKampf->zustand().soldaten[static_cast<std::size_t>(g)].lebt);
-        const float erwarteterZeitZuwachs = static_cast<float>(schussTakte) * (1.0f / 60.0f) / werte->feld.cooldownMunition;
-        const float erwarteterKillBonus = werte->feld.killBonus / werte->feld.cooldownMunition;
-        CHECK(spielKampf->zustand().spieler.feldLadung >= vorSchuss + erwarteterZeitZuwachs + erwarteterKillBonus * 0.9f);
-        CHECK(vorSchuss >= vorKill);
+        REQUIRE_FALSE(gameCombat->state().soldiers[static_cast<std::size_t>(g)].alive);
+        const float expectedTimeGain = static_cast<float>(shotTicks) * (1.0f / 60.0f) / values->field.cooldownAmmo;
+        const float expectedKillBonus = values->field.killBonus / values->field.cooldownAmmo;
+        CHECK(gameCombat->state().player.fieldCharge >= beforeShot + expectedTimeGain + expectedKillBonus * 0.9f);
+        CHECK(beforeShot >= beforeKill);
 
-        // Maximal 1 aktives Exemplar pro Spieler: zweite Kiste ersetzt die erste.
-        spielKampf->zustandVeraenderbar().spieler.feldLadung = 1.0f;
-        spielKampf->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        REQUIRE(spielKampf->zustand().weltObjekte.size() == 1);
-        spielKampf->zustandVeraenderbar().spieler.feldLadung = 1.0f;
-        spielKampf->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        CHECK(spielKampf->zustand().weltObjekte.size() == 1);
+        // Max 1 active instance per player: second box replaces the first.
+        gameCombat->mutableState().player.fieldCharge = 1.0f;
+        gameCombat->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        REQUIRE(gameCombat->state().worldObjects.size() == 1);
+        gameCombat->mutableState().player.fieldCharge = 1.0f;
+        gameCombat->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        CHECK(gameCombat->state().worldObjects.size() == 1);
     }
 
-    SUBCASE("Solo: Plattenkiste laedt langsamer (75 s vs 60 s), fuellt Weste und gibt Ersatzplatten-Bonus") {
+    SUBCASE("Solo: Plate Box charges slower (75 s vs 60 s), refills vest, and grants spare plate bonus") {
         Loadout l;
-        l.feld = FeldAusruestungArt::Plattenkiste;
-        auto spiel = std::make_unique<Spiel>(wellenFreiKarte(), werte, 44, l);
-        spiel->setzeUnverwundbar(true);
-        spiel->setzeGegnerStehen(true);
-        spiel->starteWelle(1);
-        spiel->zustandVeraenderbar().spieler.feldLadung = 0.0f;
-        laufe(*spiel, 0, sekunden(6.0f));
-        CHECK(spiel->zustand().spieler.feldLadung ==
-              doctest::Approx(6.0f / werte->feld.cooldownPlatten).epsilon(0.02));
-        CHECK(spiel->zustand().spieler.feldLadung < 6.0f / werte->feld.cooldownMunition);
+        l.field = FieldUpgradeKind::PlateBox;
+        auto game = std::make_unique<Game>(openWaveMap(), values, 44, l);
+        game->setInvulnerable(true);
+        game->setEnemiesStandStill(true);
+        game->startWave(1);
+        game->mutableState().player.fieldCharge = 0.0f;
+        runTicks(*game, 0, seconds(6.0f));
+        CHECK(game->state().player.fieldCharge ==
+              doctest::Approx(6.0f / values->field.cooldownPlates).epsilon(0.02));
+        CHECK(game->state().player.fieldCharge < 6.0f / values->field.cooldownAmmo);
 
-        spiel->zustandVeraenderbar().spieler.feldLadung = 1.0f;
-        spiel->setzePanzerung(20.0f);
-        spiel->zustandVeraenderbar().spieler.ersatzPlatten = 1;
+        game->mutableState().player.fieldCharge = 1.0f;
+        game->setArmor(20.0f);
+        game->mutableState().player.sparePlates = 1;
 
-        spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        REQUIRE(spiel->zustand().weltObjekte.size() == 1);
-        CHECK(spiel->zustand().weltObjekte[0].art == WeltObjektArt::Plattenkiste);
+        game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        REQUIRE(game->state().worldObjects.size() == 1);
+        CHECK(game->state().worldObjects[0].kind == WorldObjectKind::PlateCrate);
 
-        spiel->schritt({0, 0.0f, 0.0f});
-        CHECK(spiel->zustand().spieler.kannInteragieren);
-        CHECK(spiel->zustand().spieler.interaktionArt == 2);
+        game->step({0, 0.0f, 0.0f});
+        CHECK(game->state().player.canInteract);
+        CHECK(game->state().player.interactKind == 2);
 
-        spiel->schritt({TASTE_PLATTE, 0.0f, 0.0f});
-        CHECK(hatEreignis(*spiel, EreignisArt::FeldKisteNutzen));
-        CHECK(spiel->zustand().spieler.panzerung == doctest::Approx(spiel->zustand().spieler.panzerungMax));
-        CHECK(spiel->zustand().spieler.ersatzPlatten ==
-              std::min(1 + werte->feld.plattenBonus, werte->panzer.ersatzMax));
+        game->step({BTN_PLATE, 0.0f, 0.0f});
+        CHECK(hasEvent(*game, EventKind::FieldCrateUse));
+        CHECK(game->state().player.armor == doctest::Approx(game->state().player.armorMax));
+        CHECK(game->state().player.sparePlates ==
+              std::min(1 + values->field.platesBonus, values->armor.maxSparePlates));
     }
 
-    SUBCASE("Koop: jeder Mitspieler darf dieselbe Kiste genau einmal nutzen und Aufheben gibt Cooldown-Bonus") {
-        Werte wKoop = *werte;
-        wKoop.splitter.eigenschadenFaktor = 2.5f;
-        const auto wKoopPtr = std::make_shared<const Werte>(wKoop);
+    SUBCASE("Co-op: each teammate may use the same box once and reviving grants cooldown bonus") {
+        Values vCoop = *values;
+        vCoop.frag.selfDamageFactor = 2.5f;
+        const auto vCoopPtr = std::make_shared<const Values>(vCoop);
         Loadout l;
-        l.feld = FeldAusruestungArt::Plattenkiste;
-        auto spiel = std::make_unique<Spiel>(wellenFreiKarte(), wKoopPtr, 77, l);
-        spiel->aktiviereKoop(true);
-        spiel->stoppeWellen();
-        REQUIRE(spiel->fuegeKoopSpielerHinzu(0, "Alpha", l, false));
-        REQUIRE(spiel->fuegeKoopSpielerHinzu(1, "Bravo", l, false));
+        l.field = FieldUpgradeKind::PlateBox;
+        auto game = std::make_unique<Game>(openWaveMap(), vCoopPtr, 77, l);
+        game->enableCoop(true);
+        game->stopWaves();
+        REQUIRE(game->addCoopPlayer(0, "Alpha", l, false));
+        REQUIRE(game->addCoopPlayer(1, "Bravo", l, false));
 
-        // Kiste genau mittig zwischen beiden Spielern platzieren (für beide in [E]-Reichweite).
-        const Vec3 p0 = spiel->zustandFuerSpieler(0).spieler.ort;
-        const Vec3 p1 = spiel->zustandFuerSpieler(1).spieler.ort;
-        WeltObjekt kiste;
-        kiste.art = WeltObjektArt::Plattenkiste;
-        kiste.besitzer = 0;
-        kiste.ort = (p0 + p1) * 0.5f;
-        kiste.dauer = 40.0f;
-        kiste.ladungen = 4;
-        kiste.benutztMaske = 0;
-        spiel->zustandVeraenderbar().weltObjekte.push_back(kiste);
+        // Place box centered between both players (within [E] range for both).
+        const Vec3 p0 = game->stateForPlayer(0).player.pos;
+        const Vec3 p1 = game->stateForPlayer(1).player.pos;
+        WorldObject box;
+        box.kind = WorldObjectKind::PlateCrate;
+        box.owner = 0;
+        box.pos = (p0 + p1) * 0.5f;
+        box.duration = 40.0f;
+        box.charges = 4;
+        box.usedMask = 0;
+        game->mutableState().worldObjects.push_back(box);
 
-        const std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true, false, false};
-        // Beide Spieler stehen nah an der Kiste; Spieler 0 drückt [E].
-        std::array<Eingabe, MAX_KOOP_SPIELER> e{};
-        e[0].tasten = TASTE_PLATTE;
-        spiel->schrittKoop(e, aktiv);
-        REQUIRE(spiel->zustand().weltObjekte.size() == 1);
-        CHECK(spiel->zustand().weltObjekte[0].ladungen == 3);
-        CHECK((spiel->zustand().weltObjekte[0].benutztMaske & 1u) != 0);
+        const std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
+        // Both players are close to the box; player 0 presses [E].
+        std::array<Input, MAX_COOP_PLAYERS> e{};
+        e[0].buttons = BTN_PLATE;
+        game->stepCoop(e, active);
+        REQUIRE(game->state().worldObjects.size() == 1);
+        CHECK(game->state().worldObjects[0].charges == 3);
+        CHECK((game->state().worldObjects[0].usedMask & 1u) != 0);
 
-        // Spieler 0 drückt erneut [E] -> darf sie NICHT ein zweites Mal benutzen!
-        spiel->schrittKoop({}, aktiv);
-        spiel->schrittKoop(e, aktiv);
-        CHECK(spiel->zustand().weltObjekte[0].ladungen == 3);
+        // Player 0 presses [E] again -> must NOT be allowed to use it a second time!
+        game->stepCoop({}, active);
+        game->stepCoop(e, active);
+        CHECK(game->state().worldObjects[0].charges == 3);
 
-        // Spieler 1 drückt [E] -> darf dieselbe Kiste nutzen!
-        std::array<Eingabe, MAX_KOOP_SPIELER> e1{};
-        e1[1].tasten = TASTE_PLATTE;
-        spiel->schrittKoop(e1, aktiv);
-        CHECK(spiel->zustand().weltObjekte[0].ladungen == 2);
-        CHECK(spiel->zustand().weltObjekte[0].benutztMaske == 0b11u);
+        // Player 1 presses [E] -> may use the same box!
+        std::array<Input, MAX_COOP_PLAYERS> e1{};
+        e1[1].buttons = BTN_PLATE;
+        game->stepCoop(e1, active);
+        CHECK(game->state().worldObjects[0].charges == 2);
+        CHECK(game->state().worldObjects[0].usedMask == 0b11u);
 
-        // Aufheben-Bonus (-5 s) im Koop prüfen: Spieler 1 am Boden -> Spieler 0 hebt auf.
-        spiel->schrittKoop({}, aktiv);
-        // Spieler 0 stellt eine Kiste ab (Cooldown = 0), Spieler 1 wird niedergelegt.
-        std::array<Eingabe, MAX_KOOP_SPIELER> ePlatz{};
-        ePlatz[0].tasten = TASTE_FELD_AUSRUESTUNG;
-        spiel->schrittKoop(ePlatz, aktiv);
-        CHECK(spiel->zustandFuerSpieler(0).spieler.feldLadung == doctest::Approx(0.0f));
-        // Spieler 1 per direktem Schaden zu Boden schicken:
-        // Da p0 und p1 nahe beieinander stehen (< KOOP_AUFHEBE_WEITE), kann Alpha direkt [E] halten.
-        // Prüfe den Abstand: koopStartPunkt(0) = (-1.4,0,0), (1) = (+1.4,0,0) -> Abstand 2.8 > 2.6, daher Alpha näher bewegen.
-        std::array<Eingabe, MAX_KOOP_SPIELER> eHin{};
-        eHin[0].gier = PI * 0.5f;
-        eHin[0].tasten = TASTE_VOR;
-        for (int t = 0; t < 20; ++t) spiel->schrittKoop(eHin, aktiv);
+        // Check revive bonus (-5 s) in co-op: player 1 downed -> player 0 revives.
+        game->stepCoop({}, active);
+        // Player 0 places a box (cooldown = 0), player 1 is downed.
+        std::array<Input, MAX_COOP_PLAYERS> ePlace{};
+        ePlace[0].buttons = BTN_FIELD_UPGRADE;
+        game->stepCoop(ePlace, active);
+        CHECK(game->stateForPlayer(0).player.fieldCharge == doctest::Approx(0.0f));
+        // Down player 1 via direct self-damage:
+        // Check distance: coopStartPoint(0) = (-1.4,0,0), (1) = (+1.4,0,0) -> distance 2.8 > 2.6, so move Alpha closer.
+        std::array<Input, MAX_COOP_PLAYERS> eMove{};
+        eMove[0].yaw = PI * 0.5f;
+        eMove[0].buttons = BTN_FORWARD;
+        for (int t = 0; t < 20; ++t) game->stepCoop(eMove, active);
 
-        // Spieler 1 kocht eigene Granaten in der Hand, bis er am Boden liegt.
-        for (int gWurf = 0; gWurf < 3 && !spiel->zustandFuerSpieler(1).spieler.amBodenLiegt; ++gWurf) {
-            std::array<Eingabe, MAX_KOOP_SPIELER> eGran{};
-            eGran[1].tasten = TASTE_GRANATE;
-            for (int t = 0; t < 200 && !spiel->zustandFuerSpieler(1).spieler.amBodenLiegt; ++t) {
-                spiel->schrittKoop(eGran, aktiv);
+        // Player 1 cooks own grenades in hand until downed.
+        for (int gThrow = 0; gThrow < 3 && !game->stateForPlayer(1).player.downed; ++gThrow) {
+            std::array<Input, MAX_COOP_PLAYERS> eFrag{};
+            eFrag[1].buttons = BTN_GRENADE;
+            for (int t = 0; t < 200 && !game->stateForPlayer(1).player.downed; ++t) {
+                game->stepCoop(eFrag, active);
             }
-            std::array<Eingabe, MAX_KOOP_SPIELER> eLeer{};
-            spiel->schrittKoop(eLeer, aktiv);
+            std::array<Input, MAX_COOP_PLAYERS> eEmpty{};
+            game->stepCoop(eEmpty, active);
         }
-        REQUIRE(spiel->zustandFuerSpieler(1).spieler.amBodenLiegt);
-        const float vorHebung = spiel->zustandFuerSpieler(0).spieler.feldLadung;
-        std::array<Eingabe, MAX_KOOP_SPIELER> eHeb{};
-        eHeb[0].tasten = TASTE_PLATTE;
-        for (int t = 0; t < sekunden(KOOP_AUFHEBE_DAUER) + 10 && spiel->zustandFuerSpieler(1).spieler.amBodenLiegt; ++t) {
-            spiel->schrittKoop(eHeb, aktiv);
+        REQUIRE(game->stateForPlayer(1).player.downed);
+        const float beforeRevive = game->stateForPlayer(0).player.fieldCharge;
+        std::array<Input, MAX_COOP_PLAYERS> eRevive{};
+        eRevive[0].buttons = BTN_PLATE;
+        for (int t = 0; t < seconds(COOP_REVIVE_DURATION) + 10 && game->stateForPlayer(1).player.downed; ++t) {
+            game->stepCoop(eRevive, active);
         }
-        REQUIRE_FALSE(spiel->zustandFuerSpieler(1).spieler.amBodenLiegt);
-        CHECK(spiel->zustandFuerSpieler(0).spieler.feldLadung >=
-              vorHebung + werte->feld.aufhebenBonus / werte->feld.cooldownPlatten - 0.01f);
+        REQUIRE_FALSE(game->stateForPlayer(1).player.downed);
+        CHECK(game->stateForPlayer(0).player.fieldCharge >=
+              beforeRevive + values->field.reviveBonus / values->field.cooldownPlates - 0.01f);
     }
 }
 
-TEST_CASE("RPG-7: Rakete fliegt schnell und flach, explodiert mit EXPLOSION_RAKETE und Anti-Panzer-Bonus") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("RPG-7: rocket flies fast and flat, explodes with EXPLOSION_ROCKET and anti-armor bonus") {
+    const auto values = loadTestValues();
     Loadout l;
-    l.sekundaer = WaffenKlasse::Rpg;
-    auto spiel = spielMitLoadout(l, werte, true);
+    l.secondary = WeaponClass::Rpg;
+    auto game = gameWithLoadout(l, values, true);
 
-    // Auf Sekundärwaffe (RPG-7) wechseln.
-    spiel->schritt({TASTE_WAFFE_2, 0.0f, 0.0f});
-    laufe(*spiel, 0, sekunden(1.2f));
-    REQUIRE(spiel->waffe().klasse == WaffenKlasse::Rpg);
-    REQUIRE(spiel->waffe().projektilWirkung == ProjektilWirkung::Rakete);
+    // Switch to secondary weapon (RPG-7).
+    game->step({BTN_WEAPON_2, 0.0f, 0.0f});
+    runTicks(*game, 0, seconds(1.2f));
+    REQUIRE(game->weapon().weaponClass == WeaponClass::Rpg);
+    REQUIRE(game->weapon().projectileEffect == ProjectileEffect::Rocket);
 
-    // Gepanzerter + Schildträger nebeneinander in 18 m Entfernung.
-    const int gep = spiel->setzeGegner(GegnerTyp::Gepanzerter, {0.0f, 0.0f, 18.0f}, PI);
-    const int jug = spiel->setzeGegner(GegnerTyp::Juggernaut, {2.0f, 0.0f, 18.0f}, PI);
-    REQUIRE(gep >= 0);
+    // Armored + Juggernaut side by side at 18 m distance.
+    const int armored = game->spawnEnemy(EnemyType::Armored, {0.0f, 0.0f, 18.0f}, PI);
+    const int jug = game->spawnEnemy(EnemyType::Juggernaut, {2.0f, 0.0f, 18.0f}, PI);
+    REQUIRE(armored >= 0);
     REQUIRE(jug >= 0);
-    const float jugHpVor = spiel->zustand().soldaten[static_cast<std::size_t>(jug)].gesundheit;
+    const float jugHpBefore = game->state().soldiers[static_cast<std::size_t>(jug)].health;
 
-    const Blick b = zieleAuf(*spiel, {0.0f, 1.25f, 18.0f});
-    laufe(*spiel, TASTE_ZIELEN, sekunden(spiel->waffe().zielzeit) + 12, b.gier, b.neigung);
-    spiel->schritt({TASTE_ZIELEN | TASTE_FEUERN, b.gier, b.neigung});
-    CHECK(hatEreignis(*spiel, EreignisArt::RaketeAbschuss));
-    REQUIRE_FALSE(spiel->zustand().granaten.empty());
-    CHECK(spiel->zustand().granaten.back().art == GRANATE_RAKETE);
+    const AimAngles b = aimAt(*game, {0.0f, 1.25f, 18.0f});
+    runTicks(*game, BTN_AIM, seconds(game->weapon().adsTime) + 12, b.yaw, b.pitch);
+    game->step({BTN_AIM | BTN_FIRE, b.yaw, b.pitch});
+    CHECK(hasEvent(*game, EventKind::RocketLaunch));
+    REQUIRE_FALSE(game->state().grenades.empty());
+    CHECK(game->state().grenades.back().kind == GRENADE_ROCKET);
 
-    bool explodiert = false;
-    int explWert = -1;
-    for (int t = 0; t < sekunden(2.0f); ++t) {
-        spiel->schritt({0, b.gier, b.neigung});
-        if (hatEreignis(*spiel, EreignisArt::Explosion, &explWert)) {
-            explodiert = true;
+    bool exploded = false;
+    int explValue = -1;
+    for (int t = 0; t < seconds(2.0f); ++t) {
+        game->step({0, b.yaw, b.pitch});
+        if (hasEvent(*game, EventKind::Explosion, &explValue)) {
+            exploded = true;
             break;
         }
     }
-    REQUIRE(explodiert);
-    CHECK(explWert == EXPLOSION_RAKETE);
-    // Gepanzerter fällt sofort; Juggernaut verliert dank 1.8x Anti-Panzer-Faktor massiven Schaden!
-    CHECK_FALSE(spiel->zustand().soldaten[static_cast<std::size_t>(gep)].lebt);
-    CHECK(spiel->zustand().soldaten[static_cast<std::size_t>(jug)].gesundheit < jugHpVor - 150.0f);
+    REQUIRE(exploded);
+    CHECK(explValue == EXPLOSION_ROCKET);
+    // Armored drops immediately; Juggernaut takes massive damage thanks to 1.8x anti-armor factor!
+    CHECK_FALSE(game->state().soldiers[static_cast<std::size_t>(armored)].alive);
+    CHECK(game->state().soldiers[static_cast<std::size_t>(jug)].health < jugHpBefore - 150.0f);
 
-    // Attachment-Check: Tandem-Hohlladung erhöht Panzerungsschaden, Thermobar fügt Brand hinzu, Schnell erhöht Flugtempo.
-    Bau bTandem, bThermo, bSchnell;
-    bTandem.in(Slot::Munition) = "rocket_tandem";
-    bThermo.in(Slot::Munition) = "rocket_thermobaric";
-    bSchnell.in(Slot::Munition) = "rocket_fast";
-    const WaffenWerte wBasis = berechneWaffe(*werte, Bau{}, WaffenKlasse::Rpg);
-    const WaffenWerte wTandem = berechneWaffe(*werte, bTandem, WaffenKlasse::Rpg);
-    const WaffenWerte wThermo = berechneWaffe(*werte, bThermo, WaffenKlasse::Rpg);
-    const WaffenWerte wSchnell = berechneWaffe(*werte, bSchnell, WaffenKlasse::Rpg);
-    CHECK(wTandem.schadenGepanzertFaktor > wBasis.schadenGepanzertFaktor);
-    CHECK(wThermo.explosionsRadius > wBasis.explosionsRadius);
-    CHECK(wThermo.brandDauer > 0.0f);
-    CHECK(wSchnell.projektilTempo > wBasis.projektilTempo);
+    // Attachment check: Tandem warhead increases armor damage, Thermobaric adds burn, Fast increases flight speed.
+    Build bTandem, bThermo, bFast;
+    bTandem.part[static_cast<std::size_t>(Slot::Ammo)] = "rocket_tandem";
+    bThermo.part[static_cast<std::size_t>(Slot::Ammo)] = "rocket_thermobaric";
+    bFast.part[static_cast<std::size_t>(Slot::Ammo)] = "rocket_fast";
+    const WeaponValues wBase = computeWeapon(*values, Build{}, WeaponClass::Rpg);
+    const WeaponValues wTandem = computeWeapon(*values, bTandem, WeaponClass::Rpg);
+    const WeaponValues wThermo = computeWeapon(*values, bThermo, WeaponClass::Rpg);
+    const WeaponValues wFast = computeWeapon(*values, bFast, WeaponClass::Rpg);
+    CHECK(wTandem.armoredDamageFactor > wBase.armoredDamageFactor);
+    CHECK(wThermo.explosionRadius > wBase.explosionRadius);
+    CHECK(wThermo.burnDuration > 0.0f);
+    CHECK(wFast.projectileSpeed > wBase.projectileSpeed);
 }
 
-TEST_CASE("Integration: [E]-Prioritaet (Nachschub > Feld-Kiste > Leihwaffe > Platte) und Hardcore-Plattenwert") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("Integration: [E] priority (Supply > Field Box > Rental Weapon > Plate) and Hardcore plate value") {
+    const auto values = loadTestValues();
     Loadout l;
-    l.feld = FeldAusruestungArt::Munitionskiste;
-    auto spiel = spielMitLoadout(l, werte, true);
-    spiel->starteWelle(4);
-    spiel->setzePanzerung(20.0f);
-    spiel->zustandVeraenderbar().spieler.ersatzPlatten = 2;
+    l.field = FieldUpgradeKind::AmmoBox;
+    auto game = gameWithLoadout(l, values, true);
+    game->startWave(4);
+    game->setArmor(20.0f);
+    game->mutableState().player.sparePlates = 2;
 
-    const Vec3 p = spiel->zustand().spieler.ort;
-    // Alle 3 [E]-Ziele gleichzeitig in Reichweite: Nachschub-Kiste + Feld-Kiste + Leih-Waffe!
-    spiel->testSetzeMiniAuftrag(MiniAuftragArt::Nachschub, p + Vec3{1.0f, 0.0f, 0.0f}, -1, 30.0f);
-    WeltObjekt feldKiste;
-    feldKiste.art = WeltObjektArt::Munitionskiste;
-    feldKiste.besitzer = 0;
-    feldKiste.ort = p + Vec3{-0.8f, 0.0f, 0.0f};
-    feldKiste.dauer = 60.0f;
-    feldKiste.ladungen = 2;
-    spiel->zustandVeraenderbar().weltObjekte.push_back(feldKiste);
+    const Vec3 p = game->state().player.pos;
+    // All 3 [E] targets simultaneously in range: Supply Crate + Field Box + Rental Weapon!
+    game->testSetMiniObjective(MiniContractKind::Supply, p + Vec3{1.0f, 0.0f, 0.0f}, -1, 30.0f);
+    WorldObject fieldBox;
+    fieldBox.kind = WorldObjectKind::AmmoCrate;
+    fieldBox.owner = 0;
+    fieldBox.pos = p + Vec3{-0.8f, 0.0f, 0.0f};
+    fieldBox.duration = 60.0f;
+    fieldBox.charges = 2;
+    game->mutableState().worldObjects.push_back(fieldBox);
 
-    Beute leih;
-    leih.art = BEUTE_LEIHWAFFE;
-    leih.seltenheit = BeuteSeltenheit::Legendaer;
-    leih.waffe = static_cast<int>(WaffenKlasse::Mp);
-    leih.saat = 12345u;
-    leih.ort = p + Vec3{0.0f, 0.0f, 0.8f};
-    spiel->zustandVeraenderbar().beute.push_back(leih);
+    LootDrop rental;
+    rental.kind = LOOT_RENTAL_WEAPON;
+    rental.rarity = LootRarity::Legendary;
+    rental.weapon = static_cast<int>(WeaponClass::Smg);
+    rental.seed = 12345u;
+    rental.pos = p + Vec3{0.0f, 0.0f, 0.8f};
+    game->mutableState().loot.push_back(rental);
 
-    // 1. Nachschub-Kiste hat Vorrang (interaktionArt == 3); [E] halten startet KEINE Panzerplatte und verbraucht weder Kiste noch Leihwaffe!
-    spiel->schritt({});
-    CHECK(spiel->zustand().spieler.kannInteragieren);
-    CHECK(spiel->zustand().spieler.interaktionArt == 3);
-    spiel->schritt({TASTE_PLATTE, 0.0f, 0.0f});
-    CHECK_FALSE(hatEreignis(*spiel, EreignisArt::PlatteStart));
-    CHECK_FALSE(hatEreignis(*spiel, EreignisArt::FeldKisteNutzen));
-    CHECK(spiel->zustand().spieler.plattenAnteil == doctest::Approx(0.0f));
-    CHECK(spiel->zustand().wellen.auftragFortschritt > 0.0f);
-    CHECK_FALSE(spiel->zustand().spieler.hatLeihwaffe);
+    // 1. Supply Crate has priority (interactKind == 3); holding [E] does NOT start armor plate and consumes neither box nor rental weapon!
+    game->step({});
+    CHECK(game->state().player.canInteract);
+    CHECK(game->state().player.interactKind == 3);
+    game->step({BTN_PLATE, 0.0f, 0.0f});
+    CHECK_FALSE(hasEvent(*game, EventKind::PlateStart));
+    CHECK_FALSE(hasEvent(*game, EventKind::FieldCrateUse));
+    CHECK(game->state().player.plateRatio == doctest::Approx(0.0f));
+    CHECK(game->state().waves.contractProgress > 0.0f);
+    CHECK_FALSE(game->state().player.hasRentalWeapon);
 
-    // 2. Nachschub-Auftrag beenden -> Feld-Kiste hat Vorrang vor Leih-Waffe (interaktionArt == 1)!
-    spiel->testSetzeMiniAuftrag(MiniAuftragArt::Keiner, {}, -1, 0.0f);
-    spiel->schritt({});
-    CHECK(spiel->zustand().spieler.kannInteragieren);
-    CHECK(spiel->zustand().spieler.interaktionArt == 1);
-    spiel->schritt({TASTE_PLATTE, 0.0f, 0.0f});
-    CHECK(hatEreignis(*spiel, EreignisArt::FeldKisteNutzen));
-    CHECK_FALSE(hatEreignis(*spiel, EreignisArt::PlatteStart));
-    CHECK_FALSE(spiel->zustand().spieler.hatLeihwaffe); // Leihwaffe blieb auf demselben [E]-Druck unberührt!
+    // 2. End Supply contract -> Field Box has priority over Rental Weapon (interactKind == 1)!
+    game->testSetMiniObjective(MiniContractKind::None, {}, -1, 0.0f);
+    game->step({});
+    CHECK(game->state().player.canInteract);
+    CHECK(game->state().player.interactKind == 1);
+    game->step({BTN_PLATE, 0.0f, 0.0f});
+    CHECK(hasEvent(*game, EventKind::FieldCrateUse));
+    CHECK_FALSE(hasEvent(*game, EventKind::PlateStart));
+    CHECK_FALSE(game->state().player.hasRentalWeapon); // Rental weapon remained untouched on the same [E] press!
 
-    // 3. Feld-Kiste bereits benutzt -> jetzt ist Leih-Waffe dran (interaktionArt == 4), ebenfalls ohne Platten-Start!
-    spiel->schritt({});
-    CHECK(spiel->zustand().spieler.kannInteragieren);
-    CHECK(spiel->zustand().spieler.interaktionArt == 4);
-    spiel->schritt({TASTE_PLATTE, 0.0f, 0.0f});
-    CHECK(spiel->zustand().spieler.hatLeihwaffe);
-    CHECK_FALSE(hatEreignis(*spiel, EreignisArt::PlatteStart));
+    // 3. Field Box already used -> now Rental Weapon is next (interactKind == 4), also without starting plate!
+    game->step({});
+    CHECK(game->state().player.canInteract);
+    CHECK(game->state().player.interactKind == 4);
+    game->step({BTN_PLATE, 0.0f, 0.0f});
+    CHECK(game->state().player.hasRentalWeapon);
+    CHECK_FALSE(hasEvent(*game, EventKind::PlateStart));
 
-    // 4. Keine Interaktion mehr in Reichweite -> Hinweis sauber auf 0 zurückgesetzt!
-    spiel->schritt({});
-    CHECK_FALSE(spiel->zustand().spieler.kannInteragieren);
-    CHECK(spiel->zustand().spieler.interaktionArt == 0);
+    // 4. No interaction in range anymore -> prompt cleanly reset to 0!
+    game->step({});
+    CHECK_FALSE(game->state().player.canInteract);
+    CHECK(game->state().player.interactKind == 0);
 
-    // 5. Hardcore-Plattenwert: 1 eingesetzte Platte gibt exakt punkteProPlatte * spielerPanzerFaktor (25 statt 50).
-    auto hcSpiel = spielMitLoadout(l, werte, true);
-    hcSpiel->setzeHardcore(true);
-    hcSpiel->setzePanzerung(0.0f);
-    hcSpiel->zustandVeraenderbar().spieler.ersatzPlatten = 2;
-    const float erwartetPlatte = werte->panzer.punkteProPlatte * werte->hardcore.spielerPanzerFaktor;
-    hcSpiel->schritt({TASTE_PLATTE, 0.0f, 0.0f});
-    CHECK(hatEreignis(*hcSpiel, EreignisArt::PlatteStart));
-    for (int t = 0; t < sekunden(werte->panzer.einsetzenDauer + 0.3f); ++t) {
-        hcSpiel->schritt({0, 0.0f, 0.0f});
-        if (hatEreignis(*hcSpiel, EreignisArt::PlatteFertig)) break;
+    // 5. Hardcore plate value: 1 inserted plate grants exact pointsPerPlate * playerArmorFactor (25 instead of 50).
+    auto hcGame = gameWithLoadout(l, values, true);
+    hcGame->setHardcore(true);
+    hcGame->setArmor(0.0f);
+    hcGame->mutableState().player.sparePlates = 2;
+    const float expectedPlate = values->armor.pointsPerPlate * values->hardcore.playerArmorFactor;
+    hcGame->step({BTN_PLATE, 0.0f, 0.0f});
+    CHECK(hasEvent(*hcGame, EventKind::PlateStart));
+    for (int t = 0; t < seconds(values->armor.insertDuration + 0.3f); ++t) {
+        hcGame->step({0, 0.0f, 0.0f});
+        if (hasEvent(*hcGame, EventKind::PlateDone)) break;
     }
-    CHECK(hcSpiel->zustand().spieler.panzerung == doctest::Approx(erwartetPlatte));
+    CHECK(hcGame->state().player.armor == doctest::Approx(expectedPlate));
 }

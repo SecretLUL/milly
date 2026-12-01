@@ -1,782 +1,770 @@
-// Hauptprogramm der Darstellung: Ton der Spielereignisse (Refactoring Phase 6d, aus main.cpp verschoben) –
-// Schussklänge, Verdeckung durch Wände, Raum-Hall, Umgebungs-Grundton, die Ereignis-Klänge eines Takts,
-// die Entscheidung für Herzschlag/gedämpften Ton bei wenig Gesundheit und der Ton pro Bild (aus spiele()).
+// Sound event playback for the main client:
+// weapon shot sounds, wall occlusion, room reverb, ambient base, per-tick event sounds,
+// low-health heartbeat/muffle decision, and per-frame audio updates.
 #include "client/main_internal.h"
 
-#include "client/effects.h"
-#include "client/coop_client.h"
-#include "client/options.h"
 #include "client/audio_extras.h"
+#include "client/coop_client.h"
+#include "client/effects.h"
+#include "client/options.h"
 #include "core/tick.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace milly::haupt_intern {
+namespace milly::main_internal {
 
 namespace {
 
-bool istBossTyp(GegnerTyp t) {
-    return t == GegnerTyp::Juggernaut || t == GegnerTyp::Pyromane || t == GegnerTyp::Phantom ||
-           t == GegnerTyp::Techniker || t == GegnerTyp::KommandantVex;
+bool isBossType(EnemyType t) {
+    return t == EnemyType::Juggernaut || t == EnemyType::Pyro || t == EnemyType::Phantom ||
+           t == EnemyType::Technician || t == EnemyType::CommanderVex;
 }
 
-int findeNaechstenBoss(const std::vector<SoldatZustand>& soldaten, Vec3 ort, GegnerTyp typ, float maxAbstand) {
-    int bester = -1;
-    float besteDist = maxAbstand;
-    for (std::size_t i = 0; i < soldaten.size(); ++i) {
-        const SoldatZustand& g = soldaten[i];
-        if (!g.lebt || g.puppe || g.typ != typ) continue;
-        const float d = laenge((g.figur.pos + Vec3{0.0f, 1.0f, 0.0f}) - ort);
-        if (d < besteDist) {
-            besteDist = d;
-            bester = static_cast<int>(i);
+int findNearestBoss(const std::vector<SoldierState>& soldiers, Vec3 pos, EnemyType type, float maxDist) {
+    int best = -1;
+    float bestDist = maxDist;
+    for (std::size_t i = 0; i < soldiers.size(); ++i) {
+        const SoldierState& e = soldiers[i];
+        if (!e.alive || e.dummy || e.type != type) continue;
+        const float d = length((e.figure.pos + Vec3{0.0f, 1.0f, 0.0f}) - pos);
+        if (d < bestDist) {
+            bestDist = d;
+            best = static_cast<int>(i);
         }
     }
-    return bester;
+    return best;
 }
 
-bool istBossInNaehe(const std::vector<SoldatZustand>& soldaten, Vec3 ort, float maxAbstand) {
-    for (const SoldatZustand& g : soldaten) {
-        if (!g.lebt || g.puppe || !istBossTyp(g.typ)) continue;
-        if (laenge((g.figur.pos + Vec3{0.0f, 1.0f, 0.0f}) - ort) < maxAbstand) return true;
+bool isBossNearby(const std::vector<SoldierState>& soldiers, Vec3 pos, float maxDist) {
+    for (const SoldierState& e : soldiers) {
+        if (!e.alive || e.dummy || !isBossType(e.type)) continue;
+        if (length((e.figure.pos + Vec3{0.0f, 1.0f, 0.0f}) - pos) < maxDist) return true;
     }
     return false;
 }
 
 } // namespace
 
-// Schuss der eigenen Waffe (M4: jede Waffe klingt anders), mit oder ohne Schalldämpfer.
-Klang schussKlang(std::uint8_t waffe, bool gedaempft) {
-    switch (static_cast<WaffenKlasse>(waffe)) {
-    case WaffenKlasse::Mp: return gedaempft ? Klang::SchussMpGedaempft : Klang::SchussMp;
-    case WaffenKlasse::Schrotflinte: return gedaempft ? Klang::SchussSchrotGedaempft : Klang::SchussSchrot;
-    case WaffenKlasse::Pistole: return gedaempft ? Klang::SchussPistoleGedaempft : Klang::SchussPistole;
-    case WaffenKlasse::Scharfschuetze: return gedaempft ? Klang::SchussSniperGedaempft : Klang::SchussSniper;
-    case WaffenKlasse::Lmg: return gedaempft ? Klang::SchussLmgGedaempft : Klang::SchussLmg;
-    case WaffenKlasse::Granatwerfer: return Klang::SchussGranatwerfer;
-    case WaffenKlasse::Dmr: return gedaempft ? Klang::SchussDmrGedaempft : Klang::SchussDmr;
-    case WaffenKlasse::SturmgewehrLeise: return Klang::SchussVal;
-    case WaffenKlasse::Deagle: return gedaempft ? Klang::SchussDeagleGedaempft : Klang::SchussDeagle;
-    case WaffenKlasse::Revolver: return Klang::SchussRevolver;
-    case WaffenKlasse::Aa12: return gedaempft ? Klang::SchussAa12Gedaempft : Klang::SchussAa12;
-    case WaffenKlasse::P90: return gedaempft ? Klang::SchussP90Gedaempft : Klang::SchussP90;
-    case WaffenKlasse::Vector: return gedaempft ? Klang::SchussVectorGedaempft : Klang::SchussVector;
-    case WaffenKlasse::Armbrust: return Klang::SchussArmbrust;
-    case WaffenKlasse::Rpg: return Klang::SchussRpg;
-    case WaffenKlasse::Flammenwerfer: return Klang::SchussFlammenwerfer;
-    case WaffenKlasse::Sturmgewehr: break;
+// Own weapon shot sound, with or without suppressor.
+SoundId shotSound(std::uint8_t weapon, bool suppressed) {
+    switch (static_cast<WeaponClass>(weapon)) {
+    case WeaponClass::Smg: return suppressed ? SoundId::ShotSmgSuppressed : SoundId::ShotSmg;
+    case WeaponClass::Shotgun: return suppressed ? SoundId::ShotShotgunSuppressed : SoundId::ShotShotgun;
+    case WeaponClass::Pistol: return suppressed ? SoundId::ShotPistolSuppressed : SoundId::ShotPistol;
+    case WeaponClass::Sniper: return suppressed ? SoundId::ShotSniperSuppressed : SoundId::ShotSniper;
+    case WeaponClass::Lmg: return suppressed ? SoundId::ShotLmgSuppressed : SoundId::ShotLmg;
+    case WeaponClass::GrenadeLauncher: return SoundId::ShotGrenadeLauncher;
+    case WeaponClass::Dmr: return suppressed ? SoundId::ShotDmrSuppressed : SoundId::ShotDmr;
+    case WeaponClass::AssaultRifleSilenced: return SoundId::ShotVal;
+    case WeaponClass::Deagle: return suppressed ? SoundId::ShotDeagleSuppressed : SoundId::ShotDeagle;
+    case WeaponClass::Revolver: return SoundId::ShotRevolver;
+    case WeaponClass::Aa12: return suppressed ? SoundId::ShotAa12Suppressed : SoundId::ShotAa12;
+    case WeaponClass::P90: return suppressed ? SoundId::ShotP90Suppressed : SoundId::ShotP90;
+    case WeaponClass::Vector: return suppressed ? SoundId::ShotVectorSuppressed : SoundId::ShotVector;
+    case WeaponClass::Crossbow: return SoundId::ShotCrossbow;
+    case WeaponClass::Rpg: return SoundId::ShotRpg;
+    case WeaponClass::Flamethrower: return SoundId::ShotFlamethrower;
+    case WeaponClass::AssaultRifle: break;
     }
-    return gedaempft ? Klang::SchussGedaempft : Klang::Schuss;
+    return suppressed ? SoundId::ShotSuppressed : SoundId::Shot;
 }
 
-// M5c, Schritt 11: Liegt eine Wand der Map zwischen Hörer und Schallquelle?
-bool schallVerdeckt(const std::vector<Block>& bloecke, Vec3 hoerer, Vec3 ort) {
-    const Vec3 diff = ort - hoerer;
-    const float abst = laenge(diff);
-    if (abst < 0.8f) return false;
-    const Vec3 dir = diff * (1.0f / abst);
-    const float maxAbst = abst - 0.35f;
-    for (const Block& b : bloecke) {
-        if (b.art == BlockArt::Markierung) continue;
-        // Schnelle Kugel-Vorauswahl
-        const float r = 0.5f * laenge(b.groesse) + 0.1f;
-        const Vec3 zuBlock = b.mitte - hoerer;
-        const float proj = skalar(zuBlock, dir);
-        if (proj < -r || proj > maxAbst + r) continue;
-        const float d = strahlTrifftQuader(hoerer, dir, b.lage());
-        if (d > 0.25f && d < maxAbst) return true;
+// Check whether a map wall lies between the listener and the sound source.
+bool isSoundOccluded(const std::vector<Block>& blocks, Vec3 listener, Vec3 pos) {
+    const Vec3 diff = pos - listener;
+    const float dist = length(diff);
+    if (dist < 0.8f) return false;
+    const Vec3 dir = diff * (1.0f / dist);
+    const float maxDist = dist - 0.35f;
+    for (const Block& b : blocks) {
+        if (b.kind == BlockKind::Marker) continue;
+        // Fast sphere pre-check
+        const float r = 0.5f * length(b.size) + 0.1f;
+        const Vec3 toBlock = b.center - listener;
+        const float proj = dot(toBlock, dir);
+        if (proj < -r || proj > maxDist + r) continue;
+        const float d = rayHitsBox(listener, dir, b.transform());
+        if (d > 0.25f && d < maxDist) return true;
     }
     return false;
 }
 
-// M5c, Schritt 11: Raum-Hall je nach Umgebung (Halle stark, Büro/Container mittel, Freifläche trocken).
-float raumHallAnteil(Szene szene, const std::vector<Block>& bloecke, Vec3 auge) {
-    if (szene == Szene::Wellen) {
-        // Große Halle im Norden: x -24..16, z -39..-15, Höhe 9 m
-        if (auge.x >= -24.2f && auge.x <= 16.2f && auge.z >= -39.2f && auge.z <= -14.8f && auge.y < 9.2f) return 0.50f;
-        // Bürogebäude im Westen: x -54..-30, z -24..-8, Höhe bis Dach 6,8 m
-        if (auge.x >= -54.2f && auge.x <= -29.8f && auge.z >= -24.2f && auge.z <= -7.8f && auge.y < 6.8f) return 0.32f;
-        // Containerhof im Osten: x 28..60, z -32..10, unten zwischen Containern
-        if (auge.x >= 28.0f && auge.x <= 60.0f && auge.z >= -32.0f && auge.z <= 10.0f && auge.y < 5.8f) return 0.24f;
+// Room reverb amount by environment (hall strong, office/containers medium, open area dry).
+float roomReverbAmount(Scene scene, const std::vector<Block>& blocks, Vec3 eye) {
+    if (scene == Scene::Waves) {
+        // Large hall in the north: x -24..16, z -39..-15, height 9 m
+        if (eye.x >= -24.2f && eye.x <= 16.2f && eye.z >= -39.2f && eye.z <= -14.8f && eye.y < 9.2f) return 0.50f;
+        // Office building in the west: x -54..-30, z -24..-8, roof height 6.8 m
+        if (eye.x >= -54.2f && eye.x <= -29.8f && eye.z >= -24.2f && eye.z <= -7.8f && eye.y < 6.8f) return 0.32f;
+        // Container yard in the east: x 28..60, z -32..10, between containers
+        if (eye.x >= 28.0f && eye.x <= 60.0f && eye.z >= -32.0f && eye.z <= 10.0f && eye.y < 5.8f) return 0.24f;
         return 0.05f;
     }
-    // Allgemeine kurze Geometrie-Probe für Testmap & Schießstand (5 Richtungen bis 10 m)
-    const Vec3 richtungen[5] = {{0.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, -1.0f}};
-    int waende = 0;
-    for (const Vec3& dir : richtungen) {
-        for (const Block& b : bloecke) {
-            if (b.art == BlockArt::Markierung || b.art == BlockArt::Boden) continue;
-            const float d = strahlTrifftQuader(auge, dir, b.lage());
+    // General short geometry probe for test map & firing range (5 directions up to 10 m)
+    const Vec3 dirs[5] = {{0.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, -1.0f}};
+    int walls = 0;
+    for (const Vec3& dir : dirs) {
+        for (const Block& b : blocks) {
+            if (b.kind == BlockKind::Marker || b.kind == BlockKind::Floor) continue;
+            const float d = rayHitsBox(eye, dir, b.transform());
             if (d > 0.2f && d < 10.0f) {
-                ++waende;
+                ++walls;
                 break;
             }
         }
     }
-    return std::clamp(0.05f + 0.055f * static_cast<float>(waende), 0.05f, 0.32f);
+    return std::clamp(0.05f + 0.055f * static_cast<float>(walls), 0.05f, 0.32f);
 }
 
-// M5c, Schritt 13: Umgebungs-Grundton je nach Zone (Wind, fernes Industrie-Brummen, Hallen-Grundton). Nie Stille.
-void umgebungsZonen(Szene szene, Vec3 auge, float* wind, float* industrie, float* halle) {
-    if (szene == Szene::Wellen) {
-        // Große Halle im Norden
-        if (auge.x >= -24.2f && auge.x <= 16.2f && auge.z >= -39.2f && auge.z <= -14.8f && auge.y < 9.2f) {
+// Ambient base by zone (wind, distant industrial hum, hall drone). Never silence.
+void ambientZones(Scene scene, Vec3 eye, float* wind, float* industrial, float* hall) {
+    if (scene == Scene::Waves) {
+        // Large hall in the north
+        if (eye.x >= -24.2f && eye.x <= 16.2f && eye.z >= -39.2f && eye.z <= -14.8f && eye.y < 9.2f) {
             *wind = 0.05f;
-            *industrie = 0.18f;
-            *halle = 0.90f;
+            *industrial = 0.18f;
+            *hall = 0.90f;
             return;
         }
-        // Bürogebäude im Westen
-        if (auge.x >= -54.2f && auge.x <= -29.8f && auge.z >= -24.2f && auge.z <= -7.8f && auge.y < 6.8f) {
+        // Office building in the west
+        if (eye.x >= -54.2f && eye.x <= -29.8f && eye.z >= -24.2f && eye.z <= -7.8f && eye.y < 6.8f) {
             *wind = 0.08f;
-            *industrie = 0.22f;
-            *halle = 0.65f;
+            *industrial = 0.22f;
+            *hall = 0.65f;
             return;
         }
-        // Containerhof im Osten
-        if (auge.x >= 28.0f && auge.x <= 60.0f && auge.z >= -32.0f && auge.z <= 10.0f && auge.y < 5.8f) {
+        // Container yard in the east
+        if (eye.x >= 28.0f && eye.x <= 60.0f && eye.z >= -32.0f && eye.z <= 10.0f && eye.y < 5.8f) {
             *wind = 0.45f;
-            *industrie = 0.80f;
-            *halle = 0.10f;
+            *industrial = 0.80f;
+            *hall = 0.10f;
             return;
         }
         *wind = 0.85f;
-        *industrie = 0.55f;
-        *halle = 0.0f;
+        *industrial = 0.55f;
+        *hall = 0.0f;
         return;
     }
     *wind = 0.60f;
-    *industrie = 0.20f;
-    *halle = 0.0f;
+    *industrial = 0.20f;
+    *hall = 0.0f;
 }
 
-// Macht die Ereignisse eines Takts hörbar.
-// koopEigenerPlatz >= 0: Schüsse anderer Spieler werden 3D-räumlich an e.ort gespielt!
-void spieleEreignisse(Ton& ton, const Welt& welt, Vec3 hoererOrt, Abwechslung& abwechslung, TonTaktZustand& tz,
-                      int koopEigenerPlatz, bool allePlattenGebrochen) {
-    ++tz.takt;
-    const std::uint64_t weltTakt = welt.zustand().takt;
-    if (weltTakt < tz.letzterWeltTakt) {
-        tz.bossMerker.clear();
-        tz.letzterBossRufTakt = -600;
+// Play all sound events for a single tick.
+// coopOwnSlot >= 0: other players' shots are played 3D-spatially at e.pos.
+void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter& jitter, AudioTickState& ts,
+                int coopOwnSlot, bool allPlatesBroken) {
+    ++ts.tick;
+    const std::uint64_t worldTick = world.state().tick;
+    if (worldTick < ts.lastWorldTick) {
+        ts.bossTrackers.clear();
+        ts.lastBossCallTick = -600;
     }
-    tz.letzterWeltTakt = weltTakt;
+    ts.lastWorldTick = worldTick;
 
-    const std::vector<Block>& bloecke = welt.bloecke();
-    auto istVerdeckt = [&](const Vec3& ort) { return schallVerdeckt(bloecke, hoererOrt, ort); };
+    const std::vector<Block>& blocks = world.blocks();
+    auto occluded = [&](const Vec3& pos) { return isSoundOccluded(blocks, listenerPos, pos); };
 
-    if (hatSpielregeln(welt.szene())) {
-        const std::vector<SoldatZustand>& soldaten = welt.zustand().spiel.soldaten;
-        if (tz.bossMerker.size() != soldaten.size()) tz.bossMerker.resize(soldaten.size());
-        for (std::size_t i = 0; i < soldaten.size(); ++i) {
-            const SoldatZustand& g = soldaten[i];
-            BossStimmeMerker& m = tz.bossMerker[i];
-            if (g.typ != m.typ) {
-                m = BossStimmeMerker{};
-                m.typ = g.typ;
+    if (hasGameRules(world.scene())) {
+        const std::vector<SoldierState>& soldiers = world.state().game.soldiers;
+        if (ts.bossTrackers.size() != soldiers.size()) ts.bossTrackers.resize(soldiers.size());
+        for (std::size_t i = 0; i < soldiers.size(); ++i) {
+            const SoldierState& e = soldiers[i];
+            BossVoiceTracker& m = ts.bossTrackers[i];
+            if (e.type != m.type) {
+                m = BossVoiceTracker{};
+                m.type = e.type;
             }
-            if (!istBossTyp(g.typ) || g.puppe) {
-                m.lebt = g.lebt;
+            if (!isBossType(e.type) || e.dummy) {
+                m.alive = e.alive;
                 continue;
             }
-            const Vec3 kopfOrt = g.figur.pos + Vec3{0.0f, 1.75f, 0.0f};
-            if (m.lebt && !g.lebt) {
-                // VEX-Tod läuft über EreignisArt::VexBesiegt; die 4 Mini-Bosse melden ihren Tod hier.
-                if (g.typ == GegnerTyp::Juggernaut) {
-                    ton.spiele(Klang::BossJuggernautTod, &kopfOrt, 1.0f, 1.0f, 0.02f, istVerdeckt(kopfOrt));
-                } else if (g.typ == GegnerTyp::Pyromane) {
-                    ton.spiele(Klang::BossPyroTod, &kopfOrt, 1.0f, 1.0f, 0.02f, istVerdeckt(kopfOrt));
-                } else if (g.typ == GegnerTyp::Phantom) {
-                    ton.spiele(Klang::BossPhantomTod, &kopfOrt, 1.0f, 1.0f, 0.02f, false);
-                } else if (g.typ == GegnerTyp::Techniker) {
-                    ton.spiele(Klang::BossTechnikerTod, &kopfOrt, 1.0f, 1.0f, 0.02f, istVerdeckt(kopfOrt));
+            const Vec3 headPos = e.figure.pos + Vec3{0.0f, 1.75f, 0.0f};
+            if (m.alive && !e.alive) {
+                // VEX death goes through EventKind::VexDefeated; the 4 mini-bosses report their death here.
+                if (e.type == EnemyType::Juggernaut) {
+                    audio.play(SoundId::BossJuggernautDeath, &headPos, 1.0f, 1.0f, 0.02f, occluded(headPos));
+                } else if (e.type == EnemyType::Pyro) {
+                    audio.play(SoundId::BossPyroDeath, &headPos, 1.0f, 1.0f, 0.02f, occluded(headPos));
+                } else if (e.type == EnemyType::Phantom) {
+                    audio.play(SoundId::BossPhantomDeath, &headPos, 1.0f, 1.0f, 0.02f, false);
+                } else if (e.type == EnemyType::Technician) {
+                    audio.play(SoundId::BossTechnicianDeath, &headPos, 1.0f, 1.0f, 0.02f, occluded(headPos));
                 }
-                m.lebt = false;
-                m.spawnGesagt = false;
+                m.alive = false;
+                m.spawnSpoken = false;
                 continue;
             }
-            if (g.lebt) {
-                if (g.typ != GegnerTyp::KommandantVex && !m.spawnGesagt &&
-                    (g.figur.anschlag > 0.25f || laenge(g.figur.pos - hoererOrt) < 30.0f)) {
-                    m.spawnGesagt = true;
-                    m.letzterRufTakt = tz.takt;
-                    tz.letzterBossRufTakt = tz.takt;
-                    if (g.typ == GegnerTyp::Juggernaut) {
-                        ton.spiele(Klang::BossJuggernautSpawn, &kopfOrt, 1.0f, 1.0f, 0.25f, istVerdeckt(kopfOrt));
-                    } else if (g.typ == GegnerTyp::Pyromane) {
-                        ton.spiele(Klang::BossPyroSpawn, &kopfOrt, 1.0f, 1.0f, 0.05f, istVerdeckt(kopfOrt));
-                    } else if (g.typ == GegnerTyp::Phantom) {
-                        ton.spiele(Klang::BossPhantomSpawn, &kopfOrt, 1.0f, 1.0f, 0.05f, false);
-                    } else if (g.typ == GegnerTyp::Techniker) {
-                        ton.spiele(Klang::BossTechnikerSpawn, &kopfOrt, 1.0f, 1.0f, 0.05f, istVerdeckt(kopfOrt));
+            if (e.alive) {
+                if (e.type != EnemyType::CommanderVex && !m.spawnSpoken &&
+                    (e.figure.aim > 0.25f || length(e.figure.pos - listenerPos) < 30.0f)) {
+                    m.spawnSpoken = true;
+                    m.lastCallTick = ts.tick;
+                    ts.lastBossCallTick = ts.tick;
+                    if (e.type == EnemyType::Juggernaut) {
+                        audio.play(SoundId::BossJuggernautSpawn, &headPos, 1.0f, 1.0f, 0.25f, occluded(headPos));
+                    } else if (e.type == EnemyType::Pyro) {
+                        audio.play(SoundId::BossPyroSpawn, &headPos, 1.0f, 1.0f, 0.05f, occluded(headPos));
+                    } else if (e.type == EnemyType::Phantom) {
+                        audio.play(SoundId::BossPhantomSpawn, &headPos, 1.0f, 1.0f, 0.05f, false);
+                    } else if (e.type == EnemyType::Technician) {
+                        audio.play(SoundId::BossTechnicianSpawn, &headPos, 1.0f, 1.0f, 0.05f, occluded(headPos));
                     }
-                } else if (g.typ == GegnerTyp::Juggernaut && g.figur.anschlag >= 0.58f && m.letzterAnschlag < 0.58f &&
-                           tz.takt - m.letzterRufTakt >= 420 && tz.takt - tz.letzterBossRufTakt >= 90) {
-                    ton.spiele(Klang::BossJuggernautMinigun, &kopfOrt, 1.0f, 1.0f, 0.08f, istVerdeckt(kopfOrt));
-                    m.letzterRufTakt = tz.takt;
-                    tz.letzterBossRufTakt = tz.takt;
+                } else if (e.type == EnemyType::Juggernaut && e.figure.aim >= 0.58f && m.lastStop < 0.58f &&
+                           ts.tick - m.lastCallTick >= 420 && ts.tick - ts.lastBossCallTick >= 90) {
+                    audio.play(SoundId::BossJuggernautMinigun, &headPos, 1.0f, 1.0f, 0.08f, occluded(headPos));
+                    m.lastCallTick = ts.tick;
+                    ts.lastBossCallTick = ts.tick;
                 }
-                m.lebt = true;
-                m.letzterAnschlag = g.figur.anschlag;
+                m.alive = true;
+                m.lastStop = e.figure.aim;
             }
         }
     }
 
-    const std::vector<Ereignis>& ereignisse = welt.ereignisse();
-    // Prüfen, ob in diesem Takt ein Panzerungs-Körpertreffer vorkam (GegnerTreffer wert & 1).
-    bool panzerTrefferImTakt = false;
-    for (const Ereignis& e : ereignisse) {
-        if (e.art == EreignisArt::GegnerTreffer && (e.wert & 1) != 0) panzerTrefferImTakt = true;
+    const std::vector<Event>& events = world.events();
+    // Check whether an armored body hit occurred this tick (EnemyHit value & 1).
+    bool armorHitInTick = false;
+    for (const Event& e : events) {
+        if (e.kind == EventKind::EnemyHit && (e.value & 1) != 0) armorHitInTick = true;
     }
 
-    int medaillenImTakt = 0; // M5a, Schritt 6: mehrere Medaillen im selben Takt nacheinander, nicht übereinander
-    for (const Ereignis& e : ereignisse) {
-        const bool fremderSpieler = koopEigenerPlatz >= 0 && e.spieler >= 0 && e.spieler != koopEigenerPlatz;
-        switch (e.art) {
-        case EreignisArt::Testton: ton.spiele(Klang::Testton, &e.ort); break;
-        case EreignisArt::Schuss: {
-            const float lautVar = 0.96f + (abwechslung.tonhoehe(0.04f) - 1.0f);
-            if (fremderSpieler) {
-                ton.spiele(schussKlang(e.waffe, false), &e.ort, lautVar, abwechslung.tonhoehe(0.035f), e.verzoegerung,
-                           istVerdeckt(e.ort));
+    int medalsInTick = 0; // Stagger multiple medals in the same tick sequentially rather than overlapping
+    for (const Event& e : events) {
+        const bool otherPlayer = coopOwnSlot >= 0 && e.player >= 0 && e.player != coopOwnSlot;
+        switch (e.kind) {
+        case EventKind::TestSound: audio.play(SoundId::TestTone, &e.pos); break;
+        case EventKind::Shot: {
+            const float volVar = 0.96f + (jitter.pitch(0.04f) - 1.0f);
+            if (otherPlayer) {
+                audio.play(shotSound(e.weapon, false), &e.pos, volVar, jitter.pitch(0.035f), e.delay,
+                           occluded(e.pos));
                 break;
             }
-            ton.spiele(schussKlang(e.waffe, false), nullptr, lautVar, abwechslung.tonhoehe(0.035f), e.verzoegerung);
-            // M5c: Die letzten Schüsse im Magazin klingen metallischer (man hört, dass es leer wird).
-            if (hatSpielregeln(welt.szene())) {
-                const SpielZustand& szTon = welt.zustand().spiel;
-                const WaffenZustand& wz =
-                    (szTon.spieler.ausgeblutet && szTon.zuschauer.aktiv) ? szTon.zuschauer.waffe : szTon.waffe;
-                const int schwelle = std::max(2, wz.magazin / 5);
-                if (wz.magazin >= 5 && wz.munition <= schwelle) {
-                    const float fortschritt = 1.0f - static_cast<float>(std::max(wz.munition, 0)) / static_cast<float>(schwelle);
-                    ton.spiele(Klang::MagazinKnapp, nullptr, 0.24f + 0.36f * fortschritt, 0.95f + 0.18f * fortschritt,
-                               e.verzoegerung + 0.008f);
+            audio.play(shotSound(e.weapon, false), nullptr, volVar, jitter.pitch(0.035f), e.delay);
+            // Last rounds in the magazine sound more metallic so the player hears it running low.
+            if (hasGameRules(world.scene())) {
+                const GameState& gs = world.state().game;
+                const WeaponState& ws =
+                    (gs.player.bledOut && gs.spectator.active) ? gs.spectator.weapon : gs.weapon;
+                const int threshold = std::max(2, ws.magazine / 5);
+                if (ws.magazine >= 5 && ws.ammo <= threshold) {
+                    const float progress = 1.0f - static_cast<float>(std::max(ws.ammo, 0)) / static_cast<float>(threshold);
+                    audio.play(SoundId::MagLow, nullptr, 0.24f + 0.36f * progress, 0.95f + 0.18f * progress,
+                               e.delay + 0.008f);
                 }
             }
             break;
         }
-        case EreignisArt::LeerKlick: ton.spiele(Klang::LeerKlick); break;
-        case EreignisArt::NachladenStart: {
-            const WaffenKlasse wk = static_cast<WaffenKlasse>(e.waffe);
-            const bool einzeln = welt.waffe() && welt.waffe()->klasse == wk && welt.waffe()->einzelnNachladen;
-            if (istPistole(wk) && !einzeln) ton.spiele(Klang::NachladenPistole);
-            else if (wk != WaffenKlasse::Schrotflinte && !einzeln) ton.spiele(Klang::Nachladen);
+        case EventKind::DryFire: audio.play(SoundId::DryFire); break;
+        case EventKind::ReloadStart: {
+            const WeaponClass wc = static_cast<WeaponClass>(e.weapon);
+            const bool single = world.weapon() && world.weapon()->weaponClass == wc && world.weapon()->singleReload;
+            if (isPistol(wc) && !single) audio.play(SoundId::ReloadPistol);
+            else if (wc != WeaponClass::Shotgun && !single) audio.play(SoundId::Reload);
             break;
         }
-        case EreignisArt::NachladenEnde: break;
-        case EreignisArt::Einschlag:
-            // M5c: Einschläge werden materialabhängig (Beton, Metall, Holz + Querschläger) über Effekte ausgelöst.
+        case EventKind::ReloadEnd: break;
+        case EventKind::Impact:
+            // Impacts are triggered material-dependently (concrete, metal, wood + ricochet) via effects.
             break;
-        case EreignisArt::TrefferKoerper:
-            ton.spiele(panzerTrefferImTakt ? Klang::HitmarkerPanzer : Klang::Hitmarker, nullptr, 1.0f,
-                       abwechslung.tonhoehe(0.03f), e.verzoegerung);
-            ton.spiele(Klang::TrefferKoerper, &e.ort, 0.75f, abwechslung.tonhoehe(0.10f), e.verzoegerung, istVerdeckt(e.ort));
+        case EventKind::HitBody:
+            audio.play(armorHitInTick ? SoundId::HitmarkerArmor : SoundId::Hitmarker, nullptr, 1.0f,
+                       jitter.pitch(0.03f), e.delay);
+            audio.play(SoundId::HitBody, &e.pos, 0.75f, jitter.pitch(0.10f), e.delay, occluded(e.pos));
             break;
-        case EreignisArt::TrefferKopf:
-            ton.spiele(Klang::Kopfschuss, nullptr, 1.0f, abwechslung.tonhoehe(0.025f), e.verzoegerung);
+        case EventKind::HitHead:
+            audio.play(SoundId::Headshot, nullptr, 1.0f, jitter.pitch(0.025f), e.delay);
             break;
-        case EreignisArt::Kill:
-            ton.spiele(e.wert == 1 ? Klang::KopfschussKill : Klang::Kill, nullptr, 1.0f, abwechslung.tonhoehe(0.02f), e.verzoegerung);
-            // M5c, Schritt 13: Steht ein anderer lebender Gegner in der Nähe, kommt kurz danach ein Funkruf ("Man down!" etc.).
-            if (hatSpielregeln(welt.szene()) && tz.takt - tz.letzterKampfFunkTakt >= 330) {
-                float naechste = 26.0f;
-                const SoldatZustand* rufer = nullptr;
-                for (const SoldatZustand& g : welt.zustand().spiel.soldaten) {
-                    if (!g.lebt || g.puppe || istBossTyp(g.typ)) continue;
-                    const float d = laenge(g.figur.pos - e.ort);
-                    if (d > 0.8f && d < naechste) {
-                        naechste = d;
-                        rufer = &g;
+        case EventKind::Kill:
+            audio.play(e.value == 1 ? SoundId::HeadshotKill : SoundId::Kill, nullptr, 1.0f, jitter.pitch(0.02f), e.delay);
+            // If another living enemy is nearby, play a radio callout shortly after ("Man down!", etc.).
+            if (hasGameRules(world.scene()) && ts.tick - ts.lastCombatRadioTick >= 330) {
+                float nearest = 26.0f;
+                const SoldierState* caller = nullptr;
+                for (const SoldierState& s : world.state().game.soldiers) {
+                    if (!s.alive || s.dummy || isBossType(s.type)) continue;
+                    const float d = length(s.figure.pos - e.pos);
+                    if (d > 0.8f && d < nearest) {
+                        nearest = d;
+                        caller = &s;
                     }
                 }
-                if (rufer) {
-                    const Vec3 rufOrt = rufer->figur.pos + Vec3{0.0f, 1.55f, 0.0f};
-                    ton.spiele(Klang::GegnerFunkKampf, &rufOrt, 0.95f, abwechslung.tonhoehe(0.03f), 0.35f,
-                               istVerdeckt(rufOrt));
-                    tz.letzterKampfFunkTakt = tz.takt;
+                if (caller) {
+                    const Vec3 callPos = caller->figure.pos + Vec3{0.0f, 1.55f, 0.0f};
+                    audio.play(SoundId::EnemyRadioCombat, &callPos, 0.95f, jitter.pitch(0.03f), 0.35f,
+                               occluded(callPos));
+                    ts.lastCombatRadioTick = ts.tick;
                 }
             }
             break;
-        case EreignisArt::GegnerSchuss:
-            ton.spiele(Klang::GegnerSchuss, &e.ort, 1.0f, abwechslung.tonhoehe(0.05f), e.verzoegerung, istVerdeckt(e.ort));
+        case EventKind::EnemyShot:
+            audio.play(SoundId::EnemyShot, &e.pos, 1.0f, jitter.pitch(0.05f), e.delay, occluded(e.pos));
             break;
-        case EreignisArt::Schritt:
-            ton.spiele(Klang::Schritt, nullptr, 0.35f + 0.45f * e.staerke, abwechslung.tonhoehe(0.08f));
-            if (e.staerke > 0.78f && (++tz.sprintSchrittZaehler % 2 == 0)) {
-                ton.spiele(Klang::StoffSprint, nullptr, 0.55f, abwechslung.tonhoehe(0.07f));
+        case EventKind::Footstep:
+            audio.play(SoundId::Footstep, nullptr, 0.35f + 0.45f * e.strength, jitter.pitch(0.08f));
+            if (e.strength > 0.78f && (++ts.sprintStepCounter % 2 == 0)) {
+                audio.play(SoundId::ClothSprint, nullptr, 0.55f, jitter.pitch(0.07f));
             }
             break;
-        case EreignisArt::Sprung:
-            ton.spiele(Klang::Schritt, nullptr, 0.5f, 1.15f);
-            ton.spiele(Klang::StoffSprint, nullptr, 0.65f, 1.08f);
+        case EventKind::Jump:
+            audio.play(SoundId::Footstep, nullptr, 0.5f, 1.15f);
+            audio.play(SoundId::ClothSprint, nullptr, 0.65f, 1.08f);
             break;
-        case EreignisArt::Landung:
-            ton.spiele(Klang::Landung, nullptr, 0.4f + 0.6f * e.staerke, abwechslung.tonhoehe(0.06f));
+        case EventKind::Land:
+            audio.play(SoundId::Land, nullptr, 0.4f + 0.6f * e.strength, jitter.pitch(0.06f));
             break;
-        case EreignisArt::RutschenStart:
-            ton.spiele(Klang::Rutschen, nullptr, 0.90f, abwechslung.tonhoehe(0.05f));
+        case EventKind::SlideStart:
+            audio.play(SoundId::Slide, nullptr, 0.90f, jitter.pitch(0.05f));
             break;
-        case EreignisArt::Klettern:
-            ton.spiele(Klang::Schritt, nullptr, 0.7f, 0.8f);
-            ton.spiele(Klang::StoffSprint, nullptr, 0.85f, 0.92f);
+        case EventKind::Mantle:
+            audio.play(SoundId::Footstep, nullptr, 0.7f, 0.8f);
+            audio.play(SoundId::ClothSprint, nullptr, 0.85f, 0.92f);
             break;
-        case EreignisArt::SpielerSchaden: ton.spiele(Klang::Schaden, nullptr, 1.0f, abwechslung.tonhoehe(0.08f)); break;
-        case EreignisArt::SpielerTod: ton.spiele(Klang::Tod); break;
-        case EreignisArt::Neustart:
-            tz.bossMerker.clear();
-            tz.letzterBossRufTakt = -600;
+        case EventKind::PlayerDamage: audio.play(SoundId::Damage, nullptr, 1.0f, jitter.pitch(0.08f)); break;
+        case EventKind::PlayerDeath: audio.play(SoundId::Death); break;
+        case EventKind::Restart:
+            ts.bossTrackers.clear();
+            ts.lastBossCallTick = -600;
             break;
-        case EreignisArt::SchussGedaempft: {
-            const float lautVar = 0.96f + (abwechslung.tonhoehe(0.04f) - 1.0f);
-            if (fremderSpieler) {
-                ton.spiele(schussKlang(e.waffe, true), &e.ort, lautVar, abwechslung.tonhoehe(0.04f), e.verzoegerung,
-                           istVerdeckt(e.ort));
+        case EventKind::ShotSuppressed: {
+            const float volVar = 0.96f + (jitter.pitch(0.04f) - 1.0f);
+            if (otherPlayer) {
+                audio.play(shotSound(e.weapon, true), &e.pos, volVar, jitter.pitch(0.04f), e.delay,
+                           occluded(e.pos));
                 break;
             }
-            ton.spiele(schussKlang(e.waffe, true), nullptr, lautVar, abwechslung.tonhoehe(0.04f), e.verzoegerung);
-            if (hatSpielregeln(welt.szene())) {
-                const SpielZustand& szTon = welt.zustand().spiel;
-                const WaffenZustand& wz =
-                    (szTon.spieler.ausgeblutet && szTon.zuschauer.aktiv) ? szTon.zuschauer.waffe : szTon.waffe;
-                const int schwelle = std::max(2, wz.magazin / 5);
-                if (wz.magazin >= 5 && wz.munition <= schwelle) {
-                    const float fortschritt = 1.0f - static_cast<float>(std::max(wz.munition, 0)) / static_cast<float>(schwelle);
-                    ton.spiele(Klang::MagazinKnapp, nullptr, 0.20f + 0.30f * fortschritt, 0.95f + 0.18f * fortschritt,
-                               e.verzoegerung + 0.008f);
+            audio.play(shotSound(e.weapon, true), nullptr, volVar, jitter.pitch(0.04f), e.delay);
+            if (hasGameRules(world.scene())) {
+                const GameState& gs = world.state().game;
+                const WeaponState& ws =
+                    (gs.player.bledOut && gs.spectator.active) ? gs.spectator.weapon : gs.weapon;
+                const int threshold = std::max(2, ws.magazine / 5);
+                if (ws.magazine >= 5 && ws.ammo <= threshold) {
+                    const float progress = 1.0f - static_cast<float>(std::max(ws.ammo, 0)) / static_cast<float>(threshold);
+                    audio.play(SoundId::MagLow, nullptr, 0.20f + 0.30f * progress, 0.95f + 0.18f * progress,
+                               e.delay + 0.008f);
                 }
             }
             break;
         }
-        case EreignisArt::SchrotSchuss:
-            ton.spiele(Klang::SchrotSchuss, fremderSpieler ? &e.ort : nullptr, 1.0f, abwechslung.tonhoehe(0.04f),
-                       e.verzoegerung, fremderSpieler ? istVerdeckt(e.ort) : false);
+        case EventKind::ShotgunShot:
+            audio.play(SoundId::ShotgunBlast, otherPlayer ? &e.pos : nullptr, 1.0f, jitter.pitch(0.04f),
+                       e.delay, otherPlayer ? occluded(e.pos) : false);
             break;
-        case EreignisArt::GranatAbschuss:
-            ton.spiele(Klang::GranatAbschuss, fremderSpieler ? &e.ort : nullptr, 1.0f, abwechslung.tonhoehe(0.05f), 0.0f,
-                       fremderSpieler ? istVerdeckt(e.ort) : false);
+        case EventKind::GrenadeLaunch:
+            audio.play(SoundId::GrenadeLaunch, otherPlayer ? &e.pos : nullptr, 1.0f, jitter.pitch(0.05f), 0.0f,
+                       otherPlayer ? occluded(e.pos) : false);
             break;
-        case EreignisArt::Explosion:
-            ton.spiele(Klang::Explosion, &e.ort, 1.0f, abwechslung.tonhoehe(0.08f), 0.0f, istVerdeckt(e.ort));
+        case EventKind::Explosion:
+            audio.play(SoundId::Explosion, &e.pos, 1.0f, jitter.pitch(0.08f), 0.0f, occluded(e.pos));
             break;
-        case EreignisArt::FeuermodusWechsel: ton.spiele(Klang::Umschalten, nullptr, 1.0f, 1.0f); break;
-        case EreignisArt::UnterlaufWechsel: ton.spiele(Klang::Umschalten, nullptr, 1.0f, 0.7f); break;
-        case EreignisArt::ZweibeinAuf: ton.spiele(Klang::Umschalten, nullptr, 0.7f, 0.55f); break;
-        // --- M3 ---
-        case EreignisArt::SchrittMetall:
-            ton.spiele(Klang::Schritt, nullptr, 0.25f + 0.35f * e.staerke, abwechslung.tonhoehe(0.08f));
-            ton.spiele(Klang::MetallKlang, nullptr, 0.3f + 0.5f * e.staerke, abwechslung.tonhoehe(0.10f));
-            if (e.staerke > 0.78f && (++tz.sprintSchrittZaehler % 2 == 0)) {
-                ton.spiele(Klang::StoffSprint, nullptr, 0.55f, abwechslung.tonhoehe(0.07f));
+        case EventKind::FireModeSwitch: audio.play(SoundId::ToggleMode, nullptr, 1.0f, 1.0f); break;
+        case EventKind::UnderbarrelSwitch: audio.play(SoundId::ToggleMode, nullptr, 1.0f, 0.7f); break;
+        case EventKind::BipodDeploy: audio.play(SoundId::ToggleMode, nullptr, 0.7f, 0.55f); break;
+        case EventKind::FootstepMetal:
+            audio.play(SoundId::Footstep, nullptr, 0.25f + 0.35f * e.strength, jitter.pitch(0.08f));
+            audio.play(SoundId::MetalStep, nullptr, 0.3f + 0.5f * e.strength, jitter.pitch(0.10f));
+            if (e.strength > 0.78f && (++ts.sprintStepCounter % 2 == 0)) {
+                audio.play(SoundId::ClothSprint, nullptr, 0.55f, jitter.pitch(0.07f));
             }
             break;
-        case EreignisArt::GegnerSchritt:
-            ton.spiele(Klang::Schritt, &e.ort, 0.35f + 0.4f * e.staerke, abwechslung.tonhoehe(0.10f), 0.0f, istVerdeckt(e.ort));
-            if (++tz.gegnerSchrittZaehler % 3 == 0) {
-                ton.spiele(Klang::GegnerAusruestung, &e.ort, 0.55f + 0.35f * e.staerke, abwechslung.tonhoehe(0.08f), 0.02f,
-                           istVerdeckt(e.ort));
+        case EventKind::EnemyFootstep:
+            audio.play(SoundId::Footstep, &e.pos, 0.35f + 0.4f * e.strength, jitter.pitch(0.10f), 0.0f, occluded(e.pos));
+            if (++ts.enemyStepCounter % 3 == 0) {
+                audio.play(SoundId::EnemyGear, &e.pos, 0.55f + 0.35f * e.strength, jitter.pitch(0.08f), 0.02f,
+                           occluded(e.pos));
             }
             break;
-        case EreignisArt::GegnerSchrot:
-            ton.spiele(Klang::SchrotSchuss, &e.ort, 1.0f, abwechslung.tonhoehe(0.05f) * 0.92f, e.verzoegerung, istVerdeckt(e.ort));
+        case EventKind::EnemyShotgun:
+            audio.play(SoundId::ShotgunBlast, &e.pos, 1.0f, jitter.pitch(0.05f) * 0.92f, e.delay, occluded(e.pos));
             break;
-        case EreignisArt::GegnerMg:
-            ton.spiele(Klang::GegnerSchuss, &e.ort, 1.0f, abwechslung.tonhoehe(0.04f) * 0.85f, e.verzoegerung, istVerdeckt(e.ort));
+        case EventKind::EnemyMg:
+            audio.play(SoundId::EnemyShot, &e.pos, 1.0f, jitter.pitch(0.04f) * 0.85f, e.delay, occluded(e.pos));
             break;
-        // --- Neue Gegner (24.11.2026): vorhandene Klänge, vom Ort des Gegners aus ---
-        case EreignisArt::GegnerLmg: // Juggernaut: das M249
-            ton.spiele(Klang::SchussLmg, &e.ort, 1.0f, abwechslung.tonhoehe(0.04f) * 0.94f, e.verzoegerung, istVerdeckt(e.ort));
+        case EventKind::EnemyLmg: // Juggernaut: M249
+            audio.play(SoundId::ShotLmg, &e.pos, 1.0f, jitter.pitch(0.04f) * 0.94f, e.delay, occluded(e.pos));
             break;
-        case EreignisArt::GegnerMp: // Infiltrator: gedämpfte MP
-            ton.spiele(Klang::SchussMpGedaempft, &e.ort, 1.0f, abwechslung.tonhoehe(0.05f), e.verzoegerung, istVerdeckt(e.ort));
+        case EventKind::EnemySmg: // Infiltrator: suppressed SMG
+            audio.play(SoundId::ShotSmgSuppressed, &e.pos, 1.0f, jitter.pitch(0.05f), e.delay, occluded(e.pos));
             break;
-        case EreignisArt::GegnerSniper:
-            ton.spiele(Klang::SchussSniper, &e.ort, 1.0f, abwechslung.tonhoehe(0.03f) * 0.96f, e.verzoegerung, istVerdeckt(e.ort));
+        case EventKind::EnemySniper:
+            audio.play(SoundId::ShotSniper, &e.pos, 1.0f, jitter.pitch(0.03f) * 0.96f, e.delay, occluded(e.pos));
             break;
-        case EreignisArt::GegnerGranatwerfer: // Grenadier: der dumpfe Abschuss, dazu der Funkruf wie beim Granatwurf
-            ton.spiele(Klang::SchussGranatwerfer, &e.ort, 1.0f, abwechslung.tonhoehe(0.04f), 0.0f, istVerdeckt(e.ort));
-            if (laenge(e.ort - hoererOrt) > 1.8f) {
-                ton.spiele(Klang::GegnerFunkGranate, &e.ort, 1.0f, abwechslung.tonhoehe(0.03f), 0.04f, istVerdeckt(e.ort));
-                tz.letzterKampfFunkTakt = tz.takt;
+        case EventKind::EnemyGrenadeLauncher: // Grenadier: thump launch + grenade radio callout
+            audio.play(SoundId::ShotGrenadeLauncher, &e.pos, 1.0f, jitter.pitch(0.04f), 0.0f, occluded(e.pos));
+            if (length(e.pos - listenerPos) > 1.8f) {
+                audio.play(SoundId::EnemyRadioGrenade, &e.pos, 1.0f, jitter.pitch(0.03f), 0.04f, occluded(e.pos));
+                ts.lastCombatRadioTick = ts.tick;
             }
             break;
-        case EreignisArt::GegnerMesser: // Infiltrator sticht zu (wert 1 = getroffen)
-            ton.spiele(Klang::Wurf, &e.ort, 0.85f, abwechslung.tonhoehe(0.08f) * 1.25f, 0.0f, istVerdeckt(e.ort));
-            if (e.wert == 1) ton.spiele(Klang::MesserTreffer, &e.ort, 0.75f, abwechslung.tonhoehe(0.06f), 0.0f, istVerdeckt(e.ort));
+        case EventKind::EnemyKnife: // Infiltrator stab (value 1 = hit)
+            audio.play(SoundId::Throw, &e.pos, 0.85f, jitter.pitch(0.08f) * 1.25f, 0.0f, occluded(e.pos));
+            if (e.value == 1) audio.play(SoundId::KnifeHit, &e.pos, 0.75f, jitter.pitch(0.06f), 0.0f, occluded(e.pos));
             break;
-        case EreignisArt::GegnerSchrittSchwer: // Juggernaut: tief, schwer, mit klapperndem Gerät
-            ton.spiele(Klang::Schritt, &e.ort, 1.0f, abwechslung.tonhoehe(0.05f) * 0.62f, 0.0f, istVerdeckt(e.ort));
-            ton.spiele(Klang::Landung, &e.ort, 0.9f, abwechslung.tonhoehe(0.05f) * 0.70f, 0.0f, istVerdeckt(e.ort));
-            ton.spiele(Klang::GegnerAusruestung, &e.ort, 0.95f, abwechslung.tonhoehe(0.06f) * 0.78f, 0.03f, istVerdeckt(e.ort));
+        case EventKind::EnemyStepHeavy: // Juggernaut: deep, heavy, with rattling gear
+            audio.play(SoundId::Footstep, &e.pos, 1.0f, jitter.pitch(0.05f) * 0.62f, 0.0f, occluded(e.pos));
+            audio.play(SoundId::Land, &e.pos, 0.9f, jitter.pitch(0.05f) * 0.70f, 0.0f, occluded(e.pos));
+            audio.play(SoundId::EnemyGear, &e.pos, 0.95f, jitter.pitch(0.06f) * 0.78f, 0.03f, occluded(e.pos));
             break;
-        case EreignisArt::GegnerNah: // Warnsignal: Ein Infiltrator ist ganz nah (zwei kurze, hohe Töne)
-            ton.spiele(Klang::Entdeckt, nullptr, 1.0f, 1.45f);
-            ton.spiele(Klang::Entdeckt, nullptr, 0.9f, 1.75f, 0.11f);
+        case EventKind::EnemyClose: // Warning chime: Infiltrator is very close (two short high tones)
+            audio.play(SoundId::Detected, nullptr, 1.0f, 1.45f);
+            audio.play(SoundId::Detected, nullptr, 0.9f, 1.75f, 0.11f);
             break;
-        case EreignisArt::GegnerSchrei: // Sprengläufer: Kampfschrei (0 = AAAAAAAA, 1 = FOR OUR LEADER, 2 = Zünder-Piep)
-            if (e.wert == 2) {
-                ton.spiele(Klang::BomberPiep, &e.ort, 1.0f, 1.0f, 0.0f, istVerdeckt(e.ort));
-            } else if (e.wert == 1) {
-                ton.spiele(Klang::BomberRuf, &e.ort, 1.0f, abwechslung.tonhoehe(0.05f), 0.0f, istVerdeckt(e.ort));
+        case EventKind::EnemyScream: // Bomber: battle cry (0 = AAAAAAAA, 1 = FOR OUR LEADER, 2 = fuse beep)
+            if (e.value == 2) {
+                audio.play(SoundId::BomberBeep, &e.pos, 1.0f, 1.0f, 0.0f, occluded(e.pos));
+            } else if (e.value == 1) {
+                audio.play(SoundId::BomberCall, &e.pos, 1.0f, jitter.pitch(0.05f), 0.0f, occluded(e.pos));
             } else {
-                ton.spiele(Klang::BomberSchrei, &e.ort, 1.0f, abwechslung.tonhoehe(0.06f), 0.0f, istVerdeckt(e.ort));
+                audio.play(SoundId::BomberScream, &e.pos, 1.0f, jitter.pitch(0.06f), 0.0f, occluded(e.pos));
             }
             break;
-        case EreignisArt::GegnerPistole: // Schildträger schießt mit der Pistole
-            ton.spiele(Klang::SchussPistole, &e.ort, 0.95f, abwechslung.tonhoehe(0.05f) * 0.94f, e.verzoegerung,
-                       istVerdeckt(e.ort));
+        case EventKind::EnemyPistol: // Shieldbearer fires pistol
+            audio.play(SoundId::ShotPistol, &e.pos, 0.95f, jitter.pitch(0.05f) * 0.94f, e.delay,
+                       occluded(e.pos));
             break;
-        case EreignisArt::SchildTreffer: // Kugel prallt an der ballistischen Schildplatte ab
-            ton.spiele(Klang::EinschlagMetall, &e.ort, 1.0f, abwechslung.tonhoehe(0.06f) * 0.92f, 0.0f, istVerdeckt(e.ort));
-            ton.spiele(Klang::Querschlaeger, &e.ort, 0.55f, abwechslung.tonhoehe(0.08f), 0.01f, istVerdeckt(e.ort));
-            if (!fremderSpieler) ton.spiele(Klang::HitmarkerPanzer, nullptr, 0.95f, abwechslung.tonhoehe(0.03f) * 0.85f);
+        case EventKind::ShieldHit: // Bullet ricochets off ballistic shield plate
+            audio.play(SoundId::ImpactMetal, &e.pos, 1.0f, jitter.pitch(0.06f) * 0.92f, 0.0f, occluded(e.pos));
+            audio.play(SoundId::Ricochet, &e.pos, 0.55f, jitter.pitch(0.08f), 0.01f, occluded(e.pos));
+            if (!otherPlayer) audio.play(SoundId::HitmarkerArmor, nullptr, 0.95f, jitter.pitch(0.03f) * 0.85f);
             break;
-        case EreignisArt::SchildFensterTreffer: // Glas-Sichtfenster im Schild getroffen (wert 1 = zerspringt)
-            if (e.wert == 1) {
-                ton.spiele(Klang::PlatteBruch, &e.ort, 1.0f, 1.35f, 0.0f, istVerdeckt(e.ort));
-                ton.spiele(Klang::HelmTreffer, &e.ort, 0.90f, 1.25f, 0.02f, istVerdeckt(e.ort));
-                if (!fremderSpieler) ton.spiele(Klang::HitmarkerPanzer, nullptr, 1.0f, 1.25f);
+        case EventKind::ShieldWindowHit: // Glass viewport in shield hit (value 1 = shatters)
+            if (e.value == 1) {
+                audio.play(SoundId::PlateBreak, &e.pos, 1.0f, 1.35f, 0.0f, occluded(e.pos));
+                audio.play(SoundId::HelmetHit, &e.pos, 0.90f, 1.25f, 0.02f, occluded(e.pos));
+                if (!otherPlayer) audio.play(SoundId::HitmarkerArmor, nullptr, 1.0f, 1.25f);
             } else {
-                ton.spiele(Klang::HelmTreffer, &e.ort, 0.90f, abwechslung.tonhoehe(0.06f) * 1.18f, 0.0f, istVerdeckt(e.ort));
-                if (!fremderSpieler) ton.spiele(Klang::HitmarkerPanzer, nullptr, 0.95f, abwechslung.tonhoehe(0.04f) * 1.12f);
+                audio.play(SoundId::HelmetHit, &e.pos, 0.90f, jitter.pitch(0.06f) * 1.18f, 0.0f, occluded(e.pos));
+                if (!otherPlayer) audio.play(SoundId::HitmarkerArmor, nullptr, 0.95f, jitter.pitch(0.04f) * 1.12f);
             }
             break;
-        case EreignisArt::MesserSchwung:
-            if (fremderSpieler) {
-                ton.spiele(Klang::Wurf, &e.ort, 0.45f, abwechslung.tonhoehe(0.08f) * 1.25f, 0.0f, istVerdeckt(e.ort));
+        case EventKind::KnifeSwing:
+            if (otherPlayer) {
+                audio.play(SoundId::Throw, &e.pos, 0.45f, jitter.pitch(0.08f) * 1.25f, 0.0f, occluded(e.pos));
             } else {
-                ton.spiele(Klang::Wurf, nullptr, 0.50f, abwechslung.tonhoehe(0.08f) * 1.25f);
+                audio.play(SoundId::Throw, nullptr, 0.50f, jitter.pitch(0.08f) * 1.25f);
             }
             break;
-        case EreignisArt::MesserTreffer:
-            ton.spiele(Klang::MesserTreffer, &e.ort, 0.62f, abwechslung.tonhoehe(0.06f), 0.0f, istVerdeckt(e.ort));
-            ton.spiele(Klang::TrefferKoerper, &e.ort, 0.48f, abwechslung.tonhoehe(0.08f), 0.0f, istVerdeckt(e.ort));
-            if (!fremderSpieler) ton.spiele(Klang::Hitmarker, nullptr, 0.85f, 1.0f);
+        case EventKind::KnifeHit:
+            audio.play(SoundId::KnifeHit, &e.pos, 0.62f, jitter.pitch(0.06f), 0.0f, occluded(e.pos));
+            audio.play(SoundId::HitBody, &e.pos, 0.48f, jitter.pitch(0.08f), 0.0f, occluded(e.pos));
+            if (!otherPlayer) audio.play(SoundId::Hitmarker, nullptr, 0.85f, 1.0f);
             break;
-        case EreignisArt::GranateStift: ton.spiele(Klang::GranateStift, &e.ort, 1.0f, abwechslung.tonhoehe(0.04f)); break;
-        case EreignisArt::GranateWurf:
-            ton.spiele(Klang::Wurf, &e.ort, 1.0f, abwechslung.tonhoehe(0.08f), 0.0f, istVerdeckt(e.ort));
-            if (!fremderSpieler && laenge(e.ort - hoererOrt) > 1.8f) {
-                bool bossFunkGespielt = false;
-                if (e.spieler < 0 && hatSpielregeln(welt.szene())) {
-                    const std::vector<SoldatZustand>& soldaten = welt.zustand().spiel.soldaten;
-                    const int pyroIdx = findeNaechstenBoss(soldaten, e.ort, GegnerTyp::Pyromane, 2.6f);
-                    if (pyroIdx >= 0 && static_cast<std::size_t>(pyroIdx) < tz.bossMerker.size()) {
-                        BossStimmeMerker& m = tz.bossMerker[static_cast<std::size_t>(pyroIdx)];
-                        if (tz.takt - m.letzterRufTakt >= 240) {
-                            ton.spiele(Klang::BossPyroGranate, &e.ort, 1.0f, 1.0f, 0.04f, istVerdeckt(e.ort));
-                            m.letzterRufTakt = tz.takt;
-                            tz.letzterBossRufTakt = tz.takt;
+        case EventKind::GrenadePin: audio.play(SoundId::GrenadePin, &e.pos, 1.0f, jitter.pitch(0.04f)); break;
+        case EventKind::GrenadeThrow:
+            audio.play(SoundId::Throw, &e.pos, 1.0f, jitter.pitch(0.08f), 0.0f, occluded(e.pos));
+            if (!otherPlayer && length(e.pos - listenerPos) > 1.8f) {
+                bool bossRadioPlayed = false;
+                if (e.player < 0 && hasGameRules(world.scene())) {
+                    const std::vector<SoldierState>& soldiers = world.state().game.soldiers;
+                    const int pyroIdx = findNearestBoss(soldiers, e.pos, EnemyType::Pyro, 2.6f);
+                    if (pyroIdx >= 0 && static_cast<std::size_t>(pyroIdx) < ts.bossTrackers.size()) {
+                        BossVoiceTracker& m = ts.bossTrackers[static_cast<std::size_t>(pyroIdx)];
+                        if (ts.tick - m.lastCallTick >= 240) {
+                            audio.play(SoundId::BossPyroGrenade, &e.pos, 1.0f, 1.0f, 0.04f, occluded(e.pos));
+                            m.lastCallTick = ts.tick;
+                            ts.lastBossCallTick = ts.tick;
                         }
-                        bossFunkGespielt = true;
+                        bossRadioPlayed = true;
                     } else {
-                        const int techIdx = findeNaechstenBoss(soldaten, e.ort, GegnerTyp::Techniker, 2.6f);
-                        if (techIdx >= 0 && static_cast<std::size_t>(techIdx) < tz.bossMerker.size()) {
-                            BossStimmeMerker& m = tz.bossMerker[static_cast<std::size_t>(techIdx)];
-                            if (tz.takt - m.letzterRufTakt >= 300) {
-                                ton.spiele(Klang::BossTechnikerEmp, &e.ort, 1.0f, 1.0f, 0.04f, istVerdeckt(e.ort));
-                                m.letzterRufTakt = tz.takt;
-                                tz.letzterBossRufTakt = tz.takt;
+                        const int techIdx = findNearestBoss(soldiers, e.pos, EnemyType::Technician, 2.6f);
+                        if (techIdx >= 0 && static_cast<std::size_t>(techIdx) < ts.bossTrackers.size()) {
+                            BossVoiceTracker& m = ts.bossTrackers[static_cast<std::size_t>(techIdx)];
+                            if (ts.tick - m.lastCallTick >= 300) {
+                                audio.play(SoundId::BossTechnicianEmp, &e.pos, 1.0f, 1.0f, 0.04f, occluded(e.pos));
+                                m.lastCallTick = ts.tick;
+                                ts.lastBossCallTick = ts.tick;
                             }
-                            bossFunkGespielt = true;
+                            bossRadioPlayed = true;
                         }
                     }
                 }
-                if (!bossFunkGespielt) {
-                    ton.spiele(Klang::GegnerFunkGranate, &e.ort, 1.0f, abwechslung.tonhoehe(0.03f), 0.04f, istVerdeckt(e.ort));
-                    tz.letzterKampfFunkTakt = tz.takt;
+                if (!bossRadioPlayed) {
+                    audio.play(SoundId::EnemyRadioGrenade, &e.pos, 1.0f, jitter.pitch(0.03f), 0.04f, occluded(e.pos));
+                    ts.lastCombatRadioTick = ts.tick;
                 }
             }
             break;
-        case EreignisArt::GranateAbprall:
-            ton.spiele(Klang::GranateAbprall, &e.ort, 0.4f + 0.6f * e.staerke, abwechslung.tonhoehe(0.08f), 0.0f, istVerdeckt(e.ort));
+        case EventKind::GrenadeBounce:
+            audio.play(SoundId::GrenadeBounce, &e.pos, 0.4f + 0.6f * e.strength, jitter.pitch(0.08f), 0.0f, occluded(e.pos));
             break;
-        case EreignisArt::BlendKnall:
-            ton.spiele(Klang::BlendKnall, &e.ort, 1.0f, abwechslung.tonhoehe(0.05f), 0.0f, istVerdeckt(e.ort));
+        case EventKind::FlashBang:
+            audio.play(SoundId::FlashBang, &e.pos, 1.0f, jitter.pitch(0.05f), 0.0f, occluded(e.pos));
             break;
-        case EreignisArt::RauchStart:
-            ton.spiele(Klang::RauchZischen, &e.ort, 1.0f, abwechslung.tonhoehe(0.05f), 0.0f, istVerdeckt(e.ort));
+        case EventKind::SmokeStart:
+            audio.play(SoundId::SmokeHiss, &e.pos, 1.0f, jitter.pitch(0.05f), 0.0f, occluded(e.pos));
             break;
-        case EreignisArt::PlatteStart: ton.spiele(Klang::PlatteKlett, nullptr, 1.0f, abwechslung.tonhoehe(0.05f)); break;
-        case EreignisArt::PlatteFertig: ton.spiele(Klang::Umschalten, nullptr, 0.8f, 0.6f); break;
-        case EreignisArt::PlatteBruch:
-            if (fremderSpieler) break;
-            if (!allePlattenGebrochen) ton.spiele(Klang::PlatteBruch, nullptr, 1.0f, abwechslung.tonhoehe(0.06f));
+        case EventKind::PlateStart: audio.play(SoundId::PlateInsert, nullptr, 1.0f, jitter.pitch(0.05f)); break;
+        case EventKind::PlateDone: audio.play(SoundId::ToggleMode, nullptr, 0.8f, 0.6f); break;
+        case EventKind::PlateBreak:
+            if (otherPlayer) break;
+            if (!allPlatesBroken) audio.play(SoundId::PlateBreak, nullptr, 1.0f, jitter.pitch(0.06f));
             break;
-        case EreignisArt::HelmTreffer:
-            ton.spiele(Klang::HelmTreffer, &e.ort, 1.0f, abwechslung.tonhoehe(0.05f), 0.0f, istVerdeckt(e.ort));
-            ton.spiele(Klang::HitmarkerPanzer, nullptr, 0.95f, abwechslung.tonhoehe(0.03f));
+        case EventKind::HelmetHit:
+            audio.play(SoundId::HelmetHit, &e.pos, 1.0f, jitter.pitch(0.05f), 0.0f, occluded(e.pos));
+            audio.play(SoundId::HitmarkerArmor, nullptr, 0.95f, jitter.pitch(0.03f));
             break;
-        case EreignisArt::HelmAb:
-            ton.spiele(Klang::HelmTreffer, &e.ort, 1.0f, 0.75f, 0.0f, istVerdeckt(e.ort));
-            if (hatSpielregeln(welt.szene())) {
-                const int jugIdx = findeNaechstenBoss(welt.zustand().spiel.soldaten, e.ort, GegnerTyp::Juggernaut, 2.6f);
-                if (jugIdx >= 0 && static_cast<std::size_t>(jugIdx) < tz.bossMerker.size()) {
-                    ton.spiele(Klang::BossJuggernautHelm, &e.ort, 1.0f, 1.0f, 0.12f, istVerdeckt(e.ort));
-                    tz.bossMerker[static_cast<std::size_t>(jugIdx)].letzterRufTakt = tz.takt;
-                    tz.letzterBossRufTakt = tz.takt;
+        case EventKind::HelmetOff:
+            audio.play(SoundId::HelmetHit, &e.pos, 1.0f, 0.75f, 0.0f, occluded(e.pos));
+            if (hasGameRules(world.scene())) {
+                const int jugIdx = findNearestBoss(world.state().game.soldiers, e.pos, EnemyType::Juggernaut, 2.6f);
+                if (jugIdx >= 0 && static_cast<std::size_t>(jugIdx) < ts.bossTrackers.size()) {
+                    audio.play(SoundId::BossJuggernautHelmet, &e.pos, 1.0f, 1.0f, 0.12f, occluded(e.pos));
+                    ts.bossTrackers[static_cast<std::size_t>(jugIdx)].lastCallTick = ts.tick;
+                    ts.lastBossCallTick = ts.tick;
                 }
             }
             break;
-        case EreignisArt::Aufheben: ton.spiele(Klang::Aufheben, nullptr, 1.0f, abwechslung.tonhoehe(0.05f)); break;
-        case EreignisArt::WelleStart: ton.spiele(Klang::WelleStart); break;
-        case EreignisArt::WelleEnde: ton.spiele(Klang::AkzentWelle); break;
-        case EreignisArt::Zwischenziel: ton.spiele(Klang::LevelAufstieg, nullptr, 0.95f, 1.05f); break;
-        case EreignisArt::RundeVorbei: ton.spiele(Klang::AkzentEnde); break;
-        case EreignisArt::Entdeckt:
-            ton.spiele(Klang::Entdeckt);
-            if (tz.takt - tz.letzterKontaktTakt >= 150 &&
-                (!hatSpielregeln(welt.szene()) || !istBossInNaehe(welt.zustand().spiel.soldaten, e.ort, 2.6f))) {
-                const Vec3 rufOrt = e.ort + Vec3{0.0f, 1.55f, 0.0f};
-                ton.spiele(Klang::GegnerFunkKontakt, &rufOrt, 1.0f, abwechslung.tonhoehe(0.03f), 0.05f, istVerdeckt(rufOrt));
-                tz.letzterKontaktTakt = tz.takt;
+        case EventKind::PlayerRevived: audio.play(SoundId::Revive, nullptr, 1.0f, jitter.pitch(0.05f)); break;
+        case EventKind::WaveStart: audio.play(SoundId::WaveStart); break;
+        case EventKind::WaveEnd: audio.play(SoundId::StingerWave); break;
+        case EventKind::Checkpoint: audio.play(SoundId::LevelUp, nullptr, 0.95f, 1.05f); break;
+        case EventKind::RoundOver: audio.play(SoundId::StingerEnd); break;
+        case EventKind::Spotted:
+            audio.play(SoundId::Detected);
+            if (ts.tick - ts.lastContactTick >= 150 &&
+                (!hasGameRules(world.scene()) || !isBossNearby(world.state().game.soldiers, e.pos, 2.6f))) {
+                const Vec3 callPos = e.pos + Vec3{0.0f, 1.55f, 0.0f};
+                audio.play(SoundId::EnemyRadioContact, &callPos, 1.0f, jitter.pitch(0.03f), 0.05f, occluded(callPos));
+                ts.lastContactTick = ts.tick;
             }
             break;
-        case EreignisArt::SpielerGeblendet: ton.spiele(Klang::Pfeifen, nullptr, e.staerke); break;
-        // --- M4 ---
-        case EreignisArt::Pumpen:
-            if (static_cast<WaffenKlasse>(e.waffe) == WaffenKlasse::Scharfschuetze) {
-                const float schussAbstand =
-                    (welt.waffe() && welt.waffe()->klasse == WaffenKlasse::Scharfschuetze && welt.waffe()->feuerrate > 1.0f)
-                        ? (60.0f / welt.waffe()->feuerrate)
+        case EventKind::PlayerFlashed: audio.play(SoundId::EarRing, nullptr, e.strength); break;
+        case EventKind::Pump:
+            if (static_cast<WeaponClass>(e.weapon) == WeaponClass::Sniper) {
+                const float fireInterval =
+                    (world.weapon() && world.weapon()->weaponClass == WeaponClass::Sniper && world.weapon()->fireRate > 1.0f)
+                        ? (60.0f / world.weapon()->fireRate)
                         : 1.0f;
-                const float schliessVerz = std::clamp(0.36f * schussAbstand, 0.18f, 0.55f);
-                ton.spiele(Klang::DurchladenZurueck, nullptr, 0.85f, abwechslung.tonhoehe(0.04f) * 1.10f);
-                ton.spiele(Klang::DurchladenVor, nullptr, 0.95f, abwechslung.tonhoehe(0.04f) * 0.98f, schliessVerz);
+                const float closeDelay = std::clamp(0.36f * fireInterval, 0.18f, 0.55f);
+                audio.play(SoundId::RackBack, nullptr, 0.85f, jitter.pitch(0.04f) * 1.10f);
+                audio.play(SoundId::RackForward, nullptr, 0.95f, jitter.pitch(0.04f) * 0.98f, closeDelay);
                 break;
             }
-            ton.spiele(Klang::PumpeZurueck, nullptr, 1.0f, abwechslung.tonhoehe(0.04f) * 0.85f);
-            ton.spiele(Klang::PumpeVor, nullptr, 1.0f, abwechslung.tonhoehe(0.04f) * 0.8f, 0.17f);
+            audio.play(SoundId::PumpBack, nullptr, 1.0f, jitter.pitch(0.04f) * 0.85f);
+            audio.play(SoundId::PumpForward, nullptr, 1.0f, jitter.pitch(0.04f) * 0.8f, 0.17f);
             break;
-        case EreignisArt::PatroneRein: {
-            const WaffenKlasse wk = static_cast<WaffenKlasse>(e.waffe);
-            const float hoehe = wk == WaffenKlasse::Granatwerfer ? 0.78f : (wk == WaffenKlasse::Revolver ? 1.14f : 1.0f);
-            ton.spiele(Klang::Patrone, nullptr, 1.0f, abwechslung.tonhoehe(0.06f) * hoehe);
-            break;
-        }
-        case EreignisArt::Durchladen: {
-            const WaffenKlasse wk = static_cast<WaffenKlasse>(e.waffe);
-            const float hoehe = istPistole(wk) ? 1.18f : (wk == WaffenKlasse::Lmg ? 0.88f : 1.0f);
-            if (e.wert == 0) ton.spiele(Klang::DurchladenZurueck, nullptr, 1.0f, abwechslung.tonhoehe(0.04f) * hoehe);
-            else ton.spiele(Klang::DurchladenVor, nullptr, 1.0f, abwechslung.tonhoehe(0.04f) * hoehe);
+        case EventKind::ShellInsert: {
+            const WeaponClass wc = static_cast<WeaponClass>(e.weapon);
+            const float pitch = wc == WeaponClass::GrenadeLauncher ? 0.78f : (wc == WeaponClass::Revolver ? 1.14f : 1.0f);
+            audio.play(SoundId::ShellInsert, nullptr, 1.0f, jitter.pitch(0.06f) * pitch);
             break;
         }
-        case EreignisArt::WaffeZiehen:
-            ton.spiele(Klang::WaffeZiehen, nullptr, 1.0f, abwechslung.tonhoehe(0.05f));
-            ton.spiele(Klang::Umschalten, nullptr, 0.55f, 0.8f, 0.08f);
+        case EventKind::Chamber: {
+            const WeaponClass wc = static_cast<WeaponClass>(e.weapon);
+            const float pitch = isPistol(wc) ? 1.18f : (wc == WeaponClass::Lmg ? 0.88f : 1.0f);
+            if (e.value == 0) audio.play(SoundId::RackBack, nullptr, 1.0f, jitter.pitch(0.04f) * pitch);
+            else audio.play(SoundId::RackForward, nullptr, 1.0f, jitter.pitch(0.04f) * pitch);
             break;
-        case EreignisArt::Austritt: break;
-        case EreignisArt::AtemAnhalten: ton.spiele(Klang::AtemEin, nullptr, 0.85f); break;
-        case EreignisArt::AtemAus: ton.spiele(Klang::AtemAus, nullptr, e.wert == 1 ? 1.0f : 0.65f, e.wert == 1 ? 0.92f : 1.05f); break;
-        case EreignisArt::Serie: ton.spiele(Klang::Serie, nullptr, 1.0f, serienTonhoehe(e.wert), e.verzoegerung + 0.12f); break;
-        case EreignisArt::Medaille:
-            ton.spiele(Klang::Medaille, nullptr, 1.0f, 1.0f, e.verzoegerung + 0.28f + 0.16f * static_cast<float>(medaillenImTakt++));
+        }
+        case EventKind::WeaponDraw:
+            audio.play(SoundId::WeaponDraw, nullptr, 1.0f, jitter.pitch(0.05f));
+            audio.play(SoundId::ToggleMode, nullptr, 0.55f, 0.8f, 0.08f);
             break;
-        case EreignisArt::GegnerTreffer:
-            if (hatSpielregeln(welt.szene())) {
-                const std::vector<SoldatZustand>& soldaten = welt.zustand().spiel.soldaten;
-                if ((e.wert & 1) != 0) {
-                    const int jugIdx = findeNaechstenBoss(soldaten, e.ort, GegnerTyp::Juggernaut, 2.6f);
-                    if (jugIdx >= 0 && static_cast<std::size_t>(jugIdx) < tz.bossMerker.size()) {
-                        BossStimmeMerker& m = tz.bossMerker[static_cast<std::size_t>(jugIdx)];
-                        if (tz.takt - m.letzterRufTakt >= 660 && tz.takt - tz.letzterBossRufTakt >= 120) {
-                            const Vec3 kopfOrt = soldaten[static_cast<std::size_t>(jugIdx)].figur.pos + Vec3{0.0f, 1.75f, 0.0f};
-                            ton.spiele(Klang::BossJuggernautKampf, &kopfOrt, 1.0f, 1.0f, 0.03f, istVerdeckt(kopfOrt));
-                            m.letzterRufTakt = tz.takt;
-                            tz.letzterBossRufTakt = tz.takt;
+        case EventKind::ExitHole: break;
+        case EventKind::HoldBreath: audio.play(SoundId::BreatheIn, nullptr, 0.85f); break;
+        case EventKind::ReleaseBreath: audio.play(SoundId::BreatheOut, nullptr, e.value == 1 ? 1.0f : 0.65f, e.value == 1 ? 0.92f : 1.05f); break;
+        case EventKind::Streak: audio.play(SoundId::Streak, nullptr, 1.0f, streakPitch(e.value), e.delay + 0.12f); break;
+        case EventKind::Medal:
+            audio.play(SoundId::Medal, nullptr, 1.0f, 1.0f, e.delay + 0.28f + 0.16f * static_cast<float>(medalsInTick++));
+            break;
+        case EventKind::EnemyHit:
+            if (hasGameRules(world.scene())) {
+                const std::vector<SoldierState>& soldiers = world.state().game.soldiers;
+                if ((e.value & 1) != 0) {
+                    const int jugIdx = findNearestBoss(soldiers, e.pos, EnemyType::Juggernaut, 2.6f);
+                    if (jugIdx >= 0 && static_cast<std::size_t>(jugIdx) < ts.bossTrackers.size()) {
+                        BossVoiceTracker& m = ts.bossTrackers[static_cast<std::size_t>(jugIdx)];
+                        if (ts.tick - m.lastCallTick >= 660 && ts.tick - ts.lastBossCallTick >= 120) {
+                            const Vec3 headPos = soldiers[static_cast<std::size_t>(jugIdx)].figure.pos + Vec3{0.0f, 1.75f, 0.0f};
+                            audio.play(SoundId::BossJuggernautCombat, &headPos, 1.0f, 1.0f, 0.03f, occluded(headPos));
+                            m.lastCallTick = ts.tick;
+                            ts.lastBossCallTick = ts.tick;
                         }
                     }
                 }
-                if ((e.wert & (4 | 16)) == 0 && tz.takt - tz.letzterSchmerzTakt >= 38 &&
-                    !istBossInNaehe(soldaten, e.ort, 2.6f)) {
-                    ton.spiele(Klang::GegnerSchmerz, &e.ort, 0.85f + 0.25f * e.staerke, abwechslung.tonhoehe(0.05f),
-                               e.verzoegerung + 0.02f, istVerdeckt(e.ort));
-                    tz.letzterSchmerzTakt = tz.takt;
+                if ((e.value & (4 | 16)) == 0 && ts.tick - ts.lastPainTick >= 38 &&
+                    !isBossNearby(soldiers, e.pos, 2.6f)) {
+                    audio.play(SoundId::EnemyPain, &e.pos, 0.85f + 0.25f * e.strength, jitter.pitch(0.05f),
+                               e.delay + 0.02f, occluded(e.pos));
+                    ts.lastPainTick = ts.tick;
                 }
-            } else if ((e.wert & (4 | 16)) == 0 && tz.takt - tz.letzterSchmerzTakt >= 38) {
-                ton.spiele(Klang::GegnerSchmerz, &e.ort, 0.85f + 0.25f * e.staerke, abwechslung.tonhoehe(0.05f),
-                           e.verzoegerung + 0.02f, istVerdeckt(e.ort));
-                tz.letzterSchmerzTakt = tz.takt;
+            } else if ((e.value & (4 | 16)) == 0 && ts.tick - ts.lastPainTick >= 38) {
+                audio.play(SoundId::EnemyPain, &e.pos, 0.85f + 0.25f * e.strength, jitter.pitch(0.05f),
+                           e.delay + 0.02f, occluded(e.pos));
+                ts.lastPainTick = ts.tick;
             }
             break;
-        case EreignisArt::SpielerAmBoden: ton.spiele(Klang::PlatteBruch, nullptr, 1.0f, 0.72f); break;
-        case EreignisArt::SpielerAufgehoben: ton.spiele(Klang::Medaille, nullptr, 0.95f, 1.05f); break;
-        case EreignisArt::SpielerAusgeblutet: ton.spiele(Klang::Tod, nullptr, 0.9f); break;
-        case EreignisArt::FriendlyFireTreffer:
-            // Deutlicher, tiefer Warnton für den Schützen (Opfer hört bereits Schaden / PlatteBruch).
-            if ((e.wert & 32) == 0) {
-                ton.spiele(Klang::Entdeckt, nullptr, 0.90f, (e.wert & 16) ? 0.62f : 0.78f);
-                if (e.wert & 16) ton.spiele(Klang::Entdeckt, nullptr, 0.85f, 0.54f, 0.09f);
+        case EventKind::PlayerDowned: audio.play(SoundId::PlateBreak, nullptr, 1.0f, 0.72f); break;
+        case EventKind::PlayerBledOut: audio.play(SoundId::Death, nullptr, 0.9f); break;
+        case EventKind::FriendlyFireHit:
+            // Clear low warning tone for the shooter (victim already hears Damage / PlateBreak).
+            if ((e.value & 32) == 0) {
+                audio.play(SoundId::Detected, nullptr, 0.90f, (e.value & 16) ? 0.62f : 0.78f);
+                if (e.value & 16) audio.play(SoundId::Detected, nullptr, 0.85f, 0.54f, 0.09f);
             }
             break;
-        case EreignisArt::GegnerGestorben: break;
-        // --- koop-wellen-dev ---
-        case EreignisArt::WellenRisikoAktiv: ton.spiele(Klang::LevelAufstieg, nullptr, 0.85f, 1.08f); break;
-        case EreignisArt::Vorlage: ton.spiele(Klang::Hitmarker, nullptr, 0.7f, 1.15f); break;
-        case EreignisArt::Retter: ton.spiele(Klang::Medaille, nullptr, 0.9f, 1.1f); break;
-        // --- Mega-Update (v9): modulare Track-Ereignis-Klänge (ton_ausruestung / ton_events / ton_koop_ping) ---
-        case EreignisArt::MolotovBruch:
-        case EreignisArt::C4Klebt:
-        case EreignisArt::C4Zuenden:
-        case EreignisArt::ClaymorePlatz:
-        case EreignisArt::ClaymoreAusloesen:
-        case EreignisArt::StimNutzen:
-        case EreignisArt::FeldKistePlatz:
-        case EreignisArt::FeldKisteNutzen:
-        case EreignisArt::RaketeAbschuss:
-        case EreignisArt::SpezialWelleAnkuendigung:
-        case EreignisArt::AuftragStart:
-        case EreignisArt::AuftragErledigt:
-        case EreignisArt::AuftragGescheitert:
-        case EreignisArt::BeuteSelten:
-        case EreignisArt::KillstreakBereit:
-        case EreignisArt::UavAktiv:
-        case EreignisArt::MoerserAnflug:
-        case EreignisArt::MoerserEinschlag:
-        case EreignisArt::OverdriveAktiv:
-        case EreignisArt::Ping:
-        // --- Boss-Offensive Phase 1 (Pyromane, Phantom, Techniker) ---
-        case EreignisArt::PyroFlamme:
-            // Spieler-M2-Flammenwerfer spielt bereits Klang::SchussFlammenwerfer über EreignisArt::Schuss (kein Doppel-Sound).
-            if (e.wert == static_cast<int>(WaffenKlasse::Flammenwerfer)) break;
+        case EventKind::EnemyDied: break;
+        case EventKind::WaveRiskActive: audio.play(SoundId::LevelUp, nullptr, 0.85f, 1.08f); break;
+        case EventKind::Assist: audio.play(SoundId::Hitmarker, nullptr, 0.7f, 1.15f); break;
+        case EventKind::Savior: audio.play(SoundId::Medal, nullptr, 0.9f, 1.1f); break;
+        // Modular track event sounds (audio_equipment / audio_events / audio_coop_ping / etc.)
+        case EventKind::MolotovBreak:
+        case EventKind::C4Stick:
+        case EventKind::C4Detonate:
+        case EventKind::ClaymorePlace:
+        case EventKind::ClaymoreTrigger:
+        case EventKind::StimUse:
+        case EventKind::FieldCratePlace:
+        case EventKind::FieldCrateUse:
+        case EventKind::RocketLaunch:
+        case EventKind::SpecialWaveAnnounce:
+        case EventKind::ContractStart:
+        case EventKind::ContractComplete:
+        case EventKind::ContractFailed:
+        case EventKind::LootRare:
+        case EventKind::KillstreakReady:
+        case EventKind::UavActive:
+        case EventKind::MortarIncoming:
+        case EventKind::MortarImpact:
+        case EventKind::OverdriveActive:
+        case EventKind::Ping:
+        case EventKind::PyroFlame:
+            // Player M2 Flamethrower already plays SoundId::ShotFlamethrower via EventKind::Shot (no double sound).
+            if (e.value == static_cast<int>(WeaponClass::Flamethrower)) break;
             [[fallthrough]];
-        case EreignisArt::PyroTankExplosion:
-        case EreignisArt::GegnerDmr:
-        // Welle 2 feld: neue Ereignisse → spieleTrackEreignisFeldNeu
-        case EreignisArt::SanitaeterAufgestellt:
-        case EreignisArt::SanitaeterHeilt:
-        case EreignisArt::SanitaeterAus:
-        case EreignisArt::SpezialMagazinGeladen:
-        case EreignisArt::SpezialMagazinSchuss:
-        case EreignisArt::SpezialMagazinLeer:
-        case EreignisArt::AdrenalinAufstehen:
-        case EreignisArt::AdrenalinBereit:
-        case EreignisArt::PhantomTeleport:
-        case EreignisArt::PhantomKatanaZiehen:
-        // Welle 2 luftschlag: neue Ereignisse → spieleTrackEreignisKsLuftschlag
-        case EreignisArt::StoerImpulsAnflug:
-        case EreignisArt::StoerImpulsTreffer:
-        case EreignisArt::NapalmZielen:
-        case EreignisArt::NapalmAnforderung:
-        case EreignisArt::NapalmEinschlag:
-        case EreignisArt::NapalmBrennt:
-        case EreignisArt::PhantomKatanaHieb:
-        case EreignisArt::PhantomShurikenWurf:
-        case EreignisArt::SentryAufbau:
-        case EreignisArt::SentryZiel:
-        case EreignisArt::SentrySchuss:
-        // Welle 2 geschuetz: neue Ereignisse → spieleTrackEreignisKsGeschuetz
-        case EreignisArt::SpielerSentryAufbau:
-        case EreignisArt::SpielerSentryZiel:
-        case EreignisArt::SpielerSentrySchuss:
-        case EreignisArt::SpielerSentryKaputt:
-        case EreignisArt::JaegerDrohneStart:
-        case EreignisArt::JaegerDrohneZiel:
-        case EreignisArt::JaegerDrohneExplosion:
-        case EreignisArt::DrohneExplosion:
-        case EreignisArt::EmpExplosion:
-        case EreignisArt::VexAnkuendigung:
-        // Welle 2 juggernaut: neue Ereignisse → spieleTrackEreignisKsJuggernaut
-        case EreignisArt::AnzugAn:
-        case EreignisArt::AnzugAus:
-        case EreignisArt::AnzugTreffer:
-        case EreignisArt::MinigunAnlauf:
-        case EreignisArt::MinigunSchuss:
-        case EreignisArt::MinigunAuslauf:
-        case EreignisArt::MinigunLeer:
-        case EreignisArt::VexLandung:
-        case EreignisArt::VexPhaseWechsel:
-        case EreignisArt::VexLaserWarnung:
-        case EreignisArt::VexFackel:
-        case EreignisArt::VexRaketenFaecher:
-        case EreignisArt::VexStromausfallHack:
-        case EreignisArt::VexSchildUeberladung:
-        case EreignisArt::VexSchildBruch:
-        case EreignisArt::VexModulZerstoert:
-        case EreignisArt::VexExoSprung:
-        case EreignisArt::VexLeibwaechterRuf:
-        case EreignisArt::VexBesiegt: {
-            const TonEreignisKontext ctx{
-                ton,
-                welt,
-                hoererOrt,
-                koopEigenerPlatz,
-                [](const Welt& w, Vec3 h, Vec3 o) { return schallVerdeckt(w.bloecke(), h, o); },
-                [](void* nutzer, float breite) { return static_cast<Abwechslung*>(nutzer)->tonhoehe(breite); },
-                &abwechslung,
+        case EventKind::PyroTankExplosion:
+        case EventKind::EnemyDmr:
+        case EventKind::MedicStationPlaced:
+        case EventKind::MedicStationHeal:
+        case EventKind::MedicStationEnded:
+        case EventKind::SpecialMagLoaded:
+        case EventKind::SpecialMagShot:
+        case EventKind::SpecialMagEmpty:
+        case EventKind::AdrenalineStandUp:
+        case EventKind::AdrenalineReady:
+        case EventKind::PhantomTeleport:
+        case EventKind::PhantomKatanaDraw:
+        case EventKind::JammerPulseIncoming:
+        case EventKind::JammerPulseHit:
+        case EventKind::NapalmAiming:
+        case EventKind::NapalmCall:
+        case EventKind::NapalmImpact:
+        case EventKind::NapalmBurn:
+        case EventKind::PhantomKatanaSlash:
+        case EventKind::PhantomShurikenThrow:
+        case EventKind::SentryDeploy:
+        case EventKind::SentryLock:
+        case EventKind::SentryShot:
+        case EventKind::PlayerSentryDeploy:
+        case EventKind::PlayerSentryLock:
+        case EventKind::PlayerSentryShot:
+        case EventKind::PlayerSentryDestroyed:
+        case EventKind::HunterDroneLaunch:
+        case EventKind::HunterDroneLock:
+        case EventKind::HunterDroneExplosion:
+        case EventKind::DroneExplosion:
+        case EventKind::EmpExplosion:
+        case EventKind::VexAnnounce:
+        case EventKind::SuitOn:
+        case EventKind::SuitOff:
+        case EventKind::SuitHit:
+        case EventKind::MinigunSpinup:
+        case EventKind::MinigunShot:
+        case EventKind::MinigunSpindown:
+        case EventKind::MinigunEmpty:
+        case EventKind::VexLanding:
+        case EventKind::VexPhaseChange:
+        case EventKind::VexLaserWarn:
+        case EventKind::VexFlare:
+        case EventKind::VexRocketSalvo:
+        case EventKind::VexBlackoutHack:
+        case EventKind::VexShieldOverload:
+        case EventKind::VexShieldBreak:
+        case EventKind::VexModuleDestroyed:
+        case EventKind::VexExoJump:
+        case EventKind::VexBodyguardCall:
+        case EventKind::VexDefeated: {
+            const SoundEventContext ctx{
+                audio,
+                world,
+                listenerPos,
+                coopOwnSlot,
+                [](const World& w, Vec3 l, Vec3 p) { return isSoundOccluded(w.blocks(), l, p); },
+                [](void* user, float spread) { return static_cast<PitchJitter*>(user)->pitch(spread); },
+                &jitter,
             };
-            if (!spieleTrackEreignisAusruestung(e, ctx) && !spieleTrackEreignisEvents(e, ctx) &&
-                !spieleTrackEreignisKoopPing(e, ctx)) {
-                // Grundgerüst 29.11.2026: neue Feld-Ausrüstungen & Killserien (je Gruppe in ihrer szene-Datei)
-                (void)(spieleTrackEreignisFeldNeu(e, ctx) || spieleTrackEreignisKsLuftschlag(e, ctx) ||
-                       spieleTrackEreignisKsGeschuetz(e, ctx) || spieleTrackEreignisKsJuggernaut(e, ctx));
+            if (!playTrackEventEquipment(e, ctx) && !playTrackEventEvents(e, ctx) &&
+                !playTrackEventCoopPing(e, ctx)) {
+                (void)(playTrackEventFieldNew(e, ctx) || playTrackEventKsAirstrike(e, ctx) ||
+                       playTrackEventKsTurret(e, ctx) || playTrackEventKsJuggernaut(e, ctx));
             }
             break;
         }
         }
     }
-    if (allePlattenGebrochen) {
-        ton.spiele(Klang::PanzerungBruch, nullptr, 1.0f, abwechslung.tonhoehe(0.025f));
+    if (allPlatesBroken) {
+        audio.play(SoundId::ArmorBreak, nullptr, 1.0f, jitter.pitch(0.025f));
     }
 }
 
-WenigGesundheit wenigGesundheit(const SpielerZustand& s) {
-    WenigGesundheit w;
-    if (s.tot) return w;
-    const float anteil = s.gesundheit / std::max(s.gesundheitMax, 1.0f);
-    w.daempfung = std::clamp((0.40f - anteil) / 0.30f, 0.0f, 1.0f); // ab 40 % langsam dumpfer, ab 10 % am dumpfsten
-    if (anteil < 0.35f) w.schlaegeProMinute = 70.0f + 50.0f * std::clamp((0.35f - anteil) / 0.25f, 0.0f, 1.0f);
+LowHealthAudio lowHealthAudio(const PlayerState& s) {
+    LowHealthAudio w;
+    if (s.dead) return w;
+    const float ratio = s.health / std::max(s.healthMax, 1.0f);
+    w.muffle = std::clamp((0.40f - ratio) / 0.30f, 0.0f, 1.0f); // starts muffling below 40%, max at 10%
+    if (ratio < 0.35f) w.beatsPerMin = 70.0f + 50.0f * std::clamp((0.35f - ratio) / 0.25f, 0.0f, 1.0f);
     return w;
 }
 
-// Ton pro Bild (M5a/M5c/M5d): stumm im Hintergrund, Dämpfung, Raum-Hall, Umgebung und Musik.
-void aktualisiereTonBild(AppZustand& a, double bildzeit) {
-    Ton& ton = *a.ton;
-    ton.setzeStumm(a.live && a.einstellungen.stummImHintergrund && !IsWindowFocused());
-    float ziel = 0.0f;
-    if (a.istSpiel && a.welt->spiel() && !a.overlayOffen()) {
-        SpielerZustand gesunderDummy;
-        gesunderDummy.gesundheit = 100.0f;
-        gesunderDummy.gesundheitMax = 100.0f;
-        const SpielZustand& szDaempf = a.welt->zustand().spiel;
-        const SpielerZustand& daempfSp =
-            szDaempf.spieler.ausgeblutet ? (szDaempf.zuschauer.aktiv ? szDaempf.zuschauer.spieler : gesunderDummy)
-                                         : szDaempf.spieler;
-        ziel = wenigGesundheit(daempfSp).daempfung;
+// Per-frame audio: mute in background, low-health muffle, room reverb, ambient, and music.
+void updateAudioFrame(AppState& a, double frameTime) {
+    Audio& audio = *a.audio;
+    audio.setMuted(a.live && a.settings.muteInBackground && !IsWindowFocused());
+    float target = 0.0f;
+    if (a.isGame && a.world->game() && !a.isOverlayOpen()) {
+        PlayerState healthyDummy;
+        healthyDummy.health = 100.0f;
+        const GameState& gs = a.world->state().game;
+        const PlayerState& mufflePlayer =
+            gs.player.bledOut ? (gs.spectator.active ? gs.spectator.player : healthyDummy)
+                              : gs.player;
+        target = lowHealthAudio(mufflePlayer).muffle;
     }
-    a.daempfungJetzt += (ziel - a.daempfungJetzt) * std::min(1.0f, GetFrameTime() * 3.0f);
-    ton.setzeDaempfung(a.daempfungJetzt);
-    a.daempfungHoechstens = std::max(a.daempfungHoechstens, a.daempfungJetzt);
+    a.muffleNow += (target - a.muffleNow) * std::min(1.0f, GetFrameTime() * 3.0f);
+    audio.setMuffle(a.muffleNow);
+    a.muffleMax = std::max(a.muffleMax, a.muffleNow);
 
-    const float zielHall =
-        a.o.testHall >= 0.0f
-            ? a.o.testHall
-            : (a.ui.klangprobeOffen && a.ui.klangprobeHall >= 0.0f
-                   ? a.ui.klangprobeHall
-                   : (a.wb.offen ? 0.14f : raumHallAnteil(*a.szene, a.welt->bloecke(), a.bild.kamera.auge)));
-    if (a.o.testHall >= 0.0f || (a.ui.klangprobeOffen && a.ui.klangprobeHall >= 0.0f)) {
-        a.hallJetzt = zielHall;
+    const float targetReverb =
+        a.o.testReverb >= 0.0f
+            ? a.o.testReverb
+            : (a.ui.soundTestOpen && a.ui.soundTestReverb >= 0.0f
+                   ? a.ui.soundTestReverb
+                   : (a.wb.open ? 0.14f : roomReverbAmount(*a.scene, a.world->blocks(), a.frame.camera.eye)));
+    if (a.o.testReverb >= 0.0f || (a.ui.soundTestOpen && a.ui.soundTestReverb >= 0.0f)) {
+        a.currentReverb = targetReverb;
     } else {
-        a.hallJetzt += (zielHall - a.hallJetzt) * std::min(1.0f, GetFrameTime() * 4.0f);
+        a.currentReverb += (targetReverb - a.currentReverb) * std::min(1.0f, GetFrameTime() * 4.0f);
     }
-    ton.setzeHall(a.hallJetzt);
-    // M5c, Schritt 13: Umgebung (nie Stille) & Menü-/Werkbank-Musik (im Gefecht immer aus).
-    if (a.ui.klangprobeOffen) {
-        if (a.ui.klangprobeUmgebung == 1) ton.setzeUmgebung(0.85f, 0.55f, 0.0f);
-        else if (a.ui.klangprobeUmgebung == 2) ton.setzeUmgebung(0.45f, 0.80f, 0.10f);
-        else if (a.ui.klangprobeUmgebung == 3) ton.setzeUmgebung(0.05f, 0.18f, 0.90f);
-        else ton.setzeUmgebung(0.0f, 0.0f, 0.0f);
-        ton.setzeMusik(a.ui.klangprobeMusik);
+    audio.setReverb(a.currentReverb);
+    // Ambient (never silence) & menu/workbench music (always off in combat).
+    if (a.ui.soundTestOpen) {
+        if (a.ui.soundTestAmbient == 1) audio.setAmbient(0.85f, 0.55f, 0.0f);
+        else if (a.ui.soundTestAmbient == 2) audio.setAmbient(0.45f, 0.80f, 0.10f);
+        else if (a.ui.soundTestAmbient == 3) audio.setAmbient(0.05f, 0.18f, 0.90f);
+        else audio.setAmbient(0.0f, 0.0f, 0.0f);
+        audio.setMusic(a.ui.soundTestMusic);
     } else {
-        const bool musikAktiv = a.overlayOffen() && !a.ui.sandkastenMenueOffen; // Kandidat B in jedem Menü (Sandkasten-Panel hält Kampf-Atmosphäre)
-        ton.setzeMusik(musikAktiv);
-        float uWind = 0.0f, uInd = 0.0f, uHalle = 0.0f;
-        umgebungsZonen(*a.szene, a.bild.kamera.auge, &uWind, &uInd, &uHalle);
-        const float umgFaktor = musikAktiv ? 0.22f : 1.0f;
-        ton.setzeUmgebung(uWind * umgFaktor, uInd * umgFaktor, uHalle * umgFaktor);
+        const bool musicActive = a.isOverlayOpen() && !a.ui.sandboxMenuOpen; // keep combat atmosphere in sandbox panel
+        audio.setMusic(musicActive);
+        float aWind = 0.0f, aInd = 0.0f, aHall = 0.0f;
+        ambientZones(*a.scene, a.frame.camera.eye, &aWind, &aInd, &aHall);
+        const float ambFactor = musicActive ? 0.22f : 1.0f;
+        audio.setAmbient(aWind * ambFactor, aInd * ambFactor, aHall * ambFactor);
     }
-    ton.aktualisiere(static_cast<float>(bildzeit));
+    audio.update(static_cast<float>(frameTime));
 }
 
-} // namespace milly::haupt_intern
+} // namespace milly::main_internal

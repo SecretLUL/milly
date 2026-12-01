@@ -1,5 +1,5 @@
-// Status-HUD: XP-Kette, Medaillen, Serien, Plattenbruch, Gesundheit & Panzerung, Munition & Loadout,
-// Wellenstatus (Kompass, Wellenrisiko, Banner, Countdown, Zwischenziel), Punktestand, Kill-Feed und Hinweise.
+// Status HUD: XP chain, medals, streaks, plate break, health & armor, ammo & loadout,
+// wave status (compass, wave risk, banner, countdown, checkpoint), score, kill feed, and hints.
 #include "client/hud_internal.h"
 
 #include "client/effects.h"
@@ -11,37 +11,37 @@
 #include <string>
 #include <vector>
 
-namespace milly::hud_intern {
+namespace milly::hud_internal {
 
 namespace {
 
-const char* gegnerName(GegnerTyp typ, bool puppe) {
-    if (puppe) return Tw("Training Dummy");
-    if (typ == GegnerTyp::Stuermer) return Tw("Rusher");
-    if (typ == GegnerTyp::Gepanzerter) return Tw("Heavy");
-    if (typ == GegnerTyp::Juggernaut) return Tw("Juggernaut");
-    if (typ == GegnerTyp::Infiltrator) return Tw("Infiltrator");
-    if (typ == GegnerTyp::Grenadier) return Tw("Grenadier");
-    if (typ == GegnerTyp::Sniper) return Tw("Sniper");
-    if (typ == GegnerTyp::Bomber) return Tw("Bomber");
-    if (typ == GegnerTyp::Schildtraeger) return T("shieldbearer.shieldbearer", "Shieldbearer");
-    if (typ == GegnerTyp::Pyromane) return T("bosses.pyro", "Pyro");
-    if (typ == GegnerTyp::Phantom) return T("bosses.phantom", "Phantom");
-    if (typ == GegnerTyp::Techniker) return T("bosses.technician", "Technician");
-    if (typ == GegnerTyp::KommandantVex) return T("bosses.commander_vex", "Commander VEX");
+const char* enemyName(EnemyType type, bool dummy) {
+    if (dummy) return Tw("Training Dummy");
+    if (type == EnemyType::Rusher) return Tw("Rusher");
+    if (type == EnemyType::Armored) return Tw("Heavy");
+    if (type == EnemyType::Juggernaut) return Tw("Juggernaut");
+    if (type == EnemyType::Infiltrator) return Tw("Infiltrator");
+    if (type == EnemyType::Grenadier) return Tw("Grenadier");
+    if (type == EnemyType::Sniper) return Tw("Sniper");
+    if (type == EnemyType::Bomber) return Tw("Bomber");
+    if (type == EnemyType::Shieldbearer) return T("shieldbearer.shieldbearer", "Shieldbearer");
+    if (type == EnemyType::Pyro) return T("bosses.pyro", "Pyro");
+    if (type == EnemyType::Phantom) return T("bosses.phantom", "Phantom");
+    if (type == EnemyType::Technician) return T("bosses.technician", "Technician");
+    if (type == EnemyType::CommanderVex) return T("bosses.commander_vex", "Commander VEX");
     return Tw("Mercenary");
 }
 
-Color gegnerAkzentFarbe(GegnerTyp typ) {
-    if (typ == GegnerTyp::Pyromane) return Color{255, 138, 52, 255};
-    if (typ == GegnerTyp::Phantom) return Color{96, 245, 200, 255};
-    if (typ == GegnerTyp::Techniker) return Color{88, 198, 255, 255};
-    if (typ == GegnerTyp::KommandantVex) return Color{255, 68, 52, 255};
-    if (typ == GegnerTyp::Juggernaut) return Color{255, 206, 72, 255};
+Color enemyAccentColor(EnemyType type) {
+    if (type == EnemyType::Pyro) return Color{255, 138, 52, 255};
+    if (type == EnemyType::Phantom) return Color{96, 245, 200, 255};
+    if (type == EnemyType::Technician) return Color{88, 198, 255, 255};
+    if (type == EnemyType::CommanderVex) return Color{255, 68, 52, 255};
+    if (type == EnemyType::Juggernaut) return Color{255, 206, 72, 255};
     return Color{255, 125, 105, 255};
 }
 
-const char* serienTitel(int kills) {
+const char* streakTitle(int kills) {
     if (kills == 2) return Tw("DOUBLE KILL");
     if (kills == 3) return Tw("TRIPLE KILL");
     if (kills == 4) return Tw("QUAD KILL");
@@ -49,1225 +49,1224 @@ const char* serienTitel(int kills) {
     return Tw("UNSTOPPABLE");
 }
 
-Color serienFarbe(int kills, Color gelb) {
-    if (kills <= 2) return WEISS;
-    if (kills == 3) return gelb;
+Color streakColor(int kills, Color yellow) {
+    if (kills <= 2) return WHITE_COL;
+    if (kills == 3) return yellow;
     if (kills == 4) return Color{255, 160, 60, 255};
-    if (kills == 5) return ROT;
+    if (kills == 5) return RED_COL;
     return Color{205, 130, 255, 255};
 }
 
-// Farbe des Abzeichens einer Medaille (das Symbol kommt aus assets/icons: medaille_<kennung>.svg).
-Color abzeichenFarbe(Medaille m) {
+// Badge fill color for a medal (icon comes from assets/icons: medal_<id>.svg).
+Color badgeColor(Medal m) {
     switch (m) {
-    case Medaille::Kollateral: return Color{235, 140, 50, 255};
-    case Medaille::Weitschuss: return Color{80, 150, 235, 255};
-    case Medaille::Wandkill: return Color{128, 132, 142, 255};
-    case Medaille::Kopfjaeger: return Color{214, 172, 48, 255};
-    case Medaille::Lautlos: return Color{140, 90, 200, 255};
-    case Medaille::Feuerwerk: return Color{220, 60, 50, 255};
-    case Medaille::Volltreffer: return Color{70, 165, 85, 255};
-    case Medaille::MessersSchneide: return Color{160, 34, 46, 255};
-    case Medaille::InBewegung: return Color{48, 170, 182, 255};
-    case Medaille::Dosenoeffner: return Color{120, 134, 150, 255};
-    case Medaille::LetztePatrone: return Color{184, 115, 51, 255};
-    case Medaille::EinSchussWunder: return Color{200, 100, 70, 255};
-    case Medaille::Blitzschuss: return Color{86, 180, 233, 255};
-    case Medaille::Schnellzieher: return Color{158, 120, 84, 255};
-    case Medaille::Rauchgeist: return Color{100, 136, 170, 255};
-    case Medaille::UnterlaufAss: return Color{120, 152, 82, 255};
-    case Medaille::Entschaerft: return Color{78, 168, 138, 255};
-    case Medaille::Kettenreaktion: return Color{230, 120, 40, 255};
-    case Medaille::DurchsVisier: return Color{90, 124, 194, 255};
-    case Medaille::Gegensniper: return Color{72, 144, 184, 255};
-    case Medaille::TankKnacker: return Color{232, 88, 40, 255};
-    case Medaille::Kurzschluss: return Color{60, 184, 176, 255};
-    case Medaille::Demontiert: return Color{216, 154, 40, 255};
-    case Medaille::TodVonOben: return Color{138, 100, 70, 255};
-    case Medaille::Parkour: return Color{70, 152, 150, 255};
-    case Medaille::Geblendet: return Color{200, 168, 56, 255};
-    case Medaille::Falle: return Color{152, 104, 68, 255};
-    case Medaille::Feuerteufel: return Color{216, 76, 40, 255};
-    case Medaille::Unantastbar: return Color{56, 136, 216, 255};
-    case Medaille::Nachtjaeger: return Color{98, 80, 184, 255};
-    case Medaille::RisikoSieger: return Color{200, 70, 120, 255};
-    case Medaille::Schutzengel: return Color{72, 176, 104, 255};
-    case Medaille::LetzterAtemzug: return Color{184, 50, 72, 255};
+    case Medal::Collateral: return Color{235, 140, 50, 255};
+    case Medal::Longshot: return Color{80, 150, 235, 255};
+    case Medal::Wallbang: return Color{128, 132, 142, 255};
+    case Medal::Headhunter: return Color{214, 172, 48, 255};
+    case Medal::Silent: return Color{140, 90, 200, 255};
+    case Medal::Fireworks: return Color{220, 60, 50, 255};
+    case Medal::DirectHit: return Color{70, 165, 85, 255};
+    case Medal::CloseCall: return Color{160, 34, 46, 255};
+    case Medal::OnTheMove: return Color{48, 170, 182, 255};
+    case Medal::CanOpener: return Color{120, 134, 150, 255};
+    case Medal::LastRound: return Color{184, 115, 51, 255};
+    case Medal::OneShot: return Color{200, 100, 70, 255};
+    case Medal::Quickscope: return Color{86, 180, 233, 255};
+    case Medal::Quickdraw: return Color{158, 120, 84, 255};
+    case Medal::SmokeGhost: return Color{100, 136, 170, 255};
+    case Medal::UnderbarrelAce: return Color{120, 152, 82, 255};
+    case Medal::Defused: return Color{78, 168, 138, 255};
+    case Medal::ChainReaction: return Color{230, 120, 40, 255};
+    case Medal::ThroughTheVisor: return Color{90, 124, 194, 255};
+    case Medal::CounterSniper: return Color{72, 144, 184, 255};
+    case Medal::TankBuster: return Color{232, 88, 40, 255};
+    case Medal::ShortCircuit: return Color{60, 184, 176, 255};
+    case Medal::Dismantled: return Color{216, 154, 40, 255};
+    case Medal::DeathFromAbove: return Color{138, 100, 70, 255};
+    case Medal::Parkour: return Color{70, 152, 150, 255};
+    case Medal::Blinded: return Color{200, 168, 56, 255};
+    case Medal::Trap: return Color{152, 104, 68, 255};
+    case Medal::Pyromaniac: return Color{216, 76, 40, 255};
+    case Medal::Untouchable: return Color{56, 136, 216, 255};
+    case Medal::NightHunter: return Color{98, 80, 184, 255};
+    case Medal::RiskTaker: return Color{200, 70, 120, 255};
+    case Medal::GuardianAngel: return Color{72, 176, 104, 255};
+    case Medal::LastBreath: return Color{184, 50, 72, 255};
     }
-    return WEISS;
+    return WHITE_COL;
 }
 
-Color abzeichenRahmenFarbe(Medaille m) {
-    switch (medaillenStufe(m)) {
-    case MedaillenStufe::Bronze: return Color{214, 148, 84, 255};
-    case MedaillenStufe::Silber: return Color{220, 230, 242, 255};
-    case MedaillenStufe::Gold: return Color{255, 212, 77, 255};
+Color badgeBorderColor(Medal m) {
+    switch (medalTier(m)) {
+    case MedalTier::Bronze: return Color{214, 148, 84, 255};
+    case MedalTier::Silver: return Color{220, 230, 242, 255};
+    case MedalTier::Gold: return Color{255, 212, 77, 255};
     }
-    return WEISS;
+    return WHITE_COL;
 }
 
-std::string medaillenSymbol(Medaille m) {
-    return std::string("medal_") + medaillenKennung(m);
+std::string medalIcon(Medal m) {
+    return std::string("medal_") + medalId(m);
 }
 
-const char* gegnerSymbol(GegnerTyp typ, bool puppe) {
-    if (puppe) return "dummy";
-    if (typ == GegnerTyp::Stuermer) return "enemy_rusher";
-    if (typ == GegnerTyp::Gepanzerter) return "enemy_heavy";
-    if (typ == GegnerTyp::Juggernaut) return "enemy_juggernaut";
-    if (typ == GegnerTyp::Infiltrator) return "enemy_infiltrator";
-    if (typ == GegnerTyp::Grenadier) return "enemy_grenadier";
-    if (typ == GegnerTyp::Sniper) return "enemy_sniper";
-    if (typ == GegnerTyp::Bomber) return "enemy_bomber";
-    if (typ == GegnerTyp::Schildtraeger) return "enemy_shieldbearer";
-    if (typ == GegnerTyp::Pyromane) return "enemy_pyro";
-    if (typ == GegnerTyp::Phantom) return "enemy_phantom";
-    if (typ == GegnerTyp::Techniker) return "enemy_technician";
-    if (typ == GegnerTyp::KommandantVex) return "enemy_vex";
+const char* enemyIcon(EnemyType type, bool dummy) {
+    if (dummy) return "dummy";
+    if (type == EnemyType::Rusher) return "enemy_rusher";
+    if (type == EnemyType::Armored) return "enemy_heavy";
+    if (type == EnemyType::Juggernaut) return "enemy_juggernaut";
+    if (type == EnemyType::Infiltrator) return "enemy_infiltrator";
+    if (type == EnemyType::Grenadier) return "enemy_grenadier";
+    if (type == EnemyType::Sniper) return "enemy_sniper";
+    if (type == EnemyType::Bomber) return "enemy_bomber";
+    if (type == EnemyType::Shieldbearer) return "enemy_shieldbearer";
+    if (type == EnemyType::Pyro) return "enemy_pyro";
+    if (type == EnemyType::Phantom) return "enemy_phantom";
+    if (type == EnemyType::Technician) return "enemy_technician";
+    if (type == EnemyType::CommanderVex) return "enemy_vex";
     return "enemy_soldier";
 }
 
-const char* quellenSymbol(const KillMeldung& k) {
-    switch (k.quelle) {
-    case KillQuelle::Waffe: return waffenSymbol(k.waffe);
-    case KillQuelle::Messer: return "knife";
-    case KillQuelle::Granate: return "grenade_frag";
-    case KillQuelle::Fass: return "barrel";
-    case KillQuelle::Killstreak:
-        // Integration 29.11.2026: `waffe` trägt die KillstreakArt (-1 = alter Server: Mörser wie bisher).
-        switch (k.waffe) {
-        case static_cast<int>(KillstreakArt::Napalm): return "streak_napalm";
-        case static_cast<int>(KillstreakArt::SpielerSentry): return "streak_sentry";
-        case static_cast<int>(KillstreakArt::JaegerDrohnen): return "streak_drones";
-        case static_cast<int>(KillstreakArt::JuggernautAnzug): return "weapon_minigun";
-        case static_cast<int>(KillstreakArt::StoerImpuls): return "streak_jammer_pulse";
+const char* sourceIcon(const KillFeedEntry& k) {
+    switch (k.source) {
+    case KillSource::Weapon: return weaponIcon(k.weapon);
+    case KillSource::Knife: return "knife";
+    case KillSource::Grenade: return "grenade_frag";
+    case KillSource::Barrel: return "barrel";
+    case KillSource::Killstreak:
+        // `weapon` carries KillstreakKind (-1 = legacy server: mortar).
+        switch (k.weapon) {
+        case static_cast<int>(KillstreakKind::Napalm): return "streak_napalm";
+        case static_cast<int>(KillstreakKind::PlayerSentry): return "streak_sentry";
+        case static_cast<int>(KillstreakKind::HunterDrones): return "streak_drones";
+        case static_cast<int>(KillstreakKind::JuggernautSuit): return "weapon_minigun";
+        case static_cast<int>(KillstreakKind::JammerPulse): return "streak_jammer_pulse";
         default: return "streak_mortar";
         }
-    case KillQuelle::Sonstiges: break;
+    case KillSource::Other: break;
     }
     return "explosion";
 }
 
-// --- XP-Liste unter dem Fadenkreuz (M5a, Schritt 6) ---
-void zeichneXpKette(const HudFrame& f) {
-    if (f.zusatz.xpSumme <= 0 || f.zusatz.xpSeit < 0.0f || f.zusatz.xpSeit >= XP_KETTE + 0.5f) return;
+// --- XP chain below crosshair ---
+void drawXpChain(const HudFrame& f) {
+    if (f.extras.xpSum <= 0 || f.extras.xpSince < 0.0f || f.extras.xpSince >= XP_CHAIN_WINDOW + 0.5f) return;
 
-    const AnzeigeZustand& a = f.z.anzeige;
-    const float sichtbarXp = 1.0f - sanft((f.zusatz.xpSeit - XP_KETTE) / 0.5f);
-    const float pop = 1.0f + 0.30f * (1.0f - sanft(f.zusatz.xpSeit / 0.12f));
-    const std::string summe = "+" + std::to_string(f.zusatz.xpSumme);
-    const float g = f.mittel * pop;
-    float y = f.my + 38.0f * f.m;
-    // Steht rechts unter der Mitte der Atem-Balken (Scharfschützengewehr im Visier), rückt die Liste nach links.
-    const bool atemBalken = f.waffe.wackeln > 0.0f && f.z.spieler.zielAnteil > 0.5f;
-    auto xLinks = [&](float b) { return atemBalken ? f.mx - 14.0f * f.m - b : f.mx - 0.5f * b; };
-    f.anzeige.text(summe, xLinks(f.anzeige.textBreite(summe, g)), y - 0.5f * (g - f.mittel), g,
-                   mitDeckkraft(Color{255, 236, 170, 255}, sichtbarXp));
-    y += f.mittel + 4.0f * f.m;
-    const std::size_t von = a.xp.size() > 3 ? a.xp.size() - 3 : 0;
-    for (std::size_t i = von; i < a.xp.size(); ++i) {
-        const XpMeldung& xp = a.xp[i];
-        const float deck = sanft(xp.alter / 0.08f) * (1.0f - sanft((xp.alter - 1.3f) / 0.5f));
-        const char* was = "Kill";
-        Color farbe = WEISS;
-        switch (xp.art) {
-        case XpArt::Kopfschuss: was = Tw("Headshot"); farbe = f.gelb; break;
-        case XpArt::Messer: was = Tw("Knife"); break;
-        case XpArt::Zwischenziel: was = Tw("Checkpoint"); farbe = Color{150, 255, 150, 255}; break;
-        case XpArt::Serie: was = Tw("Streak"); farbe = Color{255, 170, 80, 255}; break;
-        case XpArt::Medaille: was = Tw("Medal"); farbe = Color{150, 205, 255, 255}; break;
-        case XpArt::Vorlage: was = T("coop_hud.assist", "Assist"); farbe = Color{120, 225, 255, 255}; break;
-        case XpArt::Retter: was = T("coop_hud.rescuer", "Rescuer"); farbe = Color{140, 255, 180, 255}; break;
-        case XpArt::Sanitaeter: was = T("coop_hud.medic", "Medic"); farbe = Color{110, 240, 220, 255}; break;
-        case XpArt::WellenRisiko: was = T("coop_hud.risk_bonus", "Risk Bonus"); farbe = f.gelb; break;
-        case XpArt::Auftrag: was = T("coop_hud.mini_objective", "Mini-Objective"); farbe = Color{150, 255, 160, 255}; break;
-        case XpArt::Killstreak: was = T("coop_hud.killstreak", "Killstreak"); farbe = Color{255, 185, 95, 255}; break;
-        case XpArt::Beute: was = T("coop_hud.loot_bonus", "Loot Bonus"); farbe = Color{220, 170, 255, 255}; break;
-        case XpArt::HardcoreBonus: was = T("coop_hud.hardcore_bonus", "Hardcore Bonus"); farbe = Color{255, 115, 95, 255}; break;
-        case XpArt::BossKill: was = T("bosses.boss_kill", "Boss Kill"); farbe = Color{255, 110, 75, 255}; break;
-        case XpArt::Kill: break;
+    const HudState& ds = f.s.hud;
+    const float visibleXp = 1.0f - smoothstep((f.extras.xpSince - XP_CHAIN_WINDOW) / 0.5f);
+    const float pop = 1.0f + 0.30f * (1.0f - smoothstep(f.extras.xpSince / 0.12f));
+    const std::string sum = "+" + std::to_string(f.extras.xpSum);
+    const float g = f.mediumFont * pop;
+    float y = f.cy + 38.0f * f.m;
+    // If breath bar is centered below crosshair (sniper ADS), shift list to the left.
+    const bool breathBar = f.weapon.sway > 0.0f && f.s.player.adsRatio > 0.5f;
+    auto xLeft = [&](float w) { return breathBar ? f.cx - 14.0f * f.m - w : f.cx - 0.5f * w; };
+    f.hud.text(sum, xLeft(f.hud.textWidth(sum, g)), y - 0.5f * (g - f.mediumFont), g,
+               withAlpha(Color{255, 236, 170, 255}, visibleXp));
+    y += f.mediumFont + 4.0f * f.m;
+    const std::size_t from = ds.xp.size() > 3 ? ds.xp.size() - 3 : 0;
+    for (std::size_t i = from; i < ds.xp.size(); ++i) {
+        const XpPopup& xp = ds.xp[i];
+        const float alpha = smoothstep(xp.age / 0.08f) * (1.0f - smoothstep((xp.age - 1.3f) / 0.5f));
+        const char* what = "Kill";
+        Color color = WHITE_COL;
+        switch (xp.kind) {
+        case XpKind::Headshot: what = Tw("Headshot"); color = f.yellow; break;
+        case XpKind::Knife: what = Tw("Knife"); break;
+        case XpKind::Milestone: what = Tw("Checkpoint"); color = Color{150, 255, 150, 255}; break;
+        case XpKind::Streak: what = Tw("Streak"); color = Color{255, 170, 80, 255}; break;
+        case XpKind::Medal: what = Tw("Medal"); color = Color{150, 205, 255, 255}; break;
+        case XpKind::Assist: what = T("coop_hud.assist", "Assist"); color = Color{120, 225, 255, 255}; break;
+        case XpKind::Savior: what = T("coop_hud.rescuer", "Rescuer"); color = Color{140, 255, 180, 255}; break;
+        case XpKind::Medic: what = T("coop_hud.medic", "Medic"); color = Color{110, 240, 220, 255}; break;
+        case XpKind::WaveRisk: what = T("coop_hud.risk_bonus", "Risk Bonus"); color = f.yellow; break;
+        case XpKind::Objective: what = T("coop_hud.mini_objective", "Mini-Objective"); color = Color{150, 255, 160, 255}; break;
+        case XpKind::Killstreak: what = T("coop_hud.killstreak", "Killstreak"); color = Color{255, 185, 95, 255}; break;
+        case XpKind::LootDrop: what = T("coop_hud.loot_bonus", "LootDrop Bonus"); color = Color{220, 170, 255, 255}; break;
+        case XpKind::HardcoreBonus: what = T("coop_hud.hardcore_bonus", "Hardcore Bonus"); color = Color{255, 115, 95, 255}; break;
+        case XpKind::BossKill: what = T("bosses.boss_kill", "Boss Kill"); color = Color{255, 110, 75, 255}; break;
+        case XpKind::Kill: break;
         }
-        const std::string zeile = "+" + std::to_string(xp.punkte) + "  " + was;
-        f.anzeige.text(zeile, xLinks(f.anzeige.textBreite(zeile, f.klein)), y, f.klein, mitDeckkraft(farbe, 0.9f * deck));
-        y += f.klein + 2.0f * f.m;
+        const std::string line = "+" + std::to_string(xp.points) + "  " + what;
+        f.hud.text(line, xLeft(f.hud.textWidth(line, f.smallFont)), y, f.smallFont, withAlpha(color, 0.9f * alpha));
+        y += f.smallFont + 2.0f * f.m;
     }
 }
 
-// --- Medaillen (M5a, Schritt 6; Symbole seit M5d; Stapeln ab 2x am 30.11.2026) ---
-void zeichneMedaillen(const HudFrame& f) {
-    struct MedaillenStapel {
-        Medaille medaille = Medaille::Kollateral;
-        int anzahl = 0;
-        int xpSumme = 0;
-        float alter = 4.0f;
+// --- Medals (stacking from 2x) ---
+void drawMedals(const HudFrame& f) {
+    struct MedalStack {
+        Medal medal = Medal::Collateral;
+        int count = 0;
+        int xpSum = 0;
+        float age = 4.0f;
     };
-    std::vector<MedaillenStapel> stapel;
-    for (const Auszeichnung& md : f.z.anzeige.auszeichnungen) {
-        if (md.serie || md.alter >= 4.0f) continue;
-        auto it = std::find_if(stapel.begin(), stapel.end(),
-                               [&](const MedaillenStapel& st) { return st.medaille == md.medaille; });
-        if (it == stapel.end()) {
-            stapel.push_back({md.medaille, 1, md.xp, md.alter});
+    std::vector<MedalStack> stacks;
+    for (const AwardPopup& aw : f.s.hud.awards) {
+        if (aw.streak || aw.age >= 4.0f) continue;
+        auto it = std::find_if(stacks.begin(), stacks.end(),
+                               [&](const MedalStack& st) { return st.medal == aw.medal; });
+        if (it == stacks.end()) {
+            stacks.push_back({aw.medal, 1, aw.xp, aw.age});
         } else {
-            MedaillenStapel aktualisiert = *it;
-            aktualisiert.anzahl += 1;
-            aktualisiert.xpSumme += md.xp;
-            aktualisiert.alter = std::min(aktualisiert.alter, md.alter);
-            stapel.erase(it);
-            stapel.push_back(aktualisiert); // zuletzt errungene Art nach oben
+            MedalStack updated = *it;
+            updated.count += 1;
+            updated.xpSum += aw.xp;
+            updated.age = std::min(updated.age, aw.age);
+            stacks.erase(it);
+            stacks.push_back(updated); // most recently earned kind on top
         }
     }
-    const std::size_t zeigen = std::min<std::size_t>(stapel.size(), 3);
-    for (std::size_t i = 0; i < zeigen; ++i) {
-        const MedaillenStapel& st = stapel[stapel.size() - 1 - i];
-        const float deck = sanft(st.alter / 0.06f) * (1.0f - sanft((st.alter - 3.3f) / 0.7f));
-        const float pop = 1.0f + 0.6f * (1.0f - sanft(st.alter / 0.14f));
+    const std::size_t show = std::min<std::size_t>(stacks.size(), 3);
+    for (std::size_t i = 0; i < show; ++i) {
+        const MedalStack& st = stacks[stacks.size() - 1 - i];
+        const float alpha = smoothstep(st.age / 0.06f) * (1.0f - smoothstep((st.age - 3.3f) / 0.7f));
+        const float pop = 1.0f + 0.6f * (1.0f - smoothstep(st.age / 0.14f));
         const float r = 23.0f * f.m * pop;
-        const Vector2 mitte{f.mx + 108.0f * f.m, f.my - 62.0f * f.m + static_cast<float>(i) * 66.0f * f.m};
-        const Color rahmenFarbe = abzeichenRahmenFarbe(st.medaille);
-        const float rahmenDicke =
-            medaillenStufe(st.medaille) == MedaillenStufe::Gold ? std::max(2.0f, 2.7f * f.m) : std::max(1.5f, 2.1f * f.m);
-        f.anzeige.zeichneMedailleAA(mitte, r, rahmenDicke, 4.0f * f.m,
-                                    mitDeckkraft(abzeichenFarbe(st.medaille), 0.97f * deck),
-                                    mitDeckkraft(rahmenFarbe, deck), deck);
-        f.sym.zeichneMitte(medaillenSymbol(st.medaille), mitte.x, mitte.y, 1.12f * r, mitDeckkraft(WEISS, deck));
-        if (st.anzahl >= 2) {
-            const std::string zaehler = std::to_string(st.anzahl) + "x";
-            const float zg = 0.82f * f.klein;
-            const float zb = f.anzeige.textBreite(zaehler, zg) + 9.0f * f.m;
+        const Vector2 center{f.cx + 108.0f * f.m, f.cy - 62.0f * f.m + static_cast<float>(i) * 66.0f * f.m};
+        const Color borderColor = badgeBorderColor(st.medal);
+        const float borderThickness =
+            medalTier(st.medal) == MedalTier::Gold ? std::max(2.0f, 2.7f * f.m) : std::max(1.5f, 2.1f * f.m);
+        f.hud.drawMedalAA(center, r, borderThickness, 4.0f * f.m,
+                          withAlpha(badgeColor(st.medal), 0.97f * alpha),
+                          withAlpha(borderColor, alpha), alpha);
+        f.ico.drawCentered(medalIcon(st.medal), center.x, center.y, 1.12f * r, withAlpha(WHITE_COL, alpha));
+        if (st.count >= 2) {
+            const std::string counter = std::to_string(st.count) + "x";
+            const float zg = 0.82f * f.smallFont;
+            const float zw = f.hud.textWidth(counter, zg) + 9.0f * f.m;
             const float zh = zg + 4.0f * f.m;
-            const Rectangle badge{mitte.x + 0.55f * r - 2.0f * f.m, mitte.y + 0.38f * r, zb, zh};
-            DrawRectangleRounded(badge, 0.45f, 6, mitDeckkraft(Color{18, 22, 28, 255}, 0.92f * deck));
-            DrawRectangleRoundedLinesEx(badge, 0.45f, 6, std::max(1.0f, 1.4f * f.m), mitDeckkraft(rahmenFarbe, 0.95f * deck));
-            f.anzeige.textKontur(zaehler, badge.x + 4.5f * f.m, badge.y + 2.0f * f.m, zg, mitDeckkraft(rahmenFarbe, deck));
+            const Rectangle badge{center.x + 0.55f * r - 2.0f * f.m, center.y + 0.38f * r, zw, zh};
+            DrawRectangleRounded(badge, 0.45f, 6, withAlpha(Color{18, 22, 28, 255}, 0.92f * alpha));
+            DrawRectangleRoundedLinesEx(badge, 0.45f, 6, std::max(1.0f, 1.4f * f.m), withAlpha(borderColor, 0.95f * alpha));
+            f.hud.textOutline(counter, badge.x + 4.5f * f.m, badge.y + 2.0f * f.m, zg, withAlpha(borderColor, alpha));
         }
-        f.anzeige.textKontur(Tw(medaillenName(st.medaille)), mitte.x + 34.0f * f.m, mitte.y - 0.5f * f.klein - 9.0f * f.m,
-                             f.klein, mitDeckkraft(WEISS, deck));
-        if (st.xpSumme > 0) {
-            f.anzeige.textKontur("+" + std::to_string(st.xpSumme) + " XP", mitte.x + 34.0f * f.m, mitte.y + 3.0f * f.m,
-                                 0.85f * f.klein, mitDeckkraft(Color{150, 205, 255, 255}, 0.95f * deck));
+        f.hud.textOutline(Tw(medalName(st.medal)), center.x + 34.0f * f.m, center.y - 0.5f * f.smallFont - 9.0f * f.m,
+                          f.smallFont, withAlpha(WHITE_COL, alpha));
+        if (st.xpSum > 0) {
+            f.hud.textOutline("+" + std::to_string(st.xpSum) + " XP", center.x + 34.0f * f.m, center.y + 3.0f * f.m,
+                              0.85f * f.smallFont, withAlpha(Color{150, 205, 255, 255}, 0.95f * alpha));
         }
     }
 }
 
-// --- Serien (M5a, Schritt 6): große Einblendung oben in der Mitte, die neueste Serie ---
-void zeichneSerien(const HudFrame& f) {
-    const Auszeichnung* serie = nullptr;
-    for (const Auszeichnung& md : f.z.anzeige.auszeichnungen) {
-        if (md.serie && md.alter < 2.6f) serie = &md;
+// --- Streaks: large popup top-center for the latest streak ---
+void drawStreaks(const HudFrame& f) {
+    const AwardPopup* streak = nullptr;
+    for (const AwardPopup& aw : f.s.hud.awards) {
+        if (aw.streak && aw.age < 2.6f) streak = &aw;
     }
-    if (!serie || f.z.spieler.tot) return;
+    if (!streak || f.s.player.dead) return;
 
-    const float deck = sanft(serie->alter / 0.05f) * (1.0f - sanft((serie->alter - 2.0f) / 0.6f));
-    const float pop = 1.0f + 0.45f * (1.0f - sanft(serie->alter / 0.15f));
-    std::string titel = serienTitel(serie->kills);
-    if (serie->kills >= 6) titel += "  " + std::to_string(serie->kills);
-    const float g = f.gross * pop;
-    // Unter der Ansage „Zwischenziel erreicht!“, falls die gerade läuft.
-    const float y = (f.z.wellen.seitZwischenziel < 4.0f ? 0.42f : 0.29f) * static_cast<float>(f.hoehe);
-    f.anzeige.textKontur(titel, f.mx - 0.5f * f.anzeige.textBreite(titel, g), y - 0.5f * (g - f.gross), g,
-                         mitDeckkraft(serienFarbe(serie->kills, f.gelb), deck));
-    if (serie->xp > 0) {
-        const std::string zeile = "+" + std::to_string(serie->xp) + " XP";
-        f.anzeige.textKontur(zeile, f.mx - 0.5f * f.anzeige.textBreite(zeile, f.mittel), y + f.gross + 4.0f * f.m, f.mittel,
-                             mitDeckkraft(f.gelb, deck));
+    const float alpha = smoothstep(streak->age / 0.05f) * (1.0f - smoothstep((streak->age - 2.0f) / 0.6f));
+    const float pop = 1.0f + 0.45f * (1.0f - smoothstep(streak->age / 0.15f));
+    std::string title = streakTitle(streak->kills);
+    if (streak->kills >= 6) title += "  " + std::to_string(streak->kills);
+    const float g = f.largeFont * pop;
+    // Below "Checkpoint reached!" if that is currently visible.
+    const float y = (f.s.waves.sinceCheckpoint < 4.0f ? 0.42f : 0.29f) * static_cast<float>(f.height);
+    f.hud.textOutline(title, f.cx - 0.5f * f.hud.textWidth(title, g), y - 0.5f * (g - f.largeFont), g,
+                      withAlpha(streakColor(streak->kills, f.yellow), alpha));
+    if (streak->xp > 0) {
+        const std::string line = "+" + std::to_string(streak->xp) + " XP";
+        f.hud.textOutline(line, f.cx - 0.5f * f.hud.textWidth(line, f.mediumFont), y + f.largeFont + 4.0f * f.m, f.mediumFont,
+                          withAlpha(f.yellow, alpha));
     }
 }
 
-// --- Platte zerbrochen (M5a, Schritt 6): blauer Splitter-Blitz am Rand ---
-void zeichnePlattenBruchBlitz(const HudFrame& f) {
-    if (f.zusatz.plattenBruchSeit < 0.0f || f.zusatz.plattenBruchSeit >= 0.5f || f.z.spieler.tot) return;
+// --- Plate shattered: blue shard flash at screen edges ---
+void drawPlateBreakFlash(const HudFrame& f) {
+    if (f.extras.plateBreakSince < 0.0f || f.extras.plateBreakSince >= 0.5f || f.s.player.dead) return;
 
-    const float t = f.zusatz.plattenBruchSeit / 0.5f;
-    const float deck = 1.0f - sanft(t);
-    const Color aussen = mitDeckkraft(Color{70, 160, 255, 255}, 0.45f * deck);
-    const Color innen = Color{70, 160, 255, 0};
-    const int dicke = static_cast<int>(0.13f * static_cast<float>(f.hoehe));
-    DrawRectangleGradientV(0, 0, f.breite, dicke, aussen, innen);
-    DrawRectangleGradientV(0, f.hoehe - dicke, f.breite, dicke, innen, aussen);
-    DrawRectangleGradientH(0, 0, dicke, f.hoehe, aussen, innen);
-    DrawRectangleGradientH(f.breite - dicke, 0, dicke, f.hoehe, innen, aussen);
-    // Splitter: Dreiecke rings am Rand, die nach außen wegfliegen (feste Lage, jedes Mal gleich).
+    const float t = f.extras.plateBreakSince / 0.5f;
+    const float alpha = 1.0f - smoothstep(t);
+    const Color outer = withAlpha(Color{70, 160, 255, 255}, 0.45f * alpha);
+    const Color inner = Color{70, 160, 255, 0};
+    const int thickness = static_cast<int>(0.13f * static_cast<float>(f.height));
+    DrawRectangleGradientV(0, 0, f.width, thickness, outer, inner);
+    DrawRectangleGradientV(0, f.height - thickness, f.width, thickness, inner, outer);
+    DrawRectangleGradientH(0, 0, thickness, f.height, outer, inner);
+    DrawRectangleGradientH(f.width - thickness, 0, thickness, f.height, inner, outer);
+    // Shards: triangles around the edge flying outward (fixed deterministic layout).
     for (int i = 0; i < 22; ++i) {
         const float w = 6.2832f * (static_cast<float>(i) + 0.37f * static_cast<float>(i % 3)) / 22.0f;
-        const float rx = 0.44f * static_cast<float>(f.breite) + 0.06f * static_cast<float>(f.breite) * t;
-        const float ry = 0.40f * static_cast<float>(f.hoehe) + 0.06f * static_cast<float>(f.hoehe) * t;
-        const Vector2 p{f.mx + std::cos(w) * rx, f.my + std::sin(w) * ry};
+        const float rx = 0.44f * static_cast<float>(f.width) + 0.06f * static_cast<float>(f.width) * t;
+        const float ry = 0.40f * static_cast<float>(f.height) + 0.06f * static_cast<float>(f.height) * t;
+        const Vector2 p{f.cx + std::cos(w) * rx, f.cy + std::sin(w) * ry};
         const float g = (12.0f + 9.0f * static_cast<float>((i * 7) % 4)) * f.m;
-        const float dreh = w + 1.3f * static_cast<float>(i) + 2.0f * t;
-        const Vector2 e1{p.x + std::cos(dreh) * g, p.y + std::sin(dreh) * g};
-        const Vector2 e2{p.x + std::cos(dreh + 2.3f) * 0.6f * g, p.y + std::sin(dreh + 2.3f) * 0.6f * g};
-        const Vector2 e3{p.x + std::cos(dreh + 4.1f) * 0.8f * g, p.y + std::sin(dreh + 4.1f) * 0.8f * g};
-        const Color splitter = mitDeckkraft(Color{185, 230, 255, 255}, 0.9f * deck);
-        f.anzeige.zeichneDreieckAA(e1, e2, e3, splitter);
+        const float rot = w + 1.3f * static_cast<float>(i) + 2.0f * t;
+        const Vector2 e1{p.x + std::cos(rot) * g, p.y + std::sin(rot) * g};
+        const Vector2 e2{p.x + std::cos(rot + 2.3f) * 0.6f * g, p.y + std::sin(rot + 2.3f) * 0.6f * g};
+        const Vector2 e3{p.x + std::cos(rot + 4.1f) * 0.8f * g, p.y + std::sin(rot + 4.1f) * 0.8f * g};
+        const Color shard = withAlpha(Color{185, 230, 255, 255}, 0.9f * alpha);
+        f.hud.drawTriangleAA(e1, e2, e3, shard);
     }
 }
 
-// --- Gesundheit & Panzerung unten links (seit M5d mit Symbolen; im Hardcore ausgeblendet) ---
-void zeichneGesundheitUndPanzerung(const HudFrame& f) {
+// --- Health & Armor bottom-left (with icons; hidden in hardcore) ---
+void drawHealthAndArmor(const HudFrame& f) {
     if (f.hc) return;
 
-    const bool ringAn = !f.e || f.e->fortschrittsring;
-    const float b = 300.0f * f.m, h = 14.0f * f.m, x = f.rand, y = static_cast<float>(f.hoehe) - f.rand - h;
-    const float sh = std::round(0.56f * f.gross);
-    const float zahlY = y - f.gross - 4.0f * f.m;
-    if (f.empAktiv) {
-        // EMP HUD-Blackout unten links: gestörte Cyan-Balken & "---" statt echter HP-/Plattenwerte
-        const float fl = 0.45f + 0.40f * std::fabs(std::sin(f.empTakt * 6.3f));
-        const Color empCyan = mitDeckkraft(Color{74, 224, 255, 255}, fl);
-        DrawRectangleRec(Rectangle{x - 2.0f, y - 2.0f, b + 4.0f, h + 4.0f}, SCHATTEN);
+    const bool ringOn = !f.e || f.e->progressRing;
+    const float w = 300.0f * f.m, h = 14.0f * f.m, x = f.margin, y = static_cast<float>(f.height) - f.margin - h;
+    const float sh = std::round(0.56f * f.largeFont);
+    const float numY = y - f.largeFont - 4.0f * f.m;
+    if (f.empActive) {
+        // EMP HUD blackout bottom-left: glitched cyan bars & "---" instead of real HP/plate values
+        const float fl = 0.45f + 0.40f * std::fabs(std::sin(f.empTick * 6.3f));
+        const Color empCyan = withAlpha(Color{74, 224, 255, 255}, fl);
+        DrawRectangleRec(Rectangle{x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f}, SHADOW_COL);
         for (int seg = 0; seg < 6; ++seg) {
-            if (((static_cast<int>(f.empTakt) + seg) % 3) == 0) continue;
-            DrawRectangleRec(Rectangle{x + static_cast<float>(seg) * (b / 6.0f) + 2.0f * f.m, y + 2.0f * f.m,
-                                       b / 6.0f - 4.0f * f.m, h - 4.0f * f.m},
+            if (((static_cast<int>(f.empTick) + seg) % 3) == 0) continue;
+            DrawRectangleRec(Rectangle{x + static_cast<float>(seg) * (w / 6.0f) + 2.0f * f.m, y + 2.0f * f.m,
+                                       w / 6.0f - 4.0f * f.m, h - 4.0f * f.m},
                              empCyan);
         }
-        f.sym.zeichneMitSchatten("health", x, zahlY + 0.5f * (f.gross - sh) + 1.0f * f.m, sh, empCyan);
-        f.anzeige.text("---", x + sh + 10.0f * f.m, zahlY, f.gross, empCyan);
-        f.anzeige.belegeUntenLinksBis(zahlY - 6.0f * f.m);
-        if (f.hs.panzerungMax > 0.0f) {
-            const float luecke = 6.0f * f.m, ph = 10.0f * f.m;
-            const float pb = (b - luecke * 2.0f) / 3.0f;
-            const float py = y - f.gross - 22.0f * f.m;
+        f.ico.drawWithShadow("health", x, numY + 0.5f * (f.largeFont - sh) + 1.0f * f.m, sh, empCyan);
+        f.hud.text("---", x + sh + 10.0f * f.m, numY, f.largeFont, empCyan);
+        f.hud.occupyBottomLeftUntil(numY - 6.0f * f.m);
+        if (f.hs.armorMax > 0.0f) {
+            const float gap = 6.0f * f.m, ph = 10.0f * f.m;
+            const float pw = (w - gap * 2.0f) / 3.0f;
+            const float py = y - f.largeFont - 22.0f * f.m;
             for (int i = 0; i < 3; ++i) {
-                const float px = x + static_cast<float>(i) * (pb + luecke);
-                DrawRectangleRec(Rectangle{px - 2.0f, py - 2.0f, pb + 4.0f, ph + 4.0f}, SCHATTEN);
-                DrawRectangleRec(Rectangle{px, py, pb * (0.2f + 0.5f * std::fabs(std::sin(f.empTakt * 4.1f + i))), ph},
-                                 mitDeckkraft(Color{74, 224, 255, 255}, 0.38f));
+                const float px = x + static_cast<float>(i) * (pw + gap);
+                DrawRectangleRec(Rectangle{px - 2.0f, py - 2.0f, pw + 4.0f, ph + 4.0f}, SHADOW_COL);
+                DrawRectangleRec(Rectangle{px, py, pw * (0.2f + 0.5f * std::fabs(std::sin(f.empTick * 4.1f + i))), ph},
+                                 withAlpha(Color{74, 224, 255, 255}, 0.38f));
             }
-            f.anzeige.belegeUntenLinksBis(py - 10.0f * f.m);
+            f.hud.occupyBottomLeftUntil(py - 10.0f * f.m);
         }
     } else {
-        const float anteil = std::clamp(f.hs.gesundheit / std::max(f.hs.gesundheitMax, 1.0f), 0.0f, 1.0f);
-        const Color farbe = anteil > 0.5f ? WEISS : (anteil > 0.25f ? f.gelb : ROT);
-        DrawRectangleRec(Rectangle{x - 2.0f, y - 2.0f, b + 4.0f, h + 4.0f}, SCHATTEN);
-        DrawRectangleRec(Rectangle{x, y, b * anteil, h}, farbe);
-        f.sym.zeichneMitSchatten("health", x, zahlY + 0.5f * (f.gross - sh) + 1.0f * f.m, sh, farbe);
-        f.anzeige.text(std::to_string(static_cast<int>(std::ceil(f.hs.gesundheit))), x + sh + 10.0f * f.m, zahlY, f.gross,
-                       farbe);
-        f.anzeige.belegeUntenLinksBis(zahlY - 6.0f * f.m);
+        const float ratio = std::clamp(f.hs.health / std::max(f.hs.healthMax, 1.0f), 0.0f, 1.0f);
+        const Color color = ratio > 0.5f ? WHITE_COL : (ratio > 0.25f ? f.yellow : RED_COL);
+        DrawRectangleRec(Rectangle{x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f}, SHADOW_COL);
+        DrawRectangleRec(Rectangle{x, y, w * ratio, h}, color);
+        f.ico.drawWithShadow("health", x, numY + 0.5f * (f.largeFont - sh) + 1.0f * f.m, sh, color);
+        f.hud.text(std::to_string(static_cast<int>(std::ceil(f.hs.health))), x + sh + 10.0f * f.m, numY, f.largeFont,
+                   color);
+        f.hud.occupyBottomLeftUntil(numY - 6.0f * f.m);
 
-        // Panzerung (M3): die Stücke der Weste über der Zahl, darüber die Ersatzplatten als Symbole.
-        if (f.hs.panzerungMax > 0.0f) {
-            const int platten = std::max(1, static_cast<int>(std::lround(f.hs.panzerungMax / f.punkteProPlatte)));
-            const float proPlatte = f.hs.panzerungMax / static_cast<float>(platten);
-            const float luecke = 6.0f * f.m, ph = 10.0f * f.m;
-            const float pb = (b - luecke * static_cast<float>(platten - 1)) / static_cast<float>(platten);
-            const float py = y - f.gross - 22.0f * f.m;
-            for (int i = 0; i < platten; ++i) {
-                const float px = x + static_cast<float>(i) * (pb + luecke);
-                const float voll = std::clamp((f.hs.panzerung - proPlatte * static_cast<float>(i)) / proPlatte, 0.0f, 1.0f);
-                DrawRectangleRec(Rectangle{px - 2.0f, py - 2.0f, pb + 4.0f, ph + 4.0f}, SCHATTEN);
-                DrawRectangleRec(Rectangle{px, py, pb * voll, ph}, PANZERFARBE);
+        // Armor: vest segments above the number, spare plates as icons above that.
+        if (f.hs.armorMax > 0.0f) {
+            const int plates = std::max(1, static_cast<int>(std::lround(f.hs.armorMax / f.pointsPerPlate)));
+            const float perPlate = f.hs.armorMax / static_cast<float>(plates);
+            const float gap = 6.0f * f.m, ph = 10.0f * f.m;
+            const float pw = (w - gap * static_cast<float>(plates - 1)) / static_cast<float>(plates);
+            const float py = y - f.largeFont - 22.0f * f.m;
+            for (int i = 0; i < plates; ++i) {
+                const float px = x + static_cast<float>(i) * (pw + gap);
+                const float full = std::clamp((f.hs.armor - perPlate * static_cast<float>(i)) / perPlate, 0.0f, 1.0f);
+                DrawRectangleRec(Rectangle{px - 2.0f, py - 2.0f, pw + 4.0f, ph + 4.0f}, SHADOW_COL);
+                DrawRectangleRec(Rectangle{px, py, pw * full, ph}, ARMOR_COL);
             }
-            // Ersatzplatten: ein Symbol je Platte (ab fünf: ein Symbol und die Zahl), dahinter die Taste.
-            const float ih = std::round(1.25f * f.klein);
+            // Spare plates: one icon per plate (5+: one icon and the number), followed by the keycap.
+            const float ih = std::round(1.25f * f.smallFont);
             const float iy = py - ih - 8.0f * f.m;
             float ix = x;
-            const Color plattenFarbe = f.hs.ersatzPlatten > 0 ? PANZERFARBE : mitDeckkraft(WEISS, 0.35f);
-            if (f.hs.ersatzPlatten <= 4) {
-                for (int i = 0; i < std::max(f.hs.ersatzPlatten, 1); ++i) {
-                    ix += f.sym.zeichneMitSchatten("plate", ix, iy, ih, plattenFarbe) + 4.0f * f.m;
+            const Color plateColor = f.hs.sparePlates > 0 ? ARMOR_COL : withAlpha(WHITE_COL, 0.35f);
+            if (f.hs.sparePlates <= 4) {
+                for (int i = 0; i < std::max(f.hs.sparePlates, 1); ++i) {
+                    ix += f.ico.drawWithShadow("plate", ix, iy, ih, plateColor) + 4.0f * f.m;
                 }
             } else {
-                ix += f.sym.zeichneMitSchatten("plate", ix, iy, ih, plattenFarbe) + 6.0f * f.m;
-                const std::string n = "×" + std::to_string(f.hs.ersatzPlatten);
-                f.anzeige.text(n, ix, iy + 0.5f * (ih - f.klein), f.klein, plattenFarbe);
-                ix += f.anzeige.textBreite(n, f.klein) + 4.0f * f.m;
+                ix += f.ico.drawWithShadow("plate", ix, iy, ih, plateColor) + 6.0f * f.m;
+                const std::string n = "×" + std::to_string(f.hs.sparePlates);
+                f.hud.text(n, ix, iy + 0.5f * (ih - f.smallFont), f.smallFont, plateColor);
+                ix += f.hud.textWidth(n, f.smallFont) + 4.0f * f.m;
             }
-            // Die Taste nur, wenn eine Platte fehlt und eine da ist (dann hilft sie), sonst blass.
-            const bool fehlt = f.hs.panzerung < f.hs.panzerungMax - 0.5f && f.hs.ersatzPlatten > 0;
-            zeichneKappe(f, tasteKurz(f, Aktion::Platte), ix + 6.0f * f.m, iy + 0.5f * (ih - 1.24f * 0.8f * f.klein),
-                         0.8f * f.klein, fehlt ? 1.0f : 0.4f);
-            f.anzeige.belegeUntenLinksBis(iy - 10.0f * f.m);
+            // Keycap bright only when a plate is missing and a spare is available, otherwise dim.
+            const bool missing = f.hs.armor < f.hs.armorMax - 0.5f && f.hs.sparePlates > 0;
+            drawKeycap(f, keyShort(f, KeyAction::Plate), ix + 6.0f * f.m, iy + 0.5f * (ih - 1.24f * 0.8f * f.smallFont),
+                       0.8f * f.smallFont, missing ? 1.0f : 0.4f);
+            f.hud.occupyBottomLeftUntil(iy - 10.0f * f.m);
         }
     }
-    if (f.hs.plattenAnteil > 0.0f && (!ringAn || (f.zuschauerHud && !f.zusatz.zuschauerFirstPerson))) {
-        const float pb = 220.0f * f.m, ph = 8.0f * f.m, px = f.mx - 0.5f * pb, py = f.my + 150.0f * f.m;
-        DrawRectangleRec(Rectangle{px - 2.0f, py - 2.0f, pb + 4.0f, ph + 4.0f}, SCHATTEN);
-        DrawRectangleRec(Rectangle{px, py, pb * std::clamp(f.hs.plattenAnteil, 0.0f, 1.0f), ph}, PANZERFARBE);
+    if (f.hs.plateRatio > 0.0f && (!ringOn || (f.spectatorHud && !f.extras.spectatorFirstPerson))) {
+        const float pw = 220.0f * f.m, ph = 8.0f * f.m, px = f.cx - 0.5f * pw, py = f.cy + 150.0f * f.m;
+        DrawRectangleRec(Rectangle{px - 2.0f, py - 2.0f, pw + 4.0f, ph + 4.0f}, SHADOW_COL);
+        DrawRectangleRec(Rectangle{px, py, pw * std::clamp(f.hs.plateRatio, 0.0f, 1.0f), ph}, ARMOR_COL);
     }
-    // Koop-Aufheb-Schutz: kompakter Schild-Hinweis mit Restzeit über der Panzerungs-Leiste.
-    if (f.hs.aufhebSchutzRest > 0.01f && !f.hs.tot && !f.hs.amBodenLiegt && !f.hs.ausgeblutet) {
-        const float dauer = f.zusatz.werte ? std::max(f.zusatz.werte->koop.aufhebSchutzDauer, 0.1f) : 3.0f;
-        const float anteilSchutz = std::clamp(f.hs.aufhebSchutzRest / dauer, 0.0f, 1.0f);
-        const float puls = 0.85f + 0.15f * std::sin(static_cast<float>(f.spielzeit) * 10.0f);
-        const Color randBlau = mitDeckkraft(PANZERFARBE, 0.14f * anteilSchutz * puls);
-        const Color randKlar = Color{110, 200, 255, 0};
-        const int dicke = static_cast<int>(0.08f * static_cast<float>(f.hoehe));
-        DrawRectangleGradientV(0, 0, f.breite, dicke, randBlau, randKlar);
-        DrawRectangleGradientV(0, f.hoehe - dicke, f.breite, dicke, randKlar, randBlau);
+    // Co-op revive protection: compact shield badge with remaining time above armor bar.
+    if (f.hs.reviveShieldRemaining > 0.01f && !f.hs.dead && !f.hs.downed && !f.hs.bledOut) {
+        const float duration = f.extras.values ? std::max(f.extras.values->coop.reviveShieldDuration, 0.1f) : 3.0f;
+        const float shieldRatio = std::clamp(f.hs.reviveShieldRemaining / duration, 0.0f, 1.0f);
+        const float pulse = 0.85f + 0.15f * std::sin(static_cast<float>(f.gameTime) * 10.0f);
+        const Color edgeBlue = withAlpha(ARMOR_COL, 0.14f * shieldRatio * pulse);
+        const Color edgeClear = Color{110, 200, 255, 0};
+        const int thickness = static_cast<int>(0.08f * static_cast<float>(f.height));
+        DrawRectangleGradientV(0, 0, f.width, thickness, edgeBlue, edgeClear);
+        DrawRectangleGradientV(0, f.height - thickness, f.width, thickness, edgeClear, edgeBlue);
 
-        const int zehntel = static_cast<int>(std::ceil(f.hs.aufhebSchutzRest * 10.0f));
-        const std::string zeitStr = std::to_string(zehntel / 10) + "," + std::to_string(zehntel % 10);
-        const std::string label = Tf("coop_hud.revive_protection_s", "REVIVE PROTECTION  {0} s", {zeitStr});
-        const float sg = 0.88f * f.klein;
+        const int tenths = static_cast<int>(std::ceil(f.hs.reviveShieldRemaining * 10.0f));
+        const std::string timeStr = std::to_string(tenths / 10) + "," + std::to_string(tenths % 10);
+        const std::string label = Tf("coop_hud.revive_protection_s", "REVIVE PROTECTION  {0} s", {timeStr});
+        const float sg = 0.88f * f.smallFont;
         const float ish = std::round(1.05f * sg);
         const float padX = 12.0f * f.m;
         const float boxH = std::round(34.0f * f.m);
-        const float boxB = std::max(b, padX * 2.0f + f.sym.breite("plate", ish) + 8.0f * f.m + f.anzeige.textBreite(label, sg) +
-                                           6.0f * f.m);
-        const float sy = f.anzeige.untenLinksBis() - boxH;
-        DrawRectangleRec(Rectangle{x, sy, boxB, boxH}, Color{10, 22, 34, 205});
-        DrawRectangleRec(Rectangle{x, sy, std::max(3.0f, 4.0f * f.m), boxH}, PANZERFARBE);
-        DrawRectangleLinesEx(Rectangle{x, sy, boxB, boxH}, std::max(1.0f, f.m), mitDeckkraft(PANZERFARBE, 0.6f));
+        const float boxW = std::max(w, padX * 2.0f + f.ico.width("plate", ish) + 8.0f * f.m + f.hud.textWidth(label, sg) +
+                                       6.0f * f.m);
+        const float sy = f.hud.bottomLeftUntil() - boxH;
+        DrawRectangleRec(Rectangle{x, sy, boxW, boxH}, Color{10, 22, 34, 205});
+        DrawRectangleRec(Rectangle{x, sy, std::max(3.0f, 4.0f * f.m), boxH}, ARMOR_COL);
+        DrawRectangleLinesEx(Rectangle{x, sy, boxW, boxH}, std::max(1.0f, f.m), withAlpha(ARMOR_COL, 0.6f));
         float sx = x + padX + 4.0f * f.m;
-        sx += f.sym.zeichneMitSchatten("plate", sx, sy + 0.5f * (boxH - ish) - 2.0f * f.m, ish, PANZERFARBE) + 8.0f * f.m;
-        f.anzeige.text(label, sx, sy + 0.5f * (boxH - sg) - 2.0f * f.m, sg, Color{200, 238, 255, 255});
-        DrawRectangleRec(Rectangle{x, sy + boxH - 4.0f * f.m, boxB * anteilSchutz, 4.0f * f.m}, PANZERFARBE);
-        f.anzeige.belegeUntenLinksBis(sy - 8.0f * f.m);
+        sx += f.ico.drawWithShadow("plate", sx, sy + 0.5f * (boxH - ish) - 2.0f * f.m, ish, ARMOR_COL) + 8.0f * f.m;
+        f.hud.text(label, sx, sy + 0.5f * (boxH - sg) - 2.0f * f.m, sg, Color{200, 238, 255, 255});
+        DrawRectangleRec(Rectangle{x, sy + boxH - 4.0f * f.m, boxW * shieldRatio, 4.0f * f.m}, ARMOR_COL);
+        f.hud.occupyBottomLeftUntil(sy - 8.0f * f.m);
     }
 }
 
-// --- Munition unten rechts (seit M5d mit Symbolen; im Hardcore ausgeblendet) ---
-void zeichneMunitionUndWaffen(const HudFrame& f) {
-    if (f.hc || (f.zuschauerHud && !f.hatVollZuschauer)) return;
+// --- Ammo bottom-right (with icons; hidden in hardcore) ---
+void drawAmmoAndWeapons(const HudFrame& f) {
+    if (f.hc || (f.spectatorHud && !f.hasFullSpectator)) return;
 
-    const bool ringAn = !f.e || f.e->fortschrittsring;
-    // Groß steht die Waffe, die gerade gewählt ist: Messer, Gewehr oder Unterlauf-Waffe.
-    const bool messerAktiv = f.hs.messerAusgeruestet;
-    const bool unterlauf = !messerAktiv && f.hw.unterlaufAktiv && f.hw.unterlaufArt != 0;
-    const int munition = unterlauf ? f.hw.unterlaufMunition : f.hw.munition;
-    const int magazin = unterlauf ? f.hw.unterlaufMagazin : f.hw.magazin;
-    const int reserve = unterlauf ? f.hw.unterlaufReserve : f.hw.reserve; // -1 = unbegrenzt
-    // Juggernaut-Anzug (Integration, Board #35): Die Minigun ist die einzige Waffe, man kann nicht nachladen. Dann
-    // keine Munitions-/Nachlade-Warnungen der Loadout-Waffe („[R] Nachladen“, roter Zähler, Reserve-Warnung).
-    const bool imAnzug = f.hs.ksJuggernaut.anzugAktiv;
-    const bool knapp = !messerAktiv && !imAnzug && (unterlauf ? munition == 0 : munition <= magazin / 4);
-    // Knappe Reserve (M5d): höchstens noch ein Magazin in der Tasche.
-    const bool reserveKnapp = !messerAktiv && !imAnzug && reserve >= 0 && reserve <= magazin;
-    const float rechts = static_cast<float>(f.breite) - f.rand;
-    const float unten = static_cast<float>(f.hoehe) - f.rand;
-    const float puls = 0.72f + 0.28f * std::sin(static_cast<float>(f.spielzeit) * 9.0f);
+    const bool ringOn = !f.e || f.e->progressRing;
+    // Large display shows whichever is active: knife, rifle, or underbarrel weapon.
+    const bool knifeActive = f.hs.knifeEquipped;
+    const bool underbarrel = !knifeActive && f.hw.underbarrelActive && f.hw.underbarrelKind != 0;
+    const int ammo = underbarrel ? f.hw.underbarrelAmmo : f.hw.ammo;
+    const int magazine = underbarrel ? f.hw.underbarrelMag : f.hw.magazine;
+    const int reserve = underbarrel ? f.hw.underbarrelReserve : f.hw.reserve; // -1 = unlimited
+    // Juggernaut Suit: minigun is the only weapon and cannot reload, so suppress loadout ammo/reload warnings.
+    const bool inSuit = f.hs.ksJuggernaut.suitActive;
+    const bool low = !knifeActive && !inSuit && (underbarrel ? ammo == 0 : ammo <= magazine / 4);
+    // Low reserve: at most one magazine left in reserve.
+    const bool reserveLow = !knifeActive && !inSuit && reserve >= 0 && reserve <= magazine;
+    const float right = static_cast<float>(f.width) - f.margin;
+    const float bottom = static_cast<float>(f.height) - f.margin;
+    const float pulse = 0.72f + 0.28f * std::sin(static_cast<float>(f.gameTime) * 9.0f);
     const float wh = std::round(34.0f * f.m);
-    float zeileY = unten - f.gross - wh - 8.0f * f.m;
+    float rowY = bottom - f.largeFont - wh - 8.0f * f.m;
     const float ih = std::round(26.0f * f.m);
-    const float tg = 0.78f * f.klein;
+    const float tg = 0.78f * f.smallFont;
 
-    if (messerAktiv) {
-        const std::string messerTitel = T("hud.knife", "KNIFE");
-        const float gMesser = std::round(0.76f * f.gross);
-        const float bm = f.anzeige.textBreite(messerTitel, gMesser);
-        f.anzeige.text(messerTitel, rechts - bm, unten - gMesser - 4.0f * f.m, gMesser, f.gelb);
+    if (knifeActive) {
+        const std::string knifeTitle = T("hud.knife", "KNIFE");
+        const float gKnife = std::round(0.76f * f.largeFont);
+        const float kw = f.hud.textWidth(knifeTitle, gKnife);
+        f.hud.text(knifeTitle, right - kw, bottom - gKnife - 4.0f * f.m, gKnife, f.yellow);
         const float mh = std::round(36.0f * f.m);
-        const float mb = f.sym.breite("knife", mh);
-        zeileY = unten - gMesser - mh - 10.0f * f.m;
-        f.sym.zeichneMitSchatten("knife", rechts - mb, zeileY, mh, WEISS);
-    } else if (f.empAktiv) {
-        const float empFl = 0.48f + 0.42f * std::fabs(std::sin(f.empTakt * 5.9f));
-        const Color empCyan = mitDeckkraft(Color{74, 224, 255, 255}, empFl);
-        const std::string zahl = "--";
-        const std::string voll = " / --";
-        const float bVoll = f.anzeige.textBreite(voll, f.mittel), bZahl = f.anzeige.textBreite(zahl, f.gross);
-        f.anzeige.text(voll, rechts - bVoll, unten - f.mittel - 4.0f * f.m, f.mittel, empCyan);
-        f.anzeige.text(zahl, rechts - bVoll - bZahl, unten - f.gross, f.gross, empCyan);
-        const char* waffeSym = waffenSymbol(f.hw.klasse);
-        const float wb = f.sym.breite(waffeSym, wh);
-        f.sym.zeichneMitSchatten(waffeSym, rechts - wb, zeileY, wh, empCyan);
+        const float mw = f.ico.width("knife", mh);
+        rowY = bottom - gKnife - mh - 10.0f * f.m;
+        f.ico.drawWithShadow("knife", right - mw, rowY, mh, WHITE_COL);
+    } else if (f.empActive) {
+        const float empFl = 0.48f + 0.42f * std::fabs(std::sin(f.empTick * 5.9f));
+        const Color empCyan = withAlpha(Color{74, 224, 255, 255}, empFl);
+        const std::string num = "--";
+        const std::string full = " / --";
+        const float wFull = f.hud.textWidth(full, f.mediumFont), wNum = f.hud.textWidth(num, f.largeFont);
+        f.hud.text(full, right - wFull, bottom - f.mediumFont - 4.0f * f.m, f.mediumFont, empCyan);
+        f.hud.text(num, right - wFull - wNum, bottom - f.largeFont, f.largeFont, empCyan);
+        const char* weapIco = weaponIcon(f.hw.weaponClass);
+        const float wb = f.ico.width(weapIco, wh);
+        f.ico.drawWithShadow(weapIco, right - wb, rowY, wh, empCyan);
     } else {
-        const std::string zahl = std::to_string(munition);
-        // Begrenzte Munition (Wellen-Modus): hinter dem Schrägstrich steht die Reserve.
-        const std::string voll = " / " + std::to_string(reserve >= 0 ? reserve : magazin);
-        const float bVoll = f.anzeige.textBreite(voll, f.mittel), bZahl = f.anzeige.textBreite(zahl, f.gross);
-        const Color reserveFarbe = reserve == 0 ? ROT : (reserveKnapp ? f.gelb : mitDeckkraft(WEISS, 0.8f));
-        f.anzeige.text(voll, rechts - bVoll, unten - f.mittel - 4.0f * f.m, f.mittel, reserveFarbe);
-        f.anzeige.text(zahl, rechts - bVoll - bZahl, unten - f.gross, f.gross,
-                       knapp && !f.hs.tot ? mitDeckkraft(ROT, f.hw.laedtNach ? 1.0f : puls) : WEISS);
-        if (reserveKnapp && !f.hs.tot) {
-            // Warnzeichen links neben der Zahl: Die Reserve geht zur Neige.
-            const float warnH = std::round(0.9f * f.mittel);
-            f.sym.zeichneMitSchatten("warning", rechts - bVoll - bZahl - warnH - 12.0f * f.m,
-                                     unten - f.mittel - 2.0f * f.m, warnH, reserve == 0 ? ROT : f.gelb);
+        const std::string num = std::to_string(ammo);
+        // Finite ammo (wave mode): reserve is shown after the slash.
+        const std::string full = " / " + std::to_string(reserve >= 0 ? reserve : magazine);
+        const float wFull = f.hud.textWidth(full, f.mediumFont), wNum = f.hud.textWidth(num, f.largeFont);
+        const Color reserveColor = reserve == 0 ? RED_COL : (reserveLow ? f.yellow : withAlpha(WHITE_COL, 0.8f));
+        f.hud.text(full, right - wFull, bottom - f.mediumFont - 4.0f * f.m, f.mediumFont, reserveColor);
+        f.hud.text(num, right - wFull - wNum, bottom - f.largeFont, f.largeFont,
+                   low && !f.hs.dead ? withAlpha(RED_COL, f.hw.reloading ? 1.0f : pulse) : WHITE_COL);
+        if (reserveLow && !f.hs.dead) {
+            // Warning icon left of the number: reserve is running low.
+            const float warnH = std::round(0.9f * f.mediumFont);
+            f.ico.drawWithShadow("warning", right - wFull - wNum - warnH - 12.0f * f.m,
+                                 bottom - f.mediumFont - 2.0f * f.m, warnH, reserve == 0 ? RED_COL : f.yellow);
         }
 
-        // Darüber die Waffe als Symbol; links daneben Feuermodus, Unterlauf-Waffe und Zweibein.
-        const char* waffeSym = waffenSymbol(f.hw.klasse);
-        const float wb = f.sym.breite(waffeSym, wh);
-        f.sym.zeichneMitSchatten(waffeSym, rechts - wb, zeileY, wh, unterlauf ? mitDeckkraft(WEISS, 0.5f) : WEISS);
-        float xl = rechts - wb - 16.0f * f.m;
-        auto symbolMitTaste = [&](const char* name, Aktion aktion, Color farbe, const std::string& zusatzText) {
-            // Von rechts nach links: Symbol, davor die Taste, dahinter (falls gewünscht) eine kleine Zahl.
-            if (!zusatzText.empty()) {
-                xl -= f.anzeige.textBreite(zusatzText, tg);
-                f.anzeige.text(zusatzText, xl, zeileY + 0.5f * (wh - tg), tg, farbe);
+        // Above it: weapon icon; to its left: fire mode, underbarrel weapon, and bipod.
+        const char* weapIco = weaponIcon(f.hw.weaponClass);
+        const float wb = f.ico.width(weapIco, wh);
+        f.ico.drawWithShadow(weapIco, right - wb, rowY, wh, underbarrel ? withAlpha(WHITE_COL, 0.5f) : WHITE_COL);
+        float xl = right - wb - 16.0f * f.m;
+        auto iconWithKey = [&](const char* name, KeyAction action, Color color, const std::string& extraText) {
+            // Right to left: icon, keycap in front, optional small number behind.
+            if (!extraText.empty()) {
+                xl -= f.hud.textWidth(extraText, tg);
+                f.hud.text(extraText, xl, rowY + 0.5f * (wh - tg), tg, color);
                 xl -= 5.0f * f.m;
             }
-            xl -= f.sym.breite(name, ih);
-            f.sym.zeichneMitSchatten(name, xl, zeileY + 0.5f * (wh - ih), ih, farbe);
-            const std::string taste = tasteKurz(f, aktion);
-            xl -= kappenBreite(f, taste, tg) + 6.0f * f.m;
-            zeichneKappe(f, taste, xl, zeileY + 0.5f * (wh - 1.24f * tg), tg, 0.55f);
+            xl -= f.ico.width(name, ih);
+            f.ico.drawWithShadow(name, xl, rowY + 0.5f * (wh - ih), ih, color);
+            const std::string key = keyShort(f, action);
+            xl -= keycapWidth(f, key, tg) + 6.0f * f.m;
+            drawKeycap(f, key, xl, rowY + 0.5f * (wh - 1.24f * tg), tg, 0.55f);
             xl -= 16.0f * f.m;
         };
-        if (f.hwWerte.feuermodi) {
-            const char* modus = f.hw.feuermodus == FEUERMODUS_EINZEL ? "fire_single"
-                                : (f.hw.feuermodus == FEUERMODUS_FEUERSTOSS ? "fire_burst" : "fire_auto");
-            symbolMitTaste(modus, Aktion::Feuermodus, unterlauf ? mitDeckkraft(WEISS, 0.45f) : WEISS, {});
+        if (f.hwValues.fireModes) {
+            const char* mode = f.hw.fireMode == FIRE_MODE_SEMI ? "fire_single"
+                               : (f.hw.fireMode == FIRE_MODE_BURST ? "fire_burst" : "fire_auto");
+            iconWithKey(mode, KeyAction::FireMode, underbarrel ? withAlpha(WHITE_COL, 0.45f) : WHITE_COL, {});
         }
-        if (f.hw.unterlaufArt != 0) {
-            const char* ul = f.hw.unterlaufArt == 1 ? "underbarrel_grenade_launcher" : "underbarrel_buckshot";
-            symbolMitTaste(ul, Aktion::Unterlauf, unterlauf ? f.gelb : mitDeckkraft(WEISS, 0.8f),
-                           unterlauf ? std::string() : std::to_string(f.hw.unterlaufMunition));
+        if (f.hw.underbarrelKind != 0) {
+            const char* ul = f.hw.underbarrelKind == 1 ? "underbarrel_grenade_launcher" : "underbarrel_buckshot";
+            iconWithKey(ul, KeyAction::Underbarrel, underbarrel ? f.yellow : withAlpha(WHITE_COL, 0.8f),
+                        underbarrel ? std::string() : std::to_string(f.hw.underbarrelAmmo));
         }
-        if (f.hw.zweibeinAufgelegt) {
-            xl -= f.sym.breite("bipod", ih);
-            f.sym.zeichneMitSchatten("bipod", xl, zeileY + 0.5f * (wh - ih), ih, GRUEN);
+        if (f.hw.bipodDeployed) {
+            xl -= f.ico.width("bipod", ih);
+            f.ico.drawWithShadow("bipod", xl, rowY + 0.5f * (wh - ih), ih, GREEN_COL);
             xl -= 16.0f * f.m;
         }
     }
 
-    // Die anderen Waffen des Loadouts (2 oder mit Waffenmeister 3 Plätze) + Messer-Platz [4]: kleines Symbol, Munition und Taste.
-    auto aktionFuerPlatz = [](int platz) {
-        return platz == 0 ? Aktion::Waffe1 : (platz == 1 ? Aktion::Waffe2 : Aktion::Waffe3);
+    // Other loadout weapons (2, or 3 with Gunsmith) + Knife slot [4]: small icon, ammo, and keycap.
+    auto actionForSlot = [](int slot) {
+        return slot == 0 ? KeyAction::Weapon1 : (slot == 1 ? KeyAction::Weapon2 : KeyAction::Weapon3);
     };
-    const int waffenAnzahl = std::clamp(f.hwAnzahl, 1, ZUSTAND_WAFFEN_PLAETZE);
+    const int weaponCount = std::clamp(f.hwCount, 1, STATE_WEAPON_SLOTS);
     {
-        const float rh = std::round((waffenAnzahl >= 3 || messerAktiv ? 18.0f : 20.0f) * f.m);
-        const float abstandY = (waffenAnzahl >= 3 || messerAktiv ? 7.0f : 10.0f) * f.m;
-        if (!messerAktiv) {
-            // Kompakter [4] Messer-Slot unten in der Waffenliste.
-            zeileY -= rh + abstandY;
-            const std::string tasteM = tasteKurz(f, Aktion::WaffeMesser);
-            const std::string labelM = T("hud.knife", "KNIFE");
-            float xm = rechts - kappenBreite(f, tasteM, tg);
-            zeichneKappe(f, tasteM, xm, zeileY + 0.5f * (rh - 1.24f * tg), tg, 0.5f);
-            xm -= f.anzeige.textBreite(labelM, tg) + 8.0f * f.m;
-            f.anzeige.text(labelM, xm, zeileY + 0.5f * (rh - tg), tg, mitDeckkraft(WEISS, 0.55f));
-            xm -= f.sym.breite("knife", rh) + 8.0f * f.m;
-            f.sym.zeichneMitSchatten("knife", xm, zeileY, rh, mitDeckkraft(WEISS, 0.55f));
+        const float rh = std::round((weaponCount >= 3 || knifeActive ? 18.0f : 20.0f) * f.m);
+        const float gapY = (weaponCount >= 3 || knifeActive ? 7.0f : 10.0f) * f.m;
+        if (!knifeActive) {
+            // Compact [4] Knife slot at the bottom of the weapon list.
+            rowY -= rh + gapY;
+            const std::string keyK = keyShort(f, KeyAction::WeaponKnife);
+            const std::string labelK = T("hud.knife", "KNIFE");
+            float xm = right - keycapWidth(f, keyK, tg);
+            drawKeycap(f, keyK, xm, rowY + 0.5f * (rh - 1.24f * tg), tg, 0.5f);
+            xm -= f.hud.textWidth(labelK, tg) + 8.0f * f.m;
+            f.hud.text(labelK, xm, rowY + 0.5f * (rh - tg), tg, withAlpha(WHITE_COL, 0.55f));
+            xm -= f.ico.width("knife", rh) + 8.0f * f.m;
+            f.ico.drawWithShadow("knife", xm, rowY, rh, withAlpha(WHITE_COL, 0.55f));
         }
-        if (!f.andereWaffe.empty() || waffenAnzahl > 1 || messerAktiv) {
-            for (int platz = waffenAnzahl - 1; platz >= 0; --platz) {
-                if (!messerAktiv && platz == f.hwAktiv) continue;
-                const WaffenZustand& r = f.hwPlaetze[static_cast<std::size_t>(platz)];
-                zeileY -= rh + abstandY;
-                const std::string stand = std::to_string(r.munition) + " / " + std::to_string(r.reserve >= 0 ? r.reserve : r.magazin);
-                const std::string taste = tasteKurz(f, aktionFuerPlatz(platz));
-                const char* rs = waffenSymbol(r.klasse);
-                float x = rechts - kappenBreite(f, taste, tg);
-                zeichneKappe(f, taste, x, zeileY + 0.5f * (rh - 1.24f * tg), tg, 0.5f);
-                x -= f.anzeige.textBreite(stand, tg) + 8.0f * f.m;
-                f.anzeige.text(stand, x, zeileY + 0.5f * (rh - tg), tg, mitDeckkraft(WEISS, 0.6f));
-                x -= f.sym.breite(rs, rh) + 8.0f * f.m;
-                f.sym.zeichneMitSchatten(rs, x, zeileY, rh, mitDeckkraft(WEISS, 0.6f));
+        if (!f.otherWeapon.empty() || weaponCount > 1 || knifeActive) {
+            for (int slot = weaponCount - 1; slot >= 0; --slot) {
+                if (!knifeActive && slot == f.hwActive) continue;
+                const WeaponState& r = f.hwSlots[static_cast<std::size_t>(slot)];
+                rowY -= rh + gapY;
+                const std::string status = std::to_string(r.ammo) + " / " + std::to_string(r.reserve >= 0 ? r.reserve : r.magazine);
+                const std::string key = keyShort(f, actionForSlot(slot));
+                const char* rs = weaponIcon(r.weaponClass);
+                float x = right - keycapWidth(f, key, tg);
+                drawKeycap(f, key, x, rowY + 0.5f * (rh - 1.24f * tg), tg, 0.5f);
+                x -= f.hud.textWidth(status, tg) + 8.0f * f.m;
+                f.hud.text(status, x, rowY + 0.5f * (rh - tg), tg, withAlpha(WHITE_COL, 0.6f));
+                x -= f.ico.width(rs, rh) + 8.0f * f.m;
+                f.ico.drawWithShadow(rs, x, rowY, rh, withAlpha(WHITE_COL, 0.6f));
             }
         }
     }
-    // Granaten (M3): Symbol, Anzahl und Taste für Splitter und die taktische Granate.
-    if (f.hs.panzerungMax > 0.0f) {
+    // Grenades: icon, count, and keycap for lethal and tactical grenades.
+    if (f.hs.armorMax > 0.0f) {
         const float gh = std::round(26.0f * f.m);
-        zeileY -= gh + 12.0f * f.m;
-        float x = rechts;
-        auto granate = [&](const char* name, int anzahl, Aktion aktion) {
-            const std::string taste = tasteKurz(f, aktion);
-            const std::string n = std::to_string(anzahl);
-            const Color farbe = anzahl > 0 ? WEISS : mitDeckkraft(WEISS, 0.35f);
-            x -= kappenBreite(f, taste, tg);
-            zeichneKappe(f, taste, x, zeileY + 0.5f * (gh - 1.24f * tg), tg, anzahl > 0 ? 0.55f : 0.3f);
-            x -= f.anzeige.textBreite(n, f.klein) + 7.0f * f.m;
-            f.anzeige.text(n, x, zeileY + 0.5f * (gh - f.klein), f.klein, farbe);
-            x -= f.sym.breite(name, gh) + 4.0f * f.m;
-            f.sym.zeichneMitSchatten(name, x, zeileY, gh, farbe);
+        rowY -= gh + 12.0f * f.m;
+        float x = right;
+        auto grenade = [&](const char* name, int count, KeyAction action) {
+            const std::string key = keyShort(f, action);
+            const std::string n = std::to_string(count);
+            const Color color = count > 0 ? WHITE_COL : withAlpha(WHITE_COL, 0.35f);
+            x -= keycapWidth(f, key, tg);
+            drawKeycap(f, key, x, rowY + 0.5f * (gh - 1.24f * tg), tg, count > 0 ? 0.55f : 0.3f);
+            x -= f.hud.textWidth(n, f.smallFont) + 7.0f * f.m;
+            f.hud.text(n, x, rowY + 0.5f * (gh - f.smallFont), f.smallFont, color);
+            x -= f.ico.width(name, gh) + 4.0f * f.m;
+            f.ico.drawWithShadow(name, x, rowY, gh, color);
             x -= 20.0f * f.m;
         };
-        const char* taktikSym = f.hs.taktischArt == GRANATE_STIM
-                                    ? "tactical_stim"
-                                    : (f.hs.taktischArt == GRANATE_RAUCH ? "grenade_smoke" : "grenade_flash");
-        const char* toedlichSym = "grenade_frag";
-        switch (static_cast<ToedlichArt>(std::clamp(static_cast<int>(f.hs.toedlichArt), 0, TOEDLICH_ANZAHL - 1))) {
-        case ToedlichArt::Molotov: toedlichSym = "grenade_molotov"; break;
-        case ToedlichArt::C4: toedlichSym = "grenade_c4"; break;
-        case ToedlichArt::Claymore: toedlichSym = "grenade_claymore"; break;
-        case ToedlichArt::Splitter: break;
+        const char* tactIco = f.hs.tacticalKind == GRENADE_STIM
+                                  ? "tactical_stim"
+                                  : (f.hs.tacticalKind == GRENADE_SMOKE ? "grenade_smoke" : "grenade_flash");
+        const char* lethalIco = "grenade_frag";
+        switch (static_cast<LethalKind>(std::clamp(static_cast<int>(f.hs.lethalKind), 0, LETHAL_COUNT - 1))) {
+        case LethalKind::Molotov: lethalIco = "grenade_molotov"; break;
+        case LethalKind::C4: lethalIco = "grenade_c4"; break;
+        case LethalKind::Claymore: lethalIco = "grenade_claymore"; break;
+        case LethalKind::Frag: break;
         }
-        granate(taktikSym, f.hs.taktischeGranaten, Aktion::Taktisch);
-        granate(toedlichSym, f.hs.splitterGranaten, Aktion::Granate);
+        grenade(tactIco, f.hs.tacticalGrenades, KeyAction::Tactical);
+        grenade(lethalIco, f.hs.fragGrenades, KeyAction::Grenade);
     }
-    f.anzeige.belegeUntenRechtsBis(zeileY - 14.0f * f.m);
-    if (f.hw.laedtNach && !imAnzug) {
-        if (!ringAn || (f.zuschauerHud && !f.zusatz.zuschauerFirstPerson)) {
-            const float b = 220.0f * f.m, h = 8.0f * f.m, x = f.mx - 0.5f * b, y = f.my + 150.0f * f.m;
-            DrawRectangleRec(Rectangle{x - 2.0f, y - 2.0f, b + 4.0f, h + 4.0f}, SCHATTEN);
-            DrawRectangleRec(Rectangle{x, y, b * f.hw.nachladeAnteil, h}, WEISS);
+    f.hud.occupyBottomRightUntil(rowY - 14.0f * f.m);
+    if (f.hw.reloading && !inSuit) {
+        if (!ringOn || (f.spectatorHud && !f.extras.spectatorFirstPerson)) {
+            const float w = 220.0f * f.m, h = 8.0f * f.m, x = f.cx - 0.5f * w, y = f.cy + 150.0f * f.m;
+            DrawRectangleRec(Rectangle{x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f}, SHADOW_COL);
+            DrawRectangleRec(Rectangle{x, y, w * f.hw.reloadRatio, h}, WHITE_COL);
         }
-    } else if (knapp && !f.hs.tot && f.hs.plattenAnteil <= 0.0f && (!f.zuschauerHud || f.zusatz.zuschauerFirstPerson)) {
-        // Deutliche Warnung unter dem Fadenkreuz: Taste und was zu tun ist, auf dunklem Grund.
-        const bool leer = f.hw.munition == 0;
-        const bool nichtsMehr = leer && f.hw.reserve == 0;
-        std::string hinweis = nichtsMehr ? Tw("Out of ammo") : (leer ? Tw("Magazine empty") : Tw("Reload"));
-        std::string taste = (nichtsMehr || f.zuschauerHud) ? std::string() : tasteKurz(f, Aktion::Nachladen);
-        // Leer und ohne Reserve: Eine andere Waffe im Loadout hat vielleicht noch Munition.
-        if (nichtsMehr && (!f.andereWaffe.empty() || waffenAnzahl > 1)) {
-            for (int platz = 0; platz < waffenAnzahl; ++platz) {
-                if (platz == f.hwAktiv) continue;
-                const WaffenZustand& r = f.hwPlaetze[static_cast<std::size_t>(platz)];
-                if (r.munition > 0 || r.reserve != 0) {
-                    if (!f.zuschauerHud) taste = tasteKurz(f, aktionFuerPlatz(platz));
-                    hinweis += platz == 0 ? Tw("  ·  Draw Primary")
-                                          : (platz == 1 ? Tw("  ·  Draw Secondary") : Tw("  ·  Draw Special Weapon"));
+    } else if (low && !f.hs.dead && f.hs.plateRatio <= 0.0f && (!f.spectatorHud || f.extras.spectatorFirstPerson)) {
+        // Clear warning below crosshair: keycap and action on a dark backing.
+        const bool empty = f.hw.ammo == 0;
+        const bool nothingLeft = empty && f.hw.reserve == 0;
+        std::string hint = nothingLeft ? Tw("Out of ammo") : (empty ? Tw("Magazine empty") : Tw("Reload"));
+        std::string key = (nothingLeft || f.spectatorHud) ? std::string() : keyShort(f, KeyAction::Reload);
+        // Empty and no reserve: another weapon in the loadout might still have ammo.
+        if (nothingLeft && (!f.otherWeapon.empty() || weaponCount > 1)) {
+            for (int slot = 0; slot < weaponCount; ++slot) {
+                if (slot == f.hwActive) continue;
+                const WeaponState& r = f.hwSlots[static_cast<std::size_t>(slot)];
+                if (r.ammo > 0 || r.reserve != 0) {
+                    if (!f.spectatorHud) key = keyShort(f, actionForSlot(slot));
+                    hint += slot == 0 ? Tw("  ·  Draw Primary")
+                                      : (slot == 1 ? Tw("  ·  Draw Secondary") : Tw("  ·  Draw Special Weapon"));
                     break;
                 }
             }
         }
-        const float kb = taste.empty() ? 0.0f : kappenBreite(f, taste, f.klein) + 10.0f * f.m;
-        const float gesamt = kb + f.anzeige.textBreite(hinweis, f.klein);
-        const float x = f.mx - 0.5f * gesamt, y = f.my + 146.0f * f.m;
-        const Color farbe = leer ? ROT : f.gelb;
-        DrawRectangleRec(Rectangle{x - 14.0f * f.m, y - 7.0f * f.m, gesamt + 28.0f * f.m, 1.24f * f.klein + 14.0f * f.m},
-                         mitDeckkraft(Color{10, 14, 19, 150}, leer ? puls : 1.0f));
-        if (!taste.empty()) zeichneKappe(f, taste, x, y, f.klein, 1.0f);
-        f.anzeige.text(hinweis, x + kb, y + 0.12f * f.klein, f.klein, farbe);
+        const float kw = key.empty() ? 0.0f : keycapWidth(f, key, f.smallFont) + 10.0f * f.m;
+        const float total = kw + f.hud.textWidth(hint, f.smallFont);
+        const float x = f.cx - 0.5f * total, y = f.cy + 146.0f * f.m;
+        const Color color = empty ? RED_COL : f.yellow;
+        DrawRectangleRec(Rectangle{x - 14.0f * f.m, y - 7.0f * f.m, total + 28.0f * f.m, 1.24f * f.smallFont + 14.0f * f.m},
+                         withAlpha(Color{10, 14, 19, 150}, empty ? pulse : 1.0f));
+        if (!key.empty()) drawKeycap(f, key, x, y, f.smallFont, 1.0f);
+        f.hud.text(hint, x + kw, y + 0.12f * f.smallFont, f.smallFont, color);
     }
 }
 
-// Kompass-Leiste (Entscheidung 13; im Hardcore ausgeblendet): unter EMP "EMP · KEIN SIGNAL".
-void zeichneKompass(const HudFrame& f, float& oben) {
-    if (f.hc || (f.e && !f.e->kompassAn) || !f.hudAktiv || f.hs.tot) return;
+// Compass bar (hidden in hardcore): under EMP shows "EMP · NO SIGNAL".
+void drawCompass(const HudFrame& f, float& top) {
+    if (f.hc || (f.e && !f.e->compassEnabled) || !f.hudActive || f.hs.dead) return;
 
-    const WellenZustand& wz = f.z.wellen;
-    const float kb = 440.0f * f.m, kh = std::round(24.0f * f.m);
-    const float kx = f.mx - 0.5f * kb;
-    if (f.empAktiv) {
-        DrawRectangleRec(Rectangle{kx, oben, kb, kh}, Color{8, 16, 24, 195});
-        DrawRectangleRec(Rectangle{kx, oben + kh - std::max(1.0f, f.m), kb, std::max(1.0f, f.m)},
-                         mitDeckkraft(Color{74, 224, 255, 255}, 0.55f));
+    const WaveState& ws = f.s.waves;
+    const float cw = 440.0f * f.m, ch = std::round(24.0f * f.m);
+    const float kx = f.cx - 0.5f * cw;
+    if (f.empActive) {
+        DrawRectangleRec(Rectangle{kx, top, cw, ch}, Color{8, 16, 24, 195});
+        DrawRectangleRec(Rectangle{kx, top + ch - std::max(1.0f, f.m), cw, std::max(1.0f, f.m)},
+                         withAlpha(Color{74, 224, 255, 255}, 0.55f));
         const std::string sig = T("bosses.emp_no_signal", "EMP · NO SIGNAL");
-        const float sg = 0.78f * f.klein;
-        f.anzeige.text(sig, f.mx - 0.5f * f.anzeige.textBreite(sig, sg), oben + 0.5f * (kh - sg) - 1.0f * f.m, sg,
-                       mitDeckkraft(Color{110, 238, 255, 255}, 0.72f + 0.25f * std::sin(f.empTakt * 7.1f)));
-        oben += kh + 12.0f * f.m;
+        const float sg = 0.78f * f.smallFont;
+        f.hud.text(sig, f.cx - 0.5f * f.hud.textWidth(sig, sg), top + 0.5f * (ch - sg) - 1.0f * f.m, sg,
+                   withAlpha(Color{110, 238, 255, 255}, 0.72f + 0.25f * std::sin(f.empTick * 7.1f)));
+        top += ch + 12.0f * f.m;
         return;
     }
 
-    const float gradBreite = 140.0f; // so viele Grad passen auf die Leiste
-    // Blickrichtung als Kompass-Winkel: 0 = Nord (-Z), 90 = Ost (+X).
-    const float blick = std::atan2(std::sin(f.kameraGier), -std::cos(f.kameraGier)) * 180.0f / PI;
-    auto versatz = [&](float grad) { // -180..180: wie weit die Richtung rechts von der Mitte liegt
-        float d = std::fmod(grad - blick, 360.0f);
+    const float degWidth = 140.0f; // how many degrees fit on the bar
+    // Look direction as compass angle: 0 = North (-Z), 90 = East (+X).
+    const float heading = std::atan2(std::sin(f.cameraYaw), -std::cos(f.cameraYaw)) * 180.0f / PI;
+    auto offset = [&](float deg) { // -180..180: how far the direction is right of center
+        float d = std::fmod(deg - heading, 360.0f);
         if (d > 180.0f) d -= 360.0f;
         if (d < -180.0f) d += 360.0f;
         return d;
     };
-    DrawRectangleRec(Rectangle{kx, oben, kb, kh}, Color{10, 14, 19, 120});
-    DrawRectangleRec(Rectangle{kx, oben + kh - std::max(1.0f, f.m), kb, std::max(1.0f, f.m)}, Color{255, 255, 255, 60});
-    static const char* const NAMEN[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    DrawRectangleRec(Rectangle{kx, top, cw, ch}, Color{10, 14, 19, 120});
+    DrawRectangleRec(Rectangle{kx, top + ch - std::max(1.0f, f.m), cw, std::max(1.0f, f.m)}, Color{255, 255, 255, 60});
+    static const char* const NAMES[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     for (int g = 0; g < 360; g += 15) {
-        const float d = versatz(static_cast<float>(g));
-        if (std::abs(d) > 0.5f * gradBreite) continue;
-        const float x = f.mx + d / gradBreite * kb;
-        const float rand01 = 1.0f - sanft((std::abs(d) / (0.5f * gradBreite) - 0.75f) / 0.25f); // zum Rand hin blasser
+        const float d = offset(static_cast<float>(g));
+        if (std::abs(d) > 0.5f * degWidth) continue;
+        const float x = f.cx + d / degWidth * cw;
+        const float edge01 = 1.0f - smoothstep((std::abs(d) / (0.5f * degWidth) - 0.75f) / 0.25f); // fade near edges
         if (g % 45 == 0) {
-            const bool haupt = g % 90 == 0;
-            const std::string n = Tw(NAMEN[g / 45]);
-            const float ng = haupt ? 0.92f * f.klein : 0.72f * f.klein;
-            f.anzeige.text(n, x - 0.5f * f.anzeige.textBreite(n, ng), oben + 0.5f * (kh - ng) - 1.0f * f.m, ng,
-                           mitDeckkraft(g == 0 ? f.gelb : WEISS, (haupt ? 1.0f : 0.6f) * rand01));
+            const bool cardinal = g % 90 == 0;
+            const std::string n = Tw(NAMES[g / 45]);
+            const float ng = cardinal ? 0.92f * f.smallFont : 0.72f * f.smallFont;
+            f.hud.text(n, x - 0.5f * f.hud.textWidth(n, ng), top + 0.5f * (ch - ng) - 1.0f * f.m, ng,
+                       withAlpha(g == 0 ? f.yellow : WHITE_COL, (cardinal ? 1.0f : 0.6f) * edge01));
         } else {
             DrawRectangleRec(
-                Rectangle{x - 0.5f * std::max(1.0f, f.m), oben + 0.55f * kh, std::max(1.0f, 1.3f * f.m), 0.28f * kh},
-                mitDeckkraft(WEISS, 0.45f * rand01));
+                Rectangle{x - 0.5f * std::max(1.0f, f.m), top + 0.55f * ch, std::max(1.0f, 1.3f * f.m), 0.28f * ch},
+                withAlpha(WHITE_COL, 0.45f * edge01));
         }
     }
-    // Marke in der Mitte: dorthin schaust du.
-    f.anzeige.zeichneDreieckAA(Vector2{f.mx - 5.0f * f.m, oben + kh + 1.0f * f.m}, Vector2{f.mx, oben + kh + 7.0f * f.m},
-                               Vector2{f.mx + 5.0f * f.m, oben + kh + 1.0f * f.m}, mitDeckkraft(WEISS, 0.9f));
-    // Tor-Marken: an welchen Toren zuletzt Gegner erschienen sind (jede bleibt 10 s stehen, dann blendet sie
-    // aus). Liegt ein Tor außerhalb der Leiste, sitzt seine Marke am Rand: Dorthin musst du dich drehen.
-    for (int tor = 0; tor < 4 && wz.phase == WellenPhase::Kampf; ++tor) {
-        const float seit = wz.torSeit[static_cast<std::size_t>(tor)];
-        if (seit >= 10.0f) continue;
-        const float d = std::clamp(versatz(90.0f * static_cast<float>(tor)), -0.5f * gradBreite, 0.5f * gradBreite);
-        const float x = f.mx + d / gradBreite * kb;
-        const float deck = 1.0f - sanft((seit - 8.0f) / 2.0f);
-        const float th = std::round(0.95f * kh);
-        DrawRectangleRec(Rectangle{x - 0.5f * th - 3.0f * f.m, oben, th + 6.0f * f.m, kh},
-                         mitDeckkraft(Color{150, 26, 20, 215}, deck));
-        f.sym.zeichneMitte("gate", x, oben + 0.5f * kh, 0.8f * th, mitDeckkraft(WEISS, deck));
+    // Center marker: where you are looking.
+    f.hud.drawTriangleAA(Vector2{f.cx - 5.0f * f.m, top + ch + 1.0f * f.m}, Vector2{f.cx, top + ch + 7.0f * f.m},
+                         Vector2{f.cx + 5.0f * f.m, top + ch + 1.0f * f.m}, withAlpha(WHITE_COL, 0.9f));
+    // Gate markers: which gates enemies recently spawned from (stays 10 s, then fades).
+    // If a gate is outside the bar, its marker sits at the edge: turn toward it.
+    for (int gate = 0; gate < 4 && ws.phase == WavePhase::Combat; ++gate) {
+        const float since = ws.gateSince[static_cast<std::size_t>(gate)];
+        if (since >= 10.0f) continue;
+        const float d = std::clamp(offset(90.0f * static_cast<float>(gate)), -0.5f * degWidth, 0.5f * degWidth);
+        const float x = f.cx + d / degWidth * cw;
+        const float alpha = 1.0f - smoothstep((since - 8.0f) / 2.0f);
+        const float th = std::round(0.95f * ch);
+        DrawRectangleRec(Rectangle{x - 0.5f * th - 3.0f * f.m, top, th + 6.0f * f.m, ch},
+                         withAlpha(Color{150, 26, 20, 215}, alpha));
+        f.ico.drawCentered("gate", x, top + 0.5f * ch, 0.8f * th, withAlpha(WHITE_COL, alpha));
     }
-    oben += kh + 12.0f * f.m;
+    top += ch + 12.0f * f.m;
 }
 
-// --- Wellenrisiko („Doppelt oder Nichts“): Banner in der Pause & kleine Anzeige im Kampf ---
-void zeichneWellenRisiko(const HudFrame& f, float& oben) {
-    const WellenZustand& wz = f.z.wellen;
-    const SpielerZustand& s = f.z.spieler;
-    const WellenRisikoWerte wr = f.zusatz.werte ? f.zusatz.werte->wellenRisiko : WellenRisikoWerte{};
-    auto risikoInfos = [&](WellenRisiko r, std::string& name, std::string& info, std::string& belohnung, std::string& kurz) {
+// --- Wave Risk ("Double or Nothing"): banner in intermission & small badge in combat ---
+void drawWaveRisk(const HudFrame& f, float& top) {
+    const WaveState& ws = f.s.waves;
+    const PlayerState& ps = f.s.player;
+    const WaveRiskValues wr = f.extras.values ? f.extras.values->waveRisk : WaveRiskValues{};
+    auto riskInfos = [&](WaveRisk r, std::string& name, std::string& info, std::string& reward, std::string& shortTxt) {
         switch (r) {
-        case WellenRisiko::MehrSpezialisten: {
-            const std::string pct = std::to_string(static_cast<int>(std::lround(wr.spezialistenXpBonus * 100.0f)));
+        case WaveRisk::MoreSpecialists: {
+            const std::string pct = std::to_string(static_cast<int>(std::lround(wr.specialistsXpBonus * 100.0f)));
             name = T("wave_risk.specialist_assault", "Specialist Assault");
             info = T("wave_risk.more_specialists_in_the_next", "More specialists in the next wave");
-            belohnung = Tf("wave_risk.weapon_player_xp", "+{0} % Weapon & Player XP", {pct});
-            kurz = Tf("wave_risk.xp", "+{0} % XP", {pct});
+            reward = Tf("wave_risk.weapon_player_xp", "+{0} % Weapon & Player XP", {pct});
+            shortTxt = Tf("wave_risk.xp", "+{0} % XP", {pct});
             break;
         }
-        case WellenRisiko::Aggressiv: {
-            const std::string pct = std::to_string(static_cast<int>(std::lround(wr.aggressivXpBonus * 100.0f)));
+        case WaveRisk::Aggressive: {
+            const std::string pct = std::to_string(static_cast<int>(std::lround(wr.aggressiveXpBonus * 100.0f)));
             name = T("wave_risk.rush_attack", "Rush Attack");
             info = T("wave_risk.faster_and_more_aggressive_enemies", "Faster and more aggressive enemies");
-            belohnung = Tf("wave_risk.guaranteed_armor_plate_per_specialist", "Guaranteed Armor Plate per Specialist & +{0} % XP", {pct});
-            kurz = Tf("wave_risk.plate_specialist_xp", "Plate/Specialist & +{0} % XP", {pct});
+            reward = Tf("wave_risk.guaranteed_armor_plate_per_specialist", "Guaranteed Armor Plate per Specialist & +{0} % XP", {pct});
+            shortTxt = Tf("wave_risk.plate_specialist_xp", "Plate/Specialist & +{0} % XP", {pct});
             break;
         }
-        case WellenRisiko::OhneRegeneration: {
-            const std::string pct = std::to_string(static_cast<int>(std::lround(wr.ohneRegenXpBonus * 100.0f)));
+        case WaveRisk::NoRegen: {
+            const std::string pct = std::to_string(static_cast<int>(std::lround(wr.noRegenXpBonus * 100.0f)));
             name = T("wave_risk.no_mercy", "No Mercy");
             info = T("wave_risk.no_auto_regeneration_harsher_hits", "No auto-regeneration & harsher hits");
-            belohnung = Tf("wave_risk.weapon_player_xp_2", "+{0} % Weapon & Player XP", {pct});
-            kurz = Tf("wave_risk.xp_2", "+{0} % XP", {pct});
+            reward = Tf("wave_risk.weapon_player_xp_2", "+{0} % Weapon & Player XP", {pct});
+            shortTxt = Tf("wave_risk.xp_2", "+{0} % XP", {pct});
             break;
         }
-        case WellenRisiko::Keins: break;
+        case WaveRisk::None: break;
         }
     };
 
-    if (wz.phase == WellenPhase::Pause && wz.risikoAngebot != WellenRisiko::Keins && !s.tot) {
-        std::string rName, rInfo, rBel, rKurz;
-        risikoInfos(wz.risikoAngebot, rName, rInfo, rBel, rKurz);
-        const bool angenommen = wz.risikoAngenommen;
-        const float puls = 0.5f + 0.5f * std::sin(static_cast<float>(f.spielzeit) * 5.2f);
+    if (ws.phase == WavePhase::Break && ws.riskOffer != WaveRisk::None && !ps.dead) {
+        std::string rName, rInfo, rRew, rShort;
+        riskInfos(ws.riskOffer, rName, rInfo, rRew, rShort);
+        const bool accepted = ws.riskAccepted;
+        const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(f.gameTime) * 5.2f);
         const Color gold = Color{255, 196, 56, 255};
-        const Color goldHell = Color{255, 224, 118, 255};
-        const Color smaragd = Color{76, 232, 138, 255};
-        const Color kante = angenommen ? smaragd : gold;
-        const std::string zeile1 = angenommen
-                                       ? Tf("wave_risk.wave_risk_accepted", "WAVE RISK ACCEPTED  ·  {0}", {rName})
-                                       : Tf("wave_risk.wave_risk", "WAVE RISK  ·  {0}", {rName});
-        const std::string belLabel = Tf("wave_risk.reward", "Reward: {0}", {rBel});
-        int stimmen = 0;
-        for (int b = 0; b < MAX_KOOP_SPIELER; ++b) {
-            if ((wz.risikoStimmenMaske & (1u << b)) != 0) ++stimmen;
+        const Color goldLight = Color{255, 224, 118, 255};
+        const Color emerald = Color{76, 232, 138, 255};
+        const Color edge = accepted ? emerald : gold;
+        const std::string line1 = accepted
+                                      ? Tf("wave_risk.wave_risk_accepted", "WAVE RISK ACCEPTED  ·  {0}", {rName})
+                                      : Tf("wave_risk.wave_risk", "WAVE RISK  ·  {0}", {rName});
+        const std::string rewLabel = Tf("wave_risk.reward", "Reward: {0}", {rRew});
+        int votes = 0;
+        for (int b = 0; b < MAX_COOP_PLAYERS; ++b) {
+            if ((ws.riskVotesMask & (1u << b)) != 0) ++votes;
         }
-        const int benoetigt = std::max<int>(wz.risikoBenoetigt, 1);
-        const bool selbstGestimmt =
-            !angenommen && f.zusatz.eigenerPlatz >= 0 && f.zusatz.eigenerPlatz < MAX_KOOP_SPIELER &&
-            (wz.risikoStimmenMaske & (1u << f.zusatz.eigenerPlatz)) != 0u;
-        std::string aktionText;
-        if (angenommen) {
-            aktionText = T("wave_risk.active_from_next_wave", "Active from next wave");
-        } else if (selbstGestimmt && benoetigt > 1) {
-            aktionText = Tf("wave_risk.agreed", "Agreed ({0}/{1})",
-                            {std::to_string(stimmen), std::to_string(benoetigt)});
-        } else if (benoetigt > 1) {
-            aktionText = Tf("wave_risk.accept_2", "Accept ({0}/{1})",
-                            {std::to_string(stimmen), std::to_string(benoetigt)});
+        const int needed = std::max<int>(ws.riskRequired, 1);
+        const bool selfVoted =
+            !accepted && f.extras.ownSlot >= 0 && f.extras.ownSlot < MAX_COOP_PLAYERS &&
+            (ws.riskVotesMask & (1u << f.extras.ownSlot)) != 0u;
+        std::string actionText;
+        if (accepted) {
+            actionText = T("wave_risk.active_from_next_wave", "Active from next wave");
+        } else if (selfVoted && needed > 1) {
+            actionText = Tf("wave_risk.agreed", "Agreed ({0}/{1})",
+                            {std::to_string(votes), std::to_string(needed)});
+        } else if (needed > 1) {
+            actionText = Tf("wave_risk.accept_2", "Accept ({0}/{1})",
+                            {std::to_string(votes), std::to_string(needed)});
         } else {
-            aktionText = T("wave_risk.accept", "Accept");
+            actionText = T("wave_risk.accept", "Accept");
         }
 
-        const float g1 = 1.12f * f.klein;
-        const float g2 = 0.85f * f.klein;
-        const float gBel = 0.85f * f.klein;
-        const float gt = 0.92f * f.klein;
-        const std::string tasteStr = tasteKurz(f, Aktion::WellenRisiko);
-        const bool zeigeTaste = !angenommen && !selbstGestimmt;
-        const float kappeB =
-            zeigeTaste ? (std::max(f.anzeige.textBreite(tasteStr, gt * 1.04f) + 0.78f * gt, 1.48f * gt) + 10.0f * f.m) : 0.0f;
+        const float g1 = 1.12f * f.smallFont;
+        const float g2 = 0.85f * f.smallFont;
+        const float gRew = 0.85f * f.smallFont;
+        const float gt = 0.92f * f.smallFont;
+        const std::string keyStr = keyShort(f, KeyAction::WaveRisk);
+        const bool showKey = !accepted && !selfVoted;
+        const float capW =
+            showKey ? (std::max(f.hud.textWidth(keyStr, gt * 1.04f) + 0.78f * gt, 1.48f * gt) + 10.0f * f.m) : 0.0f;
         const float ctaPadX = 14.0f * f.m;
-        const float ctaInhaltB = kappeB + f.anzeige.textBreite(aktionText, gt);
-        const float ctaB = std::max(ctaInhaltB + ctaPadX * 2.0f, (benoetigt > 1 ? 185.0f : 140.0f) * f.m);
+        const float ctaContentW = capW + f.hud.textWidth(actionText, gt);
+        const float ctaW = std::max(ctaContentW + ctaPadX * 2.0f, (needed > 1 ? 185.0f : 140.0f) * f.m);
 
-        const float belSymH = std::round(15.0f * f.m);
-        const float belSymB = f.sym.breite("xp", belSymH) + 5.0f * f.m;
-        const float infoZeileB = f.anzeige.textBreite(rInfo, g2) + 16.0f * f.m + belSymB + f.anzeige.textBreite(belLabel, gBel);
-        const float linksB = std::max(f.anzeige.textBreite(zeile1, g1), infoZeileB);
-        const float medGroesse = std::round(46.0f * f.m);
+        const float rewIcoH = std::round(15.0f * f.m);
+        const float rewIcoW = f.ico.width("xp", rewIcoH) + 5.0f * f.m;
+        const float infoLineW = f.hud.textWidth(rInfo, g2) + 16.0f * f.m + rewIcoW + f.hud.textWidth(rewLabel, gRew);
+        const float leftW = std::max(f.hud.textWidth(line1, g1), infoLineW);
+        const float medSize = std::round(46.0f * f.m);
         const float padX = 18.0f * f.m;
-        const float trennerGap = 24.0f * f.m;
-        const float boxB = std::min(static_cast<float>(f.breite) - 72.0f * f.m,
-                                    padX * 2.0f + 6.0f * f.m + medGroesse + 14.0f * f.m + linksB + trennerGap + ctaB);
-        const float boxH = std::round((benoetigt > 1 ? 86.0f : 78.0f) * f.m);
-        const float bx = f.mx - 0.5f * boxB;
-        const float by = oben + 8.0f * f.m;
+        const float sepGap = 24.0f * f.m;
+        const float boxW = std::min(static_cast<float>(f.width) - 72.0f * f.m,
+                                    padX * 2.0f + 6.0f * f.m + medSize + 14.0f * f.m + leftW + sepGap + ctaW);
+        const float boxH = std::round((needed > 1 ? 86.0f : 78.0f) * f.m);
+        const float bx = f.cx - 0.5f * boxW;
+        const float by = top + 8.0f * f.m;
 
-        // Sanft pulsierender Außen-Schein (Amber/Gold im Angebot, Smaragd nach Annahme).
-        const float scheinA = angenommen ? (0.14f + 0.06f * puls) : (0.18f + 0.16f * puls);
-        const float scheinB = angenommen ? (0.07f + 0.03f * puls) : (0.08f + 0.09f * puls);
-        f.anzeige.zeichneRundRechteckAA(Rectangle{bx - 6.0f * f.m, by - 6.0f * f.m, boxB + 12.0f * f.m, boxH + 12.0f * f.m},
-                                        0.20f, 0.0f, mitDeckkraft(kante, scheinB), BLANK);
-        f.anzeige.zeichneRundRechteckAA(Rectangle{bx - 2.5f * f.m, by - 2.5f * f.m, boxB + 5.0f * f.m, boxH + 5.0f * f.m},
-                                        0.17f, 0.0f, mitDeckkraft(kante, scheinA), BLANK);
+        // Soft pulsing outer glow (amber/gold when offered, emerald when accepted).
+        const float glowA = accepted ? (0.14f + 0.06f * pulse) : (0.18f + 0.16f * pulse);
+        const float glowB = accepted ? (0.07f + 0.03f * pulse) : (0.08f + 0.09f * pulse);
+        f.hud.drawRoundedRectAA(Rectangle{bx - 6.0f * f.m, by - 6.0f * f.m, boxW + 12.0f * f.m, boxH + 12.0f * f.m},
+                                0.20f, 0.0f, withAlpha(edge, glowB), BLANK);
+        f.hud.drawRoundedRectAA(Rectangle{bx - 2.5f * f.m, by - 2.5f * f.m, boxW + 5.0f * f.m, boxH + 5.0f * f.m},
+                                0.17f, 0.0f, withAlpha(edge, glowA), BLANK);
 
-        // Kontrastreiche taktische Karte mit dezenter Kopf-Tönung und klarem Gold/Smaragd-Rahmen.
-        const float rahmenDicke = std::max(1.5f, (angenommen ? 1.8f : (1.8f + 0.7f * puls)) * f.m);
-        const Color rahmenFarbe = angenommen ? mitDeckkraft(smaragd, 0.88f)
-                                             : mitDeckkraft(goldHell, 0.78f + 0.22f * puls);
-        f.anzeige.zeichneRundRechteckAA(Rectangle{bx, by, boxB, boxH}, 0.14f, rahmenDicke,
-                                        Color{11, 15, 22, 236}, rahmenFarbe);
-        // Dezente warme Oberkanten-Tönung im Inneren der Karte.
-        DrawRectangleRec(Rectangle{bx + 5.0f * f.m, by + rahmenDicke, boxB - 10.0f * f.m, boxH * 0.44f},
-                         mitDeckkraft(kante, angenommen ? 0.09f : (0.11f + 0.05f * puls)));
-        // Markante linke Akzent-Leiste.
-        DrawRectangleRec(Rectangle{bx + 1.0f, by + 5.0f * f.m, std::max(4.0f, 5.0f * f.m), boxH - 10.0f * f.m}, kante);
+        // High-contrast tactical card with subtle top tint and crisp gold/emerald border.
+        const float borderThickness = std::max(1.5f, (accepted ? 1.8f : (1.8f + 0.7f * pulse)) * f.m);
+        const Color borderColor = accepted ? withAlpha(emerald, 0.88f)
+                                           : withAlpha(goldLight, 0.78f + 0.22f * pulse);
+        f.hud.drawRoundedRectAA(Rectangle{bx, by, boxW, boxH}, 0.14f, borderThickness,
+                                Color{11, 15, 22, 236}, borderColor);
+        // Subtle warm top tint inside card.
+        DrawRectangleRec(Rectangle{bx + 5.0f * f.m, by + borderThickness, boxW - 10.0f * f.m, boxH * 0.44f},
+                         withAlpha(edge, accepted ? 0.09f : (0.11f + 0.05f * pulse)));
+        // Prominent left accent bar.
+        DrawRectangleRec(Rectangle{bx + 1.0f, by + 5.0f * f.m, std::max(4.0f, 5.0f * f.m), boxH - 10.0f * f.m}, edge);
 
-        // Linkes Symbol-Medaillon.
+        // Left icon medallion.
         const float medX = bx + padX + 4.0f * f.m;
-        const float medY = by + 0.5f * (boxH - medGroesse);
-        f.anzeige.zeichneRundRechteckAA(Rectangle{medX, medY, medGroesse, medGroesse}, 0.24f, std::max(1.0f, 1.4f * f.m),
-                                        mitDeckkraft(kante, angenommen ? 0.18f : (0.16f + 0.09f * puls)),
-                                        mitDeckkraft(kante, 0.65f));
-        const float symH = std::round(28.0f * f.m);
-        const char* iconName = angenommen ? "check" : "warning";
-        const float symW = f.sym.breite(iconName, symH);
-        f.sym.zeichneMitSchatten(iconName, medX + 0.5f * (medGroesse - symW), medY + 0.5f * (medGroesse - symH),
-                                 symH, angenommen ? smaragd : goldHell);
+        const float medY = by + 0.5f * (boxH - medSize);
+        f.hud.drawRoundedRectAA(Rectangle{medX, medY, medSize, medSize}, 0.24f, std::max(1.0f, 1.4f * f.m),
+                                withAlpha(edge, accepted ? 0.18f : (0.16f + 0.09f * pulse)),
+                                withAlpha(edge, 0.65f));
+        const float icoH = std::round(28.0f * f.m);
+        const char* iconName = accepted ? "check" : "warning";
+        const float icoW = f.ico.width(iconName, icoH);
+        f.ico.drawWithShadow(iconName, medX + 0.5f * (medSize - icoW), medY + 0.5f * (medSize - icoH),
+                             icoH, accepted ? emerald : goldLight);
 
-        // Titel, Risiko-Info und hervorgehobene Belohnung.
-        const float tx = medX + medGroesse + 14.0f * f.m;
-        const float textOben = by + (benoetigt > 1 ? 15.0f : 13.0f) * f.m;
-        f.anzeige.textKontur(zeile1, tx, textOben, g1, angenommen ? smaragd : goldHell);
+        // Title, risk info, and highlighted reward.
+        const float tx = medX + medSize + 14.0f * f.m;
+        const float textTop = by + (needed > 1 ? 15.0f : 13.0f) * f.m;
+        f.hud.textOutline(line1, tx, textTop, g1, accepted ? emerald : goldLight);
 
-        const float zeile2Y = textOben + g1 + 9.0f * f.m;
-        f.anzeige.text(rInfo, tx, zeile2Y, g2, mitDeckkraft(WEISS, 0.92f));
-        const float belX = tx + f.anzeige.textBreite(rInfo, g2) + 12.0f * f.m;
-        const float belPillB = belSymB + f.anzeige.textBreite(belLabel, gBel) + 14.0f * f.m;
-        const float belPillH = std::round(gBel + 8.0f * f.m);
-        if (belX + belPillB < bx + boxB - padX - ctaB - 8.0f * f.m) {
-            f.anzeige.zeichneRundRechteckAA(Rectangle{belX, zeile2Y - 4.0f * f.m, belPillB, belPillH}, 0.30f,
-                                            std::max(1.0f, f.m), mitDeckkraft(gold, 0.15f), mitDeckkraft(gold, 0.45f));
-            f.sym.zeichneMitSchatten("xp", belX + 7.0f * f.m, zeile2Y - 4.0f * f.m + 0.5f * (belPillH - belSymH),
-                                     belSymH, goldHell);
-            f.anzeige.text(belLabel, belX + 7.0f * f.m + belSymB, zeile2Y, gBel, goldHell);
+        const float line2Y = textTop + g1 + 9.0f * f.m;
+        f.hud.text(rInfo, tx, line2Y, g2, withAlpha(WHITE_COL, 0.92f));
+        const float rewX = tx + f.hud.textWidth(rInfo, g2) + 12.0f * f.m;
+        const float rewPillW = rewIcoW + f.hud.textWidth(rewLabel, gRew) + 14.0f * f.m;
+        const float rewPillH = std::round(gRew + 8.0f * f.m);
+        if (rewX + rewPillW < bx + boxW - padX - ctaW - 8.0f * f.m) {
+            f.hud.drawRoundedRectAA(Rectangle{rewX, line2Y - 4.0f * f.m, rewPillW, rewPillH}, 0.30f,
+                                    std::max(1.0f, f.m), withAlpha(gold, 0.15f), withAlpha(gold, 0.45f));
+            f.ico.drawWithShadow("xp", rewX + 7.0f * f.m, line2Y - 4.0f * f.m + 0.5f * (rewPillH - rewIcoH),
+                                 rewIcoH, goldLight);
+            f.hud.text(rewLabel, rewX + 7.0f * f.m + rewIcoW, line2Y, gRew, goldLight);
         } else {
-            f.anzeige.text("·  " + belLabel, belX - 4.0f * f.m, zeile2Y, gBel, goldHell);
+            f.hud.text("·  " + rewLabel, rewX - 4.0f * f.m, line2Y, gRew, goldLight);
         }
 
-        // Rechte Aktions-Box: prominenter [H]-Knopf + Koop-Stimmensegmente.
-        const float ctaX = bx + boxB - padX - ctaB;
-        const float ctaH = std::round((benoetigt > 1 ? 42.0f : 44.0f) * f.m);
-        const float ctaY = by + (benoetigt > 1 ? 11.0f * f.m : 0.5f * (boxH - ctaH));
-        const Color ctaRahmen = (angenommen || selbstGestimmt) ? mitDeckkraft(smaragd, 0.80f)
-                                                               : mitDeckkraft(goldHell, 0.85f + 0.15f * puls);
-        const Color ctaFuellung = (angenommen || selbstGestimmt)
-                                      ? mitDeckkraft(smaragd, 0.16f)
-                                      : mitDeckkraft(gold, 0.18f + 0.10f * puls);
-        f.anzeige.zeichneRundRechteckAA(Rectangle{ctaX, ctaY, ctaB, ctaH}, 0.22f, std::max(1.3f, 1.6f * f.m),
-                                        ctaFuellung, ctaRahmen);
+        // Right action box: prominent [H] button + co-op vote segments.
+        const float ctaX = bx + boxW - padX - ctaW;
+        const float ctaH = std::round((needed > 1 ? 42.0f : 44.0f) * f.m);
+        const float ctaY = by + (needed > 1 ? 11.0f * f.m : 0.5f * (boxH - ctaH));
+        const Color ctaBorder = (accepted || selfVoted) ? withAlpha(emerald, 0.80f)
+                                                        : withAlpha(goldLight, 0.85f + 0.15f * pulse);
+        const Color ctaFill = (accepted || selfVoted)
+                                  ? withAlpha(emerald, 0.16f)
+                                  : withAlpha(gold, 0.18f + 0.10f * pulse);
+        f.hud.drawRoundedRectAA(Rectangle{ctaX, ctaY, ctaW, ctaH}, 0.22f, std::max(1.3f, 1.6f * f.m),
+                                ctaFill, ctaBorder);
 
-        const float inhaltX = ctaX + 0.5f * (ctaB - ctaInhaltB);
-        if (zeigeTaste) {
-            const float kb = std::max(f.anzeige.textBreite(tasteStr, gt * 1.04f) + 0.78f * gt, 1.48f * gt);
+        const float contentX = ctaX + 0.5f * (ctaW - ctaContentW);
+        if (showKey) {
+            const float kw = std::max(f.hud.textWidth(keyStr, gt * 1.04f) + 0.78f * gt, 1.48f * gt);
             const float kh = std::round(1.34f * gt);
-            const Rectangle kr{std::round(inhaltX), std::round(ctaY + 0.5f * (ctaH - kh)), std::round(kb), kh};
-            f.anzeige.zeichneRundRechteckAA(kr, 0.28f, std::max(1.4f, 1.6f * f.m), Color{24, 19, 8, 240}, goldHell);
-            const float tbb = f.anzeige.textBreite(tasteStr, gt * 1.04f);
-            f.anzeige.textOhneSchatten(tasteStr, kr.x + 0.5f * (kr.width - tbb), kr.y + 0.12f * gt, gt * 1.04f, goldHell);
-            f.anzeige.textKontur(aktionText, inhaltX + kappeB, ctaY + 0.5f * (ctaH - gt), gt, WEISS);
+            const Rectangle kr{std::round(contentX), std::round(ctaY + 0.5f * (ctaH - kh)), std::round(kw), kh};
+            f.hud.drawRoundedRectAA(kr, 0.28f, std::max(1.4f, 1.6f * f.m), Color{24, 19, 8, 240}, goldLight);
+            const float ktw = f.hud.textWidth(keyStr, gt * 1.04f);
+            f.hud.textNoShadow(keyStr, kr.x + 0.5f * (kr.width - ktw), kr.y + 0.12f * gt, gt * 1.04f, goldLight);
+            f.hud.textOutline(actionText, contentX + capW, ctaY + 0.5f * (ctaH - gt), gt, WHITE_COL);
         } else {
-            f.anzeige.textKontur(aktionText, inhaltX, ctaY + 0.5f * (ctaH - gt), gt, smaragd);
+            f.hud.textOutline(actionText, contentX, ctaY + 0.5f * (ctaH - gt), gt, emerald);
         }
 
-        // Koop-Abstimmungs-Segmente (z. B. 0/2, 1/3, 2/4) sauber unter der Aktions-Box.
-        if (benoetigt > 1) {
+        // Co-op vote segments (e.g. 0/2, 1/3, 2/4) neatly below the action box.
+        if (needed > 1) {
             const float segGap = 5.0f * f.m;
             const float segH = std::round(8.0f * f.m);
             const float segY = ctaY + ctaH + 8.0f * f.m;
-            const float segB = (ctaB - segGap * static_cast<float>(benoetigt - 1)) / static_cast<float>(benoetigt);
-            for (int i = 0; i < benoetigt; ++i) {
-                const bool voll = i < stimmen;
-                const Rectangle sr{ctaX + static_cast<float>(i) * (segB + segGap), segY, segB, segH};
-                const Color sFuell = voll ? (angenommen ? smaragd : gold) : Color{255, 255, 255, 26};
-                const Color sRand = voll ? (angenommen ? mitDeckkraft(smaragd, 0.95f) : goldHell) : Color{255, 255, 255, 70};
-                f.anzeige.zeichneRundRechteckAA(sr, 0.45f, std::max(1.0f, f.m), sFuell, sRand);
+            const float segW = (ctaW - segGap * static_cast<float>(needed - 1)) / static_cast<float>(needed);
+            for (int i = 0; i < needed; ++i) {
+                const bool full = i < votes;
+                const Rectangle sr{ctaX + static_cast<float>(i) * (segW + segGap), segY, segW, segH};
+                const Color sFill = full ? (accepted ? emerald : gold) : Color{255, 255, 255, 26};
+                const Color sEdge = full ? (accepted ? withAlpha(emerald, 0.95f) : goldLight) : Color{255, 255, 255, 70};
+                f.hud.drawRoundedRectAA(sr, 0.45f, std::max(1.0f, f.m), sFill, sEdge);
             }
         }
-        oben = by + boxH + 8.0f * f.m;
-    } else if (wz.phase == WellenPhase::Kampf && wz.risikoAktiv != WellenRisiko::Keins && !s.tot) {
-        std::string rName, rInfo, rBel, rKurz;
-        risikoInfos(wz.risikoAktiv, rName, rInfo, rBel, rKurz);
-        const std::string pillText = Tf("wave_risk.risk_active", "RISK ACTIVE: {0}  ·  {1}", {rName, rKurz});
+        top = by + boxH + 8.0f * f.m;
+    } else if (ws.phase == WavePhase::Combat && ws.riskActive != WaveRisk::None && !ps.dead) {
+        std::string rName, rInfo, rRew, rShort;
+        riskInfos(ws.riskActive, rName, rInfo, rRew, rShort);
+        const std::string pillText = Tf("wave_risk.risk_active", "RISK ACTIVE: {0}  ·  {1}", {rName, rShort});
         const Color gold = Color{255, 196, 56, 255};
-        const Color goldHell = Color{255, 224, 118, 255};
-        const float pg = 0.86f * f.klein;
+        const Color goldLight = Color{255, 224, 118, 255};
+        const float pg = 0.86f * f.smallFont;
         const float psh = std::round(1.10f * pg);
         const float padX = 14.0f * f.m;
-        const float pb = padX * 2.0f + 4.0f * f.m + f.sym.breite("warning", psh) + 8.0f * f.m + f.anzeige.textBreite(pillText, pg);
+        const float pw = padX * 2.0f + 4.0f * f.m + f.ico.width("warning", psh) + 8.0f * f.m + f.hud.textWidth(pillText, pg);
         const float ph = std::round(30.0f * f.m);
-        const float px = f.mx - 0.5f * pb;
-        const float py = oben + 4.0f * f.m;
-        f.anzeige.zeichneRundRechteckAA(Rectangle{px, py, pb, ph}, 0.24f, std::max(1.2f, 1.3f * f.m),
-                                        Color{14, 18, 26, 222}, mitDeckkraft(gold, 0.78f));
+        const float px = f.cx - 0.5f * pw;
+        const float py = top + 4.0f * f.m;
+        f.hud.drawRoundedRectAA(Rectangle{px, py, pw, ph}, 0.24f, std::max(1.2f, 1.3f * f.m),
+                                Color{14, 18, 26, 222}, withAlpha(gold, 0.78f));
         DrawRectangleRec(Rectangle{px + 1.0f, py + 4.0f * f.m, std::max(3.0f, 3.5f * f.m), ph - 8.0f * f.m}, gold);
         float sx = px + padX + 3.0f * f.m;
-        sx += f.sym.zeichneMitSchatten("warning", sx, py + 0.5f * (ph - psh), psh, goldHell) + 8.0f * f.m;
-        f.anzeige.textKontur(pillText, sx, py + 0.5f * (ph - pg), pg, goldHell);
-        oben = py + ph + 5.0f * f.m;
+        sx += f.ico.drawWithShadow("warning", sx, py + 0.5f * (ph - psh), psh, goldLight) + 8.0f * f.m;
+        f.hud.textOutline(pillText, sx, py + 0.5f * (ph - pg), pg, goldLight);
+        top = py + ph + 5.0f * f.m;
     }
 }
 
-// --- Wellen-Modus (M3; seit M5d mit Kompass, Symbolen, Countdown und bewegten Ansagen) -------------
-void zeichneWellenStatus(const HudFrame& f) {
-    const WellenZustand& wz = f.z.wellen;
-    if (wz.phase == WellenPhase::Aus) return;
+// --- Wave Mode (compass, icons, countdown, and animated announcements) ---
+void drawWaveStatus(const HudFrame& f) {
+    const WaveState& ws = f.s.waves;
+    if (ws.phase == WavePhase::Off) return;
 
-    float oben = f.rand;
-    zeichneKompass(f, oben);
+    float top = f.margin;
+    drawCompass(f, top);
 
-    // Welle und verbleibende Gegner als eine Zeile mit Symbolen (umrandet, damit sie vor dem Himmel lesbar ist).
-    const int rest = static_cast<int>(std::ceil(std::max(wz.rest, 0.0f)));
-    std::string titel;
-    Color titelFarbe = WEISS;
-    if (wz.pausiert) {
-        titel = wz.welle >= 1 ? (Tw("Wave ") + std::to_string(wz.welle) + Tw(" · Stopped")) : Tw("Waves stopped");
-        titelFarbe = f.gelb;
-    } else if (wz.phase == WellenPhase::Vorbereitung) {
-        titel = Tw("Preparation");
-    } else if (wz.phase == WellenPhase::Pause) {
-        titel = Tw("Wave ") + std::to_string(wz.welle) + Tw(" completed");
-        titelFarbe = GRUEN;
+    // Wave and remaining enemies as a single line with icons (outlined for legibility against sky).
+    const int rem = static_cast<int>(std::ceil(std::max(ws.remaining, 0.0f)));
+    std::string title;
+    Color titleColor = WHITE_COL;
+    if (ws.paused) {
+        title = ws.wave >= 1 ? (Tw("Wave ") + std::to_string(ws.wave) + Tw(" · Stopped")) : Tw("Waves stopped");
+        titleColor = f.yellow;
+    } else if (ws.phase == WavePhase::Prep) {
+        title = Tw("Preparation");
+    } else if (ws.phase == WavePhase::Break) {
+        title = Tw("Wave ") + std::to_string(ws.wave) + Tw(" completed");
+        titleColor = GREEN_COL;
     } else {
-        titel = Tw("Wave ") + std::to_string(wz.welle);
+        title = Tw("Wave ") + std::to_string(ws.wave);
     }
-    const float sh = std::round(0.82f * f.mittel);
-    std::string zusatzText;
-    const char* zusatzSymbol = nullptr;
-    if (wz.phase == WellenPhase::Kampf && !f.hc) {
-        zusatzText = std::to_string(wz.uebrig);
-        zusatzSymbol = "enemy_soldier";
-    } else if (!wz.pausiert && (wz.phase == WellenPhase::Vorbereitung || wz.phase == WellenPhase::Pause)) {
-        zusatzText = TextFormat("%d:%02d", rest / 60, rest % 60);
-        zusatzSymbol = "clock";
-    } else if (wz.pausiert) {
-        int aktiv = 0;
-        for (const SoldatZustand& g : f.z.soldaten) aktiv += (g.lebt && !g.puppe) ? 1 : 0;
-        if (aktiv > 0) {
-            zusatzText = std::to_string(aktiv);
-            zusatzSymbol = "enemy_soldier";
+    const float sh = std::round(0.82f * f.mediumFont);
+    std::string extraText;
+    const char* extraIcon = nullptr;
+    if (ws.phase == WavePhase::Combat && !f.hc) {
+        extraText = std::to_string(ws.left);
+        extraIcon = "enemy_soldier";
+    } else if (!ws.paused && (ws.phase == WavePhase::Prep || ws.phase == WavePhase::Break)) {
+        extraText = TextFormat("%d:%02d", rem / 60, rem % 60);
+        extraIcon = "clock";
+    } else if (ws.paused) {
+        int active = 0;
+        for (const SoldierState& e : f.s.soldiers) active += (e.alive && !e.dummy) ? 1 : 0;
+        if (active > 0) {
+            extraText = std::to_string(active);
+            extraIcon = "enemy_soldier";
         }
     }
-    const float bTitel = f.anzeige.textBreite(titel, f.mittel);
-    const float bZusatz =
-        zusatzSymbol ? 26.0f * f.m + f.sym.breite(zusatzSymbol, sh) + 7.0f * f.m + f.anzeige.textBreite(zusatzText, f.mittel)
-                     : 0.0f;
-    float x = f.mx - 0.5f * (f.sym.breite("wave", sh) + 9.0f * f.m + bTitel + bZusatz);
-    x += f.sym.zeichneMitSchatten("wave", x, oben + 0.5f * (f.mittel - sh), sh, titelFarbe) + 9.0f * f.m;
-    f.anzeige.textKontur(titel, x, oben, f.mittel, titelFarbe);
-    x += bTitel;
-    if (zusatzSymbol) {
+    const float wTitle = f.hud.textWidth(title, f.mediumFont);
+    const float wExtra =
+        extraIcon ? 26.0f * f.m + f.ico.width(extraIcon, sh) + 7.0f * f.m + f.hud.textWidth(extraText, f.mediumFont)
+                  : 0.0f;
+    float x = f.cx - 0.5f * (f.ico.width("wave", sh) + 9.0f * f.m + wTitle + wExtra);
+    x += f.ico.drawWithShadow("wave", x, top + 0.5f * (f.mediumFont - sh), sh, titleColor) + 9.0f * f.m;
+    f.hud.textOutline(title, x, top, f.mediumFont, titleColor);
+    x += wTitle;
+    if (extraIcon) {
         x += 26.0f * f.m;
-        const Color zf = wz.phase == WellenPhase::Kampf ? Color{255, 125, 105, 255} : WEISS;
-        x += f.sym.zeichneMitSchatten(zusatzSymbol, x, oben + 0.5f * (f.mittel - sh), sh, zf) + 7.0f * f.m;
-        f.anzeige.textKontur(zusatzText, x, oben, f.mittel, zf);
+        const Color zf = ws.phase == WavePhase::Combat ? Color{255, 125, 105, 255} : WHITE_COL;
+        x += f.ico.drawWithShadow(extraIcon, x, top + 0.5f * (f.mediumFont - sh), sh, zf) + 7.0f * f.m;
+        f.hud.textOutline(extraText, x, top, f.mediumFont, zf);
     }
-    oben += f.mittel + 4.0f * f.m;
-    // Tor-Ansage: „Gegner am Nordtor“ (4 s lang, sobald Gegner an einem anderen Tor erscheinen).
-    if (wz.phase == WellenPhase::Kampf && wz.tor >= 0 && wz.seitTor < 4.0f && wz.seitWellenStart >= 3.5f) {
-        const float deck = sanft(wz.seitTor / 0.2f) * (1.0f - sanft((wz.seitTor - 3.3f) / 0.7f));
-        const std::string ansage = std::string(Tw("Enemies at ")) + Tw(torName(wz.tor));
-        f.anzeige.textKontur(ansage, f.mx - 0.5f * f.anzeige.textBreite(ansage, f.klein), oben, f.klein,
-                             mitDeckkraft(Color{255, 150, 130, 255}, deck));
-        oben += f.klein + 4.0f * f.m;
-    } else if (wz.phase == WellenPhase::Pause && wz.rest > 0.0f && wz.seitWellenStart > 0.0f) {
+    top += f.mediumFont + 4.0f * f.m;
+    // Gate announcement: "Enemies at North Gate" (for 4 s when enemies spawn at another gate).
+    if (ws.phase == WavePhase::Combat && ws.gate >= 0 && ws.sinceGate < 4.0f && ws.sinceWaveStart >= 3.5f) {
+        const float alpha = smoothstep(ws.sinceGate / 0.2f) * (1.0f - smoothstep((ws.sinceGate - 3.3f) / 0.7f));
+        const std::string msg = std::string(Tw("Enemies at ")) + Tw(gateName(ws.gate));
+        f.hud.textOutline(msg, f.cx - 0.5f * f.hud.textWidth(msg, f.smallFont), top, f.smallFont,
+                          withAlpha(Color{255, 150, 130, 255}, alpha));
+        top += f.smallFont + 4.0f * f.m;
+    } else if (ws.phase == WavePhase::Break && ws.remaining > 0.0f && ws.sinceWaveStart > 0.0f) {
         const std::string info = Tw("Ammo, armor and grenades refilled");
-        f.anzeige.textKontur(info, f.mx - 0.5f * f.anzeige.textBreite(info, 0.9f * f.klein), oben, 0.9f * f.klein,
-                             mitDeckkraft(WEISS, 0.8f));
-        oben += f.klein + 4.0f * f.m;
+        f.hud.textOutline(info, f.cx - 0.5f * f.hud.textWidth(info, 0.9f * f.smallFont), top, 0.9f * f.smallFont,
+                          withAlpha(WHITE_COL, 0.8f));
+        top += f.smallFont + 4.0f * f.m;
     }
-    zeichneWellenRisiko(f, oben);
-    f.anzeige.belegeObenBis(oben);
+    drawWaveRisk(f, top);
+    f.hud.occupyTopUntil(top);
 
-    // Große Ansage zu Beginn einer Welle: Der Titel schnellt herein, ein Akzentstrich wächst darunter.
-    // In einer Kommandant-VEX-Endboss-Welle übernimmt die eigene Boss-Ankündigung (kein Überlappen).
-    if (wz.phase == WellenPhase::Kampf && wz.seitWellenStart < 3.6f && !f.z.vex.aktiv) {
-        const float t = wz.seitWellenStart;
-        const float deck = sanft(t / 0.18f) * (1.0f - sanft((t - 2.9f) / 0.7f));
-        const float pop = 1.0f + 0.9f * (1.0f - sanft(t / 0.28f));
-        const std::string gross1 = Tw("WAVE ") + std::to_string(wz.welle);
-        const float g = 1.35f * f.gross * pop;
-        const float y = 0.22f * static_cast<float>(f.hoehe);
-        f.anzeige.textKontur(gross1, f.mx - 0.5f * f.anzeige.textBreite(gross1, g), y - 0.5f * (g - 1.35f * f.gross), g,
-                             mitDeckkraft(WEISS, deck));
-        const float strich = 0.5f * f.anzeige.textBreite(gross1, 1.35f * f.gross) * sanft((t - 0.1f) / 0.45f);
-        const float sy = y + 1.35f * f.gross + 4.0f * f.m;
-        DrawRectangleRec(Rectangle{f.mx - strich, sy, 2.0f * strich, std::max(3.0f, 5.0f * f.m)}, mitDeckkraft(f.akzent, deck));
-        std::string zeile = std::string(Tw("The ")) + Tw(GEGNER_FRAKTION) + Tw(" attacks");
-        if (wz.tor >= 0) zeile += std::string("  ·  ") + Tw(torName(wz.tor));
-        const float zdeck = deck * sanft((t - 0.35f) / 0.3f);
-        f.anzeige.textKontur(zeile, f.mx - 0.5f * f.anzeige.textBreite(zeile, f.mittel), sy + 16.0f * f.m, f.mittel,
-                             mitDeckkraft(WEISS, zdeck));
+    // Large announcement at wave start: title pops in, accent line grows underneath.
+    // In a Commander VEX boss wave, the boss announcement takes over (no overlap).
+    if (ws.phase == WavePhase::Combat && ws.sinceWaveStart < 3.6f && !f.s.vex.active) {
+        const float t = ws.sinceWaveStart;
+        const float alpha = smoothstep(t / 0.18f) * (1.0f - smoothstep((t - 2.9f) / 0.7f));
+        const float pop = 1.0f + 0.9f * (1.0f - smoothstep(t / 0.28f));
+        const std::string big1 = Tw("WAVE ") + std::to_string(ws.wave);
+        const float g = 1.35f * f.largeFont * pop;
+        const float y = 0.22f * static_cast<float>(f.height);
+        f.hud.textOutline(big1, f.cx - 0.5f * f.hud.textWidth(big1, g), y - 0.5f * (g - 1.35f * f.largeFont), g,
+                          withAlpha(WHITE_COL, alpha));
+        const float lineW = 0.5f * f.hud.textWidth(big1, 1.35f * f.largeFont) * smoothstep((t - 0.1f) / 0.45f);
+        const float sy = y + 1.35f * f.largeFont + 4.0f * f.m;
+        DrawRectangleRec(Rectangle{f.cx - lineW, sy, 2.0f * lineW, std::max(3.0f, 5.0f * f.m)}, withAlpha(f.accent, alpha));
+        std::string line = std::string(Tw("The ")) + Tw(ENEMY_FACTION) + Tw(" attacks");
+        if (ws.gate >= 0) line += std::string("  ·  ") + Tw(gateName(ws.gate));
+        const float zalpha = alpha * smoothstep((t - 0.35f) / 0.3f);
+        f.hud.textOutline(line, f.cx - 0.5f * f.hud.textWidth(line, f.mediumFont), sy + 16.0f * f.m, f.mediumFont,
+                          withAlpha(WHITE_COL, zalpha));
     }
-    // Countdown vor der nächsten Welle: die letzten fünf Sekunden groß in der Mitte, jede Zahl springt herein.
-    if (!wz.pausiert && (wz.phase == WellenPhase::Vorbereitung || wz.phase == WellenPhase::Pause) && wz.rest > 0.0f &&
-        wz.rest <= 5.0f && !f.z.spieler.tot) {
-        const float bruch = static_cast<float>(rest) - wz.rest; // 0 direkt nach dem Wechsel der Zahl, wächst bis 1
-        const float pop = 1.0f + 0.55f * (1.0f - sanft(bruch / 0.22f));
-        const float deck = 1.0f - 0.55f * sanft((bruch - 0.55f) / 0.45f);
-        const std::string zahl = std::to_string(rest);
-        const float g = 1.9f * f.gross * pop;
-        const float y = 0.20f * static_cast<float>(f.hoehe);
-        const std::string kopf = Tw("Wave ") + std::to_string(wz.welle + 1) + Tw(" in");
-        f.anzeige.textKontur(kopf, f.mx - 0.5f * f.anzeige.textBreite(kopf, f.mittel), y, f.mittel, mitDeckkraft(WEISS, 0.9f));
-        f.anzeige.textKontur(zahl, f.mx - 0.5f * f.anzeige.textBreite(zahl, g),
-                             y + f.mittel + 6.0f * f.m - 0.5f * (g - 1.9f * f.gross), g,
-                             mitDeckkraft(rest <= 3 ? f.gelb : WEISS, deck));
+    // Countdown before next wave: last 5 seconds large in the center, each number pops in.
+    if (!ws.paused && (ws.phase == WavePhase::Prep || ws.phase == WavePhase::Break) && ws.remaining > 0.0f &&
+        ws.remaining <= 5.0f && !f.s.player.dead) {
+        const float frac = static_cast<float>(rem) - ws.remaining; // 0 right after number changes, grows to 1
+        const float pop = 1.0f + 0.55f * (1.0f - smoothstep(frac / 0.22f));
+        const float alpha = 1.0f - 0.55f * smoothstep((frac - 0.55f) / 0.45f);
+        const std::string num = std::to_string(rem);
+        const float g = 1.9f * f.largeFont * pop;
+        const float y = 0.20f * static_cast<float>(f.height);
+        const std::string head = Tw("Wave ") + std::to_string(ws.wave + 1) + Tw(" in");
+        f.hud.textOutline(head, f.cx - 0.5f * f.hud.textWidth(head, f.mediumFont), y, f.mediumFont, withAlpha(WHITE_COL, 0.9f));
+        f.hud.textOutline(num, f.cx - 0.5f * f.hud.textWidth(num, g),
+                          y + f.mediumFont + 6.0f * f.m - 0.5f * (g - 1.9f * f.largeFont), g,
+                          withAlpha(rem <= 3 ? f.yellow : WHITE_COL, alpha));
     }
-    // Zwischenziel alle 5 Wellen.
-    if (wz.seitZwischenziel < 4.0f) {
-        const float deckkraft = sanft(wz.seitZwischenziel / 0.3f) * (1.0f - sanft((wz.seitZwischenziel - 3.3f) / 0.7f));
-        const float pop = 1.0f + 0.4f * (1.0f - sanft(wz.seitZwischenziel / 0.2f));
-        const std::string gross1 = Tw("Checkpoint reached!");
-        const std::string zeile = "+" + std::to_string(wz.zwischenzielXp) + Tw(" Bonus XP");
-        const float g = f.gross * pop;
-        const float y = 0.30f * static_cast<float>(f.hoehe);
-        f.anzeige.textKontur(gross1, f.mx - 0.5f * f.anzeige.textBreite(gross1, g), y - 0.5f * (g - f.gross), g,
-                             mitDeckkraft(f.gelb, deckkraft));
-        f.anzeige.textKontur(zeile, f.mx - 0.5f * f.anzeige.textBreite(zeile, f.mittel), y + f.gross + 6.0f * f.m, f.mittel,
-                             mitDeckkraft(f.gelb, deckkraft));
+    // Checkpoint every 5 waves.
+    if (ws.sinceCheckpoint < 4.0f) {
+        const float alpha = smoothstep(ws.sinceCheckpoint / 0.3f) * (1.0f - smoothstep((ws.sinceCheckpoint - 3.3f) / 0.7f));
+        const float pop = 1.0f + 0.4f * (1.0f - smoothstep(ws.sinceCheckpoint / 0.2f));
+        const std::string big1 = Tw("Checkpoint reached!");
+        const std::string line = "+" + std::to_string(ws.checkpointXp) + Tw(" Bonus XP");
+        const float g = f.largeFont * pop;
+        const float y = 0.30f * static_cast<float>(f.height);
+        f.hud.textOutline(big1, f.cx - 0.5f * f.hud.textWidth(big1, g), y - 0.5f * (g - f.largeFont), g,
+                          withAlpha(f.yellow, alpha));
+        f.hud.textOutline(line, f.cx - 0.5f * f.hud.textWidth(line, f.mediumFont), y + f.largeFont + 6.0f * f.m, f.mediumFont,
+                          withAlpha(f.yellow, alpha));
     }
 }
 
-// --- Punktestand oben rechts: XP, Kills, Kopfschüsse als Symbol mit Zahl (im Hardcore ausgeblendet) ---
-void zeichnePunktestand(const HudFrame& f) {
+// --- Score top-right: XP, kills, headshots as icon with number (hidden in hardcore) ---
+void drawScore(const HudFrame& f) {
     if (f.hc) return;
 
-    const AnzeigeZustand& a = f.z.anzeige;
-    const float sh = std::round(1.05f * f.klein);
-    float x = static_cast<float>(f.breite) - f.rand;
-    auto posten = [&](const char* name, const std::string& wert, Color farbe) {
-        x -= f.anzeige.textBreite(wert, f.klein);
-        f.anzeige.text(wert, x, f.rand, f.klein, farbe);
-        x -= f.sym.breite(name, sh) + 6.0f * f.m;
-        f.sym.zeichneMitSchatten(name, x, f.rand + 0.5f * (f.klein - sh), sh, farbe);
+    const HudState& ds = f.s.hud;
+    const float sh = std::round(1.05f * f.smallFont);
+    float x = static_cast<float>(f.width) - f.margin;
+    auto entry = [&](const char* name, const std::string& val, Color color) {
+        x -= f.hud.textWidth(val, f.smallFont);
+        f.hud.text(val, x, f.margin, f.smallFont, color);
+        x -= f.ico.width(name, sh) + 6.0f * f.m;
+        f.ico.drawWithShadow(name, x, f.margin + 0.5f * (f.smallFont - sh), sh, color);
         x -= 22.0f * f.m;
     };
-    if (f.zusatz.koopAktiv) {
-        if (f.zusatz.allesFrei) {
-            const std::string frei = Tw("All clear");
-            x -= f.anzeige.textBreite(frei, 0.85f * f.klein);
-            f.anzeige.text(frei, x, f.rand + 0.08f * f.klein, 0.85f * f.klein, f.gelb);
+    if (f.extras.coopActive) {
+        if (f.extras.allUnlocked) {
+            const std::string clear = Tw("All clear");
+            x -= f.hud.textWidth(clear, 0.85f * f.smallFont);
+            f.hud.text(clear, x, f.margin + 0.08f * f.smallFont, 0.85f * f.smallFont, f.yellow);
             x -= 22.0f * f.m;
         }
-        posten("ping", std::to_string(f.zusatz.pingMs) + " ms", mitDeckkraft(WEISS, 0.8f));
+        entry("ping", std::to_string(f.extras.pingMs) + " ms", withAlpha(WHITE_COL, 0.8f));
     }
-    posten("headshot", std::to_string(a.kopfschuesse), f.gelb);
-    posten("kill", std::to_string(a.kills), WEISS);
-    posten("xp", std::to_string(a.xpGesamt), Color{150, 205, 255, 255});
+    entry("headshot", std::to_string(ds.headshots), f.yellow);
+    entry("kill", std::to_string(ds.kills), WHITE_COL);
+    entry("xp", std::to_string(ds.xpTotal), Color{150, 205, 255, 255});
 }
 
-// --- Kill-Feed oben rechts (M5a; seit M5d mit Symbolen statt Text): Waffe, Kopfschuss, „durch die Wand“, Gegner ---
-void zeichneKillFeed(const HudFrame& f) {
-    if (f.e && !f.e->killFeedAn) return;
+// --- Kill feed top-right (icons instead of text): weapon, headshot, wallbang, enemy ---
+void drawKillFeed(const HudFrame& f) {
+    if (f.e && !f.e->killFeedEnabled) return;
 
-    float y = f.rand + f.klein + 16.0f * f.m;
-    const float rechts = static_cast<float>(f.breite) - f.rand;
-    const float zh = std::round(1.5f * f.klein);  // Höhe einer Zeile
-    const float wh = std::round(0.92f * f.klein); // Waffen sind breit: etwas niedriger
-    const float ih = std::round(1.08f * f.klein);
-    for (const KillMeldung& k : f.z.anzeige.killFeed) {
-        const float ein = sanft(k.alter / 0.12f);
-        const float deck = ein * (1.0f - sanft((k.alter - 4.4f) / 0.6f));
-        if (deck <= 0.01f) continue;
-        const std::string spieler =
-            k.spielerName.empty()
+    float y = f.margin + f.smallFont + 16.0f * f.m;
+    const float right = static_cast<float>(f.width) - f.margin;
+    const float rh = std::round(1.5f * f.smallFont);  // row height
+    const float wh = std::round(0.92f * f.smallFont); // weapons are wide: slightly shorter
+    const float ih = std::round(1.08f * f.smallFont);
+    for (const KillFeedEntry& k : f.s.hud.killFeed) {
+        const float fadeIn = smoothstep(k.age / 0.12f);
+        const float alpha = fadeIn * (1.0f - smoothstep((k.age - 4.4f) / 0.6f));
+        if (alpha <= 0.01f) continue;
+        const std::string player =
+            k.playerName.empty()
                 ? std::string()
-                : (k.vorlageName.empty() ? (k.spielerName + "  ") : (k.spielerName + " + " + k.vorlageName + "  "));
-        const std::string gegner = gegnerName(k.gegner, k.puppe);
-        const bool istBoss = !k.puppe && istBossGegner(k.gegner);
-        const std::string bossTag = istBoss ? T("bosses.boss", "BOSS") : std::string();
-        const float bossTagG = std::max(11.0f, std::round(0.68f * f.klein));
-        const float bossTagB = istBoss ? (f.anzeige.textBreite(bossTag, bossTagG) + 10.0f * f.m) : 0.0f;
-        const char* quelle = quellenSymbol(k);
-        const bool waffe = k.quelle == KillQuelle::Waffe;
-        const float qh = waffe ? wh : ih;
-        const float luecke = 9.0f * f.m;
-        float gesamt = (spieler.empty() ? 0.0f : f.anzeige.textBreite(spieler, f.klein)) + f.sym.breite(quelle, qh) + luecke;
-        if (k.kopf) gesamt += ih + luecke;
-        if (k.durchWand) gesamt += ih + luecke;
-        if (istBoss) gesamt += bossTagB + 6.0f * f.m;
-        gesamt += f.sym.breite(gegnerSymbol(k.gegner, k.puppe), ih) + 6.0f * f.m + f.anzeige.textBreite(gegner, f.klein);
-        const Color bossAkzent = gegnerAkzentFarbe(k.gegner);
-        float x = rechts - gesamt + (1.0f - ein) * 40.0f * f.m;
-        DrawRectangleRec(Rectangle{x - 10.0f * f.m, y, gesamt + 20.0f * f.m, zh},
-                         mitDeckkraft(istBoss ? Color{18, 16, 22, 175} : Color{10, 14, 19, 135}, deck));
-        DrawRectangleRec(Rectangle{x - 10.0f * f.m, y, std::max(2.0f, (istBoss ? 3.5f : 3.0f) * f.m), zh},
-                         mitDeckkraft(k.kopf ? f.gelb : (istBoss ? bossAkzent : WEISS), 0.9f * deck));
-        const float ty = y + 0.5f * (zh - f.klein);
-        if (!spieler.empty()) {
-            f.anzeige.text(spieler, x, ty, f.klein, mitDeckkraft(Color{110, 215, 255, 255}, deck));
-            x += f.anzeige.textBreite(spieler, f.klein);
+                : (k.assistName.empty() ? (k.playerName + "  ") : (k.playerName + " + " + k.assistName + "  "));
+        const std::string enemy = enemyName(k.enemy, k.dummy);
+        const bool isBoss = !k.dummy && isBossEnemy(k.enemy);
+        const std::string bossTag = isBoss ? T("bosses.boss", "BOSS") : std::string();
+        const float bossTagG = std::max(11.0f, std::round(0.68f * f.smallFont));
+        const float bossTagW = isBoss ? (f.hud.textWidth(bossTag, bossTagG) + 10.0f * f.m) : 0.0f;
+        const char* src = sourceIcon(k);
+        const bool isWeapon = k.source == KillSource::Weapon;
+        const float qh = isWeapon ? wh : ih;
+        const float gap = 9.0f * f.m;
+        float total = (player.empty() ? 0.0f : f.hud.textWidth(player, f.smallFont)) + f.ico.width(src, qh) + gap;
+        if (k.headshot) total += ih + gap;
+        if (k.wallbang) total += ih + gap;
+        if (isBoss) total += bossTagW + 6.0f * f.m;
+        total += f.ico.width(enemyIcon(k.enemy, k.dummy), ih) + 6.0f * f.m + f.hud.textWidth(enemy, f.smallFont);
+        const Color bossAccent = enemyAccentColor(k.enemy);
+        float x = right - total + (1.0f - fadeIn) * 40.0f * f.m;
+        DrawRectangleRec(Rectangle{x - 10.0f * f.m, y, total + 20.0f * f.m, rh},
+                         withAlpha(isBoss ? Color{18, 16, 22, 175} : Color{10, 14, 19, 135}, alpha));
+        DrawRectangleRec(Rectangle{x - 10.0f * f.m, y, std::max(2.0f, (isBoss ? 3.5f : 3.0f) * f.m), rh},
+                         withAlpha(k.headshot ? f.yellow : (isBoss ? bossAccent : WHITE_COL), 0.9f * alpha));
+        const float ty = y + 0.5f * (rh - f.smallFont);
+        if (!player.empty()) {
+            f.hud.text(player, x, ty, f.smallFont, withAlpha(Color{110, 215, 255, 255}, alpha));
+            x += f.hud.textWidth(player, f.smallFont);
         }
-        x += f.sym.zeichne(quelle, x, y + 0.5f * (zh - qh), qh, mitDeckkraft(WEISS, deck)) + luecke;
-        if (k.kopf) x += f.sym.zeichne("headshot", x, y + 0.5f * (zh - ih), ih, mitDeckkraft(f.gelb, deck)) + luecke;
-        if (k.durchWand) x += f.sym.zeichne("wallbang", x, y + 0.5f * (zh - ih), ih, mitDeckkraft(PANZERFARBE, deck)) + luecke;
-        const Color gf = mitDeckkraft(bossAkzent, deck);
-        if (istBoss) {
+        x += f.ico.draw(src, x, y + 0.5f * (rh - qh), qh, withAlpha(WHITE_COL, alpha)) + gap;
+        if (k.headshot) x += f.ico.draw("headshot", x, y + 0.5f * (rh - ih), ih, withAlpha(f.yellow, alpha)) + gap;
+        if (k.wallbang) x += f.ico.draw("wallbang", x, y + 0.5f * (rh - ih), ih, withAlpha(ARMOR_COL, alpha)) + gap;
+        const Color gf = withAlpha(bossAccent, alpha);
+        if (isBoss) {
             const float pillH = bossTagG + 4.0f * f.m;
-            const float pillY = y + 0.5f * (zh - pillH);
-            DrawRectangleRec(Rectangle{x, pillY, bossTagB, pillH}, mitDeckkraft(bossAkzent, 0.22f * deck));
-            DrawRectangleLinesEx(Rectangle{x, pillY, bossTagB, pillH}, 1.0f, mitDeckkraft(bossAkzent, 0.85f * deck));
-            f.anzeige.text(bossTag, x + 5.0f * f.m, pillY + 2.0f * f.m, bossTagG, gf);
-            x += bossTagB + 6.0f * f.m;
+            const float pillY = y + 0.5f * (rh - pillH);
+            DrawRectangleRec(Rectangle{x, pillY, bossTagW, pillH}, withAlpha(bossAccent, 0.22f * alpha));
+            DrawRectangleLinesEx(Rectangle{x, pillY, bossTagW, pillH}, 1.0f, withAlpha(bossAccent, 0.85f * alpha));
+            f.hud.text(bossTag, x + 5.0f * f.m, pillY + 2.0f * f.m, bossTagG, gf);
+            x += bossTagW + 6.0f * f.m;
         }
-        x += f.sym.zeichne(gegnerSymbol(k.gegner, k.puppe), x, y + 0.5f * (zh - ih), ih, gf) + 6.0f * f.m;
-        f.anzeige.text(gegner, x, ty, f.klein, gf);
-        y += zh + 6.0f * f.m;
+        x += f.ico.draw(enemyIcon(k.enemy, k.dummy), x, y + 0.5f * (rh - ih), ih, gf) + 6.0f * f.m;
+        f.hud.text(enemy, x, ty, f.smallFont, gf);
+        y += rh + 6.0f * f.m;
     }
 }
 
-// --- Hinweise zur Bedienung (M5d): eine Zeile im passenden Moment, nur in den ersten Runden ---
-void zeichneBedienHinweise(const HudFrame& f) {
-    const SpielerZustand& s = f.z.spieler;
-    const WellenZustand& wz = f.z.wellen;
-    const WaffenZustand& w = f.z.waffe;
-    if (!f.zusatz.hinweise || s.tot || f.zusatz.scoreboardOffen || s.moerserZielt) return;
+// --- Control hints: one line at the right moment, only in early rounds ---
+void drawControlHints(const HudFrame& f) {
+    const PlayerState& ps = f.s.player;
+    const WaveState& ws = f.s.waves;
+    const WeaponState& w = f.s.weapon;
+    if (!f.extras.hints || ps.dead || f.extras.scoreboardOpen || ps.mortarAiming) return;
 
-    struct Hinweis {
-        std::string taste, text;
+    struct Hint {
+        std::string key, text;
     };
-    std::vector<Hinweis> liste;
-    float deck = 1.0f;
-    const bool wellen = wz.phase != WellenPhase::Aus;
-    if (wellen && s.panzerungMax > 0.0f && s.panzerung < s.panzerungMax - 0.5f && s.ersatzPlatten > 0 && s.plattenAnteil <= 0.0f &&
-        wz.phase == WellenPhase::Kampf) {
-        liste.push_back({tasteKurz(f, Aktion::Platte), Tw("Insert plate (hold: multiple)")});
-    } else if (wz.phase == WellenPhase::Vorbereitung && wz.rest > 5.0f) {
-        liste.push_back({tasteKurz(f, Aktion::Werkbank), Tw("Workbench")});
-        liste.push_back({tasteKurz(f, Aktion::Scoreboard), Tw("Overview")});
-        liste.push_back({"Esc", Tw("Pause")});
-    } else if (wz.phase == WellenPhase::Kampf && wz.welle == 1 && wz.seitWellenStart > 4.0f && wz.seitWellenStart < 16.0f) {
-        deck = sanft((wz.seitWellenStart - 4.0f) / 0.5f) * (1.0f - sanft((wz.seitWellenStart - 14.5f) / 1.5f));
-        const char* toedlichText = Tw("Frag Grenade");
-        switch (static_cast<ToedlichArt>(std::clamp(static_cast<int>(s.toedlichArt), 0, TOEDLICH_ANZAHL - 1))) {
-        case ToedlichArt::Molotov: toedlichText = Tw("Molotov"); break;
-        case ToedlichArt::C4: toedlichText = Tw("C4 Charge"); break;
-        case ToedlichArt::Claymore: toedlichText = Tw("Claymore Mine"); break;
-        case ToedlichArt::Splitter: break;
+    std::vector<Hint> list;
+    float alpha = 1.0f;
+    const bool waves = ws.phase != WavePhase::Off;
+    if (waves && ps.armorMax > 0.0f && ps.armor < ps.armorMax - 0.5f && ps.sparePlates > 0 && ps.plateRatio <= 0.0f &&
+        ws.phase == WavePhase::Combat) {
+        list.push_back({keyShort(f, KeyAction::Plate), Tw("Insert plate (hold: multiple)")});
+    } else if (ws.phase == WavePhase::Prep && ws.remaining > 5.0f) {
+        list.push_back({keyShort(f, KeyAction::Workbench), Tw("Workbench")});
+        list.push_back({keyShort(f, KeyAction::Scoreboard), Tw("Overview")});
+        list.push_back({"Esc", Tw("Pause")});
+    } else if (ws.phase == WavePhase::Combat && ws.wave == 1 && ws.sinceWaveStart > 4.0f && ws.sinceWaveStart < 16.0f) {
+        alpha = smoothstep((ws.sinceWaveStart - 4.0f) / 0.5f) * (1.0f - smoothstep((ws.sinceWaveStart - 14.5f) / 1.5f));
+        const char* lethalText = Tw("Frag Grenade");
+        switch (static_cast<LethalKind>(std::clamp(static_cast<int>(ps.lethalKind), 0, LETHAL_COUNT - 1))) {
+        case LethalKind::Molotov: lethalText = Tw("Molotov"); break;
+        case LethalKind::C4: lethalText = Tw("C4 Charge"); break;
+        case LethalKind::Claymore: lethalText = Tw("Claymore Mine"); break;
+        case LethalKind::Frag: break;
         }
-        const char* taktikText = s.taktischArt == GRANATE_STIM
-                                     ? Tw("Stim Shot")
-                                     : (s.taktischArt == GRANATE_RAUCH ? Tw("Smoke Grenade") : Tw("Flashbang"));
-        liste.push_back({tasteKurz(f, Aktion::Granate), toedlichText});
-        liste.push_back({tasteKurz(f, Aktion::Taktisch), taktikText});
-        liste.push_back({tasteKurz(f, Aktion::Messer), Tw("Knife")});
-    } else if (wz.phase == WellenPhase::Kampf && wz.welle == 2 && wz.seitWellenStart > 4.0f && wz.seitWellenStart < 14.0f &&
-               (f.waffe.feuermodi || w.unterlaufArt != 0)) {
-        deck = sanft((wz.seitWellenStart - 4.0f) / 0.5f) * (1.0f - sanft((wz.seitWellenStart - 12.5f) / 1.5f));
-        if (f.waffe.feuermodi) liste.push_back({tasteKurz(f, Aktion::Feuermodus), Tw("Fire Mode")});
-        if (w.unterlaufArt != 0) liste.push_back({tasteKurz(f, Aktion::Unterlauf), Tw("Underbarrel Weapon")});
-        liste.push_back({tasteKurz(f, Aktion::Inspizieren), Tw("Inspect Weapon")});
-    } else if (!wellen && f.spielzeit < 10.0) {
-        deck = 1.0f - sanft(static_cast<float>(f.spielzeit - 8.5) / 1.5f);
-        liste.push_back({tasteKurz(f, Aktion::Werkbank), Tw("Workbench")});
-        if (f.schiessstand) liste.push_back({"", Tw("Right: targets (10 to 150 m)  ·  Center: dummies  ·  Left: rest and walls")});
+        const char* tactText = ps.tacticalKind == GRENADE_STIM
+                                   ? Tw("Stim Shot")
+                                   : (ps.tacticalKind == GRENADE_SMOKE ? Tw("Smoke Grenade") : Tw("Flashbang"));
+        list.push_back({keyShort(f, KeyAction::Grenade), lethalText});
+        list.push_back({keyShort(f, KeyAction::Tactical), tactText});
+        list.push_back({keyShort(f, KeyAction::Knife), Tw("Knife")});
+    } else if (ws.phase == WavePhase::Combat && ws.wave == 2 && ws.sinceWaveStart > 4.0f && ws.sinceWaveStart < 14.0f &&
+               (f.weapon.fireModes || w.underbarrelKind != 0)) {
+        alpha = smoothstep((ws.sinceWaveStart - 4.0f) / 0.5f) * (1.0f - smoothstep((ws.sinceWaveStart - 12.5f) / 1.5f));
+        if (f.weapon.fireModes) list.push_back({keyShort(f, KeyAction::FireMode), Tw("Fire Mode")});
+        if (w.underbarrelKind != 0) list.push_back({keyShort(f, KeyAction::Underbarrel), Tw("Underbarrel Weapon")});
+        list.push_back({keyShort(f, KeyAction::Inspect), Tw("Inspect Weapon")});
+    } else if (!waves && f.gameTime < 10.0) {
+        alpha = 1.0f - smoothstep(static_cast<float>(f.gameTime - 8.5) / 1.5f);
+        list.push_back({keyShort(f, KeyAction::Workbench), Tw("Workbench")});
+        if (f.isRange) list.push_back({"", Tw("Right: targets (10 to 150 m)  ·  Center: dummies  ·  Left: rest and walls")});
     }
-    if (liste.empty() || deck <= 0.01f) return;
+    if (list.empty() || alpha <= 0.01f) return;
 
-    const float g = 0.92f * f.klein;
-    float gesamt = 0.0f;
-    for (const Hinweis& h : liste) {
-        gesamt += (h.taste.empty() ? 0.0f : kappenBreite(f, h.taste, g) + 8.0f * f.m) + f.anzeige.textBreite(h.text, g) +
-                  26.0f * f.m;
+    const float g = 0.92f * f.smallFont;
+    float total = 0.0f;
+    for (const Hint& h : list) {
+        total += (h.key.empty() ? 0.0f : keycapWidth(f, h.key, g) + 8.0f * f.m) + f.hud.textWidth(h.text, g) +
+                 26.0f * f.m;
     }
-    gesamt -= 26.0f * f.m;
-    float x = f.mx - 0.5f * gesamt;
-    const float y = static_cast<float>(f.hoehe) - f.rand - 96.0f * f.m;
-    DrawRectangleRec(Rectangle{x - 16.0f * f.m, y - 8.0f * f.m, gesamt + 32.0f * f.m, 1.24f * g + 16.0f * f.m},
-                     mitDeckkraft(Color{10, 14, 19, 140}, deck));
-    for (const Hinweis& h : liste) {
-        if (!h.taste.empty()) x += zeichneKappe(f, h.taste, x, y, g, deck) + 8.0f * f.m;
-        f.anzeige.text(h.text, x, y + 0.12f * g, g, mitDeckkraft(WEISS, 0.92f * deck));
-        x += f.anzeige.textBreite(h.text, g) + 26.0f * f.m;
+    total -= 26.0f * f.m;
+    float x = f.cx - 0.5f * total;
+    const float y = static_cast<float>(f.height) - f.margin - 96.0f * f.m;
+    DrawRectangleRec(Rectangle{x - 16.0f * f.m, y - 8.0f * f.m, total + 32.0f * f.m, 1.24f * g + 16.0f * f.m},
+                     withAlpha(Color{10, 14, 19, 140}, alpha));
+    for (const Hint& h : list) {
+        if (!h.key.empty()) x += drawKeycap(f, h.key, x, y, g, alpha) + 8.0f * f.m;
+        f.hud.text(h.text, x, y + 0.12f * g, g, withAlpha(WHITE_COL, 0.92f * alpha));
+        x += f.hud.textWidth(h.text, g) + 26.0f * f.m;
     }
 }
 
-// --- Minimalistischer Rückkehr-Hinweis rechts im Schießstand („ESC Zurück“) ---
-void zeichneSchiessstandZurueck(const HudFrame& f) {
-    if (!f.schiessstand || !f.zusatz.schiessstandZurueck || f.z.spieler.tot || f.zusatz.scoreboardOffen || f.optikBild >= 0.5f) {
+// --- Minimalist back hint on the right in firing range ("ESC Back") ---
+void drawRangeBackHint(const HudFrame& f) {
+    if (!f.isRange || !f.extras.rangeBack || f.s.player.dead || f.extras.scoreboardOpen || f.opticImage >= 0.5f) {
         return;
     }
 
-    const float deck = 1.0f - std::clamp(f.optikBild * 2.0f, 0.0f, 1.0f);
-    const float g = std::max(14.0f, std::round(0.84f * f.klein));
+    const float alpha = 1.0f - std::clamp(f.opticImage * 2.0f, 0.0f, 1.0f);
+    const float g = std::max(14.0f, std::round(0.84f * f.smallFont));
     const float kg = std::max(12.0f, std::round(0.84f * g));
-    const std::string taste = "ESC";
+    const std::string key = "ESC";
     const std::string label = T("range.back", "Back");
     const float padX = std::round(10.0f * f.m);
     const float padY = std::round(6.0f * f.m);
-    const float kb = kappenBreite(f, taste, kg);
-    const float lb = f.anzeige.textBreite(label, g);
+    const float kw = keycapWidth(f, key, kg);
+    const float lw = f.hud.textWidth(label, g);
     const float gap = std::round(8.0f * f.m);
-    const float b = padX + kb + gap + lb + padX;
+    const float w = padX + kw + gap + lw + padX;
     const float h = std::round(std::max(1.24f * kg, g) + 2.0f * padY);
-    const float px = std::round(static_cast<float>(f.breite) - f.rand - b);
-    const float py = std::round(0.48f * static_cast<float>(f.hoehe) - 0.5f * h);
-    f.anzeige.zeichneRundRechteckAA(Rectangle{px, py, b, h}, 0.24f, std::max(1.0f, std::round(1.0f * f.m)),
-                                    mitDeckkraft(Color{10, 14, 19, 130}, deck),
-                                    mitDeckkraft(Color{232, 236, 240, 42}, deck));
-    const float mitteY = py + 0.5f * h;
+    const float px = std::round(static_cast<float>(f.width) - f.margin - w);
+    const float py = std::round(0.48f * static_cast<float>(f.height) - 0.5f * h);
+    f.hud.drawRoundedRectAA(Rectangle{px, py, w, h}, 0.24f, std::max(1.0f, std::round(1.0f * f.m)),
+                            withAlpha(Color{10, 14, 19, 130}, alpha),
+                            withAlpha(Color{232, 236, 240, 42}, alpha));
+    const float midY = py + 0.5f * h;
     const float kx = px + padX;
-    zeichneKappe(f, taste, kx, mitteY - 0.62f * kg, kg, 0.88f * deck);
-    f.anzeige.text(label, kx + kb + gap, mitteY - 0.5f * g, g, mitDeckkraft(WEISS, 0.86f * deck));
+    drawKeycap(f, key, kx, midY - 0.62f * kg, kg, 0.88f * alpha);
+    f.hud.text(label, kx + kw + gap, midY - 0.5f * g, g, withAlpha(WHITE_COL, 0.86f * alpha));
 }
 
-// --- Sandkasten-Hinweis oben links (kompakt, unter der FPS-Anzeige) ---
-void zeichneSandkastenHinweis(const HudFrame& f) {
-    if (!f.zusatz.sandkasten || f.zusatz.koopAktiv || f.z.spieler.tot || f.zusatz.scoreboardOffen) return;
+// --- Sandbox hint top-left (compact, below FPS overlay) ---
+void drawSandboxHint(const HudFrame& f) {
+    if (!f.extras.sandbox || f.extras.coopActive || f.s.player.dead || f.extras.scoreboardOpen) return;
 
-    const float g = std::max(14.0f, std::round(0.82f * f.klein));
+    const float g = std::max(14.0f, std::round(0.82f * f.smallFont));
     const float sx = std::round(14.0f * f.m);
     float sy = std::round(46.0f * f.m);
     const float padX = std::round(10.0f * f.m);
     const float padY = std::round(6.0f * f.m);
     const float sh = std::round(1.05f * g);
-    const std::string titelS = Tw("SANDBOX");
-    const std::string tMenue = "F4";
-    const std::string lMenue = Tw("Menu");
-    const std::string tWerk = tasteKurz(f, Aktion::Werkbank);
-    const std::string lWerk = Tw("Workbench");
-    const float b = 3.0f * f.m + padX + f.sym.breite("menu_sandbox", sh) + 7.0f * f.m + f.anzeige.textBreite(titelS, g) +
-                    14.0f * f.m + kappenBreite(f, tMenue, 0.88f * g) + 5.0f * f.m + f.anzeige.textBreite(lMenue, g) +
-                    12.0f * f.m + kappenBreite(f, tWerk, 0.88f * g) + 5.0f * f.m + f.anzeige.textBreite(lWerk, g) + padX;
+    const std::string titleS = Tw("SANDBOX");
+    const std::string kMenu = "F4";
+    const std::string lMenu = Tw("Menu");
+    const std::string kBench = keyShort(f, KeyAction::Workbench);
+    const std::string lBench = Tw("Workbench");
+    const float w = 3.0f * f.m + padX + f.ico.width("menu_sandbox", sh) + 7.0f * f.m + f.hud.textWidth(titleS, g) +
+                    14.0f * f.m + keycapWidth(f, kMenu, 0.88f * g) + 5.0f * f.m + f.hud.textWidth(lMenu, g) +
+                    12.0f * f.m + keycapWidth(f, kBench, 0.88f * g) + 5.0f * f.m + f.hud.textWidth(lBench, g) + padX;
     const float h = std::max(sh, 1.24f * 0.88f * g) + 2.0f * padY;
-    DrawRectangleRec(Rectangle{sx, sy, b, h}, Color{10, 14, 19, 175});
-    DrawRectangleRec(Rectangle{sx, sy, std::max(2.0f, std::round(3.0f * f.m)), h}, f.akzent);
+    DrawRectangleRec(Rectangle{sx, sy, w, h}, Color{10, 14, 19, 175});
+    DrawRectangleRec(Rectangle{sx, sy, std::max(2.0f, std::round(3.0f * f.m)), h}, f.accent);
     float x = sx + 3.0f * f.m + padX;
-    const float mitteY = sy + 0.5f * h;
-    x += f.sym.zeichne("menu_sandbox", x, mitteY - 0.5f * sh, sh, f.akzent) + 7.0f * f.m;
-    f.anzeige.text(titelS, x, mitteY - 0.5f * g, g, f.gelb);
-    x += f.anzeige.textBreite(titelS, g) + 14.0f * f.m;
-    x += zeichneKappe(f, tMenue, x, mitteY - 0.62f * 0.88f * g, 0.88f * g, 0.92f) + 5.0f * f.m;
-    f.anzeige.text(lMenue, x, mitteY - 0.5f * g, g, mitDeckkraft(WEISS, 0.90f));
-    x += f.anzeige.textBreite(lMenue, g) + 12.0f * f.m;
-    x += zeichneKappe(f, tWerk, x, mitteY - 0.62f * 0.88f * g, 0.88f * g, 0.92f) + 5.0f * f.m;
-    f.anzeige.text(lWerk, x, mitteY - 0.5f * g, g, mitDeckkraft(WEISS, 0.90f));
+    const float midY = sy + 0.5f * h;
+    x += f.ico.draw("menu_sandbox", x, midY - 0.5f * sh, sh, f.accent) + 7.0f * f.m;
+    f.hud.text(titleS, x, midY - 0.5f * g, g, f.yellow);
+    x += f.hud.textWidth(titleS, g) + 14.0f * f.m;
+    x += drawKeycap(f, kMenu, x, midY - 0.62f * 0.88f * g, 0.88f * g, 0.92f) + 5.0f * f.m;
+    f.hud.text(lMenu, x, midY - 0.5f * g, g, withAlpha(WHITE_COL, 0.90f));
+    x += f.hud.textWidth(lMenu, g) + 12.0f * f.m;
+    x += drawKeycap(f, kBench, x, midY - 0.62f * 0.88f * g, 0.88f * g, 0.92f) + 5.0f * f.m;
+    f.hud.text(lBench, x, midY - 0.5f * g, g, withAlpha(WHITE_COL, 0.90f));
     sy += h + 6.0f * f.m;
-    if (f.zusatz.wellenPausiert || f.zusatz.unverwundbar) {
+    if (f.extras.wavesPaused || f.extras.invulnerable) {
         float px = sx;
-        auto pill = [&](const std::string& label, Color farbe) {
-            const float pg = std::max(12.0f, std::round(0.74f * f.klein));
-            const float pb = f.anzeige.textBreite(label, pg) + 16.0f * f.m;
+        auto pill = [&](const std::string& label, Color color) {
+            const float pg = std::max(12.0f, std::round(0.74f * f.smallFont));
+            const float pw = f.hud.textWidth(label, pg) + 16.0f * f.m;
             const float ph = pg + 8.0f * f.m;
-            DrawRectangleRec(Rectangle{px, sy, pb, ph}, Color{10, 14, 19, 175});
-            DrawRectangleRec(Rectangle{px, sy, std::max(2.0f, std::round(3.0f * f.m)), ph}, farbe);
-            f.anzeige.text(label, px + 9.0f * f.m, sy + 4.0f * f.m, pg, farbe);
-            px += pb + 8.0f * f.m;
+            DrawRectangleRec(Rectangle{px, sy, pw, ph}, Color{10, 14, 19, 175});
+            DrawRectangleRec(Rectangle{px, sy, std::max(2.0f, std::round(3.0f * f.m)), ph}, color);
+            f.hud.text(label, px + 9.0f * f.m, sy + 4.0f * f.m, pg, color);
+            px += pw + 8.0f * f.m;
         };
-        if (f.zusatz.wellenPausiert) pill(Tw("WAVES STOPPED"), f.gelb);
-        if (f.zusatz.unverwundbar) pill(Tw("INVULNERABLE"), PANZERFARBE);
+        if (f.extras.wavesPaused) pill(Tw("WAVES STOPPED"), f.yellow);
+        if (f.extras.invulnerable) pill(Tw("INVULNERABLE"), ARMOR_COL);
     }
 }
 
 } // namespace
 
-void zeichneHudStatus(const HudFrame& f) {
-    if (!f.z.spieler.tot) {
-        zeichneXpKette(f);
-        zeichneMedaillen(f);
+void drawHudStatus(const HudFrame& f) {
+    if (!f.s.player.dead) {
+        drawXpChain(f);
+        drawMedals(f);
     }
-    zeichneSerien(f);
-    zeichnePlattenBruchBlitz(f);
-    zeichneGesundheitUndPanzerung(f);
-    zeichneMunitionUndWaffen(f);
-    zeichneWellenStatus(f);
-    zeichnePunktestand(f);
-    zeichneKillFeed(f);
+    drawStreaks(f);
+    drawPlateBreakFlash(f);
+    drawHealthAndArmor(f);
+    drawAmmoAndWeapons(f);
+    drawWaveStatus(f);
+    drawScore(f);
+    drawKillFeed(f);
 }
 
-void zeichneHudHinweise(const HudFrame& f) {
-    zeichneBedienHinweise(f);
-    zeichneSchiessstandZurueck(f);
-    zeichneSandkastenHinweis(f);
+void drawHudHints(const HudFrame& f) {
+    drawControlHints(f);
+    drawRangeBackHint(f);
+    drawSandboxHint(f);
 }
 
-} // namespace milly::hud_intern
+} // namespace milly::hud_internal

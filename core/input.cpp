@@ -12,236 +12,233 @@
 namespace milly {
 
 namespace {
-const char* const KENNUNG = "MILLY-RECORDING";
+const char* const HEADER_TAG = "MILLY-RECORDING";
 const int FORMAT_VERSION = 2; // Version 1 (without build) is still supported
 
-void setzeFehler(std::string* fehler, const std::string& text) {
-    if (fehler) *fehler = text;
+void setError(std::string* error, const std::string& text) {
+    if (error) *error = text;
 }
 } // namespace
 
-Eingabe Aufnahme::fuerTakt(std::size_t takt) const {
-    if (takt < takte.size()) return takte[takt];
-    Eingabe e;
-    if (!takte.empty()) {
-        e.gier = takte.back().gier;
-        e.neigung = takte.back().neigung;
+Input Recording::forTick(std::size_t tick) const {
+    if (tick < ticks.size()) return ticks[tick];
+    Input e;
+    if (!ticks.empty()) {
+        e.yaw = ticks.back().yaw;
+        e.pitch = ticks.back().pitch;
     }
     return e;
 }
 
-std::string alsText(const Aufnahme& aufnahme) {
-    std::ostringstream aus;
-    aus << KENNUNG << ' ' << FORMAT_VERSION << '\n';
-    aus << "scene " << aufnahme.szene << '\n';
-    aus << "seed " << aufnahme.saat << '\n';
-    aus << "ticks_per_second " << aufnahme.takteProSekunde << '\n';
-    aus << "config " << aufnahme.wertePruefsumme << '\n';
-    aus << "build " << (aufnahme.bau.empty() ? "-" : aufnahme.bau) << '\n';
-    for (const BauWechsel& wechsel : aufnahme.bauWechsel) {
-        aus << "build_change " << wechsel.takt << ' ' << (wechsel.bau.empty() ? "-" : wechsel.bau) << '\n';
+std::string toText(const Recording& recording) {
+    std::ostringstream out;
+    out << HEADER_TAG << ' ' << FORMAT_VERSION << '\n';
+    out << "scene " << recording.scene << '\n';
+    out << "seed " << recording.seed << '\n';
+    out << "ticks_per_second " << recording.ticksPerSecond << '\n';
+    out << "config " << recording.valuesChecksum << '\n';
+    out << "build " << (recording.build.empty() ? "-" : recording.build) << '\n';
+    for (const BuildChange& change : recording.buildChanges) {
+        out << "build_change " << change.tick << ' ' << (change.build.empty() ? "-" : change.build) << '\n';
     }
-    aus << "ticks " << aufnahme.takte.size() << '\n';
-    aus << "# buttons yaw pitch\n";
-    char zeile[96];
-    for (const Eingabe& e : aufnahme.takte) {
-        // %.9g reicht, damit eine float-Zahl beim Einlesen exakt wiederkommt.
-        std::snprintf(zeile, sizeof zeile, "%u %.9g %.9g\n", e.tasten,
-                      static_cast<double>(e.gier), static_cast<double>(e.neigung));
-        aus << zeile;
+    out << "ticks " << recording.ticks.size() << '\n';
+    out << "# buttons yaw pitch\n";
+    char line[96];
+    for (const Input& e : recording.ticks) {
+        // %.9g is enough for exact float round-tripping.
+        std::snprintf(line, sizeof line, "%u %.9g %.9g\n", e.buttons,
+                      static_cast<double>(e.yaw), static_cast<double>(e.pitch));
+        out << line;
     }
-    return aus.str();
+    return out.str();
 }
 
-std::optional<Aufnahme> ausText(const std::string& text, std::string* fehler) {
-    std::istringstream ein(text);
-    std::string kennung;
+std::optional<Recording> recordingFromText(const std::string& text, std::string* error) {
+    std::istringstream in(text);
+    std::string tag;
     int version = 0;
-    if (!(ein >> kennung >> version) || kennung != KENNUNG) {
-        setzeFehler(fehler, "Not a valid Milly recording (missing header).");
+    if (!(in >> tag >> version) || tag != HEADER_TAG) {
+        setError(error, "Not a valid Milly recording (missing header).");
         return std::nullopt;
     }
     if (version != 1 && version != FORMAT_VERSION) {
-        setzeFehler(fehler, "Unknown recording version: " + std::to_string(version));
+        setError(error, "Unknown recording version: " + std::to_string(version));
         return std::nullopt;
     }
 
-    Aufnahme aufnahme;
-    std::size_t anzahl = 0;
-    std::string wort;
-    bool anzahlGelesen = false;
-    while (!anzahlGelesen && (ein >> wort)) {
-        if (wort == "scene") {
-            ein >> aufnahme.szene;
-        } else if (wort == "seed") {
-            ein >> aufnahme.saat;
-        } else if (wort == "ticks_per_second") {
-            ein >> aufnahme.takteProSekunde;
-        } else if (wort == "config") {
-            ein >> aufnahme.wertePruefsumme;
-        } else if (wort == "build") {
-            ein >> aufnahme.bau;
-        } else if (wort == "build_change") {
-            BauWechsel wechsel;
-            ein >> wechsel.takt >> wechsel.bau;
-            aufnahme.bauWechsel.push_back(wechsel);
-        } else if (wort == "ticks") {
-            ein >> anzahl;
-            anzahlGelesen = true;
+    Recording recording;
+    std::size_t count = 0;
+    std::string word;
+    bool countRead = false;
+    while (!countRead && (in >> word)) {
+        if (word == "scene") {
+            in >> recording.scene;
+        } else if (word == "seed") {
+            in >> recording.seed;
+        } else if (word == "ticks_per_second") {
+            in >> recording.ticksPerSecond;
+        } else if (word == "config") {
+            in >> recording.valuesChecksum;
+        } else if (word == "build") {
+            in >> recording.build;
+        } else if (word == "build_change") {
+            BuildChange change;
+            in >> change.tick >> change.build;
+            recording.buildChanges.push_back(change);
+        } else if (word == "ticks") {
+            in >> count;
+            countRead = true;
         } else {
-            setzeFehler(fehler, "Unknown recording header entry: " + wort);
+            setError(error, "Unknown recording header entry: " + word);
             return std::nullopt;
         }
     }
-    if (!ein || !anzahlGelesen) {
-        setzeFehler(fehler, "Recording header is incomplete.");
+    if (!in || !countRead) {
+        setError(error, "Recording header is incomplete.");
         return std::nullopt;
     }
 
-    std::string zeile;
-    std::getline(ein, zeile); // remainder of the 'ticks' line
-    aufnahme.takte.reserve(anzahl);
-    while (std::getline(ein, zeile)) {
-        if (zeile.empty() || zeile[0] == '#') continue;
-        Eingabe e;
-        const char* anfang = zeile.c_str();
-        char* ende = nullptr;
-        e.tasten = static_cast<std::uint32_t>(std::strtoul(anfang, &ende, 10));
-        bool lesbar = ende != anfang;
-        anfang = ende;
-        e.gier = std::strtof(anfang, &ende);
-        lesbar = lesbar && ende != anfang;
-        anfang = ende;
-        e.neigung = std::strtof(anfang, &ende);
-        lesbar = lesbar && ende != anfang;
-        if (!lesbar) {
-            setzeFehler(fehler, "Unreadable line in recording: " + zeile);
+    std::string line;
+    std::getline(in, line); // remainder of the 'ticks' line
+    recording.ticks.reserve(count);
+    while (std::getline(in, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        Input e;
+        const char* start = line.c_str();
+        char* end = nullptr;
+        e.buttons = static_cast<std::uint32_t>(std::strtoul(start, &end, 10));
+        bool ok = end != start;
+        start = end;
+        e.yaw = std::strtof(start, &end);
+        ok = ok && end != start;
+        start = end;
+        e.pitch = std::strtof(start, &end);
+        ok = ok && end != start;
+        if (!ok) {
+            setError(error, "Unreadable line in recording: " + line);
             return std::nullopt;
         }
-        aufnahme.takte.push_back(e);
+        recording.ticks.push_back(e);
     }
-    if (aufnahme.takte.size() != anzahl) {
-        setzeFehler(fehler, "Recording is truncated: " + std::to_string(aufnahme.takte.size()) +
-                                " of " + std::to_string(anzahl) + " ticks present.");
+    if (recording.ticks.size() != count) {
+        setError(error, "Recording is truncated: " + std::to_string(recording.ticks.size()) +
+                            " of " + std::to_string(count) + " ticks present.");
         return std::nullopt;
     }
-    return aufnahme;
+    return recording;
 }
 
-bool speichere(const Aufnahme& aufnahme, const std::string& datei) {
-    std::ofstream aus(datei, std::ios::binary);
-    if (!aus) return false;
-    aus << alsText(aufnahme);
-    return static_cast<bool>(aus);
+bool saveRecording(const Recording& recording, const std::string& file) {
+    std::ofstream out(file, std::ios::binary);
+    if (!out) return false;
+    out << toText(recording);
+    return static_cast<bool>(out);
 }
 
-std::optional<Aufnahme> lade(const std::string& datei, std::string* fehler) {
-    std::ifstream ein(datei, std::ios::binary);
-    if (!ein) {
-        setzeFehler(fehler, "Datei nicht gefunden: " + datei);
+std::optional<Recording> loadRecording(const std::string& file, std::string* error) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        setError(error, "File not found: " + file);
         return std::nullopt;
     }
-    std::ostringstream inhalt;
-    inhalt << ein.rdbuf();
-    return ausText(inhalt.str(), fehler);
+    std::ostringstream content;
+    content << in.rdbuf();
+    return recordingFromText(content.str(), error);
 }
 
 namespace {
 
-// Bot für die Szene „spiel“: benutzt alle Tasten, damit ein Abspiel-Vergleich
-// möglichst viel vom Spiel abdeckt.
-Aufnahme erzeugeSpielAufnahme(std::uint64_t saat, int takte, const std::string& szene) {
-    Aufnahme aufnahme;
-    aufnahme.szene = szene;
-    aufnahme.saat = saat;
-    aufnahme.takte.reserve(static_cast<std::size_t>(std::max(takte, 0)));
+// Bot for "game" / "range" scenes: exercises all buttons so replay comparison covers most mechanics.
+Recording generateGameRecording(std::uint64_t seed, int ticks, const std::string& scene) {
+    Recording recording;
+    recording.scene = scene;
+    recording.seed = seed;
+    recording.ticks.reserve(static_cast<std::size_t>(std::max(ticks, 0)));
 
-    Zufall zufall(saat ^ 0x5F17E1ull);
-    float gier = 0.0f, neigung = -0.10f;
-    float gierTempo = 0.0f, neigungTempo = 0.0f;
-    std::uint32_t tasten = 0;
-    int restTakte = 0;
+    Random rng(seed ^ 0x5F17E1ull);
+    float yaw = 0.0f, pitch = -0.10f;
+    float yawSpeed = 0.0f, pitchSpeed = 0.0f;
+    std::uint32_t buttons = 0;
+    int remTicks = 0;
 
-    for (int t = 0; t < takte; ++t) {
-        if (restTakte <= 0) {
-            restTakte = 15 + static_cast<int>(zufall.ganzzahl(55));
-            tasten = 0;
-            const std::uint32_t lauf = zufall.ganzzahl(8);
-            if (lauf <= 3) tasten |= TASTE_VOR;
-            if (lauf == 4) tasten |= TASTE_VOR | TASTE_LINKS;
-            if (lauf == 5) tasten |= TASTE_VOR | TASTE_RECHTS;
-            if (lauf == 6) tasten |= TASTE_ZURUECK;
-            if (zufall.ganzzahl(2) == 0) tasten |= TASTE_SPRINTEN;
-            if (zufall.ganzzahl(3) == 0) tasten |= TASTE_FEUERN;
-            if (zufall.ganzzahl(4) == 0) tasten |= TASTE_ZIELEN;
-            if (zufall.ganzzahl(5) == 0) tasten |= TASTE_DUCKEN;
-            if (zufall.ganzzahl(4) == 0) tasten |= TASTE_SPRINGEN;
-            gierTempo = zufall.bereich(-0.035f, 0.035f);
-            neigungTempo = zufall.bereich(-0.006f, 0.006f);
+    for (int t = 0; t < ticks; ++t) {
+        if (remTicks <= 0) {
+            remTicks = 15 + static_cast<int>(rng.nextInt(55));
+            buttons = 0;
+            const std::uint32_t move = rng.nextInt(8);
+            if (move <= 3) buttons |= BTN_FORWARD;
+            if (move == 4) buttons |= BTN_FORWARD | BTN_LEFT;
+            if (move == 5) buttons |= BTN_FORWARD | BTN_RIGHT;
+            if (move == 6) buttons |= BTN_BACK;
+            if (rng.nextInt(2) == 0) buttons |= BTN_SPRINT;
+            if (rng.nextInt(3) == 0) buttons |= BTN_FIRE;
+            if (rng.nextInt(4) == 0) buttons |= BTN_AIM;
+            if (rng.nextInt(5) == 0) buttons |= BTN_CROUCH;
+            if (rng.nextInt(4) == 0) buttons |= BTN_JUMP;
+            yawSpeed = rng.range(-0.035f, 0.035f);
+            pitchSpeed = rng.range(-0.006f, 0.006f);
         }
-        --restTakte;
+        --remTicks;
 
-        gier += gierTempo;
-        neigung = std::clamp(neigung + neigungTempo, -0.35f, 0.05f);
+        yaw += yawSpeed;
+        pitch = std::clamp(pitch + pitchSpeed, -0.35f, 0.05f);
 
-        Eingabe e;
-        e.tasten = tasten;
-        if (t % 240 == 200) e.tasten |= TASTE_NACHLADEN;
-        if (t % 400 == 150) e.tasten |= TASTE_FEUERMODUS;
-        if (t % 500 == 320) e.tasten |= TASTE_UNTERLAUF;
-        e.gier = gier;
-        e.neigung = neigung;
-        aufnahme.takte.push_back(e);
+        Input e;
+        e.buttons = buttons;
+        if (t % 240 == 200) e.buttons |= BTN_RELOAD;
+        if (t % 400 == 150) e.buttons |= BTN_FIRE_MODE;
+        if (t % 500 == 320) e.buttons |= BTN_UNDERBARREL;
+        e.yaw = yaw;
+        e.pitch = pitch;
+        recording.ticks.push_back(e);
     }
-    return aufnahme;
+    return recording;
 }
 
 } // namespace
 
-Aufnahme erzeugeTestAufnahme(std::uint64_t saat, int takte, const std::string& szene) {
-    if (szene == "game" || szene == "range") return erzeugeSpielAufnahme(saat, takte, szene);
+Recording generateTestRecording(std::uint64_t seed, int ticks, const std::string& scene) {
+    if (scene == "game" || scene == "range") return generateGameRecording(seed, ticks, scene);
 
-    Aufnahme aufnahme;
-    aufnahme.szene = "trial";
-    aufnahme.saat = saat;
-    aufnahme.takte.reserve(static_cast<std::size_t>(std::max(takte, 0)));
+    Recording recording;
+    recording.scene = "trial";
+    recording.seed = seed;
+    recording.ticks.reserve(static_cast<std::size_t>(std::max(ticks, 0)));
 
-    Zufall zufall(saat);
-    // Der Bot schaut immer etwas nach unten. So ist der Boden im Bild und
-    // jeder Unterschied in Ort oder Blick aendert viele Pixel (ein Bild nur
-    // aus Himmel waere als Nachweis wertlos).
-    float gier = 0.0f, neigung = -0.20f;
-    float gierTempo = 0.0f, neigungTempo = 0.0f; // Bogenmaß pro Takt
-    std::uint32_t tasten = 0;
-    int restTakte = 0; // wie lange der aktuelle Abschnitt noch dauert
+    Random rng(seed);
+    // Bot always looks slightly downward so the floor is in frame and any
+    // position/look difference changes many pixels.
+    float yaw = 0.0f, pitch = -0.20f;
+    float yawSpeed = 0.0f, pitchSpeed = 0.0f; // radians per tick
+    std::uint32_t buttons = 0;
+    int remTicks = 0;
 
-    for (int t = 0; t < takte; ++t) {
-        if (restTakte <= 0) {
-            // Neuer Abschnitt: andere Tasten, andere Drehung.
-            restTakte = 20 + static_cast<int>(zufall.ganzzahl(50));
-            tasten = 0;
-            const std::uint32_t lauf = zufall.ganzzahl(6);
-            if (lauf == 0 || lauf == 1) tasten |= TASTE_VOR;
-            if (lauf == 2) tasten |= TASTE_ZURUECK;
-            if (lauf == 3) tasten |= TASTE_LINKS | TASTE_VOR;
-            if (lauf == 4) tasten |= TASTE_RECHTS;
-            if (zufall.ganzzahl(4) == 0) tasten |= TASTE_SPRINTEN;
-            gierTempo = zufall.bereich(-0.03f, 0.03f);
-            neigungTempo = zufall.bereich(-0.008f, 0.008f);
+    for (int t = 0; t < ticks; ++t) {
+        if (remTicks <= 0) {
+            remTicks = 20 + static_cast<int>(rng.nextInt(50));
+            buttons = 0;
+            const std::uint32_t move = rng.nextInt(6);
+            if (move == 0 || move == 1) buttons |= BTN_FORWARD;
+            if (move == 2) buttons |= BTN_BACK;
+            if (move == 3) buttons |= BTN_LEFT | BTN_FORWARD;
+            if (move == 4) buttons |= BTN_RIGHT;
+            if (rng.nextInt(4) == 0) buttons |= BTN_SPRINT;
+            yawSpeed = rng.range(-0.03f, 0.03f);
+            pitchSpeed = rng.range(-0.008f, 0.008f);
         }
-        --restTakte;
+        --remTicks;
 
-        gier += gierTempo;
-        neigung = std::clamp(neigung + neigungTempo, -0.45f, -0.08f);
+        yaw += yawSpeed;
+        pitch = std::clamp(pitch + pitchSpeed, -0.45f, -0.08f);
 
-        Eingabe e;
-        e.tasten = tasten;
-        if (t % 90 == 30) e.tasten |= TASTE_TESTTON;
-        e.gier = gier;
-        e.neigung = neigung;
-        aufnahme.takte.push_back(e);
+        Input e;
+        e.buttons = buttons;
+        if (t % 90 == 30) e.buttons |= BTN_TEST_SOUND;
+        e.yaw = yaw;
+        e.pitch = pitch;
+        recording.ticks.push_back(e);
     }
-    return aufnahme;
+    return recording;
 }
 
 } // namespace milly

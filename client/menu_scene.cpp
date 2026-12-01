@@ -11,360 +11,361 @@ namespace milly {
 
 namespace {
 
-// --- Maße der Werkstatt (der Raum selbst steht in scene_frame.cpp, fuegeWerkstattHinzu) ----------------------
-constexpr float WAND_RECHTS = 4.2f;   // die Wand mit dem Tor
-constexpr float WAND_VORN = 1.5f;     // die Wand hinter der Kamera
-constexpr float WAND_HINTEN = -3.5f;  // die Rückwand (gibt es schon)
-constexpr float WAND_LINKS = -3.6f;   // die linke Wand (gibt es schon)
-constexpr float DECKE = 2.85f;        // Unterkante der Decke
-const Vec3 PROFIL_FIGUR_ORT{2.5f, 0.0f, -0.20f}; // Spieler-Profil: hier steht die eigene Figur (unter der Lampe vor dem Tor)
-constexpr float TOR_Z0 = -3.1f, TOR_Z1 = 0.3f, TOR_HOEHE = 2.6f;
-constexpr float RAMPE_ENDE = 7.0f;    // so weit reicht der Boden vor dem Tor (Laderampe)
+// --- Workshop dimensions (the room itself is in scene_frame.cpp, addWorkshop) ---------------------------------
+constexpr float WALL_RIGHT = 4.2f;    // the wall with the gate
+constexpr float WALL_FRONT = 1.5f;    // the wall behind the camera
+constexpr float WALL_BACK = -3.5f;    // the back wall (already exists)
+constexpr float WALL_LEFT = -3.6f;    // the left wall (already exists)
+constexpr float CEILING = 2.85f;      // underside of the ceiling
+const Vec3 PROFILE_FIGURE_POS{2.5f, 0.0f, -0.20f}; // Player profile: own figure stands here (under the lamp by the gate)
+constexpr float GATE_Z0 = -3.1f, GATE_Z1 = 0.3f, GATE_HEIGHT = 2.6f;
+constexpr float RAMP_END = 7.0f;      // how far the floor extends outside the gate (loading dock)
 
-// Wo die Werkstatt über dem Gelände „hängt“: Dieser Punkt der Map liegt im Nullpunkt der Werkstatt, und die Map
-// ist um die Hochachse gedreht. So blickt man durch das Tor von einer Laderampe im Obergeschoss über den Hof.
-// Von der Südseite des Hofs nach Norden: vorn der Hof, dahinter die Halle.
-constexpr Vec3 GELAENDE_ORT{6.0f, 7.0f, 34.0f};
-constexpr float GELAENDE_DREHUNG = -0.5f * PI + 0.12f;
+// Where the workshop "hangs" above the yard: this map point sits at the workshop origin, and the map
+// is rotated around the vertical axis. This gives a view through the gate from an upper-floor loading dock over the yard.
+// From the south side of the yard looking north: the yard in front, the hall behind.
+constexpr Vec3 YARD_OFFSET{6.0f, 7.0f, 34.0f};
+constexpr float YARD_YAW = -0.5f * PI + 0.12f;
 
-constexpr float FAHRT_DAUER = 0.75f; // Sekunden für eine Kamerafahrt
+constexpr float GLIDE_DURATION = 0.75f; // seconds for a camera glide
 
-float winkelMische(float a, float b, float t) {
+float lerpAngle(float a, float b, float t) {
     float d = std::fmod(b - a, 2.0f * PI);
     if (d > PI) d -= 2.0f * PI;
     if (d < -PI) d += 2.0f * PI;
     return a + d * t;
 }
 
-KameraDaten blickAuf(Vec3 auge, Vec3 ziel, float sichtfeld) {
-    KameraDaten k;
-    k.auge = auge;
-    const Vec3 d = ziel - auge;
-    k.gier = std::atan2(d.x, d.z);
-    k.neigung = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z));
-    k.sichtfeldGrad = sichtfeld;
+CameraData lookAt(Vec3 eye, Vec3 target, float fovDeg) {
+    CameraData k;
+    k.eye = eye;
+    const Vec3 d = target - eye;
+    k.yaw = std::atan2(d.x, d.z);
+    k.pitch = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z));
+    k.fovDeg = fovDeg;
     return k;
 }
 
-// Die Kamera einer Ansicht. zeit: für das ruhige Schweben über dem Tisch.
-KameraDaten kameraVon(MenueAnsicht ansicht, const MenueSzeneDaten& daten) {
-    const float t = static_cast<float>(daten.zeit);
-    // Bei schmalem Bild (4:3, 16:10) geht die Kamera etwas zurück, damit das Loadout im Bild bleibt.
-    const float schmal = std::clamp((16.0f / 9.0f) / std::max(daten.seitenverhaeltnis, 0.5f), 1.0f, 1.45f);
-    switch (ansicht) {
-    case MenueAnsicht::Tisch: {
-        const Vec3 schweben{0.035f * std::sin(0.23f * t), 0.018f * std::sin(0.31f * t + 1.0f), 0.02f * std::sin(0.17f * t)};
-        const Vec3 auge = Vec3{-0.42f, 1.68f + 0.30f * (schmal - 1.0f), -0.74f + 0.9f * (schmal - 1.0f)} + schweben;
-        return blickAuf(auge, {-0.50f, 0.93f, -2.2f}, 48.0f);
+// The camera for a view. time: for gentle hovering over the table.
+CameraData cameraFor(MenuView view, const MenuSceneData& data) {
+    const float t = static_cast<float>(data.time);
+    // On narrower aspect ratios (4:3, 16:10), pull the camera back slightly so the loadout stays in frame.
+    const float narrow = std::clamp((16.0f / 9.0f) / std::max(data.aspectRatio, 0.5f), 1.0f, 1.45f);
+    switch (view) {
+    case MenuView::Table: {
+        const Vec3 hover{0.035f * std::sin(0.23f * t), 0.018f * std::sin(0.31f * t + 1.0f), 0.02f * std::sin(0.17f * t)};
+        const Vec3 eye = Vec3{-0.42f, 1.68f + 0.30f * (narrow - 1.0f), -0.74f + 0.9f * (narrow - 1.0f)} + hover;
+        return lookAt(eye, {-0.50f, 0.93f, -2.2f}, 48.0f);
     }
-    case MenueAnsicht::Tor: {
-        const Vec3 schweben{0.0f, 0.012f * std::sin(0.29f * t), 0.02f * std::sin(0.21f * t)};
-        return blickAuf(Vec3{0.35f - 0.8f * (schmal - 1.0f), 1.55f, -1.15f} + schweben, {WAND_RECHTS, 1.15f, -2.4f}, 50.0f);
+    case MenuView::Gate: {
+        const Vec3 hover{0.0f, 0.012f * std::sin(0.29f * t), 0.02f * std::sin(0.21f * t)};
+        return lookAt(Vec3{0.35f - 0.8f * (narrow - 1.0f), 1.55f, -1.15f} + hover, {WALL_RIGHT, 1.15f, -2.4f}, 50.0f);
     }
-    case MenueAnsicht::Lobby:
-        // Bis zu 10 Figuren in 2 versetzten Reihen (5 vorne, 5 hinten) frei zwischen linkem Menü und rechter Trupp-Liste.
-        return blickAuf({-1.75f - 1.3f * (schmal - 1.0f), 1.66f, -1.05f}, {3.20f, 0.96f, -1.18f}, 55.0f);
-    case MenueAnsicht::Profil: {
-        // Die Figur steht bei PROFIL_FIGUR_ORT; die Kamera blickt gerade an ihr vorbei, damit sie im rechten
-        // Bilddrittel steht (links liegt die Profil-Seite). Bei Skin und Accessoires rückt die Kamera näher.
-        const float seite = daten.profilNah ? 0.72f : 0.98f;
-        const float abstand = (daten.profilNah ? 2.15f : 2.95f) + 1.2f * (schmal - 1.0f);
-        const float hoehe = daten.profilNah ? 1.32f : 1.08f;
-        const float z = PROFIL_FIGUR_ORT.z - seite; // Kamera links an der Figur vorbei: Die Figur steht rechts im Bild
-        return blickAuf({PROFIL_FIGUR_ORT.x - abstand, hoehe + 0.12f, z}, {PROFIL_FIGUR_ORT.x, hoehe, z}, 40.0f);
+    case MenuView::Lobby:
+        // Up to 10 figures in 2 staggered rows (5 front, 5 back) clear between the left menu and right squad list.
+        return lookAt({-1.75f - 1.3f * (narrow - 1.0f), 1.66f, -1.05f}, {3.20f, 0.96f, -1.18f}, 55.0f);
+    case MenuView::Profile: {
+        // The figure stands at PROFILE_FIGURE_POS; the camera looks just past it so it sits in the right
+        // third of the frame (the profile panel is on the left). Closer for Skin and Accessories tabs.
+        const float side = data.profileClose ? 0.72f : 0.98f;
+        const float dist = (data.profileClose ? 2.15f : 2.95f) + 1.2f * (narrow - 1.0f);
+        const float height = data.profileClose ? 1.32f : 1.08f;
+        const float z = PROFILE_FIGURE_POS.z - side; // camera looks past the left of the figure: figure sits on the right
+        return lookAt({PROFILE_FIGURE_POS.x - dist, height + 0.12f, z}, {PROFILE_FIGURE_POS.x, height, z}, 40.0f);
     }
-    case MenueAnsicht::Werkbank: break;
+    case MenuView::Workbench: break;
     }
-    return werkbankKamera(daten.werkbankAnsicht);
+    return workbenchCamera(data.workbenchView);
 }
 
-KameraDaten mischeKamera(const KameraDaten& a, const KameraDaten& b, float t) {
-    KameraDaten k;
-    k.auge = mische(a.auge, b.auge, t);
-    k.gier = winkelMische(a.gier, b.gier, t);
-    k.neigung = mische(a.neigung, b.neigung, t);
-    k.rolle = mische(a.rolle, b.rolle, t);
-    k.sichtfeldGrad = mische(a.sichtfeldGrad, b.sichtfeldGrad, t);
+CameraData lerpCamera(const CameraData& a, const CameraData& b, float t) {
+    CameraData k;
+    k.eye = lerp(a.eye, b.eye, t);
+    k.yaw = lerpAngle(a.yaw, b.yaw, t);
+    k.pitch = lerp(a.pitch, b.pitch, t);
+    k.roll = lerp(a.roll, b.roll, t);
+    k.fovDeg = lerp(a.fovDeg, b.fovDeg, t);
     return k;
 }
 
-void mischeFeld(float* ziel, const float* a, const float* b, float t) {
-    for (int i = 0; i < 3; ++i) ziel[i] = mische(a[i], b[i], t);
+void lerpVec3Array(float* dst, const float* a, const float* b, float t) {
+    for (int i = 0; i < 3; ++i) dst[i] = lerp(a[i], b[i], t);
 }
 
-// Licht der Menü-Szene: später Nachmittag wie auf dem Gelände, die Sonne steht aber rechts hinter der Kamera
-// (über dem Tor), damit ihr warmes Licht von der Torseite auf den Tisch fällt. Auf dem Weg zur Werkbank
-// blendet es nahtlos in die dunkle Studio-/Werkstatt-Stimmung der Werkbank über.
-Stimmung menueStimmung(float werkbankAnteil, const WerkbankAnsicht& werkbankAnsicht) {
-    Stimmung a = stimmungNachmittag();
-    a.lichtRichtung = normiert({-0.62f, -0.58f, -0.52f});
-    const Stimmung b = werkbankStimmung(werkbankAnsicht);
-    const float t = sanft(werkbankAnteil);
-    Stimmung s = a;
-    s.lichtRichtung = normiert(mische(a.lichtRichtung, b.lichtRichtung, t));
-    mischeFeld(s.lichtFarbe, a.lichtFarbe, b.lichtFarbe, t);
-    mischeFeld(s.himmelFarbe, a.himmelFarbe, b.himmelFarbe, t);
-    mischeFeld(s.bodenFarbe, a.bodenFarbe, b.bodenFarbe, t);
-    mischeFeld(s.nebelFarbe, a.nebelFarbe, b.nebelFarbe, t);
-    s.nebelDichte = mische(a.nebelDichte, b.nebelDichte, t);
-    s.sonneStaerke = mische(a.sonneStaerke, b.sonneStaerke, t);
+// Menu scene lighting: late afternoon like the yard, but the sun is to the right behind the camera
+// (above the gate) so warm light falls onto the table from the gate side. On the way to the workbench
+// it blends seamlessly into the dark studio/workshop mood of the workbench.
+Mood menuMood(float workbenchRatio, const WorkbenchView& workbenchView) {
+    Mood a = moodAfternoon();
+    a.lightDir = normalized({-0.62f, -0.58f, -0.52f});
+    const Mood b = workbenchMood(workbenchView);
+    const float t = smoothstep(workbenchRatio);
+    Mood s = a;
+    s.lightDir = normalized(lerp(a.lightDir, b.lightDir, t));
+    lerpVec3Array(s.lightColor, a.lightColor, b.lightColor, t);
+    lerpVec3Array(s.skyColor, a.skyColor, b.skyColor, t);
+    lerpVec3Array(s.groundColor, a.groundColor, b.groundColor, t);
+    lerpVec3Array(s.fogColor, a.fogColor, b.fogColor, t);
+    s.fogDensity = lerp(a.fogDensity, b.fogDensity, t);
+    s.sunStrength = lerp(a.sunStrength, b.sunStrength, t);
     return s;
 }
 
-void schiebe(std::vector<Instanz>& ziel, const Mat4& lage, unsigned int farbe, InstanzArt art = InstanzArt::Normal,
-             Form form = Form::Quader) {
-    ziel.push_back(macheInstanz(lage, farbe, art, form));
+void push(std::vector<Instance>& target, const Mat4& transform, unsigned int color,
+          InstanceKind kind = InstanceKind::Normal, Shape shape = Shape::Box) {
+    target.push_back(makeInstance(transform, color, kind, shape));
 }
 
-// Die Wände, die Decke und die Laderampe um den Raum der Werkbank (dort fehlen sie, weil die Kamera der Werkbank
-// sie nie sieht). Sie werfen keinen Schatten: So bleibt das Licht auf dem Tisch dasselbe wie in der Werkbank.
-void fuegeRaumHinzu(std::vector<Instanz>& z) {
-    const unsigned int beton = 0x3A414B, betonDunkel = 0x262C34, stahl = 0x1E232A, gelb = 0xC6921A;
-    const float tiefe = WAND_VORN - WAND_HINTEN;
-    const float mitteZ = 0.5f * (WAND_VORN + WAND_HINTEN);
-    // Wand rechts mit dem Tor: zwei Pfeiler und ein Sturz.
-    schiebe(z, verschiebung({WAND_RECHTS, 1.6f, 0.5f * (WAND_HINTEN + TOR_Z0)}) * skalierung({0.3f, 8.0f, TOR_Z0 - WAND_HINTEN}),
-            beton, InstanzArt::Beton);
-    schiebe(z, verschiebung({WAND_RECHTS, 1.6f, 0.5f * (TOR_Z1 + WAND_VORN)}) * skalierung({0.3f, 8.0f, WAND_VORN - TOR_Z1}), beton,
-            InstanzArt::Beton);
-    schiebe(z, verschiebung({WAND_RECHTS, 0.5f * (TOR_HOEHE + 5.6f), 0.5f * (TOR_Z0 + TOR_Z1)}) *
-                   skalierung({0.3f, 5.6f - TOR_HOEHE, TOR_Z1 - TOR_Z0}),
-            beton, InstanzArt::Beton);
-    // Stahlrahmen des Tors und das hochgerollte Tor darüber.
-    schiebe(z, verschiebung({WAND_RECHTS - 0.05f, 0.5f * TOR_HOEHE, TOR_Z0 + 0.06f}) * skalierung({0.42f, TOR_HOEHE, 0.12f}), stahl,
-            InstanzArt::Gitterrost);
-    schiebe(z, verschiebung({WAND_RECHTS - 0.05f, 0.5f * TOR_HOEHE, TOR_Z1 - 0.06f}) * skalierung({0.42f, TOR_HOEHE, 0.12f}), stahl,
-            InstanzArt::Gitterrost);
-    schiebe(z, verschiebung({WAND_RECHTS - 0.12f, TOR_HOEHE + 0.02f, 0.5f * (TOR_Z0 + TOR_Z1)}) *
-                   skalierung({0.5f, 0.36f, TOR_Z1 - TOR_Z0 + 0.1f}),
-            0x4A525C, InstanzArt::Gitterrost, Form::Fase);
-    // Gelb-schwarze Warnkante am Boden unter dem Tor.
+// The walls, ceiling, and loading dock around the workbench room (omitted in the workbench because its camera
+// never sees them). They cast no shadows so the lighting on the table stays identical to the workbench.
+void addRoom(std::vector<Instance>& z) {
+    const unsigned int concrete = 0x3A414B, concreteDark = 0x262C34, steel = 0x1E232A, yellow = 0xC6921A;
+    const float depth = WALL_FRONT - WALL_BACK;
+    const float midZ = 0.5f * (WALL_FRONT + WALL_BACK);
+    // Right wall with the gate: two pillars and a lintel.
+    push(z, translation({WALL_RIGHT, 1.6f, 0.5f * (WALL_BACK + GATE_Z0)}) * scaling({0.3f, 8.0f, GATE_Z0 - WALL_BACK}),
+         concrete, InstanceKind::Concrete);
+    push(z, translation({WALL_RIGHT, 1.6f, 0.5f * (GATE_Z1 + WALL_FRONT)}) * scaling({0.3f, 8.0f, WALL_FRONT - GATE_Z1}),
+         concrete, InstanceKind::Concrete);
+    push(z, translation({WALL_RIGHT, 0.5f * (GATE_HEIGHT + 5.6f), 0.5f * (GATE_Z0 + GATE_Z1)}) *
+                scaling({0.3f, 5.6f - GATE_HEIGHT, GATE_Z1 - GATE_Z0}),
+         concrete, InstanceKind::Concrete);
+    // Steel frame of the gate and the rolled-up shutter above it.
+    push(z, translation({WALL_RIGHT - 0.05f, 0.5f * GATE_HEIGHT, GATE_Z0 + 0.06f}) * scaling({0.42f, GATE_HEIGHT, 0.12f}),
+         steel, InstanceKind::Grate);
+    push(z, translation({WALL_RIGHT - 0.05f, 0.5f * GATE_HEIGHT, GATE_Z1 - 0.06f}) * scaling({0.42f, GATE_HEIGHT, 0.12f}),
+         steel, InstanceKind::Grate);
+    push(z, translation({WALL_RIGHT - 0.12f, GATE_HEIGHT + 0.02f, 0.5f * (GATE_Z0 + GATE_Z1)}) *
+                scaling({0.5f, 0.36f, GATE_Z1 - GATE_Z0 + 0.1f}),
+         0x4A525C, InstanceKind::Grate, Shape::Bevel);
+    // Yellow-black warning strip on the floor under the gate.
     for (int i = 0; i < 12; ++i) {
-        const float zz = TOR_Z0 + (static_cast<float>(i) + 0.5f) * (TOR_Z1 - TOR_Z0) / 12.0f;
-        schiebe(z, verschiebung({WAND_RECHTS, 0.004f, zz}) * skalierung({0.32f, 0.012f, (TOR_Z1 - TOR_Z0) / 12.0f}),
-                i % 2 == 0 ? gelb : 0x1C1E22);
+        const float zz = GATE_Z0 + (static_cast<float>(i) + 0.5f) * (GATE_Z1 - GATE_Z0) / 12.0f;
+        push(z, translation({WALL_RIGHT, 0.004f, zz}) * scaling({0.32f, 0.012f, (GATE_Z1 - GATE_Z0) / 12.0f}),
+             i % 2 == 0 ? yellow : 0x1C1E22);
     }
-    // Wand hinter der Kamera und die Decke.
-    schiebe(z, verschiebung({0.5f * (WAND_LINKS + WAND_RECHTS), 1.6f, WAND_VORN + 0.1f}) *
-                   skalierung({WAND_RECHTS - WAND_LINKS + 0.4f, 8.0f, 0.2f}),
-            betonDunkel, InstanzArt::Beton);
-    schiebe(z, verschiebung({0.5f * (WAND_LINKS + WAND_RECHTS), DECKE + 0.15f, mitteZ}) *
-                   skalierung({WAND_RECHTS - WAND_LINKS + 0.4f, 0.3f, tiefe + 0.4f}),
-            0x242A32, InstanzArt::Beton);
-    // Zwei Stahlträger unter der Decke und eine zweite Lampe vor dem Tor.
+    // Wall behind the camera and the ceiling.
+    push(z, translation({0.5f * (WALL_LEFT + WALL_RIGHT), 1.6f, WALL_FRONT + 0.1f}) *
+                scaling({WALL_RIGHT - WALL_LEFT + 0.4f, 8.0f, 0.2f}),
+         concreteDark, InstanceKind::Concrete);
+    push(z, translation({0.5f * (WALL_LEFT + WALL_RIGHT), CEILING + 0.15f, midZ}) *
+                scaling({WALL_RIGHT - WALL_LEFT + 0.4f, 0.3f, depth + 0.4f}),
+         0x242A32, InstanceKind::Concrete);
+    // Two steel beams under the ceiling and a second lamp in front of the gate.
     for (const float xx : {-1.6f, 2.2f}) {
-        schiebe(z, verschiebung({xx, DECKE - 0.09f, mitteZ}) * skalierung({0.16f, 0.18f, tiefe}), stahl, InstanzArt::Gitterrost);
+        push(z, translation({xx, CEILING - 0.09f, midZ}) * scaling({0.16f, 0.18f, depth}), steel, InstanceKind::Grate);
     }
-    schiebe(z, verschiebung({2.6f, DECKE - 0.30f, -1.4f}) * skalierung({0.03f, 0.6f, 0.03f}), 0x262A30, InstanzArt::Normal,
-            Form::Zylinder);
-    schiebe(z, verschiebung({2.6f, DECKE - 0.62f, -1.4f}) * skalierung({0.30f, 0.09f, 0.95f}), 0x2E343B, InstanzArt::Gitterrost,
-            Form::Fase);
-    schiebe(z, verschiebung({2.6f, DECKE - 0.675f, -1.4f}) * skalierung({0.18f, 0.025f, 0.84f}), 0xFFF2D2, InstanzArt::Leuchtend,
-            Form::Fase);
-    // Laderampe vor dem Tor mit Geländer.
-    const float rampeMitte = 0.5f * (WAND_RECHTS + RAMPE_ENDE);
-    schiebe(z, verschiebung({rampeMitte, -0.2f, 0.5f * (TOR_Z0 + TOR_Z1)}) *
-                   skalierung({RAMPE_ENDE - WAND_RECHTS + 0.1f, 0.3f, TOR_Z1 - TOR_Z0 + 1.6f}),
-            0x4E545C, InstanzArt::Gitterrost);
+    push(z, translation({2.6f, CEILING - 0.30f, -1.4f}) * scaling({0.03f, 0.6f, 0.03f}), 0x262A30, InstanceKind::Normal,
+         Shape::Cylinder);
+    push(z, translation({2.6f, CEILING - 0.62f, -1.4f}) * scaling({0.30f, 0.09f, 0.95f}), 0x2E343B, InstanceKind::Grate,
+         Shape::Bevel);
+    push(z, translation({2.6f, CEILING - 0.675f, -1.4f}) * scaling({0.18f, 0.025f, 0.84f}), 0xFFF2D2, InstanceKind::Emissive,
+         Shape::Bevel);
+    // Loading dock outside the gate with railing.
+    const float rampMid = 0.5f * (WALL_RIGHT + RAMP_END);
+    push(z, translation({rampMid, -0.2f, 0.5f * (GATE_Z0 + GATE_Z1)}) *
+                scaling({RAMP_END - WALL_RIGHT + 0.1f, 0.3f, GATE_Z1 - GATE_Z0 + 1.6f}),
+         0x4E545C, InstanceKind::Grate);
     for (int i = 0; i <= 4; ++i) {
-        const float zz = TOR_Z0 - 0.7f + static_cast<float>(i) * (TOR_Z1 - TOR_Z0 + 1.4f) / 4.0f;
-        schiebe(z, verschiebung({RAMPE_ENDE - 0.08f, 0.52f, zz}) * skalierung({0.05f, 1.05f, 0.05f}), gelb, InstanzArt::Gitterrost);
+        const float zz = GATE_Z0 - 0.7f + static_cast<float>(i) * (GATE_Z1 - GATE_Z0 + 1.4f) / 4.0f;
+        push(z, translation({RAMP_END - 0.08f, 0.52f, zz}) * scaling({0.05f, 1.05f, 0.05f}), yellow, InstanceKind::Grate);
     }
     for (const float yy : {0.55f, 1.04f}) {
-        schiebe(z, verschiebung({RAMPE_ENDE - 0.08f, yy, 0.5f * (TOR_Z0 + TOR_Z1)}) *
-                       skalierung({0.045f, 0.045f, TOR_Z1 - TOR_Z0 + 1.45f}),
-                gelb, InstanzArt::Gitterrost);
+        push(z, translation({RAMP_END - 0.08f, yy, 0.5f * (GATE_Z0 + GATE_Z1)}) *
+                    scaling({0.045f, 0.045f, GATE_Z1 - GATE_Z0 + 1.45f}),
+             yellow, InstanceKind::Grate);
     }
-    // Ein paar Dinge an der rechten Wand, damit der Raum bewohnt wirkt: Spind, Kisten, Fass.
-    schiebe(z, verschiebung({3.72f, 1.0f, 0.95f}) * skalierung({0.55f, 2.0f, 0.9f}), 0x3D5266, InstanzArt::Gitterrost, Form::Fase);
-    schiebe(z, verschiebung({3.43f, 1.35f, 0.95f}) * skalierung({0.02f, 0.5f, 0.02f}), 0x9AA2AB, InstanzArt::Gitterrost);
-    schiebe(z, verschiebung({3.6f, 0.3f, -3.25f}) * drehungY(0.2f) * skalierung({0.7f, 0.6f, 0.35f}), 0x4A583E, InstanzArt::Normal,
-            Form::Fase);
-    schiebe(z, verschiebung({-3.0f, 0.45f, 0.7f}) * skalierung({0.58f, 0.9f, 0.58f}), 0x2F5E8C, InstanzArt::Rost, Form::Zylinder);
+    // A few props against the right wall so the room feels lived-in: locker, crate, barrel.
+    push(z, translation({3.72f, 1.0f, 0.95f}) * scaling({0.55f, 2.0f, 0.9f}), 0x3D5266, InstanceKind::Grate, Shape::Bevel);
+    push(z, translation({3.43f, 1.35f, 0.95f}) * scaling({0.02f, 0.5f, 0.02f}), 0x9AA2AB, InstanceKind::Grate);
+    push(z, translation({3.6f, 0.3f, -3.25f}) * rotationY(0.2f) * scaling({0.7f, 0.6f, 0.35f}), 0x4A583E,
+         InstanceKind::Normal, Shape::Bevel);
+    push(z, translation({-3.0f, 0.45f, 0.7f}) * scaling({0.58f, 0.9f, 0.58f}), 0x2F5E8C, InstanceKind::Rust,
+         Shape::Cylinder);
 }
 
-MenueSzeneZahlen g_zahlen;
+MenuSceneCounts g_counts;
 
 } // namespace
 
-MenueSzeneZahlen letzteMenueSzeneZahlen() {
-    return g_zahlen;
+MenuSceneCounts lastMenuSceneCounts() {
+    return g_counts;
 }
 
-Vec3 lobbyFigurOrt(int platz) {
-    const int p = std::clamp(platz, 0, MAX_KOOP_SPIELER - 1);
-    const int reihe = p / 5;   // 0 = vordere 5er-Reihe, 1 = hintere versetzte 5er-Reihe
-    const int spalte = p % 5;
-    const float x = reihe == 0 ? 2.70f : 3.65f;
-    const float zStart = reihe == 0 ? -2.72f : -2.39f;
-    return {x, 0.0f, zStart + 0.66f * static_cast<float>(spalte)};
+Vec3 lobbyFigurePos(int slot) {
+    const int p = std::clamp(slot, 0, MAX_COOP_PLAYERS - 1);
+    const int row = p / 5;   // 0 = front row of 5, 1 = back staggered row of 5
+    const int col = p % 5;
+    const float x = row == 0 ? 2.70f : 3.65f;
+    const float zStart = row == 0 ? -2.72f : -2.39f;
+    return {x, 0.0f, zStart + 0.66f * static_cast<float>(col)};
 }
 
-void MenueKamera::fahreZu(MenueAnsicht ziel, float dauer) {
-    if (ziel == ziel_) return;
-    dauer_ = std::max(dauer > 0.0f ? dauer : FAHRT_DAUER, 0.05f);
-    if (gesprungen_) {
-        // Gerade erst an eine Ansicht gesprungen: Die Fahrt beginnt genau dort.
-        startAnsicht_ = ziel_;
-        startAusAnsicht_ = true;
-    } else if (!hatJetzt_) { // noch kein Bild gezeichnet: ohne Fahrt
-        ziel_ = ziel;
-        anteil_ = 1.0f;
-        hatStart_ = false;
+void MenuCamera::moveTo(MenuView target, float duration) {
+    if (target == target_) return;
+    duration_ = std::max(duration > 0.0f ? duration : GLIDE_DURATION, 0.05f);
+    if (snapped_) {
+        // Just snapped to a view: the glide starts right from there.
+        startView_ = target_;
+        startFromView_ = true;
+    } else if (!hasCurrent_) { // no frame drawn yet: no glide
+        target_ = target;
+        ratio_ = 1.0f;
+        hasStart_ = false;
         return;
     } else {
-        start_ = jetzt_;
-        startWerkbank_ = jetztWerkbank_;
-        startAusAnsicht_ = false;
+        start_ = current_;
+        startWorkbench_ = currentWorkbench_;
+        startFromView_ = false;
     }
-    ziel_ = ziel;
-    hatStart_ = true;
-    anteil_ = 0.0f;
-    gesprungen_ = false;
+    target_ = target;
+    hasStart_ = true;
+    ratio_ = 0.0f;
+    snapped_ = false;
 }
 
-void MenueKamera::springeZu(MenueAnsicht ziel) {
-    ziel_ = ziel;
-    anteil_ = 1.0f;
-    hatStart_ = false;
-    startAusAnsicht_ = false;
-    gesprungen_ = true;
+void MenuCamera::snapTo(MenuView target) {
+    target_ = target;
+    ratio_ = 1.0f;
+    hasStart_ = false;
+    startFromView_ = false;
+    snapped_ = true;
 }
 
-void MenueKamera::schritt(float sekunden) {
-    if (anteil_ < 1.0f) anteil_ = std::min(1.0f, anteil_ + std::max(sekunden, 0.0f) / std::max(dauer_, 0.05f));
+void MenuCamera::step(float seconds) {
+    if (ratio_ < 1.0f) ratio_ = std::min(1.0f, ratio_ + std::max(seconds, 0.0f) / std::max(duration_, 0.05f));
 }
 
-void baueMenueBild(const MenueSzeneDaten& daten, MenueKamera& kamera, Szenenbild& bild, Stimmung* stimmung) {
-    bild.welt.clear();
-    bild.nah.clear();
-    bild.weich.clear();
-    bild.effekte = BildEffekte{};
-    g_zahlen = MenueSzeneZahlen{};
+void buildMenuFrame(const MenuSceneData& data, MenuCamera& camera, SceneFrame& frame, Mood* mood) {
+    frame.world.clear();
+    frame.nearView.clear();
+    frame.soft.clear();
+    frame.effects = FrameEffects{};
+    g_counts = MenuSceneCounts{};
 
-    // --- Kamera: von dort, wo die Fahrt begann, weich zur Ansicht des Ziels -----------------------------------
-    if (kamera.hatStart_ && kamera.startAusAnsicht_) {
-        kamera.start_ = kameraVon(kamera.startAnsicht_, daten);
-        kamera.startWerkbank_ = kamera.startAnsicht_ == MenueAnsicht::Werkbank ? 1.0f : 0.0f;
-        kamera.startAusAnsicht_ = false;
+    // --- Camera: smoothly from where the glide started to the target view -------------------------------------
+    if (camera.hasStart_ && camera.startFromView_) {
+        camera.start_ = cameraFor(camera.startView_, data);
+        camera.startWorkbench_ = camera.startView_ == MenuView::Workbench ? 1.0f : 0.0f;
+        camera.startFromView_ = false;
     }
-    kamera.gesprungen_ = false;
-    const KameraDaten zielKamera = kameraVon(kamera.ziel_, daten);
-    const float zielWerkbank = kamera.ziel_ == MenueAnsicht::Werkbank ? 1.0f : 0.0f;
-    const float t = kamera.hatStart_ ? sanft(kamera.anteil_) : 1.0f;
-    bild.kamera = kamera.hatStart_ ? mischeKamera(kamera.start_, zielKamera, t) : zielKamera;
-    const float werkbank = kamera.hatStart_ ? mische(kamera.startWerkbank_, zielWerkbank, t) : zielWerkbank;
-    kamera.jetzt_ = bild.kamera;
-    kamera.jetztWerkbank_ = werkbank;
-    kamera.hatJetzt_ = true;
-    if (stimmung) *stimmung = menueStimmung(werkbank, daten.werkbankAnsicht);
+    camera.snapped_ = false;
+    const CameraData targetCam = cameraFor(camera.target_, data);
+    const float targetWorkbench = camera.target_ == MenuView::Workbench ? 1.0f : 0.0f;
+    const float t = camera.hasStart_ ? smoothstep(camera.ratio_) : 1.0f;
+    frame.camera = camera.hasStart_ ? lerpCamera(camera.start_, targetCam, t) : targetCam;
+    const float workbench = camera.hasStart_ ? lerp(camera.startWorkbench_, targetWorkbench, t) : targetWorkbench;
+    camera.current_ = frame.camera;
+    camera.currentWorkbench_ = workbench;
+    camera.hasCurrent_ = true;
+    if (mood) *mood = menuMood(workbench, data.workbenchView);
 
-    bild.schattenMitte = mische(Vec3{1.0f, 1.0f, -1.9f}, Vec3{0.0f, 1.30f, -2.0f}, werkbank);
-    bild.schattenRadius = mische(5.5f, 3.0f, werkbank);
+    frame.shadowCenter = lerp(Vec3{1.0f, 1.0f, -1.9f}, Vec3{0.0f, 1.30f, -2.0f}, workbench);
+    frame.shadowRadius = lerp(5.5f, 3.0f, workbench);
 
-    // --- Der Raum der Werkbank mit seinen Lichtern -----------------------------------------------------------
-    fuegeWerkstattHinzu(bild, daten.werkbankAnsicht);
-    // Im Hauptmenü/Lobby das Volumen-Spotlight dezent halten, erst beim Einfahren in die Werkbank voll entfalten.
-    if (bild.effekte.lichtKegelAnzahl > 0) {
-        bild.effekte.lichtKegel[0].farbe[3] *= mische(0.40f, 1.0f, werkbank);
+    // --- The workshop room with its lights -------------------------------------------------------------------
+    addWorkshopProps(frame, data.workbenchView);
+    // Keep the volumetric spotlight subtle in main menu/lobby; unfold it fully when entering the workbench.
+    if (frame.effects.lightConeCount > 0) {
+        frame.effects.lightCones[0].color[3] *= lerp(0.40f, 1.0f, workbench);
     }
-    // Ein warmes Licht vor dem Tor (für die Figuren der Lobby); es verschwindet auf dem Weg zur Werkbank.
-    if (bild.effekte.lichterAnzahl < MAX_LICHTER && werkbank < 0.99f) {
-        PunktLicht& licht = bild.effekte.lichter[bild.effekte.lichterAnzahl++];
-        licht.ort = {2.6f, DECKE - 0.8f, -1.4f};
-        licht.farbe[0] = 1.35f * (1.0f - werkbank);
-        licht.farbe[1] = 1.12f * (1.0f - werkbank);
-        licht.farbe[2] = 0.86f * (1.0f - werkbank);
-        licht.radius = 5.5f;
+    // A warm light in front of the gate (for lobby figures); fades out on the way to the workbench.
+    if (frame.effects.lightCount < MAX_LIGHTS && workbench < 0.99f) {
+        PointLight& light = frame.effects.lights[frame.effects.lightCount++];
+        light.pos = {2.6f, CEILING - 0.8f, -1.4f};
+        light.color[0] = 1.35f * (1.0f - workbench);
+        light.color[1] = 1.12f * (1.0f - workbench);
+        light.color[2] = 0.86f * (1.0f - workbench);
+        light.radius = 5.5f;
     }
 
-    // --- Das Loadout auf dem Tisch ---------------------------------------------------------------------------
-    if (daten.werte && daten.loadout) {
-        const Werte& werte = *daten.werte;
-        const Loadout& loadout = *daten.loadout;
-        // Idee 3 („Taktik-Tisch“): Beim Wechsel zwischen Hauptmenü und Loadout-Tisch (tischAnteil == 1)
-        // bleibt heben == 0 – das komplette Loadout bleibt auf dem Tisch liegen, nichts verschwindet.
-        // Beim Direktausstieg per B aus Umbau/Skins/Wechsler (tischAnteil == 0) senkt sich genau die
-        // angezeigte Waffe weich auf ihren Tischplatz ab, während das restliche Loadout wieder einblendet.
-        const float buehnenTisch = werkbankTischAnteil(daten.werkbankAnsicht);
-        const float heben = werkbank * (1.0f - buehnenTisch);
-        const TischLoadoutZahlen tz =
-            fuegeTischLoadoutHinzu(bild, werte, loadout, daten.werkbankAnsicht, daten.werkbankWaffe, heben);
-        g_zahlen.primaer = tz.primaer;
-        g_zahlen.pistole = tz.pistole;
-        g_zahlen.granaten = tz.granaten;
-        g_zahlen.platten = tz.platten;
+    // --- The loadout on the table ----------------------------------------------------------------------------
+    if (data.values && data.loadout) {
+        const Values& values = *data.values;
+        const Loadout& loadout = *data.loadout;
+        // "Tactical Table": when switching between main menu and loadout table (tableRatio == 1),
+        // lift stays 0 - the entire loadout remains on the table, nothing disappears.
+        // When exiting directly via B from Gunsmith/Skins/Selector (tableRatio == 0), the displayed
+        // weapon lowers smoothly onto its table spot while the rest of the loadout fades back in.
+        const float stageTable = workbenchTableRatio(data.workbenchView);
+        const float lift = workbench * (1.0f - stageTable);
+        const TableLoadoutCounts tz =
+            addTableLoadout(frame, values, loadout, data.workbenchView, data.workbenchWeapon, lift);
+        g_counts.primary = tz.primary;
+        g_counts.pistol = tz.pistol;
+        g_counts.grenades = tz.grenades;
+        g_counts.plates = tz.plates;
 
-        // --- Koop-Lobby: die Spieler vor dem Tor, mit ihren wirklich gebauten Waffen ------------------------
-        const std::size_t vorFiguren = bild.welt.size();
-        if (kamera.ziel_ == MenueAnsicht::Lobby || (kamera.hatStart_ && kamera.anteil_ < 1.0f)) {
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                const MenueSzeneDaten::LobbyPlatz& platz = daten.lobby[static_cast<std::size_t>(p)];
-                if (!platz.belegt) continue;
-                // Leicht zur Mitte gedreht, damit beide 5er-Reihen natürlich wirken.
-                const int spalte = p % 5;
-                const float gier = -0.5f * PI + 0.08f * (static_cast<float>(spalte) - 2.0f);
-                fuegeLobbyFigurHinzu(bild.welt, werte, platz.loadout, lobbyFigurOrt(p), gier,
-                                     static_cast<float>(daten.zeit) * 0.9f + 1.7f * static_cast<float>(p), &platz.aussehen);
+        // --- Co-op lobby: players in front of the gate with their actual built weapons -----------------------
+        const std::size_t beforeFigures = frame.world.size();
+        if (camera.target_ == MenuView::Lobby || (camera.hasStart_ && camera.ratio_ < 1.0f)) {
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                const MenuSceneData::LobbySlot& slot = data.lobby[static_cast<std::size_t>(p)];
+                if (!slot.occupied) continue;
+                // Slightly angled toward the center so both rows of 5 look natural.
+                const int col = p % 5;
+                const float yaw = -0.5f * PI + 0.08f * (static_cast<float>(col) - 2.0f);
+                addLobbyFigure(frame.world, values, slot.loadout, lobbyFigurePos(p), yaw,
+                               static_cast<float>(data.time) * 0.9f + 1.7f * static_cast<float>(p), &slot.appearance);
             }
         }
-        // --- Spieler-Profil: die eigene Figur, zur Kamera gedreht (mit der Maus drehbar) ---------------------
-        if (daten.profilFigur && (kamera.ziel_ == MenueAnsicht::Profil || (kamera.hatStart_ && kamera.anteil_ < 1.0f))) {
-            fuegeLobbyFigurHinzu(bild.welt, werte, loadout, PROFIL_FIGUR_ORT, -0.5f * PI + daten.profilDrehung,
-                                 static_cast<float>(daten.zeit) * 0.9f, &daten.profilAussehen);
+        // --- Player profile: own figure turned toward the camera (rotatable with mouse) ----------------------
+        if (data.profileFigure && (camera.target_ == MenuView::Profile || (camera.hasStart_ && camera.ratio_ < 1.0f))) {
+            addLobbyFigure(frame.world, values, loadout, PROFILE_FIGURE_POS, -0.5f * PI + data.profileYaw,
+                           static_cast<float>(data.time) * 0.9f, &data.profileAppearance);
         }
-        g_zahlen.figuren = static_cast<int>(bild.welt.size() - vorFiguren);
+        g_counts.figures = static_cast<int>(frame.world.size() - beforeFigures);
     }
 
-    // --- Ab hier wirft nichts mehr Schatten: Deckenlampe, Wände, Decke, Rampe und das Gelände vor dem Tor ----
-    const std::size_t vorOhneSchatten = bild.welt.size();
-    // Hängende Werkbank-Deckenlampe immer sichtbar (auch bei werkbank == 1.0f, z. B. Loadout-Hauptmenü),
-    // aber ohne Schattenwurf, damit ihr Schirm keinen diagonalen Schatten über die Rückwand wirft.
-    const bool lampeGedimmt = werkbank > 0.5f && daten.werkbankAnsicht.buehnenModus == WerkbankBuehnenModus::Loadout;
-    schiebe(bild.welt, verschiebung({0.0f, 2.58f, -2.00f}) * skalierung({0.028f, 0.62f, 0.028f}), 0x1A1E24,
-            InstanzArt::Normal, Form::Zylinder);
-    schiebe(bild.welt, verschiebung({0.0f, 2.28f, -2.00f}) * skalierung({0.64f, 0.11f, 0.36f}), 0x1B2027,
-            InstanzArt::Gitterrost, Form::Fase);
-    schiebe(bild.welt, verschiebung({0.0f, 2.215f, -2.00f}) * skalierung({0.74f, 0.032f, 0.44f}), 0x262C34,
-            InstanzArt::Gitterrost, Form::Fase);
-    schiebe(bild.welt, verschiebung({0.0f, 2.192f, -2.00f}) * skalierung({0.56f, 0.022f, 0.26f}),
-            lampeGedimmt ? 0xD8A866 : 0xFFE2AD, InstanzArt::Leuchtend, Form::Fase);
-    if (werkbank < 0.995f) {
-        fuegeRaumHinzu(bild.welt);
-        if (daten.welt && daten.zustand && daten.einstellungen) {
-            // Das Gelände ändert sich im Menü nicht: einmal bauen und merken (bis eine andere Welt kommt).
-            static const Welt* gemerktWelt = nullptr;
-            static std::uint64_t gemerktTakt = ~std::uint64_t{0};
-            static std::vector<Instanz> gelaende;
-            const std::uint64_t takt = static_cast<std::uint64_t>(daten.zustand->takt);
-            if (gemerktWelt != daten.welt || gemerktTakt != takt) {
-                gemerktWelt = daten.welt;
-                gemerktTakt = takt;
-                Szenenbild draussen;
-                baueSzenenbild(*daten.welt, *daten.zustand, *daten.einstellungen, daten.seitenverhaeltnis, BlickLive{}, draussen);
-                const Mat4 versatz = drehungY(GELAENDE_DREHUNG) * verschiebung(GELAENDE_ORT * -1.0f);
-                gelaende.clear();
-                gelaende.reserve(draussen.welt.size());
-                for (const Instanz& teil : draussen.welt) {
-                    Mat4 lage;
-                    std::memcpy(lage.m, teil.lage, sizeof lage.m);
-                    const Mat4 neu = versatz * lage;
-                    // Was in den Raum hineinragen würde, bleibt weg (die Werkstatt hängt frei über dem Gelände).
-                    const Vec3 ort = ortVon(neu);
-                    if (ort.x < WAND_RECHTS + 1.0f && ort.x > WAND_LINKS - 1.0f && ort.z > WAND_HINTEN - 1.0f &&
-                        ort.z < WAND_VORN + 1.0f && ort.y > -0.5f) {
+    // --- Everything from here casts no shadows: ceiling lamp, walls, ceiling, ramp, and yard outside ---------
+    const std::size_t beforeShadowless = frame.world.size();
+    // Hanging workbench ceiling lamp always visible (even at workbench == 1.0f, e.g. Loadout main menu),
+    // but without shadow casting so its shade does not cast a diagonal shadow across the back wall.
+    const bool lampDimmed = workbench > 0.5f && data.workbenchView.stageMode == WorkbenchStageMode::Loadout;
+    push(frame.world, translation({0.0f, 2.58f, -2.00f}) * scaling({0.028f, 0.62f, 0.028f}), 0x1A1E24,
+         InstanceKind::Normal, Shape::Cylinder);
+    push(frame.world, translation({0.0f, 2.28f, -2.00f}) * scaling({0.64f, 0.11f, 0.36f}), 0x1B2027,
+         InstanceKind::Grate, Shape::Bevel);
+    push(frame.world, translation({0.0f, 2.215f, -2.00f}) * scaling({0.74f, 0.032f, 0.44f}), 0x262C34,
+         InstanceKind::Grate, Shape::Bevel);
+    push(frame.world, translation({0.0f, 2.192f, -2.00f}) * scaling({0.56f, 0.022f, 0.26f}),
+         lampDimmed ? 0xD8A866 : 0xFFE2AD, InstanceKind::Emissive, Shape::Bevel);
+    if (workbench < 0.995f) {
+        addRoom(frame.world);
+        if (data.world && data.state && data.settings) {
+            // The yard does not change in the menu: build once and cache (until a different world arrives).
+            static const World* cachedWorld = nullptr;
+            static std::uint64_t cachedTick = ~std::uint64_t{0};
+            static std::vector<Instance> yard;
+            const std::uint64_t tick = static_cast<std::uint64_t>(data.state->tick);
+            if (cachedWorld != data.world || cachedTick != tick) {
+                cachedWorld = data.world;
+                cachedTick = tick;
+                SceneFrame outside;
+                buildSceneFrame(*data.world, *data.state, *data.settings, data.aspectRatio, LiveLook{}, outside);
+                const Mat4 offset = rotationY(YARD_YAW) * translation(YARD_OFFSET * -1.0f);
+                yard.clear();
+                yard.reserve(outside.world.size());
+                for (const Instance& part : outside.world) {
+                    Mat4 transform;
+                    std::memcpy(transform.m, part.transform, sizeof transform.m);
+                    const Mat4 next = offset * transform;
+                    // Omit anything that would protrude into the room (the workshop hangs freely above the yard).
+                    const Vec3 pos = positionOf(next);
+                    if (pos.x < WALL_RIGHT + 1.0f && pos.x > WALL_LEFT - 1.0f && pos.z > WALL_BACK - 1.0f &&
+                        pos.z < WALL_FRONT + 1.0f && pos.y > -0.5f) {
                         continue;
                     }
-                    Instanz kopie = teil;
-                    std::memcpy(kopie.lage, neu.m, sizeof kopie.lage);
-                    gelaende.push_back(kopie);
+                    Instance copy = part;
+                    std::memcpy(copy.transform, next.m, sizeof copy.transform);
+                    yard.push_back(copy);
                 }
             }
-            bild.welt.insert(bild.welt.end(), gelaende.begin(), gelaende.end());
-            g_zahlen.gelaende = static_cast<int>(gelaende.size());
+            frame.world.insert(frame.world.end(), yard.begin(), yard.end());
+            g_counts.terrain = static_cast<int>(yard.size());
         }
     }
-    bild.effekte.ohneSchatten = static_cast<int>(bild.welt.size() - vorOhneSchatten);
+    frame.effects.shadowlessCount = static_cast<int>(frame.world.size() - beforeShadowless);
 }
 
 } // namespace milly

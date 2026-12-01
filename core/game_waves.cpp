@@ -1,7 +1,7 @@
-// Ablauf des Wellen-Modus (M3, PLAN.md Abschnitt 2 und „Festlegungen für M3“):
-// Vorbereitung -> Welle 1 -> Pause (Auffüllen) -> Welle 2 -> ... bis der Spieler
-// stirbt. Jede Welle hat mehr Gegner und mehr Spezialisten. Gegner erscheinen in
-// den Schleusen vor den Toren, nie in Sichtweite und nie zu nah am Spieler.
+// Wave mode flow (M3, PLAN.md section 2 and "Wave mode specifications"):
+// Prep -> Wave 1 -> Pause (Refill) -> Wave 2 -> ... until the player dies.
+// Each wave has more enemies and more specialists. Enemies spawn at the gates,
+// never in line of sight and never too close to the player.
 #include "core/game.h"
 
 #include "core/game_helpers.h"
@@ -11,1054 +11,1055 @@
 
 namespace milly {
 
-using namespace spielhilfe;
+using namespace game_helpers;
 
-void Spiel::bereiteWellenVor() {
-    // Laufwege aus der Map; die Fässer stehen dabei im Weg.
-    std::vector<Block> bloecke = karte_.bloecke;
-    for (const Vec3& fass : karte_.faesser) {
+void Game::prepareWaves() {
+    // Navigation from map; barrels stand in the way.
+    std::vector<Block> blocks = map_.blocks;
+    for (const Vec3& barrel : map_.barrels) {
         Block b;
-        b.mitte = fass + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f};
-        b.groesse = {2.0f * FASS_RADIUS, FASS_HOEHE, 2.0f * FASS_RADIUS};
-        bloecke.push_back(b);
+        b.center = barrel + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f};
+        b.size = {2.0f * BARREL_RADIUS, BARREL_HEIGHT, 2.0f * BARREL_RADIUS};
+        blocks.push_back(b);
     }
-    if (nav_.baue(bloecke, {}, nullptr, karte_.aufgaenge, karte_.gebaeude)) nav_.entferneInseln(karte_.spielerStart);
-    NavMasse vexMasse;
-    vexMasse.radius = 2.0f; // ~2,0 m Abstand zu allen Wänden, Gebäuden, Containern, Zäunen, Tanks
-    vexMasse.hoehe = 6.9f;  // passt durch keine Türen (2,3 m), Hallentor (5,0 m), Decken oder Rohrbrücke
-    vexMasse.stufe = 0.6f;
-    vexMasse.kletternAktiv = false;
-    if (navVex_.baue(bloecke, vexMasse, nullptr, {}, karte_.gebaeude)) {
-        navVex_.entferneInseln(karte_.spielerStart);
+    if (nav_.build(blocks, {}, nullptr, map_.climbLinks, map_.buildings)) nav_.removeIslands(map_.playerSpawn);
+    NavParams vexDims;
+    vexDims.radius = 2.0f; // ~2.0 m clearance from all walls, buildings, containers, fences, tanks
+    vexDims.height = 6.9f; // does not fit through doors (2.3 m), hall gates (5.0 m), ceilings, or pipe bridge
+    vexDims.stepHeight = 0.6f;
+    vexDims.climbEnabled = false;
+    if (navVex_.build(blocks, vexDims, nullptr, {}, map_.buildings)) {
+        navVex_.removeIslands(map_.playerSpawn);
     }
-    berechneDeckungen();
-    berechneSniperPunkte();
-    stelleFaesserAuf();
+    computeCovers();
+    computeSniperPoints();
+    placeBarrels();
 
-    ruesteAus();
-    z_.spieler.feldLadung = std::clamp(werte_->feld.startLadung, 0.0f, 1.0f);
+    equip();
+    s_.player.fieldCharge = std::clamp(values_->field.startCharge, 0.0f, 1.0f);
 
-    gegnerGranatUhr_ = werte_->gegnerGranate.abstandGlobal; // die erste Gegnergranate darf sofort kommen
-    z_.wellen = WellenZustand{};
-    z_.wellen.phase = WellenPhase::Vorbereitung;
-    z_.wellen.rest = werte_->wellen.vorbereitung;
+    enemyGrenadeTimer_ = values_->enemyGrenade.globalInterval; // first enemy grenade may come immediately
+    s_.waves = WaveState{};
+    s_.waves.phase = WavePhase::Prep;
+    s_.waves.remaining = values_->waves.prepTime;
 }
 
-// Ausrüstung zu Beginn der Runde (mit den Perks des Loadouts, M4b).
-void Spiel::ruesteAus() {
-    SpielerZustand& s = z_.spieler;
-    const PanzerWerte& p = werte_->panzer;
-    const float pzFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerPanzerFaktor : 1.0f;
-    s.panzerungMax = static_cast<float>(p.platten + perk_.westenPlatten) * p.punkteProPlatte * pzFaktor;
-    s.panzerung = s.panzerungMax;
-    s.ersatzPlatten = p.ersatzStart;
-    s.splitterGranaten = werte_->handgranate.splitterAnzahl + perk_.splitterGranaten;
-    s.taktischeGranaten = werte_->handgranate.taktischAnzahl + perk_.taktischeGranaten;
+// Equipment at the start of the round (with loadout perks, M4b).
+void Game::equip() {
+    PlayerState& p = s_.player;
+    const ArmorValues& a = values_->armor;
+    const float armorFactor = s_.waves.hardcore ? values_->hardcore.playerArmorFactor : 1.0f;
+    p.armorMax = static_cast<float>(a.plates + perk_.vestPlates) * a.pointsPerPlate * armorFactor;
+    p.armor = p.armorMax;
+    p.sparePlates = a.startSparePlates;
+    p.fragGrenades = values_->handGrenade.fragCount + perk_.fragGrenades;
+    p.tacticalGrenades = values_->handGrenade.tacticalCount + perk_.tacticalGrenades;
 }
 
-int Spiel::gleichzeitigErlaubt() const {
-    const WellenWerte& w = werte_->wellen;
-    const int basis = z_.wellen.welle >= w.spaetAbWelle ? w.gleichzeitigSpaet : w.gleichzeitig;
-    if (!koopAktiv_) return basis;
-    const int extra = std::max(anzahlKoopSpieler() - 1, 0) * 4;
-    return std::min(basis + extra, 56);
+int Game::maxSimultaneousEnemies() const {
+    const WaveValues& w = values_->waves;
+    const int base = s_.waves.wave >= w.lateFromWave ? w.maxActiveLate : w.maxActive;
+    if (!coopActive_) return base;
+    const int extra = std::max(coopPlayerCount() - 1, 0) * 4;
+    return std::min(base + extra, 56);
 }
 
-bool Spiel::istBossWelle(int welle) const {
-    const BossWelleWerte& bw = werte_->bossWelle;
-    return bw.abWelle > 0 && welle >= bw.abWelle && (welle - bw.abWelle) % std::max(bw.alleWellen, 1) == 0;
+bool Game::isBossWave(int wave) const {
+    const BossWaveValues& bw = values_->bossWave;
+    return bw.fromWave > 0 && wave >= bw.fromWave && (wave - bw.fromWave) % std::max(bw.everyWaves, 1) == 0;
 }
 
-void Spiel::starteWelle(int nummer) {
-    if (!karte_.wellen) return;
-    beginneWelle(std::max(nummer, 1));
+void Game::startWave(int number) {
+    if (!map_.waves) return;
+    startWaveInternal(std::max(number, 1));
 }
 
-void Spiel::stoppeWellen() {
-    z_.wellen.phase = WellenPhase::Aus;
-    z_.wellen.risikoAngebot = WellenRisiko::Keins;
-    z_.wellen.risikoAktiv = WellenRisiko::Keins;
-    z_.wellen.risikoAngenommen = false;
-    z_.wellen.risikoStimmenMaske = 0;
-    z_.wellen.spezialVorschau = SpezialWelle::Keine;
-    z_.wellen.spezialAktiv = SpezialWelle::Keine;
-    z_.wellen.auftragArt = MiniAuftragArt::Keiner;
-    z_.wellen.auftragAktiv = false;
-    z_.wellen.auftragErledigt = false;
-    z_.wellen.auftragZielIndex = -1;
-    z_.wellen.auftragRest = 0.0f;
-    z_.wellen.auftragDauer = 0.0f;
-    z_.wellen.auftragFortschritt = 0.0f;
-    z_.wellen.uavRest = 0.0f;
-    z_.wellen.bossStromausfallRest = 0.0f;
-    z_.wellen.pausiert = false;
-    wellenPausiert_ = false;
-    auftragWarteUhr_ = 0.0f;
-    auftragFuerWelleGestartet_ = false;
-    warteschlange_.clear();
-    z_.moerserZiele.clear();
-    resetVexZustand();
-    entferneAlleSentries();
-    std::erase_if(z_.weltObjekte, [](const WeltObjekt& o) { return o.art == WeltObjektArt::NachschubKiste; });
+void Game::stopWaves() {
+    s_.waves.phase = WavePhase::Off;
+    s_.waves.riskOffer = WaveRisk::None;
+    s_.waves.riskActive = WaveRisk::None;
+    s_.waves.riskAccepted = false;
+    s_.waves.riskVotesMask = 0;
+    s_.waves.specialPreview = SpecialWave::None;
+    s_.waves.specialActive = SpecialWave::None;
+    s_.waves.contractKind = MiniContractKind::None;
+    s_.waves.contractActive = false;
+    s_.waves.contractCompleted = false;
+    s_.waves.contractTargetIndex = -1;
+    s_.waves.contractRemaining = 0.0f;
+    s_.waves.contractDuration = 0.0f;
+    s_.waves.contractProgress = 0.0f;
+    s_.waves.uavRemaining = 0.0f;
+    s_.waves.bossBlackoutRemaining = 0.0f;
+    s_.waves.paused = false;
+    wavesPaused_ = false;
+    objectiveWaitTimer_ = 0.0f;
+    objectiveStartedForWave_ = false;
+    queue_.clear();
+    s_.mortarTargets.clear();
+    resetVexState();
+    removeAllSentries();
+    std::erase_if(s_.worldObjects, [](const WorldObject& o) { return o.kind == WorldObjectKind::SupplyCrate; });
 }
 
-void Spiel::testSetzeWellenPauseMitRisiko(int welle, WellenRisiko risiko, bool aktiviert, float schutzRest) {
-    if (!karte_.wellen) return;
-    warteschlange_.clear();
-    WellenZustand& wz = z_.wellen;
-    wz.welle = std::max(welle, 1);
-    if (aktiviert) {
-        wz.phase = WellenPhase::Kampf;
-        wz.gesamt = 12;
-        wz.uebrig = 9;
-        wz.rest = 0.0f;
-        wz.seitWellenStart = 6.0f;
-        wz.risikoAngebot = WellenRisiko::Keins;
-        wz.risikoAktiv = risiko;
-        wz.risikoAngenommen = false;
-        wz.risikoStimmenMaske = 0;
+void Game::testSetWaveBreakWithRisk(int wave, WaveRisk risk, bool activated, float protectionRemaining) {
+    if (!map_.waves) return;
+    queue_.clear();
+    WaveState& ws = s_.waves;
+    ws.wave = std::max(wave, 1);
+    if (activated) {
+        ws.phase = WavePhase::Combat;
+        ws.total = 12;
+        ws.left = 9;
+        ws.remaining = 0.0f;
+        ws.sinceWaveStart = 6.0f;
+        ws.riskOffer = WaveRisk::None;
+        ws.riskActive = risk;
+        ws.riskAccepted = false;
+        ws.riskVotesMask = 0;
     } else {
-        wz.phase = WellenPhase::Pause;
-        wz.rest = std::max(werte_->wellen.pause - 3.0f, 8.0f);
-        wz.seitWellenStart = 6.0f;
-        wz.risikoAngebot = risiko;
-        wz.risikoAktiv = WellenRisiko::Keins;
-        wz.risikoAngenommen = false;
-        wz.risikoStimmenMaske = 0;
-        aktualisiereWellenRisikoSchwelle();
+        ws.phase = WavePhase::Break;
+        ws.remaining = std::max(values_->waves.intermission - 3.0f, 8.0f);
+        ws.sinceWaveStart = 6.0f;
+        ws.riskOffer = risk;
+        ws.riskActive = WaveRisk::None;
+        ws.riskAccepted = false;
+        ws.riskVotesMask = 0;
+        updateWaveRiskThreshold();
     }
-    if (schutzRest > 0.0f) {
-        z_.spieler.aufhebSchutzRest = schutzRest;
+    if (protectionRemaining > 0.0f) {
+        s_.player.reviveShieldRemaining = protectionRemaining;
     }
 }
 
-void Spiel::aktualisiereWellenRisikoSchwelle() {
-    WellenZustand& wz = z_.wellen;
-    if (!koopAktiv_) {
-        wz.risikoStimmenMaske = static_cast<std::uint16_t>(wz.risikoStimmenMaske & 0x01u);
-        wz.risikoBenoetigt = 1;
-        if (wz.phase == WellenPhase::Pause && wz.risikoAngebot != WellenRisiko::Keins && !wz.risikoAngenommen &&
-            (wz.risikoStimmenMaske & 0x01u) != 0) {
-            wz.risikoAngenommen = true;
-            melde(EreignisArt::WellenRisikoAktiv, z_.spieler.ort, static_cast<float>(wz.risikoAngebot));
-            ereignisse_.back().wert = static_cast<int>(wz.risikoAngebot);
+void Game::updateWaveRiskThreshold() {
+    WaveState& ws = s_.waves;
+    if (!coopActive_) {
+        ws.riskVotesMask = static_cast<std::uint16_t>(ws.riskVotesMask & 0x01u);
+        ws.riskRequired = 1;
+        if (ws.phase == WavePhase::Break && ws.riskOffer != WaveRisk::None && !ws.riskAccepted &&
+            (ws.riskVotesMask & 0x01u) != 0) {
+            ws.riskAccepted = true;
+            emit(EventKind::WaveRiskActive, s_.player.pos, static_cast<float>(ws.riskOffer));
+            events_.back().value = static_cast<int>(ws.riskOffer);
         }
         return;
     }
-    std::uint16_t belegtMaske = 0;
-    int stimmen = 0;
-    for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-        if (slots_[static_cast<std::size_t>(p)].belegt) {
+    std::uint16_t occupiedMask = 0;
+    int votes = 0;
+    for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+        if (slots_[static_cast<std::size_t>(p)].occupied) {
             const std::uint16_t bit = static_cast<std::uint16_t>(1u << p);
-            belegtMaske = static_cast<std::uint16_t>(belegtMaske | bit);
-            if ((wz.risikoStimmenMaske & bit) != 0) ++stimmen;
+            occupiedMask = static_cast<std::uint16_t>(occupiedMask | bit);
+            if ((ws.riskVotesMask & bit) != 0) ++votes;
         }
     }
-    wz.risikoStimmenMaske = static_cast<std::uint16_t>(wz.risikoStimmenMaske & belegtMaske);
-    // Mehrheitsbeschluss (> 50 %): 1->1, 2->2, 3->2, 4->3, ..., 10->6 (Ammar, 28.11.2026)
-    const int spielerZahl = std::max(1, anzahlKoopSpieler());
-    const int benoetigt = (spielerZahl / 2) + 1;
-    wz.risikoBenoetigt = static_cast<std::uint8_t>(benoetigt);
-    if (wz.phase == WellenPhase::Pause && wz.risikoAngebot != WellenRisiko::Keins && !wz.risikoAngenommen &&
-        stimmen >= benoetigt) {
-        wz.risikoAngenommen = true;
-        melde(EreignisArt::WellenRisikoAktiv, z_.spieler.ort, static_cast<float>(wz.risikoAngebot));
-        ereignisse_.back().wert = static_cast<int>(wz.risikoAngebot);
-        ereignisse_.back().spieler = -1;
+    ws.riskVotesMask = static_cast<std::uint16_t>(ws.riskVotesMask & occupiedMask);
+    // Majority vote (> 50%): 1->1, 2->2, 3->2, 4->3, ..., 10->6 (Ammar, 28.11.2026)
+    const int playerCount = std::max(1, coopPlayerCount());
+    const int required = (playerCount / 2) + 1;
+    ws.riskRequired = static_cast<std::uint8_t>(required);
+    if (ws.phase == WavePhase::Break && ws.riskOffer != WaveRisk::None && !ws.riskAccepted &&
+        votes >= required) {
+        ws.riskAccepted = true;
+        emit(EventKind::WaveRiskActive, s_.player.pos, static_cast<float>(ws.riskOffer));
+        events_.back().value = static_cast<int>(ws.riskOffer);
+        events_.back().player = -1;
     }
 }
 
-float Spiel::wellenRisikoXpBonus() const {
-    if (!karte_.wellen || z_.wellen.phase != WellenPhase::Kampf) return 0.0f;
-    const WellenRisikoWerte& r = werte_->wellenRisiko;
-    switch (z_.wellen.risikoAktiv) {
-    case WellenRisiko::MehrSpezialisten: return std::max(r.spezialistenXpBonus, 0.0f);
-    case WellenRisiko::Aggressiv: return std::max(r.aggressivXpBonus, 0.0f);
-    case WellenRisiko::OhneRegeneration: return std::max(r.ohneRegenXpBonus, 0.0f);
-    case WellenRisiko::Keins: break;
+float Game::waveRiskXpBonus() const {
+    if (!map_.waves || s_.waves.phase != WavePhase::Combat) return 0.0f;
+    const WaveRiskValues& r = values_->waveRisk;
+    switch (s_.waves.riskActive) {
+    case WaveRisk::MoreSpecialists: return std::max(r.specialistsXpBonus, 0.0f);
+    case WaveRisk::Aggressive: return std::max(r.aggressiveXpBonus, 0.0f);
+    case WaveRisk::NoRegen: return std::max(r.noRegenXpBonus, 0.0f);
+    case WaveRisk::None: break;
     }
     return 0.0f;
 }
 
-void Spiel::bedieneWellenRisiko(const Eingabe& e, int spielerPlatz) {
-    if (!karte_.wellen) return;
-    WellenZustand& wz = z_.wellen;
-    if (wz.phase != WellenPhase::Pause || wz.risikoAngebot == WellenRisiko::Keins || wz.risikoAngenommen) return;
-    if (!neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WELLEN_RISIKO)) return;
-    if (spielerPlatz < 0 || spielerPlatz >= MAX_KOOP_SPIELER) return;
+void Game::handleWaveRisk(const Input& in, int playerSlot) {
+    if (!map_.waves) return;
+    WaveState& ws = s_.waves;
+    if (ws.phase != WavePhase::Break || ws.riskOffer == WaveRisk::None || ws.riskAccepted) return;
+    if (!newlyPressed(in.buttons, p_.prevButtons, BTN_WAVE_RISK)) return;
+    if (playerSlot < 0 || playerSlot >= MAX_COOP_PLAYERS) return;
 
-    const std::uint16_t bit = static_cast<std::uint16_t>(1u << spielerPlatz);
-    if ((wz.risikoStimmenMaske & bit) != 0) return;
-    wz.risikoStimmenMaske = static_cast<std::uint16_t>(wz.risikoStimmenMaske | bit);
-    aktualisiereWellenRisikoSchwelle();
+    const std::uint16_t bit = static_cast<std::uint16_t>(1u << playerSlot);
+    if ((ws.riskVotesMask & bit) != 0) return;
+    ws.riskVotesMask = static_cast<std::uint16_t>(ws.riskVotesMask | bit);
+    updateWaveRiskThreshold();
 }
 
-void Spiel::setzeWellenPausiert(bool an) {
-    if (!karte_.wellen) return;
-    wellenPausiert_ = an;
-    z_.wellen.pausiert = an;
+void Game::setWavesPaused(bool on) {
+    if (!map_.waves) return;
+    wavesPaused_ = on;
+    s_.waves.paused = on;
 }
 
-void Spiel::entferneAlleGegner() {
-    if (!karte_.wellen) return;
-    for (std::size_t i = 0; i < soldaten_.size(); ++i) {
-        SoldatIntern& intern = soldaten_[i];
-        SoldatZustand& g = z_.soldaten[i];
-        if (!g.lebt) continue;
-        if (intern.laeufer >= 0) {
-            navFuerSoldat(i).entferneLaeufer(intern.laeufer);
-            intern.laeufer = -1;
+void Game::removeAllEnemies() {
+    if (!map_.waves) return;
+    for (std::size_t i = 0; i < soldiers_.size(); ++i) {
+        SoldierInternal& intern = soldiers_[i];
+        SoldierState& g = s_.soldiers[i];
+        if (!g.alive) continue;
+        if (intern.agent >= 0) {
+            navForSoldier(i).removeAgent(intern.agent);
+            intern.agent = -1;
         }
-        if (intern.deckung >= 0 && static_cast<std::size_t>(intern.deckung) < deckungen_.size()) {
-            deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-            intern.deckung = -1;
+        if (intern.cover >= 0 && static_cast<std::size_t>(intern.cover) < covers_.size()) {
+            covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+            intern.cover = -1;
         }
-        g.lebt = false;
-        g.leiche = false;
-        g.gesundheit = 0.0f;
-        g.geblendet = 0.0f;
-        g.brennt = 0.0f;
-        intern.kampf = false;
-        intern.brandRest = 0.0f;
-        intern.frei = true;
+        g.alive = false;
+        g.corpse = false;
+        g.health = 0.0f;
+        g.blinded = 0.0f;
+        g.burning = 0.0f;
+        intern.combat = false;
+        intern.burnRem = 0.0f;
+        intern.free = true;
     }
-    warteschlange_.clear();
-    entferneAlleSentries();
-    resetVexZustand();
-    std::erase_if(z_.granaten, [](const Granate& g) { return g.vomGegner; });
-    z_.wellen.uebrig = 0;
+    queue_.clear();
+    removeAllSentries();
+    resetVexState();
+    std::erase_if(s_.grenades, [](const Grenade& g) { return g.fromEnemy; });
+    s_.waves.left = 0;
 }
 
-void Spiel::springeZuWelle(int nummer) {
-    if (!karte_.wellen) return;
-    entferneAlleGegner();
-    stelleFaesserAuf();
-    setzeWellenPausiert(false);
-    beginneWelle(std::max(nummer, 1));
+void Game::jumpToWave(int number) {
+    if (!map_.waves) return;
+    removeAllEnemies();
+    placeBarrels();
+    setWavesPaused(false);
+    startWaveInternal(std::max(number, 1));
 }
 
-void Spiel::ueberspringeWelle() {
-    if (!karte_.wellen) return;
-    springeZuWelle(std::max(z_.wellen.welle + 1, 1));
+void Game::skipWave() {
+    if (!map_.waves) return;
+    jumpToWave(std::max(s_.waves.wave + 1, 1));
 }
 
-int Spiel::spawneGegnerImSandkasten(GegnerTyp typ) {
-    if (!karte_.wellen || !nav_.bereit()) return -1;
-    if (typ == GegnerTyp::KommandantVex && z_.vex.aktiv && z_.vex.soldatIndex >= 0 &&
-        static_cast<std::size_t>(z_.vex.soldatIndex) < z_.soldaten.size() &&
-        z_.soldaten[static_cast<std::size_t>(z_.vex.soldatIndex)].lebt) {
+int Game::spawnEnemyInSandbox(EnemyType type) {
+    if (!map_.waves || !nav_.ready()) return -1;
+    if (type == EnemyType::CommanderVex && s_.vex.active && s_.vex.soldierIndex >= 0 &&
+        static_cast<std::size_t>(s_.vex.soldierIndex) < s_.soldiers.size() &&
+        s_.soldiers[static_cast<std::size_t>(s_.vex.soldierIndex)].alive) {
         return -1;
     }
-    const Vec3 spielerOrt = z_.spieler.ort;
-    const Vec3 vorn{std::sin(z_.spieler.gier), 0.0f, std::cos(z_.spieler.gier)};
-    const Vec3 rechts{-std::cos(z_.spieler.gier), 0.0f, std::sin(z_.spieler.gier)};
-    const Navigation& zielNav = navFuer(typ);
-    const bool meideGebaeude = typ == GegnerTyp::Sniper || typ == GegnerTyp::KommandantVex;
+    const Vec3 playerPos = s_.player.pos;
+    const Vec3 fwd{std::sin(s_.player.yaw), 0.0f, std::cos(s_.player.yaw)};
+    const Vec3 right{-std::cos(s_.player.yaw), 0.0f, std::sin(s_.player.yaw)};
+    const Navigation& targetNav = navFor(type);
+    const bool avoidBldgs = type == EnemyType::Sniper || type == EnemyType::CommanderVex;
 
-    auto platzFrei = [&](Vec3 p) {
-        if (abstandWaagerecht(p, spielerOrt) < 4.5f) return false;
-        for (const SoldatZustand& g : z_.soldaten) {
-            if (!g.lebt) continue;
-            if (abstandWaagerecht(p, g.figur.pos) < 1.15f && std::abs(p.y - g.figur.pos.y) < 1.8f) return false;
+    auto spotFree = [&](Vec3 p) {
+        if (horizontalDistance(p, playerPos) < 4.5f) return false;
+        for (const SoldierState& g : s_.soldiers) {
+            if (!g.alive) continue;
+            if (horizontalDistance(p, g.figure.pos) < 1.15f && std::abs(p.y - g.figure.pos.y) < 1.8f) return false;
         }
         return true;
     };
 
-    std::optional<Vec3> ziel;
-    const float distanzenNormal[] = {12.0f, 16.0f, 9.0f, 20.0f, 7.0f};
-    const float distanzenFern[] = {20.0f, 15.0f, 26.0f, 12.0f, 9.0f};
-    const float* distanzen = (typ == GegnerTyp::Sniper || typ == GegnerTyp::Grenadier) ? distanzenFern : distanzenNormal;
-    const float seiten[] = {0.0f, 2.2f, -2.2f, 4.5f, -4.5f};
+    std::optional<Vec3> target;
+    const float distsNormal[] = {12.0f, 16.0f, 9.0f, 20.0f, 7.0f};
+    const float distsFar[] = {20.0f, 15.0f, 26.0f, 12.0f, 9.0f};
+    const float* dists = (type == EnemyType::Sniper || type == EnemyType::Grenadier) ? distsFar : distsNormal;
+    const float sides[] = {0.0f, 2.2f, -2.2f, 4.5f, -4.5f};
 
-    for (int d = 0; d < 5 && !ziel; ++d) {
-        for (float s : seiten) {
-            const Vec3 wunsch = spielerOrt + vorn * distanzen[d] + rechts * s;
-            const auto punkt = zielNav.naechsterPunkt(wunsch, 3.0f, false, meideGebaeude);
-            if (!punkt) continue;
-            if (meideGebaeude && imGebaeude(*punkt)) continue;
-            if (!platzFrei(*punkt)) continue;
-            ziel = *punkt;
+    for (int d = 0; d < 5 && !target; ++d) {
+        for (float s : sides) {
+            const Vec3 wish = playerPos + fwd * dists[d] + right * s;
+            const auto pt = targetNav.nearestPoint(wish, 3.0f, false, avoidBldgs);
+            if (!pt) continue;
+            if (avoidBldgs && inBuilding(*pt)) continue;
+            if (!spotFree(*pt)) continue;
+            target = *pt;
             break;
         }
     }
-    if (!ziel) {
-        for (int versuch = 0; versuch < 12 && !ziel; ++versuch) {
-            const auto punkt = zielNav.zufallsPunkt(spielerOrt, 20.0f, zufall_);
-            if (!punkt) continue;
-            if (meideGebaeude && imGebaeude(*punkt)) continue;
-            if (platzFrei(*punkt)) ziel = *punkt;
+    if (!target) {
+        for (int attempt = 0; attempt < 12 && !target; ++attempt) {
+            const auto pt = targetNav.randomPoint(playerPos, 20.0f, rng_);
+            if (!pt) continue;
+            if (avoidBldgs && inBuilding(*pt)) continue;
+            if (spotFree(*pt)) target = *pt;
         }
     }
-    if (!ziel) {
-        if (const auto verteilt = verteileAufKarte(meideGebaeude, &zielNav)) ziel = *verteilt;
+    if (!target) {
+        if (const auto spread = scatterOnMap(avoidBldgs, &targetNav)) target = *spread;
     }
-    int nummer = -1;
-    if (ziel) {
-        nummer = belegePlatz(typ, *ziel, gierZu(*ziel, spielerOrt));
-    } else if (erscheineGegner(typ)) {
-        for (int i = static_cast<int>(z_.soldaten.size()) - 1; i >= 0; --i) {
-            if (z_.soldaten[static_cast<std::size_t>(i)].lebt && z_.soldaten[static_cast<std::size_t>(i)].typ == typ) {
-                nummer = i;
+    int index = -1;
+    if (target) {
+        index = occupySlot(type, *target, yawTo(*target, playerPos));
+    } else if (spawnEnemyInWave(type)) {
+        for (int i = static_cast<int>(s_.soldiers.size()) - 1; i >= 0; --i) {
+            if (s_.soldiers[static_cast<std::size_t>(i)].alive && s_.soldiers[static_cast<std::size_t>(i)].type == type) {
+                index = i;
                 break;
             }
         }
     }
-    if (nummer >= 0 && z_.wellen.phase == WellenPhase::Kampf) {
-        ++z_.wellen.uebrig;
-        ++z_.wellen.gesamt;
+    if (index >= 0 && s_.waves.phase == WavePhase::Combat) {
+        ++s_.waves.left;
+        ++s_.waves.total;
     }
-    return nummer;
+    return index;
 }
 
-int Spiel::spawneVexImSandkasten(int phase, bool sofortGelandet) {
-    if (!karte_.wellen || !nav_.bereit()) return -1;
-    if (z_.vex.aktiv && z_.vex.soldatIndex >= 0 &&
-        static_cast<std::size_t>(z_.vex.soldatIndex) < z_.soldaten.size() &&
-        z_.soldaten[static_cast<std::size_t>(z_.vex.soldatIndex)].lebt) {
+int Game::spawnVexInSandbox(int phase, bool landedImmediately) {
+    if (!map_.waves || !nav_.ready()) return -1;
+    if (s_.vex.active && s_.vex.soldierIndex >= 0 &&
+        static_cast<std::size_t>(s_.vex.soldierIndex) < s_.soldiers.size() &&
+        s_.soldiers[static_cast<std::size_t>(s_.vex.soldierIndex)].alive) {
         return -1;
     }
-    bossFinaleAusstehend_ = false;
-    bossAnkuendigungAktiv_ = false;
-    bossAnkuendigungRest_ = 0.0f;
-    const int nummer = spawneGegnerImSandkasten(GegnerTyp::KommandantVex);
-    if (nummer < 0) return -1;
-    initialisiereVexZustand(nummer, phase, sofortGelandet);
-    if (sofortGelandet) beginneKampf(static_cast<std::size_t>(nummer), true);
-    melde(EreignisArt::VexAnkuendigung, z_.soldaten[static_cast<std::size_t>(nummer)].figur.pos, 1.0f);
-    if (koopAktiv_) ereignisse_.back().spieler = -1;
-    return nummer;
+    bossFinalePending_ = false;
+    bossAnnouncementActive_ = false;
+    bossAnnouncementRem_ = 0.0f;
+    const int index = spawnEnemyInSandbox(EnemyType::CommanderVex);
+    if (index < 0) return -1;
+    initVexState(index, phase, landedImmediately);
+    if (landedImmediately) startCombat(static_cast<std::size_t>(index), true);
+    emit(EventKind::VexAnnounce, s_.soldiers[static_cast<std::size_t>(index)].figure.pos, 1.0f);
+    if (coopActive_) events_.back().player = -1;
+    return index;
 }
 
-void Spiel::testLeereRegulaereWelle() {
-    if (!karte_.wellen) return;
-    for (std::size_t i = 0; i < soldaten_.size(); ++i) {
-        SoldatIntern& intern = soldaten_[i];
-        SoldatZustand& g = z_.soldaten[i];
-        if (!g.lebt || g.typ == GegnerTyp::KommandantVex) continue;
-        if (intern.laeufer >= 0) {
-            navFuerSoldat(i).entferneLaeufer(intern.laeufer);
-            intern.laeufer = -1;
+void Game::testClearRegularWave() {
+    if (!map_.waves) return;
+    for (std::size_t i = 0; i < soldiers_.size(); ++i) {
+        SoldierInternal& intern = soldiers_[i];
+        SoldierState& g = s_.soldiers[i];
+        if (!g.alive || g.type == EnemyType::CommanderVex) continue;
+        if (intern.agent >= 0) {
+            navForSoldier(i).removeAgent(intern.agent);
+            intern.agent = -1;
         }
-        if (intern.deckung >= 0 && static_cast<std::size_t>(intern.deckung) < deckungen_.size()) {
-            deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-            intern.deckung = -1;
+        if (intern.cover >= 0 && static_cast<std::size_t>(intern.cover) < covers_.size()) {
+            covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+            intern.cover = -1;
         }
-        g.lebt = false;
-        g.leiche = false;
-        g.gesundheit = 0.0f;
-        intern.kampf = false;
-        intern.frei = true;
+        g.alive = false;
+        g.corpse = false;
+        g.health = 0.0f;
+        intern.combat = false;
+        intern.free = true;
     }
-    warteschlange_.clear();
-    z_.wellen.uebrig = lebendeSoldaten();
+    queue_.clear();
+    s_.waves.left = livingSoldiers();
 }
 
-int Spiel::spawneVexFuerBossWelle(int nummer, Vec3 ort) {
-    Vec3 blickZiel = z_.spieler.ort;
-    if (koopAktiv_) {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            if (slots_[static_cast<std::size_t>(p)].belegt) {
-                blickZiel = slots_[static_cast<std::size_t>(p)].spieler.ort;
+int Game::spawnVexForBossWave(int number, Vec3 pos) {
+    Vec3 lookTarget = s_.player.pos;
+    if (coopActive_) {
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            if (slots_[static_cast<std::size_t>(p)].occupied) {
+                lookTarget = slots_[static_cast<std::size_t>(p)].player.pos;
                 break;
             }
         }
     }
-    const int vexIdx = belegePlatz(GegnerTyp::KommandantVex, ort, gierZu(ort, blickZiel));
+    const int vexIdx = occupySlot(EnemyType::CommanderVex, pos, yawTo(pos, lookTarget));
     if (vexIdx >= 0) {
-        const BossWelleWerte& bw = werte_->bossWelle;
-        const int bossIndex = std::max((nummer - bw.abWelle) / std::max(bw.alleWellen, 1), 0);
-        const int spielerZahl = std::max(anzahlKoopSpieler(), 1);
-        const float hpSkala = (1.0f + static_cast<float>(bossIndex) * std::max(bw.bossHpZuwachsProBoss, 0.0f)) *
-                              koopSkala(bw.koopHpFaktorProSpieler, spielerZahl);
-        SoldatZustand& vx = z_.soldaten[static_cast<std::size_t>(vexIdx)];
-        SoldatIntern& vxi = soldaten_[static_cast<std::size_t>(vexIdx)];
-        vx.gesundheit = werte_->kommandantVex.gesundheit * hpSkala;
-        vx.maxGesundheit = vx.gesundheit;
-        vxi.maxGesundheit = vx.gesundheit;
-        vxi.garantierteBeute = true;
-        initialisiereVexZustand(vexIdx, 1, false);
+        const BossWaveValues& bw = values_->bossWave;
+        const int bossIndex = std::max((number - bw.fromWave) / std::max(bw.everyWaves, 1), 0);
+        const int playerCount = std::max(coopPlayerCount(), 1);
+        const float hpScale = (1.0f + static_cast<float>(bossIndex) * std::max(bw.hpGrowthPerBoss, 0.0f)) *
+                              coopScale(bw.coopHpFactorPerPlayer, playerCount);
+        SoldierState& vx = s_.soldiers[static_cast<std::size_t>(vexIdx)];
+        SoldierInternal& vxi = soldiers_[static_cast<std::size_t>(vexIdx)];
+        vx.health = values_->commanderVex.health * hpScale;
+        vx.maxHealth = vx.health;
+        vxi.maxHealth = vx.health;
+        vxi.guaranteedLoot = true;
+        initVexState(vexIdx, 1, false);
     }
     return vexIdx;
 }
 
-void Spiel::heileUndPlattenVoll() {
-    SpielerZustand& s = z_.spieler;
-    const float hpFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerHpFaktor : 1.0f;
-    s.gesundheitMax = std::max(werte_->spieler.gesundheitMax * hpFaktor, 1.0f);
-    s.gesundheit = s.gesundheitMax;
-    p_.ohneTreffer = werte_->spieler.regenerationVerzoegerung;
-    if (karte_.wellen) {
-        const PanzerWerte& p = werte_->panzer;
-        const float pzFaktor = z_.wellen.hardcore ? werte_->hardcore.spielerPanzerFaktor : 1.0f;
-        s.panzerungMax = static_cast<float>(p.platten + perk_.westenPlatten) * p.punkteProPlatte * pzFaktor;
-        s.panzerung = s.panzerungMax;
-        s.ersatzPlatten = p.ersatzMax;
-        s.plattenAnteil = 0.0f;
+void Game::healAndArmorFull() {
+    PlayerState& p = s_.player;
+    const float hpFactor = s_.waves.hardcore ? values_->hardcore.playerHpFactor : 1.0f;
+    p.healthMax = std::max(values_->player.maxHealth * hpFactor, 1.0f);
+    p.health = p.healthMax;
+    p_.withoutHit = values_->player.regenDelay;
+    if (map_.waves) {
+        const ArmorValues& a = values_->armor;
+        const float armorFactor = s_.waves.hardcore ? values_->hardcore.playerArmorFactor : 1.0f;
+        p.armorMax = static_cast<float>(a.plates + perk_.vestPlates) * a.pointsPerPlate * armorFactor;
+        p.armor = p.armorMax;
+        p.sparePlates = a.maxSparePlates;
+        p.plateRatio = 0.0f;
     }
-    z_.anzeige.blendung = 0.0f;
-    z_.anzeige.pfeifen = 0.0f;
+    s_.hud.flashblind = 0.0f;
+    s_.hud.tinnitus = 0.0f;
 }
 
-void Spiel::fuelleMunitionUndGranaten() {
-    const int n = std::clamp(z_.waffenAnzahl, 2, ZUSTAND_WAFFEN_PLAETZE);
-    const int akt = std::clamp(z_.aktiveWaffe, 0, n - 1);
-    z_.waffenPlaetze[static_cast<std::size_t>(akt)] = z_.waffe;
+void Game::refillAmmoAndGrenades() {
+    const int n = std::clamp(s_.weaponCount, 2, STATE_WEAPON_SLOTS);
+    const int act = std::clamp(s_.activeWeapon, 0, n - 1);
+    s_.weaponSlots[static_cast<std::size_t>(act)] = s_.weapon;
     for (int k = 0; k < n; ++k) {
-        WaffenZustand& wz = z_.waffenPlaetze[static_cast<std::size_t>(k)];
-        wz.munition = wz.magazin;
-        wz.reserve = wz.reserveMax;
-        wz.unterlaufMunition = wz.unterlaufMagazin;
-        wz.unterlaufReserve = wz.unterlaufReserveMax;
-        wz.laedtNach = false;
-        wz.nachladeAnteil = 0.0f;
+        WeaponState& ws = s_.weaponSlots[static_cast<std::size_t>(k)];
+        ws.ammo = ws.magazine;
+        ws.reserve = ws.reserveMax;
+        ws.underbarrelAmmo = ws.underbarrelMag;
+        ws.underbarrelReserve = ws.underbarrelReserveMax;
+        ws.reloading = false;
+        ws.reloadRatio = 0.0f;
     }
-    z_.waffe = z_.waffenPlaetze[static_cast<std::size_t>(akt)];
-    z_.ruhendeWaffe = z_.waffenPlaetze[static_cast<std::size_t>((akt + 1) % n)];
-    p_.nachladeRest = 0.0f;
-    if (karte_.wellen) {
-        z_.spieler.splitterGranaten = std::max(z_.spieler.splitterGranaten, werte_->handgranate.splitterAnzahl + perk_.splitterGranaten);
-        z_.spieler.taktischeGranaten = std::max(z_.spieler.taktischeGranaten, werte_->handgranate.taktischAnzahl + perk_.taktischeGranaten);
+    s_.weapon = s_.weaponSlots[static_cast<std::size_t>(act)];
+    s_.stowedWeapon = s_.weaponSlots[static_cast<std::size_t>((act + 1) % n)];
+    p_.reloadRem = 0.0f;
+    if (map_.waves) {
+        s_.player.fragGrenades = std::max(s_.player.fragGrenades, values_->handGrenade.fragCount + perk_.fragGrenades);
+        s_.player.tacticalGrenades = std::max(s_.player.tacticalGrenades, values_->handGrenade.tacticalCount + perk_.tacticalGrenades);
     }
 }
 
-void Spiel::ruesteNeuAus() {
-    if (karte_.wellen) ruesteAus();
+void Game::reequip() {
+    if (map_.waves) equip();
 }
 
-void Spiel::beendeRundeJetzt() {
-    WellenZustand& wz = z_.wellen;
-    if (wz.phase == WellenPhase::Aus || wz.phase == WellenPhase::Ende) return;
-    if (koopAktiv_) {
-        // Auf dem Server (Online-Solo): erst im nächsten Takt, damit die Meldung „Runde vorbei“ mit den übrigen
-        // Ereignissen dieses Takts beim Spieler ankommt (steuereWellen). Bis zum 24.11.2026 tat der Aufruf hier
-        // gar nichts: Der Server buchte die Runde, ließ sie aber weiterlaufen, und beim Spieler erschien keine
-        // Auswertung.
-        rundeVonHandBeenden_ = true;
+void Game::endRoundNow() {
+    WaveState& ws = s_.waves;
+    if (ws.phase == WavePhase::Off || ws.phase == WavePhase::End) return;
+    if (coopActive_) {
+        // On server (online solo): defer to next tick so "Round over" arrives at the player
+        // together with the rest of that tick's events (updateWaves). Until 24.11.2026 calling this
+        // did nothing: server booked the round, let it keep running, and no summary appeared.
+        endRoundManually_ = true;
         return;
     }
-    wz.phase = WellenPhase::Ende;
-    warteschlange_.clear();
-    entferneAlleSentries();
-    melde(EreignisArt::RundeVorbei, z_.spieler.ort, static_cast<float>(wz.welle));
+    ws.phase = WavePhase::End;
+    queue_.clear();
+    removeAllSentries();
+    emit(EventKind::RoundOver, s_.player.pos, static_cast<float>(ws.wave));
 }
 
-void Spiel::beginneWelle(int nummer) {
-    const WellenWerte& w = werte_->wellen;
-    WellenZustand& wz = z_.wellen;
-    wz.welle = nummer;
-    // Wellenrisiko („Doppelt oder Nichts“): Wenn in der Pause angenommen, gilt es genau für diese Welle.
-    if (wz.risikoAngenommen && wz.risikoAngebot != WellenRisiko::Keins) {
-        wz.risikoAktiv = wz.risikoAngebot;
+void Game::startWaveInternal(int number) {
+    const WaveValues& w = values_->waves;
+    WaveState& ws = s_.waves;
+    ws.wave = number;
+    // Wave risk ("Double or Nothing"): if accepted during pause, applies to this wave only.
+    if (ws.riskAccepted && ws.riskOffer != WaveRisk::None) {
+        ws.riskActive = ws.riskOffer;
     } else {
-        wz.risikoAktiv = WellenRisiko::Keins;
+        ws.riskActive = WaveRisk::None;
     }
-    wz.risikoAngebot = WellenRisiko::Keins;
-    wz.risikoAngenommen = false;
-    wz.risikoStimmenMaske = 0;
-    wz.risikoBenoetigt = 1;
-    // Mini-Auftrag für die neue Welle sauber zurücksetzen.
-    wz.auftragArt = MiniAuftragArt::Keiner;
-    wz.auftragAktiv = false;
-    wz.auftragErledigt = false;
-    wz.auftragZielIndex = -1;
-    wz.auftragOrt = {};
-    wz.auftragRest = 0.0f;
-    wz.auftragDauer = 0.0f;
-    wz.auftragFortschritt = 0.0f;
-    auftragWarteUhr_ = 0.0f;
-    auftragFuerWelleGestartet_ = false;
-    resetVexZustand();
-    std::erase_if(z_.weltObjekte, [](const WeltObjekt& o) { return o.art == WeltObjektArt::NachschubKiste; });
-    // Spezial-Welle (v9): angekündigte Vorschau aus der Pause aktivieren (bei Boss-Wellen unterdrückt).
-    wendeSpezialWelleAn(nummer);
-    if (istBossWelle(nummer)) {
-        // Variante A: Boss-Welle startet zuerst regulär mit normalen Gegnern; Kommandant VEX erscheint nach
-        // dem letzten regulären Gegner + dramatischer Boss-Ankündigung (start_verzoegerung).
-        wz.spezialAktiv = SpezialWelle::Keine;
-        wz.spezialVorschau = SpezialWelle::Keine;
-        bossFinaleAusstehend_ = true;
+    ws.riskOffer = WaveRisk::None;
+    ws.riskAccepted = false;
+    ws.riskVotesMask = 0;
+    ws.riskRequired = 1;
+    // Cleanly reset mini-objective for the new wave.
+    ws.contractKind = MiniContractKind::None;
+    ws.contractActive = false;
+    ws.contractCompleted = false;
+    ws.contractTargetIndex = -1;
+    ws.contractPos = {};
+    ws.contractRemaining = 0.0f;
+    ws.contractDuration = 0.0f;
+    ws.contractProgress = 0.0f;
+    objectiveWaitTimer_ = 0.0f;
+    objectiveStartedForWave_ = false;
+    resetVexState();
+    std::erase_if(s_.worldObjects, [](const WorldObject& o) { return o.kind == WorldObjectKind::SupplyCrate; });
+    // Special wave (v9): activate announced preview from pause (suppressed on boss waves).
+    applySpecialWave(number);
+    if (isBossWave(number)) {
+        // Variant A: boss wave starts regularly with normal enemies first; Commander VEX arrives after
+        // the last regular enemy + dramatic boss announcement (startDelay).
+        ws.specialActive = SpecialWave::None;
+        ws.specialPreview = SpecialWave::None;
+        bossFinalePending_ = true;
     }
-    const int basisGegner = w.gegnerStart + w.gegnerProWelle * (nummer - 1);
-    if (koopAktiv_) {
-        const float skalierung = 1.0f + 0.5f * static_cast<float>(std::max(anzahlKoopSpieler() - 1, 0));
-        wz.gesamt = static_cast<int>(std::lround(static_cast<float>(basisGegner) * skalierung));
+    const int baseEnemies = w.startEnemies + w.enemiesPerWave * (number - 1);
+    if (coopActive_) {
+        const float scaling = 1.0f + 0.5f * static_cast<float>(std::max(coopPlayerCount() - 1, 0));
+        ws.total = static_cast<int>(std::lround(static_cast<float>(baseEnemies) * scaling));
     } else {
-        wz.gesamt = basisGegner;
+        ws.total = baseEnemies;
     }
-    FortschrittsEreignis fe; // „Erreiche Welle N“ (M4b)
-    fe.art = FortschrittsEreignis::Art::Welle;
-    fe.welle = nummer;
-    fe.spieler = koopAktiv_ ? -1 : 0;
-    fortschritt_.push_back(fe);
-    warteschlange_.clear();
-    if (wz.spezialAktiv == SpezialWelle::Ueberfall) {
-        // Spezial-Welle „Überfall“: schnelle Blitz-Welle dominiert von Stürmern & Infiltratoren.
-        const float anteil = std::clamp(werte_->spezialWellen.ueberfallStuermerAnteil, 0.1f, 0.95f);
-        const int stuermerZahl = std::clamp(static_cast<int>(std::lround(static_cast<float>(wz.gesamt) * anteil)), 0, wz.gesamt);
-        const int infiltZahl = std::max(wz.gesamt - stuermerZahl, 0);
-        for (int i = 0; i < stuermerZahl; ++i) warteschlange_.push_back(GegnerTyp::Stuermer);
-        for (int i = 0; i < infiltZahl; ++i) warteschlange_.push_back(GegnerTyp::Infiltrator);
+    ProgressEvent pe; // "Reach Wave N" (M4b)
+    pe.kind = ProgressEvent::Kind::Wave;
+    pe.wave = number;
+    pe.player = coopActive_ ? -1 : 0;
+    progress_.push_back(pe);
+    queue_.clear();
+    if (ws.specialActive == SpecialWave::Ambush) {
+        // Special wave "Ambush": fast blitz wave dominated by Rushers & Infiltrators.
+        const float frac = std::clamp(values_->specialWaves.ambushRusherRatio, 0.1f, 0.95f);
+        const int rusherCount = std::clamp(static_cast<int>(std::lround(static_cast<float>(ws.total) * frac)), 0, ws.total);
+        const int infiltCount = std::max(ws.total - rusherCount, 0);
+        for (int i = 0; i < rusherCount; ++i) queue_.push_back(EnemyType::Rusher);
+        for (int i = 0; i < infiltCount; ++i) queue_.push_back(EnemyType::Infiltrator);
     } else {
-        int gepanzerte = nummer >= w.gepanzerteAbWelle ? 1 + (nummer - w.gepanzerteAbWelle) / std::max(w.gepanzerteAlle, 1) : 0;
-        int stuermer = nummer >= w.stuermerAbWelle
-                           ? static_cast<int>(std::lround(static_cast<float>(wz.gesamt) * w.stuermerAnteil))
-                           : 0;
-        gepanzerte = std::min(gepanzerte, wz.gesamt);
-        stuermer = std::min(stuermer, wz.gesamt - gepanzerte);
-        // Neue Gegner (24.11.2026): Jeder Typ kommt ab seiner Welle, alle paar Wellen einer mehr, bis zu seinem
-        // Höchstwert. Sie ersetzen Söldner, zusammen aber höchstens die Hälfte von ihnen (die Masse bleibt Masse).
-        // Fair reihum verteilen, damit bei vielen Spezialisten kein späterer Typ (Bomber, Schildträger) leer ausgeht.
-        int platz = std::max((wz.gesamt - gepanzerte - stuermer) / 2, 0);
-        auto wunsch = [&](int ab, int alle, int hoechstens) {
-            return nummer >= ab ? std::max(std::min(1 + (nummer - ab) / std::max(alle, 1), hoechstens), 0) : 0;
+        int armored = number >= w.armoredFromWave ? 1 + (number - w.armoredFromWave) / std::max(w.armoredEvery, 1) : 0;
+        int rushers = number >= w.rusherFromWave
+                          ? static_cast<int>(std::lround(static_cast<float>(ws.total) * w.rusherRatio))
+                          : 0;
+        armored = std::min(armored, ws.total);
+        rushers = std::min(rushers, ws.total - armored);
+        // New enemies (24.11.2026): each type enters from its wave, one more every few waves up to its cap.
+        // They replace soldiers, together at most half of them (the bulk remains regular infantry).
+        // Distribute round-robin so later types (Bomber, Shieldbearer) don't get starved when specialists abound.
+        int slots = std::max((ws.total - armored - rushers) / 2, 0);
+        auto desired = [&](int from, int every, int maxCount) {
+            return number >= from ? std::max(std::min(1 + (number - from) / std::max(every, 1), maxCount), 0) : 0;
         };
-        const std::array<GegnerTyp, 9> spezTyp = {GegnerTyp::Juggernaut, GegnerTyp::Sniper,     GegnerTyp::Grenadier,
-                                                  GegnerTyp::Infiltrator, GegnerTyp::Schildtraeger, GegnerTyp::Pyromane,
-                                                  GegnerTyp::Phantom,    GegnerTyp::Techniker,  GegnerTyp::Bomber};
-        const std::array<int, 9> spezWunsch = {
-            wunsch(w.juggernautAbWelle, w.juggernautAlle, w.juggernautMax),
-            wunsch(w.sniperAbWelle, w.sniperAlle, w.sniperMax),
-            wunsch(w.grenadierAbWelle, w.grenadierAlle, w.grenadierMax),
-            wunsch(w.infiltratorAbWelle, w.infiltratorAlle, w.infiltratorMax),
-            wunsch(w.schildtraegerAbWelle, w.schildtraegerAlle, w.schildtraegerMax),
-            wunsch(w.pyromaneAbWelle, w.pyromaneAlle, w.pyromaneMax),
-            wunsch(w.phantomAbWelle, w.phantomAlle, w.phantomMax),
-            wunsch(w.technikerAbWelle, w.technikerAlle, w.technikerMax),
-            wunsch(w.bomberAbWelle, w.bomberAlle, w.bomberMax),
+        const std::array<EnemyType, 9> specType = {EnemyType::Juggernaut, EnemyType::Sniper,       EnemyType::Grenadier,
+                                                   EnemyType::Infiltrator, EnemyType::Shieldbearer, EnemyType::Pyro,
+                                                   EnemyType::Phantom,     EnemyType::Technician,   EnemyType::Bomber};
+        const std::array<int, 9> specDesired = {
+            desired(w.juggernautFromWave, w.juggernautEvery, w.juggernautMax),
+            desired(w.sniperFromWave, w.sniperEvery, w.sniperMax),
+            desired(w.grenadierFromWave, w.grenadierEvery, w.grenadierMax),
+            desired(w.infiltratorFromWave, w.infiltratorEvery, w.infiltratorMax),
+            desired(w.shieldbearerFromWave, w.shieldbearerEvery, w.shieldbearerMax),
+            desired(w.pyroFromWave, w.pyroEvery, w.pyroMax),
+            desired(w.phantomFromWave, w.phantomEvery, w.phantomMax),
+            desired(w.technicianFromWave, w.technicianEvery, w.technicianMax),
+            desired(w.bomberFromWave, w.bomberEvery, w.bomberMax),
         };
-        std::array<int, 9> spezZahl{};
-        while (platz > 0) {
-            bool vergeben = false;
-            for (std::size_t k = 0; k < spezTyp.size() && platz > 0; ++k) {
-                if (spezZahl[k] < spezWunsch[k]) {
-                    ++spezZahl[k];
-                    --platz;
-                    vergeben = true;
+        std::array<int, 9> specCount{};
+        while (slots > 0) {
+            bool assigned = false;
+            for (std::size_t k = 0; k < specType.size() && slots > 0; ++k) {
+                if (specCount[k] < specDesired[k]) {
+                    ++specCount[k];
+                    --slots;
+                    assigned = true;
                 }
             }
-            if (!vergeben) break;
+            if (!assigned) break;
         }
-        // Spezial-Welle „Juggernaut-Einsatz“: garantierter Juggernaut-Boss + Eskorte (Grenadiere/Gepanzerte).
-        if (wz.spezialAktiv == SpezialWelle::JuggernautEinsatz && wz.gesamt > 0) {
+        // Special wave "Juggernaut Assault": guaranteed Juggernaut boss + escort (Grenadiers/Armored).
+        if (ws.specialActive == SpecialWave::JuggernautDeploy && ws.total > 0) {
             const int minJugg =
-                std::clamp(1 + std::max(0, (nummer - werte_->spezialWellen.abWelle) / 6), 1, std::max(1, w.juggernautMax));
-            spezZahl[0] = std::max(spezZahl[0], std::min(minJugg, wz.gesamt));
-            if (wz.gesamt >= 4) spezZahl[2] = std::max(spezZahl[2], 1); // Grenadier-Eskorte
-            if (wz.gesamt >= 6) gepanzerte = std::max(gepanzerte, 1);   // Gepanzerter-Eskorte
-            int summe = gepanzerte + stuermer;
-            for (int n : spezZahl) summe += n;
-            while (summe > wz.gesamt && stuermer > 0) {
-                --stuermer;
-                --summe;
+                std::clamp(1 + std::max(0, (number - values_->specialWaves.fromWave) / 6), 1, std::max(1, w.juggernautMax));
+            specCount[0] = std::max(specCount[0], std::min(minJugg, ws.total));
+            if (ws.total >= 4) specCount[2] = std::max(specCount[2], 1); // Grenadier escort
+            if (ws.total >= 6) armored = std::max(armored, 1);          // Armored escort
+            int sum = armored + rushers;
+            for (int n : specCount) sum += n;
+            while (sum > ws.total && rushers > 0) {
+                --rushers;
+                --sum;
             }
-            while (summe > wz.gesamt && gepanzerte > 1) {
-                --gepanzerte;
-                --summe;
+            while (sum > ws.total && armored > 1) {
+                --armored;
+                --sum;
             }
-            for (std::size_t k = spezTyp.size(); k > 1 && summe > wz.gesamt; --k) {
-                while (summe > wz.gesamt && spezZahl[k - 1] > 0) {
-                    --spezZahl[k - 1];
-                    --summe;
+            for (std::size_t k = specType.size(); k > 1 && sum > ws.total; --k) {
+                while (sum > ws.total && specCount[k - 1] > 0) {
+                    --specCount[k - 1];
+                    --sum;
                 }
             }
         }
-        for (int i = 0; i < gepanzerte; ++i) warteschlange_.push_back(GegnerTyp::Gepanzerter);
-        for (int i = 0; i < stuermer; ++i) warteschlange_.push_back(GegnerTyp::Stuermer);
-        for (std::size_t k = 0; k < spezTyp.size(); ++k) {
-            for (int i = 0; i < spezZahl[k]; ++i) warteschlange_.push_back(spezTyp[k]);
+        for (int i = 0; i < armored; ++i) queue_.push_back(EnemyType::Armored);
+        for (int i = 0; i < rushers; ++i) queue_.push_back(EnemyType::Rusher);
+        for (std::size_t k = 0; k < specType.size(); ++k) {
+            for (int i = 0; i < specCount[k]; ++i) queue_.push_back(specType[k]);
         }
     }
-    // Wellenrisiko „Mehr Spezialisten“: zusätzliche Spezialisten deterministisch über die Saat einmischen.
-    if (wz.risikoAktiv == WellenRisiko::MehrSpezialisten && werte_->wellenRisiko.spezialistenExtra > 0) {
-        static constexpr GegnerTyp SPEZ_POOL[] = {
-            GegnerTyp::Gepanzerter, GegnerTyp::Infiltrator,   GegnerTyp::Grenadier,
-            GegnerTyp::Sniper,      GegnerTyp::Bomber,        GegnerTyp::Schildtraeger,
+    // Wave risk "More Specialists": deterministically mix in extra specialists via rng_.
+    if (ws.riskActive == WaveRisk::MoreSpecialists && values_->waveRisk.extraSpecialists > 0) {
+        static constexpr EnemyType SPEC_POOL[] = {
+            EnemyType::Armored, EnemyType::Infiltrator, EnemyType::Grenadier,
+            EnemyType::Sniper,  EnemyType::Bomber,      EnemyType::Shieldbearer,
         };
-        const int extra = werte_->wellenRisiko.spezialistenExtra;
-        wz.gesamt += extra;
+        const int extra = values_->waveRisk.extraSpecialists;
+        ws.total += extra;
         for (int i = 0; i < extra; ++i) {
-            const GegnerTyp typ = SPEZ_POOL[zufall_.ganzzahl(static_cast<std::uint32_t>(std::size(SPEZ_POOL)))];
-            warteschlange_.push_back(typ);
+            const EnemyType type = SPEC_POOL[rng_.nextInt(static_cast<std::uint32_t>(std::size(SPEC_POOL)))];
+            queue_.push_back(type);
         }
     }
-    while (static_cast<int>(warteschlange_.size()) < wz.gesamt) warteschlange_.push_back(GegnerTyp::Soldat);
-    // Mischen (fest durch die Saat), damit die Spezialisten nicht alle zuerst kommen.
-    for (std::size_t i = warteschlange_.size(); i > 1; --i) {
-        std::swap(warteschlange_[i - 1], warteschlange_[zufall_.ganzzahl(static_cast<std::uint32_t>(i))]);
+    while (static_cast<int>(queue_.size()) < ws.total) queue_.push_back(EnemyType::Soldier);
+    // Shuffle (deterministically via rng_) so specialists don't all arrive first.
+    for (std::size_t i = queue_.size(); i > 1; --i) {
+        std::swap(queue_[i - 1], queue_[rng_.nextInt(static_cast<std::uint32_t>(i))]);
     }
-    wz.uebrig = wz.gesamt;
-    wz.phase = WellenPhase::Kampf;
-    wz.seitWellenStart = 0.0f;
-    wz.tor = -1; // die Tor-Ansage beginnt mit jeder Welle neu (nur Anzeige)
-    wz.torMaske = 0;
-    erscheinUhr_ = 0.0f;
-    ohneKontakt_ = 0.0f;
-    melde(EreignisArt::WelleStart, z_.spieler.ort, static_cast<float>(nummer));
-    if (koopAktiv_) ereignisse_.back().spieler = -1;
+    ws.left = ws.total;
+    ws.phase = WavePhase::Combat;
+    ws.sinceWaveStart = 0.0f;
+    ws.gate = -1; // gate announcement resets each wave (display only)
+    ws.gateMask = 0;
+    spawnTimer_ = 0.0f;
+    withoutContact_ = 0.0f;
+    emit(EventKind::WaveStart, s_.player.pos, static_cast<float>(number));
+    if (coopActive_) events_.back().player = -1;
 }
 
-// Wellenpause: Munition, Panzerung und Granaten auffüllen, Fässer neu aufstellen.
-void Spiel::fuelleNachWelle() {
-    auto fuelleEinen = [&](SpielerZustand& s, WaffenZustand& aktivW,
-                           std::array<WaffenZustand, ZUSTAND_WAFFEN_PLAETZE>& plaetze, WaffenZustand& ruhend,
-                           int aktivIdx, int waffenAnz, const PerkWirkung& pk, int platz) {
-        if (koopAktiv_ && (s.tot || s.amBodenLiegt || s.ausgeblutet)) {
-            // Koop: ausgeblutete oder am Boden liegende Spieler steigen zur nächsten Welle wieder ein.
-            s.tot = false;
-            s.amBodenLiegt = false;
-            s.ausgeblutet = false;
-            s.ausblutRest = 0.0f;
-            s.aufhebeFortschritt = 0.0f;
-            s.gesundheit = s.gesundheitMax;
-            const Vec3 start = koopStartPunkt(platz);
-            s.ort = start;
-            s.tempo = {};
-            s.bewegt = {};
-            physik_.waehleFigur(platz);
-            physik_.setzeGeduckt(false);
-            physik_.versetzeFigur(start);
+// Wave pause: refill ammo, armor and grenades, reset barrels.
+void Game::refillAfterWave() {
+    auto refillOne = [&](PlayerState& p, WeaponState& activeW,
+                         std::array<WeaponState, STATE_WEAPON_SLOTS>& slots, WeaponState& stowed,
+                         int activeIdx, int weaponCount, const PerkEffect& pk, int slot) {
+        if (coopActive_ && (p.dead || p.downed || p.bledOut)) {
+            // Co-op: bled-out or downed players rejoin for the next wave.
+            p.dead = false;
+            p.downed = false;
+            p.bledOut = false;
+            p.bleedoutRemaining = 0.0f;
+            p.reviveProgress = 0.0f;
+            p.health = p.healthMax;
+            const Vec3 start = coopSpawnPoint(slot);
+            p.pos = start;
+            p.vel = {};
+            p.moving = {};
+            physics_.selectCharacter(slot);
+            physics_.setCrouched(false);
+            physics_.teleportCharacter(start);
         }
-        if (s.tot) return;
-        const int n = std::clamp(waffenAnz, 2, ZUSTAND_WAFFEN_PLAETZE);
-        const int akt = std::clamp(aktivIdx, 0, n - 1);
-        plaetze[static_cast<std::size_t>(akt)] = aktivW;
+        if (p.dead) return;
+        const int n = std::clamp(weaponCount, 2, STATE_WEAPON_SLOTS);
+        const int act = std::clamp(activeIdx, 0, n - 1);
+        slots[static_cast<std::size_t>(act)] = activeW;
         for (int k = 0; k < n; ++k) {
-            WaffenZustand& wz = plaetze[static_cast<std::size_t>(k)];
-            wz.munition = wz.magazin;
-            wz.reserve = wz.reserveMax;
-            wz.unterlaufMunition = wz.unterlaufMagazin;
-            wz.unterlaufReserve = wz.unterlaufReserveMax;
+            WeaponState& ws = slots[static_cast<std::size_t>(k)];
+            ws.ammo = ws.magazine;
+            ws.reserve = ws.reserveMax;
+            ws.underbarrelAmmo = ws.underbarrelMag;
+            ws.underbarrelReserve = ws.underbarrelReserveMax;
         }
-        aktivW = plaetze[static_cast<std::size_t>(akt)];
-        ruhend = plaetze[static_cast<std::size_t>((akt + 1) % n)];
-        s.panzerung = s.panzerungMax;
-        // Ammar (23.11.2026): Zu jeder neuen Welle gibt es +2 Ersatzplatten dazu (bis zum Maximum; Titan-Bonusplatten bleiben erhalten).
-        s.ersatzPlatten = std::min(s.ersatzPlatten + werte_->panzer.ersatzStart,
-                                   std::max(s.ersatzPlatten, werte_->panzer.ersatzMax));
-        s.splitterGranaten = std::max(s.splitterGranaten, werte_->handgranate.splitterAnzahl + pk.splitterGranaten);
-        s.taktischeGranaten = std::max(s.taktischeGranaten, werte_->handgranate.taktischAnzahl + pk.taktischeGranaten);
+        activeW = slots[static_cast<std::size_t>(act)];
+        stowed = slots[static_cast<std::size_t>((act + 1) % n)];
+        p.armor = p.armorMax;
+        // Ammar (23.11.2026): each new wave grants +2 spare plates (up to max; Titan bonus plates stay).
+        p.sparePlates = std::min(p.sparePlates + values_->armor.startSparePlates,
+                                 std::max(p.sparePlates, values_->armor.maxSparePlates));
+        p.fragGrenades = std::max(p.fragGrenades, values_->handGrenade.fragCount + pk.fragGrenades);
+        p.tacticalGrenades = std::max(p.tacticalGrenades, values_->handGrenade.tacticalCount + pk.tacticalGrenades);
     };
-    if (!koopAktiv_) {
-        fuelleEinen(z_.spieler, z_.waffe, z_.waffenPlaetze, z_.ruhendeWaffe, z_.aktiveWaffe, z_.waffenAnzahl, perk_, 0);
+    if (!coopActive_) {
+        refillOne(s_.player, s_.weapon, s_.weaponSlots, s_.stowedWeapon, s_.activeWeapon, s_.weaponCount, perk_, 0);
     } else {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            SpielerSlot& sl = slots_[static_cast<std::size_t>(p)];
-            if (!sl.belegt) continue;
-            fuelleEinen(sl.spieler, sl.waffeZustand, sl.waffenPlaetze, sl.ruhendeWaffe, sl.aktiveWaffe, sl.waffenAnzahl,
-                        sl.perk, p);
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
+            if (!sl.occupied) continue;
+            refillOne(sl.player, sl.weaponState, sl.weaponSlots, sl.stowedWeapon, sl.activeWeapon, sl.weaponCount,
+                      sl.perk, p);
         }
     }
-    stelleFaesserAuf();
+    placeBarrels();
 }
 
-void Spiel::steuereWellen() {
-    WellenZustand& wz = z_.wellen;
-    if (wz.phase == WellenPhase::Aus) return;
-    wz.seitWellenStart += DT;
-    wz.seitZwischenziel += DT;
-    wz.seitTor = std::min(wz.seitTor + DT, 99.0f);
-    for (float& seit : wz.torSeit) seit = std::min(seit + DT, 99.0f);
-    if (wz.phase == WellenPhase::Ende) return;
-    if (rundeVonHandBeenden_ || (koopAktiv_ ? alleKoopSpielerBesiegt() : z_.spieler.tot)) {
-        if (rundeVonHandBeenden_) warteschlange_.clear(); // es erscheint niemand mehr
-        rundeVonHandBeenden_ = false;
-        wz.phase = WellenPhase::Ende;
-        entferneAlleSentries();
-        melde(EreignisArt::RundeVorbei, z_.spieler.ort, static_cast<float>(wz.welle));
-        if (koopAktiv_) ereignisse_.back().spieler = -1;
+void Game::manageWaves() {
+    WaveState& ws = s_.waves;
+    if (ws.phase == WavePhase::Off) return;
+    ws.sinceWaveStart += DT;
+    ws.sinceCheckpoint += DT;
+    ws.sinceGate = std::min(ws.sinceGate + DT, 99.0f);
+    for (float& since : ws.gateSince) since = std::min(since + DT, 99.0f);
+    if (ws.phase == WavePhase::End) return;
+    if (endRoundManually_ || (coopActive_ ? allCoopPlayersDefeated() : s_.player.dead)) {
+        if (endRoundManually_) queue_.clear(); // no more spawns
+        endRoundManually_ = false;
+        ws.phase = WavePhase::End;
+        removeAllSentries();
+        emit(EventKind::RoundOver, s_.player.pos, static_cast<float>(ws.wave));
+        if (coopActive_) events_.back().player = -1;
         return;
     }
-    wz.zeit += DT;
-    wz.pausiert = wellenPausiert_;
-    if (wellenPausiert_) return;
-    const WellenWerte& w = werte_->wellen;
+    ws.time += DT;
+    ws.paused = wavesPaused_;
+    if (wavesPaused_) return;
+    const WaveValues& w = values_->waves;
 
-    if (wz.phase == WellenPhase::Vorbereitung || wz.phase == WellenPhase::Pause) {
-        wz.rest -= DT;
-        if (wz.rest <= 0.0f) beginneWelle(wz.welle + 1);
+    if (ws.phase == WavePhase::Prep || ws.phase == WavePhase::Break) {
+        ws.remaining -= DT;
+        if (ws.remaining <= 0.0f) startWaveInternal(ws.wave + 1);
         return;
     }
 
-    // Kampf: Boss-Stromausfall-Timer herunterzählen und neue Gegner erscheinen lassen, solange Platz ist.
-    if (wz.bossStromausfallRest > 0.0f) {
-        wz.bossStromausfallRest = std::max(wz.bossStromausfallRest - DT, 0.0f);
+    // Combat: count down boss blackout timer and spawn new enemies while there is room.
+    if (ws.bossBlackoutRemaining > 0.0f) {
+        ws.bossBlackoutRemaining = std::max(ws.bossBlackoutRemaining - DT, 0.0f);
     }
-    const float spawnFaktor = (wz.spezialAktiv == SpezialWelle::Ueberfall)
-                                  ? std::clamp(werte_->spezialWellen.ueberfallSpawnFaktor, 0.25f, 1.0f)
+    const float spawnFactor = (ws.specialActive == SpecialWave::Ambush)
+                                  ? std::clamp(values_->specialWaves.ambushSpawnFactor, 0.25f, 1.0f)
                                   : 1.0f;
-    const float spawnAbstand = std::max(w.erscheinenAbstand * spawnFaktor, 0.0f);
-    erscheinUhr_ = std::max(erscheinUhr_ - DT, -spawnAbstand);
-    int lebend = lebendeSoldaten();
-    while (!warteschlange_.empty() && lebend < gleichzeitigErlaubt() && erscheinUhr_ <= 0.0f) {
-        if (!erscheineGegner(warteschlange_.back())) break;
-        warteschlange_.pop_back();
-        erscheinUhr_ += spawnAbstand;
-        ++lebend;
-        if (spawnAbstand <= 0.0f) continue;
+    const float spawnInterval = std::max(w.spawnInterval * spawnFactor, 0.0f);
+    spawnTimer_ = std::max(spawnTimer_ - DT, -spawnInterval);
+    int living = livingSoldiers();
+    while (!queue_.empty() && living < maxSimultaneousEnemies() && spawnTimer_ <= 0.0f) {
+        if (!spawnEnemyInWave(queue_.back())) break;
+        queue_.pop_back();
+        spawnTimer_ += spawnInterval;
+        ++living;
+        if (spawnInterval <= 0.0f) continue;
     }
 
-    // Variante A (Phase 2 Boss-Finale): Nach dem letzten regulären Gegner einer Boss-Welle startet zuerst
-    // die 4,5-s-Boss-Ankündigung (Ruhe vor dem Sturm), erst danach stürzt Kommandant VEX vom Himmel!
-    if (bossAnkuendigungAktiv_) {
-        bossAnkuendigungRest_ -= DT;
-        if (bossAnkuendigungRest_ <= 0.0f) {
-            bossAnkuendigungAktiv_ = false;
-            bossAnkuendigungRest_ = 0.0f;
-            const int vexIdx = spawneVexFuerBossWelle(wz.welle, bossLandeOrt_);
-            wz.uebrig = std::max(wz.uebrig, vexIdx >= 0 ? 1 : 0);
+    // Variant A (Phase 2 Boss Finale): after the last regular enemy of a boss wave,
+    // start the 4.5s boss announcement (calm before the storm), then Commander VEX drops from the sky!
+    if (bossAnnouncementActive_) {
+        bossAnnouncementRem_ -= DT;
+        if (bossAnnouncementRem_ <= 0.0f) {
+            bossAnnouncementActive_ = false;
+            bossAnnouncementRem_ = 0.0f;
+            const int vexIdx = spawnVexForBossWave(ws.wave, bossLandingPos_);
+            ws.left = std::max(ws.left, vexIdx >= 0 ? 1 : 0);
         }
         return;
     }
-    if (bossFinaleAusstehend_ && warteschlange_.empty() && lebend == 0) {
-        bossFinaleAusstehend_ = false;
-        bossAnkuendigungAktiv_ = true;
-        bossAnkuendigungRest_ = std::max(werte_->bossWelle.startVerzoegerung, 0.0f);
-        Vec3 ort{0.0f, 0.0f, 0.0f};
-        const Navigation& vexNav = navFuer(GegnerTyp::KommandantVex);
-        if (vexNav.bereit()) {
-            if (const auto mitte = vexNav.naechsterPunkt(Vec3{0.0f, 0.0f, 0.0f}, 6.0f, false, true)) ort = *mitte;
-            else if (const auto nah = vexNav.zufallsPunkt(Vec3{0.0f, 0.0f, 0.0f}, 12.0f, zufall_);
-                     nah && !imGebaeude(*nah)) {
-                ort = *nah;
-            } else if (const auto verteilt = verteileAufKarte(true, &vexNav)) {
-                ort = *verteilt;
+    if (bossFinalePending_ && queue_.empty() && living == 0) {
+        bossFinalePending_ = false;
+        bossAnnouncementActive_ = true;
+        bossAnnouncementRem_ = std::max(values_->bossWave.startDelay, 0.0f);
+        Vec3 pos{0.0f, 0.0f, 0.0f};
+        const Navigation& vexNav = navFor(EnemyType::CommanderVex);
+        if (vexNav.ready()) {
+            if (const auto center = vexNav.nearestPoint(Vec3{0.0f, 0.0f, 0.0f}, 6.0f, false, true)) pos = *center;
+            else if (const auto nearPt = vexNav.randomPoint(Vec3{0.0f, 0.0f, 0.0f}, 12.0f, rng_);
+                     nearPt && !inBuilding(*nearPt)) {
+                pos = *nearPt;
+            } else if (const auto spread = scatterOnMap(true, &vexNav)) {
+                pos = *spread;
             }
         }
-        bossLandeOrt_ = ort;
-        wz.uebrig = 1;
-        wz.gesamt += 1;
-        melde(EreignisArt::VexAnkuendigung, bossLandeOrt_, 1.0f);
-        ereignisse_.back().wert = wz.welle;
-        if (koopAktiv_) ereignisse_.back().spieler = -1;
-        if (bossAnkuendigungRest_ <= 0.0f) {
-            bossAnkuendigungAktiv_ = false;
-            spawneVexFuerBossWelle(wz.welle, bossLandeOrt_);
+        bossLandingPos_ = pos;
+        ws.left = 1;
+        ws.total += 1;
+        emit(EventKind::VexAnnounce, bossLandingPos_, 1.0f);
+        events_.back().value = ws.wave;
+        if (coopActive_) events_.back().player = -1;
+        if (bossAnnouncementRem_ <= 0.0f) {
+            bossAnnouncementActive_ = false;
+            spawnVexForBossWave(ws.wave, bossLandingPos_);
         }
         return;
     }
 
-    // Welle geschafft: Pause, Auffüllen, Risiko-Angebot & Spezial-Wellen-Vorschau für die nächste Welle, alle 5 Wellen Bonus-XP.
-    if (wz.uebrig <= 0 && warteschlange_.empty()) {
-        const SpezialWelle alteSpezial = wz.spezialAktiv;
-        const WellenRisiko altesRisiko = wz.risikoAktiv;
-        auto pruefeWellenMedaillen = [&]() {
-            if (z_.spieler.tot || z_.spieler.ausgeblutet) return;
-            if (!p_.welleSchadenGenommen) vergibMedaille(Medaille::Unantastbar);
-            if (altesRisiko != WellenRisiko::Keins) vergibMedaille(Medaille::RisikoSieger);
-            p_.welleSchadenGenommen = false;
-            p_.stromausfallKills = 0;
+    // Wave cleared: pause, refill, risk offer & special wave preview for next wave, bonus XP every 5 waves.
+    if (ws.left <= 0 && queue_.empty()) {
+        const SpecialWave oldSpecial = ws.specialActive;
+        const WaveRisk oldRisk = ws.riskActive;
+        auto checkWaveMedals = [&]() {
+            if (s_.player.dead || s_.player.bledOut) return;
+            if (!p_.waveDamageTaken) awardMedal(Medal::Untouchable);
+            if (oldRisk != WaveRisk::None) awardMedal(Medal::RiskTaker);
+            p_.waveDamageTaken = false;
+            p_.blackoutKills = 0;
         };
-        if (!koopAktiv_) {
-            pruefeWellenMedaillen();
+        if (!coopActive_) {
+            checkWaveMedals();
         } else {
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                if (!slots_[static_cast<std::size_t>(p)].belegt) continue;
-                const SpielerKontextWechsel kontext(*this, p);
-                pruefeWellenMedaillen();
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                if (!slots_[static_cast<std::size_t>(p)].occupied) continue;
+                const PlayerContextScope ctx(*this, p);
+                checkWaveMedals();
             }
         }
-        wz.phase = WellenPhase::Pause;
-        wz.rest = w.pause;
-        wz.risikoAktiv = WellenRisiko::Keins; // Risiko endet sauber nach der Welle
-        wz.risikoAngebot = WellenRisiko::Keins;
-        wz.risikoAngenommen = false;
-        wz.risikoStimmenMaske = 0;
-        wz.spezialAktiv = SpezialWelle::Keine;
-        wz.auftragAktiv = false;
-        wz.auftragArt = MiniAuftragArt::Keiner;
-        wz.auftragZielIndex = -1;
-        wz.auftragFortschritt = 0.0f;
-        wz.bossStromausfallRest = 0.0f;
-        entferneAlleSentries();
-        // VEX 2-Wellen-Siegerbuff erst nach Abschluss regulärer Folge-Wellen herunterzählen (nicht am Ende der Boss-Welle).
-        if (!istBossWelle(wz.welle)) {
-            auto tickVexBuff = [](SpielerZustand& ps) {
-                if (ps.vexBuffWellen > 0) {
-                    --ps.vexBuffWellen;
-                    if (ps.vexBuffWellen == 0) ps.vexBuffArt = VexBuffArt::Keiner;
+        ws.phase = WavePhase::Break;
+        ws.remaining = w.intermission;
+        ws.riskActive = WaveRisk::None; // risk ends cleanly after the wave
+        ws.riskOffer = WaveRisk::None;
+        ws.riskAccepted = false;
+        ws.riskVotesMask = 0;
+        ws.specialActive = SpecialWave::None;
+        ws.contractActive = false;
+        ws.contractKind = MiniContractKind::None;
+        ws.contractTargetIndex = -1;
+        ws.contractProgress = 0.0f;
+        ws.bossBlackoutRemaining = 0.0f;
+        removeAllSentries();
+        // Count down VEX 2-wave victory buff only after regular subsequent waves (not at the end of the boss wave).
+        if (!isBossWave(ws.wave)) {
+            auto tickVexBuff = [](PlayerState& ps) {
+                if (ps.vexBuffWaves > 0) {
+                    --ps.vexBuffWaves;
+                    if (ps.vexBuffWaves == 0) ps.vexBuffKind = VexBuffKind::None;
                 }
             };
-            if (!koopAktiv_) {
-                tickVexBuff(z_.spieler);
+            if (!coopActive_) {
+                tickVexBuff(s_.player);
             } else {
-                for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                    if (slots_[static_cast<std::size_t>(p)].belegt) {
-                        tickVexBuff(slots_[static_cast<std::size_t>(p)].spieler);
+                for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                    if (slots_[static_cast<std::size_t>(p)].occupied) {
+                        tickVexBuff(slots_[static_cast<std::size_t>(p)].player);
                     }
                 }
             }
         }
-        std::erase_if(z_.weltObjekte, [](const WeltObjekt& o) { return o.art == WeltObjektArt::NachschubKiste; });
-        if (alteSpezial == SpezialWelle::Stromausfall) {
-            melde(EreignisArt::SpezialWelleAnkuendigung, z_.spieler.ort, -1.0f);
-            ereignisse_.back().wert = static_cast<int>(SpezialWelle::Stromausfall);
-            if (koopAktiv_) ereignisse_.back().spieler = -1;
+        std::erase_if(s_.worldObjects, [](const WorldObject& o) { return o.kind == WorldObjectKind::SupplyCrate; });
+        if (oldSpecial == SpecialWave::Blackout) {
+            emit(EventKind::SpecialWaveAnnounce, s_.player.pos, -1.0f);
+            events_.back().value = static_cast<int>(SpecialWave::Blackout);
+            if (coopActive_) events_.back().player = -1;
         }
-        const WellenRisikoWerte& wr = werte_->wellenRisiko;
-        const int naechsteWelle = wz.welle + 1;
-        if (wr.abWelle > 0 && naechsteWelle >= wr.abWelle &&
-            (naechsteWelle - wr.abWelle) % std::max(wr.alleWellen, 1) == 0) {
-            wz.risikoAngebot = static_cast<WellenRisiko>(1u + zufall_.ganzzahl(WELLEN_RISIKO_ANZAHL));
-            aktualisiereWellenRisikoSchwelle();
+        const WaveRiskValues& wr = values_->waveRisk;
+        const int nextWave = ws.wave + 1;
+        if (wr.fromWave > 0 && nextWave >= wr.fromWave &&
+            (nextWave - wr.fromWave) % std::max(wr.everyWaves, 1) == 0) {
+            ws.riskOffer = static_cast<WaveRisk>(1u + rng_.nextInt(WAVE_RISK_COUNT));
+            updateWaveRiskThreshold();
         }
-        waehleSpezialWelleVorschau(naechsteWelle);
-        // Leih-Waffen („für diese Welle“) beim Übergang Kampf -> Pause zurückgeben, bevor fuelleNachWelle() auffüllt.
-        if (!koopAktiv_) {
-            if (p_.leihwaffeAktiv && wz.welle >= p_.leihwaffeWelle) {
-                gibLeihwaffeZurueck();
+        chooseSpecialWavePreview(nextWave);
+        // Return loan weapons ("for this wave") on Combat -> Pause transition before refillAfterWave() refills.
+        if (!coopActive_) {
+            if (p_.loanWeaponActive && ws.wave >= p_.loanWeaponWave) {
+                returnLoanWeapon();
             }
         } else {
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                if (!slots_[static_cast<std::size_t>(p)].belegt) continue;
-                const SpielerKontextWechsel kontext(*this, p);
-                if (p_.leihwaffeAktiv && wz.welle >= p_.leihwaffeWelle) {
-                    gibLeihwaffeZurueck();
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                if (!slots_[static_cast<std::size_t>(p)].occupied) continue;
+                const PlayerContextScope ctx(*this, p);
+                if (p_.loanWeaponActive && ws.wave >= p_.loanWeaponWave) {
+                    returnLoanWeapon();
                 }
             }
         }
-        fuelleNachWelle();
-        melde(EreignisArt::WelleEnde, z_.spieler.ort, static_cast<float>(wz.welle));
-        if (koopAktiv_) ereignisse_.back().spieler = -1;
-        if (w.zwischenzielAlle > 0 && wz.welle % w.zwischenzielAlle == 0) {
-            const int xp = w.bonusXp * (wz.welle / w.zwischenzielAlle);
-            if (!koopAktiv_) {
-                z_.anzeige.xpGesamt += xp;
-                z_.anzeige.xp.push_back({XpArt::Zwischenziel, xp, 0.0f});
+        refillAfterWave();
+        emit(EventKind::WaveEnd, s_.player.pos, static_cast<float>(ws.wave));
+        if (coopActive_) events_.back().player = -1;
+        if (w.checkpointEvery > 0 && ws.wave % w.checkpointEvery == 0) {
+            const int xp = w.bonusXp * (ws.wave / w.checkpointEvery);
+            if (!coopActive_) {
+                s_.hud.xpTotal += xp;
+                s_.hud.xp.push_back({XpKind::Milestone, xp, 0.0f});
             } else {
-                for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                    SpielerSlot& sl = slots_[static_cast<std::size_t>(p)];
-                    if (!sl.belegt) continue;
-                    sl.anzeige.xpGesamt += xp;
-                    sl.anzeige.xp.push_back({XpArt::Zwischenziel, xp, 0.0f});
+                for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                    PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
+                    if (!sl.occupied) continue;
+                    sl.hud.xpTotal += xp;
+                    sl.hud.xp.push_back({XpKind::Milestone, xp, 0.0f});
                 }
             }
-            FortschrittsEreignis fe;
-            fe.art = FortschrittsEreignis::Art::Zwischenziel;
-            fe.xp = xp;
-            fe.welle = wz.welle;
-            fe.spieler = koopAktiv_ ? -1 : 0;
-            fortschritt_.push_back(fe);
-            wz.seitZwischenziel = 0.0f;
-            wz.zwischenzielXp = xp;
-            melde(EreignisArt::Zwischenziel, z_.spieler.ort, static_cast<float>(xp));
-            if (koopAktiv_) ereignisse_.back().spieler = -1;
+            ProgressEvent pe;
+            pe.kind = ProgressEvent::Kind::Checkpoint;
+            pe.xp = xp;
+            pe.wave = ws.wave;
+            pe.player = coopActive_ ? -1 : 0;
+            progress_.push_back(pe);
+            ws.sinceCheckpoint = 0.0f;
+            ws.checkpointXp = xp;
+            emit(EventKind::Checkpoint, s_.player.pos, static_cast<float>(xp));
+            if (coopActive_) events_.back().player = -1;
         }
     }
 }
 
-// Lässt einen Gegner an einem Tor erscheinen, das der Spieler nicht sieht und
-// das weit genug weg ist. false, wenn das gerade nicht geht.
-bool Spiel::erscheineGegner(GegnerTyp typ) {
-    if (!nav_.bereit() || karte_.eingaenge.empty()) return false;
-    const WellenWerte& w = werte_->wellen;
-    const Vec3 spieler = z_.spieler.ort;
-    std::vector<std::size_t> gut;
-    std::size_t fernstes = 0;
-    float fernsteEntfernung = -1.0f;
-    for (std::size_t e = 0; e < karte_.eingaenge.size(); ++e) {
-        const Vec3 tor = karte_.eingaenge[e];
-        float dMin = abstandWaagerecht(tor, spieler);
-        bool sichtbar = !koopAktiv_ && sichtFrei(auge(), tor + Vec3{0.0f, 1.6f, 0.0f});
-        if (koopAktiv_) {
+// Spawns an enemy at a gate the player cannot see and that is far enough away.
+// Returns false if not possible right now.
+bool Game::spawnEnemyInWave(EnemyType type) {
+    if (!nav_.ready() || map_.entrances.empty()) return false;
+    const WaveValues& w = values_->waves;
+    const Vec3 player = s_.player.pos;
+    std::vector<std::size_t> good;
+    std::size_t farthest = 0;
+    float farthestDist = -1.0f;
+    for (std::size_t e = 0; e < map_.entrances.size(); ++e) {
+        const Vec3 gate = map_.entrances[e];
+        float dMin = horizontalDistance(gate, player);
+        bool visible = !coopActive_ && lineOfSightClear(eye(), gate + Vec3{0.0f, 1.6f, 0.0f});
+        if (coopActive_) {
             dMin = 1.0e9f;
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                if (!istSpielerZielbar(p)) continue;
-                const SpielerZustand& ps = slots_[static_cast<std::size_t>(p)].spieler;
-                dMin = std::min(dMin, abstandWaagerecht(tor, ps.ort));
-                if (sichtFrei(ps.ort + Vec3{0.0f, ps.augenhoehe, 0.0f}, tor + Vec3{0.0f, 1.6f, 0.0f})) sichtbar = true;
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                if (!isPlayerTargetable(p)) continue;
+                const PlayerState& ps = slots_[static_cast<std::size_t>(p)].player;
+                dMin = std::min(dMin, horizontalDistance(gate, ps.pos));
+                if (lineOfSightClear(ps.pos + Vec3{0.0f, ps.eyeHeight, 0.0f}, gate + Vec3{0.0f, 1.6f, 0.0f})) visible = true;
             }
-            if (dMin > 1.0e8f) dMin = abstandWaagerecht(tor, karte_.spielerStart);
+            if (dMin > 1.0e8f) dMin = horizontalDistance(gate, map_.playerSpawn);
         }
-        if (dMin > fernsteEntfernung) {
-            fernsteEntfernung = dMin;
-            fernstes = e;
+        if (dMin > farthestDist) {
+            farthestDist = dMin;
+            farthest = e;
         }
-        if (dMin < w.mindestabstand) continue;
-        if (sichtbar) continue; // ein Spieler würde es sehen
-        gut.push_back(e);
+        if (dMin < w.minSpawnDistance) continue;
+        if (visible) continue; // a player would see it
+        good.push_back(e);
     }
-    const Vec3 tor = gut.empty() ? karte_.eingaenge[fernstes]
-                                 : karte_.eingaenge[gut[zufall_.ganzzahl(static_cast<std::uint32_t>(gut.size()))]];
-    Vec3 ort = tor;
-    if (const auto p = nav_.zufallsPunkt(tor, 2.0f, zufall_)) ort = *p;
-    const bool erschienen = belegePlatz(typ, ort, gierZu(ort, spieler)) >= 0;
-    // M5d, Schritt 16.2: fürs Anzeigen merken, an welchem Tor die Gegner gerade kommen (keine Regel).
-    if (erschienen) {
-        const int richtung = himmelsrichtung(tor);
-        z_.wellen.torSeit[static_cast<std::size_t>(richtung)] = 0.0f;
-        // Jedes Tor wird in einer Welle nur einmal angesagt (die Gegner kommen sonst abwechselnd von überall).
-        const std::uint8_t bit = static_cast<std::uint8_t>(1u << richtung);
-        if ((z_.wellen.torMaske & bit) == 0) {
-            z_.wellen.torMaske = static_cast<std::uint8_t>(z_.wellen.torMaske | bit);
-            z_.wellen.tor = richtung;
-            z_.wellen.seitTor = 0.0f;
+    const Vec3 gate = good.empty() ? map_.entrances[farthest]
+                                   : map_.entrances[good[rng_.nextInt(static_cast<std::uint32_t>(good.size()))]];
+    Vec3 pos = gate;
+    if (const auto p = nav_.randomPoint(gate, 2.0f, rng_)) pos = *p;
+    const bool spawned = occupySlot(type, pos, yawTo(pos, player)) >= 0;
+    // M5d, step 16.2: remember which gate enemies are currently arriving at for HUD (not a rule).
+    if (spawned) {
+        const int dir = (std::abs(gate.z) >= std::abs(gate.x))
+                            ? ((gate.z < 0.0f) ? 0 : 2)
+                            : ((gate.x >= 0.0f) ? 1 : 3);
+        s_.waves.gateSince[static_cast<std::size_t>(dir)] = 0.0f;
+        // Each gate is only announced once per wave (otherwise enemies arrive from everywhere alternately).
+        const std::uint8_t bit = static_cast<std::uint8_t>(1u << dir);
+        if ((s_.waves.gateMask & bit) == 0) {
+            s_.waves.gateMask = static_cast<std::uint8_t>(s_.waves.gateMask | bit);
+            s_.waves.gate = dir;
+            s_.waves.sinceGate = 0.0f;
         }
     }
-    return erschienen;
+    return spawned;
 }
 
-int Spiel::setzeGegner(GegnerTyp typ, Vec3 ort, float richtung) {
-    if (!karte_.wellen || !nav_.bereit()) return -1;
-    const int nummer = belegePlatz(typ, ort, richtung);
-    if (nummer >= 0) {
-        // Ein von Hand gesetzter Gegner steht erst einmal und sucht nicht los.
-        SoldatIntern& intern = soldaten_[static_cast<std::size_t>(nummer)];
-        intern.suchMitte = z_.soldaten[static_cast<std::size_t>(nummer)].figur.pos;
-        intern.kiUhr = 1.0e9f;
+int Game::spawnEnemy(EnemyType type, Vec3 pos, float facing) {
+    if (!map_.waves || !nav_.ready()) return -1;
+    const int index = occupySlot(type, pos, facing);
+    if (index >= 0) {
+        // A manually placed enemy stands still first and does not start searching.
+        SoldierInternal& intern = soldiers_[static_cast<std::size_t>(index)];
+        intern.searchCenter = s_.soldiers[static_cast<std::size_t>(index)].figure.pos;
+        intern.aiTimer = 1.0e9f;
     }
-    return nummer;
+    return index;
 }
 
-int Spiel::belegePlatz(GegnerTyp typ, Vec3 ort, float richtung) {
-    // Freien Platz suchen (getötete Gegner, deren Körper schon weg ist), sonst anhängen.
-    std::size_t nummer = soldaten_.size();
-    for (std::size_t i = 0; i < soldaten_.size(); ++i) {
-        if (soldaten_[i].frei) {
-            nummer = i;
+int Game::occupySlot(EnemyType type, Vec3 pos, float facing) {
+    // Find free slot (killed enemy whose body is already gone), otherwise append.
+    std::size_t index = soldiers_.size();
+    for (std::size_t i = 0; i < soldiers_.size(); ++i) {
+        if (soldiers_[i].free) {
+            index = i;
             break;
         }
     }
-    if (nummer == soldaten_.size()) {
-        soldaten_.emplace_back();
-        z_.soldaten.emplace_back();
+    if (index == soldiers_.size()) {
+        soldiers_.emplace_back();
+        s_.soldiers.emplace_back();
     }
-    SoldatIntern& intern = soldaten_[nummer];
-    SoldatZustand& g = z_.soldaten[nummer];
-    intern = SoldatIntern{};
-    g = SoldatZustand{};
-    g.typ = typ;
-    g.figur.fuelle = gegnerFuelle(typ);
-    g.figur.pos = ort;
-    g.figur.richtung = richtung;
-    g.figur.schrittWeite = 0.0f;
-    float tempo = werte_->soldat.laufTempo;
-    switch (typ) {
-    case GegnerTyp::Soldat:
-        g.gesundheit = werte_->soldat.gesundheit;
+    SoldierInternal& intern = soldiers_[index];
+    SoldierState& g = s_.soldiers[index];
+    intern = SoldierInternal{};
+    g = SoldierState{};
+    g.type = type;
+    g.figure.bulk = enemyBulk(type);
+    g.figure.pos = pos;
+    g.figure.yaw = facing;
+    g.figure.walkPhase = 0.0f;
+    float speed = values_->soldier.walkSpeed;
+    switch (type) {
+    case EnemyType::Soldier:
+        g.health = values_->soldier.health;
         break;
-    case GegnerTyp::Stuermer:
-        g.gesundheit = werte_->stuermer.gesundheit;
-        tempo = werte_->stuermer.laufTempo;
+    case EnemyType::Rusher:
+        g.health = values_->rusher.health;
+        speed = values_->rusher.walkSpeed;
         break;
-    case GegnerTyp::Gepanzerter:
-        g.gesundheit = werte_->gepanzerter.gesundheit;
-        g.helm = true;
-        intern.helmRest = werte_->gepanzerter.helm;
-        tempo = werte_->gepanzerter.laufTempo;
+    case EnemyType::Armored:
+        g.health = values_->armored.health;
+        g.helmet = true;
+        intern.helmetRem = values_->armored.helmet;
+        speed = values_->armored.walkSpeed;
         break;
-    case GegnerTyp::Juggernaut:
-        g.gesundheit = werte_->juggernaut.gesundheit;
-        g.helm = true;
-        intern.helmRest = werte_->juggernaut.helm;
-        intern.gurt = werte_->juggernaut.gurt;
-        tempo = werte_->juggernaut.laufTempo;
+    case EnemyType::Juggernaut:
+        g.health = values_->juggernaut.health;
+        g.helmet = true;
+        intern.helmetRem = values_->juggernaut.helmet;
+        intern.belt = values_->juggernaut.belt;
+        speed = values_->juggernaut.walkSpeed;
         break;
-    case GegnerTyp::Infiltrator:
-        g.gesundheit = werte_->infiltrator.gesundheit;
-        // Jeder Infiltrator kommt von einer anderen Seite (fest durch die Saat).
-        intern.flankenSeite = zufall_.ganzzahl(2) == 0 ? 1.0f : -1.0f;
-        intern.hakenSeite = intern.flankenSeite;
-        intern.hakenUhr = werte_->infiltrator.hakenTakt;
-        tempo = werte_->infiltrator.laufTempo;
+    case EnemyType::Infiltrator:
+        g.health = values_->infiltrator.health;
+        // Each Infiltrator approaches from a different side (deterministic via rng_).
+        intern.flankSide = rng_.nextInt(2) == 0 ? 1.0f : -1.0f;
+        intern.jukeSide = intern.flankSide;
+        intern.jukeTimer = values_->infiltrator.zigzagInterval;
+        speed = values_->infiltrator.walkSpeed;
         break;
-    case GegnerTyp::Grenadier:
-        g.gesundheit = werte_->grenadier.gesundheit;
-        tempo = werte_->grenadier.laufTempo;
+    case EnemyType::Grenadier:
+        g.health = values_->grenadier.health;
+        speed = values_->grenadier.walkSpeed;
         break;
-    case GegnerTyp::Sniper:
-        g.gesundheit = werte_->sniper.gesundheit;
-        tempo = werte_->sniper.laufTempo;
+    case EnemyType::Sniper:
+        g.health = values_->sniperEnemy.health;
+        speed = values_->sniperEnemy.walkSpeed;
         break;
-    case GegnerTyp::Bomber:
-        g.gesundheit = werte_->bomber.gesundheit;
-        tempo = werte_->bomber.laufTempo;
+    case EnemyType::Bomber:
+        g.health = values_->bomber.health;
+        speed = values_->bomber.walkSpeed;
         break;
-    case GegnerTyp::Schildtraeger:
-        g.gesundheit = werte_->schildtraeger.gesundheit;
-        g.schildFenster = true;
-        g.schildOffen = 0.0f;
-        intern.fensterRest = werte_->schildtraeger.fenster;
-        tempo = werte_->schildtraeger.laufTempo;
+    case EnemyType::Shieldbearer:
+        g.health = values_->shieldbearer.health;
+        g.shieldWindow = true;
+        g.shieldOpen = 0.0f;
+        intern.windowRem = values_->shieldbearer.windowHp;
+        speed = values_->shieldbearer.walkSpeed;
         break;
-    case GegnerTyp::Pyromane:
-        g.gesundheit = werte_->pyromane.gesundheit;
-        g.tankIntakt = true;
-        g.flammeAktiv = false;
-        intern.tankRest = werte_->pyromane.tankHp;
-        intern.brandGranatSperre = 2.5f;
-        tempo = werte_->pyromane.laufTempo;
+    case EnemyType::Pyro:
+        g.health = values_->pyro.health;
+        g.tankIntact = true;
+        g.flameActive = false;
+        intern.tankRem = values_->pyro.tankHp;
+        intern.fireGrenadeCooldown = 2.5f;
+        speed = values_->pyro.walkSpeed;
         break;
-    case GegnerTyp::Phantom:
-        g.gesundheit = werte_->phantom.gesundheit;
-        intern.hakenSeite = zufall_.ganzzahl(2) == 0 ? 1.0f : -1.0f;
-        intern.hakenUhr = werte_->phantom.hakenTakt;
-        intern.teleportSperre = 0.0f;
-        tempo = werte_->phantom.laufTempo;
+    case EnemyType::Phantom:
+        g.health = values_->phantom.health;
+        intern.jukeSide = rng_.nextInt(2) == 0 ? 1.0f : -1.0f;
+        intern.jukeTimer = values_->phantom.zigzagInterval;
+        intern.teleportCooldown = 0.0f;
+        speed = values_->phantom.walkSpeed;
         break;
-    case GegnerTyp::Techniker:
-        g.gesundheit = werte_->techniker.gesundheit;
-        g.drohneAktiv = true;
-        g.schildFeldAktiv = true;
-        g.drohneHpAnteil = 1.0f;
-        intern.drohneRest = werte_->techniker.drohneHp;
-        intern.sentrySperre = 2.0f;
-        intern.empSperre = 4.0f;
-        tempo = werte_->techniker.laufTempo;
+    case EnemyType::Technician:
+        g.health = values_->technician.health;
+        g.droneActive = true;
+        g.shieldFieldActive = true;
+        g.droneHpFraction = 1.0f;
+        intern.droneRem = values_->technician.droneHp;
+        intern.sentryCooldown = 2.0f;
+        intern.empCooldown = 4.0f;
+        speed = values_->technician.walkSpeed;
         break;
-    case GegnerTyp::KommandantVex:
-        g.gesundheit = werte_->kommandantVex.gesundheit;
-        intern.garantierteBeute = true;
-        tempo = werte_->kommandantVex.laufTempo;
+    case EnemyType::CommanderVex:
+        g.health = values_->commanderVex.health;
+        intern.guaranteedLoot = true;
+        speed = values_->commanderVex.walkSpeed;
         break;
     }
-    intern.maxGesundheit = g.gesundheit;
-    g.maxGesundheit = g.gesundheit;
-    if (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::Aggressiv) {
-        tempo *= werte_->wellenRisiko.aggressivTempoFaktor;
+    intern.maxHealth = g.health;
+    g.maxHealth = g.health;
+    if (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive) {
+        speed *= values_->waveRisk.aggressiveSpeedFactor;
     }
-    // Kletterfähige Gegnertypen: agile Nahkämpfer & Infanterie (Stürmer, Soldat, Infiltrator, Bomber, Phantom).
-    // Schwer gepanzerte / schildtragende / fernkämpfende Spezialisten klettern bewusst nicht.
-    const bool kannKlettern = typ == GegnerTyp::Stuermer || typ == GegnerTyp::Soldat || typ == GegnerTyp::Infiltrator ||
-                              typ == GegnerTyp::Bomber || typ == GegnerTyp::Phantom;
-    Navigation& zielNav = navFuer(typ);
-    const bool meideGeb = typ == GegnerTyp::Sniper || typ == GegnerTyp::KommandantVex;
-    intern.laeufer = zielNav.neuerLaeufer(ort, tempo, meideGeb, kannKlettern); // Sniper & VEX betreten kein Gebäude
-    if (intern.laeufer < 0) {
-        // Kein Platz bei den Laufwegen: Gegner wieder freigeben.
-        g.lebt = false;
-        intern.frei = true;
+    // Climbable enemy types: agile melee & infantry (Rusher, Soldier, Infiltrator, Bomber, Phantom).
+    // Heavily armored / shield-bearing / ranged specialists intentionally do not climb.
+    const bool canClimb = type == EnemyType::Rusher || type == EnemyType::Soldier || type == EnemyType::Infiltrator ||
+                          type == EnemyType::Bomber || type == EnemyType::Phantom;
+    Navigation& targetNav = navFor(type);
+    const bool avoidBldgs = type == EnemyType::Sniper || type == EnemyType::CommanderVex;
+    intern.agent = targetNav.addAgent(pos, speed, avoidBldgs, canClimb); // Sniper & VEX never enter buildings
+    if (intern.agent < 0) {
+        // No room on navmesh: release enemy slot again.
+        g.alive = false;
+        intern.free = true;
         return -1;
     }
-    g.figur.pos = zielNav.ort(intern.laeufer);
-    intern.ki = Ki::Suchen;
-    intern.suchMitte = z_.spieler.ort;
-    if (const auto mitte = zielNav.zufallsPunkt(z_.spieler.ort, werte_->wahrnehmung.suchradius, zufall_);
-        mitte && (!meideGeb || !imGebaeude(*mitte))) {
-        intern.suchMitte = *mitte;
-    } else if (const auto verteilt = verteileAufKarte(meideGeb, &zielNav)) {
-        intern.suchMitte = *verteilt;
+    g.figure.pos = targetNav.position(intern.agent);
+    intern.ai = Ai::Search;
+    intern.searchCenter = s_.player.pos;
+    if (const auto center = targetNav.randomPoint(s_.player.pos, values_->perception.searchRadius, rng_);
+        center && (!avoidBldgs || !inBuilding(*center))) {
+        intern.searchCenter = *center;
+    } else if (const auto spread = scatterOnMap(avoidBldgs, &targetNav)) {
+        intern.searchCenter = *spread;
     }
-    intern.kiUhr = 0.0f;
-    intern.letzterOrt = intern.suchMitte;
-    const bool aktiverVexLebt = z_.vex.aktiv && z_.vex.soldatIndex >= 0 &&
-                                static_cast<std::size_t>(z_.vex.soldatIndex) < z_.soldaten.size() &&
-                                z_.soldaten[static_cast<std::size_t>(z_.vex.soldatIndex)].lebt;
-    if (typ == GegnerTyp::KommandantVex && !aktiverVexLebt) {
-        initialisiereVexZustand(static_cast<int>(nummer), 1, true);
+    intern.aiTimer = 0.0f;
+    intern.lastPos = intern.searchCenter;
+    const bool activeVexAlive = s_.vex.active && s_.vex.soldierIndex >= 0 &&
+                                static_cast<std::size_t>(s_.vex.soldierIndex) < s_.soldiers.size() &&
+                                s_.soldiers[static_cast<std::size_t>(s_.vex.soldierIndex)].alive;
+    if (type == EnemyType::CommanderVex && !activeVexAlive) {
+        initVexState(static_cast<int>(index), 1, true);
     }
-    return static_cast<int>(nummer);
+    return static_cast<int>(index);
 }
 
-// Getötete Gegner: Nach einer Weile wird der Platz frei (der Körper liegt noch länger, M5a).
-void Spiel::raeumeGegnerAuf() {
-    for (std::size_t i = 0; i < soldaten_.size(); ++i) {
-        SoldatIntern& intern = soldaten_[i];
-        SoldatZustand& g = z_.soldaten[i];
-        if (intern.frei || g.lebt) continue;
-        intern.wiederkehr -= DT;
-        if (intern.wiederkehr > 0.0f) continue;
-        lasseKoerperLiegen(i); // der Körper bleibt noch liegen (M5a), der Platz wird frei wie bisher
-        intern.frei = true;
+// Killed enemies: after a while the slot becomes free (the body stays on the ground longer, M5a).
+void Game::clearEnemies() {
+    for (std::size_t i = 0; i < soldiers_.size(); ++i) {
+        SoldierInternal& intern = soldiers_[i];
+        SoldierState& g = s_.soldiers[i];
+        if (intern.free || g.alive) continue;
+        intern.respawn -= DT;
+        if (intern.respawn > 0.0f) continue;
+        leaveCorpse(i); // body stays on ground (M5a), slot becomes free as before
+        intern.free = true;
     }
 }
 

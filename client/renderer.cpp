@@ -13,1411 +13,1412 @@ namespace milly {
 
 namespace {
 
-// Plätze der Instanz-Daten im Shader (siehe assets/shader/scene.vs).
-constexpr unsigned int PLATZ_LAGE = 10; // belegt 10 bis 13
-constexpr unsigned int PLATZ_FARBE = 14;
-constexpr unsigned int PLATZ_EXTRA = 15; // nur weiche Teilchen (assets/shader/soft.vs)
-constexpr unsigned int PLATZ_ZUSATZ = 9; // nur weiche Teilchen
-constexpr int SCHATTEN_TEXTUR_PLATZ = 10;
-constexpr int TIEFE_TEXTUR_PLATZ = 11;
-constexpr int SCHATTEN_FERN_PLATZ = 12;
-constexpr int POST_TEXTUR_A = 13;
-constexpr int POST_TEXTUR_B = 14;
+// Instance attribute locations in the shader (see assets/shader/scene.vs).
+constexpr unsigned int LOC_TRANSFORM = 10; // occupies 10..13
+constexpr unsigned int LOC_COLOR = 14;
+constexpr unsigned int LOC_EXTRA = 15;     // soft particles only (assets/shader/soft.vs)
+constexpr unsigned int LOC_EXTRA2 = 9;     // soft particles only
+constexpr int SHADOW_TEX_SLOT = 10;
+constexpr int DEPTH_TEX_SLOT = 11;
+constexpr int SHADOW_FAR_SLOT = 12;
+constexpr int POST_TEX_A = 13;
+constexpr int POST_TEX_B = 14;
 
-// Sonne: steht schräg vorn und seitlich, die Schatten fallen dadurch gut
-// sichtbar zur Kamera hin (Blick der Startszenen geht nach +Z).
-const Vector3 LICHT_RICHTUNG = Vector3Normalize(Vector3{0.55f, -0.80f, -0.40f});
-constexpr float LICHT_FARBE[3] = {1.00f, 0.96f, 0.88f};
-constexpr float HIMMEL_FARBE[3] = {0.34f, 0.40f, 0.48f};
-constexpr float BODEN_FARBE[3] = {0.16f, 0.15f, 0.13f};
-constexpr float NEBEL_FARBE[3] = {0.52f, 0.66f, 0.82f}; // linear; ergibt den Himmelston
-constexpr float NEBEL_DICHTE = 0.006f;
+// Sun: angled forward and to the side so shadows fall visibly toward the camera
+// (the initial scenes look toward +Z).
+const Vector3 LIGHT_DIRECTION = Vector3Normalize(Vector3{0.55f, -0.80f, -0.40f});
+constexpr float LIGHT_COLOR[3] = {1.00f, 0.96f, 0.88f};
+constexpr float SKY_COLOR[3] = {0.34f, 0.40f, 0.48f};
+constexpr float GROUND_COLOR[3] = {0.16f, 0.15f, 0.13f};
+constexpr float FOG_COLOR[3] = {0.52f, 0.66f, 0.82f}; // linear; gives the sky tone
+constexpr float FOG_DENSITY = 0.006f;
 
-Vector3 zuRaylib(Vec3 v) {
+Vector3 toRaylib(Vec3 v) {
     return Vector3{v.x, v.y, v.z};
 }
 
-// Berechnet die Sicht-Projektions-Matrix der Sonne, gerundet auf Schatten-Texel gegen Flimmern.
-Matrix berechneLichtVP(Vec3 mitteWelt, float radius, int aufloesung, Vec3 lichtRichtung) {
-    const Vector3 vor = Vector3Normalize(zuRaylib(lichtRichtung));
-    const Vector3 rechts = Vector3Normalize(Vector3CrossProduct(vor, Vector3{0.0f, 1.0f, 0.0f}));
-    const Vector3 oben = Vector3CrossProduct(rechts, vor);
-    const float texelWelt = 2.0f * radius / static_cast<float>(std::max(aufloesung, 1));
-    Vector3 mitte = zuRaylib(mitteWelt);
-    const float mr = std::floor(Vector3DotProduct(mitte, rechts) / texelWelt) * texelWelt;
-    const float mo = std::floor(Vector3DotProduct(mitte, oben) / texelWelt) * texelWelt;
-    const float mv = Vector3DotProduct(mitte, vor);
-    mitte = Vector3Add(Vector3Add(Vector3Scale(rechts, mr), Vector3Scale(oben, mo)), Vector3Scale(vor, mv));
+// Computes the sun's view-projection matrix, snapped to shadow texels to prevent shimmering.
+Matrix computeLightVP(Vec3 centerWorld, float radius, int resolution, Vec3 lightDir) {
+    const Vector3 forward = Vector3Normalize(toRaylib(lightDir));
+    const Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, Vector3{0.0f, 1.0f, 0.0f}));
+    const Vector3 up = Vector3CrossProduct(right, forward);
+    const float worldTexel = 2.0f * radius / static_cast<float>(std::max(resolution, 1));
+    Vector3 center = toRaylib(centerWorld);
+    const float cr = std::floor(Vector3DotProduct(center, right) / worldTexel) * worldTexel;
+    const float cu = std::floor(Vector3DotProduct(center, up) / worldTexel) * worldTexel;
+    const float cf = Vector3DotProduct(center, forward);
+    center = Vector3Add(Vector3Add(Vector3Scale(right, cr), Vector3Scale(up, cu)), Vector3Scale(forward, cf));
 
-    const float abstand = std::max(radius * 2.0f, 60.0f);
-    const Vector3 lichtAuge = Vector3Subtract(mitte, Vector3Scale(vor, abstand));
-    const Matrix lichtSicht = MatrixLookAt(lichtAuge, mitte, oben);
-    const Matrix lichtProjektion = MatrixOrtho(-radius, radius, -radius, radius, 0.5, abstand * 2.5);
-    return MatrixMultiply(lichtSicht, lichtProjektion);
+    const float dist = std::max(radius * 2.0f, 60.0f);
+    const Vector3 lightEye = Vector3Subtract(center, Vector3Scale(forward, dist));
+    const Matrix lightView = MatrixLookAt(lightEye, center, up);
+    const Matrix lightProj = MatrixOrtho(-radius, radius, -radius, radius, 0.5, dist * 2.5);
+    return MatrixMultiply(lightView, lightProj);
 }
 
-// Die drei Achsen der Kamera in der Welt.
-struct KameraAchsen {
-    Vec3 rechts, oben, vorn;
+// The three camera axes in world space.
+struct CameraAxes {
+    Vec3 right, up, forward;
 };
-KameraAchsen kameraAchsen(const KameraDaten& kamera) {
-    KameraAchsen a;
-    a.vorn = blickrichtung(kamera.gier, kamera.neigung);
-    const Vec3 rechtsEben{-std::cos(kamera.gier), 0.0f, std::sin(kamera.gier)};
-    const Vec3 obenGerade = kreuz(rechtsEben, a.vorn);
-    const float c = std::cos(kamera.rolle), s = std::sin(kamera.rolle);
-    a.rechts = rechtsEben * c + obenGerade * s;
-    a.oben = obenGerade * c - rechtsEben * s;
+CameraAxes cameraAxes(const CameraData& camera) {
+    CameraAxes a;
+    a.forward = lookDirection(camera.yaw, camera.pitch);
+    const Vec3 flatRight{-std::cos(camera.yaw), 0.0f, std::sin(camera.yaw)};
+    const Vec3 levelUp = cross(flatRight, a.forward);
+    const float c = std::cos(camera.roll), s = std::sin(camera.roll);
+    a.right = flatRight * c + levelUp * s;
+    a.up = levelUp * c - flatRight * s;
     return a;
 }
 
 } // namespace
 
-Stimmung stimmungStandard() {
-    Stimmung s;
-    s.lichtRichtung = normiert({0.55f, -0.80f, -0.40f});
+Mood moodDefault() {
+    Mood s;
+    s.lightDir = normalized({0.55f, -0.80f, -0.40f});
     return s;
 }
 
-Stimmung stimmungNachmittag() {
-    Stimmung s;
-    s.lichtRichtung = normiert({0.78f, -0.42f, -0.46f});
-    s.lichtFarbe[0] = 1.25f;
-    s.lichtFarbe[1] = 0.94f;
-    s.lichtFarbe[2] = 0.64f;
-    s.himmelFarbe[0] = 0.25f;
-    s.himmelFarbe[1] = 0.34f;
-    s.himmelFarbe[2] = 0.48f;
-    s.bodenFarbe[0] = 0.16f;
-    s.bodenFarbe[1] = 0.13f;
-    s.bodenFarbe[2] = 0.10f;
-    s.nebelFarbe[0] = 0.68f;
-    s.nebelFarbe[1] = 0.60f;
-    s.nebelFarbe[2] = 0.54f;
-    s.nebelDichte = 0.0052f;
-    s.himmelShader = true;
-    s.zenitFarbe[0] = 0.09f;
-    s.zenitFarbe[1] = 0.23f;
-    s.zenitFarbe[2] = 0.54f;
-    s.sonneFarbe[0] = 1.55f;
-    s.sonneFarbe[1] = 0.92f;
-    s.sonneFarbe[2] = 0.42f;
-    s.wolkenFarbe[0] = 1.12f;
-    s.wolkenFarbe[1] = 0.90f;
-    s.wolkenFarbe[2] = 0.72f;
-    s.wolkenSchatten[0] = 0.26f;
-    s.wolkenSchatten[1] = 0.30f;
-    s.wolkenSchatten[2] = 0.42f;
-    s.wolkenDeckung = 0.54f;
-    s.sonneStaerke = 1.0f;
+Mood moodAfternoon() {
+    Mood s;
+    s.lightDir = normalized({0.78f, -0.42f, -0.46f});
+    s.lightColor[0] = 1.25f;
+    s.lightColor[1] = 0.94f;
+    s.lightColor[2] = 0.64f;
+    s.skyColor[0] = 0.25f;
+    s.skyColor[1] = 0.34f;
+    s.skyColor[2] = 0.48f;
+    s.groundColor[0] = 0.16f;
+    s.groundColor[1] = 0.13f;
+    s.groundColor[2] = 0.10f;
+    s.fogColor[0] = 0.68f;
+    s.fogColor[1] = 0.60f;
+    s.fogColor[2] = 0.54f;
+    s.fogDensity = 0.0052f;
+    s.skyShader = true;
+    s.zenithColor[0] = 0.09f;
+    s.zenithColor[1] = 0.23f;
+    s.zenithColor[2] = 0.54f;
+    s.sunColor[0] = 1.55f;
+    s.sunColor[1] = 0.92f;
+    s.sunColor[2] = 0.42f;
+    s.cloudColor[0] = 1.12f;
+    s.cloudColor[1] = 0.90f;
+    s.cloudColor[2] = 0.72f;
+    s.cloudShadow[0] = 0.26f;
+    s.cloudShadow[1] = 0.30f;
+    s.cloudShadow[2] = 0.42f;
+    s.cloudCover = 0.54f;
+    s.sunStrength = 1.0f;
     return s;
 }
 
-Stimmung stimmungBedeckt() {
-    Stimmung s;
-    s.lichtRichtung = normiert({0.45f, -0.82f, -0.35f});
-    s.lichtFarbe[0] = 0.72f;
-    s.lichtFarbe[1] = 0.78f;
-    s.lichtFarbe[2] = 0.86f;
-    s.himmelFarbe[0] = 0.42f;
-    s.himmelFarbe[1] = 0.48f;
-    s.himmelFarbe[2] = 0.56f;
-    s.bodenFarbe[0] = 0.17f;
-    s.bodenFarbe[1] = 0.18f;
-    s.bodenFarbe[2] = 0.19f;
-    s.nebelFarbe[0] = 0.48f;
-    s.nebelFarbe[1] = 0.55f;
-    s.nebelFarbe[2] = 0.63f;
-    s.nebelDichte = 0.0078f;
-    s.himmelShader = true;
-    s.zenitFarbe[0] = 0.26f;
-    s.zenitFarbe[1] = 0.33f;
-    s.zenitFarbe[2] = 0.42f;
-    s.sonneFarbe[0] = 0.85f;
-    s.sonneFarbe[1] = 0.90f;
-    s.sonneFarbe[2] = 0.96f;
-    s.wolkenFarbe[0] = 0.68f;
-    s.wolkenFarbe[1] = 0.73f;
-    s.wolkenFarbe[2] = 0.78f;
-    s.wolkenSchatten[0] = 0.34f;
-    s.wolkenSchatten[1] = 0.38f;
-    s.wolkenSchatten[2] = 0.45f;
-    s.wolkenDeckung = 0.78f;
-    s.sonneStaerke = 0.18f;
+Mood moodOvercast() {
+    Mood s;
+    s.lightDir = normalized({0.45f, -0.82f, -0.35f});
+    s.lightColor[0] = 0.72f;
+    s.lightColor[1] = 0.78f;
+    s.lightColor[2] = 0.86f;
+    s.skyColor[0] = 0.42f;
+    s.skyColor[1] = 0.48f;
+    s.skyColor[2] = 0.56f;
+    s.groundColor[0] = 0.17f;
+    s.groundColor[1] = 0.18f;
+    s.groundColor[2] = 0.19f;
+    s.fogColor[0] = 0.48f;
+    s.fogColor[1] = 0.55f;
+    s.fogColor[2] = 0.63f;
+    s.fogDensity = 0.0078f;
+    s.skyShader = true;
+    s.zenithColor[0] = 0.26f;
+    s.zenithColor[1] = 0.33f;
+    s.zenithColor[2] = 0.42f;
+    s.sunColor[0] = 0.85f;
+    s.sunColor[1] = 0.90f;
+    s.sunColor[2] = 0.96f;
+    s.cloudColor[0] = 0.68f;
+    s.cloudColor[1] = 0.73f;
+    s.cloudColor[2] = 0.78f;
+    s.cloudShadow[0] = 0.34f;
+    s.cloudShadow[1] = 0.38f;
+    s.cloudShadow[2] = 0.45f;
+    s.cloudCover = 0.78f;
+    s.sunStrength = 0.18f;
     return s;
 }
 
-Stimmung stimmungDaemmerung() {
-    Stimmung s;
-    s.lichtRichtung = normiert({0.84f, -0.22f, -0.49f});
-    s.lichtFarbe[0] = 0.78f;
-    s.lichtFarbe[1] = 0.42f;
-    s.lichtFarbe[2] = 0.20f;
-    s.himmelFarbe[0] = 0.10f;
-    s.himmelFarbe[1] = 0.15f;
-    s.himmelFarbe[2] = 0.27f;
-    s.bodenFarbe[0] = 0.06f;
-    s.bodenFarbe[1] = 0.07f;
-    s.bodenFarbe[2] = 0.11f;
-    s.nebelFarbe[0] = 0.22f;
-    s.nebelFarbe[1] = 0.20f;
-    s.nebelFarbe[2] = 0.28f;
-    s.nebelDichte = 0.0075f;
-    s.himmelShader = true;
-    s.zenitFarbe[0] = 0.025f;
-    s.zenitFarbe[1] = 0.045f;
-    s.zenitFarbe[2] = 0.14f;
-    s.sonneFarbe[0] = 1.65f;
-    s.sonneFarbe[1] = 0.56f;
-    s.sonneFarbe[2] = 0.16f;
-    s.wolkenFarbe[0] = 0.68f;
-    s.wolkenFarbe[1] = 0.32f;
-    s.wolkenFarbe[2] = 0.20f;
-    s.wolkenSchatten[0] = 0.08f;
-    s.wolkenSchatten[1] = 0.10f;
-    s.wolkenSchatten[2] = 0.18f;
-    s.wolkenDeckung = 0.50f;
-    s.sonneStaerke = 0.85f;
+Mood moodDusk() {
+    Mood s;
+    s.lightDir = normalized({0.84f, -0.22f, -0.49f});
+    s.lightColor[0] = 0.78f;
+    s.lightColor[1] = 0.42f;
+    s.lightColor[2] = 0.20f;
+    s.skyColor[0] = 0.10f;
+    s.skyColor[1] = 0.15f;
+    s.skyColor[2] = 0.27f;
+    s.groundColor[0] = 0.06f;
+    s.groundColor[1] = 0.07f;
+    s.groundColor[2] = 0.11f;
+    s.fogColor[0] = 0.22f;
+    s.fogColor[1] = 0.20f;
+    s.fogColor[2] = 0.28f;
+    s.fogDensity = 0.0075f;
+    s.skyShader = true;
+    s.zenithColor[0] = 0.025f;
+    s.zenithColor[1] = 0.045f;
+    s.zenithColor[2] = 0.14f;
+    s.sunColor[0] = 1.65f;
+    s.sunColor[1] = 0.56f;
+    s.sunColor[2] = 0.16f;
+    s.cloudColor[0] = 0.68f;
+    s.cloudColor[1] = 0.32f;
+    s.cloudColor[2] = 0.20f;
+    s.cloudShadow[0] = 0.08f;
+    s.cloudShadow[1] = 0.10f;
+    s.cloudShadow[2] = 0.18f;
+    s.cloudCover = 0.50f;
+    s.sunStrength = 0.85f;
     return s;
 }
 
-Stimmung stimmungStromausfall() {
-    Stimmung s;
-    s.lichtRichtung = normiert({0.35f, -0.85f, -0.35f});
-    s.lichtFarbe[0] = 0.06f;
-    s.lichtFarbe[1] = 0.08f;
-    s.lichtFarbe[2] = 0.13f;
-    s.himmelFarbe[0] = 0.022f;
-    s.himmelFarbe[1] = 0.030f;
-    s.himmelFarbe[2] = 0.052f;
-    s.bodenFarbe[0] = 0.014f;
-    s.bodenFarbe[1] = 0.015f;
-    s.bodenFarbe[2] = 0.020f;
-    s.nebelFarbe[0] = 0.015f;
-    s.nebelFarbe[1] = 0.020f;
-    s.nebelFarbe[2] = 0.032f;
-    s.nebelDichte = 0.015f;
-    s.himmelShader = true;
-    s.zenitFarbe[0] = 0.008f;
-    s.zenitFarbe[1] = 0.014f;
-    s.zenitFarbe[2] = 0.035f;
-    s.sonneFarbe[0] = 0.18f;
-    s.sonneFarbe[1] = 0.24f;
-    s.sonneFarbe[2] = 0.38f;
-    s.wolkenFarbe[0] = 0.05f;
-    s.wolkenFarbe[1] = 0.07f;
-    s.wolkenFarbe[2] = 0.11f;
-    s.wolkenSchatten[0] = 0.015f;
-    s.wolkenSchatten[1] = 0.020f;
-    s.wolkenSchatten[2] = 0.035f;
-    s.wolkenDeckung = 0.62f;
-    s.sonneStaerke = 0.0f;
+Mood moodBlackout() {
+    Mood s;
+    s.lightDir = normalized({0.35f, -0.85f, -0.35f});
+    s.lightColor[0] = 0.06f;
+    s.lightColor[1] = 0.08f;
+    s.lightColor[2] = 0.13f;
+    s.skyColor[0] = 0.022f;
+    s.skyColor[1] = 0.030f;
+    s.skyColor[2] = 0.052f;
+    s.groundColor[0] = 0.014f;
+    s.groundColor[1] = 0.015f;
+    s.groundColor[2] = 0.020f;
+    s.fogColor[0] = 0.015f;
+    s.fogColor[1] = 0.020f;
+    s.fogColor[2] = 0.032f;
+    s.fogDensity = 0.015f;
+    s.skyShader = true;
+    s.zenithColor[0] = 0.008f;
+    s.zenithColor[1] = 0.014f;
+    s.zenithColor[2] = 0.035f;
+    s.sunColor[0] = 0.18f;
+    s.sunColor[1] = 0.24f;
+    s.sunColor[2] = 0.38f;
+    s.cloudColor[0] = 0.05f;
+    s.cloudColor[1] = 0.07f;
+    s.cloudColor[2] = 0.11f;
+    s.cloudShadow[0] = 0.015f;
+    s.cloudShadow[1] = 0.020f;
+    s.cloudShadow[2] = 0.035f;
+    s.cloudCover = 0.62f;
+    s.sunStrength = 0.0f;
     return s;
 }
 
-Stimmung mischeStimmung(Stimmung a, Stimmung b, float t) {
+Mood lerpMood(Mood a, Mood b, float t) {
     const float u = std::clamp(t, 0.0f, 1.0f);
     if (u <= 0.0f) return a;
     if (u >= 1.0f) return b;
-    Stimmung s;
-    s.lichtRichtung = normiert(mische(a.lichtRichtung, b.lichtRichtung, u));
-    auto mische3 = [&](const float x[3], const float y[3], float aus[3]) {
-        for (int i = 0; i < 3; ++i) aus[i] = x[i] + (y[i] - x[i]) * u;
+    Mood s;
+    s.lightDir = normalized(lerp(a.lightDir, b.lightDir, u));
+    auto mix3 = [&](const float x[3], const float y[3], float out[3]) {
+        for (int i = 0; i < 3; ++i) out[i] = x[i] + (y[i] - x[i]) * u;
     };
-    mische3(a.lichtFarbe, b.lichtFarbe, s.lichtFarbe);
-    mische3(a.himmelFarbe, b.himmelFarbe, s.himmelFarbe);
-    mische3(a.bodenFarbe, b.bodenFarbe, s.bodenFarbe);
-    mische3(a.nebelFarbe, b.nebelFarbe, s.nebelFarbe);
-    s.nebelDichte = a.nebelDichte + (b.nebelDichte - a.nebelDichte) * u;
-    s.himmelShader = a.himmelShader || b.himmelShader;
-    mische3(a.zenitFarbe, b.zenitFarbe, s.zenitFarbe);
-    mische3(a.sonneFarbe, b.sonneFarbe, s.sonneFarbe);
-    mische3(a.wolkenFarbe, b.wolkenFarbe, s.wolkenFarbe);
-    mische3(a.wolkenSchatten, b.wolkenSchatten, s.wolkenSchatten);
-    s.wolkenDeckung = a.wolkenDeckung + (b.wolkenDeckung - a.wolkenDeckung) * u;
-    s.sonneStaerke = a.sonneStaerke + (b.sonneStaerke - a.sonneStaerke) * u;
+    mix3(a.lightColor, b.lightColor, s.lightColor);
+    mix3(a.skyColor, b.skyColor, s.skyColor);
+    mix3(a.groundColor, b.groundColor, s.groundColor);
+    mix3(a.fogColor, b.fogColor, s.fogColor);
+    s.fogDensity = a.fogDensity + (b.fogDensity - a.fogDensity) * u;
+    s.skyShader = a.skyShader || b.skyShader;
+    mix3(a.zenithColor, b.zenithColor, s.zenithColor);
+    mix3(a.sunColor, b.sunColor, s.sunColor);
+    mix3(a.cloudColor, b.cloudColor, s.cloudColor);
+    mix3(a.cloudShadow, b.cloudShadow, s.cloudShadow);
+    s.cloudCover = a.cloudCover + (b.cloudCover - a.cloudCover) * u;
+    s.sunStrength = a.sunStrength + (b.sunStrength - a.sunStrength) * u;
     return s;
 }
 
-Instanz macheInstanz(const Mat4& lage, unsigned int farbeRGB, InstanzArt art, Form form) {
-    Instanz instanz;
-    std::memcpy(instanz.lage, lage.m, sizeof instanz.lage);
-    instanz.farbe[0] = linearKanal((farbeRGB >> 16) & 0xFFu);
-    instanz.farbe[1] = linearKanal((farbeRGB >> 8) & 0xFFu);
-    instanz.farbe[2] = linearKanal(farbeRGB & 0xFFu);
-    instanz.farbe[3] = static_cast<float>(static_cast<int>(art));
-    instanz.form = form;
-    return instanz;
+Instance makeInstance(const Mat4& transform, unsigned int colorRgb, InstanceKind kind, Shape shape) {
+    Instance inst;
+    std::memcpy(inst.transform, transform.m, sizeof inst.transform);
+    inst.color[0] = linearChannel((colorRgb >> 16) & 0xFFu);
+    inst.color[1] = linearChannel((colorRgb >> 8) & 0xFFu);
+    inst.color[2] = linearChannel(colorRgb & 0xFFu);
+    inst.color[3] = static_cast<float>(static_cast<int>(kind));
+    inst.shape = shape;
+    return inst;
 }
 
-WeichesTeilchen macheWeich(const Mat4& lage, const float farbe[3], float dichte, float leuchten, float aufhellen,
-                           float rauschen, float versatz, float kern) {
-    WeichesTeilchen w;
-    std::memcpy(w.lage, lage.m, sizeof w.lage);
-    w.farbe[0] = farbe[0];
-    w.farbe[1] = farbe[1];
-    w.farbe[2] = farbe[2];
-    w.farbe[3] = std::max(dichte, 0.0f);
-    w.extra[0] = std::clamp(leuchten, 0.0f, 1.0f);
-    w.extra[1] = std::clamp(aufhellen, 0.0f, 1.0f);
-    w.extra[2] = std::clamp(rauschen, 0.0f, 1.0f);
-    w.extra[3] = versatz;
-    w.zusatz[0] = std::clamp(kern, 0.0f, 0.95f);
-    w.zusatz[1] = w.zusatz[2] = w.zusatz[3] = 0.0f;
+SoftParticle makeSoftParticle(const Mat4& transform, const float color[3], float density, float emissive,
+                              float additive, float noise, float offset, float core) {
+    SoftParticle w;
+    std::memcpy(w.transform, transform.m, sizeof w.transform);
+    w.color[0] = color[0];
+    w.color[1] = color[1];
+    w.color[2] = color[2];
+    w.color[3] = std::max(density, 0.0f);
+    w.extra[0] = std::clamp(emissive, 0.0f, 1.0f);
+    w.extra[1] = std::clamp(additive, 0.0f, 1.0f);
+    w.extra[2] = std::clamp(noise, 0.0f, 1.0f);
+    w.extra[3] = offset;
+    w.extra2[0] = std::clamp(core, 0.0f, 0.95f);
+    w.extra2[1] = w.extra2[2] = w.extra2[3] = 0.0f;
     return w;
 }
 
-Instanz macheInstanzAusgeblendet(const Mat4& lage, unsigned int farbeRGB, float ausblendung, Form form) {
-    Instanz instanz = macheInstanz(lage, farbeRGB, InstanzArt::Normal, form);
-    if (ausblendung > 0.0f) instanz.farbe[3] = 10.0f + 0.9f * std::min(ausblendung, 1.0f);
-    return instanz;
+Instance makeFadedInstance(const Mat4& transform, unsigned int colorRgb, float fade, Shape shape) {
+    Instance inst = makeInstance(transform, colorRgb, InstanceKind::Normal, shape);
+    if (fade > 0.0f) inst.color[3] = 10.0f + 0.9f * std::min(fade, 1.0f);
+    return inst;
 }
 
-LichtKegel macheLichtKegel(Vec3 ort, Vec3 richtung, float laenge, float endRadius, const float farbe[3], float staerke) {
-    LichtKegel k;
-    const Vec3 z = normiert(richtung);
-    const Vec3 hilf = std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f};
-    const Vec3 x = normiert(kreuz(hilf, z));
-    const Vec3 y = kreuz(z, x);
+LightCone makeLightCone(Vec3 pos, Vec3 dir, float len, float endRadius, const float color[3], float strength) {
+    LightCone k;
+    const Vec3 z = normalized(dir);
+    const Vec3 helper = std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f};
+    const Vec3 x = normalized(cross(helper, z));
+    const Vec3 y = cross(z, x);
     const float r = std::max(endRadius, 0.05f);
-    const float l = std::max(laenge, 0.1f);
+    const float l = std::max(len, 0.1f);
     Mat4 m;
     m.m[0] = x.x * r, m.m[1] = x.y * r, m.m[2] = x.z * r;
     m.m[4] = y.x * r, m.m[5] = y.y * r, m.m[6] = y.z * r;
     m.m[8] = z.x * l, m.m[9] = z.y * l, m.m[10] = z.z * l;
-    m.m[12] = ort.x, m.m[13] = ort.y, m.m[14] = ort.z;
-    std::memcpy(k.lage, m.m, sizeof k.lage);
-    k.farbe[0] = farbe[0];
-    k.farbe[1] = farbe[1];
-    k.farbe[2] = farbe[2];
-    k.farbe[3] = std::max(staerke, 0.0f);
+    m.m[12] = pos.x, m.m[13] = pos.y, m.m[14] = pos.z;
+    std::memcpy(k.transform, m.m, sizeof k.transform);
+    k.color[0] = color[0];
+    k.color[1] = color[1];
+    k.color[2] = color[2];
+    k.color[3] = std::max(strength, 0.0f);
     return k;
 }
 
-float senkrechtesSichtfeld(float waagerechtGrad, float seitenverhaeltnis) {
-    const float begrenzt = std::clamp(waagerechtGrad, 10.0f, 170.0f);
-    const float halb = std::tan(gradZuBogen(begrenzt) * 0.5f) / std::max(seitenverhaeltnis, 0.1f);
-    return 2.0f * std::atan(halb) * 180.0f / PI;
+float verticalFov(float horizontalDeg, float aspectRatio) {
+    const float clamped = std::clamp(horizontalDeg, 10.0f, 170.0f);
+    const float half = std::tan(degToRad(clamped) * 0.5f) / std::max(aspectRatio, 0.1f);
+    return 2.0f * std::atan(half) * 180.0f / PI;
 }
 
-Mat4 kameraLage(const KameraDaten& kamera) {
-    const KameraAchsen a = kameraAchsen(kamera);
+Mat4 cameraTransform(const CameraData& camera) {
+    const CameraAxes a = cameraAxes(camera);
     Mat4 m;
-    m.m[0] = a.rechts.x, m.m[1] = a.rechts.y, m.m[2] = a.rechts.z;
-    m.m[4] = a.oben.x, m.m[5] = a.oben.y, m.m[6] = a.oben.z;
-    m.m[8] = a.vorn.x, m.m[9] = a.vorn.y, m.m[10] = a.vorn.z;
-    m.m[12] = kamera.auge.x, m.m[13] = kamera.auge.y, m.m[14] = kamera.auge.z;
+    m.m[0] = a.right.x, m.m[1] = a.right.y, m.m[2] = a.right.z;
+    m.m[4] = a.up.x, m.m[5] = a.up.y, m.m[6] = a.up.z;
+    m.m[8] = a.forward.x, m.m[9] = a.forward.y, m.m[10] = a.forward.z;
+    m.m[12] = camera.eye.x, m.m[13] = camera.eye.y, m.m[14] = camera.eye.z;
     return m;
 }
 
-bool Zeichner::erzeugeBildPuffer(std::string* fehler) {
-    auto scheitere = [&](const std::string& text) {
-        if (fehler) *fehler = text;
+bool Renderer::createFrameBuffers(std::string* error) {
+    auto fail = [&](const std::string& text) {
+        if (error) *error = text;
         return false;
     };
-    const int prozent = std::clamp(einstellung_.bildGroesseProzent, 50, 100);
-    breite3d_ = std::max(64, (einstellung_.breite * prozent + 50) / 100);
-    hoehe3d_ = std::max(64, (einstellung_.hoehe * prozent + 50) / 100);
+    const int percent = std::clamp(settings_.renderScalePercent, 50, 100);
+    width3d_ = std::max(64, (settings_.width * percent + 50) / 100);
+    height3d_ = std::max(64, (settings_.height * percent + 50) / 100);
 
-    msaa_ = erzeugeMsaaZiel(breite3d_, hoehe3d_, einstellung_.kantenglaettung, true);
-    if (msaa_.fbo == 0) return scheitere("Das HDR-Zeichenziel mit Kantenglättung konnte nicht angelegt werden.");
-    hdrBild_ = erzeugeFarbZiel(breite3d_, hoehe3d_, true, false);
-    if (hdrBild_.fbo == 0) return scheitere("Das HDR-Zwischenbild konnte nicht angelegt werden.");
-    fertig_ = LoadRenderTexture(einstellung_.breite, einstellung_.hoehe);
-    if (fertig_.id == 0) return scheitere("Das Zeichenziel für das fertige Bild konnte nicht angelegt werden.");
-    SetTextureFilter(fertig_.texture, TEXTURE_FILTER_BILINEAR);
+    msaa_ = createMsaaTarget(width3d_, height3d_, settings_.msaa, true);
+    if (msaa_.fbo == 0) return fail("Failed to create MSAA HDR render target.");
+    hdrFrame_ = createColorTarget(width3d_, height3d_, true, false);
+    if (hdrFrame_.fbo == 0) return fail("Failed to create HDR intermediate target.");
+    finalTarget_ = LoadRenderTexture(settings_.width, settings_.height);
+    if (finalTarget_.id == 0) return fail("Failed to create final render target.");
+    SetTextureFilter(finalTarget_.texture, TEXTURE_FILTER_BILINEAR);
 
-    tiefeKopie_ = erzeugeTiefenKopie(breite3d_, hoehe3d_);
-    if (tiefeKopie_.fbo == 0) return scheitere("Die Tiefen-Kopie für Rauch und Eckenschatten konnte nicht angelegt werden.");
+    depthCopy_ = createDepthCopy(width3d_, height3d_);
+    if (depthCopy_.fbo == 0) return fail("Failed to create depth copy for smoke and SSAO.");
 
-    const int halbB = std::max(breite3d_ / 2, 1);
-    const int halbH = std::max(hoehe3d_ / 2, 1);
-    ssaoRoh_ = erzeugeFarbZiel(halbB, halbH, false, true);
-    ssaoWeich_ = erzeugeFarbZiel(halbB, halbH, false, true);
-    if (ssaoRoh_.fbo == 0 || ssaoWeich_.fbo == 0) {
-        return scheitere("Die Puffer für Eckenschatten (SSAO) konnten nicht angelegt werden.");
+    const int halfW = std::max(width3d_ / 2, 1);
+    const int halfH = std::max(height3d_ / 2, 1);
+    ssaoRaw_ = createColorTarget(halfW, halfH, false, true);
+    ssaoBlur_ = createColorTarget(halfW, halfH, false, true);
+    if (ssaoRaw_.fbo == 0 || ssaoBlur_.fbo == 0) {
+        return fail("Failed to create SSAO buffers.");
     }
 
-    int bb = halbB, bh = halbH;
-    for (int i = 0; i < BLOOM_STUFEN; ++i) {
-        bloom_[i] = erzeugeFarbZiel(bb, bh, true, false);
-        if (bloom_[i].fbo == 0) return scheitere("Die Puffer für Leuchten (Bloom) konnten nicht angelegt werden.");
-        bb = std::max(bb / 2, 1);
+    int bw = halfW, bh = halfH;
+    for (int i = 0; i < BLOOM_LEVELS; ++i) {
+        bloom_[i] = createColorTarget(bw, bh, true, false);
+        if (bloom_[i].fbo == 0) return fail("Failed to create bloom buffers.");
+        bw = std::max(bw / 2, 1);
         bh = std::max(bh / 2, 1);
     }
 
-    const float bildGroesse[2] = {static_cast<float>(breite3d_), static_cast<float>(hoehe3d_)};
-    if (weich_.id && ortWBild_ >= 0) {
-        SetShaderValue(weich_, ortWBild_, bildGroesse, SHADER_UNIFORM_VEC2);
+    const float screenSize[2] = {static_cast<float>(width3d_), static_cast<float>(height3d_)};
+    if (soft_.id && locSScreen_ >= 0) {
+        SetShaderValue(soft_, locSScreen_, screenSize, SHADER_UNIFORM_VEC2);
     }
-    if (kegel_.id && ortKBild_ >= 0) {
-        SetShaderValue(kegel_, ortKBild_, bildGroesse, SHADER_UNIFORM_VEC2);
+    if (cone_.id && locCScreen_ >= 0) {
+        SetShaderValue(cone_, locCScreen_, screenSize, SHADER_UNIFORM_VEC2);
     }
     return true;
 }
 
-void Zeichner::loescheBildPuffer() {
-    for (int i = 0; i < BLOOM_STUFEN; ++i) loescheFarbZiel(bloom_[i]);
-    loescheFarbZiel(ssaoWeich_);
-    loescheFarbZiel(ssaoRoh_);
-    loescheTiefenKopie(tiefeKopie_);
-    if (fertig_.id) UnloadRenderTexture(fertig_);
-    fertig_ = RenderTexture2D{};
-    loescheFarbZiel(hdrBild_);
-    loescheMsaaZiel(msaa_);
+void Renderer::destroyFrameBuffers() {
+    for (int i = 0; i < BLOOM_LEVELS; ++i) destroyColorTarget(bloom_[i]);
+    destroyColorTarget(ssaoBlur_);
+    destroyColorTarget(ssaoRaw_);
+    destroyDepthCopy(depthCopy_);
+    if (finalTarget_.id) UnloadRenderTexture(finalTarget_);
+    finalTarget_ = RenderTexture2D{};
+    destroyColorTarget(hdrFrame_);
+    destroyMsaaTarget(msaa_);
 }
 
-bool Zeichner::erzeugeSchattenPuffer(std::string* fehler) {
-    auto scheitere = [&](const std::string& text) {
-        if (fehler) *fehler = text;
+bool Renderer::createShadowBuffers(std::string* error) {
+    auto fail = [&](const std::string& text) {
+        if (error) *error = text;
         return false;
     };
-    schattenGroesse_[0] = std::clamp(einstellung_.schattenAufloesung, 512, 4096);
-    schattenGroesse_[1] = std::max(512, schattenGroesse_[0] / 2);
+    shadowSize_[0] = std::clamp(settings_.shadowResolution, 512, 4096);
+    shadowSize_[1] = std::max(512, shadowSize_[0] / 2);
 
     for (int k = 0; k < 2; ++k) {
-        schattenFbo_[k] = rlLoadFramebuffer();
-        if (schattenFbo_[k] == 0) return scheitere("Die Schattenkarte konnte nicht angelegt werden.");
-        rlEnableFramebuffer(schattenFbo_[k]);
-        schattenTiefe_[k] = rlLoadTextureDepth(schattenGroesse_[k], schattenGroesse_[k], false);
-        rlFramebufferAttach(schattenFbo_[k], schattenTiefe_[k], RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
-        const bool ok = rlFramebufferComplete(schattenFbo_[k]);
+        shadowFbo_[k] = rlLoadFramebuffer();
+        if (shadowFbo_[k] == 0) return fail("Failed to create shadow map framebuffer.");
+        rlEnableFramebuffer(shadowFbo_[k]);
+        shadowDepth_[k] = rlLoadTextureDepth(shadowSize_[k], shadowSize_[k], false);
+        rlFramebufferAttach(shadowFbo_[k], shadowDepth_[k], RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+        const bool ok = rlFramebufferComplete(shadowFbo_[k]);
         rlDisableFramebuffer();
-        stelleNurTiefeEin(schattenFbo_[k], schattenTiefe_[k]);
-        if (!ok) return scheitere("Die Schattenkarte ist unvollständig.");
+        setupDepthOnlyFbo(shadowFbo_[k], shadowDepth_[k]);
+        if (!ok) return fail("Shadow map framebuffer is incomplete.");
     }
 
-    if (szene_.id) {
-        const float t0 = 1.0f / static_cast<float>(schattenGroesse_[0]);
-        const float t1 = 1.0f / static_cast<float>(schattenGroesse_[1]);
-        if (ortSchattenTexel_ >= 0) SetShaderValue(szene_, ortSchattenTexel_, &t0, SHADER_UNIFORM_FLOAT);
-        if (ortSchattenTexelFern_ >= 0) SetShaderValue(szene_, ortSchattenTexelFern_, &t1, SHADER_UNIFORM_FLOAT);
+    if (scene_.id) {
+        const float t0 = 1.0f / static_cast<float>(shadowSize_[0]);
+        const float t1 = 1.0f / static_cast<float>(shadowSize_[1]);
+        if (locShadowTexel_ >= 0) SetShaderValue(scene_, locShadowTexel_, &t0, SHADER_UNIFORM_FLOAT);
+        if (locShadowTexelFar_ >= 0) SetShaderValue(scene_, locShadowTexelFar_, &t1, SHADER_UNIFORM_FLOAT);
     }
     return true;
 }
 
-void Zeichner::loescheSchattenPuffer() {
+void Renderer::destroyShadowBuffers() {
     for (int k = 0; k < 2; ++k) {
-        if (schattenFbo_[k]) rlUnloadFramebuffer(schattenFbo_[k]);
-        if (schattenTiefe_[k]) rlUnloadTexture(schattenTiefe_[k]);
-        schattenFbo_[k] = 0;
-        schattenTiefe_[k] = 0;
-        schattenGroesse_[k] = 0;
+        if (shadowFbo_[k]) rlUnloadFramebuffer(shadowFbo_[k]);
+        if (shadowDepth_[k]) rlUnloadTexture(shadowDepth_[k]);
+        shadowFbo_[k] = 0;
+        shadowDepth_[k] = 0;
+        shadowSize_[k] = 0;
     }
 }
 
-bool Zeichner::starte(const ZeichnerEinstellung& einstellung, std::string* fehler) {
-    einstellung_ = einstellung;
-    auto scheitere = [&](const std::string& text) {
-        if (fehler) *fehler = text;
+bool Renderer::start(const RendererSettings& settings, std::string* error) {
+    settings_ = settings;
+    auto fail = [&](const std::string& text) {
+        if (error) *error = text;
         return false;
     };
 
-    const std::string ordner = einstellung_.shaderOrdner;
-    auto ladeShader = [&](const char* vs, const char* fs, const char* name) -> Shader {
-        Shader s = LoadShader((ordner + "/" + vs).c_str(), (ordner + "/" + fs).c_str());
+    const std::string dir = settings_.shaderDir;
+    auto loadShader = [&](const char* vs, const char* fs, const char* name) -> Shader {
+        Shader s = LoadShader((dir + "/" + vs).c_str(), (dir + "/" + fs).c_str());
         if (s.id == 0 || s.id == rlGetShaderIdDefault()) {
-            if (fehler) *fehler = std::string("Shader \"") + name + "\" in \"" + ordner + "\" konnte nicht geladen werden.";
+            if (error) *error = std::string("Shader \"") + name + "\" in \"" + dir + "\" failed to load.";
             return Shader{};
         }
         return s;
     };
 
-    szene_ = ladeShader("scene.vs", "scene.fs", "szene");
-    if (!szene_.id) return false;
-    tiefe_ = ladeShader("depth.vs", "depth.fs", "tiefe");
-    if (!tiefe_.id) return false;
-    weich_ = ladeShader("soft.vs", "soft.fs", "weich");
-    if (!weich_.id) return false;
-    kegel_ = ladeShader("cone.vs", "cone.fs", "kegel");
-    if (!kegel_.id) return false;
-    ssao_ = ladeShader("fullscreen.vs", "ssao.fs", "ssao");
+    scene_ = loadShader("scene.vs", "scene.fs", "scene");
+    if (!scene_.id) return false;
+    depth_ = loadShader("depth.vs", "depth.fs", "depth");
+    if (!depth_.id) return false;
+    soft_ = loadShader("soft.vs", "soft.fs", "soft");
+    if (!soft_.id) return false;
+    cone_ = loadShader("cone.vs", "cone.fs", "cone");
+    if (!cone_.id) return false;
+    ssao_ = loadShader("fullscreen.vs", "ssao.fs", "ssao");
     if (!ssao_.id) return false;
-    ssaoWeichShader_ = ladeShader("fullscreen.vs", "ssao_soft.fs", "ssao_weich");
-    if (!ssaoWeichShader_.id) return false;
-    ssaoAnwenden_ = ladeShader("fullscreen.vs", "ssao_apply.fs", "ssao_anwenden");
-    if (!ssaoAnwenden_.id) return false;
-    bloomRunter_ = ladeShader("fullscreen.vs", "bloom_down.fs", "bloom_runter");
-    if (!bloomRunter_.id) return false;
-    bloomHoch_ = ladeShader("fullscreen.vs", "bloom_up.fs", "bloom_hoch");
-    if (!bloomHoch_.id) return false;
-    nachbearbeitung_ = ladeShader("fullscreen.vs", "postprocess.fs", "nachbearbeitung");
-    if (!nachbearbeitung_.id) return false;
-    himmel_ = ladeShader("fullscreen.vs", "sky.fs", "himmel");
-    if (!himmel_.id) return false;
+    ssaoBlurShader_ = loadShader("fullscreen.vs", "ssao_soft.fs", "ssao_soft");
+    if (!ssaoBlurShader_.id) return false;
+    ssaoApply_ = loadShader("fullscreen.vs", "ssao_apply.fs", "ssao_apply");
+    if (!ssaoApply_.id) return false;
+    bloomDown_ = loadShader("fullscreen.vs", "bloom_down.fs", "bloom_down");
+    if (!bloomDown_.id) return false;
+    bloomUp_ = loadShader("fullscreen.vs", "bloom_up.fs", "bloom_up");
+    if (!bloomUp_.id) return false;
+    post_ = loadShader("fullscreen.vs", "postprocess.fs", "postprocess");
+    if (!post_.id) return false;
+    sky_ = loadShader("fullscreen.vs", "sky.fs", "sky");
+    if (!sky_.id) return false;
 
-    // Uniforms: Szene & Tiefe
-    ortSichtProjektion_ = GetShaderLocation(szene_, "viewProjection");
-    ortLichtRichtung_ = GetShaderLocation(szene_, "lightDirection");
-    ortLichtFarbe_ = GetShaderLocation(szene_, "lightColor");
-    ortHimmel_ = GetShaderLocation(szene_, "skyColor");
-    ortBoden_ = GetShaderLocation(szene_, "groundColor");
-    ortAuge_ = GetShaderLocation(szene_, "eyePosition");
-    ortNebelFarbe_ = GetShaderLocation(szene_, "fogColor");
-    ortNebelDichte_ = GetShaderLocation(szene_, "fogDensity");
-    ortLichtVP_ = GetShaderLocation(szene_, "lightViewProjection");
-    ortSchattenKarte_ = GetShaderLocation(szene_, "shadowMap");
-    ortSchattenTexel_ = GetShaderLocation(szene_, "shadowTexel");
-    ortSchattenWeltTexel_ = GetShaderLocation(szene_, "shadowWorldTexel");
-    ortLichtVPFern_ = GetShaderLocation(szene_, "lightViewProjectionFar");
-    ortSchattenKarteFern_ = GetShaderLocation(szene_, "shadowMapFar");
-    ortSchattenTexelFern_ = GetShaderLocation(szene_, "shadowTexelFar");
-    ortSchattenWeltTexelFern_ = GetShaderLocation(szene_, "shadowWorldTexelFar");
-    ortFernSchattenAn_ = GetShaderLocation(szene_, "farShadowEnabled");
-    ortTiefeLichtVP_ = GetShaderLocation(tiefe_, "lightViewProjection");
-    ortWaermebild_ = GetShaderLocation(szene_, "thermal");
-    ortLampeOrt_ = GetShaderLocation(szene_, "flashlightPos");
-    ortLampeRichtung_ = GetShaderLocation(szene_, "flashlightDir");
-    ortLampeStaerke_ = GetShaderLocation(szene_, "flashlightStrength");
-    ortLichterAnzahl_ = GetShaderLocation(szene_, "pointLightCount");
-    ortLichtOrtRadius_ = GetShaderLocation(szene_, "pointLightPosRadius");
-    ortLichtFarbePunkt_ = GetShaderLocation(szene_, "pointLightColor");
-    ortGegnerLampenAnzahl_ = GetShaderLocation(szene_, "enemyLightCount");
-    ortGegnerLampeOrtWeite_ = GetShaderLocation(szene_, "enemyLightPosRange");
-    ortGegnerLampeRichtStaerke_ = GetShaderLocation(szene_, "enemyLightDirStrength");
-    ortGegnerLampeFarbe_ = GetShaderLocation(szene_, "enemyLightColor");
-    ortWaffenInvers_ = GetShaderLocation(szene_, "weaponInvMatrix");
-    ortWaffenMusterAn_ = GetShaderLocation(szene_, "weaponCamoEnabled");
-    ortSkinZeit_ = GetShaderLocation(szene_, "skinTime");
-    ortSkinHitze_ = GetShaderLocation(szene_, "skinHeat");
-    ortSkinStufe_ = GetShaderLocation(szene_, "skinLevel");
-    ortSkinZielen_ = GetShaderLocation(szene_, "skinAim");
-    if (ortSichtProjektion_ < 0 || ortLichtVP_ < 0 || ortTiefeLichtVP_ < 0) {
-        return scheitere("Im Szenen-Shader fehlen erwartete Einstellungen (Uniforms).");
+    // Uniforms: Scene & Depth
+    locViewProj_ = GetShaderLocation(scene_, "viewProjection");
+    locLightDir_ = GetShaderLocation(scene_, "lightDirection");
+    locLightColor_ = GetShaderLocation(scene_, "lightColor");
+    locSky_ = GetShaderLocation(scene_, "skyColor");
+    locGround_ = GetShaderLocation(scene_, "groundColor");
+    locEye_ = GetShaderLocation(scene_, "eyePosition");
+    locFogColor_ = GetShaderLocation(scene_, "fogColor");
+    locFogDensity_ = GetShaderLocation(scene_, "fogDensity");
+    locLightVP_ = GetShaderLocation(scene_, "lightViewProjection");
+    locShadowMap_ = GetShaderLocation(scene_, "shadowMap");
+    locShadowTexel_ = GetShaderLocation(scene_, "shadowTexel");
+    locShadowWorldTexel_ = GetShaderLocation(scene_, "shadowWorldTexel");
+    locLightVPFar_ = GetShaderLocation(scene_, "lightViewProjectionFar");
+    locShadowMapFar_ = GetShaderLocation(scene_, "shadowMapFar");
+    locShadowTexelFar_ = GetShaderLocation(scene_, "shadowTexelFar");
+    locShadowWorldTexelFar_ = GetShaderLocation(scene_, "shadowWorldTexelFar");
+    locDistantShadowsOn_ = GetShaderLocation(scene_, "farShadowEnabled");
+    locDepthLightVP_ = GetShaderLocation(depth_, "lightViewProjection");
+    locThermal_ = GetShaderLocation(scene_, "thermal");
+    locFlashlightPos_ = GetShaderLocation(scene_, "flashlightPos");
+    locFlashlightDir_ = GetShaderLocation(scene_, "flashlightDir");
+    locFlashlightStrength_ = GetShaderLocation(scene_, "flashlightStrength");
+    locLightCount_ = GetShaderLocation(scene_, "pointLightCount");
+    locLightPosRadius_ = GetShaderLocation(scene_, "pointLightPosRadius");
+    locLightColorPoint_ = GetShaderLocation(scene_, "pointLightColor");
+    locEnemyLightCount_ = GetShaderLocation(scene_, "enemyLightCount");
+    locEnemyLightPosRange_ = GetShaderLocation(scene_, "enemyLightPosRange");
+    locEnemyLightDirStrength_ = GetShaderLocation(scene_, "enemyLightDirStrength");
+    locEnemyLightColor_ = GetShaderLocation(scene_, "enemyLightColor");
+    locWeaponInv_ = GetShaderLocation(scene_, "weaponInvMatrix");
+    locWeaponPatternOn_ = GetShaderLocation(scene_, "weaponCamoEnabled");
+    locSkinTime_ = GetShaderLocation(scene_, "skinTime");
+    locSkinHeat_ = GetShaderLocation(scene_, "skinHeat");
+    locSkinTier_ = GetShaderLocation(scene_, "skinLevel");
+    locSkinAim_ = GetShaderLocation(scene_, "skinAim");
+    if (locViewProj_ < 0 || locLightVP_ < 0 || locDepthLightVP_ < 0) {
+        return fail("Scene shader is missing expected uniforms.");
     }
 
-    SetShaderValue(szene_, ortLichtRichtung_, &LICHT_RICHTUNG, SHADER_UNIFORM_VEC3);
-    SetShaderValue(szene_, ortLichtFarbe_, LICHT_FARBE, SHADER_UNIFORM_VEC3);
-    SetShaderValue(szene_, ortHimmel_, HIMMEL_FARBE, SHADER_UNIFORM_VEC3);
-    SetShaderValue(szene_, ortBoden_, BODEN_FARBE, SHADER_UNIFORM_VEC3);
-    SetShaderValue(szene_, ortNebelFarbe_, NEBEL_FARBE, SHADER_UNIFORM_VEC3);
-    SetShaderValue(szene_, ortNebelDichte_, &NEBEL_DICHTE, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(scene_, locLightDir_, &LIGHT_DIRECTION, SHADER_UNIFORM_VEC3);
+    SetShaderValue(scene_, locLightColor_, LIGHT_COLOR, SHADER_UNIFORM_VEC3);
+    SetShaderValue(scene_, locSky_, SKY_COLOR, SHADER_UNIFORM_VEC3);
+    SetShaderValue(scene_, locGround_, GROUND_COLOR, SHADER_UNIFORM_VEC3);
+    SetShaderValue(scene_, locFogColor_, FOG_COLOR, SHADER_UNIFORM_VEC3);
+    SetShaderValue(scene_, locFogDensity_, &FOG_DENSITY, SHADER_UNIFORM_FLOAT);
 
-    // Uniforms: Weiche Teilchen
-    ortWSichtProjektion_ = GetShaderLocation(weich_, "viewProjection");
-    ortWInvers_ = GetShaderLocation(weich_, "invViewProjection");
-    ortWAuge_ = GetShaderLocation(weich_, "eyePosition");
-    ortWTiefe_ = GetShaderLocation(weich_, "depthMap");
-    ortWBild_ = GetShaderLocation(weich_, "screenSize");
-    ortWLicht_ = GetShaderLocation(weich_, "lightDirection");
-    ortWLichtFarbe_ = GetShaderLocation(weich_, "lightColor");
-    ortWHimmel_ = GetShaderLocation(weich_, "skyColor");
-    ortWBoden_ = GetShaderLocation(weich_, "groundColor");
-    ortWNebel_ = GetShaderLocation(weich_, "fogColor");
-    ortWNebelDichte_ = GetShaderLocation(weich_, "fogDensity");
-    ortWWaermebild_ = GetShaderLocation(weich_, "thermal");
-    if (ortWSichtProjektion_ < 0 || ortWInvers_ < 0 || ortWTiefe_ < 0) {
-        return scheitere("Im Shader für Rauch und Feuer fehlen erwartete Einstellungen (Uniforms).");
+    // Uniforms: Soft Particles
+    locSViewProj_ = GetShaderLocation(soft_, "viewProjection");
+    locSInv_ = GetShaderLocation(soft_, "invViewProjection");
+    locSEye_ = GetShaderLocation(soft_, "eyePosition");
+    locSDepth_ = GetShaderLocation(soft_, "depthMap");
+    locSScreen_ = GetShaderLocation(soft_, "screenSize");
+    locSLight_ = GetShaderLocation(soft_, "lightDirection");
+    locSLightColor_ = GetShaderLocation(soft_, "lightColor");
+    locSSky_ = GetShaderLocation(soft_, "skyColor");
+    locSGround_ = GetShaderLocation(soft_, "groundColor");
+    locSFog_ = GetShaderLocation(soft_, "fogColor");
+    locSFogDensity_ = GetShaderLocation(soft_, "fogDensity");
+    locSThermal_ = GetShaderLocation(soft_, "thermal");
+    if (locSViewProj_ < 0 || locSInv_ < 0 || locSDepth_ < 0) {
+        return fail("Soft particle shader is missing expected uniforms.");
     }
-    SetShaderValue(weich_, ortWLicht_, &LICHT_RICHTUNG, SHADER_UNIFORM_VEC3);
-    SetShaderValue(weich_, ortWLichtFarbe_, LICHT_FARBE, SHADER_UNIFORM_VEC3);
-    SetShaderValue(weich_, ortWHimmel_, HIMMEL_FARBE, SHADER_UNIFORM_VEC3);
-    SetShaderValue(weich_, ortWBoden_, BODEN_FARBE, SHADER_UNIFORM_VEC3);
-    SetShaderValue(weich_, ortWNebel_, NEBEL_FARBE, SHADER_UNIFORM_VEC3);
-    SetShaderValue(weich_, ortWNebelDichte_, &NEBEL_DICHTE, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(soft_, locSLight_, &LIGHT_DIRECTION, SHADER_UNIFORM_VEC3);
+    SetShaderValue(soft_, locSLightColor_, LIGHT_COLOR, SHADER_UNIFORM_VEC3);
+    SetShaderValue(soft_, locSSky_, SKY_COLOR, SHADER_UNIFORM_VEC3);
+    SetShaderValue(soft_, locSGround_, GROUND_COLOR, SHADER_UNIFORM_VEC3);
+    SetShaderValue(soft_, locSFog_, FOG_COLOR, SHADER_UNIFORM_VEC3);
+    SetShaderValue(soft_, locSFogDensity_, &FOG_DENSITY, SHADER_UNIFORM_FLOAT);
 
-    // Uniforms: Volumetrische Lichtkegel
-    ortKSichtProjektion_ = GetShaderLocation(kegel_, "viewProjection");
-    ortKInvers_ = GetShaderLocation(kegel_, "invViewProjection");
-    ortKAuge_ = GetShaderLocation(kegel_, "eyePosition");
-    ortKTiefe_ = GetShaderLocation(kegel_, "depthMap");
-    ortKBild_ = GetShaderLocation(kegel_, "screenSize");
-    if (ortKSichtProjektion_ < 0 || ortKInvers_ < 0 || ortKTiefe_ < 0) {
-        return scheitere("Im Shader für Lichtkegel fehlen erwartete Einstellungen (Uniforms).");
+    // Uniforms: Volumetric Light Cones
+    locCViewProj_ = GetShaderLocation(cone_, "viewProjection");
+    locCInv_ = GetShaderLocation(cone_, "invViewProjection");
+    locCEye_ = GetShaderLocation(cone_, "eyePosition");
+    locCDepth_ = GetShaderLocation(cone_, "depthMap");
+    locCScreen_ = GetShaderLocation(cone_, "screenSize");
+    if (locCViewProj_ < 0 || locCInv_ < 0 || locCDepth_ < 0) {
+        return fail("Light cone shader is missing expected uniforms.");
     }
 
-    // Uniforms: SSAO, Bloom, Nachbearbeitung
-    ortSsaoTiefe_ = GetShaderLocation(ssao_, "depthMap");
-    ortSsaoVP_ = GetShaderLocation(ssao_, "viewProjection");
-    ortSsaoInvVP_ = GetShaderLocation(ssao_, "invViewProjection");
-    ortSsaoAuge_ = GetShaderLocation(ssao_, "eyePosition");
-    ortSsaoTexel_ = GetShaderLocation(ssao_, "texelSize");
-    ortSsaoWeichKarte_ = GetShaderLocation(ssaoWeichShader_, "ssaoMap");
-    ortSsaoWeichTiefe_ = GetShaderLocation(ssaoWeichShader_, "depthMap");
-    ortSsaoWeichTexel_ = GetShaderLocation(ssaoWeichShader_, "texelSize");
-    ortSsaoAnwendenKarte_ = GetShaderLocation(ssaoAnwenden_, "ssaoMap");
-    ortBloomRunterQuelle_ = GetShaderLocation(bloomRunter_, "sourceTex");
-    ortBloomRunterTexel_ = GetShaderLocation(bloomRunter_, "texelSize");
-    ortBloomRunterErstes_ = GetShaderLocation(bloomRunter_, "firstPass");
-    ortBloomHochQuelle_ = GetShaderLocation(bloomHoch_, "sourceTex");
-    ortBloomHochTexel_ = GetShaderLocation(bloomHoch_, "texelSize");
-    ortNachHdr_ = GetShaderLocation(nachbearbeitung_, "hdrTex");
-    ortNachBloom_ = GetShaderLocation(nachbearbeitung_, "bloomTex");
-    ortNachBloomStaerke_ = GetShaderLocation(nachbearbeitung_, "bloomStrength");
-    ortNachTonemapping_ = GetShaderLocation(nachbearbeitung_, "toneMapping");
-    ortNachHelligkeit_ = GetShaderLocation(nachbearbeitung_, "brightness");
-    ortHimmelInvVP_ = GetShaderLocation(himmel_, "invViewProjection");
-    ortHimmelLicht_ = GetShaderLocation(himmel_, "lightDirection");
-    ortHimmelHorizont_ = GetShaderLocation(himmel_, "horizonColor");
-    ortHimmelZenit_ = GetShaderLocation(himmel_, "zenithColor");
-    ortHimmelSonne_ = GetShaderLocation(himmel_, "sunColor");
-    ortHimmelWolke_ = GetShaderLocation(himmel_, "cloudColor");
-    ortHimmelWolkeSchatten_ = GetShaderLocation(himmel_, "cloudShadow");
-    ortHimmelDeckung_ = GetShaderLocation(himmel_, "cloudCoverage");
-    ortHimmelSonneStaerke_ = GetShaderLocation(himmel_, "sunStrength");
+    // Uniforms: SSAO, Bloom, Post-processing
+    locSsaoDepth_ = GetShaderLocation(ssao_, "depthMap");
+    locSsaoVP_ = GetShaderLocation(ssao_, "viewProjection");
+    locSsaoInvVP_ = GetShaderLocation(ssao_, "invViewProjection");
+    locSsaoEye_ = GetShaderLocation(ssao_, "eyePosition");
+    locSsaoTexel_ = GetShaderLocation(ssao_, "texelSize");
+    locSsaoBlurMap_ = GetShaderLocation(ssaoBlurShader_, "ssaoMap");
+    locSsaoBlurDepth_ = GetShaderLocation(ssaoBlurShader_, "depthMap");
+    locSsaoBlurTexel_ = GetShaderLocation(ssaoBlurShader_, "texelSize");
+    locSsaoApplyMap_ = GetShaderLocation(ssaoApply_, "ssaoMap");
+    locBloomDownSrc_ = GetShaderLocation(bloomDown_, "sourceTex");
+    locBloomDownTexel_ = GetShaderLocation(bloomDown_, "texelSize");
+    locBloomDownFirst_ = GetShaderLocation(bloomDown_, "firstPass");
+    locBloomUpSrc_ = GetShaderLocation(bloomUp_, "sourceTex");
+    locBloomUpTexel_ = GetShaderLocation(bloomUp_, "texelSize");
+    locPostHdr_ = GetShaderLocation(post_, "hdrTex");
+    locPostBloom_ = GetShaderLocation(post_, "bloomTex");
+    locPostBloomStrength_ = GetShaderLocation(post_, "bloomStrength");
+    locPostToneMapping_ = GetShaderLocation(post_, "toneMapping");
+    locPostBrightness_ = GetShaderLocation(post_, "brightness");
+    locSkyInvVP_ = GetShaderLocation(sky_, "invViewProjection");
+    locSkyLight_ = GetShaderLocation(sky_, "lightDirection");
+    locSkyHorizon_ = GetShaderLocation(sky_, "horizonColor");
+    locSkyZenith_ = GetShaderLocation(sky_, "zenithColor");
+    locSkySun_ = GetShaderLocation(sky_, "sunColor");
+    locSkyCloud_ = GetShaderLocation(sky_, "cloudColor");
+    locSkyCloudShadow_ = GetShaderLocation(sky_, "cloudShadow");
+    locSkyCover_ = GetShaderLocation(sky_, "cloudCover");
+    locSkySunStrength_ = GetShaderLocation(sky_, "sunStrength");
 
-    // Die sechs Grundformen an die Grafikkarte schicken.
-    formen_[static_cast<int>(Form::Quader)] = GenMeshCube(1.0f, 1.0f, 1.0f);
-    formen_[static_cast<int>(Form::Zylinder)] = erzeugeZylinder(16);
-    formen_[static_cast<int>(Form::Keil)] = erzeugeKeil();
-    formen_[static_cast<int>(Form::Fase)] = erzeugeFase(0.08f);
-    formen_[static_cast<int>(Form::Kegel)] = erzeugeKegelForm(16, 0.0f);
-    formen_[static_cast<int>(Form::Kegelstumpf)] = erzeugeKegelForm(16, 0.25f);
-    for (int f = 0; f < FORM_ANZAHL; ++f) {
-        if (formen_[f].vaoId == 0) return scheitere("Eine Grundform konnte nicht an die Grafikkarte geschickt werden.");
+    // Upload the six primitive shapes to the GPU.
+    shapes_[static_cast<int>(Shape::Box)] = GenMeshCube(1.0f, 1.0f, 1.0f);
+    shapes_[static_cast<int>(Shape::Cylinder)] = createCylinderMesh(16);
+    shapes_[static_cast<int>(Shape::Wedge)] = createWedgeMesh();
+    shapes_[static_cast<int>(Shape::Bevel)] = createBevelMesh(0.08f);
+    shapes_[static_cast<int>(Shape::Cone)] = createConeShapeMesh(16, 0.0f);
+    shapes_[static_cast<int>(Shape::Frustum)] = createConeShapeMesh(16, 0.25f);
+    for (int f = 0; f < SHAPE_COUNT; ++f) {
+        if (shapes_[f].vaoId == 0) return fail("Failed to upload a primitive shape mesh to the GPU.");
     }
-    wuerfelWeich_ = GenMeshCube(1.0f, 1.0f, 1.0f);
-    if (wuerfelWeich_.vaoId == 0) return scheitere("Der Würfel für Rauch und Feuer konnte nicht angelegt werden.");
-    kegelMesh_ = erzeugeKegel(14);
-    if (kegelMesh_.vaoId == 0) return scheitere("Der Kegel für Lichtstrahlen konnte nicht angelegt werden.");
-    vollbildVao_ = erzeugeVollbildVao();
+    softCube_ = GenMeshCube(1.0f, 1.0f, 1.0f);
+    if (softCube_.vaoId == 0) return fail("Failed to create soft particle cube mesh.");
+    coneMesh_ = createConeMesh(14);
+    if (coneMesh_.vaoId == 0) return fail("Failed to create light cone mesh.");
+    fullscreenVao_ = createFullscreenVao();
 
-    if (!erzeugeBildPuffer(fehler)) return false;
-    if (!erzeugeSchattenPuffer(fehler)) return false;
+    if (!createFrameBuffers(error)) return false;
+    if (!createShadowBuffers(error)) return false;
     return true;
 }
 
-bool Zeichner::aktualisiere(const ZeichnerEinstellung& neu, std::string* fehler) {
-    const bool bildNeu = neu.breite != einstellung_.breite || neu.hoehe != einstellung_.hoehe ||
-                         neu.kantenglaettung != einstellung_.kantenglaettung ||
-                         neu.bildGroesseProzent != einstellung_.bildGroesseProzent;
-    const bool schattenNeu = neu.schattenAufloesung != einstellung_.schattenAufloesung;
-    einstellung_ = neu;
-    if (bildNeu) {
-        loescheBildPuffer();
-        if (!erzeugeBildPuffer(fehler)) return false;
+bool Renderer::update(const RendererSettings& next, std::string* error) {
+    const bool frameChanged = next.width != settings_.width || next.height != settings_.height ||
+                              next.msaa != settings_.msaa ||
+                              next.renderScalePercent != settings_.renderScalePercent;
+    const bool shadowChanged = next.shadowResolution != settings_.shadowResolution;
+    settings_ = next;
+    if (frameChanged) {
+        destroyFrameBuffers();
+        if (!createFrameBuffers(error)) return false;
     }
-    if (schattenNeu) {
-        loescheSchattenPuffer();
-        if (!erzeugeSchattenPuffer(fehler)) return false;
+    if (shadowChanged) {
+        destroyShadowBuffers();
+        if (!createShadowBuffers(error)) return false;
     }
     return true;
 }
 
-void Zeichner::beende() {
-    loescheVollbildVao(vollbildVao_);
-    if (kegelPuffer_) rlUnloadVertexBuffer(kegelPuffer_);
-    kegelPuffer_ = 0;
-    kegelPlatz_ = 0;
-    if (kegelMesh_.vaoId) UnloadMesh(kegelMesh_);
-    kegelMesh_ = Mesh{};
-    if (weichPuffer_) rlUnloadVertexBuffer(weichPuffer_);
-    weichPuffer_ = 0;
-    weichPlatz_ = 0;
-    if (wuerfelWeich_.vaoId) UnloadMesh(wuerfelWeich_);
-    wuerfelWeich_ = Mesh{};
-    for (int f = 0; f < FORM_ANZAHL; ++f) {
-        if (instanzPuffer_[f]) rlUnloadVertexBuffer(instanzPuffer_[f]);
-        instanzPuffer_[f] = 0;
-        instanzPlatz_[f] = 0;
-        if (formen_[f].vaoId) UnloadMesh(formen_[f]);
-        formen_[f] = Mesh{};
+void Renderer::shutdown() {
+    destroyFullscreenVao(fullscreenVao_);
+    if (coneBuffer_) rlUnloadVertexBuffer(coneBuffer_);
+    coneBuffer_ = 0;
+    coneCapacity_ = 0;
+    if (coneMesh_.vaoId) UnloadMesh(coneMesh_);
+    coneMesh_ = Mesh{};
+    if (softBuffer_) rlUnloadVertexBuffer(softBuffer_);
+    softBuffer_ = 0;
+    softCapacity_ = 0;
+    if (softCube_.vaoId) UnloadMesh(softCube_);
+    softCube_ = Mesh{};
+    for (int f = 0; f < SHAPE_COUNT; ++f) {
+        if (instanceBuffers_[f]) rlUnloadVertexBuffer(instanceBuffers_[f]);
+        instanceBuffers_[f] = 0;
+        instanceCapacities_[f] = 0;
+        if (shapes_[f].vaoId) UnloadMesh(shapes_[f]);
+        shapes_[f] = Mesh{};
     }
-    auto gibFrei = [](Shader& s) {
+    auto release = [](Shader& s) {
         if (s.id) UnloadShader(s);
         s = Shader{};
     };
-    gibFrei(kegel_);
-    gibFrei(weich_);
-    gibFrei(himmel_);
-    gibFrei(nachbearbeitung_);
-    gibFrei(bloomHoch_);
-    gibFrei(bloomRunter_);
-    gibFrei(ssaoAnwenden_);
-    gibFrei(ssaoWeichShader_);
-    gibFrei(ssao_);
-    gibFrei(tiefe_);
-    gibFrei(szene_);
-    loescheFarbZiel(skinVorschauHdr_);
-    loescheFarbZiel(skinBannerHdr_);
-    for (auto& [k, v] : skinVorschauen_) loescheFarbZiel(v.srgb);
-    skinVorschauen_.clear();
-    skinVorschauIds_.clear();
-    loescheSchattenPuffer();
-    loescheBildPuffer();
+    release(cone_);
+    release(soft_);
+    release(sky_);
+    release(post_);
+    release(bloomUp_);
+    release(bloomDown_);
+    release(ssaoApply_);
+    release(ssaoBlurShader_);
+    release(ssao_);
+    release(depth_);
+    release(scene_);
+    destroyColorTarget(skinPreviewHdr_);
+    destroyColorTarget(skinBannerHdr_);
+    for (auto& [k, v] : skinPreviews_) destroyColorTarget(v.srgb);
+    skinPreviews_.clear();
+    skinPreviewIds_.clear();
+    destroyShadowBuffers();
+    destroyFrameBuffers();
 }
 
-void Zeichner::aktualisiereSkinVorschauen(const std::vector<SkinVorschauWunsch>& wuensche, float skinZeit,
-                                          float skinHitze, float skinStufe) {
-    if (!szene_.id || !nachbearbeitung_.id || !vollbildVao_ || wuensche.empty()) return;
+void Renderer::updateSkinPreviews(const std::vector<SkinPreviewRequest>& requests, float skinTime,
+                                  float skinHeat, float skinTier) {
+    if (!scene_.id || !post_.id || !fullscreenVao_ || requests.empty()) return;
 
-    constexpr int SKIN_B = 256;
+    constexpr int SKIN_W = 256;
     constexpr int SKIN_H = 144;
-    const float helligkeit = std::clamp(einstellung_.helligkeit, 0.5f, 1.5f);
+    const float brightness = std::clamp(settings_.brightness, 0.5f, 1.5f);
 
-    std::vector<const SkinVorschauWunsch*> arbeit;
-    arbeit.reserve(wuensche.size());
-    for (const SkinVorschauWunsch& w : wuensche) {
-        const auto it = skinVorschauen_.find(w.id);
-        const bool neu = it == skinVorschauen_.end() || it->second.srgb.fbo == 0;
-        const bool geaendert = !neu && (it->second.farbe != w.farbe || it->second.art != w.art ||
-                                        std::fabs(it->second.helligkeit - helligkeit) > 1.0e-4f);
-        if (neu || geaendert || w.animiert) arbeit.push_back(&w);
+    std::vector<const SkinPreviewRequest*> work;
+    work.reserve(requests.size());
+    for (const SkinPreviewRequest& w : requests) {
+        const auto it = skinPreviews_.find(w.id);
+        const bool isNew = it == skinPreviews_.end() || it->second.srgb.fbo == 0;
+        const bool changed = !isNew && (it->second.color != w.color || it->second.kind != w.kind ||
+                                        std::fabs(it->second.brightness - brightness) > 1.0e-4f);
+        if (isNew || changed || w.animated) work.push_back(&w);
     }
-    if (arbeit.empty()) return;
+    if (work.empty()) return;
 
-    // Spieler-Profil: Banner sind breiter (4:1) und werden flach von vorn betrachtet.
-    constexpr int BANNER_B = 512;
+    // Player profile: banners are wider (4:1) and viewed flat from the front.
+    constexpr int BANNER_W = 512;
     constexpr int BANNER_H = 128;
-    bool brauchtKachel = false, brauchtBanner = false;
-    for (const SkinVorschauWunsch* w : arbeit) (w->banner ? brauchtBanner : brauchtKachel) = true;
-    if (brauchtKachel && skinVorschauHdr_.fbo == 0) {
-        skinVorschauHdr_ = erzeugeFarbZiel(SKIN_B, SKIN_H, true);
-        if (skinVorschauHdr_.fbo == 0) return;
+    bool needsTile = false, needsBanner = false;
+    for (const SkinPreviewRequest* w : work) (w->banner ? needsBanner : needsTile) = true;
+    if (needsTile && skinPreviewHdr_.fbo == 0) {
+        skinPreviewHdr_ = createColorTarget(SKIN_W, SKIN_H, true);
+        if (skinPreviewHdr_.fbo == 0) return;
     }
-    if (brauchtBanner && skinBannerHdr_.fbo == 0) {
-        skinBannerHdr_ = erzeugeFarbZiel(BANNER_B, BANNER_H, true);
+    if (needsBanner && skinBannerHdr_.fbo == 0) {
+        skinBannerHdr_ = createColorTarget(BANNER_W, BANNER_H, true);
         if (skinBannerHdr_.fbo == 0) return;
     }
 
     rlDrawRenderBatchActive();
 
-    // Eine echte 3D-Waffen-Fläche (Seitenfläche +X im Waffenraum: Z waagerecht, Y senkrecht, Maßstab 1:1 in Metern),
-    // leicht geneigt und perspektivisch betrachtet, damit Gold/Chrom/Diamant/Titan/Stahl ihren echten Glanz zeigen.
-    const Vector3 kamPos{0.185f, -0.024f, -0.018f};
-    const Matrix ansicht = MatrixLookAt(kamPos, Vector3{0.01f, 0.0f, 0.0f}, Vector3{0.0f, 1.0f, 0.0f});
-    const Matrix proj = MatrixPerspective(40.0f * DEG2RAD, static_cast<float>(SKIN_B) / static_cast<float>(SKIN_H), 0.02f, 5.0f);
-    const Matrix sichtProjektion = MatrixMultiply(ansicht, proj);
-    // Banner: dieselbe Fläche fast frontal, so nah, dass ein Ausschnitt von etwa 28 x 7 cm das Bild füllt
-    // (gleiche Musterdichte wie auf der Waffe); die Platte dafür ist größer als der Ausschnitt.
-    const Vector3 bannerKamPos{0.185f, -0.010f, -0.008f};
-    const Matrix bannerAnsicht = MatrixLookAt(bannerKamPos, Vector3{0.01f, 0.0f, 0.0f}, Vector3{0.0f, 1.0f, 0.0f});
+    // A real 3D weapon face (+X side in weapon space: Z horizontal, Y vertical, 1:1 scale in meters),
+    // slightly tilted and viewed in perspective so Gold/Chrome/Diamond/Titanium/Steel show their true sheen.
+    const Vector3 camPos{0.185f, -0.024f, -0.018f};
+    const Matrix view = MatrixLookAt(camPos, Vector3{0.01f, 0.0f, 0.0f}, Vector3{0.0f, 1.0f, 0.0f});
+    const Matrix proj = MatrixPerspective(40.0f * DEG2RAD, static_cast<float>(SKIN_W) / static_cast<float>(SKIN_H), 0.02f, 5.0f);
+    const Matrix viewProj = MatrixMultiply(view, proj);
+    // Banner: same surface nearly frontal, close enough that a ~28 x 7 cm patch fills the frame
+    // (same pattern density as on the weapon); the plate itself is larger than the patch.
+    const Vector3 bannerCamPos{0.185f, -0.010f, -0.008f};
+    const Matrix bannerView = MatrixLookAt(bannerCamPos, Vector3{0.01f, 0.0f, 0.0f}, Vector3{0.0f, 1.0f, 0.0f});
     const Matrix bannerProj =
-        MatrixPerspective(22.6f * DEG2RAD, static_cast<float>(BANNER_B) / static_cast<float>(BANNER_H), 0.02f, 5.0f);
-    const Matrix bannerSichtProjektion = MatrixMultiply(bannerAnsicht, bannerProj);
-    const Matrix schattenAus = MatrixTranslate(100.0f, 100.0f, 100.0f);
+        MatrixPerspective(22.6f * DEG2RAD, static_cast<float>(BANNER_W) / static_cast<float>(BANNER_H), 0.02f, 5.0f);
+    const Matrix bannerViewProj = MatrixMultiply(bannerView, bannerProj);
+    const Matrix shadowOff = MatrixTranslate(100.0f, 100.0f, 100.0f);
 
-    const Vector3 lichtRicht = Vector3Normalize(Vector3{-0.76f, -0.54f, 0.36f});
-    const float lichtFarbe[3] = {0.78f, 0.76f, 0.72f};
-    const float himmelFarbe[3] = {0.30f, 0.33f, 0.38f};
-    const float bodenFarbe[3] = {0.13f, 0.12f, 0.11f};
-    const float nebelFarbe[3] = {0.0f, 0.0f, 0.0f};
-    const float nullFloat = 0.0f;
-    const float einsFloat = 1.0f;
-    const Vector3 nullVec{0.0f, 0.0f, 0.0f};
-    const Vector3 vorVec{0.0f, 0.0f, 1.0f};
+    const Vector3 lightDir = Vector3Normalize(Vector3{-0.76f, -0.54f, 0.36f});
+    const float lightColor[3] = {0.78f, 0.76f, 0.72f};
+    const float skyColor[3] = {0.30f, 0.33f, 0.38f};
+    const float groundColor[3] = {0.13f, 0.12f, 0.11f};
+    const float fogColor[3] = {0.0f, 0.0f, 0.0f};
+    const float zeroFloat = 0.0f;
+    const float oneFloat = 1.0f;
+    const Vector3 zeroVec{0.0f, 0.0f, 0.0f};
+    const Vector3 forwardVec{0.0f, 0.0f, 1.0f};
 
-    // Ein dezentes Werkstatt-Streiflicht für plastischen Metall- & Polymer-Glanz ohne Überbelichtung.
-    BildEffekte studioEffekte;
-    studioEffekte.lichterAnzahl = 1;
-    studioEffekte.lichter[0].ort = {0.26f, 0.12f, 0.14f};
-    studioEffekte.lichter[0].farbe[0] = 0.36f;
-    studioEffekte.lichter[0].farbe[1] = 0.33f;
-    studioEffekte.lichter[0].farbe[2] = 0.28f;
-    studioEffekte.lichter[0].radius = 1.8f;
+    // Subtle workshop rim light for crisp metal & polymer highlights without overexposure.
+    FrameEffects studioEffects;
+    studioEffects.lightCount = 1;
+    studioEffects.lights[0].pos = {0.26f, 0.12f, 0.14f};
+    studioEffects.lights[0].color[0] = 0.36f;
+    studioEffects.lights[0].color[1] = 0.33f;
+    studioEffects.lights[0].color[2] = 0.28f;
+    studioEffects.lights[0].radius = 1.8f;
 
     const Matrix ident = MatrixIdentity();
-    const float sHitze = std::clamp(skinHitze, 0.0f, 1.0f);
-    const float sStufe = std::clamp(skinStufe, 0.0f, 1.0f);
-    const Mat4 plattenLage = skalierung({0.02f, 0.16f, 0.28f});
-    const Mat4 bannerLage = skalierung({0.02f, 0.30f, 0.90f});
-    std::vector<Instanz> einzel(1);
+    const float sHeat = std::clamp(skinHeat, 0.0f, 1.0f);
+    const float sTier = std::clamp(skinTier, 0.0f, 1.0f);
+    const Mat4 plateTransform = scaling({0.02f, 0.16f, 0.28f});
+    const Mat4 bannerTransform = scaling({0.02f, 0.30f, 0.90f});
+    std::vector<Instance> single(1);
 
-    mischenAusOhneTiefe();
+    blendOffNoDepth();
     rlEnableBackfaceCulling();
     rlSetCullFace(RL_CULL_FACE_BACK);
 
-    for (const SkinVorschauWunsch* w : arbeit) {
-        // Kachel (256x144) oder Banner (512x128): eigenes Ziel, eigene Kamera, sonst derselbe Weg.
-        const int zielB = w->banner ? BANNER_B : SKIN_B;
-        const int zielH = w->banner ? BANNER_H : SKIN_H;
-        const FarbZiel& hdr = w->banner ? skinBannerHdr_ : skinVorschauHdr_;
-        const Matrix& sichtProjektionJetzt = w->banner ? bannerSichtProjektion : sichtProjektion;
-        const Vector3& kamPosJetzt = w->banner ? bannerKamPos : kamPos;
-        SkinVorschauZiel& ziel = skinVorschauen_[w->id];
-        if (ziel.srgb.fbo == 0) {
-            ziel.srgb = erzeugeFarbZiel(zielB, zielH, false);
-            if (ziel.srgb.fbo == 0) continue;
-            skinVorschauIds_[w->id] = ziel.srgb.textur;
+    for (const SkinPreviewRequest* w : work) {
+        // Tile (256x144) or Banner (512x128): own target, own camera, otherwise identical path.
+        const int targetW = w->banner ? BANNER_W : SKIN_W;
+        const int targetH = w->banner ? BANNER_H : SKIN_H;
+        const ColorTarget& hdr = w->banner ? skinBannerHdr_ : skinPreviewHdr_;
+        const Matrix& currentViewProj = w->banner ? bannerViewProj : viewProj;
+        const Vector3& currentCamPos = w->banner ? bannerCamPos : camPos;
+        SkinPreviewTarget& target = skinPreviews_[w->id];
+        if (target.srgb.fbo == 0) {
+            target.srgb = createColorTarget(targetW, targetH, false);
+            if (target.srgb.fbo == 0) continue;
+            skinPreviewIds_[w->id] = target.srgb.texture;
         }
-        ziel.farbe = w->farbe;
-        ziel.art = w->art;
-        ziel.helligkeit = helligkeit;
+        target.color = w->color;
+        target.kind = w->kind;
+        target.brightness = brightness;
 
-        // 1. Echter scene.fs-Durchgang ins HDR-Zwischenziel.
-        einzel[0] = macheInstanz(w->banner ? bannerLage : plattenLage, w->farbe, w->art, Form::Quader);
-        ladeInstanzen(einzel, 0);
+        // 1. Real scene.fs pass into the HDR intermediate target.
+        single[0] = makeInstance(w->banner ? bannerTransform : plateTransform, w->color, w->kind, Shape::Box);
+        uploadInstances(single, 0);
 
-        bindeFbo(hdr.fbo, zielB, zielH);
-        rlEnableShader(szene_.id);
-        rlSetUniform(ortLichtRichtung_, &lichtRicht, RL_SHADER_UNIFORM_VEC3, 1);
-        rlSetUniform(ortLichtFarbe_, lichtFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-        rlSetUniform(ortHimmel_, himmelFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-        rlSetUniform(ortBoden_, bodenFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-        rlSetUniform(ortNebelFarbe_, nebelFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-        rlSetUniform(ortNebelDichte_, &nullFloat, RL_SHADER_UNIFORM_FLOAT, 1);
-        rlSetUniformMatrix(ortSichtProjektion_, sichtProjektionJetzt);
-        rlSetUniformMatrix(ortLichtVP_, schattenAus);
-        rlSetUniformMatrix(ortLichtVPFern_, schattenAus);
-        if (ortFernSchattenAn_ >= 0) rlSetUniform(ortFernSchattenAn_, &nullFloat, RL_SHADER_UNIFORM_FLOAT, 1);
-        rlSetUniform(ortAuge_, &kamPosJetzt, RL_SHADER_UNIFORM_VEC3, 1);
+        bindFbo(hdr.fbo, targetW, targetH);
+        rlEnableShader(scene_.id);
+        rlSetUniform(locLightDir_, &lightDir, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locLightColor_, lightColor, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locSky_, skyColor, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locGround_, groundColor, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locFogColor_, fogColor, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locFogDensity_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlSetUniformMatrix(locViewProj_, currentViewProj);
+        rlSetUniformMatrix(locLightVP_, shadowOff);
+        rlSetUniformMatrix(locLightVPFar_, shadowOff);
+        if (locDistantShadowsOn_ >= 0) rlSetUniform(locDistantShadowsOn_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlSetUniform(locEye_, &currentCamPos, RL_SHADER_UNIFORM_VEC3, 1);
 
-        rlActiveTextureSlot(SCHATTEN_TEXTUR_PLATZ);
-        rlEnableTexture(schattenTiefe_[0]);
-        int platzNah = SCHATTEN_TEXTUR_PLATZ;
-        rlSetUniform(ortSchattenKarte_, &platzNah, RL_SHADER_UNIFORM_INT, 1);
-        if (ortSchattenKarteFern_ >= 0) {
-            rlActiveTextureSlot(SCHATTEN_FERN_PLATZ);
-            rlEnableTexture(schattenTiefe_[1]);
-            int platzFern = SCHATTEN_FERN_PLATZ;
-            rlSetUniform(ortSchattenKarteFern_, &platzFern, RL_SHADER_UNIFORM_INT, 1);
+        rlActiveTextureSlot(SHADOW_TEX_SLOT);
+        rlEnableTexture(shadowDepth_[0]);
+        int slotNear = SHADOW_TEX_SLOT;
+        rlSetUniform(locShadowMap_, &slotNear, RL_SHADER_UNIFORM_INT, 1);
+        if (locShadowMapFar_ >= 0) {
+            rlActiveTextureSlot(SHADOW_FAR_SLOT);
+            rlEnableTexture(shadowDepth_[1]);
+            int slotFar = SHADOW_FAR_SLOT;
+            rlSetUniform(locShadowMapFar_, &slotFar, RL_SHADER_UNIFORM_INT, 1);
         }
 
-        rlSetUniform(ortWaermebild_, &nullFloat, RL_SHADER_UNIFORM_FLOAT, 1);
-        rlSetUniform(ortLampeOrt_, &nullVec, RL_SHADER_UNIFORM_VEC3, 1);
-        rlSetUniform(ortLampeRichtung_, &vorVec, RL_SHADER_UNIFORM_VEC3, 1);
-        rlSetUniform(ortLampeStaerke_, &nullFloat, RL_SHADER_UNIFORM_FLOAT, 1);
-        ladePunktLichter(&studioEffekte, true);
-        ladeGegnerLampen(nullptr, false);
-        if (ortWaffenMusterAn_ >= 0) rlSetUniform(ortWaffenMusterAn_, &einsFloat, RL_SHADER_UNIFORM_FLOAT, 1);
-        if (ortWaffenInvers_ >= 0) rlSetUniformMatrix(ortWaffenInvers_, ident);
-        if (ortSkinZeit_ >= 0) rlSetUniform(ortSkinZeit_, &skinZeit, RL_SHADER_UNIFORM_FLOAT, 1);
-        if (ortSkinHitze_ >= 0) rlSetUniform(ortSkinHitze_, &sHitze, RL_SHADER_UNIFORM_FLOAT, 1);
-        if (ortSkinStufe_ >= 0) rlSetUniform(ortSkinStufe_, &sStufe, RL_SHADER_UNIFORM_FLOAT, 1);
-        if (ortSkinZielen_ >= 0) rlSetUniform(ortSkinZielen_, &nullFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlSetUniform(locThermal_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlSetUniform(locFlashlightPos_, &zeroVec, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locFlashlightDir_, &forwardVec, RL_SHADER_UNIFORM_VEC3, 1);
+        rlSetUniform(locFlashlightStrength_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        uploadPointLights(&studioEffects, true);
+        uploadEnemyLights(nullptr, false);
+        if (locWeaponPatternOn_ >= 0) rlSetUniform(locWeaponPatternOn_, &oneFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (locWeaponInv_ >= 0) rlSetUniformMatrix(locWeaponInv_, ident);
+        if (locSkinTime_ >= 0) rlSetUniform(locSkinTime_, &skinTime, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (locSkinHeat_ >= 0) rlSetUniform(locSkinHeat_, &sHeat, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (locSkinTier_ >= 0) rlSetUniform(locSkinTier_, &sTier, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (locSkinAim_ >= 0) rlSetUniform(locSkinAim_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
 
-        zeichneInstanzen(false);
+        drawInstances(false);
         rlDisableShader();
 
-        // 2. Identisches ACES-Tone-Mapping & Gamma (postprocess.fs) ins fertige sRGB-Kachelbild.
-        bindeFbo(ziel.srgb.fbo, zielB, zielH);
-        rlEnableShader(nachbearbeitung_.id);
-        int platzA = POST_TEXTUR_A;
-        int platzB = POST_TEXTUR_B;
-        rlActiveTextureSlot(POST_TEXTUR_A);
-        rlEnableTexture(hdr.textur);
-        rlSetUniform(ortNachHdr_, &platzA, RL_SHADER_UNIFORM_INT, 1);
-        rlActiveTextureSlot(POST_TEXTUR_B);
-        rlEnableTexture(hdr.textur);
-        rlSetUniform(ortNachBloom_, &platzB, RL_SHADER_UNIFORM_INT, 1);
-        rlSetUniform(ortNachBloomStaerke_, &nullFloat, RL_SHADER_UNIFORM_FLOAT, 1);
-        rlSetUniform(ortNachTonemapping_, &einsFloat, RL_SHADER_UNIFORM_FLOAT, 1);
-        rlSetUniform(ortNachHelligkeit_, &helligkeit, RL_SHADER_UNIFORM_FLOAT, 1);
-        zeichneVollbildDreieck(vollbildVao_);
+        // 2. Identical ACES tone mapping & gamma (postprocess.fs) into the final sRGB tile image.
+        bindFbo(target.srgb.fbo, targetW, targetH);
+        rlEnableShader(post_.id);
+        int slotA = POST_TEX_A;
+        int slotB = POST_TEX_B;
+        rlActiveTextureSlot(POST_TEX_A);
+        rlEnableTexture(hdr.texture);
+        rlSetUniform(locPostHdr_, &slotA, RL_SHADER_UNIFORM_INT, 1);
+        rlActiveTextureSlot(POST_TEX_B);
+        rlEnableTexture(hdr.texture);
+        rlSetUniform(locPostBloom_, &slotB, RL_SHADER_UNIFORM_INT, 1);
+        rlSetUniform(locPostBloomStrength_, &zeroFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlSetUniform(locPostToneMapping_, &oneFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlSetUniform(locPostBrightness_, &brightness, RL_SHADER_UNIFORM_FLOAT, 1);
+        drawFullscreenTriangle(fullscreenVao_);
         rlDisableShader();
     }
 
-    rlActiveTextureSlot(POST_TEXTUR_B);
+    rlActiveTextureSlot(POST_TEX_B);
     rlDisableTexture();
-    rlActiveTextureSlot(POST_TEXTUR_A);
+    rlActiveTextureSlot(POST_TEX_A);
     rlDisableTexture();
-    rlActiveTextureSlot(SCHATTEN_FERN_PLATZ);
+    rlActiveTextureSlot(SHADOW_FAR_SLOT);
     rlDisableTexture();
-    rlActiveTextureSlot(SCHATTEN_TEXTUR_PLATZ);
+    rlActiveTextureSlot(SHADOW_TEX_SLOT);
     rlDisableTexture();
     rlActiveTextureSlot(0);
     rlDisableFramebuffer();
-    mischenNormalMitTiefe();
+    blendAlphaWithDepth();
 }
 
-void Zeichner::ladeInstanzen(const std::vector<Instanz>& instanzen, int ohneSchatten) {
-    const int anzahl = static_cast<int>(instanzen.size());
-    letzteInstanzen_ = anzahl;
-    const int schattenEnde = std::max(0, anzahl - std::clamp(ohneSchatten, 0, anzahl));
+void Renderer::uploadInstances(const std::vector<Instance>& instances, int shadowlessCount) {
+    const int count = static_cast<int>(instances.size());
+    lastInstances_ = count;
+    const int shadowEnd = std::max(0, count - std::clamp(shadowlessCount, 0, count));
 
-    for (int f = 0; f < FORM_ANZAHL; ++f) {
-        gruppen_[f].clear();
-        schattenAnzahl_[f] = 0;
-        gesamtAnzahl_[f] = 0;
+    for (int f = 0; f < SHAPE_COUNT; ++f) {
+        groups_[f].clear();
+        shadowCounts_[f] = 0;
+        totalCounts_[f] = 0;
     }
-    if (anzahl == 0) return;
+    if (count == 0) return;
 
-    auto fuegeHinzu = [&](int i) {
-        const Instanz& inst = instanzen[static_cast<std::size_t>(i)];
-        const int f = std::clamp(static_cast<int>(inst.form), 0, FORM_ANZAHL - 1);
-        GpuInstanz g;
-        std::memcpy(g.lage, inst.lage, sizeof g.lage);
-        std::memcpy(g.farbe, inst.farbe, sizeof g.farbe);
-        gruppen_[f].push_back(g);
+    auto add = [&](int i) {
+        const Instance& inst = instances[static_cast<std::size_t>(i)];
+        const int f = std::clamp(static_cast<int>(inst.shape), 0, SHAPE_COUNT - 1);
+        GpuInstance g;
+        std::memcpy(g.transform, inst.transform, sizeof g.transform);
+        std::memcpy(g.color, inst.color, sizeof g.color);
+        groups_[f].push_back(g);
     };
-    for (int i = 0; i < schattenEnde; ++i) fuegeHinzu(i);
-    for (int f = 0; f < FORM_ANZAHL; ++f) schattenAnzahl_[f] = static_cast<int>(gruppen_[f].size());
-    for (int i = schattenEnde; i < anzahl; ++i) fuegeHinzu(i);
-    for (int f = 0; f < FORM_ANZAHL; ++f) {
-        const int n = static_cast<int>(gruppen_[f].size());
-        gesamtAnzahl_[f] = n;
+    for (int i = 0; i < shadowEnd; ++i) add(i);
+    for (int f = 0; f < SHAPE_COUNT; ++f) shadowCounts_[f] = static_cast<int>(groups_[f].size());
+    for (int i = shadowEnd; i < count; ++i) add(i);
+    for (int f = 0; f < SHAPE_COUNT; ++f) {
+        const int n = static_cast<int>(groups_[f].size());
+        totalCounts_[f] = n;
         if (n == 0) continue;
 
-        if (instanzPuffer_[f] == 0) {
-            instanzPlatz_[f] = std::max(n + n / 2 + 64, 128);
-            instanzPuffer_[f] = rlLoadVertexBuffer(nullptr, instanzPlatz_[f] * static_cast<int>(sizeof(GpuInstanz)), true);
+        if (instanceBuffers_[f] == 0) {
+            instanceCapacities_[f] = std::max(n + n / 2 + 64, 128);
+            instanceBuffers_[f] = rlLoadVertexBuffer(nullptr, instanceCapacities_[f] * static_cast<int>(sizeof(GpuInstance)), true);
 
-            rlEnableVertexArray(formen_[f].vaoId);
-            rlEnableVertexBuffer(instanzPuffer_[f]);
-            const int schritt = static_cast<int>(sizeof(GpuInstanz));
-            for (unsigned int spalte = 0; spalte < 4; ++spalte) {
-                rlEnableVertexAttribute(PLATZ_LAGE + spalte);
-                rlSetVertexAttribute(PLATZ_LAGE + spalte, 4, RL_FLOAT, false, schritt,
-                                     static_cast<int>(spalte * 4 * sizeof(float)));
-                rlSetVertexAttributeDivisor(PLATZ_LAGE + spalte, 1);
+            rlEnableVertexArray(shapes_[f].vaoId);
+            rlEnableVertexBuffer(instanceBuffers_[f]);
+            const int stride = static_cast<int>(sizeof(GpuInstance));
+            for (unsigned int col = 0; col < 4; ++col) {
+                rlEnableVertexAttribute(LOC_TRANSFORM + col);
+                rlSetVertexAttribute(LOC_TRANSFORM + col, 4, RL_FLOAT, false, stride,
+                                     static_cast<int>(col * 4 * sizeof(float)));
+                rlSetVertexAttributeDivisor(LOC_TRANSFORM + col, 1);
             }
-            rlEnableVertexAttribute(PLATZ_FARBE);
-            rlSetVertexAttribute(PLATZ_FARBE, 4, RL_FLOAT, false, schritt, static_cast<int>(16 * sizeof(float)));
-            rlSetVertexAttributeDivisor(PLATZ_FARBE, 1);
+            rlEnableVertexAttribute(LOC_COLOR);
+            rlSetVertexAttribute(LOC_COLOR, 4, RL_FLOAT, false, stride, static_cast<int>(16 * sizeof(float)));
+            rlSetVertexAttributeDivisor(LOC_COLOR, 1);
             rlDisableVertexBuffer();
             rlDisableVertexArray();
-        } else if (n > instanzPlatz_[f]) {
-            instanzPlatz_[f] = n + n / 2 + 64;
+        } else if (n > instanceCapacities_[f]) {
+            instanceCapacities_[f] = n + n / 2 + 64;
         }
-        ladePufferMitOrphaning(instanzPuffer_[f], instanzPlatz_[f] * static_cast<int>(sizeof(GpuInstanz)),
-                               gruppen_[f].data(), n * static_cast<int>(sizeof(GpuInstanz)));
+        uploadBufferOrphaned(instanceBuffers_[f], instanceCapacities_[f] * static_cast<int>(sizeof(GpuInstance)),
+                             groups_[f].data(), n * static_cast<int>(sizeof(GpuInstance)));
     }
 }
 
-void Zeichner::zeichneInstanzen(bool nurSchatten) {
-    for (int f = 0; f < FORM_ANZAHL; ++f) {
-        const int n = nurSchatten ? schattenAnzahl_[f] : gesamtAnzahl_[f];
+void Renderer::drawInstances(bool depthOnly) {
+    for (int f = 0; f < SHAPE_COUNT; ++f) {
+        const int n = depthOnly ? shadowCounts_[f] : totalCounts_[f];
         if (n <= 0) continue;
-        rlEnableVertexArray(formen_[f].vaoId);
-        rlDrawVertexArrayElementsInstanced(0, formen_[f].triangleCount * 3, nullptr, n);
+        rlEnableVertexArray(shapes_[f].vaoId);
+        rlDrawVertexArrayElementsInstanced(0, shapes_[f].triangleCount * 3, nullptr, n);
         rlDisableVertexArray();
     }
 }
 
-void Zeichner::ladePunktLichter(const BildEffekte* effekte, bool erlaubt) {
-    int n = (erlaubt && effekte) ? std::clamp(effekte->lichterAnzahl, 0, MAX_LICHTER) : 0;
-    letzteLichter_ = n;
-    if (ortLichterAnzahl_ >= 0) rlSetUniform(ortLichterAnzahl_, &n, RL_SHADER_UNIFORM_INT, 1);
+void Renderer::uploadPointLights(const FrameEffects* effects, bool allowed) {
+    int n = (allowed && effects) ? std::clamp(effects->lightCount, 0, MAX_LIGHTS) : 0;
+    lastLights_ = n;
+    if (locLightCount_ >= 0) rlSetUniform(locLightCount_, &n, RL_SHADER_UNIFORM_INT, 1);
     if (n <= 0) return;
-    float ortRadius[MAX_LICHTER * 4] = {};
-    float farbe[MAX_LICHTER * 4] = {};
+    float posRadius[MAX_LIGHTS * 4] = {};
+    float color[MAX_LIGHTS * 4] = {};
     for (int i = 0; i < n; ++i) {
-        const PunktLicht& l = effekte->lichter[i];
-        ortRadius[i * 4 + 0] = l.ort.x;
-        ortRadius[i * 4 + 1] = l.ort.y;
-        ortRadius[i * 4 + 2] = l.ort.z;
-        ortRadius[i * 4 + 3] = std::max(l.radius, 0.1f);
-        farbe[i * 4 + 0] = l.farbe[0];
-        farbe[i * 4 + 1] = l.farbe[1];
-        farbe[i * 4 + 2] = l.farbe[2];
-        farbe[i * 4 + 3] = 1.0f;
+        const PointLight& l = effects->lights[i];
+        posRadius[i * 4 + 0] = l.pos.x;
+        posRadius[i * 4 + 1] = l.pos.y;
+        posRadius[i * 4 + 2] = l.pos.z;
+        posRadius[i * 4 + 3] = std::max(l.radius, 0.1f);
+        color[i * 4 + 0] = l.color[0];
+        color[i * 4 + 1] = l.color[1];
+        color[i * 4 + 2] = l.color[2];
+        color[i * 4 + 3] = 1.0f;
     }
-    if (ortLichtOrtRadius_ >= 0) rlSetUniform(ortLichtOrtRadius_, ortRadius, RL_SHADER_UNIFORM_VEC4, n);
-    if (ortLichtFarbePunkt_ >= 0) rlSetUniform(ortLichtFarbePunkt_, farbe, RL_SHADER_UNIFORM_VEC4, n);
+    if (locLightPosRadius_ >= 0) rlSetUniform(locLightPosRadius_, posRadius, RL_SHADER_UNIFORM_VEC4, n);
+    if (locLightColorPoint_ >= 0) rlSetUniform(locLightColorPoint_, color, RL_SHADER_UNIFORM_VEC4, n);
 }
 
-void Zeichner::ladeGegnerLampen(const BildEffekte* effekte, bool erlaubt) {
-    int n = (erlaubt && effekte) ? std::clamp(effekte->gegnerLampenAnzahl, 0, MAX_GEGNER_LAMPEN) : 0;
-    if (ortGegnerLampenAnzahl_ >= 0) rlSetUniform(ortGegnerLampenAnzahl_, &n, RL_SHADER_UNIFORM_INT, 1);
+void Renderer::uploadEnemyLights(const FrameEffects* effects, bool allowed) {
+    int n = (allowed && effects) ? std::clamp(effects->enemyLightCount, 0, MAX_ENEMY_LIGHTS) : 0;
+    if (locEnemyLightCount_ >= 0) rlSetUniform(locEnemyLightCount_, &n, RL_SHADER_UNIFORM_INT, 1);
     if (n <= 0) return;
-    float ortWeite[MAX_GEGNER_LAMPEN * 4] = {};
-    float richtStaerke[MAX_GEGNER_LAMPEN * 4] = {};
-    float farbeRand[MAX_GEGNER_LAMPEN * 4] = {};
+    float posRange[MAX_ENEMY_LIGHTS * 4] = {};
+    float dirStrength[MAX_ENEMY_LIGHTS * 4] = {};
+    float colorCos[MAX_ENEMY_LIGHTS * 4] = {};
     for (int i = 0; i < n; ++i) {
-        const GegnerLampe& g = effekte->gegnerLampen[i];
-        const Vec3 dir = normiert(g.richtung);
-        ortWeite[i * 4 + 0] = g.ort.x;
-        ortWeite[i * 4 + 1] = g.ort.y;
-        ortWeite[i * 4 + 2] = g.ort.z;
-        ortWeite[i * 4 + 3] = std::max(g.weite, 1.0f);
-        richtStaerke[i * 4 + 0] = dir.x;
-        richtStaerke[i * 4 + 1] = dir.y;
-        richtStaerke[i * 4 + 2] = dir.z;
-        richtStaerke[i * 4 + 3] = std::max(g.staerke, 0.0f);
-        farbeRand[i * 4 + 0] = g.farbe[0];
-        farbeRand[i * 4 + 1] = g.farbe[1];
-        farbeRand[i * 4 + 2] = g.farbe[2];
-        farbeRand[i * 4 + 3] = std::clamp(g.randCos, 0.50f, 0.98f);
+        const EnemyLight& g = effects->enemyLights[i];
+        const Vec3 dir = normalized(g.dir);
+        posRange[i * 4 + 0] = g.pos.x;
+        posRange[i * 4 + 1] = g.pos.y;
+        posRange[i * 4 + 2] = g.pos.z;
+        posRange[i * 4 + 3] = std::max(g.range, 1.0f);
+        dirStrength[i * 4 + 0] = dir.x;
+        dirStrength[i * 4 + 1] = dir.y;
+        dirStrength[i * 4 + 2] = dir.z;
+        dirStrength[i * 4 + 3] = std::max(g.strength, 0.0f);
+        colorCos[i * 4 + 0] = g.color[0];
+        colorCos[i * 4 + 1] = g.color[1];
+        colorCos[i * 4 + 2] = g.color[2];
+        colorCos[i * 4 + 3] = std::clamp(g.outerCos, 0.50f, 0.98f);
     }
-    if (ortGegnerLampeOrtWeite_ >= 0) rlSetUniform(ortGegnerLampeOrtWeite_, ortWeite, RL_SHADER_UNIFORM_VEC4, n);
-    if (ortGegnerLampeRichtStaerke_ >= 0) rlSetUniform(ortGegnerLampeRichtStaerke_, richtStaerke, RL_SHADER_UNIFORM_VEC4, n);
-    if (ortGegnerLampeFarbe_ >= 0) rlSetUniform(ortGegnerLampeFarbe_, farbeRand, RL_SHADER_UNIFORM_VEC4, n);
+    if (locEnemyLightPosRange_ >= 0) rlSetUniform(locEnemyLightPosRange_, posRange, RL_SHADER_UNIFORM_VEC4, n);
+    if (locEnemyLightDirStrength_ >= 0) rlSetUniform(locEnemyLightDirStrength_, dirStrength, RL_SHADER_UNIFORM_VEC4, n);
+    if (locEnemyLightColor_ >= 0) rlSetUniform(locEnemyLightColor_, colorCos, RL_SHADER_UNIFORM_VEC4, n);
 }
 
-void Zeichner::berechneUndWendeSsaoAn(const KameraDaten& kamera, const Matrix& sichtProjektion) {
+void Renderer::computeAndApplySsao(const CameraData& camera, const Matrix& viewProj) {
     rlDrawRenderBatchActive();
-    mischenAusOhneTiefe();
+    blendOffNoDepth();
 
-    // 1. SSAO in halber 3D-Auflösung berechnen.
-    bindeFbo(ssaoRoh_.fbo, ssaoRoh_.breite, ssaoRoh_.hoehe);
+    // 1. Compute SSAO at half 3D resolution.
+    bindFbo(ssaoRaw_.fbo, ssaoRaw_.width, ssaoRaw_.height);
     rlEnableShader(ssao_.id);
-    rlSetUniformMatrix(ortSsaoVP_, sichtProjektion);
-    rlSetUniformMatrix(ortSsaoInvVP_, MatrixInvert(sichtProjektion));
-    const Vector3 auge = zuRaylib(kamera.auge);
-    rlSetUniform(ortSsaoAuge_, &auge, RL_SHADER_UNIFORM_VEC3, 1);
-    const float texelTiefe[2] = {1.0f / static_cast<float>(tiefeKopie_.breite), 1.0f / static_cast<float>(tiefeKopie_.hoehe)};
-    rlSetUniform(ortSsaoTexel_, texelTiefe, RL_SHADER_UNIFORM_VEC2, 1);
-    rlActiveTextureSlot(TIEFE_TEXTUR_PLATZ);
-    rlEnableTexture(tiefeKopie_.textur);
-    int platzTiefe = TIEFE_TEXTUR_PLATZ;
-    rlSetUniform(ortSsaoTiefe_, &platzTiefe, RL_SHADER_UNIFORM_INT, 1);
-    zeichneVollbildDreieck(vollbildVao_);
+    rlSetUniformMatrix(locSsaoVP_, viewProj);
+    rlSetUniformMatrix(locSsaoInvVP_, MatrixInvert(viewProj));
+    const Vector3 eye = toRaylib(camera.eye);
+    rlSetUniform(locSsaoEye_, &eye, RL_SHADER_UNIFORM_VEC3, 1);
+    const float texelDepth[2] = {1.0f / static_cast<float>(depthCopy_.width), 1.0f / static_cast<float>(depthCopy_.height)};
+    rlSetUniform(locSsaoTexel_, texelDepth, RL_SHADER_UNIFORM_VEC2, 1);
+    rlActiveTextureSlot(DEPTH_TEX_SLOT);
+    rlEnableTexture(depthCopy_.texture);
+    int slotDepth = DEPTH_TEX_SLOT;
+    rlSetUniform(locSsaoDepth_, &slotDepth, RL_SHADER_UNIFORM_INT, 1);
+    drawFullscreenTriangle(fullscreenVao_);
 
-    // 2. Kantenbewusst weichzeichnen.
-    bindeFbo(ssaoWeich_.fbo, ssaoWeich_.breite, ssaoWeich_.hoehe);
-    rlEnableShader(ssaoWeichShader_.id);
-    const float texelSsao[2] = {1.0f / static_cast<float>(ssaoRoh_.breite), 1.0f / static_cast<float>(ssaoRoh_.hoehe)};
-    rlSetUniform(ortSsaoWeichTexel_, texelSsao, RL_SHADER_UNIFORM_VEC2, 1);
-    rlActiveTextureSlot(POST_TEXTUR_A);
-    rlEnableTexture(ssaoRoh_.textur);
-    int platzA = POST_TEXTUR_A;
-    rlSetUniform(ortSsaoWeichKarte_, &platzA, RL_SHADER_UNIFORM_INT, 1);
-    rlSetUniform(ortSsaoWeichTiefe_, &platzTiefe, RL_SHADER_UNIFORM_INT, 1);
-    zeichneVollbildDreieck(vollbildVao_);
+    // 2. Edge-aware blur.
+    bindFbo(ssaoBlur_.fbo, ssaoBlur_.width, ssaoBlur_.height);
+    rlEnableShader(ssaoBlurShader_.id);
+    const float texelSsao[2] = {1.0f / static_cast<float>(ssaoRaw_.width), 1.0f / static_cast<float>(ssaoRaw_.height)};
+    rlSetUniform(locSsaoBlurTexel_, texelSsao, RL_SHADER_UNIFORM_VEC2, 1);
+    rlActiveTextureSlot(POST_TEX_A);
+    rlEnableTexture(ssaoRaw_.texture);
+    int slotA = POST_TEX_A;
+    rlSetUniform(locSsaoBlurMap_, &slotA, RL_SHADER_UNIFORM_INT, 1);
+    rlSetUniform(locSsaoBlurDepth_, &slotDepth, RL_SHADER_UNIFORM_INT, 1);
+    drawFullscreenTriangle(fullscreenVao_);
 
-    // 3. Multiplikativ auf die bereits gezeichnete Welt in msaa_ anwenden (vor Rauch und Waffe).
-    bindeFbo(msaa_.fbo, breite3d_, hoehe3d_);
-    mischenMultiplikativOhneTiefe();
-    rlEnableShader(ssaoAnwenden_.id);
-    rlActiveTextureSlot(POST_TEXTUR_A);
-    rlEnableTexture(ssaoWeich_.textur);
-    rlSetUniform(ortSsaoAnwendenKarte_, &platzA, RL_SHADER_UNIFORM_INT, 1);
-    zeichneVollbildDreieck(vollbildVao_);
+    // 3. Apply multiplicatively onto the already-drawn world in msaa_ (before smoke and weapon).
+    bindFbo(msaa_.fbo, width3d_, height3d_);
+    blendMultiplyNoDepth();
+    rlEnableShader(ssaoApply_.id);
+    rlActiveTextureSlot(POST_TEX_A);
+    rlEnableTexture(ssaoBlur_.texture);
+    rlSetUniform(locSsaoApplyMap_, &slotA, RL_SHADER_UNIFORM_INT, 1);
+    drawFullscreenTriangle(fullscreenVao_);
 
-    rlActiveTextureSlot(POST_TEXTUR_A);
+    rlActiveTextureSlot(POST_TEX_A);
     rlDisableTexture();
-    rlActiveTextureSlot(TIEFE_TEXTUR_PLATZ);
-    rlDisableTexture();
-    rlDisableShader();
-    mischenNormalMitTiefe();
-}
-
-void Zeichner::berechneBloom() {
-    mischenAusOhneTiefe();
-
-    // Herunterrechnen: hdrBild_ -> bloom_[0] (mit Schwelle) -> bloom_[1] -> ... -> bloom_[BLOOM_STUFEN-1]
-    rlEnableShader(bloomRunter_.id);
-    int platzA = POST_TEXTUR_A;
-    rlSetUniform(ortBloomRunterQuelle_, &platzA, RL_SHADER_UNIFORM_INT, 1);
-    unsigned int quelleTex = hdrBild_.textur;
-    int quelleB = hdrBild_.breite, quelleH = hdrBild_.hoehe;
-    for (int i = 0; i < BLOOM_STUFEN; ++i) {
-        bindeFbo(bloom_[i].fbo, bloom_[i].breite, bloom_[i].hoehe);
-        const float texel[2] = {1.0f / static_cast<float>(quelleB), 1.0f / static_cast<float>(quelleH)};
-        rlSetUniform(ortBloomRunterTexel_, texel, RL_SHADER_UNIFORM_VEC2, 1);
-        const float erstes = (i == 0) ? 1.0f : 0.0f;
-        rlSetUniform(ortBloomRunterErstes_, &erstes, RL_SHADER_UNIFORM_FLOAT, 1);
-        rlActiveTextureSlot(POST_TEXTUR_A);
-        rlEnableTexture(quelleTex);
-        zeichneVollbildDreieck(vollbildVao_);
-        quelleTex = bloom_[i].textur;
-        quelleB = bloom_[i].breite;
-        quelleH = bloom_[i].hoehe;
-    }
-
-    // Hochrechnen (additiv): bloom_[BLOOM_STUFEN-1] -> ... -> bloom_[0]
-    mischenAdditivOhneTiefe();
-    rlEnableShader(bloomHoch_.id);
-    rlSetUniform(ortBloomHochQuelle_, &platzA, RL_SHADER_UNIFORM_INT, 1);
-    for (int i = BLOOM_STUFEN - 1; i > 0; --i) {
-        bindeFbo(bloom_[i - 1].fbo, bloom_[i - 1].breite, bloom_[i - 1].hoehe);
-        const float texel[2] = {1.0f / static_cast<float>(bloom_[i].breite), 1.0f / static_cast<float>(bloom_[i].hoehe)};
-        rlSetUniform(ortBloomHochTexel_, texel, RL_SHADER_UNIFORM_VEC2, 1);
-        rlActiveTextureSlot(POST_TEXTUR_A);
-        rlEnableTexture(bloom_[i].textur);
-        zeichneVollbildDreieck(vollbildVao_);
-    }
-
-    rlActiveTextureSlot(POST_TEXTUR_A);
+    rlActiveTextureSlot(DEPTH_TEX_SLOT);
     rlDisableTexture();
     rlDisableShader();
+    blendAlphaWithDepth();
 }
 
-void Zeichner::fuehreNachbearbeitungAus(bool waermebild) {
-    bindeFbo(fertig_.id, einstellung_.breite, einstellung_.hoehe);
-    mischenAusOhneTiefe();
-    rlEnableShader(nachbearbeitung_.id);
+void Renderer::computeBloom() {
+    blendOffNoDepth();
 
-    int platzA = POST_TEXTUR_A;
-    int platzB = POST_TEXTUR_B;
-    rlActiveTextureSlot(POST_TEXTUR_A);
-    rlEnableTexture(hdrBild_.textur);
-    rlSetUniform(ortNachHdr_, &platzA, RL_SHADER_UNIFORM_INT, 1);
+    // Downsample: hdrFrame_ -> bloom_[0] (with threshold) -> bloom_[1] -> ... -> bloom_[BLOOM_LEVELS-1]
+    rlEnableShader(bloomDown_.id);
+    int slotA = POST_TEX_A;
+    rlSetUniform(locBloomDownSrc_, &slotA, RL_SHADER_UNIFORM_INT, 1);
+    unsigned int srcTex = hdrFrame_.texture;
+    int srcW = hdrFrame_.width, srcH = hdrFrame_.height;
+    for (int i = 0; i < BLOOM_LEVELS; ++i) {
+        bindFbo(bloom_[i].fbo, bloom_[i].width, bloom_[i].height);
+        const float texel[2] = {1.0f / static_cast<float>(srcW), 1.0f / static_cast<float>(srcH)};
+        rlSetUniform(locBloomDownTexel_, texel, RL_SHADER_UNIFORM_VEC2, 1);
+        const float first = (i == 0) ? 1.0f : 0.0f;
+        rlSetUniform(locBloomDownFirst_, &first, RL_SHADER_UNIFORM_FLOAT, 1);
+        rlActiveTextureSlot(POST_TEX_A);
+        rlEnableTexture(srcTex);
+        drawFullscreenTriangle(fullscreenVao_);
+        srcTex = bloom_[i].texture;
+        srcW = bloom_[i].width;
+        srcH = bloom_[i].height;
+    }
 
-    rlActiveTextureSlot(POST_TEXTUR_B);
-    rlEnableTexture(bloom_[0].textur);
-    rlSetUniform(ortNachBloom_, &platzB, RL_SHADER_UNIFORM_INT, 1);
+    // Upsample (additive): bloom_[BLOOM_LEVELS-1] -> ... -> bloom_[0]
+    blendAdditiveNoDepth();
+    rlEnableShader(bloomUp_.id);
+    rlSetUniform(locBloomUpSrc_, &slotA, RL_SHADER_UNIFORM_INT, 1);
+    for (int i = BLOOM_LEVELS - 1; i > 0; --i) {
+        bindFbo(bloom_[i - 1].fbo, bloom_[i - 1].width, bloom_[i - 1].height);
+        const float texel[2] = {1.0f / static_cast<float>(bloom_[i].width), 1.0f / static_cast<float>(bloom_[i].height)};
+        rlSetUniform(locBloomUpTexel_, texel, RL_SHADER_UNIFORM_VEC2, 1);
+        rlActiveTextureSlot(POST_TEX_A);
+        rlEnableTexture(bloom_[i].texture);
+        drawFullscreenTriangle(fullscreenVao_);
+    }
 
-    const float bloomStaerke = (einstellung_.bildeffekte && !waermebild) ? 0.22f : 0.0f;
-    const float tm = waermebild ? 0.0f : 1.0f;
-    const float helligkeit = std::clamp(einstellung_.helligkeit, 0.5f, 1.5f);
-    rlSetUniform(ortNachBloomStaerke_, &bloomStaerke, RL_SHADER_UNIFORM_FLOAT, 1);
-    rlSetUniform(ortNachTonemapping_, &tm, RL_SHADER_UNIFORM_FLOAT, 1);
-    rlSetUniform(ortNachHelligkeit_, &helligkeit, RL_SHADER_UNIFORM_FLOAT, 1);
-
-    zeichneVollbildDreieck(vollbildVao_);
-
-    rlActiveTextureSlot(POST_TEXTUR_B);
+    rlActiveTextureSlot(POST_TEX_A);
     rlDisableTexture();
-    rlActiveTextureSlot(POST_TEXTUR_A);
+    rlDisableShader();
+}
+
+void Renderer::runPostProcessing(bool thermal) {
+    bindFbo(finalTarget_.id, settings_.width, settings_.height);
+    blendOffNoDepth();
+    rlEnableShader(post_.id);
+
+    int slotA = POST_TEX_A;
+    int slotB = POST_TEX_B;
+    rlActiveTextureSlot(POST_TEX_A);
+    rlEnableTexture(hdrFrame_.texture);
+    rlSetUniform(locPostHdr_, &slotA, RL_SHADER_UNIFORM_INT, 1);
+
+    rlActiveTextureSlot(POST_TEX_B);
+    rlEnableTexture(bloom_[0].texture);
+    rlSetUniform(locPostBloom_, &slotB, RL_SHADER_UNIFORM_INT, 1);
+
+    const float bloomStrength = (settings_.postEffects && !thermal) ? 0.22f : 0.0f;
+    const float tm = thermal ? 0.0f : 1.0f;
+    const float brightness = std::clamp(settings_.brightness, 0.5f, 1.5f);
+    rlSetUniform(locPostBloomStrength_, &bloomStrength, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniform(locPostToneMapping_, &tm, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniform(locPostBrightness_, &brightness, RL_SHADER_UNIFORM_FLOAT, 1);
+
+    drawFullscreenTriangle(fullscreenVao_);
+
+    rlActiveTextureSlot(POST_TEX_B);
+    rlDisableTexture();
+    rlActiveTextureSlot(POST_TEX_A);
     rlDisableTexture();
     rlActiveTextureSlot(0);
     rlDisableShader();
-    mischenNormalOhneTiefe();
+    blendAlphaNoDepth();
     rlDisableFramebuffer();
 }
 
-void Zeichner::zeichneWeich(const std::vector<WeichesTeilchen>& weich, const KameraDaten& kamera,
-                            const Matrix& sichtProjektion, bool waermebild) {
-    const int anzahl = static_cast<int>(weich.size());
-    letzteWeiche_ = anzahl;
-    if (anzahl == 0) return;
+void Renderer::drawSoft(const std::vector<SoftParticle>& soft, const CameraData& camera,
+                        const Matrix& viewProj, bool thermal) {
+    const int count = static_cast<int>(soft.size());
+    lastSoft_ = count;
+    if (count == 0) return;
     rlDrawRenderBatchActive();
 
-    weichReihenfolge_.clear();
-    weichReihenfolge_.reserve(weich.size());
-    for (int i = 0; i < anzahl; ++i) {
-        const float* m = weich[static_cast<std::size_t>(i)].lage;
-        const Vec3 d{m[12] - kamera.auge.x, m[13] - kamera.auge.y, m[14] - kamera.auge.z};
-        weichReihenfolge_.push_back({-skalar(d, d), i});
+    softOrder_.clear();
+    softOrder_.reserve(soft.size());
+    for (int i = 0; i < count; ++i) {
+        const float* m = soft[static_cast<std::size_t>(i)].transform;
+        const Vec3 d{m[12] - camera.eye.x, m[13] - camera.eye.y, m[14] - camera.eye.z};
+        softOrder_.push_back({-dot(d, d), i});
     }
-    std::sort(weichReihenfolge_.begin(), weichReihenfolge_.end());
-    weichSortiert_.resize(weich.size());
-    for (int i = 0; i < anzahl; ++i) {
-        weichSortiert_[static_cast<std::size_t>(i)] =
-            weich[static_cast<std::size_t>(weichReihenfolge_[static_cast<std::size_t>(i)].second)];
+    std::sort(softOrder_.begin(), softOrder_.end());
+    softSorted_.resize(soft.size());
+    for (int i = 0; i < count; ++i) {
+        softSorted_[static_cast<std::size_t>(i)] =
+            soft[static_cast<std::size_t>(softOrder_[static_cast<std::size_t>(i)].second)];
     }
 
-    if (weichPuffer_ == 0) {
-        weichPlatz_ = std::max(anzahl + anzahl / 2 + 64, 64);
-        weichPuffer_ = rlLoadVertexBuffer(nullptr, weichPlatz_ * static_cast<int>(sizeof(WeichesTeilchen)), true);
-        rlEnableVertexArray(wuerfelWeich_.vaoId);
-        rlEnableVertexBuffer(weichPuffer_);
-        const int schritt = static_cast<int>(sizeof(WeichesTeilchen));
-        for (unsigned int spalte = 0; spalte < 4; ++spalte) {
-            rlEnableVertexAttribute(PLATZ_LAGE + spalte);
-            rlSetVertexAttribute(PLATZ_LAGE + spalte, 4, RL_FLOAT, false, schritt, static_cast<int>(spalte * 4 * sizeof(float)));
-            rlSetVertexAttributeDivisor(PLATZ_LAGE + spalte, 1);
+    if (softBuffer_ == 0) {
+        softCapacity_ = std::max(count + count / 2 + 64, 64);
+        softBuffer_ = rlLoadVertexBuffer(nullptr, softCapacity_ * static_cast<int>(sizeof(SoftParticle)), true);
+        rlEnableVertexArray(softCube_.vaoId);
+        rlEnableVertexBuffer(softBuffer_);
+        const int stride = static_cast<int>(sizeof(SoftParticle));
+        for (unsigned int col = 0; col < 4; ++col) {
+            rlEnableVertexAttribute(LOC_TRANSFORM + col);
+            rlSetVertexAttribute(LOC_TRANSFORM + col, 4, RL_FLOAT, false, stride, static_cast<int>(col * 4 * sizeof(float)));
+            rlSetVertexAttributeDivisor(LOC_TRANSFORM + col, 1);
         }
-        rlEnableVertexAttribute(PLATZ_FARBE);
-        rlSetVertexAttribute(PLATZ_FARBE, 4, RL_FLOAT, false, schritt, static_cast<int>(16 * sizeof(float)));
-        rlSetVertexAttributeDivisor(PLATZ_FARBE, 1);
-        rlEnableVertexAttribute(PLATZ_EXTRA);
-        rlSetVertexAttribute(PLATZ_EXTRA, 4, RL_FLOAT, false, schritt, static_cast<int>(20 * sizeof(float)));
-        rlSetVertexAttributeDivisor(PLATZ_EXTRA, 1);
-        rlEnableVertexAttribute(PLATZ_ZUSATZ);
-        rlSetVertexAttribute(PLATZ_ZUSATZ, 4, RL_FLOAT, false, schritt, static_cast<int>(24 * sizeof(float)));
-        rlSetVertexAttributeDivisor(PLATZ_ZUSATZ, 1);
+        rlEnableVertexAttribute(LOC_COLOR);
+        rlSetVertexAttribute(LOC_COLOR, 4, RL_FLOAT, false, stride, static_cast<int>(16 * sizeof(float)));
+        rlSetVertexAttributeDivisor(LOC_COLOR, 1);
+        rlEnableVertexAttribute(LOC_EXTRA);
+        rlSetVertexAttribute(LOC_EXTRA, 4, RL_FLOAT, false, stride, static_cast<int>(20 * sizeof(float)));
+        rlSetVertexAttributeDivisor(LOC_EXTRA, 1);
+        rlEnableVertexAttribute(LOC_EXTRA2);
+        rlSetVertexAttribute(LOC_EXTRA2, 4, RL_FLOAT, false, stride, static_cast<int>(24 * sizeof(float)));
+        rlSetVertexAttributeDivisor(LOC_EXTRA2, 1);
         rlDisableVertexBuffer();
         rlDisableVertexArray();
-    } else if (anzahl > weichPlatz_) {
-        weichPlatz_ = anzahl + anzahl / 2 + 64;
+    } else if (count > softCapacity_) {
+        softCapacity_ = count + count / 2 + 64;
     }
-    ladePufferMitOrphaning(weichPuffer_, weichPlatz_ * static_cast<int>(sizeof(WeichesTeilchen)),
-                           weichSortiert_.data(), anzahl * static_cast<int>(sizeof(WeichesTeilchen)));
+    uploadBufferOrphaned(softBuffer_, softCapacity_ * static_cast<int>(sizeof(SoftParticle)),
+                         softSorted_.data(), count * static_cast<int>(sizeof(SoftParticle)));
 
-    rlEnableShader(weich_.id);
-    rlSetUniformMatrix(ortWSichtProjektion_, sichtProjektion);
-    rlSetUniformMatrix(ortWInvers_, MatrixInvert(sichtProjektion));
-    const Vector3 auge = zuRaylib(kamera.auge);
-    rlSetUniform(ortWAuge_, &auge, RL_SHADER_UNIFORM_VEC3, 1);
-    const float wb = waermebild ? 1.0f : 0.0f;
-    rlSetUniform(ortWWaermebild_, &wb, RL_SHADER_UNIFORM_FLOAT, 1);
-    rlActiveTextureSlot(TIEFE_TEXTUR_PLATZ);
-    rlEnableTexture(tiefeKopie_.textur);
-    int platz = TIEFE_TEXTUR_PLATZ;
-    rlSetUniform(ortWTiefe_, &platz, RL_SHADER_UNIFORM_INT, 1);
+    rlEnableShader(soft_.id);
+    rlSetUniformMatrix(locSViewProj_, viewProj);
+    rlSetUniformMatrix(locSInv_, MatrixInvert(viewProj));
+    const Vector3 eye = toRaylib(camera.eye);
+    rlSetUniform(locSEye_, &eye, RL_SHADER_UNIFORM_VEC3, 1);
+    const float th = thermal ? 1.0f : 0.0f;
+    rlSetUniform(locSThermal_, &th, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlActiveTextureSlot(DEPTH_TEX_SLOT);
+    rlEnableTexture(depthCopy_.texture);
+    int slot = DEPTH_TEX_SLOT;
+    rlSetUniform(locSDepth_, &slot, RL_SHADER_UNIFORM_INT, 1);
 
-    weichMischenAn();
+    enableSoftBlend();
     rlSetCullFace(RL_CULL_FACE_FRONT);
-    rlEnableVertexArray(wuerfelWeich_.vaoId);
-    rlDrawVertexArrayElementsInstanced(0, wuerfelWeich_.triangleCount * 3, nullptr, anzahl);
+    rlEnableVertexArray(softCube_.vaoId);
+    rlDrawVertexArrayElementsInstanced(0, softCube_.triangleCount * 3, nullptr, count);
     rlDisableVertexArray();
     rlSetCullFace(RL_CULL_FACE_BACK);
-    weichMischenAus();
+    disableSoftBlend();
 
-    rlActiveTextureSlot(TIEFE_TEXTUR_PLATZ);
+    rlActiveTextureSlot(DEPTH_TEX_SLOT);
     rlDisableTexture();
-    rlActiveTextureSlot(SCHATTEN_TEXTUR_PLATZ);
+    rlActiveTextureSlot(SHADOW_TEX_SLOT);
     rlDisableShader();
 }
 
-void Zeichner::zeichneKegel(const BildEffekte& effekte, const KameraDaten& kamera, const Matrix& sichtProjektion) {
-    const int anzahl = std::clamp(effekte.lichtKegelAnzahl, 0, MAX_LICHT_KEGEL);
-    if (anzahl <= 0 || !kegel_.id || !kegelMesh_.vaoId) return;
+void Renderer::drawCones(const FrameEffects& effects, const CameraData& camera, const Matrix& viewProj) {
+    const int count = std::clamp(effects.lightConeCount, 0, MAX_LIGHT_CONES);
+    if (count <= 0 || !cone_.id || !coneMesh_.vaoId) return;
     rlDrawRenderBatchActive();
 
-    if (kegelPuffer_ == 0) {
-        kegelPlatz_ = std::max(anzahl, MAX_LICHT_KEGEL);
-        kegelPuffer_ = rlLoadVertexBuffer(nullptr, kegelPlatz_ * static_cast<int>(sizeof(LichtKegel)), true);
-        rlEnableVertexArray(kegelMesh_.vaoId);
-        rlEnableVertexBuffer(kegelPuffer_);
-        const int schritt = static_cast<int>(sizeof(LichtKegel));
-        for (unsigned int spalte = 0; spalte < 4; ++spalte) {
-            rlEnableVertexAttribute(PLATZ_LAGE + spalte);
-            rlSetVertexAttribute(PLATZ_LAGE + spalte, 4, RL_FLOAT, false, schritt, static_cast<int>(spalte * 4 * sizeof(float)));
-            rlSetVertexAttributeDivisor(PLATZ_LAGE + spalte, 1);
+    if (coneBuffer_ == 0) {
+        coneCapacity_ = std::max(count, MAX_LIGHT_CONES);
+        coneBuffer_ = rlLoadVertexBuffer(nullptr, coneCapacity_ * static_cast<int>(sizeof(LightCone)), true);
+        rlEnableVertexArray(coneMesh_.vaoId);
+        rlEnableVertexBuffer(coneBuffer_);
+        const int stride = static_cast<int>(sizeof(LightCone));
+        for (unsigned int col = 0; col < 4; ++col) {
+            rlEnableVertexAttribute(LOC_TRANSFORM + col);
+            rlSetVertexAttribute(LOC_TRANSFORM + col, 4, RL_FLOAT, false, stride, static_cast<int>(col * 4 * sizeof(float)));
+            rlSetVertexAttributeDivisor(LOC_TRANSFORM + col, 1);
         }
-        rlEnableVertexAttribute(PLATZ_FARBE);
-        rlSetVertexAttribute(PLATZ_FARBE, 4, RL_FLOAT, false, schritt, static_cast<int>(16 * sizeof(float)));
-        rlSetVertexAttributeDivisor(PLATZ_FARBE, 1);
+        rlEnableVertexAttribute(LOC_COLOR);
+        rlSetVertexAttribute(LOC_COLOR, 4, RL_FLOAT, false, stride, static_cast<int>(16 * sizeof(float)));
+        rlSetVertexAttributeDivisor(LOC_COLOR, 1);
         rlDisableVertexBuffer();
         rlDisableVertexArray();
-    } else if (anzahl > kegelPlatz_) {
-        kegelPlatz_ = anzahl;
+    } else if (count > coneCapacity_) {
+        coneCapacity_ = count;
     }
-    ladePufferMitOrphaning(kegelPuffer_, kegelPlatz_ * static_cast<int>(sizeof(LichtKegel)),
-                           effekte.lichtKegel, anzahl * static_cast<int>(sizeof(LichtKegel)));
+    uploadBufferOrphaned(coneBuffer_, coneCapacity_ * static_cast<int>(sizeof(LightCone)),
+                         effects.lightCones, count * static_cast<int>(sizeof(LightCone)));
 
-    rlEnableShader(kegel_.id);
-    rlSetUniformMatrix(ortKSichtProjektion_, sichtProjektion);
-    rlSetUniformMatrix(ortKInvers_, MatrixInvert(sichtProjektion));
-    const Vector3 auge = zuRaylib(kamera.auge);
-    rlSetUniform(ortKAuge_, &auge, RL_SHADER_UNIFORM_VEC3, 1);
-    rlActiveTextureSlot(TIEFE_TEXTUR_PLATZ);
-    rlEnableTexture(tiefeKopie_.textur);
-    int platz = TIEFE_TEXTUR_PLATZ;
-    rlSetUniform(ortKTiefe_, &platz, RL_SHADER_UNIFORM_INT, 1);
+    rlEnableShader(cone_.id);
+    rlSetUniformMatrix(locCViewProj_, viewProj);
+    rlSetUniformMatrix(locCInv_, MatrixInvert(viewProj));
+    const Vector3 eye = toRaylib(camera.eye);
+    rlSetUniform(locCEye_, &eye, RL_SHADER_UNIFORM_VEC3, 1);
+    rlActiveTextureSlot(DEPTH_TEX_SLOT);
+    rlEnableTexture(depthCopy_.texture);
+    int slot = DEPTH_TEX_SLOT;
+    rlSetUniform(locCDepth_, &slot, RL_SHADER_UNIFORM_INT, 1);
 
-    // Additiv (GL_ONE, GL_ONE), Tiefentest AN, Tiefenschreiben AUS, zweiseitig.
-    mischenAdditivOhneTiefe();
+    // Additive (GL_ONE, GL_ONE), depth test ON, depth write OFF, two-sided.
+    blendAdditiveNoDepth();
     rlEnableDepthTest();
     rlDisableBackfaceCulling();
-    rlEnableVertexArray(kegelMesh_.vaoId);
-    rlDrawVertexArrayElementsInstanced(0, kegelMesh_.triangleCount * 3, nullptr, anzahl);
+    rlEnableVertexArray(coneMesh_.vaoId);
+    rlDrawVertexArrayElementsInstanced(0, coneMesh_.triangleCount * 3, nullptr, count);
     rlDisableVertexArray();
     rlEnableBackfaceCulling();
-    mischenNormalMitTiefe();
+    blendAlphaWithDepth();
 
-    rlActiveTextureSlot(TIEFE_TEXTUR_PLATZ);
+    rlActiveTextureSlot(DEPTH_TEX_SLOT);
     rlDisableTexture();
-    rlActiveTextureSlot(SCHATTEN_TEXTUR_PLATZ);
+    rlActiveTextureSlot(SHADOW_TEX_SLOT);
     rlDisableShader();
 }
 
-void Zeichner::zeichneHimmel(const Matrix& sichtProjektion, const Stimmung& s) {
-    mischenAusOhneTiefe();
-    rlEnableShader(himmel_.id);
-    rlSetUniformMatrix(ortHimmelInvVP_, MatrixInvert(sichtProjektion));
-    const Vector3 licht = Vector3Normalize(zuRaylib(s.lichtRichtung));
-    rlSetUniform(ortHimmelLicht_, &licht, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortHimmelHorizont_, s.nebelFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortHimmelZenit_, s.zenitFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortHimmelSonne_, s.sonneFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortHimmelWolke_, s.wolkenFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortHimmelWolkeSchatten_, s.wolkenSchatten, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortHimmelDeckung_, &s.wolkenDeckung, RL_SHADER_UNIFORM_FLOAT, 1);
-    rlSetUniform(ortHimmelSonneStaerke_, &s.sonneStaerke, RL_SHADER_UNIFORM_FLOAT, 1);
-    zeichneVollbildDreieck(vollbildVao_);
+void Renderer::drawSky(const Matrix& viewProj, const Mood& m) {
+    blendOffNoDepth();
+    rlEnableShader(sky_.id);
+    rlSetUniformMatrix(locSkyInvVP_, MatrixInvert(viewProj));
+    const Vector3 light = Vector3Normalize(toRaylib(m.lightDir));
+    rlSetUniform(locSkyLight_, &light, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locSkyHorizon_, m.fogColor, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locSkyZenith_, m.zenithColor, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locSkySun_, m.sunColor, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locSkyCloud_, m.cloudColor, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locSkyCloudShadow_, m.cloudShadow, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locSkyCover_, &m.cloudCover, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniform(locSkySunStrength_, &m.sunStrength, RL_SHADER_UNIFORM_FLOAT, 1);
+    drawFullscreenTriangle(fullscreenVao_);
     rlDisableShader();
-    mischenNormalMitTiefe();
+    blendAlphaWithDepth();
 }
 
-void Zeichner::beginneBild(const KameraDaten& kamera, const std::vector<Instanz>& instanzen, Vec3 schattenMitte,
-                           float schattenRadius, const std::vector<Instanz>* nah, float nahSichtfeldGrad,
-                           const BildEffekte* effekte, const std::vector<WeichesTeilchen>* weich,
-                           const Stimmung* stimmung) {
+void Renderer::beginFrame(const CameraData& camera, const std::vector<Instance>& instances, Vec3 shadowCenter,
+                          float shadowRadius, const std::vector<Instance>* nearView, float nearFovDeg,
+                          const FrameEffects* effects, const std::vector<SoftParticle>* soft,
+                          const Mood* mood) {
     rlDrawRenderBatchActive();
-    letzteWeiche_ = 0;
-    letzteLichter_ = 0;
-    const Stimmung s = stimmung ? *stimmung : stimmungStandard();
-    const Vector3 lichtVec = Vector3Normalize(zuRaylib(s.lichtRichtung));
-    const int ohneSchatten = effekte ? effekte->ohneSchatten : 0;
-    ladeInstanzen(instanzen, ohneSchatten);
-    const int anzahlWelt = static_cast<int>(instanzen.size());
+    lastSoft_ = 0;
+    lastLights_ = 0;
+    const Mood m = mood ? *mood : moodDefault();
+    const Vector3 lightVec = Vector3Normalize(toRaylib(m.lightDir));
+    const int shadowless = effects ? effects->shadowlessCount : 0;
+    uploadInstances(instances, shadowless);
+    const int worldCount = static_cast<int>(instances.size());
 
-    const KameraAchsen achsen = kameraAchsen(kamera);
-    const bool mitFern = einstellung_.fernSchatten && schattenRadius > 5.0f;
-    const float nahRadius = mitFern ? std::min(schattenRadius, 24.0f) : schattenRadius;
-    Vec3 nahMitte = schattenMitte;
-    if (mitFern) {
-        Vec3 vornXZ{achsen.vorn.x, 0.0f, achsen.vorn.z};
-        const float l = laenge(vornXZ);
-        if (l > 0.01f) vornXZ = vornXZ * (1.0f / l);
-        nahMitte = {kamera.auge.x + vornXZ.x * (nahRadius * 0.45f), 0.0f, kamera.auge.z + vornXZ.z * (nahRadius * 0.45f)};
+    const CameraAxes axes = cameraAxes(camera);
+    const bool withFar = settings_.distantShadows && shadowRadius > 5.0f;
+    const float nearRadius = withFar ? std::min(shadowRadius, 24.0f) : shadowRadius;
+    Vec3 nearCenter = shadowCenter;
+    if (withFar) {
+        Vec3 forwardXZ{axes.forward.x, 0.0f, axes.forward.z};
+        const float l = length(forwardXZ);
+        if (l > 0.01f) forwardXZ = forwardXZ * (1.0f / l);
+        nearCenter = {camera.eye.x + forwardXZ.x * (nearRadius * 0.45f), 0.0f,
+                      camera.eye.z + forwardXZ.z * (nearRadius * 0.45f)};
     }
-    const Matrix lichtVPNah = berechneLichtVP(nahMitte, nahRadius, schattenGroesse_[0], s.lichtRichtung);
-    const float fernRadius = std::max(schattenRadius * 2.8f, 95.0f);
-    const Matrix lichtVPFern = mitFern ? berechneLichtVP(schattenMitte, fernRadius, schattenGroesse_[1], s.lichtRichtung) : lichtVPNah;
+    const Matrix lightVPNear = computeLightVP(nearCenter, nearRadius, shadowSize_[0], m.lightDir);
+    const float farRadius = std::max(shadowRadius * 2.8f, 95.0f);
+    const Matrix lightVPFar = withFar ? computeLightVP(shadowCenter, farRadius, shadowSize_[1], m.lightDir) : lightVPNear;
 
-    // --- Durchgang 1: Schattenkarten (Nah + optional Fern) -------------------
-    auto zeichneSchattenKarte = [&](int k, const Matrix& vp) {
-        rlEnableFramebuffer(schattenFbo_[k]);
-        rlViewport(0, 0, schattenGroesse_[k], schattenGroesse_[k]);
+    // --- Pass 1: Shadow maps (Near + optional Far) --------------------------
+    auto drawShadowMap = [&](int k, const Matrix& vp) {
+        rlEnableFramebuffer(shadowFbo_[k]);
+        rlViewport(0, 0, shadowSize_[k], shadowSize_[k]);
         rlEnableDepthTest();
         rlEnableDepthMask();
         rlClearScreenBuffers();
-        rlEnableShader(tiefe_.id);
-        rlSetUniformMatrix(ortTiefeLichtVP_, vp);
-        schattenVersatzAn();
-        zeichneInstanzen(true);
-        schattenVersatzAus();
+        rlEnableShader(depth_.id);
+        rlSetUniformMatrix(locDepthLightVP_, vp);
+        enableShadowBias();
+        drawInstances(true);
+        disableShadowBias();
         rlDisableShader();
         rlDisableFramebuffer();
     };
-    zeichneSchattenKarte(0, lichtVPNah);
-    if (mitFern) zeichneSchattenKarte(1, lichtVPFern);
+    drawShadowMap(0, lightVPNear);
+    if (withFar) drawShadowMap(1, lightVPFar);
 
-    // --- Durchgang 2: Welt in das HDR-Zeichenziel mit Kantenglättung ---------
-    const bool waermebild = effekte && effekte->waermebild;
-    RenderTexture2D ziel{};
-    ziel.id = msaa_.fbo;
-    ziel.texture.width = breite3d_;
-    ziel.texture.height = hoehe3d_;
-    BeginTextureMode(ziel);
-    if (waermebild) loescheFarbeUndTiefeLinear(0.035f, 0.035f, 0.035f);
-    else loescheFarbeUndTiefeLinear(s.nebelFarbe[0], s.nebelFarbe[1], s.nebelFarbe[2]);
+    // --- Pass 2: World into the MSAA HDR render target -----------------------
+    const bool thermal = effects && effects->thermal;
+    RenderTexture2D target{};
+    target.id = msaa_.fbo;
+    target.texture.width = width3d_;
+    target.texture.height = height3d_;
+    BeginTextureMode(target);
+    if (thermal) clearColorAndDepthLinear(0.035f, 0.035f, 0.035f);
+    else clearColorAndDepthLinear(m.fogColor[0], m.fogColor[1], m.fogColor[2]);
 
-    Camera3D kam{};
-    kam.position = zuRaylib(kamera.auge);
-    kam.target = Vector3Add(kam.position, zuRaylib(achsen.vorn));
-    kam.up = zuRaylib(achsen.oben);
-    kam.fovy = kamera.sichtfeldGrad;
-    kam.projection = CAMERA_PERSPECTIVE;
+    Camera3D cam{};
+    cam.position = toRaylib(camera.eye);
+    cam.target = Vector3Add(cam.position, toRaylib(axes.forward));
+    cam.up = toRaylib(axes.up);
+    cam.fovy = camera.fovDeg;
+    cam.projection = CAMERA_PERSPECTIVE;
 
     rlSetClipPlanes(0.08, 600.0);
-    BeginMode3D(kam);
-    const Matrix sichtProjektion = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+    BeginMode3D(cam);
+    const Matrix viewProj = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
 
-    // Prozeduraler Himmel (Verlauf, Sonne, Wolken) hinter der Welt.
-    if (s.himmelShader && !waermebild && schattenRadius > 5.0f) {
-        zeichneHimmel(sichtProjektion, s);
+    // Procedural sky (gradient, sun, clouds) behind the world.
+    if (m.skyShader && !thermal && shadowRadius > 5.0f) {
+        drawSky(viewProj, m);
     }
 
-    rlEnableShader(szene_.id);
-    rlSetUniform(ortLichtRichtung_, &lichtVec, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortLichtFarbe_, s.lichtFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortHimmel_, s.himmelFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortBoden_, s.bodenFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortNebelFarbe_, s.nebelFarbe, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortNebelDichte_, &s.nebelDichte, RL_SHADER_UNIFORM_FLOAT, 1);
-    rlSetUniformMatrix(ortSichtProjektion_, sichtProjektion);
-    rlSetUniformMatrix(ortLichtVP_, lichtVPNah);
-    rlSetUniformMatrix(ortLichtVPFern_, lichtVPFern);
-    const float fernAn = mitFern ? 1.0f : 0.0f;
-    if (ortFernSchattenAn_ >= 0) rlSetUniform(ortFernSchattenAn_, &fernAn, RL_SHADER_UNIFORM_FLOAT, 1);
-    const float weltTexelNah = 2.0f * nahRadius / static_cast<float>(std::max(schattenGroesse_[0], 1));
-    const float weltTexelFern = 2.0f * fernRadius / static_cast<float>(std::max(schattenGroesse_[1], 1));
-    if (ortSchattenWeltTexel_ >= 0) rlSetUniform(ortSchattenWeltTexel_, &weltTexelNah, RL_SHADER_UNIFORM_FLOAT, 1);
-    if (ortSchattenWeltTexelFern_ >= 0) rlSetUniform(ortSchattenWeltTexelFern_, &weltTexelFern, RL_SHADER_UNIFORM_FLOAT, 1);
-    rlSetUniform(ortAuge_, &kam.position, RL_SHADER_UNIFORM_VEC3, 1);
+    rlEnableShader(scene_.id);
+    rlSetUniform(locLightDir_, &lightVec, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locLightColor_, m.lightColor, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locSky_, m.skyColor, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locGround_, m.groundColor, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locFogColor_, m.fogColor, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locFogDensity_, &m.fogDensity, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniformMatrix(locViewProj_, viewProj);
+    rlSetUniformMatrix(locLightVP_, lightVPNear);
+    rlSetUniformMatrix(locLightVPFar_, lightVPFar);
+    const float farOn = withFar ? 1.0f : 0.0f;
+    if (locDistantShadowsOn_ >= 0) rlSetUniform(locDistantShadowsOn_, &farOn, RL_SHADER_UNIFORM_FLOAT, 1);
+    const float worldTexelNear = 2.0f * nearRadius / static_cast<float>(std::max(shadowSize_[0], 1));
+    const float worldTexelFar = 2.0f * farRadius / static_cast<float>(std::max(shadowSize_[1], 1));
+    if (locShadowWorldTexel_ >= 0) rlSetUniform(locShadowWorldTexel_, &worldTexelNear, RL_SHADER_UNIFORM_FLOAT, 1);
+    if (locShadowWorldTexelFar_ >= 0) rlSetUniform(locShadowWorldTexelFar_, &worldTexelFar, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniform(locEye_, &cam.position, RL_SHADER_UNIFORM_VEC3, 1);
 
-    rlActiveTextureSlot(SCHATTEN_TEXTUR_PLATZ);
-    rlEnableTexture(schattenTiefe_[0]);
-    int platzNah = SCHATTEN_TEXTUR_PLATZ;
-    rlSetUniform(ortSchattenKarte_, &platzNah, RL_SHADER_UNIFORM_INT, 1);
+    rlActiveTextureSlot(SHADOW_TEX_SLOT);
+    rlEnableTexture(shadowDepth_[0]);
+    int slotNear = SHADOW_TEX_SLOT;
+    rlSetUniform(locShadowMap_, &slotNear, RL_SHADER_UNIFORM_INT, 1);
 
-    rlActiveTextureSlot(SCHATTEN_FERN_PLATZ);
-    rlEnableTexture(schattenTiefe_[1]);
-    int platzFern = SCHATTEN_FERN_PLATZ;
-    if (ortSchattenKarteFern_ >= 0) rlSetUniform(ortSchattenKarteFern_, &platzFern, RL_SHADER_UNIFORM_INT, 1);
+    rlActiveTextureSlot(SHADOW_FAR_SLOT);
+    rlEnableTexture(shadowDepth_[1]);
+    int slotFar = SHADOW_FAR_SLOT;
+    if (locShadowMapFar_ >= 0) rlSetUniform(locShadowMapFar_, &slotFar, RL_SHADER_UNIFORM_INT, 1);
 
-    const float wbFloat = waermebild ? 1.0f : 0.0f;
-    float lampeStaerke = (effekte && effekte->lampe) ? effekte->lampeStaerke : 0.0f;
-    const Vector3 lampeOrt = effekte ? zuRaylib(effekte->lampeOrt) : Vector3{};
-    const Vector3 lampeRichtung = effekte ? zuRaylib(effekte->lampeRichtung) : Vector3{0.0f, 0.0f, 1.0f};
-    rlSetUniform(ortWaermebild_, &wbFloat, RL_SHADER_UNIFORM_FLOAT, 1);
-    rlSetUniform(ortLampeOrt_, &lampeOrt, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortLampeRichtung_, &lampeRichtung, RL_SHADER_UNIFORM_VEC3, 1);
-    rlSetUniform(ortLampeStaerke_, &lampeStaerke, RL_SHADER_UNIFORM_FLOAT, 1);
-    ladePunktLichter(effekte, (einstellung_.bildeffekte || schattenRadius <= 5.0f || (effekte && effekte->erzwingeLichter)) && !waermebild);
-    ladeGegnerLampen(effekte, !waermebild);
-    auto setzeWaffenMuster = [&](bool an, const Mat4& inv) {
-        const float flag = an ? 1.0f : 0.0f;
-        if (ortWaffenMusterAn_ >= 0) rlSetUniform(ortWaffenMusterAn_, &flag, RL_SHADER_UNIFORM_FLOAT, 1);
-        if (an && ortWaffenInvers_ >= 0) {
-            // Mat4 ist spaltenweise (m[spalte*4+zeile]), raylibs Matrix zeilenweise (m0,m4,m8,m12 = erste Zeile).
-            const Matrix m{inv.m[0], inv.m[4], inv.m[8],  inv.m[12],
-                           inv.m[1], inv.m[5], inv.m[9],  inv.m[13],
-                           inv.m[2], inv.m[6], inv.m[10], inv.m[14],
-                           inv.m[3], inv.m[7], inv.m[11], inv.m[15]};
-            rlSetUniformMatrix(ortWaffenInvers_, m);
+    const float thFloat = thermal ? 1.0f : 0.0f;
+    float flashlightStrength = (effects && effects->flashlight) ? effects->flashlightStrength : 0.0f;
+    const Vector3 flashlightPos = effects ? toRaylib(effects->flashlightPos) : Vector3{};
+    const Vector3 flashlightDir = effects ? toRaylib(effects->flashlightDir) : Vector3{0.0f, 0.0f, 1.0f};
+    rlSetUniform(locThermal_, &thFloat, RL_SHADER_UNIFORM_FLOAT, 1);
+    rlSetUniform(locFlashlightPos_, &flashlightPos, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locFlashlightDir_, &flashlightDir, RL_SHADER_UNIFORM_VEC3, 1);
+    rlSetUniform(locFlashlightStrength_, &flashlightStrength, RL_SHADER_UNIFORM_FLOAT, 1);
+    uploadPointLights(effects, (settings_.postEffects || shadowRadius <= 5.0f || (effects && effects->forceLights)) && !thermal);
+    uploadEnemyLights(effects, !thermal);
+    auto setWeaponPattern = [&](bool on, const Mat4& inv) {
+        const float flag = on ? 1.0f : 0.0f;
+        if (locWeaponPatternOn_ >= 0) rlSetUniform(locWeaponPatternOn_, &flag, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (on && locWeaponInv_ >= 0) {
+            // Mat4 is column-major (m[col*4+row]), raylib's Matrix is row-major (m0,m4,m8,m12 = first row).
+            const Matrix mtx{inv.m[0], inv.m[4], inv.m[8],  inv.m[12],
+                             inv.m[1], inv.m[5], inv.m[9],  inv.m[13],
+                             inv.m[2], inv.m[6], inv.m[10], inv.m[14],
+                             inv.m[3], inv.m[7], inv.m[11], inv.m[15]};
+            rlSetUniformMatrix(locWeaponInv_, mtx);
         }
     };
-    auto setzeSkinUniforms = [&]() {
-        const float sZeit = effekte ? effekte->skinZeit : 0.0f;
-        const float sHitze = effekte ? std::clamp(effekte->skinHitze, 0.0f, 1.0f) : 0.0f;
-        const float sStufe = effekte ? std::clamp(effekte->skinStufe, 0.0f, 1.0f) : 0.0f;
-        const float sZielen = effekte ? std::clamp(effekte->skinZielen, 0.0f, 1.0f) : 0.0f;
-        if (ortSkinZeit_ >= 0) rlSetUniform(ortSkinZeit_, &sZeit, RL_SHADER_UNIFORM_FLOAT, 1);
-        if (ortSkinHitze_ >= 0) rlSetUniform(ortSkinHitze_, &sHitze, RL_SHADER_UNIFORM_FLOAT, 1);
-        if (ortSkinStufe_ >= 0) rlSetUniform(ortSkinStufe_, &sStufe, RL_SHADER_UNIFORM_FLOAT, 1);
-        if (ortSkinZielen_ >= 0) rlSetUniform(ortSkinZielen_, &sZielen, RL_SHADER_UNIFORM_FLOAT, 1);
+    auto setSkinUniforms = [&]() {
+        const float sTime = effects ? effects->skinTime : 0.0f;
+        const float sHeat = effects ? std::clamp(effects->skinHeat, 0.0f, 1.0f) : 0.0f;
+        const float sTier = effects ? std::clamp(effects->skinTier, 0.0f, 1.0f) : 0.0f;
+        const float sAim = effects ? std::clamp(effects->skinAim, 0.0f, 1.0f) : 0.0f;
+        if (locSkinTime_ >= 0) rlSetUniform(locSkinTime_, &sTime, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (locSkinHeat_ >= 0) rlSetUniform(locSkinHeat_, &sHeat, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (locSkinTier_ >= 0) rlSetUniform(locSkinTier_, &sTier, RL_SHADER_UNIFORM_FLOAT, 1);
+        if (locSkinAim_ >= 0) rlSetUniform(locSkinAim_, &sAim, RL_SHADER_UNIFORM_FLOAT, 1);
     };
-    setzeWaffenMuster(effekte && effekte->waffenMusterWelt, effekte ? effekte->waffenInversWelt : Mat4{});
-    setzeSkinUniforms();
+    setWeaponPattern(effects && effects->weaponPatternWorld, effects ? effects->weaponInvWorld : Mat4{});
+    setSkinUniforms();
 
-    zeichneInstanzen(false);
+    drawInstances(false);
     rlDisableShader();
 
-    // --- Tiefe kopieren für Eckenschatten (SSAO), Lichtkegel und weiche Teilchen ---
-    const bool brauchtSsao = einstellung_.eckenschatten && !waermebild && schattenRadius > 5.0f;
-    const bool brauchtWeich = weich && !weich->empty();
-    const bool brauchtKegel = effekte && effekte->lichtKegelAnzahl > 0 && !waermebild;
-    if (brauchtSsao || brauchtWeich || brauchtKegel) {
-        weichOk_ = kopiereTiefe(msaa_.fbo, tiefeKopie_);
+    // --- Copy depth for SSAO, light cones, and soft particles ----------------
+    const bool needsSsao = settings_.ssao && !thermal && shadowRadius > 5.0f;
+    const bool needsSoft = soft && !soft->empty();
+    const bool needsCones = effects && effects->lightConeCount > 0 && !thermal;
+    if (needsSsao || needsSoft || needsCones) {
+        softOk_ = copyDepth(msaa_.fbo, depthCopy_);
     } else {
-        weichOk_ = true;
+        softOk_ = true;
     }
 
-    // --- Durchgang 2a: Eckenschatten (SSAO) auf die Welt (vor Kegeln, Rauch & Waffe) --
-    if (brauchtSsao && weichOk_) {
-        berechneUndWendeSsaoAn(kamera, sichtProjektion);
+    // --- Pass 2a: SSAO onto the world (before cones, smoke & weapon) ---------
+    if (needsSsao && softOk_) {
+        computeAndApplySsao(camera, viewProj);
     }
 
-    // --- Durchgang 2b: volumetrische Taschenlampen-Kegel im Stromausfall (vor Rauch) --
-    if (brauchtKegel && weichOk_) {
-        zeichneKegel(*effekte, kamera, sichtProjektion);
+    // --- Pass 2b: Volumetric flashlight cones in blackout (before smoke) -----
+    if (needsCones && softOk_) {
+        drawCones(*effects, camera, viewProj);
     }
 
-    // --- Durchgang 2c: weiche Teilchen (Rauch, Feuer, Brandflecken) ----------
-    if (brauchtWeich && weichOk_) {
-        SetShaderValue(weich_, ortWLicht_, &lichtVec, SHADER_UNIFORM_VEC3);
-        SetShaderValue(weich_, ortWLichtFarbe_, s.lichtFarbe, SHADER_UNIFORM_VEC3);
-        SetShaderValue(weich_, ortWHimmel_, s.himmelFarbe, SHADER_UNIFORM_VEC3);
-        SetShaderValue(weich_, ortWBoden_, s.bodenFarbe, SHADER_UNIFORM_VEC3);
-        SetShaderValue(weich_, ortWNebel_, s.nebelFarbe, SHADER_UNIFORM_VEC3);
-        SetShaderValue(weich_, ortWNebelDichte_, &s.nebelDichte, SHADER_UNIFORM_FLOAT);
-        zeichneWeich(*weich, kamera, sichtProjektion, waermebild);
+    // --- Pass 2c: Soft particles (smoke, fire, scorch marks) -----------------
+    if (needsSoft && softOk_) {
+        SetShaderValue(soft_, locSLight_, &lightVec, SHADER_UNIFORM_VEC3);
+        SetShaderValue(soft_, locSLightColor_, m.lightColor, SHADER_UNIFORM_VEC3);
+        SetShaderValue(soft_, locSSky_, m.skyColor, SHADER_UNIFORM_VEC3);
+        SetShaderValue(soft_, locSGround_, m.groundColor, SHADER_UNIFORM_VEC3);
+        SetShaderValue(soft_, locSFog_, m.fogColor, SHADER_UNIFORM_VEC3);
+        SetShaderValue(soft_, locSFogDensity_, &m.fogDensity, SHADER_UNIFORM_FLOAT);
+        drawSoft(*soft, camera, viewProj, thermal);
     }
 
     EndMode3D();
 
-    // --- Durchgang 3: die Waffe in der Hand ----------------------------------
-    if (nah && !nah->empty()) {
+    // --- Pass 3: Viewmodel weapon in hand ------------------------------------
+    if (nearView && !nearView->empty()) {
         rlDrawRenderBatchActive();
-        loescheTiefe();
-        ladeInstanzen(*nah, 0);
-        kam.fovy = nahSichtfeldGrad;
+        clearDepthOnly();
+        uploadInstances(*nearView, 0);
+        cam.fovy = nearFovDeg;
         rlSetClipPlanes(0.02, 20.0);
-        BeginMode3D(kam);
-        const Matrix nahProjektion = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
-        rlEnableShader(szene_.id);
-        rlSetUniformMatrix(ortSichtProjektion_, nahProjektion);
-        lampeStaerke = 0.0f;
-        rlSetUniform(ortLampeStaerke_, &lampeStaerke, RL_SHADER_UNIFORM_FLOAT, 1);
-        setzeWaffenMuster(effekte && effekte->waffenMusterNah, effekte ? effekte->waffenInversNah : Mat4{});
-        setzeSkinUniforms();
+        BeginMode3D(cam);
+        const Matrix nearProj = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+        rlEnableShader(scene_.id);
+        rlSetUniformMatrix(locViewProj_, nearProj);
+        flashlightStrength = 0.0f;
+        rlSetUniform(locFlashlightStrength_, &flashlightStrength, RL_SHADER_UNIFORM_FLOAT, 1);
+        setWeaponPattern(effects && effects->weaponPatternView, effects ? effects->weaponInvView : Mat4{});
+        setSkinUniforms();
         rlSetCullFace(RL_CULL_FACE_FRONT);
-        zeichneInstanzen(false);
+        drawInstances(false);
         rlSetCullFace(RL_CULL_FACE_BACK);
         rlDisableShader();
         EndMode3D();
         rlSetClipPlanes(0.08, 600.0);
-        letzteInstanzen_ = anzahlWelt + static_cast<int>(nah->size());
+        lastInstances_ = worldCount + static_cast<int>(nearView->size());
     }
 
-    rlActiveTextureSlot(SCHATTEN_FERN_PLATZ);
+    rlActiveTextureSlot(SHADOW_FAR_SLOT);
     rlDisableTexture();
-    rlActiveTextureSlot(SCHATTEN_TEXTUR_PLATZ);
+    rlActiveTextureSlot(SHADOW_TEX_SLOT);
     rlDisableTexture();
     rlActiveTextureSlot(0);
     EndTextureMode();
 
-    // --- Durchgang 4: HDR auflösen, Leuchten (Bloom) & abgestimmte Farben ----
-    loeseAuf(msaa_.fbo, hdrBild_.fbo, breite3d_, hoehe3d_);
-    if (einstellung_.bildeffekte && !waermebild) berechneBloom();
-    fuehreNachbearbeitungAus(waermebild);
+    // --- Pass 4: HDR resolve, bloom & tone mapping ---------------------------
+    resolveMsaa(msaa_.fbo, hdrFrame_.fbo, width3d_, height3d_);
+    if (settings_.postEffects && !thermal) computeBloom();
+    runPostProcessing(thermal);
 
-    // --- Durchgang 5: 2D-Anzeige (HUD) in voller Auflösung auf fertig_ -------
-    BeginTextureMode(fertig_);
+    // --- Pass 5: 2D HUD at full resolution onto finalTarget_ -----------------
+    BeginTextureMode(finalTarget_);
     rlDisableDepthTest();
 }
 
-void Zeichner::beendeBild() {
+void Renderer::endFrame() {
     EndTextureMode();
 }
 
-void Zeichner::zeigeImFenster() {
+void Renderer::present() {
     rlDrawRenderBatchActive();
-    kopiereInsFenster(fertig_.id, einstellung_.breite, einstellung_.hoehe, GetRenderWidth(), GetRenderHeight());
+    blitToWindow(finalTarget_.id, settings_.width, settings_.height, GetRenderWidth(), GetRenderHeight());
 }
 
-Image Zeichner::leseBild() const {
-    Image bild = LoadImageFromTexture(fertig_.texture);
-    ImageFlipVertical(&bild);
-    ImageFormat(&bild, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
-    return bild;
+Image Renderer::readFrame() const {
+    Image img = LoadImageFromTexture(finalTarget_.texture);
+    ImageFlipVertical(&img);
+    ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    return img;
 }
 
 } // namespace milly

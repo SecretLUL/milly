@@ -1,9 +1,9 @@
-// Werkbank – gemeinsame Waffenwerte-Bausteine für den Waffen-Wechsler (Ansicht 2) und den Umbau (Ansicht 3):
-//   - die sechs Übersichts-Balken; mit einem Vergleichs-Bau zeigen sie grün, was besser wird, und rot, was
-//     schlechter wird (im Wechsler: gewählte gegen ausgerüstete Waffe, im Umbau: Teil unter der Maus),
-//   - die Zeilen „Außerdem“: alles, was ein Teil ändert und in keinem Balken steckt (Lautstärke, Magazin, Laser …),
-//   - die Liste aller genauen Werte für die Details-Spalte im Umbau.
-// Gerechnet wird im Spielkern (core/build.h: kernBalken, weitereAenderungen, kennzahlen), hier wird nur gezeichnet.
+// Workbench – shared weapon stat widgets for the Weapon Switcher (View 2) and Weapon Modify (View 3):
+//   - the six overview bars; with a comparison build they show green for improvements and red for
+//     regressions (in Switcher: selected vs. equipped weapon, in Modify: hovered part),
+//   - the "Other" rows: everything a part changes that is not in any bar (volume, magazine, laser ...),
+//   - the list of all exact values for the Details column in Modify.
+// Calculation happens in core (core/build.h: coreBars, extraStatChanges, weaponStats); this file only draws.
 #include "client/workbench_internal.h"
 
 #include "client/menu_helpers.h"
@@ -16,313 +16,313 @@
 #include <string>
 #include <vector>
 
-namespace milly::werkbank {
+namespace milly::workbench {
 
 namespace {
 
-const char* balkenName(const KernBalken& b) {
-    switch (b.art) {
-    case KernBalkenArt::Schaden: return T("workbench.damage", "Damage");
-    case KernBalkenArt::Feuerrate: return T("workbench.fire_rate", "Fire rate");
-    case KernBalkenArt::Reichweite:
-        return b.flugtempo ? T("workbench.projectile_speed", "Projectile speed") : T("workbench.range", "Range");
-    case KernBalkenArt::Kontrolle: return T("workbench.control", "Control");
-    case KernBalkenArt::Mobilitaet: return T("workbench.mobility", "Mobility");
-    case KernBalkenArt::Handhabung: return T("workbench.handling", "Handling");
+const char* barName(const CoreBar& b) {
+    switch (b.kind) {
+    case CoreBarKind::Damage: return T("workbench.damage", "Damage");
+    case CoreBarKind::FireRate: return T("workbench.fire_rate", "Fire rate");
+    case CoreBarKind::Range:
+        return b.projectileSpeed ? T("workbench.projectile_speed", "Projectile speed") : T("workbench.range", "Range");
+    case CoreBarKind::Control: return T("workbench.control", "Control");
+    case CoreBarKind::Mobility: return T("workbench.mobility", "Mobility");
+    case CoreBarKind::Handling: return T("workbench.handling", "Handling");
     }
     return "";
 }
 
-const char* balkenErklaerung(const KernBalken& b) {
-    switch (b.art) {
-    case KernBalkenArt::Schaden: return T("workbench.damage_per_shot_at_close", "Damage per shot at close range.");
-    case KernBalkenArt::Feuerrate: return T("workbench.shots_per_minute", "Shots per minute.");
-    case KernBalkenArt::Reichweite:
-        return b.flugtempo ? T("workbench.how_fast_the_projectile_travels", "How fast the projectile travels.")
+const char* barDescription(const CoreBar& b) {
+    switch (b.kind) {
+    case CoreBarKind::Damage: return T("workbench.damage_per_shot_at_close", "Damage per shot at close range.");
+    case CoreBarKind::FireRate: return T("workbench.shots_per_minute", "Shots per minute.");
+    case CoreBarKind::Range:
+        return b.projectileSpeed ? T("workbench.how_fast_the_projectile_travels", "How fast the projectile travels.")
                            : T("workbench.the_weapon_deals_full_damage", "The weapon deals full damage up to this distance.");
-    case KernBalkenArt::Kontrolle:
+    case CoreBarKind::Control:
         return T("workbench.how_steady_the_weapon_stays", "How steady the weapon stays: recoil, spread and sway when aiming.");
-    case KernBalkenArt::Mobilitaet:
+    case CoreBarKind::Mobility:
         return T("workbench.how_fast_you_move_with", "How fast you move with the weapon: running, moving while aiming, sliding.");
-    case KernBalkenArt::Handhabung:
+    case CoreBarKind::Handling:
         return T("workbench.how_quickly_the_weapon_is", "How quickly the weapon is ready to fire: aiming, sprint to shot, drawing, reloading.");
     }
     return "";
 }
 
-std::string balkenWertText(const KernBalken& b) {
-    switch (b.art) {
-    case KernBalkenArt::Schaden:
-        if (b.kugeln > 1) return zahlText(b.zahl / static_cast<float>(b.kugeln), 0) + "\xC3\x97" + std::to_string(b.kugeln);
-        return zahlText(b.zahl, 0);
-    case KernBalkenArt::Feuerrate: return zahlText(b.zahl, 0) + "/min";
-    case KernBalkenArt::Reichweite: return zahlText(b.zahl, 0) + (b.flugtempo ? " m/s" : " m");
-    default: return zahlText(b.zahl, 0);
+std::string barValueText(const CoreBar& b) {
+    switch (b.kind) {
+    case CoreBarKind::Damage:
+        if (b.pellets > 1) return formatNumber(b.value / static_cast<float>(b.pellets), 0) + "\xC3\x97" + std::to_string(b.pellets);
+        return formatNumber(b.value, 0);
+    case CoreBarKind::FireRate: return formatNumber(b.value, 0) + "/min";
+    case CoreBarKind::Range: return formatNumber(b.value, 0) + (b.projectileSpeed ? " m/s" : " m");
+    default: return formatNumber(b.value, 0);
     }
 }
 
-// „+3“, „-12“; kleine Änderungen mit einer Nachkommastelle („-0,4“), damit auch ein leichtes Teil sichtbar bleibt.
+// "+3", "-12"; small changes with one decimal place ("-0.4") so even a light part remains visible.
 std::string deltaText(float d) {
-    const std::string betrag = zahlText(std::fabs(d), std::fabs(d) < 0.95f ? 1 : 0);
-    return (d > 0.0f ? "+" : "-") + betrag;
+    const std::string mag = formatNumber(std::fabs(d), std::fabs(d) < 0.95f ? 1 : 0);
+    return (d > 0.0f ? "+" : "-") + mag;
 }
 
-// Zeichnet rechtsbündig „alt → neu“: alt blass, Pfeil, neu fett in `farbe`. Wird es breiter als maxBreite, schrumpft
-// die Schrift ein Stück. Liefert die linke Kante (dort endet der Platz für die Beschriftung).
-float zeichneAltNeu(ImDrawList* dl, const Stil& s, float m, float rechtsX, float mitteY, float groesse, const std::string& alt,
-                    const std::string& neu, ImU32 farbe, float maxBreite) {
-    float g = groesse;
+// Draws right-aligned "old -> new": old muted, arrow, new bold in `color`. If wider than maxWidth, shrinks
+// the font slightly. Returns the left edge (where space for the label ends).
+float drawOldNew(ImDrawList* dl, const Style& s, float m, float rightX, float centerY, float size, const std::string& oldStr,
+                 const std::string& newStr, ImU32 color, float maxWidth) {
+    float g = size;
     const float pad = 4.0f * m;
-    auto messe = [&](float gg, float* pfeilH, float* pfeilB, ImVec2* sAlt, ImVec2* sNeu) {
-        *pfeilH = std::round(0.74f * gg);
-        *pfeilB = symbole().breite("arrow_right", *pfeilH);
-        *sAlt = schriftNormal()->CalcTextSizeA(gg, 10000.0f, 0.0f, alt.c_str());
-        *sNeu = schriftFett()->CalcTextSizeA(gg, 10000.0f, 0.0f, neu.c_str());
-        return sAlt->x + *pfeilB + 2.0f * pad + sNeu->x;
+    auto measure = [&](float gg, float* arrowH, float* arrowW, ImVec2* sOld, ImVec2* sNew) {
+        *arrowH = std::round(0.74f * gg);
+        *arrowW = icons().width("arrow_right", *arrowH);
+        *sOld = fontRegular()->CalcTextSizeA(gg, 10000.0f, 0.0f, oldStr.c_str());
+        *sNew = fontBold()->CalcTextSizeA(gg, 10000.0f, 0.0f, newStr.c_str());
+        return sOld->x + *arrowW + 2.0f * pad + sNew->x;
     };
-    float pfeilH = 0.0f, pfeilB = 0.0f;
-    ImVec2 sAlt{}, sNeu{};
-    float ges = messe(g, &pfeilH, &pfeilB, &sAlt, &sNeu);
-    if (ges > maxBreite && ges > 1.0f) {
-        g *= std::max(0.72f, maxBreite / ges);
-        ges = messe(g, &pfeilH, &pfeilB, &sAlt, &sNeu);
+    float arrowH = 0.0f, arrowW = 0.0f;
+    ImVec2 sOld{}, sNew{};
+    float total = measure(g, &arrowH, &arrowW, &sOld, &sNew);
+    if (total > maxWidth && total > 1.0f) {
+        g *= std::max(0.72f, maxWidth / total);
+        total = measure(g, &arrowH, &arrowW, &sOld, &sNew);
     }
-    const float xNeu = rechtsX - sNeu.x;
-    const float xPfeil = xNeu - pad - pfeilB;
-    const float xAlt = xPfeil - pad - sAlt.x;
-    dl->AddText(schriftNormal(), g, ImVec2(std::round(xAlt), std::round(mitteY - 0.5f * sAlt.y)), BLASS, alt.c_str());
-    menueSymbolBei(dl, "arrow_right", std::round(xPfeil), std::round(mitteY - 0.5f * pfeilH), pfeilH, stilFarbe(s.akzentHell));
-    dl->AddText(schriftFett(), g, ImVec2(std::round(xNeu), std::round(mitteY - 0.5f * sNeu.y)), farbe, neu.c_str());
-    return xAlt;
+    const float xNew = rightX - sNew.x;
+    const float xArrow = xNew - pad - arrowW;
+    const float xOld = xArrow - pad - sOld.x;
+    dl->AddText(fontRegular(), g, ImVec2(std::round(xOld), std::round(centerY - 0.5f * sOld.y)), MUTED_COL, oldStr.c_str());
+    menuIconAt(dl, "arrow_right", std::round(xArrow), std::round(centerY - 0.5f * arrowH), arrowH, styleColor(s.accentLight));
+    dl->AddText(fontBold(), g, ImVec2(std::round(xNew), std::round(centerY - 0.5f * sNew.y)), color, newStr.c_str());
+    return xOld;
 }
 
-// Anzeige-Namen der „Außerdem“-Zeilen (Kennung aus core/build.cpp: weitereAenderungen).
-struct AenderungName {
-    const char* kennung;
-    const char* schluessel;
-    const char* standard;
+// Display names of the "Other" rows (id from core/build.cpp: extraStatChanges).
+struct ChangeName {
+    const char* id;
+    const char* key;
+    const char* fallback;
 };
-const AenderungName AENDERUNG_NAMEN[] = {
-    {"magazine", "workbench_delta.magazine", "Magazin"},
-    {"lautstaerke", "workbench_delta.volume", "Lautstärke"},
-    {"muendungsfeuer", "workbench_delta.muzzle_flash", "Mündungsfeuer"},
-    {"gegen_panzerung", "workbench_delta.damage_vs_armor", "Schaden gegen Panzerung"},
-    {"gegen_ungepanzerte", "workbench_delta.damage_vs_unarmored", "Schaden gegen Ungepanzerte"},
-    {"durchschlag", "workbench_delta.penetration", "Durchschlag"},
-    {"explosionsradius", "workbench_delta.blast_radius", "Explosionsradius"},
+const ChangeName CHANGE_NAMES[] = {
+    {"magazine", "workbench_delta.magazine", "Magazine"},
+    {"lautstaerke", "workbench_delta.volume", "Volume"},
+    {"muendungsfeuer", "workbench_delta.muzzle_flash", "Muzzle flash"},
+    {"gegen_panzerung", "workbench_delta.damage_vs_armor", "Damage vs. armor"},
+    {"gegen_ungepanzerte", "workbench_delta.damage_vs_unarmored", "Damage vs. unarmored"},
+    {"durchschlag", "workbench_delta.penetration", "Penetration"},
+    {"explosionsradius", "workbench_delta.blast_radius", "Blast radius"},
     {"zoom", "workbench_delta.zoom", "Zoom"},
-    {"kugeln", "workbench_delta.bullets_per_shot", "Kugeln pro Schuss"},
-    {"brandschaden", "workbench_delta.burn_damage", "Brandschaden"},
-    {"bipod", "workbench_delta.recoil_when_bipod_deployed", "Rückstoß, wenn aufgelegt"},
-    {"zweites_nachladen", "workbench_delta.every_second_reload", "Jedes zweite Nachladen"},
-    {"feuerstoss", "workbench_delta.fire_rate_in_burst", "Feuerrate im Feuerstoß"},
-    {"schnelle_patronen", "workbench_delta.fast_loaded_rounds", "Schnell geladene Patronen"},
-    {"optik_rotpunkt", "workbench_delta.red_dot_sight", "Rotpunkt-Visier"},
-    {"optik_holo", "workbench_delta.holo_sight", "Holo-Visier"},
-    {"optik_waermebild", "workbench_delta.thermal_imaging", "Wärmebild"},
-    {"underbarrel_grenade_launcher", "workbench_delta.secondary_weapon_grenade_launcher", "Zweite Waffe: Granatwerfer"},
-    {"underbarrel_buckshot", "workbench_delta.secondary_weapon_shotgun", "Zweite Waffe: Schrot"},
-    {"explosive_bolt", "workbench_delta.explosive_tip", "Sprengspitze"},
-    {"flash_bolt", "workbench_delta.flash_tip", "Blendspitze"},
-    {"smoke_bolt", "workbench_delta.smoke_tip", "Rauchspitze"},
-    {"laser", "workbench_delta.laser_beam", "Laserstrahl"},
-    {"flashlight", "workbench_delta.flashlight", "Taschenlampe"},
-    {"feuermodi", "workbench_delta.selectable_fire_modes", "Feuermodi wählbar"},
-    {"keine_leuchtspur", "workbench_delta.no_tracer", "Keine Leuchtspur"},
-    {"helm_durchschlag", "workbench_delta.penetrates_helmets", "Durchschlägt Helme"},
-    {"ohne_pumpe", "workbench_delta.fires_without_pumping", "Schießt ohne Pumpen"},
-    {"trommel_nachladen", "workbench_delta.loads_everything_at_once", "Lädt alles auf einmal"},
+    {"kugeln", "workbench_delta.bullets_per_shot", "Bullets per shot"},
+    {"brandschaden", "workbench_delta.burn_damage", "Burn damage"},
+    {"bipod", "workbench_delta.recoil_when_bipod_deployed", "Recoil when bipod deployed"},
+    {"zweites_nachladen", "workbench_delta.every_second_reload", "Every second reload"},
+    {"feuerstoss", "workbench_delta.fire_rate_in_burst", "Fire rate in burst"},
+    {"schnelle_patronen", "workbench_delta.fast_loaded_rounds", "Fast-loaded rounds"},
+    {"optik_rotpunkt", "workbench_delta.red_dot_sight", "Red dot sight"},
+    {"optik_holo", "workbench_delta.holo_sight", "Holo sight"},
+    {"optik_waermebild", "workbench_delta.thermal_imaging", "Thermal imaging"},
+    {"underbarrel_grenade_launcher", "workbench_delta.secondary_weapon_grenade_launcher", "Secondary weapon: Grenade Launcher"},
+    {"underbarrel_buckshot", "workbench_delta.secondary_weapon_shotgun", "Secondary weapon: Shotgun"},
+    {"explosive_bolt", "workbench_delta.explosive_tip", "Explosive tip"},
+    {"flash_bolt", "workbench_delta.flash_tip", "Flash tip"},
+    {"smoke_bolt", "workbench_delta.smoke_tip", "Smoke tip"},
+    {"laser", "workbench_delta.laser_beam", "Laser beam"},
+    {"flashlight", "workbench_delta.flashlight", "Flashlight"},
+    {"feuermodi", "workbench_delta.selectable_fire_modes", "Selectable fire modes"},
+    {"keine_leuchtspur", "workbench_delta.no_tracer", "No tracer"},
+    {"helm_durchschlag", "workbench_delta.penetrates_helmets", "Penetrates helmets"},
+    {"ohne_pumpe", "workbench_delta.fires_without_pumping", "Fires without pumping"},
+    {"trommel_nachladen", "workbench_delta.loads_everything_at_once", "Loads everything at once"},
 };
 
-const char* aenderungName(const char* kennung) {
-    for (const AenderungName& n : AENDERUNG_NAMEN) {
-        if (std::strcmp(n.kennung, kennung) == 0) return T(n.schluessel, n.standard);
+const char* changeName(const char* id) {
+    for (const ChangeName& n : CHANGE_NAMES) {
+        if (std::strcmp(n.id, id) == 0) return T(n.key, n.fallback);
     }
-    return kennung;
+    return id;
 }
 
-std::string mitEinheit(float wert, int stellen, const char* einheit) {
-    std::string t = zahlText(wert, stellen);
-    if (einheit && einheit[0] != '\0') {
-        // „%“ und „x“ stehen wie überall in der Werkbank mit Abstand, „/s“ direkt an der Zahl.
-        if (einheit[0] != '/') t += ' ';
-        t += einheit;
+std::string withUnit(float value, int decimals, const char* unit) {
+    std::string t = formatNumber(value, decimals);
+    if (unit && unit[0] != '\0') {
+        // "%" and "x" have a space as elsewhere in the workbench; "/s" is directly attached to the number.
+        if (unit[0] != '/') t += ' ';
+        t += unit;
     }
     return t;
 }
 
 } // namespace
 
-float kernBalkenBlockHoehe(const WerkbankKontext& ctx) {
-    return static_cast<float>(KERNBALKEN_ANZAHL) * std::round(32.0f * ctx.m);
+float coreBarsBlockHeight(const WorkbenchContext& ctx) {
+    return static_cast<float>(CORE_BAR_COUNT) * std::round(32.0f * ctx.m);
 }
 
-void zeichneKernBalkenBlock(WerkbankKontext& ctx, ImDrawList* dl, ImVec2 ort, float breite, const WaffenWerte& gezeigt,
-                            const WaffenWerte* vergleich, bool mitDelta) {
-    const Stil& s = ctx.stil;
+void drawCoreBarsBlock(WorkbenchContext& ctx, ImDrawList* dl, ImVec2 pos, float width, const WeaponValues& shown,
+                            const WeaponValues* compare, bool withDelta) {
+    const Style& s = ctx.st;
     const float m = ctx.m;
-    const auto balken = kernBalken(gezeigt);
-    const auto basis = vergleich ? kernBalken(*vergleich) : balken;
+    const auto bars = coreBars(shown);
+    const auto base = compare ? coreBars(*compare) : bars;
 
-    const float zh = std::round(32.0f * m);
-    const float textG = 0.90f * s.schrift;
-    const float deltaG = 0.80f * s.schrift;
-    const float labelB = std::round(112.0f * m);
-    const float deltaB = mitDelta ? std::round(50.0f * m) : 0.0f;
-    const float wertB = std::round(80.0f * m) + deltaB;
-    const float barX = ort.x + labelB;
-    const float barB = std::max(40.0f * m, breite - labelB - wertB - 12.0f * m);
+    const float rowH = std::round(32.0f * m);
+    const float textSize = 0.90f * s.fontSize;
+    const float deltaSize = 0.80f * s.fontSize;
+    const float labelW = std::round(112.0f * m);
+    const float deltaW = withDelta ? std::round(50.0f * m) : 0.0f;
+    const float valueW = std::round(80.0f * m) + deltaW;
+    const float barX = pos.x + labelW;
+    const float barW = std::max(40.0f * m, width - labelW - valueW - 12.0f * m);
     const float barH = std::round(7.0f * m);
-    const float minStueck = std::max(4.0f, std::round(7.0f * m)); // so breit ist das farbige Stück mindestens
+    const float minSlice = std::max(4.0f, std::round(7.0f * m)); // minimum width of the colored slice
 
-    for (int i = 0; i < KERNBALKEN_ANZAHL; ++i) {
-        const KernBalken& b = balken[static_cast<std::size_t>(i)];
-        const KernBalken& v = basis[static_cast<std::size_t>(i)];
-        const float y = ort.y + static_cast<float>(i) * zh;
-        const float differenz = b.zahl - v.zahl;
-        // Meter gegen Meter pro Sekunde (Projektilwaffe gegen Kugelwaffe im Wechsler) lässt sich nicht vergleichen.
-        const bool anders = vergleich && b.flugtempo == v.flugtempo && std::fabs(differenz) >= KERNBALKEN_SCHWELLE;
-        const bool besser = differenz > 0.0f;
-        const ImU32 farbe = besser ? GRUEN : ROT_TON;
+    for (int i = 0; i < CORE_BAR_COUNT; ++i) {
+        const CoreBar& b = bars[static_cast<std::size_t>(i)];
+        const CoreBar& v = base[static_cast<std::size_t>(i)];
+        const float y = pos.y + static_cast<float>(i) * rowH;
+        const float diff = b.value - v.value;
+        // Meters vs. meters per second (projectile weapon vs. hitscan weapon in Switcher) cannot be compared.
+        const bool different = compare && b.projectileSpeed == v.projectileSpeed && std::fabs(diff) >= CORE_BAR_THRESHOLD;
+        const bool better = diff > 0.0f;
+        const ImU32 color = better ? GREEN_COL : RED_TONE;
 
-        const ImVec2 nameGr = schriftNormal()->CalcTextSizeA(textG, 10000.0f, 0.0f, balkenName(b));
-        const float textY = std::round(y + 0.5f * (zh - nameGr.y));
-        dl->AddText(schriftNormal(), textG, ImVec2(ort.x, textY), HELL, balkenName(b));
+        const ImVec2 nameSize = fontRegular()->CalcTextSizeA(textSize, 10000.0f, 0.0f, barName(b));
+        const float textY = std::round(y + 0.5f * (rowH - nameSize.y));
+        dl->AddText(fontRegular(), textSize, ImVec2(pos.x, textY), BRIGHT_COL, barName(b));
 
-        const float by = std::round(y + 0.5f * (zh - barH));
-        dl->AddRectFilled(ImVec2(barX, by), ImVec2(barX + barB, by + barH), IM_COL32(46, 52, 62, 235), 3.0f);
-        const float wPx = barB * std::clamp(b.anteil, 0.0f, 1.0f);
-        if (!anders) {
-            dl->AddRectFilled(ImVec2(barX, by), ImVec2(barX + wPx, by + barH), stilFarbe(s.akzent), 3.0f);
+        const float by = std::round(y + 0.5f * (rowH - barH));
+        dl->AddRectFilled(ImVec2(barX, by), ImVec2(barX + barW, by + barH), IM_COL32(46, 52, 62, 235), 3.0f);
+        const float wPx = barW * std::clamp(b.ratio, 0.0f, 1.0f);
+        if (!different) {
+            dl->AddRectFilled(ImVec2(barX, by), ImVec2(barX + wPx, by + barH), styleColor(s.accent), 3.0f);
         } else {
-            // Bis zum kleineren Wert bleibt der Balken wie er ist; das Stück dazwischen ist der Gewinn (grün) bzw.
-            // der Verlust (rot). Auch eine winzige Änderung bekommt ein sichtbares Stück.
-            const float vPx = barB * std::clamp(v.anteil, 0.0f, 1.0f);
-            float von = std::min(wPx, vPx), bis = std::max(wPx, vPx);
-            if (bis - von < minStueck) {
-                bis = std::min(barB, von + minStueck);
-                von = std::max(0.0f, bis - minStueck);
+            // Up to the smaller value, the bar stays as-is; the segment in between is the gain (green) or
+            // loss (red). Even a tiny change gets a visible segment.
+            const float vPx = barW * std::clamp(v.ratio, 0.0f, 1.0f);
+            float from = std::min(wPx, vPx), to = std::max(wPx, vPx);
+            if (to - from < minSlice) {
+                to = std::min(barW, from + minSlice);
+                from = std::max(0.0f, to - minSlice);
             }
-            dl->AddRectFilled(ImVec2(barX, by), ImVec2(barX + von, by + barH), stilFarbe(s.akzent), 3.0f);
-            dl->AddRectFilled(ImVec2(barX + von, by), ImVec2(barX + bis, by + barH), farbe, 3.0f);
+            dl->AddRectFilled(ImVec2(barX, by), ImVec2(barX + from, by + barH), styleColor(s.accent), 3.0f);
+            dl->AddRectFilled(ImVec2(barX + from, by), ImVec2(barX + to, by + barH), color, 3.0f);
         }
 
-        const std::string wert = balkenWertText(b);
-        const ImVec2 wGr = schriftNormal()->CalcTextSizeA(textG, 10000.0f, 0.0f, wert.c_str());
-        const float rechts = ort.x + breite;
-        dl->AddText(schriftNormal(), textG, ImVec2(std::round(rechts - deltaB - wGr.x), textY), anders ? farbe : HELL, wert.c_str());
-        if (anders && mitDelta) {
-            const std::string delta = deltaText(differenz);
-            const ImVec2 dGr = schriftFett()->CalcTextSizeA(deltaG, 10000.0f, 0.0f, delta.c_str());
-            dl->AddText(schriftFett(), deltaG, ImVec2(std::round(rechts - dGr.x), std::round(y + 0.5f * (zh - dGr.y))), farbe,
+        const std::string valStr = barValueText(b);
+        const ImVec2 vSize = fontRegular()->CalcTextSizeA(textSize, 10000.0f, 0.0f, valStr.c_str());
+        const float right = pos.x + width;
+        dl->AddText(fontRegular(), textSize, ImVec2(std::round(right - deltaW - vSize.x), textY), different ? color : BRIGHT_COL, valStr.c_str());
+        if (different && withDelta) {
+            const std::string delta = deltaText(diff);
+            const ImVec2 dSize = fontBold()->CalcTextSizeA(deltaSize, 10000.0f, 0.0f, delta.c_str());
+            dl->AddText(fontBold(), deltaSize, ImVec2(std::round(right - dSize.x), std::round(y + 0.5f * (rowH - dSize.y))), color,
                         delta.c_str());
         }
 
-        // Erklärung beim Überfahren: was der Balken bedeutet und (bei einer Vorschau) der Wert davor.
-        ImGui::SetCursorScreenPos(ImVec2(ort.x, y));
+        // Hover tooltip: what the bar means and (when previewing) the previous value.
+        ImGui::SetCursorScreenPos(ImVec2(pos.x, y));
         ImGui::PushID(9200 + i);
-        ImGui::Dummy(ImVec2(breite, zh));
+        ImGui::Dummy(ImVec2(width, rowH));
         ImGui::PopID();
         if (ImGui::IsItemHovered()) {
-            std::string tip = std::string(balkenName(b)) + ": " + wert + "\n" + balkenErklaerung(b);
-            if (anders) tip += Tf("workbench.before", "\nBefore: {0}", {balkenWertText(v)});
+            std::string tip = std::string(barName(b)) + ": " + valStr + "\n" + barDescription(b);
+            if (different) tip += Tf("workbench.before", "\nBefore: {0}", {barValueText(v)});
             ImGui::SetTooltip("%s", tip.c_str());
         }
     }
 }
 
-int zeichneWeitereAenderungen(WerkbankKontext& ctx, ImDrawList* dl, ImVec2 ort, float breite, const WaffenWerte& jetzt,
-                              const WaffenWerte& dann, int maxZeilen) {
-    const Stil& s = ctx.stil;
+int drawOtherChanges(WorkbenchContext& ctx, ImDrawList* dl, ImVec2 pos, float width, const WeaponValues& current,
+                              const WeaponValues& next, int maxRows) {
+    const Style& s = ctx.st;
     const float m = ctx.m;
-    const std::vector<WeitereAenderung> liste = weitereAenderungen(jetzt, dann);
-    const float zh = std::round(22.0f * m);
-    const float nameG = 0.82f * s.schrift;
-    const float wertG = 0.84f * s.schrift;
-    if (liste.empty() || maxZeilen <= 0) return 0;
+    const std::vector<ExtraStatChange> list = extraStatChanges(current, next);
+    const float rowH = std::round(22.0f * m);
+    const float nameSize = 0.82f * s.fontSize;
+    const float valSize = 0.84f * s.fontSize;
+    if (list.empty() || maxRows <= 0) return 0;
 
-    const int anzahl = static_cast<int>(liste.size());
-    // Passt nicht alles hin, nennt die letzte Zeile, wie viele noch fehlen (alle stehen in den Details).
-    const int voll = anzahl <= maxZeilen ? anzahl : maxZeilen - 1;
-    for (int i = 0; i < voll; ++i) {
-        const WeitereAenderung& ae = liste[static_cast<std::size_t>(i)];
-        const float mitteY = ort.y + (static_cast<float>(i) + 0.5f) * zh;
-        const ImU32 farbe = ae.wertung > 0 ? GRUEN : (ae.wertung < 0 ? ROT_TON : HELL);
-        const float rechts = ort.x + breite;
-        float wertLinks = rechts;
-        if (ae.schalter) {
-            const char* zustand = ae.nachher > 0.5f ? T("workbench.added", "added") : T("workbench.removed", "removed");
-            const ImVec2 zGr = schriftFett()->CalcTextSizeA(wertG, 10000.0f, 0.0f, zustand);
-            wertLinks = rechts - zGr.x;
-            dl->AddText(schriftFett(), wertG, ImVec2(std::round(wertLinks), std::round(mitteY - 0.5f * zGr.y)), farbe, zustand);
+    const int count = static_cast<int>(list.size());
+    // If not everything fits, the last row states how many are missing (all are shown in Details).
+    const int full = count <= maxRows ? count : maxRows - 1;
+    for (int i = 0; i < full; ++i) {
+        const ExtraStatChange& sc = list[static_cast<std::size_t>(i)];
+        const float centerY = pos.y + (static_cast<float>(i) + 0.5f) * rowH;
+        const ImU32 color = sc.rating > 0 ? GREEN_COL : (sc.rating < 0 ? RED_TONE : BRIGHT_COL);
+        const float right = pos.x + width;
+        float valLeft = right;
+        if (sc.isToggle) {
+            const char* state = sc.after > 0.5f ? T("workbench.added", "added") : T("workbench.removed", "removed");
+            const ImVec2 zSize = fontBold()->CalcTextSizeA(valSize, 10000.0f, 0.0f, state);
+            valLeft = right - zSize.x;
+            dl->AddText(fontBold(), valSize, ImVec2(std::round(valLeft), std::round(centerY - 0.5f * zSize.y)), color, state);
         } else {
-            wertLinks = zeichneAltNeu(dl, s, m, rechts, mitteY, wertG, zahlText(ae.vorher, ae.nachkommastellen),
-                                      mitEinheit(ae.nachher, ae.nachkommastellen, ae.einheit), farbe, 0.50f * breite);
+            valLeft = drawOldNew(dl, s, m, right, centerY, valSize, formatNumber(sc.before, sc.decimals),
+                                 withUnit(sc.after, sc.decimals, sc.unit), color, 0.50f * width);
         }
-        const char* name = aenderungName(ae.kennung);
-        const ImVec2 nGr = schriftNormal()->CalcTextSizeA(nameG, 10000.0f, 0.0f, name);
-        dl->PushClipRect(ImVec2(ort.x, mitteY - 0.5f * zh), ImVec2(std::max(ort.x + 20.0f, wertLinks - 8.0f * m), mitteY + 0.5f * zh), true);
-        dl->AddText(schriftNormal(), nameG, ImVec2(ort.x, std::round(mitteY - 0.5f * nGr.y)), HELL, name);
+        const char* name = changeName(sc.id);
+        const ImVec2 nSize = fontRegular()->CalcTextSizeA(nameSize, 10000.0f, 0.0f, name);
+        dl->PushClipRect(ImVec2(pos.x, centerY - 0.5f * rowH), ImVec2(std::max(pos.x + 20.0f, valLeft - 8.0f * m), centerY + 0.5f * rowH), true);
+        dl->AddText(fontRegular(), nameSize, ImVec2(pos.x, std::round(centerY - 0.5f * nSize.y)), BRIGHT_COL, name);
         dl->PopClipRect();
     }
-    if (voll < anzahl) {
-        const std::string rest = Tf("workbench.more_see_details", "+ {0} more (see Details)", {std::to_string(anzahl - voll)});
-        const ImVec2 rGr = schriftNormal()->CalcTextSizeA(nameG, 10000.0f, 0.0f, rest.c_str());
-        const float mitteY = ort.y + (static_cast<float>(voll) + 0.5f) * zh;
-        dl->AddText(schriftNormal(), nameG, ImVec2(ort.x, std::round(mitteY - 0.5f * rGr.y)), BLASS, rest.c_str());
-        return voll + 1;
+    if (full < count) {
+        const std::string rest = Tf("workbench.more_see_details", "+ {0} more (see Details)", {std::to_string(count - full)});
+        const ImVec2 rSize = fontRegular()->CalcTextSizeA(nameSize, 10000.0f, 0.0f, rest.c_str());
+        const float centerY = pos.y + (static_cast<float>(full) + 0.5f) * rowH;
+        dl->AddText(fontRegular(), nameSize, ImVec2(pos.x, std::round(centerY - 0.5f * rSize.y)), MUTED_COL, rest.c_str());
+        return full + 1;
     }
-    return voll;
+    return full;
 }
 
-void zeichneAlleWerteListe(WerkbankKontext& ctx, const WaffenWerte& wJetzt, const WaffenWerte& wDann, bool hatVorschau) {
-    const Stil& s = ctx.stil;
+void drawAllStatsList(WorkbenchContext& ctx, const WeaponValues& wCurrent, const WeaponValues& wNext, bool hasPreview) {
+    const Style& s = ctx.st;
     const float m = ctx.m;
-    const std::vector<Kennzahl> jetzt = kennzahlen(wJetzt);
-    const std::vector<Kennzahl> dann = kennzahlen(wDann);
-    const bool vergleichbar = hatVorschau && dann.size() == jetzt.size();
+    const std::vector<WeaponStat> current = weaponStats(wCurrent);
+    const std::vector<WeaponStat> next = weaponStats(wNext);
+    const bool comparable = hasPreview && next.size() == current.size();
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 start = ImGui::GetCursorScreenPos();
-    const float breite = ImGui::GetContentRegionAvail().x;
-    // Zwei Spalten, solange Name und „alt → neu“ nebeneinander passen; in schmalen Formaten (4:3) eine Spalte.
-    const int spalten = breite >= 420.0f * m ? 2 : 1;
-    const float luecke = std::round(16.0f * m);
-    const float sb = std::floor((breite - luecke * static_cast<float>(spalten - 1)) / static_cast<float>(spalten));
-    const float zh = std::round(25.0f * m);
-    const float nameG = 0.80f * s.schrift;
-    const float wertG = 0.84f * s.schrift;
-    const std::size_t proSpalte = (jetzt.size() + static_cast<std::size_t>(spalten) - 1) / static_cast<std::size_t>(spalten);
+    const float width = ImGui::GetContentRegionAvail().x;
+    // Two columns as long as name and "old -> new" fit side by side; one column in narrow aspect ratios (4:3).
+    const int cols = width >= 420.0f * m ? 2 : 1;
+    const float gap = std::round(16.0f * m);
+    const float colW = std::floor((width - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols));
+    const float rowH = std::round(25.0f * m);
+    const float nameSize = 0.80f * s.fontSize;
+    const float valSize = 0.84f * s.fontSize;
+    const std::size_t perCol = (current.size() + static_cast<std::size_t>(cols) - 1) / static_cast<std::size_t>(cols);
 
-    for (std::size_t i = 0; i < jetzt.size(); ++i) {
-        const Kennzahl& k = jetzt[i];
-        const std::size_t spalte = i / proSpalte, reihe = i % proSpalte;
-        const ImVec2 a(start.x + static_cast<float>(spalte) * (sb + luecke), start.y + static_cast<float>(reihe) * zh);
-        const ImVec2 b(a.x + sb, a.y + zh);
-        if ((reihe & 1u) == 0u) dl->AddRectFilled(a, b, stilFarbe(s.flaeche, 0.36f), 3.0f);
+    for (std::size_t i = 0; i < current.size(); ++i) {
+        const WeaponStat& k = current[i];
+        const std::size_t col = i / perCol, row = i % perCol;
+        const ImVec2 a(start.x + static_cast<float>(col) * (colW + gap), start.y + static_cast<float>(row) * rowH);
+        const ImVec2 b(a.x + colW, a.y + rowH);
+        if ((row & 1u) == 0u) dl->AddRectFilled(a, b, styleColor(s.surface, 0.36f), 3.0f);
 
-        const float mitteY = a.y + 0.5f * zh;
-        const float rechts = b.x - 6.0f * m;
-        const float schwelle = 0.5f * std::pow(10.0f, -static_cast<float>(k.nachkommastellen));
-        const bool anders = vergleichbar && std::fabs(dann[i].wert - k.wert) >= schwelle;
-        float wertLinks = rechts;
-        if (anders) {
-            const bool besser = k.hoeherIstBesser ? dann[i].wert > k.wert : dann[i].wert < k.wert;
-            wertLinks = zeichneAltNeu(dl, s, m, rechts, mitteY, wertG, zahlText(k.wert, k.nachkommastellen),
-                                      mitEinheit(dann[i].wert, k.nachkommastellen, k.einheit), besser ? GRUEN : ROT_TON, 0.58f * sb);
+        const float centerY = a.y + 0.5f * rowH;
+        const float right = b.x - 6.0f * m;
+        const float threshold = 0.5f * std::pow(10.0f, -static_cast<float>(k.decimals));
+        const bool different = comparable && std::fabs(next[i].value - k.value) >= threshold;
+        float valLeft = right;
+        if (different) {
+            const bool better = k.higherIsBetter ? next[i].value > k.value : next[i].value < k.value;
+            valLeft = drawOldNew(dl, s, m, right, centerY, valSize, formatNumber(k.value, k.decimals),
+                                 withUnit(next[i].value, k.decimals, k.unit), better ? GREEN_COL : RED_TONE, 0.58f * colW);
         } else {
-            const std::string wert = mitEinheit(k.wert, k.nachkommastellen, k.einheit);
-            const ImVec2 wGr = schriftFett()->CalcTextSizeA(wertG, 10000.0f, 0.0f, wert.c_str());
-            wertLinks = rechts - wGr.x;
-            dl->AddText(schriftFett(), wertG, ImVec2(std::round(wertLinks), std::round(mitteY - 0.5f * wGr.y)), HELL, wert.c_str());
+            const std::string valStr = withUnit(k.value, k.decimals, k.unit);
+            const ImVec2 vSize = fontBold()->CalcTextSizeA(valSize, 10000.0f, 0.0f, valStr.c_str());
+            valLeft = right - vSize.x;
+            dl->AddText(fontBold(), valSize, ImVec2(std::round(valLeft), std::round(centerY - 0.5f * vSize.y)), BRIGHT_COL, valStr.c_str());
         }
-        const ImVec2 nGr = schriftNormal()->CalcTextSizeA(nameG, 10000.0f, 0.0f, Tw(k.name));
-        dl->PushClipRect(ImVec2(a.x, a.y), ImVec2(std::max(a.x + 20.0f, wertLinks - 6.0f * m), b.y), true);
-        dl->AddText(schriftNormal(), nameG, ImVec2(std::round(a.x + 6.0f * m), std::round(mitteY - 0.5f * nGr.y)), BLASS, Tw(k.name));
+        const ImVec2 nSize = fontRegular()->CalcTextSizeA(nameSize, 10000.0f, 0.0f, Tw(k.name));
+        dl->PushClipRect(ImVec2(a.x, a.y), ImVec2(std::max(a.x + 20.0f, valLeft - 6.0f * m), b.y), true);
+        dl->AddText(fontRegular(), nameSize, ImVec2(std::round(a.x + 6.0f * m), std::round(centerY - 0.5f * nSize.y)), MUTED_COL, Tw(k.name));
         dl->PopClipRect();
     }
     ImGui::SetCursorScreenPos(start);
-    ImGui::Dummy(ImVec2(breite, static_cast<float>(proSpalte) * zh));
+    ImGui::Dummy(ImVec2(width, static_cast<float>(perCol) * rowH));
 }
 
-} // namespace milly::werkbank
+} // namespace milly::workbench

@@ -1,163 +1,161 @@
-// Hauptprogramm der Darstellung: Eingabe (Refactoring Phase 6d, aus main.cpp verschoben) – gehaltene und
-// neu gedrückte Tasten samt Halten/Umschalten für Zielen, Ducken und Sprinten; dazu das Umsehen mit der
-// Maus in jedem Bild (aus spiele()).
+// Main client input handling: held and newly pressed keys including hold/toggle for aiming,
+// crouching, and sprinting; plus live mouse look per frame.
 #include "client/main_internal.h"
 
-#include "client/settings.h"
-#include "client/raw_mouse.h"
 #include "client/keys.h"
+#include "client/raw_mouse.h"
+#include "client/settings.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace milly::haupt_intern {
+namespace milly::main_internal {
 
-// Tasten, die gerade gehalten werden (frei belegbar laut einstellungen.tasten).
-std::uint32_t gehalteneTasten(const Einstellungen& e, bool probe, const UmschaltZustand& um) {
-    std::uint32_t tasten = 0;
-    for (int i = 0; i < AKTION_ANZAHL; ++i) {
-        const Aktion ak = static_cast<Aktion>(i);
-        const std::uint32_t bit = aktionZuSpielBit(ak);
-        if (bit == 0u || ak == Aktion::WaffeWechsel) continue;
-        if (ak == Aktion::Zielen && e.zielenUmschalten) {
-            if (um.zielen) tasten |= bit;
+// Keys currently held (rebindable via settings.keys).
+std::uint32_t heldKeys(const Settings& s, bool isRange, const ToggleState& ts) {
+    std::uint32_t keys = 0;
+    for (int i = 0; i < KEY_ACTION_COUNT; ++i) {
+        const KeyAction act = static_cast<KeyAction>(i);
+        const std::uint32_t bit = actionToGameBit(act);
+        if (bit == 0u || act == KeyAction::WeaponCycle) continue;
+        if (act == KeyAction::Aim && s.toggleAds) {
+            if (ts.aim) keys |= bit;
             continue;
         }
-        if (ak == Aktion::Ducken && e.duckenUmschalten) {
-            if (um.ducken) tasten |= bit;
+        if (act == KeyAction::Crouch && s.toggleCrouch) {
+            if (ts.crouch) keys |= bit;
             continue;
         }
-        if (ak == Aktion::Sprinten && e.sprintenUmschalten) {
-            // Im Visier hält die Sprint-Taste den Atem an (dort weiter halten); sonst Umschalten.
-            if (um.sprinten || ((tasten & TASTE_ZIELEN) && istTasteCodeGedrueckt(e.tasten[static_cast<std::size_t>(i)]))) {
-                tasten |= bit;
+        if (act == KeyAction::Sprint && s.toggleSprint) {
+            // While aiming, Sprint holds breath (continue holding); otherwise toggle.
+            if (ts.sprint || ((keys & BTN_AIM) && isKeyCodeDown(s.keys[static_cast<std::size_t>(i)]))) {
+                keys |= bit;
             }
             continue;
         }
-        if (istTasteCodeGedrueckt(e.tasten[static_cast<std::size_t>(i)])) tasten |= bit;
+        if (isKeyCodeDown(s.keys[static_cast<std::size_t>(i)])) keys |= bit;
     }
-    if (probe && IsKeyDown(KEY_T)) tasten |= TASTE_TESTTON;
-    else if (!probe && IsKeyDown(KEY_T) && spielBitsFuerCode(e.tasten, KEY_T) == 0u) tasten |= TASTE_PING;
-    return tasten;
+    if (isRange && IsKeyDown(KEY_T)) keys |= BTN_TEST_SOUND;
+    else if (!isRange && IsKeyDown(KEY_T) && gameBitsForCode(s.keys, KEY_T) == 0u) keys |= BTN_PING;
+    return keys;
 }
 
-// Tasten, die seit dem letzten Bild neu gedrückt wurden. So geht auch ein Klick
-// nicht verloren, der kürzer ist als ein Takt. Aktualisiert auch den Umschalt-Zustand.
-std::uint32_t neuGedrueckteTasten(const Einstellungen& e, bool probe, UmschaltZustand& um) {
-    std::uint32_t tasten = 0;
-    for (int i = 0; i < AKTION_ANZAHL; ++i) {
-        const Aktion ak = static_cast<Aktion>(i);
-        const std::uint32_t bit = aktionZuSpielBit(ak);
+// Keys newly pressed since the last frame so clicks shorter than one tick are never lost.
+// Also updates toggle state.
+std::uint32_t newlyPressedKeys(const Settings& s, bool isRange, ToggleState& ts) {
+    std::uint32_t keys = 0;
+    for (int i = 0; i < KEY_ACTION_COUNT; ++i) {
+        const KeyAction act = static_cast<KeyAction>(i);
+        const std::uint32_t bit = actionToGameBit(act);
         if (bit == 0u) continue;
-        const bool neu = istTasteCodeNeuGedrueckt(e.tasten[static_cast<std::size_t>(i)]);
-        if (ak == Aktion::Zielen && e.zielenUmschalten) {
-            if (neu) um.zielen = !um.zielen;
+        const bool pressed = isKeyCodePressed(s.keys[static_cast<std::size_t>(i)]);
+        if (act == KeyAction::Aim && s.toggleAds) {
+            if (pressed) ts.aim = !ts.aim;
             continue;
         }
-        if (ak == Aktion::Ducken && e.duckenUmschalten) {
-            if (neu) um.ducken = !um.ducken;
+        if (act == KeyAction::Crouch && s.toggleCrouch) {
+            if (pressed) ts.crouch = !ts.crouch;
             continue;
         }
-        if (ak == Aktion::Sprinten && e.sprintenUmschalten) {
-            const bool zielt = e.zielenUmschalten ? um.zielen
-                                                  : istTasteCodeGedrueckt(e.tasten[static_cast<std::size_t>(Aktion::Zielen)]);
-            if (neu && !zielt) um.sprinten = !um.sprinten;
-            else if (neu && zielt) tasten |= bit; // Atem anhalten im Visier
+        if (act == KeyAction::Sprint && s.toggleSprint) {
+            const bool aiming = s.toggleAds ? ts.aim
+                                            : isKeyCodeDown(s.keys[static_cast<std::size_t>(KeyAction::Aim)]);
+            if (pressed && !aiming) ts.sprint = !ts.sprint;
+            else if (pressed && aiming) keys |= bit; // hold breath while aiming
             continue;
         }
-        if (neu) tasten |= bit;
+        if (pressed) keys |= bit;
     }
-    // Sinnvolles automatisches Lösen der Umschalt-Zustände (FPS-Gefühl):
-    if (e.duckenUmschalten && (tasten & TASTE_SPRINGEN)) um.ducken = false;
-    if (e.zielenUmschalten &&
-        (tasten & (TASTE_NACHLADEN | TASTE_WAFFE_1 | TASTE_WAFFE_2 | TASTE_WAFFE_3 | TASTE_WAFFE_MESSER | TASTE_WAFFE_WECHSEL | TASTE_MESSER))) {
-        um.zielen = false;
+    // Natural automatic release of toggle states (FPS feel):
+    if (s.toggleCrouch && (keys & BTN_JUMP)) ts.crouch = false;
+    if (s.toggleAds &&
+        (keys & (BTN_RELOAD | BTN_WEAPON_1 | BTN_WEAPON_2 | BTN_WEAPON_3 | BTN_WEAPON_SWAP | BTN_KNIFE))) {
+        ts.aim = false;
     }
-    if (e.sprintenUmschalten) {
-        const bool vor = istTasteCodeGedrueckt(e.tasten[static_cast<std::size_t>(Aktion::Vor)]);
-        const bool zielt = e.zielenUmschalten ? um.zielen
-                                              : istTasteCodeGedrueckt(e.tasten[static_cast<std::size_t>(Aktion::Zielen)]);
-        const bool duckt = e.duckenUmschalten ? um.ducken
-                                              : istTasteCodeGedrueckt(e.tasten[static_cast<std::size_t>(Aktion::Ducken)]);
-        const bool feuert = istTasteCodeGedrueckt(e.tasten[static_cast<std::size_t>(Aktion::Feuern)]);
-        if (!vor || zielt || duckt || feuert) um.sprinten = false;
+    if (s.toggleSprint) {
+        const bool forward = isKeyCodeDown(s.keys[static_cast<std::size_t>(KeyAction::Forward)]);
+        const bool aiming = s.toggleAds ? ts.aim
+                                        : isKeyCodeDown(s.keys[static_cast<std::size_t>(KeyAction::Aim)]);
+        const bool crouching = s.toggleCrouch ? ts.crouch
+                                              : isKeyCodeDown(s.keys[static_cast<std::size_t>(KeyAction::Crouch)]);
+        const bool firing = isKeyCodeDown(s.keys[static_cast<std::size_t>(KeyAction::Fire)]);
+        if (!forward || aiming || crouching || firing) ts.sprint = false;
     }
-    if (probe && IsKeyPressed(KEY_T)) tasten |= TASTE_TESTTON;
-    else if (!probe && IsKeyPressed(KEY_T) && spielBitsFuerCode(e.tasten, KEY_T) == 0u) tasten |= TASTE_PING;
-    return tasten;
+    if (isRange && IsKeyPressed(KEY_T)) keys |= BTN_TEST_SOUND;
+    else if (!isRange && IsKeyPressed(KEY_T) && gameBitsForCode(s.keys, KEY_T) == 0u) keys |= BTN_PING;
+    return keys;
 }
 
-// Umsehen: Die Maus wirkt sofort in jedem Bild, nicht erst im nächsten Takt; neu gedrückte Tasten merken.
-void aktualisiereUmsehen(AppZustand& a, double laufzeit) {
-    if (a.live && !a.overlayOffen()) {
-        // Direkt nach dem Sperren des Mauszeigers (Start, Menü zu, Fenster wieder im
-        // Vordergrund) springt der Zeiger einmal in die Fenstermitte. Diesen Sprung
-        // nicht als Mausbewegung werten.
+// Live look: mouse takes effect immediately every frame, not next tick; record newly pressed keys.
+void updateLook(AppState& a, double runtime) {
+    if (a.live && !a.isOverlayOpen()) {
+        // Right after locking the cursor (startup, menu closed, window refocused) the cursor jumps
+        // once to window center. Ignore that jump.
         if (!IsWindowFocused()) {
-            a.mausSperrBilder = 3;
-            a.umschalt.leere();
+            a.mouseLockFrames = 3;
+            a.toggle.clear();
         }
-        if (a.istSpiel) {
-            const SpielerZustand& spUm = a.welt->zustand().spiel.spieler;
-            if (spUm.tot) {
-                a.umschalt.leere();
+        if (a.isGame) {
+            const PlayerState& ps = a.world->state().game.player;
+            if (ps.dead) {
+                a.toggle.clear();
             } else {
-                if (spUm.amBodenLiegt) {
-                    a.umschalt.ducken = false;
-                    a.umschalt.sprinten = false;
+                if (ps.downed) {
+                    a.toggle.crouch = false;
+                    a.toggle.sprint = false;
                 }
-                if (spUm.messerAusgeruestet || spUm.moerserZielt) {
-                    a.umschalt.zielen = false;
+                if (ps.knifeEquipped || ps.mortarAiming) {
+                    a.toggle.aim = false;
                 }
             }
         }
-        const Vector2 maus = GetMouseDelta();
-        if (a.mausSperrBilder > 0) {
-            --a.mausSperrBilder;
+        const Vector2 mouse = GetMouseDelta();
+        if (a.mouseLockFrames > 0) {
+            --a.mouseLockFrames;
         } else {
-            float empfindlichkeit = MAUS_GRUNDWERT * a.einstellungen.mausEmpfindlichkeit;
-            if (a.istSpiel && a.welt->waffe()) {
-                const WaffenWerte& ww = *a.welt->waffe();
-                const float zielAnteil = a.welt->zustand().spiel.spieler.zielAnteil;
-                const float zoomFaktor = a.einstellungen.zoomFaktor(ww.zoom);
-                if (ww.optik == OptikArt::Zielfernrohr || ww.optik == OptikArt::Waermebild) {
-                    // Zoom-angepasste Empfindlichkeit (Brennweiten-Verhältnis tan(curFov/2) / tan(hipFov/2)).
-                    const float ease = zielAnteil * zielAnteil * (3.0f - 2.0f * zielAnteil);
-                    const float basisFov = gradZuBogen(senkrechtesSichtfeld(a.einstellungen.sichtfeld, a.seitenverhaeltnis));
-                    const float zoomJetzt = std::pow(std::clamp(ww.zielSichtfeld, 0.05f, 1.0f), ease);
-                    const float curFov = std::clamp(basisFov * zoomJetzt, 0.03f, 2.9f);
-                    const float fovSkala = std::tan(0.5f * curFov) / std::max(std::tan(0.5f * basisFov), 0.01f);
-                    const float zielGesamt = a.einstellungen.zielEmpfindlichkeit * zoomFaktor;
-                    empfindlichkeit *= fovSkala * mische(1.0f, zielGesamt, ease);
+            float sens = MOUSE_BASE_SENS * a.settings.mouseSensitivity;
+            if (a.isGame && a.world->weapon()) {
+                const WeaponValues& wv = *a.world->weapon();
+                const float aimRatio = a.world->state().game.player.adsRatio;
+                const float zoomFactor = a.settings.zoomFactor(wv.zoom);
+                if (wv.optic == OpticKind::Scope || wv.optic == OpticKind::Thermal) {
+                    // Zoom-matched sensitivity (focal length ratio tan(curFov/2) / tan(hipFov/2)).
+                    const float ease = aimRatio * aimRatio * (3.0f - 2.0f * aimRatio);
+                    const float baseFov = degToRad(verticalFov(a.settings.fov, a.aspectRatio));
+                    const float zoomNow = std::pow(std::clamp(wv.adsFov, 0.05f, 1.0f), ease);
+                    const float curFov = std::clamp(baseFov * zoomNow, 0.03f, 2.9f);
+                    const float fovScale = std::tan(0.5f * curFov) / std::max(std::tan(0.5f * baseFov), 0.01f);
+                    const float adsTotal = a.settings.adsSensitivity * zoomFactor;
+                    sens *= fovScale * lerp(1.0f, adsTotal, ease);
                 } else {
-                    const float zielFaktor = ww.zielEmpfindlichkeit * a.einstellungen.zielEmpfindlichkeit * zoomFaktor;
-                    empfindlichkeit *= mische(1.0f, zielFaktor, zielAnteil);
+                    const float adsFactor = wv.adsSensitivity * a.settings.adsSensitivity * zoomFactor;
+                    sens *= lerp(1.0f, adsFactor, aimRatio);
                 }
             }
-            const float yRichtung = a.einstellungen.mausUmkehren ? -1.0f : 1.0f;
-            a.liveGier -= maus.x * empfindlichkeit;
-            a.liveNeigung = std::clamp(a.liveNeigung - maus.y * empfindlichkeit * yRichtung, -MAX_NEIGUNG, MAX_NEIGUNG);
+            const float yDir = a.settings.invertMouse ? -1.0f : 1.0f;
+            a.liveYaw -= mouse.x * sens;
+            a.livePitch = std::clamp(a.livePitch - mouse.y * sens * yDir, -MAX_PITCH, MAX_PITCH);
         }
-        const std::uint32_t neuTasten = neuGedrueckteTasten(a.einstellungen, *a.szene == Szene::Probe, a.umschalt);
-        if ((neuTasten & TASTE_FEUERN) && !a.clickWinkelGemerkt) {
-            a.clickWinkelGemerkt = true;
-            a.clickGier = a.liveGier;
-            a.clickNeigung = a.liveNeigung;
+        const std::uint32_t newKeys = newlyPressedKeys(a.settings, *a.scene == Scene::Range, a.toggle);
+        if ((newKeys & BTN_FIRE) && !a.clickAnglesRemembered) {
+            a.clickAnglesRemembered = true;
+            a.clickYaw = a.liveYaw;
+            a.clickPitch = a.livePitch;
         }
-        a.tastenGemerkt |= neuTasten;
+        a.keysRemembered |= newKeys;
 
-        if (laufzeit >= a.naechsteRohMausAbfrage) {
-            a.naechsteRohMausAbfrage = laufzeit + 0.25;
-            a.rohMaus = frageRoheMausAb(GetWindowHandle());
-            if (a.rohMaus.aktiv()) a.rohMausWarAktiv = true;
-            if (!a.rohMausGemeldet && a.rohMaus.aktiv()) {
-                a.rohMausGemeldet = true;
-                a.protokoll.zeile("Rohe Mausdaten: aktiv (Fenster-Bibliothek: ja, Windows: ja)");
+        if (runtime >= a.nextRawMouseQuery) {
+            a.nextRawMouseQuery = runtime + 0.25;
+            a.rawMouse = queryRawMouse(GetWindowHandle());
+            if (a.rawMouse.active()) a.rawMouseWasActive = true;
+            if (!a.rawMouseReported && a.rawMouse.active()) {
+                a.rawMouseReported = true;
+                a.log.line("Raw mouse input: active (window library: yes, OS: yes)");
             }
         }
     } else {
-        a.umschalt.leere();
+        a.toggle.clear();
     }
 }
 
-} // namespace milly::haupt_intern
+} // namespace milly::main_internal

@@ -1,16 +1,16 @@
-// Spieler-Profil (30.11.2026): Profilbilder und Banner zeichnen – an einer Stelle für alle Orte, an denen sie
-// vorkommen (Profilkarte im Hauptmenü, Profil-Seite, Lobby-Liste, Tab-Tabelle, Auswertung).
+// Player profile: drawing profile pictures and banners in one place for every screen
+// where they appear (main menu profile card, profile page, lobby list, scoreboard, results).
 //
-//  - Profilbild als Emblem: ein Symbol aus assets\icons in einer Farbe auf einem farbigen Grund mit Rahmen.
-//    Es wird jedes Mal direkt gezeichnet (keine eigene Textur), ist also in jeder Größe scharf.
-//  - Profilbild als eigene Farb-SVG aus assets\profile: einmal ausgemalt, dann als Textur gemerkt.
-//  - Banner: das Tarnmuster als echte GPU-Vorschau (Zeichner::aktualisiereSkinVorschauen mit banner = true);
-//    ohne Muster eine einfarbige Fläche.
+//  - Profile picture as emblem: an icon from assets/icons in a color on a colored background with frame.
+//    Drawn directly each time (no separate texture), so it stays sharp at any size.
+//  - Profile picture as custom color SVG from assets/profile: rasterized once, then cached as a texture.
+//  - Banner: the camo pattern as a real GPU preview (Renderer::updateSkinPreviews with banner = true);
+//    solid color when no pattern is set.
 //
-// Was es gibt, steht in config\progress.toml ([profil.<id>]); die leere Kennung ist das Standard-Teil.
+// Available items are defined in config/progress.toml ([profile.<id>]); empty id is the default item.
 #pragma once
 
-#include "core/progress.h" // (zieht core/math.h vor raylib herein: raylib definiert PI als Makro)
+#include "core/progress.h" // (pulls in core/math.h before raylib: raylib defines PI as a macro)
 #include "core/values.h"
 
 #include <raylib.h>
@@ -23,36 +23,36 @@ struct ImDrawList;
 
 namespace milly {
 
-struct SkinVorschauWunsch;
+struct SkinPreviewRequest;
 
-// Texturen aus dem Zeichner (Kennung -> OpenGL-Textur): Zeichner::skinVorschauTexturen().
-using ProfilTexturen = std::unordered_map<std::string, unsigned int>;
+// Textures from the renderer (key -> OpenGL texture): Renderer::skinPreviewTextures().
+using ProfileTextures = std::unordered_map<std::string, unsigned int>;
 
-// Unter dieser Kennung liegt das Banner eines Tarnmusters in den Texturen des Zeichners.
-std::string profilBannerSchluessel(const std::string& musterId);
-// Hängt den Auftrag für das Banner dieses Profil-Teils an (nichts bei einfarbigen Bannern und unbekannten Teilen).
-// Jedes Bild neu aufrufen, solange das Banner zu sehen ist: Feste Muster werden nur einmal gemalt, bewegte laufen
-// so lange mit, wie sie verlangt werden.
-void sammleBannerWunsch(const Werte& werte, const std::string& bannerId, std::vector<SkinVorschauWunsch>& wuensche);
+// Key under which a camo pattern's banner is stored in the renderer's textures.
+std::string profileBannerKey(const std::string& patternId);
+// Appends the request for this profile item's banner (no-op for solid banners and unknown items).
+// Call every frame while the banner is visible: static patterns are rendered once, animated ones
+// keep updating while requested.
+void collectBannerRequest(const Values& values, const std::string& bannerId, std::vector<SkinPreviewRequest>& requests);
 
-// --- Für die Menüs (Dear ImGui) --------------------------------------------------------------------
-// Quadratisches Profilbild mit der linken oberen Ecke (x, y). helligkeit < 1 dunkelt ab (gesperrt).
-void menueProfilBild(ImDrawList* d, const Werte& werte, const std::string& bildId, float x, float y, float groesse,
-                     float helligkeit = 1.0f);
-// Banner im Rechteck (ax, ay)-(bx, by); das Muster wird mittig beschnitten, nie verzerrt.
-void menueProfilBanner(ImDrawList* d, const Werte& werte, const std::string& bannerId, const ProfilTexturen* texturen,
-                       float ax, float ay, float bx, float by, float rundung = 0.0f, float helligkeit = 1.0f);
+// --- For menus (Dear ImGui) ------------------------------------------------------------------------
+// Square profile picture with top-left corner (x, y). brightness < 1 darkens it (locked).
+void menuProfilePicture(ImDrawList* d, const Values& values, const std::string& pictureId, float x, float y, float size,
+                        float brightness = 1.0f);
+// Banner in rectangle (ax, ay)-(bx, by); pattern is center-cropped, never stretched.
+void menuProfileBanner(ImDrawList* d, const Values& values, const std::string& bannerId, const ProfileTextures* textures,
+                       float ax, float ay, float bx, float by, float rounding = 0.0f, float brightness = 1.0f);
 
-// --- Für die Anzeige in der Runde (raylib) ----------------------------------------------------------
-void zeichneProfilBild(const Werte& werte, const std::string& bildId, float x, float y, float groesse, float deckkraft = 1.0f);
-void zeichneProfilBanner(const Werte& werte, const std::string& bannerId, const ProfilTexturen* texturen, Rectangle r,
-                         float deckkraft = 1.0f);
+// --- For in-round HUD (raylib) ---------------------------------------------------------------------
+void drawProfilePicture(const Values& values, const std::string& pictureId, float x, float y, float size, float alpha = 1.0f);
+void drawProfileBanner(const Values& values, const std::string& bannerId, const ProfileTextures* textures, Rectangle r,
+                       float alpha = 1.0f);
 
-// Farbe eines Rahmens als 0xRRGGBB.
-unsigned int profilRahmenFarbe(ProfilRahmen rahmen);
-// Dateien aus assets\profile, die das Spiel verlangt hat, die aber fehlen oder unlesbar sind (fürs Protokoll).
-const std::vector<std::string>& profilGrafikFehlende();
-// Gibt die gemerkten Texturen frei (vor CloseWindow).
-void beendeProfilGrafik();
+// Color of a frame as 0xRRGGBB.
+unsigned int profileFrameColor(ProfileFrame frame);
+// Files from assets/profile requested by the game that are missing or unreadable (for logging).
+const std::vector<std::string>& missingProfileGraphics();
+// Releases cached textures (call before CloseWindow).
+void shutdownProfileGraphics();
 
 } // namespace milly

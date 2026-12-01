@@ -1,6 +1,6 @@
-// Kampf-HUD: Optiken (Zielfernrohr, Wärmebild, Rotpunkt, Holo), Sniper-Atem,
-// Schadenszahlen, Schadensrand, Richtungs-/Granaten-/Letzte-3-Gegner-Indikatoren,
-// Fadenkreuz, Fortschrittsring und Hitmarker.
+// Combat HUD: optics (scope, thermal, red dot, holo), sniper breath,
+// damage numbers, damage vignette, directional/grenade/last-3-enemies indicators,
+// crosshair, progress ring, and hitmarker.
 #include "client/hud_internal.h"
 
 #include "client/scene_frame.h"
@@ -12,366 +12,358 @@
 #include <cmath>
 #include <string>
 
-namespace milly::hud_intern {
+namespace milly::hud_internal {
 
 namespace {
 
-// Schadenszahl ohne unnötige Nachkommastellen: "28" oder "22,4".
-std::string schadenText(float schaden) {
-    const int zehntel = static_cast<int>(std::lround(schaden * 10.0f));
-    std::string text = std::to_string(zehntel / 10);
-    if (zehntel % 10 != 0) text += "," + std::to_string(zehntel % 10);
+// Damage number without unnecessary decimals: "28" or "22,4".
+std::string damageText(float damage) {
+    const int tenths = static_cast<int>(std::lround(damage * 10.0f));
+    std::string text = std::to_string(tenths / 10);
+    if (tenths % 10 != 0) text += "," + std::to_string(tenths % 10);
     return text;
 }
 
-// --- Zielfernrohr und Wärmebild: rundes Bild mit dunklem Rand und Fadenkreuz (auch im 1.-Person-Zuschauermodus) ---
-void zeichneZielfernrohr(const HudFrame& f) {
-    if (f.optikBild <= 0.01f) return;
+// --- Scope and Thermal: circular view with dark vignette and reticle (also in 1st-person spectator mode) ---
+void drawScope(const HudFrame& f) {
+    if (f.opticImage <= 0.01f) return;
 
-    const WaffenWerte& sichtWaffe = f.hwWerte;
-    const bool waerme = sichtWaffe.optik == OptikArt::Waermebild;
-    const float basisRadius = 0.44f * static_cast<float>(f.hoehe);
-    // Weiches Hineinziehen der Blende beim Einblenden statt hartem Ploppen,
-    // inkl. nahtlosem Augenabstand-Parallax direkt im SDF-Shader (ohne springenden Zusatzring).
-    const float radius = basisRadius * mische(1.35f, 1.0f, sanft(f.optikBild));
+    const WeaponValues& viewWeapon = f.hwValues;
+    const bool thermal = viewWeapon.optic == OpticKind::Thermal;
+    const float baseRadius = 0.44f * static_cast<float>(f.height);
+    // Smooth vignette pull-in on ADS instead of hard pop,
+    // incl. seamless eye-relief parallax directly in the SDF shader.
+    const float radius = baseRadius * lerp(1.35f, 1.0f, smoothstep(f.opticImage));
     Vector2 parallax{0.0f, 0.0f};
-    if (!f.zuschauerSicht || f.hatVollZuschauer) {
-        const float maxPar = 16.0f * f.m * sanft(f.optikBild);
-        parallax.x = std::clamp(-f.ha.schwankGier * 110.0f * f.m, -maxPar, maxPar);
-        parallax.y = std::clamp(f.ha.schwankNeigung * 110.0f * f.m + std::sin(f.hw.pumpAnteil * PI) * 10.0f * f.m,
+    if (!f.spectatorView || f.hasFullSpectator) {
+        const float maxPar = 16.0f * f.m * smoothstep(f.opticImage);
+        parallax.x = std::clamp(-f.ha.swayYaw * 110.0f * f.m, -maxPar, maxPar);
+        parallax.y = std::clamp(f.ha.swayPitch * 110.0f * f.m + std::sin(f.hw.pumpRatio * PI) * 10.0f * f.m,
                                 -maxPar, maxPar);
     }
-    f.anzeige.zeichneOptikBlendeAA(Vector2{f.mx, f.my}, radius, f.breite, f.hoehe, f.optikBild, parallax);
-    if (waerme && f.empAktiv) {
-        // Wärmebild-Optik unter EMP: komplett ausgefallen -> dichtes deterministisches Schnee-/Rauschbild + "EMP · KEIN SIGNAL"
-        f.anzeige.zeichneKreisAA(Vector2{f.mx, f.my}, radius, Color{12, 18, 24, 244});
-        const int streifen = 28;
-        for (int i = 0; i < streifen; ++i) {
-            const float yRel = -0.94f + 1.88f * (static_cast<float>(i) / static_cast<float>(streifen - 1));
-            const float sy = f.my + yRel * radius;
-            const float halbB = std::sqrt(std::max(0.0f, radius * radius - (sy - f.my) * (sy - f.my)));
-            if (halbB < 4.0f) continue;
-            const float rausch = 0.5f + 0.5f * std::sin(f.empTakt * 5.7f + static_cast<float>(i) * 9.13f);
-            const float sh = std::max(2.0f, (2.5f + 3.5f * rausch) * f.m);
+    f.hud.drawOpticVignetteAA(Vector2{f.cx, f.cy}, radius, f.width, f.height, f.opticImage, parallax);
+    if (thermal && f.empActive) {
+        // Thermal optic under EMP: completely out -> dense deterministic static/noise + "EMP · NO SIGNAL"
+        f.hud.drawCircleAA(Vector2{f.cx, f.cy}, radius, Color{12, 18, 24, 244});
+        const int bands = 28;
+        for (int i = 0; i < bands; ++i) {
+            const float yRel = -0.94f + 1.88f * (static_cast<float>(i) / static_cast<float>(bands - 1));
+            const float sy = f.cy + yRel * radius;
+            const float halfW = std::sqrt(std::max(0.0f, radius * radius - (sy - f.cy) * (sy - f.cy)));
+            if (halfW < 4.0f) continue;
+            const float noise = 0.5f + 0.5f * std::sin(f.empTick * 5.7f + static_cast<float>(i) * 9.13f);
+            const float sh = std::max(2.0f, (2.5f + 3.5f * noise) * f.m);
             const Color c = (i % 4 == 0) ? Color{85, 225, 255, 255} : Color{155, 175, 190, 255};
-            DrawRectangleRec(Rectangle{f.mx - halbB, sy - 0.5f * sh, 2.0f * halbB, sh},
-                             mitDeckkraft(c, (0.14f + 0.32f * rausch) * f.optikBild));
+            DrawRectangleRec(Rectangle{f.cx - halfW, sy - 0.5f * sh, 2.0f * halfW, sh},
+                             withAlpha(c, (0.14f + 0.32f * noise) * f.opticImage));
         }
         for (int i = 0; i < 42; ++i) {
-            const float a1 = std::sin(f.empTakt * 11.3f + static_cast<float>(i) * 4.71f);
-            const float a2 = std::cos(f.empTakt * 7.9f + static_cast<float>(i) * 6.23f);
-            const float sx = f.mx + a1 * 0.72f * radius;
-            const float sy = f.my + a2 * 0.72f * radius;
-            if ((sx - f.mx) * (sx - f.mx) + (sy - f.my) * (sy - f.my) > radius * radius * 0.85f) continue;
+            const float a1 = std::sin(f.empTick * 11.3f + static_cast<float>(i) * 4.71f);
+            const float a2 = std::cos(f.empTick * 7.9f + static_cast<float>(i) * 6.23f);
+            const float sx = f.cx + a1 * 0.72f * radius;
+            const float sy = f.cy + a2 * 0.72f * radius;
+            if ((sx - f.cx) * (sx - f.cx) + (sy - f.cy) * (sy - f.cy) > radius * radius * 0.85f) continue;
             const float sb = (12.0f + 28.0f * std::fabs(a2)) * f.m;
             const float sh = (3.0f + 4.0f * std::fabs(a1)) * f.m;
             DrawRectangleRec(Rectangle{sx - 0.5f * sb, sy - 0.5f * sh, sb, sh},
-                             mitDeckkraft(i % 3 == 0 ? Color{70, 235, 255, 255} : WEISS, 0.35f * f.optikBild));
+                             withAlpha(i % 3 == 0 ? Color{70, 235, 255, 255} : WHITE_COL, 0.35f * f.opticImage));
         }
-        const std::string keinSig = T("bosses.emp_no_signal", "EMP · NO SIGNAL");
-        const float sg = std::max(14.0f, 1.05f * f.mittel);
-        f.anzeige.text(keinSig, f.mx - 0.5f * f.anzeige.textBreite(keinSig, sg), f.my - 0.5f * sg, sg,
-                       mitDeckkraft(Color{110, 240, 255, 255}, 0.92f * f.optikBild));
+        const std::string noSig = T("bosses.emp_no_signal", "EMP · NO SIGNAL");
+        const float sg = std::max(14.0f, 1.05f * f.mediumFont);
+        f.hud.text(noSig, f.cx - 0.5f * f.hud.textWidth(noSig, sg), f.cy - 0.5f * sg, sg,
+                   withAlpha(Color{110, 240, 255, 255}, 0.92f * f.opticImage));
     } else {
-        const float ox = f.mx + (f.empAktiv ? f.empZitterX * 0.65f : 0.0f);
-        const float oy = f.my + (f.empAktiv ? f.empZitterY * 0.65f : 0.0f);
-        // Fadenkreuz: dünne Linien mit Lücke in der Mitte, dazu Striche für den Vorhalt.
-        const float optikDeck = f.optikBild * (f.empAussetzer ? 0.35f : 1.0f);
-        const Color linie = mitDeckkraft(waerme ? Color{235, 235, 235, 255} : Color{10, 10, 10, 255}, optikDeck);
-        const float dick = std::max(2.0f, 2.0f * f.m), duenn = std::max(1.0f, 1.2f * f.m);
-        const float luecke = 0.035f * radius;
-        DrawRectangleRec(Rectangle{ox - radius, oy - 0.5f * dick, radius * 0.55f, dick}, linie);
-        DrawRectangleRec(Rectangle{ox + radius * 0.45f, oy - 0.5f * dick, radius * 0.55f, dick}, linie);
-        DrawRectangleRec(Rectangle{ox - 0.5f * dick, oy + radius * 0.45f, dick, radius * 0.55f}, linie);
-        DrawRectangleRec(Rectangle{ox - radius * 0.45f, oy - 0.5f * duenn, radius * 0.45f - luecke, duenn}, linie);
-        DrawRectangleRec(Rectangle{ox + luecke, oy - 0.5f * duenn, radius * 0.45f - luecke, duenn}, linie);
-        DrawRectangleRec(Rectangle{ox - 0.5f * duenn, oy + luecke, duenn, radius * 0.45f - luecke}, linie);
-        DrawRectangleRec(Rectangle{ox - 0.5f * duenn, oy - radius * 0.30f, duenn, radius * 0.30f - luecke}, linie);
-        for (int i = 1; i <= 4; ++i) { // Striche unter der Mitte
+        const float ox = f.cx + (f.empActive ? f.empJitterX * 0.65f : 0.0f);
+        const float oy = f.cy + (f.empActive ? f.empJitterY * 0.65f : 0.0f);
+        // Reticle: thin lines with center gap, plus holdover ticks.
+        const float opticAlpha = f.opticImage * (f.empDropout ? 0.35f : 1.0f);
+        const Color line = withAlpha(thermal ? Color{235, 235, 235, 255} : Color{10, 10, 10, 255}, opticAlpha);
+        const float thick = std::max(2.0f, 2.0f * f.m), thin = std::max(1.0f, 1.2f * f.m);
+        const float gap = 0.035f * radius;
+        DrawRectangleRec(Rectangle{ox - radius, oy - 0.5f * thick, radius * 0.55f, thick}, line);
+        DrawRectangleRec(Rectangle{ox + radius * 0.45f, oy - 0.5f * thick, radius * 0.55f, thick}, line);
+        DrawRectangleRec(Rectangle{ox - 0.5f * thick, oy + radius * 0.45f, thick, radius * 0.55f}, line);
+        DrawRectangleRec(Rectangle{ox - radius * 0.45f, oy - 0.5f * thin, radius * 0.45f - gap, thin}, line);
+        DrawRectangleRec(Rectangle{ox + gap, oy - 0.5f * thin, radius * 0.45f - gap, thin}, line);
+        DrawRectangleRec(Rectangle{ox - 0.5f * thin, oy + gap, thin, radius * 0.45f - gap}, line);
+        DrawRectangleRec(Rectangle{ox - 0.5f * thin, oy - radius * 0.30f, thin, radius * 0.30f - gap}, line);
+        for (int i = 1; i <= 4; ++i) { // ticks below center
             const float y = oy + 0.07f * radius * static_cast<float>(i);
-            const float halb = (0.030f - 0.004f * static_cast<float>(i)) * radius;
-            DrawRectangleRec(Rectangle{ox - halb, y - 0.5f * duenn, 2.0f * halb, duenn}, linie);
+            const float half = (0.030f - 0.004f * static_cast<float>(i)) * radius;
+            DrawRectangleRec(Rectangle{ox - half, y - 0.5f * thin, 2.0f * half, thin}, line);
         }
-        f.anzeige.zeichneKreisAA(
+        f.hud.drawCircleAA(
             Vector2{ox, oy}, std::max(2.0f, 2.2f * f.m),
-            mitDeckkraft(f.empAktiv ? Color{80, 235, 255, 255} : (waerme ? Color{255, 255, 255, 255} : ROT), optikDeck));
-        if (f.empAktiv) {
-            // Elektronische Störstreifen im Visierglas während EMP
+            withAlpha(f.empActive ? Color{80, 235, 255, 255} : (thermal ? Color{255, 255, 255, 255} : RED_COL), opticAlpha));
+        if (f.empActive) {
+            // Electronic interference bands inside scope glass during EMP
             for (int i = 0; i < 6; ++i) {
-                const float ny = std::sin(f.empTakt * 3.1f + static_cast<float>(i) * 2.17f) * 0.82f;
-                const float sy = f.my + ny * radius;
-                const float halbB = std::sqrt(std::max(0.0f, radius * radius - (sy - f.my) * (sy - f.my)));
+                const float ny = std::sin(f.empTick * 3.1f + static_cast<float>(i) * 2.17f) * 0.82f;
+                const float sy = f.cy + ny * radius;
+                const float halfW = std::sqrt(std::max(0.0f, radius * radius - (sy - f.cy) * (sy - f.cy)));
                 const float sh = std::max(2.0f, (2.0f + static_cast<float>(i % 3) * 1.5f) * f.m);
-                DrawRectangleRec(Rectangle{f.mx - halbB, sy, 2.0f * halbB, sh},
-                                 mitDeckkraft(Color{95, 225, 255, 255}, (0.14f + 0.14f * f.empStaerke) * f.optikBild));
+                DrawRectangleRec(Rectangle{f.cx - halfW, sy, 2.0f * halfW, sh},
+                                 withAlpha(Color{95, 225, 255, 255}, (0.14f + 0.14f * f.empStrength) * f.opticImage));
             }
         }
-        const std::string zoom = TextFormat("%.1fx", sichtWaffe.zoom > 0.0f ? sichtWaffe.zoom : 1.0f);
-        f.anzeige.text(zoom, f.mx + 0.55f * basisRadius, f.my + 0.62f * basisRadius, f.klein,
-                       mitDeckkraft(waerme ? WEISS : Color{200, 200, 200, 255}, 0.8f * optikDeck));
+        const std::string zoom = TextFormat("%.1fx", viewWeapon.zoom > 0.0f ? viewWeapon.zoom : 1.0f);
+        f.hud.text(zoom, f.cx + 0.55f * baseRadius, f.cy + 0.62f * baseRadius, f.smallFont,
+                   withAlpha(thermal ? WHITE_COL : Color{200, 200, 200, 255}, 0.8f * opticAlpha));
     }
 }
 
-// --- Sniper-Einschub: Atem. Im Visier einer wackelnden Waffe zeigt ein schmaler Balken unter der Mitte, wie
-// viel Luft zum Anhalten (Sprint-Taste) da ist: blau beim Anhalten, rot, wenn sie ausgegangen ist.
-void zeichneSniperAtem(const HudFrame& f) {
-    const WaffenWerte& sichtWaffe = f.hwWerte;
-    const float sichtZielAnteil = f.hs.zielAnteil;
-    if (!f.sichtAktiv || (f.zuschauerHud && !f.hatVollZuschauer) || sichtWaffe.wackeln <= 0.0f || sichtZielAnteil <= 0.5f) {
+// --- Sniper breath bar: below center while aiming a swaying weapon ---
+void drawSniperBreath(const HudFrame& f) {
+    const WeaponValues& viewWeapon = f.hwValues;
+    const float viewAdsRatio = f.hs.adsRatio;
+    if (!f.sightActive || (f.spectatorHud && !f.hasFullSpectator) || viewWeapon.sway <= 0.0f || viewAdsRatio <= 0.5f) {
         return;
     }
 
-    const float sichtbar = sanft((sichtZielAnteil - 0.5f) / 0.3f);
-    const float b = 120.0f * f.m, h = std::max(3.0f, 5.0f * f.m);
-    // Rechts unter der Mitte, neben dem senkrechten Strich (frei von Hilfetext und Munitionsanzeige).
-    const float r = 0.44f * static_cast<float>(f.hoehe);
-    const float x = f.mx + 0.10f * r, y = f.my + 0.22f * r;
-    const Color farbe = f.hs.atemHaelt       ? Color{120, 190, 255, 255}
-                        : f.hs.atemNot > 0.0f ? Color{230, 70, 60, 255}
-                                              : Color{225, 225, 225, 255};
-    DrawRectangleRec(Rectangle{x - 1.0f, y - 1.0f, b + 2.0f, h + 2.0f}, mitDeckkraft(Color{0, 0, 0, 255}, 0.55f * sichtbar));
-    DrawRectangleRec(Rectangle{x, y, b * std::clamp(f.hs.atem, 0.0f, 1.0f), h}, mitDeckkraft(farbe, 0.85f * sichtbar));
-    if (!f.zuschauerHud && !f.hs.atemHaelt && f.hs.atemNot <= 0.0f) {
-        const int sprintCode = f.e ? f.e->tasten[static_cast<std::size_t>(Aktion::Sprinten)] : standardTaste(Aktion::Sprinten);
-        const std::string atemText = Tf("hud.hold_breath", "{0}: Hold Breath", {tasteAnzeigeName(sprintCode)});
-        f.anzeige.text(atemText, x, y + h + 4.0f * f.m, f.klein, mitDeckkraft(Color{210, 210, 210, 255}, 0.6f * sichtbar));
+    const float visible = smoothstep((viewAdsRatio - 0.5f) / 0.3f);
+    const float w = 120.0f * f.m, h = std::max(3.0f, 5.0f * f.m);
+    // Right below center, next to the vertical line (clear of hint text and ammo).
+    const float r = 0.44f * static_cast<float>(f.height);
+    const float x = f.cx + 0.10f * r, y = f.cy + 0.22f * r;
+    const Color color = f.hs.holdingBreath     ? Color{120, 190, 255, 255}
+                        : f.hs.breathExhausted > 0.0f ? Color{230, 70, 60, 255}
+                                                  : Color{225, 225, 225, 255};
+    DrawRectangleRec(Rectangle{x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f}, withAlpha(Color{0, 0, 0, 255}, 0.55f * visible));
+    DrawRectangleRec(Rectangle{x, y, w * std::clamp(f.hs.breath, 0.0f, 1.0f), h}, withAlpha(color, 0.85f * visible));
+    if (!f.spectatorHud && !f.hs.holdingBreath && f.hs.breathExhausted <= 0.0f) {
+        const int sprintCode = f.e ? f.e->keys[static_cast<std::size_t>(KeyAction::Sprint)] : defaultKey(KeyAction::Sprint);
+        const std::string breathText = Tf("hud.hold_breath", "{0}: Hold Breath", {keyDisplayName(sprintCode)});
+        f.hud.text(breathText, x, y + h + 4.0f * f.m, f.smallFont, withAlpha(Color{210, 210, 210, 255}, 0.6f * visible));
     }
 }
 
-// --- Rotpunkt und Holo: Leuchtpunkt in der Bildmitte, sobald man durch das Visier schaut (bei EMP erloschen!) ---
-void zeichneRotpunktUndHolo(const HudFrame& f) {
-    const WaffenWerte& sichtWaffe = f.hwWerte;
-    if (!f.sichtAktiv || f.empAktiv || (sichtWaffe.optik != OptikArt::Rotpunkt && sichtWaffe.optik != OptikArt::Holo)) {
+// --- Red Dot and Holo: illuminated reticle at screen center when aiming (off under EMP!) ---
+void drawRedDotAndHolo(const HudFrame& f) {
+    const WeaponValues& viewWeapon = f.hwValues;
+    if (!f.sightActive || f.empActive || (viewWeapon.optic != OpticKind::RedDot && viewWeapon.optic != OpticKind::Holo)) {
         return;
     }
 
-    const float sichtbarPunkt =
-        sanft((f.hs.zielAnteil - 0.55f) / 0.35f) * ((!f.zuschauerSicht || f.hatVollZuschauer) && f.hw.laedtNach ? 0.0f : 1.0f);
-    if (sichtbarPunkt <= 0.01f) return;
+    const float dotVisible =
+        smoothstep((f.hs.adsRatio - 0.55f) / 0.35f) * ((!f.spectatorView || f.hasFullSpectator) && f.hw.reloading ? 0.0f : 1.0f);
+    if (dotVisible <= 0.01f) return;
 
-    const float empPunktDeck = f.empAktiv ? (f.empAussetzer ? 0.14f : (0.65f + 0.35f * (1.0f - f.empStaerke))) : 1.0f;
-    const float rx = f.mx + f.empZitterX;
-    const float ry = f.my + f.empZitterY;
-    const Color hell = mitDeckkraft(Color{255, 40, 30, 255}, sichtbarPunkt * empPunktDeck);
-    if (sichtWaffe.optik == OptikArt::Holo) {
-        // Ammar, 24.11.2026, mit einem Bild als Vorlage: „Mach das Bild auch so bitte und verkleinere es
-        // deutlich vom jetzigen Stand“. Der Kreis ist unten links und rechts offen, dazwischen sitzt ein
-        // kurzer Bogen mit dem unteren Strich; in der Mitte der Zielpunkt und ein zweiter Punkt darunter.
-        // Halbmesser HOLO_RADIUS statt 20: Der Kreis mit seinen Strichen passt so in das neue flache Fenster.
-        // (raylib misst Winkel ab „rechts“ im Uhrzeigersinn: 90 Grad ist unten.)
+    const float empDotAlpha = f.empActive ? (f.empDropout ? 0.14f : (0.65f + 0.35f * (1.0f - f.empStrength))) : 1.0f;
+    const float rx = f.cx + f.empJitterX;
+    const float ry = f.cy + f.empJitterY;
+    const Color bright = withAlpha(Color{255, 40, 30, 255}, dotVisible * empDotAlpha);
+    if (viewWeapon.optic == OpticKind::Holo) {
+        // Open-bottom ring with lower arc + 4 ticks + center dot and lower holdover dot.
+        // (raylib measures angles clockwise from "right": 90 deg is down.)
         constexpr float HOLO_RADIUS = 10.0f;
         const float r = HOLO_RADIUS * f.m;
-        const float dicke = std::max(1.5f, 0.11f * r);
-        const Vector2 mitte{rx, ry};
-        if (f.empAktiv && !f.empAussetzer) {
-            const Color geist = mitDeckkraft(Color{70, 225, 255, 255}, sichtbarPunkt * 0.45f * f.empStaerke);
-            f.anzeige.zeichneRingAA(Vector2{rx - f.empZitterX * 1.5f, ry}, r - 0.5f * dicke, r + 0.5f * dicke, 125.0f, 415.0f, geist);
+        const float thickness = std::max(1.5f, 0.11f * r);
+        const Vector2 center{rx, ry};
+        if (f.empActive && !f.empDropout) {
+            const Color ghost = withAlpha(Color{70, 225, 255, 255}, dotVisible * 0.45f * f.empStrength);
+            f.hud.drawRingAA(Vector2{rx - f.empJitterX * 1.5f, ry}, r - 0.5f * thickness, r + 0.5f * thickness, 125.0f, 415.0f, ghost);
         }
-        f.anzeige.zeichneRingAA(mitte, r - 0.5f * dicke, r + 0.5f * dicke, 125.0f, 415.0f, hell);
-        f.anzeige.zeichneRingAA(mitte, r - 0.5f * dicke, r + 0.5f * dicke, 77.0f, 103.0f, hell);
-        for (int i = 0; i < 4; ++i) { // vier kurze Striche am Kreis
+        f.hud.drawRingAA(center, r - 0.5f * thickness, r + 0.5f * thickness, 125.0f, 415.0f, bright);
+        f.hud.drawRingAA(center, r - 0.5f * thickness, r + 0.5f * thickness, 77.0f, 103.0f, bright);
+        for (int i = 0; i < 4; ++i) { // four short ticks on the ring
             const float wx = i == 0 ? 1.0f : (i == 1 ? -1.0f : 0.0f), wy = i == 2 ? 1.0f : (i == 3 ? -1.0f : 0.0f);
-            f.anzeige.zeichneLinieAA(Vector2{rx + wx * r, ry + wy * r}, Vector2{rx + wx * 1.24f * r, ry + wy * 1.24f * r},
-                                     dicke, hell);
+            f.hud.drawLineAA(Vector2{rx + wx * r, ry + wy * r}, Vector2{rx + wx * 1.24f * r, ry + wy * 1.24f * r},
+                             thickness, bright);
         }
-        const float punkt = std::max(1.2f, 0.07f * r);
-        f.anzeige.zeichneKreisAA(mitte, punkt, hell);
-        // Bei kleinen Auflösungen (1920 x 1080) flössen die zwei Punkte sonst ineinander.
-        f.anzeige.zeichneKreisAA(Vector2{rx, ry + std::max(0.31f * r, 2.0f * punkt + 1.6f)}, punkt, hell);
+        const float dot = std::max(1.2f, 0.07f * r);
+        f.hud.drawCircleAA(center, dot, bright);
+        // Keep the two dots separated at lower resolutions (1920x1080).
+        f.hud.drawCircleAA(Vector2{rx, ry + std::max(0.31f * r, 2.0f * dot + 1.6f)}, dot, bright);
     } else {
-        // Ammar, 22.11.2026: Der Punkt war viel zu dick (Halbmesser 3,4 plus Schein 7) und verdeckte auf
-        // Entfernung das Ziel. Jetzt ein kleiner, scharfer Punkt ohne Schein (der Schein ließ ihn blass wirken).
-        // So klein wird ein Kreis nur lückenhaft gezeichnet (er sah durchsichtig aus); deshalb ein voll
-        // deckendes Quadrat, genau auf die Bildpunkte gelegt (Ammar: „ein kleines bisschen dicker“; bei
-        // 2560 x 1440 jetzt 4 x 4 statt 3 x 3 Punkte).
+        // Sharp opaque square dot aligned to pixel grid.
         const float d = std::max(3.0f, std::round(3.0f * f.m));
-        if (f.empAktiv && !f.empAussetzer) {
-            DrawRectangleRec(Rectangle{std::floor(rx - f.empZitterX * 1.6f - 0.5f * d), std::floor(ry - 0.5f * d), d, d},
-                             mitDeckkraft(Color{70, 225, 255, 255}, sichtbarPunkt * 0.55f * f.empStaerke));
+        if (f.empActive && !f.empDropout) {
+            DrawRectangleRec(Rectangle{std::floor(rx - f.empJitterX * 1.6f - 0.5f * d), std::floor(ry - 0.5f * d), d, d},
+                             withAlpha(Color{70, 225, 255, 255}, dotVisible * 0.55f * f.empStrength));
         }
-        DrawRectangleRec(Rectangle{std::floor(rx - 0.5f * d), std::floor(ry - 0.5f * d), d, d}, hell);
+        DrawRectangleRec(Rectangle{std::floor(rx - 0.5f * d), std::floor(ry - 0.5f * d), d, d}, bright);
     }
 }
 
-// --- Schadenszahlen (im Schießstand immer, im Wellen-Modus wenn in den Einstellungen an) ---
-void zeichneSchadenszahlen(const HudFrame& f) {
-    if (!f.schiessstand && !(f.e && f.e->schadenszahlen)) return;
+// --- Damage numbers (always in firing range, in wave mode if enabled in settings) ---
+void drawDamageNumbers(const HudFrame& f) {
+    if (!f.isRange && !(f.e && f.e->damageNumbers)) return;
 
-    for (const SchadenZahl& zahl : f.z.anzeige.zahlen) {
+    for (const DamageNumber& num : f.s.hud.numbers) {
         float bx = 0.0f, by = 0.0f;
-        if (!projiziere(f.kamera, f.seitenverhaeltnis, zahl.ort + Vec3{0.0f, 0.15f + 0.5f * zahl.alter, 0.0f}, &bx, &by)) {
+        if (!projectPoint(f.camera, f.aspectRatio, num.pos + Vec3{0.0f, 0.15f + 0.5f * num.age, 0.0f}, &bx, &by)) {
             continue;
         }
-        const float deckkraft = 1.0f - sanft((zahl.alter - 0.7f) / 0.4f);
-        const float groesse = (zahl.kill ? 1.25f : 1.0f) * f.mittel * (1.0f + 0.35f * (1.0f - sanft(zahl.alter / 0.12f)));
-        const std::string inhalt = schadenText(zahl.schaden);
-        const Color farbe = zahl.brand ? BRANDFARBE : (zahl.kill ? ROT : (zahl.kopf ? f.gelb : WEISS));
-        // Zahlen an verschiedenen Zielen leicht versetzen, damit sie sich in der Ferne nicht überdecken.
-        const float stufe = static_cast<float>((zahl.ziel < 0 ? 0 : zahl.ziel) % 4);
-        f.anzeige.text(inhalt, bx * static_cast<float>(f.breite) - 0.5f * f.anzeige.textBreite(inhalt, groesse),
-                       by * static_cast<float>(f.hoehe) - groesse * (1.0f + 0.9f * stufe), groesse,
-                       mitDeckkraft(farbe, deckkraft));
+        const float alpha = 1.0f - smoothstep((num.age - 0.7f) / 0.4f);
+        const float size = (num.kill ? 1.25f : 1.0f) * f.mediumFont * (1.0f + 0.35f * (1.0f - smoothstep(num.age / 0.12f)));
+        const std::string content = damageText(num.damage);
+        const Color color = num.burn ? FIRE_COL : (num.kill ? RED_COL : (num.head ? f.yellow : WHITE_COL));
+        // Offset numbers on different targets slightly so they don't overlap at distance.
+        const float step = static_cast<float>((num.target < 0 ? 0 : num.target) % 4);
+        f.hud.text(content, bx * static_cast<float>(f.width) - 0.5f * f.hud.textWidth(content, size),
+                   by * static_cast<float>(f.height) - size * (1.0f + 0.9f * step), size,
+                   withAlpha(color, alpha));
     }
 }
 
-// --- Rotes Aufblitzen und roter Rand bei Schaden und wenig Gesundheit ---
-void zeichneSchadensRand(const HudFrame& f) {
-    const float verlust = 1.0f - f.hs.gesundheit / std::max(f.hs.gesundheitMax, 1.0f);
-    const float rotRand =
-        std::clamp((verlust - 0.25f) * 0.9f, 0.0f, 0.6f) + (f.zuschauerHud ? 0.0f : 0.30f * f.z.anzeige.schadenBlitz);
-    if (rotRand <= 0.01f || !f.hudAktiv || f.hs.tot) return;
+// --- Red flash and vignette on damage and low health ---
+void drawDamageVignette(const HudFrame& f) {
+    const float loss = 1.0f - f.hs.health / std::max(f.hs.healthMax, 1.0f);
+    const float redEdge =
+        std::clamp((loss - 0.25f) * 0.9f, 0.0f, 0.6f) + (f.spectatorHud ? 0.0f : 0.30f * f.s.hud.damageFlash);
+    if (redEdge <= 0.01f || !f.hudActive || f.hs.dead) return;
 
-    const Color aussen = mitDeckkraft(Color{190, 0, 0, 255}, rotRand);
-    const Color innen = Color{190, 0, 0, 0};
-    const int dicke = static_cast<int>(0.20f * static_cast<float>(f.hoehe));
-    DrawRectangleGradientV(0, 0, f.breite, dicke, aussen, innen);
-    DrawRectangleGradientV(0, f.hoehe - dicke, f.breite, dicke, innen, aussen);
-    DrawRectangleGradientH(0, 0, dicke, f.hoehe, aussen, innen);
-    DrawRectangleGradientH(f.breite - dicke, 0, dicke, f.hoehe, innen, aussen);
+    const Color outer = withAlpha(Color{190, 0, 0, 255}, redEdge);
+    const Color inner = Color{190, 0, 0, 0};
+    const int thickness = static_cast<int>(0.20f * static_cast<float>(f.height));
+    DrawRectangleGradientV(0, 0, f.width, thickness, outer, inner);
+    DrawRectangleGradientV(0, f.height - thickness, f.width, thickness, inner, outer);
+    DrawRectangleGradientH(0, 0, thickness, f.height, outer, inner);
+    DrawRectangleGradientH(f.width - thickness, 0, thickness, f.height, inner, outer);
 }
 
-// --- Schadensrichtung & Entdeckt-Marken (fallen unter EMP aus) ---
-void zeichneSchadensUndEntdecktBogen(const HudFrame& f) {
-    if (f.empAktiv) return;
+// --- Damage direction & detection arcs (disabled under EMP) ---
+void drawDamageAndDetectArcs(const HudFrame& f) {
+    if (f.empActive) return;
 
-    for (const SchadenRichtung& schaden : f.z.anzeige.schaden) {
-        const float d = winkelUnterschied(f.kameraGier, schaden.gier); // plus = der Schütze steht links
-        // Bildschirm: oben = vor mir, links = links von mir. raylib misst Winkel ab "rechts" im Uhrzeigersinn.
-        const float bildWinkel = std::atan2(-std::cos(d), -std::sin(d)) * 180.0f / PI;
-        const float deckkraft = 0.85f * (1.0f - sanft(schaden.alter / 1.2f));
-        const float radius = 0.17f * static_cast<float>(f.hoehe);
-        f.anzeige.zeichneRingAA(Vector2{f.mx, f.my}, radius, radius + 14.0f * f.m, bildWinkel - 16.0f, bildWinkel + 16.0f,
-                                mitDeckkraft(ROT, deckkraft));
+    for (const DamageIndicator& dmg : f.s.hud.damage) {
+        const float d = angleDiff(f.cameraYaw, dmg.yaw); // positive = shooter is to the left
+        // Screen: top = ahead, left = left of player. raylib measures angles clockwise from "right".
+        const float screenAngle = std::atan2(-std::cos(d), -std::sin(d)) * 180.0f / PI;
+        const float alpha = 0.85f * (1.0f - smoothstep(dmg.age / 1.2f));
+        const float radius = 0.17f * static_cast<float>(f.height);
+        f.hud.drawRingAA(Vector2{f.cx, f.cy}, radius, radius + 14.0f * f.m, screenAngle - 16.0f, screenAngle + 16.0f,
+                         withAlpha(RED_COL, alpha));
     }
 
-    // --- Entdeckt (M3): gelbe Marke in Richtung des Gegners, der dich gerade bemerkt hat ---
-    for (const SchadenRichtung& marke : f.z.anzeige.entdeckt) {
-        const float d = winkelUnterschied(f.kameraGier, marke.gier);
-        const float bildWinkel = std::atan2(-std::cos(d), -std::sin(d)) * 180.0f / PI;
-        const float deckkraft = 0.9f * (1.0f - sanft((marke.alter - 0.8f) / 0.7f));
-        const float radius = 0.21f * static_cast<float>(f.hoehe);
-        f.anzeige.zeichneRingAA(Vector2{f.mx, f.my}, radius, radius + 9.0f * f.m, bildWinkel - 9.0f, bildWinkel + 9.0f,
-                                mitDeckkraft(f.gelb, deckkraft));
+    // --- Detected: yellow arc toward the enemy that just spotted you ---
+    for (const DamageIndicator& mark : f.s.hud.detected) {
+        const float d = angleDiff(f.cameraYaw, mark.yaw);
+        const float screenAngle = std::atan2(-std::cos(d), -std::sin(d)) * 180.0f / PI;
+        const float alpha = 0.9f * (1.0f - smoothstep((mark.age - 0.8f) / 0.7f));
+        const float radius = 0.21f * static_cast<float>(f.height);
+        f.hud.drawRingAA(Vector2{f.cx, f.cy}, radius, radius + 9.0f * f.m, screenAngle - 9.0f, screenAngle + 9.0f,
+                         withAlpha(f.yellow, alpha));
     }
 }
 
-// --- Granatwarnung (M3): eine Gegnergranate liegt in der Nähe ----------------------
-void zeichneGranatWarnung(const HudFrame& f) {
-    bool warnung = false;
-    for (const Granate& g : f.z.granaten) {
-        // Nur Handgranaten der Gegner bekommen die HUD-Warnung – Werfer-Granaten des Grenadiers und Shurikens
-        // des Phantoms erkennt man an Klang, Spur und Projektil.
-        if (!g.vomGegner || g.art == GRANATE_WERFER || g.art == GRANATE_SHURIKEN || !f.hudAktiv || f.hs.tot) continue;
-        const Vec3 d3 = g.ort - f.hs.ort;
-        const float entfernung = laenge(d3);
-        if (entfernung > 10.0f) continue;
-        warnung = true;
-        const float d = winkelUnterschied(f.kameraGier, std::atan2(d3.x, d3.z));
-        const float bild = std::atan2(-std::cos(d), -std::sin(d));
-        const float r = 0.26f * static_cast<float>(f.hoehe);
-        const Vector2 p{f.mx + std::cos(bild) * r, f.my + std::sin(bild) * r};
-        const float blinken = 0.65f + 0.35f * std::sin(static_cast<float>(f.spielzeit) * 18.0f);
-        f.anzeige.zeichneKreisAA(p, 17.0f * f.m, mitDeckkraft(Color{40, 20, 10, 200}, blinken));
-        f.anzeige.zeichneRingAA(p, 15.0f * f.m, 18.0f * f.m, 0.0f, 360.0f, mitDeckkraft(ROT, blinken));
-        f.anzeige.text("!", p.x - 0.5f * f.anzeige.textBreite("!", f.mittel), p.y - 0.55f * f.mittel, f.mittel,
-                       mitDeckkraft(f.gelb, blinken));
+// --- Grenade warning: an enemy grenade is nearby ---
+void drawGrenadeWarning(const HudFrame& f) {
+    bool warning = false;
+    for (const Grenade& g : f.s.grenades) {
+        // Only enemy hand grenades get the HUD warning; Grenadier launcher rounds and Phantom shurikens
+        // are telegraphed by sound, trail, and projectile.
+        if (!g.fromEnemy || g.kind == GRENADE_LAUNCHER || g.kind == GRENADE_SHURIKEN || !f.hudActive || f.hs.dead) continue;
+        const Vec3 d3 = g.pos - f.hs.pos;
+        const float dist = length(d3);
+        if (dist > 10.0f) continue;
+        warning = true;
+        const float d = angleDiff(f.cameraYaw, std::atan2(d3.x, d3.z));
+        const float screen = std::atan2(-std::cos(d), -std::sin(d));
+        const float r = 0.26f * static_cast<float>(f.height);
+        const Vector2 p{f.cx + std::cos(screen) * r, f.cy + std::sin(screen) * r};
+        const float blink = 0.65f + 0.35f * std::sin(static_cast<float>(f.gameTime) * 18.0f);
+        f.hud.drawCircleAA(p, 17.0f * f.m, withAlpha(Color{40, 20, 10, 200}, blink));
+        f.hud.drawRingAA(p, 15.0f * f.m, 18.0f * f.m, 0.0f, 360.0f, withAlpha(RED_COL, blink));
+        f.hud.text("!", p.x - 0.5f * f.hud.textWidth("!", f.mediumFont), p.y - 0.55f * f.mediumFont, f.mediumFont,
+                   withAlpha(f.yellow, blink));
     }
-    if (warnung) {
+    if (warning) {
         const std::string t = Tw("Grenade!");
-        f.anzeige.text(t, f.mx - 0.5f * f.anzeige.textBreite(t, f.mittel), f.my - 120.0f * f.m, f.mittel, ROT);
+        f.hud.text(t, f.cx - 0.5f * f.hud.textWidth(t, f.mediumFont), f.cy - 120.0f * f.m, f.mediumFont, RED_COL);
     }
 }
 
-// --- Letzte 3 Gegner: kleine, klare Pfeilindikation (im Bild über dem Gegner, außerhalb am Ring; im Hardcore & während Kommandant VEX ausgeblendet) ---
-void zeichneLetzteDreiGegner(const HudFrame& f) {
-    const bool vexAnkuendigungAktiv =
-        f.zusatz.vexAnkuendigungSeit >= 0.0f && f.zusatz.vexAnkuendigungSeit < 5.0f &&
-        !(f.zusatz.vexBesiegtSeit >= 0.0f && f.zusatz.vexBesiegtSeit < f.zusatz.vexAnkuendigungSeit);
-    if (f.hc || !f.hudAktiv || f.hs.tot || f.zusatz.scoreboardOffen || f.z.vex.aktiv || f.z.vex.landungAktiv ||
-        vexAnkuendigungAktiv || f.z.wellen.phase != WellenPhase::Kampf || f.z.wellen.uebrig <= 0 || f.z.wellen.uebrig > 3) {
+// --- Last 3 enemies: small, clear arrow indicator (in view above enemy, off-screen on ring; hidden in hardcore & during Commander VEX) ---
+void drawLastThreeEnemies(const HudFrame& f) {
+    const bool vexAnnounceActive =
+        f.extras.vexAnnounceSince >= 0.0f && f.extras.vexAnnounceSince < 5.0f &&
+        !(f.extras.vexDefeatedSince >= 0.0f && f.extras.vexDefeatedSince < f.extras.vexAnnounceSince);
+    if (f.hc || !f.hudActive || f.hs.dead || f.extras.scoreboardOpen || f.s.vex.active || f.s.vex.landingActive ||
+        vexAnnounceActive || f.s.waves.phase != WavePhase::Combat || f.s.waves.left <= 0 || f.s.waves.left > 3) {
         return;
     }
 
-    int lebende = 0;
-    bool vexLebt = false;
-    for (const SoldatZustand& g : f.z.soldaten) {
-        if (!g.lebt || g.puppe) continue;
-        if (g.typ == GegnerTyp::KommandantVex) {
-            vexLebt = true;
+    int alive = 0;
+    bool vexAlive = false;
+    for (const SoldierState& e : f.s.soldiers) {
+        if (!e.alive || e.dummy) continue;
+        if (e.type == EnemyType::CommanderVex) {
+            vexAlive = true;
             break;
         }
-        ++lebende;
+        ++alive;
     }
-    if (vexLebt || lebende <= 0 || lebende > 3) return;
+    if (vexAlive || alive <= 0 || alive > 3) return;
 
-    const Mat4 camMat = kameraLage(f.kamera);
-    const Vec3 camRechts{camMat.m[0], camMat.m[1], camMat.m[2]};
-    const Vec3 camOben{camMat.m[4], camMat.m[5], camMat.m[6]};
-    const Vec3 camVorn{camMat.m[8], camMat.m[9], camMat.m[10]};
-    const float halb = std::tan(gradZuBogen(f.kamera.sichtfeldGrad) * 0.5f);
-    const float aspekt = std::max(f.seitenverhaeltnis, 0.1f);
-    const float randMarginX = 64.0f * f.m;
-    const float randMarginY = 64.0f * f.m;
-    const float rxRing = std::min(0.37f * static_cast<float>(f.breite), 0.43f * static_cast<float>(f.breite) - 70.0f * f.m);
-    const float ryRing = 0.35f * static_cast<float>(f.hoehe);
-    const Color pfeilFarbe{255, 114, 62, 238};
-    const Color pfeilRand{12, 16, 22, 200};
-    const Color distFarbe{255, 228, 205, 230};
-    const float distG = std::max(13.0f, std::round(0.74f * f.klein));
+    const Mat4 camMat = cameraTransform(f.camera);
+    const Vec3 camRight{camMat.m[0], camMat.m[1], camMat.m[2]};
+    const Vec3 camUp{camMat.m[4], camMat.m[5], camMat.m[6]};
+    const Vec3 camFwd{camMat.m[8], camMat.m[9], camMat.m[10]};
+    const float halfTan = std::tan(degToRad(f.camera.fovDeg) * 0.5f);
+    const float aspect = std::max(f.aspectRatio, 0.1f);
+    const float edgeMarginX = 64.0f * f.m;
+    const float edgeMarginY = 64.0f * f.m;
+    const float rxRing = std::min(0.37f * static_cast<float>(f.width), 0.43f * static_cast<float>(f.width) - 70.0f * f.m);
+    const float ryRing = 0.35f * static_cast<float>(f.height);
+    const Color arrowColor{255, 114, 62, 238};
+    const Color arrowBorder{12, 16, 22, 200};
+    const Color distColor{255, 228, 205, 230};
+    const float distG = std::max(13.0f, std::round(0.74f * f.smallFont));
 
-    for (const SoldatZustand& g : f.z.soldaten) {
-        if (!g.lebt || g.puppe) continue;
-        const float kopfY = g.typ == GegnerTyp::KommandantVex
-                                ? (2.22f * std::max(1.0f, g.figur.fuelle))
-                                : (g.typ == GegnerTyp::Juggernaut ? 2.26f
-                                : (g.typ == GegnerTyp::Pyromane ? 2.18f : 2.08f));
-        const Vec3 zielOrt = g.figur.pos + Vec3{0.0f, kopfY, 0.0f};
-        const float entf = laenge(g.figur.pos - f.hs.ort);
-        const std::string entfText = std::to_string(static_cast<int>(std::lround(entf))) + "m";
-        const Vec3 d = zielOrt - f.kamera.auge;
-        const float rx = skalar(d, camRechts);
-        const float ry = skalar(d, camOben);
-        const float rz = skalar(d, camVorn);
+    for (const SoldierState& e : f.s.soldiers) {
+        if (!e.alive || e.dummy) continue;
+        const float headY = e.type == EnemyType::CommanderVex
+                                ? (2.22f * std::max(1.0f, e.figure.bulk))
+                                : (e.type == EnemyType::Juggernaut ? 2.26f
+                                : (e.type == EnemyType::Pyro ? 2.18f : 2.08f));
+        const Vec3 targetPos = e.figure.pos + Vec3{0.0f, headY, 0.0f};
+        const float dist = length(e.figure.pos - f.hs.pos);
+        const std::string distText = std::to_string(static_cast<int>(std::lround(dist))) + "m";
+        const Vec3 d = targetPos - f.camera.eye;
+        const float rx = dot(d, camRight);
+        const float ry = dot(d, camUp);
+        const float rz = dot(d, camFwd);
 
-        bool imBild = false;
+        bool onScreen = false;
         float sx = 0.0f, sy = 0.0f;
         if (rz > 0.1f) {
-            const float nx = rx / (rz * halb * aspekt);
-            const float ny = ry / (rz * halb);
-            sx = (0.5f + 0.5f * nx) * static_cast<float>(f.breite);
-            sy = (0.5f - 0.5f * ny) * static_cast<float>(f.hoehe);
-            if (sx >= randMarginX && sx <= static_cast<float>(f.breite) - randMarginX &&
-                sy >= randMarginY && sy <= static_cast<float>(f.hoehe) - randMarginY) {
-                imBild = true;
+            const float nx = rx / (rz * halfTan * aspect);
+            const float ny = ry / (rz * halfTan);
+            sx = (0.5f + 0.5f * nx) * static_cast<float>(f.width);
+            sy = (0.5f - 0.5f * ny) * static_cast<float>(f.height);
+            if (sx >= edgeMarginX && sx <= static_cast<float>(f.width) - edgeMarginX &&
+                sy >= edgeMarginY && sy <= static_cast<float>(f.height) - edgeMarginY) {
+                onScreen = true;
             }
         }
 
-        if (imBild) {
-            // Im Sichtfeld: kleiner Pfeil nach unten über dem Gegner (auch durch Wände sichtbar) + Entfernung.
-            const float mitteAbst = std::hypot(sx - f.mx, sy - f.my);
-            const float deck = std::clamp((mitteAbst - 18.0f * f.m) / (48.0f * f.m), 0.30f, 1.0f);
-            const float halbB = 6.5f * f.m;
-            const float hPfeil = 9.0f * f.m;
+        if (onScreen) {
+            // In view: small downward arrow above enemy (visible through walls) + distance.
+            const float centerDist = std::hypot(sx - f.cx, sy - f.cy);
+            const float alpha = std::clamp((centerDist - 18.0f * f.m) / (48.0f * f.m), 0.30f, 1.0f);
+            const float halfW = 6.5f * f.m;
+            const float hArrow = 9.0f * f.m;
             const float tipY = sy - 6.0f * f.m;
-            f.anzeige.zeichneDreieckAA(Vector2{sx, tipY + 2.0f * f.m},
-                                       Vector2{sx - halbB - 2.0f * f.m, tipY - hPfeil - 1.5f * f.m},
-                                       Vector2{sx + halbB + 2.0f * f.m, tipY - hPfeil - 1.5f * f.m},
-                                       mitDeckkraft(pfeilRand, deck));
-            f.anzeige.zeichneDreieckAA(Vector2{sx, tipY},
-                                       Vector2{sx - halbB, tipY - hPfeil},
-                                       Vector2{sx + halbB, tipY - hPfeil},
-                                       mitDeckkraft(pfeilFarbe, deck));
-            const float tb = f.anzeige.textBreite(entfText, distG);
-            f.anzeige.text(entfText, sx - 0.5f * tb, tipY - hPfeil - distG - 3.0f * f.m, distG, mitDeckkraft(distFarbe, deck));
+            f.hud.drawTriangleAA(Vector2{sx, tipY + 2.0f * f.m},
+                                 Vector2{sx - halfW - 2.0f * f.m, tipY - hArrow - 1.5f * f.m},
+                                 Vector2{sx + halfW + 2.0f * f.m, tipY - hArrow - 1.5f * f.m},
+                                 withAlpha(arrowBorder, alpha));
+            f.hud.drawTriangleAA(Vector2{sx, tipY},
+                                 Vector2{sx - halfW, tipY - hArrow},
+                                 Vector2{sx + halfW, tipY - hArrow},
+                                 withAlpha(arrowColor, alpha));
+            const float tw = f.hud.textWidth(distText, distG);
+            f.hud.text(distText, sx - 0.5f * tw, tipY - hArrow - distG - 3.0f * f.m, distG, withAlpha(distColor, alpha));
         } else {
-            // Außerhalb des Sichtfelds (links, rechts, oben, unten, hinter der Kamera):
-            // Scharfer Richtungspfeil auf einem elliptischen HUD-Ring.
+            // Off-screen (left, right, top, bottom, behind camera):
+            // Sharp directional arrow on an elliptical HUD ring.
             float dirX = 0.0f, dirY = 1.0f;
             if (rz > 0.05f) {
-                dirX = rx / (rz * halb * aspekt);
-                dirY = -ry / (rz * halb);
+                dirX = rx / (rz * halfTan * aspect);
+                dirY = -ry / (rz * halfTan);
             } else {
-                dirX = rx / aspekt;
+                dirX = rx / aspect;
                 dirY = -ry;
                 if (std::hypot(dirX, dirY) < 0.25f * std::fabs(rz)) {
                     dirY = std::max(dirY, 0.35f * std::fabs(rz));
@@ -385,172 +377,172 @@ void zeichneLetzteDreiGegner(const HudFrame& f) {
                 dirX = 0.0f;
                 dirY = 1.0f;
             }
-            const Vector2 pos{f.mx + dirX * rxRing, f.my + dirY * ryRing};
+            const Vector2 pos{f.cx + dirX * rxRing, f.cy + dirY * ryRing};
             const Vector2 fwd{dirX, dirY};
             const Vector2 perp{-dirY, dirX};
-            const float lVorn = 11.5f * f.m;
-            const float lHinten = 6.5f * f.m;
-            const float halbB = 7.5f * f.m;
-            const Vector2 tipS{pos.x + fwd.x * (lVorn + 2.2f * f.m), pos.y + fwd.y * (lVorn + 2.2f * f.m)};
-            const Vector2 lS{pos.x - fwd.x * (lHinten + 1.6f * f.m) + perp.x * (halbB + 2.2f * f.m),
-                             pos.y - fwd.y * (lHinten + 1.6f * f.m) + perp.y * (halbB + 2.2f * f.m)};
-            const Vector2 rS{pos.x - fwd.x * (lHinten + 1.6f * f.m) - perp.x * (halbB + 2.2f * f.m),
-                             pos.y - fwd.y * (lHinten + 1.6f * f.m) - perp.y * (halbB + 2.2f * f.m)};
-            f.anzeige.zeichneDreieckAA(tipS, lS, rS, pfeilRand);
-            const Vector2 tip{pos.x + fwd.x * lVorn, pos.y + fwd.y * lVorn};
-            const Vector2 lP{pos.x - fwd.x * lHinten + perp.x * halbB, pos.y - fwd.y * lHinten + perp.y * halbB};
-            const Vector2 rP{pos.x - fwd.x * lHinten - perp.x * halbB, pos.y - fwd.y * lHinten - perp.y * halbB};
-            f.anzeige.zeichneDreieckAA(tip, lP, rP, pfeilFarbe);
-            const float tb = f.anzeige.textBreite(entfText, distG);
+            const float lFront = 11.5f * f.m;
+            const float lBack = 6.5f * f.m;
+            const float halfW = 7.5f * f.m;
+            const Vector2 tipS{pos.x + fwd.x * (lFront + 2.2f * f.m), pos.y + fwd.y * (lFront + 2.2f * f.m)};
+            const Vector2 lS{pos.x - fwd.x * (lBack + 1.6f * f.m) + perp.x * (halfW + 2.2f * f.m),
+                             pos.y - fwd.y * (lBack + 1.6f * f.m) + perp.y * (halfW + 2.2f * f.m)};
+            const Vector2 rS{pos.x - fwd.x * (lBack + 1.6f * f.m) - perp.x * (halfW + 2.2f * f.m),
+                             pos.y - fwd.y * (lBack + 1.6f * f.m) - perp.y * (halfW + 2.2f * f.m)};
+            f.hud.drawTriangleAA(tipS, lS, rS, arrowBorder);
+            const Vector2 tip{pos.x + fwd.x * lFront, pos.y + fwd.y * lFront};
+            const Vector2 lP{pos.x - fwd.x * lBack + perp.x * halfW, pos.y - fwd.y * lBack + perp.y * halfW};
+            const Vector2 rP{pos.x - fwd.x * lBack - perp.x * halfW, pos.y - fwd.y * lBack - perp.y * halfW};
+            f.hud.drawTriangleAA(tip, lP, rP, arrowColor);
+            const float tw = f.hud.textWidth(distText, distG);
             const Vector2 txtPos{pos.x - fwd.x * (21.0f * f.m), pos.y - fwd.y * (21.0f * f.m)};
-            f.anzeige.text(entfText, txtPos.x - 0.5f * tb, txtPos.y - 0.5f * distG, distG, distFarbe);
+            f.hud.text(distText, txtPos.x - 0.5f * tw, txtPos.y - 0.5f * distG, distG, distColor);
         }
     }
 }
 
-// --- Fadenkreuz: Form, Farbe, Größe, Lücke, Mittelpunkt, statisch oder dynamisch (M5d, Schritt 15.5; im Hardcore aus) ---
-void zeichneFadenkreuz(const HudFrame& f) {
-    const float fkZiel = f.hs.zielAnteil;
-    const float fkSprint = f.hs.sprintAnteil;
-    const float fkStreuung =
-        (f.zuschauerSicht && !f.hatVollZuschauer) ? 1.6f : (f.hs.messerAusgeruestet ? 1.1f : f.hw.streuungGrad);
-    const float sichtbar = (1.0f - sanft(fkZiel * 1.7f)) * (1.0f - 0.75f * sanft(fkSprint)) *
-                           ((!f.zuschauerSicht || f.hatVollZuschauer) && f.hw.laedtNach ? 0.45f : 1.0f) *
-                           ((!f.zuschauerSicht || f.hatVollZuschauer) && (f.hs.klettert || f.hs.moerserZielt) ? 0.0f : 1.0f) *
-                           (1.0f - f.optikBild);
-    if (f.hc || sichtbar <= 0.02f) return;
+// --- Crosshair: shape, color, size, gap, center dot, static or dynamic (off in hardcore) ---
+void drawCrosshair(const HudFrame& f) {
+    const float chAds = f.hs.adsRatio;
+    const float chSprint = f.hs.sprintRatio;
+    const float chSpread =
+        (f.spectatorView && !f.hasFullSpectator) ? 1.6f : (f.hs.knifeEquipped ? 1.1f : f.hw.spreadDeg);
+    const float visible = (1.0f - smoothstep(chAds * 1.7f)) * (1.0f - 0.75f * smoothstep(chSprint)) *
+                          ((!f.spectatorView || f.hasFullSpectator) && f.hw.reloading ? 0.45f : 1.0f) *
+                          ((!f.spectatorView || f.hasFullSpectator) && (f.hs.mantling || f.hs.mortarAiming) ? 0.0f : 1.0f) *
+                          (1.0f - f.opticImage);
+    if (f.hc || visible <= 0.02f) return;
 
-    const int fkForm = f.e ? f.e->fadenkreuzForm : FADENKREUZ_KREUZ;
-    const int fkFarbe = f.e ? f.e->fadenkreuzFarbe : 0;
-    const float fkGroesse = f.e ? f.e->fadenkreuzGroesse : 1.0f;
-    const float fkLuecke = f.e ? f.e->fadenkreuzLuecke : 1.0f;
-    const bool fkPunkt = f.e ? f.e->fadenkreuzPunkt : true;
-    const bool fkDynamisch = f.e ? f.e->fadenkreuzDynamisch : true;
-    const bool fkUmriss = f.e ? f.e->fadenkreuzUmriss : true;
-    const float fkUmrissDicke = fkUmriss ? (f.e ? std::clamp(f.e->fadenkreuzUmrissDicke, 0.5f, 3.0f) : 1.0f) : 0.0f;
-    const unsigned int hex = fadenkreuzFarbeRgb(fkFarbe);
-    const Color grundFarbe = hexFarbe(hex);
-    const float halbesSichtfeld = std::tan(gradZuBogen(std::max(f.sichtfeldGrad, 1.0f)) * 0.5f);
-    const float basisLuecke =
-        fkDynamisch ? std::max(5.0f * f.m, std::tan(gradZuBogen(fkStreuung)) / halbesSichtfeld * f.my) : 6.0f * f.m;
-    const float luecke = basisLuecke * fkLuecke;
-    const float laenge = 11.0f * f.m * fkGroesse;
-    const float dicke = std::max(2.0f, std::round(2.2f * f.m * (0.65f + 0.35f * fkGroesse)));
-    const float fkSichtbar = sichtbar * (f.empAussetzer ? 0.28f : (f.empAktiv ? 0.85f : 1.0f));
-    const Color fkTint =
-        f.empAktiv
-            ? Color{static_cast<unsigned char>(mische(static_cast<float>(grundFarbe.r), 85.0f, 0.45f * f.empStaerke)),
-                    static_cast<unsigned char>(mische(static_cast<float>(grundFarbe.g), 232.0f, 0.45f * f.empStaerke)),
-                    static_cast<unsigned char>(mische(static_cast<float>(grundFarbe.b), 255.0f, 0.45f * f.empStaerke)),
+    const int chShape = f.e ? f.e->crosshairShape : CROSSHAIR_CROSS;
+    const int chColor = f.e ? f.e->crosshairColor : 0;
+    const float chSize = f.e ? f.e->crosshairSize : 1.0f;
+    const float chGap = f.e ? f.e->crosshairGap : 1.0f;
+    const bool chDot = f.e ? f.e->crosshairDot : true;
+    const bool chDynamic = f.e ? f.e->crosshairDynamic : true;
+    const bool chOutline = f.e ? f.e->crosshairOutline : true;
+    const float chOutlineThick = chOutline ? (f.e ? std::clamp(f.e->crosshairOutlineThickness, 0.5f, 3.0f) : 1.0f) : 0.0f;
+    const unsigned int hex = crosshairColorRgb(chColor);
+    const Color baseColor = hexColor(hex);
+    const float halfFov = std::tan(degToRad(std::max(f.fovDeg, 1.0f)) * 0.5f);
+    const float baseGap =
+        chDynamic ? std::max(5.0f * f.m, std::tan(degToRad(chSpread)) / halfFov * f.cy) : 6.0f * f.m;
+    const float gap = baseGap * chGap;
+    const float len = 11.0f * f.m * chSize;
+    const float thickness = std::max(2.0f, std::round(2.2f * f.m * (0.65f + 0.35f * chSize)));
+    const float chVisible = visible * (f.empDropout ? 0.28f : (f.empActive ? 0.85f : 1.0f));
+    const Color chTint =
+        f.empActive
+            ? Color{static_cast<unsigned char>(lerp(static_cast<float>(baseColor.r), 85.0f, 0.45f * f.empStrength)),
+                    static_cast<unsigned char>(lerp(static_cast<float>(baseColor.g), 232.0f, 0.45f * f.empStrength)),
+                    static_cast<unsigned char>(lerp(static_cast<float>(baseColor.b), 255.0f, 0.45f * f.empStrength)),
                     255}
-            : grundFarbe;
-    const Color farbe = mitDeckkraft(fkTint, 0.9f * fkSichtbar);
-    const Color dunkel = mitDeckkraft(SCHATTEN, 0.7f * fkSichtbar);
-    const float fkx = f.mx + f.empZitterX;
-    const float fky = f.my + f.empZitterY;
-    auto balken = [&](float x, float y, float b, float h) {
-        if (fkUmrissDicke > 0.0f) {
+            : baseColor;
+    const Color color = withAlpha(chTint, 0.9f * chVisible);
+    const Color dark = withAlpha(SHADOW_COL, 0.7f * chVisible);
+    const float chX = f.cx + f.empJitterX;
+    const float chY = f.cy + f.empJitterY;
+    auto bar = [&](float x, float y, float w, float h) {
+        if (chOutlineThick > 0.0f) {
             DrawRectangleRec(
-                Rectangle{x - fkUmrissDicke, y - fkUmrissDicke, b + 2.0f * fkUmrissDicke, h + 2.0f * fkUmrissDicke},
-                dunkel);
+                Rectangle{x - chOutlineThick, y - chOutlineThick, w + 2.0f * chOutlineThick, h + 2.0f * chOutlineThick},
+                dark);
         }
-        DrawRectangleRec(Rectangle{x, y, b, h}, farbe);
+        DrawRectangleRec(Rectangle{x, y, w, h}, color);
     };
-    if (fkForm == FADENKREUZ_KREUZ || fkForm == FADENKREUZ_TFORM) {
-        balken(fkx - luecke - laenge, fky - 0.5f * dicke, laenge, dicke);
-        balken(fkx + luecke, fky - 0.5f * dicke, laenge, dicke);
-        if (fkForm == FADENKREUZ_KREUZ) balken(fkx - 0.5f * dicke, fky - luecke - laenge, dicke, laenge);
-        balken(fkx - 0.5f * dicke, fky + luecke, dicke, laenge);
-        if (fkPunkt) balken(fkx - 0.5f * dicke, fky - 0.5f * dicke, dicke, dicke);
-    } else if (fkForm == FADENKREUZ_PUNKT) {
-        const float punkt = std::max(3.0f, std::round(3.2f * f.m * fkGroesse));
-        balken(fkx - 0.5f * punkt, fky - 0.5f * punkt, punkt, punkt);
-    } else if (fkForm == FADENKREUZ_KREIS) {
-        const float r = std::max(4.0f * f.m, luecke + 0.35f * laenge);
-        if (fkUmrissDicke > 0.0f) {
-            f.anzeige.zeichneRingAA(Vector2{fkx, fky}, std::max(0.5f, r - 0.5f * dicke - fkUmrissDicke),
-                                    r + 0.5f * dicke + fkUmrissDicke, 0.0f, 360.0f, dunkel);
+    if (chShape == CROSSHAIR_CROSS || chShape == CROSSHAIR_T_SHAPE) {
+        bar(chX - gap - len, chY - 0.5f * thickness, len, thickness);
+        bar(chX + gap, chY - 0.5f * thickness, len, thickness);
+        if (chShape == CROSSHAIR_CROSS) bar(chX - 0.5f * thickness, chY - gap - len, thickness, len);
+        bar(chX - 0.5f * thickness, chY + gap, thickness, len);
+        if (chDot) bar(chX - 0.5f * thickness, chY - 0.5f * thickness, thickness, thickness);
+    } else if (chShape == CROSSHAIR_DOT) {
+        const float dot = std::max(3.0f, std::round(3.2f * f.m * chSize));
+        bar(chX - 0.5f * dot, chY - 0.5f * dot, dot, dot);
+    } else if (chShape == CROSSHAIR_CIRCLE) {
+        const float r = std::max(4.0f * f.m, gap + 0.35f * len);
+        if (chOutlineThick > 0.0f) {
+            f.hud.drawRingAA(Vector2{chX, chY}, std::max(0.5f, r - 0.5f * thickness - chOutlineThick),
+                             r + 0.5f * thickness + chOutlineThick, 0.0f, 360.0f, dark);
         }
-        f.anzeige.zeichneRingAA(Vector2{fkx, fky}, std::max(0.5f, r - 0.5f * dicke), r + 0.5f * dicke, 0.0f, 360.0f, farbe);
-        if (fkPunkt) balken(fkx - 0.5f * dicke, fky - 0.5f * dicke, dicke, dicke);
+        f.hud.drawRingAA(Vector2{chX, chY}, std::max(0.5f, r - 0.5f * thickness), r + 0.5f * thickness, 0.0f, 360.0f, color);
+        if (chDot) bar(chX - 0.5f * thickness, chY - 0.5f * thickness, thickness, thickness);
     }
 }
 
-// --- Hauchdünner Fortschrittsring am Fadenkreuz (Nachladen, Platte, Aufheben; im Hardcore nur Aufheben) ---
-void zeichneFortschrittsring(const HudFrame& f) {
-    if ((f.z.spieler.tot && !(f.zuschauerSicht && f.hatVollZuschauer)) || f.hs.tot ||
-        (f.e && !f.e->fortschrittsring) || f.optikBild >= 0.5f) {
+// --- Thin progress ring at crosshair (reload, plate, revive; in hardcore only revive) ---
+void drawProgressRing(const HudFrame& f) {
+    if ((f.s.player.dead && !(f.spectatorView && f.hasFullSpectator)) || f.hs.dead ||
+        (f.e && !f.e->progressRing) || f.opticImage >= 0.5f) {
         return;
     }
 
-    float anteilRing = 0.0f;
-    Color ringFarbe = WEISS;
-    if (f.hs.hebeAufAnteil > 0.01f) {
-        anteilRing = std::clamp(f.hs.hebeAufAnteil, 0.0f, 1.0f);
-        ringFarbe = Color{90, 220, 255, 240};
-    } else if (!f.hc && f.hs.plattenAnteil > 0.01f) {
-        anteilRing = std::clamp(f.hs.plattenAnteil, 0.0f, 1.0f);
-        ringFarbe = mitDeckkraft(PANZERFARBE, 0.94f);
-    } else if (!f.hc && f.hw.laedtNach && f.hw.nachladeAnteil > 0.01f && !f.hs.ksJuggernaut.anzugAktiv) {
-        anteilRing = std::clamp(f.hw.nachladeAnteil, 0.0f, 1.0f);
-        ringFarbe = mitDeckkraft(WEISS, 0.94f);
+    float ringRatio = 0.0f;
+    Color ringColor = WHITE_COL;
+    if (f.hs.revivingRatio > 0.01f) {
+        ringRatio = std::clamp(f.hs.revivingRatio, 0.0f, 1.0f);
+        ringColor = Color{90, 220, 255, 240};
+    } else if (!f.hc && f.hs.plateRatio > 0.01f) {
+        ringRatio = std::clamp(f.hs.plateRatio, 0.0f, 1.0f);
+        ringColor = withAlpha(ARMOR_COL, 0.94f);
+    } else if (!f.hc && f.hw.reloading && f.hw.reloadRatio > 0.01f && !f.hs.ksJuggernaut.suitActive) {
+        ringRatio = std::clamp(f.hw.reloadRatio, 0.0f, 1.0f);
+        ringColor = withAlpha(WHITE_COL, 0.94f);
     }
-    if (anteilRing <= 0.01f) return;
+    if (ringRatio <= 0.01f) return;
 
-    const float rInnen = 21.0f * f.m;
-    const float rAussen = 23.6f * f.m;
-    f.anzeige.zeichneRingAA(Vector2{f.mx, f.my}, rInnen - 1.2f * f.m, rAussen + 1.2f * f.m, 0.0f, 360.0f,
-                            Color{0, 0, 0, 135}, 0.9f * f.m);
-    f.anzeige.zeichneRingAA(Vector2{f.mx, f.my}, rInnen, rAussen, -90.0f, -90.0f + 360.0f * anteilRing, ringFarbe);
+    const float rInner = 21.0f * f.m;
+    const float rOuter = 23.6f * f.m;
+    f.hud.drawRingAA(Vector2{f.cx, f.cy}, rInner - 1.2f * f.m, rOuter + 1.2f * f.m, 0.0f, 360.0f,
+                     Color{0, 0, 0, 135}, 0.9f * f.m);
+    f.hud.drawRingAA(Vector2{f.cx, f.cy}, rInner, rOuter, -90.0f, -90.0f + 360.0f * ringRatio, ringColor);
 }
 
-// --- Hitmarker: kompakt, fein und sauber (weiß Treffer, gelb Kopf, blau Panzerung, rot Kill) ---
-void zeichneHitmarker(const HudFrame& f) {
-    const AnzeigeZustand& a = f.z.anzeige;
-    if (f.z.spieler.tot || (f.e && !f.e->hitmarkerAn) || a.trefferMarke <= 0.0f) return;
+// --- Hitmarker: compact, crisp (white hit, yellow head, blue armor, red kill) ---
+void drawHitmarker(const HudFrame& f) {
+    const HudState& ds = f.s.hud;
+    if (f.s.player.dead || (f.e && !f.e->hitmarkerEnabled) || ds.hitmarker <= 0.0f) return;
 
-    const float t = a.trefferMarke;
-    const float deckkraft = std::min(1.0f, t * 2.0f);
-    const float innen = (a.trefferMarkeKill ? 5.0f + 2.0f * t : 4.5f + 1.5f * t) * f.m;
-    const float laenge = (a.trefferMarkeKill ? 8.5f : (a.trefferMarkeKopf ? 7.0f : 6.0f)) * f.m;
-    const float dicke = (a.trefferMarkeKill ? 1.9f : 1.6f) * f.m;
-    // M5a: blau bei Treffern auf Panzerung oder Helm (die Kugel richtet dort weniger aus).
-    const Color grund = a.trefferMarkeKill ? ROT : (a.trefferMarkePanzer ? PANZERFARBE : (a.trefferMarkeKopf ? f.gelb : WEISS));
-    const Color farbe = mitDeckkraft(grund, deckkraft);
-    const Color dunkel = mitDeckkraft(Color{0, 0, 0, 115}, deckkraft);
-    const float schattenDicke = dicke + 1.2f * f.m;
+    const float t = ds.hitmarker;
+    const float alpha = std::min(1.0f, t * 2.0f);
+    const float inner = (ds.hitmarkerKill ? 5.0f + 2.0f * t : 4.5f + 1.5f * t) * f.m;
+    const float len = (ds.hitmarkerKill ? 8.5f : (ds.hitmarkerHead ? 7.0f : 6.0f)) * f.m;
+    const float thickness = (ds.hitmarkerKill ? 1.9f : 1.6f) * f.m;
+    // Blue on armor or helmet hits (bullet deals reduced damage there).
+    const Color base = ds.hitmarkerKill ? RED_COL : (ds.hitmarkerArmor ? ARMOR_COL : (ds.hitmarkerHead ? f.yellow : WHITE_COL));
+    const Color color = withAlpha(base, alpha);
+    const Color dark = withAlpha(Color{0, 0, 0, 115}, alpha);
+    const float shadowThickness = thickness + 1.2f * f.m;
     for (int i = 0; i < 4; ++i) {
         const float sx = (i & 1) ? 1.0f : -1.0f, sy = (i & 2) ? 1.0f : -1.0f;
-        const Vector2 von{f.mx + sx * innen, f.my + sy * innen};
-        const Vector2 bis{f.mx + sx * (innen + laenge), f.my + sy * (innen + laenge)};
-        f.anzeige.zeichneLinieAA(von, bis, dicke, farbe, schattenDicke, dunkel);
-        // Kopfschuss (und Kopfschuss-Kill): feiner zweiter Außenstrich statt riesiger Balken.
-        if (a.trefferMarkeKopf) {
-            const float luecke = innen + laenge + 2.4f * f.m;
-            const float kurz = 3.0f * f.m;
-            const Vector2 v2{f.mx + sx * luecke, f.my + sy * luecke};
-            const Vector2 b2{f.mx + sx * (luecke + kurz), f.my + sy * (luecke + kurz)};
-            f.anzeige.zeichneLinieAA(v2, b2, dicke, farbe, schattenDicke, dunkel);
+        const Vector2 from{f.cx + sx * inner, f.cy + sy * inner};
+        const Vector2 to{f.cx + sx * (inner + len), f.cy + sy * (inner + len)};
+        f.hud.drawLineAA(from, to, thickness, color, shadowThickness, dark);
+        // Headshot (and headshot kill): crisp second outer tick instead of oversized bars.
+        if (ds.hitmarkerHead) {
+            const float gap = inner + len + 2.4f * f.m;
+            const float shortLen = 3.0f * f.m;
+            const Vector2 v2{f.cx + sx * gap, f.cy + sy * gap};
+            const Vector2 b2{f.cx + sx * (gap + shortLen), f.cy + sy * (gap + shortLen)};
+            f.hud.drawLineAA(v2, b2, thickness, color, shadowThickness, dark);
         }
     }
 }
 
 } // namespace
 
-void zeichneHudKampf(const HudFrame& f) {
-    zeichneZielfernrohr(f);
-    zeichneSniperAtem(f);
-    zeichneRotpunktUndHolo(f);
-    zeichneSchadenszahlen(f);
-    zeichneSchadensRand(f);
-    zeichneSchadensUndEntdecktBogen(f);
-    zeichneGranatWarnung(f);
-    zeichneLetzteDreiGegner(f);
-    if (!f.z.spieler.tot || f.zuschauerSicht) {
-        zeichneFadenkreuz(f);
-        zeichneFortschrittsring(f);
-        zeichneHitmarker(f);
+void drawHudCombat(const HudFrame& f) {
+    drawScope(f);
+    drawSniperBreath(f);
+    drawRedDotAndHolo(f);
+    drawDamageNumbers(f);
+    drawDamageVignette(f);
+    drawDamageAndDetectArcs(f);
+    drawGrenadeWarning(f);
+    drawLastThreeEnemies(f);
+    if (!f.s.player.dead || f.spectatorView) {
+        drawCrosshair(f);
+        drawProgressRing(f);
+        drawHitmarker(f);
     }
 }
 
-} // namespace milly::hud_intern
+} // namespace milly::hud_internal

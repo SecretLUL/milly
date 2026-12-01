@@ -1,6 +1,6 @@
-// Grundlegende Szenen- und Licht-Datentypen für client/ (ohne <raylib.h> oder OpenGL-Header).
-// Herausgelöst aus client/renderer.h, damit scene_frame.h, effects.h und die reinen Szenen-Dateien
-// nicht überall <raylib.h> mit hereinziehen.
+// Core scene and lighting data types for client/ (free of <raylib.h> or OpenGL headers).
+// Split from client/renderer.h so scene_frame.h, effects.h, and pure scene files do not
+// pull <raylib.h> everywhere.
 #pragma once
 
 #include "client/color.h"
@@ -9,115 +9,116 @@
 
 namespace milly {
 
-// Kurzer Lichtblitz von Mündungsfeuer oder Explosion (M5b, Entscheidung 10).
-inline constexpr int MAX_LICHTER = 8;
-struct PunktLicht {
-    Vec3 ort;
-    float farbe[3] = {1.0f, 0.7f, 0.3f}; // linear, darf > 1 sein
+// Brief light flash from muzzle flash or explosion.
+inline constexpr int MAX_LIGHTS = 8;
+struct PointLight {
+    Vec3 pos;
+    float color[3] = {1.0f, 0.7f, 0.3f}; // linear, may be > 1
     float radius = 8.0f;
 };
 
-// Dynamische Gegner-/Mitspieler-Taschenlampe im Stromausfall (bis zu 6 Spotlights im Shader).
-inline constexpr int MAX_GEGNER_LAMPEN = 6;
-struct GegnerLampe {
-    Vec3 ort;
-    Vec3 richtung{0.0f, 0.0f, 1.0f};
-    float weite = 24.0f;
-    float staerke = 2.6f;
-    float farbe[3] = {1.0f, 0.92f, 0.76f}; // linear
-    float randCos = 0.86f;                 // cos(Aussenwinkel) des Lichtkegels
+// Dynamic enemy/teammate flashlight during blackout (up to 6 spotlights in shader).
+inline constexpr int MAX_ENEMY_LIGHTS = 6;
+struct EnemyLight {
+    Vec3 pos;
+    Vec3 dir{0.0f, 0.0f, 1.0f};
+    float range = 24.0f;
+    float strength = 2.6f;
+    float color[3] = {1.0f, 0.92f, 0.76f}; // linear
+    float outerCos = 0.86f;                // cos(outer cone angle)
 };
 
-// Volumetrischer Taschenlampen-Lichtkegel im Stromausfall (1 instanzierter Draw-Call).
-inline constexpr int MAX_LICHT_KEGEL = 32;
-struct LichtKegel {
-    float lage[16] = {}; // bringt Einheitskegel (z = 0..1, Radius 1) in die Welt
-    float farbe[4] = {}; // rgb = lineare Lichtfarbe, a = Deckkraft/Staerke
+// Volumetric flashlight cone during blackout (1 instanced draw call).
+inline constexpr int MAX_LIGHT_CONES = 32;
+struct LightCone {
+    float transform[16] = {}; // places unit cone (z = 0..1, radius 1) into world
+    float color[4] = {};      // rgb = linear light color, a = opacity/strength
 };
-LichtKegel macheLichtKegel(Vec3 ort, Vec3 richtung, float laenge, float endRadius, const float farbe[3], float staerke);
+LightCone makeLightCone(Vec3 pos, Vec3 dir, float length, float endRadius, const float color[3], float strength);
 
-// Besondere Wirkungen für ein Bild (Attachments und Lichtblitze).
-struct BildEffekte {
-    bool waermebild = false;      // graues Bild, warme Quader leuchten hell
-    bool lampe = false;           // Taschenlampe an der Waffe (oder Not-Helmlicht im Stromausfall)
-    Vec3 lampeOrt, lampeRichtung;
-    float lampeStaerke = 2.6f;    // Strahlstärke (normal 2.6, Notlicht 1.55, Aufsatz im Stromausfall 4.2)
-    bool erzwingeLichter = false; // Punktlichter auch bei Grafik „Niedrig“ (bildeffekte=false) zeichnen (Stromausfall/Feuer)
-    int ohneSchatten = 0;         // so viele Teile am Ende der Welt-Liste werfen keinen Schatten (Laser, Effekte)
-    int lichterAnzahl = 0;        // bis zu MAX_LICHTER kurze Punktlichter (M5b, Schritt 7)
-    PunktLicht lichter[MAX_LICHTER];
-    int gegnerLampenAnzahl = 0;   // bis zu MAX_GEGNER_LAMPEN dynamische Taschenlampen im Stromausfall
-    GegnerLampe gegnerLampen[MAX_GEGNER_LAMPEN];
-    int lichtKegelAnzahl = 0;     // bis zu MAX_LICHT_KEGEL volumetrische Lichtkegel im Stromausfall
-    LichtKegel lichtKegel[MAX_LICHT_KEGEL];
-    // Gemeinsamer Raum der Waffe für nahtlose Tarnmuster über Teil-Kanten (M5b, Schritt 10).
-    bool waffenMusterWelt = false;
-    Mat4 waffenInversWelt;
-    bool waffenMusterNah = false;
-    Mat4 waffenInversNah;
-    // Animierte & reaktive Waffen-Skins:
-    float skinZeit = 0.0f;   // Animationszeit in Sekunden (im Spiel deterministisch aus dem Takt, in Werkbank/Hauptmenü glatt laufend)
-    float skinHitze = 0.0f;  // 0..1 Waffen-Hitze für „Überhitzt“
-    float skinStufe = 0.0f;  // 0..1 Kill-Stufe für „Serien-Energie“
-    float skinZielen = 0.0f; // 0..1 Zielanteil (dämpft HDR-Leuchten beim Zielen über Visier)
-};
-
-// Ein Teil in der Szene: Lage (bringt die Einheitsform an Ort und Größe), Farbe und Grundform.
-struct Instanz {
-    float lage[16];
-    float farbe[4]; // rgb: lineare Farbwerte 0..1; a: InstanzArt
-    Form form = Form::Quader;
+// Special rendering effects for a frame (attachments and light flashes).
+struct FrameEffects {
+    bool thermal = false;      // grayscale image, warm boxes glow bright
+    bool flashlight = false;   // weapon flashlight (or emergency helmet light in blackout)
+    Vec3 flashlightPos, flashlightDir;
+    float flashlightStrength = 2.6f; // beam strength (normal 2.6, emergency 1.55, attachment in blackout 4.2)
+    bool forceLights = false;  // draw point lights even on "Low" graphics (postEffects=false) (blackout/fire)
+    int shadowlessCount = 0;   // number of trailing items in world list that do not cast shadows (lasers, effects)
+    int lightCount = 0;        // up to MAX_LIGHTS brief point lights
+    PointLight lights[MAX_LIGHTS];
+    int enemyLightCount = 0;   // up to MAX_ENEMY_LIGHTS dynamic flashlights during blackout
+    EnemyLight enemyLights[MAX_ENEMY_LIGHTS];
+    int lightConeCount = 0;    // up to MAX_LIGHT_CONES volumetric light cones during blackout
+    LightCone lightCones[MAX_LIGHT_CONES];
+    // Shared weapon space for seamless camo patterns across part edges.
+    bool weaponPatternWorld = false;
+    Mat4 weaponInvWorld;
+    bool weaponPatternView = false;
+    Mat4 weaponInvView;
+    // Animated & reactive weapon skins:
+    float skinTime = 0.0f; // animation time in seconds (deterministic from tick in-game, smooth in workbench/menu)
+    float skinHeat = 0.0f; // 0..1 weapon heat for "Overheated"
+    float skinTier = 0.0f; // 0..1 kill tier for "Streak Energy"
+    float skinAim = 0.0f;  // 0..1 aim ratio (dampens HDR bloom when aiming down sights)
 };
 
-// Ein weiches Teilchen (M5a, Schritt 5): Rauch, Feuer, Staub, Brandfleck.
-struct WeichesTeilchen {
-    float lage[16];
-    float farbe[4]; // rgb: lineare Farbe; a: Dichte
-    float extra[4]; // x: Leuchten, y: Aufhellen (Feuer), z: Rauschen, w: Versatz
-    float zusatz[4]; // x: Kern (0 bis 0,95)
-};
-WeichesTeilchen macheWeich(const Mat4& lage, const float farbe[3], float dichte, float leuchten = 0.0f, float aufhellen = 0.0f,
-                           float rauschen = 0.5f, float versatz = 0.0f, float kern = 0.0f);
-
-Instanz macheInstanz(const Mat4& lage, unsigned int farbeRGB, InstanzArt art = InstanzArt::Normal, Form form = Form::Quader);
-// Wie macheInstanz mit InstanzArt::Normal, aber zum Teil ausgeblendet (M5a: liegende Körper verschwinden weich).
-Instanz macheInstanzAusgeblendet(const Mat4& lage, unsigned int farbeRGB, float ausblendung, Form form = Form::Quader);
-
-struct KameraDaten {
-    Vec3 auge;
-    float gier = 0.0f;
-    float neigung = 0.0f;
-    float rolle = 0.0f;          // seitliches Kippen des Bildes
-    float sichtfeldGrad = 59.0f; // senkrecht; entspricht 90 Grad waagerecht bei 16:9
+// One part in the scene: transform (places unit shape at position & size), color, and primitive shape.
+struct Instance {
+    float transform[16];
+    float color[4]; // rgb: linear color 0..1; a: InstanceKind
+    Shape shape = Shape::Box;
 };
 
-// Senkrechtes Sichtfeld aus dem waagerechten (so stellt man es in Spielen ein).
-float senkrechtesSichtfeld(float waagerechtGrad, float seitenverhaeltnis);
-
-// Lage der Kamera als Matrix: x = rechts, y = oben, z = nach vorn.
-Mat4 kameraLage(const KameraDaten& kamera);
-
-// Licht und Himmel einer Szene (M5b, Entscheidung 9).
-struct Stimmung {
-    Vec3 lichtRichtung{0.55f, -0.80f, -0.40f};
-    float lichtFarbe[3] = {1.00f, 0.96f, 0.88f};
-    float himmelFarbe[3] = {0.34f, 0.40f, 0.48f};
-    float bodenFarbe[3] = {0.16f, 0.15f, 0.13f};
-    float nebelFarbe[3] = {0.52f, 0.66f, 0.82f};
-    float nebelDichte = 0.006f;
-    bool himmelShader = false; // true: Verlauf, Sonne und prozedurale Wolken
-    float zenitFarbe[3] = {0.14f, 0.30f, 0.62f};
-    float sonneFarbe[3] = {1.20f, 0.92f, 0.58f};
-    float wolkenFarbe[3] = {0.92f, 0.88f, 0.82f};
-    float wolkenSchatten[3] = {0.36f, 0.40f, 0.48f};
-    float wolkenDeckung = 0.48f;
-    float sonneStaerke = 1.0f;
+// A soft particle: smoke, fire, dust, scorch mark.
+struct SoftParticle {
+    float transform[16];
+    float color[4];  // rgb: linear color; a: density
+    float extra[4];  // x: emissive, y: additive (fire), z: noise, w: seed
+    float extra2[4]; // x: core (0 to 0.95)
 };
-Stimmung stimmungStandard();
-Stimmung stimmungNachmittag(); // A: spaeter Nachmittag, warmes Licht, lange Schatten
-Stimmung stimmungBedeckt();    // B: bedeckt und kuehl
-Stimmung stimmungDaemmerung(); // C: Daemmerung mit brennenden Lampen
-Stimmung stimmungStromausfall(); // Spezial-Welle Stromausfall: kaltes Mondlicht, dichter dunkler Nebel
-Stimmung mischeStimmung(Stimmung a, Stimmung b, float t);
+SoftParticle makeSoftParticle(const Mat4& transform, const float color[3], float density, float emissive = 0.0f,
+                              float additive = 0.0f, float noise = 0.5f, float seed = 0.0f, float core = 0.0f);
+
+Instance makeInstance(const Mat4& transform, unsigned int colorRgb, InstanceKind kind = InstanceKind::Normal,
+                      Shape shape = Shape::Box);
+// Like makeInstance with InstanceKind::Normal, but partially faded out (corpses fading out).
+Instance makeFadedInstance(const Mat4& transform, unsigned int colorRgb, float fade, Shape shape = Shape::Box);
+
+struct CameraData {
+    Vec3 eye;
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+    float roll = 0.0f;     // lateral camera tilt
+    float fovDeg = 59.0f;  // vertical; corresponds to 90 degrees horizontal at 16:9
+};
+
+// Vertical FOV from horizontal FOV (how players configure it).
+float verticalFov(float horizontalDeg, float aspectRatio);
+
+// Camera transform matrix: x = right, y = up, z = forward.
+Mat4 cameraTransform(const CameraData& camera);
+
+// Lighting and sky of a scene.
+struct Mood {
+    Vec3 lightDir{0.55f, -0.80f, -0.40f};
+    float lightColor[3] = {1.00f, 0.96f, 0.88f};
+    float skyColor[3] = {0.34f, 0.40f, 0.48f};
+    float groundColor[3] = {0.16f, 0.15f, 0.13f};
+    float fogColor[3] = {0.52f, 0.66f, 0.82f};
+    float fogDensity = 0.006f;
+    bool skyShader = false; // true: gradient, sun, and procedural clouds
+    float zenithColor[3] = {0.14f, 0.30f, 0.62f};
+    float sunColor[3] = {1.20f, 0.92f, 0.58f};
+    float cloudColor[3] = {0.92f, 0.88f, 0.82f};
+    float cloudShadow[3] = {0.36f, 0.40f, 0.48f};
+    float cloudCover = 0.48f;
+    float sunStrength = 1.0f;
+};
+Mood moodDefault();
+Mood moodAfternoon(); // A: late afternoon, warm light, long shadows
+Mood moodOvercast();  // B: overcast and cool
+Mood moodDusk();      // C: dusk with lit lamps
+Mood moodBlackout();  // Blackout special wave: cold moonlight, dense dark fog
+Mood lerpMood(Mood a, Mood b, float t);
 
 } // namespace milly

@@ -1,7 +1,7 @@
-// Gruppe „feld“ (Welle 2, 29.11.2026): Tests der Spielwirkung von Sanitäter-Station, Spezial-Magazin und
-// Notfall-Adrenalin – offline (Solo), im Koop-Spielkern des Servers und echt über das Netz (lokaler KoopServer auf
-// 127.0.0.1:27971 mit zwei Netz-Clients; der zweite ist NICHT der Host).
-// Diese Datei gehört der Gruppe „feld“.
+// Group "feld" (Wave 2, 29.11.2026): tests of gameplay effects for Medic Station, Special Magazine, and
+// Emergency Adrenaline — offline (solo), in the server's co-op game core, and live over the network (local CoopServer
+// on 127.0.0.1:27971 with two NetClients; the second is NOT the host).
+// This file belongs to group "feld".
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -19,1043 +19,1043 @@
 #include <vector>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-Karte feldKarte() {
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}, {-35.0f, 0.0f, 0.0f}};
-    return k;
+Map fieldMap() {
+    Map m = buildEmptyMap();
+    m.waves = true;
+    m.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}, {-35.0f, 0.0f, 0.0f}};
+    return m;
 }
 
-Loadout feldLoadout(FeldAusruestungArt art) {
+Loadout fieldLoadout(FieldUpgradeKind kind) {
     Loadout l;
-    l.feld = art;
+    l.field = kind;
     return l;
 }
 
-std::unique_ptr<Spiel> feldSpiel(FeldAusruestungArt art, std::shared_ptr<const Werte> werte, std::uint64_t saat = 11,
-                                 Loadout l = {}) {
-    l.feld = art;
-    auto s = std::make_unique<Spiel>(feldKarte(), std::move(werte), saat, l);
-    s->stoppeWellen();
-    s->setzeGegnerStehen(true);
-    s->zustandVeraenderbar().spieler.feldLadung = 1.0f;
-    return s;
+std::unique_ptr<Game> fieldGame(FieldUpgradeKind kind, std::shared_ptr<const Values> values, std::uint64_t seed = 11,
+                                Loadout l = {}) {
+    l.field = kind;
+    auto g = std::make_unique<Game>(fieldMap(), std::move(values), seed, l);
+    g->stopWaves();
+    g->setEnemiesStandStill(true);
+    g->mutableState().player.fieldCharge = 1.0f;
+    return g;
 }
 
-int zaehleArt(const std::vector<Ereignis>& liste, EreignisArt art, int wert = -9999) {
+int countKind(const std::vector<Event>& list, EventKind kind, int value = -9999) {
     int n = 0;
-    for (const Ereignis& e : liste) n += (e.art == art && (wert == -9999 || e.wert == wert)) ? 1 : 0;
+    for (const Event& e : list) n += (e.kind == kind && (value == -9999 || e.value == value)) ? 1 : 0;
     return n;
 }
 
-const SoldatZustand& gegner(const Spiel& spiel, int nummer) {
-    return spiel.zustand().soldaten[static_cast<std::size_t>(nummer)];
+const SoldierState& enemy(const Game& game, int index) {
+    return game.state().soldiers[static_cast<std::size_t>(index)];
 }
 
-Vec3 teilMitte(const SoldatZustand& g, TeilArt teil, Vec3 versatz = {0.0f, 0.0f, 0.0f}) {
-    const FigurPose pose = berechnePose(g.figur);
-    return transformierePunkt(pose[static_cast<std::size_t>(teil)].welt, versatz);
+Vec3 partCenter(const SoldierState& g, BodyPartKind part, Vec3 offset = {0.0f, 0.0f, 0.0f}) {
+    const FigurePose pose = computePose(g.figure);
+    return transformPoint(pose[static_cast<std::size_t>(part)].world, offset);
 }
 
-// Ein Schuss im Visier auf einen Punkt; liefert den Schaden am Gegner.
-float schussAuf(Spiel& spiel, int g, Vec3 punkt) {
-    const Blick blick = zieleAuf(spiel, punkt);
-    laufe(spiel, TASTE_ZIELEN, sekunden(spiel.waffe().zielzeit) + 30, blick.gier, blick.neigung);
-    const float vorher = gegner(spiel, g).gesundheit;
-    spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-    laufe(spiel, TASTE_ZIELEN, 2, blick.gier, blick.neigung);
-    return vorher - gegner(spiel, g).gesundheit;
+// One ADS shot at a point; returns the damage dealt to the enemy.
+float shootAt(Game& game, int g, Vec3 point) {
+    const AimAngles look = aimAt(game, point);
+    runTicks(game, BTN_AIM, seconds(game.weapon().adsTime) + 30, look.yaw, look.pitch);
+    const float before = enemy(game, g).health;
+    game.step({BTN_AIM | BTN_FIRE, look.yaw, look.pitch});
+    runTicks(game, BTN_AIM, 2, look.yaw, look.pitch);
+    return before - enemy(game, g).health;
 }
 
 } // namespace
 
-TEST_CASE("Feld neu: Kennungen, Werte und Netz-Block der drei neuen Feld-Ausruestungen") {
-    for (FeldAusruestungArt art : {FeldAusruestungArt::SanitaeterStation, FeldAusruestungArt::SpezialMagazin,
-                                   FeldAusruestungArt::NotfallAdrenalin}) {
-        CHECK(feldAusKennung(feldKennung(art)) == art);
-        CHECK_FALSE(istFeldKiste(art));
+TEST_CASE("Field new: IDs, values, and net block of the three new field upgrades") {
+    for (FieldUpgradeKind kind : {FieldUpgradeKind::MedicStation, FieldUpgradeKind::SpecialMagazine,
+                                  FieldUpgradeKind::EmergencyAdrenaline}) {
+        CHECK(fieldUpgradeFromId(fieldUpgradeId(kind)) == kind);
+        CHECK_FALSE(isFieldCrate(kind));
     }
-    const auto werte = ladeTestWerte();
-    CHECK(werte->sanitaeter.radius == doctest::Approx(4.5f));
-    CHECK(werte->sanitaeter.dauer == doctest::Approx(19.0f));
-    CHECK(werte->sanitaeter.explosionSchaden > 0.0f);
-    CHECK(werte->spezialMagazin.schadenFaktor == doctest::Approx(1.37f));
-    CHECK(werte->feld.cooldownAdrenalin == doctest::Approx(150.0f));
-    CHECK(werte->adrenalin.hpAnteil > 0.0f);
+    const auto values = loadTestValues();
+    CHECK(values->medicStation.radius == doctest::Approx(4.5f));
+    CHECK(values->medicStation.duration == doctest::Approx(19.0f));
+    CHECK(values->medicStation.explosionDamage > 0.0f);
+    CHECK(values->specialMagazine.damageFactor == doctest::Approx(1.37f));
+    CHECK(values->field.cooldownAdrenaline == doctest::Approx(150.0f));
+    CHECK(values->adrenaline.hpRatio > 0.0f);
 
-    PaketSnapshot snap;
-    snap.spieler.feldNeu.spezialMagazinSchuss = 12;
-    snap.spieler.feldNeu.imHeilRing = true;
-    const auto roh = packeSnapshot(snap);
-    PaketSnapshot r;
-    REQUIRE(entpackeSnapshot(roh.data(), roh.size(), r));
-    CHECK(r.spieler.feldNeu == snap.spieler.feldNeu);
-    // Netz-Bytes des eigenen Blocks im schlimmsten Fall: Flags + Varint(Schuss <= 16383) + Schutz + Aufstehen = 5 B.
-    netzbytes::Schreiber w(0);
-    FeldNeuSpieler voll;
-    voll.spezialMagazinSchuss = 16383;
-    voll.adrenalinSchutzRest = 25.0f;
-    voll.aufstehAnteil = 1.0f;
-    voll.imHeilRing = true;
-    schreibeFeldNeuSpieler(w, voll);
-    CHECK(w.buf.size() == 1 + 5); // 1 B = Paket-Art des Test-Schreibers
+    PacketSnapshot snap;
+    snap.player.fieldExtra.specialMagRounds = 12;
+    snap.player.fieldExtra.inHealRing = true;
+    const auto raw = packSnapshot(snap);
+    PacketSnapshot r;
+    REQUIRE(unpackSnapshot(raw.data(), raw.size(), r));
+    CHECK(r.player.fieldExtra == snap.player.fieldExtra);
+    // Net bytes of the local block in the worst case: flags + varint(rounds <= 16383) + shield + standUp = 5 B.
+    net_bytes::Writer w(0);
+    FieldExtraPlayer full;
+    full.specialMagRounds = 16383;
+    full.adrenalineShieldRem = 25.0f;
+    full.reviveFraction = 1.0f;
+    full.inHealRing = true;
+    writeFieldExtraPlayer(w, full);
+    CHECK(w.buf.size() == 1 + 5); // 1 B = packet kind of test writer
 }
 
-TEST_CASE("Sanitaeter-Station: heilt im Ring in der Regenerationspause, auch im Hardcore, und nach 19 s nicht mehr") {
-    const auto werte = ladeTestWerte();
-    const SanitaeterWerte& sw = werte->sanitaeter;
-    REQUIRE(werte->spieler.regenerationVerzoegerung > 2.5f);
+TEST_CASE("Medic Station: heals in ring during regen delay, even in Hardcore, and stops after 19 s") {
+    const auto values = loadTestValues();
+    const MedicStationValues& mv = values->medicStation;
+    REQUIRE(values->player.regenDelay > 2.5f);
 
     for (const bool hardcore : {false, true}) {
         CAPTURE(hardcore);
-        auto spiel = feldSpiel(FeldAusruestungArt::SanitaeterStation, werte);
-        if (hardcore) spiel->setzeHardcore(true);
-        spiel->schritt({});
-        spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        REQUIRE(spiel->zustand().feldKs.feld.stationen.size() == 1);
-        CHECK(zaehleArt(spiel->ereignisse(), EreignisArt::SanitaeterAufgestellt) == 1);
-        CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(0.0f));
-        const SanitaeterStation st = spiel->zustand().feldKs.feld.stationen[0];
-        CHECK(st.dauer == doctest::Approx(sw.dauer));
-        CHECK(st.gesundheit == doctest::Approx(sw.stationHp));
-        CHECK(laenge(st.ort - spiel->zustand().spieler.ort) < 1.5f);
+        auto game = fieldGame(FieldUpgradeKind::MedicStation, values);
+        if (hardcore) game->setHardcore(true);
+        game->step({});
+        game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        REQUIRE(game->state().fieldKs.field.stations.size() == 1);
+        CHECK(countKind(game->events(), EventKind::MedicStationPlaced) == 1);
+        CHECK(game->state().player.fieldCharge == doctest::Approx(0.0f));
+        const MedicStation st = game->state().fieldKs.field.stations[0];
+        CHECK(st.duration == doctest::Approx(mv.duration));
+        CHECK(st.health == doctest::Approx(mv.stationHp));
+        CHECK(length(st.pos - game->state().player.pos) < 1.5f);
 
-        // Treffer: Die normale Regeneration pausiert jetzt 4 s; im Ring heilt die Station trotzdem.
-        spiel->setzePanzerung(0.0f);
-        spiel->schadeSpieler(60.0f, {0.0f, 0.0f, 10.0f});
-        const float hpNachTreffer = spiel->zustand().spieler.gesundheit;
-        REQUIRE(hpNachTreffer < spiel->zustand().spieler.gesundheitMax - 30.0f);
-        laufe(*spiel, 0, sekunden(2.0f));
-        CHECK(spiel->zustand().spieler.feldNeu.imHeilRing);
-        CHECK(spiel->zustand().spieler.gesundheit == doctest::Approx(hpNachTreffer + 2.0f * sw.heilungProSek).epsilon(0.03));
+        // Hit: normal regeneration now pauses for 4 s; inside the ring the station still heals.
+        game->setArmor(0.0f);
+        game->damagePlayer(60.0f, {0.0f, 0.0f, 10.0f});
+        const float hpAfterHit = game->state().player.health;
+        REQUIRE(hpAfterHit < game->state().player.healthMax - 30.0f);
+        runTicks(*game, 0, seconds(2.0f));
+        CHECK(game->state().player.fieldExtra.inHealRing);
+        CHECK(game->state().player.health == doctest::Approx(hpAfterHit + 2.0f * mv.healPerSec).epsilon(0.03));
 
-        // Station läuft nach 19 s ab (Ereignis „aus“), der Ring-Hinweis verschwindet.
-        bool ausGesehen = false;
-        for (int t = 0; t < sekunden(sw.dauer) && !spiel->zustand().feldKs.feld.stationen.empty(); ++t) {
-            spiel->schritt({});
-            ausGesehen = ausGesehen || zaehleArt(spiel->ereignisse(), EreignisArt::SanitaeterAus, 0) > 0;
+        // Station expires after 19 s ("expired" event), ring prompt disappears.
+        bool expiredSeen = false;
+        for (int t = 0; t < seconds(mv.duration) && !game->state().fieldKs.field.stations.empty(); ++t) {
+            game->step({});
+            expiredSeen = expiredSeen || countKind(game->events(), EventKind::MedicStationEnded, 0) > 0;
         }
-        CHECK(spiel->zustand().feldKs.feld.stationen.empty());
-        CHECK(ausGesehen);
-        spiel->schritt({});
-        CHECK_FALSE(spiel->zustand().spieler.feldNeu.imHeilRing);
+        CHECK(game->state().fieldKs.field.stations.empty());
+        CHECK(expiredSeen);
+        game->step({});
+        CHECK_FALSE(game->state().player.fieldExtra.inHealRing);
 
-        // Erneuter Treffer: ohne Station keine Heilung in der Regenerationspause.
-        spiel->setzePanzerung(0.0f);
-        spiel->schadeSpieler(40.0f, {0.0f, 0.0f, 10.0f});
-        const float hp2 = spiel->zustand().spieler.gesundheit;
-        laufe(*spiel, 0, sekunden(2.0f));
-        CHECK(spiel->zustand().spieler.gesundheit == doctest::Approx(hp2));
+        // Another hit: without station, no healing during regen delay.
+        game->setArmor(0.0f);
+        game->damagePlayer(40.0f, {0.0f, 0.0f, 10.0f});
+        const float hp2 = game->state().player.health;
+        runTicks(*game, 0, seconds(2.0f));
+        CHECK(game->state().player.health == doctest::Approx(hp2));
     }
 
-    // Gegenprobe ohne Station: In den ersten 2 s nach einem Treffer heilt nichts.
-    auto ohne = feldSpiel(FeldAusruestungArt::SanitaeterStation, werte);
-    ohne->schritt({});
-    ohne->setzePanzerung(0.0f);
-    ohne->schadeSpieler(60.0f, {0.0f, 0.0f, 10.0f});
-    const float hp = ohne->zustand().spieler.gesundheit;
-    laufe(*ohne, 0, sekunden(2.0f));
-    CHECK(ohne->zustand().spieler.gesundheit == doctest::Approx(hp));
-    CHECK_FALSE(ohne->zustand().spieler.feldNeu.imHeilRing);
+    // Counter-check without station: nothing heals in the first 2 s after a hit.
+    auto without = fieldGame(FieldUpgradeKind::MedicStation, values);
+    without->step({});
+    without->setArmor(0.0f);
+    without->damagePlayer(60.0f, {0.0f, 0.0f, 10.0f});
+    const float hp = without->state().player.health;
+    runTicks(*without, 0, seconds(2.0f));
+    CHECK(without->state().player.health == doctest::Approx(hp));
+    CHECK_FALSE(without->state().player.fieldExtra.inHealRing);
 }
 
-TEST_CASE("Sanitaeter-Station: hoechstens eine eigene Station, Heil-Ring nur im Radius, Explosionen zerstoeren sie") {
-    const auto werte = ladeTestWerte();
-    auto spiel = feldSpiel(FeldAusruestungArt::SanitaeterStation, werte);
-    spiel->setzeUnverwundbar(true);
-    spiel->schritt({});
-    spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-    REQUIRE(spiel->zustand().feldKs.feld.stationen.size() == 1);
-    // Zweite Station ersetzt die erste.
-    spiel->zustandVeraenderbar().spieler.feldLadung = 1.0f;
-    laufe(*spiel, 0, 20);
-    spiel->schritt({TASTE_FELD_AUSRUESTUNG, PI, 0.0f});
-    CHECK(spiel->zustand().feldKs.feld.stationen.size() == 1);
-    CHECK(zaehleArt(spiel->ereignisse(), EreignisArt::SanitaeterAus) == 1);
-    CHECK(spiel->zustand().feldKs.feld.stationen[0].alter < 0.05f);
+TEST_CASE("Medic Station: at most one own station, heal ring only within radius, explosions destroy it") {
+    const auto values = loadTestValues();
+    auto game = fieldGame(FieldUpgradeKind::MedicStation, values);
+    game->setInvulnerable(true);
+    game->step({});
+    game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+    REQUIRE(game->state().fieldKs.field.stations.size() == 1);
+    // Second station replaces the first.
+    game->mutableState().player.fieldCharge = 1.0f;
+    runTicks(*game, 0, 20);
+    game->step({BTN_FIELD_UPGRADE, PI, 0.0f});
+    CHECK(game->state().fieldKs.field.stations.size() == 1);
+    CHECK(countKind(game->events(), EventKind::MedicStationEnded) == 1);
+    CHECK(game->state().fieldKs.field.stations[0].age < 0.05f);
 
-    // Außerhalb des Radius kein Ring.
-    const Vec3 ort = spiel->zustand().feldKs.feld.stationen[0].ort;
-    spiel->versetzeSpieler(ort + Vec3{werte->sanitaeter.radius + 1.0f, 0.0f, 0.0f}, 0.0f);
-    spiel->schritt({});
-    CHECK_FALSE(spiel->zustand().spieler.feldNeu.imHeilRing);
-    spiel->versetzeSpieler(ort + Vec3{werte->sanitaeter.radius - 0.5f, 0.0f, 0.0f}, 0.0f);
-    spiel->schritt({});
-    CHECK(spiel->zustand().spieler.feldNeu.imHeilRing);
+    // Outside radius, no ring.
+    const Vec3 pos = game->state().fieldKs.field.stations[0].pos;
+    game->teleportPlayer(pos + Vec3{values->medicStation.radius + 1.0f, 0.0f, 0.0f}, 0.0f);
+    game->step({});
+    CHECK_FALSE(game->state().player.fieldExtra.inHealRing);
+    game->teleportPlayer(pos + Vec3{values->medicStation.radius - 0.5f, 0.0f, 0.0f}, 0.0f);
+    game->step({});
+    CHECK(game->state().player.fieldExtra.inHealRing);
 
-    // Eigene Splittergranaten in der Hand gekocht, direkt neben der Station: Explosionen beschädigen sie bis „zerstört“.
-    spiel->versetzeSpieler(ort + Vec3{0.8f, 0.0f, 0.0f}, 0.0f);
-    bool zerstoert = false;
-    for (int g = 0; g < 4 && !zerstoert; ++g) {
-        spiel->zustandVeraenderbar().spieler.splitterGranaten = 2;
-        for (int t = 0; t < 300 && !zerstoert; ++t) {
-            spiel->schritt({TASTE_GRANATE, 0.0f, 0.0f});
-            zerstoert = zaehleArt(spiel->ereignisse(), EreignisArt::SanitaeterAus, 1) > 0;
-            if (!spiel->zustand().feldKs.feld.stationen.empty()) {
-                CHECK(spiel->zustand().feldKs.feld.stationen[0].gesundheit <= werte->sanitaeter.stationHp);
+    // Cook own frag grenades in hand right next to the station: explosions damage it until "destroyed".
+    game->teleportPlayer(pos + Vec3{0.8f, 0.0f, 0.0f}, 0.0f);
+    bool destroyed = false;
+    for (int g = 0; g < 4 && !destroyed; ++g) {
+        game->mutableState().player.fragGrenades = 2;
+        for (int t = 0; t < 300 && !destroyed; ++t) {
+            game->step({BTN_GRENADE, 0.0f, 0.0f});
+            destroyed = countKind(game->events(), EventKind::MedicStationEnded, 1) > 0;
+            if (!game->state().fieldKs.field.stations.empty()) {
+                CHECK(game->state().fieldKs.field.stations[0].health <= values->medicStation.stationHp);
             }
         }
-        spiel->schritt({});
-        zerstoert = zerstoert || zaehleArt(spiel->ereignisse(), EreignisArt::SanitaeterAus, 1) > 0;
+        game->step({});
+        destroyed = destroyed || countKind(game->events(), EventKind::MedicStationEnded, 1) > 0;
     }
-    CHECK(zerstoert);
-    CHECK(spiel->zustand().feldKs.feld.stationen.empty());
+    CHECK(destroyed);
+    CHECK(game->state().fieldKs.field.stations.empty());
 }
 
-TEST_CASE("Sanitaeter-Station (Koop-Spielkern): Aufheben im Ring ist schneller, verletzter Mitspieler wird geheilt") {
-    Werte wk = *ladeTestWerte();
-    wk.splitter.eigenschadenFaktor = 2.5f; // eine gekochte Granate legt den Spieler um (wie test_ausruestung_neu)
-    const auto werte = std::make_shared<const Werte>(wk);
-    const Loadout l = feldLoadout(FeldAusruestungArt::SanitaeterStation);
+TEST_CASE("Medic Station (co-op core): reviving in ring is faster, injured teammate is healed") {
+    Values wk = *loadTestValues();
+    wk.frag.selfDamageFactor = 2.5f; // one cooked grenade downs the player (like test_equipment_new)
+    const auto values = std::make_shared<const Values>(wk);
+    const Loadout l = fieldLoadout(FieldUpgradeKind::MedicStation);
 
-    // Liefert den Aufhebe-Fortschritt nach `takte` Takten [E]; mitStation: Station zwischen beiden Spielern.
-    auto aufhebeFortschritt = [&](bool mitStation, int takte) {
-        auto spiel = std::make_unique<Spiel>(feldKarte(), werte, 77, l);
-        spiel->aktiviereKoop(true);
-        spiel->stoppeWellen();
-        REQUIRE(spiel->fuegeKoopSpielerHinzu(0, "Alpha", l, false));
-        REQUIRE(spiel->fuegeKoopSpielerHinzu(1, "Bravo", l, false));
-        const std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true};
-        std::array<Eingabe, MAX_KOOP_SPIELER> eHin{};
-        eHin[0].gier = PI * 0.5f;
-        eHin[0].tasten = TASTE_VOR;
-        for (int t = 0; t < 20; ++t) spiel->schrittKoop(eHin, aktiv);
-        for (int g = 0; g < 3 && !spiel->zustandFuerSpieler(1).spieler.amBodenLiegt; ++g) {
-            std::array<Eingabe, MAX_KOOP_SPIELER> eGran{};
-            eGran[1].tasten = TASTE_GRANATE;
-            for (int t = 0; t < 200 && !spiel->zustandFuerSpieler(1).spieler.amBodenLiegt; ++t) spiel->schrittKoop(eGran, aktiv);
-            spiel->schrittKoop({}, aktiv);
+    // Returns revive progress after `ticks` ticks of [E]; withStation: station between both players.
+    auto reviveProgressAfter = [&](bool withStation, int ticks) {
+        auto game = std::make_unique<Game>(fieldMap(), values, 77, l);
+        game->enableCoop(true);
+        game->stopWaves();
+        REQUIRE(game->addCoopPlayer(0, "Alpha", l, false));
+        REQUIRE(game->addCoopPlayer(1, "Bravo", l, false));
+        const std::array<bool, MAX_COOP_PLAYERS> active{true, true};
+        std::array<Input, MAX_COOP_PLAYERS> eMove{};
+        eMove[0].yaw = PI * 0.5f;
+        eMove[0].buttons = BTN_FORWARD;
+        for (int t = 0; t < 20; ++t) game->stepCoop(eMove, active);
+        for (int g = 0; g < 3 && !game->stateForPlayer(1).player.downed; ++g) {
+            std::array<Input, MAX_COOP_PLAYERS> eFrag{};
+            eFrag[1].buttons = BTN_GRENADE;
+            for (int t = 0; t < 200 && !game->stateForPlayer(1).player.downed; ++t) game->stepCoop(eFrag, active);
+            game->stepCoop({}, active);
         }
-        REQUIRE(spiel->zustandFuerSpieler(1).spieler.amBodenLiegt);
-        if (mitStation) {
-            SanitaeterStation st;
-            st.besitzer = 0;
-            st.ort = spiel->zustandFuerSpieler(1).spieler.ort;
-            st.dauer = werte->sanitaeter.dauer;
-            st.gesundheit = werte->sanitaeter.stationHp;
-            spiel->zustandVeraenderbar().feldKs.feld.stationen.push_back(st);
-            spiel->schrittKoop({}, aktiv);
-            CHECK(spiel->zustandFuerSpieler(1).spieler.feldNeu.imHeilRing); // auch am Boden: Ring-Hinweis
-            CHECK(spiel->zustandFuerSpieler(1).spieler.gesundheit == doctest::Approx(0.0f)); // heilt Liegende nicht hoch
+        REQUIRE(game->stateForPlayer(1).player.downed);
+        if (withStation) {
+            MedicStation st;
+            st.owner = 0;
+            st.pos = game->stateForPlayer(1).player.pos;
+            st.duration = values->medicStation.duration;
+            st.health = values->medicStation.stationHp;
+            game->mutableState().fieldKs.field.stations.push_back(st);
+            game->stepCoop({}, active);
+            CHECK(game->stateForPlayer(1).player.fieldExtra.inHealRing); // even while downed: ring prompt
+            CHECK(game->stateForPlayer(1).player.health == doctest::Approx(0.0f)); // does not heal downed players up
         }
-        std::array<Eingabe, MAX_KOOP_SPIELER> eHeb{};
-        eHeb[0].tasten = TASTE_PLATTE;
-        for (int t = 0; t < takte; ++t) spiel->schrittKoop(eHeb, aktiv);
-        return spiel->zustandFuerSpieler(1).spieler.aufhebeFortschritt;
+        std::array<Input, MAX_COOP_PLAYERS> eRevive{};
+        eRevive[0].buttons = BTN_PLATE;
+        for (int t = 0; t < ticks; ++t) game->stepCoop(eRevive, active);
+        return game->stateForPlayer(1).player.reviveProgress;
     };
-    const int takte = 30;
-    const float ohne = aufhebeFortschritt(false, takte);
-    const float mit = aufhebeFortschritt(true, takte);
-    REQUIRE(ohne > 0.0f);
-    MESSAGE("Aufhebe-Fortschritt nach 0,5 s: ohne Station " << ohne << ", im Ring " << mit);
-    CHECK(mit == doctest::Approx(ohne / werte->sanitaeter.aufhebenFaktor).epsilon(0.03));
+    const int ticks = 30;
+    const float without = reviveProgressAfter(false, ticks);
+    const float with = reviveProgressAfter(true, ticks);
+    REQUIRE(without > 0.0f);
+    MESSAGE("Revive progress after 0.5 s: without station " << without << ", in ring " << with);
+    CHECK(with == doctest::Approx(without / values->medicStation.reviveFactor).epsilon(0.03));
 
-    // Ein verletzter (stehender) Mitspieler im Ring wird geheilt, auch in seiner Regenerationspause.
-    Werte wl = *ladeTestWerte();
-    wl.splitter.eigenschadenFaktor = 2.0f; // eine Granate (~210-300) frisst die Panzerung (180) und verletzt, legt aber nicht um
-    const auto werteLeicht = std::make_shared<const Werte>(wl);
-    auto spiel = std::make_unique<Spiel>(feldKarte(), werteLeicht, 78, l);
-    spiel->aktiviereKoop(true);
-    spiel->stoppeWellen();
-    REQUIRE(spiel->fuegeKoopSpielerHinzu(0, "Alpha", l, false));
-    REQUIRE(spiel->fuegeKoopSpielerHinzu(1, "Bravo", l, false));
-    const std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true};
-    std::array<Eingabe, MAX_KOOP_SPIELER> eGran{};
-    eGran[1].tasten = TASTE_GRANATE;
-    float hp1 = spiel->zustandFuerSpieler(1).spieler.gesundheit + spiel->zustandFuerSpieler(1).spieler.panzerung;
+    // An injured (standing) teammate in the ring is healed, even during their regen delay.
+    Values vl = *loadTestValues();
+    vl.frag.selfDamageFactor = 2.0f; // one grenade (~210-300) eats armor (180) and injures, but does not down
+    const auto valuesLight = std::make_shared<const Values>(vl);
+    auto game = std::make_unique<Game>(fieldMap(), valuesLight, 78, l);
+    game->enableCoop(true);
+    game->stopWaves();
+    REQUIRE(game->addCoopPlayer(0, "Alpha", l, false));
+    REQUIRE(game->addCoopPlayer(1, "Bravo", l, false));
+    const std::array<bool, MAX_COOP_PLAYERS> active{true, true};
+    std::array<Input, MAX_COOP_PLAYERS> eFrag{};
+    eFrag[1].buttons = BTN_GRENADE;
+    float hp1 = game->stateForPlayer(1).player.health + game->stateForPlayer(1).player.armor;
     for (int t = 0; t < 240; ++t) {
-        spiel->schrittKoop(eGran, aktiv);
-        const SpielerZustand& s1 = spiel->zustandFuerSpieler(1).spieler;
-        if (s1.gesundheit < s1.gesundheitMax - 10.0f) break;
+        game->stepCoop(eFrag, active);
+        const PlayerState& s1 = game->stateForPlayer(1).player;
+        if (s1.health < s1.healthMax - 10.0f) break;
     }
-    spiel->schrittKoop({}, aktiv);
-    const SpielerZustand s1 = spiel->zustandFuerSpieler(1).spieler;
-    REQUIRE_FALSE(s1.amBodenLiegt);
-    REQUIRE(s1.gesundheit < s1.gesundheitMax - 10.0f);
-    hp1 = s1.gesundheit;
-    // Spieler 0 stellt die Station mit [C] auf (Blick zu Spieler 1).
-    std::array<Eingabe, MAX_KOOP_SPIELER> eC{};
-    eC[0].tasten = TASTE_FELD_AUSRUESTUNG;
-    eC[0].gier = PI * 0.5f;
-    spiel->schrittKoop(eC, aktiv);
-    REQUIRE(spiel->zustand().feldKs.feld.stationen.size() == 1);
-    CHECK(spiel->zustand().feldKs.feld.stationen[0].besitzer == 0);
-    for (int t = 0; t < sekunden(1.0f); ++t) spiel->schrittKoop({}, aktiv);
-    const SpielZustand z1 = spiel->zustandFuerSpieler(1);
-    CHECK(z1.spieler.feldNeu.imHeilRing);
-    CHECK(z1.spieler.gesundheit == doctest::Approx(hp1 + werte->sanitaeter.heilungProSek).epsilon(0.05));
-    // Mitspieler-Bits: Spieler 0 sieht Spieler 1 „im Heil-Ring“ (Bit 1).
-    const SpielZustand z0 = spiel->zustandFuerSpieler(0);
-    REQUIRE(z0.mitspieler.size() == 1);
-    CHECK((z0.mitspieler[0].feldNeuBits & 2u) != 0u);
+    game->stepCoop({}, active);
+    const PlayerState s1 = game->stateForPlayer(1).player;
+    REQUIRE_FALSE(s1.downed);
+    REQUIRE(s1.health < s1.healthMax - 10.0f);
+    hp1 = s1.health;
+    // Player 0 deploys the station with [C] (facing player 1).
+    std::array<Input, MAX_COOP_PLAYERS> eC{};
+    eC[0].buttons = BTN_FIELD_UPGRADE;
+    eC[0].yaw = PI * 0.5f;
+    game->stepCoop(eC, active);
+    REQUIRE(game->state().fieldKs.field.stations.size() == 1);
+    CHECK(game->state().fieldKs.field.stations[0].owner == 0);
+    for (int t = 0; t < seconds(1.0f); ++t) game->stepCoop({}, active);
+    const GameState z1 = game->stateForPlayer(1);
+    CHECK(z1.player.fieldExtra.inHealRing);
+    CHECK(z1.player.health == doctest::Approx(hp1 + values->medicStation.healPerSec).epsilon(0.05));
+    // Teammate bits: player 0 sees player 1 "in heal ring" (bit 1).
+    const GameState z0 = game->stateForPlayer(0);
+    REQUIRE(z0.teammates.size() == 1);
+    CHECK((z0.teammates[0].fieldNewBits & 2u) != 0u);
 }
 
-TEST_CASE("Spezial-Magazin: +37 % Schaden, voller Panzer- und Helmdurchschlag, nach dem Nachladen weg") {
-    const auto werte = ladeTestWerte();
-    const SpezialMagazinWerte& sm = werte->spezialMagazin;
-    const auto& gewehr = werte->sturmgewehr;
-    const JuggernautWerte& j = werte->juggernaut;
-    REQUIRE(sm.schadenFaktor == doctest::Approx(1.37f));
+TEST_CASE("Special Magazine: +37% damage, full armor and helmet penetration, gone after reload") {
+    const auto values = loadTestValues();
+    const SpecialMagazineValues& sm = values->specialMagazine;
+    const auto& rifle = values->assaultRifle;
+    const JuggernautValues& j = values->juggernaut;
+    REQUIRE(sm.damageFactor == doctest::Approx(1.37f));
 
-    // Hilfsfunktion: [C] löst jetzt die echte Nachlade-Animation aus (Ammar, 29.11.2026) und setzt das
-    // Spezial-Magazin beim Abschluss ein.
-    auto ladeSpezialFertig = [&](Spiel& sp) {
-        sp.schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        REQUIRE(sp.zustand().waffe.laedtNach);
-        int geladenEv = 0;
-        for (int t = 0; t < sekunden(6.0f) && sp.zustand().waffe.laedtNach; ++t) {
-            sp.schritt({});
-            geladenEv += zaehleArt(sp.ereignisse(), EreignisArt::SpezialMagazinGeladen);
+    // Helper: [C] now triggers the real reload animation (Ammar, 29.11.2026) and inserts the
+    // Special Magazine upon completion.
+    auto loadSpecialComplete = [&](Game& g) {
+        g.step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        REQUIRE(g.state().weapon.reloading);
+        int loadedEv = 0;
+        for (int t = 0; t < seconds(6.0f) && g.state().weapon.reloading; ++t) {
+            g.step({});
+            loadedEv += countKind(g.events(), EventKind::SpecialMagLoaded);
         }
-        REQUIRE_FALSE(sp.zustand().waffe.laedtNach);
-        return geladenEv;
+        REQUIRE_FALSE(g.state().weapon.reloading);
+        return loadedEv;
     };
 
-    // Ungepanzerter Soldat, Brust: genau +37 %.
-    auto brustSchaden = [&](GegnerTyp typ, bool spezial) {
-        auto spiel = feldSpiel(FeldAusruestungArt::SpezialMagazin, werte, 21);
-        spiel->setzeUnverwundbar(true);
-        const int g = spiel->setzeGegner(typ, {0.0f, 0.0f, 8.0f}, 0.0f);
+    // Unarmored Soldier, chest: exactly +37%.
+    auto chestDamage = [&](EnemyType type, bool special) {
+        auto game = fieldGame(FieldUpgradeKind::SpecialMagazine, values, 21);
+        game->setInvulnerable(true);
+        const int g = game->spawnEnemy(type, {0.0f, 0.0f, 8.0f}, 0.0f);
         REQUIRE(g >= 0);
-        spiel->schritt({});
-        if (spezial) {
-            const int ev = ladeSpezialFertig(*spiel);
-            REQUIRE(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == spiel->zustand().waffe.munition);
+        game->step({});
+        if (special) {
+            const int ev = loadSpecialComplete(*game);
+            REQUIRE(game->state().player.fieldExtra.specialMagRounds == game->state().weapon.ammo);
             CHECK(ev == 1);
-            CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(0.0f));
+            CHECK(game->state().player.fieldCharge == doctest::Approx(0.0f));
         } else {
-            spiel->schritt({});
+            game->step({});
         }
-        const int vorher = spiel->zustand().spieler.feldNeu.spezialMagazinSchuss;
-        const float schaden = schussAuf(*spiel, g, teilMitte(gegner(*spiel, g), TeilArt::Brust, {0.0f, 0.1f, 0.0f}));
-        if (spezial) CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == vorher - 1);
-        return schaden;
+        const int before = game->state().player.fieldExtra.specialMagRounds;
+        const float dmg = shootAt(*game, g, partCenter(enemy(*game, g), BodyPartKind::Chest, {0.0f, 0.1f, 0.0f}));
+        if (special) CHECK(game->state().player.fieldExtra.specialMagRounds == before - 1);
+        return dmg;
     };
-    const float soldatNormal = brustSchaden(GegnerTyp::Soldat, false);
-    const float soldatSpezial = brustSchaden(GegnerTyp::Soldat, true);
-    MESSAGE("Soldat Brust: normal " << soldatNormal << ", Spezial " << soldatSpezial);
-    CHECK(soldatNormal == doctest::Approx(gewehr.schaden * gewehr.koerperFaktor));
-    CHECK(soldatSpezial == doctest::Approx(soldatNormal * sm.schadenFaktor));
+    const float soldierNormal = chestDamage(EnemyType::Soldier, false);
+    const float soldierSpecial = chestDamage(EnemyType::Soldier, true);
+    MESSAGE("Soldier chest: normal " << soldierNormal << ", Special " << soldierSpecial);
+    CHECK(soldierNormal == doctest::Approx(rifle.damage * rifle.bodyFactor));
+    CHECK(soldierSpecial == doctest::Approx(soldierNormal * sm.damageFactor));
 
-    // Juggernaut, Brust: Körperpanzer schützt normal (panzer_faktor), Spezialmunition schlägt voll durch.
-    const float juggNormal = brustSchaden(GegnerTyp::Juggernaut, false);
-    const float juggSpezial = brustSchaden(GegnerTyp::Juggernaut, true);
-    MESSAGE("Juggernaut Brust: normal " << juggNormal << ", Spezial " << juggSpezial);
-    CHECK(juggNormal == doctest::Approx(gewehr.schaden * gewehr.koerperFaktor * j.panzerFaktor));
-    CHECK(juggSpezial == doctest::Approx(gewehr.schaden * gewehr.koerperFaktor * sm.schadenFaktor));
+    // Juggernaut, chest: body armor protects normally (armorFactor), special ammo penetrates fully.
+    const float juggNormal = chestDamage(EnemyType::Juggernaut, false);
+    const float juggSpecial = chestDamage(EnemyType::Juggernaut, true);
+    MESSAGE("Juggernaut chest: normal " << juggNormal << ", Special " << juggSpecial);
+    CHECK(juggNormal == doctest::Approx(rifle.damage * rifle.bodyFactor * j.armorFactor));
+    CHECK(juggSpecial == doctest::Approx(rifle.damage * rifle.bodyFactor * sm.damageFactor));
 
-    // Helm: Ein normaler Kopftreffer prallt am Helm ab; ein Spezial-Kopftreffer reißt ihn weg und trifft voll.
-    for (const bool spezial : {false, true}) {
-        CAPTURE(spezial);
-        auto spiel = feldSpiel(FeldAusruestungArt::SpezialMagazin, werte, 22);
-        spiel->setzeUnverwundbar(true);
-        const int g = spiel->setzeGegner(GegnerTyp::Juggernaut, {0.0f, 0.0f, 12.0f}, 0.0f);
-        REQUIRE(gegner(*spiel, g).helm);
-        spiel->schritt({});
-        if (spezial) (void)ladeSpezialFertig(*spiel);
-        else spiel->schritt({});
-        const float schaden = schussAuf(*spiel, g, teilMitte(gegner(*spiel, g), TeilArt::Kopf));
-        if (spezial) {
-            CHECK_FALSE(gegner(*spiel, g).helm);
-            CHECK(schaden == doctest::Approx(gewehr.schaden * gewehr.kopfFaktor * sm.schadenFaktor).epsilon(0.02));
+    // Helmet: a normal headshot bounces off the helmet; a Special headshot rips it off and hits fully.
+    for (const bool special : {false, true}) {
+        CAPTURE(special);
+        auto game = fieldGame(FieldUpgradeKind::SpecialMagazine, values, 22);
+        game->setInvulnerable(true);
+        const int g = game->spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 12.0f}, 0.0f);
+        REQUIRE(enemy(*game, g).helmet);
+        game->step({});
+        if (special) (void)loadSpecialComplete(*game);
+        else game->step({});
+        const float dmg = shootAt(*game, g, partCenter(enemy(*game, g), BodyPartKind::Head));
+        if (special) {
+            CHECK_FALSE(enemy(*game, g).helmet);
+            CHECK(dmg == doctest::Approx(rifle.damage * rifle.headFactor * sm.damageFactor).epsilon(0.02));
         } else {
-            CHECK(gegner(*spiel, g).helm);
-            CHECK(schaden == doctest::Approx(0.0f));
+            CHECK(enemy(*game, g).helmet);
+            CHECK(dmg == doctest::Approx(0.0f));
         }
     }
 
-    // Nach dem Nachladen ist die Wirkung weg.
-    auto spiel = feldSpiel(FeldAusruestungArt::SpezialMagazin, werte, 23);
-    spiel->setzeUnverwundbar(true);
-    const int g = spiel->setzeGegner(GegnerTyp::Juggernaut, {0.0f, 0.0f, 8.0f}, 0.0f);
-    spiel->schritt({});
-    (void)ladeSpezialFertig(*spiel);
-    const Vec3 brust = teilMitte(gegner(*spiel, g), TeilArt::Brust, {0.0f, 0.1f, 0.0f});
-    CHECK(schussAuf(*spiel, g, brust) == doctest::Approx(gewehr.schaden * gewehr.koerperFaktor * sm.schadenFaktor));
-    REQUIRE(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss > 0);
-    spiel->schritt({TASTE_NACHLADEN, 0.0f, 0.0f});
-    REQUIRE(spiel->zustand().waffe.laedtNach);
-    for (int t = 0; t < sekunden(6.0f) && spiel->zustand().waffe.laedtNach; ++t) spiel->schritt({});
-    REQUIRE_FALSE(spiel->zustand().waffe.laedtNach);
-    CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == 0);
-    CHECK(schussAuf(*spiel, g, brust) == doctest::Approx(gewehr.schaden * gewehr.koerperFaktor * j.panzerFaktor));
+    // After reloading, the effect is gone.
+    auto game = fieldGame(FieldUpgradeKind::SpecialMagazine, values, 23);
+    game->setInvulnerable(true);
+    const int g = game->spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 8.0f}, 0.0f);
+    game->step({});
+    (void)loadSpecialComplete(*game);
+    const Vec3 chest = partCenter(enemy(*game, g), BodyPartKind::Chest, {0.0f, 0.1f, 0.0f});
+    CHECK(shootAt(*game, g, chest) == doctest::Approx(rifle.damage * rifle.bodyFactor * sm.damageFactor));
+    REQUIRE(game->state().player.fieldExtra.specialMagRounds > 0);
+    game->step({BTN_RELOAD, 0.0f, 0.0f});
+    REQUIRE(game->state().weapon.reloading);
+    for (int t = 0; t < seconds(6.0f) && game->state().weapon.reloading; ++t) game->step({});
+    REQUIRE_FALSE(game->state().weapon.reloading);
+    CHECK(game->state().player.fieldExtra.specialMagRounds == 0);
+    CHECK(shootAt(*game, g, chest) == doctest::Approx(rifle.damage * rifle.bodyFactor * j.armorFactor));
 }
 
-TEST_CASE("Spezial-Magazin: Waffenwechsel parkt die Spezialpatronen, leer endet es, Projektilwaffen nicht auslösbar") {
-    const auto werte = ladeTestWerte();
-    const auto& gewehr = werte->sturmgewehr;
-    // Wechsel zur Pistole und zurück: Die Spezialpatronen stecken weiter im Gewehr-Magazin.
+TEST_CASE("Special Magazine: weapon swap stashes special rounds, empty ends it, projectile weapons cannot trigger") {
+    const auto values = loadTestValues();
+    const auto& rifle = values->assaultRifle;
+    // Switch to pistol and back: the special rounds remain in the rifle magazine.
     {
-        auto spiel = feldSpiel(FeldAusruestungArt::SpezialMagazin, werte, 31);
-        spiel->setzeUnverwundbar(true);
-        const int g = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 8.0f}, 0.0f);
-        spiel->schritt({});
-        spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        for (int t = 0; t < sekunden(6.0f) && spiel->zustand().waffe.laedtNach; ++t) spiel->schritt({});
-        const int geladen = spiel->zustand().spieler.feldNeu.spezialMagazinSchuss;
-        REQUIRE(geladen > 0);
-        REQUIRE(nimmInDieHand(*spiel, spiel->waffeImPlatz(1).klasse));
-        CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == 0); // Pistole: normale Munition
-        spiel->schritt({TASTE_WAFFE_1, 0.0f, 0.0f});
-        for (int t = 0; t < 120 && spiel->zustand().spieler.wechselAnteil > 0.0f; ++t) spiel->schritt({});
-        REQUIRE(spiel->waffe().klasse == WaffenKlasse::Sturmgewehr);
-        CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == geladen);
-        const float schaden = schussAuf(*spiel, g, teilMitte(gegner(*spiel, g), TeilArt::Brust, {0.0f, 0.1f, 0.0f}));
-        CHECK(schaden == doctest::Approx(gewehr.schaden * gewehr.koerperFaktor * werte->spezialMagazin.schadenFaktor));
+        auto game = fieldGame(FieldUpgradeKind::SpecialMagazine, values, 31);
+        game->setInvulnerable(true);
+        const int g = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 8.0f}, 0.0f);
+        game->step({});
+        game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        for (int t = 0; t < seconds(6.0f) && game->state().weapon.reloading; ++t) game->step({});
+        const int loaded = game->state().player.fieldExtra.specialMagRounds;
+        REQUIRE(loaded > 0);
+        REQUIRE(equipWeapon(*game, static_cast<WeaponClass>(game->state().weaponSlots[1].weaponClass)));
+        CHECK(game->state().player.fieldExtra.specialMagRounds == 0); // Pistol: normal ammo
+        game->step({BTN_WEAPON_1, 0.0f, 0.0f});
+        for (int t = 0; t < 120 && game->state().player.swapRatio > 0.0f; ++t) game->step({});
+        REQUIRE(game->weapon().weaponClass == WeaponClass::AssaultRifle);
+        CHECK(game->state().player.fieldExtra.specialMagRounds == loaded);
+        const float dmg = shootAt(*game, g, partCenter(enemy(*game, g), BodyPartKind::Chest, {0.0f, 0.1f, 0.0f}));
+        CHECK(dmg == doctest::Approx(rifle.damage * rifle.bodyFactor * values->specialMagazine.damageFactor));
     }
-    // Magazin leer schießen: Ende mit Ereignis „leer“.
+    // Shoot magazine empty: ends with "empty" event.
     {
-        auto spiel = feldSpiel(FeldAusruestungArt::SpezialMagazin, werte, 32);
-        spiel->setzeUnverwundbar(true);
-        spiel->schritt({});
-        spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        for (int t = 0; t < sekunden(6.0f) && spiel->zustand().waffe.laedtNach; ++t) spiel->schritt({});
-        laufe(*spiel, 0, 10);
-        int leer = 0, spezialSchuesse = 0;
-        for (int t = 0; t < sekunden(6.0f) && spiel->zustand().waffe.munition > 0; ++t) {
-            spiel->schritt({TASTE_FEUERN, 0.0f, 0.3f});
-            leer += zaehleArt(spiel->ereignisse(), EreignisArt::SpezialMagazinLeer, 0);
-            spezialSchuesse += zaehleArt(spiel->ereignisse(), EreignisArt::SpezialMagazinSchuss);
+        auto game = fieldGame(FieldUpgradeKind::SpecialMagazine, values, 32);
+        game->setInvulnerable(true);
+        game->step({});
+        game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        for (int t = 0; t < seconds(6.0f) && game->state().weapon.reloading; ++t) game->step({});
+        runTicks(*game, 0, 10);
+        int emptyEv = 0, specialShots = 0;
+        for (int t = 0; t < seconds(6.0f) && game->state().weapon.ammo > 0; ++t) {
+            game->step({BTN_FIRE, 0.0f, 0.3f});
+            emptyEv += countKind(game->events(), EventKind::SpecialMagEmpty, 0);
+            specialShots += countKind(game->events(), EventKind::SpecialMagShot);
         }
-        spiel->schritt({});
-        leer += zaehleArt(spiel->ereignisse(), EreignisArt::SpezialMagazinLeer, 0);
-        CHECK(spezialSchuesse >= gewehr.magazin);
-        CHECK(leer == 1);
-        CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == 0);
+        game->step({});
+        emptyEv += countKind(game->events(), EventKind::SpecialMagEmpty, 0);
+        CHECK(specialShots >= rifle.magazine);
+        CHECK(emptyEv == 1);
+        CHECK(game->state().player.fieldExtra.specialMagRounds == 0);
     }
-    // Armbrust (Projektil) und RPG-7: nicht auslösbar, Ladung bleibt voll, kurzer Klick als Rückmeldung.
-    for (const WaffenKlasse klasse : {WaffenKlasse::Armbrust, WaffenKlasse::Rpg}) {
-        CAPTURE(static_cast<int>(klasse));
+    // Crossbow (projectile) and RPG-7: cannot trigger, charge stays full, short click as feedback.
+    for (const WeaponClass wc : {WeaponClass::Crossbow, WeaponClass::Rpg}) {
+        CAPTURE(static_cast<int>(wc));
         Loadout l;
-        l.sekundaer = klasse;
-        auto spiel = feldSpiel(FeldAusruestungArt::SpezialMagazin, werte, 33, l);
-        spiel->setzeUnverwundbar(true);
-        REQUIRE(nimmInDieHand(*spiel, klasse));
-        spiel->zustandVeraenderbar().spieler.feldLadung = 1.0f;
-        spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(1.0f));
-        CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == 0);
-        CHECK(zaehleArt(spiel->ereignisse(), EreignisArt::SpezialMagazinLeer, 1) == 1);
+        l.secondary = wc;
+        auto game = fieldGame(FieldUpgradeKind::SpecialMagazine, values, 33, l);
+        game->setInvulnerable(true);
+        REQUIRE(equipWeapon(*game, wc));
+        game->mutableState().player.fieldCharge = 1.0f;
+        game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        CHECK(game->state().player.fieldCharge == doctest::Approx(1.0f));
+        CHECK(game->state().player.fieldExtra.specialMagRounds == 0);
+        CHECK(countKind(game->events(), EventKind::SpecialMagEmpty, 1) == 1);
     }
 }
 
-TEST_CASE("Notfall-Adrenalin (Solo): faengt einen toedlichen Treffer ab, kein zweites Mal, nach dem Cooldown wieder") {
-    Werte wk = *ladeTestWerte();
-    const float cooldownEcht = wk.feld.cooldownAdrenalin;
-    wk.feld.cooldownAdrenalin = 10.0f; // Testlauf: kurze Abklingzeit, damit der Test schnell bleibt
-    const auto werte = std::make_shared<const Werte>(wk);
-    const AdrenalinWerte& aw = werte->adrenalin;
-    CHECK(cooldownEcht == doctest::Approx(150.0f));
+TEST_CASE("Emergency Adrenaline (Solo): absorbs a lethal hit, not a second time, ready again after cooldown") {
+    Values wk = *loadTestValues();
+    const float realCooldown = wk.field.cooldownAdrenaline;
+    wk.field.cooldownAdrenaline = 10.0f; // Test run: short cooldown so the test stays fast
+    const auto values = std::make_shared<const Values>(wk);
+    const AdrenalineValues& av = values->adrenaline;
+    CHECK(realCooldown == doctest::Approx(150.0f));
 
-    auto spiel = feldSpiel(FeldAusruestungArt::NotfallAdrenalin, werte, 41);
-    spiel->starteWelle(1); // Kampf: Die Feld-Ladung lädt nur in Kampfwellen
-    spiel->setzeUnverwundbar(true);
-    laufe(*spiel, 0, 5);
-    spiel->zustandVeraenderbar().spieler.feldLadung = 1.0f;
-    spiel->zustandVeraenderbar().spieler.betaebtRest = 1.0f; // Phantom-Betäubung läuft gerade
-    spiel->setzePanzerung(0.0f);
-    spiel->setzeUnverwundbar(false);
+    auto game = fieldGame(FieldUpgradeKind::EmergencyAdrenaline, values, 41);
+    game->startWave(1); // Combat: field charge only recharges during combat waves
+    game->setInvulnerable(true);
+    runTicks(*game, 0, 5);
+    game->mutableState().player.fieldCharge = 1.0f;
+    game->mutableState().player.stunRemaining = 1.0f; // Phantom stun currently active
+    game->setArmor(0.0f);
+    game->setInvulnerable(false);
 
-    // 1. Tödlicher Treffer: abgefangen, steht mit 50 % HP, Ladung leer, kurz unverwundbar.
-    spiel->schadeSpieler(9999.0f, {0.0f, 0.0f, 10.0f});
-    const SpielerZustand& s = spiel->zustand().spieler;
-    REQUIRE_FALSE(s.tot);
-    CHECK_FALSE(s.amBodenLiegt);
-    CHECK(s.gesundheit == doctest::Approx(s.gesundheitMax * aw.hpAnteil));
-    CHECK(s.feldLadung == doctest::Approx(0.0f));
-    CHECK(s.feldNeu.adrenalinSchutzRest == doctest::Approx(aw.unverwundbar));
-    CHECK(s.feldNeu.aufstehAnteil == doctest::Approx(1.0f));
-    CHECK(s.betaebtRest == doctest::Approx(0.0f));
-    CHECK(zaehleArt(spiel->ereignisse(), EreignisArt::AdrenalinAufstehen) == 1);
-    // Während der Unverwundbarkeit: kein Schaden.
-    const float hpGeschuetzt = s.gesundheit;
-    spiel->schadeSpieler(9999.0f, {0.0f, 0.0f, 10.0f});
-    CHECK_FALSE(s.tot);
-    CHECK(s.gesundheit == doctest::Approx(hpGeschuetzt));
+    // 1. Lethal hit: absorbed, stands with 50% HP, charge empty, briefly invulnerable.
+    game->damagePlayer(9999.0f, {0.0f, 0.0f, 10.0f});
+    const PlayerState& s = game->state().player;
+    REQUIRE_FALSE(s.dead);
+    CHECK_FALSE(s.downed);
+    CHECK(s.health == doctest::Approx(s.healthMax * av.hpRatio));
+    CHECK(s.fieldCharge == doctest::Approx(0.0f));
+    CHECK(s.fieldExtra.adrenalineShieldRem == doctest::Approx(av.invulnerableDuration));
+    CHECK(s.fieldExtra.reviveFraction == doctest::Approx(1.0f));
+    CHECK(s.stunRemaining == doctest::Approx(0.0f));
+    CHECK(countKind(game->events(), EventKind::AdrenalineStandUp) == 1);
+    // During invulnerability: no damage.
+    const float hpProtected = s.health;
+    game->damagePlayer(9999.0f, {0.0f, 0.0f, 10.0f});
+    CHECK_FALSE(s.dead);
+    CHECK(s.health == doctest::Approx(hpProtected));
 
-    // 2. Nach dem Schutz, Ladung noch nicht voll: Ein tödlicher Treffer tötet (kein zweites Mal).
+    // 2. After protection, charge not full yet: a lethal hit kills (not a second time).
     {
-        auto zweit = feldSpiel(FeldAusruestungArt::NotfallAdrenalin, werte, 42);
-        zweit->starteWelle(1);
-        zweit->zustandVeraenderbar().spieler.feldLadung = 1.0f;
-        zweit->setzePanzerung(0.0f);
-        zweit->schadeSpieler(9999.0f, {0.0f, 0.0f, 10.0f});
-        REQUIRE_FALSE(zweit->zustand().spieler.tot);
-        zweit->setzeUnverwundbar(true);
-        laufe(*zweit, 0, sekunden(aw.unverwundbar + 0.3f));
-        CHECK(zweit->zustand().spieler.feldNeu.adrenalinSchutzRest == doctest::Approx(0.0f));
-        REQUIRE(zweit->zustand().spieler.feldLadung < 0.999f);
-        zweit->setzeUnverwundbar(false);
-        zweit->setzePanzerung(0.0f);
-        zweit->schadeSpieler(9999.0f, {0.0f, 0.0f, 10.0f});
-        CHECK(zweit->zustand().spieler.tot);
-        CHECK(zaehleArt(zweit->ereignisse(), EreignisArt::AdrenalinAufstehen) == 0);
+        auto second = fieldGame(FieldUpgradeKind::EmergencyAdrenaline, values, 42);
+        second->startWave(1);
+        second->mutableState().player.fieldCharge = 1.0f;
+        second->setArmor(0.0f);
+        second->damagePlayer(9999.0f, {0.0f, 0.0f, 10.0f});
+        REQUIRE_FALSE(second->state().player.dead);
+        second->setInvulnerable(true);
+        runTicks(*second, 0, seconds(av.invulnerableDuration + 0.3f));
+        CHECK(second->state().player.fieldExtra.adrenalineShieldRem == doctest::Approx(0.0f));
+        REQUIRE(second->state().player.fieldCharge < 0.999f);
+        second->setInvulnerable(false);
+        second->setArmor(0.0f);
+        second->damagePlayer(9999.0f, {0.0f, 0.0f, 10.0f});
+        CHECK(second->state().player.dead);
+        CHECK(countKind(second->events(), EventKind::AdrenalineStandUp) == 0);
     }
 
-    // 3. Nach der Abklingzeit (Kampfwelle) wieder bereit („bereit“-Meldung) und fängt erneut ab.
-    spiel->setzeUnverwundbar(true);
-    int bereitMeldungen = 0;
-    for (int t = 0; t < sekunden(werte->feld.cooldownAdrenalin + 0.5f); ++t) {
-        spiel->schritt({});
-        bereitMeldungen += zaehleArt(spiel->ereignisse(), EreignisArt::AdrenalinBereit);
+    // 3. After cooldown (combat wave) ready again ("ready" event) and absorbs again.
+    game->setInvulnerable(true);
+    int readyEvents = 0;
+    for (int t = 0; t < seconds(values->field.cooldownAdrenaline + 0.5f); ++t) {
+        game->step({});
+        readyEvents += countKind(game->events(), EventKind::AdrenalineReady);
     }
-    REQUIRE(spiel->zustand().wellen.phase == WellenPhase::Kampf);
-    CHECK(spiel->zustand().spieler.feldLadung >= 0.999f);
-    CHECK(bereitMeldungen == 1);
-    spiel->setzeUnverwundbar(false);
-    spiel->setzePanzerung(0.0f);
-    spiel->schadeSpieler(9999.0f, {0.0f, 0.0f, 10.0f});
-    CHECK_FALSE(spiel->zustand().spieler.tot);
-    CHECK(zaehleArt(spiel->ereignisse(), EreignisArt::AdrenalinAufstehen) == 1);
-    spiel->setzeUnverwundbar(true);
+    REQUIRE(game->state().waves.phase == WavePhase::Combat);
+    CHECK(game->state().player.fieldCharge >= 0.999f);
+    CHECK(readyEvents == 1);
+    game->setInvulnerable(false);
+    game->setArmor(0.0f);
+    game->damagePlayer(9999.0f, {0.0f, 0.0f, 10.0f});
+    CHECK_FALSE(game->state().player.dead);
+    CHECK(countKind(game->events(), EventKind::AdrenalineStandUp) == 1);
+    game->setInvulnerable(true);
 }
 
-TEST_CASE("Notfall-Adrenalin: unter Techniker-EMP gestoert, im Koop statt Am-Boden sofort wieder stehen") {
-    const auto werte = ladeTestWerte();
-    // EMP: fängt nichts ab (die Ladung bleibt voll, der Spieler stirbt).
+TEST_CASE("Emergency Adrenaline: jammed under Technician EMP, in co-op stands up immediately instead of downed") {
+    const auto values = loadTestValues();
+    // EMP: absorbs nothing (charge stays full, player dies).
     {
-        auto spiel = feldSpiel(FeldAusruestungArt::NotfallAdrenalin, werte, 51);
-        spiel->schritt({});
-        spiel->testSetzeBossEffekte(3.0f, 0.0f);
-        spiel->zustandVeraenderbar().spieler.feldLadung = 1.0f;
-        spiel->setzePanzerung(0.0f);
-        spiel->schadeSpieler(9999.0f, {0.0f, 0.0f, 10.0f});
-        CHECK(spiel->zustand().spieler.tot);
-        CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(1.0f));
+        auto game = fieldGame(FieldUpgradeKind::EmergencyAdrenaline, values, 51);
+        game->step({});
+        game->testSetBossEffects(3.0f, 0.0f);
+        game->mutableState().player.fieldCharge = 1.0f;
+        game->setArmor(0.0f);
+        game->damagePlayer(9999.0f, {0.0f, 0.0f, 10.0f});
+        CHECK(game->state().player.dead);
+        CHECK(game->state().player.fieldCharge == doctest::Approx(1.0f));
     }
-    // Koop: Spieler 1 kocht eine Granate in der Hand. Mit voller Adrenalin-Ladung geht er nicht zu Boden.
-    Werte wk = *ladeTestWerte();
-    wk.splitter.eigenschadenFaktor = 2.5f;
-    const auto werteKoop = std::make_shared<const Werte>(wk);
-    const Loadout l = feldLoadout(FeldAusruestungArt::NotfallAdrenalin);
-    auto spiel = std::make_unique<Spiel>(feldKarte(), werteKoop, 52, l);
-    spiel->aktiviereKoop(true);
-    spiel->stoppeWellen();
-    REQUIRE(spiel->fuegeKoopSpielerHinzu(0, "Alpha", l, false));
-    REQUIRE(spiel->fuegeKoopSpielerHinzu(1, "Bravo", l, false));
-    const std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true};
-    REQUIRE(spiel->zustandFuerSpieler(1).spieler.feldLadung >= 0.999f);
-    std::array<Eingabe, MAX_KOOP_SPIELER> eGran{};
-    eGran[1].tasten = TASTE_GRANATE;
-    bool aufgestanden = false;
-    for (int t = 0; t < 240 && !aufgestanden; ++t) {
-        spiel->schrittKoop(eGran, aktiv);
-        for (const Ereignis& e : spiel->ereignisse()) {
-            if (e.art == EreignisArt::AdrenalinAufstehen && e.spieler == 1) aufgestanden = true;
+    // Co-op: player 1 cooks a grenade in hand. With full Adrenaline charge, they do not go down.
+    Values wk = *loadTestValues();
+    wk.frag.selfDamageFactor = 2.5f;
+    const auto valuesCoop = std::make_shared<const Values>(wk);
+    const Loadout l = fieldLoadout(FieldUpgradeKind::EmergencyAdrenaline);
+    auto game = std::make_unique<Game>(fieldMap(), valuesCoop, 52, l);
+    game->enableCoop(true);
+    game->stopWaves();
+    REQUIRE(game->addCoopPlayer(0, "Alpha", l, false));
+    REQUIRE(game->addCoopPlayer(1, "Bravo", l, false));
+    const std::array<bool, MAX_COOP_PLAYERS> active{true, true};
+    REQUIRE(game->stateForPlayer(1).player.fieldCharge >= 0.999f);
+    std::array<Input, MAX_COOP_PLAYERS> eFrag{};
+    eFrag[1].buttons = BTN_GRENADE;
+    bool stoodUp = false;
+    for (int t = 0; t < 240 && !stoodUp; ++t) {
+        game->stepCoop(eFrag, active);
+        for (const Event& e : game->events()) {
+            if (e.kind == EventKind::AdrenalineStandUp && e.player == 1) stoodUp = true;
         }
-        REQUIRE_FALSE(spiel->zustandFuerSpieler(1).spieler.amBodenLiegt);
+        REQUIRE_FALSE(game->stateForPlayer(1).player.downed);
     }
-    CHECK(aufgestanden);
-    const SpielZustand z1 = spiel->zustandFuerSpieler(1);
-    CHECK_FALSE(z1.spieler.amBodenLiegt);
-    CHECK(z1.spieler.feldLadung == doctest::Approx(0.0f));
-    CHECK(z1.spieler.feldNeu.adrenalinSchutzRest > 0.0f);
-    CHECK(spiel->zustandFuerSpieler(0).spieler.feldLadung >= 0.999f); // Spieler 0 unberührt
+    CHECK(stoodUp);
+    const GameState z1 = game->stateForPlayer(1);
+    CHECK_FALSE(z1.player.downed);
+    CHECK(z1.player.fieldCharge == doctest::Approx(0.0f));
+    CHECK(z1.player.fieldExtra.adrenalineShieldRem > 0.0f);
+    CHECK(game->stateForPlayer(0).player.fieldCharge >= 0.999f); // Player 0 untouched
 }
 
 
-TEST_CASE("Spezial-Magazin (Koop-Spielkern): Am Boden ist die Spezialmunition vorbei, auch nach dem Aufheben") {
-    Werte wk = *ladeTestWerte();
-    wk.splitter.eigenschadenFaktor = 2.5f; // eine gekochte Granate legt den Spieler um
-    const auto werte = std::make_shared<const Werte>(wk);
-    const Loadout l = feldLoadout(FeldAusruestungArt::SpezialMagazin);
-    auto spiel = std::make_unique<Spiel>(feldKarte(), werte, 61, l);
-    spiel->aktiviereKoop(true);
-    spiel->stoppeWellen();
-    REQUIRE(spiel->fuegeKoopSpielerHinzu(0, "Alpha", l, false));
-    REQUIRE(spiel->fuegeKoopSpielerHinzu(1, "Bravo", l, false));
-    const std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true};
-    std::array<Eingabe, MAX_KOOP_SPIELER> eC{};
-    eC[1].tasten = TASTE_FELD_AUSRUESTUNG;
-    spiel->schrittKoop(eC, aktiv);
-    for (int t = 0; t < sekunden(6.0f) && spiel->zustandFuerSpieler(1).waffe.laedtNach; ++t) spiel->schrittKoop({}, aktiv);
-    REQUIRE(spiel->zustandFuerSpieler(1).spieler.feldNeu.spezialMagazinSchuss > 0);
-    std::array<Eingabe, MAX_KOOP_SPIELER> eHin{};
-    eHin[0].gier = PI * 0.5f;
-    eHin[0].tasten = TASTE_VOR;
-    for (int t = 0; t < 20; ++t) spiel->schrittKoop(eHin, aktiv);
-    for (int g = 0; g < 3 && !spiel->zustandFuerSpieler(1).spieler.amBodenLiegt; ++g) {
-        std::array<Eingabe, MAX_KOOP_SPIELER> eGran{};
-        eGran[1].tasten = TASTE_GRANATE;
-        for (int t = 0; t < 200 && !spiel->zustandFuerSpieler(1).spieler.amBodenLiegt; ++t) spiel->schrittKoop(eGran, aktiv);
-        spiel->schrittKoop({}, aktiv);
+TEST_CASE("Special Magazine (co-op core): when downed, special ammo is gone even after revive") {
+    Values wk = *loadTestValues();
+    wk.frag.selfDamageFactor = 2.5f; // one cooked grenade downs the player
+    const auto values = std::make_shared<const Values>(wk);
+    const Loadout l = fieldLoadout(FieldUpgradeKind::SpecialMagazine);
+    auto game = std::make_unique<Game>(fieldMap(), values, 61, l);
+    game->enableCoop(true);
+    game->stopWaves();
+    REQUIRE(game->addCoopPlayer(0, "Alpha", l, false));
+    REQUIRE(game->addCoopPlayer(1, "Bravo", l, false));
+    const std::array<bool, MAX_COOP_PLAYERS> active{true, true};
+    std::array<Input, MAX_COOP_PLAYERS> eC{};
+    eC[1].buttons = BTN_FIELD_UPGRADE;
+    game->stepCoop(eC, active);
+    for (int t = 0; t < seconds(6.0f) && game->stateForPlayer(1).weapon.reloading; ++t) game->stepCoop({}, active);
+    REQUIRE(game->stateForPlayer(1).player.fieldExtra.specialMagRounds > 0);
+    std::array<Input, MAX_COOP_PLAYERS> eMove{};
+    eMove[0].yaw = PI * 0.5f;
+    eMove[0].buttons = BTN_FORWARD;
+    for (int t = 0; t < 20; ++t) game->stepCoop(eMove, active);
+    for (int g = 0; g < 3 && !game->stateForPlayer(1).player.downed; ++g) {
+        std::array<Input, MAX_COOP_PLAYERS> eFrag{};
+        eFrag[1].buttons = BTN_GRENADE;
+        for (int t = 0; t < 200 && !game->stateForPlayer(1).player.downed; ++t) game->stepCoop(eFrag, active);
+        game->stepCoop({}, active);
     }
-    REQUIRE(spiel->zustandFuerSpieler(1).spieler.amBodenLiegt);
-    CHECK(spiel->zustandFuerSpieler(1).spieler.feldNeu.spezialMagazinSchuss == 0);
-    // Mitspieler-Bit „Spezial-Magazin“ ist aus (keine helle Spur an der Am-Boden-Pistole).
-    const SpielZustand z0 = spiel->zustandFuerSpieler(0);
-    REQUIRE(z0.mitspieler.size() == 1);
-    CHECK((z0.mitspieler[0].feldNeuBits & 1u) == 0u);
-    // Aufheben: danach steckt normale Munition im Magazin.
-    std::array<Eingabe, MAX_KOOP_SPIELER> eHeb{};
-    eHeb[0].tasten = TASTE_PLATTE;
-    for (int t = 0; t < sekunden(KOOP_AUFHEBE_DAUER) + 10 && spiel->zustandFuerSpieler(1).spieler.amBodenLiegt; ++t) {
-        spiel->schrittKoop(eHeb, aktiv);
+    REQUIRE(game->stateForPlayer(1).player.downed);
+    CHECK(game->stateForPlayer(1).player.fieldExtra.specialMagRounds == 0);
+    // Teammate bit "Special Magazine" is off (no bright tracer on downed pistol).
+    const GameState z0 = game->stateForPlayer(0);
+    REQUIRE(z0.teammates.size() == 1);
+    CHECK((z0.teammates[0].fieldNewBits & 1u) == 0u);
+    // Revive: afterwards normal ammo is in the magazine.
+    std::array<Input, MAX_COOP_PLAYERS> eRevive{};
+    eRevive[0].buttons = BTN_PLATE;
+    for (int t = 0; t < seconds(COOP_REVIVE_DURATION) + 10 && game->stateForPlayer(1).player.downed; ++t) {
+        game->stepCoop(eRevive, active);
     }
-    REQUIRE_FALSE(spiel->zustandFuerSpieler(1).spieler.amBodenLiegt);
-    for (int t = 0; t < 40; ++t) spiel->schrittKoop({}, aktiv);
-    CHECK(spiel->zustandFuerSpieler(1).spieler.feldNeu.spezialMagazinSchuss == 0);
+    REQUIRE_FALSE(game->stateForPlayer(1).player.downed);
+    for (int t = 0; t < 40; ++t) game->stepCoop({}, active);
+    CHECK(game->stateForPlayer(1).player.fieldExtra.specialMagRounds == 0);
 }
 
 namespace {
 
-// Zwei echte Netz-Clients (ENet) gegen einen lokalen KoopServer auf 127.0.0.1:27971 (Port der Gruppe „feld“).
-// Client 0 tritt zuerst bei (Host), Client 1 danach (Gast, NICHT der Host).
-struct NetzTestClient {
-    NetzClient netz;
+// Two real NetClients (ENet) against a local CoopServer on 127.0.0.1:27971 (port for group "feld").
+// Client 0 joins first (Host), Client 1 second (Guest, NOT the host).
+struct NetTestClient {
+    NetClient net;
     std::string name, loadout;
-    int platz = -1;
-    bool runde = false, hatSnapshot = false, hatFeldKs = false;
-    PaketSnapshot snap;
-    PaketFeldKsWelt feldKs;
-    std::vector<Ereignis> ereignisse;
-    std::uint32_t seq = 1, tasten = 0;
-    float gier = 0.0f;
+    int slot = -1;
+    bool round = false, hasSnapshot = false, hasFieldKs = false;
+    PacketSnapshot snap;
+    PacketFieldKsWorld fieldKs;
+    std::vector<Event> events;
+    std::uint32_t seq = 1, keys = 0;
+    float yaw = 0.0f;
 };
 
-struct NetzTestRunde {
+struct NetTestRound {
     static constexpr std::uint16_t PORT = 27971;
-    KoopServer server;
-    std::array<NetzTestClient, 2> c;
-    std::vector<NetzClient::Nachricht> msgs;
+    CoopServer server;
+    std::array<NetTestClient, 2> c;
+    std::vector<NetClient::Message> msgs;
 
-    explicit NetzTestRunde(std::shared_ptr<const Werte> w) : server(std::move(w), true) {}
+    explicit NetTestRound(std::shared_ptr<const Values> w) : server(std::move(w), true) {}
 
-    void verarbeite(NetzTestClient& k) {
-        k.netz.aktualisiere(msgs);
+    void process(NetTestClient& k) {
+        k.net.poll(msgs);
         for (const auto& msg : msgs) {
-            if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
-                PaketHallo h;
+            if (msg.kind == NetClient::Message::Kind::Connected) {
+                PacketHello h;
                 h.name = k.name;
                 h.loadoutText = k.loadout;
-                k.netz.sende(packeHallo(h), true);
-            } else if (msg.art == NetzClient::Nachricht::Art::Paket) {
-                if (msg.paketArt == PaketArt::Willkommen) {
-                    PaketWillkommen wk;
-                    if (entpackeWillkommen(msg.daten.data(), msg.daten.size(), wk) && wk.angenommen) {
-                        k.platz = wk.eigenerPlatz;
-                        PaketLobbyAktion a;
-                        a.bereit = true;
-                        k.netz.sende(packeLobbyAktion(a), true);
+                k.net.send(packHello(h), true);
+            } else if (msg.kind == NetClient::Message::Kind::Packet) {
+                if (msg.packetKind == PacketKind::Welcome) {
+                    PacketWelcome wk;
+                    if (unpackWelcome(msg.data.data(), msg.data.size(), wk) && wk.accepted) {
+                        k.slot = wk.ownSlot;
+                        PacketLobbyAction a;
+                        a.ready = true;
+                        k.net.send(packLobbyAction(a), true);
                     }
-                } else if (msg.paketArt == PaketArt::RundeStart) {
-                    k.runde = true;
-                } else if (msg.paketArt == PaketArt::Snapshot) {
-                    PaketSnapshot sn;
-                    if (entpackeSnapshot(msg.daten.data(), msg.daten.size(), sn)) {
+                } else if (msg.packetKind == PacketKind::RoundStart) {
+                    k.round = true;
+                } else if (msg.packetKind == PacketKind::Snapshot) {
+                    PacketSnapshot sn;
+                    if (unpackSnapshot(msg.data.data(), msg.data.size(), sn)) {
                         k.snap = std::move(sn);
-                        k.hatSnapshot = true;
+                        k.hasSnapshot = true;
                     }
-                } else if (msg.paketArt == PaketArt::FeldKsWelt) {
-                    PaketFeldKsWelt fk;
-                    if (entpackeFeldKsWelt(msg.daten.data(), msg.daten.size(), fk)) {
-                        k.feldKs = std::move(fk);
-                        k.hatFeldKs = true;
+                } else if (msg.packetKind == PacketKind::FieldKsWorld) {
+                    PacketFieldKsWorld fk;
+                    if (unpackFieldKsWorld(msg.data.data(), msg.data.size(), fk)) {
+                        k.fieldKs = std::move(fk);
+                        k.hasFieldKs = true;
                     }
-                } else if (msg.paketArt == PaketArt::EreignisPaket) {
-                    PaketEreignis pe;
-                    if (entpackeEreignis(msg.daten.data(), msg.daten.size(), pe)) {
-                        for (const Ereignis& e : pe.ereignisse) k.ereignisse.push_back(e);
+                } else if (msg.packetKind == PacketKind::EventPacket) {
+                    PacketEvents pe;
+                    if (unpackEvent(msg.data.data(), msg.data.size(), pe)) {
+                        for (const Event& e : pe.events) k.events.push_back(e);
                     }
                 }
             }
         }
     }
 
-    void takt() {
-        for (NetzTestClient& k : c) {
-            if (!k.runde) continue;
-            PaketClientEingabe ce;
+    void tick() {
+        for (NetTestClient& k : c) {
+            if (!k.round) continue;
+            PacketClientInput ce;
             ce.seq = k.seq++;
-            ce.eingabe.tasten = k.tasten;
-            ce.eingabe.gier = k.gier;
-            k.netz.sende(packeClientEingabe(ce), false);
+            ce.input.buttons = k.keys;
+            ce.input.yaw = k.yaw;
+            k.net.send(packClientInput(ce), false);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        server.schritt();
-        for (NetzTestClient& k : c) verarbeite(k);
+        server.step();
+        for (NetTestClient& k : c) process(k);
     }
 
-    // Startet Server und beide Clients, bis beide in der Runde sind. Liefert den Spielkern des Servers.
-    Spiel* starte(const std::string& loadoutHost, const std::string& loadoutGast) {
-        std::string fehler;
-        REQUIRE_MESSAGE(server.starte(PORT, &fehler), fehler);
+    // Starts server and both clients until both are in the round. Returns the server's game core.
+    Game* start(const std::string& loadoutHost, const std::string& loadoutGuest) {
+        std::string error;
+        REQUIRE_MESSAGE(server.start(PORT, &error), error);
         c[0].name = "Host";
         c[0].loadout = loadoutHost;
-        c[1].name = "Gast";
-        c[1].loadout = loadoutGast;
-        REQUIRE_MESSAGE(c[0].netz.verbinde("127.0.0.1", PORT, &fehler), fehler);
-        for (int i = 0; i < 100 && c[0].platz < 0; ++i) takt();
-        REQUIRE(c[0].platz >= 0);
-        REQUIRE_MESSAGE(c[1].netz.verbinde("127.0.0.1", PORT, &fehler), fehler);
-        for (int i = 0; i < 600 && !(c[0].runde && c[1].runde && c[0].hatSnapshot && c[1].hatSnapshot); ++i) takt();
-        REQUIRE(c[1].runde);
-        REQUIRE(c[1].hatSnapshot);
-        REQUIRE(c[1].platz >= 0);
-        CHECK(c[1].platz != c[0].platz);
-        Spiel* sp = const_cast<Spiel*>(server.spiel());
+        c[1].name = "Guest";
+        c[1].loadout = loadoutGuest;
+        REQUIRE_MESSAGE(c[0].net.connect("127.0.0.1", PORT, &error), error);
+        for (int i = 0; i < 100 && c[0].slot < 0; ++i) tick();
+        REQUIRE(c[0].slot >= 0);
+        REQUIRE_MESSAGE(c[1].net.connect("127.0.0.1", PORT, &error), error);
+        for (int i = 0; i < 600 && !(c[0].round && c[1].round && c[0].hasSnapshot && c[1].hasSnapshot); ++i) tick();
+        REQUIRE(c[1].round);
+        REQUIRE(c[1].hasSnapshot);
+        REQUIRE(c[1].slot >= 0);
+        CHECK(c[1].slot != c[0].slot);
+        Game* sp = const_cast<Game*>(server.game());
         REQUIRE(sp != nullptr);
-        sp->setzeGegnerStehen(true);
-        sp->stoppeWellen();
-        for (int i = 0; i < 10; ++i) takt();
+        sp->setEnemiesStandStill(true);
+        sp->stopWaves();
+        for (int i = 0; i < 10; ++i) tick();
         return sp;
     }
 
-    void beende() {
-        for (NetzTestClient& k : c) k.netz.trenne();
-        server.stoppe();
+    void stop() {
+        for (NetTestClient& k : c) k.net.disconnect();
+        server.stop();
     }
 };
 
 } // namespace
 
-TEST_CASE("Feld neu (Netz): zweiter Client (nicht Host) sieht Station, Heil-Ring, Spezial-Magazin und helle Spur") {
-    NetzTestRunde r(std::make_shared<Werte>(*ladeTestWerte()));
-    Spiel* sp = r.starte("primary=assault_rifle;field=medic", "primary=assault_rifle;field=special_mag");
-    sp->setzeUnverwundbar(true);
-    NetzTestClient& host = r.c[0];
-    NetzTestClient& gast = r.c[1];
-    const Vec3 o0 = sp->zustandFuerSpieler(host.platz).spieler.ort;
-    const Vec3 o1 = sp->zustandFuerSpieler(gast.platz).spieler.ort;
-    REQUIRE(sp->zustandFuerSpieler(host.platz).spieler.feldLadung >= 0.999f);
-    REQUIRE(sp->zustandFuerSpieler(gast.platz).spieler.feldLadung >= 0.999f);
+TEST_CASE("Field new (Net): second client (non-host) sees station, heal ring, Special Magazine, and bright tracer") {
+    NetTestRound r(std::make_shared<Values>(*loadTestValues()));
+    Game* sp = r.start("primary=assault_rifle;field=medic", "primary=assault_rifle;field=special_mag");
+    sp->setInvulnerable(true);
+    NetTestClient& host = r.c[0];
+    NetTestClient& guest = r.c[1];
+    const Vec3 o0 = sp->stateForPlayer(host.slot).player.pos;
+    const Vec3 o1 = sp->stateForPlayer(guest.slot).player.pos;
+    REQUIRE(sp->stateForPlayer(host.slot).player.fieldCharge >= 0.999f);
+    REQUIRE(sp->stateForPlayer(guest.slot).player.fieldCharge >= 0.999f);
 
-    // Host stellt mit [C] die Station auf (Blick zum Gast); Gast startet mit [C] die Spezial-Magazin-Nachlade-Animation.
-    host.gier = std::atan2(o1.x - o0.x, o1.z - o0.z);
-    host.tasten = TASTE_FELD_AUSRUESTUNG;
-    gast.tasten = TASTE_FELD_AUSRUESTUNG;
-    r.takt();
-    host.tasten = gast.tasten = 0;
-    // Warten bis die Nachlade-Animation des Gasts (~2,2 s = ~132 Takte) abgeschlossen ist.
-    for (int i = 0; i < 190; ++i) r.takt();
+    // Host deploys station with [C] (facing guest); guest starts Special Magazine reload animation with [C].
+    host.yaw = std::atan2(o1.x - o0.x, o1.z - o0.z);
+    host.keys = BTN_FIELD_UPGRADE;
+    guest.keys = BTN_FIELD_UPGRADE;
+    r.tick();
+    host.keys = guest.keys = 0;
+    // Wait until guest's reload animation (~2.2 s = ~132 ticks) completes.
+    for (int i = 0; i < 190; ++i) r.tick();
 
-    REQUIRE(gast.hatFeldKs);
-    REQUIRE(gast.feldKs.welt.feld.stationen.size() == 1);
-    CHECK(gast.feldKs.welt.feld.stationen[0].besitzer == host.platz);
-    CHECK(gast.feldKs.welt.feld.stationen[0].alter > 0.0f);
-    CHECK(gast.snap.hatFeldKs);
-    CHECK(gast.snap.spieler.feldNeu.imHeilRing);               // HUD: „im Heil-Ring“
-    CHECK(gast.snap.spieler.feldNeu.spezialMagazinSchuss > 0); // HUD: eingefärbter Zähler
-    CHECK(gast.snap.spieler.feldNeu.spezialMagazinSchuss == gast.snap.waffe.munition);
-    CHECK(gast.snap.spieler.feldLadung < 0.01f);
-    bool aufgestellt = false, summen = false, geladen = false;
-    for (const Ereignis& e : gast.ereignisse) {
-        aufgestellt = aufgestellt || e.art == EreignisArt::SanitaeterAufgestellt;
-        summen = summen || e.art == EreignisArt::SanitaeterHeilt;
-        geladen = geladen || (e.art == EreignisArt::SpezialMagazinGeladen && e.spieler == gast.platz);
+    REQUIRE(guest.hasFieldKs);
+    REQUIRE(guest.fieldKs.world.field.stations.size() == 1);
+    CHECK(guest.fieldKs.world.field.stations[0].owner == host.slot);
+    CHECK(guest.fieldKs.world.field.stations[0].age > 0.0f);
+    CHECK(guest.snap.hasFieldKs);
+    CHECK(guest.snap.player.fieldExtra.inHealRing);               // HUD: "in heal ring"
+    CHECK(guest.snap.player.fieldExtra.specialMagRounds > 0);     // HUD: colored counter
+    CHECK(guest.snap.player.fieldExtra.specialMagRounds == guest.snap.weapon.ammo);
+    CHECK(guest.snap.player.fieldCharge < 0.01f);
+    bool deployed = false, hum = false, loaded = false;
+    for (const Event& e : guest.events) {
+        deployed = deployed || e.kind == EventKind::MedicStationPlaced;
+        hum = hum || e.kind == EventKind::MedicStationHeal;
+        loaded = loaded || (e.kind == EventKind::SpecialMagLoaded && e.player == guest.slot);
     }
-    CHECK(aufgestellt);
-    CHECK(geladen);
-    // Summ-Puls alle 1,2 s: nach weiteren 1,5 s ist einer beim Gast angekommen.
-    for (int i = 0; i < 90 && !summen; ++i) {
-        r.takt();
-        for (const Ereignis& e : gast.ereignisse) summen = summen || e.art == EreignisArt::SanitaeterHeilt;
+    CHECK(deployed);
+    CHECK(loaded);
+    // Hum pulse every 1.2 s: after another 1.5 s one has arrived at the guest.
+    for (int i = 0; i < 90 && !hum; ++i) {
+        r.tick();
+        for (const Event& e : guest.events) hum = hum || e.kind == EventKind::MedicStationHeal;
     }
-    CHECK(summen);
-    // Der Gast sieht den Host als Mitspieler mit dem Bit „im Heil-Ring“ (Host steht neben seiner Station).
-    bool hostImRing = false;
-    for (const MitspielerZustand& m : gast.snap.mitspieler) {
-        if (m.platz == host.platz) hostImRing = (m.feldNeuBits & 2u) != 0u;
+    CHECK(hum);
+    // Guest sees host as teammate with the "in heal ring" bit (host stands next to their station).
+    bool hostInRing = false;
+    for (const TeammateState& m : guest.snap.teammates) {
+        if (m.slot == host.slot) hostInRing = (m.fieldNewBits & 2u) != 0u;
     }
-    CHECK(hostImRing);
+    CHECK(hostInRing);
 
-    // Gast schießt: Beide Clients bekommen SpezialMagazinSchuss mit Richtung (daraus zeichnen sie die helle Spur),
-    // und der Host sieht beim Gast das Mitspieler-Bit „Spezial-Magazin“.
-    gast.ereignisse.clear();
-    host.ereignisse.clear();
-    gast.tasten = TASTE_FEUERN;
-    for (int i = 0; i < 20; ++i) r.takt();
-    gast.tasten = 0;
-    for (int i = 0; i < 6; ++i) r.takt();
-    int spurenGast = 0, spurenHost = 0;
-    for (const Ereignis& e : gast.ereignisse) {
-        if (e.art != EreignisArt::SpezialMagazinSchuss || e.spieler != gast.platz) continue;
-        ++spurenGast;
-        CHECK(laenge(e.richtung) == doctest::Approx(1.0f).epsilon(0.01));
+    // Guest fires: both clients receive SpecialMagShot with direction (used to draw bright tracer),
+    // and host sees the "Special Magazine" teammate bit on the guest.
+    guest.events.clear();
+    host.events.clear();
+    guest.keys = BTN_FIRE;
+    for (int i = 0; i < 20; ++i) r.tick();
+    guest.keys = 0;
+    for (int i = 0; i < 6; ++i) r.tick();
+    int tracersGuest = 0, tracersHost = 0;
+    for (const Event& e : guest.events) {
+        if (e.kind != EventKind::SpecialMagShot || e.player != guest.slot) continue;
+        ++tracersGuest;
+        CHECK(length(e.direction) == doctest::Approx(1.0f).epsilon(0.01));
     }
-    for (const Ereignis& e : host.ereignisse) {
-        if (e.art == EreignisArt::SpezialMagazinSchuss && e.spieler == gast.platz) ++spurenHost;
+    for (const Event& e : host.events) {
+        if (e.kind == EventKind::SpecialMagShot && e.player == guest.slot) ++tracersHost;
     }
-    MESSAGE("Spezial-Schüsse des Gasts: beim Gast " << spurenGast << ", beim Host " << spurenHost);
-    CHECK(spurenGast >= 3);
-    CHECK(spurenHost == spurenGast);
-    bool gastSpezialBit = false;
-    for (const MitspielerZustand& m : host.snap.mitspieler) {
-        if (m.platz == gast.platz) gastSpezialBit = (m.feldNeuBits & 1u) != 0u;
+    MESSAGE("Guest special shots: on guest " << tracersGuest << ", on host " << tracersHost);
+    CHECK(tracersGuest >= 3);
+    CHECK(tracersHost == tracersGuest);
+    bool guestSpecialBit = false;
+    for (const TeammateState& m : host.snap.teammates) {
+        if (m.slot == guest.slot) guestSpecialBit = (m.fieldNewBits & 1u) != 0u;
     }
-    CHECK(gastSpezialBit);
-    CHECK(gast.snap.spieler.feldNeu.spezialMagazinSchuss == gast.snap.waffe.munition);
-    r.beende();
+    CHECK(guestSpecialBit);
+    CHECK(guest.snap.player.fieldExtra.specialMagRounds == guest.snap.weapon.ammo);
+    r.stop();
 }
 
-TEST_CASE("Feld neu (Netz): Notfall-Adrenalin des Gasts faengt das Zu-Boden-Gehen ab (lokaler KoopServer)") {
-    auto w = std::make_shared<Werte>(*ladeTestWerte());
-    w->splitter.eigenschadenFaktor = 5.0f; // die gekochte Granate ist sicher tödlich (würde zu Boden legen), egal wo sie hochgeht
-    NetzTestRunde r(w);
-    Spiel* sp = r.starte("primary=assault_rifle", "primary=assault_rifle;field=adrenaline");
-    NetzTestClient& gast = r.c[1];
-    REQUIRE(gast.snap.spieler.feldLadung >= 0.999f);
-    REQUIRE(sp->zustandFuerSpieler(gast.platz).spieler.feldArt ==
-            static_cast<std::uint8_t>(FeldAusruestungArt::NotfallAdrenalin));
-    gast.tasten = TASTE_GRANATE; // Granate in der Hand kochen, bis sie hochgeht
-    bool aufgestanden = false;
-    for (int i = 0; i < 260 && !aufgestanden; ++i) {
-        r.takt();
-        for (const Ereignis& e : gast.ereignisse) {
-            aufgestanden = aufgestanden || (e.art == EreignisArt::AdrenalinAufstehen && e.spieler == gast.platz);
+TEST_CASE("Field new (Net): guest's Emergency Adrenaline prevents going downed (local CoopServer)") {
+    auto w = std::make_shared<Values>(*loadTestValues());
+    w->frag.selfDamageFactor = 5.0f; // cooked grenade is guaranteed lethal (would down), regardless of where it blows
+    NetTestRound r(w);
+    Game* sp = r.start("primary=assault_rifle", "primary=assault_rifle;field=adrenaline");
+    NetTestClient& guest = r.c[1];
+    REQUIRE(guest.snap.player.fieldCharge >= 0.999f);
+    REQUIRE(sp->stateForPlayer(guest.slot).player.fieldKind ==
+            static_cast<std::uint8_t>(FieldUpgradeKind::EmergencyAdrenaline));
+    guest.keys = BTN_GRENADE; // cook grenade in hand until it detonates
+    bool stoodUp = false;
+    for (int i = 0; i < 260 && !stoodUp; ++i) {
+        r.tick();
+        for (const Event& e : guest.events) {
+            stoodUp = stoodUp || (e.kind == EventKind::AdrenalineStandUp && e.player == guest.slot);
         }
-        REQUIRE_FALSE(sp->zustandFuerSpieler(gast.platz).spieler.amBodenLiegt);
+        REQUIRE_FALSE(sp->stateForPlayer(guest.slot).player.downed);
     }
-    gast.tasten = 0;
-    REQUIRE(aufgestanden);
-    for (int i = 0; i < 4; ++i) r.takt();
-    // Der Gast sieht im eigenen Snapshot: steht, Ladung leer, Schutz läuft (HUD: Herzschlag-Puls + „Unverwundbar“).
-    CHECK_FALSE(gast.snap.spieler.amBodenLiegt);
-    CHECK_FALSE(gast.snap.spieler.tot);
-    CHECK(gast.snap.spieler.feldLadung < 0.01f);
-    CHECK(gast.snap.spieler.feldNeu.adrenalinSchutzRest > 0.0f);
-    CHECK(gast.snap.spieler.gesundheit == doctest::Approx(gast.snap.spieler.gesundheitMax * w->adrenalin.hpAnteil).epsilon(0.02));
-    r.beende();
+    guest.keys = 0;
+    REQUIRE(stoodUp);
+    for (int i = 0; i < 4; ++i) r.tick();
+    // Guest sees in own snapshot: standing, charge empty, shield active (HUD: heartbeat pulse + "Invulnerable").
+    CHECK_FALSE(guest.snap.player.downed);
+    CHECK_FALSE(guest.snap.player.dead);
+    CHECK(guest.snap.player.fieldCharge < 0.01f);
+    CHECK(guest.snap.player.fieldExtra.adrenalineShieldRem > 0.0f);
+    CHECK(guest.snap.player.health == doctest::Approx(guest.snap.player.healthMax * w->adrenaline.hpRatio).epsilon(0.02));
+    r.stop();
 }
 
-TEST_CASE("Spezial-Magazin: Nachladen der Unterlauf-Waffe laesst die Spezialmunition im Hauptmagazin (Pruefer-1, Fehler 4)") {
-    const auto werte = ladeTestWerte();
-    const Loadout l = loadoutAusText("primary=assault_rifle;assault_rifle:underbarrel=underbarrel_shotgun;field=special_mag");
-    auto spiel = feldSpiel(FeldAusruestungArt::SpezialMagazin, werte, 71, l);
-    spiel->setzeUnverwundbar(true);
-    REQUIRE(spiel->waffe().unterlauf == UnterlaufArt::Schrotflinte);
-    spiel->schritt({});
-    spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-    for (int t = 0; t < sekunden(6.0f) && spiel->zustand().waffe.laedtNach; ++t) spiel->schritt({});
-    const int geladen = spiel->zustand().spieler.feldNeu.spezialMagazinSchuss;
-    REQUIRE(geladen > 0);
-    laufe(*spiel, 0, 30);
+TEST_CASE("Special Magazine: reloading underbarrel weapon keeps special ammo in main magazine (Reviewer-1, Bug 4)") {
+    const auto values = loadTestValues();
+    const Loadout l = loadoutFromText("primary=assault_rifle;assault_rifle:underbarrel=underbarrel_shotgun;field=special_mag");
+    auto game = fieldGame(FieldUpgradeKind::SpecialMagazine, values, 71, l);
+    game->setInvulnerable(true);
+    REQUIRE(game->weapon().underbarrel == UnderbarrelKind::Shotgun);
+    game->step({});
+    game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+    for (int t = 0; t < seconds(6.0f) && game->state().weapon.reloading; ++t) game->step({});
+    const int loaded = game->state().player.fieldExtra.specialMagRounds;
+    REQUIRE(loaded > 0);
+    runTicks(*game, 0, 30);
 
-    // Auf die Unterlauf-Schrotflinte umschalten, einmal schießen, sie nachladen.
-    spiel->schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-    laufe(*spiel, 0, 30);
-    REQUIRE(spiel->zustand().waffe.unterlaufAktiv);
-    const int ulVoll = spiel->zustand().waffe.unterlaufMunition;
-    spiel->schritt({TASTE_FEUERN, 0.0f, 0.0f});
-    laufe(*spiel, 0, 30);
-    REQUIRE(spiel->zustand().waffe.unterlaufMunition < ulVoll);
-    spiel->schritt({TASTE_NACHLADEN, 0.0f, 0.0f});
-    REQUIRE(spiel->zustand().waffe.laedtNach);
-    for (int t = 0; t < sekunden(8.0f) && spiel->zustand().waffe.laedtNach; ++t) {
-        spiel->schritt({});
-        REQUIRE(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == geladen); // Hauptmagazin bleibt drin
+    // Switch to underbarrel shotgun, fire once, reload it.
+    game->step({BTN_UNDERBARREL, 0.0f, 0.0f});
+    runTicks(*game, 0, 30);
+    REQUIRE(game->state().weapon.underbarrelActive);
+    const int ubFull = game->state().weapon.underbarrelAmmo;
+    game->step({BTN_FIRE, 0.0f, 0.0f});
+    runTicks(*game, 0, 30);
+    REQUIRE(game->state().weapon.underbarrelAmmo < ubFull);
+    game->step({BTN_RELOAD, 0.0f, 0.0f});
+    REQUIRE(game->state().weapon.reloading);
+    for (int t = 0; t < seconds(8.0f) && game->state().weapon.reloading; ++t) {
+        game->step({});
+        REQUIRE(game->state().player.fieldExtra.specialMagRounds == loaded); // main magazine stays intact
     }
-    REQUIRE_FALSE(spiel->zustand().waffe.laedtNach);
-    CHECK(spiel->zustand().waffe.unterlaufMunition == ulVoll);
-    CHECK(spiel->zustand().waffe.munition == geladen);
+    REQUIRE_FALSE(game->state().weapon.reloading);
+    CHECK(game->state().weapon.underbarrelAmmo == ubFull);
+    CHECK(game->state().weapon.ammo == loaded);
 
-    // Zurück zum Gewehr: Die Spezialmunition wirkt weiter (Treffer +37 %).
-    spiel->schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-    laufe(*spiel, 0, 30);
-    REQUIRE_FALSE(spiel->zustand().waffe.unterlaufAktiv);
-    CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == geladen);
-    const int g = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 8.0f}, 0.0f);
+    // Back to rifle: special ammo still works (hit +37%).
+    game->step({BTN_UNDERBARREL, 0.0f, 0.0f});
+    runTicks(*game, 0, 30);
+    REQUIRE_FALSE(game->state().weapon.underbarrelActive);
+    CHECK(game->state().player.fieldExtra.specialMagRounds == loaded);
+    const int g = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 8.0f}, 0.0f);
     REQUIRE(g >= 0);
-    const float schaden = schussAuf(*spiel, g, teilMitte(gegner(*spiel, g), TeilArt::Brust, {0.0f, 0.1f, 0.0f}));
-    const auto& gewehr = werte->sturmgewehr;
-    CHECK(schaden == doctest::Approx(gewehr.schaden * gewehr.koerperFaktor * werte->spezialMagazin.schadenFaktor));
+    const float dmg = shootAt(*game, g, partCenter(enemy(*game, g), BodyPartKind::Chest, {0.0f, 0.1f, 0.0f}));
+    const auto& rifle = values->assaultRifle;
+    CHECK(dmg == doctest::Approx(rifle.damage * rifle.bodyFactor * values->specialMagazine.damageFactor));
 
-    // Echtes Nachladen der Hauptwaffe beendet die Wirkung weiterhin.
-    spiel->schritt({TASTE_NACHLADEN, 0.0f, 0.0f});
-    REQUIRE(spiel->zustand().waffe.laedtNach);
-    for (int t = 0; t < sekunden(6.0f) && spiel->zustand().waffe.laedtNach; ++t) spiel->schritt({});
-    CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == 0);
+    // Real reload of the main weapon still ends the effect.
+    game->step({BTN_RELOAD, 0.0f, 0.0f});
+    REQUIRE(game->state().weapon.reloading);
+    for (int t = 0; t < seconds(6.0f) && game->state().weapon.reloading; ++t) game->step({});
+    CHECK(game->state().player.fieldExtra.specialMagRounds == 0);
 }
 
-TEST_CASE("Sanitaeter-Station: jede Explosion zaehlt genau einmal, auch zwei am selben Ort kurz nacheinander (Pruefer-1, Fehler 2)") {
-    const auto werte = ladeTestWerte();
-    const float voll = werte->sanitaeter.explosionSchaden;
-    REQUIRE(voll > 0.0f);
-    auto neueStation = [&](std::uint64_t saat) {
-        auto spiel = feldSpiel(FeldAusruestungArt::SanitaeterStation, werte, saat);
-        spiel->setzeUnverwundbar(true);
-        spiel->schritt({});
-        spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        REQUIRE(spiel->zustand().feldKs.feld.stationen.size() == 1);
-        return spiel;
+TEST_CASE("Medic Station: each explosion counts exactly once, even two at the same spot in quick succession (Reviewer-1, Bug 2)") {
+    const auto values = loadTestValues();
+    const float full = values->medicStation.explosionDamage;
+    REQUIRE(full > 0.0f);
+    auto newStation = [&](std::uint64_t seed) {
+        auto game = fieldGame(FieldUpgradeKind::MedicStation, values, seed);
+        game->setInvulnerable(true);
+        game->step({});
+        game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        REQUIRE(game->state().fieldKs.field.stations.size() == 1);
+        return game;
     };
-    // Explosion 1 m neben der Mitte des Koffers, Radius 8 m: Schaden = voll * (1 - 1/8).
+    // Explosion 1 m next to center of box, radius 8 m: damage = full * (1 - 1/8).
     constexpr float RADIUS = 8.0f;
-    const float einTreffer = voll * (1.0f - 1.0f / RADIUS);
-    REQUIRE(2.0f * einTreffer > werte->sanitaeter.stationHp); // zwei Treffer zerstören die Station
-    REQUIRE(einTreffer < werte->sanitaeter.stationHp);
+    const float oneHit = full * (1.0f - 1.0f / RADIUS);
+    REQUIRE(2.0f * oneHit > values->medicStation.stationHp); // two hits destroy the station
+    REQUIRE(oneHit < values->medicStation.stationHp);
 
-    // Eine Explosion zählt genau einmal, auch wenn sie noch viele Takte in der Liste steht.
+    // One explosion counts exactly once, even if it stays in the list for many ticks.
     {
-        auto spiel = neueStation(81);
-        const SanitaeterStation st = spiel->zustand().feldKs.feld.stationen[0];
-        const Vec3 ort = st.ort + Vec3{1.0f, 0.25f, 0.0f};
-        spiel->zustandVeraenderbar().explosionen.push_back({ort, RADIUS, 0.0f});
-        spiel->schritt({});
-        REQUIRE(spiel->zustand().feldKs.feld.stationen.size() == 1);
-        const float nachEins = spiel->zustand().feldKs.feld.stationen[0].gesundheit;
-        CHECK(nachEins == doctest::Approx(st.gesundheit - einTreffer));
-        laufe(*spiel, 0, 40); // die Explosion altert und verschwindet (0,6 s)
-        REQUIRE(spiel->zustand().feldKs.feld.stationen.size() == 1);
-        CHECK(spiel->zustand().feldKs.feld.stationen[0].gesundheit == doctest::Approx(nachEins));
+        auto game = newStation(81);
+        const MedicStation st = game->state().fieldKs.field.stations[0];
+        const Vec3 pos = st.pos + Vec3{1.0f, 0.25f, 0.0f};
+        game->mutableState().explosions.push_back({pos, RADIUS, 0.0f});
+        game->step({});
+        REQUIRE(game->state().fieldKs.field.stations.size() == 1);
+        const float afterOne = game->state().fieldKs.field.stations[0].health;
+        CHECK(afterOne == doctest::Approx(st.health - oneHit));
+        runTicks(*game, 0, 40); // explosion ages and disappears (0.6 s)
+        REQUIRE(game->state().fieldKs.field.stations.size() == 1);
+        CHECK(game->state().fieldKs.field.stations[0].health == doctest::Approx(afterOne));
     }
-    // Zwei Explosionen bitgleich am selben Ort mit gleichem Radius, einen Takt nacheinander: beide zählen.
+    // Two explosions bit-identical at the same spot with same radius, one tick apart: both count.
     {
-        auto spiel = neueStation(82);
-        const SanitaeterStation st = spiel->zustand().feldKs.feld.stationen[0];
-        const Vec3 ort = st.ort + Vec3{1.0f, 0.25f, 0.0f};
-        spiel->zustandVeraenderbar().explosionen.push_back({ort, RADIUS, 0.0f});
-        spiel->schritt({});
-        REQUIRE(spiel->zustand().feldKs.feld.stationen.size() == 1);
-        CHECK(spiel->zustand().feldKs.feld.stationen[0].gesundheit == doctest::Approx(st.gesundheit - einTreffer));
-        spiel->zustandVeraenderbar().explosionen.push_back({ort, RADIUS, 0.0f});
-        spiel->schritt({});
-        CHECK(spiel->zustand().feldKs.feld.stationen.empty());
-        CHECK(zaehleArt(spiel->ereignisse(), EreignisArt::SanitaeterAus, 1) == 1);
+        auto game = newStation(82);
+        const MedicStation st = game->state().fieldKs.field.stations[0];
+        const Vec3 pos = st.pos + Vec3{1.0f, 0.25f, 0.0f};
+        game->mutableState().explosions.push_back({pos, RADIUS, 0.0f});
+        game->step({});
+        REQUIRE(game->state().fieldKs.field.stations.size() == 1);
+        CHECK(game->state().fieldKs.field.stations[0].health == doctest::Approx(st.health - oneHit));
+        game->mutableState().explosions.push_back({pos, RADIUS, 0.0f});
+        game->step({});
+        CHECK(game->state().fieldKs.field.stations.empty());
+        CHECK(countKind(game->events(), EventKind::MedicStationEnded, 1) == 1);
     }
 }
-TEST_CASE("Sanitaeter-Station: Ring heilt nur mit freier Sicht, eine Wand unterbricht Heilung und HUD-Hinweis (Ammar, Board #45)") {
-    const auto werte = ladeTestWerte();
-    const SanitaeterWerte& sw = werte->sanitaeter;
-    Karte k = feldKarte();
-    // Wand quer zwischen Spieler (z = 2) und Koffer (z = 5): 6 m breit, 3 m hoch, 0,3 m dick.
-    k.bloecke.push_back(wand({0.0f, 1.5f, 3.5f}, {6.0f, 3.0f, 0.3f}));
+TEST_CASE("Medic Station: ring heals only with line of sight, a wall blocks healing and HUD prompt (Ammar, Board #45)") {
+    const auto values = loadTestValues();
+    const MedicStationValues& mv = values->medicStation;
+    Map m = fieldMap();
+    // Wall across between player (z = 2) and box (z = 5): 6 m wide, 3 m tall, 0.3 m thick.
+    m.blocks.push_back(wall({0.0f, 1.5f, 3.5f}, {6.0f, 3.0f, 0.3f}));
     Loadout l;
-    l.feld = FeldAusruestungArt::SanitaeterStation;
-    auto spiel = std::make_unique<Spiel>(k, werte, 91, l);
-    spiel->stoppeWellen();
-    spiel->setzeGegnerStehen(true);
-    SanitaeterStation st;
-    st.besitzer = 0;
-    st.ort = {0.0f, 0.0f, 5.0f};
-    st.dauer = sw.dauer;
-    st.gesundheit = sw.stationHp;
-    spiel->zustandVeraenderbar().feldKs.feld.stationen.push_back(st);
+    l.field = FieldUpgradeKind::MedicStation;
+    auto game = std::make_unique<Game>(m, values, 91, l);
+    game->stopWaves();
+    game->setEnemiesStandStill(true);
+    MedicStation st;
+    st.owner = 0;
+    st.pos = {0.0f, 0.0f, 5.0f};
+    st.duration = mv.duration;
+    st.health = mv.stationHp;
+    game->mutableState().fieldKs.field.stations.push_back(st);
 
-    // Hinter der Wand, aber im Radius (3 m): kein Ring, keine Heilung in der Regenerationspause.
-    spiel->versetzeSpieler({0.0f, 0.0f, 2.0f}, 0.0f);
-    spiel->schritt({});
-    REQUIRE(spiel->zustand().feldKs.feld.stationen.size() == 1);
-    REQUIRE(laenge(spiel->zustand().spieler.ort - st.ort) < sw.radius);
-    spiel->setzePanzerung(0.0f);
-    spiel->schadeSpieler(60.0f, {0.0f, 0.0f, 10.0f});
-    const float hpHinterWand = spiel->zustand().spieler.gesundheit;
-    laufe(*spiel, 0, sekunden(2.0f));
-    CHECK_FALSE(spiel->zustand().spieler.feldNeu.imHeilRing);
-    CHECK(spiel->zustand().spieler.gesundheit == doctest::Approx(hpHinterWand));
+    // Behind the wall, but within radius (3 m): no ring, no healing during regen delay.
+    game->teleportPlayer({0.0f, 0.0f, 2.0f}, 0.0f);
+    game->step({});
+    REQUIRE(game->state().fieldKs.field.stations.size() == 1);
+    REQUIRE(length(game->state().player.pos - st.pos) < mv.radius);
+    game->setArmor(0.0f);
+    game->damagePlayer(60.0f, {0.0f, 0.0f, 10.0f});
+    const float hpBehindWall = game->state().player.health;
+    runTicks(*game, 0, seconds(2.0f));
+    CHECK_FALSE(game->state().player.fieldExtra.inHealRing);
+    CHECK(game->state().player.health == doctest::Approx(hpBehindWall));
 
-    // Seitlich neben dem Koffer, gleicher Abstand, freie Sicht: Ring und Heilung.
-    spiel->versetzeSpieler({3.0f, 0.0f, 5.0f}, 0.0f);
-    spiel->schritt({});
-    spiel->setzePanzerung(0.0f);
-    spiel->schadeSpieler(20.0f, {0.0f, 0.0f, 10.0f}); // Regenerationspause neu starten
-    const float hpFrei = spiel->zustand().spieler.gesundheit;
-    laufe(*spiel, 0, sekunden(2.0f));
-    CHECK(spiel->zustand().spieler.feldNeu.imHeilRing);
-    CHECK(spiel->zustand().spieler.gesundheit == doctest::Approx(hpFrei + 2.0f * sw.heilungProSek).epsilon(0.03));
+    // Beside the box, same distance, clear line of sight: ring and healing.
+    game->teleportPlayer({3.0f, 0.0f, 5.0f}, 0.0f);
+    game->step({});
+    game->setArmor(0.0f);
+    game->damagePlayer(20.0f, {0.0f, 0.0f, 10.0f}); // restart regen delay
+    const float hpClear = game->state().player.health;
+    runTicks(*game, 0, seconds(2.0f));
+    CHECK(game->state().player.fieldExtra.inHealRing);
+    CHECK(game->state().player.health == doctest::Approx(hpClear + 2.0f * mv.healPerSec).epsilon(0.03));
 
-    // Zurück hinter die Wand: sofort wieder kein Ring.
-    spiel->versetzeSpieler({0.0f, 0.0f, 2.0f}, 0.0f);
-    spiel->schritt({});
-    CHECK_FALSE(spiel->zustand().spieler.feldNeu.imHeilRing);
+    // Back behind the wall: immediately no ring again.
+    game->teleportPlayer({0.0f, 0.0f, 2.0f}, 0.0f);
+    game->step({});
+    CHECK_FALSE(game->state().player.fieldExtra.inHealRing);
 }
 
-TEST_CASE("Spezial-Magazin (Ammar #9): Nachlade-Animation bei 100 % vollem Magazin & R870, Abbruch ohne Verlust, Client-Vorhersage") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("Special Magazine (Ammar #9): reload animation at 100% full mag & R870, cancel without loss, client prediction") {
+    const auto values = loadTestValues();
 
-    SUBCASE("100 % volles Magazin (0 Reserve): echte Nachlade-Animation, danach Spezial-Magazin ohne Reserve-Abzug") {
-        auto spiel = feldSpiel(FeldAusruestungArt::SpezialMagazin, werte, 95);
-        spiel->setzeUnverwundbar(true);
-        spiel->zustandVeraenderbar().waffe.reserve = 0; // keine Reserve!
-        REQUIRE(spiel->zustand().waffe.munition == spiel->zustand().waffe.magazin); // 100 % voll!
-        spiel->schritt({});
+    SUBCASE("100% full magazine (0 reserve): real reload animation, then Special Magazine without reserve deduction") {
+        auto game = fieldGame(FieldUpgradeKind::SpecialMagazine, values, 95);
+        game->setInvulnerable(true);
+        game->mutableState().weapon.reserve = 0; // no reserve!
+        REQUIRE(game->state().weapon.ammo == game->state().weapon.magazine); // 100% full!
+        game->step({});
 
-        spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        CHECK(spiel->zustand().waffe.laedtNach);
-        CHECK(zaehleArt(spiel->ereignisse(), EreignisArt::NachladenStart) == 1);
-        CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(1.0f)); // erst beim Einlegen verbraucht!
-        CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == 0);
+        game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        CHECK(game->state().weapon.reloading);
+        CHECK(countKind(game->events(), EventKind::ReloadStart) == 1);
+        CHECK(game->state().player.fieldCharge == doctest::Approx(1.0f)); // only consumed upon insertion!
+        CHECK(game->state().player.fieldExtra.specialMagRounds == 0);
 
-        // Nach einigen Takten läuft die Nachlade-Animation sichtbar voran (0 < nachladeAnteil < 1).
-        for (int t = 0; t < 20; ++t) spiel->schritt({});
-        CHECK(spiel->zustand().waffe.laedtNach);
-        CHECK(spiel->zustand().waffe.nachladeAnteil > 0.05f);
-        CHECK(spiel->zustand().waffe.nachladeAnteil < 0.95f);
+        // After a few ticks the reload animation visibly progresses (0 < reloadRatio < 1).
+        for (int t = 0; t < 20; ++t) game->step({});
+        CHECK(game->state().weapon.reloading);
+        CHECK(game->state().weapon.reloadRatio > 0.05f);
+        CHECK(game->state().weapon.reloadRatio < 0.95f);
 
-        int geladen = 0, ende = 0;
-        for (int t = 0; t < sekunden(6.0f) && spiel->zustand().waffe.laedtNach; ++t) {
-            spiel->schritt({});
-            geladen += zaehleArt(spiel->ereignisse(), EreignisArt::SpezialMagazinGeladen);
-            ende += zaehleArt(spiel->ereignisse(), EreignisArt::NachladenEnde);
+        int loaded = 0, finished = 0;
+        for (int t = 0; t < seconds(6.0f) && game->state().weapon.reloading; ++t) {
+            game->step({});
+            loaded += countKind(game->events(), EventKind::SpecialMagLoaded);
+            finished += countKind(game->events(), EventKind::ReloadEnd);
         }
-        CHECK_FALSE(spiel->zustand().waffe.laedtNach);
-        CHECK(geladen == 1);
-        CHECK(ende == 1);
-        CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(0.0f));
-        CHECK(spiel->zustand().waffe.reserve == 0);
-        CHECK(spiel->zustand().waffe.munition == spiel->zustand().waffe.magazin + 1); // +1 im Lauf behalten
-        CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == spiel->zustand().waffe.munition);
+        CHECK_FALSE(game->state().weapon.reloading);
+        CHECK(loaded == 1);
+        CHECK(finished == 1);
+        CHECK(game->state().player.fieldCharge == doctest::Approx(0.0f));
+        CHECK(game->state().weapon.reserve == 0);
+        CHECK(game->state().weapon.ammo == game->state().weapon.magazine + 1); // keep +1 in chamber
+        CHECK(game->state().player.fieldExtra.specialMagRounds == game->state().weapon.ammo);
     }
 
-    SUBCASE("Abbruch waehrend des Spezial-Nachladens (Waffenwechsel) verbraucht die Feld-Ladung nicht") {
-        auto spiel = feldSpiel(FeldAusruestungArt::SpezialMagazin, werte, 96);
-        spiel->setzeUnverwundbar(true);
-        spiel->schritt({});
-        spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        REQUIRE(spiel->zustand().waffe.laedtNach);
-        for (int t = 0; t < 15; ++t) spiel->schritt({});
-        // Abbruch per Waffenwechsel auf Sekundärwaffe:
-        spiel->schritt({TASTE_WAFFE_2, 0.0f, 0.0f});
-        for (int t = 0; t < 60 && spiel->zustand().spieler.wechselAnteil > 0.0f; ++t) spiel->schritt({});
-        CHECK_FALSE(spiel->zustand().waffe.laedtNach);
-        CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(1.0f)); // KEIN Verlust!
-        CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == 0);
+    SUBCASE("Cancel during special reload (weapon swap) does not consume field charge") {
+        auto game = fieldGame(FieldUpgradeKind::SpecialMagazine, values, 96);
+        game->setInvulnerable(true);
+        game->step({});
+        game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        REQUIRE(game->state().weapon.reloading);
+        for (int t = 0; t < 15; ++t) game->step({});
+        // Cancel via weapon swap to secondary:
+        game->step({BTN_WEAPON_2, 0.0f, 0.0f});
+        for (int t = 0; t < 60 && game->state().player.swapRatio > 0.0f; ++t) game->step({});
+        CHECK_FALSE(game->state().weapon.reloading);
+        CHECK(game->state().player.fieldCharge == doctest::Approx(1.0f)); // NO loss!
+        CHECK(game->state().player.fieldExtra.specialMagRounds == 0);
 
-        // Zweiter Versuch auf der Sekundärwaffe (Glock 17) klappt vollständig:
-        spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        REQUIRE(spiel->zustand().waffe.laedtNach);
-        for (int t = 0; t < sekunden(6.0f) && spiel->zustand().waffe.laedtNach; ++t) spiel->schritt({});
-        CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(0.0f));
-        CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == spiel->zustand().waffe.munition);
-        CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss > 0);
+        // Second attempt on secondary weapon (Glock 17) succeeds completely:
+        game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        REQUIRE(game->state().weapon.reloading);
+        for (int t = 0; t < seconds(6.0f) && game->state().weapon.reloading; ++t) game->step({});
+        CHECK(game->state().player.fieldCharge == doctest::Approx(0.0f));
+        CHECK(game->state().player.fieldExtra.specialMagRounds == game->state().weapon.ammo);
+        CHECK(game->state().player.fieldExtra.specialMagRounds > 0);
     }
 
-    SUBCASE("Schrotflinte R870 (einzelnNachladen) bei 100 % vollem Magazin: saubere Animation + volles Spezial-Magazin") {
+    SUBCASE("Shotgun R870 (singleReload) at 100% full mag: clean animation + full Special Magazine") {
         Loadout l;
-        l.primaer = WaffenKlasse::Schrotflinte;
-        auto spiel = feldSpiel(FeldAusruestungArt::SpezialMagazin, werte, 97, l);
-        spiel->setzeUnverwundbar(true);
-        REQUIRE(spiel->waffe().einzelnNachladen);
-        const int resVorher = spiel->zustand().waffe.reserve;
-        spiel->schritt({});
-        spiel->schritt({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        REQUIRE(spiel->zustand().waffe.laedtNach);
-        int geladen = 0;
-        for (int t = 0; t < sekunden(5.0f) && spiel->zustand().waffe.laedtNach; ++t) {
-            spiel->schritt({});
-            geladen += zaehleArt(spiel->ereignisse(), EreignisArt::SpezialMagazinGeladen);
+        l.primary = WeaponClass::Shotgun;
+        auto game = fieldGame(FieldUpgradeKind::SpecialMagazine, values, 97, l);
+        game->setInvulnerable(true);
+        REQUIRE(game->weapon().singleReload);
+        const int resBefore = game->state().weapon.reserve;
+        game->step({});
+        game->step({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        REQUIRE(game->state().weapon.reloading);
+        int loaded = 0;
+        for (int t = 0; t < seconds(5.0f) && game->state().weapon.reloading; ++t) {
+            game->step({});
+            loaded += countKind(game->events(), EventKind::SpecialMagLoaded);
         }
-        CHECK_FALSE(spiel->zustand().waffe.laedtNach);
-        CHECK(geladen == 1);
-        CHECK(spiel->zustand().waffe.reserve == resVorher); // 0 Reserve verbraucht
-        CHECK(spiel->zustand().spieler.feldLadung == doctest::Approx(0.0f));
-        CHECK(spiel->zustand().spieler.feldNeu.spezialMagazinSchuss == spiel->zustand().waffe.munition);
+        CHECK_FALSE(game->state().weapon.reloading);
+        CHECK(loaded == 1);
+        CHECK(game->state().weapon.reserve == resBefore); // 0 reserve consumed
+        CHECK(game->state().player.fieldCharge == doctest::Approx(0.0f));
+        CHECK(game->state().player.fieldExtra.specialMagRounds == game->state().weapon.ammo);
     }
 
-    SUBCASE("Koop Client-Vorhersage startet die Nachlade-Animation mit 0 ms auf [C]") {
+    SUBCASE("Co-op client prediction starts reload animation with 0 ms on [C]") {
         Loadout l;
-        l.feld = FeldAusruestungArt::SpezialMagazin;
-        Spiel client(feldKarte(), werte, 98, l);
-        client.zustandVeraenderbar().spieler.feldArt = static_cast<std::uint8_t>(FeldAusruestungArt::SpezialMagazin);
-        client.zustandVeraenderbar().spieler.feldLadung = 1.0f;
-        client.schrittClientVorhersage({});
-        REQUIRE_FALSE(client.zustand().waffe.laedtNach);
-        client.schrittClientVorhersage({TASTE_FELD_AUSRUESTUNG, 0.0f, 0.0f});
-        CHECK(client.zustand().waffe.laedtNach);
-        CHECK(zaehleArt(client.ereignisse(), EreignisArt::NachladenStart) == 1);
+        l.field = FieldUpgradeKind::SpecialMagazine;
+        Game client(fieldMap(), values, 98, l);
+        client.mutableState().player.fieldKind = static_cast<std::uint8_t>(FieldUpgradeKind::SpecialMagazine);
+        client.mutableState().player.fieldCharge = 1.0f;
+        client.stepClientPrediction({});
+        REQUIRE_FALSE(client.state().weapon.reloading);
+        client.stepClientPrediction({BTN_FIELD_UPGRADE, 0.0f, 0.0f});
+        CHECK(client.state().weapon.reloading);
+        CHECK(countKind(client.events(), EventKind::ReloadStart) == 1);
     }
 }

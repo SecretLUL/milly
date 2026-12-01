@@ -1,5 +1,5 @@
-// Kleine Rechen-Helfer, die alle Teile der Spielregeln (spiel*.cpp) gemeinsam
-// benutzen. Nur für den Kern; die Darstellung braucht sie nicht.
+// Small math helpers shared by all parts of the game simulation (game*.cpp).
+// Core-only; the renderer does not need them.
 #pragma once
 
 #include "core/math.h"
@@ -9,34 +9,34 @@
 #include <cmath>
 #include <cstdint>
 
-namespace milly::spielhilfe {
+namespace milly::game_helpers {
 
-inline constexpr float DT = static_cast<float>(TAKT_DAUER);
-inline constexpr float MAX_NEIGUNG = 1.5f;       // knapp unter senkrecht
-inline constexpr float KUGEL_STOSS = 160.0f;     // Stoß auf einen umfallenden Körper
-inline constexpr float SCHROT_WURF = 2.2f;       // Schrot wirft den Körper so viel stärker (M5a)
-inline constexpr float SOLDAT_AUGENHOEHE = 1.6f;
-inline constexpr float SCHRITT_ZYKLUS = 1.6f;    // Meter pro Doppelschritt eines Soldaten
+inline constexpr float DT = static_cast<float>(TICK_DURATION);
+inline constexpr float MAX_PITCH = 1.5f;         // just under vertical
+inline constexpr float BULLET_IMPULSE = 160.0f;  // impulse on a falling ragdoll
+inline constexpr float SHOTGUN_THROW = 2.2f;     // shotgun throws ragdoll this much harder
+inline constexpr float SOLDIER_EYE_HEIGHT = 1.6f;
+inline constexpr float STEP_CYCLE = 1.6f;        // meters per double step of a soldier
 
-inline Vec3 waagerecht(Vec3 v) {
+inline Vec3 horizontal(Vec3 v) {
     return {v.x, 0.0f, v.z};
 }
 
-// Nähert einen Vektor dem Ziel an, höchstens um `schritt`.
-inline Vec3 naehere(Vec3 wert, Vec3 ziel, float schritt) {
-    const Vec3 d = ziel - wert;
-    const float l = laenge(d);
-    if (l <= schritt || l < 1.0e-6f) return ziel;
-    return wert + d * (schritt / l);
+// Moves `val` toward `target` by at most `step`.
+inline Vec3 approach(Vec3 val, Vec3 target, float step) {
+    const Vec3 d = target - val;
+    const float l = length(d);
+    if (l <= step || l < 1.0e-6f) return target;
+    return val + d * (step / l);
 }
 
-inline bool neuGedrueckt(std::uint32_t jetzt, std::uint32_t vorher, std::uint32_t taste) {
-    return (jetzt & taste) && !(vorher & taste);
+inline bool newlyPressed(std::uint32_t now, std::uint32_t prev, std::uint32_t key) {
+    return (now & key) && !(prev & key);
 }
 
-// Koop-Skalierung: 1 + faktor × (Spieler − 1), z. B. 0,50 -> 2 Spieler 1,5×, 4 Spieler 2,5×.
-inline float koopSkala(float faktorProSpieler, int spieler) {
-    return 1.0f + std::max(faktorProSpieler, 0.0f) * static_cast<float>(std::max(spieler - 1, 0));
+// Co-op scaling: 1 + factor * (players - 1), e.g. 0.50 -> 2 players 1.5x, 4 players 2.5x.
+inline float coopScale(float factorPerPlayer, int players) {
+    return 1.0f + std::max(factorPerPlayer, 0.0f) * static_cast<float>(std::max(players - 1, 0));
 }
 
-} // namespace milly::spielhilfe
+} // namespace milly::game_helpers

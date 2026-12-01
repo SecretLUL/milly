@@ -1,263 +1,240 @@
-// Minigun (Sonderwaffe „minigun“): 6-läufige Rotary-Minigun des Juggernaut-Anzugs, des Juggernaut-Gegners und der
-// Koop-Mitspieler im Anzug – überall dasselbe Modell (Ammar, Board #5). Keine WaffenKlasse: nicht in der Werkbank
-// wählbar, keine Attachments, keine Skins.
-//
-// Diese Datei gehört der Gruppe „juggernaut“. Gebaut nach Ammars Referenzfotos (.swarm/referenz/minigun*.png,
-// Classic-Army-M134-A2, 1:1-Replik, 94,5 cm) nach tools/WEAPON_WORKFLOW.md:
-//   (a) Raster:   python tools\weapon_check.py --raster-vorlage minigun.png --laenge-cm 94.5 --ref-spiegeln
-//   (b) Overlay:  python tools\weapon_check.py minigun --referenz minigun.png --ref-spiegeln
-//   (d) Abnahme:  milly.exe --pruefe-waffen minigun · weapon_check.py minigun · icons_from_model.py minigun
-//
-// Maßtabelle (Waffenraum, Meter; +Z Mündung, +Y oben, +X rechts; Laufbündel-Achse = Z-Achse, y = 0):
-//   Mündung (Laufenden)        z = +0.548        Mündungsplatte   z = +0.514 .. +0.530, Ø 12.8 cm
-//   Laufklammern               z = +0.465, +0.405 (dünn, nah an der Mündung) und +0.19 .. +0.24 (breites Band)
-//   6 Läufe, Ø 2.1 cm, Kreis r = 4.0 cm, z = -0.06 .. +0.525  (drehen sich: Rotor ab z = -0.111)
-//   Gurt-Ring (großer Ring)    z = -0.084 .. -0.060, Ø 21 cm, mit 3 Speichen am Frontflansch
-//   Hauptgehäuse              z = -0.345 .. -0.097, Ø 13 cm (Spannbänder, 2 Spannverschlüsse oben links)
-//   Akku unten links / Motor unten rechts (je Zylinder mit Ringen & Stirnkappen), Zuführung links, Kabel rechts
-//   Rahmen (Flachstahl) oben   y = +0.115 .. +0.135, z = -0.316 .. +0.071; Tragebügel bis y = +0.200
-//   Pistolengriff hinten oben  y = +0.09 .. +0.23 bei z ≈ -0.39 .. -0.35 (oben nach vorn geneigt)
-//
-// Bewegliches Teil: das Laufbündel (Rotor, 6 Läufe, 3 Klammern, Mündungsplatte) dreht um die Z-Achse
-// (laufDrehung). Es ist an der Schnittstelle zum festen Teil drehsymmetrisch (Rotor koaxial im Frontflansch), deshalb
-// bleibt die Geometrie in jeder Drehstellung sauber. Die Darstellung (client/scene_ks_juggernaut.cpp) baut das
-// Modell einmal und dreht nur die Teile des Laufbündels beim Zeichnen.
+// Minigun (SpecialWeaponModel "minigun"): 6-barrel rotary minigun of the Juggernaut Suit,
+// Juggernaut enemy, and co-op teammates in suit — same model everywhere.
+// No WeaponClass: not selectable in workbench, no attachments, no skins.
 #include "client/weapons/builder.h"
 
 #include <cmath>
 
 namespace milly {
 
-namespace mg {
-constexpr unsigned int ELOX = 0x1C1E22;       // schwarz eloxiertes Aluminium (Gehäuse, Akku, Motor)
-constexpr unsigned int KANTE = 0x272A30;      // Flansche, Ringe, Stirnkappen (etwas heller)
-constexpr unsigned int RAHMEN = 0x202328;     // Flachstahl-Rahmen & Tragebügel
-constexpr unsigned int LAUF = 0x2C3036;       // Läufe (brünierter Stahl)
-constexpr unsigned int KLAMMER = 0x191B1F;    // Laufklammern & Mündungsplatte
-constexpr unsigned int BOHRUNG = 0x060708;    // Laufbohrungen & Mittelloch
-constexpr unsigned int GRIFF = 0x151719;      // gummierter Pistolengriff
-constexpr unsigned int KABEL = 0x0F1012;
-constexpr unsigned int FEUERKNOPF = 0x6E1A16; // dunkelroter Daumen-Feuerknopf oben am Griff
-constexpr unsigned int LASER = 0x16181A;      // Ziel-Laser-Modul (nur Gegner)
-constexpr float LAUF_KREIS = 0.043f;          // Radius, auf dem die 6 Laufachsen liegen
-constexpr float LAUF_D = 0.021f;
+namespace minigun_parts {
+constexpr unsigned int ANODIZED = 0x1C1E22;    // black anodized aluminum (housing, battery, motor)
+constexpr unsigned int FLANGE = 0x272A30;      // flanges, rings, endcaps (slightly lighter)
+constexpr unsigned int FRAME = 0x202328;       // flat-bar steel frame & carry handle
+constexpr unsigned int BARREL = 0x2C3036;      // barrels (blued steel)
+constexpr unsigned int CLAMP = 0x191B1F;       // barrel clamps & muzzle plate
+constexpr unsigned int BORE = 0x060708;        // barrel bores & center hole
+constexpr unsigned int GRIP = 0x151719;        // rubberized pistol grip
+constexpr unsigned int CABLE = 0x0F1012;
+constexpr unsigned int FIRE_BTN = 0x6E1A16;    // dark red thumb fire button on top of grip
+constexpr unsigned int LASER = 0x16181A;       // targeting laser module (enemy only)
+constexpr float BARREL_CIRCLE = 0.043f;        // radius of the 6-barrel circle
+constexpr float BARREL_D = 0.021f;
 constexpr float RING_Z = -0.072f, RING_R = 0.104f;
-// Pistolengriff: Mitte und Neigung (oben nach vorn)
-constexpr Vec3 GRIFF_MITTE{0.0f, 0.158f, -0.373f};
-constexpr float GRIFF_NEIGUNG = 0.30f;
-// Gegner-Juggernaut: Lage des Modells im Waffen-Rahmen der Figur. Die Hände der Figur greifen fest an
-// (-0.02, 0.03, -0.34) und (0.06, 0.15, 0.04) (client/scene_frame.cpp); so liegen Griff-Unterkante und
-// Tragebügel dort, und der rote Ziel-Laser (fest bei (0, -0.095, 0.14)) tritt unter dem Laufbündel aus.
-constexpr float GEGNER_GROESSE = 1.036f;
-constexpr Vec3 GEGNER_VERSATZ{0.0f, -0.035f, 0.057f};
-} // namespace mg
+// Pistol grip: center and tilt (top forward)
+constexpr Vec3 GRIP_CENTER{0.0f, 0.158f, -0.373f};
+constexpr float GRIP_TILT = 0.30f;
+// Enemy Juggernaut: model placement in figure weapon frame.
+constexpr float ENEMY_SCALE = 1.036f;
+constexpr Vec3 ENEMY_OFFSET{0.0f, -0.035f, 0.057f};
+} // namespace minigun_parts
 
 namespace {
 
-// Quader, der radial auf einem Kreis um die Z-Achse liegt (Ring-Segmente, Speichen).
-void radial(Bauer& b, float winkel, float rMitte, float zMitte, Vec3 groesse, unsigned int farbe, float neigungY = 0.0f,
-            InstanzArt art = InstanzArt::WaffenStahl) {
-    b.roh(drehungZ(winkel) * verschiebung({rMitte, 0.0f, zMitte}) * drehungY(neigungY) * skalierung(groesse), farbe, art,
-          Form::Fase);
+// Box placed radially on a circle around the Z axis (ring segments, spokes).
+void radial(WeaponBuilder& b, float angle, float rCenter, float zCenter, Vec3 size, unsigned int color,
+            float tiltY = 0.0f, InstanceKind kind = InstanceKind::WeaponSteel) {
+    b.raw(rotationZ(angle) * translation({rCenter, 0.0f, zCenter}) * rotationY(tiltY) * scaling(size), color, kind,
+          Shape::Bevel);
 }
 
-// Ring um die Z-Achse aus Segmenten (abwechselnd 0,4 mm schmaler gegen koplanare Überlappung).
-void ringZ(Bauer& b, float z, float radius, float band, float dicke, int segmente, unsigned int farbe) {
-    const float schritt = 2.0f * PI / static_cast<float>(segmente);
-    const float bogenLaenge = radius * schritt * 1.08f;
-    for (int i = 0; i < segmente; ++i) {
-        const float d = (i & 1) ? dicke - 0.0004f : dicke;
+// Ring around Z axis from segments (alternating 0.4 mm narrower to avoid coplanar overlap).
+void ringZ(WeaponBuilder& b, float z, float radius, float band, float thickness, int segments, unsigned int color) {
+    const float step = 2.0f * PI / static_cast<float>(segments);
+    const float arcLen = radius * step * 1.08f;
+    for (int i = 0; i < segments; ++i) {
+        const float d = (i & 1) ? thickness - 0.0004f : thickness;
         const float bd = (i & 1) ? band - 0.0004f : band;
-        b.roh(drehungZ(static_cast<float>(i) * schritt) * verschiebung({radius, 0.0f, z}) *
-                  skalierung({d, bogenLaenge, bd}),
-              farbe, InstanzArt::WaffenStahl, Form::Fase);
+        b.raw(rotationZ(static_cast<float>(i) * step) * translation({radius, 0.0f, z}) *
+                  scaling({d, arcLen, bd}),
+              color, InstanceKind::WeaponSteel, Shape::Bevel);
     }
 }
 
-// Speiche von (r0, z0) nach (r1, z1) in der Ebene des Winkels.
-void speiche(Bauer& b, float winkel, float r0, float z0, float r1, float z1, float breite, float dicke,
-             unsigned int farbe) {
+// Spoke from (r0, z0) to (r1, z1) in the angle plane.
+void spoke(WeaponBuilder& b, float angle, float r0, float z0, float r1, float z1, float width, float thickness,
+           unsigned int color) {
     const float dr = r1 - r0, dz = z1 - z0;
     const float l = std::sqrt(dr * dr + dz * dz);
-    radial(b, winkel, 0.5f * (r0 + r1), 0.5f * (z0 + z1), {dicke, breite, l}, farbe, std::atan2(dr, dz));
+    radial(b, angle, 0.5f * (r0 + r1), 0.5f * (z0 + z1), {thickness, width, l}, color, std::atan2(dr, dz));
 }
 
-// Drehung, die +Z in Richtung `richtung` zeigen lässt (für Unterarme).
-Mat4 zeigeNach(Vec3 richtung) {
-    const Vec3 d = normiert(richtung);
-    return drehungY(std::atan2(d.x, d.z)) * drehungX(-std::asin(std::clamp(d.y, -1.0f, 1.0f)));
+// Rotation pointing +Z toward `dir` (for forearms).
+Mat4 lookToward(Vec3 dir) {
+    const Vec3 d = normalized(dir);
+    return rotationY(std::atan2(d.x, d.z)) * rotationX(-std::asin(std::clamp(d.y, -1.0f, 1.0f)));
 }
 
-// --- Feste Teile: Gehäuse, Ring, Rahmen, Tragebügel, Griff, Akku, Motor, Zuführung, Kabel ---------------------------
-void baueFesteTeile(Bauer& b) {
-    using namespace mg;
-    // 1. Hauptgehäuse (koaxial zum Laufbündel) mit Frontflansch, Heckdeckel und zwei Spannbändern
-    b.zylinderZ({0.0f, 0.0f, -0.215f}, 0.130f, 0.230f, ELOX);    // z -0.330 .. -0.100
-    b.zylinderZ({0.0f, 0.0f, -0.1055f}, 0.142f, 0.017f, KANTE);  // Frontflansch
-    b.zylinderZ({0.0f, 0.0f, -0.3365f}, 0.120f, 0.017f, KANTE);  // Heckdeckel
-    for (float z : {-0.285f, -0.165f}) b.zylinderZ({0.0f, 0.0f, z}, 0.1365f, 0.010f, KANTE);
-    // Spannverschlüsse (oben links auf den Bändern, Referenz minigun_gehaeuse_oben.png)
+// --- Fixed parts: housing, ring, frame, carry handle, grip, battery, motor, feeder, cable ---
+void buildFixedParts(WeaponBuilder& b) {
+    using namespace minigun_parts;
+    // 1. Main housing (coaxial with barrel cluster) with front flange, rear cap and two clamp bands
+    b.cylinderZ({0.0f, 0.0f, -0.215f}, 0.130f, 0.230f, ANODIZED); // z -0.330 .. -0.100
+    b.cylinderZ({0.0f, 0.0f, -0.1055f}, 0.142f, 0.017f, FLANGE);  // front flange
+    b.cylinderZ({0.0f, 0.0f, -0.3365f}, 0.120f, 0.017f, FLANGE);  // rear cap
+    for (float z : {-0.285f, -0.165f}) b.cylinderZ({0.0f, 0.0f, z}, 0.1365f, 0.010f, FLANGE);
+    // Clamp latches (upper left on bands)
     for (float z : {-0.285f, -0.165f}) {
-        const float w = 2.20f; // ~126 Grad: oben links
-        const Vec3 ort{std::cos(w) * 0.0705f, std::sin(w) * 0.0705f, z};
-        b.blank(ort, {0.012f, 0.010f, 0.030f}, STIFT, drehungZ(w - 0.5f * PI));
-        b.blank(ort + Vec3{std::cos(w) * 0.006f, std::sin(w) * 0.006f, 0.012f}, {0.008f, 0.006f, 0.016f}, VERSCHLUSS,
-                drehungZ(w - 0.5f * PI));
+        const float w = 2.20f; // ~126 deg: upper left
+        const Vec3 pos{std::cos(w) * 0.0705f, std::sin(w) * 0.0705f, z};
+        b.bare(pos, {0.012f, 0.010f, 0.030f}, PIN, rotationZ(w - 0.5f * PI));
+        b.bare(pos + Vec3{std::cos(w) * 0.006f, std::sin(w) * 0.006f, 0.012f}, {0.008f, 0.006f, 0.016f}, BOLT_METAL,
+               rotationZ(w - 0.5f * PI));
     }
 
-    // 2. Großer Gurt-Ring vor dem Gehäuse um den Laufansatz, mit drei Speichen am Frontflansch
-    ringZ(b, RING_Z, RING_R, 0.024f, 0.008f, 24, KANTE);
-    for (float w : {0.5f * PI, 3.75f, 5.67f}) speiche(b, w, 0.066f, -0.104f, 0.102f, -0.078f, 0.014f, 0.006f, KANTE);
+    // 2. Large belt ring in front of housing around barrel base, with three spokes to front flange
+    ringZ(b, RING_Z, RING_R, 0.024f, 0.008f, 24, FLANGE);
+    for (float w : {0.5f * PI, 3.75f, 5.67f}) spoke(b, w, 0.066f, -0.104f, 0.102f, -0.078f, 0.014f, 0.006f, FLANGE);
 
-    // 3. Rahmen aus Flachstahl über dem Gehäuse (Referenz: oben, hinten zum Griff, vorn abfallend)
+    // 3. Flat-bar steel frame above housing
     for (float x : {-0.063f, 0.063f}) {
-        b.stahl({x, 0.125f, -0.1225f}, {0.013f, 0.020f, 0.387f}, RAHMEN);           // Längsholm z -0.316 .. +0.071
-        b.stahl({x, 0.0985f, 0.064f}, {0.013f, 0.055f, 0.014f}, RAHMEN);           // vorn abfallend
-        b.stahl({x, 0.1035f, -0.309f}, {0.013f, 0.045f, 0.014f}, RAHMEN);          // hinten abfallend
+        b.steel({x, 0.125f, -0.1225f}, {0.013f, 0.020f, 0.387f}, FRAME); // longitudinal bar z -0.316 .. +0.071
+        b.steel({x, 0.0985f, 0.064f}, {0.013f, 0.055f, 0.014f}, FRAME);  // front drop
+        b.steel({x, 0.1035f, -0.309f}, {0.013f, 0.045f, 0.014f}, FRAME); // rear drop
     }
-    b.stahl({0.0f, 0.078f, 0.064f}, {0.140f, 0.012f, 0.012f}, RAHMEN);             // vordere Quertraverse
-    b.stahl({0.0f, 0.085f, -0.309f}, {0.140f, 0.014f, 0.014f}, RAHMEN);            // hintere Quertraverse
-    b.stahl({0.0f, 0.085f, -0.352f}, {0.026f, 0.016f, 0.106f}, RAHMEN);            // Griffschiene nach hinten
-    for (float z : {-0.265f, -0.150f}) {                                          // Halter Rahmen -> Gehäuse
-        b.stahl({0.0f, 0.1105f, z}, {0.140f, 0.010f, 0.016f}, RAHMEN);
-        b.stahl({0.0f, 0.086f, z}, {0.020f, 0.044f, 0.016f}, RAHMEN);
+    b.steel({0.0f, 0.078f, 0.064f}, {0.140f, 0.012f, 0.012f}, FRAME);    // front crossbar
+    b.steel({0.0f, 0.085f, -0.309f}, {0.140f, 0.014f, 0.014f}, FRAME);   // rear crossbar
+    b.steel({0.0f, 0.085f, -0.352f}, {0.026f, 0.016f, 0.106f}, FRAME);   // rear grip rail
+    for (float z : {-0.265f, -0.150f}) {                                 // frame -> housing mounts
+        b.steel({0.0f, 0.1105f, z}, {0.140f, 0.010f, 0.016f}, FRAME);
+        b.steel({0.0f, 0.086f, z}, {0.020f, 0.044f, 0.016f}, FRAME);
     }
 
-    // 4. Tragebügel: geschlossene Schlaufe in der Y-Z-Ebene, vorn auf dem Rahmen (Hand links greift oben)
-    for (float z : {-0.085f, 0.035f}) b.stahl({0.0f, 0.128f, z}, {0.140f, 0.012f, 0.016f}, RAHMEN); // Fußtraversen
-    for (float z : {-0.085f, 0.035f}) b.stahl({0.0f, 0.152f, z}, {0.016f, 0.042f, 0.016f}, RAHMEN); // Pfosten
-    b.bogen({0.0f, 0.170f, -0.085f}, {0.0f, 0.192f, -0.085f}, {0.0f, 0.192f, -0.063f}, 0.016f, 0.016f, 4, RAHMEN);
-    b.bogen({0.0f, 0.192f, 0.013f}, {0.0f, 0.192f, 0.035f}, {0.0f, 0.170f, 0.035f}, 0.016f, 0.016f, 4, RAHMEN);
-    b.stahl({0.0f, 0.192f, -0.025f}, {0.016f, 0.016f, 0.080f}, RAHMEN);           // obere Griffstange
+    // 4. Carry handle: closed loop in Y-Z plane, front on frame (left hand grips top)
+    for (float z : {-0.085f, 0.035f}) b.steel({0.0f, 0.128f, z}, {0.140f, 0.012f, 0.016f}, FRAME); // base crossbars
+    for (float z : {-0.085f, 0.035f}) b.steel({0.0f, 0.152f, z}, {0.016f, 0.042f, 0.016f}, FRAME); // uprights
+    b.arc({0.0f, 0.170f, -0.085f}, {0.0f, 0.192f, -0.085f}, {0.0f, 0.192f, -0.063f}, 0.016f, 0.016f, 4, FRAME);
+    b.arc({0.0f, 0.192f, 0.013f}, {0.0f, 0.192f, 0.035f}, {0.0f, 0.170f, 0.035f}, 0.016f, 0.016f, 4, FRAME);
+    b.steel({0.0f, 0.192f, -0.025f}, {0.016f, 0.016f, 0.080f}, FRAME); // top grip bar
 
-    // 5. Pistolengriff hinten oben (gummiert, Fingermulden vorn, Daumen-Feuerknopf oben)
-    const Mat4 griff = verschiebung(GRIFF_MITTE) * drehungX(GRIFF_NEIGUNG);
-    b.stahl({0.0f, 0.096f, -0.389f}, {0.034f, 0.012f, 0.050f}, RAHMEN);           // Griffklemme
-    b.roh(griff * skalierung({0.030f, 0.140f, 0.040f}), GRIFF, InstanzArt::WaffenPolymer, Form::Fase);
+    // 5. Rear upper pistol grip (rubberized, finger grooves front, thumb fire button on top)
+    const Mat4 grip = translation(GRIP_CENTER) * rotationX(GRIP_TILT);
+    b.steel({0.0f, 0.096f, -0.389f}, {0.034f, 0.012f, 0.050f}, FRAME); // grip clamp
+    b.raw(grip * scaling({0.030f, 0.140f, 0.040f}), GRIP, InstanceKind::WeaponPolymer, Shape::Bevel);
     for (int i = 0; i < 3; ++i) {
-        b.roh(griff * verschiebung({0.0f, -0.040f + 0.026f * static_cast<float>(i), 0.0205f}) *
-                  skalierung({0.0315f, 0.009f, 0.006f}),
-              GUMMI, InstanzArt::WaffenPolymer, Form::Fase);
+        b.raw(grip * translation({0.0f, -0.040f + 0.026f * static_cast<float>(i), 0.0205f}) *
+                  scaling({0.0315f, 0.009f, 0.006f}),
+              RUBBER, InstanceKind::WeaponPolymer, Shape::Bevel);
     }
-    b.roh(griff * verschiebung({0.0f, 0.064f, 0.004f}) * skalierung({0.034f, 0.016f, 0.046f}), GRIFF,
-          InstanzArt::WaffenPolymer, Form::Fase);                                  // Griffkopf
-    b.roh(griff * verschiebung({0.0f, 0.075f, 0.010f}) * skalierung({0.016f, 0.010f, 0.016f}), FEUERKNOPF,
-          InstanzArt::Normal, Form::Zylinder);                                     // Feuerknopf
-    b.roh(griff * verschiebung({0.0f, 0.030f, 0.0245f}) * skalierung({0.010f, 0.026f, 0.010f}), STIFT,
-          InstanzArt::WaffenBlank, Form::Fase);                                    // Abzugshebel
-    b.rohr({0.0f, 0.050f, -0.400f}, {0.0f, 0.050f, -0.338f}, 0.012f, KABEL);      // Kabelstecker-Stab hinten
+    b.raw(grip * translation({0.0f, 0.064f, 0.004f}) * scaling({0.034f, 0.016f, 0.046f}), GRIP,
+          InstanceKind::WeaponPolymer, Shape::Bevel); // grip head
+    b.raw(grip * translation({0.0f, 0.075f, 0.010f}) * scaling({0.016f, 0.010f, 0.016f}), FIRE_BTN,
+          InstanceKind::Normal, Shape::Cylinder);     // fire button
+    b.raw(grip * translation({0.0f, 0.030f, 0.0245f}) * scaling({0.010f, 0.026f, 0.010f}), PIN,
+          InstanceKind::WeaponBare, Shape::Bevel);    // trigger lever
+    b.tube({0.0f, 0.050f, -0.400f}, {0.0f, 0.050f, -0.338f}, 0.012f, CABLE); // rear cable plug rod
 
-    // 6. Akku unten links (Zylinder mit Stirnkappe, Ring und Mittelzapfen)
-    b.zylinderZ({-0.040f, -0.076f, -0.270f}, 0.092f, 0.200f, ELOX);
-    b.zylinderZ({-0.040f, -0.076f, -0.376f}, 0.086f, 0.014f, KANTE);
-    b.zylinderZ({-0.040f, -0.076f, -0.386f}, 0.030f, 0.008f, STIFT, InstanzArt::WaffenBlank);
-    b.zylinderZ({-0.040f, -0.076f, -0.175f}, 0.098f, 0.014f, KANTE);
-    b.zylinderZ({-0.040f, -0.076f, -0.300f}, 0.096f, 0.010f, KANTE);
+    // 6. Battery lower left (cylinder with endcap, ring, and center lug)
+    b.cylinderZ({-0.040f, -0.076f, -0.270f}, 0.092f, 0.200f, ANODIZED);
+    b.cylinderZ({-0.040f, -0.076f, -0.376f}, 0.086f, 0.014f, FLANGE);
+    b.cylinderZ({-0.040f, -0.076f, -0.386f}, 0.030f, 0.008f, PIN, InstanceKind::WeaponBare);
+    b.cylinderZ({-0.040f, -0.076f, -0.175f}, 0.098f, 0.014f, FLANGE);
+    b.cylinderZ({-0.040f, -0.076f, -0.300f}, 0.096f, 0.010f, FLANGE);
 
-    // 7. Motor unten rechts (vorn mit Flansch und Kappe, hinten kleinerer Antriebszylinder)
-    b.zylinderZ({0.038f, -0.084f, -0.205f}, 0.080f, 0.190f, ELOX);
-    b.zylinderZ({0.038f, -0.084f, -0.125f}, 0.094f, 0.018f, KANTE);
-    b.zylinderZ({0.038f, -0.084f, -0.106f}, 0.060f, 0.012f, KANTE);
-    b.zylinderZ({0.038f, -0.084f, -0.335f}, 0.060f, 0.080f, ELOX);
-    b.zylinderZ({0.038f, -0.084f, -0.360f}, 0.066f, 0.010f, KANTE);
-    b.zylinderZ({0.038f, -0.084f, -0.378f}, 0.022f, 0.008f, STIFT, InstanzArt::WaffenBlank);
+    // 7. Motor lower right (flange & cap in front, smaller drive cylinder behind)
+    b.cylinderZ({0.038f, -0.084f, -0.205f}, 0.080f, 0.190f, ANODIZED);
+    b.cylinderZ({0.038f, -0.084f, -0.125f}, 0.094f, 0.018f, FLANGE);
+    b.cylinderZ({0.038f, -0.084f, -0.106f}, 0.060f, 0.012f, FLANGE);
+    b.cylinderZ({0.038f, -0.084f, -0.335f}, 0.060f, 0.080f, ANODIZED);
+    b.cylinderZ({0.038f, -0.084f, -0.360f}, 0.066f, 0.010f, FLANGE);
+    b.cylinderZ({0.038f, -0.084f, -0.378f}, 0.022f, 0.008f, PIN, InstanceKind::WeaponBare);
 
-    // 8. Zuführung links (Trommel mit Deckscheibe, Gurt-Zuführschacht hinunter zum Akku) und Auswurf rechts
-    b.zylinderX({-0.072f, 0.030f, -0.140f}, 0.062f, 0.040f, ELOX);
-    b.zylinderX({-0.0935f, 0.030f, -0.140f}, 0.050f, 0.006f, KANTE);
-    b.zylinderX({-0.0975f, 0.030f, -0.140f}, 0.014f, 0.004f, STIFT, InstanzArt::WaffenBlank);
-    b.bogen({-0.085f, 0.008f, -0.142f}, {-0.106f, -0.050f, -0.165f}, {-0.072f, -0.090f, -0.215f}, 0.034f, 0.012f, 6,
-            KANTE);
-    b.zylinderX({0.070f, 0.025f, -0.140f}, 0.048f, 0.030f, KANTE);
+    // 8. Left feeder (drum with cover disc, belt chute down to battery) and right ejection
+    b.cylinderX({-0.072f, 0.030f, -0.140f}, 0.062f, 0.040f, ANODIZED);
+    b.cylinderX({-0.0935f, 0.030f, -0.140f}, 0.050f, 0.006f, FLANGE);
+    b.cylinderX({-0.0975f, 0.030f, -0.140f}, 0.014f, 0.004f, PIN, InstanceKind::WeaponBare);
+    b.arc({-0.085f, 0.008f, -0.142f}, {-0.106f, -0.050f, -0.165f}, {-0.072f, -0.090f, -0.215f}, 0.034f, 0.012f, 6,
+          FLANGE);
+    b.cylinderX({0.070f, 0.025f, -0.140f}, 0.048f, 0.030f, FLANGE);
 
-    // 9. Kabel vom Motor nach hinten zum Griff (Referenz: rechte Seite)
-    b.bogen({0.038f, -0.084f, -0.380f}, {0.040f, 0.010f, -0.425f}, {0.0f, 0.084f, -0.400f}, 0.008f, 0.008f, 6, KABEL,
-            InstanzArt::WaffenPolymer);
+    // 9. Cable from motor back to grip (right side)
+    b.arc({0.038f, -0.084f, -0.380f}, {0.040f, 0.010f, -0.425f}, {0.0f, 0.084f, -0.400f}, 0.008f, 0.008f, 6, CABLE,
+          InstanceKind::WeaponPolymer);
 }
 
-// --- Bewegliches Laufbündel (in eigenen Koordinaten; Bauer::basis dreht es um die Z-Achse) ------------------------
-void baueLaufbuendel(Bauer& b) {
-    using namespace mg;
-    b.zylinderZ({0.0f, 0.0f, -0.080f}, 0.118f, 0.062f, KANTE);   // Rotor (z -0.111 .. -0.049, im Frontflansch)
-    b.zylinderZ({0.0f, 0.0f, -0.047f}, 0.108f, 0.008f, ELOX);    // Rotor-Stirnring
+// --- Rotating barrel cluster (in local coords; WeaponBuilder::base rotates around Z) ---
+void buildBarrelCluster(WeaponBuilder& b) {
+    using namespace minigun_parts;
+    b.cylinderZ({0.0f, 0.0f, -0.080f}, 0.118f, 0.062f, FLANGE);  // rotor (z -0.111 .. -0.049, in front flange)
+    b.cylinderZ({0.0f, 0.0f, -0.047f}, 0.108f, 0.008f, ANODIZED); // rotor face ring
     for (int k = 0; k < 6; ++k) {
         const float w = static_cast<float>(k) * (PI / 3.0f) + PI / 6.0f;
-        const float x = std::cos(w) * LAUF_KREIS, y = std::sin(w) * LAUF_KREIS;
-        b.zylinderZ({x, y, 0.2325f}, LAUF_D, 0.585f, LAUF);                                 // Lauf z -0.06 .. +0.525
-        b.zylinderZ({x, y, 0.537f}, 0.024f, 0.018f, LAUF);                                 // Laufende (Rohrstück)
-        b.zylinderZ({x, y, 0.5455f}, 0.011f, 0.004f, BOHRUNG, InstanzArt::Normal);          // Bohrung
+        const float x = std::cos(w) * BARREL_CIRCLE, y = std::sin(w) * BARREL_CIRCLE;
+        b.cylinderZ({x, y, 0.2325f}, BARREL_D, 0.585f, BARREL);                        // barrel z -0.06 .. +0.525
+        b.cylinderZ({x, y, 0.537f}, 0.024f, 0.018f, BARREL);                           // muzzle tip
+        b.cylinderZ({x, y, 0.5455f}, 0.011f, 0.004f, BORE, InstanceKind::Normal);      // bore
     }
-    b.zylinderZ({0.0f, 0.0f, 0.215f}, 0.130f, 0.050f, KLAMMER);  // breite hintere Laufklammer
-    for (float z : {0.405f, 0.465f}) b.zylinderZ({0.0f, 0.0f, z}, 0.128f, 0.012f, KLAMMER); // zwei vordere Klammern
-    b.zylinderZ({0.0f, 0.0f, 0.522f}, 0.136f, 0.016f, KLAMMER);  // Mündungsplatte (Mündungs-Ring)
-    b.zylinderZ({0.0f, 0.0f, 0.5285f}, 0.032f, 0.006f, BOHRUNG, InstanzArt::Normal); // Mittelloch
+    b.cylinderZ({0.0f, 0.0f, 0.215f}, 0.130f, 0.050f, CLAMP);  // wide rear barrel clamp
+    for (float z : {0.405f, 0.465f}) b.cylinderZ({0.0f, 0.0f, z}, 0.128f, 0.012f, CLAMP); // two front clamps
+    b.cylinderZ({0.0f, 0.0f, 0.522f}, 0.136f, 0.016f, CLAMP);  // muzzle plate
+    b.cylinderZ({0.0f, 0.0f, 0.5285f}, 0.032f, 0.006f, BORE, InstanceKind::Normal); // center hole
 }
 
-// --- Hände: rechts am Pistolengriff, links oben am Tragebügel ------------------------------------------------------
-void baueHaende(Bauer& b) {
-    using namespace mg;
-    const Mat4 griff = verschiebung(GRIFF_MITTE) * drehungX(GRIFF_NEIGUNG);
-    b.roh(griff * verschiebung({0.004f, -0.006f, 0.010f}) * skalierung({0.050f, 0.088f, 0.054f}), HANDSCHUH,
-          InstanzArt::WaffenPolymer, Form::Fase);
-    b.roh(griff * verschiebung({0.010f, -0.006f, 0.036f}) * skalierung({0.040f, 0.074f, 0.010f}), KNOECHEL,
-          InstanzArt::WaffenPolymer, Form::Fase);
-    b.roh(griff * verschiebung({-0.020f, 0.040f, 0.004f}) * skalierung({0.016f, 0.030f, 0.018f}), HANDSCHUH,
-          InstanzArt::WaffenPolymer, Form::Fase); // Daumen auf dem Feuerknopf
-    const Vec3 rHand = transformierePunkt(griff, {0.004f, -0.048f, 0.006f});
-    const Vec3 rEllbogen{0.090f, 0.010f, -0.640f};
-    zeichneSpielerUnterarm(b, mische(rEllbogen, rHand, 0.52f), zeigeNach(rHand - rEllbogen), 0.30f, 0.062f, false);
+// --- Hands: right on pistol grip, left on top of carry handle --------------
+void buildHands(WeaponBuilder& b) {
+    using namespace minigun_parts;
+    const Mat4 grip = translation(GRIP_CENTER) * rotationX(GRIP_TILT);
+    b.raw(grip * translation({0.004f, -0.006f, 0.010f}) * scaling({0.050f, 0.088f, 0.054f}), GLOVE,
+          InstanceKind::WeaponPolymer, Shape::Bevel);
+    b.raw(grip * translation({0.010f, -0.006f, 0.036f}) * scaling({0.040f, 0.074f, 0.010f}), KNUCKLE,
+          InstanceKind::WeaponPolymer, Shape::Bevel);
+    b.raw(grip * translation({-0.020f, 0.040f, 0.004f}) * scaling({0.016f, 0.030f, 0.018f}), GLOVE,
+          InstanceKind::WeaponPolymer, Shape::Bevel); // thumb on fire button
+    const Vec3 rHand = transformPoint(grip, {0.004f, -0.048f, 0.006f});
+    const Vec3 rElbow{0.090f, 0.010f, -0.640f};
+    drawPlayerForearm(b, lerp(rElbow, rHand, 0.52f), lookToward(rHand - rElbow), 0.30f, 0.062f, false);
 
     const Vec3 lHand{-0.004f, 0.199f, -0.022f};
-    b.polymer(lHand, {0.050f, 0.036f, 0.078f}, HANDSCHUH);
-    b.polymer(lHand + Vec3{-0.026f, 0.006f, 0.012f}, {0.008f, 0.026f, 0.050f}, KNOECHEL);
-    b.polymer(lHand + Vec3{0.020f, -0.020f, 0.004f}, {0.016f, 0.024f, 0.070f}, HANDSCHUH); // Finger um die Stange
-    const Vec3 lEllbogen{-0.250f, 0.060f, -0.300f};
-    const Vec3 lGelenk = lHand + Vec3{-0.018f, -0.012f, -0.030f};
-    zeichneSpielerUnterarm(b, mische(lEllbogen, lGelenk, 0.52f), zeigeNach(lGelenk - lEllbogen), 0.32f, 0.062f, true);
+    b.polymer(lHand, {0.050f, 0.036f, 0.078f}, GLOVE);
+    b.polymer(lHand + Vec3{-0.026f, 0.006f, 0.012f}, {0.008f, 0.026f, 0.050f}, KNUCKLE);
+    b.polymer(lHand + Vec3{0.020f, -0.020f, 0.004f}, {0.016f, 0.024f, 0.070f}, GLOVE); // fingers around bar
+    const Vec3 lElbow{-0.250f, 0.060f, -0.300f};
+    const Vec3 lWrist = lHand + Vec3{-0.018f, -0.012f, -0.030f};
+    drawPlayerForearm(b, lerp(lElbow, lWrist, 0.52f), lookToward(lWrist - lElbow), 0.32f, 0.062f, true);
 }
 
-void setzeMinigunPunkte(WaffenModell& modell) {
-    modell.muendung = {0.0f, 0.0f, 0.548f};
-    modell.visierHoehe = 0.20f;
-    modell.hatSeitenschiene = false;
-    modell.auswurf = {0.086f, 0.025f, -0.140f};
+void setMinigunPoints(WeaponModel& model) {
+    model.muzzle = {0.0f, 0.0f, 0.548f};
+    model.sightHeight = 0.20f;
+    model.hasSideRail = false;
+    model.ejectionPort = {0.086f, 0.025f, -0.140f};
 }
 
 } // namespace
 
-void baueMinigun(const WaffenHaltung& haltung, WaffenModell& modell, float laufDrehung) {
-    modell = WaffenModell{};
-    Bauer b{modell};
-    baueFesteTeile(b);
-    b.setze(drehungZ(laufDrehung));
-    baueLaufbuendel(b);
-    b.zuruecksetzen();
-    if (haltung.haende) baueHaende(b);
-    setzeMinigunPunkte(modell);
+void buildMinigun(const WeaponPose& pose, WeaponModel& model, float barrelSpin) {
+    model = WeaponModel{};
+    WeaponBuilder b{model};
+    buildFixedParts(b);
+    b.setBasis(rotationZ(barrelSpin));
+    buildBarrelCluster(b);
+    b.resetBasis();
+    if (pose.hands) buildHands(b);
+    setMinigunPoints(model);
 }
 
-// Lage des Minigun-Modells im Waffen-Rahmen des Gegner-Juggernauts (auch von scene_ks_juggernaut.cpp benutzt).
-Mat4 gegnerMinigunLage() {
-    return verschiebung(mg::GEGNER_VERSATZ) * skalierung({mg::GEGNER_GROESSE, mg::GEGNER_GROESSE, mg::GEGNER_GROESSE});
+// Placement of minigun model in enemy Juggernaut weapon frame (also used by scene_ks_juggernaut.cpp).
+Mat4 enemyMinigunTransform() {
+    return translation(minigun_parts::ENEMY_OFFSET) *
+           scaling({minigun_parts::ENEMY_SCALE, minigun_parts::ENEMY_SCALE, minigun_parts::ENEMY_SCALE});
 }
 
-void baueGegnerMinigunGehaeuse(std::vector<WaffenQuader>& quader) {
-    // Dasselbe Modell wie beim Spieler (nur die festen Teile; das Laufbündel zeichnet zeichneGegnerMinigun drehend),
-    // dazu das rote Ziel-Laser-Modul unter dem Laufbündel, das nur der Gegner trägt.
-    WaffenModell modell;
-    Bauer b{modell};
-    baueFesteTeile(b);
-    const float s = mg::GEGNER_GROESSE;
-    // Laser-Austritt (0, -0.095, 0.14) im Figuren-Rahmen -> im Modellraum (0, -0.058, 0.080)
-    const Vec3 laser{0.0f, (-0.095f - mg::GEGNER_VERSATZ.y) / s, (0.14f - mg::GEGNER_VERSATZ.z) / s};
-    const TeilBox modul = b.stahl({0.0f, laser.y - 0.0125f, laser.z - 0.033f}, {0.026f, 0.024f, 0.070f}, mg::LASER);
-    b.strebe({0.0f, modul.unten() + 0.004f, modul.hinten() + 0.004f}, {0.0f, -mg::RING_R + 0.002f, mg::RING_Z},
-             0.014f, 0.008f, mg::LASER);
-    const Mat4 lage = gegnerMinigunLage();
-    quader.clear();
-    for (WaffenQuader q : modell.quader) {
-        q.lage = lage * q.lage;
-        quader.push_back(q);
+void buildEnemyMinigunBody(std::vector<WeaponPart>& parts) {
+    // Same model as player (fixed parts only; barrel cluster is drawn rotating by drawEnemyMinigun),
+    // plus the red targeting laser module under the barrel cluster carried only by the enemy.
+    WeaponModel model;
+    WeaponBuilder b{model};
+    buildFixedParts(b);
+    const float s = minigun_parts::ENEMY_SCALE;
+    const Vec3 laser{0.0f, (-0.095f - minigun_parts::ENEMY_OFFSET.y) / s, (0.14f - minigun_parts::ENEMY_OFFSET.z) / s};
+    const PartBox module = b.steel({0.0f, laser.y - 0.0125f, laser.z - 0.033f}, {0.026f, 0.024f, 0.070f}, minigun_parts::LASER);
+    b.strut({0.0f, module.bottom() + 0.004f, module.back() + 0.004f}, {0.0f, -minigun_parts::RING_R + 0.002f, minigun_parts::RING_Z},
+            0.014f, 0.008f, minigun_parts::LASER);
+    const Mat4 transform = enemyMinigunTransform();
+    parts.clear();
+    for (WeaponPart q : model.parts) {
+        q.transform = transform * q.transform;
+        parts.push_back(q);
     }
 }
 

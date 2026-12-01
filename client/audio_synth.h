@@ -1,4 +1,4 @@
-// Prozedurale Klang-Synthese & Schuss-Formung ohne miniaudio-Abhängigkeit (aus client/audio.cpp ausgelagert).
+// Procedural sound synthesis & shot shaping without miniaudio dependency (split from client/audio.cpp).
 #pragma once
 
 #include "client/audio.h"
@@ -8,22 +8,22 @@
 
 namespace milly {
 
-inline constexpr int TON_RATE = 48000;
+inline constexpr int AUDIO_SAMPLE_RATE = 48000;
 
-// Ein Klang als fertige Zahlenreihe im Speicher.
-struct Aufnahme {
-    std::vector<float> daten;
-    int kanaele = 1;
-    std::size_t laenge() const { return daten.size() / static_cast<std::size_t>(kanaele); }
+// A sound as a ready-to-play sample buffer in memory.
+struct SoundBuffer {
+    std::vector<float> data;
+    int channels = 1;
+    std::size_t length() const { return data.size() / static_cast<std::size_t>(channels); }
 };
 
-Aufnahme erzeugeKlang(Klang klang);
-Aufnahme daempfe(const Aufnahme& schuss);
-Aufnahme vertiefeLmg(const Aufnahme& schuss);
-Aufnahme formeDmr(const Aufnahme& schuss);
-Aufnahme formeVal(const Aufnahme& schuss);
-Aufnahme formeSchussVariante(const Aufnahme& schuss, double faktor, double maxDauer, float druckFreq, float druckStark,
-                             float knackFreq, float knackStark, float drive);
-void verstaerkeKopfschussKill(Aufnahme& a);
+SoundBuffer generateSound(SoundId sound);
+SoundBuffer suppressShot(const SoundBuffer& shot);
+SoundBuffer deepenLmg(const SoundBuffer& shot);
+SoundBuffer shapeDmr(const SoundBuffer& shot);
+SoundBuffer shapeVal(const SoundBuffer& shot);
+SoundBuffer shapeShotVariant(const SoundBuffer& shot, double factor, double maxDuration, float punchFreq, float punchGain,
+                             float snapFreq, float snapGain, float drive);
+void boostHeadshotKill(SoundBuffer& buf);
 
 } // namespace milly

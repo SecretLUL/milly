@@ -13,1222 +13,1220 @@ namespace milly {
 
 namespace {
 
-inline constexpr float SOLO_PAUSE_TIMEOUT_SEK = 900.0f; // 15 Minuten Inaktivität in Online-Solo-Pause
+inline constexpr float SOLO_PAUSE_TIMEOUT_SEC = 900.0f; // 15 minutes of inactivity in online solo pause
 
-bool istEreignisFuerSpieler(const Ereignis& e, int platz) {
-    if (e.spieler < 0) return true;
-    switch (e.art) {
-    case EreignisArt::Schuss:
-    case EreignisArt::SchussGedaempft:
-    case EreignisArt::SchrotSchuss:
-    case EreignisArt::GranatAbschuss:
-    case EreignisArt::Einschlag:
-    case EreignisArt::Austritt:
-    case EreignisArt::Explosion:
-    case EreignisArt::GegnerSchuss:
-    case EreignisArt::GegnerSchrot:
-    case EreignisArt::GegnerMg:
-    case EreignisArt::GegnerSchritt:
-    case EreignisArt::GegnerLmg:
-    case EreignisArt::GegnerMp:
-    case EreignisArt::GegnerSniper:
-    case EreignisArt::GegnerGranatwerfer:
-    case EreignisArt::GegnerMesser:
-    case EreignisArt::GegnerSchrittSchwer:
-    case EreignisArt::GegnerSchrei:
-    case EreignisArt::GegnerPistole:
-    case EreignisArt::SchildTreffer:
-    case EreignisArt::SchildFensterTreffer:
-    case EreignisArt::GegnerTreffer:
-    case EreignisArt::GegnerGestorben:
-    case EreignisArt::GranateWurf:
-    case EreignisArt::GranateAbprall:
-    case EreignisArt::BlendKnall:
-    case EreignisArt::RauchStart:
-    case EreignisArt::HelmTreffer:
-    case EreignisArt::HelmAb:
-    case EreignisArt::WelleStart:
-    case EreignisArt::WelleEnde:
-    case EreignisArt::WellenRisikoAktiv:
-    case EreignisArt::Zwischenziel:
-    case EreignisArt::RundeVorbei:
-    case EreignisArt::SpielerAmBoden:
-    case EreignisArt::SpielerAufgehoben:
-    case EreignisArt::SpielerAusgeblutet:
-    case EreignisArt::MesserSchwung:
-    case EreignisArt::MesserTreffer:
-    case EreignisArt::MolotovBruch:
-    case EreignisArt::C4Klebt:
-    case EreignisArt::C4Zuenden:
-    case EreignisArt::ClaymorePlatz:
-    case EreignisArt::ClaymoreAusloesen:
-    case EreignisArt::StimNutzen:
-    case EreignisArt::FeldKistePlatz:
-    case EreignisArt::FeldKisteNutzen:
-    case EreignisArt::RaketeAbschuss:
-    case EreignisArt::SpezialWelleAnkuendigung:
-    case EreignisArt::AuftragStart:
-    case EreignisArt::AuftragErledigt:
-    case EreignisArt::AuftragGescheitert:
-    case EreignisArt::BeuteSelten:
-    case EreignisArt::UavAktiv:
-    case EreignisArt::MoerserAnflug:
-    case EreignisArt::MoerserEinschlag:
-    case EreignisArt::OverdriveAktiv:
-    case EreignisArt::Ping:
-    case EreignisArt::PyroFlamme:
-    case EreignisArt::PyroTankExplosion:
-    case EreignisArt::GegnerDmr:
-    case EreignisArt::PhantomTeleport:
-    case EreignisArt::PhantomKatanaZiehen:
-    case EreignisArt::PhantomKatanaHieb:
-    case EreignisArt::SentryAufbau:
-    case EreignisArt::SentryZiel:
-    case EreignisArt::SentrySchuss:
-    case EreignisArt::DrohneExplosion:
-    case EreignisArt::EmpExplosion:
-    case EreignisArt::VexAnkuendigung:
-    case EreignisArt::VexLandung:
-    case EreignisArt::VexPhaseWechsel:
-    case EreignisArt::VexLaserWarnung:
-    case EreignisArt::VexFackel:
-    case EreignisArt::VexRaketenFaecher:
-    case EreignisArt::VexStromausfallHack:
-    case EreignisArt::VexSchildUeberladung:
-    case EreignisArt::VexSchildBruch:
-    case EreignisArt::VexModulZerstoert:
-    case EreignisArt::VexExoSprung:
-    case EreignisArt::VexLeibwaechterRuf:
-    case EreignisArt::VexBesiegt:
-    // Grundgerüst 29.11.2026: Welt-Ereignisse der neuen Feld-Ausrüstungen & Killserien hören/sehen alle.
-    case EreignisArt::SanitaeterAufgestellt:
-    case EreignisArt::SanitaeterAus:
-    case EreignisArt::SpezialMagazinSchuss:
-    case EreignisArt::AdrenalinAufstehen:
-    case EreignisArt::StoerImpulsAnflug:
-    case EreignisArt::StoerImpulsTreffer:
-    case EreignisArt::NapalmAnforderung:
-    case EreignisArt::NapalmEinschlag:
-    case EreignisArt::NapalmBrennt:
-    case EreignisArt::SpielerSentryAufbau:
-    case EreignisArt::SpielerSentrySchuss:
-    case EreignisArt::SpielerSentryKaputt:
-    case EreignisArt::JaegerDrohneStart:
-    case EreignisArt::JaegerDrohneExplosion:
-    case EreignisArt::AnzugAn:
-    case EreignisArt::AnzugAus:
-    case EreignisArt::MinigunAnlauf:
-    case EreignisArt::MinigunSchuss:
-    case EreignisArt::MinigunAuslauf:
+bool isEventForPlayer(const Event& e, int slot) {
+    if (e.player < 0) return true;
+    switch (e.kind) {
+    case EventKind::Shot:
+    case EventKind::ShotSuppressed:
+    case EventKind::ShotgunShot:
+    case EventKind::GrenadeLaunch:
+    case EventKind::Impact:
+    case EventKind::ExitHole:
+    case EventKind::Explosion:
+    case EventKind::EnemyShot:
+    case EventKind::EnemyShotgun:
+    case EventKind::EnemyMg:
+    case EventKind::EnemyFootstep:
+    case EventKind::EnemyLmg:
+    case EventKind::EnemySmg:
+    case EventKind::EnemySniper:
+    case EventKind::EnemyGrenadeLauncher:
+    case EventKind::EnemyKnife:
+    case EventKind::EnemyStepHeavy:
+    case EventKind::EnemyScream:
+    case EventKind::EnemyPistol:
+    case EventKind::ShieldHit:
+    case EventKind::ShieldWindowHit:
+    case EventKind::EnemyHit:
+    case EventKind::EnemyDied:
+    case EventKind::GrenadeThrow:
+    case EventKind::GrenadeBounce:
+    case EventKind::FlashBang:
+    case EventKind::SmokeStart:
+    case EventKind::HelmetHit:
+    case EventKind::HelmetOff:
+    case EventKind::WaveStart:
+    case EventKind::WaveEnd:
+    case EventKind::WaveRiskActive:
+    case EventKind::Checkpoint:
+    case EventKind::RoundOver:
+    case EventKind::PlayerDowned:
+    case EventKind::PlayerRevived:
+    case EventKind::PlayerBledOut:
+    case EventKind::KnifeSwing:
+    case EventKind::KnifeHit:
+    case EventKind::MolotovBreak:
+    case EventKind::C4Stick:
+    case EventKind::C4Detonate:
+    case EventKind::ClaymorePlace:
+    case EventKind::ClaymoreTrigger:
+    case EventKind::StimUse:
+    case EventKind::FieldCratePlace:
+    case EventKind::FieldCrateUse:
+    case EventKind::RocketLaunch:
+    case EventKind::SpecialWaveAnnounce:
+    case EventKind::ContractStart:
+    case EventKind::ContractComplete:
+    case EventKind::ContractFailed:
+    case EventKind::LootRare:
+    case EventKind::UavActive:
+    case EventKind::MortarIncoming:
+    case EventKind::MortarImpact:
+    case EventKind::OverdriveActive:
+    case EventKind::Ping:
+    case EventKind::PyroFlame:
+    case EventKind::PyroTankExplosion:
+    case EventKind::EnemyDmr:
+    case EventKind::PhantomTeleport:
+    case EventKind::PhantomKatanaDraw:
+    case EventKind::PhantomKatanaSlash:
+    case EventKind::SentryDeploy:
+    case EventKind::SentryLock:
+    case EventKind::SentryShot:
+    case EventKind::DroneExplosion:
+    case EventKind::EmpExplosion:
+    case EventKind::VexAnnounce:
+    case EventKind::VexLanding:
+    case EventKind::VexPhaseChange:
+    case EventKind::VexLaserWarn:
+    case EventKind::VexFlare:
+    case EventKind::VexRocketSalvo:
+    case EventKind::VexBlackoutHack:
+    case EventKind::VexShieldOverload:
+    case EventKind::VexShieldBreak:
+    case EventKind::VexModuleDestroyed:
+    case EventKind::VexExoJump:
+    case EventKind::VexBodyguardCall:
+    case EventKind::VexDefeated:
+    // Scaffold 29.11.2026: world events of the new field equipment & killstreaks are heard/seen by everyone.
+    case EventKind::MedicStationPlaced:
+    case EventKind::MedicStationEnded:
+    case EventKind::SpecialMagShot:
+    case EventKind::AdrenalineStandUp:
+    case EventKind::JammerPulseIncoming:
+    case EventKind::JammerPulseHit:
+    case EventKind::NapalmCall:
+    case EventKind::NapalmImpact:
+    case EventKind::NapalmBurn:
+    case EventKind::PlayerSentryDeploy:
+    case EventKind::PlayerSentryShot:
+    case EventKind::PlayerSentryDestroyed:
+    case EventKind::HunterDroneLaunch:
+    case EventKind::HunterDroneExplosion:
+    case EventKind::SuitOn:
+    case EventKind::SuitOff:
+    case EventKind::MinigunSpinup:
+    case EventKind::MinigunShot:
+    case EventKind::MinigunSpindown:
         return true;
     default:
-        return e.spieler == platz;
+        return e.player == slot;
     }
 }
 
-std::string grossbuchstaben(std::string s) {
+std::string toUpperCase(std::string s) {
     for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     return s;
 }
 
-std::string kleinbuchstaben(std::string s) {
+std::string toLowerCase(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
 
 } // namespace
 
-int KoopServer::Raum::spielerAnzahl() const {
+int CoopServer::Room::playerCount() const {
     int n = 0;
-    for (int p = 0; p < maxSpieler(); ++p) n += clients[static_cast<std::size_t>(p)].belegt ? 1 : 0;
+    for (int p = 0; p < maxPlayers(); ++p) n += clients[static_cast<std::size_t>(p)].occupied ? 1 : 0;
     return n;
 }
 
-int KoopServer::Raum::freierPlatz() const {
-    for (int p = 0; p < maxSpieler(); ++p) {
-        if (!clients[static_cast<std::size_t>(p)].belegt) return p;
+int CoopServer::Room::freeSlot() const {
+    for (int p = 0; p < maxPlayers(); ++p) {
+        if (!clients[static_cast<std::size_t>(p)].occupied) return p;
     }
     return -1;
 }
 
-int KoopServer::Raum::findePlatzFuerClient(int clientId) const {
-    for (int p = 0; p < maxSpieler(); ++p) {
-        if (clients[static_cast<std::size_t>(p)].belegt && clients[static_cast<std::size_t>(p)].clientId == clientId) {
+int CoopServer::Room::findSlotForClient(int clientId) const {
+    for (int p = 0; p < maxPlayers(); ++p) {
+        if (clients[static_cast<std::size_t>(p)].occupied && clients[static_cast<std::size_t>(p)].clientId == clientId) {
             return p;
         }
     }
     return -1;
 }
 
-bool KoopServer::Raum::istRundeBeendet() const {
-    return imSpiel && spiel && spiel->zustand().wellen.phase == WellenPhase::Ende;
+bool CoopServer::Room::isRoundEnded() const {
+    return inGame && game && game->state().waves.phase == WavePhase::End;
 }
 
-std::string KoopServer::spielerSperrSchluessel(const ClientSlot& c) {
-    if (c.hatKonto && !c.kontoId.empty()) return "k:" + c.kontoId;
-    if (!c.name.empty()) return "n:" + kleinbuchstaben(c.name);
+std::string CoopServer::playerLockKey(const ClientSlot& c) {
+    if (c.hasAccount && !c.accountId.empty()) return "k:" + c.accountId;
+    if (!c.name.empty()) return "n:" + toLowerCase(c.name);
     return {};
 }
 
-void KoopServer::merkeWellenSperre(Raum& raum, const ClientSlot& c) {
-    const std::string key = spielerSperrSchluessel(c);
+void CoopServer::recordWaveLock(Room& room, const ClientSlot& c) {
+    const std::string key = playerLockKey(c);
     if (key.empty()) return;
-    if (std::find(raum.gesperrtDieseWelle.begin(), raum.gesperrtDieseWelle.end(), key) == raum.gesperrtDieseWelle.end()) {
-        raum.gesperrtDieseWelle.push_back(key);
+    if (std::find(room.lockedThisWave.begin(), room.lockedThisWave.end(), key) == room.lockedThisWave.end()) {
+        room.lockedThisWave.push_back(key);
     }
 }
 
-bool KoopServer::hatWellenSperre(const Raum& raum, const ClientSlot& c) {
-    const std::string key = spielerSperrSchluessel(c);
+bool CoopServer::hasWaveLock(const Room& room, const ClientSlot& c) {
+    const std::string key = playerLockKey(c);
     if (key.empty()) return false;
-    return std::find(raum.gesperrtDieseWelle.begin(), raum.gesperrtDieseWelle.end(), key) != raum.gesperrtDieseWelle.end();
+    return std::find(room.lockedThisWave.begin(), room.lockedThisWave.end(), key) != room.lockedThisWave.end();
 }
 
-KoopServer::KoopServer(std::shared_ptr<const Werte> werte, bool allesFrei, std::shared_ptr<KontoSpeicher> konten)
-    : werte_(std::move(werte)), allesFrei_(allesFrei), konten_(std::move(konten)) {
-    if (!konten_) {
-        // Klassischer Einzel-Raum-Modus ohne Konten (lokaler Koop-Server / bestehende Tests).
-        auto r = std::make_unique<Raum>();
+CoopServer::CoopServer(std::shared_ptr<const Values> values, bool allUnlocked, std::shared_ptr<AccountStore> accounts)
+    : values_(std::move(values)), allUnlocked_(allUnlocked), accounts_(std::move(accounts)) {
+    if (!accounts_) {
+        // Classic single-room mode without accounts (local co-op server / existing tests).
+        auto r = std::make_unique<Room>();
         r->code = "LOKAL";
-        raeume_.push_back(std::move(r));
+        rooms_.push_back(std::move(r));
     }
 }
 
-KoopServer::~KoopServer() {
-    stoppe();
+CoopServer::~CoopServer() {
+    stop();
 }
 
-bool KoopServer::starte(std::uint16_t port, std::string* fehler) {
-    return netz_.starte(port, fehler);
+bool CoopServer::start(std::uint16_t port, std::string* error) {
+    return net_.start(port, error);
 }
 
-void KoopServer::stoppe() {
-    // Vor dem Beenden alle laufenden Online-Fortschritte sicher speichern.
-    for (auto& raum : raeume_) {
-        if (raum->imSpiel && raum->spiel) {
-            for (int p = 0; p < raum->maxSpieler(); ++p) {
-                if (raum->clients[static_cast<std::size_t>(p)].belegt) {
-                    bucheRundenEndeFuerSpieler(*raum, p, false);
+void CoopServer::stop() {
+    // Save all running online progress before shutting down.
+    for (auto& room : rooms_) {
+        if (room->inGame && room->game) {
+            for (int p = 0; p < room->maxPlayers(); ++p) {
+                if (room->clients[static_cast<std::size_t>(p)].occupied) {
+                    bookRoundEndForPlayer(*room, p, false);
                 }
             }
         }
     }
-    netz_.stoppe();
-    raeume_.clear();
-    if (!konten_) {
-        auto r = std::make_unique<Raum>();
+    net_.stop();
+    rooms_.clear();
+    if (!accounts_) {
+        auto r = std::make_unique<Room>();
         r->code = "LOKAL";
-        raeume_.push_back(std::move(r));
+        rooms_.push_back(std::move(r));
     }
-    aktualisiereRaumListe();
+    updateRoomList();
 }
 
-bool KoopServer::imSpiel() const {
-    for (const auto& r : raeume_) {
-        if (r->imSpiel) return true;
+bool CoopServer::inGame() const {
+    for (const auto& r : rooms_) {
+        if (r->inGame) return true;
     }
     return false;
 }
 
-int KoopServer::spielerAnzahl() const {
-    int summe = 0;
-    for (const auto& r : raeume_) summe += r->spielerAnzahl();
-    return summe;
+int CoopServer::playerCount() const {
+    int sum = 0;
+    for (const auto& r : rooms_) sum += r->playerCount();
+    return sum;
 }
 
-const Spiel* KoopServer::spiel() const {
-    for (const auto& r : raeume_) {
-        if (r->spiel) return r->spiel.get();
+const Game* CoopServer::game() const {
+    for (const auto& r : rooms_) {
+        if (r->game) return r->game.get();
     }
     return nullptr;
 }
 
-std::vector<OffenerRaumInfo> KoopServer::offeneRaeume() const {
-    std::lock_guard<std::mutex> lock(raumListeSperre_);
-    return offeneRaeumeCache_;
+std::vector<OpenRoomInfo> CoopServer::openRooms() const {
+    std::lock_guard<std::mutex> lock(roomListMutex_);
+    return openRoomsCache_;
 }
 
-bool KoopServer::kontoAktiv(const std::string& kontoId) const {
-    std::lock_guard<std::mutex> lock(raumListeSperre_);
-    return std::find(aktiveKontenCache_.begin(), aktiveKontenCache_.end(), kontoId) != aktiveKontenCache_.end();
+bool CoopServer::accountActive(const std::string& accountId) const {
+    std::lock_guard<std::mutex> lock(roomListMutex_);
+    return std::find(activeAccountsCache_.begin(), activeAccountsCache_.end(), accountId) != activeAccountsCache_.end();
 }
 
-bool KoopServer::findeClient(int clientId, std::size_t* raumIdx, int* platz) const {
-    for (std::size_t i = 0; i < raeume_.size(); ++i) {
-        const int p = raeume_[i]->findePlatzFuerClient(clientId);
+bool CoopServer::findClient(int clientId, std::size_t* roomIdx, int* slot) const {
+    for (std::size_t i = 0; i < rooms_.size(); ++i) {
+        const int p = rooms_[i]->findSlotForClient(clientId);
         if (p >= 0) {
-            if (raumIdx) *raumIdx = i;
-            if (platz) *platz = p;
+            if (roomIdx) *roomIdx = i;
+            if (slot) *slot = p;
             return true;
         }
     }
     return false;
 }
 
-KoopServer::Raum* KoopServer::findeRaumNachCode(const std::string& code) {
-    const std::string ziel = grossbuchstaben(code);
-    for (auto& r : raeume_) {
-        if (!r->istSolo && r->code == ziel) return r.get();
+CoopServer::Room* CoopServer::findRoomByCode(const std::string& code) {
+    const std::string target = toUpperCase(code);
+    for (auto& r : rooms_) {
+        if (!r->isSolo && r->code == target) return r.get();
     }
     return nullptr;
 }
 
-KoopServer::Raum* KoopServer::findeOffenenKoopRaum() {
-    // Zuerst offene Räume in der Lobby bevorzugen, danach laufende (nicht beendete) Runden zum Nachjoinen.
-    for (auto& r : raeume_) {
-        if (!r->istSolo && !r->privat && !r->imSpiel && r->freierPlatz() >= 0) return r.get();
+CoopServer::Room* CoopServer::findOpenCoopRoom() {
+    // Prefer open rooms in the lobby first, then running (non-ended) rounds for late-joining.
+    for (auto& r : rooms_) {
+        if (!r->isSolo && !r->isPrivate && !r->inGame && r->freeSlot() >= 0) return r.get();
     }
-    for (auto& r : raeume_) {
-        if (!r->istSolo && !r->privat && r->imSpiel && !r->istRundeBeendet() && r->freierPlatz() >= 0) return r.get();
+    for (auto& r : rooms_) {
+        if (!r->isSolo && !r->isPrivate && r->inGame && !r->isRoundEnded() && r->freeSlot() >= 0) return r.get();
     }
     return nullptr;
 }
 
-std::string KoopServer::erzeugeRaumCode() const {
-    static constexpr const char* ZEICHEN = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    constexpr std::size_t ANZ = 32;
-    for (int versuch = 0; versuch < 64; ++versuch) {
-        std::uint8_t roh[4]{};
-        if (!zufallsBytes(roh, sizeof roh)) {
+std::string CoopServer::generateRoomCode() const {
+    static constexpr const char* CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    constexpr std::size_t COUNT = 32;
+    for (int attempt = 0; attempt < 64; ++attempt) {
+        std::uint8_t raw[4]{};
+        if (!randomBytes(raw, sizeof raw)) {
             const auto t = static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()) +
-                           static_cast<std::uint64_t>(versuch * 997);
-            for (int i = 0; i < 4; ++i) roh[i] = static_cast<std::uint8_t>((t >> (i * 8)) & 0xFFu);
+                           static_cast<std::uint64_t>(attempt * 997);
+            for (int i = 0; i < 4; ++i) raw[i] = static_cast<std::uint8_t>((t >> (i * 8)) & 0xFFu);
         }
         std::string code(4, 'A');
-        for (int i = 0; i < 4; ++i) code[static_cast<std::size_t>(i)] = ZEICHEN[roh[i] % ANZ];
-        bool belegt = false;
-        for (const auto& r : raeume_) {
-            if (r->code == code) belegt = true;
+        for (int i = 0; i < 4; ++i) code[static_cast<std::size_t>(i)] = CHARS[raw[i] % COUNT];
+        bool taken = false;
+        for (const auto& r : rooms_) {
+            if (r->code == code) taken = true;
         }
-        if (!belegt) return code;
+        if (!taken) return code;
     }
-    return "R" + std::to_string(raeume_.size() + 1);
+    return "R" + std::to_string(rooms_.size() + 1);
 }
 
-KoopServer::Raum* KoopServer::erstelleRaum(bool istSolo, bool privat) {
-    if (static_cast<int>(raeume_.size()) >= MAX_KOOP_RAEUME) return nullptr;
-    auto r = std::make_unique<Raum>();
-    r->istSolo = istSolo;
-    r->privat = istSolo ? true : privat;
-    r->code = istSolo ? "SOLO" : erzeugeRaumCode();
-    Raum* zeiger = r.get();
-    raeume_.push_back(std::move(r));
-    return zeiger;
+CoopServer::Room* CoopServer::createRoom(bool isSolo, bool isPrivate) {
+    if (static_cast<int>(rooms_.size()) >= MAX_COOP_ROOMS) return nullptr;
+    auto r = std::make_unique<Room>();
+    r->isSolo = isSolo;
+    r->isPrivate = isSolo ? true : isPrivate;
+    r->code = isSolo ? "SOLO" : generateRoomCode();
+    Room* ptr = r.get();
+    rooms_.push_back(std::move(r));
+    return ptr;
 }
 
-void KoopServer::trenneDoppeltesKonto(const std::string& kontoId) {
-    if (kontoId.empty()) return;
-    for (auto& r : raeume_) {
-        for (int p = 0; p < r->maxSpieler(); ++p) {
+void CoopServer::disconnectDuplicateAccount(const std::string& accountId) {
+    if (accountId.empty()) return;
+    for (auto& r : rooms_) {
+        for (int p = 0; p < r->maxPlayers(); ++p) {
             ClientSlot& c = r->clients[static_cast<std::size_t>(p)];
-            if (c.belegt && c.hatKonto && c.kontoId == kontoId) {
-                const int alterClient = c.clientId;
-                if (r->imSpiel && r->spiel) {
-                    if (r->spiel->zustand().wellen.phase == WellenPhase::Kampf) {
-                        const SpielerZustand& sp = r->spiel->spielerFuerPlatz(p);
-                        if (sp.tot || sp.amBodenLiegt || sp.ausgeblutet) merkeWellenSperre(*r, c);
+            if (c.occupied && c.hasAccount && c.accountId == accountId) {
+                const int oldClient = c.clientId;
+                if (r->inGame && r->game) {
+                    if (r->game->state().waves.phase == WavePhase::Combat) {
+                        const PlayerState& sp = r->game->playerForSlot(p);
+                        if (sp.dead || sp.downed || sp.bledOut) recordWaveLock(*r, c);
                     }
-                    bucheRundenEndeFuerSpieler(*r, p, false);
+                    bookRoundEndForPlayer(*r, p, false);
                 }
                 c = ClientSlot{};
-                if (r->spiel) r->spiel->entferneKoopSpieler(p);
-                netz_.trenneClient(alterClient);
-                if (r->spielerAnzahl() == 0 && r->imSpiel) zurueckZurLobby(*r);
-                else sendeLobbyZustand(*r);
+                if (r->game) r->game->removeCoopPlayer(p);
+                net_.disconnectClient(oldClient);
+                if (r->playerCount() == 0 && r->inGame) returnToLobby(*r);
+                else sendLobbyState(*r);
             }
         }
     }
-    raeumeAufraeumen();
+    cleanupRooms();
 }
 
-void KoopServer::aktualisiereRaumListe() {
-    std::vector<OffenerRaumInfo> liste;
-    std::vector<std::string> aktiveKonten;
-    for (const auto& r : raeume_) {
-        for (int p = 0; p < r->maxSpieler(); ++p) {
+void CoopServer::updateRoomList() {
+    std::vector<OpenRoomInfo> list;
+    std::vector<std::string> activeAccounts;
+    for (const auto& r : rooms_) {
+        for (int p = 0; p < r->maxPlayers(); ++p) {
             const ClientSlot& cs = r->clients[static_cast<std::size_t>(p)];
-            if (cs.belegt && cs.hatKonto && !cs.kontoId.empty()) aktiveKonten.push_back(cs.kontoId);
+            if (cs.occupied && cs.hasAccount && !cs.accountId.empty()) activeAccounts.push_back(cs.accountId);
         }
-        if (r->istSolo || r->privat) continue;
-        if (r->istRundeBeendet()) continue; // Beendete Runden (Auswertung-Countdown) nicht mehr zum Nachjoinen anbieten
-        const int anz = r->spielerAnzahl();
-        if (anz <= 0) continue;
-        OffenerRaumInfo info;
+        if (r->isSolo || r->isPrivate) continue;
+        if (r->isRoundEnded()) continue; // Do not offer ended rounds (summary countdown) for late-joining
+        const int count = r->playerCount();
+        if (count <= 0) continue;
+        OpenRoomInfo info;
         info.code = r->code;
-        info.spieler = anz;
-        info.maxSpieler = r->maxSpieler();
-        info.imSpiel = r->imSpiel;
-        info.welle = (r->imSpiel && r->spiel) ? std::max(r->spiel->zustand().wellen.welle, 0) : 0;
+        info.players = count;
+        info.maxPlayers = r->maxPlayers();
+        info.inGame = r->inGame;
+        info.wave = (r->inGame && r->game) ? std::max(r->game->state().waves.wave, 0) : 0;
         info.hardcore = r->hardcore;
-        for (int p = 0; p < r->maxSpieler(); ++p) {
-            if (r->clients[static_cast<std::size_t>(p)].belegt) {
+        for (int p = 0; p < r->maxPlayers(); ++p) {
+            if (r->clients[static_cast<std::size_t>(p)].occupied) {
                 info.hostName = r->clients[static_cast<std::size_t>(p)].name;
                 break;
             }
         }
-        liste.push_back(std::move(info));
+        list.push_back(std::move(info));
     }
-    std::lock_guard<std::mutex> lock(raumListeSperre_);
-    offeneRaeumeCache_ = std::move(liste);
-    aktiveKontenCache_ = std::move(aktiveKonten);
+    std::lock_guard<std::mutex> lock(roomListMutex_);
+    openRoomsCache_ = std::move(list);
+    activeAccountsCache_ = std::move(activeAccounts);
 }
 
-void KoopServer::raeumeAufraeumen() {
-    if (!konten_) return; // Klassischer Einzel-Raum bleibt immer bestehen.
-    raeume_.erase(std::remove_if(raeume_.begin(), raeume_.end(),
-                                 [](const std::unique_ptr<Raum>& r) { return r->spielerAnzahl() == 0; }),
-                  raeume_.end());
-    aktualisiereRaumListe();
+void CoopServer::cleanupRooms() {
+    if (!accounts_) return; // Classic single-room always stays alive.
+    rooms_.erase(std::remove_if(rooms_.begin(), rooms_.end(),
+                                [](const std::unique_ptr<Room>& r) { return r->playerCount() == 0; }),
+                 rooms_.end());
+    updateRoomList();
 }
 
-// v15 (Spieler-Profil): Was ein Client als Aussehen wünscht, wird hier geprüft: Unbekannte Nummern werden zum
-// Standard-Teil; mit Konto fällt außerdem alles weg, was der Spielstand des Servers noch nicht freigibt.
-AussehenNetz KoopServer::pruefeAussehen(const ClientSlot& c, const AussehenNetz& wunsch) const {
-    const bool streng = c.hatKonto && !allesFrei_;
-    const Aussehen sauber = wirksamesAussehen(aussehenAusNetz(*werte_, wunsch), *werte_, streng ? &c.fortschritt : nullptr);
-    const int level = c.hatKonto ? spielerLevel(werte_->fortschritt, c.fortschritt.spielerXp).level
-                                 : std::min<int>(wunsch.level, hoechstesSpielerLevel(werte_->fortschritt));
-    return aussehenZuNetz(*werte_, sauber, level);
+// v15 (Player Profile): what a client requests as appearance is validated here: unknown IDs become the
+// default part; with an account, everything that the server save has not yet unlocked is also stripped.
+NetAppearance CoopServer::validateAppearance(const ClientSlot& c, const NetAppearance& desired) const {
+    const bool strict = c.hasAccount && !allUnlocked_;
+    const Appearance clean = effectiveAppearance(appearanceFromNet(*values_, desired), *values_, strict ? &c.progress : nullptr);
+    const int level = c.hasAccount ? playerLevel(values_->progress, c.progress.playerXp).level
+                                   : std::min<int>(desired.level, maxPlayerLevel(values_->progress));
+    return appearanceToNet(*values_, clean, level);
 }
 
-void KoopServer::sendeLobbyZustand(const Raum& raum) {
-    PaketLobbyZustand lz;
-    lz.imSpiel = raum.imSpiel;
-    lz.allesFrei = allesFrei_;
-    lz.raumPrivat = raum.privat;
-    lz.hardcore = raum.hardcore;
-    lz.raumCode = raum.code;
-    for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-        const ClientSlot& c = raum.clients[static_cast<std::size_t>(p)];
-        LobbySpielerInfo& info = lz.spieler[static_cast<std::size_t>(p)];
-        info.belegt = c.belegt;
-        if (!c.belegt) continue;
+void CoopServer::sendLobbyState(const Room& room) {
+    PacketLobbyState ls;
+    ls.inGame = room.inGame;
+    ls.openMode = allUnlocked_;
+    ls.roomPrivate = room.isPrivate;
+    ls.hardcore = room.hardcore;
+    ls.roomCode = room.code;
+    for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+        const ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
+        LobbyPlayerInfo& info = ls.players[static_cast<std::size_t>(p)];
+        info.occupied = c.occupied;
+        if (!c.occupied) continue;
         info.name = c.name;
-        info.primaerWaffe = static_cast<std::uint8_t>(c.loadout.primaer);
-        info.loadoutText = alsTextMitgenommen(c.loadout); // höchstens 512 Zeichen im Paket: nur mitgenommene Waffen
-        info.bereit = c.bereit;
-        info.pingMs = static_cast<std::uint16_t>(std::clamp(netz_.pingMs(c.clientId), 0, 9999));
-        info.aussehen = c.aussehen;
-        // Bei Konten kennt der Server das Level selbst (Levelaufstiege erscheinen so auch bei den Mitspielern).
-        if (c.hatKonto) {
-            info.aussehen.level =
-                static_cast<std::uint8_t>(std::clamp(spielerLevel(werte_->fortschritt, c.fortschritt.spielerXp).level, 0, 255));
+        info.primaryWeapon = static_cast<std::uint8_t>(c.loadout.primary);
+        info.loadoutText = toTextEquipped(c.loadout); // max 512 chars in packet: only equipped weapons
+        info.ready = c.ready;
+        info.pingMs = static_cast<std::uint16_t>(std::clamp(net_.pingMs(c.clientId), 0, 9999));
+        info.appearance = c.appearance;
+        // With accounts, the server knows the level itself (level-ups also appear for teammates).
+        if (c.hasAccount) {
+            info.appearance.level =
+                static_cast<std::uint8_t>(std::clamp(playerLevel(values_->progress, c.progress.playerXp).level, 0, 255));
         }
     }
-    const auto daten = packeLobbyZustand(lz);
-    for (int p = 0; p < raum.maxSpieler(); ++p) {
-        const ClientSlot& c = raum.clients[static_cast<std::size_t>(p)];
-        if (c.belegt) netz_.sendeAn(c.clientId, daten, true);
+    const auto data = packLobbyState(ls);
+    for (int p = 0; p < room.maxPlayers(); ++p) {
+        const ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
+        if (c.occupied) net_.sendTo(c.clientId, data, true);
     }
 }
 
-void KoopServer::sendeFortschrittSync(const ClientSlot& c, const std::vector<std::string>& meldungen, bool rundeBeendet) {
-    if (!c.belegt || !c.hatKonto) return;
-    PaketFortschrittSync p;
-    p.fortschrittText = alsText(c.fortschritt);
-    p.meldungen = meldungen;
-    p.rundeBeendet = rundeBeendet;
-    netz_.sendeAn(c.clientId, packeFortschrittSync(p), true);
+void CoopServer::sendProgressSync(const ClientSlot& c, const std::vector<std::string>& messages, bool roundEnded) {
+    if (!c.occupied || !c.hasAccount) return;
+    PacketProgressSync p;
+    p.progressText = toText(c.progress);
+    p.messages = messages;
+    p.roundEnded = roundEnded;
+    net_.sendTo(c.clientId, packProgressSync(p), true);
 }
 
-void KoopServer::bucheRundenEndeFuerSpieler(Raum& raum, int platz, bool sendeSync) {
-    if (!konten_ || allesFrei_ || !raum.spiel) return;
-    ClientSlot& c = raum.clients[static_cast<std::size_t>(platz)];
-    if (!c.belegt || !c.hatKonto || c.rundeGebucht) return;
-    const SpielZustand zp = raum.spiel->zustandFuerSpieler(platz);
-    const float eigeneSpielzeit = std::max(zp.wellen.zeit - c.beigetretenBeiZeit, 0.0f);
-    bucheRundenEnde(c.fortschritt, *werte_, zp.wellen.welle, eigeneSpielzeit, zp.anzeige);
-    c.rundeGebucht = true;
-    c.fortschrittGeaendert = false;
-    std::string speicherFehler;
-    if (!konten_->speichereServerFortschritt(c.kontoId, c.fortschritt, &speicherFehler)) {
-        std::printf("[Server] WARNUNG: Fortschritt fuer '%s' nicht gespeichert: %s\n", c.kontoId.c_str(), speicherFehler.c_str());
+void CoopServer::bookRoundEndForPlayer(Room& room, int slot, bool sendSync) {
+    if (!accounts_ || allUnlocked_ || !room.game) return;
+    ClientSlot& c = room.clients[static_cast<std::size_t>(slot)];
+    if (!c.occupied || !c.hasAccount || c.roundBooked) return;
+    const GameState gs = room.game->stateForPlayer(slot);
+    const float ownPlaytime = std::max(gs.waves.time - c.joinedAtTime, 0.0f);
+    recordRoundEnd(c.progress, *values_, gs.waves.wave, ownPlaytime, gs.hud);
+    c.roundBooked = true;
+    c.progressChanged = false;
+    std::string saveError;
+    if (!accounts_->saveServerProgress(c.accountId, c.progress, &saveError)) {
+        std::printf("[Server] WARNING: Progress for '%s' not saved: %s\n", c.accountId.c_str(), saveError.c_str());
         std::fflush(stdout);
     }
-    if (sendeSync) sendeFortschrittSync(c, {}, true);
+    if (sendSync) sendProgressSync(c, {}, true);
 }
 
-void KoopServer::speichereRaumZwischenstand(Raum& raum, bool sendeSync) {
-    if (!konten_ || allesFrei_) return;
-    for (int p = 0; p < raum.maxSpieler(); ++p) {
-        ClientSlot& c = raum.clients[static_cast<std::size_t>(p)];
-        if (!c.belegt || !c.hatKonto || !c.fortschrittGeaendert) continue;
-        std::string speicherFehler;
-        if (konten_->speichereServerFortschritt(c.kontoId, c.fortschritt, &speicherFehler)) {
-            c.fortschrittGeaendert = false;
+void CoopServer::saveRoomCheckpoint(Room& room, bool sendSync) {
+    if (!accounts_ || allUnlocked_) return;
+    for (int p = 0; p < room.maxPlayers(); ++p) {
+        ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
+        if (!c.occupied || !c.hasAccount || !c.progressChanged) continue;
+        std::string saveError;
+        if (accounts_->saveServerProgress(c.accountId, c.progress, &saveError)) {
+            c.progressChanged = false;
         } else {
-            std::printf("[Server] WARNUNG: Zwischenstand fuer '%s' nicht gespeichert: %s\n", c.kontoId.c_str(), speicherFehler.c_str());
+            std::printf("[Server] WARNING: Checkpoint for '%s' not saved: %s\n", c.accountId.c_str(), saveError.c_str());
             std::fflush(stdout);
         }
-        if (sendeSync) sendeFortschrittSync(c, {}, false);
+        if (sendSync) sendProgressSync(c, {}, false);
     }
 }
 
-void KoopServer::starteNeueRunde(Raum& raum) {
-    if (raum.spielerAnzahl() <= 0) return;
-    ++globaleRundenZaehler_;
-    ++raum.rundenZaehler;
-    const auto zeit = static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
-    const std::uint64_t saat = (zeit ^ (globaleRundenZaehler_ * 0x9E3779B97F4A7C15ull)) | 1ull;
+void CoopServer::startNewRound(Room& room) {
+    if (room.playerCount() <= 0) return;
+    ++globalRoundCounter_;
+    ++room.roundCounter;
+    const auto time = static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::uint64_t seed = (time ^ (globalRoundCounter_ * 0x9E3779B97F4A7C15ull)) | 1ull;
 
     Loadout dummy;
-    raum.spiel = std::make_unique<Spiel>(baueIndustriegelaende(), werte_, saat, dummy);
-    raum.rundenSaat = saat;
-    raum.gesperrtDieseWelle.clear();
-    raum.spiel->aktiviereKoop(true);
-    raum.spiel->setzeHardcore(raum.hardcore);
-    raum.pausiert = false;
-    raum.pauseSekunden = 0.0f;
-    raum.vonHandBeendet = false;
-    raum.takteNachEnde = 0;
-    raum.letzteGespeicherteWelle = 0;
-    for (int p = 0; p < raum.maxSpieler(); ++p) {
-        ClientSlot& c = raum.clients[static_cast<std::size_t>(p)];
-        if (!c.belegt) continue;
-        c.bereit = false;
-        c.hatEingabe = false;
-        c.eingabe = Eingabe{};
-        c.letzteEmpfangeneSeq = 0;
-        c.letzteVerarbeiteteSeq = 0;
-        c.lagTakt = 0;
-        c.eingabeQueue.clear();
-        c.leereTakte = 0;
-        c.beigetretenBeiZeit = 0.0f;
-        c.rundeGebucht = false;
-        c.fortschrittGeaendert = false;
-        if (c.hatKonto && !allesFrei_) {
-            c.loadout = wirksamesLoadout(c.loadout, *werte_, &c.fortschritt);
+    room.game = std::make_unique<Game>(buildIndustrialMap(), values_, seed, dummy);
+    room.roundSeed = seed;
+    room.lockedThisWave.clear();
+    room.game->enableCoop(true);
+    room.game->setHardcore(room.hardcore);
+    room.paused = false;
+    room.pauseSeconds = 0.0f;
+    room.endedManually = false;
+    room.ticksAfterEnd = 0;
+    room.lastSavedWave = 0;
+    for (int p = 0; p < room.maxPlayers(); ++p) {
+        ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
+        if (!c.occupied) continue;
+        c.ready = false;
+        c.hasInput = false;
+        c.input = Input{};
+        c.lastReceivedSeq = 0;
+        c.lastProcessedSeq = 0;
+        c.lagTick = 0;
+        c.inputQueue.clear();
+        c.emptyTicks = 0;
+        c.joinedAtTime = 0.0f;
+        c.roundBooked = false;
+        c.progressChanged = false;
+        if (c.hasAccount && !allUnlocked_) {
+            c.loadout = effectiveLoadout(c.loadout, *values_, &c.progress);
         }
-        raum.spiel->fuegeKoopSpielerHinzu(p, c.name, c.loadout, false);
+        room.game->addCoopPlayer(p, c.name, c.loadout, false);
     }
-    if (!konten_) {
-        if (testOptionen_.killserienBereit) raum.spiel->testMacheKoopFeldUndKillserienBereit();
-        if (testOptionen_.testGegner) raum.spiel->testSetzeKoopTestGegner();
+    if (!accounts_) {
+        if (testOptions_.killstreaksReady) room.game->testMakeCoopFieldAndKillstreaksReady();
+        if (testOptions_.testEnemies) room.game->testSetCoopTestEnemies();
     }
-    raum.imSpiel = true;
-    raum.endeWartezeit = 0.0f;
+    room.inGame = true;
+    room.endWaitTime = 0.0f;
 
-    for (int p = 0; p < raum.maxSpieler(); ++p) {
-        const ClientSlot& c = raum.clients[static_cast<std::size_t>(p)];
-        if (!c.belegt) continue;
-        PaketRundeStart rs;
-        rs.saat = saat;
-        rs.allesFrei = allesFrei_;
-        rs.eigenerPlatz = static_cast<std::int8_t>(p);
-        rs.istSolo = raum.istSolo;
-        rs.hardcore = raum.hardcore;
-        netz_.sendeAn(c.clientId, packeRundeStart(rs), true);
+    for (int p = 0; p < room.maxPlayers(); ++p) {
+        const ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
+        if (!c.occupied) continue;
+        PacketRoundStart rs;
+        rs.seed = seed;
+        rs.openMode = allUnlocked_;
+        rs.ownSlot = static_cast<std::int8_t>(p);
+        rs.isSolo = room.isSolo;
+        rs.hardcore = room.hardcore;
+        net_.sendTo(c.clientId, packRoundStart(rs), true);
     }
-    sendeLobbyZustand(raum);
-    aktualisiereRaumListe();
-    std::printf("[Server] Raum %s (%s): Runde #%llu gestartet (%d Spieler, Saat %llu)\n",
-                raum.code.c_str(), raum.istSolo ? "Solo" : "Koop",
-                static_cast<unsigned long long>(globaleRundenZaehler_), raum.spielerAnzahl(),
-                static_cast<unsigned long long>(saat));
+    sendLobbyState(room);
+    updateRoomList();
+    std::printf("[Server] Room %s (%s): Round #%llu started (%d players, seed %llu)\n",
+                room.code.c_str(), room.isSolo ? "Solo" : "Coop",
+                static_cast<unsigned long long>(globalRoundCounter_), room.playerCount(),
+                static_cast<unsigned long long>(seed));
     std::fflush(stdout);
 }
 
-void KoopServer::zurueckZurLobby(Raum& raum) {
-    if (raum.imSpiel && raum.spiel) {
-        for (int p = 0; p < raum.maxSpieler(); ++p) {
-            if (raum.clients[static_cast<std::size_t>(p)].belegt) {
-                bucheRundenEndeFuerSpieler(raum, p, true);
+void CoopServer::returnToLobby(Room& room) {
+    if (room.inGame && room.game) {
+        for (int p = 0; p < room.maxPlayers(); ++p) {
+            if (room.clients[static_cast<std::size_t>(p)].occupied) {
+                bookRoundEndForPlayer(room, p, true);
             }
         }
     }
-    raum.imSpiel = false;
-    raum.pausiert = false;
-    raum.pauseSekunden = 0.0f;
-    raum.vonHandBeendet = false;
-    raum.takteNachEnde = 0;
-    raum.rundenSaat = 1;
-    raum.gesperrtDieseWelle.clear();
-    raum.spiel.reset();
-    raum.endeWartezeit = 0.0f;
-    for (ClientSlot& c : raum.clients) c.bereit = false;
-    sendeLobbyZustand(raum);
-    aktualisiereRaumListe();
-    std::printf("[Server] Raum %s: Zurueck in der Lobby (%d Spieler)\n", raum.code.c_str(), raum.spielerAnzahl());
+    room.inGame = false;
+    room.paused = false;
+    room.pauseSeconds = 0.0f;
+    room.endedManually = false;
+    room.ticksAfterEnd = 0;
+    room.roundSeed = 1;
+    room.lockedThisWave.clear();
+    room.game.reset();
+    room.endWaitTime = 0.0f;
+    for (ClientSlot& c : room.clients) c.ready = false;
+    sendLobbyState(room);
+    updateRoomList();
+    std::printf("[Server] Room %s: Back in lobby (%d players)\n", room.code.c_str(), room.playerCount());
     std::fflush(stdout);
 }
 
-bool KoopServer::ladeUpdateQuelle(const std::string& ordner, std::string* fehler) {
-    return update_.lade(ordner, fehler);
+bool CoopServer::loadUpdateSource(const std::string& folder, std::string* error) {
+    return update_.load(folder, error);
 }
 
-void KoopServer::behandleNachricht(const NetzServer::Nachricht& msg) {
-    if (msg.art == NetzServer::Nachricht::Art::Verbunden) {
-        std::printf("[Server] Verbindung #%d eingegangen\n", msg.clientId);
+void CoopServer::handleMessage(const NetServer::Message& msg) {
+    if (msg.kind == NetServer::Message::Kind::Connected) {
+        std::printf("[Server] Connection #%d received\n", msg.clientId);
         std::fflush(stdout);
         return;
     }
-    if (msg.art == NetzServer::Nachricht::Art::Getrennt) {
-        std::size_t raumIdx = 0;
-        int platz = -1;
-        if (findeClient(msg.clientId, &raumIdx, &platz)) {
-            Raum& raum = *raeume_[raumIdx];
-            ClientSlot& c = raum.clients[static_cast<std::size_t>(platz)];
-            std::printf("[Server] Spieler '%s' (Raum %s, Platz %d) hat getrennt\n", c.name.c_str(), raum.code.c_str(), platz);
+    if (msg.kind == NetServer::Message::Kind::Disconnected) {
+        std::size_t roomIdx = 0;
+        int slot = -1;
+        if (findClient(msg.clientId, &roomIdx, &slot)) {
+            Room& room = *rooms_[roomIdx];
+            ClientSlot& c = room.clients[static_cast<std::size_t>(slot)];
+            std::printf("[Server] Player '%s' (Room %s, Slot %d) disconnected\n", c.name.c_str(), room.code.c_str(), slot);
             std::fflush(stdout);
-            if (raum.imSpiel && raum.spiel) {
-                if (raum.spiel->zustand().wellen.phase == WellenPhase::Kampf) {
-                    const SpielerZustand& sp = raum.spiel->spielerFuerPlatz(platz);
-                    if (sp.tot || sp.amBodenLiegt || sp.ausgeblutet) merkeWellenSperre(raum, c);
+            if (room.inGame && room.game) {
+                if (room.game->state().waves.phase == WavePhase::Combat) {
+                    const PlayerState& sp = room.game->playerForSlot(slot);
+                    if (sp.dead || sp.downed || sp.bledOut) recordWaveLock(room, c);
                 }
-                bucheRundenEndeFuerSpieler(raum, platz, false);
+                bookRoundEndForPlayer(room, slot, false);
             }
             c = ClientSlot{};
-            if (raum.spiel) raum.spiel->entferneKoopSpieler(platz);
-            if (raum.spielerAnzahl() == 0 && raum.imSpiel) {
-                zurueckZurLobby(raum);
+            if (room.game) room.game->removeCoopPlayer(slot);
+            if (room.playerCount() == 0 && room.inGame) {
+                returnToLobby(room);
             } else {
-                sendeLobbyZustand(raum);
+                sendLobbyState(room);
             }
-            raeumeAufraeumen();
+            cleanupRooms();
         }
         return;
     }
-    if (msg.art != NetzServer::Nachricht::Art::Paket) return;
+    if (msg.kind != NetServer::Message::Kind::Packet) return;
 
-    // Selbst-Updater (M5d, Schritt 17): unabhängig von Spielversion & Konto.
-    if (beantworteUpdateAnfrage(netz_, msg, &update_)) return;
+    // Self-updater (M5d, step 17): independent of game version & account.
+    if (handleUpdateRequest(net_, msg, &update_)) return;
 
-    if (msg.paketArt == PaketArt::Hallo) {
-        PaketHallo h;
-        if (!entpackeHallo(msg.daten.data(), msg.daten.size(), h)) return;
-        PaketWillkommen w;
-        if (h.version != NETZ_PROTOKOLL_VERSION) {
-            w.angenommen = false;
-            w.grund = "Falsche Spielversion (Server erwartet Protokoll v" + std::to_string(NETZ_PROTOKOLL_VERSION) +
-                      "). Bitte schließe Milly und starte Milly.exe neu, um das Update automatisch zu laden.";
-            netz_.sendeAn(msg.clientId, packeWillkommen(w), true);
-            netz_.trenneClient(msg.clientId);
+    if (msg.packetKind == PacketKind::Hello) {
+        PacketHello h;
+        if (!unpackHello(msg.data.data(), msg.data.size(), h)) return;
+        PacketWelcome w;
+        if (h.version != NET_PROTOCOL_VERSION) {
+            w.accepted = false;
+            w.reason = "Wrong game version (server expects protocol v" + std::to_string(NET_PROTOCOL_VERSION) +
+                       "). Please close Milly and restart Milly.exe to download the update automatically.";
+            net_.sendTo(msg.clientId, packWelcome(w), true);
+            net_.disconnectClient(msg.clientId);
             return;
         }
 
-        SpielTicketDaten ticketDaten;
-        KontoProfil profil;
-        bool hatKonto = false;
-        if (konten_) {
-            if (!konten_->loeseSpielTicketEin(h.ticket, &ticketDaten)) {
-                w.angenommen = false;
-                w.grund = "Anmeldung abgelaufen oder ungültig. Bitte erneut anmelden.";
-                netz_.sendeAn(msg.clientId, packeWillkommen(w), true);
-                netz_.trenneClient(msg.clientId);
+        GameTicketData ticketData;
+        AccountProfile profile;
+        bool hasAccount = false;
+        if (accounts_) {
+            if (!accounts_->redeemGameTicket(h.ticket, &ticketData)) {
+                w.accepted = false;
+                w.reason = "Login expired or invalid. Please log in again.";
+                net_.sendTo(msg.clientId, packWelcome(w), true);
+                net_.disconnectClient(msg.clientId);
                 return;
             }
-            if (!konten_->ladeProfil(ticketDaten.kontoId, &profil)) {
-                w.angenommen = false;
-                w.grund = "Spielstand konnte auf dem Server nicht geladen werden.";
-                netz_.sendeAn(msg.clientId, packeWillkommen(w), true);
-                netz_.trenneClient(msg.clientId);
+            if (!accounts_->loadProfile(ticketData.accountId, &profile)) {
+                w.accepted = false;
+                w.reason = "Save could not be loaded on the server.";
+                net_.sendTo(msg.clientId, packWelcome(w), true);
+                net_.disconnectClient(msg.clientId);
                 return;
             }
-            hatKonto = true;
-            // Dasselbe Konto darf nicht gleichzeitig in zwei Räumen spielen.
-            trenneDoppeltesKonto(ticketDaten.kontoId);
+            hasAccount = true;
+            // The same account cannot play in two rooms simultaneously.
+            disconnectDuplicateAccount(ticketData.accountId);
         }
 
-        // Ziel-Raum bestimmen.
-        Raum* raum = nullptr;
-        if (!konten_) {
-            raum = raeume_.empty() ? erstelleRaum(false, false) : raeume_.front().get();
-        } else if (ticketDaten.modus == SpielModusWunsch::Solo) {
-            raum = erstelleRaum(true, true);
-            if (raum) raum->hardcore = ticketDaten.hardcore;
-        } else if (ticketDaten.modus == SpielModusWunsch::KoopErstellen) {
-            raum = erstelleRaum(false, ticketDaten.privat);
-            if (raum) raum->hardcore = ticketDaten.hardcore;
+        // Determine target room.
+        Room* room = nullptr;
+        if (!accounts_) {
+            room = rooms_.empty() ? createRoom(false, false) : rooms_.front().get();
+        } else if (ticketData.mode == GameModeRequest::Solo) {
+            room = createRoom(true, true);
+            if (room) room->hardcore = ticketData.hardcore;
+        } else if (ticketData.mode == GameModeRequest::CoopCreate) {
+            room = createRoom(false, ticketData.isPrivate);
+            if (room) room->hardcore = ticketData.hardcore;
         } else {
-            if (!ticketDaten.raumCode.empty()) {
-                raum = findeRaumNachCode(ticketDaten.raumCode);
-                if (!raum) {
-                    w.angenommen = false;
-                    w.grund = "Raum '" + grossbuchstaben(ticketDaten.raumCode) + "' wurde nicht gefunden.";
-                    netz_.sendeAn(msg.clientId, packeWillkommen(w), true);
-                    netz_.trenneClient(msg.clientId);
+            if (!ticketData.roomCode.empty()) {
+                room = findRoomByCode(ticketData.roomCode);
+                if (!room) {
+                    w.accepted = false;
+                    w.reason = "Room '" + toUpperCase(ticketData.roomCode) + "' was not found.";
+                    net_.sendTo(msg.clientId, packWelcome(w), true);
+                    net_.disconnectClient(msg.clientId);
                     return;
                 }
             } else {
-                raum = findeOffenenKoopRaum();
-                if (!raum) raum = erstelleRaum(false, false);
+                room = findOpenCoopRoom();
+                if (!room) room = createRoom(false, false);
             }
         }
 
-        if (!raum) {
-            w.angenommen = false;
-            w.grund = "Alle Spielräume auf dem Server sind gerade belegt. Bitte kurz warten.";
-            netz_.sendeAn(msg.clientId, packeWillkommen(w), true);
-            netz_.trenneClient(msg.clientId);
+        if (!room) {
+            w.accepted = false;
+            w.reason = "All game rooms on the server are currently full. Please wait a moment.";
+            net_.sendTo(msg.clientId, packWelcome(w), true);
+            net_.disconnectClient(msg.clientId);
             return;
         }
-        if (raum->istRundeBeendet()) {
-            w.angenommen = false;
-            w.grund = "Diese Runde ist gerade beendet. Bitte kurz warten, bis die Lobby wieder offen ist.";
-            netz_.sendeAn(msg.clientId, packeWillkommen(w), true);
-            netz_.trenneClient(msg.clientId);
+        if (room->isRoundEnded()) {
+            w.accepted = false;
+            w.reason = "This round has just ended. Please wait briefly until the lobby is open again.";
+            net_.sendTo(msg.clientId, packWelcome(w), true);
+            net_.disconnectClient(msg.clientId);
             return;
         }
-        const int platz = raum->freierPlatz();
-        if (platz < 0) {
-            w.angenommen = false;
-            w.grund = "Dieser Raum ist bereits voll (maximal " + std::to_string(raum->maxSpieler()) + " Spieler).";
-            netz_.sendeAn(msg.clientId, packeWillkommen(w), true);
-            netz_.trenneClient(msg.clientId);
+        const int slot = room->freeSlot();
+        if (slot < 0) {
+            w.accepted = false;
+            w.reason = "This room is already full (maximum " + std::to_string(room->maxPlayers()) + " players).";
+            net_.sendTo(msg.clientId, packWelcome(w), true);
+            net_.disconnectClient(msg.clientId);
             return;
         }
 
-        ClientSlot& c = raum->clients[static_cast<std::size_t>(platz)];
+        ClientSlot& c = room->clients[static_cast<std::size_t>(slot)];
         c = ClientSlot{};
-        c.belegt = true;
+        c.occupied = true;
         c.clientId = msg.clientId;
-        c.hatKonto = hatKonto;
-        if (hatKonto) {
-            c.kontoId = profil.kontoId;
-            c.name = profil.anzeigeName;
-            c.fortschritt = std::move(profil.fortschritt);
-            Loadout wunsch = h.loadoutText.empty() ? profil.bauten.aktuell : loadoutAusText(h.loadoutText);
-            bereinige(wunsch, *werte_);
-            c.loadout = allesFrei_ ? wunsch : wirksamesLoadout(wunsch, *werte_, &c.fortschritt);
+        c.hasAccount = hasAccount;
+        if (hasAccount) {
+            c.accountId = profile.accountId;
+            c.name = profile.displayName;
+            c.progress = std::move(profile.progress);
+            Loadout desired = h.loadoutText.empty() ? profile.builds.current : loadoutFromText(h.loadoutText);
+            sanitize(desired, *values_);
+            c.loadout = allUnlocked_ ? desired : effectiveLoadout(desired, *values_, &c.progress);
         } else {
-            c.name = h.name.empty() ? ("Spieler " + std::to_string(platz + 1)) : h.name;
-            c.loadout = loadoutAusText(h.loadoutText);
-            bereinige(c.loadout, *werte_);
+            c.name = h.name.empty() ? ("Player " + std::to_string(slot + 1)) : h.name;
+            c.loadout = loadoutFromText(h.loadoutText);
+            sanitize(c.loadout, *values_);
         }
-        // v15 (Spieler-Profil): das gewünschte Aussehen prüfen. Mit Konto zählt der Spielstand des Servers
-        // (Gesperrtes fällt weg), ohne Konto fallen nur unbekannte Teile weg.
-        c.aussehen = pruefeAussehen(c, h.hatAussehen ? h.aussehen
-                                                     : aussehenZuNetz(*werte_, hatKonto ? profil.bauten.aussehen : Aussehen{}, 0));
+        // v15 (Player Profile): validate desired appearance. With an account, the server save counts
+        // (locked items are stripped); without an account, only unknown parts are stripped.
+        c.appearance = validateAppearance(c, h.hasAppearance ? h.appearance
+                                                             : appearanceToNet(*values_, hasAccount ? profile.builds.appearance : Appearance{}, 0));
 
-        w.angenommen = true;
-        w.eigenerPlatz = static_cast<std::int8_t>(platz);
-        w.allesFrei = allesFrei_;
-        w.istSolo = raum->istSolo;
-        w.mitKonto = hatKonto;
-        w.raumPrivat = raum->privat;
-        w.raumCode = raum->code;
-        netz_.sendeAn(msg.clientId, packeWillkommen(w), true);
-        if (hatKonto) sendeFortschrittSync(c, {}, false);
+        w.accepted = true;
+        w.ownSlot = static_cast<std::int8_t>(slot);
+        w.openMode = allUnlocked_;
+        w.isSolo = room->isSolo;
+        w.withAccount = hasAccount;
+        w.roomPrivate = room->isPrivate;
+        w.roomCode = room->code;
+        net_.sendTo(msg.clientId, packWelcome(w), true);
+        if (hasAccount) sendProgressSync(c, {}, false);
 
-        std::printf("[Server] Spieler '%s' verbunden in Raum %s (%s, Platz %d)\n",
-                    c.name.c_str(), raum->code.c_str(), raum->istSolo ? "Solo" : "Koop", platz);
+        std::printf("[Server] Player '%s' connected in room %s (%s, slot %d)\n",
+                    c.name.c_str(), room->code.c_str(), room->isSolo ? "Solo" : "Coop", slot);
         std::fflush(stdout);
 
-        if (raum->istSolo) {
-            // Online-Solo startet direkt ohne Lobby-Zwischenschritt!
-            starteNeueRunde(*raum);
-        } else if (raum->imSpiel && raum->spiel) {
-            const WellenPhase ph = raum->spiel->zustand().wellen.phase;
-            c.beigetretenBeiZeit = raum->spiel->zustand().wellen.zeit;
-            // Echte Nachjoiner steigen sofort lebend ein (auch mitten im Kampf, mit Einstiegsschutz);
-            // nur wer in derselben Welle bereits am Boden/ausgeblutet war und getrennt hat, wartet als Zuschauer.
-            const bool zuschauer = (ph == WellenPhase::Kampf && hatWellenSperre(*raum, c));
-            raum->spiel->fuegeKoopSpielerHinzu(platz, c.name, c.loadout, zuschauer);
-            if (!konten_ && testOptionen_.killserienBereit) {
-                raum->spiel->testMacheKoopFeldUndKillserienBereit(platz);
+        if (room->isSolo) {
+            // Online-Solo starts directly without a lobby intermediate step!
+            startNewRound(*room);
+        } else if (room->inGame && room->game) {
+            const WavePhase ph = room->game->state().waves.phase;
+            c.joinedAtTime = room->game->state().waves.time;
+            // True late-joiners enter alive immediately (even mid-combat, with spawn protection);
+            // only those who were already downed/bled out in the same wave and disconnected wait as spectators.
+            const bool spectator = (ph == WavePhase::Combat && hasWaveLock(*room, c));
+            room->game->addCoopPlayer(slot, c.name, c.loadout, spectator);
+            if (!accounts_ && testOptions_.killstreaksReady) {
+                room->game->testMakeCoopFieldAndKillstreaksReady(slot);
             }
-            // Reihenfolge für den Nachjoiner: erst LobbyZustand (Loadouts/Skins aller Mitspieler + Info an alle),
-            // dann RundeStart mit der echten Runden-Saat, dann sofortiger erster Snapshot (zuverlässig, kein Welle-0-Flackern).
-            sendeLobbyZustand(*raum);
-            PaketRundeStart rs;
-            rs.saat = raum->rundenSaat;
-            rs.allesFrei = allesFrei_;
-            rs.eigenerPlatz = static_cast<std::int8_t>(platz);
-            rs.istSolo = false;
-            rs.hardcore = raum->hardcore;
-            netz_.sendeAn(msg.clientId, packeRundeStart(rs), true);
-            sendeSofortSnapshot(*raum, platz);
-            aktualisiereRaumListe();
-            std::printf("[Server] Spieler '%s' ist laufender Runde in Raum %s beigetreten (Platz %d, Welle %d, %s)\n",
-                        c.name.c_str(), raum->code.c_str(), platz, raum->spiel->zustand().wellen.welle,
-                        zuschauer ? "Zuschauer" : "sofort aktiv");
+            // Order for late-joiners: first LobbyState (loadouts/skins of all teammates + info to all),
+            // then RoundStart with the real round seed, then immediate first snapshot (reliable, no wave-0 flicker).
+            sendLobbyState(*room);
+            PacketRoundStart rs;
+            rs.seed = room->roundSeed;
+            rs.openMode = allUnlocked_;
+            rs.ownSlot = static_cast<std::int8_t>(slot);
+            rs.isSolo = false;
+            rs.hardcore = room->hardcore;
+            net_.sendTo(msg.clientId, packRoundStart(rs), true);
+            sendImmediateSnapshot(*room, slot);
+            updateRoomList();
+            std::printf("[Server] Player '%s' joined running round in room %s (slot %d, wave %d, %s)\n",
+                        c.name.c_str(), room->code.c_str(), slot, room->game->state().waves.wave,
+                        spectator ? "spectator" : "active immediately");
             std::fflush(stdout);
         } else {
-            sendeLobbyZustand(*raum);
-            aktualisiereRaumListe();
+            sendLobbyState(*room);
+            updateRoomList();
         }
         return;
     }
 
-    // Status-Abfrage ohne Beitritt.
-    if (msg.paketArt == PaketArt::StatusAnfrage) {
-        if (!entpackeStatusAnfrage(msg.daten.data(), msg.daten.size())) return;
-        PaketStatusAntwort a;
-        a.spieler = static_cast<std::uint8_t>(std::min(spielerAnzahl(), 255));
-        a.maxSpieler = static_cast<std::uint8_t>(konten_ ? MAX_KOOP_RAEUME * MAX_KOOP_SPIELER : MAX_KOOP_SPIELER);
-        a.imSpiel = imSpiel();
-        a.allesFrei = allesFrei_;
-        a.kontoPflicht = konten_ != nullptr;
-        a.aktiveRaeume = static_cast<std::uint8_t>(std::min(raeume_.size(), static_cast<std::size_t>(255)));
-        int maxWelle = 0;
-        for (const auto& r : raeume_) {
-            if (r->imSpiel && r->spiel) maxWelle = std::max(maxWelle, r->spiel->zustand().wellen.welle);
+    // Status query without joining.
+    if (msg.packetKind == PacketKind::StatusRequest) {
+        if (!unpackStatusRequest(msg.data.data(), msg.data.size())) return;
+        PacketStatusResponse a;
+        a.players = static_cast<std::uint8_t>(std::min(playerCount(), 255));
+        a.maxPlayers = static_cast<std::uint8_t>(accounts_ ? MAX_COOP_ROOMS * MAX_COOP_PLAYERS : MAX_COOP_PLAYERS);
+        a.inGame = inGame();
+        a.openMode = allUnlocked_;
+        a.accountRequired = accounts_ != nullptr;
+        a.activeRooms = static_cast<std::uint8_t>(std::min(rooms_.size(), static_cast<std::size_t>(255)));
+        int maxWave = 0;
+        for (const auto& r : rooms_) {
+            if (r->inGame && r->game) maxWave = std::max(maxWave, r->game->state().waves.wave);
         }
-        a.welle = static_cast<std::uint16_t>(maxWelle);
-        netz_.sendeAn(msg.clientId, packeStatusAntwort(a), true);
-        netz_.flushe();
+        a.wave = static_cast<std::uint16_t>(maxWave);
+        net_.sendTo(msg.clientId, packStatusResponse(a), true);
+        net_.flush();
         return;
     }
 
-    std::size_t raumIdx = 0;
-    int platz = -1;
-    if (!findeClient(msg.clientId, &raumIdx, &platz)) return;
-    Raum& raum = *raeume_[raumIdx];
-    ClientSlot& c = raum.clients[static_cast<std::size_t>(platz)];
+    std::size_t roomIdx = 0;
+    int slot = -1;
+    if (!findClient(msg.clientId, &roomIdx, &slot)) return;
+    Room& room = *rooms_[roomIdx];
+    ClientSlot& c = room.clients[static_cast<std::size_t>(slot)];
 
-    if (msg.paketArt == PaketArt::AussehenUpdate) {
-        // v15: neues Aussehen (z. B. in der Lobby geändert): prüfen und an alle im Raum verteilen.
-        AussehenNetz wunsch;
-        if (!entpackeAussehenUpdate(msg.daten.data(), msg.daten.size(), wunsch)) return;
-        c.aussehen = pruefeAussehen(c, wunsch);
-        sendeLobbyZustand(raum);
+    if (msg.packetKind == PacketKind::AppearanceUpdate) {
+        // v15: new appearance (e.g. changed in the lobby): validate and broadcast to everyone in the room.
+        NetAppearance desired;
+        if (!unpackAppearanceUpdate(msg.data.data(), msg.data.size(), desired)) return;
+        c.appearance = validateAppearance(c, desired);
+        sendLobbyState(room);
         return;
     }
-    if (msg.paketArt == PaketArt::LoadoutUpdate) {
+    if (msg.packetKind == PacketKind::LoadoutUpdate) {
         std::string text;
-        if (!entpackeLoadoutUpdate(msg.daten.data(), msg.daten.size(), text)) return;
-        Loadout neu = loadoutAusText(text);
-        bereinige(neu, *werte_);
-        if (c.hatKonto && !allesFrei_) {
-            neu = wirksamesLoadout(neu, *werte_, &c.fortschritt);
+        if (!unpackLoadoutUpdate(msg.data.data(), msg.data.size(), text)) return;
+        Loadout next = loadoutFromText(text);
+        sanitize(next, *values_);
+        if (c.hasAccount && !allUnlocked_) {
+            next = effectiveLoadout(next, *values_, &c.progress);
         }
-        c.loadout = neu;
-        if (raum.imSpiel && raum.spiel) {
-            const WellenPhase ph = raum.spiel->zustand().wellen.phase;
-            if (ph == WellenPhase::Vorbereitung || ph == WellenPhase::Ende) {
-                raum.spiel->setzeKoopLoadout(platz, c.loadout);
+        c.loadout = next;
+        if (room.inGame && room.game) {
+            const WavePhase ph = room.game->state().waves.phase;
+            if (ph == WavePhase::Prep || ph == WavePhase::End) {
+                room.game->setCoopLoadout(slot, c.loadout);
             }
         }
-        sendeLobbyZustand(raum);
-    } else if (msg.paketArt == PaketArt::LobbyAktion) {
-        PaketLobbyAktion a;
-        if (!entpackeLobbyAktion(msg.daten.data(), msg.daten.size(), a)) return;
-        if (raum.imSpiel) {
-            // Online-Solo: echtes Pausieren auf Esc (hält nur diesen einen Solo-Raum an).
-            if (a.pauseSetzen && raum.istSolo) {
-                raum.pausiert = a.pausiert;
-                if (!raum.pausiert) raum.pauseSekunden = 0.0f;
+        sendLobbyState(room);
+    } else if (msg.packetKind == PacketKind::LobbyAction) {
+        PacketLobbyAction a;
+        if (!unpackLobbyAction(msg.data.data(), msg.data.size(), a)) return;
+        if (room.inGame) {
+            // Online-Solo: real pause on Esc (pauses only this single solo room).
+            if (a.setPaused && room.isSolo) {
+                room.paused = a.paused;
+                if (!room.paused) room.pauseSeconds = 0.0f;
                 return;
             }
-            // „Runde beenden“ im Online-Solo (oder in der Pause): beendet Runde, bucht & speichert sofort.
-            if (a.rundeBeenden && raum.istSolo && raum.spiel) {
-                raum.pausiert = false;
-                if (raum.spiel->zustand().wellen.phase != WellenPhase::Ende) {
-                    raum.spiel->beendeRundeJetzt(); // gilt im nächsten Takt (gleich in schrittRaum)
-                    raum.vonHandBeendet = true;
-                    raum.takteNachEnde = 0;
+            // "End round" in Online-Solo (or in pause): ends round, books & saves immediately.
+            if (a.endRound && room.isSolo && room.game) {
+                room.paused = false;
+                if (room.game->state().waves.phase != WavePhase::End) {
+                    room.game->endRoundNow(); // applies on the next tick (right in stepRoom)
+                    room.endedManually = true;
+                    room.ticksAfterEnd = 0;
                 }
-                bucheRundenEndeFuerSpieler(raum, platz, true);
-                sendeRundenDaten(raum);
+                bookRoundEndForPlayer(room, slot, true);
+                sendRoundData(room);
                 return;
             }
-            // Online-Solo „Nochmal“ direkt aus der Auswertung starten.
-            if (a.starten && raum.istSolo && raum.spiel && raum.spiel->zustand().wellen.phase == WellenPhase::Ende) {
-                bucheRundenEndeFuerSpieler(raum, platz, false);
-                starteNeueRunde(raum);
+            // Online-Solo "Play Again" directly from the summary.
+            if (a.start && room.isSolo && room.game && room.game->state().waves.phase == WavePhase::End) {
+                bookRoundEndForPlayer(room, slot, false);
+                startNewRound(room);
                 return;
             }
-            if (a.zurueckZurLobby && !raum.istSolo && raum.spiel && raum.spiel->zustand().wellen.phase == WellenPhase::Ende) {
-                zurueckZurLobby(raum);
+            if (a.backToLobby && !room.isSolo && room.game && room.game->state().waves.phase == WavePhase::End) {
+                returnToLobby(room);
             }
             return;
         }
-        if (a.hardcoreSetzen) {
+        if (a.setHardcore) {
             int host = -1;
-            for (int p = 0; p < raum.maxSpieler(); ++p) {
-                if (raum.clients[static_cast<std::size_t>(p)].belegt) {
+            for (int p = 0; p < room.maxPlayers(); ++p) {
+                if (room.clients[static_cast<std::size_t>(p)].occupied) {
                     host = p;
                     break;
                 }
             }
-            if (platz == host) {
-                raum.hardcore = a.hardcore;
-                sendeLobbyZustand(raum);
-                aktualisiereRaumListe();
+            if (slot == host) {
+                room.hardcore = a.hardcore;
+                sendLobbyState(room);
+                updateRoomList();
             }
             return;
         }
-        c.bereit = a.bereit;
-        bool alleBereit = raum.spielerAnzahl() > 0;
-        for (int p = 0; p < raum.maxSpieler(); ++p) {
-            const ClientSlot& cs = raum.clients[static_cast<std::size_t>(p)];
-            if (cs.belegt && !cs.bereit) alleBereit = false;
+        c.ready = a.ready;
+        bool allReady = room.playerCount() > 0;
+        for (int p = 0; p < room.maxPlayers(); ++p) {
+            const ClientSlot& cs = room.clients[static_cast<std::size_t>(p)];
+            if (cs.occupied && !cs.ready) allReady = false;
         }
-        if (a.starten || alleBereit) {
-            starteNeueRunde(raum);
+        if (a.start || allReady) {
+            startNewRound(room);
         } else {
-            sendeLobbyZustand(raum);
+            sendLobbyState(room);
         }
-    } else if (msg.paketArt == PaketArt::ClientEingabe) {
-        PaketClientEingabe ce;
-        if (!entpackeClientEingabe(msg.daten.data(), msg.daten.size(), ce)) return;
-        if (raum.pausiert) return; // Pausierter Online-Solo-Raum ignoriert Eingaben
-        c.zuschauerPlatz = ce.zuschauerPlatz;
-        std::vector<ClientEingabeEintrag> liste = ce.verlauf;
-        liste.push_back({ce.seq, ce.zielTakt, ce.eingabe, ce.zielTaktFrac});
-        std::sort(liste.begin(), liste.end(), [](const ClientEingabeEintrag& a, const ClientEingabeEintrag& b) {
+    } else if (msg.packetKind == PacketKind::ClientInput) {
+        PacketClientInput ce;
+        if (!unpackClientInput(msg.data.data(), msg.data.size(), ce)) return;
+        if (room.paused) return; // Paused Online-Solo room ignores inputs
+        c.spectatorSlot = ce.spectatorSlot;
+        std::vector<ClientInputEntry> list = ce.history;
+        list.push_back({ce.seq, ce.targetTick, ce.input, ce.targetTickFrac});
+        std::sort(list.begin(), list.end(), [](const ClientInputEntry& a, const ClientInputEntry& b) {
             return static_cast<std::int32_t>(a.seq - b.seq) < 0;
         });
-        // TASTE_FEUERN niemals auf fremde Blickwinkel / zielTakt zusammenführen; TASTE_PLATTE & TASTE_WAFFE_MESSER sichern.
-        constexpr std::uint32_t AKTION_TASTEN = TASTE_SPRINGEN | TASTE_NACHLADEN | TASTE_FEUERMODUS |
-                                                TASTE_UNTERLAUF | TASTE_MESSER | TASTE_GRANATE | TASTE_TAKTISCH |
-                                                TASTE_PLATTE | TASTE_WAFFE_1 | TASTE_WAFFE_2 | TASTE_WAFFE_3 |
-                                                TASTE_WAFFE_WECHSEL | TASTE_WAFFE_MESSER | TASTE_WELLEN_RISIKO |
-                                                TASTE_FELD_AUSRUESTUNG | TASTE_PING | TASTE_STREAK_1 | TASTE_STREAK_2 |
-                                                TASTE_STREAK_3 | TASTE_C4_ZUENDEN;
-        // Das Spiel zählt seine Eingaben und beginnt bei jeder neuen Runde wieder bei 1. Nach „Nochmal“ im Online-Solo
-        // kommen aber noch Eingaben mit den hohen Nummern der alten Runde an (das Spiel schickt weiter, bis es von
-        // der neuen Runde erfährt). Deshalb: Eine Nummer, die weit hinter der letzten liegt, ist kein verspätetes
-        // Paket (die liegen höchstens ein paar Nummern zurück), sondern der Neuanfang der Zählung, und sie gilt.
-        // Vorher verwarf der Server dann alle Eingaben der neuen Runde als veraltet, und die Figur stand still, bis
-        // die neue Zählung die alte eingeholt hatte (Ammar, 24.11.2026: „hänge im Spawn fest“).
-        constexpr std::int32_t SEQ_NEUANFANG = 30; // eine halbe Sekunde
-        for (const ClientEingabeEintrag& eintrag : liste) {
-            if (eintrag.seq == 0) continue;
-            const std::int32_t abstand = static_cast<std::int32_t>(eintrag.seq - c.letzteEmpfangeneSeq);
-            const bool neuanfang = c.letzteEmpfangeneSeq != 0 && abstand < -SEQ_NEUANFANG;
-            const bool istNeuer = c.letzteEmpfangeneSeq == 0 || abstand > 0 || neuanfang;
-            if (!istNeuer) continue;
-            if (neuanfang) c.eingabeQueue.clear(); // was noch aus der alten Zählung wartet, zählt nicht mehr
-            c.letzteEmpfangeneSeq = eintrag.seq;
-            c.eingabeQueue.push_back(eintrag);
-            while (c.eingabeQueue.size() > 10) {
-                const ClientEingabeEintrag alt = c.eingabeQueue.front();
-                c.eingabeQueue.pop_front();
-                c.eingabeQueue.front().eingabe.tasten |= (alt.eingabe.tasten & AKTION_TASTEN);
+        // Never merge KEY_FIRE onto foreign view angles / targetTick; preserve KEY_PLATE & KEY_WEAPON_KNIFE.
+        constexpr std::uint32_t ACTION_KEYS = BTN_JUMP | BTN_RELOAD | BTN_FIRE_MODE |
+                                              BTN_UNDERBARREL | BTN_KNIFE | BTN_GRENADE | BTN_TACTICAL |
+                                              BTN_PLATE | BTN_WEAPON_1 | BTN_WEAPON_2 | BTN_WEAPON_3 |
+                                              BTN_WEAPON_SWAP | BTN_EQUIP_KNIFE | BTN_WAVE_RISK |
+                                              BTN_FIELD_UPGRADE | BTN_PING | BTN_STREAK_1 | BTN_STREAK_2 |
+                                              BTN_STREAK_3 | BTN_DETONATE_C4;
+        // The game counts its inputs and starts at 1 again on every new round. After "Play Again" in Online-Solo,
+        // however, inputs with the high sequence numbers of the old round still arrive (the client keeps sending until
+        // it learns about the new round). Therefore: a number far behind the last one is not a late packet (those are
+        // at most a few numbers behind), but the restart of counting, and it applies.
+        constexpr std::int32_t SEQ_RESTART = 30; // half a second
+        for (const ClientInputEntry& entry : list) {
+            if (entry.seq == 0) continue;
+            const std::int32_t diff = static_cast<std::int32_t>(entry.seq - c.lastReceivedSeq);
+            const bool restart = c.lastReceivedSeq != 0 && diff < -SEQ_RESTART;
+            const bool isNewer = c.lastReceivedSeq == 0 || diff > 0 || restart;
+            if (!isNewer) continue;
+            if (restart) c.inputQueue.clear(); // anything still waiting from the old count no longer applies
+            c.lastReceivedSeq = entry.seq;
+            c.inputQueue.push_back(entry);
+            while (c.inputQueue.size() > 10) {
+                const ClientInputEntry old = c.inputQueue.front();
+                c.inputQueue.pop_front();
+                c.inputQueue.front().input.buttons |= (old.input.buttons & ACTION_KEYS);
             }
         }
     }
 }
 
-void KoopServer::sendeSnapshotAnSpieler(Raum& raum, int platz, std::uint32_t sTakt, std::uint32_t fassMaske,
-                                        const std::vector<PaketSnapshot::GegnerEintrag>& lebendeGegner, bool zuverlaessig) {
-    if (!raum.spiel || platz < 0 || platz >= raum.maxSpieler()) return;
-    const ClientSlot& c = raum.clients[static_cast<std::size_t>(platz)];
-    if (!c.belegt) return;
-    const SpielZustand& basis = raum.spiel->zustand();
-    const Spiel::SpielerSnapshotDaten sd = raum.spiel->spielerSnapshotDaten(platz);
-    const AnzeigeZustand& az = *sd.anzeige;
-    PaketSnapshot snap;
-    snap.serverTakt = sTakt;
-    snap.bestaetigteSeq = c.letzteVerarbeiteteSeq;
-    snap.wellen = basis.wellen;
-    snap.wellen.schuesse = sd.schuesse;
-    snap.wellen.treffer = sd.treffer;
-    snap.spieler = *sd.spieler;
-    snap.waffe = *sd.waffe;
-    snap.ruhendeWaffe = *sd.ruhendeWaffe;
-    snap.waffenPlaetze = *sd.waffenPlaetze;
-    snap.waffenAnzahl = sd.waffenAnzahl;
-    snap.aktiveWaffe = sd.aktiveWaffe;
-    snap.kills = az.kills;
-    snap.kopfschuesse = az.kopfschuesse;
-    snap.xpGesamt = az.xpGesamt;
-    snap.serie = az.serie;
-    snap.besteSerie = az.besteSerie;
-    snap.medaillen = az.medaillen;
-    snap.laengsterTreffer = az.laengsterTreffer;
-    snap.schaden = az.schadenSumme;
-    snap.wiederbelebungen = sd.wiederbelebungen;
-    snap.vorlagen = az.vorlagen;
-    snap.retterKills = az.retterKills;
-    snap.explosionsKills = az.explosionsKills;
-    snap.spezialistenKills = az.spezialistenKills;
-    snap.erlittenerSchaden = static_cast<int>(az.erlittenerSchaden + 0.5f);
-    snap.waffenZaehler = az.waffen;
-    snap.blendung = az.blendung;
-    snap.pfeifen = az.pfeifen;
-    raum.spiel->baueMitspielerListe(platz, snap.mitspieler);
-    snap.gegner = lebendeGegner;
-    snap.granaten = basis.granaten;
-    snap.rauch = basis.rauch;
-    snap.faesserStehenMaske = fassMaske;
-    snap.beute = basis.beute;
-    snap.helme = basis.helme;
-    snap.feuerfelder = basis.feuerfelder;
-    snap.weltObjekte = basis.weltObjekte;
-    snap.pings = basis.pings;
-    snap.moerserZiele = basis.moerserZiele;
-    snap.sentries = basis.sentries;
-    snap.vex = basis.vex;
-    snap.hatFeldKs = !basis.feldKs.leer(); // v14: Daten selbst kommen im Paket FeldKsWelt
-    if (sd.spieler->ausgeblutet) {
-        if (c.zuschauerPlatz >= 0 && c.zuschauerPlatz < MAX_KOOP_SPIELER && c.zuschauerPlatz != platz) {
-            snap.zuschauer = raum.spiel->zuschauerZustandFuerPlatz(c.zuschauerPlatz);
+void CoopServer::sendSnapshotToPlayer(Room& room, int slot, std::uint32_t sTick, std::uint32_t barrelMask,
+                                      const std::vector<PacketSnapshot::EnemyEntry>& livingEnemies, bool reliable) {
+    if (!room.game || slot < 0 || slot >= room.maxPlayers()) return;
+    const ClientSlot& c = room.clients[static_cast<std::size_t>(slot)];
+    if (!c.occupied) return;
+    const GameState& base = room.game->state();
+    const Game::PlayerSnapshotData sd = room.game->playerSnapshotData(slot);
+    const HudState& hud = *sd.hud;
+    PacketSnapshot snap;
+    snap.serverTick = sTick;
+    snap.ackedSeq = c.lastProcessedSeq;
+    snap.waves = base.waves;
+    snap.waves.shots = sd.shots;
+    snap.waves.hits = sd.hits;
+    snap.player = *sd.player;
+    snap.weapon = *sd.weapon;
+    snap.stowedWeapon = *sd.stowedWeapon;
+    snap.weaponSlots = *sd.weaponSlots;
+    snap.weaponCount = sd.weaponCount;
+    snap.activeWeapon = sd.activeWeapon;
+    snap.kills = hud.kills;
+    snap.headshots = hud.headshots;
+    snap.xpTotal = hud.xpTotal;
+    snap.streak = hud.streak;
+    snap.bestStreak = hud.bestStreak;
+    snap.medals = hud.medals;
+    snap.longestHit = hud.longestHit;
+    snap.damage = hud.damageSum;
+    snap.revives = sd.revives;
+    snap.assists = hud.assists;
+    snap.saviorKills = hud.saviorKills;
+    snap.explosionKills = hud.explosionKills;
+    snap.specialistKills = hud.specialistKills;
+    snap.damageTaken = static_cast<int>(hud.damageTaken + 0.5f);
+    snap.weaponCounters = hud.weapons;
+    snap.flashbang = hud.flashblind;
+    snap.earRinging = hud.tinnitus;
+    room.game->buildTeammateList(slot, snap.teammates);
+    snap.enemies = livingEnemies;
+    snap.grenades = base.grenades;
+    snap.smoke = base.smoke;
+    snap.barrelsStandingMask = barrelMask;
+    snap.loot = base.loot;
+    snap.helmets = base.helmets;
+    snap.firePatches = base.fireZones;
+    snap.worldObjects = base.worldObjects;
+    snap.pings = base.pings;
+    snap.mortarTargets = base.mortarTargets;
+    snap.sentries = base.sentries;
+    snap.vex = base.vex;
+    snap.hasFieldKs = !base.fieldKs.empty(); // v14: data itself comes in PacketFieldKsWorld
+    if (sd.player->bledOut) {
+        if (c.spectatorSlot >= 0 && c.spectatorSlot < MAX_COOP_PLAYERS && c.spectatorSlot != slot) {
+            snap.spectator = room.game->spectatorStateForSlot(c.spectatorSlot);
         }
-        if (!snap.zuschauer.aktiv) {
-            for (int q = 0; q < raum.maxSpieler(); ++q) {
-                if (q == platz || !raum.clients[static_cast<std::size_t>(q)].belegt) continue;
-                snap.zuschauer = raum.spiel->zuschauerZustandFuerPlatz(q);
-                if (snap.zuschauer.aktiv) break;
+        if (!snap.spectator.active) {
+            for (int q = 0; q < room.maxPlayers(); ++q) {
+                if (q == slot || !room.clients[static_cast<std::size_t>(q)].occupied) continue;
+                snap.spectator = room.game->spectatorStateForSlot(q);
+                if (snap.spectator.active) break;
             }
         }
     }
-    const auto snapDaten = packeSnapshot(snap);
-    letzteSnapBytes_ = std::max(letzteSnapBytes_, snapDaten.size());
-    netz_.sendeAn(c.clientId, snapDaten, zuverlaessig);
+    const auto snapData = packSnapshot(snap);
+    lastSnapBytes_ = std::max(lastSnapBytes_, snapData.size());
+    net_.sendTo(c.clientId, snapData, reliable);
 }
 
-void KoopServer::sendeSofortSnapshot(Raum& raum, int platz) {
-    if (!raum.spiel) return;
-    const SpielZustand& basis = raum.spiel->zustand();
-    std::uint32_t fassMaske = 0;
-    for (std::size_t i = 0; i < basis.faesser.size() && i < 32; ++i) {
-        if (basis.faesser[i].steht) fassMaske |= (1u << i);
+void CoopServer::sendImmediateSnapshot(Room& room, int slot) {
+    if (!room.game) return;
+    const GameState& base = room.game->state();
+    std::uint32_t barrelMask = 0;
+    for (std::size_t i = 0; i < base.barrels.size() && i < 32; ++i) {
+        if (base.barrels[i].standing) barrelMask |= (1u << i);
     }
-    std::vector<PaketSnapshot::GegnerEintrag> lebendeGegner;
-    lebendeGegner.reserve(32);
-    for (std::size_t i = 0; i < basis.soldaten.size(); ++i) {
-        if (!basis.soldaten[i].lebt) continue;
-        lebendeGegner.push_back({static_cast<std::uint16_t>(i), basis.soldaten[i]});
+    std::vector<PacketSnapshot::EnemyEntry> livingEnemies;
+    livingEnemies.reserve(32);
+    for (std::size_t i = 0; i < base.soldiers.size(); ++i) {
+        if (!base.soldiers[i].alive) continue;
+        livingEnemies.push_back({static_cast<std::uint16_t>(i), base.soldiers[i]});
     }
-    // Zuverlässig auf Kanal 0 direkt hinter PaketRundeStart, damit der Nachjoiner sofort den exakten Weltstand erhält.
-    sendeSnapshotAnSpieler(raum, platz, raum.spiel->koopTakt(), fassMaske, lebendeGegner, true);
+    // Reliable on channel 0 right after PacketRoundStart, so the late-joiner immediately receives the exact world state.
+    sendSnapshotToPlayer(room, slot, room.game->coopTick(), barrelMask, livingEnemies, true);
 }
 
-void KoopServer::sendeRundenDaten(Raum& raum) {
-    if (!raum.spiel) return;
-    const std::uint32_t sTakt = raum.spiel->koopTakt();
-    const bool sendeSnapshotJetzt = (taktZaehler_ % 2 == 0); // 30 Hz Snapshots
+void CoopServer::sendRoundData(Room& room) {
+    if (!room.game) return;
+    const std::uint32_t sTick = room.game->coopTick();
+    const bool sendSnapshotNow = (tickCounter_ % 2 == 0); // 30 Hz snapshots
 
-    const SpielZustand& basis = raum.spiel->zustand();
-    const auto& alleEreignisse = raum.spiel->ereignisse();
-    const auto& alleFortschritt = raum.spiel->fortschrittsEreignisse();
+    const GameState& base = room.game->state();
+    const auto& allEvents = room.game->events();
+    const auto& allProgress = room.game->progressEvents();
 
-    std::vector<Leuchtspur> neueSpuren;
-    for (const Leuchtspur& sp : basis.spuren) {
-        if (sp.alter < static_cast<float>(TAKT_DAUER) * 0.5f) neueSpuren.push_back(sp);
+    std::vector<Tracer> newTracers;
+    for (const Tracer& sp : base.tracers) {
+        if (sp.age < static_cast<float>(TICK_DURATION) * 0.5f) newTracers.push_back(sp);
     }
 
-    std::uint32_t fassMaske = 0;
-    for (std::size_t i = 0; i < basis.faesser.size() && i < 32; ++i) {
-        if (basis.faesser[i].steht) fassMaske |= (1u << i);
+    std::uint32_t barrelMask = 0;
+    for (std::size_t i = 0; i < base.barrels.size() && i < 32; ++i) {
+        if (base.barrels[i].standing) barrelMask |= (1u << i);
     }
 
-    // v14 (Grundgerüst 29.11.2026): welt-weiter Block der neuen Feld-Ausrüstungen & Killserien, einmal gepackt für alle,
-    // im eigenen (unzuverlässigen) Paket neben dem Snapshot – nur wenn etwas da ist.
-    std::vector<std::uint8_t> feldKsDaten;
-    if (sendeSnapshotJetzt && !basis.feldKs.leer()) {
-        PaketFeldKsWelt fk;
-        fk.serverTakt = sTakt;
-        fk.welt = basis.feldKs;
-        feldKsDaten = packeFeldKsWelt(fk);
-        letzteSnapBytes_ = std::max(letzteSnapBytes_, feldKsDaten.size());
+    // v14 (Scaffold 29.11.2026): world-wide block of the new field equipment & killstreaks, packed once for everyone,
+    // in its own (unreliable) packet alongside the snapshot – only when something is present.
+    std::vector<std::uint8_t> fieldKsData;
+    if (sendSnapshotNow && !base.fieldKs.empty()) {
+        PacketFieldKsWorld fk;
+        fk.serverTick = sTick;
+        fk.world = base.fieldKs;
+        fieldKsData = packFieldKsWorld(fk);
+        lastSnapBytes_ = std::max(lastSnapBytes_, fieldKsData.size());
     }
 
-    std::vector<PaketSnapshot::GegnerEintrag> lebendeGegner;
-    if (sendeSnapshotJetzt) {
-        lebendeGegner.reserve(32);
-        for (std::size_t i = 0; i < basis.soldaten.size(); ++i) {
-            if (!basis.soldaten[i].lebt) continue;
-            lebendeGegner.push_back({static_cast<std::uint16_t>(i), basis.soldaten[i]});
+    std::vector<PacketSnapshot::EnemyEntry> livingEnemies;
+    if (sendSnapshotNow) {
+        livingEnemies.reserve(32);
+        for (std::size_t i = 0; i < base.soldiers.size(); ++i) {
+            if (!base.soldiers[i].alive) continue;
+            livingEnemies.push_back({static_cast<std::uint16_t>(i), base.soldiers[i]});
         }
     }
 
-    for (int p = 0; p < raum.maxSpieler(); ++p) {
-        ClientSlot& c = raum.clients[static_cast<std::size_t>(p)];
-        if (!c.belegt) continue;
+    for (int p = 0; p < room.maxPlayers(); ++p) {
+        ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
+        if (!c.occupied) continue;
 
-        // Autoritäre Fortschritts-Buchung direkt auf dem Server (100 % cheat-sicher!).
-        std::vector<std::string> serverMeldungen;
-        if (c.hatKonto && !allesFrei_ && !alleFortschritt.empty()) {
-            for (const FortschrittsEreignis& f : alleFortschritt) {
-                if (f.spieler < 0 || f.spieler == p) {
-                    const auto meld = bucheEreignis(c.fortschritt, *werte_, f);
-                    c.fortschrittGeaendert = true;
-                    for (const FortschrittsMeldung& fm : meld) serverMeldungen.push_back(fm.text);
+        // Authoritative progress booking directly on the server (100% cheat-proof!).
+        std::vector<std::string> serverMessages;
+        if (c.hasAccount && !allUnlocked_ && !allProgress.empty()) {
+            for (const ProgressEvent& f : allProgress) {
+                if (f.player < 0 || f.player == p) {
+                    const auto msgs = recordProgressEvent(c.progress, *values_, f);
+                    c.progressChanged = true;
+                    for (const ProgressNotice& fm : msgs) serverMessages.push_back(fm.text);
                 }
             }
-            if (!serverMeldungen.empty()) {
-                // Sofort auf Platte sichern & Client benachrichtigen (Level-Up, Tarnmuster, Aufgabe).
-                if (konten_) {
-                    konten_->speichereServerFortschritt(c.kontoId, c.fortschritt);
-                    c.fortschrittGeaendert = false;
+            if (!serverMessages.empty()) {
+                // Save to disk immediately & notify client (level-up, camo, challenge).
+                if (accounts_) {
+                    accounts_->saveServerProgress(c.accountId, c.progress);
+                    c.progressChanged = false;
                 }
-                sendeFortschrittSync(c, serverMeldungen, false);
+                sendProgressSync(c, serverMessages, false);
             }
         }
 
-        PaketEreignis ep;
-        ep.serverTakt = sTakt;
-        raum.spiel->entnehmeKoopPopups(p, ep.killFeed, ep.xp, ep.auszeichnungen, ep.schaden, ep.entdeckt,
-                                       ep.trefferMarke, ep.trefferKill, ep.trefferKopf, ep.trefferPanzer, ep.schadenBlitz);
-        for (const Ereignis& e : alleEreignisse) {
-            if (istEreignisFuerSpieler(e, p)) ep.ereignisse.push_back(e);
+        PacketEvents ep;
+        ep.serverTick = sTick;
+        room.game->takeCoopPopups(p, ep.killFeed, ep.xp, ep.awards, ep.damage, ep.detected,
+                                  ep.hitMarker, ep.hitKill, ep.hitHead, ep.hitArmor, ep.damageFlash);
+        for (const Event& e : allEvents) {
+            if (isEventForPlayer(e, p)) ep.events.push_back(e);
         }
-        ep.spuren = neueSpuren;
-        // Im Konto-Modus bucht nur der Server — Client bekommt den fertigen Stand über FortschrittSync.
-        if (!c.hatKonto) {
-            for (const FortschrittsEreignis& f : alleFortschritt) {
-                if (f.spieler < 0 || f.spieler == p) ep.fortschritt.push_back(f);
+        ep.tracers = newTracers;
+        // In account mode only the server books — client receives the finished state via ProgressSync.
+        if (!c.hasAccount) {
+            for (const ProgressEvent& f : allProgress) {
+                if (f.player < 0 || f.player == p) ep.progress.push_back(f);
             }
         }
-        const bool hatEreignis = !ep.ereignisse.empty() || !ep.spuren.empty() || !ep.killFeed.empty() || !ep.xp.empty() ||
-                                 !ep.auszeichnungen.empty() || !ep.schaden.empty() || !ep.entdeckt.empty() ||
-                                 !ep.fortschritt.empty() || ep.trefferMarke || ep.schadenBlitz > 0.0f;
-        if (hatEreignis) {
-            netz_.sendeAn(c.clientId, packeEreignis(ep), true);
+        const bool hasEvent = !ep.events.empty() || !ep.tracers.empty() || !ep.killFeed.empty() || !ep.xp.empty() ||
+                              !ep.awards.empty() || !ep.damage.empty() || !ep.detected.empty() ||
+                              !ep.progress.empty() || ep.hitMarker || ep.damageFlash > 0.0f;
+        if (hasEvent) {
+            net_.sendTo(c.clientId, packEvent(ep), true);
         }
 
-        if (sendeSnapshotJetzt) {
-            if (!feldKsDaten.empty()) netz_.sendeAn(c.clientId, feldKsDaten, false);
-            sendeSnapshotAnSpieler(raum, p, sTakt, fassMaske, lebendeGegner, false);
+        if (sendSnapshotNow) {
+            if (!fieldKsData.empty()) net_.sendTo(c.clientId, fieldKsData, false);
+            sendSnapshotToPlayer(room, p, sTick, barrelMask, livingEnemies, false);
         }
     }
 }
 
-void KoopServer::schrittRaum(Raum& raum) {
-    if (!raum.imSpiel) {
-        if (taktZaehler_ % 30 == 0 && raum.spielerAnzahl() > 0) sendeLobbyZustand(raum);
+void CoopServer::stepRoom(Room& room) {
+    if (!room.inGame) {
+        if (tickCounter_ % 30 == 0 && room.playerCount() > 0) sendLobbyState(room);
         return;
     }
-    if (!raum.spiel) return;
+    if (!room.game) return;
 
-    if (raum.pausiert && raum.istSolo) {
-        raum.pauseSekunden += static_cast<float>(TAKT_DAUER);
-        if (raum.pauseSekunden >= SOLO_PAUSE_TIMEOUT_SEK) {
-            std::printf("[Server] Solo-Raum nach 15 min Pause beendet (Fortschritt gesichert).\n");
+    if (room.paused && room.isSolo) {
+        room.pauseSeconds += static_cast<float>(TICK_DURATION);
+        if (room.pauseSeconds >= SOLO_PAUSE_TIMEOUT_SEC) {
+            std::printf("[Server] Solo room ended after 15 min pause (progress saved).\n");
             std::fflush(stdout);
-            for (int p = 0; p < raum.maxSpieler(); ++p) {
-                ClientSlot& c = raum.clients[static_cast<std::size_t>(p)];
-                if (!c.belegt) continue;
-                bucheRundenEndeFuerSpieler(raum, p, true);
+            for (int p = 0; p < room.maxPlayers(); ++p) {
+                ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
+                if (!c.occupied) continue;
+                bookRoundEndForPlayer(room, p, true);
                 const int cid = c.clientId;
                 c = ClientSlot{};
-                netz_.trenneClient(cid);
+                net_.disconnectClient(cid);
             }
-            raum.imSpiel = false;
-            raum.spiel.reset();
+            room.inGame = false;
+            room.game.reset();
         }
         return;
     }
 
-    // Von Hand beendete Solo-Runde: Eine halbe Sekunde läuft die Welt noch (so lange braucht das Rundenende sicher
-    // bis zum Spieler), dann steht sie still, bis „Nochmal“ kommt oder der Spieler geht.
-    constexpr int TAKTE_BIS_STILLSTAND = 30;
-    if (raum.istSolo && raum.vonHandBeendet && raum.spiel->zustand().wellen.phase == WellenPhase::Ende) {
-        if (raum.takteNachEnde >= TAKTE_BIS_STILLSTAND) return;
-        ++raum.takteNachEnde;
+    // Manually ended solo round: the world keeps running for half a second (long enough for round-end to
+    // reach the player), then stands still until "Play Again" or the player leaves.
+    constexpr int TICKS_TO_STANDSTILL = 30;
+    if (room.isSolo && room.endedManually && room.game->state().waves.phase == WavePhase::End) {
+        if (room.ticksAfterEnd >= TICKS_TO_STANDSTILL) return;
+        ++room.ticksAfterEnd;
     }
 
-    constexpr std::uint32_t HALTE_TASTEN = TASTE_VOR | TASTE_ZURUECK | TASTE_LINKS | TASTE_RECHTS | TASTE_DUCKEN |
-                                           TASTE_SPRINTEN | TASTE_ZIELEN | TASTE_PLATTE;
-    constexpr std::uint32_t AKTION_TASTEN = TASTE_SPRINGEN | TASTE_NACHLADEN | TASTE_FEUERMODUS |
-                                            TASTE_UNTERLAUF | TASTE_MESSER | TASTE_GRANATE | TASTE_TAKTISCH |
-                                            TASTE_PLATTE | TASTE_WAFFE_1 | TASTE_WAFFE_2 | TASTE_WAFFE_3 |
-                                            TASTE_WAFFE_WECHSEL | TASTE_WAFFE_MESSER | TASTE_WELLEN_RISIKO |
-                                            TASTE_FELD_AUSRUESTUNG | TASTE_PING | TASTE_STREAK_1 | TASTE_STREAK_2 |
-                                            TASTE_STREAK_3 | TASTE_C4_ZUENDEN;
-    std::array<Eingabe, MAX_KOOP_SPIELER> eingaben{};
-    std::array<bool, MAX_KOOP_SPIELER> aktiv{};
-    std::array<std::uint32_t, MAX_KOOP_SPIELER> lagTakt{};
-    std::array<std::uint8_t, MAX_KOOP_SPIELER> lagFrac{};
-    for (int p = 0; p < raum.maxSpieler(); ++p) {
-        ClientSlot& c = raum.clients[static_cast<std::size_t>(p)];
-        if (!c.belegt) continue;
-        raum.spiel->setzeKoopPing(p, netz_.pingMs(c.clientId));
-        if (!c.eingabeQueue.empty()) {
-            ClientEingabeEintrag e = c.eingabeQueue.front();
-            c.eingabeQueue.pop_front();
-            // Aufholen nur, wenn weder der verdrängte noch der nächste Takt schießt (niemals TASTE_FEUERN auf fremde Winkel/Lag-Takte mischen).
-            if (c.eingabeQueue.size() > 1 && (e.eingabe.tasten & TASTE_FEUERN) == 0 &&
-                (c.eingabeQueue.front().eingabe.tasten & TASTE_FEUERN) == 0) {
-                const std::uint32_t merk = e.eingabe.tasten & AKTION_TASTEN;
-                e = c.eingabeQueue.front();
-                c.eingabeQueue.pop_front();
-                e.eingabe.tasten |= merk;
+    constexpr std::uint32_t HOLD_KEYS = BTN_FORWARD | BTN_BACK | BTN_LEFT | BTN_RIGHT | BTN_CROUCH |
+                                        BTN_SPRINT | BTN_AIM | BTN_PLATE;
+    constexpr std::uint32_t ACTION_KEYS = BTN_JUMP | BTN_RELOAD | BTN_FIRE_MODE |
+                                          BTN_UNDERBARREL | BTN_KNIFE | BTN_GRENADE | BTN_TACTICAL |
+                                          BTN_PLATE | BTN_WEAPON_1 | BTN_WEAPON_2 | BTN_WEAPON_3 |
+                                          BTN_WEAPON_SWAP | BTN_EQUIP_KNIFE | BTN_WAVE_RISK |
+                                          BTN_FIELD_UPGRADE | BTN_PING | BTN_STREAK_1 | BTN_STREAK_2 |
+                                          BTN_STREAK_3 | BTN_DETONATE_C4;
+    std::array<Input, MAX_COOP_PLAYERS> inputs{};
+    std::array<bool, MAX_COOP_PLAYERS> active{};
+    std::array<std::uint32_t, MAX_COOP_PLAYERS> lagTick{};
+    std::array<std::uint8_t, MAX_COOP_PLAYERS> lagFrac{};
+    for (int p = 0; p < room.maxPlayers(); ++p) {
+        ClientSlot& c = room.clients[static_cast<std::size_t>(p)];
+        if (!c.occupied) continue;
+        room.game->setCoopPing(p, net_.pingMs(c.clientId));
+        if (!c.inputQueue.empty()) {
+            ClientInputEntry e = c.inputQueue.front();
+            c.inputQueue.pop_front();
+            // Catch up only if neither the skipped nor the next tick fires (never mix KEY_FIRE onto foreign angles/lag ticks).
+            if (c.inputQueue.size() > 1 && (e.input.buttons & BTN_FIRE) == 0 &&
+                (c.inputQueue.front().input.buttons & BTN_FIRE) == 0) {
+                const std::uint32_t saved = e.input.buttons & ACTION_KEYS;
+                e = c.inputQueue.front();
+                c.inputQueue.pop_front();
+                e.input.buttons |= saved;
             }
-            c.eingabe = e.eingabe;
-            c.letzteVerarbeiteteSeq = e.seq;
-            c.lagTakt = e.zielTakt;
-            c.hatEingabe = true;
-            c.leereTakte = 0;
-            eingaben[static_cast<std::size_t>(p)] = c.eingabe;
-            aktiv[static_cast<std::size_t>(p)] = true;
-            lagTakt[static_cast<std::size_t>(p)] = c.lagTakt;
-            lagFrac[static_cast<std::size_t>(p)] = e.zielTaktFrac;
-        } else if (c.hatEingabe) {
-            ++c.leereTakte;
-            Eingabe weiter = c.eingabe;
-            // Bei 1–2 Takten UDP-Jitter laufendes Dauerfeuer nicht abreißen lassen (hält nur bereits gedrücktes TASTE_FEUERN,
-            // erzeugt niemals eine neue Flanke für Einzelfeuer). Nach 2 leeren Takten sicher freigeben.
-            const std::uint32_t halteMaske =
-                (c.leereTakte <= 2) ? (HALTE_TASTEN | TASTE_FEUERN) : (HALTE_TASTEN & ~TASTE_PLATTE);
-            weiter.tasten &= halteMaske;
-            eingaben[static_cast<std::size_t>(p)] = weiter;
-            aktiv[static_cast<std::size_t>(p)] = true;
-            lagTakt[static_cast<std::size_t>(p)] = c.lagTakt;
+            c.input = e.input;
+            c.lastProcessedSeq = e.seq;
+            c.lagTick = e.targetTick;
+            c.hasInput = true;
+            c.emptyTicks = 0;
+            inputs[static_cast<std::size_t>(p)] = c.input;
+            active[static_cast<std::size_t>(p)] = true;
+            lagTick[static_cast<std::size_t>(p)] = c.lagTick;
+            lagFrac[static_cast<std::size_t>(p)] = e.targetTickFrac;
+        } else if (c.hasInput) {
+            ++c.emptyTicks;
+            Input cont = c.input;
+            // On 1-2 ticks of UDP jitter, do not interrupt ongoing full-auto fire (only holds already-pressed KEY_FIRE,
+            // never creates a new edge for semi-auto). Release safely after 2 empty ticks.
+            const std::uint32_t holdMask =
+                (c.emptyTicks <= 2) ? (HOLD_KEYS | BTN_FIRE) : (HOLD_KEYS & ~BTN_PLATE);
+            cont.buttons &= holdMask;
+            inputs[static_cast<std::size_t>(p)] = cont;
+            active[static_cast<std::size_t>(p)] = true;
+            lagTick[static_cast<std::size_t>(p)] = c.lagTick;
         }
     }
-    raum.spiel->schrittKoop(eingaben, aktiv, lagTakt, lagFrac);
-    sendeRundenDaten(raum);
+    room.game->stepCoop(inputs, active, lagTick, lagFrac);
+    sendRoundData(room);
 
-    // Zwischenspeicherung nach jeder abgeschlossenen Welle (gegen Internet-Ausfall).
-    const WellenZustand& wz = raum.spiel->zustand().wellen;
-    if (wz.phase == WellenPhase::Kampf) {
-        for (int p = 0; p < raum.maxSpieler(); ++p) {
-            const ClientSlot& cs = raum.clients[static_cast<std::size_t>(p)];
-            if (!cs.belegt) continue;
-            if (raum.spiel->spielerFuerPlatz(p).ausgeblutet) {
-                merkeWellenSperre(raum, cs);
+    // Checkpoint saving after each completed wave (against internet outages).
+    const WaveState& wz = room.game->state().waves;
+    if (wz.phase == WavePhase::Combat) {
+        for (int p = 0; p < room.maxPlayers(); ++p) {
+            const ClientSlot& cs = room.clients[static_cast<std::size_t>(p)];
+            if (!cs.occupied) continue;
+            if (room.game->playerForSlot(p).bledOut) {
+                recordWaveLock(room, cs);
             }
         }
-    } else if (wz.phase == WellenPhase::Pause) {
-        if (!raum.gesperrtDieseWelle.empty()) raum.gesperrtDieseWelle.clear();
+    } else if (wz.phase == WavePhase::Break) {
+        if (!room.lockedThisWave.empty()) room.lockedThisWave.clear();
     }
-    if (wz.phase == WellenPhase::Pause && wz.welle > raum.letzteGespeicherteWelle) {
-        raum.letzteGespeicherteWelle = wz.welle;
-        speichereRaumZwischenstand(raum, true);
-        aktualisiereRaumListe();
-    } else if (wz.phase == WellenPhase::Kampf && wz.welle > raum.letzteGespeicherteWelle) {
-        aktualisiereRaumListe();
+    if (wz.phase == WavePhase::Break && wz.wave > room.lastSavedWave) {
+        room.lastSavedWave = wz.wave;
+        saveRoomCheckpoint(room, true);
+        updateRoomList();
+    } else if (wz.phase == WavePhase::Combat && wz.wave > room.lastSavedWave) {
+        updateRoomList();
     }
 
-    // Rundenende: sofort buchen & speichern, danach im Koop nach 30 s zurück in die Lobby.
-    if (wz.phase == WellenPhase::Ende) {
-        for (int p = 0; p < raum.maxSpieler(); ++p) {
-            if (raum.clients[static_cast<std::size_t>(p)].belegt) {
-                bucheRundenEndeFuerSpieler(raum, p, true);
+    // Round end: book & save immediately, then in co-op return to lobby after 30 s.
+    if (wz.phase == WavePhase::End) {
+        for (int p = 0; p < room.maxPlayers(); ++p) {
+            if (room.clients[static_cast<std::size_t>(p)].occupied) {
+                bookRoundEndForPlayer(room, p, true);
             }
         }
-        if (!raum.istSolo) {
-            if (raum.endeWartezeit == 0.0f) aktualisiereRaumListe();
-            raum.endeWartezeit += static_cast<float>(TAKT_DAUER);
-            if (raum.endeWartezeit >= 30.0f) zurueckZurLobby(raum);
+        if (!room.isSolo) {
+            if (room.endWaitTime == 0.0f) updateRoomList();
+            room.endWaitTime += static_cast<float>(TICK_DURATION);
+            if (room.endWaitTime >= 30.0f) returnToLobby(room);
         }
     }
 }
 
-void KoopServer::schritt() {
+void CoopServer::step() {
     const auto t0 = std::chrono::steady_clock::now();
-    ++taktZaehler_;
-    std::vector<NetzServer::Nachricht> nachrichten;
-    netz_.aktualisiere(nachrichten);
-    for (const auto& msg : nachrichten) behandleNachricht(msg);
+    ++tickCounter_;
+    std::vector<NetServer::Message> messages;
+    net_.poll(messages);
+    for (const auto& msg : messages) handleMessage(msg);
 
-    for (std::size_t i = 0; i < raeume_.size(); ++i) {
-        schrittRaum(*raeume_[i]);
+    for (std::size_t i = 0; i < rooms_.size(); ++i) {
+        stepRoom(*rooms_[i]);
     }
-    raeumeAufraeumen();
-    netz_.flushe();
+    cleanupRooms();
+    net_.flush();
 
-    const float taktMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    maxTaktMs_ = std::max(maxTaktMs_, taktMs);
-    if (taktZaehler_ % 900 == 0 && spielerAnzahl() > 0) {
-        std::printf("[Server] Status: %zu Raeume, %d Spieler, Snap max %zu B, maxTakt %.2f ms\n",
-                    raeume_.size(), spielerAnzahl(), letzteSnapBytes_, maxTaktMs_);
+    const float tickMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    maxTickMs_ = std::max(maxTickMs_, tickMs);
+    if (tickCounter_ % 900 == 0 && playerCount() > 0) {
+        std::printf("[Server] Status: %zu rooms, %d players, Snap max %zu B, maxTick %.2f ms\n",
+                    rooms_.size(), playerCount(), lastSnapBytes_, maxTickMs_);
         std::fflush(stdout);
-        letzteSnapBytes_ = 0;
-        maxTaktMs_ = 0.0f;
+        lastSnapBytes_ = 0;
+        maxTickMs_ = 0.0f;
     }
 }
 
-void KoopServer::lausche(int warteMs) {
-    if (warteMs <= 0) return;
-    std::vector<NetzServer::Nachricht> nachrichten;
-    netz_.aktualisiereMitWartezeit(nachrichten, warteMs);
-    for (const auto& msg : nachrichten) behandleNachricht(msg);
-    netz_.flushe();
+void CoopServer::listen(int waitMs) {
+    if (waitMs <= 0) return;
+    std::vector<NetServer::Message> messages;
+    net_.pollWait(messages, waitMs);
+    for (const auto& msg : messages) handleMessage(msg);
+    net_.flush();
 }
 
 } // namespace milly

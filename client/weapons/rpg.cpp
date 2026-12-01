@@ -1,8 +1,8 @@
-// RPG-7: Detailliertes Low-Poly-3D-Waffenmodell & Slot-Anker für WaffenKlasse::Rpg.
-// Orientiert am klassischen RPG-7V mit PG-7V-Gefechtskopf, rotbraunem Holzhitzeschutz
-// im hinteren Rohrbereich, zwei Holzgriffen mit Nieten, Klappvisieren und Venturi-Düse.
-// Seit dem Refactoring (Phase 4, 29.11.2026) mit dem gemeinsamen Bauer (client/weapons/builder.h) statt eines
-// eigenen Parallel-Bauers: So bekommt die RPG automatisch alle gemeinsamen Teile, z. B. jeden Trophäen-Anhänger.
+// RPG-7: Detailed low-poly 3D weapon model & slot anchors for WeaponClass::Rpg.
+// Modeled after the classic RPG-7V with PG-7V warhead, reddish-brown wooden heatshield
+// on the rear tube, two wooden grips with rivets, folding iron sights, and Venturi nozzle.
+// Uses the shared WeaponBuilder (client/weapons/builder.h) so the RPG automatically
+// supports all shared parts, e.g. every trophy charm.
 #include "client/weapons/builder.h"
 
 #include <algorithm>
@@ -14,505 +14,453 @@ namespace milly {
 
 namespace {
 
-constexpr unsigned int ROHR_MATT = 0x22252A;     // mattschwarzer Werferstahl
-constexpr unsigned int ROHR_DUNKEL = 0x17191D;   // tiefer brünierter Stahl (Gehäuse, Schellen)
-constexpr unsigned int STAHL_RING = 0x353A42;    // gebürstete Rohrschellen & Beschläge
-// Eigene RPG-Töne (RPG_…), die sich von der gemeinsamen Palette in builder.h leicht unterscheiden.
-constexpr unsigned int RPG_DUNKEL = 0x1A1C20;
-constexpr unsigned int RPG_STAHL = 0x2D3138;
-constexpr unsigned int RPG_STIFT = 0x8A929C;     // blanke Schrauben, Nieten, Stifte
-constexpr unsigned int BLANK_STAHL = 0xC6CCD4;   // blanker Stahl / Piezo-Zünderspitze
-constexpr unsigned int RPG_SCHWARZ = 0x090A0C;   // tiefe Lauf-/Düsenöffnung
-constexpr unsigned int RPG_GUMMI = 0x181A1E;
+constexpr unsigned int TUBE_MATTE = 0x22252A;      // matte-black launcher steel
+constexpr unsigned int TUBE_DARK = 0x17191D;       // deep blued steel (housing, clamps)
+constexpr unsigned int STEEL_RING = 0x353A42;      // brushed pipe clamps & fittings
+// RPG-specific tones (RPG_...) slightly distinct from the shared palette in builder.h.
+constexpr unsigned int RPG_DARK = 0x1A1C20;
+constexpr unsigned int RPG_STEEL = 0x2D3138;
+constexpr unsigned int RPG_PIN = 0x8A929C;         // bare screws, rivets, pins
+constexpr unsigned int BARE_STEEL = 0xC6CCD4;      // bare steel / piezo fuze tip
+constexpr unsigned int RPG_BLACK = 0x090A0C;       // deep bore / nozzle opening
+constexpr unsigned int RPG_RUBBER = 0x181A1E;
 
-// Typisches russisches RPG-7-Holz (sattes warmes Rotbraun / Kastanie) & PG-7V-Olivgrün.
-constexpr unsigned int HOLZ_ROT = 0x73301A;
-constexpr unsigned int HOLZ_DUNKEL = 0x4E1E10;
-constexpr unsigned int OLIV_KOPF = 0x445235;
-constexpr unsigned int OLIV_KOPF_DUNKEL = 0x323E27;
+// Classic Russian RPG-7 wood (rich warm reddish-brown / chestnut) & PG-7V olive green.
+constexpr unsigned int WOOD_RED = 0x73301A;
+constexpr unsigned int WOOD_DARK = 0x4E1E10;
+constexpr unsigned int OLIVE_HEAD = 0x445235;
+constexpr unsigned int OLIVE_HEAD_DARK = 0x323E27;
 
-// Handschuhe & Ärmel (HANDSCHUH, KNOECHEL, AERMEL, MANSCHETTE) und GLAS kommen aus builder.h.
+// Gloves & sleeves (GLOVE, KNUCKLE, SLEEVE, CUFF) and GLASS come from builder.h.
 
-// Öse des Anhängers links an der vorderen Hitzeschutz-Schelle – und wo zeichneAnhaenger (common.cpp) seine
-// Öse im Sturmgewehr-Raum zeichnet.
-constexpr Vec3 RPG_ANHAENGER_OESE{-0.036f, -0.006f, -0.020f};
-constexpr Vec3 ANHAENGER_OESE_M4{-0.026f, -0.016f, -0.095f};
+// Charm eyelet on left of front heatshield clamp — and where drawCharm (common.cpp) places its
+// eyelet in assault-rifle space.
+constexpr Vec3 RPG_CHARM_EYELET{-0.036f, -0.006f, -0.020f};
+constexpr Vec3 CHARM_EYELET_M4{-0.026f, -0.016f, -0.095f};
 
-// Mit diesen RPG-Grundfarben darf ein abgedunkelter Skin-Akzentton nicht zusammenfallen (Bauer::ton).
-constexpr unsigned int RPG_PALETTE[] = {ROHR_MATT,  ROHR_DUNKEL, STAHL_RING, RPG_DUNKEL, RPG_STAHL,
-                                        RPG_STIFT,  BLANK_STAHL, RPG_SCHWARZ, RPG_GUMMI, OLIV_KOPF,
-                                        OLIV_KOPF_DUNKEL, HANDSCHUH, KNOECHEL, AERMEL, MANSCHETTE};
+// RPG base colors that darkened skin accent tones must not collide with (WeaponBuilder::tone).
+constexpr unsigned int RPG_PALETTE[] = {TUBE_MATTE,  TUBE_DARK, STEEL_RING, RPG_DARK, RPG_STEEL,
+                                        RPG_PIN,     BARE_STEEL, RPG_BLACK, RPG_RUBBER, OLIVE_HEAD,
+                                        OLIVE_HEAD_DARK, GLOVE, KNUCKLE, SLEEVE, CUFF};
 
-// Glatter, konischer Übergang aus überlappenden Zylindern entlang Z (von z0 nach z1).
-void konusZ(Bauer& b, float y, float z0, float d0, float z1, float d1, int schritte, unsigned int farbe,
-            InstanzArt art = InstanzArt::WaffenStahl) {
-    const float dz = (z1 - z0) / static_cast<float>(schritte);
+// Smooth conical transition made of overlapping cylinders along Z (from z0 to z1).
+void coneZStep(WeaponBuilder& b, float y, float z0, float d0, float z1, float d1, int steps, unsigned int color,
+               InstanceKind kind = InstanceKind::WeaponSteel) {
+    const float dz = (z1 - z0) / static_cast<float>(steps);
     const float segL = std::fabs(dz) * 1.18f;
-    for (int i = 0; i < schritte; ++i) {
-        const float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(schritte);
+    for (int i = 0; i < steps; ++i) {
+        const float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(steps);
         const float z = z0 + (z1 - z0) * t;
         const float d = d0 + (d1 - d0) * t;
-        b.zylinderZ({0.0f, y, z}, d, segL, farbe, art);
+        b.cylinderZ({0.0f, y, z}, d, segL, color, kind);
     }
 }
 
-// Metall-Halteband um den Holzhitzeschutz inkl. oberer/unterer Spannlasche & blankem Schraubbolzen.
-void zeichneHolzBand(Bauer& b, float y0, float z, float durchm, unsigned int ringFarbe) {
-    b.zylinderZ({0.0f, y0, z}, durchm, 0.013f, ringFarbe, InstanzArt::WaffenStahl);
-    const float r = 0.5f * durchm;
-    // Spannlasche oben tief ins Band eingebettet (keine Luftspalte)
-    b.stahl({0.0f, y0 + r + 0.0025f, z}, {0.010f, 0.012f, 0.011f}, RPG_DUNKEL);
-    b.zylinderX({0.0f, y0 + r + 0.0045f, z}, 0.0055f, 0.013f, RPG_STIFT, InstanzArt::WaffenBlank);
-    // Kleine untere Spannlasche fest eingebettet
-    b.stahl({0.0f, y0 - r - 0.0015f, z}, {0.009f, 0.008f, 0.010f}, RPG_DUNKEL);
+// Metal retaining band around wooden heatshield incl. upper/lower clamp lugs & bare screw bolt.
+void drawWoodBand(WeaponBuilder& b, float y0, float z, float diam, unsigned int ringColor) {
+    b.cylinderZ({0.0f, y0, z}, diam, 0.013f, ringColor, InstanceKind::WeaponSteel);
+    const float r = 0.5f * diam;
+    b.steel({0.0f, y0 + r + 0.0025f, z}, {0.010f, 0.012f, 0.011f}, RPG_DARK);
+    b.cylinderX({0.0f, y0 + r + 0.0045f, z}, 0.0055f, 0.013f, RPG_PIN, InstanceKind::WeaponBare);
+    b.steel({0.0f, y0 - r - 0.0015f, z}, {0.009f, 0.008f, 0.010f}, RPG_DARK);
 }
 
 } // namespace
 
-Vec3 slotAnkerRpg(Slot slot) {
+Vec3 slotAnchorRpg(Slot slot) {
     switch (slot) {
-    case Slot::Optik: return {0.0f, 0.095f, 0.055f};
-    case Slot::Muendung: return {0.0f, 0.020f, 0.390f};
-    case Slot::Lauf: return {0.0f, 0.020f, 0.285f};
-    case Slot::Unterlauf: return {0.0f, -0.038f, 0.305f};
-    case Slot::Magazin: return {0.0f, 0.020f, 0.430f};
-    case Slot::Munition: return {0.0f, 0.020f, 0.560f};
-    case Slot::Schaft: return {0.0f, 0.020f, -0.495f};
-    case Slot::Griff: return {0.0f, -0.092f, 0.188f};
-    case Slot::Seitenschiene: return {-0.044f, 0.020f, 0.310f};
-    case Slot::Abzug: return {0.0f, -0.038f, 0.250f};
-    case Slot::UmbauKit: return {0.0f, 0.044f, 0.365f};
-    case Slot::Kosmetik: return {0.0f, 0.020f, -0.180f};
-    case Slot::Anhaenger: return RPG_ANHAENGER_OESE;
+    case Slot::Optic: return {0.0f, 0.095f, 0.055f};
+    case Slot::Muzzle: return {0.0f, 0.020f, 0.390f};
+    case Slot::Barrel: return {0.0f, 0.020f, 0.285f};
+    case Slot::Underbarrel: return {0.0f, -0.038f, 0.305f};
+    case Slot::Magazine: return {0.0f, 0.020f, 0.430f};
+    case Slot::Ammo: return {0.0f, 0.020f, 0.560f};
+    case Slot::Stock: return {0.0f, 0.020f, -0.495f};
+    case Slot::Grip: return {0.0f, -0.092f, 0.188f};
+    case Slot::SideRail: return {-0.044f, 0.020f, 0.310f};
+    case Slot::Trigger: return {0.0f, -0.038f, 0.250f};
+    case Slot::ConversionKit: return {0.0f, 0.044f, 0.365f};
+    case Slot::Cosmetic: return {0.0f, 0.020f, -0.180f};
+    case Slot::Charm: return RPG_CHARM_EYELET;
     }
     return {0.0f, 0.020f, 0.080f};
 }
 
-void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltung& haltung, WaffenModell& modell) {
-    modell = WaffenModell{};
-    const AttachmentWerte* slots[SLOT_ANZAHL] = {};
-    for (const AttachmentWerte* a : teile) {
+void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPose& pose, WeaponModel& model) {
+    model = WeaponModel{};
+    const AttachmentValues* slots[SLOT_COUNT] = {};
+    for (const AttachmentValues* a : parts) {
         if (a) slots[static_cast<int>(a->slot)] = a;
     }
-    auto form = [&](Slot s) -> const std::string& {
-        static const std::string LEER;
-        const AttachmentWerte* a = slots[static_cast<int>(s)];
-        return a ? a->modell : LEER;
+    auto modelOf = [&](Slot s) -> const std::string& {
+        static const std::string EMPTY;
+        const AttachmentValues* a = slots[static_cast<int>(s)];
+        return a ? a->model : EMPTY;
     };
-    auto idVon = [&](Slot s) -> const std::string& {
-        static const std::string LEER;
-        const AttachmentWerte* a = slots[static_cast<int>(s)];
-        return a ? a->id : LEER;
+    auto idOf = [&](Slot s) -> const std::string& {
+        static const std::string EMPTY;
+        const AttachmentValues* a = slots[static_cast<int>(s)];
+        return a ? a->id : EMPTY;
     };
 
-    Bauer b{modell};
-    b.eigenePalette = RPG_PALETTE;
-    b.eigenePaletteAnzahl = static_cast<int>(std::size(RPG_PALETTE));
-    unsigned int rohrFarbe = ROHR_MATT;
-    unsigned int rohrDunkel = ROHR_DUNKEL;
-    unsigned int holzFarbe = HOLZ_ROT;
-    unsigned int holzDunkel = HOLZ_DUNKEL;
-    if (const AttachmentWerte* kos = slots[static_cast<int>(Slot::Kosmetik)]) {
-        if (kos->hatFarbe) {
-            rohrFarbe = kos->farbe;
-            rohrDunkel = dunkler(rohrFarbe, 0.72f);
+    WeaponBuilder b{model};
+    b.customPalette = RPG_PALETTE;
+    b.customPaletteCount = static_cast<int>(std::size(RPG_PALETTE));
+    unsigned int tubeColor = TUBE_MATTE;
+    unsigned int tubeDark = TUBE_DARK;
+    unsigned int woodColor = WOOD_RED;
+    unsigned int woodDark = WOOD_DARK;
+    if (const AttachmentValues* cos = slots[static_cast<int>(Slot::Cosmetic)]) {
+        if (cos->hasColor) {
+            tubeColor = cos->color;
+            tubeDark = darken(tubeColor, 0.72f);
         }
-        b.tarne(rohrFarbe, rohrDunkel, kos->muster);
-        // Bei Skins tragen auch Hitzeschutz & Griffschalen sauber den Skin (inkl. animierter/reaktiver Shader-Skins).
-        holzFarbe = rohrFarbe;
-        holzDunkel = b.ton(rohrFarbe, 0.78f);
+        b.applyCamo(tubeColor, tubeDark, cos->pattern);
+        // With skins, heatshield & grip panels also carry the skin (incl. animated/reactive shader skins).
+        woodColor = tubeColor;
+        woodDark = b.tone(tubeColor, 0.78f);
     }
 
-    const std::string& lauf = form(Slot::Lauf);
-    const float vornExtra = lauf == "barrel_long" ? 0.10f : (lauf == "barrel_short" ? -0.07f : 0.0f);
-    const float rohrVorn = 0.390f + vornExtra;
-    const float rohrHinten = -0.415f;
+    const std::string& barrel = modelOf(Slot::Barrel);
+    const float frontExtra = barrel == "barrel_long" ? 0.10f : (barrel == "barrel_short" ? -0.07f : 0.0f);
+    const float tubeFront = 0.390f + frontExtra;
+    const float tubeBack = -0.415f;
     const float y0 = 0.020f;
 
-    // --- 1. Haupt-Werferrohr (mattschwarzer Stahl mit gestuftem Kammer-Abschnitt & Rohrschellen) ---
-    // Hinteres Innenrohr unter Hitzeschutz & Venturi-Übergang
-    b.zylinderZ({0.0f, y0, 0.5f * (rohrHinten + 0.080f)}, 0.047f, 0.080f - rohrHinten, rohrFarbe);
-    // Verdickte Mittelkammer unmittelbar vor dem Holzhitzeschutz (wie auf dem Referenzbild)
-    b.zylinderZ({0.0f, y0, 0.028f}, 0.058f, 0.105f, rohrFarbe);
-    // Saubere konische Schulter-Verjüngung vom Kammerrohr ins schlanke Vorderrohr
-    konusZ(b, y0, 0.078f, 0.058f, 0.108f, 0.047f, 4, rohrDunkel);
-    b.zylinderZ({0.0f, y0, 0.088f}, 0.060f, 0.011f, STAHL_RING); // markanter Kammer-Abschlussring
-    // Schlankes vorderes Werferrohr bis zur Mündung
-    b.zylinderZ({0.0f, y0, 0.5f * (0.104f + rohrVorn)}, 0.047f, rohrVorn - 0.104f, rohrFarbe);
-    // Zwei markante Rohrschellen über dem Abzugsgehäuse (Refrenzbild: silbrig-graue Bänder)
-    b.zylinderZ({0.0f, y0, 0.156f}, 0.0515f, 0.016f, STAHL_RING);
-    b.zylinderZ({0.0f, y0, 0.232f}, 0.0515f, 0.016f, STAHL_RING);
-    // Vorderer Mündungskragen mit Verstärkungsring & tiefer dunkler Rohröffnung
-    b.zylinderZ({0.0f, y0, rohrVorn - 0.014f}, 0.0545f, 0.024f, STAHL_RING);
-    b.zylinderZ({0.0f, y0, rohrVorn - 0.002f}, 0.0515f, 0.007f, RPG_DUNKEL);
-    b.zylinderZ({0.0f, y0, rohrVorn + 0.001f}, 0.0405f, 0.008f, RPG_SCHWARZ, InstanzArt::Normal);
-    // Obere Rastkerbe an der Mündung (Indexier-Ausschnitt für die PG-7V-Rakete)
-    b.stahl({0.0f, y0 + 0.027f, rohrVorn - 0.012f}, {0.012f, 0.008f, 0.016f}, RPG_DUNKEL);
+    // --- 1. Main launcher tube (matte-black steel with stepped chamber & clamps) ---
+    b.cylinderZ({0.0f, y0, 0.5f * (tubeBack + 0.080f)}, 0.047f, 0.080f - tubeBack, tubeColor);
+    b.cylinderZ({0.0f, y0, 0.028f}, 0.058f, 0.105f, tubeColor);
+    coneZStep(b, y0, 0.078f, 0.058f, 0.108f, 0.047f, 4, tubeDark);
+    b.cylinderZ({0.0f, y0, 0.088f}, 0.060f, 0.011f, STEEL_RING);
+    b.cylinderZ({0.0f, y0, 0.5f * (0.104f + tubeFront)}, 0.047f, tubeFront - 0.104f, tubeColor);
+    b.cylinderZ({0.0f, y0, 0.156f}, 0.0515f, 0.016f, STEEL_RING);
+    b.cylinderZ({0.0f, y0, 0.232f}, 0.0515f, 0.016f, STEEL_RING);
+    b.cylinderZ({0.0f, y0, tubeFront - 0.014f}, 0.0545f, 0.024f, STEEL_RING);
+    b.cylinderZ({0.0f, y0, tubeFront - 0.002f}, 0.0515f, 0.007f, RPG_DARK);
+    b.cylinderZ({0.0f, y0, tubeFront + 0.001f}, 0.0405f, 0.008f, RPG_BLACK, InstanceKind::Normal);
+    b.steel({0.0f, y0 + 0.027f, tubeFront - 0.012f}, {0.012f, 0.008f, 0.016f}, RPG_DARK);
 
-    // Optionales Umbau-Kit: Schnelllade-Rohr (verstärkter Einrast-Kragen & Führungsschienen an der Mündung)
-    if (form(Slot::UmbauKit) == "speedloader") {
-        b.zylinderZ({0.0f, y0, rohrVorn - 0.028f}, 0.057f, 0.018f, RPG_DUNKEL);
-        b.blank({0.0f, y0 + 0.031f, rohrVorn - 0.028f}, {0.014f, 0.007f, 0.030f}, RPG_STIFT);
-        b.blank({-0.028f, y0, rohrVorn - 0.024f}, {0.006f, 0.010f, 0.036f}, RPG_STIFT);
-        b.blank({0.028f, y0, rohrVorn - 0.024f}, {0.006f, 0.010f, 0.036f}, RPG_STIFT);
+    // Optional conversion kit: quick-load muzzle (reinforced latch collar & guide rails)
+    if (modelOf(Slot::ConversionKit) == "speedloader") {
+        b.cylinderZ({0.0f, y0, tubeFront - 0.028f}, 0.057f, 0.018f, RPG_DARK);
+        b.bare({0.0f, y0 + 0.031f, tubeFront - 0.028f}, {0.014f, 0.007f, 0.030f}, RPG_PIN);
+        b.bare({-0.028f, y0, tubeFront - 0.024f}, {0.006f, 0.010f, 0.036f}, RPG_PIN);
+        b.bare({0.028f, y0, tubeFront - 0.024f}, {0.006f, 0.010f, 0.036f}, RPG_PIN);
     }
 
-    // --- 2. Langer rotbrauner Holzhitzeschutz in der hinteren Rohrhälfte (Referenzbild!) ---
-    // Hinterer schlanker Holz-Abschnitt (-0.410 .. -0.272)
-    b.zylinderZ({0.0f, y0, -0.341f}, 0.054f, 0.138f, holzFarbe, InstanzArt::WaffenPolymer);
-    // Glatte konische Schwellung zur verdickten Brennkammer (-0.272 .. -0.214, 12 feine Stufen für 1.-Person-Nahsicht)
-    konusZ(b, y0, -0.272f, 0.0545f, -0.214f, 0.068f, 12, holzFarbe, InstanzArt::WaffenPolymer);
-    // Verdickter vorderer Holz-Bauch über der Brennkammer (-0.214 .. -0.028)
-    b.zylinderZ({0.0f, y0, -0.121f}, 0.068f, 0.186f, holzFarbe, InstanzArt::WaffenPolymer);
-    // Sanfte Verjüngung ganz vorn am Übergang zur Frontschelle
-    konusZ(b, y0, -0.036f, 0.068f, -0.022f, 0.061f, 5, holzFarbe, InstanzArt::WaffenPolymer);
-    // Feine dunkle Längsfuge der beiden Holz-Halbschalen (oben & unten)
-    b.polymer({0.0f, y0 + 0.0338f, -0.121f}, {0.007f, 0.0025f, 0.184f}, holzDunkel, Mat4{}, Form::Quader);
-    b.polymer({0.0f, y0 - 0.0338f, -0.121f}, {0.007f, 0.0025f, 0.184f}, holzDunkel, Mat4{}, Form::Quader);
-    b.polymer({0.0f, y0 + 0.0268f, -0.341f}, {0.006f, 0.0025f, 0.136f}, holzDunkel, Mat4{}, Form::Quader);
-    b.polymer({0.0f, y0 - 0.0268f, -0.341f}, {0.006f, 0.0025f, 0.136f}, holzDunkel, Mat4{}, Form::Quader);
-    // Drei Metall-Haltebänder (hinten am Venturi-Hals, in der Mitte am Knick, vorn am Kammerübergang)
-    zeichneHolzBand(b, y0, -0.402f, 0.0575f, STAHL_RING);
-    zeichneHolzBand(b, y0, -0.274f, 0.0585f, STAHL_RING);
-    zeichneHolzBand(b, y0, -0.027f, 0.0710f, STAHL_RING);
+    // --- 2. Long reddish-brown wooden heatshield on rear half of tube --------
+    b.cylinderZ({0.0f, y0, -0.341f}, 0.054f, 0.138f, woodColor, InstanceKind::WeaponPolymer);
+    coneZStep(b, y0, -0.272f, 0.0545f, -0.214f, 0.068f, 12, woodColor, InstanceKind::WeaponPolymer);
+    b.cylinderZ({0.0f, y0, -0.121f}, 0.068f, 0.186f, woodColor, InstanceKind::WeaponPolymer);
+    coneZStep(b, y0, -0.036f, 0.068f, -0.022f, 0.061f, 5, woodColor, InstanceKind::WeaponPolymer);
+    b.polymer({0.0f, y0 + 0.0338f, -0.121f}, {0.007f, 0.0025f, 0.184f}, woodDark, Mat4{}, Shape::Box);
+    b.polymer({0.0f, y0 - 0.0338f, -0.121f}, {0.007f, 0.0025f, 0.184f}, woodDark, Mat4{}, Shape::Box);
+    b.polymer({0.0f, y0 + 0.0268f, -0.341f}, {0.006f, 0.0025f, 0.136f}, woodDark, Mat4{}, Shape::Box);
+    b.polymer({0.0f, y0 - 0.0268f, -0.341f}, {0.006f, 0.0025f, 0.136f}, woodDark, Mat4{}, Shape::Box);
+    drawWoodBand(b, y0, -0.402f, 0.0575f, STEEL_RING);
+    drawWoodBand(b, y0, -0.274f, 0.0585f, STEEL_RING);
+    drawWoodBand(b, y0, -0.027f, 0.0710f, STEEL_RING);
 
-    // --- 3. Trichterförmiger schwarzer Venturi-Auslass hinten mit breitem Randflansch ---
-    const std::string& schaft = form(Slot::Schaft);
-    if (schaft == "no_stock") {
-        // Kompakter kurzer Ausstoßring
-        konusZ(b, y0, rohrHinten, 0.050f, rohrHinten - 0.048f, 0.064f, 6, rohrDunkel);
-        b.zylinderZ({0.0f, y0, rohrHinten - 0.052f}, 0.070f, 0.010f, RPG_DUNKEL);
-        b.zylinderZ({0.0f, y0, rohrHinten - 0.057f}, 0.052f, 0.006f, RPG_SCHWARZ, InstanzArt::Normal);
+    // --- 3. Funnel-shaped black Venturi exhaust at rear with wide rim flange ---
+    const std::string& stock = modelOf(Slot::Stock);
+    if (stock == "no_stock") {
+        coneZStep(b, y0, tubeBack, 0.050f, tubeBack - 0.048f, 0.064f, 6, tubeDark);
+        b.cylinderZ({0.0f, y0, tubeBack - 0.052f}, 0.070f, 0.010f, RPG_DARK);
+        b.cylinderZ({0.0f, y0, tubeBack - 0.057f}, 0.052f, 0.006f, RPG_BLACK, InstanceKind::Normal);
     } else {
-        const float trichterScale =
-            schaft == "stock_heavy" ? 1.14f : (schaft == "stock_light" ? 0.90f : (schaft == "stock_assault" ? 0.84f : 1.0f));
-        const float len = 0.155f * (schaft == "stock_assault" ? 0.82f : 1.0f);
-        const float zEnde = rohrHinten - len;
-        // Halsschelle am Übergang zum Rohr
-        b.zylinderZ({0.0f, y0, rohrHinten - 0.008f}, 0.052f * trichterScale, 0.016f, RPG_DUNKEL);
-        // Langer, seidenglatter schwarzer Venturi-Konus (12 Stufen)
-        konusZ(b, y0, rohrHinten - 0.012f, 0.049f * trichterScale, zEnde + 0.022f, 0.079f * trichterScale, 12, rohrDunkel);
-        // Markant ausgestellter hinterer Randflansch (ikonisches RPG-7-Profil!)
-        konusZ(b, y0, zEnde + 0.024f, 0.080f * trichterScale, zEnde + 0.010f, 0.104f * trichterScale, 5, RPG_DUNKEL);
-        b.zylinderZ({0.0f, y0, zEnde + 0.006f}, 0.108f * trichterScale, 0.012f, RPG_STAHL);          // breiter Abschlussflansch
-        b.zylinderZ({0.0f, y0, zEnde - 0.001f}, 0.098f * trichterScale, 0.005f, RPG_DUNKEL);         // innere Lippe
-        b.zylinderZ({0.0f, y0, zEnde - 0.004f}, 0.080f * trichterScale, 0.006f, RPG_SCHWARZ, InstanzArt::Normal); // tiefe Düse
-        if (schaft == "stock_heavy") {
-            // Zusätzlicher Verstärkungsring außen am schweren Auslass
-            b.zylinderZ({0.0f, y0, rohrHinten - 0.075f}, 0.074f * trichterScale, 0.014f, STAHL_RING);
+        const float funnelScale =
+            stock == "stock_heavy" ? 1.14f : (stock == "stock_light" ? 0.90f : (stock == "stock_assault" ? 0.84f : 1.0f));
+        const float len = 0.155f * (stock == "stock_assault" ? 0.82f : 1.0f);
+        const float zEnd = tubeBack - len;
+        b.cylinderZ({0.0f, y0, tubeBack - 0.008f}, 0.052f * funnelScale, 0.016f, RPG_DARK);
+        coneZStep(b, y0, tubeBack - 0.012f, 0.049f * funnelScale, zEnd + 0.022f, 0.079f * funnelScale, 12, tubeDark);
+        coneZStep(b, y0, zEnd + 0.024f, 0.080f * funnelScale, zEnd + 0.010f, 0.104f * funnelScale, 5, RPG_DARK);
+        b.cylinderZ({0.0f, y0, zEnd + 0.006f}, 0.108f * funnelScale, 0.012f, RPG_STEEL);
+        b.cylinderZ({0.0f, y0, zEnd - 0.001f}, 0.098f * funnelScale, 0.005f, RPG_DARK);
+        b.cylinderZ({0.0f, y0, zEnd - 0.004f}, 0.080f * funnelScale, 0.006f, RPG_BLACK, InstanceKind::Normal);
+        if (stock == "stock_heavy") {
+            b.cylinderZ({0.0f, y0, tubeBack - 0.075f}, 0.074f * funnelScale, 0.014f, STEEL_RING);
         }
     }
 
-    // --- 4. Schwarzes Abzugsgehäuse mit Abzugsbügel, vorderem Holz-Pistolengriff & zweitem vertikalen Holzgriff ---
-    const std::string& griff = form(Slot::Griff);
-    const unsigned int griffF = griff == "grip_ergonomic" ? 0x24272C : holzFarbe;
-    const unsigned int griffD = griff == "grip_ergonomic" ? 0x181A1E : holzDunkel;
+    // --- 4. Black trigger housing with guard, front wood pistol grip & second vertical wood grip ---
+    const std::string& grip = modelOf(Slot::Grip);
+    const unsigned int gripC = grip == "grip_ergonomic" ? 0x24272C : woodColor;
+    const unsigned int gripD = grip == "grip_ergonomic" ? 0x181A1E : woodDark;
 
-    // 4a) Abzugsgehäuse fest ins Vorderrohr eingebettet (z = 0.148 .. 0.242, Oberkante tief im Rohr bei y = +0.006)
-    b.stahl({0.0f, -0.022f, 0.195f}, {0.027f, 0.056f, 0.092f}, RPG_DUNKEL);
-    // Charakteristische obere/untere Hahn- & Sicherungssporne hinten bündig aus dem Abzugsgehäuse (keine Luftspalte!)
-    b.stahl({0.0f, -0.014f, 0.146f}, {0.015f, 0.012f, 0.024f}, RPG_STAHL, drehungX(-0.24f)); // oberer Spannhahn-Sporn
-    b.stahl({0.0f, -0.043f, 0.147f}, {0.018f, 0.011f, 0.024f}, RPG_DUNKEL, drehungX(0.18f)); // unterer Gehäuse-Sporn
-    // Quersicherung & Gehäuseschrauben auf beiden Seiten
-    b.zylinderX({0.0f, -0.018f, 0.172f}, 0.007f, 0.032f, RPG_STIFT, InstanzArt::WaffenBlank);
-    b.zylinderX({0.0f, -0.036f, 0.218f}, 0.006f, 0.030f, RPG_STIFT, InstanzArt::WaffenBlank);
-    b.zylinderX({0.0f, -0.034f, 0.168f}, 0.005f, 0.029f, STAHL_RING);
+    b.steel({0.0f, -0.022f, 0.195f}, {0.027f, 0.056f, 0.092f}, RPG_DARK);
+    b.steel({0.0f, -0.014f, 0.146f}, {0.015f, 0.012f, 0.024f}, RPG_STEEL, rotationX(-0.24f));
+    b.steel({0.0f, -0.043f, 0.147f}, {0.018f, 0.011f, 0.024f}, RPG_DARK, rotationX(0.18f));
+    b.cylinderX({0.0f, -0.018f, 0.172f}, 0.007f, 0.032f, RPG_PIN, InstanceKind::WeaponBare);
+    b.cylinderX({0.0f, -0.036f, 0.218f}, 0.006f, 0.030f, RPG_PIN, InstanceKind::WeaponBare);
+    b.cylinderX({0.0f, -0.034f, 0.168f}, 0.005f, 0.029f, STEEL_RING);
 
-    // Obere Abzugsbrücke fest am Rohr & am Abzugsgehäuse (trägt Abzug & Vorderende des Abzugsbügels ohne Luftspalt!)
-    b.stahl({0.0f, -0.008f, 0.260f}, {0.020f, 0.020f, 0.056f}, RPG_DUNKEL);
-    // Geschlossener, schlanker Abzugsbügel bündig vom Abzugsgehäuse vorn hoch in die obere Brücke (z = 0.236 .. 0.285)
-    b.stahl({0.0f, -0.048f, 0.258f}, {0.010f, 0.0050f, 0.048f}, RPG_DUNKEL, drehungX(-0.04f)); // Unterbogen
-    b.stahl({0.0f, -0.031f, 0.281f}, {0.010f, 0.038f, 0.0055f}, RPG_DUNKEL, drehungX(0.18f));  // Vorderbogen direkt in Brücke
-    // Gebogener Abzug: ragt sauber von oben aus der Abzugsbrücke in den Bügel (kein Schweben!)
-    b.blank({0.0f, -0.025f, 0.254f}, {0.005f, 0.026f, 0.007f}, RPG_STIFT, drehungX(-0.22f));
+    b.steel({0.0f, -0.008f, 0.260f}, {0.020f, 0.020f, 0.056f}, RPG_DARK);
+    b.steel({0.0f, -0.048f, 0.258f}, {0.010f, 0.0050f, 0.048f}, RPG_DARK, rotationX(-0.04f));
+    b.steel({0.0f, -0.031f, 0.281f}, {0.010f, 0.038f, 0.0055f}, RPG_DARK, rotationX(0.18f));
+    b.bare({0.0f, -0.025f, 0.254f}, {0.005f, 0.026f, 0.007f}, RPG_PIN, rotationX(-0.22f));
 
-    // Vorderer Holz-Pistolengriff (fast senkrecht, fest im Metallkragen, zentrale Metallniete auf beiden Seiten!)
-    const Mat4 griffNeig = drehungX(0.05f);
-    b.stahl({0.0f, -0.051f, 0.190f}, {0.029f, 0.014f, 0.040f}, RPG_DUNKEL, griffNeig); // Metall-Kragen überlappt Gehäuse
-    b.polymer({0.0f, -0.097f, 0.188f}, {0.027f, 0.092f, 0.037f}, griffF, griffNeig, Form::Fase);
-    b.polymer({0.0f, -0.141f, 0.186f}, {0.025f, 0.009f, 0.035f}, griffD, griffNeig, Form::Fase); // Griffboden
-    // Glänzende Griffschalen-Schraube (beidseitig mittig, genau wie im Referenzbild)
-    b.zylinderX({0.0f, -0.096f, 0.188f}, 0.0065f, 0.0295f, BLANK_STAHL, InstanzArt::WaffenBlank);
-    if (griff == "grip_tape") {
+    const Mat4 gripTilt = rotationX(0.05f);
+    b.steel({0.0f, -0.051f, 0.190f}, {0.029f, 0.014f, 0.040f}, RPG_DARK, gripTilt);
+    b.polymer({0.0f, -0.097f, 0.188f}, {0.027f, 0.092f, 0.037f}, gripC, gripTilt, Shape::Bevel);
+    b.polymer({0.0f, -0.141f, 0.186f}, {0.025f, 0.009f, 0.035f}, gripD, gripTilt, Shape::Bevel);
+    b.cylinderX({0.0f, -0.096f, 0.188f}, 0.0065f, 0.0295f, BARE_STEEL, InstanceKind::WeaponBare);
+    if (grip == "grip_tape") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.074f - 0.022f * static_cast<float>(i), 0.189f - 0.001f * static_cast<float>(i)},
-                      {0.031f, 0.011f, 0.041f}, 0x9A8662, griffNeig, Form::Fase);
+                      {0.031f, 0.011f, 0.041f}, 0x9A8662, gripTilt, Shape::Bevel);
         }
-    } else if (griff == "grip_quick_ads") {
+    } else if (grip == "grip_quick_ads") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.074f - 0.022f * static_cast<float>(i), 0.189f - 0.001f * static_cast<float>(i)},
-                      {0.031f, 0.010f, 0.041f}, 0xC83A28, griffNeig, Form::Fase);
+                      {0.031f, 0.010f, 0.041f}, 0xC83A28, gripTilt, Shape::Bevel);
         }
-    } else if (griff == "grip_ergonomic") {
-        // Ergonomische Fingerrillen vorn am Polymergriff
+    } else if (grip == "grip_ergonomic") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.076f - 0.020f * static_cast<float>(i), 0.207f},
-                      {0.025f, 0.008f, 0.007f}, RPG_GUMMI, griffNeig, Form::Fase);
+                      {0.025f, 0.008f, 0.007f}, RPG_RUBBER, gripTilt, Shape::Bevel);
         }
     }
 
-    // 4b) Zweiter vertikaler Holzgriff hinter dem Abzug (direkt vor dem Holzhitzeschutz, z = 0.022)
-    b.stahl({0.0f, -0.011f, 0.022f}, {0.028f, 0.024f, 0.038f}, RPG_DUNKEL); // Montageblock tief im Kammerrohr
-    b.polymer({0.0f, -0.066f, 0.022f}, {0.025f, 0.098f, 0.034f}, griffF, Mat4{}, Form::Fase);
-    b.polymer({0.0f, -0.114f, 0.022f}, {0.023f, 0.008f, 0.032f}, griffD, Mat4{}, Form::Fase);
-    b.zylinderX({0.0f, -0.066f, 0.022f}, 0.0062f, 0.0275f, BLANK_STAHL, InstanzArt::WaffenBlank);
+    // 4b) Second vertical wood grip behind trigger (right ahead of wooden heatshield, z = 0.022)
+    b.steel({0.0f, -0.011f, 0.022f}, {0.028f, 0.024f, 0.038f}, RPG_DARK);
+    b.polymer({0.0f, -0.066f, 0.022f}, {0.025f, 0.098f, 0.034f}, gripC, Mat4{}, Shape::Bevel);
+    b.polymer({0.0f, -0.114f, 0.022f}, {0.023f, 0.008f, 0.032f}, gripD, Mat4{}, Shape::Bevel);
+    b.cylinderX({0.0f, -0.066f, 0.022f}, 0.0062f, 0.0275f, BARE_STEEL, InstanceKind::WeaponBare);
 
-    // --- 5. Kein Unterlauf: Die RPG-7 hat schon zwei Griffe, ein dritter ergibt keinen Sinn (Ammar, 30.11.2026). ---
+    // --- 5. No underbarrel: RPG-7 already has two grips. ---
 
-    // --- 6. Seitenschiene (Laser / Taktik-Laser / Taschenlampe links am Vorderrohr) ---
-    const std::string& seite = form(Slot::Seitenschiene);
-    modell.hatSeitenschiene = !seite.empty();
-    modell.seitenschiene = {-0.044f, y0, 0.320f};
-    if (!seite.empty()) {
-        b.stahl({-0.029f, y0, 0.305f}, {0.018f, 0.016f, 0.076f}, RPG_DUNKEL);
-        if (seite == "laser") {
-            b.stahl({-0.045f, y0, 0.305f}, {0.022f, 0.024f, 0.068f}, RPG_STAHL);
-            b.zylinderZ({-0.045f, y0, 0.341f}, 0.008f, 0.005f, 0xD83024, InstanzArt::Leuchtend);
-            modell.seitenschiene = {-0.045f, y0, 0.346f};
-        } else if (seite == "tactical_laser") {
-            b.stahl({-0.044f, y0, 0.305f}, {0.019f, 0.021f, 0.062f}, 0x826842);
-            b.zylinderZ({-0.044f, y0, 0.338f}, 0.008f, 0.005f, 0x38FF68, InstanzArt::Leuchtend);
-            modell.seitenschiene = {-0.044f, y0, 0.342f};
+    // --- 6. Side rail (laser / tactical laser / flashlight on left front tube) ---
+    const std::string& side = modelOf(Slot::SideRail);
+    model.hasSideRail = !side.empty();
+    model.sideRail = {-0.044f, y0, 0.320f};
+    if (!side.empty()) {
+        b.steel({-0.029f, y0, 0.305f}, {0.018f, 0.016f, 0.076f}, RPG_DARK);
+        if (side == "laser") {
+            b.steel({-0.045f, y0, 0.305f}, {0.022f, 0.024f, 0.068f}, RPG_STEEL);
+            b.cylinderZ({-0.045f, y0, 0.341f}, 0.008f, 0.005f, 0xD83024, InstanceKind::Emissive);
+            model.sideRail = {-0.045f, y0, 0.346f};
+        } else if (side == "tactical_laser") {
+            b.steel({-0.044f, y0, 0.305f}, {0.019f, 0.021f, 0.062f}, 0x826842);
+            b.cylinderZ({-0.044f, y0, 0.338f}, 0.008f, 0.005f, 0x38FF68, InstanceKind::Emissive);
+            model.sideRail = {-0.044f, y0, 0.342f};
         } else {
-            b.zylinderZ({-0.047f, y0, 0.305f}, 0.025f, 0.088f, RPG_DUNKEL);
-            b.zylinderZ({-0.047f, y0, 0.351f}, 0.021f, 0.005f, 0xFFF2CC, InstanzArt::Leuchtend);
-            modell.seitenschiene = {-0.047f, y0, 0.355f};
+            b.cylinderZ({-0.047f, y0, 0.305f}, 0.025f, 0.088f, RPG_DARK);
+            b.cylinderZ({-0.047f, y0, 0.351f}, 0.021f, 0.005f, 0xFFF2CC, InstanceKind::Emissive);
+            model.sideRail = {-0.047f, y0, 0.355f};
         }
     }
 
-    // --- 7. Mechanische Klappvisiere (Kimme & Korn auf Sockeln wie im Referenzbild) oder Optik ---
-    const std::string& optik = form(Slot::Optik);
-    const float kornZ = rohrVorn - 0.042f;
+    // --- 7. Folding iron sights or optic --------------------------------------
+    const std::string& optik = modelOf(Slot::Optic);
+    const float frontSightZ = tubeFront - 0.042f;
 
-    // 7a) Vorderer Kornsockel (massiver dunkler Sockel mit Durchbrüchen auf dem Vorderrohr)
-    b.stahl({0.0f, 0.048f, kornZ}, {0.022f, 0.014f, 0.056f}, RPG_DUNKEL);
-    b.stahl({0.0f, 0.059f, kornZ - 0.016f}, {0.020f, 0.013f, 0.010f}, RPG_DUNKEL);
-    b.stahl({0.0f, 0.059f, kornZ + 0.002f}, {0.020f, 0.013f, 0.010f}, RPG_DUNKEL);
-    b.stahl({0.0f, 0.059f, kornZ + 0.020f}, {0.020f, 0.013f, 0.010f}, RPG_DUNKEL);
-    b.stahl({0.0f, 0.065f, kornZ + 0.002f}, {0.0225f, 0.005f, 0.048f}, RPG_STAHL);
+    b.steel({0.0f, 0.048f, frontSightZ}, {0.022f, 0.014f, 0.056f}, RPG_DARK);
+    b.steel({0.0f, 0.059f, frontSightZ - 0.016f}, {0.020f, 0.013f, 0.010f}, RPG_DARK);
+    b.steel({0.0f, 0.059f, frontSightZ + 0.002f}, {0.020f, 0.013f, 0.010f}, RPG_DARK);
+    b.steel({0.0f, 0.059f, frontSightZ + 0.020f}, {0.020f, 0.013f, 0.010f}, RPG_DARK);
+    b.steel({0.0f, 0.065f, frontSightZ + 0.002f}, {0.0225f, 0.005f, 0.048f}, RPG_STEEL);
 
     if (optik.empty()) {
-        // Hinterer Klappkimmen-Sockel über dem zweiten Holzgriff (langer dunkler Kastenblock wie im Referenzbild!)
-        b.stahl({0.0f, 0.055f, 0.048f}, {0.024f, 0.020f, 0.068f}, RPG_DUNKEL);
-        b.stahl({0.0f, 0.066f, 0.054f}, {0.022f, 0.009f, 0.046f}, RPG_STAHL);
-        b.zylinderX({0.0f, 0.062f, 0.022f}, 0.006f, 0.027f, RPG_STIFT, InstanzArt::WaffenBlank); // Klappscharnier-Stift
+        b.steel({0.0f, 0.055f, 0.048f}, {0.024f, 0.020f, 0.068f}, RPG_DARK);
+        b.steel({0.0f, 0.066f, 0.054f}, {0.022f, 0.009f, 0.046f}, RPG_STEEL);
+        b.cylinderX({0.0f, 0.062f, 0.022f}, 0.006f, 0.027f, RPG_PIN, InstanceKind::WeaponBare);
 
-        // Aufgeklappte hintere Leiter-Kimme am hinteren Ende des Sockels (z = 0.020, frei zentriert auf y = 0.092!)
-        b.stahl({-0.0095f, 0.088f, 0.020f}, {0.0040f, 0.046f, 0.008f}, RPG_DUNKEL); // linker Rahmenholm
-        b.stahl({0.0095f, 0.088f, 0.020f}, {0.0040f, 0.046f, 0.008f}, RPG_DUNKEL);  // rechter Rahmenholm
-        b.stahl({0.0f, 0.110f, 0.020f}, {0.023f, 0.0045f, 0.009f}, RPG_DUNKEL);     // oberer Querriegel
-        b.stahl({0.0f, 0.079f, 0.020f}, {0.022f, 0.0065f, 0.009f}, RPG_STAHL);      // Verstell-Schieber unter Visierlinie
-        // Kimmenausschnitt-Wangen links/rechts (lassen genau die Mitte bei y = 0.092 frei fürs klare ADS!)
-        b.stahl({-0.0052f, 0.087f, 0.020f}, {0.0045f, 0.009f, 0.006f}, RPG_DUNKEL);
-        b.stahl({0.0052f, 0.087f, 0.020f}, {0.0045f, 0.009f, 0.006f}, RPG_DUNKEL);
+        b.steel({-0.0095f, 0.088f, 0.020f}, {0.0040f, 0.046f, 0.008f}, RPG_DARK);
+        b.steel({0.0095f, 0.088f, 0.020f}, {0.0040f, 0.046f, 0.008f}, RPG_DARK);
+        b.steel({0.0f, 0.110f, 0.020f}, {0.023f, 0.0045f, 0.009f}, RPG_DARK);
+        b.steel({0.0f, 0.079f, 0.020f}, {0.022f, 0.0065f, 0.009f}, RPG_STEEL);
+        b.steel({-0.0052f, 0.087f, 0.020f}, {0.0045f, 0.009f, 0.006f}, RPG_DARK);
+        b.steel({0.0052f, 0.087f, 0.020f}, {0.0045f, 0.009f, 0.006f}, RPG_DARK);
 
-        // Aufgeklapptes vorderes Korn (leicht nach hinten/oben geneigter Schutzarm genau wie auf dem Referenzbild!)
-        const Mat4 kornArm = drehungX(-0.18f);
-        b.stahl({-0.0085f, 0.084f, kornZ + 0.014f}, {0.0038f, 0.044f, 0.011f}, RPG_DUNKEL, kornArm);
-        b.stahl({0.0085f, 0.084f, kornZ + 0.014f}, {0.0038f, 0.044f, 0.011f}, RPG_DUNKEL, kornArm);
-        b.stahl({0.0f, 0.104f, kornZ + 0.010f}, {0.020f, 0.004f, 0.010f}, RPG_DUNKEL, kornArm); // kleine Korn-Haube
-        // Leuchtendes / gut ablesbares Kornstängel-Zentrum genau auf Visierlinie y = 0.092 (fest im Sockel verankert)
-        b.stahl({0.0f, 0.079f, kornZ + 0.015f}, {0.0028f, 0.024f, 0.005f}, RPG_STAHL, kornArm);
-        b.teil({0.0f, 0.092f, kornZ + 0.013f}, {0.0028f, 0.0055f, 0.0045f}, 0xE6C254, Mat4{},
-               InstanzArt::Leuchtend, Form::Quader);
-        modell.visierHoehe = 0.092f;
+        const Mat4 frontArm = rotationX(-0.18f);
+        b.steel({-0.0085f, 0.084f, frontSightZ + 0.014f}, {0.0038f, 0.044f, 0.011f}, RPG_DARK, frontArm);
+        b.steel({0.0085f, 0.084f, frontSightZ + 0.014f}, {0.0038f, 0.044f, 0.011f}, RPG_DARK, frontArm);
+        b.steel({0.0f, 0.104f, frontSightZ + 0.010f}, {0.020f, 0.004f, 0.010f}, RPG_DARK, frontArm);
+        b.steel({0.0f, 0.079f, frontSightZ + 0.015f}, {0.0028f, 0.024f, 0.005f}, RPG_STEEL, frontArm);
+        b.part({0.0f, 0.092f, frontSightZ + 0.013f}, {0.0028f, 0.0055f, 0.0045f}, 0xE6C254, Mat4{},
+               InstanceKind::Emissive, Shape::Box);
+        model.sightHeight = 0.092f;
     } else {
-        // Eingeklapptes vorderes Korn (flach auf dem Sockel, damit das Sichtfeld der Optik frei bleibt)
-        b.stahl({0.0f, 0.068f, kornZ - 0.006f}, {0.016f, 0.005f, 0.032f}, RPG_DUNKEL);
-        // Seitenmontage-Brücke (PGO-7 / Picatinny-Schiene fest am Kammerrohr & unter jeder Optik!)
-        b.stahl({-0.024f, 0.039f, 0.052f}, {0.012f, 0.042f, 0.074f}, RPG_DUNKEL);
-        b.stahl({-0.010f, 0.058f, 0.052f}, {0.034f, 0.010f, 0.095f}, RPG_DUNKEL);
-        b.stahl({0.0f, 0.064f, 0.055f}, {0.022f, 0.010f, 0.132f}, RPG_STAHL);
+        b.steel({0.0f, 0.068f, frontSightZ - 0.006f}, {0.016f, 0.005f, 0.032f}, RPG_DARK);
+        b.steel({-0.024f, 0.039f, 0.052f}, {0.012f, 0.042f, 0.074f}, RPG_DARK);
+        b.steel({-0.010f, 0.058f, 0.052f}, {0.034f, 0.010f, 0.095f}, RPG_DARK);
+        b.steel({0.0f, 0.064f, 0.055f}, {0.022f, 0.010f, 0.132f}, RPG_STEEL);
         if (optik == "red_dot") {
             const float oy = 0.088f;
-            b.stahl({0.0f, 0.073f, 0.055f}, {0.030f, 0.012f, 0.052f}, RPG_DUNKEL);
-            b.stahl({-0.016f, oy, 0.055f}, {0.0035f, 0.024f, 0.028f}, RPG_DUNKEL);
-            b.stahl({0.016f, oy, 0.055f}, {0.0035f, 0.024f, 0.028f}, RPG_DUNKEL);
-            b.stahl({0.0f, oy + 0.011f, 0.055f}, {0.032f, 0.0035f, 0.028f}, RPG_DUNKEL);
-            modell.visierHoehe = oy;
+            b.steel({0.0f, 0.073f, 0.055f}, {0.030f, 0.012f, 0.052f}, RPG_DARK);
+            b.steel({-0.016f, oy, 0.055f}, {0.0035f, 0.024f, 0.028f}, RPG_DARK);
+            b.steel({0.016f, oy, 0.055f}, {0.0035f, 0.024f, 0.028f}, RPG_DARK);
+            b.steel({0.0f, oy + 0.011f, 0.055f}, {0.032f, 0.0035f, 0.028f}, RPG_DARK);
+            model.sightHeight = oy;
         } else if (optik == "holo") {
             const float oy = 0.090f;
-            b.stahl({0.0f, 0.073f, 0.055f}, {0.032f, 0.014f, 0.064f}, RPG_DUNKEL);
-            b.stahl({-0.015f, oy, 0.045f}, {0.004f, 0.026f, 0.032f}, RPG_STAHL);
-            b.stahl({0.015f, oy, 0.045f}, {0.004f, 0.026f, 0.032f}, RPG_STAHL);
-            b.stahl({0.0f, oy + 0.012f, 0.045f}, {0.032f, 0.004f, 0.032f}, RPG_STAHL);
-            modell.visierHoehe = oy;
+            b.steel({0.0f, 0.073f, 0.055f}, {0.032f, 0.014f, 0.064f}, RPG_DARK);
+            b.steel({-0.015f, oy, 0.045f}, {0.004f, 0.026f, 0.032f}, RPG_STEEL);
+            b.steel({0.015f, oy, 0.045f}, {0.004f, 0.026f, 0.032f}, RPG_STEEL);
+            b.steel({0.0f, oy + 0.012f, 0.045f}, {0.032f, 0.004f, 0.032f}, RPG_STEEL);
+            model.sightHeight = oy;
         } else if (optik == "thermal") {
             const float oy = 0.100f;
-            b.stahl({0.0f, 0.074f, 0.055f}, {0.026f, 0.016f, 0.096f}, RPG_DUNKEL); // Montagefuß ohne Luftspalt
+            b.steel({0.0f, 0.074f, 0.055f}, {0.026f, 0.016f, 0.096f}, RPG_DARK);
             b.polymer({0.0f, oy, 0.055f}, {0.048f, 0.046f, 0.138f}, 0x2F3A33);
-            b.zylinderZ({0.0f, oy, 0.128f}, 0.040f, 0.014f, 0x4E2E68, InstanzArt::Glas);
-            b.zylinderZ({0.0f, oy, -0.018f}, 0.034f, 0.014f, RPG_GUMMI, InstanzArt::WaffenPolymer);
-            modell.visierHoehe = oy;
+            b.cylinderZ({0.0f, oy, 0.128f}, 0.040f, 0.014f, 0x4E2E68, InstanceKind::Glass);
+            b.cylinderZ({0.0f, oy, -0.018f}, 0.034f, 0.014f, RPG_RUBBER, InstanceKind::WeaponPolymer);
+            model.sightHeight = oy;
         } else {
-            // Klassische PGO-7 / 2.5x Zieloptik mit festen Montageringen, Gummimuschel & Verstellturm
             const float oy = 0.100f;
-            b.stahl({0.0f, 0.080f, 0.020f}, {0.020f, 0.026f, 0.016f}, RPG_DUNKEL); // hinterer Montagering
-            b.stahl({0.0f, 0.080f, 0.090f}, {0.020f, 0.026f, 0.016f}, RPG_DUNKEL); // vorderer Montagering
-            b.zylinderZ({0.0f, oy, 0.055f}, 0.034f, 0.142f, RPG_DUNKEL);
-            b.zylinderZ({0.0f, oy, 0.130f}, 0.044f, 0.032f, RPG_DUNKEL);
-            b.zylinderZ({0.0f, oy, 0.147f}, 0.036f, 0.005f, GLAS, InstanzArt::Glas);
-            b.zylinderZ({0.0f, oy, -0.020f}, 0.038f, 0.028f, RPG_GUMMI, InstanzArt::WaffenPolymer);
-            b.zylinderY({0.0f, oy + 0.022f, 0.055f}, 0.016f, 0.014f, RPG_STAHL);
-            modell.visierHoehe = oy;
+            b.steel({0.0f, 0.080f, 0.020f}, {0.020f, 0.026f, 0.016f}, RPG_DARK);
+            b.steel({0.0f, 0.080f, 0.090f}, {0.020f, 0.026f, 0.016f}, RPG_DARK);
+            b.cylinderZ({0.0f, oy, 0.055f}, 0.034f, 0.142f, RPG_DARK);
+            b.cylinderZ({0.0f, oy, 0.130f}, 0.044f, 0.032f, RPG_DARK);
+            b.cylinderZ({0.0f, oy, 0.147f}, 0.036f, 0.005f, GLASS, InstanceKind::Glass);
+            b.cylinderZ({0.0f, oy, -0.020f}, 0.038f, 0.028f, RPG_RUBBER, InstanceKind::WeaponPolymer);
+            b.cylinderY({0.0f, oy + 0.022f, 0.055f}, 0.016f, 0.014f, RPG_STEEL);
+            model.sightHeight = oy;
         }
     }
 
-    // --- 8. Markanter olivgrüner PG-7V-Gefechtskopf (verschwindet beim Abschuss, wird beim Nachladen von vorn eingeschoben) ---
-    const bool raketeSichtbar = !haltung.magazinWeg;
-    const float einschub = std::clamp(haltung.magazinTief, 0.0f, 1.0f) * 0.34f;
-    const float anheben = haltung.patrone >= 0.0f ? std::clamp(haltung.patrone, 0.0f, 1.0f) : 0.0f;
-    if (raketeSichtbar) {
-        const float kopfZ = rohrVorn + einschub;
-        const bool imEinschub = einschub > 0.005f || anheben > 0.005f;
-        if (imEinschub) {
-            b.aktiverHinweis = TEIL_DARF_SCHWEBEN;
-            if (anheben > 0.001f) {
-                const Vec3 pivot{0.0f, y0, kopfZ + 0.095f};
-                const Vec3 versatz{-0.16f * anheben, -0.22f * anheben, -0.04f * anheben};
-                b.setze(verschiebung(pivot + versatz) * drehungY(0.28f * anheben) * drehungX(0.32f * anheben) *
-                        verschiebung(pivot * -1.0f));
+    // --- 8. Prominent olive-green PG-7V warhead (vanishes on fire, slides in from front on reload) ---
+    const bool rocketVisible = !pose.magRemoved;
+    const float insert = std::clamp(pose.magDrop, 0.0f, 1.0f) * 0.34f;
+    const float lift = pose.shell >= 0.0f ? std::clamp(pose.shell, 0.0f, 1.0f) : 0.0f;
+    if (rocketVisible) {
+        const float headZ = tubeFront + insert;
+        const bool inserting = insert > 0.005f || lift > 0.005f;
+        if (inserting) {
+            b.activeFlags = PART_ALLOW_FLOAT;
+            if (lift > 0.001f) {
+                const Vec3 pivot{0.0f, y0, headZ + 0.095f};
+                const Vec3 offset{-0.16f * lift, -0.22f * lift, -0.04f * lift};
+                b.setBasis(translation(pivot + offset) * rotationY(0.28f * lift) * rotationX(0.32f * lift) *
+                           translation(pivot * -1.0f));
             }
         }
-        const std::string& munId = idVon(Slot::Munition);
-        const bool tandem = munId == "rocket_tandem";
-        const bool thermobar = munId == "rocket_thermobaric";
-        const bool schnell = munId == "rocket_fast";
+        const std::string& ammoId = idOf(Slot::Ammo);
+        const bool tandem = ammoId == "rocket_tandem";
+        const bool thermobar = ammoId == "rocket_thermobaric";
+        const bool fast = ammoId == "rocket_fast";
 
-        const unsigned int kopfFarbe = tandem ? 0x2A3035 : (thermobar ? 0x5E3E2E : (schnell ? 0x354D66 : OLIV_KOPF));
-        const unsigned int kopfHals = tandem ? 0x22262B : (thermobar ? 0x463024 : (schnell ? 0x293B4E : OLIV_KOPF_DUNKEL));
-        const unsigned int bandFarbe = tandem ? 0xE2AE28 : (thermobar ? 0xE85828 : (schnell ? 0x6CB6F0 : 0u));
-        const float maxD = thermobar ? 0.104f : (schnell ? 0.078f : 0.092f);
+        const unsigned int headColor = tandem ? 0x2A3035 : (thermobar ? 0x5E3E2E : (fast ? 0x354D66 : OLIVE_HEAD));
+        const unsigned int headNeck = tandem ? 0x22262B : (thermobar ? 0x463024 : (fast ? 0x293B4E : OLIVE_HEAD_DARK));
+        const unsigned int bandColor = tandem ? 0xE2AE28 : (thermobar ? 0xE85828 : (fast ? 0x6CB6F0 : 0u));
+        const float maxD = thermobar ? 0.104f : (fast ? 0.078f : 0.092f);
 
-        // Hinterer Treibladungs-Schaft: im Ruhezustand kompakt im Rohr; beim Nachladen langer PG-7V-Treibsatz mit
-        // angelegten Stabilisierungsflossen, der sichtbar Stück für Stück in die Mündung geschoben wird.
-        if (imEinschub) {
-            const float schaftHinten = std::max(kopfZ - 0.28f, rohrHinten + 0.10f);
-            const float schaftLen = std::max(0.05f, kopfZ - schaftHinten);
-            b.zylinderZ({0.0f, y0, kopfZ - 0.5f * schaftLen + 0.01f}, 0.031f, schaftLen + 0.02f, kopfHals);
-            const float heckZ = kopfZ - 0.245f;
-            if (heckZ > rohrVorn - 0.015f || anheben > 0.05f) {
-                b.zylinderZ({0.0f, y0, heckZ}, 0.036f, 0.042f, RPG_DUNKEL);
+        if (inserting) {
+            const float shaftBack = std::max(headZ - 0.28f, tubeBack + 0.10f);
+            const float shaftLen = std::max(0.05f, headZ - shaftBack);
+            b.cylinderZ({0.0f, y0, headZ - 0.5f * shaftLen + 0.01f}, 0.031f, shaftLen + 0.02f, headNeck);
+            const float tailZ = headZ - 0.245f;
+            if (tailZ > tubeFront - 0.015f || lift > 0.05f) {
+                b.cylinderZ({0.0f, y0, tailZ}, 0.036f, 0.042f, RPG_DARK);
                 for (int i = 0; i < 4; ++i) {
                     const float w = static_cast<float>(i) * 0.5f * PI;
                     const float fx = std::cos(w) * 0.017f;
                     const float fy = std::sin(w) * 0.017f;
-                    b.stahl({fx, y0 + fy, heckZ - 0.008f}, {0.004f, 0.011f, 0.048f}, STAHL_RING, drehungZ(w), Form::Quader);
+                    b.steel({fx, y0 + fy, tailZ - 0.008f}, {0.004f, 0.011f, 0.048f}, STEEL_RING, rotationZ(w), Shape::Box);
                 }
             }
         } else {
-            b.zylinderZ({0.0f, y0, kopfZ - 0.010f}, 0.036f, 0.050f, kopfHals);
+            b.cylinderZ({0.0f, y0, headZ - 0.010f}, 0.036f, 0.050f, headNeck);
         }
-        // Gerippter Übergangskragen direkt vor der Mündung (wie die Düsen-Rillen im Referenzbild)
-        b.zylinderZ({0.0f, y0, kopfZ + 0.012f}, 0.046f, 0.016f, kopfHals);
-        konusZ(b, y0, kopfZ + 0.018f, 0.044f, kopfZ + 0.052f, 0.052f, 4, kopfFarbe);
-        // Vier kleine schräge Schubdüsen-Rippen am Raketenhals
+        b.cylinderZ({0.0f, y0, headZ + 0.012f}, 0.046f, 0.016f, headNeck);
+        coneZStep(b, y0, headZ + 0.018f, 0.044f, headZ + 0.052f, 0.052f, 4, headColor);
         for (int i = 0; i < 4; ++i) {
             const float w = static_cast<float>(i) * 0.5f * PI + 0.25f * PI;
             const float rx = std::cos(w) * 0.023f;
             const float ry = std::sin(w) * 0.023f;
-            b.stahl({rx, y0 + ry, kopfZ + 0.024f}, {0.0055f, 0.0055f, 0.026f}, kopfHals, drehungZ(w), Form::Quader);
+            b.steel({rx, y0 + ry, headZ + 0.024f}, {0.0055f, 0.0055f, 0.026f}, headNeck, rotationZ(w), Shape::Box);
         }
 
         if (thermobar) {
-            // TBG-7V: breiterer zylindrischer Thermobar-Sprengkopf mit abgerundeter Nase & orangem Kennband
-            konusZ(b, y0, kopfZ + 0.050f, 0.052f, kopfZ + 0.112f, maxD, 10, kopfFarbe);
-            b.zylinderZ({0.0f, y0, kopfZ + 0.185f}, maxD, 0.148f, kopfFarbe);
-            b.zylinderZ({0.0f, y0, kopfZ + 0.155f}, maxD + 0.003f, 0.016f, bandFarbe);
-            konusZ(b, y0, kopfZ + 0.258f, maxD, kopfZ + 0.326f, 0.022f, 12, kopfFarbe);
-            b.zylinderZ({0.0f, y0, kopfZ + 0.338f}, 0.017f, 0.020f, BLANK_STAHL, InstanzArt::WaffenBlank);
+            coneZStep(b, y0, headZ + 0.050f, 0.052f, headZ + 0.112f, maxD, 10, headColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.185f}, maxD, 0.148f, headColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.155f}, maxD + 0.003f, 0.016f, bandColor);
+            coneZStep(b, y0, headZ + 0.258f, maxD, headZ + 0.326f, 0.022f, 12, headColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.338f}, 0.017f, 0.020f, BARE_STEEL, InstanceKind::WeaponBare);
         } else {
-            // Klassische PG-7V-Doppelkonus-Form (seidenglattes Heck, breite Schulter, lange spitze Nase!)
-            konusZ(b, y0, kopfZ + 0.050f, 0.051f, kopfZ + 0.168f, maxD, 14, kopfFarbe);
-            // Schmaler Äquator-Ring (dezente Trennfuge beim Standard-PG-7V, farbiges Band bei Spezialmunition)
-            b.zylinderZ({0.0f, y0, kopfZ + 0.174f}, maxD, 0.016f, kopfFarbe);
-            if (bandFarbe != 0u) {
-                b.zylinderZ({0.0f, y0, kopfZ + 0.174f}, maxD + 0.003f, 0.013f, bandFarbe);
+            coneZStep(b, y0, headZ + 0.050f, 0.051f, headZ + 0.168f, maxD, 14, headColor);
+            b.cylinderZ({0.0f, y0, headZ + 0.174f}, maxD, 0.016f, headColor);
+            if (bandColor != 0u) {
+                b.cylinderZ({0.0f, y0, headZ + 0.174f}, maxD + 0.003f, 0.013f, bandColor);
             } else {
-                b.zylinderZ({0.0f, y0, kopfZ + 0.174f}, maxD + 0.0012f, 0.004f, kopfHals);
+                b.cylinderZ({0.0f, y0, headZ + 0.174f}, maxD + 0.0012f, 0.004f, headNeck);
             }
-            // Langer, spitz zulaufender Vorderkonus (16 glatte Stufen für messerscharfe Low-Poly-Silhouette)
-            konusZ(b, y0, kopfZ + 0.182f, maxD, kopfZ + 0.340f, 0.014f, 16, kopfFarbe);
+            coneZStep(b, y0, headZ + 0.182f, maxD, headZ + 0.340f, 0.014f, 16, headColor);
 
             if (tandem) {
-                // Zweistufige PG-7VR-Tandem-Vorladung an der Spitze
-                b.zylinderZ({0.0f, y0, kopfZ + 0.356f}, 0.036f, 0.038f, RPG_DUNKEL);
-                b.zylinderZ({0.0f, y0, kopfZ + 0.364f}, 0.0375f, 0.007f, bandFarbe);
-                konusZ(b, y0, kopfZ + 0.374f, 0.034f, kopfZ + 0.400f, 0.013f, 6, RPG_DUNKEL);
-                b.zylinderZ({0.0f, y0, kopfZ + 0.407f}, 0.011f, 0.014f, BLANK_STAHL, InstanzArt::WaffenBlank);
+                b.cylinderZ({0.0f, y0, headZ + 0.356f}, 0.036f, 0.038f, RPG_DARK);
+                b.cylinderZ({0.0f, y0, headZ + 0.364f}, 0.0375f, 0.007f, bandColor);
+                coneZStep(b, y0, headZ + 0.374f, 0.034f, headZ + 0.400f, 0.013f, 6, RPG_DARK);
+                b.cylinderZ({0.0f, y0, headZ + 0.407f}, 0.011f, 0.014f, BARE_STEEL, InstanceKind::WeaponBare);
             } else {
-                // Schlanker silber-metallischer Piezo-Aufschlagzünder ganz vorn an der Spitze (exakt wie im Referenzbild!)
-                b.zylinderZ({0.0f, y0, kopfZ + 0.343f}, 0.0145f, 0.007f, STAHL_RING);
-                b.zylinderZ({0.0f, y0, kopfZ + 0.352f}, 0.0118f, 0.014f, BLANK_STAHL, InstanzArt::WaffenBlank);
-                b.zylinderZ({0.0f, y0, kopfZ + 0.360f}, 0.0078f, 0.006f, BLANK_STAHL, InstanzArt::WaffenBlank);
+                b.cylinderZ({0.0f, y0, headZ + 0.343f}, 0.0145f, 0.007f, STEEL_RING);
+                b.cylinderZ({0.0f, y0, headZ + 0.352f}, 0.0118f, 0.014f, BARE_STEEL, InstanceKind::WeaponBare);
+                b.cylinderZ({0.0f, y0, headZ + 0.360f}, 0.0078f, 0.006f, BARE_STEEL, InstanceKind::WeaponBare);
             }
         }
-        b.zuruecksetzen();
-        b.aktiverHinweis = TEIL_STANDARD;
+        b.resetBasis();
+        b.activeFlags = PART_DEFAULT;
     }
 
-    // --- 9. Anhänger links an der vorderen Hitzeschutz-Schelle (falls bestückt) ---
-    // Der gemeinsame Anhänger aller Waffen (inkl. aller Trophäen); seine Öse sitzt genau an der RPG-Öse.
-    if (const AttachmentWerte* anh = slots[static_cast<int>(Slot::Anhaenger)]) {
-        b.setze(versetze(ANHAENGER_OESE_M4, RPG_ANHAENGER_OESE));
-        zeichneAnhaenger(b, anh->modell, anh->hatFarbe ? anh->farbe : 0xD4AF37u, haltung.anhaengerPendel,
-                         haltung.anhaengerKipp);
-        b.zuruecksetzen();
+    // --- 9. Charm on left of front heatshield clamp (if equipped) ----------
+    if (const AttachmentValues* chm = slots[static_cast<int>(Slot::Charm)]) {
+        b.setBasis(offsetBox(CHARM_EYELET_M4, RPG_CHARM_EYELET));
+        drawCharm(b, chm->model, chm->hasColor ? chm->color : 0xD4AF37u, pose.charmSwing,
+                  pose.charmTilt);
+        b.resetBasis();
     }
 
-    // --- 10. Hände & Unterarme (in der 1.-Person-Ansicht, nicht in der Werkbank) ---
-    if (haltung.haende) {
-        // Rechte Hand am vorderen Holz-Pistolengriff (Abzugshand, z = 0.188)
-        b.polymer({0.008f, -0.095f, 0.190f}, {0.044f, 0.066f, 0.050f}, HANDSCHUH, drehungX(0.06f));
-        b.polymer({0.028f, -0.092f, 0.196f}, {0.008f, 0.042f, 0.022f}, KNOECHEL, drehungX(0.06f));
-        b.polymer({0.096f, -0.172f, 0.042f}, {0.062f, 0.062f, 0.31f}, AERMEL, drehungY(-0.34f) * drehungX(-0.32f));
-        b.polymer({0.046f, -0.128f, 0.132f}, {0.058f, 0.058f, 0.042f}, MANSCHETTE, drehungY(-0.34f) * drehungX(-0.32f));
+    // --- 10. Hands & forearms (in 1st-person view, not in workbench) -------
+    if (pose.hands) {
+        // Right hand on front wooden pistol grip (trigger hand, z = 0.188)
+        b.polymer({0.008f, -0.095f, 0.190f}, {0.044f, 0.066f, 0.050f}, GLOVE, rotationX(0.06f));
+        b.polymer({0.028f, -0.092f, 0.196f}, {0.008f, 0.042f, 0.022f}, KNUCKLE, rotationX(0.06f));
+        b.polymer({0.096f, -0.172f, 0.042f}, {0.062f, 0.062f, 0.31f}, SLEEVE, rotationY(-0.34f) * rotationX(-0.32f));
+        b.polymer({0.046f, -0.128f, 0.132f}, {0.058f, 0.058f, 0.042f}, CUFF, rotationY(-0.34f) * rotationX(-0.32f));
 
-        // Linke Hand am zweiten vertikalen Holzgriff (z = 0.022).
-        // Beim Nachladen holt sie die neue Rakete von links unten und schiebt sie gerade von vorn ins Rohr.
-        const Vec3 linksZiel{-0.012f, -0.070f, 0.022f};
-        Vec3 handLinks = linksZiel;
-        float ladeHandAnteil = 0.0f;
-        if (haltung.handTief >= 0.0f) {
-            ladeHandAnteil = std::clamp(haltung.handTief, 0.0f, 1.0f);
-            const Vec3 raketeGriff =
-                Vec3{-0.032f, y0 - 0.032f, rohrVorn + einschub + 0.145f} +
-                Vec3{-0.16f * anheben, -0.22f * anheben, -0.04f * anheben};
-            handLinks = mische(linksZiel, raketeGriff, ladeHandAnteil);
-        } else if (haltung.magazinTief > 0.001f) {
-            ladeHandAnteil = std::clamp(haltung.magazinTief, 0.0f, 1.0f);
-            handLinks = mische(linksZiel, Vec3{-0.014f, -0.018f, rohrVorn - 0.02f}, ladeHandAnteil);
+        // Left hand on second vertical wooden grip (z = 0.022).
+        const Vec3 leftTarget{-0.012f, -0.070f, 0.022f};
+        Vec3 leftHand = leftTarget;
+        float loadHandRatio = 0.0f;
+        if (pose.handDrop >= 0.0f) {
+            loadHandRatio = std::clamp(pose.handDrop, 0.0f, 1.0f);
+            const Vec3 rocketGrip =
+                Vec3{-0.032f, y0 - 0.032f, tubeFront + insert + 0.145f} +
+                Vec3{-0.16f * lift, -0.22f * lift, -0.04f * lift};
+            leftHand = lerp(leftTarget, rocketGrip, loadHandRatio);
+        } else if (pose.magDrop > 0.001f) {
+            loadHandRatio = std::clamp(pose.magDrop, 0.0f, 1.0f);
+            leftHand = lerp(leftTarget, Vec3{-0.014f, -0.018f, tubeFront - 0.02f}, loadHandRatio);
         }
-        b.polymer(handLinks, {0.046f, 0.062f, 0.056f}, HANDSCHUH, drehungX(0.04f));
-        b.polymer(handLinks + Vec3{-0.022f, 0.004f, 0.006f}, {0.009f, 0.042f, 0.026f}, KNOECHEL, drehungX(0.04f));
-        if (ladeHandAnteil > 0.001f) {
-            // Natürlicher gebeugter Arm (Oberarm + Unterarm + Manschette), damit er beim weiten Vorgreifen
-            // an die Mündung nicht wie ein langer starrer Balken wirkt.
-            auto armSegment = [&](Vec3 a, Vec3 c, float dicke, unsigned int farbe) {
+        b.polymer(leftHand, {0.046f, 0.062f, 0.056f}, GLOVE, rotationX(0.04f));
+        b.polymer(leftHand + Vec3{-0.022f, 0.004f, 0.006f}, {0.009f, 0.042f, 0.026f}, KNUCKLE, rotationX(0.04f));
+        if (loadHandRatio > 0.001f) {
+            auto armSegment = [&](Vec3 a, Vec3 c, float thick, unsigned int color) {
                 const Vec3 d = c - a;
-                const float len = std::max(laenge(d), 0.04f);
+                const float len = std::max(length(d), 0.04f);
                 const Vec3 dir = d * (1.0f / len);
-                const Mat4 dreh = drehungY(std::atan2(dir.x, dir.z)) * drehungX(-std::asin(std::clamp(dir.y, -1.0f, 1.0f)));
-                b.polymer((a + c) * 0.5f, {dicke, dicke, len + 0.025f}, farbe, dreh);
-                return std::pair<Vec3, Mat4>{dir, dreh};
+                const Mat4 rot = rotationY(std::atan2(dir.x, dir.z)) * rotationX(-std::asin(std::clamp(dir.y, -1.0f, 1.0f)));
+                b.polymer((a + c) * 0.5f, {thick, thick, len + 0.025f}, color, rot);
+                return std::pair<Vec3, Mat4>{dir, rot};
             };
-            const Vec3 schulterL{-0.26f, -0.34f, -0.14f};
-            const Vec3 ellbogenRuhe = handLinks + Vec3{-0.156f, -0.176f, -0.300f};
-            const Vec3 ellbogenLaden = (schulterL + handLinks) * 0.5f + Vec3{-0.08f, -0.12f, -0.02f};
-            const Vec3 ellbogen = mische(ellbogenRuhe, ellbogenLaden, ladeHandAnteil);
-            armSegment(schulterL, ellbogen, 0.064f, AERMEL);
-            const auto [uDir, uDreh] = armSegment(ellbogen, handLinks, 0.056f, AERMEL);
-            b.polymer(handLinks - uDir * 0.048f, {0.060f, 0.060f, 0.040f}, MANSCHETTE, uDreh);
+            const Vec3 shoulderL{-0.26f, -0.34f, -0.14f};
+            const Vec3 elbowRest = leftHand + Vec3{-0.156f, -0.176f, -0.300f};
+            const Vec3 elbowLoad = (shoulderL + leftHand) * 0.5f + Vec3{-0.08f, -0.12f, -0.02f};
+            const Vec3 elbow = lerp(elbowRest, elbowLoad, loadHandRatio);
+            armSegment(shoulderL, elbow, 0.064f, SLEEVE);
+            const auto [uDir, uRot] = armSegment(elbow, leftHand, 0.056f, SLEEVE);
+            b.polymer(leftHand - uDir * 0.048f, {0.060f, 0.060f, 0.040f}, CUFF, uRot);
         } else {
-            b.polymer(handLinks + Vec3{-0.078f, -0.088f, -0.150f}, {0.060f, 0.060f, 0.29f}, AERMEL,
-                      drehungY(0.36f) * drehungX(-0.36f));
-            b.polymer(handLinks + Vec3{-0.036f, -0.042f, -0.065f}, {0.056f, 0.056f, 0.040f}, MANSCHETTE,
-                      drehungY(0.36f) * drehungX(-0.36f));
+            b.polymer(leftHand + Vec3{-0.078f, -0.088f, -0.150f}, {0.060f, 0.060f, 0.29f}, SLEEVE,
+                      rotationY(0.36f) * rotationX(-0.36f));
+            b.polymer(leftHand + Vec3{-0.036f, -0.042f, -0.065f}, {0.056f, 0.056f, 0.040f}, CUFF,
+                      rotationY(0.36f) * rotationX(-0.36f));
         }
     }
 
-    modell.muendung = {0.0f, y0, rohrVorn + 0.015f};
-    modell.auswurf = {0.0f, y0, rohrHinten - 0.165f};
+    model.muzzle = {0.0f, y0, tubeFront + 0.015f};
+    model.ejectionPort = {0.0f, y0, tubeBack - 0.165f};
 }
 
 } // namespace milly

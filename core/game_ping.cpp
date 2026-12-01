@@ -1,5 +1,5 @@
-// Track C (Mega-Update v9): Kontextsensitives Ping-System (Solo & Koop) und
-// Am-Boden-Pistole (Downed Pistol / Last Stand) im Koop-Modus.
+// Context-sensitive ping system (Solo & Co-op) and
+// Downed Pistol (Last Stand) in co-op mode.
 #include "core/game.h"
 
 #include "core/figures.h"
@@ -12,374 +12,371 @@
 
 namespace milly {
 
-using namespace spielhilfe;
+using namespace game_helpers;
 
 namespace {
 
-constexpr float PING_SPERRDAUER = 0.5f;
-constexpr float PING_MAX_WEITE = 120.0f;
-constexpr float PING_DAUER_WELT = 10.0f;
-constexpr float PING_DAUER_GEGNER = 8.0f;
-constexpr std::size_t MAX_AKTIVE_PINGS = static_cast<std::size_t>(MAX_KOOP_SPIELER);
+constexpr float PING_COOLDOWN = 0.5f;
+constexpr float PING_MAX_RANGE = 120.0f;
+constexpr float PING_DURATION_WORLD = 10.0f;
+constexpr float PING_DURATION_ENEMY = 8.0f;
+constexpr std::size_t MAX_ACTIVE_PINGS = static_cast<std::size_t>(MAX_COOP_PLAYERS);
 
-// Markierungs-Offset für p_.waffeVorBoden: Werte >= 100 bedeuten „Am-Boden-Pistole ist aktiv“
-// und codieren den ursprünglichen aktiven Waffenplatz als (p_.waffeVorBoden - 100).
-constexpr int BODEN_WAFFE_MARKIERUNG = 100;
+// Marker offset for p_.weaponBeforeDown: values >= 100 mean "downed pistol is active"
+// and encode the original active weapon slot as (p_.weaponBeforeDown - 100).
+constexpr int DOWNED_WEAPON_MARKER = 100;
 
-float strahlZuPunktAbstand(Vec3 start, Vec3 richtung, Vec3 punkt, float* entlangAus) {
-    const Vec3 diff = punkt - start;
-    const float entlang = skalar(diff, richtung);
-    *entlangAus = entlang;
-    if (entlang <= 0.0f) return 1.0e9f;
-    return laenge(punkt - (start + richtung * entlang));
+float rayToPointDist(Vec3 start, Vec3 dir, Vec3 point, float* alongOut) {
+    const Vec3 diff = point - start;
+    const float along = dot(diff, dir);
+    *alongOut = along;
+    if (along <= 0.0f) return 1.0e9f;
+    return length(point - (start + dir * along));
 }
 
-Vec3 gegnerPingOrt(const SoldatZustand& g) {
-    const float vexSkala = g.typ == GegnerTyp::KommandantVex ? std::max(1.0f, g.figur.fuelle) : 1.0f;
-    const float stehend = g.typ == GegnerTyp::KommandantVex ? (2.22f * vexSkala)
-                          : (g.typ == GegnerTyp::Juggernaut ? 1.98f : 1.72f);
-    const float geduckt = g.typ == GegnerTyp::KommandantVex ? (1.50f * vexSkala)
-                          : (g.typ == GegnerTyp::Juggernaut ? 1.35f : 1.15f);
-    return g.figur.pos + Vec3{0.0f, mische(stehend, geduckt, g.figur.ducken), 0.0f};
+Vec3 enemyPingPos(const SoldierState& g) {
+    const float vexScale = g.type == EnemyType::CommanderVex ? std::max(1.0f, g.figure.bulk) : 1.0f;
+    const float standing = g.type == EnemyType::CommanderVex ? (2.22f * vexScale)
+                         : (g.type == EnemyType::Juggernaut ? 1.98f : 1.72f);
+    const float crouched = g.type == EnemyType::CommanderVex ? (1.50f * vexScale)
+                         : (g.type == EnemyType::Juggernaut ? 1.35f : 1.15f);
+    return g.figure.pos + Vec3{0.0f, lerp(standing, crouched, g.figure.crouch), 0.0f};
 }
 
-bool istPingbareKiste(WeltObjektArt art) {
-    return art == WeltObjektArt::NachschubKiste || art == WeltObjektArt::Munitionskiste ||
-           art == WeltObjektArt::Plattenkiste;
+bool isPingableCrate(WorldObjectKind kind) {
+    return kind == WorldObjectKind::SupplyCrate || kind == WorldObjectKind::AmmoCrate ||
+           kind == WorldObjectKind::PlateCrate;
 }
 
 } // namespace
 
-void Spiel::bedienePing(const Eingabe& e) {
-    p_.pingSperre = std::max(p_.pingSperre - DT, 0.0f);
-    const SpielerZustand& s = z_.spieler;
-    // Pings funktionieren auch am Boden (Downed), aber nicht tot/ausgeblutet oder unter EMP-Störung.
-    if (s.tot || s.ausgeblutet || s.empRest > 0.0f) return;
-    if (p_.pingSperre > 0.0f || !neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_PING)) return;
+void Game::handlePing(const Input& e) {
+    p_.pingCooldown = std::max(p_.pingCooldown - DT, 0.0f);
+    const PlayerState& s = s_.player;
+    // Pings also work while downed, but not when dead/bled out or under EMP disruption.
+    if (s.dead || s.bledOut || s.empRemaining > 0.0f) return;
+    if (p_.pingCooldown > 0.0f || !newlyPressed(e.buttons, p_.prevButtons, BTN_PING)) return;
 
-    const Vec3 start = auge();
-    const float gier = s.gier + s.rueckstossGier;
-    const float neigung = std::clamp(s.neigung + s.rueckstossNeigung, -MAX_NEIGUNG, MAX_NEIGUNG);
-    const Vec3 richtung = blickrichtung(gier, neigung);
+    const Vec3 start = eye();
+    const float yaw = s.yaw + s.recoilYaw;
+    const float pitch = std::clamp(s.pitch + s.recoilPitch, -MAX_PITCH, MAX_PITCH);
+    const Vec3 dir = lookDirection(yaw, pitch);
 
-    const StrahlTreffer wand = physik_.strahl(start, richtung, PING_MAX_WEITE);
-    const float wandWeite = wand.getroffen ? wand.entfernung : PING_MAX_WEITE;
+    const RayHit wall = physics_.raycast(start, dir, PING_MAX_RANGE);
+    const float wallDist = wall.hit ? wall.distance : PING_MAX_RANGE;
 
-    PingArt art = PingArt::Ort;
-    Vec3 ort = wand.getroffen ? (wand.ort + wand.normale * 0.06f) : (start + richtung * PING_MAX_WEITE);
-    int zielIndex = -1;
-    float dauer = PING_DAUER_WELT;
+    PingKind kind = PingKind::Location;
+    Vec3 pos = wall.hit ? (wall.pos + wall.normal * 0.06f) : (start + dir * PING_MAX_RANGE);
+    int targetIndex = -1;
+    float duration = PING_DURATION_WORLD;
 
-    // Priorität 1: Lebender Gegner (exakter Hitbox-Treffer bevorzugt, sonst enger Zielkegel mit freier Sicht).
-    int besterGegner = -1;
-    bool gegnerDirekt = false;
-    float besteGegnerWertung = 1.0e9f;
-    for (std::size_t i = 0; i < z_.soldaten.size(); ++i) {
-        const SoldatZustand& g = z_.soldaten[i];
-        if (!g.lebt) continue;
-        const Vec3 mitte = g.figur.pos + Vec3{0.0f, 1.05f, 0.0f};
-        float entlang = 0.0f;
-        const float quer = strahlZuPunktAbstand(start, richtung, mitte, &entlang);
-        if (entlang < 0.25f || entlang > wandWeite + 0.65f || entlang > PING_MAX_WEITE) continue;
-        const float maxQuer = 0.58f + 0.014f * entlang;
-        if (quer > maxQuer && quer > 1.8f) continue;
+    // Priority 1: Living enemy (exact hitbox hit preferred, otherwise narrow aim cone with clear LOS).
+    int bestEnemy = -1;
+    bool enemyDirect = false;
+    float bestEnemyScore = 1.0e9f;
+    for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+        const SoldierState& g = s_.soldiers[i];
+        if (!g.alive) continue;
+        const Vec3 center = g.figure.pos + Vec3{0.0f, 1.05f, 0.0f};
+        float along = 0.0f;
+        const float perp = rayToPointDist(start, dir, center, &along);
+        if (along < 0.25f || along > wallDist + 0.65f || along > PING_MAX_RANGE) continue;
+        const float maxPerp = 0.58f + 0.014f * along;
+        if (perp > maxPerp && perp > 1.8f) continue;
 
-        float direktD = -1.0f;
-        const FigurPose pose = berechnePose(g.figur);
-        for (const FigurTeil& teil : pose) {
-            if (teil.art == TeilArt::Waffe) continue;
-            const float d = strahlTrifftQuader(start, richtung, teil.welt);
-            if (d >= 0.0f && d <= wandWeite + 0.45f && (direktD < 0.0f || d < direktD)) {
-                direktD = d;
+        float directD = -1.0f;
+        const FigurePose pose = computePose(g.figure);
+        for (const FigurePart& part : pose) {
+            if (part.kind == BodyPartKind::Weapon) continue;
+            const float d = rayHitsBox(start, dir, part.world);
+            if (d >= 0.0f && d <= wallDist + 0.45f && (directD < 0.0f || d < directD)) {
+                directD = d;
             }
         }
-        if (direktD >= 0.0f) {
-            if (!gegnerDirekt || direktD < besteGegnerWertung) {
-                gegnerDirekt = true;
-                besteGegnerWertung = direktD;
-                besterGegner = static_cast<int>(i);
+        if (directD >= 0.0f) {
+            if (!enemyDirect || directD < bestEnemyScore) {
+                enemyDirect = true;
+                bestEnemyScore = directD;
+                bestEnemy = static_cast<int>(i);
             }
-        } else if (!gegnerDirekt && quer <= maxQuer) {
-            // Sichtprüfung gegen Weltgeometrie, damit kein Gegner durch dicke Wände gepingt wird.
-            const Vec3 kopf = gegnerPingOrt(g);
-            const Vec3 zumGegner = kopf - start;
-            const float dKopf = laenge(zumGegner);
-            bool verdeckt = false;
-            if (dKopf > 0.2f) {
-                const StrahlTreffer sicht = physik_.strahl(start, zumGegner * (1.0f / dKopf), dKopf);
-                verdeckt = sicht.getroffen && sicht.entfernung < dKopf - 0.45f;
+        } else if (!enemyDirect && perp <= maxPerp) {
+            const Vec3 head = enemyPingPos(g);
+            const Vec3 toEnemy = head - start;
+            const float dHead = length(toEnemy);
+            bool occluded = false;
+            if (dHead > 0.2f) {
+                const RayHit sight = physics_.raycast(start, toEnemy * (1.0f / dHead), dHead);
+                occluded = sight.hit && sight.distance < dHead - 0.45f;
             }
-            if (!verdeckt && quer < besteGegnerWertung) {
-                besteGegnerWertung = quer;
-                besterGegner = static_cast<int>(i);
+            if (!occluded && perp < bestEnemyScore) {
+                bestEnemyScore = perp;
+                bestEnemy = static_cast<int>(i);
             }
         }
     }
 
-    if (besterGegner >= 0) {
-        art = PingArt::Gegner;
-        zielIndex = besterGegner;
-        ort = gegnerPingOrt(z_.soldaten[static_cast<std::size_t>(besterGegner)]);
-        dauer = PING_DAUER_GEGNER;
+    if (bestEnemy >= 0) {
+        kind = PingKind::Enemy;
+        targetIndex = bestEnemy;
+        pos = enemyPingPos(s_.soldiers[static_cast<std::size_t>(bestEnemy)]);
+        duration = PING_DURATION_ENEMY;
     } else {
-        // Priorität 2: Unexplodiertes rotes Fass.
-        int fassIdx = -1;
-        const float fassD = strahlTrifftFass(start, richtung, std::min(wandWeite + 0.55f, PING_MAX_WEITE), &fassIdx);
-        if (fassD < 0.0f) {
-            float besterQuer = 1.0e9f;
-            for (std::size_t i = 0; i < z_.faesser.size(); ++i) {
-                const Fass& f = z_.faesser[i];
-                if (!f.steht) continue;
-                const Vec3 mitte = f.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f};
-                float entlang = 0.0f;
-                const float quer = strahlZuPunktAbstand(start, richtung, mitte, &entlang);
-                if (entlang < 0.2f || entlang > wandWeite + 0.55f || entlang > PING_MAX_WEITE) continue;
-                const float toleranz = 0.45f + 0.010f * entlang;
-                if (quer <= toleranz && quer < besterQuer) {
-                    besterQuer = quer;
-                    fassIdx = static_cast<int>(i);
+        // Priority 2: Standing red barrel.
+        int barrelIdx = -1;
+        const float barrelD = rayHitsBarrel(start, dir, std::min(wallDist + 0.55f, PING_MAX_RANGE), &barrelIdx);
+        if (barrelD < 0.0f) {
+            float bestPerp = 1.0e9f;
+            for (std::size_t i = 0; i < s_.barrels.size(); ++i) {
+                const Barrel& b = s_.barrels[i];
+                if (!b.standing) continue;
+                const Vec3 center = b.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f};
+                float along = 0.0f;
+                const float perp = rayToPointDist(start, dir, center, &along);
+                if (along < 0.2f || along > wallDist + 0.55f || along > PING_MAX_RANGE) continue;
+                const float tol = 0.45f + 0.010f * along;
+                if (perp <= tol && perp < bestPerp) {
+                    bestPerp = perp;
+                    barrelIdx = static_cast<int>(i);
                 }
             }
         }
 
-        if (fassIdx >= 0) {
-            art = PingArt::Fass;
-            zielIndex = fassIdx;
-            ort = z_.faesser[static_cast<std::size_t>(fassIdx)].ort + Vec3{0.0f, FASS_HOEHE + 0.12f, 0.0f};
-            dauer = PING_DAUER_WELT;
+        if (barrelIdx >= 0) {
+            kind = PingKind::Barrel;
+            targetIndex = barrelIdx;
+            pos = s_.barrels[static_cast<std::size_t>(barrelIdx)].pos + Vec3{0.0f, BARREL_HEIGHT + 0.12f, 0.0f};
+            duration = PING_DURATION_WORLD;
         } else {
-            // Priorität 3: Welt-Kiste (Nachschub-, Munitions- oder Plattenkiste).
-            int kisteIdx = -1;
-            float besterKisteQuer = 1.0e9f;
-            for (std::size_t i = 0; i < z_.weltObjekte.size(); ++i) {
-                const WeltObjekt& obj = z_.weltObjekte[i];
-                if (!istPingbareKiste(obj.art)) continue;
-                const Vec3 mitte = obj.ort + Vec3{0.0f, 0.36f, 0.0f};
-                float entlang = 0.0f;
-                const float quer = strahlZuPunktAbstand(start, richtung, mitte, &entlang);
-                if (entlang < 0.2f || entlang > wandWeite + 0.60f || entlang > PING_MAX_WEITE) continue;
-                const float toleranz = 0.65f + 0.012f * entlang;
-                if (quer <= toleranz && quer < besterKisteQuer) {
-                    besterKisteQuer = quer;
-                    kisteIdx = static_cast<int>(i);
+            // Priority 3: World crate (Supply, Ammo, or Plate crate).
+            int crateIdx = -1;
+            float bestCratePerp = 1.0e9f;
+            for (std::size_t i = 0; i < s_.worldObjects.size(); ++i) {
+                const WorldObject& obj = s_.worldObjects[i];
+                if (!isPingableCrate(obj.kind)) continue;
+                const Vec3 center = obj.pos + Vec3{0.0f, 0.36f, 0.0f};
+                float along = 0.0f;
+                const float perp = rayToPointDist(start, dir, center, &along);
+                if (along < 0.2f || along > wallDist + 0.60f || along > PING_MAX_RANGE) continue;
+                const float tol = 0.65f + 0.012f * along;
+                if (perp <= tol && perp < bestCratePerp) {
+                    bestCratePerp = perp;
+                    crateIdx = static_cast<int>(i);
                 }
             }
 
-            if (kisteIdx >= 0) {
-                art = PingArt::Kiste;
-                zielIndex = -1;
-                ort = z_.weltObjekte[static_cast<std::size_t>(kisteIdx)].ort + Vec3{0.0f, 0.65f, 0.0f};
-                dauer = PING_DAUER_WELT;
+            if (crateIdx >= 0) {
+                kind = PingKind::Crate;
+                targetIndex = -1;
+                pos = s_.worldObjects[static_cast<std::size_t>(crateIdx)].pos + Vec3{0.0f, 0.65f, 0.0f};
+                duration = PING_DURATION_WORLD;
             } else {
-                // Priorität 4: Beute-Drop (normal oder selten).
-                int beuteIdx = -1;
-                float besterBeuteQuer = 1.0e9f;
-                for (std::size_t i = 0; i < z_.beute.size(); ++i) {
-                    const Beute& b = z_.beute[i];
-                    const Vec3 mitte = b.ort + Vec3{0.0f, 0.28f, 0.0f};
-                    float entlang = 0.0f;
-                    const float quer = strahlZuPunktAbstand(start, richtung, mitte, &entlang);
-                    if (entlang < 0.2f || entlang > wandWeite + 0.55f || entlang > PING_MAX_WEITE) continue;
-                    const float toleranz = 0.55f + 0.012f * entlang;
-                    if (quer <= toleranz && quer < besterBeuteQuer) {
-                        besterBeuteQuer = quer;
-                        beuteIdx = static_cast<int>(i);
+                // Priority 4: LootDrop drop (normal or rare).
+                int lootIdx = -1;
+                float bestLootPerp = 1.0e9f;
+                for (std::size_t i = 0; i < s_.loot.size(); ++i) {
+                    const LootDrop& l = s_.loot[i];
+                    const Vec3 center = l.pos + Vec3{0.0f, 0.28f, 0.0f};
+                    float along = 0.0f;
+                    const float perp = rayToPointDist(start, dir, center, &along);
+                    if (along < 0.2f || along > wallDist + 0.55f || along > PING_MAX_RANGE) continue;
+                    const float tol = 0.55f + 0.012f * along;
+                    if (perp <= tol && perp < bestLootPerp) {
+                        bestLootPerp = perp;
+                        lootIdx = static_cast<int>(i);
                     }
                 }
 
-                if (beuteIdx >= 0) {
-                    art = PingArt::Beute;
-                    zielIndex = -1;
-                    ort = z_.beute[static_cast<std::size_t>(beuteIdx)].ort + Vec3{0.0f, 0.45f, 0.0f};
-                    dauer = PING_DAUER_WELT;
+                if (lootIdx >= 0) {
+                    kind = PingKind::LootDrop;
+                    targetIndex = -1;
+                    pos = s_.loot[static_cast<std::size_t>(lootIdx)].pos + Vec3{0.0f, 0.45f, 0.0f};
+                    duration = PING_DURATION_WORLD;
                 }
-                // Priorität 5 (Fallback): Weltgeometrie-Treffer (ort/dauer sind oben schon gesetzt).
             }
         }
     }
 
-    const std::int8_t spielerId =
-        static_cast<std::int8_t>(koopAktiv_ ? std::clamp(aktiverSpieler_, 0, MAX_KOOP_SPIELER - 1) : 0);
+    const std::int8_t playerId =
+        static_cast<std::int8_t>(coopActive_ ? std::clamp(activePlayer_, 0, MAX_COOP_PLAYERS - 1) : 0);
 
-    // Vorherigen Ping desselben Spielers ersetzen (max. 1 Ping pro Spieler).
-    std::erase_if(z_.pings, [spielerId](const WeltPing& p) { return p.spieler == spielerId; });
-    while (z_.pings.size() >= MAX_AKTIVE_PINGS) {
-        z_.pings.erase(z_.pings.begin());
+    // Replace previous ping of the same player (max 1 ping per player).
+    std::erase_if(s_.pings, [playerId](const WorldPing& p) { return p.player == playerId; });
+    while (s_.pings.size() >= MAX_ACTIVE_PINGS) {
+        s_.pings.erase(s_.pings.begin());
     }
 
-    WeltPing neu;
-    neu.art = art;
-    neu.spieler = spielerId;
-    neu.ort = ort;
-    neu.zielIndex = zielIndex;
-    neu.alter = 0.0f;
-    neu.dauer = dauer;
-    z_.pings.push_back(neu);
+    WorldPing ping;
+    ping.kind = kind;
+    ping.player = playerId;
+    ping.pos = pos;
+    ping.targetIndex = targetIndex;
+    ping.age = 0.0f;
+    ping.duration = duration;
+    s_.pings.push_back(ping);
 
-    p_.pingSperre = PING_SPERRDAUER;
+    p_.pingCooldown = PING_COOLDOWN;
 
-    melde(EreignisArt::Ping, ort);
-    ereignisse_.back().wert = static_cast<int>(art);
-    ereignisse_.back().spieler = spielerId;
+    emit(EventKind::Ping, pos);
+    events_.back().value = static_cast<int>(kind);
+    events_.back().player = playerId;
 }
 
-void Spiel::bewegePings() {
-    for (WeltPing& p : z_.pings) {
-        p.alter += DT;
-        if (p.art == PingArt::Gegner) {
-            if (p.zielIndex < 0 || p.zielIndex >= static_cast<int>(z_.soldaten.size()) ||
-                !z_.soldaten[static_cast<std::size_t>(p.zielIndex)].lebt) {
-                p.alter = p.dauer + 1.0f;
+void Game::movePings() {
+    for (WorldPing& p : s_.pings) {
+        p.age += DT;
+        if (p.kind == PingKind::Enemy) {
+            if (p.targetIndex < 0 || p.targetIndex >= static_cast<int>(s_.soldiers.size()) ||
+                !s_.soldiers[static_cast<std::size_t>(p.targetIndex)].alive) {
+                p.age = p.duration + 1.0f;
             } else {
-                p.ort = gegnerPingOrt(z_.soldaten[static_cast<std::size_t>(p.zielIndex)]);
+                p.pos = enemyPingPos(s_.soldiers[static_cast<std::size_t>(p.targetIndex)]);
             }
-        } else if (p.art == PingArt::Fass) {
-            if (p.zielIndex >= 0 && p.zielIndex < static_cast<int>(z_.faesser.size()) &&
-                !z_.faesser[static_cast<std::size_t>(p.zielIndex)].steht) {
-                p.alter = p.dauer + 1.0f;
+        } else if (p.kind == PingKind::Barrel) {
+            if (p.targetIndex >= 0 && p.targetIndex < static_cast<int>(s_.barrels.size()) &&
+                !s_.barrels[static_cast<std::size_t>(p.targetIndex)].standing) {
+                p.age = p.duration + 1.0f;
             }
         }
     }
-    std::erase_if(z_.pings, [](const WeltPing& p) { return p.alter >= p.dauer; });
+    std::erase_if(s_.pings, [](const WorldPing& p) { return p.age >= p.duration; });
 }
 
-void Spiel::aktiviereBodenPistole() {
-    if (p_.waffeVorBoden >= BODEN_WAFFE_MARKIERUNG) return;
+void Game::activateDownedPistol() {
+    if (p_.weaponBeforeDown >= DOWNED_WEAPON_MARKER) return;
 
-    // Laufenden Waffenwechsel abbrechen und aktiven Zustand sichern.
-    p_.wechselZiel = -1;
-    p_.wechselZeit = 0.0f;
-    p_.wechselDauer = 0.0f;
-    p_.wechselGetauscht = false;
-    z_.spieler.wechselAnteil = 0.0f;
-    syncWaffenZustand();
+    // Cancel ongoing weapon switch and save active state.
+    p_.switchTarget = -1;
+    p_.switchTime = 0.0f;
+    p_.switchDuration = 0.0f;
+    p_.switchSwapped = false;
+    s_.player.swapRatio = 0.0f;
+    syncWeaponState();
 
-    const int n = std::clamp(z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
-    const int vorher = std::clamp(z_.aktiveWaffe, 0, n - 1);
-    p_.waffeVorBoden = BODEN_WAFFE_MARKIERUNG + vorher;
+    const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
+    const int prev = std::clamp(s_.activeWeapon, 0, n - 1);
+    p_.weaponBeforeDown = DOWNED_WEAPON_MARKER + prev;
 
-    if (istPistole(waffen_[1].klasse)) {
-        p_.downedErsatzPistoleAktiv = false;
-        if (z_.aktiveWaffe != 1) {
-            tauscheWaffe(1);
+    if (isPistol(weapons_[1].weaponClass)) {
+        p_.downedBackupPistolActive = false;
+        if (s_.activeWeapon != 1) {
+            swapWeapon(1);
         } else {
-            waffe_ = waffen_[1];
-            z_.waffe.laedtNach = false;
-            z_.waffe.nachladeAnteil = 0.0f;
-            z_.waffe.unterlaufAktiv = false;
-            syncWaffenZustand();
+            weapon_ = weapons_[1];
+            s_.weapon.reloading = false;
+            s_.weapon.reloadRatio = 0.0f;
+            s_.weapon.underbarrelActive = false;
+            syncWeaponState();
         }
     } else {
-        // Spezialwaffe (M32 GL / Armbrust / RPG-7) in Platz 1 sichern und Standard-Glock mit 1+2 Magazinen ausrüsten.
-        p_.gesicherteSekundaerWaffe = waffen_[1];
-        p_.gesicherterSekundaerZustand = (z_.aktiveWaffe == 1) ? z_.waffe : z_.waffenPlaetze[1];
-        p_.downedErsatzPistoleAktiv = true;
+        // Save special weapon (M32 GL / Crossbow / RPG-7) in slot 1 and equip standard Glock with 1+2 mags.
+        p_.savedSecondaryWeapon = weapons_[1];
+        p_.savedSecondaryState = (s_.activeWeapon == 1) ? s_.weapon : s_.weaponSlots[1];
+        p_.downedBackupPistolActive = true;
 
-        WaffenWerte glock = berechneWaffe(*werte_, Bau{}, WaffenKlasse::Pistole);
-        glock.nachladezeit *= perk_.nachladeFaktor;
-        glock.nachladenLeer *= perk_.nachladeFaktor;
-        glock.sprintZuSchuss *= perk_.sprintZuSchussFaktor;
-        waffen_[1] = glock;
+        WeaponValues glock = computeWeapon(*values_, Build{}, WeaponClass::Pistol);
+        glock.reloadTime *= perk_.reloadFactor;
+        glock.reloadEmpty *= perk_.reloadFactor;
+        glock.sprintToFire *= perk_.sprintToFireFactor;
+        weapons_[1] = glock;
 
-        WaffenZustand gz;
-        gz.klasse = static_cast<int>(WaffenKlasse::Pistole);
-        gz.magazin = gz.munition = glock.magazin;
-        gz.feuermodus = glock.automatisch ? FEUERMODUS_AUTO : FEUERMODUS_EINZEL;
-        gz.muendungsfeuerStaerke = glock.muendungsfeuerFaktor;
-        gz.reserve = gz.reserveMax = karte_.wellen ? glock.magazin * 2 : -1;
-        gz.unterlaufReserve = gz.unterlaufReserveMax = karte_.wellen ? 0 : -1;
-        gz.schussNummer = z_.waffe.schussNummer;
-        z_.waffenPlaetze[1] = gz;
+        WeaponState gs;
+        gs.weaponClass = static_cast<int>(WeaponClass::Pistol);
+        gs.magazine = gs.ammo = glock.magazine;
+        gs.fireMode = glock.automatic ? FIRE_MODE_AUTO : FIRE_MODE_SEMI;
+        gs.muzzleFlashStrength = glock.muzzleFlashFactor;
+        gs.reserve = gs.reserveMax = map_.waves ? glock.magazine * 2 : -1;
+        gs.underbarrelReserve = gs.underbarrelReserveMax = map_.waves ? 0 : -1;
+        gs.shotNumber = s_.weapon.shotNumber;
+        s_.weaponSlots[1] = gs;
 
-        if (z_.aktiveWaffe == 1) {
-            waffe_ = waffen_[1];
-            z_.waffe = gz;
-            p_.schussUhr = p_.nachladeRest = 0.0f;
-            p_.schussImFeuerstoss = 0;
-            p_.schussWunsch = 0;
-            p_.unterlaufUhr = 0.0f;
-            p_.patronenGeladen = 0;
-            p_.pumpUhr = -1.0f;
-            syncWaffenZustand();
+        if (s_.activeWeapon == 1) {
+            weapon_ = weapons_[1];
+            s_.weapon = gs;
+            p_.shotTimer = p_.reloadRem = 0.0f;
+            p_.shotInBurst = 0;
+            p_.shotQueued = 0;
+            p_.underbarrelTimer = 0.0f;
+            p_.shellsLoaded = 0;
+            p_.pumpTimer = -1.0f;
+            syncWeaponState();
         } else {
-            tauscheWaffe(1);
+            swapWeapon(1);
         }
     }
 
-    z_.spieler.zielAnteil = 0.0f;
-    z_.spieler.sprintAnteil = 0.0f;
-    z_.spieler.plattenAnteil = 0.0f;
-    z_.spieler.granateInHand = 0;
-    z_.spieler.granateKochen = 0.0f;
-    z_.spieler.atemHaelt = false;
-    p_.messerZeit = -1.0f;
-    z_.spieler.messerAnteil = 0.0f;
-    z_.spieler.messerAusgeruestet = false;
-    z_.spieler.messerStichArt = 0;
-    p_.messerZiel = -1;
-    p_.messerGetroffen = false;
-    p_.ausfallTempo = {};
-    z_.spieler.stimAnteil = 0.0f;
-    z_.spieler.stimRest = 0.0f;
-    z_.spieler.inspektion = 0.0f;
-    z_.spieler.inspektionZurueck = 0.0f;
-    p_.ausruestungSperre = 0.0f;
-    melde(EreignisArt::WaffeZiehen, auge());
+    s_.player.adsRatio = 0.0f;
+    s_.player.sprintRatio = 0.0f;
+    s_.player.plateRatio = 0.0f;
+    s_.player.grenadeInHand = 0;
+    s_.player.grenadeCook = 0.0f;
+    s_.player.holdingBreath = false;
+    p_.knifeTime = -1.0f;
+    s_.player.knifeRatio = 0.0f;
+    s_.player.knifeEquipped = false;
+    s_.player.knifeStabKind = 0;
+    p_.knifeTarget = -1;
+    p_.knifeHit = false;
+    p_.lungeVel = {};
+    s_.player.stimRatio = 0.0f;
+    s_.player.stimRemaining = 0.0f;
+    s_.player.inspect = 0.0f;
+    s_.player.inspectReturn = 0.0f;
+    p_.equipmentCooldown = 0.0f;
+    emit(EventKind::WeaponDraw, eye());
 }
 
-void Spiel::beendeBodenPistole() {
-    if (p_.waffeVorBoden < BODEN_WAFFE_MARKIERUNG) return;
+void Game::endDownedPistol() {
+    if (p_.weaponBeforeDown < DOWNED_WEAPON_MARKER) return;
 
-    const int n = std::clamp(z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
-    const int zielSlot = std::clamp(p_.waffeVorBoden - BODEN_WAFFE_MARKIERUNG, 0, n - 1);
-    p_.waffeVorBoden = 0;
+    const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
+    const int targetSlot = std::clamp(p_.weaponBeforeDown - DOWNED_WEAPON_MARKER, 0, n - 1);
+    p_.weaponBeforeDown = 0;
 
-    p_.wechselZiel = -1;
-    p_.wechselZeit = 0.0f;
-    p_.wechselDauer = 0.0f;
-    p_.wechselGetauscht = false;
-    z_.spieler.wechselAnteil = 0.0f;
-    z_.waffe.laedtNach = false;
-    z_.waffe.nachladeAnteil = 0.0f;
+    p_.switchTarget = -1;
+    p_.switchTime = 0.0f;
+    p_.switchDuration = 0.0f;
+    p_.switchSwapped = false;
+    s_.player.swapRatio = 0.0f;
+    s_.weapon.reloading = false;
+    s_.weapon.reloadRatio = 0.0f;
 
-    if (p_.downedErsatzPistoleAktiv) {
-        const int schuesseBisher = z_.waffe.schussNummer;
-        waffen_[1] = p_.gesicherteSekundaerWaffe;
-        z_.waffenPlaetze[1] = p_.gesicherterSekundaerZustand;
-        z_.waffenPlaetze[1].schussNummer = schuesseBisher;
-        p_.downedErsatzPistoleAktiv = false;
-        if (z_.aktiveWaffe == 1) {
-            // Direkt übernehmen, damit tauscheWaffe() die gesicherte Sekundärwaffe nicht mit der Ersatz-Glock überschreibt.
-            waffe_ = waffen_[1];
-            z_.waffe = z_.waffenPlaetze[1];
+    if (p_.downedBackupPistolActive) {
+        const int shotsSoFar = s_.weapon.shotNumber;
+        weapons_[1] = p_.savedSecondaryWeapon;
+        s_.weaponSlots[1] = p_.savedSecondaryState;
+        s_.weaponSlots[1].shotNumber = shotsSoFar;
+        p_.downedBackupPistolActive = false;
+        if (s_.activeWeapon == 1) {
+            weapon_ = weapons_[1];
+            s_.weapon = s_.weaponSlots[1];
         }
     }
 
-    if (z_.aktiveWaffe != zielSlot) {
-        tauscheWaffe(zielSlot);
+    if (s_.activeWeapon != targetSlot) {
+        swapWeapon(targetSlot);
     } else {
-        waffe_ = waffen_[static_cast<std::size_t>(zielSlot)];
-        z_.waffe = z_.waffenPlaetze[static_cast<std::size_t>(zielSlot)];
-        syncWaffenZustand();
+        weapon_ = weapons_[static_cast<std::size_t>(targetSlot)];
+        s_.weapon = s_.weaponSlots[static_cast<std::size_t>(targetSlot)];
+        syncWeaponState();
     }
 
-    p_.schussUhr = p_.nachladeRest = 0.0f;
-    p_.schussImFeuerstoss = 0;
-    p_.schussWunsch = 0;
-    p_.messerZeit = -1.0f;
-    z_.spieler.messerAnteil = 0.0f;
-    z_.spieler.messerAusgeruestet = false;
-    z_.spieler.messerStichArt = 0;
-    p_.messerZiel = -1;
-    p_.messerGetroffen = false;
-    p_.ausfallTempo = {};
-    z_.spieler.zielAnteil = 0.0f;
+    p_.shotTimer = p_.reloadRem = 0.0f;
+    p_.shotInBurst = 0;
+    p_.shotQueued = 0;
+    p_.knifeTime = -1.0f;
+    s_.player.knifeRatio = 0.0f;
+    s_.player.knifeEquipped = false;
+    s_.player.knifeStabKind = 0;
+    p_.knifeTarget = -1;
+    p_.knifeHit = false;
+    p_.lungeVel = {};
+    s_.player.adsRatio = 0.0f;
 }
 
-bool Spiel::istBodenHandlungsfaehig() const {
-    const SpielerZustand& s = z_.spieler;
-    return !s.tot && s.amBodenLiegt && !s.ausgeblutet && s.aufhebeFortschritt <= 0.0f &&
-           istPistole(waffe_.klasse) && p_.wechselZiel < 0;
+bool Game::isDownedActionable() const {
+    const PlayerState& s = s_.player;
+    return !s.dead && s.downed && !s.bledOut && s.reviveProgress <= 0.0f &&
+           isPistol(weapon_.weaponClass) && p_.switchTarget < 0;
 }
 
 } // namespace milly

@@ -1,5 +1,5 @@
-// Absturz- & Freeze-Wächter sowie anonymer Diagnose-Upload (M6).
-// Header bleibt frei von <windows.h>, damit er problemlos mit raylib.h eingebunden werden kann.
+// Crash & freeze watchdog as well as anonymous diagnostics upload (M6).
+// Header stays free of <windows.h> so it can be included alongside raylib.h without conflicts.
 #pragma once
 
 #include <cstddef>
@@ -8,54 +8,54 @@
 
 namespace milly {
 
-struct DiagnoseKonfig {
-    std::string berichtOrdner;  // z. B. "output" (oder Test-Ausgabeordner)
-    std::string ausgangOrdner;  // z. B. "output/diagnose_ausgang"
-    std::string gesendetOrdner; // z. B. "output/diagnose_gesendet"
-    std::string apiUrl;         // z. B. "https://milly-api.example.com"
-    bool uploadErlaubt = false;
-    int freezeSchwelleMs = 8000;
+struct DiagnosticsConfig {
+    std::string reportDir;  // e.g. "output" (or test output directory)
+    std::string outboxDir;  // e.g. "output/diagnose_ausgang"
+    std::string sentDir;    // e.g. "output/diagnose_gesendet"
+    std::string apiUrl;     // e.g. "https://milly-api.example.com"
+    bool uploadAllowed = false;
+    int freezeThresholdMs = 8000;
 };
 
-void richteDiagnoseEin(const DiagnoseKonfig& konfig);
-void setzeDiagnoseUploadErlaubt(bool erlaubt);
-void setzeDiagnoseVersion(const std::string& version, const std::string& programmName, unsigned protokoll);
-void aktualisiereDiagnoseSystem(const std::string& gpu, const std::string& opengl, const std::string& grafikKurz);
+void initDiagnostics(const DiagnosticsConfig& config);
+void setDiagnosticsUploadAllowed(bool allowed);
+void setDiagnosticsVersion(const std::string& version, const std::string& appName, unsigned protocol);
+void updateDiagnosticsSystem(const std::string& gpu, const std::string& opengl, const std::string& graphicsShort);
 
-// Lock-free Phasen- und Herzschlag-Tracking für Absturz- & Freeze-Berichte.
-// Übergebene const char*-Zeiger müssen statische String-Literale sein.
-void waechterPhase(const char* phase);
-void waechterHerzschlag(const char* phase, const char* szene, const char* modus, int welle, std::uint64_t takt,
-                        int gegner, float frameMs, bool fokus, bool minimiert);
-void setzeWaechterLadeModus(bool aktiv);
+// Lock-free phase and heartbeat tracking for crash & freeze reports.
+// Passed const char* pointers must be static string literals.
+void watchdogPhase(const char* phase);
+void watchdogHeartbeat(const char* phase, const char* scene, const char* mode, int wave, std::uint64_t tick,
+                       int enemies, float frameMs, bool focused, bool minimized);
+void setWatchdogLoadingMode(bool active);
 
-// Pausiert die Freeze-Erkennung während blockierender Systemdialoge (z. B. MessageBox).
-struct WaechterPauseGuard {
-    WaechterPauseGuard();
-    ~WaechterPauseGuard();
-    WaechterPauseGuard(const WaechterPauseGuard&) = delete;
-    WaechterPauseGuard& operator=(const WaechterPauseGuard&) = delete;
+// Pauses freeze detection during blocking system dialogs (e.g. MessageBox).
+struct WatchdogPauseGuard {
+    WatchdogPauseGuard();
+    ~WatchdogPauseGuard();
+    WatchdogPauseGuard(const WatchdogPauseGuard&) = delete;
+    WatchdogPauseGuard& operator=(const WatchdogPauseGuard&) = delete;
 };
 
-void starteFreezeWaechter();
-void stoppeFreezeWaechter();
+void startFreezeWatchdog();
+void stopFreezeWatchdog();
 
-// Erkennt harte Vor-Sitzungs-Abbrüche ohne SEH anhand von sitzung_aktiv.txt und markiert den aktuellen Start.
-void pruefeVorherigeSitzungUndMarkiereStart();
-void beendeDiagnoseSitzungSauber();
+// Detects hard previous-session aborts without SEH via sitzung_aktiv.txt and marks the current start.
+void checkPreviousSessionAndMarkStart();
+void finishDiagnosticsSessionClean();
 
-// Sendet anonyme Berichte aus dem Ausgangsordner an POST /api/diagnose (ohne Bearer-Token).
-void sendeAusstehendeDiagnosenAsync();
-bool sendeAusstehendeDiagnosenSynchron(const std::string& ausgangOrdner, const std::string& apiUrl);
+// Sends anonymous reports from the outbox directory to POST /api/diagnose (without Bearer token).
+void sendPendingDiagnosticsAsync();
+bool sendPendingDiagnosticsSync(const std::string& outboxDir, const std::string& apiUrl);
 
-// Erzeugt einen anonymen Bericht bei ungefangener C++-Ausnahme in millyHaupt.
-void meldeAusnahmeBericht(const char* quelle, const char* meldung);
+// Generates an anonymous report on uncaught C++ exception in millyMain.
+void reportException(const char* source, const char* message);
 
-// --- Interne Hilfsfunktionen für client/message_win.cpp ---
-void fuegeDiagnoseKontextAn(char* ziel, std::size_t groesse);
-bool diagnoseUploadErlaubt();
-void stelleCrashBerichtInAusgangUndSende(const char* lokalTextDatei);
-bool initSymboleEinmalig();
-void formatiereAdresseMitSymbol(std::uint64_t adresse, char* ziel, std::size_t groesse);
+// --- Internal helpers for client/message_win.cpp ---
+void appendDiagnosticsContext(char* dest, std::size_t size);
+bool diagnosticsUploadAllowed();
+void queueCrashReportAndSend(const char* localTextFile);
+bool initSymbolsOnce();
+void formatAddressWithSymbol(std::uint64_t address, char* dest, std::size_t size);
 
 } // namespace milly

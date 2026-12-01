@@ -1,5 +1,5 @@
-// Schlanker, eingebauter HTTP/1.1-JSON-API-Server für Konten, Spielstände & Spiel-Tickets (M6).
-// Läuft im selben Prozess wie milly_server (hinter Nginx Proxy Manager mit HTTPS) ohne neue externe Bibliothek.
+// Lightweight built-in HTTP/1.1 JSON API server for accounts, saves & game tickets (M6).
+// Runs in the same process as milly_server (behind Nginx Proxy Manager with HTTPS) without new external libraries.
 #pragma once
 
 #include "core/diagnostics_memory.h"
@@ -15,45 +15,45 @@
 
 namespace milly {
 
-// Einfache, strikte JSON-Helfer (flache Objekte mit Strings/Zahlen/Bools) — auch vom Client genutzt.
+// Simple, strict JSON helpers (flat objects with strings/numbers/bools) — also used by the client.
 std::string jsonEscape(const std::string& text);
-bool jsonParseFlach(const std::string& json, std::unordered_map<std::string, std::string>& felder);
+bool jsonParseFlat(const std::string& json, std::unordered_map<std::string, std::string>& fields);
 
-class KontoApiServer {
+class AccountApiServer {
 public:
-    KontoApiServer(std::shared_ptr<KontoSpeicher> konten, const KoopServer* spielServer,
-                   std::shared_ptr<const Werte> werte, std::uint16_t udpPort = NETZ_STANDARD_PORT);
-    ~KontoApiServer();
+    AccountApiServer(std::shared_ptr<AccountStore> accounts, const CoopServer* gameServer,
+                     std::shared_ptr<const Values> values, std::uint16_t udpPort = NET_DEFAULT_PORT);
+    ~AccountApiServer();
 
-    KontoApiServer(const KontoApiServer&) = delete;
-    KontoApiServer& operator=(const KontoApiServer&) = delete;
+    AccountApiServer(const AccountApiServer&) = delete;
+    AccountApiServer& operator=(const AccountApiServer&) = delete;
 
-    // bindAdresse: z. B. "127.0.0.1" (lokale Tests) oder "0.0.0.0" (im Docker-Container; Host bindet an shim0).
-    // port == 0 wählt automatisch einen freien Port (für Tests).
-    bool starte(const std::string& bindAdresse, std::uint16_t port, std::string* fehler = nullptr);
-    void stoppe();
-    bool laeuft() const { return laeuft_.load(); }
+    // bindAddress: e.g. "127.0.0.1" (local tests) or "0.0.0.0" (in Docker container; host binds to shim0).
+    // port == 0 automatically selects a free port (for tests).
+    bool start(const std::string& bindAddress, std::uint16_t port, std::string* error = nullptr);
+    void stop();
+    bool running() const { return running_.load(); }
     std::uint16_t port() const { return port_; }
-    void setzeDiagnoseRateLimit(bool aktiv) { diagnose_.setzeRateLimit(aktiv); }
+    void setDiagnosticsRateLimit(bool active) { diagnostics_.setRateLimit(active); }
 
 private:
-    void acceptSchleife();
-    void behandleVerbindung(std::intptr_t sock, std::string peerIp);
-    void verarbeiteAnfrage(const std::string& methode, const std::string& pfad,
-                           const std::unordered_map<std::string, std::string>& header,
-                           const std::string& koerper, const std::string& quelleIp,
-                           int* statusCode, std::string* antwortJson);
+    void acceptLoop();
+    void handleConnection(std::intptr_t sock, std::string peerIp);
+    void processRequest(const std::string& method, const std::string& path,
+                        const std::unordered_map<std::string, std::string>& headers,
+                        const std::string& body, const std::string& sourceIp,
+                        int* statusCode, std::string* responseJson);
 
-    std::shared_ptr<KontoSpeicher> konten_;
-    DiagnoseSpeicher diagnose_;
-    const KoopServer* spielServer_ = nullptr;
-    std::shared_ptr<const Werte> werte_;
-    std::uint16_t udpPort_ = NETZ_STANDARD_PORT;
+    std::shared_ptr<AccountStore> accounts_;
+    DiagnosticsStore diagnostics_;
+    const CoopServer* gameServer_ = nullptr;
+    std::shared_ptr<const Values> values_;
+    std::uint16_t udpPort_ = NET_DEFAULT_PORT;
 
     std::intptr_t listenSock_ = -1;
     std::uint16_t port_ = 0;
-    std::atomic<bool> laeuft_{false};
-    std::atomic<int> aktiveWorker_{0};
+    std::atomic<bool> running_{false};
+    std::atomic<int> activeWorkers_{0};
     std::thread acceptThread_;
 };
 

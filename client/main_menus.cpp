@@ -1,6 +1,6 @@
-// Hauptprogramm der Darstellung: alle Menüs über dem fertigen Bild –
-// erster Start, Hauptmenü, Pause, Sandkasten, Koop, Lobby, Auswertung, Debug, Einstellungen,
-// Fortschritt, Profil, Klangprobe, Konto und Werkbank.
+// Main client menu layer: draw all menus over the rendered frame —
+// first run, main menu, pause, sandbox, co-op, lobby, results, debug, settings,
+// progress, profile, sound test, account, and workbench.
 #include "client/main_internal.h"
 
 #include "client/account_client.h"
@@ -26,21 +26,21 @@
 #include <filesystem>
 #include <fstream>
 
-namespace milly::haupt_intern {
+namespace milly::main_internal {
 
 namespace {
 
-std::string extrahiereHostKlein(std::string s) {
-    const std::size_t schema = s.find("://");
-    if (schema != std::string::npos) s.erase(0, schema + 3);
-    const std::size_t pfad = s.find('/');
-    if (pfad != std::string::npos) s.resize(pfad);
+std::string extractHostLower(std::string s) {
+    const std::size_t scheme = s.find("://");
+    if (scheme != std::string::npos) s.erase(0, scheme + 3);
+    const std::size_t path = s.find('/');
+    if (path != std::string::npos) s.resize(path);
     if (!s.empty() && s.front() == '[') {
-        const std::size_t zu = s.find(']');
-        if (zu != std::string::npos) s = s.substr(1, zu - 1);
+        const std::size_t close = s.find(']');
+        if (close != std::string::npos) s = s.substr(1, close - 1);
     } else {
-        const std::size_t doppel = s.find(':');
-        if (doppel != std::string::npos) s.resize(doppel);
+        const std::size_t colon = s.find(':');
+        if (colon != std::string::npos) s.resize(colon);
     }
     while (!s.empty() && s.back() == '.') s.pop_back();
     for (char& c : s) {
@@ -49,7 +49,7 @@ std::string extrahiereHostKlein(std::string s) {
     return s;
 }
 
-bool istIpOderLocalhost(const std::string& host) {
+bool isIpOrLocalhost(const std::string& host) {
     if (host.empty() || host == "localhost" || host.find(':') != std::string::npos) return true;
     for (char c : host) {
         if ((c < '0' || c > '9') && c != '.') return false;
@@ -57,1011 +57,1006 @@ bool istIpOderLocalhost(const std::string& host) {
     return true;
 }
 
-std::string uebergeordneteDomain(const std::string& host) {
-    const std::size_t punkt = host.find('.');
-    if (punkt == std::string::npos) return {};
-    const std::string rest = host.substr(punkt + 1);
+std::string parentDomain(const std::string& host) {
+    const std::size_t dot = host.find('.');
+    if (dot == std::string::npos) return {};
+    const std::string rest = host.substr(dot + 1);
     return rest.find('.') != std::string::npos ? rest : std::string{};
 }
 
-bool passtServerZuKontoApi(const std::string& koopServer, const std::string& kontoApi) {
-    const std::string sHost = extrahiereHostKlein(koopServer);
-    const std::string aHost = extrahiereHostKlein(kontoApi);
+bool serverMatchesAccountApi(const std::string& coopServer, const std::string& accountApi) {
+    const std::string sHost = extractHostLower(coopServer);
+    const std::string aHost = extractHostLower(accountApi);
     if (sHost.empty() || aHost.empty()) return false;
     if (sHost == aHost) return true;
-    if (istIpOderLocalhost(sHost) || istIpOderLocalhost(aHost)) return false;
-    const std::string sParent = uebergeordneteDomain(sHost);
-    const std::string aParent = uebergeordneteDomain(aHost);
+    if (isIpOrLocalhost(sHost) || isIpOrLocalhost(aHost)) return false;
+    const std::string sParent = parentDomain(sHost);
+    const std::string aParent = parentDomain(aHost);
     if (!sParent.empty() && sParent == aHost) return true;
     if (!aParent.empty() && aParent == sHost) return true;
     return !sParent.empty() && sParent == aParent;
 }
 
-void oeffneFortschrittMenue(AppZustand& a) {
-    if (a.fortschrittAn) aktualisiereAufgaben(a.fortschritt, *a.werte, a.heute());
-    a.ui.fortschrittOffen = true;
-    a.protokoll.zeile("Fortschritt-Menü geöffnet");
+void openProgressMenu(AppState& a) {
+    if (a.progressOn) refreshChallenges(a.progress, *a.values, a.today());
+    a.ui.progressOpen = true;
+    a.log.line("Progress menu opened");
 }
 
-void oeffneEinstellungenMenue(AppZustand& a) {
-    a.ui.menueOffen = true;
-    if (a.tonGeraete.empty()) a.tonGeraete = Ton::ausgabeGeraete();
+void openSettingsMenu(AppState& a) {
+    a.ui.settingsOpen = true;
+    if (a.audioDevices.empty()) a.audioDevices = Audio::outputDevices();
 }
 
-void oeffneKontoOderReiter(AppZustand& a) {
-    if (a.online.aktiv) {
-        a.menue->setzeEinstellungenReiter(4);
-        oeffneEinstellungenMenue(a);
+void openAccountOrTab(AppState& a) {
+    if (a.online.active) {
+        a.menu->setSettingsTab(4);
+        openSettingsMenu(a);
     } else {
-        a.online.kontoOffen = true;
-        a.online.kontoBeimStart = false;
-        a.kontoClient->loescheFehler();
+        a.online.accountOpen = true;
+        a.online.accountAtStartup = false;
+        a.accountClient->clearError();
     }
 }
 
-void zeichneStartUndHauptmenue(AppZustand& a, FrameKontext& f) {
-    if (a.ui.imHauptmenue && a.ui.ersterStartOffen) {
-        // M5d, Schritt 17.5: erst Maus, Sichtfeld und Name, dann das Hauptmenü.
-        const ErsterStartErgebnis es = a.menue->zeichneErsterStart(a.einstellungen);
-        if (es.geaendert) a.einstellungen.begrenze();
-        if (es.fertig) {
-            a.ui.ersterStartOffen = false;
-            a.einstellungen.begrenze();
-            a.sichereEinstellungen();
-            if (a.tonAn) a.ton->spiele(Klang::MenueKlick);
-            a.protokoll.zeile("Erster Start abgeschlossen: Empfindlichkeit %.2f, Sichtfeld %.0f Grad, Name \"%s\"",
-                              a.einstellungen.mausEmpfindlichkeit, a.einstellungen.sichtfeld, a.einstellungen.spielerName.c_str());
+void drawStartAndMainMenu(AppState& a, FrameContext& f) {
+    if (a.ui.inMainMenu && a.ui.firstRunOpen) {
+        // First run: mouse sensitivity, FOV, and player name before main menu.
+        const FirstRunResult fr = a.menu->drawFirstRun(a.settings);
+        if (fr.changed) a.settings.clamp();
+        if (fr.done) {
+            a.ui.firstRunOpen = false;
+            a.settings.clamp();
+            a.saveSettingsNow();
+            if (a.audioOn) a.audio->play(SoundId::MenuClick);
+            a.log.line("First run completed: sensitivity %.2f, FOV %.0f deg, name \"%s\"",
+                       a.settings.mouseSensitivity, a.settings.fov, a.settings.playerName.c_str());
         }
         return;
     }
 
-    if (a.ui.imHauptmenue && a.online.kontoOffen) {
-        // M6: Anmelden, Konto erstellen, Offline spielen oder Abmelden.
-        KontoMenueDaten kd;
-        kd.angemeldet = a.online.aktiv;
-        kd.arbeitet = a.kontoClient->arbeitet();
-        kd.beimStart = a.online.kontoBeimStart;
-        kd.kontoName = a.kontoClient->benutzerName();
-        kd.statusText = Tw(a.kontoClient->statusText());
-        kd.fehler = Tw(a.kontoClient->fehler());
-        kd.apiUrl = a.einstellungen.kontoApi;
-        const KontoMenueErgebnis ke = a.menue->zeichneKonto(kd);
-        // Die Adresse aus dem Fenster gilt; gespeichert wird sie erst nach erfolgreicher Anmeldung (holeKontoAntworten).
-        if (ke.anmelden) a.kontoClient->anmelden(ke.apiUrl, ke.name, ke.passwort);
-        if (ke.registrieren) a.kontoClient->registriere(ke.apiUrl, ke.name, ke.passwort);
-        if (ke.abmelden) {
-            a.kontoClient->abmelden();
-            a.wechselZuOffline();
-            a.online.kontoOffen = false;
-            a.online.kontoBeimStart = false;
-            a.ui.meldung = Tw("Signed out – local offline save data active");
-            a.ui.meldungFarbe = Color{255, 222, 110, 255};
-            a.ui.meldungBis = f.laufzeit + 3.5;
+    if (a.ui.inMainMenu && a.online.accountOpen) {
+        // Account menu: sign in, register, play offline, or sign out.
+        AccountMenuData ad;
+        ad.loggedIn = a.online.active;
+        ad.working = a.accountClient->isWorking();
+        ad.atStartup = a.online.accountAtStartup;
+        ad.accountName = a.accountClient->username();
+        ad.statusText = Tw(a.accountClient->statusText());
+        ad.error = Tw(a.accountClient->error());
+        ad.apiUrl = a.settings.accountApi;
+        const AccountMenuResult ar = a.menu->drawAccount(ad);
+        // Address from the dialog applies; saved only after successful login (pollAccountResponses).
+        if (ar.login) a.accountClient->login(ar.apiUrl, ar.name, ar.password);
+        if (ar.registerAccount) a.accountClient->registerAccount(ar.apiUrl, ar.name, ar.password);
+        if (ar.logout) {
+            a.accountClient->logout();
+            a.switchToOffline();
+            a.online.accountOpen = false;
+            a.online.accountAtStartup = false;
+            a.ui.message = Tw("Signed out – local offline save data active");
+            a.ui.messageColor = Color{255, 222, 110, 255};
+            a.ui.messageUntil = f.runtime + 3.5;
         }
-        if (ke.offlineSpielen || ke.schliessen) {
-            a.online.kontoOffen = false;
-            a.online.kontoBeimStart = false;
-            a.kontoClient->loescheFehler();
+        if (ar.playOffline || ar.close) {
+            a.online.accountOpen = false;
+            a.online.accountAtStartup = false;
+            a.accountClient->clearError();
         }
         return;
     }
 
-    if (!(a.ui.imHauptmenue && !a.wb.offen && !a.ui.menueOffen && !a.ui.klangprobeOffen && !a.ui.fortschrittOffen &&
-          !a.ui.profilOffen && !f.koopOverlay && !a.wb.blendetAus &&
-          (a.ui.werkbankNachFahrt < 0 || (a.ui.hauptmenueBlendetAus && a.ui.hauptmenueUiAlpha > 0.005f)))) {
+    if (!(a.ui.inMainMenu && !a.wb.open && !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.progressOpen &&
+          !a.ui.profileOpen && !f.coopOverlay && !a.wb.fadingOut &&
+          (a.ui.workbenchAfterGlide < 0 || (a.ui.mainMenuFadingOut && a.ui.mainMenuUiAlpha > 0.005f)))) {
         return;
     }
 
-    const bool blendetGeradeAus = a.ui.werkbankNachFahrt >= 0 && a.ui.hauptmenueBlendetAus;
-    bool zeichneJetzt = true;
-    if (!blendetGeradeAus && a.ui.hauptmenueEigeneBlende && a.ui.hauptmenueUiAlpha < 1.0f) {
-        // Beim Rückweg von der Werkbank kurz warten, bis die Kamera über die Mitte geschwenkt ist,
-        // dann das Hauptmenü weich in ~0,15 s einblenden.
-        if (a.ui.menueKamera.anteil() >= 0.52f || a.ui.menueKamera.angekommen()) {
-            a.ui.hauptmenueUiAlpha = std::min(1.0f, a.ui.hauptmenueUiAlpha + f.uiDt / UI_BLEND_DAUER);
+    const bool currentlyFadingOut = a.ui.workbenchAfterGlide >= 0 && a.ui.mainMenuFadingOut;
+    bool drawNow = true;
+    if (!currentlyFadingOut && a.ui.mainMenuOwnFade && a.ui.mainMenuUiAlpha < 1.0f) {
+        // When returning from the workbench, wait until the camera passes the midpoint,
+        // then fade the main menu in smoothly over ~0.15 s.
+        if (a.ui.menuCamera.ratio() >= 0.52f || a.ui.menuCamera.arrived()) {
+            a.ui.mainMenuUiAlpha = std::min(1.0f, a.ui.mainMenuUiAlpha + f.uiDt / UI_FADE_DURATION);
         } else {
-            zeichneJetzt = false;
+            drawNow = false;
         }
     }
-    if (!zeichneJetzt) return;
+    if (!drawNow) return;
 
-    HauptmenueDaten hd;
-    hd.werte = a.werte.get();
-    hd.fortschritt = a.fortschrittAn ? &a.fortschritt : nullptr;
-    hd.waffe = Tw(a.werte->grundwaffe(a.spielerLoadout.primaer).name);
-    if (a.fortschrittAn) hd.waffenLevel = waffenLevel(a.werte->fortschritt, a.fortschritt.waffe(a.spielerLoadout.primaer).xp).level;
-    hd.online = a.online.aktiv;
-    hd.kontoName = a.kontoClient->benutzerName();
-    if (a.o.testBild == "main_menu_online") {
-        // Testbild: so sieht die Profilkarte angemeldet aus (ohne Konto und ohne Netz).
-        hd.online = true;
-        hd.kontoName = "Testspieler";
+    MainMenuData md;
+    md.values = a.values.get();
+    md.progress = a.progressOn ? &a.progress : nullptr;
+    md.weapon = Tw(a.values->baseWeapon(a.playerLoadout.primary).name);
+    if (a.progressOn) md.weaponLevel = weaponLevel(a.values->progress, a.progress.weapon(a.playerLoadout.primary).xp).level;
+    md.online = a.online.active;
+    md.accountName = a.accountClient->username();
+    if (a.o.testImage == "main_menu_online") {
+        // Test image: how the profile card looks when signed in (without account or network).
+        md.online = true;
+        md.accountName = "Testspieler";
     }
-    hd.aussehen = &a.bauSpeicher.aussehen;
-    hd.profilTexturen = &a.zeichner->skinVorschauTexturen();
-    hd.hardcore = &a.hardcoreModus;
-    hd.gesperrt = blendetGeradeAus;
-    hd.ohneEigenesEinblenden = a.ui.hauptmenueEigeneBlende || blendetGeradeAus;
-    // In einem Paket für Freunde steht auch der Stand (Datum der Veröffentlichung) dabei.
-    hd.stand = a.paketVersion.empty()
-                   ? std::string(TextFormat(Tw("Milly  ·  M6  ·  Network v%u"), static_cast<unsigned>(NETZ_PROTOKOLL_VERSION)))
-                   : std::string(TextFormat(Tw("Milly  ·  M6  ·  %s  ·  Network v%u"), a.paketVersion.c_str(),
-                                            static_cast<unsigned>(NETZ_PROTOKOLL_VERSION)));
-    // Erst schwenkt die Kamera steiler auf den Taktik-Tisch (~0,35 s), Hauptmenü blendet weich aus (~0,15 s).
-    auto oeffneWerkbank = [&](int reiter) {
-        if (a.fortschrittAn && !a.online.aktiv) aktualisiereAufgaben(a.fortschritt, *a.werte, a.heute());
-        a.wb.loadout = wirksamesLoadout(a.spielerLoadout, *a.werte, a.sperre);
-        a.wb.waffe = a.wb.loadout.primaer;
-        a.wb.rueckWaffe = a.wb.waffe;
-        a.wb.ansicht = WerkbankAnsicht{};
-        setzeWerkbankBuehnenModus(a.wb.ansicht, WerkbankBuehnenModus::Loadout, true);
-        a.ui.werkbankNachFahrt = reiter;
-        a.ui.hauptmenueBlendetAus = true;
-        a.ui.hauptmenueEigeneBlende = true;
-        a.wb.blendetAus = false;
-        if (a.tonAn && a.live) a.ton->spiele(Klang::WerkbankOeffnen);
+    md.appearance = &a.buildStore.appearance;
+    md.profileTextures = &a.renderer->skinPreviewTextures();
+    md.hardcore = &a.hardcoreMode;
+    md.locked = currentlyFadingOut;
+    md.skipFadeIn = a.ui.mainMenuOwnFade || currentlyFadingOut;
+    md.versionText = a.packageVersion.empty()
+                     ? std::string(TextFormat(Tw("Milly  ·  M6  ·  Network v%u"), static_cast<unsigned>(NET_PROTOCOL_VERSION)))
+                     : std::string(TextFormat(Tw("Milly  ·  M6  ·  %s  ·  Network v%u"), a.packageVersion.c_str(),
+                                              static_cast<unsigned>(NET_PROTOCOL_VERSION)));
+    // Camera glides onto tactical table (~0.35 s), main menu fades out smoothly (~0.15 s).
+    auto openWorkbench = [&](int tab) {
+        if (a.progressOn && !a.online.active) refreshChallenges(a.progress, *a.values, a.today());
+        a.wb.loadout = effectiveLoadout(a.playerLoadout, *a.values, a.lock);
+        a.wb.weapon = a.wb.loadout.primary;
+        a.wb.returnWeapon = a.wb.weapon;
+        a.wb.view = WorkbenchView{};
+        setWorkbenchStageMode(a.wb.view, WorkbenchStageMode::Loadout, true);
+        a.ui.workbenchAfterGlide = tab;
+        a.ui.mainMenuFadingOut = true;
+        a.ui.mainMenuOwnFade = true;
+        a.wb.fadingOut = false;
+        if (a.audioOn && a.live) a.audio->play(SoundId::WorkbenchOpen);
     };
-    if (a.ui.hauptmenueUiAlpha < 0.999f || blendetGeradeAus) {
-        a.menue->setzeUiDeckkraft(sanft(a.ui.hauptmenueUiAlpha), !blendetGeradeAus);
+    if (a.ui.mainMenuUiAlpha < 0.999f || currentlyFadingOut) {
+        a.menu->setUiAlpha(smoothstep(a.ui.mainMenuUiAlpha), !currentlyFadingOut);
     }
-    MenueAktion hauptAktion = a.menue->zeichneHauptmenue(hd);
-    if (!blendetGeradeAus && a.test.testHauptAktion != MenueAktion::Keine) {
-        hauptAktion = a.test.testHauptAktion; // ein Testschalter „klickt“ diesen Eintrag
-        a.test.testHauptAktion = MenueAktion::Keine;
+    MenuAction mainAction = a.menu->drawMainMenu(md);
+    if (!currentlyFadingOut && a.test.testMainAction != MenuAction::None) {
+        mainAction = a.test.testMainAction; // test switch simulates clicking this item
+        a.test.testMainAction = MenuAction::None;
     }
-    if (blendetGeradeAus) return;
+    if (currentlyFadingOut) return;
 
-    switch (hauptAktion) {
-    case MenueAktion::Spielen:
-        a.setzeSandkasten(false);
-        if (a.online.aktiv) {
-            // Online-Solo: cheat-sicherer privater Raum auf dem NAS (startet direkt ohne Lobby).
-            a.online.soloStartet = true;
-            a.kontoClient->holeSpielTicket(SpielModusWunsch::Solo, false, {}, a.hardcoreModus);
-            a.ui.meldung = Tw("Starting Online Solo on the server …");
-            a.ui.meldungFarbe = Color{130, 225, 255, 255};
-            a.ui.meldungBis = f.laufzeit + 6.0;
+    switch (mainAction) {
+    case MenuAction::Play:
+        a.setSandbox(false);
+        if (a.online.active) {
+            // Online Solo: cheat-safe private room on the server (starts directly without lobby).
+            a.online.soloStarting = true;
+            a.accountClient->requestGameTicket(GameModeRequest::Solo, false, {}, a.hardcoreMode);
+            a.ui.message = Tw("Starting Online Solo on the server …");
+            a.ui.messageColor = Color{130, 225, 255, 255};
+            a.ui.messageUntil = f.runtime + 6.0;
         } else {
-            a.szenenWechsel = 3;
+            a.sceneSwitch = 3;
         }
         break;
-    case MenueAktion::Schiessstand:
-        a.setzeSandkasten(false);
-        a.wb.schiessstandTest = SchiessstandTest{};
-        a.wb.schiessstandTest.herkunft = SchiessstandHerkunft::Hauptmenue;
-        a.wb.schiessstandTest.beginnt = true;
-        a.wb.schiessstandTest.hauptSeite = a.menue->hauptmenueSeite();
-        a.szenenWechsel = 1;
+    case MenuAction::Range:
+        a.setSandbox(false);
+        a.wb.rangeTest = RangeTestState{};
+        a.wb.rangeTest.origin = RangeOrigin::MainMenu;
+        a.wb.rangeTest.starting = true;
+        a.wb.rangeTest.mainPage = a.menu->mainMenuPage();
+        a.sceneSwitch = 1;
         break;
-    case MenueAktion::Sandkasten:
-        a.setzeSandkasten(true);
-        a.szenenWechsel = 3; // Normale Wellen-Runde auf dem Industriegelände mit allem frei
+    case MenuAction::Sandbox:
+        a.setSandbox(true);
+        a.sceneSwitch = 3; // Normal wave round on industrial map with everything unlocked
         break;
-    case MenueAktion::Koop:
-        a.ui.koopVerbindenOffen = true;
-        if (a.online.aktiv) a.kontoClient->frageRaeumeAb();
-        if (a.echtesSpielen && !a.o.keinUpdate && !a.paketVersion.empty()) fordereUpdatePruefungAn(false);
+    case MenuAction::Coop:
+        a.ui.coopConnectOpen = true;
+        if (a.online.active) a.accountClient->fetchRooms();
+        if (a.realPlay && !a.o.noUpdate && !a.packageVersion.empty()) requestUpdateCheck(false);
         break;
-    case MenueAktion::Konto: oeffneKontoOderReiter(a); break;
-    case MenueAktion::Profil:
-        a.ui.profilOffen = true;
-        a.menue->oeffneProfil(a.menue->profilReiter());
+    case MenuAction::Account: openAccountOrTab(a); break;
+    case MenuAction::Profile:
+        a.ui.profileOpen = true;
+        a.menu->openProfile(a.menu->profileTab());
         break;
-    case MenueAktion::Werkbank: oeffneWerkbank(0); break;
-    case MenueAktion::Fortschritt: oeffneFortschrittMenue(a); break;
-    case MenueAktion::Einstellungen: oeffneEinstellungenMenue(a); break;
-    case MenueAktion::Beenden: f.beendenGewuenscht = true; break;
+    case MenuAction::Workbench: openWorkbench(0); break;
+    case MenuAction::Progress: openProgressMenu(a); break;
+    case MenuAction::Settings: openSettingsMenu(a); break;
+    case MenuAction::Quit: f.quitRequested = true; break;
     default: break;
     }
 }
 
-void zeichnePauseMenue(AppZustand& a, FrameKontext& f) {
-    if (!(a.ui.pauseOffen && !a.wb.offen && !a.ui.menueOffen && !a.ui.klangprobeOffen && !a.ui.fortschrittOffen)) return;
+void drawPauseMenu(AppState& a, FrameContext& f) {
+    if (!(a.ui.pauseOpen && !a.wb.open && !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.progressOpen)) return;
 
-    PauseDaten pd;
-    pd.koop = f.echtesKoopImSpiel;
-    const WellenZustand& pw = a.welt->zustand().spiel.wellen;
-    pd.rundeLaeuft = *a.szene == Szene::Wellen && pw.phase != WellenPhase::Ende && pw.phase != WellenPhase::Aus;
-    pd.sandkasten = a.sandkasten && *a.szene == Szene::Wellen && !f.koopImSpiel;
-    if (*a.szene == Szene::Wellen) {
-        pd.ort = f.koopImSpiel ? (a.koop->istSolo() ? "Online-Solo" : "Koop")
-                               : (a.sandkasten ? Tw("Sandbox") : Tw("Wave Mode (Offline)"));
-        if (f.echtesKoopImSpiel && !a.koop->raumCode().empty() && a.koop->raumCode() != "LOKAL" && a.koop->raumCode() != "SOLO") {
-            pd.ort += Tw("  ·  Room ") + a.koop->raumCode();
+    PauseData pd;
+    pd.coop = f.realCoopInGame;
+    const WaveState& pw = a.world->state().game.waves;
+    pd.roundRunning = *a.scene == Scene::Waves && pw.phase != WavePhase::End && pw.phase != WavePhase::Off;
+    pd.sandbox = a.sandbox && *a.scene == Scene::Waves && !f.coopInGame;
+    if (*a.scene == Scene::Waves) {
+        pd.location = f.coopInGame ? (a.coop->isSolo() ? "Online-Solo" : "Co-op")
+                                   : (a.sandbox ? Tw("Sandbox") : Tw("Wave Mode (Offline)"));
+        if (f.realCoopInGame && !a.coop->roomCode().empty() && a.coop->roomCode() != "LOCAL" && a.coop->roomCode() != "SOLO") {
+            pd.location += Tw("  ·  Room ") + a.coop->roomCode();
         }
-        if (pw.welle >= 1) pd.ort += Tw("  ·  Wave ") + std::to_string(pw.welle);
-        if (pw.pausiert) pd.ort += Tw("  ·  Waves stopped");
+        if (pw.wave >= 1) pd.location += Tw("  ·  Wave ") + std::to_string(pw.wave);
+        if (pw.paused) pd.location += Tw("  ·  Waves stopped");
     } else {
-        pd.ort = *a.szene == Szene::Schiessstand ? (a.sandkasten ? Tw("Sandbox (Shooting Range)") : Tw("Shooting Range")) : Tw("Test Map");
+        pd.location = *a.scene == Scene::Range ? (a.sandbox ? Tw("Sandbox (Shooting Range)") : Tw("Shooting Range")) : Tw("Test Map");
     }
-    MenueAktion pauseAktion = a.menue->zeichnePause(pd);
-    if (a.test.testPauseAktion != MenueAktion::Keine) {
-        pauseAktion = a.test.testPauseAktion; // ein Testschalter „klickt“ diesen Eintrag
-        a.test.testPauseAktion = MenueAktion::Keine;
+    MenuAction pauseAction = a.menu->drawPause(pd);
+    if (a.test.testPauseAction != MenuAction::None) {
+        pauseAction = a.test.testPauseAction; // test switch simulates clicking this item
+        a.test.testPauseAction = MenuAction::None;
     }
-    switch (pauseAktion) {
-    case MenueAktion::Weiter: a.ui.pauseOffen = false; break;
-    case MenueAktion::SandkastenMenue:
-        a.ui.pauseOffen = false;
-        a.ui.sandkastenMenueOffen = true;
+    switch (pauseAction) {
+    case MenuAction::Resume: a.ui.pauseOpen = false; break;
+    case MenuAction::SandboxMenu:
+        a.ui.pauseOpen = false;
+        a.ui.sandboxMenuOpen = true;
         break;
-    case MenueAktion::Fortschritt: oeffneFortschrittMenue(a); break;
-    case MenueAktion::Einstellungen: oeffneEinstellungenMenue(a); break;
-    case MenueAktion::RundeBeenden:
-        a.ui.pauseOffen = false;
-        a.ui.sandkastenMenueOffen = false;
-        if (f.echtesKoopImSpiel) {
-            if (!a.koop->allesFrei() && !a.koop->mitKonto()) a.beendeRunde("Koop verlassen");
-            a.koop->trenne();
-            a.online.soloPauseGesendet = false;
-            if (a.online.aktiv) a.kontoClient->ladeProfilNeu();
-            a.szenenWechsel = 4;
-        } else if (f.koopImSpiel && a.koop->istSolo()) {
-            a.online.soloPauseGesendet = false;
-            a.koop->beendeRundeAufServer();
-            if (a.tonAn) a.ton->spiele(Klang::AkzentEnde);
-            a.protokoll.zeile("Online-Solo: Runde beendet (Pause-Menü)");
-        } else if (a.welt->spiel() && *a.szene == Szene::Wellen &&
-                   a.welt->zustand().spiel.wellen.phase != WellenPhase::Aus &&
-                   a.welt->zustand().spiel.wellen.phase != WellenPhase::Ende) {
-            a.welt->spiel()->beendeRundeJetzt();
-            a.welt->aktualisiereZustand();
-            a.vorher = a.welt->zustand();
-            // Sofort buchen (nicht erst im nächsten Takt): Hinter der Auswertung steht die Welt dann still,
-            // damit die Gegner nicht weiter auf den lebenden Spieler schießen.
-            a.beendeRunde("Runde beendet (Pause-Menü)");
-            a.fortschrittPhase = a.welt->zustand().spiel.wellen.phase;
-            a.ui.rundeVonHandBeendet = true;
-            if (a.tonAn) a.ton->spiele(Klang::AkzentEnde);
-            a.protokoll.zeile("Runde beendet (Pause-Menü, Takt %llu)", static_cast<unsigned long long>(a.welt->zustand().takt));
+    case MenuAction::Progress: openProgressMenu(a); break;
+    case MenuAction::Settings: openSettingsMenu(a); break;
+    case MenuAction::EndRound:
+        a.ui.pauseOpen = false;
+        a.ui.sandboxMenuOpen = false;
+        if (f.realCoopInGame) {
+            if (!a.coop->allUnlocked() && !a.coop->withAccount()) a.finishRound("Left co-op");
+            a.coop->disconnect();
+            a.online.soloPauseSent = false;
+            if (a.online.active) a.accountClient->reloadProfile();
+            a.sceneSwitch = 4;
+        } else if (f.coopInGame && a.coop->isSolo()) {
+            a.online.soloPauseSent = false;
+            a.coop->endRoundOnServer();
+            if (a.audioOn) a.audio->play(SoundId::StingerEnd);
+            a.log.line("Online Solo: round ended (pause menu)");
+        } else if (a.world->game() && *a.scene == Scene::Waves &&
+                   a.world->state().game.waves.phase != WavePhase::Off &&
+                   a.world->state().game.waves.phase != WavePhase::End) {
+            a.world->game()->endRoundNow();
+            a.world->refreshState();
+            a.prev = a.world->state();
+            // Commit immediately so enemies don't keep shooting the living player behind the results screen.
+            a.finishRound("Round ended (pause menu)");
+            a.progressPhase = a.world->state().game.waves.phase;
+            a.ui.roundManuallyEnded = true;
+            if (a.audioOn) a.audio->play(SoundId::StingerEnd);
+            a.log.line("Round ended (pause menu, tick %llu)", static_cast<unsigned long long>(a.world->state().tick));
         } else {
-            // Schießstand, Testmap oder Wellen ohne aktive Phase: direkt ins Hauptmenü.
-            a.szenenWechsel = 4;
+            // Range, test map, or waves without active phase: go directly to main menu.
+            a.sceneSwitch = 4;
         }
         break;
-    case MenueAktion::Hauptmenue:
-        if (a.koop->aktiv()) {
-            if (!a.koop->allesFrei() && !a.koop->mitKonto()) a.beendeRunde("Koop verlassen");
-            a.koop->trenne();
-            a.online.soloPauseGesendet = false;
-            if (a.online.aktiv) a.kontoClient->ladeProfilNeu();
+    case MenuAction::MainMenu:
+        if (a.coop->isActive()) {
+            if (!a.coop->allUnlocked() && !a.coop->withAccount()) a.finishRound("Left co-op");
+            a.coop->disconnect();
+            a.online.soloPauseSent = false;
+            if (a.online.active) a.accountClient->reloadProfile();
         }
-        a.szenenWechsel = 4;
+        a.sceneSwitch = 4;
         break;
-    case MenueAktion::Beenden: f.beendenGewuenscht = true; break;
+    case MenuAction::Quit: f.quitRequested = true; break;
     default: break;
     }
 }
 
-void zeichneSandkastenMenue(AppZustand& a, const FrameKontext& f) {
-    if (!(a.ui.sandkastenMenueOffen && a.sandkasten && a.istSpiel && *a.szene == Szene::Wellen && a.welt->spiel() &&
-          !a.wb.offen && !a.ui.menueOffen && !a.ui.klangprobeOffen && !a.ui.fortschrittOffen && !a.ui.pauseOffen &&
-          !a.ui.auswertungOffen)) {
+void drawSandboxMenu(AppState& a, const FrameContext& f) {
+    if (!(a.ui.sandboxMenuOpen && a.sandbox && a.isGame && *a.scene == Scene::Waves && a.world->game() &&
+          !a.wb.open && !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.progressOpen && !a.ui.pauseOpen &&
+          !a.ui.resultsOpen)) {
         return;
     }
-    Spiel& sp = *a.welt->spiel();
-    const SpielZustand& sz = sp.zustand();
-    SandkastenDaten sd;
-    sd.aktuelleWelle = sz.wellen.welle;
-    sd.phase = sz.wellen.phase;
-    sd.gegnerLebend = sp.lebendeSoldaten();
-    sd.gegnerUebrig = sz.wellen.uebrig;
-    sd.wellenPausiert = sp.wellenPausiert();
-    sd.unverwundbar = sp.istUnverwundbar();
-    const SandkastenErgebnis sk = a.menue->zeichneSandkasten(sd);
-    bool weltAktualisiert = false;
-    if (sk.welleStarten > 0) {
-        sp.springeZuWelle(sk.welleStarten);
-        weltAktualisiert = true;
-        a.ui.meldung = Tw("Sandbox: Wave ") + std::to_string(sk.welleStarten) + Tw(" started");
-        a.ui.meldungFarbe = Color{255, 222, 110, 255};
-        a.ui.meldungBis = f.laufzeit + 2.5;
+    Game& game = *a.world->game();
+    const GameState& gs = game.state();
+    SandboxData sd;
+    sd.currentWave = gs.waves.wave;
+    sd.phase = gs.waves.phase;
+    sd.enemiesAlive = game.livingSoldiers();
+    sd.enemiesRemaining = gs.waves.left;
+    sd.wavesPaused = game.wavesPaused();
+    sd.invulnerable = game.isInvulnerable();
+    const SandboxResult sr = a.menu->drawSandbox(sd);
+    bool worldUpdated = false;
+    if (sr.startWave > 0) {
+        game.jumpToWave(sr.startWave);
+        worldUpdated = true;
+        a.ui.message = Tw("Sandbox: Wave ") + std::to_string(sr.startWave) + Tw(" started");
+        a.ui.messageColor = Color{255, 222, 110, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
     }
-    if (sk.naechsteWelle) {
-        sp.ueberspringeWelle();
-        weltAktualisiert = true;
-        a.ui.meldung = Tw("Sandbox: Wave ") + std::to_string(sp.zustand().wellen.welle) + Tw(" started");
-        a.ui.meldungFarbe = Color{255, 222, 110, 255};
-        a.ui.meldungBis = f.laufzeit + 2.5;
+    if (sr.nextWave) {
+        game.skipWave();
+        worldUpdated = true;
+        a.ui.message = Tw("Sandbox: Wave ") + std::to_string(game.state().waves.wave) + Tw(" started");
+        a.ui.messageColor = Color{255, 222, 110, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
     }
-    if (sk.wellenPauseUmschalten) {
-        const bool neu = !sp.wellenPausiert();
-        sp.setzeWellenPausiert(neu);
-        weltAktualisiert = true;
-        a.ui.meldung = neu ? Tw("Sandbox: Waves stopped") : Tw("Sandbox: Waves resumed");
-        a.ui.meldungFarbe = Color{255, 222, 110, 255};
-        a.ui.meldungBis = f.laufzeit + 2.5;
+    if (sr.toggleWavesPause) {
+        const bool next = !game.wavesPaused();
+        game.setWavesPaused(next);
+        worldUpdated = true;
+        a.ui.message = next ? Tw("Sandbox: Waves stopped") : Tw("Sandbox: Waves resumed");
+        a.ui.messageColor = Color{255, 222, 110, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
     }
-    if (sk.gegnerSpawnen >= 0 && sk.gegnerSpawnen < GEGNER_TYPEN) {
-        const auto typ = static_cast<GegnerTyp>(sk.gegnerSpawnen);
-        const int nr = (typ == GegnerTyp::KommandantVex)
-                           ? sp.spawneVexImSandkasten(1, false)
-                           : sp.spawneGegnerImSandkasten(typ);
-        weltAktualisiert = true;
-        if (nr < 0) {
-            a.ui.meldung = (typ == GegnerTyp::KommandantVex)
+    if (sr.spawnEnemy >= 0 && sr.spawnEnemy < ENEMY_TYPE_COUNT) {
+        const auto type = static_cast<EnemyType>(sr.spawnEnemy);
+        const int idx = (type == EnemyType::CommanderVex)
+                            ? game.spawnVexInSandbox(1, false)
+                            : game.spawnEnemyInSandbox(type);
+        worldUpdated = true;
+        if (idx < 0) {
+            a.ui.message = (type == EnemyType::CommanderVex)
                                ? Tw("Commander VEX is already active")
                                : Tw("No free space for another enemy");
-            a.ui.meldungFarbe = Color{255, 140, 130, 255};
-            a.ui.meldungBis = f.laufzeit + 2.5;
+            a.ui.messageColor = Color{255, 140, 130, 255};
+            a.ui.messageUntil = f.runtime + 2.5;
         }
     }
-    if (sk.alleGegnerEntfernen) {
-        sp.entferneAlleGegner();
-        weltAktualisiert = true;
-        a.ui.meldung = Tw("Sandbox: All enemies removed");
-        a.ui.meldungFarbe = Color{255, 222, 110, 255};
-        a.ui.meldungBis = f.laufzeit + 2.5;
+    if (sr.clearAllEnemies) {
+        game.removeAllEnemies();
+        worldUpdated = true;
+        a.ui.message = Tw("Sandbox: All enemies removed");
+        a.ui.messageColor = Color{255, 222, 110, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
     }
-    if (sk.unverwundbarUmschalten) {
-        const bool neu = !sp.istUnverwundbar();
-        sp.setzeUnverwundbar(neu);
-        a.ui.meldung = neu ? Tw("Sandbox: Invulnerability ON") : Tw("Sandbox: Invulnerability OFF");
-        a.ui.meldungFarbe = neu ? Color{110, 215, 255, 255} : Color{255, 222, 110, 255};
-        a.ui.meldungBis = f.laufzeit + 2.5;
+    if (sr.toggleInvulnerable) {
+        const bool next = !game.isInvulnerable();
+        game.setInvulnerable(next);
+        a.ui.message = next ? Tw("Sandbox: Invulnerability ON") : Tw("Sandbox: Invulnerability OFF");
+        a.ui.messageColor = next ? Color{110, 215, 255, 255} : Color{255, 222, 110, 255};
+        a.ui.messageUntil = f.runtime + 2.5;
     }
-    if (sk.heilenUndPlatten) {
-        sp.heileUndPlattenVoll();
-        weltAktualisiert = true;
-        a.ui.meldung = Tw("Sandbox: Health & Plates full");
-        a.ui.meldungFarbe = Color{150, 255, 150, 255};
-        a.ui.meldungBis = f.laufzeit + 2.0;
+    if (sr.healAndPlates) {
+        game.healAndArmorFull();
+        worldUpdated = true;
+        a.ui.message = Tw("Sandbox: Health & Plates full");
+        a.ui.messageColor = Color{150, 255, 150, 255};
+        a.ui.messageUntil = f.runtime + 2.0;
     }
-    if (sk.munitionUndGranaten) {
-        sp.fuelleMunitionUndGranaten();
-        weltAktualisiert = true;
-        a.ui.meldung = Tw("Sandbox: Ammo & Grenades full");
-        a.ui.meldungFarbe = Color{150, 255, 150, 255};
-        a.ui.meldungBis = f.laufzeit + 2.0;
+    if (sr.ammoAndGrenades) {
+        game.refillAmmoAndGrenades();
+        worldUpdated = true;
+        a.ui.message = Tw("Sandbox: Ammo & Grenades full");
+        a.ui.messageColor = Color{150, 255, 150, 255};
+        a.ui.messageUntil = f.runtime + 2.0;
     }
-    if (weltAktualisiert) {
-        a.welt->aktualisiereZustand();
-        a.vorher = a.welt->zustand();
+    if (worldUpdated) {
+        a.world->refreshState();
+        a.prev = a.world->state();
     }
-    if (sk.werkbankOeffnen) {
-        a.ui.sandkastenMenueOffen = false;
-        a.ui.auswertungOffen = false;
-        a.wb.offen = true;
-        a.menue->oeffneWerkbankFrisch();
-        a.wb.seiteVorher = WerkbankSeite::Loadout;
-        a.wb.ansicht = WerkbankAnsicht{};
-        setzeWerkbankBuehnenModus(a.wb.ansicht, WerkbankBuehnenModus::Loadout, true);
-        a.wb.blendetAus = false;
+    if (sr.openWorkbench) {
+        a.ui.sandboxMenuOpen = false;
+        a.ui.resultsOpen = false;
+        a.wb.open = true;
+        a.menu->openWorkbenchFresh();
+        a.wb.prevPage = WorkbenchPage::Loadout;
+        a.wb.view = WorkbenchView{};
+        setWorkbenchStageMode(a.wb.view, WorkbenchStageMode::Loadout, true);
+        a.wb.fadingOut = false;
         a.wb.uiAlpha = 0.0f;
-        if (a.tonAn && a.live) a.ton->spiele(Klang::WerkbankOeffnen);
-        a.wb.loadout = wirksamesLoadout(a.spielerLoadout, *a.werte, f.aktiveSperre);
-        a.wb.waffe = a.welt->waffe()->klasse;
-        a.wb.rueckWaffe = a.wb.waffe;
-        a.protokoll.zeile("Werkbank geöffnet aus Sandkasten-Menü (Takt %llu)",
-                          static_cast<unsigned long long>(a.welt->zustand().takt));
+        if (a.audioOn && a.live) a.audio->play(SoundId::WorkbenchOpen);
+        a.wb.loadout = effectiveLoadout(a.playerLoadout, *a.values, f.activeLock);
+        a.wb.weapon = a.world->weapon()->weaponClass;
+        a.wb.returnWeapon = a.wb.weapon;
+        a.log.line("Workbench opened from sandbox menu (tick %llu)",
+                   static_cast<unsigned long long>(a.world->state().tick));
     }
-    if (sk.schliessen) a.ui.sandkastenMenueOffen = false;
+    if (sr.close) a.ui.sandboxMenuOpen = false;
 }
 
-void zeichneKoopVerbindenMenue(AppZustand& a, FrameKontext& f) {
-    if (!(((a.ui.koopVerbindenOffen && a.koop->phase() == KoopClient::Phase::Aus) ||
-           (a.koop->phase() == KoopClient::Phase::Verbinden && !a.online.soloStartet)) &&
-          !a.ui.menueOffen && !a.ui.klangprobeOffen && !a.wb.offen && !a.ui.fortschrittOffen)) {
+void drawCoopConnectMenu(AppState& a, FrameContext& f) {
+    if (!(((a.ui.coopConnectOpen && a.coop->phase() == CoopClient::Phase::Off) ||
+           (a.coop->phase() == CoopClient::Phase::Connecting && !a.online.soloStarting)) &&
+          !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.wb.open && !a.ui.progressOpen)) {
         return;
     }
-    KoopOnlineDaten onlineDaten;
-    onlineDaten.angemeldet = a.online.aktiv;
-    onlineDaten.benutzerName = a.kontoClient->benutzerName();
-    onlineDaten.raeumeLaden = a.kontoClient->raeumeLaden();
-    onlineDaten.raeume = a.kontoClient->offeneRaeume();
-    if (a.o.testBild == "coop_online") {
-        // Testbild: die rechte Tafel wie angemeldet, mit zwei ausgedachten Räumen (onlineModus bleibt aus,
-        // es geht also nichts ins Netz).
-        onlineDaten.angemeldet = true;
-        onlineDaten.benutzerName = "Testspieler";
-        OffenerRaumInfo frei;
-        frei.code = "J9BP";
-        frei.hostName = "cs1";
-        frei.spieler = 1;
-        OffenerRaumInfo laeuft = frei;
-        laeuft.code = "R4X9";
-        laeuft.hostName = "Ammar";
-        laeuft.spieler = 3;
-        laeuft.imSpiel = true;
-        laeuft.welle = 4;
-        laeuft.hardcore = true;
-        OffenerRaumInfo voll = frei;
-        voll.code = "K7M2";
-        voll.hostName = "Freund";
-        voll.spieler = MAX_KOOP_SPIELER;
-        voll.imSpiel = true;
-        voll.welle = 7;
-        onlineDaten.raeume = {frei, laeuft, voll};
+    CoopOnlineData onlineData;
+    onlineData.loggedIn = a.online.active;
+    onlineData.username = a.accountClient->username();
+    onlineData.loadingRooms = a.accountClient->isLoadingRooms();
+    onlineData.rooms = a.accountClient->openRooms();
+    if (a.o.testImage == "coop_online") {
+        // Test image: right panel as if signed in, with sample rooms (nothing sent over network).
+        onlineData.loggedIn = true;
+        onlineData.username = "Testspieler";
+        OpenRoomInfo openRoom;
+        openRoom.code = "J9BP";
+        openRoom.hostName = "cs1";
+        openRoom.players = 1;
+        OpenRoomInfo running = openRoom;
+        running.code = "R4X9";
+        running.hostName = "Ammar";
+        running.players = 3;
+        running.inGame = true;
+        running.wave = 4;
+        running.hardcore = true;
+        OpenRoomInfo full = openRoom;
+        full.code = "K7M2";
+        full.hostName = "Friend";
+        full.players = MAX_COOP_PLAYERS;
+        full.inGame = true;
+        full.wave = 7;
+        onlineData.rooms = {openRoom, running, full};
     }
-    const bool verbindeJetzt = a.koop->phase() == KoopClient::Phase::Verbinden || a.kontoClient->ticketLaeuft();
-    const std::string statusAnzeige = a.kontoClient->ticketLaeuft() ? Tw("Get Game Ticket …") : Tw(a.koop->statusText());
-    const KoopVerbindenErgebnis kv = a.menue->zeichneKoopVerbinden(
-        a.einstellungen, verbindeJetzt, statusAnzeige, Tw(a.koop->fehler()), a.ui.imHauptmenue, &onlineDaten);
-    if (kv.geaendert) a.sichereEinstellungen();
-    if (kv.raeumeAktualisieren && a.online.aktiv) a.kontoClient->frageRaeumeAb();
-    if (kv.raumErstellen && a.online.aktiv) {
-        a.einstellungen.begrenze();
-        a.sichereEinstellungen();
-        a.kontoClient->holeSpielTicket(SpielModusWunsch::KoopErstellen, kv.raumPrivat, {}, kv.hardcore);
+    const bool connectingNow = a.coop->phase() == CoopClient::Phase::Connecting || a.accountClient->isTicketPending();
+    const std::string statusDisplay = a.accountClient->isTicketPending() ? Tw("Get Game Ticket …") : Tw(a.coop->statusText());
+    const CoopConnectResult cr = a.menu->drawCoopConnect(
+        a.settings, connectingNow, statusDisplay, Tw(a.coop->error()), a.ui.inMainMenu, &onlineData);
+    if (cr.changed) a.saveSettingsNow();
+    if (cr.refreshRooms && a.online.active) a.accountClient->fetchRooms();
+    if (cr.createRoom && a.online.active) {
+        a.settings.clamp();
+        a.saveSettingsNow();
+        a.accountClient->requestGameTicket(GameModeRequest::CoopCreate, cr.privateRoom, {}, cr.hardcore);
     }
-    if (kv.raumBeitreten && a.online.aktiv) {
-        a.einstellungen.begrenze();
-        a.sichereEinstellungen();
-        a.kontoClient->holeSpielTicket(SpielModusWunsch::KoopBeitreten, false, kv.raumCode);
+    if (cr.joinRoom && a.online.active) {
+        a.settings.clamp();
+        a.saveSettingsNow();
+        a.accountClient->requestGameTicket(GameModeRequest::CoopJoin, false, cr.roomCode);
     }
-    if (kv.verbinden) {
-        a.einstellungen.begrenze();
-        a.sichereEinstellungen();
-        if (a.online.aktiv && passtServerZuKontoApi(a.einstellungen.koopServer, a.einstellungen.kontoApi)) {
-            a.kontoClient->holeSpielTicket(SpielModusWunsch::KoopBeitreten);
+    if (cr.connect) {
+        a.settings.clamp();
+        a.saveSettingsNow();
+        if (a.online.active && serverMatchesAccountApi(a.settings.coopServer, a.settings.accountApi)) {
+            a.accountClient->requestGameTicket(GameModeRequest::CoopJoin);
         } else {
-            const Loadout lo = wirksamesLoadout(a.spielerLoadout, *a.werte, a.sperre);
-            a.koop->verbinde(a.einstellungen.koopServer, static_cast<std::uint16_t>(a.einstellungen.koopPort),
-                             a.einstellungen.spielerName, lo);
+            const Loadout lo = effectiveLoadout(a.playerLoadout, *a.values, a.lock);
+            a.coop->connect(a.settings.coopServer, static_cast<std::uint16_t>(a.settings.coopPort),
+                            a.settings.playerName, lo);
         }
     }
-    if (kv.abbrechen) {
-        a.kontoClient->brecheTicketAb();
-        a.koop->trenne();
+    if (cr.cancel) {
+        a.accountClient->cancelTicket();
+        a.coop->disconnect();
     }
-    if (kv.einzelspieler) {
-        a.kontoClient->brecheTicketAb();
-        a.koop->trenne();
-        a.ui.koopVerbindenOffen = false;
-        a.mausSperrBilder = 3;
-        a.taktGeber.zuruecksetzen();
+    if (cr.singleplayer) {
+        a.accountClient->cancelTicket();
+        a.coop->disconnect();
+        a.ui.coopConnectOpen = false;
+        a.mouseLockFrames = 3;
+        a.tickClock.reset();
     }
-    if (kv.beenden) f.beendenGewuenscht = true;
+    if (cr.quit) f.quitRequested = true;
 }
 
-void zeichneKoopLobbyMenue(AppZustand& a, FrameKontext& f) {
-    if (!(a.koop->phase() == KoopClient::Phase::Lobby && !a.koop->istSolo() &&
-          !a.ui.menueOffen && !a.ui.klangprobeOffen && !a.wb.offen && !a.wb.blendetAus && !a.ui.fortschrittOffen)) {
+void drawCoopLobbyMenu(AppState& a, FrameContext& f) {
+    if (!(a.coop->phase() == CoopClient::Phase::Lobby && !a.coop->isSolo() &&
+          !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.wb.open && !a.wb.fadingOut && !a.ui.progressOpen)) {
         return;
     }
-    KoopLobbyDaten ld;
-    ld.lobby = &a.koop->lobby();
-    ld.eigenerPlatz = a.koop->eigenerPlatz();
-    ld.bereit = a.koop->bereit();
-    ld.werte = a.werte.get();
-    ld.profilTexturen = &a.zeichner->skinVorschauTexturen();
-    // Wo die Figuren im Bild stehen (für die Namensschilder darunter).
-    const float lobbyBreite = static_cast<float>(GetScreenWidth()), lobbyHoehe = static_cast<float>(GetScreenHeight());
-    for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
+    CoopLobbyData ld;
+    ld.lobby = &a.coop->lobby();
+    ld.ownSlot = a.coop->ownSlot();
+    ld.ready = a.coop->isReady();
+    ld.values = a.values.get();
+    ld.profileTextures = &a.renderer->skinPreviewTextures();
+    // Screen positions of lobby figures (for nameplates underneath).
+    const float lobbyW = static_cast<float>(GetScreenWidth()), lobbyH = static_cast<float>(GetScreenHeight());
+    for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
         float px = 0.0f, py = 0.0f;
-        ld.figurImBild[p] = f.menueSzene && projiziere(a.bild.kamera, a.seitenverhaeltnis, lobbyFigurOrt(p), &px, &py);
-        ld.figurX[p] = px * lobbyBreite;
-        ld.figurY[p] = py * lobbyHoehe;
+        ld.figureOnScreen[p] = f.menuScene && projectPoint(a.frame.camera, a.aspectRatio, lobbyFigurePos(p), &px, &py);
+        ld.figureX[p] = px * lobbyW;
+        ld.figureY[p] = py * lobbyH;
     }
-    ld.figurAbstand = std::fabs(ld.figurX[1] - ld.figurX[0]);
-    const KoopLobbyErgebnis kl = a.menue->zeichneKoopLobby(ld);
-    if (kl.bereitWechseln) a.koop->setzeBereit(!a.koop->bereit());
-    if (kl.hardcoreWechseln) a.koop->sendeHardcore(!a.koop->lobby().hardcore);
-    if (kl.starten) a.koop->starteRunde();
-    if (a.test.testKoopRunde && !a.test.testKoopGestartet) {
-        // Testbild „koop_runde“: Sobald ein zweiter Spieler in der Lobby ist, startet dieses Spiel die Runde.
-        int belegt = 0;
-        for (const LobbySpielerInfo& info : a.koop->lobby().spieler) belegt += info.belegt ? 1 : 0;
-        if (belegt >= 2) {
-            a.test.testKoopGestartet = true;
-            a.koop->starteRunde();
-            a.protokoll.zeile("Koop-Runde: Start gesendet (%d Spieler in der Lobby, nach %.1f s)", belegt, f.laufzeit);
+    ld.figureSpacing = std::fabs(ld.figureX[1] - ld.figureX[0]);
+    const CoopLobbyResult lr = a.menu->drawCoopLobby(ld);
+    if (lr.toggleReady) a.coop->setReady(!a.coop->isReady());
+    if (lr.toggleHardcore) a.coop->sendHardcore(!a.coop->lobby().hardcore);
+    if (lr.start) a.coop->startRound();
+    if (a.test.testCoopRound && !a.test.testCoopStarted) {
+        // Test "coop_round": as soon as a second player is in the lobby, start the round.
+        int occupied = 0;
+        for (const LobbyPlayerInfo& info : a.coop->lobby().players) occupied += info.occupied ? 1 : 0;
+        if (occupied >= 2) {
+            a.test.testCoopStarted = true;
+            a.coop->startRound();
+            a.log.line("Co-op round: start sent (%d players in lobby, after %.1f s)", occupied, f.runtime);
         }
     }
-    if (kl.werkbank) {
-        a.wb.offen = true;
-        a.menue->oeffneWerkbankFrisch();
-        a.wb.seiteVorher = WerkbankSeite::Loadout;
-        a.wb.ansicht = WerkbankAnsicht{};
-        setzeWerkbankBuehnenModus(a.wb.ansicht, WerkbankBuehnenModus::Loadout, true);
-        a.wb.blendetAus = false;
+    if (lr.workbench) {
+        a.wb.open = true;
+        a.menu->openWorkbenchFresh();
+        a.wb.prevPage = WorkbenchPage::Loadout;
+        a.wb.view = WorkbenchView{};
+        setWorkbenchStageMode(a.wb.view, WorkbenchStageMode::Loadout, true);
+        a.wb.fadingOut = false;
         a.wb.uiAlpha = 0.0f;
-        if (a.tonAn && a.live) a.ton->spiele(Klang::WerkbankOeffnen);
-        if (a.fortschrittAn) aktualisiereAufgaben(a.fortschritt, *a.werte, a.heute());
-        a.wb.loadout = wirksamesLoadout(a.spielerLoadout, *a.werte, f.aktiveSperre);
-        a.wb.waffe = a.wb.loadout.primaer;
-        a.wb.rueckWaffe = a.wb.waffe;
+        if (a.audioOn && a.live) a.audio->play(SoundId::WorkbenchOpen);
+        if (a.progressOn) refreshChallenges(a.progress, *a.values, a.today());
+        a.wb.loadout = effectiveLoadout(a.playerLoadout, *a.values, f.activeLock);
+        a.wb.weapon = a.wb.loadout.primary;
+        a.wb.returnWeapon = a.wb.weapon;
     }
-    if (kl.fortschritt) oeffneFortschrittMenue(a);
-    if (kl.einstellungen) oeffneEinstellungenMenue(a);
-    if (kl.trennen) {
-        a.koop->trenne();
-        a.ui.koopVerbindenOffen = true;
-        if (a.o.hauptmenue && !a.ui.imHauptmenue) a.szenenWechsel = 4;
+    if (lr.progress) openProgressMenu(a);
+    if (lr.settings) openSettingsMenu(a);
+    if (lr.disconnect) {
+        a.coop->disconnect();
+        a.ui.coopConnectOpen = true;
+        if (a.o.mainMenu && !a.ui.inMainMenu) a.sceneSwitch = 4;
     }
-    if (kl.beenden) f.beendenGewuenscht = true;
+    if (lr.quit) f.quitRequested = true;
 }
 
-void zeichneAuswertungMenue(AppZustand& a, FrameKontext& f) {
-    if (!(a.ui.auswertungOffen && !a.wb.offen && !a.ui.menueOffen && !a.ui.klangprobeOffen && !a.ui.fortschrittOffen &&
-          !f.koopOverlay)) {
+void drawResultsMenu(AppState& a, FrameContext& f) {
+    if (!(a.ui.resultsOpen && !a.wb.open && !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.progressOpen &&
+          !f.coopOverlay)) {
         return;
     }
-    const SpielZustand& sz = a.welt->zustand().spiel;
-    AuswertungDaten daten;
-    daten.welle = sz.wellen.welle;
-    daten.zeit = sz.wellen.zeit;
-    daten.kills = sz.anzeige.kills;
-    daten.kopfschuesse = sz.anzeige.kopfschuesse;
-    daten.schuesse = sz.wellen.schuesse;
-    daten.treffer = sz.wellen.treffer;
-    daten.xp = sz.anzeige.xpGesamt;
-    daten.besteSerie = sz.anzeige.besteSerie;
-    daten.medaillen = sz.anzeige.medaillen;
-    daten.werte = a.werte.get();
-    daten.koop = f.echtesKoopImSpiel;
-    daten.zumHauptmenue = a.o.hauptmenue;
-    daten.eigenerName = a.einstellungen.spielerName;
-    daten.team = sz.mitspieler;
-    // Spieler-Profil (v15): Profilbilder der Team-Tabelle (im Koop so, wie der Server sie geprüft hat).
-    daten.eigenesProfil = a.bauSpeicher.aussehen;
-    if (f.echtesKoopImSpiel) {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            const LobbySpielerInfo& info = a.koop->lobby().spieler[static_cast<std::size_t>(p)];
-            if (!info.belegt) continue;
-            daten.teamProfil[static_cast<std::size_t>(p)] = aussehenAusNetz(*a.werte, info.aussehen);
-            if (p == a.koop->eigenerPlatz()) daten.eigenesProfil = daten.teamProfil[static_cast<std::size_t>(p)];
+    const GameState& gs = a.world->state().game;
+    ResultsData data;
+    data.wave = gs.waves.wave;
+    data.time = gs.waves.time;
+    data.kills = gs.hud.kills;
+    data.headshots = gs.hud.headshots;
+    data.shots = gs.waves.shots;
+    data.hits = gs.waves.hits;
+    data.xp = gs.hud.xpTotal;
+    data.bestStreak = gs.hud.bestStreak;
+    data.medals = gs.hud.medals;
+    data.values = a.values.get();
+    data.coop = f.realCoopInGame;
+    data.toMainMenu = a.o.mainMenu;
+    data.ownName = a.settings.playerName;
+    data.team = gs.teammates;
+    // Profile pictures for the team table (in co-op as verified by the server).
+    data.ownProfile = a.buildStore.appearance;
+    if (f.realCoopInGame) {
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            const LobbyPlayerInfo& info = a.coop->lobby().players[static_cast<std::size_t>(p)];
+            if (!info.occupied) continue;
+            data.teamProfile[static_cast<std::size_t>(p)] = appearanceFromNet(*a.values, info.appearance);
+            if (p == a.coop->ownSlot()) data.ownProfile = data.teamProfile[static_cast<std::size_t>(p)];
         }
     }
-    // M5d, Schritt 16.5: Highlights & Auszeichnungen
-    daten.laengsterTreffer = sz.anzeige.laengsterTreffer;
-    daten.schaden = static_cast<int>(sz.anzeige.schadenSumme + 0.5f);
-    daten.eigeneWiederbelebungen = sz.anzeige.wiederbelebungen;
-    daten.eigeneVorlagen = sz.anzeige.vorlagen;
-    daten.eigeneRetterKills = sz.anzeige.retterKills;
-    daten.eigeneExplosionsKills = sz.anzeige.explosionsKills;
-    daten.eigeneSpezialistenKills = sz.anzeige.spezialistenKills;
-    daten.eigenerErlittenerSchaden = static_cast<int>(sz.anzeige.erlittenerSchaden + 0.5f);
-    daten.hardcore = sz.wellen.hardcore;
-    if (a.o.testAuswertung) {
-        // Ausgedachte Runde fürs Testbild (passt zu den ausgedachten XP darunter).
-        daten.welle = 7;
-        daten.zeit = 512.0f;
-        daten.kills = 119;
-        daten.kopfschuesse = 34;
-        daten.schuesse = 742;
-        daten.treffer = 389;
-        daten.xp = a.test.testAuswertungNachher.spielerXp - a.fortschritt.spielerXp;
-        daten.laengsterTreffer = 118.0f;
-        daten.schaden = 13480;
-        daten.eigeneExplosionsKills = 11;
-        daten.eigeneSpezialistenKills = 8;
-        daten.eigenerErlittenerSchaden = 420;
-        // Ausgedachte Runde (wie die XP darunter): Serie und Medaillen fürs Testbild (M5a, Schritt 6).
-        daten.besteSerie = 4;
-        daten.medaillen[static_cast<std::size_t>(Medaille::Weitschuss)] = 2;
-        daten.medaillen[static_cast<std::size_t>(Medaille::Kopfjaeger)] = 1;
-        if (a.o.testAuswertungKoop) {
-            daten.koop = true;
-            daten.eigenerName = "Ammar";
-            daten.eigeneWiederbelebungen = 3;
-            daten.eigeneVorlagen = 6;
-            daten.eigeneRetterKills = 2;
-            daten.team.clear();
-            MitspielerZustand lukas;
-            lukas.aktiv = true;
-            lukas.platz = 1;
+    // Highlights & awards
+    data.longestShot = gs.hud.longestHit;
+    data.damage = static_cast<int>(gs.hud.damageSum + 0.5f);
+    data.ownRevives = gs.hud.revives;
+    data.ownAssists = gs.hud.assists;
+    data.ownSaviorKills = gs.hud.saviorKills;
+    data.ownExplosionKills = gs.hud.explosionKills;
+    data.ownSpecialistKills = gs.hud.specialistKills;
+    data.ownDamageTaken = static_cast<int>(gs.hud.damageTaken + 0.5f);
+    data.hardcore = gs.waves.hardcore;
+    if (a.o.testResults) {
+        // Sample round for test screenshot (matches sample XP below).
+        data.wave = 7;
+        data.time = 512.0f;
+        data.kills = 119;
+        data.headshots = 34;
+        data.shots = 742;
+        data.hits = 389;
+        data.xp = a.test.testResultsAfter.playerXp - a.progress.playerXp;
+        data.longestShot = 118.0f;
+        data.damage = 13480;
+        data.ownExplosionKills = 11;
+        data.ownSpecialistKills = 8;
+        data.ownDamageTaken = 420;
+        data.bestStreak = 4;
+        data.medals[static_cast<std::size_t>(Medal::Longshot)] = 2;
+        data.medals[static_cast<std::size_t>(Medal::Headhunter)] = 1;
+        if (a.o.testResultsCoop) {
+            data.coop = true;
+            data.ownName = "Ammar";
+            data.ownRevives = 3;
+            data.ownAssists = 6;
+            data.ownSaviorKills = 2;
+            data.team.clear();
+            TeammateState lukas;
+            lukas.active = true;
+            lukas.slot = 1;
             lukas.name = "Lukas";
             lukas.kills = 96;
-            lukas.kopfschuesse = 41;
-            lukas.wiederbelebungen = 1;
-            lukas.vorlagen = 14;
-            lukas.retterKills = 4;
-            lukas.explosionsKills = 5;
-            lukas.spezialistenKills = 6;
-            lukas.schaden = 11920;
-            lukas.erlittenerSchaden = 610;
-            daten.team.push_back(lukas);
-            MitspielerZustand mila;
-            mila.aktiv = true;
-            mila.platz = 2;
+            lukas.headshots = 41;
+            lukas.revives = 1;
+            lukas.assists = 14;
+            lukas.saviorKills = 4;
+            lukas.explosionKills = 5;
+            lukas.specialistKills = 6;
+            lukas.damage = 11920;
+            lukas.damageTaken = 610;
+            data.team.push_back(lukas);
+            TeammateState mila;
+            mila.active = true;
+            mila.slot = 2;
             mila.name = "Mila";
             mila.kills = 88;
-            mila.kopfschuesse = 22;
-            mila.wiederbelebungen = 2;
-            mila.vorlagen = 9;
-            mila.retterKills = 1;
-            mila.explosionsKills = 16;
-            mila.spezialistenKills = 12;
-            mila.schaden = 10840;
-            mila.erlittenerSchaden = 290;
-            daten.team.push_back(mila);
+            mila.headshots = 22;
+            mila.revives = 2;
+            mila.assists = 9;
+            mila.saviorKills = 1;
+            mila.explosionKills = 16;
+            mila.specialistKills = 12;
+            mila.damage = 10840;
+            mila.damageTaken = 290;
+            data.team.push_back(mila);
         }
-        daten.vorher = &a.fortschritt;
-        daten.nachher = &a.test.testAuswertungNachher;
-        daten.meldungen = a.test.testAuswertungMeldungen;
-    } else if (a.fortschrittAn && !(f.koopImSpiel && a.koop->allesFrei())) {
-        daten.vorher = &a.rundenStart;
-        daten.nachher = &a.fortschritt;
-        daten.meldungen = a.rundenMeldungen;
+        data.before = &a.progress;
+        data.after = &a.test.testResultsAfter;
+        data.messages = a.test.testResultsMessages;
+    } else if (a.progressOn && !(f.coopInGame && a.coop->allUnlocked())) {
+        data.before = &a.roundStart;
+        data.after = &a.progress;
+        data.messages = a.roundMessages;
     }
-    // „Fast geschafft!“: die zwei Ziele, denen der Spieler jetzt am nächsten ist.
-    if (daten.nachher) daten.ziele = naechsteZiele(*daten.nachher, *a.werte, 2);
-    const AuswertungErgebnis ergebnis = a.menue->zeichneAuswertung(daten);
-    if (ergebnis.levelTon && a.tonAn && a.live) a.ton->spiele(Klang::LevelAufstieg);
-    if (ergebnis.zurueckZurLobby && f.echtesKoopImSpiel) {
-        a.koop->zurueckZurLobby();
+    // "Almost there!": the two goals closest to completion.
+    if (data.after) data.goals = nextGoals(*data.after, *a.values, 2);
+    const ResultsResult result = a.menu->drawResults(data);
+    if (result.levelSound && a.audioOn && a.live) a.audio->play(SoundId::LevelUp);
+    if (result.returnToLobby && f.realCoopInGame) {
+        a.coop->returnToLobby();
     }
-    if (ergebnis.nochmal) {
-        if (f.koopImSpiel && a.koop->istSolo()) {
-            a.koop->starteNochmalImSolo();
+    if (result.again) {
+        if (f.coopInGame && a.coop->isSolo()) {
+            a.coop->restartSolo();
         } else {
-            a.szenenWechsel = 3;
+            a.sceneSwitch = 3;
         }
-        a.ui.auswertungOffen = false;
+        a.ui.resultsOpen = false;
     }
-    if (ergebnis.werkbank) {
-        a.ui.auswertungOffen = false;
-        a.wb.offen = true;
-        a.menue->oeffneWerkbankFrisch();
-        a.wb.seiteVorher = WerkbankSeite::Loadout;
-        a.wb.ansicht = WerkbankAnsicht{};
-        setzeWerkbankBuehnenModus(a.wb.ansicht, WerkbankBuehnenModus::Loadout, true);
-        a.wb.blendetAus = false;
+    if (result.workbench) {
+        a.ui.resultsOpen = false;
+        a.wb.open = true;
+        a.menu->openWorkbenchFresh();
+        a.wb.prevPage = WorkbenchPage::Loadout;
+        a.wb.view = WorkbenchView{};
+        setWorkbenchStageMode(a.wb.view, WorkbenchStageMode::Loadout, true);
+        a.wb.fadingOut = false;
         a.wb.uiAlpha = 0.0f;
-        if (a.tonAn && a.live) a.ton->spiele(Klang::WerkbankOeffnen);
-        if (a.fortschrittAn && !a.online.aktiv) aktualisiereAufgaben(a.fortschritt, *a.werte, a.heute());
-        a.wb.loadout = wirksamesLoadout(a.spielerLoadout, *a.werte, f.aktiveSperre);
-        a.wb.waffe = a.wb.loadout.primaer;
-        a.wb.rueckWaffe = a.wb.waffe;
+        if (a.audioOn && a.live) a.audio->play(SoundId::WorkbenchOpen);
+        if (a.progressOn && !a.online.active) refreshChallenges(a.progress, *a.values, a.today());
+        a.wb.loadout = effectiveLoadout(a.playerLoadout, *a.values, f.activeLock);
+        a.wb.weapon = a.wb.loadout.primary;
+        a.wb.returnWeapon = a.wb.weapon;
     }
-    if (ergebnis.beenden) {
-        // Über das Hauptmenü gestartet: zurück dorthin (im Koop vorher trennen); sonst endet das Spiel.
-        if (a.o.hauptmenue) {
-            if (a.koop->aktiv()) {
-                if (!a.koop->allesFrei() && !a.koop->mitKonto()) a.beendeRunde("Koop verlassen");
-                a.koop->trenne();
-                a.online.soloPauseGesendet = false;
-                if (a.online.aktiv) a.kontoClient->ladeProfilNeu();
+    if (result.quit) {
+        // Started from main menu: return there (disconnect co-op first); otherwise exit game.
+        if (a.o.mainMenu) {
+            if (a.coop->isActive()) {
+                if (!a.coop->allUnlocked() && !a.coop->withAccount()) a.finishRound("Left co-op");
+                a.coop->disconnect();
+                a.online.soloPauseSent = false;
+                if (a.online.active) a.accountClient->reloadProfile();
             }
-            a.szenenWechsel = 4;
+            a.sceneSwitch = 4;
         } else {
-            f.beendenGewuenscht = true;
+            f.quitRequested = true;
         }
     }
 }
 
-void zeichneDebugOverlay(AppZustand& a) {
-    if (!a.ui.debugAn) return;
-    std::vector<std::string> zeilen;
-    zeilen.push_back(TextFormat("%.0f FPS  (%.2f ms pro Bild)", a.stats.fpsAnzeige, a.stats.bildMs));
-    zeilen.push_back(TextFormat("Takt %llu, %d Quader",
-                                static_cast<unsigned long long>(a.welt->zustand().takt),
-                                a.zeichner->letzteInstanzen()));
-    if (a.istSpiel) {
-        const SpielZustand& sz = a.welt->zustand().spiel;
-        const SpielerZustand& sp = sz.spieler;
-        zeilen.push_back(TextFormat("Ort %.2f / %.2f / %.2f", sp.ort.x, sp.ort.y, sp.ort.z));
-        zeilen.push_back(TextFormat("Tempo %.2f m/s%s%s%s%s",
-                                    std::sqrt(sp.bewegt.x * sp.bewegt.x + sp.bewegt.z * sp.bewegt.z),
-                                    sp.amBoden ? ", am Boden" : ", in der Luft",
-                                    sp.rutscht ? ", rutscht" : "", sp.klettert ? ", klettert" : "",
-                                    sp.duckAnteil > 0.5f ? ", geduckt" : ""));
-        zeilen.push_back(
-            TextFormat("Streuung %.2f Grad, Visier %.0f %%", sz.waffe.streuungGrad, 100.0f * sp.zielAnteil));
-        zeilen.push_back(TextFormat("Rückstoß hoch %.2f, seitlich %.2f Grad",
-                                    sp.rueckstossNeigung * 180.0f / PI, -sp.rueckstossGier * 180.0f / PI));
-        int lebend = 0;
-        for (const SoldatZustand& soldat : sz.soldaten) lebend += soldat.lebt ? 1 : 0;
-        zeilen.push_back(
-            TextFormat("Soldaten: %d von %d leben", lebend, static_cast<int>(sz.soldaten.size())));
-        zeilen.push_back(
-            TextFormat("Werte-Prüfsumme %016llx", static_cast<unsigned long long>(a.werte->pruefsumme)));
-        zeilen.push_back(TextFormat("Loadout: %s", alsText(*a.welt->loadout()).c_str()));
-        if (a.fortschrittAn) {
-            zeilen.push_back(TextFormat("Spielerlevel %d (%d XP), Spielstand %s",
-                                        spielerLevel(a.werte->fortschritt, a.fortschritt.spielerXp).level,
-                                        a.fortschritt.spielerXp, a.o.fortschrittDatei.c_str()));
+void drawDebugOverlay(AppState& a) {
+    if (!a.ui.debugOn) return;
+    std::vector<std::string> lines;
+    lines.push_back(TextFormat("%.0f FPS  (%.2f ms per frame)", a.stats.fpsDisplay, a.stats.frameMs));
+    lines.push_back(TextFormat("Tick %llu, %d boxes",
+                               static_cast<unsigned long long>(a.world->state().tick),
+                               a.renderer->lastInstances()));
+    if (a.isGame) {
+        const GameState& gs = a.world->state().game;
+        const PlayerState& sp = gs.player;
+        lines.push_back(TextFormat("Pos %.2f / %.2f / %.2f", sp.pos.x, sp.pos.y, sp.pos.z));
+        lines.push_back(TextFormat("Speed %.2f m/s%s%s%s%s",
+                                   std::sqrt(sp.vel.x * sp.vel.x + sp.vel.z * sp.vel.z),
+                                   sp.onGround ? ", on ground" : ", airborne",
+                                   sp.sliding ? ", sliding" : "", sp.mantling ? ", mantling" : "",
+                                   sp.crouchRatio > 0.5f ? ", crouched" : ""));
+        lines.push_back(
+            TextFormat("Spread %.2f deg, ADS %.0f %%", gs.weapon.spreadDeg, 100.0f * sp.adsRatio));
+        lines.push_back(TextFormat("Recoil up %.2f, side %.2f deg",
+                                   sp.recoilPitch * 180.0f / PI, -sp.recoilYaw * 180.0f / PI));
+        int alive = 0;
+        for (const SoldierState& soldier : gs.soldiers) alive += soldier.alive ? 1 : 0;
+        lines.push_back(
+            TextFormat("Soldiers: %d of %d alive", alive, static_cast<int>(gs.soldiers.size())));
+        lines.push_back(
+            TextFormat("Values checksum %016llx", static_cast<unsigned long long>(a.values->checksum)));
+        lines.push_back(TextFormat("Loadout: %s", toText(*a.world->loadout()).c_str()));
+        if (a.progressOn) {
+            lines.push_back(TextFormat("Player level %d (%d XP), save %s",
+                                       playerLevel(a.values->progress, a.progress.playerXp).level,
+                                       a.progress.playerXp, a.o.progressFile.c_str()));
         } else {
-            zeilen.push_back(a.sandkasten ? "Sandkasten: alles frei" : "Ohne Spielstand (alles frei)");
+            lines.push_back(a.sandbox ? "Sandbox: everything unlocked" : "No save file (everything unlocked)");
         }
-        zeilen.push_back(TextFormat("Gewicht %.2f kg, Zielzeit %.3f s, Lauftempo %.0f %%",
-                                    a.welt->waffe()->gewichtGesamt, a.welt->waffe()->zielzeit,
-                                    100.0f * a.welt->waffe()->laufTempoFaktor));
+        lines.push_back(TextFormat("Weight %.2f kg, ADS %.3f s, move %.0f %%",
+                                   a.world->weapon()->totalWeight, a.world->weapon()->adsTime,
+                                   100.0f * a.world->weapon()->moveSpeedFactor));
     }
-    zeilen.push_back(a.rohMaus.aktiv() ? "Rohe Mausdaten: aktiv" : "Rohe Mausdaten: NICHT aktiv");
-    a.menue->zeichneDebug(zeilen);
+    lines.push_back(a.rawMouse.active() ? "Raw mouse: active" : "Raw mouse: NOT active");
+    a.menu->drawDebug(lines);
 }
 
-void zeichneEinstellungenMenue(AppZustand& a, FrameKontext& f) {
-    if (!a.ui.menueOffen) return;
-    EinstellungenDaten ed;
-    ed.werte = a.werte.get();
-    ed.imKoop = f.echtesKoopImSpiel;
-    ed.imLobbyOderSpiel = a.koop->aktiv() || !a.ui.imHauptmenue;
-    ed.monitorBreite = a.monitorBreite;
-    ed.monitorHoehe = a.monitorHoehe;
-    ed.bildBreite = a.zeichner->breite();
-    ed.bildHoehe = a.zeichner->hoehe();
-    ed.aktivesTonGeraet = a.tonAn ? a.ton->status().geraet : std::string();
-    ed.tonGeraete = a.tonGeraete;
-    ed.deltaSek = a.erstesBild ? 0.0 : std::min(f.bildzeit, 0.1);
-    ed.online = a.online.aktiv;
-    ed.kontoName = a.kontoClient->benutzerName();
-    ed.nameAendert = a.kontoClient->nameAendert();
-    ed.nameFehler = Tw(a.kontoClient->nameFehler());
-    ed.nameErfolg = Tw(a.kontoClient->nameErfolg());
-    const MenueErgebnis ergebnis = a.menue->zeichneEinstellungen(a.einstellungen, ed);
-    if (ergebnis.nameAendern && a.online.aktiv) {
-        a.kontoClient->aendereName(ergebnis.neuerName);
+void drawSettingsMenu(AppState& a, FrameContext& f) {
+    if (!a.ui.settingsOpen) return;
+    SettingsData sd;
+    sd.values = a.values.get();
+    sd.inCoop = f.realCoopInGame;
+    sd.inLobbyOrGame = a.coop->isActive() || !a.ui.inMainMenu;
+    sd.monitorWidth = a.monitorWidth;
+    sd.monitorHeight = a.monitorHeight;
+    sd.frameWidth = a.renderer->width();
+    sd.frameHeight = a.renderer->height();
+    sd.activeAudioDevice = a.audioOn ? a.audio->status().device : std::string();
+    sd.audioDevices = a.audioDevices;
+    sd.deltaSec = a.firstFrame ? 0.0 : std::min(f.frameTime, 0.1);
+    sd.online = a.online.active;
+    sd.accountName = a.accountClient->username();
+    sd.changingName = a.accountClient->isChangingName();
+    sd.nameError = Tw(a.accountClient->nameError());
+    sd.nameSuccess = Tw(a.accountClient->nameSuccess());
+    const MenuResult result = a.menu->drawSettings(a.settings, sd);
+    if (result.changeName && a.online.active) {
+        a.accountClient->changeName(result.newName);
     }
-    if (ergebnis.abmelden && a.online.aktiv && !a.koop->aktiv() && a.ui.imHauptmenue) {
-        a.kontoClient->abmelden();
-        a.wechselZuOffline();
-        f.menueSchliessen = true;
-        a.ui.meldung = Tw("Signed out – local offline save data active");
-        a.ui.meldungFarbe = Color{255, 222, 110, 255};
-        a.ui.meldungBis = f.laufzeit + 3.5;
+    if (result.logout && a.online.active && !a.coop->isActive() && a.ui.inMainMenu) {
+        a.accountClient->logout();
+        a.switchToOffline();
+        f.closeMenu = true;
+        a.ui.message = Tw("Signed out – local offline save data active");
+        a.ui.messageColor = Color{255, 222, 110, 255};
+        a.ui.messageUntil = f.runtime + 3.5;
     }
-    if (ergebnis.tonGeraeteNeu) a.tonGeraete = Ton::ausgabeGeraete();
-    if (ergebnis.anzeigeGeaendert || ergebnis.anzeigeZurueck) a.wendeFensterAn();
-    if (ergebnis.tonGeraetGeaendert && a.tonAn) {
-        std::string tonFehler;
-        if (a.ton->wechsleGeraet(a.einstellungen.tonGeraet, &tonFehler)) {
-            a.protokoll.zeile("Ton-Ausgabegerät gewechselt: \"%s\"", a.ton->status().geraet.c_str());
+    if (result.refreshAudioDevices) a.audioDevices = Audio::outputDevices();
+    if (result.displayChanged || result.displayReverted) a.applyWindow();
+    if (result.audioDeviceChanged && a.audioOn) {
+        std::string audioErr;
+        if (a.audio->switchDevice(a.settings.audioDevice, &audioErr)) {
+            a.log.line("Audio output device switched: \"%s\"", a.audio->status().device.c_str());
         } else {
-            a.protokoll.zeile("FEHLER beim Wechsel des Ausgabegeräts: %s", tonFehler.c_str());
+            a.log.line("ERROR switching audio output device: %s", audioErr.c_str());
         }
     }
-    if (ergebnis.geaendert) {
-        SetTargetFPS(a.einstellungen.fpsLimit);
-        if (a.einstellungen.vsync) SetWindowState(FLAG_VSYNC_HINT);
+    if (result.changed) {
+        SetTargetFPS(a.settings.fpsLimit);
+        if (a.settings.vsync) SetWindowState(FLAG_VSYNC_HINT);
         else ClearWindowState(FLAG_VSYNC_HINT);
-        if (a.tonAn) {
-            a.ton->setzeLautstaerke(a.einstellungen.lautstaerke);
-            a.ton->setzeGruppenLautstaerken(a.einstellungen.lautstaerkeEffekte, a.einstellungen.lautstaerkeTreffer,
-                                            a.einstellungen.lautstaerkeMusik, a.einstellungen.lautstaerkeMenue);
+        if (a.audioOn) {
+            a.audio->setVolume(a.settings.masterVolume);
+            a.audio->setGroupVolumes(a.settings.sfxVolume, a.settings.hitVolume,
+                                     a.settings.musicVolume, a.settings.menuVolume);
         }
-        if (a.welt->spiel()) a.welt->spiel()->setzeSchadenszahlen(a.einstellungen.schadenszahlen);
-        setzeDiagnoseUploadErlaubt(!a.o.keinDiagnoseUpload &&
-                                   (!a.o.diagnoseUrl.empty() || (a.echtesSpielen && a.einstellungen.diagnoseBerichte)));
-        a.menue->setzeAkzent(a.einstellungen.akzent);
-        // Sprachwechsel wirkt sofort (außer die Sprachdatei wurde per --sprache fest vorgegeben).
-        if (a.o.spracheDatei.empty() && geladeneSprachDatei() != sprachDateiFuer(a.einstellungen.sprache)) {
-            std::string sprachFehler;
-            if (!ladeTexte(sprachDateiFuer(a.einstellungen.sprache), &sprachFehler)) {
-                a.protokoll.zeile("FEHLER beim Sprachwechsel: %s", sprachFehler.c_str());
+        if (a.world->game()) a.world->game()->setDamageNumbers(a.settings.damageNumbers);
+        setDiagnosticsUploadAllowed(!a.o.noDiagnosticsUpload &&
+                                    (!a.o.diagnosticsUrl.empty() || (a.realPlay && a.settings.diagnosticsReports)));
+        a.menu->setAccent(a.settings.accent);
+        // Language change takes effect immediately (unless overridden via --language).
+        if (a.o.languageFile.empty() && loadedLanguageFile() != languageFileFor(a.settings.language)) {
+            std::string langErr;
+            if (!loadTexts(languageFileFor(a.settings.language), &langErr)) {
+                a.log.line("ERROR switching language: %s", langErr.c_str());
             } else {
-                a.protokoll.zeile("Sprache gewechselt: %s", geladeneSprachDatei().c_str());
+                a.log.line("Language switched: %s", loadedLanguageFile().c_str());
             }
         }
-        std::string grafikFehler;
-        if (!a.zeichner->aktualisiere(a.baueZeichnerEinstellung(a.einstellungen), &grafikFehler)) {
-            a.protokoll.zeile("FEHLER beim Ändern der Grafik-Einstellungen: %s", grafikFehler.c_str());
+        std::string gfxErr;
+        if (!a.renderer->update(a.buildRendererSettings(a.settings), &gfxErr)) {
+            a.log.line("ERROR updating graphics settings: %s", gfxErr.c_str());
         }
     }
-    if (ergebnis.klangprobe) {
-        a.ui.menueOffen = false;
-        a.ui.klangprobeOffen = true;
-        a.ui.klangprobeHall = a.hallJetzt;
-        a.ui.klangprobeUmgebung = 0;
-        a.ui.klangprobeMusik = false;
+    if (result.soundTest) {
+        a.ui.settingsOpen = false;
+        a.ui.soundTestOpen = true;
+        a.ui.soundTestReverb = a.currentReverb;
+        a.ui.soundTestAmbient = 0;
+        a.ui.soundTestMusic = false;
     }
-    if (ergebnis.schliessen) f.menueSchliessen = true;
+    if (result.close) f.closeMenu = true;
 }
 
-void zeichneFortschrittMenue(AppZustand& a, FrameKontext& f) {
-    if (!a.ui.fortschrittOffen) return;
-    // Im Sandkasten und im Koop mit „alles frei“ wird nichts gezählt: Dann steht dort nur ein Satz.
-    const bool allesFrei = a.sandkasten || (a.koop->aktiv() && a.koop->allesFrei());
-    FortschrittMenueDaten fd;
-    fd.werte = a.werte.get();
-    fd.fortschritt = a.fortschrittAn && !allesFrei ? &a.fortschritt : nullptr;
-    fd.sandkasten = allesFrei;
-    fd.heute = a.heute();
-    fd.imKoop = f.koopImSpiel;
-    const FortschrittMenueErgebnis fe = a.menue->zeichneFortschritt(fd);
-    if (fe.schliessen) f.fortschrittSchliessen = true;
+void drawProgressMenu(AppState& a, FrameContext& f) {
+    if (!a.ui.progressOpen) return;
+    // In sandbox and co-op with everything unlocked, nothing is tracked.
+    const bool allUnlocked = a.sandbox || (a.coop->isActive() && a.coop->allUnlocked());
+    ProgressMenuData pd;
+    pd.values = a.values.get();
+    pd.progress = a.progressOn && !allUnlocked ? &a.progress : nullptr;
+    pd.sandbox = allUnlocked;
+    pd.today = a.today();
+    pd.inCoop = f.coopInGame;
+    const ProgressMenuResult pr = a.menu->drawProgress(pd);
+    if (pr.close) f.closeProgress = true;
 }
 
-void zeichneProfilMenue(AppZustand& a, FrameKontext& f) {
-    // Spieler-Profil: Profilbild, Banner, Skin und Accessoires wählen. Jede Auswahl wird sofort gespeichert.
-    if (!(a.ui.profilOffen && !a.ui.menueOffen && !a.online.kontoOffen && !a.ui.klangprobeOffen)) return;
-    ProfilMenueDaten pd;
-    pd.werte = a.werte.get();
-    pd.fortschritt = a.fortschrittAn ? &a.fortschritt : nullptr;
-    pd.aussehen = &a.bauSpeicher.aussehen;
-    pd.online = a.online.aktiv || a.o.testBild == "main_menu_online";
-    pd.name = a.online.aktiv ? a.kontoClient->benutzerName() : std::string(T("profile.player", "Player"));
-    pd.texturen = &a.zeichner->skinVorschauTexturen();
-    pd.drehung = &a.ui.profilDrehung;
-    const ProfilMenueErgebnis pe = a.menue->zeichneProfil(pd);
-    if (pe.geaendert && !a.test.testlauf && !a.sandkasten) {
-        if (a.online.aktiv) {
-            a.online.bautenSchmutzig = true; // der Server prüft die Auswahl und schickt sie bereinigt zurück
-            a.online.bautenSeit = f.laufzeit;
+void drawProfileMenu(AppState& a, FrameContext& f) {
+    // Player profile: picture, banner, skin, and accessories. Every choice is saved immediately.
+    if (!(a.ui.profileOpen && !a.ui.settingsOpen && !a.online.accountOpen && !a.ui.soundTestOpen)) return;
+    ProfileMenuData pd;
+    pd.values = a.values.get();
+    pd.progress = a.progressOn ? &a.progress : nullptr;
+    pd.appearance = &a.buildStore.appearance;
+    pd.online = a.online.active || a.o.testImage == "main_menu_online";
+    pd.name = a.online.active ? a.accountClient->username() : std::string(T("profile.player", "Player"));
+    pd.textures = &a.renderer->skinPreviewTextures();
+    pd.yaw = &a.ui.profileYaw;
+    const ProfileMenuResult pr = a.menu->drawProfile(pd);
+    if (pr.changed && !a.test.testRun && !a.sandbox) {
+        if (a.online.active) {
+            a.online.buildsDirty = true; // server validates selection and returns sanitized
+            a.online.buildsDirtySince = f.runtime;
         } else {
-            speichereBauSpeicher(a.bauSpeicher, a.o.bautenDatei);
+            saveBuildStore(a.buildStore, a.o.buildsFile);
         }
     }
-    if (a.fortschrittAn) {
-        for (const std::string& schluessel : pe.gesehen) {
-            if (nimmNeu(a.fortschritt, schluessel)) {
-                a.wb.neuGeaendert = true;
-                if (a.online.aktiv) a.online.gesehenNeuListe.push_back(schluessel);
+    if (a.progressOn) {
+        for (const std::string& key : pr.seen) {
+            if (clearUnseen(a.progress, key)) {
+                a.wb.newChanged = true;
+                if (a.online.active) a.online.seenNewList.push_back(key);
             }
         }
     }
-    if (pe.konto) oeffneKontoOderReiter(a);
-    if (pe.schliessen) f.profilSchliessen = true;
+    if (pr.account) openAccountOrTab(a);
+    if (pr.close) f.closeProfile = true;
 }
 
-void zeichneKlangprobeMenue(AppZustand& a) {
-    if (!a.ui.klangprobeOffen) return;
-    const KlangprobeErgebnis kp =
-        a.menue->zeichneKlangprobe(*a.ton, a.einstellungen, a.hallJetzt, a.ui.klangprobeUmgebung, a.ui.klangprobeMusik);
-    if (kp.geaendert && a.tonAn) {
-        a.ton->setzeLautstaerke(a.einstellungen.lautstaerke);
-        a.ton->setzeGruppenLautstaerken(a.einstellungen.lautstaerkeEffekte, a.einstellungen.lautstaerkeTreffer,
-                                        a.einstellungen.lautstaerkeMusik, a.einstellungen.lautstaerkeMenue);
+void drawSoundTestMenu(AppState& a) {
+    if (!a.ui.soundTestOpen) return;
+    const SoundTestResult st =
+        a.menu->drawSoundTest(*a.audio, a.settings, a.currentReverb, a.ui.soundTestAmbient, a.ui.soundTestMusic);
+    if (st.changed && a.audioOn) {
+        a.audio->setVolume(a.settings.masterVolume);
+        a.audio->setGroupVolumes(a.settings.sfxVolume, a.settings.hitVolume,
+                                 a.settings.musicVolume, a.settings.menuVolume);
     }
-    if (kp.hallOverride >= 0.0f) a.ui.klangprobeHall = kp.hallOverride;
-    if (kp.umgebungOverride >= 0) a.ui.klangprobeUmgebung = kp.umgebungOverride;
-    if (kp.musikVorschau >= 0) a.ui.klangprobeMusik = kp.musikVorschau == 1;
-    if (kp.schliessen) {
-        a.ui.klangprobeOffen = false;
-        a.ui.klangprobeMusik = false;
-        a.ui.klangprobeUmgebung = 0;
-        a.ui.menueOffen = true;
+    if (st.reverbOverride >= 0.0f) a.ui.soundTestReverb = st.reverbOverride;
+    if (st.ambientOverride >= 0) a.ui.soundTestAmbient = st.ambientOverride;
+    if (st.musicPreview >= 0) a.ui.soundTestMusic = st.musicPreview == 1;
+    if (st.close) {
+        a.ui.soundTestOpen = false;
+        a.ui.soundTestMusic = false;
+        a.ui.soundTestAmbient = 0;
+        a.ui.settingsOpen = true;
     }
 }
 
-void zeichneWerkbankMenue(AppZustand& a, FrameKontext& f) {
-    if (a.ui.menueOffen || a.ui.klangprobeOffen || a.ui.fortschrittOffen || a.ui.profilOffen ||
-        a.ui.koopVerbindenOffen || a.online.kontoOffen) {
-        a.wb.blendetAus = false;
-        a.ui.hauptmenueBlendetAus = false;
-        a.ui.hauptmenueUiAlpha = 1.0f;
+void drawWorkbenchMenu(AppState& a, FrameContext& f) {
+    if (a.ui.settingsOpen || a.ui.soundTestOpen || a.ui.progressOpen || a.ui.profileOpen ||
+        a.ui.coopConnectOpen || a.online.accountOpen) {
+        a.wb.fadingOut = false;
+        a.ui.mainMenuFadingOut = false;
+        a.ui.mainMenuUiAlpha = 1.0f;
     }
-    const bool werkbankZeichnen =
-        a.wb.offen ||
-        (a.wb.blendetAus && a.wb.uiAlpha > 0.005f && (a.ui.imHauptmenue || f.lobbyPhase) &&
-         !a.ui.menueOffen && !a.ui.klangprobeOffen && !a.ui.fortschrittOffen && !a.ui.koopVerbindenOffen &&
-         !a.online.kontoOffen);
-    if (!werkbankZeichnen) return;
+    const bool drawWorkbench =
+        a.wb.open ||
+        (a.wb.fadingOut && a.wb.uiAlpha > 0.005f && (a.ui.inMainMenu || f.lobbyPhase) &&
+         !a.ui.settingsOpen && !a.ui.soundTestOpen && !a.ui.progressOpen && !a.ui.coopConnectOpen &&
+         !a.online.accountOpen);
+    if (!drawWorkbench) return;
 
-    const bool nurAusblenden = !a.wb.offen;
-    WerkbankDaten daten;
-    daten.werte = a.werte.get();
-    daten.loadout = &a.wb.loadout;
-    daten.waffe = &a.wb.waffe;
-    daten.speicher = &a.bauSpeicher;
-    daten.ansicht = &a.wb.ansicht;
-    daten.imSchiessstand = *a.szene == Szene::Schiessstand;
-    daten.imWellenModus = *a.szene == Szene::Wellen;
-    daten.fortschritt = f.aktiveSperre;
-    daten.sandkasten = a.sandkasten || (a.koop->aktiv() && a.koop->allesFrei());
-    daten.nurAnzeige = nurAusblenden;
-    daten.skinVorschauen = &a.zeichner->skinVorschauTexturen();
-    daten.tasten = &a.einstellungen.tasten;
-    // Wo liegen die Slots der Waffe gerade auf dem Bildschirm?
-    const float schirmBreite = static_cast<float>(GetScreenWidth()), schirmHoehe = static_cast<float>(GetScreenHeight());
+    const bool fadeOnly = !a.wb.open;
+    WorkbenchData data;
+    data.values = a.values.get();
+    data.loadout = &a.wb.loadout;
+    data.weapon = &a.wb.weapon;
+    data.store = &a.buildStore;
+    data.view = &a.wb.view;
+    data.inRange = *a.scene == Scene::Range;
+    data.inWaveMode = *a.scene == Scene::Waves;
+    data.progress = f.activeLock;
+    data.sandbox = a.sandbox || (a.coop->isActive() && a.coop->allUnlocked());
+    data.displayOnly = fadeOnly;
+    data.skinPreviews = &a.renderer->skinPreviewTextures();
+    data.keys = &a.settings.keys;
+    // Screen positions of weapon slots.
+    const float screenW = static_cast<float>(GetScreenWidth()), screenH = static_cast<float>(GetScreenHeight());
     {
-        const WerkbankProjektion proj = projiziereWerkbankSlots(
-            *a.werte, a.wb.loadout.bauVon(a.wb.waffe), a.wb.ansicht, a.wb.waffe, schirmBreite, schirmHoehe);
-        for (int i = 0; i < SLOT_ANZAHL; ++i) {
-            daten.slotSichtbar[i] = proj.slots[static_cast<std::size_t>(i)].sichtbar;
-            daten.slotX[i] = proj.slots[static_cast<std::size_t>(i)].bildX;
-            daten.slotY[i] = proj.slots[static_cast<std::size_t>(i)].bildY;
+        const WorkbenchProjection proj = projectWorkbenchSlots(
+            *a.values, a.wb.loadout.buildOf(a.wb.weapon), a.wb.view, a.wb.weapon, screenW, screenH);
+        for (int i = 0; i < SLOT_COUNT; ++i) {
+            data.slotVisible[i] = proj.slots[static_cast<std::size_t>(i)].visible;
+            data.slotX[i] = proj.slots[static_cast<std::size_t>(i)].screenX;
+            data.slotY[i] = proj.slots[static_cast<std::size_t>(i)].screenY;
         }
-        daten.waffeMitteY = proj.hatWaffenRahmen ? proj.waffeMitteY : daten.slotY[static_cast<int>(Slot::Kosmetik)];
+        data.weaponCenterY = proj.hasWeaponBounds ? proj.weaponCenterY : data.slotY[static_cast<int>(Slot::Cosmetic)];
     }
-    daten.merkeOrte = !nurAusblenden && a.o.testWerkbankOrte;
-    daten.vomHauptmenue = a.ui.imHauptmenue;
-    daten.platzhalterWaffen = a.o.testVieleWaffen ? 8 : 0;
-    daten.testVorschauTeil = a.o.testWerkbankVorschau;
-    if (!nurAusblenden && a.o.testVieleWaffen && a.test.menueTest) a.menue->machLoeschenScharf(1); // Testbild: so sieht der scharfe Mülleimer aus
-    daten.testKnopf = a.ui.imHauptmenue && !a.koop->aktiv();
-    if (!nurAusblenden) {
-        // Die Einbau-Bewegung klingt in einer Drittelsekunde ab.
-        a.wb.ansicht.einbau = std::max(0.0f, a.wb.ansicht.einbau - std::min(GetFrameTime(), 0.05f) / 0.32f);
+    data.recordCoords = !fadeOnly && a.o.testWorkbenchCoords;
+    data.fromMainMenu = a.ui.inMainMenu;
+    data.placeholderWeapons = a.o.testManyWeapons ? 8 : 0;
+    data.testPreviewPart = a.o.testWorkbenchPreview;
+    if (!fadeOnly && a.o.testManyWeapons && a.test.menuTest) a.menu->armDelete(1); // test image: armed trash icon
+    data.testButton = a.ui.inMainMenu && !a.coop->isActive();
+    if (!fadeOnly) {
+        // Install motion decays over a third of a second.
+        a.wb.view.install = std::max(0.0f, a.wb.view.install - std::min(GetFrameTime(), 0.05f) / 0.32f);
     }
-    if (a.wb.uiAlpha < 0.999f || nurAusblenden) {
-        a.menue->setzeUiDeckkraft(sanft(a.wb.uiAlpha), !nurAusblenden);
+    if (a.wb.uiAlpha < 0.999f || fadeOnly) {
+        a.menu->setUiAlpha(smoothstep(a.wb.uiAlpha), !fadeOnly);
     }
-    const WerkbankErgebnis ergebnis = a.menue->zeichneWerkbank(daten);
-    if (nurAusblenden) return;
+    const WorkbenchResult result = a.menu->drawWorkbench(data);
+    if (fadeOnly) return;
 
-    a.wb.vorschauAktiv = ergebnis.vorschauAktiv;
-    a.wb.vorschauSlot = ergebnis.vorschauSlot;
-    a.wb.vorschauTeil = ergebnis.vorschauTeil;
-    a.wb.vorschauWaffeAktiv = ergebnis.vorschauWaffeAktiv;
-    a.wb.vorschauWaffe = ergebnis.vorschauWaffe;
-    if (ergebnis.eingebaut) {
-        // Kurze Einbau-Bewegung mit Klick (M5d, Schritt 16.3).
-        a.wb.ansicht.einbau = 1.0f;
-        a.wb.ansicht.einbauSlot = ergebnis.eingebautSlot;
-        if (a.tonAn && a.live) a.ton->spiele(Klang::DurchladenVor, nullptr, 0.55f, 1.15f);
+    a.wb.previewActive = result.previewActive;
+    a.wb.previewSlot = result.previewSlot;
+    a.wb.previewPart = result.previewPart;
+    a.wb.previewWeaponActive = result.previewWeaponActive;
+    a.wb.previewWeapon = result.previewWeapon;
+    if (result.installed) {
+        a.wb.view.install = 1.0f;
+        a.wb.view.installSlot = result.installedSlot;
+        if (a.audioOn && a.live) a.audio->play(SoundId::RackForward, nullptr, 0.55f, 1.15f);
     }
-    if (a.fortschrittAn && f.aktiveSperre == &a.fortschritt) {
-        for (const std::string& schluessel : ergebnis.gesehen) {
-            if (nimmNeu(a.fortschritt, schluessel)) {
-                a.wb.neuGeaendert = true;
-                if (a.online.aktiv) a.online.gesehenNeuListe.push_back(schluessel);
+    if (a.progressOn && f.activeLock == &a.progress) {
+        for (const std::string& key : result.seen) {
+            if (clearUnseen(a.progress, key)) {
+                a.wb.newChanged = true;
+                if (a.online.active) a.online.seenNewList.push_back(key);
             }
         }
     }
-    if ((ergebnis.schiessstandTest || a.test.testSchiessstandKlick) && a.ui.imHauptmenue && !a.koop->aktiv()) {
-        a.test.testSchiessstandKlick = false;
-        a.wb.schiessstandTest = SchiessstandTest{};
-        a.wb.schiessstandTest.herkunft = SchiessstandHerkunft::Werkbank;
-        a.wb.schiessstandTest.aktiv = true;
-        a.wb.schiessstandTest.beginnt = true;
-        a.wb.schiessstandTest.waffe = a.wb.waffe;
-        a.wb.schiessstandTest.slot = a.menue->werkbankSlot();
-        a.wb.schiessstandTest.reiter = a.menue->werkbankReiter();
-        a.wb.schiessstandTest.seite = a.menue->werkbankSeite();
-        a.wb.schiessstandTest.wechslerPlatz = a.menue->werkbankWechslerPlatz();
-        a.wb.schiessstandTest.anhaengerModus = a.menue->werkbankAnhaengerModus();
-        a.wb.schiessstandTest.ansicht = a.wb.ansicht;
-        a.wb.schiessstandTest.ansicht.einbau = 0.0f;
-        a.szenenWechsel = 1;
-        a.protokoll.zeile("Im Schießstand testen: Waffe %s, Slot %s, Reiter %d, Drehung %.3f, Kippen %.3f, Zoom %.3f",
-                          waffenKennung(a.wb.waffe), slotKennung(static_cast<Slot>(a.wb.schiessstandTest.slot)),
-                          a.wb.schiessstandTest.reiter, static_cast<double>(a.wb.ansicht.drehung),
-                          static_cast<double>(a.wb.ansicht.kippen), static_cast<double>(a.wb.ansicht.zoom));
+    if ((result.rangeTest || a.test.testRangeClick) && a.ui.inMainMenu && !a.coop->isActive()) {
+        a.test.testRangeClick = false;
+        a.wb.rangeTest = RangeTestState{};
+        a.wb.rangeTest.origin = RangeOrigin::Workbench;
+        a.wb.rangeTest.active = true;
+        a.wb.rangeTest.starting = true;
+        a.wb.rangeTest.weapon = a.wb.weapon;
+        a.wb.rangeTest.slot = a.menu->workbenchSlot();
+        a.wb.rangeTest.tab = a.menu->workbenchTab();
+        a.wb.rangeTest.page = a.menu->workbenchPage();
+        a.wb.rangeTest.switcherSlot = a.menu->workbenchSwitcherSlot();
+        a.wb.rangeTest.charmMode = a.menu->workbenchCharmMode();
+        a.wb.rangeTest.view = a.wb.view;
+        a.wb.rangeTest.view.install = 0.0f;
+        a.sceneSwitch = 1;
+        a.log.line("Test in range: weapon %s, slot %s, tab %d, yaw %.3f, pitch %.3f, zoom %.3f",
+                   weaponId(a.wb.weapon), slotId(static_cast<Slot>(a.wb.rangeTest.slot)),
+                   a.wb.rangeTest.tab, static_cast<double>(a.wb.view.yaw),
+                   static_cast<double>(a.wb.view.tilt), static_cast<double>(a.wb.view.zoom));
     }
-    if (a.o.testWerkbankOrte) {
-        // Für Tests mit echten Eingaben: aufschreiben, wo man klicken kann (nur bei Änderungen).
-        std::string orte;
-        for (const WerkbankDaten::Ort& ort : daten.orte) {
-            orte += TextFormat("%s %d %d\n", ort.name.c_str(), static_cast<int>(ort.x), static_cast<int>(ort.y));
+    if (a.o.testWorkbenchCoords) {
+        // For tests with real input: record clickable regions (only when changed).
+        std::string coords;
+        for (const WorkbenchData::Coord& reg : data.coords) {
+            coords += TextFormat("%s %d %d\n", reg.name.c_str(), static_cast<int>(reg.x), static_cast<int>(reg.y));
         }
-        if (orte != a.wb.orteText) {
-            a.wb.orteText = orte;
-            std::ofstream(a.ausgabe + "/workbench_regions.txt", std::ios::binary) << orte;
+        if (coords != a.wb.coordsText) {
+            a.wb.coordsText = coords;
+            std::ofstream(a.output + "/workbench_regions.txt", std::ios::binary) << coords;
         }
     }
-    if (ergebnis.speicherGeaendert && !a.test.testlauf && !a.sandkasten && !(a.koop->aktiv() && a.koop->allesFrei())) {
-        if (a.online.aktiv) {
-            if (ergebnis.speicherGeloescht || ergebnis.speicherHinzugefuegt) {
-                a.kontoClient->speichereBautenAsync(a.bauSpeicher);
-                a.online.bautenSchmutzig = false;
+    if (result.storeChanged && !a.test.testRun && !a.sandbox && !(a.coop->isActive() && a.coop->allUnlocked())) {
+        if (a.online.active) {
+            if (result.storeDeleted || result.storeAdded) {
+                a.accountClient->saveBuildsAsync(a.buildStore);
+                a.online.buildsDirty = false;
             } else {
-                a.online.bautenSchmutzig = true;
-                a.online.bautenSeit = f.laufzeit;
+                a.online.buildsDirty = true;
+                a.online.buildsDirtySince = f.runtime;
             }
         } else {
-            speichereBauSpeicher(a.bauSpeicher, a.o.bautenDatei);
+            saveBuildStore(a.buildStore, a.o.buildsFile);
         }
-        if (ergebnis.speicherGeloescht || ergebnis.speicherHinzugefuegt) {
-            a.ui.meldung = ergebnis.speicherGeloescht ? Tw("Loadout deleted") : Tw("New loadout created");
-            a.ui.meldungFarbe = ergebnis.speicherGeloescht ? Color{255, 170, 150, 255} : Color{150, 255, 150, 255};
-            a.ui.meldungBis = f.laufzeit + 2.0;
+        if (result.storeDeleted || result.storeAdded) {
+            a.ui.message = result.storeDeleted ? Tw("Loadout deleted") : Tw("New loadout created");
+            a.ui.messageColor = result.storeDeleted ? Color{255, 170, 150, 255} : Color{150, 255, 150, 255};
+            a.ui.messageUntil = f.runtime + 2.0;
         }
     }
-    if (ergebnis.schliessen) f.werkbankSchliessen = true;
-    if (ergebnis.schiessstand) a.szenenWechsel = 1;
-    if (ergebnis.testmap) a.szenenWechsel = 2;
-    if (ergebnis.wellen) a.szenenWechsel = 3;
-    if (ergebnis.beenden) f.beendenGewuenscht = true;
+    if (result.close) f.closeWorkbench = true;
+    if (result.range) a.sceneSwitch = 1;
+    if (result.testmap) a.sceneSwitch = 2;
+    if (result.waves) a.sceneSwitch = 3;
+    if (result.quit) f.quitRequested = true;
 }
 
 } // namespace
 
-// Menü und Debug-Anzeige über dem fertigen Bild (nicht auf Screenshots).
-void zeichneMenueSchicht(AppZustand& a, FrameKontext& f) {
-    a.menue->beginne();
-    zeichneStartUndHauptmenue(a, f);
-    zeichnePauseMenue(a, f);
-    zeichneSandkastenMenue(a, f);
-    zeichneKoopVerbindenMenue(a, f);
-    zeichneKoopLobbyMenue(a, f);
-    zeichneAuswertungMenue(a, f);
-    zeichneDebugOverlay(a);
-    zeichneEinstellungenMenue(a, f);
-    zeichneFortschrittMenue(a, f);
-    zeichneProfilMenue(a, f);
-    zeichneKlangprobeMenue(a);
-    zeichneWerkbankMenue(a, f);
-    a.menue->ende();
+// Draw menus and debug overlay over the rendered frame (excluded from screenshots).
+void drawMenuLayer(AppState& a, FrameContext& f) {
+    a.menu->begin();
+    drawStartAndMainMenu(a, f);
+    drawPauseMenu(a, f);
+    drawSandboxMenu(a, f);
+    drawCoopConnectMenu(a, f);
+    drawCoopLobbyMenu(a, f);
+    drawResultsMenu(a, f);
+    drawDebugOverlay(a);
+    drawSettingsMenu(a, f);
+    drawProgressMenu(a, f);
+    drawProfileMenu(a, f);
+    drawSoundTestMenu(a);
+    drawWorkbenchMenu(a, f);
+    a.menu->end();
 
-    // Überfahr- und Klick-Ton für alle Menüs (in der Klangprobe nicht: Dort hört man die Klänge selbst an).
-    const MenueKlaenge mk = a.menue->nehmeKlaenge();
-    if (a.tonAn && a.live && !a.ui.klangprobeOffen) {
-        if (mk.klick) a.ton->spiele(Klang::MenueKlick);
-        else if (mk.ueberfahren) a.ton->spiele(Klang::MenueHover);
+    // Hover and click sounds for all menus (disabled in sound test so sounds can be auditioned cleanly).
+    const MenuSounds ms = a.menu->consumeSounds();
+    if (a.audioOn && a.live && !a.ui.soundTestOpen) {
+        if (ms.click) a.audio->play(SoundId::MenuClick);
+        else if (ms.hover) a.audio->play(SoundId::MenuHover);
     }
 }
 
-} // namespace milly::haupt_intern
+} // namespace milly::main_internal

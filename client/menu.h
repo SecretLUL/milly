@@ -1,13 +1,13 @@
-// Alle Menüs des Spiels, gebaut mit Dear ImGui: Hauptmenü und Pause (M5d), Einstellungen (F1),
-// Debug-Anzeige (F3), Werkbank (B), Fortschritt, Auswertung, Klangprobe und die Koop-Fenster.
-// Das gemeinsame Aussehen (Farben, Schrift, Bausteine) steht in client/style.h.
+// All game menus, built with Dear ImGui: Main Menu & Pause, Settings (F1),
+// Debug overlay (F3), Workbench (B), Progress, Results, Sound Test, and Co-op windows.
+// Shared appearance (colors, typography, widgets) lives in client/style.h.
 #pragma once
 
 #include "client/settings.h"
 #include "core/build.h"
-#include "core/progress.h"
-#include "core/net.h"
 #include "core/game_state.h"
+#include "core/net.h"
+#include "core/progress.h"
 #include "core/values.h"
 
 #include <array>
@@ -17,552 +17,491 @@
 
 namespace milly {
 
-// Nur als Zeiger/Referenz gebraucht (client/scene_frame.h, client/audio.h): So ziehen die reinen
-// Menü-Dateien weder den Szenen-Zeichner noch raylib oder den Koop-Server mit herein (Refactoring Phase 3).
-struct WerkbankAnsicht;
-class Ton;
+// Forward-declared so pure menu files do not pull in the scene renderer, raylib, or co-op server.
+struct WorkbenchView;
+class Audio;
 
-// Daten, die das Einstellungsmenü (M5d, Schritt 15) neben den Einstellungen selbst braucht.
-struct EinstellungenDaten {
-    const Werte* werte = nullptr;
-    bool imKoop = false;
-    bool imLobbyOderSpiel = false; // in laufender Runde oder Lobby: Kontoname nicht umbenennbar
-    int monitorBreite = 2560;
-    int monitorHoehe = 1440;
-    int bildBreite = 1600;
-    int bildHoehe = 900;
-    std::string aktivesTonGeraet;
-    std::vector<std::string> tonGeraete;
-    double deltaSek = 0.016; // echte Bildzeit für die 15-Sekunden-Bestätigung
-    // M6: Konto-Reiter (Benutzername fürs gesamte Konto)
+// Extra data the Settings menu needs alongside Settings itself.
+struct SettingsData {
+    const Values* values = nullptr;
+    bool inCoop = false;
+    bool inLobbyOrGame = false; // in active round or lobby: account name cannot be changed
+    int monitorWidth = 2560;
+    int monitorHeight = 1440;
+    int frameWidth = 1600;
+    int frameHeight = 900;
+    std::string activeAudioDevice;
+    std::vector<std::string> audioDevices;
+    double deltaSec = 0.016; // real frame time for the 15-second confirmation
+    // Account tab (username for the entire account)
     bool online = false;
-    std::string kontoName;
-    bool nameAendert = false;
-    std::string nameFehler;
-    std::string nameErfolg;
+    std::string accountName;
+    bool changingName = false;
+    std::string nameError;
+    std::string nameSuccess;
 };
 
-struct MenueErgebnis {
-    bool schliessen = false;        // „Zurück“ / Esc gedrückt
-    bool geaendert = false;         // eine Einstellung wurde verändert
-    bool anzeigeGeaendert = false;  // Fenster-Art oder Auflösung geändert (sofort anwenden + 15-s-Bestätigung)
-    bool anzeigeZurueck = false;    // 15-s-Bestätigung abgelehnt oder abgelaufen (vorherige Anzeige wiederherstellen)
-    bool tonGeraetGeaendert = false;// anderes Ausgabegerät gewählt
-    bool tonGeraeteNeu = false;     // „Neu suchen“ bei den Ausgabegeräten geklickt
-    bool klangprobe = false;        // M5c/M5d: „Klangprobe öffnen“ im Ton-Reiter gedrückt
-    // M6: Konto-Aktionen im Reiter „Konto“
-    bool nameAendern = false;
-    std::string neuerName;
-    bool abmelden = false;
+struct MenuResult {
+    bool close = false;              // "Back" / Esc pressed
+    bool changed = false;            // a setting was modified
+    bool displayChanged = false;     // window mode or resolution changed (apply immediately + 15s confirm)
+    bool displayReverted = false;    // 15s confirmation declined or expired (restore previous display)
+    bool audioDeviceChanged = false; // different output device selected
+    bool refreshAudioDevices = false;// "Rescan" clicked for audio devices
+    bool soundTest = false;          // "Open Sound Test" clicked in Audio tab
+    // Account actions in "Account" tab
+    bool changeName = false;
+    std::string newName;
+    bool logout = false;
 };
 
-struct KoopVerbindenErgebnis {
-    bool verbinden = false;
-    bool abbrechen = false;
-    bool einzelspieler = false;
-    bool beenden = false;
-    bool geaendert = false;
-    // M6: Online-Räume (wenn angemeldet)
-    bool raumErstellen = false;
-    bool raumPrivat = false;
-    bool raumBeitreten = false;
-    std::string raumCode;
-    bool raeumeAktualisieren = false;
-    // v9: Hardcore-Wunsch beim Erstellen eines Online-Koop-Raums
+struct CoopConnectResult {
+    bool connect = false;
+    bool cancel = false;
+    bool singleplayer = false;
+    bool quit = false;
+    bool changed = false;
+    // Online rooms (when logged in)
+    bool createRoom = false;
+    bool privateRoom = false;
+    bool joinRoom = false;
+    std::string roomCode;
+    bool refreshRooms = false;
+    // Hardcore toggle when creating an online co-op room
     bool hardcore = false;
 };
 
-struct KoopOnlineDaten {
-    bool angemeldet = false;
-    std::string benutzerName;
-    bool raeumeLaden = false;
-    std::vector<OffenerRaumInfo> raeume;
+struct CoopOnlineData {
+    bool loggedIn = false;
+    std::string username;
+    bool loadingRooms = false;
+    std::vector<OpenRoomInfo> rooms;
 };
 
-// Was die Koop-Lobby zum Zeichnen braucht (M5d: Namensschilder unter den 3D-Figuren).
-struct KoopLobbyDaten {
-    const PaketLobbyZustand* lobby = nullptr;
-    int eigenerPlatz = -1;
-    bool bereit = false;
-    const Werte* werte = nullptr;
-    // Wo die Figur jedes Platzes im Bild steht: Punkt unter den Füßen in Pixeln.
-    float figurX[MAX_KOOP_SPIELER] = {}, figurY[MAX_KOOP_SPIELER] = {};
-    bool figurImBild[MAX_KOOP_SPIELER] = {};
-    float figurAbstand = 200.0f; // Abstand zweier Figuren im Bild in Pixeln
-    // Spieler-Profil (v15): Banner-Texturen des Zeichners für Profilbild und Banner in der Trupp-Liste.
-    const std::unordered_map<std::string, unsigned int>* profilTexturen = nullptr;
+// What the co-op lobby needs for drawing (nameplates below 3D figures).
+struct CoopLobbyData {
+    const PacketLobbyState* lobby = nullptr;
+    int ownSlot = -1;
+    bool ready = false;
+    const Values* values = nullptr;
+    // Where each slot's figure stands on screen: point between feet in pixels.
+    float figureX[MAX_COOP_PLAYERS] = {}, figureY[MAX_COOP_PLAYERS] = {};
+    bool figureOnScreen[MAX_COOP_PLAYERS] = {};
+    float figureSpacing = 200.0f; // spacing between two figures on screen in pixels
+    // Banner textures from the renderer for profile picture and banner in the squad list.
+    const std::unordered_map<std::string, unsigned int>* profileTextures = nullptr;
 };
 
-struct KoopLobbyErgebnis {
-    bool bereitWechseln = false;
-    bool starten = false;
-    bool werkbank = false;
-    bool fortschritt = false;
-    bool einstellungen = false;
-    bool trennen = false;
-    bool beenden = false;
-    // v9: Hardcore-Modus in der Lobby umschalten (Host / Platz 0)
-    bool hardcoreWechseln = false;
+struct CoopLobbyResult {
+    bool toggleReady = false;
+    bool start = false;
+    bool workbench = false;
+    bool progress = false;
+    bool settings = false;
+    bool disconnect = false;
+    bool quit = false;
+    // Toggle Hardcore mode in lobby (Host / Slot 0)
+    bool toggleHardcore = false;
 };
 
-struct KlangprobeErgebnis {
-    bool schliessen = false;
-    bool geaendert = false;
-    float hallOverride = -1.0f; // >= 0: im Raum-Test gewählter Hall-Anteil
-    int umgebungOverride = -1;  // >= 0: 0=Aus, 1=Freifläche, 2=Containerhof, 3=Große Halle
-    int musikVorschau = -1;     // -1=unverändert, 0=Stopp, 1=Abspielen
+struct SoundTestResult {
+    bool close = false;
+    bool changed = false;
+    float reverbOverride = -1.0f; // >= 0: reverb amount selected in room test
+    int ambientOverride = -1;     // >= 0: 0=Off, 1=Yard, 2=Containers, 3=Large Hall
+    int musicPreview = -1;        // -1=unchanged, 0=Stop, 1=Play
 };
 
-// --- Hauptmenü und Pause (M5d, Schritt 14) -----------------------------------------
-// Was der Spieler in Hauptmenü oder Pause gewählt hat.
-enum class MenueAktion {
-    Keine,
-    Spielen,       // neue Runde im Wellen-Modus
-    Koop,          // Koop-Verbindungsfenster
-    Werkbank,
-    Schiessstand,
-    Sandkasten,    // Schießstand mit allem frei, nichts wird gespeichert
-    Fortschritt,   // das Fortschritt-Menü (Hauptmenü, Pause)
-    Einstellungen,
-    Konto,         // M6: Anmelden / Konto verwalten / Offline wechseln
-    Profil,        // Spieler-Profil: Profilbild, Banner, Skin und Accessoires wählen
-    Beenden,       // Spiel beenden (die Rückfrage ist schon beantwortet)
-    Weiter,         // Pause schließen
-    SandkastenMenue,// Sandkasten-Experimentier-Menü öffnen (F4)
-    RundeBeenden,   // die laufende Runde jetzt beenden (Wellen: Auswertung; sonst: Hauptmenü)
-    Hauptmenue,     // intern / Test-Ablauf: direkt ins Hauptmenü
+// --- Main Menu and Pause --------------------------------------------------------------------
+enum class MenuAction {
+    None,
+    Play,        // new round in Wave mode
+    Coop,        // Co-op connection window
+    Workbench,
+    Range,
+    Sandbox,     // Firing range with everything unlocked, nothing saved
+    Progress,    // Progress menu (main menu, pause)
+    Settings,
+    Account,     // Login / Manage account / Switch to offline
+    Profile,     // Player profile: choose picture, banner, skin, and accessories
+    Quit,        // Quit game (confirmation already answered)
+    Resume,      // Close pause menu
+    SandboxMenu, // Open sandbox experiment menu (F4)
+    EndRound,    // End current round now (Waves: results; otherwise: main menu)
+    MainMenu,    // internal / test flow: straight to main menu
 };
 
-struct HauptmenueDaten {
-    const Werte* werte = nullptr;
-    const Fortschritt* fortschritt = nullptr; // nullptr = ohne Spielstand (dann fehlt die Tafel rechts oben)
-    std::string waffe;   // Name der Primärwaffe, die sich im Bild dreht
-    int waffenLevel = 0; // 0 = nicht zeigen
-    std::string stand;   // kleine Zeile unten links
-    // M6: Online-Konto-Status oben rechts
+struct MainMenuData {
+    const Values* values = nullptr;
+    const Progress* progress = nullptr; // nullptr = no save (top-right panel omitted)
+    std::string weapon;                 // name of primary weapon rotating on screen
+    int weaponLevel = 0;                // 0 = do not show
+    std::string versionText;            // small line at bottom-left
+    // Online account status at top-right
     bool online = false;
-    std::string kontoName;
-    // v9: Hardcore-Schalter auf der Seite „Spielen“ (direkt veränderbar)
+    std::string accountName;
+    // Hardcore toggle on the "Play" page (directly editable)
     bool* hardcore = nullptr;
-    // Weiches Aus-/Einblenden beim Übergang zur Werkbank (keine Klicks während des Ausblendens).
-    bool gesperrt = false;
-    bool ohneEigenesEinblenden = false;
-    // Spieler-Profil (30.11.2026): die Profilkarte oben rechts (Bild + Banner). nullptr = Standard-Aussehen.
-    const Aussehen* aussehen = nullptr;
-    const std::unordered_map<std::string, unsigned int>* profilTexturen = nullptr; // Banner-Texturen des Zeichners
+    // Smooth fade-out/in on transition to workbench (no clicks during fade-out).
+    bool locked = false;
+    bool skipFadeIn = false;
+    // Player profile card at top-right (picture + banner). nullptr = default appearance.
+    const Appearance* appearance = nullptr;
+    const std::unordered_map<std::string, unsigned int>* profileTextures = nullptr;
 };
 
-// Spieler-Profil (30.11.2026): Seite zum Wählen von Profilbild, Banner, Skin und Accessoires.
-struct ProfilMenueDaten {
-    const Werte* werte = nullptr;
-    const Fortschritt* fortschritt = nullptr; // nullptr = alles frei (ohne Spielstand)
-    Aussehen* aussehen = nullptr;             // die Auswahl; wird direkt geändert
-    std::string name;                         // Name auf der Karte
+// Player profile page: choose profile picture, banner, skin, and accessories.
+struct ProfileMenuData {
+    const Values* values = nullptr;
+    const Progress* progress = nullptr; // nullptr = all unlocked (no save)
+    Appearance* appearance = nullptr;   // current selection; modified directly
+    std::string name;                   // name on the card
     bool online = false;
-    const std::unordered_map<std::string, unsigned int>* texturen = nullptr; // Banner-Texturen des Zeichners
-    float* drehung = nullptr;                 // Drehung der Figur in der 3D-Vorschau (Maus ziehen)
+    const std::unordered_map<std::string, unsigned int>* textures = nullptr;
+    float* yaw = nullptr;               // figure rotation in 3D preview (drag with mouse)
 };
-struct ProfilMenueErgebnis {
-    bool schliessen = false;          // „Zurück“ oder Esc
-    bool geaendert = false;           // die Auswahl wurde geändert (speichern)
-    bool konto = false;               // Knopf KONTO bzw. ANMELDEN
-    std::vector<std::string> gesehen; // Marken „NEU“, die der Spieler jetzt angesehen hat
+struct ProfileMenuResult {
+    bool close = false;   // "Back" or Esc
+    bool changed = false; // selection changed (save)
+    bool account = false; // ACCOUNT / LOGIN button
+    std::vector<std::string> seen; // "NEW" badges just viewed by the player
 };
 
-// M6: Anmelde- & Konto-Fenster (Login, Registrieren, Offline spielen, Abmelden).
-struct KontoMenueDaten {
-    bool angemeldet = false;
-    bool arbeitet = false;
-    bool beimStart = false; // true = direkt beim Spielstart (zeigt „Offline spielen“ statt „Zurück“)
-    std::string kontoName;
+// Login & Account window (Login, Register, Play Offline, Logout).
+struct AccountMenuData {
+    bool loggedIn = false;
+    bool working = false;
+    bool atStartup = false; // true = directly at startup (shows "Play Offline" instead of "Back")
+    std::string accountName;
     std::string statusText;
-    std::string fehler;
-    std::string apiUrl; // aktuell gespeicherte Server-Adresse (füllt das Eingabefeld beim Öffnen vor)
+    std::string error;
+    std::string apiUrl; // currently saved server address (prefills input field on open)
 };
 
-struct KontoMenueErgebnis {
-    bool anmelden = false;
-    bool registrieren = false;
-    bool abmelden = false;
-    bool offlineSpielen = false;
-    bool schliessen = false;
+struct AccountMenuResult {
+    bool login = false;
+    bool registerAccount = false;
+    bool logout = false;
+    bool playOffline = false;
+    bool close = false;
     std::string name;
-    std::string passwort;
-    std::string apiUrl; // eingegebene Server-Adresse (bereinigt, mit "https://" falls ohne Schema)
+    std::string password;
+    std::string apiUrl; // entered server address (trimmed, with "https://" if scheme missing)
 };
 
-struct PauseDaten {
-    bool koop = false;        // im Koop läuft das Spiel weiter
-    bool rundeLaeuft = false; // Wellen-Modus, die Runde ist noch nicht vorbei
-    bool sandkasten = false;  // Sandkasten aktiv (bietet direkten Zugang zum Sandkasten-Menü)
-    std::string ort;          // z. B. „Wellen-Modus · Welle 3“
+struct PauseData {
+    bool coop = false;        // in co-op the game keeps running
+    bool roundRunning = false; // wave mode, round not yet over
+    bool sandbox = false;     // sandbox active (offers direct access to sandbox menu)
+    std::string location;     // e.g. "Wave Mode · Wave 3"
 };
 
-struct SandkastenDaten {
-    int aktuelleWelle = 0;
-    WellenPhase phase = WellenPhase::Vorbereitung;
-    int gegnerLebend = 0;
-    int gegnerUebrig = 0;
-    bool wellenPausiert = false;
-    bool unverwundbar = false;
+struct SandboxData {
+    int currentWave = 0;
+    WavePhase phase = WavePhase::Prep;
+    int enemiesAlive = 0;
+    int enemiesRemaining = 0;
+    bool wavesPaused = false;
+    bool invulnerable = false;
 };
 
-struct SandkastenErgebnis {
-    bool schliessen = false;
-    bool werkbankOeffnen = false;
-    int welleStarten = 0;          // > 0: diese Welle sauber starten
-    bool naechsteWelle = false;
-    bool wellenPauseUmschalten = false;
-    int gegnerSpawnen = -1;        // >= 0: GegnerTyp als Zahl
-    bool alleGegnerEntfernen = false;
-    bool unverwundbarUmschalten = false;
-    bool heilenUndPlatten = false;
-    bool munitionUndGranaten = false;
+struct SandboxResult {
+    bool close = false;
+    bool openWorkbench = false;
+    int startWave = 0;        // > 0: cleanly start this wave
+    bool nextWave = false;
+    bool toggleWavesPause = false;
+    int spawnEnemy = -1;      // >= 0: EnemyType as int
+    bool clearAllEnemies = false;
+    bool toggleInvulnerable = false;
+    bool healAndPlates = false;
+    bool ammoAndGrenades = false;
 };
 
-// Welche Töne das Menü in diesem Bild auslöst (das Hauptprogramm spielt sie ab).
-struct MenueKlaenge {
-    bool ueberfahren = false; // die Maus ist auf einen neuen Knopf oder Eintrag gekommen
-    bool klick = false;       // etwas wurde angeklickt
+// Which sounds the menu triggers this frame (main program plays them).
+struct MenuSounds {
+    bool hover = false; // mouse entered a new button or row
+    bool click = false; // something was clicked
 };
 
-// Die 4 Ansichten der überarbeiteten Werkbank (Loadout-Startseite -> Wechsler / Umbau / Skins).
-enum class WerkbankSeite : int {
-    Loadout = 0,        // Ansicht 1: Loadout-Hauptmenü (immer Startseite)
-    WaffenWechsler = 1, // Ansicht 2: Waffen-Wechsler mit reinen Text-Kategorien
-    Umbau = 2,          // Ansicht 3: Waffen-Umbau (Taktische Blaupause)
-    Skins = 3,          // Ansicht 4: Skins & Anhänger (Visuelles Katalog-Dock)
+// The 4 views of the workbench (Loadout Home -> Switcher / Modify / Skins).
+enum class WorkbenchPage : int {
+    Loadout = 0,        // View 1: Loadout main menu (always home)
+    WeaponSwitcher = 1, // View 2: Weapon switcher with text categories
+    Modify = 2,         // View 3: Weapon modify (tactical blueprint)
+    Skins = 3,          // View 4: Skins & charms (visual catalog dock)
 };
 
-// Was die Werkbank zum Zeichnen braucht. Loadout und Speicher werden direkt geändert.
-struct WerkbankDaten {
-    const Werte* werte = nullptr;
-    Loadout* loadout = nullptr;     // M4: beide Waffen, alle Bauten, taktische Granate
-    WaffenKlasse* waffe = nullptr;  // die Waffe, die gerade gezeigt und umgebaut wird
-    BauSpeicher* speicher = nullptr;
-    WerkbankAnsicht* ansicht = nullptr; // Drehung und Zoom der Waffe
-    bool imSchiessstand = false;
-    bool imWellenModus = false; // M3
-    // M4b: Fortschritt. nullptr = alles frei (Sandkasten, Testläufe).
-    const Fortschritt* fortschritt = nullptr;
-    bool sandkasten = false;
-    // Wo die Slots der Waffe gerade auf dem Bildschirm liegen (in Pixeln).
-    float slotX[SLOT_ANZAHL] = {}, slotY[SLOT_ANZAHL] = {};
-    bool slotSichtbar[SLOT_ANZAHL] = {};
-    float waffeMitteY = 0.0f;
+// What the workbench needs for drawing. Loadout and BuildStore are modified directly.
+struct WorkbenchData {
+    const Values* values = nullptr;
+    Loadout* loadout = nullptr;
+    WeaponClass* weapon = nullptr;     // weapon currently shown and modified
+    BuildStore* store = nullptr;
+    WorkbenchView* view = nullptr;     // rotation and zoom of the weapon
+    bool inRange = false;
+    bool inWaveMode = false;
+    const Progress* progress = nullptr; // nullptr = all unlocked (sandbox, test runs)
+    bool sandbox = false;
+    // Where weapon slots currently lie on screen (in pixels).
+    float slotX[SLOT_COUNT] = {}, slotY[SLOT_COUNT] = {};
+    bool slotVisible[SLOT_COUNT] = {};
+    float weaponCenterY = 0.0f;
 
-    // Nur für Tests mit echten Eingaben: Die Werkbank trägt hier ein, wo ihre
-    // anklickbaren Stellen auf dem Bildschirm liegen (Name und Mitte in Pixeln).
-    struct Ort {
+    // Only for tests with real inputs: workbench records clickable coordinates here.
+    struct Coord {
         std::string name;
         float x = 0.0f, y = 0.0f;
     };
-    bool merkeOrte = false;
-    std::vector<Ort> orte;
-    // M5d, Schritt 16.3:
-    bool vomHauptmenue = false; // die Werkbank wurde aus dem Hauptmenü geöffnet (dann gibt es nur „Zurück“)
-    bool testKnopf = false;     // den Knopf „Im Schießstand testen“ anbieten
-    // Nur für Testbilder: so viele Platzhalter-Zeilen zusätzlich in jeder Waffen-Kategorie (zeigt, wie die
-    // Waffenwahl mit vielen Waffen aussieht, solange es je Kategorie erst eine gibt).
-    int platzhalterWaffen = 0;
-    // Nur für Testbilder: simuliert ein Überfahren dieses Teils im aktiven Slot (leer = aus, "-" = leerer Slot).
-    std::string testVorschauTeil;
-    // Nur für Testbilder der neuen Werkbank-Ansichten (View 3 & View 4).
-    bool testPopoverOffen = false;
-    bool testAlleWerte = false;
-    bool testAnhaenger = false;
-    // Während des weichen Ausblendens der Werkbank (0,15 s): nur zeichnen, keine Klicks/Kamera.
-    bool nurAnzeige = false;
-    // Echte GPU-gerenderte Skin-Vorschau-Texturen aus Zeichner (id -> OpenGL-Textur-ID; "" = Standard).
-    const std::unordered_map<std::string, unsigned int>* skinVorschauen = nullptr;
-    // Echte Tastenbelegung des Spielers (nullptr = Standard): Die Kill-Serien-Plätze zeigen so die Taste, die im
-    // Spiel wirklich auslöst (Standard 5/6/7, weil 4 seit v10 das Messer ausrüstet; Bugfix 29.11.2026).
-    const TastenBelegung* tasten = nullptr;
+    bool recordCoords = false;
+    std::vector<Coord> coords;
+    bool fromMainMenu = false; // opened from main menu (only "Back" available)
+    bool testButton = false;   // offer "Test in Range" button
+    int placeholderWeapons = 0; // extra placeholder rows per weapon category (for test images)
+    std::string testPreviewPart; // simulate hovering over this part in active slot (empty = off, "-" = empty slot)
+    bool testPopoverOpen = false;
+    bool testAllStats = false;
+    bool testCharms = false;
+    bool displayOnly = false; // during 0.15 s fade-out: draw only, no clicks/camera
+    const std::unordered_map<std::string, unsigned int>* skinPreviews = nullptr;
+    const KeyBindings* keys = nullptr; // player's actual key bindings for killstreak slots
 };
 
-struct WerkbankErgebnis {
-    bool schliessen = false;        // weiterspielen
-    bool schiessstand = false;      // in den Schießstand wechseln
-    bool testmap = false;           // auf die Testmap wechseln
-    bool wellen = false;            // eine neue Runde im Wellen-Modus (M3)
-    bool beenden = false;
-    bool bauGeaendert = false;      // ein Teil wurde an- oder abgebaut
-    bool speicherGeaendert = false; // ein Speicherplatz wurde automatisch gespeichert, hinzugefügt oder gelöscht
-    bool speicherHinzugefuegt = false; // ein neuer Loadout-Platz wurde per „+“ hinzugefügt
-    bool speicherGeloescht = false; // ... und zwar gelöscht (roter Mülleimer, zweiter Klick)
-    // --- M5d, Schritt 16.3 ---
-    bool schiessstandTest = false;  // „Im Schießstand testen“: mit dem Umbau auf den Schießstand, B bringt zurück
-    bool eingebaut = false;         // gerade wurde ein Teil angebaut (kurze Einbau-Bewegung mit Klick)
-    int eingebautSlot = -1;
-    // Vorschau: Die Maus zeigt auf ein Teil (oder auf „leer“); die Waffe in der Mitte soll es zeigen.
-    bool vorschauAktiv = false;
-    int vorschauSlot = -1;
-    std::string vorschauTeil;
-    // Vorschau im Waffen-Wechsler: überfahrene/markierte Waffe live in 3D zeigen, ohne sie schon auszurüsten.
-    bool vorschauWaffeAktiv = false;
-    WaffenKlasse vorschauWaffe = WaffenKlasse::Sturmgewehr;
-    // Frisch Freigeschaltetes, das der Spieler jetzt angesehen hat: Die Marke „NEU“ verschwindet (Schlüssel wie in
-    // core/progress.h, z. B. "mp:holo").
-    std::vector<std::string> gesehen;
+struct WorkbenchResult {
+    bool close = false;        // resume game
+    bool range = false;        // switch to firing range
+    bool testmap = false;      // switch to testmap
+    bool waves = false;        // start a new round in wave mode
+    bool quit = false;
+    bool buildChanged = false; // a part was attached or detached
+    bool storeChanged = false; // a preset slot was auto-saved, added, or deleted
+    bool storeAdded = false;   // a new loadout slot was added via "+"
+    bool storeDeleted = false; // a loadout slot was deleted (red trash, second click)
+    bool rangeTest = false;    // "Test in Range": go to range with this build, B brings back
+    bool installed = false;    // a part was just attached (brief install animation + click)
+    int installedSlot = -1;
+    // Preview: mouse points at a part (or "empty"); center weapon should show it.
+    bool previewActive = false;
+    int previewSlot = -1;
+    std::string previewPart;
+    // Preview in weapon switcher: show hovered/highlighted weapon live in 3D without equipping yet.
+    bool previewWeaponActive = false;
+    WeaponClass previewWeapon = WeaponClass::AssaultRifle;
+    // Newly unlocked items just viewed by the player: "NEW" badge disappears (keys as in core/progress.h).
+    std::vector<std::string> seen;
 };
 
-// Fortschritt-Menü (Ammar, 24.11.2026: ein eigenes Menü, nicht mehr in der Werkbank): Übersicht, Waffen, Statistik.
-struct FortschrittMenueDaten {
-    const Werte* werte = nullptr;
-    const Fortschritt* fortschritt = nullptr; // nullptr = kein Spielstand (dann steht dort nur ein Satz)
-    bool sandkasten = false;                  // Sandkasten oder Koop mit „alles frei“: Es wird nichts gezählt
-    int heute = 0;                            // Tag-Nummer (wann es neue Wochenaufgaben gibt)
-    bool imKoop = false;                      // im Koop läuft die Runde hinter dem Menü weiter
+// Progress menu: Overview, Weapons, Statistics. Read-only display.
+struct ProgressMenuData {
+    const Values* values = nullptr;
+    const Progress* progress = nullptr; // nullptr = no save
+    bool sandbox = false;               // sandbox or co-op with "all unlocked": nothing is counted
+    int today = 0;                      // day number (when new weekly challenges appear)
+    bool inCoop = false;                // in co-op the round continues behind the menu
 };
-struct FortschrittMenueErgebnis {
-    bool schliessen = false;             // „Zurück“ gedrückt
+struct ProgressMenuResult {
+    bool close = false; // "Back" pressed
 };
 
-// Auswertung am Ende einer Runde im Wellen-Modus (M3).
-struct AuswertungDaten {
-    int welle = 0;
-    float zeit = 0.0f; // Sekunden
-    int kills = 0, kopfschuesse = 0, schuesse = 0, treffer = 0, xp = 0;
-    int besteSerie = 0;                                  // M5a, Schritt 6
-    std::array<int, MEDAILLEN_ANZAHL> medaillen{};       // M5a, Schritt 6: Medaillen dieser Runde
-    // M4b: XP-Balken, neue Freischaltungen und Aufgaben (nullptr = ohne Fortschritt).
-    const Werte* werte = nullptr;
-    const Fortschritt* vorher = nullptr; // Stand zu Beginn der Runde
-    const Fortschritt* nachher = nullptr;
-    std::vector<std::string> meldungen;  // was in der Runde neu passiert ist
-    bool zumHauptmenue = false; // M5d: der letzte Knopf heißt „Hauptmenü“ statt „Beenden“
-    // M5d, Schritt 16.5: Highlights und „Fast geschafft!“
-    float laengsterTreffer = 0.0f;    // weitester Treffer der Runde in Metern
-    int schaden = 0;                  // Schaden an Gegnern in dieser Runde
-    std::vector<NaechstesZiel> ziele; // die Ziele, denen der Spieler am nächsten ist (das nächste zuerst)
-    // Koop-Einschub: Team-Tabelle in der Auswertung
-    bool koop = false;
-    std::string eigenerName;
-    int eigeneWiederbelebungen = 0;
-    // --- koop-wellen-dev: Teamplay & Rundenende-Auszeichnungen ---
-    int eigeneVorlagen = 0;
-    int eigeneRetterKills = 0;
-    int eigeneExplosionsKills = 0;
-    int eigeneSpezialistenKills = 0;
-    int eigenerErlittenerSchaden = 0;
-    std::vector<MitspielerZustand> team;
-    // Spieler-Profil (v15): Profilbilder in der Team-Tabelle (das eigene und die der Mitspieler nach Platz).
-    Aussehen eigenesProfil;
-    std::array<Aussehen, MAX_KOOP_SPIELER> teamProfil;
-    // v9: Hardcore-Modus aktiv (+50 % XP-Bonus-Anzeige)
+// Results screen at the end of a wave-mode round.
+struct ResultsData {
+    int wave = 0;
+    float time = 0.0f; // seconds
+    int kills = 0, headshots = 0, shots = 0, hits = 0, xp = 0;
+    int bestStreak = 0;
+    std::array<int, MEDAL_COUNT> medals{};
+    const Values* values = nullptr;
+    const Progress* before = nullptr; // state at start of round
+    const Progress* after = nullptr;
+    std::vector<std::string> messages; // what happened in this round
+    bool toMainMenu = false;           // last button says "Main Menu" instead of "Quit"
+    float longestShot = 0.0f;          // longest hit of the round in meters
+    int damage = 0;                    // damage dealt to enemies this round
+    std::vector<NextGoal> goals;       // goals closest to completion (closest first)
+    // Co-op: team table in results
+    bool coop = false;
+    std::string ownName;
+    int ownRevives = 0;
+    int ownAssists = 0;
+    int ownSaviorKills = 0;
+    int ownExplosionKills = 0;
+    int ownSpecialistKills = 0;
+    int ownDamageTaken = 0;
+    std::vector<TeammateState> team;
+    Appearance ownProfile;
+    std::array<Appearance, MAX_COOP_PLAYERS> teamProfile;
     bool hardcore = false;
 };
-struct AuswertungErgebnis {
-    bool nochmal = false, werkbank = false, beenden = false, zurueckZurLobby = false;
-    bool levelTon = false; // M5d: Ein XP-Balken hat in diesem Bild ein Level überschritten (Ton abspielen)
+struct ResultsResult {
+    bool again = false, workbench = false, quit = false, returnToLobby = false;
+    bool levelSound = false; // an XP bar crossed a level in this frame (play sound)
 };
 
-// Was der Schritt beim ersten Start meldet (M5d, Schritt 17.5).
-struct ErsterStartErgebnis {
-    bool geaendert = false; // ein Wert wurde verstellt (er gilt sofort)
-    bool fertig = false;    // „Los geht's“: weiter zum Hauptmenü
+// First-run setup result.
+struct FirstRunResult {
+    bool changed = false; // a value was adjusted (takes effect immediately)
+    bool done = false;    // "Let's Go": proceed to main menu
 };
 
-class Menue {
+class Menu {
 public:
-    // schrift, akzent: wie in den Einstellungen (client/font.h und client/style.h).
-    void starte(int fensterHoehe, int schrift = 0, int akzent = 0);
-    // Passt den Maßstab nach einer Auflösungsänderung an.
-    void aktualisiereMass(int fensterHoehe, int akzent);
-    // Andere Akzentfarbe im laufenden Spiel.
-    void setzeAkzent(int akzent);
-    void beende();
+    void start(int windowHeight, int font = 0, int accent = 0);
+    void updateScale(int windowHeight, int accent);
+    void setAccent(int accent);
+    void shutdown();
 
-    // Zwischen beginne() und ende() dürfen die Fenster gezeichnet werden.
-    void beginne();
-    // Skaliert die gesamte Deckkraft der Menüs (inkl. ImDrawList-Elementen) für weiche 0,15-s-Übergänge.
-    // Gilt für das laufende Bild bis ende() (Debug-Fenster bleibt unberührt).
-    void setzeUiDeckkraft(float deckkraft, bool interaktiv = true);
-    void ende();
+    void begin();
+    // Scales overall menu opacity (incl. ImDrawList elements) for smooth 0.15 s transitions.
+    // Applies to current frame until end() (debug window unaffected).
+    void setUiAlpha(float alpha, bool interactive = true);
+    void end();
 
-    // Hauptmenü und Pause (M5d, Schritt 14). „Beenden“ und „Runde beenden“ fragen selbst nach, bevor sie gemeldet werden.
-    MenueAktion zeichneHauptmenue(const HauptmenueDaten& daten);
-    MenueAktion zeichnePause(const PauseDaten& daten);
-    // Kompaktes Experimentier-Menü im Sandkasten (F4 oder aus dem Pause-Menü).
-    SandkastenErgebnis zeichneSandkasten(const SandkastenDaten& daten);
-    // Schritt beim ersten Start (M5d, Schritt 17.5): Empfindlichkeit, Sichtfeld und Name, bevor das Hauptmenü kommt.
-    ErsterStartErgebnis zeichneErsterStart(Einstellungen& e);
-    // M6: Anmelden, Konto erstellen, Offline spielen oder Abmelden.
-    KontoMenueErgebnis zeichneKonto(const KontoMenueDaten& daten);
-    void leereKontoPasswoerter();
-    // Spieler-Profil: Profilbild, Banner, Skin und Accessoires (client/profile_menu.cpp).
-    ProfilMenueErgebnis zeichneProfil(const ProfilMenueDaten& daten);
-    // Reiter der Profil-Seite: 0 = Bild, 1 = Banner, 2 = Skin, 3 = Accessoires. Öffnen setzt die Vorschau zurück.
-    void oeffneProfil(int reiter = 0);
-    int profilReiter() const { return profilReiter_; }
-    // Was die Figur in der 3D-Vorschau gerade trägt: die Auswahl, ggf. mit einem nur angesehenen (gesperrten) Teil.
-    Aussehen profilAnsicht(const Aussehen& auswahl) const;
-    bool frageOffen() const { return frage_ != 0; }
-    void schliesseFrage() { frage_ = 0; }
-    // Das Hauptmenü beginnt wieder mit der Hauptliste (nach einer Runde).
-    void hauptmenueVonVorn() { hauptSeite_ = 0; }
-    // Für Testbilder: 0 = Hauptliste, 1 = Seite „Spielen“.
-    void zeigeHauptmenueSeite(int seite) { hauptSeite_ = seite; }
-    int hauptmenueSeite() const { return hauptSeite_; }
-    // Für Testbilder: öffnet die Rückfrage „Spiel beenden?“.
-    void oeffneBeendenFrage() { frage_ = 1; }
-    // Überfahr- und Klick-Töne dieses Bildes abholen (nach ende()).
-    MenueKlaenge nehmeKlaenge();
+    MenuAction drawMainMenu(const MainMenuData& data);
+    MenuAction drawPause(const PauseData& data);
+    SandboxResult drawSandbox(const SandboxData& data);
+    FirstRunResult drawFirstRun(Settings& s);
+    AccountMenuResult drawAccount(const AccountMenuData& data);
+    void clearAccountPasswords();
+    ProfileMenuResult drawProfile(const ProfileMenuData& data);
+    void openProfile(int tab = 0);
+    int profileTab() const { return profileTab_; }
+    Appearance profilePreview(const Appearance& selection) const;
+    bool isPromptOpen() const { return prompt_ != 0; }
+    void closePrompt() { prompt_ = 0; }
+    void resetMainMenu() { mainPage_ = 0; }
+    void showMainMenuPage(int page) { mainPage_ = page; }
+    int mainMenuPage() const { return mainPage_; }
+    void openQuitPrompt() { prompt_ = 1; }
+    MenuSounds consumeSounds();
 
-    MenueErgebnis zeichneEinstellungen(Einstellungen& einstellungen, const EinstellungenDaten& daten);
-    // Einstellungen (M5d, Schritt 15): Reiter wählen (0=Steuerung, 1=Bild, 2=Ton, 3=Anzeige),
-    // Zustand der Tasten-Erfassung / Rückfragen (damit Esc erst diese schließt).
-    void setzeEinstellungenReiter(int reiter) { einstReiter_ = reiter; }
-    void setzeKontoReiter(int reiter) { kontoReiter_ = reiter == 1 ? 1 : 0; } // 0 = Anmelden, 1 = Konto erstellen
-    bool einstellungenFangenEsc() const {
-        return tasteWartet_ >= 0 || konfliktZiel_ >= 0 || einstStandardFrage_ || bildBestaetigungOffen_;
+    MenuResult drawSettings(Settings& settings, const SettingsData& data);
+    void setSettingsTab(int tab) { settingsTab_ = tab; }
+    void setAccountTab(int tab) { accountTab_ = tab == 1 ? 1 : 0; } // 0 = Login, 1 = Create Account
+    bool settingsCapturesEsc() const {
+        return waitingKey_ >= 0 || conflictTarget_ >= 0 || settingsResetPrompt_ || displayConfirmOpen_;
     }
-    bool bildBestaetigungAktiv() const { return bildBestaetigungOffen_; }
-    double bildBestaetigungRest() const { return bildBestaetigungRest_; }
-    void starteBildBestaetigung(int alterModus, int alteBreite, int alteHoehe);
-    void loescheEinstellungenZustand();
-    // Für Testbilder (M5d, Schritt 15): Konflikt-Warnung oder Standard-Rückfrage direkt öffnen.
-    void oeffneTestTastenKonflikt();
-    void oeffneTestStandardFrage();
-    // Koop-Einschub: Verbindungs- und Lobby-Fenster.
-    // Koop-Reiter (M5d): Name, Server, Status mit Ping und Favoriten. zurueckZumHauptmenue: Der letzte Eintrag
-    // heißt „Zurück“ (sonst „Einzelspieler“, wenn das Spiel direkt im Koop-Fenster gestartet wurde).
-    KoopVerbindenErgebnis zeichneKoopVerbinden(Einstellungen& einstellungen, bool verbindet, const std::string& status,
-                                               const std::string& fehler, bool zurueckZumHauptmenue,
-                                               const KoopOnlineDaten* online = nullptr);
-    KoopLobbyErgebnis zeichneKoopLobby(const KoopLobbyDaten& daten);
-    // Was der Koop-Reiter zuletzt über den Server im Adressfeld wusste (fürs Protokoll der Testbilder).
-    ServerStatus koopServerStatus() const { return koopServer_.gezeigt; }
-    // M5c, Schritt 12 & 13: Klangprobe-Seite (jeden Klang einzeln anhören, Alt vs. Neu, Raum/Hall, Umgebung, Musik & Stimmen).
-    KlangprobeErgebnis zeichneKlangprobe(Ton& ton, Einstellungen& einstellungen, float aktuellerHall,
-                                         int umgebungZone, bool musikVorschau);
-    // Zeigt die Zeilen als kleines Fenster oben links.
-    void zeichneDebug(const std::vector<std::string>& zeilen);
-    // Werkbank: links Slots und Bauten, rechts Teile und Werte-Balken, in der Mitte die Waffe.
-    WerkbankErgebnis zeichneWerkbank(WerkbankDaten& daten);
-    // Auswertung nach dem Tod im Wellen-Modus, mit den Knöpfen Nochmal, Werkbank, Beenden.
-    AuswertungErgebnis zeichneAuswertung(const AuswertungDaten& daten);
-    int werkbankSlot() const { return slot_; }
-    void setzeWerkbankSlot(int slot) { slot_ = slot; }
-    // Neue Werkbank-Ansichten (Loadout-Startseite, Waffen-Wechsler, Waffen-Umbau, Skins & Anhänger).
-    WerkbankSeite werkbankSeite() const { return werkbankSeite_; }
-    void setzeWerkbankSeite(WerkbankSeite seite);
-    // Startet die Werkbank sauber auf der Startseite (Loadout-Hauptmenü) ohne offene Popups.
-    void oeffneWerkbankFrisch();
-    // Verarbeitet Esc innerhalb der Werkbank: gibt true zurück, wenn Esc intern abgefangen wurde
-    // (z. B. UI wieder einblenden, Popover/Picker schließen oder zurück zum Loadout); false = Werkbank schließen.
-    bool werkbankVerarbeiteEsc();
-    int werkbankWechslerPlatz() const { return wechslerPlatz_; }
-    void setzeWerkbankWechslerPlatz(int platz);
-    void setzeWerkbankPopoverOffen(bool offen) { werkbankPopoverOffen_ = offen; }
-    void setzeWerkbankAlleWerte(bool offen) { werkbankAlleWerteOffen_ = offen; }
-    void setzeWerkbankAnhaenger(bool an) { werkbankAnhaengerModus_ = an; }
-    // Grundgerüst 29.11.2026 (Testbilder): Kill-Serien-Auswahl für einen Platz aufklappen (-1 = zu).
-    void setzeWerkbankKillserienAuswahl(int platz) { offenerKillstreakPlatz_ = platz; }
-    bool werkbankAnhaengerModus() const { return werkbankAnhaengerModus_; }
-    // Abwärtskompatibel für alte Aufrufer: 0 = Umbau, 1 = Loadout.
-    void setzeWerkbankReiter(int reiter) { setzeWerkbankSeite(reiter == 1 ? WerkbankSeite::Loadout : WerkbankSeite::Umbau); }
-    // Fortschritt-Menü: Level, Aufgaben, Tarnmuster und Statistik in drei Reitern. Es zeigt nur an.
-    FortschrittMenueErgebnis zeichneFortschritt(const FortschrittMenueDaten& daten);
-    // Reiter des Fortschritt-Menüs: 0 = Übersicht, 1 = Waffen, 2 = Statistik.
-    void setzeFortschrittReiter(int reiter) { fortschrittReiter_ = reiter; }
-    // Welche Waffe der Reiter „Waffen“ zeigt (WaffenKlasse als Zahl; -1 = die meistgespielte).
-    void setzeFortschrittWaffe(int waffe) { fortschrittWaffe_ = waffe; }
-    // Für Testbilder: den Mülleimer dieses gespeicherten Loadouts (0..4) scharf machen.
-    void machLoeschenScharf(int platz);
-    // Welcher Reiter gerade offen ist (0 = Umbau/Skins, 1 = Loadout/Wechsler).
-    int werkbankReiter() const {
-        return (werkbankSeite_ == WerkbankSeite::Umbau || werkbankSeite_ == WerkbankSeite::Skins) ? 0 : 1;
+    bool isDisplayConfirmActive() const { return displayConfirmOpen_; }
+    double displayConfirmRemaining() const { return displayConfirmRem_; }
+    void startDisplayConfirm(int oldMode, int oldWidth, int oldHeight);
+    void clearSettingsState();
+    void openTestKeyConflict();
+    void openTestResetPrompt();
+
+    CoopConnectResult drawCoopConnect(Settings& settings, bool connecting, const std::string& status,
+                                      const std::string& error, bool backToMainMenu,
+                                      const CoopOnlineData* online = nullptr);
+    CoopLobbyResult drawCoopLobby(const CoopLobbyData& data);
+    ServerStatus coopServerStatus() const { return coopServer_.shown; }
+    SoundTestResult drawSoundTest(Audio& audio, Settings& settings, float currentReverb,
+                                  int ambientZone, bool musicPreview);
+    void drawDebug(const std::vector<std::string>& lines);
+    WorkbenchResult drawWorkbench(WorkbenchData& data);
+    ResultsResult drawResults(const ResultsData& data);
+
+    int workbenchSlot() const { return slot_; }
+    void setWorkbenchSlot(int slot) { slot_ = slot; }
+    WorkbenchPage workbenchPage() const { return workbenchPage_; }
+    void setWorkbenchPage(WorkbenchPage page);
+    void openWorkbenchFresh();
+    bool workbenchHandleEsc();
+    int workbenchSwitcherSlot() const { return switcherSlot_; }
+    void setWorkbenchSwitcherSlot(int slot);
+    void setWorkbenchPopoverOpen(bool open) { workbenchPopoverOpen_ = open; }
+    void setWorkbenchAllStats(bool open) { workbenchAllStatsOpen_ = open; }
+    void setWorkbenchCharms(bool on) { workbenchCharmMode_ = on; }
+    void setWorkbenchKillstreakSelect(int slot) { openKillstreakSlot_ = slot; }
+    bool workbenchCharmMode() const { return workbenchCharmMode_; }
+    void setWorkbenchTab(int tab) { setWorkbenchPage(tab == 1 ? WorkbenchPage::Loadout : WorkbenchPage::Modify); }
+    ProgressMenuResult drawProgress(const ProgressMenuData& data);
+    void setProgressTab(int tab) { progressTab_ = tab; }
+    void setProgressWeapon(int weapon) { progressWeapon_ = weapon; }
+    void armDelete(int slot);
+    int workbenchTab() const {
+        return (workbenchPage_ == WorkbenchPage::Modify || workbenchPage_ == WorkbenchPage::Skins) ? 0 : 1;
     }
-    // Nur-Waffe-Ansicht in der Werkbank (Taste H): blendet alle UI-Elemente aus.
-    bool werkbankUiAusgeblendet() const { return werkbankUiAusgeblendet_; }
-    void setzeWerkbankUiAusgeblendet(bool aus) { werkbankUiAusgeblendet_ = aus; }
+    bool workbenchUiHidden() const { return workbenchUiHidden_; }
+    void setWorkbenchUiHidden(bool off) { workbenchUiHidden_ = off; }
 
 private:
-    // Rückfrage mit zwei Knöpfen: 1 = ja, -1 = nein, 0 = noch offen.
-    int zeichneFrage(const char* titel, const char* text, const char* ja, const char* nein);
+    int drawPrompt(const char* title, const char* text, const char* yes, const char* no);
 
-    // Koop-Reiter: eine Zeile mit Server-Status (das Adressfeld und jeder Favorit haben eine).
-    struct ServerZeile {
-        ServerAbfrage abfrage;
-        ServerStatus gezeigt;        // das letzte Ergebnis (bleibt stehen, während neu gefragt wird)
-        double gefragtUm = -1000.0;
+    struct ServerRow {
+        ServerQuery query;
+        ServerStatus shown;
+        double queriedAt = -1000.0;
     };
-    void aktualisiereServerZeile(ServerZeile& zeile, const std::string& adresse, int port, double jetzt, double fruehestens);
-    ServerZeile koopServer_;
-    std::array<ServerZeile, KOOP_FAVORITEN_MAX> koopFavorit_;
-    double koopGeaendertUm_ = -1000.0; // wann die Adresse zuletzt getippt wurde
-    char koopFavoritName_[32] = {};    // Name für den nächsten Favoriten (leer = die Adresse)
+    void updateServerRow(ServerRow& row, const std::string& address, int port, double now, double earliest);
+    ServerRow coopServer_;
+    std::array<ServerRow, COOP_FAVORITES_MAX> coopFavorite_;
+    double coopEditedAt_ = -1000.0;
+    char coopFavoriteName_[32] = {};
 
-    bool bereit_ = false;
-    float mass_ = 1.0f;
-    float uiDeckkraft_ = 1.0f;
-    bool uiInteraktiv_ = true;
-    int hauptSeite_ = 0;           // Hauptmenü: 0 = Hauptliste, 1 = „Spielen“ (Solo, Koop, Schießstand, Sandkasten)
-    int frage_ = 0;                // offene Rückfrage: 0 keine, 1 Spiel beenden, 2 zum Hauptmenü, 3 Runde beenden
-    unsigned int ueberVorher_ = 0; // worüber die Maus im letzten Bild stand (für den Überfahr-Ton)
-    MenueKlaenge klaenge_;
-    // Einstellungen (M5d, Schritt 15)
-    int einstReiter_ = 0;                // 0 = Steuerung, 1 = Bild, 2 = Ton, 3 = Anzeige
-    int tasteWartet_ = -1;               // Aktion, die gerade auf eine neue Taste wartet (-1 = keine)
-    int tasteWartetUeberspringen_ = 0;   // Bilder nach Klick auf den Knopf ignorieren (sonst fängt der Klick selbst)
-    int konfliktZiel_ = -1;              // Aktion, die umbelegt werden soll
-    int konfliktAndere_ = -1;            // Aktion, die diese Taste bisher hatte
-    int konfliktCode_ = 0;               // die gewünschte neue Taste
-    bool einstStandardFrage_ = false;    // Rückfrage „Auf Standard zurücksetzen?“
-    bool bildBestaetigungOffen_ = false; // 15-Sekunden-Bestätigung nach Auflösungs-/Fensterwechsel
-    double bildBestaetigungRest_ = 0.0;
-    int bildVorherModus_ = 0;
-    int bildVorherBreite_ = 0;
-    int bildVorherHoehe_ = 0;
-    int slot_ = 0; // in der Werkbank gewählter Slot
-    WerkbankSeite werkbankSeite_ = WerkbankSeite::Loadout;
-    int wechslerPlatz_ = 0;          // 0 = Primär, 1 = Sekundär, 2 = Spezial
-    int wechslerKategorie_ = -1;     // aktive Kategorie-Pill im Waffen-Wechsler
-    int wechslerAuswahlWaffe_ = -1;  // markierte Waffe im Waffen-Wechsler
-    int aktiverLoadoutTab_ = 0;      // aktiver Preset-Tab 0..4 (LOADOUT 1..5)
-    int offenerPerkPlatz_ = -1;      // -1 = zu, 0..2 = aufgeklappter Perk-Picker
-    int offenerKillstreakPlatz_ = -1;// -1 = zu, 0..2 = aufgeklappter Kill-Serien-Picker
-    bool werkbankPopoverOffen_ = false;
-    bool werkbankAlleWerteOffen_ = false;
-    int skinKategorieFilter_ = -1;   // View 4: -1 = Alle, 0..4 = SkinKategorie
-    bool werkbankAnhaengerModus_ = false; // View 4: false = Tarnmuster, true = Anhänger
-    std::string werkbankSkinAuswahlId_;
-    bool werkbankUiAusgeblendet_ = false; // Werkbank (Taste H): alle UI-Elemente ausblenden
-    std::uint64_t zufallsBauZaehler_ = 1;
-    // Gespeicherte Loadouts löschen: Der erste Klick auf den Mülleimer macht ihn scharf, der zweite löscht.
-    int loeschenScharf_ = -1;         // welcher Platz (0..4) gerade scharf ist (-1 = keiner)
-    double loeschenScharfSeit_ = 0.0; // seit wann (nach 3 s entschärft er sich)
-    // Fortschritt-Menü: der offene Reiter und die im Reiter „Waffen“ gewählte Waffe.
-    int fortschrittReiter_ = 0;
-    int fortschrittWaffe_ = -1;
-    int fortschrittTarnFilter_ = -1; // Fortschritt-Menü (Reiter Waffen): -1 = Alle, 0..4 = SkinKategorie
-    // Auswertung (M5d, Schritt 16.5): Die Balken füllen sich, sobald sie erscheint.
-    int auswertungBildZuletzt_ = -10;
-    double auswertungStart_ = 0.0;
-    std::array<int, 1 + WAFFEN_ANZAHL> auswertungLevel_{};       // zuletzt gezeigtes Level je Zeile
-    std::array<double, 1 + WAFFEN_ANZAHL> auswertungAufstieg_{}; // wann die Zeile zuletzt ein Level gewonnen hat
-    // M6: Konto- & Online-Raum-Eingaben
-    int kontoReiter_ = 0; // 0 = Anmelden, 1 = Konto erstellen
-    char kontoName_[24] = {};
-    char kontoPasswort_[130] = {};
-    char kontoPasswort2_[130] = {};
-    char kontoApi_[256] = {}; // Server-Adresse (API) im Anmelde-Fenster
-    std::string kontoLokalFehler_;
-    char koopRaumCode_[8] = {};
-    bool koopRaumPrivat_ = false;
-    double koopRaeumeGefragtUm_ = -1000.0;
-    char einstKontoName_[24] = {};
-    std::string einstKontoNameZuletzt_;
-    std::string einstKontoFehler_;
-    int sandkastenWelle_ = 1;
-    // Spieler-Profil
-    int profilReiter_ = 0;          // 0 = Bild, 1 = Banner, 2 = Skin, 3 = Accessoires
-    int profilSlot_ = 0;            // Accessoires: 0 = Kopf, 1 = Gesicht, 2 = Rücken
-    bool profilVorschauAn_ = false; // ein gesperrtes Teil wird nur angesehen
-    int profilVorschauArt_ = 0;     // ProfilArt als Zahl
-    int profilVorschauSlot_ = 0;
-    std::string profilVorschauId_;
+    bool ready_ = false;
+    float scale_ = 1.0f;
+    float uiAlpha_ = 1.0f;
+    bool uiInteractive_ = true;
+    int mainPage_ = 0; // Main menu: 0 = main list, 1 = "Play" (Solo, Co-op, Range, Sandbox)
+    int prompt_ = 0;   // open prompt: 0 none, 1 quit game, 2 to main menu, 3 end round
+    unsigned int prevHover_ = 0;
+    MenuSounds sounds_;
+    // Settings
+    int settingsTab_ = 0; // 0 = Controls, 1 = Video, 2 = Audio, 3 = Display
+    int waitingKey_ = -1;
+    int waitingKeySkip_ = 0;
+    int conflictTarget_ = -1;
+    int conflictOther_ = -1;
+    int conflictCode_ = 0;
+    bool settingsResetPrompt_ = false;
+    bool displayConfirmOpen_ = false;
+    double displayConfirmRem_ = 0.0;
+    int displayOldMode_ = 0;
+    int displayOldWidth_ = 0;
+    int displayOldHeight_ = 0;
+    int slot_ = 0;
+    WorkbenchPage workbenchPage_ = WorkbenchPage::Loadout;
+    int switcherSlot_ = 0;
+    int switcherCategory_ = -1;
+    int switcherSelectedWeapon_ = -1;
+    int activeLoadoutTab_ = 0;
+    int openPerkSlot_ = -1;
+    int openKillstreakSlot_ = -1;
+    bool workbenchPopoverOpen_ = false;
+    bool workbenchAllStatsOpen_ = false;
+    int skinCategoryFilter_ = -1;
+    bool workbenchCharmMode_ = false;
+    std::string workbenchSkinSelectedId_;
+    bool workbenchUiHidden_ = false;
+    std::uint64_t randomBuildCounter_ = 1;
+    int deleteArmed_ = -1;
+    double deleteArmedSince_ = 0.0;
+    int progressTab_ = 0;
+    int progressWeapon_ = -1;
+    int progressCamoFilter_ = -1;
+    int resultsLastFrame_ = -10;
+    double resultsStart_ = 0.0;
+    std::array<int, 1 + WEAPON_COUNT> resultsLevel_{};
+    std::array<double, 1 + WEAPON_COUNT> resultsLevelUpAt_{};
+    // Account & online room inputs
+    int accountTab_ = 0; // 0 = Login, 1 = Create Account
+    char accountName_[24] = {};
+    char accountPassword_[130] = {};
+    char accountPassword2_[130] = {};
+    char accountApi_[256] = {};
+    std::string accountLocalError_;
+    char coopRoomCode_[8] = {};
+    bool coopRoomPrivate_ = false;
+    double coopRoomsQueriedAt_ = -1000.0;
+    char settingsAccountName_[24] = {};
+    std::string settingsAccountNameLast_;
+    std::string settingsAccountError_;
+    int sandboxWave_ = 1;
+    // Player profile
+    int profileTab_ = 0; // 0 = Picture, 1 = Banner, 2 = Skin, 3 = Accessories
+    int profileSlot_ = 0; // Accessories: 0 = Head, 1 = Face, 2 = Back
+    bool profilePreviewOn_ = false;
+    int profilePreviewKind_ = 0;
+    int profilePreviewSlot_ = 0;
+    std::string profilePreviewId_;
 };
 
 } // namespace milly

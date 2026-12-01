@@ -11,372 +11,372 @@
 namespace milly {
 
 // ---------------------------------------------------------------------------
-// WellenBot (M3)
+// WaveBot (M3)
 // ---------------------------------------------------------------------------
 
-WellenBot::WellenBot(std::uint64_t saat) : zufallsZustand_(saat ^ 0x5EED5EEDull) {}
+WaveBot::WaveBot(std::uint64_t seed) : rngState_(seed ^ 0x5EED5EEDull) {}
 
-float WellenBot::zufall() {
-    Zufall z(zufallsZustand_);
-    zufallsZustand_ = z.naechste();
-    return static_cast<float>(zufallsZustand_ >> 40) / 16777216.0f;
+float WaveBot::rand() {
+    Random r(rngState_);
+    rngState_ = r.next();
+    return static_cast<float>(rngState_ >> 40) / 16777216.0f;
 }
 
-Eingabe WellenBot::naechste(const Spiel& spiel) {
-    const SpielZustand& z = spiel.zustand();
-    const SpielerZustand& s = z.spieler;
-    const float dt = static_cast<float>(TAKT_DAUER);
-    if (!angefangen_) {
-        angefangen_ = true;
-        gier_ = s.gier;
-        letzterOrt_ = s.ort;
+Input WaveBot::next(const Game& game) {
+    const GameState& s = game.state();
+    const PlayerState& p = s.player;
+    const float dt = static_cast<float>(TICK_DURATION);
+    if (!started_) {
+        started_ = true;
+        yaw_ = p.yaw;
+        lastPos_ = p.pos;
     }
-    Eingabe e;
-    e.gier = gier_;
-    e.neigung = neigung_;
-    if (s.tot) return e;
-    const Vec3 auge = s.ort + Vec3{0.0f, s.augenhoehe, 0.0f};
-    const Navigation* nav = spiel.navigation();
+    Input in;
+    in.yaw = yaw_;
+    in.pitch = pitch_;
+    if (p.dead) return in;
+    const Vec3 eye = p.pos + Vec3{0.0f, p.eyeHeight, 0.0f};
+    const Navigation* nav = game.navigation();
 
-    // --- Ziele: sichtbarer Gegner (zum Schießen) und nächster Gegner (zum Hingehen) ---
-    int sicht = -1, naechster = -1;
-    float sichtEntfernung = 70.0f, naechsteEntfernung = 1.0e9f;
-    int sichtbare = 0;
-    for (std::size_t i = 0; i < z.soldaten.size(); ++i) {
-        const SoldatZustand& g = z.soldaten[i];
-        if (!g.lebt) continue;
-        const float d = laenge(g.figur.pos - s.ort);
-        if (d < naechsteEntfernung) {
-            naechsteEntfernung = d;
-            naechster = static_cast<int>(i);
+    // --- Targets: visible enemy (to shoot) and nearest enemy (to walk toward) ---
+    int visible = -1, nearest = -1;
+    float visibleDist = 70.0f, nearestDist = 1.0e9f;
+    int visibleCount = 0;
+    for (std::size_t i = 0; i < s.soldiers.size(); ++i) {
+        const SoldierState& g = s.soldiers[i];
+        if (!g.alive) continue;
+        const float d = length(g.figure.pos - p.pos);
+        if (d < nearestDist) {
+            nearestDist = d;
+            nearest = static_cast<int>(i);
         }
-        if (d < 70.0f && spiel.sichtbarVomSpieler(g.figur.pos + Vec3{0.0f, 1.25f, 0.0f})) {
-            ++sichtbare;
-            if (d < sichtEntfernung) {
-                sichtEntfernung = d;
-                sicht = static_cast<int>(i);
+        if (d < 70.0f && game.visibleFromPlayer(g.figure.pos + Vec3{0.0f, 1.25f, 0.0f})) {
+            ++visibleCount;
+            if (d < visibleDist) {
+                visibleDist = d;
+                visible = static_cast<int>(i);
             }
         }
     }
 
-    // Waffe leer (Magazin und Reserve)? Dann zur anderen Waffe (M4); ist auch die
-    // leer, bleibt nur das Messer.
-    const bool leer = z.waffe.munition == 0 && z.waffe.reserve == 0 && !z.waffe.laedtNach;
-    const bool andereHatMunition = z.ruhendeWaffe.munition > 0 || z.ruhendeWaffe.reserve != 0;
-    const bool ohneMunition = leer && !andereHatMunition;
-    // Beute in der Nähe, die der Bot gebrauchen kann (wie ein Mensch, der Magazine aufsammelt).
-    int beute = -1;
-    float beuteEntfernung = 25.0f;
-    for (std::size_t i = 0; i < z.beute.size(); ++i) {
-        const Beute& b = z.beute[i];
-        auto braucht = [](const WaffenZustand& w) { return w.reserve >= 0 && w.reserve < w.reserveMax; };
-        const bool brauchbar = (b.art == BEUTE_MAGAZIN && (braucht(z.waffe) || braucht(z.ruhendeWaffe))) ||
-                               (b.art == BEUTE_PLATTE && s.ersatzPlatten < 5);
-        const float d = abstandWaagerecht(b.ort, s.ort);
-        if (brauchbar && d < beuteEntfernung && std::fabs(b.ort.y - s.ort.y) < 1.5f) {
-            beuteEntfernung = d;
-            beute = static_cast<int>(i);
+    // Weapon empty (magazine and reserve)? Switch to other weapon (M4); if that's
+    // empty too, only the knife remains.
+    const bool empty = s.weapon.ammo == 0 && s.weapon.reserve == 0 && !s.weapon.reloading;
+    const bool otherHasAmmo = s.stowedWeapon.ammo > 0 || s.stowedWeapon.reserve != 0;
+    const bool outOfAmmo = empty && !otherHasAmmo;
+    // Nearby loot the bot can use (like a human picking up magazines).
+    int lootIdx = -1;
+    float lootDist = 25.0f;
+    for (std::size_t i = 0; i < s.loot.size(); ++i) {
+        const LootDrop& l = s.loot[i];
+        auto needs = [](const WeaponState& w) { return w.reserve >= 0 && w.reserve < w.reserveMax; };
+        const bool useful = (l.kind == LOOT_MAG && (needs(s.weapon) || needs(s.stowedWeapon))) ||
+                            (l.kind == LOOT_PLATE && p.sparePlates < 5);
+        const float d = horizontalDistance(l.pos, p.pos);
+        if (useful && d < lootDist && std::fabs(l.pos.y - p.pos.y) < 1.5f) {
+            lootDist = d;
+            lootIdx = static_cast<int>(i);
         }
     }
 
-    // --- Wohin gehen? Über die Laufwege zur Beute, zum nächsten Gegner oder herumwandern ---
-    Vec3 laufZiel = s.ort;
-    bool laufen = false;
-    if ((sicht < 0 || ohneMunition) && nav) {
-        Vec3 ziel = s.ort;
-        if (beute >= 0) {
-            ziel = z.beute[static_cast<std::size_t>(beute)].ort;
-        } else if (naechster >= 0) {
-            ziel = z.soldaten[static_cast<std::size_t>(naechster)].figur.pos;
+    // --- Where to go? Via navmesh to loot, nearest enemy, or wander ---
+    Vec3 moveTarget = p.pos;
+    bool walking = false;
+    if ((visible < 0 || outOfAmmo) && nav) {
+        Vec3 target = p.pos;
+        if (lootIdx >= 0) {
+            target = s.loot[static_cast<std::size_t>(lootIdx)].pos;
+        } else if (nearest >= 0) {
+            target = s.soldiers[static_cast<std::size_t>(nearest)].figure.pos;
         } else {
-            if (!hatWanderZiel_ || abstandWaagerecht(s.ort, wanderZiel_) < 2.0f) {
-                Zufall wahl(zufallsZustand_ + 17);
-                zufall();
-                if (const auto p = nav->zufallsPunkt(s.ort, 25.0f, wahl)) {
-                    wanderZiel_ = *p;
-                    hatWanderZiel_ = true;
+            if (!hasWanderTarget_ || horizontalDistance(p.pos, wanderTarget_) < 2.0f) {
+                Random pick(rngState_ + 17);
+                rand();
+                if (const auto pt = nav->randomPoint(p.pos, 25.0f, pick)) {
+                    wanderTarget_ = *pt;
+                    hasWanderTarget_ = true;
                 }
             }
-            ziel = wanderZiel_;
+            target = wanderTarget_;
         }
-        if (--wegUhr_ <= 0) {
-            wegUhr_ = 45;
-            weg_ = nav->weg(s.ort, ziel);
+        if (--pathTimer_ <= 0) {
+            pathTimer_ = 45;
+            path_ = nav->findPath(p.pos, target);
         }
-        // Nächste Ecke des Wegs, die noch nicht erreicht ist.
-        while (!weg_.empty() && abstandWaagerecht(weg_.front(), s.ort) < 0.9f) weg_.erase(weg_.begin());
-        if (!weg_.empty()) {
-            laufZiel = weg_.front();
-            laufen = true;
+        // Next corner of the path not yet reached.
+        while (!path_.empty() && horizontalDistance(path_.front(), p.pos) < 0.9f) path_.erase(path_.begin());
+        if (!path_.empty()) {
+            moveTarget = path_.front();
+            walking = true;
         }
     }
 
-    // --- Umsehen: Blick dreht sich mit begrenztem Tempo zum Ziel -----------------
-    float wunschGier = gier_, wunschNeigung = 0.0f;
-    if (sicht >= 0 && !(ohneMunition && laufen && sichtEntfernung > 3.0f)) {
-        const Vec3 punkt = z.soldaten[static_cast<std::size_t>(sicht)].figur.pos + Vec3{0.0f, 1.25f, 0.0f};
-        const Vec3 d = punkt - auge;
-        wunschGier = std::atan2(d.x, d.z) - s.rueckstossGier;
-        wunschNeigung = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z)) - s.rueckstossNeigung;
-    } else if (laufen) {
-        wunschGier = std::atan2(laufZiel.x - s.ort.x, laufZiel.z - s.ort.z);
+    // --- Look around: view turns at limited speed toward target ---
+    float wishYaw = yaw_, wishPitch = 0.0f;
+    if (visible >= 0 && !(outOfAmmo && walking && visibleDist > 3.0f)) {
+        const Vec3 point = s.soldiers[static_cast<std::size_t>(visible)].figure.pos + Vec3{0.0f, 1.25f, 0.0f};
+        const Vec3 d = point - eye;
+        wishYaw = std::atan2(d.x, d.z) - p.recoilYaw;
+        wishPitch = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z)) - p.recoilPitch;
+    } else if (walking) {
+        wishYaw = std::atan2(moveTarget.x - p.pos.x, moveTarget.z - p.pos.z);
     }
-    const float drehTempo = 6.0f * dt;
-    const float fehltGier = winkelUnterschied(gier_, wunschGier);
-    const float fehltNeigung = wunschNeigung - neigung_;
-    gier_ += std::clamp(fehltGier, -drehTempo, drehTempo);
-    neigung_ = std::clamp(neigung_ + std::clamp(fehltNeigung, -drehTempo, drehTempo), -1.2f, 1.2f);
-    e.gier = gier_;
-    e.neigung = neigung_;
+    const float turnSpeed = 6.0f * dt;
+    const float yawDiff = angleDiff(yaw_, wishYaw);
+    const float pitchDiff = wishPitch - pitch_;
+    yaw_ += std::clamp(yawDiff, -turnSpeed, turnSpeed);
+    pitch_ = std::clamp(pitch_ + std::clamp(pitchDiff, -turnSpeed, turnSpeed), -1.2f, 1.2f);
+    in.yaw = yaw_;
+    in.pitch = pitch_;
 
-    // --- Bewegen ------------------------------------------------------------------
-    if (ohneMunition && laufen) {
-        // Hin zum Gegner (oder zur Beute); ganz nah stehen bleiben und zustechen.
-        if (std::fabs(fehltGier) < 0.6f && !(sicht >= 0 && sichtEntfernung < 1.8f)) e.tasten |= TASTE_VOR;
-    } else if (sicht >= 0) {
-        // Seitlich ausweichen, ab und zu ducken; zu nah: zurück.
-        if (--seiteRest_ <= 0) {
-            seiteRest_ = 50 + static_cast<int>(zufall() * 70.0f);
-            const float w = zufall();
-            seite_ = w < 0.4f ? TASTE_LINKS : (w < 0.8f ? TASTE_RECHTS : 0u);
-            if (zufall() < 0.25f) seite_ |= TASTE_DUCKEN;
+    // --- Move ---
+    if (outOfAmmo && walking) {
+        // Toward enemy (or loot); stop very close and stab.
+        if (std::fabs(yawDiff) < 0.6f && !(visible >= 0 && visibleDist < 1.8f)) in.buttons |= BTN_FORWARD;
+    } else if (visible >= 0) {
+        // Strafe sideways, occasionally crouch; too close: back up.
+        if (--strafeRem_ <= 0) {
+            strafeRem_ = 50 + static_cast<int>(rand() * 70.0f);
+            const float w = rand();
+            strafe_ = w < 0.4f ? BTN_LEFT : (w < 0.8f ? BTN_RIGHT : 0u);
+            if (rand() < 0.25f) strafe_ |= BTN_CROUCH;
         }
-        e.tasten |= seite_;
-        // Abstand passend zur Waffe (M4): Mit der Schrotflinte geht der Bot nah heran,
-        // mit kurzer Reichweite (MP) näher als mit dem Sturmgewehr.
-        const WaffenWerte& w = spiel.waffe();
-        const float nah = w.kugeln > 1 ? 2.5f : 6.0f;
-        const float fern = std::min(35.0f, std::max(1.3f * w.reichweiteVoll, 8.0f));
-        if (sichtEntfernung < nah) e.tasten |= TASTE_ZURUECK;
-        else if (sichtEntfernung > fern) e.tasten |= TASTE_VOR;
-    } else if (laufen) {
-        if (std::fabs(fehltGier) < 0.6f) e.tasten |= TASTE_VOR;
-        if (abstandWaagerecht(laufZiel, s.ort) > 6.0f && naechsteEntfernung > 15.0f) e.tasten |= TASTE_SPRINTEN;
-        // Festgefahren? Springen (klettert so auch über Kanten).
-        if (laenge(s.bewegt) < 0.5f && (e.tasten & TASTE_VOR)) ++festRest_;
-        else festRest_ = 0;
-        if (festRest_ > 30) {
-            e.tasten |= TASTE_SPRINGEN;
-            if (festRest_ > 90) {
-                festRest_ = 0;
-                weg_.clear();
-                wegUhr_ = 0;
+        in.buttons |= strafe_;
+        // Distance matching weapon (M4): with shotgun the bot closes in,
+        // with short range (SMG) closer than with assault rifle.
+        const WeaponValues& w = game.weapon();
+        const float nearDist = w.pellets > 1 ? 2.5f : 6.0f;
+        const float farDist = std::min(35.0f, std::max(1.3f * w.rangeFull, 8.0f));
+        if (visibleDist < nearDist) in.buttons |= BTN_BACK;
+        else if (visibleDist > farDist) in.buttons |= BTN_FORWARD;
+    } else if (walking) {
+        if (std::fabs(yawDiff) < 0.6f) in.buttons |= BTN_FORWARD;
+        if (horizontalDistance(moveTarget, p.pos) > 6.0f && nearestDist > 15.0f) in.buttons |= BTN_SPRINT;
+        // Stuck? Jump (also climbs over ledges).
+        if (length(p.moving) < 0.5f && (in.buttons & BTN_FORWARD)) ++stuckRem_;
+        else stuckRem_ = 0;
+        if (stuckRem_ > 30) {
+            in.buttons |= BTN_JUMP;
+            if (stuckRem_ > 90) {
+                stuckRem_ = 0;
+                path_.clear();
+                pathTimer_ = 0;
             }
         }
     }
 
-    // --- Kämpfen ------------------------------------------------------------------
-    const bool aufZiel = sicht >= 0 && std::fabs(fehltGier) < 0.03f && std::fabs(fehltNeigung) < 0.03f;
-    if (sicht >= 0) {
-        if (sichtEntfernung > 12.0f) e.tasten |= TASTE_ZIELEN;
-        if (aufZiel) e.tasten |= TASTE_FEUERN;
-    } else if (z.waffe.munition < z.waffe.magazin / 2 && !z.waffe.laedtNach && z.waffe.reserve != 0) {
-        e.tasten |= TASTE_NACHLADEN;
+    // --- Fight ---
+    const bool onTarget = visible >= 0 && std::fabs(yawDiff) < 0.03f && std::fabs(pitchDiff) < 0.03f;
+    if (visible >= 0) {
+        if (visibleDist > 12.0f) in.buttons |= BTN_AIM;
+        if (onTarget) in.buttons |= BTN_FIRE;
+    } else if (s.weapon.ammo < s.weapon.magazine / 2 && !s.weapon.reloading && s.weapon.reserve != 0) {
+        in.buttons |= BTN_RELOAD;
     }
-    if (z.waffe.feuermodus != FEUERMODUS_AUTO && (z.wellen.zeit > 0.0f) && (static_cast<int>(z.wellen.zeit * 60.0f) % 8) >= 4) {
-        e.tasten &= ~static_cast<std::uint32_t>(TASTE_FEUERN);
+    if (s.weapon.fireMode != FIRE_MODE_AUTO && (s.waves.time > 0.0f) && (static_cast<int>(s.waves.time * 60.0f) % 8) >= 4) {
+        in.buttons &= ~static_cast<std::uint32_t>(BTN_FIRE);
     }
-    // Messer, wenn ein Gegner ganz nah ist.
-    if (messerUhr_ > 0) --messerUhr_;
-    if (sicht >= 0 && sichtEntfernung < (ohneMunition ? 2.8f : 2.2f) && messerUhr_ == 0) {
-        e.tasten |= TASTE_MESSER;
-        messerUhr_ = 50;
+    // Knife when an enemy is very close.
+    if (knifeTimer_ > 0) --knifeTimer_;
+    if (visible >= 0 && visibleDist < (outOfAmmo ? 2.8f : 2.2f) && knifeTimer_ == 0) {
+        in.buttons |= BTN_KNIFE;
+        knifeTimer_ = 50;
     }
-    // Granaten: Splitter auf Gegner in mittlerer Entfernung, ab und zu eine taktische.
-    if (granatenUhr_ > 0) --granatenUhr_;
-    if (taktischUhr_ > 0) --taktischUhr_;
-    if (halteGranate_ > 0) {
-        --halteGranate_;
-        e.tasten = (e.tasten & ~static_cast<std::uint32_t>(TASTE_FEUERN | TASTE_ZIELEN)) | granatenTaste_;
-        e.neigung = std::clamp(neigung_ + 0.12f, -1.2f, 1.2f);
-    } else if (sicht >= 0 && sichtEntfernung > 9.0f && sichtEntfernung < 25.0f) {
-        if (granatenUhr_ == 0 && s.splitterGranaten > 0) {
-            granatenTaste_ = TASTE_GRANATE;
-            halteGranate_ = 30;
-            granatenUhr_ = 1200;
-        } else if (taktischUhr_ == 0 && s.taktischeGranaten > 0 && sichtbare >= 2) {
-            granatenTaste_ = TASTE_TAKTISCH;
-            halteGranate_ = 10;
-            taktischUhr_ = 1500;
+    // Grenades: frag at medium-range enemies, tactical occasionally.
+    if (grenadeTimer_ > 0) --grenadeTimer_;
+    if (tacticalTimer_ > 0) --tacticalTimer_;
+    if (holdGrenade_ > 0) {
+        --holdGrenade_;
+        in.buttons = (in.buttons & ~static_cast<std::uint32_t>(BTN_FIRE | BTN_AIM)) | grenadeBtn_;
+        in.pitch = std::clamp(pitch_ + 0.12f, -1.2f, 1.2f);
+    } else if (visible >= 0 && visibleDist > 9.0f && visibleDist < 25.0f) {
+        if (grenadeTimer_ == 0 && p.fragGrenades > 0) {
+            grenadeBtn_ = BTN_GRENADE;
+            holdGrenade_ = 30;
+            grenadeTimer_ = 1200;
+        } else if (tacticalTimer_ == 0 && p.tacticalGrenades > 0 && visibleCount >= 2) {
+            grenadeBtn_ = BTN_TACTICAL;
+            holdGrenade_ = 10;
+            tacticalTimer_ = 1500;
         }
     }
-    // Platten einsetzen, wenn gerade kein Gegner zu sehen ist.
-    if (sicht < 0 && s.ersatzPlatten > 0 && s.panzerung <= s.panzerungMax - 49.0f) {
-        e.tasten = (e.tasten & ~static_cast<std::uint32_t>(TASTE_SPRINTEN)) | TASTE_PLATTE;
+    // Insert plates when no enemy is currently visible.
+    if (visible < 0 && p.sparePlates > 0 && p.armor <= p.armorMax - 49.0f) {
+        in.buttons = (in.buttons & ~static_cast<std::uint32_t>(BTN_SPRINT)) | BTN_PLATE;
     }
-    // Waffenwechsel (M4): leer -> andere Waffe; mit der Pistole in der Hand zurück
-    // zur Primärwaffe, sobald sie wieder Munition hat und kein Gegner zu sehen ist.
-    if (wechselUhr_ > 0) --wechselUhr_;
-    if (wechselUhr_ == 0 && s.wechselAnteil <= 0.0f && halteGranate_ == 0) {
-        // Mit der Schrotflinte: weit entfernte Gegner mit der Pistole, nahe wieder mit Schrot.
-        const WaffenWerte& primaer = spiel.waffeImPlatz(0);
-        const bool schrot = primaer.kugeln > 1;
-        const bool pistoleHatMunition = z.aktiveWaffe == 0 ? andereHatMunition : (z.waffe.munition > 0 || z.waffe.reserve != 0);
-        const bool weit = schrot && sicht >= 0 && sichtEntfernung > 1.8f * primaer.reichweiteVoll;
-        const bool nah = schrot && sicht >= 0 && sichtEntfernung < 1.2f * primaer.reichweiteVoll;
-        const bool zurPistole = z.aktiveWaffe == 0 && weit && pistoleHatMunition && !z.waffe.laedtNach;
-        const bool zurSchrot = z.aktiveWaffe == 1 && nah && andereHatMunition;
-        const bool zurueck = z.aktiveWaffe == 1 && sicht < 0 && andereHatMunition;
-        if ((leer && andereHatMunition) || zurueck || zurPistole || zurSchrot) {
-            e.tasten |= z.aktiveWaffe == 0 ? TASTE_WAFFE_2 : TASTE_WAFFE_1;
-            wechselUhr_ = 40;
+    // Weapon switch (M4): empty -> other weapon; with pistol in hand, back
+    // to primary as soon as it has ammo again and no enemy is visible.
+    if (switchTimer_ > 0) --switchTimer_;
+    if (switchTimer_ == 0 && p.swapRatio <= 0.0f && holdGrenade_ == 0) {
+        // With shotgun: distant enemies with pistol, close ones with shotgun again.
+        const WeaponValues& primary = game.weaponAtSlot(0);
+        const bool shotgun = primary.pellets > 1;
+        const bool pistolHasAmmo = s.activeWeapon == 0 ? otherHasAmmo : (s.weapon.ammo > 0 || s.weapon.reserve != 0);
+        const bool far = shotgun && visible >= 0 && visibleDist > 1.8f * primary.rangeFull;
+        const bool near = shotgun && visible >= 0 && visibleDist < 1.2f * primary.rangeFull;
+        const bool toPistol = s.activeWeapon == 0 && far && pistolHasAmmo && !s.weapon.reloading;
+        const bool toShotgun = s.activeWeapon == 1 && near && otherHasAmmo;
+        const bool back = s.activeWeapon == 1 && visible < 0 && otherHasAmmo;
+        if ((empty && otherHasAmmo) || back || toPistol || toShotgun) {
+            in.buttons |= s.activeWeapon == 0 ? BTN_WEAPON_2 : BTN_WEAPON_1;
+            switchTimer_ = 40;
         }
     }
-    letzterOrt_ = s.ort;
-    return e;
+    lastPos_ = p.pos;
+    return in;
 }
 
 namespace {
-Aufnahme kampfAufnahme(std::shared_ptr<const Werte> werte, std::uint64_t saat, int takte, const std::string& szene,
-                       const Loadout& loadout, bool waffenWechsel);
+Recording combatRecording(std::shared_ptr<const Values> values, std::uint64_t seed, int ticks, const std::string& scene,
+                          const Loadout& loadout, bool weaponSwitch);
 } // namespace
 
-Aufnahme erzeugeKampfAufnahme(std::shared_ptr<const Werte> werte, std::uint64_t saat, int takte,
-                              const std::string& szene, const Bau& bau) {
-    return kampfAufnahme(std::move(werte), saat, takte, szene, loadoutMit(bau), false);
+Recording generateCombatRecording(std::shared_ptr<const Values> values, std::uint64_t seed, int ticks,
+                                    const std::string& scene, const Build& build) {
+    return combatRecording(std::move(values), seed, ticks, scene, loadoutWith(build), false);
 }
 
-Aufnahme erzeugeKampfAufnahme(std::shared_ptr<const Werte> werte, std::uint64_t saat, int takte,
-                              const std::string& szene, const Loadout& loadout) {
-    return kampfAufnahme(std::move(werte), saat, takte, szene, loadout, true);
+Recording generateCombatRecording(std::shared_ptr<const Values> values, std::uint64_t seed, int ticks,
+                                    const std::string& scene, const Loadout& loadout) {
+    return combatRecording(std::move(values), seed, ticks, scene, loadout, true);
 }
 
 namespace {
-// Der Bot für Testmap, Schießstand und Wellen-Modus.
-Aufnahme kampfAufnahme(std::shared_ptr<const Werte> werte, std::uint64_t saat, int takte, const std::string& szene,
-                       const Loadout& loadout, bool waffenWechsel) {
-    if (szene == "waves") {
-        Aufnahme aufnahme;
-        aufnahme.szene = "waves";
-        aufnahme.saat = saat;
-        aufnahme.wertePruefsumme = werte->pruefsumme;
-        aufnahme.takte.reserve(static_cast<std::size_t>(std::max(takte, 0)));
-        Spiel spiel(baueKarte(aufnahme.szene), werte, saat, loadout);
-        aufnahme.bau = alsText(spiel.loadout());
-        WellenBot bot(saat);
-        for (int t = 0; t < takte; ++t) {
-            const Eingabe e = bot.naechste(spiel);
-            aufnahme.takte.push_back(e);
-            spiel.schritt(e);
+// Bot for test map, firing range, and wave mode.
+Recording combatRecording(std::shared_ptr<const Values> values, std::uint64_t seed, int ticks, const std::string& scene,
+                          const Loadout& loadout, bool weaponSwitch) {
+    if (scene == "waves") {
+        Recording rec;
+        rec.scene = "waves";
+        rec.seed = seed;
+        rec.valuesChecksum = values->checksum;
+        rec.ticks.reserve(static_cast<std::size_t>(std::max(ticks, 0)));
+        Game game(buildMap(rec.scene), values, seed, loadout);
+        rec.build = toText(game.loadout());
+        WaveBot bot(seed);
+        for (int t = 0; t < ticks; ++t) {
+            const Input in = bot.next(game);
+            rec.ticks.push_back(in);
+            game.step(in);
         }
-        return aufnahme;
+        return rec;
     }
-    Aufnahme aufnahme;
-    aufnahme.szene = szene == "range" ? "range" : "game";
-    aufnahme.saat = saat;
-    aufnahme.wertePruefsumme = werte->pruefsumme;
-    aufnahme.takte.reserve(static_cast<std::size_t>(std::max(takte, 0)));
+    Recording rec;
+    rec.scene = scene == "range" ? "range" : "game";
+    rec.seed = seed;
+    rec.valuesChecksum = values->checksum;
+    rec.ticks.reserve(static_cast<std::size_t>(std::max(ticks, 0)));
 
-    // Der Bot spielt in einer eigenen Kopie des Spiels mit und sieht deren Zustand.
-    // Dieselbe Map, dieselben Werte und dieselbe Saat wie später beim Abspielen.
-    Spiel spiel(baueKarte(aufnahme.szene), werte, saat, loadout);
-    aufnahme.bau = alsText(spiel.loadout());
-    Zufall zufall(saat ^ 0xB07B07ull);
-    const float dt = static_cast<float>(TAKT_DAUER);
+    // Bot plays in its own copy of the game and observes its state.
+    // Same map, same values, and same seed as during playback.
+    Game game(buildMap(rec.scene), values, seed, loadout);
+    rec.build = toText(game.loadout());
+    Random rng(seed ^ 0xB07B07ull);
+    const float dt = static_cast<float>(TICK_DURATION);
 
-    float gier = spiel.zustand().spieler.gier, neigung = 0.0f;
-    std::uint32_t laufTasten = TASTE_VOR;
-    int laufRest = 0;       // Takte, bis der Bot seine Laufrichtung neu wählt
-    int sprungRest = 90;    // Takte bis zum nächsten Sprung
-    float wanderGier = gier; // wohin er schaut, wenn kein Ziel da ist
+    float yaw = game.state().player.yaw, pitch = 0.0f;
+    std::uint32_t moveButtons = BTN_FORWARD;
+    int moveRem = 0;       // ticks until the bot picks a new movement direction
+    int jumpRem = 90;      // ticks until next jump
+    float wanderYaw = yaw; // where it looks when no target is present
 
-    for (int t = 0; t < takte; ++t) {
-        const SpielZustand& z = spiel.zustand();
-        const SpielerZustand& s = z.spieler;
-        const Vec3 auge = s.ort + Vec3{0.0f, s.augenhoehe, 0.0f};
+    for (int t = 0; t < ticks; ++t) {
+        const GameState& s = game.state();
+        const PlayerState& p = s.player;
+        const Vec3 eye = p.pos + Vec3{0.0f, p.eyeHeight, 0.0f};
 
-        // --- Ziel wählen: der nächste lebende Soldat in Reichweite -----------
-        int ziel = -1;
-        float zielEntfernung = 55.0f;
-        for (std::size_t i = 0; i < z.soldaten.size(); ++i) {
-            if (!z.soldaten[i].lebt) continue;
-            const float d = laenge(z.soldaten[i].figur.pos - s.ort);
-            if (d < zielEntfernung) {
-                zielEntfernung = d;
-                ziel = static_cast<int>(i);
+        // --- Pick target: nearest living soldier in range ---
+        int target = -1;
+        float targetDist = 55.0f;
+        for (std::size_t i = 0; i < s.soldiers.size(); ++i) {
+            if (!s.soldiers[i].alive) continue;
+            const float d = length(s.soldiers[i].figure.pos - p.pos);
+            if (d < targetDist) {
+                targetDist = d;
+                target = static_cast<int>(i);
             }
         }
 
-        // --- Umsehen: Blick dreht sich mit begrenztem Tempo zum Ziel ----------
-        float wunschGier = wanderGier, wunschNeigung = -0.08f;
-        if (ziel >= 0) {
-            const Vec3 punkt = z.soldaten[static_cast<std::size_t>(ziel)].figur.pos + Vec3{0.0f, 1.28f, 0.0f};
-            const Vec3 d = punkt - auge;
-            // Den Rückstoß ausgleichen, so wie ein Spieler die Maus nachzieht.
-            wunschGier = std::atan2(d.x, d.z) - s.rueckstossGier;
-            wunschNeigung = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z)) - s.rueckstossNeigung;
+        // --- Look around: view turns at limited speed toward target ---
+        float wishYaw = wanderYaw, wishPitch = -0.08f;
+        if (target >= 0) {
+            const Vec3 point = s.soldiers[static_cast<std::size_t>(target)].figure.pos + Vec3{0.0f, 1.28f, 0.0f};
+            const Vec3 d = point - eye;
+            // Compensate for recoil, just like a player pulling down the mouse.
+            wishYaw = std::atan2(d.x, d.z) - p.recoilYaw;
+            wishPitch = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z)) - p.recoilPitch;
         }
-        const float drehTempo = 5.5f * dt; // Bogenmaß pro Takt
-        const float fehltGier = winkelUnterschied(gier, wunschGier);
-        const float fehltNeigung = wunschNeigung - neigung;
-        gier += std::clamp(fehltGier, -drehTempo, drehTempo);
-        neigung = std::clamp(neigung + std::clamp(fehltNeigung, -drehTempo, drehTempo), -1.2f, 1.2f);
+        const float turnSpeed = 5.5f * dt; // radians per tick
+        const float yawDiff = angleDiff(yaw, wishYaw);
+        const float pitchDiff = wishPitch - pitch;
+        yaw += std::clamp(yawDiff, -turnSpeed, turnSpeed);
+        pitch = std::clamp(pitch + std::clamp(pitchDiff, -turnSpeed, turnSpeed), -1.2f, 1.2f);
 
-        // --- Laufen: alle paar Sekunden eine neue Richtung --------------------
-        if (--laufRest <= 0) {
-            laufRest = 40 + static_cast<int>(zufall.ganzzahl(120));
-            const std::uint32_t wahl = zufall.ganzzahl(8);
-            laufTasten = TASTE_VOR;
-            if (wahl == 0) laufTasten = TASTE_VOR | TASTE_LINKS;
-            if (wahl == 1) laufTasten = TASTE_VOR | TASTE_RECHTS;
-            if (wahl == 2) laufTasten = TASTE_LINKS;
-            if (wahl == 3) laufTasten = TASTE_RECHTS;
-            if (wahl == 4) laufTasten = 0;
-            if (zufall.ganzzahl(3) == 0) laufTasten |= TASTE_SPRINTEN;
-            wanderGier += zufall.bereich(-1.6f, 1.6f);
-        }
-
-        Eingabe e;
-        e.gier = gier;
-        e.neigung = neigung;
-        e.tasten = laufTasten;
-
-        // --- Kämpfen: zielen und feuern, sobald der Blick auf dem Ziel liegt ---
-        const bool aufZiel = ziel >= 0 && std::fabs(fehltGier) < 0.03f && std::fabs(fehltNeigung) < 0.03f;
-        if (ziel >= 0) {
-            e.tasten &= ~static_cast<std::uint32_t>(TASTE_SPRINTEN);
-            if (zielEntfernung > 12.0f) e.tasten |= TASTE_ZIELEN;
-            if (aufZiel) e.tasten |= TASTE_FEUERN;
-            if (zielEntfernung < 8.0f) e.tasten = (e.tasten & ~static_cast<std::uint32_t>(TASTE_VOR)) | TASTE_ZURUECK;
-        } else if (z.waffe.munition < z.waffe.magazin / 2 && !z.waffe.laedtNach) {
-            e.tasten |= TASTE_NACHLADEN;
+        // --- Move: pick a new direction every few seconds ---
+        if (--moveRem <= 0) {
+            moveRem = 40 + static_cast<int>(rng.nextInt(120));
+            const std::uint32_t choice = rng.nextInt(8);
+            moveButtons = BTN_FORWARD;
+            if (choice == 0) moveButtons = BTN_FORWARD | BTN_LEFT;
+            if (choice == 1) moveButtons = BTN_FORWARD | BTN_RIGHT;
+            if (choice == 2) moveButtons = BTN_LEFT;
+            if (choice == 3) moveButtons = BTN_RIGHT;
+            if (choice == 4) moveButtons = 0;
+            if (rng.nextInt(3) == 0) moveButtons |= BTN_SPRINT;
+            wanderYaw += rng.range(-1.6f, 1.6f);
         }
 
-        // --- Attachments benutzen: Feuermodus wechseln, Unterlauf-Waffe abfeuern ---
-        const bool hatUnterlauf = spiel.waffe().unterlauf != UnterlaufArt::Keine;
-        const bool hatFeuermodi = spiel.waffe().feuermodi;
-        if (hatFeuermodi && t % 420 == 200) e.tasten |= TASTE_FEUERMODUS;
-        if (hatUnterlauf) {
+        Input in;
+        in.yaw = yaw;
+        in.pitch = pitch;
+        in.buttons = moveButtons;
+
+        // --- Fight: aim and fire as soon as view is on target ---
+        const bool onTarget = target >= 0 && std::fabs(yawDiff) < 0.03f && std::fabs(pitchDiff) < 0.03f;
+        if (target >= 0) {
+            in.buttons &= ~static_cast<std::uint32_t>(BTN_SPRINT);
+            if (targetDist > 12.0f) in.buttons |= BTN_AIM;
+            if (onTarget) in.buttons |= BTN_FIRE;
+            if (targetDist < 8.0f) in.buttons = (in.buttons & ~static_cast<std::uint32_t>(BTN_FORWARD)) | BTN_BACK;
+        } else if (s.weapon.ammo < s.weapon.magazine / 2 && !s.weapon.reloading) {
+            in.buttons |= BTN_RELOAD;
+        }
+
+        // --- Use attachments: toggle fire mode, fire underbarrel ---
+        const bool hasUnderbarrel = game.weapon().underbarrel != UnderbarrelKind::None;
+        const bool hasFireModes = game.weapon().fireModes;
+        if (hasFireModes && t % 420 == 200) in.buttons |= BTN_FIRE_MODE;
+        if (hasUnderbarrel) {
             const int phase = t % 600;
-            if (phase == 300 || phase == 420) e.tasten |= TASTE_UNTERLAUF; // 2 Sekunden lang die Unterlauf-Waffe
-            if (z.waffe.unterlaufAktiv) {
-                // Ein Klick alle 40 Takte (die Unterlauf-Waffe schießt nur bei neuem Tastendruck).
-                e.tasten &= ~static_cast<std::uint32_t>(TASTE_FEUERN);
-                if (aufZiel && phase % 40 == 10) e.tasten |= TASTE_FEUERN;
+            if (phase == 300 || phase == 420) in.buttons |= BTN_UNDERBARREL; // 2 seconds of underbarrel weapon
+            if (s.weapon.underbarrelActive) {
+                // One click every 40 ticks (underbarrel only fires on new button press).
+                in.buttons &= ~static_cast<std::uint32_t>(BTN_FIRE);
+                if (onTarget && phase % 40 == 10) in.buttons |= BTN_FIRE;
             }
         }
-        // Einzelfeuer und Feuerstoß brauchen für jeden Schuss einen neuen Klick.
-        if (z.waffe.feuermodus != FEUERMODUS_AUTO && (t % 8) >= 4) e.tasten &= ~static_cast<std::uint32_t>(TASTE_FEUERN);
-        // Waffenwechsel (M4): mal mit Taste 2 zur Pistole, mal mit dem Mausrad zurück.
-        if (waffenWechsel) {
+        // Semi-auto and burst need a new click for every shot.
+        if (s.weapon.fireMode != FIRE_MODE_AUTO && (t % 8) >= 4) in.buttons &= ~static_cast<std::uint32_t>(BTN_FIRE);
+        // Weapon switch (M4): sometimes switch to pistol with key 2, sometimes back with scroll wheel.
+        if (weaponSwitch) {
             const int phase = t % 900;
-            if (phase == 650) e.tasten |= TASTE_WAFFE_2;
-            if (phase == 820) e.tasten |= (t / 900) % 2 == 0 ? TASTE_WAFFE_WECHSEL : TASTE_WAFFE_1;
+            if (phase == 650) in.buttons |= BTN_WEAPON_2;
+            if (phase == 820) in.buttons |= (t / 900) % 2 == 0 ? BTN_WEAPON_SWAP : BTN_WEAPON_1;
         }
 
-        // --- Springen, klettern und rutschen, damit alles vorkommt -----------
-        if (--sprungRest <= 0) {
-            sprungRest = 80 + static_cast<int>(zufall.ganzzahl(200));
-            if (zufall.ganzzahl(3) == 0 && (e.tasten & TASTE_SPRINTEN)) e.tasten |= TASTE_DUCKEN; // rutschen
-            else e.tasten |= TASTE_SPRINGEN;
-        } else if (sprungRest < 12 && ziel < 0) {
-            e.tasten |= TASTE_SPRINGEN; // Taste kurz halten: so greift auch das Klettern
+        // --- Jump, climb and slide so everything gets exercised ---
+        if (--jumpRem <= 0) {
+            jumpRem = 80 + static_cast<int>(rng.nextInt(200));
+            if (rng.nextInt(3) == 0 && (in.buttons & BTN_SPRINT)) in.buttons |= BTN_CROUCH; // slide
+            else in.buttons |= BTN_JUMP;
+        } else if (jumpRem < 12 && target < 0) {
+            in.buttons |= BTN_JUMP; // hold button briefly so mantling also triggers
         }
 
-        aufnahme.takte.push_back(e);
-        spiel.schritt(e);
+        rec.ticks.push_back(in);
+        game.step(in);
     }
-    return aufnahme;
+    return rec;
 }
 
 } // namespace

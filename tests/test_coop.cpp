@@ -1,6 +1,6 @@
-// Automatische Tests für den Koop-Einschub (M6): Spielregeln (2-4 Spieler,
-// kein Friendly Fire, Aufheben, Ausbluten, Wellenskalierung), Paket-Serialisierung
-// und echte ENet-Verbindung (Server + 2 Clients über localhost).
+// Automated tests for the Co-op mode (M6): game rules (2-4 players,
+// no friendly fire, revive, bleed-out, wave scaling), packet serialization,
+// and real ENet connection (server + 2 clients over localhost).
 #include "core/map.h"
 #include "core/coop_server.h"
 #include "core/net.h"
@@ -18,66 +18,66 @@
 
 namespace {
 
-std::shared_ptr<const milly::Werte> testWerte() {
-    static std::shared_ptr<const milly::Werte> cache;
+std::shared_ptr<const milly::Values> testValues() {
+    static std::shared_ptr<const milly::Values> cache;
     if (!cache) {
-        std::string fehler;
-        auto w = milly::ladeWerte(std::string(MILLY_SOURCE_DIR) + "/config", &fehler);
-        REQUIRE_MESSAGE(w.has_value(), fehler);
-        cache = std::make_shared<const milly::Werte>(*w);
+        std::string error;
+        auto v = milly::loadValues(std::string(MILLY_SOURCE_DIR) + "/config", &error);
+        REQUIRE_MESSAGE(v.has_value(), error);
+        cache = std::make_shared<const milly::Values>(*v);
     }
     return cache;
 }
 
 } // namespace
 
-TEST_CASE("Koop-Loadout im Netz: nur die mitgenommenen Waffen, die Primaerwaffe zuerst, passt in das Lobby-Paket") {
+TEST_CASE("Co-op loadout over network: only equipped weapons, primary first, fits in lobby packet") {
     using namespace milly;
-    const Werte& werte = *testWerte();
-    // Jede der 9 Waffen voll ausgebaut (in jedem Slot das letzte passende Teil der Datei), dazu Perks und Skin.
+    const Values& values = *testValues();
+    // Each of the 9 weapons fully built (last matching part per slot), plus perks and skin.
     Loadout l;
-    l.primaer = WaffenKlasse::SturmgewehrLeise;
+    l.primary = WeaponClass::AssaultRifleSilenced;
     l.perks = {"quick_hands", "ammo_belt", "tough"};
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        const WaffenKlasse klasse = static_cast<WaffenKlasse>(k);
-        for (const AttachmentWerte* a : teileFuer(werte, klasse)) l.bauVon(klasse).in(a->slot) = a->id;
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        const WeaponClass cls = static_cast<WeaponClass>(k);
+        for (const AttachmentValues* a : partsFor(values, cls)) l.buildOf(cls).in(a->slot) = a->id;
     }
-    l.bauVon(WaffenKlasse::SturmgewehrLeise).in(Slot::Kosmetik) = "camo_magma";
-    bereinige(l, werte);
+    l.buildOf(WeaponClass::AssaultRifleSilenced).in(Slot::Cosmetic) = "camo_magma";
+    sanitize(l, values);
 
-    const std::string voll = alsText(l);
-    const std::string netz = alsTextMitgenommen(l);
-    MESSAGE("Loadout-Text: alle Waffen " << voll.size() << " Zeichen, nur mitgenommene " << netz.size() << " Zeichen");
-    CHECK(voll.size() > 1024);  // so lang kann ein Loadout werden: Beitritt (1024) und Lobby (512) schnitten es ab
-    CHECK(netz.size() <= 1024); // Beitritt/Loadout-Wechsel: Der Server bekommt alle mitgenommenen Waffen ganz
-    CHECK(netz.find("assault_rifle_silenced:") < netz.find("pistol:")); // die Waffe in der Hand steht vorn
+    const std::string full = toText(l);
+    const std::string net = toTextEquipped(l);
+    MESSAGE("Loadout text: all weapons " << full.size() << " chars, equipped only " << net.size() << " chars");
+    CHECK(full.size() > 1024);  // a loadout can grow this long: join (1024) and lobby (512) truncated it
+    CHECK(net.size() <= 1024); // join/loadout change: server receives all equipped weapons in full
+    CHECK(net.find("assault_rifle_silenced:") < net.find("pistol:")); // active weapon comes first
 
-    const Loadout zurueck = loadoutAusText(netz);
-    CHECK(zurueck.primaer == l.primaer);
-    CHECK(zurueck.sekundaer == l.sekundaer);
-    CHECK(zurueck.spezial == l.spezial);
-    CHECK(zurueck.perks == l.perks);
-    CHECK(zurueck.bauVon(l.primaer) == l.bauVon(l.primaer));
-    CHECK(zurueck.bauVon(l.sekundaer) == l.bauVon(l.sekundaer));
-    CHECK(zurueck.bauVon(l.spezial) == l.bauVon(l.spezial));
-    CHECK(zurueck.bauVon(l.primaer).in(Slot::Kosmetik) == "camo_magma");
-    CHECK(zurueck.bauVon(WaffenKlasse::Mp).leer()); // nicht mitgenommen: bleibt weg
+    const Loadout back = loadoutFromText(net);
+    CHECK(back.primary == l.primary);
+    CHECK(back.secondary == l.secondary);
+    CHECK(back.special == l.special);
+    CHECK(back.perks == l.perks);
+    CHECK(back.buildOf(l.primary) == l.buildOf(l.primary));
+    CHECK(back.buildOf(l.secondary) == l.buildOf(l.secondary));
+    CHECK(back.buildOf(l.special) == l.buildOf(l.special));
+    CHECK(back.buildOf(l.primary).in(Slot::Cosmetic) == "camo_magma");
+    CHECK(back.buildOf(WeaponClass::Smg).empty()); // not equipped: omitted
 
-    // Durch das Lobby-Paket (höchstens 512 Zeichen je Spieler) kommt selbst bei diesem voll ausgebauten Loadout die
-    // Primärwaffe vollständig an (mit Skin), weil sie vorn steht.
-    PaketLobbyZustand lz;
-    lz.spieler[1].belegt = true;
-    lz.spieler[1].name = "Freund";
-    lz.spieler[1].loadoutText = netz;
-    const auto daten = packeLobbyZustand(lz);
-    PaketLobbyZustand an;
-    REQUIRE(entpackeLobbyZustand(daten.data(), daten.size(), an));
-    const Loadout imLobby = loadoutAusText(an.spieler[1].loadoutText);
-    CHECK(imLobby.primaer == l.primaer);
-    CHECK(imLobby.bauVon(l.primaer) == l.bauVon(l.primaer));
+    // Through the lobby packet (max 512 chars per player), even with this fully built loadout,
+    // the primary weapon arrives completely (with skin) because it is first.
+    PacketLobbyState ls;
+    ls.players[1].occupied = true;
+    ls.players[1].name = "Friend";
+    ls.players[1].loadoutText = net;
+    const auto data = packLobbyState(ls);
+    PacketLobbyState out;
+    REQUIRE(unpackLobbyState(data.data(), data.size(), out));
+    const Loadout inLobby = loadoutFromText(out.players[1].loadoutText);
+    CHECK(inLobby.primary == l.primary);
+    CHECK(inLobby.buildOf(l.primary) == l.buildOf(l.primary));
 
-    // Ein gewöhnliches Loadout (Ammars Bauten vom 25.11.2026 plus SKS und AS VAL mit Skin) passt ganz hinein.
-    Loadout ueblich = loadoutAusText(
+    // A typical loadout (Ammar's builds from 25.11.2026 plus SKS and AS VAL with skin) fits completely.
+    Loadout typical = loadoutFromText(
         "primary=assault_rifle_leise;perks=schnelle_haende,munitionsgurt,zaeh;"
         "assault_rifle:optic=red_dot,muzzle=flash_hider,underbarrel=vertical_grip,magazine=mag_extended,grip=grip_tape,"
         "cosmetic=camo_tiger,charm=charm_crosshair;smg:optic=red_dot,muzzle=compensator,underbarrel=vertical_grip,"
@@ -87,2414 +87,2414 @@ TEST_CASE("Koop-Loadout im Netz: nur die mitgenommenen Waffen, die Primaerwaffe 
         "grip=grip_tape,charm=charm_dogtag;dmr:optic=scope_4x,cosmetic=camo_gold,charm=charm_crosshair;"
         "assault_rifle_silenced:optic=red_dot,magazine=mag_extended,side_rail=laser,cosmetic=camo_magma,"
         "charm=charm_dogtag");
-    bereinige(ueblich, werte);
-    MESSAGE("Gewöhnliches Loadout: alle Waffen " << alsText(ueblich).size() << " Zeichen, nur mitgenommene "
-                                                 << alsTextMitgenommen(ueblich).size() << " Zeichen");
-    CHECK(alsText(ueblich).size() > 512); // vorher: Die AS VAL stand hinten und fiel aus dem Lobby-Paket
-    CHECK(alsTextMitgenommen(ueblich).size() <= 512);
+    sanitize(typical, values);
+    MESSAGE("Typical loadout: all weapons " << toText(typical).size() << " chars, equipped only "
+                                            << toTextEquipped(typical).size() << " chars");
+    CHECK(toText(typical).size() > 512); // previously: AS VAL was at the end and fell out of the lobby packet
+    CHECK(toTextEquipped(typical).size() <= 512);
 }
 
-TEST_CASE("Koop-Protokoll: alle Pakete packen und exakt entpacken") {
+TEST_CASE("Co-op protocol: all packets pack and unpack exactly") {
     using namespace milly;
 
-    PaketHallo h;
-    h.version = NETZ_PROTOKOLL_VERSION;
+    PacketHello h;
+    h.version = NET_PROTOCOL_VERSION;
     h.name = "Ammar";
     h.loadoutText = "primary=assault_rifle";
-    const auto bh = packeHallo(h);
-    PaketHallo h2;
-    REQUIRE(entpackeHallo(bh.data(), bh.size(), h2));
+    const auto bh = packHello(h);
+    PacketHello h2;
+    REQUIRE(unpackHello(bh.data(), bh.size(), h2));
     CHECK(h2.version == h.version);
     CHECK(h2.name == "Ammar");
     CHECK(h2.loadoutText == h.loadoutText);
-    // Zu kurzes Paket wird sauber abgelehnt.
-    CHECK(!entpackeHallo(bh.data(), 2, h2));
+    // Truncated packet is cleanly rejected.
+    CHECK(!unpackHello(bh.data(), 2, h2));
 
-    PaketSnapshot snap;
-    snap.serverTakt = 1234;
-    snap.bestaetigteSeq = 55;
-    snap.wellen.phase = WellenPhase::Kampf;
-    snap.wellen.welle = 3;
-    snap.wellen.uebrig = 14;
-    snap.spieler.ort = {4.5f, 1.0f, -2.25f};
-    snap.spieler.gesundheit = 77.5f;
-    snap.spieler.amBodenLiegt = true;
-    snap.spieler.ausblutRest = 19.5f;
-    MitspielerZustand m;
-    m.platz = 1;
-    m.name = "Freund";
-    m.ort = {-3.0f, 0.0f, 8.0f};
-    m.gesundheit = 95.0f;
-    m.gesundheitMax = 150.0f;
-    m.panzerung = 90.0f;
-    m.panzerungMax = 180.0f;
-    m.ersatzPlatten = 3;
+    PacketSnapshot snap;
+    snap.serverTick = 1234;
+    snap.ackedSeq = 55;
+    snap.waves.phase = WavePhase::Combat;
+    snap.waves.wave = 3;
+    snap.waves.remaining = 14;
+    snap.player.pos = {4.5f, 1.0f, -2.25f};
+    snap.player.health = 77.5f;
+    snap.player.downed = true;
+    snap.player.bleedoutRemaining = 19.5f;
+    TeammateState m;
+    m.slot = 1;
+    m.name = "Friend";
+    m.pos = {-3.0f, 0.0f, 8.0f};
+    m.health = 95.0f;
+    m.healthMax = 150.0f;
+    m.armor = 90.0f;
+    m.armorMax = 180.0f;
+    m.sparePlates = 3;
     m.kills = 7;
     m.pingMs = 24;
-    m.laserAn = true;
-    m.aktiv = true;
-    snap.mitspieler.push_back(m);
-    PaketSnapshot::GegnerEintrag ge;
-    ge.index = 4;
-    ge.zustand.typ = GegnerTyp::Gepanzerter;
-    ge.zustand.helm = true;
-    ge.zustand.figur.pos = {10.0f, 0.0f, 15.0f};
-    ge.zustand.gesundheit = 180.0f;
-    snap.gegner.push_back(ge);
-    snap.faesserStehenMaske = 0x5Au;
+    m.laserOn = true;
+    m.active = true;
+    snap.teammates.push_back(m);
+    PacketSnapshot::EnemyEntry ee;
+    ee.index = 4;
+    ee.state.type = EnemyType::Armored;
+    ee.state.helmet = true;
+    ee.state.figure.pos = {10.0f, 0.0f, 15.0f};
+    ee.state.health = 180.0f;
+    snap.enemies.push_back(ee);
+    snap.barrelsStandingMask = 0x5Au;
 
-    const auto bs = packeSnapshot(snap);
-    PaketSnapshot snap2;
-    REQUIRE(entpackeSnapshot(bs.data(), bs.size(), snap2));
-    CHECK(snap2.serverTakt == 1234);
-    CHECK(snap2.bestaetigteSeq == 55);
-    CHECK(snap2.wellen.welle == 3);
-    CHECK(snap2.spieler.amBodenLiegt);
-    CHECK(snap2.spieler.ausblutRest == doctest::Approx(19.5f));
-    REQUIRE(snap2.mitspieler.size() == 1);
-    CHECK(snap2.mitspieler[0].name == "Freund");
-    CHECK(snap2.mitspieler[0].gesundheit == doctest::Approx(95.0f));
-    CHECK(snap2.mitspieler[0].gesundheitMax == doctest::Approx(150.0f));
-    CHECK(snap2.mitspieler[0].panzerung == doctest::Approx(90.0f));
-    CHECK(snap2.mitspieler[0].panzerungMax == doctest::Approx(180.0f));
-    CHECK(snap2.mitspieler[0].ersatzPlatten == 3);
-    CHECK(snap2.mitspieler[0].kills == 7);
-    CHECK(snap2.mitspieler[0].laserAn);
-    CHECK_FALSE(snap2.mitspieler[0].amBodenLiegt);
-    REQUIRE(snap2.gegner.size() == 1);
-    CHECK(snap2.gegner[0].index == 4);
-    CHECK(snap2.gegner[0].zustand.typ == GegnerTyp::Gepanzerter);
-    CHECK(snap2.gegner[0].zustand.helm);
-    CHECK(snap2.faesserStehenMaske == 0x5Au);
+    const auto bs = packSnapshot(snap);
+    PacketSnapshot snap2;
+    REQUIRE(unpackSnapshot(bs.data(), bs.size(), snap2));
+    CHECK(snap2.serverTick == 1234);
+    CHECK(snap2.ackedSeq == 55);
+    CHECK(snap2.waves.wave == 3);
+    CHECK(snap2.player.downed);
+    CHECK(snap2.player.bleedoutRemaining == doctest::Approx(19.5f));
+    REQUIRE(snap2.teammates.size() == 1);
+    CHECK(snap2.teammates[0].name == "Friend");
+    CHECK(snap2.teammates[0].health == doctest::Approx(95.0f));
+    CHECK(snap2.teammates[0].healthMax == doctest::Approx(150.0f));
+    CHECK(snap2.teammates[0].armor == doctest::Approx(90.0f));
+    CHECK(snap2.teammates[0].armorMax == doctest::Approx(180.0f));
+    CHECK(snap2.teammates[0].sparePlates == 3);
+    CHECK(snap2.teammates[0].kills == 7);
+    CHECK(snap2.teammates[0].laserOn);
+    CHECK_FALSE(snap2.teammates[0].downed);
+    REQUIRE(snap2.enemies.size() == 1);
+    CHECK(snap2.enemies[0].index == 4);
+    CHECK(snap2.enemies[0].state.type == EnemyType::Armored);
+    CHECK(snap2.enemies[0].state.helmet);
+    CHECK(snap2.barrelsStandingMask == 0x5Au);
 
-    PaketEreignis ep;
-    ep.serverTakt = 99;
-    ep.trefferMarke = true;
-    ep.trefferKill = true;
-    Ereignis ev;
-    ev.art = EreignisArt::Kill;
-    ev.ort = {1, 2, 3};
-    ev.wert = 1;
-    ev.spieler = 0;
-    ep.ereignisse.push_back(ev);
-    KillMeldung km;
-    km.quelle = KillQuelle::Waffe;
-    km.waffe = 0;
-    km.gegner = GegnerTyp::Stuermer;
-    km.kopf = true;
-    km.spielerName = "Ammar";
-    km.vorlageName = "Freund";
+    PacketEvents ep;
+    ep.serverTick = 99;
+    ep.hitMarker = true;
+    ep.hitKill = true;
+    Event ev;
+    ev.kind = EventKind::Kill;
+    ev.pos = {1, 2, 3};
+    ev.value = 1;
+    ev.player = 0;
+    ep.events.push_back(ev);
+    KillFeedEntry km;
+    km.source = KillSource::Weapon;
+    km.weapon = 0;
+    km.enemy = EnemyType::Rusher;
+    km.headshot = true;
+    km.playerName = "Ammar";
+    km.assistName = "Friend";
     ep.killFeed.push_back(km);
-    const auto be = packeEreignis(ep);
-    PaketEreignis ep2;
-    REQUIRE(entpackeEreignis(be.data(), be.size(), ep2));
-    CHECK(ep2.trefferMarke);
-    CHECK(ep2.trefferKill);
-    REQUIRE(ep2.ereignisse.size() == 1);
-    CHECK(ep2.ereignisse[0].art == EreignisArt::Kill);
+    const auto be = packEvent(ep);
+    PacketEvents ep2;
+    REQUIRE(unpackEvent(be.data(), be.size(), ep2));
+    CHECK(ep2.hitMarker);
+    CHECK(ep2.hitKill);
+    REQUIRE(ep2.events.size() == 1);
+    CHECK(ep2.events[0].kind == EventKind::Kill);
     REQUIRE(ep2.killFeed.size() == 1);
-    CHECK(ep2.killFeed[0].spielerName == "Ammar");
-    CHECK(ep2.killFeed[0].vorlageName == "Freund");
+    CHECK(ep2.killFeed[0].playerName == "Ammar");
+    CHECK(ep2.killFeed[0].assistName == "Friend");
 
-    // M5d, Schritt 16 (Protokoll v4): die neuen Zähler, die Tor-Ansage und die Angaben fürs Scoreboard.
+    // M5d, step 16 (protocol v4): the new counters, gate announcement, and scoreboard fields.
     {
-        PaketSnapshot neu = snap;
-        neu.laengsterTreffer = 118.5f;
-        neu.schaden = 2345.5f;
-        neu.wiederbelebungen = 4;
-        neu.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Mp)] = {321, 150};
-        neu.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Pistole)] = {12, 5};
-        neu.wellen.tor = 2;
-        neu.wellen.seitTor = 1.5f;
-        neu.wellen.torSeit = {0.4f, 99.0f, 3.2f, 12.0f};
-        MitspielerZustand mit = m;
-        mit.schaden = 987;
-        mit.ersatzPlatten = 3;
-        neu.mitspieler = {mit};
-        const auto bn = packeSnapshot(neu);
-        PaketSnapshot gelesen;
-        REQUIRE(entpackeSnapshot(bn.data(), bn.size(), gelesen));
-        CHECK(gelesen.laengsterTreffer == doctest::Approx(118.5f));
-        CHECK(gelesen.schaden == doctest::Approx(2345.5f));
-        CHECK(gelesen.wiederbelebungen == 4);
-        CHECK(gelesen.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Mp)].schuesse == 321);
-        CHECK(gelesen.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Mp)].treffer == 150);
-        CHECK(gelesen.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Pistole)].schuesse == 12);
-        CHECK(gelesen.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Sturmgewehr)].schuesse == 0);
-        CHECK(gelesen.wellen.tor == 2);
-        CHECK(gelesen.wellen.seitTor == doctest::Approx(1.5f));
-        CHECK(gelesen.wellen.torSeit[0] == doctest::Approx(0.4f));
-        CHECK(gelesen.wellen.torSeit[1] == doctest::Approx(99.0f)); // lange her
-        CHECK(gelesen.wellen.torSeit[2] == doctest::Approx(3.2f));
-        CHECK(gelesen.wellen.torSeit[3] == doctest::Approx(12.0f));
-        REQUIRE(gelesen.mitspieler.size() == 1);
-        CHECK(gelesen.mitspieler[0].schaden == 987);
-        CHECK(gelesen.mitspieler[0].ersatzPlatten == 3);
-        // Noch kein Tor: bleibt -1.
-        neu.wellen.tor = -1;
-        const auto bo = packeSnapshot(neu);
-        REQUIRE(entpackeSnapshot(bo.data(), bo.size(), gelesen));
-        CHECK(gelesen.wellen.tor == -1);
+        PacketSnapshot nextSnap = snap;
+        nextSnap.longestHit = 118.5f;
+        nextSnap.damage = 2345.5f;
+        nextSnap.revives = 4;
+        nextSnap.weaponCounters[static_cast<std::size_t>(WeaponClass::Smg)] = {321, 150};
+        nextSnap.weaponCounters[static_cast<std::size_t>(WeaponClass::Pistol)] = {12, 5};
+        nextSnap.waves.gate = 2;
+        nextSnap.waves.sinceGate = 1.5f;
+        nextSnap.waves.gateSince = {0.4f, 99.0f, 3.2f, 12.0f};
+        TeammateState tm = m;
+        tm.damage = 987;
+        tm.sparePlates = 3;
+        nextSnap.teammates = {tm};
+        const auto bn = packSnapshot(nextSnap);
+        PacketSnapshot readSnap;
+        REQUIRE(unpackSnapshot(bn.data(), bn.size(), readSnap));
+        CHECK(readSnap.longestHit == doctest::Approx(118.5f));
+        CHECK(readSnap.damage == doctest::Approx(2345.5f));
+        CHECK(readSnap.revives == 4);
+        CHECK(readSnap.weaponCounters[static_cast<std::size_t>(WeaponClass::Smg)].shots == 321);
+        CHECK(readSnap.weaponCounters[static_cast<std::size_t>(WeaponClass::Smg)].hits == 150);
+        CHECK(readSnap.weaponCounters[static_cast<std::size_t>(WeaponClass::Pistol)].shots == 12);
+        CHECK(readSnap.weaponCounters[static_cast<std::size_t>(WeaponClass::AssaultRifle)].shots == 0);
+        CHECK(readSnap.waves.gate == 2);
+        CHECK(readSnap.waves.sinceGate == doctest::Approx(1.5f));
+        CHECK(readSnap.waves.gateSince[0] == doctest::Approx(0.4f));
+        CHECK(readSnap.waves.gateSince[1] == doctest::Approx(99.0f)); // long ago
+        CHECK(readSnap.waves.gateSince[2] == doctest::Approx(3.2f));
+        CHECK(readSnap.waves.gateSince[3] == doctest::Approx(12.0f));
+        REQUIRE(readSnap.teammates.size() == 1);
+        CHECK(readSnap.teammates[0].damage == 987);
+        CHECK(readSnap.teammates[0].sparePlates == 3);
+        // No gate yet: remains -1.
+        nextSnap.waves.gate = -1;
+        const auto bo = packSnapshot(nextSnap);
+        REQUIRE(unpackSnapshot(bo.data(), bo.size(), readSnap));
+        CHECK(readSnap.waves.gate == -1);
     }
 
-    // Protokoll v6 (24.11.2026, „Neue Waffen & Perk“): Der Snapshot trägt alle Waffenplätze, zwei oder mit dem
-    // Perk „Waffenmeister“ drei. Jeder Platz kommt mit Waffe, Munition, Reserve und Nachlade-Stand an.
-    // Die Waffe in der Hand und die weggesteckte Waffe stehen nicht eigens im Paket: Der Empfänger liest sie aus
-    // den Plätzen ab (Platz „aktiveWaffe“ und der Platz danach).
+    // Protocol v6 (24.11.2026, "New Weapons & Perk"): the snapshot carries all weapon slots, two or with
+    // the "Gunmaster" perk three. Each slot arrives with weapon, ammo, reserve, and reload state.
+    // The active weapon and stowed weapon are not sent separately in the packet: the receiver reads them
+    // from the slots ("activeWeapon" slot and the slot after it).
     {
-        CHECK(NETZ_PROTOKOLL_VERSION == 16); // v16: 33 Medaillen (sparsame Codierung)
-        PaketSnapshot drei = snap;
-        drei.wellen.risikoAngebot = WellenRisiko::MehrSpezialisten;
-        drei.wellen.risikoAktiv = WellenRisiko::Aggressiv;
-        drei.wellen.risikoAngenommen = true;
-        drei.wellen.risikoStimmenMaske = 0x05u;
-        drei.wellen.risikoBenoetigt = 2;
-        drei.spieler.aufhebSchutzRest = 2.4f;
-        drei.vorlagen = 7;
-        drei.retterKills = 3;
-        drei.explosionsKills = 5;
-        drei.spezialistenKills = 4;
-        drei.erlittenerSchaden = 320;
-        drei.mitspieler[0].aufhebSchutzRest = 1.8f;
-        drei.mitspieler[0].vorlagen = 9;
-        drei.mitspieler[0].retterKills = 2;
-        drei.mitspieler[0].explosionsKills = 6;
-        drei.mitspieler[0].spezialistenKills = 3;
-        drei.mitspieler[0].erlittenerSchaden = 410;
-        drei.waffenAnzahl = 3;
-        drei.aktiveWaffe = 2;
-        const WaffenKlasse klassen[3] = {WaffenKlasse::Lmg, WaffenKlasse::Pistole, WaffenKlasse::Granatwerfer};
+        CHECK(NET_PROTOCOL_VERSION == 16); // v16: 33 medals (compact encoding)
+        PacketSnapshot three = snap;
+        three.waves.riskOffer = WaveRisk::MoreSpecialists;
+        three.waves.riskActive = WaveRisk::Aggressive;
+        three.waves.riskAccepted = true;
+        three.waves.riskVotesMask = 0x05u;
+        three.waves.riskRequired = 2;
+        three.player.reviveShieldRemaining = 2.4f;
+        three.assists = 7;
+        three.saviorKills = 3;
+        three.explosionKills = 5;
+        three.specialistKills = 4;
+        three.damageTaken = 320;
+        three.teammates[0].reviveShieldRemaining = 1.8f;
+        three.teammates[0].assists = 9;
+        three.teammates[0].saviorKills = 2;
+        three.teammates[0].explosionKills = 6;
+        three.teammates[0].specialistKills = 3;
+        three.teammates[0].damageTaken = 410;
+        three.weaponCount = 3;
+        three.activeWeapon = 2;
+        const WeaponClass classes[3] = {WeaponClass::Lmg, WeaponClass::Pistol, WeaponClass::GrenadeLauncher};
         for (int i = 0; i < 3; ++i) {
-            WaffenZustand& wz = drei.waffenPlaetze[static_cast<std::size_t>(i)];
-            wz.klasse = static_cast<int>(klassen[i]);
-            wz.munition = 40 + i;
-            wz.magazin = 100 + i;
-            wz.reserve = 200 + i;
-            wz.reserveMax = 300 + i;
-            wz.laedtNach = i == 2;
-            wz.nachladeAnteil = 0.25f * static_cast<float>(i);
-            wz.feuermodus = i == 1 ? FEUERMODUS_EINZEL : FEUERMODUS_AUTO;
+            WeaponState& ws = three.weaponSlots[static_cast<std::size_t>(i)];
+            ws.weaponClass = static_cast<int>(classes[i]);
+            ws.ammo = 40 + i;
+            ws.magazine = 100 + i;
+            ws.reserve = 200 + i;
+            ws.reserveMax = 300 + i;
+            ws.reloading = i == 2;
+            ws.reloadRatio = 0.25f * static_cast<float>(i);
+            ws.fireMode = i == 1 ? FIRE_MODE_SEMI : FIRE_MODE_AUTO;
         }
-        // Absichtlich etwas anderes in den zwei einzelnen Feldern: Es darf nicht ankommen, es zählen die Plätze.
-        drei.waffe.klasse = static_cast<int>(WaffenKlasse::Schrotflinte);
-        drei.waffe.munition = 7;
-        drei.ruhendeWaffe.klasse = static_cast<int>(WaffenKlasse::Mp);
-        const auto bd = packeSnapshot(drei);
-        PaketSnapshot gelesen;
-        REQUIRE(entpackeSnapshot(bd.data(), bd.size(), gelesen));
-        CHECK(gelesen.waffenAnzahl == 3);
-        CHECK(gelesen.aktiveWaffe == 2);
-        CHECK(gelesen.wellen.risikoAngebot == WellenRisiko::MehrSpezialisten);
-        CHECK(gelesen.wellen.risikoAktiv == WellenRisiko::Aggressiv);
-        CHECK(gelesen.wellen.risikoAngenommen);
-        CHECK(gelesen.wellen.risikoStimmenMaske == 0x05u);
-        CHECK(gelesen.wellen.risikoBenoetigt == 2);
-        CHECK(gelesen.spieler.aufhebSchutzRest == doctest::Approx(2.4f).epsilon(0.05));
-        CHECK(gelesen.vorlagen == 7);
-        CHECK(gelesen.retterKills == 3);
-        CHECK(gelesen.explosionsKills == 5);
-        CHECK(gelesen.spezialistenKills == 4);
-        CHECK(gelesen.erlittenerSchaden == 320);
-        REQUIRE(gelesen.mitspieler.size() == 1);
-        CHECK(gelesen.mitspieler[0].aufhebSchutzRest == doctest::Approx(1.8f).epsilon(0.05));
-        CHECK(gelesen.mitspieler[0].vorlagen == 9);
-        CHECK(gelesen.mitspieler[0].retterKills == 2);
-        CHECK(gelesen.mitspieler[0].explosionsKills == 6);
-        CHECK(gelesen.mitspieler[0].spezialistenKills == 3);
-        CHECK(gelesen.mitspieler[0].erlittenerSchaden == 410);
-        // In der Hand: Platz 3 (Granatwerfer, lädt gerade nach). Weggesteckt: der Platz danach, also wieder Platz 1.
-        CHECK(gelesen.waffe.klasse == static_cast<int>(WaffenKlasse::Granatwerfer));
-        CHECK(gelesen.waffe.munition == 42);
-        CHECK(gelesen.waffe.magazin == 102);
-        CHECK(gelesen.waffe.reserve == 202);
-        CHECK(gelesen.waffe.reserveMax == 302);
-        CHECK(gelesen.waffe.laedtNach);
-        CHECK(gelesen.waffe.nachladeAnteil == doctest::Approx(0.5f));
-        CHECK(gelesen.ruhendeWaffe.klasse == static_cast<int>(WaffenKlasse::Lmg));
-        CHECK(gelesen.ruhendeWaffe.munition == 40);
-        CHECK(gelesen.ruhendeWaffe.reserve == 200);
+        // Intentionally different values in the two individual fields: they must not arrive, the slots count.
+        three.weapon.weaponClass = static_cast<int>(WeaponClass::Shotgun);
+        three.weapon.ammo = 7;
+        three.stowedWeapon.weaponClass = static_cast<int>(WeaponClass::Smg);
+        const auto bd = packSnapshot(three);
+        PacketSnapshot readSnap;
+        REQUIRE(unpackSnapshot(bd.data(), bd.size(), readSnap));
+        CHECK(readSnap.weaponCount == 3);
+        CHECK(readSnap.activeWeapon == 2);
+        CHECK(readSnap.waves.riskOffer == WaveRisk::MoreSpecialists);
+        CHECK(readSnap.waves.riskActive == WaveRisk::Aggressive);
+        CHECK(readSnap.waves.riskAccepted);
+        CHECK(readSnap.waves.riskVotesMask == 0x05u);
+        CHECK(readSnap.waves.riskRequired == 2);
+        CHECK(readSnap.player.reviveShieldRemaining == doctest::Approx(2.4f).epsilon(0.05));
+        CHECK(readSnap.assists == 7);
+        CHECK(readSnap.saviorKills == 3);
+        CHECK(readSnap.explosionKills == 5);
+        CHECK(readSnap.specialistKills == 4);
+        CHECK(readSnap.damageTaken == 320);
+        REQUIRE(readSnap.teammates.size() == 1);
+        CHECK(readSnap.teammates[0].reviveShieldRemaining == doctest::Approx(1.8f).epsilon(0.05));
+        CHECK(readSnap.teammates[0].assists == 9);
+        CHECK(readSnap.teammates[0].saviorKills == 2);
+        CHECK(readSnap.teammates[0].explosionKills == 6);
+        CHECK(readSnap.teammates[0].specialistKills == 3);
+        CHECK(readSnap.teammates[0].damageTaken == 410);
+        // Active: slot 3 (GrenadeLauncher, currently reloading). Stowed: the next slot, wrapping to slot 1.
+        CHECK(readSnap.weapon.weaponClass == static_cast<int>(WeaponClass::GrenadeLauncher));
+        CHECK(readSnap.weapon.ammo == 42);
+        CHECK(readSnap.weapon.magazine == 102);
+        CHECK(readSnap.weapon.reserve == 202);
+        CHECK(readSnap.weapon.reserveMax == 302);
+        CHECK(readSnap.weapon.reloading);
+        CHECK(readSnap.weapon.reloadRatio == doctest::Approx(0.5f));
+        CHECK(readSnap.stowedWeapon.weaponClass == static_cast<int>(WeaponClass::Lmg));
+        CHECK(readSnap.stowedWeapon.ammo == 40);
+        CHECK(readSnap.stowedWeapon.reserve == 200);
         for (int i = 0; i < 3; ++i) {
             CAPTURE(i);
-            const WaffenZustand& wz = gelesen.waffenPlaetze[static_cast<std::size_t>(i)];
-            CHECK(wz.klasse == static_cast<int>(klassen[i]));
-            CHECK(wz.munition == 40 + i);
-            CHECK(wz.magazin == 100 + i);
-            CHECK(wz.reserve == 200 + i);
-            CHECK(wz.reserveMax == 300 + i);
-            CHECK(wz.laedtNach == (i == 2));
-            CHECK(wz.nachladeAnteil == doctest::Approx(0.25f * static_cast<float>(i)));
-            CHECK(wz.feuermodus == (i == 1 ? FEUERMODUS_EINZEL : FEUERMODUS_AUTO));
+            const WeaponState& ws = readSnap.weaponSlots[static_cast<std::size_t>(i)];
+            CHECK(ws.weaponClass == static_cast<int>(classes[i]));
+            CHECK(ws.ammo == 40 + i);
+            CHECK(ws.magazine == 100 + i);
+            CHECK(ws.reserve == 200 + i);
+            CHECK(ws.reserveMax == 300 + i);
+            CHECK(ws.reloading == (i == 2));
+            CHECK(ws.reloadRatio == doctest::Approx(0.25f * static_cast<float>(i)));
+            CHECK(ws.fireMode == (i == 1 ? FIRE_MODE_SEMI : FIRE_MODE_AUTO));
         }
-        // Mit zwei Plätzen reist der dritte nicht mit, und der Empfänger weiß, dass es nur zwei sind.
-        PaketSnapshot zwei = drei;
-        zwei.waffenAnzahl = 2;
-        zwei.aktiveWaffe = 1;
-        const auto bz = packeSnapshot(zwei);
-        REQUIRE(entpackeSnapshot(bz.data(), bz.size(), gelesen));
-        CHECK(gelesen.waffenAnzahl == 2);
-        CHECK(gelesen.aktiveWaffe == 1);
-        CHECK(gelesen.waffenPlaetze[1].klasse == static_cast<int>(WaffenKlasse::Pistole));
-        CHECK(gelesen.waffe.klasse == static_cast<int>(WaffenKlasse::Pistole));
-        CHECK(gelesen.waffe.munition == 41);
-        CHECK(gelesen.waffe.feuermodus == FEUERMODUS_EINZEL);
-        CHECK(gelesen.ruhendeWaffe.klasse == static_cast<int>(WaffenKlasse::Lmg));
-        CHECK(gelesen.ruhendeWaffe.munition == 40);
-        CHECK(bd.size() - bz.size() == 25); // ein Waffenplatz kostet 25 Bytes
-        // Zeigt „in der Hand“ auf einen Platz, den es nicht gibt, schickt der Server den letzten gültigen Platz.
-        zwei.aktiveWaffe = 2;
-        const auto bf = packeSnapshot(zwei);
-        REQUIRE(entpackeSnapshot(bf.data(), bf.size(), gelesen));
-        CHECK(gelesen.aktiveWaffe == 1);
-        CHECK(gelesen.waffe.klasse == static_cast<int>(WaffenKlasse::Pistole));
-        // Ein abgeschnittenes Paket wird abgelehnt statt halb gelesen.
-        CHECK_FALSE(entpackeSnapshot(bd.data(), bd.size() - 1, gelesen));
+        // With two slots, the third is not sent, and the receiver knows there are only two.
+        PacketSnapshot two = three;
+        two.weaponCount = 2;
+        two.activeWeapon = 1;
+        const auto bz = packSnapshot(two);
+        REQUIRE(unpackSnapshot(bz.data(), bz.size(), readSnap));
+        CHECK(readSnap.weaponCount == 2);
+        CHECK(readSnap.activeWeapon == 1);
+        CHECK(readSnap.weaponSlots[1].weaponClass == static_cast<int>(WeaponClass::Pistol));
+        CHECK(readSnap.weapon.weaponClass == static_cast<int>(WeaponClass::Pistol));
+        CHECK(readSnap.weapon.ammo == 41);
+        CHECK(readSnap.weapon.fireMode == FIRE_MODE_SEMI);
+        CHECK(readSnap.stowedWeapon.weaponClass == static_cast<int>(WeaponClass::Lmg));
+        CHECK(readSnap.stowedWeapon.ammo == 40);
+        CHECK(bd.size() - bz.size() == 25); // one weapon slot costs 25 bytes
+        // If activeWeapon points to a non-existent slot, the server sends the last valid slot.
+        two.activeWeapon = 2;
+        const auto bf = packSnapshot(two);
+        REQUIRE(unpackSnapshot(bf.data(), bf.size(), readSnap));
+        CHECK(readSnap.activeWeapon == 1);
+        CHECK(readSnap.weapon.weaponClass == static_cast<int>(WeaponClass::Pistol));
+        // A truncated packet is rejected instead of being partially read.
+        CHECK_FALSE(unpackSnapshot(bd.data(), bd.size() - 1, readSnap));
     }
 
-    // Kompaktheit prüfen: Selbst 30 Gegner + 3 Mitspieler passen in ein einzelnes UDP-Paket (< 1350 B MTU).
-    // Woher die Grenze kommt: Die Netz-Bibliothek ENet schickt bis 1364 Bytes in einem Stück (1392 Bytes Paketgröße
-    // minus 28 Bytes eigene Köpfe, enet_peer_send in peer.c). Was größer ist, teilt sie in zwei Stücke.
-    // Gemessen am 24.11.2026 (output\kern_tests_klaeren\snapshot_groesse.txt): Grundpaket 316 Bytes, je
-    // Mitspieler 104, je Gegner 23, je Waffenplatz 25. Diese Szene: 1318 Bytes mit zwei, 1343 mit drei Waffenplätzen.
-    PaketSnapshot gross = snap;
-    gross.mitspieler.clear();
+    // Check compactness: even 30 enemies + 3 teammates fit in a single UDP packet (< 1350 B MTU).
+    // Where the limit comes from: ENet sends up to 1364 bytes in one piece (1392 bytes packet size
+    // minus 28 bytes own headers, enet_peer_send in peer.c). Anything larger is fragmented.
+    // Measured 24.11.2026: base packet 316 bytes, per teammate 104, per enemy 23, per weapon slot 25.
+    // This scene: 1318 bytes with two, 1343 with three weapon slots.
+    PacketSnapshot large = snap;
+    large.teammates.clear();
     for (int i = 0; i < 3; ++i) {
-        MitspielerZustand mp = m;
-        mp.platz = i + 1;
-        gross.mitspieler.push_back(mp);
+        TeammateState mp = m;
+        mp.slot = i + 1;
+        large.teammates.push_back(mp);
     }
-    gross.gegner.clear();
+    large.enemies.clear();
     for (std::uint16_t i = 0; i < 30; ++i) {
-        PaketSnapshot::GegnerEintrag g = ge;
+        PacketSnapshot::EnemyEntry g = ee;
         g.index = i;
-        g.zustand.typ = (i % 5 == 0) ? GegnerTyp::Schildtraeger : GegnerTyp::Soldat;
-        g.zustand.schildFenster = (i % 10 == 0);
-        g.zustand.schildOffen = (i % 5 == 0) ? 0.67f : 0.0f;
-        g.zustand.figur.pos = {static_cast<float>(i), 0.0f, -5.0f};
-        gross.gegner.push_back(g);
+        g.state.type = (i % 5 == 0) ? EnemyType::Shieldbearer : EnemyType::Soldier;
+        g.state.shieldWindow = (i % 10 == 0);
+        g.state.shieldOpen = (i % 5 == 0) ? 0.67f : 0.0f;
+        g.state.figure.pos = {static_cast<float>(i), 0.0f, -5.0f};
+        large.enemies.push_back(g);
     }
-    gross.wellen.risikoAngebot = WellenRisiko::MehrSpezialisten;
-    gross.wellen.risikoAktiv = WellenRisiko::Aggressiv;
-    gross.wellen.risikoAngenommen = true;
-    gross.wellen.risikoStimmenMaske = 0x07;
-    gross.spieler.aufhebSchutzRest = 2.8f;
-    gross.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Armbrust)] = {12, 9};
-    gross.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Vector)] = {75, 42};
-    const auto bg = packeSnapshot(gross);
+    large.waves.riskOffer = WaveRisk::MoreSpecialists;
+    large.waves.riskActive = WaveRisk::Aggressive;
+    large.waves.riskAccepted = true;
+    large.waves.riskVotesMask = 0x07;
+    large.player.reviveShieldRemaining = 2.8f;
+    large.weaponCounters[static_cast<std::size_t>(WeaponClass::Crossbow)] = {12, 9};
+    large.weaponCounters[static_cast<std::size_t>(WeaponClass::Vector)] = {75, 42};
+    const auto bg = packSnapshot(large);
     CHECK(bg.size() < 1350);
     {
-        // Dasselbe mit dem Perk „Waffenmeister“ (drei Waffenplätze): Auch das muss in ein Paket passen.
-        PaketSnapshot grossDrei = gross;
-        grossDrei.waffenAnzahl = 3;
-        const auto bg3 = packeSnapshot(grossDrei);
+        // Same with the "Gunmaster" perk (three weapon slots): must also fit in one packet.
+        PacketSnapshot largeThree = large;
+        largeThree.weaponCount = 3;
+        const auto bg3 = packSnapshot(largeThree);
         CHECK(bg3.size() < 1350);
-        MESSAGE("Snapshot mit 30 Gegnern (inkl. Schildtraeger), 3 Mitspielern, Risiko & v8-Feldern: "
-                << bg.size() << " Bytes mit zwei Waffenplaetzen, " << bg3.size() << " mit drei (Grenze 1350)");
+        MESSAGE("Snapshot with 30 enemies (incl. Shieldbearer), 3 teammates, risk & v8 fields: "
+                << bg.size() << " bytes with two weapon slots, " << bg3.size() << " with three (limit 1350)");
     }
-    PaketSnapshot gross2;
-    REQUIRE(entpackeSnapshot(bg.data(), bg.size(), gross2));
-    REQUIRE(gross2.gegner.size() == 30);
-    CHECK(gross2.gegner[0].zustand.typ == GegnerTyp::Schildtraeger);
-    CHECK(gross2.gegner[0].zustand.schildFenster);
-    CHECK(gross2.gegner[29].index == 29);
-    CHECK(gross2.wellen.risikoAktiv == WellenRisiko::Aggressiv);
-    CHECK(gross2.spieler.aufhebSchutzRest == doctest::Approx(2.8f).epsilon(0.05));
-    CHECK(gross2.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Armbrust)].treffer == 9);
-    CHECK(gross2.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Vector)].schuesse == 75);
+    PacketSnapshot large2;
+    REQUIRE(unpackSnapshot(bg.data(), bg.size(), large2));
+    REQUIRE(large2.enemies.size() == 30);
+    CHECK(large2.enemies[0].state.type == EnemyType::Shieldbearer);
+    CHECK(large2.enemies[0].state.shieldWindow);
+    CHECK(large2.enemies[29].index == 29);
+    CHECK(large2.waves.riskActive == WaveRisk::Aggressive);
+    CHECK(large2.player.reviveShieldRemaining == doctest::Approx(2.8f).epsilon(0.05));
+    CHECK(large2.weaponCounters[static_cast<std::size_t>(WeaponClass::Crossbow)].hits == 9);
+    CHECK(large2.weaponCounters[static_cast<std::size_t>(WeaponClass::Vector)].shots == 75);
 
-    // Protokoll v9: neue Welt-Vektoren, Spezial-Welle, Mini-Auftrag, UAV, Hardcore in Lobby.
+    // Protocol v9: new world vectors, special wave, mini-contract, UAV, hardcore in lobby.
     {
-        PaketLobbyAktion la;
-        la.hardcoreSetzen = true;
+        PacketLobbyAction la;
+        la.setHardcore = true;
         la.hardcore = true;
-        const auto bla = packeLobbyAktion(la);
-        PaketLobbyAktion la2;
-        REQUIRE(entpackeLobbyAktion(bla.data(), bla.size(), la2));
-        CHECK(la2.hardcoreSetzen);
+        const auto bla = packLobbyAction(la);
+        PacketLobbyAction la2;
+        REQUIRE(unpackLobbyAction(bla.data(), bla.size(), la2));
+        CHECK(la2.setHardcore);
         CHECK(la2.hardcore);
 
-        PaketLobbyZustand lz;
-        lz.hardcore = true;
-        lz.spieler[0].belegt = true;
-        lz.spieler[0].name = "Ammar";
-        const auto blz = packeLobbyZustand(lz);
-        PaketLobbyZustand lz2;
-        REQUIRE(entpackeLobbyZustand(blz.data(), blz.size(), lz2));
-        CHECK(lz2.hardcore);
+        PacketLobbyState ls;
+        ls.hardcore = true;
+        ls.players[0].occupied = true;
+        ls.players[0].name = "Ammar";
+        const auto bls = packLobbyState(ls);
+        PacketLobbyState ls2;
+        REQUIRE(unpackLobbyState(bls.data(), bls.size(), ls2));
+        CHECK(ls2.hardcore);
 
-        PaketRundeStart rs;
-        rs.saat = 42;
+        PacketRoundStart rs;
+        rs.seed = 42;
         rs.hardcore = true;
-        const auto brs = packeRundeStart(rs);
-        PaketRundeStart rs2;
-        REQUIRE(entpackeRundeStart(brs.data(), brs.size(), rs2));
+        const auto brs = packRoundStart(rs);
+        PacketRoundStart rs2;
+        REQUIRE(unpackRoundStart(brs.data(), brs.size(), rs2));
         CHECK(rs2.hardcore);
 
-        PaketSnapshot v9 = snap;
-        v9.wellen.hardcore = true;
-        v9.wellen.spezialVorschau = SpezialWelle::Stromausfall;
-        v9.wellen.spezialAktiv = SpezialWelle::Ueberfall;
-        v9.wellen.uavRest = 18.4f;
-        v9.wellen.uavBesitzer = 2;
-        v9.wellen.auftragArt = MiniAuftragArt::Hvt;
-        v9.wellen.auftragAktiv = true;
-        v9.wellen.auftragZielIndex = 5;
-        v9.wellen.auftragOrt = {1.0f, 2.0f, 3.0f};
-        v9.wellen.auftragRest = 31.2f;
-        v9.wellen.auftragDauer = 45.0f;
-        v9.spieler.toedlichArt = static_cast<std::uint8_t>(ToedlichArt::C4);
-        v9.spieler.feldArt = static_cast<std::uint8_t>(FeldAusruestungArt::Plattenkiste);
-        v9.spieler.feldLadung = 0.75f;
-        v9.spieler.hatC4Aktiv = true;
-        v9.spieler.killstreak = 9;
-        v9.spieler.streakBereitMaske = 0x03u;
-        v9.feuerfelder.push_back({{2.0f, 0.0f, 4.0f}, 3.6f, 1.2f, 7.0f, 48.0f, 0});
-        v9.weltObjekte.push_back({WeltObjektArt::Claymore, 0, {3.0f, 0.0f, -2.0f}, 1.2f, 0.5f, 60.0f, 1, 0, 0.2f, -1.0f});
-        v9.pings.push_back({PingArt::Gegner, 0, {5.0f, 1.5f, 6.0f}, 3, 0.4f, 8.0f});
-        v9.moerserZiele.push_back({{-4.0f, 0.0f, 8.0f}, 0.8f, 1.0f, 6.5f, 1});
-        v9.moerserZiele.push_back({{6.0f, 0.0f, -3.0f}, 1.4f, 2.0f, 5.0f, -1});
-        v9.beute.push_back({BEUTE_LEIHWAFFE, {1.0f, 0.0f, 2.0f}, 0.5f, BeuteSeltenheit::Legendaer,
-                            static_cast<int>(WaffenKlasse::Rpg), 123456789u});
-        const auto bv9 = packeSnapshot(v9);
-        PaketSnapshot v9r;
-        REQUIRE(entpackeSnapshot(bv9.data(), bv9.size(), v9r));
-        CHECK(v9r.wellen.hardcore);
-        CHECK(v9r.wellen.spezialVorschau == SpezialWelle::Stromausfall);
-        CHECK(v9r.wellen.spezialAktiv == SpezialWelle::Ueberfall);
-        CHECK(v9r.wellen.uavRest == doctest::Approx(18.4f).epsilon(0.05));
-        CHECK(v9r.wellen.uavBesitzer == 2);
-        CHECK(v9r.wellen.auftragArt == MiniAuftragArt::Hvt);
-        CHECK(v9r.wellen.auftragZielIndex == 5);
-        CHECK(v9r.spieler.toedlichArt == static_cast<std::uint8_t>(ToedlichArt::C4));
-        CHECK(v9r.spieler.feldArt == static_cast<std::uint8_t>(FeldAusruestungArt::Plattenkiste));
-        CHECK(v9r.spieler.hatC4Aktiv);
-        CHECK(v9r.spieler.killstreak == 9);
-        CHECK(v9r.spieler.streakBereitMaske == 0x03u);
-        REQUIRE(v9r.feuerfelder.size() == 1);
-        REQUIRE(v9r.weltObjekte.size() == 1);
-        CHECK(v9r.weltObjekte[0].art == WeltObjektArt::Claymore);
+        PacketSnapshot v9 = snap;
+        v9.waves.hardcore = true;
+        v9.waves.specialPreview = SpecialWave::Blackout;
+        v9.waves.specialActive = SpecialWave::Ambush;
+        v9.waves.uavRemaining = 18.4f;
+        v9.waves.uavOwner = 2;
+        v9.waves.contractKind = MiniContractKind::Hvt;
+        v9.waves.contractActive = true;
+        v9.waves.contractTargetIndex = 5;
+        v9.waves.contractPos = {1.0f, 2.0f, 3.0f};
+        v9.waves.contractRemaining = 31.2f;
+        v9.waves.contractDuration = 45.0f;
+        v9.player.lethalKind = static_cast<std::uint8_t>(LethalKind::C4);
+        v9.player.fieldKind = static_cast<std::uint8_t>(FieldUpgradeKind::PlateBox);
+        v9.player.fieldCharge = 0.75f;
+        v9.player.hasC4Active = true;
+        v9.player.killstreak = 9;
+        v9.player.streakReadyMask = 0x03u;
+        v9.firePatches.push_back({{2.0f, 0.0f, 4.0f}, 3.6f, 1.2f, 7.0f, 48.0f, 0});
+        v9.worldObjects.push_back({WorldObjectKind::Claymore, 0, {3.0f, 0.0f, -2.0f}, 1.2f, 0.5f, 60.0f, 1, 0, 0.2f, -1.0f});
+        v9.pings.push_back({PingKind::Enemy, 0, {5.0f, 1.5f, 6.0f}, 3, 0.4f, 8.0f});
+        v9.mortarTargets.push_back({{-4.0f, 0.0f, 8.0f}, 0.8f, 1.0f, 6.5f, 1});
+        v9.mortarTargets.push_back({{6.0f, 0.0f, -3.0f}, 1.4f, 2.0f, 5.0f, -1});
+        v9.loot.push_back({LOOT_RENTAL_WEAPON, {1.0f, 0.0f, 2.0f}, 0.5f, LootRarity::Legendary,
+                            static_cast<int>(WeaponClass::Rpg), 123456789u});
+        const auto bv9 = packSnapshot(v9);
+        PacketSnapshot v9r;
+        REQUIRE(unpackSnapshot(bv9.data(), bv9.size(), v9r));
+        CHECK(v9r.waves.hardcore);
+        CHECK(v9r.waves.specialPreview == SpecialWave::Blackout);
+        CHECK(v9r.waves.specialActive == SpecialWave::Ambush);
+        CHECK(v9r.waves.uavRemaining == doctest::Approx(18.4f).epsilon(0.05));
+        CHECK(v9r.waves.uavOwner == 2);
+        CHECK(v9r.waves.contractKind == MiniContractKind::Hvt);
+        CHECK(v9r.waves.contractTargetIndex == 5);
+        CHECK(v9r.player.lethalKind == static_cast<std::uint8_t>(LethalKind::C4));
+        CHECK(v9r.player.fieldKind == static_cast<std::uint8_t>(FieldUpgradeKind::PlateBox));
+        CHECK(v9r.player.hasC4Active);
+        CHECK(v9r.player.killstreak == 9);
+        CHECK(v9r.player.streakReadyMask == 0x03u);
+        REQUIRE(v9r.firePatches.size() == 1);
+        REQUIRE(v9r.worldObjects.size() == 1);
+        CHECK(v9r.worldObjects[0].kind == WorldObjectKind::Claymore);
         REQUIRE(v9r.pings.size() == 1);
-        CHECK(v9r.pings[0].art == PingArt::Gegner);
-        CHECK(v9r.pings[0].zielIndex == 3);
-        REQUIRE(v9r.moerserZiele.size() == 2);
-        CHECK(v9r.moerserZiele[0].besitzer == 1);
-        CHECK(v9r.moerserZiele[1].besitzer == -1);
-        REQUIRE(v9r.beute.size() == 1);
-        CHECK(v9r.beute[0].seltenheit == BeuteSeltenheit::Legendaer);
-        CHECK(v9r.beute[0].waffe == static_cast<int>(WaffenKlasse::Rpg));
-        CHECK(v9r.beute[0].saat == 123456789u);
+        CHECK(v9r.pings[0].kind == PingKind::Enemy);
+        CHECK(v9r.pings[0].targetIndex == 3);
+        REQUIRE(v9r.mortarTargets.size() == 2);
+        CHECK(v9r.mortarTargets[0].owner == 1);
+        CHECK(v9r.mortarTargets[1].owner == -1);
+        REQUIRE(v9r.loot.size() == 1);
+        CHECK(v9r.loot[0].rarity == LootRarity::Legendary);
+        CHECK(v9r.loot[0].weapon == static_cast<int>(WeaponClass::Rpg));
+        CHECK(v9r.loot[0].seed == 123456789u);
     }
 
-    // Protokoll v10: Rückstoß-Sync, ausgerüstetes Kampfmesser, Overdrive-Timer, Leihwaffe-Slot/Saat & Sub-Tick-Frac.
+    // Protocol v10: recoil sync, equipped combat knife, Overdrive timer, rental weapon slot/seed & sub-tick frac.
     {
-        PaketSnapshot v10 = snap;
-        v10.spieler.rueckstossGier = -0.045f;
-        v10.spieler.rueckstossNeigung = 0.095f;
-        v10.spieler.messerAusgeruestet = true;
-        v10.spieler.messerAnteil = 0.55f;
-        v10.spieler.messerStichArt = 3;
-        v10.spieler.overdriveRest = 14.2f;
-        v10.spieler.hatLeihwaffe = true;
-        v10.spieler.leihwaffePlatz = 0;
-        v10.spieler.leihwaffeSaat = 0xDEADBEEFu;
-        v10.spieler.moerserZielt = true;
-        v10.spieler.moerserDachBlockiert = true;
-        v10.mitspieler[0].messerAusgeruestet = true;
-        v10.mitspieler[0].hatLeihwaffe = true;
-        v10.mitspieler[0].leihwaffeSaat = 0x12345678u;
+        PacketSnapshot v10 = snap;
+        v10.player.recoilYaw = -0.045f;
+        v10.player.recoilPitch = 0.095f;
+        v10.player.knifeEquipped = true;
+        v10.player.knifeRatio = 0.55f;
+        v10.player.knifeStabKind = 3;
+        v10.player.overdriveRemaining = 14.2f;
+        v10.player.hasRentalWeapon = true;
+        v10.player.rentalWeaponSlot = 0;
+        v10.player.rentalWeaponSeed = 0xDEADBEEFu;
+        v10.player.mortarAiming = true;
+        v10.player.mortarRoofBlocked = true;
+        v10.teammates[0].knifeEquipped = true;
+        v10.teammates[0].hasRentalWeapon = true;
+        v10.teammates[0].rentalWeaponSeed = 0x12345678u;
 
-        const auto bv10 = packeSnapshot(v10);
-        PaketSnapshot v10r;
-        REQUIRE(entpackeSnapshot(bv10.data(), bv10.size(), v10r));
-        CHECK(v10r.spieler.rueckstossGier == doctest::Approx(-0.045f).epsilon(0.005));
-        CHECK(v10r.spieler.rueckstossNeigung == doctest::Approx(0.095f).epsilon(0.005));
-        CHECK(v10r.spieler.messerAusgeruestet);
-        CHECK(v10r.spieler.messerAnteil == doctest::Approx(0.55f).epsilon(0.02));
-        CHECK(v10r.spieler.messerStichArt == 3);
-        CHECK(v10r.spieler.overdriveRest == doctest::Approx(14.2f).epsilon(0.15));
-        CHECK(v10r.spieler.hatLeihwaffe);
-        CHECK(v10r.spieler.leihwaffePlatz == 0);
-        CHECK(v10r.spieler.leihwaffeSaat == 0xDEADBEEFu);
-        CHECK(v10r.spieler.moerserZielt);
-        CHECK(v10r.spieler.moerserDachBlockiert);
-        REQUIRE(v10r.mitspieler.size() == 1);
-        CHECK(v10r.mitspieler[0].messerAusgeruestet);
-        CHECK(v10r.mitspieler[0].hatLeihwaffe);
-        CHECK(v10r.mitspieler[0].leihwaffeSaat == 0x12345678u);
+        const auto bv10 = packSnapshot(v10);
+        PacketSnapshot v10r;
+        REQUIRE(unpackSnapshot(bv10.data(), bv10.size(), v10r));
+        CHECK(v10r.player.recoilYaw == doctest::Approx(-0.045f).epsilon(0.005));
+        CHECK(v10r.player.recoilPitch == doctest::Approx(0.095f).epsilon(0.005));
+        CHECK(v10r.player.knifeEquipped);
+        CHECK(v10r.player.knifeRatio == doctest::Approx(0.55f).epsilon(0.02));
+        CHECK(v10r.player.knifeStabKind == 3);
+        CHECK(v10r.player.overdriveRemaining == doctest::Approx(14.2f).epsilon(0.15));
+        CHECK(v10r.player.hasRentalWeapon);
+        CHECK(v10r.player.rentalWeaponSlot == 0);
+        CHECK(v10r.player.rentalWeaponSeed == 0xDEADBEEFu);
+        CHECK(v10r.player.mortarAiming);
+        CHECK(v10r.player.mortarRoofBlocked);
+        REQUIRE(v10r.teammates.size() == 1);
+        CHECK(v10r.teammates[0].knifeEquipped);
+        CHECK(v10r.teammates[0].hasRentalWeapon);
+        CHECK(v10r.teammates[0].rentalWeaponSeed == 0x12345678u);
 
-        PaketClientEingabe ce10;
+        PacketClientInput ce10;
         ce10.seq = 42;
-        ce10.zielTakt = 300;
-        ce10.zielTaktFrac = 173;
-        ce10.eingabe.tasten = TASTE_WAFFE_MESSER;
-        ce10.verlauf.push_back({41, 299, Eingabe{TASTE_FEUERN, 0.2f, -0.1f}, 88});
-        const auto bce10 = packeClientEingabe(ce10);
-        PaketClientEingabe ce10r;
-        REQUIRE(entpackeClientEingabe(bce10.data(), bce10.size(), ce10r));
-        CHECK(ce10r.zielTaktFrac == 173);
-        REQUIRE(ce10r.verlauf.size() == 1);
-        CHECK(ce10r.verlauf[0].zielTaktFrac == 88);
+        ce10.targetTick = 300;
+        ce10.targetTickFrac = 173;
+        ce10.input.buttons = BTN_EQUIP_KNIFE;
+        ce10.history.push_back({41, 299, Input{BTN_FIRE, 0.2f, -0.1f}, 88});
+        const auto bce10 = packClientInput(ce10);
+        PacketClientInput ce10r;
+        REQUIRE(unpackClientInput(bce10.data(), bce10.size(), ce10r));
+        CHECK(ce10r.targetTickFrac == 173);
+        REQUIRE(ce10r.history.size() == 1);
+        CHECK(ce10r.history[0].targetTickFrac == 88);
     }
 
-    // Redundante Eingabe-Pakete (bis zu 3 Vorgänger gegen UDP-Paketverlust).
-    PaketClientEingabe ce;
+    // Redundant input packets (up to 3 predecessors against UDP packet loss).
+    PacketClientInput ce;
     ce.seq = 14;
-    ce.zielTakt = 200;
-    ce.eingabe.tasten = TASTE_VOR;
-    ce.eingabe.gier = 0.5f;
-    ce.verlauf.push_back({11, 198, Eingabe{TASTE_FEUERN, 0.4f, 0.1f}});
-    ce.verlauf.push_back({12, 199, Eingabe{TASTE_VOR, 0.45f, 0.1f}});
-    ce.verlauf.push_back({13, 199, Eingabe{TASTE_VOR, 0.48f, 0.1f}});
-    const auto bce = packeClientEingabe(ce);
+    ce.targetTick = 200;
+    ce.input.buttons = BTN_FORWARD;
+    ce.input.yaw = 0.5f;
+    ce.history.push_back({11, 198, Input{BTN_FIRE, 0.4f, 0.1f}});
+    ce.history.push_back({12, 199, Input{BTN_FORWARD, 0.45f, 0.1f}});
+    ce.history.push_back({13, 199, Input{BTN_FORWARD, 0.48f, 0.1f}});
+    const auto bce = packClientInput(ce);
     CHECK(bce.size() < 100);
-    PaketClientEingabe ce2;
-    REQUIRE(entpackeClientEingabe(bce.data(), bce.size(), ce2));
+    PacketClientInput ce2;
+    REQUIRE(unpackClientInput(bce.data(), bce.size(), ce2));
     CHECK(ce2.seq == 14);
-        REQUIRE(ce2.verlauf.size() == 3);
-        CHECK(ce2.verlauf[0].seq == 11);
-        CHECK((ce2.verlauf[0].eingabe.tasten & TASTE_FEUERN) != 0);
+        REQUIRE(ce2.history.size() == 3);
+        CHECK(ce2.history[0].seq == 11);
+        CHECK((ce2.history[0].input.buttons & BTN_FIRE) != 0);
 }
 
-// Protokoll v11 (Phase 2 BIG BOSS): Worst-Case aktiver Boss-Wave-Snapshot (< 1350 B MTU) + 0-Byte-Overhead inaktiv.
-TEST_CASE("Koop-Protokoll v11: Kommandant VEX Worst-Case-Snapshot unter 1350 B MTU") {
+// Protocol v11 (Phase 2 BIG BOSS): Worst-case active boss wave snapshot (< 1350 B MTU) + 0-byte overhead when inactive.
+TEST_CASE("Co-op protocol v11: Commander VEX worst-case snapshot under 1350 B MTU") {
     using namespace milly;
-    PaketSnapshot boss;
-    boss.serverTakt = 5000;
-    boss.bestaetigteSeq = 4990;
-    boss.wellen.phase = WellenPhase::Kampf;
-    boss.wellen.welle = 30;
-    boss.wellen.uebrig = 25;
-    boss.wellen.risikoAngebot = WellenRisiko::MehrSpezialisten;
-    boss.wellen.risikoAktiv = WellenRisiko::Aggressiv;
-    boss.wellen.risikoAngenommen = true;
-    boss.wellen.risikoStimmenMaske = 0x07;
-    boss.wellen.bossStromausfallRest = 15.0f;
-    boss.spieler.aufhebSchutzRest = 2.8f;
-    boss.spieler.vexBuffArt = VexBuffArt::Schaden;
-    boss.spieler.vexBuffWellen = 2;
-    boss.waffenAnzahl = 3;
-    boss.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Armbrust)] = {12, 9};
-    boss.waffenZaehler[static_cast<std::size_t>(WaffenKlasse::Vector)] = {75, 42};
+    PacketSnapshot boss;
+    boss.serverTick = 5000;
+    boss.ackedSeq = 4990;
+    boss.waves.phase = WavePhase::Combat;
+    boss.waves.wave = 30;
+    boss.waves.remaining = 25;
+    boss.waves.riskOffer = WaveRisk::MoreSpecialists;
+    boss.waves.riskActive = WaveRisk::Aggressive;
+    boss.waves.riskAccepted = true;
+    boss.waves.riskVotesMask = 0x07;
+    boss.waves.bossBlackoutRemaining = 15.0f;
+    boss.player.reviveShieldRemaining = 2.8f;
+    boss.player.vexBuffKind = VexBuffKind::Damage;
+    boss.player.vexBuffWaves = 2;
+    boss.weaponCount = 3;
+    boss.weaponCounters[static_cast<std::size_t>(WeaponClass::Crossbow)] = {12, 9};
+    boss.weaponCounters[static_cast<std::size_t>(WeaponClass::Vector)] = {75, 42};
     for (int i = 0; i < 3; ++i) {
-        MitspielerZustand mp;
-        mp.platz = i + 1;
-        mp.name = "Mitspieler" + std::to_string(i + 1);
-        mp.ort = {static_cast<float>(i) * 3.0f, 0.0f, 4.0f};
-        mp.gesundheit = 150.0f;
-        mp.gesundheitMax = 150.0f;
-        mp.panzerung = 150.0f;
-        mp.panzerungMax = 150.0f;
-        mp.aktiv = true;
-        boss.mitspieler.push_back(mp);
+        TeammateState mp;
+        mp.slot = i + 1;
+        mp.name = "Teammate" + std::to_string(i + 1);
+        mp.pos = {static_cast<float>(i) * 3.0f, 0.0f, 4.0f};
+        mp.health = 150.0f;
+        mp.healthMax = 150.0f;
+        mp.armor = 150.0f;
+        mp.armorMax = 150.0f;
+        mp.active = true;
+        boss.teammates.push_back(mp);
     }
     for (std::uint16_t i = 0; i < 25; ++i) {
-        PaketSnapshot::GegnerEintrag g;
+        PacketSnapshot::EnemyEntry g;
         g.index = i;
-        g.zustand.typ = (i == 0) ? GegnerTyp::KommandantVex : ((i % 6 == 0) ? GegnerTyp::Schildtraeger : GegnerTyp::Soldat);
-        g.zustand.gesundheit = 150.0f;
-        g.zustand.figur.pos = {static_cast<float>(i), 0.0f, -5.0f};
-        boss.gegner.push_back(g);
+        g.state.type = (i == 0) ? EnemyType::CommanderVex : ((i % 6 == 0) ? EnemyType::Shieldbearer : EnemyType::Soldier);
+        g.state.health = 150.0f;
+        g.state.figure.pos = {static_cast<float>(i), 0.0f, -5.0f};
+        boss.enemies.push_back(g);
     }
-    boss.vex.aktiv = true;
-    boss.vex.soldatIndex = 0;
+    boss.vex.active = true;
+    boss.vex.soldierIndex = 0;
     boss.vex.phase = 3;
-    boss.vex.ueberhitzt = true;
-    boss.vex.schildAktiv = true;
-    boss.vex.gesundheit = 15862.5f;
-    boss.vex.gesundheitMax = 15862.5f;
-    boss.vex.schild = 900.0f;
-    boss.vex.schildMax = 900.0f;
-    boss.vex.modulMaske = 0x07u;
-    boss.vex.warnLaserAktiv = true;
-    boss.vex.warnLaserVon = {0.0f, 1.5f, 0.0f};
-    boss.vex.warnLaserNach = {12.0f, 1.3f, 8.0f};
-    boss.vex.raketenLaserAktiv = true;
-    boss.vex.raketenZiele = {Vec3{10, 0, 5}, Vec3{12, 0, 5}, Vec3{14, 0, 5}};
-    boss.vex.fackelAktiv = true;
-    boss.vex.fackelOrt = {-5.0f, 0.0f, 4.0f};
-    boss.vex.napalmAktiv = true;
+    boss.vex.overheated = true;
+    boss.vex.shieldActive = true;
+    boss.vex.health = 15862.5f;
+    boss.vex.healthMax = 15862.5f;
+    boss.vex.shield = 900.0f;
+    boss.vex.shieldMax = 900.0f;
+    boss.vex.moduleMask = 0x07u;
+    boss.vex.warnLaserActive = true;
+    boss.vex.warnLaserFrom = {0.0f, 1.5f, 0.0f};
+    boss.vex.warnLaserTo = {12.0f, 1.3f, 8.0f};
+    boss.vex.rocketLaserActive = true;
+    boss.vex.rocketTargets = {Vec3{10, 0, 5}, Vec3{12, 0, 5}, Vec3{14, 0, 5}};
+    boss.vex.flareActive = true;
+    boss.vex.flarePos = {-5.0f, 0.0f, 4.0f};
+    boss.vex.napalmActive = true;
     boss.vex.napalmStart = {0.0f, 0.0f, 0.0f};
-    boss.vex.napalmEnde = {10.0f, 0.0f, 6.0f};
-    boss.vex.napalmRest = 6.5f;
+    boss.vex.napalmEnd = {10.0f, 0.0f, 6.0f};
+    boss.vex.napalmRem = 6.5f;
 
-    const auto bBoss = packeSnapshot(boss);
-    MESSAGE("Worst-Case Boss-Wave-Snapshot (25 Gegner, 3 Mitspieler, 3 Waffenplaetze, alle VEX-Telegraphen): "
-            << bBoss.size() << " Bytes (Grenze 1350)");
+    const auto bBoss = packSnapshot(boss);
+    MESSAGE("Worst-case boss wave snapshot (25 enemies, 3 teammates, 3 weapon slots, all VEX telegraphs): "
+            << bBoss.size() << " bytes (limit 1350)");
     CHECK(bBoss.size() < 1350);
 
-    PaketSnapshot bossRead;
-    REQUIRE(entpackeSnapshot(bBoss.data(), bBoss.size(), bossRead));
-    CHECK(bossRead.vex.aktiv);
-    CHECK(bossRead.vex.gesundheit == doctest::Approx(15862.5f));
-    CHECK(bossRead.vex.gesundheitMax == doctest::Approx(15862.5f));
-    CHECK(bossRead.wellen.bossStromausfallRest == doctest::Approx(15.0f).epsilon(0.15f));
-    CHECK(bossRead.spieler.vexBuffArt == VexBuffArt::Schaden);
-    CHECK(bossRead.spieler.vexBuffWellen == 2);
-    CHECK(bossRead.vex.napalmAktiv);
-    CHECK(bossRead.vex.napalmRest == doctest::Approx(6.5f).epsilon(0.15f));
+    PacketSnapshot bossRead;
+    REQUIRE(unpackSnapshot(bBoss.data(), bBoss.size(), bossRead));
+    CHECK(bossRead.vex.active);
+    CHECK(bossRead.vex.health == doctest::Approx(15862.5f));
+    CHECK(bossRead.vex.healthMax == doctest::Approx(15862.5f));
+    CHECK(bossRead.waves.bossBlackoutRemaining == doctest::Approx(15.0f).epsilon(0.15f));
+    CHECK(bossRead.player.vexBuffKind == VexBuffKind::Damage);
+    CHECK(bossRead.player.vexBuffWaves == 2);
+    CHECK(bossRead.vex.napalmActive);
+    CHECK(bossRead.vex.napalmRem == doctest::Approx(6.5f).epsilon(0.15f));
 }
 
-// Grundlage für das kleinere Snapshot-Paket (PLAN.md, Frage 8 in Abschnitt 13, entschieden am 24.11.2026): Die Waffe
-// in der Hand und die weggesteckte Waffe stehen nicht mehr eigens im Paket, der Empfänger liest sie aus der Liste
-// der Waffenplätze ab. Hier wird nachgewiesen, dass das stimmt: Bei jedem Spieler ist in jedem Takt die Waffe in
-// der Hand gleich dem Platz „aktiveWaffe“ und die weggesteckte gleich dem Platz danach. Schlägt dieser Test fehl,
-// zeigt der Client im Koop falsche Munition an.
-TEST_CASE("Koop-Spielkern: Waffe in der Hand und weggesteckte Waffe stehen in jedem Takt auch in den Waffenplaetzen") {
+// Basis for the smaller snapshot packet (PLAN.md, question 8 in section 13, decided 24.11.2026):
+// the active weapon and stowed weapon are no longer sent separately in the packet; the receiver
+// reads them from the weaponSlots list. This test proves that in every tick, each player's active
+// weapon equals slot `activeWeapon` and the stowed weapon equals the next slot. If this test fails,
+// the client displays wrong ammo in co-op.
+TEST_CASE("Co-op game core: active and stowed weapon match weaponSlots on every tick") {
     using namespace milly;
-    auto werte = testWerte();
-    Loadout zwei;
-    Loadout drei;
-    drei.primaer = WaffenKlasse::Lmg;
-    drei.perks[1] = "gunsmith";
-    Spiel spiel(baueIndustriegelaende(), werte, 7, zwei);
-    spiel.aktiviereKoop(true);
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", zwei));
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Freund", drei));
-    CHECK(spiel.zustandFuerSpieler(0).waffenAnzahl == 2);
-    REQUIRE(spiel.zustandFuerSpieler(1).waffenAnzahl == 3);
+    auto values = testValues();
+    Loadout two;
+    Loadout three;
+    three.primary = WeaponClass::Lmg;
+    three.perks[1] = "gunsmith";
+    Game game(buildIndustrialMap(), values, 7, two);
+    game.enableCoop(true);
+    REQUIRE(game.addCoopPlayer(0, "Ammar", two));
+    REQUIRE(game.addCoopPlayer(1, "Friend", three));
+    CHECK(game.stateForPlayer(0).weaponCount == 2);
+    REQUIRE(game.stateForPlayer(1).weaponCount == 3);
 
-    // Genau die Felder, die im Paket stehen (schreibeWaffeKurz in core/net.cpp).
-    auto gleich = [](const WaffenZustand& a, const WaffenZustand& b) {
-        return a.klasse == b.klasse && a.munition == b.munition && a.magazin == b.magazin && a.reserve == b.reserve &&
-               a.reserveMax == b.reserveMax && a.laedtNach == b.laedtNach && a.nachladeAnteil == b.nachladeAnteil &&
-               a.feuermodus == b.feuermodus && a.unterlaufArt == b.unterlaufArt && a.unterlaufAktiv == b.unterlaufAktiv &&
-               a.unterlaufMunition == b.unterlaufMunition && a.unterlaufMagazin == b.unterlaufMagazin &&
-               a.unterlaufReserve == b.unterlaufReserve && a.unterlaufReserveMax == b.unterlaufReserveMax;
+    // Exact fields sent in the packet (writeWeaponShort in core/net.cpp).
+    auto same = [](const WeaponState& a, const WeaponState& b) {
+        return a.weaponClass == b.weaponClass && a.ammo == b.ammo && a.magazine == b.magazine && a.reserve == b.reserve &&
+               a.reserveMax == b.reserveMax && a.reloading == b.reloading && a.reloadRatio == b.reloadRatio &&
+               a.fireMode == b.fireMode && a.underbarrelKind == b.underbarrelKind && a.underbarrelActive == b.underbarrelActive &&
+               a.underbarrelAmmo == b.underbarrelAmmo && a.underbarrelMag == b.underbarrelMag &&
+               a.underbarrelReserve == b.underbarrelReserve && a.underbarrelReserveMax == b.underbarrelReserveMax;
     };
-    std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-    std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true, false, false};
-    int ungleichHand = 0, ungleichWeg = 0;
-    bool gesehen[2][3] = {};
-    bool geschossen[2] = {}, nachgeladen[2] = {};
+    std::array<Input, MAX_COOP_PLAYERS> inputs{};
+    std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
+    int mismatchActive = 0, mismatchStowed = 0;
+    bool seen[2][3] = {};
+    bool fired[2] = {}, reloaded[2] = {};
     for (int t = 0; t < 1500; ++t) {
-        // Beide schießen, laden nach und wechseln die Waffen durch (Spieler 1 auch mit Taste 3), jeder in seinem Takt.
-        for (int sp = 0; sp < 2; ++sp) {
-            const int phase = (t + 37 * sp) % 300;
-            std::uint32_t tasten = 0;
-            if (phase < 40 || (phase > 150 && phase < 170)) tasten |= TASTE_FEUERN;
-            if (phase == 60 || phase == 200) tasten |= TASTE_NACHLADEN;
-            if (phase == 100) tasten |= TASTE_WAFFE_WECHSEL;
-            if (phase == 230) tasten |= sp == 1 ? TASTE_WAFFE_3 : TASTE_WAFFE_2;
-            if (phase == 280) tasten |= TASTE_WAFFE_1;
-            eing[static_cast<std::size_t>(sp)].tasten = tasten;
+        // Both shoot, reload, and cycle weapons (player 1 also with key 3), each on their own schedule.
+        for (int p = 0; p < 2; ++p) {
+            const int phase = (t + 37 * p) % 300;
+            std::uint32_t keys = 0;
+            if (phase < 40 || (phase > 150 && phase < 170)) keys |= BTN_FIRE;
+            if (phase == 60 || phase == 200) keys |= BTN_RELOAD;
+            if (phase == 100) keys |= BTN_WEAPON_SWAP;
+            if (phase == 230) keys |= p == 1 ? BTN_WEAPON_3 : BTN_WEAPON_2;
+            if (phase == 280) keys |= BTN_WEAPON_1;
+            inputs[static_cast<std::size_t>(p)].buttons = keys;
         }
-        spiel.schrittKoop(eing, aktiv);
-        for (int sp = 0; sp < 2; ++sp) {
-            const SpielZustand z = spiel.zustandFuerSpieler(sp);
-            const int n = z.waffenAnzahl;
-            REQUIRE(z.aktiveWaffe >= 0);
-            REQUIRE(z.aktiveWaffe < n);
-            const WaffenZustand& hand = z.waffenPlaetze[static_cast<std::size_t>(z.aktiveWaffe)];
-            const WaffenZustand& weg = z.waffenPlaetze[static_cast<std::size_t>((z.aktiveWaffe + 1) % n)];
-            ungleichHand += gleich(z.waffe, hand) ? 0 : 1;
-            ungleichWeg += gleich(z.ruhendeWaffe, weg) ? 0 : 1;
-            gesehen[sp][z.aktiveWaffe] = true;
-            geschossen[sp] = geschossen[sp] || z.waffe.munition < z.waffe.magazin;
-            nachgeladen[sp] = nachgeladen[sp] || z.waffe.laedtNach;
+        game.stepCoop(inputs, active);
+        for (int p = 0; p < 2; ++p) {
+            const GameState s = game.stateForPlayer(p);
+            const int n = s.weaponCount;
+            REQUIRE(s.activeWeapon >= 0);
+            REQUIRE(s.activeWeapon < n);
+            const WeaponState& hand = s.weaponSlots[static_cast<std::size_t>(s.activeWeapon)];
+            const WeaponState& stowed = s.weaponSlots[static_cast<std::size_t>((s.activeWeapon + 1) % n)];
+            mismatchActive += same(s.weapon, hand) ? 0 : 1;
+            mismatchStowed += same(s.stowedWeapon, stowed) ? 0 : 1;
+            seen[p][s.activeWeapon] = true;
+            fired[p] = fired[p] || s.weapon.ammo < s.weapon.magazine;
+            reloaded[p] = reloaded[p] || s.weapon.reloading;
         }
     }
-    CHECK(ungleichHand == 0);
-    CHECK(ungleichWeg == 0);
-    // Es wurde wirklich etwas geprüft: Jeder hatte jede seiner Waffen in der Hand, hat geschossen und nachgeladen.
-    CHECK(gesehen[0][0]);
-    CHECK(gesehen[0][1]);
-    CHECK(gesehen[1][0]);
-    CHECK(gesehen[1][1]);
-    CHECK(gesehen[1][2]);
-    for (int sp = 0; sp < 2; ++sp) {
-        CAPTURE(sp);
-        CHECK(geschossen[sp]);
-        CHECK(nachgeladen[sp]);
+    CHECK(mismatchActive == 0);
+    CHECK(mismatchStowed == 0);
+    // Verify something was actually exercised: everyone held each weapon, fired, and reloaded.
+    CHECK(seen[0][0]);
+    CHECK(seen[0][1]);
+    CHECK(seen[1][0]);
+    CHECK(seen[1][1]);
+    CHECK(seen[1][2]);
+    for (int p = 0; p < 2; ++p) {
+        CAPTURE(p);
+        CHECK(fired[p]);
+        CHECK(reloaded[p]);
     }
 }
 
-// „Runde beenden“ im Online-Solo (24.11.2026): Der Server ruft beendeRundeJetzt auf seinem Spielkern auf, der immer
-// im Koop-Betrieb läuft. Bis dahin tat der Aufruf dort nichts.
-TEST_CASE("Koop-Spielkern: Der Server kann die Runde von Hand beenden, sie endet im naechsten Takt") {
+// "End round" in online solo (24.11.2026): the server calls endRoundNow on its game core, which
+// always runs in co-op mode. Previously that call did nothing there.
+TEST_CASE("Co-op game core: server can end round manually, ends on next tick") {
     using namespace milly;
-    auto werte = testWerte();
+    auto values = testValues();
     Loadout lo;
-    Spiel spiel(baueIndustriegelaende(), werte, 5, lo);
-    spiel.aktiviereKoop(true);
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-    std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-    std::array<bool, MAX_KOOP_SPIELER> aktiv{true, false, false, false};
-    for (int t = 0; t < 30; ++t) spiel.schrittKoop(eing, aktiv);
-    REQUIRE(spiel.zustand().wellen.phase != WellenPhase::Ende);
+    Game game(buildIndustrialMap(), values, 5, lo);
+    game.enableCoop(true);
+    REQUIRE(game.addCoopPlayer(0, "Ammar", lo));
+    std::array<Input, MAX_COOP_PLAYERS> inputs{};
+    std::array<bool, MAX_COOP_PLAYERS> active{true, false, false, false};
+    for (int t = 0; t < 30; ++t) game.stepCoop(inputs, active);
+    REQUIRE(game.state().waves.phase != WavePhase::End);
 
-    spiel.beendeRundeJetzt();
-    CHECK(spiel.zustand().wellen.phase != WellenPhase::Ende); // gilt erst im nächsten Takt
-    spiel.schrittKoop(eing, aktiv);
-    CHECK(spiel.zustand().wellen.phase == WellenPhase::Ende);
-    int gemeldet = 0;
-    for (const Ereignis& e : spiel.ereignisse()) {
-        if (e.art != EreignisArt::RundeVorbei) continue;
-        ++gemeldet;
-        CHECK(e.spieler == -1); // gilt für alle, wie beim Rundenende durch Tod
+    game.endRoundNow();
+    CHECK(game.state().waves.phase != WavePhase::End); // takes effect on next tick
+    game.stepCoop(inputs, active);
+    CHECK(game.state().waves.phase == WavePhase::End);
+    int reported = 0;
+    for (const Event& e : game.events()) {
+        if (e.kind != EventKind::RoundOver) continue;
+        ++reported;
+        CHECK(e.player == -1); // applies to everyone, like round end by death
     }
-    CHECK(gemeldet == 1);
-    CHECK_FALSE(spiel.zustandFuerSpieler(0).spieler.tot);
-    CHECK_FALSE(spiel.zustandFuerSpieler(0).spieler.amBodenLiegt);
+    CHECK(reported == 1);
+    CHECK_FALSE(game.stateForPlayer(0).player.dead);
+    CHECK_FALSE(game.stateForPlayer(0).player.downed);
 
-    // Danach bleibt es dabei: keine zweite Meldung, kein Neuanfang, auch nicht bei einem zweiten Aufruf.
-    spiel.beendeRundeJetzt();
+    // Afterwards it stays ended: no second event, no restart, even on a second call.
+    game.endRoundNow();
     for (int t = 0; t < 120; ++t) {
-        spiel.schrittKoop(eing, aktiv);
-        for (const Ereignis& e : spiel.ereignisse()) CHECK(e.art != EreignisArt::RundeVorbei);
+        game.stepCoop(inputs, active);
+        for (const Event& e : game.events()) CHECK(e.kind != EventKind::RoundOver);
     }
-    CHECK(spiel.zustand().wellen.phase == WellenPhase::Ende);
+    CHECK(game.state().waves.phase == WavePhase::End);
 }
 
-TEST_CASE("Koop-Spielkern: 2 Spieler, Am-Boden, Aufheben in 3 s, Ausbluten und Wellenskalierung") {
+TEST_CASE("Co-op game core: 2 players, downed, revive in 3 s, bleed-out, and wave scaling") {
     using namespace milly;
-    auto werte = testWerte();
+    auto values = testValues();
     Loadout lo;
-    Spiel spiel(baueIndustriegelaende(), werte, 42, lo);
-    spiel.aktiviereKoop(true);
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Freund", lo));
-    CHECK(spiel.anzahlKoopSpieler() == 2);
+    Game game(buildIndustrialMap(), values, 42, lo);
+    game.enableCoop(true);
+    REQUIRE(game.addCoopPlayer(0, "Ammar", lo));
+    REQUIRE(game.addCoopPlayer(1, "Friend", lo));
+    CHECK(game.coopPlayerCount() == 2);
 
-    // Wellenskalierung: Welle 1 hat mit 2 Spielern mehr Gegner als im Solo (8 -> 12).
-    spiel.starteWelle(1);
-    CHECK(spiel.zustand().wellen.gesamt > werte->wellen.gegnerStart);
+    // Wave scaling: wave 1 with 2 players has more enemies than solo (8 -> 12).
+    game.startWave(1);
+    CHECK(game.state().waves.total > values->waves.startEnemies);
 
-    // Beide Spieler laufen auseinander und sehen sich gegenseitig in mitspieler.
-    std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-    std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true, false, false};
-    eing[0].tasten = TASTE_VOR;
-    eing[1].tasten = TASTE_ZURUECK;
-    for (int t = 0; t < 30; ++t) spiel.schrittKoop(eing, aktiv);
-    const SpielZustand z0 = spiel.zustandFuerSpieler(0);
-    const SpielZustand z1 = spiel.zustandFuerSpieler(1);
-    REQUIRE(z0.mitspieler.size() == 1);
-    CHECK(z0.mitspieler[0].name == "Freund");
-    CHECK(laenge(z0.spieler.ort - z1.spieler.ort) > 1.5f);
+    // Both players walk apart and see each other in teammates.
+    std::array<Input, MAX_COOP_PLAYERS> inputs{};
+    std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
+    inputs[0].buttons = BTN_FORWARD;
+    inputs[1].buttons = BTN_BACK;
+    for (int t = 0; t < 30; ++t) game.stepCoop(inputs, active);
+    const GameState s0 = game.stateForPlayer(0);
+    const GameState s1 = game.stateForPlayer(1);
+    REQUIRE(s0.teammates.size() == 1);
+    CHECK(s0.teammates[0].name == "Friend");
+    CHECK(length(s0.player.pos - s1.player.pos) > 1.5f);
 
-    // Beide wieder nebeneinander für den Aufhebe-Test.
-    eing[0] = {};
-    eing[1] = {};
-    spiel.schrittKoop(eing, aktiv);
-    // Spieler 0 erleidet tödlichen Schaden -> geht im Koop zu Boden statt Runde vorbei!
-    spiel.versetzeSpieler(z1.spieler.ort + Vec3{1.0f, 0.0f, 0.0f}, 0.0f);
-    spiel.schadeSpieler(500.0f, z1.spieler.ort);
-    // Speichern über einen Schritt:
-    spiel.schrittKoop(eing, aktiv);
-    // Hinweis: schadeSpieler traf den aktuell geladenen Spieler 0; prüfen wir über einen Gegner- oder direkten Schaden:
-    // Sicherstellen, dass Spieler 0 am Boden liegt (wir schaden ihn direkt nach einem Schritt, wo Slot 0 geladen ist):
-    SpielZustand nachSchaden = spiel.zustandFuerSpieler(0);
-    if (!nachSchaden.spieler.amBodenLiegt) {
-        // Nochmals mit sicher geladenem Slot 0:
-        spiel.schadeSpieler(500.0f, {0, 0, 0});
-        // Direkt in Slot 0 zurückschreiben via Schritt:
-        // (Da schrittKoop am Anfang ladeSpielerKontext(0) ruft, ist nach schadeSpieler vor schrittKoop z_.spieler geändert,
-        // aber slots_[0] erst nach speichereSpielerKontext. Deshalb testen wir mit einem echten Treffer/Fass oder direkt.)
+    // Both back next to each other for the revive test.
+    inputs[0] = {};
+    inputs[1] = {};
+    game.stepCoop(inputs, active);
+    // Player 0 takes lethal damage -> goes downed in co-op instead of round over!
+    game.teleportPlayer(s1.player.pos + Vec3{1.0f, 0.0f, 0.0f}, 0.0f);
+    game.damagePlayer(500.0f, s1.player.pos);
+    // Save via one step:
+    game.stepCoop(inputs, active);
+    // Note: damagePlayer hit the currently loaded player 0; verify via enemy/direct damage:
+    // Ensure player 0 is downed (we damage directly after a step where slot 0 is loaded):
+    GameState afterDamage = game.stateForPlayer(0);
+    if (!afterDamage.player.downed) {
+        // Again with slot 0 definitely loaded:
+        game.damagePlayer(500.0f, {0, 0, 0});
+        // Write back to slot 0 via step:
+        // (Since stepCoop calls loadPlayerContext(0) at start, z_.player is modified after damagePlayer before stepCoop,
+        // but slots_[0] only after savePlayerContext. Therefore test with a real hit/barrel or directly.)
     }
 
-    // Sauberer Koop-Down-Test mit Fass direkt neben Spieler 0 (Spieler 1 steht weiter weg):
-    // Seit Fix des Hand-Granaten-Bugs explodiert jede gekochte Granate genau 1x (~85 Eigenschaden vs. 330 Gesamt-HP).
-    auto werteDown = std::make_shared<Werte>(*werte);
-    werteDown->handgranate.splitterAnzahl = 5;
-    Spiel spiel2(baueIndustriegelaende(), werteDown, 99, lo);
-    spiel2.aktiviereKoop(true);
-    REQUIRE(spiel2.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-    REQUIRE(spiel2.fuegeKoopSpielerHinzu(1, "Freund", lo));
-    spiel2.stoppeWellen();
-    // Gegner genau vor Spieler 0 setzen, der ihn anschießt -> bis Spieler 0 zu Boden geht.
-    const SpielZustand s0 = spiel2.zustandFuerSpieler(0);
-    // Spieler 1 etwas weglaufen lassen, damit beide sich nicht im Weg stehen, dann an Spieler 0 heran.
-    const int gIdx = spiel2.setzeGegner(GegnerTyp::Stuermer, s0.spieler.ort + Vec3{0.0f, 0.0f, 4.0f}, PI);
-    CHECK(gIdx >= 0);
-    // Spieler 0 wirft sich selbst Splittergranaten vor die Füße (kocht sie bis zur Explosion in der Hand)!
-    std::array<Eingabe, MAX_KOOP_SPIELER> e2{};
-    e2[1].tasten = TASTE_RECHTS; // Spieler 1 läuft 1,5 s weg (außerhalb Granatenradius? Selbst im Radius gilt: kein Friendly Fire!)
-    for (int t = 0; t < 10; ++t) spiel2.schrittKoop(e2, aktiv);
-    const float hp1Vorher = spiel2.zustandFuerSpieler(1).spieler.gesundheit + spiel2.zustandFuerSpieler(1).spieler.panzerung;
-    // Spieler 0 kocht Splittergranaten in der Hand -> verletzt sich selbst bis er zu Boden geht,
-    // aber Spieler 1 bekommt KEINEN Schaden (kein Friendly Fire)!
-    e2[1].tasten = 0;
-    for (int granate = 0; granate < 5; ++granate) {
-        e2[0].tasten = TASTE_GRANATE;
+    // Clean co-op down test with barrel right next to player 0 (player 1 stands further away):
+    // Since the hand grenade bug fix, each cooked grenade explodes exactly 1x (~85 self-damage vs 330 total HP).
+    auto valuesDown = std::make_shared<Values>(*values);
+    valuesDown->handGrenade.fragCount = 5;
+    Game game2(buildIndustrialMap(), valuesDown, 99, lo);
+    game2.enableCoop(true);
+    REQUIRE(game2.addCoopPlayer(0, "Ammar", lo));
+    REQUIRE(game2.addCoopPlayer(1, "Friend", lo));
+    game2.stopWaves();
+    // Place enemy right in front of player 0 to shoot him -> until player 0 goes downed.
+    const GameState s0b = game2.stateForPlayer(0);
+    // Let player 1 walk away slightly so they don't block each other, then approach player 0.
+    const int eIdx = game2.spawnEnemy(EnemyType::Rusher, s0b.player.pos + Vec3{0.0f, 0.0f, 4.0f}, PI);
+    CHECK(eIdx >= 0);
+    // Player 0 throws frag grenades at his own feet (cooking them until explosion in hand)!
+    std::array<Input, MAX_COOP_PLAYERS> e2{};
+    e2[1].buttons = BTN_RIGHT; // Player 1 runs away for 1.5 s (outside grenade radius? Even inside: no friendly fire!)
+    for (int t = 0; t < 10; ++t) game2.stepCoop(e2, active);
+    const float hp1Before = game2.stateForPlayer(1).player.health + game2.stateForPlayer(1).player.armor;
+    // Player 0 cooks frag grenades in hand -> injures himself until downed,
+    // but player 1 takes NO damage (no friendly fire)!
+    e2[1].buttons = 0;
+    for (int grenade = 0; grenade < 5; ++grenade) {
+        e2[0].buttons = BTN_GRENADE;
         for (int t = 0; t < 200; ++t) {
-            spiel2.schrittKoop(e2, aktiv);
-            if (spiel2.zustandFuerSpieler(0).spieler.amBodenLiegt) break;
+            game2.stepCoop(e2, active);
+            if (game2.stateForPlayer(0).player.downed) break;
         }
-        e2[0].tasten = 0;
-        spiel2.schrittKoop(e2, aktiv);
-        if (spiel2.zustandFuerSpieler(0).spieler.amBodenLiegt) break;
+        e2[0].buttons = 0;
+        game2.stepCoop(e2, active);
+        if (game2.stateForPlayer(0).player.downed) break;
     }
-    const float hp1Nachher = spiel2.zustandFuerSpieler(1).spieler.gesundheit + spiel2.zustandFuerSpieler(1).spieler.panzerung;
-    CHECK(hp1Nachher == doctest::Approx(hp1Vorher)); // Kein Friendly Fire!
-    REQUIRE(spiel2.zustandFuerSpieler(0).spieler.amBodenLiegt);
-    CHECK(!spiel2.alleKoopSpielerBesiegt()); // Spieler 1 steht noch!
+    const float hp1After = game2.stateForPlayer(1).player.health + game2.stateForPlayer(1).player.armor;
+    CHECK(hp1After == doctest::Approx(hp1Before)); // No friendly fire!
+    REQUIRE(game2.stateForPlayer(0).player.downed);
+    CHECK(!game2.allCoopPlayersDefeated()); // Player 1 is still standing!
 
-    // Spieler 1 läuft neben Spieler 0 und hält [E] (TASTE_PLATTE) für 3 Sekunden -> hebt ihn auf!
+    // Player 1 walks next to player 0 and holds [E] (BTN_PLATE) for 3 seconds -> revives him!
     for (int t = 0; t < 60; ++t) {
-        const Vec3 o0 = spiel2.zustandFuerSpieler(0).spieler.ort;
-        const Vec3 o1 = spiel2.zustandFuerSpieler(1).spieler.ort;
-        if (laenge(o0 - o1) < 1.8f) break;
-        e2[1].gier = std::atan2(o0.x - o1.x, o0.z - o1.z);
-        e2[1].tasten = TASTE_VOR;
-        spiel2.schrittKoop(e2, aktiv);
+        const Vec3 p0 = game2.stateForPlayer(0).player.pos;
+        const Vec3 p1 = game2.stateForPlayer(1).player.pos;
+        if (length(p0 - p1) < 1.8f) break;
+        e2[1].yaw = std::atan2(p0.x - p1.x, p0.z - p1.z);
+        e2[1].buttons = BTN_FORWARD;
+        game2.stepCoop(e2, active);
     }
-    e2[1].tasten = TASTE_PLATTE;
-    bool aufgehoben = false;
+    e2[1].buttons = BTN_PLATE;
+    bool revived = false;
     for (int t = 0; t < 210; ++t) {
-        spiel2.schrittKoop(e2, aktiv);
-        if (!spiel2.zustandFuerSpieler(0).spieler.amBodenLiegt) {
-            aufgehoben = true;
+        game2.stepCoop(e2, active);
+        if (!game2.stateForPlayer(0).player.downed) {
+            revived = true;
             break;
         }
     }
-    CHECK(aufgehoben);
-    CHECK(spiel2.zustandFuerSpieler(0).spieler.gesundheit >= 49.0f);
-    CHECK(spiel2.zustandFuerSpieler(0).mitspieler[0].wiederbelebungen == 1);
+    CHECK(revived);
+    CHECK(game2.stateForPlayer(0).player.health >= 49.0f);
+    CHECK(game2.stateForPlayer(0).teammates[0].revives == 1);
 
-    // Am-Boden-Kriechen schafft Treppenstufen (Ammar, 23.11.2026):
-    // Spieler 0 an den Fuß der neuen West-Treppe im Büro stellen (x = -52.85, z = -22.8, nach +Z kriecht er hoch).
-    Spiel spiel3(baueIndustriegelaende(), werteDown, 123, lo);
-    spiel3.aktiviereKoop(true);
-    REQUIRE(spiel3.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-    REQUIRE(spiel3.fuegeKoopSpielerHinzu(1, "Freund", lo));
-    spiel3.stoppeWellen();
-    // Spieler 0 mit Splittergranaten zu Boden bringen, dann an die Treppe setzen und hochkriechen lassen.
-    std::array<Eingabe, MAX_KOOP_SPIELER> e3{};
+    // Downed crawling can climb stairs (Ammar, 23.11.2026):
+    // Place player 0 at the foot of the new west stairs in the office (x = -52.85, z = -22.8, crawls up toward +Z).
+    Game game3(buildIndustrialMap(), valuesDown, 123, lo);
+    game3.enableCoop(true);
+    REQUIRE(game3.addCoopPlayer(0, "Ammar", lo));
+    REQUIRE(game3.addCoopPlayer(1, "Friend", lo));
+    game3.stopWaves();
+    // Down player 0 with frag grenades, then place at stairs and crawl up.
+    std::array<Input, MAX_COOP_PLAYERS> e3{};
     for (int gr = 0; gr < 5; ++gr) {
-        e3[0].tasten = TASTE_GRANATE;
+        e3[0].buttons = BTN_GRENADE;
         for (int t = 0; t < 200; ++t) {
-            spiel3.schrittKoop(e3, aktiv);
-            if (spiel3.zustandFuerSpieler(0).spieler.amBodenLiegt) break;
+            game3.stepCoop(e3, active);
+            if (game3.stateForPlayer(0).player.downed) break;
         }
-        e3[0].tasten = 0;
-        spiel3.schrittKoop(e3, aktiv);
-        if (spiel3.zustandFuerSpieler(0).spieler.amBodenLiegt) break;
+        e3[0].buttons = 0;
+        game3.stepCoop(e3, active);
+        if (game3.stateForPlayer(0).player.downed) break;
     }
-    REQUIRE(spiel3.zustandFuerSpieler(0).spieler.amBodenLiegt);
-    // An den Fuß der Ost-Bürotreppe (x = -31.15, z = -12.0, steigt Richtung -Z an, gier = PI).
-    // Da schrittKoop Slot 0 am Ende aktiv lässt, versetzen wir Slot 0 sauber über schritt-Kontext:
-    spiel3.versetzeSpieler({-31.15f, 0.0f, -12.0f}, PI);
-    // Hinweis: versetzeSpieler setzt z_.spieler & physik_ (Slot 0), schrittKoop lädt aus slots_[0].
-    // Daher testen wir direkt über die Physik-Kriechbewegung im Solo-Stil auf der Testmap-Treppe:
+    REQUIRE(game3.stateForPlayer(0).player.downed);
+    // At the foot of the east office stairs (x = -31.15, z = -12.0, ascends toward -Z, yaw = PI).
+    // Since stepCoop leaves slot 0 active at the end, teleport slot 0 cleanly via step context:
+    game3.teleportPlayer({-31.15f, 0.0f, -12.0f}, PI);
+    // Note: teleportPlayer sets z_.player & physics_ (slot 0), stepCoop loads from slots_[0].
+    // Therefore test directly via physics crawl movement in solo style on the test map stairs:
     {
-        Spiel treppenTest(baueIndustriegelaende(), werte, 7, lo);
-        treppenTest.versetzeSpieler({-52.85f, 0.0f, -23.0f}, 0.0f);
-        const float startY = treppenTest.zustand().spieler.ort.y;
-        Eingabe eKriech;
-        eKriech.gier = 0.0f; // Richtung +Z die neue West-Treppe hoch!
-        eKriech.tasten = TASTE_VOR | TASTE_DUCKEN;
-        for (int t = 0; t < 180; ++t) treppenTest.schritt(eKriech);
-        CHECK(treppenTest.zustand().spieler.ort.y > startY + 2.5f); // neue West-Treppe im Büro führt hoch in den 1. Stock!
-        // Und exakt mit Kriech-Geschwindigkeit (1,35 m/s, geduckt, vy = 0 am Boden = am Boden liegend) die Treppe hoch:
-        treppenTest.versetzeSpieler({-52.85f, 0.0f, -23.0f}, 0.0f);
-        treppenTest.physik().setzeGeduckt(true);
+        Game stairTest(buildIndustrialMap(), values, 7, lo);
+        stairTest.teleportPlayer({-52.85f, 0.0f, -23.0f}, 0.0f);
+        const float startY = stairTest.state().player.pos.y;
+        Input eCrawl;
+        eCrawl.yaw = 0.0f; // toward +Z up the new west stairs!
+        eCrawl.buttons = BTN_FORWARD | BTN_CROUCH;
+        for (int t = 0; t < 180; ++t) stairTest.step(eCrawl);
+        CHECK(stairTest.state().player.pos.y > startY + 2.5f); // new west stairs in office lead up to 1st floor!
+        // And at exact crawl speed (1.35 m/s, crouched, vy = 0 on ground = downed) up the stairs:
+        stairTest.teleportPlayer({-52.85f, 0.0f, -23.0f}, 0.0f);
+        stairTest.physics().setCrouched(true);
         for (int t = 0; t < 240; ++t) {
-            treppenTest.physik().bewegeFigur({0.0f, 0.0f, 1.35f}, static_cast<float>(TAKT_DAUER), 20.0f);
+            stairTest.physics().moveCharacter({0.0f, 0.0f, 1.35f}, static_cast<float>(TICK_DURATION), 20.0f);
         }
-        const auto posKriech = treppenTest.physik().bewegeFigur({0.0f, 0.0f, 0.0f}, static_cast<float>(TAKT_DAUER), 20.0f);
-        CHECK(posKriech.ort.y > startY + 2.0f);
+        const auto posCrawl = stairTest.physics().moveCharacter({0.0f, 0.0f, 0.0f}, static_cast<float>(TICK_DURATION), 20.0f);
+        CHECK(posCrawl.pos.y > startY + 2.0f);
     }
 }
 
-TEST_CASE("Koop-Netzwerk: ENet-Server + 2 Clients verbinden, Lobby, Rundenstart und synchroner Snapshot") {
+TEST_CASE("Co-op network: ENet server + 2 clients connect, lobby, round start, and synced snapshot") {
     using namespace milly;
-    auto werte = testWerte();
-    KoopServer server(werte, true);
-    std::string fehler;
-    // Unüblicher Testport, um Konflikte zu vermeiden.
+    auto values = testValues();
+    CoopServer server(values, true);
+    std::string error;
+    // Uncommon test port to avoid conflicts.
     constexpr std::uint16_t TEST_PORT = 27915;
-    REQUIRE_MESSAGE(server.starte(TEST_PORT, &fehler), fehler);
+    REQUIRE_MESSAGE(server.start(TEST_PORT, &error), error);
 
-    NetzClient c0, c1;
-    REQUIRE_MESSAGE(c0.verbinde("127.0.0.1", TEST_PORT, &fehler), fehler);
-    REQUIRE_MESSAGE(c1.verbinde("127.0.0.1", TEST_PORT, &fehler), fehler);
+    NetClient c0, c1;
+    REQUIRE_MESSAGE(c0.connect("127.0.0.1", TEST_PORT, &error), error);
+    REQUIRE_MESSAGE(c1.connect("127.0.0.1", TEST_PORT, &error), error);
 
-    bool c0Willkommen = false, c1Willkommen = false;
-    bool c0Runde = false, c1Runde = false;
-    bool c0SnapMitFreund = false, c1SnapMitAmmar = false;
-    bool c1HatSchussGehört = false;
-    int c0Platz = -1, c1Platz = -1;
+    bool c0Welcome = false, c1Welcome = false;
+    bool c0Round = false, c1Round = false;
+    bool c0SnapWithFriend = false, c1SnapWithAmmar = false;
+    bool c1HeardShot = false;
+    int c0Slot = -1, c1Slot = -1;
 
-    std::vector<NetzClient::Nachricht> m0, m1;
-    for (int schritt = 0; schritt < 240; ++schritt) {
-        server.schritt();
-        c0.aktualisiere(m0);
-        c1.aktualisiere(m1);
+    std::vector<NetClient::Message> m0, m1;
+    for (int step = 0; step < 240; ++step) {
+        server.step();
+        c0.poll(m0);
+        c1.poll(m1);
 
-        auto verarbeite = [&](NetzClient& c, const std::vector<NetzClient::Nachricht>& msgs, const char* name,
-                              bool& willkommen, int& platz, bool& runde, bool& siehtAnderen, bool& hoertSchuss) {
+        auto process = [&](NetClient& c, const std::vector<NetClient::Message>& msgs, const char* name,
+                           bool& welcome, int& slot, bool& round, bool& seesOther, bool& hearsShot) {
             for (const auto& msg : msgs) {
-                if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
-                    PaketHallo h;
+                if (msg.kind == NetClient::Message::Kind::Connected) {
+                    PacketHello h;
                     h.name = name;
                     h.loadoutText = "primary=assault_rifle";
-                    c.sende(packeHallo(h), true);
-                } else if (msg.art == NetzClient::Nachricht::Art::Paket) {
-                    if (msg.paketArt == PaketArt::Willkommen) {
-                        PaketWillkommen w;
-                        REQUIRE(entpackeWillkommen(msg.daten.data(), msg.daten.size(), w));
-                        REQUIRE(w.angenommen);
-                        willkommen = true;
-                        platz = w.eigenerPlatz;
-                        // Direkt bereit melden!
-                        PaketLobbyAktion a;
-                        a.bereit = true;
-                        c.sende(packeLobbyAktion(a), true);
-                    } else if (msg.paketArt == PaketArt::RundeStart) {
-                        PaketRundeStart rs;
-                        REQUIRE(entpackeRundeStart(msg.daten.data(), msg.daten.size(), rs));
-                        runde = true;
-                    } else if (msg.paketArt == PaketArt::Snapshot) {
-                        PaketSnapshot sn;
-                        REQUIRE(entpackeSnapshot(msg.daten.data(), msg.daten.size(), sn));
-                        if (!sn.mitspieler.empty()) siehtAnderen = true;
-                    } else if (msg.paketArt == PaketArt::EreignisPaket) {
-                        PaketEreignis ep;
-                        REQUIRE(entpackeEreignis(msg.daten.data(), msg.daten.size(), ep));
-                        for (const Ereignis& ev : ep.ereignisse) {
-                            if (ev.art == EreignisArt::Schuss) hoertSchuss = true;
+                    c.send(packHello(h), true);
+                } else if (msg.kind == NetClient::Message::Kind::Packet) {
+                    if (msg.packetKind == PacketKind::Welcome) {
+                        PacketWelcome w;
+                        REQUIRE(unpackWelcome(msg.data.data(), msg.data.size(), w));
+                        REQUIRE(w.accepted);
+                        welcome = true;
+                        slot = w.ownSlot;
+                        // Ready up immediately!
+                        PacketLobbyAction a;
+                        a.ready = true;
+                        c.send(packLobbyAction(a), true);
+                    } else if (msg.packetKind == PacketKind::RoundStart) {
+                        PacketRoundStart rs;
+                        REQUIRE(unpackRoundStart(msg.data.data(), msg.data.size(), rs));
+                        round = true;
+                    } else if (msg.packetKind == PacketKind::Snapshot) {
+                        PacketSnapshot sn;
+                        REQUIRE(unpackSnapshot(msg.data.data(), msg.data.size(), sn));
+                        if (!sn.teammates.empty()) seesOther = true;
+                    } else if (msg.packetKind == PacketKind::EventPacket) {
+                        PacketEvents ep;
+                        REQUIRE(unpackEvent(msg.data.data(), msg.data.size(), ep));
+                        for (const Event& ev : ep.events) {
+                            if (ev.kind == EventKind::Shot) hearsShot = true;
                         }
                     }
                 }
             }
         };
 
-        bool dummySchuss = false;
-        verarbeite(c0, m0, "Ammar", c0Willkommen, c0Platz, c0Runde, c0SnapMitFreund, dummySchuss);
-        verarbeite(c1, m1, "Freund", c1Willkommen, c1Platz, c1Runde, c1SnapMitAmmar, c1HatSchussGehört);
+        bool dummyShot = false;
+        process(c0, m0, "Ammar", c0Welcome, c0Slot, c0Round, c0SnapWithFriend, dummyShot);
+        process(c1, m1, "Friend", c1Welcome, c1Slot, c1Round, c1SnapWithAmmar, c1HeardShot);
 
-        if (c0Runde && c1Runde) {
-            PaketClientEingabe ce;
-            ce.seq = static_cast<std::uint32_t>(schritt + 1);
-            ce.eingabe.tasten = TASTE_VOR | TASTE_FEUERN;
-            c0.sende(packeClientEingabe(ce), false);
+        if (c0Round && c1Round) {
+            PacketClientInput ce;
+            ce.seq = static_cast<std::uint32_t>(step + 1);
+            ce.input.buttons = BTN_FORWARD | BTN_FIRE;
+            c0.send(packClientInput(ce), false);
         }
-        if (c0SnapMitFreund && c1SnapMitAmmar && c1HatSchussGehört) break;
+        if (c0SnapWithFriend && c1SnapWithAmmar && c1HeardShot) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 
-    CHECK(c0Willkommen);
-    CHECK(c1Willkommen);
-    CHECK(c0Platz != c1Platz);
-    CHECK(c0Runde);
-    CHECK(c1Runde);
-    CHECK(c0SnapMitFreund);
-    CHECK(c1SnapMitAmmar);
-    CHECK(c1HatSchussGehört);
+    CHECK(c0Welcome);
+    CHECK(c1Welcome);
+    CHECK(c0Slot != c1Slot);
+    CHECK(c0Round);
+    CHECK(c1Round);
+    CHECK(c0SnapWithFriend);
+    CHECK(c1SnapWithAmmar);
+    CHECK(c1HeardShot);
 
-    c0.trenne();
-    c1.trenne();
-    server.stoppe();
+    c0.disconnect();
+    c1.disconnect();
+    server.stop();
 }
 
-TEST_CASE("Koop-Protokoll (M5d): Status-Abfrage und Lobby mit ganzem Loadout packen und entpacken") {
+TEST_CASE("Co-op protocol (M5d): status request and lobby with full loadout pack and unpack") {
     using namespace milly;
 
-    const auto frage = packeStatusAnfrage();
-    CHECK(entpackeStatusAnfrage(frage.data(), frage.size()));
-    // Ein anderes Paket ist keine Status-Abfrage.
-    const auto anderes = packeLoadoutUpdate("primary=smg");
-    CHECK(!entpackeStatusAnfrage(anderes.data(), anderes.size()));
+    const auto req = packStatusRequest();
+    CHECK(unpackStatusRequest(req.data(), req.size()));
+    // Another packet is not a status request.
+    const auto other = packLoadoutUpdate("primary=smg");
+    CHECK(!unpackStatusRequest(other.data(), other.size()));
 
-    PaketStatusAntwort a;
-    a.spieler = 3;
-    a.imSpiel = true;
-    a.allesFrei = true;
-    a.welle = 12;
-    const auto ba = packeStatusAntwort(a);
-    PaketStatusAntwort a2;
-    REQUIRE(entpackeStatusAntwort(ba.data(), ba.size(), a2));
-    CHECK(a2.version == NETZ_PROTOKOLL_VERSION);
-    CHECK(a2.spieler == 3);
-    CHECK(a2.maxSpieler == MAX_KOOP_SPIELER);
-    CHECK(a2.imSpiel);
-    CHECK(a2.allesFrei);
-    CHECK(a2.welle == 12);
-    CHECK(!entpackeStatusAntwort(ba.data(), ba.size() - 1, a2)); // zu kurz: sauber abgelehnt
+    PacketStatusResponse a;
+    a.players = 3;
+    a.inGame = true;
+    a.openMode = true;
+    a.wave = 12;
+    const auto ba = packStatusResponse(a);
+    PacketStatusResponse a2;
+    REQUIRE(unpackStatusResponse(ba.data(), ba.size(), a2));
+    CHECK(a2.version == NET_PROTOCOL_VERSION);
+    CHECK(a2.players == 3);
+    CHECK(a2.maxPlayers == MAX_COOP_PLAYERS);
+    CHECK(a2.inGame);
+    CHECK(a2.openMode);
+    CHECK(a2.wave == 12);
+    CHECK(!unpackStatusResponse(ba.data(), ba.size() - 1, a2)); // too short: cleanly rejected
 
-    PaketLobbyZustand lz;
-    lz.spieler[0].belegt = true;
-    lz.spieler[0].name = "Ammar";
-    lz.spieler[0].primaerWaffe = static_cast<std::uint8_t>(WaffenKlasse::Mp);
-    lz.spieler[0].bereit = true;
-    lz.spieler[0].pingMs = 14;
-    lz.spieler[0].loadoutText = "primary=smg;smg:optic=holo";
-    lz.spieler[2].belegt = true;
-    lz.spieler[2].name = "Freund";
-    const auto bl = packeLobbyZustand(lz);
-    PaketLobbyZustand lz2;
-    REQUIRE(entpackeLobbyZustand(bl.data(), bl.size(), lz2));
-    CHECK(lz2.spieler[0].belegt);
-    CHECK(lz2.spieler[0].name == "Ammar");
-    CHECK(lz2.spieler[0].bereit);
-    CHECK(lz2.spieler[0].pingMs == 14);
-    CHECK(lz2.spieler[0].loadoutText == "primary=smg;smg:optic=holo");
-    CHECK(!lz2.spieler[1].belegt);
-    CHECK(lz2.spieler[2].name == "Freund");
-    CHECK(lz2.spieler[2].loadoutText.empty());
+    PacketLobbyState ls;
+    ls.players[0].occupied = true;
+    ls.players[0].name = "Ammar";
+    ls.players[0].primaryWeapon = static_cast<std::uint8_t>(WeaponClass::Smg);
+    ls.players[0].ready = true;
+    ls.players[0].pingMs = 14;
+    ls.players[0].loadoutText = "primary=smg;smg:optic=holo";
+    ls.players[2].occupied = true;
+    ls.players[2].name = "Friend";
+    const auto bl = packLobbyState(ls);
+    PacketLobbyState ls2;
+    REQUIRE(unpackLobbyState(bl.data(), bl.size(), ls2));
+    CHECK(ls2.players[0].occupied);
+    CHECK(ls2.players[0].name == "Ammar");
+    CHECK(ls2.players[0].ready);
+    CHECK(ls2.players[0].pingMs == 14);
+    CHECK(ls2.players[0].loadoutText == "primary=smg;smg:optic=holo");
+    CHECK(!ls2.players[1].occupied);
+    CHECK(ls2.players[2].name == "Friend");
+    CHECK(ls2.players[2].loadoutText.empty());
 }
 
-TEST_CASE("Koop-Netzwerk (M5d): Server-Status und Ping ohne Beitritt, ein stummer Server blockiert nichts") {
+TEST_CASE("Co-op network (M5d): server status and ping without joining, silent server does not block") {
     using namespace milly;
-    using Uhr = std::chrono::steady_clock;
-    auto werte = testWerte();
-    KoopServer server(werte, false);
-    std::string fehler;
+    using Clock = std::chrono::steady_clock;
+    auto values = testValues();
+    CoopServer server(values, false);
+    std::string error;
     constexpr std::uint16_t TEST_PORT = 27916;
-    REQUIRE_MESSAGE(server.starte(TEST_PORT, &fehler), fehler);
+    REQUIRE_MESSAGE(server.start(TEST_PORT, &error), error);
 
-    // Lässt den Server laufen, bis die Abfrage fertig ist (höchstens etwa 6 s).
-    auto warteAuf = [&](ServerAbfrage& abfrage) {
+    // Keeps the server running until the query finishes (at most ~6 s).
+    auto waitFor = [&](ServerQuery& query) {
         ServerStatus s;
         for (int i = 0; i < 1200; ++i) {
-            server.schritt();
-            s = abfrage.status();
-            if (s.fertig) break;
+            server.step();
+            s = query.status();
+            if (s.done) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
         return s;
     };
 
-    // 1. Leerer Server: erreichbar, 0 von 4 Spielern, in der Lobby. Das Starten der Abfrage kehrt sofort zurück.
-    ServerAbfrage abfrage;
-    CHECK(abfrage.status().lage == ServerStatus::Lage::Unbekannt);
-    const Uhr::time_point vor = Uhr::now();
-    abfrage.starte("127.0.0.1", TEST_PORT);
-    CHECK(std::chrono::duration<double>(Uhr::now() - vor).count() < 0.2);
-    ServerStatus s = warteAuf(abfrage);
-    REQUIRE(s.fertig);
-    CHECK(s.lage == ServerStatus::Lage::Erreichbar);
-    CHECK(s.angaben);
-    CHECK(s.version == NETZ_PROTOKOLL_VERSION);
-    CHECK(s.spieler == 0);
-    CHECK(s.maxSpieler == MAX_KOOP_SPIELER);
-    CHECK(!s.imSpiel);
+    // 1. Empty server: reachable, 0 of 4 players, in lobby. Starting the query returns immediately.
+    ServerQuery query;
+    CHECK(query.status().state == ServerStatus::State::Unknown);
+    const Clock::time_point before = Clock::now();
+    query.start("127.0.0.1", TEST_PORT);
+    CHECK(std::chrono::duration<double>(Clock::now() - before).count() < 0.2);
+    ServerStatus s = waitFor(query);
+    REQUIRE(s.done);
+    CHECK(s.state == ServerStatus::State::Reachable);
+    CHECK(s.hasInfo);
+    CHECK(s.version == NET_PROTOCOL_VERSION);
+    CHECK(s.players == 0);
+    CHECK(s.maxPlayers == MAX_COOP_PLAYERS);
+    CHECK(!s.inGame);
     CHECK(s.pingMs >= 0);
     CHECK(s.pingMs < 500);
-    // Die Abfrage hat keinen Platz belegt.
-    for (int i = 0; i < 20; ++i) server.schritt();
-    CHECK(server.spielerAnzahl() == 0);
+    // The query did not occupy a slot.
+    for (int i = 0; i < 20; ++i) server.step();
+    CHECK(server.playerCount() == 0);
 
-    // 2. Ein Spieler tritt bei: Die nächste Abfrage zeigt 1 von 4.
-    NetzClient c0;
-    REQUIRE_MESSAGE(c0.verbinde("127.0.0.1", TEST_PORT, &fehler), fehler);
-    std::vector<NetzClient::Nachricht> m0;
-    bool willkommen = false;
-    for (int i = 0; i < 400 && !willkommen; ++i) {
-        server.schritt();
-        c0.aktualisiere(m0);
+    // 2. A player joins: next query shows 1 of 4.
+    NetClient c0;
+    REQUIRE_MESSAGE(c0.connect("127.0.0.1", TEST_PORT, &error), error);
+    std::vector<NetClient::Message> m0;
+    bool welcome = false;
+    for (int i = 0; i < 400 && !welcome; ++i) {
+        server.step();
+        c0.poll(m0);
         for (const auto& msg : m0) {
-            if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
-                PaketHallo h;
+            if (msg.kind == NetClient::Message::Kind::Connected) {
+                PacketHello h;
                 h.name = "Ammar";
                 h.loadoutText = "primary=mp";
-                c0.sende(packeHallo(h), true);
-            } else if (msg.art == NetzClient::Nachricht::Art::Paket && msg.paketArt == PaketArt::Willkommen) {
-                willkommen = true;
+                c0.send(packHello(h), true);
+            } else if (msg.kind == NetClient::Message::Kind::Packet && msg.packetKind == PacketKind::Welcome) {
+                welcome = true;
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    REQUIRE(willkommen);
-    abfrage.starte("127.0.0.1", TEST_PORT);
-    s = warteAuf(abfrage);
-    REQUIRE(s.fertig);
-    CHECK(s.lage == ServerStatus::Lage::Erreichbar);
-    CHECK(s.spieler == 1);
-    CHECK(server.spielerAnzahl() == 1);
-    // Die Lobby des Spielers nennt jetzt sein ganzes Loadout (für die 3D-Lobby).
-    bool lobbyMitLoadout = false;
-    for (int i = 0; i < 100 && !lobbyMitLoadout; ++i) {
-        server.schritt();
-        c0.aktualisiere(m0);
+    REQUIRE(welcome);
+    query.start("127.0.0.1", TEST_PORT);
+    s = waitFor(query);
+    REQUIRE(s.done);
+    CHECK(s.state == ServerStatus::State::Reachable);
+    CHECK(s.players == 1);
+    CHECK(server.playerCount() == 1);
+    // The player's lobby now reports his full loadout (for the 3D lobby).
+    bool lobbyWithLoadout = false;
+    for (int i = 0; i < 100 && !lobbyWithLoadout; ++i) {
+        server.step();
+        c0.poll(m0);
         for (const auto& msg : m0) {
-            if (msg.art != NetzClient::Nachricht::Art::Paket || msg.paketArt != PaketArt::LobbyZustand) continue;
-            PaketLobbyZustand lz;
-            REQUIRE(entpackeLobbyZustand(msg.daten.data(), msg.daten.size(), lz));
-            for (const LobbySpielerInfo& info : lz.spieler) {
-                if (info.belegt && info.name == "Ammar" && loadoutAusText(info.loadoutText).primaer == WaffenKlasse::Mp) {
-                    lobbyMitLoadout = true;
+            if (msg.kind != NetClient::Message::Kind::Packet || msg.packetKind != PacketKind::LobbyState) continue;
+            PacketLobbyState ls;
+            REQUIRE(unpackLobbyState(msg.data.data(), msg.data.size(), ls));
+            for (const LobbyPlayerInfo& info : ls.players) {
+                if (info.occupied && info.name == "Ammar" && loadoutFromText(info.loadoutText).primary == WeaponClass::Smg) {
+                    lobbyWithLoadout = true;
                 }
             }
         }
-        if (!lobbyMitLoadout) {
-            // Ein neues Loadout melden: Der Server schickt die Lobby dann noch einmal.
-            c0.sende(packeLoadoutUpdate("primary=smg"), true);
+        if (!lobbyWithLoadout) {
+            // Send a new loadout: the server then sends the lobby again.
+            c0.send(packLoadoutUpdate("primary=smg"), true);
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     }
-    CHECK(lobbyMitLoadout);
-    c0.trenne();
-    server.stoppe();
+    CHECK(lobbyWithLoadout);
+    c0.disconnect();
+    server.stop();
 
-    // 3. Kein Server auf dem Port: „nicht erreichbar“ nach etwa 3 s, und niemand musste darauf warten.
-    ServerAbfrage stumm;
-    const Uhr::time_point vorStumm = Uhr::now();
-    stumm.starte("127.0.0.1", 27917);
-    CHECK(std::chrono::duration<double>(Uhr::now() - vorStumm).count() < 0.2);
-    CHECK(stumm.status().lage == ServerStatus::Lage::Fragt);
+    // 3. No server on the port: "unreachable" after ~3 s, and nobody had to wait for it.
+    ServerQuery silent;
+    const Clock::time_point beforeSilent = Clock::now();
+    silent.start("127.0.0.1", 27917);
+    CHECK(std::chrono::duration<double>(Clock::now() - beforeSilent).count() < 0.2);
+    CHECK(silent.status().state == ServerStatus::State::Querying);
     ServerStatus t;
     for (int i = 0; i < 1200; ++i) {
-        t = stumm.status();
-        if (t.fertig) break;
+        t = silent.status();
+        if (t.done) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    REQUIRE(t.fertig);
-    CHECK(t.lage == ServerStatus::Lage::NichtErreichbar);
-    CHECK(!t.fehler.empty());
-    CHECK(std::chrono::duration<double>(Uhr::now() - vorStumm).count() < 6.0);
+    REQUIRE(t.done);
+    CHECK(t.state == ServerStatus::State::Unreachable);
+    CHECK(!t.error.empty());
+    CHECK(std::chrono::duration<double>(Clock::now() - beforeSilent).count() < 6.0);
 }
 
-TEST_CASE("Koop-Aufheb-Schutz: beide erhalten 3 s Schadensschutz, Schaden wird reduziert, Sanitaeter-XP") {
+TEST_CASE("Co-op revive protection: both get 3 s damage protection, damage is reduced, medic XP") {
     using namespace milly;
-    auto werte = testWerte();
+    auto values = testValues();
     Loadout lo;
 
-    // 1. Aufheben im Koop verleiht Helfer und Aufgehobenem 3,0 s Aufheb-Schutz + Sanitäter-XP.
+    // 1. Reviving in co-op grants helper and revived player 3.0 s revive protection + medic XP.
     {
-        auto werteDown = std::make_shared<Werte>(*werte);
-        werteDown->handgranate.splitterAnzahl = 5;
-        Spiel spiel(baueIndustriegelaende(), werteDown, 77, lo);
-        spiel.aktiviereKoop(true);
-        REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-        REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Freund", lo));
-        spiel.stoppeWellen();
+        auto valuesDown = std::make_shared<Values>(*values);
+        valuesDown->handGrenade.fragCount = 5;
+        Game game(buildIndustrialMap(), valuesDown, 77, lo);
+        game.enableCoop(true);
+        REQUIRE(game.addCoopPlayer(0, "Ammar", lo));
+        REQUIRE(game.addCoopPlayer(1, "Friend", lo));
+        game.stopWaves();
 
-        std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-        std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true, false, false};
-        // Spieler 0 bringt sich selbst mit Splittergranaten zu Boden.
+        std::array<Input, MAX_COOP_PLAYERS> inputs{};
+        std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
+        // Player 0 downs himself with frag grenades.
         for (int gr = 0; gr < 5; ++gr) {
-            eing[0].tasten = TASTE_GRANATE;
+            inputs[0].buttons = BTN_GRENADE;
             for (int t = 0; t < 200; ++t) {
-                spiel.schrittKoop(eing, aktiv);
-                if (spiel.zustandFuerSpieler(0).spieler.amBodenLiegt) break;
+                game.stepCoop(inputs, active);
+                if (game.stateForPlayer(0).player.downed) break;
             }
-            eing[0].tasten = 0;
-            spiel.schrittKoop(eing, aktiv);
-            if (spiel.zustandFuerSpieler(0).spieler.amBodenLiegt) break;
+            inputs[0].buttons = 0;
+            game.stepCoop(inputs, active);
+            if (game.stateForPlayer(0).player.downed) break;
         }
-        REQUIRE(spiel.zustandFuerSpieler(0).spieler.amBodenLiegt);
+        REQUIRE(game.stateForPlayer(0).player.downed);
 
-        // Spieler 1 läuft heran und hebt Spieler 0 auf.
+        // Player 1 runs up and revives player 0.
         for (int t = 0; t < 60; ++t) {
-            const Vec3 o0 = spiel.zustandFuerSpieler(0).spieler.ort;
-            const Vec3 o1 = spiel.zustandFuerSpieler(1).spieler.ort;
-            if (laenge(o0 - o1) < 1.8f) break;
-            eing[1].gier = std::atan2(o0.x - o1.x, o0.z - o1.z);
-            eing[1].tasten = TASTE_VOR;
-            spiel.schrittKoop(eing, aktiv);
+            const Vec3 p0 = game.stateForPlayer(0).player.pos;
+            const Vec3 p1 = game.stateForPlayer(1).player.pos;
+            if (length(p0 - p1) < 1.8f) break;
+            inputs[1].yaw = std::atan2(p0.x - p1.x, p0.z - p1.z);
+            inputs[1].buttons = BTN_FORWARD;
+            game.stepCoop(inputs, active);
         }
-        const int xpHelferVorher = spiel.zustandFuerSpieler(1).anzeige.xpGesamt;
-        eing[1].tasten = TASTE_PLATTE;
-        bool aufgehoben = false;
-        int wiederbelebungenHelfer = 0, wiederbelebungenAndere = 0;
+        const int xpHelperBefore = game.stateForPlayer(1).hud.xpTotal;
+        inputs[1].buttons = BTN_PLATE;
+        bool revived = false;
+        int revivesHelper = 0, revivesOther = 0;
         for (int t = 0; t < 210; ++t) {
-            spiel.schrittKoop(eing, aktiv);
-            // Spieler-Profil (30.11.2026): Das Aufheben meldet genau eine Wiederbelebung für den Helfer.
-            for (const FortschrittsEreignis& fe : spiel.fortschrittsEreignisse()) {
-                if (fe.art != FortschrittsEreignis::Art::Wiederbelebung) continue;
+            game.stepCoop(inputs, active);
+            // Player profile (30.11.2026): reviving reports exactly one revive for the helper.
+            for (const ProgressEvent& fe : game.progressEvents()) {
+                if (fe.kind != ProgressEvent::Kind::Revive) continue;
                 CHECK(fe.xp == 0);
-                if (fe.spieler == 1) ++wiederbelebungenHelfer;
-                else ++wiederbelebungenAndere;
+                if (fe.player == 1) ++revivesHelper;
+                else ++revivesOther;
             }
-            if (!spiel.zustandFuerSpieler(0).spieler.amBodenLiegt) {
-                aufgehoben = true;
+            if (!game.stateForPlayer(0).player.downed) {
+                revived = true;
                 break;
             }
         }
-        REQUIRE(aufgehoben);
-        CHECK(wiederbelebungenHelfer == 1);
-        CHECK(wiederbelebungenAndere == 0);
-        const SpielZustand z0 = spiel.zustandFuerSpieler(0);
-        const SpielZustand z1 = spiel.zustandFuerSpieler(1);
-        CHECK(z0.spieler.aufhebSchutzRest == doctest::Approx(werte->koop.aufhebSchutzDauer).epsilon(0.05));
-        CHECK(z1.spieler.aufhebSchutzRest == doctest::Approx(werte->koop.aufhebSchutzDauer).epsilon(0.05));
-        CHECK(z0.mitspieler[0].aufhebSchutzRest == doctest::Approx(werte->koop.aufhebSchutzDauer).epsilon(0.05));
-        CHECK(z1.anzeige.xpGesamt >= xpHelferVorher + werte->koop.sanitaeterXp);
+        REQUIRE(revived);
+        CHECK(revivesHelper == 1);
+        CHECK(revivesOther == 0);
+        const GameState s0 = game.stateForPlayer(0);
+        const GameState s1 = game.stateForPlayer(1);
+        CHECK(s0.player.reviveShieldRemaining == doctest::Approx(values->coop.reviveShieldDuration).epsilon(0.05));
+        CHECK(s1.player.reviveShieldRemaining == doctest::Approx(values->coop.reviveShieldDuration).epsilon(0.05));
+        CHECK(s0.teammates[0].reviveShieldRemaining == doctest::Approx(values->coop.reviveShieldDuration).epsilon(0.05));
+        CHECK(s1.hud.xpTotal >= xpHelperBefore + values->coop.medicXp);
 
-        // Nach 3,2 s läuft der Aufheb-Schutz bei beiden sauber ab.
-        eing[1].tasten = 0;
-        for (int t = 0; t < static_cast<int>(std::lround((werte->koop.aufhebSchutzDauer + 0.25f) * TAKTE_PRO_SEKUNDE)); ++t) {
-            spiel.schrittKoop(eing, aktiv);
+        // After 3.2 s, revive protection expires cleanly for both.
+        inputs[1].buttons = 0;
+        for (int t = 0; t < static_cast<int>(std::lround((values->coop.reviveShieldDuration + 0.25f) * TICKS_PER_SECOND)); ++t) {
+            game.stepCoop(inputs, active);
         }
-        CHECK(spiel.zustandFuerSpieler(0).spieler.aufhebSchutzRest == doctest::Approx(0.0f));
-        CHECK(spiel.zustandFuerSpieler(1).spieler.aufhebSchutzRest == doctest::Approx(0.0f));
+        CHECK(game.stateForPlayer(0).player.reviveShieldRemaining == doctest::Approx(0.0f));
+        CHECK(game.stateForPlayer(1).player.reviveShieldRemaining == doctest::Approx(0.0f));
     }
 
-    // 2. Schadensreduktion während aktivem Aufheb-Schutz (Faktor aus config/player.toml [koop]).
+    // 2. Damage reduction during active revive protection (factor from config/player.toml [coop]).
     {
-        Spiel sp(baueIndustriegelaende(), werte, 13, lo);
-        sp.testSetzeWellenPauseMitRisiko(2, WellenRisiko::Keins, true, werte->koop.aufhebSchutzDauer);
-        REQUIRE(sp.zustand().spieler.aufhebSchutzRest == doctest::Approx(werte->koop.aufhebSchutzDauer));
-        const float panzerVorher = sp.zustand().spieler.panzerung;
-        sp.schadeSpieler(40.0f, {0.0f, 0.0f, 10.0f});
-        const float erlitten = panzerVorher - sp.zustand().spieler.panzerung;
-        CHECK(erlitten == doctest::Approx(40.0f * werte->koop.aufhebSchutzFaktor));
-        // Nach Ablauf des Schutzes wirkt wieder voller Schaden.
-        for (int t = 0; t < static_cast<int>(std::lround((werte->koop.aufhebSchutzDauer + 0.2f) * TAKTE_PRO_SEKUNDE)); ++t) {
-            sp.schritt({});
+        Game sp(buildIndustrialMap(), values, 13, lo);
+        sp.testSetWaveBreakWithRisk(2, WaveRisk::None, true, values->coop.reviveShieldDuration);
+        REQUIRE(sp.state().player.reviveShieldRemaining == doctest::Approx(values->coop.reviveShieldDuration));
+        const float armorBefore = sp.state().player.armor;
+        sp.damagePlayer(40.0f, {0.0f, 0.0f, 10.0f});
+        const float taken = armorBefore - sp.state().player.armor;
+        CHECK(taken == doctest::Approx(40.0f * values->coop.reviveShieldFactor));
+        // After protection expires, full damage applies again.
+        for (int t = 0; t < static_cast<int>(std::lround((values->coop.reviveShieldDuration + 0.2f) * TICKS_PER_SECOND)); ++t) {
+            sp.step({});
         }
-        CHECK(sp.zustand().spieler.aufhebSchutzRest == doctest::Approx(0.0f));
-        const float panzerVorher2 = sp.zustand().spieler.panzerung;
-        sp.schadeSpieler(40.0f, {0.0f, 0.0f, 10.0f});
-        CHECK(panzerVorher2 - sp.zustand().spieler.panzerung == doctest::Approx(40.0f));
+        CHECK(sp.state().player.reviveShieldRemaining == doctest::Approx(0.0f));
+        const float armorBefore2 = sp.state().player.armor;
+        sp.damagePlayer(40.0f, {0.0f, 0.0f, 10.0f});
+        CHECK(armorBefore2 - sp.state().player.armor == doctest::Approx(40.0f));
     }
 }
 
-TEST_CASE("Koop-Assist & Retter: Vorlage ab 25 % Schaden, Retter-Kill nach Angriff auf Mitspieler") {
+TEST_CASE("Co-op assist & savior: assist from 25% damage, savior kill after attack on teammate") {
     using namespace milly;
-    Werte w = *testWerte();
-    w.soldat.gesundheit = 120.0f;
-    w.koop.assistMinSchadenAnteil = 0.25f;
-    w.koop.assistXp = 35;
-    w.koop.retterFenster = 4.0f;
-    w.koop.retterXp = 50;
-    auto werte = std::make_shared<const Werte>(w);
+    Values v = *testValues();
+    v.soldier.health = 120.0f;
+    v.coop.assistMinDamageRatio = 0.25f;
+    v.coop.assistXp = 35;
+    v.coop.saviorWindow = 4.0f;
+    v.coop.saviorXp = 50;
+    auto values = std::make_shared<const Values>(v);
 
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}};
+    Map m = buildEmptyMap();
+    m.waves = true;
+    m.entrances = {{0.0f, 0.0f, 35.0f}};
     Loadout lo;
-    lo.primaer = WaffenKlasse::Sturmgewehr;
+    lo.primary = WeaponClass::AssaultRifle;
 
-    Spiel spiel(k, werte, 31, lo);
-    spiel.aktiviereKoop(true);
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Freund", lo));
-    spiel.stoppeWellen();
+    Game game(m, values, 31, lo);
+    game.enableCoop(true);
+    REQUIRE(game.addCoopPlayer(0, "Ammar", lo));
+    REQUIRE(game.addCoopPlayer(1, "Friend", lo));
+    game.stopWaves();
 
-    std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-    std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true, false, false};
+    std::array<Input, MAX_COOP_PLAYERS> inputs{};
+    std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
 
-    // Spieler 0 und 1 stehen in der Nähe von (0,0,0), schauen nach +Z.
-    const Vec3 o0 = spiel.zustandFuerSpieler(0).spieler.ort;
-    const Vec3 o1 = spiel.zustandFuerSpieler(1).spieler.ort;
-    const Vec3 zielOrt = (o0 + o1) * 0.5f + Vec3{0.0f, 0.0f, 10.0f};
-    const int g1 = spiel.setzeGegner(GegnerTyp::Soldat, zielOrt, 0.0f);
-    REQUIRE(g1 >= 0);
+    // Players 0 and 1 stand near (0,0,0), looking toward +Z.
+    const Vec3 p0 = game.stateForPlayer(0).player.pos;
+    const Vec3 p1 = game.stateForPlayer(1).player.pos;
+    const Vec3 targetPos = (p0 + p1) * 0.5f + Vec3{0.0f, 0.0f, 10.0f};
+    const int e1 = game.spawnEnemy(EnemyType::Soldier, targetPos, 0.0f);
+    REQUIRE(e1 >= 0);
 
-    auto zieleSpieler = [&](int sp, Vec3 punkt) {
-        const SpielZustand z = spiel.zustandFuerSpieler(sp);
-        const Vec3 auge = z.spieler.ort + Vec3{0.0f, z.spieler.augenhoehe, 0.0f};
-        const Vec3 d = punkt - auge;
+    auto aimPlayer = [&](int sp, Vec3 point) {
+        const GameState s = game.stateForPlayer(sp);
+        const Vec3 eye = s.player.pos + Vec3{0.0f, s.player.eyeHeight, 0.0f};
+        const Vec3 d = point - eye;
         const float horiz = std::max(std::hypot(d.x, d.z), 0.001f);
-        eing[static_cast<std::size_t>(sp)].gier = std::atan2(d.x, d.z);
-        eing[static_cast<std::size_t>(sp)].neigung = std::atan2(d.y, horiz);
+        inputs[static_cast<std::size_t>(sp)].yaw = std::atan2(d.x, d.z);
+        inputs[static_cast<std::size_t>(sp)].pitch = std::atan2(d.y, horiz);
     };
 
-    // Spieler 0 macht ~50 % Schaden an g1 (2 Treffer mit Sturmgewehr > 25 % von 120 HP).
-    zieleSpieler(0, zielOrt + Vec3{0.0f, 1.25f, 0.0f});
-    eing[0].tasten = TASTE_ZIELEN;
-    for (int t = 0; t < 25; ++t) spiel.schrittKoop(eing, aktiv);
-    for (int schuss = 0; schuss < 2; ++schuss) {
-        zieleSpieler(0, spiel.zustandFuerSpieler(0).soldaten[static_cast<std::size_t>(g1)].figur.pos + Vec3{0.0f, 1.25f, 0.0f});
-        eing[0].tasten = TASTE_ZIELEN | TASTE_FEUERN;
-        spiel.schrittKoop(eing, aktiv);
-        eing[0].tasten = TASTE_ZIELEN;
-        for (int t = 0; t < 8; ++t) spiel.schrittKoop(eing, aktiv);
+    // Player 0 deals ~50% damage to e1 (2 hits with assault rifle > 25% of 120 HP).
+    aimPlayer(0, targetPos + Vec3{0.0f, 1.25f, 0.0f});
+    inputs[0].buttons = BTN_AIM;
+    for (int t = 0; t < 25; ++t) game.stepCoop(inputs, active);
+    for (int shot = 0; shot < 2; ++shot) {
+        aimPlayer(0, game.stateForPlayer(0).soldiers[static_cast<std::size_t>(e1)].figure.pos + Vec3{0.0f, 1.25f, 0.0f});
+        inputs[0].buttons = BTN_AIM | BTN_FIRE;
+        game.stepCoop(inputs, active);
+        inputs[0].buttons = BTN_AIM;
+        for (int t = 0; t < 8; ++t) game.stepCoop(inputs, active);
     }
-    eing[0].tasten = 0;
-    REQUIRE(spiel.zustandFuerSpieler(0).soldaten[static_cast<std::size_t>(g1)].lebt);
-    REQUIRE(spiel.zustandFuerSpieler(0).soldaten[static_cast<std::size_t>(g1)].gesundheit <= 90.0f);
+    inputs[0].buttons = 0;
+    REQUIRE(game.stateForPlayer(0).soldiers[static_cast<std::size_t>(e1)].alive);
+    REQUIRE(game.stateForPlayer(0).soldiers[static_cast<std::size_t>(e1)].health <= 90.0f);
 
-    // Spieler 1 erledigt g1 -> Spieler 0 bekommt Vorlage (Assist) + Assist-XP + Kill-Feed vorlageName.
-    const int xp0Vorher = spiel.zustandFuerSpieler(0).anzeige.xpGesamt;
-    bool vorlageEvent = false;
-    std::string killFeedVorlage;
-    zieleSpieler(1, spiel.zustandFuerSpieler(1).soldaten[static_cast<std::size_t>(g1)].figur.pos + Vec3{0.0f, 1.25f, 0.0f});
-    eing[1].tasten = TASTE_ZIELEN;
-    for (int t = 0; t < 20; ++t) spiel.schrittKoop(eing, aktiv);
-    for (int t = 0; t < 60 && spiel.zustandFuerSpieler(1).soldaten[static_cast<std::size_t>(g1)].lebt; ++t) {
-        zieleSpieler(1, spiel.zustandFuerSpieler(1).soldaten[static_cast<std::size_t>(g1)].figur.pos + Vec3{0.0f, 1.25f, 0.0f});
-        eing[1].tasten = TASTE_ZIELEN | TASTE_FEUERN;
-        spiel.schrittKoop(eing, aktiv);
-        for (const Ereignis& ev : spiel.ereignisse()) {
-            if (ev.art == EreignisArt::Vorlage && ev.spieler == 0) vorlageEvent = true;
+    // Player 1 finishes e1 -> player 0 gets Assist + Assist XP + kill feed assistName.
+    const int xp0Before = game.stateForPlayer(0).hud.xpTotal;
+    bool assistEvent = false;
+    std::string killFeedAssist;
+    aimPlayer(1, game.stateForPlayer(1).soldiers[static_cast<std::size_t>(e1)].figure.pos + Vec3{0.0f, 1.25f, 0.0f});
+    inputs[1].buttons = BTN_AIM;
+    for (int t = 0; t < 20; ++t) game.stepCoop(inputs, active);
+    for (int t = 0; t < 60 && game.stateForPlayer(1).soldiers[static_cast<std::size_t>(e1)].alive; ++t) {
+        aimPlayer(1, game.stateForPlayer(1).soldiers[static_cast<std::size_t>(e1)].figure.pos + Vec3{0.0f, 1.25f, 0.0f});
+        inputs[1].buttons = BTN_AIM | BTN_FIRE;
+        game.stepCoop(inputs, active);
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::Assist && ev.player == 0) assistEvent = true;
         }
-        const auto& kf = spiel.zustandFuerSpieler(1).anzeige.killFeed;
-        if (!kf.empty()) killFeedVorlage = kf.back().vorlageName;
+        const auto& kf = game.stateForPlayer(1).hud.killFeed;
+        if (!kf.empty()) killFeedAssist = kf.back().assistName;
     }
-    eing[1].tasten = 0;
-    REQUIRE_FALSE(spiel.zustandFuerSpieler(0).soldaten[static_cast<std::size_t>(g1)].lebt);
-    CHECK(vorlageEvent);
-    CHECK(spiel.zustandFuerSpieler(0).anzeige.vorlagen == 1);
-    CHECK(spiel.zustandFuerSpieler(0).anzeige.xpGesamt == xp0Vorher + w.koop.assistXp);
-    CHECK(spiel.zustandFuerSpieler(1).mitspieler[0].vorlagen == 1);
-    CHECK(killFeedVorlage == "Ammar");
+    inputs[1].buttons = 0;
+    REQUIRE_FALSE(game.stateForPlayer(0).soldiers[static_cast<std::size_t>(e1)].alive);
+    CHECK(assistEvent);
+    CHECK(game.stateForPlayer(0).hud.assists == 1);
+    CHECK(game.stateForPlayer(0).hud.xpTotal == xp0Before + v.coop.assistXp);
+    CHECK(game.stateForPlayer(1).teammates[0].assists == 1);
+    CHECK(killFeedAssist == "Ammar");
 
-    // Retter-Kill: Gegner g2 steht nah an Spieler 0 und verletzt ihn -> Spieler 1 tötet g2 -> Spieler 1 wird Retter!
-    const Vec3 p0Jetzt = spiel.zustandFuerSpieler(0).spieler.ort;
-    const float panzer0Vorher = spiel.zustandFuerSpieler(0).spieler.panzerung + spiel.zustandFuerSpieler(0).spieler.gesundheit;
-    const int g2 = spiel.setzeGegner(GegnerTyp::Stuermer, p0Jetzt + Vec3{0.0f, 0.0f, 5.0f}, PI);
-    REQUIRE(g2 >= 0);
-    bool spieler0Verletzt = false;
+    // Savior kill: enemy e2 stands near player 0 and injures him -> player 1 kills e2 -> player 1 becomes savior!
+    const Vec3 p0Now = game.stateForPlayer(0).player.pos;
+    const float armor0Before = game.stateForPlayer(0).player.armor + game.stateForPlayer(0).player.health;
+    const int e2 = game.spawnEnemy(EnemyType::Rusher, p0Now + Vec3{0.0f, 0.0f, 5.0f}, PI);
+    REQUIRE(e2 >= 0);
+    bool player0Injured = false;
     for (int t = 0; t < 240; ++t) {
-        spiel.schrittKoop(eing, aktiv);
-        const float hpJetzt = spiel.zustandFuerSpieler(0).spieler.panzerung + spiel.zustandFuerSpieler(0).spieler.gesundheit;
-        if (hpJetzt < panzer0Vorher - 1.0f) {
-            spieler0Verletzt = true;
+        game.stepCoop(inputs, active);
+        const float hpNow = game.stateForPlayer(0).player.armor + game.stateForPlayer(0).player.health;
+        if (hpNow < armor0Before - 1.0f) {
+            player0Injured = true;
             break;
         }
     }
-    REQUIRE(spieler0Verletzt);
+    REQUIRE(player0Injured);
 
-    bool retterEvent = false;
-    for (int t = 0; t < 120 && spiel.zustandFuerSpieler(1).soldaten[static_cast<std::size_t>(g2)].lebt; ++t) {
-        zieleSpieler(1, spiel.zustandFuerSpieler(1).soldaten[static_cast<std::size_t>(g2)].figur.pos + Vec3{0.0f, 1.25f, 0.0f});
-        eing[1].tasten = TASTE_ZIELEN | TASTE_FEUERN;
-        spiel.schrittKoop(eing, aktiv);
-        for (const Ereignis& ev : spiel.ereignisse()) {
-            if (ev.art == EreignisArt::Retter && ev.spieler == 1) retterEvent = true;
+    bool saviorEvent = false;
+    for (int t = 0; t < 120 && game.stateForPlayer(1).soldiers[static_cast<std::size_t>(e2)].alive; ++t) {
+        aimPlayer(1, game.stateForPlayer(1).soldiers[static_cast<std::size_t>(e2)].figure.pos + Vec3{0.0f, 1.25f, 0.0f});
+        inputs[1].buttons = BTN_AIM | BTN_FIRE;
+        game.stepCoop(inputs, active);
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::Savior && ev.player == 1) saviorEvent = true;
         }
     }
-    REQUIRE_FALSE(spiel.zustandFuerSpieler(1).soldaten[static_cast<std::size_t>(g2)].lebt);
-    CHECK(retterEvent);
-    CHECK(spiel.zustandFuerSpieler(1).anzeige.retterKills == 1);
+    REQUIRE_FALSE(game.stateForPlayer(1).soldiers[static_cast<std::size_t>(e2)].alive);
+    CHECK(saviorEvent);
+    CHECK(game.stateForPlayer(1).hud.saviorKills == 1);
 }
 
-TEST_CASE("Koop-Wellenrisiko: Mehrheitsabstimmung in der Pause aktiviert Risiko synchron fuer alle") {
+TEST_CASE("Co-op wave risk: majority vote during pause activates risk synchronously for all") {
     using namespace milly;
-    auto werte = testWerte();
+    auto values = testValues();
     Loadout lo;
-    Spiel spiel(baueIndustriegelaende(), werte, 55, lo);
-    spiel.aktiviereKoop(true);
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Freund", lo));
+    Game game(buildIndustrialMap(), values, 55, lo);
+    game.enableCoop(true);
+    REQUIRE(game.addCoopPlayer(0, "Ammar", lo));
+    REQUIRE(game.addCoopPlayer(1, "Friend", lo));
 
-    spiel.testSetzeWellenPauseMitRisiko(1, WellenRisiko::OhneRegeneration, false, 0.0f);
-    REQUIRE(spiel.zustandFuerSpieler(0).wellen.risikoBenoetigt == 2);
+    game.testSetWaveBreakWithRisk(1, WaveRisk::NoRegen, false, 0.0f);
+    REQUIRE(game.stateForPlayer(0).waves.riskRequired == 2);
 
-    std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-    std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true, false, false};
+    std::array<Input, MAX_COOP_PLAYERS> inputs{};
+    std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
 
-    // Nur Spieler 0 stimmt zu -> noch nicht angenommen (1/2).
-    eing[0].tasten = TASTE_WELLEN_RISIKO;
-    spiel.schrittKoop(eing, aktiv);
-    CHECK(spiel.zustandFuerSpieler(0).wellen.risikoStimmenMaske == 1u);
-    CHECK_FALSE(spiel.zustandFuerSpieler(0).wellen.risikoAngenommen);
-    CHECK_FALSE(spiel.zustandFuerSpieler(1).wellen.risikoAngenommen);
+    // Only player 0 votes yes -> not accepted yet (1/2).
+    inputs[0].buttons = BTN_WAVE_RISK;
+    game.stepCoop(inputs, active);
+    CHECK(game.stateForPlayer(0).waves.riskVotesMask == 1u);
+    CHECK_FALSE(game.stateForPlayer(0).waves.riskAccepted);
+    CHECK_FALSE(game.stateForPlayer(1).waves.riskAccepted);
 
-    // Spieler 1 stimmt ebenfalls zu -> Mehrheit erreicht (2/2), Risiko angenommen!
-    eing[0].tasten = 0;
-    eing[1].tasten = TASTE_WELLEN_RISIKO;
-    spiel.schrittKoop(eing, aktiv);
-    CHECK(spiel.zustandFuerSpieler(0).wellen.risikoStimmenMaske == 3u);
-    CHECK(spiel.zustandFuerSpieler(0).wellen.risikoAngenommen);
-    CHECK(spiel.zustandFuerSpieler(1).wellen.risikoAngenommen);
+    // Player 1 also votes yes -> majority reached (2/2), risk accepted!
+    inputs[0].buttons = 0;
+    inputs[1].buttons = BTN_WAVE_RISK;
+    game.stepCoop(inputs, active);
+    CHECK(game.stateForPlayer(0).waves.riskVotesMask == 3u);
+    CHECK(game.stateForPlayer(0).waves.riskAccepted);
+    CHECK(game.stateForPlayer(1).waves.riskAccepted);
 
-    // Nach Ablauf der Pause (bis zu 15 s) läuft Welle 2 für beide mit aktivem Wellenrisiko.
-    eing[1].tasten = 0;
+    // After pause expires (up to 15 s), wave 2 runs for both with active wave risk.
+    inputs[1].buttons = 0;
     for (int t = 0; t < 60 * 16; ++t) {
-        spiel.schrittKoop(eing, aktiv);
-        if (spiel.zustandFuerSpieler(0).wellen.phase == WellenPhase::Kampf) break;
+        game.stepCoop(inputs, active);
+        if (game.stateForPlayer(0).waves.phase == WavePhase::Combat) break;
     }
-    REQUIRE(spiel.zustandFuerSpieler(0).wellen.phase == WellenPhase::Kampf);
-    CHECK(spiel.zustandFuerSpieler(0).wellen.risikoAktiv == WellenRisiko::OhneRegeneration);
-    CHECK(spiel.zustandFuerSpieler(1).wellen.risikoAktiv == WellenRisiko::OhneRegeneration);
+    REQUIRE(game.stateForPlayer(0).waves.phase == WavePhase::Combat);
+    CHECK(game.stateForPlayer(0).waves.riskActive == WaveRisk::NoRegen);
+    CHECK(game.stateForPlayer(1).waves.riskActive == WaveRisk::NoRegen);
 }
 
-TEST_CASE("Koop: In der Hand explodierende Granate von Spieler 1 ueberschreibt Slot nicht mit Spieler 0") {
+TEST_CASE("Co-op: grenade exploding in hand of player 1 does not overwrite slot with player 0") {
     using namespace milly;
-    auto werte = testWerte();
+    auto values = testValues();
 
-    // Spieler 0: AS VAL + Waffenmeister (3 Waffenplaetze), Spieler 1: M4A1 (2 Waffenplaetze).
+    // Player 0: AS VAL + Gunmaster (3 weapon slots), Player 1: M4A1 (2 weapon slots).
     Loadout lo0;
-    lo0.primaer = WaffenKlasse::SturmgewehrLeise;
+    lo0.primary = WeaponClass::AssaultRifleSilenced;
     lo0.perks[1] = "gunsmith";
     Loadout lo1;
-    lo1.primaer = WaffenKlasse::Sturmgewehr;
+    lo1.primary = WeaponClass::AssaultRifle;
 
-    Spiel spiel(baueIndustriegelaende(), werte, 77, lo0);
-    spiel.aktiviereKoop(true);
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Host", lo0));
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Gast", lo1));
+    Game game(buildIndustrialMap(), values, 77, lo0);
+    game.enableCoop(true);
+    REQUIRE(game.addCoopPlayer(0, "Host", lo0));
+    REQUIRE(game.addCoopPlayer(1, "Guest", lo1));
 
-    std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-    std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true, false, false};
+    std::array<Input, MAX_COOP_PLAYERS> inputs{};
+    std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
 
-    // Spieler 0 feuert mehrere Schuesse mit der AS VAL (damit beide Slots klar verschiedene Zaehler haben).
-    eing[0].tasten = TASTE_FEUERN;
-    for (int t = 0; t < 20; ++t) spiel.schrittKoop(eing, aktiv);
-    eing[0].tasten = 0;
-    REQUIRE(spiel.zustandFuerSpieler(0).anzeige.waffen[static_cast<std::size_t>(WaffenKlasse::SturmgewehrLeise)].schuesse > 0);
+    // Player 0 fires several shots with AS VAL (so both slots have clearly different counters).
+    inputs[0].buttons = BTN_FIRE;
+    for (int t = 0; t < 20; ++t) game.stepCoop(inputs, active);
+    inputs[0].buttons = 0;
+    REQUIRE(game.stateForPlayer(0).hud.weapons[static_cast<std::size_t>(WeaponClass::AssaultRifleSilenced)].shots > 0);
 
-    // Spieler 1 haelt Splittergranate bis zur Explosion in der Hand (granateKochen >= zuender).
-    int explosionen = 0;
-    eing[1].tasten = TASTE_GRANATE;
+    // Player 1 holds frag grenade until it explodes in hand (grenadeCook >= fuse).
+    int explosions = 0;
+    inputs[1].buttons = BTN_GRENADE;
     for (int t = 0; t < 60 * 6; ++t) {
-        spiel.schrittKoop(eing, aktiv);
-        for (const Ereignis& ev : spiel.ereignisse()) {
-            if (ev.art == EreignisArt::Explosion) ++explosionen;
+        game.stepCoop(inputs, active);
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::Explosion) ++explosions;
         }
-        if (explosionen > 0) break;
+        if (explosions > 0) break;
     }
-    REQUIRE(explosionen == 1);
+    REQUIRE(explosions == 1);
 
-    // Danach noch 30 Takte weiterlaufen lassen: keine Endlos-Explosion, Granate bleibt aus der Hand.
-    eing[1].tasten = 0;
-    int folgeExplosionen = 0;
+    // Run 30 more ticks: no endless explosion, grenade stays out of hand.
+    inputs[1].buttons = 0;
+    int followExplosions = 0;
     for (int t = 0; t < 30; ++t) {
-        spiel.schrittKoop(eing, aktiv);
-        for (const Ereignis& ev : spiel.ereignisse()) {
-            if (ev.art == EreignisArt::Explosion) ++folgeExplosionen;
+        game.stepCoop(inputs, active);
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::Explosion) ++followExplosions;
         }
     }
-    CHECK(folgeExplosionen == 0);
+    CHECK(followExplosions == 0);
 
-    // Spieler 1 muss weiterhin sein eigenes Loadout (M4A1, 2 Plaetze) und 0 AS-VAL-Schuesse haben!
-    const SpielZustand z1 = spiel.zustandFuerSpieler(1);
-    CHECK(z1.waffe.klasse == static_cast<int>(WaffenKlasse::Sturmgewehr));
-    CHECK(z1.waffenAnzahl == 2);
-    CHECK(z1.anzeige.waffen[static_cast<std::size_t>(WaffenKlasse::SturmgewehrLeise)].schuesse == 0);
+    // Player 1 must still have his own loadout (M4A1, 2 slots) and 0 AS VAL shots!
+    const GameState s1 = game.stateForPlayer(1);
+    CHECK(s1.weapon.weaponClass == static_cast<int>(WeaponClass::AssaultRifle));
+    CHECK(s1.weaponCount == 2);
+    CHECK(s1.hud.weapons[static_cast<std::size_t>(WeaponClass::AssaultRifleSilenced)].shots == 0);
 
-    // Spieler 1 kann nach der Hand-Explosion weiterhin Gegner treffen und toeten.
-    const Vec3 ort1 = z1.spieler.ort;
-    const int gegner = spiel.setzeGegner(GegnerTyp::Soldat, ort1 + Vec3{0.0f, 0.0f, 7.0f}, PI);
-    REQUIRE(gegner >= 0);
-    const Vec3 kopf = spiel.zustandFuerSpieler(1).soldaten[static_cast<std::size_t>(gegner)].figur.pos + Vec3{0.0f, 1.35f, 0.0f};
-    const Vec3 auge1 = ort1 + Vec3{0.0f, z1.spieler.augenhoehe, 0.0f};
-    const Vec3 d = kopf - auge1;
-    eing[1].gier = std::atan2(d.x, d.z);
-    eing[1].neigung = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z));
-    eing[1].tasten = TASTE_ZIELEN | TASTE_FEUERN;
-    for (int t = 0; t < 60 && spiel.zustandFuerSpieler(1).soldaten[static_cast<std::size_t>(gegner)].lebt; ++t) {
-        spiel.schrittKoop(eing, aktiv);
+    // Player 1 can still hit and kill enemies after the in-hand explosion.
+    const Vec3 pos1 = s1.player.pos;
+    const int enemy = game.spawnEnemy(EnemyType::Soldier, pos1 + Vec3{0.0f, 0.0f, 7.0f}, PI);
+    REQUIRE(enemy >= 0);
+    const Vec3 head = game.stateForPlayer(1).soldiers[static_cast<std::size_t>(enemy)].figure.pos + Vec3{0.0f, 1.35f, 0.0f};
+    const Vec3 eye1 = pos1 + Vec3{0.0f, s1.player.eyeHeight, 0.0f};
+    const Vec3 d = head - eye1;
+    inputs[1].yaw = std::atan2(d.x, d.z);
+    inputs[1].pitch = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z));
+    inputs[1].buttons = BTN_AIM | BTN_FIRE;
+    for (int t = 0; t < 60 && game.stateForPlayer(1).soldiers[static_cast<std::size_t>(enemy)].alive; ++t) {
+        game.stepCoop(inputs, active);
     }
-    CHECK_FALSE(spiel.zustandFuerSpieler(1).soldaten[static_cast<std::size_t>(gegner)].lebt);
-    CHECK(spiel.zustandFuerSpieler(1).anzeige.waffen[static_cast<std::size_t>(WaffenKlasse::Sturmgewehr)].treffer > 0);
+    CHECK_FALSE(game.stateForPlayer(1).soldiers[static_cast<std::size_t>(enemy)].alive);
+    CHECK(game.stateForPlayer(1).hud.weapons[static_cast<std::size_t>(WeaponClass::AssaultRifle)].hits > 0);
 }
 
-TEST_CASE("Koop-Client: synchronisiereClientWaffe hebt Waffenplatz-Desync sauber auf") {
+TEST_CASE("Co-op client: syncClientWeapon cleanly resolves weapon slot desync") {
     using namespace milly;
-    auto werte = testWerte();
+    auto values = testValues();
     Loadout lo;
-    lo.primaer = WaffenKlasse::Sturmgewehr;
-    Spiel clientSpiel(baueIndustriegelaende(), werte, 88, lo);
-    REQUIRE(clientSpiel.zustand().aktiveWaffe == 0);
-    REQUIRE(clientSpiel.zustand().waffe.klasse == static_cast<int>(WaffenKlasse::Sturmgewehr));
+    lo.primary = WeaponClass::AssaultRifle;
+    Game clientGame(buildIndustrialMap(), values, 88, lo);
+    REQUIRE(clientGame.state().activeWeapon == 0);
+    REQUIRE(clientGame.state().weapon.weaponClass == static_cast<int>(WeaponClass::AssaultRifle));
 
-    auto plaetze = clientSpiel.zustand().waffenPlaetze;
-    WaffenZustand pistole = plaetze[1];
-    pistole.munition = 7;
-    plaetze[1] = pistole;
+    auto slots = clientGame.state().weaponSlots;
+    WeaponState pistol = slots[1];
+    pistol.ammo = 7;
+    slots[1] = pistol;
 
-    clientSpiel.synchronisiereClientWaffe(1, pistole, plaetze, 2);
-    CHECK(clientSpiel.zustand().aktiveWaffe == 1);
-    CHECK(clientSpiel.zustand().waffe.klasse == static_cast<int>(WaffenKlasse::Pistole));
-    CHECK(clientSpiel.zustand().waffe.munition == 7);
+    clientGame.syncClientWeapon(1, pistol, slots, 2);
+    CHECK(clientGame.state().activeWeapon == 1);
+    CHECK(clientGame.state().weapon.weaponClass == static_cast<int>(WeaponClass::Pistol));
+    CHECK(clientGame.state().weapon.ammo == 7);
 }
 
-TEST_CASE("Koop-Client: synchronisiereClientWaffe synchronisiert Leihwaffe und stellt Original-Bau nach Rueckgabe wieder her") {
+TEST_CASE("Co-op client: syncClientWeapon syncs rental weapon and restores original build on return") {
     using namespace milly;
-    auto werte = testWerte();
+    auto values = testValues();
     Loadout lo;
-    lo.primaer = WaffenKlasse::Sturmgewehr;
-    lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Optik) = "holo";
-    lo.bauVon(WaffenKlasse::Sturmgewehr).in(Slot::Kosmetik) = "camo_gold";
-    lo.bauVon(WaffenKlasse::Mp).in(Slot::Optik) = "red_dot";
+    lo.primary = WeaponClass::AssaultRifle;
+    lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Optic) = "holo";
+    lo.buildOf(WeaponClass::AssaultRifle).in(Slot::Cosmetic) = "camo_gold";
+    lo.buildOf(WeaponClass::Smg).in(Slot::Optic) = "red_dot";
 
-    Spiel clientSpiel(baueIndustriegelaende(), werte, 91, lo);
-    REQUIRE(clientSpiel.bau().in(Slot::Optik) == "holo");
-    REQUIRE(clientSpiel.bau().in(Slot::Kosmetik) == "camo_gold");
+    Game clientGame(buildIndustrialMap(), values, 91, lo);
+    REQUIRE(clientGame.build().in(Slot::Optic) == "holo");
+    REQUIRE(clientGame.build().in(Slot::Cosmetic) == "camo_gold");
 
-    // 1. Server meldet Leihwaffe (MP, Saat 77777) in Platz 0 -> Client generiert exakt denselben Leih-Bau.
-    const std::uint32_t saat = 77777u;
-    const Bau erwartetLeih = generiereLeihWaffeBau(*werte, WaffenKlasse::Mp, saat);
-    auto plaetzeLeih = clientSpiel.zustand().waffenPlaetze;
-    plaetzeLeih[0].klasse = static_cast<int>(WaffenKlasse::Mp);
-    plaetzeLeih[0].munition = 30;
-    clientSpiel.synchronisiereClientWaffe(0, plaetzeLeih[0], plaetzeLeih, 2, 0, saat);
-    CHECK(clientSpiel.zustand().spieler.hatLeihwaffe);
-    CHECK(clientSpiel.zustand().spieler.leihwaffePlatz == 0);
-    CHECK(clientSpiel.zustand().spieler.leihwaffeSaat == saat);
-    CHECK(clientSpiel.waffe().klasse == WaffenKlasse::Mp);
-    CHECK(clientSpiel.bau() == erwartetLeih);
+    // 1. Server reports rental weapon (SMG, seed 77777) in slot 0 -> client generates exact same rental build.
+    const std::uint32_t seed = 77777u;
+    const Build expectedRental = generateRentalWeaponBuild(*values, WeaponClass::Smg, seed);
+    auto slotsRental = clientGame.state().weaponSlots;
+    slotsRental[0].weaponClass = static_cast<int>(WeaponClass::Smg);
+    slotsRental[0].ammo = 30;
+    clientGame.syncClientWeapon(0, slotsRental[0], slotsRental, 2, 0, seed);
+    CHECK(clientGame.state().player.hasRentalWeapon);
+    CHECK(clientGame.state().player.rentalWeaponSlot == 0);
+    CHECK(clientGame.state().player.rentalWeaponSeed == seed);
+    CHECK(clientGame.weapon().weaponClass == WeaponClass::Smg);
+    CHECK(clientGame.build() == expectedRental);
 
-    // 2. Server meldet Rückgabe (leihPlatz = 255, leihSaat = 0, Platz 0 wieder Sturmgewehr) -> Original-Bau exakt zurück!
-    auto plaetzeZurueck = clientSpiel.zustand().waffenPlaetze;
-    plaetzeZurueck[0].klasse = static_cast<int>(WaffenKlasse::Sturmgewehr);
-    plaetzeZurueck[0].munition = 30;
-    clientSpiel.synchronisiereClientWaffe(0, plaetzeZurueck[0], plaetzeZurueck, 2, 255, 0);
-    CHECK_FALSE(clientSpiel.zustand().spieler.hatLeihwaffe);
-    CHECK(clientSpiel.zustand().spieler.leihwaffePlatz == 255);
-    CHECK(clientSpiel.zustand().spieler.leihwaffeSaat == 0u);
-    CHECK(clientSpiel.waffe().klasse == WaffenKlasse::Sturmgewehr);
-    CHECK(clientSpiel.bau().in(Slot::Optik) == "holo");
-    CHECK(clientSpiel.bau().in(Slot::Kosmetik) == "camo_gold");
-    CHECK(clientSpiel.loadout().bauVon(WaffenKlasse::Mp).in(Slot::Optik) == "red_dot");
+    // 2. Server reports return (rentalSlot = 255, rentalSeed = 0, slot 0 back to AssaultRifle) -> original build restored!
+    auto slotsBack = clientGame.state().weaponSlots;
+    slotsBack[0].weaponClass = static_cast<int>(WeaponClass::AssaultRifle);
+    slotsBack[0].ammo = 30;
+    clientGame.syncClientWeapon(0, slotsBack[0], slotsBack, 2, 255, 0);
+    CHECK_FALSE(clientGame.state().player.hasRentalWeapon);
+    CHECK(clientGame.state().player.rentalWeaponSlot == 255);
+    CHECK(clientGame.state().player.rentalWeaponSeed == 0u);
+    CHECK(clientGame.weapon().weaponClass == WeaponClass::AssaultRifle);
+    CHECK(clientGame.build().in(Slot::Optic) == "holo");
+    CHECK(clientGame.build().in(Slot::Cosmetic) == "camo_gold");
+    CHECK(clientGame.loadout().buildOf(WeaponClass::Smg).in(Slot::Optic) == "red_dot");
 }
 
-TEST_CASE("Koop-Mitspieler: Panzerplatten und Ersatzplatten werden im Zustand und Snapshot korrekt uebertragen") {
+TEST_CASE("Co-op teammates: armor plates and spare plates are synced accurately in state and snapshot") {
     using namespace milly;
-    auto werte = testWerte();
+    auto values = testValues();
     Loadout lo;
-    Spiel spiel(baueIndustriegelaende(), werte, 55, lo);
-    spiel.aktiviereKoop(true);
-    spiel.stoppeWellen();
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Alpha", lo));
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Bravo", lo));
+    Game game(buildIndustrialMap(), values, 55, lo);
+    game.enableCoop(true);
+    game.stopWaves();
+    REQUIRE(game.addCoopPlayer(0, "Alpha", lo));
+    REQUIRE(game.addCoopPlayer(1, "Bravo", lo));
 
-    const float vollPanzer = werte->panzer.platten * werte->panzer.punkteProPlatte;
-    const SpielZustand zStart = spiel.zustandFuerSpieler(0);
-    REQUIRE(zStart.mitspieler.size() == 1);
-    CHECK(zStart.mitspieler[0].name == "Bravo");
-    CHECK(zStart.mitspieler[0].panzerung == doctest::Approx(vollPanzer));
-    CHECK(zStart.mitspieler[0].panzerungMax == doctest::Approx(vollPanzer));
-    CHECK(zStart.mitspieler[0].ersatzPlatten == werte->panzer.ersatzStart);
+    const float fullArmor = values->armor.plates * values->armor.pointsPerPlate;
+    const GameState sStart = game.stateForPlayer(0);
+    REQUIRE(sStart.teammates.size() == 1);
+    CHECK(sStart.teammates[0].name == "Bravo");
+    CHECK(sStart.teammates[0].armor == doctest::Approx(fullArmor));
+    CHECK(sStart.teammates[0].armorMax == doctest::Approx(fullArmor));
+    CHECK(sStart.teammates[0].sparePlates == values->armor.startSparePlates);
 
-    // Spieler 1 (Bravo) kocht eine Granate -> verliert Panzerplatten; Spieler 0 (Alpha) sieht den genauen Stand!
-    std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-    const std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true, false, false};
-    // Beide etwas auseinander bewegen, damit Alpha unbeschadet bleibt.
-    eing[0].tasten = TASTE_LINKS;
-    eing[1].tasten = TASTE_RECHTS;
-    for (int t = 0; t < 45; ++t) spiel.schrittKoop(eing, aktiv);
-    eing[0].tasten = 0;
-    eing[1].tasten = TASTE_GRANATE;
+    // Player 1 (Bravo) cooks a grenade -> loses armor plates; Player 0 (Alpha) sees the exact state!
+    std::array<Input, MAX_COOP_PLAYERS> inputs{};
+    const std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
+    // Move both slightly apart so Alpha remains unharmed.
+    inputs[0].buttons = BTN_LEFT;
+    inputs[1].buttons = BTN_RIGHT;
+    for (int t = 0; t < 45; ++t) game.stepCoop(inputs, active);
+    inputs[0].buttons = 0;
+    inputs[1].buttons = BTN_GRENADE;
     for (int t = 0; t < 200; ++t) {
-        spiel.schrittKoop(eing, aktiv);
-        if (spiel.zustandFuerSpieler(1).spieler.panzerung < vollPanzer - 10.0f) break;
+        game.stepCoop(inputs, active);
+        if (game.stateForPlayer(1).player.armor < fullArmor - 10.0f) break;
     }
-    const SpielZustand z1Nach = spiel.zustandFuerSpieler(1);
-    const SpielZustand z0Sicht = spiel.zustandFuerSpieler(0);
-    REQUIRE(z1Nach.spieler.panzerung < vollPanzer - 10.0f);
-    REQUIRE(z0Sicht.mitspieler.size() == 1);
-    CHECK(z0Sicht.mitspieler[0].panzerung == doctest::Approx(z1Nach.spieler.panzerung));
-    CHECK(z0Sicht.mitspieler[0].panzerungMax == doctest::Approx(z1Nach.spieler.panzerungMax));
-    CHECK(z0Sicht.mitspieler[0].ersatzPlatten == z1Nach.spieler.ersatzPlatten);
+    const GameState s1After = game.stateForPlayer(1);
+    const GameState s0View = game.stateForPlayer(0);
+    REQUIRE(s1After.player.armor < fullArmor - 10.0f);
+    REQUIRE(s0View.teammates.size() == 1);
+    CHECK(s0View.teammates[0].armor == doctest::Approx(s1After.player.armor));
+    CHECK(s0View.teammates[0].armorMax == doctest::Approx(s1After.player.armorMax));
+    CHECK(s0View.teammates[0].sparePlates == s1After.player.sparePlates);
 
-    // Auch über PaketSnapshot (Packen & Entpacken) bleibt der genaue Plattenstand von Bravo erhalten.
-    PaketSnapshot snap;
-    snap.mitspieler = z0Sicht.mitspieler;
-    const auto roh = packeSnapshot(snap);
-    PaketSnapshot entp;
-    REQUIRE(entpackeSnapshot(roh.data(), roh.size(), entp));
-    REQUIRE(entp.mitspieler.size() == 1);
-    CHECK(entp.mitspieler[0].panzerung == doctest::Approx(z1Nach.spieler.panzerung).epsilon(0.15));
-    CHECK(entp.mitspieler[0].panzerungMax == doctest::Approx(vollPanzer).epsilon(0.15));
-    CHECK(entp.mitspieler[0].ersatzPlatten == z1Nach.spieler.ersatzPlatten);
+    // Also via PacketSnapshot (pack & unpack), Bravo's exact plate count is preserved.
+    PacketSnapshot snap;
+    snap.teammates = s0View.teammates;
+    const auto raw = packSnapshot(snap);
+    PacketSnapshot unpacked;
+    REQUIRE(unpackSnapshot(raw.data(), raw.size(), unpacked));
+    REQUIRE(unpacked.teammates.size() == 1);
+    CHECK(unpacked.teammates[0].armor == doctest::Approx(s1After.player.armor).epsilon(0.15));
+    CHECK(unpacked.teammates[0].armorMax == doctest::Approx(fullArmor).epsilon(0.15));
+    CHECK(unpacked.teammates[0].sparePlates == s1After.player.sparePlates);
 
-    // Spieler 1 setzt eine Ersatzplatte mit [E] ein -> Panzerung steigt wieder und ersatzPlatten sinkt um 1.
-    const float panzerVorPlatte = z1Nach.spieler.panzerung;
-    const int ersatzVorPlatte = z1Nach.spieler.ersatzPlatten;
-    eing[1].tasten = 0;
-    spiel.schrittKoop(eing, aktiv);
-    eing[1].tasten = TASTE_PLATTE;
+    // Player 1 inserts a spare plate with [E] -> armor rises again and sparePlates decreases by 1.
+    const float armorBeforePlate = s1After.player.armor;
+    const int spareBeforePlate = s1After.player.sparePlates;
+    inputs[1].buttons = 0;
+    game.stepCoop(inputs, active);
+    inputs[1].buttons = BTN_PLATE;
     for (int t = 0; t < 90; ++t) {
-        spiel.schrittKoop(eing, aktiv);
-        if (spiel.zustandFuerSpieler(1).spieler.ersatzPlatten < ersatzVorPlatte) break;
+        game.stepCoop(inputs, active);
+        if (game.stateForPlayer(1).player.sparePlates < spareBeforePlate) break;
     }
-    const SpielZustand z0NachPlatte = spiel.zustandFuerSpieler(0);
-    REQUIRE(z0NachPlatte.mitspieler.size() == 1);
-    CHECK(z0NachPlatte.mitspieler[0].panzerung > panzerVorPlatte + 20.0f);
-    CHECK(z0NachPlatte.mitspieler[0].ersatzPlatten == ersatzVorPlatte - 1);
+    const GameState s0AfterPlate = game.stateForPlayer(0);
+    REQUIRE(s0AfterPlate.teammates.size() == 1);
+    CHECK(s0AfterPlate.teammates[0].armor > armorBeforePlate + 20.0f);
+    CHECK(s0AfterPlate.teammates[0].sparePlates == spareBeforePlate - 1);
 }
 
-TEST_CASE("Koop-Zuschauen: Eingabe, Snapshot-Protokoll, MTU und 1.-Person-Sicht im Spielkern") {
+TEST_CASE("Co-op spectating: input, snapshot protocol, MTU, and 1st-person view in game core") {
     using namespace milly;
 
-    SUBCASE("PaketClientEingabe zuschauerPlatz bleibt rueckwaertskompatibel und kompakt") {
-        PaketClientEingabe ceOhne;
-        ceOhne.seq = 12;
-        ceOhne.zielTakt = 90;
-        ceOhne.eingabe.tasten = TASTE_VOR;
-        const auto rohOhne = packeClientEingabe(ceOhne);
+    SUBCASE("PacketClientInput spectatorSlot stays backwards compatible and compact") {
+        PacketClientInput ceWithout;
+        ceWithout.seq = 12;
+        ceWithout.targetTick = 90;
+        ceWithout.input.buttons = BTN_FORWARD;
+        const auto rawWithout = packClientInput(ceWithout);
 
-        PaketClientEingabe entOhne;
-        REQUIRE(entpackeClientEingabe(rohOhne.data(), rohOhne.size(), entOhne));
-        CHECK(entOhne.zuschauerPlatz == -1);
+        PacketClientInput entWithout;
+        REQUIRE(unpackClientInput(rawWithout.data(), rawWithout.size(), entWithout));
+        CHECK(entWithout.spectatorSlot == -1);
 
-        PaketClientEingabe ceMit = ceOhne;
-        ceMit.zuschauerPlatz = 2;
-        const auto rohMit = packeClientEingabe(ceMit);
-        CHECK(rohMit.size() == rohOhne.size() + 1);
+        PacketClientInput ceWith = ceWithout;
+        ceWith.spectatorSlot = 2;
+        const auto rawWith = packClientInput(ceWith);
+        CHECK(rawWith.size() == rawWithout.size() + 1);
 
-        PaketClientEingabe entMit;
-        REQUIRE(entpackeClientEingabe(rohMit.data(), rohMit.size(), entMit));
-        CHECK(entMit.zuschauerPlatz == 2);
+        PacketClientInput entWith;
+        REQUIRE(unpackClientInput(rawWith.data(), rawWith.size(), entWith));
+        CHECK(entWith.spectatorSlot == 2);
     }
 
-    SUBCASE("PaketSnapshot ZuschauerZustand Roundtrip, 0-Byte-Overhead ohne Zuschauer und MTU") {
-        // 1) Lebender Spieler (zuschauer.aktiv == false) hat 0 Extra-Bytes und bleibt bei 30 Gegnern unter MTU.
-        auto baueBasisSnap = [](int gegnerAnzahl, int mitspielerAnzahl) {
-            PaketSnapshot s;
-            s.serverTakt = 420;
-            s.spieler.ort = {4.0f, 0.0f, -6.0f};
-            s.spieler.gesundheit = 100.0f;
-            s.spieler.gesundheitMax = 100.0f;
-            s.spieler.panzerung = 150.0f;
-            s.spieler.panzerungMax = 150.0f;
-            s.waffenAnzahl = 2;
-            s.aktiveWaffe = 0;
-            s.waffenPlaetze[0].klasse = static_cast<int>(WaffenKlasse::Sturmgewehr);
-            s.waffenPlaetze[0].munition = 24;
-            s.waffenPlaetze[0].magazin = 30;
-            s.waffenPlaetze[0].reserve = 120;
-            s.waffenPlaetze[0].reserveMax = 150;
-            s.waffenPlaetze[1].klasse = static_cast<int>(WaffenKlasse::Pistole);
-            s.waffenPlaetze[1].munition = 12;
-            s.waffenPlaetze[1].magazin = 12;
-            for (int i = 0; i < mitspielerAnzahl; ++i) {
-                MitspielerZustand m;
-                m.platz = i + 1;
+    SUBCASE("PacketSnapshot SpectatorState roundtrip, 0-byte overhead without spectator, and MTU") {
+        // 1) Living player (spectator.active == false) has 0 extra bytes and stays under MTU with 30 enemies.
+        auto buildBaseSnap = [](int enemyCount, int teammateCount) {
+            PacketSnapshot s;
+            s.serverTick = 420;
+            s.player.pos = {4.0f, 0.0f, -6.0f};
+            s.player.health = 100.0f;
+            s.player.healthMax = 100.0f;
+            s.player.armor = 150.0f;
+            s.player.armorMax = 150.0f;
+            s.weaponCount = 2;
+            s.activeWeapon = 0;
+            s.weaponSlots[0].weaponClass = static_cast<int>(WeaponClass::AssaultRifle);
+            s.weaponSlots[0].ammo = 24;
+            s.weaponSlots[0].magazine = 30;
+            s.weaponSlots[0].reserve = 120;
+            s.weaponSlots[0].reserveMax = 150;
+            s.weaponSlots[1].weaponClass = static_cast<int>(WeaponClass::Pistol);
+            s.weaponSlots[1].ammo = 12;
+            s.weaponSlots[1].magazine = 12;
+            for (int i = 0; i < teammateCount; ++i) {
+                TeammateState m;
+                m.slot = i + 1;
                 m.name = "Mate" + std::to_string(i + 1);
-                m.ort = {static_cast<float>(i * 3), 0.0f, 5.0f};
-                m.gesundheit = 85.0f;
-                m.gesundheitMax = 100.0f;
-                m.panzerung = 100.0f;
-                m.panzerungMax = 150.0f;
-                m.ersatzPlatten = 2;
-                s.mitspieler.push_back(m);
+                m.pos = {static_cast<float>(i * 3), 0.0f, 5.0f};
+                m.health = 85.0f;
+                m.healthMax = 100.0f;
+                m.armor = 100.0f;
+                m.armorMax = 150.0f;
+                m.sparePlates = 2;
+                s.teammates.push_back(m);
             }
-            for (int i = 0; i < gegnerAnzahl; ++i) {
-                s.gegner.emplace_back();
-                auto& g = s.gegner.back();
+            for (int i = 0; i < enemyCount; ++i) {
+                s.enemies.emplace_back();
+                auto& g = s.enemies.back();
                 g.index = static_cast<std::uint16_t>(i + 1);
-                g.zustand.typ = GegnerTyp::Soldat;
-                g.zustand.figur.pos = {static_cast<float>(i), 0.0f, -15.0f};
-                g.zustand.gesundheit = 90.0f;
+                g.state.type = EnemyType::Soldier;
+                g.state.figure.pos = {static_cast<float>(i), 0.0f, -15.0f};
+                g.state.health = 90.0f;
             }
             return s;
         };
 
-        const auto snap30Aus = baueBasisSnap(30, 3);
-        const auto roh30Aus = packeSnapshot(snap30Aus);
-        CHECK(roh30Aus.size() < 1350);
-        PaketSnapshot ent30Aus;
-        REQUIRE(entpackeSnapshot(roh30Aus.data(), roh30Aus.size(), ent30Aus));
-        CHECK_FALSE(ent30Aus.zuschauer.aktiv);
+        const auto snap30Off = buildBaseSnap(30, 3);
+        const auto raw30Off = packSnapshot(snap30Off);
+        CHECK(raw30Off.size() < 1350);
+        PacketSnapshot ent30Off;
+        REQUIRE(unpackSnapshot(raw30Off.data(), raw30Off.size(), ent30Off));
+        CHECK_FALSE(ent30Off.spectator.active);
 
-        // 2) Ausgebluteter Zuschauer mit voller 1.-Person-Sicht + 20 Gegnern + 3 Mitspielern bleibt unter MTU.
-        PaketSnapshot snapSpec = baueBasisSnap(20, 3);
-        ZuschauerZustand& zv = snapSpec.zuschauer;
-        zv.aktiv = true;
-        zv.platz = 2;
-        zv.spieler.ort = {-3.5f, 1.25f, 8.75f};
-        zv.spieler.gier = 1.15f;
-        zv.spieler.neigung = -0.28f;
-        zv.spieler.rueckstossGier = -0.042f;
-        zv.spieler.rueckstossNeigung = 0.088f;
-        zv.spieler.gesundheit = 76.0f;
-        zv.spieler.gesundheitMax = 100.0f;
-        zv.spieler.panzerung = 92.5f;
-        zv.spieler.panzerungMax = 150.0f;
-        zv.spieler.ersatzPlatten = 4;
-        zv.spieler.plattenAnteil = 0.65f;
-        zv.spieler.stimAnteil = 0.35f;
-        zv.spieler.splitterGranaten = 1;
-        zv.spieler.taktischeGranaten = 2;
-        zv.spieler.feldArt = static_cast<std::uint8_t>(FeldAusruestungArt::Plattenkiste);
-        zv.spieler.feldLadung = 0.72f;
-        zv.spieler.killstreak = 8;
-        zv.spieler.streakBereitMaske = 0b011;
-        zv.spieler.buffMaske = 0b101;
-        zv.spieler.kletterAnteil = 0.25f;
-        zv.spieler.inspektion = 0.45f;
-        zv.spieler.atem = 0.80f;
-        zv.spieler.atemHaelt = true;
-        zv.spieler.atemNot = 0.0f;
-        zv.spieler.moerserZielt = true;
-        zv.spieler.moerserZielGueltig = true;
-        zv.spieler.moerserZielOrt = {14.0f, 0.0f, -18.0f};
-        zv.waffenAnzahl = 3;
-        zv.aktiveWaffe = 1;
-        zv.waffenPlaetze[0].klasse = static_cast<int>(WaffenKlasse::Sturmgewehr);
-        zv.waffenPlaetze[0].munition = 17;
-        zv.waffenPlaetze[0].magazin = 30;
-        zv.waffenPlaetze[0].reserve = 90;
-        zv.waffenPlaetze[0].reserveMax = 150;
-        zv.waffenPlaetze[1].klasse = static_cast<int>(WaffenKlasse::Armbrust);
-        zv.waffenPlaetze[1].munition = 3;
-        zv.waffenPlaetze[1].magazin = 5;
-        zv.waffenPlaetze[1].reserve = 10;
-        zv.waffenPlaetze[1].reserveMax = 20;
-        zv.waffenPlaetze[1].laedtNach = true;
-        zv.waffenPlaetze[1].nachladeAnteil = 0.55f;
-        zv.waffenPlaetze[1].unterlaufArt = static_cast<int>(UnterlaufArt::Granatwerfer);
-        zv.waffenPlaetze[1].unterlaufAktiv = true;
-        zv.waffenPlaetze[1].unterlaufMunition = 1;
-        zv.waffenPlaetze[1].unterlaufMagazin = 1;
-        zv.waffenPlaetze[1].unterlaufReserve = 2;
-        zv.waffenPlaetze[1].unterlaufReserveMax = 2;
-        zv.waffenPlaetze[2].klasse = static_cast<int>(WaffenKlasse::Pistole);
-        zv.waffenPlaetze[2].munition = 9;
-        zv.waffenPlaetze[2].magazin = 12;
-        zv.waffe = zv.waffenPlaetze[1];
-        zv.waffe.streuungGrad = 3.4f;
-        zv.waffe.muendungsfeuer = 0.06f;
-        zv.waffe.muendungsfeuerStaerke = 1.15f;
-        zv.waffe.schussNummer = 7;
-        zv.waffe.pumpAnteil = 0.40f;
-        zv.waffe.nachladeZeit = 1.8f;
-        zv.waffe.chambernAnteil = 0.30f;
-        zv.waffe.zweibeinAnteil = 0.85f;
-        zv.waffe.zweibeinAufgelegt = true;
-        zv.waffe.laserAn = true;
-        zv.ansicht.waffenRuck = 1.25f;
-        zv.ansicht.kameraRuck = 0.032f;
-        zv.ansicht.kameraRolle = -0.025f;
-        zv.ansicht.landung = 0.60f;
+        // 2) Bled-out spectator with full 1st-person view + 20 enemies + 3 teammates stays under MTU.
+        PacketSnapshot snapSpec = buildBaseSnap(20, 3);
+        SpectatorState& zv = snapSpec.spectator;
+        zv.active = true;
+        zv.slot = 2;
+        zv.player.pos = {-3.5f, 1.25f, 8.75f};
+        zv.player.yaw = 1.15f;
+        zv.player.pitch = -0.28f;
+        zv.player.recoilYaw = -0.042f;
+        zv.player.recoilPitch = 0.088f;
+        zv.player.health = 76.0f;
+        zv.player.healthMax = 100.0f;
+        zv.player.armor = 92.5f;
+        zv.player.armorMax = 150.0f;
+        zv.player.sparePlates = 4;
+        zv.player.plateRatio = 0.65f;
+        zv.player.stimRatio = 0.35f;
+        zv.player.fragGrenades = 1;
+        zv.player.tacticalGrenades = 2;
+        zv.player.fieldKind = static_cast<std::uint8_t>(FieldUpgradeKind::PlateBox);
+        zv.player.fieldCharge = 0.72f;
+        zv.player.killstreak = 8;
+        zv.player.streakReadyMask = 0b011;
+        zv.player.buffMask = 0b101;
+        zv.player.mantleRatio = 0.25f;
+        zv.player.inspect = 0.45f;
+        zv.player.breath = 0.80f;
+        zv.player.holdingBreath = true;
+        zv.player.breathExhausted = 0.0f;
+        zv.player.mortarAiming = true;
+        zv.player.mortarTargetValid = true;
+        zv.player.mortarTargetPos = {14.0f, 0.0f, -18.0f};
+        zv.weaponCount = 3;
+        zv.activeWeapon = 1;
+        zv.weaponSlots[0].weaponClass = static_cast<int>(WeaponClass::AssaultRifle);
+        zv.weaponSlots[0].ammo = 17;
+        zv.weaponSlots[0].magazine = 30;
+        zv.weaponSlots[0].reserve = 90;
+        zv.weaponSlots[0].reserveMax = 150;
+        zv.weaponSlots[1].weaponClass = static_cast<int>(WeaponClass::Crossbow);
+        zv.weaponSlots[1].ammo = 3;
+        zv.weaponSlots[1].magazine = 5;
+        zv.weaponSlots[1].reserve = 10;
+        zv.weaponSlots[1].reserveMax = 20;
+        zv.weaponSlots[1].reloading = true;
+        zv.weaponSlots[1].reloadRatio = 0.55f;
+        zv.weaponSlots[1].underbarrelKind = static_cast<int>(UnderbarrelKind::GrenadeLauncher);
+        zv.weaponSlots[1].underbarrelActive = true;
+        zv.weaponSlots[1].underbarrelAmmo = 1;
+        zv.weaponSlots[1].underbarrelMag = 1;
+        zv.weaponSlots[1].underbarrelReserve = 2;
+        zv.weaponSlots[1].underbarrelReserveMax = 2;
+        zv.weaponSlots[2].weaponClass = static_cast<int>(WeaponClass::Pistol);
+        zv.weaponSlots[2].ammo = 9;
+        zv.weaponSlots[2].magazine = 12;
+        zv.weapon = zv.weaponSlots[1];
+        zv.weapon.spreadDeg = 3.4f;
+        zv.weapon.muzzleFlash = 0.06f;
+        zv.weapon.muzzleFlashStrength = 1.15f;
+        zv.weapon.shotNumber = 7;
+        zv.weapon.pumpRatio = 0.40f;
+        zv.weapon.reloadTime = 1.8f;
+        zv.weapon.chamberRatio = 0.30f;
+        zv.weapon.bipodRatio = 0.85f;
+        zv.weapon.bipodDeployed = true;
+        zv.weapon.laserOn = true;
+        zv.view.weaponKick = 1.25f;
+        zv.view.cameraKick = 0.032f;
+        zv.view.cameraRoll = -0.025f;
+        zv.view.landing = 0.60f;
 
-        const auto rohSpec = packeSnapshot(snapSpec);
-        MESSAGE("Snapshot mit aktivem Zuschauer-Block (20 Gegner + 3 Mitspieler): " << rohSpec.size() << " Bytes");
-        CHECK(rohSpec.size() < 1350);
+        const auto rawSpec = packSnapshot(snapSpec);
+        MESSAGE("Snapshot with active spectator block (20 enemies + 3 teammates): " << rawSpec.size() << " bytes");
+        CHECK(rawSpec.size() < 1350);
 
-        PaketSnapshot entSpec;
-        REQUIRE(entpackeSnapshot(rohSpec.data(), rohSpec.size(), entSpec));
-        const ZuschauerZustand& ez = entSpec.zuschauer;
-        REQUIRE(ez.aktiv);
-        CHECK(ez.platz == 2);
-        CHECK(ez.spieler.rueckstossGier == doctest::Approx(-0.042f).epsilon(0.005));
-        CHECK(ez.spieler.rueckstossNeigung == doctest::Approx(0.088f).epsilon(0.005));
-        CHECK(ez.spieler.panzerung == doctest::Approx(92.5f).epsilon(0.2));
-        CHECK(ez.spieler.panzerungMax == doctest::Approx(150.0f).epsilon(0.2));
-        CHECK(ez.spieler.ersatzPlatten == 4);
-        CHECK(ez.spieler.plattenAnteil == doctest::Approx(0.65f).epsilon(0.02));
-        CHECK(ez.spieler.stimAnteil == doctest::Approx(0.35f).epsilon(0.02));
-        CHECK(ez.spieler.splitterGranaten == 1);
-        CHECK(ez.spieler.taktischeGranaten == 2);
-        CHECK(ez.spieler.feldArt == static_cast<std::uint8_t>(FeldAusruestungArt::Plattenkiste));
-        CHECK(ez.spieler.feldLadung == doctest::Approx(0.72f).epsilon(0.02));
-        CHECK(ez.spieler.killstreak == 8);
-        CHECK(ez.spieler.streakBereitMaske == 0b011);
-        CHECK(ez.spieler.buffMaske == 0b101);
-        CHECK(ez.spieler.atem == doctest::Approx(0.80f).epsilon(0.02));
-        CHECK(ez.spieler.atemHaelt);
-        CHECK(ez.spieler.moerserZielt);
-        CHECK(ez.spieler.moerserZielGueltig);
-        CHECK(ez.spieler.moerserZielOrt.x == doctest::Approx(14.0f).epsilon(0.1));
-        CHECK(ez.waffenAnzahl == 3);
-        CHECK(ez.aktiveWaffe == 1);
-        CHECK(ez.waffenPlaetze[0].munition == 17);
-        CHECK(ez.waffenPlaetze[0].reserve == 90);
-        CHECK(ez.waffenPlaetze[1].klasse == static_cast<int>(WaffenKlasse::Armbrust));
-        CHECK(ez.waffenPlaetze[1].laedtNach);
-        CHECK(ez.waffenPlaetze[1].unterlaufAktiv);
-        CHECK(ez.waffe.klasse == ez.waffenPlaetze[1].klasse);
-        CHECK(ez.waffe.munition == ez.waffenPlaetze[1].munition);
-        CHECK(ez.waffe.streuungGrad == doctest::Approx(3.4f).epsilon(0.15));
-        CHECK(ez.waffe.muendungsfeuer == doctest::Approx(0.06f).epsilon(0.01));
-        CHECK(ez.waffe.pumpAnteil == doctest::Approx(0.40f).epsilon(0.02));
-        CHECK(ez.waffe.zweibeinAnteil == doctest::Approx(0.85f).epsilon(0.02));
-        CHECK(ez.waffe.zweibeinAufgelegt);
-        CHECK(ez.waffe.laserAn);
-        CHECK(ez.ansicht.waffenRuck == doctest::Approx(1.25f).epsilon(0.02));
-        CHECK(ez.ansicht.kameraRuck == doctest::Approx(0.032f).epsilon(0.004));
-        CHECK(ez.ansicht.kameraRolle == doctest::Approx(-0.025f).epsilon(0.004));
-        CHECK(ez.ansicht.landung == doctest::Approx(0.60f).epsilon(0.02));
+        PacketSnapshot entSpec;
+        REQUIRE(unpackSnapshot(rawSpec.data(), rawSpec.size(), entSpec));
+        const SpectatorState& ez = entSpec.spectator;
+        REQUIRE(ez.active);
+        CHECK(ez.slot == 2);
+        CHECK(ez.player.recoilYaw == doctest::Approx(-0.042f).epsilon(0.005));
+        CHECK(ez.player.recoilPitch == doctest::Approx(0.088f).epsilon(0.005));
+        CHECK(ez.player.armor == doctest::Approx(92.5f).epsilon(0.2));
+        CHECK(ez.player.armorMax == doctest::Approx(150.0f).epsilon(0.2));
+        CHECK(ez.player.sparePlates == 4);
+        CHECK(ez.player.plateRatio == doctest::Approx(0.65f).epsilon(0.02));
+        CHECK(ez.player.stimRatio == doctest::Approx(0.35f).epsilon(0.02));
+        CHECK(ez.player.fragGrenades == 1);
+        CHECK(ez.player.tacticalGrenades == 2);
+        CHECK(ez.player.fieldKind == static_cast<std::uint8_t>(FieldUpgradeKind::PlateBox));
+        CHECK(ez.player.fieldCharge == doctest::Approx(0.72f).epsilon(0.02));
+        CHECK(ez.player.killstreak == 8);
+        CHECK(ez.player.streakReadyMask == 0b011);
+        CHECK(ez.player.buffMask == 0b101);
+        CHECK(ez.player.breath == doctest::Approx(0.80f).epsilon(0.02));
+        CHECK(ez.player.holdingBreath);
+        CHECK(ez.player.mortarAiming);
+        CHECK(ez.player.mortarTargetValid);
+        CHECK(ez.player.mortarTargetPos.x == doctest::Approx(14.0f).epsilon(0.1));
+        CHECK(ez.weaponCount == 3);
+        CHECK(ez.activeWeapon == 1);
+        CHECK(ez.weaponSlots[0].ammo == 17);
+        CHECK(ez.weaponSlots[0].reserve == 90);
+        CHECK(ez.weaponSlots[1].weaponClass == static_cast<int>(WeaponClass::Crossbow));
+        CHECK(ez.weaponSlots[1].reloading);
+        CHECK(ez.weaponSlots[1].underbarrelActive);
+        CHECK(ez.weapon.weaponClass == ez.weaponSlots[1].weaponClass);
+        CHECK(ez.weapon.ammo == ez.weaponSlots[1].ammo);
+        CHECK(ez.weapon.spreadDeg == doctest::Approx(3.4f).epsilon(0.15));
+        CHECK(ez.weapon.muzzleFlash == doctest::Approx(0.06f).epsilon(0.01));
+        CHECK(ez.weapon.pumpRatio == doctest::Approx(0.40f).epsilon(0.02));
+        CHECK(ez.weapon.bipodRatio == doctest::Approx(0.85f).epsilon(0.02));
+        CHECK(ez.weapon.bipodDeployed);
+        CHECK(ez.weapon.laserOn);
+        CHECK(ez.view.weaponKick == doctest::Approx(1.25f).epsilon(0.02));
+        CHECK(ez.view.cameraKick == doctest::Approx(0.032f).epsilon(0.004));
+        CHECK(ez.view.cameraRoll == doctest::Approx(-0.025f).epsilon(0.004));
+        CHECK(ez.view.landing == doctest::Approx(0.60f).epsilon(0.02));
     }
 
-    SUBCASE("Live-Koop-Simulation: Ausgebluteter Zuschauer sieht 1:1 Rueckstoss, Platten, Waffen, Munition und Ansicht") {
-        auto werte = testWerte();
-        auto werteBleed = std::make_shared<Werte>(*werte);
-        werteBleed->handgranate.splitterAnzahl = 5;
+    SUBCASE("Live co-op simulation: bled-out spectator sees 1:1 recoil, plates, weapons, ammo, and view") {
+        auto values = testValues();
+        auto valuesBleed = std::make_shared<Values>(*values);
+        valuesBleed->handGrenade.fragCount = 5;
 
         Loadout lo0;
-        lo0.primaer = WaffenKlasse::Sturmgewehr;
-        lo0.feld = FeldAusruestungArt::Plattenkiste;
+        lo0.primary = WeaponClass::AssaultRifle;
+        lo0.field = FieldUpgradeKind::PlateBox;
         Loadout lo1;
-        lo1.primaer = WaffenKlasse::Sturmgewehr;
+        lo1.primary = WeaponClass::AssaultRifle;
 
-        Spiel spiel(baueIndustriegelaende(), werteBleed, 77, lo0);
-        spiel.aktiviereKoop(true);
-        spiel.stoppeWellen();
-        REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Alpha", lo0));
-        REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Bravo", lo1));
+        Game game(buildIndustrialMap(), valuesBleed, 77, lo0);
+        game.enableCoop(true);
+        game.stopWaves();
+        REQUIRE(game.addCoopPlayer(0, "Alpha", lo0));
+        REQUIRE(game.addCoopPlayer(1, "Bravo", lo1));
 
-        std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-        const std::array<bool, MAX_KOOP_SPIELER> aktiv{true, true, false, false};
+        std::array<Input, MAX_COOP_PLAYERS> inputs{};
+        const std::array<bool, MAX_COOP_PLAYERS> active{true, true, false, false};
 
-        // Spieler 0 und Spieler 1 trennen, danach blutet Spieler 1 durch gekochte Granaten sauber aus.
-        eing[0].tasten = TASTE_LINKS;
-        eing[1].tasten = TASTE_RECHTS;
-        for (int t = 0; t < 45; ++t) spiel.schrittKoop(eing, aktiv);
-        eing[0].tasten = 0;
+        // Separate player 0 and player 1, then player 1 bleeds out cleanly via cooked grenades.
+        inputs[0].buttons = BTN_LEFT;
+        inputs[1].buttons = BTN_RIGHT;
+        for (int t = 0; t < 45; ++t) game.stepCoop(inputs, active);
+        inputs[0].buttons = 0;
 
         for (int gr = 0; gr < 5; ++gr) {
-            eing[1].tasten = TASTE_GRANATE;
+            inputs[1].buttons = BTN_GRENADE;
             for (int t = 0; t < 200; ++t) {
-                spiel.schrittKoop(eing, aktiv);
-                if (spiel.zustandFuerSpieler(1).spieler.amBodenLiegt) break;
+                game.stepCoop(inputs, active);
+                if (game.stateForPlayer(1).player.downed) break;
             }
-            eing[1].tasten = 0;
-            spiel.schrittKoop(eing, aktiv);
-            if (spiel.zustandFuerSpieler(1).spieler.amBodenLiegt) break;
+            inputs[1].buttons = 0;
+            game.stepCoop(inputs, active);
+            if (game.stateForPlayer(1).player.downed) break;
         }
-        REQUIRE(spiel.zustandFuerSpieler(1).spieler.amBodenLiegt);
+        REQUIRE(game.stateForPlayer(1).player.downed);
 
         for (int t = 0; t < 2400; ++t) {
-            spiel.schrittKoop(eing, aktiv);
-            if (spiel.zustandFuerSpieler(1).spieler.ausgeblutet) break;
+            game.stepCoop(inputs, active);
+            if (game.stateForPlayer(1).player.bledOut) break;
         }
-        REQUIRE(spiel.zustandFuerSpieler(1).spieler.ausgeblutet);
-        CHECK_FALSE(spiel.zuschauerZustandFuerPlatz(1).aktiv);
+        REQUIRE(game.stateForPlayer(1).player.bledOut);
+        CHECK_FALSE(game.spectatorStateForSlot(1).active);
 
-        // Spieler 0 feuert im Visier -> echten Rückstoß, Munitionsverbrauch, Ansicht und Platten prüfen.
-        eing[0].tasten = TASTE_ZIELEN | TASTE_FEUERN;
-        for (int t = 0; t < 18; ++t) spiel.schrittKoop(eing, aktiv);
+        // Player 0 fires while aiming -> verify real recoil, ammo consumption, view, and plates.
+        inputs[0].buttons = BTN_AIM | BTN_FIRE;
+        for (int t = 0; t < 18; ++t) game.stepCoop(inputs, active);
 
-        const SpielZustand z0 = spiel.zustandFuerSpieler(0);
-        const ZuschauerZustand zv = spiel.zuschauerZustandFuerPlatz(0);
-        REQUIRE(zv.aktiv);
-        CHECK(zv.platz == 0);
-        CHECK(zv.spieler.rueckstossNeigung > 0.01f);
-        CHECK(zv.spieler.rueckstossGier == doctest::Approx(z0.spieler.rueckstossGier));
-        CHECK(zv.spieler.rueckstossNeigung == doctest::Approx(z0.spieler.rueckstossNeigung));
-        CHECK(zv.spieler.panzerung == doctest::Approx(z0.spieler.panzerung));
-        CHECK(zv.spieler.panzerungMax == doctest::Approx(z0.spieler.panzerungMax));
-        CHECK(zv.spieler.ersatzPlatten == z0.spieler.ersatzPlatten);
-        CHECK(zv.spieler.splitterGranaten == z0.spieler.splitterGranaten);
-        CHECK(zv.spieler.taktischeGranaten == z0.spieler.taktischeGranaten);
-        CHECK(zv.spieler.feldArt == static_cast<std::uint8_t>(FeldAusruestungArt::Plattenkiste));
-        CHECK(zv.waffe.munition < zv.waffe.magazin);
-        CHECK(zv.waffe.munition == z0.waffe.munition);
-        CHECK(zv.waffe.reserve == z0.waffe.reserve);
-        CHECK(zv.waffe.klasse == z0.waffe.klasse);
-        CHECK(zv.waffenAnzahl == z0.waffenAnzahl);
-        CHECK(zv.aktiveWaffe == z0.aktiveWaffe);
-        CHECK(zv.ansicht.waffenRuck == doctest::Approx(z0.ansicht.waffenRuck));
-        CHECK(zv.ansicht.kameraRuck == doctest::Approx(z0.ansicht.kameraRuck));
-        CHECK(zv.ansicht.kameraRolle == doctest::Approx(z0.ansicht.kameraRolle));
+        const GameState s0 = game.stateForPlayer(0);
+        const SpectatorState zv = game.spectatorStateForSlot(0);
+        REQUIRE(zv.active);
+        CHECK(zv.slot == 0);
+        CHECK(zv.player.recoilPitch > 0.01f);
+        CHECK(zv.player.recoilYaw == doctest::Approx(s0.player.recoilYaw));
+        CHECK(zv.player.recoilPitch == doctest::Approx(s0.player.recoilPitch));
+        CHECK(zv.player.armor == doctest::Approx(s0.player.armor));
+        CHECK(zv.player.armorMax == doctest::Approx(s0.player.armorMax));
+        CHECK(zv.player.sparePlates == s0.player.sparePlates);
+        CHECK(zv.player.fragGrenades == s0.player.fragGrenades);
+        CHECK(zv.player.tacticalGrenades == s0.player.tacticalGrenades);
+        CHECK(zv.player.fieldKind == static_cast<std::uint8_t>(FieldUpgradeKind::PlateBox));
+        CHECK(zv.weapon.ammo < zv.weapon.magazine);
+        CHECK(zv.weapon.ammo == s0.weapon.ammo);
+        CHECK(zv.weapon.reserve == s0.weapon.reserve);
+        CHECK(zv.weapon.weaponClass == s0.weapon.weaponClass);
+        CHECK(zv.weaponCount == s0.weaponCount);
+        CHECK(zv.activeWeapon == s0.activeWeapon);
+        CHECK(zv.view.weaponKick == doctest::Approx(s0.view.weaponKick));
+        CHECK(zv.view.cameraKick == doctest::Approx(s0.view.cameraKick));
+        CHECK(zv.view.cameraRoll == doctest::Approx(s0.view.cameraRoll));
 
-        // Durch PaketSnapshot packen & entpacken bleibt diese 1.-Person-Sicht erhalten.
-        PaketSnapshot snapLive;
-        snapLive.spieler = spiel.zustandFuerSpieler(1).spieler;
-        snapLive.zuschauer = zv;
-        const auto rohLive = packeSnapshot(snapLive);
-        PaketSnapshot entLive;
-        REQUIRE(entpackeSnapshot(rohLive.data(), rohLive.size(), entLive));
-        REQUIRE(entLive.zuschauer.aktiv);
-        CHECK(entLive.zuschauer.spieler.rueckstossNeigung == doctest::Approx(z0.spieler.rueckstossNeigung).epsilon(0.01));
-        CHECK(entLive.zuschauer.waffe.munition == z0.waffe.munition);
-        CHECK(entLive.zuschauer.spieler.panzerung == doctest::Approx(z0.spieler.panzerung).epsilon(0.2));
-        CHECK(entLive.zuschauer.ansicht.waffenRuck == doctest::Approx(z0.ansicht.waffenRuck).epsilon(0.02));
+        // Packing & unpacking via PacketSnapshot preserves this 1st-person view.
+        PacketSnapshot snapLive;
+        snapLive.player = game.stateForPlayer(1).player;
+        snapLive.spectator = zv;
+        const auto rawLive = packSnapshot(snapLive);
+        PacketSnapshot entLive;
+        REQUIRE(unpackSnapshot(rawLive.data(), rawLive.size(), entLive));
+        REQUIRE(entLive.spectator.active);
+        CHECK(entLive.spectator.player.recoilPitch == doctest::Approx(s0.player.recoilPitch).epsilon(0.01));
+        CHECK(entLive.spectator.weapon.ammo == s0.weapon.ammo);
+        CHECK(entLive.spectator.player.armor == doctest::Approx(s0.player.armor).epsilon(0.2));
+        CHECK(entLive.spectator.view.weaponKick == doctest::Approx(s0.view.weaponKick).epsilon(0.02));
     }
 }
 
-TEST_CASE("Koop bis 10 Spieler (Protokoll v13): Spawns, Skalierung, 16-Bit-Masken, Snapshot & 10-Client-Server") {
+TEST_CASE("Co-op up to 10 players (protocol v13): spawns, scaling, 16-bit masks, snapshot & 10-client server") {
     using namespace milly;
-    CHECK(MAX_KOOP_SPIELER == 10);
-    CHECK(NETZ_PROTOKOLL_VERSION == 16); // v16: 33 Medaillen (sparsame Codierung)
+    CHECK(MAX_COOP_PLAYERS == 10);
+    CHECK(NET_PROTOCOL_VERSION == 16); // v16: 33 medals (compact encoding)
 
-    auto werte = testWerte();
+    auto values = testValues();
     Loadout lo;
 
-    // 1. Spielkern: 10 Spieler beitreten, 11. abgelehnt, alle Spawns kollisionsfrei, lineare Gegner-Skalierung & 56er-Deckel.
+    // 1. Game core: 10 players join, 11th rejected, all spawns collision-free, linear enemy scaling & 56 cap.
     {
-        Spiel spiel(baueIndustriegelaende(), werte, 1210, lo);
-        spiel.aktiviereKoop(true);
-        std::array<bool, MAX_KOOP_SPIELER> aktiv{};
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            REQUIRE(spiel.fuegeKoopSpielerHinzu(p, "Soldat" + std::to_string(p + 1), lo));
-            aktiv[static_cast<std::size_t>(p)] = true;
+        Game game(buildIndustrialMap(), values, 1210, lo);
+        game.enableCoop(true);
+        std::array<bool, MAX_COOP_PLAYERS> active{};
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            REQUIRE(game.addCoopPlayer(p, "Soldier" + std::to_string(p + 1), lo));
+            active[static_cast<std::size_t>(p)] = true;
         }
-        CHECK_FALSE(spiel.fuegeKoopSpielerHinzu(MAX_KOOP_SPIELER, "Elf", lo));
-        CHECK(spiel.anzahlKoopSpieler() == 10);
+        CHECK_FALSE(game.addCoopPlayer(MAX_COOP_PLAYERS, "Eleven", lo));
+        CHECK(game.coopPlayerCount() == 10);
 
-        // Alle 10 Startpunkte paarweise getrennt (Mindestabstand >= 1,0 m).
-        for (int a = 0; a < MAX_KOOP_SPIELER; ++a) {
-            for (int b = a + 1; b < MAX_KOOP_SPIELER; ++b) {
-                const Vec3 oa = spiel.zustandFuerSpieler(a).spieler.ort;
-                const Vec3 ob = spiel.zustandFuerSpieler(b).spieler.ort;
-                CHECK(laenge(oa - ob) >= 1.0f);
+        // All 10 spawn points pairwise separated (minimum distance >= 1.0 m).
+        for (int a = 0; a < MAX_COOP_PLAYERS; ++a) {
+            for (int b = a + 1; b < MAX_COOP_PLAYERS; ++b) {
+                const Vec3 pa = game.stateForPlayer(a).player.pos;
+                const Vec3 pb = game.stateForPlayer(b).player.pos;
+                CHECK(length(pa - pb) >= 1.0f);
             }
         }
 
-        // Lineare Skalierung Welle 1: 8 * (1 + 9 * 0.5) = 44 Gegner.
-        spiel.starteWelle(1);
-        CHECK(spiel.zustandFuerSpieler(0).wellen.gesamt == 44);
-        // Jeder Spieler sieht genau 9 aktive Mitspieler.
-        CHECK(spiel.zustandFuerSpieler(0).mitspieler.size() == 9);
-        CHECK(spiel.zustandFuerSpieler(9).mitspieler.size() == 9);
+        // Linear scaling wave 1: 8 * (1 + 9 * 0.5) = 44 enemies.
+        game.startWave(1);
+        CHECK(game.stateForPlayer(0).waves.total == 44);
+        // Each player sees exactly 9 active teammates.
+        CHECK(game.stateForPlayer(0).teammates.size() == 9);
+        CHECK(game.stateForPlayer(9).teammates.size() == 9);
 
-        // Mehrheitsbeschluss Wellenrisiko bei 10 Spielern: 6 Stimmen nötig; Bit 8 und Bit 9 (16-Bit-Maske) funktionieren!
-        spiel.testSetzeWellenPauseMitRisiko(1, WellenRisiko::Aggressiv, false, 0.0f);
-        CHECK(spiel.zustandFuerSpieler(0).wellen.risikoBenoetigt == 6);
-        std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-        for (int p : {0, 1, 2, 8, 9}) eing[static_cast<std::size_t>(p)].tasten = TASTE_WELLEN_RISIKO;
-        spiel.schrittKoop(eing, aktiv);
-        for (auto& e : eing) e.tasten = 0;
-        const std::uint16_t erwartet5 = static_cast<std::uint16_t>((1u << 0) | (1u << 1) | (1u << 2) | (1u << 8) | (1u << 9));
-        CHECK(spiel.zustandFuerSpieler(0).wellen.risikoStimmenMaske == erwartet5);
-        CHECK_FALSE(spiel.zustandFuerSpieler(0).wellen.risikoAngenommen); // 5/6 reicht noch nicht
-        eing[5].tasten = TASTE_WELLEN_RISIKO;
-        spiel.schrittKoop(eing, aktiv);
-        CHECK(spiel.zustandFuerSpieler(0).wellen.risikoAngenommen); // 6/6 nimmt an!
-        CHECK((spiel.zustandFuerSpieler(0).wellen.risikoStimmenMaske & (1u << 9)) != 0u);
+        // Majority vote wave risk with 10 players: 6 votes needed; bit 8 and bit 9 (16-bit mask) work!
+        game.testSetWaveBreakWithRisk(1, WaveRisk::Aggressive, false, 0.0f);
+        CHECK(game.stateForPlayer(0).waves.riskRequired == 6);
+        std::array<Input, MAX_COOP_PLAYERS> inputs{};
+        for (int p : {0, 1, 2, 8, 9}) inputs[static_cast<std::size_t>(p)].buttons = BTN_WAVE_RISK;
+        game.stepCoop(inputs, active);
+        for (auto& e : inputs) e.buttons = 0;
+        const std::uint16_t expected5 = static_cast<std::uint16_t>((1u << 0) | (1u << 1) | (1u << 2) | (1u << 8) | (1u << 9));
+        CHECK(game.stateForPlayer(0).waves.riskVotesMask == expected5);
+        CHECK_FALSE(game.stateForPlayer(0).waves.riskAccepted); // 5/6 not enough yet
+        inputs[5].buttons = BTN_WAVE_RISK;
+        game.stepCoop(inputs, active);
+        CHECK(game.stateForPlayer(0).waves.riskAccepted); // 6/6 accepts!
+        CHECK((game.stateForPlayer(0).waves.riskVotesMask & (1u << 9)) != 0u);
     }
 
-    // 2. Protokoll v12 Roundtrip: 9 Mitspieler + 25 Gegner + Kommandant VEX + 16-Bit-Masken + 10 Pings + Sentry-Ziel 9.
+    // 2. Protocol v12 roundtrip: 9 teammates + 25 enemies + Commander VEX + 16-bit masks + 10 pings + Sentry target 9.
     {
-        PaketSnapshot snap;
-        snap.serverTakt = 9001;
-        snap.bestaetigteSeq = 9000;
-        snap.wellen.phase = WellenPhase::Kampf;
-        snap.wellen.welle = 10;
-        snap.wellen.risikoAngebot = WellenRisiko::OhneRegeneration;
-        snap.wellen.risikoAktiv = WellenRisiko::MehrSpezialisten;
-        snap.wellen.risikoAngenommen = true;
-        snap.wellen.risikoStimmenMaske = static_cast<std::uint16_t>((1u << 0) | (1u << 5) | (1u << 8) | (1u << 9));
-        snap.wellen.risikoBenoetigt = 6;
-        snap.waffenAnzahl = 3;
-        for (int p = 1; p < MAX_KOOP_SPIELER; ++p) {
-            MitspielerZustand m;
-            m.platz = p;
+        PacketSnapshot snap;
+        snap.serverTick = 9001;
+        snap.ackedSeq = 9000;
+        snap.waves.phase = WavePhase::Combat;
+        snap.waves.wave = 10;
+        snap.waves.riskOffer = WaveRisk::NoRegen;
+        snap.waves.riskActive = WaveRisk::MoreSpecialists;
+        snap.waves.riskAccepted = true;
+        snap.waves.riskVotesMask = static_cast<std::uint16_t>((1u << 0) | (1u << 5) | (1u << 8) | (1u << 9));
+        snap.waves.riskRequired = 6;
+        snap.weaponCount = 3;
+        for (int p = 1; p < MAX_COOP_PLAYERS; ++p) {
+            TeammateState m;
+            m.slot = p;
             m.name = "Team" + std::to_string(p);
-            m.ort = {static_cast<float>(p) * 2.0f, 0.0f, -3.0f};
-            m.tempo = {1.5f, 0.0f, -0.5f};
-            m.gesundheit = 150.0f;
-            m.gesundheitMax = 150.0f;
-            m.panzerung = 180.0f;
-            m.panzerungMax = 180.0f;
-            m.ersatzPlatten = 3;
+            m.pos = {static_cast<float>(p) * 2.0f, 0.0f, -3.0f};
+            m.vel = {1.5f, 0.0f, -0.5f};
+            m.health = 150.0f;
+            m.healthMax = 150.0f;
+            m.armor = 180.0f;
+            m.armorMax = 180.0f;
+            m.sparePlates = 3;
             m.kills = p * 7;
             m.pingMs = 20 + p;
-            m.aktiv = true;
-            snap.mitspieler.push_back(m);
+            m.active = true;
+            snap.teammates.push_back(m);
         }
         for (std::uint16_t i = 0; i < 25; ++i) {
-            PaketSnapshot::GegnerEintrag ge;
-            ge.index = i;
-            ge.zustand.typ = (i == 0) ? GegnerTyp::KommandantVex : GegnerTyp::Soldat;
-            ge.zustand.gesundheit = 120.0f;
-            ge.zustand.figur.pos = {static_cast<float>(i), 0.0f, 10.0f};
-            snap.gegner.push_back(ge);
+            PacketSnapshot::EnemyEntry ee;
+            ee.index = i;
+            ee.state.type = (i == 0) ? EnemyType::CommanderVex : EnemyType::Soldier;
+            ee.state.health = 120.0f;
+            ee.state.figure.pos = {static_cast<float>(i), 0.0f, 10.0f};
+            snap.enemies.push_back(ee);
         }
-        snap.vex.aktiv = true;
-        snap.vex.soldatIndex = 0;
+        snap.vex.active = true;
+        snap.vex.soldierIndex = 0;
         snap.vex.phase = 2;
-        snap.vex.gesundheit = 60600.0f;
-        snap.vex.gesundheitMax = 60600.0f;
-        snap.vex.schild = 2400.0f;
-        snap.vex.schildMax = 2400.0f;
-        snap.vex.modulMaske = 0x0Fu;
+        snap.vex.health = 60600.0f;
+        snap.vex.healthMax = 60600.0f;
+        snap.vex.shield = 2400.0f;
+        snap.vex.shieldMax = 2400.0f;
+        snap.vex.moduleMask = 0x0Fu;
 
-        const auto rohMtu = packeSnapshot(snap);
-        MESSAGE("Protokoll v12 10-Spieler-Boss-Snapshot (9 Mitspieler + 25 Gegner + VEX): " << rohMtu.size() << " Bytes");
-        CHECK(rohMtu.size() < 1350);
+        const auto rawMtu = packSnapshot(snap);
+        MESSAGE("Protocol v12 10-player boss snapshot (9 teammates + 25 enemies + VEX): " << rawMtu.size() << " bytes");
+        CHECK(rawMtu.size() < 1350);
 
-        // Zusatzfelder für 10 Spieler (16-Bit-benutztMaske, 10 Pings, Sentry-Ziel 9)
-        WeltObjekt kiste;
-        kiste.art = WeltObjektArt::Munitionskiste;
-        kiste.besitzer = 9;
-        kiste.ort = {2.0f, 0.0f, 2.0f};
-        kiste.ladungen = 10;
-        kiste.benutztMaske = static_cast<std::uint16_t>((1u << 0) | (1u << 8) | (1u << 9));
-        snap.weltObjekte.push_back(kiste);
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            snap.pings.push_back({PingArt::Ort, static_cast<std::int8_t>(p), {static_cast<float>(p), 0.0f, 1.0f}, -1, 0.5f, 8.0f});
+        // Extra fields for 10 players (16-bit usedMask, 10 pings, Sentry target 9)
+        WorldObject box;
+        box.kind = WorldObjectKind::AmmoCrate;
+        box.owner = 9;
+        box.pos = {2.0f, 0.0f, 2.0f};
+        box.charges = 10;
+        box.usedMask = static_cast<std::uint16_t>((1u << 0) | (1u << 8) | (1u << 9));
+        snap.worldObjects.push_back(box);
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            snap.pings.push_back({PingKind::Location, static_cast<std::int8_t>(p), {static_cast<float>(p), 0.0f, 1.0f}, -1, 0.5f, 8.0f});
         }
-        SentryZustand sz;
+        SentryState sz;
         sz.id = 77;
-        sz.zielSpieler = 9;
-        sz.prioSpielerId = 8;
-        sz.prioAktiv = true;
+        sz.targetPlayer = 9;
+        sz.prioPlayerId = 8;
+        sz.prioActive = true;
         snap.sentries.push_back(sz);
 
-        const auto roh = packeSnapshot(snap);
-        PaketSnapshot aus;
-        REQUIRE(entpackeSnapshot(roh.data(), roh.size(), aus));
-        CHECK(aus.wellen.risikoStimmenMaske == snap.wellen.risikoStimmenMaske);
-        CHECK(aus.wellen.risikoBenoetigt == 6);
-        REQUIRE(aus.mitspieler.size() == 9);
-        CHECK(aus.mitspieler[8].platz == 9);
-        CHECK(aus.mitspieler[8].name == "Team9");
-        CHECK(aus.mitspieler[8].ort.x == doctest::Approx(18.0f).epsilon(0.02));
-        REQUIRE(aus.weltObjekte.size() == 1);
-        CHECK(aus.weltObjekte[0].benutztMaske == kiste.benutztMaske);
-        REQUIRE(aus.pings.size() == 10);
-        CHECK(aus.pings[9].spieler == 9);
-        REQUIRE(aus.sentries.size() == 1);
-        CHECK(aus.sentries[0].zielSpieler == 9);
-        CHECK(aus.sentries[0].prioSpielerId == 8);
+        const auto raw = packSnapshot(snap);
+        PacketSnapshot out;
+        REQUIRE(unpackSnapshot(raw.data(), raw.size(), out));
+        CHECK(out.waves.riskVotesMask == snap.waves.riskVotesMask);
+        CHECK(out.waves.riskRequired == 6);
+        REQUIRE(out.teammates.size() == 9);
+        CHECK(out.teammates[8].slot == 9);
+        CHECK(out.teammates[8].name == "Team9");
+        CHECK(out.teammates[8].pos.x == doctest::Approx(18.0f).epsilon(0.02));
+        REQUIRE(out.worldObjects.size() == 1);
+        CHECK(out.worldObjects[0].usedMask == box.usedMask);
+        REQUIRE(out.pings.size() == 10);
+        CHECK(out.pings[9].player == 9);
+        REQUIRE(out.sentries.size() == 1);
+        CHECK(out.sentries[0].targetPlayer == 9);
+        CHECK(out.sentries[0].prioPlayerId == 8);
     }
 
-    // 3. Echter lokaler KoopServer mit 10 Clients + 11. Client abgelehnt + Start + Snapshots mit 9 Mitspielern.
+    // 3. Real local CoopServer with 10 clients + 11th client rejected + start + snapshots with 9 teammates.
     {
-        KoopServer server(werte, true);
-        std::string fehler;
+        CoopServer server(values, true);
+        std::string error;
         constexpr std::uint16_t TEST_PORT_10 = 27929;
-        REQUIRE_MESSAGE(server.starte(TEST_PORT_10, &fehler), fehler);
+        REQUIRE_MESSAGE(server.start(TEST_PORT_10, &error), error);
 
-        std::array<NetzClient, MAX_KOOP_SPIELER> clients;
-        std::array<bool, MAX_KOOP_SPIELER> halloGesendet{};
-        std::array<bool, MAX_KOOP_SPIELER> willkommen{};
-        std::array<bool, MAX_KOOP_SPIELER> rundeGestartet{};
-        std::array<int, MAX_KOOP_SPIELER> geseheneMitspieler{};
-        for (int i = 0; i < MAX_KOOP_SPIELER; ++i) {
-            REQUIRE_MESSAGE(clients[static_cast<std::size_t>(i)].verbinde("127.0.0.1", TEST_PORT_10, &fehler), fehler);
+        std::array<NetClient, MAX_COOP_PLAYERS> clients;
+        std::array<bool, MAX_COOP_PLAYERS> helloSent{};
+        std::array<bool, MAX_COOP_PLAYERS> welcome{};
+        std::array<bool, MAX_COOP_PLAYERS> roundStarted{};
+        std::array<int, MAX_COOP_PLAYERS> seenTeammates{};
+        for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+            REQUIRE_MESSAGE(clients[static_cast<std::size_t>(i)].connect("127.0.0.1", TEST_PORT_10, &error), error);
         }
 
-        std::vector<NetzClient::Nachricht> msgs;
-        auto alleWillkommen = [&]() {
-            for (bool w : willkommen)
+        std::vector<NetClient::Message> msgs;
+        auto allWelcome = [&]() {
+            for (bool w : welcome)
                 if (!w) return false;
             return true;
         };
-        for (int schritt = 0; schritt < 600 && !alleWillkommen(); ++schritt) {
-            server.schritt();
-            for (int i = 0; i < MAX_KOOP_SPIELER; ++i) {
-                clients[static_cast<std::size_t>(i)].aktualisiere(msgs);
+        for (int step = 0; step < 600 && !allWelcome(); ++step) {
+            server.step();
+            for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+                clients[static_cast<std::size_t>(i)].poll(msgs);
                 for (const auto& m : msgs) {
-                    if (m.art == NetzClient::Nachricht::Art::Verbunden && !halloGesendet[static_cast<std::size_t>(i)]) {
-                        PaketHallo h;
-                        h.name = "Spieler" + std::to_string(i + 1);
+                    if (m.kind == NetClient::Message::Kind::Connected && !helloSent[static_cast<std::size_t>(i)]) {
+                        PacketHello h;
+                        h.name = "Player" + std::to_string(i + 1);
                         h.loadoutText = "primary=assault_rifle";
-                        clients[static_cast<std::size_t>(i)].sende(packeHallo(h), true);
-                        halloGesendet[static_cast<std::size_t>(i)] = true;
-                    } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Willkommen) {
-                        PaketWillkommen w;
-                        if (entpackeWillkommen(m.daten.data(), m.daten.size(), w) && w.angenommen) {
-                            willkommen[static_cast<std::size_t>(i)] = true;
+                        clients[static_cast<std::size_t>(i)].send(packHello(h), true);
+                        helloSent[static_cast<std::size_t>(i)] = true;
+                    } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Welcome) {
+                        PacketWelcome w;
+                        if (unpackWelcome(m.data.data(), m.data.size(), w) && w.accepted) {
+                            welcome[static_cast<std::size_t>(i)] = true;
                         }
                     }
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
-        REQUIRE(alleWillkommen());
-        CHECK(server.spielerAnzahl() == 10);
+        REQUIRE(allWelcome());
+        CHECK(server.playerCount() == 10);
 
-        // 11. Client muss sauber abgelehnt werden!
-        NetzClient elf;
-        REQUIRE_MESSAGE(elf.verbinde("127.0.0.1", TEST_PORT_10, &fehler), fehler);
-        bool elfHallo = false, elfAbgelehnt = false;
-        for (int schritt = 0; schritt < 400 && !elfAbgelehnt; ++schritt) {
-            server.schritt();
-            elf.aktualisiere(msgs);
+        // 11th client must be cleanly rejected!
+        NetClient eleven;
+        REQUIRE_MESSAGE(eleven.connect("127.0.0.1", TEST_PORT_10, &error), error);
+        bool elevenHello = false, elevenRejected = false;
+        for (int step = 0; step < 400 && !elevenRejected; ++step) {
+            server.step();
+            eleven.poll(msgs);
             for (const auto& m : msgs) {
-                if (m.art == NetzClient::Nachricht::Art::Verbunden && !elfHallo) {
-                    PaketHallo h;
-                    h.name = "Elfter";
-                    elf.sende(packeHallo(h), true);
-                    elfHallo = true;
-                } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Willkommen) {
-                    PaketWillkommen w;
-                    if (entpackeWillkommen(m.daten.data(), m.daten.size(), w) && !w.angenommen) {
-                        elfAbgelehnt = true;
+                if (m.kind == NetClient::Message::Kind::Connected && !elevenHello) {
+                    PacketHello h;
+                    h.name = "Eleventh";
+                    eleven.send(packHello(h), true);
+                    elevenHello = true;
+                } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Welcome) {
+                    PacketWelcome w;
+                    if (unpackWelcome(m.data.data(), m.data.size(), w) && !w.accepted) {
+                        elevenRejected = true;
                     }
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
-        CHECK(elfAbgelehnt);
-        elf.trenne();
+        CHECK(elevenRejected);
+        eleven.disconnect();
 
-        // Host startet Runde -> alle 10 bekommen RundeStart & Snapshot mit 9 Mitspielern!
-        PaketLobbyAktion start;
-        start.starten = true;
-        clients[0].sende(packeLobbyAktion(start), true);
+        // Host starts round -> all 10 receive RoundStart & Snapshot with 9 teammates!
+        PacketLobbyAction start;
+        start.start = true;
+        clients[0].send(packLobbyAction(start), true);
 
-        auto alle9Mitspieler = [&]() {
-            for (int i = 0; i < MAX_KOOP_SPIELER; ++i) {
-                if (!rundeGestartet[static_cast<std::size_t>(i)] || geseheneMitspieler[static_cast<std::size_t>(i)] != 9) {
+        auto all9Teammates = [&]() {
+            for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+                if (!roundStarted[static_cast<std::size_t>(i)] || seenTeammates[static_cast<std::size_t>(i)] != 9) {
                     return false;
                 }
             }
             return true;
         };
-        for (int schritt = 0; schritt < 600 && !alle9Mitspieler(); ++schritt) {
-            server.schritt();
-            for (int i = 0; i < MAX_KOOP_SPIELER; ++i) {
-                clients[static_cast<std::size_t>(i)].aktualisiere(msgs);
+        for (int step = 0; step < 600 && !all9Teammates(); ++step) {
+            server.step();
+            for (int i = 0; i < MAX_COOP_PLAYERS; ++i) {
+                clients[static_cast<std::size_t>(i)].poll(msgs);
                 for (const auto& m : msgs) {
-                    if (m.art != NetzClient::Nachricht::Art::Paket) continue;
-                    if (m.paketArt == PaketArt::RundeStart) {
-                        rundeGestartet[static_cast<std::size_t>(i)] = true;
-                    } else if (m.paketArt == PaketArt::Snapshot) {
-                        PaketSnapshot snap;
-                        if (entpackeSnapshot(m.daten.data(), m.daten.size(), snap)) {
-                            geseheneMitspieler[static_cast<std::size_t>(i)] = static_cast<int>(snap.mitspieler.size());
+                    if (m.kind != NetClient::Message::Kind::Packet) continue;
+                    if (m.packetKind == PacketKind::RoundStart) {
+                        roundStarted[static_cast<std::size_t>(i)] = true;
+                    } else if (m.packetKind == PacketKind::Snapshot) {
+                        PacketSnapshot snap;
+                        if (unpackSnapshot(m.data.data(), m.data.size(), snap)) {
+                            seenTeammates[static_cast<std::size_t>(i)] = static_cast<int>(snap.teammates.size());
                         }
                     }
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
-        CHECK(alle9Mitspieler());
+        CHECK(all9Teammates());
 
-        for (auto& c : clients) c.trenne();
-        server.stoppe();
+        for (auto& c : clients) c.disconnect();
+        server.stop();
     }
 }
 
-TEST_CASE("Koop Perk Sanitaeter: Helfer hebt Mitspieler doppelt so schnell auf (1,5 s statt 3 s)") {
+TEST_CASE("Co-op Medic perk: helper revives teammate twice as fast (1.5 s instead of 3 s)") {
     using namespace milly;
-    const auto basisWerte = testWerte();
-    auto werteDown = std::make_shared<Werte>(*basisWerte);
-    werteDown->handgranate.splitterAnzahl = 5;
-    werteDown->spieler.gesundheitMax = 60.0f;
-    werteDown->panzer.platten = 0;
+    const auto baseValues = testValues();
+    auto valuesDown = std::make_shared<Values>(*baseValues);
+    valuesDown->handGrenade.fragCount = 5;
+    valuesDown->player.maxHealth = 60.0f;
+    valuesDown->armor.plates = 0;
 
-    auto messeAufhebeTakte = [&](const Loadout& opferLo, const Loadout& helferLo, float& fortschrittBei45,
-                                 float& helferAnteilBei45) -> int {
-        Spiel spiel(baueIndustriegelaende(), werteDown, 77, opferLo);
-        spiel.aktiviereKoop(true);
-        REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Opfer", opferLo));
-        REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Helfer", helferLo));
-        spiel.stoppeWellen();
+    auto measureReviveTicks = [&](const Loadout& victimLo, const Loadout& helperLo, float& progressAt45,
+                                  float& helperProgressAt45) -> int {
+        Game game(buildIndustrialMap(), valuesDown, 77, victimLo);
+        game.enableCoop(true);
+        REQUIRE(game.addCoopPlayer(0, "Victim", victimLo));
+        REQUIRE(game.addCoopPlayer(1, "Helper", helperLo));
+        game.stopWaves();
 
-        std::array<bool, MAX_KOOP_SPIELER> aktiv{};
-        aktiv[0] = true;
-        aktiv[1] = true;
-        std::array<Eingabe, MAX_KOOP_SPIELER> e{};
+        std::array<bool, MAX_COOP_PLAYERS> active{};
+        active[0] = true;
+        active[1] = true;
+        std::array<Input, MAX_COOP_PLAYERS> e{};
 
-        // Spieler 0 kocht Splittergranaten in der Hand bis er am Boden liegt.
-        for (int g = 0; g < 5 && !spiel.zustandFuerSpieler(0).spieler.amBodenLiegt; ++g) {
-            e[0].tasten = TASTE_GRANATE;
-            for (int t = 0; t < 200 && !spiel.zustandFuerSpieler(0).spieler.amBodenLiegt; ++t) {
-                spiel.schrittKoop(e, aktiv);
+        // Player 0 cooks frag grenades in hand until downed.
+        for (int g = 0; g < 5 && !game.stateForPlayer(0).player.downed; ++g) {
+            e[0].buttons = BTN_GRENADE;
+            for (int t = 0; t < 200 && !game.stateForPlayer(0).player.downed; ++t) {
+                game.stepCoop(e, active);
             }
-            e[0].tasten = 0;
-            spiel.schrittKoop(e, aktiv);
+            e[0].buttons = 0;
+            game.stepCoop(e, active);
         }
-        REQUIRE(spiel.zustandFuerSpieler(0).spieler.amBodenLiegt);
+        REQUIRE(game.stateForPlayer(0).player.downed);
 
-        // Spieler 1 läuft in Aufheb-Reichweite an Spieler 0 heran.
+        // Player 1 runs within revive range of player 0.
         for (int t = 0; t < 120; ++t) {
-            const Vec3 o0 = spiel.zustandFuerSpieler(0).spieler.ort;
-            const Vec3 o1 = spiel.zustandFuerSpieler(1).spieler.ort;
-            if (laenge(o0 - o1) < 1.8f) break;
-            e[1].gier = std::atan2(o0.x - o1.x, o0.z - o1.z);
-            e[1].tasten = TASTE_VOR;
-            spiel.schrittKoop(e, aktiv);
+            const Vec3 p0 = game.stateForPlayer(0).player.pos;
+            const Vec3 p1 = game.stateForPlayer(1).player.pos;
+            if (length(p0 - p1) < 1.8f) break;
+            e[1].yaw = std::atan2(p0.x - p1.x, p0.z - p1.z);
+            e[1].buttons = BTN_FORWARD;
+            game.stepCoop(e, active);
         }
 
-        // Spieler 1 hält [E] (TASTE_PLATTE) und wir zählen die exakten Takte bis Spieler 0 wieder steht.
-        e[1].tasten = TASTE_PLATTE;
-        fortschrittBei45 = 0.0f;
-        helferAnteilBei45 = 0.0f;
+        // Player 1 holds [E] (BTN_PLATE) and we count the exact ticks until player 0 stands up again.
+        e[1].buttons = BTN_PLATE;
+        progressAt45 = 0.0f;
+        helperProgressAt45 = 0.0f;
         for (int t = 1; t <= 240; ++t) {
-            spiel.schrittKoop(e, aktiv);
+            game.stepCoop(e, active);
             if (t == 45) {
-                fortschrittBei45 = spiel.zustandFuerSpieler(0).spieler.aufhebeFortschritt;
-                helferAnteilBei45 = spiel.zustandFuerSpieler(1).spieler.hebeAufAnteil;
+                progressAt45 = game.stateForPlayer(0).player.reviveProgress;
+                helperProgressAt45 = game.stateForPlayer(1).player.revivingRatio;
             }
-            if (!spiel.zustandFuerSpieler(0).spieler.amBodenLiegt) {
+            if (!game.stateForPlayer(0).player.downed) {
                 return t;
             }
         }
         return -1;
     };
 
-    Loadout ohne;
-    Loadout mitSani;
-    mitSani.perks[2] = "medic";
+    Loadout without;
+    Loadout withMedic;
+    withMedic.perks[2] = "medic";
 
-    float fortschrittOhne45 = 0.0f, helferOhne45 = 0.0f;
-    const int takteOhne = messeAufhebeTakte(ohne, ohne, fortschrittOhne45, helferOhne45);
-    CHECK(takteOhne >= 179);
-    CHECK(takteOhne <= 182);
-    CHECK(fortschrittOhne45 == doctest::Approx(0.25f).epsilon(0.03));
-    CHECK(helferOhne45 == doctest::Approx(0.25f).epsilon(0.03));
+    float progressWithout45 = 0.0f, helperWithout45 = 0.0f;
+    const int ticksWithout = measureReviveTicks(without, without, progressWithout45, helperWithout45);
+    CHECK(ticksWithout >= 179);
+    CHECK(ticksWithout <= 182);
+    CHECK(progressWithout45 == doctest::Approx(0.25f).epsilon(0.03));
+    CHECK(helperWithout45 == doctest::Approx(0.25f).epsilon(0.03));
 
-    float fortschrittSani45 = 0.0f, helferSani45 = 0.0f;
-    const int takteMitSani = messeAufhebeTakte(ohne, mitSani, fortschrittSani45, helferSani45);
-    CHECK(takteMitSani >= 89);
-    CHECK(takteMitSani <= 92);
-    CHECK(fortschrittSani45 == doctest::Approx(0.50f).epsilon(0.03));
-    CHECK(helferSani45 == doctest::Approx(0.50f).epsilon(0.03));
-    CHECK(takteMitSani * 2 <= takteOhne + 2);
+    float progressMedic45 = 0.0f, helperMedic45 = 0.0f;
+    const int ticksWithMedic = measureReviveTicks(without, withMedic, progressMedic45, helperMedic45);
+    CHECK(ticksWithMedic >= 89);
+    CHECK(ticksWithMedic <= 92);
+    CHECK(progressMedic45 == doctest::Approx(0.50f).epsilon(0.03));
+    CHECK(helperMedic45 == doctest::Approx(0.50f).epsilon(0.03));
+    CHECK(ticksWithMedic * 2 <= ticksWithout + 2);
 
-    // Nur das Opfer hat „Sanitäter“, der Helfer nicht -> normale 3,0-s-Aufhebezeit!
-    float fortschrittNurOpfer45 = 0.0f, helferNurOpfer45 = 0.0f;
-    const int takteNurOpfer = messeAufhebeTakte(mitSani, ohne, fortschrittNurOpfer45, helferNurOpfer45);
-    CHECK(takteNurOpfer == takteOhne);
-    CHECK(fortschrittNurOpfer45 == doctest::Approx(0.25f).epsilon(0.03));
+    // Only the victim has "Medic", not the helper -> normal 3.0 s revive time!
+    float progressOnlyVictim45 = 0.0f, helperOnlyVictim45 = 0.0f;
+    const int ticksOnlyVictim = measureReviveTicks(withMedic, without, progressOnlyVictim45, helperOnlyVictim45);
+    CHECK(ticksOnlyVictim == ticksWithout);
+    CHECK(progressOnlyVictim45 == doctest::Approx(0.25f).epsilon(0.03));
 }
 
-TEST_CASE("Koop Killstreaks (Bug #8): strikte Spieler-Trennung (Overdrive persoenlich, UAV/Moerser mit Besitzer)") {
+TEST_CASE("Co-op killstreaks (Bug #8): strict player separation (Overdrive personal, UAV/Mortar with owner)") {
     using namespace milly;
-    auto w = std::make_shared<Werte>(*testWerte());
-    w->killstreaks.uavKills = 1;
-    w->killstreaks.moerserKills = 2;
-    w->killstreaks.overdriveKills = 3;
-    w->killstreaks.moerserVorwarnung = 0.30f;
-    w->killstreaks.moerserDauer = 0.40f;
+    auto v = std::make_shared<Values>(*testValues());
+    v->killstreaks.uavKills = 1;
+    v->killstreaks.mortarKills = 2;
+    v->killstreaks.overdriveKills = 3;
+    v->killstreaks.mortarWarning = 0.30f;
+    v->killstreaks.mortarDuration = 0.40f;
 
     Loadout lo;
-    Spiel spiel(baueIndustriegelaende(), w, 808, lo);
-    spiel.aktiviereKoop(true);
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Alpha", lo));
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Bravo", lo));
-    spiel.stoppeWellen();
+    Game game(buildIndustrialMap(), v, 808, lo);
+    game.enableCoop(true);
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    REQUIRE(game.addCoopPlayer(0, "Alpha", lo));
+    REQUIRE(game.addCoopPlayer(1, "Bravo", lo));
+    game.stopWaves();
 
-    std::array<bool, MAX_KOOP_SPIELER> aktiv{};
-    aktiv[0] = true;
-    aktiv[1] = true;
-    std::array<Eingabe, MAX_KOOP_SPIELER> e{};
-    // Beide Spieler schauen nach Norden (-Z, gier = PI) in den offenen Hof
-    const Vec3 o0 = spiel.zustandFuerSpieler(0).spieler.ort;
-    e[0].gier = PI;
-    e[0].neigung = -0.12f;
-    e[1].gier = PI;
-    e[1].neigung = 0.0f;
-    spiel.schrittKoop(e, aktiv);
+    std::array<bool, MAX_COOP_PLAYERS> active{};
+    active[0] = true;
+    active[1] = true;
+    std::array<Input, MAX_COOP_PLAYERS> e{};
+    // Both players look north (-Z, yaw = PI) into the open courtyard
+    const Vec3 p0 = game.stateForPlayer(0).player.pos;
+    e[0].yaw = PI;
+    e[0].pitch = -0.12f;
+    e[1].yaw = PI;
+    e[1].pitch = 0.0f;
+    game.stepCoop(e, active);
 
-    // Spieler 0 macht 3 Messer-Kills von hinten -> schaltet alle 3 Killstreaks nur für Spieler 0 frei.
+    // Player 0 gets 3 knife kills from behind -> unlocks all 3 killstreaks only for player 0.
     for (int k = 0; k < 3; ++k) {
-        const int g = spiel.setzeGegner(GegnerTyp::Soldat, o0 + Vec3{0.0f, 0.0f, -1.15f}, PI);
+        const int g = game.spawnEnemy(EnemyType::Soldier, p0 + Vec3{0.0f, 0.0f, -1.15f}, PI);
         REQUIRE(g >= 0);
-        e[0].tasten = TASTE_MESSER;
-        spiel.schrittKoop(e, aktiv);
-        e[0].tasten = 0;
-        for (int t = 0; t < static_cast<int>(w->messer.dauer * 60.0f) + 6; ++t) {
-            spiel.schrittKoop(e, aktiv);
+        e[0].buttons = BTN_KNIFE;
+        game.stepCoop(e, active);
+        e[0].buttons = 0;
+        for (int t = 0; t < static_cast<int>(v->knife.duration * 60.0f) + 6; ++t) {
+            game.stepCoop(e, active);
         }
     }
-    CHECK(spiel.zustandFuerSpieler(0).spieler.killstreak == 3);
-    CHECK((spiel.zustandFuerSpieler(0).spieler.streakBereitMaske & 0x7u) == 0x7u);
-    CHECK(spiel.zustandFuerSpieler(1).spieler.killstreak == 0);
-    CHECK(spiel.zustandFuerSpieler(1).spieler.streakBereitMaske == 0u);
+    CHECK(game.stateForPlayer(0).player.killstreak == 3);
+    CHECK((game.stateForPlayer(0).player.streakReadyMask & 0x7u) == 0x7u);
+    CHECK(game.stateForPlayer(1).player.killstreak == 0);
+    CHECK(game.stateForPlayer(1).player.streakReadyMask == 0u);
 
-    // 1) Spieler 0 löst UAV aus -> UavAktiv meldet spieler == 0, uavBesitzer == 0 (für alle sichtbar & eindeutig zugeordnet).
-    e[0].tasten = TASTE_STREAK_1;
-    spiel.schrittKoop(e, aktiv);
-    e[0].tasten = 0;
+    // 1) Player 0 triggers UAV -> UavActive reports player == 0, uavOwner == 0 (visible to all & clearly attributed).
+    e[0].buttons = BTN_STREAK_1;
+    game.stepCoop(e, active);
+    e[0].buttons = 0;
     bool uavEvOk = false;
-    for (const Ereignis& ev : spiel.ereignisse()) {
-        if (ev.art == EreignisArt::UavAktiv) {
-            CHECK(ev.spieler == 0);
+    for (const Event& ev : game.events()) {
+        if (ev.kind == EventKind::UavActive) {
+            CHECK(ev.player == 0);
             uavEvOk = true;
         }
     }
     CHECK(uavEvOk);
-    CHECK(spiel.zustandFuerSpieler(0).wellen.uavRest > 10.0f);
-    CHECK(spiel.zustandFuerSpieler(0).wellen.uavBesitzer == 0);
-    CHECK(spiel.zustandFuerSpieler(1).wellen.uavRest > 10.0f);
-    CHECK(spiel.zustandFuerSpieler(1).wellen.uavBesitzer == 0);
+    CHECK(game.stateForPlayer(0).waves.uavRemaining > 10.0f);
+    CHECK(game.stateForPlayer(0).waves.uavOwner == 0);
+    CHECK(game.stateForPlayer(1).waves.uavRemaining > 10.0f);
+    CHECK(game.stateForPlayer(1).waves.uavOwner == 0);
 
-    // 2) Spieler 0 fordert Mörserschlag an -> MoerserZiel::besitzer == 0, MoerserAnflug & MoerserEinschlag tragen spieler == 0.
-    e[0].tasten = TASTE_STREAK_2;
-    spiel.schrittKoop(e, aktiv);
-    REQUIRE(spiel.zustandFuerSpieler(0).spieler.moerserZielt);
-    REQUIRE(spiel.zustandFuerSpieler(0).spieler.moerserZielGueltig);
-    CHECK_FALSE(spiel.zustandFuerSpieler(1).spieler.moerserZielt);
-    e[0].tasten = TASTE_FEUERN;
-    spiel.schrittKoop(e, aktiv);
-    e[0].tasten = 0;
-    bool moerserAnflugOk = false;
-    for (const Ereignis& ev : spiel.ereignisse()) {
-        if (ev.art == EreignisArt::MoerserAnflug) {
-            CHECK(ev.spieler == 0);
-            moerserAnflugOk = true;
+    // 2) Player 0 calls Mortar Strike -> MortarTarget::owner == 0, MortarIncoming & MortarImpact carry player == 0.
+    e[0].buttons = BTN_STREAK_2;
+    game.stepCoop(e, active);
+    REQUIRE(game.stateForPlayer(0).player.mortarAiming);
+    REQUIRE(game.stateForPlayer(0).player.mortarTargetValid);
+    CHECK_FALSE(game.stateForPlayer(1).player.mortarAiming);
+    e[0].buttons = BTN_FIRE;
+    game.stepCoop(e, active);
+    e[0].buttons = 0;
+    bool mortarApproachOk = false;
+    for (const Event& ev : game.events()) {
+        if (ev.kind == EventKind::MortarIncoming) {
+            CHECK(ev.player == 0);
+            mortarApproachOk = true;
         }
     }
-    CHECK(moerserAnflugOk);
-    const auto z1Moerser = spiel.zustandFuerSpieler(1).moerserZiele;
-    REQUIRE_FALSE(z1Moerser.empty());
-    for (const MoerserZiel& mz : z1Moerser) {
-        CHECK(mz.besitzer == 0);
+    CHECK(mortarApproachOk);
+    const auto s1Mortar = game.stateForPlayer(1).mortarTargets;
+    REQUIRE_FALSE(s1Mortar.empty());
+    for (const MortarTarget& mz : s1Mortar) {
+        CHECK(mz.owner == 0);
     }
-    bool moerserEinschlagOk = false;
+    bool mortarImpactOk = false;
     for (int t = 0; t < 120; ++t) {
-        spiel.schrittKoop(e, aktiv);
-        for (const Ereignis& ev : spiel.ereignisse()) {
-            if (ev.art == EreignisArt::MoerserEinschlag) {
-                CHECK(ev.spieler == 0);
-                moerserEinschlagOk = true;
+        game.stepCoop(e, active);
+        for (const Event& ev : game.events()) {
+            if (ev.kind == EventKind::MortarImpact) {
+                CHECK(ev.player == 0);
+                mortarImpactOk = true;
             }
         }
     }
-    CHECK(moerserEinschlagOk);
+    CHECK(mortarImpactOk);
 
-    // 3) Beide Spieler schießen kurz Munition an, dann löst Spieler 0 Kampf-Overdrive aus:
-    //    NUR Spieler 0 bekommt Overdrive-Timer, Buff-Bit & Magazin-Auffüllung; Spieler 1 bleibt komplett unberührt!
-    e[0].tasten = TASTE_FEUERN;
-    e[1].tasten = TASTE_FEUERN;
-    for (int t = 0; t < 10; ++t) spiel.schrittKoop(e, aktiv);
-    e[0].tasten = 0;
-    e[1].tasten = 0;
-    spiel.schrittKoop(e, aktiv);
-    const int mun1Vorher = spiel.zustandFuerSpieler(1).waffe.munition;
-    const int mag1 = spiel.zustandFuerSpieler(1).waffe.magazin;
-    REQUIRE(mun1Vorher < mag1);
+    // 3) Both players fire a few rounds, then player 0 triggers Combat Overdrive:
+    //    ONLY player 0 gets Overdrive timer, buff bit & magazine refill; player 1 remains completely untouched!
+    e[0].buttons = BTN_FIRE;
+    e[1].buttons = BTN_FIRE;
+    for (int t = 0; t < 10; ++t) game.stepCoop(e, active);
+    e[0].buttons = 0;
+    e[1].buttons = 0;
+    game.stepCoop(e, active);
+    const int ammo1Before = game.stateForPlayer(1).weapon.ammo;
+    const int mag1 = game.stateForPlayer(1).weapon.magazine;
+    REQUIRE(ammo1Before < mag1);
 
-    e[0].tasten = TASTE_STREAK_3;
-    spiel.schrittKoop(e, aktiv);
-    e[0].tasten = 0;
+    e[0].buttons = BTN_STREAK_3;
+    game.stepCoop(e, active);
+    e[0].buttons = 0;
     bool odEvOk = false;
-    for (const Ereignis& ev : spiel.ereignisse()) {
-        if (ev.art == EreignisArt::OverdriveAktiv) {
-            CHECK(ev.spieler == 0);
+    for (const Event& ev : game.events()) {
+        if (ev.kind == EventKind::OverdriveActive) {
+            CHECK(ev.player == 0);
             odEvOk = true;
         }
     }
     CHECK(odEvOk);
-    const SpielZustand z0Od = spiel.zustandFuerSpieler(0);
-    const SpielZustand z1Od = spiel.zustandFuerSpieler(1);
-    CHECK(z0Od.spieler.overdriveRest > 10.0f);
-    CHECK((z0Od.spieler.buffMaske & 4u) != 0u);
-    CHECK(z0Od.waffe.munition == z0Od.waffe.magazin);
-    // Spieler 1 darf KEINERLEI Overdrive-Effekt erhalten!
-    CHECK(z1Od.spieler.overdriveRest == doctest::Approx(0.0f));
-    CHECK((z1Od.spieler.buffMaske & 4u) == 0u);
-    CHECK(z1Od.waffe.munition == mun1Vorher);
+    const GameState s0Od = game.stateForPlayer(0);
+    const GameState s1Od = game.stateForPlayer(1);
+    CHECK(s0Od.player.overdriveRemaining > 10.0f);
+    CHECK((s0Od.player.buffMask & 4u) != 0u);
+    CHECK(s0Od.weapon.ammo == s0Od.weapon.magazine);
+    // Player 1 must receive NO Overdrive effect whatsoever!
+    CHECK(s1Od.player.overdriveRemaining == doctest::Approx(0.0f));
+    CHECK((s1Od.player.buffMask & 4u) == 0u);
+    CHECK(s1Od.weapon.ammo == ammo1Before);
 }
 
-TEST_CASE("Koop Late-Join: Kampf-Einstieg lebend mit Schutz, sicherer Spawn, Hardcore-Panzerung & 10/10-Voll") {
+TEST_CASE("Co-op late-join: combat entry alive with protection, safe spawn, Hardcore armor & 10/10 full") {
     using namespace milly;
-    Werte w = *testWerte();
-    w.wellen.vorbereitung = 0.05f;
-    auto werte = std::make_shared<const Werte>(w);
+    Values v = *testValues();
+    v.waves.prepTime = 0.05f;
+    auto values = std::make_shared<const Values>(v);
     Loadout lo;
 
-    // 1. Spielkern: Hardcore-Panzerung wird nicht doppelt halbiert; Kampf-Nachjoiner spawnt lebend mit Schutz und sicherem Punkt.
+    // 1. Game core: Hardcore armor is not halved twice; combat late-joiner spawns alive with protection and safe spot.
     {
-        Spiel spiel(baueIndustriegelaende(), werte, 1301, lo);
-        spiel.aktiviereKoop(true);
-        spiel.setzeHardcore(true);
-        REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Host", lo, false));
-        const float erwartetPanzer = static_cast<float>(w.panzer.platten) * w.panzer.punkteProPlatte * w.hardcore.spielerPanzerFaktor;
-        CHECK(spiel.zustandFuerSpieler(0).spieler.panzerungMax == doctest::Approx(erwartetPanzer));
-        CHECK(spiel.zustandFuerSpieler(0).spieler.panzerung == doctest::Approx(erwartetPanzer));
+        Game game(buildIndustrialMap(), values, 1301, lo);
+        game.enableCoop(true);
+        game.setHardcore(true);
+        REQUIRE(game.addCoopPlayer(0, "Host", lo, false));
+        const float expectedArmor = static_cast<float>(v.armor.plates) * v.armor.pointsPerPlate * v.hardcore.playerArmorFactor;
+        CHECK(game.stateForPlayer(0).player.armorMax == doctest::Approx(expectedArmor));
+        CHECK(game.stateForPlayer(0).player.armor == doctest::Approx(expectedArmor));
 
-        // In Welle 1 (Kampf) wechseln und Host weg vom Startpunkt + Gegner & Feuer direkt auf dem Startpunkt platzieren.
-        spiel.starteWelle(1);
-        REQUIRE(spiel.zustand().wellen.phase == WellenPhase::Kampf);
-        std::array<Eingabe, MAX_KOOP_SPIELER> eing{};
-        std::array<bool, MAX_KOOP_SPIELER> aktiv{};
-        aktiv[0] = true;
-        eing[0].tasten = TASTE_VOR | TASTE_SPRINTEN;
-        for (int t = 0; t < 180; ++t) spiel.schrittKoop(eing, aktiv);
-        eing[0].tasten = 0;
-        const Vec3 startOrt = spiel.karte().spielerStart;
-        spiel.setzeGegner(GegnerTyp::Stuermer, startOrt + Vec3{1.4f, 0.0f, 0.0f}, 0.0f);
-        Feuerfeld ff;
-        ff.ort = startOrt;
+        // Switch to wave 1 (Combat) and move host away from start + place enemy & fire directly on start point.
+        game.startWave(1);
+        REQUIRE(game.state().waves.phase == WavePhase::Combat);
+        std::array<Input, MAX_COOP_PLAYERS> inputs{};
+        std::array<bool, MAX_COOP_PLAYERS> active{};
+        active[0] = true;
+        inputs[0].buttons = BTN_FORWARD | BTN_SPRINT;
+        for (int t = 0; t < 180; ++t) game.stepCoop(inputs, active);
+        inputs[0].buttons = 0;
+        const Vec3 startPos = game.map().playerSpawn;
+        game.spawnEnemy(EnemyType::Rusher, startPos + Vec3{1.4f, 0.0f, 0.0f}, 0.0f);
+        FireField ff;
+        ff.pos = startPos;
         ff.radius = 4.0f;
-        ff.dauer = 10.0f;
-        spiel.zustandVeraenderbar().feuerfelder.push_back(ff);
+        ff.duration = 10.0f;
+        game.mutableState().fireZones.push_back(ff);
 
-        // Nachjoiner betritt laufende Welle 1 lebend -> sicherer Spawn außerhalb des Feuers + Einstiegsschutz >= 4 s!
-        REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Nachjoiner", lo, false));
-        const SpielZustand z1 = spiel.zustandFuerSpieler(1);
-        CHECK_FALSE(z1.spieler.tot);
-        CHECK_FALSE(z1.spieler.ausgeblutet);
-        CHECK(z1.spieler.gesundheit == doctest::Approx(w.spieler.gesundheitMax * w.hardcore.spielerHpFaktor));
-        CHECK(z1.spieler.panzerungMax == doctest::Approx(erwartetPanzer));
-        CHECK(z1.spieler.aufhebSchutzRest >= 4.0f);
-        CHECK(laenge(Vec3{z1.spieler.ort.x - startOrt.x, 0.0f, z1.spieler.ort.z - startOrt.z}) > 4.5f);
+        // Late-joiner enters ongoing wave 1 alive -> safe spawn outside fire + entry protection >= 4 s!
+        REQUIRE(game.addCoopPlayer(1, "LateJoiner", lo, false));
+        const GameState s1 = game.stateForPlayer(1);
+        CHECK_FALSE(s1.player.dead);
+        CHECK_FALSE(s1.player.bledOut);
+        CHECK(s1.player.health == doctest::Approx(v.player.maxHealth * v.hardcore.playerHpFactor));
+        CHECK(s1.player.armorMax == doctest::Approx(expectedArmor));
+        CHECK(s1.player.reviveShieldRemaining >= 4.0f);
+        CHECK(length(Vec3{s1.player.pos.x - startPos.x, 0.0f, s1.player.pos.z - startPos.z}) > 4.5f);
     }
 
-    // 2. Lokaler KoopServer (10/10 voll -> Fehlermeldung nennt „maximal 10 Spieler“, Nachjoiner im Kampf sofort aktiv).
+    // 2. Local CoopServer (10/10 full -> error message mentions "max 10 players", late-joiner in combat immediately active).
     {
-        KoopServer server(werte, true);
-        std::string fehler;
+        CoopServer server(values, true);
+        std::string error;
         constexpr std::uint16_t TEST_PORT_LJ = 27931;
-        REQUIRE_MESSAGE(server.starte(TEST_PORT_LJ, &fehler), fehler);
+        REQUIRE_MESSAGE(server.start(TEST_PORT_LJ, &error), error);
 
-        NetzClient host;
-        REQUIRE_MESSAGE(host.verbinde("127.0.0.1", TEST_PORT_LJ, &fehler), fehler);
-        bool hostHallo = false, hostWillk = false, hostStart = false, hostKampf = false;
-        std::uint64_t hostSaat = 0;
-        std::vector<NetzClient::Nachricht> msgs;
-        for (int i = 0; i < 300 && !hostKampf; ++i) {
-            server.schritt();
-            host.aktualisiere(msgs);
+        NetClient host;
+        REQUIRE_MESSAGE(host.connect("127.0.0.1", TEST_PORT_LJ, &error), error);
+        bool hostHello = false, hostWelc = false, hostStart = false, hostCombat = false;
+        std::uint64_t hostSeed = 0;
+        std::vector<NetClient::Message> msgs;
+        for (int i = 0; i < 300 && !hostCombat; ++i) {
+            server.step();
+            host.poll(msgs);
             for (const auto& m : msgs) {
-                if (m.art == NetzClient::Nachricht::Art::Verbunden && !hostHallo) {
-                    PaketHallo h;
+                if (m.kind == NetClient::Message::Kind::Connected && !hostHello) {
+                    PacketHello h;
                     h.name = "Host";
                     h.loadoutText = "primary=assault_rifle";
-                    host.sende(packeHallo(h), true);
-                    hostHallo = true;
-                } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Willkommen) {
-                    hostWillk = true;
-                } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::RundeStart) {
-                    PaketRundeStart rs;
-                    if (entpackeRundeStart(m.daten.data(), m.daten.size(), rs)) hostSaat = rs.saat;
-                } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Snapshot) {
-                    PaketSnapshot sn;
-                    if (entpackeSnapshot(m.daten.data(), m.daten.size(), sn) && sn.wellen.phase == WellenPhase::Kampf) {
-                        hostKampf = true;
+                    host.send(packHello(h), true);
+                    hostHello = true;
+                } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Welcome) {
+                    hostWelc = true;
+                } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::RoundStart) {
+                    PacketRoundStart rs;
+                    if (unpackRoundStart(m.data.data(), m.data.size(), rs)) hostSeed = rs.seed;
+                } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Snapshot) {
+                    PacketSnapshot sn;
+                    if (unpackSnapshot(m.data.data(), m.data.size(), sn) && sn.waves.phase == WavePhase::Combat) {
+                        hostCombat = true;
                     }
                 }
             }
-            if (hostWillk && !hostStart) {
-                PaketLobbyAktion a;
-                a.starten = true;
-                host.sende(packeLobbyAktion(a), true);
+            if (hostWelc && !hostStart) {
+                PacketLobbyAction a;
+                a.start = true;
+                host.send(packLobbyAction(a), true);
                 hostStart = true;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
-        REQUIRE(hostKampf);
-        REQUIRE(hostSaat != 0);
+        REQUIRE(hostCombat);
+        REQUIRE(hostSeed != 0);
 
-        // 9 Nachjoiner treten der laufenden Welle bei (insgesamt 10/10) -> alle sofort lebend mit Schutz & gleicher Saat!
-        std::array<NetzClient, MAX_KOOP_SPIELER - 1> spaete;
-        std::array<bool, MAX_KOOP_SPIELER - 1> hallo{};
-        std::array<bool, MAX_KOOP_SPIELER - 1> aktivImKampf{};
-        for (int k = 0; k < MAX_KOOP_SPIELER - 1; ++k) {
-            REQUIRE_MESSAGE(spaete[static_cast<std::size_t>(k)].verbinde("127.0.0.1", TEST_PORT_LJ, &fehler), fehler);
+        // 9 late-joiners join the ongoing wave (total 10/10) -> all immediately alive with protection & same seed!
+        std::array<NetClient, MAX_COOP_PLAYERS - 1> late;
+        std::array<bool, MAX_COOP_PLAYERS - 1> hello{};
+        std::array<bool, MAX_COOP_PLAYERS - 1> activeInCombat{};
+        for (int k = 0; k < MAX_COOP_PLAYERS - 1; ++k) {
+            REQUIRE_MESSAGE(late[static_cast<std::size_t>(k)].connect("127.0.0.1", TEST_PORT_LJ, &error), error);
         }
-        auto alleAktiv = [&]() {
-            for (bool a : aktivImKampf)
+        auto allActive = [&]() {
+            for (bool a : activeInCombat)
                 if (!a) return false;
             return true;
         };
-        for (int i = 0; i < 600 && !alleAktiv(); ++i) {
-            server.schritt();
-            host.aktualisiere(msgs);
-            for (int k = 0; k < MAX_KOOP_SPIELER - 1; ++k) {
-                spaete[static_cast<std::size_t>(k)].aktualisiere(msgs);
+        for (int i = 0; i < 600 && !allActive(); ++i) {
+            server.step();
+            host.poll(msgs);
+            for (int k = 0; k < MAX_COOP_PLAYERS - 1; ++k) {
+                late[static_cast<std::size_t>(k)].poll(msgs);
                 for (const auto& m : msgs) {
-                    if (m.art == NetzClient::Nachricht::Art::Verbunden && !hallo[static_cast<std::size_t>(k)]) {
-                        PaketHallo h;
+                    if (m.kind == NetClient::Message::Kind::Connected && !hello[static_cast<std::size_t>(k)]) {
+                        PacketHello h;
                         h.name = "Late" + std::to_string(k + 1);
                         h.loadoutText = "primary=mp";
-                        spaete[static_cast<std::size_t>(k)].sende(packeHallo(h), true);
-                        hallo[static_cast<std::size_t>(k)] = true;
-                    } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::RundeStart) {
-                        PaketRundeStart rs;
-                        if (entpackeRundeStart(m.daten.data(), m.daten.size(), rs)) {
-                            CHECK(rs.saat == hostSaat);
+                        late[static_cast<std::size_t>(k)].send(packHello(h), true);
+                        hello[static_cast<std::size_t>(k)] = true;
+                    } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::RoundStart) {
+                        PacketRoundStart rs;
+                        if (unpackRoundStart(m.data.data(), m.data.size(), rs)) {
+                            CHECK(rs.seed == hostSeed);
                         }
-                    } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Snapshot) {
-                        PaketSnapshot sn;
-                        if (entpackeSnapshot(m.daten.data(), m.daten.size(), sn) && !sn.spieler.ausgeblutet && !sn.spieler.tot &&
-                            sn.spieler.aufhebSchutzRest > 0.0f) {
-                            aktivImKampf[static_cast<std::size_t>(k)] = true;
+                    } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Snapshot) {
+                        PacketSnapshot sn;
+                        if (unpackSnapshot(m.data.data(), m.data.size(), sn) && !sn.player.bledOut && !sn.player.dead &&
+                            sn.player.reviveShieldRemaining > 0.0f) {
+                            activeInCombat[static_cast<std::size_t>(k)] = true;
                         }
                     }
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
-        CHECK(alleAktiv());
-        CHECK(server.spielerAnzahl() == MAX_KOOP_SPIELER);
+        CHECK(allActive());
+        CHECK(server.playerCount() == MAX_COOP_PLAYERS);
 
-        // 11. Spieler in voller laufender Runde wird mit „maximal 10 Spieler“ abgelehnt!
-        NetzClient elf;
-        REQUIRE_MESSAGE(elf.verbinde("127.0.0.1", TEST_PORT_LJ, &fehler), fehler);
-        bool elfHallo = false, elfAbgelehnt = false;
-        std::string elfGrund;
-        for (int i = 0; i < 300 && !elfAbgelehnt; ++i) {
-            server.schritt();
-            elf.aktualisiere(msgs);
+        // 11th player in full ongoing round is rejected with "maximal 10 Spieler"!
+        NetClient eleven;
+        REQUIRE_MESSAGE(eleven.connect("127.0.0.1", TEST_PORT_LJ, &error), error);
+        bool elevenHello = false, elevenRejected = false;
+        std::string elevenReason;
+        for (int i = 0; i < 300 && !elevenRejected; ++i) {
+            server.step();
+            eleven.poll(msgs);
             for (const auto& m : msgs) {
-                if (m.art == NetzClient::Nachricht::Art::Verbunden && !elfHallo) {
-                    PaketHallo h;
-                    h.name = "Elfter";
-                    elf.sende(packeHallo(h), true);
-                    elfHallo = true;
-                } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Willkommen) {
-                    PaketWillkommen wk;
-                    if (entpackeWillkommen(m.daten.data(), m.daten.size(), wk) && !wk.angenommen) {
-                        elfAbgelehnt = true;
-                        elfGrund = wk.grund;
+                if (m.kind == NetClient::Message::Kind::Connected && !elevenHello) {
+                    PacketHello h;
+                    h.name = "Eleventh";
+                    eleven.send(packHello(h), true);
+                    elevenHello = true;
+                } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Welcome) {
+                    PacketWelcome wk;
+                    if (unpackWelcome(m.data.data(), m.data.size(), wk) && !wk.accepted) {
+                        elevenRejected = true;
+                        elevenReason = wk.reason;
                     }
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
-        CHECK(elfAbgelehnt);
-        CHECK(elfGrund.find("maximal 10 Spieler") != std::string::npos);
+        CHECK(elevenRejected);
+        CHECK(elevenReason.find("maximum 10 players") != std::string::npos);
 
-        elf.trenne();
-        for (auto& c : spaete) c.trenne();
-        host.trenne();
-        server.stoppe();
+        eleven.disconnect();
+        for (auto& c : late) c.disconnect();
+        host.disconnect();
+        server.stop();
     }
 }

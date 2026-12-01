@@ -1,5 +1,5 @@
-// Tests für Diagnose-Anonymisierung, DiagnoseSpeicher (Rate-Limit, Rotation, Validierung)
-// und den anonymen HTTP-Endpunkt POST /api/diagnostics ohne Bearer-Token.
+// Tests for diagnostics anonymization, DiagnosticsStore (rate limit, rotation, validation),
+// and the anonymous HTTP endpoint POST /api/diagnostics without a Bearer token.
 #include "core/diagnostics_memory.h"
 #include "core/account.h"
 #include "core/account_api.h"
@@ -34,28 +34,28 @@ using namespace milly;
 
 namespace {
 
-struct TempOrdnerDiag {
-    std::filesystem::path pfad;
-    explicit TempOrdnerDiag(const char* name) {
+struct TempDiagDir {
+    std::filesystem::path path;
+    explicit TempDiagDir(const char* name) {
         const auto t = std::chrono::steady_clock::now().time_since_epoch().count();
-        pfad = std::filesystem::temp_directory_path() / (std::string("milly_diag_") + name + "_" + std::to_string(t));
-        std::filesystem::create_directories(pfad);
+        path = std::filesystem::temp_directory_path() / (std::string("milly_diag_") + name + "_" + std::to_string(t));
+        std::filesystem::create_directories(path);
     }
-    ~TempOrdnerDiag() {
+    ~TempDiagDir() {
         std::error_code ec;
-        std::filesystem::remove_all(pfad, ec);
+        std::filesystem::remove_all(path, ec);
     }
 };
 
-struct TestHttpAnt {
+struct TestHttpReply {
     int status = 0;
     std::string body;
 };
 
-TestHttpAnt sendeTestHttp(std::uint16_t port, const std::string& methode, const std::string& pfad,
-                          const std::string& body = {}) {
-    TestHttpAnt res;
-    REQUIRE(netzInitialisiere());
+TestHttpReply sendTestHttp(std::uint16_t port, const std::string& method, const std::string& path,
+                           const std::string& body = {}) {
+    TestHttpReply res;
+    REQUIRE(netInit());
 #ifdef _WIN32
     SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     REQUIRE(s != INVALID_SOCKET);
@@ -63,47 +63,47 @@ TestHttpAnt sendeTestHttp(std::uint16_t port, const std::string& methode, const 
     int s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     REQUIRE(s >= 0);
 #endif
-    sockaddr_in adr{};
-    adr.sin_family = AF_INET;
-    adr.sin_port = htons(port);
-    ::inet_pton(AF_INET, "127.0.0.1", &adr.sin_addr);
-    REQUIRE(::connect(s, reinterpret_cast<const sockaddr*>(&adr), sizeof adr) == 0);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    REQUIRE(::connect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof addr) == 0);
 
-    std::string req = methode + " " + pfad + " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n";
+    std::string req = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n";
     req += "Content-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
 
-    std::size_t gesendet = 0;
-    while (gesendet < req.size()) {
-        const int n = static_cast<int>(::send(s, req.data() + gesendet, static_cast<int>(req.size() - gesendet), 0));
+    std::size_t sent = 0;
+    while (sent < req.size()) {
+        const int n = static_cast<int>(::send(s, req.data() + sent, static_cast<int>(req.size() - sent), 0));
         REQUIRE(n > 0);
-        gesendet += static_cast<std::size_t>(n);
+        sent += static_cast<std::size_t>(n);
     }
 
-    std::string roh;
+    std::string raw;
     char buf[2048];
     for (;;) {
         const int n = static_cast<int>(::recv(s, buf, sizeof buf, 0));
         if (n <= 0) break;
-        roh.append(buf, static_cast<std::size_t>(n));
+        raw.append(buf, static_cast<std::size_t>(n));
     }
 #ifdef _WIN32
     closesocket(s);
 #else
     ::close(s);
 #endif
-    netzBeende();
+    netShutdown();
 
-    const std::size_t sp = roh.find(' ');
-    if (sp != std::string::npos) res.status = std::atoi(roh.c_str() + sp + 1);
-    const std::size_t trenner = roh.find("\r\n\r\n");
-    if (trenner != std::string::npos) res.body = roh.substr(trenner + 4);
+    const std::size_t sp = raw.find(' ');
+    if (sp != std::string::npos) res.status = std::atoi(raw.c_str() + sp + 1);
+    const std::size_t sep = raw.find("\r\n\r\n");
+    if (sep != std::string::npos) res.body = raw.substr(sep + 4);
     return res;
 }
 
 } // namespace
 
-TEST_CASE("Diagnose: Anonymisierung maskiert Benutzerpfade, Kontonamen und Tokens sauber") {
-    const std::string roh =
+TEST_CASE("Diagnostics: anonymization masks user paths, account names, and tokens cleanly") {
+    const std::string raw =
         "Pfad1: C:\\Users\\Ammar\\Desktop\\milly\\Milly.exe\n"
         "Pfad2: d:/users/KumpelName/AppData/Local\n"
         "Online-Konto aktiv: KumpelName (Spielerlevel 12, 4800 XP)\n"
@@ -113,121 +113,121 @@ TEST_CASE("Diagnose: Anonymisierung maskiert Benutzerpfade, Kontonamen und Token
         "token = \"noch_ein_geheimnis\"\n"
         "GPU: NVIDIA GeForce RTX 4080 | Phase=frame_zeichnen_3d | Milly.exe + 0x1234\n";
 
-    const std::string sauber = anonymisiereDiagnoseText(roh);
-    CHECK(sauber.find("Ammar") == std::string::npos);
-    CHECK(sauber.find("KumpelName") == std::string::npos);
-    CHECK(sauber.find("NeuerName99") == std::string::npos);
-    CHECK(sauber.find("sehr_geheimes_token_12345") == std::string::npos);
-    CHECK(sauber.find("noch_ein_geheimnis") == std::string::npos);
+    const std::string clean = anonymizeDiagnosticsText(raw);
+    CHECK(clean.find("Ammar") == std::string::npos);
+    CHECK(clean.find("KumpelName") == std::string::npos);
+    CHECK(clean.find("NeuerName99") == std::string::npos);
+    CHECK(clean.find("sehr_geheimes_token_12345") == std::string::npos);
+    CHECK(clean.find("noch_ein_geheimnis") == std::string::npos);
 
-    CHECK(sauber.find("<USER>\\Desktop\\milly\\Milly.exe") != std::string::npos);
-    CHECK(sauber.find("<USER>/AppData/Local") != std::string::npos);
-    CHECK(sauber.find("Online-Konto aktiv: <ANONYMOUS> (Spielerlevel 12, 4800 XP)") != std::string::npos);
-    CHECK(sauber.find("Angemeldet als <ANONYMOUS>") != std::string::npos);
-    CHECK(sauber.find("Benutzername geändert zu <ANONYMOUS>") != std::string::npos);
-    CHECK(sauber.find("Bearer <REDACTED>") != std::string::npos);
-    CHECK(sauber.find("token = \"<REDACTED>\"") != std::string::npos);
-    CHECK(sauber.find("GPU: NVIDIA GeForce RTX 4080 | Phase=frame_zeichnen_3d | Milly.exe + 0x1234") != std::string::npos);
+    CHECK(clean.find("<USER>\\Desktop\\milly\\Milly.exe") != std::string::npos);
+    CHECK(clean.find("<USER>/AppData/Local") != std::string::npos);
+    CHECK(clean.find("Online-Konto aktiv: <ANONYMOUS> (Spielerlevel 12, 4800 XP)") != std::string::npos);
+    CHECK(clean.find("Angemeldet als <ANONYMOUS>") != std::string::npos);
+    CHECK(clean.find("Benutzername geändert zu <ANONYMOUS>") != std::string::npos);
+    CHECK(clean.find("Bearer <REDACTED>") != std::string::npos);
+    CHECK(clean.find("token = \"<REDACTED>\"") != std::string::npos);
+    CHECK(clean.find("GPU: NVIDIA GeForce RTX 4080 | Phase=frame_zeichnen_3d | Milly.exe + 0x1234") != std::string::npos);
 }
 
-TEST_CASE("Diagnose: DiagnoseSpeicher validiert, anonymisiert ohne IP, limitiert und rotiert") {
-    TempOrdnerDiag tmp("speicher");
-    DiagnoseSpeicher speicher(tmp.pfad.string(), true);
+TEST_CASE("Diagnostics: DiagnosticsStore validates, anonymizes without IP, rate-limits, and rotates") {
+    TempDiagDir tmp("store");
+    DiagnosticsStore store(tmp.path.string(), true);
 
-    DiagnoseEingang ein;
-    ein.typ = "ungueltig";
-    ein.bericht = "Test";
+    DiagnosticsEntry entry;
+    entry.type = "invalid";
+    entry.report = "Test";
     int code = 0;
-    std::string fehler;
-    CHECK_FALSE(speicher.speichereBericht(ein, "1.2.3.4", nullptr, &fehler, &code));
+    std::string err;
+    CHECK_FALSE(store.saveReport(entry, "1.2.3.4", nullptr, &err, &code));
     CHECK(code == 400);
 
-    ein.typ = "crash";
-    ein.bericht.clear();
-    CHECK_FALSE(speicher.speichereBericht(ein, "1.2.3.4", nullptr, &fehler, &code));
+    entry.type = "crash";
+    entry.report.clear();
+    CHECK_FALSE(store.saveReport(entry, "1.2.3.4", nullptr, &err, &code));
     CHECK(code == 400);
 
-    ein.bericht.assign(65 * 1024, 'A');
-    CHECK_FALSE(speicher.speichereBericht(ein, "1.2.3.4", nullptr, &fehler, &code));
+    entry.report.assign(65 * 1024, 'A');
+    CHECK_FALSE(store.saveReport(entry, "1.2.3.4", nullptr, &err, &code));
     CHECK(code == 413);
 
-    // Gültige Typen + Anonymisierung + keine IP auf Platte.
-    ein.typ = "freeze";
-    ein.version = "Stand 20261127";
-    ein.sitzung = "ab12cd34";
-    ein.bericht = "C:\\Users\\GeheimerFreund\\Milly.exe\nOnline-Konto aktiv: GeheimerFreund (Lv 3)";
-    std::string datei;
-    REQUIRE(speicher.speichereBericht(ein, "203.0.113.77", &datei, &fehler, &code));
+    // Valid types + anonymization + no IP on disk.
+    entry.type = "freeze";
+    entry.version = "Build 20261127";
+    entry.session = "ab12cd34";
+    entry.report = "C:\\Users\\SecretFriend\\Milly.exe\nOnline-Konto aktiv: SecretFriend (Lv 3)";
+    std::string file;
+    REQUIRE(store.saveReport(entry, "203.0.113.77", &file, &err, &code));
     CHECK(code == 200);
-    CHECK_FALSE(datei.empty());
+    CHECK_FALSE(file.empty());
 
-    const std::filesystem::path voll = tmp.pfad / "diagnostics" / datei;
-    REQUIRE(std::filesystem::exists(voll));
-    std::ifstream in(voll, std::ios::binary);
-    const std::string inhalt((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    CHECK(inhalt.find("203.0.113.77") == std::string::npos);
-    CHECK(inhalt.find("GeheimerFreund") == std::string::npos);
-    CHECK(inhalt.find("<USER>\\Milly.exe") != std::string::npos);
-    CHECK(inhalt.find("Online-Konto aktiv: <ANONYMOUS> (Lv 3)") != std::string::npos);
+    const std::filesystem::path fullPath = tmp.path / "diagnostics" / file;
+    REQUIRE(std::filesystem::exists(fullPath));
+    std::ifstream in(fullPath, std::ios::binary);
+    const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(content.find("203.0.113.77") == std::string::npos);
+    CHECK(content.find("SecretFriend") == std::string::npos);
+    CHECK(content.find("<USER>\\Milly.exe") != std::string::npos);
+    CHECK(content.find("Online-Konto aktiv: <ANONYMOUS> (Lv 3)") != std::string::npos);
 
-    // Rate-Limit pro IP (20/h): 19 weitere klappen, der 21. gibt 429.
+    // Rate limit per IP (20/h): 19 more succeed, the 21st returns 429.
     for (int i = 0; i < 19; ++i) {
-        REQUIRE(speicher.speichereBericht(ein, "203.0.113.77", nullptr, &fehler, &code));
+        REQUIRE(store.saveReport(entry, "203.0.113.77", nullptr, &err, &code));
     }
-    CHECK_FALSE(speicher.speichereBericht(ein, "203.0.113.77", nullptr, &fehler, &code));
+    CHECK_FALSE(store.saveReport(entry, "203.0.113.77", nullptr, &err, &code));
     CHECK(code == 429);
 
-    // Rotation > 200 Dateien.
-    TempOrdnerDiag tmpRot("rot");
-    DiagnoseSpeicher rotSpeicher(tmpRot.pfad.string(), false);
+    // Rotation > 200 files.
+    TempDiagDir tmpRot("rot");
+    DiagnosticsStore rotStore(tmpRot.path.string(), false);
     for (int i = 0; i < 205; ++i) {
-        ein.typ = (i % 2 == 0) ? "exception" : "unexpected_exit";
-        REQUIRE(rotSpeicher.speichereBericht(ein, "127.0.0.1", nullptr, &fehler, &code));
+        entry.type = (i % 2 == 0) ? "exception" : "unexpected_exit";
+        REQUIRE(rotStore.saveReport(entry, "127.0.0.1", nullptr, &err, &code));
     }
-    int anzahl = 0;
-    for (const auto& eintrag : std::filesystem::directory_iterator(tmpRot.pfad / "diagnostics")) {
-        if (eintrag.path().extension() == ".txt") ++anzahl;
+    int count = 0;
+    for (const auto& dirEntry : std::filesystem::directory_iterator(tmpRot.path / "diagnostics")) {
+        if (dirEntry.path().extension() == ".txt") ++count;
     }
-    CHECK(anzahl <= 200);
+    CHECK(count <= 200);
 }
 
-TEST_CASE("Diagnose: HTTP-Endpunkt POST /api/diagnostics speichert anonym ohne Bearer-Token") {
-    TempOrdnerDiag tmp("http");
-    std::string fehler;
-    auto w = ladeWerte(std::string(MILLY_SOURCE_DIR "/config"), &fehler);
-    REQUIRE_MESSAGE(w.has_value(), fehler);
-    auto werte = std::make_shared<const Werte>(*w);
+TEST_CASE("Diagnostics: HTTP endpoint POST /api/diagnostics stores anonymously without Bearer token") {
+    TempDiagDir tmp("http");
+    std::string err;
+    auto w = loadValues(std::string(MILLY_SOURCE_DIR "/config"), &err);
+    REQUIRE_MESSAGE(w.has_value(), err);
+    auto values = std::make_shared<const Values>(*w);
 
-    auto konten = std::make_shared<KontoSpeicher>(tmp.pfad.string(), werte, 2000);
-    REQUIRE(konten->initialisiere(&fehler));
+    auto accounts = std::make_shared<AccountStore>(tmp.path.string(), values, 2000);
+    REQUIRE(accounts->init(&err));
 
-    KontoApiServer api(konten, nullptr, werte, 27015);
-    api.setzeDiagnoseRateLimit(false);
-    REQUIRE(api.starte("127.0.0.1", 0, &fehler));
+    AccountApiServer api(accounts, nullptr, values, 27015);
+    api.setDiagnosticsRateLimit(false);
+    REQUIRE(api.start("127.0.0.1", 0, &err));
 
     const std::string json =
-        "{\"type\":\"crash\",\"version\":\"Stand 42\",\"session\":\"deadbeef\","
-        "\"report\":\"Crash in C:\\\\Users\\\\Kumpel\\\\Milly.exe\\nPhase=frame_zeichnen_3d\"}";
-    const TestHttpAnt ant = sendeTestHttp(api.port(), "POST", "/api/diagnostics", json);
-    CHECK(ant.status == 200);
-    CHECK(ant.body.find("\"ok\":true") != std::string::npos);
-    CHECK(ant.body.find("\"id\":\"") != std::string::npos);
+        "{\"type\":\"crash\",\"version\":\"Build 42\",\"session\":\"deadbeef\","
+        "\"report\":\"Crash in C:\\\\Users\\\\Buddy\\\\Milly.exe\\nPhase=frame_zeichnen_3d\"}";
+    const TestHttpReply reply = sendTestHttp(api.port(), "POST", "/api/diagnostics", json);
+    CHECK(reply.status == 200);
+    CHECK(reply.body.find("\"ok\":true") != std::string::npos);
+    CHECK(reply.body.find("\"id\":\"") != std::string::npos);
 
-    const TestHttpAnt kaputt = sendeTestHttp(api.port(), "POST", "/api/diagnostics", "kein-json");
-    CHECK(kaputt.status == 400);
+    const TestHttpReply bad = sendTestHttp(api.port(), "POST", "/api/diagnostics", "not-json");
+    CHECK(bad.status == 400);
 
-    int dateiAnzahl = 0;
-    for (const auto& eintrag : std::filesystem::directory_iterator(tmp.pfad / "diagnostics")) {
-        if (eintrag.path().extension() == ".txt") {
-            ++dateiAnzahl;
-            std::ifstream in(eintrag.path(), std::ios::binary);
-            const std::string inhalt((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            CHECK(inhalt.find("Kumpel") == std::string::npos);
-            CHECK(inhalt.find("127.0.0.1") == std::string::npos);
-            CHECK(inhalt.find("<USER>\\Milly.exe") != std::string::npos);
+    int fileCount = 0;
+    for (const auto& dirEntry : std::filesystem::directory_iterator(tmp.path / "diagnostics")) {
+        if (dirEntry.path().extension() == ".txt") {
+            ++fileCount;
+            std::ifstream in(dirEntry.path(), std::ios::binary);
+            const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            CHECK(content.find("Buddy") == std::string::npos);
+            CHECK(content.find("127.0.0.1") == std::string::npos);
+            CHECK(content.find("<USER>\\Milly.exe") != std::string::npos);
         }
     }
-    CHECK(dateiAnzahl == 1);
+    CHECK(fileCount == 1);
 
-    api.stoppe();
+    api.stop();
 }

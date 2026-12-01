@@ -1,18 +1,18 @@
-// Fragt nach, ob wirklich rohe Mausdaten ankommen (ohne Windows-Mausbeschleunigung).
-// Die Antwort kommt aus zwei echten Abfragen, nicht aus einem festen Text.
+// Queries whether raw mouse input is actually arriving (without OS mouse acceleration).
+// The answer comes from two real queries, not a hardcoded string.
 #pragma once
 
 namespace milly {
 
-struct RohMausStatus {
-    bool unterstuetzt = false;       // der PC kann rohe Mausdaten liefern
-    bool bibliothekAktiv = false;    // die Fenster-Bibliothek (GLFW in raylib) hat sie eingeschaltet
-    bool windowsAngemeldet = false;  // Windows liefert unserem Fenster rohe Mausdaten
+struct RawMouseStatus {
+    bool supported = false;         // PC supports raw mouse input
+    bool libraryActive = false;     // Window library (GLFW in raylib) enabled it
+    bool windowsRegistered = false; // Windows delivers raw mouse input to our window
 
-    bool aktiv() const { return unterstuetzt && bibliothekAktiv && windowsAngemeldet; }
+    bool active() const { return supported && libraryActive && windowsRegistered; }
 };
 
-// fensterGriff: der Windows-Griff des Spielfensters (von raylib: GetWindowHandle()).
-RohMausStatus frageRoheMausAb(void* fensterGriff);
+// windowHandle: the native window handle (from raylib: GetWindowHandle()).
+RawMouseStatus queryRawMouse(void* windowHandle);
 
 } // namespace milly

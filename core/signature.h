@@ -1,12 +1,12 @@
-// Digitale Signatur für den Selbst-Updater (M5d, Schritt 17; Ammar, 24.11.2026: „Digitale Signatur“).
+// Digital signature for the self-updater.
 //
-// Verfahren: ECDSA mit der Kurve P-256 über die SHA-256-Prüfsumme. Gerechnet wird mit den Bordmitteln von Windows
-// (CNG, bcrypt.dll), es kommt keine neue Bibliothek dazu. Der geheime Schlüssel liegt nur auf Ammars PC
-// (außerhalb des Projektordners); im Spiel steckt nur der öffentliche Schlüssel, mit dem sich prüfen, aber nicht
-// unterschreiben lässt.
+// Method: ECDSA with curve P-256 over the SHA-256 digest. Computed using
+// Windows built-in CNG (bcrypt.dll) with no extra library. The secret key
+// resides only on the owner's PC (outside the repo); the game embeds only
+// the public key to verify signatures.
 //
-// Unter Linux (der Koop-Server) gibt es das nicht: Der Server reicht Update-Dateien nur weiter, geprüft wird im
-// Spiel. Dort melden alle Funktionen „geht nicht“.
+// On Linux (co-op server) this is unavailable: the server only relays update
+// files, verification happens in the game client.
 #pragma once
 
 #include <array>
@@ -15,25 +15,25 @@
 
 namespace milly {
 
-inline constexpr std::size_t SIGNATUR_BYTES = 64;      // r und s, je 32 Bytes
-inline constexpr std::size_t OEFFENTLICH_BYTES = 64;   // X und Y des öffentlichen Schlüssels
-inline constexpr std::size_t GEHEIM_BYTES = 96;        // X, Y und die geheime Zahl
+inline constexpr std::size_t SIGNATURE_BYTES = 64;   // r and s, 32 bytes each
+inline constexpr std::size_t PUBLIC_KEY_BYTES = 64;  // X and Y of public key
+inline constexpr std::size_t SECRET_KEY_BYTES = 96;  // X, Y, and secret scalar
 
-using Signatur = std::array<std::uint8_t, SIGNATUR_BYTES>;
-using OeffentlicherSchluessel = std::array<std::uint8_t, OEFFENTLICH_BYTES>;
-using GeheimerSchluessel = std::array<std::uint8_t, GEHEIM_BYTES>;
+using Signature = std::array<std::uint8_t, SIGNATURE_BYTES>;
+using PublicKey = std::array<std::uint8_t, PUBLIC_KEY_BYTES>;
+using SecretKey = std::array<std::uint8_t, SECRET_KEY_BYTES>;
 
-// Kann dieses Programm Signaturen prüfen? (Windows: ja, Linux: nein)
-bool signaturVerfuegbar();
+// Can this binary verify signatures? (Windows: yes, Linux: no)
+bool signatureAvailable();
 
-// Stimmt die Signatur zu diesen Daten und diesem öffentlichen Schlüssel?
-bool pruefeSignatur(const std::uint8_t* daten, std::size_t laenge, const std::uint8_t* signatur, std::size_t signaturLaenge,
-                    const OeffentlicherSchluessel& oeffentlich);
+// Does the signature match these bytes and this public key?
+bool verifySignature(const std::uint8_t* data, std::size_t length, const std::uint8_t* signature, std::size_t signatureLength,
+                     const PublicKey& publicKey);
 
-// Nur für das Veröffentlichen (Ammars PC) und die Tests:
-bool erzeugeSchluesselpaar(GeheimerSchluessel& geheim);
-bool signiere(const std::uint8_t* daten, std::size_t laenge, const GeheimerSchluessel& geheim, Signatur& signatur);
-// Der öffentliche Teil eines geheimen Schlüssels (seine ersten 64 Bytes).
-OeffentlicherSchluessel oeffentlicherTeil(const GeheimerSchluessel& geheim);
+// For publishing (owner PC) and tests only:
+bool generateKeypair(SecretKey& secretKey);
+bool signMessage(const std::uint8_t* data, std::size_t length, const SecretKey& secretKey, Signature& signature);
+// Public portion of a secret key (its first 64 bytes).
+PublicKey publicKeyFromSecret(const SecretKey& secretKey);
 
 } // namespace milly

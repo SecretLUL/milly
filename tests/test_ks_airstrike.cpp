@@ -1,6 +1,6 @@
-// Gruppe „luftschlag“ (Welle 2, 29.11.2026): Tests für Stör-Impuls (EMP-Überflug) und Napalm-Schlag.
-// Diese Datei gehört der Gruppe „luftschlag“. Geprüft wird die Spielwirkung offline, im Koop-Spielkern des Servers
-// und echt über das Netz (lokaler KoopServer auf 127.0.0.1:27972 mit zwei Netz-Clients; der zweite ist nicht Host).
+// Group "luftschlag" (Wave 2, 29.11.2026): Tests for Jammer Pulse (EMP flyover) and Napalm Strike.
+// This file belongs to group "luftschlag". Tested offline, in the server's co-op core,
+// and live over the network (local CoopServer on 127.0.0.1:27972 with two NetClients; the second is not host).
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -16,1006 +16,1006 @@
 #include <vector>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-Karte luftWellenKarte() {
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}, {-35.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -35.0f}};
-    return k;
+Map airWaveMap() {
+    Map m = buildEmptyMap();
+    m.waves = true;
+    m.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}, {-35.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -35.0f}};
+    return m;
 }
 
-Loadout luftLoadout() {
+Loadout airLoadout() {
     Loadout lo;
-    lo.killstreaks = {KillstreakArt::StoerImpuls, KillstreakArt::Napalm, KillstreakArt::Uav};
+    lo.killstreaks = {KillstreakKind::JammerPulse, KillstreakKind::Napalm, KillstreakKind::Uav};
     return lo;
 }
 
-int zaehleArt(const std::vector<Ereignis>& liste, EreignisArt art) {
+int countKind(const std::vector<Event>& list, EventKind kind) {
     int n = 0;
-    for (const Ereignis& e : liste) n += e.art == art ? 1 : 0;
+    for (const Event& e : list) n += e.kind == kind ? 1 : 0;
     return n;
 }
 
-const SoldatZustand& gegner(const Spiel& spiel, int nummer) {
-    return spiel.zustand().soldaten[static_cast<std::size_t>(nummer)];
+const SoldierState& enemy(const Game& game, int index) {
+    return game.state().soldiers[static_cast<std::size_t>(index)];
 }
 
-// Zieht das Napalm-Zielgerät (Platz 2 = TASTE_STREAK_2) mit festem Blick und liefert die Eingabe-Hilfe.
-struct NapalmBlick {
-    float gier = 0.0f, neigung = 0.0f;
-    Eingabe e(std::uint32_t tasten) const { return {tasten, gier, neigung}; }
+// Pulls out the Napalm designator (slot 2 = BTN_STREAK_2) with fixed aim and returns the input helper.
+struct NapalmAim {
+    float yaw = 0.0f, pitch = 0.0f;
+    Input e(std::uint32_t keys) const { return {keys, yaw, pitch}; }
 };
 
-NapalmBlick zieheNapalm(Spiel& spiel, Vec3 ziel) {
-    const Blick b = zieleAuf(spiel, ziel);
-    NapalmBlick nb{b.gier, b.neigung};
-    spiel.schritt(nb.e(0));
-    spiel.schritt(nb.e(TASTE_STREAK_2));
-    spiel.schritt(nb.e(0));
+NapalmAim aimNapalm(Game& game, Vec3 target) {
+    const AimAngles b = aimAt(game, target);
+    NapalmAim nb{b.yaw, b.pitch};
+    game.step(nb.e(0));
+    game.step(nb.e(BTN_STREAK_2));
+    game.step(nb.e(0));
     return nb;
 }
 
 } // namespace
 
-TEST_CASE("KS Luftschlag: Kennungen, Werte und Netz-Block (Maske, Zeiten auf 1/100 s) von Stoer-Impuls und Napalm") {
-    CHECK(killstreakAusKennung(killstreakKennung(KillstreakArt::StoerImpuls)) == KillstreakArt::StoerImpuls);
-    CHECK(killstreakAusKennung(killstreakKennung(KillstreakArt::Napalm)) == KillstreakArt::Napalm);
-    const auto werte = ladeTestWerte();
-    CHECK(killstreakKills(werte->killstreaks, KillstreakArt::StoerImpuls) == werte->killstreaks.stoerImpuls.kills);
-    CHECK(werte->killstreaks.napalm.dauer > 0.0f);
-    CHECK(werte->killstreaks.napalm.spielerSchadenFaktor == doctest::Approx(0.0f));
+TEST_CASE("KS Airstrike: IDs, values, and net block (mask, times to 1/100 s) of Jammer Pulse and Napalm") {
+    CHECK(killstreakFromId(killstreakId(KillstreakKind::JammerPulse)) == KillstreakKind::JammerPulse);
+    CHECK(killstreakFromId(killstreakId(KillstreakKind::Napalm)) == KillstreakKind::Napalm);
+    const auto values = loadTestValues();
+    CHECK(killstreakKills(values->killstreaks, KillstreakKind::JammerPulse) == values->killstreaks.jammerPulse.kills);
+    CHECK(values->killstreaks.napalm.duration > 0.0f);
+    CHECK(values->killstreaks.napalm.playerDamageFactor == doctest::Approx(0.0f));
 
-    PaketFeldKsWelt p;
-    KsLuftschlagWelt& w = p.welt.luftschlag;
-    w.stoerImpulsAnflug = 1.37f;
-    w.stoerImpulsRest = 9.53f;
-    w.stoerImpulsBesitzer = 3;
-    w.stoerMaske = {0x81u, 0x00u, 0x04u}; // Gegner 0, 7 und 18
-    NapalmFlaeche f;
-    f.besitzer = 2;
-    f.mitte = {12.5f, 0.25f, -8.0f};
-    f.richtung = 1.1f;
-    f.laenge = 22.0f;
-    f.breite = 6.0f;
-    f.vorwarnung = 0.83f;
-    f.alter = 3.47f;
-    f.dauer = 12.0f;
+    PacketFieldKsWorld p;
+    KsAirstrikeWorld& w = p.world.airstrike;
+    w.jammerIncoming = 1.37f;
+    w.jammerRemaining = 9.53f;
+    w.jammerOwner = 3;
+    w.jammerMask = {0x81u, 0x00u, 0x04u}; // Enemies 0, 7, and 18
+    NapalmZone f;
+    f.owner = 2;
+    f.center = {12.5f, 0.25f, -8.0f};
+    f.dir = 1.1f;
+    f.length = 22.0f;
+    f.width = 6.0f;
+    f.warning = 0.83f;
+    f.age = 3.47f;
+    f.duration = 12.0f;
     w.napalm.push_back(f);
-    const auto roh = packeFeldKsWelt(p);
-    PaketFeldKsWelt r;
-    REQUIRE(entpackeFeldKsWelt(roh.data(), roh.size(), r));
-    const KsLuftschlagWelt& rw = r.welt.luftschlag;
-    CHECK(rw.stoerImpulsAnflug == doctest::Approx(1.37f).epsilon(0.001));
-    CHECK(rw.stoerImpulsRest == doctest::Approx(9.53f).epsilon(0.001));
-    CHECK(rw.stoerImpulsBesitzer == 3);
-    CHECK(rw.stoerMaske == w.stoerMaske);
-    CHECK(stoerImpulsBetroffen(rw, 0));
-    CHECK(stoerImpulsBetroffen(rw, 7));
-    CHECK(stoerImpulsBetroffen(rw, 18));
-    CHECK_FALSE(stoerImpulsBetroffen(rw, 1));
-    CHECK_FALSE(stoerImpulsBetroffen(rw, 400));
+    const auto raw = packFieldKsWorld(p);
+    PacketFieldKsWorld r;
+    REQUIRE(unpackFieldKsWorld(raw.data(), raw.size(), r));
+    const KsAirstrikeWorld& rw = r.world.airstrike;
+    CHECK(rw.jammerIncoming == doctest::Approx(1.37f).epsilon(0.001));
+    CHECK(rw.jammerRemaining == doctest::Approx(9.53f).epsilon(0.001));
+    CHECK(rw.jammerOwner == 3);
+    CHECK(rw.jammerMask == w.jammerMask);
+    CHECK(jamPulseAffected(rw, 0));
+    CHECK(jamPulseAffected(rw, 7));
+    CHECK(jamPulseAffected(rw, 18));
+    CHECK_FALSE(jamPulseAffected(rw, 1));
+    CHECK_FALSE(jamPulseAffected(rw, 400));
     REQUIRE(rw.napalm.size() == 1);
-    CHECK(rw.napalm[0].vorwarnung == doctest::Approx(0.83f).epsilon(0.001));
-    CHECK(rw.napalm[0].alter == doctest::Approx(3.47f).epsilon(0.001));
-    CHECK(rw.napalm[0].mitte.x == doctest::Approx(12.5f));
-    CHECK(rw.napalm[0].richtung == doctest::Approx(1.1f).epsilon(0.001));
+    CHECK(rw.napalm[0].warning == doctest::Approx(0.83f).epsilon(0.001));
+    CHECK(rw.napalm[0].age == doctest::Approx(3.47f).epsilon(0.001));
+    CHECK(rw.napalm[0].center.x == doctest::Approx(12.5f));
+    CHECK(rw.napalm[0].dir == doctest::Approx(1.1f).epsilon(0.001));
 
-    // Teppich-Geometrie: Länge in Blickrichtung, Breite quer dazu.
-    NapalmFlaeche g;
-    g.mitte = {0.0f, 0.0f, 10.0f};
-    g.richtung = 0.0f; // +Z
-    g.laenge = 22.0f;
-    g.breite = 6.0f;
-    CHECK(imNapalmTeppich(g, {0.0f, 0.0f, 20.5f}));
-    CHECK_FALSE(imNapalmTeppich(g, {0.0f, 0.0f, 21.5f}));
-    CHECK(imNapalmTeppich(g, {2.9f, 0.0f, 10.0f}));
-    CHECK_FALSE(imNapalmTeppich(g, {3.2f, 0.0f, 10.0f}));
-    CHECK(napalmZellenLaengs(g) == 11);
-    CHECK(napalmZellenQuer(g) == 3);
+    // Carpet geometry: length in view direction, width across.
+    NapalmZone g;
+    g.center = {0.0f, 0.0f, 10.0f};
+    g.dir = 0.0f; // +Z
+    g.length = 22.0f;
+    g.width = 6.0f;
+    CHECK(inNapalmCarpet(g, {0.0f, 0.0f, 20.5f}));
+    CHECK_FALSE(inNapalmCarpet(g, {0.0f, 0.0f, 21.5f}));
+    CHECK(inNapalmCarpet(g, {2.9f, 0.0f, 10.0f}));
+    CHECK_FALSE(inNapalmCarpet(g, {3.2f, 0.0f, 10.0f}));
+    CHECK(napalmCellsAlong(g) == 11);
+    CHECK(napalmCellsAcross(g) == 3);
 }
 
-TEST_CASE("KS Luftschlag: Stoer-Impuls betaeubt alle Gegner kurz, dann 15 s ungenauer & langsamer; Bosse abgeschwaecht") {
-    const auto werte = ladeTestWerte();
-    const StoerImpulsWerte& sw = werte->killstreaks.stoerImpuls;
-    Spiel spiel(luftWellenKarte(), werte, 41, luftLoadout());
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    const int soldat = spiel.setzeGegner(GegnerTyp::Soldat, {-4.0f, 0.0f, 14.0f}, PI);
-    const int stuermer = spiel.setzeGegner(GegnerTyp::Stuermer, {0.0f, 0.0f, 22.0f}, PI);
-    const int schild = spiel.setzeGegner(GegnerTyp::Schildtraeger, {4.0f, 0.0f, 14.0f}, PI);
-    const int jugger = spiel.setzeGegner(GegnerTyp::Juggernaut, {8.0f, 0.0f, 18.0f}, PI);
-    const int sniper = spiel.setzeGegner(GegnerTyp::Sniper, {-10.0f, 0.0f, 25.0f}, PI);
-    const int pyro = spiel.setzeGegner(GegnerTyp::Pyromane, {-12.0f, 0.0f, 16.0f}, PI);
-    const int phantom = spiel.setzeGegner(GegnerTyp::Phantom, {12.0f, 0.0f, 20.0f}, PI);
-    const int techniker = spiel.setzeGegner(GegnerTyp::Techniker, {-14.0f, 0.0f, 28.0f}, PI);
+TEST_CASE("KS Airstrike: Jammer Pulse briefly stuns all enemies, then 15 s less accurate & slower; bosses reduced") {
+    const auto values = loadTestValues();
+    const JammerPulseValues& jv = values->killstreaks.jammerPulse;
+    Game game(airWaveMap(), values, 41, airLoadout());
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    const int soldier = game.spawnEnemy(EnemyType::Soldier, {-4.0f, 0.0f, 14.0f}, PI);
+    const int rusher = game.spawnEnemy(EnemyType::Rusher, {0.0f, 0.0f, 22.0f}, PI);
+    const int shield = game.spawnEnemy(EnemyType::Shieldbearer, {4.0f, 0.0f, 14.0f}, PI);
+    const int jugger = game.spawnEnemy(EnemyType::Juggernaut, {8.0f, 0.0f, 18.0f}, PI);
+    const int sniper = game.spawnEnemy(EnemyType::Sniper, {-10.0f, 0.0f, 25.0f}, PI);
+    const int pyro = game.spawnEnemy(EnemyType::Pyro, {-12.0f, 0.0f, 16.0f}, PI);
+    const int phantom = game.spawnEnemy(EnemyType::Phantom, {12.0f, 0.0f, 20.0f}, PI);
+    const int tech = game.spawnEnemy(EnemyType::Technician, {-14.0f, 0.0f, 28.0f}, PI);
     REQUIRE(pyro >= 0);
     REQUIRE(phantom >= 0);
-    REQUIRE(techniker >= 0);
-    const std::vector<int> bosse = {jugger, pyro, phantom, techniker};
-    REQUIRE(soldat >= 0);
-    REQUIRE(stuermer >= 0);
-    REQUIRE(schild >= 0);
+    REQUIRE(tech >= 0);
+    const std::vector<int> bosses = {jugger, pyro, phantom, tech};
+    REQUIRE(soldier >= 0);
+    REQUIRE(rusher >= 0);
+    REQUIRE(shield >= 0);
     REQUIRE(jugger >= 0);
     REQUIRE(sniper >= 0);
-    const std::vector<int> normale = {soldat, stuermer, schild, sniper};
+    const std::vector<int> normals = {soldier, rusher, shield, sniper};
 
-    spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x7u;
-    spiel.schritt({});
-    const int xpVorher = spiel.zustand().anzeige.xpGesamt;
-    spiel.schritt({TASTE_STREAK_1, 0.0f, 0.0f});
-    CHECK(zaehle(spiel, EreignisArt::StoerImpulsAnflug) == 1);
-    CHECK(spiel.zustand().anzeige.xpGesamt == xpVorher); // Auslösen gibt kein XP (Ammar, 29.11.2026)
-    for (const FortschrittsEreignis& fe : spiel.fortschrittsEreignisse()) CHECK(fe.xp == 0);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) == 0u); // verbraucht
-    const KsLuftschlagWelt& lw = spiel.zustand().feldKs.luftschlag;
-    CHECK(lw.stoerImpulsAnflug > 0.0f);
-    CHECK(lw.stoerImpulsBesitzer == 0);
-    // Im Anflug wirkt noch nichts.
-    CHECK(KsLuftschlagLogik::debuffRest(spiel, static_cast<std::size_t>(soldat)) == doctest::Approx(0.0f));
-    CHECK(KsLuftschlagLogik::trefferFaktor(spiel, static_cast<std::size_t>(soldat)) == doctest::Approx(1.0f));
-    CHECK(gegner(spiel, soldat).geblendet == doctest::Approx(0.0f));
+    game.mutableState().player.streakReadyMask = 0x7u;
+    game.step({});
+    const int xpBefore = game.state().hud.xpTotal;
+    game.step({BTN_STREAK_1, 0.0f, 0.0f});
+    CHECK(countEvents(game, EventKind::JammerPulseIncoming) == 1);
+    CHECK(game.state().hud.xpTotal == xpBefore); // Triggering grants no XP (Ammar, 29.11.2026)
+    for (const ProgressEvent& fe : game.progressEvents()) CHECK(fe.xp == 0);
+    CHECK((game.state().player.streakReadyMask & 1u) == 0u); // consumed
+    const KsAirstrikeWorld& lw = game.state().fieldKs.airstrike;
+    CHECK(lw.jammerIncoming > 0.0f);
+    CHECK(lw.jammerOwner == 0);
+    // During approach nothing takes effect yet.
+    CHECK(KsAirstrikeLogic::debuffRem(game, static_cast<std::size_t>(soldier)) == doctest::Approx(0.0f));
+    CHECK(KsAirstrikeLogic::hitFactor(game, static_cast<std::size_t>(soldier)) == doctest::Approx(1.0f));
+    CHECK(enemy(game, soldier).blinded == doctest::Approx(0.0f));
 
-    // Ein zweiter Stör-Impuls während des Überflugs wird nicht verbraucht (Platz bleibt bereit).
-    spiel.schritt({});
-    spiel.zustandVeraenderbar().spieler.streakBereitMaske |= 1u;
-    spiel.schritt({TASTE_STREAK_1, 0.0f, 0.0f});
-    CHECK(zaehle(spiel, EreignisArt::StoerImpulsAnflug) == 0);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) != 0u);
-    spiel.zustandVeraenderbar().spieler.streakBereitMaske &= static_cast<std::uint8_t>(~1u);
+    // A second Jammer Pulse during flyover is not consumed (slot stays ready).
+    game.step({});
+    game.mutableState().player.streakReadyMask |= 1u;
+    game.step({BTN_STREAK_1, 0.0f, 0.0f});
+    CHECK(countEvents(game, EventKind::JammerPulseIncoming) == 0);
+    CHECK((game.state().player.streakReadyMask & 1u) != 0u);
+    game.mutableState().player.streakReadyMask &= static_cast<std::uint8_t>(~1u);
 
-    // Überflug bis zum kartenweiten Impuls.
-    int takte = 3;
-    int treffer = 0;
-    int betroffen = -1;
-    while (spiel.zustand().feldKs.luftschlag.stoerImpulsAnflug > 0.0f && takte < 600) {
-        spiel.schritt({});
-        for (const Ereignis& e : spiel.ereignisse()) {
-            if (e.art == EreignisArt::StoerImpulsTreffer) {
-                ++treffer;
-                betroffen = e.wert;
+    // Flyover until map-wide pulse.
+    int ticks = 3;
+    int hits = 0;
+    int affected = -1;
+    while (game.state().fieldKs.airstrike.jammerIncoming > 0.0f && ticks < 600) {
+        game.step({});
+        for (const Event& e : game.events()) {
+            if (e.kind == EventKind::JammerPulseHit) {
+                ++hits;
+                affected = e.value;
             }
         }
-        ++takte;
+        ++ticks;
     }
-    CHECK(treffer == 1);
-    CHECK(betroffen == 8);
-    CHECK(static_cast<float>(takte) / 60.0f == doctest::Approx(sw.vorwarnung).epsilon(0.05));
+    CHECK(hits == 1);
+    CHECK(affected == 8);
+    CHECK(static_cast<float>(ticks) / 60.0f == doctest::Approx(jv.warningTime).epsilon(0.05));
 
-    // Alle normalen Gegner: kurz betäubt (geblendet), 15 s Debuff, Faktoren laut Werte-Datei, Bit in der Maske.
-    for (int n : normale) {
-        INFO("Gegner " << n);
+    // All normal enemies: briefly stunned (flashed), 15 s debuff, factors per config, bit in mask.
+    for (int n : normals) {
+        INFO("Enemy " << n);
         const auto i = static_cast<std::size_t>(n);
-        CHECK(gegner(spiel, n).geblendet > sw.stunDauer - 0.05f);
-        CHECK(KsLuftschlagLogik::debuffRest(spiel, i) == doctest::Approx(sw.debuffDauer).epsilon(0.01));
-        CHECK(KsLuftschlagLogik::trefferFaktor(spiel, i) == doctest::Approx(sw.genauigkeitFaktor));
-        CHECK(KsLuftschlagLogik::tempoFaktor(spiel, i) == doctest::Approx(sw.tempoFaktor));
-        CHECK(stoerImpulsBetroffen(lw, i));
+        CHECK(enemy(game, n).blinded > jv.stunDuration - 0.05f);
+        CHECK(KsAirstrikeLogic::debuffRem(game, i) == doctest::Approx(jv.debuffDuration).epsilon(0.01));
+        CHECK(KsAirstrikeLogic::hitFactor(game, i) == doctest::Approx(jv.accuracyFactor));
+        CHECK(KsAirstrikeLogic::speedFactor(game, i) == doctest::Approx(jv.speedFactor));
+        CHECK(jamPulseAffected(lw, i));
     }
-    // Bosse (Juggernaut, Pyromane, Phantom, Techniker): nur boss_faktor der Zeiten.
-    for (int b : bosse) {
+    // Bosses (Juggernaut, Pyromaniac, Phantom, Technician): only bossFactor of durations.
+    for (int b : bosses) {
         INFO("Boss " << b);
         const auto bi = static_cast<std::size_t>(b);
-        CHECK(gegner(spiel, b).geblendet > 0.0f);
-        CHECK(gegner(spiel, b).geblendet <= sw.stunDauer * sw.bossFaktor + 0.01f);
-        CHECK(KsLuftschlagLogik::debuffRest(spiel, bi) == doctest::Approx(sw.debuffDauer * sw.bossFaktor).epsilon(0.01));
-        CHECK(stoerImpulsBetroffen(lw, bi));
+        CHECK(enemy(game, b).blinded > 0.0f);
+        CHECK(enemy(game, b).blinded <= jv.stunDuration * jv.bossFactor + 0.01f);
+        CHECK(KsAirstrikeLogic::debuffRem(game, bi) == doctest::Approx(jv.debuffDuration * jv.bossFactor).epsilon(0.01));
+        CHECK(jamPulseAffected(lw, bi));
     }
-    // Spezialist: Der Schildträger öffnet seinen Schild.
-    CHECK(gegner(spiel, schild).schildOffen >= 0.85f);
-    CHECK(lw.stoerImpulsRest == doctest::Approx(sw.debuffDauer).epsilon(0.01));
+    // Specialist: Shield Bearer opens their shield.
+    CHECK(enemy(game, shield).shieldOpen >= 0.85f);
+    CHECK(lw.jammerRemaining == doctest::Approx(jv.debuffDuration).epsilon(0.01));
 
-    // Wer nach dem Impuls erscheint, ist nicht betroffen.
-    const int neu = spiel.setzeGegner(GegnerTyp::Soldat, {-7.0f, 0.0f, 12.0f}, PI);
-    REQUIRE(neu >= 0);
-    spiel.schritt({});
-    CHECK(KsLuftschlagLogik::debuffRest(spiel, static_cast<std::size_t>(neu)) == doctest::Approx(0.0f));
-    CHECK(KsLuftschlagLogik::trefferFaktor(spiel, static_cast<std::size_t>(neu)) == doctest::Approx(1.0f));
-    CHECK(KsLuftschlagLogik::tempoFaktor(spiel, static_cast<std::size_t>(neu)) == doctest::Approx(1.0f));
-    CHECK_FALSE(stoerImpulsBetroffen(lw, static_cast<std::size_t>(neu)));
-    CHECK(gegner(spiel, neu).geblendet == doctest::Approx(0.0f));
+    // Enemies spawned after the pulse are not affected.
+    const int spawnedAfter = game.spawnEnemy(EnemyType::Soldier, {-7.0f, 0.0f, 12.0f}, PI);
+    REQUIRE(spawnedAfter >= 0);
+    game.step({});
+    CHECK(KsAirstrikeLogic::debuffRem(game, static_cast<std::size_t>(spawnedAfter)) == doctest::Approx(0.0f));
+    CHECK(KsAirstrikeLogic::hitFactor(game, static_cast<std::size_t>(spawnedAfter)) == doctest::Approx(1.0f));
+    CHECK(KsAirstrikeLogic::speedFactor(game, static_cast<std::size_t>(spawnedAfter)) == doctest::Approx(1.0f));
+    CHECK_FALSE(jamPulseAffected(lw, static_cast<std::size_t>(spawnedAfter)));
+    CHECK(enemy(game, spawnedAfter).blinded == doctest::Approx(0.0f));
 
-    // Nach dem Kurz-Stun: nicht mehr betäubt, aber noch langsamer & ungenauer.
-    float seit = 1.0f / 60.0f;
-    auto warteBis = [&](float sekunden) {
-        while (seit < sekunden) {
-            spiel.schritt({});
-            seit += 1.0f / 60.0f;
+    // After short stun: no longer flashed, but still slower & less accurate.
+    float elapsed = 1.0f / 60.0f;
+    auto waitUntil = [&](float secs) {
+        while (elapsed < secs) {
+            game.step({});
+            elapsed += 1.0f / 60.0f;
         }
     };
-    warteBis(sw.stunDauer + 0.1f);
-    CHECK(gegner(spiel, soldat).geblendet == doctest::Approx(0.0f));
-    CHECK(KsLuftschlagLogik::trefferFaktor(spiel, static_cast<std::size_t>(soldat)) == doctest::Approx(sw.genauigkeitFaktor));
+    waitUntil(jv.stunDuration + 0.1f);
+    CHECK(enemy(game, soldier).blinded == doctest::Approx(0.0f));
+    CHECK(KsAirstrikeLogic::hitFactor(game, static_cast<std::size_t>(soldier)) == doctest::Approx(jv.accuracyFactor));
 
-    // Der Boss-Debuff endet nach debuff_dauer × boss_faktor, der normale läuft weiter.
-    warteBis(sw.debuffDauer * sw.bossFaktor + 0.1f);
-    for (int b : bosse) {
+    // Boss debuff ends after debuffDuration * bossFactor, normal continues.
+    waitUntil(jv.debuffDuration * jv.bossFactor + 0.1f);
+    for (int b : bosses) {
         INFO("Boss " << b);
         const auto bi = static_cast<std::size_t>(b);
-        REQUIRE(gegner(spiel, b).lebt);
-        CHECK(KsLuftschlagLogik::debuffRest(spiel, bi) == doctest::Approx(0.0f));
-        CHECK(KsLuftschlagLogik::trefferFaktor(spiel, bi) == doctest::Approx(1.0f));
-        CHECK(KsLuftschlagLogik::tempoFaktor(spiel, bi) == doctest::Approx(1.0f));
-        CHECK_FALSE(stoerImpulsBetroffen(lw, bi));
+        REQUIRE(enemy(game, b).alive);
+        CHECK(KsAirstrikeLogic::debuffRem(game, bi) == doctest::Approx(0.0f));
+        CHECK(KsAirstrikeLogic::hitFactor(game, bi) == doctest::Approx(1.0f));
+        CHECK(KsAirstrikeLogic::speedFactor(game, bi) == doctest::Approx(1.0f));
+        CHECK_FALSE(jamPulseAffected(lw, bi));
     }
-    CHECK(KsLuftschlagLogik::debuffRest(spiel, static_cast<std::size_t>(soldat)) > 0.0f);
-    CHECK(stoerImpulsBetroffen(lw, static_cast<std::size_t>(soldat)));
+    CHECK(KsAirstrikeLogic::debuffRem(game, static_cast<std::size_t>(soldier)) > 0.0f);
+    CHECK(jamPulseAffected(lw, static_cast<std::size_t>(soldier)));
 
-    // Nach debuff_dauer ist alles vorbei.
-    warteBis(sw.debuffDauer + 0.1f);
-    for (int n : normale) {
-        CHECK(KsLuftschlagLogik::debuffRest(spiel, static_cast<std::size_t>(n)) == doctest::Approx(0.0f));
-        CHECK(KsLuftschlagLogik::trefferFaktor(spiel, static_cast<std::size_t>(n)) == doctest::Approx(1.0f));
-        CHECK(KsLuftschlagLogik::tempoFaktor(spiel, static_cast<std::size_t>(n)) == doctest::Approx(1.0f));
+    // After debuffDuration everything is over.
+    waitUntil(jv.debuffDuration + 0.1f);
+    for (int n : normals) {
+        CHECK(KsAirstrikeLogic::debuffRem(game, static_cast<std::size_t>(n)) == doctest::Approx(0.0f));
+        CHECK(KsAirstrikeLogic::hitFactor(game, static_cast<std::size_t>(n)) == doctest::Approx(1.0f));
+        CHECK(KsAirstrikeLogic::speedFactor(game, static_cast<std::size_t>(n)) == doctest::Approx(1.0f));
     }
-    CHECK(lw.stoerImpulsRest == doctest::Approx(0.0f));
-    CHECK(lw.stoerMaske.empty());
-    CHECK(lw.stoerImpulsBesitzer == -1);
-    CHECK(spiel.zustand().feldKs.leer());
+    CHECK(lw.jammerRemaining == doctest::Approx(0.0f));
+    CHECK(lw.jammerMask.empty());
+    CHECK(lw.jammerOwner == -1);
+    CHECK(game.state().fieldKs.empty());
 }
 
-TEST_CASE("KS Luftschlag: Napalm-Zielgeraet - Abbrechen verbraucht nichts, Bestaetigen schon, die Waffe schiesst dabei nicht") {
-    const auto werte = ladeTestWerte();
-    Spiel spiel(luftWellenKarte(), werte, 43, luftLoadout());
-    spiel.setzeUnverwundbar(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    spiel.schritt({});
-    spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x7u;
-    const Vec3 ziel{0.0f, 0.0f, 14.0f};
-    const SpielerZustand& s = spiel.zustand().spieler;
-    const KsLuftschlagSpieler& k = s.ksLuftschlag;
+TEST_CASE("KS Airstrike: Napalm designator - cancel consumes nothing, confirm consumes, weapon does not fire") {
+    const auto values = loadTestValues();
+    Game game(airWaveMap(), values, 43, airLoadout());
+    game.setInvulnerable(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    game.step({});
+    game.mutableState().player.streakReadyMask = 0x7u;
+    const Vec3 target{0.0f, 0.0f, 14.0f};
+    const PlayerState& s = game.state().player;
+    const KsAirstrikePlayer& k = s.ksAirstrike;
 
-    NapalmBlick nb = zieheNapalm(spiel, ziel);
-    REQUIRE(k.napalmZielt);
-    CHECK((s.streakBereitMaske & 2u) != 0u); // Ziehen verbraucht nichts
-    CHECK(k.napalmZielGueltig);
-    CHECK_FALSE(k.napalmDachBlockiert);
-    CHECK(std::hypot(k.napalmZielOrt.x - ziel.x, k.napalmZielOrt.z - ziel.z) < 0.4f);
-    CHECK(k.napalmRichtung == doctest::Approx(nb.gier).epsilon(0.001));
-    // Während des Zielens: keine Waffe im Anschlag, kein Schuss.
-    const int mun0 = spiel.zustand().waffe.munition;
-    for (int i = 0; i < 10; ++i) spiel.schritt(nb.e(0));
-    CHECK(spiel.zustand().waffe.munition == mun0);
+    NapalmAim nb = aimNapalm(game, target);
+    REQUIRE(k.napalmAiming);
+    CHECK((s.streakReadyMask & 2u) != 0u); // Pulling out consumes nothing
+    CHECK(k.napalmTargetValid);
+    CHECK_FALSE(k.napalmRoofBlocked);
+    CHECK(std::hypot(k.napalmTargetPos.x - target.x, k.napalmTargetPos.z - target.z) < 0.4f);
+    CHECK(k.napalmDir == doctest::Approx(nb.yaw).epsilon(0.001));
+    // While aiming: no weapon in ADS, no shot.
+    const int ammo0 = game.state().weapon.ammo;
+    for (int i = 0; i < 10; ++i) game.step(nb.e(0));
+    CHECK(game.state().weapon.ammo == ammo0);
 
-    // 1) Rechtsklick bricht ab.
-    spiel.schritt(nb.e(TASTE_ZIELEN));
-    CHECK_FALSE(k.napalmZielt);
-    CHECK((s.streakBereitMaske & 2u) != 0u);
-    CHECK(s.zielAnteil == doctest::Approx(0.0f));
-    CHECK(spiel.zustand().feldKs.luftschlag.napalm.empty());
+    // 1) Right-click cancels.
+    game.step(nb.e(BTN_AIM));
+    CHECK_FALSE(k.napalmAiming);
+    CHECK((s.streakReadyMask & 2u) != 0u);
+    CHECK(s.adsRatio == doctest::Approx(0.0f));
+    CHECK(game.state().fieldKs.airstrike.napalm.empty());
 
-    // 2) Erneuter Druck auf die Killserien-Taste bricht ab.
-    spiel.schritt(nb.e(0));
-    spiel.schritt(nb.e(TASTE_STREAK_2));
-    REQUIRE(k.napalmZielt);
-    spiel.schritt(nb.e(0));
-    spiel.schritt(nb.e(TASTE_STREAK_2));
-    CHECK_FALSE(k.napalmZielt);
-    CHECK((s.streakBereitMaske & 2u) != 0u);
+    // 2) Pressing the killstreak key again cancels.
+    game.step(nb.e(0));
+    game.step(nb.e(BTN_STREAK_2));
+    REQUIRE(k.napalmAiming);
+    game.step(nb.e(0));
+    game.step(nb.e(BTN_STREAK_2));
+    CHECK_FALSE(k.napalmAiming);
+    CHECK((s.streakReadyMask & 2u) != 0u);
 
-    // 3) Waffenwechsel bricht ab.
-    spiel.schritt(nb.e(0));
-    spiel.schritt(nb.e(TASTE_STREAK_2));
-    REQUIRE(k.napalmZielt);
-    spiel.schritt(nb.e(0));
-    spiel.schritt(nb.e(TASTE_WAFFE_2));
-    CHECK_FALSE(k.napalmZielt);
-    CHECK((s.streakBereitMaske & 2u) != 0u);
-    CHECK(spiel.zustand().feldKs.luftschlag.napalm.empty());
-    laufe(spiel, 0, 120, nb.gier, nb.neigung);
-    spiel.schritt(nb.e(TASTE_WAFFE_1));
-    laufe(spiel, 0, 120, nb.gier, nb.neigung);
+    // 3) Weapon swap cancels.
+    game.step(nb.e(0));
+    game.step(nb.e(BTN_STREAK_2));
+    REQUIRE(k.napalmAiming);
+    game.step(nb.e(0));
+    game.step(nb.e(BTN_WEAPON_2));
+    CHECK_FALSE(k.napalmAiming);
+    CHECK((s.streakReadyMask & 2u) != 0u);
+    CHECK(game.state().fieldKs.airstrike.napalm.empty());
+    runTicks(game, 0, 120, nb.yaw, nb.pitch);
+    game.step(nb.e(BTN_WEAPON_1));
+    runTicks(game, 0, 120, nb.yaw, nb.pitch);
 
-    // 4) Linksklick bestätigt: Platz verbraucht, Teppich angefordert, die Waffe schießt nicht mit.
-    nb = zieheNapalm(spiel, ziel);
-    REQUIRE(k.napalmZielt);
-    for (int i = 0; i < 20; ++i) spiel.schritt(nb.e(0));
-    const int mun = spiel.zustand().waffe.munition;
-    REQUIRE(mun > 0);
-    const int xpVorher = spiel.zustand().anzeige.xpGesamt;
-    spiel.schritt(nb.e(TASTE_FEUERN));
-    CHECK_FALSE(k.napalmZielt);
-    CHECK((s.streakBereitMaske & 2u) == 0u);
-    CHECK(zaehle(spiel, EreignisArt::NapalmAnforderung) == 1);
-    CHECK(spiel.zustand().anzeige.xpGesamt == xpVorher); // Bestätigen gibt kein XP (Ammar, 29.11.2026)
-    for (const FortschrittsEreignis& fe : spiel.fortschrittsEreignisse()) CHECK(fe.xp == 0);
-    CHECK(spiel.zustand().waffe.munition == mun);
-    spiel.schritt(nb.e(TASTE_FEUERN)); // gehalten: kurze Sperre wie beim Mörser
-    CHECK(spiel.zustand().waffe.munition == mun);
-    const auto& liste = spiel.zustand().feldKs.luftschlag.napalm;
-    REQUIRE(liste.size() == 1u);
-    CHECK(liste[0].besitzer == 0);
-    CHECK(std::hypot(liste[0].mitte.x - ziel.x, liste[0].mitte.z - ziel.z) < 0.4f);
-    CHECK(liste[0].richtung == doctest::Approx(nb.gier).epsilon(0.001));
-    CHECK(liste[0].laenge == doctest::Approx(werte->killstreaks.napalm.laenge));
-    CHECK(liste[0].breite == doctest::Approx(werte->killstreaks.napalm.breite));
-    CHECK(liste[0].vorwarnung > 0.0f);
+    // 4) Left-click confirms: slot consumed, carpet requested, weapon does not fire.
+    nb = aimNapalm(game, target);
+    REQUIRE(k.napalmAiming);
+    for (int i = 0; i < 20; ++i) game.step(nb.e(0));
+    const int ammo = game.state().weapon.ammo;
+    REQUIRE(ammo > 0);
+    const int xpBefore = game.state().hud.xpTotal;
+    game.step(nb.e(BTN_FIRE));
+    CHECK_FALSE(k.napalmAiming);
+    CHECK((s.streakReadyMask & 2u) == 0u);
+    CHECK(countEvents(game, EventKind::NapalmCall) == 1);
+    CHECK(game.state().hud.xpTotal == xpBefore); // Confirming grants no XP (Ammar, 29.11.2026)
+    for (const ProgressEvent& fe : game.progressEvents()) CHECK(fe.xp == 0);
+    CHECK(game.state().weapon.ammo == ammo);
+    game.step(nb.e(BTN_FIRE)); // held: short lockout like Mortar
+    CHECK(game.state().weapon.ammo == ammo);
+    const auto& list = game.state().fieldKs.airstrike.napalm;
+    REQUIRE(list.size() == 1u);
+    CHECK(list[0].owner == 0);
+    CHECK(std::hypot(list[0].center.x - target.x, list[0].center.z - target.z) < 0.4f);
+    CHECK(list[0].dir == doctest::Approx(nb.yaw).epsilon(0.001));
+    CHECK(list[0].length == doctest::Approx(values->killstreaks.napalm.length));
+    CHECK(list[0].width == doctest::Approx(values->killstreaks.napalm.width));
+    CHECK(list[0].warning > 0.0f);
 
-    // Danach ist die Waffe wieder normal einsatzbereit.
-    laufe(spiel, 0, 30, nb.gier, nb.neigung);
-    laufe(spiel, TASTE_FEUERN, 20, nb.gier, nb.neigung);
-    CHECK(spiel.zustand().waffe.munition < mun);
+    // Afterwards the weapon is ready for normal use again.
+    runTicks(game, 0, 30, nb.yaw, nb.pitch);
+    runTicks(game, BTN_FIRE, 20, nb.yaw, nb.pitch);
+    CHECK(game.state().weapon.ammo < ammo);
 
-    // Ohne bereiten Platz zieht die Taste kein Zielgerät.
-    spiel.schritt(nb.e(0));
-    spiel.schritt(nb.e(TASTE_STREAK_2));
-    CHECK_FALSE(k.napalmZielt);
+    // Without ready slot, the key does not pull out the designator.
+    game.step(nb.e(0));
+    game.step(nb.e(BTN_STREAK_2));
+    CHECK_FALSE(k.napalmAiming);
 }
 
-TEST_CASE("KS Luftschlag: Napalm brennt Gegner im Teppich nieder, nicht daneben; Kills zaehlen als Killserie") {
-    const auto werte = ladeTestWerte();
-    const NapalmWerte& nw = werte->killstreaks.napalm;
-    Spiel spiel(luftWellenKarte(), werte, 47, luftLoadout());
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    spiel.schritt({});
-    const Vec3 ziel{0.0f, 0.0f, 16.0f};
-    const int mitte = spiel.setzeGegner(GegnerTyp::Soldat, ziel, PI);
-    const int hinten = spiel.setzeGegner(GegnerTyp::Soldat, ziel + Vec3{1.0f, 0.0f, 9.5f}, PI);
-    const int daneben = spiel.setzeGegner(GegnerTyp::Soldat, ziel + Vec3{0.5f * nw.breite + 3.0f, 0.0f, 0.0f}, PI);
-    const int dahinter = spiel.setzeGegner(GegnerTyp::Soldat, ziel + Vec3{0.0f, 0.0f, 0.5f * nw.laenge + 3.0f}, PI);
-    const int jugger = spiel.setzeGegner(GegnerTyp::Juggernaut, ziel + Vec3{-1.5f, 0.0f, -3.0f}, PI);
-    REQUIRE(mitte >= 0);
-    REQUIRE(hinten >= 0);
-    REQUIRE(daneben >= 0);
-    REQUIRE(dahinter >= 0);
+TEST_CASE("KS Airstrike: Napalm burns enemies inside the carpet, not beside it; kills count as killstreak") {
+    const auto values = loadTestValues();
+    const NapalmValues& nv = values->killstreaks.napalm;
+    Game game(airWaveMap(), values, 47, airLoadout());
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    game.step({});
+    const Vec3 target{0.0f, 0.0f, 16.0f};
+    const int center = game.spawnEnemy(EnemyType::Soldier, target, PI);
+    const int back = game.spawnEnemy(EnemyType::Soldier, target + Vec3{1.0f, 0.0f, 9.5f}, PI);
+    const int beside = game.spawnEnemy(EnemyType::Soldier, target + Vec3{0.5f * nv.width + 3.0f, 0.0f, 0.0f}, PI);
+    const int behind = game.spawnEnemy(EnemyType::Soldier, target + Vec3{0.0f, 0.0f, 0.5f * nv.length + 3.0f}, PI);
+    const int jugger = game.spawnEnemy(EnemyType::Juggernaut, target + Vec3{-1.5f, 0.0f, -3.0f}, PI);
+    REQUIRE(center >= 0);
+    REQUIRE(back >= 0);
+    REQUIRE(beside >= 0);
+    REQUIRE(behind >= 0);
     REQUIRE(jugger >= 0);
-    const float juggerHp = gegner(spiel, jugger).gesundheit;
+    const float juggerHp = enemy(game, jugger).health;
 
-    spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x2u;
-    NapalmBlick nb = zieheNapalm(spiel, ziel);
-    REQUIRE(spiel.zustand().spieler.ksLuftschlag.napalmZielt);
-    REQUIRE(spiel.zustand().spieler.ksLuftschlag.napalmZielGueltig);
-    spiel.schritt(nb.e(TASTE_FEUERN));
-    REQUIRE(spiel.zustand().feldKs.luftschlag.napalm.size() == 1u);
-    const int serieVorher = spiel.zustand().spieler.killstreak;
+    game.mutableState().player.streakReadyMask = 0x2u;
+    NapalmAim nb = aimNapalm(game, target);
+    REQUIRE(game.state().player.ksAirstrike.napalmAiming);
+    REQUIRE(game.state().player.ksAirstrike.napalmTargetValid);
+    game.step(nb.e(BTN_FIRE));
+    REQUIRE(game.state().fieldKs.airstrike.napalm.size() == 1u);
+    const int streakBefore = game.state().player.killstreak;
 
-    // Während der Vorwarnung (Jet im Anflug) brennt noch nichts.
-    int einschlaege = 0, killstreakKills = 0, andereKills = 0, brenntMeldungen = 0, feedNapalm = 0;
-    float seit = 1.0f / 60.0f;
-    auto takt = [&]() {
-        spiel.schritt(nb.e(0));
-        seit += 1.0f / 60.0f;
-        einschlaege += zaehle(spiel, EreignisArt::NapalmEinschlag);
-        brenntMeldungen += zaehle(spiel, EreignisArt::NapalmBrennt);
-        for (const FortschrittsEreignis& fe : spiel.fortschrittsEreignisse()) {
-            if (fe.art != FortschrittsEreignis::Art::Kill) continue;
-            if (fe.quelle == KillQuelle::Killstreak) {
+    // During warning (jet incoming) nothing burns yet.
+    int impacts = 0, killstreakKills = 0, otherKills = 0, burnEvents = 0, feedNapalm = 0;
+    float elapsed = 1.0f / 60.0f;
+    auto tick = [&]() {
+        game.step(nb.e(0));
+        elapsed += 1.0f / 60.0f;
+        impacts += countEvents(game, EventKind::NapalmImpact);
+        burnEvents += countEvents(game, EventKind::NapalmBurn);
+        for (const ProgressEvent& fe : game.progressEvents()) {
+            if (fe.kind != ProgressEvent::Kind::Kill) continue;
+            if (fe.source == KillSource::Killstreak) {
                 ++killstreakKills;
-                // Kill-Feed (Integration, Board #35): die neue Zeile trägt die Killserien-Art Napalm.
-                const KillMeldung& k = spiel.zustand().anzeige.killFeed.back();
-                feedNapalm += (k.quelle == KillQuelle::Killstreak && k.waffe == static_cast<int>(KillstreakArt::Napalm)) ? 1 : 0;
+                // Kill feed (Integration, Board #35): the new line carries KillstreakKind Napalm.
+                const KillFeedEntry& k = game.state().hud.killFeed.back();
+                feedNapalm += (k.source == KillSource::Killstreak && k.weapon == static_cast<int>(KillstreakKind::Napalm)) ? 1 : 0;
             } else {
-                ++andereKills;
+                ++otherKills;
             }
         }
     };
-    while (seit < nw.vorwarnung - 0.1f) takt();
-    CHECK(einschlaege == 0);
-    CHECK(gegner(spiel, mitte).gesundheit == doctest::Approx(100.0f));
-    CHECK(gegner(spiel, mitte).brennt == doctest::Approx(0.0f));
+    while (elapsed < nv.warningTime - 0.1f) tick();
+    CHECK(impacts == 0);
+    CHECK(enemy(game, center).health == doctest::Approx(100.0f));
+    CHECK(enemy(game, center).burning == doctest::Approx(0.0f));
 
-    // Einschlag, Feuer-Front, 3 s Brand.
-    while (seit < nw.vorwarnung + NAPALM_ZUENDDAUER + 3.0f) takt();
-    CHECK(einschlaege == 1);
-    CHECK(brenntMeldungen >= 1);
-    CHECK_FALSE(gegner(spiel, mitte).lebt);
-    CHECK_FALSE(gegner(spiel, hinten).lebt);
-    CHECK(gegner(spiel, daneben).lebt);
-    CHECK(gegner(spiel, daneben).gesundheit == doctest::Approx(100.0f));
-    CHECK(gegner(spiel, daneben).brennt == doctest::Approx(0.0f));
-    CHECK(gegner(spiel, dahinter).lebt);
-    CHECK(gegner(spiel, dahinter).gesundheit == doctest::Approx(100.0f));
-    CHECK(gegner(spiel, jugger).lebt); // Boss mit viel HP brennt, überlebt aber 3 s
-    CHECK(gegner(spiel, jugger).brennt > 0.0f);
-    CHECK(gegner(spiel, jugger).gesundheit < juggerHp);
+    // Impact, fire front, 3 s burn.
+    while (elapsed < nv.warningTime + NAPALM_IGNITE_DURATION + 3.0f) tick();
+    CHECK(impacts == 1);
+    CHECK(burnEvents >= 1);
+    CHECK_FALSE(enemy(game, center).alive);
+    CHECK_FALSE(enemy(game, back).alive);
+    CHECK(enemy(game, beside).alive);
+    CHECK(enemy(game, beside).health == doctest::Approx(100.0f));
+    CHECK(enemy(game, beside).burning == doctest::Approx(0.0f));
+    CHECK(enemy(game, behind).alive);
+    CHECK(enemy(game, behind).health == doctest::Approx(100.0f));
+    CHECK(enemy(game, jugger).alive); // Boss with high HP burns, but survives 3 s
+    CHECK(enemy(game, jugger).burning > 0.0f);
+    CHECK(enemy(game, jugger).health < juggerHp);
     CHECK(killstreakKills == 2);
-    CHECK(feedNapalm == 2); // Integration: Kill-Feed-Symbol „streak_napalm“
-    CHECK(andereKills == 0);
-    CHECK(spiel.zustand().spieler.killstreak == serieVorher); // Napalm-Kills laden die Serie nicht auf
+    CHECK(feedNapalm == 2); // Integration: kill feed icon "streak_napalm"
+    CHECK(otherKills == 0);
+    CHECK(game.state().player.killstreak == streakBefore); // Napalm kills do not recharge the streak
 
-    // Nach `dauer` ist der Teppich weg, und nichts brennt mehr nach.
-    while (seit < nw.vorwarnung + nw.dauer + 1.0f) takt();
-    CHECK(spiel.zustand().feldKs.luftschlag.napalm.empty());
-    CHECK(spiel.zustand().feldKs.leer());
-    if (gegner(spiel, jugger).lebt) CHECK(gegner(spiel, jugger).brennt == doctest::Approx(0.0f));
+    // After `duration` the carpet is gone, and nothing keeps burning.
+    while (elapsed < nv.warningTime + nv.duration + 1.0f) tick();
+    CHECK(game.state().fieldKs.airstrike.napalm.empty());
+    CHECK(game.state().fieldKs.empty());
+    if (enemy(game, jugger).alive) CHECK(enemy(game, jugger).burning == doctest::Approx(0.0f));
 }
 
-TEST_CASE("KS Luftschlag: Napalm schadet Spielern nicht (spieler_schaden_faktor 0), mit Faktor > 0 schon") {
-    for (const float faktor : {0.0f, 0.5f}) {
-        CAPTURE(faktor);
-        auto w = std::make_shared<Werte>(*ladeTestWerte());
-        w->killstreaks.napalm.spielerSchadenFaktor = faktor;
-        Spiel spiel(luftWellenKarte(), w, 53, luftLoadout());
-        spiel.stoppeWellen();
-        spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        spiel.schritt({});
-        spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x2u;
-        // 8 m voraus: Der 22 m lange Teppich reicht bis hinter den Spieler, er steht mitten im Feuer.
-        NapalmBlick nb = zieheNapalm(spiel, {0.0f, 0.0f, 8.0f});
-        REQUIRE(spiel.zustand().spieler.ksLuftschlag.napalmZielGueltig);
-        spiel.schritt(nb.e(TASTE_FEUERN));
-        REQUIRE(spiel.zustand().feldKs.luftschlag.napalm.size() == 1u);
-        REQUIRE(imNapalmTeppich(spiel.zustand().feldKs.luftschlag.napalm[0], spiel.zustand().spieler.ort));
-        const float vorher = spiel.zustand().spieler.gesundheit + spiel.zustand().spieler.panzerung;
-        laufe(spiel, 0, sekunden(w->killstreaks.napalm.vorwarnung + 3.0f), nb.gier, nb.neigung);
-        const float nachher = spiel.zustand().spieler.gesundheit + spiel.zustand().spieler.panzerung;
-        if (faktor <= 0.0f) {
-            CHECK(nachher == doctest::Approx(vorher));
+TEST_CASE("KS Airstrike: Napalm does not damage players (playerDamageFactor 0), with factor > 0 it does") {
+    for (const float factor : {0.0f, 0.5f}) {
+        CAPTURE(factor);
+        auto w = std::make_shared<Values>(*loadTestValues());
+        w->killstreaks.napalm.playerDamageFactor = factor;
+        Game game(airWaveMap(), w, 53, airLoadout());
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        game.step({});
+        game.mutableState().player.streakReadyMask = 0x2u;
+        // 8 m ahead: the 22 m long carpet reaches behind the player, standing in the middle of the fire.
+        NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 8.0f});
+        REQUIRE(game.state().player.ksAirstrike.napalmTargetValid);
+        game.step(nb.e(BTN_FIRE));
+        REQUIRE(game.state().fieldKs.airstrike.napalm.size() == 1u);
+        REQUIRE(inNapalmCarpet(game.state().fieldKs.airstrike.napalm[0], game.state().player.pos));
+        const float before = game.state().player.health + game.state().player.armor;
+        runTicks(game, 0, seconds(w->killstreaks.napalm.warningTime + 3.0f), nb.yaw, nb.pitch);
+        const float after = game.state().player.health + game.state().player.armor;
+        if (factor <= 0.0f) {
+            CHECK(after == doctest::Approx(before));
         } else {
-            CHECK(nachher < vorher - 10.0f);
+            CHECK(after < before - 10.0f);
         }
     }
 }
 
-TEST_CASE("KS Luftschlag: Napalm unter einem Dach laesst sich nicht bestaetigen; unter dem Dach brennt es nicht") {
-    const auto werte = ladeTestWerte();
-    Karte k = luftWellenKarte();
-    k.bloecke.push_back(wand({0.0f, 4.2f, 15.0f}, {12.0f, 0.4f, 10.0f})); // Dach über z = 10 … 20 in 4 m Höhe
-    Spiel spiel(k, werte, 59, luftLoadout());
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    spiel.schritt({});
-    spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x2u;
+TEST_CASE("KS Airstrike: Napalm under a roof cannot be confirmed; under the roof it does not burn") {
+    const auto values = loadTestValues();
+    Map m = airWaveMap();
+    m.blocks.push_back(wall({0.0f, 4.2f, 15.0f}, {12.0f, 0.4f, 10.0f})); // Roof over z = 10 .. 20 at 4 m height
+    Game game(m, values, 59, airLoadout());
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    game.step({});
+    game.mutableState().player.streakReadyMask = 0x2u;
 
-    NapalmBlick nb = zieheNapalm(spiel, {0.0f, 0.0f, 15.0f});
-    const KsLuftschlagSpieler& ks = spiel.zustand().spieler.ksLuftschlag;
-    REQUIRE(ks.napalmZielt);
-    CHECK(ks.napalmZielGueltig);
-    CHECK(ks.napalmDachBlockiert);
-    spiel.schritt(nb.e(TASTE_FEUERN));
-    CHECK(zaehle(spiel, EreignisArt::LeerKlick) == 1);
-    CHECK(ks.napalmZielt); // bleibt gezogen, nichts verbraucht
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 2u) != 0u);
-    CHECK(spiel.zustand().feldKs.luftschlag.napalm.empty());
-    spiel.schritt(nb.e(TASTE_ZIELEN));
-    CHECK_FALSE(ks.napalmZielt);
+    NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 15.0f});
+    const KsAirstrikePlayer& ks = game.state().player.ksAirstrike;
+    REQUIRE(ks.napalmAiming);
+    CHECK(ks.napalmTargetValid);
+    CHECK(ks.napalmRoofBlocked);
+    game.step(nb.e(BTN_FIRE));
+    CHECK(countEvents(game, EventKind::DryFire) == 1);
+    CHECK(ks.napalmAiming); // stays drawn, nothing consumed
+    CHECK((game.state().player.streakReadyMask & 2u) != 0u);
+    CHECK(game.state().fieldKs.airstrike.napalm.empty());
+    game.step(nb.e(BTN_AIM));
+    CHECK_FALSE(ks.napalmAiming);
 
-    // Ziel im Freien vor dem Dach: Der Teppich reicht unter das Dach, dort landet das Napalm aber auf dem Dach.
-    const int imFreien = spiel.setzeGegner(GegnerTyp::Soldat, {1.0f, 0.0f, 5.0f}, PI);
-    const int unterDach = spiel.setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 13.0f}, PI);
-    REQUIRE(imFreien >= 0);
-    REQUIRE(unterDach >= 0);
-    spiel.schritt(nb.e(0));
-    nb = zieheNapalm(spiel, {0.0f, 0.0f, 6.0f});
-    REQUIRE(ks.napalmZielGueltig);
-    REQUIRE_FALSE(ks.napalmDachBlockiert);
-    spiel.schritt(nb.e(TASTE_FEUERN));
-    REQUIRE(spiel.zustand().feldKs.luftschlag.napalm.size() == 1u);
-    const NapalmFlaeche f = spiel.zustand().feldKs.luftschlag.napalm[0];
-    REQUIRE(imNapalmTeppich(f, gegner(spiel, unterDach).figur.pos));
-    const std::vector<float> h = KsLuftschlagLogik::napalmHoehen(spiel, 0);
-    REQUIRE(h.size() == static_cast<std::size_t>(napalmZellenLaengs(f) * napalmZellenQuer(f)));
-    CHECK(*std::max_element(h.begin(), h.end()) > 4.0f);  // Zellen unter dem Dach: Aufschlag auf dem Dach
-    CHECK(*std::min_element(h.begin(), h.end()) < 0.5f);  // Zellen im Freien: am Boden
-    laufe(spiel, 0, sekunden(werte->killstreaks.napalm.vorwarnung + NAPALM_ZUENDDAUER + 3.0f), nb.gier, nb.neigung);
-    CHECK_FALSE(gegner(spiel, imFreien).lebt);
-    CHECK(gegner(spiel, unterDach).lebt);
-    CHECK(gegner(spiel, unterDach).gesundheit == doctest::Approx(100.0f));
+    // Target in the open in front of the roof: carpet reaches under the roof, where napalm lands on top of the roof.
+    const int inOpen = game.spawnEnemy(EnemyType::Soldier, {1.0f, 0.0f, 5.0f}, PI);
+    const int underRoof = game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 13.0f}, PI);
+    REQUIRE(inOpen >= 0);
+    REQUIRE(underRoof >= 0);
+    game.step(nb.e(0));
+    nb = aimNapalm(game, {0.0f, 0.0f, 6.0f});
+    REQUIRE(ks.napalmTargetValid);
+    REQUIRE_FALSE(ks.napalmRoofBlocked);
+    game.step(nb.e(BTN_FIRE));
+    REQUIRE(game.state().fieldKs.airstrike.napalm.size() == 1u);
+    const NapalmZone f = game.state().fieldKs.airstrike.napalm[0];
+    REQUIRE(inNapalmCarpet(f, enemy(game, underRoof).figure.pos));
+    const std::vector<float> h = KsAirstrikeLogic::napalmHeights(game, 0);
+    REQUIRE(h.size() == static_cast<std::size_t>(napalmCellsAlong(f) * napalmCellsAcross(f)));
+    CHECK(*std::max_element(h.begin(), h.end()) > 4.0f);  // Cells under the roof: impact on top of roof
+    CHECK(*std::min_element(h.begin(), h.end()) < 0.5f);  // Cells in the open: on the ground
+    runTicks(game, 0, seconds(values->killstreaks.napalm.warningTime + NAPALM_IGNITE_DURATION + 3.0f), nb.yaw, nb.pitch);
+    CHECK_FALSE(enemy(game, inOpen).alive);
+    CHECK(enemy(game, underRoof).alive);
+    CHECK(enemy(game, underRoof).health == doctest::Approx(100.0f));
 }
 
-TEST_CASE("KS Luftschlag: Zielgeraet verschwindet bei EMP und am Boden; Spiel bleibt deterministisch") {
-    const auto werte = ladeTestWerte();
-    auto lauf = [&](bool mitEmp) {
-        Spiel spiel(luftWellenKarte(), werte, 61, luftLoadout());
-        spiel.setzeUnverwundbar(true);
-        spiel.stoppeWellen();
-        spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        spiel.schritt({});
-        spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x3u;
-        NapalmBlick nb = zieheNapalm(spiel, {0.0f, 0.0f, 12.0f});
-        REQUIRE(spiel.zustand().spieler.ksLuftschlag.napalmZielt);
-        if (mitEmp) {
-            spiel.testSetzeBossEffekte(2.0f, 0.0f);
-            spiel.schritt(nb.e(0));
-            CHECK_FALSE(spiel.zustand().spieler.ksLuftschlag.napalmZielt);
-            CHECK((spiel.zustand().spieler.streakBereitMaske & 2u) != 0u);
+TEST_CASE("KS Airstrike: designator disappears on EMP and when downed; game remains deterministic") {
+    const auto values = loadTestValues();
+    auto run = [&](bool withEmp) {
+        Game game(airWaveMap(), values, 61, airLoadout());
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        game.step({});
+        game.mutableState().player.streakReadyMask = 0x3u;
+        NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 12.0f});
+        REQUIRE(game.state().player.ksAirstrike.napalmAiming);
+        if (withEmp) {
+            game.testSetBossEffects(2.0f, 0.0f);
+            game.step(nb.e(0));
+            CHECK_FALSE(game.state().player.ksAirstrike.napalmAiming);
+            CHECK((game.state().player.streakReadyMask & 2u) != 0u);
         }
-        spiel.schritt(nb.e(TASTE_ZIELEN));
-        laufe(spiel, 0, 5, nb.gier, nb.neigung);
-        spiel.schritt(nb.e(TASTE_STREAK_1));
-        laufe(spiel, 0, 400, nb.gier, nb.neigung);
-        return spiel.pruefsumme();
+        game.step(nb.e(BTN_AIM));
+        runTicks(game, 0, 5, nb.yaw, nb.pitch);
+        game.step(nb.e(BTN_STREAK_1));
+        runTicks(game, 0, 400, nb.yaw, nb.pitch);
+        return game.checksum();
     };
-    CHECK(lauf(false) == lauf(false));
-    CHECK(lauf(true) == lauf(true));
+    CHECK(run(false) == run(false));
+    CHECK(run(true) == run(true));
 
-    // Tod: Das Zielgerät verschwindet ebenfalls, ohne den Platz zu verbrauchen.
-    Spiel spiel(luftWellenKarte(), werte, 62, luftLoadout());
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    spiel.schritt({});
-    spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x2u;
-    NapalmBlick nb = zieheNapalm(spiel, {0.0f, 0.0f, 12.0f});
-    REQUIRE(spiel.zustand().spieler.ksLuftschlag.napalmZielt);
-    spiel.schadeSpieler(99999.0f, {0.0f, 0.0f, 10.0f});
-    spiel.schritt(nb.e(0));
-    CHECK(spiel.zustand().spieler.tot);
-    CHECK_FALSE(spiel.zustand().spieler.ksLuftschlag.napalmZielt);
-    CHECK(spiel.zustand().feldKs.luftschlag.napalm.empty());
+    // Death: designator also disappears without consuming the slot.
+    Game game(airWaveMap(), values, 62, airLoadout());
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    game.step({});
+    game.mutableState().player.streakReadyMask = 0x2u;
+    NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 12.0f});
+    REQUIRE(game.state().player.ksAirstrike.napalmAiming);
+    game.damagePlayer(99999.0f, {0.0f, 0.0f, 10.0f});
+    game.step(nb.e(0));
+    CHECK(game.state().player.dead);
+    CHECK_FALSE(game.state().player.ksAirstrike.napalmAiming);
+    CHECK(game.state().fieldKs.airstrike.napalm.empty());
 }
 
-TEST_CASE("KS Luftschlag: Koop-Client-Vorhersage (0 ms) - Ziehen, Abbrechen, Bestaetigen ohne Schuss, Dach, Moerser-Taste") {
-    const auto werte = ladeTestWerte();
-    // 1) Ziehen, Bestätigen (lokal nur wegstecken), Rechtsklick
+TEST_CASE("KS Airstrike: co-op client prediction (0 ms) - pull out, cancel, confirm without shot, roof, mortar key") {
+    const auto values = loadTestValues();
+    // 1) Pull out, confirm (locally just stow), right-click
     {
-        Spiel spiel(luftWellenKarte(), werte, 67, luftLoadout());
-        spiel.stoppeWellen();
-        spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x2u;
-        const Blick b = zieleAuf(spiel, {0.0f, 0.0f, 14.0f});
-        auto vs = [&](std::uint32_t t) { spiel.schrittClientVorhersage({t, b.gier, b.neigung}); };
-        const KsLuftschlagSpieler& k = spiel.zustand().spieler.ksLuftschlag;
+        Game game(airWaveMap(), values, 67, airLoadout());
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        game.mutableState().player.streakReadyMask = 0x2u;
+        const AimAngles b = aimAt(game, {0.0f, 0.0f, 14.0f});
+        auto vs = [&](std::uint32_t t) { game.stepClientPrediction({t, b.yaw, b.pitch}); };
+        const KsAirstrikePlayer& k = game.state().player.ksAirstrike;
         vs(0);
-        vs(TASTE_STREAK_2);
-        REQUIRE(k.napalmZielt);
-        CHECK(zaehle(spiel, EreignisArt::WaffeZiehen) == 1);
+        vs(BTN_STREAK_2);
+        REQUIRE(k.napalmAiming);
+        CHECK(countEvents(game, EventKind::WeaponDraw) == 1);
         vs(0);
-        CHECK(k.napalmZielGueltig);
-        CHECK_FALSE(k.napalmDachBlockiert);
-        const int mun = spiel.zustand().waffe.munition;
+        CHECK(k.napalmTargetValid);
+        CHECK_FALSE(k.napalmRoofBlocked);
+        const int ammo = game.state().weapon.ammo;
         for (int i = 0; i < 10; ++i) vs(0);
-        vs(TASTE_FEUERN);
-        CHECK_FALSE(k.napalmZielt);
-        CHECK((spiel.zustand().spieler.streakBereitMaske & 2u) != 0u); // Bit kommt vom Server
-        CHECK(spiel.zustand().feldKs.luftschlag.napalm.empty());       // Fläche kommt vom Server
-        CHECK(spiel.zustand().waffe.munition == mun);
-        vs(TASTE_FEUERN);
-        CHECK(spiel.zustand().waffe.munition == mun);
+        vs(BTN_FIRE);
+        CHECK_FALSE(k.napalmAiming);
+        CHECK((game.state().player.streakReadyMask & 2u) != 0u); // Bit comes from server
+        CHECK(game.state().fieldKs.airstrike.napalm.empty());    // Zone comes from server
+        CHECK(game.state().weapon.ammo == ammo);
+        vs(BTN_FIRE);
+        CHECK(game.state().weapon.ammo == ammo);
         for (int i = 0; i < 30; ++i) vs(0);
-        vs(TASTE_STREAK_2);
-        REQUIRE(k.napalmZielt);
+        vs(BTN_STREAK_2);
+        REQUIRE(k.napalmAiming);
         vs(0);
-        vs(TASTE_ZIELEN);
-        CHECK_FALSE(k.napalmZielt);
-        CHECK(spiel.zustand().spieler.zielAnteil == doctest::Approx(0.0f));
+        vs(BTN_AIM);
+        CHECK_FALSE(k.napalmAiming);
+        CHECK(game.state().player.adsRatio == doctest::Approx(0.0f));
     }
-    // 2) Dach: Bestätigen wird auch lokal abgelehnt (Leerklick hörbar), das Gerät bleibt.
+    // 2) Roof: confirming is also rejected locally (empty click audible), device stays drawn.
     {
-        Karte kd = luftWellenKarte();
-        kd.bloecke.push_back(wand({0.0f, 4.2f, 15.0f}, {12.0f, 0.4f, 10.0f}));
-        Spiel spiel(kd, werte, 68, luftLoadout());
-        spiel.stoppeWellen();
-        spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x2u;
-        const Blick b = zieleAuf(spiel, {0.0f, 0.0f, 15.0f});
-        auto vs = [&](std::uint32_t t) { spiel.schrittClientVorhersage({t, b.gier, b.neigung}); };
+        Map md = airWaveMap();
+        md.blocks.push_back(wall({0.0f, 4.2f, 15.0f}, {12.0f, 0.4f, 10.0f}));
+        Game game(md, values, 68, airLoadout());
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        game.mutableState().player.streakReadyMask = 0x2u;
+        const AimAngles b = aimAt(game, {0.0f, 0.0f, 15.0f});
+        auto vs = [&](std::uint32_t t) { game.stepClientPrediction({t, b.yaw, b.pitch}); };
         vs(0);
-        vs(TASTE_STREAK_2);
+        vs(BTN_STREAK_2);
         vs(0);
-        REQUIRE(spiel.zustand().spieler.ksLuftschlag.napalmZielt);
-        CHECK(spiel.zustand().spieler.ksLuftschlag.napalmDachBlockiert);
-        vs(TASTE_FEUERN);
-        CHECK(spiel.zustand().spieler.ksLuftschlag.napalmZielt);
-        CHECK(zaehle(spiel, EreignisArt::LeerKlick) == 1);
+        REQUIRE(game.state().player.ksAirstrike.napalmAiming);
+        CHECK(game.state().player.ksAirstrike.napalmRoofBlocked);
+        vs(BTN_FIRE);
+        CHECK(game.state().player.ksAirstrike.napalmAiming);
+        CHECK(countEvents(game, EventKind::DryFire) == 1);
     }
-    // 3) Mörser-Taste beim Napalm-Zielen: Client und Server wechseln gleich zum Mörser-Zielgerät.
+    // 3) Mortar key while aiming Napalm: client and server both switch to Mortar designator.
     Loadout lo;
-    lo.killstreaks = {KillstreakArt::StoerImpuls, KillstreakArt::Napalm, KillstreakArt::Moerserschlag};
+    lo.killstreaks = {KillstreakKind::JammerPulse, KillstreakKind::Napalm, KillstreakKind::MortarStrike};
     for (const bool client : {true, false}) {
         CAPTURE(client);
-        Spiel spiel(luftWellenKarte(), werte, 69, lo);
-        spiel.setzeUnverwundbar(true);
-        spiel.stoppeWellen();
-        spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x6u;
-        const Blick b = zieleAuf(spiel, {0.0f, 0.0f, 14.0f});
-        auto takt = [&](std::uint32_t t) {
-            if (client) spiel.schrittClientVorhersage({t, b.gier, b.neigung});
-            else spiel.schritt({t, b.gier, b.neigung});
+        Game game(airWaveMap(), values, 69, lo);
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        game.mutableState().player.streakReadyMask = 0x6u;
+        const AimAngles b = aimAt(game, {0.0f, 0.0f, 14.0f});
+        auto tick = [&](std::uint32_t t) {
+            if (client) game.stepClientPrediction({t, b.yaw, b.pitch});
+            else game.step({t, b.yaw, b.pitch});
         };
-        takt(0);
-        takt(TASTE_STREAK_2);
-        REQUIRE(spiel.zustand().spieler.ksLuftschlag.napalmZielt);
-        takt(0);
-        takt(TASTE_STREAK_3);
-        CHECK_FALSE(spiel.zustand().spieler.ksLuftschlag.napalmZielt);
-        CHECK(spiel.zustand().spieler.moerserZielt);
-        CHECK((spiel.zustand().spieler.streakBereitMaske & 6u) == 6u);
+        tick(0);
+        tick(BTN_STREAK_2);
+        REQUIRE(game.state().player.ksAirstrike.napalmAiming);
+        tick(0);
+        tick(BTN_STREAK_3);
+        CHECK_FALSE(game.state().player.ksAirstrike.napalmAiming);
+        CHECK(game.state().player.mortarAiming);
+        CHECK((game.state().player.streakReadyMask & 6u) == 6u);
     }
 }
 
-TEST_CASE("KS Luftschlag: Napalm mit ausgeruestetem Messer - kein Zustechen beim Bestaetigen, danach wieder die Waffe") {
-    const auto werte = ladeTestWerte();
-    Spiel spiel(luftWellenKarte(), werte, 71, luftLoadout());
-    spiel.setzeUnverwundbar(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    const Blick b = zieleAuf(spiel, {0.0f, 0.0f, 14.0f});
-    spiel.schritt({0, b.gier, b.neigung});
-    spiel.schritt({TASTE_WAFFE_MESSER, b.gier, b.neigung});
-    laufe(spiel, 0, 90, b.gier, b.neigung);
-    REQUIRE(spiel.zustand().spieler.messerAusgeruestet);
-    spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x2u;
-    NapalmBlick nb = zieheNapalm(spiel, {0.0f, 0.0f, 14.0f});
-    REQUIRE(spiel.zustand().spieler.ksLuftschlag.napalmZielt);
-    CHECK_FALSE(spiel.zustand().spieler.messerAusgeruestet); // Messer weggesteckt, das Gerät ist in der Hand
-    int stiche = 0;
-    spiel.schritt(nb.e(TASTE_FEUERN));
-    stiche += zaehle(spiel, EreignisArt::MesserSchwung);
-    CHECK(spiel.zustand().feldKs.luftschlag.napalm.size() == 1u);
+TEST_CASE("KS Airstrike: Napalm with knife equipped - no stab on confirm, weapon returns afterwards") {
+    const auto values = loadTestValues();
+    Game game(airWaveMap(), values, 71, airLoadout());
+    game.setInvulnerable(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    const AimAngles b = aimAt(game, {0.0f, 0.0f, 14.0f});
+    game.step({0, b.yaw, b.pitch});
+    game.step({BTN_EQUIP_KNIFE, b.yaw, b.pitch});
+    runTicks(game, 0, 90, b.yaw, b.pitch);
+    REQUIRE(game.state().player.knifeEquipped);
+    game.mutableState().player.streakReadyMask = 0x2u;
+    NapalmAim nb = aimNapalm(game, {0.0f, 0.0f, 14.0f});
+    REQUIRE(game.state().player.ksAirstrike.napalmAiming);
+    CHECK_FALSE(game.state().player.knifeEquipped); // Knife stowed, device is in hand
+    int stabs = 0;
+    game.step(nb.e(BTN_FIRE));
+    stabs += countEvents(game, EventKind::KnifeSwing);
+    CHECK(game.state().fieldKs.airstrike.napalm.size() == 1u);
     for (int i = 0; i < 40; ++i) {
-        spiel.schritt(nb.e(0));
-        stiche += zaehle(spiel, EreignisArt::MesserSchwung);
+        game.step(nb.e(0));
+        stabs += countEvents(game, EventKind::KnifeSwing);
     }
-    CHECK(stiche == 0);
-    CHECK_FALSE(spiel.zustand().spieler.messerAusgeruestet);
-    const int mun = spiel.zustand().waffe.munition;
-    laufe(spiel, TASTE_FEUERN, 20, nb.gier, nb.neigung);
-    CHECK(spiel.zustand().waffe.munition < mun); // die Schusswaffe ist wieder in der Hand und schießt
+    CHECK(stabs == 0);
+    CHECK_FALSE(game.state().player.knifeEquipped);
+    const int ammo = game.state().weapon.ammo;
+    runTicks(game, BTN_FIRE, 20, nb.yaw, nb.pitch);
+    CHECK(game.state().weapon.ammo < ammo); // Firearm is back in hand and fires
 }
 
-TEST_CASE("KS Luftschlag: Koop-Spielkern - Mitspieler 2 (nicht Host) loest beides aus, alle sehen Wirkung und Teppich") {
-    auto w = std::make_shared<Werte>(*ladeTestWerte());
-    w->killstreaks.stoerImpuls.kills = 1;
+TEST_CASE("KS Airstrike: co-op core - player 2 (non-host) triggers both, all see effect and carpet") {
+    auto w = std::make_shared<Values>(*loadTestValues());
+    w->killstreaks.jammerPulse.kills = 1;
     w->killstreaks.napalm.kills = 2;
     w->killstreaks.uavKills = 3;
-    w->killstreaks.moerserKills = 30;
+    w->killstreaks.mortarKills = 30;
     w->killstreaks.overdriveKills = 40;
-    Loadout lo = luftLoadout();
-    Spiel spiel(luftWellenKarte(), w, 4712, lo);
-    spiel.aktiviereKoop(true);
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Kumpel", lo));
-    spiel.stoppeWellen();
+    Loadout lo = airLoadout();
+    Game game(airWaveMap(), w, 4712, lo);
+    game.enableCoop(true);
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    REQUIRE(game.addCoopPlayer(0, "Ammar", lo));
+    REQUIRE(game.addCoopPlayer(1, "Buddy", lo));
+    game.stopWaves();
 
-    std::array<bool, MAX_KOOP_SPIELER> aktiv{};
-    aktiv[0] = aktiv[1] = true;
-    std::array<Eingabe, MAX_KOOP_SPIELER> e{};
-    e[0].gier = 0.0f;
-    e[1].gier = 0.0f;
-    spiel.schrittKoop(e, aktiv);
-    const Vec3 o1 = spiel.zustandFuerSpieler(1).spieler.ort;
+    std::array<bool, MAX_COOP_PLAYERS> active{};
+    active[0] = active[1] = true;
+    std::array<Input, MAX_COOP_PLAYERS> e{};
+    e[0].yaw = 0.0f;
+    e[1].yaw = 0.0f;
+    game.stepCoop(e, active);
+    const Vec3 o1 = game.stateForPlayer(1).player.pos;
 
-    // Zwei Messer-Kills durch Spieler 2 -> Stör-Impuls (1) und Napalm (2) bereit.
+    // Two knife kills by player 2 -> Jammer Pulse (1) and Napalm (2) ready.
     for (int n = 0; n < 2; ++n) {
-        const int g = spiel.setzeGegner(GegnerTyp::Soldat, o1 + Vec3{0.0f, 0.0f, 1.15f}, 0.0f);
+        const int g = game.spawnEnemy(EnemyType::Soldier, o1 + Vec3{0.0f, 0.0f, 1.15f}, 0.0f);
         REQUIRE(g >= 0);
-        e[1].tasten = TASTE_MESSER;
-        spiel.schrittKoop(e, aktiv);
-        e[1].tasten = 0;
-        for (int t = 0; t < static_cast<int>(w->messer.dauer * 60.0f) + 6; ++t) spiel.schrittKoop(e, aktiv);
+        e[1].buttons = BTN_KNIFE;
+        game.stepCoop(e, active);
+        e[1].buttons = 0;
+        for (int t = 0; t < static_cast<int>(w->knife.duration * 60.0f) + 6; ++t) game.stepCoop(e, active);
     }
-    REQUIRE((spiel.zustandFuerSpieler(1).spieler.streakBereitMaske & 3u) == 3u);
+    REQUIRE((game.stateForPlayer(1).player.streakReadyMask & 3u) == 3u);
 
-    // Gegner weit vorne, die der Impuls treffen soll.
-    const int g1 = spiel.setzeGegner(GegnerTyp::Soldat, o1 + Vec3{-3.0f, 0.0f, 25.0f}, PI);
-    const int g2 = spiel.setzeGegner(GegnerTyp::Grenadier, o1 + Vec3{3.0f, 0.0f, 25.0f}, PI);
+    // Enemies far ahead that the pulse should hit.
+    const int g1 = game.spawnEnemy(EnemyType::Soldier, o1 + Vec3{-3.0f, 0.0f, 25.0f}, PI);
+    const int g2 = game.spawnEnemy(EnemyType::Grenadier, o1 + Vec3{3.0f, 0.0f, 25.0f}, PI);
     REQUIRE(g1 >= 0);
     REQUIRE(g2 >= 0);
 
-    e[1].tasten = TASTE_STREAK_1;
-    spiel.schrittKoop(e, aktiv);
-    e[1].tasten = 0;
-    bool anflugEreignisFuerHost = false;
-    for (const Ereignis& ev : spiel.ereignisse()) {
-        if (ev.art == EreignisArt::StoerImpulsAnflug) {
-            CHECK(ev.spieler == 1);
-            anflugEreignisFuerHost = true;
+    e[1].buttons = BTN_STREAK_1;
+    game.stepCoop(e, active);
+    e[1].buttons = 0;
+    bool incomingEventForHost = false;
+    for (const Event& ev : game.events()) {
+        if (ev.kind == EventKind::JammerPulseIncoming) {
+            CHECK(ev.player == 1);
+            incomingEventForHost = true;
         }
     }
-    CHECK(anflugEreignisFuerHost);
-    CHECK((spiel.zustandFuerSpieler(1).spieler.streakBereitMaske & 1u) == 0u);
-    CHECK(spiel.zustandFuerSpieler(0).feldKs.luftschlag.stoerImpulsAnflug > 0.0f);
-    CHECK(spiel.zustandFuerSpieler(0).feldKs.luftschlag.stoerImpulsBesitzer == 1);
-    for (int t = 0; t < sekunden(w->killstreaks.stoerImpuls.vorwarnung) + 2; ++t) spiel.schrittKoop(e, aktiv);
-    const SpielZustand sicht0 = spiel.zustandFuerSpieler(0);
-    CHECK(stoerImpulsBetroffen(sicht0.feldKs.luftschlag, static_cast<std::size_t>(g1)));
-    CHECK(stoerImpulsBetroffen(sicht0.feldKs.luftschlag, static_cast<std::size_t>(g2)));
-    CHECK(sicht0.feldKs.luftschlag.stoerImpulsRest > 10.0f);
-    CHECK(KsLuftschlagLogik::trefferFaktor(spiel, static_cast<std::size_t>(g1)) ==
-          doctest::Approx(w->killstreaks.stoerImpuls.genauigkeitFaktor));
+    CHECK(incomingEventForHost);
+    CHECK((game.stateForPlayer(1).player.streakReadyMask & 1u) == 0u);
+    CHECK(game.stateForPlayer(0).fieldKs.airstrike.jammerIncoming > 0.0f);
+    CHECK(game.stateForPlayer(0).fieldKs.airstrike.jammerOwner == 1);
+    for (int t = 0; t < seconds(w->killstreaks.jammerPulse.warningTime) + 2; ++t) game.stepCoop(e, active);
+    const GameState view0 = game.stateForPlayer(0);
+    CHECK(jamPulseAffected(view0.fieldKs.airstrike, static_cast<std::size_t>(g1)));
+    CHECK(jamPulseAffected(view0.fieldKs.airstrike, static_cast<std::size_t>(g2)));
+    CHECK(view0.fieldKs.airstrike.jammerRemaining > 10.0f);
+    CHECK(KsAirstrikeLogic::hitFactor(game, static_cast<std::size_t>(g1)) ==
+          doctest::Approx(w->killstreaks.jammerPulse.accuracyFactor));
 
-    // Napalm: Spieler 2 zielt (Mitspieler sehen es am Bit), bestätigt; der Teppich ist für alle da.
-    const Vec3 auge1 = o1 + Vec3{0.0f, spiel.zustandFuerSpieler(1).spieler.augenhoehe, 0.0f};
-    const Vec3 ziel = o1 + Vec3{0.0f, 0.0f, 14.0f};
-    const Vec3 d = ziel - auge1;
-    e[1].gier = std::atan2(d.x, d.z);
-    e[1].neigung = std::atan2(d.y, std::hypot(d.x, d.z));
-    spiel.schrittKoop(e, aktiv);
-    e[1].tasten = TASTE_STREAK_2;
-    spiel.schrittKoop(e, aktiv);
-    e[1].tasten = 0;
-    spiel.schrittKoop(e, aktiv);
-    REQUIRE(spiel.zustandFuerSpieler(1).spieler.ksLuftschlag.napalmZielt);
-    bool bitBeimHost = false;
-    for (const MitspielerZustand& m : spiel.zustandFuerSpieler(0).mitspieler) {
-        if (m.platz == 1) bitBeimHost = (m.ksLuftschlagBits & 1u) != 0u;
+    // Napalm: player 2 aims (teammates see it via bit), confirms; carpet is there for everyone.
+    const Vec3 eye1 = o1 + Vec3{0.0f, game.stateForPlayer(1).player.eyeHeight, 0.0f};
+    const Vec3 target = o1 + Vec3{0.0f, 0.0f, 14.0f};
+    const Vec3 d = target - eye1;
+    e[1].yaw = std::atan2(d.x, d.z);
+    e[1].pitch = std::atan2(d.y, std::hypot(d.x, d.z));
+    game.stepCoop(e, active);
+    e[1].buttons = BTN_STREAK_2;
+    game.stepCoop(e, active);
+    e[1].buttons = 0;
+    game.stepCoop(e, active);
+    REQUIRE(game.stateForPlayer(1).player.ksAirstrike.napalmAiming);
+    bool bitAtHost = false;
+    for (const TeammateState& m : game.stateForPlayer(0).teammates) {
+        if (m.slot == 1) bitAtHost = (m.ksAirstrikeBits & 1u) != 0u;
     }
-    CHECK(bitBeimHost);
-    e[1].tasten = TASTE_FEUERN;
-    spiel.schrittKoop(e, aktiv);
-    e[1].tasten = 0;
-    CHECK((spiel.zustandFuerSpieler(1).spieler.streakBereitMaske & 2u) == 0u);
-    REQUIRE(spiel.zustandFuerSpieler(0).feldKs.luftschlag.napalm.size() == 1u);
-    CHECK(spiel.zustandFuerSpieler(0).feldKs.luftschlag.napalm[0].besitzer == 1);
+    CHECK(bitAtHost);
+    e[1].buttons = BTN_FIRE;
+    game.stepCoop(e, active);
+    e[1].buttons = 0;
+    CHECK((game.stateForPlayer(1).player.streakReadyMask & 2u) == 0u);
+    REQUIRE(game.stateForPlayer(0).fieldKs.airstrike.napalm.size() == 1u);
+    CHECK(game.stateForPlayer(0).fieldKs.airstrike.napalm[0].owner == 1);
 
-    // Kills im Teppich gehören Spieler 2 und zählen als Killserie.
-    const int opfer = spiel.setzeGegner(GegnerTyp::Soldat, ziel, PI);
-    REQUIRE(opfer >= 0);
-    int killsVon1 = 0;
-    for (int t = 0; t < sekunden(w->killstreaks.napalm.vorwarnung + 3.5f); ++t) {
-        spiel.schrittKoop(e, aktiv);
-        for (const FortschrittsEreignis& fe : spiel.fortschrittsEreignisse()) {
-            if (fe.art == FortschrittsEreignis::Art::Kill && fe.quelle == KillQuelle::Killstreak && fe.spieler == 1) {
-                ++killsVon1;
+    // Kills in the carpet belong to player 2 and count as killstreak.
+    const int victim = game.spawnEnemy(EnemyType::Soldier, target, PI);
+    REQUIRE(victim >= 0);
+    int killsBy1 = 0;
+    for (int t = 0; t < seconds(w->killstreaks.napalm.warningTime + 3.5f); ++t) {
+        game.stepCoop(e, active);
+        for (const ProgressEvent& fe : game.progressEvents()) {
+            if (fe.kind == ProgressEvent::Kind::Kill && fe.source == KillSource::Killstreak && fe.player == 1) {
+                ++killsBy1;
             }
         }
     }
-    CHECK(killsVon1 >= 1);
-    CHECK_FALSE(spiel.zustand().soldaten[static_cast<std::size_t>(opfer)].lebt);
+    CHECK(killsBy1 >= 1);
+    CHECK_FALSE(game.state().soldiers[static_cast<std::size_t>(victim)].alive);
 }
 
-TEST_CASE("KS Luftschlag: echter Koop gegen lokalen KoopServer (Port 27972) - der Nicht-Host loest aus, beide Clients sehen es") {
-    auto w = std::make_shared<Werte>(*ladeTestWerte());
-    w->killstreaks.stoerImpuls.kills = 1;
+TEST_CASE("KS Airstrike: real co-op against local CoopServer (port 27972) - non-host triggers, both clients see it") {
+    auto w = std::make_shared<Values>(*loadTestValues());
+    w->killstreaks.jammerPulse.kills = 1;
     w->killstreaks.napalm.kills = 2;
     w->killstreaks.uavKills = 3;
-    w->killstreaks.moerserKills = 30;
+    w->killstreaks.mortarKills = 30;
     w->killstreaks.overdriveKills = 40;
 
-    KoopServer server(w, true);
-    std::string fehler;
+    CoopServer server(w, true);
+    std::string error;
     constexpr std::uint16_t TEST_PORT = 27972;
-    REQUIRE_MESSAGE(server.starte(TEST_PORT, &fehler), fehler);
+    REQUIRE_MESSAGE(server.start(TEST_PORT, &error), error);
 
     struct Client {
-        NetzClient netz;
+        NetClient net;
         std::string name;
-        bool willkommen = false;
-        bool runde = false;
-        int platz = -1;
-        bool hatSnapshot = false;
-        PaketSnapshot letzter;
-        PaketFeldKsWelt feldKs;
-        bool hatFeldKs = false;
-        std::vector<Ereignis> ereignisse;
+        bool welcome = false;
+        bool round = false;
+        int slot = -1;
+        bool hasSnapshot = false;
+        PacketSnapshot latest;
+        PacketFieldKsWorld fieldKs;
+        bool hasFieldKs = false;
+        std::vector<Event> events;
         std::uint32_t seq = 1;
-        Eingabe eingabe;
+        Input input;
     };
-    Client host, gast;
+    Client host, guest;
     host.name = "Ammar";
-    gast.name = "Kumpel";
-    REQUIRE_MESSAGE(host.netz.verbinde("127.0.0.1", TEST_PORT, &fehler), fehler);
+    guest.name = "Buddy";
+    REQUIRE_MESSAGE(host.net.connect("127.0.0.1", TEST_PORT, &error), error);
 
-    bool bereitGesendet = false;
-    std::vector<NetzClient::Nachricht> msgs;
-    auto verarbeite = [&](Client& c) {
-        c.netz.aktualisiere(msgs);
+    bool readySent = false;
+    std::vector<NetClient::Message> msgs;
+    auto process = [&](Client& c) {
+        c.net.poll(msgs);
         for (const auto& msg : msgs) {
-            if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
-                PaketHallo h;
+            if (msg.kind == NetClient::Message::Kind::Connected) {
+                PacketHello h;
                 h.name = c.name;
                 h.loadoutText = "primary=assault_rifle;killstreaks=jammer_pulse,napalm,uav";
-                c.netz.sende(packeHallo(h), true);
-            } else if (msg.art == NetzClient::Nachricht::Art::Paket) {
-                if (msg.paketArt == PaketArt::Willkommen) {
-                    PaketWillkommen wk;
-                    REQUIRE(entpackeWillkommen(msg.daten.data(), msg.daten.size(), wk));
-                    REQUIRE(wk.angenommen);
-                    c.platz = wk.eigenerPlatz;
-                    c.willkommen = true;
-                } else if (msg.paketArt == PaketArt::RundeStart) {
-                    c.runde = true;
-                } else if (msg.paketArt == PaketArt::Snapshot) {
-                    PaketSnapshot sn;
-                    if (entpackeSnapshot(msg.daten.data(), msg.daten.size(), sn)) {
-                        c.letzter = std::move(sn);
-                        c.hatSnapshot = true;
+                c.net.send(packHello(h), true);
+            } else if (msg.kind == NetClient::Message::Kind::Packet) {
+                if (msg.packetKind == PacketKind::Welcome) {
+                    PacketWelcome wk;
+                    REQUIRE(unpackWelcome(msg.data.data(), msg.data.size(), wk));
+                    REQUIRE(wk.accepted);
+                    c.slot = wk.ownSlot;
+                    c.welcome = true;
+                } else if (msg.packetKind == PacketKind::RoundStart) {
+                    c.round = true;
+                } else if (msg.packetKind == PacketKind::Snapshot) {
+                    PacketSnapshot sn;
+                    if (unpackSnapshot(msg.data.data(), msg.data.size(), sn)) {
+                        c.latest = std::move(sn);
+                        c.hasSnapshot = true;
                     }
-                } else if (msg.paketArt == PaketArt::FeldKsWelt) {
-                    PaketFeldKsWelt fk;
-                    if (entpackeFeldKsWelt(msg.daten.data(), msg.daten.size(), fk)) {
-                        c.feldKs = std::move(fk);
-                        c.hatFeldKs = true;
+                } else if (msg.packetKind == PacketKind::FieldKsWorld) {
+                    PacketFieldKsWorld fk;
+                    if (unpackFieldKsWorld(msg.data.data(), msg.data.size(), fk)) {
+                        c.fieldKs = std::move(fk);
+                        c.hasFieldKs = true;
                     }
-                } else if (msg.paketArt == PaketArt::EreignisPaket) {
-                    PaketEreignis ep;
-                    if (entpackeEreignis(msg.daten.data(), msg.daten.size(), ep)) {
-                        for (const Ereignis& ev : ep.ereignisse) c.ereignisse.push_back(ev);
+                } else if (msg.packetKind == PacketKind::EventPacket) {
+                    PacketEvents ep;
+                    if (unpackEvent(msg.data.data(), msg.data.size(), ep)) {
+                        for (const Event& ev : ep.events) c.events.push_back(ev);
                     }
                 }
             }
         }
     };
-    auto sendeEingabe = [&](Client& c) {
-        if (!c.runde) return;
-        PaketClientEingabe ce;
+    auto sendInput = [&](Client& c) {
+        if (!c.round) return;
+        PacketClientInput ce;
         ce.seq = c.seq++;
-        ce.eingabe = c.eingabe;
-        c.netz.sende(packeClientEingabe(ce), false);
+        ce.input = c.input;
+        c.net.send(packClientInput(ce), false);
     };
-    auto takt = [&]() {
-        sendeEingabe(host);
-        sendeEingabe(gast);
+    auto tick = [&]() {
+        sendInput(host);
+        sendInput(guest);
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        server.schritt();
-        verarbeite(host);
-        if (gast.willkommen || gast.platz >= -1) verarbeite(gast);
+        server.step();
+        process(host);
+        if (guest.welcome || guest.slot >= -1) process(guest);
     };
 
-    for (int i = 0; i < 200 && !host.willkommen; ++i) takt();
-    REQUIRE(host.willkommen);
-    REQUIRE_MESSAGE(gast.netz.verbinde("127.0.0.1", TEST_PORT, &fehler), fehler);
-    for (int i = 0; i < 200 && !gast.willkommen; ++i) takt();
-    REQUIRE(gast.willkommen);
-    REQUIRE(gast.platz != host.platz);
-    if (!bereitGesendet) {
-        PaketLobbyAktion a;
-        a.bereit = true;
-        host.netz.sende(packeLobbyAktion(a), true);
-        gast.netz.sende(packeLobbyAktion(a), true);
-        bereitGesendet = true;
+    for (int i = 0; i < 200 && !host.welcome; ++i) tick();
+    REQUIRE(host.welcome);
+    REQUIRE_MESSAGE(guest.net.connect("127.0.0.1", TEST_PORT, &error), error);
+    for (int i = 0; i < 200 && !guest.welcome; ++i) tick();
+    REQUIRE(guest.welcome);
+    REQUIRE(guest.slot != host.slot);
+    if (!readySent) {
+        PacketLobbyAction a;
+        a.ready = true;
+        host.net.send(packLobbyAction(a), true);
+        guest.net.send(packLobbyAction(a), true);
+        readySent = true;
     }
-    for (int i = 0; i < 400 && !(host.runde && gast.runde && host.hatSnapshot && gast.hatSnapshot); ++i) takt();
-    REQUIRE(host.runde);
-    REQUIRE(gast.runde);
-    REQUIRE(gast.hatSnapshot);
+    for (int i = 0; i < 400 && !(host.round && guest.round && host.hasSnapshot && guest.hasSnapshot); ++i) tick();
+    REQUIRE(host.round);
+    REQUIRE(guest.round);
+    REQUIRE(guest.hasSnapshot);
 
-    Spiel* sp = const_cast<Spiel*>(server.spiel());
+    Game* sp = const_cast<Game*>(server.game());
     REQUIRE(sp != nullptr);
-    sp->setzeUnverwundbar(true);
-    sp->setzeGegnerStehen(true);
-    sp->stoppeWellen();
-    for (int i = 0; i < 10; ++i) takt();
-    const Vec3 og = sp->zustandFuerSpieler(gast.platz).spieler.ort;
-    const float gierGast = sp->zustandFuerSpieler(gast.platz).spieler.gier;
-    const Vec3 vorn{std::sin(gierGast), 0.0f, std::cos(gierGast)};
-    gast.eingabe.gier = gierGast;
-    auto warte = [&](int n) {
-        for (int t = 0; t < n; ++t) takt();
+    sp->setInvulnerable(true);
+    sp->setEnemiesStandStill(true);
+    sp->stopWaves();
+    for (int i = 0; i < 10; ++i) tick();
+    const Vec3 og = sp->stateForPlayer(guest.slot).player.pos;
+    const float yawGuest = sp->stateForPlayer(guest.slot).player.yaw;
+    const Vec3 forward{std::sin(yawGuest), 0.0f, std::cos(yawGuest)};
+    guest.input.yaw = yawGuest;
+    auto wait = [&](int n) {
+        for (int t = 0; t < n; ++t) tick();
     };
 
-    // Zwei Messer-Kills des Gasts -> beide Killserien bereit.
+    // Two knife kills by guest -> both killstreaks ready.
     for (int n = 0; n < 2; ++n) {
-        const int g = sp->setzeGegner(GegnerTyp::Soldat, og + vorn * 1.15f, gierGast + PI);
+        const int g = sp->spawnEnemy(EnemyType::Soldier, og + forward * 1.15f, yawGuest + PI);
         REQUIRE(g >= 0);
-        gast.eingabe.tasten = TASTE_MESSER;
-        takt();
-        gast.eingabe.tasten = 0;
-        warte(static_cast<int>(w->messer.dauer * 60.0f) + 12);
+        guest.input.buttons = BTN_KNIFE;
+        tick();
+        guest.input.buttons = 0;
+        wait(static_cast<int>(w->knife.duration * 60.0f) + 12);
     }
-    warte(12);
-    REQUIRE((gast.letzter.spieler.streakBereitMaske & 3u) == 3u);
+    wait(12);
+    REQUIRE((guest.latest.player.streakReadyMask & 3u) == 3u);
 
-    // Stör-Impuls über das Netz.
-    const int g1 = sp->setzeGegner(GegnerTyp::Soldat, og + vorn * 25.0f, gierGast + PI);
+    // Jammer Pulse over the network.
+    const int g1 = sp->spawnEnemy(EnemyType::Soldier, og + forward * 25.0f, yawGuest + PI);
     REQUIRE(g1 >= 0);
-    host.ereignisse.clear();
-    gast.ereignisse.clear();
-    gast.eingabe.tasten = TASTE_STREAK_1;
-    takt();
-    gast.eingabe.tasten = 0;
-    warte(6);
-    CHECK((gast.letzter.spieler.streakBereitMaske & 1u) == 0u);
-    REQUIRE(host.hatFeldKs);
-    CHECK(host.feldKs.welt.luftschlag.stoerImpulsBesitzer == gast.platz);
-    CHECK(host.feldKs.welt.luftschlag.stoerImpulsAnflug > 0.0f);
-    CHECK(zaehleArt(host.ereignisse, EreignisArt::StoerImpulsAnflug) == 1);
-    CHECK(zaehleArt(gast.ereignisse, EreignisArt::StoerImpulsAnflug) == 1);
-    warte(sekunden(w->killstreaks.stoerImpuls.vorwarnung) + 12);
-    CHECK(zaehleArt(host.ereignisse, EreignisArt::StoerImpulsTreffer) == 1);
-    CHECK(zaehleArt(gast.ereignisse, EreignisArt::StoerImpulsTreffer) == 1);
-    CHECK(stoerImpulsBetroffen(host.feldKs.welt.luftschlag, static_cast<std::size_t>(g1)));
-    CHECK(stoerImpulsBetroffen(gast.feldKs.welt.luftschlag, static_cast<std::size_t>(g1)));
-    CHECK(gast.feldKs.welt.luftschlag.stoerImpulsRest > 10.0f);
-    // Der betäubte Gegner kommt im Snapshot des Hosts als „geblendet“ an (Stun sichtbar).
-    bool stunImSnapshot = false;
-    for (const auto& ge : host.letzter.gegner) {
-        if (ge.index == static_cast<std::uint16_t>(g1)) stunImSnapshot = ge.zustand.geblendet > 0.0f;
+    host.events.clear();
+    guest.events.clear();
+    guest.input.buttons = BTN_STREAK_1;
+    tick();
+    guest.input.buttons = 0;
+    wait(6);
+    CHECK((guest.latest.player.streakReadyMask & 1u) == 0u);
+    REQUIRE(host.hasFieldKs);
+    CHECK(host.fieldKs.world.airstrike.jammerOwner == guest.slot);
+    CHECK(host.fieldKs.world.airstrike.jammerIncoming > 0.0f);
+    CHECK(countKind(host.events, EventKind::JammerPulseIncoming) == 1);
+    CHECK(countKind(guest.events, EventKind::JammerPulseIncoming) == 1);
+    wait(seconds(w->killstreaks.jammerPulse.warningTime) + 12);
+    CHECK(countKind(host.events, EventKind::JammerPulseHit) == 1);
+    CHECK(countKind(guest.events, EventKind::JammerPulseHit) == 1);
+    CHECK(jamPulseAffected(host.fieldKs.world.airstrike, static_cast<std::size_t>(g1)));
+    CHECK(jamPulseAffected(guest.fieldKs.world.airstrike, static_cast<std::size_t>(g1)));
+    CHECK(guest.fieldKs.world.airstrike.jammerRemaining > 10.0f);
+    // The stunned enemy arrives in the host's snapshot as "flashed" (stun visible).
+    bool stunInSnapshot = false;
+    for (const auto& ge : host.latest.enemies) {
+        if (ge.index == static_cast<std::uint16_t>(g1)) stunInSnapshot = ge.state.blinded > 0.0f;
     }
-    CHECK(stunImSnapshot);
+    CHECK(stunInSnapshot);
 
-    // Napalm über das Netz: Ziel im Freien suchen (Blick nach unten, verschiedene Richtungen).
-    bool zielGefunden = false;
-    for (int versuch = 0; versuch < 8 && !zielGefunden; ++versuch) {
-        gast.eingabe.gier = gierGast + static_cast<float>(versuch) * (PI / 4.0f);
-        gast.eingabe.neigung = -0.2f;
-        warte(2);
-        gast.eingabe.tasten = TASTE_STREAK_2;
-        takt();
-        gast.eingabe.tasten = 0;
-        warte(10);
-        const KsLuftschlagSpieler& ks = gast.letzter.spieler.ksLuftschlag;
-        if (ks.napalmZielt && ks.napalmZielGueltig && !ks.napalmDachBlockiert) {
-            zielGefunden = true;
-        } else if (ks.napalmZielt) {
-            gast.eingabe.tasten = TASTE_ZIELEN;
-            takt();
-            gast.eingabe.tasten = 0;
-            warte(15);
+    // Napalm over the network: find target in the open (looking down, various directions).
+    bool targetFound = false;
+    for (int attempt = 0; attempt < 8 && !targetFound; ++attempt) {
+        guest.input.yaw = yawGuest + static_cast<float>(attempt) * (PI / 4.0f);
+        guest.input.pitch = -0.2f;
+        wait(2);
+        guest.input.buttons = BTN_STREAK_2;
+        tick();
+        guest.input.buttons = 0;
+        wait(10);
+        const KsAirstrikePlayer& ks = guest.latest.player.ksAirstrike;
+        if (ks.napalmAiming && ks.napalmTargetValid && !ks.napalmRoofBlocked) {
+            targetFound = true;
+        } else if (ks.napalmAiming) {
+            guest.input.buttons = BTN_AIM;
+            tick();
+            guest.input.buttons = 0;
+            wait(15);
         }
     }
-    REQUIRE(zielGefunden);
-    bool bitBeimHost = false;
-    for (const MitspielerZustand& m : host.letzter.mitspieler) {
-        if (m.platz == gast.platz) bitBeimHost = (m.ksLuftschlagBits & 1u) != 0u;
+    REQUIRE(targetFound);
+    bool bitAtHost = false;
+    for (const TeammateState& m : host.latest.teammates) {
+        if (m.slot == guest.slot) bitAtHost = (m.ksAirstrikeBits & 1u) != 0u;
     }
-    CHECK(bitBeimHost);
-    gast.eingabe.tasten = TASTE_FEUERN;
-    takt();
-    gast.eingabe.tasten = 0;
-    warte(12);
-    CHECK((gast.letzter.spieler.streakBereitMaske & 2u) == 0u);
-    CHECK_FALSE(gast.letzter.spieler.ksLuftschlag.napalmZielt);
-    REQUIRE(host.feldKs.welt.luftschlag.napalm.size() == 1u);
-    REQUIRE(gast.feldKs.welt.luftschlag.napalm.size() == 1u);
-    CHECK(host.feldKs.welt.luftschlag.napalm[0].besitzer == gast.platz);
-    CHECK(zaehleArt(host.ereignisse, EreignisArt::NapalmAnforderung) == 1);
-    warte(sekunden(w->killstreaks.napalm.vorwarnung) + 12);
-    CHECK(zaehleArt(host.ereignisse, EreignisArt::NapalmEinschlag) == 1);
-    CHECK(zaehleArt(gast.ereignisse, EreignisArt::NapalmEinschlag) == 1);
-    CHECK(host.feldKs.welt.luftschlag.napalm[0].alter > 0.0f);
+    CHECK(bitAtHost);
+    guest.input.buttons = BTN_FIRE;
+    tick();
+    guest.input.buttons = 0;
+    wait(12);
+    CHECK((guest.latest.player.streakReadyMask & 2u) == 0u);
+    CHECK_FALSE(guest.latest.player.ksAirstrike.napalmAiming);
+    REQUIRE(host.fieldKs.world.airstrike.napalm.size() == 1u);
+    REQUIRE(guest.fieldKs.world.airstrike.napalm.size() == 1u);
+    CHECK(host.fieldKs.world.airstrike.napalm[0].owner == guest.slot);
+    CHECK(countKind(host.events, EventKind::NapalmCall) == 1);
+    wait(seconds(w->killstreaks.napalm.warningTime) + 12);
+    CHECK(countKind(host.events, EventKind::NapalmImpact) == 1);
+    CHECK(countKind(guest.events, EventKind::NapalmImpact) == 1);
+    CHECK(host.fieldKs.world.airstrike.napalm[0].age > 0.0f);
 
-    host.netz.trenne();
-    gast.netz.trenne();
-    server.stoppe();
+    host.net.disconnect();
+    guest.net.disconnect();
+    server.stop();
 }
 
-TEST_CASE("KS Luftschlag: [C] beim Napalm-Zielen wirkt wie beim Moerser-Zielen (Server und Client-Vorhersage)") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("KS Airstrike: [C] while aiming Napalm behaves like Mortar aiming (server and client prediction)") {
+    const auto values = loadTestValues();
     Loadout lo;
-    lo.killstreaks = {KillstreakArt::StoerImpuls, KillstreakArt::Napalm, KillstreakArt::Moerserschlag};
-    // Server/Solo: Napalm und Mörser im Vergleich, je mit voller und halber Feld-Ladung.
+    lo.killstreaks = {KillstreakKind::JammerPulse, KillstreakKind::Napalm, KillstreakKind::MortarStrike};
+    // Server/Solo: Napalm and Mortar compared, each with full and half field charge.
     for (const bool napalm : {true, false}) {
-        for (const float ladung : {1.0f, 0.5f}) {
+        for (const float charge : {1.0f, 0.5f}) {
             CAPTURE(napalm);
-            CAPTURE(ladung);
-            Spiel spiel(luftWellenKarte(), werte, 73, lo);
-            spiel.setzeUnverwundbar(true);
-            spiel.stoppeWellen();
-            spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-            const Blick b = zieleAuf(spiel, {0.0f, 0.0f, 14.0f});
-            spiel.schritt({0, b.gier, b.neigung});
-            spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x6u;
-            spiel.zustandVeraenderbar().spieler.feldLadung = ladung;
-            spiel.schritt({napalm ? TASTE_STREAK_2 : TASTE_STREAK_3, b.gier, b.neigung});
-            spiel.schritt({0, b.gier, b.neigung});
-            auto zielt = [&]() {
-                return napalm ? spiel.zustand().spieler.ksLuftschlag.napalmZielt : spiel.zustand().spieler.moerserZielt;
+            CAPTURE(charge);
+            Game game(airWaveMap(), values, 73, lo);
+            game.setInvulnerable(true);
+            game.stopWaves();
+            game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+            const AimAngles b = aimAt(game, {0.0f, 0.0f, 14.0f});
+            game.step({0, b.yaw, b.pitch});
+            game.mutableState().player.streakReadyMask = 0x6u;
+            game.mutableState().player.fieldCharge = charge;
+            game.step({napalm ? BTN_STREAK_2 : BTN_STREAK_3, b.yaw, b.pitch});
+            game.step({0, b.yaw, b.pitch});
+            auto aiming = [&]() {
+                return napalm ? game.state().player.ksAirstrike.napalmAiming : game.state().player.mortarAiming;
             };
-            REQUIRE(zielt());
-            const std::size_t objekteVorher = spiel.zustand().weltObjekte.size();
-            spiel.schritt({TASTE_FELD_AUSRUESTUNG, b.gier, b.neigung});
-            if (ladung >= 1.0f) {
-                CHECK_FALSE(zielt());                                              // abgebrochen …
-                CHECK((spiel.zustand().spieler.streakBereitMaske & 6u) == 6u);     // … ohne Verbrauch
-                CHECK(spiel.zustand().weltObjekte.size() == objekteVorher + 1u);   // die Kiste steht
-                CHECK(spiel.zustand().spieler.feldLadung == doctest::Approx(0.0f));
+            REQUIRE(aiming());
+            const std::size_t objectsBefore = game.state().worldObjects.size();
+            game.step({BTN_FIELD_UPGRADE, b.yaw, b.pitch});
+            if (charge >= 1.0f) {
+                CHECK_FALSE(aiming());                                            // cancelled ...
+                CHECK((game.state().player.streakReadyMask & 6u) == 6u);          // ... without consumption
+                CHECK(game.state().worldObjects.size() == objectsBefore + 1u);    // box is placed
+                CHECK(game.state().player.fieldCharge == doctest::Approx(0.0f));
             } else {
-                CHECK(zielt()); // Ladung nicht voll: [C] tut nichts, das Zielgerät bleibt
-                CHECK(spiel.zustand().weltObjekte.size() == objekteVorher);
+                CHECK(aiming()); // Charge not full: [C] does nothing, designator remains
+                CHECK(game.state().worldObjects.size() == objectsBefore);
             }
-            CHECK(spiel.zustand().feldKs.luftschlag.napalm.empty());
+            CHECK(game.state().fieldKs.airstrike.napalm.empty());
         }
     }
-    // Koop-Client-Vorhersage: [C] mit voller Ladung steckt das Napalm-Gerät lokal weg, mit halber nicht.
-    for (const float ladung : {1.0f, 0.5f}) {
-        CAPTURE(ladung);
-        Spiel spiel(luftWellenKarte(), werte, 74, luftLoadout());
-        spiel.stoppeWellen();
-        spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x2u;
-        spiel.zustandVeraenderbar().spieler.feldLadung = ladung;
-        const Blick b = zieleAuf(spiel, {0.0f, 0.0f, 14.0f});
-        auto vs = [&](std::uint32_t t) { spiel.schrittClientVorhersage({t, b.gier, b.neigung}); };
+    // Co-op client prediction: [C] with full charge stows the Napalm device locally, with half charge it does not.
+    for (const float charge : {1.0f, 0.5f}) {
+        CAPTURE(charge);
+        Game game(airWaveMap(), values, 74, airLoadout());
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        game.mutableState().player.streakReadyMask = 0x2u;
+        game.mutableState().player.fieldCharge = charge;
+        const AimAngles b = aimAt(game, {0.0f, 0.0f, 14.0f});
+        auto vs = [&](std::uint32_t t) { game.stepClientPrediction({t, b.yaw, b.pitch}); };
         vs(0);
-        vs(TASTE_STREAK_2);
+        vs(BTN_STREAK_2);
         vs(0);
-        REQUIRE(spiel.zustand().spieler.ksLuftschlag.napalmZielt);
-        vs(TASTE_FELD_AUSRUESTUNG);
-        CHECK(spiel.zustand().spieler.ksLuftschlag.napalmZielt == (ladung < 1.0f));
-        CHECK((spiel.zustand().spieler.streakBereitMaske & 2u) != 0u);
+        REQUIRE(game.state().player.ksAirstrike.napalmAiming);
+        vs(BTN_FIELD_UPGRADE);
+        CHECK(game.state().player.ksAirstrike.napalmAiming == (charge < 1.0f));
+        CHECK((game.state().player.streakReadyMask & 2u) != 0u);
     }
 }

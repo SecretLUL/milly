@@ -1,11 +1,11 @@
-// Zentrale Texte für Menüs und Meldungen (M5d, Schritt 17.6; vorbereitet für spätere englische Übersetzung).
+// Central UI texts for menus and messages.
 //
-// Alle sichtbaren Menü-Texte liegen in einer Sprachdatei (Standard: assets/lang/de.toml) statt verstreut im
-// Code. Eine Übersetzung braucht später nur eine neue Datei (z. B. en.toml), ohne Code zu ändern.
+// All visible menu texts live in a language file (default: assets/lang/en.toml) rather than scattered
+// in code. A translation only needs a new file (e.g. de.toml) without changing code.
 //
-// Benutzung:
-//   T("main_menu.play", "PLAY")                -> const char* (gültig bis zum nächsten ladeTexte())
-//   Tf("results.of_shots_hit", "{0} of {1} shots hit", {a,b}) -> std::string (Platzhalter {0}, {1}, ... frei umstellbar)
+// Usage:
+//   T("main_menu.play", "PLAY")                -> const char* (valid until the next loadTexts())
+//   Tf("results.of_shots_hit", "{0} of {1} shots hit", {a,b}) -> std::string (placeholders {0}, {1}, ... reorderable)
 #pragma once
 
 #include <initializer_list>
@@ -14,37 +14,37 @@
 
 namespace milly {
 
-// Lädt eine Sprachdatei im TOML-Format ([abschnitt] + schluessel = "Text").
-// Liefert true, wenn die Datei gelesen wurde; bei Fehler steht der Grund in *fehler.
-bool ladeTexte(const std::string& datei, std::string* fehler = nullptr);
+// Loads a language file in TOML format ([section] + key = "Text").
+// Returns true if the file was read; on error, the reason is stored in *error.
+bool loadTexts(const std::string& file, std::string* error = nullptr);
 
-// Anzahl der geladenen Einträge und Pfad der zuletzt geladenen Datei.
-int anzahlTexte();
-const std::string& geladeneSprachDatei();
+// Number of loaded entries and path of the most recently loaded file.
+int textCount();
+const std::string& loadedLanguageFile();
 
-// Liefert den Text zum Schlüssel (z. B. "haupt.spielen"). Fehlt der Schlüssel in der geladenen Datei,
-// wird er für die Prüfung gemerkt und ersatz zurückgegeben (oder der Schlüssel selbst, wenn ersatz leer ist).
-const char* T(const char* schluessel, const char* ersatz = nullptr);
+// Returns the text for the key (e.g. "main_menu.play"). If the key is missing from the loaded file,
+// it is recorded for diagnostics and `fallback` is returned (or the key itself if `fallback` is empty).
+const char* T(const char* key, const char* fallback = nullptr);
 
-// Wie T(), ersetzt zusätzlich Platzhalter {0}, {1}, {2}, ... durch die angegebenen Texte.
-std::string Tf(const char* schluessel, const char* ersatz, std::initializer_list<std::string> werte);
+// Like T(), also replaces placeholders {0}, {1}, {2}, ... with the given values.
+std::string Tf(const char* key, const char* fallback, std::initializer_list<std::string> values);
 
-// Übersetzt einen deutschen Anzeige-Text, der NICHT aus der Sprachdatei kommt (Namen und Beschreibungen aus
-// config/*.toml, Texte aus dem Spielkern, feste Texte im Code). Der deutsche Text selbst ist der Schlüssel; die
-// Übersetzungen stehen in assets/lang/<sprache>_terms.toml ("Deutsch" = "English"). Bei Deutsch (keine
-// Begriffs-Datei) und bei unbekannten Texten kommt der Text unverändert zurück. Die std::string-Fassung findet
-// auch Texte mit Zahlen über ein Muster ("5 Stürmer ausschalten" -> "{0} Stürmer ausschalten").
-const char* Tw(const char* deutsch);
-std::string Tw(const std::string& deutsch);
+// Translates a display text that does NOT come from the language file (names and descriptions from
+// config/*.toml, core texts, hardcoded strings). The source text itself is the key; translations live
+// in assets/lang/<lang>_terms.toml ("Source" = "Target"). For the default language (no term file) and
+// unknown strings, the input is returned unchanged. The std::string overload also matches numeric
+// patterns ("Kill 5 Rushers" -> "Kill {0} Rushers").
+const char* Tw(const char* text);
+std::string Tw(const std::string& text);
 
-// Sprachdatei zur Kennung aus den Einstellungen ("en" oder "de").
-std::string sprachDateiFuer(const std::string& kennung);
+// Language file path for the code from settings ("en" or "de").
+std::string languageFileFor(const std::string& code);
 
-// Deutsche Texte, die über Tw() angefragt wurden, aber in der Begriffs-Datei fehlten (für Protokoll & Prüfung).
-std::vector<std::string> fehlendeBegriffe();
+// Terms requested via Tw() that were missing from the term file (for log & checks).
+std::vector<std::string> missingTerms();
 
-// Schlüssel, die seit dem letzten Laden angefragt wurden, aber in der Sprachdatei fehlten (für Protokoll & Prüfung).
-std::vector<std::string> fehlendeTexte();
-void leereFehlendeTexte();
+// Keys requested since the last load that were missing from the language file (for log & checks).
+std::vector<std::string> missingTexts();
+void clearMissingTexts();
 
 } // namespace milly

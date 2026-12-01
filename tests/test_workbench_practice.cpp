@@ -1,5 +1,4 @@
-// Unit-Tests für Werkbank Praxis-Zahlen und den Zufalls-Bau (core/build.cpp & core/progress.cpp).
-// Ohne Umlaute in den Testnamen, damit jede Konsole sie sauber anzeigt.
+// Unit tests for workbench practical stats and random build generation (core/build.cpp & core/progress.cpp).
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -12,329 +11,329 @@
 #include <string>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
-TEST_CASE("Werkbank Praxis-Zahlen: berechnen sich dynamisch fuer alle Waffen und reagieren auf Attachments") {
-    const auto wertePtr = ladeTestWerte();
-    REQUIRE(wertePtr != nullptr);
-    const Werte& werte = *wertePtr;
+TEST_CASE("Workbench practical stats: computed dynamically for all weapons and react to attachments") {
+    const auto valuesPtr = loadTestValues();
+    REQUIRE(valuesPtr != nullptr);
+    const Values& values = *valuesPtr;
 
-    // Alle Waffen muessen gueltige, positive, endliche Praxis-Werte liefern (generisch fuer 9+ Waffen).
-    for (int i = 0; i < WAFFEN_ANZAHL; ++i) {
-        const WaffenKlasse k = static_cast<WaffenKlasse>(i);
-        const WaffenWerte w = berechneWaffe(werte, Bau{}, k);
-        const PraxisWerte p = berechnePraxisWerte(werte, w);
-        CAPTURE(waffenKennung(k));
-        CHECK(p.soldatGesundheit == doctest::Approx(werte.soldat.gesundheit));
-        CHECK(p.koerperTrefferNah >= 1);
-        CHECK(p.koerperTrefferFern >= p.koerperTrefferNah);
-        CHECK(p.kopfTrefferNah >= 1);
-        CHECK(p.kopfTrefferFern >= p.kopfTrefferNah);
+    // All weapons must yield valid, positive, finite practical stats (generic for 9+ weapons).
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass k = static_cast<WeaponClass>(i);
+        const WeaponValues w = computeWeapon(values, Build{}, k);
+        const PracticalStats p = computePracticalStats(values, w);
+        CAPTURE(weaponId(k));
+        CHECK(p.soldierHealth == doctest::Approx(values.soldier.health));
+        CHECK(p.bodyHitsClose >= 1);
+        CHECK(p.bodyHitsDistant >= p.bodyHitsClose);
+        CHECK(p.headHitsClose >= 1);
+        CHECK(p.headHitsDistant >= p.headHitsClose);
         CHECK(p.dps > 0.0f);
         CHECK(std::isfinite(p.dps));
-        CHECK(p.ttkKoerper25m >= 0.0f);
-        CHECK(p.ttkKopf25m >= 0.0f);
-        CHECK(p.nachladenTaktisch > 0.0f);
-        CHECK(p.nachladenLeer >= p.nachladenTaktisch);
-        CHECK(p.magazin == w.magazin);
-        CHECK(p.gewichtKg == doctest::Approx(w.gewichtGesamt));
-        CHECK(p.hoerweiteMeter >= 0.0f);
+        CHECK(p.ttkBody25m >= 0.0f);
+        CHECK(p.ttkHead25m >= 0.0f);
+        CHECK(p.reloadTactical > 0.0f);
+        CHECK(p.reloadEmpty >= p.reloadTactical);
+        CHECK(p.magazine == w.magazine);
+        CHECK(p.weightKg == doctest::Approx(w.totalWeight));
+        CHECK(p.hearRangeMeters >= 0.0f);
     }
 
-    // Konkrete Pruefung fuer M4A1 (nackt vs. Schalldaempfer + Hohlspitz):
-    const WaffenWerte m4Nackt = berechneWaffe(werte, Bau{}, WaffenKlasse::Sturmgewehr);
-    const PraxisWerte pNackt = berechnePraxisWerte(werte, m4Nackt);
-    // M4A1: 28 Schaden gegen 100 HP Soldat -> 4 Koerpertreffer nah, 1 Kopftreffer nah (28 * 3.6 = 100.8).
-    CHECK(pNackt.koerperTrefferNah == 4);
-    CHECK(pNackt.kopfTrefferNah == 1);
-    CHECK(pNackt.ttkKopf25m == doctest::Approx(0.0f));
-    CHECK(pNackt.ttkKoerper25m == doctest::Approx(3.0f * (60.0f / m4Nackt.feuerrate)));
-    CHECK(pNackt.dps == doctest::Approx(m4Nackt.schaden * m4Nackt.feuerrate / 60.0f));
-    CHECK(pNackt.hoerweiteMeter == doctest::Approx(werte.wahrnehmung.hoerweiteSchuss * m4Nackt.lautstaerke));
-    CHECK(pNackt.nachladenLeer == doctest::Approx(m4Nackt.nachladezeit + m4Nackt.nachladenLeer));
+    // Concrete check for M4A1 (naked vs silencer + hollow point):
+    const WeaponValues m4Naked = computeWeapon(values, Build{}, WeaponClass::AssaultRifle);
+    const PracticalStats pNaked = computePracticalStats(values, m4Naked);
+    // M4A1: 28 damage vs 100 HP soldier -> 4 body hits close, 1 headshot close (28 * 3.6 = 100.8).
+    CHECK(pNaked.bodyHitsClose == 4);
+    CHECK(pNaked.headHitsClose == 1);
+    CHECK(pNaked.ttkHead25m == doctest::Approx(0.0f));
+    CHECK(pNaked.ttkBody25m == doctest::Approx(3.0f * (60.0f / m4Naked.fireRate)));
+    CHECK(pNaked.dps == doctest::Approx(m4Naked.damage * m4Naked.fireRate / 60.0f));
+    CHECK(pNaked.hearRangeMeters == doctest::Approx(values.perception.hearRangeShot * m4Naked.loudness));
+    CHECK(pNaked.reloadEmpty == doctest::Approx(m4Naked.reloadTime + m4Naked.reloadEmpty));
 
-    // Mit Schalldaempfer sinkt die Schuss-Hoerweite deutlich.
-    Bau mitSchall;
-    mitSchall.in(Slot::Muendung) = "silencer";
-    const PraxisWerte pSchall = berechnePraxisWerte(werte, berechneWaffe(werte, mitSchall, WaffenKlasse::Sturmgewehr));
-    CHECK(pSchall.hoerweiteMeter < pNackt.hoerweiteMeter);
+    // With silencer, shot hearing range drops noticeably.
+    Build withSilencer;
+    withSilencer.in(Slot::Muzzle) = "silencer";
+    const PracticalStats pSil = computePracticalStats(values, computeWeapon(values, withSilencer, WeaponClass::AssaultRifle));
+    CHECK(pSil.hearRangeMeters < pNaked.hearRangeMeters);
 
-    // Aendert sich soldat.gesundheit (z. B. aus enemies.toml), steigen die noetigen Treffer automatisch.
-    Werte mehrHp = werte;
-    mehrHp.soldat.gesundheit = 200.0f;
-    const PraxisWerte p200 = berechnePraxisWerte(mehrHp, m4Nackt);
-    CHECK(p200.koerperTrefferNah > pNackt.koerperTrefferNah);
-    CHECK(p200.ttkKoerper25m > pNackt.ttkKoerper25m);
+    // If soldier.health changes (e.g. from enemies.toml), required hits increase automatically.
+    Values moreHp = values;
+    moreHp.soldier.health = 200.0f;
+    const PracticalStats p200 = computePracticalStats(moreHp, m4Naked);
+    CHECK(p200.bodyHitsClose > pNaked.bodyHitsClose);
+    CHECK(p200.ttkBody25m > pNaked.ttkBody25m);
 
-    // Einzelnachladen (Remington 870): volles Nachladen aus leer > 1 Patrone.
-    const WaffenWerte schrot = berechneWaffe(werte, Bau{}, WaffenKlasse::Schrotflinte);
-    const PraxisWerte pSchrot = berechnePraxisWerte(werte, schrot);
-    CHECK(pSchrot.einzelnNachladen);
-    CHECK(pSchrot.nachladenLeer > pSchrot.nachladenTaktisch);
-    CHECK(pSchrot.koerperTrefferNah == 1);
+    // Single-shell reload (Remington 870): full reload from empty > 1 shell.
+    const WeaponValues shotgun = computeWeapon(values, Build{}, WeaponClass::Shotgun);
+    const PracticalStats pShotgun = computePracticalStats(values, shotgun);
+    CHECK(pShotgun.singleReload);
+    CHECK(pShotgun.reloadEmpty > pShotgun.reloadTactical);
+    CHECK(pShotgun.bodyHitsClose == 1);
 
-    // Einzelschuss-Projektilwaffe (echte Taktische Armbrust, Magazin = 1, lautlos): DPS nutzt Nachladezyklus, TTK inkl. Flugzeit.
-    CHECK(WAFFEN_ANZAHL == 17);
-    const WaffenWerte armbrust = berechneWaffe(werte, Bau{}, WaffenKlasse::Armbrust);
-    const PraxisWerte pArmbrust = berechnePraxisWerte(werte, armbrust, 25.0f);
-    CHECK(pArmbrust.koerperTrefferNah == 1);
-    CHECK(pArmbrust.kopfTrefferNah == 1);
-    CHECK(pArmbrust.hoerweiteMeter == doctest::Approx(0.0f));
-    CHECK(pArmbrust.ttkKoerper25m == doctest::Approx(25.0f / armbrust.projektilTempo));
-    CHECK(pArmbrust.dps == doctest::Approx(armbrust.schaden / std::max(60.0f / armbrust.feuerrate, armbrust.nachladezeit)));
+    // Single-shot projectile weapon (Tactical Crossbow, mag = 1, silent): DPS uses reload cycle, TTK includes flight time.
+    CHECK(WEAPON_COUNT == 17);
+    const WeaponValues crossbow = computeWeapon(values, Build{}, WeaponClass::Crossbow);
+    const PracticalStats pCrossbow = computePracticalStats(values, crossbow, 25.0f);
+    CHECK(pCrossbow.bodyHitsClose == 1);
+    CHECK(pCrossbow.headHitsClose == 1);
+    CHECK(pCrossbow.hearRangeMeters == doctest::Approx(0.0f));
+    CHECK(pCrossbow.ttkBody25m == doctest::Approx(25.0f / crossbow.projectileSpeed));
+    CHECK(pCrossbow.dps == doctest::Approx(crossbow.damage / std::max(60.0f / crossbow.fireRate, crossbow.reloadTime)));
 
-    // Weitere neue Waffen (AA-12, Revolver, Deagle, P90, Vector): realistische Praxis-Zahlen.
-    const PraxisWerte pAa12 = berechnePraxisWerte(werte, berechneWaffe(werte, Bau{}, WaffenKlasse::Aa12));
-    CHECK_FALSE(pAa12.einzelnNachladen);
-    CHECK(pAa12.koerperTrefferNah == 1);
-    const PraxisWerte pRev = berechnePraxisWerte(werte, berechneWaffe(werte, Bau{}, WaffenKlasse::Revolver));
-    CHECK(pRev.einzelnNachladen);
-    CHECK(pRev.kopfTrefferNah == 1);
-    CHECK(pRev.nachladenLeer > pRev.nachladenTaktisch);
-    const PraxisWerte pDeagle = berechnePraxisWerte(werte, berechneWaffe(werte, Bau{}, WaffenKlasse::Deagle));
-    CHECK(pDeagle.kopfTrefferNah == 1);
-    CHECK(pDeagle.koerperTrefferNah == 2);
-    const PraxisWerte pVector = berechnePraxisWerte(werte, berechneWaffe(werte, Bau{}, WaffenKlasse::Vector));
-    const PraxisWerte pP90 = berechnePraxisWerte(werte, berechneWaffe(werte, Bau{}, WaffenKlasse::P90));
-    CHECK(pVector.dps > pP90.dps); // 1200/min vs 950/min bei aehnlichem Schaden
+    // Other new weapons (AA-12, Revolver, Deagle, P90, Vector): realistic practical stats.
+    const PracticalStats pAa12 = computePracticalStats(values, computeWeapon(values, Build{}, WeaponClass::Aa12));
+    CHECK_FALSE(pAa12.singleReload);
+    CHECK(pAa12.bodyHitsClose == 1);
+    const PracticalStats pRev = computePracticalStats(values, computeWeapon(values, Build{}, WeaponClass::Revolver));
+    CHECK(pRev.singleReload);
+    CHECK(pRev.headHitsClose == 1);
+    CHECK(pRev.reloadEmpty > pRev.reloadTactical);
+    const PracticalStats pDeagle = computePracticalStats(values, computeWeapon(values, Build{}, WeaponClass::Deagle));
+    CHECK(pDeagle.headHitsClose == 1);
+    CHECK(pDeagle.bodyHitsClose == 2);
+    const PracticalStats pVector = computePracticalStats(values, computeWeapon(values, Build{}, WeaponClass::Vector));
+    const PracticalStats pP90 = computePracticalStats(values, computeWeapon(values, Build{}, WeaponClass::P90));
+    CHECK(pVector.dps > pP90.dps); // 1200/min vs 950/min at similar damage
 }
 
-TEST_CASE("Werkbank Zufalls-Bau: deterministisch, respektiert Freischaltungen, Sandkasten und Abwechslung") {
-    const auto wertePtr = ladeTestWerte();
-    REQUIRE(wertePtr != nullptr);
-    const Werte& werte = *wertePtr;
+TEST_CASE("Workbench random build: deterministic, respects unlocks, sandbox, and variety") {
+    const auto valuesPtr = loadTestValues();
+    REQUIRE(valuesPtr != nullptr);
+    const Values& values = *valuesPtr;
 
-    // 1. Determinismus: gleiche Saat liefert exakt denselben Bau.
-    Zufall z1(1337), z2(1337);
-    const Bau a = erzeugeZufallsBau(werte, WaffenKlasse::Sturmgewehr, nullptr, z1);
-    const Bau b = erzeugeZufallsBau(werte, WaffenKlasse::Sturmgewehr, nullptr, z2);
+    // 1. Determinism: same seed yields exact same build.
+    Random r1(1337), r2(1337);
+    const Build a = generateRandomBuild(values, WeaponClass::AssaultRifle, nullptr, r1);
+    const Build b = generateRandomBuild(values, WeaponClass::AssaultRifle, nullptr, r2);
     CHECK(a == b);
-    CHECK_FALSE(a.leer());
+    CHECK_FALSE(a.empty());
 
-    // 2. Verschiedene Saaten erzeugen Abwechslung (und auch mal leere Slots).
-    std::set<std::string> varianten;
-    bool hatteLeerenSlot = false;
-    for (std::uint64_t saat = 1; saat <= 24; ++saat) {
-        Zufall gen(saat * 97 + 3);
-        const Bau bau = erzeugeZufallsBau(werte, WaffenKlasse::Sturmgewehr, nullptr, gen, true, 0.25f);
-        Bau kopie = bau;
-        CHECK(bereinige(kopie, werte, WaffenKlasse::Sturmgewehr) == 0); // 100 % gueltig
-        CHECK(kopie == bau);
-        varianten.insert(alsText(bau));
-        for (int s = 0; s < SLOT_ANZAHL; ++s) {
+    // 2. Different seeds produce variety (and occasionally empty slots).
+    std::set<std::string> variants;
+    bool hadEmptySlot = false;
+    for (std::uint64_t seed = 1; seed <= 24; ++seed) {
+        Random gen(seed * 97 + 3);
+        const Build build = generateRandomBuild(values, WeaponClass::AssaultRifle, nullptr, gen, true, 0.25f);
+        Build copy = build;
+        CHECK(sanitize(copy, values, WeaponClass::AssaultRifle) == 0); // 100% valid
+        CHECK(copy == build);
+        variants.insert(toText(build));
+        for (int s = 0; s < SLOT_COUNT; ++s) {
             const Slot sl = static_cast<Slot>(s);
-            if (!istKosmetik(sl) && hatSlot(werte, WaffenKlasse::Sturmgewehr, sl) && bau.in(sl).empty()) {
-                hatteLeerenSlot = true;
+            if (!isCosmeticSlot(sl) && hasSlot(values, WeaponClass::AssaultRifle, sl) && build.in(sl).empty()) {
+                hadEmptySlot = true;
             }
         }
     }
-    CHECK(varianten.size() >= 10);
-    CHECK(hatteLeerenSlot);
+    CHECK(variants.size() >= 10);
+    CHECK(hadEmptySlot);
 
-    // 3. Respektiert Freischaltungen (frischer Spielstand: Level 1 -> nur ab Level 1 freie Teile, gesperrte Waffe leer).
-    Fortschritt frisch;
-    for (int i = 0; i < WAFFEN_ANZAHL; ++i) {
-        const WaffenKlasse k = static_cast<WaffenKlasse>(i);
-        Zufall gen(100 + static_cast<std::uint64_t>(i));
-        const Bau bau = erzeugeZufallsBau(werte, k, &frisch, gen, true, 0.0f);
-        if (!waffeFrei(werte, frisch, k)) {
-            CHECK(bau.leer());
+    // 3. Respects unlocks (fresh save: level 1 -> only level 1 unlocked parts, locked weapon empty).
+    Progress fresh;
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass k = static_cast<WeaponClass>(i);
+        Random gen(100 + static_cast<std::uint64_t>(i));
+        const Build build = generateRandomBuild(values, k, &fresh, gen, true, 0.0f);
+        if (!isWeaponUnlocked(values, fresh, k)) {
+            CHECK(build.empty());
             continue;
         }
-        for (int s = 0; s < SLOT_ANZAHL; ++s) {
-            const std::string& id = bau.teil[static_cast<std::size_t>(s)];
+        for (int s = 0; s < SLOT_COUNT; ++s) {
+            const std::string& id = build.part[static_cast<std::size_t>(s)];
             if (id.empty()) continue;
-            CAPTURE(waffenKennung(k));
+            CAPTURE(weaponId(k));
             CAPTURE(id);
-            CHECK(teilFrei(werte, frisch, k, id));
-            const AttachmentWerte* att = findeAttachment(werte, id, k);
+            CHECK(isPartUnlocked(values, fresh, k, id));
+            const AttachmentValues* att = findAttachment(values, id, k);
             REQUIRE(att != nullptr);
             CHECK(att->slot == static_cast<Slot>(s));
         }
-        // wirksamesLoadout darf nichts mehr herauswerfen.
+        // effectiveLoadout must not strip anything.
         Loadout lo;
-        lo.bauVon(k) = bau;
-        const Loadout wirksam = wirksamesLoadout(lo, werte, &frisch);
-        CHECK(wirksam.bauVon(k) == bau);
+        lo.buildOf(k) = build;
+        const Loadout eff = effectiveLoadout(lo, values, &fresh);
+        CHECK(eff.buildOf(k) == build);
     }
 
-    // 4. Sandkasten (f == nullptr): alle Waffen (auch sonst gesperrte) koennen zufaellig gebaut werden.
-    for (int i = 0; i < WAFFEN_ANZAHL; ++i) {
-        const WaffenKlasse k = static_cast<WaffenKlasse>(i);
-        Zufall gen(500 + static_cast<std::uint64_t>(i));
-        const Bau bau = erzeugeZufallsBau(werte, k, nullptr, gen, false, 0.0f);
-        CHECK_FALSE(bau.leer());
-        for (int s = 0; s < SLOT_ANZAHL; ++s) {
+    // 4. Sandbox (p == nullptr): all weapons (even normally locked ones) can be randomly built.
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass k = static_cast<WeaponClass>(i);
+        Random gen(500 + static_cast<std::uint64_t>(i));
+        const Build build = generateRandomBuild(values, k, nullptr, gen, false, 0.0f);
+        CHECK_FALSE(build.empty());
+        for (int s = 0; s < SLOT_COUNT; ++s) {
             const Slot sl = static_cast<Slot>(s);
-            if (istKosmetik(sl)) CHECK(bau.in(sl).empty());
+            if (isCosmeticSlot(sl)) CHECK(build.in(sl).empty());
         }
     }
 }
 
-TEST_CASE("Werkbank Kategorie-Kuerzel: alle 8 Kategorien und alle 16 Waffen liefern exakte Text-Kuerzel") {
-    CHECK(KATEGORIE_ANZAHL == 8);
-    CHECK(std::string(kategorieKurzName(WaffenKategorie::Sturmgewehre)) == "AR");
-    CHECK(std::string(kategorieKurzName(WaffenKategorie::Maschinenpistolen)) == "SMG");
-    CHECK(std::string(kategorieKurzName(WaffenKategorie::Schrotflinten)) == "SHOTGUN");
-    CHECK(std::string(kategorieKurzName(WaffenKategorie::Dmr)) == "DMR");
-    CHECK(std::string(kategorieKurzName(WaffenKategorie::Scharfschuetzengewehre)) == "SNIPER");
-    CHECK(std::string(kategorieKurzName(WaffenKategorie::Lmgs)) == "LMG");
-    CHECK(std::string(kategorieKurzName(WaffenKategorie::Pistolen)) == "PISTOL");
-    CHECK(std::string(kategorieKurzName(WaffenKategorie::Spezialwaffen)) == "SPECIAL");
+TEST_CASE("Workbench category short names: all 8 categories and all 16 weapons return exact short strings") {
+    CHECK(CATEGORY_COUNT == 8);
+    CHECK(std::string(categoryShortName(WeaponCategory::AssaultRifles)) == "AR");
+    CHECK(std::string(categoryShortName(WeaponCategory::Smgs)) == "SMG");
+    CHECK(std::string(categoryShortName(WeaponCategory::Shotguns)) == "SHOTGUN");
+    CHECK(std::string(categoryShortName(WeaponCategory::Dmr)) == "DMR");
+    CHECK(std::string(categoryShortName(WeaponCategory::SniperRifles)) == "SNIPER");
+    CHECK(std::string(categoryShortName(WeaponCategory::Lmgs)) == "LMG");
+    CHECK(std::string(categoryShortName(WeaponCategory::Pistols)) == "PISTOL");
+    CHECK(std::string(categoryShortName(WeaponCategory::SpecialWeapons)) == "SPECIAL");
 
-    // Alle 16 Waffen muessen ein gueltiges, nicht-leeres Kuerzel liefern.
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Sturmgewehr)) == "AR");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::SturmgewehrLeise)) == "AR");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Mp)) == "SMG");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::P90)) == "SMG");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Vector)) == "SMG");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Schrotflinte)) == "SHOTGUN");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Aa12)) == "SHOTGUN");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Dmr)) == "DMR");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Scharfschuetze)) == "SNIPER");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Lmg)) == "LMG");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Pistole)) == "PISTOL");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Deagle)) == "PISTOL");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Revolver)) == "PISTOL");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Granatwerfer)) == "SPECIAL");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Armbrust)) == "SPECIAL");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Rpg)) == "SPECIAL");
+    // All 16 weapons must return a valid, non-empty short name.
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::AssaultRifle)) == "AR");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::AssaultRifleSilenced)) == "AR");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Smg)) == "SMG");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::P90)) == "SMG");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Vector)) == "SMG");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Shotgun)) == "SHOTGUN");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Aa12)) == "SHOTGUN");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Dmr)) == "DMR");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Sniper)) == "SNIPER");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Lmg)) == "LMG");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Pistol)) == "PISTOL");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Deagle)) == "PISTOL");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Revolver)) == "PISTOL");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::GrenadeLauncher)) == "SPECIAL");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Crossbow)) == "SPECIAL");
+    CHECK(std::string(weaponCategoryShortName(WeaponClass::Rpg)) == "SPECIAL");
 
-    for (int i = 0; i < WAFFEN_ANZAHL; ++i) {
-        const WaffenKlasse k = static_cast<WaffenKlasse>(i);
-        const std::string kurz = waffenKategorieKurzName(k);
-        CHECK_FALSE(kurz.empty());
-        CHECK(kurz == kategorieKurzName(waffenKategorie(k)));
+    for (int i = 0; i < WEAPON_COUNT; ++i) {
+        const WeaponClass k = static_cast<WeaponClass>(i);
+        const std::string shortStr = weaponCategoryShortName(k);
+        CHECK_FALSE(shortStr.empty());
+        CHECK(shortStr == categoryShortName(weaponCategory(k)));
     }
 }
 
-TEST_CASE("KillstreakArt: Metadaten, Loadout-Standardwerte, Serialisierung, builds.toml und Abwaertskompatibilitaet") {
-    const auto wertePtr = ladeTestWerte();
-    REQUIRE(wertePtr != nullptr);
-    const Werte& werte = *wertePtr;
+TEST_CASE("KillstreakKind: metadata, default loadout, serialization, builds.toml, and backward compatibility") {
+    const auto valuesPtr = loadTestValues();
+    REQUIRE(valuesPtr != nullptr);
+    const Values& values = *valuesPtr;
 
-    // 1. Metadaten, Standard-Kills (5 / 9 / 13) und Slot-Tasten ([4] / [5] / [6])
-    CHECK(KILLSTREAK_ANZAHL == 8); // Grundgerüst 29.11.2026: 5 neue Killserien
-    CHECK(KILLSTREAK_PLAETZE == 3);
-    CHECK(std::string(killstreakPlatzTaste(0)) == "[4]");
-    CHECK(std::string(killstreakPlatzTaste(1)) == "[5]");
-    CHECK(std::string(killstreakPlatzTaste(2)) == "[6]");
-    CHECK(std::string(killstreakPlatzTaste(3)) == "");
+    // 1. Metadata, default kills (5 / 9 / 13), and slot keys ([4] / [5] / [6])
+    CHECK(KILLSTREAK_COUNT == 8); // Scaffold 29.11.2026: 5 new killstreaks
+    CHECK(KILLSTREAK_SLOTS == 3);
+    CHECK(std::string(killstreakSlotKey(0)) == "[4]");
+    CHECK(std::string(killstreakSlotKey(1)) == "[5]");
+    CHECK(std::string(killstreakSlotKey(2)) == "[6]");
+    CHECK(std::string(killstreakSlotKey(3)) == "");
 
-    const KillstreakInfo uav = killstreakInfo(KillstreakArt::Uav);
-    const KillstreakInfo moerser = killstreakInfo(KillstreakArt::Moerserschlag);
-    const KillstreakInfo overdrive = killstreakInfo(KillstreakArt::Overdrive);
-    CHECK(uav.standardKills == 5);
-    CHECK(moerser.standardKills == 9);
-    CHECK(overdrive.standardKills == 13);
-    CHECK(killstreakKills(werte.killstreaks, KillstreakArt::Uav) == 5);
-    CHECK(killstreakKills(werte.killstreaks, KillstreakArt::Moerserschlag) == 9);
-    CHECK(killstreakKills(werte.killstreaks, KillstreakArt::Overdrive) == 13);
-    CHECK(std::string(uav.kennung) == "uav");
-    CHECK(std::string(moerser.kennung) == "mortar");
-    CHECK(std::string(overdrive.kennung) == "overdrive");
-    CHECK(std::string(uav.symbol) == "streak_uav");
-    CHECK(std::string(moerser.symbol) == "streak_mortar");
-    CHECK(std::string(overdrive.symbol) == "streak_overdrive");
-    CHECK(killstreakAusKennung("uav") == KillstreakArt::Uav);
-    CHECK(killstreakAusKennung("mortar") == KillstreakArt::Moerserschlag);
-    CHECK(killstreakAusKennung("mortar") == KillstreakArt::Moerserschlag);
-    CHECK(killstreakAusKennung("overdrive") == KillstreakArt::Overdrive);
-    CHECK_FALSE(killstreakAusKennung("unbekannt").has_value());
+    const KillstreakInfo uav = killstreakInfo(KillstreakKind::Uav);
+    const KillstreakInfo mortar = killstreakInfo(KillstreakKind::MortarStrike);
+    const KillstreakInfo overdrive = killstreakInfo(KillstreakKind::Overdrive);
+    CHECK(uav.defaultKills == 5);
+    CHECK(mortar.defaultKills == 9);
+    CHECK(overdrive.defaultKills == 13);
+    CHECK(killstreakKills(values.killstreaks, KillstreakKind::Uav) == 5);
+    CHECK(killstreakKills(values.killstreaks, KillstreakKind::MortarStrike) == 9);
+    CHECK(killstreakKills(values.killstreaks, KillstreakKind::Overdrive) == 13);
+    CHECK(std::string(uav.id) == "uav");
+    CHECK(std::string(mortar.id) == "mortar");
+    CHECK(std::string(overdrive.id) == "overdrive");
+    CHECK(std::string(uav.icon) == "streak_uav");
+    CHECK(std::string(mortar.icon) == "streak_mortar");
+    CHECK(std::string(overdrive.icon) == "streak_overdrive");
+    CHECK(killstreakFromId("uav") == KillstreakKind::Uav);
+    CHECK(killstreakFromId("mortar") == KillstreakKind::MortarStrike);
+    CHECK(killstreakFromId("mortar") == KillstreakKind::MortarStrike);
+    CHECK(killstreakFromId("overdrive") == KillstreakKind::Overdrive);
+    CHECK_FALSE(killstreakFromId("unknown").has_value());
 
-    // 2. Standard-Loadout hat {Uav, Moerserschlag, Overdrive} und schreibt im Standardfall KEIN ;killstreaks= (100 % abwaertskompatibel!)
-    Loadout standard;
-    CHECK(standard.killstreaks == STANDARD_KILLSTREAKS);
-    CHECK(alsText(standard) == "primary=assault_rifle");
-    CHECK(alsTextMitgenommen(standard) == "primary=assault_rifle");
+    // 2. Default loadout has {Uav, MortarStrike, Overdrive} and writes NO ;killstreaks= in the default case (100% backward compatible!)
+    Loadout defLoadout;
+    CHECK(defLoadout.killstreaks == DEFAULT_KILLSTREAKS);
+    CHECK(toText(defLoadout) == "primary=assault_rifle");
+    CHECK(toTextEquipped(defLoadout) == "primary=assault_rifle");
 
-    // 3. Alte --bau Texte & alte builds.toml ohne killstreaks-Feld lesen sauber den Standard
-    const Loadout altLoadout = loadoutAusText("primary=smg;tactical=smoke;smg:optic=red_dot");
-    CHECK(altLoadout.killstreaks == STANDARD_KILLSTREAKS);
-    CHECK(alsText(altLoadout) == "primary=smg;tactical=smoke;smg:optic=red_dot");
+    // 3. Legacy --build texts & legacy builds.toml without killstreaks field cleanly read the default
+    const Loadout oldLoadout = loadoutFromText("primary=smg;tactical=smoke;smg:optic=red_dot");
+    CHECK(oldLoadout.killstreaks == DEFAULT_KILLSTREAKS);
+    CHECK(toText(oldLoadout) == "primary=smg;tactical=smoke;smg:optic=red_dot");
 
-    const Loadout vorM4 = loadoutAusText("optic=red_dot,tactical=smoke");
-    CHECK(vorM4.killstreaks == STANDARD_KILLSTREAKS);
+    const Loadout preM4 = loadoutFromText("optic=red_dot,tactical=smoke");
+    CHECK(preM4.killstreaks == DEFAULT_KILLSTREAKS);
 
-    const std::string altBautenToml =
+    const std::string oldBuildsToml =
         "current = \"primary=smg;smg:optic=holo\"\n"
         "slot_1 = \"primary=lmg;perks=tough\"\n";
-    const BauSpeicher altSpeicher = bauSpeicherAusText(altBautenToml, werte);
-    CHECK(altSpeicher.aktuell.killstreaks == STANDARD_KILLSTREAKS);
-    CHECK(altSpeicher.belegt[0]);
-    CHECK(altSpeicher.platz[0].killstreaks == STANDARD_KILLSTREAKS);
+    const BuildStore oldStore = buildStoreFromText(oldBuildsToml, values);
+    CHECK(oldStore.current.killstreaks == DEFAULT_KILLSTREAKS);
+    CHECK(oldStore.occupied[0]);
+    CHECK(oldStore.slots[0].killstreaks == DEFAULT_KILLSTREAKS);
 
-    // 4. Benutzerdefinierte Killstreak-Reihenfolge: Roundtrip ueber --bau Text, alsTextMitgenommen & BauSpeicher (builds.toml)
-    Loadout eigen;
-    eigen.primaer = WaffenKlasse::Vector;
-    setzeKillstreakPlatz(eigen, 0, KillstreakArt::Overdrive);
-    CHECK(eigen.killstreaks[0] == KillstreakArt::Overdrive);
-    CHECK(eigen.killstreaks[1] == KillstreakArt::Moerserschlag);
-    CHECK(eigen.killstreaks[2] == KillstreakArt::Uav);
+    // 4. Custom killstreak order: roundtrip via --build text, toTextEquipped & BuildStore (builds.toml)
+    Loadout custom;
+    custom.primary = WeaponClass::Vector;
+    setKillstreakSlot(custom, 0, KillstreakKind::Overdrive);
+    CHECK(custom.killstreaks[0] == KillstreakKind::Overdrive);
+    CHECK(custom.killstreaks[1] == KillstreakKind::MortarStrike);
+    CHECK(custom.killstreaks[2] == KillstreakKind::Uav);
 
-    const std::string eigenText = alsText(eigen);
-    CHECK(eigenText.find(";killstreaks=overdrive,mortar,uav") != std::string::npos);
-    CHECK(loadoutAusText(eigenText) == eigen);
-    CHECK(loadoutAusText(alsTextMitgenommen(eigen)) == eigen);
+    const std::string customText = toText(custom);
+    CHECK(customText.find(";killstreaks=overdrive,mortar,uav") != std::string::npos);
+    CHECK(loadoutFromText(customText) == custom);
+    CHECK(loadoutFromText(toTextEquipped(custom)) == custom);
 
-    // Standalone killstreaks=... CLI-String ohne Semikolon
-    const Loadout nurKs = loadoutAusText("killstreaks=mortar,overdrive,uav");
-    CHECK(nurKs.killstreaks[0] == KillstreakArt::Moerserschlag);
-    CHECK(nurKs.killstreaks[1] == KillstreakArt::Overdrive);
-    CHECK(nurKs.killstreaks[2] == KillstreakArt::Uav);
+    // Standalone killstreaks=... CLI string without semicolon
+    const Loadout onlyKs = loadoutFromText("killstreaks=mortar,overdrive,uav");
+    CHECK(onlyKs.killstreaks[0] == KillstreakKind::MortarStrike);
+    CHECK(onlyKs.killstreaks[1] == KillstreakKind::Overdrive);
+    CHECK(onlyKs.killstreaks[2] == KillstreakKind::Uav);
 
-    // Roundtrip ueber BauSpeicher (builds.toml)
-    BauSpeicher speicher;
-    speicher.aktuell = eigen;
-    speicher.platz[2] = nurKs;
-    speicher.belegt[2] = true;
-    const BauSpeicher geladen = bauSpeicherAusText(alsText(speicher), werte);
-    CHECK(geladen.aktuell == eigen);
-    CHECK(geladen.belegt[2]);
-    CHECK(geladen.platz[2] == nurKs);
+    // Roundtrip via BuildStore (builds.toml)
+    BuildStore store;
+    store.current = custom;
+    store.slots[2] = onlyKs;
+    store.occupied[2] = true;
+    const BuildStore loaded = buildStoreFromText(toText(store), values);
+    CHECK(loaded.current == custom);
+    CHECK(loaded.occupied[2]);
+    CHECK(loaded.slots[2] == onlyKs);
 
-    // 5. Duplikate / ungueltige Eintraege werden in bereinige() deterministisch repariert
-    Loadout doppelt = loadoutAusText("primary=assault_rifle;killstreaks=uav,uav,gibtesnicht");
-    const int korrigiert = bereinige(doppelt, werte);
-    CHECK(korrigiert >= 1);
-    std::set<KillstreakArt> eindeutig(doppelt.killstreaks.begin(), doppelt.killstreaks.end());
-    CHECK(eindeutig.size() == 3);
+    // 5. Duplicates / invalid entries are deterministically repaired in sanitize()
+    Loadout dup = loadoutFromText("primary=assault_rifle;killstreaks=uav,uav,doesnotexist");
+    const int fixed = sanitize(dup, values);
+    CHECK(fixed >= 1);
+    std::set<KillstreakKind> unique(dup.killstreaks.begin(), dup.killstreaks.end());
+    CHECK(unique.size() == 3);
 }
 
-TEST_CASE("KillstreakArt im Spielkern: konfigurierte Plaetze aus Loadout werden auf Tasten 4/5/6 respektiert") {
-    Werte w = *ladeTestWerte();
+TEST_CASE("KillstreakKind in game core: configured slots from loadout are respected on keys 4/5/6") {
+    Values w = *loadTestValues();
     w.killstreaks.uavKills = 1;
-    w.killstreaks.moerserKills = 2;
+    w.killstreaks.mortarKills = 2;
     w.killstreaks.overdriveKills = 3;
-    const auto werte = std::make_shared<const Werte>(w);
+    const auto values = std::make_shared<const Values>(w);
 
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}};
+    Map k = buildEmptyMap();
+    k.waves = true;
+    k.entrances = {{0.0f, 0.0f, 35.0f}};
 
-    // Platz 0 ([4]) = Overdrive (3 Kills), Platz 1 ([5]) = UAV (1 Kill), Platz 2 ([6]) = Moerserschlag (2 Kills).
+    // Slot 0 ([4]) = Overdrive (3 kills), Slot 1 ([5]) = UAV (1 kill), Slot 2 ([6]) = MortarStrike (2 kills).
     Loadout lo;
-    lo.killstreaks = {KillstreakArt::Overdrive, KillstreakArt::Uav, KillstreakArt::Moerserschlag};
+    lo.killstreaks = {KillstreakKind::Overdrive, KillstreakKind::Uav, KillstreakKind::MortarStrike};
 
-    Spiel spiel(k, werte, 77, lo);
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
+    Game game(k, values, 77, lo);
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
 
-    // 1 Kill -> Platz 1 (Bit 1, UAV) muss bereit werden, Platz 0 (Bit 0, Overdrive) noch NICHT!
-    const Vec3 ort{0.0f, 0.0f, 8.0f};
-    REQUIRE(spiel.setzeGegner(GegnerTyp::Soldat, ort, 0.0f) >= 0);
-    spiel.versetzeSpieler(ort + Vec3{0.0f, 0.0f, -1.2f}, 0.0f);
-    laufe(spiel, 0, 2);
-    spiel.schritt({TASTE_MESSER, 0.0f, 0.0f});
-    laufe(spiel, 0, sekunden(werte->messer.dauer) + 3);
+    // 1 kill -> Slot 1 (bit 1, UAV) must become ready, Slot 0 (bit 0, Overdrive) NOT yet!
+    const Vec3 pos{0.0f, 0.0f, 8.0f};
+    REQUIRE(game.spawnEnemy(EnemyType::Soldier, pos, 0.0f) >= 0);
+    game.teleportPlayer(pos + Vec3{0.0f, 0.0f, -1.2f}, 0.0f);
+    runTicks(game, 0, 2);
+    game.step({BTN_KNIFE, 0.0f, 0.0f});
+    runTicks(game, 0, seconds(values->knife.duration) + 3);
 
-    CHECK(spiel.zustand().spieler.killstreak == 1);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & (1u << 0)) == 0);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & (1u << 1)) != 0);
+    CHECK(game.state().player.killstreak == 1);
+    CHECK((game.state().player.streakReadyMask & (1u << 0)) == 0);
+    CHECK((game.state().player.streakReadyMask & (1u << 1)) != 0);
 
-    // Taste 5 (TASTE_STREAK_2, Platz 1) loest nun die konfigurierte UAV aus!
-    spiel.schritt({TASTE_STREAK_2, 0.0f, 0.0f});
-    CHECK(spiel.zustand().wellen.uavRest > 1.0f);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & (1u << 1)) == 0);
+    // Key 5 (BTN_STREAK_2, Slot 1) now triggers the configured UAV!
+    game.step({BTN_STREAK_2, 0.0f, 0.0f});
+    CHECK(game.state().waves.uavRemaining > 1.0f);
+    CHECK((game.state().player.streakReadyMask & (1u << 1)) == 0);
 }

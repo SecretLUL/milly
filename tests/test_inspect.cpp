@@ -1,6 +1,6 @@
-// Tests fuer „Waffe ansehen“ (M5a, Schritt 4; PLAN.md Entscheidung 6, Taste I): Die Darstellung dreht die
-// Waffe, der Spielkern zaehlt nur die Zeit. Es haelt nichts auf, jede andere Handlung bricht es ab, und es
-// aendert den Spielablauf nicht.
+// Tests for weapon inspection (M5a, step 4; PLAN.md decision 6, key I): the renderer
+// rotates the weapon, the game core only counts time. It does not block anything,
+// any other action cancels it, and it does not alter gameplay.
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -10,134 +10,134 @@
 #include <memory>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-std::unique_ptr<Spiel> schiessstandSpiel() {
-    return std::make_unique<Spiel>(baueSchiessstand(), ladeTestWerte(), 5, Bau{});
+std::unique_ptr<Game> rangeGame() {
+    return std::make_unique<Game>(buildShootingRange(), loadTestValues(), 5, Build{});
 }
 
-void druecke(Spiel& spiel, std::uint32_t taste) {
-    spiel.schritt({taste, spiel.zustand().spieler.gier, spiel.zustand().spieler.neigung});
-    spiel.schritt({0, spiel.zustand().spieler.gier, spiel.zustand().spieler.neigung});
+void pressKey(Game& game, std::uint32_t btn) {
+    game.step({btn, game.state().player.yaw, game.state().player.pitch});
+    game.step({0, game.state().player.yaw, game.state().player.pitch});
 }
 
 } // namespace
 
-TEST_CASE("Waffe ansehen: Taste I startet es, nach 3,2 s ist es vorbei") {
-    auto spiel = schiessstandSpiel();
-    laufe(*spiel, 0, 10);
-    CHECK(spiel->zustand().spieler.inspektion == 0.0f);
-    druecke(*spiel, TASTE_INSPIZIEREN);
-    CHECK(spiel->zustand().spieler.inspektion > 0.0f);
-    laufe(*spiel, 0, sekunden(1.5f));
-    CHECK(spiel->zustand().spieler.inspektion > 1.4f);
-    laufe(*spiel, 0, sekunden(INSPEKTION_DAUER - 1.5f) + 2);
-    CHECK(spiel->zustand().spieler.inspektion == 0.0f);
-    // Gedrückt halten startet es nicht von selbst neu: einmal drücken und 4 s halten ergibt genau ein Ansehen.
-    laufe(*spiel, 0, 5);
-    laufe(*spiel, TASTE_INSPIZIEREN, 1);
-    CHECK(spiel->zustand().spieler.inspektion > 0.0f);
-    laufe(*spiel, TASTE_INSPIZIEREN, sekunden(4.0f));
-    CHECK(spiel->zustand().spieler.inspektion == 0.0f);
+TEST_CASE("Weapon inspect: key I starts it, after 3.2 s it finishes") {
+    auto game = rangeGame();
+    runTicks(*game, 0, 10);
+    CHECK(game->state().player.inspect == 0.0f);
+    pressKey(*game, BTN_INSPECT);
+    CHECK(game->state().player.inspect > 0.0f);
+    runTicks(*game, 0, seconds(1.5f));
+    CHECK(game->state().player.inspect > 1.4f);
+    runTicks(*game, 0, seconds(INSPECT_DURATION - 1.5f) + 2);
+    CHECK(game->state().player.inspect == 0.0f);
+    // Holding the key does not restart it automatically: pressing once and holding 4 s yields one inspect.
+    runTicks(*game, 0, 5);
+    runTicks(*game, BTN_INSPECT, 1);
+    CHECK(game->state().player.inspect > 0.0f);
+    runTicks(*game, BTN_INSPECT, seconds(4.0f));
+    CHECK(game->state().player.inspect == 0.0f);
 }
 
-TEST_CASE("Waffe ansehen: nach einem Abbruch geht die Waffe kurz zurueck, statt zu springen") {
-    auto spiel = schiessstandSpiel();
-    laufe(*spiel, 0, 10);
-    druecke(*spiel, TASTE_INSPIZIEREN);
-    laufe(*spiel, 0, 40);
-    const float war = spiel->zustand().spieler.inspektion;
-    spiel->schritt({TASTE_FEUERN, spiel->zustand().spieler.gier, spiel->zustand().spieler.neigung});
-    CHECK(spiel->zustand().spieler.inspektion == 0.0f);
-    CHECK(spiel->zustand().spieler.inspektionZurueck > 0.0f);
-    CHECK(spiel->zustand().spieler.inspektionAbbruch == doctest::Approx(war));
-    laufe(*spiel, 0, sekunden(INSPEKTION_ZURUECK) + 1);
-    CHECK(spiel->zustand().spieler.inspektionZurueck == 0.0f);
+TEST_CASE("Weapon inspect: after cancellation, weapon smoothly returns instead of snapping") {
+    auto game = rangeGame();
+    runTicks(*game, 0, 10);
+    pressKey(*game, BTN_INSPECT);
+    runTicks(*game, 0, 40);
+    const float was = game->state().player.inspect;
+    game->step({BTN_FIRE, game->state().player.yaw, game->state().player.pitch});
+    CHECK(game->state().player.inspect == 0.0f);
+    CHECK(game->state().player.inspectReturn > 0.0f);
+    CHECK(game->state().player.inspectCancel == doctest::Approx(was));
+    runTicks(*game, 0, seconds(INSPECT_RETURN) + 1);
+    CHECK(game->state().player.inspectReturn == 0.0f);
 }
 
-TEST_CASE("Waffe ansehen: Schiessen, Zielen und Nachladen brechen es sofort ab und gehen sofort") {
-    SUBCASE("Schiessen") {
-        auto spiel = schiessstandSpiel();
-        laufe(*spiel, 0, 10);
-        druecke(*spiel, TASTE_INSPIZIEREN);
-        laufe(*spiel, 0, 30);
-        const int schuesse = spiel->zustand().waffe.schussNummer;
-        spiel->schritt({TASTE_FEUERN, spiel->zustand().spieler.gier, spiel->zustand().spieler.neigung});
-        CHECK(spiel->zustand().spieler.inspektion == 0.0f);
-        CHECK(spiel->zustand().waffe.schussNummer == schuesse + 1); // der Schuss geht im selben Takt
+TEST_CASE("Weapon inspect: firing, aiming, and reloading cancel it immediately and execute immediately") {
+    SUBCASE("Firing") {
+        auto game = rangeGame();
+        runTicks(*game, 0, 10);
+        pressKey(*game, BTN_INSPECT);
+        runTicks(*game, 0, 30);
+        const int shots = game->state().weapon.shotNumber;
+        game->step({BTN_FIRE, game->state().player.yaw, game->state().player.pitch});
+        CHECK(game->state().player.inspect == 0.0f);
+        CHECK(game->state().weapon.shotNumber == shots + 1); // shot fires on the same tick
     }
-    SUBCASE("Zielen") {
-        auto spiel = schiessstandSpiel();
-        laufe(*spiel, 0, 10);
-        druecke(*spiel, TASTE_INSPIZIEREN);
-        spiel->schritt({TASTE_ZIELEN, spiel->zustand().spieler.gier, spiel->zustand().spieler.neigung});
-        CHECK(spiel->zustand().spieler.inspektion == 0.0f);
+    SUBCASE("Aiming") {
+        auto game = rangeGame();
+        runTicks(*game, 0, 10);
+        pressKey(*game, BTN_INSPECT);
+        game->step({BTN_AIM, game->state().player.yaw, game->state().player.pitch});
+        CHECK(game->state().player.inspect == 0.0f);
     }
-    SUBCASE("Nachladen") {
-        auto spiel = schiessstandSpiel();
-        laufe(*spiel, 0, 10);
-        laufe(*spiel, TASTE_FEUERN, 3); // ein paar Schuss weg, damit Nachladen geht
-        laufe(*spiel, 0, 30);
-        druecke(*spiel, TASTE_INSPIZIEREN);
-        REQUIRE(spiel->zustand().spieler.inspektion > 0.0f);
-        spiel->schritt({TASTE_NACHLADEN, spiel->zustand().spieler.gier, spiel->zustand().spieler.neigung});
-        CHECK(spiel->zustand().spieler.inspektion == 0.0f);
-        CHECK(spiel->zustand().waffe.laedtNach);
+    SUBCASE("Reloading") {
+        auto game = rangeGame();
+        runTicks(*game, 0, 10);
+        runTicks(*game, BTN_FIRE, 3); // fire a few rounds so reload is allowed
+        runTicks(*game, 0, 30);
+        pressKey(*game, BTN_INSPECT);
+        REQUIRE(game->state().player.inspect > 0.0f);
+        game->step({BTN_RELOAD, game->state().player.yaw, game->state().player.pitch});
+        CHECK(game->state().player.inspect == 0.0f);
+        CHECK(game->state().weapon.reloading);
     }
-    SUBCASE("Während des Nachladens startet es nicht") {
-        auto spiel = schiessstandSpiel();
-        laufe(*spiel, 0, 10);
-        laufe(*spiel, TASTE_FEUERN, 3);
-        laufe(*spiel, 0, 30);
-        druecke(*spiel, TASTE_NACHLADEN);
-        REQUIRE(spiel->zustand().waffe.laedtNach);
-        druecke(*spiel, TASTE_INSPIZIEREN);
-        CHECK(spiel->zustand().spieler.inspektion == 0.0f);
+    SUBCASE("Does not start while reloading") {
+        auto game = rangeGame();
+        runTicks(*game, 0, 10);
+        runTicks(*game, BTN_FIRE, 3);
+        runTicks(*game, 0, 30);
+        pressKey(*game, BTN_RELOAD);
+        REQUIRE(game->state().weapon.reloading);
+        pressKey(*game, BTN_INSPECT);
+        CHECK(game->state().player.inspect == 0.0f);
     }
 }
 
-TEST_CASE("Waffe ansehen aendert den Spielablauf nicht (gleiche Pruefsumme mit und ohne Taste I)") {
-    // Testmap mit Soldaten, die schiessen: laufen, stehen, schiessen, umsehen. In den ruhigen Momenten wird
-    // die Waffe angesehen (einmal bis zum Ende, einmal durch Schuesse abgebrochen). Alles andere ist gleich.
-    const auto werte = werteMitSoldaten(4);
-    auto eingabe = [](int t, bool mitI) {
-        Eingabe e;
+TEST_CASE("Weapon inspect does not alter gameplay (same checksum with and without key I)") {
+    // Test map with shooting soldiers: walk, stand, shoot, look around. In quiet moments
+    // weapon is inspected (once to completion, once cancelled by shots). Everything else is identical.
+    const auto values = valuesWithSoldiers(4);
+    auto makeInput = [](int t, bool withI) {
+        Input e;
         const int phase = t % 300;
-        if (phase < 120) e.tasten |= TASTE_VOR;
-        if (phase == 150 || (phase >= 160 && phase < 175)) e.tasten |= TASTE_FEUERN;
-        if (mitI && (phase == 130 || phase == 200)) e.tasten |= TASTE_INSPIZIEREN;
-        e.gier = 0.0025f * static_cast<float>(t);
-        e.neigung = 0.0f;
+        if (phase < 120) e.buttons |= BTN_FORWARD;
+        if (phase == 150 || (phase >= 160 && phase < 175)) e.buttons |= BTN_FIRE;
+        if (withI && (phase == 130 || phase == 200)) e.buttons |= BTN_INSPECT;
+        e.yaw = 0.0025f * static_cast<float>(t);
+        e.pitch = 0.0f;
         return e;
     };
-    auto spiele = [&](bool mitI, int* angesehen, int* schuesse) {
-        Welt welt(Szene::Spiel, 11, werte);
-        *angesehen = 0;
+    auto play = [&](bool withI, int* inspected, int* shots) {
+        World world(Scene::Game, 11, values);
+        *inspected = 0;
         for (int t = 0; t < 1800; ++t) {
-            welt.schritt(eingabe(t, mitI));
-            *angesehen += welt.zustand().spiel.spieler.inspektion > 0.0f ? 1 : 0;
+            world.step(makeInput(t, withI));
+            *inspected += world.state().game.player.inspect > 0.0f ? 1 : 0;
         }
-        *schuesse = welt.zustand().spiel.waffe.schussNummer;
-        return welt.pruefsumme();
+        *shots = world.state().game.weapon.shotNumber;
+        return world.checksum();
     };
-    int ohne = 0, mit = 0, schuesseOhne = 0, schuesseMit = 0;
-    const std::uint64_t a = spiele(false, &ohne, &schuesseOhne);
-    const std::uint64_t b = spiele(true, &mit, &schuesseMit);
-    MESSAGE("Waffe in " << mit << " von 1800 Takten angesehen; Schuesse " << schuesseOhne << " / " << schuesseMit);
-    CHECK(ohne == 0);
-    CHECK(mit > 300);
-    CHECK(schuesseOhne == schuesseMit);
+    int without = 0, with = 0, shotsWithout = 0, shotsWith = 0;
+    const std::uint64_t a = play(false, &without, &shotsWithout);
+    const std::uint64_t b = play(true, &with, &shotsWith);
+    MESSAGE("Weapon inspected in " << with << " of 1800 ticks; shots " << shotsWithout << " / " << shotsWith);
+    CHECK(without == 0);
+    CHECK(with > 300);
+    CHECK(shotsWithout == shotsWith);
     CHECK(a == b);
 }
 
-TEST_CASE("Chambern (M5a): die Zeiten stehen in config/weapons.toml und kommen im Spiel an") {
-    const auto werte = ladeTestWerte();
-    CHECK(werte->sturmgewehr.nachladenLeer == doctest::Approx(0.5f));
-    CHECK(werte->mp.nachladenLeer == doctest::Approx(0.5f));
-    CHECK(werte->schrotflinte.nachladenLeer == doctest::Approx(0.4f));
-    CHECK(werte->pistole.nachladenLeer == doctest::Approx(0.3f));
-    Spiel spiel(baueSchiessstand(), werte, 5, Bau{});
-    CHECK(spiel.waffe().nachladenLeer == doctest::Approx(0.5f));
+TEST_CASE("Chambering (M5a): times are in config/weapons.toml and arrive in game") {
+    const auto values = loadTestValues();
+    CHECK(values->assaultRifle.reloadEmpty == doctest::Approx(0.5f));
+    CHECK(values->smg.reloadEmpty == doctest::Approx(0.5f));
+    CHECK(values->shotgun.reloadEmpty == doctest::Approx(0.4f));
+    CHECK(values->pistol.reloadEmpty == doctest::Approx(0.3f));
+    Game game(buildShootingRange(), values, 5, Build{});
+    CHECK(game.weapon().reloadEmpty == doctest::Approx(0.5f));
 }

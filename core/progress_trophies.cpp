@@ -1,4 +1,4 @@
-// Track D (Mega-Update v9): Trophäen-Anhänger und Ausrüstungs-Freischaltungen.
+// Trophy charms and equipment unlocks.
 #include "core/progress.h"
 
 #include <algorithm>
@@ -8,181 +8,181 @@ namespace milly {
 
 namespace {
 
-bool enthaeltText(const std::vector<std::string>& liste, const std::string& id) {
-    return std::find(liste.begin(), liste.end(), id) != liste.end();
+bool containsText(const std::vector<std::string>& list, const std::string& id) {
+    return std::find(list.begin(), list.end(), id) != list.end();
 }
 
-int& trophaeenStandVon(Fortschritt& f, const std::string& id) {
-    for (auto& [tid, stand] : f.trophaeenStand) {
-        if (tid == id) return stand;
+int& trophyProgressOf(Progress& p, const std::string& id) {
+    for (auto& [tid, prog] : p.trophyProgress) {
+        if (tid == id) return prog;
     }
-    f.trophaeenStand.push_back({id, 0});
-    return f.trophaeenStand.back().second;
+    p.trophyProgress.push_back({id, 0});
+    return p.trophyProgress.back().second;
 }
 
-int leseTrophaeenStand(const Fortschritt& f, const std::string& id) {
-    for (const auto& [tid, stand] : f.trophaeenStand) {
-        if (tid == id) return stand;
+int readTrophyProgress(const Progress& p, const std::string& id) {
+    for (const auto& [tid, prog] : p.trophyProgress) {
+        if (tid == id) return prog;
     }
     return 0;
 }
 
-std::string trophaeenAnzeigeName(const Werte& werte, const std::string& id) {
-    const AttachmentWerte* a = findeAttachment(werte, id, WaffenKlasse::Sturmgewehr);
+std::string trophyDisplayName(const Values& values, const std::string& id) {
+    const AttachmentValues* a = findAttachment(values, id, WeaponClass::AssaultRifle);
     return a ? a->name : id;
 }
 
-void merkeTrophaeeNeu(Fortschritt& f, const Werte& werte, const std::string& id) {
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-        const WaffenKlasse klasse = static_cast<WaffenKlasse>(k);
-        if (!findeAttachment(werte, id, klasse)) continue;
-        const std::string schluessel = neuSchluessel(klasse, id);
-        if (schluessel.empty() || enthaeltText(f.neu, schluessel)) continue;
-        if (f.neu.size() >= 400) f.neu.erase(f.neu.begin());
-        f.neu.push_back(schluessel);
+void markTrophyUnseen(Progress& p, const Values& values, const std::string& id) {
+    for (int k = 0; k < WEAPON_COUNT; ++k) {
+        const WeaponClass wc = static_cast<WeaponClass>(k);
+        if (!findAttachment(values, id, wc)) continue;
+        const std::string key = unseenKeyPart(wc, id);
+        if (key.empty() || containsText(p.unseen, key)) continue;
+        if (p.unseen.size() >= 400) p.unseen.erase(p.unseen.begin());
+        p.unseen.push_back(key);
     }
 }
 
-void schalteTrophaeeFrei(Fortschritt& f, const Werte& werte, const TrophaeenAufgabe& ta,
-                         std::vector<FortschrittsMeldung>* meldungen) {
-    if (enthaeltText(f.trophaeenFrei, ta.teil)) return;
-    f.trophaeenFrei.push_back(ta.teil);
-    merkeTrophaeeNeu(f, werte, ta.teil);
-    if (meldungen) {
-        FortschrittsMeldung m;
-        m.art = FortschrittsMeldung::Art::Trophaee;
-        m.text = "Trophäe „" + trophaeenAnzeigeName(werte, ta.teil) + "“ freigeschaltet";
-        meldungen->push_back(std::move(m));
+void unlockTrophy(Progress& p, const Values& values, const TrophyChallenge& tc,
+                  std::vector<ProgressNotice>* notices) {
+    if (containsText(p.unlockedTrophies, tc.partId)) return;
+    p.unlockedTrophies.push_back(tc.partId);
+    markTrophyUnseen(p, values, tc.partId);
+    if (notices) {
+        ProgressNotice m;
+        m.kind = ProgressNotice::Kind::Trophy;
+        m.text = "Trophy \"" + trophyDisplayName(values, tc.partId) + "\" unlocked";
+        notices->push_back(std::move(m));
     }
 }
 
-bool istSpezialistTyp(GegnerTyp typ) {
-    return istSpezialistGegner(typ);
+bool isSpecialistType(EnemyType type) {
+    return isSpecialistEnemy(type);
 }
 
 } // namespace
 
-bool toedlichFrei(const Werte& werte, const Fortschritt& f, ToedlichArt art) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen) return true;
-    const int idx = static_cast<int>(art);
-    if (idx < 0 || idx >= TOEDLICH_ANZAHL) return false;
-    return spielerLevel(fw, f.spielerXp).level >= fw.toedlichAbLevel[static_cast<std::size_t>(idx)];
+bool isLethalUnlocked(const Values& values, const Progress& p, LethalKind kind) {
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded) return true;
+    const int idx = static_cast<int>(kind);
+    if (idx < 0 || idx >= LETHAL_COUNT) return false;
+    return playerLevel(pv, p.playerXp).level >= pv.lethalUnlockLevel[static_cast<std::size_t>(idx)];
 }
 
-bool taktikFrei(const Werte& werte, const Fortschritt& f, TaktikArt art) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen) return true;
-    const int idx = static_cast<int>(art);
-    if (idx < 0 || idx >= TAKTIK_ANZAHL) return false;
-    return spielerLevel(fw, f.spielerXp).level >= fw.taktikAbLevel[static_cast<std::size_t>(idx)];
+bool isTacticalUnlocked(const Values& values, const Progress& p, TacticalKind kind) {
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded) return true;
+    const int idx = static_cast<int>(kind);
+    if (idx < 0 || idx >= TACTICAL_COUNT) return false;
+    return playerLevel(pv, p.playerXp).level >= pv.tacticalUnlockLevel[static_cast<std::size_t>(idx)];
 }
 
-bool feldFrei(const Werte& werte, const Fortschritt& f, FeldAusruestungArt art) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen) return true;
-    const int idx = static_cast<int>(art);
-    if (idx < 0 || idx >= FELD_ANZAHL) return false;
-    return spielerLevel(fw, f.spielerXp).level >= fw.feldAbLevel[static_cast<std::size_t>(idx)];
+bool isFieldUpgradeUnlocked(const Values& values, const Progress& p, FieldUpgradeKind kind) {
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded) return true;
+    const int idx = static_cast<int>(kind);
+    if (idx < 0 || idx >= FIELD_COUNT) return false;
+    return playerLevel(pv, p.playerXp).level >= pv.fieldUnlockLevel[static_cast<std::size_t>(idx)];
 }
 
-bool killstreakFrei(const Werte& werte, const Fortschritt& f, KillstreakArt art) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen) return true;
-    const int idx = static_cast<int>(art);
-    if (idx < 0 || idx >= KILLSTREAK_ANZAHL) return false;
-    return spielerLevel(fw, f.spielerXp).level >= fw.killstreakAbLevel[static_cast<std::size_t>(idx)];
+bool isKillstreakUnlocked(const Values& values, const Progress& p, KillstreakKind kind) {
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded) return true;
+    const int idx = static_cast<int>(kind);
+    if (idx < 0 || idx >= KILLSTREAK_COUNT) return false;
+    return playerLevel(pv, p.playerXp).level >= pv.killstreakUnlockLevel[static_cast<std::size_t>(idx)];
 }
 
-bool trophaeeFrei(const Werte& werte, const Fortschritt& f, const std::string& id) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen || id.empty()) return true;
-    return enthaeltText(f.trophaeenFrei, id);
+bool isTrophyUnlocked(const Values& values, const Progress& p, const std::string& id) {
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded || id.empty()) return true;
+    return containsText(p.unlockedTrophies, id);
 }
 
-std::string trophaeeSperrGrund(const Werte& werte, const Fortschritt& f, const std::string& id) {
-    if (trophaeeFrei(werte, f, id)) return {};
-    for (const TrophaeenAufgabe& ta : werte.fortschritt.trophaeen) {
-        if (ta.teil != id) continue;
-        const int ziel = std::max(ta.anzahl, 1);
-        const int stand = std::clamp(leseTrophaeenStand(f, id), 0, ziel);
-        const std::string fortschritt = " (" + std::to_string(stand) + " / " + std::to_string(ziel) + ")";
-        switch (ta.art) {
-        case AufgabenArt::Juggernaut:
-            return std::to_string(ziel) + " Juggernauts ausschalten" + fortschritt;
-        case AufgabenArt::Faesser:
-            return std::to_string(ziel) + " Fass-Kills erzielen" + fortschritt;
-        case AufgabenArt::Sniper:
-            return std::to_string(ziel) + " Sniper ausschalten" + fortschritt;
-        case AufgabenArt::Bomber:
-            return std::to_string(ziel) + " Sprengläufer ausschalten" + fortschritt;
-        case AufgabenArt::Schildtraeger:
-            return std::to_string(ziel) + " Schildträger ausschalten" + fortschritt;
-        case AufgabenArt::HardcoreWelle:
-            return "Welle " + std::to_string(ziel) + " im Hardcore-Modus" + fortschritt;
+std::string trophyLockReason(const Values& values, const Progress& p, const std::string& id) {
+    if (isTrophyUnlocked(values, p, id)) return {};
+    for (const TrophyChallenge& tc : values.progress.trophyChallenges) {
+        if (tc.partId != id) continue;
+        const int target = std::max(tc.target, 1);
+        const int current = std::clamp(readTrophyProgress(p, id), 0, target);
+        const std::string prog = " (" + std::to_string(current) + " / " + std::to_string(target) + ")";
+        switch (tc.kind) {
+        case ChallengeKind::Juggernaut:
+            return "Eliminate " + std::to_string(target) + " Juggernauts" + prog;
+        case ChallengeKind::Barrels:
+            return "Get " + std::to_string(target) + " barrel kills" + prog;
+        case ChallengeKind::Sniper:
+            return "Eliminate " + std::to_string(target) + " Snipers" + prog;
+        case ChallengeKind::Bomber:
+            return "Eliminate " + std::to_string(target) + " Bombers" + prog;
+        case ChallengeKind::Shieldbearer:
+            return "Eliminate " + std::to_string(target) + " Shieldbearers" + prog;
+        case ChallengeKind::HardcoreWave:
+            return "Reach Wave " + std::to_string(target) + " in Hardcore" + prog;
         default:
-            return "Trophäen-Aufgabe" + fortschritt;
+            return "Trophy Challenge" + prog;
         }
     }
-    return "gesperrt";
+    return "locked";
 }
 
-void bucheTrophaeen(Fortschritt& f, const Werte& werte, const FortschrittsEreignis& e,
-                    std::vector<FortschrittsMeldung>& meldungen) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen) return;
-    for (const TrophaeenAufgabe& ta : fw.trophaeen) {
-        if (ta.teil.empty() || enthaeltText(f.trophaeenFrei, ta.teil)) continue;
-        const int ziel = std::max(ta.anzahl, 1);
-        bool geaendert = false;
-        int neuerStand = leseTrophaeenStand(f, ta.teil);
+void recordTrophies(Progress& p, const Values& values, const ProgressEvent& e,
+                    std::vector<ProgressNotice>& notices) {
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded) return;
+    for (const TrophyChallenge& tc : pv.trophyChallenges) {
+        if (tc.partId.empty() || containsText(p.unlockedTrophies, tc.partId)) continue;
+        const int target = std::max(tc.target, 1);
+        bool changed = false;
+        int nextVal = readTrophyProgress(p, tc.partId);
 
-        if (ta.art == AufgabenArt::HardcoreWelle) {
-            if (e.art == FortschrittsEreignis::Art::Welle && e.hardcore && e.welle > neuerStand) {
-                neuerStand = e.welle;
-                geaendert = true;
+        if (tc.kind == ChallengeKind::HardcoreWave) {
+            if (e.kind == ProgressEvent::Kind::Wave && e.hardcore && e.wave > nextVal) {
+                nextVal = e.wave;
+                changed = true;
             }
-        } else if (ta.art == AufgabenArt::Welle) {
-            if (e.art == FortschrittsEreignis::Art::Welle && e.welle > neuerStand) {
-                neuerStand = e.welle;
-                geaendert = true;
+        } else if (tc.kind == ChallengeKind::Wave) {
+            if (e.kind == ProgressEvent::Kind::Wave && e.wave > nextVal) {
+                nextVal = e.wave;
+                changed = true;
             }
-        } else if (e.art == FortschrittsEreignis::Art::Kill) {
-            bool zaehlt = false;
-            switch (ta.art) {
-            case AufgabenArt::Kills: zaehlt = true; break;
-            case AufgabenArt::Kopfschuesse: zaehlt = e.kopf; break;
-            case AufgabenArt::Messer: zaehlt = e.quelle == KillQuelle::Messer; break;
-            case AufgabenArt::Granaten: zaehlt = e.quelle == KillQuelle::Granate; break;
-            case AufgabenArt::Faesser: zaehlt = e.quelle == KillQuelle::Fass; break;
-            case AufgabenArt::Gepanzerte: zaehlt = e.gegner == GegnerTyp::Gepanzerter; break;
-            case AufgabenArt::Stuermer: zaehlt = e.gegner == GegnerTyp::Stuermer; break;
-            case AufgabenArt::Spezialisten: zaehlt = istSpezialistTyp(e.gegner); break;
-            case AufgabenArt::Infiltrator: zaehlt = e.gegner == GegnerTyp::Infiltrator; break;
-            case AufgabenArt::Grenadier: zaehlt = e.gegner == GegnerTyp::Grenadier; break;
-            case AufgabenArt::Sniper: zaehlt = e.gegner == GegnerTyp::Sniper; break;
-            case AufgabenArt::Juggernaut: zaehlt = e.gegner == GegnerTyp::Juggernaut; break;
-            case AufgabenArt::Bomber: zaehlt = e.gegner == GegnerTyp::Bomber; break;
-            case AufgabenArt::Schildtraeger: zaehlt = e.gegner == GegnerTyp::Schildtraeger; break;
+        } else if (e.kind == ProgressEvent::Kind::Kill) {
+            bool counts = false;
+            switch (tc.kind) {
+            case ChallengeKind::Kills: counts = true; break;
+            case ChallengeKind::Headshots: counts = e.headshot; break;
+            case ChallengeKind::Knife: counts = e.source == KillSource::Knife; break;
+            case ChallengeKind::Grenades: counts = e.source == KillSource::Grenade; break;
+            case ChallengeKind::Barrels: counts = e.source == KillSource::Barrel; break;
+            case ChallengeKind::Armored: counts = e.enemy == EnemyType::Armored; break;
+            case ChallengeKind::Rusher: counts = e.enemy == EnemyType::Rusher; break;
+            case ChallengeKind::Specialists: counts = isSpecialistType(e.enemy); break;
+            case ChallengeKind::Infiltrator: counts = e.enemy == EnemyType::Infiltrator; break;
+            case ChallengeKind::Grenadier: counts = e.enemy == EnemyType::Grenadier; break;
+            case ChallengeKind::Sniper: counts = e.enemy == EnemyType::Sniper; break;
+            case ChallengeKind::Juggernaut: counts = e.enemy == EnemyType::Juggernaut; break;
+            case ChallengeKind::Bomber: counts = e.enemy == EnemyType::Bomber; break;
+            case ChallengeKind::Shieldbearer: counts = e.enemy == EnemyType::Shieldbearer; break;
             default: break;
             }
-            if (zaehlt) {
-                ++neuerStand;
-                geaendert = true;
+            if (counts) {
+                ++nextVal;
+                changed = true;
             }
-        } else if (e.art == FortschrittsEreignis::Art::Serie && ta.art == AufgabenArt::Serie && e.serie >= 2) {
-            ++neuerStand;
-            geaendert = true;
-        } else if (e.art == FortschrittsEreignis::Art::Medaille && ta.art == AufgabenArt::InBewegung &&
-                   e.medaille == Medaille::InBewegung) {
-            ++neuerStand;
-            geaendert = true;
+        } else if (e.kind == ProgressEvent::Kind::Streak && tc.kind == ChallengeKind::Streak && e.streak >= 2) {
+            ++nextVal;
+            changed = true;
+        } else if (e.kind == ProgressEvent::Kind::Medal && tc.kind == ChallengeKind::Moving &&
+                   e.medal == Medal::OnTheMove) {
+            ++nextVal;
+            changed = true;
         }
 
-        if (!geaendert) continue;
-        int& stand = trophaeenStandVon(f, ta.teil);
-        stand = std::min(neuerStand, ziel);
-        if (stand >= ziel) schalteTrophaeeFrei(f, werte, ta, &meldungen);
+        if (!changed) continue;
+        int& prog = trophyProgressOf(p, tc.partId);
+        prog = std::min(nextVal, target);
+        if (prog >= target) unlockTrophy(p, values, tc, &notices);
     }
 }
 

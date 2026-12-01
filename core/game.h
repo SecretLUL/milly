@@ -1,37 +1,36 @@
-// Die Spielregeln der Szenen „spiel“ (M1), „schiessstand“ (M2) und „wellen“
-// (M3): Bewegung des Spielers, Waffe, Ausrüstung, Gegner, Wellen und alles,
-// was daraus eingeblendet wird. Läuft ohne Grafik und rechnet pro Takt genau
-// einen Schritt.
+// Game rules for the "game" (M1), "range" (M2), and "waves" (M3) scenes:
+// player movement, weapons, equipment, enemies, waves, and HUD/VFX state.
+// Runs without graphics and advances exactly one tick per step.
 //
-// Aufgeteilt auf mehrere Dateien:
-//   game.cpp                     Kern-Takt, Spieler-Bewegung/Klettern, Schaden, Ansicht/Anzeige, Prüfsumme
-//   game_weapons.cpp             Inspektion, Loadout/Bau, Waffenwechsel, Schießen, Kugeln, Unterlauf
-//   game_combat.cpp              Treffer, Soldaten-Schaden, Helme, Testmap-Soldaten, Körper, Serien/Medaillen
-//   game_equipment.cpp           Panzerung, Messer, Granaten, Fässer, Beute
-//   game_field.cpp               Basis-Feld-Ausrüstungen & Killserien (Kisten, UAV, Mörser)
-//   game_field_new.cpp           Neue Feld-Ausrüstungen (Sanitäter-Station, Spezial-Magazin, Adrenalin)
-//   game_ks_airstrike.cpp        Killserie Luftschlag / Napalm
-//   game_ks_turret.cpp           Killserien Geschütz & Jäger-Drohnen
-//   game_ks_juggernaut.cpp       Killserie Juggernaut-Anzug & Minigun
-//   game_enemies.cpp             Gegner-Basis-KI: Sehen, Hören, Deckung, Bewegung, Basiskampf, Takt-Helfer
-//   game_enemies_specialists.cpp Spezialisten-KI (Juggernaut, Infiltrator, Grenadier, Sniper, Bomber, Schildträger)
-//   game_bosses.cpp              Phase-1-Bosse (Pyromane, Phantom, Techniker, Sentries)
-//   game_vex.cpp                 Endboss Kommandant VEX
-//   game_waves.cpp               Ablauf der Wellen, Erscheinen, Pause, Rundenende
-//   game_events.cpp              Spezialwellen & Zufalls-Events (Stromausfall, HVT, Nachschub, Auftrag)
-//   game_ping.cpp                3D-Ping-System
-//   game_coop.cpp                Koop-Mehrspieler-Schicht, Spieler-Kontext, Lag-Compensation
+// Split across multiple files:
+//   game.cpp                     Core tick, player movement/mantling, damage, view/HUD, checksum
+//   game_weapons.cpp             Inspect, loadout/build, weapon switching, firing, bullets, underbarrel
+//   game_combat.cpp              Hits, soldier damage, helmets, range targets, corpses, streaks/medals
+//   game_equipment.cpp           Armor, knife, grenades, barrels, loot
+//   game_field.cpp               Base field equipment & killstreaks (crates, UAV, mortar)
+//   game_field_new.cpp           New field equipment (Medic Station, Special Magazine, Adrenaline)
+//   game_ks_airstrike.cpp        Jammer Pulse / Napalm killstreaks
+//   game_ks_turret.cpp           Automated Sentry & Hunter Drone killstreaks
+//   game_ks_juggernaut.cpp       Juggernaut Suit & Minigun killstreak
+//   game_enemies.cpp             Base enemy AI: vision, hearing, cover, movement, combat, tick helpers
+//   game_enemies_specialists.cpp Specialist AI (Juggernaut, Infiltrator, Grenadier, Sniper, Bomber, Shield)
+//   game_bosses.cpp              Phase 1 bosses (Pyromaniac, Phantom, Engineer, Sentries)
+//   game_vex.cpp                 Final boss Commander VEX
+//   game_waves.cpp               Wave progression, spawning, breaks, round end
+//   game_events.cpp              Special waves & random events (Blackout, HVT, Supply, Objective)
+//   game_ping.cpp                3D ping system & downed pistol
+//   game_coop.cpp                Co-op multiplayer layer, player context, lag compensation
 #pragma once
 
 #include "core/build.h"
-#include "core/input.h"
 #include "core/event.h"
+#include "core/game_state.h"
+#include "core/input.h"
 #include "core/map.h"
 #include "core/navigation.h"
 #include "core/physics.h"
-#include "core/game_state.h"
-#include "core/values.h"
 #include "core/random.h"
+#include "core/values.h"
 
 #include <cstdint>
 #include <memory>
@@ -39,958 +38,898 @@
 
 namespace milly {
 
-class Spiel {
+class Game {
 public:
-    // bau: welche Attachments am Sturmgewehr stecken (leer = nackte Waffe); die
-    // Pistole ist dann nackt (so wie vor M4).
-    Spiel(Karte karte, std::shared_ptr<const Werte> werte, std::uint64_t saat, Bau bau = {});
-    // M4: Primärwaffe, Pistole, die Bauten beider Waffen und die taktische Granate.
-    Spiel(Karte karte, std::shared_ptr<const Werte> werte, std::uint64_t saat, const Loadout& loadout);
+    // build: attachments on the assault rifle (empty = bare weapon); pistol is bare.
+    Game(Map map, std::shared_ptr<const Values> values, std::uint64_t seed, Build build = {});
+    // Primary weapon, pistol, builds of both weapons, and tactical grenade.
+    Game(Map map, std::shared_ptr<const Values> values, std::uint64_t seed, const Loadout& loadout);
 
-    // Rechnet genau einen Takt weiter.
-    void schritt(const Eingabe& eingabe);
+    // Advances the simulation by exactly one tick.
+    void step(const Input& input);
 
-    const SpielZustand& zustand() const { return z_; }
-    const Karte& karte() const { return karte_; }
-    const Werte& werte() const { return *werte_; }
-    // Die Waffe in der Hand mit allen angebauten Teilen (so rechnet das Spiel).
-    const WaffenWerte& waffe() const { return waffe_; }
-    // Die Waffe im Platz 0 (Primärwaffe), 1 (Sekundärwaffe) oder 2 (Spezialwaffe mit Perk „Waffenmeister“).
-    const WaffenWerte& waffeImPlatz(int platz) const {
-        return waffen_[static_cast<std::size_t>(std::clamp(platz, 0, MAX_WAFFEN_PLAETZE - 1))];
+    const GameState& state() const { return s_; }
+    const Map& map() const { return map_; }
+    const Values& values() const { return *values_; }
+    // Weapon in hand with all attachments applied.
+    const WeaponValues& weapon() const { return weapon_; }
+    // Weapon in slot 0 (Primary), 1 (Secondary), or 2 (Special with Overkill perk).
+    const WeaponValues& weaponAtSlot(int slot) const {
+        return weapons_[static_cast<std::size_t>(std::clamp(slot, 0, MAX_WEAPON_SLOTS - 1))];
     }
-    // Bau der Waffe in der Hand.
-    const Bau& bau() const;
+    // Build of the weapon in hand.
+    const Build& build() const;
     const Loadout& loadout() const { return loadout_; }
-    // Was die gewählten Perks zusammen bewirken (M4b).
-    const PerkWirkung& perks() const { return perk_; }
-    // Neuer Bau der Primärwaffe (wie vor M4; die taktische Granate steht im Bau).
-    void setzeBau(const Bau& bau);
-    // Neues Loadout aus der Werkbank. Beide Waffen sind danach voll geladen, die
-    // Primärwaffe ist in der Hand.
-    void setzeLoadout(const Loadout& loadout);
-    // Ereignisse des letzten Takts (für Sounds).
-    const std::vector<Ereignis>& ereignisse() const { return ereignisse_; }
-    // Was im letzten Takt für den Fortschritt zählt: Kills mit Quelle, Wellen, Bonus-XP (M4b).
-    const std::vector<FortschrittsEreignis>& fortschrittsEreignisse() const { return fortschritt_; }
+    // Combined effect of selected perks.
+    const PerkEffect& perks() const { return perk_; }
+    // New build for primary weapon (tactical grenade is stored in build).
+    void setBuild(const Build& build);
+    // New loadout from workbench. Both weapons are reloaded, primary is in hand.
+    void setLoadout(const Loadout& loadout);
+    // Events from the last tick (for audio/VFX).
+    const std::vector<Event>& events() const { return events_; }
+    // Progress events from the last tick (kills, waves, bonus XP).
+    const std::vector<ProgressEvent>& progressEvents() const { return progress_; }
 
-    // Neue Werte übernehmen (Werte-Dateien wurden im laufenden Spiel geändert).
-    void setzeWerte(std::shared_ptr<const Werte> werte);
+    // Apply updated tuning values (config files reloaded during gameplay).
+    void setValues(std::shared_ptr<const Values> values);
 
-    // Stellt den Spieler an einen Ort (für Tests).
-    void versetzeSpieler(Vec3 ort, float gier);
-    // Fügt dem Spieler Schaden zu (für Tests und für Gegner-Treffer). Die
-    // Panzerung fängt zuerst ab.
-    void schadeSpieler(float schaden, Vec3 vonOrt);
-    // Zahl der lebenden Soldaten.
-    int lebendeSoldaten() const;
+    // Teleports the player to a position (for tests).
+    void teleportPlayer(Vec3 pos, float yaw);
+    // Deals damage to the player (for tests and enemy hits). Armor absorbs first.
+    void damagePlayer(float damage, Vec3 fromPos);
+    // Number of living soldiers.
+    int livingSoldiers() const;
 
-    // --- Wellen-Modus (M3) ---------------------------------------------------
-    // Die Laufwege der Gegner (nur im Wellen-Modus, sonst nullptr).
-    const Navigation* navigation() const { return karte_.wellen ? &nav_ : nullptr; }
-    // Der Spieler nimmt keinen Schaden (NAS-Lasttest, Sandkasten und Tests).
-    void setzeUnverwundbar(bool an) { unverwundbar_ = an; }
-    bool istUnverwundbar() const { return unverwundbar_; }
-    // Nur für Tests und Testbilder (M5a): Panzerung des Spielers setzen (höchstens bis zum Maximum).
-    void setzePanzerung(float wert) { z_.spieler.panzerung = std::clamp(wert, 0.0f, z_.spieler.panzerungMax); }
-    // Welche taktische Granate (GRANATE_BLEND oder GRANATE_RAUCH) der Spieler dabeihat.
-    void setzeTaktischeGranate(int art);
-    // Springt sofort zum Beginn einer Welle (Tests).
-    void starteWelle(int nummer);
-    // Nur für Tests und Testbilder: versetzt die Runde direkt in eine Wellenpause mit Risiko-Angebot
-    // (oder bei aktiviert == true in eine aktive Risikowelle mit optionalem Aufheb-Schutz).
-    void testSetzeWellenPauseMitRisiko(int welle, WellenRisiko risiko, bool aktiviert = false, float schutzRest = 0.0f);
-    // --- Mega-Update (v9): Hardcore & Event-Testhelfer ---
-    void setzeHardcore(bool an);
-    bool istHardcore() const { return z_.wellen.hardcore; }
-    void testSetzeSpezialWelle(SpezialWelle vorschau, SpezialWelle aktiv);
-    void testSetzeMiniAuftrag(MiniAuftragArt art, Vec3 ort, int zielIndex, float rest);
-    void testAktiviereMoerserZiel(float feldLadung = -1.0f);
-    // Gibt eine ausgeliehene legendäre Leih-Waffe sauber zurück und stellt die ursprüngliche Loadout-Waffe wieder her.
-    void gibLeihwaffeZurueck();
-    // Keine Wellen mehr: Es erscheinen keine neuen Gegner (Tests der Gegner-KI).
-    void stoppeWellen();
-    // --- Sandkasten-Steuerung (deterministisch im Spielkern) -----------------
-    // Hält den automatischen Wellen-Fortschritt (Countdown, Nachspawnen, Wellenwechsel) an oder setzt ihn fort.
-    void setzeWellenPausiert(bool an);
-    bool wellenPausiert() const { return wellenPausiert_; }
-    // Räumt alle lebenden Gegner auf und startet Welle `nummer` sauber von vorn.
-    void springeZuWelle(int nummer);
-    // Springt sofort zur nächsten Welle (aktuelle Welle + 1).
-    void ueberspringeWelle();
-    // Entfernt alle lebenden Gegner sofort (inkl. Warteschlange und gegnerischer Granaten).
-    void entferneAlleGegner();
-    // Lässt einen einzelnen Gegner eines beliebigen Typs an einer freien Stelle vor dem Spieler (oder am Tor) erscheinen.
-    // Liefert die Nummer in zustand().soldaten oder -1.
-    int spawneGegnerImSandkasten(GegnerTyp typ);
-    // Phase 2 Boss-Helfer: spawnt Kommandant VEX im Sandkasten (Phase 1..3, optional sofort gelandet).
-    int spawneVexImSandkasten(int phase = 1, bool sofortGelandet = false);
-    bool istBossWelle(int welle) const;
-    // Nur für Tests (Variante A): räumt reguläre Gegner/Warteschlange einer Boss-Welle ab, ohne bossFinaleAusstehend_ zu löschen.
-    void testLeereRegulaereWelle();
-    // Heilt den Spieler komplett und füllt Panzerung sowie Ersatzplatten auf das Maximum auf.
-    void heileUndPlattenVoll();
-    // Füllt Magazine, Reserven (alle Waffenplätze + Unterlauf) und Granaten komplett auf.
-    void fuelleMunitionUndGranaten();
-    // Übernimmt geänderte Ausrüstungs-Perks (z. B. nach Werkbank-Umbau im Sandkasten) sofort.
-    void ruesteNeuAus();
-    // Beendet die laufende Runde sofort (Pause-Menü „Runde beenden“, M5d): Phase „Ende“ wie nach dem Tod.
-    // Allein gespielt gilt es sofort. Im Koop-Betrieb ruft es nur der Server auf (er entscheidet, wann die Runde
-    // vorbei ist; das Spiel eines Mitspielers ruft es nie auf), und zwar für das Online-Solo: Dort endet die Runde
-    // im nächsten Takt, zusammen mit der Meldung „Runde vorbei“ an den Spieler.
-    void beendeRundeJetzt();
-    // Setzt eine fertige Rauchwolke an einen Ort (Tests und Test-Bilder).
-    void setzeRauch(Vec3 ort);
-    // Lässt sofort einen Gegner an diesem Ort erscheinen (Tests). Liefert seine
-    // Nummer in zustand().soldaten oder -1. Er weiß nicht, wo der Spieler ist.
-    int setzeGegner(GegnerTyp typ, Vec3 ort, float richtung = 0.0f);
-    // Phase 1 Boss-Testhelfer: stellt direkt eine einsatzbereite Sentry Gun eines Technikers auf (für Tests & --test-bosse).
-    int spawneSentryFuerTest(int technikerIndex, Vec3 ort, float gier = 0.0f);
-    // Phase 1 Boss-Testhelfer: setzt EMP-/Betäubungs-/Sentry-Ziel-Status direkt am Spieler (für Tests & HUD-Prüfbilder).
-    void testSetzeBossEffekte(float empRest, float betaebtRest, bool sentryZiel = false);
-    // Nur für Testbilder und Prüfungen (--test-gegner): Die Gegner laufen nicht los, sie bleiben stehen, wo sie
-    // hingestellt wurden (sie sehen, zielen und schießen wie sonst). So treffen fest gezielte Test-Aufnahmen
-    // auch dann noch, wenn sich das Verhalten der Gegner ändert (24.11.2026).
-    void setzeGegnerStehen(bool an) { gegnerStehen_ = an; }
-    // Schadenszahlen auch außerhalb des Schießstands erzeugen (M5d, Entscheidung 3; im Schießstand immer an).
-    void setzeSchadenszahlen(bool an) { schadenszahlenAn_ = an; }
-    // Wie viele Deckungspunkte die Map hat (Tests, Debug-Anzeige).
-    int deckungspunkte() const { return static_cast<int>(deckungen_.size()); }
-    // Wie viele erhöhte, begehbare Sniper-Aussichtspunkte außerhalb von Gebäuden die Map hat (Tests).
-    int sniperHoehenPunkte() const { return static_cast<int>(sniperHoehen_.size()); }
-    // Weiß dieser Gegner, wo der Spieler ist (Kampf)? Für Tests.
-    bool gegnerImKampf(int nummer) const;
-    // Sitzt der Gegner gerade an einem Deckungspunkt? Für Tests.
-    bool gegnerInDeckung(int nummer) const;
-    // Hat der Gegner ein Laufziel und ist noch dorthin unterwegs? Für Tests (Stau messen).
-    bool gegnerUnterwegs(int nummer) const;
-    // Sieht der Spieler diesen Punkt (keine Wand, kein Rauch dazwischen)? Für den Bot.
-    bool sichtbarVomSpieler(Vec3 punkt) const;
+    // --- Wave mode ---
+    // Enemy navigation mesh (only in wave mode, else nullptr).
+    const Navigation* navigation() const { return map_.waves ? &nav_ : nullptr; }
+    // Player takes no damage (load tests, sandbox, and tests).
+    void setInvulnerable(bool on) { invulnerable_ = on; }
+    bool isInvulnerable() const { return invulnerable_; }
+    // For tests and verification screenshots: set player armor (clamped to max).
+    void setArmor(float value) { s_.player.armor = std::clamp(value, 0.0f, s_.player.armorMax); }
+    // Set which tactical grenade (GRENADE_FLASH or GRENADE_SMOKE) the player carries.
+    void setTacticalGrenade(int kind);
+    // Immediately starts a wave (tests).
+    void startWave(int number);
+    // For tests: puts the round directly into a wave break with a risk offer
+    // (or with activated == true into an active risk wave with optional revive shield).
+    void testSetWaveBreakWithRisk(int wave, WaveRisk risk, bool activated = false, float shieldRem = 0.0f);
+    // --- Hardcore & event test helpers ---
+    void setHardcore(bool on);
+    bool isHardcore() const { return s_.waves.hardcore; }
+    void testSetSpecialWave(SpecialWave preview, SpecialWave active);
+    void testSetMiniObjective(MiniContractKind kind, Vec3 pos, int targetIndex, float remaining);
+    void testActivateMortarTarget(float fieldCharge = -1.0f);
+    // Returns a borrowed legendary loan weapon cleanly and restores the original loadout weapon.
+    void returnLoanWeapon();
+    // Stops wave spawning (for enemy AI tests).
+    void stopWaves();
+    // --- Sandbox controls (deterministic in core) ---
+    void setWavesPaused(bool on);
+    bool wavesPaused() const { return wavesPaused_; }
+    // Clears all living enemies and starts wave `number` cleanly from the beginning.
+    void jumpToWave(int number);
+    // Jumps immediately to the next wave (current wave + 1).
+    void skipWave();
+    // Immediately removes all living enemies (including queue and enemy grenades).
+    void removeAllEnemies();
+    // Spawns a single enemy of any type at a clear spot in front of the player (or at a gate).
+    // Returns the index in state().soldiers or -1.
+    int spawnEnemyInSandbox(EnemyType type);
+    // Phase 2 boss helper: spawns Commander VEX in sandbox (phase 1..3, optionally already landed).
+    int spawnVexInSandbox(int phase = 1, bool landedImmediately = false);
+    bool isBossWave(int wave) const;
+    // For tests: clears regular enemies/queue of a boss wave without clearing bossFinalePending_.
+    void testClearRegularWave();
+    // Fully heals the player and refills armor and spare plates to maximum.
+    void healAndArmorFull();
+    // Refills magazines, reserves (all weapon slots + underbarrel), and grenades.
+    void refillAmmoAndGrenades();
+    // Applies changed equipment perks (e.g. after workbench edit in sandbox) immediately.
+    void reequip();
+    // Ends the current round immediately (Pause menu "End Round"): Phase End as after death.
+    void endRoundNow();
+    // Places a ready smoke cloud at a position (tests and screenshots).
+    void setSmoke(Vec3 pos);
+    // Spawns an enemy at this position immediately (tests). Returns index in state().soldiers or -1.
+    int spawnEnemy(EnemyType type, Vec3 pos, float dir = 0.0f);
+    // Phase 1 boss test helper: places an operational Engineer sentry gun directly.
+    int spawnSentryForTest(int engineerIndex, Vec3 pos, float yaw = 0.0f);
+    // Phase 1 boss test helper: sets EMP/stun/sentry-target status directly on player.
+    void testSetBossEffects(float empRemaining, float stunRemaining, bool sentryTarget = false);
+    // For verification screenshots (--test-gegner): enemies stand still where placed (still see, aim, and shoot).
+    void setEnemiesStandStill(bool on) { enemiesStandStill_ = on; }
+    // Enable damage numbers outside shooting range.
+    void setDamageNumbers(bool on) { damageNumbersOn_ = on; }
+    // Number of cover points on the map (tests, debug).
+    int coverCount() const { return static_cast<int>(covers_.size()); }
+    // Number of elevated walkable sniper vantage points outside buildings (tests).
+    int sniperVantageCount() const { return static_cast<int>(sniperVantages_.size()); }
+    // Does this enemy know where the player is (combat)? For tests.
+    bool enemyInCombat(int id) const;
+    // Is the enemy currently at a cover point? For tests.
+    bool enemyInCover(int id) const;
+    // Does the enemy have a move target and is still moving toward it? For tests.
+    bool enemyMoving(int id) const;
+    // Can the player see this point (no wall, no smoke in between)? For bot.
+    bool visibleFromPlayer(Vec3 point) const;
 
-    // --- Koop-Modus (M6-Einschub, bis zu 10 Spieler) --------------------------
-    void aktiviereKoop(bool ohneLeichenPhysik = true);
-    bool istKoop() const { return koopAktiv_; }
-    // Fügt einen Spieler an Platz 0..9 hinzu (alsZuschauer = true nur bei Anti-Exploit-Sperre in derselben Welle).
-    bool fuegeKoopSpielerHinzu(int platz, const std::string& name, const Loadout& loadout, bool alsZuschauer = false);
-    void entferneKoopSpieler(int platz);
-    void setzeKoopLoadout(int platz, const Loadout& loadout);
-    void setzeKoopPing(int platz, int pingMs);
-    // Rechnet einen 60-Hz-Takt für alle aktiven Koop-Spieler.
-    // lagTakt: optionaler Server-Takt, den der Client beim Schießen gesehen hat (Lag-Compensation).
-    void schrittKoop(const std::array<Eingabe, MAX_KOOP_SPIELER>& eingaben,
-                     const std::array<bool, MAX_KOOP_SPIELER>& aktiv,
-                     const std::array<std::uint32_t, MAX_KOOP_SPIELER>& lagTakt = {},
-                     const std::array<std::uint8_t, MAX_KOOP_SPIELER>& lagFrac = {});
-    // Kompletter Zustand aus Sicht von Spieler `platz` (mit allen anderen als `mitspieler`).
-    SpielZustand zustandFuerSpieler(int platz) const;
-    // Nur der Spieler-Teil von zustandFuerSpieler(platz), ohne den ganzen Zustand (~100 KB) zu kopieren.
-    const SpielerZustand& spielerFuerPlatz(int platz) const;
-    // Leichter Lese-Blick auf alle spielerbezogenen Felder für den Snapshot (ohne 100-KB-Kopie von zustand()).
-    struct SpielerSnapshotDaten {
-        const SpielerZustand* spieler = nullptr;
-        const WaffenZustand* waffe = nullptr;
-        const WaffenZustand* ruhendeWaffe = nullptr;
-        const std::array<WaffenZustand, MAX_WAFFEN_PLAETZE>* waffenPlaetze = nullptr;
-        int waffenAnzahl = 2;
-        int aktiveWaffe = 0;
-        const AnzeigeZustand* anzeige = nullptr;
-        int wiederbelebungen = 0;
-        int schuesse = 0;
-        int treffer = 0;
+    // --- Co-op mode (up to 10 players) ---
+    void enableCoop(bool noCorpsePhysics = true);
+    bool isCoop() const { return coopActive_; }
+    // Adds a player at slot 0..9 (asSpectator = true only for anti-exploit lock in the same wave).
+    bool addCoopPlayer(int slot, const std::string& name, const Loadout& loadout, bool asSpectator = false);
+    void removeCoopPlayer(int slot);
+    void setCoopLoadout(int slot, const Loadout& loadout);
+    void setCoopPing(int slot, int pingMs);
+    // Advances one 60 Hz tick for all active co-op players.
+    // lagTick: optional server tick the client saw when shooting (lag compensation).
+    void stepCoop(const std::array<Input, MAX_COOP_PLAYERS>& inputs,
+                  const std::array<bool, MAX_COOP_PLAYERS>& active,
+                  const std::array<std::uint32_t, MAX_COOP_PLAYERS>& lagTick = {},
+                  const std::array<std::uint8_t, MAX_COOP_PLAYERS>& lagFrac = {});
+    // Complete state from player `slot`'s perspective (with all others as `teammates`).
+    GameState stateForPlayer(int slot) const;
+    // Only the player part of stateForPlayer(slot), without copying the entire state (~100 KB).
+    const PlayerState& playerForSlot(int slot) const;
+    // Lightweight read-only view of all player-related fields for snapshots.
+    struct PlayerSnapshotData {
+        const PlayerState* player = nullptr;
+        const WeaponState* weapon = nullptr;
+        const WeaponState* stowedWeapon = nullptr;
+        const std::array<WeaponState, MAX_WEAPON_SLOTS>* weaponSlots = nullptr;
+        int weaponCount = 2;
+        int activeWeapon = 0;
+        const HudState* hud = nullptr;
+        int revives = 0;
+        int shots = 0;
+        int hits = 0;
     };
-    SpielerSnapshotDaten spielerSnapshotDaten(int platz) const;
-    void baueMitspielerListe(int ohnePlatz, std::vector<MitspielerZustand>& aus) const;
-    // Vollständige 1.-Person-Sicht eines lebenden Koop-Spielers für Zuschauer.
-    ZuschauerZustand zuschauerZustandFuerPlatz(int zielPlatz) const;
-    // Koop-Server: entnimmt die seit dem letzten Takt angefallenen Popup-Listen eines Spielers (genau 1x senden).
-    void entnehmeKoopPopups(int platz, std::vector<KillMeldung>& killFeed, std::vector<XpMeldung>& xp,
-                            std::vector<Auszeichnung>& auszeichnungen, std::vector<SchadenRichtung>& schaden,
-                            std::vector<SchadenRichtung>& entdeckt, bool& trefferMarke, bool& trefferKill,
-                            bool& trefferKopf, bool& trefferPanzer, float& schadenBlitz);
-    int anzahlKoopSpieler() const;
-    bool alleKoopSpielerBesiegt() const;
-    std::uint32_t koopTakt() const { return koopTakt_; }
-    // Nur für lokale Koop-Tests (--test-killserien-bereit / --test-gegner im Koop-Server; standardmäßig aus):
-    void testMacheKoopFeldUndKillserienBereit(int nurPlatz = -1);
-    void testSetzeKoopTestGegner();
-    // Nur für Koop-Client: bewegt ausschließlich die eigene Spielfigur lokal (Vorhersage / Prediction).
-    void schrittClientVorhersage(const Eingabe& eingabe);
-    // Nur für Koop-Client: gleicht die aktive Waffe inkl. Waffenwerte an den autoritativen Server-Snapshot an.
-    void synchronisiereClientWaffe(int aktiverPlatz, const WaffenZustand& aktivWaffe,
-                                   const std::array<WaffenZustand, ZUSTAND_WAFFEN_PLAETZE>& plaetze, int anzahlPlaetze,
-                                   std::uint8_t leihPlatz = 255, std::uint32_t leihSaat = 0);
-    // Nur für Koop-Client: gleicht laufenden Nachladezustand & Munition direkt an den Server-Snapshot an.
-    void synchronisiereClientNachladen(bool serverLaedtNach, float serverNachladeAnteil, int serverMunition);
-    // Nur für Koop-Client: erzeugt eine lokale Ragdoll-Leiche für einen vom Server gemeldeten Gegner-Tod.
-    void erzeugeClientLeiche(GegnerTyp typ, bool helm, Vec3 pos, float richtung, float ducken, int teil, Vec3 stoss);
-    void pflegeClientLeichen();
-    Physik& physik() { return physik_; }
-    SpielZustand& zustandVeraenderbar() { return z_; }
-    void uebernimmClientEreignisse(std::vector<Ereignis> ev, std::vector<FortschrittsEreignis> fe) {
-        ereignisse_ = std::move(ev);
-        fortschritt_ = std::move(fe);
+    PlayerSnapshotData playerSnapshotData(int slot) const;
+    void buildTeammateList(int excludeSlot, std::vector<TeammateState>& out) const;
+    // Full 1st-person view of a living co-op player for spectators.
+    SpectatorState spectatorStateForSlot(int targetSlot) const;
+    // Co-op server: extracts per-player popup lists accumulated since last tick (send exactly once).
+    void takeCoopPopups(int slot, std::vector<KillFeedEntry>& killFeed, std::vector<XpPopup>& xp,
+                        std::vector<AwardPopup>& awards, std::vector<DamageIndicator>& damage,
+                        std::vector<DamageIndicator>& detected, bool& hitmarker, bool& hitKill,
+                        bool& hitHead, bool& hitArmor, float& damageFlash);
+    int coopPlayerCount() const;
+    bool allCoopPlayersDefeated() const;
+    std::uint32_t coopTick() const { return coopTick_; }
+    // For local co-op tests only (off by default):
+    void testMakeCoopFieldAndKillstreaksReady(int onlySlot = -1);
+    void testSetCoopTestEnemies();
+    // Co-op client: moves only the local player character (prediction).
+    void stepClientPrediction(const Input& input);
+    // Co-op client: syncs active weapon & weapon values to authoritative server snapshot.
+    void syncClientWeapon(int activeSlot, const WeaponState& activeWeapon,
+                          const std::array<WeaponState, STATE_WEAPON_SLOTS>& slots, int slotCount,
+                          std::uint8_t loanSlot = 255, std::uint32_t loanSeed = 0);
+    // Co-op client: syncs ongoing reload state & ammo directly to server snapshot.
+    void syncClientReload(bool serverReloading, float serverReloadFraction, int serverAmmo);
+    // Co-op client: spawns a local ragdoll corpse for an enemy death reported by server.
+    void spawnClientCorpse(EnemyType type, bool helmet, Vec3 pos, float dir, float crouch, int part, Vec3 impulse);
+    void updateClientCorpses();
+    Physics& physics() { return physics_; }
+    GameState& mutableState() { return s_; }
+    void adoptClientEvents(std::vector<Event> ev, std::vector<ProgressEvent> pe) {
+        events_ = std::move(ev);
+        progress_ = std::move(pe);
     }
 
-    std::uint64_t pruefsumme() const;
+    std::uint64_t checksum() const;
 
 private:
-    enum class Ki : std::uint8_t { Suchen, Nachsehen, Kampf };
-    // Wer gerade Schaden anrichtet (M4b): bestimmt, wofür ein Kill zählt.
-    struct SchadenQuelle {
-        KillQuelle art = KillQuelle::Sonstiges;
-        int waffe = -1;
+    enum class Ai : std::uint8_t { Search, Investigate, Combat };
+    // Who is currently dealing damage: determines what a kill counts toward.
+    struct DamageSource {
+        KillSource kind = KillSource::Other;
+        int weapon = -1;
     };
-    // Setzt die Quelle für die Dauer eines Blocks und stellt danach die alte wieder her.
-    struct QuellenWahl {
-        SchadenQuelle& ziel;
-        SchadenQuelle alt;
-        QuellenWahl(SchadenQuelle& z, SchadenQuelle neu) : ziel(z), alt(z) { z = neu; }
-        ~QuellenWahl() { ziel = alt; }
-        QuellenWahl(const QuellenWahl&) = delete;
-        QuellenWahl& operator=(const QuellenWahl&) = delete;
+    // Sets the damage source for the duration of a scope and restores the previous one afterward.
+    struct SourceScope {
+        DamageSource& target;
+        DamageSource old;
+        SourceScope(DamageSource& t, DamageSource next) : target(t), old(t) { t = next; }
+        ~SourceScope() { target = old; }
+        SourceScope(const SourceScope&) = delete;
+        SourceScope& operator=(const SourceScope&) = delete;
     };
-    // Koop: wechselt für die Dauer eines Blocks sicher in den Kontext von `neuerPlatz` und stellt den
-    // vorher aktiven Spieler danach wieder vollständig her (ohne Überschreiben bei `neuerPlatz == vorher`).
-    struct SpielerKontextWechsel {
-        Spiel& spiel;
-        int vorher = -1;
-        int ziel = -1;
-        bool gewechselt = false;
-        SpielerKontextWechsel(Spiel& s, int neuerPlatz) : spiel(s), vorher(s.aktiverSpieler_), ziel(neuerPlatz) {
-            if (!spiel.koopAktiv_ || ziel < 0 || ziel >= MAX_KOOP_SPIELER ||
-                !spiel.slots_[static_cast<std::size_t>(ziel)].belegt || ziel == vorher) {
+    // Co-op: safely switches into `newSlot`'s context for a scope and restores the previously active player afterward.
+    struct PlayerContextScope {
+        Game& game;
+        int prev = -1;
+        int target = -1;
+        bool switched = false;
+        PlayerContextScope(Game& g, int newSlot) : game(g), prev(g.activePlayer_), target(newSlot) {
+            if (!game.coopActive_ || target < 0 || target >= MAX_COOP_PLAYERS ||
+                !game.slots_[static_cast<std::size_t>(target)].occupied || target == prev) {
                 return;
             }
-            if (vorher >= 0 && vorher < MAX_KOOP_SPIELER && spiel.slots_[static_cast<std::size_t>(vorher)].belegt) {
-                spiel.speichereSpielerKontext(vorher);
+            if (prev >= 0 && prev < MAX_COOP_PLAYERS && game.slots_[static_cast<std::size_t>(prev)].occupied) {
+                game.savePlayerContext(prev);
             }
-            spiel.ladeSpielerKontext(ziel);
-            gewechselt = true;
+            game.loadPlayerContext(target);
+            switched = true;
         }
-        ~SpielerKontextWechsel() {
-            if (!gewechselt) return;
-            spiel.speichereSpielerKontext(ziel);
-            if (vorher >= 0 && vorher < MAX_KOOP_SPIELER && spiel.slots_[static_cast<std::size_t>(vorher)].belegt) {
-                spiel.ladeSpielerKontext(vorher);
+        ~PlayerContextScope() {
+            if (!switched) return;
+            game.savePlayerContext(target);
+            if (prev >= 0 && prev < MAX_COOP_PLAYERS && game.slots_[static_cast<std::size_t>(prev)].occupied) {
+                game.loadPlayerContext(prev);
             } else {
-                spiel.aktiverSpieler_ = vorher;
+                game.activePlayer_ = prev;
             }
         }
-        SpielerKontextWechsel(const SpielerKontextWechsel&) = delete;
-        SpielerKontextWechsel& operator=(const SpielerKontextWechsel&) = delete;
+        PlayerContextScope(const PlayerContextScope&) = delete;
+        PlayerContextScope& operator=(const PlayerContextScope&) = delete;
     };
 
-    // Innerer Zustand eines Soldaten, der über das Sichtbare hinausgeht.
-    struct SoldatIntern {
-        int weg = 0;            // Nummer des festen Wegs
-        int wegpunkt = 0;       // nächster Punkt auf dem Weg
-        int wegRichtung = 1;
-        float warten = 0.0f;    // Pause an einem Wegpunkt
-        bool kampf = false;
-        float reaktion = 0.0f;  // Rest der Reaktionszeit
-        float ohneSicht = 0.0f;
-        float alarm = 0.0f;     // nach einem Treffer bemerkt er den Spieler auch von hinten
-        float schussUhr = 0.0f;
-        int imFeuerstoss = 0;
+    // Internal soldier state beyond what is visible.
+    struct SoldierInternal {
+        int path = 0;            // fixed patrol path index
+        int waypoint = 0;        // next point on path
+        int pathDir = 1;
+        float wait = 0.0f;       // pause at waypoint
+        bool combat = false;
+        float reaction = 0.0f;   // remaining reaction time
+        float withoutSight = 0.0f;
+        float alert = 0.0f;      // after being hit, notices player even from behind
+        float shotTimer = 0.0f;
+        int inBurst = 0;
         float pause = 0.0f;
-        float wiederkehr = 0.0f; // Rest bis zum Neuerscheinen
-        int leiche = 0;          // Nummer des umgefallenen Körpers (0 = keiner)
-        Vec3 tempo;
-        bool puppe = false;      // Übungspuppe: steht still, schießt nicht
-        float brandRest = 0.0f, brandSchaden = 0.0f; // Brandmunition
-        float brandSumme = 0.0f, brandUhr = 0.0f;    // für die Schadenszahl
-        SchadenQuelle brandQuelle;                   // M4b: wessen Brandmunition
+        float respawn = 0.0f;    // remaining time until respawn
+        int corpse = 0;          // physics ragdoll handle (0 = none)
+        Vec3 vel;
+        bool dummy = false;      // shooting range dummy: stands still, doesn't shoot
+        float burnRem = 0.0f, burnDamage = 0.0f; // incendiary ammo
+        float burnSum = 0.0f, burnTimer = 0.0f;  // for damage numbers
+        DamageSource burnSource;
 
-        // --- Wellen-Modus (M3) ---
-        int laeufer = -1;        // Nummer bei den Laufwegen
-        Ki ki = Ki::Suchen;
-        Vec3 suchMitte;          // um diesen Ort herum sucht er
-        Vec3 letzterOrt;         // hier hat er den Spieler zuletzt gesehen oder gehört
-        float entdeckung = 0.0f; // 0 bis 1: wie weit er den Spieler schon bemerkt hat
-        bool sieht = false;      // sieht den Spieler in diesem Takt
-        float kiUhr = 0.0f;      // Zeit bis zur nächsten Entscheidung
-        float nachsehenRest = 0.0f;
-        bool eilig = false;      // rennt (Kampf, Schuss gehört)
-        float platzSperre = 0.0f; // so lange macht er nicht noch einmal Platz (nach einem Stau)
-        int deckung = -1;        // Nummer des Deckungspunkts
-        bool lugt = false;       // schaut gerade aus der Deckung und schießt
-        Vec3 lugOrt;             // von hier aus schießt er (neben einer hohen Deckung)
-        float phaseUhr = 0.0f;   // Zeit bis zum Wechsel zwischen Lugen und Verstecken
-        float ohneSchussfeld = 0.0f; // so lange konnte er aus der Deckung nicht schießen
-        bool flanke = false;     // ist unterwegs, um den Spieler von der Seite zu nehmen
-        float granatenSperre = 0.0f;
-        float lampenZeit = 0.0f; // so lange wird er schon von der Lampe geblendet
-        float helmRest = 0.0f;
-        float schrittStrecke = 0.0f;
-        bool frei = false;       // Platz ist nicht belegt (Wellen-Modus)
-        int zielSpieler = 0;     // Koop: welchen Spieler-Platz dieser Gegner verfolgt
-        // --- Neue Gegner (24.11.2026) ---
-        float zielUhr = 0.0f;      // Sniper: so lange zielt er schon; Grenadier: so lange legt er schon an
-        bool ausweichen = false;   // Sniper, Grenadier: weicht gerade vor dem Spieler zurück (schießt dabei nicht)
-        int gurt = 0;              // Juggernaut: Schüsse im Gurtkasten
-        float nachladen = 0.0f;    // Juggernaut: Rest des Nachladens
-        float flankenSeite = 1.0f; // Infiltrator: läuft links (+1) oder rechts (-1) am Spieler vorbei an
-        float messerUhr = -1.0f;   // Infiltrator: läuft ein Stich? (< 0 = nein)
-        float messerSperre = 0.0f; // Infiltrator: Pause bis zum nächsten Stich
-        bool rauchVerbraucht = false; // Infiltrator: einmalige taktische Rauchwolke bereits eingesetzt?
-        float rauchFluchtRest = 0.0f; // Infiltrator: Restzeit des Gegenflanken-Rückzugs nach Rauch
-        float hakenUhr = 0.0f;        // Infiltrator: Taktgeber für Zickzack-Haken im Sprint
-        float hakenSeite = 1.0f;      // Infiltrator: aktuelle seitliche Haken-Richtung (+1 / -1)
-        // --- Sniper bleibt draußen und auf Abstand (25.11.2026) ---
-        bool hatStellung = false;      // Sniper: ist unterwegs zu `stellung`
-        Vec3 stellung;                 // Sniper: dort will er stehen (draußen, auf Abstand)
-        std::vector<Vec3> stellungWeg; // Sniper: der geprüfte Weg dorthin, Ecke für Ecke
-        std::size_t wegStufe = 0;      // Sniper: zu dieser Ecke läuft er gerade
-        float eckHaltRest = 0.0f;      // Sniper: Restzeit des Eck-Halts (Zielfortschritt bleibt nach Sichtverlust erhalten)
-        float seitDirektSicht = 999.0f; // Sekunden seit dem letzten direkten Sichtkontakt (für fairen Kisten-Durchschuss)
-        Vec3 letzterSichtOrt;          // genaue Stelle, an der der Spieler zuletzt direkt gesehen wurde
-        // --- Sprengläufer (Bomber) ---
-        float schreiUhr = 0.0f;        // Pause bis zum nächsten Kampfschrei
-        float zuendUhr = -1.0f;        // >= 0: Zünder läuft bis zur Explosion
-        // --- Schildträger (Breacher) ---
-        float fensterRest = 0.0f;      // verbleibende Haltbarkeit des Glas-Sichtfensters im Schild
-        float taumelUhr = 0.0f;        // > 0: nach Explosion/Blendgranate/Tank-/Drohnen-Explosion aus dem Tritt
-        // --- Boss-Offensive Phase 1 (Pyromane, Phantom, Techniker) ---
-        float tankRest = 0.0f;         // Pyromane: verbleibende HP des Kraftstofftanks auf dem Rücken
-        float flammeUhr = 0.0f;        // Pyromane: Dauer des laufenden Flammenstoßes
-        float flammeFeldUhr = 0.0f;    // Pyromane: Intervall-Uhr bis zum nächsten Boden-Feuerfeld
-        float flammeTonUhr = 0.0f;     // Pyromane: Drosselung des Flammenwerfer-Sound-Ereignisses
-        float brandGranatSperre = 0.0f;// Pyromane: Cooldown zwischen Brandgranaten
-        float teleportSperre = 0.0f;   // Phantom: Cooldown bis zum nächsten Teleport-Katana-Konter
-        float katanaUhr = -1.0f;       // Phantom: >= 0 laufender Katana-Angriff
-        bool katanaGetroffen = false;  // Phantom: hat der laufende Hieb schon Schaden geprüft?
-        float katanaSperre = 0.0f;     // Phantom: Pause bis zum nächsten regulären Katana-Hieb
-        float drohneRest = 0.0f;       // Techniker: verbleibende HP der schwebenden Schutz-Drohne
-        float sentrySperre = 0.0f;     // Techniker: Cooldown bis zur nächsten Sentry-Platzierung
-        float empSperre = 0.0f;        // Techniker: Cooldown bis zur nächsten EMP-Granate
-        int drohneZerstoerer = -1;     // Techniker: Spieler-Platz (0..3), der die Drohne zerstört hat (-1 = noch ganz)
-        // --- koop-wellen-dev: Assist- & Retter-Tracking ---
-        float maxGesundheit = 100.0f;
-        int brandSpieler = 0;          // Koop: welcher Spieler-Platz die Brandmunition ausgelöst hat
-        std::array<float, MAX_KOOP_SPIELER> schadenVonSpieler{};
-        std::array<float, MAX_KOOP_SPIELER> zuletztBedroht = [] {
-            std::array<float, MAX_KOOP_SPIELER> a{};
+        // --- Wave mode ---
+        int agent = -1;          // navigation crowd agent ID
+        Ai ai = Ai::Search;
+        Vec3 searchCenter;       // searches around this point
+        Vec3 lastPos;            // last seen or heard player position
+        float detection = 0.0f;  // 0 to 1: how much he has noticed the player
+        bool sees = false;       // sees the player this tick
+        float aiTimer = 0.0f;    // time until next decision
+        float investigateRem = 0.0f;
+        bool urgent = false;     // running (combat, shot heard)
+        float yieldCooldown = 0.0f; // cooldown before yielding again after a jam
+        int cover = -1;          // cover point index
+        bool peeking = false;    // currently peeking out of cover and firing
+        Vec3 peekPos;            // fires from here (beside tall cover)
+        float phaseTimer = 0.0f; // time until switching between peeking and hiding
+        float noLineOfFire = 0.0f; // how long unable to shoot from cover
+        bool flanking = false;   // moving to flank the player
+        float grenadeCooldown = 0.0f;
+        float flashlightTime = 0.0f; // how long blinded by flashlight
+        float helmetRem = 0.0f;
+        float stepDist = 0.0f;
+        bool free = false;       // slot is unoccupied (wave mode)
+        int targetPlayer = 0;    // co-op: which player slot this enemy is pursuing
+        // --- Specialists ---
+        float aimTimer = 0.0f;   // Sniper: how long aiming; Grenadier: how long aiming launcher
+        bool retreating = false; // Sniper, Grenadier: backing away from player (doesn't shoot while retreating)
+        int belt = 0;            // Juggernaut: rounds in ammo belt
+        float reload = 0.0f;     // Juggernaut: remaining reload time
+        float flankSide = 1.0f;  // Infiltrator: runs past player on left (+1) or right (-1)
+        float knifeTimer = -1.0f; // Infiltrator: slash in progress? (< 0 = no)
+        float knifeCooldown = 0.0f;
+        bool smokeUsed = false;  // Infiltrator: one-time tactical smoke used?
+        float smokeRetreatRem = 0.0f; // Infiltrator: remaining counter-flank retreat after smoke
+        float jukeTimer = 0.0f;  // Infiltrator: zigzag juke timer while sprinting
+        float jukeSide = 1.0f;   // Infiltrator: current lateral juke direction (+1 / -1)
+        // --- Sniper stays outdoors and at range ---
+        bool hasVantage = false; // Sniper: moving to `vantage`
+        Vec3 vantage;            // Sniper: desired position (outdoors, at range)
+        std::vector<Vec3> vantagePath;
+        std::size_t pathStep = 0;
+        float cornerHoldRem = 0.0f; // Sniper: corner-hold time (aim progress preserved after losing LOS)
+        float sinceDirectSight = 999.0f; // seconds since last direct LOS (for fair crate penetration)
+        Vec3 lastSightPos;       // exact position where player was last seen directly
+        // --- Bomber ---
+        float shoutTimer = 0.0f; // pause until next battle cry
+        float fuseTimer = -1.0f; // >= 0: fuse counting down to detonation
+        // --- Shield (Breacher) ---
+        float windowRem = 0.0f;  // remaining durability of glass viewport in shield
+        float staggerTimer = 0.0f; // > 0: staggered by explosion/flashbang/tank/drone
+        // --- Boss Phase 1 (Pyromaniac, Phantom, Engineer) ---
+        float tankRem = 0.0f;         // Pyromaniac: remaining HP of back fuel tank
+        float flameTimer = 0.0f;      // Pyromaniac: duration of current flame burst
+        float flameZoneTimer = 0.0f;  // Pyromaniac: interval until next ground fire zone
+        float flameSoundTimer = 0.0f; // Pyromaniac: throttle for flamethrower sound event
+        float fireGrenadeCooldown = 0.0f;
+        float teleportCooldown = 0.0f; // Phantom: cooldown until next teleport katana counter
+        float katanaTimer = -1.0f;    // Phantom: >= 0 active katana attack
+        bool katanaHit = false;       // Phantom: has current slash checked damage?
+        float katanaCooldown = 0.0f;  // Phantom: pause until next regular katana slash
+        float droneRem = 0.0f;        // Engineer: remaining HP of hovering shield drone
+        float sentryCooldown = 0.0f;  // Engineer: cooldown until next sentry placement
+        float empCooldown = 0.0f;     // Engineer: cooldown until next EMP grenade
+        int droneDestroyer = -1;      // Engineer: player slot who destroyed drone (-1 = intact)
+        // --- Assist & Savior tracking ---
+        float maxHealth = 100.0f;
+        int burnPlayer = 0;           // co-op: player slot who triggered incendiary burn
+        std::array<float, MAX_COOP_PLAYERS> damageFromPlayer{};
+        std::array<float, MAX_COOP_PLAYERS> lastThreatened = [] {
+            std::array<float, MAX_COOP_PLAYERS> a{};
             a.fill(999.0f);
             return a;
         }();
-        // --- Phase 2: Garantierte Platten-/Munitions-Drops (VEX, Verstärkung, Leibwächter) ---
-        bool garantierteBeute = false;
-        bool istLeibwaechter = false;
+        // --- Guaranteed plate/ammo drops (VEX, reinforcements, bodyguard) ---
+        bool guaranteedLoot = false;
+        bool isBodyguard = false;
     };
 
-    // Was eine Kugel anrichtet (Gewehr oder Schrot).
-    struct KugelWerte {
-        float schaden = 0.0f;
-        float kopfFaktor = 1.0f, koerperFaktor = 1.0f, gliederFaktor = 1.0f;
-        float reichweiteVoll = 0.0f, reichweiteMin = 0.0f, schadenMinFaktor = 1.0f;
-        float durchschlag = 0.0f;  // Meter Wand
-        bool munitionGilt = false; // Munitionsart der Hauptwaffe wirkt (nicht bei Schrot)
-        float wurf = 1.0f;         // Stoß auf den umfallenden Körper (M5a: Schrot wirft stärker); nur fürs Aussehen
-        int durchschussGegner = 0; // Sniper-Einschub: durch so viele Gegner geht die Kugel hindurch
-        float durchschussFaktor = 1.0f;
-        // Grundgerüst 29.11.2026 (Gruppe „feld“, Spezial-Magazin): 0..1, 1 = voller Helm- bzw. Körperpanzer-Durchschlag.
-        float helmDurchschlag = 0.0f;
-        float panzerDurchschlag = 0.0f;
+    // Bullet ballistics (rifle or shotgun).
+    struct BulletValues {
+        float damage = 0.0f;
+        float headFactor = 1.0f, bodyFactor = 1.0f, limbFactor = 1.0f;
+        float rangeFull = 0.0f, rangeMin = 0.0f, damageMinFactor = 1.0f;
+        float penetration = 0.0f; // meters of wall
+        bool ammoApplies = false; // primary weapon ammo type applies (not for shotgun)
+        float throwForce = 1.0f;  // ragdoll impulse multiplier (visual only)
+        int pierceEnemies = 0;    // sniper: how many enemies the bullet pierces
+        float pierceFactor = 1.0f;
+        // Special Magazine: 0..1, 1 = full helmet/body armor penetration.
+        float helmetPenetration = 0.0f;
+        float armorPenetration = 0.0f;
     };
-    enum class TrefferArt { Kugel, Explosion, Brand, Messer };
+    enum class HitKind { Bullet, Explosion, Burn, Knife };
 
-    // Ein Punkt neben einem Hindernis, hinter dem sich ein Gegner verstecken kann (M3).
-    struct Deckung {
-        Vec3 ort;          // hier steht er (auf der Lauffläche)
-        Vec3 aussen;       // Richtung vom Hindernis weg (waagerecht, Länge 1)
-        Vec3 entlang;      // Richtung entlang der Hindernis-Seite (Länge 1)
-        bool hoch = false; // höher als ein stehender Mann (sonst: Deckung nur geduckt)
-        int belegt = -1;   // Nummer des Gegners, der sie gerade benutzt
-    };
-
-    // Ein Geräusch in diesem Takt, das Gegner hören können (M3).
-    struct Geraeusch {
-        Vec3 ort;
-        float reichweite = 0.0f;
-        bool schuss = false; // verrät den Ort sofort und genau
-        int spieler = 0;     // Koop: welcher Spieler-Platz es ausgelöst hat
+    // A cover point beside an obstacle where an enemy can take cover.
+    struct Cover {
+        Vec3 pos;         // standing position on navmesh
+        Vec3 outward;     // direction away from obstacle (horizontal, unit length)
+        Vec3 along;       // direction along obstacle face (unit length)
+        bool tall = false; // taller than a standing man (else: crouch cover only)
+        int occupied = -1; // index of enemy currently using it
     };
 
-    // Interne per-Spieler-Zustände (im Koop genau einmal pro SpielerSlot, für den aktiven Spieler in Spiel::p_).
-    // Neue per-Spieler-Interna nur hier ergänzen — ladeSpielerKontext()/speichereSpielerKontext() tauschen die gesamte
-    // Struktur in einem Schritt, sodass kein Feld im Koop vergessen werden kann.
-    struct SpielerIntern {
-        // Bewegung & Steuerung
-        std::uint32_t tastenVorher = 0;
-        float sprungPuffer = 0.0f;    // kurz gemerkter Tastendruck
-        float luftZeit = 0.0f;        // Zeit seit dem letzten Bodenkontakt
-        float rutschPause = 0.0f;
-        Vec3 rutschRichtung{};
-        float kletterSperre = 0.0f;
-        Vec3 kletterVon{}, kletterNach{};
-        float kletterZeit = 0.0f, kletterDauer = 0.0f;
-        bool kletterGeduckt = false;
-        float schrittStrecke = 0.0f;
-        float ohneTreffer = 0.0f;
-        bool sprintet = false;
-        float gierVorher = 0.0f, neigungVorher = 0.0f;
-
-        // Waffe & Zielen
-        float schussUhr = 0.0f;
-        float nachladeRest = 0.0f;
-        int schussImFeuerstoss = 0;
-        float feuerRuhe = 10.0f;      // Zeit seit dem letzten Schuss
-        float rueckZielGier = 0.0f, rueckZielNeigung = 0.0f;
-        int schussWunsch = 0;         // noch fällige Schüsse (Einzelfeuer, Feuerstoß)
-        float nachladeDauer = 1.0f;   // Dauer des laufenden Nachladens
-        bool nachladeUnterlauf = false;
-        int nachladeZaehler = 0;      // für das Doppelmagazin
-        float unterlaufUhr = 0.0f;
-        std::array<int, MAX_WAFFEN_PLAETZE> nachladeZaehlerPlatz{};
-        int wechselZiel = -1;         // Waffenwechsel läuft zu diesem Platz (-1 = kein Wechsel)
-        float wechselZeit = 0.0f, wechselDauer = 0.0f;
-        bool wechselGetauscht = false;
-        int patronenGeladen = 0;      // Schrotflinte: Patronen im laufenden Nachladen
-        float pumpUhr = -1.0f;        // Schrotflinte: Zeit seit dem Schuss beim Pumpen
-        bool pumpGemeldet = false;
-        bool trefferImSchuss = false; // ein Schuss zählt in der Treffsicherheit höchstens einmal
-        float wackelZeit = 0.0f;      // Sniper-Wackeln im Visier
-        float wackelStaerke = 0.0f;
-        bool nachladenMitPatrone = false; // beim Nachladen steckte noch eine Patrone im Lauf (+1)
-
-        // Ausrüstung & Effekte
-        float messerZeit = -1.0f;     // läuft ein Stich? (< 0 = nein)
-        int messerZiel = -1;
-        bool messerGetroffen = false;
-        Vec3 ausfallTempo{};          // Ausfallschritt zum Gegner hin
-        float ausruestungSperre = 0.0f;
-        float empSchockRest = 0.0f;   // Techniker-EMP: Restzeit der Sprint-/Rutsch-Sperre & Verlangsamung
-
-        // Serien & Medaillen
-        float seitKill = 1000.0f;
-        int kopfSerie = 0;
-        float zielZeit = 0.0f;
-        float seitWaffenwechsel = 99.0f;
-        float seitKlettern = 99.0f;
-        float seitFeuerKill = 99.0f;
-        int feuerKillSerie = 0;
-        bool welleSchadenGenommen = false;
-        int stromausfallKills = 0;
-
-        // Feature-Gruppen (Felder in core/field_new.h, core/ks_*.h)
-        FeldNeuSpielerIntern feldNeu;
-        KsLuftschlagSpielerIntern ksLuftschlag;
-        KsGeschuetzSpielerIntern ksGeschuetz;
-        KsJuggernautSpielerIntern ksJuggernaut;
-
-        // Ping, Am-Boden-Pistole & Leihwaffen
-        float pingSperre = 0.0f;
-        float doppelGUhr = 0.0f;
-        int waffeVorBoden = 0;
-        bool downedErsatzPistoleAktiv = false;
-        WaffenWerte gesicherteSekundaerWaffe;
-        WaffenZustand gesicherterSekundaerZustand;
-        bool leihwaffeAktiv = false;
-        int leihwaffePlatz = 0;
-        WaffenWerte gesicherteLeihWaffe;
-        WaffenZustand gesicherterLeihZustand;
-        WaffenKlasse gesicherteLeihKlasse = WaffenKlasse::Sturmgewehr;
-        Bau gesicherterLeihBau;
-        bool hatLeihZielBau = false;
-        WaffenKlasse leihZielKlasse = WaffenKlasse::Sturmgewehr;
-        Bau gesicherterLeihZielBau;
-        float leihwaffeLeerUhr = 0.0f;
-        int leihwaffeWelle = 0;
-        bool ePlattenSperre = false;
-        float sprintSchussPuffer = 0.0f;
-        bool atemWunsch = false;
-        bool messerWechselHand = false;
-        float flammenFeldSperre = 0.0f;
+    // A sound in this tick that enemies can hear.
+    struct Sound {
+        Vec3 pos;
+        float range = 0.0f;
+        bool gunshot = false; // reveals exact position immediately
+        int player = 0;       // co-op: player slot that caused it
     };
 
-    // Koop: vollständiger Zustand eines Spieler-Platzes (0..3).
-    struct SpielerSlot {
-        bool belegt = false;
+    // Per-player internal state (once per PlayerSlot in co-op; for active player in Game::p_).
+    struct PlayerInternal {
+        // Movement & controls
+        std::uint32_t prevButtons = 0;
+        float jumpBuffer = 0.0f;
+        float airTime = 0.0f;
+        float slideCooldown = 0.0f;
+        Vec3 slideDir{};
+        float climbCooldown = 0.0f;
+        Vec3 climbFrom{}, climbTo{};
+        float climbTime = 0.0f, climbDuration = 0.0f;
+        bool climbCrouched = false;
+        float stepDist = 0.0f;
+        float withoutHit = 0.0f;
+        bool sprinting = false;
+        float prevYaw = 0.0f, prevPitch = 0.0f;
+
+        // Weapon & aiming
+        float shotTimer = 0.0f;
+        float reloadRem = 0.0f;
+        int shotInBurst = 0;
+        float fireIdle = 10.0f;
+        float recoilTargetYaw = 0.0f, recoilTargetPitch = 0.0f;
+        int shotQueued = 0;
+        float reloadDuration = 1.0f;
+        bool reloadUnderbarrel = false;
+        int reloadCounter = 0; // for dual-mag
+        float underbarrelTimer = 0.0f;
+        std::array<int, MAX_WEAPON_SLOTS> reloadCounterSlot{};
+        int switchTarget = -1;
+        float switchTime = 0.0f, switchDuration = 0.0f;
+        bool switchSwapped = false;
+        int shellsLoaded = 0;
+        float pumpTimer = -1.0f;
+        bool pumpReported = false;
+        bool hitInShot = false;
+        float swayTime = 0.0f;
+        float swayStrength = 0.0f;
+        bool reloadWithChambered = false;
+
+        // Equipment & effects
+        float knifeTime = -1.0f;
+        int knifeTarget = -1;
+        bool knifeHit = false;
+        Vec3 lungeVel{};
+        float equipmentCooldown = 0.0f;
+        float empShockRem = 0.0f;
+
+        // Streaks & medals
+        float sinceKill = 1000.0f;
+        int headStreak = 0;
+        float adsTime = 0.0f;
+        float sinceWeaponSwitch = 99.0f;
+        float sinceClimb = 99.0f;
+        float sinceFireKill = 99.0f;
+        int fireKillStreak = 0;
+        bool waveDamageTaken = false;
+        int blackoutKills = 0;
+
+        // Feature groups (fields in core/field_new.h, core/ks_*.h)
+        FieldExtraPlayerInternal fieldExtra;
+        KsAirstrikePlayerInternal ksAirstrike;
+        KsTurretPlayerInternal ksTurret;
+        KsJuggernautPlayerInternal ksJuggernaut;
+
+        // Ping, downed pistol & loan weapons
+        float pingCooldown = 0.0f;
+        float doubleGTimer = 0.0f;
+        int weaponBeforeDown = 0;
+        bool downedBackupPistolActive = false;
+        WeaponValues savedSecondaryWeapon;
+        WeaponState savedSecondaryState;
+        bool loanWeaponActive = false;
+        int rentalWeaponSlot = 0;
+        WeaponValues savedLoanWeapon;
+        WeaponState savedLoanState;
+        WeaponClass savedLoanKind = WeaponClass::AssaultRifle;
+        Build savedLoanBuild;
+        bool hasLoanTargetBuild = false;
+        WeaponClass loanTargetKind = WeaponClass::AssaultRifle;
+        Build savedLoanTargetBuild;
+        float loanWeaponEmptyTimer = 0.0f;
+        int loanWeaponWave = 0;
+        bool ePlateLock = false;
+        float sprintShotBuffer = 0.0f;
+        bool breathWant = false;
+        bool knifeAltHand = false;
+        float flameZoneCooldown = 0.0f;
+    };
+
+    // Co-op: complete state of a player slot (0..9).
+    struct PlayerSlot {
+        bool occupied = false;
         std::string name;
         Loadout loadout;
-        std::array<WaffenWerte, MAX_WAFFEN_PLAETZE> waffen{};
-        PerkWirkung perk;
-        WaffenWerte waffe;
-        SpielerZustand spieler;
-        WaffenZustand waffeZustand;
-        WaffenZustand ruhendeWaffe;
-        std::array<WaffenZustand, MAX_WAFFEN_PLAETZE> waffenPlaetze{};
-        int waffenAnzahl = 2;
-        int aktiveWaffe = 0;
-        AnsichtZustand ansicht;
-        AnzeigeZustand anzeige;
-        int schuesse = 0, treffer = 0, wiederbelebungen = 0;
+        std::array<WeaponValues, MAX_WEAPON_SLOTS> weapons{};
+        PerkEffect perk;
+        WeaponValues weapon;
+        PlayerState player;
+        WeaponState weaponState;
+        WeaponState stowedWeapon;
+        std::array<WeaponState, MAX_WEAPON_SLOTS> weaponSlots{};
+        int weaponCount = 2;
+        int activeWeapon = 0;
+        ViewState view;
+        HudState hud;
+        int shots = 0, hits = 0, revives = 0;
         int pingMs = 0;
-        float schrittPhase = 0.0f;
+        float stepPhase = 0.0f;
 
-        SpielerIntern intern;
+        PlayerInternal internal;
 
-        // --- Hardcore Friendly Fire (Koop, direkt am Slot verwaltet) ---
-        bool durchFriendlyFireAmBoden = false; // verhindert Sanitäter-XP-Farming nach eigenem Teambeschuss
-        float ffWarnSperre = 0.0f;             // drosselt FF-Warn-Events bei Schrot / Feuerfeldern
+        // Hardcore friendly fire
+        bool downedByFriendlyFire = false;
+        float ffWarnCooldown = 0.0f;
     };
 
-    // Koop: historischer Schnappschuss der Gegner- & Mitspieler-Positionen für Ping-Ausgleich (Lag-Compensation).
-    struct GegnerVerlaufEintrag {
-        std::uint32_t takt = 0;
-        std::vector<Figur> figuren;
-        std::vector<bool> lebt;
-        std::vector<float> schildOffen;
-        std::array<Figur, MAX_KOOP_SPIELER> spielerFiguren{};
-        std::array<bool, MAX_KOOP_SPIELER> spielerZielbar{};
+    // Co-op: historical snapshot of enemy & teammate positions for lag compensation.
+    struct EnemyHistoryEntry {
+        std::uint32_t tick = 0;
+        std::vector<Figure> figures;
+        std::vector<bool> alive;
+        std::vector<float> shieldOpen;
+        std::array<Figure, MAX_COOP_PLAYERS> playerFigures{};
+        std::array<bool, MAX_COOP_PLAYERS> playerTargetable{};
     };
 
     // --- game.cpp ---
-    void bewegeSpieler(const Eingabe& e);
-    bool versucheKlettern(const Eingabe& e);
-    void bedieneWaffe(const Eingabe& e);
-    // Waffe ansehen (M5a, Taste I): nur fürs Auge, jede andere Handlung bricht es ab.
-    void bedieneInspektion(const Eingabe& e);
-    void wechsleWaffe(const Eingabe& e);
-    // Sniper-Einschub: Wackeln im Visier und Atem anhalten (Umschalt). aufgelegt: Zweibein liegt auf.
-    void bedieneWackeln(const Eingabe& e, bool handlungsfaehig, bool aufgelegt);
-    // Der Helm eines Gepanzerten fliegt weg (Treffer oder Durchschuss).
-    void helmFliegtWeg(std::size_t nummer, Vec3 ort, Vec3 richtung);
-    void tauscheWaffe(int ziel);
-    void syncWaffenZustand();
-    WaffenZustand volleWaffe(int platz) const;
-    void berechneWaffen();
-    void schiesse(float versatz);
-    void schiesseFlammenwerfer(Vec3 start, Vec3 richtung, float versatz);
-    void feuereUnterlauf(float versatz);
-    void fuelleWaffe();
-    int unterlaufMagazin() const;
-    Vec3 verfolgeKugel(Vec3 start, Vec3 richtung, const KugelWerte& kugel, float versatz);
-    int findeBlock(Vec3 start, Vec3 richtung, float entfernung, float* eintritt, float* austritt) const;
-    void treffeSoldat(std::size_t nummer, int teil, float entfernung, Vec3 richtung, const KugelWerte& kugel,
-                      float faktor);
-    // panzer: Der Treffer ging auf Panzerung (M5a: Funken statt Trefferwolke, blauer Hitmarker).
-    void schadeSoldat(std::size_t nummer, float schaden, int teil, Vec3 ort, Vec3 stoss, TrefferArt art,
-                      bool panzer = false);
-    // Treffer-Reaktion und Ereignis „GegnerTreffer“ (M5a, nur fürs Aussehen).
-    void zeigeTreffer(std::size_t nummer, int teil, Vec3 ort, Vec3 stoss, bool panzer, bool kopf, bool kill = false);
-    // M5a: Serie, Kill-Feed und Medaillen, die ein einzelner Kill auslöst.
-    void werteKillAus(std::size_t nummer, bool kopf, TrefferArt art);
-    void vergibMedaille(Medaille medaille);
-    void vergibSerie(int kills);
-    void bewegeSoldaten();
-    void soldatSchiesst(std::size_t nummer, float versatz);
-    void stelleSoldatAuf(std::size_t nummer, bool zuBeginn);
-    // Der Platz eines toten Gegners wird frei, sein Körper bleibt noch liegen (M5a).
-    void lasseKoerperLiegen(std::size_t nummer);
-    // Liegende Körper: älter werden, Lage aus der Physik lesen, nach 30 s weg (M5a).
-    void pflegeKoerper();
-    void aktualisiereAnsicht(const Eingabe& e);
-    void aktualisiereAnzeige();
-    void starteNeu();
-    void melde(EreignisArt art, Vec3 ort, float staerke = 1.0f, float verzoegerung = 0.0f);
-    // Einschlag oder Austritt einer Kugel, mit Fläche und Flugrichtung (M5, nur für die Darstellung).
-    void meldeEinschlag(EreignisArt art, Vec3 ort, Vec3 normale, Vec3 richtung, float staerke, float verzoegerung);
-    Vec3 auge() const;
-    bool handlungsfaehig() const; // kann schießen und zielen (nicht tot, nicht beim Klettern oder Messer ...)
+    void movePlayer(const Input& e);
+    bool tryClimb(const Input& e);
+    void handleWeapon(const Input& e);
+    void handleInspect(const Input& e);
+    void switchWeapon(const Input& e);
+    void handleSway(const Input& e, bool actionable, bool bipodDeployed);
+    void knockHelmetOff(std::size_t id, Vec3 pos, Vec3 dir);
+    void swapWeapon(int target);
+    void syncWeaponState();
+    WeaponState fullWeapon(int slot) const;
+    void computeWeapons();
+    void fire(float offset);
+    void fireFlamethrower(Vec3 start, Vec3 dir, float offset);
+    void fireUnderbarrel(float offset);
+    void refillWeapon();
+    int underbarrelMag() const;
+    Vec3 traceBullet(Vec3 start, Vec3 dir, const BulletValues& bullet, float offset);
+    int findBlock(Vec3 start, Vec3 dir, float distance, float* entry, float* exit) const;
+    void hitSoldier(std::size_t id, int part, float distance, Vec3 dir, const BulletValues& bullet, float factor);
+    void damageSoldier(std::size_t id, float damage, int part, Vec3 pos, Vec3 impulse, HitKind kind,
+                       bool armor = false);
+    void showHit(std::size_t id, int part, Vec3 pos, Vec3 impulse, bool armor, bool head, bool kill = false);
+    void evaluateKill(std::size_t id, bool head, HitKind kind);
+    void awardMedal(Medal medal);
+    void awardStreak(int kills);
+    void moveSoldiers();
+    void soldierShoots(std::size_t id, float offset);
+    void placeSoldier(std::size_t id, bool initial);
+    void leaveCorpse(std::size_t id);
+    void updateCorpses();
+    void updateView(const Input& e);
+    void updateHud();
+    void restart();
+    void emit(EventKind kind, Vec3 pos, float strength = 1.0f, float delay = 0.0f);
+    void emitImpact(EventKind kind, Vec3 pos, Vec3 normal, Vec3 dir, float strength, float delay);
+    Vec3 eye() const;
+    bool actionable() const;
 
     // --- game_equipment.cpp ---
-    void bedieneAusruestung(const Eingabe& e);
-    void werfeGranate(int art, float gekocht);
-    void bewegeGranaten();
-    // Teilschritte von bewegeGranaten(): ein Takt je Granatenart (setzen los bzw. entferntOhneZuendung).
-    // Rakete (RPG): fliegt, zündet beim ersten Treffer.
-    void bewegeRakete(Granate& g, bool& los);
-    // Molotov: fliegt, zerschellt beim ersten Aufprall.
-    void bewegeMolotov(Granate& g, const HandgranatenWerte& h, bool& los);
-    // C4: fliegt und klebt an der ersten getroffenen Fläche fest.
-    void bewegeC4(Granate& g, const HandgranatenWerte& h, bool& entferntOhneZuendung);
-    // Phantom-Shuriken: fliegt, trifft Spieler oder Wand.
-    void bewegeShuriken(Granate& g, bool& entferntOhneZuendung);
-    // Armbrust-Bolzen: fliegt oder klebt, wendet Treffer an.
-    void bewegeBolzen(Granate& g, bool& los);
-    // Armbrust-Bolzen trifft einen Gegner (Schild, Helm, Panzer, Trefferzonen, Brand).
-    void bolzenTrifftSoldat(Granate& g, int besterSoldat, int bestesTeil, Vec3 trefferOrt, Vec3 richtung);
-    // Granatwerfer-/Grenadier-Granate: fliegt, zündet beim ersten Aufprall.
-    void bewegeWerferGranate(Granate& g, const GranatwerferWerte& gw, bool& los);
-    // Handgranaten (Splitter, Blend, Rauch, EMP ...): fliegt, prallt ab, rollt aus, Zünder.
-    void bewegeHandgranate(Granate& g, const HandgranatenWerte& h, bool& los);
-    void zuendeGranate(const Granate& g);
-    // Flächenschaden: voll in der Mitte, fällt bis zum Rand auf 0. Wände schützen.
-    // schontGegner: Die Explosion verletzt keine Gegner (Granaten, die Gegner geworfen haben; Ammar, 24.11.2026).
-    void explodiere(Vec3 ort, float radius, float schaden, float eigenschadenFaktor, bool schontGegner = false,
-                    float brandSchaden = 0.0f, float brandDauer = 0.0f, float schadenGepanzert = 1.0f,
-                    float schadenUngepanzert = 1.0f, bool direktTreffer = false);
-    void blende(Vec3 ort);
-    void stichPruefen();
-    void bewegeFaesser();
-    void schadeFass(std::size_t nummer, float schaden);
-    void stelleFaesserAuf();
-    // Trifft ein Strahl ein stehendes Fass? Liefert die Entfernung (sonst < 0) und die Nummer.
-    float strahlTrifftFass(Vec3 start, Vec3 richtung, float maxEntfernung, int* nummer) const;
-    void bewegeBeute();
-    void lasseBeuteFallen(std::size_t nummer);
-    void bewegeHelme();
-    void bewegeRauch();
-    bool rauchDazwischen(Vec3 a, Vec3 b) const;
+    void handleEquipment(const Input& e);
+    void throwGrenade(int kind, float cooked);
+    void moveGrenades();
+    void moveRocket(Grenade& g, bool& detonate);
+    void moveMolotov(Grenade& g, const HandGrenadeValues& h, bool& detonate);
+    void moveC4(Grenade& g, const HandGrenadeValues& h, bool& removeWithoutDetonation);
+    void moveShuriken(Grenade& g, bool& removeWithoutDetonation);
+    void moveBolt(Grenade& g, bool& detonate);
+    void boltHitsSoldier(Grenade& g, int bestSoldier, int bestPart, Vec3 hitPos, Vec3 dir);
+    void moveLauncherGrenade(Grenade& g, const GrenadeLauncherValues& gl, bool& detonate);
+    void moveHandGrenade(Grenade& g, const HandGrenadeValues& h, bool& detonate);
+    void detonateGrenade(const Grenade& g);
+    void explode(Vec3 pos, float radius, float damage, float selfDamageFactor, bool spareEnemies = false,
+                 float burnDamage = 0.0f, float burnDuration = 0.0f, float damageArmored = 1.0f,
+                 float damageUnarmored = 1.0f, bool directHit = false);
+    void flashbang(Vec3 pos);
+    void checkKnifeSlash();
+    void moveBarrels();
+    void damageBarrel(std::size_t id, float damage);
+    void placeBarrels();
+    float rayHitsBarrel(Vec3 start, Vec3 dir, float maxDist, int* id) const;
+    void moveLoot();
+    void dropLoot(std::size_t id);
+    void moveHelmets();
+    void moveSmoke();
+    bool smokeBetween(Vec3 a, Vec3 b) const;
 
-    // Treffer-Infos für den Durchschuss des Snipers durch leichte Deckung (Holzkisten / dünne Trennwände).
-    struct DurchschlagInfo {
-        bool durchWand = false;
-        Vec3 eintrittOrt;
-        Vec3 eintrittNormale;
-        Vec3 austrittOrt;
-        float dicke = 0.0f;
+    struct PenetrationInfo {
+        bool throughWall = false;
+        Vec3 entryPos;
+        Vec3 entryNormal;
+        Vec3 exitPos;
+        float thickness = 0.0f;
     };
 
     // --- game_enemies.cpp ---
-    void berechneDeckungen();
-    void berechneSniperPunkte();
-    void tickeGegnerStatus(std::size_t nummer);
-    bool pruefeGegnerLampeVon(Vec3 spielerAuge, Vec3 blick, Vec3 gegnerKopf) const;
-    void aktualisiereGegnerLampe(std::size_t nummer, bool angeleuchtet);
-    bool schrittGegnerSichtUndKampf(std::size_t nummer, bool sieht, float entfernung, int koopZielPlatz);
-    void bewegeGegner();
-    void denkeGegner(std::size_t nummer);
-    void bewegeGegnerFigur(std::size_t nummer);
-    bool gegnerSiehtSpieler(std::size_t nummer, float* entfernung) const;
-    void hoereGeraeusche();
-    void geraeusch(Vec3 ort, float reichweite, bool schuss);
-    int waehleDeckung(std::size_t nummer);
-    void gegnerSchiesst(std::size_t nummer, float versatz);
-    bool gegnerWirftGranate(std::size_t nummer);
-    void gegnerKampf(std::size_t nummer, float entfernung);
-    void setzeLaufziel(std::size_t nummer, Vec3 ziel, bool eilig);
-    // Liegt der Ort in einer Spawn-Schleuse? (Gegner sollen sich auf der Map verteilen, nicht dort warten.)
-    bool imSpawn(Vec3 ort) const;
-    // Zufälliger begehbarer Punkt auf der Map außerhalb der Spawn-Schleusen (Fallback, wenn der Spieler nicht
-    // erreichbar ist, z. B. auf einem Dach ohne Treppe oder einem Container).
-    std::optional<Vec3> verteileAufKarte(bool meideGebaeude = false, const Navigation* zielNav = nullptr);
-    Navigation& navFuer(GegnerTyp typ);
-    const Navigation& navFuer(GegnerTyp typ) const;
-    Navigation& navFuerSoldat(std::size_t nummer);
-    const Navigation& navFuerSoldat(std::size_t nummer) const;
-    void bleibeStehen(std::size_t nummer);
-    void loeseStau(std::size_t nummer, float entfernung);
-    Vec3 gegnerAuge(std::size_t nummer) const;
-    bool sichtFrei(Vec3 von, Vec3 nach) const; // keine Wand und kein Rauch dazwischen
-    void beginneKampf(std::size_t nummer, bool gesehen);
+    void computeCovers();
+    void computeSniperPoints();
+    void tickEnemyStatus(std::size_t id);
+    bool checkEnemyFlashlightFrom(Vec3 playerEye, Vec3 viewDir, Vec3 enemyHead) const;
+    void updateEnemyFlashlight(std::size_t id, bool illuminated);
+    bool stepEnemySightAndCombat(std::size_t id, bool sees, float dist, int coopTargetSlot);
+    void moveEnemies();
+    void thinkEnemy(std::size_t id);
+    void moveEnemyFigure(std::size_t id);
+    bool enemySeesPlayer(std::size_t id, float* dist) const;
+    void hearSounds();
+    void sound(Vec3 pos, float range, bool gunshot);
+    int chooseCover(std::size_t id);
+    void enemyShoots(std::size_t id, float offset);
+    bool enemyThrowsGrenade(std::size_t id);
+    void enemyCombat(std::size_t id, float dist);
+    void setMoveTarget(std::size_t id, Vec3 target, bool urgent);
+    bool inSpawn(Vec3 pos) const;
+    std::optional<Vec3> scatterOnMap(bool avoidBuildings = false, const Navigation* targetNav = nullptr);
+    Navigation& navFor(EnemyType type);
+    const Navigation& navFor(EnemyType type) const;
+    Navigation& navForSoldier(std::size_t id);
+    const Navigation& navForSoldier(std::size_t id) const;
+    void stopEnemy(std::size_t id);
+    void resolveJam(std::size_t id, float dist);
+    Vec3 enemyEye(std::size_t id) const;
+    bool lineOfSightClear(Vec3 from, Vec3 to) const;
+    void startCombat(std::size_t id, bool seen);
+
     // --- game_enemies_specialists.cpp ---
-    // Neue Gegner (24.11.2026): Entscheiden und Kämpfen je Typ.
-    void denkeJuggernaut(std::size_t nummer);
-    void denkeInfiltrator(std::size_t nummer);
-    void denkeGrenadier(std::size_t nummer);
-    void denkeSniper(std::size_t nummer);
-    void denkeBomber(std::size_t nummer);
-    void denkeSchildtraeger(std::size_t nummer);
-    void kaempfeJuggernaut(std::size_t nummer, float entfernung);
-    void kaempfeInfiltrator(std::size_t nummer, float entfernung);
-    bool infiltratorWirftRauch(std::size_t nummer);
-    void kaempfeGrenadier(std::size_t nummer);
-    void kaempfeSniper(std::size_t nummer, float entfernung);
-    void kaempfeBomber(std::size_t nummer, float entfernung);
-    void kaempfeSchildtraeger(std::size_t nummer, float entfernung);
-    void sprengeBomber(std::size_t nummer);
-    // Sniper (25.11.2026): Er läuft dem Spieler nie hinterher und geht in kein Gebäude. Stattdessen sucht er sich
-    // draußen eine Stellung (bevorzugt erreichbare Hochpunkte), mindestens halte_abstand von `um` und vom Spieler
-    // entfernt, möglichst mit Sicht auf `um`.
-    void sucheSniperStellung(std::size_t nummer, Vec3 um, bool erzwingeWechsel = false);
-    void sniperSchautZurStelle(std::size_t nummer);     // beim Warten außerhalb des Kampfs
-    void folgeSniperWeg(std::size_t nummer);            // jeden Takt: an einer Ecke des Wegs zur nächsten weiter
-    bool imGebaeude(Vec3 ort) const;                    // liegt der Ort im Grundriss eines Gebäudes der Map?
-    bool imGebaeudeMitRand(Vec3 ort, float rand) const; // Gebäude-Grundriss mit Sicherheitsabstand nach außen
-    bool sniperPlatzTaugt(Vec3 platz, Vec3 um) const;   // draußen und weit genug weg
-    int sniperSichtStufe(Vec3 platz, Vec3 um) const;    // 5: sieht `um`; 0 bis 4: sieht so viele Stellen daneben
-    bool sniperStellungBelegt(std::size_t nummer, Vec3 platz) const;
-    float sniperStellungWert(std::size_t nummer, Vec3 platz, Vec3 um, float wegLaenge, int* stufeAus = nullptr) const;
-    bool sniperDurchschlagFrei(Vec3 von, Vec3 nach, DurchschlagInfo* info = nullptr) const;
-    // Führt der Weg durch kein Gebäude und nicht näher als `nieNaeher` am Spieler vorbei? Liefert dann die Länge.
-    bool sniperWegErlaubt(const std::vector<Vec3>& weg, bool ausGebaeude, float nieNaeher, float* laengeAus) const;
-    // Zum vermuteten Ort des Spielers laufen. Der Sniper tut das nicht; er sucht sich gleich eine Stellung.
-    void laufeZumKontakt(std::size_t nummer, Vec3 ort, bool eilig);
-    // Der Grenadier schießt eine Granate im Bogen auf zielOrt. false: keine freie Flugbahn.
-    bool gegnerFeuertGranate(std::size_t nummer, Vec3 zielOrt);
-    // Dreht den Gegner zum Ziel. true: Er schaut jetzt etwa hin.
-    bool dreheGegnerZu(std::size_t nummer, Vec3 ziel, float gradProSekunde);
-    // Läuft ein Stück vom Spieler weg. false: kein Platz.
-    bool weicheZurueck(std::size_t nummer, float strecke);
-    float gegnerSichtweite(GegnerTyp typ) const;
-    bool gegnerGeblendet(std::size_t nummer) const;
+    void thinkJuggernaut(std::size_t id);
+    void thinkInfiltrator(std::size_t id);
+    void thinkGrenadier(std::size_t id);
+    void thinkSniper(std::size_t id);
+    void thinkBomber(std::size_t id);
+    void thinkShield(std::size_t id);
+    void fightJuggernaut(std::size_t id, float dist);
+    void fightInfiltrator(std::size_t id, float dist);
+    bool infiltratorThrowsSmoke(std::size_t id);
+    void fightGrenadier(std::size_t id);
+    void fightSniper(std::size_t id, float dist);
+    void fightBomber(std::size_t id, float dist);
+    void fightShield(std::size_t id, float dist);
+    void detonateBomber(std::size_t id);
+    void findSniperVantage(std::size_t id, Vec3 around, bool forceSwitch = false);
+    void sniperLooksAtSpot(std::size_t id);
+    void followSniperPath(std::size_t id);
+    bool inBuilding(Vec3 pos) const;
+    bool inBuildingWithMargin(Vec3 pos, float margin) const;
+    bool sniperSpotValid(Vec3 spot, Vec3 around) const;
+    int sniperSightScore(Vec3 spot, Vec3 around) const;
+    bool sniperVantageOccupied(std::size_t id, Vec3 spot) const;
+    float sniperVantageScore(std::size_t id, Vec3 spot, Vec3 around, float pathLen, int* scoreOut = nullptr) const;
+    bool sniperPenetrationClear(Vec3 from, Vec3 to, PenetrationInfo* info = nullptr) const;
+    bool sniperPathAllowed(const std::vector<Vec3>& path, bool fromBuilding, float minPlayerDist, float* lenOut) const;
+    void moveToContact(std::size_t id, Vec3 pos, bool urgent);
+    bool enemyFiresGrenade(std::size_t id, Vec3 targetPos);
+    bool turnEnemyToward(std::size_t id, Vec3 target, float degPerSec);
+    bool backAway(std::size_t id, float dist);
+    float enemySightRange(EnemyType type) const;
+    bool enemyBlinded(std::size_t id) const;
 
-    // --- game_bosses.cpp (Phase 1 Bosse: Pyromane, Phantom, Techniker & Sentry Guns) ---
-    struct SentryIntern {
-        float schussUhr = 0.0f;
-        float anvisierUhr = 0.0f;
-        int letztesZiel = -1;
-        bool zielGemeldet = false;
+    // --- game_bosses.cpp ---
+    struct SentryInternal {
+        float shotTimer = 0.0f;
+        float lockTimer = 0.0f;
+        int lastTarget = -1;
+        bool targetAnnounced = false;
     };
-    void denkePyromane(std::size_t nummer);
-    void kaempfePyromane(std::size_t nummer, float entfernung);
-    void treffePyroTank(std::size_t nummer, float schaden, Vec3 ort, Vec3 richtung);
-    void sprengePyroTank(std::size_t nummer, Vec3 ort);
-    bool pyromaneWirftBrandgranate(std::size_t nummer, Vec3 zielOrt);
-    void erzeugeFeuerfeldMitWerten(Vec3 ort, std::int8_t besitzer, float radius, float dauer, float schadenProSek);
+    void thinkPyromaniac(std::size_t id);
+    void fightPyromaniac(std::size_t id, float dist);
+    void hitPyroTank(std::size_t id, float damage, Vec3 pos, Vec3 dir);
+    void detonatePyroTank(std::size_t id, Vec3 pos);
+    bool pyromaniacThrowsFireGrenade(std::size_t id, Vec3 targetPos);
+    void spawnFireZoneWithValues(Vec3 pos, std::int8_t owner, float radius, float duration, float damagePerSec);
 
-    void denkePhantom(std::size_t nummer);
-    void kaempfePhantom(std::size_t nummer, float entfernung);
-    bool phantomWirftShuriken(std::size_t nummer);
-    bool loesePhantomTeleportKonterAus(std::size_t nummer, int schuetzePlatz);
-    std::optional<Vec3> findePhantomTeleportPunkt(Vec3 schuetzeOrt, float schuetzeGier) const;
+    void thinkPhantom(std::size_t id);
+    void fightPhantom(std::size_t id, float dist);
+    bool phantomThrowsShuriken(std::size_t id);
+    bool triggerPhantomTeleportCounter(std::size_t id, int shooterSlot);
+    std::optional<Vec3> findPhantomTeleportPoint(Vec3 shooterPos, float shooterYaw) const;
 
-    void denkeTechniker(std::size_t nummer);
-    void kaempfeTechniker(std::size_t nummer, float entfernung);
-    void treffeTechnikerDrohne(std::size_t nummer, float schaden, Vec3 ort, Vec3 richtung);
-    void sprengeTechnikerDrohne(std::size_t nummer, Vec3 ort, int zerstoererPlatz);
-    bool technikerPlatziereSentry(std::size_t nummer);
-    bool technikerWirftEmp(std::size_t nummer, Vec3 zielOrt);
-    void zuendeEmpGranate(Vec3 ort);
+    void thinkEngineer(std::size_t id);
+    void fightEngineer(std::size_t id, float dist);
+    void hitEngineerDrone(std::size_t id, float damage, Vec3 pos, Vec3 dir);
+    void detonateEngineerDrone(std::size_t id, Vec3 pos, int destroyerSlot);
+    bool engineerPlacesSentry(std::size_t id);
+    bool engineerThrowsEmp(std::size_t id, Vec3 targetPos);
+    void detonateEmpGrenade(Vec3 pos);
 
-    void bewegeSentries();
-    void aktualisiereSentryAggroStatus();
-    float strahlTrifftSentry(Vec3 start, Vec3 richtung, float maxEntfernung, int* nummer) const;
-    void schadeSentry(std::size_t nummer, float schaden, Vec3 ort, Vec3 richtung);
-    void entferneAlleSentries();
+    void moveSentries();
+    void updateSentryAggroStatus();
+    float rayHitsSentry(Vec3 start, Vec3 dir, float maxDist, int* id) const;
+    void damageSentry(std::size_t id, float damage, Vec3 pos, Vec3 dir);
+    void removeAllSentries();
 
-    // --- Phase 2: Kommandant VEX (game_vex.cpp) ---
-    struct VexIntern {
-        float angriffWartezeit = 0.0f;
-        float landungUhr = 0.0f;
-        Vec3 landungBodenOrt{};
+    // --- Phase 2: Commander VEX (game_vex.cpp) ---
+    struct VexInternal {
+        float attackWait = 0.0f;
+        float landingTimer = 0.0f;
+        Vec3 landingGroundPos{};
         float laserCd = 0.0f;
-        float laserVorlaufRest = 0.0f;
-        float moerserCd = 0.0f;
-        float fackelCd = 0.0f;
-        float fackelRest = 0.0f;
-        float raketeCd = 0.0f;
-        float raketeVorlaufRest = 0.0f;
-        float ueberladungCd = 0.0f;
-        float stromausfallCd = 0.0f;
+        float laserChargeRem = 0.0f;
+        float mortarCd = 0.0f;
+        float flareCd = 0.0f;
+        float flareRem = 0.0f;
+        float rocketCd = 0.0f;
+        float rocketChargeRem = 0.0f;
+        float overloadCd = 0.0f;
+        float blackoutCd = 0.0f;
         float napalmCd = 0.0f;
-        float sprungCd = 0.0f;
-        float sprungUhr = 0.0f;
-        Vec3 sprungStart{};
-        Vec3 sprungZiel{};
-        bool phase2Gewechselt = false;
-        bool phase3Gewechselt = false;
-        bool leibwaechterP2Gerufen = false;
-        bool leibwaechterP3Gerufen = false;
-        float modulRaketenHp = 0.0f;
-        float modulLinksHp = 0.0f;
-        float modulRechtsHp = 0.0f;
-        float modulPanzerungHp = 0.0f;
-        int koopSpieler = 1;     // Spielerzahl, mit der VEX gerade skaliert ist (Beitritt/Verlassen passt an)
-        int moerserVersatz = 0;  // Koop: rotierender Start-Spieler der Mörser-Salven
+        float jumpCd = 0.0f;
+        float jumpTimer = 0.0f;
+        Vec3 jumpStart{};
+        Vec3 jumpTarget{};
+        bool phase2Switched = false;
+        bool phase3Switched = false;
+        bool bodyguardP2Called = false;
+        bool bodyguardP3Called = false;
+        float moduleRocketHp = 0.0f;
+        float moduleLeftHp = 0.0f;
+        float moduleRightHp = 0.0f;
+        float moduleArmorHp = 0.0f;
+        int coopPlayers = 1;
+        int mortarOffset = 0;
     };
-    void resetVexZustand();
-    void passeVexAnSpielerzahlAn();
-    void initialisiereVexZustand(int soldatIdx, int phase, bool sofortGelandet);
-    std::uint8_t vexModulMaskeFuer(std::size_t nummer) const;
-    void treffeVexModul(std::size_t nummer, int teil, float schaden, Vec3 ort, Vec3 richtung);
-    bool verarbeiteVexSchildTreffer(std::size_t nummer, float& schaden, Vec3 ort);
-    void verarbeiteVexTod(std::size_t nummer);
-    void denkeVex(std::size_t nummer);
-    void bewegeVex(std::size_t nummer);
-    void aktualisiereVexWelt();
-    void wendeVexSchockwelleAn(Vec3 ort, float radius, float schaden, float ruckStaerke, bool alleRuck = false);
-    void loeseVexPhase2UebergangAus(std::size_t nummer);
-    void loeseVexPhase3UebergangAus(std::size_t nummer);
-    void rufeVexVerstaerkung(Vec3 fokusOrt, int anzahl, bool mitLeibwaechter, int erzwungenePhase = 0);
-    int waehleVexZielSpieler(std::size_t nummer) const;
-    Vec3 vexZielOrtFuer(std::size_t nummer) const;
-    bool vexKoerperKollidiert(Vec3 bodenOrt, float radius, float hoehe, float minBlockHoehe = 0.0f) const;
-    bool vexSprungWegFrei(Vec3 start, Vec3 ziel) const;
+    void resetVexState();
+    void adaptVexToPlayerCount();
+    void initVexState(int soldierIdx, int phase, bool landedImmediately);
+    std::uint8_t vexModuleMaskFor(std::size_t id) const;
+    void hitVexModule(std::size_t id, int part, float damage, Vec3 pos, Vec3 dir);
+    bool processVexShieldHit(std::size_t id, float& damage, Vec3 pos);
+    void processVexDeath(std::size_t id);
+    void thinkVex(std::size_t id);
+    void moveVex(std::size_t id);
+    void updateVexWorld();
+    void applyVexShockwave(Vec3 pos, float radius, float damage, float pushStrength, bool pushAll = false);
+    void triggerVexPhase2Transition(std::size_t id);
+    void triggerVexPhase3Transition(std::size_t id);
+    void callVexReinforcements(Vec3 focusPos, int count, bool withBodyguard, int forcedPhase = 0);
+    int chooseVexTargetPlayer(std::size_t id) const;
+    Vec3 vexTargetPosFor(std::size_t id) const;
+    bool vexBodyCollides(Vec3 groundPos, float radius, float height, float minBlockHeight = 0.0f) const;
+    bool vexJumpPathClear(Vec3 start, Vec3 target) const;
 
     // --- game_waves.cpp ---
-    void bereiteWellenVor();
-    void steuereWellen();
-    void bedieneWellenRisiko(const Eingabe& e, int spielerPlatz);
-    void aktualisiereWellenRisikoSchwelle();
-    float wellenRisikoXpBonus() const;
-    void beginneWelle(int nummer);
-    void fuelleNachWelle();
-    void ruesteAus();
-    bool erscheineGegner(GegnerTyp typ);
-    int belegePlatz(GegnerTyp typ, Vec3 ort, float richtung);
-    void raeumeGegnerAuf();
-    int gleichzeitigErlaubt() const;
+    void prepareWaves();
+    void manageWaves();
+    void handleWaveRisk(const Input& e, int playerSlot);
+    void updateWaveRiskThreshold();
+    float waveRiskXpBonus() const;
+    void startWaveInternal(int number);
+    void refillAfterWave();
+    void equip();
+    bool spawnEnemyInWave(EnemyType type);
+    int occupySlot(EnemyType type, Vec3 pos, float dir);
+    void clearEnemies();
+    int maxSimultaneousEnemies() const;
 
     // --- game_coop.cpp ---
-    void ladeSpielerKontext(int platz);
-    // Lädt nur, was gegnerSiehtSpieler liest (Spieler, Waffe, aktiver Platz). Danach muss vor jedem
-    // speichereSpielerKontext ein volles ladeSpielerKontext kommen.
-    void ladeSpielerSicht(int platz);
-    void speichereSpielerKontext(int platz);
-    bool istSpielerZielbar(int platz) const;
-    bool istFriendlyFireAktiv() const;
-    Figur mitspielerFigur(int platz) const;
-    float strahlTrifftMitspieler(Vec3 start, Vec3 richtung, float maxEntfernung, int ignorierPlatz,
-                                 int* zielPlatz, int* zielTeil) const;
-    void schadeMitspielerFriendlyFire(int zielPlatz, float schaden, Vec3 vonOrt, Vec3 trefferOrt,
-                                      bool kopf = false, bool meldeWarnung = true);
-    int waehleGegnerZielKoop(std::size_t nummer) const;
-    void bewegeGegnerKoop();
-    void aktualisiereKoopStatus(const std::array<Eingabe, MAX_KOOP_SPIELER>& eingaben);
-    void speichereGegnerVerlauf();
-    bool wendeLagAusgleichAn(std::uint32_t zielTakt, std::vector<Figur>& sicherung, std::uint8_t zielTaktFrac = 0,
-                             std::vector<float>* schildSicherung = nullptr);
-    void stelleGegnerWiederHer(const std::vector<Figur>& sicherung,
-                               const std::vector<float>* schildSicherung = nullptr);
-    Vec3 koopStartPunkt(int platz) const;
-    Vec3 koopSichererStartPunkt(int platz) const;
+    void loadPlayerContext(int slot);
+    void loadPlayerView(int slot);
+    void savePlayerContext(int slot);
+    bool isPlayerTargetable(int slot) const;
+    bool isFriendlyFireActive() const;
+    Figure teammateFigure(int slot) const;
+    float rayHitsTeammate(Vec3 start, Vec3 dir, float maxDist, int ignoreSlot,
+                          int* targetSlot, int* targetPart) const;
+    void damageTeammateFriendlyFire(int targetSlot, float damage, Vec3 fromPos, Vec3 hitPos,
+                                    bool head = false, bool emitWarning = true);
+    int chooseEnemyTargetCoop(std::size_t id) const;
+    void moveEnemiesCoop();
+    void updateCoopStatus(const std::array<Input, MAX_COOP_PLAYERS>& inputs);
+    void saveEnemyHistory();
+    bool applyLagCompensation(std::uint32_t targetTick, std::vector<Figure>& backup, std::uint8_t targetTickFrac = 0,
+                                std::vector<float>* shieldBackup = nullptr);
+    void restoreEnemies(const std::vector<Figure>& backup,
+                        const std::vector<float>* shieldBackup = nullptr);
+    Vec3 coopSpawnPoint(int slot) const;
+    Vec3 coopSafeSpawnPoint(int slot) const;
 
-    // --- game_field.cpp (Track A: Molotov, C4, Claymore, Stim, Feld-Kisten, RPG-7) ---
-    void bedieneFeldAusruestung(const Eingabe& e);
-    void bedieneStim(const Eingabe& e);
-    void bewegeFeuerfelder();
-    void bewegeWeltObjekte();
-    void ladeFeldUmSekunden(float sekunden);
-    bool versucheInteraktionE(const Eingabe& e);
-    void aktualisiereInteraktionHinweis();
-    void zuendeAlleC4(int spielerPlatz);
-    void erzeugeFeuerfeld(Vec3 ort, std::int8_t besitzer);
+    // --- game_field.cpp ---
+    void handleFieldEquipment(const Input& e);
+    void handleStim(const Input& e);
+    void moveFireZones();
+    void moveWorldObjects();
+    void rechargeFieldBySeconds(float seconds);
+    bool tryInteractE(const Input& e);
+    void updateInteractHint();
+    void detonateAllC4(int playerSlot);
+    void spawnFireZone(Vec3 pos, std::int8_t owner);
 
-    // --- game_events.cpp (Track B: Spezial-Wellen, Mini-Aufträge, Beute, Killstreaks) ---
-    void waehleSpezialWelleVorschau(int naechsteWelle);
-    void wendeSpezialWelleAn(int nummer);
-    float spezialWelleXpBonus() const;
-    void aktualisiereMiniAuftrag();
-    void pruefeHvtKill(std::size_t nummer);
-    void erzeugeSelteneBeute(Vec3 ort, bool garantiert);
-    bool nimmBeuteItem(std::size_t index);
-    void aktualisiereSpielerBuffs();
-    void bucheKillstreakKill();
-    void setzeKillstreakZurueck();
-    void bedieneKillstreaks(const Eingabe& e);
-    void aktualisiereMoerserZiel();
-    void bewegeMoerser();
+    // --- game_events.cpp ---
+    void chooseSpecialWavePreview(int nextWave);
+    void applySpecialWave(int number);
+    float specialWaveXpBonus() const;
+    void updateMiniObjective();
+    void checkHvtKill(std::size_t id);
+    void spawnRareLoot(Vec3 pos, bool guaranteed);
+    bool pickUpLootItem(std::size_t index);
+    void updatePlayerBuffs();
+    void recordKillstreakKill();
+    void resetKillstreak();
+    void handleKillstreaks(const Input& e);
+    void updateMortarTarget();
+    void moveMortar();
 
-    // =================================================================================================================
-    // Grundgerüst 29.11.2026: Andockpunkte der 4 Feature-Gruppen. Jede Gruppe füllt nur ihre eigene .cpp-Datei; die
-    // Aufrufe stehen schon an den richtigen Stellen. Für eigene Hilfsfunktionen legt jede Gruppe in ihrer .cpp-Datei
-    // eine Struktur an (FeldNeuLogik, KsLuftschlagLogik, KsGeschuetzLogik, KsJuggernautLogik): Sie ist friend und
-    // hat vollen Zugriff, ohne dass game.h geändert werden muss.
-    // Im Koop laufen „…SpielerTakt“, „…Aktiviere“ und „…Waffe“ im Kontext des jeweiligen Spielers (z_.spieler,
-    // aktiverSpieler_); „…WeltTakt“ läuft einmal pro Takt mit aktiverSpieler_ = -1 (Spieler dann über slots_).
-    // =================================================================================================================
-    friend struct FeldNeuLogik;
-    friend struct KsLuftschlagLogik;
-    friend struct KsGeschuetzLogik;
-    friend struct KsJuggernautLogik;
+    // --- Feature group hooks ---
+    friend struct FieldNewLogic;
+    friend struct KsAirstrikeLogic;
+    friend struct KsTurretLogic;
+    friend struct KsJuggernautLogic;
 
-    // Gemeinsamer Verteiler (game_events.cpp): eine neue Killserie wurde per Taste ausgelöst.
-    // true = der Platz ist verbraucht (Bereit-Bit wird gelöscht); false = noch nicht (z. B. Zielgerät gezogen).
-    bool aktiviereNeueKillserie(KillstreakArt art, int platz);
+    bool activateNewKillstreak(KillstreakKind kind, int slot);
 
-    // --- Gruppe „feld“: core/game_field_new.cpp ---
-    bool feldNeuAktiviere(FeldAusruestungArt art);     // [C] bei voller Ladung; true = benutzt (Ladung -> 0)
-    void feldNeuSpielerTakt();                         // je Spieler & Takt (nach bedieneFeldAusruestung)
-    void feldNeuWeltTakt();                            // einmal pro Takt: Stationen, Heilung
-    void feldNeuKugel(KugelWerte& k);                  // jede eigene Kugel (Spezial-Magazin: Schaden, Durchschlag)
-    bool feldNeuVorDownOderTod();                      // Spieler würde fallen/sterben; true = verhindert (Adrenalin)
-    float feldNeuAufhebeDauerFaktor(int helfer, int opfer) const; // Koop-Aufheben: Dauer × Faktor (Station)
-    bool feldNeuSchadenAbwehr() const; // Adrenalin: kurze Unverwundbarkeit nach dem Selbst-Aufstehen
-    bool feldNeuLaedtSpezial() const;  // Spezial-Magazin: Nachlade-Animation läuft gerade
-    void feldNeuVollendeSpezialMagazin(); // Spezial-Magazin: beim Abschluss der Nachlade-Animation einsetzen
-    void feldNeuClientVorhersage(const Eingabe& e); // Koop-Client: Spezial-Magazin Nachlade-Animation (0 ms)
+    // --- Group "field": core/game_field_new.cpp ---
+    bool fieldNewActivate(FieldUpgradeKind kind);
+    void fieldNewPlayerTick();
+    void fieldNewWorldTick();
+    void fieldNewBullet(BulletValues& b);
+    bool fieldNewBeforeDownOrDeath();
+    float fieldNewReviveDurationFactor(int helper, int victim) const;
+    bool fieldNewDamageShield() const;
+    bool fieldNewLoadingSpecial() const;
+    void fieldNewCompleteSpecialMag();
+    void fieldNewClientPrediction(const Input& e);
 
-    // --- Gruppe „luftschlag“: core/game_ks_airstrike.cpp ---
-    bool ksLuftschlagAktiviere(KillstreakArt art, int platz);  // Stör-Impuls / Napalm (Zielgerät ziehen)
-    bool ksLuftschlagZielen(const Eingabe& e);         // true = Napalm-Zielgerät aktiv, Eingabe verbraucht
-    void ksLuftschlagWeltTakt();                       // Überflug, Debuff-Zeit, Napalm-Brand
-    float ksStoerImpulsTrefferFaktor(std::size_t gegner) const; // Trefferchance eines Gegners × Faktor
-    float ksStoerImpulsTempoFaktor(std::size_t gegner) const;   // Lauftempo eines Gegners × Faktor
-    void ksLuftschlagClientVorhersage(const Eingabe& e);         // Koop-Client: Zielgerät lokal (0 ms)
+    // --- Group "airstrike": core/game_ks_airstrike.cpp ---
+    bool ksAirstrikeActivate(KillstreakKind kind, int slot);
+    bool ksAirstrikeAiming(const Input& e);
+    void ksAirstrikeWorldTick();
+    float ksJamPulseHitFactor(std::size_t enemy) const;
+    float ksJamPulseSpeedFactor(std::size_t enemy) const;
+    void ksAirstrikeClientPrediction(const Input& e);
 
-    // --- Gruppe „geschuetz“: core/game_ks_turret.cpp ---
-    bool ksGeschuetzAktiviere(KillstreakArt art, int platz);   // Spieler-Sentry (Aufstell-Modus) / Jäger-Drohnen
-    bool ksGeschuetzZielen(const Eingabe& e);          // true = Sentry-Aufstell-Modus aktiv, Eingabe verbraucht
-    void ksGeschuetzWeltTakt();                        // Sentries zielen & schießen, Drohnen jagen & explodieren
-    // Welle 2 (geschuetz): aus gegnerSchiesst (game_enemies.cpp) gerufen. true = der Gegner hat auf ein
-    // Spieler-Geschütz geschossen (statt auf den Spieler).
-    bool ksGeschuetzGegnerSchuss(std::size_t gegner, float versatz);
-    void ksGeschuetzClientVorhersage(const Eingabe& e); // Koop-Client: Sentry-Aufstell-Modus lokal (0 ms)
+    // --- Group "turret": core/game_ks_turret.cpp ---
+    bool ksTurretActivate(KillstreakKind kind, int slot);
+    bool ksTurretAiming(const Input& e);
+    void ksTurretWorldTick();
+    bool ksTurretEnemyShot(std::size_t enemy, float offset);
+    void ksTurretClientPrediction(const Input& e);
 
-    // --- Gruppe „juggernaut“: core/game_ks_juggernaut.cpp ---
-    bool ksJuggernautAktiviere(KillstreakArt art, int platz);
-    void ksJuggernautSpielerTakt();                    // je Spieler & Takt (Anlauf, Restzeit, Ablegen)
-    bool ksJuggernautWaffe(const Eingabe& e);          // true = der Anzug führt die Waffe (wechsle/bedieneWaffe entfällt)
-    float ksJuggernautSchaden(float schaden);          // eingehender Schaden -> was nach Anzug/Bonus-Panzerung übrig ist
-    float ksJuggernautTempoFaktor() const;             // Lauftempo × Faktor
-    bool ksJuggernautClientVorhersage(const Eingabe& e); // Koop-Client: true = Minigun lokal vorhergesagt
+    // --- Group "juggernaut": core/game_ks_juggernaut.cpp ---
+    bool ksJuggernautActivate(KillstreakKind kind, int slot);
+    void ksJuggernautPlayerTick();
+    bool ksJuggernautWeapon(const Input& e);
+    float ksJuggernautDamage(float damage);
+    float ksJuggernautSpeedFactor() const;
+    bool ksJuggernautClientPrediction(const Input& e);
 
-    // --- game_ping.cpp (Track C: Ping-System & Downed-Pistole) ---
-    void bedienePing(const Eingabe& e);
-    void bewegePings();
-    void aktiviereBodenPistole();
-    void beendeBodenPistole();
-    bool istBodenHandlungsfaehig() const;
+    // --- game_ping.cpp ---
+    void handlePing(const Input& e);
+    void movePings();
+    void activateDownedPistol();
+    void endDownedPistol();
+    bool isDownedActionable() const;
 
-    Karte karte_;
-    std::shared_ptr<const Werte> werte_;
+    Map map_;
+    std::shared_ptr<const Values> values_;
     Loadout loadout_;
-    std::array<WaffenWerte, MAX_WAFFEN_PLAETZE> waffen_; // Primär-, Sekundär- und (mit Waffenmeister) Spezialwaffe
-    PerkWirkung perk_;                  // was die Perks des Loadouts bewirken (M4b)
-    WaffenWerte waffe_;                 // die Waffe in der Hand (Kopie aus waffen_)
-    Physik physik_;
-    Zufall zufall_;
-    SpielZustand z_;
-    std::vector<SoldatIntern> soldaten_;
-    std::vector<Ereignis> ereignisse_;
-    std::vector<FortschrittsEreignis> fortschritt_; // M4b
-    SchadenQuelle quelle_;                          // M4b: wer gerade Schaden anrichtet
+    std::array<WeaponValues, MAX_WEAPON_SLOTS> weapons_;
+    PerkEffect perk_;
+    WeaponValues weapon_;
+    Physics physics_;
+    Random rng_;
+    GameState s_;
+    std::vector<SoldierInternal> soldiers_;
+    std::vector<Event> events_;
+    std::vector<ProgressEvent> progress_;
+    DamageSource source_;
 
-    // Aktiver Spieler (im Koop beim Kontextwechsel aus slots_[i].intern geladen/gespeichert)
-    SpielerIntern p_;
-    bool unverwundbar_ = false;
-    bool gegnerStehen_ = false;     // nur Tests: Gegner bleiben stehen (setzeGegnerStehen)
-    bool schadenszahlenAn_ = false;
-    std::vector<int> fassKoerper_;  // Nummern der Fässer bei der Physik (0 = keins)
+    // Active player (loaded/saved from slots_[i].internal during co-op context switch)
+    PlayerInternal p_;
+    bool invulnerable_ = false;
+    bool enemiesStandStill_ = false;
+    bool damageNumbersOn_ = false;
+    std::vector<int> barrelBodies_;
 
-    // Gegner und Wellen (M3)
+    // Enemies and waves
     Navigation nav_;
-    Navigation navVex_; // Eigene Groß-Lauffläche für Kommandant VEX (hält Abstand zu Wänden & meidet Gebäude)
-    std::vector<Deckung> deckungen_;
-    std::vector<Vec3> sniperHoehen_; // begehbare erhöhte Aussichtspunkte außerhalb von Gebäuden (Container, Brücke, Rampe)
-    std::vector<Geraeusch> geraeusche_;
-    std::vector<GegnerTyp> warteschlange_; // Gegner dieser Welle, die noch erscheinen
-    float erscheinUhr_ = 0.0f;
-    float ohneKontakt_ = 0.0f;       // so lange hat kein Gegner den Spieler gesehen
-    float gegnerGranatUhr_ = 0.0f;   // Zeit seit der letzten Gegnergranate
-    bool wellenPausiert_ = false;    // Sandkasten: Wellen-Fortschritt angehalten
+    Navigation navVex_; // Separate large navmesh for Commander VEX (keeps wall clearance & avoids buildings)
+    std::vector<Cover> covers_;
+    std::vector<Vec3> sniperVantages_;
+    std::vector<Sound> sounds_;
+    std::vector<EnemyType> queue_;
+    float spawnTimer_ = 0.0f;
+    float withoutContact_ = 0.0f;
+    float enemyGrenadeTimer_ = 0.0f;
+    bool wavesPaused_ = false;
 
-    // Laufende Treffer-Flags (nur während eines einzelnen Schusses / Stichs / einer Explosion gültig)
-    bool kugelDurchWand_ = false;    // die Kugel, die gerade trifft, hat eine Wand durchschlagen
-    bool stichLautlos_ = false;      // der laufende Messerstich kommt von hinten, unentdeckt
-    bool explosionDirekt_ = false;   // M32 GL: direkter Treffer auf einen Gegner (für Tarnmuster)
-    bool trefferWarVoll_ = false;    // Ziel hatte vor diesem Treffer volle Gesundheit (Ein-Schuss-Wunder)
-    bool schussUnterlauf_ = false;   // laufender Treffer stammt aus Unterlauf-Waffe (Unterlauf-Ass)
+    // Transient hit flags (valid only during a single shot / slash / explosion)
+    bool bulletThroughWall_ = false;
+    bool slashSilent_ = false;
+    bool explosionDirect_ = false;
+    bool hitWasFull_ = false;
+    bool shotUnderbarrel_ = false;
 
-    // --- Koop-Einschub ---
-    bool koopAktiv_ = false;
-    bool rundeVonHandBeenden_ = false; // Koop-Betrieb: „Runde beenden“ wurde verlangt, gilt im nächsten Takt
-    bool ohneLeichenPhysik_ = false;   // Server spart sich Ragdoll-Physik (Clients rechnen sie lokal)
-    int aktiverSpieler_ = 0;
-    std::uint32_t koopTakt_ = 0;
-    std::array<SpielerSlot, MAX_KOOP_SPIELER> slots_{};
-    static constexpr std::size_t LAG_VERLAUF_GROESSE = 64; // ~1,06 s bei 60 Hz
-    std::array<GegnerVerlaufEintrag, LAG_VERLAUF_GROESSE> gegnerVerlauf_{};
-    bool lagMitspielerAktiv_ = false;
-    std::array<Figur, MAX_KOOP_SPIELER> lagMitspielerFiguren_{};
-    std::array<bool, MAX_KOOP_SPIELER> lagMitspielerZielbar_{};
+    // --- Co-op ---
+    bool coopActive_ = false;
+    bool endRoundManually_ = false;
+    bool noCorpsePhysics_ = false;
+    int activePlayer_ = 0;
+    std::uint32_t coopTick_ = 0;
+    std::array<PlayerSlot, MAX_COOP_PLAYERS> slots_{};
+    static constexpr std::size_t LAG_HISTORY_SIZE = 64; // ~1.06 s at 60 Hz
+    std::array<EnemyHistoryEntry, LAG_HISTORY_SIZE> enemyHistory_{};
+    bool lagTeammatesActive_ = false;
+    std::array<Figure, MAX_COOP_PLAYERS> lagTeammateFigures_{};
+    std::array<bool, MAX_COOP_PLAYERS> lagTeammateTargetable_{};
 
-    // --- Wellen-Events & Feature-Gruppen (einmal je Spiel) ---
-    float auftragWarteUhr_ = 0.0f;
-    bool auftragFuerWelleGestartet_ = false;
-    SpezialWelle letzteSpezialWelle_ = SpezialWelle::Keine;
-    FeldNeuWeltIntern feldNeuWelt_;
-    KsLuftschlagWeltIntern ksLuftschlagWelt_;
-    KsGeschuetzWeltIntern ksGeschuetzWelt_;
-    // --- Boss-Offensive Phase 1: Sentry-Interna & stabile ID-Vergabe ---
-    std::vector<SentryIntern> sentryIntern_;
-    std::uint16_t naechsteSentryId_ = 1;
-    // --- Phase 2: Kommandant VEX Interna ---
-    int spawneVexFuerBossWelle(int nummer, Vec3 ort);
-    VexIntern vexIntern_{};
-    bool vexSchildUmgehen_ = false;
-    bool bossFinaleAusstehend_ = false;
-    bool bossAnkuendigungAktiv_ = false;
-    float bossAnkuendigungRest_ = 0.0f;
-    Vec3 bossLandeOrt_{};
+    // --- Wave events & feature groups (once per game) ---
+    float objectiveWaitTimer_ = 0.0f;
+    bool objectiveStartedForWave_ = false;
+    SpecialWave lastSpecialWave_ = SpecialWave::None;
+    FieldExtraWorldInternal fieldNewWorld_;
+    KsAirstrikeWorldInternal ksAirstrikeWorld_;
+    KsTurretWorldInternal ksTurretWorld_;
+    // --- Boss Phase 1: Sentry internals & stable IDs ---
+    std::vector<SentryInternal> sentryInternal_;
+    std::uint16_t nextSentryId_ = 1;
+    // --- Phase 2: Commander VEX internals ---
+    int spawnVexForBossWave(int number, Vec3 pos);
+    VexInternal vexInternal_{};
+    bool vexBypassShield_ = false;
+    bool bossFinalePending_ = false;
+    bool bossAnnouncementActive_ = false;
+    float bossAnnouncementRem_ = 0.0f;
+    Vec3 bossLandingPos_{};
 };
 
 } // namespace milly

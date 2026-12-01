@@ -1,6 +1,7 @@
-// Tests für M5a, Schritt 5 (Explosionen, Feuer, Rauch). Fast alles davon ist Darstellung; der Spielkern
-// meldet nur, wie groß eine Explosion ist und woher sie kommt (für Feuerball und Stichflamme), und er
-// bestimmt die Kugel, durch die niemand im Rauch hindurchsieht (die Darstellung zeichnet genau sie dicht).
+// Tests for M5a, step 5 (explosions, fire, smoke). Almost all of it is rendering;
+// the game core only reports how large an explosion is and where it comes from
+// (for fireball and muzzle/blast flash), and determines the sphere through which
+// nobody can see in smoke (the renderer draws that exact sphere opaque).
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -9,40 +10,40 @@
 #include <cmath>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-// Leere Fläche im Wellen-Modus ohne Wellen; der Spieler steht im Nullpunkt und schaut nach +Z.
-Karte freieKarte() {
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
+// Empty area in wave mode without waves; player stands at the origin facing +Z.
+Map openMap() {
+    Map k = buildEmptyMap();
+    k.waves = true;
+    k.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
     return k;
 }
 
-std::unique_ptr<Spiel> neuesSpiel(Karte karte, std::shared_ptr<const Werte> werte, Bau bau = {}) {
-    auto spiel = std::make_unique<Spiel>(std::move(karte), werte, 7, bau);
-    spiel->stoppeWellen();
-    spiel->setzeUnverwundbar(true);
-    return spiel;
+std::unique_ptr<Game> newGame(Map map, std::shared_ptr<const Values> values, Build build = {}) {
+    auto game = std::make_unique<Game>(std::move(map), values, 7, build);
+    game->stopWaves();
+    game->setInvulnerable(true);
+    return game;
 }
 
-// Die Explosion dieses Takts (nullptr: keine).
-const Ereignis* explosion(const Spiel& spiel) {
-    for (const Ereignis& e : spiel.ereignisse()) {
-        if (e.art == EreignisArt::Explosion) return &e;
+// The explosion of this tick (nullptr: none).
+const Event* findExplosion(const Game& game) {
+    for (const Event& e : game.events()) {
+        if (e.kind == EventKind::Explosion) return &e;
     }
     return nullptr;
 }
 
-// Lässt das Spiel laufen, bis etwas explodiert (höchstens takte), und gibt eine Kopie des Ereignisses zurück.
-bool warteAufExplosion(Spiel& spiel, int takte, Ereignis* aus, std::uint32_t tasten = 0, float gier = 0.0f,
-                       float neigung = 0.0f) {
-    for (int t = 0; t < takte; ++t) {
-        spiel.schritt({tasten, gier, neigung});
-        if (const Ereignis* e = explosion(spiel)) {
-            *aus = *e;
+// Steps the game until something explodes (at most ticks), returning a copy of the event.
+bool waitForExplosion(Game& game, int ticks, Event* out, std::uint32_t buttons = 0, float yaw = 0.0f,
+                      float pitch = 0.0f) {
+    for (int t = 0; t < ticks; ++t) {
+        game.step({buttons, yaw, pitch});
+        if (const Event* e = findExplosion(game)) {
+            *out = *e;
             return true;
         }
     }
@@ -51,73 +52,73 @@ bool warteAufExplosion(Spiel& spiel, int takte, Ereignis* aus, std::uint32_t tas
 
 } // namespace
 
-TEST_CASE("Explosion: Splittergranate meldet ihren Radius und die Quelle Granate") {
-    const auto werte = ladeTestWerte();
-    auto spiel = neuesSpiel(freieKarte(), werte);
-    laufe(*spiel, TASTE_GRANATE, sekunden(0.5f), 0.0f, -0.05f);
-    Ereignis e;
-    REQUIRE(warteAufExplosion(*spiel, sekunden(6.0f), &e, 0, 0.0f, -0.05f));
-    CHECK(e.staerke == doctest::Approx(werte->splitter.radius));
-    CHECK(e.wert == EXPLOSION_GRANATE);
-    CHECK(spiel->zustand().explosionen.back().radius == doctest::Approx(e.staerke));
+TEST_CASE("Explosion: frag grenade reports its radius and source Grenade") {
+    const auto values = loadTestValues();
+    auto game = newGame(openMap(), values);
+    runTicks(*game, BTN_GRENADE, seconds(0.5f), 0.0f, -0.05f);
+    Event e;
+    REQUIRE(waitForExplosion(*game, seconds(6.0f), &e, 0, 0.0f, -0.05f));
+    CHECK(e.strength == doctest::Approx(values->frag.radius));
+    CHECK(e.value == EXPLOSION_GRENADE);
+    CHECK(game->state().explosions.back().radius == doctest::Approx(e.strength));
 }
 
-TEST_CASE("Explosion: ein Fass meldet seinen Radius und die Quelle Fass (für die Stichflamme)") {
-    const auto werte = ladeTestWerte();
-    Karte karte = freieKarte();
-    karte.faesser = {{0.0f, 0.0f, 10.0f}};
-    auto spiel = neuesSpiel(karte, werte);
-    const Blick blick = zieleAuf(*spiel, {0.0f, 0.45f, 10.0f});
-    laufe(*spiel, TASTE_ZIELEN, sekunden(spiel->waffe().zielzeit) + 25, blick.gier, blick.neigung);
-    Ereignis e;
-    REQUIRE(warteAufExplosion(*spiel, sekunden(4.0f), &e, TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung));
-    CHECK(e.staerke == doctest::Approx(werte->fass.radius));
-    CHECK(e.wert == EXPLOSION_FASS);
-    CHECK_FALSE(spiel->zustand().faesser[0].steht);
+TEST_CASE("Explosion: a barrel reports its radius and source Barrel (for blast flash)") {
+    const auto values = loadTestValues();
+    Map map = openMap();
+    map.barrels = {{0.0f, 0.0f, 10.0f}};
+    auto game = newGame(map, values);
+    const AimAngles aim = aimAt(*game, {0.0f, 0.45f, 10.0f});
+    runTicks(*game, BTN_AIM, seconds(game->weapon().adsTime) + 25, aim.yaw, aim.pitch);
+    Event e;
+    REQUIRE(waitForExplosion(*game, seconds(4.0f), &e, BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch));
+    CHECK(e.strength == doctest::Approx(values->barrel.radius));
+    CHECK(e.value == EXPLOSION_BARREL);
+    CHECK_FALSE(game->state().barrels[0].standing);
 }
 
-TEST_CASE("Explosion: der Granatwerfer meldet seinen Radius und die Quelle Granatwerfer") {
-    const auto werte = ladeTestWerte();
-    const AttachmentWerte* teil = findeAttachment(*werte, "grenade_launcher", WaffenKlasse::Sturmgewehr);
-    REQUIRE(teil != nullptr);
-    Bau bau;
-    bau.in(teil->slot) = "grenade_launcher";
-    auto spiel = neuesSpiel(freieKarte(), werte, bau);
-    spiel->schritt({TASTE_UNTERLAUF, 0.0f, 0.0f});
-    REQUIRE(spiel->zustand().waffe.unterlaufAktiv);
-    laufe(*spiel, 0, 30);
-    // Auf den Boden 10 m voraus.
-    const float neigung = -std::atan2(spiel->zustand().spieler.augenhoehe, 10.0f);
-    spiel->schritt({TASTE_FEUERN, 0.0f, neigung});
-    Ereignis e;
-    REQUIRE(warteAufExplosion(*spiel, 300, &e, 0, 0.0f, neigung));
-    CHECK(e.staerke == doctest::Approx(werte->granatwerfer.radius));
-    CHECK(e.wert == EXPLOSION_GRANATWERFER);
+TEST_CASE("Explosion: grenade launcher reports its radius and source Launcher") {
+    const auto values = loadTestValues();
+    const AttachmentValues* part = findAttachment(*values, "grenade_launcher", WeaponClass::AssaultRifle);
+    REQUIRE(part != nullptr);
+    Build build;
+    build.in(part->slot) = "grenade_launcher";
+    auto game = newGame(openMap(), values, build);
+    game->step({BTN_UNDERBARREL, 0.0f, 0.0f});
+    REQUIRE(game->state().weapon.underbarrelActive);
+    runTicks(*game, 0, 30);
+    // At the ground 10 m ahead.
+    const float pitch = -std::atan2(game->state().player.eyeHeight, 10.0f);
+    game->step({BTN_FIRE, 0.0f, pitch});
+    Event e;
+    REQUIRE(waitForExplosion(*game, 300, &e, 0, 0.0f, pitch));
+    CHECK(e.strength == doctest::Approx(values->grenadeLauncher.radius));
+    CHECK(e.value == EXPLOSION_LAUNCHER);
 }
 
-TEST_CASE("Rauchwolke: Wer im Rauch steht oder dahinter, ist genau innerhalb der Sicht-Kugel verdeckt") {
-    // Die Darstellung zeichnet die Wolke bis zu dieser Kugel voll dicht (M5a, Schritt 5). Hier wird geprüft,
-    // dass der Spielkern genau dieselbe Kugel benutzt: knapp innerhalb verdeckt, knapp außerhalb frei.
-    const auto werte = ladeTestWerte();
-    auto spiel = neuesSpiel(freieKarte(), werte);
-    const Vec3 wolke{0.0f, 0.0f, 20.0f};
-    spiel->setzeRauch(wolke);
-    REQUIRE(spiel->zustand().rauch.size() == 1);
-    const Rauchwolke& r = spiel->zustand().rauch[0];
-    const float radius = r.sichtRadius(werte->rauch.aufbau);
-    const Vec3 mitte = r.sichtMitte(werte->rauch.aufbau);
-    CHECK(radius == doctest::Approx(0.85f * werte->rauch.radius));
-    CHECK(mitte.y == doctest::Approx(0.4f * radius));
+TEST_CASE("Smoke cloud: anyone inside or behind smoke is occluded exactly within the visual sphere") {
+    // The renderer draws the cloud fully opaque up to this sphere (M5a, step 5). Here we verify
+    // that the game core uses the exact same sphere: just inside occluded, just outside clear.
+    const auto values = loadTestValues();
+    auto game = newGame(openMap(), values);
+    const Vec3 cloud{0.0f, 0.0f, 20.0f};
+    game->setSmoke(cloud);
+    REQUIRE(game->state().smoke.size() == 1);
+    const SmokeCloud& r = game->state().smoke[0];
+    const float radius = r.sightRadius(values->smoke.buildup);
+    const Vec3 center = r.sightCenter(values->smoke.buildup);
+    CHECK(radius == doctest::Approx(0.85f * values->smoke.radius));
+    CHECK(center.y == doctest::Approx(0.4f * radius));
 
-    // Punkte auf Augenhöhe der Mitte, seitlich versetzt (vom Spieler aus gesehen liegt die Mitte bei z = 20).
-    auto punkt = [&](float seitlich, float tiefe) { return Vec3{seitlich, mitte.y, mitte.z + tiefe}; };
-    // In der Kugel: verdeckt, auch knapp am Rand.
-    CHECK_FALSE(spiel->sichtbarVomSpieler(mitte));
-    CHECK_FALSE(spiel->sichtbarVomSpieler(punkt(0.98f * radius, 0.0f)));
-    CHECK_FALSE(spiel->sichtbarVomSpieler(punkt(-0.98f * radius, 0.0f)));
-    // Hinter der Wolke, die Sichtlinie geht durch die Kugel: verdeckt.
-    CHECK_FALSE(spiel->sichtbarVomSpieler(punkt(0.0f, 2.0f * radius)));
-    // Knapp außerhalb, seitlich daneben: frei (die Sichtlinie streift die Kugel nicht).
-    CHECK(spiel->sichtbarVomSpieler(punkt(1.05f * radius, -radius)));
-    CHECK(spiel->sichtbarVomSpieler(punkt(-1.05f * radius, -radius)));
+    // Points at center height, offset sideways (from the player's view the center is at z = 20).
+    auto point = [&](float side, float depth) { return Vec3{side, center.y, center.z + depth}; };
+    // Inside the sphere: occluded, even near the edge.
+    CHECK_FALSE(game->visibleFromPlayer(center));
+    CHECK_FALSE(game->visibleFromPlayer(point(0.98f * radius, 0.0f)));
+    CHECK_FALSE(game->visibleFromPlayer(point(-0.98f * radius, 0.0f)));
+    // Behind the cloud, line of sight passes through the sphere: occluded.
+    CHECK_FALSE(game->visibleFromPlayer(point(0.0f, 2.0f * radius)));
+    // Just outside, to the side: clear (line of sight does not graze the sphere).
+    CHECK(game->visibleFromPlayer(point(1.05f * radius, -radius)));
+    CHECK(game->visibleFromPlayer(point(-1.05f * radius, -radius)));
 }

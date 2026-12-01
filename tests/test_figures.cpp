@@ -9,106 +9,106 @@ using namespace milly;
 
 namespace {
 
-// Die acht Ecken des Einheitswuerfels, den jedes Teil verformt.
-struct Ausdehnung {
+// The eight corners of the unit cube that each part transforms.
+struct Bounds {
     float minY = 1e9f, maxY = -1e9f;
-    float maxAbstand = 0.0f; // groesster waagerechter Abstand zur Figur-Position
+    float maxDist = 0.0f; // largest horizontal distance to the figure position
 };
 
-Ausdehnung messe(const FigurPose& pose, Vec3 pos) {
-    Ausdehnung a;
-    for (const FigurTeil& teil : pose) {
-        for (int ecke = 0; ecke < 8; ++ecke) {
-            const Vec3 lokal{(ecke & 1) ? 0.5f : -0.5f, (ecke & 2) ? 0.5f : -0.5f, (ecke & 4) ? 0.5f : -0.5f};
-            const Vec3 p = transformierePunkt(teil.welt, lokal);
-            a.minY = std::min(a.minY, p.y);
-            a.maxY = std::max(a.maxY, p.y);
+Bounds measure(const FigurePose& pose, Vec3 pos) {
+    Bounds b;
+    for (const FigurePart& part : pose) {
+        for (int corner = 0; corner < 8; ++corner) {
+            const Vec3 local{(corner & 1) ? 0.5f : -0.5f, (corner & 2) ? 0.5f : -0.5f, (corner & 4) ? 0.5f : -0.5f};
+            const Vec3 p = transformPoint(part.world, local);
+            b.minY = std::min(b.minY, p.y);
+            b.maxY = std::max(b.maxY, p.y);
             const float dx = p.x - pos.x, dz = p.z - pos.z;
-            a.maxAbstand = std::max(a.maxAbstand, std::sqrt(dx * dx + dz * dz));
+            b.maxDist = std::max(b.maxDist, std::sqrt(dx * dx + dz * dz));
         }
     }
-    return a;
+    return b;
 }
 
 } // namespace
 
-TEST_CASE("Figur: besteht aus 15 verschiedenen Teilen") {
-    CHECK(TEILE_PRO_FIGUR == 15);
-    const FigurPose pose = berechnePose(Figur{});
-    std::set<TeilArt> arten;
-    for (const FigurTeil& teil : pose) arten.insert(teil.art);
-    CHECK(arten.size() == 15);
+TEST_CASE("Figure: consists of 15 distinct parts") {
+    CHECK(PARTS_PER_FIGURE == 15);
+    const FigurePose pose = computePose(Figure{});
+    std::set<BodyPartKind> kinds;
+    for (const FigurePart& part : pose) kinds.insert(part.kind);
+    CHECK(kinds.size() == 15);
 }
 
-TEST_CASE("Figur: in jeder Laufphase menschengross, ueber dem Boden und kompakt") {
-    for (int schritt = 0; schritt < 64; ++schritt) {
-        Figur f;
+TEST_CASE("Figure: human-sized, above ground, and compact in every walk phase") {
+    for (int step = 0; step < 64; ++step) {
+        Figure f;
         f.pos = {3.0f, 0.0f, -2.0f};
-        f.richtung = 0.7f;
-        f.laufPhase = 2.0f * PI * static_cast<float>(schritt) / 64.0f;
-        const Ausdehnung a = messe(berechnePose(f), f.pos);
-        CAPTURE(schritt);
-        CHECK(a.maxY > 1.65f);        // mindestens 1,65 m gross
-        CHECK(a.maxY < 1.95f);        // hoechstens 1,95 m
-        CHECK(a.minY > -0.06f);       // kein Teil steckt tief im Boden
-        CHECK(a.minY < 0.15f);        // mindestens ein Fuss ist nah am Boden
-        CHECK(a.maxAbstand < 1.1f);   // nichts fliegt davon
+        f.yaw = 0.7f;
+        f.walkPhase = 2.0f * PI * static_cast<float>(step) / 64.0f;
+        const Bounds b = measure(computePose(f), f.pos);
+        CAPTURE(step);
+        CHECK(b.maxY > 1.65f);      // at least 1.65 m tall
+        CHECK(b.maxY < 1.95f);      // at most 1.95 m tall
+        CHECK(b.minY > -0.06f);     // no part buried deep in the ground
+        CHECK(b.minY < 0.15f);      // at least one foot is close to the ground
+        CHECK(b.maxDist < 1.1f);    // nothing flies away
     }
 }
 
-TEST_CASE("Figur: die Laufbewegung wiederholt sich nach einem Doppelschritt") {
-    Figur a, b;
-    a.laufPhase = 0.4f;
-    b.laufPhase = 0.4f + 2.0f * PI;
-    const FigurPose pa = berechnePose(a), pb = berechnePose(b);
-    for (int i = 0; i < TEILE_PRO_FIGUR; ++i) {
-        for (int k = 0; k < 16; ++k) CHECK(pa[i].welt.m[k] == doctest::Approx(pb[i].welt.m[k]).epsilon(0.001));
+TEST_CASE("Figure: walk cycle repeats after one stride") {
+    Figure a, b;
+    a.walkPhase = 0.4f;
+    b.walkPhase = 0.4f + 2.0f * PI;
+    const FigurePose pa = computePose(a), pb = computePose(b);
+    for (int i = 0; i < PARTS_PER_FIGURE; ++i) {
+        for (int k = 0; k < 16; ++k) CHECK(pa[i].world.m[k] == doctest::Approx(pb[i].world.m[k]).epsilon(0.001));
     }
 }
 
-TEST_CASE("Figur: die Beine bewegen sich gegenlaeufig") {
-    Figur f;
-    f.laufPhase = PI / 2.0f; // linkes Bein ganz vorn
-    const FigurPose pose = berechnePose(f);
-    float zLinks = 0.0f, zRechts = 0.0f;
-    for (const FigurTeil& teil : pose) {
-        if (teil.art == TeilArt::OberschenkelLinks) zLinks = transformierePunkt(teil.welt, {}).z;
-        if (teil.art == TeilArt::OberschenkelRechts) zRechts = transformierePunkt(teil.welt, {}).z;
+TEST_CASE("Figure: legs move in opposite directions") {
+    Figure f;
+    f.walkPhase = PI / 2.0f; // left leg all the way forward
+    const FigurePose pose = computePose(f);
+    float zLeft = 0.0f, zRight = 0.0f;
+    for (const FigurePart& part : pose) {
+        if (part.kind == BodyPartKind::ThighLeft) zLeft = transformPoint(part.world, {}).z;
+        if (part.kind == BodyPartKind::ThighRight) zRight = transformPoint(part.world, {}).z;
     }
-    CHECK(zLinks > 0.03f);   // vorn (Figur schaut nach +Z)
-    CHECK(zRechts < -0.03f); // hinten
+    CHECK(zLeft > 0.03f);   // front (figure faces +Z)
+    CHECK(zRight < -0.03f); // back
 }
 
-TEST_CASE("Figur: Position und Richtung verschieben die ganze Figur") {
-    Figur a;
-    Figur b;
+TEST_CASE("Figure: position and yaw move the entire figure") {
+    Figure a;
+    Figure b;
     b.pos = {10.0f, 0.0f, 5.0f};
-    const FigurPose pa = berechnePose(a), pb = berechnePose(b);
-    for (int i = 0; i < TEILE_PRO_FIGUR; ++i) {
-        const Vec3 ma = transformierePunkt(pa[i].welt, {});
-        const Vec3 mb = transformierePunkt(pb[i].welt, {});
+    const FigurePose pa = computePose(a), pb = computePose(b);
+    for (int i = 0; i < PARTS_PER_FIGURE; ++i) {
+        const Vec3 ma = transformPoint(pa[i].world, {});
+        const Vec3 mb = transformPoint(pb[i].world, {});
         CHECK(mb.x - ma.x == doctest::Approx(10.0f));
         CHECK(mb.y - ma.y == doctest::Approx(0.0f));
         CHECK(mb.z - ma.z == doctest::Approx(5.0f));
     }
 
-    // Um 180 Grad gedreht zeigt die Waffe in die Gegenrichtung.
-    Figur c;
-    c.richtung = PI;
-    const Vec3 waffeA = transformierePunkt(berechnePose(a)[14].welt, {});
-    const Vec3 waffeC = transformierePunkt(berechnePose(c)[14].welt, {});
-    CHECK(waffeA.z > 0.2f);
-    CHECK(waffeC.z < -0.2f);
+    // Rotated 180 degrees, the weapon points in the opposite direction.
+    Figure c;
+    c.yaw = PI;
+    const Vec3 weaponA = transformPoint(computePose(a)[14].world, {});
+    const Vec3 weaponC = transformPoint(computePose(c)[14].world, {});
+    CHECK(weaponA.z > 0.2f);
+    CHECK(weaponC.z < -0.2f);
 }
 
-TEST_CASE("Figur: Zwischenstand liegt zwischen zwei Takten") {
-    Figur a, b;
+TEST_CASE("Figure: interpolated state lies between two ticks") {
+    Figure a, b;
     a.pos = {0.0f, 0.0f, 0.0f};
     b.pos = {2.0f, 0.0f, 4.0f};
-    a.laufPhase = 1.0f;
-    b.laufPhase = 2.0f;
-    const Figur m = mische(a, b, 0.25f);
+    a.walkPhase = 1.0f;
+    b.walkPhase = 2.0f;
+    const Figure m = lerp(a, b, 0.25f);
     CHECK(m.pos.x == doctest::Approx(0.5f));
     CHECK(m.pos.z == doctest::Approx(1.0f));
-    CHECK(m.laufPhase == doctest::Approx(1.25f));
+    CHECK(m.walkPhase == doctest::Approx(1.25f));
 }

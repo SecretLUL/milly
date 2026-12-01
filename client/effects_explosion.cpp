@@ -1,10 +1,10 @@
-// Effekte: Explosionen, Feuer und Rauch (auch Molotov, RPG-Abschuss, Feuerfelder, Raketen und brennende Gegner).
+// Effects: explosions, fire, and smoke (including Molotov, RPG launch, fire fields, rockets, and burning enemies).
 #include "client/effects.h"
 
-#include "client/effects_internal.h"
-#include "client/settings.h"
 #include "client/color.h"
+#include "client/effects_internal.h"
 #include "client/scene_frame.h"
+#include "client/settings.h"
 #include "core/event.h"
 #include "core/figures.h"
 #include "core/tick.h"
@@ -15,504 +15,505 @@
 
 namespace milly {
 
-using namespace effekte_intern;
+using namespace effects_internal;
 
 // ---------------------------------------------------------------------------------------------
-// M5a, Schritt 5: Explosionen, Feuer, Rauch
+// Explosions, fire, smoke
 // ---------------------------------------------------------------------------------------------
 
-Effekte::Schwaden& Effekte::neuesFeuer(double zeit) {
-    Schwaden& s = feuer_.emplace_back();
-    s.start = zeit;
-    s.saat = bereich(0.0f, 100.0f);
+Effects::Plume& Effects::newFire(double time) {
+    Plume& s = fire_.emplace_back();
+    s.start = time;
+    s.seed = randRange(0.0f, 100.0f);
     return s;
 }
 
-Effekte::Schwaden& Effekte::neuerRauch(double zeit) {
-    Schwaden& s = rauch_.emplace_back();
-    s.start = zeit;
-    s.saat = bereich(0.0f, 100.0f);
+Effects::Plume& Effects::newSmoke(double time) {
+    Plume& s = smoke_.emplace_back();
+    s.start = time;
+    s.seed = randRange(0.0f, 100.0f);
     return s;
 }
 
-void Effekte::explosion(const Welt& welt, Vec3 ort, float radius, int quelle, double zeit) {
+void Effects::spawnExplosion(const World& world, Vec3 pos, float radius, int source, double time) {
     const float r = std::clamp(radius, 2.0f, 12.0f);
-    const float s = r / 7.0f; // Größe im Verhältnis zur Splittergranate (7 m)
-    const bool fass = quelle == EXPLOSION_FASS || quelle == EXPLOSION_PYRO_TANK;
-    const bool drohne = quelle == EXPLOSION_DROHNE;
-    const std::vector<Block>& bloecke = welt.bloecke();
-    float boden = 0.0f;
-    const bool mitBoden = bodenUnter(bloecke, ort + Vec3{0.0f, 0.3f, 0.0f}, &boden) && ort.y - boden < 1.6f;
-    const float bodenY = mitBoden ? boden : -1.0e6f;
+    const float s = r / 7.0f; // scale relative to frag grenade (7 m)
+    const bool barrel = source == EXPLOSION_BARREL || source == EXPLOSION_PYRO_TANK;
+    const bool drone = source == EXPLOSION_DRONE;
+    const std::vector<Block>& blocks = world.blocks();
+    float floorYVal = 0.0f;
+    const bool hasFloor = floorBelow(blocks, pos + Vec3{0.0f, 0.3f, 0.0f}, &floorYVal) && pos.y - floorYVal < 1.6f;
+    const float floorY = hasFloor ? floorYVal : -1.0e6f;
 
-    // Blitz: eine helle Kugel, die in gut einer Zehntelsekunde wieder weg ist.
+    // Flash: bright sphere that vanishes in just over a tenth of a second.
     {
-        // M5b, Schritt 7: starker, warmer Lichtblitz der Explosion auf die Umgebung.
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = fass ? 0.50f : 0.38f;
-        bl.ort = ort + Vec3{0.0f, 0.55f * s, 0.0f};
-        bl.farbe[0] = 1.0f;
-        bl.farbe[1] = fass ? 0.52f : 0.60f;
-        bl.farbe[2] = 0.16f;
-        bl.staerke = fass ? 7.0f : 5.2f;
-        bl.radius = std::max(radius * 2.6f, fass ? 17.0f : 13.0f);
-        lichter_.push_back(bl);
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = barrel ? 0.50f : 0.38f;
+        fl.pos = pos + Vec3{0.0f, 0.55f * s, 0.0f};
+        fl.color[0] = 1.0f;
+        fl.color[1] = barrel ? 0.52f : 0.60f;
+        fl.color[2] = 0.16f;
+        fl.strength = barrel ? 7.0f : 5.2f;
+        fl.radius = std::max(radius * 2.6f, barrel ? 17.0f : 13.0f);
+        lights_.push_back(fl);
 
-        Schwaden& b = neuesFeuer(zeit);
-        b.dauer = 0.13f;
-        b.ort = ort;
+        Plume& b = newFire(time);
+        b.duration = 0.13f;
+        b.pos = pos;
         b.r0 = 0.8f * s;
         b.r1 = 1.8f * s;
-        b.wachsen = 4.0f;
-        linearAus(0xFFF1C8, b.farbe0);
-        linearAus(0xFFB860, b.farbe1);
-        b.deckung = 2.0f;
-        b.leuchten0 = b.leuchten1 = 1.0f;
-        b.aufhellen = 1.0f;
-        b.rauschen = 0.3f;
-        b.einblenden = 0.01f;
-        b.ausblenden = 0.8f;
+        b.growth = 4.0f;
+        linearFrom(0xFFF1C8, b.color0);
+        linearFrom(0xFFB860, b.color1);
+        b.density = 2.0f;
+        b.emissive0 = b.emissive1 = 1.0f;
+        b.additive = 1.0f;
+        b.noise = 0.3f;
+        b.fadeIn = 0.01f;
+        b.fadeOut = 0.8f;
     }
-    // Feuerball: mehrere leuchtende Bäusche, die auseinanderquellen, aufsteigen und von Gelb über Orange
-    // zu dunklem Rot werden.
-    const int kugeln = fass ? 9 : 7;
-    for (int i = 0; i < kugeln; ++i) {
-        Vec3 richtung = zufallsRichtung();
-        if (richtung.y < 0.0f) richtung.y *= -0.4f;
-        Schwaden& f = neuesFeuer(zeit + static_cast<double>(bereich(0.0f, 0.04f)));
-        f.dauer = bereich(0.45f, 0.8f);
-        f.ort = ort + richtung * (bereich(0.1f, 0.5f) * s);
-        f.tempo = richtung * (bereich(2.5f, 6.0f) * s) + Vec3{0.0f, bereich(0.5f, 2.0f), 0.0f};
-        f.bremse = 3.5f;
-        f.auftrieb = 2.5f;
-        f.bodenY = bodenY + 0.3f * s;
-        f.r0 = bereich(0.6f, 0.9f) * s;
-        f.r1 = bereich(1.3f, 1.9f) * s;
-        f.wachsen = 3.0f;
-        f.form = {1.0f, bereich(0.9f, 1.25f), 1.0f};
-        linearAus(0xFFB347, f.farbe0);
-        linearAus(0x6E1E0A, f.farbe1);
-        f.farbWechsel = 0.55f;
-        f.deckung = 2.6f;
-        f.leuchten0 = 1.0f;
-        f.leuchten1 = 0.6f;
-        f.aufhellen = 0.3f;
-        f.rauschen = 0.75f;
-        f.einblenden = 0.03f;
-        f.ausblenden = 0.55f;
-        f.dreh = bereich(0.0f, 6.28f);
-        f.drehTempo = bereich(-1.5f, 1.5f);
+    // Fireball: multiple glowing puffs that billow outward, rise, and shift from yellow through orange to dark red.
+    const int puffs = barrel ? 9 : 7;
+    for (int i = 0; i < puffs; ++i) {
+        Vec3 dir = randDir();
+        if (dir.y < 0.0f) dir.y *= -0.4f;
+        Plume& f = newFire(time + static_cast<double>(randRange(0.0f, 0.04f)));
+        f.duration = randRange(0.45f, 0.8f);
+        f.pos = pos + dir * (randRange(0.1f, 0.5f) * s);
+        f.vel = dir * (randRange(2.5f, 6.0f) * s) + Vec3{0.0f, randRange(0.5f, 2.0f), 0.0f};
+        f.drag = 3.5f;
+        f.buoyancy = 2.5f;
+        f.floorY = floorY + 0.3f * s;
+        f.r0 = randRange(0.6f, 0.9f) * s;
+        f.r1 = randRange(1.3f, 1.9f) * s;
+        f.growth = 3.0f;
+        f.shape = {1.0f, randRange(0.9f, 1.25f), 1.0f};
+        linearFrom(0xFFB347, f.color0);
+        linearFrom(0x6E1E0A, f.color1);
+        f.colorShift = 0.55f;
+        f.density = 2.6f;
+        f.emissive0 = 1.0f;
+        f.emissive1 = 0.6f;
+        f.additive = 0.3f;
+        f.noise = 0.75f;
+        f.fadeIn = 0.03f;
+        f.fadeOut = 0.55f;
+        f.spin = randRange(0.0f, 6.28f);
+        f.spinSpeed = randRange(-1.5f, 1.5f);
     }
-    // Feuerzungen: kleine Flammen, die schnell nach außen fliegen und verlöschen.
+    // Fire tongues: small flames that shoot outward fast and burn out.
     for (int i = 0; i < 6; ++i) {
-        Vec3 richtung = zufallsRichtung();
-        richtung.y = std::fabs(richtung.y) * 0.8f + 0.15f;
-        richtung = normiert(richtung);
-        Schwaden& f = neuesFeuer(zeit);
-        f.dauer = bereich(0.22f, 0.36f);
-        f.ort = ort + richtung * (0.3f * s);
-        f.tempo = richtung * (bereich(9.0f, 15.0f) * s);
-        f.bremse = 6.0f;
-        f.auftrieb = 1.0f;
-        f.bodenY = bodenY + 0.1f;
+        Vec3 dir = randDir();
+        dir.y = std::fabs(dir.y) * 0.8f + 0.15f;
+        dir = normalized(dir);
+        Plume& f = newFire(time);
+        f.duration = randRange(0.22f, 0.36f);
+        f.pos = pos + dir * (0.3f * s);
+        f.vel = dir * (randRange(9.0f, 15.0f) * s);
+        f.drag = 6.0f;
+        f.buoyancy = 1.0f;
+        f.floorY = floorY + 0.1f;
         f.r0 = 0.30f * s;
         f.r1 = 0.10f * s;
-        f.wachsen = 1.0f;
-        linearAus(0xFFC45A, f.farbe0);
-        linearAus(0xB8361A, f.farbe1);
-        f.deckung = 2.2f;
-        f.leuchten0 = f.leuchten1 = 1.0f;
-        f.aufhellen = 0.45f;
-        f.rauschen = 0.5f;
-        f.einblenden = 0.02f;
-        f.ausblenden = 0.5f;
+        f.growth = 1.0f;
+        linearFrom(0xFFC45A, f.color0);
+        linearFrom(0xB8361A, f.color1);
+        f.density = 2.2f;
+        f.emissive0 = f.emissive1 = 1.0f;
+        f.additive = 0.45f;
+        f.noise = 0.5f;
+        f.fadeIn = 0.02f;
+        f.fadeOut = 0.5f;
     }
-    // Rauch: dunkle Wolken, die nach dem Feuer aufsteigen, wachsen und langsam vergehen.
-    const int wolken = fass ? 12 : 9;
-    for (int i = 0; i < wolken; ++i) {
-        Vec3 richtung = zufallsRichtung();
-        richtung.y = std::fabs(richtung.y);
-        Schwaden& w = neuerRauch(zeit + static_cast<double>(bereich(0.12f, 0.35f)));
-        w.dauer = bereich(3.5f, 6.0f) * (fass ? 1.3f : 1.0f);
-        w.ort = ort + richtung * (bereich(0.2f, 1.0f) * s) + Vec3{0.0f, 0.3f * s, 0.0f};
-        w.tempo = richtung * (bereich(0.8f, 2.2f) * s) + Vec3{0.0f, bereich(0.6f, 1.4f), 0.0f};
-        w.bremse = 0.9f;
-        w.auftrieb = 0.25f;
-        w.bodenY = bodenY + 0.5f * s;
-        w.r0 = bereich(0.6f, 0.9f) * s;
-        w.r1 = bereich(1.6f, 2.4f) * s;
-        w.wachsen = 1.6f;
-        linearAus(fass ? 0x1E1C1B : 0x2E2B28, w.farbe0);
-        linearAus(fass ? 0x3E3B39 : 0x5C5853, w.farbe1);
-        w.farbWechsel = 0.7f;
-        // Halb durchsichtig: Gegner sehen durch diesen Rauch hindurch (nur die Rauchgranate blockiert die Sicht),
-        // also sollst du sie dahinter auch noch erkennen (Lesbarkeit geht vor Effekt).
-        w.deckung = fass ? 0.9f : 0.7f;
-        w.rauschen = 0.85f;
-        w.einblenden = 0.08f;
-        w.ausblenden = 0.6f;
-        w.dreh = bereich(0.0f, 6.28f);
-        w.drehTempo = bereich(-0.3f, 0.3f);
+    // Smoke: dark clouds that rise after the fire, expand, and slowly dissipate.
+    const int clouds = barrel ? 12 : 9;
+    for (int i = 0; i < clouds; ++i) {
+        Vec3 dir = randDir();
+        dir.y = std::fabs(dir.y);
+        Plume& w = newSmoke(time + static_cast<double>(randRange(0.12f, 0.35f)));
+        w.duration = randRange(3.5f, 6.0f) * (barrel ? 1.3f : 1.0f);
+        w.pos = pos + dir * (randRange(0.2f, 1.0f) * s) + Vec3{0.0f, 0.3f * s, 0.0f};
+        w.vel = dir * (randRange(0.8f, 2.2f) * s) + Vec3{0.0f, randRange(0.6f, 1.4f), 0.0f};
+        w.drag = 0.9f;
+        w.buoyancy = 0.25f;
+        w.floorY = floorY + 0.5f * s;
+        w.r0 = randRange(0.6f, 0.9f) * s;
+        w.r1 = randRange(1.6f, 2.4f) * s;
+        w.growth = 1.6f;
+        linearFrom(barrel ? 0x1E1C1B : 0x2E2B28, w.color0);
+        linearFrom(barrel ? 0x3E3B39 : 0x5C5853, w.color1);
+        w.colorShift = 0.7f;
+        // Semi-transparent: enemies see through this smoke (only smoke grenades block vision),
+        // so players should still be able to spot them behind it (readability over spectacle).
+        w.density = barrel ? 0.9f : 0.7f;
+        w.noise = 0.85f;
+        w.fadeIn = 0.08f;
+        w.fadeOut = 0.6f;
+        w.spin = randRange(0.0f, 6.28f);
+        w.spinSpeed = randRange(-0.3f, 0.3f);
     }
-    // Staubring am Boden: läuft nach außen und legt sich.
-    if (mitBoden) {
-        const Block* unten = blockAn(bloecke, {ort.x, boden - 0.01f, ort.z});
-        const unsigned int staub = mischeFarbe(unten ? unten->farbe : 0x8A8580u, 0xCFC6B4, 0.6f);
+    // Ground dust ring: spreads outward and settles.
+    if (hasFloor) {
+        const Block* below = blockAt(blocks, {pos.x, floorYVal - 0.01f, pos.z});
+        const unsigned int dust = blendColor(below ? below->color : 0x8A8580u, 0xCFC6B4, 0.6f);
         for (int i = 0; i < 10; ++i) {
-            const float winkel = 0.6283f * static_cast<float>(i) + bereich(0.0f, 0.5f);
-            const Vec3 richtung{std::cos(winkel), 0.0f, std::sin(winkel)};
-            Schwaden& d = neuerRauch(zeit + static_cast<double>(bereich(0.0f, 0.05f)));
-            d.dauer = bereich(1.3f, 2.2f);
-            d.ort = Vec3{ort.x, boden + 0.25f * s, ort.z} + richtung * (0.5f * s);
-            d.tempo = richtung * (bereich(6.0f, 10.0f) * s) + Vec3{0.0f, 0.5f, 0.0f};
-            d.bremse = 2.8f;
-            d.auftrieb = 0.15f;
-            d.bodenY = boden + 0.15f;
+            const float angle = 0.6283f * static_cast<float>(i) + randRange(0.0f, 0.5f);
+            const Vec3 dir{std::cos(angle), 0.0f, std::sin(angle)};
+            Plume& d = newSmoke(time + static_cast<double>(randRange(0.0f, 0.05f)));
+            d.duration = randRange(1.3f, 2.2f);
+            d.pos = Vec3{pos.x, floorYVal + 0.25f * s, pos.z} + dir * (0.5f * s);
+            d.vel = dir * (randRange(6.0f, 10.0f) * s) + Vec3{0.0f, 0.5f, 0.0f};
+            d.drag = 2.8f;
+            d.buoyancy = 0.15f;
+            d.floorY = floorYVal + 0.15f;
             d.r0 = 0.35f * s;
-            d.r1 = bereich(0.9f, 1.3f) * s;
-            d.form = {1.0f, 0.6f, 1.0f};
-            linearAus(staub, d.farbe0);
-            linearAus(mischeFarbe(staub, 0xFFFFFF, 0.1f), d.farbe1);
-            d.deckung = 0.8f;
-            d.rauschen = 0.8f;
-            d.einblenden = 0.05f;
-            d.ausblenden = 0.7f;
-            d.dreh = bereich(0.0f, 6.28f);
+            d.r1 = randRange(0.9f, 1.3f) * s;
+            d.shape = {1.0f, 0.6f, 1.0f};
+            linearFrom(dust, d.color0);
+            linearFrom(blendColor(dust, 0xFFFFFF, 0.1f), d.color1);
+            d.density = 0.8f;
+            d.noise = 0.8f;
+            d.fadeIn = 0.05f;
+            d.fadeOut = 0.7f;
+            d.spin = randRange(0.0f, 6.28f);
         }
     }
-    // Trümmer (feste Brocken, beim Fass rote Blechstücke), jeder zweite zieht eine Rauchspur hinter sich her.
-    const int truemmer = fass ? 16 : 12;
-    for (int i = 0; i < truemmer; ++i) {
-        Vec3 richtung = zufallsRichtung();
-        richtung.y = std::fabs(richtung.y) * 0.9f + 0.25f;
-        richtung = normiert(richtung);
-        Teilchen t;
-        t.start = zeit;
-        t.dauer = bereich(1.2f, 2.0f);
-        t.ort = ort + richtung * (0.2f * s);
-        t.tempo = richtung * (bereich(6.0f, 13.0f) * std::sqrt(s));
-        t.bremse = 0.6f;
-        t.schwere = SCHWERE;
-        t.bodenY = mitBoden ? boden + 0.03f : -1.0e6f;
-        const float g = bereich(0.04f, 0.10f) * s;
-        t.form = fass && i % 3 != 2 ? Vec3{1.4f * g, 0.25f * g, g} : Vec3{g, 0.7f * g, 1.2f * g};
-        linearAus(fass ? (i % 3 != 2 ? (quelle == EXPLOSION_PYRO_TANK ? 0xEE4214u : 0xA82E25u) : 0x2A2725u)
-                    : (drohne ? (i % 2 == 0 ? 0x263440u : 0x42D8FFu) : (zufall() < 0.5f ? 0x3A3530u : 0x56504Au)),
-               t.farbe);
-        t.dreh = bereich(0.0f, 6.0f);
-        t.drehTempo = bereich(-14.0f, 14.0f);
-        teilchen_.push_back(t);
+    // Debris (solid chunks, red sheet metal for barrels), every second piece leaves a smoke trail.
+    const int debrisCount = barrel ? 16 : 12;
+    for (int i = 0; i < debrisCount; ++i) {
+        Vec3 dir = randDir();
+        dir.y = std::fabs(dir.y) * 0.9f + 0.25f;
+        dir = normalized(dir);
+        Particle t;
+        t.start = time;
+        t.duration = randRange(1.2f, 2.0f);
+        t.pos = pos + dir * (0.2f * s);
+        t.vel = dir * (randRange(6.0f, 13.0f) * std::sqrt(s));
+        t.drag = 0.6f;
+        t.gravity = GRAVITY;
+        t.floorY = hasFloor ? floorYVal + 0.03f : -1.0e6f;
+        const float g = randRange(0.04f, 0.10f) * s;
+        t.shape = barrel && i % 3 != 2 ? Vec3{1.4f * g, 0.25f * g, g} : Vec3{g, 0.7f * g, 1.2f * g};
+        linearFrom(barrel ? (i % 3 != 2 ? (source == EXPLOSION_PYRO_TANK ? 0xEE4214u : 0xA82E25u) : 0x2A2725u)
+                             : (drone ? (i % 2 == 0 ? 0x263440u : 0x42D8FFu) : (rand01() < 0.5f ? 0x3A3530u : 0x56504Au)),
+                      t.color);
+        t.spin = randRange(0.0f, 6.0f);
+        t.spinSpeed = randRange(-14.0f, 14.0f);
+        particles_.push_back(t);
         if (i % 2 != 0) continue;
         for (int k = 1; k <= 14; ++k) {
             const float tk = 0.03f * static_cast<float>(k);
-            if (tk > 0.8f * t.dauer) break;
-            const Vec3 pk = teilchenOrt(t, tk, nullptr);
-            Schwaden& spur = neuesFeuer(zeit + static_cast<double>(tk));
-            spur.dauer = bereich(0.7f, 1.1f);
-            spur.ort = pk;
-            spur.tempo = {0.0f, 0.3f, 0.0f};
-            spur.bremse = 1.0f;
-            spur.auftrieb = 0.2f;
-            spur.r0 = std::max(0.07f * s, 0.05f);
-            spur.r1 = 0.30f * s;
-            spur.wachsen = 1.5f;
-            linearAus(0x3A3734, spur.farbe0);
-            linearAus(0x5E5A56, spur.farbe1);
-            spur.deckung = 0.45f;
-            spur.rauschen = 0.8f;
-            spur.einblenden = 0.08f;
-            spur.ausblenden = 0.7f;
-            spur.dreh = bereich(0.0f, 6.28f);
+            if (tk > 0.8f * t.duration) break;
+            const Vec3 pk = particlePos(t, tk, nullptr);
+            Plume& trail = newFire(time + static_cast<double>(tk));
+            trail.duration = randRange(0.7f, 1.1f);
+            trail.pos = pk;
+            trail.vel = {0.0f, 0.3f, 0.0f};
+            trail.drag = 1.0f;
+            trail.buoyancy = 0.2f;
+            trail.r0 = std::max(0.07f * s, 0.05f);
+            trail.r1 = 0.30f * s;
+            trail.growth = 1.5f;
+            linearFrom(0x3A3734, trail.color0);
+            linearFrom(0x5E5A56, trail.color1);
+            trail.density = 0.45f;
+            trail.noise = 0.8f;
+            trail.fadeIn = 0.08f;
+            trail.fadeOut = 0.7f;
+            trail.spin = randRange(0.0f, 6.28f);
         }
     }
-    // Funken: helle Striche, die weit fliegen und fallen.
-    for (int i = 0; i < (fass ? 22 : 16); ++i) {
-        Vec3 richtung = zufallsRichtung();
-        richtung.y = std::fabs(richtung.y) * 0.8f + 0.1f;
-        Teilchen t;
-        t.start = zeit;
-        t.dauer = bereich(0.4f, 0.9f);
-        t.ort = ort;
-        t.tempo = normiert(richtung) * bereich(7.0f, 16.0f);
-        t.bremse = 1.0f;
-        t.schwere = SCHWERE;
-        t.bodenY = bodenY;
-        t.form = {0.008f, 0.008f, 0.05f};
-        t.art = InstanzArt::Leuchtend;
-        t.verlauf = 2;
-        linearAus(zufall() < 0.5f ? 0xFFD27Au : 0xFFB04Au, t.farbe);
-        teilchen_.push_back(t);
+    // Sparks: bright streaks that fly far and fall.
+    for (int i = 0; i < (barrel ? 22 : 16); ++i) {
+        Vec3 dir = randDir();
+        dir.y = std::fabs(dir.y) * 0.8f + 0.1f;
+        Particle t;
+        t.start = time;
+        t.duration = randRange(0.4f, 0.9f);
+        t.pos = pos;
+        t.vel = normalized(dir) * randRange(7.0f, 16.0f);
+        t.drag = 1.0f;
+        t.gravity = GRAVITY;
+        t.floorY = floorY;
+        t.shape = {0.008f, 0.008f, 0.05f};
+        t.kind = InstanceKind::Emissive;
+        t.style = 2;
+        linearFrom(rand01() < 0.5f ? 0xFFD27Au : 0xFFB04Au, t.color);
+        particles_.push_back(t);
     }
-    // Fass: eine Stichflamme schießt nach oben, dahinter dichter schwarzer Rauch.
-    if (fass) {
+    // Barrel: a jet of flame shoots upward, followed by dense black smoke.
+    if (barrel) {
         for (int k = 0; k < 8; ++k) {
-            Schwaden& f = neuesFeuer(zeit + 0.02 * k);
-            f.dauer = bereich(0.45f, 0.7f);
-            f.ort = ort + Vec3{bereich(-0.1f, 0.1f), 0.2f, bereich(-0.1f, 0.1f)};
-            f.tempo = {bereich(-0.6f, 0.6f), bereich(8.0f, 11.0f), bereich(-0.6f, 0.6f)};
-            f.bremse = 2.6f;
-            f.auftrieb = 1.5f;
+            Plume& f = newFire(time + 0.02 * k);
+            f.duration = randRange(0.45f, 0.7f);
+            f.pos = pos + Vec3{randRange(-0.1f, 0.1f), 0.2f, randRange(-0.1f, 0.1f)};
+            f.vel = {randRange(-0.6f, 0.6f), randRange(8.0f, 11.0f), randRange(-0.6f, 0.6f)};
+            f.drag = 2.6f;
+            f.buoyancy = 1.5f;
             f.r0 = 0.30f;
-            f.r1 = bereich(0.55f, 0.8f);
-            f.wachsen = 2.0f;
-            f.form = {1.0f, 1.8f, 1.0f};
-            linearAus(0xFFD27A, f.farbe0);
-            linearAus(0xA82E14, f.farbe1);
-            f.farbWechsel = 0.6f;
-            f.deckung = 2.4f;
-            f.leuchten0 = 1.0f;
-            f.leuchten1 = 0.7f;
-            f.aufhellen = 0.4f;
-            f.rauschen = 0.7f;
-            f.einblenden = 0.03f;
-            f.ausblenden = 0.5f;
-            f.dreh = bereich(0.0f, 6.28f);
+            f.r1 = randRange(0.55f, 0.8f);
+            f.growth = 2.0f;
+            f.shape = {1.0f, 1.8f, 1.0f};
+            linearFrom(0xFFD27A, f.color0);
+            linearFrom(0xA82E14, f.color1);
+            f.colorShift = 0.6f;
+            f.density = 2.4f;
+            f.emissive0 = 1.0f;
+            f.emissive1 = 0.7f;
+            f.additive = 0.4f;
+            f.noise = 0.7f;
+            f.fadeIn = 0.03f;
+            f.fadeOut = 0.5f;
+            f.spin = randRange(0.0f, 6.28f);
         }
         for (int k = 0; k < 5; ++k) {
-            Schwaden& w = neuerRauch(zeit + 0.25 + 0.05 * k);
-            w.dauer = bereich(3.0f, 5.0f);
-            w.ort = ort + Vec3{bereich(-0.3f, 0.3f), 1.0f + 0.5f * static_cast<float>(k), bereich(-0.3f, 0.3f)};
-            w.tempo = {bereich(-0.4f, 0.4f), bereich(5.0f, 7.0f), bereich(-0.4f, 0.4f)};
-            w.bremse = 1.2f;
-            w.auftrieb = 0.3f;
+            Plume& w = newSmoke(time + 0.25 + 0.05 * k);
+            w.duration = randRange(3.0f, 5.0f);
+            w.pos = pos + Vec3{randRange(-0.3f, 0.3f), 1.0f + 0.5f * static_cast<float>(k), randRange(-0.3f, 0.3f)};
+            w.vel = {randRange(-0.4f, 0.4f), randRange(5.0f, 7.0f), randRange(-0.4f, 0.4f)};
+            w.drag = 1.2f;
+            w.buoyancy = 0.3f;
             w.r0 = 0.5f;
-            w.r1 = bereich(1.4f, 1.9f);
-            w.wachsen = 1.6f;
-            linearAus(0x161514, w.farbe0);
-            linearAus(0x34312F, w.farbe1);
-            w.deckung = 0.9f;
-            w.rauschen = 0.85f;
-            w.einblenden = 0.1f;
-            w.ausblenden = 0.6f;
-            w.dreh = bereich(0.0f, 6.28f);
+            w.r1 = randRange(1.4f, 1.9f);
+            w.growth = 1.6f;
+            linearFrom(0x161514, w.color0);
+            linearFrom(0x34312F, w.color1);
+            w.density = 0.9f;
+            w.noise = 0.85f;
+            w.fadeIn = 0.1f;
+            w.fadeOut = 0.6f;
+            w.spin = randRange(0.0f, 6.28f);
         }
     }
-    // Brandfleck am Boden (nur, wenn die Explosion nah am Boden war).
-    if (mitBoden) brandfleck({ort.x, boden, ort.z}, 0.20f * r * (1.0f - 0.4f * (ort.y - boden) / 1.6f), zeit);
+    // Scorch mark on the ground (only if the explosion was close to the ground).
+    if (hasFloor) spawnScorch({pos.x, floorYVal, pos.z}, 0.20f * r * (1.0f - 0.4f * (pos.y - floorYVal) / 1.6f), time);
 
-    // Kamera-Stoß: je näher, desto stärker; ab 8 m plus dreimal dem Radius nichts mehr.
-    const SpielerZustand& spieler = welt.zustand().spiel.spieler;
-    if (!spieler.tot) {
-        const float d = laenge(ort - (spieler.ort + Vec3{0.0f, 1.5f, 0.0f}));
+    // Camera shake: stronger when closer; nothing beyond 8 m + 3 * radius.
+    const PlayerState& player = world.state().game.player;
+    if (!player.dead) {
+        const float d = length(pos - (player.pos + Vec3{0.0f, 1.5f, 0.0f}));
         const float n = std::clamp(1.0f - d / (8.0f + 3.0f * r), 0.0f, 1.0f);
         if (n > 0.0f) {
-            Stoss st;
-            st.start = zeit;
-            st.staerke = n * n * std::clamp(r / 6.0f, 0.5f, 1.3f);
-            for (float& p : st.phase) p = bereich(0.0f, 6.2832f);
-            stoesse_.push_back(st);
+            CameraShake st;
+            st.start = time;
+            st.strength = n * n * std::clamp(r / 6.0f, 0.5f, 1.3f);
+            for (float& p : st.phase) p = randRange(0.0f, 6.2832f);
+            shakes_.push_back(st);
         }
     }
 }
 
-void Effekte::brandfleck(Vec3 ort, float radius, double zeit) {
+void Effects::spawnScorch(Vec3 pos, float radius, double time) {
     radius = std::clamp(radius, 0.4f, 2.5f);
-    // Fässer stehen nach jeder Wellenpause wieder an derselben Stelle: Der neue Fleck ersetzt den alten,
-    // statt dass sie sich übereinanderlegen.
-    std::erase_if(flecken_, [&](const Schwaden& f) {
-        const float dx = f.ort.x - ort.x, dz = f.ort.z - ort.z;
-        return std::sqrt(dx * dx + dz * dz) < 0.8f * std::max(radius, f.r1) && std::fabs(f.ort.y - ort.y) < 0.3f;
+    // Barrels respawn at the same spot after each wave break: the new scorch replaces the old one
+    // instead of stacking on top of each other.
+    std::erase_if(scorches_, [&](const Plume& f) {
+        const float dx = f.pos.x - pos.x, dz = f.pos.z - pos.z;
+        return std::sqrt(dx * dx + dz * dz) < 0.8f * std::max(radius, f.r1) && std::fabs(f.pos.y - pos.y) < 0.3f;
     });
-    Schwaden f;
-    f.start = zeit;
-    f.dauer = BRANDFLECK_LIEGT;
-    f.ort = ort;
+    Plume f;
+    f.start = time;
+    f.duration = SCORCH_LIFETIME;
+    f.pos = pos;
     f.r0 = 0.6f * radius;
     f.r1 = radius;
-    f.wachsen = 40.0f; // in einem Augenblick fast ganz groß
-    f.form = {1.0f, 0.06f / radius, 1.0f}; // flach: 12 cm hoch, die untere Hälfte steckt im Boden
-    linearAus(0x15110E, f.farbe0);
-    linearAus(0x15110E, f.farbe1);
-    f.deckung = 4.0f; // von oben gesehen etwa 2 (die Hälfte liegt unter dem Boden)
-    f.rauschen = 0.85f;
-    f.saat = bereich(0.0f, 100.0f);
-    f.einblenden = 0.005f;
-    f.ausblenden = 3.0f / BRANDFLECK_LIEGT;
-    f.dreh = bereich(0.0f, 6.28f);
-    flecken_.push_back(f);
-    if (flecken_.size() > static_cast<std::size_t>(EFFEKT_MAX_BRANDFLECKEN)) flecken_.erase(flecken_.begin());
+    f.growth = 40.0f; // reaches nearly full size in an instant
+    f.shape = {1.0f, 0.06f / radius, 1.0f}; // flat: 12 cm tall, lower half embedded in the ground
+    linearFrom(0x15110E, f.color0);
+    linearFrom(0x15110E, f.color1);
+    f.density = 4.0f; // ~2 when viewed from above (half lies below the floor)
+    f.noise = 0.85f;
+    f.seed = randRange(0.0f, 100.0f);
+    f.fadeIn = 0.005f;
+    f.fadeOut = 3.0f / SCORCH_LIFETIME;
+    f.spin = randRange(0.0f, 6.28f);
+    scorches_.push_back(f);
+    if (scorches_.size() > static_cast<std::size_t>(EFFECT_MAX_SCORCHES)) scorches_.erase(scorches_.begin());
 }
 
-void Effekte::flamme(Vec3 ort, float groesse, double zeit) {
-    Schwaden& f = neuesFeuer(zeit);
-    f.dauer = bereich(0.25f, 0.42f);
-    f.ort = ort;
-    f.tempo = {bereich(-0.15f, 0.15f), bereich(0.9f, 1.6f), bereich(-0.15f, 0.15f)};
-    f.bremse = 1.5f;
-    f.auftrieb = 1.5f;
-    f.r0 = groesse;
-    f.r1 = 0.35f * groesse;
-    f.wachsen = 1.2f;
-    f.form = {0.8f, 2.4f, 0.8f};
-    linearAus(0xFFC864, f.farbe0);
-    linearAus(0xC8301A, f.farbe1);
-    f.farbWechsel = 0.7f;
-    f.deckung = 2.2f;
-    f.leuchten0 = f.leuchten1 = 1.0f;
-    f.aufhellen = 0.5f;
-    f.rauschen = 0.85f;
-    f.einblenden = 0.1f;
-    f.ausblenden = 0.4f;
-    f.dreh = bereich(0.0f, 6.28f);
+void Effects::spawnFlame(Vec3 pos, float size, double time) {
+    Plume& f = newFire(time);
+    f.duration = randRange(0.25f, 0.42f);
+    f.pos = pos;
+    f.vel = {randRange(-0.15f, 0.15f), randRange(0.9f, 1.6f), randRange(-0.15f, 0.15f)};
+    f.drag = 1.5f;
+    f.buoyancy = 1.5f;
+    f.r0 = size;
+    f.r1 = 0.35f * size;
+    f.growth = 1.2f;
+    f.shape = {0.8f, 2.4f, 0.8f};
+    linearFrom(0xFFC864, f.color0);
+    linearFrom(0xC8301A, f.color1);
+    f.colorShift = 0.7f;
+    f.density = 2.2f;
+    f.emissive0 = f.emissive1 = 1.0f;
+    f.additive = 0.5f;
+    f.noise = 0.85f;
+    f.fadeIn = 0.1f;
+    f.fadeOut = 0.4f;
+    f.spin = randRange(0.0f, 6.28f);
 }
 
-void Effekte::brennendeGegner(const Welt& welt, double beginn) {
-    const std::vector<SoldatZustand>& soldaten = welt.zustand().spiel.soldaten;
-    brannte_.resize(soldaten.size(), 0.0f);
-    nachbrennen_.resize(soldaten.size(), -1.0);
-    const float dt = static_cast<float>(TAKT_DAUER);
-    for (std::size_t i = 0; i < soldaten.size(); ++i) {
-        const SoldatZustand& g = soldaten[i];
-        if (g.lebt) {
-            nachbrennen_[i] = -1.0;
-            if (g.brennt > 0.0f) {
-                // Zwei Flammen pro Takt an zufälligen Stellen des Körpers, dazu Rauch über dem Kopf.
-                // In der letzten halben Sekunde der Brandzeit werden es weniger.
-                const FigurPose pose = berechnePose(g.figur);
-                const float staerke = std::clamp(g.brennt / 0.5f, 0.2f, 1.0f);
+void Effects::updateBurningEnemies(const World& world, double startTime) {
+    const std::vector<SoldierState>& soldiers = world.state().game.soldiers;
+    wasBurning_.resize(soldiers.size(), 0.0f);
+    afterburnUntil_.resize(soldiers.size(), -1.0);
+    const float dt = static_cast<float>(TICK_DURATION);
+    for (std::size_t i = 0; i < soldiers.size(); ++i) {
+        const SoldierState& g = soldiers[i];
+        if (g.alive) {
+            afterburnUntil_[i] = -1.0;
+            if (g.burning > 0.0f) {
+                // Two flames per tick at random spots on the body, plus smoke above the head.
+                // Tapers off during the last half-second of burn time.
+                const FigurePose pose = computePose(g.figure);
+                const float strength = std::clamp(g.burning / 0.5f, 0.2f, 1.0f);
                 for (int k = 0; k < 2; ++k) {
-                    const int nummer = static_cast<int>(zufall() * 13.999f);
-                    const FigurTeil& teil = pose[static_cast<std::size_t>(nummer)];
-                    if (teil.art == TeilArt::Waffe || zufall() > staerke) continue;
-                    const Vec3 lokal{bereich(-0.5f, 0.5f), bereich(-0.3f, 0.5f), bereich(-0.5f, 0.5f)};
-                    flamme(transformierePunkt(teil.welt, lokal), bereich(0.06f, 0.10f),
-                           beginn + static_cast<double>(bereich(0.0f, dt)));
+                    const int idx = static_cast<int>(rand01() * 13.999f);
+                    const FigurePart& part = pose[static_cast<std::size_t>(idx)];
+                    if (part.kind == BodyPartKind::Weapon || rand01() > strength) continue;
+                    const Vec3 local{randRange(-0.5f, 0.5f), randRange(-0.3f, 0.5f), randRange(-0.5f, 0.5f)};
+                    spawnFlame(transformPoint(part.world, local), randRange(0.06f, 0.10f),
+                               startTime + static_cast<double>(randRange(0.0f, dt)));
                 }
-                if (zufall() < 0.35f * staerke) {
-                    Schwaden& w = neuerRauch(beginn + static_cast<double>(bereich(0.0f, dt)));
-                    w.dauer = bereich(1.2f, 1.8f);
-                    w.ort = g.figur.pos + Vec3{bereich(-0.15f, 0.15f), 1.75f, bereich(-0.15f, 0.15f)};
-                    w.tempo = {bereich(-0.2f, 0.2f), bereich(0.9f, 1.4f), bereich(-0.2f, 0.2f)};
-                    w.bremse = 0.8f;
-                    w.auftrieb = 0.2f;
+                if (rand01() < 0.35f * strength) {
+                    Plume& w = newSmoke(startTime + static_cast<double>(randRange(0.0f, dt)));
+                    w.duration = randRange(1.2f, 1.8f);
+                    w.pos = g.figure.pos + Vec3{randRange(-0.15f, 0.15f), 1.75f, randRange(-0.15f, 0.15f)};
+                    w.vel = {randRange(-0.2f, 0.2f), randRange(0.9f, 1.4f), randRange(-0.2f, 0.2f)};
+                    w.drag = 0.8f;
+                    w.buoyancy = 0.2f;
                     w.r0 = 0.08f;
-                    w.r1 = bereich(0.3f, 0.4f);
-                    w.wachsen = 1.5f;
-                    linearAus(0x2F2C2A, w.farbe0);
-                    linearAus(0x5A5652, w.farbe1);
-                    w.deckung = 0.9f;
-                    w.rauschen = 0.7f;
-                    w.einblenden = 0.1f;
-                    w.ausblenden = 0.6f;
+                    w.r1 = randRange(0.3f, 0.4f);
+                    w.growth = 1.5f;
+                    linearFrom(0x2F2C2A, w.color0);
+                    linearFrom(0x5A5652, w.color1);
+                    w.density = 0.9f;
+                    w.noise = 0.7f;
+                    w.fadeIn = 0.1f;
+                    w.fadeOut = 0.6f;
                 }
             }
-        } else if (g.leiche) {
-            // Brannte er im Takt davor noch? Dann brennt der Körper kurz nach.
-            if (brannte_[i] > 0.0f && nachbrennen_[i] < beginn) nachbrennen_[i] = beginn + static_cast<double>(NACHBRENNEN);
-            if (nachbrennen_[i] > beginn) {
-                const float rest = static_cast<float>((nachbrennen_[i] - beginn) / static_cast<double>(NACHBRENNEN));
+        } else if (g.corpse) {
+            // Was he still burning in the previous tick? Then the body burns briefly after death.
+            if (wasBurning_[i] > 0.0f && afterburnUntil_[i] < startTime) {
+                afterburnUntil_[i] = startTime + static_cast<double>(AFTERBURN_DURATION);
+            }
+            if (afterburnUntil_[i] > startTime) {
+                const float rem = static_cast<float>((afterburnUntil_[i] - startTime) / static_cast<double>(AFTERBURN_DURATION));
                 for (int k = 0; k < 2; ++k) {
-                    if (zufall() > rest) continue;
-                    const int nummer = static_cast<int>(zufall() * 13.999f); // ohne die Waffe (das letzte Teil)
-                    const Vec3 lokal{bereich(-0.5f, 0.5f), bereich(-0.5f, 0.5f), bereich(-0.5f, 0.5f)};
-                    flamme(transformierePunkt(g.teile[static_cast<std::size_t>(nummer)], lokal),
-                           bereich(0.05f, 0.09f) * (0.5f + 0.5f * rest), beginn + static_cast<double>(bereich(0.0f, dt)));
+                    if (rand01() > rem) continue;
+                    const int idx = static_cast<int>(rand01() * 13.999f); // excluding the weapon (last part)
+                    const Vec3 local{randRange(-0.5f, 0.5f), randRange(-0.5f, 0.5f), randRange(-0.5f, 0.5f)};
+                    spawnFlame(transformPoint(g.parts[static_cast<std::size_t>(idx)], local),
+                               randRange(0.05f, 0.09f) * (0.5f + 0.5f * rem),
+                               startTime + static_cast<double>(randRange(0.0f, dt)));
                 }
             }
         }
-        brannte_[i] = g.lebt ? g.brennt : 0.0f;
+        wasBurning_[i] = g.alive ? g.burning : 0.0f;
     }
 }
 
-void Effekte::molotovRaketeEreignis(const Welt& welt, const Ereignis& e, double zeit) {
-    switch (e.art) {
-    case EreignisArt::MolotovBruch: {
-        // Zerschellendes Glas, sofortige Feuerwolke, Brandfleck & warmer Lichtblitz.
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = 0.28f;
-        bl.ort = e.ort + Vec3{0.0f, 0.35f, 0.0f};
-        bl.farbe[0] = 1.0f;
-        bl.farbe[1] = 0.56f;
-        bl.farbe[2] = 0.16f;
-        bl.staerke = 3.2f;
-        bl.radius = 9.0f;
-        lichter_.push_back(bl);
+void Effects::processMolotovRocketEvent(const World& world, const Event& e, double time) {
+    switch (e.kind) {
+    case EventKind::MolotovBreak: {
+        // Shattering glass, immediate fire cloud, scorch mark & warm flash light.
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = 0.28f;
+        fl.pos = e.pos + Vec3{0.0f, 0.35f, 0.0f};
+        fl.color[0] = 1.0f;
+        fl.color[1] = 0.56f;
+        fl.color[2] = 0.16f;
+        fl.strength = 3.2f;
+        fl.radius = 9.0f;
+        lights_.push_back(fl);
         for (int k = 0; k < 14; ++k) {
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = zeit;
-            t.dauer = bereich(0.35f, 0.75f);
-            t.ort = e.ort + Vec3{0.0f, 0.12f, 0.0f};
-            Vec3 r = zufallsRichtung();
+            Particle& t = particles_.emplace_back();
+            t.start = time;
+            t.duration = randRange(0.35f, 0.75f);
+            t.pos = e.pos + Vec3{0.0f, 0.12f, 0.0f};
+            Vec3 r = randDir();
             r.y = std::fabs(r.y) * 0.7f + 0.25f;
-            t.tempo = normiert(r) * bereich(3.5f, 8.5f);
-            t.bremse = 1.2f;
-            t.schwere = SCHWERE;
-            t.form = {0.016f, 0.008f, 0.022f};
-            t.art = k < 6 ? InstanzArt::Leuchtend : InstanzArt::Glas;
-            linearAus(k < 6 ? 0xFFA832u : 0xB88446u, t.farbe);
-            t.dreh = bereich(0.0f, 6.28f);
-            t.drehTempo = bereich(-14.0f, 14.0f);
+            t.vel = normalized(r) * randRange(3.5f, 8.5f);
+            t.drag = 1.2f;
+            t.gravity = GRAVITY;
+            t.shape = {0.016f, 0.008f, 0.022f};
+            t.kind = k < 6 ? InstanceKind::Emissive : InstanceKind::Glass;
+            linearFrom(k < 6 ? 0xFFA832u : 0xB88446u, t.color);
+            t.spin = randRange(0.0f, 6.28f);
+            t.spinSpeed = randRange(-14.0f, 14.0f);
         }
         for (int k = 0; k < 6; ++k) {
-            Schwaden& f = neuesFeuer(zeit + 0.015 * static_cast<double>(k));
-            f.dauer = bereich(0.35f, 0.58f);
-            f.ort = e.ort + Vec3{bereich(-0.5f, 0.5f), 0.18f, bereich(-0.5f, 0.5f)};
-            f.tempo = {bereich(-2.2f, 2.2f), bereich(1.4f, 3.0f), bereich(-2.2f, 2.2f)};
-            f.bremse = 3.2f;
-            f.auftrieb = 1.4f;
+            Plume& f = newFire(time + 0.015 * static_cast<double>(k));
+            f.duration = randRange(0.35f, 0.58f);
+            f.pos = e.pos + Vec3{randRange(-0.5f, 0.5f), 0.18f, randRange(-0.5f, 0.5f)};
+            f.vel = {randRange(-2.2f, 2.2f), randRange(1.4f, 3.0f), randRange(-2.2f, 2.2f)};
+            f.drag = 3.2f;
+            f.buoyancy = 1.4f;
             f.r0 = 0.24f;
             f.r1 = 0.62f;
-            f.wachsen = 1.8f;
-            linearAus(0xFFD25A, f.farbe0);
-            linearAus(0xCC3410, f.farbe1);
-            f.deckung = 2.1f;
-            f.leuchten0 = f.leuchten1 = 1.0f;
-            f.aufhellen = 0.5f;
-            f.rauschen = 0.8f;
-            f.einblenden = 0.04f;
-            f.ausblenden = 0.55f;
-            f.dreh = bereich(0.0f, 6.28f);
+            f.growth = 1.8f;
+            linearFrom(0xFFD25A, f.color0);
+            linearFrom(0xCC3410, f.color1);
+            f.density = 2.1f;
+            f.emissive0 = f.emissive1 = 1.0f;
+            f.additive = 0.5f;
+            f.noise = 0.8f;
+            f.fadeIn = 0.04f;
+            f.fadeOut = 0.55f;
+            f.spin = randRange(0.0f, 6.28f);
         }
-        float boden = e.ort.y;
-        if (bodenUnter(welt.bloecke(), e.ort + Vec3{0.0f, 0.4f, 0.0f}, &boden)) {
-            brandfleck({e.ort.x, boden, e.ort.z}, 1.85f, zeit);
+        float floorYVal = e.pos.y;
+        if (floorBelow(world.blocks(), e.pos + Vec3{0.0f, 0.4f, 0.0f}, &floorYVal)) {
+            spawnScorch({e.pos.x, floorYVal, e.pos.z}, 1.85f, time);
         }
         break;
     }
-    case EreignisArt::RaketeAbschuss: {
-        // RPG-7 Abschuss: kräftiger Lichtblitz, Treibladungs-Rauch und Funken!
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = 0.14f;
-        bl.ort = e.ort;
-        bl.farbe[0] = 1.0f;
-        bl.farbe[1] = 0.68f;
-        bl.farbe[2] = 0.24f;
-        bl.staerke = 3.6f;
-        bl.radius = 11.0f;
-        lichter_.push_back(bl);
+    case EventKind::RocketLaunch: {
+        // RPG-7 launch: strong flash light, propellant smoke and sparks.
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = 0.14f;
+        fl.pos = e.pos;
+        fl.color[0] = 1.0f;
+        fl.color[1] = 0.68f;
+        fl.color[2] = 0.24f;
+        fl.strength = 3.6f;
+        fl.radius = 11.0f;
+        lights_.push_back(fl);
         for (int k = 0; k < 5; ++k) {
-            Schwaden& w = neuerRauch(zeit + 0.01 * static_cast<double>(k));
-            w.dauer = bereich(0.9f, 1.5f);
-            w.ort = e.ort + Vec3{bereich(-0.25f, 0.25f), bereich(-0.15f, 0.20f), bereich(-0.25f, 0.25f)};
-            w.tempo = {bereich(-1.4f, 1.4f), bereich(0.3f, 1.0f), bereich(-1.4f, 1.4f)};
-            w.bremse = 2.6f;
-            w.auftrieb = 0.3f;
+            Plume& w = newSmoke(time + 0.01 * static_cast<double>(k));
+            w.duration = randRange(0.9f, 1.5f);
+            w.pos = e.pos + Vec3{randRange(-0.25f, 0.25f), randRange(-0.15f, 0.20f), randRange(-0.25f, 0.25f)};
+            w.vel = {randRange(-1.4f, 1.4f), randRange(0.3f, 1.0f), randRange(-1.4f, 1.4f)};
+            w.drag = 2.6f;
+            w.buoyancy = 0.3f;
             w.r0 = 0.18f;
             w.r1 = 0.72f;
-            w.wachsen = 1.8f;
-            linearAus(0x88847C, w.farbe0);
-            linearAus(0xB8B4AC, w.farbe1);
-            w.deckung = 0.55f;
-            w.rauschen = 0.85f;
-            w.einblenden = 0.05f;
-            w.ausblenden = 0.65f;
-            w.dreh = bereich(0.0f, 6.28f);
+            w.growth = 1.8f;
+            linearFrom(0x88847C, w.color0);
+            linearFrom(0xB8B4AC, w.color1);
+            w.density = 0.55f;
+            w.noise = 0.85f;
+            w.fadeIn = 0.05f;
+            w.fadeOut = 0.65f;
+            w.spin = randRange(0.0f, 6.28f);
         }
         for (int k = 0; k < 10; ++k) {
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = zeit;
-            t.dauer = bereich(0.18f, 0.42f);
-            t.ort = e.ort;
-            t.tempo = zufallsRichtung() * bereich(3.5f, 9.0f);
-            t.bremse = 1.6f;
-            t.schwere = SCHWERE;
-            t.form = {0.008f, 0.008f, 0.045f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(zufall() < 0.5f ? 0xFFD27Au : 0xFF7A28u, t.farbe);
+            Particle& t = particles_.emplace_back();
+            t.start = time;
+            t.duration = randRange(0.18f, 0.42f);
+            t.pos = e.pos;
+            t.vel = randDir() * randRange(3.5f, 9.0f);
+            t.drag = 1.6f;
+            t.gravity = GRAVITY;
+            t.shape = {0.008f, 0.008f, 0.045f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(rand01() < 0.5f ? 0xFFD27Au : 0xFF7A28u, t.color);
         }
         break;
     }
@@ -520,100 +521,101 @@ void Effekte::molotovRaketeEreignis(const Welt& welt, const Ereignis& e, double 
     }
 }
 
-void Effekte::feuerfelderUndRaketen(const Welt& welt, double beginn) {
-    // Track A (v9): Molotov-Feuerfelder (weiche Flammen, Glut-Funken, Rauch, Knistern) & RPG-Raketen-Rauchspur.
-    if (hatSpielregeln(welt.szene())) {
-        const SpielZustand& sp = welt.zustand().spiel;
-        const float dt = static_cast<float>(TAKT_DAUER);
-        for (const Feuerfeld& ff : sp.feuerfelder) {
-            const float rest = std::clamp((ff.dauer - ff.alter) / 1.2f, 0.0f, 1.0f);
-            if (rest <= 0.02f) continue;
-            // Pro Takt 2 weiche Flammen + gelegentliche Glut-Funken und Rauchschwaden.
+void Effects::updateFireFieldsAndRockets(const World& world, double startTime) {
+    // Molotov fire fields (soft flames, embers, smoke, crackle) & RPG rocket smoke trail.
+    if (hasGameRules(world.scene())) {
+        const GameState& gs = world.state().game;
+        const float dt = static_cast<float>(TICK_DURATION);
+        for (const FireField& ff : gs.fireZones) {
+            const float rem = std::clamp((ff.duration - ff.age) / 1.2f, 0.0f, 1.0f);
+            if (rem <= 0.02f) continue;
+            // 2 soft flames per tick plus occasional embers and smoke wisps.
             for (int k = 0; k < 2; ++k) {
-                const float ang = bereich(0.0f, 6.2832f);
-                const float rad = std::sqrt(zufall()) * ff.radius * 0.88f;
-                const Vec3 pos = ff.ort + Vec3{std::cos(ang) * rad, 0.08f, std::sin(ang) * rad};
-                flamme(pos, bereich(0.16f, 0.28f) * (0.5f + 0.5f * rest), beginn + static_cast<double>(bereich(0.0f, dt)));
+                const float ang = randRange(0.0f, 6.2832f);
+                const float rad = std::sqrt(rand01()) * ff.radius * 0.88f;
+                const Vec3 pos = ff.pos + Vec3{std::cos(ang) * rad, 0.08f, std::sin(ang) * rad};
+                spawnFlame(pos, randRange(0.16f, 0.28f) * (0.5f + 0.5f * rem),
+                           startTime + static_cast<double>(randRange(0.0f, dt)));
             }
-            if (zufall() < 0.55f * rest) {
-                const float ang = bereich(0.0f, 6.2832f);
-                const float rad = std::sqrt(zufall()) * ff.radius * 0.85f;
-                Teilchen& ember = teilchen_.emplace_back();
-                ember.start = beginn + static_cast<double>(bereich(0.0f, dt));
-                ember.dauer = bereich(0.55f, 1.15f);
-                ember.ort = ff.ort + Vec3{std::cos(ang) * rad, 0.14f, std::sin(ang) * rad};
-                ember.tempo = {bereich(-0.8f, 0.8f), bereich(1.4f, 3.2f), bereich(-0.8f, 0.8f)};
-                ember.bremse = 1.6f;
-                ember.schwere = -0.35f; // steigt mit der Hitze auf
-                ember.form = {0.012f, 0.012f, 0.022f};
-                ember.art = InstanzArt::Leuchtend;
-                ember.verlauf = 2;
-                linearAus(zufall() < 0.5f ? 0xFFD264u : 0xFF6A1Cu, ember.farbe);
+            if (rand01() < 0.55f * rem) {
+                const float ang = randRange(0.0f, 6.2832f);
+                const float rad = std::sqrt(rand01()) * ff.radius * 0.85f;
+                Particle& ember = particles_.emplace_back();
+                ember.start = startTime + static_cast<double>(randRange(0.0f, dt));
+                ember.duration = randRange(0.55f, 1.15f);
+                ember.pos = ff.pos + Vec3{std::cos(ang) * rad, 0.14f, std::sin(ang) * rad};
+                ember.vel = {randRange(-0.8f, 0.8f), randRange(1.4f, 3.2f), randRange(-0.8f, 0.8f)};
+                ember.drag = 1.6f;
+                ember.gravity = -0.35f; // rises with the heat
+                ember.shape = {0.012f, 0.012f, 0.022f};
+                ember.kind = InstanceKind::Emissive;
+                ember.style = 2;
+                linearFrom(rand01() < 0.5f ? 0xFFD264u : 0xFF6A1Cu, ember.color);
             }
-            if (zufall() < 0.24f * rest) {
-                const float ang = bereich(0.0f, 6.2832f);
-                const float rad = std::sqrt(zufall()) * ff.radius * 0.75f;
-                Schwaden& w = neuerRauch(beginn + static_cast<double>(bereich(0.0f, dt)));
-                w.dauer = bereich(1.4f, 2.2f);
-                w.ort = ff.ort + Vec3{std::cos(ang) * rad, 0.45f, std::sin(ang) * rad};
-                w.tempo = {bereich(-0.35f, 0.35f), bereich(1.1f, 1.9f), bereich(-0.35f, 0.35f)};
-                w.bremse = 1.1f;
-                w.auftrieb = 0.25f;
+            if (rand01() < 0.24f * rem) {
+                const float ang = randRange(0.0f, 6.2832f);
+                const float rad = std::sqrt(rand01()) * ff.radius * 0.75f;
+                Plume& w = newSmoke(startTime + static_cast<double>(randRange(0.0f, dt)));
+                w.duration = randRange(1.4f, 2.2f);
+                w.pos = ff.pos + Vec3{std::cos(ang) * rad, 0.45f, std::sin(ang) * rad};
+                w.vel = {randRange(-0.35f, 0.35f), randRange(1.1f, 1.9f), randRange(-0.35f, 0.35f)};
+                w.drag = 1.1f;
+                w.buoyancy = 0.25f;
                 w.r0 = 0.22f;
-                w.r1 = bereich(0.65f, 0.95f);
-                w.wachsen = 1.5f;
-                linearAus(0x221E1C, w.farbe0);
-                linearAus(0x4A4440, w.farbe1);
-                w.deckung = 0.48f * rest;
-                w.rauschen = 0.85f;
-                w.einblenden = 0.12f;
-                w.ausblenden = 0.65f;
-                w.dreh = bereich(0.0f, 6.28f);
+                w.r1 = randRange(0.65f, 0.95f);
+                w.growth = 1.5f;
+                linearFrom(0x221E1C, w.color0);
+                linearFrom(0x4A4440, w.color1);
+                w.density = 0.48f * rem;
+                w.noise = 0.85f;
+                w.fadeIn = 0.12f;
+                w.fadeOut = 0.65f;
+                w.spin = randRange(0.0f, 6.28f);
             }
-            // Regelmäßiges Knistern (~alle 0,65 s je Feuerfeld)
-            if (ff.alter > 0.25f && static_cast<int>(ff.alter / 0.65f) != static_cast<int>((ff.alter - dt) / 0.65f)) {
-                EffektKlang kn;
-                kn.klang = Klang::FeuerKnistern;
-                kn.ort = ff.ort + Vec3{0.0f, 0.4f, 0.0f};
-                kn.lautstaerke = 0.58f * rest;
-                kn.tonhoehe = 0.92f + 0.16f * klangZufall01();
-                klaenge_.push_back(kn);
+            // Periodic crackle (~every 0.65 s per fire field)
+            if (ff.age > 0.25f && static_cast<int>(ff.age / 0.65f) != static_cast<int>((ff.age - dt) / 0.65f)) {
+                EffectSound cr;
+                cr.sound = SoundId::FireCrackle;
+                cr.pos = ff.pos + Vec3{0.0f, 0.4f, 0.0f};
+                cr.volume = 0.58f * rem;
+                cr.pitch = 0.92f + 0.16f * soundRand01();
+                sounds_.push_back(cr);
             }
         }
-        // Fliegende RPG-7-Raketen: dichte Rauchspur + glühende Treibsatz-Funken!
-        for (const Granate& g : sp.granaten) {
-            if (g.art != GRANATE_RAKETE) continue;
-            const Vec3 dir = laenge(g.tempo) > 0.1f ? normiert(g.tempo) : Vec3{0.0f, 0.0f, 1.0f};
-            const Vec3 heck = g.ort - dir * 0.38f;
+        // Flying RPG-7 rockets: dense smoke trail + glowing propellant sparks.
+        for (const Grenade& g : gs.grenades) {
+            if (g.kind != GRENADE_ROCKET) continue;
+            const Vec3 dir = length(g.vel) > 0.1f ? normalized(g.vel) : Vec3{0.0f, 0.0f, 1.0f};
+            const Vec3 tail = g.pos - dir * 0.38f;
             for (int k = 0; k < 2; ++k) {
-                Schwaden& w = neuerRauch(beginn + static_cast<double>(k) * 0.5 * static_cast<double>(dt));
-                w.dauer = bereich(1.1f, 1.7f);
-                w.ort = heck - dir * (0.28f * static_cast<float>(k));
-                w.tempo = dir * -1.4f + Vec3{bereich(-0.4f, 0.4f), bereich(0.1f, 0.5f), bereich(-0.4f, 0.4f)};
-                w.bremse = 2.4f;
-                w.auftrieb = 0.22f;
+                Plume& w = newSmoke(startTime + static_cast<double>(k) * 0.5 * static_cast<double>(dt));
+                w.duration = randRange(1.1f, 1.7f);
+                w.pos = tail - dir * (0.28f * static_cast<float>(k));
+                w.vel = dir * -1.4f + Vec3{randRange(-0.4f, 0.4f), randRange(0.1f, 0.5f), randRange(-0.4f, 0.4f)};
+                w.drag = 2.4f;
+                w.buoyancy = 0.22f;
                 w.r0 = 0.12f;
-                w.r1 = bereich(0.42f, 0.62f);
-                w.wachsen = 1.6f;
-                linearAus(0xC8C4BC, w.farbe0);
-                linearAus(0x88847E, w.farbe1);
-                w.deckung = 0.62f;
-                w.rauschen = 0.85f;
-                w.einblenden = 0.04f;
-                w.ausblenden = 0.68f;
-                w.dreh = bereich(0.0f, 6.28f);
+                w.r1 = randRange(0.42f, 0.62f);
+                w.growth = 1.6f;
+                linearFrom(0xC8C4BC, w.color0);
+                linearFrom(0x88847E, w.color1);
+                w.density = 0.62f;
+                w.noise = 0.85f;
+                w.fadeIn = 0.04f;
+                w.fadeOut = 0.68f;
+                w.spin = randRange(0.0f, 6.28f);
             }
-            Teilchen& funke = teilchen_.emplace_back();
-            funke.start = beginn;
-            funke.dauer = bereich(0.10f, 0.22f);
-            funke.ort = heck;
-            funke.tempo = dir * -bereich(4.0f, 9.0f) + zufallsRichtung() * 1.4f;
-            funke.bremse = 2.0f;
-            funke.schwere = 3.0f;
-            funke.form = {0.010f, 0.010f, 0.045f};
-            funke.art = InstanzArt::Leuchtend;
-            funke.verlauf = 2;
-            linearAus(zufall() < 0.5f ? 0xFFE28Au : 0xFF7C24u, funke.farbe);
+            Particle& spark = particles_.emplace_back();
+            spark.start = startTime;
+            spark.duration = randRange(0.10f, 0.22f);
+            spark.pos = tail;
+            spark.vel = dir * -randRange(4.0f, 9.0f) + randDir() * 1.4f;
+            spark.drag = 2.0f;
+            spark.gravity = 3.0f;
+            spark.shape = {0.010f, 0.010f, 0.045f};
+            spark.kind = InstanceKind::Emissive;
+            spark.style = 2;
+            linearFrom(rand01() < 0.5f ? 0xFFE28Au : 0xFF7C24u, spark.color);
         }
     }
 }

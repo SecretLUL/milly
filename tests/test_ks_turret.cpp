@@ -1,6 +1,6 @@
-// Gruppe „geschuetz“ (Welle 2, 29.11.2026): Tests für Selbstschuss-Geschütz (Spieler-Sentry) und Jäger-Drohnen.
-// Diese Datei gehört der Gruppe „geschuetz“. Geprüft wird die Spielwirkung im Spielkern (offline, Koop-Spielkern)
-// und echt über das Netz (lokaler KoopServer auf 127.0.0.1:27973 + Netz-Client).
+// Group "geschuetz" (Wave 2, 29.11.2026): Tests for Player Sentry Turret and Hunter Drones.
+// This file belongs to group "geschuetz". Tested in the game core (offline, co-op core)
+// and live over the network (local CoopServer on 127.0.0.1:27973 + NetClient).
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -18,655 +18,655 @@
 #include <vector>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-Karte offeneWellenKarteGeschuetz() {
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}, {-35.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -35.0f}};
-    return k;
+Map openWaveMapTurret() {
+    Map m = buildEmptyMap();
+    m.waves = true;
+    m.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}, {-35.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -35.0f}};
+    return m;
 }
 
-Loadout loadoutGeschuetz() {
+Loadout loadoutTurret() {
     Loadout lo;
-    lo.killstreaks = {KillstreakArt::SpielerSentry, KillstreakArt::JaegerDrohnen, KillstreakArt::Uav};
+    lo.killstreaks = {KillstreakKind::PlayerSentry, KillstreakKind::HunterDrones, KillstreakKind::Uav};
     return lo;
 }
 
-// Macht einen Killserien-Platz bereit (nur Testaufbau; die Regel zum Verdienen prüft test_killstreaks_use.cpp).
-void macheBereit(Spiel& spiel, int platz) {
-    spiel.zustandVeraenderbar().spieler.streakBereitMaske =
-        static_cast<std::uint8_t>(spiel.zustand().spieler.streakBereitMaske | (1u << platz));
+// Readies a killstreak slot (test setup only; earning rules are tested in test_killstreaks_use.cpp).
+void makeReady(Game& game, int slot) {
+    game.mutableState().player.streakReadyMask =
+        static_cast<std::uint8_t>(game.state().player.streakReadyMask | (1u << slot));
 }
 
-void drueckeTaste(Spiel& spiel, std::uint32_t taste, float gier = 0.0f) {
-    spiel.schritt({0u, gier, 0.0f});
-    spiel.schritt({taste, gier, 0.0f});
+void pressKey(Game& game, std::uint32_t key, float yaw = 0.0f) {
+    game.step({0u, yaw, 0.0f});
+    game.step({key, yaw, 0.0f});
 }
 
-// Ammar (29.11.2026): Geschütz nutzt 2-Schritt-Aufstell-Modus (Killserien-Taste -> Vorschau -> [LMB] Aufstellen).
-void stelleSentryAufTest(Spiel& spiel, float gier = 0.0f) {
-    drueckeTaste(spiel, TASTE_STREAK_1, gier);
-    drueckeTaste(spiel, TASTE_FEUERN, gier);
+// Ammar (29.11.2026): Turret uses 2-step placement mode (killstreak key -> preview -> [LMB] deploy).
+void deploySentryTest(Game& game, float yaw = 0.0f) {
+    pressKey(game, BTN_STREAK_1, yaw);
+    pressKey(game, BTN_FIRE, yaw);
 }
 
-int zaehleEv(const Spiel& spiel, EreignisArt art, int wert = -9999) {
+int countEv(const Game& game, EventKind kind, int value = -9999) {
     int n = 0;
-    for (const Ereignis& e : spiel.ereignisse()) n += (e.art == art && (wert == -9999 || e.wert == wert)) ? 1 : 0;
+    for (const Event& e : game.events()) n += (e.kind == kind && (value == -9999 || e.value == value)) ? 1 : 0;
     return n;
 }
 
-int killstreakKills(const Spiel& spiel) {
+int killstreakKillsCount(const Game& game) {
     int n = 0;
-    for (const FortschrittsEreignis& fe : spiel.fortschrittsEreignisse()) {
-        if (fe.art == FortschrittsEreignis::Art::Kill && fe.quelle == KillQuelle::Killstreak) ++n;
+    for (const ProgressEvent& fe : game.progressEvents()) {
+        if (fe.kind == ProgressEvent::Kind::Kill && fe.source == KillSource::Killstreak) ++n;
     }
     return n;
 }
 
-void blende(Spiel& spiel, int nummer) {
-    spiel.zustandVeraenderbar().soldaten[static_cast<std::size_t>(nummer)].geblendet = 1000.0f;
+void blindEnemy(Game& game, int index) {
+    game.mutableState().soldiers[static_cast<std::size_t>(index)].blinded = 1000.0f;
 }
 
-// Ein Platz etwa `abstand` m vom Geschütz, den es frei sieht (im Industriegelände stehen Deckungen im Hof).
-Vec3 freierZielPlatz(Spiel& spiel, const SpielerSentry& se, float abstand) {
-    const Vec3 m = se.ort + Vec3{0.0f, SENTRY_MUENDUNG_HOEHE, 0.0f};
+// A spot roughly `distance` m from the turret that it has clear line of sight to (Industrial Site has cover in the yard).
+Vec3 freeTargetSpot(Game& game, const PlayerSentry& se, float distance) {
+    const Vec3 m = se.pos + Vec3{0.0f, SENTRY_MUZZLE_HEIGHT, 0.0f};
     for (int i = 0; i < 24; ++i) {
-        const float w = se.gier + static_cast<float>((i % 2 == 0) ? i / 2 : -(i + 1) / 2) * 0.2618f;
-        for (float d : {abstand, abstand * 0.7f, abstand * 1.3f}) {
-            const Vec3 p = se.ort + Vec3{std::sin(w) * d, 0.0f, std::cos(w) * d};
-            const StrahlTreffer boden = spiel.physik().strahl(p + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 1.6f);
-            if (!boden.getroffen || std::fabs(boden.ort.y - se.ort.y) > 0.3f) continue;
-            const Vec3 r = boden.ort + Vec3{0.0f, 1.15f, 0.0f} - m;
-            if (spiel.physik().strahl(m, normiert(r), laenge(r)).getroffen) continue;
-            if (!spiel.physik().figurPasst(boden.ort, false)) continue;
-            return boden.ort;
+        const float w = se.yaw + static_cast<float>((i % 2 == 0) ? i / 2 : -(i + 1) / 2) * 0.2618f;
+        for (float d : {distance, distance * 0.7f, distance * 1.3f}) {
+            const Vec3 p = se.pos + Vec3{std::sin(w) * d, 0.0f, std::cos(w) * d};
+            const RayHit ground = game.physics().raycast(p + Vec3{0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 1.6f);
+            if (!ground.hit || std::fabs(ground.pos.y - se.pos.y) > 0.3f) continue;
+            const Vec3 r = ground.pos + Vec3{0.0f, 1.15f, 0.0f} - m;
+            if (game.physics().raycast(m, normalized(r), length(r)).hit) continue;
+            if (!game.physics().characterFits(ground.pos, false)) continue;
+            return ground.pos;
         }
     }
-    return se.ort + Vec3{0.0f, 0.0f, -abstand};
+    return se.pos + Vec3{0.0f, 0.0f, -distance};
 }
 
-Block wandBlock(Vec3 mitte, Vec3 groesse) {
-    Block b = wand(mitte, groesse);
-    b.art = BlockArt::Wand;
+Block wallBlock(Vec3 center, Vec3 size) {
+    Block b = wall(center, size);
+    b.kind = BlockKind::Wall;
     return b;
 }
 
 } // namespace
 
-TEST_CASE("KS Geschuetz: Kennungen, Werte und Netz-Block von Sentry und Jaeger-Drohnen") {
-    CHECK(killstreakAusKennung(killstreakKennung(KillstreakArt::SpielerSentry)) == KillstreakArt::SpielerSentry);
-    CHECK(killstreakAusKennung(killstreakKennung(KillstreakArt::JaegerDrohnen)) == KillstreakArt::JaegerDrohnen);
-    const auto werte = ladeTestWerte();
-    CHECK(werte->killstreaks.sentry.schuss == 120);
-    CHECK(werte->killstreaks.sentry.dauer == doctest::Approx(45.0f));
-    CHECK(werte->killstreaks.drohnen.anzahl == 3);
-    CHECK(werte->killstreaks.drohnen.flugHoehe > 0.6f);
-    CHECK(werte->killstreaks.drohnen.flugHoehe < 2.0f); // Türen sind 2,3 m hoch
+TEST_CASE("KS Turret: IDs, values, and net block of Sentry and Hunter Drones") {
+    CHECK(killstreakFromId(killstreakId(KillstreakKind::PlayerSentry)) == KillstreakKind::PlayerSentry);
+    CHECK(killstreakFromId(killstreakId(KillstreakKind::HunterDrones)) == KillstreakKind::HunterDrones);
+    const auto values = loadTestValues();
+    CHECK(values->killstreaks.sentry.ammo == 120);
+    CHECK(values->killstreaks.sentry.duration == doctest::Approx(45.0f));
+    CHECK(values->killstreaks.drones.count == 3);
+    CHECK(values->killstreaks.drones.flightHeight > 0.6f);
+    CHECK(values->killstreaks.drones.flightHeight < 2.0f); // Doors are 2.3 m tall
 
-    PaketFeldKsWelt p;
-    SpielerSentry s;
+    PacketFieldKsWorld p;
+    PlayerSentry s;
     s.id = 7;
-    s.besitzer = 2;
-    s.munition = 99;
-    p.welt.geschuetz.sentries.push_back(s);
-    const auto roh = packeFeldKsWelt(p);
-    PaketFeldKsWelt r;
-    REQUIRE(entpackeFeldKsWelt(roh.data(), roh.size(), r));
-    REQUIRE(r.welt.geschuetz.sentries.size() == 1);
-    CHECK(r.welt.geschuetz.sentries[0].munition == 99);
+    s.owner = 2;
+    s.ammo = 99;
+    p.world.turret.sentries.push_back(s);
+    const auto raw = packFieldKsWorld(p);
+    PacketFieldKsWorld r;
+    REQUIRE(unpackFieldKsWorld(raw.data(), raw.size(), r));
+    REQUIRE(r.world.turret.sentries.size() == 1);
+    CHECK(r.world.turret.sentries[0].ammo == 99);
 
-    // Eigener Spieler-Block: alle Felder in genau einem Byte.
+    // Local player block: all fields in exactly one byte.
     for (std::uint8_t h = 0; h < 4; ++h) {
-        KsGeschuetzSpieler a;
-        a.sentryVorschau = (h & 1u) != 0u;
-        a.vorschauFrei = true;
-        a.hinweis = h;
-        netzbytes::Schreiber w(0x55); // Kopf-Byte (der Leser erwartet eine Paket-Art)
-        schreibeKsGeschuetzSpieler(w, a);
-        CHECK(w.buf.size() == 2); // Kopf + genau 1 Byte
-        netzbytes::Leser l(w.buf.data(), w.buf.size(), 0x55);
-        KsGeschuetzSpieler b;
-        REQUIRE(leseKsGeschuetzSpieler(l, b));
+        KsTurretPlayer a;
+        a.sentryPreview = (h & 1u) != 0u;
+        a.previewClear = true;
+        a.hint = h;
+        net_bytes::Writer w(0x55); // Header byte (reader expects a packet kind)
+        writeKsTurretPlayer(w, a);
+        CHECK(w.buf.size() == 2); // Header + exactly 1 byte
+        net_bytes::Reader l(w.buf.data(), w.buf.size(), 0x55);
+        KsTurretPlayer b;
+        REQUIRE(readKsTurretPlayer(l, b));
         CHECK(b == a);
     }
 }
 
-TEST_CASE("KS Geschuetz: Sentry steht vor dem Spieler, schiesst nur auf Gegner und nicht durch Waende") {
-    const auto werte = ladeTestWerte();
-    Karte k = offeneWellenKarteGeschuetz();
-    k.bloecke.push_back(wandBlock({9.0f, 2.0f, 12.5f}, {0.5f, 4.0f, 15.0f})); // Wand zwischen Geschütz und Gegner B
-    Spiel spiel(k, werte, 77, loadoutGeschuetz());
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    const int a = spiel.setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 15.0f}, PI);
-    const int b = spiel.setzeGegner(GegnerTyp::Soldat, {12.0f, 0.0f, 12.0f}, -0.5f * PI);
+TEST_CASE("KS Turret: Sentry stands in front of player, shoots only at enemies and not through walls") {
+    const auto values = loadTestValues();
+    Map m = openWaveMapTurret();
+    m.blocks.push_back(wallBlock({9.0f, 2.0f, 12.5f}, {0.5f, 4.0f, 15.0f})); // Wall between turret and enemy B
+    Game game(m, values, 77, loadoutTurret());
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    const int a = game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 15.0f}, PI);
+    const int b = game.spawnEnemy(EnemyType::Soldier, {12.0f, 0.0f, 12.0f}, -0.5f * PI);
     REQUIRE(a >= 0);
     REQUIRE(b >= 0);
-    blende(spiel, a);
-    const float hpB = spiel.zustand().soldaten[static_cast<std::size_t>(b)].gesundheit;
+    blindEnemy(game, a);
+    const float hpB = game.state().soldiers[static_cast<std::size_t>(b)].health;
 
-    macheBereit(spiel, 0);
-    spiel.schritt({});
-    CHECK_FALSE(spiel.zustand().spieler.ksGeschuetz.sentryVorschau); // nur bereit: noch kein Bodenring!
-    spiel.schritt({TASTE_STREAK_1, 0.0f, 0.0f});
-    CHECK(spiel.zustand().spieler.ksGeschuetz.sentryVorschau); // Aufstell-Modus aktiv ...
-    CHECK(spiel.zustand().spieler.ksGeschuetz.vorschauFrei);   // ... und Platz frei
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) != 0u); // noch nicht verbraucht
-    spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
-    CHECK(zaehleEv(spiel, EreignisArt::SpielerSentryAufbau) == 1);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) == 0u); // Platz verbraucht
-    CHECK_FALSE(spiel.zustand().spieler.ksGeschuetz.sentryVorschau);
-    REQUIRE(spiel.zustand().feldKs.geschuetz.sentries.size() == 1);
-    const SpielerSentry se0 = spiel.zustand().feldKs.geschuetz.sentries[0];
-    CHECK(se0.ort.z == doctest::Approx(werte->killstreaks.sentry.aufstellAbstand).epsilon(0.05));
-    CHECK(std::fabs(se0.ort.x) < 0.05f);
-    CHECK(se0.ort.y == doctest::Approx(0.0f).epsilon(0.05));
-    CHECK(se0.munition == werte->killstreaks.sentry.schuss);
-    CHECK(se0.besitzer == 0);
+    makeReady(game, 0);
+    game.step({});
+    CHECK_FALSE(game.state().player.ksTurret.sentryPreview); // only ready: no ground ring yet!
+    game.step({BTN_STREAK_1, 0.0f, 0.0f});
+    CHECK(game.state().player.ksTurret.sentryPreview); // Placement mode active ...
+    CHECK(game.state().player.ksTurret.previewClear);   // ... and spot clear
+    CHECK((game.state().player.streakReadyMask & 1u) != 0u); // not consumed yet
+    game.step({BTN_FIRE, 0.0f, 0.0f});
+    CHECK(countEv(game, EventKind::PlayerSentryDeploy) == 1);
+    CHECK((game.state().player.streakReadyMask & 1u) == 0u); // slot consumed
+    CHECK_FALSE(game.state().player.ksTurret.sentryPreview);
+    REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+    const PlayerSentry se0 = game.state().fieldKs.turret.sentries[0];
+    CHECK(se0.pos.z == doctest::Approx(values->killstreaks.sentry.placeDistance).epsilon(0.05));
+    CHECK(std::fabs(se0.pos.x) < 0.05f);
+    CHECK(se0.pos.y == doctest::Approx(0.0f).epsilon(0.05));
+    CHECK(se0.ammo == values->killstreaks.sentry.ammo);
+    CHECK(se0.owner == 0);
 
-    int kills = 0, schuesse = 0, schuesseImAufbau = 0, feedArt = -2;
-    bool zielteAufB = false;
-    for (int t = 0; t < sekunden(6.0f); ++t) {
-        spiel.schritt({});
-        const int neu = killstreakKills(spiel);
-        kills += neu;
-        if (neu > 0) feedArt = spiel.zustand().anzeige.killFeed.back().waffe; // Integration: Kill-Feed-Symbol
-        const int n = zaehleEv(spiel, EreignisArt::SpielerSentrySchuss);
-        schuesse += n;
-        if (!spiel.zustand().feldKs.geschuetz.sentries.empty()) {
-            const SpielerSentry& se = spiel.zustand().feldKs.geschuetz.sentries[0];
-            if (se.aufbauAnteil < 1.0f) schuesseImAufbau += n;
-            if (se.zielGegner == b) zielteAufB = true;
+    int kills = 0, shots = 0, shotsDuringDeploy = 0, feedKind = -2;
+    bool aimedAtB = false;
+    for (int t = 0; t < seconds(6.0f); ++t) {
+        game.step({});
+        const int newlyKilled = killstreakKillsCount(game);
+        kills += newlyKilled;
+        if (newlyKilled > 0) feedKind = game.state().hud.killFeed.back().weapon; // Integration: kill feed icon
+        const int n = countEv(game, EventKind::PlayerSentryShot);
+        shots += n;
+        if (!game.state().fieldKs.turret.sentries.empty()) {
+            const PlayerSentry& se = game.state().fieldKs.turret.sentries[0];
+            if (se.deployFraction < 1.0f) shotsDuringDeploy += n;
+            if (se.targetEnemy == b) aimedAtB = true;
         }
     }
-    CHECK(schuesseImAufbau == 0);
-    CHECK(schuesse > 0);
-    CHECK_FALSE(spiel.zustand().soldaten[static_cast<std::size_t>(a)].lebt); // A sichtbar: erledigt
+    CHECK(shotsDuringDeploy == 0);
+    CHECK(shots > 0);
+    CHECK_FALSE(game.state().soldiers[static_cast<std::size_t>(a)].alive); // A visible: eliminated
     CHECK(kills == 1);
-    CHECK(feedArt == static_cast<int>(KillstreakArt::SpielerSentry)); // Kill-Feed zeigt „streak_sentry“, nicht den Mörser
-    CHECK_FALSE(zielteAufB);                                                  // B hinter der Wand: nie anvisiert
-    CHECK(spiel.zustand().soldaten[static_cast<std::size_t>(b)].lebt);
-    CHECK(spiel.zustand().soldaten[static_cast<std::size_t>(b)].gesundheit == doctest::Approx(hpB));
-    // Geschütz-Kills zählen nicht für die eigene Serie.
-    CHECK(spiel.zustand().spieler.killstreak == 0);
-    REQUIRE(spiel.zustand().feldKs.geschuetz.sentries.size() == 1);
-    CHECK(spiel.zustand().feldKs.geschuetz.sentries[0].munition == werte->killstreaks.sentry.schuss - schuesse);
+    CHECK(feedKind == static_cast<int>(KillstreakKind::PlayerSentry)); // Kill feed shows "streak_sentry", not mortar
+    CHECK_FALSE(aimedAtB);                                             // B behind wall: never targeted
+    CHECK(game.state().soldiers[static_cast<std::size_t>(b)].alive);
+    CHECK(game.state().soldiers[static_cast<std::size_t>(b)].health == doctest::Approx(hpB));
+    // Turret kills do not count for own streak.
+    CHECK(game.state().player.killstreak == 0);
+    REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+    CHECK(game.state().fieldKs.turret.sentries[0].ammo == values->killstreaks.sentry.ammo - shots);
 }
 
-TEST_CASE("KS Geschuetz: Sentry endet nach 120 Schuss bzw. nach 45 s") {
-    SUBCASE("120 Schuss") {
-        Werte w = *ladeTestWerte();
-        w.killstreaks.sentry.hp = 100000.0f; // nur die Munition soll es beenden
-        const auto werte = std::make_shared<const Werte>(w);
-        Spiel spiel(offeneWellenKarteGeschuetz(), werte, 5, loadoutGeschuetz());
-        spiel.setzeUnverwundbar(true);
-        spiel.setzeGegnerStehen(true);
-        spiel.stoppeWellen();
-        spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        macheBereit(spiel, 0);
-        stelleSentryAufTest(spiel);
-        REQUIRE(spiel.zustand().feldKs.geschuetz.sentries.size() == 1);
-        int schuesse = 0, leer = 0, kaputt = 0;
-        int takte = 0;
-        for (; takte < sekunden(44.0f) && !spiel.zustand().feldKs.geschuetz.sentries.empty(); ++takte) {
-            // Immer ein Gegner vor dem Geschütz
-            bool lebt = false;
-            for (const SoldatZustand& g : spiel.zustand().soldaten) lebt = lebt || g.lebt;
-            if (!lebt) {
-                const int g = spiel.setzeGegner(GegnerTyp::Juggernaut, {0.0f, 0.0f, 14.0f}, PI);
+TEST_CASE("KS Turret: Sentry ends after 120 shots or after 45 s") {
+    SUBCASE("120 shots") {
+        Values w = *loadTestValues();
+        w.killstreaks.sentry.hp = 100000.0f; // only ammo should end it
+        const auto values = std::make_shared<const Values>(w);
+        Game game(openWaveMapTurret(), values, 5, loadoutTurret());
+        game.setInvulnerable(true);
+        game.setEnemiesStandStill(true);
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        makeReady(game, 0);
+        deploySentryTest(game);
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+        int shots = 0, empty = 0, broken = 0;
+        int ticks = 0;
+        for (; ticks < seconds(44.0f) && !game.state().fieldKs.turret.sentries.empty(); ++ticks) {
+            // Always an enemy in front of the turret
+            bool alive = false;
+            for (const SoldierState& g : game.state().soldiers) alive = alive || g.alive;
+            if (!alive) {
+                const int g = game.spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 14.0f}, PI);
                 REQUIRE(g >= 0);
-                blende(spiel, g);
+                blindEnemy(game, g);
             }
-            spiel.schritt({});
-            schuesse += zaehleEv(spiel, EreignisArt::SpielerSentrySchuss);
-            leer += zaehleEv(spiel, EreignisArt::SpielerSentryKaputt, 2);
-            kaputt += zaehleEv(spiel, EreignisArt::SpielerSentryKaputt, 1);
+            game.step({});
+            shots += countEv(game, EventKind::PlayerSentryShot);
+            empty += countEv(game, EventKind::PlayerSentryDestroyed, 2);
+            broken += countEv(game, EventKind::PlayerSentryDestroyed, 1);
         }
-        MESSAGE("Geschütz leer nach " << takte / 60.0f << " s");
-        CHECK(spiel.zustand().feldKs.geschuetz.sentries.empty());
-        CHECK(schuesse == 120);
-        CHECK(leer == 1);
-        CHECK(kaputt == 0);
+        MESSAGE("Turret empty after " << ticks / 60.0f << " s");
+        CHECK(game.state().fieldKs.turret.sentries.empty());
+        CHECK(shots == 120);
+        CHECK(empty == 1);
+        CHECK(broken == 0);
     }
     SUBCASE("45 s") {
-        const auto werte = ladeTestWerte();
-        Spiel spiel(offeneWellenKarteGeschuetz(), werte, 6, loadoutGeschuetz());
-        spiel.setzeUnverwundbar(true);
-        spiel.stoppeWellen();
-        macheBereit(spiel, 0);
-        stelleSentryAufTest(spiel);
-        REQUIRE(spiel.zustand().feldKs.geschuetz.sentries.size() == 1);
-        const float gesamt = werte->killstreaks.sentry.aufbauZeit + werte->killstreaks.sentry.dauer;
-        int leer = 0;
-        for (int t = 0; t < sekunden(gesamt - 0.5f); ++t) {
-            spiel.schritt({});
-            leer += zaehleEv(spiel, EreignisArt::SpielerSentryKaputt);
+        const auto values = loadTestValues();
+        Game game(openWaveMapTurret(), values, 6, loadoutTurret());
+        game.setInvulnerable(true);
+        game.stopWaves();
+        makeReady(game, 0);
+        deploySentryTest(game);
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+        const float total = values->killstreaks.sentry.deployTime + values->killstreaks.sentry.duration;
+        int empty = 0;
+        for (int t = 0; t < seconds(total - 0.5f); ++t) {
+            game.step({});
+            empty += countEv(game, EventKind::PlayerSentryDestroyed);
         }
-        REQUIRE(spiel.zustand().feldKs.geschuetz.sentries.size() == 1); // kurz vorher arbeitet es noch
-        CHECK(spiel.zustand().feldKs.geschuetz.sentries[0].munition == 120); // ohne Gegner kein Schuss
-        for (int t = 0; t < sekunden(1.0f); ++t) {
-            spiel.schritt({});
-            leer += zaehleEv(spiel, EreignisArt::SpielerSentryKaputt, 2);
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1); // shortly before, it is still working
+        CHECK(game.state().fieldKs.turret.sentries[0].ammo == 120); // no enemy, no shot
+        for (int t = 0; t < seconds(1.0f); ++t) {
+            game.step({});
+            empty += countEv(game, EventKind::PlayerSentryDestroyed, 2);
         }
-        CHECK(spiel.zustand().feldKs.geschuetz.sentries.empty());
-        CHECK(leer == 1);
+        CHECK(game.state().fieldKs.turret.sentries.empty());
+        CHECK(empty == 1);
     }
 }
 
-TEST_CASE("KS Geschuetz: Gegner beschiessen die Sentry und zerstoeren sie") {
-    Werte w = *ladeTestWerte();
-    w.killstreaks.sentry.schaden = 0.0f; // das Geschütz soll den Gegner hier nicht erledigen
+TEST_CASE("KS Turret: enemies shoot at the Sentry and destroy it") {
+    Values w = *loadTestValues();
+    w.killstreaks.sentry.damage = 0.0f; // turret should not kill the enemy here
     w.killstreaks.sentry.hp = 90.0f;
-    w.killstreaks.sentry.schuss = 5000; // es schießt ohne Schaden; leer werden soll es hier nicht
-    const auto werte = std::make_shared<const Werte>(w);
-    Spiel spiel(offeneWellenKarteGeschuetz(), werte, 9, loadoutGeschuetz());
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    macheBereit(spiel, 0);
-    stelleSentryAufTest(spiel);
-    REQUIRE(spiel.zustand().feldKs.geschuetz.sentries.size() == 1);
-    spiel.versetzeSpieler({0.0f, 0.0f, -9.0f}, 0.0f); // der Spieler geht zurück, das Geschütz steht näher am Gegner
-    const int g = spiel.setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 12.0f}, PI);
+    w.killstreaks.sentry.ammo = 5000; // fires without damage; should not run empty here
+    const auto values = std::make_shared<const Values>(w);
+    Game game(openWaveMapTurret(), values, 9, loadoutTurret());
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    makeReady(game, 0);
+    deploySentryTest(game);
+    REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+    game.teleportPlayer({0.0f, 0.0f, -9.0f}, 0.0f); // player steps back, turret is closer to enemy
+    const int g = game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 12.0f}, PI);
     REQUIRE(g >= 0);
-    int kaputt = 0, gegnerSchuesse = 0;
+    int destroyed = 0, enemyShots = 0;
     float hpMin = 1.0e9f;
-    for (int t = 0; t < sekunden(30.0f) && kaputt == 0; ++t) {
-        spiel.schritt({});
-        kaputt += zaehleEv(spiel, EreignisArt::SpielerSentryKaputt, 1);
-        gegnerSchuesse += zaehleEv(spiel, EreignisArt::GegnerSchuss);
-        for (const SpielerSentry& se : spiel.zustand().feldKs.geschuetz.sentries) hpMin = std::min(hpMin, se.gesundheit);
+    for (int t = 0; t < seconds(30.0f) && destroyed == 0; ++t) {
+        game.step({});
+        destroyed += countEv(game, EventKind::PlayerSentryDestroyed, 1);
+        enemyShots += countEv(game, EventKind::EnemyShot);
+        for (const PlayerSentry& se : game.state().fieldKs.turret.sentries) hpMin = std::min(hpMin, se.health);
     }
-    MESSAGE("Gegner-Schüsse bis zur Zerstörung: " << gegnerSchuesse);
-    CHECK(kaputt == 1);
-    CHECK(spiel.zustand().feldKs.geschuetz.sentries.empty());
+    MESSAGE("Enemy shots until destruction: " << enemyShots);
+    CHECK(destroyed == 1);
+    CHECK(game.state().fieldKs.turret.sentries.empty());
     CHECK(hpMin < 90.0f);
 }
 
-TEST_CASE("KS Geschuetz: kein Platz vor dem Spieler = nichts verbraucht, HUD-Hinweis; nur ein Geschuetz je Spieler") {
-    const auto werte = ladeTestWerte();
-    Karte k = offeneWellenKarteGeschuetz();
-    k.bloecke.push_back(wandBlock({0.0f, 2.0f, 1.0f}, {6.0f, 4.0f, 0.4f})); // Wand 0,8 m vor dem Spieler
-    Spiel spiel(k, werte, 11, loadoutGeschuetz());
-    spiel.setzeUnverwundbar(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    macheBereit(spiel, 0);
-    spiel.schritt({});
-    CHECK_FALSE(spiel.zustand().spieler.ksGeschuetz.sentryVorschau); // noch nicht ausgewählt -> kein Ring
-    spiel.schritt({TASTE_STREAK_1, 0.0f, 0.0f});
-    CHECK(spiel.zustand().spieler.ksGeschuetz.sentryVorschau);
-    CHECK_FALSE(spiel.zustand().spieler.ksGeschuetz.vorschauFrei); // Vorschau zeigt rot
-    spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
-    CHECK(spiel.zustand().feldKs.geschuetz.sentries.empty());
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) != 0u); // nicht verbraucht
-    CHECK(spiel.zustand().spieler.ksGeschuetz.sentryVorschau);     // bleibt im Aufstell-Modus
-    CHECK(spiel.zustand().spieler.ksGeschuetz.hinweis == KS_GESCHUETZ_HINWEIS_KEIN_PLATZ);
-    for (int t = 0; t < sekunden(3.0f); ++t) spiel.schritt({});
-    CHECK(spiel.zustand().spieler.ksGeschuetz.hinweis == KS_GESCHUETZ_HINWEIS_KEINER);
+TEST_CASE("KS Turret: no space in front of player = nothing consumed, HUD hint; only one turret per player") {
+    const auto values = loadTestValues();
+    Map m = openWaveMapTurret();
+    m.blocks.push_back(wallBlock({0.0f, 2.0f, 1.0f}, {6.0f, 4.0f, 0.4f})); // Wall 0.8 m in front of player
+    Game game(m, values, 11, loadoutTurret());
+    game.setInvulnerable(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    makeReady(game, 0);
+    game.step({});
+    CHECK_FALSE(game.state().player.ksTurret.sentryPreview); // not selected yet -> no ring
+    game.step({BTN_STREAK_1, 0.0f, 0.0f});
+    CHECK(game.state().player.ksTurret.sentryPreview);
+    CHECK_FALSE(game.state().player.ksTurret.previewClear); // preview shows red
+    game.step({BTN_FIRE, 0.0f, 0.0f});
+    CHECK(game.state().fieldKs.turret.sentries.empty());
+    CHECK((game.state().player.streakReadyMask & 1u) != 0u); // not consumed
+    CHECK(game.state().player.ksTurret.sentryPreview);     // stays in placement mode
+    CHECK(game.state().player.ksTurret.hint == KS_TURRET_HINT_NO_SPACE);
+    for (int t = 0; t < seconds(3.0f); ++t) game.step({});
+    CHECK(game.state().player.ksTurret.hint == KS_TURRET_HINT_NONE);
 
-    // Umdrehen (Blick nach -Z, dort ist Platz): jetzt klappt [LMB] direkt aus dem Aufstell-Modus.
-    spiel.schritt({0u, PI, 0.0f});
-    CHECK(spiel.zustand().spieler.ksGeschuetz.vorschauFrei);
-    spiel.schritt({TASTE_FEUERN, PI, 0.0f});
-    REQUIRE(spiel.zustand().feldKs.geschuetz.sentries.size() == 1);
-    CHECK(spiel.zustand().feldKs.geschuetz.sentries[0].ort.z < -1.0f);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) == 0u);
-    CHECK_FALSE(spiel.zustand().spieler.ksGeschuetz.sentryVorschau);
+    // Turn around (facing -Z, there is space): now [LMB] works directly from placement mode.
+    game.step({0u, PI, 0.0f});
+    CHECK(game.state().player.ksTurret.previewClear);
+    game.step({BTN_FIRE, PI, 0.0f});
+    REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+    CHECK(game.state().fieldKs.turret.sentries[0].pos.z < -1.0f);
+    CHECK((game.state().player.streakReadyMask & 1u) == 0u);
+    CHECK_FALSE(game.state().player.ksTurret.sentryPreview);
 
-    // Zweites Geschütz, solange das erste arbeitet: nicht verbraucht, kein Aufstell-Modus, Hinweis „steht noch“.
-    macheBereit(spiel, 0);
-    spiel.schritt({0u, PI, 0.0f});
-    spiel.schritt({TASTE_STREAK_1, PI, 0.0f});
-    CHECK(spiel.zustand().feldKs.geschuetz.sentries.size() == 1);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) != 0u);
-    CHECK_FALSE(spiel.zustand().spieler.ksGeschuetz.sentryVorschau);
-    CHECK(spiel.zustand().spieler.ksGeschuetz.hinweis == KS_GESCHUETZ_HINWEIS_STEHT_NOCH);
+    // Second turret while first is still working: not consumed, no placement mode, hint "already placed".
+    makeReady(game, 0);
+    game.step({0u, PI, 0.0f});
+    game.step({BTN_STREAK_1, PI, 0.0f});
+    CHECK(game.state().fieldKs.turret.sentries.size() == 1);
+    CHECK((game.state().player.streakReadyMask & 1u) != 0u);
+    CHECK_FALSE(game.state().player.ksTurret.sentryPreview);
+    CHECK(game.state().player.ksTurret.hint == KS_TURRET_HINT_ALREADY_PLACED);
 }
 
-TEST_CASE("KS Geschuetz: Jaeger-Drohnen waehlen nach Prioritaet (HVT, Sniper, Grenadier, Boss) je ein anderes Ziel") {
-    const auto werte = ladeTestWerte();
-    Spiel spiel(offeneWellenKarteGeschuetz(), werte, 21, loadoutGeschuetz());
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    const int nah = spiel.setzeGegner(GegnerTyp::Soldat, {-3.0f, 0.0f, 7.0f}, PI);     // am nächsten, normal
-    const int hvt = spiel.setzeGegner(GegnerTyp::Soldat, {4.0f, 0.0f, 11.0f}, PI);     // wird HVT
-    const int sniper = spiel.setzeGegner(GegnerTyp::Sniper, {-9.0f, 0.0f, 18.0f}, PI);
-    const int grenadier = spiel.setzeGegner(GegnerTyp::Grenadier, {10.0f, 0.0f, 17.0f}, PI);
-    const int boss = spiel.setzeGegner(GegnerTyp::Juggernaut, {0.0f, 0.0f, 16.0f}, PI);
-    for (int g : {nah, hvt, sniper, grenadier, boss}) {
+TEST_CASE("KS Turret: Hunter Drones pick different targets by priority (HVT, Sniper, Grenadier, Boss)") {
+    const auto values = loadTestValues();
+    Game game(openWaveMapTurret(), values, 21, loadoutTurret());
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    const int nearEnemy = game.spawnEnemy(EnemyType::Soldier, {-3.0f, 0.0f, 7.0f}, PI);     // closest, normal
+    const int hvt = game.spawnEnemy(EnemyType::Soldier, {4.0f, 0.0f, 11.0f}, PI);           // becomes HVT
+    const int sniper = game.spawnEnemy(EnemyType::Sniper, {-9.0f, 0.0f, 18.0f}, PI);
+    const int grenadier = game.spawnEnemy(EnemyType::Grenadier, {10.0f, 0.0f, 17.0f}, PI);
+    const int boss = game.spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 16.0f}, PI);
+    for (int g : {nearEnemy, hvt, sniper, grenadier, boss}) {
         REQUIRE(g >= 0);
-        blende(spiel, g);
+        blindEnemy(game, g);
     }
-    spiel.testSetzeMiniAuftrag(MiniAuftragArt::Hvt, spiel.zustand().soldaten[static_cast<std::size_t>(hvt)].figur.pos, hvt,
-                               60.0f);
-    macheBereit(spiel, 1);
-    drueckeTaste(spiel, TASTE_STREAK_2);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 2u) == 0u);
+    game.testSetMiniObjective(MiniContractKind::Hvt, game.state().soldiers[static_cast<std::size_t>(hvt)].figure.pos, hvt,
+                             60.0f);
+    makeReady(game, 1);
+    pressKey(game, BTN_STREAK_2);
+    CHECK((game.state().player.streakReadyMask & 2u) == 0u);
 
-    std::map<std::uint16_t, int> erstesZiel; // Drohnen-id -> erstes Ziel
-    std::vector<std::uint16_t> reihenfolge;
-    int starts = 0;
-    starts += zaehleEv(spiel, EreignisArt::JaegerDrohneStart);
-    for (int t = 0; t < sekunden(1.4f); ++t) {
-        spiel.schritt({});
-        starts += zaehleEv(spiel, EreignisArt::JaegerDrohneStart);
-        for (const JaegerDrohne& d : spiel.zustand().feldKs.geschuetz.drohnen) {
-            if (std::find(reihenfolge.begin(), reihenfolge.end(), d.id) == reihenfolge.end()) reihenfolge.push_back(d.id);
-            if (d.zielGegner >= 0 && !erstesZiel.count(d.id)) erstesZiel[d.id] = d.zielGegner;
+    std::map<std::uint16_t, int> firstTarget; // drone id -> first target
+    std::vector<std::uint16_t> order;
+    int launches = 0;
+    launches += countEv(game, EventKind::HunterDroneLaunch);
+    for (int t = 0; t < seconds(1.4f); ++t) {
+        game.step({});
+        launches += countEv(game, EventKind::HunterDroneLaunch);
+        for (const HunterDrone& d : game.state().fieldKs.turret.drones) {
+            if (std::find(order.begin(), order.end(), d.id) == order.end()) order.push_back(d.id);
+            if (d.targetEnemy >= 0 && !firstTarget.count(d.id)) firstTarget[d.id] = d.targetEnemy;
         }
     }
-    CHECK(starts == 3);
-    REQUIRE(reihenfolge.size() == 3);
-    REQUIRE(erstesZiel.size() == 3);
-    CHECK(erstesZiel[reihenfolge[0]] == hvt);
-    CHECK(erstesZiel[reihenfolge[1]] == sniper);
-    CHECK(erstesZiel[reihenfolge[2]] == grenadier);
+    CHECK(launches == 3);
+    REQUIRE(order.size() == 3);
+    REQUIRE(firstTarget.size() == 3);
+    CHECK(firstTarget[order[0]] == hvt);
+    CHECK(firstTarget[order[1]] == sniper);
+    CHECK(firstTarget[order[2]] == grenadier);
 
-    // Ohne HVT: Sniper, Grenadier, dann der Boss (Juggernaut) vor dem nahen normalen Soldaten.
-    Spiel spiel2(offeneWellenKarteGeschuetz(), werte, 22, loadoutGeschuetz());
-    spiel2.setzeUnverwundbar(true);
-    spiel2.setzeGegnerStehen(true);
-    spiel2.stoppeWellen();
-    spiel2.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    const int n2 = spiel2.setzeGegner(GegnerTyp::Soldat, {-3.0f, 0.0f, 7.0f}, PI);
-    const int s2 = spiel2.setzeGegner(GegnerTyp::Sniper, {-9.0f, 0.0f, 18.0f}, PI);
-    const int g2 = spiel2.setzeGegner(GegnerTyp::Grenadier, {10.0f, 0.0f, 17.0f}, PI);
-    const int b2 = spiel2.setzeGegner(GegnerTyp::Juggernaut, {0.0f, 0.0f, 22.0f}, PI);
-    for (int g : {n2, s2, g2, b2}) blende(spiel2, g);
-    macheBereit(spiel2, 1);
-    drueckeTaste(spiel2, TASTE_STREAK_2);
-    std::set<int> ziele;
-    for (int t = 0; t < sekunden(1.4f); ++t) {
-        spiel2.schritt({});
-        for (const JaegerDrohne& d : spiel2.zustand().feldKs.geschuetz.drohnen) {
-            if (d.zielGegner >= 0) ziele.insert(d.zielGegner);
+    // Without HVT: Sniper, Grenadier, then Boss (Juggernaut) before the close normal soldier.
+    Game game2(openWaveMapTurret(), values, 22, loadoutTurret());
+    game2.setInvulnerable(true);
+    game2.setEnemiesStandStill(true);
+    game2.stopWaves();
+    game2.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    const int n2 = game2.spawnEnemy(EnemyType::Soldier, {-3.0f, 0.0f, 7.0f}, PI);
+    const int s2 = game2.spawnEnemy(EnemyType::Sniper, {-9.0f, 0.0f, 18.0f}, PI);
+    const int g2 = game2.spawnEnemy(EnemyType::Grenadier, {10.0f, 0.0f, 17.0f}, PI);
+    const int b2 = game2.spawnEnemy(EnemyType::Juggernaut, {0.0f, 0.0f, 22.0f}, PI);
+    for (int g : {n2, s2, g2, b2}) blindEnemy(game2, g);
+    makeReady(game2, 1);
+    pressKey(game2, BTN_STREAK_2);
+    std::set<int> targets;
+    for (int t = 0; t < seconds(1.4f); ++t) {
+        game2.step({});
+        for (const HunterDrone& d : game2.state().fieldKs.turret.drones) {
+            if (d.targetEnemy >= 0) targets.insert(d.targetEnemy);
         }
     }
-    CHECK(ziele.count(s2) == 1);
-    CHECK(ziele.count(g2) == 1);
-    CHECK(ziele.count(b2) == 1);
-    CHECK(ziele.count(n2) == 0);
+    CHECK(targets.count(s2) == 1);
+    CHECK(targets.count(g2) == 1);
+    CHECK(targets.count(b2) == 1);
+    CHECK(targets.count(n2) == 0);
 }
 
-TEST_CASE("KS Geschuetz: Drohnen-Kills zaehlen als Killstreak, Spieler nehmen keinen Explosionsschaden") {
-    const auto werte = ladeTestWerte();
-    Spiel spiel(offeneWellenKarteGeschuetz(), werte, 31, loadoutGeschuetz());
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    // Gegner 3 m vor dem Spieler: Der Spieler steht im Sprengradius (4,5 m).
-    const int g = spiel.setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 3.0f}, PI);
+TEST_CASE("KS Turret: drone kills count as killstreak, players take no explosion damage") {
+    const auto values = loadTestValues();
+    Game game(openWaveMapTurret(), values, 31, loadoutTurret());
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    // Enemy 3 m in front of player: player stands inside blast radius (4.5 m).
+    const int g = game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 3.0f}, PI);
     REQUIRE(g >= 0);
-    blende(spiel, g);
-    const float hp = spiel.zustand().spieler.gesundheit;
-    const float panzer = spiel.zustand().spieler.panzerung;
-    macheBereit(spiel, 1);
-    drueckeTaste(spiel, TASTE_STREAK_2);
-    int kills = 0, explosionen = 0, drohnenExplosionen = 0, feedArt = -2;
-    for (int t = 0; t < sekunden(3.0f); ++t) {
-        spiel.schritt({});
-        const int neu = killstreakKills(spiel);
-        kills += neu;
-        if (neu > 0) feedArt = spiel.zustand().anzeige.killFeed.back().waffe; // Integration: Kill-Feed-Symbol
-        explosionen += zaehleEv(spiel, EreignisArt::Explosion, EXPLOSION_JAEGERDROHNE);
-        drohnenExplosionen += zaehleEv(spiel, EreignisArt::JaegerDrohneExplosion);
+    blindEnemy(game, g);
+    const float hp = game.state().player.health;
+    const float armor = game.state().player.armor;
+    makeReady(game, 1);
+    pressKey(game, BTN_STREAK_2);
+    int kills = 0, explosions = 0, droneExplosions = 0, feedKind = -2;
+    for (int t = 0; t < seconds(3.0f); ++t) {
+        game.step({});
+        const int newlyKilled = killstreakKillsCount(game);
+        kills += newlyKilled;
+        if (newlyKilled > 0) feedKind = game.state().hud.killFeed.back().weapon; // Integration: kill feed icon
+        explosions += countEv(game, EventKind::Explosion, EXPLOSION_HUNTER_DRONE);
+        droneExplosions += countEv(game, EventKind::HunterDroneExplosion);
     }
-    CHECK_FALSE(spiel.zustand().soldaten[static_cast<std::size_t>(g)].lebt);
+    CHECK_FALSE(game.state().soldiers[static_cast<std::size_t>(g)].alive);
     CHECK(kills == 1);
-    CHECK(feedArt == static_cast<int>(KillstreakArt::JaegerDrohnen)); // Kill-Feed zeigt „streak_drohnen“
-    CHECK(explosionen >= 1);
-    CHECK(drohnenExplosionen == explosionen);
-    CHECK(spiel.zustand().spieler.killstreak == 0); // zählt nicht für die Serie
-    CHECK(spiel.zustand().spieler.gesundheit == doctest::Approx(hp));
-    CHECK(spiel.zustand().spieler.panzerung == doctest::Approx(panzer));
+    CHECK(feedKind == static_cast<int>(KillstreakKind::HunterDrones)); // Kill feed shows "streak_drohnen"
+    CHECK(explosions >= 1);
+    CHECK(droneExplosions == explosions);
+    CHECK(game.state().player.killstreak == 0); // does not count for streak
+    CHECK(game.state().player.health == doctest::Approx(hp));
+    CHECK(game.state().player.armor == doctest::Approx(armor));
 }
 
 namespace {
 
-// Lässt eine einzelne Drohne von `start` aus einen Gegner bei `ziel` in der Industriekarte jagen. Prüft jeden Takt,
-// dass die Drohne nicht durch eine Wand geflogen ist. Liefert die Zeit bis zur Explosion (oder -1).
-float drohneJagtDrinnen(Vec3 start, float gier, Vec3 ziel, std::uint64_t saat, const char* name) {
-    Werte w = *ladeTestWerte();
-    w.killstreaks.drohnen.anzahl = 1;
-    const auto werte = std::make_shared<const Werte>(w);
-    Spiel spiel(baueIndustriegelaende(), werte, saat, loadoutGeschuetz());
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler(start, gier);
-    const int g = spiel.setzeGegner(GegnerTyp::Soldat, ziel, 0.0f);
+// Lets a single drone hunt an enemy at `target` from `start` in the Industrial Site map. Checks every tick
+// that the drone did not fly through a wall. Returns time until explosion (or -1).
+float droneHuntsIndoors(Vec3 start, float yaw, Vec3 target, std::uint64_t seed, const char* name) {
+    Values w = *loadTestValues();
+    w.killstreaks.drones.count = 1;
+    const auto values = std::make_shared<const Values>(w);
+    Game game(buildIndustrialMap(), values, seed, loadoutTurret());
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    game.teleportPlayer(start, yaw);
+    const int g = game.spawnEnemy(EnemyType::Soldier, target, 0.0f);
     REQUIRE(g >= 0);
-    blende(spiel, g);
-    const Vec3 brust = spiel.zustand().soldaten[static_cast<std::size_t>(g)].figur.pos + Vec3{0.0f, 1.15f, 0.0f};
-    // Kein direkter Blick vom Start aufs Ziel: Die Drohne muss um Wände herum.
+    blindEnemy(game, g);
+    const Vec3 chest = game.state().soldiers[static_cast<std::size_t>(g)].figure.pos + Vec3{0.0f, 1.15f, 0.0f};
+    // No direct line of sight from start to target: the drone must go around walls.
     {
         const Vec3 a = start + Vec3{0.0f, 1.4f, 0.0f};
-        const Vec3 d = brust - a;
-        const StrahlTreffer t = spiel.physik().strahl(a, normiert(d), laenge(d), true);
-        CHECK_MESSAGE(t.getroffen, "Innenraum " << std::string(name) << ": Ziel ist direkt zu sehen");
+        const Vec3 d = chest - a;
+        const RayHit t = game.physics().raycast(a, normalized(d), length(d), true);
+        CHECK_MESSAGE(t.hit, "Indoor " << std::string(name) << ": target is directly visible");
     }
-    macheBereit(spiel, 1);
-    drueckeTaste(spiel, TASTE_STREAK_2, gier);
-    std::map<std::uint16_t, Vec3> vorher;
-    int durchWand = 0;
-    float bisExplosion = -1.0f;
-    Vec3 explosionsOrt;
-    float wegLaenge = 0.0f;
-    for (int t = 0; t < sekunden(12.0f) && bisExplosion < 0.0f; ++t) {
-        spiel.schritt({0u, gier, 0.0f});
-        for (const JaegerDrohne& d : spiel.zustand().feldKs.geschuetz.drohnen) {
-            const auto it = vorher.find(d.id);
-            if (it != vorher.end()) {
-                const Vec3 s = d.ort - it->second;
-                const float l = laenge(s);
-                wegLaenge += l;
-                if (l > 1.0e-4f && spiel.physik().strahl(it->second, s * (1.0f / l), l, true).getroffen) ++durchWand;
+    makeReady(game, 1);
+    pressKey(game, BTN_STREAK_2, yaw);
+    std::map<std::uint16_t, Vec3> prevPos;
+    int throughWall = 0;
+    float untilExplosion = -1.0f;
+    Vec3 explosionPos;
+    float pathLength = 0.0f;
+    for (int t = 0; t < seconds(12.0f) && untilExplosion < 0.0f; ++t) {
+        game.step({0u, yaw, 0.0f});
+        for (const HunterDrone& d : game.state().fieldKs.turret.drones) {
+            const auto it = prevPos.find(d.id);
+            if (it != prevPos.end()) {
+                const Vec3 s = d.pos - it->second;
+                const float l = length(s);
+                pathLength += l;
+                if (l > 1.0e-4f && game.physics().raycast(it->second, s * (1.0f / l), l, true).hit) ++throughWall;
             }
-            vorher[d.id] = d.ort;
+            prevPos[d.id] = d.pos;
         }
-        for (const Ereignis& e : spiel.ereignisse()) {
-            if (e.art == EreignisArt::JaegerDrohneExplosion) {
-                bisExplosion = static_cast<float>(t) / 60.0f;
-                explosionsOrt = e.ort;
+        for (const Event& e : game.events()) {
+            if (e.kind == EventKind::HunterDroneExplosion) {
+                untilExplosion = static_cast<float>(t) / 60.0f;
+                explosionPos = e.pos;
             }
         }
     }
-    MESSAGE("Innenraum " << std::string(name) << ": Explosion nach " << bisExplosion << " s, Flugweg " << wegLaenge << " m, Abstand zum Ziel "
-                 << laenge(explosionsOrt - brust) << " m");
-    CHECK(durchWand == 0);
-    CHECK(bisExplosion > 0.0f);
-    CHECK(laenge(explosionsOrt - brust) <= w.killstreaks.drohnen.zuenderAbstand + 0.3f); // am Ziel, nicht steckengeblieben
-    CHECK_FALSE(spiel.zustand().soldaten[static_cast<std::size_t>(g)].lebt);
-    return bisExplosion;
+    MESSAGE("Indoor " << std::string(name) << ": explosion after " << untilExplosion << " s, flight path " << pathLength
+                      << " m, dist to target " << length(explosionPos - chest) << " m");
+    CHECK(throughWall == 0);
+    CHECK(untilExplosion > 0.0f);
+    CHECK(length(explosionPos - chest) <= w.killstreaks.drones.detonateDistance + 0.3f); // at target, not stuck
+    CHECK_FALSE(game.state().soldiers[static_cast<std::size_t>(g)].alive);
+    return untilExplosion;
 }
 
 } // namespace
 
-TEST_CASE("KS Geschuetz: Jaeger-Drohne findet ein Ziel im Innenraum (Buero, Lagerhalle) ohne steckenzubleiben") {
-    // Büro (x -54..-30, z -24..-8): Spieler draußen östlich, Gegner im westlichen Raum des Erdgeschosses hinter der
-    // Zwischenwand (x = -42, zwei Türen).
-    const float buero = drohneJagtDrinnen({-26.0f, 0.0f, -12.0f}, -0.5f * PI, {-50.0f, 0.0f, -10.0f}, 41, "Büro");
-    CHECK(buero < 8.0f);
-    // Büro, 1. Stock (über die Treppe): Gegner oben im Ostteil.
-    const float stock = drohneJagtDrinnen({-26.0f, 0.0f, -12.0f}, -0.5f * PI, {-36.0f, 3.5f, -20.0f}, 42, "Büro 1. Stock");
-    CHECK(stock < 10.0f);
-    // Lagerhalle (x -24..16, z -39..-15): Spieler draußen vor dem Südtor, Gegner hinter den Regalen.
-    const float halle = drohneJagtDrinnen({-6.0f, 0.0f, -8.0f}, PI, {-12.0f, 0.0f, -27.5f}, 43, "Lagerhalle");
-    CHECK(halle < 8.0f);
+TEST_CASE("KS Turret: Hunter Drone finds an indoor target (Office, Warehouse) without getting stuck") {
+    // Office (x -54..-30, z -24..-8): player outside east, enemy in west room of ground floor behind
+    // partition wall (x = -42, two doors).
+    const float office = droneHuntsIndoors({-26.0f, 0.0f, -12.0f}, -0.5f * PI, {-50.0f, 0.0f, -10.0f}, 41, "Office");
+    CHECK(office < 8.0f);
+    // Office, 1st floor (via stairs): enemy upstairs in east wing.
+    const float upstairs = droneHuntsIndoors({-26.0f, 0.0f, -12.0f}, -0.5f * PI, {-36.0f, 3.5f, -20.0f}, 42, "Office 1st Floor");
+    CHECK(upstairs < 10.0f);
+    // Warehouse (x -24..16, z -39..-15): player outside south gate, enemy behind shelves.
+    const float warehouse = droneHuntsIndoors({-6.0f, 0.0f, -8.0f}, PI, {-12.0f, 0.0f, -27.5f}, 43, "Warehouse");
+    CHECK(warehouse < 8.0f);
 }
 
-TEST_CASE("KS Geschuetz: Koop-Spielkern – Sentry eines Mitspielers (nicht Platz 0) bucht Kills fuer ihren Besitzer") {
-    auto w = std::make_shared<Werte>(*ladeTestWerte());
+TEST_CASE("KS Turret: co-op core - Sentry of a teammate (not slot 0) credits kills to its owner") {
+    auto w = std::make_shared<Values>(*loadTestValues());
     w->killstreaks.sentry.kills = 1;
     w->killstreaks.uavKills = 30;
-    Loadout lo = loadoutGeschuetz();
-    Spiel spiel(baueIndustriegelaende(), w, 4712, lo);
-    spiel.aktiviereKoop(true);
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(1, "Kumpel", lo));
-    spiel.stoppeWellen();
-    std::array<bool, MAX_KOOP_SPIELER> aktiv{};
-    aktiv[0] = aktiv[1] = true;
-    std::array<Eingabe, MAX_KOOP_SPIELER> e{};
-    e[0].gier = e[1].gier = PI;
-    spiel.schrittKoop(e, aktiv);
-    const Vec3 o1 = spiel.zustandFuerSpieler(1).spieler.ort;
+    Loadout lo = loadoutTurret();
+    Game game(buildIndustrialMap(), w, 4712, lo);
+    game.enableCoop(true);
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    REQUIRE(game.addCoopPlayer(0, "Ammar", lo));
+    REQUIRE(game.addCoopPlayer(1, "Buddy", lo));
+    game.stopWaves();
+    std::array<bool, MAX_COOP_PLAYERS> active{};
+    active[0] = active[1] = true;
+    std::array<Input, MAX_COOP_PLAYERS> e{};
+    e[0].yaw = e[1].yaw = PI;
+    game.stepCoop(e, active);
+    const Vec3 o1 = game.stateForPlayer(1).player.pos;
 
-    // Ein eigener Messer-Kill von Platz 1 -> Sentry bereit.
-    const int g0 = spiel.setzeGegner(GegnerTyp::Soldat, o1 + Vec3{0.0f, 0.0f, -1.15f}, 0.0f);
+    // One own knife kill by slot 1 -> Sentry ready.
+    const int g0 = game.spawnEnemy(EnemyType::Soldier, o1 + Vec3{0.0f, 0.0f, -1.15f}, 0.0f);
     REQUIRE(g0 >= 0);
-    e[1].tasten = TASTE_MESSER;
-    spiel.schrittKoop(e, aktiv);
-    e[1].tasten = 0;
-    for (int t = 0; t < static_cast<int>(w->messer.dauer * 60.0f) + 6; ++t) spiel.schrittKoop(e, aktiv);
-    REQUIRE(spiel.zustandFuerSpieler(1).spieler.killstreak == 1);
-    REQUIRE((spiel.zustandFuerSpieler(1).spieler.streakBereitMaske & 1u) != 0u);
-    CHECK_FALSE(spiel.zustandFuerSpieler(1).spieler.ksGeschuetz.sentryVorschau);
+    e[1].buttons = BTN_KNIFE;
+    game.stepCoop(e, active);
+    e[1].buttons = 0;
+    for (int t = 0; t < static_cast<int>(w->knife.duration * 60.0f) + 6; ++t) game.stepCoop(e, active);
+    REQUIRE(game.stateForPlayer(1).player.killstreak == 1);
+    REQUIRE((game.stateForPlayer(1).player.streakReadyMask & 1u) != 0u);
+    CHECK_FALSE(game.stateForPlayer(1).player.ksTurret.sentryPreview);
 
-    e[1].tasten = TASTE_STREAK_1;
-    spiel.schrittKoop(e, aktiv);
-    CHECK(spiel.zustandFuerSpieler(1).spieler.ksGeschuetz.sentryVorschau);
-    e[1].tasten = TASTE_FEUERN;
-    spiel.schrittKoop(e, aktiv);
-    e[1].tasten = 0;
-    REQUIRE(spiel.zustand().feldKs.geschuetz.sentries.size() == 1);
-    const SpielerSentry se = spiel.zustand().feldKs.geschuetz.sentries[0];
-    CHECK(se.besitzer == 1);
-    CHECK((spiel.zustandFuerSpieler(1).spieler.streakBereitMaske & 1u) == 0u);
+    e[1].buttons = BTN_STREAK_1;
+    game.stepCoop(e, active);
+    CHECK(game.stateForPlayer(1).player.ksTurret.sentryPreview);
+    e[1].buttons = BTN_FIRE;
+    game.stepCoop(e, active);
+    e[1].buttons = 0;
+    REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+    const PlayerSentry se = game.state().fieldKs.turret.sentries[0];
+    CHECK(se.owner == 1);
+    CHECK((game.stateForPlayer(1).player.streakReadyMask & 1u) == 0u);
 
-    // Kein Gegner, nur Mitspieler vor dem Geschütz: Es schießt nicht auf Spieler.
-    for (int t = 0; t < sekunden(3.0f); ++t) {
-        spiel.schrittKoop(e, aktiv);
-        CHECK(zaehleEv(spiel, EreignisArt::SpielerSentrySchuss) == 0);
+    // No enemy, only teammates in front of turret: it does not shoot at players.
+    for (int t = 0; t < seconds(3.0f); ++t) {
+        game.stepCoop(e, active);
+        CHECK(countEv(game, EventKind::PlayerSentryShot) == 0);
     }
-    REQUIRE(spiel.zustand().feldKs.geschuetz.sentries.size() == 1);
-    CHECK(spiel.zustand().feldKs.geschuetz.sentries[0].zielGegner == -1);
+    REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+    CHECK(game.state().fieldKs.turret.sentries[0].targetEnemy == -1);
 
-    // Gegner vor das Geschütz: Kill für Platz 1, Quelle Killstreak, Serie bleibt bei 1.
-    const int g1 = spiel.setzeGegner(GegnerTyp::Soldat, freierZielPlatz(spiel, se, 10.0f), 0.0f);
+    // Enemy in front of turret: kill for slot 1, source Killstreak, streak stays at 1.
+    const int g1 = game.spawnEnemy(EnemyType::Soldier, freeTargetSpot(game, se, 10.0f), 0.0f);
     REQUIRE(g1 >= 0);
-    int kills1 = 0, killsAndere = 0;
-    for (int t = 0; t < sekunden(5.0f); ++t) {
-        spiel.schrittKoop(e, aktiv);
-        for (const FortschrittsEreignis& fe : spiel.fortschrittsEreignisse()) {
-            if (fe.art != FortschrittsEreignis::Art::Kill) continue;
-            if (fe.quelle == KillQuelle::Killstreak && fe.spieler == 1) ++kills1;
-            else ++killsAndere;
+    int kills1 = 0, killsOther = 0;
+    for (int t = 0; t < seconds(5.0f); ++t) {
+        game.stepCoop(e, active);
+        for (const ProgressEvent& fe : game.progressEvents()) {
+            if (fe.kind != ProgressEvent::Kind::Kill) continue;
+            if (fe.source == KillSource::Killstreak && fe.player == 1) ++kills1;
+            else ++killsOther;
         }
     }
     CHECK(kills1 == 1);
-    CHECK(killsAndere == 0);
-    CHECK(spiel.zustandFuerSpieler(1).spieler.killstreak == 1);
+    CHECK(killsOther == 0);
+    CHECK(game.stateForPlayer(1).player.killstreak == 1);
 }
 
-TEST_CASE("KS Geschuetz: Jaeger-Drohnen nehmen eine Gruppe vor einem einzelnen nahen Gegner (prio_gruppe)") {
-    Werte w = *ladeTestWerte();
-    w.killstreaks.drohnen.anzahl = 1;
-    const auto werte = std::make_shared<const Werte>(w);
-    Spiel spiel(offeneWellenKarteGeschuetz(), werte, 23, loadoutGeschuetz());
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    const int allein = spiel.setzeGegner(GegnerTyp::Soldat, {-4.0f, 0.0f, 6.0f}, PI); // nah, aber allein
-    const int g1 = spiel.setzeGegner(GegnerTyp::Soldat, {5.0f, 0.0f, 20.0f}, PI);     // Gruppe weiter weg
-    const int g2 = spiel.setzeGegner(GegnerTyp::Soldat, {6.5f, 0.0f, 21.0f}, PI);
-    const int g3 = spiel.setzeGegner(GegnerTyp::Soldat, {4.0f, 0.0f, 21.5f}, PI);
-    for (int g : {allein, g1, g2, g3}) {
+TEST_CASE("KS Turret: Hunter Drones pick a group over a single close enemy (prio_group)") {
+    Values w = *loadTestValues();
+    w.killstreaks.drones.count = 1;
+    const auto values = std::make_shared<const Values>(w);
+    Game game(openWaveMapTurret(), values, 23, loadoutTurret());
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    const int alone = game.spawnEnemy(EnemyType::Soldier, {-4.0f, 0.0f, 6.0f}, PI); // close, but alone
+    const int g1 = game.spawnEnemy(EnemyType::Soldier, {5.0f, 0.0f, 20.0f}, PI);     // group farther away
+    const int g2 = game.spawnEnemy(EnemyType::Soldier, {6.5f, 0.0f, 21.0f}, PI);
+    const int g3 = game.spawnEnemy(EnemyType::Soldier, {4.0f, 0.0f, 21.5f}, PI);
+    for (int g : {alone, g1, g2, g3}) {
         REQUIRE(g >= 0);
-        blende(spiel, g);
+        blindEnemy(game, g);
     }
-    REQUIRE(werte->killstreaks.drohnen.prioGruppe > 1.0f);
-    macheBereit(spiel, 1);
-    drueckeTaste(spiel, TASTE_STREAK_2);
-    int erstesZiel = -1;
+    REQUIRE(values->killstreaks.drones.prioGroup > 1.0f);
+    makeReady(game, 1);
+    pressKey(game, BTN_STREAK_2);
+    int firstTarget = -1;
     int kills = 0;
-    for (int t = 0; t < sekunden(4.0f); ++t) {
-        spiel.schritt({});
-        kills += killstreakKills(spiel);
-        for (const JaegerDrohne& d : spiel.zustand().feldKs.geschuetz.drohnen) {
-            if (erstesZiel < 0 && d.zielGegner >= 0) erstesZiel = d.zielGegner;
+    for (int t = 0; t < seconds(4.0f); ++t) {
+        game.step({});
+        kills += killstreakKillsCount(game);
+        for (const HunterDrone& d : game.state().fieldKs.turret.drones) {
+            if (firstTarget < 0 && d.targetEnemy >= 0) firstTarget = d.targetEnemy;
         }
     }
-    CHECK((erstesZiel == g1 || erstesZiel == g2 || erstesZiel == g3));
-    CHECK(spiel.zustand().soldaten[static_cast<std::size_t>(allein)].lebt);
-    MESSAGE("Gruppe: eine Drohne erledigt " << kills << " von 3 Gegnern der Gruppe");
-    CHECK(kills >= 2); // eine Drohne trifft mehrere in der Gruppe
+    CHECK((firstTarget == g1 || firstTarget == g2 || firstTarget == g3));
+    CHECK(game.state().soldiers[static_cast<std::size_t>(alone)].alive);
+    MESSAGE("Group: one drone eliminates " << kills << " of 3 enemies in the group");
+    CHECK(kills >= 2); // one drone hits multiple in the group
 }
 
 namespace {
 
-// Ein Netz-Client für den Koop-Test: verbindet sich, meldet sich bereit, merkt sich Snapshot, FeldKsWelt und Ereignisse.
+// A NetClient for the co-op test: connects, readies up, tracks Snapshot, FieldKsWorld, and events.
 struct TestClient {
-    NetzClient netz;
+    NetClient net;
     std::string name;
-    bool runde = false;
-    int platz = -1;
-    bool hatSnapshot = false;
-    PaketSnapshot letzter;
-    PaketFeldKsWelt feldKs;
-    int feldKsPakete = 0;
-    int sentrySchuesse = 0, sentryAufbau = 0, drohnenStarts = 0, drohnenExplosionen = 0;
-    bool sahFremdesGeschuetz = false, sahFremdeDrohne = false, eigenerBlockGesetzt = false;
-    std::vector<NetzClient::Nachricht> msgs;
+    bool round = false;
+    int slot = -1;
+    bool hasSnapshot = false;
+    PacketSnapshot latest;
+    PacketFieldKsWorld fieldKs;
+    int fieldKsPackets = 0;
+    int sentryShots = 0, sentryDeploy = 0, droneLaunches = 0, droneExplosions = 0;
+    bool sawForeignTurret = false, sawForeignDrone = false, ownBlockSet = false;
+    std::vector<NetClient::Message> msgs;
 
-    void verarbeite() {
-        netz.aktualisiere(msgs);
+    void process() {
+        net.poll(msgs);
         for (const auto& msg : msgs) {
-            if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
-                PaketHallo h;
+            if (msg.kind == NetClient::Message::Kind::Connected) {
+                PacketHello h;
                 h.name = name;
                 h.loadoutText = "primary=assault_rifle;killstreaks=sentry,drones,uav";
-                netz.sende(packeHallo(h), true);
-            } else if (msg.art == NetzClient::Nachricht::Art::Paket) {
-                if (msg.paketArt == PaketArt::Willkommen) {
-                    PaketWillkommen wk;
-                    REQUIRE(entpackeWillkommen(msg.daten.data(), msg.daten.size(), wk));
-                    REQUIRE(wk.angenommen);
-                    platz = wk.eigenerPlatz;
-                    PaketLobbyAktion a;
-                    a.bereit = true;
-                    netz.sende(packeLobbyAktion(a), true);
-                } else if (msg.paketArt == PaketArt::RundeStart) {
-                    runde = true;
-                } else if (msg.paketArt == PaketArt::Snapshot) {
-                    PaketSnapshot sn;
-                    if (entpackeSnapshot(msg.daten.data(), msg.daten.size(), sn)) {
-                        letzter = std::move(sn);
-                        hatSnapshot = true;
-                        if (hatKsGeschuetzSpieler(letzter.spieler.ksGeschuetz)) eigenerBlockGesetzt = true;
+                net.send(packHello(h), true);
+            } else if (msg.kind == NetClient::Message::Kind::Packet) {
+                if (msg.packetKind == PacketKind::Welcome) {
+                    PacketWelcome wk;
+                    REQUIRE(unpackWelcome(msg.data.data(), msg.data.size(), wk));
+                    REQUIRE(wk.accepted);
+                    slot = wk.ownSlot;
+                    PacketLobbyAction a;
+                    a.ready = true;
+                    net.send(packLobbyAction(a), true);
+                } else if (msg.packetKind == PacketKind::RoundStart) {
+                    round = true;
+                } else if (msg.packetKind == PacketKind::Snapshot) {
+                    PacketSnapshot sn;
+                    if (unpackSnapshot(msg.data.data(), msg.data.size(), sn)) {
+                        latest = std::move(sn);
+                        hasSnapshot = true;
+                        if (hasKsTurretPlayer(latest.player.ksTurret)) ownBlockSet = true;
                     }
-                } else if (msg.paketArt == PaketArt::FeldKsWelt) {
-                    PaketFeldKsWelt fk;
-                    if (entpackeFeldKsWelt(msg.daten.data(), msg.daten.size(), fk)) {
-                        feldKs = std::move(fk);
-                        ++feldKsPakete;
-                        for (const SpielerSentry& se : feldKs.welt.geschuetz.sentries) {
-                            if (se.besitzer != platz) sahFremdesGeschuetz = true;
+                } else if (msg.packetKind == PacketKind::FieldKsWorld) {
+                    PacketFieldKsWorld fk;
+                    if (unpackFieldKsWorld(msg.data.data(), msg.data.size(), fk)) {
+                        fieldKs = std::move(fk);
+                        ++fieldKsPackets;
+                        for (const PlayerSentry& se : fieldKs.world.turret.sentries) {
+                            if (se.owner != slot) sawForeignTurret = true;
                         }
-                        for (const JaegerDrohne& d : feldKs.welt.geschuetz.drohnen) {
-                            if (d.besitzer != platz && laenge(d.tempo) > 1.0f) sahFremdeDrohne = true;
+                        for (const HunterDrone& d : fieldKs.world.turret.drones) {
+                            if (d.owner != slot && length(d.vel) > 1.0f) sawForeignDrone = true;
                         }
                     }
-                } else if (msg.paketArt == PaketArt::EreignisPaket) {
-                    PaketEreignis ep;
-                    if (entpackeEreignis(msg.daten.data(), msg.daten.size(), ep)) {
-                        for (const Ereignis& ev : ep.ereignisse) {
-                            sentrySchuesse += ev.art == EreignisArt::SpielerSentrySchuss ? 1 : 0;
-                            sentryAufbau += ev.art == EreignisArt::SpielerSentryAufbau ? 1 : 0;
-                            drohnenStarts += ev.art == EreignisArt::JaegerDrohneStart ? 1 : 0;
-                            drohnenExplosionen += ev.art == EreignisArt::JaegerDrohneExplosion ? 1 : 0;
+                } else if (msg.packetKind == PacketKind::EventPacket) {
+                    PacketEvents ep;
+                    if (unpackEvent(msg.data.data(), msg.data.size(), ep)) {
+                        for (const Event& ev : ep.events) {
+                            sentryShots += ev.kind == EventKind::PlayerSentryShot ? 1 : 0;
+                            sentryDeploy += ev.kind == EventKind::PlayerSentryDeploy ? 1 : 0;
+                            droneLaunches += ev.kind == EventKind::HunterDroneLaunch ? 1 : 0;
+                            droneExplosions += ev.kind == EventKind::HunterDroneExplosion ? 1 : 0;
                         }
                     }
                 }
@@ -677,301 +677,301 @@ struct TestClient {
 
 } // namespace
 
-TEST_CASE("KS Geschuetz: echter Netz-Client gegen lokalen KoopServer – Besitzer und zweiter Client sehen Sentry, "
-          "Schuesse und Drohnen") {
-    auto w = std::make_shared<Werte>(*ladeTestWerte());
+TEST_CASE("KS Turret: real NetClient against local CoopServer - owner and second client see Sentry, "
+          "shots, and drones") {
+    auto w = std::make_shared<Values>(*loadTestValues());
     w->killstreaks.sentry.kills = 1;
-    w->killstreaks.drohnen.kills = 2;
+    w->killstreaks.drones.kills = 2;
     w->killstreaks.uavKills = 30;
 
-    KoopServer server(w, true);
-    std::string fehler;
-    constexpr std::uint16_t TEST_PORT = 27973; // Port der Gruppe „geschuetz“
-    REQUIRE_MESSAGE(server.starte(TEST_PORT, &fehler), fehler);
-    // „zweiter“ ist der andere Client (nicht der Besitzer); er spielt nur mit und schaut zu.
-    TestClient besitzer, zweiter;
-    besitzer.name = "Ammar";
-    zweiter.name = "Kumpel";
-    REQUIRE_MESSAGE(besitzer.netz.verbinde("127.0.0.1", TEST_PORT, &fehler), fehler);
-    REQUIRE_MESSAGE(zweiter.netz.verbinde("127.0.0.1", TEST_PORT, &fehler), fehler);
+    CoopServer server(w, true);
+    std::string error;
+    constexpr std::uint16_t TEST_PORT = 27973; // Port for group "geschuetz"
+    REQUIRE_MESSAGE(server.start(TEST_PORT, &error), error);
+    // "second" is the other client (not the owner); they just play along and watch.
+    TestClient owner, second;
+    owner.name = "Ammar";
+    second.name = "Buddy";
+    REQUIRE_MESSAGE(owner.net.connect("127.0.0.1", TEST_PORT, &error), error);
+    REQUIRE_MESSAGE(second.net.connect("127.0.0.1", TEST_PORT, &error), error);
 
     std::uint32_t seq = 1;
-    const float gier = PI;
-    auto takt = [&](std::uint32_t tasten) {
-        for (TestClient* c : {&besitzer, &zweiter}) {
-            if (!c->runde) continue;
-            PaketClientEingabe ce;
+    const float yaw = PI;
+    auto tick = [&](std::uint32_t keys) {
+        for (TestClient* c : {&owner, &second}) {
+            if (!c->round) continue;
+            PacketClientInput ce;
             ce.seq = seq;
-            ce.eingabe.tasten = c == &besitzer ? tasten : 0u;
-            ce.eingabe.gier = gier;
-            c->netz.sende(packeClientEingabe(ce), false);
+            ce.input.buttons = c == &owner ? keys : 0u;
+            ce.input.yaw = yaw;
+            c->net.send(packClientInput(ce), false);
         }
         ++seq;
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        server.schritt();
-        besitzer.verarbeite();
-        zweiter.verarbeite();
+        server.step();
+        owner.process();
+        second.process();
     };
 
-    for (int i = 0; i < 600 && !(besitzer.runde && zweiter.runde && besitzer.hatSnapshot && zweiter.hatSnapshot); ++i) {
-        takt(0);
+    for (int i = 0; i < 600 && !(owner.round && second.round && owner.hasSnapshot && second.hasSnapshot); ++i) {
+        tick(0);
     }
-    REQUIRE(besitzer.runde);
-    REQUIRE(zweiter.runde);
-    REQUIRE(besitzer.platz >= 0);
-    REQUIRE(zweiter.platz >= 0);
-    REQUIRE(besitzer.platz != zweiter.platz);
+    REQUIRE(owner.round);
+    REQUIRE(second.round);
+    REQUIRE(owner.slot >= 0);
+    REQUIRE(second.slot >= 0);
+    REQUIRE(owner.slot != second.slot);
 
-    Spiel* sp = const_cast<Spiel*>(server.spiel());
+    Game* sp = const_cast<Game*>(server.game());
     REQUIRE(sp != nullptr);
-    sp->setzeUnverwundbar(true);
-    sp->setzeGegnerStehen(true);
-    sp->stoppeWellen();
-    for (int i = 0; i < 10; ++i) takt(0);
-    const Vec3 o0 = sp->zustandFuerSpieler(besitzer.platz).spieler.ort;
+    sp->setInvulnerable(true);
+    sp->setEnemiesStandStill(true);
+    sp->stopWaves();
+    for (int i = 0; i < 10; ++i) tick(0);
+    const Vec3 o0 = sp->stateForPlayer(owner.slot).player.pos;
 
-    auto messerKill = [&]() {
-        const int g = sp->setzeGegner(GegnerTyp::Soldat, o0 + Vec3{0.0f, 0.0f, -1.15f}, 0.0f);
+    auto knifeKill = [&]() {
+        const int g = sp->spawnEnemy(EnemyType::Soldier, o0 + Vec3{0.0f, 0.0f, -1.15f}, 0.0f);
         REQUIRE(g >= 0);
-        takt(TASTE_MESSER);
-        for (int t = 0; t < static_cast<int>(w->messer.dauer * 60.0f) + 12; ++t) takt(0);
+        tick(BTN_KNIFE);
+        for (int t = 0; t < static_cast<int>(w->knife.duration * 60.0f) + 12; ++t) tick(0);
     };
-    auto warte = [&](int takte) {
-        for (int t = 0; t < takte; ++t) takt(0);
+    auto wait = [&](int ticks) {
+        for (int t = 0; t < ticks; ++t) tick(0);
     };
 
-    // 1 Kill -> Geschütz bereit (noch KEINE Vorschau); Taste startet Aufstell-Modus, [LMB] stellt auf.
-    messerKill();
-    warte(12);
-    REQUIRE((besitzer.letzter.spieler.streakBereitMaske & 1u) != 0u);
-    CHECK_FALSE(besitzer.letzter.spieler.ksGeschuetz.sentryVorschau);
-    takt(TASTE_STREAK_1);
-    warte(10);
-    CHECK(besitzer.letzter.spieler.ksGeschuetz.sentryVorschau); // Aufstell-Modus kommt im Snapshot an
-    takt(TASTE_FEUERN);
-    warte(12);
-    CHECK((besitzer.letzter.spieler.streakBereitMaske & 1u) == 0u);
-    CHECK(besitzer.letzter.hatFeldKs);
-    CHECK(zweiter.letzter.hatFeldKs);
-    REQUIRE(besitzer.feldKsPakete > 0);
-    REQUIRE(besitzer.feldKs.welt.geschuetz.sentries.size() == 1);
-    CHECK(besitzer.feldKs.welt.geschuetz.sentries[0].besitzer == besitzer.platz);
-    CHECK(besitzer.sentryAufbau >= 1);
-    CHECK(zweiter.sentryAufbau >= 1);
-    CHECK(zweiter.sahFremdesGeschuetz); // der zweite Client sieht das Geschütz des anderen
+    // 1 kill -> turret ready (NO preview yet); key starts placement mode, [LMB] deploys.
+    knifeKill();
+    wait(12);
+    REQUIRE((owner.latest.player.streakReadyMask & 1u) != 0u);
+    CHECK_FALSE(owner.latest.player.ksTurret.sentryPreview);
+    tick(BTN_STREAK_1);
+    wait(10);
+    CHECK(owner.latest.player.ksTurret.sentryPreview); // placement mode arrives in snapshot
+    tick(BTN_FIRE);
+    wait(12);
+    CHECK((owner.latest.player.streakReadyMask & 1u) == 0u);
+    CHECK(owner.latest.hasFieldKs);
+    CHECK(second.latest.hasFieldKs);
+    REQUIRE(owner.fieldKsPackets > 0);
+    REQUIRE(owner.fieldKs.world.turret.sentries.size() == 1);
+    CHECK(owner.fieldKs.world.turret.sentries[0].owner == owner.slot);
+    CHECK(owner.sentryDeploy >= 1);
+    CHECK(second.sentryDeploy >= 1);
+    CHECK(second.sawForeignTurret); // second client sees the other player's turret
 
-    // Gegner vor das Geschütz: Beide Clients sehen Schüsse und sinkende Munition.
-    const SpielerSentry se = sp->zustand().feldKs.geschuetz.sentries[0];
-    const int ziel = sp->setzeGegner(GegnerTyp::Juggernaut, freierZielPlatz(*sp, se, 10.0f), 0.0f);
-    REQUIRE(ziel >= 0);
-    warte(sekunden(4.0f));
-    CHECK(besitzer.sentrySchuesse > 0);
-    CHECK(zweiter.sentrySchuesse > 0);
-    REQUIRE(zweiter.feldKs.welt.geschuetz.sentries.size() == 1);
-    CHECK(zweiter.feldKs.welt.geschuetz.sentries[0].munition < w->killstreaks.sentry.schuss);
-    MESSAGE("Zweiter Client: " << zweiter.sentrySchuesse << " Geschütz-Schüsse gesehen, Munition "
-                               << zweiter.feldKs.welt.geschuetz.sentries[0].munition);
+    // Enemy in front of turret: both clients see shots and decreasing ammo.
+    const PlayerSentry se = sp->state().fieldKs.turret.sentries[0];
+    const int target = sp->spawnEnemy(EnemyType::Juggernaut, freeTargetSpot(*sp, se, 10.0f), 0.0f);
+    REQUIRE(target >= 0);
+    wait(seconds(4.0f));
+    CHECK(owner.sentryShots > 0);
+    CHECK(second.sentryShots > 0);
+    REQUIRE(second.fieldKs.world.turret.sentries.size() == 1);
+    CHECK(second.fieldKs.world.turret.sentries[0].ammo < w->killstreaks.sentry.ammo);
+    MESSAGE("Second client: " << second.sentryShots << " turret shots seen, ammo "
+                              << second.fieldKs.world.turret.sentries[0].ammo);
 
-    // 2. Kill -> Drohnen bereit; beide sehen sie fliegen und explodieren.
-    messerKill();
-    warte(12);
-    REQUIRE((besitzer.letzter.spieler.streakBereitMaske & 2u) != 0u);
-    if (!sp->zustand().soldaten[static_cast<std::size_t>(ziel)].lebt) {
-        REQUIRE(sp->setzeGegner(GegnerTyp::Juggernaut, freierZielPlatz(*sp, se, 10.0f), 0.0f) >= 0);
+    // 2nd kill -> drones ready; both see them fly and explode.
+    knifeKill();
+    wait(12);
+    REQUIRE((owner.latest.player.streakReadyMask & 2u) != 0u);
+    if (!sp->state().soldiers[static_cast<std::size_t>(target)].alive) {
+        REQUIRE(sp->spawnEnemy(EnemyType::Juggernaut, freeTargetSpot(*sp, se, 10.0f), 0.0f) >= 0);
     }
-    takt(TASTE_STREAK_2);
-    warte(sekunden(5.0f));
-    CHECK(besitzer.drohnenStarts >= 3);
-    CHECK(zweiter.drohnenStarts >= 3);
-    CHECK(zweiter.sahFremdeDrohne);
-    CHECK(zweiter.drohnenExplosionen >= 1);
-    MESSAGE("Zweiter Client: " << zweiter.drohnenStarts << " Drohnen-Starts, " << zweiter.drohnenExplosionen
-                               << " Drohnen-Explosionen gesehen");
-    // Der zweite Client hat selbst keine Killserie: Sein eigener Geschütz-Block bleibt leer (0 Byte im Snapshot).
-    CHECK_FALSE(zweiter.eigenerBlockGesetzt);
+    tick(BTN_STREAK_2);
+    wait(seconds(5.0f));
+    CHECK(owner.droneLaunches >= 3);
+    CHECK(second.droneLaunches >= 3);
+    CHECK(second.sawForeignDrone);
+    CHECK(second.droneExplosions >= 1);
+    MESSAGE("Second client: " << second.droneLaunches << " drone launches, " << second.droneExplosions
+                              << " drone explosions seen");
+    // Second client has no killstreak of their own: their own turret block stays empty (0 bytes in snapshot).
+    CHECK_FALSE(second.ownBlockSet);
 
-    besitzer.netz.trenne();
-    zweiter.netz.trenne();
-    server.stoppe();
+    owner.net.disconnect();
+    second.net.disconnect();
+    server.stop();
 }
 
 namespace {
 
-// Phantom vor dem Spieler, frei laufend (ohne setzeGegnerStehen: dann wäre der Teleport-Konter ohnehin aus).
-int setzePhantom(Spiel& spiel, Vec3 ort) {
-    const int p = spiel.setzeGegner(GegnerTyp::Phantom, ort, PI);
+// Phantom in front of player, walking freely (without setEnemiesStandStill: otherwise teleport counter would be off anyway).
+int spawnPhantom(Game& game, Vec3 pos) {
+    const int p = game.spawnEnemy(EnemyType::Phantom, pos, PI);
     REQUIRE(p >= 0);
-    REQUIRE(spiel.zustand().soldaten[static_cast<std::size_t>(p)].typ == GegnerTyp::Phantom);
+    REQUIRE(game.state().soldiers[static_cast<std::size_t>(p)].type == EnemyType::Phantom);
     return p;
 }
 
 } // namespace
 
-TEST_CASE("KS Geschuetz: Geschuetz- und Drohnen-Treffer loesen den Teleport-Konter des Phantoms nicht aus") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("KS Turret: turret and drone hits do not trigger Phantom teleport counter") {
+    const auto values = loadTestValues();
 
-    SUBCASE("Gegenprobe: eine Kugel des Spielers loest den Konter aus") {
-        Spiel spiel(offeneWellenKarteGeschuetz(), werte, 51, loadoutGeschuetz());
-        spiel.setzeUnverwundbar(true);
-        spiel.stoppeWellen();
-        spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        const int p = setzePhantom(spiel, {0.0f, 0.0f, 12.0f});
+    SUBCASE("Counter-check: a player bullet triggers the counter") {
+        Game game(openWaveMapTurret(), values, 51, loadoutTurret());
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        const int p = spawnPhantom(game, {0.0f, 0.0f, 12.0f});
         int teleports = 0;
-        for (int t = 0; t < sekunden(3.0f) && teleports == 0; ++t) {
-            const SoldatZustand& g = spiel.zustand().soldaten[static_cast<std::size_t>(p)];
-            const Blick b = zieleAuf(spiel, g.figur.pos + Vec3{0.0f, 1.2f, 0.0f});
-            spiel.schritt({(t % 2 == 0) ? static_cast<std::uint32_t>(TASTE_FEUERN) : 0u, b.gier, b.neigung});
-            teleports += zaehleEv(spiel, EreignisArt::PhantomTeleport);
+        for (int t = 0; t < seconds(3.0f) && teleports == 0; ++t) {
+            const SoldierState& g = game.state().soldiers[static_cast<std::size_t>(p)];
+            const AimAngles b = aimAt(game, g.figure.pos + Vec3{0.0f, 1.2f, 0.0f});
+            game.step({(t % 2 == 0) ? static_cast<std::uint32_t>(BTN_FIRE) : 0u, b.yaw, b.pitch});
+            teleports += countEv(game, EventKind::PhantomTeleport);
         }
         CHECK(teleports >= 1);
     }
 
-    SUBCASE("Geschuetz trifft den Phantom: Schaden ja, Teleport nein") {
-        Spiel spiel(offeneWellenKarteGeschuetz(), werte, 52, loadoutGeschuetz());
-        spiel.setzeUnverwundbar(true);
-        spiel.stoppeWellen();
-        spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        macheBereit(spiel, 0);
-        stelleSentryAufTest(spiel);
-        REQUIRE(spiel.zustand().feldKs.geschuetz.sentries.size() == 1);
-        for (int t = 0; t < sekunden(1.3f); ++t) spiel.schritt({}); // aufklappen lassen
-        const int p = setzePhantom(spiel, {0.0f, 0.0f, 14.0f});
-        const float hp = spiel.zustand().soldaten[static_cast<std::size_t>(p)].gesundheit;
-        int teleports = 0, schuesse = 0;
+    SUBCASE("Turret hits the Phantom: damage yes, teleport no") {
+        Game game(openWaveMapTurret(), values, 52, loadoutTurret());
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        makeReady(game, 0);
+        deploySentryTest(game);
+        REQUIRE(game.state().fieldKs.turret.sentries.size() == 1);
+        for (int t = 0; t < seconds(1.3f); ++t) game.step({}); // let it unfold
+        const int p = spawnPhantom(game, {0.0f, 0.0f, 14.0f});
+        const float hp = game.state().soldiers[static_cast<std::size_t>(p)].health;
+        int teleports = 0, shots = 0;
         float hpMin = hp;
-        for (int t = 0; t < sekunden(4.0f); ++t) {
-            spiel.schritt({});
-            teleports += zaehleEv(spiel, EreignisArt::PhantomTeleport);
-            schuesse += zaehleEv(spiel, EreignisArt::SpielerSentrySchuss);
-            const SoldatZustand& g = spiel.zustand().soldaten[static_cast<std::size_t>(p)];
-            if (g.lebt && g.typ == GegnerTyp::Phantom) hpMin = std::min(hpMin, g.gesundheit);
+        for (int t = 0; t < seconds(4.0f); ++t) {
+            game.step({});
+            teleports += countEv(game, EventKind::PhantomTeleport);
+            shots += countEv(game, EventKind::PlayerSentryShot);
+            const SoldierState& g = game.state().soldiers[static_cast<std::size_t>(p)];
+            if (g.alive && g.type == EnemyType::Phantom) hpMin = std::min(hpMin, g.health);
         }
-        MESSAGE("Phantom: " << schuesse << " Geschütz-Schüsse, HP " << hp << " -> " << hpMin << ", Teleports "
+        MESSAGE("Phantom: " << shots << " turret shots, HP " << hp << " -> " << hpMin << ", teleports "
                             << teleports);
-        CHECK(schuesse > 0);
-        CHECK(hpMin < hp); // Schaden normal
+        CHECK(shots > 0);
+        CHECK(hpMin < hp); // normal damage
         CHECK(teleports == 0);
     }
 
-    SUBCASE("Drohne explodiert am Phantom: Schaden ja, Teleport nein") {
-        Werte w = *werte;
-        w.killstreaks.drohnen.anzahl = 1;
-        Spiel spiel(offeneWellenKarteGeschuetz(), std::make_shared<const Werte>(w), 53, loadoutGeschuetz());
-        spiel.setzeUnverwundbar(true);
-        spiel.stoppeWellen();
-        spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        const int p = setzePhantom(spiel, {0.0f, 0.0f, 12.0f});
-        const float hp = spiel.zustand().soldaten[static_cast<std::size_t>(p)].gesundheit;
-        macheBereit(spiel, 1);
-        drueckeTaste(spiel, TASTE_STREAK_2);
-        int teleports = 0, explosionen = 0;
-        for (int t = 0; t < sekunden(4.0f) && explosionen == 0; ++t) {
-            spiel.schritt({});
-            teleports += zaehleEv(spiel, EreignisArt::PhantomTeleport);
-            explosionen += zaehleEv(spiel, EreignisArt::JaegerDrohneExplosion);
+    SUBCASE("Drone explodes on the Phantom: damage yes, teleport no") {
+        Values w = *values;
+        w.killstreaks.drones.count = 1;
+        Game game(openWaveMapTurret(), std::make_shared<const Values>(w), 53, loadoutTurret());
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        const int p = spawnPhantom(game, {0.0f, 0.0f, 12.0f});
+        const float hp = game.state().soldiers[static_cast<std::size_t>(p)].health;
+        makeReady(game, 1);
+        pressKey(game, BTN_STREAK_2);
+        int teleports = 0, explosions = 0;
+        for (int t = 0; t < seconds(4.0f) && explosions == 0; ++t) {
+            game.step({});
+            teleports += countEv(game, EventKind::PhantomTeleport);
+            explosions += countEv(game, EventKind::HunterDroneExplosion);
         }
         for (int t = 0; t < 10; ++t) {
-            spiel.schritt({});
-            teleports += zaehleEv(spiel, EreignisArt::PhantomTeleport);
+            game.step({});
+            teleports += countEv(game, EventKind::PhantomTeleport);
         }
-        const SoldatZustand& g = spiel.zustand().soldaten[static_cast<std::size_t>(p)];
-        CHECK(explosionen == 1);
-        CHECK((!g.lebt || g.gesundheit < hp)); // Schaden normal
+        const SoldierState& g = game.state().soldiers[static_cast<std::size_t>(p)];
+        CHECK(explosions == 1);
+        CHECK((!g.alive || g.health < hp)); // normal damage
         CHECK(teleports == 0);
     }
 }
 
-TEST_CASE("KS Geschuetz: Jaeger-Drohnen brauchen Sicht zum Zuenden (Wand blockt) und vollen Luftraum fuer 3 Drohnen") {
-    auto werte = ladeTestWerte();
+TEST_CASE("KS Turret: Hunter Drones need line of sight to detonate (wall blocks) and full airspace for 3 drones") {
+    auto values = loadTestValues();
 
-    SUBCASE("Annaeherungszuender zuendet nicht durch eine duenne Zwischenwand") {
-        // Dünne Wand bei z = 10 (Dicke 0.3 m): Gegner steht bei z = 10.6, Drohne auf der anderen Seite bei z = 9.4
-        // (Abstand 1.2 m < zuenderAbstand 1.8 m, aber ohne Sicht durch die Wand!).
-        Karte k = offeneWellenKarteGeschuetz();
-        k.bloecke.push_back({{0.0f, 2.0f, 10.0f}, {8.0f, 4.0f, 0.3f}, 0x969696u});
-        Spiel spiel(std::move(k), werte, 61, loadoutGeschuetz());
-        spiel.setzeUnverwundbar(true);
-        spiel.stoppeWellen();
-        spiel.setzeGegnerStehen(true);
-        spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-        const int g = spiel.setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 10.6f}, PI);
+    SUBCASE("Proximity fuze does not detonate through a thin partition wall") {
+        // Thin wall at z = 10 (thickness 0.3 m): enemy stands at z = 10.6, drone on the other side at z = 9.4
+        // (distance 1.2 m < detonateDistance 1.8 m, but without line of sight through the wall!).
+        Map m = openWaveMapTurret();
+        m.blocks.push_back({{0.0f, 2.0f, 10.0f}, {8.0f, 4.0f, 0.3f}, 0x969696u});
+        Game game(std::move(m), values, 61, loadoutTurret());
+        game.setInvulnerable(true);
+        game.stopWaves();
+        game.setEnemiesStandStill(true);
+        game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+        const int g = game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 10.6f}, PI);
         REQUIRE(g >= 0);
 
-        JaegerDrohne d;
+        HunterDrone d;
         d.id = 901;
-        d.besitzer = 0;
-        d.ort = {0.0f, 1.35f, 9.4f};
-        d.tempo = {0.0f, 0.0f, 0.0f};
-        d.zielGegner = static_cast<std::int16_t>(g);
-        d.phase = JAEGER_PHASE_ANGRIFF;
-        d.alter = 1.0f;
-        spiel.zustandVeraenderbar().feldKs.geschuetz.drohnen.push_back(d);
+        d.owner = 0;
+        d.pos = {0.0f, 1.35f, 9.4f};
+        d.vel = {0.0f, 0.0f, 0.0f};
+        d.targetEnemy = static_cast<std::int16_t>(g);
+        d.phase = HUNTER_PHASE_ATTACK;
+        d.age = 1.0f;
+        game.mutableState().fieldKs.turret.drones.push_back(d);
 
-        spiel.schritt({});
-        CHECK(zaehleEv(spiel, EreignisArt::JaegerDrohneExplosion) == 0);
-        CHECK(spiel.zustand().feldKs.geschuetz.drohnen.size() == 1u);
-        CHECK(spiel.zustand().soldaten[static_cast<std::size_t>(g)].lebt);
+        game.step({});
+        CHECK(countEv(game, EventKind::HunterDroneExplosion) == 0);
+        CHECK(game.state().fieldKs.turret.drones.size() == 1u);
+        CHECK(game.state().soldiers[static_cast<std::size_t>(g)].alive);
     }
 
-    SUBCASE("Luftraum mit < 3 freien Plaetzen verbraucht die 8-Kill-Serie nicht") {
-        Spiel spiel(offeneWellenKarteGeschuetz(), werte, 62, loadoutGeschuetz());
-        spiel.setzeUnverwundbar(true);
-        spiel.stoppeWellen();
-        // 13 von 15 Plätzen belegt -> nur 2 frei (< 3 benötigt)
-        for (std::size_t i = 0; i < MAX_JAEGER_DROHNEN - 2; ++i) {
-            JaegerDrohne d;
+    SUBCASE("Airspace with < 3 free slots does not consume the 8-kill streak") {
+        Game game(openWaveMapTurret(), values, 62, loadoutTurret());
+        game.setInvulnerable(true);
+        game.stopWaves();
+        // 13 of 15 slots occupied -> only 2 free (< 3 required)
+        for (std::size_t i = 0; i < MAX_HUNTER_DRONES - 2; ++i) {
+            HunterDrone d;
             d.id = static_cast<std::uint16_t>(1000 + i);
-            d.besitzer = 0;
-            d.ort = {static_cast<float>(i) - 6.0f, 4.0f, 12.0f};
-            d.phase = JAEGER_PHASE_SUCHE;
-            spiel.zustandVeraenderbar().feldKs.geschuetz.drohnen.push_back(d);
+            d.owner = 0;
+            d.pos = {static_cast<float>(i) - 6.0f, 4.0f, 12.0f};
+            d.phase = HUNTER_PHASE_SEARCH;
+            game.mutableState().fieldKs.turret.drones.push_back(d);
         }
-        macheBereit(spiel, 1);
-        drueckeTaste(spiel, TASTE_STREAK_2);
-        CHECK((spiel.zustand().spieler.streakBereitMaske & 2u) != 0u); // nicht verbraucht
-        CHECK(spiel.zustand().spieler.ksGeschuetz.hinweis == KS_GESCHUETZ_HINWEIS_LUFTRAUM_VOLL);
-        CHECK(spiel.zustand().feldKs.geschuetz.drohnen.size() == MAX_JAEGER_DROHNEN - 2);
+        makeReady(game, 1);
+        pressKey(game, BTN_STREAK_2);
+        CHECK((game.state().player.streakReadyMask & 2u) != 0u); // not consumed
+        CHECK(game.state().player.ksTurret.hint == KS_TURRET_HINT_AIRSPACE_FULL);
+        CHECK(game.state().fieldKs.turret.drones.size() == MAX_HUNTER_DRONES - 2);
     }
 }
 
-TEST_CASE("KS Geschuetz: Aufstell-Modus (Ammar #9) – bereit ohne Ring, Abbruch verbraucht nichts, Client-Vorhersage 0 ms") {
-    const auto werte = ladeTestWerte();
-    Spiel spiel(offeneWellenKarteGeschuetz(), werte, 63, loadoutGeschuetz());
-    spiel.setzeUnverwundbar(true);
-    spiel.stoppeWellen();
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    macheBereit(spiel, 0);
-    spiel.schritt({});
-    CHECK_FALSE(spiel.zustand().spieler.ksGeschuetz.sentryVorschau);
+TEST_CASE("KS Turret: placement mode (Ammar #9) - ready without ring, cancel consumes nothing, client prediction 0 ms") {
+    const auto values = loadTestValues();
+    Game game(openWaveMapTurret(), values, 63, loadoutTurret());
+    game.setInvulnerable(true);
+    game.stopWaves();
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    makeReady(game, 0);
+    game.step({});
+    CHECK_FALSE(game.state().player.ksTurret.sentryPreview);
 
-    // Abbruch per [RMB], erneuter Sentry-Taste und Waffenwechsel verbraucht nichts.
-    for (const std::uint32_t abbruchTaste : {static_cast<std::uint32_t>(TASTE_ZIELEN),
-                                             static_cast<std::uint32_t>(TASTE_STREAK_1),
-                                             static_cast<std::uint32_t>(TASTE_WAFFE_2)}) {
-        drueckeTaste(spiel, TASTE_STREAK_1);
-        REQUIRE(spiel.zustand().spieler.ksGeschuetz.sentryVorschau);
-        drueckeTaste(spiel, abbruchTaste);
-        CHECK_FALSE(spiel.zustand().spieler.ksGeschuetz.sentryVorschau);
-        CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) != 0u);
-        CHECK(spiel.zustand().feldKs.geschuetz.sentries.empty());
-        for (int t = 0; t < 60 && spiel.zustand().spieler.wechselAnteil > 0.0f; ++t) spiel.schritt({});
+    // Cancel via [RMB], pressing Sentry key again, and weapon swap consumes nothing.
+    for (const std::uint32_t cancelKey : {static_cast<std::uint32_t>(BTN_AIM),
+                                          static_cast<std::uint32_t>(BTN_STREAK_1),
+                                          static_cast<std::uint32_t>(BTN_WEAPON_2)}) {
+        pressKey(game, BTN_STREAK_1);
+        REQUIRE(game.state().player.ksTurret.sentryPreview);
+        pressKey(game, cancelKey);
+        CHECK_FALSE(game.state().player.ksTurret.sentryPreview);
+        CHECK((game.state().player.streakReadyMask & 1u) != 0u);
+        CHECK(game.state().fieldKs.turret.sentries.empty());
+        for (int t = 0; t < 60 && game.state().player.swapRatio > 0.0f; ++t) game.step({});
     }
-    // Abbruch per EMP verbraucht nichts.
-    drueckeTaste(spiel, TASTE_STREAK_1);
-    REQUIRE(spiel.zustand().spieler.ksGeschuetz.sentryVorschau);
-    spiel.testSetzeBossEffekte(2.0f, 0.0f, false);
-    spiel.schritt({});
-    CHECK_FALSE(spiel.zustand().spieler.ksGeschuetz.sentryVorschau);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) != 0u);
+    // Cancel via EMP consumes nothing.
+    pressKey(game, BTN_STREAK_1);
+    REQUIRE(game.state().player.ksTurret.sentryPreview);
+    game.testSetBossEffects(2.0f, 0.0f, false);
+    game.step({});
+    CHECK_FALSE(game.state().player.ksTurret.sentryPreview);
+    CHECK((game.state().player.streakReadyMask & 1u) != 0u);
 
-    // Client-Vorhersage: 0 ms Einstieg & [RMB]-Abbruch.
-    Spiel client(offeneWellenKarteGeschuetz(), werte, 64, loadoutGeschuetz());
-    client.zustandVeraenderbar().spieler.streakBereitMaske = 1u;
-    client.schrittClientVorhersage({});
-    CHECK_FALSE(client.zustand().spieler.ksGeschuetz.sentryVorschau);
-    client.schrittClientVorhersage({TASTE_STREAK_1, 0.0f, 0.0f});
-    CHECK(client.zustand().spieler.ksGeschuetz.sentryVorschau);
-    CHECK(client.zustand().spieler.ksGeschuetz.vorschauFrei);
-    client.schrittClientVorhersage({TASTE_ZIELEN, 0.0f, 0.0f});
-    CHECK_FALSE(client.zustand().spieler.ksGeschuetz.sentryVorschau);
+    // Client prediction: 0 ms entry & [RMB] cancel.
+    Game client(openWaveMapTurret(), values, 64, loadoutTurret());
+    client.mutableState().player.streakReadyMask = 1u;
+    client.stepClientPrediction({});
+    CHECK_FALSE(client.state().player.ksTurret.sentryPreview);
+    client.stepClientPrediction({BTN_STREAK_1, 0.0f, 0.0f});
+    CHECK(client.state().player.ksTurret.sentryPreview);
+    CHECK(client.state().player.ksTurret.previewClear);
+    client.stepClientPrediction({BTN_AIM, 0.0f, 0.0f});
+    CHECK_FALSE(client.state().player.ksTurret.sentryPreview);
 }

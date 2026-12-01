@@ -1,6 +1,6 @@
-// Tests fuer Serien, Medaillen und Kill-Feed (M5a, PLAN.md „Festlegungen fuer M5“):
-// Fuer jede Serie und jede Medaille, wann sie zaehlt und wann nicht, mit den XP aus
-// config\player.toml. Ob etwas eine Medaille ist, entscheidet der Spielkern.
+// Tests for streaks, medals, and kill feed (M5a, PLAN.md):
+// For each streak and each medal, when it counts and when it does not, with XP from
+// config/player.toml. Whether something is a medal is decided by the game core.
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -14,678 +14,678 @@
 #include <vector>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-const Vec3 BRUST{0.0f, 1.25f, 0.0f};
-const Vec3 KOPF{0.0f, 1.66f, 0.0f};
+const Vec3 CHEST{0.0f, 1.25f, 0.0f};
+const Vec3 HEAD{0.0f, 1.66f, 0.0f};
 
-// Echte Werte, aber Puppen fallen beim ersten Treffer um und stehen nicht wieder auf.
-template <typename Aenderung>
-std::shared_ptr<const Werte> werteMit(Aenderung aenderung) {
-    Werte w = *ladeTestWerte();
-    w.soldat.anzahl = 0;
-    w.puppe.gesundheit = 1.0f;
-    w.puppe.wiederkehrNach = 1000.0f;
-    aenderung(w);
-    return std::make_shared<const Werte>(w);
+// Real values, but dummies drop on the first hit and do not respawn.
+template <typename Mutator>
+std::shared_ptr<const Values> valuesWith(Mutator mutator) {
+    Values v = *loadTestValues();
+    v.soldier.count = 0;
+    v.dummy.health = 1.0f;
+    v.dummy.respawnDelay = 1000.0f;
+    mutator(v);
+    return std::make_shared<const Values>(v);
 }
-std::shared_ptr<const Werte> zerbrechlich() {
-    return werteMit([](Werte&) {});
-}
-
-// Puppen auf einer leeren Flaeche; der Spieler steht im Nullpunkt und schaut nach +Z.
-Karte puppenKarte(const std::vector<Vec3>& orte) {
-    Karte karte = baueLeereKarte();
-    for (const Vec3& ort : orte) karte.puppen.push_back({ort, PI, false});
-    return karte;
+std::shared_ptr<const Values> fragile() {
+    return valuesWith([](Values&) {});
 }
 
-// Leere Flaeche im Wellen-Modus (fuer echte Gegner und Faesser), ohne Wellen, Spieler unverwundbar.
-std::unique_ptr<Spiel> wellenSpiel(std::shared_ptr<const Werte> werte, std::vector<Vec3> faesser = {}, Bau bau = {}) {
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
-    k.faesser = std::move(faesser);
-    auto spiel = std::make_unique<Spiel>(std::move(k), werte, 7, bau);
-    spiel->stoppeWellen();
-    spiel->setzeUnverwundbar(true);
-    return spiel;
+// Dummies on an empty area; player stands at origin facing +Z.
+Map dummyMap(const std::vector<Vec3>& positions) {
+    Map map = buildEmptyMap();
+    for (const Vec3& pos : positions) map.dummies.push_back({pos, PI, false});
+    return map;
 }
 
-// Geht ins Visier, zielt auf einen Punkt und gibt genau einen Schuss ab.
-void schiesseAuf(Spiel& spiel, Vec3 punkt, std::uint32_t extra = 0) {
-    const Blick blick = zieleAuf(spiel, punkt);
-    laufe(spiel, TASTE_ZIELEN | extra, sekunden(spiel.waffe().zielzeit) + 3, blick.gier, blick.neigung);
-    spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN | extra, blick.gier, blick.neigung});
+// Empty area in waves mode (for real enemies and barrels), without waves, player invulnerable.
+std::unique_ptr<Game> wavesGame(std::shared_ptr<const Values> values, std::vector<Vec3> barrels = {}, Build build = {}) {
+    Map m = buildEmptyMap();
+    m.waves = true;
+    m.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
+    m.barrels = std::move(barrels);
+    auto game = std::make_unique<Game>(std::move(m), values, 7, build);
+    game->stopWaves();
+    game->setInvulnerable(true);
+    return game;
 }
 
-// Ereignisse einer Art im letzten Takt, mit ihrem Wert (Serie: Kills, Medaille: welche).
-std::vector<int> werteVon(const Spiel& spiel, EreignisArt art) {
-    std::vector<int> werte;
-    for (const Ereignis& e : spiel.ereignisse()) {
-        if (e.art == art) werte.push_back(e.wert);
+// Enters ADS, aims at a point, and fires exactly one shot.
+void shootAt(Game& game, Vec3 point, std::uint32_t extra = 0) {
+    const AimAngles aim = aimAt(game, point);
+    runTicks(game, BTN_AIM | extra, seconds(game.weapon().adsTime) + 3, aim.yaw, aim.pitch);
+    game.step({BTN_AIM | BTN_FIRE | extra, aim.yaw, aim.pitch});
+}
+
+// Events of one kind in the last tick, with their value (streak: kills, medal: which).
+std::vector<int> valuesOf(const Game& game, EventKind kind) {
+    std::vector<int> vals;
+    for (const Event& e : game.events()) {
+        if (e.kind == kind) vals.push_back(e.value);
     }
-    return werte;
+    return vals;
 }
 
-int medaillen(const Spiel& spiel, Medaille m) {
-    return spiel.zustand().anzeige.medaillen[static_cast<std::size_t>(m)];
+int medals(const Game& game, Medal m) {
+    return game.state().hud.medals[static_cast<std::size_t>(m)];
 }
 
-// Genau diese Medaillen (mit dieser Anzahl) wurden vergeben, und keine anderen.
-void nurDiese(const Spiel& spiel, std::initializer_list<std::pair<Medaille, int>> erwartet = {}) {
-    for (int m = 0; m < MEDAILLEN_ANZAHL; ++m) {
-        int soll = 0;
-        for (const auto& [medaille, anzahl] : erwartet) {
-            if (static_cast<int>(medaille) == m) soll = anzahl;
+// Exactly these medals (with these counts) were awarded, and no others.
+void onlyThese(const Game& game, std::initializer_list<std::pair<Medal, int>> expected = {}) {
+    for (int m = 0; m < MEDAL_COUNT; ++m) {
+        int want = 0;
+        for (const auto& [medal, count] : expected) {
+            if (static_cast<int>(medal) == m) want = count;
         }
-        CAPTURE(medaillenName(static_cast<Medaille>(m)));
-        CHECK(spiel.zustand().anzeige.medaillen[static_cast<std::size_t>(m)] == soll);
+        CAPTURE(medalName(static_cast<Medal>(m)));
+        CHECK(game.state().hud.medals[static_cast<std::size_t>(m)] == want);
     }
 }
 
-int bonusXp(const Spiel& spiel) {
+int bonusXp(const Game& game) {
     int xp = 0;
-    for (const FortschrittsEreignis& e : spiel.fortschrittsEreignisse()) {
-        if (e.art == FortschrittsEreignis::Art::Serie || e.art == FortschrittsEreignis::Art::Medaille) xp += e.xp;
+    for (const ProgressEvent& e : game.progressEvents()) {
+        if (e.kind == ProgressEvent::Kind::Streak || e.kind == ProgressEvent::Kind::Medal) xp += e.xp;
     }
     return xp;
 }
 
 } // namespace
 
-TEST_CASE("Serien: Doppel-, Dreifach-, Vierfach-Kill, Rampage und Unaufhaltsam, mit Bonus-XP") {
-    const auto werte = zerbrechlich();
-    std::vector<Vec3> orte;
-    for (int i = 0; i < 7; ++i) orte.push_back({-3.0f + static_cast<float>(i), 0.0f, 10.0f});
-    Spiel spiel(puppenKarte(orte), werte, 1);
-    const SerienWerte& s = werte->serien;
-    const int erwartetXp[8] = {0, 0, s.xpDoppel, s.xpDreifach, s.xpVierfach, s.xpRampage, s.xpUnaufhaltsam, s.xpUnaufhaltsam};
-    int summeBonus = 0;
+TEST_CASE("Streaks: Double, Triple, Quad Kill, Rampage and Unstoppable, with bonus XP") {
+    const auto values = fragile();
+    std::vector<Vec3> positions;
+    for (int i = 0; i < 7; ++i) positions.push_back({-3.0f + static_cast<float>(i), 0.0f, 10.0f});
+    Game game(dummyMap(positions), values, 1);
+    const StreakValues& s = values->streaks;
+    const int expectedXp[8] = {0, 0, s.xpDouble, s.xpTriple, s.xpQuad, s.xpRampage, s.xpUnstoppable, s.xpUnstoppable};
+    int sumBonus = 0;
     for (int i = 0; i < 7; ++i) {
-        schiesseAuf(spiel, orte[static_cast<std::size_t>(i)] + BRUST);
+        shootAt(game, positions[static_cast<std::size_t>(i)] + CHEST);
         const int kills = i + 1;
         CAPTURE(kills);
-        REQUIRE(spiel.zustand().anzeige.kills == kills);
-        CHECK(spiel.zustand().anzeige.serie == kills);
-        const std::vector<int> serien = werteVon(spiel, EreignisArt::Serie);
+        REQUIRE(game.state().hud.kills == kills);
+        CHECK(game.state().hud.streak == kills);
+        const std::vector<int> streaks = valuesOf(game, EventKind::Streak);
         if (kills == 1) {
-            CHECK(serien.empty());
+            CHECK(streaks.empty());
         } else {
-            REQUIRE(serien.size() == 1);
-            CHECK(serien[0] == kills);
-            CHECK(bonusXp(spiel) == erwartetXp[kills]);
-            summeBonus += erwartetXp[kills];
+            REQUIRE(streaks.size() == 1);
+            CHECK(streaks[0] == kills);
+            CHECK(bonusXp(game) == expectedXp[kills]);
+            sumBonus += expectedXp[kills];
         }
     }
-    CHECK(std::string(serienName(2)) == "Double Kill");
-    CHECK(std::string(serienName(5)) == "Rampage");
-    CHECK(std::string(serienName(7)) == "Unstoppable");
-    CHECK(spiel.zustand().anzeige.besteSerie == 7);
-    // Gesamt-XP: sieben Kills plus die Bonus-XP der Serien (keine Medaille dabei).
-    CHECK(spiel.zustand().anzeige.xpGesamt == 7 * werte->soldat.xpKill + summeBonus);
-    nurDiese(spiel);
+    CHECK(std::string(streakName(2)) == "Double Kill");
+    CHECK(std::string(streakName(5)) == "Rampage");
+    CHECK(std::string(streakName(7)) == "Unstoppable");
+    CHECK(game.state().hud.bestStreak == 7);
+    // Total XP: seven kills plus streak bonus XP (no medal involved).
+    CHECK(game.state().hud.xpTotal == 7 * values->soldier.xpKill + sumBonus);
+    onlyThese(game);
 }
 
-TEST_CASE("Serien: Mehr als 3 s zwischen zwei Kills beendet die Serie, knapp darunter nicht") {
-    const auto werte = zerbrechlich();
-    const std::vector<Vec3> orte = {{-1.0f, 0.0f, 10.0f}, {0.0f, 0.0f, 10.0f}, {1.0f, 0.0f, 10.0f}};
-    Spiel spiel(puppenKarte(orte), werte, 1);
-    schiesseAuf(spiel, orte[0] + BRUST);
-    REQUIRE(spiel.zustand().anzeige.kills == 1);
-    // 3,2 s warten (dazu kommt noch das Zielen): keine Serie mehr.
-    laufe(spiel, 0, sekunden(3.2f));
-    CHECK(spiel.zustand().anzeige.serie == 0);
-    schiesseAuf(spiel, orte[1] + BRUST);
-    REQUIRE(spiel.zustand().anzeige.kills == 2);
-    CHECK(werteVon(spiel, EreignisArt::Serie).empty());
-    CHECK(spiel.zustand().anzeige.serie == 1);
-    // 2 s warten plus Zielen bleibt unter 3 s: Doppel-Kill.
-    laufe(spiel, 0, sekunden(2.0f));
-    schiesseAuf(spiel, orte[2] + BRUST);
-    REQUIRE(spiel.zustand().anzeige.kills == 3);
-    CHECK(werteVon(spiel, EreignisArt::Serie) == std::vector<int>{2});
+TEST_CASE("Streaks: more than 3 s between two kills ends the streak, just under does not") {
+    const auto values = fragile();
+    const std::vector<Vec3> positions = {{-1.0f, 0.0f, 10.0f}, {0.0f, 0.0f, 10.0f}, {1.0f, 0.0f, 10.0f}};
+    Game game(dummyMap(positions), values, 1);
+    shootAt(game, positions[0] + CHEST);
+    REQUIRE(game.state().hud.kills == 1);
+    // Wait 3.2 s (plus aiming time): streak is over.
+    runTicks(game, 0, seconds(3.2f));
+    CHECK(game.state().hud.streak == 0);
+    shootAt(game, positions[1] + CHEST);
+    REQUIRE(game.state().hud.kills == 2);
+    CHECK(valuesOf(game, EventKind::Streak).empty());
+    CHECK(game.state().hud.streak == 1);
+    // Wait 2 s plus aiming stays under 3 s: Double Kill.
+    runTicks(game, 0, seconds(2.0f));
+    shootAt(game, positions[2] + CHEST);
+    REQUIRE(game.state().hud.kills == 3);
+    CHECK(valuesOf(game, EventKind::Streak) == std::vector<int>{2});
 }
 
-TEST_CASE("Kill-Feed: Waffe, Gegner und Kopfschuss stehen drin, hoechstens fuenf Zeilen, jede 5 s") {
-    const auto werte = zerbrechlich();
-    std::vector<Vec3> orte;
-    for (int i = 0; i < 6; ++i) orte.push_back({-2.5f + static_cast<float>(i), 0.0f, 10.0f});
-    Spiel spiel(puppenKarte(orte), werte, 1);
-    schiesseAuf(spiel, orte[0] + KOPF);
-    REQUIRE(spiel.zustand().anzeige.killFeed.size() == 1);
-    const KillMeldung& k = spiel.zustand().anzeige.killFeed[0];
-    CHECK(k.quelle == KillQuelle::Waffe);
-    CHECK(k.waffe == static_cast<int>(WaffenKlasse::Sturmgewehr));
-    CHECK(k.gegner == GegnerTyp::Soldat);
-    CHECK(k.puppe);
-    CHECK(k.kopf);
-    CHECK_FALSE(k.durchWand);
-    for (int i = 1; i < 6; ++i) schiesseAuf(spiel, orte[static_cast<std::size_t>(i)] + BRUST);
-    REQUIRE(spiel.zustand().anzeige.kills == 6);
-    CHECK(spiel.zustand().anzeige.killFeed.size() == 5);
-    CHECK_FALSE(spiel.zustand().anzeige.killFeed.back().kopf);
-    laufe(spiel, 0, sekunden(5.1f));
-    CHECK(spiel.zustand().anzeige.killFeed.empty());
-    nurDiese(spiel); // ein Kopfschuss allein ist noch kein Kopfjäger
+TEST_CASE("Kill feed: weapon, enemy and headshot included, max five lines, 5 s each") {
+    const auto values = fragile();
+    std::vector<Vec3> positions;
+    for (int i = 0; i < 6; ++i) positions.push_back({-2.5f + static_cast<float>(i), 0.0f, 10.0f});
+    Game game(dummyMap(positions), values, 1);
+    shootAt(game, positions[0] + HEAD);
+    REQUIRE(game.state().hud.killFeed.size() == 1);
+    const KillFeedEntry& k = game.state().hud.killFeed[0];
+    CHECK(k.source == KillSource::Weapon);
+    CHECK(k.weapon == static_cast<int>(WeaponClass::AssaultRifle));
+    CHECK(k.enemy == EnemyType::Soldier);
+    CHECK(k.dummy);
+    CHECK(k.headshot);
+    CHECK_FALSE(k.wallbang);
+    for (int i = 1; i < 6; ++i) shootAt(game, positions[static_cast<std::size_t>(i)] + CHEST);
+    REQUIRE(game.state().hud.kills == 6);
+    CHECK(game.state().hud.killFeed.size() == 5);
+    CHECK_FALSE(game.state().hud.killFeed.back().headshot);
+    runTicks(game, 0, seconds(5.1f));
+    CHECK(game.state().hud.killFeed.empty());
+    onlyThese(game); // one headshot alone is not Headhunter yet
 }
 
-TEST_CASE("Kill-Ereignis: sagt, ob es ein Kopfschuss war (M5a, Schritt 6: Ruck und eigener Ton)") {
-    const auto werte = zerbrechlich();
-    const std::vector<Vec3> orte = {{-1.0f, 0.0f, 10.0f}, {1.0f, 0.0f, 10.0f}};
-    Spiel spiel(puppenKarte(orte), werte, 1);
-    schiesseAuf(spiel, orte[0] + KOPF);
-    CHECK(werteVon(spiel, EreignisArt::Kill) == std::vector<int>{1});
-    schiesseAuf(spiel, orte[1] + BRUST);
-    CHECK(werteVon(spiel, EreignisArt::Kill) == std::vector<int>{0});
-    CHECK(spiel.zustand().anzeige.kills == 2);
+TEST_CASE("Kill event: reports whether it was a headshot (M5a, step 6: kick and own sound)") {
+    const auto values = fragile();
+    const std::vector<Vec3> positions = {{-1.0f, 0.0f, 10.0f}, {1.0f, 0.0f, 10.0f}};
+    Game game(dummyMap(positions), values, 1);
+    shootAt(game, positions[0] + HEAD);
+    CHECK(valuesOf(game, EventKind::Kill) == std::vector<int>{1});
+    shootAt(game, positions[1] + CHEST);
+    CHECK(valuesOf(game, EventKind::Kill) == std::vector<int>{0});
+    CHECK(game.state().hud.kills == 2);
 }
 
-TEST_CASE("Medaille Kopfjaeger: drei Kopfschuss-Kills hintereinander, ein Koerpertreffer dazwischen setzt zurueck") {
-    const auto werte = zerbrechlich();
-    std::vector<Vec3> orte;
-    for (int i = 0; i < 7; ++i) orte.push_back({-3.0f + static_cast<float>(i), 0.0f, 10.0f});
-    Spiel spiel(puppenKarte(orte), werte, 1);
-    const Vec3 stelle[7] = {KOPF, KOPF, KOPF, BRUST, KOPF, KOPF, KOPF};
-    const int erwartet[7] = {0, 0, 1, 1, 1, 1, 2};
+TEST_CASE("Medal Headhunter: three headshot kills in a row, a body kill in between resets") {
+    const auto values = fragile();
+    std::vector<Vec3> positions;
+    for (int i = 0; i < 7; ++i) positions.push_back({-3.0f + static_cast<float>(i), 0.0f, 10.0f});
+    Game game(dummyMap(positions), values, 1);
+    const Vec3 spot[7] = {HEAD, HEAD, HEAD, CHEST, HEAD, HEAD, HEAD};
+    const int expected[7] = {0, 0, 1, 1, 1, 1, 2};
     for (int i = 0; i < 7; ++i) {
-        schiesseAuf(spiel, orte[static_cast<std::size_t>(i)] + stelle[i]);
+        shootAt(game, positions[static_cast<std::size_t>(i)] + spot[i]);
         CAPTURE(i);
-        REQUIRE(spiel.zustand().anzeige.kills == i + 1);
-        CHECK(medaillen(spiel, Medaille::Kopfjaeger) == erwartet[i]);
+        REQUIRE(game.state().hud.kills == i + 1);
+        CHECK(medals(game, Medal::Headhunter) == expected[i]);
     }
-    CHECK(spiel.zustand().anzeige.kopfschuesse == 6);
-    nurDiese(spiel, {{Medaille::Kopfjaeger, 2}});
+    CHECK(game.state().hud.headshots == 6);
+    onlyThese(game, {{Medal::Headhunter, 2}});
 }
 
-TEST_CASE("Medaille Weitschuss: Kill aus mindestens 50 m, aus 30 m nicht") {
-    // Im Schießstand stehen Puppen auf 30 und 60 m (die leere Fläche ist dafür zu klein).
-    const auto werte = zerbrechlich();
-    const Karte stand = baueSchiessstand();
-    const Vec3 puppe30 = stand.puppen[schiessstand::PUPPE_30M].ort;
-    const Vec3 puppe60 = stand.puppen[schiessstand::PUPPE_60M].ort;
+TEST_CASE("Medal Longshot: kill from at least 50 m, from 30 m does not count") {
+    // In the shooting range, dummies stand at 30 and 60 m (empty area is too small).
+    const auto values = fragile();
+    const Map stand = buildShootingRange();
+    const Vec3 dummy30 = stand.dummies[range::DUMMY_30M].pos;
+    const Vec3 dummy60 = stand.dummies[range::DUMMY_60M].pos;
 
-    Spiel nah(stand, werte, 1);
-    REQUIRE(laenge(puppe30 - nah.zustand().spieler.ort) < werte->medaillen.weitschussAb);
-    schiesseAuf(nah, puppe30 + BRUST);
-    REQUIRE(nah.zustand().anzeige.kills == 1);
-    nurDiese(nah);
+    Game close(stand, values, 1);
+    REQUIRE(length(dummy30 - close.state().player.pos) < values->medals.longshotMinDist);
+    shootAt(close, dummy30 + CHEST);
+    REQUIRE(close.state().hud.kills == 1);
+    onlyThese(close);
 
-    Spiel weit(stand, werte, 1);
-    REQUIRE(laenge(puppe60 - weit.zustand().spieler.ort) >= werte->medaillen.weitschussAb);
-    schiesseAuf(weit, puppe60 + BRUST);
-    REQUIRE(weit.zustand().anzeige.kills == 1);
-    CHECK(medaillen(weit, Medaille::Weitschuss) == 1);
-    CHECK(werteVon(weit, EreignisArt::Medaille) == std::vector<int>{static_cast<int>(Medaille::Weitschuss)});
-    CHECK(bonusXp(weit) == werte->medaillen.xpFuer(Medaille::Weitschuss));
-    nurDiese(weit, {{Medaille::Weitschuss, 1}});
+    Game farGame(stand, values, 1);
+    REQUIRE(length(dummy60 - farGame.state().player.pos) >= values->medals.longshotMinDist);
+    shootAt(farGame, dummy60 + CHEST);
+    REQUIRE(farGame.state().hud.kills == 1);
+    CHECK(medals(farGame, Medal::Longshot) == 1);
+    CHECK(valuesOf(farGame, EventKind::Medal) == std::vector<int>{static_cast<int>(Medal::Longshot)});
+    CHECK(bonusXp(farGame) == values->medals.xpFor(Medal::Longshot));
+    onlyThese(farGame, {{Medal::Longshot, 1}});
 }
 
-TEST_CASE("Medaille Wandkill: Kill durch eine durchschlagene Wand, ohne Wand nicht") {
-    const auto werte = zerbrechlich();
-    Bau ap;
-    const AttachmentWerte* teil = findeAttachment(*werte, "armor_piercing", WaffenKlasse::Sturmgewehr);
-    REQUIRE(teil != nullptr);
-    ap.in(teil->slot) = "armor_piercing";
-    const Vec3 puppe{0.0f, 0.0f, 12.0f};
+TEST_CASE("Medal Wallbang: kill through a penetrated wall, without wall does not count") {
+    const auto values = fragile();
+    Build ap;
+    const AttachmentValues* part = findAttachment(*values, "armor_piercing", WeaponClass::AssaultRifle);
+    REQUIRE(part != nullptr);
+    ap.in(part->slot) = "armor_piercing";
+    const Vec3 dummy{0.0f, 0.0f, 12.0f};
 
-    Karte mitWand = puppenKarte({puppe});
-    mitWand.bloecke.push_back(wand({0.0f, 1.5f, 10.0f}, {4.0f, 3.0f, schiessstand::DUENNE_WAND}));
-    Spiel durch(mitWand, werte, 1, ap);
-    schiesseAuf(durch, puppe + BRUST);
-    REQUIRE(durch.zustand().anzeige.kills == 1);
-    CHECK(durch.zustand().anzeige.killFeed.back().durchWand);
-    nurDiese(durch, {{Medaille::Wandkill, 1}});
+    Map withWall = dummyMap({dummy});
+    withWall.blocks.push_back(wall({0.0f, 1.5f, 10.0f}, {4.0f, 3.0f, range::THIN_WALL}));
+    Game through(withWall, values, 1, ap);
+    shootAt(through, dummy + CHEST);
+    REQUIRE(through.state().hud.kills == 1);
+    CHECK(through.state().hud.killFeed.back().wallbang);
+    onlyThese(through, {{Medal::Wallbang, 1}});
 
-    Spiel frei(puppenKarte({puppe}), werte, 1, ap);
-    schiesseAuf(frei, puppe + BRUST);
-    REQUIRE(frei.zustand().anzeige.kills == 1);
-    nurDiese(frei);
+    Game clear(dummyMap({dummy}), values, 1, ap);
+    shootAt(clear, dummy + CHEST);
+    REQUIRE(clear.state().hud.kills == 1);
+    onlyThese(clear);
 }
 
-TEST_CASE("Medaille Kollateral: ein Schuss der Schrotflinte, zwei Kills; ein Kill allein zaehlt nicht") {
-    const auto werte = werteMit([](Werte& w) { w.grundwaffe(WaffenKlasse::Schrotflinte).schrotStreuung = 6.0f; });
-    Loadout schrot;
-    schrot.primaer = WaffenKlasse::Schrotflinte;
-    // Zwei Puppen Schulter an Schulter, gezielt wird genau zwischen sie.
-    const std::vector<Vec3> zwei = {{-0.3f, 0.0f, 4.0f}, {0.3f, 0.0f, 4.0f}};
-    Spiel spiel(puppenKarte(zwei), werte, 3, schrot);
-    schiesseAuf(spiel, Vec3{0.0f, 0.0f, 4.0f} + BRUST);
-    REQUIRE(spiel.zustand().waffe.schussNummer == 1);
-    MESSAGE("Kills mit einem Schuss: " << spiel.zustand().anzeige.kills);
-    CHECK(spiel.zustand().anzeige.kills == 2);
-    // Die beiden Kills im selben Schuss sind auch ein Doppel-Kill.
-    CHECK(werteVon(spiel, EreignisArt::Serie) == std::vector<int>{2});
-    nurDiese(spiel, {{Medaille::Kollateral, 1}});
+TEST_CASE("Medal Collateral: one shotgun blast, two kills; one kill alone does not count") {
+    const auto values = valuesWith([](Values& v) { v.baseWeapon(WeaponClass::Shotgun).pelletSpread = 6.0f; });
+    Loadout shotgun;
+    shotgun.primary = WeaponClass::Shotgun;
+    // Two dummies shoulder to shoulder, aimed right between them.
+    const std::vector<Vec3> two = {{-0.3f, 0.0f, 4.0f}, {0.3f, 0.0f, 4.0f}};
+    Game game(dummyMap(two), values, 3, shotgun);
+    shootAt(game, Vec3{0.0f, 0.0f, 4.0f} + CHEST);
+    REQUIRE(game.state().weapon.shotNumber == 1);
+    MESSAGE("Kills with one shot: " << game.state().hud.kills);
+    CHECK(game.state().hud.kills == 2);
+    // The two kills in the same shot are also a Double Kill.
+    CHECK(valuesOf(game, EventKind::Streak) == std::vector<int>{2});
+    onlyThese(game, {{Medal::Collateral, 1}});
 
-    Spiel allein(puppenKarte({{0.0f, 0.0f, 4.0f}}), werte, 3, schrot);
-    schiesseAuf(allein, Vec3{0.0f, 0.0f, 4.0f} + BRUST);
-    REQUIRE(allein.zustand().anzeige.kills == 1);
-    nurDiese(allein);
+    Game alone(dummyMap({{0.0f, 0.0f, 4.0f}}), values, 3, shotgun);
+    shootAt(alone, Vec3{0.0f, 0.0f, 4.0f} + CHEST);
+    REQUIRE(alone.state().hud.kills == 1);
+    onlyThese(alone);
 }
 
-TEST_CASE("Medaille Lautlos: Messer von hinten, unentdeckt; von vorn nicht") {
-    const auto werte = ladeTestWerte();
+TEST_CASE("Medal Silent: knife from behind, undetected; from front does not count") {
+    const auto values = loadTestValues();
     {
-        auto spiel = wellenSpiel(werte);
-        const int g = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 1.5f}, 0.0f); // schaut weg
-        laufe(*spiel, 0, 2);
-        REQUIRE_FALSE(spiel->gegnerImKampf(g));
-        laufe(*spiel, TASTE_MESSER, 1);
-        laufe(*spiel, 0, sekunden(werte->messer.dauer) + 2);
-        REQUIRE_FALSE(spiel->zustand().soldaten[static_cast<std::size_t>(g)].lebt);
-        CHECK(spiel->zustand().anzeige.killFeed.back().quelle == KillQuelle::Messer);
-        nurDiese(*spiel, {{Medaille::Lautlos, 1}});
-    }
-    {
-        auto spiel = wellenSpiel(werte);
-        const int g = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 1.5f}, PI); // schaut her
-        laufe(*spiel, 0, 2);
-        laufe(*spiel, TASTE_MESSER, 1);
-        laufe(*spiel, 0, sekunden(werte->messer.dauer) + 2);
-        REQUIRE_FALSE(spiel->zustand().soldaten[static_cast<std::size_t>(g)].lebt); // 150 Schaden > 100
-        nurDiese(*spiel);
+        auto game = wavesGame(values);
+        const int e = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 1.5f}, 0.0f); // facing away
+        runTicks(*game, 0, 2);
+        REQUIRE_FALSE(game->enemyInCombat(e));
+        runTicks(*game, BTN_KNIFE, 1);
+        runTicks(*game, 0, seconds(values->knife.duration) + 2);
+        REQUIRE_FALSE(game->state().soldiers[static_cast<std::size_t>(e)].alive);
+        CHECK(game->state().hud.killFeed.back().source == KillSource::Knife);
+        onlyThese(*game, {{Medal::Silent, 1}});
     }
     {
-        // Der Gegner hat den Spieler schon entdeckt (Kampf); dann geht der Spieler hinter ihn.
-        auto spiel = wellenSpiel(werte);
-        const int g = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 5.0f}, PI); // schaut zum Spieler
-        for (int t = 0; t < sekunden(6.0f) && !spiel->gegnerImKampf(g); ++t) spiel->schritt({0, 0.0f, 0.0f});
-        REQUIRE(spiel->gegnerImKampf(g));
-        const Vec3 gegner = spiel->zustand().soldaten[static_cast<std::size_t>(g)].figur.pos;
-        spiel->versetzeSpieler(gegner + Vec3{0.0f, 0.0f, 1.4f}, PI);
-        laufe(*spiel, TASTE_MESSER, 1, PI);
-        laufe(*spiel, 0, sekunden(werte->messer.dauer) + 2, PI);
-        REQUIRE_FALSE(spiel->zustand().soldaten[static_cast<std::size_t>(g)].lebt);
-        nurDiese(*spiel); // im Kampf gibt es kein „Lautlos“, auch nicht von hinten
+        auto game = wavesGame(values);
+        const int e = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 1.5f}, PI); // facing player
+        runTicks(*game, 0, 2);
+        runTicks(*game, BTN_KNIFE, 1);
+        runTicks(*game, 0, seconds(values->knife.duration) + 2);
+        REQUIRE_FALSE(game->state().soldiers[static_cast<std::size_t>(e)].alive); // 150 damage > 100
+        onlyThese(*game);
+    }
+    {
+        // Enemy already spotted the player (in combat); then player goes behind them.
+        auto game = wavesGame(values);
+        const int e = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 5.0f}, PI); // facing player
+        for (int t = 0; t < seconds(6.0f) && !game->enemyInCombat(e); ++t) game->step({0, 0.0f, 0.0f});
+        REQUIRE(game->enemyInCombat(e));
+        const Vec3 enemy = game->state().soldiers[static_cast<std::size_t>(e)].figure.pos;
+        game->teleportPlayer(enemy + Vec3{0.0f, 0.0f, 1.4f}, PI);
+        runTicks(*game, BTN_KNIFE, 1, PI);
+        runTicks(*game, 0, seconds(values->knife.duration) + 2, PI);
+        REQUIRE_FALSE(game->state().soldiers[static_cast<std::size_t>(e)].alive);
+        onlyThese(*game); // in combat there is no "Silent", even from behind
     }
 }
 
-TEST_CASE("Medaille Feuerwerk: ein Fass, zwei Kills; ein Fass mit nur einem Kill zaehlt nicht") {
-    const auto werte = werteMit([](Werte& w) { w.fass.gesundheit = 1.0f; });
+TEST_CASE("Medal Fireworks: one barrel, two kills; a barrel with only one kill does not count") {
+    const auto values = valuesWith([](Values& v) { v.barrel.health = 1.0f; });
     {
-        auto spiel = wellenSpiel(werte, {{0.0f, 0.0f, 12.0f}});
-        const int a = spiel->setzeGegner(GegnerTyp::Soldat, {-1.2f, 0.0f, 12.5f}, 0.0f);
-        const int b = spiel->setzeGegner(GegnerTyp::Soldat, {1.2f, 0.0f, 12.5f}, 0.0f);
-        schiesseAuf(*spiel, {0.0f, 0.45f, 12.0f});
-        laufe(*spiel, 0, 3);
-        REQUIRE_FALSE(spiel->zustand().faesser[0].steht);
-        CHECK_FALSE(spiel->zustand().soldaten[static_cast<std::size_t>(a)].lebt);
-        CHECK_FALSE(spiel->zustand().soldaten[static_cast<std::size_t>(b)].lebt);
-        CHECK(spiel->zustand().anzeige.killFeed.back().quelle == KillQuelle::Fass);
-        nurDiese(*spiel, {{Medaille::Feuerwerk, 1}});
+        auto game = wavesGame(values, {{0.0f, 0.0f, 12.0f}});
+        const int a = game->spawnEnemy(EnemyType::Soldier, {-1.2f, 0.0f, 12.5f}, 0.0f);
+        const int b = game->spawnEnemy(EnemyType::Soldier, {1.2f, 0.0f, 12.5f}, 0.0f);
+        shootAt(*game, {0.0f, 0.45f, 12.0f});
+        runTicks(*game, 0, 3);
+        REQUIRE_FALSE(game->state().barrels[0].standing);
+        CHECK_FALSE(game->state().soldiers[static_cast<std::size_t>(a)].alive);
+        CHECK_FALSE(game->state().soldiers[static_cast<std::size_t>(b)].alive);
+        CHECK(game->state().hud.killFeed.back().source == KillSource::Barrel);
+        onlyThese(*game, {{Medal::Fireworks, 1}});
     }
     {
-        auto spiel = wellenSpiel(werte, {{0.0f, 0.0f, 12.0f}});
-        const int a = spiel->setzeGegner(GegnerTyp::Soldat, {-1.2f, 0.0f, 12.5f}, 0.0f);
-        schiesseAuf(*spiel, {0.0f, 0.45f, 12.0f});
-        laufe(*spiel, 0, 3);
-        REQUIRE_FALSE(spiel->zustand().faesser[0].steht);
-        REQUIRE_FALSE(spiel->zustand().soldaten[static_cast<std::size_t>(a)].lebt);
-        nurDiese(*spiel);
+        auto game = wavesGame(values, {{0.0f, 0.0f, 12.0f}});
+        const int a = game->spawnEnemy(EnemyType::Soldier, {-1.2f, 0.0f, 12.5f}, 0.0f);
+        shootAt(*game, {0.0f, 0.45f, 12.0f});
+        runTicks(*game, 0, 3);
+        REQUIRE_FALSE(game->state().barrels[0].standing);
+        REQUIRE_FALSE(game->state().soldiers[static_cast<std::size_t>(a)].alive);
+        onlyThese(*game);
     }
 }
 
-TEST_CASE("Medaille Volltreffer: eine Splittergranate, mehrere Kills; mit nur einem Kill nicht") {
-    const auto werte = ladeTestWerte();
-    // Wirft eine Granate (1 s gehalten) und wartet bis zur Explosion.
-    auto werfen = [&](Spiel& spiel) {
-        const float neigung = -0.05f;
-        laufe(spiel, TASTE_GRANATE, sekunden(1.0f), 0.0f, neigung);
-        int explosionen = 0;
-        for (int t = 0; t < sekunden(werte->handgranate.zuender) && explosionen == 0; ++t) {
-            spiel.schritt({0, 0.0f, neigung});
-            explosionen += zaehle(spiel, EreignisArt::Explosion);
+TEST_CASE("Medal DirectHit: one frag grenade, multiple kills; with only one kill does not count") {
+    const auto values = loadTestValues();
+    // Throws a grenade (held 1 s) and waits for explosion.
+    auto throwGrenade = [&](Game& game) {
+        const float pitch = -0.05f;
+        runTicks(game, BTN_GRENADE, seconds(1.0f), 0.0f, pitch);
+        int explosions = 0;
+        for (int t = 0; t < seconds(values->handGrenade.fuse) && explosions == 0; ++t) {
+            game.step({0, 0.0f, pitch});
+            explosions += countEvents(game, EventKind::Explosion);
         }
-        return explosionen;
+        return explosions;
     };
     {
-        auto spiel = wellenSpiel(werte);
-        for (float z = 6.0f; z <= 18.0f; z += 2.0f) spiel->setzeGegner(GegnerTyp::Soldat, {0.6f, 0.0f, z}, 0.0f);
-        REQUIRE(werfen(*spiel) == 1);
-        REQUIRE(spiel->zustand().anzeige.kills >= 2);
-        CHECK(spiel->zustand().anzeige.killFeed.back().quelle == KillQuelle::Granate);
-        nurDiese(*spiel, {{Medaille::Volltreffer, 1}});
+        auto game = wavesGame(values);
+        for (float z = 6.0f; z <= 18.0f; z += 2.0f) game->spawnEnemy(EnemyType::Soldier, {0.6f, 0.0f, z}, 0.0f);
+        REQUIRE(throwGrenade(*game) == 1);
+        REQUIRE(game->state().hud.kills >= 2);
+        CHECK(game->state().hud.killFeed.back().source == KillSource::Grenade);
+        onlyThese(*game, {{Medal::DirectHit, 1}});
     }
     {
-        // Nur ein Gegner nah an der Stelle, an der die Granate liegen bleibt (etwa 12,8 m vor dem Spieler).
-        auto spiel = wellenSpiel(werte);
-        spiel->setzeGegner(GegnerTyp::Soldat, {0.6f, 0.0f, 12.0f}, 0.0f);
-        REQUIRE(werfen(*spiel) == 1);
-        REQUIRE(spiel->zustand().anzeige.kills == 1);
-        nurDiese(*spiel);
+        // Only one enemy near where the grenade lands (about 12.8 m in front of the player).
+        auto game = wavesGame(values);
+        game->spawnEnemy(EnemyType::Soldier, {0.6f, 0.0f, 12.0f}, 0.0f);
+        REQUIRE(throwGrenade(*game) == 1);
+        REQUIRE(game->state().hud.kills == 1);
+        onlyThese(*game);
     }
 }
 
-TEST_CASE("Medaille Auf Messers Schneide: Kill mit weniger als 20 Gesundheit") {
-    const auto werte = zerbrechlich();
-    const Vec3 puppe{0.0f, 0.0f, 10.0f};
-    Spiel gesund(puppenKarte({puppe}), werte, 1);
-    schiesseAuf(gesund, puppe + BRUST);
-    REQUIRE(gesund.zustand().anzeige.kills == 1);
-    nurDiese(gesund);
+TEST_CASE("Medal Close Call: kill with less than 20 health") {
+    const auto values = fragile();
+    const Vec3 dummy{0.0f, 0.0f, 10.0f};
+    Game healthy(dummyMap({dummy}), values, 1);
+    shootAt(healthy, dummy + CHEST);
+    REQUIRE(healthy.state().hud.kills == 1);
+    onlyThese(healthy);
 
-    Spiel knapp(puppenKarte({puppe}), werte, 1);
-    // Bis auf 15 Gesundheit herunter (die Gesundheit steht in config\player.toml).
-    knapp.schadeSpieler(knapp.zustand().spieler.panzerung + knapp.zustand().spieler.gesundheitMax - 15.0f,
-                        {0.0f, 0.0f, -5.0f});
-    REQUIRE(knapp.zustand().spieler.gesundheit < werte->medaillen.messersSchneideUnter);
-    REQUIRE_FALSE(knapp.zustand().spieler.tot);
-    schiesseAuf(knapp, puppe + BRUST);
-    REQUIRE(knapp.zustand().anzeige.kills == 1);
-    nurDiese(knapp, {{Medaille::MessersSchneide, 1}});
+    Game closeCall(dummyMap({dummy}), values, 1);
+    // Down to 15 health (health is configured in config/player.toml).
+    closeCall.damagePlayer(closeCall.state().player.armor + closeCall.state().player.healthMax - 15.0f,
+                           {0.0f, 0.0f, -5.0f});
+    REQUIRE(closeCall.state().player.health < values->medals.closeCallMaxHp);
+    REQUIRE_FALSE(closeCall.state().player.dead);
+    shootAt(closeCall, dummy + CHEST);
+    REQUIRE(closeCall.state().hud.kills == 1);
+    onlyThese(closeCall, {{Medal::CloseCall, 1}});
 }
 
-TEST_CASE("Medaille In Bewegung: Kill im Sprung und im Rutschen; im Stehen nicht") {
-    const auto werte = zerbrechlich();
+TEST_CASE("Medal On the Move: kill while jumping and while sliding; standing does not count") {
+    const auto values = fragile();
     {
-        const Vec3 puppe{0.0f, 0.0f, 6.0f};
-        Spiel spiel(puppenKarte({puppe}), werte, 1);
-        const Blick blick = zieleAuf(spiel, puppe + BRUST);
-        laufe(spiel, TASTE_ZIELEN, sekunden(spiel.waffe().zielzeit) + 3, blick.gier, blick.neigung);
-        laufe(spiel, TASTE_ZIELEN | TASTE_SPRINGEN, 1, blick.gier, blick.neigung);
-        laufe(spiel, TASTE_ZIELEN, 8, blick.gier, blick.neigung);
-        REQUIRE_FALSE(spiel.zustand().spieler.amBoden);
-        const Blick inDerLuft = zieleAuf(spiel, puppe + BRUST);
-        spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, inDerLuft.gier, inDerLuft.neigung});
-        REQUIRE(spiel.zustand().anzeige.kills == 1);
-        nurDiese(spiel, {{Medaille::InBewegung, 1}});
+        const Vec3 dummy{0.0f, 0.0f, 6.0f};
+        Game game(dummyMap({dummy}), values, 1);
+        const AimAngles aim = aimAt(game, dummy + CHEST);
+        runTicks(game, BTN_AIM, seconds(game.weapon().adsTime) + 3, aim.yaw, aim.pitch);
+        runTicks(game, BTN_AIM | BTN_JUMP, 1, aim.yaw, aim.pitch);
+        runTicks(game, BTN_AIM, 8, aim.yaw, aim.pitch);
+        REQUIRE_FALSE(game.state().player.onGround);
+        const AimAngles inAir = aimAt(game, dummy + CHEST);
+        game.step({BTN_AIM | BTN_FIRE, inAir.yaw, inAir.pitch});
+        REQUIRE(game.state().hud.kills == 1);
+        onlyThese(game, {{Medal::OnTheMove, 1}});
     }
     {
-        // Anlauf im Sprint, dann ducken: Der Spieler rutscht und schießt dabei aus der Hüfte.
-        const Vec3 puppe{0.0f, 0.0f, 16.0f};
-        Spiel spiel(puppenKarte({puppe}), werte, 1);
-        laufe(spiel, TASTE_VOR | TASTE_SPRINTEN, sekunden(1.0f));
-        laufe(spiel, TASTE_VOR | TASTE_SPRINTEN | TASTE_DUCKEN, 2);
-        REQUIRE(spiel.zustand().spieler.rutscht);
-        int schuesse = 0;
-        while (spiel.zustand().spieler.rutscht && spiel.zustand().anzeige.kills == 0 && schuesse < 30) {
-            const Blick blick = zieleAuf(spiel, puppe + BRUST);
-            spiel.schritt({TASTE_DUCKEN | TASTE_FEUERN, blick.gier, blick.neigung});
-            ++schuesse;
+        // Sprint run-up, then crouch: player slides and fires from the hip.
+        const Vec3 dummy{0.0f, 0.0f, 16.0f};
+        Game game(dummyMap({dummy}), values, 1);
+        runTicks(game, BTN_FORWARD | BTN_SPRINT, seconds(1.0f));
+        runTicks(game, BTN_FORWARD | BTN_SPRINT | BTN_CROUCH, 2);
+        REQUIRE(game.state().player.sliding);
+        int shots = 0;
+        while (game.state().player.sliding && game.state().hud.kills == 0 && shots < 30) {
+            const AimAngles aim = aimAt(game, dummy + CHEST);
+            game.step({BTN_CROUCH | BTN_FIRE, aim.yaw, aim.pitch});
+            ++shots;
         }
-        REQUIRE(spiel.zustand().anzeige.kills == 1);
-        nurDiese(spiel, {{Medaille::InBewegung, 1}});
+        REQUIRE(game.state().hud.kills == 1);
+        onlyThese(game, {{Medal::OnTheMove, 1}});
     }
 }
 
-TEST_CASE("Medaille Dosenoeffner: Gepanzerter per Kopfschuss, wenn der Helm weg ist") {
-    const auto werte = werteMit([](Werte& w) { w.gepanzerter.gesundheit = 1.0f; });
-    auto spiel = wellenSpiel(werte);
-    const int g = spiel->setzeGegner(GegnerTyp::Gepanzerter, {0.0f, 0.0f, 12.0f}, 0.0f);
-    const SoldatZustand& gz = spiel->zustand().soldaten[static_cast<std::size_t>(g)];
-    int schuesse = 0;
-    while (gz.lebt && schuesse < 15) {
-        const FigurPose pose = berechnePose(gz.figur);
-        const Vec3 kopf = transformierePunkt(pose[static_cast<std::size_t>(TeilArt::Kopf)].welt, {0.0f, 0.0f, 0.0f});
-        schiesseAuf(*spiel, kopf);
-        ++schuesse;
+TEST_CASE("Medal Can Opener: Armored enemy via headshot once helmet is gone") {
+    const auto values = valuesWith([](Values& v) { v.armored.health = 1.0f; });
+    auto game = wavesGame(values);
+    const int e = game->spawnEnemy(EnemyType::Armored, {0.0f, 0.0f, 12.0f}, 0.0f);
+    const SoldierState& es = game->state().soldiers[static_cast<std::size_t>(e)];
+    int shots = 0;
+    while (es.alive && shots < 15) {
+        const FigurePose pose = computePose(es.figure);
+        const Vec3 head = transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Head)].world, {0.0f, 0.0f, 0.0f});
+        shootAt(*game, head);
+        ++shots;
     }
-    REQUIRE_FALSE(gz.lebt);
-    CHECK(spiel->zustand().anzeige.kopfschuesse == 1);
-    nurDiese(*spiel, {{Medaille::Dosenoeffner, 1}});
+    REQUIRE_FALSE(es.alive);
+    CHECK(game->state().hud.headshots == 1);
+    onlyThese(*game, {{Medal::CanOpener, 1}});
 }
 
-TEST_CASE("Medaille Dosenoeffner zaehlt nicht: Gepanzerter per Koerpertreffer, Soldat per Kopfschuss") {
-    const auto werte = werteMit([](Werte& w) {
-        w.gepanzerter.gesundheit = 1.0f;
-        w.soldat.gesundheit = 1.0f;
+TEST_CASE("Medal Can Opener does not count: Armored via body shot, Soldier via headshot") {
+    const auto values = valuesWith([](Values& v) {
+        v.armored.health = 1.0f;
+        v.soldier.health = 1.0f;
     });
     {
-        auto spiel = wellenSpiel(werte);
-        const int g = spiel->setzeGegner(GegnerTyp::Gepanzerter, {0.0f, 0.0f, 12.0f}, 0.0f);
-        schiesseAuf(*spiel, spiel->zustand().soldaten[static_cast<std::size_t>(g)].figur.pos + BRUST);
-        REQUIRE_FALSE(spiel->zustand().soldaten[static_cast<std::size_t>(g)].lebt);
-        nurDiese(*spiel);
+        auto game = wavesGame(values);
+        const int e = game->spawnEnemy(EnemyType::Armored, {0.0f, 0.0f, 12.0f}, 0.0f);
+        shootAt(*game, game->state().soldiers[static_cast<std::size_t>(e)].figure.pos + CHEST);
+        REQUIRE_FALSE(game->state().soldiers[static_cast<std::size_t>(e)].alive);
+        onlyThese(*game);
     }
     {
-        auto spiel = wellenSpiel(werte);
-        const int g = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 12.0f}, 0.0f);
-        const SoldatZustand& gz = spiel->zustand().soldaten[static_cast<std::size_t>(g)];
-        const FigurPose pose = berechnePose(gz.figur);
-        schiesseAuf(*spiel, transformierePunkt(pose[static_cast<std::size_t>(TeilArt::Kopf)].welt, {0.0f, 0.0f, 0.0f}));
-        REQUIRE_FALSE(gz.lebt);
-        CHECK(spiel->zustand().anzeige.kopfschuesse == 1);
-        nurDiese(*spiel);
+        auto game = wavesGame(values);
+        const int e = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 12.0f}, 0.0f);
+        const SoldierState& es = game->state().soldiers[static_cast<std::size_t>(e)];
+        const FigurePose pose = computePose(es.figure);
+        shootAt(*game, transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Head)].world, {0.0f, 0.0f, 0.0f}));
+        REQUIRE_FALSE(es.alive);
+        CHECK(game->state().hud.headshots == 1);
+        onlyThese(*game);
     }
 }
 
-TEST_CASE("Fortschritt: Serien und Medaillen bringen Spieler-XP (nicht Waffen-XP) und werden gezaehlt") {
-    const auto werte = zerbrechlich();
-    Fortschritt f;
-    FortschrittsEreignis serie;
-    serie.art = FortschrittsEreignis::Art::Serie;
-    serie.serie = 3;
-    serie.xp = 100;
-    FortschrittsEreignis medaille;
-    medaille.art = FortschrittsEreignis::Art::Medaille;
-    medaille.medaille = Medaille::Wandkill;
-    medaille.xp = 75;
-    bucheEreignis(f, *werte, serie);
-    bucheEreignis(f, *werte, medaille);
-    bucheEreignis(f, *werte, medaille);
-    CHECK(f.spielerXp == 250);
-    for (int k = 0; k < WAFFEN_ANZAHL; ++k) CHECK(f.waffen[static_cast<std::size_t>(k)].xp == 0);
-    CHECK(f.statistik.besteSerie == 3);
-    CHECK(f.statistik.medaillen[static_cast<std::size_t>(Medaille::Wandkill)] == 2);
+TEST_CASE("Progress: streaks and medals grant player XP (not weapon XP) and are counted") {
+    const auto values = fragile();
+    Progress p;
+    ProgressEvent streak;
+    streak.kind = ProgressEvent::Kind::Streak;
+    streak.streak = 3;
+    streak.xp = 100;
+    ProgressEvent medal;
+    medal.kind = ProgressEvent::Kind::Medal;
+    medal.medal = Medal::Wallbang;
+    medal.xp = 75;
+    recordProgressEvent(p, *values, streak);
+    recordProgressEvent(p, *values, medal);
+    recordProgressEvent(p, *values, medal);
+    CHECK(p.playerXp == 250);
+    for (int k = 0; k < WEAPON_COUNT; ++k) CHECK(p.weapons[static_cast<std::size_t>(k)].xp == 0);
+    CHECK(p.stats.bestStreak == 3);
+    CHECK(p.stats.medals[static_cast<std::size_t>(Medal::Wallbang)] == 2);
 
-    // Beides steht im Spielstand und ist nach dem Laden wieder da.
-    Fortschritt geladen;
-    std::string fehler;
-    REQUIRE(fortschrittAusText(alsText(f), &geladen, &fehler));
-    CHECK(geladen.statistik.besteSerie == 3);
-    CHECK(geladen.statistik.medaillen[static_cast<std::size_t>(Medaille::Wandkill)] == 2);
-    CHECK(geladen.statistik.medaillen[static_cast<std::size_t>(Medaille::Kollateral)] == 0);
-    for (int m = 0; m < MEDAILLEN_ANZAHL; ++m) CHECK(std::string(medaillenName(static_cast<Medaille>(m))) != "?");
+    // Both are in the save text and restored after loading.
+    Progress loaded;
+    std::string error;
+    REQUIRE(progressFromText(toText(p), &loaded, &error));
+    CHECK(loaded.stats.bestStreak == 3);
+    CHECK(loaded.stats.medals[static_cast<std::size_t>(Medal::Wallbang)] == 2);
+    CHECK(loaded.stats.medals[static_cast<std::size_t>(Medal::Collateral)] == 0);
+    for (int m = 0; m < MEDAL_COUNT; ++m) CHECK(std::string(medalName(static_cast<Medal>(m))) != "?");
 }
 
-TEST_CASE("Zähler der Runde (M5d, Schritt 16): Schüsse, Treffer, weitester Treffer und Schaden zählen im Spielkern mit") {
-    const auto werte = werteMit([](Werte& w) { w.soldat.gesundheit = 1000.0f; });
-    auto spiel = wellenSpiel(werte);
-    const AnzeigeZustand& a = spiel->zustand().anzeige;
-    const std::size_t gewehr = static_cast<std::size_t>(WaffenKlasse::Sturmgewehr);
-    CHECK(a.waffen[gewehr].schuesse == 0);
-    CHECK(a.laengsterTreffer == doctest::Approx(0.0f));
-    CHECK(a.schadenSumme == doctest::Approx(0.0f));
+TEST_CASE("Round counters (M5d, step 16): shots, hits, longest hit and damage tracked in game core") {
+    const auto values = valuesWith([](Values& v) { v.soldier.health = 1000.0f; });
+    auto game = wavesGame(values);
+    const HudState& h = game->state().hud;
+    const std::size_t rifle = static_cast<std::size_t>(WeaponClass::AssaultRifle);
+    CHECK(h.weapons[rifle].shots == 0);
+    CHECK(h.longestHit == doctest::Approx(0.0f));
+    CHECK(h.damageSum == doctest::Approx(0.0f));
 
-    // Ein Schuss daneben: zählt als Schuss, nicht als Treffer.
-    schiesseAuf(*spiel, Vec3{8.0f, 6.0f, 20.0f});
-    CHECK(a.waffen[gewehr].schuesse == 1);
-    CHECK(a.waffen[gewehr].treffer == 0);
-    CHECK(a.laengsterTreffer == doctest::Approx(0.0f));
+    // A missed shot: counts as a shot, not a hit.
+    shootAt(*game, Vec3{8.0f, 6.0f, 20.0f});
+    CHECK(h.weapons[rifle].shots == 1);
+    CHECK(h.weapons[rifle].hits == 0);
+    CHECK(h.longestHit == doctest::Approx(0.0f));
 
-    // Ein Gegner in 20 m: Der Treffer zählt, die Entfernung und der Schaden werden gemerkt.
-    const int nah = spiel->setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 20.0f}, PI);
-    REQUIRE(nah >= 0);
-    const float vorher = spiel->zustand().soldaten[static_cast<std::size_t>(nah)].gesundheit;
-    schiesseAuf(*spiel, Vec3{0.0f, 0.0f, 20.0f} + BRUST);
-    CHECK(a.waffen[gewehr].schuesse == 2);
-    CHECK(a.waffen[gewehr].treffer == 1);
-    CHECK(a.laengsterTreffer == doctest::Approx(20.0f).epsilon(0.08));
-    const float verlust = vorher - spiel->zustand().soldaten[static_cast<std::size_t>(nah)].gesundheit;
-    CHECK(verlust > 0.0f);
-    CHECK(a.schadenSumme == doctest::Approx(verlust));
-    // Die anderen Waffen bleiben bei 0, und die Summe der Runde (Treffsicherheit) stimmt mit der Waffe überein.
-    CHECK(a.waffen[static_cast<std::size_t>(WaffenKlasse::Pistole)].schuesse == 0);
-    CHECK(spiel->zustand().wellen.schuesse == 2);
-    CHECK(spiel->zustand().wellen.treffer == 1);
+    // An enemy at 20 m: hit counts, distance and damage are recorded.
+    const int nearIdx = game->spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 20.0f}, PI);
+    REQUIRE(nearIdx >= 0);
+    const float before = game->state().soldiers[static_cast<std::size_t>(nearIdx)].health;
+    shootAt(*game, Vec3{0.0f, 0.0f, 20.0f} + CHEST);
+    CHECK(h.weapons[rifle].shots == 2);
+    CHECK(h.weapons[rifle].hits == 1);
+    CHECK(h.longestHit == doctest::Approx(20.0f).epsilon(0.08));
+    const float loss = before - game->state().soldiers[static_cast<std::size_t>(nearIdx)].health;
+    CHECK(loss > 0.0f);
+    CHECK(h.damageSum == doctest::Approx(loss));
+    // Other weapons stay at 0, and the round total (accuracy) matches the weapon.
+    CHECK(h.weapons[static_cast<std::size_t>(WeaponClass::Pistol)].shots == 0);
+    CHECK(game->state().waves.shots == 2);
+    CHECK(game->state().waves.hits == 1);
 
-    // Ein näherer Treffer senkt den weitesten Treffer nicht.
-    const int ganzNah = spiel->setzeGegner(GegnerTyp::Soldat, {3.0f, 0.0f, 8.0f}, PI);
-    REQUIRE(ganzNah >= 0);
-    schiesseAuf(*spiel, Vec3{3.0f, 0.0f, 8.0f} + BRUST);
-    CHECK(a.waffen[gewehr].treffer == 2);
-    CHECK(a.laengsterTreffer == doctest::Approx(20.0f).epsilon(0.08));
-    CHECK(a.schadenSumme > verlust);
+    // A closer hit does not lower the longest hit.
+    const int veryNear = game->spawnEnemy(EnemyType::Soldier, {3.0f, 0.0f, 8.0f}, PI);
+    REQUIRE(veryNear >= 0);
+    shootAt(*game, Vec3{3.0f, 0.0f, 8.0f} + CHEST);
+    CHECK(h.weapons[rifle].hits == 2);
+    CHECK(h.longestHit == doctest::Approx(20.0f).epsilon(0.08));
+    CHECK(h.damageSum > loss);
 
-    // Übungspuppen zählen weder für den weitesten Treffer noch für den Schaden.
-    const std::vector<Vec3> orte = {{0.0f, 0.0f, 30.0f}};
-    Spiel stand(puppenKarte(orte), zerbrechlich(), 1);
-    schiesseAuf(stand, orte[0] + BRUST);
-    CHECK(stand.zustand().anzeige.kills == 1);
-    CHECK(stand.zustand().anzeige.laengsterTreffer == doctest::Approx(0.0f));
-    CHECK(stand.zustand().anzeige.schadenSumme == doctest::Approx(0.0f));
+    // Training dummies count toward neither longest hit nor damage.
+    const std::vector<Vec3> positions = {{0.0f, 0.0f, 30.0f}};
+    Game stand(dummyMap(positions), fragile(), 1);
+    shootAt(stand, positions[0] + CHEST);
+    CHECK(stand.state().hud.kills == 1);
+    CHECK(stand.state().hud.longestHit == doctest::Approx(0.0f));
+    CHECK(stand.state().hud.damageSum == doctest::Approx(0.0f));
 }
 
-TEST_CASE("Tor-Ansage (M5d, Schritt 16.2): Richtung eines Tors und sein Name") {
-    // Norden ist -Z, Osten +X (wie die Tore des Industriegeländes).
-    CHECK(himmelsrichtung({23.0f, 0.0f, -50.0f}) == 0);
-    CHECK(himmelsrichtung({65.0f, 0.0f, 19.0f}) == 1);
-    CHECK(himmelsrichtung({-5.0f, 0.0f, 50.0f}) == 2);
-    CHECK(himmelsrichtung({-65.0f, 0.0f, 6.0f}) == 3);
-    CHECK(std::string(torName(0)) == "North Gate");
-    CHECK(std::string(torName(1)) == "East Gate");
-    CHECK(std::string(torName(2)) == "South Gate");
-    CHECK(std::string(torName(3)) == "West Gate");
-    CHECK(std::string(torName(-1)).empty());
-    // Die vier Eingänge des Industriegeländes liegen in vier verschiedenen Richtungen.
-    const Karte gelaende = baueIndustriegelaende();
-    REQUIRE(gelaende.eingaenge.size() == 4);
-    int maske = 0;
-    for (const Vec3& tor : gelaende.eingaenge) maske |= 1 << himmelsrichtung(tor);
-    CHECK(maske == 15);
+TEST_CASE("Gate announcement (M5d, step 16.2): direction of a gate and its name") {
+    // North is -Z, East +X (like the gates of the industrial map).
+    CHECK(cardinalDirection({23.0f, 0.0f, -50.0f}) == 0);
+    CHECK(cardinalDirection({65.0f, 0.0f, 19.0f}) == 1);
+    CHECK(cardinalDirection({-5.0f, 0.0f, 50.0f}) == 2);
+    CHECK(cardinalDirection({-65.0f, 0.0f, 6.0f}) == 3);
+    CHECK(std::string(gateName(0)) == "North Gate");
+    CHECK(std::string(gateName(1)) == "East Gate");
+    CHECK(std::string(gateName(2)) == "South Gate");
+    CHECK(std::string(gateName(3)) == "West Gate");
+    CHECK(std::string(gateName(-1)).empty());
+    // The four entrances of the industrial map lie in four different directions.
+    const Map industrial = buildIndustrialMap();
+    REQUIRE(industrial.entrances.size() == 4);
+    int mask = 0;
+    for (const Vec3& gate : industrial.entrances) mask |= 1 << cardinalDirection(gate);
+    CHECK(mask == 15);
 }
 
-TEST_CASE("Koop-Auszeichnungen am Rundenende: 2-4 deterministische Titel-Karten aus echten Statistiken") {
-    // 3 Koop-Spieler mit klaren Schwerpunkten -> 4 verschiedene Auszeichnungen, fair auf das Team verteilt.
-    std::vector<RundenAuszeichnungSpieler> team = {
+TEST_CASE("Co-op round awards at round end: 2-4 deterministic title cards from real stats") {
+    // 3 co-op players with clear strengths -> 4 different awards, fairly distributed across the team.
+    std::vector<RoundAwardPlayer> team = {
         {"Ammar (Du)", 119, 34, 3, 6, 2, 11, 8, 13480, 420, 7},
         {"Lukas", 96, 41, 1, 14, 4, 5, 6, 11920, 610, 7},
         {"Mila", 88, 22, 2, 9, 1, 16, 12, 10840, 290, 7},
     };
-    const auto kartenA = berechneRundenAuszeichnungen(team, true, 4);
-    const auto kartenB = berechneRundenAuszeichnungen(team, true, 4);
-    REQUIRE(kartenA.size() == 4);
-    REQUIRE(kartenA.size() == kartenB.size());
-    for (std::size_t i = 0; i < kartenA.size(); ++i) {
-        CHECK(kartenA[i].art == kartenB[i].art);
-        CHECK(kartenA[i].spielerName == kartenB[i].spielerName);
-        CHECK(kartenA[i].wert == kartenB[i].wert);
-        CHECK(kartenA[i].nebenWert == kartenB[i].nebenWert);
+    const auto cardsA = computeRoundAwards(team, true, 4);
+    const auto cardsB = computeRoundAwards(team, true, 4);
+    REQUIRE(cardsA.size() == 4);
+    REQUIRE(cardsA.size() == cardsB.size());
+    for (std::size_t i = 0; i < cardsA.size(); ++i) {
+        CHECK(cardsA[i].kind == cardsB[i].kind);
+        CHECK(cardsA[i].playerName == cardsB[i].playerName);
+        CHECK(cardsA[i].value == cardsB[i].value);
+        CHECK(cardsA[i].secondaryValue == cardsB[i].secondaryValue);
     }
 
-    // Sanitäter = Ammar (3 Revives), Teamplayer = Lukas (14 Vorlagen, 4 Retter),
-    // Sprengmeister = Mila (16 Explosions-Kills), Kopfjäger = Lukas (41 Kopfschüsse) oder Spezialisten/Unkaputtbar.
-    auto findeArt = [&](RundenAuszeichnungArt art) -> const RundenAuszeichnung* {
-        for (const auto& a : kartenA) {
-            if (a.art == art) return &a;
+    // Medic = Ammar (3 revives), TeamPlayer = Lukas (14 assists, 4 savior kills),
+    // Demolitionist = Mila (16 explosion kills), Headhunter = Lukas (41 headshots) or Specialist/Unbreakable.
+    auto findKind = [&](RoundAwardKind kind) -> const RoundAward* {
+        for (const auto& a : cardsA) {
+            if (a.kind == kind) return &a;
         }
         return nullptr;
     };
-    const auto* sani = findeArt(RundenAuszeichnungArt::Sanitaeter);
-    REQUIRE(sani != nullptr);
-    CHECK(sani->spielerName == "Ammar (Du)");
-    CHECK(sani->wert == 3);
+    const auto* medic = findKind(RoundAwardKind::Medic);
+    REQUIRE(medic != nullptr);
+    CHECK(medic->playerName == "Ammar (Du)");
+    CHECK(medic->value == 3);
 
-    const auto* teamplayer = findeArt(RundenAuszeichnungArt::Teamplayer);
+    const auto* teamplayer = findKind(RoundAwardKind::TeamPlayer);
     REQUIRE(teamplayer != nullptr);
-    CHECK(teamplayer->spielerName == "Lukas");
-    CHECK(teamplayer->wert == 14);
-    CHECK(teamplayer->nebenWert == 4);
+    CHECK(teamplayer->playerName == "Lukas");
+    CHECK(teamplayer->value == 14);
+    CHECK(teamplayer->secondaryValue == 4);
 
-    // Alle 3 Spieler sind in den 4 Karten vertreten (faire Verteilung).
-    bool hatAmmar = false, hatLukas = false, hatMila = false;
-    for (const auto& a : kartenA) {
-        hatAmmar = hatAmmar || a.spielerName == "Ammar (Du)";
-        hatLukas = hatLukas || a.spielerName == "Lukas";
-        hatMila = hatMila || a.spielerName == "Mila";
+    // All 3 players are represented in the 4 cards (fair distribution).
+    bool hasAmmar = false, hasLukas = false, hasMila = false;
+    for (const auto& a : cardsA) {
+        hasAmmar = hasAmmar || a.playerName == "Ammar (Du)";
+        hasLukas = hasLukas || a.playerName == "Lukas";
+        hasMila = hasMila || a.playerName == "Mila";
     }
-    CHECK(hatAmmar);
-    CHECK(hatLukas);
-    CHECK(hatMila);
+    CHECK(hasAmmar);
+    CHECK(hasLukas);
+    CHECK(hasMila);
 
-    // AFK-Spieler (0 Kills) darf nicht „Unkaputtbar“ gewinnen.
-    std::vector<RundenAuszeichnungSpieler> mitAfk = {
+    // AFK player (0 kills) must not win "Unbreakable".
+    std::vector<RoundAwardPlayer> withAfk = {
         {"Aktiv", 45, 5, 0, 0, 0, 0, 0, 4200, 180, 4},
         {"Afk", 0, 0, 0, 0, 0, 0, 0, 0, 0, 4},
     };
-    const auto kartenAfk = berechneRundenAuszeichnungen(mitAfk, true, 4);
-    REQUIRE(kartenAfk.size() >= 2);
-    for (const auto& a : kartenAfk) {
-        if (a.art == RundenAuszeichnungArt::Unkaputtbar) {
-            CHECK(a.spielerName == "Aktiv");
-            CHECK(a.wert == 180);
+    const auto cardsAfk = computeRoundAwards(withAfk, true, 4);
+    REQUIRE(cardsAfk.size() >= 2);
+    for (const auto& a : cardsAfk) {
+        if (a.kind == RoundAwardKind::Unbreakable) {
+            CHECK(a.playerName == "Aktiv");
+            CHECK(a.value == 180);
         }
     }
 
-    // Im Solo werden keine Koop-Titel (Sanitäter/Teamplayer) vergeben, aber 2-4 sinnvolle Solo-Karten.
-    std::vector<RundenAuszeichnungSpieler> solo = {
+    // In solo, no co-op titles (Medic/TeamPlayer) are awarded, but 2-4 meaningful solo cards.
+    std::vector<RoundAwardPlayer> solo = {
         {"Ammar", 80, 28, 0, 0, 0, 9, 6, 9500, 240, 6},
     };
-    const auto kartenSolo = berechneRundenAuszeichnungen(solo, false, 4);
-    CHECK(kartenSolo.size() >= 2);
-    CHECK(kartenSolo.size() <= 4);
-    for (const auto& a : kartenSolo) {
-        CHECK(a.art != RundenAuszeichnungArt::Sanitaeter);
-        CHECK(a.art != RundenAuszeichnungArt::Teamplayer);
+    const auto cardsSolo = computeRoundAwards(solo, false, 4);
+    CHECK(cardsSolo.size() >= 2);
+    CHECK(cardsSolo.size() <= 4);
+    for (const auto& a : cardsSolo) {
+        CHECK(a.kind != RoundAwardKind::Medic);
+        CHECK(a.kind != RoundAwardKind::TeamPlayer);
     }
 }
 
-TEST_CASE("Medaillen (Ausbau 30.11.2026): alle 33 Medaillen haben Namen, Kennung, Stufe und XP in player.toml") {
-    const Werte& w = *ladeTestWerte();
-    std::set<std::string> kennungen;
-    for (int i = 0; i < MEDAILLEN_ANZAHL; ++i) {
-        const Medaille m = static_cast<Medaille>(i);
+TEST_CASE("Medals (2026-11-30 expansion): all 33 medals have name, id, tier and XP in player.toml") {
+    const Values& v = *loadTestValues();
+    std::set<std::string> ids;
+    for (int i = 0; i < MEDAL_COUNT; ++i) {
+        const Medal m = static_cast<Medal>(i);
         CAPTURE(i);
-        CHECK(std::string(medaillenName(m)) != "?");
-        const std::string k = medaillenKennung(m);
-        CHECK(k != "?");
-        CHECK(kennungen.insert(k).second);
-        CHECK(w.medaillen.xpFuer(m) > 0);
-        const MedaillenStufe st = medaillenStufe(m);
-        CHECK((st == MedaillenStufe::Bronze || st == MedaillenStufe::Silber || st == MedaillenStufe::Gold));
+        CHECK(std::string(medalName(m)) != "?");
+        const std::string id = medalId(m);
+        CHECK(id != "?");
+        CHECK(ids.insert(id).second);
+        CHECK(v.medals.xpFor(m) > 0);
+        const MedalTier tier = medalTier(m);
+        CHECK((tier == MedalTier::Bronze || tier == MedalTier::Silver || tier == MedalTier::Gold));
     }
 }
 
-TEST_CASE("Medaillen (Ausbau 30.11.2026): Letzte Patrone, Ein-Schuss-Wunder und Tod von oben") {
-    const auto werte = werteMit([](Werte& w) {
-        w.sturmgewehr.schaden = 120.0f;
-        w.sturmgewehr.magazin = 3;
-        w.soldat.gesundheit = 100.0f;
+TEST_CASE("Medals (2026-11-30 expansion): Last Bullet, One-Shot Wonder and Death from Above") {
+    const auto values = valuesWith([](Values& v) {
+        v.assaultRifle.damage = 120.0f;
+        v.assaultRifle.magazine = 3;
+        v.soldier.health = 100.0f;
     });
-    // Erhöhte Plattform für den Spieler (+4 m über dem Gegner auf y = 0)
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
-    k.spielerStart = {0.0f, 4.0f, 0.0f};
-    k.bloecke.push_back(wand({0.0f, 3.8f, 0.0f}, {4.0f, 0.4f, 4.0f}));
-    Spiel spiel(std::move(k), werte, 7);
-    spiel.stoppeWellen();
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 10.0f}, 0.0f);
-    // Zwei Schüsse in die Luft, dann letzter Schuss (3. Kugel) trifft vollen Soldaten aus > 3 m Höhe
-    spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
-    laufe(spiel, 0, 10);
-    spiel.schritt({TASTE_FEUERN, 0.0f, 0.0f});
-    laufe(spiel, 0, 10);
-    CHECK(spiel.zustand().waffe.munition == 1);
-    schiesseAuf(spiel, Vec3{0.0f, 0.0f, 10.0f} + BRUST);
-    CHECK(medaillen(spiel, Medaille::LetztePatrone) == 1);
-    CHECK(medaillen(spiel, Medaille::EinSchussWunder) == 1);
-    CHECK(medaillen(spiel, Medaille::TodVonOben) == 1);
+    // Elevated platform for the player (+4 m above the enemy at y = 0)
+    Map m = buildEmptyMap();
+    m.waves = true;
+    m.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}};
+    m.playerSpawn = {0.0f, 4.0f, 0.0f};
+    m.blocks.push_back(wall({0.0f, 3.8f, 0.0f}, {4.0f, 0.4f, 4.0f}));
+    Game game(std::move(m), values, 7);
+    game.stopWaves();
+    game.setInvulnerable(true);
+    game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 10.0f}, 0.0f);
+    // Two shots into the air, then last shot (3rd bullet) kills full-health soldier from > 3 m height
+    game.step({BTN_FIRE, 0.0f, 0.0f});
+    runTicks(game, 0, 10);
+    game.step({BTN_FIRE, 0.0f, 0.0f});
+    runTicks(game, 0, 10);
+    CHECK(game.state().weapon.ammo == 1);
+    shootAt(game, Vec3{0.0f, 0.0f, 10.0f} + CHEST);
+    CHECK(medals(game, Medal::LastRound) == 1);
+    CHECK(medals(game, Medal::OneShot) == 1);
+    CHECK(medals(game, Medal::DeathFromAbove) == 1);
 }
 
-TEST_CASE("Medaillen (Ausbau 30.11.2026): Entschärft (Bomber nah) und Netzwerk-Roundtrip") {
-    const auto werte = werteMit([](Werte& w) { w.sturmgewehr.schaden = 120.0f; });
-    auto spiel = wellenSpiel(werte);
-    // Bomber auf 3.5 m (< 5 m)
-    spiel->setzeGegner(GegnerTyp::Bomber, {0.0f, 0.0f, 3.5f}, 0.0f);
-    schiesseAuf(*spiel, Vec3{0.0f, 0.0f, 3.5f} + BRUST);
-    CHECK(medaillen(*spiel, Medaille::Entschaerft) == 1);
+TEST_CASE("Medals (2026-11-30 expansion): Defused (Bomber close) and network roundtrip") {
+    const auto values = valuesWith([](Values& v) { v.assaultRifle.damage = 120.0f; });
+    auto game = wavesGame(values);
+    // Bomber at 3.5 m (< 5 m)
+    game->spawnEnemy(EnemyType::Bomber, {0.0f, 0.0f, 3.5f}, 0.0f);
+    shootAt(*game, Vec3{0.0f, 0.0f, 3.5f} + CHEST);
+    CHECK(medals(*game, Medal::Defused) == 1);
 
-    // Netzwerk-Roundtrip der sparsam codierten 33 Medaillen im Snapshot
-    PaketSnapshot snap;
-    snap.spieler.ort = {1.0f, 0.0f, 2.0f};
-    snap.medaillen[static_cast<std::size_t>(Medaille::Unantastbar)] = 2;
-    snap.medaillen[static_cast<std::size_t>(Medaille::LetzterAtemzug)] = 1;
-    snap.medaillen[static_cast<std::size_t>(Medaille::Demontiert)] = 3;
-    const auto paket = packeSnapshot(snap);
-    PaketSnapshot entpackt;
-    REQUIRE(entpackeSnapshot(paket.data(), paket.size(), entpackt));
-    CHECK(entpackt.medaillen[static_cast<std::size_t>(Medaille::Unantastbar)] == 2);
-    CHECK(entpackt.medaillen[static_cast<std::size_t>(Medaille::LetzterAtemzug)] == 1);
-    CHECK(entpackt.medaillen[static_cast<std::size_t>(Medaille::Demontiert)] == 3);
-    CHECK(entpackt.medaillen[static_cast<std::size_t>(Medaille::Kollateral)] == 0);
+    // Network roundtrip of the compactly encoded 33 medals in the snapshot
+    PacketSnapshot snap;
+    snap.player.pos = {1.0f, 0.0f, 2.0f};
+    snap.medals[static_cast<std::size_t>(Medal::Untouchable)] = 2;
+    snap.medals[static_cast<std::size_t>(Medal::LastBreath)] = 1;
+    snap.medals[static_cast<std::size_t>(Medal::Dismantled)] = 3;
+    const auto packet = packSnapshot(snap);
+    PacketSnapshot unpacked;
+    REQUIRE(unpackSnapshot(packet.data(), packet.size(), unpacked));
+    CHECK(unpacked.medals[static_cast<std::size_t>(Medal::Untouchable)] == 2);
+    CHECK(unpacked.medals[static_cast<std::size_t>(Medal::LastBreath)] == 1);
+    CHECK(unpacked.medals[static_cast<std::size_t>(Medal::Dismantled)] == 3);
+    CHECK(unpacked.medals[static_cast<std::size_t>(Medal::Collateral)] == 0);
 }

@@ -1,5 +1,5 @@
-// Spieler-Profil (30.11.2026): Charakter-Skins, Accessoires, Profilbilder und Banner.
-// Was es gibt, steht in progress.toml ([profil.<id>]); hier steht, wann ein Teil frei ist.
+// Player Profile: character skins, accessories, profile pictures, and banners.
+// Catalog lives in progress.toml ([profile.<id>]); unlock rules are evaluated here.
 #include "core/progress.h"
 
 #include <algorithm>
@@ -9,217 +9,217 @@ namespace milly {
 
 namespace {
 
-// Was der Spieler für diese Bedingung bisher erreicht hat (ohne Begrenzung auf das Ziel).
-int erreicht(const ProfilTeilWerte& p, const Fortschritt& f, int level) {
-    const Statistik& s = f.statistik;
-    switch (p.bedingung) {
-    case ProfilBedingung::Frei: return 0;
-    case ProfilBedingung::Spielerlevel: return level;
-    case ProfilBedingung::Kills: return s.kills;
-    case ProfilBedingung::Kopfschuesse: return s.kopfschuesse;
-    case ProfilBedingung::BesteWelle: return s.besteWelle;
-    case ProfilBedingung::Runden: return s.runden;
-    case ProfilBedingung::SpielzeitStunden:
-        return static_cast<int>(std::min(std::max(s.spielzeit, 0.0) / 3600.0, 1000000.0));
-    case ProfilBedingung::Medaille:
-        return p.medaille >= 0 && p.medaille < MEDAILLEN_ANZAHL ? s.medaillen[static_cast<std::size_t>(p.medaille)] : 0;
-    case ProfilBedingung::BossSieg:
-        return p.gegner >= 0 && p.gegner < GEGNER_TYPEN ? s.bossSiege[static_cast<std::size_t>(p.gegner)] : 0;
-    case ProfilBedingung::WellenBossSiege: {
-        // Die vier Wellen-Bosse zusammen; der Endboss VEX hat seine eigene Bedingung (boss_sieg).
-        long long summe = 0;
-        for (int g = 0; g < GEGNER_TYPEN; ++g) {
-            const GegnerTyp typ = static_cast<GegnerTyp>(g);
-            if (istBossGegner(typ) && !istEndboss(typ)) summe += s.bossSiege[static_cast<std::size_t>(g)];
+// What the player has achieved for this condition so far (unclamped).
+int achieved(const ProfileItemValues& p, const Progress& prog, int level) {
+    const PlayerStats& s = prog.stats;
+    switch (p.condition) {
+    case ProfileCondition::Free: return 0;
+    case ProfileCondition::PlayerLevel: return level;
+    case ProfileCondition::Kills: return s.kills;
+    case ProfileCondition::Headshots: return s.headshots;
+    case ProfileCondition::BestWave: return s.bestWave;
+    case ProfileCondition::Rounds: return s.rounds;
+    case ProfileCondition::PlaytimeHours:
+        return static_cast<int>(std::min(std::max(s.playtime, 0.0) / 3600.0, 1000000.0));
+    case ProfileCondition::Medal:
+        return p.medal >= 0 && p.medal < MEDAL_COUNT ? s.medals[static_cast<std::size_t>(p.medal)] : 0;
+    case ProfileCondition::BossWin:
+        return p.enemy >= 0 && p.enemy < ENEMY_TYPE_COUNT ? s.bossWins[static_cast<std::size_t>(p.enemy)] : 0;
+    case ProfileCondition::WaveBossWins: {
+        // The four wave bosses combined; Commander VEX has its own condition (boss_kill).
+        long long sum = 0;
+        for (int g = 0; g < ENEMY_TYPE_COUNT; ++g) {
+            const EnemyType type = static_cast<EnemyType>(g);
+            if (isBossEnemy(type) && !isFinalBoss(type)) sum += s.bossWins[static_cast<std::size_t>(g)];
         }
-        return static_cast<int>(std::min<long long>(summe, 1000000000LL));
+        return static_cast<int>(std::min<long long>(sum, 1000000000LL));
     }
-    case ProfilBedingung::HardcoreWelle: return s.besteHardcoreWelle;
-    case ProfilBedingung::Wiederbelebungen: return s.wiederbelebungen;
+    case ProfileCondition::HardcoreWave: return s.bestHardcoreWave;
+    case ProfileCondition::Revives: return s.revives;
     }
     return 0;
 }
 
-bool istFrei(const ProfilTeilWerte& p, const Fortschritt& f, int level) {
-    return p.bedingung == ProfilBedingung::Frei || erreicht(p, f, level) >= std::max(p.anzahl, 1);
+bool isUnlocked(const ProfileItemValues& p, const Progress& prog, int level) {
+    return p.condition == ProfileCondition::Free || achieved(p, prog, level) >= std::max(p.target, 1);
 }
 
-// Das Teil nur, wenn es von dieser Art ist (und bei Accessoires in diesem Platz steckt).
-const ProfilTeilWerte* teilFuer(const Werte& werte, const std::string& id, ProfilArt art, const ProfilSlot* slot) {
-    const ProfilTeilWerte* p = findeProfilTeil(werte, id);
-    if (!p || p->art != art) return nullptr;
+// Returns the item only if it matches the given kind (and slot for accessories).
+const ProfileItemValues* itemFor(const Values& values, const std::string& id, ProfileKind kind, const ProfileSlot* slot) {
+    const ProfileItemValues* p = findProfileItem(values, id);
+    if (!p || p->kind != kind) return nullptr;
     if (slot && p->slot != *slot) return nullptr;
     return p;
 }
 
-std::string bossName(int gegner) {
-    switch (static_cast<GegnerTyp>(gegner)) {
-    case GegnerTyp::Juggernaut: return "Juggernaut";
-    case GegnerTyp::Pyromane: return "Pyromane";
-    case GegnerTyp::Phantom: return "Phantom";
-    case GegnerTyp::Techniker: return "Techniker";
-    case GegnerTyp::KommandantVex: return "Kommandant VEX";
+std::string bossName(int enemy) {
+    switch (static_cast<EnemyType>(enemy)) {
+    case EnemyType::Juggernaut: return "Juggernaut";
+    case EnemyType::Pyro: return "Pyro";
+    case EnemyType::Phantom: return "Phantom";
+    case EnemyType::Technician: return "Technician";
+    case EnemyType::CommanderVex: return "Commander VEX";
     default: return "Boss";
     }
 }
 
 } // namespace
 
-const ProfilTeilWerte* findeProfilTeil(const Werte& werte, const std::string& id) {
+const ProfileItemValues* findProfileItem(const Values& values, const std::string& id) {
     if (id.empty()) return nullptr;
-    for (const ProfilTeilWerte& p : werte.fortschritt.profilTeile) {
+    for (const ProfileItemValues& p : values.progress.profileItems) {
         if (p.id == id) return &p;
     }
     return nullptr;
 }
 
-const ProfilTeilWerte* findeProfilTeilNr(const Werte& werte, ProfilArt art, int nr) {
-    if (nr <= 0) return nullptr;
-    for (const ProfilTeilWerte& p : werte.fortschritt.profilTeile) {
-        if (p.art == art && p.nr == nr) return &p;
+const ProfileItemValues* findProfileItemByNum(const Values& values, ProfileKind kind, int num) {
+    if (num <= 0) return nullptr;
+    for (const ProfileItemValues& p : values.progress.profileItems) {
+        if (p.kind == kind && p.num == num) return &p;
     }
     return nullptr;
 }
 
-ProfilSperre profilTeilStand(const Werte& werte, const Fortschritt& f, const std::string& id) {
-    ProfilSperre sperre;
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (id.empty()) return sperre; // das Standard-Teil
-    const ProfilTeilWerte* p = findeProfilTeil(werte, id);
+ProfileLock profileItemLock(const Values& values, const Progress& prog, const std::string& id) {
+    ProfileLock lock;
+    const ProgressValues& pv = values.progress;
+    if (id.empty()) return lock; // default item
+    const ProfileItemValues* p = findProfileItem(values, id);
     if (!p) {
-        sperre.frei = false; // unbekannt: nie frei
-        sperre.ziel = 1;
-        return sperre;
+        lock.unlocked = false; // unknown: never unlocked
+        lock.target = 1;
+        return lock;
     }
-    sperre.bedingung = p->bedingung;
-    sperre.gegner = p->gegner;
-    sperre.medaille = p->medaille;
-    if (p->bedingung == ProfilBedingung::Frei) return sperre;
-    sperre.ziel = std::max(p->anzahl, 1);
-    const int wert = erreicht(*p, f, spielerLevel(fw, f.spielerXp).level);
-    sperre.stand = std::clamp(wert, 0, sperre.ziel);
-    sperre.frei = !fw.geladen || wert >= sperre.ziel;
-    return sperre;
+    lock.condition = p->condition;
+    lock.enemy = p->enemy;
+    lock.medal = p->medal;
+    if (p->condition == ProfileCondition::Free) return lock;
+    lock.target = std::max(p->target, 1);
+    const int val = achieved(*p, prog, playerLevel(pv, prog.playerXp).level);
+    lock.current = std::clamp(val, 0, lock.target);
+    lock.unlocked = !pv.loaded || val >= lock.target;
+    return lock;
 }
 
-bool profilTeilFrei(const Werte& werte, const Fortschritt& f, const std::string& id) {
-    return profilTeilStand(werte, f, id).frei;
+bool isProfileItemUnlocked(const Values& values, const Progress& prog, const std::string& id) {
+    return profileItemLock(values, prog, id).unlocked;
 }
 
-std::string profilSperrGrund(const Werte& werte, const Fortschritt& f, const std::string& id) {
-    const ProfilSperre s = profilTeilStand(werte, f, id);
-    if (s.frei) return {};
-    const std::string ziel = std::to_string(s.ziel);
-    const std::string fortschritt = " (" + std::to_string(s.stand) + " / " + ziel + ")";
-    switch (s.bedingung) {
-    case ProfilBedingung::Frei: break;
-    case ProfilBedingung::Spielerlevel: return "Spielerlevel " + ziel + " erreichen" + fortschritt;
-    case ProfilBedingung::Kills: return ziel + " Kills erzielen" + fortschritt;
-    case ProfilBedingung::Kopfschuesse: return ziel + " Kopfschuss-Kills erzielen" + fortschritt;
-    case ProfilBedingung::BesteWelle: return "Welle " + ziel + " erreichen" + fortschritt;
-    case ProfilBedingung::Runden: return ziel + " Runden spielen" + fortschritt;
-    case ProfilBedingung::SpielzeitStunden: return ziel + " Stunden spielen" + fortschritt;
-    case ProfilBedingung::Medaille:
-        return ziel + "× Medaille „" +
-               (s.medaille >= 0 && s.medaille < MEDAILLEN_ANZAHL ? medaillenName(static_cast<Medaille>(s.medaille)) : "?") +
-               "“ bekommen" + fortschritt;
-    case ProfilBedingung::BossSieg: return ziel + "× " + bossName(s.gegner) + " besiegen" + fortschritt;
-    case ProfilBedingung::WellenBossSiege: return ziel + " Wellen-Bosse besiegen" + fortschritt;
-    case ProfilBedingung::HardcoreWelle: return "Welle " + ziel + " im Hardcore-Modus" + fortschritt;
-    case ProfilBedingung::Wiederbelebungen: return ziel + " Mitspieler aufheben" + fortschritt;
+std::string profileLockReason(const Values& values, const Progress& prog, const std::string& id) {
+    const ProfileLock s = profileItemLock(values, prog, id);
+    if (s.unlocked) return {};
+    const std::string target = std::to_string(s.target);
+    const std::string progress = " (" + std::to_string(s.current) + " / " + target + ")";
+    switch (s.condition) {
+    case ProfileCondition::Free: break;
+    case ProfileCondition::PlayerLevel: return "Reach Player Level " + target + progress;
+    case ProfileCondition::Kills: return "Get " + target + " kills" + progress;
+    case ProfileCondition::Headshots: return "Get " + target + " headshot kills" + progress;
+    case ProfileCondition::BestWave: return "Reach Wave " + target + progress;
+    case ProfileCondition::Rounds: return "Play " + target + " rounds" + progress;
+    case ProfileCondition::PlaytimeHours: return "Play " + target + " hours" + progress;
+    case ProfileCondition::Medal:
+        return "Earn " + target + "x Medal \"" +
+               (s.medal >= 0 && s.medal < MEDAL_COUNT ? medalName(static_cast<Medal>(s.medal)) : "?") +
+               "\"" + progress;
+    case ProfileCondition::BossWin: return "Defeat " + bossName(s.enemy) + " " + target + "x" + progress;
+    case ProfileCondition::WaveBossWins: return "Defeat " + target + " wave bosses" + progress;
+    case ProfileCondition::HardcoreWave: return "Reach Wave " + target + " in Hardcore" + progress;
+    case ProfileCondition::Revives: return "Revive " + target + " teammates" + progress;
     }
-    return "gesperrt";
+    return "locked";
 }
 
-Aussehen wirksamesAussehen(const Aussehen& aussehen, const Werte& werte, const Fortschritt* f) {
-    Aussehen aus;
-    const int level = f ? spielerLevel(werte.fortschritt, f->spielerXp).level : 0;
-    auto pruefe = [&](const std::string& id, ProfilArt art, const ProfilSlot* slot) -> std::string {
-        const ProfilTeilWerte* p = teilFuer(werte, id, art, slot);
+Appearance effectiveAppearance(const Appearance& appearance, const Values& values, const Progress* prog) {
+    Appearance out;
+    const int level = prog ? playerLevel(values.progress, prog->playerXp).level : 0;
+    auto check = [&](const std::string& id, ProfileKind kind, const ProfileSlot* slot) -> std::string {
+        const ProfileItemValues* p = itemFor(values, id, kind, slot);
         if (!p) return {};
-        if (f && werte.fortschritt.geladen && !istFrei(*p, *f, level)) return {};
+        if (prog && values.progress.loaded && !isUnlocked(*p, *prog, level)) return {};
         return id;
     };
-    const ProfilSlot kopf = ProfilSlot::Kopf, gesicht = ProfilSlot::Gesicht, ruecken = ProfilSlot::Ruecken;
-    aus.skin = pruefe(aussehen.skin, ProfilArt::Skin, nullptr);
-    aus.kopf = pruefe(aussehen.kopf, ProfilArt::Accessoire, &kopf);
-    aus.gesicht = pruefe(aussehen.gesicht, ProfilArt::Accessoire, &gesicht);
-    aus.ruecken = pruefe(aussehen.ruecken, ProfilArt::Accessoire, &ruecken);
-    aus.bild = pruefe(aussehen.bild, ProfilArt::Bild, nullptr);
-    aus.banner = pruefe(aussehen.banner, ProfilArt::Banner, nullptr);
-    return aus;
+    const ProfileSlot head = ProfileSlot::Head, face = ProfileSlot::Face, back = ProfileSlot::Back;
+    out.skin = check(appearance.skin, ProfileKind::Skin, nullptr);
+    out.head = check(appearance.head, ProfileKind::Accessory, &head);
+    out.face = check(appearance.face, ProfileKind::Accessory, &face);
+    out.back = check(appearance.back, ProfileKind::Accessory, &back);
+    out.picture = check(appearance.picture, ProfileKind::Picture, nullptr);
+    out.banner = check(appearance.banner, ProfileKind::Banner, nullptr);
+    return out;
 }
 
-AussehenNetz aussehenZuNetz(const Werte& werte, const Aussehen& aussehen, int level) {
-    auto nr = [&](const std::string& id, ProfilArt art) -> std::uint8_t {
-        const ProfilTeilWerte* p = findeProfilTeil(werte, id);
-        return p && p->art == art ? static_cast<std::uint8_t>(std::clamp(p->nr, 0, 255)) : std::uint8_t{0};
+NetAppearance appearanceToNet(const Values& values, const Appearance& appearance, int level) {
+    auto num = [&](const std::string& id, ProfileKind kind) -> std::uint8_t {
+        const ProfileItemValues* p = findProfileItem(values, id);
+        return p && p->kind == kind ? static_cast<std::uint8_t>(std::clamp(p->num, 0, 255)) : std::uint8_t{0};
     };
-    AussehenNetz n;
+    NetAppearance n;
     n.level = static_cast<std::uint8_t>(std::clamp(level, 0, 255));
-    n.skin = nr(aussehen.skin, ProfilArt::Skin);
-    n.kopf = nr(aussehen.kopf, ProfilArt::Accessoire);
-    n.gesicht = nr(aussehen.gesicht, ProfilArt::Accessoire);
-    n.ruecken = nr(aussehen.ruecken, ProfilArt::Accessoire);
-    n.bild = nr(aussehen.bild, ProfilArt::Bild);
-    n.banner = nr(aussehen.banner, ProfilArt::Banner);
+    n.skin = num(appearance.skin, ProfileKind::Skin);
+    n.head = num(appearance.head, ProfileKind::Accessory);
+    n.face = num(appearance.face, ProfileKind::Accessory);
+    n.back = num(appearance.back, ProfileKind::Accessory);
+    n.picture = num(appearance.picture, ProfileKind::Picture);
+    n.banner = num(appearance.banner, ProfileKind::Banner);
     return n;
 }
 
-Aussehen aussehenAusNetz(const Werte& werte, const AussehenNetz& netz) {
-    auto id = [&](std::uint8_t nr, ProfilArt art, const ProfilSlot* slot) -> std::string {
-        const ProfilTeilWerte* p = findeProfilTeilNr(werte, art, nr);
+Appearance appearanceFromNet(const Values& values, const NetAppearance& net) {
+    auto id = [&](std::uint8_t num, ProfileKind kind, const ProfileSlot* slot) -> std::string {
+        const ProfileItemValues* p = findProfileItemByNum(values, kind, num);
         if (!p || (slot && p->slot != *slot)) return {};
         return p->id;
     };
-    const ProfilSlot kopf = ProfilSlot::Kopf, gesicht = ProfilSlot::Gesicht, ruecken = ProfilSlot::Ruecken;
-    Aussehen a;
-    a.skin = id(netz.skin, ProfilArt::Skin, nullptr);
-    a.kopf = id(netz.kopf, ProfilArt::Accessoire, &kopf);
-    a.gesicht = id(netz.gesicht, ProfilArt::Accessoire, &gesicht);
-    a.ruecken = id(netz.ruecken, ProfilArt::Accessoire, &ruecken);
-    a.bild = id(netz.bild, ProfilArt::Bild, nullptr);
-    a.banner = id(netz.banner, ProfilArt::Banner, nullptr);
+    const ProfileSlot head = ProfileSlot::Head, face = ProfileSlot::Face, back = ProfileSlot::Back;
+    Appearance a;
+    a.skin = id(net.skin, ProfileKind::Skin, nullptr);
+    a.head = id(net.head, ProfileKind::Accessory, &head);
+    a.face = id(net.face, ProfileKind::Accessory, &face);
+    a.back = id(net.back, ProfileKind::Accessory, &back);
+    a.picture = id(net.picture, ProfileKind::Picture, nullptr);
+    a.banner = id(net.banner, ProfileKind::Banner, nullptr);
     return a;
 }
 
-std::string neuSchluesselProfil(const std::string& id) {
+std::string unseenKeyProfile(const std::string& id) {
     return "profil:" + id;
 }
 
-std::vector<std::uint8_t> profilFreiListe(const Werte& werte, const Fortschritt& f) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    std::vector<std::uint8_t> liste(fw.profilTeile.size(), 1);
-    if (!fw.geladen) return liste;
-    const int level = spielerLevel(fw, f.spielerXp).level;
-    for (std::size_t i = 0; i < fw.profilTeile.size(); ++i) {
-        liste[i] = istFrei(fw.profilTeile[i], f, level) ? 1 : 0;
+std::vector<std::uint8_t> unlockedProfileItems(const Values& values, const Progress& prog) {
+    const ProgressValues& pv = values.progress;
+    std::vector<std::uint8_t> list(pv.profileItems.size(), 1);
+    if (!pv.loaded) return list;
+    const int level = playerLevel(pv, prog.playerXp).level;
+    for (std::size_t i = 0; i < pv.profileItems.size(); ++i) {
+        list[i] = isUnlocked(pv.profileItems[i], prog, level) ? 1 : 0;
     }
-    return liste;
+    return list;
 }
 
-void bucheProfilNeu(Fortschritt& f, const Werte& werte, const std::vector<std::uint8_t>& vorher,
-                    std::vector<FortschrittsMeldung>* meldungen) {
-    const FortschrittWerte& fw = werte.fortschritt;
-    if (!fw.geladen || vorher.size() != fw.profilTeile.size()) return;
-    const int level = spielerLevel(fw, f.spielerXp).level;
-    for (std::size_t i = 0; i < fw.profilTeile.size(); ++i) {
-        const ProfilTeilWerte& p = fw.profilTeile[i];
-        if (vorher[i] || !istFrei(p, f, level)) continue;
-        const std::string schluessel = neuSchluesselProfil(p.id);
-        if (std::find(f.neu.begin(), f.neu.end(), schluessel) == f.neu.end()) {
-            if (f.neu.size() >= 400) f.neu.erase(f.neu.begin());
-            f.neu.push_back(schluessel);
+void markNewProfileUnlocks(Progress& prog, const Values& values, const std::vector<std::uint8_t>& before,
+                           std::vector<ProgressNotice>* notices) {
+    const ProgressValues& pv = values.progress;
+    if (!pv.loaded || before.size() != pv.profileItems.size()) return;
+    const int level = playerLevel(pv, prog.playerXp).level;
+    for (std::size_t i = 0; i < pv.profileItems.size(); ++i) {
+        const ProfileItemValues& p = pv.profileItems[i];
+        if (before[i] || !isUnlocked(p, prog, level)) continue;
+        const std::string key = unseenKeyProfile(p.id);
+        if (std::find(prog.unseen.begin(), prog.unseen.end(), key) == prog.unseen.end()) {
+            if (prog.unseen.size() >= 400) prog.unseen.erase(prog.unseen.begin());
+            prog.unseen.push_back(key);
         }
-        if (meldungen) {
-            const char* art = "Profilbild";
-            if (p.art == ProfilArt::Skin) art = "Skin";
-            else if (p.art == ProfilArt::Accessoire) art = "Accessoire";
-            else if (p.art == ProfilArt::Banner) art = "Banner";
-            FortschrittsMeldung m;
-            m.art = FortschrittsMeldung::Art::Profil;
-            m.text = std::string(art) + " „" + p.name + "“ freigeschaltet";
-            meldungen->push_back(std::move(m));
+        if (notices) {
+            const char* kindStr = "Profile Picture";
+            if (p.kind == ProfileKind::Skin) kindStr = "Skin";
+            else if (p.kind == ProfileKind::Accessory) kindStr = "Accessory";
+            else if (p.kind == ProfileKind::Banner) kindStr = "Banner";
+            ProgressNotice m;
+            m.kind = ProgressNotice::Kind::Profile;
+            m.text = std::string(kindStr) + " \"" + p.name + "\" unlocked";
+            notices->push_back(std::move(m));
         }
     }
 }

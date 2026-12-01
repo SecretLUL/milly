@@ -1,15 +1,15 @@
-// milly_server: der Spielkern ohne Grafik, Sound und Fenster (PLAN.md, Abschnitt 9
-// und 11). In M3 dient er dem Lasttest auf dem NAS: Ein Bot spielt den
-// Wellen-Modus gegen bis zu 50 Gegner gleichzeitig, der Server rechnet im festen
-// Takt (60 pro Sekunde) und misst, wie lange jeder Takt dauert, ob Takte zu spät
-// fertig werden und wie viel Rechenzeit er braucht.
+// milly_server: headless game core without graphics, sound, or window (PLAN.md, sections 9
+// and 11). In M3 it serves as the stress test on the NAS: a bot plays wave mode
+// against up to 50 simultaneous enemies, the server ticks at a fixed rate (60 Hz)
+// and measures how long each tick takes, whether ticks finish late, and how much
+// CPU time it uses.
 //
-//   milly_server                       Lasttest: 50 Gegner, 10 Minuten, Bot unverwundbar
-//   milly_server --dauer 60            nur 60 Sekunden
-//   milly_server --gegner 30           30 Gegner gleichzeitig
-//   milly_server --schnell --sterblich --dauer 1800
-//                                      Simulation: so schnell wie möglich, der Bot kann
-//                                      sterben (zeigt, welche Welle er erreicht)
+//   milly_server                       stress test: 50 enemies, 10 minutes, bot invulnerable
+//   milly_server --duration 60         only 60 seconds
+//   milly_server --enemies 30          30 simultaneous enemies
+//   milly_server --fast --mortal --duration 1800
+//                                      simulation: as fast as possible, bot can die
+//                                      (shows which wave it reaches)
 #include "core/bot.h"
 #include "core/progress.h"
 #include "core/map.h"
@@ -45,50 +45,50 @@
 
 namespace {
 
-using Uhr = std::chrono::steady_clock;
+using Clock = std::chrono::steady_clock;
 
-struct Optionen {
-    std::string werteOrdner = "config";
-    std::string ausgabe;
-    std::uint64_t saat = 1;
-    double dauer = 600.0;
-    int gegner = 50;
-    bool schnell = false;
-    bool sterblich = false;
-    bool wellen = false; // normale Wellen (wie im Spiel) statt Dauerlast
-    bool diagnose = false; // zeigt bei hängenden Wellen, wo die Gegner sind
-    std::string bau = "-";  // Loadout des Bots (M4), z. B. "primaer=mp"
-    bool koop = false;      // Koop-Server (M6-Einschub) statt Lasttest
-    std::uint16_t port = milly::NETZ_STANDARD_PORT;
-    bool allesFrei = false; // Sandkasten-Koop: alle Waffen, Teile & Perks frei
-    bool testKillserienBereit = false; // Nur lokale Koop-Tests: alle 3 Killserien & Feld-Ausrüstung sofort bereit
-    bool testGegner = false;           // Nur lokale Koop-Tests: stehende Test-Gegner vor dem Startbereich
-    std::string updateOrdner; // Paket-Ordner, aus dem der Koop-Server Updates an die Spiele herausgibt (M5d, Schritt 17)
-    double koopDauer = 0.0; // Koop-Server beendet sich nach so vielen Sekunden selbst (0 = läuft, bis man ihn beendet; für Tests)
-    int koopTestBots = 0;   // Nur für lokale Tests: so viele einfache Bot-Clients verbinden sich lokal in die Lobby (0..9)
-    std::string datenOrdner; // M6: Ordner für Konten & autoritäre Spielstände (aktiviert Konto-Pflicht & Multi-Raum)
-    std::uint16_t apiPort = 0; // M6: HTTP-API-Port (hinter NPM mit HTTPS, z. B. 8770)
+struct Options {
+    std::string configDir = "config";
+    std::string outputPath;
+    std::uint64_t seed = 1;
+    double duration = 600.0;
+    int enemies = 50;
+    bool fast = false;
+    bool mortal = false;
+    bool waves = false; // normal waves (like in-game) instead of endless stress
+    bool diagnostics = false; // shows where enemies are when waves stall
+    std::string build = "-";  // bot loadout (M4), e.g. "primary=smg"
+    bool coop = false;      // co-op server (M6) instead of stress test
+    std::uint16_t port = milly::NET_DEFAULT_PORT;
+    bool unlockAll = false; // sandbox co-op: all weapons, parts & perks unlocked
+    bool testKillstreaksReady = false; // local co-op tests only: all 3 killstreaks & field upgrade ready
+    bool testEnemies = false;          // local co-op tests only: stationary test enemies near spawn
+    std::string updateDir; // package directory from which co-op server serves updates to clients (M5d)
+    double coopDuration = 0.0; // co-op server exits after this many seconds (0 = runs until stopped; for tests)
+    int coopTestBots = 0;   // local tests only: number of simple bot clients connecting locally to lobby (0..9)
+    std::string dataDir; // M6: directory for accounts & authoritative saves (enables login & multi-room)
+    std::uint16_t apiPort = 0; // M6: HTTP API port (behind NPM with HTTPS, e.g. 8770)
     std::string apiHost = "0.0.0.0";
-    std::string importKonto;
-    std::string importSpielstand;
-    std::string importBauten;
+    std::string importAccount;
+    std::string importSave;
+    std::string importBuilds;
 };
 
-std::atomic<bool> koopWeiter{true};
-void signalStopp(int) {
-    koopWeiter.store(false);
+std::atomic<bool> gCoopKeepRunning{true};
+void signalStop(int) {
+    gCoopKeepRunning.store(false);
 }
 
-// Rechenzeit dieses Programms (Benutzer + System) in Sekunden.
-double eigeneRechenzeit() {
+// CPU time of this process (user + system) in seconds.
+double processCpuTimeSec() {
 #ifdef _WIN32
-    FILETIME a, b, kern, benutzer;
-    if (!GetProcessTimes(GetCurrentProcess(), &a, &b, &kern, &benutzer)) return 0.0;
-    auto sekunden = [](const FILETIME& f) {
+    FILETIME a, b, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &a, &b, &kernel, &user)) return 0.0;
+    auto seconds = [](const FILETIME& f) {
         const unsigned long long w = (static_cast<unsigned long long>(f.dwHighDateTime) << 32) | f.dwLowDateTime;
         return static_cast<double>(w) * 1.0e-7;
     };
-    return sekunden(kern) + sekunden(benutzer);
+    return seconds(kernel) + seconds(user);
 #else
     rusage r{};
     getrusage(RUSAGE_SELF, &r);
@@ -97,18 +97,17 @@ double eigeneRechenzeit() {
 #endif
 }
 
-// Rechenzeit, die dieser Faden bisher wirklich auf einem Kern verbracht hat (Millisekunden).
-// Damit lässt sich unterscheiden: Hat der Spielkern lange gerechnet, oder hat das
-// Betriebssystem das Programm nur kurz angehalten (andere Programme auf dem NAS)?
-double fadenRechenzeitMs() {
+// CPU time this thread actually spent on a core (milliseconds).
+// Distinguishes whether the game core took long or the OS paused the process (other programs on NAS).
+double threadCpuTimeMs() {
 #ifdef _WIN32
-    FILETIME a, b, kern, benutzer;
-    if (!GetThreadTimes(GetCurrentThread(), &a, &b, &kern, &benutzer)) return 0.0;
+    FILETIME a, b, kernel, user;
+    if (!GetThreadTimes(GetCurrentThread(), &a, &b, &kernel, &user)) return 0.0;
     auto ms = [](const FILETIME& f) {
         const unsigned long long w = (static_cast<unsigned long long>(f.dwHighDateTime) << 32) | f.dwLowDateTime;
         return static_cast<double>(w) * 1.0e-4;
     };
-    return ms(kern) + ms(benutzer);
+    return ms(kernel) + ms(user);
 #else
     timespec ts{};
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
@@ -116,35 +115,35 @@ double fadenRechenzeitMs() {
 #endif
 }
 
-// Gesamtlast aller Kerne (nur Linux, aus /proc/stat): belegte und gesamte Zeit.
-bool systemZeiten(unsigned long long* belegt, unsigned long long* gesamt, int* kerne) {
+// Total load of all cores (Linux only, from /proc/stat): busy and total time.
+bool systemCpuTimes(unsigned long long* busy, unsigned long long* total, int* cores) {
 #ifdef _WIN32
-    (void)belegt;
-    (void)gesamt;
-    (void)kerne;
+    (void)busy;
+    (void)total;
+    (void)cores;
     return false;
 #else
-    std::ifstream datei("/proc/stat");
-    if (!datei) return false;
-    std::string zeile;
-    std::getline(datei, zeile);
+    std::ifstream file("/proc/stat");
+    if (!file) return false;
+    std::string line;
+    std::getline(file, line);
     unsigned long long user = 0, nice = 0, sys = 0, idle = 0, iowait = 0, irq = 0, softirq = 0, steal = 0;
-    if (std::sscanf(zeile.c_str(), "cpu %llu %llu %llu %llu %llu %llu %llu %llu", &user, &nice, &sys, &idle, &iowait,
+    if (std::sscanf(line.c_str(), "cpu %llu %llu %llu %llu %llu %llu %llu %llu", &user, &nice, &sys, &idle, &iowait,
                     &irq, &softirq, &steal) < 4) {
         return false;
     }
-    *belegt = user + nice + sys + irq + softirq + steal;
-    *gesamt = *belegt + idle + iowait;
-    int anzahl = 0;
-    while (std::getline(datei, zeile)) {
-        if (zeile.rfind("cpu", 0) == 0) ++anzahl;
+    *busy = user + nice + sys + irq + softirq + steal;
+    *total = *busy + idle + iowait;
+    int count = 0;
+    while (std::getline(file, line)) {
+        if (line.rfind("cpu", 0) == 0) ++count;
     }
-    *kerne = anzahl;
+    *cores = count;
     return true;
 #endif
 }
 
-void hilfe() {
+void printHelp() {
     std::printf(
         "milly_server - headless game core server (co-op & stress tests)\n"
         "  --duration SECONDS   how long to run stress test (default: 600)\n"
@@ -171,169 +170,169 @@ void hilfe() {
         "                       import a local save into an existing account\n");
 }
 
-void haengeFormatAn(std::string& ziel, const char* fmt, ...) {
+void appendFormatted(std::string& dst, const char* fmt, ...) {
     std::va_list ap;
     va_start(ap, fmt);
-    std::va_list apKopie;
-    va_copy(apKopie, ap);
-    const int benoetigt = std::vsnprintf(nullptr, 0, fmt, ap);
+    std::va_list apCopy;
+    va_copy(apCopy, ap);
+    const int needed = std::vsnprintf(nullptr, 0, fmt, ap);
     va_end(ap);
-    if (benoetigt > 0) {
-        const std::size_t alt = ziel.size();
-        ziel.resize(alt + static_cast<std::size_t>(benoetigt));
-        std::vsnprintf(ziel.data() + alt, static_cast<std::size_t>(benoetigt) + 1, fmt, apKopie);
+    if (needed > 0) {
+        const std::size_t oldSize = dst.size();
+        dst.resize(oldSize + static_cast<std::size_t>(needed));
+        std::vsnprintf(dst.data() + oldSize, static_cast<std::size_t>(needed) + 1, fmt, apCopy);
     }
-    va_end(apKopie);
+    va_end(apCopy);
 }
 
-int parseOptionen(int argc, char** argv, Optionen& o) {
+int parseOptions(int argc, char** argv, Options& o) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
-        auto wert = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
-        if (a == "--duration") o.dauer = std::atof(wert().c_str());
-        else if (a == "--enemies") o.gegner = std::atoi(wert().c_str());
-        else if (a == "--seed") o.saat = std::strtoull(wert().c_str(), nullptr, 10);
-        else if (a == "--config") o.werteOrdner = wert();
-        else if (a == "--output") o.ausgabe = wert();
-        else if (a == "--fast") o.schnell = true;
-        else if (a == "--mortal") o.sterblich = true;
-        else if (a == "--waves") o.wellen = true;
-        else if (a == "--diagnostics") o.diagnose = true;
-        else if (a == "--build") o.bau = wert();
-        else if (a == "--coop") o.koop = true;
-        else if (a == "--port") o.port = static_cast<std::uint16_t>(std::atoi(wert().c_str()));
-        else if (a == "--unlock-all") o.allesFrei = true;
-        else if (a == "--test-killstreaks-ready") o.testKillserienBereit = true;
-        else if (a == "--test-enemies") o.testGegner = true;
-        else if (a == "--coop-duration") o.koopDauer = std::atof(wert().c_str());
-        else if (a == "--coop-test-bots") o.koopTestBots = std::clamp(std::atoi(wert().c_str()), 0, milly::MAX_KOOP_SPIELER - 1);
-        else if (a == "--update") o.updateOrdner = wert();
-        else if (a == "--data") o.datenOrdner = wert();
-        else if (a == "--api-port") o.apiPort = static_cast<std::uint16_t>(std::atoi(wert().c_str()));
-        else if (a == "--api-host") o.apiHost = wert();
-        else if (a == "--import-account") o.importKonto = wert();
-        else if (a == "--import-save") o.importSpielstand = wert();
-        else if (a == "--import-builds") o.importBauten = wert();
+        auto nextVal = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
+        if (a == "--duration") o.duration = std::atof(nextVal().c_str());
+        else if (a == "--enemies") o.enemies = std::atoi(nextVal().c_str());
+        else if (a == "--seed") o.seed = std::strtoull(nextVal().c_str(), nullptr, 10);
+        else if (a == "--config") o.configDir = nextVal();
+        else if (a == "--output") o.outputPath = nextVal();
+        else if (a == "--fast") o.fast = true;
+        else if (a == "--mortal") o.mortal = true;
+        else if (a == "--waves") o.waves = true;
+        else if (a == "--diagnostics") o.diagnostics = true;
+        else if (a == "--build") o.build = nextVal();
+        else if (a == "--coop") o.coop = true;
+        else if (a == "--port") o.port = static_cast<std::uint16_t>(std::atoi(nextVal().c_str()));
+        else if (a == "--unlock-all") o.unlockAll = true;
+        else if (a == "--test-killstreaks-ready") o.testKillstreaksReady = true;
+        else if (a == "--test-enemies") o.testEnemies = true;
+        else if (a == "--coop-duration") o.coopDuration = std::atof(nextVal().c_str());
+        else if (a == "--coop-test-bots") o.coopTestBots = std::clamp(std::atoi(nextVal().c_str()), 0, milly::MAX_COOP_PLAYERS - 1);
+        else if (a == "--update") o.updateDir = nextVal();
+        else if (a == "--data") o.dataDir = nextVal();
+        else if (a == "--api-port") o.apiPort = static_cast<std::uint16_t>(std::atoi(nextVal().c_str()));
+        else if (a == "--api-host") o.apiHost = nextVal();
+        else if (a == "--import-account") o.importAccount = nextVal();
+        else if (a == "--import-save") o.importSave = nextVal();
+        else if (a == "--import-builds") o.importBuilds = nextVal();
         else {
-            hilfe();
+            printHelp();
             return (a == "--help" || a == "-h") ? 0 : 2;
         }
     }
     return -1;
 }
 
-int fuehreKontoImportAus(const Optionen& o, const std::shared_ptr<const milly::Werte>& werteZeiger) {
+int runAccountImport(const Options& o, const std::shared_ptr<const milly::Values>& valuesPtr) {
     using namespace milly;
-    if (o.datenOrdner.empty() || o.importSpielstand.empty()) {
+    if (o.dataDir.empty() || o.importSave.empty()) {
         std::printf("ERROR: --import-account requires --data DIR and --import-save FILE.\n");
         return 2;
     }
-    KontoSpeicher konten(o.datenOrdner, werteZeiger);
-    std::string initFehler;
-    if (!konten.initialisiere(&initFehler)) {
-        std::printf("ERROR: %s\n", initFehler.c_str());
+    AccountStore accounts(o.dataDir, valuesPtr);
+    std::string initError;
+    if (!accounts.init(&initError)) {
+        std::printf("ERROR: %s\n", initError.c_str());
         return 1;
     }
-    std::ifstream einStand(o.importSpielstand, std::ios::binary);
-    if (!einStand) {
-        std::printf("ERROR: Save file not readable: %s\n", o.importSpielstand.c_str());
+    std::ifstream inSave(o.importSave, std::ios::binary);
+    if (!inSave) {
+        std::printf("ERROR: Save file not readable: %s\n", o.importSave.c_str());
         return 1;
     }
-    std::string standText((std::istreambuf_iterator<char>(einStand)), std::istreambuf_iterator<char>());
-    std::string bautenText;
-    if (!o.importBauten.empty()) {
-        std::ifstream einBau(o.importBauten, std::ios::binary);
-        if (!einBau) {
-            std::printf("ERROR: Builds file not readable: %s\n", o.importBauten.c_str());
+    std::string saveText((std::istreambuf_iterator<char>(inSave)), std::istreambuf_iterator<char>());
+    std::string buildsText;
+    if (!o.importBuilds.empty()) {
+        std::ifstream inBuilds(o.importBuilds, std::ios::binary);
+        if (!inBuilds) {
+            std::printf("ERROR: Builds file not readable: %s\n", o.importBuilds.c_str());
             return 1;
         }
-        bautenText.assign((std::istreambuf_iterator<char>(einBau)), std::istreambuf_iterator<char>());
+        buildsText.assign((std::istreambuf_iterator<char>(inBuilds)), std::istreambuf_iterator<char>());
     }
-    std::string importFehler;
-    if (!konten.importiereStand(o.importKonto, standText, bautenText, &importFehler)) {
-        std::printf("ERROR importing save: %s\n", importFehler.c_str());
+    std::string importError;
+    if (!accounts.importState(o.importAccount, saveText, buildsText, &importError)) {
+        std::printf("ERROR importing save: %s\n", importError.c_str());
         return 1;
     }
-    std::printf("Save successfully imported into account '%s'.\n", o.importKonto.c_str());
+    std::printf("Save successfully imported into account '%s'.\n", o.importAccount.c_str());
     return 0;
 }
 
-int starteKoopServer(const Optionen& o, const std::shared_ptr<const milly::Werte>& werteZeiger) {
+int runCoopServer(const Options& o, const std::shared_ptr<const milly::Values>& valuesPtr) {
     using namespace milly;
-    std::signal(SIGINT, signalStopp);
-    std::signal(SIGTERM, signalStopp);
-    std::shared_ptr<KontoSpeicher> konten;
-    if (!o.datenOrdner.empty()) {
-        konten = std::make_shared<KontoSpeicher>(o.datenOrdner, werteZeiger);
-        std::string initFehler;
-        if (!konten->initialisiere(&initFehler)) {
-            std::printf("ERROR: Account storage failed to initialize: %s\n", initFehler.c_str());
+    std::signal(SIGINT, signalStop);
+    std::signal(SIGTERM, signalStop);
+    std::shared_ptr<AccountStore> accounts;
+    if (!o.dataDir.empty()) {
+        accounts = std::make_shared<AccountStore>(o.dataDir, valuesPtr);
+        std::string initError;
+        if (!accounts->init(&initError)) {
+            std::printf("ERROR: Account storage failed to initialize: %s\n", initError.c_str());
             return 1;
         }
     }
-    if ((o.testKillserienBereit || o.testGegner) && !o.datenOrdner.empty()) {
+    if ((o.testKillstreaksReady || o.testEnemies) && !o.dataDir.empty()) {
         std::printf("ERROR: --test-killstreaks-ready / --test-enemies are only allowed for local tests without --data.\n");
         return 2;
     }
-    KoopServer server(werteZeiger, o.allesFrei, konten);
-    if (o.testKillserienBereit || o.testGegner) {
-        server.setzeTestOptionen({o.testKillserienBereit, o.testGegner});
+    CoopServer server(valuesPtr, o.unlockAll, accounts);
+    if (o.testKillstreaksReady || o.testEnemies) {
+        server.setTestOptions({o.testKillstreaksReady, o.testEnemies});
         std::printf("[Server] TEST MODE active:%s%s\n",
-                    o.testKillserienBereit ? " --test-killstreaks-ready" : "",
-                    o.testGegner ? " --test-enemies" : "");
+                    o.testKillstreaksReady ? " --test-killstreaks-ready" : "",
+                    o.testEnemies ? " --test-enemies" : "");
     }
-    std::string startFehler;
-    if (!server.starte(o.port, &startFehler)) {
-        std::printf("ERROR: Co-op server failed to start: %s\n", startFehler.c_str());
+    std::string startError;
+    if (!server.start(o.port, &startError)) {
+        std::printf("ERROR: Co-op server failed to start: %s\n", startError.c_str());
         return 1;
     }
-    std::unique_ptr<KontoApiServer> apiServer;
-    if (konten && o.apiPort > 0) {
-        apiServer = std::make_unique<KontoApiServer>(konten, &server, werteZeiger, server.port());
-        std::string apiFehler;
-        if (!apiServer->starte(o.apiHost, o.apiPort, &apiFehler)) {
-            std::printf("ERROR: HTTP API failed to start: %s\n", apiFehler.c_str());
-            server.stoppe();
+    std::unique_ptr<AccountApiServer> apiServer;
+    if (accounts && o.apiPort > 0) {
+        apiServer = std::make_unique<AccountApiServer>(accounts, &server, valuesPtr, server.port());
+        std::string apiError;
+        if (!apiServer->start(o.apiHost, o.apiPort, &apiError)) {
+            std::printf("ERROR: HTTP API failed to start: %s\n", apiError.c_str());
+            server.stop();
             return 1;
         }
         std::printf("Account API listening on %s:%u (data: %s).\n",
-                    o.apiHost.c_str(), static_cast<unsigned>(apiServer->port()), o.datenOrdner.c_str());
+                    o.apiHost.c_str(), static_cast<unsigned>(apiServer->port()), o.dataDir.c_str());
     }
     std::printf("Milly Server listening on UDP port %u (protocol v%u, mode: %s%s).\n",
-                static_cast<unsigned>(server.port()), static_cast<unsigned>(NETZ_PROTOKOLL_VERSION),
-                o.allesFrei ? "Unlock all" : "Player save",
-                konten ? ", accounts & multi-room active" : "");
-    if (!o.updateOrdner.empty()) {
-        // Selbst-Updater (M5d, Schritt 17): Ein unvollständiges Paket wird gar nicht erst angeboten.
-        std::string updateFehler;
-        if (server.ladeUpdateQuelle(o.updateOrdner, &updateFehler)) {
-            const UpdateManifest& m = server.updateQuelle().manifest();
+                static_cast<unsigned>(server.port()), static_cast<unsigned>(NET_PROTOCOL_VERSION),
+                o.unlockAll ? "Unlock all" : "Player save",
+                accounts ? ", accounts & multi-room active" : "");
+    if (!o.updateDir.empty()) {
+        // Self-updater (M5d): an incomplete package is never offered.
+        std::string updateError;
+        if (server.loadUpdateSource(o.updateDir, &updateError)) {
+            const UpdateManifest& m = server.updateSource().manifest();
             std::uint64_t bytes = 0;
-            for (const UpdateDatei& d : m.dateien) bytes += d.groesse;
-            std::printf("Updates: Stand %llu (%s), %zu Dateien, %.1f MB aus \"%s\"\n",
-                        static_cast<unsigned long long>(m.stand), m.version.c_str(), m.dateien.size(),
-                        static_cast<double>(bytes) / (1024.0 * 1024.0), o.updateOrdner.c_str());
+            for (const UpdateFile& f : m.files) bytes += f.size;
+            std::printf("Updates: revision %llu (%s), %zu files, %.1f MB from \"%s\"\n",
+                        static_cast<unsigned long long>(m.revision), m.version.c_str(), m.files.size(),
+                        static_cast<double>(bytes) / (1024.0 * 1024.0), o.updateDir.c_str());
         } else {
-            std::printf("WARNUNG: Es werden KEINE Updates angeboten: %s\n", updateFehler.c_str());
+            std::printf("WARNING: NO updates will be offered: %s\n", updateError.c_str());
         }
     } else {
-        std::printf("Updates: keine (ohne --update ORDNER)\n");
+        std::printf("Updates: none (without --update DIR)\n");
     }
-    std::printf("Warte auf Spieler (%s)... (Strg+C zum Beenden)\n",
-                konten ? "bis zu 12 parallele Raeume" : "bis zu 10 Spieler");
+    std::printf("Waiting for players (%s)... (Ctrl+C to stop)\n",
+                accounts ? "up to 12 parallel rooms" : "up to 10 players");
     std::fflush(stdout);
 
     struct TestBotClient {
-        std::unique_ptr<NetzClient> netz;
+        std::unique_ptr<NetClient> net;
         std::string name;
         std::string loadout;
-        bool bereit = false;
-        bool halloGesendet = false;
-        bool bereitGesendet = false;
+        bool ready = false;
+        bool helloSent = false;
+        bool readySent = false;
     };
     std::vector<TestBotClient> testBots;
-    if (o.koopTestBots > 0 && !konten) {
-        static const char* const NAMEN[9] = {"Kobra", "Falke", "Viper", "Luchs", "Titan", "Nova", "Sarge", "Ghost", "Blitz"};
+    if (o.coopTestBots > 0 && !accounts) {
+        static const char* const NAMES[9] = {"Cobra", "Falcon", "Viper", "Lynx", "Titan", "Nova", "Sarge", "Ghost", "Blitz"};
         static const char* const LOADOUTS[9] = {
             "primaer=sturmgewehr;sturmgewehr:optik=holo,kosmetik=tarn_magma",
             "primaer=scharfschuetze;scharfschuetze:optik=zf_4x,muendung=schalldaempfer,kosmetik=tarn_tiger",
@@ -345,241 +344,241 @@ int starteKoopServer(const Optionen& o, const std::shared_ptr<const milly::Werte
             "primaer=rpg;rpg:kosmetik=tarn_wueste",
             "primaer=flammenwerfer;flammenwerfer:kosmetik=tarn_smaragd",
         };
-        testBots.reserve(static_cast<std::size_t>(o.koopTestBots));
-        for (int b = 0; b < o.koopTestBots; ++b) {
+        testBots.reserve(static_cast<std::size_t>(o.coopTestBots));
+        for (int b = 0; b < o.coopTestBots; ++b) {
             TestBotClient tb;
-            tb.netz = std::make_unique<NetzClient>();
-            tb.name = NAMEN[b % 9];
+            tb.net = std::make_unique<NetClient>();
+            tb.name = NAMES[b % 9];
             tb.loadout = LOADOUTS[b % 9];
-            tb.bereit = (b % 2 == 0);
-            tb.netz->verbinde("127.0.0.1", server.port());
+            tb.ready = (b % 2 == 0);
+            tb.net->connect("127.0.0.1", server.port());
             testBots.push_back(std::move(tb));
         }
     }
-    std::vector<NetzClient::Nachricht> botMsgs;
+    std::vector<NetClient::Message> botMsgs;
 
-    const auto periode = std::chrono::duration_cast<Uhr::duration>(std::chrono::duration<double>(TAKT_DAUER));
-    auto naechster = Uhr::now();
-    const auto koopStart = naechster;
-    while (koopWeiter.load()) {
-        if (o.koopDauer > 0.0 && std::chrono::duration<double>(Uhr::now() - koopStart).count() > o.koopDauer) break;
+    const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(TICK_DURATION));
+    auto nextTick = Clock::now();
+    const auto coopStart = nextTick;
+    while (gCoopKeepRunning.load()) {
+        if (o.coopDuration > 0.0 && std::chrono::duration<double>(Clock::now() - coopStart).count() > o.coopDuration) break;
         for (TestBotClient& tb : testBots) {
-            tb.netz->aktualisiere(botMsgs);
+            tb.net->poll(botMsgs);
             for (const auto& m : botMsgs) {
-                if (m.art == NetzClient::Nachricht::Art::Verbunden && !tb.halloGesendet) {
-                    PaketHallo h;
+                if (m.kind == NetClient::Message::Kind::Connected && !tb.helloSent) {
+                    PacketHello h;
                     h.name = tb.name;
                     h.loadoutText = tb.loadout;
-                    tb.netz->sende(packeHallo(h), true);
-                    tb.halloGesendet = true;
-                } else if (m.art == NetzClient::Nachricht::Art::Paket && m.paketArt == PaketArt::Willkommen &&
-                           tb.bereit && !tb.bereitGesendet) {
-                    PaketLobbyAktion la;
-                    la.bereit = true;
-                    tb.netz->sende(packeLobbyAktion(la), true);
-                    tb.bereitGesendet = true;
+                    tb.net->send(packHello(h), true);
+                    tb.helloSent = true;
+                } else if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::Welcome &&
+                           tb.ready && !tb.readySent) {
+                    PacketLobbyAction la;
+                    la.ready = true;
+                    tb.net->send(packLobbyAction(la), true);
+                    tb.readySent = true;
                 }
             }
         }
-        server.schritt();
-        naechster += periode;
-        auto jetzt = Uhr::now();
-        if (jetzt - naechster > std::chrono::milliseconds(200)) {
-            naechster = jetzt; // nach langer Pause nicht aufholen
+        server.step();
+        nextTick += period;
+        auto now = Clock::now();
+        if (now - nextTick > std::chrono::milliseconds(200)) {
+            nextTick = now; // do not catch up after a long pause
         }
-        // Zwischen zwei 60-Hz-Takten im Kernel-poll auf Pakete lauschen statt durchzuschlafen:
-        // beantwortet ENet-Pings sofort (< 2 ms LAN-Ping) und nimmt Client-Eingaben ohne Wartezeit an.
-        while (koopWeiter.load() && (jetzt = Uhr::now()) < naechster) {
-            const auto restUs = std::chrono::duration_cast<std::chrono::microseconds>(naechster - jetzt).count();
-            if (restUs >= 1500) {
-                const int warteMs = static_cast<int>(std::min<long long>(restUs / 1000 - 1, 2));
-                server.lausche(std::max(warteMs, 1));
+        // Poll the kernel between 60 Hz ticks instead of sleeping straight through:
+        // answers ENet pings immediately (< 2 ms LAN ping) and accepts client inputs without delay.
+        while (gCoopKeepRunning.load() && (now = Clock::now()) < nextTick) {
+            const auto remUs = std::chrono::duration_cast<std::chrono::microseconds>(nextTick - now).count();
+            if (remUs >= 1500) {
+                const int waitMs = static_cast<int>(std::min<long long>(remUs / 1000 - 1, 2));
+                server.listen(std::max(waitMs, 1));
             } else {
-                std::this_thread::sleep_until(naechster);
+                std::this_thread::sleep_until(nextTick);
                 break;
             }
         }
     }
-    if (apiServer) apiServer->stoppe();
-    server.stoppe();
-    std::printf("[Server] sauber beendet.\n");
+    if (apiServer) apiServer->stop();
+    server.stop();
+    std::printf("[Server] exited cleanly.\n");
     return 0;
 }
 
-int fuehreLasttestAus(const Optionen& o, milly::Werte werte) {
+int runStressTest(const Options& o, milly::Values values) {
     using namespace milly;
-    if (!o.sterblich && !o.wellen) {
-        // Dauerlast: sofort los, die Welle endet nie, immer o.gegner Gegner gleichzeitig.
-        werte.wellen.vorbereitung = 0.0f;
-        werte.wellen.gegnerStart = 100000;
-        werte.wellen.gleichzeitig = werte.wellen.gleichzeitigSpaet = std::clamp(o.gegner, 1, 64);
-        werte.wellen.erscheinenAbstand = 0.1f;
+    if (!o.mortal && !o.waves) {
+        // Endless stress: start immediately, wave never ends, always o.enemies simultaneous enemies.
+        values.waves.prepTime = 0.0f;
+        values.waves.startEnemies = 100000;
+        values.waves.maxActive = values.waves.maxActiveLate = std::clamp(o.enemies, 1, 64);
+        values.waves.spawnInterval = 0.1f;
     }
-    auto werteZeiger = std::make_shared<const Werte>(std::move(werte));
-    Loadout loadout = loadoutAusText(o.bau);
-    bereinige(loadout, *werteZeiger);
-    Spiel spiel(baueIndustriegelaende(), werteZeiger, o.saat, loadout);
-    spiel.setzeUnverwundbar(!o.sterblich);
-    WellenBot bot(o.saat);
-    Fortschritt fortschritt; // M4b: XP der Simulation (zum Einstellen der Level-Kurve)
+    auto valuesPtr = std::make_shared<const Values>(std::move(values));
+    Loadout loadout = loadoutFromText(o.build);
+    sanitize(loadout, *valuesPtr);
+    Game game(buildIndustrialMap(), valuesPtr, o.seed, loadout);
+    game.setInvulnerable(!o.mortal);
+    WaveBot bot(o.seed);
+    Progress progress; // M4b: simulation XP (for tuning the level curve)
 
-    const auto periode = std::chrono::duration_cast<Uhr::duration>(std::chrono::duration<double>(TAKT_DAUER));
-    const long long takte = static_cast<long long>(o.dauer * TAKTE_PRO_SEKUNDE);
-    std::vector<float> dauern;
-    dauern.reserve(static_cast<std::size_t>(takte));
-    long long zuSpaet = 0;
-    long long zuSpaetUnterbrochen = 0; // davon: vom Betriebssystem unterbrochen (kaum eigene Rechenzeit)
-    struct Langsam {
-        long long takt;
-        float uhr, cpu; // Millisekunden: verstrichene Zeit und eigene Rechenzeit
+    const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(TICK_DURATION));
+    const long long ticks = static_cast<long long>(o.duration * TICKS_PER_SECOND);
+    std::vector<float> durations;
+    durations.reserve(static_cast<std::size_t>(ticks));
+    long long lateTicks = 0;
+    long long lateInterrupted = 0; // of which: interrupted by OS (hardly any own CPU time)
+    struct SlowTick {
+        long long tick;
+        float wallMs, cpuMs; // milliseconds: elapsed wall time and own CPU time
     };
-    std::vector<Langsam> langsame;
-    // Wie lange dauerte die längste Welle (Kampf, ohne Pause)? Hängt eine Welle, fällt es hier auf.
-    int laufendeWelle = 0;
-    long long welleSeit = 0, laengsteWelle = 0;
-    int laengsteWelleNummer = 0;
-    long long gegnerSumme = 0;
-    int gegnerMin = 1 << 30, gegnerMax = 0;
-    const double rechenzeitStart = eigeneRechenzeit();
-    unsigned long long belegtStart = 0, gesamtStart = 0;
-    int kerne = 0;
-    const bool hatSystem = systemZeiten(&belegtStart, &gesamtStart, &kerne);
-    const auto start = Uhr::now();
+    std::vector<SlowTick> slowTicks;
+    // How long did the longest wave (combat, excluding intermission) last? If a wave stalls, it shows up here.
+    int currentWave = 0;
+    long long waveSinceTick = 0, longestWaveTicks = 0;
+    int longestWaveNumber = 0;
+    long long enemySum = 0;
+    int enemyMin = 1 << 30, enemyMax = 0;
+    const double cpuStart = processCpuTimeSec();
+    unsigned long long busyStart = 0, totalStart = 0;
+    int cores = 0;
+    const bool hasSystem = systemCpuTimes(&busyStart, &totalStart, &cores);
+    const auto start = Clock::now();
     long long t = 0;
-    for (; t < takte; ++t) {
-        const auto vorher = Uhr::now();
-        const double cpuVorher = fadenRechenzeitMs();
-        spiel.schritt(bot.naechste(spiel));
-        // M4b: XP wie im Spiel buchen (nur im Speicher, ein Spielstand wird nie geschrieben).
-        for (const FortschrittsEreignis& e : spiel.fortschrittsEreignisse()) bucheEreignis(fortschritt, *werteZeiger, e);
-        const double cpu = fadenRechenzeitMs() - cpuVorher;
-        const auto nachher = Uhr::now();
-        const float dauer = std::chrono::duration<float, std::milli>(nachher - vorher).count();
-        dauern.push_back(dauer);
-        // Die langsamsten Takte merken: Uhrzeit und reine Rechenzeit.
-        if (langsame.size() < 5 || dauer > langsame.back().uhr) {
-            langsame.push_back({t, dauer, static_cast<float>(cpu)});
-            std::sort(langsame.begin(), langsame.end(), [](const Langsam& a, const Langsam& b) { return a.uhr > b.uhr; });
-            if (langsame.size() > 5) langsame.pop_back();
+    for (; t < ticks; ++t) {
+        const auto before = Clock::now();
+        const double cpuBefore = threadCpuTimeMs();
+        game.step(bot.next(game));
+        // M4b: record XP as in-game (in memory only, no save file is ever written).
+        for (const ProgressEvent& e : game.progressEvents()) recordProgressEvent(progress, *valuesPtr, e);
+        const double cpu = threadCpuTimeMs() - cpuBefore;
+        const auto after = Clock::now();
+        const float durationMs = std::chrono::duration<float, std::milli>(after - before).count();
+        durations.push_back(durationMs);
+        // Remember the slowest ticks: wall time and pure CPU time.
+        if (slowTicks.size() < 5 || durationMs > slowTicks.back().wallMs) {
+            slowTicks.push_back({t, durationMs, static_cast<float>(cpu)});
+            std::sort(slowTicks.begin(), slowTicks.end(), [](const SlowTick& a, const SlowTick& b) { return a.wallMs > b.wallMs; });
+            if (slowTicks.size() > 5) slowTicks.pop_back();
         }
-        // Ein Takt ist zu spät, wenn er nach seinem Zeitpunkt im festen Raster fertig wird.
-        const auto frist = start + periode * (t + 1);
-        if (!o.schnell && nachher > frist) {
-            ++zuSpaet;
-            // Hat der Kern dabei selbst nur kurz gerechnet, hat das Betriebssystem ihn angehalten.
-            if (cpu < 0.5 * dauer) ++zuSpaetUnterbrochen;
+        // A tick is late if it finishes after its deadline on the fixed grid.
+        const auto deadline = start + period * (t + 1);
+        if (!o.fast && after > deadline) {
+            ++lateTicks;
+            // If the core itself barely computed during that time, the OS paused it.
+            if (cpu < 0.5 * durationMs) ++lateInterrupted;
         }
-        const int lebend = spiel.lebendeSoldaten();
-        gegnerSumme += lebend;
-        const WellenZustand& wz = spiel.zustand().wellen;
-        if (wz.welle != laufendeWelle) {
-            laufendeWelle = wz.welle;
-            welleSeit = t;
+        const int alive = game.livingSoldiers();
+        enemySum += alive;
+        const WaveState& ws = game.state().waves;
+        if (ws.wave != currentWave) {
+            currentWave = ws.wave;
+            waveSinceTick = t;
         }
-        if (wz.phase == WellenPhase::Kampf && t - welleSeit > laengsteWelle) {
-            laengsteWelle = t - welleSeit;
-            laengsteWelleNummer = wz.welle;
+        if (ws.phase == WavePhase::Combat && t - waveSinceTick > longestWaveTicks) {
+            longestWaveTicks = t - waveSinceTick;
+            longestWaveNumber = ws.wave;
         }
-        if (t > static_cast<long long>(10 * TAKTE_PRO_SEKUNDE)) {
-            gegnerMin = std::min(gegnerMin, lebend);
-            gegnerMax = std::max(gegnerMax, lebend);
+        if (t > static_cast<long long>(10 * TICKS_PER_SECOND)) {
+            enemyMin = std::min(enemyMin, alive);
+            enemyMax = std::max(enemyMax, alive);
         }
-        if (!o.schnell) std::this_thread::sleep_until(frist);
-        if (o.sterblich && spiel.zustand().wellen.phase == WellenPhase::Ende) {
+        if (!o.fast) std::this_thread::sleep_until(deadline);
+        if (o.mortal && game.state().waves.phase == WavePhase::End) {
             ++t;
             break;
         }
-        // Fehlersuche: Hängt eine Welle (über 3 Minuten), alle 60 s zeigen, wo die übrigen Gegner sind.
-        if (o.diagnose && wz.phase == WellenPhase::Kampf && t - welleSeit > 180 * TAKTE_PRO_SEKUNDE &&
-            (t - welleSeit) % (60 * TAKTE_PRO_SEKUNDE) == 0) {
-            const Vec3 sp = spiel.zustand().spieler.ort;
-            std::printf("  Welle %d seit %lld s, Spieler bei %.1f/%.1f/%.1f, Munition %d + %d, noch %d:\n", wz.welle,
-                        (t - welleSeit) / TAKTE_PRO_SEKUNDE, sp.x, sp.y, sp.z, spiel.zustand().waffe.munition,
-                        spiel.zustand().waffe.reserve, wz.uebrig);
-            for (std::size_t i = 0; i < spiel.zustand().soldaten.size(); ++i) {
-                const SoldatZustand& g = spiel.zustand().soldaten[i];
-                if (!g.lebt) continue;
-                const float weg = spiel.navigation() ? spiel.navigation()->wegLaenge(g.figur.pos, sp) : -1.0f;
-                std::printf("    Gegner %zu Typ %d bei %.1f/%.1f/%.1f, Kampf %d, Weg zum Spieler %.1f m\n", i,
-                            static_cast<int>(g.typ), g.figur.pos.x, g.figur.pos.y, g.figur.pos.z,
-                            spiel.gegnerImKampf(static_cast<int>(i)) ? 1 : 0, weg);
+        // Diagnostics: if a wave stalls (> 3 minutes), show every 60 s where the remaining enemies are.
+        if (o.diagnostics && ws.phase == WavePhase::Combat && t - waveSinceTick > 180 * TICKS_PER_SECOND &&
+            (t - waveSinceTick) % (60 * TICKS_PER_SECOND) == 0) {
+            const Vec3 sp = game.state().player.pos;
+            std::printf("  Wave %d for %lld s, player at %.1f/%.1f/%.1f, ammo %d + %d, %d left:\n", ws.wave,
+                        (t - waveSinceTick) / TICKS_PER_SECOND, sp.x, sp.y, sp.z, game.state().weapon.ammo,
+                        game.state().weapon.reserve, ws.left);
+            for (std::size_t i = 0; i < game.state().soldiers.size(); ++i) {
+                const SoldierState& g = game.state().soldiers[i];
+                if (!g.alive) continue;
+                const float pathLen = game.navigation() ? game.navigation()->pathLength(g.figure.pos, sp) : -1.0f;
+                std::printf("    Enemy %zu kind %d at %.1f/%.1f/%.1f, combat %d, path to player %.1f m\n", i,
+                            static_cast<int>(g.type), g.figure.pos.x, g.figure.pos.y, g.figure.pos.z,
+                            game.enemyInCombat(static_cast<int>(i)) ? 1 : 0, pathLen);
             }
         }
-        if (!o.schnell && t % (60 * TAKTE_PRO_SEKUNDE) == 0 && t > 0) {
-            std::printf("  ... %lld s, %d Gegner, Welle %d\n", t / TAKTE_PRO_SEKUNDE, lebend, spiel.zustand().wellen.welle);
+        if (!o.fast && t % (60 * TICKS_PER_SECOND) == 0 && t > 0) {
+            std::printf("  ... %lld s, %d enemies, wave %d\n", t / TICKS_PER_SECOND, alive, game.state().waves.wave);
             std::fflush(stdout);
         }
     }
-    const double wand = std::chrono::duration<double>(Uhr::now() - start).count();
-    const double rechenzeit = eigeneRechenzeit() - rechenzeitStart;
-    unsigned long long belegtEnde = 0, gesamtEnde = 0;
-    int kerneEnde = 0;
-    const bool hatSystemEnde = hatSystem && systemZeiten(&belegtEnde, &gesamtEnde, &kerneEnde);
+    const double wallSec = std::chrono::duration<double>(Clock::now() - start).count();
+    const double cpuSec = processCpuTimeSec() - cpuStart;
+    unsigned long long busyEnd = 0, totalEnd = 0;
+    int coresEnd = 0;
+    const bool hasSystemEnd = hasSystem && systemCpuTimes(&busyEnd, &totalEnd, &coresEnd);
 
-    std::vector<float> sortiert = dauern;
-    std::sort(sortiert.begin(), sortiert.end());
-    auto anteil = [&](double p) {
-        if (sortiert.empty()) return 0.0f;
-        return sortiert[std::min(sortiert.size() - 1, static_cast<std::size_t>(p * static_cast<double>(sortiert.size())))];
+    std::vector<float> sorted = durations;
+    std::sort(sorted.begin(), sorted.end());
+    auto percentile = [&](double p) {
+        if (sorted.empty()) return 0.0f;
+        return sorted[std::min(sorted.size() - 1, static_cast<std::size_t>(p * static_cast<double>(sorted.size())))];
     };
-    const double mittel = dauern.empty() ? 0.0 : std::accumulate(dauern.begin(), dauern.end(), 0.0) / dauern.size();
-    const double taktMs = 1000.0 * TAKT_DAUER;
+    const double meanMs = durations.empty() ? 0.0 : std::accumulate(durations.begin(), durations.end(), 0.0) / durations.size();
+    const double tickMs = 1000.0 * TICK_DURATION;
 
     std::string text;
     text.reserve(2048);
-    haengeFormatAn(text,
-                  "Milly-Server, Lasttest (M3)\n"
-                  "  Modus:                %s, Bot %s\n"
-                  "  Gelaufen:             %.1f s, %lld Takte (%d pro Sekunde)\n"
-                  "  Gegner gleichzeitig:  im Schnitt %.1f (nach den ersten 10 s: %d bis %d)\n"
-                  "  Welle erreicht:       %d, Kills des Bots: %d\n"
-                  "  Rechenzeit pro Takt:  Schnitt %.3f ms, 99 %% unter %.3f ms, hoechstens %.3f ms (Takt: %.2f ms)\n"
-                  "  Laengste Welle:       Welle %d, %.0f s\n"
-                  "  Zu spaet fertige Takte: %lld\n"
-                  "  Last dieses Programms: %.1f %% eines Kerns\n",
-                  o.schnell ? "so schnell wie moeglich" : "Echtzeit",
-                  o.sterblich ? "sterblich" : (o.wellen ? "unverwundbar, normale Wellen" : "unverwundbar"),
-                  wand, t, TAKTE_PRO_SEKUNDE, t > 0 ? static_cast<double>(gegnerSumme) / static_cast<double>(t) : 0.0,
-                  gegnerMin == (1 << 30) ? 0 : gegnerMin, gegnerMax, spiel.zustand().wellen.welle,
-                  spiel.zustand().anzeige.kills, mittel, anteil(0.99), sortiert.empty() ? 0.0f : sortiert.back(), taktMs,
-                  laengsteWelleNummer, static_cast<double>(laengsteWelle) / TAKTE_PRO_SEKUNDE, zuSpaet,
-                  wand > 0.0 ? 100.0 * rechenzeit / wand : 0.0);
-    if (hatSystemEnde && gesamtEnde > gesamtStart) {
-        haengeFormatAn(text,
-                       "  Last des ganzen Systems: %.1f %% (alle %d Kerne zusammen)\n",
-                       100.0 * static_cast<double>(belegtEnde - belegtStart) / static_cast<double>(gesamtEnde - gesamtStart),
-                       kerneEnde);
+    appendFormatted(text,
+                    "Milly Server, Stress Test (M3)\n"
+                    "  Mode:                 %s, bot %s\n"
+                    "  Elapsed:              %.1f s, %lld ticks (%d per second)\n"
+                    "  Simultaneous enemies: avg %.1f (after first 10 s: %d to %d)\n"
+                    "  Wave reached:         %d, bot kills: %d\n"
+                    "  CPU time per tick:    avg %.3f ms, 99 %% under %.3f ms, max %.3f ms (tick: %.2f ms)\n"
+                    "  Longest wave:         wave %d, %.0f s\n"
+                    "  Late ticks:           %lld\n"
+                    "  Process CPU load:     %.1f %% of one core\n",
+                    o.fast ? "as fast as possible" : "real-time",
+                    o.mortal ? "mortal" : (o.waves ? "invulnerable, normal waves" : "invulnerable"),
+                    wallSec, t, TICKS_PER_SECOND, t > 0 ? static_cast<double>(enemySum) / static_cast<double>(t) : 0.0,
+                    enemyMin == (1 << 30) ? 0 : enemyMin, enemyMax, game.state().waves.wave,
+                    game.state().hud.kills, meanMs, percentile(0.99), sorted.empty() ? 0.0f : sorted.back(), tickMs,
+                    longestWaveNumber, static_cast<double>(longestWaveTicks) / TICKS_PER_SECOND, lateTicks,
+                    wallSec > 0.0 ? 100.0 * cpuSec / wallSec : 0.0);
+    if (hasSystemEnd && totalEnd > totalStart) {
+        appendFormatted(text,
+                        "  Whole system load:    %.1f %% (all %d cores combined)\n",
+                        100.0 * static_cast<double>(busyEnd - busyStart) / static_cast<double>(totalEnd - totalStart),
+                        coresEnd);
     }
-    haengeFormatAn(text,
-                   "  Davon unterbrochen:   %lld (das Programm rechnete dabei kaum, das System hielt es an)\n"
-                   "  Langsamste Takte (verstrichen / davon gerechnet):",
-                   zuSpaetUnterbrochen);
-    for (const Langsam& l : langsame) {
-        haengeFormatAn(text, " %.1f/%.1f ms", l.uhr, l.cpu);
+    appendFormatted(text,
+                    "  Interrupted by OS:    %lld (process barely computed, OS paused it)\n"
+                    "  Slowest ticks (wall / CPU):",
+                    lateInterrupted);
+    for (const SlowTick& l : slowTicks) {
+        appendFormatted(text, " %.1f/%.1f ms", l.wallMs, l.cpuMs);
     }
     text.push_back('\n');
     {
-        // M4b: Wie viele XP gab es (Spieler und Waffen), und wie viele pro Stunde Spielzeit?
-        const double stunden = static_cast<double>(spiel.zustand().wellen.zeit) / 3600.0;
-        haengeFormatAn(text,
-                       "  XP (M4b):             Spieler %d (%.0f pro Stunde), Waffen:", fortschritt.spielerXp,
-                       stunden > 0.0 ? fortschritt.spielerXp / stunden : 0.0);
-        for (int k = 0; k < WAFFEN_ANZAHL; ++k) {
-            haengeFormatAn(text, " %s %d", waffenKennung(static_cast<WaffenKlasse>(k)),
-                           fortschritt.waffen[static_cast<std::size_t>(k)].xp);
+        // M4b: how much XP was earned (player and weapons), and how much per hour of playtime?
+        const double hours = static_cast<double>(game.state().waves.time) / 3600.0;
+        appendFormatted(text,
+                        "  XP (M4b):             player %d (%.0f per hour), weapons:", progress.playerXp,
+                        hours > 0.0 ? progress.playerXp / hours : 0.0);
+        for (int k = 0; k < WEAPON_COUNT; ++k) {
+            appendFormatted(text, " %s %d", weaponId(static_cast<WeaponClass>(k)),
+                            progress.weapons[static_cast<std::size_t>(k)].xp);
         }
-        haengeFormatAn(text, ", Spielzeit %.0f s\n", static_cast<double>(spiel.zustand().wellen.zeit));
+        appendFormatted(text, ", playtime %.0f s\n", static_cast<double>(game.state().waves.time));
     }
-    if (!o.schnell) {
-        const bool bestanden = zuSpaet == 0 && wand > 0.0 && 100.0 * rechenzeit / wand < 50.0;
-        haengeFormatAn(text,
-                       "  Ergebnis: %s (Grenze: kein Takt zu spaet, unter 50 %% eines Kerns)\n",
-                       bestanden ? "BESTANDEN" : "NICHT BESTANDEN");
+    if (!o.fast) {
+        const bool passed = lateTicks == 0 && wallSec > 0.0 && 100.0 * cpuSec / wallSec < 50.0;
+        appendFormatted(text,
+                        "  Result: %s (limit: 0 late ticks, under 50 %% of one core)\n",
+                        passed ? "PASSED" : "FAILED");
     }
     std::fputs(text.c_str(), stdout);
-    if (!o.ausgabe.empty()) {
-        std::ofstream datei(o.ausgabe, std::ios::binary);
-        datei << text;
+    if (!o.outputPath.empty()) {
+        std::ofstream file(o.outputPath, std::ios::binary);
+        file << text;
     }
     return 0;
 }
@@ -588,16 +587,16 @@ int fuehreLasttestAus(const Optionen& o, milly::Werte werte) {
 
 int main(int argc, char** argv) {
     using namespace milly;
-    Optionen o;
-    if (const int code = parseOptionen(argc, argv, o); code >= 0) return code;
+    Options o;
+    if (const int code = parseOptions(argc, argv, o); code >= 0) return code;
 
-    std::string fehler;
-    auto geladen = ladeWerte(o.werteOrdner, &fehler);
-    if (!geladen) {
-        std::printf("FEHLER: Werte nicht lesbar: %s\n", fehler.c_str());
+    std::string err;
+    auto loaded = loadValues(o.configDir, &err);
+    if (!loaded) {
+        std::printf("ERROR: Values not readable: %s\n", err.c_str());
         return 1;
     }
-    if (!o.importKonto.empty()) return fuehreKontoImportAus(o, std::make_shared<const Werte>(std::move(*geladen)));
-    if (o.koop) return starteKoopServer(o, std::make_shared<const Werte>(std::move(*geladen)));
-    return fuehreLasttestAus(o, std::move(*geladen));
+    if (!o.importAccount.empty()) return runAccountImport(o, std::make_shared<const Values>(std::move(*loaded)));
+    if (o.coop) return runCoopServer(o, std::make_shared<const Values>(std::move(*loaded)));
+    return runStressTest(o, std::move(*loaded));
 }

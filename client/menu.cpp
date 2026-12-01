@@ -5,7 +5,7 @@
 #include "client/audio.h"
 
 #include <imgui.h>
-#include <imgui_internal.h> // GetHoveredID (Überfahr-Ton)
+#include <imgui_internal.h> // GetHoveredID (hover sound)
 #include <raylib.h>
 #include <rlImGui.h>
 
@@ -18,171 +18,171 @@
 
 namespace milly {
 
-void Menue::starte(int fensterHoehe, int schrift, int akzent) {
-    // Bei kleinen Fenstern (unter 1080 Pixeln Höhe) schrumpft das Menü mit, aber nicht unter 2/3.
-    mass_ = std::max(0.67f, static_cast<float>(fensterHoehe) / 1080.0f);
+void Menu::start(int windowHeight, int fontIndex, int accent) {
+    // On small windows (below 1080px height), the menu scales down, but never below 2/3.
+    scale_ = std::max(0.67f, static_cast<float>(windowHeight) / 1080.0f);
 
     rlImGuiBeginInitImGui();
     ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr; // keine eigene Datei für Fensterpositionen anlegen
-    // Den Mauszeiger schaltet das Spiel selbst ein und aus.
+    io.IniFilename = nullptr; // do not create an ini file for window positions
+    // The game toggles the mouse cursor itself.
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-    // Eigene, mitgelieferte Schrift (M5d); fehlt sie, die von Windows, sonst die eingebaute von ImGui.
-    ladeStilSchriften(schrift, mass_);
-    wendeStilAn(akzent, mass_);
+    // Bundled font (M5d); if missing, fall back to Windows font, otherwise ImGui's built-in font.
+    loadStyleFonts(fontIndex, scale_);
+    applyStyle(accent, scale_);
     rlImGuiEndInitImGui();
-    bereit_ = true;
+    ready_ = true;
 }
 
-void Menue::aktualisiereMass(int fensterHoehe, int akzent) {
-    if (!bereit_ || fensterHoehe <= 0) return;
-    const float neu = std::max(0.67f, static_cast<float>(fensterHoehe) / 1080.0f);
-    if (std::abs(neu - mass_) < 0.01f) return;
-    mass_ = neu;
-    wendeStilAn(akzent, mass_);
+void Menu::updateScale(int windowHeight, int accent) {
+    if (!ready_ || windowHeight <= 0) return;
+    const float next = std::max(0.67f, static_cast<float>(windowHeight) / 1080.0f);
+    if (std::abs(next - scale_) < 0.01f) return;
+    scale_ = next;
+    applyStyle(accent, scale_);
 }
 
-void Menue::setzeAkzent(int akzent) {
-    if (bereit_) wendeStilAn(akzent, mass_);
+void Menu::setAccent(int accent) {
+    if (ready_) applyStyle(accent, scale_);
 }
 
-void Menue::beende() {
-    if (bereit_) rlImGuiShutdown();
-    bereit_ = false;
+void Menu::shutdown() {
+    if (ready_) rlImGuiShutdown();
+    ready_ = false;
 }
 
-void Menue::beginne() {
-    uiDeckkraft_ = 1.0f;
-    uiInteraktiv_ = true;
-    if (bereit_) rlImGuiBegin();
+void Menu::begin() {
+    uiAlpha_ = 1.0f;
+    uiInteractive_ = true;
+    if (ready_) rlImGuiBegin();
 }
 
-void Menue::setzeUiDeckkraft(float deckkraft, bool interaktiv) {
-    uiDeckkraft_ = std::clamp(deckkraft, 0.0f, 1.0f);
-    uiInteraktiv_ = interaktiv;
+void Menu::setUiAlpha(float alpha, bool interactive) {
+    uiAlpha_ = std::clamp(alpha, 0.0f, 1.0f);
+    uiInteractive_ = interactive;
 }
 
-void Menue::ende() {
-    if (!bereit_) return;
-    // Überfahr- und Klick-Ton für alle Menüs an einer Stelle: Sobald die Maus auf etwas Neues kommt, das man
-    // anklicken kann, und bei jedem Klick darauf. Während reiner UI-Ausblendungen keine Töne auslösen.
-    if (uiInteraktiv_) {
-        const ImGuiID ueber = ImGui::GetHoveredID();
-        if (ueber != 0 && ueber != ueberVorher_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) klaenge_.ueberfahren = true;
-        if (ueber != 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) klaenge_.klick = true;
-        ueberVorher_ = ueber;
+void Menu::end() {
+    if (!ready_) return;
+    // Hover and click sound for all menus in one place: whenever the mouse enters something new that
+    // can be clicked, and on every click on it. Do not trigger sounds during pure UI fade-outs.
+    if (uiInteractive_) {
+        const ImGuiID hovered = ImGui::GetHoveredID();
+        if (hovered != 0 && hovered != prevHover_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) sounds_.hover = true;
+        if (hovered != 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) sounds_.click = true;
+        prevHover_ = hovered;
     } else {
-        ueberVorher_ = 0;
+        prevHover_ = 0;
     }
-    if (uiDeckkraft_ < 0.999f) {
-        const float faktor = std::clamp(uiDeckkraft_, 0.0f, 1.0f);
-        auto skaliereListe = [faktor](ImDrawList* dl) {
+    if (uiAlpha_ < 0.999f) {
+        const float factor = std::clamp(uiAlpha_, 0.0f, 1.0f);
+        auto scaleDrawList = [factor](ImDrawList* dl) {
             if (!dl) return;
             for (ImDrawVert& v : dl->VtxBuffer) {
                 const unsigned int a = (v.col >> 24) & 0xFFu;
-                const unsigned int neuA = static_cast<unsigned int>(std::lround(static_cast<float>(a) * faktor));
-                v.col = (v.col & 0x00FFFFFFu) | ((neuA & 0xFFu) << 24);
+                const unsigned int newA = static_cast<unsigned int>(std::lround(static_cast<float>(a) * factor));
+                v.col = (v.col & 0x00FFFFFFu) | ((newA & 0xFFu) << 24);
             }
         };
         if (ImGuiContext* g = ImGui::GetCurrentContext()) {
             for (ImGuiWindow* w : g->Windows) {
                 if (!w || !w->Active || w->Hidden || w->LastFrameActive != g->FrameCount) continue;
                 if (w->Name && std::strcmp(w->Name, "Debug (F3)") == 0) continue;
-                skaliereListe(w->DrawList);
+                scaleDrawList(w->DrawList);
             }
         }
-        skaliereListe(ImGui::GetBackgroundDrawList());
-        skaliereListe(ImGui::GetForegroundDrawList());
+        scaleDrawList(ImGui::GetBackgroundDrawList());
+        scaleDrawList(ImGui::GetForegroundDrawList());
     }
-    uiDeckkraft_ = 1.0f;
-    uiInteraktiv_ = true;
+    uiAlpha_ = 1.0f;
+    uiInteractive_ = true;
     rlImGuiEnd();
 }
 
-MenueKlaenge Menue::nehmeKlaenge() {
-    const MenueKlaenge k = klaenge_;
-    klaenge_ = MenueKlaenge{};
-    return k;
+MenuSounds Menu::consumeSounds() {
+    const MenuSounds s = sounds_;
+    sounds_ = MenuSounds{};
+    return s;
 }
 
-void Menue::zeichneDebug(const std::vector<std::string>& zeilen) {
-    if (!bereit_) return;
+void Menu::drawDebug(const std::vector<std::string>& lines) {
+    if (!ready_) return;
     ImGui::SetNextWindowPos(ImVec2(12.0f, 12.0f), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.65f);
     ImGui::Begin("Debug (F3)", nullptr,
                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing);
-    for (const std::string& zeile : zeilen) ImGui::TextUnformatted(zeile.c_str());
+    for (const std::string& line : lines) ImGui::TextUnformatted(line.c_str());
     ImGui::End();
 }
 
-// Die Werkbank steht seit M5d (Schritt 16.3) in client/workbench_menu.cpp, die Auswertung in
-// client/results_menu.cpp, Fortschritt und Statistik in client/progress_menu.cpp.
+// Workbench has been in client/workbench_menu.cpp since M5d (step 16.3), results in
+// client/results_menu.cpp, and progression & stats in client/progress_menu.cpp.
 
-KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float aktuellerHall,
-                                            int umgebungZone, bool musikVorschau) {
-    KlangprobeErgebnis ergebnis;
-    if (!bereit_) return ergebnis;
+SoundTestResult Menu::drawSoundTest(Audio& audio, Settings& settings, float currentReverb,
+                                    int envZone, bool musicPreview) {
+    SoundTestResult result;
+    if (!ready_) return result;
 
-    const ImGuiViewport* fenster = ImGui::GetMainViewport();
-    const ImVec2 groesse = fenster->Size;
-    ImGui::SetNextWindowPos(fenster->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(std::min(groesse.x * 0.78f, 1180.0f), std::min(groesse.y * 0.84f, 820.0f)));
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const ImVec2 size = viewport->Size;
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(size.x * 0.78f, 1180.0f), std::min(size.y * 0.84f, 820.0f)));
     ImGui::Begin(T("sound_preview.milly_sound_test_m5c_old", "Milly - Sound Test (M5c: Old vs. New)"), nullptr,
                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_NoSavedSettings);
 
-    const TonStatus ts = ton.status();
+    const AudioStatus ts = audio.status();
     ImGui::TextWrapped("%s", T("sound_preview.here_you_can_click_each", "Here you can click each sound individually and compare Old vs. New. Test with headphones; the game is paused."
                                "Test with headphones; the game is paused."));
     ImGui::Spacing();
 
     // Compact level meter and volume controls
-    ImGui::ProgressBar(std::clamp(ts.aktuellerPegel, 0.0f, 1.0f), ImVec2(240.0f, 0.0f),
-                       TextFormat("Output %.0f %% (Peak %.2f)", ts.aktuellerPegel * 100.0f, ts.spitzeNachBegrenzer));
+    ImGui::ProgressBar(std::clamp(ts.currentLevel, 0.0f, 1.0f), ImVec2(240.0f, 0.0f),
+                       TextFormat("Output %.0f %% (Peak %.2f)", ts.currentLevel * 100.0f, ts.peakPostLimiter));
     ImGui::SameLine();
-    ImGui::TextDisabled("Reverb: %.0f %%  |  Limiter: %s (%d engagements)", aktuellerHall * 100.0f,
-                        ts.begrenzerBereit ? "active" : "off", ts.begrenzerEingriffe);
+    ImGui::TextDisabled("Reverb: %.0f %%  |  Limiter: %s (%d engagements)", currentReverb * 100.0f,
+                        ts.limiterReady ? "active" : "off", ts.limiterEngagements);
 
     ImGui::PushItemWidth(135.0f);
-    float ges = e.lautstaerke * 100.0f;
-    if (ImGui::SliderFloat("Master##kp", &ges, 0.0f, 100.0f, "%.0f %%")) {
-        e.lautstaerke = ges / 100.0f;
-        ergebnis.geaendert = true;
+    float master = settings.masterVolume * 100.0f;
+    if (ImGui::SliderFloat("Master##kp", &master, 0.0f, 100.0f, "%.0f %%")) {
+        settings.masterVolume = master / 100.0f;
+        result.changed = true;
     }
     ImGui::SameLine();
-    float eff = e.lautstaerkeEffekte * 100.0f;
-    if (ImGui::SliderFloat("Effects##kp", &eff, 0.0f, 100.0f, "%.0f %%")) {
-        e.lautstaerkeEffekte = eff / 100.0f;
-        ergebnis.geaendert = true;
+    float sfx = settings.sfxVolume * 100.0f;
+    if (ImGui::SliderFloat("Effects##kp", &sfx, 0.0f, 100.0f, "%.0f %%")) {
+        settings.sfxVolume = sfx / 100.0f;
+        result.changed = true;
     }
     ImGui::SameLine();
-    float trf = e.lautstaerkeTreffer * 100.0f;
-    if (ImGui::SliderFloat("Hits##kp", &trf, 0.0f, 100.0f, "%.0f %%")) {
-        e.lautstaerkeTreffer = trf / 100.0f;
-        ergebnis.geaendert = true;
+    float hit = settings.hitVolume * 100.0f;
+    if (ImGui::SliderFloat("Hits##kp", &hit, 0.0f, 100.0f, "%.0f %%")) {
+        settings.hitVolume = hit / 100.0f;
+        result.changed = true;
     }
     ImGui::SameLine();
-    float mus = e.lautstaerkeMusik * 100.0f;
-    if (ImGui::SliderFloat("Music##kp", &mus, 0.0f, 100.0f, "%.0f %%")) {
-        e.lautstaerkeMusik = mus / 100.0f;
-        ergebnis.geaendert = true;
+    float music = settings.musicVolume * 100.0f;
+    if (ImGui::SliderFloat("Music##kp", &music, 0.0f, 100.0f, "%.0f %%")) {
+        settings.musicVolume = music / 100.0f;
+        result.changed = true;
     }
     ImGui::PopItemWidth();
     ImGui::Spacing();
 
     // Place listener at origin facing +Z (left = +X, right = -X in world coordinates).
-    auto zeileNeuAlt = [&](const char* titel, const char* id, Klang neu, Klang alt, bool hatAlt = true, float pitch = 1.0f) {
+    auto rowNewOld = [&](const char* title, const char* id, SoundId nextId, SoundId oldId, bool hasOld = true, float pitch = 1.0f) {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(titel);
+        ImGui::TextUnformatted(title);
         ImGui::TableNextColumn();
-        if (ImGui::Button((std::string("New##n_") + id).c_str(), ImVec2(95.0f, 0.0f))) ton.spiele(neu, nullptr, 1.0f, pitch);
+        if (ImGui::Button((std::string("New##n_") + id).c_str(), ImVec2(95.0f, 0.0f))) audio.play(nextId, nullptr, 1.0f, pitch);
         ImGui::TableNextColumn();
-        if (hatAlt) {
-            if (ImGui::Button((std::string("Old##a_") + id).c_str(), ImVec2(95.0f, 0.0f))) ton.spiele(alt, nullptr, 1.0f, pitch);
+        if (hasOld) {
+            if (ImGui::Button((std::string("Old##a_") + id).c_str(), ImVec2(95.0f, 0.0f))) audio.play(oldId, nullptr, 1.0f, pitch);
         } else {
             ImGui::TextDisabled("—");
         }
@@ -196,19 +196,19 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
                     ImGui::TableSetupColumn("New", ImGuiTableColumnFlags_WidthFixed, 115.0f);
                     ImGui::TableSetupColumn("Previous (Old)", ImGuiTableColumnFlags_WidthFixed, 115.0f);
                     ImGui::TableHeadersRow();
-                    zeileNeuAlt("Hitmarker (normal hit)", "hit", Klang::Hitmarker, Klang::AltHitmarker);
-                    zeileNeuAlt("Armor hit (vest / helmet)", "armor", Klang::HitmarkerPanzer, Klang::AltHitmarker);
-                    zeileNeuAlt("Headshot hit", "head", Klang::Kopfschuss, Klang::AltKopfschuss);
-                    zeileNeuAlt("Normal kill", "kill", Klang::Kill, Klang::AltKill);
-                    zeileNeuAlt("Headshot kill", "hskill", Klang::KopfschussKill, Klang::AltKopfschussKill);
-                    zeileNeuAlt("Streak: Double Kill (2x)", "s2", Klang::Serie, Klang::AltSerie, true, serienTonhoehe(2));
-                    zeileNeuAlt("Streak: Triple Kill (3x)", "s3", Klang::Serie, Klang::AltSerie, true, serienTonhoehe(3));
-                    zeileNeuAlt("Streak: Quad Kill (4x)", "s4", Klang::Serie, Klang::AltSerie, true, serienTonhoehe(4));
-                    zeileNeuAlt("Streak: Rampage (5x)", "s5", Klang::Serie, Klang::AltSerie, true, serienTonhoehe(5));
-                    zeileNeuAlt("Streak: Unstoppable (6x+)", "s6", Klang::Serie, Klang::AltSerie, true, serienTonhoehe(6));
-                    zeileNeuAlt("Medal", "med", Klang::Medaille, Klang::AltMedaille);
-                    zeileNeuAlt("Level-up fanfare", "lvl", Klang::LevelAufstieg, Klang::WelleEnde);
-                    zeileNeuAlt("Heartbeat (low health)", "heart", Klang::Herzschlag, Klang::AltHerzschlag);
+                    rowNewOld("Hitmarker (normal hit)", "hit", SoundId::Hitmarker, SoundId::LegacyHitmarker);
+                    rowNewOld("Armor hit (vest / helmet)", "armor", SoundId::HitmarkerArmor, SoundId::LegacyHitmarker);
+                    rowNewOld("Headshot hit", "head", SoundId::Headshot, SoundId::LegacyHeadshot);
+                    rowNewOld("Normal kill", "kill", SoundId::Kill, SoundId::LegacyKill);
+                    rowNewOld("Headshot kill", "hskill", SoundId::HeadshotKill, SoundId::LegacyHeadshotKill);
+                    rowNewOld("Streak: Double Kill (2x)", "s2", SoundId::Streak, SoundId::LegacyStreak, true, streakPitch(2));
+                    rowNewOld("Streak: Triple Kill (3x)", "s3", SoundId::Streak, SoundId::LegacyStreak, true, streakPitch(3));
+                    rowNewOld("Streak: Quad Kill (4x)", "s4", SoundId::Streak, SoundId::LegacyStreak, true, streakPitch(4));
+                    rowNewOld("Streak: Rampage (5x)", "s5", SoundId::Streak, SoundId::LegacyStreak, true, streakPitch(5));
+                    rowNewOld("Streak: Unstoppable (6x+)", "s6", SoundId::Streak, SoundId::LegacyStreak, true, streakPitch(6));
+                    rowNewOld("Medal", "med", SoundId::Medal, SoundId::LegacyMedal);
+                    rowNewOld("Level-up fanfare", "lvl", SoundId::LevelUp, SoundId::WaveEnd);
+                    rowNewOld("Heartbeat (low health)", "heart", SoundId::Heartbeat, SoundId::LegacyHeartbeat);
                     ImGui::EndTable();
                 }
             }
@@ -225,79 +225,79 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
                     ImGui::TableSetupColumn("Extras", ImGuiTableColumnFlags_WidthStretch, 1.8f);
                     ImGui::TableHeadersRow();
 
-                    auto waffenZeile = [&](const char* name, const char* id, Klang neu, Klang alt, bool hatAlt, Klang gedaempft,
-                                           bool magTest) {
+                    auto weaponRow = [&](const char* name, const char* id, SoundId nextId, SoundId oldId, bool hasOld, SoundId suppressedId,
+                                         bool magTest) {
                         ImGui::TableNextRow();
                         ImGui::TableNextColumn();
                         ImGui::AlignTextToFramePadding();
                         ImGui::TextUnformatted(name);
                         ImGui::TableNextColumn();
-                        if (ImGui::Button((std::string("New##wn_") + id).c_str(), ImVec2(90.0f, 0.0f))) ton.spiele(neu);
+                        if (ImGui::Button((std::string("New##wn_") + id).c_str(), ImVec2(90.0f, 0.0f))) audio.play(nextId);
                         ImGui::TableNextColumn();
-                        if (hatAlt) {
-                            if (ImGui::Button((std::string("Old##wa_") + id).c_str(), ImVec2(90.0f, 0.0f))) ton.spiele(alt);
+                        if (hasOld) {
+                            if (ImGui::Button((std::string("Old##wa_") + id).c_str(), ImVec2(90.0f, 0.0f))) audio.play(oldId);
                         } else {
                             ImGui::TextDisabled("(confirmed)");
                         }
                         ImGui::TableNextColumn();
-                        if (ImGui::Button((std::string("Suppressed##wd_") + id).c_str())) ton.spiele(gedaempft);
+                        if (ImGui::Button((std::string("Suppressed##wd_") + id).c_str())) audio.play(suppressedId);
                         if (magTest) {
                             ImGui::SameLine();
                             if (ImGui::Button((std::string("Last round##wm_") + id).c_str())) {
-                                ton.spiele(neu);
-                                ton.spiele(Klang::MagazinKnapp, nullptr, 0.55f, 1.12f, 0.008f);
+                                audio.play(nextId);
+                                audio.play(SoundId::MagLow, nullptr, 0.55f, 1.12f, 0.008f);
                             }
                         }
                     };
-                    waffenZeile("M4A1 (Assault Rifle)", "m4", Klang::Schuss, Klang::AltSchuss, true, Klang::SchussGedaempft, true);
-                    waffenZeile("MP5 (SMG)", "mp5", Klang::SchussMp, Klang::AltSchussMp, true, Klang::SchussMpGedaempft, true);
-                    waffenZeile("Remington 870 (Shotgun)", "rem", Klang::SchussSchrot, Klang::AltSchussSchrot, true,
-                                Klang::SchussSchrotGedaempft, false);
-                    waffenZeile("Glock 17 (Pistol)", "glock", Klang::SchussPistole, Klang::AltSchussPistole, true,
-                                Klang::SchussPistoleGedaempft, true);
-                    waffenZeile("L115A3 (Sniper Rifle)", "awm", Klang::SchussSniper, Klang::SchussSniper, false,
-                                Klang::SchussSniperGedaempft, false);
-                    waffenZeile("M249 (LMG)", "m249", Klang::SchussLmg, Klang::SchussLmg, false, Klang::SchussLmgGedaempft, true);
-                    waffenZeile("M32 GL (Grenade Launcher)", "m32", Klang::SchussGranatwerfer, Klang::GranatAbschuss, true,
-                                Klang::SchussGranatwerfer, false);
-                    waffenZeile("SKS (DMR)", "sks", Klang::SchussDmr, Klang::SchussDmr, false, Klang::SchussDmrGedaempft, true);
-                    waffenZeile("AS VAL (Suppressed Assault Rifle)", "asval", Klang::SchussVal, Klang::SchussVal, false,
-                                Klang::SchussVal, true);
-                    waffenZeile("Desert Eagle (Pistol)", "deagle", Klang::SchussDeagle, Klang::SchussDeagle, false,
-                                Klang::SchussDeagleGedaempft, true);
-                    waffenZeile(".357 Revolver (Pistol)", "revolver", Klang::SchussRevolver, Klang::SchussRevolver, false,
-                                Klang::SchussRevolver, false);
-                    waffenZeile("AA-12 (Shotgun)", "aa12", Klang::SchussAa12, Klang::SchussAa12, false,
-                                Klang::SchussAa12Gedaempft, true);
-                    waffenZeile("P90 (SMG)", "p90", Klang::SchussP90, Klang::SchussP90, false,
-                                Klang::SchussP90Gedaempft, true);
-                    waffenZeile("KRISS Vector (SMG)", "vector", Klang::SchussVector, Klang::SchussVector, false,
-                                Klang::SchussVectorGedaempft, true);
-                    waffenZeile("Tactical Crossbow (Special Weapon)", "crossbow", Klang::SchussArmbrust, Klang::SchussArmbrust,
-                                false, Klang::SchussArmbrust, false);
-                    waffenZeile("RPG-7 (Special Weapon)", "rpg", Klang::SchussRpg, Klang::SchussRpg,
-                                false, Klang::SchussRpg, false);
+                    weaponRow("M4A1 (Assault Rifle)", "m4", SoundId::Shot, SoundId::LegacyShot, true, SoundId::ShotSuppressed, true);
+                    weaponRow("MP5 (SMG)", "mp5", SoundId::ShotSmg, SoundId::LegacyShotSmg, true, SoundId::ShotSmgSuppressed, true);
+                    weaponRow("Remington 870 (Shotgun)", "rem", SoundId::ShotShotgun, SoundId::LegacyShotShotgun, true,
+                              SoundId::ShotShotgunSuppressed, false);
+                    weaponRow("Glock 17 (Pistol)", "glock", SoundId::ShotPistol, SoundId::LegacyShotPistol, true,
+                              SoundId::ShotPistolSuppressed, true);
+                    weaponRow("L115A3 (Sniper Rifle)", "awm", SoundId::ShotSniper, SoundId::ShotSniper, false,
+                              SoundId::ShotSniperSuppressed, false);
+                    weaponRow("M249 (LMG)", "m249", SoundId::ShotLmg, SoundId::ShotLmg, false, SoundId::ShotLmgSuppressed, true);
+                    weaponRow("M32 GL (Grenade Launcher)", "m32", SoundId::ShotGrenadeLauncher, SoundId::GrenadeLaunch, true,
+                              SoundId::ShotGrenadeLauncher, false);
+                    weaponRow("SKS (DMR)", "sks", SoundId::ShotDmr, SoundId::ShotDmr, false, SoundId::ShotDmrSuppressed, true);
+                    weaponRow("AS VAL (Suppressed Assault Rifle)", "asval", SoundId::ShotVal, SoundId::ShotVal, false,
+                              SoundId::ShotVal, true);
+                    weaponRow("Desert Eagle (Pistol)", "deagle", SoundId::ShotDeagle, SoundId::ShotDeagle, false,
+                              SoundId::ShotDeagleSuppressed, true);
+                    weaponRow(".357 Revolver (Pistol)", "revolver", SoundId::ShotRevolver, SoundId::ShotRevolver, false,
+                              SoundId::ShotRevolver, false);
+                    weaponRow("AA-12 (Shotgun)", "aa12", SoundId::ShotAa12, SoundId::ShotAa12, false,
+                              SoundId::ShotAa12Suppressed, true);
+                    weaponRow("P90 (SMG)", "p90", SoundId::ShotP90, SoundId::ShotP90, false,
+                              SoundId::ShotP90Suppressed, true);
+                    weaponRow("KRISS Vector (SMG)", "vector", SoundId::ShotVector, SoundId::ShotVector, false,
+                              SoundId::ShotVectorSuppressed, true);
+                    weaponRow("Tactical Crossbow (Special Weapon)", "crossbow", SoundId::ShotCrossbow, SoundId::ShotCrossbow,
+                              false, SoundId::ShotCrossbow, false);
+                    weaponRow("RPG-7 (Special Weapon)", "rpg", SoundId::ShotRpg, SoundId::ShotRpg,
+                              false, SoundId::ShotRpg, false);
                     ImGui::EndTable();
                 }
                 ImGui::Spacing();
                 ImGui::SeparatorText("Mechanics & Breathing");
                 if (ImGui::Button("Rack bolt (charging handle)")) {
-                    ton.spiele(Klang::DurchladenZurueck);
-                    ton.spiele(Klang::DurchladenVor, nullptr, 1.0f, 1.0f, 0.22f);
+                    audio.play(SoundId::RackBack);
+                    audio.play(SoundId::RackForward, nullptr, 1.0f, 1.0f, 0.22f);
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Low magazine (click only)")) ton.spiele(Klang::MagazinKnapp);
+                if (ImGui::Button("Low magazine (click only)")) audio.play(SoundId::MagLow);
                 ImGui::SameLine();
-                if (ImGui::Button("Hold breath")) ton.spiele(Klang::AtemEin);
+                if (ImGui::Button("Hold breath")) audio.play(SoundId::BreatheIn);
                 ImGui::SameLine();
-                if (ImGui::Button("Exhale")) ton.spiele(Klang::AtemAus);
+                if (ImGui::Button("Exhale")) audio.play(SoundId::BreatheOut);
                 ImGui::Spacing();
                 ImGui::SeparatorText("Bomber");
-                if (ImGui::Button("Scream (\"AAAAAAAA\")")) ton.spiele(Klang::BomberSchrei);
+                if (ImGui::Button("Scream (\"AAAAAAAA\")")) audio.play(SoundId::BomberScream);
                 ImGui::SameLine();
-                if (ImGui::Button("Callout (\"FOR OUR LEADER\")")) ton.spiele(Klang::BomberRuf);
+                if (ImGui::Button("Callout (\"FOR OUR LEADER\")")) audio.play(SoundId::BomberCall);
                 ImGui::SameLine();
-                if (ImGui::Button("Fuse beep")) ton.spiele(Klang::BomberPiep);
+                if (ImGui::Button("Fuse beep")) audio.play(SoundId::BomberBeep);
             }
             ImGui::EndChild();
             ImGui::EndTabItem();
@@ -305,52 +305,52 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
 
         if (ImGui::BeginTabItem(T("sound_preview.combat_world_new", "Combat & World (New)"))) {
             if (ImGui::BeginChild("kp_world", ImVec2(0.0f, -46.0f), false)) {
-                auto gruppe = [](const char* titel) {
+                auto group = [](const char* title) {
                     ImGui::Spacing();
-                    ImGui::SeparatorText(titel);
+                    ImGui::SeparatorText(title);
                 };
-                gruppe("Shell Casings");
-                if (ImGui::Button("Brass casing (Rifle)")) ton.spiele(Klang::HuelseMessing, nullptr, 0.9f, 1.0f);
+                group("Shell Casings");
+                if (ImGui::Button("Brass casing (Rifle)")) audio.play(SoundId::CasingBrass, nullptr, 0.9f, 1.0f);
                 ImGui::SameLine();
-                if (ImGui::Button("Brass casing (9 mm)")) ton.spiele(Klang::HuelseMessing, nullptr, 0.9f, 1.14f);
+                if (ImGui::Button("Brass casing (9 mm)")) audio.play(SoundId::CasingBrass, nullptr, 0.9f, 1.14f);
                 ImGui::SameLine();
-                if (ImGui::Button("Brass casing (Sniper)")) ton.spiele(Klang::HuelseMessing, nullptr, 0.9f, 0.85f);
+                if (ImGui::Button("Brass casing (Sniper)")) audio.play(SoundId::CasingBrass, nullptr, 0.9f, 0.85f);
                 ImGui::SameLine();
-                if (ImGui::Button("Shotgun shell")) ton.spiele(Klang::HuelseSchrot, nullptr, 0.9f, 1.0f);
+                if (ImGui::Button("Shotgun shell")) audio.play(SoundId::CasingShotgun, nullptr, 0.9f, 1.0f);
 
-                gruppe("Impacts & Ricochets");
-                if (ImGui::Button("Concrete / Stone")) ton.spiele(Klang::Einschlag);
+                group("Impacts & Ricochets");
+                if (ImGui::Button("Concrete / Stone")) audio.play(SoundId::Impact);
                 ImGui::SameLine();
-                if (ImGui::Button("Metal (Container)")) ton.spiele(Klang::EinschlagMetall);
+                if (ImGui::Button("Metal (Container)")) audio.play(SoundId::ImpactMetal);
                 ImGui::SameLine();
-                if (ImGui::Button("Wood (Crate)")) ton.spiele(Klang::EinschlagHolz);
+                if (ImGui::Button("Wood (Crate)")) audio.play(SoundId::ImpactWood);
                 ImGui::SameLine();
-                if (ImGui::Button("Ricochet")) ton.spiele(Klang::Querschlaeger);
+                if (ImGui::Button("Ricochet")) audio.play(SoundId::Ricochet);
 
-                gruppe("Combat & Movement");
+                group("Combat & Movement");
                 if (ImGui::Button("Bullet whizz left")) {
                     const Vec3 p{1.4f, 0.0f, 0.0f};
-                    ton.setzeHoerer({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f});
-                    ton.spiele(Klang::KugelZisch, &p);
+                    audio.setListener({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f});
+                    audio.play(SoundId::BulletWhizz, &p);
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Bullet whizz right")) {
                     const Vec3 p{-1.4f, 0.0f, 0.0f};
-                    ton.setzeHoerer({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f});
-                    ton.spiele(Klang::KugelZisch, &p);
+                    audio.setListener({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f});
+                    audio.play(SoundId::BulletWhizz, &p);
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Body fall")) ton.spiele(Klang::KoerperFall);
+                if (ImGui::Button("Body fall")) audio.play(SoundId::BodyFall);
                 ImGui::SameLine();
-                if (ImGui::Button("Weapon drop")) ton.spiele(Klang::WaffeFall);
+                if (ImGui::Button("Weapon drop")) audio.play(SoundId::WeaponDrop);
 
-                if (ImGui::Button("Cloth rustle (Sprint)")) ton.spiele(Klang::StoffSprint, nullptr, 1.0f);
+                if (ImGui::Button("Cloth rustle (Sprint)")) audio.play(SoundId::ClothSprint, nullptr, 1.0f);
                 ImGui::SameLine();
-                if (ImGui::Button("Slide")) ton.spiele(Klang::Rutschen);
+                if (ImGui::Button("Slide")) audio.play(SoundId::Slide);
                 ImGui::SameLine();
-                if (ImGui::Button("Menu click")) ton.spiele(Klang::MenueKlick);
+                if (ImGui::Button("Menu click")) audio.play(SoundId::MenuClick);
                 ImGui::SameLine();
-                if (ImGui::Button("Menu hover")) ton.spiele(Klang::MenueHover);
+                if (ImGui::Button("Menu hover")) audio.play(SoundId::MenuHover);
             }
             ImGui::EndChild();
             ImGui::EndTabItem();
@@ -360,50 +360,50 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
             if (ImGui::BeginChild("kp_space", ImVec2(0.0f, -46.0f), false)) {
                 ImGui::TextWrapped("Select an environment for reverb, then trigger a shot or explosion:");
                 ImGui::Spacing();
-                if (ImGui::Button("Open yard (dry, 5 %)")) ergebnis.hallOverride = 0.05f;
+                if (ImGui::Button("Open yard (dry, 5 %)")) result.reverbOverride = 0.05f;
                 ImGui::SameLine();
-                if (ImGui::Button("Container yard (24 %)")) ergebnis.hallOverride = 0.24f;
+                if (ImGui::Button("Container yard (24 %)")) result.reverbOverride = 0.24f;
                 ImGui::SameLine();
-                if (ImGui::Button("Indoor office (32 %)")) ergebnis.hallOverride = 0.32f;
+                if (ImGui::Button("Indoor office (32 %)")) result.reverbOverride = 0.32f;
                 ImGui::SameLine();
-                if (ImGui::Button("Large hall (50 %)")) ergebnis.hallOverride = 0.50f;
+                if (ImGui::Button("Large hall (50 %)")) result.reverbOverride = 0.50f;
                 ImGui::SameLine();
-                if (ImGui::Button("Heavy reverb (80 %)")) ergebnis.hallOverride = 0.80f;
+                if (ImGui::Button("Heavy reverb (80 %)")) result.reverbOverride = 0.80f;
 
                 ImGui::Spacing();
                 ImGui::SeparatorText("Test sounds in this environment");
-                if (ImGui::Button("Player shot (M4A1)")) ton.spiele(Klang::Schuss);
+                if (ImGui::Button("Player shot (M4A1)")) audio.play(SoundId::Shot);
                 ImGui::SameLine();
-                if (ImGui::Button("Player shot (L115A3)")) ton.spiele(Klang::SchussSniper);
+                if (ImGui::Button("Player shot (L115A3)")) audio.play(SoundId::ShotSniper);
                 ImGui::SameLine();
-                if (ImGui::Button("Explosion (close)")) ton.spiele(Klang::Explosion);
+                if (ImGui::Button("Explosion (close)")) audio.play(SoundId::Explosion);
 
                 ImGui::Spacing();
                 ImGui::SeparatorText("Distance & wall occlusion");
-                ton.setzeHoerer({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f});
+                audio.setListener({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f});
                 if (ImGui::Button("Enemy shot (clear, 10 m)")) {
                     const Vec3 p{0.0f, 0.0f, 10.0f};
-                    ton.spiele(Klang::GegnerSchuss, &p, 1.0f, 1.0f, 0.0f, false);
+                    audio.play(SoundId::EnemyShot, &p, 1.0f, 1.0f, 0.0f, false);
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Enemy shot (behind wall, 10 m)")) {
                     const Vec3 p{0.0f, 0.0f, 10.0f};
-                    ton.spiele(Klang::GegnerSchuss, &p, 1.0f, 1.0f, 0.0f, true);
+                    audio.play(SoundId::EnemyShot, &p, 1.0f, 1.0f, 0.0f, true);
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("Enemy shot (distant, 45 m)")) {
                     const Vec3 p{0.0f, 0.0f, 45.0f};
-                    ton.spiele(Klang::GegnerSchuss, &p, 1.0f, 1.0f, 0.0f, false);
+                    audio.play(SoundId::EnemyShot, &p, 1.0f, 1.0f, 0.0f, false);
                 }
 
                 ImGui::Spacing();
                 ImGui::SeparatorText("Live meters");
-                ImGui::Text("Reverb output (RMS): %.1f dBFS  |  Active reverb mix: %.0f %%", ts.hallRmsDb, ts.hallAnteil * 100.0f);
+                ImGui::Text("Reverb output (RMS): %.1f dBFS  |  Active reverb mix: %.0f %%", ts.reverbRmsDb, ts.reverbAmount * 100.0f);
                 ImGui::Text("Peak pre-limiter: %.3f  |  post-limiter: %.3f (limit < 1.000)",
-                            ts.spitzeVorBegrenzer, ts.spitzeNachBegrenzer);
+                            ts.peakPreLimiter, ts.peakPostLimiter);
                 ImGui::Text("Bus loudness (RMS): Effects %.1f dB  |  Hits %.1f dB  |  Music %.1f dB  |  Menu %.1f dB",
-                            ts.gruppenRmsDb[0], ts.gruppenRmsDb[1], ts.gruppenRmsDb[2], ts.gruppenRmsDb[3]);
-                if (ImGui::SmallButton("Reset meters")) ton.zuruecksetzeMessung();
+                            ts.groupRmsDb[0], ts.groupRmsDb[1], ts.groupRmsDb[2], ts.groupRmsDb[3]);
+                if (ImGui::SmallButton("Reset meters")) audio.resetMeters();
             }
             ImGui::EndChild();
             ImGui::EndTabItem();
@@ -413,51 +413,51 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
             if (ImGui::BeginChild("kp_ambience", ImVec2(0.0f, -46.0f), false)) {
                 ImGui::SeparatorText("Menu & workbench music (always off in combat)");
                 ImGui::TextDisabled("\"Pondering the Cosmos\" (Ruskerdax, CC0) - plays in menus, workbench, lobby and results.");
-                if (musikVorschau) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.45f, 0.28f, 1.0f));
-                if (ImGui::Button(musikVorschau ? "[Playing] Play menu music" : "Play menu music")) {
-                    ergebnis.musikVorschau = 1;
+                if (musicPreview) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.45f, 0.28f, 1.0f));
+                if (ImGui::Button(musicPreview ? "[Playing] Play menu music" : "Play menu music")) {
+                    result.musicPreview = 1;
                 }
-                if (musikVorschau) ImGui::PopStyleColor();
+                if (musicPreview) ImGui::PopStyleColor();
                 ImGui::SameLine();
-                if (ImGui::Button("Stop music")) ergebnis.musikVorschau = 0;
+                if (ImGui::Button("Stop music")) result.musicPreview = 0;
 
                 ImGui::Spacing();
                 ImGui::SeparatorText("Short musical stingers (matched to menu music)");
-                if (ImGui::Button("Wave cleared (New)")) ton.spiele(Klang::AkzentWelle);
+                if (ImGui::Button("Wave cleared (New)")) audio.play(SoundId::StingerWave);
                 ImGui::SameLine();
-                if (ImGui::Button("Wave cleared (Old)")) ton.spiele(Klang::WelleEnde);
+                if (ImGui::Button("Wave cleared (Old)")) audio.play(SoundId::WaveEnd);
                 ImGui::SameLine();
-                if (ImGui::Button("Match over (New)")) ton.spiele(Klang::AkzentEnde);
+                if (ImGui::Button("Match over (New)")) audio.play(SoundId::StingerEnd);
 
                 ImGui::Spacing();
                 ImGui::SeparatorText("Ambient soundscape (never silent - smooth crossfade per zone)");
-                auto umgKnopf = [&](const char* label, int z) {
-                    const bool aktiv = umgebungZone == z;
-                    if (aktiv) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.42f, 0.56f, 1.0f));
-                    if (ImGui::Button(label)) ergebnis.umgebungOverride = z;
-                    if (aktiv) ImGui::PopStyleColor();
+                auto envButton = [&](const char* label, int z) {
+                    const bool active = envZone == z;
+                    if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.42f, 0.56f, 1.0f));
+                    if (ImGui::Button(label)) result.ambientOverride = z;
+                    if (active) ImGui::PopStyleColor();
                 };
-                umgKnopf("Open yard (wind + distant hum)", 1);
+                envButton("Open yard (wind + distant hum)", 1);
                 ImGui::SameLine();
-                umgKnopf("Container yard (industrial)", 2);
+                envButton("Container yard (industrial)", 2);
                 ImGui::SameLine();
-                umgKnopf("Large hall (indoor)", 3);
+                envButton("Large hall (indoor)", 3);
                 ImGui::SameLine();
-                umgKnopf("Mute (compare)", 0);
+                envButton("Mute (compare)", 0);
                 ImGui::TextDisabled("Current mix: Wind %.0f %%  |  Industrial %.0f %%  |  Hall %.0f %%",
-                                    ts.umgebungPegel[0] * 100.0f, ts.umgebungPegel[1] * 100.0f, ts.umgebungPegel[2] * 100.0f);
+                                    ts.ambientLevels[0] * 100.0f, ts.ambientLevels[1] * 100.0f, ts.ambientLevels[2] * 100.0f);
 
                 ImGui::Spacing();
                 ImGui::SeparatorText("Enemy radio voices (English) & gear foley");
                 ImGui::TextDisabled("Each click plays the next variant (with subtle pitch & helmet variations).");
-                if (ImGui::Button("Radio: Contact (7 variants)")) ton.spiele(Klang::GegnerFunkKontakt);
+                if (ImGui::Button("Radio: Contact (7 variants)")) audio.play(SoundId::EnemyRadioContact);
                 ImGui::SameLine();
-                if (ImGui::Button("Radio: Grenade! (5 variants)")) ton.spiele(Klang::GegnerFunkGranate);
+                if (ImGui::Button("Radio: Grenade! (5 variants)")) audio.play(SoundId::EnemyRadioGrenade);
                 ImGui::SameLine();
-                if (ImGui::Button("Radio: Combat (10 variants)")) ton.spiele(Klang::GegnerFunkKampf);
-                if (ImGui::Button("Hit / Pain (8 variants, no radio)")) ton.spiele(Klang::GegnerSchmerz);
+                if (ImGui::Button("Radio: Combat (10 variants)")) audio.play(SoundId::EnemyRadioCombat);
+                if (ImGui::Button("Hit / Pain (8 variants, no radio)")) audio.play(SoundId::EnemyPain);
                 ImGui::SameLine();
-                if (ImGui::Button("Gear rattle (3 variants)")) ton.spiele(Klang::GegnerAusruestung);
+                if (ImGui::Button("Gear rattle (3 variants)")) audio.play(SoundId::EnemyGear);
             }
             ImGui::EndChild();
             ImGui::EndTabItem();
@@ -466,10 +466,10 @@ KlangprobeErgebnis Menue::zeichneKlangprobe(Ton& ton, Einstellungen& e, float ak
     }
 
     ImGui::Separator();
-    if (ImGui::Button(T("sound_preview.back_to_settings_esc", "Back to Settings (Esc)"))) ergebnis.schliessen = true;
+    if (ImGui::Button(T("sound_preview.back_to_settings_esc", "Back to Settings (Esc)"))) result.close = true;
     ImGui::End();
-    e.begrenze();
-    return ergebnis;
+    settings.clamp();
+    return result;
 }
 
 } // namespace milly

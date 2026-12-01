@@ -1,6 +1,6 @@
-// Gemeinsamer Waffen-Bauer & Hilfsfunktionen für alle 16 Waffen unter client/weapons/.
-// Enthält relatives „LEGO-Andocken“ (TeilBox + darueber/darunter/davor/dahinter/linksAn/rechtsAn),
-// Geometrie-Helfer (bogen, kegel*, kegelstumpf*) sowie explizite Hinweise für den 3D-Geometrie-Prüfer.
+// Shared weapon builder & helpers for all weapons under client/weapons/.
+// Includes relative "LEGO docking" (PartBox + above/below/inFrontOf/behind/leftOf/rightOf),
+// geometry helpers (arc, cone*, frustum*) and explicit flags for the 3D geometry checker.
 #pragma once
 
 #include "client/arm_colors.h"
@@ -14,77 +14,77 @@
 
 namespace milly {
 
-// Gemeinsame Material-Farbpalette für Waffenmodelle.
-inline constexpr unsigned int STAHL = 0x2F3338, DUNKEL = 0x1E2024, POLYMER = 0x363A40, GUMMI = 0x191B1E;
-// Hände und Ärmel: feste „Marken“ (= Standard-Skin). Die Ich-Ansicht tauscht sie erst beim Zeichnen gegen die
-// Farben des Charakter-Skins (client/arm_colors.h) – Tarnmuster und Prüfer sehen immer nur diese Werte.
-inline constexpr unsigned int HANDSCHUH = ARM_STANDARD.handschuh, KNOECHEL = ARM_STANDARD.knoechel,
-                              AERMEL = ARM_STANDARD.aermel, MANSCHETTE = ARM_STANDARD.manschette;
-inline constexpr unsigned int GLAS = 0x1E3A4A;
-inline constexpr unsigned int VERSCHLUSS = 0x8A9098; // blanker Maschinenstahl (Verschluss, Patronenlager)
-inline constexpr unsigned int STIFT = 0x6F757E;      // blanke Schrauben, Stifte, Klemmen
-inline constexpr unsigned int BRONZE = 0x826842, SCHWARZ = 0x0C0D0F, GELB = 0xD9A441;
+// Shared material color palette for weapon models.
+inline constexpr unsigned int STEEL = 0x2F3338, DARK = 0x1E2024, POLYMER = 0x363A40, RUBBER = 0x191B1E;
+// Hands and sleeves: fixed "marker" colors (= default skin). The first-person renderer swaps them
+// for the character skin colors (client/arm_colors.h) — camo patterns and checkers only ever see these values.
+inline constexpr unsigned int GLOVE = ARM_DEFAULT.glove, KNUCKLE = ARM_DEFAULT.knuckle,
+                              SLEEVE = ARM_DEFAULT.sleeve, CUFF = ARM_DEFAULT.cuff;
+inline constexpr unsigned int GLASS = 0x1E3A4A;
+inline constexpr unsigned int BOLT_METAL = 0x8A9098; // bare machined steel (bolt, chamber)
+inline constexpr unsigned int PIN = 0x6F757E;        // bare screws, pins, clamps
+inline constexpr unsigned int BRONZE = 0x826842, BLACK = 0x0C0D0F, YELLOW = 0xD9A441;
 
-// Standard-Überlappung (1 mm) beim LEGO-Andocken, damit garantiert keine Luftspalte entstehen.
-inline constexpr float ANDOCK_UEBERLAPP = 0.001f;
+// Standard overlap (1 mm) when LEGO docking, ensuring zero air gaps.
+inline constexpr float DOCK_OVERLAP = 0.001f;
 
-// dunkler(...) steht in client/color.h (für getarnte Grundfarben immer Bauer::ton(...) benutzen).
+// darken(...) is in client/color.h (for camoed base colors always use WeaponBuilder::tone(...)).
 
-// Bringt einen Punkt des Sturmgewehrs (vonM4) an einen Ort einer anderen Waffe (nach),
-// mit Größe und Drehung um diesen Punkt.
-inline Mat4 versetze(Vec3 vonM4, Vec3 nach, float groesse = 1.0f, const Mat4& drehung = Mat4{}) {
-    return verschiebung(nach) * drehung * skalierung({groesse, groesse, groesse}) * verschiebung(-vonM4);
+// Transforms a point from assault rifle space (fromM4) to a target weapon space (to),
+// with uniform scale and rotation around that point.
+inline Mat4 offsetBox(Vec3 fromM4, Vec3 to, float scale = 1.0f, const Mat4& rot = Mat4{}) {
+    return translation(to) * rot * scaling({scale, scale, scale}) * translation(-fromM4);
 }
 
-// Anbaupunkte des Sturmgewehrs: Dort sitzen die gemeinsamen Teile.
-inline constexpr Vec3 M4_OPTIK{0.0f, 0.049f, -0.01f};     // Oberkante der Schiene, Mitte der Optik
-inline constexpr Vec3 M4_UNTERLAUF{0.0f, -0.024f, 0.24f}; // Unterseite des Handschutzes
-inline constexpr Vec3 M4_SEITE{-0.038f, 0.012f, 0.30f};   // Seitenschiene links
-inline constexpr Vec3 M4_SCHAFT{0.0f, -0.004f, -0.12f};   // hinteres Ende des Gehäuses
-inline constexpr Vec3 M4_GRIFF{0.0f, -0.078f, -0.075f};   // Pistolengriff
-inline constexpr Vec3 M4_ABZUG{0.0f, -0.050f, -0.022f};   // Abzug
-inline constexpr Vec3 M4_MAGAZIN{0.0f, -0.060f, 0.040f};  // Magazinschacht
-inline constexpr Vec3 M4_MARKE{-0.0245f, 0.014f, 0.070f}; // Marke links am Gehäuse
-inline constexpr Vec3 M4_ANHAENGER{-0.026f, -0.030f, -0.095f};
+// Assault rifle mount points: shared attachments sit here.
+inline constexpr Vec3 M4_OPTIC{0.0f, 0.049f, -0.01f};     // top of rail, center of optic
+inline constexpr Vec3 M4_UNDERBARREL{0.0f, -0.024f, 0.24f}; // bottom of handguard
+inline constexpr Vec3 M4_SIDE{-0.038f, 0.012f, 0.30f};    // left side rail
+inline constexpr Vec3 M4_STOCK{0.0f, -0.004f, -0.12f};    // rear end of receiver
+inline constexpr Vec3 M4_GRIP{0.0f, -0.078f, -0.075f};    // pistol grip
+inline constexpr Vec3 M4_TRIGGER{0.0f, -0.050f, -0.022f}; // trigger
+inline constexpr Vec3 M4_MAGAZINE{0.0f, -0.060f, 0.040f}; // magazine well
+inline constexpr Vec3 M4_AMMO_TAG{-0.0245f, 0.014f, 0.070f}; // ammo tag on left receiver
+inline constexpr Vec3 M4_CHARM{-0.026f, -0.030f, -0.095f};
 
-// Was die Waffen-Bauer gemeinsam aus den angebauten Attachments lesen.
-struct Teile {
-    const AttachmentWerte* slot[SLOT_ANZAHL] = {};
-    const std::string& form(Slot s) const {
-        static const std::string LEER;
-        const AttachmentWerte* a = slot[static_cast<int>(s)];
-        return a ? a->modell : LEER;
+// Shared view of equipped attachments for weapon builders.
+struct EquippedParts {
+    const AttachmentValues* slot[SLOT_COUNT] = {};
+    const std::string& model(Slot s) const {
+        static const std::string EMPTY;
+        const AttachmentValues* a = slot[static_cast<int>(s)];
+        return a ? a->model : EMPTY;
     }
-    unsigned int farbeVon(Slot s, unsigned int standard) const {
-        const AttachmentWerte* a = slot[static_cast<int>(s)];
-        return (a && a->hatFarbe) ? a->farbe : standard;
+    unsigned int colorOf(Slot s, unsigned int fallback) const {
+        const AttachmentValues* a = slot[static_cast<int>(s)];
+        return (a && a->hasColor) ? a->color : fallback;
     }
-    bool hat(Slot s) const { return slot[static_cast<int>(s)] != nullptr; }
-    TarnMuster muster() const {
-        const AttachmentWerte* a = slot[static_cast<int>(Slot::Kosmetik)];
-        return a ? a->muster : TarnMuster::Keins;
+    bool has(Slot s) const { return slot[static_cast<int>(s)] != nullptr; }
+    CamoPattern pattern() const {
+        const AttachmentValues* a = slot[static_cast<int>(Slot::Cosmetic)];
+        return a ? a->pattern : CamoPattern::None;
     }
 };
 
-// Achsenparallele Hüllbox im aktuellen Bauer-Raum (vor `basis`).
-// Jedes gebaute Teil liefert seine TeilBox zurück, sodass Folgeteile per LEGO-Andocken direkt anknüpfen.
-struct TeilBox {
+// Axis-aligned bounding box in the current WeaponBuilder space (before `base`).
+// Every built part returns its PartBox so subsequent parts can LEGO-dock directly onto it.
+struct PartBox {
     Vec3 min{0.0f, 0.0f, 0.0f};
     Vec3 max{0.0f, 0.0f, 0.0f};
 
-    Vec3 mitte() const { return (min + max) * 0.5f; }
-    Vec3 groesse() const { return max - min; }
-    float links() const { return min.x; }
-    float rechts() const { return max.x; }
-    float unten() const { return min.y; }
-    float oben() const { return max.y; }
-    float hinten() const { return min.z; }
-    float vorn() const { return max.z; }
-    float breite() const { return max.x - min.x; }
-    float hoehe() const { return max.y - min.y; }
-    float laenge() const { return max.z - min.z; }
+    Vec3 center() const { return (min + max) * 0.5f; }
+    Vec3 size() const { return max - min; }
+    float left() const { return min.x; }
+    float right() const { return max.x; }
+    float bottom() const { return min.y; }
+    float top() const { return max.y; }
+    float back() const { return min.z; }
+    float front() const { return max.z; }
+    float width() const { return max.x - min.x; }
+    float height() const { return max.y - min.y; }
+    float length() const { return max.z - min.z; }
 
-    TeilBox vereint(const TeilBox& o) const {
+    PartBox merged(const PartBox& o) const {
         return {
             {std::min(min.x, o.min.x), std::min(min.y, o.min.y), std::min(min.z, o.min.z)},
             {std::max(max.x, o.max.x), std::max(max.y, o.max.y), std::max(max.z, o.max.z)},
@@ -92,304 +92,304 @@ struct TeilBox {
     }
 };
 
-// Berechnet die lokale AABB der Einheitsform [-0.5 .. +0.5]^3 nach der Matrix `lage`.
-TeilBox berechneTeilBox(const Mat4& lage);
+// Computes the local AABB of the unit shape [-0.5 .. +0.5]^3 transformed by `transform`.
+PartBox computePartBox(const Mat4& transform);
 
-// Baut Teile in das Modell. `basis` versetzt alles, was danach kommt: So sitzen
-// Teile, die für das Sturmgewehr gezeichnet sind, an den Anbaupunkten der anderen Waffen (M4).
-struct Bauer {
-    WaffenModell& modell;
-    Mat4 basis{};
-    bool eins = true; // basis ist die Einheitsmatrix (Sturmgewehr): dann genau wie vor M4 rechnen
-    // Tarnmuster (M4b): Teile in diesen Farben (inkl. über ton() abgedunkelter Akzenttöne) bekommen das Muster.
-    InstanzArt tarnArt = InstanzArt::Normal;
-    unsigned int tarnFarbe[16] = {};
-    int tarnFarbenAnzahl = 0;
-    // Letzte gebaute Box (im aktuellen lokalen Raum) & aktiver Prüfer-Hinweis.
-    TeilBox letzteBox{};
-    std::uint8_t aktiverHinweis = TEIL_STANDARD;
-    // Eigene Grundfarben einer Waffe, mit denen ein abgedunkelter Skin-Akzentton nicht zusammenfallen darf
-    // (z. B. die RPG mit ihrer eigenen Palette). nullptr = die gemeinsame Palette oben.
-    const unsigned int* eigenePalette = nullptr;
-    int eigenePaletteAnzahl = 0;
+// Builds parts into the model. `base` transforms everything that follows, placing
+// parts authored for the assault rifle onto the mount points of other weapons (M4).
+struct WeaponBuilder {
+    WeaponModel& model;
+    Mat4 base{};
+    bool identity = true; // base is identity (assault rifle): fast-path without extra transform
+    // Camo pattern (M4b): parts in these colors (including darkened accent tones via tone()) receive the pattern.
+    InstanceKind camoKind = InstanceKind::Normal;
+    unsigned int camoColor[16] = {};
+    int camoColorCount = 0;
+    // Last built box (in current local space) & active checker flags.
+    PartBox lastBox{};
+    std::uint8_t activeFlags = PART_DEFAULT;
+    // Weapon-specific base palette that darkened skin accent tones must not collide with
+    // (e.g. RPG with its own palette). nullptr = shared palette above.
+    const unsigned int* customPalette = nullptr;
+    int customPaletteCount = 0;
 
-    // RAII-Bereich für explizite Prüfer-Hinweise (z. B. absichtlich schwebende Teile beim Nachladen).
-    struct HinweisScope {
-        Bauer& b;
-        std::uint8_t alt;
-        HinweisScope(Bauer& bauer, std::uint8_t flag) : b(bauer), alt(bauer.aktiverHinweis) {
-            b.aktiverHinweis = static_cast<std::uint8_t>(alt | flag);
+    // RAII scope for explicit checker flags (e.g. intentionally floating parts while reloading).
+    struct FlagScope {
+        WeaponBuilder& b;
+        std::uint8_t prev;
+        FlagScope(WeaponBuilder& builder, std::uint8_t flag) : b(builder), prev(builder.activeFlags) {
+            b.activeFlags = static_cast<std::uint8_t>(prev | flag);
         }
-        ~HinweisScope() { b.aktiverHinweis = alt; }
-        HinweisScope(const HinweisScope&) = delete;
-        HinweisScope& operator=(const HinweisScope&) = delete;
+        ~FlagScope() { b.activeFlags = prev; }
+        FlagScope(const FlagScope&) = delete;
+        FlagScope& operator=(const FlagScope&) = delete;
     };
 
-    HinweisScope schwebend() { return HinweisScope{*this, TEIL_DARF_SCHWEBEN}; }
-    HinweisScope mitHinweis(std::uint8_t flag) { return HinweisScope{*this, flag}; }
+    FlagScope floating() { return FlagScope{*this, PART_ALLOW_FLOAT}; }
+    FlagScope withFlags(std::uint8_t flag) { return FlagScope{*this, flag}; }
 
-    bool istGetarnt() const { return tarnArt != InstanzArt::Normal; }
-    bool istTarnFarbe(unsigned int farbe) const {
-        for (int i = 0; i < tarnFarbenAnzahl; ++i) {
-            if (tarnFarbe[i] == farbe) return true;
+    bool isCamoed() const { return camoKind != InstanceKind::Normal; }
+    bool isCamoColor(unsigned int color) const {
+        for (int i = 0; i < camoColorCount; ++i) {
+            if (camoColor[i] == color) return true;
         }
         return false;
     }
 
-    // Dunkelt eine Farbe ab. Ist die Ausgangsfarbe selbst getarnt, bleibt der Akzentton ebenfalls
-    // getarnt (sonst blieben z. B. Zuführdeckel, Schaftstreben, Griff-Felder oder Griffringe bei
-    // „Serien-Energie“ flach in der Basis-Akzentfarbe statt reaktiv mitzuglühen).
-    unsigned int ton(unsigned int farbe, float faktor) {
-        const unsigned int aus = dunkler(farbe, faktor);
-        if (tarnArt == InstanzArt::Normal || !istTarnFarbe(farbe)) return aus;
-        // Erweiterte Shader-Skins (ab 21) ignorieren fragFarbe; tarnFarbe[1] vermeidet jede Farb-Kollision.
-        if (static_cast<int>(tarnArt) >= 21) return tarnFarbe[1];
-        const bool kollision =
-            eigenePalette ? std::find(eigenePalette, eigenePalette + eigenePaletteAnzahl, aus) != eigenePalette + eigenePaletteAnzahl
-                          : (aus == STAHL || aus == DUNKEL || aus == POLYMER || aus == GUMMI || aus == SCHWARZ ||
-                             aus == HANDSCHUH || aus == KNOECHEL || aus == AERMEL || aus == MANSCHETTE ||
-                             aus == VERSCHLUSS || aus == STIFT);
-        if (kollision) return tarnFarbe[1];
-        if (!istTarnFarbe(aus) && tarnFarbenAnzahl < 16) tarnFarbe[tarnFarbenAnzahl++] = aus;
-        return aus;
+    // Darkens a color. If the source color is itself camoed, the accent tone stays camoed too
+    // (otherwise e.g. feed covers, stock struts, grip panels or grip rings would stay flat in
+    // the base accent color under "Streak Energy" instead of glowing reactively).
+    unsigned int tone(unsigned int color, float factor) {
+        const unsigned int out = darken(color, factor);
+        if (camoKind == InstanceKind::Normal || !isCamoColor(color)) return out;
+        // Extended shader skins (21+) ignore fragColor; camoColor[1] avoids any color collision.
+        if (static_cast<int>(camoKind) >= 21) return camoColor[1];
+        const bool collision =
+            customPalette ? std::find(customPalette, customPalette + customPaletteCount, out) != customPalette + customPaletteCount
+                          : (out == STEEL || out == DARK || out == POLYMER || out == RUBBER || out == BLACK ||
+                             out == GLOVE || out == KNUCKLE || out == SLEEVE || out == CUFF ||
+                             out == BOLT_METAL || out == PIN);
+        if (collision) return camoColor[1];
+        if (!isCamoColor(out) && camoColorCount < 16) camoColor[camoColorCount++] = out;
+        return out;
     }
 
-    TeilBox teil(Vec3 mitte, Vec3 groesse, unsigned int farbe, const Mat4& drehung = Mat4{},
-                 InstanzArt art = InstanzArt::WaffenStahl, Form form = Form::Quader) {
-        const Mat4 lage = verschiebung(mitte) * drehung * skalierung(groesse);
-        const bool tarnbar =
-            art == InstanzArt::Normal || art == InstanzArt::WaffenStahl || art == InstanzArt::WaffenPolymer;
-        if (tarnbar && tarnArt != InstanzArt::Normal && istTarnFarbe(farbe)) {
-            art = tarnArt;
+    PartBox part(Vec3 center, Vec3 size, unsigned int color, const Mat4& rot = Mat4{},
+                 InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Box) {
+        const Mat4 transform = translation(center) * rot * scaling(size);
+        const bool camoable =
+            kind == InstanceKind::Normal || kind == InstanceKind::WeaponSteel || kind == InstanceKind::WeaponPolymer;
+        if (camoable && camoKind != InstanceKind::Normal && isCamoColor(color)) {
+            kind = camoKind;
         }
-        modell.quader.push_back({eins ? lage : basis * lage, farbe, art, form, aktiverHinweis});
-        letzteBox = berechneTeilBox(lage);
-        return letzteBox;
+        model.parts.push_back({identity ? transform : base * transform, color, kind, shape, activeFlags});
+        lastBox = computePartBox(transform);
+        return lastBox;
     }
 
-    TeilBox stahl(Vec3 mitte, Vec3 groesse, unsigned int farbe, const Mat4& drehung = Mat4{}, Form form = Form::Fase) {
-        return teil(mitte, groesse, farbe, drehung, InstanzArt::WaffenStahl, form);
+    PartBox steel(Vec3 center, Vec3 size, unsigned int color, const Mat4& rot = Mat4{}, Shape shape = Shape::Bevel) {
+        return part(center, size, color, rot, InstanceKind::WeaponSteel, shape);
     }
-    TeilBox polymer(Vec3 mitte, Vec3 groesse, unsigned int farbe, const Mat4& drehung = Mat4{}, Form form = Form::Fase) {
-        return teil(mitte, groesse, farbe, drehung, InstanzArt::WaffenPolymer, form);
+    PartBox polymer(Vec3 center, Vec3 size, unsigned int color, const Mat4& rot = Mat4{}, Shape shape = Shape::Bevel) {
+        return part(center, size, color, rot, InstanceKind::WeaponPolymer, shape);
     }
-    TeilBox blank(Vec3 mitte, Vec3 groesse, unsigned int farbe = VERSCHLUSS, const Mat4& drehung = Mat4{},
-                  Form form = Form::Fase) {
-        return teil(mitte, groesse, farbe, drehung, InstanzArt::WaffenBlank, form);
+    PartBox bare(Vec3 center, Vec3 size, unsigned int color = BOLT_METAL, const Mat4& rot = Mat4{},
+                 Shape shape = Shape::Bevel) {
+        return part(center, size, color, rot, InstanceKind::WeaponBare, shape);
     }
-    TeilBox keil(Vec3 mitte, Vec3 groesse, unsigned int farbe, const Mat4& drehung = Mat4{},
-                 InstanzArt art = InstanzArt::WaffenStahl) {
-        return teil(mitte, groesse, farbe, drehung, art, Form::Keil);
-    }
-
-    // Runder Zylinder entlang der Z-Achse (Läufe, Schalldämpfer, Zielfernrohre, Taschenlampen).
-    TeilBox zylinderZ(Vec3 mitte, float durchmesser, float laenge, unsigned int farbe,
-                      InstanzArt art = InstanzArt::WaffenStahl) {
-        return teil(mitte, {durchmesser, laenge, durchmesser}, farbe, drehungX(0.5f * PI), art, Form::Zylinder);
-    }
-    // Runder Zylinder entlang der X-Achse (Trommelmagazine, Verstelltürme, Stifte).
-    TeilBox zylinderX(Vec3 mitte, float durchmesser, float laenge, unsigned int farbe,
-                      InstanzArt art = InstanzArt::WaffenStahl) {
-        return teil(mitte, {durchmesser, laenge, durchmesser}, farbe, drehungZ(0.5f * PI), art, Form::Zylinder);
-    }
-    // Runder Zylinder entlang der Y-Achse (Höhenverstellung, Vertikalgriff, stehende Patronen).
-    TeilBox zylinderY(Vec3 mitte, float durchmesser, float hoehe, unsigned int farbe,
-                      InstanzArt art = InstanzArt::WaffenStahl) {
-        return teil(mitte, {durchmesser, hoehe, durchmesser}, farbe, Mat4{}, art, Form::Zylinder);
+    PartBox wedge(Vec3 center, Vec3 size, unsigned int color, const Mat4& rot = Mat4{},
+                  InstanceKind kind = InstanceKind::WeaponSteel) {
+        return part(center, size, color, rot, kind, Shape::Wedge);
     }
 
-    // Geschlossener Kegel entlang Z / Y / X (Spitze standardmäßig nach +Z / +Y / +X).
-    TeilBox kegelZ(Vec3 mitte, float durchmesser, float laenge, unsigned int farbe, bool spitzeNachHinten = false,
-                   InstanzArt art = InstanzArt::WaffenStahl) {
-        const Mat4 dreh = drehungX(spitzeNachHinten ? -0.5f * PI : 0.5f * PI);
-        return teil(mitte, {durchmesser, laenge, durchmesser}, farbe, dreh, art, Form::Kegel);
+    // Round cylinder along Z axis (barrels, suppressors, scopes, flashlights).
+    PartBox cylinderZ(Vec3 center, float diameter, float length, unsigned int color,
+                      InstanceKind kind = InstanceKind::WeaponSteel) {
+        return part(center, {diameter, length, diameter}, color, rotationX(0.5f * PI), kind, Shape::Cylinder);
     }
-    TeilBox kegelY(Vec3 mitte, float durchmesser, float hoehe, unsigned int farbe, bool spitzeNachUnten = false,
-                   InstanzArt art = InstanzArt::WaffenStahl) {
-        const Mat4 dreh = spitzeNachUnten ? drehungX(PI) : Mat4{};
-        return teil(mitte, {durchmesser, hoehe, durchmesser}, farbe, dreh, art, Form::Kegel);
+    // Round cylinder along X axis (drum magazines, windage turrets, pins).
+    PartBox cylinderX(Vec3 center, float diameter, float length, unsigned int color,
+                      InstanceKind kind = InstanceKind::WeaponSteel) {
+        return part(center, {diameter, length, diameter}, color, rotationZ(0.5f * PI), kind, Shape::Cylinder);
     }
-    TeilBox kegelX(Vec3 mitte, float durchmesser, float laenge, unsigned int farbe, bool spitzeNachLinks = false,
-                   InstanzArt art = InstanzArt::WaffenStahl) {
-        const Mat4 dreh = drehungZ(spitzeNachLinks ? 0.5f * PI : -0.5f * PI);
-        return teil(mitte, {durchmesser, laenge, durchmesser}, farbe, dreh, art, Form::Kegel);
+    // Round cylinder along Y axis (elevation turret, vertical grip, upright shells).
+    PartBox cylinderY(Vec3 center, float diameter, float height, unsigned int color,
+                      InstanceKind kind = InstanceKind::WeaponSteel) {
+        return part(center, {diameter, height, diameter}, color, Mat4{}, kind, Shape::Cylinder);
     }
 
-    // Konischer Übergang / Kegelstumpf mit beliebigen Enddurchmessern (nutzt Form::Kegel / Form::Kegelstumpf).
-    TeilBox kegelstumpfZ(Vec3 mitte, float dHinten, float dVorn, float laenge, unsigned int farbe,
-                         InstanzArt art = InstanzArt::WaffenStahl);
-    TeilBox kegelstumpfY(Vec3 mitte, float dUnten, float dOben, float hoehe, unsigned int farbe,
-                         InstanzArt art = InstanzArt::WaffenStahl);
-    TeilBox kegelstumpfX(Vec3 mitte, float dLinks, float dRechts, float laenge, unsigned int farbe,
-                         InstanzArt art = InstanzArt::WaffenStahl);
+    // Closed cone along Z / Y / X (tip defaults to +Z / +Y / +X).
+    PartBox coneZ(Vec3 center, float diameter, float length, unsigned int color, bool tipBackward = false,
+                  InstanceKind kind = InstanceKind::WeaponSteel) {
+        const Mat4 rot = rotationX(tipBackward ? -0.5f * PI : 0.5f * PI);
+        return part(center, {diameter, length, diameter}, color, rot, kind, Shape::Cone);
+    }
+    PartBox coneY(Vec3 center, float diameter, float height, unsigned int color, bool tipDown = false,
+                  InstanceKind kind = InstanceKind::WeaponSteel) {
+        const Mat4 rot = tipDown ? rotationX(PI) : Mat4{};
+        return part(center, {diameter, height, diameter}, color, rot, kind, Shape::Cone);
+    }
+    PartBox coneX(Vec3 center, float diameter, float length, unsigned int color, bool tipLeft = false,
+                  InstanceKind kind = InstanceKind::WeaponSteel) {
+        const Mat4 rot = rotationZ(tipLeft ? 0.5f * PI : -0.5f * PI);
+        return part(center, {diameter, length, diameter}, color, rot, kind, Shape::Cone);
+    }
 
-    // Rundes Rohr von a nach e (beide mit demselben x), z. B. schräge Schaft-Rohre: Die Enden sitzen genau dort.
-    TeilBox rohr(Vec3 a, Vec3 e, float durchmesser, unsigned int farbe, InstanzArt art = InstanzArt::WaffenStahl) {
+    // Conical transition / frustum with arbitrary end diameters (uses Shape::Cone / Shape::Frustum).
+    PartBox frustumZ(Vec3 center, float dBack, float dFront, float length, unsigned int color,
+                     InstanceKind kind = InstanceKind::WeaponSteel);
+    PartBox frustumY(Vec3 center, float dBottom, float dTop, float height, unsigned int color,
+                     InstanceKind kind = InstanceKind::WeaponSteel);
+    PartBox frustumX(Vec3 center, float dLeft, float dRight, float length, unsigned int color,
+                     InstanceKind kind = InstanceKind::WeaponSteel);
+
+    // Round tube from a to e (both with same x), e.g. angled stock tubes: ends sit exactly at a and e.
+    PartBox tube(Vec3 a, Vec3 e, float diameter, unsigned int color, InstanceKind kind = InstanceKind::WeaponSteel) {
         const float dy = e.y - a.y, dz = e.z - a.z;
         const float l = std::sqrt(dy * dy + dz * dz);
-        return teil((a + e) * 0.5f, {durchmesser, l, durchmesser}, farbe,
-                    drehungX(std::atan2(-dy, dz)) * drehungX(0.5f * PI), art, Form::Zylinder);
+        return part((a + e) * 0.5f, {diameter, l, diameter}, color,
+                    rotationX(std::atan2(-dy, dz)) * rotationX(0.5f * PI), kind, Shape::Cylinder);
     }
-    // Flache Strebe von a nach e (beide mit demselben x): breite quer (x), dicke senkrecht zur Strebe.
-    TeilBox strebe(Vec3 a, Vec3 e, float breite, float dicke, unsigned int farbe,
-                   InstanzArt art = InstanzArt::WaffenStahl) {
+    // Flat strut from a to e (both with same x): width across (x), thickness perpendicular to strut.
+    PartBox strut(Vec3 a, Vec3 e, float width, float thickness, unsigned int color,
+                  InstanceKind kind = InstanceKind::WeaponSteel) {
         const float dy = e.y - a.y, dz = e.z - a.z;
-        return teil((a + e) * 0.5f, {breite, dicke, std::sqrt(dy * dy + dz * dz)}, farbe,
-                    drehungX(std::atan2(-dy, dz)), art, Form::Fase);
+        return part((a + e) * 0.5f, {width, thickness, std::sqrt(dy * dy + dz * dz)}, color,
+                    rotationX(std::atan2(-dy, dz)), kind, Shape::Bevel);
     }
 
-    // Quadratische Bézier-Kurve in 3D (z. B. gebogene Magazine, Abzugsbügel, Griffbögen, Armbrust-Wurfarme).
-    // Verbindet alle Segmente mit 1,5 mm Überlappung und vermeidet koplanares Seiten-Z-Fighting automatisch.
-    TeilBox bogen(Vec3 start, Vec3 kontrolle, Vec3 ende, float breite, float dicke, int segmente, unsigned int farbe,
-                  InstanzArt art = InstanzArt::WaffenStahl, Form form = Form::Fase);
+    // Quadratic Bézier curve in 3D (e.g. curved magazines, trigger guards, grip arcs, crossbow limbs).
+    // Connects all segments with 1.5 mm overlap and automatically avoids coplanar side Z-fighting.
+    PartBox arc(Vec3 start, Vec3 control, Vec3 end, float width, float thickness, int segments, unsigned int color,
+                InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Bevel);
 
-    // --- LEGO-Andocken (Standard: 1 mm Überlappung gegen Luftspalte) ---
-    TeilBox darueber(const TeilBox& anker, Vec3 groesse, unsigned int farbe, Vec3 versatz = {},
-                     InstanzArt art = InstanzArt::WaffenStahl, Form form = Form::Fase,
-                     float ueberlapp = ANDOCK_UEBERLAPP) {
-        const Vec3 m = anker.mitte();
-        return teil({m.x + versatz.x, anker.oben() + 0.5f * groesse.y - ueberlapp + versatz.y, m.z + versatz.z},
-                    groesse, farbe, Mat4{}, art, form);
+    // --- LEGO docking (default: 1 mm overlap against air gaps) ---
+    PartBox above(const PartBox& anchor, Vec3 size, unsigned int color, Vec3 offset = {},
+                  InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Bevel,
+                  float overlap = DOCK_OVERLAP) {
+        const Vec3 m = anchor.center();
+        return part({m.x + offset.x, anchor.top() + 0.5f * size.y - overlap + offset.y, m.z + offset.z},
+                    size, color, Mat4{}, kind, shape);
     }
-    TeilBox aufOberkante(const TeilBox& anker, Vec3 groesse, unsigned int farbe, Vec3 versatz = {},
-                         InstanzArt art = InstanzArt::WaffenStahl, Form form = Form::Fase,
-                         float ueberlapp = ANDOCK_UEBERLAPP) {
-        return darueber(anker, groesse, farbe, versatz, art, form, ueberlapp);
+    PartBox onTop(const PartBox& anchor, Vec3 size, unsigned int color, Vec3 offset = {},
+                  InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Bevel,
+                  float overlap = DOCK_OVERLAP) {
+        return above(anchor, size, color, offset, kind, shape, overlap);
     }
-    TeilBox darunter(const TeilBox& anker, Vec3 groesse, unsigned int farbe, Vec3 versatz = {},
-                     InstanzArt art = InstanzArt::WaffenStahl, Form form = Form::Fase,
-                     float ueberlapp = ANDOCK_UEBERLAPP) {
-        const Vec3 m = anker.mitte();
-        return teil({m.x + versatz.x, anker.unten() - 0.5f * groesse.y + ueberlapp + versatz.y, m.z + versatz.z},
-                    groesse, farbe, Mat4{}, art, form);
+    PartBox below(const PartBox& anchor, Vec3 size, unsigned int color, Vec3 offset = {},
+                  InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Bevel,
+                  float overlap = DOCK_OVERLAP) {
+        const Vec3 m = anchor.center();
+        return part({m.x + offset.x, anchor.bottom() - 0.5f * size.y + overlap + offset.y, m.z + offset.z},
+                    size, color, Mat4{}, kind, shape);
     }
-    TeilBox unterUnterkante(const TeilBox& anker, Vec3 groesse, unsigned int farbe, Vec3 versatz = {},
-                            InstanzArt art = InstanzArt::WaffenStahl, Form form = Form::Fase,
-                            float ueberlapp = ANDOCK_UEBERLAPP) {
-        return darunter(anker, groesse, farbe, versatz, art, form, ueberlapp);
+    PartBox onBottom(const PartBox& anchor, Vec3 size, unsigned int color, Vec3 offset = {},
+                     InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Bevel,
+                     float overlap = DOCK_OVERLAP) {
+        return below(anchor, size, color, offset, kind, shape, overlap);
     }
-    TeilBox davor(const TeilBox& anker, Vec3 groesse, unsigned int farbe, Vec3 versatz = {},
-                  InstanzArt art = InstanzArt::WaffenStahl, Form form = Form::Fase,
-                  float ueberlapp = ANDOCK_UEBERLAPP) {
-        const Vec3 m = anker.mitte();
-        return teil({m.x + versatz.x, m.y + versatz.y, anker.vorn() + 0.5f * groesse.z - ueberlapp + versatz.z},
-                    groesse, farbe, Mat4{}, art, form);
+    PartBox inFrontOf(const PartBox& anchor, Vec3 size, unsigned int color, Vec3 offset = {},
+                      InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Bevel,
+                      float overlap = DOCK_OVERLAP) {
+        const Vec3 m = anchor.center();
+        return part({m.x + offset.x, m.y + offset.y, anchor.front() + 0.5f * size.z - overlap + offset.z},
+                    size, color, Mat4{}, kind, shape);
     }
-    TeilBox dahinter(const TeilBox& anker, Vec3 groesse, unsigned int farbe, Vec3 versatz = {},
-                     InstanzArt art = InstanzArt::WaffenStahl, Form form = Form::Fase,
-                     float ueberlapp = ANDOCK_UEBERLAPP) {
-        const Vec3 m = anker.mitte();
-        return teil({m.x + versatz.x, m.y + versatz.y, anker.hinten() - 0.5f * groesse.z + ueberlapp + versatz.z},
-                    groesse, farbe, Mat4{}, art, form);
+    PartBox behind(const PartBox& anchor, Vec3 size, unsigned int color, Vec3 offset = {},
+                   InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Bevel,
+                   float overlap = DOCK_OVERLAP) {
+        const Vec3 m = anchor.center();
+        return part({m.x + offset.x, m.y + offset.y, anchor.back() - 0.5f * size.z + overlap + offset.z},
+                    size, color, Mat4{}, kind, shape);
     }
-    TeilBox linksAn(const TeilBox& anker, Vec3 groesse, unsigned int farbe, Vec3 versatz = {},
-                    InstanzArt art = InstanzArt::WaffenStahl, Form form = Form::Fase,
-                    float ueberlapp = ANDOCK_UEBERLAPP) {
-        const Vec3 m = anker.mitte();
-        return teil({anker.links() - 0.5f * groesse.x + ueberlapp + versatz.x, m.y + versatz.y, m.z + versatz.z},
-                    groesse, farbe, Mat4{}, art, form);
+    PartBox leftOf(const PartBox& anchor, Vec3 size, unsigned int color, Vec3 offset = {},
+                   InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Bevel,
+                   float overlap = DOCK_OVERLAP) {
+        const Vec3 m = anchor.center();
+        return part({anchor.left() - 0.5f * size.x + overlap + offset.x, m.y + offset.y, m.z + offset.z},
+                    size, color, Mat4{}, kind, shape);
     }
-    TeilBox rechtsAn(const TeilBox& anker, Vec3 groesse, unsigned int farbe, Vec3 versatz = {},
-                     InstanzArt art = InstanzArt::WaffenStahl, Form form = Form::Fase,
-                     float ueberlapp = ANDOCK_UEBERLAPP) {
-        const Vec3 m = anker.mitte();
-        return teil({anker.rechts() + 0.5f * groesse.x - ueberlapp + versatz.x, m.y + versatz.y, m.z + versatz.z},
-                    groesse, farbe, Mat4{}, art, form);
+    PartBox rightOf(const PartBox& anchor, Vec3 size, unsigned int color, Vec3 offset = {},
+                    InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Bevel,
+                    float overlap = DOCK_OVERLAP) {
+        const Vec3 m = anchor.center();
+        return part({anchor.right() + 0.5f * size.x - overlap + offset.x, m.y + offset.y, m.z + offset.z},
+                    size, color, Mat4{}, kind, shape);
     }
-    TeilBox rohrDavor(const TeilBox& anker, float durchmesser, float laenge, unsigned int farbe, Vec3 versatz = {},
-                      InstanzArt art = InstanzArt::WaffenStahl, float ueberlapp = ANDOCK_UEBERLAPP) {
-        const Vec3 m = anker.mitte();
-        return zylinderZ({m.x + versatz.x, m.y + versatz.y, anker.vorn() + 0.5f * laenge - ueberlapp + versatz.z},
-                         durchmesser, laenge, farbe, art);
+    PartBox tubeInFrontOf(const PartBox& anchor, float diameter, float length, unsigned int color, Vec3 offset = {},
+                          InstanceKind kind = InstanceKind::WeaponSteel, float overlap = DOCK_OVERLAP) {
+        const Vec3 m = anchor.center();
+        return cylinderZ({m.x + offset.x, m.y + offset.y, anchor.front() + 0.5f * length - overlap + offset.z},
+                         diameter, length, color, kind);
     }
 
-    // Die Teile in diesen Farben tragen das Tarnmuster.
-    void tarne(unsigned int hell, unsigned int dunkel, TarnMuster muster) {
-        tarnFarbe[0] = hell;
-        tarnFarbe[1] = dunkel;
-        tarnFarbenAnzahl = 2;
-        tarnArt = tarnMusterZuInstanzArt(muster);
+    // Parts in these colors receive the camo pattern.
+    void applyCamo(unsigned int light, unsigned int dark, CamoPattern pattern) {
+        camoColor[0] = light;
+        camoColor[1] = dark;
+        camoColorCount = 2;
+        camoKind = camoPatternToInstanceKind(pattern);
     }
-    TeilBox roh(const Mat4& lage, unsigned int farbe, InstanzArt art = InstanzArt::WaffenStahl,
-                Form form = Form::Quader) {
-        modell.quader.push_back({eins ? lage : basis * lage, farbe, art, form, aktiverHinweis});
-        letzteBox = berechneTeilBox(lage);
-        return letzteBox;
+    PartBox raw(const Mat4& transform, unsigned int color, InstanceKind kind = InstanceKind::WeaponSteel,
+                Shape shape = Shape::Box) {
+        model.parts.push_back({identity ? transform : base * transform, color, kind, shape, activeFlags});
+        lastBox = computePartBox(transform);
+        return lastBox;
     }
-    Vec3 punkt(Vec3 p) const { return eins ? p : transformierePunkt(basis, p); }
-    void setze(const Mat4& m) {
-        basis = m;
-        eins = false;
+    Vec3 point(Vec3 p) const { return identity ? p : transformPoint(base, p); }
+    void setBasis(const Mat4& m) {
+        base = m;
+        identity = false;
     }
-    void zuruecksetzen() {
-        basis = Mat4{};
-        eins = true;
+    void resetBasis() {
+        base = Mat4{};
+        identity = true;
     }
 };
 
-// Gemeinsame Teile-Helfer (client/weapons/common.cpp).
-void zeichneSchienenKerben(Bauer& b, float y, float zStart, float zEnde, float breite);
-float zeichneMuendung(Bauer& b, const std::string& muendung, float laufEnde);
-void zeichneSchaft(Bauer& b, const std::string& schaft, unsigned int kunststoff);
-void zeichneGriff(Bauer& b, const std::string& griff, unsigned int kunststoff);
-void zeichneAbzug(Bauer& b, const std::string& abzug);
-float zeichneOptik(Bauer& b, const std::string& optik);
-float zeichneMagazin(Bauer& b, const std::string& magazin, Vec3 versatz);
-void zeichneMunitionsMarke(Bauer& b, unsigned int farbe);
-Vec3 zeichneUnterlauf(Bauer& b, WaffenModell& modell, const std::string& unterlauf, float zweibeinAnteil,
-                      unsigned int kunststoff);
-Vec3 zeichneSeitenschiene(Bauer& b, const std::string& seite);
-void zeichneAnhaenger(Bauer& b, const std::string& form, unsigned int farbe, float pendel, float kipp);
-void zeichneSpielerUnterarm(Bauer& b, Vec3 mitte, const Mat4& drehung, float laenge, float dicke, bool links);
-void zeichneHaendeLangwaffe(Bauer& b, Vec3 rechteHand, Vec3 linkeHand);
+// Shared part helpers (client/weapons/common.cpp).
+void drawRailNotches(WeaponBuilder& b, float y, float zStart, float zEnd, float width);
+float drawMuzzle(WeaponBuilder& b, const std::string& muzzle, float barrelEnd);
+void drawStock(WeaponBuilder& b, const std::string& stock, unsigned int polymerColor);
+void drawGrip(WeaponBuilder& b, const std::string& grip, unsigned int polymerColor);
+void drawTrigger(WeaponBuilder& b, const std::string& trigger);
+float drawOptic(WeaponBuilder& b, const std::string& optic);
+float drawMagazine(WeaponBuilder& b, const std::string& magazine, Vec3 offset);
+void drawAmmoTag(WeaponBuilder& b, unsigned int color);
+Vec3 drawUnderbarrel(WeaponBuilder& b, WeaponModel& model, const std::string& underbarrel, float bipodRatio,
+                     unsigned int polymerColor);
+Vec3 drawSideRail(WeaponBuilder& b, const std::string& side);
+void drawCharm(WeaponBuilder& b, const std::string& model, unsigned int color, float swing, float tilt);
+void drawPlayerForearm(WeaponBuilder& b, Vec3 center, const Mat4& rot, float length, float thickness, bool left);
+void drawLongGunHands(WeaponBuilder& b, Vec3 rightHand, Vec3 leftHand);
 
-// Einzelne Waffenmodelle & Slot-Anker (1 Datei pro Waffe unter client/weapons/).
-void baueSturmgewehr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerSturmgewehr(Slot slot);
+// Individual weapon models & slot anchors (1 file per weapon under client/weapons/).
+void buildAssaultRifle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorAssaultRifle(Slot slot);
 
-void baueMp(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerMp(Slot slot);
+void buildSmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorSmg(Slot slot);
 
-void baueSchrotflinte(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerSchrotflinte(Slot slot);
+void buildShotgun(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorShotgun(Slot slot);
 
-void bauePistole(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerPistole(Slot slot);
+void buildPistol(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorPistol(Slot slot);
 
-void baueScharfschuetze(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerScharfschuetze(Slot slot);
+void buildSniper(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorSniper(Slot slot);
 
-void baueLmg(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerLmg(Slot slot);
+void buildLmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorLmg(Slot slot);
 
-void baueGranatwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerGranatwerfer(Slot slot);
+void buildGrenadeLauncher(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorGrenadeLauncher(Slot slot);
 
-void baueDmr(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerDmr(Slot slot);
+void buildDmr(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorDmr(Slot slot);
 
-void baueSturmgewehrLeise(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerSturmgewehrLeise(Slot slot);
+void buildAssaultRifleSilenced(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorAssaultRifleSilenced(Slot slot);
 
-void baueDeagle(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerDeagle(Slot slot);
+void buildDeagle(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorDeagle(Slot slot);
 
-void baueRevolver(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerRevolver(Slot slot);
+void buildRevolver(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorRevolver(Slot slot);
 
-void baueAa12(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerAa12(Slot slot);
+void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorAa12(Slot slot);
 
-void baueP90(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerP90(Slot slot);
+void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorP90(Slot slot);
 
-void baueVector(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerVector(Slot slot);
+void buildVector(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorVector(Slot slot);
 
-void baueArmbrust(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerArmbrust(Slot slot);
+void buildCrossbow(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorCrossbow(Slot slot);
 
-void baueFlammenwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerFlammenwerfer(Slot slot);
+void buildFlamethrower(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorFlamethrower(Slot slot);
 
 } // namespace milly

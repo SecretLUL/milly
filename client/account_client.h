@@ -1,12 +1,12 @@
-// Asynchroner HTTPS-Konto-Client (Windows-Bordmittel WinHTTP, keine neue Bibliothek, M6).
-// Kommuniziert verschlüsselt mit einer Konto-API (z. B. https://milly-api.example.com)
-// und speichert lokal nur das Sitzungs-Token (nie das Passwort) in session.toml.
+// Asynchronous HTTPS account client (Windows WinHTTP, no extra library).
+// Communicates encrypted with an account API (e.g. https://milly-api.example.com)
+// and stores only the session token locally (never the password) in session.toml.
 #pragma once
 
-#include "core/build.h"
-#include "core/progress.h"
 #include "core/account.h"
+#include "core/build.h"
 #include "core/coop_server.h"
+#include "core/progress.h"
 #include "core/values.h"
 
 #include <cstdint>
@@ -17,122 +17,122 @@
 
 namespace milly {
 
-struct HttpAntwort {
-    bool verbunden = false;
+struct HttpResponse {
+    bool connected = false;
     int statusCode = 0;
-    std::string koerper;
-    std::string fehler;
+    std::string body;
+    std::string error;
 };
 
-// Synchroner HTTP/HTTPS-Aufruf (WinHTTP; läuft immer in einem Hintergrund-Thread oder in Tests).
-HttpAntwort httpAnfrage(const std::string& basisUrl, const std::string& methode, const std::string& pfad,
-                        const std::string& koerperJson = {}, const std::string& bearerToken = {});
+// Synchronous HTTP/HTTPS request (WinHTTP; always runs on a background thread or in tests).
+HttpResponse httpRequest(const std::string& baseUrl, const std::string& method, const std::string& path,
+                         const std::string& bodyJson = {}, const std::string& bearerToken = {});
 
-struct GespeicherteSitzung {
+struct SavedSession {
     std::string token;
     std::string name;
     std::string apiUrl;
 };
-bool ladeSitzung(const std::string& datei, GespeicherteSitzung* out);
-bool speichereSitzung(const std::string& datei, const GespeicherteSitzung& s);
-void loescheSitzung(const std::string& datei);
+bool loadSession(const std::string& file, SavedSession* out);
+bool saveSession(const std::string& file, const SavedSession& s);
+void deleteSession(const std::string& file);
 
-class KontoClient {
+class AccountClient {
 public:
     enum class Status {
-        Abgemeldet,  // noch nicht angemeldet oder abgemeldet
-        Arbeitet,    // Anmeldung / Registrierung / Auto-Login läuft gerade
-        Angemeldet,  // gültiges Token + Online-Profil geladen
+        LoggedOut, // not logged in or logged out
+        Working,   // login / registration / auto-login in progress
+        LoggedIn,  // valid token + online profile loaded
     };
 
-    struct TicketErgebnis {
-        bool bereit = false;
-        bool erfolg = false;
+    struct TicketResult {
+        bool ready = false;
+        bool success = false;
         std::string ticket;
-        std::uint16_t udpPort = NETZ_STANDARD_PORT;
-        SpielModusWunsch modus = SpielModusWunsch::Solo;
-        std::string fehler;
+        std::uint16_t udpPort = NET_DEFAULT_PORT;
+        GameModeRequest mode = GameModeRequest::Solo;
+        std::string error;
     };
 
-    KontoClient(std::shared_ptr<const Werte> werte, std::string sitzungsDatei = "session.toml");
-    ~KontoClient() = default;
+    AccountClient(std::shared_ptr<const Values> values, std::string sessionFile = "session.toml");
+    ~AccountClient() = default;
 
-    // Prüft beim Spielstart, ob eine gespeicherte Sitzung existiert, und lädt das Online-Profil.
-    // Gibt true zurück, wenn ein gespeichertes Token gefunden wurde und geprüft wird.
-    bool starteAutoLogin(const std::string& apiUrl);
+    // Checks on startup whether a saved session exists and loads the online profile.
+    // Returns true if a saved token was found and is being verified.
+    bool startAutoLogin(const std::string& apiUrl);
 
-    void registriere(const std::string& apiUrl, const std::string& name, const std::string& passwort);
-    void anmelden(const std::string& apiUrl, const std::string& name, const std::string& passwort);
-    void abmelden();
-    void aendereName(const std::string& neuerName);
-    void ladeProfilNeu();
-    void speichereBautenAsync(const BauSpeicher& bauten);
-    void markiereNeuGesehenAsync(const std::vector<std::string>& schluessel);
-    void frageRaeumeAb();
-    void holeSpielTicket(SpielModusWunsch modus, bool privat = false, const std::string& raumCode = {},
-                         bool hardcore = false);
-    void brecheTicketAb();
+    void registerAccount(const std::string& apiUrl, const std::string& name, const std::string& password);
+    void login(const std::string& apiUrl, const std::string& name, const std::string& password);
+    void logout();
+    void changeName(const std::string& newName);
+    void reloadProfile();
+    void saveBuildsAsync(const BuildStore& builds);
+    void markNewSeenAsync(const std::vector<std::string>& keys);
+    void fetchRooms();
+    void requestGameTicket(GameModeRequest mode, bool isPrivate = false, const std::string& roomCode = {},
+                           bool hardcore = false);
+    void cancelTicket();
 
     Status status() const;
-    bool istAngemeldet() const { return status() == Status::Angemeldet; }
-    bool arbeitet() const { return status() == Status::Arbeitet; }
-    std::string benutzerName() const;
-    std::string apiUrl() const; // Server-Adresse der laufenden/letzten Anmeldung
-    std::string fehler() const;
+    bool isLoggedIn() const { return status() == Status::LoggedIn; }
+    bool isWorking() const { return status() == Status::Working; }
+    std::string username() const;
+    std::string apiUrl() const; // server address of current/last login
+    std::string error() const;
     std::string statusText() const;
-    void loescheFehler();
-    bool nameAendert() const;
-    std::string nameFehler() const;
-    std::string nameErfolg() const;
+    void clearError();
+    bool isChangingName() const;
+    std::string nameError() const;
+    std::string nameSuccess() const;
 
-    // Einmalige Signale für main.cpp (werden beim Abholen zurückgesetzt):
-    bool nehmeProfilAktualisiert(Fortschritt* fortschritt, BauSpeicher* bauten, std::string* name);
-    bool nehmeNameGeaendert(std::string* neuerName);
-    bool nehmeBautenBereinigt(BauSpeicher* bauten);
-    bool nehmeSitzungVerloren(std::string* grund);
-    TicketErgebnis nehmeTicketErgebnis();
-    bool ticketLaeuft() const;
+    // One-shot signals for main.cpp (reset when consumed):
+    bool consumeProfileUpdated(Progress* progress, BuildStore* builds, std::string* name);
+    bool consumeNameChanged(std::string* newName);
+    bool consumeBuildsCleaned(BuildStore* builds);
+    bool consumeSessionLost(std::string* reason);
+    TicketResult consumeTicketResult();
+    bool isTicketPending() const;
 
-    std::vector<OffenerRaumInfo> offeneRaeume() const;
-    bool raeumeLaden() const;
+    std::vector<OpenRoomInfo> openRooms() const;
+    bool isLoadingRooms() const;
 
 private:
-    struct Kern {
-        mutable std::mutex sperre;
-        std::shared_ptr<const Werte> werte;
-        std::string sitzungsDatei;
+    struct Core {
+        mutable std::mutex mutex;
+        std::shared_ptr<const Values> values;
+        std::string sessionFile;
         std::string apiUrl;
         std::string token;
         std::string name;
-        Status status = Status::Abgemeldet;
+        Status status = Status::LoggedOut;
         std::string statusText;
-        std::string fehler;
-        bool profilNeu = false;
-        Fortschritt fortschritt;
-        BauSpeicher bauten;
-        bool bautenNeu = false;
-        std::uint64_t bautenGeneration = 0;
-        BauSpeicher bereinigteBauten;
-        bool sitzungVerloren = false;
-        std::string sitzungVerlorenGrund;
+        std::string error;
+        bool profileNew = false;
+        Progress progress;
+        BuildStore builds;
+        bool buildsNew = false;
+        std::uint64_t buildsGeneration = 0;
+        BuildStore cleanedBuilds;
+        bool sessionLost = false;
+        std::string sessionLostReason;
 
-        bool ticketLaeuft = false;
+        bool ticketPending = false;
         std::uint64_t ticketGeneration = 0;
-        TicketErgebnis ticketErgebnis;
+        TicketResult ticketResult;
 
-        bool raeumeLaden = false;
-        std::vector<OffenerRaumInfo> raeume;
+        bool loadingRooms = false;
+        std::vector<OpenRoomInfo> rooms;
 
-        bool nameAendert = false;
-        bool nameNeu = false;
-        std::string nameFehler;
-        std::string nameErfolg;
+        bool changingName = false;
+        bool nameNew = false;
+        std::string nameError;
+        std::string nameSuccess;
     };
 
-    void starteAuth(const std::string& apiUrl, const std::string& pfad,
-                    const std::string& name, const std::string& passwort, const std::string& aktionText);
+    void startAuth(const std::string& apiUrl, const std::string& path,
+                   const std::string& name, const std::string& password, const std::string& actionText);
 
-    std::shared_ptr<Kern> kern_;
+    std::shared_ptr<Core> core_;
 };
 
 } // namespace milly

@@ -32,7 +32,7 @@ namespace milly {
 namespace {
 
 #ifdef _WIN32
-std::wstring zuWide(const std::string& utf8) {
+std::wstring toWide(const std::string& utf8) {
     if (utf8.empty()) return {};
     const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
     if (n <= 0) return {};
@@ -42,12 +42,12 @@ std::wstring zuWide(const std::string& utf8) {
 }
 #endif
 
-std::vector<OffenerRaumInfo> parseRaeumeText(const std::string& text) {
-    std::vector<OffenerRaumInfo> liste;
+std::vector<OpenRoomInfo> parseRoomsText(const std::string& text) {
+    std::vector<OpenRoomInfo> liste;
     std::istringstream ein(text);
     std::string zeile;
     while (std::getline(ein, zeile)) {
-        zeile = kuerzeRand(zeile);
+        zeile = trim(zeile);
         if (zeile.empty()) continue;
         std::vector<std::string> teile;
         std::size_t a = 0;
@@ -58,56 +58,56 @@ std::vector<OffenerRaumInfo> parseRaeumeText(const std::string& text) {
             a = e + 1;
         }
         if (teile.size() < 6) continue;
-        OffenerRaumInfo info;
+        OpenRoomInfo info;
         info.code = teile[0];
         info.hostName = teile[1];
-        info.spieler = std::atoi(teile[2].c_str());
-        info.maxSpieler = std::atoi(teile[3].c_str());
-        info.imSpiel = teile[4] == "1";
-        info.welle = std::atoi(teile[5].c_str());
+        info.players = std::atoi(teile[2].c_str());
+        info.maxPlayers = std::atoi(teile[3].c_str());
+        info.inGame = teile[4] == "1";
+        info.wave = std::atoi(teile[5].c_str());
         if (teile.size() >= 7) info.hardcore = teile[6] == "1";
         liste.push_back(std::move(info));
     }
     return liste;
 }
 
-void pruefeServerUpdateMeta(const std::unordered_map<std::string, std::string>& felder) {
-    unsigned protokoll = 0;
-    std::uint64_t stand = 0;
+void checkServerUpdateMeta(const std::unordered_map<std::string, std::string>& fields) {
+    unsigned protocol = 0;
+    std::uint64_t revision = 0;
     std::string version;
-    if (const auto it = felder.find("protocol"); it != felder.end() && !it->second.empty()) {
-        protokoll = static_cast<unsigned>(std::strtoul(it->second.c_str(), nullptr, 10));
+    if (const auto it = fields.find("protocol"); it != fields.end() && !it->second.empty()) {
+        protocol = static_cast<unsigned>(std::strtoul(it->second.c_str(), nullptr, 10));
     }
-    if (const auto it = felder.find("update_build"); it != felder.end() && !it->second.empty()) {
-        stand = static_cast<std::uint64_t>(std::strtoull(it->second.c_str(), nullptr, 10));
+    if (const auto it = fields.find("update_build"); it != fields.end() && !it->second.empty()) {
+        revision = static_cast<std::uint64_t>(std::strtoull(it->second.c_str(), nullptr, 10));
     }
-    if (const auto it = felder.find("update_version"); it != felder.end()) {
+    if (const auto it = fields.find("update_version"); it != fields.end()) {
         version = it->second;
     }
-    if (protokoll > 0 || stand > 0) {
-        meldeUpdateStandVomServer(protokoll, stand, version);
+    if (protocol > 0 || revision > 0) {
+        notifyServerUpdateState(protocol, revision, version);
     }
 }
 
 } // namespace
 
-HttpAntwort httpAnfrage(const std::string& basisUrl, const std::string& methode, const std::string& pfad,
-                        const std::string& koerperJson, const std::string& bearerToken) {
-    HttpAntwort ant;
+HttpResponse httpRequest(const std::string& baseUrl, const std::string& method, const std::string& path,
+                        const std::string& bodyJson, const std::string& bearerToken) {
+    HttpResponse res;
 #ifndef _WIN32
 #if defined(MILLY_MIT_LIBCURL)
     static std::once_flag curlInitEinmal;
     std::call_once(curlInitEinmal, []() { curl_global_init(CURL_GLOBAL_DEFAULT); });
 
-    std::string vollUrl = basisUrl;
+    std::string vollUrl = baseUrl;
     while (!vollUrl.empty() && vollUrl.back() == '/') vollUrl.pop_back();
-    if (!pfad.empty() && pfad.front() != '/') vollUrl += '/';
-    vollUrl += pfad;
+    if (!path.empty() && path.front() != '/') vollUrl += '/';
+    vollUrl += path;
 
     CURL* curl = curl_easy_init();
     if (!curl) {
-        ant.fehler = "Netzwerk-Sitzung konnte nicht geöffnet werden.";
-        return ant;
+        res.error = "Could not open network session.";
+        return res;
     }
 
     struct curl_slist* headers = nullptr;
@@ -141,55 +141,55 @@ HttpAntwort httpAnfrage(const std::string& basisUrl, const std::string& methode,
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, schreibeAntwort);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &daten);
 
-    if (methode == "POST") {
+    if (method == "POST") {
         curl_easy_setopt(curl, CURLOPT_POST, 1L);
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, koerperJson.data());
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(koerperJson.size()));
-    } else if (methode != "GET") {
-        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, methode.c_str());
-        if (!koerperJson.empty()) {
-            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, koerperJson.data());
-            curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(koerperJson.size()));
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, bodyJson.data());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(bodyJson.size()));
+    } else if (method != "GET") {
+        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method.c_str());
+        if (!bodyJson.empty()) {
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, bodyJson.data());
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(bodyJson.size()));
         }
     }
 
-    const CURLcode erg = curl_easy_perform(curl);
-    if (erg != CURLE_OK) {
-        if (erg == CURLE_OPERATION_TIMEDOUT) ant.fehler = "Zeitüberschreitung beim Verbinden mit dem Server.";
-        else if (erg == CURLE_PEER_FAILED_VERIFICATION || erg == CURLE_SSL_CONNECT_ERROR || erg == CURLE_SSL_CACERT_BADFILE)
-            ant.fehler = "Sichere HTTPS-Verbindung konnte nicht geprüft werden.";
-        else if (erg == CURLE_URL_MALFORMAT) ant.fehler = "Ungültige Server-Adresse: " + basisUrl;
-        else ant.fehler = "Server nicht erreichbar (offline oder keine Internetverbindung).";
+    const CURLcode rc = curl_easy_perform(curl);
+    if (rc != CURLE_OK) {
+        if (rc == CURLE_OPERATION_TIMEDOUT) res.error = "Timed out while connecting to the server.";
+        else if (rc == CURLE_PEER_FAILED_VERIFICATION || rc == CURLE_SSL_CONNECT_ERROR || rc == CURLE_SSL_CACERT_BADFILE)
+            res.error = "Could not verify secure HTTPS connection.";
+        else if (rc == CURLE_URL_MALFORMAT) res.error = "Invalid server address: " + baseUrl;
+        else res.error = "Server unreachable (offline or no internet connection).";
         curl_slist_free_all(headers);
         curl_easy_cleanup(curl);
-        return ant;
+        return res;
     }
 
     long statusCode = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &statusCode);
-    ant.verbunden = true;
-    ant.statusCode = static_cast<int>(statusCode);
-    ant.koerper = std::move(daten);
+    res.connected = true;
+    res.statusCode = static_cast<int>(statusCode);
+    res.body = std::move(daten);
 
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
-    return ant;
+    return res;
 #else
-    (void)basisUrl;
-    (void)methode;
-    (void)pfad;
-    (void)koerperJson;
+    (void)baseUrl;
+    (void)method;
+    (void)path;
+    (void)bodyJson;
     (void)bearerToken;
-    ant.fehler = "HTTPS-Client wurde ohne libcurl gebaut.";
-    return ant;
+    res.error = "HTTPS-Client wurde ohne libcurl gebaut.";
+    return res;
 #endif
 #else
-    std::string vollUrl = basisUrl;
+    std::string vollUrl = baseUrl;
     while (!vollUrl.empty() && vollUrl.back() == '/') vollUrl.pop_back();
-    if (!pfad.empty() && pfad.front() != '/') vollUrl += '/';
-    vollUrl += pfad;
+    if (!path.empty() && path.front() != '/') vollUrl += '/';
+    vollUrl += path;
 
-    const std::wstring wUrl = zuWide(vollUrl);
+    const std::wstring wUrl = toWide(vollUrl);
     URL_COMPONENTS uc{};
     uc.dwStructSize = sizeof uc;
     wchar_t hostBuf[256] = {};
@@ -199,65 +199,65 @@ HttpAntwort httpAnfrage(const std::string& basisUrl, const std::string& methode,
     uc.lpszUrlPath = pathBuf;
     uc.dwUrlPathLength = static_cast<DWORD>(std::size(pathBuf));
     if (!WinHttpCrackUrl(wUrl.c_str(), static_cast<DWORD>(wUrl.size()), 0, &uc)) {
-        ant.fehler = "Ungültige Server-Adresse: " + basisUrl;
-        return ant;
+        res.error = "Invalid server address: " + baseUrl;
+        return res;
     }
 
-    const bool istHttps = uc.nScheme == INTERNET_SCHEME_HTTPS;
+    const bool isHttps = uc.nScheme == INTERNET_SCHEME_HTTPS;
     HINTERNET hSession = WinHttpOpen(L"Milly/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) {
-        ant.fehler = "Netzwerk-Sitzung konnte nicht geöffnet werden.";
-        return ant;
+        res.error = "Could not open network session.";
+        return res;
     }
     WinHttpSetTimeouts(hSession, 5000, 6000, 6000, 12000);
 
     HINTERNET hConnect = WinHttpConnect(hSession, hostBuf, uc.nPort, 0);
     if (!hConnect) {
         WinHttpCloseHandle(hSession);
-        ant.fehler = "Server nicht erreichbar.";
-        return ant;
+        res.error = "Server unreachable.";
+        return res;
     }
 
-    const std::wstring wMethode = zuWide(methode);
-    const DWORD flags = (istHttps ? WINHTTP_FLAG_SECURE : 0) | WINHTTP_FLAG_REFRESH;
-    HINTERNET hRequest = WinHttpOpenRequest(hConnect, wMethode.c_str(), pathBuf, nullptr,
+    const std::wstring wMethod = toWide(method);
+    const DWORD flags = (isHttps ? WINHTTP_FLAG_SECURE : 0) | WINHTTP_FLAG_REFRESH;
+    HINTERNET hRequest = WinHttpOpenRequest(hConnect, wMethod.c_str(), pathBuf, nullptr,
                                             WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
     if (!hRequest) {
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        ant.fehler = "Anfrage konnte nicht vorbereitet werden.";
-        return ant;
+        res.error = "Could not prepare request.";
+        return res;
     }
 
     std::wstring headers = L"Content-Type: application/json; charset=utf-8\r\n"
                            L"Cache-Control: no-cache, no-store\r\n"
                            L"Pragma: no-cache\r\n";
     if (!bearerToken.empty()) {
-        headers += L"Authorization: Bearer " + zuWide(bearerToken) + L"\r\n";
+        headers += L"Authorization: Bearer " + toWide(bearerToken) + L"\r\n";
     }
 
-    const void* bodyPtr = koerperJson.empty() ? WINHTTP_NO_REQUEST_DATA : koerperJson.data();
-    const DWORD bodyLen = static_cast<DWORD>(koerperJson.size());
-    const BOOL gesendet = WinHttpSendRequest(hRequest, headers.c_str(), static_cast<DWORD>(headers.size()),
-                                             const_cast<void*>(bodyPtr), bodyLen, bodyLen, 0);
-    if (!gesendet || !WinHttpReceiveResponse(hRequest, nullptr)) {
+    const void* bodyPtr = bodyJson.empty() ? WINHTTP_NO_REQUEST_DATA : bodyJson.data();
+    const DWORD bodyLen = static_cast<DWORD>(bodyJson.size());
+    const BOOL sent = WinHttpSendRequest(hRequest, headers.c_str(), static_cast<DWORD>(headers.size()),
+                                         const_cast<void*>(bodyPtr), bodyLen, bodyLen, 0);
+    if (!sent || !WinHttpReceiveResponse(hRequest, nullptr)) {
         const DWORD err = GetLastError();
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        if (err == ERROR_WINHTTP_TIMEOUT) ant.fehler = "Zeitüberschreitung beim Verbinden mit dem Server.";
-        else if (err == ERROR_WINHTTP_SECURE_FAILURE) ant.fehler = "Sichere HTTPS-Verbindung konnte nicht geprüft werden.";
-        else ant.fehler = "Server nicht erreichbar (offline oder keine Internetverbindung).";
-        return ant;
+        if (err == ERROR_WINHTTP_TIMEOUT) res.error = "Timed out while connecting to the server.";
+        else if (err == ERROR_WINHTTP_SECURE_FAILURE) res.error = "Could not verify secure HTTPS connection.";
+        else res.error = "Server unreachable (offline or no internet connection).";
+        return res;
     }
 
     DWORD statusCode = 0;
     DWORD statusSize = sizeof statusCode;
     WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                         WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSize, WINHTTP_NO_HEADER_INDEX);
-    ant.verbunden = true;
-    ant.statusCode = static_cast<int>(statusCode);
+    res.connected = true;
+    res.statusCode = static_cast<int>(statusCode);
 
     std::string daten;
     for (;;) {
@@ -273,25 +273,25 @@ HttpAntwort httpAnfrage(const std::string& basisUrl, const std::string& methode,
         }
         daten.resize(alt + gelesen);
     }
-    ant.koerper = std::move(daten);
+    res.body = std::move(daten);
 
     WinHttpCloseHandle(hRequest);
     WinHttpCloseHandle(hConnect);
     WinHttpCloseHandle(hSession);
-    return ant;
+    return res;
 #endif
 }
 
-bool ladeSitzung(const std::string& datei, GespeicherteSitzung* out) {
+bool loadSession(const std::string& datei, SavedSession* out) {
     std::ifstream ein(datei, std::ios::binary);
     if (!ein) return false;
-    GespeicherteSitzung s;
+    SavedSession s;
     std::string zeile;
     while (std::getline(ein, zeile)) {
         const std::size_t eq = zeile.find('=');
         if (eq == std::string::npos) continue;
-        const std::string k = kuerzeRand(zeile.substr(0, eq));
-        const std::string v = ohneAnfuehrung(zeile.substr(eq + 1));
+        const std::string k = trim(zeile.substr(0, eq));
+        const std::string v = stripQuotes(zeile.substr(eq + 1));
         if (k == "token") s.token = v;
         else if (k == "name") s.name = v;
         else if (k == "api") s.apiUrl = v;
@@ -301,7 +301,7 @@ bool ladeSitzung(const std::string& datei, GespeicherteSitzung* out) {
     return true;
 }
 
-bool speichereSitzung(const std::string& datei, const GespeicherteSitzung& s) {
+bool saveSession(const std::string& datei, const SavedSession& s) {
     std::ofstream aus(datei, std::ios::binary | std::ios::trunc);
     if (!aus) return false;
     aus << "# Gespeicherte Online-Sitzung von Milly (nur Sitzungs-Token, kein Passwort).\n";
@@ -311,471 +311,471 @@ bool speichereSitzung(const std::string& datei, const GespeicherteSitzung& s) {
     return static_cast<bool>(aus);
 }
 
-void loescheSitzung(const std::string& datei) {
+void deleteSession(const std::string& datei) {
     std::error_code ec;
     std::filesystem::remove(datei, ec);
 }
 
 // ---------------------------------------------------------------------------
-// KontoClient
+// AccountClient
 // ---------------------------------------------------------------------------
 
-KontoClient::KontoClient(std::shared_ptr<const Werte> werte, std::string sitzungsDatei)
-    : kern_(std::make_shared<Kern>()) {
-    kern_->werte = std::move(werte);
-    kern_->sitzungsDatei = std::move(sitzungsDatei);
+AccountClient::AccountClient(std::shared_ptr<const Values> values, std::string sessionFile)
+    : core_(std::make_shared<Core>()) {
+    core_->values = std::move(values);
+    core_->sessionFile = std::move(sessionFile);
 }
 
-bool KontoClient::starteAutoLogin(const std::string& apiUrl) {
+bool AccountClient::startAutoLogin(const std::string& apiUrl) {
     if (apiUrl.empty()) {
-        std::lock_guard<std::mutex> lock(kern_->sperre);
-        kern_->apiUrl.clear();
-        kern_->status = Status::Abgemeldet;
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        core_->apiUrl.clear();
+        core_->status = Status::LoggedOut;
         return false;
     }
-    GespeicherteSitzung s;
+    SavedSession s;
     {
-        std::lock_guard<std::mutex> lock(kern_->sperre);
-        kern_->apiUrl = apiUrl;
-        if (!ladeSitzung(kern_->sitzungsDatei, &s)) {
-            kern_->status = Status::Abgemeldet;
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        core_->apiUrl = apiUrl;
+        if (!loadSession(core_->sessionFile, &s)) {
+            core_->status = Status::LoggedOut;
             return false;
         }
-        kern_->token = s.token;
-        kern_->name = s.name;
-        kern_->status = Status::Arbeitet;
-        kern_->statusText = "Melde automatisch an …";
-        kern_->fehler.clear();
+        core_->token = s.token;
+        core_->name = s.name;
+        core_->status = Status::Working;
+        core_->statusText = "Melde automatisch an …";
+        core_->error.clear();
     }
 
-    auto k = kern_;
+    auto k = core_;
     const std::string url = apiUrl;
     const std::string tok = s.token;
     std::thread([k, url, tok]() {
-        const HttpAntwort ant = httpAnfrage(url, "GET", "/api/profile", {}, tok);
-        std::unordered_map<std::string, std::string> felder;
-        const bool jsonOk = ant.verbunden && jsonParseFlach(ant.koerper, felder);
+        const HttpResponse res = httpRequest(url, "GET", "/api/profile", {}, tok);
+        std::unordered_map<std::string, std::string> fields;
+        const bool jsonOk = res.connected && jsonParseFlat(res.body, fields);
 
-        std::lock_guard<std::mutex> lock(k->sperre);
-        if (k->token != tok) return; // inzwischen abgemeldet/gewechselt
-        if (!ant.verbunden) {
-            k->status = Status::Abgemeldet;
+        std::lock_guard<std::mutex> lock(k->mutex);
+        if (k->token != tok) return; // logged out / switched in the meantime
+        if (!res.connected) {
+            k->status = Status::LoggedOut;
             k->statusText.clear();
-            k->fehler = ant.fehler;
+            k->error = res.error;
             return;
         }
-        if (ant.statusCode == 401) {
-            loescheSitzung(k->sitzungsDatei);
+        if (res.statusCode == 401) {
+            deleteSession(k->sessionFile);
             k->token.clear();
             k->name.clear();
-            k->status = Status::Abgemeldet;
+            k->status = Status::LoggedOut;
             k->statusText.clear();
-            k->fehler = "Sitzung abgelaufen. Bitte erneut anmelden.";
+            k->error = "Sitzung abgelaufen. Bitte erneut login.";
             return;
         }
-        if (ant.statusCode != 200 || !jsonOk || felder["ok"] != "true") {
-            k->status = Status::Abgemeldet;
+        if (res.statusCode != 200 || !jsonOk || fields["ok"] != "true") {
+            k->status = Status::LoggedOut;
             k->statusText.clear();
-            k->fehler = jsonOk && !felder["error"].empty() ? felder["error"] : "Profil konnte nicht geladen werden.";
+            k->error = jsonOk && !fields["error"].empty() ? fields["error"] : "Profil konnte nicht geladen werden.";
             return;
         }
-        pruefeServerUpdateMeta(felder);
-        Fortschritt f;
-        std::string parseFehler;
-        if (!fortschrittAusText(felder["progress"], &f, &parseFehler)) {
-            k->status = Status::Abgemeldet;
+        checkServerUpdateMeta(fields);
+        Progress f;
+        std::string parseError;
+        if (!progressFromText(fields["progress"], &f, &parseError)) {
+            k->status = Status::LoggedOut;
             k->statusText.clear();
-            k->fehler = "Server-Spielstand unlesbar.";
+            k->error = "Server-Spielrevision unlesbar.";
             return;
         }
-        k->name = felder["name"];
-        k->fortschritt = std::move(f);
-        if (k->werte) k->bauten = bauSpeicherAusText(felder["builds"], *k->werte);
-        k->profilNeu = true;
-        k->status = Status::Angemeldet;
+        k->name = fields["name"];
+        k->progress = std::move(f);
+        if (k->values) k->builds = buildStoreFromText(fields["builds"], *k->values);
+        k->profileNew = true;
+        k->status = Status::LoggedIn;
         k->statusText.clear();
-        k->fehler.clear();
+        k->error.clear();
     }).detach();
     return true;
 }
 
-void KontoClient::starteAuth(const std::string& apiUrl, const std::string& pfad,
-                             const std::string& name, const std::string& passwort, const std::string& aktionText) {
+void AccountClient::startAuth(const std::string& apiUrl, const std::string& path,
+                             const std::string& name, const std::string& passwort, const std::string& actionText) {
     if (apiUrl.empty()) {
-        std::lock_guard<std::mutex> lock(kern_->sperre);
-        kern_->apiUrl.clear();
-        kern_->status = Status::Abgemeldet;
-        kern_->statusText.clear();
-        kern_->fehler = "Kein Online-Konto-Server angegeben (Server-Adresse eintragen).";
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        core_->apiUrl.clear();
+        core_->status = Status::LoggedOut;
+        core_->statusText.clear();
+        core_->error = "Kein Online-Konto-Server angegeben (Server-Adresse eintragen).";
         return;
     }
     {
-        std::lock_guard<std::mutex> lock(kern_->sperre);
-        kern_->apiUrl = apiUrl;
-        kern_->status = Status::Arbeitet;
-        kern_->statusText = aktionText;
-        kern_->fehler.clear();
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        core_->apiUrl = apiUrl;
+        core_->status = Status::Working;
+        core_->statusText = actionText;
+        core_->error.clear();
     }
-    auto k = kern_;
-    std::thread([k, apiUrl, pfad, name, passwort]() {
+    auto k = core_;
+    std::thread([k, apiUrl, path, name, passwort]() {
         const std::string body = "{\"name\":\"" + jsonEscape(name) + "\",\"password\":\"" + jsonEscape(passwort) + "\"}";
-        const HttpAntwort ant = httpAnfrage(apiUrl, "POST", pfad, body);
-        std::unordered_map<std::string, std::string> felder;
-        const bool jsonOk = ant.verbunden && jsonParseFlach(ant.koerper, felder);
-        if (!ant.verbunden || ant.statusCode != 200 || !jsonOk || felder["ok"] != "true" || felder["token"].empty()) {
-            std::lock_guard<std::mutex> lock(k->sperre);
-            k->status = Status::Abgemeldet;
+        const HttpResponse res = httpRequest(apiUrl, "POST", path, body);
+        std::unordered_map<std::string, std::string> fields;
+        const bool jsonOk = res.connected && jsonParseFlat(res.body, fields);
+        if (!res.connected || res.statusCode != 200 || !jsonOk || fields["ok"] != "true" || fields["token"].empty()) {
+            std::lock_guard<std::mutex> lock(k->mutex);
+            k->status = Status::LoggedOut;
             k->statusText.clear();
-            if (!ant.verbunden) k->fehler = ant.fehler;
-            else if (jsonOk && !felder["error"].empty()) k->fehler = felder["error"];
-            else k->fehler = "Anmeldung fehlgeschlagen (HTTP " + std::to_string(ant.statusCode) + ").";
+            if (!res.connected) k->error = res.error;
+            else if (jsonOk && !fields["error"].empty()) k->error = fields["error"];
+            else k->error = "Anmeldung fehlgeschlagen (HTTP " + std::to_string(res.statusCode) + ").";
             return;
         }
-        const std::string tok = felder["token"];
-        const std::string anzeige = felder["name"].empty() ? name : felder["name"];
+        const std::string tok = fields["token"];
+        const std::string displayName = fields["name"].empty() ? name : fields["name"];
 
-        // Direkt das autoritäre Profil laden.
-        const HttpAntwort profAnt = httpAnfrage(apiUrl, "GET", "/api/profile", {}, tok);
+        // Load authoritative profile directly.
+        const HttpResponse profRes = httpRequest(apiUrl, "GET", "/api/profile", {}, tok);
         std::unordered_map<std::string, std::string> pf;
-        const bool pOk = profAnt.verbunden && profAnt.statusCode == 200 && jsonParseFlach(profAnt.koerper, pf) && pf["ok"] == "true";
-        if (pOk) pruefeServerUpdateMeta(pf);
-        Fortschritt f;
-        if (!pOk || !fortschrittAusText(pf["progress"], &f, nullptr)) {
-            std::lock_guard<std::mutex> lock(k->sperre);
-            k->status = Status::Abgemeldet;
+        const bool pOk = profRes.connected && profRes.statusCode == 200 && jsonParseFlat(profRes.body, pf) && pf["ok"] == "true";
+        if (pOk) checkServerUpdateMeta(pf);
+        Progress f;
+        if (!pOk || !progressFromText(pf["progress"], &f, nullptr)) {
+            std::lock_guard<std::mutex> lock(k->mutex);
+            k->status = Status::LoggedOut;
             k->statusText.clear();
-            k->fehler = "Anmeldung erfolgreich, aber Spielstand konnte nicht geladen werden.";
+            k->error = "Anmeldung successreich, aber Spielrevision konnte nicht geladen werden.";
             return;
         }
 
-        std::lock_guard<std::mutex> lock(k->sperre);
+        std::lock_guard<std::mutex> lock(k->mutex);
         k->token = tok;
-        k->name = pf["name"].empty() ? anzeige : pf["name"];
-        k->fortschritt = std::move(f);
-        if (k->werte) k->bauten = bauSpeicherAusText(pf["builds"], *k->werte);
-        k->profilNeu = true;
-        k->status = Status::Angemeldet;
+        k->name = pf["name"].empty() ? displayName : pf["name"];
+        k->progress = std::move(f);
+        if (k->values) k->builds = buildStoreFromText(pf["builds"], *k->values);
+        k->profileNew = true;
+        k->status = Status::LoggedIn;
         k->statusText.clear();
-        k->fehler.clear();
-        speichereSitzung(k->sitzungsDatei, {tok, k->name, apiUrl});
+        k->error.clear();
+        saveSession(k->sessionFile, {tok, k->name, apiUrl});
     }).detach();
 }
 
-void KontoClient::registriere(const std::string& apiUrl, const std::string& name, const std::string& passwort) {
-    starteAuth(apiUrl, "/api/register", name, passwort, "Erstelle Konto …");
+void AccountClient::registerAccount(const std::string& apiUrl, const std::string& name, const std::string& passwort) {
+    startAuth(apiUrl, "/api/register", name, passwort, "Erstelle Konto …");
 }
 
-void KontoClient::anmelden(const std::string& apiUrl, const std::string& name, const std::string& passwort) {
-    starteAuth(apiUrl, "/api/login", name, passwort, "Melde an …");
+void AccountClient::login(const std::string& apiUrl, const std::string& name, const std::string& passwort) {
+    startAuth(apiUrl, "/api/login", name, passwort, "Melde an …");
 }
 
-void KontoClient::abmelden() {
+void AccountClient::logout() {
     std::string url, tok;
     {
-        std::lock_guard<std::mutex> lock(kern_->sperre);
-        url = kern_->apiUrl;
-        tok = kern_->token;
-        kern_->token.clear();
-        kern_->name.clear();
-        kern_->status = Status::Abgemeldet;
-        kern_->statusText.clear();
-        kern_->fehler.clear();
-        kern_->raeume.clear();
-        loescheSitzung(kern_->sitzungsDatei);
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        url = core_->apiUrl;
+        tok = core_->token;
+        core_->token.clear();
+        core_->name.clear();
+        core_->status = Status::LoggedOut;
+        core_->statusText.clear();
+        core_->error.clear();
+        core_->rooms.clear();
+        deleteSession(core_->sessionFile);
     }
     if (!url.empty() && !tok.empty()) {
-        std::thread([url, tok]() { (void)httpAnfrage(url, "POST", "/api/logout", "{}", tok); }).detach();
+        std::thread([url, tok]() { (void)httpRequest(url, "POST", "/api/logout", "{}", tok); }).detach();
     }
 }
 
-void KontoClient::aendereName(const std::string& neuerName) {
+void AccountClient::changeName(const std::string& newName) {
     std::string url, tok;
     {
-        std::lock_guard<std::mutex> lock(kern_->sperre);
-        if (kern_->status != Status::Angemeldet || kern_->token.empty() || kern_->nameAendert) return;
-        kern_->nameAendert = true;
-        kern_->nameFehler.clear();
-        kern_->nameErfolg.clear();
-        url = kern_->apiUrl;
-        tok = kern_->token;
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        if (core_->status != Status::LoggedIn || core_->token.empty() || core_->changingName) return;
+        core_->changingName = true;
+        core_->nameError.clear();
+        core_->nameSuccess.clear();
+        url = core_->apiUrl;
+        tok = core_->token;
     }
-    const std::string body = "{\"name\":\"" + jsonEscape(neuerName) + "\"}";
-    auto k = kern_;
+    const std::string body = "{\"name\":\"" + jsonEscape(newName) + "\"}";
+    auto k = core_;
     std::thread([k, url, tok, body]() {
-        const HttpAntwort ant = httpAnfrage(url, "POST", "/api/name", body, tok);
-        std::unordered_map<std::string, std::string> felder;
-        const bool jsonOk = ant.verbunden && jsonParseFlach(ant.koerper, felder);
+        const HttpResponse res = httpRequest(url, "POST", "/api/name", body, tok);
+        std::unordered_map<std::string, std::string> fields;
+        const bool jsonOk = res.connected && jsonParseFlat(res.body, fields);
 
-        std::lock_guard<std::mutex> lock(k->sperre);
-        k->nameAendert = false;
+        std::lock_guard<std::mutex> lock(k->mutex);
+        k->changingName = false;
         if (k->token != tok) return;
-        if (!ant.verbunden || ant.statusCode != 200 || !jsonOk || felder["ok"] != "true" || felder["name"].empty()) {
-            if (!ant.verbunden) k->nameFehler = ant.fehler;
-            else if (jsonOk && !felder["error"].empty()) k->nameFehler = felder["error"];
-            else k->nameFehler = "Name konnte nicht geändert werden.";
+        if (!res.connected || res.statusCode != 200 || !jsonOk || fields["ok"] != "true" || fields["name"].empty()) {
+            if (!res.connected) k->nameError = res.error;
+            else if (jsonOk && !fields["error"].empty()) k->nameError = fields["error"];
+            else k->nameError = "Could not change name.";
             return;
         }
-        k->name = felder["name"];
-        if (!felder["token"].empty()) k->token = felder["token"];
-        speichereSitzung(k->sitzungsDatei, {k->token, k->name, k->apiUrl});
-        k->nameNeu = true;
-        k->nameErfolg = "Benutzername für das gesamte Konto gespeichert.";
+        k->name = fields["name"];
+        if (!fields["token"].empty()) k->token = fields["token"];
+        saveSession(k->sessionFile, {k->token, k->name, k->apiUrl});
+        k->nameNew = true;
+        k->nameSuccess = "Username saved for the entire account.";
     }).detach();
 }
 
-void KontoClient::ladeProfilNeu() {
+void AccountClient::reloadProfile() {
     std::string url, tok;
     {
-        std::lock_guard<std::mutex> lock(kern_->sperre);
-        if (kern_->status != Status::Angemeldet || kern_->token.empty()) return;
-        url = kern_->apiUrl;
-        tok = kern_->token;
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        if (core_->status != Status::LoggedIn || core_->token.empty()) return;
+        url = core_->apiUrl;
+        tok = core_->token;
     }
-    auto k = kern_;
+    auto k = core_;
     std::thread([k, url, tok]() {
-        const HttpAntwort ant = httpAnfrage(url, "GET", "/api/profile", {}, tok);
-        std::unordered_map<std::string, std::string> felder;
-        if (!ant.verbunden) return;
-        if (ant.statusCode == 401) {
-            std::lock_guard<std::mutex> lock(k->sperre);
+        const HttpResponse res = httpRequest(url, "GET", "/api/profile", {}, tok);
+        std::unordered_map<std::string, std::string> fields;
+        if (!res.connected) return;
+        if (res.statusCode == 401) {
+            std::lock_guard<std::mutex> lock(k->mutex);
             if (k->token != tok) return;
-            loescheSitzung(k->sitzungsDatei);
+            deleteSession(k->sessionFile);
             k->token.clear();
-            k->status = Status::Abgemeldet;
-            k->sitzungVerloren = true;
-            k->sitzungVerlorenGrund = "Sitzung abgelaufen. Bitte neu anmelden.";
+            k->status = Status::LoggedOut;
+            k->sessionLost = true;
+            k->sessionLostReason = "Sitzung abgelaufen. Bitte neu login.";
             return;
         }
-        if (ant.statusCode != 200 || !jsonParseFlach(ant.koerper, felder) || felder["ok"] != "true") return;
-        pruefeServerUpdateMeta(felder);
-        Fortschritt f;
-        if (!fortschrittAusText(felder["progress"], &f, nullptr)) return;
-        std::lock_guard<std::mutex> lock(k->sperre);
+        if (res.statusCode != 200 || !jsonParseFlat(res.body, fields) || fields["ok"] != "true") return;
+        checkServerUpdateMeta(fields);
+        Progress f;
+        if (!progressFromText(fields["progress"], &f, nullptr)) return;
+        std::lock_guard<std::mutex> lock(k->mutex);
         if (k->token != tok) return;
-        k->name = felder["name"];
-        k->fortschritt = std::move(f);
-        if (k->werte) k->bauten = bauSpeicherAusText(felder["builds"], *k->werte);
-        k->profilNeu = true;
+        k->name = fields["name"];
+        k->progress = std::move(f);
+        if (k->values) k->builds = buildStoreFromText(fields["builds"], *k->values);
+        k->profileNew = true;
     }).detach();
 }
 
-void KontoClient::speichereBautenAsync(const BauSpeicher& bauten) {
+void AccountClient::saveBuildsAsync(const BuildStore& builds) {
     std::string url, tok;
     std::uint64_t gen = 0;
     {
-        std::lock_guard<std::mutex> lock(kern_->sperre);
-        if (kern_->status != Status::Angemeldet || kern_->token.empty()) return;
-        url = kern_->apiUrl;
-        tok = kern_->token;
-        gen = ++kern_->bautenGeneration;
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        if (core_->status != Status::LoggedIn || core_->token.empty()) return;
+        url = core_->apiUrl;
+        tok = core_->token;
+        gen = ++core_->buildsGeneration;
     }
-    const std::string body = "{\"builds\":\"" + jsonEscape(alsText(bauten)) + "\"}";
-    auto k = kern_;
+    const std::string body = "{\"builds\":\"" + jsonEscape(toText(builds)) + "\"}";
+    auto k = core_;
     std::thread([k, url, tok, body, gen]() {
-        const HttpAntwort ant = httpAnfrage(url, "PUT", "/api/builds", body, tok);
-        std::unordered_map<std::string, std::string> felder;
-        if (!ant.verbunden || ant.statusCode != 200 || !jsonParseFlach(ant.koerper, felder) || felder["ok"] != "true") return;
-        std::lock_guard<std::mutex> lock(k->sperre);
-        if (k->token != tok || !k->werte || k->bautenGeneration != gen) return;
-        k->bereinigteBauten = bauSpeicherAusText(felder["builds"], *k->werte);
-        k->bautenNeu = true;
+        const HttpResponse res = httpRequest(url, "PUT", "/api/builds", body, tok);
+        std::unordered_map<std::string, std::string> fields;
+        if (!res.connected || res.statusCode != 200 || !jsonParseFlat(res.body, fields) || fields["ok"] != "true") return;
+        std::lock_guard<std::mutex> lock(k->mutex);
+        if (k->token != tok || !k->values || k->buildsGeneration != gen) return;
+        k->cleanedBuilds = buildStoreFromText(fields["builds"], *k->values);
+        k->buildsNew = true;
     }).detach();
 }
 
-void KontoClient::markiereNeuGesehenAsync(const std::vector<std::string>& schluessel) {
+void AccountClient::markNewSeenAsync(const std::vector<std::string>& schluessel) {
     if (schluessel.empty()) return;
     std::string url, tok;
     {
-        std::lock_guard<std::mutex> lock(kern_->sperre);
-        if (kern_->status != Status::Angemeldet || kern_->token.empty()) return;
-        url = kern_->apiUrl;
-        tok = kern_->token;
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        if (core_->status != Status::LoggedIn || core_->token.empty()) return;
+        url = core_->apiUrl;
+        tok = core_->token;
     }
     std::string zeilen;
     for (const std::string& s : schluessel) zeilen += s + "\n";
     const std::string body = "{\"keys\":\"" + jsonEscape(zeilen) + "\"}";
-    std::thread([url, tok, body]() { (void)httpAnfrage(url, "POST", "/api/mark-seen", body, tok); }).detach();
+    std::thread([url, tok, body]() { (void)httpRequest(url, "POST", "/api/mark-seen", body, tok); }).detach();
 }
 
-void KontoClient::frageRaeumeAb() {
+void AccountClient::fetchRooms() {
     std::string url, tok;
     {
-        std::lock_guard<std::mutex> lock(kern_->sperre);
-        if (kern_->status != Status::Angemeldet || kern_->token.empty() || kern_->raeumeLaden) return;
-        kern_->raeumeLaden = true;
-        url = kern_->apiUrl;
-        tok = kern_->token;
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        if (core_->status != Status::LoggedIn || core_->token.empty() || core_->loadingRooms) return;
+        core_->loadingRooms = true;
+        url = core_->apiUrl;
+        tok = core_->token;
     }
-    auto k = kern_;
+    auto k = core_;
     std::thread([k, url, tok]() {
-        const HttpAntwort ant = httpAnfrage(url, "GET", "/api/rooms", {}, tok);
-        std::unordered_map<std::string, std::string> felder;
-        std::vector<OffenerRaumInfo> liste;
-        if (ant.verbunden && ant.statusCode == 200 && jsonParseFlach(ant.koerper, felder) && felder["ok"] == "true") {
-            pruefeServerUpdateMeta(felder);
-            liste = parseRaeumeText(felder["rooms"]);
+        const HttpResponse res = httpRequest(url, "GET", "/api/rooms", {}, tok);
+        std::unordered_map<std::string, std::string> fields;
+        std::vector<OpenRoomInfo> list;
+        if (res.connected && res.statusCode == 200 && jsonParseFlat(res.body, fields) && fields["ok"] == "true") {
+            checkServerUpdateMeta(fields);
+            list = parseRoomsText(fields["rooms"]);
         }
-        std::lock_guard<std::mutex> lock(k->sperre);
-        k->raeumeLaden = false;
-        if (k->token == tok && ant.verbunden && ant.statusCode == 200) {
-            k->raeume = std::move(liste);
+        std::lock_guard<std::mutex> lock(k->mutex);
+        k->loadingRooms = false;
+        if (k->token == tok && res.connected && res.statusCode == 200) {
+            k->rooms = std::move(list);
         }
     }).detach();
 }
 
-void KontoClient::holeSpielTicket(SpielModusWunsch modus, bool privat, const std::string& raumCode, bool hardcore) {
+void AccountClient::requestGameTicket(GameModeRequest mode, bool isPrivate, const std::string& roomCode, bool hardcore) {
     std::string url, tok;
     std::uint64_t gen = 0;
     {
-        std::lock_guard<std::mutex> lock(kern_->sperre);
-        if (kern_->status != Status::Angemeldet || kern_->token.empty()) return;
-        url = kern_->apiUrl;
-        tok = kern_->token;
-        kern_->ticketLaeuft = true;
-        kern_->ticketErgebnis = TicketErgebnis{};
-        gen = ++kern_->ticketGeneration;
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        if (core_->status != Status::LoggedIn || core_->token.empty()) return;
+        url = core_->apiUrl;
+        tok = core_->token;
+        core_->ticketPending = true;
+        core_->ticketResult = TicketResult{};
+        gen = ++core_->ticketGeneration;
     }
-    const char* modusStr = modus == SpielModusWunsch::KoopErstellen
+    const char* modeStr = mode == GameModeRequest::CoopCreate
                                ? "coop_create"
-                               : (modus == SpielModusWunsch::KoopBeitreten ? "coop_join" : "solo");
-    const std::string body = "{\"mode\":\"" + std::string(modusStr) + "\",\"private\":\"" +
-                             std::string(privat ? "1" : "0") + "\",\"hardcore\":\"" +
-                             std::string(hardcore ? "1" : "0") + "\",\"code\":\"" + jsonEscape(raumCode) + "\"}";
-    auto k = kern_;
-    std::thread([k, url, tok, body, modus, gen]() {
-        const HttpAntwort ant = httpAnfrage(url, "POST", "/api/ticket", body, tok);
-        std::unordered_map<std::string, std::string> felder;
-        const bool jsonOk = ant.verbunden && jsonParseFlach(ant.koerper, felder);
+                               : (mode == GameModeRequest::CoopJoin ? "coop_join" : "solo");
+    const std::string body = "{\"mode\":\"" + std::string(modeStr) + "\",\"private\":\"" +
+                             std::string(isPrivate ? "1" : "0") + "\",\"hardcore\":\"" +
+                             std::string(hardcore ? "1" : "0") + "\",\"code\":\"" + jsonEscape(roomCode) + "\"}";
+    auto k = core_;
+    std::thread([k, url, tok, body, mode, gen]() {
+        const HttpResponse resp = httpRequest(url, "POST", "/api/ticket", body, tok);
+        std::unordered_map<std::string, std::string> fields;
+        const bool jsonOk = resp.connected && jsonParseFlat(resp.body, fields);
 
-        std::lock_guard<std::mutex> lock(k->sperre);
+        std::lock_guard<std::mutex> lock(k->mutex);
         if (k->ticketGeneration != gen) return;
-        k->ticketLaeuft = false;
-        TicketErgebnis res;
-        res.bereit = true;
-        res.modus = modus;
-        if (ant.verbunden && ant.statusCode == 200 && jsonOk && felder["ok"] == "true" && !felder["ticket"].empty()) {
-            pruefeServerUpdateMeta(felder);
-            res.erfolg = true;
-            res.ticket = felder["ticket"];
-            const int p = std::atoi(felder["udp_port"].c_str());
-            res.udpPort = p > 0 && p <= 65535 ? static_cast<std::uint16_t>(p) : NETZ_STANDARD_PORT;
+        k->ticketPending = false;
+        TicketResult res;
+        res.ready = true;
+        res.mode = mode;
+        if (resp.connected && resp.statusCode == 200 && jsonOk && fields["ok"] == "true" && !fields["ticket"].empty()) {
+            checkServerUpdateMeta(fields);
+            res.success = true;
+            res.ticket = fields["ticket"];
+            const int p = std::atoi(fields["udp_port"].c_str());
+            res.udpPort = p > 0 && p <= 65535 ? static_cast<std::uint16_t>(p) : NET_DEFAULT_PORT;
         } else {
-            res.erfolg = false;
-            if (!ant.verbunden) res.fehler = ant.fehler;
-            else if (jsonOk && !felder["error"].empty()) res.fehler = felder["error"];
-            else res.fehler = "Spiel-Ticket konnte nicht geholt werden.";
+            res.success = false;
+            if (!resp.connected) res.error = resp.error;
+            else if (jsonOk && !fields["error"].empty()) res.error = fields["error"];
+            else res.error = "Spiel-Ticket konnte nicht geholt werden.";
         }
-        k->ticketErgebnis = std::move(res);
+        k->ticketResult = std::move(res);
     }).detach();
 }
 
-void KontoClient::brecheTicketAb() {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    ++kern_->ticketGeneration;
-    kern_->ticketLaeuft = false;
-    kern_->ticketErgebnis = TicketErgebnis{};
+void AccountClient::cancelTicket() {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    ++core_->ticketGeneration;
+    core_->ticketPending = false;
+    core_->ticketResult = TicketResult{};
 }
 
-KontoClient::Status KontoClient::status() const {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    return kern_->status;
+AccountClient::Status AccountClient::status() const {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    return core_->status;
 }
 
-std::string KontoClient::benutzerName() const {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    return kern_->name;
+std::string AccountClient::username() const {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    return core_->name;
 }
 
-std::string KontoClient::apiUrl() const {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    return kern_->apiUrl;
+std::string AccountClient::apiUrl() const {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    return core_->apiUrl;
 }
 
-std::string KontoClient::fehler() const {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    return kern_->fehler;
+std::string AccountClient::error() const {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    return core_->error;
 }
 
-std::string KontoClient::statusText() const {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    return kern_->statusText;
+std::string AccountClient::statusText() const {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    return core_->statusText;
 }
 
-void KontoClient::loescheFehler() {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    kern_->fehler.clear();
+void AccountClient::clearError() {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    core_->error.clear();
 }
 
-bool KontoClient::nameAendert() const {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    return kern_->nameAendert;
+bool AccountClient::isChangingName() const {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    return core_->changingName;
 }
 
-std::string KontoClient::nameFehler() const {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    return kern_->nameFehler;
+std::string AccountClient::nameError() const {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    return core_->nameError;
 }
 
-std::string KontoClient::nameErfolg() const {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    return kern_->nameErfolg;
+std::string AccountClient::nameSuccess() const {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    return core_->nameSuccess;
 }
 
-bool KontoClient::nehmeNameGeaendert(std::string* neuerName) {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    if (!kern_->nameNeu) return false;
-    kern_->nameNeu = false;
-    if (neuerName) *neuerName = kern_->name;
+bool AccountClient::consumeNameChanged(std::string* newName) {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    if (!core_->nameNew) return false;
+    core_->nameNew = false;
+    if (newName) *newName = core_->name;
     return true;
 }
 
-bool KontoClient::nehmeProfilAktualisiert(Fortschritt* fortschritt, BauSpeicher* bauten, std::string* name) {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    if (!kern_->profilNeu) return false;
-    kern_->profilNeu = false;
-    if (fortschritt) *fortschritt = kern_->fortschritt;
-    if (bauten) *bauten = kern_->bauten;
-    if (name) *name = kern_->name;
+bool AccountClient::consumeProfileUpdated(Progress* progress, BuildStore* builds, std::string* name) {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    if (!core_->profileNew) return false;
+    core_->profileNew = false;
+    if (progress) *progress = core_->progress;
+    if (builds) *builds = core_->builds;
+    if (name) *name = core_->name;
     return true;
 }
 
-bool KontoClient::nehmeBautenBereinigt(BauSpeicher* bauten) {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    if (!kern_->bautenNeu) return false;
-    kern_->bautenNeu = false;
-    if (bauten) *bauten = kern_->bereinigteBauten;
+bool AccountClient::consumeBuildsCleaned(BuildStore* builds) {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    if (!core_->buildsNew) return false;
+    core_->buildsNew = false;
+    if (builds) *builds = core_->cleanedBuilds;
     return true;
 }
 
-bool KontoClient::nehmeSitzungVerloren(std::string* grund) {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    if (!kern_->sitzungVerloren) return false;
-    kern_->sitzungVerloren = false;
-    if (grund) *grund = kern_->sitzungVerlorenGrund;
+bool AccountClient::consumeSessionLost(std::string* reason) {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    if (!core_->sessionLost) return false;
+    core_->sessionLost = false;
+    if (reason) *reason = core_->sessionLostReason;
     return true;
 }
 
-KontoClient::TicketErgebnis KontoClient::nehmeTicketErgebnis() {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    if (!kern_->ticketErgebnis.bereit) return TicketErgebnis{};
-    TicketErgebnis out = std::move(kern_->ticketErgebnis);
-    kern_->ticketErgebnis = TicketErgebnis{};
+AccountClient::TicketResult AccountClient::consumeTicketResult() {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    if (!core_->ticketResult.ready) return TicketResult{};
+    TicketResult out = std::move(core_->ticketResult);
+    core_->ticketResult = TicketResult{};
     return out;
 }
 
-bool KontoClient::ticketLaeuft() const {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    return kern_->ticketLaeuft;
+bool AccountClient::isTicketPending() const {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    return core_->ticketPending;
 }
 
-std::vector<OffenerRaumInfo> KontoClient::offeneRaeume() const {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    return kern_->raeume;
+std::vector<OpenRoomInfo> AccountClient::openRooms() const {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    return core_->rooms;
 }
 
-bool KontoClient::raeumeLaden() const {
-    std::lock_guard<std::mutex> lock(kern_->sperre);
-    return kern_->raeumeLaden;
+bool AccountClient::isLoadingRooms() const {
+    std::lock_guard<std::mutex> lock(core_->mutex);
+    return core_->loadingRooms;
 }
 
 } // namespace milly

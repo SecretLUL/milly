@@ -1,29 +1,29 @@
-// Die Schrift des Spiels (M5d, Schritt 14): Sie wird mitgeliefert (`assets\fonts\`, freie Lizenz
-// „SIL Open Font License“) statt aus dem Windows-Ordner geladen. Anzeige (raylib) und Menüs (Dear ImGui)
-// benutzen dieselbe Familie: „normal“ für Fließtext, „fett“ für Überschriften, Knöpfe und die Anzeige.
+// Game typography: bundled in `assets/fonts/` (SIL Open Font License) rather than loaded from
+// the Windows directory. HUD (raylib) and menus (Dear ImGui) share the same family:
+// "regular" for body text, "bold" for headings, buttons, and HUD counters.
 #pragma once
 
 #include <string>
 
 namespace milly {
 
-// Drei Kandidaten zur Auswahl (Ammar wählt nach Bild); der Wert steht als `schrift` in settings.toml.
-inline constexpr int SCHRIFT_ANZAHL = 3;
+// Three candidates to choose from; stored as `font` in settings.toml.
+inline constexpr int FONT_COUNT = 3;
 
-struct SchriftFamilie {
+struct FontFamily {
     const char* name;
-    const char* normal; // Dateiname in assets/fonts
-    const char* fett;
-    float ausgleich;    // gleicht aus, dass manche Schriften bei gleicher Pixelgröße kleiner wirken
+    const char* regular; // filename in assets/fonts
+    const char* bold;
+    float scale;         // compensates for fonts that appear smaller at the same pixel size
 };
 
-const SchriftFamilie& schriftFamilie(int kandidat);
+const FontFamily& fontFamily(int candidate);
 
-// Pfad zur Schriftdatei. Fehlt die mitgelieferte Datei, die Windows-Schrift Segoe UI;
-// fehlt auch die, ein leerer Text (dann nimmt das Spiel die eingebaute Notschrift).
-std::string schriftDatei(int kandidat, bool fett);
+// Path to the font file. If the bundled file is missing, falls back to Windows Segoe UI;
+// if that is also missing, returns an empty string (falls back to built-in emergency font).
+std::string fontFile(int candidate, bool bold);
 
-// true, wenn schriftDatei die mitgelieferte Schrift liefert (und nicht den Ersatz).
-bool schriftMitgeliefert(int kandidat, bool fett);
+// true if fontFile returns the bundled font (and not a fallback).
+bool isBundledFont(int candidate, bool bold);
 
 } // namespace milly

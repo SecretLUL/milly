@@ -1,6 +1,6 @@
-// Track B (Mega-Update v9): Spezial-Wellen, Mid-Wave Mini-Aufträge (HVT & Nachschub-Kiste),
-// seltene Beute-Drops / Leih-Waffen und Killstreak-Belohnungen (UAV, Mörserschlag, Kampf-Overdrive).
-// Vollständig deterministisch über Spiel-Saat und Taktzähler (kein std::chrono, kein std::random_device).
+// Special waves, mid-wave mini-objectives (HVT & Supply Crate),
+// rare loot drops / loan weapons, and killstreak rewards (UAV, Mortar Strike, Combat Overdrive).
+// Fully deterministic via game seed and tick counter (no std::chrono, no std::random_device).
 #include "core/game.h"
 
 #include "core/game_helpers.h"
@@ -12,564 +12,550 @@
 
 namespace milly {
 
-using namespace spielhilfe;
+using namespace game_helpers;
 
 namespace {
 
-constexpr std::uint8_t BUFF_BIT_SCHADEN = 1u << 0;
-constexpr std::uint8_t BUFF_BIT_TEMPO = 1u << 1;
+constexpr std::uint8_t BUFF_BIT_DAMAGE = 1u << 0;
+constexpr std::uint8_t BUFF_BIT_SPEED = 1u << 1;
 constexpr std::uint8_t BUFF_BIT_OVERDRIVE = 1u << 2;
 
-constexpr float NACHSCHUB_REICHWEITE = 2.8f;
-constexpr float BEUTE_INTERAKT_REICHWEITE = 2.4f;
-constexpr float BEUTE_LAUF_REICHWEITE = 1.35f;
-constexpr std::size_t MAX_WELT_OBJEKTE = 16;
-constexpr std::size_t MAX_MOERSER_ZIELE = 8;
+constexpr float SUPPLY_RANGE = 2.8f;
+constexpr float LOOT_INTERACT_RANGE = 2.4f;
+constexpr float LOOT_WALK_RANGE = 1.35f;
+constexpr std::size_t MAX_WORLD_OBJECTS = 16;
+constexpr std::size_t MAX_MORTAR_TARGETS = 8;
 
-// Deterministischer Event-Zufallsgenerator aus dem Spielzustand (lässt Spiel::zufall_ für KI/Spawns unberührt).
-Zufall eventZufall(const SpielZustand& z, Vec3 ort, std::uint64_t salz) {
+// Deterministic event RNG from game state (leaves Game::rng_ untouched for AI/spawns).
+Random eventRng(const GameState& s, Vec3 pos, std::uint64_t salt) {
     auto quant = [](float v) -> std::uint64_t {
         return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::llround(v * 100.0f)));
     };
-    std::uint64_t h = 0x9E3779B97F4A7C15ull ^ salz;
-    auto mische = [&](std::uint64_t v) {
+    std::uint64_t h = 0x9E3779B97F4A7C15ull ^ salt;
+    auto mix = [&](std::uint64_t v) {
         h ^= v + 0x9E3779B97F4A7C15ull + (h << 6) + (h >> 2);
     };
-    mische(static_cast<std::uint64_t>(z.wellen.welle));
-    mische(quant(z.wellen.zeit));
-    mische(static_cast<std::uint64_t>(z.anzeige.kills));
-    mische(static_cast<std::uint64_t>(z.beute.size()));
-    mische(quant(ort.x));
-    mische(quant(ort.y));
-    mische(quant(ort.z));
-    return Zufall(h != 0ull ? h : 1ull);
+    mix(static_cast<std::uint64_t>(s.waves.wave));
+    mix(quant(s.waves.time));
+    mix(static_cast<std::uint64_t>(s.hud.kills));
+    mix(static_cast<std::uint64_t>(s.loot.size()));
+    mix(quant(pos.x));
+    mix(quant(pos.y));
+    mix(quant(pos.z));
+    return Random(h != 0ull ? h : 1ull);
 }
 
 } // namespace
 
 // ---------------------------------------------------------------------------
-// 1. Spezial-Wellen (Stromausfall, Überfall, Juggernaut-Einsatz)
+// 1. Special Waves (Blackout, Ambush, Juggernaut Deploy)
 // ---------------------------------------------------------------------------
 
-void Spiel::waehleSpezialWelleVorschau(int naechsteWelle) {
-    if (!karte_.wellen || istBossWelle(naechsteWelle)) {
-        z_.wellen.spezialVorschau = SpezialWelle::Keine;
+void Game::chooseSpecialWavePreview(int nextWave) {
+    if (!map_.waves || isBossWave(nextWave)) {
+        s_.waves.specialPreview = SpecialWave::None;
         return;
     }
-    const SpezialWellenWerte& sw = werte_->spezialWellen;
-    if (sw.abWelle <= 0 || naechsteWelle < sw.abWelle ||
-        (naechsteWelle - sw.abWelle) % std::max(sw.alleWellen, 1) != 0) {
-        z_.wellen.spezialVorschau = SpezialWelle::Keine;
+    const SpecialWaveValues& sw = values_->specialWaves;
+    if (sw.fromWave <= 0 || nextWave < sw.fromWave ||
+        (nextWave - sw.fromWave) % std::max(sw.everyWaves, 1) != 0) {
+        s_.waves.specialPreview = SpecialWave::None;
         return;
     }
 
-    // Deterministische Auswahl unter Ausschluss der vorherigen Spezial-Welle für Abwechslung.
-    static constexpr SpezialWelle ALLE[3] = {
-        SpezialWelle::Stromausfall,
-        SpezialWelle::Ueberfall,
-        SpezialWelle::JuggernautEinsatz,
+    static constexpr SpecialWave ALL[3] = {
+        SpecialWave::Blackout,
+        SpecialWave::Ambush,
+        SpecialWave::JuggernautDeploy,
     };
-    SpezialWelle kandidaten[3];
-    std::uint32_t anzahl = 0;
-    for (SpezialWelle art : ALLE) {
-        if (art != letzteSpezialWelle_) kandidaten[anzahl++] = art;
+    SpecialWave candidates[3];
+    std::uint32_t count = 0;
+    for (SpecialWave kind : ALL) {
+        if (kind != lastSpecialWave_) candidates[count++] = kind;
     }
-    if (anzahl == 0) {
-        for (SpezialWelle art : ALLE) kandidaten[anzahl++] = art;
+    if (count == 0) {
+        for (SpecialWave kind : ALL) candidates[count++] = kind;
     }
-    const SpezialWelle wahl = kandidaten[zufall_.ganzzahl(anzahl)];
-    z_.wellen.spezialVorschau = wahl;
-    melde(EreignisArt::SpezialWelleAnkuendigung, z_.spieler.ort, 0.0f);
-    ereignisse_.back().wert = static_cast<int>(wahl);
-    if (koopAktiv_) ereignisse_.back().spieler = -1;
+    const SpecialWave choice = candidates[rng_.nextInt(count)];
+    s_.waves.specialPreview = choice;
+    emit(EventKind::SpecialWaveAnnounce, s_.player.pos, 0.0f);
+    events_.back().value = static_cast<int>(choice);
+    if (coopActive_) events_.back().player = -1;
 }
 
-void Spiel::wendeSpezialWelleAn(int nummer) {
-    if (!karte_.wellen || istBossWelle(nummer)) {
-        z_.wellen.spezialAktiv = SpezialWelle::Keine;
-        z_.wellen.spezialVorschau = SpezialWelle::Keine;
+void Game::applySpecialWave(int number) {
+    if (!map_.waves || isBossWave(number)) {
+        s_.waves.specialActive = SpecialWave::None;
+        s_.waves.specialPreview = SpecialWave::None;
         return;
     }
-    if (z_.wellen.spezialVorschau != SpezialWelle::Keine) {
-        z_.wellen.spezialAktiv = z_.wellen.spezialVorschau;
-        z_.wellen.spezialVorschau = SpezialWelle::Keine;
-        letzteSpezialWelle_ = z_.wellen.spezialAktiv;
-        melde(EreignisArt::SpezialWelleAnkuendigung, z_.spieler.ort, 1.0f);
-        ereignisse_.back().wert = static_cast<int>(z_.wellen.spezialAktiv);
-        if (koopAktiv_) ereignisse_.back().spieler = -1;
+    if (s_.waves.specialPreview != SpecialWave::None) {
+        s_.waves.specialActive = s_.waves.specialPreview;
+        s_.waves.specialPreview = SpecialWave::None;
+        lastSpecialWave_ = s_.waves.specialActive;
+        emit(EventKind::SpecialWaveAnnounce, s_.player.pos, 1.0f);
+        events_.back().value = static_cast<int>(s_.waves.specialActive);
+        if (coopActive_) events_.back().player = -1;
     } else {
-        z_.wellen.spezialAktiv = SpezialWelle::Keine;
+        s_.waves.specialActive = SpecialWave::None;
     }
 }
 
-float Spiel::spezialWelleXpBonus() const {
-    if (!karte_.wellen || z_.wellen.phase != WellenPhase::Kampf) return 0.0f;
-    const SpezialWellenWerte& sw = werte_->spezialWellen;
-    switch (z_.wellen.spezialAktiv) {
-    case SpezialWelle::Stromausfall: return std::max(sw.stromausfallXpBonus, 0.0f);
-    case SpezialWelle::Ueberfall: return std::max(sw.ueberfallXpBonus, 0.0f);
-    case SpezialWelle::JuggernautEinsatz: return std::max(sw.juggernautXpBonus, 0.0f);
-    case SpezialWelle::Keine: break;
+float Game::specialWaveXpBonus() const {
+    if (!map_.waves || s_.waves.phase != WavePhase::Combat) return 0.0f;
+    const SpecialWaveValues& sw = values_->specialWaves;
+    switch (s_.waves.specialActive) {
+    case SpecialWave::Blackout: return std::max(sw.blackoutXpBonus, 0.0f);
+    case SpecialWave::Ambush: return std::max(sw.ambushXpBonus, 0.0f);
+    case SpecialWave::JuggernautDeploy: return std::max(sw.juggernautXpBonus, 0.0f);
+    case SpecialWave::None: break;
     }
     return 0.0f;
 }
 
 // ---------------------------------------------------------------------------
-// 2. Mid-Wave Mini-Aufträge (HVT & Nachschub-Kiste) + Welt-Takt-Events
+// 2. Mid-Wave Mini-Objectives (HVT & Supply Crate) + World Tick Events
 // ---------------------------------------------------------------------------
 
-void Spiel::aktualisiereMiniAuftrag() {
-    if (!karte_.wellen) return;
-    WellenZustand& wz = z_.wellen;
+void Game::updateMiniObjective() {
+    if (!map_.waves) return;
+    WaveState& ws = s_.waves;
 
-    // Aufklärungsdrohne (UAV) läuft weltweit herunter.
-    if (wz.uavRest > 0.0f) {
-        wz.uavRest = std::max(wz.uavRest - DT, 0.0f);
-        if (wz.uavRest <= 0.0f) wz.uavBesitzer = -1;
-    } else if (wz.uavBesitzer >= 0) {
-        wz.uavBesitzer = -1;
+    // Recon drone (UAV) ticks down globally.
+    if (ws.uavRemaining > 0.0f) {
+        ws.uavRemaining = std::max(ws.uavRemaining - DT, 0.0f);
+        if (ws.uavRemaining <= 0.0f) ws.uavOwner = -1;
+    } else if (ws.uavOwner >= 0) {
+        ws.uavOwner = -1;
     }
 
-    // Stromausfall: verkürzt die Gegner-Sichtweite um stromausfallSichtFaktor (ohne game_enemies.cpp zu ändern).
-    if (istStromausfallAktiv(z_)) {
-        const float sichtFaktor = std::clamp(werte_->spezialWellen.stromausfallSichtFaktor, 0.2f, 1.0f);
-        for (std::size_t i = 0; i < z_.soldaten.size(); ++i) {
-            const SoldatZustand& g = z_.soldaten[i];
-            SoldatIntern& intern = soldaten_[i];
-            if (!g.lebt || intern.frei || g.puppe) continue;
-            if (intern.ki != Ki::Suchen || intern.alarm > 0.0f) continue;
+    // Blackout: reduces enemy sight range by blackoutSightFactor.
+    if (isBlackoutActive(s_)) {
+        const float sightFactor = std::clamp(values_->specialWaves.blackoutSightFactor, 0.2f, 1.0f);
+        for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+            const SoldierState& g = s_.soldiers[i];
+            SoldierInternal& intern = soldiers_[i];
+            if (!g.alive || intern.free || g.dummy) continue;
+            if (intern.ai != Ai::Search || intern.alert > 0.0f) continue;
 
             float minDist = 1.0e9f;
-            if (!koopAktiv_) {
-                minDist = laenge(auge() - gegnerAuge(i));
+            if (!coopActive_) {
+                minDist = length(eye() - enemyEye(i));
             } else {
-                for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                    if (!istSpielerZielbar(p)) continue;
-                    const SpielerZustand& ps = slots_[static_cast<std::size_t>(p)].spieler;
-                    minDist = std::min(minDist, laenge((ps.ort + Vec3{0.0f, ps.augenhoehe, 0.0f}) - gegnerAuge(i)));
+                for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                    if (!isPlayerTargetable(p)) continue;
+                    const PlayerState& ps = slots_[static_cast<std::size_t>(p)].player;
+                    minDist = std::min(minDist, length((ps.pos + Vec3{0.0f, ps.eyeHeight, 0.0f}) - enemyEye(i)));
                 }
             }
-            const float maxSicht = gegnerSichtweite(g.typ) * sichtFaktor;
-            if (minDist > maxSicht) {
-                intern.entdeckung = 0.0f;
-                intern.sieht = false;
+            const float maxSight = enemySightRange(g.type) * sightFactor;
+            if (minDist > maxSight) {
+                intern.detection = 0.0f;
+                intern.sees = false;
             }
         }
     }
 
-    if (wz.phase != WellenPhase::Kampf || wellenPausiert_) return;
-    const MiniAuftragWerte& ma = werte_->miniAuftrag;
+    if (ws.phase != WavePhase::Combat || wavesPaused_) return;
+    const MiniContractValues& mo = values_->miniContract;
 
-    // 1) Neuen Mini-Auftrag starten, sobald Zeit und Welle passen (nie während einer Boss-Welle).
-    if (!auftragFuerWelleGestartet_ && !wz.auftragAktiv && !istBossWelle(wz.welle) && ma.abWelle > 0 &&
-        wz.welle >= ma.abWelle && (wz.welle - ma.abWelle) % std::max(ma.alleWellen, 1) == 0) {
-        auftragWarteUhr_ += DT;
-        if (auftragWarteUhr_ >= ma.startNachSek && wz.uebrig > 0) {
-            const int zyklus = (wz.welle - ma.abWelle) / std::max(ma.alleWellen, 1);
-            const MiniAuftragArt gewuenscht = (zyklus % 2 == 0) ? MiniAuftragArt::Hvt : MiniAuftragArt::Nachschub;
+    // 1) Start a new mini-objective when time and wave match (never during a boss wave).
+    if (!objectiveStartedForWave_ && !ws.contractActive && !isBossWave(ws.wave) && mo.fromWave > 0 &&
+        ws.wave >= mo.fromWave && (ws.wave - mo.fromWave) % std::max(mo.everyWaves, 1) == 0) {
+        objectiveWaitTimer_ += DT;
+        if (objectiveWaitTimer_ >= mo.startDelaySec && ws.left > 0) {
+            const int cycle = (ws.wave - mo.fromWave) / std::max(mo.everyWaves, 1);
+            const MiniContractKind desired = (cycle % 2 == 0) ? MiniContractKind::Hvt : MiniContractKind::Supply;
 
-            if (gewuenscht == MiniAuftragArt::Hvt) {
+            if (desired == MiniContractKind::Hvt) {
                 int bestIdx = -1;
                 float bestScore = -1.0f;
-                for (std::size_t i = 0; i < z_.soldaten.size(); ++i) {
-                    const SoldatZustand& g = z_.soldaten[i];
-                    if (!g.lebt || soldaten_[i].frei || g.puppe) continue;
-                    // Bevorzugt zähere Gegner, bleibt aber rein deterministisch.
-                    const float score = g.gesundheit + (istSpezialistGegner(g.typ) ? 120.0f : 0.0f);
+                for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+                    const SoldierState& g = s_.soldiers[i];
+                    if (!g.alive || soldiers_[i].free || g.dummy) continue;
+                    const float score = g.health + (isSpecialistEnemy(g.type) ? 120.0f : 0.0f);
                     if (score > bestScore) {
                         bestScore = score;
                         bestIdx = static_cast<int>(i);
                     }
                 }
                 if (bestIdx >= 0) {
-                    SoldatZustand& hvt = z_.soldaten[static_cast<std::size_t>(bestIdx)];
-                    SoldatIntern& hvtIntern = soldaten_[static_cast<std::size_t>(bestIdx)];
-                    const float faktor = std::max(ma.hvtHpFaktor, 1.0f);
-                    hvt.gesundheit *= faktor;
-                    hvtIntern.maxGesundheit = std::max(hvtIntern.maxGesundheit * faktor, hvt.gesundheit);
-                    hvt.maxGesundheit = hvtIntern.maxGesundheit;
-                    hvt.helm = true;
-                    hvtIntern.helmRest = std::max(hvtIntern.helmRest, werte_->gepanzerter.helm);
+                    SoldierState& hvt = s_.soldiers[static_cast<std::size_t>(bestIdx)];
+                    SoldierInternal& hvtIntern = soldiers_[static_cast<std::size_t>(bestIdx)];
+                    const float factor = std::max(mo.hvtHpFactor, 1.0f);
+                    hvt.health *= factor;
+                    hvtIntern.maxHealth = std::max(hvtIntern.maxHealth * factor, hvt.health);
+                    hvt.maxHealth = hvtIntern.maxHealth;
+                    hvt.helmet = true;
+                    hvtIntern.helmetRem = std::max(hvtIntern.helmetRem, values_->armored.helmet);
 
-                    wz.auftragArt = MiniAuftragArt::Hvt;
-                    wz.auftragAktiv = true;
-                    wz.auftragErledigt = false;
-                    wz.auftragZielIndex = bestIdx;
-                    wz.auftragOrt = hvt.figur.pos;
-                    wz.auftragDauer = std::max(ma.dauer, 5.0f);
-                    wz.auftragRest = wz.auftragDauer;
-                    wz.auftragFortschritt = 0.0f;
-                    auftragFuerWelleGestartet_ = true;
+                    ws.contractKind = MiniContractKind::Hvt;
+                    ws.contractActive = true;
+                    ws.contractCompleted = false;
+                    ws.contractTargetIndex = bestIdx;
+                    ws.contractPos = hvt.figure.pos;
+                    ws.contractDuration = std::max(mo.duration, 5.0f);
+                    ws.contractRemaining = ws.contractDuration;
+                    ws.contractProgress = 0.0f;
+                    objectiveStartedForWave_ = true;
 
-                    melde(EreignisArt::AuftragStart, wz.auftragOrt, 1.0f);
-                    ereignisse_.back().wert = static_cast<int>(MiniAuftragArt::Hvt);
-                    if (koopAktiv_) ereignisse_.back().spieler = -1;
+                    emit(EventKind::ContractStart, ws.contractPos, 1.0f);
+                    events_.back().value = static_cast<int>(MiniContractKind::Hvt);
+                    if (coopActive_) events_.back().player = -1;
                 }
             } else {
-                // Nachschub-Kiste an einem erreichbaren Navmesh-Punkt auf der Karte abwerfen.
-                Vec3 kisteOrt = karte_.spielerStart + Vec3{5.0f, 0.0f, 5.0f};
-                if (nav_.bereit()) {
-                    Zufall kisteRng = eventZufall(z_, z_.spieler.ort, 0x4E414348ull);
-                    bool gefunden = false;
-                    for (int versuch = 0; versuch < 12 && !gefunden; ++versuch) {
-                        if (const auto p = nav_.zufallsPunkt(karte_.spielerStart, 26.0f, kisteRng)) {
-                            if (!imSpawn(*p) && abstandWaagerecht(*p, z_.spieler.ort) >= 6.0f &&
-                                abstandWaagerecht(*p, z_.spieler.ort) <= 38.0f) {
-                                kisteOrt = *p;
-                                gefunden = true;
+                Vec3 cratePos = map_.playerSpawn + Vec3{5.0f, 0.0f, 5.0f};
+                if (nav_.ready()) {
+                    Random crateRng = eventRng(s_, s_.player.pos, 0x4E414348ull);
+                    bool found = false;
+                    for (int attempt = 0; attempt < 12 && !found; ++attempt) {
+                        if (const auto p = nav_.randomPoint(map_.playerSpawn, 26.0f, crateRng)) {
+                            if (!inSpawn(*p) && horizontalDistance(*p, s_.player.pos) >= 6.0f &&
+                                horizontalDistance(*p, s_.player.pos) <= 38.0f) {
+                                cratePos = *p;
+                                found = true;
                             }
                         }
                     }
-                    if (!gefunden) {
-                        if (const auto p = nav_.zufallsPunkt(karte_.spielerStart, 22.0f, kisteRng)) {
-                            kisteOrt = *p;
-                        } else if (const auto p2 = nav_.naechsterPunkt(kisteOrt, 4.0f)) {
-                            kisteOrt = *p2;
+                    if (!found) {
+                        if (const auto p = nav_.randomPoint(map_.playerSpawn, 22.0f, crateRng)) {
+                            cratePos = *p;
+                        } else if (const auto p2 = nav_.nearestPoint(cratePos, 4.0f)) {
+                            cratePos = *p2;
                         }
                     }
                 }
-                std::erase_if(z_.weltObjekte, [](const WeltObjekt& o) { return o.art == WeltObjektArt::NachschubKiste; });
-                if (z_.weltObjekte.size() < MAX_WELT_OBJEKTE) {
-                    WeltObjekt kiste;
-                    kiste.art = WeltObjektArt::NachschubKiste;
-                    kiste.besitzer = -1;
-                    kiste.ort = kisteOrt;
-                    kiste.gier = 0.0f;
-                    kiste.alter = 0.0f;
-                    kiste.dauer = std::max(ma.dauer, 5.0f);
-                    kiste.ladungen = 1;
-                    z_.weltObjekte.push_back(kiste);
+                std::erase_if(s_.worldObjects, [](const WorldObject& o) { return o.kind == WorldObjectKind::SupplyCrate; });
+                if (s_.worldObjects.size() < MAX_WORLD_OBJECTS) {
+                    WorldObject crate;
+                    crate.kind = WorldObjectKind::SupplyCrate;
+                    crate.owner = -1;
+                    crate.pos = cratePos;
+                    crate.yaw = 0.0f;
+                    crate.age = 0.0f;
+                    crate.duration = std::max(mo.duration, 5.0f);
+                    crate.charges = 1;
+                    s_.worldObjects.push_back(crate);
                 }
 
-                wz.auftragArt = MiniAuftragArt::Nachschub;
-                wz.auftragAktiv = true;
-                wz.auftragErledigt = false;
-                wz.auftragZielIndex = -1;
-                wz.auftragOrt = kisteOrt;
-                wz.auftragDauer = std::max(ma.dauer, 5.0f);
-                wz.auftragRest = wz.auftragDauer;
-                wz.auftragFortschritt = 0.0f;
-                auftragFuerWelleGestartet_ = true;
+                ws.contractKind = MiniContractKind::Supply;
+                ws.contractActive = true;
+                ws.contractCompleted = false;
+                ws.contractTargetIndex = -1;
+                ws.contractPos = cratePos;
+                ws.contractDuration = std::max(mo.duration, 5.0f);
+                ws.contractRemaining = ws.contractDuration;
+                ws.contractProgress = 0.0f;
+                objectiveStartedForWave_ = true;
 
-                melde(EreignisArt::AuftragStart, wz.auftragOrt, 1.0f);
-                ereignisse_.back().wert = static_cast<int>(MiniAuftragArt::Nachschub);
-                if (koopAktiv_) ereignisse_.back().spieler = -1;
+                emit(EventKind::ContractStart, ws.contractPos, 1.0f);
+                events_.back().value = static_cast<int>(MiniContractKind::Supply);
+                if (coopActive_) events_.back().player = -1;
             }
         }
     }
 
-    // 2) Laufenden Mini-Auftrag prüfen & herunterzählen.
-    if (!wz.auftragAktiv) return;
+    // 2) Check & tick down active mini-objective.
+    if (!ws.contractActive) return;
 
-    if (wz.auftragArt == MiniAuftragArt::Hvt) {
-        if (wz.auftragZielIndex >= 0 && static_cast<std::size_t>(wz.auftragZielIndex) < z_.soldaten.size()) {
-            const SoldatZustand& hvt = z_.soldaten[static_cast<std::size_t>(wz.auftragZielIndex)];
-            if (!hvt.lebt) {
-                pruefeHvtKill(static_cast<std::size_t>(wz.auftragZielIndex));
+    if (ws.contractKind == MiniContractKind::Hvt) {
+        if (ws.contractTargetIndex >= 0 && static_cast<std::size_t>(ws.contractTargetIndex) < s_.soldiers.size()) {
+            const SoldierState& hvt = s_.soldiers[static_cast<std::size_t>(ws.contractTargetIndex)];
+            if (!hvt.alive) {
+                checkHvtKill(static_cast<std::size_t>(ws.contractTargetIndex));
                 return;
             }
-            wz.auftragOrt = hvt.figur.pos;
+            ws.contractPos = hvt.figure.pos;
         }
-    } else if (wz.auftragArt == MiniAuftragArt::Nachschub) {
-        // Sicherstellen, dass die Kiste in z_.weltObjekte vorhanden ist (Alterung erfolgt zentral in bewegeWeltObjekte).
-        bool kisteDa = false;
-        for (WeltObjekt& obj : z_.weltObjekte) {
-            if (obj.art == WeltObjektArt::NachschubKiste) {
-                obj.ort = wz.auftragOrt;
-                kisteDa = true;
+    } else if (ws.contractKind == MiniContractKind::Supply) {
+        bool cratePresent = false;
+        for (WorldObject& obj : s_.worldObjects) {
+            if (obj.kind == WorldObjectKind::SupplyCrate) {
+                obj.pos = ws.contractPos;
+                cratePresent = true;
                 break;
             }
         }
-        if (!kisteDa && z_.weltObjekte.size() < MAX_WELT_OBJEKTE) {
-            WeltObjekt kiste;
-            kiste.art = WeltObjektArt::NachschubKiste;
-            kiste.besitzer = -1;
-            kiste.ort = wz.auftragOrt;
-            kiste.dauer = std::max(wz.auftragDauer, 5.0f);
-            kiste.ladungen = 1;
-            z_.weltObjekte.push_back(kiste);
+        if (!cratePresent && s_.worldObjects.size() < MAX_WORLD_OBJECTS) {
+            WorldObject crate;
+            crate.kind = WorldObjectKind::SupplyCrate;
+            crate.owner = -1;
+            crate.pos = ws.contractPos;
+            crate.duration = std::max(ws.contractDuration, 5.0f);
+            crate.charges = 1;
+            s_.worldObjects.push_back(crate);
         }
-        // Fortschritt fällt sanft zurück, wenn niemand in Reichweite [E] hält.
-        bool jemandSichert = false;
-        if (!koopAktiv_) {
-            if (!z_.spieler.tot && !z_.spieler.amBodenLiegt &&
-                abstandWaagerecht(z_.spieler.ort, wz.auftragOrt) <= NACHSCHUB_REICHWEITE &&
-                std::fabs(z_.spieler.ort.y - wz.auftragOrt.y) <= 2.2f &&
-                (p_.tastenVorher & TASTE_PLATTE) != 0) {
-                jemandSichert = true;
+        bool someoneSecuring = false;
+        if (!coopActive_) {
+            if (!s_.player.dead && !s_.player.downed &&
+                horizontalDistance(s_.player.pos, ws.contractPos) <= SUPPLY_RANGE &&
+                std::fabs(s_.player.pos.y - ws.contractPos.y) <= 2.2f &&
+                (p_.prevButtons & BTN_PLATE) != 0) {
+                someoneSecuring = true;
             }
         } else {
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                const SpielerSlot& sl = slots_[static_cast<std::size_t>(p)];
-                if (!sl.belegt || sl.spieler.tot || sl.spieler.amBodenLiegt || sl.spieler.ausgeblutet) continue;
-                if (abstandWaagerecht(sl.spieler.ort, wz.auftragOrt) <= NACHSCHUB_REICHWEITE &&
-                    std::fabs(sl.spieler.ort.y - wz.auftragOrt.y) <= 2.2f &&
-                    (sl.intern.tastenVorher & TASTE_PLATTE) != 0) {
-                    jemandSichert = true;
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                const PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
+                if (!sl.occupied || sl.player.dead || sl.player.downed || sl.player.bledOut) continue;
+                if (horizontalDistance(sl.player.pos, ws.contractPos) <= SUPPLY_RANGE &&
+                    std::fabs(sl.player.pos.y - ws.contractPos.y) <= 2.2f &&
+                    (sl.internal.prevButtons & BTN_PLATE) != 0) {
+                    someoneSecuring = true;
                     break;
                 }
             }
         }
-        if (!jemandSichert && wz.auftragFortschritt > 0.0f) {
-            wz.auftragFortschritt = std::max(wz.auftragFortschritt - DT * 0.45f, 0.0f);
+        if (!someoneSecuring && ws.contractProgress > 0.0f) {
+            ws.contractProgress = std::max(ws.contractProgress - DT * 0.45f, 0.0f);
         }
     }
 
-    wz.auftragRest = std::max(wz.auftragRest - DT, 0.0f);
-    if (wz.auftragRest <= 0.0f) {
-        const MiniAuftragArt gescheiterteArt = wz.auftragArt;
-        wz.auftragAktiv = false;
-        wz.auftragErledigt = false;
-        wz.auftragZielIndex = -1;
-        wz.auftragFortschritt = 0.0f;
-        std::erase_if(z_.weltObjekte, [](const WeltObjekt& o) { return o.art == WeltObjektArt::NachschubKiste; });
-        melde(EreignisArt::AuftragGescheitert, wz.auftragOrt, 1.0f);
-        ereignisse_.back().wert = static_cast<int>(gescheiterteArt);
-        if (koopAktiv_) ereignisse_.back().spieler = -1;
+    ws.contractRemaining = std::max(ws.contractRemaining - DT, 0.0f);
+    if (ws.contractRemaining <= 0.0f) {
+        const MiniContractKind failedKind = ws.contractKind;
+        ws.contractActive = false;
+        ws.contractCompleted = false;
+        ws.contractTargetIndex = -1;
+        ws.contractProgress = 0.0f;
+        std::erase_if(s_.worldObjects, [](const WorldObject& o) { return o.kind == WorldObjectKind::SupplyCrate; });
+        emit(EventKind::ContractFailed, ws.contractPos, 1.0f);
+        events_.back().value = static_cast<int>(failedKind);
+        if (coopActive_) events_.back().player = -1;
     }
 }
 
-void Spiel::pruefeHvtKill(std::size_t nummer) {
-    WellenZustand& wz = z_.wellen;
-    if (!wz.auftragAktiv || wz.auftragArt != MiniAuftragArt::Hvt) return;
-    if (wz.auftragZielIndex != static_cast<int>(nummer)) return;
+void Game::checkHvtKill(std::size_t id) {
+    WaveState& ws = s_.waves;
+    if (!ws.contractActive || ws.contractKind != MiniContractKind::Hvt) return;
+    if (ws.contractTargetIndex != static_cast<int>(id)) return;
 
-    const Vec3 ort = nummer < z_.soldaten.size() ? z_.soldaten[nummer].figur.pos : wz.auftragOrt;
-    wz.auftragOrt = ort;
-    wz.auftragAktiv = false;
-    wz.auftragErledigt = true;
-    wz.auftragZielIndex = -1;
-    wz.auftragFortschritt = 1.0f;
+    const Vec3 pos = id < s_.soldiers.size() ? s_.soldiers[id].figure.pos : ws.contractPos;
+    ws.contractPos = pos;
+    ws.contractActive = false;
+    ws.contractCompleted = true;
+    ws.contractTargetIndex = -1;
+    ws.contractProgress = 1.0f;
 
-    const int xp = std::max(werte_->miniAuftrag.hvtXp, 0);
-    auto belohne = [&](SpielerZustand& s, AnzeigeZustand& anz) {
-        if (!s.tot && !s.ausgeblutet) {
-            s.panzerung = s.panzerungMax;
-            s.ersatzPlatten = std::min(s.ersatzPlatten + 1, std::max(s.ersatzPlatten, werte_->panzer.ersatzMax));
+    const int xp = std::max(values_->miniContract.hvtXp, 0);
+    auto reward = [&](PlayerState& s, HudState& hud) {
+        if (!s.dead && !s.bledOut) {
+            s.armor = s.armorMax;
+            s.sparePlates = std::min(s.sparePlates + 1, std::max(s.sparePlates, values_->armor.maxSparePlates));
         }
         if (xp > 0) {
-            anz.xpGesamt += xp;
-            anz.xp.push_back({XpArt::Auftrag, xp, 0.0f});
+            hud.xpTotal += xp;
+            hud.xp.push_back({XpKind::Objective, xp, 0.0f});
         }
     };
-    if (!koopAktiv_) {
-        belohne(z_.spieler, z_.anzeige);
+    if (!coopActive_) {
+        reward(s_.player, s_.hud);
     } else {
-        for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-            SpielerSlot& sl = slots_[static_cast<std::size_t>(p)];
-            if (!sl.belegt) continue;
-            belohne(sl.spieler, sl.anzeige);
+        for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+            PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
+            if (!sl.occupied) continue;
+            reward(sl.player, sl.hud);
         }
     }
     if (xp > 0) {
-        FortschrittsEreignis fe;
-        fe.art = FortschrittsEreignis::Art::TeamBonus;
-        fe.xp = xp;
-        fe.welle = wz.welle;
-        fe.spieler = koopAktiv_ ? -1 : 0;
-        fortschritt_.push_back(fe);
+        ProgressEvent pe;
+        pe.kind = ProgressEvent::Kind::TeamBonus;
+        pe.xp = xp;
+        pe.wave = ws.wave;
+        pe.player = coopActive_ ? -1 : 0;
+        progress_.push_back(pe);
     }
-    melde(EreignisArt::AuftragErledigt, ort, static_cast<float>(xp));
-    ereignisse_.back().wert = static_cast<int>(MiniAuftragArt::Hvt);
-    if (koopAktiv_) ereignisse_.back().spieler = -1;
+    emit(EventKind::ContractComplete, pos, static_cast<float>(xp));
+    events_.back().value = static_cast<int>(MiniContractKind::Hvt);
+    if (coopActive_) events_.back().player = -1;
 }
 
 // ---------------------------------------------------------------------------
-// 3. Seltene Beute-Drops, Leih-Waffen & Spieler-Buffs
+// 3. Rare LootDrop Drops, Loan Weapons & Player Buffs
 // ---------------------------------------------------------------------------
 
-void Spiel::erzeugeSelteneBeute(Vec3 ort, bool garantiert) {
-    if (!karte_.wellen) return;
-    const BeuteWerte& bw = werte_->beute;
-    const float faktor = std::max(perk_.beuteFaktor, 0.5f);
-    Zufall beuteRng = eventZufall(z_, ort, garantiert ? 0xB307E111ull : 0xB307E000ull);
+void Game::spawnRareLoot(Vec3 pos, bool guaranteed) {
+    if (!map_.waves) return;
+    const LootValues& bw = values_->loot;
+    const float factor = std::max(perk_.lootFactor, 0.5f);
+    Random lootRng = eventRng(s_, pos, guaranteed ? 0xB307E111ull : 0xB307E000ull);
 
-    BeuteSeltenheit stufe = BeuteSeltenheit::Normal;
-    if (garantiert) {
-        // Garantierter Episch/Legendär-Drop (z. B. aus gesicherter Nachschub-Kiste).
-        stufe = (beuteRng.einheit() < 0.35f) ? BeuteSeltenheit::Legendaer : BeuteSeltenheit::Episch;
+    LootRarity rarity = LootRarity::Normal;
+    if (guaranteed) {
+        rarity = (lootRng.unit() < 0.35f) ? LootRarity::Legendary : LootRarity::Epic;
     } else {
-        const float pLeg = std::max(bw.legendaerChance * faktor, 0.0f);
-        const float pEpi = std::max(bw.epischChance * faktor, 0.0f);
-        const float pSel = std::max(bw.seltenChance * faktor, 0.0f);
-        const float wurf = beuteRng.einheit();
-        if (wurf < pLeg) stufe = BeuteSeltenheit::Legendaer;
-        else if (wurf < pLeg + pEpi) stufe = BeuteSeltenheit::Episch;
-        else if (wurf < pLeg + pEpi + pSel) stufe = BeuteSeltenheit::Selten;
+        const float pLeg = std::max(bw.legendaryChance * factor, 0.0f);
+        const float pEpi = std::max(bw.epicChance * factor, 0.0f);
+        const float pRare = std::max(bw.rareChance * factor, 0.0f);
+        const float roll = lootRng.unit();
+        if (roll < pLeg) rarity = LootRarity::Legendary;
+        else if (roll < pLeg + pEpi) rarity = LootRarity::Epic;
+        else if (roll < pLeg + pEpi + pRare) rarity = LootRarity::Rare;
         else return;
     }
 
-    Beute item;
-    item.ort = ort;
-    item.alter = 0.0f;
-    item.seltenheit = stufe;
-    // Leicht versetzen, damit Drops nicht exakt übereinander liegen, und sauber gegen Wände & Boden projizieren.
-    const float winkel = beuteRng.bereich(0.0f, 2.0f * PI);
-    const float versatz = garantiert ? 0.9f : 0.55f;
-    const Vec3 richtung{std::cos(winkel), 0.0f, std::sin(winkel)};
-    Vec3 ziel = ort + richtung * versatz;
-    const StrahlTreffer wand = physik_.strahl(ort + Vec3{0.0f, 0.45f, 0.0f}, richtung, versatz + 0.35f);
-    if (wand.getroffen) {
-        const float sicher = std::max(wand.entfernung - 0.35f, 0.0f);
-        ziel = ort + richtung * sicher;
+    LootDrop item;
+    item.pos = pos;
+    item.age = 0.0f;
+    item.rarity = rarity;
+    const float angle = lootRng.range(0.0f, 2.0f * PI);
+    const float offset = guaranteed ? 0.9f : 0.55f;
+    const Vec3 dir{std::cos(angle), 0.0f, std::sin(angle)};
+    Vec3 target = pos + dir * offset;
+    const RayHit wall = physics_.raycast(pos + Vec3{0.0f, 0.45f, 0.0f}, dir, offset + 0.35f);
+    if (wall.hit) {
+        const float safe = std::max(wall.distance - 0.35f, 0.0f);
+        target = pos + dir * safe;
     }
-    const StrahlTreffer boden = physik_.strahl(ziel + Vec3{0.0f, 1.2f, 0.0f}, Vec3{0.0f, -1.0f, 0.0f}, 4.5f);
-    if (boden.getroffen) {
-        ziel.y = boden.ort.y;
+    const RayHit ground = physics_.raycast(target + Vec3{0.0f, 1.2f, 0.0f}, Vec3{0.0f, -1.0f, 0.0f}, 4.5f);
+    if (ground.hit) {
+        target.y = ground.pos.y;
     } else {
-        const StrahlTreffer bodenFallback = physik_.strahl(ort + Vec3{0.0f, 1.2f, 0.0f}, Vec3{0.0f, -1.0f, 0.0f}, 4.5f);
-        ziel = ort;
-        if (bodenFallback.getroffen) ziel.y = bodenFallback.ort.y;
+        const RayHit groundFallback = physics_.raycast(pos + Vec3{0.0f, 1.2f, 0.0f}, Vec3{0.0f, -1.0f, 0.0f}, 4.5f);
+        target = pos;
+        if (groundFallback.hit) target.y = groundFallback.pos.y;
     }
-    item.ort = ziel;
+    item.pos = target;
 
-    switch (stufe) {
-    case BeuteSeltenheit::Selten:
-        item.art = BEUTE_BUFF_PANZER;
+    switch (rarity) {
+    case LootRarity::Rare:
+        item.kind = LOOT_BUFF_ARMOR;
         break;
-    case BeuteSeltenheit::Episch:
-        item.art = (beuteRng.ganzzahl(2) == 0) ? BEUTE_BUFF_TEMPO : BEUTE_BUFF_SCHADEN;
+    case LootRarity::Epic:
+        item.kind = (lootRng.nextInt(2) == 0) ? LOOT_BUFF_SPEED : LOOT_BUFF_DAMAGE;
         break;
-    case BeuteSeltenheit::Legendaer: {
-        static constexpr WaffenKlasse LEIH_POOL[] = {
-            WaffenKlasse::Sturmgewehr,
-            WaffenKlasse::Mp,
-            WaffenKlasse::Schrotflinte,
-            WaffenKlasse::Scharfschuetze,
-            WaffenKlasse::Lmg,
-            WaffenKlasse::Granatwerfer,
-            WaffenKlasse::Dmr,
-            WaffenKlasse::SturmgewehrLeise,
-            WaffenKlasse::Deagle,
-            WaffenKlasse::Aa12,
-            WaffenKlasse::P90,
-            WaffenKlasse::Vector,
-            WaffenKlasse::Armbrust,
-            WaffenKlasse::Rpg,
+    case LootRarity::Legendary: {
+        static constexpr WeaponClass LOAN_POOL[] = {
+            WeaponClass::AssaultRifle,
+            WeaponClass::Smg,
+            WeaponClass::Shotgun,
+            WeaponClass::Sniper,
+            WeaponClass::Lmg,
+            WeaponClass::GrenadeLauncher,
+            WeaponClass::Dmr,
+            WeaponClass::AssaultRifleSilenced,
+            WeaponClass::Deagle,
+            WeaponClass::Aa12,
+            WeaponClass::P90,
+            WeaponClass::Vector,
+            WeaponClass::Crossbow,
+            WeaponClass::Rpg,
         };
-        const WaffenKlasse kl = LEIH_POOL[beuteRng.ganzzahl(static_cast<std::uint32_t>(std::size(LEIH_POOL)))];
-        item.art = BEUTE_LEIHWAFFE;
-        item.waffe = static_cast<int>(kl);
-        item.saat = beuteRng.ganzzahl(0x7FFFFFFEu) + 1u;
+        const WeaponClass wk = LOAN_POOL[lootRng.nextInt(static_cast<std::uint32_t>(std::size(LOAN_POOL)))];
+        item.kind = LOOT_RENTAL_WEAPON;
+        item.weapon = static_cast<int>(wk);
+        item.seed = lootRng.nextInt(0x7FFFFFFEu) + 1u;
         break;
     }
-    case BeuteSeltenheit::Normal:
+    case LootRarity::Normal:
         return;
     }
 
-    z_.beute.push_back(item);
-    melde(EreignisArt::BeuteSelten, item.ort, 0.0f);
-    ereignisse_.back().wert = static_cast<int>(item.seltenheit);
-    if (koopAktiv_) ereignisse_.back().spieler = -1;
+    s_.loot.push_back(item);
+    emit(EventKind::LootRare, item.pos, 0.0f);
+    events_.back().value = static_cast<int>(item.rarity);
+    if (coopActive_) events_.back().player = -1;
 }
 
-bool Spiel::nimmBeuteItem(std::size_t index) {
-    if (index >= z_.beute.size()) return false;
-    SpielerZustand& s = z_.spieler;
-    if (s.tot || s.amBodenLiegt || s.ausgeblutet) return false;
+bool Game::pickUpLootItem(std::size_t index) {
+    if (index >= s_.loot.size()) return false;
+    PlayerState& s = s_.player;
+    if (s.dead || s.downed || s.bledOut) return false;
 
-    const Beute item = z_.beute[index];
-    const BeuteWerte& bw = werte_->beute;
+    const LootDrop item = s_.loot[index];
+    const LootValues& bw = values_->loot;
     int bonusXp = 0;
 
-    switch (item.art) {
-    case BEUTE_BUFF_PANZER: {
-        // Selten (Blau) — Titan-Platten: volle Weste + +2 Ersatzplatten.
-        s.panzerung = s.panzerungMax;
-        s.ersatzPlatten = std::min(s.ersatzPlatten + 2, werte_->panzer.ersatzMax + 2);
+    switch (item.kind) {
+    case LOOT_BUFF_ARMOR: {
+        s.armor = s.armorMax;
+        s.sparePlates = std::min(s.sparePlates + 2, values_->armor.maxSparePlates + 2);
         bonusXp = 25;
         break;
     }
-    case BEUTE_BUFF_TEMPO: {
-        // Episch (Lila) — Adrenalin: 45 s +20 % Lauftempo & schnelleres Nachladen.
-        s.buffTempoRest = std::max(s.buffTempoRest, bw.buffDauer);
-        s.buffMaske = static_cast<std::uint8_t>(s.buffMaske | BUFF_BIT_TEMPO);
+    case LOOT_BUFF_SPEED: {
+        s.buffSpeedRemaining = std::max(s.buffSpeedRemaining, bw.buffDuration);
+        s.buffMask = static_cast<std::uint8_t>(s.buffMask | BUFF_BIT_SPEED);
         bonusXp = 40;
         break;
     }
-    case BEUTE_BUFF_SCHADEN: {
-        // Episch (Lila) — Überladung: 45 s +25 % Waffenschaden.
-        s.buffSchadenRest = std::max(s.buffSchadenRest, bw.buffDauer);
-        s.buffMaske = static_cast<std::uint8_t>(s.buffMaske | BUFF_BIT_SCHADEN);
+    case LOOT_BUFF_DAMAGE: {
+        s.buffDamageRemaining = std::max(s.buffDamageRemaining, bw.buffDuration);
+        s.buffMask = static_cast<std::uint8_t>(s.buffMask | BUFF_BIT_DAMAGE);
         bonusXp = 40;
         break;
     }
-    case BEUTE_LEIHWAFFE: {
-        // Legendär (Gold) — Leih-Waffe: voll gemoddete High-Tier-Waffe für diese Welle (Original wird gesichert!).
-        const int klIdx = std::clamp(item.waffe, 0, WAFFEN_ANZAHL - 1);
-        const WaffenKlasse kl = static_cast<WaffenKlasse>(klIdx);
-        const int n = std::clamp(z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
-        const int aktVorher = std::clamp(z_.aktiveWaffe, 0, n - 1);
-        const int alteSchussNummer = z_.waffe.schussNummer;
-        syncWaffenZustand();
+    case LOOT_RENTAL_WEAPON: {
+        const int wkIdx = std::clamp(item.weapon, 0, WEAPON_COUNT - 1);
+        const WeaponClass wk = static_cast<WeaponClass>(wkIdx);
+        const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
+        const int prevActive = std::clamp(s_.activeWeapon, 0, n - 1);
+        const int oldShotNum = s_.weapon.shotNumber;
+        syncWeaponState();
 
-        int zielPlatz = aktVorher;
-        if (!p_.leihwaffeAktiv) {
-            // Beim ersten Aufnehmen die echte Original-Waffe inkl. Bau & Zustand sichern.
-            p_.gesicherteLeihWaffe = waffen_[static_cast<std::size_t>(aktVorher)];
-            p_.gesicherterLeihZustand = z_.waffenPlaetze[static_cast<std::size_t>(aktVorher)];
-            p_.gesicherteLeihKlasse = waffen_[static_cast<std::size_t>(aktVorher)].klasse;
-            p_.gesicherterLeihBau = loadout_.bauVon(p_.gesicherteLeihKlasse);
-            p_.leihwaffeAktiv = true;
-            p_.leihwaffePlatz = aktVorher;
+        int targetSlot = prevActive;
+        if (!p_.loanWeaponActive) {
+            p_.savedLoanWeapon = weapons_[static_cast<std::size_t>(prevActive)];
+            p_.savedLoanState = s_.weaponSlots[static_cast<std::size_t>(prevActive)];
+            p_.savedLoanKind = weapons_[static_cast<std::size_t>(prevActive)].weaponClass;
+            p_.savedLoanBuild = loadout_.buildOf(p_.savedLoanKind);
+            p_.loanWeaponActive = true;
+            p_.rentalWeaponSlot = prevActive;
         } else {
-            // Zweite Leih-Waffe überschreibt stets denselben Leih-Platz (nie eine zweite eigene Loadout-Waffe!).
-            zielPlatz = std::clamp(p_.leihwaffePlatz, 0, n - 1);
-            if (p_.hatLeihZielBau) {
-                loadout_.bauVon(p_.leihZielKlasse) = p_.gesicherterLeihZielBau;
-                p_.hatLeihZielBau = false;
+            targetSlot = std::clamp(p_.rentalWeaponSlot, 0, n - 1);
+            if (p_.hasLoanTargetBuild) {
+                loadout_.buildOf(p_.loanTargetKind) = p_.savedLoanTargetBuild;
+                p_.hasLoanTargetBuild = false;
             }
-            if (z_.aktiveWaffe != zielPlatz) {
-                z_.aktiveWaffe = zielPlatz;
+            if (s_.activeWeapon != targetSlot) {
+                s_.activeWeapon = targetSlot;
             }
         }
-        if (kl != p_.gesicherteLeihKlasse) {
-            p_.hatLeihZielBau = true;
-            p_.leihZielKlasse = kl;
-            p_.gesicherterLeihZielBau = loadout_.bauVon(kl);
+        if (wk != p_.savedLoanKind) {
+            p_.hasLoanTargetBuild = true;
+            p_.loanTargetKind = wk;
+            p_.savedLoanTargetBuild = loadout_.buildOf(wk);
         }
-        p_.leihwaffeLeerUhr = 0.0f;
-        p_.leihwaffeWelle = (z_.wellen.phase == WellenPhase::Pause || z_.wellen.phase == WellenPhase::Vorbereitung)
-                              ? (z_.wellen.welle + 1)
-                              : z_.wellen.welle;
+        p_.loanWeaponEmptyTimer = 0.0f;
+        p_.loanWeaponWave = (s_.waves.phase == WavePhase::Break || s_.waves.phase == WavePhase::Prep)
+                                ? (s_.waves.wave + 1)
+                                : s_.waves.wave;
 
-        const Bau leihBau = generiereLeihWaffeBau(*werte_, kl, item.saat);
-        WaffenWerte leihWaffe = berechneWaffe(*werte_, leihBau, kl);
-        leihWaffe.nachladezeit *= perk_.nachladeFaktor;
-        leihWaffe.nachladenLeer *= perk_.nachladeFaktor;
-        leihWaffe.sprintZuSchuss *= perk_.sprintZuSchussFaktor;
+        const Build loanBuild = generateRentalWeaponBuild(*values_, wk, item.seed);
+        WeaponValues loanWeapon = computeWeapon(*values_, loanBuild, wk);
+        loanWeapon.reloadTime *= perk_.reloadFactor;
+        loanWeapon.reloadEmpty *= perk_.reloadFactor;
+        loanWeapon.sprintToFire *= perk_.sprintToFireFactor;
 
-        // Nur das In-Match-Loadout-Abbild aktualisieren (gespeicherte builds.toml bleiben unberührt).
-        loadout_.bauVon(kl) = leihBau;
-        waffen_[static_cast<std::size_t>(zielPlatz)] = leihWaffe;
-        waffe_ = leihWaffe;
-        z_.waffenPlaetze[static_cast<std::size_t>(zielPlatz)] = volleWaffe(zielPlatz);
-        z_.waffenPlaetze[static_cast<std::size_t>(zielPlatz)].schussNummer = alteSchussNummer;
-        z_.waffe = z_.waffenPlaetze[static_cast<std::size_t>(zielPlatz)];
-        p_.nachladeRest = 0.0f;
-        z_.waffe.laedtNach = false;
-        z_.waffe.nachladeAnteil = 0.0f;
-        z_.waffe.unterlaufAktiv = false;
-        p_.wechselZiel = -1;
-        p_.wechselZeit = 0.0f;
-        p_.wechselDauer = 0.0f;
-        p_.wechselGetauscht = false;
-        s.wechselAnteil = 0.0f;
-        p_.pumpUhr = -1.0f;
-        p_.pumpGemeldet = false;
-        z_.waffe.pumpAnteil = 0.0f;
-        p_.schussUhr = 0.0f;
-        p_.schussWunsch = 0;
-        p_.schussImFeuerstoss = 0;
-        s.zielAnteil = 0.0f;
-        s.messerAusgeruestet = false;
-        s.messerStichArt = 0;
-        s.leihwaffePlatz = static_cast<std::uint8_t>(zielPlatz);
-        s.leihwaffeSaat = item.saat;
-        s.hatLeihwaffe = true;
-        p_.ePlattenSperre = true;
-        aktualisiereSpielerBuffs();
-        syncWaffenZustand();
+        loadout_.buildOf(wk) = loanBuild;
+        weapons_[static_cast<std::size_t>(targetSlot)] = loanWeapon;
+        weapon_ = loanWeapon;
+        s_.weaponSlots[static_cast<std::size_t>(targetSlot)] = fullWeapon(targetSlot);
+        s_.weaponSlots[static_cast<std::size_t>(targetSlot)].shotNumber = oldShotNum;
+        s_.weapon = s_.weaponSlots[static_cast<std::size_t>(targetSlot)];
+        p_.reloadRem = 0.0f;
+        s_.weapon.reloading = false;
+        s_.weapon.reloadRatio = 0.0f;
+        s_.weapon.underbarrelActive = false;
+        p_.switchTarget = -1;
+        p_.switchTime = 0.0f;
+        p_.switchDuration = 0.0f;
+        p_.switchSwapped = false;
+        s.swapRatio = 0.0f;
+        p_.pumpTimer = -1.0f;
+        p_.pumpReported = false;
+        s_.weapon.pumpRatio = 0.0f;
+        p_.shotTimer = 0.0f;
+        p_.shotQueued = 0;
+        p_.shotInBurst = 0;
+        s.adsRatio = 0.0f;
+        s.knifeEquipped = false;
+        s.knifeStabKind = 0;
+        s.rentalWeaponSlot = static_cast<std::uint8_t>(targetSlot);
+        s.rentalWeaponSeed = item.seed;
+        s.hasRentalWeapon = true;
+        p_.ePlateLock = true;
+        updatePlayerBuffs();
+        syncWeaponState();
         bonusXp = 60;
         break;
     }
@@ -577,793 +563,753 @@ bool Spiel::nimmBeuteItem(std::size_t index) {
         return false;
     }
 
-    z_.beute.erase(z_.beute.begin() + static_cast<std::ptrdiff_t>(index));
+    s_.loot.erase(s_.loot.begin() + static_cast<std::ptrdiff_t>(index));
     if (bonusXp > 0) {
-        z_.anzeige.xpGesamt += bonusXp;
-        z_.anzeige.xp.push_back({XpArt::Beute, bonusXp, 0.0f});
-        FortschrittsEreignis fe;
-        fe.art = FortschrittsEreignis::Art::TeamBonus;
-        fe.xp = bonusXp;
-        fe.welle = z_.wellen.welle;
-        fe.spieler = static_cast<std::int8_t>(aktiverSpieler_);
-        fortschritt_.push_back(fe);
+        s_.hud.xpTotal += bonusXp;
+        s_.hud.xp.push_back({XpKind::LootDrop, bonusXp, 0.0f});
+        ProgressEvent pe;
+        pe.kind = ProgressEvent::Kind::TeamBonus;
+        pe.xp = bonusXp;
+        pe.wave = s_.waves.wave;
+        pe.player = static_cast<std::int8_t>(activePlayer_);
+        progress_.push_back(pe);
     }
-    melde(EreignisArt::BeuteSelten, item.ort, 1.0f);
-    ereignisse_.back().wert = static_cast<int>(item.seltenheit);
+    emit(EventKind::LootRare, item.pos, 1.0f);
+    events_.back().value = static_cast<int>(item.rarity);
     return true;
 }
 
-void Spiel::gibLeihwaffeZurueck() {
-    if (!p_.leihwaffeAktiv) {
-        z_.spieler.hatLeihwaffe = false;
-        z_.spieler.leihwaffePlatz = 255;
-        z_.spieler.leihwaffeSaat = 0;
-        p_.leihwaffeLeerUhr = 0.0f;
+void Game::returnLoanWeapon() {
+    if (!p_.loanWeaponActive) {
+        s_.player.hasRentalWeapon = false;
+        s_.player.rentalWeaponSlot = 255;
+        s_.player.rentalWeaponSeed = 0;
+        p_.loanWeaponEmptyTimer = 0.0f;
         return;
     }
 
-    const int n = std::clamp(z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
-    const int platz = std::clamp(p_.leihwaffePlatz, 0, n - 1);
-    const int alteSchussNummer = z_.waffe.schussNummer;
+    const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
+    const int slot = std::clamp(p_.rentalWeaponSlot, 0, n - 1);
+    const int oldShotNum = s_.weapon.shotNumber;
 
-    // 1. Ursprüngliche Bau-Daten in loadout_ exakt wiederherstellen (inkl. Fremdklassen-Leihwaffe).
-    if (p_.hatLeihZielBau) {
-        loadout_.bauVon(p_.leihZielKlasse) = p_.gesicherterLeihZielBau;
-        p_.hatLeihZielBau = false;
+    if (p_.hasLoanTargetBuild) {
+        loadout_.buildOf(p_.loanTargetKind) = p_.savedLoanTargetBuild;
+        p_.hasLoanTargetBuild = false;
     }
-    loadout_.bauVon(p_.gesicherteLeihKlasse) = p_.gesicherterLeihBau;
+    loadout_.buildOf(p_.savedLoanKind) = p_.savedLoanBuild;
 
-    // 2. Original-Waffenwerte neu berechnen (damit Live-Reloads & Perks konsistent bleiben).
-    WaffenWerte origWaffe = berechneWaffe(*werte_, p_.gesicherterLeihBau, p_.gesicherteLeihKlasse);
-    origWaffe.nachladezeit *= perk_.nachladeFaktor;
-    origWaffe.nachladenLeer *= perk_.nachladeFaktor;
-    origWaffe.sprintZuSchuss *= perk_.sprintZuSchussFaktor;
+    WeaponValues origWeapon = computeWeapon(*values_, p_.savedLoanBuild, p_.savedLoanKind);
+    origWeapon.reloadTime *= perk_.reloadFactor;
+    origWeapon.reloadEmpty *= perk_.reloadFactor;
+    origWeapon.sprintToFire *= perk_.sprintToFireFactor;
 
-    // 3. Original-Waffenzustand wiederherstellen (gesicherte Munition, mindestens ein volles Magazin).
-    WaffenZustand origZ = p_.gesicherterLeihZustand;
-    if (origZ.klasse != static_cast<int>(p_.gesicherteLeihKlasse) || origZ.magazin <= 0) {
-        waffen_[static_cast<std::size_t>(platz)] = origWaffe;
-        origZ = volleWaffe(platz);
+    WeaponState origS = p_.savedLoanState;
+    if (origS.weaponClass != static_cast<int>(p_.savedLoanKind) || origS.magazine <= 0) {
+        weapons_[static_cast<std::size_t>(slot)] = origWeapon;
+        origS = fullWeapon(slot);
     } else {
-        origZ.munition = std::max(origZ.munition, origZ.magazin);
-        origZ.laedtNach = false;
-        origZ.nachladeAnteil = 0.0f;
-        origZ.unterlaufAktiv = false;
-        origZ.pumpAnteil = 0.0f;
+        origS.ammo = std::max(origS.ammo, origS.magazine);
+        origS.reloading = false;
+        origS.reloadRatio = 0.0f;
+        origS.underbarrelActive = false;
+        origS.pumpRatio = 0.0f;
     }
-    origZ.schussNummer = alteSchussNummer;
+    origS.shotNumber = oldShotNum;
 
-    // Sonderfall Koop Downed-Ersatzpistole auf Platz 1: gesicherte Sekundärwaffe aktualisieren, damit
-    // beendeBodenPistole() danach die echte Original-Waffe (nicht die Leih-Waffe!) wiederherstellt.
-    if (p_.downedErsatzPistoleAktiv && platz == 1) {
-        p_.gesicherteSekundaerWaffe = origWaffe;
-        p_.gesicherterSekundaerZustand = origZ;
+    if (p_.downedBackupPistolActive && slot == 1) {
+        p_.savedSecondaryWeapon = origWeapon;
+        p_.savedSecondaryState = origS;
     } else {
-        waffen_[static_cast<std::size_t>(platz)] = origWaffe;
-        z_.waffenPlaetze[static_cast<std::size_t>(platz)] = origZ;
-        if (z_.aktiveWaffe == platz) {
-            waffe_ = origWaffe;
-            z_.waffe = origZ;
-            p_.nachladeRest = 0.0f;
-            z_.waffe.laedtNach = false;
-            z_.waffe.nachladeAnteil = 0.0f;
-            z_.waffe.unterlaufAktiv = false;
-            p_.wechselZiel = -1;
-            p_.wechselZeit = 0.0f;
-            p_.wechselDauer = 0.0f;
-            p_.wechselGetauscht = false;
-            z_.spieler.wechselAnteil = 0.0f;
-            p_.pumpUhr = -1.0f;
-            p_.pumpGemeldet = false;
-            z_.waffe.pumpAnteil = 0.0f;
-            p_.schussUhr = 0.0f;
-            p_.schussWunsch = 0;
-            p_.schussImFeuerstoss = 0;
-            z_.spieler.zielAnteil = 0.0f;
+        weapons_[static_cast<std::size_t>(slot)] = origWeapon;
+        s_.weaponSlots[static_cast<std::size_t>(slot)] = origS;
+        if (s_.activeWeapon == slot) {
+            weapon_ = origWeapon;
+            s_.weapon = origS;
+            p_.reloadRem = 0.0f;
+            s_.weapon.reloading = false;
+            s_.weapon.reloadRatio = 0.0f;
+            s_.weapon.underbarrelActive = false;
+            p_.switchTarget = -1;
+            p_.switchTime = 0.0f;
+            p_.switchDuration = 0.0f;
+            p_.switchSwapped = false;
+            s_.player.swapRatio = 0.0f;
+            p_.pumpTimer = -1.0f;
+            p_.pumpReported = false;
+            s_.weapon.pumpRatio = 0.0f;
+            p_.shotTimer = 0.0f;
+            p_.shotQueued = 0;
+            p_.shotInBurst = 0;
+            s_.player.adsRatio = 0.0f;
         }
     }
 
-    p_.leihwaffeAktiv = false;
-    p_.leihwaffePlatz = 0;
-    p_.leihwaffeLeerUhr = 0.0f;
-    p_.leihwaffeWelle = 0;
-    z_.spieler.hatLeihwaffe = false;
-    z_.spieler.leihwaffePlatz = 255;
-    z_.spieler.leihwaffeSaat = 0;
+    p_.loanWeaponActive = false;
+    p_.rentalWeaponSlot = 0;
+    p_.loanWeaponEmptyTimer = 0.0f;
+    p_.loanWeaponWave = 0;
+    s_.player.hasRentalWeapon = false;
+    s_.player.rentalWeaponSlot = 255;
+    s_.player.rentalWeaponSeed = 0;
 
-    aktualisiereSpielerBuffs();
-    syncWaffenZustand();
-    melde(EreignisArt::WaffeZiehen, auge());
+    updatePlayerBuffs();
+    syncWeaponState();
+    emit(EventKind::WeaponDraw, eye());
 }
 
-void Spiel::aktualisiereSpielerBuffs() {
-    SpielerZustand& s = z_.spieler;
+void Game::updatePlayerBuffs() {
+    PlayerState& s = s_.player;
 
-    // Tod oder Am-Boden setzt laufenden Killstreak zurück.
-    if (s.tot || s.amBodenLiegt || s.ausgeblutet) {
+    if (s.dead || s.downed || s.bledOut) {
         if (s.killstreak > 0) {
-            setzeKillstreakZurueck();
+            resetKillstreak();
         }
-        if (s.tot) {
-            s.buffSchadenRest = 0.0f;
-            s.buffTempoRest = 0.0f;
-            s.overdriveRest = 0.0f;
-            s.buffMaske = 0;
+        if (s.dead) {
+            s.buffDamageRemaining = 0.0f;
+            s.buffSpeedRemaining = 0.0f;
+            s.overdriveRemaining = 0.0f;
+            s.buffMask = 0;
         }
     }
 
-    s.buffSchadenRest = std::max(s.buffSchadenRest - DT, 0.0f);
-    s.buffTempoRest = std::max(s.buffTempoRest - DT, 0.0f);
-    s.overdriveRest = std::max(s.overdriveRest - DT, 0.0f);
+    s.buffDamageRemaining = std::max(s.buffDamageRemaining - DT, 0.0f);
+    s.buffSpeedRemaining = std::max(s.buffSpeedRemaining - DT, 0.0f);
+    s.overdriveRemaining = std::max(s.overdriveRemaining - DT, 0.0f);
 
-    if (s.buffSchadenRest <= 0.0f) s.buffMaske = static_cast<std::uint8_t>(s.buffMaske & ~BUFF_BIT_SCHADEN);
-    else s.buffMaske = static_cast<std::uint8_t>(s.buffMaske | BUFF_BIT_SCHADEN);
+    if (s.buffDamageRemaining <= 0.0f) s.buffMask = static_cast<std::uint8_t>(s.buffMask & ~BUFF_BIT_DAMAGE);
+    else s.buffMask = static_cast<std::uint8_t>(s.buffMask | BUFF_BIT_DAMAGE);
 
-    if (s.buffTempoRest <= 0.0f) s.buffMaske = static_cast<std::uint8_t>(s.buffMaske & ~BUFF_BIT_TEMPO);
-    else s.buffMaske = static_cast<std::uint8_t>(s.buffMaske | BUFF_BIT_TEMPO);
+    if (s.buffSpeedRemaining <= 0.0f) s.buffMask = static_cast<std::uint8_t>(s.buffMask & ~BUFF_BIT_SPEED);
+    else s.buffMask = static_cast<std::uint8_t>(s.buffMask | BUFF_BIT_SPEED);
 
-    if (s.overdriveRest <= 0.0f) s.buffMaske = static_cast<std::uint8_t>(s.buffMaske & ~BUFF_BIT_OVERDRIVE);
-    else s.buffMaske = static_cast<std::uint8_t>(s.buffMaske | BUFF_BIT_OVERDRIVE);
+    if (s.overdriveRemaining <= 0.0f) s.buffMask = static_cast<std::uint8_t>(s.buffMask & ~BUFF_BIT_OVERDRIVE);
+    else s.buffMask = static_cast<std::uint8_t>(s.buffMask | BUFF_BIT_OVERDRIVE);
 
-    // Aktive Buff-Multiplikatoren sauber aus den unveränderten Basis-Waffenwerten ableiten.
-    const int akt = std::clamp(z_.aktiveWaffe, 0, MAX_WAFFEN_PLAETZE - 1);
-    const WaffenWerte& basis = waffen_[static_cast<std::size_t>(akt)];
-    float schadenMult = 1.0f;
-    float tempoMult = 1.0f;
-    float feuerrateMult = 1.0f;
-    if (s.overdriveRest > 0.0f) {
-        schadenMult = std::max(schadenMult, werte_->killstreaks.overdriveSchadenFaktor);
-        tempoMult = std::max(tempoMult, werte_->killstreaks.overdriveTempoFaktor);
-        feuerrateMult = std::max(feuerrateMult, werte_->killstreaks.overdriveFeuerrateFaktor);
+    const int active = std::clamp(s_.activeWeapon, 0, MAX_WEAPON_SLOTS - 1);
+    const WeaponValues& base = weapons_[static_cast<std::size_t>(active)];
+    float dmgMult = 1.0f;
+    float speedMult = 1.0f;
+    float rateMult = 1.0f;
+    if (s.overdriveRemaining > 0.0f) {
+        dmgMult = std::max(dmgMult, values_->killstreaks.overdriveDamageFactor);
+        speedMult = std::max(speedMult, values_->killstreaks.overdriveSpeedFactor);
+        rateMult = std::max(rateMult, values_->killstreaks.overdriveFireRateFactor);
     }
-    if (s.buffSchadenRest > 0.0f) {
-        schadenMult = std::max(schadenMult, werte_->beute.schadenBuffFaktor);
+    if (s.buffDamageRemaining > 0.0f) {
+        dmgMult = std::max(dmgMult, values_->loot.damageBuffFactor);
     }
-    if (s.buffTempoRest > 0.0f) {
-        tempoMult = std::max(tempoMult, werte_->beute.tempoBuffFaktor);
+    if (s.buffSpeedRemaining > 0.0f) {
+        speedMult = std::max(speedMult, values_->loot.speedBuffFactor);
     }
-    const KommandantVexWerte& kv = werte_->kommandantVex;
-    if (s.vexBuffWellen > 0 && s.vexBuffArt != VexBuffArt::Keiner) {
-        if (s.vexBuffArt == VexBuffArt::Schaden) schadenMult *= std::max(kv.buffSchadenFaktor, 1.0f);
-        else if (s.vexBuffArt == VexBuffArt::Tempo) tempoMult *= std::max(kv.buffTempoFaktor, 1.0f);
-        else if (s.vexBuffArt == VexBuffArt::Feuerrate) feuerrateMult *= std::max(kv.buffFeuerrateFaktor, 1.0f);
+    const CommanderVexValues& kv = values_->commanderVex;
+    if (s.vexBuffWaves > 0 && s.vexBuffKind != VexBuffKind::None) {
+        if (s.vexBuffKind == VexBuffKind::Damage) dmgMult *= std::max(kv.buffDamageFactor, 1.0f);
+        else if (s.vexBuffKind == VexBuffKind::Speed) speedMult *= std::max(kv.buffSpeedFactor, 1.0f);
+        else if (s.vexBuffKind == VexBuffKind::FireRate) rateMult *= std::max(kv.buffFireRateFactor, 1.0f);
     }
-    waffe_.schaden = basis.schaden * schadenMult;
-    waffe_.laufTempoFaktor = basis.laufTempoFaktor * tempoMult;
-    waffe_.feuerrate = basis.feuerrate * feuerrateMult;
+    weapon_.damage = base.damage * dmgMult;
+    weapon_.moveSpeedFactor = base.moveSpeedFactor * speedMult;
+    weapon_.fireRate = base.fireRate * rateMult;
 
-    // Adrenalin / Kampf-Overdrive / VEX-Nachlade-Buff beschleunigen auch das Nachladen.
-    if (z_.waffe.laedtNach && p_.nachladeRest > 0.0f) {
-        float nachladeFaktor = 1.0f;
-        if ((s.buffMaske & (BUFF_BIT_TEMPO | BUFF_BIT_OVERDRIVE)) != 0) {
-            nachladeFaktor *= std::clamp(werte_->beute.nachladeBuffFaktor, 0.45f, 1.0f);
+    if (s_.weapon.reloading && p_.reloadRem > 0.0f) {
+        float reloadFactor = 1.0f;
+        if ((s.buffMask & (BUFF_BIT_SPEED | BUFF_BIT_OVERDRIVE)) != 0) {
+            reloadFactor *= std::clamp(values_->loot.reloadBuffFactor, 0.45f, 1.0f);
         }
-        if (s.vexBuffWellen > 0 && s.vexBuffArt == VexBuffArt::Nachladen) {
-            nachladeFaktor *= std::clamp(kv.buffNachladeFaktor, 0.45f, 1.0f);
+        if (s.vexBuffWaves > 0 && s.vexBuffKind == VexBuffKind::Reload) {
+            reloadFactor *= std::clamp(kv.buffReloadFactor, 0.45f, 1.0f);
         }
-        if (nachladeFaktor < 0.999f) {
-            const float extraDt = DT * (1.0f / nachladeFaktor - 1.0f);
-            p_.nachladeRest = std::max(p_.nachladeRest - extraDt, 0.0f);
+        if (reloadFactor < 0.999f) {
+            const float extraDt = DT * (1.0f / reloadFactor - 1.0f);
+            p_.reloadRem = std::max(p_.reloadRem - extraDt, 0.0f);
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// 4. Killstreak-Belohnungen (UAV, Mörserschlag, Kampf-Overdrive) + [E]-Events
+// 4. Killstreak Rewards (UAV, Mortar Strike, Combat Overdrive) + [E] Events
 // ---------------------------------------------------------------------------
 
-void Spiel::bucheKillstreakKill() {
-    if (!karte_.wellen) return;
-    SpielerZustand& s = z_.spieler;
-    if (s.tot || s.amBodenLiegt || s.ausgeblutet) return;
+void Game::recordKillstreakKill() {
+    if (!map_.waves) return;
+    PlayerState& s = s_.player;
+    if (s.dead || s.downed || s.bledOut) return;
 
     ++s.killstreak;
-    const KillstreakWerte& ks = werte_->killstreaks;
+    const KillstreakValues& ks = values_->killstreaks;
 
-    // Bugfix 29.11.2026 (Ammar: „Obwohl die Kills erreicht sind, kann man sie nicht nutzen“): Früher ließ sich jede
-    // Killserie nur einmal pro Leben verdienen; im Solo also nur einmal pro Runde, danach stand der Platz für immer
-    // auf „5/5“. Jetzt wird ein Platz bei jedem Vielfachen seiner Kill-Zahl wieder bereit (UAV bei 5, 10, 15 …),
-    // solange man ihn nicht schon bereit hält. Die Anzeige rechnet dasselbe mit killstreakFortschritt().
-    for (int platz = 0; platz < KILLSTREAK_PLAETZE; ++platz) {
-        const KillstreakArt art = loadout_.killstreaks[static_cast<std::size_t>(platz)];
-        const int benoetigt = killstreakKills(ks, art);
-        const std::uint8_t bit = static_cast<std::uint8_t>(1u << platz);
-        if (benoetigt > 0 && s.killstreak % benoetigt == 0 && (s.streakBereitMaske & bit) == 0) {
-            s.streakBereitMaske = static_cast<std::uint8_t>(s.streakBereitMaske | bit);
-            melde(EreignisArt::KillstreakBereit, s.ort, 1.0f);
-            ereignisse_.back().wert = static_cast<int>(art) + 1;
+    for (int slot = 0; slot < KILLSTREAK_SLOTS; ++slot) {
+        const KillstreakKind kind = loadout_.killstreaks[static_cast<std::size_t>(slot)];
+        const int needed = killstreakKills(ks, kind);
+        const std::uint8_t bit = static_cast<std::uint8_t>(1u << slot);
+        if (needed > 0 && s.killstreak % needed == 0 && (s.streakReadyMask & bit) == 0) {
+            s.streakReadyMask = static_cast<std::uint8_t>(s.streakReadyMask | bit);
+            emit(EventKind::KillstreakReady, s.pos, 1.0f);
+            events_.back().value = static_cast<int>(kind) + 1;
         }
     }
 }
 
-void Spiel::setzeKillstreakZurueck() {
-    z_.spieler.killstreak = 0;
+void Game::resetKillstreak() {
+    s_.player.killstreak = 0;
 }
 
-void Spiel::aktualisiereMoerserZiel() {
-    SpielerZustand& s = z_.spieler;
-    if (!s.moerserZielt) {
-        s.moerserZielGueltig = false;
-        s.moerserDachBlockiert = false;
+void Game::updateMortarTarget() {
+    PlayerState& s = s_.player;
+    if (!s.mortarAiming) {
+        s.mortarTargetValid = false;
+        s.mortarRoofBlocked = false;
         return;
     }
-    const Vec3 blick = blickrichtung(s.gier, s.neigung);
-    const StrahlTreffer treffer = physik_.strahl(auge(), blick, 120.0f);
-    if (!treffer.getroffen || treffer.entfernung < 2.0f) {
-        s.moerserZielGueltig = false;
-        s.moerserDachBlockiert = false;
+    const Vec3 look = lookDirection(s.yaw, s.pitch);
+    const RayHit hit = physics_.raycast(eye(), look, 120.0f);
+    if (!hit.hit || hit.distance < 2.0f) {
+        s.mortarTargetValid = false;
+        s.mortarRoofBlocked = false;
         return;
     }
-    Vec3 ziel = treffer.ort;
-    // Bei steiler Wand/Container-Seite auf den Boden direkt davor projizieren.
-    if (treffer.normale.y < 0.45f) {
-        const Vec3 vorWand = treffer.ort + treffer.normale * 0.25f + Vec3{0.0f, 0.45f, 0.0f};
-        const StrahlTreffer boden = physik_.strahl(vorWand, Vec3{0.0f, -1.0f, 0.0f}, 24.0f);
-        if (boden.getroffen) ziel = boden.ort;
+    Vec3 target = hit.pos;
+    if (hit.normal.y < 0.45f) {
+        const Vec3 inFront = hit.pos + hit.normal * 0.25f + Vec3{0.0f, 0.45f, 0.0f};
+        const RayHit ground = physics_.raycast(inFront, Vec3{0.0f, -1.0f, 0.0f}, 24.0f);
+        if (ground.hit) target = ground.pos;
     }
-    s.moerserZielOrt = ziel;
-    s.moerserZielGueltig = true;
-    // Freier Himmel? Strahl gerade nach oben (50 m) prüft Hallen-/Bürodach & Überhänge.
-    const StrahlTreffer himmel = physik_.strahl(ziel + Vec3{0.0f, 0.35f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f}, 50.0f);
-    s.moerserDachBlockiert = himmel.getroffen;
+    s.mortarTargetPos = target;
+    s.mortarTargetValid = true;
+    const RayHit sky = physics_.raycast(target + Vec3{0.0f, 0.35f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f}, 50.0f);
+    s.mortarRoofBlocked = sky.hit;
 }
 
-void Spiel::bedieneKillstreaks(const Eingabe& e) {
-    if (!karte_.wellen) return;
-    SpielerZustand& s = z_.spieler;
-    if (s.tot || s.amBodenLiegt || s.ausgeblutet) {
-        s.moerserZielt = false;
-        s.moerserZielGueltig = false;
-        s.moerserDachBlockiert = false;
-        s.ksGeschuetz.sentryVorschau = false;
-        s.ksGeschuetz.vorschauFrei = false;
+void Game::handleKillstreaks(const Input& e) {
+    if (!map_.waves) return;
+    PlayerState& s = s_.player;
+    if (s.dead || s.downed || s.bledOut) {
+        s.mortarAiming = false;
+        s.mortarTargetValid = false;
+        s.mortarRoofBlocked = false;
+        s.ksTurret.sentryPreview = false;
+        s.ksTurret.previewClear = false;
         return;
     }
 
-    WellenZustand& wz = z_.wellen;
+    WaveState& ws = s_.waves;
 
-    // Leih-Waffe automatisch zurückgeben, sobald sie komplett leergeschossen ist (inkl. Unterlauf) —
-    // nach kurzem 0,4 s Übergang oder sofort bei leerem Abzug/Nachladeversuch.
-    if (p_.leihwaffeAktiv) {
-        const int n = std::clamp(z_.waffenAnzahl, 2, MAX_WAFFEN_PLAETZE);
-        const int lp = std::clamp(p_.leihwaffePlatz, 0, n - 1);
-        const WaffenZustand& lw = (z_.aktiveWaffe == lp) ? z_.waffe : z_.waffenPlaetze[static_cast<std::size_t>(lp)];
-        const bool hauptLeer = (lw.munition <= 0) && (lw.reserve == 0);
-        const bool unterlaufLeer =
-            (lw.unterlaufArt == 0) || (lw.unterlaufMunition <= 0 && lw.unterlaufReserve == 0);
-        if (hauptLeer && unterlaufLeer && !lw.laedtNach) {
-            p_.leihwaffeLeerUhr += DT;
-            const bool trockenVersuch =
-                (z_.aktiveWaffe == lp) && !s.messerAusgeruestet &&
-                (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_FEUERN) ||
-                 neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_NACHLADEN));
-            if (p_.leihwaffeLeerUhr >= 0.40f || trockenVersuch) {
-                gibLeihwaffeZurueck();
+    // Return loan weapon automatically once completely empty (including underbarrel).
+    if (p_.loanWeaponActive) {
+        const int n = std::clamp(s_.weaponCount, 2, MAX_WEAPON_SLOTS);
+        const int lp = std::clamp(p_.rentalWeaponSlot, 0, n - 1);
+        const WeaponState& lw = (s_.activeWeapon == lp) ? s_.weapon : s_.weaponSlots[static_cast<std::size_t>(lp)];
+        const bool mainEmpty = (lw.ammo <= 0) && (lw.reserve == 0);
+        const bool ubEmpty =
+            (lw.underbarrelKind == 0) || (lw.underbarrelAmmo <= 0 && lw.underbarrelReserve == 0);
+        if (mainEmpty && ubEmpty && !lw.reloading) {
+            p_.loanWeaponEmptyTimer += DT;
+            const bool dryAttempt =
+                (s_.activeWeapon == lp) && !s.knifeEquipped &&
+                (newlyPressed(e.buttons, p_.prevButtons, BTN_FIRE) ||
+                 newlyPressed(e.buttons, p_.prevButtons, BTN_RELOAD));
+            if (p_.loanWeaponEmptyTimer >= 0.40f || dryAttempt) {
+                returnLoanWeapon();
             }
         } else {
-            p_.leihwaffeLeerUhr = 0.0f;
+            p_.loanWeaponEmptyTimer = 0.0f;
         }
     }
 
-    // --- Event-Interaktionen ([E] für Nachschub-Kiste & seltene Beute / Leih-Waffen) ---
-    // 1) Nachschub-Kiste sichern ([E] gedrückt halten; hinter Koop-Aufheben).
-    bool hatEventInteraktion = false;
-    if (!s.kannAufheben && s.hebeAufZiel < 0 && wz.auftragAktiv && wz.auftragArt == MiniAuftragArt::Nachschub &&
-        abstandWaagerecht(s.ort, wz.auftragOrt) <= NACHSCHUB_REICHWEITE &&
-        std::fabs(s.ort.y - wz.auftragOrt.y) <= 2.2f) {
-        s.kannInteragieren = true;
-        s.interaktionArt = 3; // Nachschub-Kiste
-        hatEventInteraktion = true;
-        if ((e.tasten & TASTE_PLATTE) != 0) {
-            s.plattenAnteil = 0.0f; // kein Platten-Einsetzen während des Sicherns
-            p_.ePlattenSperre = true;
-            const float dauer = std::max(werte_->miniAuftrag.nachschubHalteDauer, 0.25f);
-            wz.auftragFortschritt = std::min(wz.auftragFortschritt + DT / dauer, 1.0f);
-            if (wz.auftragFortschritt >= 1.0f) {
-                const Vec3 kisteOrt = wz.auftragOrt;
-                wz.auftragAktiv = false;
-                wz.auftragErledigt = true;
-                wz.auftragFortschritt = 1.0f;
-                s.kannInteragieren = false;
-                s.interaktionArt = 0;
-                std::erase_if(z_.weltObjekte, [](const WeltObjekt& o) { return o.art == WeltObjektArt::NachschubKiste; });
+    // --- Event interactions ([E] for Supply Crate & rare loot / loan weapons) ---
+    bool hasEventInteraction = false;
+    if (!s.canRevive && s.revivingTarget < 0 && ws.contractActive && ws.contractKind == MiniContractKind::Supply &&
+        horizontalDistance(s.pos, ws.contractPos) <= SUPPLY_RANGE &&
+        std::fabs(s.pos.y - ws.contractPos.y) <= 2.2f) {
+        s.canInteract = true;
+        s.interactKind = 3;
+        hasEventInteraction = true;
+        if ((e.buttons & BTN_PLATE) != 0) {
+            s.plateRatio = 0.0f;
+            p_.ePlateLock = true;
+            const float dur = std::max(values_->miniContract.supplyHoldDuration, 0.25f);
+            ws.contractProgress = std::min(ws.contractProgress + DT / dur, 1.0f);
+            if (ws.contractProgress >= 1.0f) {
+                const Vec3 cratePos = ws.contractPos;
+                ws.contractActive = false;
+                ws.contractCompleted = true;
+                ws.contractProgress = 1.0f;
+                s.canInteract = false;
+                s.interactKind = 0;
+                std::erase_if(s_.worldObjects, [](const WorldObject& o) { return o.kind == WorldObjectKind::SupplyCrate; });
 
-                const int xp = std::max(werte_->miniAuftrag.nachschubXp, 0);
-                // Team-Belohnung: Munition & Panzerung auffüllen + Team-XP + garantierter Episch/Legendär-Drop!
-                auto fuelleSpielerNachschub = [&](SpielerZustand& ps, WaffenZustand& aktivW,
-                                                  std::array<WaffenZustand, ZUSTAND_WAFFEN_PLAETZE>& plaetze,
-                                                  WaffenZustand& ruhend, int aktivIdx, int waffenAnz,
-                                                  AnzeigeZustand& anz) {
-                    if (!ps.tot && !ps.ausgeblutet) {
-                        ps.panzerung = ps.panzerungMax;
-                        ps.ersatzPlatten =
-                            std::min(ps.ersatzPlatten + 2, std::max(ps.ersatzPlatten, werte_->panzer.ersatzMax));
-                        const int n = std::clamp(waffenAnz, 2, ZUSTAND_WAFFEN_PLAETZE);
-                        const int akt = std::clamp(aktivIdx, 0, n - 1);
-                        plaetze[static_cast<std::size_t>(akt)] = aktivW;
+                const int xp = std::max(values_->miniContract.supplyXp, 0);
+                auto refillPlayerSupply = [&](PlayerState& ps, WeaponState& activeW,
+                                              std::array<WeaponState, STATE_WEAPON_SLOTS>& slots,
+                                              WeaponState& stowed, int activeIdx, int wCount,
+                                              HudState& hud) {
+                    if (!ps.dead && !ps.bledOut) {
+                        ps.armor = ps.armorMax;
+                        ps.sparePlates =
+                            std::min(ps.sparePlates + 2, std::max(ps.sparePlates, values_->armor.maxSparePlates));
+                        const int n = std::clamp(wCount, 2, STATE_WEAPON_SLOTS);
+                        const int act = std::clamp(activeIdx, 0, n - 1);
+                        slots[static_cast<std::size_t>(act)] = activeW;
                         for (int k = 0; k < n; ++k) {
-                            WaffenZustand& wzk = plaetze[static_cast<std::size_t>(k)];
-                            wzk.munition = wzk.magazin;
-                            wzk.reserve = wzk.reserveMax;
-                            wzk.unterlaufMunition = wzk.unterlaufMagazin;
-                            wzk.unterlaufReserve = wzk.unterlaufReserveMax;
+                            WeaponState& wsk = slots[static_cast<std::size_t>(k)];
+                            wsk.ammo = wsk.magazine;
+                            wsk.reserve = wsk.reserveMax;
+                            wsk.underbarrelAmmo = wsk.underbarrelMag;
+                            wsk.underbarrelReserve = wsk.underbarrelReserveMax;
                         }
-                        aktivW = plaetze[static_cast<std::size_t>(akt)];
-                        ruhend = plaetze[static_cast<std::size_t>((akt + 1) % n)];
+                        activeW = slots[static_cast<std::size_t>(act)];
+                        stowed = slots[static_cast<std::size_t>((act + 1) % n)];
                     }
                     if (xp > 0) {
-                        anz.xpGesamt += xp;
-                        anz.xp.push_back({XpArt::Auftrag, xp, 0.0f});
+                        hud.xpTotal += xp;
+                        hud.xp.push_back({XpKind::Objective, xp, 0.0f});
                     }
                 };
-                if (!koopAktiv_) {
-                    fuelleSpielerNachschub(z_.spieler, z_.waffe, z_.waffenPlaetze, z_.ruhendeWaffe, z_.aktiveWaffe,
-                                           z_.waffenAnzahl, z_.anzeige);
+                if (!coopActive_) {
+                    refillPlayerSupply(s_.player, s_.weapon, s_.weaponSlots, s_.stowedWeapon, s_.activeWeapon,
+                                       s_.weaponCount, s_.hud);
                 } else {
-                    for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                        SpielerSlot& sl = slots_[static_cast<std::size_t>(p)];
-                        if (!sl.belegt) continue;
-                        if (p == aktiverSpieler_) {
-                            fuelleSpielerNachschub(z_.spieler, z_.waffe, z_.waffenPlaetze, z_.ruhendeWaffe,
-                                                   z_.aktiveWaffe, z_.waffenAnzahl, z_.anzeige);
+                    for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
+                        PlayerSlot& sl = slots_[static_cast<std::size_t>(p)];
+                        if (!sl.occupied) continue;
+                        if (p == activePlayer_) {
+                            refillPlayerSupply(s_.player, s_.weapon, s_.weaponSlots, s_.stowedWeapon,
+                                               s_.activeWeapon, s_.weaponCount, s_.hud);
                         } else {
-                            fuelleSpielerNachschub(sl.spieler, sl.waffeZustand, sl.waffenPlaetze, sl.ruhendeWaffe,
-                                                   sl.aktiveWaffe, sl.waffenAnzahl, sl.anzeige);
+                            refillPlayerSupply(sl.player, sl.weaponState, sl.weaponSlots, sl.stowedWeapon,
+                                               sl.activeWeapon, sl.weaponCount, sl.hud);
                         }
                     }
                 }
                 if (xp > 0) {
-                    FortschrittsEreignis fe;
-                    fe.art = FortschrittsEreignis::Art::TeamBonus;
-                    fe.xp = xp;
-                    fe.welle = wz.welle;
-                    fe.spieler = koopAktiv_ ? -1 : 0;
-                    fortschritt_.push_back(fe);
+                    ProgressEvent pe;
+                    pe.kind = ProgressEvent::Kind::TeamBonus;
+                    pe.xp = xp;
+                    pe.wave = ws.wave;
+                    pe.player = coopActive_ ? -1 : 0;
+                    progress_.push_back(pe);
                 }
-                melde(EreignisArt::AuftragErledigt, kisteOrt, static_cast<float>(xp));
-                ereignisse_.back().wert = static_cast<int>(MiniAuftragArt::Nachschub);
-                if (koopAktiv_) ereignisse_.back().spieler = -1;
-                erzeugeSelteneBeute(kisteOrt, true);
+                emit(EventKind::ContractComplete, cratePos, static_cast<float>(xp));
+                events_.back().value = static_cast<int>(MiniContractKind::Supply);
+                if (coopActive_) events_.back().player = -1;
+                spawnRareLoot(cratePos, true);
             }
         }
     }
 
-    // 2) Seltene Beute-Drops & Legendäre Leih-Waffe in Reichweite:
-    // Buff-Module per Drüberlaufen sofort aufnehmen; für [E] hat BEUTE_LEIHWAFFE stets Vorrang vor Buff-Drops.
-    if (!hatEventInteraktion && !s.kannAufheben && s.hebeAufZiel < 0 && !z_.beute.empty()) {
-        // Zuerst automatisches Aufheben von Buff-Drops beim Drüberlaufen.
-        for (std::size_t i = 0; i < z_.beute.size();) {
-            const Beute& b = z_.beute[i];
-            if (b.art >= BEUTE_BUFF_SCHADEN && b.art != BEUTE_LEIHWAFFE &&
-                std::fabs(b.ort.y - s.ort.y) <= 1.8f &&
-                abstandWaagerecht(b.ort, s.ort) <= BEUTE_LAUF_REICHWEITE) {
-                if (nimmBeuteItem(i)) continue;
+    if (!hasEventInteraction && !s.canRevive && s.revivingTarget < 0 && !s_.loot.empty()) {
+        for (std::size_t i = 0; i < s_.loot.size();) {
+            const LootDrop& l = s_.loot[i];
+            if (l.kind >= LOOT_BUFF_DAMAGE && l.kind != LOOT_RENTAL_WEAPON &&
+                std::fabs(l.pos.y - s.pos.y) <= 1.8f &&
+                horizontalDistance(l.pos, s.pos) <= LOOT_WALK_RANGE) {
+                if (pickUpLootItem(i)) continue;
             }
             ++i;
         }
 
-        // Danach [E]-Ziel suchen: Leih-Waffe wird immer bevorzugt, auch wenn ein Buff-Drop näher liegt.
-        int besteLeih = -1;
-        float besteLeihDist = BEUTE_INTERAKT_REICHWEITE;
-        int besterBuff = -1;
-        float besteBuffDist = BEUTE_INTERAKT_REICHWEITE;
-        for (std::size_t i = 0; i < z_.beute.size(); ++i) {
-            const Beute& b = z_.beute[i];
-            if (b.art < BEUTE_BUFF_SCHADEN) continue;
-            if (std::fabs(b.ort.y - s.ort.y) > 1.8f) continue;
-            const float d = abstandWaagerecht(b.ort, s.ort);
-            if (b.art == BEUTE_LEIHWAFFE) {
-                if (d < besteLeihDist) {
-                    besteLeihDist = d;
-                    besteLeih = static_cast<int>(i);
+        int bestLoan = -1;
+        float bestLoanDist = LOOT_INTERACT_RANGE;
+        int bestBuff = -1;
+        float bestBuffDist = LOOT_INTERACT_RANGE;
+        for (std::size_t i = 0; i < s_.loot.size(); ++i) {
+            const LootDrop& l = s_.loot[i];
+            if (l.kind < LOOT_BUFF_DAMAGE) continue;
+            if (std::fabs(l.pos.y - s.pos.y) > 1.8f) continue;
+            const float d = horizontalDistance(l.pos, s.pos);
+            if (l.kind == LOOT_RENTAL_WEAPON) {
+                if (d < bestLoanDist) {
+                    bestLoanDist = d;
+                    bestLoan = static_cast<int>(i);
                 }
-            } else if (d < besteBuffDist) {
-                besteBuffDist = d;
-                besterBuff = static_cast<int>(i);
+            } else if (d < bestBuffDist) {
+                bestBuffDist = d;
+                bestBuff = static_cast<int>(i);
             }
         }
-        const int zielIdx = (besteLeih >= 0) ? besteLeih : besterBuff;
-        if (zielIdx >= 0) {
-            if (!s.kannInteragieren) {
-                s.kannInteragieren = true;
-                s.interaktionArt = 4;
+        const int targetIdx = (bestLoan >= 0) ? bestLoan : bestBuff;
+        if (targetIdx >= 0) {
+            if (!s.canInteract) {
+                s.canInteract = true;
+                s.interactKind = 4;
             }
-            if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_PLATTE)) {
-                s.plattenAnteil = 0.0f;
-                p_.ePlattenSperre = true;
-                if (nimmBeuteItem(static_cast<std::size_t>(zielIdx))) {
-                    s.kannInteragieren = false;
-                    s.interaktionArt = 0;
+            if (newlyPressed(e.buttons, p_.prevButtons, BTN_PLATE)) {
+                s.plateRatio = 0.0f;
+                p_.ePlateLock = true;
+                if (pickUpLootItem(static_cast<std::size_t>(targetIdx))) {
+                    s.canInteract = false;
+                    s.interactKind = 0;
                 }
             }
         }
     }
 
-    // --- Killstreak-Aktivierung (Tasten 4 / 5 / 6, liest konfigurierte Plätze aus loadout_.killstreaks) ---
-    const KillstreakWerte& ks = werte_->killstreaks;
+    // --- Killstreak activation (keys 4 / 5 / 6) ---
+    const KillstreakValues& ks = values_->killstreaks;
 
-    auto aktiviereKillstreak = [&](KillstreakArt art) {
-        switch (art) {
-        case KillstreakArt::Uav: {
-            wz.uavRest = std::max(wz.uavRest, ks.uavDauer);
-            wz.uavBesitzer = static_cast<std::int8_t>(aktiverSpieler_);
-            // Kein XP fürs Auslösen (Ammar, 29.11.2026, Board #32); Kills geben Punkte und XP wie bisher.
-            // spieler = aktiverSpieler_ behalten (koop_server verteilt UavAktiv an alle Clients zur klaren Zuordnung).
-            melde(EreignisArt::UavAktiv, s.ort, ks.uavDauer);
+    auto activateKillstreak = [&](KillstreakKind kind) {
+        switch (kind) {
+        case KillstreakKind::Uav: {
+            ws.uavRemaining = std::max(ws.uavRemaining, ks.uavDuration);
+            ws.uavOwner = static_cast<std::int8_t>(activePlayer_);
+            emit(EventKind::UavActive, s.pos, ks.uavDuration);
             break;
         }
-        case KillstreakArt::Moerserschlag: {
-            const Vec3 ziel = s.moerserZielGueltig ? s.moerserZielOrt : [&]() {
-                const Vec3 blick = blickrichtung(s.gier, s.neigung);
-                const StrahlTreffer treffer = physik_.strahl(auge(), blick, 120.0f);
-                if (treffer.getroffen && treffer.entfernung >= 2.0f && blick.y < 0.45f) return treffer.ort;
-                return s.ort + normiert(waagerecht(blick)) * 18.0f;
+        case KillstreakKind::MortarStrike: {
+            const Vec3 target = s.mortarTargetValid ? s.mortarTargetPos : [&]() {
+                const Vec3 look = lookDirection(s.yaw, s.pitch);
+                const RayHit hit = physics_.raycast(eye(), look, 120.0f);
+                if (hit.hit && hit.distance >= 2.0f && look.y < 0.45f) return hit.pos;
+                return s.pos + normalized(horizontal(look)) * 18.0f;
             }();
 
-            const int salven = std::clamp(ks.moerserSalven, 1, static_cast<int>(MAX_MOERSER_ZIELE));
-            const float vorwarn = std::max(ks.moerserVorwarnung, 0.25f);
-            const float spreiz = salven > 1 ? std::max(ks.moerserDauer, 0.4f) / static_cast<float>(salven - 1) : 0.0f;
-            Zufall moerserRng = eventZufall(z_, ziel, 0xA4711E00ull);
-            for (int i = 0; i < salven && z_.moerserZiele.size() < MAX_MOERSER_ZIELE; ++i) {
-                Vec3 einschlag = ziel;
-                if (i > 0 && ks.moerserStreuung > 0.0f) {
-                    const float w = moerserRng.bereich(0.0f, 2.0f * PI);
-                    const float r = ks.moerserStreuung * std::sqrt(moerserRng.einheit());
-                    einschlag.x += std::cos(w) * r;
-                    einschlag.z += std::sin(w) * r;
+            const int salvos = std::clamp(ks.mortarSalvos, 1, static_cast<int>(MAX_MORTAR_TARGETS));
+            const float warn = std::max(ks.mortarWarning, 0.25f);
+            const float spread = salvos > 1 ? std::max(ks.mortarDuration, 0.4f) / static_cast<float>(salvos - 1) : 0.0f;
+            Random mortarRng = eventRng(s_, target, 0xA4711E00ull);
+            for (int i = 0; i < salvos && s_.mortarTargets.size() < MAX_MORTAR_TARGETS; ++i) {
+                Vec3 impact = target;
+                if (i > 0 && ks.mortarSpread > 0.0f) {
+                    const float a = mortarRng.range(0.0f, 2.0f * PI);
+                    const float r = ks.mortarSpread * std::sqrt(mortarRng.unit());
+                    impact.x += std::cos(a) * r;
+                    impact.z += std::sin(a) * r;
                 }
-                // Von oben nach unten projizieren (fällt auf Dach oder Boden).
-                const StrahlTreffer boden = physik_.strahl(Vec3{einschlag.x, einschlag.y + 32.0f, einschlag.z},
-                                                           Vec3{0.0f, -1.0f, 0.0f}, 64.0f);
-                if (boden.getroffen) einschlag.y = boden.ort.y;
+                const RayHit ground = physics_.raycast(Vec3{impact.x, impact.y + 32.0f, impact.z},
+                                                       Vec3{0.0f, -1.0f, 0.0f}, 64.0f);
+                if (ground.hit) impact.y = ground.pos.y;
 
-                MoerserZiel mz;
-                mz.ort = einschlag;
-                mz.rest = vorwarn + static_cast<float>(i) * spreiz;
-                mz.dauer = mz.rest;
-                mz.radius = std::max(ks.moerserRadius, 2.0f);
-                mz.besitzer = static_cast<std::int8_t>(aktiverSpieler_);
-                z_.moerserZiele.push_back(mz);
+                MortarTarget mt;
+                mt.pos = impact;
+                mt.remaining = warn + static_cast<float>(i) * spread;
+                mt.duration = mt.remaining;
+                mt.radius = std::max(ks.mortarRadius, 2.0f);
+                mt.owner = static_cast<std::int8_t>(activePlayer_);
+                s_.mortarTargets.push_back(mt);
             }
 
-            // Kein XP fürs Auslösen (Ammar, 29.11.2026, Board #32); Kills geben Punkte und XP wie bisher.
-            // spieler = aktiverSpieler_ behalten (koop_server verteilt MoerserAnflug an alle Clients).
-            melde(EreignisArt::MoerserAnflug, ziel, 1.0f);
+            emit(EventKind::MortarIncoming, target, 1.0f);
             break;
         }
-        case KillstreakArt::Overdrive: {
-            // Kampf-Overdrive gilt strikt persönlich für den auslösenden Spieler (kein Überschreiben von Mitspielern im Koop).
-            const float dauer = std::max(ks.overdriveDauer, 5.0f);
-            if (!s.tot && !s.ausgeblutet && !s.amBodenLiegt) {
-                s.buffMaske = static_cast<std::uint8_t>(s.buffMaske | BUFF_BIT_OVERDRIVE);
-                s.overdriveRest = std::max(s.overdriveRest, dauer);
-                z_.waffe.munition = std::max(z_.waffe.munition, z_.waffe.magazin);
-                z_.waffe.laedtNach = false;
-                z_.waffe.nachladeAnteil = 0.0f;
-                p_.nachladeRest = 0.0f;
-                syncWaffenZustand();
+        case KillstreakKind::Overdrive: {
+            const float dur = std::max(ks.overdriveDuration, 5.0f);
+            if (!s.dead && !s.bledOut && !s.downed) {
+                s.buffMask = static_cast<std::uint8_t>(s.buffMask | BUFF_BIT_OVERDRIVE);
+                s.overdriveRemaining = std::max(s.overdriveRemaining, dur);
+                s_.weapon.ammo = std::max(s_.weapon.ammo, s_.weapon.magazine);
+                s_.weapon.reloading = false;
+                s_.weapon.reloadRatio = 0.0f;
+                p_.reloadRem = 0.0f;
+                syncWeaponState();
             }
-            // Kein XP fürs Auslösen (Ammar, 29.11.2026, Board #32); Kills geben Punkte und XP wie bisher.
-            // spieler = aktiverSpieler_ behalten (Auslöser hört 2D-Aktivierung, Mitspieler nur gedämpft räumlich).
-            melde(EreignisArt::OverdriveAktiv, s.ort, dauer);
+            emit(EventKind::OverdriveActive, s.pos, dur);
             break;
         }
         default:
-            break; // neue Killserien laufen über aktiviereNeueKillserie (Grundgerüst 29.11.2026)
+            break;
         }
     };
 
-    static constexpr std::array<Taste, KILLSTREAK_PLAETZE> STREAK_TASTEN = {
-        TASTE_STREAK_1,
-        TASTE_STREAK_2,
-        TASTE_STREAK_3,
+    static constexpr std::array<InputButton, KILLSTREAK_SLOTS> STREAK_KEYS = {
+        BTN_STREAK_1,
+        BTN_STREAK_2,
+        BTN_STREAK_3,
     };
-    auto findeMoerserPlatz = [&]() -> int {
-        for (int platz = 0; platz < KILLSTREAK_PLAETZE; ++platz) {
-            if (loadout_.killstreaks[static_cast<std::size_t>(platz)] == KillstreakArt::Moerserschlag &&
-                (s.streakBereitMaske & static_cast<std::uint8_t>(1u << platz)) != 0) {
-                return platz;
+    auto findMortarSlot = [&]() -> int {
+        for (int slot = 0; slot < KILLSTREAK_SLOTS; ++slot) {
+            if (loadout_.killstreaks[static_cast<std::size_t>(slot)] == KillstreakKind::MortarStrike &&
+                (s.streakReadyMask & static_cast<std::uint8_t>(1u << slot)) != 0) {
+                return slot;
             }
         }
         return -1;
     };
-    auto beendeMoerserZielen = [&](float sperre) {
-        s.moerserZielt = false;
-        s.moerserZielGueltig = false;
-        s.moerserDachBlockiert = false;
-        if (sperre > 0.0f) p_.ausruestungSperre = std::max(p_.ausruestungSperre, sperre);
+    auto endMortarAiming = [&](float cooldown) {
+        s.mortarAiming = false;
+        s.mortarTargetValid = false;
+        s.mortarRoofBlocked = false;
+        if (cooldown > 0.0f) p_.equipmentCooldown = std::max(p_.equipmentCooldown, cooldown);
     };
 
-    if (s.empRest > 0.0f) {
-        if (s.moerserZielt) beendeMoerserZielen(0.0f);
-        s.ksGeschuetz.sentryVorschau = false;
-        s.ksGeschuetz.vorschauFrei = false;
+    if (s.empRemaining > 0.0f) {
+        if (s.mortarAiming) endMortarAiming(0.0f);
+        s.ksTurret.sentryPreview = false;
+        s.ksTurret.previewClear = false;
         return;
     }
 
-    // Grundgerüst 29.11.2026: Napalm-Zielgerät (Gruppe „luftschlag“) & Sentry-Aufstell-Modus (Gruppe „geschuetz“)
-    // haben Vorrang vor neuen Tasten (wie der Mörser).
-    if (!s.moerserZielt && ksLuftschlagZielen(e)) return;
-    if (!s.moerserZielt && !s.ksLuftschlag.napalmZielt && ksGeschuetzZielen(e)) return;
+    if (!s.mortarAiming && ksAirstrikeAiming(e)) return;
+    if (!s.mortarAiming && !s.ksAirstrike.napalmAiming && ksTurretAiming(e)) return;
 
-    if (s.moerserZielt) {
-        const int moerserPlatz = findeMoerserPlatz();
-        const bool beschaeftigt = s.klettert || p_.messerZeit >= 0.0f || s.granateInHand != 0 || s.plattenAnteil > 0.0f ||
-                                  s.stimAnteil > 0.0f || s.hebeAufAnteil > 0.0f;
-        if (moerserPlatz < 0 || beschaeftigt) {
-            beendeMoerserZielen(0.0f);
+    if (s.mortarAiming) {
+        const int mortarSlot = findMortarSlot();
+        const bool busy = s.mantling || p_.knifeTime >= 0.0f || s.grenadeInHand != 0 || s.plateRatio > 0.0f ||
+                          s.stimRatio > 0.0f || s.revivingRatio > 0.0f;
+        if (mortarSlot < 0 || busy) {
+            endMortarAiming(0.0f);
             return;
         }
-        aktualisiereMoerserZiel();
+        updateMortarTarget();
 
-        const bool abbrechen =
-            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_ZIELEN) ||
-            neuGedrueckt(e.tasten, p_.tastenVorher, STREAK_TASTEN[static_cast<std::size_t>(moerserPlatz)]) ||
-            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_1) ||
-            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_2) ||
-            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_3) ||
-            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_WECHSEL) ||
-            neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_WAFFE_MESSER);
-        if (abbrechen) {
-            beendeMoerserZielen(0.18f);
-            melde(EreignisArt::WaffeZiehen, auge());
+        const bool cancel =
+            newlyPressed(e.buttons, p_.prevButtons, BTN_AIM) ||
+            newlyPressed(e.buttons, p_.prevButtons, STREAK_KEYS[static_cast<std::size_t>(mortarSlot)]) ||
+            newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_1) ||
+            newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_2) ||
+            newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_3) ||
+            newlyPressed(e.buttons, p_.prevButtons, BTN_WEAPON_SWAP) ||
+            newlyPressed(e.buttons, p_.prevButtons, BTN_EQUIP_KNIFE);
+        if (cancel) {
+            endMortarAiming(0.18f);
+            emit(EventKind::WeaponDraw, eye());
             return;
         }
 
-        if (neuGedrueckt(e.tasten, p_.tastenVorher, TASTE_FEUERN) && s.moerserZielGueltig) {
-            s.streakBereitMaske = static_cast<std::uint8_t>(s.streakBereitMaske & ~(1u << moerserPlatz));
-            aktiviereKillstreak(KillstreakArt::Moerserschlag);
-            beendeMoerserZielen(0.25f);
+        if (newlyPressed(e.buttons, p_.prevButtons, BTN_FIRE) && s.mortarTargetValid) {
+            s.streakReadyMask = static_cast<std::uint8_t>(s.streakReadyMask & ~(1u << mortarSlot));
+            activateKillstreak(KillstreakKind::MortarStrike);
+            endMortarAiming(0.25f);
         }
         return;
     }
 
-    for (int platz = 0; platz < KILLSTREAK_PLAETZE; ++platz) {
-        const std::uint8_t bit = static_cast<std::uint8_t>(1u << platz);
-        if (neuGedrueckt(e.tasten, p_.tastenVorher, STREAK_TASTEN[static_cast<std::size_t>(platz)]) &&
-            (s.streakBereitMaske & bit) != 0) {
-            const KillstreakArt art = loadout_.killstreaks[static_cast<std::size_t>(platz)];
-            if (art == KillstreakArt::Moerserschlag) {
-                const bool frei = !s.klettert && p_.messerZeit < 0.0f && s.granateInHand == 0 &&
-                                  s.plattenAnteil <= 0.0f && s.stimAnteil <= 0.0f && s.hebeAufAnteil <= 0.0f;
-                if (frei) {
-                    s.moerserZielt = true;
-                    s.zielAnteil = 0.0f;
-                    z_.waffe.laedtNach = false;
-                    z_.waffe.nachladeAnteil = 0.0f;
-                    p_.wechselZiel = -1;
-                    s.wechselAnteil = 0.0f;
-                    aktualisiereMoerserZiel();
-                    melde(EreignisArt::WaffeZiehen, auge());
+    for (int slot = 0; slot < KILLSTREAK_SLOTS; ++slot) {
+        const std::uint8_t bit = static_cast<std::uint8_t>(1u << slot);
+        if (newlyPressed(e.buttons, p_.prevButtons, STREAK_KEYS[static_cast<std::size_t>(slot)]) &&
+            (s.streakReadyMask & bit) != 0) {
+            const KillstreakKind kind = loadout_.killstreaks[static_cast<std::size_t>(slot)];
+            if (kind == KillstreakKind::MortarStrike) {
+                const bool free = !s.mantling && p_.knifeTime < 0.0f && s.grenadeInHand == 0 &&
+                                  s.plateRatio <= 0.0f && s.stimRatio <= 0.0f && s.revivingRatio <= 0.0f;
+                if (free) {
+                    s.mortarAiming = true;
+                    s.adsRatio = 0.0f;
+                    s_.weapon.reloading = false;
+                    s_.weapon.reloadRatio = 0.0f;
+                    p_.switchTarget = -1;
+                    s.swapRatio = 0.0f;
+                    updateMortarTarget();
+                    emit(EventKind::WeaponDraw, eye());
                 }
                 break;
             }
-            // Grundgerüst 29.11.2026: die fünf neuen Killserien gehören den Feature-Gruppen.
-            if (static_cast<int>(art) >= static_cast<int>(KillstreakArt::StoerImpuls)) {
-                if (aktiviereNeueKillserie(art, platz)) {
-                    s.streakBereitMaske = static_cast<std::uint8_t>(s.streakBereitMaske & ~bit);
+            if (static_cast<int>(kind) >= static_cast<int>(KillstreakKind::JammerPulse)) {
+                if (activateNewKillstreak(kind, slot)) {
+                    s.streakReadyMask = static_cast<std::uint8_t>(s.streakReadyMask & ~bit);
                 }
                 break;
             }
-            s.streakBereitMaske = static_cast<std::uint8_t>(s.streakBereitMaske & ~bit);
-            aktiviereKillstreak(art);
+            s.streakReadyMask = static_cast<std::uint8_t>(s.streakReadyMask & ~bit);
+            activateKillstreak(kind);
         }
     }
 }
 
-bool Spiel::aktiviereNeueKillserie(KillstreakArt art, int platz) {
-    switch (art) {
-    case KillstreakArt::StoerImpuls:
-    case KillstreakArt::Napalm:
-        return ksLuftschlagAktiviere(art, platz);
-    case KillstreakArt::SpielerSentry:
-    case KillstreakArt::JaegerDrohnen:
-        return ksGeschuetzAktiviere(art, platz);
-    case KillstreakArt::JuggernautAnzug:
-        return ksJuggernautAktiviere(art, platz);
+bool Game::activateNewKillstreak(KillstreakKind kind, int slot) {
+    switch (kind) {
+    case KillstreakKind::JammerPulse:
+    case KillstreakKind::Napalm:
+        return ksAirstrikeActivate(kind, slot);
+    case KillstreakKind::PlayerSentry:
+    case KillstreakKind::HunterDrones:
+        return ksTurretActivate(kind, slot);
+    case KillstreakKind::JuggernautSuit:
+        return ksJuggernautActivate(kind, slot);
     default:
         return false;
     }
 }
 
-void Spiel::bewegeMoerser() {
-    if (!z_.moerserZiele.empty()) {
-        const KillstreakWerte& ks = werte_->killstreaks;
-        const float vorwarn = std::max(ks.moerserVorwarnung, 0.25f);
+void Game::moveMortar() {
+    if (!s_.mortarTargets.empty()) {
+        const KillstreakValues& ks = values_->killstreaks;
+        const float warn = std::max(ks.mortarWarning, 0.25f);
 
-        for (std::size_t i = 0; i < z_.moerserZiele.size();) {
-            MoerserZiel& mz = z_.moerserZiele[i];
-            const float vorher = mz.rest;
-            mz.rest -= DT;
+        for (std::size_t i = 0; i < s_.mortarTargets.size();) {
+            MortarTarget& mt = s_.mortarTargets[i];
+            const float prev = mt.remaining;
+            mt.remaining -= DT;
 
-            // Pfeifton kurz vor Einschlag melden (Besitzer behalten: 0..9 = Spieler, -1 = Kommandant VEX).
-            if (vorher > vorwarn && mz.rest <= vorwarn) {
-                melde(EreignisArt::MoerserAnflug, mz.ort, 0.85f);
-                ereignisse_.back().spieler = mz.besitzer;
+            if (prev > warn && mt.remaining <= warn) {
+                emit(EventKind::MortarIncoming, mt.pos, 0.85f);
+                events_.back().player = mt.owner;
             }
 
-            if (mz.rest > 0.0f) {
+            if (mt.remaining > 0.0f) {
                 ++i;
                 continue;
             }
 
-            const MoerserZiel treffer = mz;
-            z_.moerserZiele.erase(z_.moerserZiele.begin() + static_cast<std::ptrdiff_t>(i));
+            const MortarTarget hit = mt;
+            s_.mortarTargets.erase(s_.mortarTargets.begin() + static_cast<std::ptrdiff_t>(i));
 
-            // Einschlag dem auslösenden Spieler (oder Kommandant VEX bei besitzer < 0) zuordnen.
-            if (treffer.besitzer < 0) {
-                const KommandantVexWerte& kv = werte_->kommandantVex;
-                float sf = (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::OhneRegeneration)
-                               ? werte_->wellenRisiko.ohneRegenSchadenFaktor
+            if (hit.owner < 0) {
+                const CommanderVexValues& kv = values_->commanderVex;
+                float sf = (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen)
+                               ? values_->waveRisk.noRegenDamageFactor
                                : 1.0f;
-                if (z_.wellen.hardcore) sf *= werte_->hardcore.gegnerSchadenFaktor;
-                const float rad = treffer.radius > 0.0f ? treffer.radius : kv.moerserRadius;
-                const std::size_t evStart = ereignisse_.size();
+                if (s_.waves.hardcore) sf *= values_->hardcore.enemyDamageFactor;
+                const float rad = hit.radius > 0.0f ? hit.radius : kv.mortarRadius;
+                const std::size_t evStart = events_.size();
                 {
-                    const QuellenWahl quelle(quelle_, {KillQuelle::Sonstiges, -1});
-                    explodiere(treffer.ort + Vec3{0.0f, 0.25f, 0.0f}, rad, kv.moerserSchaden * sf, 1.0f, true);
+                    const SourceScope source(source_, {KillSource::Other, -1});
+                    explode(hit.pos + Vec3{0.0f, 0.25f, 0.0f}, rad, kv.mortarDamage * sf, 1.0f, true);
                 }
-                for (std::size_t k = evStart; k < ereignisse_.size(); ++k) {
-                    if (ereignisse_[k].art == EreignisArt::Explosion) {
-                        ereignisse_[k].wert = EXPLOSION_MOERSER;
-                        if (koopAktiv_) ereignisse_[k].spieler = -1;
+                for (std::size_t k = evStart; k < events_.size(); ++k) {
+                    if (events_[k].kind == EventKind::Explosion) {
+                        events_[k].value = EXPLOSION_MORTAR;
+                        if (coopActive_) events_[k].player = -1;
                         break;
                     }
                 }
-                melde(EreignisArt::MoerserEinschlag, treffer.ort, rad);
-                if (koopAktiv_) ereignisse_.back().spieler = -1;
+                emit(EventKind::MortarImpact, hit.pos, rad);
+                if (coopActive_) events_.back().player = -1;
             } else {
-                const SpielerKontextWechsel kontext(*this, treffer.besitzer);
+                const PlayerContextScope ctx(*this, hit.owner);
 
-                const std::size_t evStart = ereignisse_.size();
+                const std::size_t evStart = events_.size();
                 {
-                    const QuellenWahl quelle(quelle_, {KillQuelle::Killstreak, static_cast<int>(KillstreakArt::Moerserschlag)});
-                    explodiere(treffer.ort + Vec3{0.0f, 0.25f, 0.0f}, treffer.radius, ks.moerserSchaden, 0.15f, false);
+                    const SourceScope source(source_, {KillSource::Killstreak, static_cast<int>(KillstreakKind::MortarStrike)});
+                    explode(hit.pos + Vec3{0.0f, 0.25f, 0.0f}, hit.radius, ks.mortarDamage, 0.15f, false);
                 }
-                // Explosions-Quelle sauber auf EXPLOSION_MOERSER markieren.
-                for (std::size_t k = evStart; k < ereignisse_.size(); ++k) {
-                    if (ereignisse_[k].art == EreignisArt::Explosion) {
-                        ereignisse_[k].wert = EXPLOSION_MOERSER;
+                for (std::size_t k = evStart; k < events_.size(); ++k) {
+                    if (events_[k].kind == EventKind::Explosion) {
+                        events_[k].value = EXPLOSION_MORTAR;
                         break;
                     }
                 }
-                melde(EreignisArt::MoerserEinschlag, treffer.ort, treffer.radius);
-                ereignisse_.back().spieler = treffer.besitzer;
+                emit(EventKind::MortarImpact, hit.pos, hit.radius);
+                events_.back().player = hit.owner;
             }
         }
     }
 
-    // Alle Kills dieses Takts (Waffe, Messer, Granaten, Fässer, Mörser) VOR steuereWellen() auswerten,
-    // damit auch der allerletzte Kill einer Welle Spezial-Wellen-XP, HVT-Erfolg, Killstreak & Beute sauber auslöst!
-    if (!karte_.wellen) return;
-    if (z_.wellen.auftragAktiv && z_.wellen.auftragArt == MiniAuftragArt::Hvt &&
-        z_.wellen.auftragZielIndex >= 0 &&
-        static_cast<std::size_t>(z_.wellen.auftragZielIndex) < z_.soldaten.size() &&
-        !z_.soldaten[static_cast<std::size_t>(z_.wellen.auftragZielIndex)].lebt) {
-        pruefeHvtKill(static_cast<std::size_t>(z_.wellen.auftragZielIndex));
+    if (!map_.waves) return;
+    if (s_.waves.contractActive && s_.waves.contractKind == MiniContractKind::Hvt &&
+        s_.waves.contractTargetIndex >= 0 &&
+        static_cast<std::size_t>(s_.waves.contractTargetIndex) < s_.soldiers.size() &&
+        !s_.soldiers[static_cast<std::size_t>(s_.waves.contractTargetIndex)].alive) {
+        checkHvtKill(static_cast<std::size_t>(s_.waves.contractTargetIndex));
     }
 
     struct KillInfo {
-        Vec3 ort;
-        std::int8_t spieler = 0;
-        bool zaehltFuerSerie = true;
+        Vec3 pos;
+        std::int8_t player = 0;
+        bool countsForStreak = true;
     };
-    std::vector<KillInfo> taktKills;
-    for (const Ereignis& ev : ereignisse_) {
-        if (ev.art == EreignisArt::Kill) {
-            taktKills.push_back({ev.ort, ev.spieler, true});
+    std::vector<KillInfo> tickKills;
+    for (const Event& ev : events_) {
+        if (ev.kind == EventKind::Kill) {
+            tickKills.push_back({ev.pos, ev.player, true});
         }
     }
-    if (taktKills.empty()) return;
-    // Kills durch Killserien selbst (Mörserschlag; später Geschütz, Drohnen, Napalm …) zählen nicht für die Serie,
-    // seit Killserien wiederkehren (Bugfix 29.11.2026): sonst lädt sich z. B. ein Mörserschlag selbst wieder auf.
-    // Jedes Kill-Ereignis hat genau ein Fortschritts-Ereignis „Kill“ in derselben Reihenfolge (Spiel::schadeSoldat).
+    if (tickKills.empty()) return;
     {
         std::size_t k = 0;
-        for (const FortschrittsEreignis& fe : fortschritt_) {
-            if (fe.art != FortschrittsEreignis::Art::Kill) continue;
-            if (k < taktKills.size() && fe.quelle == KillQuelle::Killstreak) taktKills[k].zaehltFuerSerie = false;
+        for (const ProgressEvent& pe : progress_) {
+            if (pe.kind != ProgressEvent::Kind::Kill) continue;
+            if (k < tickKills.size() && pe.source == KillSource::Killstreak) tickKills[k].countsForStreak = false;
             ++k;
         }
     }
 
-    for (const KillInfo& ki : taktKills) {
-        if (!ki.zaehltFuerSerie) {
-            // keine Serie, aber Beute wie jeder andere Kill
-        } else if (!koopAktiv_) {
-            bucheKillstreakKill();
-        } else if (ki.spieler >= 0 && ki.spieler < MAX_KOOP_SPIELER &&
-                   slots_[static_cast<std::size_t>(ki.spieler)].belegt) {
-            const SpielerKontextWechsel kontext(*this, ki.spieler);
-            bucheKillstreakKill();
+    for (const KillInfo& ki : tickKills) {
+        if (!ki.countsForStreak) {
+            // no streak, but loot like any other kill
+        } else if (!coopActive_) {
+            recordKillstreakKill();
+        } else if (ki.player >= 0 && ki.player < MAX_COOP_PLAYERS &&
+                   slots_[static_cast<std::size_t>(ki.player)].occupied) {
+            const PlayerContextScope ctx(*this, ki.player);
+            recordKillstreakKill();
         }
-        erzeugeSelteneBeute(ki.ort, false);
+        spawnRareLoot(ki.pos, false);
     }
 
-    const float spBonus = spezialWelleXpBonus();
+    const float spBonus = specialWaveXpBonus();
     if (spBonus > 0.0f) {
-        for (FortschrittsEreignis& fe : fortschritt_) {
-            if (fe.art != FortschrittsEreignis::Art::Kill || fe.xp <= 0) continue;
-            const int extra = static_cast<int>(std::lround(static_cast<float>(fe.xp) * spBonus));
+        for (ProgressEvent& pe : progress_) {
+            if (pe.kind != ProgressEvent::Kind::Kill || pe.xp <= 0) continue;
+            const int extra = static_cast<int>(std::lround(static_cast<float>(pe.xp) * spBonus));
             if (extra <= 0) continue;
-            fe.xp += extra;
-            if (!koopAktiv_) {
-                z_.anzeige.xpGesamt += extra;
-                z_.anzeige.xp.push_back({XpArt::Auftrag, extra, 0.0f});
-            } else if (fe.spieler >= 0 && fe.spieler < MAX_KOOP_SPIELER &&
-                       slots_[static_cast<std::size_t>(fe.spieler)].belegt) {
-                SpielerSlot& sl = slots_[static_cast<std::size_t>(fe.spieler)];
-                sl.anzeige.xpGesamt += extra;
-                sl.anzeige.xp.push_back({XpArt::Auftrag, extra, 0.0f});
+            pe.xp += extra;
+            if (!coopActive_) {
+                s_.hud.xpTotal += extra;
+                s_.hud.xp.push_back({XpKind::Objective, extra, 0.0f});
+            } else if (pe.player >= 0 && pe.player < MAX_COOP_PLAYERS &&
+                       slots_[static_cast<std::size_t>(pe.player)].occupied) {
+                PlayerSlot& sl = slots_[static_cast<std::size_t>(pe.player)];
+                sl.hud.xpTotal += extra;
+                sl.hud.xp.push_back({XpKind::Objective, extra, 0.0f});
             }
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// 5. Deterministische Test-Setter für Tests & Prüfbilder
+// 5. Deterministic Test Setters for Tests & Verification Screenshots
 // ---------------------------------------------------------------------------
 
-void Spiel::testSetzeSpezialWelle(SpezialWelle vorschau, SpezialWelle aktiv) {
-    z_.wellen.spezialVorschau = vorschau;
-    z_.wellen.spezialAktiv = aktiv;
-    if (aktiv != SpezialWelle::Keine) {
-        letzteSpezialWelle_ = aktiv;
-        if (z_.wellen.seitWellenStart < 2.0f) z_.wellen.seitWellenStart = 2.0f;
+void Game::testSetSpecialWave(SpecialWave preview, SpecialWave active) {
+    s_.waves.specialPreview = preview;
+    s_.waves.specialActive = active;
+    if (active != SpecialWave::None) {
+        lastSpecialWave_ = active;
+        if (s_.waves.sinceWaveStart < 2.0f) s_.waves.sinceWaveStart = 2.0f;
     }
 }
 
-void Spiel::testSetzeMiniAuftrag(MiniAuftragArt art, Vec3 ort, int zielIndex, float rest) {
-    WellenZustand& wz = z_.wellen;
-    wz.auftragArt = art;
-    wz.auftragAktiv = (art != MiniAuftragArt::Keiner);
-    wz.auftragErledigt = false;
-    wz.auftragOrt = ort;
-    wz.auftragZielIndex = zielIndex;
-    wz.auftragRest = std::max(rest, 0.0f);
-    wz.auftragDauer = std::max(rest, 1.0f);
-    wz.auftragFortschritt = 0.0f;
-    auftragFuerWelleGestartet_ = (art != MiniAuftragArt::Keiner);
+void Game::testSetMiniObjective(MiniContractKind kind, Vec3 pos, int targetIndex, float remaining) {
+    WaveState& ws = s_.waves;
+    ws.contractKind = kind;
+    ws.contractActive = (kind != MiniContractKind::None);
+    ws.contractCompleted = false;
+    ws.contractPos = pos;
+    ws.contractTargetIndex = targetIndex;
+    ws.contractRemaining = std::max(remaining, 0.0f);
+    ws.contractDuration = std::max(remaining, 1.0f);
+    ws.contractProgress = 0.0f;
+    objectiveStartedForWave_ = (kind != MiniContractKind::None);
 
-    std::erase_if(z_.weltObjekte, [](const WeltObjekt& o) { return o.art == WeltObjektArt::NachschubKiste; });
-    if (art == MiniAuftragArt::Hvt && zielIndex >= 0 && static_cast<std::size_t>(zielIndex) < z_.soldaten.size()) {
-        SoldatZustand& hvt = z_.soldaten[static_cast<std::size_t>(zielIndex)];
-        if (hvt.lebt) {
-            const float faktor = std::max(werte_->miniAuftrag.hvtHpFaktor, 1.0f);
-            hvt.gesundheit *= faktor;
-            soldaten_[static_cast<std::size_t>(zielIndex)].maxGesundheit =
-                std::max(soldaten_[static_cast<std::size_t>(zielIndex)].maxGesundheit * faktor, hvt.gesundheit);
-            hvt.maxGesundheit = soldaten_[static_cast<std::size_t>(zielIndex)].maxGesundheit;
-            hvt.helm = true;
-            soldaten_[static_cast<std::size_t>(zielIndex)].helmRest =
-                std::max(soldaten_[static_cast<std::size_t>(zielIndex)].helmRest, werte_->gepanzerter.helm);
-            wz.auftragOrt = hvt.figur.pos;
+    std::erase_if(s_.worldObjects, [](const WorldObject& o) { return o.kind == WorldObjectKind::SupplyCrate; });
+    if (kind == MiniContractKind::Hvt && targetIndex >= 0 && static_cast<std::size_t>(targetIndex) < s_.soldiers.size()) {
+        SoldierState& hvt = s_.soldiers[static_cast<std::size_t>(targetIndex)];
+        if (hvt.alive) {
+            const float factor = std::max(values_->miniContract.hvtHpFactor, 1.0f);
+            hvt.health *= factor;
+            soldiers_[static_cast<std::size_t>(targetIndex)].maxHealth =
+                std::max(soldiers_[static_cast<std::size_t>(targetIndex)].maxHealth * factor, hvt.health);
+            hvt.maxHealth = soldiers_[static_cast<std::size_t>(targetIndex)].maxHealth;
+            hvt.helmet = true;
+            soldiers_[static_cast<std::size_t>(targetIndex)].helmetRem =
+                std::max(soldiers_[static_cast<std::size_t>(targetIndex)].helmetRem, values_->armored.helmet);
+            ws.contractPos = hvt.figure.pos;
         }
-    } else if (art == MiniAuftragArt::Nachschub && z_.weltObjekte.size() < MAX_WELT_OBJEKTE) {
-        WeltObjekt kiste;
-        kiste.art = WeltObjektArt::NachschubKiste;
-        kiste.besitzer = -1;
-        kiste.ort = ort;
-        kiste.alter = 3.0f; // gelandet für saubere Screenshots
-        kiste.dauer = wz.auftragDauer;
-        kiste.ladungen = 1;
-        z_.weltObjekte.push_back(kiste);
+    } else if (kind == MiniContractKind::Supply && s_.worldObjects.size() < MAX_WORLD_OBJECTS) {
+        WorldObject crate;
+        crate.kind = WorldObjectKind::SupplyCrate;
+        crate.owner = -1;
+        crate.pos = pos;
+        crate.age = 3.0f;
+        crate.duration = ws.contractDuration;
+        crate.charges = 1;
+        s_.worldObjects.push_back(crate);
     }
 }
 
-void Spiel::testAktiviereMoerserZiel(float feldLadung) {
-    int moerserPlatz = 1;
-    for (int platz = 0; platz < KILLSTREAK_PLAETZE; ++platz) {
-        if (loadout_.killstreaks[static_cast<std::size_t>(platz)] == KillstreakArt::Moerserschlag) {
-            moerserPlatz = platz;
+void Game::testActivateMortarTarget(float fieldCharge) {
+    int mortarSlot = 1;
+    for (int slot = 0; slot < KILLSTREAK_SLOTS; ++slot) {
+        if (loadout_.killstreaks[static_cast<std::size_t>(slot)] == KillstreakKind::MortarStrike) {
+            mortarSlot = slot;
             break;
         }
     }
-    z_.spieler.streakBereitMaske = static_cast<std::uint8_t>(z_.spieler.streakBereitMaske | (1u << moerserPlatz));
-    z_.spieler.moerserZielt = true;
-    aktualisiereMoerserZiel();
-    if (feldLadung >= 0.0f) {
-        z_.spieler.feldLadung = std::clamp(feldLadung, 0.0f, 1.0f);
+    s_.player.streakReadyMask = static_cast<std::uint8_t>(s_.player.streakReadyMask | (1u << mortarSlot));
+    s_.player.mortarAiming = true;
+    updateMortarTarget();
+    if (fieldCharge >= 0.0f) {
+        s_.player.fieldCharge = std::clamp(fieldCharge, 0.0f, 1.0f);
     }
 }
 

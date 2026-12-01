@@ -17,9 +17,9 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
-using SockTyp = SOCKET;
-inline constexpr SockTyp UNGUELTIG_SOCK = INVALID_SOCKET;
-inline void schliesseSock(SockTyp s) { closesocket(s); }
+using SockType = SOCKET;
+inline constexpr SockType INVALID_SOCK = INVALID_SOCKET;
+inline void closeSock(SockType s) { closesocket(s); }
 inline constexpr int SEND_FLAGS = 0;
 #else
 #include <arpa/inet.h>
@@ -28,9 +28,9 @@ inline constexpr int SEND_FLAGS = 0;
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
-using SockTyp = int;
-inline constexpr SockTyp UNGUELTIG_SOCK = -1;
-inline void schliesseSock(SockTyp s) { ::close(s); }
+using SockType = int;
+inline constexpr SockType INVALID_SOCK = -1;
+inline void closeSock(SockType s) { ::close(s); }
 #ifdef MSG_NOSIGNAL
 inline constexpr int SEND_FLAGS = MSG_NOSIGNAL;
 #else
@@ -43,8 +43,8 @@ namespace milly {
 namespace {
 
 inline constexpr std::size_t MAX_HEADER_BYTES = 8 * 1024;
-inline constexpr std::size_t MAX_KOERPER_BYTES = 128 * 1024;
-inline constexpr int MAX_PARALLELE_WORKER = 16;
+inline constexpr std::size_t MAX_BODY_BYTES = 128 * 1024;
+inline constexpr int MAX_PARALLEL_WORKERS = 16;
 
 std::string statusText(int code) {
     switch (code) {
@@ -61,62 +61,62 @@ std::string statusText(int code) {
     }
 }
 
-void setzeTimeout(SockTyp s, int sekunden) {
+void setTimeout(SockType s, int seconds) {
 #ifdef _WIN32
-    const DWORD ms = static_cast<DWORD>(sekunden * 1000);
+    const DWORD ms = static_cast<DWORD>(seconds * 1000);
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&ms), sizeof ms);
     setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&ms), sizeof ms);
 #else
     timeval tv{};
-    tv.tv_sec = sekunden;
+    tv.tv_sec = seconds;
     tv.tv_usec = 0;
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
 #endif
 }
 
-bool sendeAlles(SockTyp s, const std::string& daten) {
-    std::size_t gesendet = 0;
-    while (gesendet < daten.size()) {
+bool sendAll(SockType s, const std::string& data) {
+    std::size_t sent = 0;
+    while (sent < data.size()) {
         const int n = static_cast<int>(
-            ::send(s, daten.data() + gesendet, static_cast<int>(daten.size() - gesendet), SEND_FLAGS));
+            ::send(s, data.data() + sent, static_cast<int>(data.size() - sent), SEND_FLAGS));
         if (n <= 0) return false;
-        gesendet += static_cast<std::size_t>(n);
+        sent += static_cast<std::size_t>(n);
     }
     return true;
 }
 
-void sendeHttpAntwort(SockTyp s, int code, const std::string& json) {
-    std::ostringstream aus;
-    aus << "HTTP/1.1 " << code << ' ' << statusText(code) << "\r\n"
+void sendHttpResponse(SockType s, int code, const std::string& json) {
+    std::ostringstream out;
+    out << "HTTP/1.1 " << code << ' ' << statusText(code) << "\r\n"
         << "Content-Type: application/json; charset=utf-8\r\n"
         << "Cache-Control: no-store\r\n"
         << "X-Content-Type-Options: nosniff\r\n"
         << "Content-Length: " << json.size() << "\r\n"
         << "Connection: close\r\n\r\n"
         << json;
-    sendeAlles(s, aus.str());
+    sendAll(s, out.str());
 }
 
-std::string extrahiereBearerToken(const std::unordered_map<std::string, std::string>& header) {
-    const auto it = header.find("authorization");
-    if (it == header.end()) return {};
+std::string extractBearerToken(const std::unordered_map<std::string, std::string>& headers) {
+    const auto it = headers.find("authorization");
+    if (it == headers.end()) return {};
     const std::string& v = it->second;
     if (v.size() < 8) return {};
-    if (klein(v.substr(0, 7)) != "bearer ") return {};
-    return kuerzeRand(v.substr(7));
+    if (toLower(v.substr(0, 7)) != "bearer ") return {};
+    return trim(v.substr(7));
 }
 
-void fuegeUtf8An(std::string& ziel, std::uint32_t cp) {
+void appendUtf8(std::string& dst, std::uint32_t cp) {
     if (cp <= 0x7Fu) {
-        ziel.push_back(static_cast<char>(cp));
+        dst.push_back(static_cast<char>(cp));
     } else if (cp <= 0x7FFu) {
-        ziel.push_back(static_cast<char>(0xC0u | (cp >> 6)));
-        ziel.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        dst.push_back(static_cast<char>(0xC0u | (cp >> 6)));
+        dst.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
     } else if (cp <= 0xFFFFu) {
-        ziel.push_back(static_cast<char>(0xE0u | (cp >> 12)));
-        ziel.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
-        ziel.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        dst.push_back(static_cast<char>(0xE0u | (cp >> 12)));
+        dst.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+        dst.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
     }
 }
 
@@ -150,7 +150,7 @@ bool parseJsonString(const std::string& s, std::size_t& pos, std::string& out) {
                     else if (h >= 'A' && h <= 'F') cp |= static_cast<std::uint32_t>(10 + h - 'A');
                     else return false;
                 }
-                fuegeUtf8An(out, cp);
+                appendUtf8(out, cp);
                 break;
             }
             default: return false;
@@ -165,7 +165,7 @@ bool parseJsonString(const std::string& s, std::size_t& pos, std::string& out) {
 } // namespace
 
 // ---------------------------------------------------------------------------
-// JSON-Helfer
+// JSON helpers
 // ---------------------------------------------------------------------------
 
 std::string jsonEscape(const std::string& text) {
@@ -194,8 +194,8 @@ std::string jsonEscape(const std::string& text) {
     return out;
 }
 
-bool jsonParseFlach(const std::string& json, std::unordered_map<std::string, std::string>& felder) {
-    felder.clear();
+bool jsonParseFlat(const std::string& json, std::unordered_map<std::string, std::string>& fields) {
+    fields.clear();
     std::size_t pos = 0;
     auto skipWs = [&]() {
         while (pos < json.size() && std::isspace(static_cast<unsigned char>(json[pos]))) ++pos;
@@ -228,7 +228,7 @@ bool jsonParseFlach(const std::string& json, std::unordered_map<std::string, std
             if (pos == start) return false;
             val = json.substr(start, pos - start);
         }
-        felder[std::move(key)] = std::move(val);
+        fields[std::move(key)] = std::move(val);
         skipWs();
         if (pos >= json.size()) return false;
         if (json[pos] == '}') return true;
@@ -239,118 +239,118 @@ bool jsonParseFlach(const std::string& json, std::unordered_map<std::string, std
 }
 
 // ---------------------------------------------------------------------------
-// KontoApiServer
+// AccountApiServer
 // ---------------------------------------------------------------------------
 
-KontoApiServer::KontoApiServer(std::shared_ptr<KontoSpeicher> konten, const KoopServer* spielServer,
-                               std::shared_ptr<const Werte> werte, std::uint16_t udpPort)
-    : konten_(std::move(konten)),
-      diagnose_(konten_ ? konten_->datenOrdner() : std::string{}),
-      spielServer_(spielServer),
-      werte_(std::move(werte)),
+AccountApiServer::AccountApiServer(std::shared_ptr<AccountStore> accounts, const CoopServer* gameServer,
+                                   std::shared_ptr<const Values> values, std::uint16_t udpPort)
+    : accounts_(std::move(accounts)),
+      diagnostics_(accounts_ ? accounts_->dataDir() : std::string{}),
+      gameServer_(gameServer),
+      values_(std::move(values)),
       udpPort_(udpPort) {}
 
-KontoApiServer::~KontoApiServer() {
-    stoppe();
+AccountApiServer::~AccountApiServer() {
+    stop();
 }
 
-bool KontoApiServer::starte(const std::string& bindAdresse, std::uint16_t port, std::string* fehler) {
-    stoppe();
-    if (!konten_) {
-        if (fehler) *fehler = "KontoSpeicher fehlt.";
+bool AccountApiServer::start(const std::string& bindAddress, std::uint16_t port, std::string* error) {
+    stop();
+    if (!accounts_) {
+        if (error) *error = "AccountStore missing.";
         return false;
     }
-    if (!netzInitialisiere()) {
-        if (fehler) *fehler = "Netzwerk konnte nicht initialisiert werden.";
-        return false;
-    }
-
-    SockTyp s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (s == UNGUELTIG_SOCK) {
-        netzBeende();
-        if (fehler) *fehler = "Konnte TCP-Socket nicht anlegen.";
+    if (!netInit()) {
+        if (error) *error = "Network could not be initialized.";
         return false;
     }
 
-    int ja = 1;
-    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&ja), sizeof ja);
-
-    sockaddr_in adr{};
-    adr.sin_family = AF_INET;
-    adr.sin_port = htons(port);
-    if (bindAdresse.empty() || bindAdresse == "0.0.0.0") {
-        adr.sin_addr.s_addr = htonl(INADDR_ANY);
-    } else if (::inet_pton(AF_INET, bindAdresse.c_str(), &adr.sin_addr) != 1) {
-        schliesseSock(s);
-        netzBeende();
-        if (fehler) *fehler = "Ungueltige Bind-Adresse: " + bindAdresse;
+    SockType s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCK) {
+        netShutdown();
+        if (error) *error = "Could not create TCP socket.";
         return false;
     }
 
-    if (::bind(s, reinterpret_cast<const sockaddr*>(&adr), sizeof adr) != 0) {
-        schliesseSock(s);
-        netzBeende();
-        if (fehler) *fehler = "API-Port " + std::to_string(port) + " konnte nicht gebunden werden.";
+    int yes = 1;
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&yes), sizeof yes);
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    if (bindAddress.empty() || bindAddress == "0.0.0.0") {
+        addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    } else if (::inet_pton(AF_INET, bindAddress.c_str(), &addr.sin_addr) != 1) {
+        closeSock(s);
+        netShutdown();
+        if (error) *error = "Invalid bind address: " + bindAddress;
+        return false;
+    }
+
+    if (::bind(s, reinterpret_cast<const sockaddr*>(&addr), sizeof addr) != 0) {
+        closeSock(s);
+        netShutdown();
+        if (error) *error = "API port " + std::to_string(port) + " could not be bound.";
         return false;
     }
     if (::listen(s, 32) != 0) {
-        schliesseSock(s);
-        netzBeende();
-        if (fehler) *fehler = "Konnte auf API-Port nicht lauschen.";
+        closeSock(s);
+        netShutdown();
+        if (error) *error = "Could not listen on API port.";
         return false;
     }
 
-    sockaddr_in echt{};
-    socklen_t len = sizeof echt;
-    if (::getsockname(s, reinterpret_cast<sockaddr*>(&echt), &len) == 0) {
-        port_ = ntohs(echt.sin_port);
+    sockaddr_in actual{};
+    socklen_t len = sizeof actual;
+    if (::getsockname(s, reinterpret_cast<sockaddr*>(&actual), &len) == 0) {
+        port_ = ntohs(actual.sin_port);
     } else {
         port_ = port;
     }
 
     listenSock_ = static_cast<std::intptr_t>(s);
-    laeuft_.store(true);
-    acceptThread_ = std::thread(&KontoApiServer::acceptSchleife, this);
+    running_.store(true);
+    acceptThread_ = std::thread(&AccountApiServer::acceptLoop, this);
     return true;
 }
 
-void KontoApiServer::stoppe() {
-    if (laeuft_.exchange(false)) {
+void AccountApiServer::stop() {
+    if (running_.exchange(false)) {
         if (acceptThread_.joinable()) acceptThread_.join();
-        if (listenSock_ != static_cast<std::intptr_t>(UNGUELTIG_SOCK) && listenSock_ != -1) {
-            schliesseSock(static_cast<SockTyp>(listenSock_));
+        if (listenSock_ != static_cast<std::intptr_t>(INVALID_SOCK) && listenSock_ != -1) {
+            closeSock(static_cast<SockType>(listenSock_));
             listenSock_ = -1;
         }
-        // Auf laufende Worker warten (höchstens wenige Sekunden), damit keine Zeiger hängen bleiben.
-        for (int i = 0; i < 600 && aktiveWorker_.load() > 0; ++i) {
+        // Wait for running workers (at most a few seconds) so no pointers remain dangling.
+        for (int i = 0; i < 600 && activeWorkers_.load() > 0; ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
         port_ = 0;
-        netzBeende();
+        netShutdown();
     }
 }
 
-void KontoApiServer::acceptSchleife() {
-    const SockTyp ls = static_cast<SockTyp>(listenSock_);
-    while (laeuft_.load()) {
+void AccountApiServer::acceptLoop() {
+    const SockType ls = static_cast<SockType>(listenSock_);
+    while (running_.load()) {
         fd_set rfds;
         FD_ZERO(&rfds);
         FD_SET(ls, &rfds);
         timeval tv{};
         tv.tv_sec = 0;
-        tv.tv_usec = 200000; // 200 ms, damit stoppe() zügig beendet
+        tv.tv_usec = 200000; // 200 ms so stop() finishes promptly
         const int r = ::select(static_cast<int>(ls) + 1, &rfds, nullptr, nullptr, &tv);
-        if (r <= 0 || !laeuft_.load()) continue;
+        if (r <= 0 || !running_.load()) continue;
 
         sockaddr_in peer{};
         socklen_t peerLen = sizeof peer;
-        SockTyp cs = ::accept(ls, reinterpret_cast<sockaddr*>(&peer), &peerLen);
-        if (cs == UNGUELTIG_SOCK) continue;
+        SockType cs = ::accept(ls, reinterpret_cast<sockaddr*>(&peer), &peerLen);
+        if (cs == INVALID_SOCK) continue;
 
-        if (aktiveWorker_.load() >= MAX_PARALLELE_WORKER) {
-            setzeTimeout(cs, 2);
-            sendeHttpAntwort(cs, 503, "{\"ok\":false,\"error\":\"Server kurzzeitig ausgelastet.\"}");
-            schliesseSock(cs);
+        if (activeWorkers_.load() >= MAX_PARALLEL_WORKERS) {
+            setTimeout(cs, 2);
+            sendHttpResponse(cs, 503, "{\"ok\":false,\"error\":\"Server temporarily busy.\"}");
+            closeSock(cs);
             continue;
         }
 
@@ -358,113 +358,113 @@ void KontoApiServer::acceptSchleife() {
         ::inet_ntop(AF_INET, &peer.sin_addr, ipBuf, sizeof ipBuf);
         std::string peerIp = ipBuf;
 
-        ++aktiveWorker_;
+        ++activeWorkers_;
         std::thread([this, cs, ip = std::move(peerIp)]() {
-            behandleVerbindung(static_cast<std::intptr_t>(cs), ip);
-            --aktiveWorker_;
+            handleConnection(static_cast<std::intptr_t>(cs), ip);
+            --activeWorkers_;
         }).detach();
     }
 }
 
-void KontoApiServer::behandleVerbindung(std::intptr_t sockInt, std::string peerIp) {
-    const SockTyp s = static_cast<SockTyp>(sockInt);
-    setzeTimeout(s, 5);
+void AccountApiServer::handleConnection(std::intptr_t sockInt, std::string peerIp) {
+    const SockType s = static_cast<SockType>(sockInt);
+    setTimeout(s, 5);
 
-    std::string puffer;
-    puffer.reserve(4096);
-    std::size_t headerEnde = std::string::npos;
+    std::string buffer;
+    buffer.reserve(4096);
+    std::size_t headerEnd = std::string::npos;
     char tmp[2048];
-    while (headerEnde == std::string::npos && puffer.size() < MAX_HEADER_BYTES) {
+    while (headerEnd == std::string::npos && buffer.size() < MAX_HEADER_BYTES) {
         const int n = static_cast<int>(::recv(s, tmp, sizeof tmp, 0));
         if (n <= 0) {
-            schliesseSock(s);
+            closeSock(s);
             return;
         }
-        puffer.append(tmp, static_cast<std::size_t>(n));
-        headerEnde = puffer.find("\r\n\r\n");
+        buffer.append(tmp, static_cast<std::size_t>(n));
+        headerEnd = buffer.find("\r\n\r\n");
     }
-    if (headerEnde == std::string::npos) {
-        sendeHttpAntwort(s, 400, "{\"ok\":false,\"error\":\"Anfrage-Kopf zu groß oder unvollständig.\"}");
-        schliesseSock(s);
+    if (headerEnd == std::string::npos) {
+        sendHttpResponse(s, 400, "{\"ok\":false,\"error\":\"Request header too large or incomplete.\"}");
+        closeSock(s);
         return;
     }
 
-    // Request-Zeile und Header parsen.
-    std::istringstream kopf(puffer.substr(0, headerEnde));
-    std::string startZeile;
-    if (!std::getline(kopf, startZeile)) {
-        schliesseSock(s);
+    // Parse request line and headers.
+    std::istringstream head(buffer.substr(0, headerEnd));
+    std::string startLine;
+    if (!std::getline(head, startLine)) {
+        closeSock(s);
         return;
     }
-    if (!startZeile.empty() && startZeile.back() == '\r') startZeile.pop_back();
+    if (!startLine.empty() && startLine.back() == '\r') startLine.pop_back();
 
-    std::string methode, pfad, proto;
+    std::string method, path, proto;
     {
-        std::istringstream sz(startZeile);
-        sz >> methode >> pfad >> proto;
+        std::istringstream sz(startLine);
+        sz >> method >> path >> proto;
     }
-    const std::size_t frage = pfad.find('?');
-    if (frage != std::string::npos) pfad.resize(frage);
+    const std::size_t queryPos = path.find('?');
+    if (queryPos != std::string::npos) path.resize(queryPos);
 
-    std::unordered_map<std::string, std::string> header;
-    std::string zeile;
-    while (std::getline(kopf, zeile)) {
-        if (!zeile.empty() && zeile.back() == '\r') zeile.pop_back();
-        const std::size_t dp = zeile.find(':');
-        if (dp == std::string::npos) continue;
-        header[klein(kuerzeRand(zeile.substr(0, dp)))] = kuerzeRand(zeile.substr(dp + 1));
+    std::unordered_map<std::string, std::string> headers;
+    std::string line;
+    while (std::getline(head, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::size_t colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        headers[toLower(trim(line.substr(0, colon)))] = trim(line.substr(colon + 1));
     }
 
     std::size_t contentLen = 0;
-    if (const auto it = header.find("content-length"); it != header.end()) {
+    if (const auto it = headers.find("content-length"); it != headers.end()) {
         contentLen = static_cast<std::size_t>(std::strtoull(it->second.c_str(), nullptr, 10));
     }
-    if (contentLen > MAX_KOERPER_BYTES) {
-        sendeHttpAntwort(s, 413, "{\"ok\":false,\"error\":\"Anfrage zu groß.\"}");
-        schliesseSock(s);
+    if (contentLen > MAX_BODY_BYTES) {
+        sendHttpResponse(s, 413, "{\"ok\":false,\"error\":\"Request too large.\"}");
+        closeSock(s);
         return;
     }
 
-    std::string koerper = puffer.substr(headerEnde + 4);
-    while (koerper.size() < contentLen) {
-        const std::size_t rest = std::min<std::size_t>(sizeof tmp, contentLen - koerper.size());
+    std::string body = buffer.substr(headerEnd + 4);
+    while (body.size() < contentLen) {
+        const std::size_t rest = std::min<std::size_t>(sizeof tmp, contentLen - body.size());
         const int n = static_cast<int>(::recv(s, tmp, static_cast<int>(rest), 0));
         if (n <= 0) {
-            schliesseSock(s);
+            closeSock(s);
             return;
         }
-        koerper.append(tmp, static_cast<std::size_t>(n));
+        body.append(tmp, static_cast<std::size_t>(n));
     }
-    if (koerper.size() > contentLen) koerper.resize(contentLen);
+    if (body.size() > contentLen) body.resize(contentLen);
 
-    // Echte Client-IP aus NPM-Header übernehmen (NPM schützt X-Real-IP gegen Fälschung).
-    std::string quelleIp = peerIp;
-    if (const auto it = header.find("x-real-ip"); it != header.end() && !it->second.empty()) {
-        quelleIp = it->second;
+    // Take real client IP from NPM header (NPM protects X-Real-IP against spoofing).
+    std::string sourceIp = peerIp;
+    if (const auto it = headers.find("x-real-ip"); it != headers.end() && !it->second.empty()) {
+        sourceIp = it->second;
     }
 
     int code = 200;
-    std::string antwortJson;
-    verarbeiteAnfrage(methode, pfad, header, koerper, quelleIp, &code, &antwortJson);
-    sendeHttpAntwort(s, code, antwortJson);
-    schliesseSock(s);
+    std::string responseJson;
+    processRequest(method, path, headers, body, sourceIp, &code, &responseJson);
+    sendHttpResponse(s, code, responseJson);
+    closeSock(s);
 }
 
-void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::string& pfad,
-                                       const std::unordered_map<std::string, std::string>& header,
-                                       const std::string& koerper, const std::string& quelleIp,
-                                       int* statusCode, std::string* antwortJson) {
-    auto fehlerAntwort = [&](int code, const std::string& text) {
+void AccountApiServer::processRequest(const std::string& method, const std::string& path,
+                                      const std::unordered_map<std::string, std::string>& headers,
+                                      const std::string& body, const std::string& sourceIp,
+                                      int* statusCode, std::string* responseJson) {
+    auto errorResponse = [&](int code, const std::string& text) {
         *statusCode = code;
-        *antwortJson = "{\"ok\":false,\"error\":\"" + jsonEscape(text) + "\"}";
+        *responseJson = "{\"ok\":false,\"error\":\"" + jsonEscape(text) + "\"}";
     };
 
-    auto updateMetaJson = [&](bool mitProtokoll) -> std::string {
+    auto updateMetaJson = [&](bool withProtocol) -> std::string {
         std::string out;
-        if (mitProtokoll) out += ",\"protocol\":" + std::to_string(NETZ_PROTOKOLL_VERSION);
-        if (spielServer_ && spielServer_->updateQuelle().bereit()) {
-            const UpdateManifest& m = spielServer_->updateQuelle().manifest();
-            out += ",\"update_build\":" + std::to_string(m.stand);
+        if (withProtocol) out += ",\"protocol\":" + std::to_string(NET_PROTOCOL_VERSION);
+        if (gameServer_ && gameServer_->updateSource().ready()) {
+            const UpdateManifest& m = gameServer_->updateSource().manifest();
+            out += ",\"update_build\":" + std::to_string(m.revision);
             if (!m.version.empty()) {
                 out += ",\"update_version\":\"" + jsonEscape(m.version) + "\"";
             }
@@ -472,210 +472,210 @@ void KontoApiServer::verarbeiteAnfrage(const std::string& methode, const std::st
         return out;
     };
 
-    if (methode == "GET" && pfad == "/api/health") {
+    if (method == "GET" && path == "/api/health") {
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"protocol\":" + std::to_string(NETZ_PROTOKOLL_VERSION) +
-                       ",\"udp_port\":" + std::to_string(udpPort_) + updateMetaJson(false) + "}";
+        *responseJson = "{\"ok\":true,\"protocol\":" + std::to_string(NET_PROTOCOL_VERSION) +
+                        ",\"udp_port\":" + std::to_string(udpPort_) + updateMetaJson(false) + "}";
         return;
     }
 
-    if (methode == "POST" && pfad == "/api/register") {
-        std::unordered_map<std::string, std::string> felder;
-        if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Invalid JSON.");
+    if (method == "POST" && path == "/api/register") {
+        std::unordered_map<std::string, std::string> fields;
+        if (!jsonParseFlat(body, fields)) {
+            errorResponse(400, "Invalid JSON.");
             return;
         }
-        std::string token, name, fehler;
-        if (!konten_->registriere(felder["name"], felder["password"], quelleIp, &token, &name, &fehler)) {
-            const int code = fehler.find("already taken") != std::string::npos ? 409
-                             : (fehler.find("Too many") != std::string::npos ? 429 : 400);
-            fehlerAntwort(code, fehler);
-            return;
-        }
-        *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"token\":\"" + jsonEscape(token) + "\",\"name\":\"" + jsonEscape(name) + "\"}";
-        return;
-    }
-
-    if (methode == "POST" && pfad == "/api/login") {
-        std::unordered_map<std::string, std::string> felder;
-        if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Invalid JSON.");
-            return;
-        }
-        std::string token, name, fehler;
-        if (!konten_->anmelden(felder["name"], felder["password"], quelleIp, &token, &name, &fehler)) {
-            const int code = fehler.find("Too many") != std::string::npos ? 429 : 401;
-            fehlerAntwort(code, fehler);
+        std::string token, name, error;
+        if (!accounts_->registerAccount(fields["name"], fields["password"], sourceIp, &token, &name, &error)) {
+            const int code = error.find("already taken") != std::string::npos ? 409
+                             : (error.find("Too many") != std::string::npos ? 429 : 400);
+            errorResponse(code, error);
             return;
         }
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"token\":\"" + jsonEscape(token) + "\",\"name\":\"" + jsonEscape(name) + "\"}";
+        *responseJson = "{\"ok\":true,\"token\":\"" + jsonEscape(token) + "\",\"name\":\"" + jsonEscape(name) + "\"}";
         return;
     }
 
-    if (methode == "POST" && pfad == "/api/logout") {
-        const std::string token = extrahiereBearerToken(header);
-        if (!token.empty()) konten_->abmelden(token);
-        *statusCode = 200;
-        *antwortJson = "{\"ok\":true}";
-        return;
-    }
-
-    if (methode == "POST" && pfad == "/api/diagnostics") {
-        std::unordered_map<std::string, std::string> felder;
-        if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Invalid JSON.");
+    if (method == "POST" && path == "/api/login") {
+        std::unordered_map<std::string, std::string> fields;
+        if (!jsonParseFlat(body, fields)) {
+            errorResponse(400, "Invalid JSON.");
             return;
         }
-        DiagnoseEingang ein;
-        ein.typ = felder["type"];
-        ein.version = felder["version"];
-        ein.sitzung = felder["session"];
-        ein.bericht = felder["report"];
-        std::string dateiName, fehler;
+        std::string token, name, error;
+        if (!accounts_->login(fields["name"], fields["password"], sourceIp, &token, &name, &error)) {
+            const int code = error.find("Too many") != std::string::npos ? 429 : 401;
+            errorResponse(code, error);
+            return;
+        }
+        *statusCode = 200;
+        *responseJson = "{\"ok\":true,\"token\":\"" + jsonEscape(token) + "\",\"name\":\"" + jsonEscape(name) + "\"}";
+        return;
+    }
+
+    if (method == "POST" && path == "/api/logout") {
+        const std::string token = extractBearerToken(headers);
+        if (!token.empty()) accounts_->logout(token);
+        *statusCode = 200;
+        *responseJson = "{\"ok\":true}";
+        return;
+    }
+
+    if (method == "POST" && path == "/api/diagnostics") {
+        std::unordered_map<std::string, std::string> fields;
+        if (!jsonParseFlat(body, fields)) {
+            errorResponse(400, "Invalid JSON.");
+            return;
+        }
+        DiagnosticsEntry in;
+        in.type = fields["type"];
+        in.version = fields["version"];
+        in.session = fields["session"];
+        in.report = fields["report"];
+        std::string fileName, error;
         int code = 500;
-        if (!diagnose_.speichereBericht(ein, quelleIp, &dateiName, &fehler, &code)) {
-            fehlerAntwort(code, fehler);
+        if (!diagnostics_.saveReport(in, sourceIp, &fileName, &error, &code)) {
+            errorResponse(code, error);
             return;
         }
         std::printf("[Diagnostics] Anonymous report saved: %s (type=%s, %zu bytes)\n",
-                    dateiName.c_str(), ein.typ.c_str(), ein.bericht.size());
+                    fileName.c_str(), in.type.c_str(), in.report.size());
         std::fflush(stdout);
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"id\":\"" + jsonEscape(dateiName) + "\"}";
+        *responseJson = "{\"ok\":true,\"id\":\"" + jsonEscape(fileName) + "\"}";
         return;
     }
 
-    // Alle folgenden Endpunkte verlangen ein gültiges Sitzungs-Token.
-    const std::string token = extrahiereBearerToken(header);
-    std::string kontoId, anzeigeName;
-    if (token.empty() || !konten_->pruefeToken(token, &kontoId, &anzeigeName)) {
-        fehlerAntwort(401, "Session invalid or expired. Please log in again.");
+    // All following endpoints require a valid session token.
+    const std::string token = extractBearerToken(headers);
+    std::string accountId, displayName;
+    if (token.empty() || !accounts_->validateToken(token, &accountId, &displayName)) {
+        errorResponse(401, "Session invalid or expired. Please log in again.");
         return;
     }
 
-    if (methode == "POST" && pfad == "/api/name") {
-        std::unordered_map<std::string, std::string> felder;
-        if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Invalid JSON.");
+    if (method == "POST" && path == "/api/name") {
+        std::unordered_map<std::string, std::string> fields;
+        if (!jsonParseFlat(body, fields)) {
+            errorResponse(400, "Invalid JSON.");
             return;
         }
-        if (spielServer_ && spielServer_->kontoAktiv(kontoId)) {
-            fehlerAntwort(409, "Please leave your active match or lobby before changing your name.");
+        if (gameServer_ && gameServer_->accountActive(accountId)) {
+            errorResponse(409, "Please leave your active match or lobby before changing your name.");
             return;
         }
-        std::string neuesToken, neuerName, fehler;
-        if (!konten_->aendereName(kontoId, felder["name"], &neuesToken, &neuerName, &fehler)) {
-            const int code = fehler.find("already taken") != std::string::npos ? 409 : 400;
-            fehlerAntwort(code, fehler);
+        std::string newToken, newName, error;
+        if (!accounts_->changeName(accountId, fields["name"], &newToken, &newName, &error)) {
+            const int code = error.find("already taken") != std::string::npos ? 409 : 400;
+            errorResponse(code, error);
             return;
         }
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"name\":\"" + jsonEscape(neuerName) +
-                       "\",\"token\":\"" + jsonEscape(neuesToken) + "\"}";
+        *responseJson = "{\"ok\":true,\"name\":\"" + jsonEscape(newName) +
+                        "\",\"token\":\"" + jsonEscape(newToken) + "\"}";
         return;
     }
 
-    if (methode == "GET" && pfad == "/api/profile") {
-        KontoProfil profil;
-        std::string fehler;
-        if (!konten_->ladeProfil(kontoId, &profil, &fehler)) {
-            fehlerAntwort(500, fehler);
+    if (method == "GET" && path == "/api/profile") {
+        AccountProfile profile;
+        std::string error;
+        if (!accounts_->loadProfile(accountId, &profile, &error)) {
+            errorResponse(500, error);
             return;
         }
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"name\":\"" + jsonEscape(profil.anzeigeName) +
-                       "\",\"progress\":\"" + jsonEscape(alsText(profil.fortschritt)) +
-                       "\",\"builds\":\"" + jsonEscape(alsText(profil.bauten)) + "\"" + updateMetaJson(true) + "}";
+        *responseJson = "{\"ok\":true,\"name\":\"" + jsonEscape(profile.displayName) +
+                        "\",\"progress\":\"" + jsonEscape(toText(profile.progress)) +
+                        "\",\"builds\":\"" + jsonEscape(toText(profile.builds)) + "\"" + updateMetaJson(true) + "}";
         return;
     }
 
-    if (methode == "PUT" && pfad == "/api/builds") {
-        std::unordered_map<std::string, std::string> felder;
-        if (!jsonParseFlach(koerper, felder) || !werte_) {
-            fehlerAntwort(400, "Invalid JSON.");
+    if (method == "PUT" && path == "/api/builds") {
+        std::unordered_map<std::string, std::string> fields;
+        if (!jsonParseFlat(body, fields) || !values_) {
+            errorResponse(400, "Invalid JSON.");
             return;
         }
-        const BauSpeicher wunsch = bauSpeicherAusText(felder["builds"], *werte_);
-        BauSpeicher bereinigt;
-        std::string fehler;
-        if (!konten_->speichereBauten(kontoId, wunsch, &bereinigt, &fehler)) {
-            fehlerAntwort(500, fehler);
+        const BuildStore desired = buildStoreFromText(fields["builds"], *values_);
+        BuildStore sanitized;
+        std::string error;
+        if (!accounts_->saveBuilds(accountId, desired, &sanitized, &error)) {
+            errorResponse(500, error);
             return;
         }
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"builds\":\"" + jsonEscape(alsText(bereinigt)) + "\"}";
+        *responseJson = "{\"ok\":true,\"builds\":\"" + jsonEscape(toText(sanitized)) + "\"}";
         return;
     }
 
-    if (methode == "POST" && pfad == "/api/mark-seen") {
-        std::unordered_map<std::string, std::string> felder;
-        if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Invalid JSON.");
+    if (method == "POST" && path == "/api/mark-seen") {
+        std::unordered_map<std::string, std::string> fields;
+        if (!jsonParseFlat(body, fields)) {
+            errorResponse(400, "Invalid JSON.");
             return;
         }
-        std::vector<std::string> schluessel;
-        std::istringstream ein(felder["keys"]);
-        std::string zeile;
-        while (std::getline(ein, zeile)) {
-            zeile = kuerzeRand(zeile);
-            if (!zeile.empty()) schluessel.push_back(std::move(zeile));
+        std::vector<std::string> keys;
+        std::istringstream in(fields["keys"]);
+        std::string line;
+        while (std::getline(in, line)) {
+            line = trim(line);
+            if (!line.empty()) keys.push_back(std::move(line));
         }
-        std::string fehler;
-        if (!konten_->markiereNeuGesehen(kontoId, schluessel, &fehler)) {
-            fehlerAntwort(500, fehler);
+        std::string error;
+        if (!accounts_->markNewSeen(accountId, keys, &error)) {
+            errorResponse(500, error);
             return;
         }
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true}";
+        *responseJson = "{\"ok\":true}";
         return;
     }
 
-    if (methode == "GET" && pfad == "/api/rooms") {
-        std::string zeilen;
-        if (spielServer_) {
-            for (const OffenerRaumInfo& r : spielServer_->offeneRaeume()) {
-                zeilen += r.code + "|" + r.hostName + "|" + std::to_string(r.spieler) + "|" +
-                          std::to_string(r.maxSpieler) + "|" + (r.imSpiel ? "1" : "0") + "|" +
-                          std::to_string(r.welle) + "|" + (r.hardcore ? "1" : "0") + "\n";
+    if (method == "GET" && path == "/api/rooms") {
+        std::string lines;
+        if (gameServer_) {
+            for (const OpenRoomInfo& r : gameServer_->openRooms()) {
+                lines += r.code + "|" + r.hostName + "|" + std::to_string(r.players) + "|" +
+                         std::to_string(r.maxPlayers) + "|" + (r.inGame ? "1" : "0") + "|" +
+                         std::to_string(r.wave) + "|" + (r.hardcore ? "1" : "0") + "\n";
             }
         }
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"rooms\":\"" + jsonEscape(zeilen) + "\"" + updateMetaJson(true) + "}";
+        *responseJson = "{\"ok\":true,\"rooms\":\"" + jsonEscape(lines) + "\"" + updateMetaJson(true) + "}";
         return;
     }
 
-    if (methode == "POST" && pfad == "/api/ticket") {
-        std::unordered_map<std::string, std::string> felder;
-        if (!jsonParseFlach(koerper, felder)) {
-            fehlerAntwort(400, "Invalid JSON.");
+    if (method == "POST" && path == "/api/ticket") {
+        std::unordered_map<std::string, std::string> fields;
+        if (!jsonParseFlat(body, fields)) {
+            errorResponse(400, "Invalid JSON.");
             return;
         }
-        const std::string& modusText = felder["mode"];
-        SpielModusWunsch modus = SpielModusWunsch::Solo;
-        if (modusText == "coop_create") modus = SpielModusWunsch::KoopErstellen;
-        else if (modusText == "coop_join") modus = SpielModusWunsch::KoopBeitreten;
-        else if (modusText != "solo" && !modusText.empty()) {
-            fehlerAntwort(400, "Unknown game mode.");
+        const std::string& modeText = fields["mode"];
+        GameModeRequest mode = GameModeRequest::Solo;
+        if (modeText == "coop_create") mode = GameModeRequest::CoopCreate;
+        else if (modeText == "coop_join") mode = GameModeRequest::CoopJoin;
+        else if (modeText != "solo" && !modeText.empty()) {
+            errorResponse(400, "Unknown game mode.");
             return;
         }
-        const bool privat = felder["private"] == "1" || felder["private"] == "true";
-        const bool hardcore = felder["hardcore"] == "1" || felder["hardcore"] == "true";
-        const std::string code = felder["code"];
+        const bool isPrivate = fields["private"] == "1" || fields["private"] == "true";
+        const bool hardcore = fields["hardcore"] == "1" || fields["hardcore"] == "true";
+        const std::string code = fields["code"];
 
-        std::string ticket, fehler;
-        if (!konten_->erzeugeSpielTicket(kontoId, modus, privat, code, &ticket, &fehler, hardcore)) {
-            fehlerAntwort(500, fehler);
+        std::string ticket, error;
+        if (!accounts_->createGameTicket(accountId, mode, isPrivate, code, &ticket, &error, hardcore)) {
+            errorResponse(500, error);
             return;
         }
         *statusCode = 200;
-        *antwortJson = "{\"ok\":true,\"ticket\":\"" + jsonEscape(ticket) +
-                       "\",\"udp_port\":\"" + std::to_string(udpPort_) + "\"" + updateMetaJson(true) + "}";
+        *responseJson = "{\"ok\":true,\"ticket\":\"" + jsonEscape(ticket) +
+                        "\",\"udp_port\":\"" + std::to_string(udpPort_) + "\"" + updateMetaJson(true) + "}";
         return;
     }
 
-    fehlerAntwort(404, "Endpoint not found.");
+    errorResponse(404, "Endpoint not found.");
 }
 
 } // namespace milly

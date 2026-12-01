@@ -1,12 +1,12 @@
-// Werkbank – Ansicht 3: Waffen-Umbau („Taktische Blaupause“).
+// Workbench – View 3: Weapon Modify ("Tactical Blueprint").
 //
-// Frei schwebende Callout-Karten ober- und unterhalb der 3D-Waffe, verbunden über präzise
-// 45°-Führungslinien mit den echten 3D-Anbaupunkten. Klick auf eine Karte öffnet das schwebende
-// Auswahl-Popover neben der Karte (ohne die Waffe zu verdecken) mit Live-3D-Vorschau und
-// grünen/roten Wirkungs-Chips. Unten rechts: die Waffenwerte-Karte mit denselben sechs Balken wie im
-// Waffen-Wechsler; liegt die Maus auf einem Teil, zeigen die Balken grün/rot, was es ändert. Mit [1] oder dem
-// Knopf „Details“ klappt die Karte zur Spalte mit Praxis-Tabelle und allen genauen Werten auf; die Waffe rückt
-// dafür nach links, Karten und Auswahl bleiben bedienbar. Unten links: „Details“, „Zufalls-Bau“, „Alles abbauen“.
+// Free-floating callout cards above and below the 3D weapon, connected via precise
+// 45° leader lines to the real 3D attachment points. Clicking a card opens the floating
+// selection popover next to the card (without covering the weapon) with live 3D preview and
+// green/red EffectItem chips. Bottom-right: the weapon stats card with the same six bars as in the
+// Weapon Switcher; hovering a part shows green/red what it changes. With [1] or the
+// "Details" button, the card expands into the column with practical table and all exact stats; the weapon
+// shifts left for it, while cards and selection remain usable. Bottom-left: "Details", "Random Build", "Strip All".
 #include "client/workbench_internal.h"
 #include "client/scene_frame.h"
 
@@ -21,20 +21,20 @@
 #include <string>
 #include <vector>
 
-namespace milly::werkbank {
+namespace milly::workbench {
 
 namespace {
 
-// Wandelt deutsche Beschriftungen sauber in Großbuchstaben um (inkl. UTF-8-Umlaute ä/ö/ü).
-std::string grossDeutsch(const std::string& eingabe) {
+// Converts labels cleanly to uppercase (including UTF-8 umlauts ä/ö/ü).
+std::string toUpperUtf8(const std::string& input) {
     std::string out;
-    out.reserve(eingabe.size());
-    for (std::size_t i = 0; i < eingabe.size(); ++i) {
-        const unsigned char c = static_cast<unsigned char>(eingabe[i]);
+    out.reserve(input.size());
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(input[i]);
         if (c >= 'a' && c <= 'z') {
             out.push_back(static_cast<char>(c - ('a' - 'A')));
-        } else if (c == 0xC3u && i + 1 < eingabe.size()) {
-            const unsigned char c2 = static_cast<unsigned char>(eingabe[i + 1]);
+        } else if (c == 0xC3u && i + 1 < input.size()) {
+            const unsigned char c2 = static_cast<unsigned char>(input[i + 1]);
             if (c2 == 0xA4u) { // ä -> Ä
                 out.push_back(static_cast<char>(0xC3u));
                 out.push_back(static_cast<char>(0x84u));
@@ -57,240 +57,240 @@ std::string grossDeutsch(const std::string& eingabe) {
     return out;
 }
 
-// Kürzt einen UTF-8-Text sauber mit „…“, falls er breiter als maxBreite ist.
-std::string kuerzeText(ImFont* font, float groesse, const std::string& text, float maxBreite) {
-    if (maxBreite <= 4.0f || text.empty()) return {};
-    if (font->CalcTextSizeA(groesse, 10000.0f, 0.0f, text.c_str()).x <= maxBreite) return text;
-    static const char* ELLIPSE = "\xE2\x80\xA6";
-    const float ellB = font->CalcTextSizeA(groesse, 10000.0f, 0.0f, ELLIPSE).x;
-    if (ellB >= maxBreite) return ELLIPSE;
-    std::size_t ende = text.size();
-    while (ende > 0) {
-        // UTF-8-Zeichenanfang suchen.
-        --ende;
-        while (ende > 0 && (static_cast<unsigned char>(text[ende]) & 0xC0u) == 0x80u) --ende;
-        const std::string teil = text.substr(0, ende) + ELLIPSE;
-        if (font->CalcTextSizeA(groesse, 10000.0f, 0.0f, teil.c_str()).x <= maxBreite) return teil;
+// Truncates a UTF-8 string cleanly with "..." if it is wider than maxWidth.
+std::string truncateText(ImFont* font, float size, const std::string& text, float maxWidth) {
+    if (maxWidth <= 4.0f || text.empty()) return {};
+    if (font->CalcTextSizeA(size, 10000.0f, 0.0f, text.c_str()).x <= maxWidth) return text;
+    static const char* ELLIPSIS = "\xE2\x80\xA6";
+    const float ellW = font->CalcTextSizeA(size, 10000.0f, 0.0f, ELLIPSIS).x;
+    if (ellW >= maxWidth) return ELLIPSIS;
+    std::size_t end = text.size();
+    while (end > 0) {
+        // Find UTF-8 character start.
+        --end;
+        while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0u) == 0x80u) --end;
+        const std::string part = text.substr(0, end) + ELLIPSIS;
+        if (font->CalcTextSizeA(size, 10000.0f, 0.0f, part.c_str()).x <= maxWidth) return part;
     }
-    return ELLIPSE;
+    return ELLIPSIS;
 }
 
-// Bevorzugte Zeile (oben vs. unten) je funktionalem Slot – passend zur Anatomie der Waffe
-// und dem Blaupausen-Layout (max. 5 oben, max. 6 unten).
-bool slotGehortOben(Slot s) {
+// Preferred row (top vs. bottom) per functional slot - matching weapon anatomy
+// and the blueprint layout (max 5 top, max 6 bottom).
+bool slotBelongsOnTop(Slot s) {
     switch (s) {
-    case Slot::Optik:
-    case Slot::Lauf:
-    case Slot::Seitenschiene:
-    case Slot::Muendung:
-    case Slot::UmbauKit:
+    case Slot::Optic:
+    case Slot::Barrel:
+    case Slot::SideRail:
+    case Slot::Muzzle:
+    case Slot::ConversionKit:
         return true;
     default:
         return false;
     }
 }
 
-// Anatomische Fallback-Reihenfolge von links (Schaft) nach rechts (Mündung), falls ein 3D-Anker
-// nicht projizierbar ist oder zwei Anker exakt dieselbe X-Koordinate haben.
-int slotAnatomieRang(Slot s) {
+// Anatomical fallback order from left (stock) to right (muzzle), in case a 3D anchor
+// is not projectable or two anchors share the exact same X coordinate.
+int slotAnatomyRank(Slot s) {
     switch (s) {
-    case Slot::Schaft:        return 0;
-    case Slot::UmbauKit:      return 1;
-    case Slot::Griff:         return 2;
-    case Slot::Abzug:         return 3;
-    case Slot::Optik:         return 4;
-    case Slot::Magazin:       return 5;
-    case Slot::Lauf:          return 6;
-    case Slot::Unterlauf:     return 7;
-    case Slot::Seitenschiene: return 8;
-    case Slot::Munition:      return 9;
-    case Slot::Muendung:      return 10;
+    case Slot::Stock:         return 0;
+    case Slot::ConversionKit: return 1;
+    case Slot::Grip:          return 2;
+    case Slot::Trigger:       return 3;
+    case Slot::Optic:         return 4;
+    case Slot::Magazine:      return 5;
+    case Slot::Barrel:        return 6;
+    case Slot::Underbarrel:   return 7;
+    case Slot::SideRail:      return 8;
+    case Slot::Ammo:          return 9;
+    case Slot::Muzzle:        return 10;
     default:                  return 11;
     }
 }
 
-// Zeichnet eine taktische Callout-Karte mit abgeschrägter Ecke rechts oben (Blaupausen-Look).
-void zeichneCalloutForm(ImDrawList* dl, ImVec2 a, ImVec2 b, float ecke, ImU32 fuellung, ImU32 rand, float randStaerke,
-                        ImU32 scheinFarbe = 0, float scheinBreite = 0.0f) {
-    const float k = std::clamp(ecke, 0.0f, std::min(b.x - a.x, b.y - a.y) * 0.35f);
-    const ImVec2 punkte[5] = {
+// Draws a tactical callout card with a chamfered top-right corner (blueprint look).
+void drawCalloutShape(ImDrawList* dl, ImVec2 a, ImVec2 b, float corner, ImU32 fill, ImU32 border, float borderWidth,
+                      ImU32 glowColor = 0, float glowWidth = 0.0f) {
+    const float k = std::clamp(corner, 0.0f, std::min(b.x - a.x, b.y - a.y) * 0.35f);
+    const ImVec2 pts[5] = {
         ImVec2(a.x, a.y),
         ImVec2(b.x - k, a.y),
         ImVec2(b.x, a.y + k),
         ImVec2(b.x, b.y),
         ImVec2(a.x, b.y),
     };
-    if (scheinFarbe != 0 && scheinBreite > 0.5f) {
-        dl->AddPolyline(punkte, 5, scheinFarbe, ImDrawFlags_Closed, scheinBreite);
+    if (glowColor != 0 && glowWidth > 0.5f) {
+        dl->AddPolyline(pts, 5, glowColor, ImDrawFlags_Closed, glowWidth);
     }
-    dl->AddConvexPolyFilled(punkte, 5, fuellung);
-    dl->AddPolyline(punkte, 5, rand, ImDrawFlags_Closed, randStaerke);
+    dl->AddConvexPolyFilled(pts, 5, fill);
+    dl->AddPolyline(pts, 5, border, ImDrawFlags_Closed, borderWidth);
 }
 
-struct CalloutKarte {
-    Slot slot = Slot::Optik;
+struct CalloutCard {
+    Slot slot = Slot::Optic;
     int slotIndex = 0;
-    bool oben = true;
-    bool ankerGueltig = false;
-    ImVec2 anker{};
+    bool top = true;
+    bool anchorValid = false;
+    ImVec2 anchor{};
     ImVec2 rectMin{};
     ImVec2 rectMax{};
     bool hovered = false;
-    bool aktiv = false;
+    bool active = false;
 };
 
-// Deterministischer, garantiert überlappungsfreier 1D-Layout-Löser für eine Kartenzeile.
-// Erhält die Links-nach-Rechts-Reihenfolge der Anker (kreuzungsfreie Führungslinien) und
-// spreizt kompakte Waffen (z. B. Glock 17, RPG-7) sauber ohne Karten-Überdeckung.
-void loeseReihenLayout(std::vector<CalloutKarte>& zeile, float linksRand, float rechtsRand, float yOben,
-                       float kartenH, float kartenW, float lueckeX) {
-    if (zeile.empty()) return;
-    const int n = static_cast<int>(zeile.size());
-    const float halbeB = 0.5f * kartenW;
-    const float minCx = linksRand + halbeB;
-    const float maxCx = rechtsRand - halbeB;
-    const float schritt = kartenW + lueckeX;
+// Deterministic, guaranteed non-overlapping 1D layout solver for a row of cards.
+// Preserves the left-to-right order of anchors (crossing-free leader lines) and
+// spreads compact weapons (e.g. Glock 17, RPG-7) cleanly without card overlap.
+void solveRowLayout(std::vector<CalloutCard>& row, float leftEdge, float rightEdge, float topY,
+                    float cardH, float cardW, float gapX) {
+    if (row.empty()) return;
+    const int n = static_cast<int>(row.size());
+    const float halfW = 0.5f * cardW;
+    const float minCx = leftEdge + halfW;
+    const float maxCx = rightEdge - halfW;
+    const float step = cardW + gapX;
 
-    // Ziel-Mittelpunkte aus den 3D-Ankern bestimmen.
+    // Determine target centers from the 3D anchors.
     std::vector<float> cx(static_cast<std::size_t>(n));
-    float zielSumme = 0.0f;
+    float targetSum = 0.0f;
     for (int i = 0; i < n; ++i) {
-        cx[static_cast<std::size_t>(i)] = std::clamp(zeile[static_cast<std::size_t>(i)].anker.x, minCx, maxCx);
-        zielSumme += cx[static_cast<std::size_t>(i)];
+        cx[static_cast<std::size_t>(i)] = std::clamp(row[static_cast<std::size_t>(i)].anchor.x, minCx, maxCx);
+        targetSum += cx[static_cast<std::size_t>(i)];
     }
-    const float zielMitte = zielSumme / static_cast<float>(n);
+    const float targetCenter = targetSum / static_cast<float>(n);
 
-    // Vorwärts-Sweep: Mindestabstand strikt erzwingen.
+    // Forward sweep: strictly enforce minimum spacing.
     for (int i = 1; i < n; ++i) {
-        const float minErlaubt = cx[static_cast<std::size_t>(i - 1)] + schritt;
-        if (cx[static_cast<std::size_t>(i)] < minErlaubt) {
-            cx[static_cast<std::size_t>(i)] = minErlaubt;
+        const float minAllowed = cx[static_cast<std::size_t>(i - 1)] + step;
+        if (cx[static_cast<std::size_t>(i)] < minAllowed) {
+            cx[static_cast<std::size_t>(i)] = minAllowed;
         }
     }
 
-    // Rechten Rand einhalten (bei Bedarf nach links schieben).
+    // Respect right edge (shift left if needed).
     if (cx[static_cast<std::size_t>(n - 1)] > maxCx) {
-        const float ueberhang = cx[static_cast<std::size_t>(n - 1)] - maxCx;
-        for (int i = 0; i < n; ++i) cx[static_cast<std::size_t>(i)] -= ueberhang;
+        const float overhang = cx[static_cast<std::size_t>(n - 1)] - maxCx;
+        for (int i = 0; i < n; ++i) cx[static_cast<std::size_t>(i)] -= overhang;
     }
 
-    // Rückwärts-Sweep: nach Korrektur Mindestabstand linksseitig garantieren.
+    // Backward sweep: guarantee minimum spacing on the left after adjustment.
     if (cx[0] < minCx) {
         cx[0] = minCx;
         for (int i = 1; i < n; ++i) {
-            const float minErlaubt = cx[static_cast<std::size_t>(i - 1)] + schritt;
-            if (cx[static_cast<std::size_t>(i)] < minErlaubt) {
-                cx[static_cast<std::size_t>(i)] = minErlaubt;
+            const float minAllowed = cx[static_cast<std::size_t>(i - 1)] + step;
+            if (cx[static_cast<std::size_t>(i)] < minAllowed) {
+                cx[static_cast<std::size_t>(i)] = minAllowed;
             }
         }
     }
 
-    // Sanftes Zentrieren des gesamten Blocks auf den Schwerpunkt der Anker,
-    // falls alle Karten dicht gedrängt waren (z. B. kompakte Pistole in Bildmitte).
-    const float blockMitte = 0.5f * (cx[0] + cx[static_cast<std::size_t>(n - 1)]);
-    const float wunschShift = zielMitte - blockMitte;
-    const float maxLinksShift = minCx - cx[0];
-    const float maxRechtsShift = maxCx - cx[static_cast<std::size_t>(n - 1)];
-    const float shift = std::clamp(wunschShift, maxLinksShift, maxRechtsShift);
+    // Gently center the entire block on the anchor centroid
+    // if all cards were tightly packed (e.g. compact pistol in screen center).
+    const float blockCenter = 0.5f * (cx[0] + cx[static_cast<std::size_t>(n - 1)]);
+    const float desiredShift = targetCenter - blockCenter;
+    const float maxLeftShift = minCx - cx[0];
+    const float maxRightShift = maxCx - cx[static_cast<std::size_t>(n - 1)];
+    const float shift = std::clamp(desiredShift, maxLeftShift, maxRightShift);
     for (int i = 0; i < n; ++i) {
         const float mX = std::round(cx[static_cast<std::size_t>(i)] + shift);
-        zeile[static_cast<std::size_t>(i)].rectMin = ImVec2(mX - halbeB, yOben);
-        zeile[static_cast<std::size_t>(i)].rectMax = ImVec2(mX + halbeB, yOben + kartenH);
+        row[static_cast<std::size_t>(i)].rectMin = ImVec2(mX - halfW, topY);
+        row[static_cast<std::size_t>(i)].rectMax = ImVec2(mX + halfW, topY + cardH);
     }
 }
 
-// Zeichnet eine präzise 45°-Führungslinie vom 3D-Anker zur Callout-Karte.
-void zeichneFuehrungslinie(ImDrawList* dl, const CalloutKarte& k, bool belegt, float m, const Stil& s, float einbauPuls) {
-    const ImVec2 a = k.anker;
-    const float kanteY = k.oben ? k.rectMax.y : k.rectMin.y;
+// Draws a precise 45° leader line from the 3D anchor to the callout card.
+void drawLeaderLine(ImDrawList* dl, const CalloutCard& k, bool occupied, float m, const Style& s, float installPulse) {
+    const ImVec2 a = k.anchor;
+    const float edgeY = k.top ? k.rectMax.y : k.rectMin.y;
     const float pad = std::round(18.0f * m);
-    const float kanteX = std::clamp(a.x, k.rectMin.x + pad, k.rectMax.x - pad);
+    const float edgeX = std::clamp(a.x, k.rectMin.x + pad, k.rectMax.x - pad);
 
-    const bool betont = k.aktiv || k.hovered || einbauPuls > 0.05f;
-    const ImU32 linienFarbe = betont ? stilFarbe(s.akzentHell, 0.96f)
-                                     : (belegt ? IM_COL32(190, 206, 224, 165) : IM_COL32(138, 152, 170, 110));
-    const ImU32 schattenFarbe = IM_COL32(6, 10, 16, betont ? 190 : 130);
-    const float dicke = (betont ? 1.85f : 1.25f) * m;
+    const bool highlighted = k.active || k.hovered || installPulse > 0.05f;
+    const ImU32 lineColor = highlighted ? styleColor(s.accentLight, 0.96f)
+                                        : (occupied ? IM_COL32(190, 206, 224, 165) : IM_COL32(138, 152, 170, 110));
+    const ImU32 shadowColor = IM_COL32(6, 10, 16, highlighted ? 190 : 130);
+    const float thickness = (highlighted ? 1.85f : 1.25f) * m;
 
-    // 45°-Abknickung berechnen:
-    // Vom Anker aus erst sauber im 45°-Winkel, dann gerader Anschluss an die Kartenkante.
-    const float dy = std::fabs(kanteY - a.y);
-    const float dx = kanteX - a.x;
+    // Compute 45° bend:
+    // Start from the anchor at a clean 45° angle, then connect straight into the card edge.
+    const float dy = std::fabs(edgeY - a.y);
+    const float dx = edgeX - a.x;
     const float absDx = std::fabs(dx);
-    const float richtungY = k.oben ? -1.0f : 1.0f;
-    const float stiel = std::min(std::round(10.0f * m), dy * 0.28f);
-    const float einstiegY = kanteY - richtungY * stiel;
-    const float restY = std::max(0.0f, std::fabs(einstiegY - a.y));
+    const float dirY = k.top ? -1.0f : 1.0f;
+    const float stem = std::min(std::round(10.0f * m), dy * 0.28f);
+    const float entryY = edgeY - dirY * stem;
+    const float restY = std::max(0.0f, std::fabs(entryY - a.y));
 
     ImVec2 pts[4];
-    int anzahl = 0;
+    int count = 0;
     if (dy < 4.0f * m) {
         pts[0] = a;
-        pts[1] = ImVec2(kanteX, kanteY);
-        anzahl = 2;
+        pts[1] = ImVec2(edgeX, edgeY);
+        count = 2;
     } else if (absDx <= 5.0f * m) {
-        // Fast senkrecht: eine klare gerade Linie ohne Mini-Zickzack.
+        // Nearly vertical: a clean straight line without tiny zigzags.
         pts[0] = a;
-        pts[1] = ImVec2(kanteX, kanteY);
-        anzahl = 2;
+        pts[1] = ImVec2(edgeX, edgeY);
+        count = 2;
     } else if (absDx <= restY) {
-        // 45°-Diagonale vom Anker zur Karten-X-Linie, dann senkrecht in die Karte.
-        const ImVec2 knick(kanteX, a.y + richtungY * absDx);
+        // 45° diagonal from anchor to card X line, then vertical into the card.
+        const ImVec2 bend(edgeX, a.y + dirY * absDx);
         pts[0] = a;
-        pts[1] = knick;
-        pts[2] = ImVec2(kanteX, kanteY);
-        anzahl = 3;
+        pts[1] = bend;
+        pts[2] = ImVec2(edgeX, edgeY);
+        count = 3;
     } else {
-        // 45°-Diagonale bis kurz vor die Kartenreihe, dann waagrecht + kurzer Stiel.
+        // 45° diagonal until just before the card row, then horizontal + short stem.
         const float diagX = a.x + (dx > 0.0f ? restY : -restY);
         pts[0] = a;
-        pts[1] = ImVec2(diagX, einstiegY);
-        pts[2] = ImVec2(kanteX, einstiegY);
-        pts[3] = ImVec2(kanteX, kanteY);
-        anzahl = 4;
+        pts[1] = ImVec2(diagX, entryY);
+        pts[2] = ImVec2(edgeX, entryY);
+        pts[3] = ImVec2(edgeX, edgeY);
+        count = 4;
     }
 
-    dl->AddPolyline(pts, anzahl, schattenFarbe, 0, dicke + 1.8f * m);
-    dl->AddPolyline(pts, anzahl, linienFarbe, 0, dicke);
+    dl->AddPolyline(pts, count, shadowColor, 0, thickness + 1.8f * m);
+    dl->AddPolyline(pts, count, lineColor, 0, thickness);
 
-    // Leuchtpunkt direkt am 3D-Ankerpunkt auf der Waffe.
-    const float dotR = (betont ? 3.8f : 2.9f) * m * (1.0f + 0.35f * einbauPuls);
+    // Glow dot directly at the 3D anchor point on the weapon.
+    const float dotR = (highlighted ? 3.8f : 2.9f) * m * (1.0f + 0.35f * installPulse);
     dl->AddCircleFilled(a, dotR + 2.2f * m, IM_COL32(6, 10, 16, 195), 20);
-    if (betont) {
-        dl->AddCircleFilled(a, dotR + 4.8f * m, stilFarbe(s.akzent, 0.28f), 20);
+    if (highlighted) {
+        dl->AddCircleFilled(a, dotR + 4.8f * m, styleColor(s.accent, 0.28f), 20);
     }
-    dl->AddCircleFilled(a, dotR, betont ? stilFarbe(s.akzentHell) : (belegt ? IM_COL32(232, 238, 246, 235) : IM_COL32(162, 174, 190, 195)), 20);
-    if (einbauPuls > 0.02f) {
-        dl->AddCircle(a, dotR + 12.0f * m * (1.0f - einbauPuls), stilFarbe(s.akzentHell, einbauPuls), 24, 1.8f * m);
+    dl->AddCircleFilled(a, dotR, highlighted ? styleColor(s.accentLight) : (occupied ? IM_COL32(232, 238, 246, 235) : IM_COL32(162, 174, 190, 195)), 20);
+    if (installPulse > 0.02f) {
+        dl->AddCircle(a, dotR + 12.0f * m * (1.0f - installPulse), styleColor(s.accentLight, installPulse), 24, 1.8f * m);
     }
 }
 
-// Kompakte Effekt-Chips (max. 2–3 prägnante Prozent-/Zahlen-Pills) für jede Popover-Zeile.
+// Compact effect chips (max 2-3 concise percentage/number pills) for each popover row.
 struct MiniChip {
     std::string text;
-    int wertung = 0; // +1 grün, -1 rot, 0 neutral
+    int rating = 0; // +1 green, -1 red, 0 neutral
 };
 
-std::vector<MiniChip> sammelMiniChips(const AttachmentWerte& a) {
-    const std::vector<Wirkung> alle = wirkungenVon(a);
-    std::vector<MiniChip> gut, schlecht;
-    for (const Wirkung& w : alle) {
-        if (!w.symbol || w.kurz.empty()) continue;
-        // Leerzeichen vor % entfernen für kompakte Pills wie „+10%“ / „-4%“ (Mockup 3).
-        std::string kompakt = w.kurz;
-        const std::size_t pos = kompakt.find(" %");
-        if (pos != std::string::npos) kompakt.erase(pos, 1);
-        if (w.wertung > 0) {
-            gut.push_back({kompakt, 1});
-        } else if (w.wertung < 0) {
-            schlecht.push_back({kompakt, -1});
+std::vector<MiniChip> collectMiniChips(const AttachmentValues& a) {
+    const std::vector<EffectItem> all = effectsOf(a);
+    std::vector<MiniChip> good, bad;
+    for (const EffectItem& w : all) {
+        if (!w.icon || w.shortText.empty()) continue;
+        // Remove space before % for compact pills like "+10%" / "-4%" (Mockup 3).
+        std::string compact = w.shortText;
+        const std::size_t pos = compact.find(" %");
+        if (pos != std::string::npos) compact.erase(pos, 1);
+        if (w.rating > 0) {
+            good.push_back({compact, 1});
+        } else if (w.rating < 0) {
+            bad.push_back({compact, -1});
         }
     }
     std::vector<MiniChip> ergebnis;
-    if (!gut.empty()) ergebnis.push_back(gut.front());
-    if (!schlecht.empty()) ergebnis.push_back(schlecht.front());
-    if (ergebnis.size() < 2 && gut.size() > 1) ergebnis.push_back(gut[1]);
-    if (ergebnis.size() < 2 && schlecht.size() > 1) ergebnis.push_back(schlecht[1]);
+    if (!good.empty()) ergebnis.push_back(good.front());
+    if (!bad.empty()) ergebnis.push_back(bad.front());
+    if (ergebnis.size() < 2 && good.size() > 1) ergebnis.push_back(good[1]);
+    if (ergebnis.size() < 2 && bad.size() > 1) ergebnis.push_back(bad[1]);
     return ergebnis;
 }
 
@@ -299,7 +299,7 @@ struct UmbauLayout {
     float padX = 0.0f;
     float footerH = 0.0f;
     float footerTop = 0.0f;
-    bool alleWerteAktiv = false;
+    bool alleValuesAktiv = false;
     float karteLuecke = 0.0f;
     float karteB = 0.0f;
     float kartePad = 0.0f;
@@ -318,13 +318,13 @@ struct UmbauLayout {
 };
 
 struct CalloutSammlung {
-    std::vector<CalloutKarte> oben;
-    std::vector<CalloutKarte> unten;
+    std::vector<CalloutCard> oben;
+    std::vector<CalloutCard> unten;
     int ersterFunktionalerSlot = -1;
 };
 
 struct BuehneErgebnis {
-    const CalloutKarte* aktiveKarte = nullptr;
+    const CalloutCard* aktiveKarte = nullptr;
     bool mausAufKarte = false;
 };
 
@@ -334,56 +334,56 @@ struct PopoverErgebnis {
     bool mausAufPopover = false;
 };
 
-CalloutSammlung sammleUndOrdneCallouts(WerkbankKontext& ctx, const WerkbankProjektion& proj, const UmbauLayout& layout) {
+CalloutSammlung sammleUndOrdneCallouts(WorkbenchContext& ctx, const WorkbenchProjection& proj, const UmbauLayout& layout) {
     CalloutSammlung ergebnis;
     const float m = ctx.m;
-    const float W = ctx.fensterGroesse.x;
-    const WaffenKlasse klasse = ctx.waffe;
-    bool aktiverSlotGueltig = false;
+    const float W = ctx.windowSize.x;
+    const WeaponClass klasse = ctx.weapon;
+    bool activeSlotGueltig = false;
 
-    for (int i = 0; i < SLOT_ANZAHL; ++i) {
+    for (int i = 0; i < SLOT_COUNT; ++i) {
         const Slot sl = static_cast<Slot>(i);
-        if (istKosmetik(sl)) continue;
-        if (!hatSlot(ctx.werte, klasse, sl)) continue;
+        if (isCosmeticSlot(sl)) continue;
+        if (!hasSlot(ctx.values, klasse, sl)) continue;
         if (ergebnis.ersterFunktionalerSlot < 0) ergebnis.ersterFunktionalerSlot = i;
-        if (ctx.aktiverSlot == i) aktiverSlotGueltig = true;
+        if (ctx.activeSlot == i) activeSlotGueltig = true;
 
-        const WerkbankSlotProjektion& sp = proj.slots[static_cast<std::size_t>(i)];
-        CalloutKarte k;
+        const WorkbenchSlotProjection& sp = proj.slots[static_cast<std::size_t>(i)];
+        CalloutCard k;
         k.slot = sl;
         k.slotIndex = i;
-        k.oben = sp.verfuegbar ? sp.empfohlenOben : slotGehortOben(sl);
-        k.ankerGueltig = sp.sichtbar;
-        if (sp.sichtbar) {
-            k.anker = ImVec2(sp.bildX, sp.bildY);
-        } else if (ctx.daten.slotSichtbar[i]) {
-            k.ankerGueltig = true;
-            k.anker = ImVec2(ctx.daten.slotX[i], ctx.daten.slotY[i]);
+        k.top = sp.available ? sp.preferTop : slotBelongsOnTop(sl);
+        k.anchorValid = sp.visible;
+        if (sp.visible) {
+            k.anchor = ImVec2(sp.screenX, sp.screenY);
+        } else if (ctx.data.slotVisible[i]) {
+            k.anchorValid = true;
+            k.anchor = ImVec2(ctx.data.slotX[i], ctx.data.slotY[i]);
         } else {
             // Deterministischer anatomischer Fallback, falls Anker hinter der Kamera liegt.
-            const float norm = (static_cast<float>(slotAnatomieRang(sl)) - 5.0f) / 5.5f;
-            k.anker = ImVec2(layout.buehneMitteX + norm * 0.26f * W, layout.buehneMitteY + (k.oben ? -40.0f * m : 40.0f * m));
+            const float norm = (static_cast<float>(slotAnatomyRank(sl)) - 5.0f) / 5.5f;
+            k.anchor = ImVec2(layout.buehneMitteX + norm * 0.26f * W, layout.buehneMitteY + (k.top ? -40.0f * m : 40.0f * m));
         }
-        if (k.oben) {
+        if (k.top) {
             ergebnis.oben.push_back(k);
         } else {
             ergebnis.unten.push_back(k);
         }
     }
 
-    if (!aktiverSlotGueltig && ergebnis.ersterFunktionalerSlot >= 0) {
-        ctx.aktiverSlot = ergebnis.ersterFunktionalerSlot;
+    if (!activeSlotGueltig && ergebnis.ersterFunktionalerSlot >= 0) {
+        ctx.activeSlot = ergebnis.ersterFunktionalerSlot;
     }
 
     // Jede Zeile streng nach Anker-X von links nach rechts sortieren (kreuzungsfreie Linien!).
-    auto nachAnkerX = [](const CalloutKarte& a, const CalloutKarte& b) {
-        if (std::fabs(a.anker.x - b.anker.x) > 1.5f) return a.anker.x < b.anker.x;
-        return slotAnatomieRang(a.slot) < slotAnatomieRang(b.slot);
+    auto nachAnkerX = [](const CalloutCard& a, const CalloutCard& b) {
+        if (std::fabs(a.anchor.x - b.anchor.x) > 1.5f) return a.anchor.x < b.anchor.x;
+        return slotAnatomyRank(a.slot) < slotAnatomyRank(b.slot);
     };
     std::sort(ergebnis.oben.begin(), ergebnis.oben.end(), nachAnkerX);
     std::sort(ergebnis.unten.begin(), ergebnis.unten.end(), nachAnkerX);
 
-    // Überlappungsfreies Layout für obere und untere Kartenreihe berechnen (hält die 3D-Waffe frei).
+    // Compute non-overlapping layout for top and bottom card rows (keeps the 3D weapon clear).
     const float kartenH = std::round(62.0f * m);
     const float kartenLuecke = std::round(12.0f * m);
     const float idealKartenB = std::clamp(std::round(228.0f * m), 160.0f * m, 250.0f * m);
@@ -397,30 +397,30 @@ CalloutSammlung sammleUndOrdneCallouts(WerkbankKontext& ctx, const WerkbankProje
 
     float obenReiheY = layout.headerH + std::round(22.0f * m);
     float untenReiheY = layout.footerTop - kartenH - std::round(20.0f * m);
-    if (proj.hatWaffenRahmen) {
-        // Karten bleiben stets oberhalb bzw. unterhalb der 3D-Waffe, ohne Header oder Fußleiste zu berühren.
-        const float maxObenY = proj.waffeMinY - kartenH - std::round(18.0f * m);
+    if (proj.hasWeaponBounds) {
+        // Cards always stay above or below the 3D weapon without touching header or footer.
+        const float maxObenY = proj.weaponMinY - kartenH - std::round(18.0f * m);
         obenReiheY = std::clamp(obenReiheY, layout.headerH + std::round(12.0f * m),
                                 std::max(layout.headerH + std::round(12.0f * m), maxObenY));
-        const float minUntenY = proj.waffeMaxY + std::round(18.0f * m);
+        const float minUntenY = proj.weaponMaxY + std::round(18.0f * m);
         untenReiheY = std::clamp(untenReiheY, std::min(layout.footerTop - kartenH - std::round(12.0f * m), minUntenY),
                                  layout.footerTop - kartenH - std::round(12.0f * m));
     }
 
-    loeseReihenLayout(ergebnis.oben, layout.padX, layout.buehneRechtsOben, obenReiheY, kartenH, kartenBOben, kartenLuecke);
-    loeseReihenLayout(ergebnis.unten, layout.padX, layout.buehneRechtsUnten, untenReiheY, kartenH, kartenBUnten, kartenLuecke);
+    solveRowLayout(ergebnis.oben, layout.padX, layout.buehneRechtsOben, obenReiheY, kartenH, kartenBOben, kartenLuecke);
+    solveRowLayout(ergebnis.unten, layout.padX, layout.buehneRechtsUnten, untenReiheY, kartenH, kartenBUnten, kartenLuecke);
     return ergebnis;
 }
 
-BuehneErgebnis zeichneCalloutBuehne(WerkbankKontext& ctx, const UmbauLayout& layout, bool popoverAktiv,
-                                    std::vector<CalloutKarte>& obenKarten, std::vector<CalloutKarte>& untenKarten) {
+BuehneErgebnis zeichneCalloutBuehne(WorkbenchContext& ctx, const UmbauLayout& layout, bool popoverAktiv,
+                                    std::vector<CalloutCard>& obenKarten, std::vector<CalloutCard>& untenKarten) {
     BuehneErgebnis ergebnis;
-    const Werte& werte = ctx.werte;
-    const Stil& s = ctx.stil;
-    const WaffenKlasse klasse = ctx.waffe;
-    const Bau& bau = ctx.loadout.bauVon(klasse);
+    const Values& werte = ctx.values;
+    const Style& s = ctx.st;
+    const WeaponClass klasse = ctx.weapon;
+    const Build& bau = ctx.loadout.buildOf(klasse);
     const float m = ctx.m;
-    const float W = ctx.fensterGroesse.x;
+    const float W = ctx.windowSize.x;
 
     const ImGuiWindowFlags buehneFlags =
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
@@ -434,19 +434,19 @@ BuehneErgebnis zeichneCalloutBuehne(WerkbankKontext& ctx, const UmbauLayout& lay
     if (ImGui::Begin("##werkbank_umbau_buehne", nullptr, buehneFlags)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float ecke = std::round(9.0f * m);
-        const float titelG = 0.72f * s.schrift;
-        const float teilG = 0.94f * s.schrift;
+        const float titelG = 0.72f * s.fontSize;
+        const float teilG = 0.94f * s.fontSize;
         const float iconH = std::round(13.5f * m);
         const float kartenPadX = std::round(12.0f * m);
 
-        auto zeichneReihe = [&](std::vector<CalloutKarte>& reihe) {
-            for (CalloutKarte& k : reihe) {
-                k.aktiv = popoverAktiv && ctx.aktiverSlot == k.slotIndex;
-                const AttachmentWerte* teil = findeAttachment(werte, bau.in(k.slot), klasse);
+        auto zeichneReihe = [&](std::vector<CalloutCard>& reihe) {
+            for (CalloutCard& k : reihe) {
+                k.active = popoverAktiv && ctx.activeSlot == k.slotIndex;
+                const AttachmentValues* teil = findAttachment(werte, bau.in(k.slot), klasse);
                 const bool belegt = teil != nullptr;
-                const float einbauPuls = (ctx.ansicht.einbauSlot == k.slotIndex) ? std::clamp(ctx.ansicht.einbau, 0.0f, 1.0f) : 0.0f;
+                const float einbauPuls = (ctx.view.installSlot == k.slotIndex) ? std::clamp(ctx.view.install, 0.0f, 1.0f) : 0.0f;
 
-                // Interaktive Schaltfläche exakt über der Karte (auch bei offener Details-Spalte bedienbar).
+                // Interactive button directly over the card (usable even when the Details column is open).
                 ImGui::SetCursorScreenPos(k.rectMin);
                 ImGui::PushID(2000 + k.slotIndex);
                 const bool klick = ImGui::InvisibleButton("##callout", ImVec2(k.rectMax.x - k.rectMin.x, k.rectMax.y - k.rectMin.y));
@@ -455,74 +455,74 @@ BuehneErgebnis zeichneCalloutBuehne(WerkbankKontext& ctx, const UmbauLayout& lay
                 k.hovered = ueber;
                 if (ueber) ergebnis.mausAufKarte = true;
 
-                // Klickpunkte für automatische Tests registrieren.
+                // Register click points for automated tests.
                 const float mx = 0.5f * (k.rectMin.x + k.rectMax.x);
                 const float my = 0.5f * (k.rectMin.y + k.rectMax.y);
-                ctx.merkeOrtPunkt(std::string("slot_") + slotKennung(k.slot), mx, my);
-                ctx.merkeOrtPunkt(std::string("punkt_") + slotKennung(k.slot), mx, my);
+                ctx.recordCoordPoint(std::string("slot_") + slotId(k.slot), mx, my);
+                ctx.recordCoordPoint(std::string("punkt_") + slotId(k.slot), mx, my);
 
                 if (klick) {
-                    if (ctx.popoverOffen && ctx.aktiverSlot == k.slotIndex) {
-                        ctx.popoverOffen = false;
+                    if (ctx.popoverOpen && ctx.activeSlot == k.slotIndex) {
+                        ctx.popoverOpen = false;
                     } else {
-                        ctx.aktiverSlot = k.slotIndex;
-                        ctx.popoverOffen = true;
+                        ctx.activeSlot = k.slotIndex;
+                        ctx.popoverOpen = true;
                     }
-                    k.aktiv = ctx.popoverOffen && ctx.aktiverSlot == k.slotIndex;
+                    k.active = ctx.popoverOpen && ctx.activeSlot == k.slotIndex;
                 }
 
-                // 45°-Führungslinie hinter der Karte zeichnen.
-                zeichneFuehrungslinie(dl, k, belegt, m, s, einbauPuls);
+                // Draw 45° leader line behind the card.
+                drawLeaderLine(dl, k, belegt, m, s, einbauPuls);
 
                 // Karten-Hintergrund & Rand (Gold-Glow bei Auswahl/Hover, sauberer Stahl-Ton sonst).
-                const float anim = stilWeich(ImGui::GetID((std::string("co_") + slotKennung(k.slot)).c_str()),
-                                             (k.aktiv || ueber) ? 1.0f : 0.0f);
-                const ImVec4 bgVec = k.aktiv
-                                         ? ImVec4(s.flaeche.x * 0.52f + s.akzent.x * 0.20f,
-                                                  s.flaeche.y * 0.52f + s.akzent.y * 0.20f,
-                                                  s.flaeche.z * 0.52f + s.akzent.z * 0.20f, 0.90f)
+                const float anim = styleSmooth(ImGui::GetID((std::string("co_") + slotId(k.slot)).c_str()),
+                                             (k.active || ueber) ? 1.0f : 0.0f);
+                const ImVec4 bgVec = k.active
+                                         ? ImVec4(s.surface.x * 0.52f + s.accent.x * 0.20f,
+                                                  s.surface.y * 0.52f + s.accent.y * 0.20f,
+                                                  s.surface.z * 0.52f + s.accent.z * 0.20f, 0.90f)
                                          : ImVec4(0.068f + 0.045f * anim, 0.088f + 0.045f * anim, 0.118f + 0.045f * anim,
                                                   0.84f + 0.08f * anim);
-                const ImU32 randFarbe = k.aktiv ? stilFarbe(s.akzentHell, 0.98f)
-                                                : (ueber ? stilFarbe(s.akzent, 0.90f)
-                                                         : (belegt ? IM_COL32(94, 110, 132, 205) : IM_COL32(62, 74, 90, 165)));
-                const float randDicke = k.aktiv ? std::max(1.8f, 2.0f * m) : (ueber ? 1.5f * m : 1.0f);
-                const ImU32 schein = k.aktiv ? stilFarbe(s.akzent, 0.24f) : (einbauPuls > 0.05f ? stilFarbe(s.akzentHell, 0.28f * einbauPuls) : 0);
+                const ImU32 randFarbe = k.active ? styleColor(s.accentLight, 0.98f)
+                                                 : (ueber ? styleColor(s.accent, 0.90f)
+                                                          : (belegt ? IM_COL32(94, 110, 132, 205) : IM_COL32(62, 74, 90, 165)));
+                const float randDicke = k.active ? std::max(1.8f, 2.0f * m) : (ueber ? 1.5f * m : 1.0f);
+                const ImU32 schein = k.active ? styleColor(s.accent, 0.24f) : (einbauPuls > 0.05f ? styleColor(s.accentLight, 0.28f * einbauPuls) : 0);
 
-                zeichneCalloutForm(dl, k.rectMin, k.rectMax, ecke, stilFarbe(bgVec), randFarbe, randDicke, schein, 5.0f * m);
+                drawCalloutShape(dl, k.rectMin, k.rectMax, ecke, styleColor(bgVec), randFarbe, randDicke, schein, 5.0f * m);
 
-                // Obere Zeile: Slot-Symbol + Großbuchstaben-Titel + optionales NEU-Abzeichen.
+                // Top row: slot icon + uppercase title + optional NEW badge.
                 const float zeile1Y = k.rectMin.y + std::round(9.0f * m);
                 const float iconX = k.rectMin.x + kartenPadX;
-                const ImU32 kopfFarbe = k.aktiv ? stilFarbe(s.akzentHell) : (belegt ? IM_COL32(166, 178, 194, 240) : BLASS);
-                menueSymbolBei(dl, slotSymbol(k.slot).c_str(), iconX, zeile1Y + 0.5f * (titelG - iconH), iconH,
-                               k.aktiv ? stilFarbe(s.akzentHell) : (belegt ? stilFarbe(s.akzent, 0.85f) : BLASS));
+                const ImU32 kopfFarbe = k.active ? styleColor(s.accentLight) : (belegt ? IM_COL32(166, 178, 194, 240) : MUTED_COL);
+                menuIconAt(dl, slotIcon(k.slot).c_str(), iconX, zeile1Y + 0.5f * (titelG - iconH), iconH,
+                               k.active ? styleColor(s.accentLight) : (belegt ? styleColor(s.accent, 0.85f) : MUTED_COL));
 
-                const float iconB = symbole().breite(slotSymbol(k.slot), iconH);
+                const float iconB = icons().width(slotIcon(k.slot), iconH);
                 const float textX = iconX + iconB + std::round(7.0f * m);
                 float kopfRechts = k.rectMax.x - kartenPadX - std::round(4.0f * m);
 
-                if (hatNeueTeileFuerSlot(ctx, klasse, k.slot)) {
-                    const float nh = std::round(0.64f * s.schrift);
-                    const float nb = neuMarkeBreite(nh);
-                    zeichneNeuMarke(dl, kopfRechts - nb, zeile1Y + 0.5f * (titelG - nh), nh);
+                if (hasNewPartsForSlot(ctx, klasse, k.slot)) {
+                    const float nh = std::round(0.64f * s.fontSize);
+                    const float nb = newBadgeWidth(nh);
+                    drawNewBadge(dl, kopfRechts - nb, zeile1Y + 0.5f * (titelG - nh), nh);
                     kopfRechts -= nb + std::round(6.0f * m);
                 }
 
-                const std::string slotKopf = grossDeutsch(Tw(slotTitel(k.slot))) + " \xC2\xB7";
-                const std::string kopfKurz = kuerzeText(schriftFett(), titelG, slotKopf, std::max(24.0f, kopfRechts - textX));
-                dl->AddText(schriftFett(), titelG, ImVec2(std::round(textX), std::round(zeile1Y)), kopfFarbe, kopfKurz.c_str());
+                const std::string slotKopf = toUpperUtf8(Tw(slotTitle(k.slot))) + " \xC2\xB7";
+                const std::string kopfKurz = truncateText(fontBold(), titelG, slotKopf, std::max(24.0f, kopfRechts - textX));
+                dl->AddText(fontBold(), titelG, ImVec2(std::round(textX), std::round(zeile1Y)), kopfFarbe, kopfKurz.c_str());
 
                 // Untere Zeile: Name des angebauten Teils oder „Standard“.
                 const float zeile2Y = k.rectMax.y - teilG - std::round(10.0f * m);
                 const std::string teilName = teil ? Tw(teil->name) : std::string(T("workbench.default", "Default"));
-                const ImU32 teilFarbe = k.aktiv ? HELL : (belegt ? HELL : stilFarbe(s.blass, 0.72f));
-                const std::string teilKurz = kuerzeText(belegt ? schriftFett() : schriftNormal(), teilG, teilName,
+                const ImU32 teilFarbe = k.active ? BRIGHT_COL : (belegt ? BRIGHT_COL : styleColor(s.muted, 0.72f));
+                const std::string teilKurz = truncateText(belegt ? fontBold() : fontRegular(), teilG, teilName,
                                                         std::max(30.0f, (k.rectMax.x - k.rectMin.x) - 2.0f * kartenPadX));
-                dl->AddText(belegt ? schriftFett() : schriftNormal(), teilG,
+                dl->AddText(belegt ? fontBold() : fontRegular(), teilG,
                             ImVec2(std::round(k.rectMin.x + kartenPadX), std::round(zeile2Y)), teilFarbe, teilKurz.c_str());
 
-                if (k.aktiv) ergebnis.aktiveKarte = &k;
+                if (k.active) ergebnis.aktiveKarte = &k;
             }
         };
 
@@ -534,34 +534,34 @@ BuehneErgebnis zeichneCalloutBuehne(WerkbankKontext& ctx, const UmbauLayout& lay
 
     // Falls kein Callout-Treffer, aktiveKarte aus dem aktuellen Slot bestimmen.
     if (popoverAktiv && !ergebnis.aktiveKarte) {
-        for (const CalloutKarte& k : obenKarten) {
-            if (k.slotIndex == ctx.aktiverSlot) ergebnis.aktiveKarte = &k;
+        for (const CalloutCard& k : obenKarten) {
+            if (k.slotIndex == ctx.activeSlot) ergebnis.aktiveKarte = &k;
         }
-        for (const CalloutKarte& k : untenKarten) {
-            if (k.slotIndex == ctx.aktiverSlot) ergebnis.aktiveKarte = &k;
+        for (const CalloutCard& k : untenKarten) {
+            if (k.slotIndex == ctx.activeSlot) ergebnis.aktiveKarte = &k;
         }
     }
     return ergebnis;
 }
 
-PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& layout, const CalloutKarte* aktiveKarte,
-                                      bool popoverAktiv, bool waffeGesperrt, bool mausAufKarte, bool mausAufWerteKarte) {
-    const Werte& werte = ctx.werte;
-    const Stil& s = ctx.stil;
-    const WaffenKlasse klasse = ctx.waffe;
-    Bau& bau = ctx.loadout.bauVon(klasse);
+PopoverErgebnis zeichneAuswahlPopover(WorkbenchContext& ctx, const UmbauLayout& layout, const CalloutCard* aktiveKarte,
+                                      bool popoverAktiv, bool waffeGesperrt, bool mausAufKarte, bool mausAufValuesKarte) {
+    const Values& werte = ctx.values;
+    const Style& s = ctx.st;
+    const WeaponClass klasse = ctx.weapon;
+    Build& build = ctx.loadout.buildOf(klasse);
     const float m = ctx.m;
-    const float W = ctx.fensterGroesse.x;
-    const Slot aktiverSlotEnum = static_cast<Slot>(std::clamp(ctx.aktiverSlot, 0, SLOT_ANZAHL - 1));
+    const float W = ctx.windowSize.x;
+    const Slot activeSlotEnum = static_cast<Slot>(std::clamp(ctx.activeSlot, 0, SLOT_COUNT - 1));
 
     PopoverErgebnis ergebnis;
-    ergebnis.vorschauTeil = bau.in(aktiverSlotEnum);
+    ergebnis.vorschauTeil = build.in(activeSlotEnum);
     if (!popoverAktiv || !aktiveKarte) return ergebnis;
 
-    const std::vector<const AttachmentWerte*> alleTeile = teileFuer(werte, klasse);
-    std::vector<const AttachmentWerte*> slotTeile;
-    for (const AttachmentWerte* a : alleTeile) {
-        if (a->slot == aktiverSlotEnum) slotTeile.push_back(a);
+    const std::vector<const AttachmentValues*> alleTeile = partsFor(werte, klasse);
+    std::vector<const AttachmentValues*> slotTeile;
+    for (const AttachmentValues* a : alleTeile) {
+        if (a->slot == activeSlotEnum) slotTeile.push_back(a);
     }
 
     const float popW = std::clamp(std::round(368.0f * m), 296.0f * m, 430.0f * m);
@@ -576,12 +576,12 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
     const float popH = std::min(maxPopH, kopfH + listeH + infoH + 2.0f * padInnen + 8.0f * m);
 
     // Intelligente Positionierung neben der aktiven Karte (weg vom Waffenzentrum, sicher im Bildschirm).
-    float popY = aktiveKarte->oben ? aktiveKarte->rectMin.y : (aktiveKarte->rectMax.y - popH);
+    float popY = aktiveKarte->top ? aktiveKarte->rectMin.y : (aktiveKarte->rectMax.y - popH);
     popY = std::clamp(popY, layout.headerH + std::round(10.0f * m), layout.footerTop - popH - std::round(10.0f * m));
 
-    // Die Waffenwerte-Karte bleibt immer frei: Genau dort steht, was das Teil unter der Maus ändert.
-    const bool nebenWerteKarte = popY + popH > layout.karteOben - layout.karteLuecke;
-    const float popRechtsRand = nebenWerteKarte ? layout.karteX - layout.karteLuecke : W - layout.padX;
+    // The weapon stats card always stays clear: that's where the hovered part's changes are shown.
+    const bool nebenValuesKarte = popY + popH > layout.karteOben - layout.karteLuecke;
+    const float popRechtsRand = nebenValuesKarte ? layout.karteX - layout.karteLuecke : W - layout.padX;
     const float abstandX = std::round(12.0f * m);
     const float xLinks = aktiveKarte->rectMin.x - popW - abstandX;
     const float xRechts = aktiveKarte->rectMax.x + abstandX;
@@ -591,7 +591,7 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
 
     float popX = layout.padX;
     if (linksPasst && rechtsPasst) {
-        // Karten in der linken Hälfte der Bühne öffnen nach links (wie OPTIK in Mockup 3), rechte Hälfte nach rechts.
+        // Cards in the left half of the stage open to the left (like OPTIC in Mockup 3), right half to the right.
         popX = (karteMitteX <= 0.52f * (layout.padX + popRechtsRand)) ? xLinks : xRechts;
     } else if (linksPasst) {
         popX = xLinks;
@@ -622,28 +622,28 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
         dl->AddRectFilled(popMin, popMax, IM_COL32(14, 19, 27, 240), 7.0f * m);
         dl->AddRect(popMin, popMax, IM_COL32(82, 96, 116, 215), 7.0f * m, 0, 1.25f * m);
 
-        // Kopfzeile im Popover: Slot-Icon + Titel + Schließen-Knopf.
-        const float titelG = 0.86f * s.schrift;
+        // Header in popover: slot icon + title + close button.
+        const float titelG = 0.86f * s.fontSize;
         const float sh = std::round(15.0f * m);
         const ImVec2 kopfPos(popMin.x + padInnen, popMin.y + padInnen);
-        menueSymbolBei(dl, slotSymbol(aktiverSlotEnum).c_str(), kopfPos.x, kopfPos.y + 0.5f * (kopfH - sh - 4.0f * m), sh,
-                       stilFarbe(s.akzentHell));
-        const float symB = symbole().breite(slotSymbol(aktiverSlotEnum), sh);
-        dl->AddText(schriftFett(), titelG,
+        menuIconAt(dl, slotIcon(activeSlotEnum).c_str(), kopfPos.x, kopfPos.y + 0.5f * (kopfH - sh - 4.0f * m), sh,
+                       styleColor(s.accentLight));
+        const float symB = icons().width(slotIcon(activeSlotEnum), sh);
+        dl->AddText(fontBold(), titelG,
                     ImVec2(std::round(kopfPos.x + symB + 8.0f * m), std::round(kopfPos.y + 0.5f * (kopfH - titelG - 4.0f * m))),
-                    stilFarbe(s.akzentHell), grossDeutsch(Tw(slotTitel(aktiverSlotEnum))).c_str());
+                    styleColor(s.accentLight), toUpperUtf8(Tw(slotTitle(activeSlotEnum))).c_str());
 
         const float zuKante = std::round(22.0f * m);
         const ImVec2 zuPos(popMax.x - padInnen - zuKante, popMin.y + padInnen + 1.0f * m);
         ImGui::SetCursorScreenPos(zuPos);
         if (ImGui::InvisibleButton("##pop_schliessen", ImVec2(zuKante, zuKante))) {
-            ctx.popoverOffen = false;
+            ctx.popoverOpen = false;
         }
         const bool zuUeber = ImGui::IsItemHovered();
         dl->AddRectFilled(zuPos, ImVec2(zuPos.x + zuKante, zuPos.y + zuKante),
                           zuUeber ? IM_COL32(55, 65, 80, 220) : IM_COL32(30, 38, 48, 160), 4.0f * m);
-        menueSymbolMitte(dl, "cross", zuPos.x + 0.5f * zuKante, zuPos.y + 0.5f * zuKante, 0.52f * zuKante,
-                         zuUeber ? HELL : BLASS);
+        menuIconCentered(dl, "cross", zuPos.x + 0.5f * zuKante, zuPos.y + 0.5f * zuKante, 0.52f * zuKante,
+                         zuUeber ? BRIGHT_COL : MUTED_COL);
 
         const float trennY = popMin.y + padInnen + kopfH - 2.0f * m;
         dl->AddLine(ImVec2(popMin.x + padInnen, trennY), ImVec2(popMax.x - padInnen, trennY), IM_COL32(60, 72, 88, 165));
@@ -654,106 +654,106 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
         if (ImGui::BeginChild("##pop_teile_liste", ImVec2(popW - 2.0f * padInnen, listeH), false)) {
             ImDrawList* ldl = ImGui::GetWindowDrawList();
             const float zeilenB = ImGui::GetContentRegionAvail().x;
-            const float chipG = 0.74f * s.schrift;
+            const float chipG = 0.74f * s.fontSize;
             const float chipH = std::round(20.0f * m);
-            const float textG = 0.90f * s.schrift;
+            const float textG = 0.90f * s.fontSize;
 
-            // Eintrag 0: „Leer“
+            // Entry 0: "Empty"
             {
-                const bool istLeer = bau.in(aktiverSlotEnum).empty();
+                const bool isEmpty = build.in(activeSlotEnum).empty();
                 const ImVec2 ra = ImGui::GetCursorScreenPos();
                 const ImVec2 rb(ra.x + zeilenB, ra.y + zeileH);
                 if (ImGui::InvisibleButton("##teil_leer", ImVec2(zeilenB, zeileH))) {
-                    if (!istLeer) {
-                        bau.in(aktiverSlotEnum).clear();
-                        ctx.ergebnis.bauGeaendert = true;
+                    if (!isEmpty) {
+                        build.in(activeSlotEnum).clear();
+                        ctx.result.buildChanged = true;
                     }
                 }
-                ctx.merkeOrt("teil_nichts");
+                ctx.recordCoord("teil_nichts");
                 const bool ueber = ImGui::IsItemHovered();
                 if (ueber) {
                     ergebnis.vorschauTeil.clear();
                     ergebnis.hatVorschau = true;
                 }
-                const ImU32 bg = istLeer ? stilFarbe(s.akzent, 0.94f)
+                const ImU32 bg = isEmpty ? styleColor(s.accent, 0.94f)
                                          : (ueber ? IM_COL32(42, 52, 66, 225) : IM_COL32(22, 28, 38, 160));
                 ldl->AddRectFilled(ra, rb, bg, 5.0f * m);
-                const ImU32 tf = istLeer ? SCHRIFT_DUNKEL : (ueber ? HELL : BLASS);
-                ldl->AddText(istLeer ? schriftFett() : schriftNormal(), textG,
+                const ImU32 tf = isEmpty ? TEXT_DARK : (ueber ? BRIGHT_COL : MUTED_COL);
+                ldl->AddText(isEmpty ? fontBold() : fontRegular(), textG,
                              ImVec2(std::round(ra.x + 10.0f * m), std::round(ra.y + 0.5f * (zeileH - textG))),
                              tf, T("workbench.empty", "Empty"));
             }
 
-            // Alle kompatiblen Teile dieses Slots.
-            for (const AttachmentWerte* teil : slotTeile) {
-                const AttachmentWerte& a = *teil;
-                const bool angebaut = bau.in(aktiverSlotEnum) == a.id;
-                const bool offen = ctx.teilIstFrei(klasse, a.id) && !waffeGesperrt;
+            // All compatible parts for this slot.
+            for (const AttachmentValues* teil : slotTeile) {
+                const AttachmentValues& a = *teil;
+                const bool angebaut = build.in(activeSlotEnum) == a.id;
+                const bool offen = ctx.isPartUnlocked(klasse, a.id) && !waffeGesperrt;
                 const ImVec2 ra = ImGui::GetCursorScreenPos();
                 const ImVec2 rb(ra.x + zeilenB, ra.y + zeileH);
 
                 ImGui::PushID(a.id.c_str());
                 const bool klick = ImGui::InvisibleButton("##teil_btn", ImVec2(zeilenB, zeileH));
                 ImGui::PopID();
-                ctx.merkeOrt("teil_" + a.id);
+                ctx.recordCoord("teil_" + a.id);
 
                 const bool ueber = ImGui::IsItemHovered();
-                const std::string neuKey = neuSchluessel(klasse, a.id);
+                const std::string neuKey = unseenKeyPart(klasse, a.id);
                 if (ueber) {
                     ergebnis.vorschauTeil = a.id;
                     ergebnis.hatVorschau = true;
-                    ctx.markiereGesehen(neuKey);
+                    ctx.markSeen(neuKey);
                 }
                 if (klick && offen) {
                     if (angebaut) {
-                        // Bestehende Milly-UX: Erneuter Klick auf das ausgerüstete Teil baut es ab.
-                        bau.in(aktiverSlotEnum).clear();
-                        ctx.ergebnis.bauGeaendert = true;
+                        // Existing Milly UX: clicking the equipped part again removes it.
+                        build.in(activeSlotEnum).clear();
+                        ctx.result.buildChanged = true;
                     } else {
-                        bau.in(aktiverSlotEnum) = a.id;
-                        ctx.ergebnis.bauGeaendert = true;
-                        ctx.ergebnis.eingebaut = true;
-                        ctx.ergebnis.eingebautSlot = ctx.aktiverSlot;
+                        build.in(activeSlotEnum) = a.id;
+                        ctx.result.buildChanged = true;
+                        ctx.result.installed = true;
+                        ctx.result.installedSlot = ctx.activeSlot;
                     }
                 }
 
-                // Zeilen-Hintergrund: ausgerüstet = warmes Gold-Pill wie in Mockup 3.
-                const ImU32 bg = angebaut ? stilFarbe(s.akzent, 0.96f)
+                // Row background: equipped = warm gold pill as in Mockup 3.
+                const ImU32 bg = angebaut ? styleColor(s.accent, 0.96f)
                                           : (!offen ? (ueber ? IM_COL32(34, 40, 50, 210) : IM_COL32(18, 23, 31, 145))
                                                     : (ueber ? IM_COL32(44, 54, 70, 230) : IM_COL32(22, 29, 39, 175)));
                 ldl->AddRectFilled(ra, rb, bg, 5.0f * m);
                 if (ueber && !angebaut) {
-                    ldl->AddRect(ra, rb, stilFarbe(s.akzent, 0.72f), 5.0f * m, 0, 1.0f);
+                    ldl->AddRect(ra, rb, styleColor(s.accent, 0.72f), 5.0f * m, 0, 1.0f);
                 }
 
-                // Rechtsbündig: entweder Sperr-Hinweis + Schloss ODER grüne/rote Effekt-Pills.
+                // Right-aligned: either lock hint + lock icon OR green/red effect pills.
                 float rechtsX = rb.x - std::round(8.0f * m);
                 if (!offen) {
                     const float lh = std::round(13.5f * m);
                     rechtsX -= lh;
-                    menueSymbolBei(ldl, "lock", rechtsX, ra.y + 0.5f * (zeileH - lh), lh, BLASS);
-                    const std::string stand = !waffeGesperrt ? kurzerSperrStand(werte, ctx.fortschritt, klasse, a.id) : std::string();
+                    menuIconAt(ldl, "lock", rechtsX, ra.y + 0.5f * (zeileH - lh), lh, MUTED_COL);
+                    const std::string stand = !waffeGesperrt ? shortLockState(werte, ctx.progress, klasse, a.id) : std::string();
                     if (!stand.empty()) {
-                        const ImVec2 stG = schriftFett()->CalcTextSizeA(chipG, 10000.0f, 0.0f, stand.c_str());
+                        const ImVec2 stG = fontBold()->CalcTextSizeA(chipG, 10000.0f, 0.0f, stand.c_str());
                         rechtsX -= stG.x + std::round(6.0f * m);
-                        ldl->AddText(schriftFett(), chipG,
+                        ldl->AddText(fontBold(), chipG,
                                      ImVec2(std::round(rechtsX), std::round(ra.y + 0.5f * (zeileH - stG.y))),
-                                     BLASS, stand.c_str());
+                                     MUTED_COL, stand.c_str());
                     }
                     rechtsX -= std::round(6.0f * m);
                 } else {
-                    const std::vector<MiniChip> chips = sammelMiniChips(a);
+                    const std::vector<MiniChip> chips = collectMiniChips(a);
                     for (int ci = static_cast<int>(chips.size()) - 1; ci >= 0; --ci) {
                         const MiniChip& ch = chips[static_cast<std::size_t>(ci)];
-                        const ImVec2 ts = schriftFett()->CalcTextSizeA(chipG, 10000.0f, 0.0f, ch.text.c_str());
+                        const ImVec2 ts = fontBold()->CalcTextSizeA(chipG, 10000.0f, 0.0f, ch.text.c_str());
                         const float cb = std::max(std::round(40.0f * m), std::ceil(ts.x) + std::round(12.0f * m));
                         rechtsX -= cb;
                         const ImVec2 ca(rechtsX, std::round(ra.y + 0.5f * (zeileH - chipH)));
                         const ImVec2 cc(ca.x + cb, ca.y + chipH);
-                        const ImU32 chipBg = ch.wertung > 0 ? IM_COL32(72, 188, 92, 240) : IM_COL32(216, 72, 66, 240);
-                        const ImU32 chipTx = ch.wertung > 0 ? IM_COL32(12, 26, 14, 255) : IM_COL32(252, 244, 244, 255);
+                        const ImU32 chipBg = ch.rating > 0 ? IM_COL32(72, 188, 92, 240) : IM_COL32(216, 72, 66, 240);
+                        const ImU32 chipTx = ch.rating > 0 ? IM_COL32(12, 26, 14, 255) : IM_COL32(252, 244, 244, 255);
                         ldl->AddRectFilled(ca, cc, chipBg, chipH * 0.48f);
-                        ldl->AddText(schriftFett(), chipG,
+                        ldl->AddText(fontBold(), chipG,
                                      ImVec2(std::round(ca.x + 0.5f * (cb - ts.x)), std::round(ca.y + 0.5f * (chipH - ts.y))),
                                      chipTx, ch.text.c_str());
                         rechtsX -= std::round(5.0f * m);
@@ -762,15 +762,15 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
 
                 // Links: optionales NEU-Abzeichen + Teilname.
                 float linksX = ra.x + std::round(10.0f * m);
-                if (offen && ctx.istNeuEintrag(neuKey)) {
-                    const float nh = std::round(0.62f * s.schrift);
-                    zeichneNeuMarke(ldl, linksX, ra.y + 0.5f * (zeileH - nh), nh);
-                    linksX += neuMarkeBreite(nh) + std::round(6.0f * m);
+                if (offen && ctx.isNewEntry(neuKey)) {
+                    const float nh = std::round(0.62f * s.fontSize);
+                    drawNewBadge(ldl, linksX, ra.y + 0.5f * (zeileH - nh), nh);
+                    linksX += newBadgeWidth(nh) + std::round(6.0f * m);
                 }
-                const ImU32 nameFarbe = angebaut ? SCHRIFT_DUNKEL : (offen ? HELL : stilFarbe(s.blass, 0.68f));
-                const std::string kurzName = kuerzeText(angebaut ? schriftFett() : schriftNormal(), textG, Tw(a.name),
+                const ImU32 nameFarbe = angebaut ? TEXT_DARK : (offen ? BRIGHT_COL : styleColor(s.muted, 0.68f));
+                const std::string kurzName = truncateText(angebaut ? fontBold() : fontRegular(), textG, Tw(a.name),
                                                         std::max(32.0f, rechtsX - linksX));
-                ldl->AddText(angebaut ? schriftFett() : schriftNormal(), textG,
+                ldl->AddText(angebaut ? fontBold() : fontRegular(), textG,
                              ImVec2(std::round(linksX), std::round(ra.y + 0.5f * (zeileH - textG))),
                              nameFarbe, kurzName.c_str());
 
@@ -778,7 +778,7 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
                     if (!offen) {
                         ImGui::SetTooltip("%s", Tf("workbench.locked", "Locked: {0}",
                                                    {waffeGesperrt ? std::string(T("workbench.weapon_locked", "Weapon locked"))
-                                                                  : Tw(ctx.teilSperrGrund(klasse, a.id))})
+                                                                  : Tw(ctx.partLockReason(klasse, a.id))})
                                                     .c_str());
                     } else if (angebaut) {
                         ImGui::SetTooltip("%s", T("workbench.click_to_remove", "Click to remove"));
@@ -789,69 +789,69 @@ PopoverErgebnis zeichneAuswahlPopover(WerkbankKontext& ctx, const UmbauLayout& l
         ImGui::EndChild();
         ImGui::PopStyleVar();
 
-        // Testbild-Vorschau bereits hier auflösen, damit auch der Info-Streifen im Popover das Vorschau-Teil zeigt.
-        if (!ergebnis.hatVorschau && !ctx.daten.testVorschauTeil.empty() && ctx.daten.testVorschauTeil != "ui_aus") {
-            if (ctx.daten.testVorschauTeil == "-") {
+        // Resolve test screenshot preview here already so the popover info strip also shows the previewed part.
+        if (!ergebnis.hatVorschau && !ctx.data.testPreviewPart.empty() && ctx.data.testPreviewPart != "ui_aus") {
+            if (ctx.data.testPreviewPart == "-") {
                 ergebnis.vorschauTeil.clear();
                 ergebnis.hatVorschau = true;
-            } else if (const AttachmentWerte* tp = findeAttachment(werte, ctx.daten.testVorschauTeil, klasse);
-                       tp && tp->slot == aktiverSlotEnum) {
+            } else if (const AttachmentValues* tp = findAttachment(werte, ctx.data.testPreviewPart, klasse);
+                       tp && tp->slot == activeSlotEnum) {
                 ergebnis.vorschauTeil = tp->id;
                 ergebnis.hatVorschau = true;
             }
         }
 
-        // Kompakte Beschreibung & Wirkungs-Zeile des überfahrenen/angebauten Teils unten im Popover.
+        // Compact description & EffectItems line of the hovered/equipped part at the bottom of the popover.
         const float infoY = trennY + 6.0f * m + listeH + 4.0f * m;
         dl->AddLine(ImVec2(popMin.x + padInnen, infoY - 3.0f * m), ImVec2(popMax.x - padInnen, infoY - 3.0f * m),
                     IM_COL32(60, 72, 88, 150));
 
         const float infoB = popW - 2.0f * padInnen;
-        const float descG = 0.78f * s.schrift;
-        if (const AttachmentWerte* infoTeil = findeAttachment(werte, ergebnis.vorschauTeil, klasse)) {
+        const float descG = 0.78f * s.fontSize;
+        if (const AttachmentValues* infoTeil = findAttachment(werte, ergebnis.vorschauTeil, klasse)) {
             dl->PushClipRect(ImVec2(popMin.x + padInnen, infoY), ImVec2(popMax.x - padInnen, popMax.y - padInnen), true);
-            const std::string besch = Tw(infoTeil->beschreibung);
+            const std::string besch = Tw(infoTeil->description);
             if (!besch.empty()) {
-                dl->AddText(schriftNormal(), descG, ImVec2(popMin.x + padInnen, infoY + 1.0f * m), BLASS,
+                dl->AddText(fontRegular(), descG, ImVec2(popMin.x + padInnen, infoY + 1.0f * m), MUTED_COL,
                             besch.c_str(), nullptr, infoB);
             }
-            // Kompakte Detail-Wirkungen ganz unten im Info-Streifen.
-            const std::vector<Wirkung> wirk = wirkungenVon(*infoTeil);
+            // Kompakte Detail-EffectItemen ganz unten im Info-Streifen.
+            const std::vector<EffectItem> wirk = effectsOf(*infoTeil);
             float wx = popMin.x + padInnen;
             const float wy = popMax.y - padInnen - std::round(19.0f * m);
             const float wSh = std::round(13.0f * m);
-            for (const Wirkung& w : wirk) {
-                if (!w.symbol || w.kurz.empty()) continue;
-                const ImVec2 ts = schriftFett()->CalcTextSizeA(descG, 10000.0f, 0.0f, w.kurz.c_str());
+            for (const EffectItem& w : wirk) {
+                if (!w.icon || w.shortText.empty()) continue;
+                const ImVec2 ts = fontBold()->CalcTextSizeA(descG, 10000.0f, 0.0f, w.shortText.c_str());
                 const float wb = wSh + ts.x + 12.0f * m;
                 if (wx + wb > popMax.x - padInnen) break;
-                const ImU32 wf = w.wertung > 0 ? GRUEN : (w.wertung < 0 ? ROT_TON : BLASS);
-                menueSymbolBei(dl, w.symbol, wx, wy + 0.5f * (18.0f * m - wSh), wSh, wf);
-                dl->AddText(schriftFett(), descG, ImVec2(std::round(wx + wSh + 4.0f * m), std::round(wy + 1.0f * m)), wf, w.kurz.c_str());
+                const ImU32 wf = w.rating > 0 ? GREEN_COL : (w.rating < 0 ? RED_TONE : MUTED_COL);
+                menuIconAt(dl, w.icon, wx, wy + 0.5f * (18.0f * m - wSh), wSh, wf);
+                dl->AddText(fontBold(), descG, ImVec2(std::round(wx + wSh + 4.0f * m), std::round(wy + 1.0f * m)), wf, w.shortText.c_str());
                 wx += wb + 4.0f * m;
             }
             dl->PopClipRect();
         } else {
-            dl->AddText(schriftNormal(), descG, ImVec2(popMin.x + padInnen, infoY + 8.0f * m), BLASS,
+            dl->AddText(fontRegular(), descG, ImVec2(popMin.x + padInnen, infoY + 8.0f * m), MUTED_COL,
                         T("workbench.nothing_is_attached_to_this", "Nothing is attached to this slot."));
         }
     }
     ImGui::End();
     ImGui::PopStyleVar(2);
 
-    // Klick auf leere Bühne außerhalb von Popover & Karten schließt das Popover.
-    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ergebnis.mausAufPopover && !mausAufKarte && !mausAufWerteKarte &&
+    // Clicking empty stage outside popover & cards closes the popover.
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ergebnis.mausAufPopover && !mausAufKarte && !mausAufValuesKarte &&
         maus.y > layout.headerH && maus.y < layout.footerTop) {
-        ctx.popoverOffen = false;
+        ctx.popoverOpen = false;
     }
     return ergebnis;
 }
 
-void zeichneUmbauWerteKarte(WerkbankKontext& ctx, const UmbauLayout& layout, const WaffenWerte& wJetzt,
-                            const WaffenWerte& wDann, bool zeigtVorschau, const std::string& vorschauTeil) {
-    const Werte& werte = ctx.werte;
-    const Stil& s = ctx.stil;
-    const WaffenKlasse klasse = ctx.waffe;
+void zeichneUmbauValuesKarte(WorkbenchContext& ctx, const UmbauLayout& layout, const WeaponValues& wJetzt,
+                            const WeaponValues& wDann, bool zeigtVorschau, const std::string& vorschauTeil) {
+    const Values& werte = ctx.values;
+    const Style& s = ctx.st;
+    const WeaponClass klasse = ctx.weapon;
     const float m = ctx.m;
 
     const ImGuiWindowFlags werteFlags =
@@ -865,48 +865,48 @@ void zeichneUmbauWerteKarte(WerkbankKontext& ctx, const UmbauLayout& layout, con
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 ka(layout.karteX, layout.karteOben);
         const ImVec2 kb(layout.karteX + layout.karteB, layout.karteUnten);
-        zeichneTafelRahmen(dl, ka, kb, std::round(12.0f * m), 0.92f, layout.alleWerteAktiv, 1.2f);
+        drawPanelBorder(dl, ka, kb, std::round(12.0f * m), 0.92f, layout.alleValuesAktiv, 1.2f);
         const float innenX = layout.karteX + layout.kartePad;
         const float innenB = layout.karteB - 2.0f * layout.kartePad;
         const float blockOben = layout.karteUnten - layout.kartePad - layout.karteBlockH;
 
-        // 7a. Details: Praxis-Tabelle und alle genauen Werte (nur solange die Spalte offen ist bzw. aufklappt).
+        // 7a. Details: Praxis-Tabelle und alle genauen Values (nur solange die Spalte offen ist bzw. aufklappt).
         if (layout.detailsAnteil > 0.02f) {
-            const float kopfG = 0.90f * s.schrift;
+            const float kopfG = 0.90f * s.fontSize;
             const float kopfY = layout.karteOben + layout.kartePad;
-            dl->AddText(schriftFett(), kopfG, ImVec2(innenX, kopfY), stilFarbe(s.akzentHell), T("workbench.details", "DETAILS"));
+            dl->AddText(fontBold(), kopfG, ImVec2(innenX, kopfY), styleColor(s.accentLight), T("workbench.details", "DETAILS"));
 
             const float zuKante = std::round(24.0f * m);
             const ImVec2 zuPos(kb.x - layout.kartePad - zuKante, kopfY - 3.0f * m);
             ImGui::SetCursorScreenPos(zuPos);
             if (ImGui::InvisibleButton("##details_zu", ImVec2(zuKante, zuKante))) {
-                ctx.alleWerteOffen = false;
+                ctx.allStatsOpen = false;
             }
             const bool zuUeber = ImGui::IsItemHovered();
             dl->AddRectFilled(zuPos, ImVec2(zuPos.x + zuKante, zuPos.y + zuKante),
                               zuUeber ? IM_COL32(55, 65, 80, 220) : IM_COL32(28, 36, 46, 175), 4.0f * m);
-            menueSymbolMitte(dl, "cross", zuPos.x + 0.5f * zuKante, zuPos.y + 0.5f * zuKante, 0.52f * zuKante,
-                             zuUeber ? HELL : BLASS);
+            menuIconCentered(dl, "cross", zuPos.x + 0.5f * zuKante, zuPos.y + 0.5f * zuKante, 0.52f * zuKante,
+                             zuUeber ? BRIGHT_COL : MUTED_COL);
 
             const float kindY = kopfY + kopfG + std::round(14.0f * m);
             const float trennY = blockOben - std::round(9.0f * m);
             const float kindH = trennY - std::round(8.0f * m) - kindY;
             if (kindH > 40.0f * m) {
                 ImGui::SetCursorScreenPos(ImVec2(innenX, kindY));
-                // Zeilen dicht an dicht: So passen Praxis-Tabelle und alle Werte ohne Scrollen in die Spalte.
+                // Zeilen dicht an dicht: So passen Praxis-Tabelle und alle Values ohne Scrollen in die Spalte.
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(1.0f * m)));
                 if (ImGui::BeginChild("##umbau_details", ImVec2(innenB, kindH), false)) {
                     auto abschnitt = [&](const char* titel) {
                         const ImVec2 p = ImGui::GetCursorScreenPos();
-                        ImGui::GetWindowDrawList()->AddText(schriftFett(), 0.78f * s.schrift, p, BLASS, titel);
+                        ImGui::GetWindowDrawList()->AddText(fontBold(), 0.78f * s.fontSize, p, MUTED_COL, titel);
                         ImGui::Dummy(ImVec2(1.0f, std::round(22.0f * m)));
                     };
                     abschnitt(T("workbench.range_2", "RANGE"));
-                    // (Vergleich mit der nackten Waffe ist aus: Farbe gehört allein der Vorschau.)
-                    zeichnePraxisTabelle(ctx, wJetzt, wJetzt, wDann, zeigtVorschau);
+                    // (Comparison against bare weapon is off: color belongs solely to the preview.)
+                    drawPracticeTable(ctx, wJetzt, wJetzt, wDann, zeigtVorschau);
                     ImGui::Dummy(ImVec2(1.0f, std::round(8.0f * m)));
                     abschnitt(T("workbench.all_values", "ALL VALUES"));
-                    zeichneAlleWerteListe(ctx, wJetzt, wDann, zeigtVorschau);
+                    drawAllStatsList(ctx, wJetzt, wDann, zeigtVorschau);
                 }
                 ImGui::EndChild();
                 ImGui::PopStyleVar();
@@ -915,59 +915,59 @@ void zeichneUmbauWerteKarte(WerkbankKontext& ctx, const UmbauLayout& layout, con
         }
 
         // 7b. Fester Block am unteren Rand: Titel, sechs Balken, darunter „Außerdem“ bzw. die Praxis-Kurzzeile.
-        const float titelG = 0.90f * s.schrift;
+        const float titelG = 0.90f * s.fontSize;
         const char* werteTitel = T("workbench.weapon_stats", "WEAPON STATS");
-        dl->AddText(schriftFett(), titelG, ImVec2(innenX, blockOben + 2.0f * m), stilFarbe(s.akzentHell), werteTitel);
+        dl->AddText(fontBold(), titelG, ImVec2(innenX, blockOben + 2.0f * m), styleColor(s.accentLight), werteTitel);
         if (zeigtVorschau) {
-            // Rechts neben dem Titel: Für welches Teil die Vorschau gerade gilt.
-            const AttachmentWerte* vt = findeAttachment(werte, vorschauTeil, klasse);
+            // Right next to the title: which part the preview currently applies to.
+            const AttachmentValues* vt = findAttachment(werte, vorschauTeil, klasse);
             const std::string voll = Tf("workbench.preview", "Preview: {0}",
                                         {vt ? Tw(vt->name) : std::string(T("workbench.empty", "Empty"))});
-            const float titelB = schriftFett()->CalcTextSizeA(titelG, 10000.0f, 0.0f, werteTitel).x;
-            const float vG = 0.80f * s.schrift;
-            const std::string kurz = kuerzeText(schriftNormal(), vG, voll, innenB - titelB - 16.0f * m);
-            const ImVec2 vGr = schriftNormal()->CalcTextSizeA(vG, 10000.0f, 0.0f, kurz.c_str());
-            dl->AddText(schriftNormal(), vG,
+            const float titelB = fontBold()->CalcTextSizeA(titelG, 10000.0f, 0.0f, werteTitel).x;
+            const float vG = 0.80f * s.fontSize;
+            const std::string kurz = truncateText(fontRegular(), vG, voll, innenB - titelB - 16.0f * m);
+            const ImVec2 vGr = fontRegular()->CalcTextSizeA(vG, 10000.0f, 0.0f, kurz.c_str());
+            dl->AddText(fontRegular(), vG,
                         ImVec2(std::round(innenX + innenB - vGr.x), std::round(blockOben + 2.0f * m + 0.5f * (titelG - vG))),
-                        HELL, kurz.c_str());
+                        BRIGHT_COL, kurz.c_str());
         }
 
         const float balkenY = blockOben + layout.karteTitelH;
-        zeichneKernBalkenBlock(ctx, dl, ImVec2(innenX, balkenY), innenB, wDann, zeigtVorschau ? &wJetzt : nullptr, true);
+        drawCoreBarsBlock(ctx, dl, ImVec2(innenX, balkenY), innenB, wDann, zeigtVorschau ? &wJetzt : nullptr, true);
 
-        const float infoTrennY = balkenY + kernBalkenBlockHoehe(ctx) + std::round(5.0f * m);
+        const float infoTrennY = balkenY + coreBarsBlockHeight(ctx) + std::round(5.0f * m);
         dl->AddLine(ImVec2(innenX, infoTrennY), ImVec2(innenX + innenB, infoTrennY), IM_COL32(58, 70, 86, 150));
-        const ImVec2 infoOrt(innenX, balkenY + kernBalkenBlockHoehe(ctx) + std::round(12.0f * m));
-        const float infoG = 0.82f * s.schrift;
+        const ImVec2 infoOrt(innenX, balkenY + coreBarsBlockHeight(ctx) + std::round(12.0f * m));
+        const float infoG = 0.82f * s.fontSize;
         auto infoZeile = [&](int zeile, ImU32 farbe, const std::string& text) {
             float g = infoG;
-            ImVec2 gr = schriftNormal()->CalcTextSizeA(g, 10000.0f, 0.0f, text.c_str());
+            ImVec2 gr = fontRegular()->CalcTextSizeA(g, 10000.0f, 0.0f, text.c_str());
             if (gr.x > innenB && gr.x > 1.0f) {
                 g *= std::clamp(innenB / gr.x, 0.72f, 1.0f);
-                gr = schriftNormal()->CalcTextSizeA(g, 10000.0f, 0.0f, text.c_str());
+                gr = fontRegular()->CalcTextSizeA(g, 10000.0f, 0.0f, text.c_str());
             }
             const float mitteY = infoOrt.y + (static_cast<float>(zeile) + 0.5f) * layout.karteInfoZeileH;
-            dl->AddText(schriftNormal(), g, ImVec2(infoOrt.x, std::round(mitteY - 0.5f * gr.y)), farbe, text.c_str());
+            dl->AddText(fontRegular(), g, ImVec2(infoOrt.x, std::round(mitteY - 0.5f * gr.y)), farbe, text.c_str());
         };
         if (zeigtVorschau) {
-            if (zeichneWeitereAenderungen(ctx, dl, infoOrt, innenB, wJetzt, wDann, layout.karteInfoZeilen) == 0) {
-                infoZeile(0, BLASS, T("workbench.nothing_else_changes", "Nothing else changes."));
+            if (drawOtherChanges(ctx, dl, infoOrt, innenB, wJetzt, wDann, layout.karteInfoZeilen) == 0) {
+                infoZeile(0, MUTED_COL, T("workbench.nothing_else_changes", "Nothing else changes."));
             }
         } else {
-            const PraxisWerte pw = berechnePraxisWerte(werte, wJetzt);
-            const std::string ttk = pw.ttkKoerper25m <= 0.004f ? std::string(T("workbench_stats.instant", "Instant"))
-                                                               : (zahlText(pw.ttkKoerper25m, 2) + " s");
-            infoZeile(0, HELL, Tf("workbench.ttk_25m_hits_magazine", "TTK 25m: {0} · {1} hits · Magazine: {2}",
-                                  {ttk, std::to_string(pw.koerperTreffer25m), std::to_string(pw.magazin)}));
-            infoZeile(1, BLASS, T("workbench.hover_over_a_part_the", "Hover over a part: the bars show what it changes."));
+            const PracticalStats pw = computePracticalStats(werte, wJetzt);
+            const std::string ttk = pw.ttkBody25m <= 0.004f ? std::string(T("workbench_stats.instant", "Instant"))
+                                                            : (formatNumber(pw.ttkBody25m, 2) + " s");
+            infoZeile(0, BRIGHT_COL, Tf("workbench.ttk_25m_hits_magazine", "TTK 25m: {0} · {1} hits · Magazine: {2}",
+                                  {ttk, std::to_string(pw.bodyHits25m), std::to_string(pw.magazine)}));
+            infoZeile(1, MUTED_COL, T("workbench.hover_over_a_part_the", "Hover over a part: the bars show what it changes."));
         }
     }
     ImGui::End();
     ImGui::PopStyleVar(2);
 }
 
-void zeichneUmbauFussleiste(WerkbankKontext& ctx, const UmbauLayout& layout, bool waffeGesperrt) {
-    Bau& bau = ctx.loadout.bauVon(ctx.waffe);
+void zeichneUmbauFussleiste(WorkbenchContext& ctx, const UmbauLayout& layout, bool waffeGesperrt) {
+    Build& build = ctx.loadout.buildOf(ctx.weapon);
     const float m = ctx.m;
     const ImGuiWindowFlags fussFlags =
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
@@ -982,22 +982,21 @@ void zeichneUmbauFussleiste(WerkbankKontext& ctx, const UmbauLayout& layout, boo
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     if (ImGui::Begin("##werkbank_umbau_fuss", nullptr, fussFlags)) {
         ImGui::SetCursorScreenPos(ImVec2(layout.padX, layout.footerTop));
-        if (zeichnePillKnopf("##umbau_details", T("workbench.k_1_details", "[1] Details"), ImVec2(knopfB, layout.footerH),
-                             layout.alleWerteAktiv, false, false, nullptr, nullptr, 0.86f)) {
-            ctx.alleWerteOffen = !ctx.alleWerteOffen;
+        if (drawPillButton("##umbau_details", T("workbench.k_1_details", "[1] Details"), ImVec2(knopfB, layout.footerH),
+                           layout.alleValuesAktiv, false, false, nullptr, nullptr, 0.86f)) {
+            ctx.allStatsOpen = !ctx.allStatsOpen;
         }
-        ctx.merkeOrt("details");
+        ctx.recordCoord("details");
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", T("workbench.show_or_hide_all_exact", "Show or hide all exact weapon values (1 key).\nYou can still switch parts while here."
-                                      "Teile lassen sich dabei weiter wechseln."));
+            ImGui::SetTooltip("%s", T("workbench.show_or_hide_all_exact", "Show or hide all exact weapon values (1 key).\nYou can still switch parts while here."));
         }
 
         ImGui::SetCursorScreenPos(ImVec2(layout.padX + knopfB + knopfLuecke, layout.footerTop));
-        if (zeichnePillKnopf("##umbau_zufall", T("workbench_stats.random_build", "Random Build"),
-                             ImVec2(knopfB, layout.footerH), false, false, waffeGesperrt, nullptr, nullptr, 0.86f)) {
-            wendeZufallsBauAn(ctx);
+        if (drawPillButton("##umbau_zufall", T("workbench_stats.random_build", "Random Build"),
+                           ImVec2(knopfB, layout.footerH), false, false, waffeGesperrt, nullptr, nullptr, 0.86f)) {
+            applyRandomBuild(ctx);
         }
-        ctx.merkeOrt("zufalls_bau");
+        ctx.recordCoord("zufalls_bau");
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("%s", waffeGesperrt
                                         ? T("workbench_stats.the_weapon_is_still_locked", "The weapon is still locked.")
@@ -1005,14 +1004,14 @@ void zeichneUmbauFussleiste(WerkbankKontext& ctx, const UmbauLayout& layout, boo
         }
 
         ImGui::SetCursorScreenPos(ImVec2(layout.padX + 2.0f * (knopfB + knopfLuecke), layout.footerTop));
-        if (zeichnePillKnopf("##umbau_alles_abbauen", T("workbench.remove_all", "Remove All"),
-                             ImVec2(knopfB, layout.footerH), false, false, bau.leer(), nullptr, nullptr, 0.86f)) {
-            if (!bau.leer()) {
-                bau = Bau{};
-                ctx.ergebnis.bauGeaendert = true;
+        if (drawPillButton("##umbau_alles_abbauen", T("workbench.remove_all", "Remove All"),
+                           ImVec2(knopfB, layout.footerH), false, false, build.empty(), nullptr, nullptr, 0.86f)) {
+            if (!build.empty()) {
+                build = Build{};
+                ctx.result.buildChanged = true;
             }
         }
-        ctx.merkeOrt("alles_abbauen");
+        ctx.recordCoord("alles_abbauen");
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("%s", T("workbench_stats.remove_all_attached_parts_from", "Remove all attached parts from this weapon."));
         }
@@ -1023,101 +1022,102 @@ void zeichneUmbauFussleiste(WerkbankKontext& ctx, const UmbauLayout& layout, boo
 
 } // namespace
 
-void zeichneWerkbankUmbau(WerkbankKontext& ctx) {
-    const Werte& werte = ctx.werte;
-    const WaffenKlasse klasse = ctx.waffe;
-    Bau& bau = ctx.loadout.bauVon(klasse);
+void drawWorkbenchModify(WorkbenchContext& ctx) {
+    const Values& werte = ctx.values;
+    const WeaponClass klasse = ctx.weapon;
+    Build& build = ctx.loadout.buildOf(klasse);
     const float m = ctx.m;
-    const float W = ctx.fensterGroesse.x;
-    const float H = ctx.fensterGroesse.y;
-    const bool waffeGesperrt = !ctx.waffeIstFrei(klasse);
+    const float W = ctx.windowSize.x;
+    const float H = ctx.windowSize.y;
+    const bool waffeGesperrt = !ctx.isWeaponUnlocked(klasse);
 
-    // 1. Gemeinsame Waffen-Kopfzeile & 3D-zu-2D-Projektion aller funktionalen Slots.
+    // 1. Shared weapon header & 3D-to-2D projection of all functional slots.
     UmbauLayout layout;
-    layout.headerH = zeichneWaffenHeader(ctx);
-    const WerkbankProjektion proj = projiziereWerkbankSlots(werte, bau, ctx.ansicht, klasse, W, H);
+    layout.headerH = drawWeaponHeader(ctx);
+    const WorkbenchProjection proj = projectWorkbenchSlots(werte, build, ctx.view, klasse, W, H);
 
-    // 2. Layout-Geometrie für Bühne, Waffenwerte-Karte/Details-Spalte und Fußleiste berechnen.
+    // 2. Compute layout geometry for stage, weapon stats card / details column, and footer.
     layout.padX = std::round(28.0f * m);
     layout.footerH = std::round(46.0f * m);
     const float footerUntenPad = std::round(14.0f * m);
     layout.footerTop = H - layout.footerH - footerUntenPad;
 
-    if (ctx.daten.testAlleWerte) ctx.alleWerteOffen = true;
-    layout.alleWerteAktiv = ctx.alleWerteOffen;
+    if (ctx.data.testAllStats) ctx.allStatsOpen = true;
+    layout.alleValuesAktiv = ctx.allStatsOpen;
     layout.karteLuecke = std::round(12.0f * m);
     layout.karteB = std::round(std::clamp(0.27f * W, 380.0f * m, 504.0f * m));
     layout.kartePad = std::round(18.0f * m);
     layout.karteTitelH = std::round(34.0f * m);
     layout.karteInfoZeileH = std::round(22.0f * m);
     layout.karteInfoZeilen = 3;
-    layout.karteBlockH = layout.karteTitelH + kernBalkenBlockHoehe(ctx) + std::round(12.0f * m) +
+    layout.karteBlockH = layout.karteTitelH + coreBarsBlockHeight(ctx) + std::round(12.0f * m) +
                          static_cast<float>(layout.karteInfoZeilen) * layout.karteInfoZeileH;
     layout.karteX = W - layout.padX - layout.karteB;
     layout.karteUnten = H - footerUntenPad;
     const float karteObenZu = layout.karteUnten - layout.karteBlockH - 2.0f * layout.kartePad;
     const float karteObenAuf = layout.headerH + std::round(12.0f * m);
-    // Die Kamera rückt die Waffe um die halbe Spaltenbreite nach links (scene_frame.h: WerkbankAnsicht).
-    ctx.ansicht.detailsOffen = layout.alleWerteAktiv;
-    ctx.ansicht.detailsVersatz = 0.5f * (layout.karteB + layout.karteLuecke) / std::max(H, 1.0f);
-    layout.detailsAnteil = sanft(std::clamp(ctx.ansicht.detailsAnteil, 0.0f, 1.0f));
+    // The camera shifts the weapon left by half the column width (scene_frame.h: WorkbenchView).
+    ctx.view.detailsOpen = layout.alleValuesAktiv;
+    ctx.view.detailsOffset = 0.5f * (layout.karteB + layout.karteLuecke) / std::max(H, 1.0f);
+    const float detailsT = std::clamp(ctx.view.detailsRatio, 0.0f, 1.0f);
+    layout.detailsAnteil = detailsT * detailsT * (3.0f - 2.0f * detailsT);
     layout.karteOben = std::round(karteObenZu + (karteObenAuf - karteObenZu) * layout.detailsAnteil);
     layout.buehneRechtsUnten = layout.karteX - layout.karteLuecke;
     layout.buehneRechtsOben = W - layout.padX - layout.detailsAnteil * (layout.karteB + layout.karteLuecke);
-    layout.buehneMitteX = proj.hatWaffenRahmen ? proj.waffeMitteX : (0.5f * W);
-    layout.buehneMitteY = proj.hatWaffenRahmen
-                              ? proj.waffeMitteY
-                              : (ctx.daten.waffeMitteY > layout.headerH + 20.0f && ctx.daten.waffeMitteY < layout.footerTop - 20.0f
-                                     ? ctx.daten.waffeMitteY
+    layout.buehneMitteX = proj.hasWeaponBounds ? proj.weaponCenterX : (0.5f * W);
+    layout.buehneMitteY = proj.hasWeaponBounds
+                              ? proj.weaponCenterY
+                              : (ctx.data.weaponCenterY > layout.headerH + 20.0f && ctx.data.weaponCenterY < layout.footerTop - 20.0f
+                                     ? ctx.data.weaponCenterY
                                      : 0.5f * (layout.headerH + layout.footerTop));
 
-    // 3. Callout-Karten sammeln, sortieren und überlappungsfrei anordnen.
+    // 3. Collect, sort, and arrange callout cards without overlap.
     CalloutSammlung callouts = sammleUndOrdneCallouts(ctx, proj, layout);
-    const bool popoverAktiv = (ctx.popoverOffen || ctx.daten.testPopoverOffen) && callouts.ersterFunktionalerSlot >= 0;
-    if (ctx.daten.testPopoverOffen && !ctx.popoverOffen) {
-        ctx.popoverOffen = true;
+    const bool popoverAktiv = (ctx.popoverOpen || ctx.data.testPopoverOpen) && callouts.ersterFunktionalerSlot >= 0;
+    if (ctx.data.testPopoverOpen && !ctx.popoverOpen) {
+        ctx.popoverOpen = true;
     }
 
-    // 4. Callout-Karten + 45°-Führungslinien und schwebendes Auswahl-Popover zeichnen.
+    // 4. Draw callout cards + 45° leader lines and floating selection popover.
     const ImVec2 maus = ImGui::GetIO().MousePos;
-    const bool mausAufWerteKarte = maus.x >= layout.karteX && maus.x <= layout.karteX + layout.karteB &&
+    const bool mausAufValuesKarte = maus.x >= layout.karteX && maus.x <= layout.karteX + layout.karteB &&
                                    maus.y >= layout.karteOben && maus.y <= layout.karteUnten;
     const BuehneErgebnis buehne = zeichneCalloutBuehne(ctx, layout, popoverAktiv, callouts.oben, callouts.unten);
     PopoverErgebnis popover = zeichneAuswahlPopover(ctx, layout, buehne.aktiveKarte, popoverAktiv, waffeGesperrt,
-                                                    buehne.mausAufKarte, mausAufWerteKarte);
+                                                    buehne.mausAufKarte, mausAufValuesKarte);
 
-    // Testbild-Vorschau simulieren, falls per CLI angefordert.
-    const Slot aktiverSlotEnum = static_cast<Slot>(std::clamp(ctx.aktiverSlot, 0, SLOT_ANZAHL - 1));
-    if (!popover.hatVorschau && !ctx.daten.testVorschauTeil.empty() && ctx.daten.testVorschauTeil != "ui_aus") {
-        if (ctx.daten.testVorschauTeil == "-") {
+    // Simulate test screenshot preview if requested via CLI.
+    const Slot activeSlotEnum = static_cast<Slot>(std::clamp(ctx.activeSlot, 0, SLOT_COUNT - 1));
+    if (!popover.hatVorschau && !ctx.data.testPreviewPart.empty() && ctx.data.testPreviewPart != "ui_aus") {
+        if (ctx.data.testPreviewPart == "-") {
             popover.vorschauTeil.clear();
             popover.hatVorschau = true;
-        } else if (const AttachmentWerte* tp = findeAttachment(werte, ctx.daten.testVorschauTeil, klasse);
-                   tp && tp->slot == aktiverSlotEnum) {
+        } else if (const AttachmentValues* tp = findAttachment(werte, ctx.data.testPreviewPart, klasse);
+                   tp && tp->slot == activeSlotEnum) {
             popover.vorschauTeil = tp->id;
             popover.hatVorschau = true;
         }
     }
     if (popover.hatVorschau) {
-        ctx.ergebnis.vorschauAktiv = true;
-        ctx.ergebnis.vorschauSlot = ctx.aktiverSlot;
-        ctx.ergebnis.vorschauTeil = popover.vorschauTeil;
+        ctx.result.previewActive = true;
+        ctx.result.previewSlot = ctx.activeSlot;
+        ctx.result.previewPart = popover.vorschauTeil;
     }
 
-    // 5. Waffenwerte-Karte/Details-Spalte und Fußleiste zeichnen.
-    Bau vorschauBau = bau;
-    if (popover.hatVorschau) vorschauBau.in(aktiverSlotEnum) = popover.vorschauTeil;
-    const WaffenWerte wJetzt = berechneWaffe(werte, bau, klasse);
-    const WaffenWerte wDann = berechneWaffe(werte, vorschauBau, klasse);
-    const bool zeigtVorschau = popover.hatVorschau && popover.vorschauTeil != bau.in(aktiverSlotEnum);
+    // 5. Draw weapon stats card / details column and footer.
+    Build vorschauBau = build;
+    if (popover.hatVorschau) vorschauBau.in(activeSlotEnum) = popover.vorschauTeil;
+    const WeaponValues wJetzt = computeWeapon(werte, build, klasse);
+    const WeaponValues wDann = computeWeapon(werte, vorschauBau, klasse);
+    const bool zeigtVorschau = popover.hatVorschau && popover.vorschauTeil != build.in(activeSlotEnum);
 
-    zeichneUmbauWerteKarte(ctx, layout, wJetzt, wDann, zeigtVorschau, popover.vorschauTeil);
+    zeichneUmbauValuesKarte(ctx, layout, wJetzt, wDann, zeigtVorschau, popover.vorschauTeil);
     zeichneUmbauFussleiste(ctx, layout, waffeGesperrt);
 
-    // 6. Freies Drehen & Zoomen der 3D-Waffe per Maus auf der freien Bühne.
-    if (!buehne.mausAufKarte && !popover.mausAufPopover && !mausAufWerteKarte) {
-        verarbeiteWaffenKamera(ctx, ImVec2(0.0f, layout.headerH), ImVec2(W, layout.footerTop));
+    // 6. Free rotation & zoom of the 3D weapon via mouse on the open stage.
+    if (!buehne.mausAufKarte && !popover.mausAufPopover && !mausAufValuesKarte) {
+        handleWeaponCamera(ctx, ImVec2(0.0f, layout.headerH), ImVec2(W, layout.footerTop));
     }
 }
 
-} // namespace milly::werkbank
+} // namespace milly::workbench

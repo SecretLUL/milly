@@ -1,12 +1,12 @@
-// Effekte, Kern: Zurücksetzen, eigene Zufallsfolgen, Rauch aus dem Lauf und das Zeichnen aller Effekte.
-// Die übrigen Teile: effects_events.cpp (verarbeite), effects_hits.cpp, effects_explosion.cpp,
-// effects_bosses.cpp und effects_vex.cpp; gemeinsame Hilfen in effects_internal.h.
+// Effects core: reset, dedicated RNG streams, barrel smoke, and drawing all effects.
+// The remaining parts: effects_events.cpp (process), effects_hits.cpp, effects_explosion.cpp,
+// effects_bosses.cpp, and effects_vex.cpp; shared helpers in effects_internal.h.
 #include "client/effects.h"
 
-#include "client/effects_internal.h"
-#include "client/settings.h"
 #include "client/color.h"
+#include "client/effects_internal.h"
 #include "client/scene_frame.h"
+#include "client/settings.h"
 #include "core/event.h"
 #include "core/figures.h"
 #include "core/tick.h"
@@ -18,484 +18,491 @@
 
 namespace milly {
 
-using namespace effekte_intern;
+using namespace effects_internal;
 
 namespace {
 
-Instanz instanz(const Mat4& lage, const float farbe[3], InstanzArt art) {
-    Instanz i;
-    std::memcpy(i.lage, lage.m, sizeof i.lage);
-    i.farbe[0] = farbe[0];
-    i.farbe[1] = farbe[1];
-    i.farbe[2] = farbe[2];
-    i.farbe[3] = static_cast<float>(static_cast<int>(art));
+Instance makeColoredInstance(const Mat4& transform, const float color[3], InstanceKind kind) {
+    Instance i;
+    std::memcpy(i.transform, transform.m, sizeof i.transform);
+    i.color[0] = color[0];
+    i.color[1] = color[1];
+    i.color[2] = color[2];
+    i.color[3] = static_cast<float>(static_cast<int>(kind));
     return i;
 }
 
-// Lage eines Strichs entlang einer Richtung (z = Richtung).
-Mat4 entlang(Vec3 ort, Vec3 richtung, float dicke, float laenge) {
-    const Vec3 z = richtung;
-    Vec3 x = kreuz(Vec3{0.0f, 1.0f, 0.0f}, z);
-    x = skalar(x, x) < 1.0e-4f ? Vec3{1.0f, 0.0f, 0.0f} : normiert(x);
-    const Vec3 y = kreuz(z, x);
+// Transform of a streak along a direction (z = dir).
+Mat4 alongDir(Vec3 pos, Vec3 dir, float thickness, float len) {
+    const Vec3 z = dir;
+    Vec3 x = cross(Vec3{0.0f, 1.0f, 0.0f}, z);
+    x = dot(x, x) < 1.0e-4f ? Vec3{1.0f, 0.0f, 0.0f} : normalized(x);
+    const Vec3 y = cross(z, x);
     Mat4 m;
-    m.m[0] = x.x * dicke, m.m[1] = x.y * dicke, m.m[2] = x.z * dicke;
-    m.m[4] = y.x * dicke, m.m[5] = y.y * dicke, m.m[6] = y.z * dicke;
-    m.m[8] = z.x * laenge, m.m[9] = z.y * laenge, m.m[10] = z.z * laenge;
-    m.m[12] = ort.x, m.m[13] = ort.y, m.m[14] = ort.z;
+    m.m[0] = x.x * thickness, m.m[1] = x.y * thickness, m.m[2] = x.z * thickness;
+    m.m[4] = y.x * thickness, m.m[5] = y.y * thickness, m.m[6] = y.z * thickness;
+    m.m[8] = z.x * len, m.m[9] = z.y * len, m.m[10] = z.z * len;
+    m.m[12] = pos.x, m.m[13] = pos.y, m.m[14] = pos.z;
     return m;
 }
 
-// Ort eines weichen Teilchens nach der Zeit a (M5a, Schritt 5; wie teilchenOrt, Auftrieb statt Schwere).
-Vec3 schwadenOrt(const Effekte::Schwaden& s, float a) {
-    const Vec3 g{0.0f, s.auftrieb, 0.0f};
+// Position of a soft plume after elapsed time `age` (closed-form: buoyancy and drag).
+Vec3 plumePos(const Effects::Plume& s, float age) {
+    const Vec3 g{0.0f, s.buoyancy, 0.0f};
     Vec3 p;
-    if (s.bremse > 1.0e-4f) {
-        const float k = s.bremse;
-        const float e = std::exp(-k * a);
-        const Vec3 grenz = g * (1.0f / k);
-        p = s.ort + grenz * a + (s.tempo - grenz) * ((1.0f - e) / k);
+    if (s.drag > 1.0e-4f) {
+        const float k = s.drag;
+        const float e = std::exp(-k * age);
+        const Vec3 terminal = g * (1.0f / k);
+        p = s.pos + terminal * age + (s.vel - terminal) * ((1.0f - e) / k);
     } else {
-        p = s.ort + s.tempo * a + g * (0.5f * a * a);
+        p = s.pos + s.vel * age + g * (0.5f * age * age);
     }
-    if (p.y < s.bodenY) p.y = s.bodenY;
+    if (p.y < s.floorY) p.y = s.floorY;
     return p;
 }
 
-// Hülsen: Maße (x, y, Länge) und Farben der Teile.
-struct HuelsenTeil {
-    Vec3 groesse;
-    float versatz; // entlang der Hülse
-    unsigned int farbe;
+// Casings: dimensions (x, y, length) and colors of parts.
+struct CasingPart {
+    Vec3 size;
+    float offset; // along the casing
+    unsigned int color;
 };
-constexpr HuelsenTeil HUELSE_GEWEHR[2] = {{{0.0095f, 0.0095f, 0.040f}, -0.004f, 0xC9A13E},
-                                          {{0.0068f, 0.0068f, 0.010f}, 0.021f, 0xB8902F}};
-constexpr HuelsenTeil HUELSE_PISTOLE[1] = {{{0.0098f, 0.0098f, 0.019f}, 0.0f, 0xCFA548}};
-constexpr HuelsenTeil HUELSE_SCHROT[2] = {{{0.0205f, 0.0205f, 0.052f}, 0.006f, 0xA3241E},
+constexpr CasingPart CASING_RIFLE[2] = {{{0.0095f, 0.0095f, 0.040f}, -0.004f, 0xC9A13E},
+                                        {{0.0068f, 0.0068f, 0.010f}, 0.021f, 0xB8902F}};
+constexpr CasingPart CASING_PISTOL[1] = {{{0.0098f, 0.0098f, 0.019f}, 0.0f, 0xCFA548}};
+constexpr CasingPart CASING_SHOTGUN[2] = {{{0.0205f, 0.0205f, 0.052f}, 0.006f, 0xA3241E},
                                           {{0.0212f, 0.0212f, 0.014f}, -0.026f, 0xC79A3A}};
-// Sniper-Einschub: lange, dicke Messinghülse (.338) mit schmalem Hals.
-constexpr HuelsenTeil HUELSE_SNIPER[2] = {{{0.0130f, 0.0130f, 0.056f}, -0.006f, 0xC9A13E},
-                                          {{0.0088f, 0.0088f, 0.016f}, 0.029f, 0xB8902F}};
+// Sniper bolt-action: long, thick brass casing (.338) with narrow neck.
+constexpr CasingPart CASING_SNIPER[2] = {{{0.0130f, 0.0130f, 0.056f}, -0.006f, 0xC9A13E},
+                                         {{0.0088f, 0.0088f, 0.016f}, 0.029f, 0xB8902F}};
 
 } // namespace
 
-void Effekte::zuruecksetzen(std::uint64_t saat) {
-    zustand_ = saat * 0x9E3779B97F4A7C15ull + 0x632BE59BD9B4E019ull;
-    if (zustand_ == 0) zustand_ = 1;
-    klangZufall_ = (saat ^ 0xA0761D6478BD642Full) | 1ull;
-    leicheAufprall_.clear();
-    loecher_.clear();
-    teilchen_.clear();
-    huelsen_.clear();
-    magazine_.clear();
-    klaenge_.clear();
-    letzterNachladeAnteil_ = -1.0f;
-    letzteNachladeKlasse_ = -1;
-    feuer_.clear();
-    rauch_.clear();
-    flecken_.clear();
-    blutflecken_.clear();
-    stoesse_.clear();
-    brannte_.clear();
-    nachbrennen_.clear();
+void Effects::reset(std::uint64_t seed) {
+    rngState_ = seed * 0x9E3779B97F4A7C15ull + 0x632BE59BD9B4E019ull;
+    if (rngState_ == 0) rngState_ = 1;
+    soundRngState_ = (seed ^ 0xA0761D6478BD642Full) | 1ull;
+    corpseImpact_.clear();
+    holes_.clear();
+    particles_.clear();
+    casings_.clear();
+    magazines_.clear();
+    sounds_.clear();
+    lastReloadRatio_ = -1.0f;
+    lastReloadClass_ = -1;
+    fire_.clear();
+    smoke_.clear();
+    scorches_.clear();
+    bloodDecals_.clear();
+    shakes_.clear();
+    wasBurning_.clear();
+    afterburnUntil_.clear();
     juggernauts_.clear();
-    hitze_ = 0.0f;
-    hitzeKlasse_ = -1;
-    letzterSchuss_ = -10.0;
-    laufRauchRest_ = 0.0f;
-    rucke_.clear();
-    lichter_.clear();
-    sniperSpuren_.clear();
-    xpKette_ = 0;
-    xpKetteZuletzt_ = -100.0;
-    plattenBruch_ = -100.0;
+    heat_ = 0.0f;
+    heatClass_ = -1;
+    lastShot_ = -10.0;
+    barrelSmokeRem_ = 0.0f;
+    kicks_.clear();
+    lights_.clear();
+    sniperTracers_.clear();
+    xpChain_ = 0;
+    xpChainLast_ = -100.0;
+    plateBreakTime_ = -100.0;
 }
 
-float Effekte::klangZufall01() {
-    klangZufall_ ^= klangZufall_ >> 12;
-    klangZufall_ ^= klangZufall_ << 25;
-    klangZufall_ ^= klangZufall_ >> 27;
-    return static_cast<float>((klangZufall_ * 0x2545F4914F6CDD1Dull) >> 40) / 16777216.0f;
+float Effects::soundRand01() {
+    soundRngState_ ^= soundRngState_ >> 12;
+    soundRngState_ ^= soundRngState_ << 25;
+    soundRngState_ ^= soundRngState_ >> 27;
+    return static_cast<float>((soundRngState_ * 0x2545F4914F6CDD1Dull) >> 40) / 16777216.0f;
 }
 
-float Effekte::zufall() {
-    // xorshift64*: schnell, und bei gleicher Saat immer dieselbe Folge.
-    zustand_ ^= zustand_ >> 12;
-    zustand_ ^= zustand_ << 25;
-    zustand_ ^= zustand_ >> 27;
-    const std::uint64_t r = zustand_ * 0x2545F4914F6CDD1Dull;
+float Effects::rand01() {
+    // xorshift64*: fast, and always produces the same sequence for the same seed.
+    rngState_ ^= rngState_ >> 12;
+    rngState_ ^= rngState_ << 25;
+    rngState_ ^= rngState_ >> 27;
+    const std::uint64_t r = rngState_ * 0x2545F4914F6CDD1Dull;
     return static_cast<float>(r >> 40) / 16777216.0f;
 }
 
-Vec3 Effekte::zufallsRichtung() {
-    const float hoch = bereich(-1.0f, 1.0f);
-    const float winkel = bereich(0.0f, 2.0f * PI);
-    const float flach = std::sqrt(std::max(1.0f - hoch * hoch, 0.0f));
-    return {flach * std::cos(winkel), hoch, flach * std::sin(winkel)};
+Vec3 Effects::randDir() {
+    const float up = randRange(-1.0f, 1.0f);
+    const float angle = randRange(0.0f, 2.0f * PI);
+    const float flat = std::sqrt(std::max(1.0f - up * up, 0.0f));
+    return {flat * std::cos(angle), up, flat * std::sin(angle)};
 }
 
-void Effekte::laufRauch(const Welt& welt, const Einstellungen& einstellungen, float seitenverhaeltnis, double beginn,
-                        double ende) {
-    const WaffenWerte* waffe = welt.waffe();
-    const SpielZustand& sp = welt.zustand().spiel;
-    if (!waffe || !hatSpielregeln(welt.szene()) || sp.spieler.tot || sp.spieler.amBodenLiegt || sp.spieler.ausgeblutet) {
-        hitze_ = 0.0f;
-        laufRauchRest_ = 0.0f;
+void Effects::updateBarrelSmoke(const World& world, const Settings& settings, float aspectRatio,
+                                double startTime, double endTime) {
+    const WeaponValues* weapon = world.weapon();
+    const GameState& gs = world.state().game;
+    if (!weapon || !hasGameRules(world.scene()) || gs.player.dead || gs.player.downed || gs.player.bledOut) {
+        heat_ = 0.0f;
+        barrelSmokeRem_ = 0.0f;
         return;
     }
-    const int klasse = static_cast<int>(waffe->klasse);
-    if (klasse != hitzeKlasse_) {
-        hitze_ = 0.0f; // andere Waffe in der Hand: deren Lauf ist kalt
-        hitzeKlasse_ = klasse;
+    const int wClass = static_cast<int>(weapon->weaponClass);
+    if (wClass != heatClass_) {
+        heat_ = 0.0f; // different weapon in hand: its barrel is cold
+        heatClass_ = wClass;
     }
-    hitze_ = std::max(hitze_ - 1.8f * static_cast<float>(TAKT_DAUER), 0.0f);
-    // Kein Laufrauch beim Zielen, Sprinten, Nachladen oder Ausrüstungs-Animationen (sonst schwebt Rauch im Visier).
-    const bool waffeRuhig = sp.spieler.zielAnteil < 0.20f && sp.spieler.sprintAnteil < 0.25f && !sp.waffe.laedtNach &&
-                            sp.spieler.wechselAnteil < 0.05f && sp.spieler.plattenAnteil < 0.05f &&
-                            sp.spieler.messerAnteil < 0.05f && sp.spieler.wurfAnteil < 0.05f &&
-                            sp.spieler.granateInHand == 0;
-    // Erst nach etwa einem halben Magazin Dauerfeuer, und erst, wenn nicht mehr geschossen wird.
-    const float ueber = hitze_ - 16.0f;
-    if (!waffeRuhig || ueber <= 0.0f || ende - letzterSchuss_ < 0.22) {
-        laufRauchRest_ = 0.0f;
+    heat_ = std::max(heat_ - 1.8f * static_cast<float>(TICK_DURATION), 0.0f);
+    // No barrel smoke while aiming, sprinting, reloading, or during equipment animations (otherwise smoke floats in the sight).
+    const bool weaponSteady = gs.player.adsRatio < 0.20f && gs.player.sprintRatio < 0.25f && !gs.weapon.reloading &&
+                              gs.player.swapRatio < 0.05f && gs.player.plateRatio < 0.05f &&
+                              gs.player.knifeRatio < 0.05f && gs.player.throwRatio < 0.05f &&
+                              gs.player.grenadeInHand == 0;
+    // Only after roughly half a magazine of sustained fire, and only once firing stops.
+    const float excess = heat_ - 16.0f;
+    if (!weaponSteady || excess <= 0.0f || endTime - lastShot_ < 0.22) {
+        barrelSmokeRem_ = 0.0f;
         return;
     }
-    const float menge = std::min(ueber / 16.0f, 1.0f);
-    laufRauchRest_ += 0.22f * menge + 0.06f;
-    while (laufRauchRest_ >= 1.0f) {
-        laufRauchRest_ -= 1.0f;
-        Auswurf a;
-        if (!muendungsPunkt(welt, sp, einstellungen, seitenverhaeltnis, &a)) break;
-        Schwaden& w = neuesFeuer(beginn + static_cast<double>(bereich(0.0f, static_cast<float>(TAKT_DAUER))));
-        w.ausDemLauf = true;
-        w.dauer = bereich(0.50f, 0.80f);
-        w.ort = a.ort + a.vorn * 0.02f;
-        w.tempo = a.oben * bereich(0.18f, 0.32f) + a.rechts * bereich(-0.04f, 0.04f) +
-                  Vec3{0.0f, bereich(0.22f, 0.42f), 0.0f} + sp.spieler.bewegt * 0.45f;
-        w.bremse = 1.5f;
-        w.auftrieb = 0.28f;
+    const float amount = std::min(excess / 16.0f, 1.0f);
+    barrelSmokeRem_ += 0.22f * amount + 0.06f;
+    while (barrelSmokeRem_ >= 1.0f) {
+        barrelSmokeRem_ -= 1.0f;
+        EjectionPoint ep;
+        if (!muzzlePoint(world, gs, settings, aspectRatio, &ep)) break;
+        Plume& w = newFire(startTime + static_cast<double>(randRange(0.0f, static_cast<float>(TICK_DURATION))));
+        w.fromBarrel = true;
+        w.duration = randRange(0.50f, 0.80f);
+        w.pos = ep.pos + ep.forward * 0.02f;
+        w.vel = ep.up * randRange(0.18f, 0.32f) + ep.right * randRange(-0.04f, 0.04f) +
+                Vec3{0.0f, randRange(0.22f, 0.42f), 0.0f} + gs.player.vel * 0.45f;
+        w.drag = 1.5f;
+        w.buoyancy = 0.28f;
         w.r0 = 0.005f;
-        w.r1 = bereich(0.026f, 0.042f);
-        w.wachsen = 1.3f;
-        w.form = {1.0f, 1.5f, 1.0f};
-        linearAus(0xD6D8DA, w.farbe0);
-        linearAus(0xE2E4E6, w.farbe1);
-        w.deckung = 0.22f * (0.4f + 0.6f * menge);
-        w.rauschen = 0.85f;
-        w.einblenden = 0.14f;
-        w.ausblenden = 0.6f;
-        w.dreh = bereich(0.0f, 6.28f);
-        w.drehTempo = bereich(-0.8f, 0.8f);
+        w.r1 = randRange(0.026f, 0.042f);
+        w.growth = 1.3f;
+        w.shape = {1.0f, 1.5f, 1.0f};
+        linearFrom(0xD6D8DA, w.color0);
+        linearFrom(0xE2E4E6, w.color1);
+        w.density = 0.22f * (0.4f + 0.6f * amount);
+        w.noise = 0.85f;
+        w.fadeIn = 0.14f;
+        w.fadeOut = 0.6f;
+        w.spin = randRange(0.0f, 6.28f);
+        w.spinSpeed = randRange(-0.8f, 0.8f);
     }
 }
 
-void Effekte::zeichneWeich(double zeit, std::vector<WeichesTeilchen>& weich, bool durchOptik, bool waermebild) const {
-    auto zeichneListe = [&](const std::vector<Schwaden>& liste) {
-        for (const Schwaden& w : liste) {
-            const float a = static_cast<float>(zeit - w.start);
-            if (a < 0.0f || a > w.dauer) continue;
-            if (w.ausDemLauf && durchOptik) continue;
-            if (waermebild && w.leuchten0 < 0.5f) continue; // durchs Wärmebild sieht man nur, was leuchtet (heiß ist)
-            const float u = a / w.dauer;
-            const float r = w.r0 + (w.r1 - w.r0) * (1.0f - std::pow(1.0f - u, w.wachsen));
+void Effects::drawSoft(double time, std::vector<SoftParticle>& soft, bool throughOptic, bool thermal) const {
+    auto drawList = [&](const std::vector<Plume>& list) {
+        for (const Plume& w : list) {
+            const float age = static_cast<float>(time - w.start);
+            if (age < 0.0f || age > w.duration) continue;
+            if (w.fromBarrel && throughOptic) continue;
+            if (thermal && w.emissive0 < 0.5f) continue; // through thermal, only emissive (hot) particles are visible
+            const float u = age / w.duration;
+            const float r = w.r0 + (w.r1 - w.r0) * (1.0f - std::pow(1.0f - u, w.growth));
             if (r <= 0.002f) continue;
-            const float ein = sanft(u / std::max(w.einblenden, 1.0e-3f));
-            const float aus = sanft((1.0f - u) / std::max(w.ausblenden, 1.0e-3f));
-            const float deck = w.deckung * ein * aus;
-            if (deck < 0.01f) continue;
-            const float tf = std::pow(u, w.farbWechsel);
-            float farbe[3];
-            for (int k = 0; k < 3; ++k) farbe[k] = w.farbe0[k] + (w.farbe1[k] - w.farbe0[k]) * tf;
-            const float leuchten = w.leuchten0 + (w.leuchten1 - w.leuchten0) * tf;
-            // Dichte so, dass die Deckung auf dem kürzesten Weg durch die Mitte gilt.
-            const float rKurz = r * std::min(std::min(w.form.x, w.form.y), w.form.z);
-            const float dichte = deck / ((4.0f / 3.0f) * rKurz);
-            const Vec3 p = schwadenOrt(w, a);
-            const Mat4 lage = verschiebung(p) * drehungY(w.dreh + w.drehTempo * a) * skalierung(w.form * (2.0f * r));
-            weich.push_back(macheWeich(lage, farbe, dichte, leuchten, w.aufhellen, w.rauschen, w.saat + 0.25f * a));
+            const float inAlpha = smoothstep(u / std::max(w.fadeIn, 1.0e-3f));
+            const float outAlpha = smoothstep((1.0f - u) / std::max(w.fadeOut, 1.0e-3f));
+            const float opacity = w.density * inAlpha * outAlpha;
+            if (opacity < 0.01f) continue;
+            const float cf = std::pow(u, w.colorShift);
+            float color[3];
+            for (int k = 0; k < 3; ++k) color[k] = w.color0[k] + (w.color1[k] - w.color0[k]) * cf;
+            const float emissive = w.emissive0 + (w.emissive1 - w.emissive0) * cf;
+            // Density scaled so opacity holds along the shortest path through the center.
+            const float rShort = r * std::min(std::min(w.shape.x, w.shape.y), w.shape.z);
+            const float density = opacity / ((4.0f / 3.0f) * rShort);
+            const Vec3 p = plumePos(w, age);
+            const Mat4 transform = translation(p) * rotationY(w.spin + w.spinSpeed * age) * scaling(w.shape * (2.0f * r));
+            soft.push_back(makeSoftParticle(transform, color, density, emissive, w.additive, w.noise, w.seed + 0.25f * age));
         }
     };
-    if (!waermebild) zeichneListe(flecken_);
-    zeichneListe(rauch_);
-    zeichneListe(feuer_);
+    if (!thermal) drawList(scorches_);
+    drawList(smoke_);
+    drawList(fire_);
 }
 
-void Effekte::ruck(double zeit, float* rolle, float* sichtfeldFaktor) const {
+void Effects::kick(double time, float* roll, float* fovFactor) const {
     float r = 0.0f, s = 0.0f;
-    for (const Ruck& ruck : rucke_) {
-        const float a = static_cast<float>(zeit - ruck.start);
-        if (a < 0.0f || a > ruck.dauer) continue;
-        // Schnell hin (0,03 s), dann weich zurück.
-        const float h = a < 0.03f ? a / 0.03f : 1.0f - sanft((a - 0.03f) / std::max(ruck.dauer - 0.03f, 0.01f));
-        r += ruck.rolle * h;
-        s += ruck.sichtfeld * h;
+    for (const CameraKick& k : kicks_) {
+        const float age = static_cast<float>(time - k.start);
+        if (age < 0.0f || age > k.duration) continue;
+        // Fast snap (0.03 s), then smooth recovery.
+        const float env = age < 0.03f ? age / 0.03f : 1.0f - smoothstep((age - 0.03f) / std::max(k.duration - 0.03f, 0.01f));
+        r += k.roll * env;
+        s += k.fov * env;
     }
-    // Viele Treffer kurz nacheinander (MG) addieren sich nicht ins Unendliche.
-    *rolle = std::clamp(r, -gradZuBogen(2.0f), gradZuBogen(2.0f));
-    *sichtfeldFaktor = 1.0f + std::clamp(s, -0.095f, 0.04f);
+    // Many rapid hits (MG) do not stack to infinity.
+    *roll = std::clamp(r, -degToRad(2.0f), degToRad(2.0f));
+    *fovFactor = 1.0f + std::clamp(s, -0.095f, 0.04f);
 }
 
-void Effekte::lichter(double zeit, BildEffekte& ziel, Vec3 kameraOrt) const {
-    struct Kandidat {
-        float gewicht;
+void Effects::lights(double time, FrameEffects& target, Vec3 cameraPos) const {
+    struct Candidate {
+        float weight;
         int index;
-        PunktLicht licht;
+        PointLight light;
     };
-    std::vector<Kandidat> aktiv;
-    aktiv.reserve(lichter_.size());
-    for (int i = 0; i < static_cast<int>(lichter_.size()); ++i) {
-        const BlitzLicht& bl = lichter_[static_cast<std::size_t>(i)];
-        const float a = static_cast<float>(zeit - bl.start);
-        if (a < 0.0f || a > bl.dauer) continue;
-        const float u = a / std::max(bl.dauer, 0.001f);
-        // Schnell hell (0,015 s), dann weich abklingend.
-        const float huell = std::min(a / 0.015f, 1.0f) * (1.0f - u) * (1.0f - u);
-        if (huell < 0.02f) continue;
-        PunktLicht l;
-        l.ort = bl.ort;
-        l.radius = bl.radius * (0.65f + 0.35f * (1.0f - u));
-        for (int k = 0; k < 3; ++k) l.farbe[k] = bl.farbe[k] * bl.staerke * huell;
-        const float d2 = skalar(bl.ort - kameraOrt, bl.ort - kameraOrt);
-        const float gewicht = (bl.staerke * huell * bl.radius) / (1.0f + 0.015f * d2);
-        aktiv.push_back({gewicht, i, l});
+    std::vector<Candidate> active;
+    active.reserve(lights_.size());
+    for (int i = 0; i < static_cast<int>(lights_.size()); ++i) {
+        const FlashLight& fl = lights_[static_cast<std::size_t>(i)];
+        const float age = static_cast<float>(time - fl.start);
+        if (age < 0.0f || age > fl.duration) continue;
+        const float u = age / std::max(fl.duration, 0.001f);
+        // Fast flash (0.015 s), then smooth decay.
+        const float env = std::min(age / 0.015f, 1.0f) * (1.0f - u) * (1.0f - u);
+        if (env < 0.02f) continue;
+        PointLight l;
+        l.pos = fl.pos;
+        l.radius = fl.radius * (0.65f + 0.35f * (1.0f - u));
+        for (int k = 0; k < 3; ++k) l.color[k] = fl.color[k] * fl.strength * env;
+        const float d2 = dot(fl.pos - cameraPos, fl.pos - cameraPos);
+        const float weight = (fl.strength * env * fl.radius) / (1.0f + 0.015f * d2);
+        active.push_back({weight, i, l});
     }
-    if (aktiv.empty()) return;
-    std::sort(aktiv.begin(), aktiv.end(), [](const Kandidat& a, const Kandidat& b) {
-        if (a.gewicht != b.gewicht) return a.gewicht > b.gewicht;
+    if (active.empty()) return;
+    std::sort(active.begin(), active.end(), [](const Candidate& a, const Candidate& b) {
+        if (a.weight != b.weight) return a.weight > b.weight;
         return a.index < b.index;
     });
-    for (const Kandidat& k : aktiv) {
-        if (ziel.lichterAnzahl >= MAX_LICHTER) break;
-        ziel.lichter[ziel.lichterAnzahl++] = k.licht;
+    for (const Candidate& c : active) {
+        if (target.lightCount >= MAX_LIGHTS) break;
+        target.lights[target.lightCount++] = c.light;
     }
 }
 
-void Effekte::wackeln(double zeit, float* gier, float* neigung, float* rolle) const {
+void Effects::shake(double time, float* yaw, float* pitch, float* roll) const {
     float g = 0.0f, n = 0.0f, r = 0.0f;
-    constexpr float ZWEI_PI = 6.2832f;
-    for (const Stoss& st : stoesse_) {
-        const float a = static_cast<float>(zeit - st.start);
-        if (a < 0.0f || a > 1.2f) continue;
-        // Kurzer, kräftiger Stoß, der in gut einer halben Sekunde abklingt.
-        const float h = st.staerke * std::exp(-5.0f * a) * std::min(a / 0.015f, 1.0f);
-        g += h * 0.022f * (0.65f * std::sin(ZWEI_PI * 11.3f * a + st.phase[0]) + 0.35f * std::sin(ZWEI_PI * 23.7f * a + st.phase[1]));
-        n += h * 0.030f * (0.60f * std::sin(ZWEI_PI * 9.1f * a + st.phase[1]) + 0.40f * std::sin(ZWEI_PI * 19.3f * a + st.phase[2]));
-        r += h * 0.018f * std::sin(ZWEI_PI * 7.7f * a + st.phase[2]);
+    constexpr float TWO_PI = 6.2832f;
+    for (const CameraShake& st : shakes_) {
+        const float age = static_cast<float>(time - st.start);
+        if (age < 0.0f || age > 1.2f) continue;
+        // Short, punchy impulse that decays in roughly half a second.
+        const float env = st.strength * std::exp(-5.0f * age) * std::min(age / 0.015f, 1.0f);
+        g += env * 0.022f * (0.65f * std::sin(TWO_PI * 11.3f * age + st.phase[0]) + 0.35f * std::sin(TWO_PI * 23.7f * age + st.phase[1]));
+        n += env * 0.030f * (0.60f * std::sin(TWO_PI * 9.1f * age + st.phase[1]) + 0.40f * std::sin(TWO_PI * 19.3f * age + st.phase[2]));
+        r += env * 0.018f * std::sin(TWO_PI * 7.7f * age + st.phase[2]);
     }
-    *gier = g;
-    *neigung = n;
-    *rolle = r;
+    *yaw = g;
+    *pitch = n;
+    *roll = r;
 }
 
-void Effekte::zeichne(double zeit, std::vector<Instanz>& instanzen, bool fliegendeHuelsen) const {
-    // --- Einschusslöcher ---------------------------------------------------------------
-    for (const Loch& l : loecher_) {
-        if (zeit < l.start) continue;
+void Effects::draw(double time, std::vector<Instance>& instances, bool flyingCasings) const {
+    // --- Bullet holes --------------------------------------------------------------------
+    for (const BulletHole& l : holes_) {
+        if (time < l.start) continue;
         float f = 1.0f;
-        if (l.weg >= 0.0) {
-            f = 1.0f - static_cast<float>(zeit - l.weg) / LOCH_VERBLASSEN;
+        if (l.fadeAt >= 0.0) {
+            f = 1.0f - static_cast<float>(time - l.fadeAt) / HOLE_FADE_DURATION;
             if (f <= 0.0f) continue;
         }
-        const float g = l.groesse * f;
-        // Ausgebrochener Rand aus zwei verdrehten Quadraten (wirkt wie ein Stern), darauf das dunkle Loch.
-        instanzen.push_back(instanz(l.basis * drehungZ(l.drehung) * verschiebung({0.0f, 0.0f, 0.0025f}) *
-                                        skalierung({g, g, 0.003f}),
-                                    l.ring, InstanzArt::Normal));
-        instanzen.push_back(instanz(l.basis * drehungZ(l.drehung + 0.785f) * verschiebung({0.0f, 0.0f, 0.0025f}) *
-                                        skalierung({0.78f * g, 0.78f * g, 0.003f}),
-                                    l.ring, InstanzArt::Normal));
-        instanzen.push_back(instanz(l.basis * drehungZ(l.drehung + 0.4f) * verschiebung({0.0f, 0.0f, 0.003f}) *
-                                        skalierung({l.kern * g, l.kern * g, 0.004f}),
-                                    l.mitte, InstanzArt::Normal));
+        const float s = l.size * f;
+        // Chipped rim of two rotated squares (star-like), with the dark hole on top.
+        instances.push_back(makeColoredInstance(l.basis * rotationZ(l.rotation) * translation({0.0f, 0.0f, 0.0025f}) *
+                                                    scaling({s, s, 0.003f}),
+                                                l.ring, InstanceKind::Normal));
+        instances.push_back(makeColoredInstance(l.basis * rotationZ(l.rotation + 0.785f) * translation({0.0f, 0.0f, 0.0025f}) *
+                                                    scaling({0.78f * s, 0.78f * s, 0.003f}),
+                                                l.ring, InstanceKind::Normal));
+        instances.push_back(makeColoredInstance(l.basis * rotationZ(l.rotation + 0.4f) * translation({0.0f, 0.0f, 0.003f}) *
+                                                    scaling({l.core * s, l.core * s, 0.004f}),
+                                                l.center, InstanceKind::Normal));
     }
 
-    // --- Blutflecken (M5e) ----------------------------------------------------------------
-    static float blutFrisch[3], blutTrocken[3];
-    static bool blutFarben = false;
-    if (!blutFarben) {
-        linearAus(0x8F1212, blutFrisch);
-        linearAus(0x450C0C, blutTrocken);
-        blutFarben = true;
+    // --- Blood decals --------------------------------------------------------------------
+    static float bloodFresh[3], bloodDry[3];
+    static bool bloodColorsReady = false;
+    if (!bloodColorsReady) {
+        linearFrom(0x8F1212, bloodFresh);
+        linearFrom(0x450C0C, bloodDry);
+        bloodColorsReady = true;
     }
-    for (const Blutfleck& f : blutflecken_) {
-        const float a = static_cast<float>(zeit - f.start);
-        if (a < 0.0f || a > BLUT_LIEGT) continue;
-        // Wächst kurz an, trocknet in ein paar Sekunden dunkel und schrumpft am Ende weg.
-        const float g = (0.3f + 0.7f * sanft(a / std::max(f.wachsen, 0.01f))) * (1.0f - sanft((a - (BLUT_LIEGT - 2.0f)) / 2.0f));
+    for (const BloodDecal& f : bloodDecals_) {
+        const float age = static_cast<float>(time - f.start);
+        if (age < 0.0f || age > BLOOD_LIFETIME) continue;
+        // Spreads briefly, dries darker over a few seconds, and shrinks away at the end.
+        const float g = (0.3f + 0.7f * smoothstep(age / std::max(f.growTime, 0.01f))) *
+                        (1.0f - smoothstep((age - (BLOOD_LIFETIME - 2.0f)) / 2.0f));
         if (g <= 0.01f) continue;
-        const float alt = sanft(a / 9.0f);
-        float farbe[3];
-        for (int k = 0; k < 3; ++k) farbe[k] = blutFrisch[k] + (blutTrocken[k] - blutFrisch[k]) * alt;
-        instanzen.push_back(instanz(f.basis * drehungZ(f.drehung) * verschiebung({0.0f, 0.0f, f.hoehe}) *
-                                        skalierung({f.breite * g, f.laenge * g, 0.003f}),
-                                    farbe, InstanzArt::Normal));
-        if (f.stern) {
-            instanzen.push_back(instanz(f.basis * drehungZ(f.drehung + 0.785f) * verschiebung({0.0f, 0.0f, f.hoehe + 0.0004f}) *
-                                            skalierung({0.76f * f.breite * g, 0.76f * f.laenge * g, 0.003f}),
-                                        farbe, InstanzArt::Normal));
+        const float dry = smoothstep(age / 9.0f);
+        float color[3];
+        for (int k = 0; k < 3; ++k) color[k] = bloodFresh[k] + (bloodDry[k] - bloodFresh[k]) * dry;
+        instances.push_back(makeColoredInstance(f.basis * rotationZ(f.rotation) * translation({0.0f, 0.0f, f.height}) *
+                                                    scaling({f.width * g, f.length * g, 0.003f}),
+                                                color, InstanceKind::Normal));
+        if (f.star) {
+            instances.push_back(makeColoredInstance(f.basis * rotationZ(f.rotation + 0.785f) *
+                                                        translation({0.0f, 0.0f, f.height + 0.0004f}) *
+                                                        scaling({0.76f * f.width * g, 0.76f * f.length * g, 0.003f}),
+                                                    color, InstanceKind::Normal));
         }
     }
 
-    // --- Teilchen -------------------------------------------------------------------------
-    for (const Teilchen& t : teilchen_) {
-        const float a = static_cast<float>(zeit - t.start);
-        if (a < 0.0f || a > t.dauer) continue;
-        const float u = a / t.dauer;
+    // --- Particles -----------------------------------------------------------------------
+    for (const Particle& t : particles_) {
+        const float age = static_cast<float>(time - t.start);
+        if (age < 0.0f || age > t.duration) continue;
+        const float u = age / t.duration;
         Vec3 v;
-        const Vec3 p = teilchenOrt(t, a, &v);
-        switch (t.verlauf) {
-        case 2: { // Funke: ein Strich entlang der Bewegung, der kürzer wird
-            const float tempo = laenge(v);
-            const Vec3 richtung = tempo > 1.0e-3f ? v * (1.0f / tempo) : Vec3{0.0f, 1.0f, 0.0f};
-            const float l = std::max(t.form.z, tempo * 0.022f) * (1.0f - 0.6f * u);
-            instanzen.push_back(instanz(entlang(p, richtung, t.form.x * (1.0f - 0.5f * u), l), t.farbe, t.art));
+        const Vec3 p = particlePos(t, age, &v);
+        switch (t.style) {
+        case 2: { // Spark: a streak along velocity that shortens over time
+            const float speed = length(v);
+            const Vec3 dir = speed > 1.0e-3f ? v * (1.0f / speed) : Vec3{0.0f, 1.0f, 0.0f};
+            const float len = std::max(t.shape.z, speed * 0.022f) * (1.0f - 0.6f * u);
+            instances.push_back(makeColoredInstance(alongDir(p, dir, t.shape.x * (1.0f - 0.5f * u), len), t.color, t.kind));
             break;
         }
-        case 3: { // Blitz: schrumpft sofort
+        case 3: { // Flash: shrinks immediately
             const float g = 1.0f - u;
-            instanzen.push_back(instanz(verschiebung(p) * drehungY(0.7f) * drehungX(0.6f) * skalierung(t.form * g), t.farbe, t.art));
+            instances.push_back(makeColoredInstance(translation(p) * rotationY(0.7f) * rotationX(0.6f) * scaling(t.shape * g),
+                                                    t.color, t.kind));
             break;
         }
         default: {
-            // Staub wächst schnell und vergeht dann; Brocken schrumpfen erst am Ende.
-            const float g = t.verlauf == 1 ? (0.35f + 0.65f * sanft(u / 0.2f)) * (1.0f - sanft((u - 0.45f) / 0.55f))
-                                           : 1.0f - sanft((u - 0.75f) / 0.25f);
+            // Dust grows quickly and fades; debris shrinks only at the end.
+            const float g = t.style == 1 ? (0.35f + 0.65f * smoothstep(u / 0.2f)) * (1.0f - smoothstep((u - 0.45f) / 0.55f))
+                                         : 1.0f - smoothstep((u - 0.75f) / 0.25f);
             if (g <= 0.001f) break;
-            const float w = t.dreh + t.drehTempo * a;
-            instanzen.push_back(instanz(verschiebung(p) * drehungY(w) * drehungX(0.8f * w) * skalierung(t.form * g), t.farbe, t.art));
+            const float w = t.spin + t.spinSpeed * age;
+            instances.push_back(makeColoredInstance(translation(p) * rotationY(w) * rotationX(0.8f * w) * scaling(t.shape * g),
+                                                    t.color, t.kind));
             break;
         }
         }
     }
 
-    // --- Hülsen ---------------------------------------------------------------------------
-    static float farbeGewehr[2][3], farbePistole[1][3], farbeSchrot[2][3];
-    static bool farbenBereit = false;
-    if (!farbenBereit) {
-        for (int i = 0; i < 2; ++i) linearAus(HUELSE_GEWEHR[i].farbe, farbeGewehr[i]);
-        linearAus(HUELSE_PISTOLE[0].farbe, farbePistole[0]);
-        for (int i = 0; i < 2; ++i) linearAus(HUELSE_SCHROT[i].farbe, farbeSchrot[i]);
-        farbenBereit = true;
+    // --- Casings -------------------------------------------------------------------------
+    static float colorRifle[2][3], colorPistol[1][3], colorShotgun[2][3];
+    static bool casingColorsReady = false;
+    if (!casingColorsReady) {
+        for (int i = 0; i < 2; ++i) linearFrom(CASING_RIFLE[i].color, colorRifle[i]);
+        linearFrom(CASING_PISTOL[0].color, colorPistol[0]);
+        for (int i = 0; i < 2; ++i) linearFrom(CASING_SHOTGUN[i].color, colorShotgun[i]);
+        casingColorsReady = true;
     }
-    for (const Huelse& h : huelsen_) {
-        const float a = static_cast<float>(zeit - h.start);
-        if (a < 0.0f) continue;
-        if (!fliegendeHuelsen && (!h.landet || a < h.t[1])) continue;
+    for (const Casing& h : casings_) {
+        const float age = static_cast<float>(time - h.start);
+        if (age < 0.0f) continue;
+        if (!flyingCasings && (!h.landed || age < h.t[1])) continue;
         Vec3 p;
-        float roll = h.rollTempo * a, gier = h.gier + h.gierTempo * a, groesse = 1.0f;
-        if (!h.landet || a < h.t[1]) {
-            p = h.p[0] + h.v[0] * a + Vec3{0.0f, -0.5f * SCHWERE * a * a, 0.0f};
-            if (!h.landet && a > 3.0f) continue;
+        float roll = h.rollSpeed * age, yaw = h.yaw + h.yawSpeed * age, size = 1.0f;
+        if (!h.landed || age < h.t[1]) {
+            p = h.p[0] + h.v[0] * age + Vec3{0.0f, -0.5f * GRAVITY * age * age, 0.0f};
+            if (!h.landed && age > 3.0f) continue;
         } else {
-            // Nach dem ersten Aufprall: dreht langsamer und kippt bis zum Liegen flach.
-            const float bisLiegen = std::min(a, h.t[3]);
-            gier = h.gier + h.gierTempo * (h.t[1] + 0.3f * (bisLiegen - h.t[1]));
-            const float rollAufprall = h.rollTempo * h.t[1];
-            const float flach = std::round(rollAufprall / PI) * PI;
-            roll = mische(rollAufprall, flach, sanft((bisLiegen - h.t[1]) / std::max(h.t[3] - h.t[1], 0.001f)));
-            if (a < h.t[2]) {
-                const float s = a - h.t[1];
-                p = h.p[1] + h.v[1] * s + Vec3{0.0f, -0.5f * SCHWERE * s * s, 0.0f};
-            } else if (a < h.t[3]) {
-                const float s = a - h.t[2];
-                p = h.p[2] + h.v[2] * s + Vec3{0.0f, -0.5f * SCHWERE * s * s, 0.0f};
+            // After first bounce: spins slower and tips flat until resting.
+            const float untilRest = std::min(age, h.t[3]);
+            yaw = h.yaw + h.yawSpeed * (h.t[1] + 0.3f * (untilRest - h.t[1]));
+            const float rollImpact = h.rollSpeed * h.t[1];
+            const float flat = std::round(rollImpact / PI) * PI;
+            roll = lerp(rollImpact, flat, smoothstep((untilRest - h.t[1]) / std::max(h.t[3] - h.t[1], 0.001f)));
+            if (age < h.t[2]) {
+                const float s = age - h.t[1];
+                p = h.p[1] + h.v[1] * s + Vec3{0.0f, -0.5f * GRAVITY * s * s, 0.0f};
+            } else if (age < h.t[3]) {
+                const float s = age - h.t[2];
+                p = h.p[2] + h.v[2] * s + Vec3{0.0f, -0.5f * GRAVITY * s * s, 0.0f};
             } else {
                 p = h.p[3];
-                const float liegt = a - h.t[3];
-                if (liegt > HUELSE_LIEGT) groesse = 1.0f - (liegt - HUELSE_LIEGT) / HUELSE_AUSBLENDEN;
-                if (groesse <= 0.0f) continue;
+                const float resting = age - h.t[3];
+                if (resting > CASING_LIFETIME) size = 1.0f - (resting - CASING_LIFETIME) / CASING_FADE_DURATION;
+                if (size <= 0.0f) continue;
             }
         }
-        const Mat4 lage = verschiebung(p) * drehungY(gier) * drehungX(roll);
-        const HuelsenTeil* teile =
-            h.typ == 2 ? HUELSE_SCHROT : (h.typ == 1 ? HUELSE_PISTOLE : (h.typ == 3 ? HUELSE_SNIPER : HUELSE_GEWEHR));
-        const int anzahl = h.typ == 1 ? 1 : 2;
-        for (int i = 0; i < anzahl; ++i) {
-            const float* farbe = h.typ == 2 ? farbeSchrot[i] : (h.typ == 1 ? farbePistole[i] : farbeGewehr[i]);
-            instanzen.push_back(instanz(lage * verschiebung({0.0f, 0.0f, teile[i].versatz}) * skalierung(teile[i].groesse * groesse),
-                                        farbe, InstanzArt::Normal));
+        const Mat4 transform = translation(p) * rotationY(yaw) * rotationX(roll);
+        const CasingPart* parts =
+            h.type == 2 ? CASING_SHOTGUN : (h.type == 1 ? CASING_PISTOL : (h.type == 3 ? CASING_SNIPER : CASING_RIFLE));
+        const int count = h.type == 1 ? 1 : 2;
+        for (int i = 0; i < count; ++i) {
+            const float* color = h.type == 2 ? colorShotgun[i] : (h.type == 1 ? colorPistol[i] : colorRifle[i]);
+            instances.push_back(makeColoredInstance(transform * translation({0.0f, 0.0f, parts[i].offset}) *
+                                                        scaling(parts[i].size * size),
+                                                    color, InstanceKind::Normal));
         }
     }
 
-    // --- Leere Magazine (M5a) ----------------------------------------------------------------
-    static float farbeMagazin[3], farbeMagazinBoden[3];
-    static bool magazinFarben = false;
-    if (!magazinFarben) {
-        linearAus(0x1C1D1F, farbeMagazin);
-        linearAus(0x2E3033, farbeMagazinBoden);
-        magazinFarben = true;
+    // --- Dropped empty magazines ---------------------------------------------------------
+    static float colorMag[3], colorMagBase[3];
+    static bool magColorsReady = false;
+    if (!magColorsReady) {
+        linearFrom(0x1C1D1F, colorMag);
+        linearFrom(0x2E3033, colorMagBase);
+        magColorsReady = true;
     }
-    for (const Magazin& m : magazine_) {
-        const float a = static_cast<float>(zeit - m.start);
-        if (a < 0.0f) continue;
+    for (const DroppedMag& m : magazines_) {
+        const float age = static_cast<float>(time - m.start);
+        if (age < 0.0f) continue;
         Vec3 p;
-        float kipp = m.kippTempo * a, groesse = 1.0f;
-        if (!m.landet || a < m.tLande) {
-            if (!m.landet && a > 3.0f) continue;
-            p = m.p0 + m.v0 * a + Vec3{0.0f, -0.5f * SCHWERE * a * a, 0.0f};
+        float tilt = m.tiltSpeed * age, size = 1.0f;
+        if (!m.landed || age < m.tLand) {
+            if (!m.landed && age > 3.0f) continue;
+            p = m.p0 + m.v0 * age + Vec3{0.0f, -0.5f * GRAVITY * age * age, 0.0f};
         } else {
-            // Nach dem Aufprall kippt es flach auf die Seite und bleibt liegen.
-            const float bisLiegen = std::min(a, m.tLiegt);
-            kipp = mische(m.kippTempo * m.tLande, (m.kippTempo > 0.0f ? 0.5f : -0.5f) * PI,
-                          sanft((bisLiegen - m.tLande) / std::max(m.tLiegt - m.tLande, 0.05f)));
-            if (a < m.tLiegt) {
-                const float s = a - m.tLande;
-                p = m.p1 + m.v1 * s + Vec3{0.0f, -0.5f * SCHWERE * s * s, 0.0f};
+            // After impact it tips flat onto its side and comes to rest.
+            const float untilRest = std::min(age, m.tRest);
+            tilt = lerp(m.tiltSpeed * m.tLand, (m.tiltSpeed > 0.0f ? 0.5f : -0.5f) * PI,
+                        smoothstep((untilRest - m.tLand) / std::max(m.tRest - m.tLand, 0.05f)));
+            if (age < m.tRest) {
+                const float s = age - m.tLand;
+                p = m.p1 + m.v1 * s + Vec3{0.0f, -0.5f * GRAVITY * s * s, 0.0f};
             } else {
                 p = m.p2;
-                const float liegt = a - m.tLiegt;
-                if (liegt > MAGAZIN_LIEGT) groesse = 1.0f - (liegt - MAGAZIN_LIEGT) / 0.5f;
-                if (groesse <= 0.0f) continue;
+                const float resting = age - m.tRest;
+                if (resting > MAG_LIFETIME) size = 1.0f - (resting - MAG_LIFETIME) / 0.5f;
+                if (size <= 0.0f) continue;
             }
         }
-        // Liegend ist die lange Seite (y) waagerecht; gekippt wird um die Querachse (x).
-        const Mat4 lage = verschiebung(p) * drehungY(m.gier) * drehungZ(kipp);
-        const Vec3 form = m.typ == 2   ? Vec3{0.022f, 0.100f, 0.034f}
-                          : m.typ == 1 ? Vec3{0.024f, 0.150f, 0.040f}
-                          : m.typ == 3 ? Vec3{0.030f, 0.080f, 0.086f} // Sniper-Einschub: kurzes, breites 5-Schuss-Magazin
-                          : m.typ == 4 ? Vec3{0.084f, 0.116f, 0.100f} // M249-Gurtkasten
-                                       : Vec3{0.028f, 0.180f, 0.058f};
-        instanzen.push_back(instanz(lage * skalierung(form * groesse), farbeMagazin, InstanzArt::Normal));
-        instanzen.push_back(instanz(lage * verschiebung({0.0f, -0.5f * form.y, 0.0f}) *
-                                        skalierung(Vec3{form.x * 1.15f, 0.010f, form.z * 1.1f} * groesse),
-                                    farbeMagazinBoden, InstanzArt::Normal));
+        // Lying down, the long side (y) is horizontal; tilted around the transverse axis (z).
+        const Mat4 transform = translation(p) * rotationY(m.yaw) * rotationZ(tilt);
+        const Vec3 shape = m.type == 2   ? Vec3{0.022f, 0.100f, 0.034f}
+                           : m.type == 1 ? Vec3{0.024f, 0.150f, 0.040f}
+                           : m.type == 3 ? Vec3{0.030f, 0.080f, 0.086f} // Sniper box mag: short, wide 5-round mag
+                           : m.type == 4 ? Vec3{0.084f, 0.116f, 0.100f} // M249 belt box
+                                         : Vec3{0.028f, 0.180f, 0.058f};
+        instances.push_back(makeColoredInstance(transform * scaling(shape * size), colorMag, InstanceKind::Normal));
+        instances.push_back(makeColoredInstance(transform * translation({0.0f, -0.5f * shape.y, 0.0f}) *
+                                                    scaling(Vec3{shape.x * 1.15f, 0.010f, shape.z * 1.1f} * size),
+                                                colorMagBase, InstanceKind::Normal));
     }
 
-    // --- Sniper-Überschall-Leuchtspuren (0,18 s, heller Kern + nachleuchtende Kondensationsspur) ---
-    if (!sniperSpuren_.empty()) {
-        static float farbeKern[3], farbeSchweif[3];
-        static bool spurFarben = false;
-        if (!spurFarben) {
-            linearAus(0xFFF9E4, farbeKern);
-            linearAus(0xFFD688, farbeSchweif);
-            spurFarben = true;
+    // --- Sniper supersonic tracers (0.18 s, bright core + lingering condensation trail) --
+    if (!sniperTracers_.empty()) {
+        static float colorCore[3], colorTrail[3];
+        static bool tracerColorsReady = false;
+        if (!tracerColorsReady) {
+            linearFrom(0xFFF9E4, colorCore);
+            linearFrom(0xFFD688, colorTrail);
+            tracerColorsReady = true;
         }
-        for (const SniperSpur& sp : sniperSpuren_) {
-            const float a = static_cast<float>(zeit - sp.start);
-            if (a < 0.0f || a > sp.dauer) continue;
-            const Vec3 d = sp.nach - sp.von;
-            const float l = laenge(d);
-            if (l < 1.2f) continue;
-            const Vec3 dir = d * (1.0f / l);
-            const float u = a / sp.dauer;
+        for (const SniperTracer& sp : sniperTracers_) {
+            const float age = static_cast<float>(time - sp.start);
+            if (age < 0.0f || age > sp.duration) continue;
+            const Vec3 d = sp.to - sp.from;
+            const float len = length(d);
+            if (len < 1.2f) continue;
+            const Vec3 dir = d * (1.0f / len);
+            const float u = age / sp.duration;
             const float fade = (1.0f - u) * (1.0f - 0.35f * u);
-            // Schneller heller Überschall-Kern in den ersten ~0,11 s
-            if (a < 0.11f) {
-                const float anfang = std::clamp(a * 720.0f + 1.8f, 0.0f, l);
-                const float ende = std::clamp(anfang + 44.0f, 0.0f, l);
-                if (ende - anfang > 0.4f) {
-                    const float dicke = 0.024f * (1.0f - a / 0.11f * 0.45f);
-                    const Vec3 mitte = sp.von + dir * (0.5f * (anfang + ende));
-                    instanzen.push_back(instanz(entlang(mitte, dir, dicke, ende - anfang), farbeKern, InstanzArt::Leuchtend));
+            // Fast bright supersonic core in the first ~0.11 s
+            if (age < 0.11f) {
+                const float start = std::clamp(age * 720.0f + 1.8f, 0.0f, len);
+                const float end = std::clamp(start + 44.0f, 0.0f, len);
+                if (end - start > 0.4f) {
+                    const float thickness = 0.024f * (1.0f - age / 0.11f * 0.45f);
+                    const Vec3 mid = sp.from + dir * (0.5f * (start + end));
+                    instances.push_back(makeColoredInstance(alongDir(mid, dir, thickness, end - start),
+                                                            colorCore, InstanceKind::Emissive));
                 }
             }
-            // Feine, über die vollen 0,18 s ausklingende Überschall-Spur entlang der Schussbahn
-            const float startSchweif = std::min(2.2f, l * 0.25f);
-            const float lenSchweif = l - startSchweif;
-            if (lenSchweif > 0.5f && fade > 0.04f) {
-                const float dicke = 0.011f * fade;
-                const Vec3 mitte = sp.von + dir * (startSchweif + 0.5f * lenSchweif);
-                instanzen.push_back(instanz(entlang(mitte, dir, dicke, lenSchweif), farbeSchweif, InstanzArt::Leuchtend));
+            // Fine supersonic trail fading out over the full 0.18 s along the flight path
+            const float trailStart = std::min(2.2f, len * 0.25f);
+            const float trailLen = len - trailStart;
+            if (trailLen > 0.5f && fade > 0.04f) {
+                const float thickness = 0.011f * fade;
+                const Vec3 mid = sp.from + dir * (trailStart + 0.5f * trailLen);
+                instances.push_back(makeColoredInstance(alongDir(mid, dir, thickness, trailLen),
+                                                        colorTrail, InstanceKind::Emissive));
             }
         }
     }

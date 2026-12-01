@@ -1,8 +1,8 @@
-// Das 3D-Modell der Waffe mit allen angebauten Attachments, gebaut aus Quadern
-// (PLAN.md, Abschnitt 5: „Jedes Attachment sieht man an der Waffe“).
+// 3D weapon model with all equipped attachments, built from primitive parts
+// (PLAN.md, Section 5: "Every attachment is visible on the weapon").
 //
-// Dasselbe Modell wird für die Waffe in der Hand und für die Werkbank benutzt.
-// Welche Form ein Teil hat, bestimmt sein Eintrag `modell` in attachments.toml.
+// The same model is used for the first-person weapon in hand and for the workbench.
+// Which shape a part has is determined by its `model` entry in attachments.toml.
 #pragma once
 
 #include "client/shapes.h"
@@ -17,85 +17,85 @@
 
 namespace milly {
 
-// Explizite Hinweise für den automatischen 3D-Geometrie-Prüfer (ohne Einfluss auf das Zeichnen).
-enum TeilHinweis : std::uint8_t {
-    TEIL_STANDARD = 0,
-    TEIL_DARF_SCHWEBEN = 1u << 0,     // z. B. Leuchtpunkt im Visier, herausgezogenes Magazin, einzelne Patrone beim Laden, Hände
-    TEIL_KEINE_SKIN_PRUEFUNG = 1u << 1,
-    TEIL_KEIN_ZFIGHT_CHECK = 1u << 2,
+// Explicit flags for the automated 3D geometry checker (no effect on rendering).
+enum PartFlag : std::uint8_t {
+    PART_DEFAULT = 0,
+    PART_ALLOW_FLOAT = 1u << 0,      // e.g. red dot reticle, ejected magazine, single shell while loading, hands
+    PART_SKIP_SKIN_CHECK = 1u << 1,
+    PART_SKIP_ZFIGHT_CHECK = 1u << 2,
 };
 
-// Ein Teil der Waffe im Raum der Waffe: x = rechts, y = oben, z = nach vorn (zur Mündung).
-struct WaffenQuader {
-    Mat4 lage; // bringt die Einheitsform an Ort, Lage und Größe
-    unsigned int farbe = 0x808080;
-    InstanzArt art = InstanzArt::Normal;
-    Form form = Form::Quader;
-    std::uint8_t hinweis = TEIL_STANDARD;
+// A single part in weapon space: x = right, y = up, z = forward (toward muzzle).
+struct WeaponPart {
+    Mat4 transform; // places unit shape at position, orientation, and scale
+    unsigned int color = 0x808080;
+    InstanceKind kind = InstanceKind::Normal;
+    Shape shape = Shape::Box;
+    std::uint8_t flags = PART_DEFAULT;
 };
 
-// Was sich an der Waffe bewegt.
-struct WaffenHaltung {
-    float magazinTief = 0.0f;    // 0 = Magazin steckt, 1 = ganz herausgezogen (Nachladen)
-    float zweibeinAnteil = 0.0f; // 0 = eingeklappt, 1 = ausgeklappt
-    bool schaftSichtbar = true;  // im Visier liegt der Schaft an der Wange und würde das Bild verdecken
-    bool haende = true;          // Hände und Unterarme mitzeichnen (in der Werkbank nicht)
-    bool unterlaufAktiv = false; // die linke Hand greift an die Unterlauf-Waffe
-    float pumpAnteil = 0.0f;     // Schrotflinte: die Pumpe ist nach hinten gezogen (M4)
-    // --- M5a, Schritt 4 (alle Werte in Ruhe: so sehen Werkbank und Gegnerwaffen aus) ---
-    float verschluss = 0.0f;     // Verschluss bzw. Schlitten: 0 = vorn, 1 = ganz hinten (beim Schuss, leere Pistole)
-    bool magazinWeg = false;     // das alte Magazin ist herausgefallen, das neue noch nicht da
-    float handTief = -1.0f;      // Pistole: wie weit die linke Hand nach unten greift (-1 = wie das Magazin)
-    float patrone = -1.0f;       // Schrotflinte: Fortschritt einer Patrone beim Laden (-1 = lädt nicht)
-    float spannhebel = 0.0f;     // Chambern: Spannhebel zurückgezogen (0 = vorn, 1 = ganz hinten)
-    float handSpannen = 0.0f;    // Chambern: die linke Hand ist am Spannhebel bzw. auf dem Schlitten (0..1)
-    // --- M5b, Schritt 10 ---
-    float anhaengerPendel = 0.0f; // Pendeln des Anhängers seitlich (Bogenmaß, aus Laufen/Umsehen)
-    float anhaengerKipp = 0.0f;   // leichtes Vor-/Zurückschwingen
+// Dynamic pose parameters of the weapon.
+struct WeaponPose {
+    float magDrop = 0.0f;            // 0 = magazine seated, 1 = fully pulled out (reloading)
+    float bipodRatio = 0.0f;         // 0 = folded, 1 = deployed
+    bool stockVisible = true;        // when aiming down sights, stock would cover the camera
+    bool hands = true;               // draw hands and forearms (hidden in workbench)
+    bool underbarrelActive = false;  // left hand grips the underbarrel weapon
+    float pumpRatio = 0.0f;          // shotgun: pump pulled back (M4)
+    // --- M5a, Step 4 (all values at rest: how workbench and enemy weapons look) ---
+    float bolt = 0.0f;               // bolt / slide: 0 = forward, 1 = fully back (firing, empty pistol)
+    bool magRemoved = false;         // old magazine dropped out, new one not inserted yet
+    float handDrop = -1.0f;          // pistol: how far left hand reaches down (-1 = same as magazine)
+    float shell = -1.0f;             // shotgun: progress of a shell being loaded (-1 = not loading)
+    float chargingHandle = 0.0f;     // chambering: charging handle pulled back (0 = forward, 1 = fully back)
+    float handCharging = 0.0f;       // chambering: left hand on charging handle / slide (0..1)
+    // --- M5b, Step 10 ---
+    float charmSwing = 0.0f;         // lateral charm swing (radians, from moving/looking)
+    float charmTilt = 0.0f;          // slight forward/backward swing
 
-    bool operator==(const WaffenHaltung&) const = default;
+    bool operator==(const WeaponPose&) const = default;
 };
 
-struct WaffenModell {
-    std::vector<WaffenQuader> quader;
-    float visierHoehe = 0.0655f; // Höhe der Visierlinie über der Waffenmitte: Dorthin kommt beim Zielen das Auge
-    Vec3 muendung;               // vorderstes Ende des Laufs (für das Mündungsfeuer)
-    Vec3 seitenschiene;          // wo Laser oder Lampe sitzen
-    bool hatSeitenschiene = false;
-    Vec3 auswurf;                // Auswurffenster rechts: dort fliegen die Hülsen heraus (M5)
+struct WeaponModel {
+    std::vector<WeaponPart> parts;
+    float sightHeight = 0.0655f; // height of sight line above weapon center: eye aligns here when aiming
+    Vec3 muzzle;                 // frontmost end of barrel (for muzzle flash)
+    Vec3 sideRail;               // where laser or flashlight mount
+    bool hasSideRail = false;
+    Vec3 ejectionPort;           // right-side ejection port: where brass casings fly out (M5)
 };
 
-// Baut das Modell aus den angebauten Teilen (in beliebiger Reihenfolge). Jede
-// Waffe hat ihre eigene Grundform; die Teile sitzen an ihren Anbaupunkten (M4).
-void baueWaffenModell(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltung& haltung,
-                      WaffenModell& modell, WaffenKlasse klasse = WaffenKlasse::Sturmgewehr);
+// Builds the model from equipped parts (in any order). Each weapon has its own
+// base silhouette; parts attach at their mount points (M4).
+void buildWeaponModel(const std::vector<const AttachmentValues*>& parts, const WeaponPose& pose,
+                      WeaponModel& model, WeaponClass weaponClass = WeaponClass::AssaultRifle);
 
-// Wo ein Slot an der Waffe liegt (für die anklickbaren Marken der Werkbank).
-Vec3 slotAnker(Slot slot, WaffenKlasse klasse = WaffenKlasse::Sturmgewehr);
+// Where a slot sits on the weapon (for clickable workbench markers).
+Vec3 slotAnchor(Slot slot, WeaponClass weaponClass = WeaponClass::AssaultRifle);
 
-// Ausgelagertes RPG-7-Modell (client/waffenmodell_rpg.cpp, Track A).
-void baueRpg(const std::vector<const AttachmentWerte*>& teile, const WaffenHaltung& haltung, WaffenModell& modell);
-Vec3 slotAnkerRpg(Slot slot);
-// Helfer für Tarnmuster -> InstanzArt (auch nutzbar in waffenmodell_rpg.cpp).
-InstanzArt tarnMusterZuInstanzArt(TarnMuster muster);
+// Extracted RPG-7 model (client/weapons/rpg.cpp, Track A).
+void buildRpg(const std::vector<const AttachmentValues*>& parts, const WeaponPose& pose, WeaponModel& model);
+Vec3 slotAnchorRpg(Slot slot);
+// Helper for CamoPattern -> InstanceKind.
+InstanceKind camoPatternToInstanceKind(CamoPattern pattern);
 
-// --- Sonderwaffen (Grundgerüst 29.11.2026) ---------------------------------------------------------------------------
-// 3D-Modelle ohne WaffenKlasse: nicht in der Werkbank wählbar, keine Attachments, keine Skins, keine Waffen-XP.
-// Die Kennung gilt für --pruefe-waffen, --test-werkbank-waffe (Prüfbank, tools/weapon_check.py) und
-// tools/icons_from_model.py. Neue Sonderwaffen hier und in weapon_model.cpp (baueSonderwaffe) anmelden.
-enum class Sonderwaffe : std::uint8_t {
-    Keine = 0,
-    Minigun = 1, // Juggernaut-Anzug & Juggernaut-Gegner (Gruppe „juggernaut“, client/weapons/minigun.cpp)
+// --- Special weapons (29.11.2026) ---------------------------------------------------------------------------
+// 3D models without a WeaponClass: not selectable in workbench, no attachments, no skins, no weapon XP.
+// The ID is used for --check-weapons, --test-workbench-weapon (tools/weapon_check.py) and
+// tools/icons_from_model.py. Register new special weapons here and in weapon_model.cpp (buildSpecialWeaponModel).
+enum class SpecialWeaponModel : std::uint8_t {
+    None = 0,
+    Minigun = 1, // Juggernaut Suit & Juggernaut enemy (group "juggernaut", client/weapons/minigun.cpp)
 };
-inline constexpr int SONDERWAFFEN_ANZAHL = 1; // ohne „Keine“
-const char* sonderwaffeKennung(Sonderwaffe w);
-std::optional<Sonderwaffe> sonderwaffeAusKennung(const std::string& kennung);
-void baueSonderwaffe(Sonderwaffe w, const WaffenHaltung& haltung, WaffenModell& modell);
+inline constexpr int SPECIAL_WEAPON_MODEL_COUNT = 1; // excluding None
+const char* specialWeaponModelId(SpecialWeaponModel w);
+std::optional<SpecialWeaponModel> specialWeaponModelFromId(const std::string& id);
+void buildSpecialWeaponModel(SpecialWeaponModel w, const WeaponPose& pose, WeaponModel& model);
 
-// Minigun (client/weapons/minigun.cpp, Gruppe „juggernaut“): Modell für die 1.-Person im Anzug und die Prüfbank
-// (laufDrehung: Drehwinkel des 6-Lauf-Bündels in Bogenmaß).
-void baueMinigun(const WaffenHaltung& haltung, WaffenModell& modell, float laufDrehung = 0.0f);
-// Gehäuse der Gegner-Minigun (ohne die 6 drehenden Läufe), in Waffen-Koordinaten wie bisher in scene_frame.cpp.
-void baueGegnerMinigunGehaeuse(std::vector<WaffenQuader>& quader);
+// Minigun (client/weapons/minigun.cpp, group "juggernaut"): first-person suit & testbench model
+// (barrelSpin: rotation angle of the 6-barrel cluster in radians).
+void buildMinigun(const WeaponPose& pose, WeaponModel& model, float barrelSpin = 0.0f);
+// Enemy minigun receiver body (without the 6 spinning barrels), in weapon coordinates.
+void buildEnemyMinigunBody(std::vector<WeaponPart>& parts);
 
 } // namespace milly

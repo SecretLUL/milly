@@ -5,58 +5,58 @@
 
 using namespace milly;
 
-TEST_CASE("Takt: 60 Takte pro Sekunde") {
-    CHECK(TAKTE_PRO_SEKUNDE == 60);
-    CHECK(TAKT_DAUER == doctest::Approx(1.0 / 60.0));
+TEST_CASE("Tick: 60 ticks per second") {
+    CHECK(TICKS_PER_SECOND == 60);
+    CHECK(TICK_DURATION == doctest::Approx(1.0 / 60.0));
 }
 
-TEST_CASE("Takt: die Zahl der Takte haengt nicht von der Bildrate ab") {
-    // 10 Sekunden Spielzeit, einmal mit 144 und einmal mit 1000 Bildern pro Sekunde.
-    for (int bildrate : {30, 144, 165, 1000}) {
-        TaktGeber geber;
-        long takte = 0;
-        for (int bild = 0; bild < bildrate * 10; ++bild) takte += geber.vergangen(1.0 / bildrate);
-        CAPTURE(bildrate);
-        CHECK(takte >= 599);
-        CHECK(takte <= 600);
+TEST_CASE("Tick: tick count does not depend on frame rate") {
+    // 10 seconds of game time, at 30, 144, 165, and 1000 frames per second.
+    for (int fps : {30, 144, 165, 1000}) {
+        TickClock clock;
+        long ticks = 0;
+        for (int frame = 0; frame < fps * 10; ++frame) ticks += clock.elapsed(1.0 / fps);
+        CAPTURE(fps);
+        CHECK(ticks >= 599);
+        CHECK(ticks <= 600);
     }
 }
 
-TEST_CASE("Takt: kurze Bilder sammeln sich an, bis ein Takt faellig ist") {
-    TaktGeber geber;
-    CHECK(geber.vergangen(0.010) == 0);
-    CHECK(geber.anteil() == doctest::Approx(0.6));
-    CHECK(geber.vergangen(0.010) == 1); // 20 ms > 16,67 ms
-    CHECK(geber.anteil() == doctest::Approx(0.2));
+TEST_CASE("Tick: short frames accumulate until a tick is due") {
+    TickClock clock;
+    CHECK(clock.elapsed(0.010) == 0);
+    CHECK(clock.alpha() == doctest::Approx(0.6));
+    CHECK(clock.elapsed(0.010) == 1); // 20 ms > 16.67 ms
+    CHECK(clock.alpha() == doctest::Approx(0.2));
 }
 
-TEST_CASE("Takt: nach einem langen Haenger wird nicht endlos nachgerechnet") {
-    TaktGeber geber;
-    CHECK(geber.vergangen(5.0) == TaktGeber::MAX_TAKTE_PRO_BILD);
-    CHECK(geber.anteil() == doctest::Approx(0.0));
-    CHECK(geber.vergangen(-1.0) == 0); // negative Zeit wird ignoriert
+TEST_CASE("Tick: after a long stall it does not catch up endlessly") {
+    TickClock clock;
+    CHECK(clock.elapsed(5.0) == TickClock::MAX_TICKS_PER_FRAME);
+    CHECK(clock.alpha() == doctest::Approx(0.0));
+    CHECK(clock.elapsed(-1.0) == 0); // negative time is ignored
 }
 
-TEST_CASE("Zufall: gleiche Saat, gleiche Folge") {
-    Zufall a(99), b(99), c(100);
-    bool unterschied = false;
+TEST_CASE("Random: same seed, same sequence") {
+    Random a(99), b(99), c(100);
+    bool differs = false;
     for (int i = 0; i < 1000; ++i) {
-        const auto x = a.naechste();
-        CHECK(x == b.naechste());
-        if (x != c.naechste()) unterschied = true;
+        const auto x = a.next();
+        CHECK(x == b.next());
+        if (x != c.next()) differs = true;
     }
-    CHECK(unterschied);
+    CHECK(differs);
 }
 
-TEST_CASE("Zufall: Bereiche werden eingehalten") {
-    Zufall z(5);
+TEST_CASE("Random: bounds are respected") {
+    Random r(5);
     for (int i = 0; i < 10000; ++i) {
-        const float e = z.einheit();
-        CHECK(e >= 0.0f);
-        CHECK(e < 1.0f);
-        const float b = z.bereich(-2.0f, 3.0f);
-        CHECK(b >= -2.0f);
-        CHECK(b <= 3.0f);
-        CHECK(z.ganzzahl(6) < 6u);
+        const float u = r.unit();
+        CHECK(u >= 0.0f);
+        CHECK(u < 1.0f);
+        const float v = r.range(-2.0f, 3.0f);
+        CHECK(v >= -2.0f);
+        CHECK(v <= 3.0f);
+        CHECK(r.nextInt(6) < 6u);
     }
 }

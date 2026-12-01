@@ -1,4 +1,4 @@
-// Interne TOML-Lesehelfer für core/values.cpp, core/values_enemies.cpp und core/values_catalog.cpp.
+// Internal TOML reader helpers for core/values.cpp, core/values_enemies.cpp, and core/values_catalog.cpp.
 #pragma once
 
 #include "core/values.h"
@@ -13,169 +13,169 @@
 #include <string>
 #include <vector>
 
-namespace milly::werte_intern {
+namespace milly::values_internal {
 
-inline constexpr int DATEI_ANZAHL = 7;
-inline constexpr const char* DATEIEN[DATEI_ANZAHL] = {"player.toml", "weapons.toml", "enemies.toml", "attachments.toml",
-                                                      "waves.toml",  "perks.toml",   "progress.toml"};
-// progress.toml (Level-Kurven, Freischaltungen, Aufgaben) ändert nichts am Ablauf einer
-// Runde und zählt deshalb nicht zur Prüfsumme: Feintunen der XP macht keine Aufnahme ungültig.
-inline constexpr int DATEIEN_IN_PRUEFSUMME = 6;
+inline constexpr int FILE_COUNT = 7;
+inline constexpr const char* FILES[FILE_COUNT] = {"player.toml", "weapons.toml", "enemies.toml", "attachments.toml",
+                                                  "waves.toml",  "perks.toml",   "progress.toml"};
+// progress.toml (level curves, unlocks, challenges) does not affect gameplay simulation
+// and is excluded from the checksum: tuning XP does not invalidate recordings.
+inline constexpr int FILES_IN_CHECKSUM = 6;
 
-// Liest Werte aus einem Abschnitt und merkt sich, welche Namen benutzt wurden.
-// So fallen Tippfehler auf: Ein Name, den das Spiel nicht kennt, ist ein Fehler.
-class Abschnitt {
+// Reads values from a TOML section and tracks which keys were accessed.
+// Unknown keys (typos) are reported as errors.
+class Section {
 public:
-    Abschnitt(const toml::table& datei, const std::string& dateiName, const std::string& name,
-              std::vector<std::string>& fehler)
-        : dateiName_(dateiName), name_(name), fehler_(fehler) {
-        tabelle_ = datei[name].as_table();
-        if (!tabelle_) melde("Der Abschnitt [" + name + "] fehlt.");
+    Section(const toml::table& file, const std::string& fileName, const std::string& name,
+            std::vector<std::string>& errors)
+        : fileName_(fileName), name_(name), errors_(errors) {
+        table_ = file[name].as_table();
+        if (!table_) report("Section [" + name + "] is missing.");
     }
 
-    float zahl(const char* schluessel, double min, double max) {
-        gelesen_.insert(schluessel);
-        if (!tabelle_) return 0.0f;
-        const std::optional<double> wert = (*tabelle_)[schluessel].value<double>();
-        if (!wert) {
-            melde(std::string("Der Wert \"") + schluessel + "\" fehlt oder ist keine Zahl.");
+    float number(const char* key, double min, double max) {
+        read_.insert(key);
+        if (!table_) return 0.0f;
+        const std::optional<double> val = (*table_)[key].value<double>();
+        if (!val) {
+            report(std::string("Value \"") + key + "\" is missing or not a number.");
             return 0.0f;
         }
-        if (*wert < min || *wert > max) {
+        if (*val < min || *val > max) {
             std::ostringstream text;
-            text << "Der Wert \"" << schluessel << "\" = " << *wert << " liegt außerhalb des erlaubten Bereichs ("
-                 << min << " bis " << max << ").";
-            melde(text.str());
+            text << "Value \"" << key << "\" = " << *val << " is out of allowed range ("
+                 << min << " to " << max << ").";
+            report(text.str());
         }
-        return static_cast<float>(*wert);
+        return static_cast<float>(*val);
     }
 
-    int ganzzahl(const char* schluessel, int min, int max) {
-        return static_cast<int>(zahl(schluessel, min, max) + 0.5f);
+    int integer(const char* key, int min, int max) {
+        return static_cast<int>(number(key, min, max) + 0.5f);
     }
 
-    std::string text(const char* schluessel) {
-        gelesen_.insert(schluessel);
-        if (!tabelle_) return {};
-        const std::optional<std::string> wert = (*tabelle_)[schluessel].value<std::string>();
-        if (!wert || wert->empty()) {
-            melde(std::string("Der Text \"") + schluessel + "\" fehlt.");
+    std::string text(const char* key) {
+        read_.insert(key);
+        if (!table_) return {};
+        const std::optional<std::string> val = (*table_)[key].value<std::string>();
+        if (!val || val->empty()) {
+            report(std::string("Text \"") + key + "\" is missing.");
             return {};
         }
-        return *wert;
+        return *val;
     }
 
-    // Wie zahl(), aber der Wert darf fehlen (dann gilt der Standard).
-    float optZahl(const char* schluessel, double min, double max, float standard = 0.0f) {
-        gelesen_.insert(schluessel);
-        if (!tabelle_ || !tabelle_->contains(schluessel)) return standard;
-        return zahl(schluessel, min, max);
+    // Like number(), but optional (returns defaultVal if missing).
+    float optNumber(const char* key, double min, double max, float defaultVal = 0.0f) {
+        read_.insert(key);
+        if (!table_ || !table_->contains(key)) return defaultVal;
+        return number(key, min, max);
     }
 
-    bool optSchalter(const char* schluessel, bool standard = false) {
-        gelesen_.insert(schluessel);
-        if (!tabelle_ || !tabelle_->contains(schluessel)) return standard;
-        const std::optional<bool> wert = (*tabelle_)[schluessel].value<bool>();
-        if (!wert) {
-            melde(std::string("Der Wert \"") + schluessel + "\" muss true oder false sein.");
-            return standard;
+    bool optBool(const char* key, bool defaultVal = false) {
+        read_.insert(key);
+        if (!table_ || !table_->contains(key)) return defaultVal;
+        const std::optional<bool> val = (*table_)[key].value<bool>();
+        if (!val) {
+            report(std::string("Value \"") + key + "\" must be true or false.");
+            return defaultVal;
         }
-        return *wert;
+        return *val;
     }
 
-    std::string optText(const char* schluessel) {
-        gelesen_.insert(schluessel);
-        if (!tabelle_ || !tabelle_->contains(schluessel)) return {};
-        const std::optional<std::string> wert = (*tabelle_)[schluessel].value<std::string>();
-        if (!wert) {
-            melde(std::string("Der Wert \"") + schluessel + "\" muss ein Text in Anführungszeichen sein.");
+    std::string optText(const char* key) {
+        read_.insert(key);
+        if (!table_ || !table_->contains(key)) return {};
+        const std::optional<std::string> val = (*table_)[key].value<std::string>();
+        if (!val) {
+            report(std::string("Value \"") + key + "\" must be a quoted string.");
             return {};
         }
-        return *wert;
+        return *val;
     }
 
-    void fehler(const std::string& text) { melde(text); }
-    // Diesen Namen als bekannt merken (wenn ihn eine eigene Funktion liest).
-    void markiere(const char* schluessel) { gelesen_.insert(schluessel); }
+    void error(const std::string& msg) { report(msg); }
+    // Mark this key as known (when read by a custom helper).
+    void mark(const char* key) { read_.insert(key); }
 
-    std::vector<RueckstossSchritt> muster(const char* schluessel) {
-        gelesen_.insert(schluessel);
-        std::vector<RueckstossSchritt> ergebnis;
-        if (!tabelle_) return ergebnis;
-        const toml::array* liste = (*tabelle_)[schluessel].as_array();
-        if (!liste || liste->empty()) {
-            melde(std::string("Die Liste \"") + schluessel + "\" fehlt oder ist leer.");
-            return ergebnis;
+    std::vector<RecoilStep> pattern(const char* key) {
+        read_.insert(key);
+        std::vector<RecoilStep> result;
+        if (!table_) return result;
+        const toml::array* list = (*table_)[key].as_array();
+        if (!list || list->empty()) {
+            report(std::string("List \"") + key + "\" is missing or empty.");
+            return result;
         }
-        for (const toml::node& eintrag : *liste) {
-            const toml::array* paar = eintrag.as_array();
-            std::optional<double> seite, hoch;
-            if (paar && paar->size() == 2) {
-                seite = (*paar)[0].value<double>();
-                hoch = (*paar)[1].value<double>();
+        for (const toml::node& entry : *list) {
+            const toml::array* pair = entry.as_array();
+            std::optional<double> side, up;
+            if (pair && pair->size() == 2) {
+                side = (*pair)[0].value<double>();
+                up = (*pair)[1].value<double>();
             }
-            if (!seite || !hoch) {
-                melde(std::string("In der Liste \"") + schluessel +
-                      "\" muss jeder Eintrag aus zwei Zahlen bestehen: [seitlich, hoch].");
+            if (!side || !up) {
+                report(std::string("In list \"") + key +
+                       "\", each entry must be two numbers: [side, up].");
                 return {};
             }
-            ergebnis.push_back({static_cast<float>(*seite), static_cast<float>(*hoch)});
+            result.push_back({static_cast<float>(*side), static_cast<float>(*up)});
         }
-        return ergebnis;
+        return result;
     }
 
-    // Meldet alle Namen in der Datei, die das Spiel nicht kennt.
-    void pruefeUnbekannte() {
-        if (!tabelle_) return;
-        for (const auto& [schluessel, wert] : *tabelle_) {
-            (void)wert;
-            const std::string name(schluessel.str());
-            if (!gelesen_.count(name)) {
-                melde("Unbekannter Name \"" + name + "\". Vielleicht ein Tippfehler?");
+    // Reports all keys in the section that were not read.
+    void checkUnknown() {
+        if (!table_) return;
+        for (const auto& [key, val] : *table_) {
+            (void)val;
+            const std::string name(key.str());
+            if (!read_.count(name)) {
+                report("Unknown key \"" + name + "\". Possible typo?");
             }
         }
     }
 
 private:
-    void melde(const std::string& text) { fehler_.push_back(dateiName_ + ", [" + name_ + "]: " + text); }
+    void report(const std::string& msg) { errors_.push_back(fileName_ + ", [" + name_ + "]: " + msg); }
 
-    const toml::table* tabelle_ = nullptr;
-    std::string dateiName_;
+    const toml::table* table_ = nullptr;
+    std::string fileName_;
     std::string name_;
-    std::vector<std::string>& fehler_;
-    std::set<std::string> gelesen_;
+    std::vector<std::string>& errors_;
+    std::set<std::string> read_;
 };
 
-// Meldet Abschnitte in einer Datei, die das Spiel nicht kennt.
-inline void pruefeAbschnitte(const toml::table& datei, const std::string& dateiName,
-                             std::initializer_list<const char*> bekannte, std::vector<std::string>& fehler) {
-    for (const auto& [schluessel, wert] : datei) {
-        (void)wert;
-        const std::string name(schluessel.str());
-        bool bekannt = false;
-        for (const char* b : bekannte) bekannt = bekannt || name == b;
-        if (!bekannt) fehler.push_back(dateiName + ": Unbekannter Abschnitt [" + name + "].");
+// Reports sections in a file that are not in the known list.
+inline void checkSections(const toml::table& file, const std::string& fileName,
+                          std::initializer_list<const char*> known, std::vector<std::string>& errors) {
+    for (const auto& [key, val] : file) {
+        (void)val;
+        const std::string name(key.str());
+        bool isKnown = false;
+        for (const char* b : known) isKnown = isKnown || name == b;
+        if (!isKnown) errors.push_back(fileName + ": Unknown section [" + name + "].");
     }
 }
 
-// Liest eine Farbe wie "#6B7A4F".
-inline bool leseFarbe(const std::string& text, std::uint32_t* farbe) {
+// Parses a hex color like "#6B7A4F".
+inline bool parseColor(const std::string& text, std::uint32_t* color) {
     if (text.size() != 7 || text[0] != '#') return false;
-    std::uint32_t wert = 0;
+    std::uint32_t val = 0;
     for (std::size_t i = 1; i < 7; ++i) {
         const char c = text[i];
-        std::uint32_t ziffer = 0;
-        if (c >= '0' && c <= '9') ziffer = static_cast<std::uint32_t>(c - '0');
-        else if (c >= 'a' && c <= 'f') ziffer = static_cast<std::uint32_t>(c - 'a' + 10);
-        else if (c >= 'A' && c <= 'F') ziffer = static_cast<std::uint32_t>(c - 'A' + 10);
+        std::uint32_t digit = 0;
+        if (c >= '0' && c <= '9') digit = static_cast<std::uint32_t>(c - '0');
+        else if (c >= 'a' && c <= 'f') digit = static_cast<std::uint32_t>(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') digit = static_cast<std::uint32_t>(c - 'A' + 10);
         else return false;
-        wert = wert * 16 + ziffer;
+        val = val * 16 + digit;
     }
-    *farbe = wert;
+    *color = val;
     return true;
 }
 
-void leseGegner(const toml::table& datei, Werte& werte, std::vector<std::string>& fehler);
-void leseFortschritt(const toml::table& datei, Werte& werte, std::vector<std::string>& fehler);
+void readEnemies(const toml::table& file, Values& values, std::vector<std::string>& errors);
+void readProgress(const toml::table& file, Values& values, std::vector<std::string>& errors);
 
-} // namespace milly::werte_intern
+} // namespace milly::values_internal

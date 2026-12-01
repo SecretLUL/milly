@@ -9,17 +9,17 @@ namespace milly {
 
 namespace {
 
-bool leseGroesse(const std::string& text, int* breite, int* hoehe) {
+bool parseSize(const std::string& text, int* width, int* height) {
     int b = 0, h = 0;
     if (std::sscanf(text.c_str(), "%dx%d", &b, &h) != 2 || b <= 0 || h <= 0) return false;
-    *breite = b;
-    *hoehe = h;
+    *width = b;
+    *height = h;
     return true;
 }
 
 } // namespace
 
-const char* hilfeText() {
+const char* helpText() {
     return "Milly - Command-line options\n"
            "  --scene trial|stress|game|range|waves               which scene to run (default: trial)\n"
            "  --build TEXT                  loadout for this run, e.g.\n"
@@ -135,90 +135,90 @@ const char* hilfeText() {
            "  --server HOST [--port N] [--name X]   connect directly to co-op server\n";
 }
 
-std::optional<Optionen> leseOptionen(int argc, char** argv, std::string* fehler) {
-    Optionen o;
-    auto scheitere = [&](const std::string& text) -> std::optional<Optionen> {
-        if (fehler) *fehler = text;
+std::optional<Options> parseOptions(int argc, char** argv, std::string* error) {
+    Options o;
+    auto fail = [&](const std::string& text) -> std::optional<Options> {
+        if (error) *error = text;
         return std::nullopt;
     };
 
     for (int i = 1; i < argc; ++i) {
         const std::string name = argv[i];
-        auto wert = [&]() -> const char* { return (i + 1 < argc) ? argv[++i] : nullptr; };
-        auto brauchtWert = [&](const char*& ziel) {
-            ziel = wert();
-            return ziel != nullptr;
+        auto nextValue = [&]() -> const char* { return (i + 1 < argc) ? argv[++i] : nullptr; };
+        auto needsValue = [&](const char*& dst) {
+            dst = nextValue();
+            return dst != nullptr;
         };
-        const char* w = nullptr;
+        const char* v = nullptr;
 
         if (name == "--help" || name == "-h") {
-            o.aufgabe = Optionen::Aufgabe::Hilfe;
+            o.task = Options::Task::Help;
         } else if (name == "--scene") {
-            if (!brauchtWert(w)) return scheitere("--scene requires a name.");
-            o.szene = w;
+            if (!needsValue(v)) return fail("--scene requires a name.");
+            o.scene = v;
         } else if (name == "--seed") {
-            if (!brauchtWert(w)) return scheitere("--seed requires a number.");
-            o.saat = std::strtoull(w, nullptr, 10);
-            o.saatGesetzt = true;
+            if (!needsValue(v)) return fail("--seed requires a number.");
+            o.seed = std::strtoull(v, nullptr, 10);
+            o.seedSet = true;
         } else if (name == "--config") {
-            if (!brauchtWert(w)) return scheitere("--config requires a directory.");
-            o.werteOrdner = w;
+            if (!needsValue(v)) return fail("--config requires a directory.");
+            o.valuesDir = v;
         } else if (name == "--settings") {
-            if (!brauchtWert(w)) return scheitere("--settings requires a file.");
-            o.einstellungsDatei = w;
-            o.einstellungenGesetzt = true;
+            if (!needsValue(v)) return fail("--settings requires a file.");
+            o.settingsFile = v;
+            o.settingsSet = true;
         } else if (name == "--output") {
-            if (!brauchtWert(w)) return scheitere("--output requires a directory.");
-            o.ausgabe = w;
+            if (!needsValue(v)) return fail("--output requires a directory.");
+            o.output = v;
         } else if (name == "--fullscreen") {
-            o.vollbild = true;
+            o.fullscreen = true;
         } else if (name == "--hidden") {
-            o.versteckt = true;
+            o.hidden = true;
         } else if (name == "--window") {
-            if (!brauchtWert(w) || !leseGroesse(w, &o.fensterBreite, &o.fensterHoehe))
-                return scheitere("--window requires a size like 1600x900.");
-            o.fensterGesetzt = true;
+            if (!needsValue(v) || !parseSize(v, &o.windowWidth, &o.windowHeight))
+                return fail("--window requires a size like 1600x900.");
+            o.windowSet = true;
         } else if (name == "--resolution") {
-            if (!brauchtWert(w) || !leseGroesse(w, &o.bildBreite, &o.bildHoehe))
-                return scheitere("--resolution requires a size like 2560x1440.");
+            if (!needsValue(v) || !parseSize(v, &o.renderWidth, &o.renderHeight))
+                return fail("--resolution requires a size like 2560x1440.");
         } else if (name == "--msaa") {
-            if (!brauchtWert(w)) return scheitere("--msaa requires a number.");
-            o.kantenglaettung = std::atoi(w);
-            o.kantenglaettungGesetzt = true;
+            if (!needsValue(v)) return fail("--msaa requires a number.");
+            o.msaa = std::atoi(v);
+            o.msaaSet = true;
         } else if (name == "--shadow") {
-            if (!brauchtWert(w)) return scheitere("--shadow requires a number.");
-            o.schattenAufloesung = std::atoi(w);
-            o.schattenGesetzt = true;
+            if (!needsValue(v)) return fail("--shadow requires a number.");
+            o.shadowResolution = std::atoi(v);
+            o.shadowSet = true;
         } else if (name == "--graphics") {
-            if (!brauchtWert(w)) return scheitere("--graphics requires a level (low, medium, high, ultra).");
-            const std::string stufe = w;
-            if (stufe == "low") o.grafikStufe = 0;
-            else if (stufe == "medium") o.grafikStufe = 1;
-            else if (stufe == "high") o.grafikStufe = 2;
-            else if (stufe == "ultra") o.grafikStufe = 3;
-            else return scheitere("Unknown graphics level: " + stufe + " (allowed: low, medium, high, ultra).");
+            if (!needsValue(v)) return fail("--graphics requires a level (low, medium, high, ultra).");
+            const std::string level = v;
+            if (level == "low") o.graphicsQuality = 0;
+            else if (level == "medium") o.graphicsQuality = 1;
+            else if (level == "high") o.graphicsQuality = 2;
+            else if (level == "ultra") o.graphicsQuality = 3;
+            else return fail("Unknown graphics level: " + level + " (allowed: low, medium, high, ultra).");
         } else if (name == "--mood") {
-            if (!brauchtWert(w)) return scheitere("--mood requires a name (default, afternoon, overcast, dusk).");
-            o.stimmung = w;
+            if (!needsValue(v)) return fail("--mood requires a name (default, afternoon, overcast, dusk).");
+            o.mood = v;
         } else if (name == "--vsync") {
             o.vsync = true;
         } else if (name == "--fps-limit") {
-            if (!brauchtWert(w)) return scheitere("--fps-limit requires a number.");
-            o.fpsLimit = std::atoi(w);
-            o.fpsLimitGesetzt = true;
+            if (!needsValue(v)) return fail("--fps-limit requires a number.");
+            o.fpsLimit = std::atoi(v);
+            o.fpsLimitSet = true;
         } else if (name == "--mute") {
-            o.stumm = true;
+            o.mute = true;
         } else if (name == "--volume") {
-            if (!brauchtWert(w)) return scheitere("--volume requires a number from 0 to 1.");
-            o.lautstaerke = static_cast<float>(std::atof(w));
+            if (!needsValue(v)) return fail("--volume requires a number from 0 to 1.");
+            o.volume = static_cast<float>(std::atof(v));
         } else if (name == "--main-menu") {
-            o.hauptmenue = true;
-            o.szene = "waves";
+            o.mainMenu = true;
+            o.scene = "waves";
         } else if (name == "--esc-quits") {
-            o.escBeendet = true;
+            o.escQuits = true;
         } else if (name == "--test-image") {
-            if (!brauchtWert(w)) return scheitere("--test-image requires a name (main_menu, pause, quit_prompt).");
-            o.testBild = w;
+            if (!needsValue(v)) return fail("--test-image requires a name (main_menu, pause, quit_prompt).");
+            o.testImage = v;
             static const char* const ERLAUBT[] = {
                 "main_menu", "play", "pause", "quit_prompt", "workbench", "loadout",
                 "workbench_switcher", "workbench_modify", "workbench_skins", "progress",
@@ -228,331 +228,331 @@ std::optional<Optionen> leseOptionen(int argc, char** argv, std::string* fehler)
                 "pause_progress", "first_run", "alt_tab", "update", "account", "account_create", "sandbox",
                 "main_menu_online", "profile", "profile_banner", "profile_skin", "profile_accessories"};
             bool bekannt = false;
-            for (const char* e : ERLAUBT) bekannt = bekannt || o.testBild == e;
+            for (const char* e : ERLAUBT) bekannt = bekannt || o.testImage == e;
             if (!bekannt) {
-                return scheitere("Unknown test image: " + o.testBild +
+                return fail("Unknown test image: " + o.testImage +
                                  " (allowed: main_menu, play, pause, pause_progress, quit_prompt, workbench, loadout, "
                                  "workbench_switcher, workbench_modify, workbench_skins, progress, progress_weapons, "
                                  "settings[_controls|_display|_audio|_hud|_conflict|_defaults], return_menu, "
                                  "results, results_coop, coop, coop_online, lobby, coop_match, flyby, loading, icons, stats, first_run, alt_tab, "
                                  "update, sandbox, main_menu_online, profile[_banner|_skin|_accessories]).");
             }
-            if (o.testBild == "results") o.testAuswertung = true;
-            else if (o.testBild == "results_coop") {
-                o.testAuswertung = true;
-                o.testAuswertungKoop = true;
+            if (o.testImage == "results") o.testResults = true;
+            else if (o.testImage == "results_coop") {
+                o.testResults = true;
+                o.testResultsCoop = true;
             }
-            else if (o.testBild == "alt_tab") o.testFokusWeg = 0.8;
-            else if (o.testBild == "sandbox") o.sandkasten = true;
-            else if (o.testBild != "pause" && o.testBild != "pause_progress") o.hauptmenue = true;
-            o.szene = "waves";
+            else if (o.testImage == "alt_tab") o.testUnfocusAfter = 0.8;
+            else if (o.testImage == "sandbox") o.sandbox = true;
+            else if (o.testImage != "pause" && o.testImage != "pause_progress") o.mainMenu = true;
+            o.scene = "waves";
         } else if (name == "--test-flow") {
-            if (!brauchtWert(w)) return scheitere("--test-flow requires a name (sandbox, range).");
-            o.testAblauf = w;
-            if (o.testAblauf != "sandbox" && o.testAblauf != "range" && o.testAblauf != "sandbox_quit" &&
-                o.testAblauf != "workbench_test") {
-                return scheitere("Unknown flow: " + o.testAblauf + " (allowed: sandbox, range, sandbox_quit, workbench_test).");
+            if (!needsValue(v)) return fail("--test-flow requires a name (sandbox, range).");
+            o.testFlow = v;
+            if (o.testFlow != "sandbox" && o.testFlow != "range" && o.testFlow != "sandbox_quit" &&
+                o.testFlow != "workbench_test") {
+                return fail("Unknown flow: " + o.testFlow + " (allowed: sandbox, range, sandbox_quit, workbench_test).");
             }
-            o.hauptmenue = true;
-            o.szene = "waves";
+            o.mainMenu = true;
+            o.scene = "waves";
         } else if (name == "--test-image-after") {
-            if (!brauchtWert(w)) return scheitere("--test-image-after requires seconds.");
-            o.testBildNach = std::max(0.2, std::atof(w));
+            if (!needsValue(v)) return fail("--test-image-after requires seconds.");
+            o.testImageAfter = std::max(0.2, std::atof(v));
         } else if (name == "--test-profile-yaw") {
-            if (!brauchtWert(w)) return scheitere("--test-profile-yaw requires degrees.");
-            o.testProfilDrehung = static_cast<float>(std::atof(w));
+            if (!needsValue(v)) return fail("--test-profile-yaw requires degrees.");
+            o.testProfileYaw = static_cast<float>(std::atof(v));
         } else if (name == "--test-font") {
-            if (!brauchtWert(w)) return scheitere("--test-font requires a number from 0 to 2.");
-            o.testSchrift = std::atoi(w);
+            if (!needsValue(v)) return fail("--test-font requires a number from 0 to 2.");
+            o.testFont = std::atoi(v);
         } else if (name == "--test-accent") {
-            if (!brauchtWert(w)) return scheitere("--test-accent requires a number from 0 to 2.");
-            o.testAkzent = std::atoi(w);
+            if (!needsValue(v)) return fail("--test-accent requires a number from 0 to 2.");
+            o.testAccent = std::atoi(v);
         } else if (name == "--coop") {
-            o.koop = true;
-            o.szene = "waves";
+            o.coop = true;
+            o.scene = "waves";
         } else if (name == "--server") {
-            if (!brauchtWert(w)) return scheitere("--server requires an IP or host.");
-            o.koop = true;
-            o.szene = "waves";
-            o.koopServer = w;
+            if (!needsValue(v)) return fail("--server requires an IP or host.");
+            o.coop = true;
+            o.scene = "waves";
+            o.coopServer = v;
         } else if (name == "--port") {
-            if (!brauchtWert(w)) return scheitere("--port requires a number.");
-            o.koopPort = std::atoi(w);
+            if (!needsValue(v)) return fail("--port requires a number.");
+            o.coopPort = std::atoi(v);
         } else if (name == "--name") {
-            if (!brauchtWert(w)) return scheitere("--name requires a player name.");
-            o.koopName = w;
+            if (!needsValue(v)) return fail("--name requires a player name.");
+            o.coopName = v;
         } else if (name == "--fast") {
-            o.schnell = true;
+            o.fast = true;
         } else if (name == "--record") {
-            o.aufnehmen = true;
+            o.record = true;
         } else if (name == "--replay") {
-            if (!brauchtWert(w)) return scheitere("--replay requires a file.");
-            o.abspielen = w;
+            if (!needsValue(v)) return fail("--replay requires a file.");
+            o.playback = v;
         } else if (name == "--screenshot-tick") {
-            if (!brauchtWert(w)) return scheitere("--screenshot-tick requires a number.");
-            o.screenshotTakt = std::atoll(w);
+            if (!needsValue(v)) return fail("--screenshot-tick requires a number.");
+            o.screenshotTick = std::atoll(v);
         } else if (name == "--end-tick") {
-            if (!brauchtWert(w)) return scheitere("--end-tick requires a number.");
-            o.endeTakt = std::atoll(w);
+            if (!needsValue(v)) return fail("--end-tick requires a number.");
+            o.endTick = std::atoll(v);
         } else if (name == "--duration") {
-            if (!brauchtWert(w)) return scheitere("--duration requires a number.");
-            o.dauer = std::atof(w);
+            if (!needsValue(v)) return fail("--duration requires a number.");
+            o.duration = std::atof(v);
         } else if (name == "--benchmark") {
-            o.messen = true;
+            o.benchmark = true;
         } else if (name == "--test-menu") {
-            o.testMenue = true;
+            o.testMenu = true;
         } else if (name == "--test-workbench") {
-            o.testWerkbank = true;
+            o.testWorkbench = true;
             if (i + 1 < argc && argv[i + 1][0] != '-') o.testSlot = argv[++i];
         } else if (name == "--test-workbench-slot") {
-            if (!brauchtWert(w)) return scheitere("--test-workbench-slot requires a slot name (e.g. optic, muzzle, cosmetic, charm).");
-            o.testSlot = w;
+            if (!needsValue(v)) return fail("--test-workbench-slot requires a slot name (e.g. optic, muzzle, cosmetic, charm).");
+            o.testSlot = v;
         } else if (name == "--test-workbench-slot-pos") {
-            if (!brauchtWert(w)) return scheitere("--test-workbench-slot-pos requires 0/primary, 1/secondary, or 2/special.");
-            const std::string p = w;
-            if (p == "0" || p == "primary") o.testWerkbankPlatz = 0;
-            else if (p == "1" || p == "secondary" || p == "pistol") o.testWerkbankPlatz = 1;
-            else if (p == "2" || p == "special") o.testWerkbankPlatz = 2;
-            else return scheitere("Unknown workbench slot pos: " + p + " (allowed: primary, secondary, special).");
+            if (!needsValue(v)) return fail("--test-workbench-slot-pos requires 0/primary, 1/secondary, or 2/special.");
+            const std::string p = v;
+            if (p == "0" || p == "primary") o.testWorkbenchSlot = 0;
+            else if (p == "1" || p == "secondary" || p == "pistol") o.testWorkbenchSlot = 1;
+            else if (p == "2" || p == "special") o.testWorkbenchSlot = 2;
+            else return fail("Unknown workbench slot pos: " + p + " (allowed: primary, secondary, special).");
         } else if (name == "--test-workbench-regions") {
-            o.testWerkbankOrte = true;
+            o.testWorkbenchCoords = true;
         } else if (name == "--test-workbench-loadout") {
-            o.testWerkbankLoadout = true;
+            o.testWorkbenchLoadout = true;
         } else if (name == "--test-workbench-details") {
-            o.testWerkbankPraxis = true;
+            o.testWorkbenchDetails = true;
         } else if (name == "--test-workbench-ui-off") {
-            o.testWerkbankUiAus = true;
+            o.testWorkbenchUiOff = true;
         } else if (name == "--test-killstreak-select") {
-            if (!brauchtWert(w)) return scheitere("--test-killstreak-select requires slot 1, 2, or 3.");
-            const int p = std::atoi(w);
-            if (p < 1 || p > 3) return scheitere("--test-killstreak-select: slot 1, 2, or 3.");
-            o.testKillserienAuswahl = p - 1;
+            if (!needsValue(v)) return fail("--test-killstreak-select requires slot 1, 2, or 3.");
+            const int p = std::atoi(v);
+            if (p < 1 || p > 3) return fail("--test-killstreak-select: slot 1, 2, or 3.");
+            o.testKillstreakSelect = p - 1;
         } else if (name == "--test-workbench-preview") {
-            if (!brauchtWert(w)) return scheitere("--test-workbench-preview requires an attachment ID (or - for empty).");
-            o.testWerkbankVorschau = w;
+            if (!needsValue(v)) return fail("--test-workbench-preview requires an attachment ID (or - for empty).");
+            o.testWorkbenchPreview = v;
         } else if (name == "--test-workbench-random") {
-            o.testWerkbankZufall = true;
-            if (i + 1 < argc && argv[i + 1][0] != '-') o.testWerkbankZufallSaat = std::strtoull(argv[++i], nullptr, 10);
+            o.testWorkbenchRandom = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-') o.testWorkbenchRandomSeed = std::strtoull(argv[++i], nullptr, 10);
         } else if (name == "--test-results") {
-            o.testAuswertung = true;
+            o.testResults = true;
         } else if (name == "--test-results-coop") {
-            o.testAuswertung = true;
-            o.testAuswertungKoop = true;
+            o.testResults = true;
+            o.testResultsCoop = true;
         } else if (name == "--test-wave-risk") {
-            o.testWellenRisiko = 1;
-            if (i + 1 < argc && argv[i + 1][0] != '-') o.testWellenRisiko = std::max(1, std::atoi(argv[++i]));
+            o.testWaveRisk = 1;
+            if (i + 1 < argc && argv[i + 1][0] != '-') o.testWaveRisk = std::max(1, std::atoi(argv[++i]));
         } else if (name == "--test-blackout") {
-            o.testStromausfall = true;
+            o.testBlackout = true;
         } else if (name == "--test-mortar-target") {
-            o.testMoerserZiel = true;
+            o.testMortarTarget = true;
         } else if (name == "--test-popup") {
-            o.testEinblendung = true;
+            o.testToast = true;
         } else if (name == "--save") {
-            if (!brauchtWert(w)) return scheitere("--save requires a file.");
-            o.fortschrittDatei = w;
-            o.fortschrittGesetzt = true;
+            if (!needsValue(v)) return fail("--save requires a file.");
+            o.progressFile = v;
+            o.progressSet = true;
         } else if (name == "--sandbox") {
-            o.sandkasten = true;
+            o.sandbox = true;
         } else if (name == "--today") {
             int jahr = 0, monat = 0, tag = 0;
-            if (!brauchtWert(w) || std::sscanf(w, "%d-%d-%d", &jahr, &monat, &tag) != 3 || monat < 1 || monat > 12 ||
+            if (!needsValue(v) || std::sscanf(v, "%d-%d-%d", &jahr, &monat, &tag) != 3 || monat < 1 || monat > 12 ||
                 tag < 1 || tag > 31) {
-                return scheitere("--today requires a date like 2026-11-21.");
+                return fail("--today requires a date like 2026-11-21.");
             }
-            o.heuteTag = tagNummer(jahr, monat, tag);
+            o.todayDay = dayNumber(jahr, monat, tag);
         } else if (name == "--test-workbench-weapon") {
-            if (!brauchtWert(w)) return scheitere("--test-workbench-weapon requires a weapon ID.");
-            o.testWerkbankWaffe = w;
+            if (!needsValue(v)) return fail("--test-workbench-weapon requires a weapon ID.");
+            o.testWorkbenchWeapon = v;
         } else if (name == "--test-no-hud") {
-            o.testOhneAnzeige = true;
+            o.testNoHud = true;
         } else if (name == "--test-no-effects") {
-            o.testOhneEffekte = true;
+            o.testNoEffects = true;
         } else if (name == "--test-shapes") {
-            o.testFormen = true;
+            o.testShapes = true;
         } else if (name == "--test-weapon-shape") {
-            if (!brauchtWert(w)) return scheitere("--test-weapon-shape requires 1 (with weapon) or 2 (without weapon).");
-            o.testWaffenform = std::atoi(w);
+            if (!needsValue(v)) return fail("--test-weapon-shape requires 1 (with weapon) or 2 (without weapon).");
+            o.testWeaponShape = std::atoi(v);
         } else if (name == "--test-weapon-bench") {
-            o.testWaffePruefbank = true;
+            o.testWeaponBench = true;
         } else if (name == "--check-weapons") {
-            o.aufgabe = Optionen::Aufgabe::PruefeWaffen;
+            o.task = Options::Task::CheckWeapons;
             if (i + 1 < argc && argv[i + 1][0] != '-') {
-                o.pruefeWaffenFilter = argv[++i];
+                o.checkWeaponsFilter = argv[++i];
             }
         } else if (name == "--test-many-weapons") {
-            o.testVieleWaffen = true;
+            o.testManyWeapons = true;
         } else if (name == "--test-scoreboard") {
             o.testScoreboard = true;
         } else if (name == "--test-sound-preview") {
-            o.testKlangprobe = true;
+            o.testSoundTest = true;
         } else if (name == "--test-reverb") {
-            if (!brauchtWert(w)) return scheitere("--test-reverb requires a number from 0 to 1.");
-            o.testHall = static_cast<float>(std::atof(w));
+            if (!needsValue(v)) return fail("--test-reverb requires a number from 0 to 1.");
+            o.testReverb = static_cast<float>(std::atof(v));
         } else if (name == "--test-enemies") {
-            o.testGegner = true;
+            o.testEnemies = true;
         } else if (name == "--test-enemies-new") {
-            o.testGegnerNeu = true;
+            o.testEnemiesNew = true;
         } else if (name == "--test-bosses") {
-            o.testBosse = true;
+            o.testBosses = true;
         } else if (name == "--test-boss-effect") {
-            if (!brauchtWert(w)) return scheitere("--test-boss-effect requires emp, stunned, sentry, or all.");
-            o.testBossEffekt = w;
-            if (o.testBossEffekt != "emp" && o.testBossEffekt != "stunned" && o.testBossEffekt != "sentry" &&
-                o.testBossEffekt != "all") {
-                return scheitere("Unknown boss effect: " + o.testBossEffekt + " (allowed: emp, stunned, sentry, all).");
+            if (!needsValue(v)) return fail("--test-boss-effect requires emp, stunned, sentry, or all.");
+            o.testBossEffect = v;
+            if (o.testBossEffect != "emp" && o.testBossEffect != "stunned" && o.testBossEffect != "sentry" &&
+                o.testBossEffect != "all") {
+                return fail("Unknown boss effect: " + o.testBossEffect + " (allowed: emp, stunned, sentry, all).");
             }
         } else if (name == "--test-vex") {
             o.testVex = true;
         } else if (name == "--test-vex-phase") {
-            if (!brauchtWert(w)) return scheitere("--test-vex-phase requires 1, 2, or 3.");
+            if (!needsValue(v)) return fail("--test-vex-phase requires 1, 2, or 3.");
             char* endePtr = nullptr;
-            const long p = std::strtol(w, &endePtr, 10);
+            const long p = std::strtol(v, &endePtr, 10);
             if (!endePtr || *endePtr != '\0' || p < 1 || p > 3) {
-                return scheitere("Invalid VEX phase: " + std::string(w) + " (allowed: 1, 2, 3).");
+                return fail("Invalid VEX phase: " + std::string(v) + " (allowed: 1, 2, 3).");
             }
             o.testVexPhase = static_cast<int>(p);
         } else if (name == "--test-vex-effect") {
-            if (!brauchtWert(w)) {
-                return scheitere("--test-vex-effect requires landing, laser, mortar, rockets, blackout, shield, "
+            if (!needsValue(v)) {
+                return fail("--test-vex-effect requires landing, laser, mortar, rockets, blackout, shield, "
                                  "napalm, jump, bodyguards, buff, or all.");
             }
-            o.testVexEffekt = w;
+            o.testVexEffect = v;
             static const char* const ERLAUBT_VEX[] = {
                 "landing", "laser", "mortar", "rockets", "blackout",
                 "shield", "napalm", "jump", "bodyguards", "buff", "all"};
             bool erlaubt = false;
-            for (const char* e : ERLAUBT_VEX) erlaubt = erlaubt || o.testVexEffekt == e;
+            for (const char* e : ERLAUBT_VEX) erlaubt = erlaubt || o.testVexEffect == e;
             if (!erlaubt) {
-                return scheitere("Unknown VEX effect: " + o.testVexEffekt +
+                return fail("Unknown VEX effect: " + o.testVexEffect +
                                  " (allowed: landing, laser, mortar, rockets, blackout, shield, napalm, jump, "
                                  "bodyguards, buff, all).");
             }
         } else if (name == "--test-last-enemies") {
-            o.testLetzteGegner = true;
+            o.testLastEnemies = true;
         } else if (name == "--test-sniper-distance") {
-            if (!brauchtWert(w)) return scheitere("--test-sniper-distance requires a distance in meters.");
-            o.testSniperAbstand = static_cast<float>(std::atof(w));
+            if (!needsValue(v)) return fail("--test-sniper-distance requires a distance in meters.");
+            o.testSniperDist = static_cast<float>(std::atof(v));
         } else if (name == "--test-enemy-center") {
-            if (!brauchtWert(w)) return scheitere("--test-enemy-center requires a number from 0 to 3.");
-            o.testGegnerMitte = std::atoi(w);
+            if (!needsValue(v)) return fail("--test-enemy-center requires a number from 0 to 3.");
+            o.testEnemyCenter = std::atoi(v);
         } else if (name == "--test-armor") {
-            if (!brauchtWert(w)) return scheitere("--test-armor requires a number.");
-            o.testPanzerung = static_cast<float>(std::atof(w));
+            if (!needsValue(v)) return fail("--test-armor requires a number.");
+            o.testArmor = static_cast<float>(std::atof(v));
         } else if (name == "--test-smoke") {
-            if (!brauchtWert(w) || std::sscanf(w, "%f,%f,%f", &o.testRauch[0], &o.testRauch[1], &o.testRauch[2]) != 3) {
-                return scheitere("--test-smoke requires x,y,z.");
+            if (!needsValue(v) || std::sscanf(v, "%f,%f,%f", &o.testSmoke[0], &o.testSmoke[1], &o.testSmoke[2]) != 3) {
+                return fail("--test-smoke requires x,y,z.");
             }
-            o.testRauchGesetzt = true;
+            o.testSmokeSet = true;
         } else if (name == "--test-buttons") {
-            if (!brauchtWert(w)) return scheitere("--test-buttons requires a number.");
-            o.testTasten = static_cast<std::uint32_t>(std::strtoul(w, nullptr, 10));
+            if (!needsValue(v)) return fail("--test-buttons requires a number.");
+            o.testKeys = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 10));
         } else if (name == "--test-buttons-after") {
-            if (!brauchtWert(w)) return scheitere("--test-buttons-after requires a number.");
-            o.testTastenDanach = static_cast<std::uint32_t>(std::strtoul(w, nullptr, 10));
+            if (!needsValue(v)) return fail("--test-buttons-after requires a number.");
+            o.testKeysAfter = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 10));
         } else if (name == "--test-key-code") {
-            if (!brauchtWert(w)) return scheitere("--test-key-code requires a number.");
-            o.testGedruecktCode = std::atoi(w);
+            if (!needsValue(v)) return fail("--test-key-code requires a number.");
+            o.testPressedCode = std::atoi(v);
         } else if (name == "--test-look") {
-            if (!brauchtWert(w) || std::sscanf(w, "%f,%f", &o.testBlickGier, &o.testBlickNeigung) != 2)
-                return scheitere("--test-look requires two numbers: yaw,pitch (degrees).");
-            o.testBlick = true;
+            if (!needsValue(v) || std::sscanf(v, "%f,%f", &o.testLookYaw, &o.testLookPitch) != 2)
+                return fail("--test-look requires two numbers: yaw,pitch (degrees).");
+            o.testLook = true;
         } else if (name == "--test-pos") {
-            if (!brauchtWert(w) || std::sscanf(w, "%f,%f,%f", &o.testOrt[0], &o.testOrt[1], &o.testOrt[2]) != 3)
-                return scheitere("--test-pos requires three numbers: x,y,z.");
-            o.testOrtGesetzt = true;
+            if (!needsValue(v) || std::sscanf(v, "%f,%f,%f", &o.testPos[0], &o.testPos[1], &o.testPos[2]) != 3)
+                return fail("--test-pos requires three numbers: x,y,z.");
+            o.testPosSet = true;
         } else if (name == "--build") {
-            if (!brauchtWert(w)) return scheitere("--build requires a loadout string or -.");
-            o.bau = w;
-            o.bauGesetzt = true;
+            if (!needsValue(v)) return fail("--build requires a loadout string or -.");
+            o.build = v;
+            o.buildSet = true;
         } else if (name == "--builds") {
-            if (!brauchtWert(w)) return scheitere("--builds requires a file.");
-            o.bautenDatei = w;
-            o.bautenGesetzt = true;
+            if (!needsValue(v)) return fail("--builds requires a file.");
+            o.buildsFile = v;
+            o.buildsSet = true;
         } else if (name == "--test-camera") {
-            if (!brauchtWert(w) || std::sscanf(w, "%f,%f,%f,%f,%f", &o.testKameraOrt[0], &o.testKameraOrt[1],
-                                               &o.testKameraOrt[2], &o.testKameraGier, &o.testKameraNeigung) != 5)
-                return scheitere("--test-camera requires five numbers: x,y,z,yaw,pitch (degrees).");
-            o.testKamera = true;
+            if (!needsValue(v) || std::sscanf(v, "%f,%f,%f,%f,%f", &o.testCameraPos[0], &o.testCameraPos[1],
+                                               &o.testCameraPos[2], &o.testCameraYaw, &o.testCameraPitch) != 5)
+                return fail("--test-camera requires five numbers: x,y,z,yaw,pitch (degrees).");
+            o.testCamera = true;
         } else if (name == "--warmup") {
-            if (!brauchtWert(w)) return scheitere("--warmup requires a number.");
-            o.aufwaermen = std::atof(w);
+            if (!needsValue(v)) return fail("--warmup requires a number.");
+            o.warmup = std::atof(v);
         } else if (name == "--create-recording") {
-            if (!brauchtWert(w)) return scheitere("--create-recording requires a file.");
-            o.aufgabe = Optionen::Aufgabe::ErzeugeAufnahme;
-            o.aufnahmeDatei = w;
+            if (!needsValue(v)) return fail("--create-recording requires a file.");
+            o.task = Options::Task::GenerateRecording;
+            o.recordingFile = v;
         } else if (name == "--ticks") {
-            if (!brauchtWert(w)) return scheitere("--ticks requires a number.");
-            o.aufnahmeTakte = std::atoi(w);
+            if (!needsValue(v)) return fail("--ticks requires a number.");
+            o.recordingTicks = std::atoi(v);
         } else if (name == "--compare") {
-            const char* a = wert();
-            const char* b = wert();
-            if (!a || !b) return scheitere("--compare requires two image files.");
-            o.aufgabe = Optionen::Aufgabe::VergleicheBilder;
-            o.bildA = a;
-            o.bildB = b;
+            const char* a = nextValue();
+            const char* b = nextValue();
+            if (!a || !b) return fail("--compare requires two image files.");
+            o.task = Options::Task::CompareImages;
+            o.imageA = a;
+            o.imageB = b;
         } else if (name == "--export-sounds") {
-            if (!brauchtWert(w)) return scheitere("--export-sounds requires a directory.");
-            o.aufgabe = Optionen::Aufgabe::KlaengeSchreiben;
-            o.klangOrdner = w;
+            if (!needsValue(v)) return fail("--export-sounds requires a directory.");
+            o.task = Options::Task::WriteSounds;
+            o.soundDir = v;
         } else if (name == "--render-icons") {
-            if (!brauchtWert(w)) return scheitere("--render-icons requires a directory.");
-            o.aufgabe = Optionen::Aufgabe::SymbolBilder;
-            o.klangOrdner = w;
+            if (!needsValue(v)) return fail("--render-icons requires a directory.");
+            o.task = Options::Task::IconImages;
+            o.soundDir = v;
         } else if (name == "--test-focus-lost") {
-            if (!brauchtWert(w)) return scheitere("--test-focus-lost requires seconds.");
-            o.testFokusWeg = std::atof(w);
+            if (!needsValue(v)) return fail("--test-focus-lost requires seconds.");
+            o.testUnfocusAfter = std::atof(v);
         } else if (name == "--check-update") {
-            o.updatePruefen = true;
+            o.checkUpdate = true;
         } else if (name == "--no-update") {
-            o.keinUpdate = true;
+            o.noUpdate = true;
         } else if (name == "--after-update") {
-            o.nachUpdate = true;
+            o.afterUpdate = true;
         } else if (name == "--wait-pid") {
-            if (!brauchtWert(w)) return scheitere("--wait-pid requires a process ID.");
-            o.wartePid = static_cast<std::uint32_t>(std::strtoul(w, nullptr, 10));
+            if (!needsValue(v)) return fail("--wait-pid requires a process ID.");
+            o.waitPid = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 10));
         } else if (name == "--update-keygen") {
-            if (!brauchtWert(w)) return scheitere("--update-keygen requires a file.");
-            o.aufgabe = Optionen::Aufgabe::UpdateSchluessel;
-            o.updateSchluessel = w;
+            if (!needsValue(v)) return fail("--update-keygen requires a file.");
+            o.task = Options::Task::UpdateKey;
+            o.updateKey = v;
         } else if (name == "--update-header") {
-            if (!brauchtWert(w)) return scheitere("--update-header requires a file.");
-            o.updateKopf = w;
+            if (!needsValue(v)) return fail("--update-header requires a file.");
+            o.updateHeader = v;
         } else if (name == "--update-package") {
-            if (!brauchtWert(w)) return scheitere("--update-package requires a directory.");
-            o.aufgabe = Optionen::Aufgabe::UpdatePaket;
-            o.updateOrdner = w;
+            if (!needsValue(v)) return fail("--update-package requires a directory.");
+            o.task = Options::Task::UpdatePackage;
+            o.updateDir = v;
         } else if (name == "--update-key") {
-            if (!brauchtWert(w)) return scheitere("--update-key requires a file.");
-            o.updateSchluessel = w;
+            if (!needsValue(v)) return fail("--update-key requires a file.");
+            o.updateKey = v;
         } else if (name == "--update-build") {
-            if (!brauchtWert(w)) return scheitere("--update-build requires a number.");
-            o.updateStand = std::strtoull(w, nullptr, 10);
+            if (!needsValue(v)) return fail("--update-build requires a number.");
+            o.updateRevision = std::strtoull(v, nullptr, 10);
         } else if (name == "--update-version") {
-            if (!brauchtWert(w)) return scheitere("--update-version requires a string.");
-            o.updateVersion = w;
+            if (!needsValue(v)) return fail("--update-version requires a string.");
+            o.updateVersion = v;
         } else if (name == "--lang") {
-            if (!brauchtWert(w)) return scheitere("--lang requires a language code or file.");
-            o.spracheDatei = (std::string(w) == "de" || std::string(w) == "en") ? "assets/lang/" + std::string(w) + ".toml" : std::string(w);
+            if (!needsValue(v)) return fail("--lang requires a language code or file.");
+            o.languageFile = (std::string(v) == "de" || std::string(v) == "en") ? "assets/lang/" + std::string(v) + ".toml" : std::string(v);
         } else if (name == "--test-crash") {
-            o.testAbsturz = true;
+            o.testCrash = true;
         } else if (name == "--test-freeze") {
             o.testFreeze = true;
         } else if (name == "--send-diagnostics") {
-            if (!brauchtWert(w)) return scheitere("--send-diagnostics requires a directory.");
-            o.aufgabe = Optionen::Aufgabe::SendeDiagnose;
-            o.diagnoseOrdner = w;
+            if (!needsValue(v)) return fail("--send-diagnostics requires a directory.");
+            o.task = Options::Task::SendDiagnostics;
+            o.diagnosticsDir = v;
         } else if (name == "--diagnostics-url") {
-            if (!brauchtWert(w)) return scheitere("--diagnostics-url requires a URL.");
-            o.diagnoseUrl = w;
+            if (!needsValue(v)) return fail("--diagnostics-url requires a URL.");
+            o.diagnosticsUrl = v;
         } else if (name == "--no-diagnostics-upload") {
-            o.keinDiagnoseUpload = true;
+            o.noDiagnosticsUpload = true;
         } else {
-            return scheitere("Unknown option: " + name);
+            return fail("Unknown option: " + name);
         }
     }
 
-    if (o.kantenglaettung < 1) o.kantenglaettung = 1;
-    if (o.schattenAufloesung < 256) o.schattenAufloesung = 256;
+    if (o.msaa < 1) o.msaa = 1;
+    if (o.shadowResolution < 256) o.shadowResolution = 256;
     return o;
 }
 

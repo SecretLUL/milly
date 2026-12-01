@@ -1,7 +1,7 @@
-// Der Zeichner: bringt die Grundformen (Quader, Zylinder, Keil, abgefaster Quader, Kegel, Kegelstumpf)
-// mit Sonnenlicht, Nah- und Fern-Schatten, kurzen Lichtblitzen, Eckenschatten (SSAO),
-// Leuchten (Bloom), abgestimmten Farben (Tone Mapping) und Kantenglättung aufs Bild.
-// Alle Teile derselben Form gehen in EINEM Rutsch an die Grafikkarte (Instancing).
+// The Renderer: draws primitive shapes (Box, Cylinder, Wedge, Bevel, Cone, Frustum)
+// with sunlight, near and far shadows, brief light flashes, SSAO,
+// bloom, tone mapping, and anti-aliasing.
+// All parts of the same shape are submitted in ONE instanced draw call.
 #pragma once
 
 #include "client/gl_extra.h"
@@ -17,188 +17,188 @@
 
 namespace milly {
 
-struct ZeichnerEinstellung {
-    int breite = 1280;
-    int hoehe = 720;
-    int kantenglaettung = 4;       // MSAA-Stufe (1 = aus, 2, 4)
-    int schattenAufloesung = 2048; // Nah-Schattenkarte (1024, 2048, 4096)
-    bool fernSchatten = true;      // zweite Schattenkarte für die Ferne (M5b)
-    bool bildeffekte = true;       // Leuchten (Bloom) und kurze Lichtblitze (M5b)
-    bool eckenschatten = true;     // Eckenschatten / SSAO (M5b)
-    int bildGroesseProzent = 100;  // 3D-Auflösung in Prozent (50..100, HUD bleibt immer scharf)
-    float helligkeit = 1.0f;       // Bild-Helligkeit (0.5..1.5; M5d, Schritt 15.3)
-    std::string shaderOrdner = "assets/shader";
+struct RendererSettings {
+    int width = 1280;
+    int height = 720;
+    int msaa = 4;                  // MSAA samples (1 = off, 2, 4)
+    int shadowResolution = 2048;   // near shadow map (1024, 2048, 4096)
+    bool distantShadows = true;    // second shadow cascade for distance
+    bool postEffects = true;       // bloom and brief light flashes
+    bool ssao = true;              // screen-space ambient occlusion
+    int renderScalePercent = 100;  // 3D resolution in percent (50..100, HUD stays crisp)
+    float brightness = 1.0f;       // image brightness (0.5..1.5)
+    std::string shaderDir = "assets/shader";
 };
 
-// Auftrag für eine echte GPU-gerenderte Skin-Vorschau-Kachel (scene.fs + Tone Mapping).
-struct SkinVorschauWunsch {
-    std::string id;                           // "" = Standard (ungetarnter Waffenstahl), sonst Attachment-ID
-    unsigned int farbe = 0x2B2F36u;           // Basisfarbe 0xRRGGBB
-    InstanzArt art = InstanzArt::WaffenStahl; // echtes Shader-Material / Tarnmuster
-    bool animiert = false;                    // true bei animierten/reaktiven Skins (läuft live mit skinZeit/Hitze/Stufe)
-    // Spieler-Profil (30.11.2026): breites Banner (512x128, flach von vorn) statt Katalog-Kachel. Die id trägt dann
-    // die Vorsilbe "banner:" (siehe profilBannerSchluessel), damit Kachel und Banner desselben Musters nebeneinander leben.
+// Request for a real GPU-rendered skin preview tile (scene.fs + tone mapping).
+struct SkinPreviewRequest {
+    std::string id;                              // "" = default (unpainted weapon steel), otherwise attachment ID
+    unsigned int color = 0x2B2F36u;              // base color 0xRRGGBB
+    InstanceKind kind = InstanceKind::WeaponSteel; // shader material / camo pattern
+    bool animated = false;                       // true for animated/reactive skins (live with skinTime/Heat/Tier)
+    // Player profile: wide banner (512x128, flat from front) instead of catalog tile.
+    // The id carries the prefix "banner:" (see profileBannerKey) so tile and banner can coexist.
     bool banner = false;
 };
 
-class Zeichner {
+class Renderer {
 public:
-    bool starte(const ZeichnerEinstellung& einstellung, std::string* fehler);
-    // Übernimmt geänderte Grafik-Einstellungen im laufenden Spiel (baut nur nötige Puffer neu).
-    bool aktualisiere(const ZeichnerEinstellung& einstellung, std::string* fehler);
-    void beende();
+    bool start(const RendererSettings& settings, std::string* error);
+    // Applies changed graphics settings at runtime (rebuilds only necessary buffers).
+    bool update(const RendererSettings& settings, std::string* error);
+    void shutdown();
 
-    // Rendert echte GPU-Vorschau-Texturen (256x144 sRGB) direkt mit scene.fs + Tone Mapping.
-    // Statische Skins werden gecacht; animierte/reaktive Skins laufen live, solange sie angefordert werden.
-    void aktualisiereSkinVorschauen(const std::vector<SkinVorschauWunsch>& wuensche, float skinZeit,
-                                    float skinHitze, float skinStufe);
-    const std::unordered_map<std::string, unsigned int>& skinVorschauTexturen() const { return skinVorschauIds_; }
+    // Renders real GPU preview textures (256x144 sRGB) directly with scene.fs + tone mapping.
+    // Static skins are cached; animated/reactive skins update live while requested.
+    void updateSkinPreviews(const std::vector<SkinPreviewRequest>& requests, float skinTime,
+                            float skinHeat, float skinTier);
+    const std::unordered_map<std::string, unsigned int>& skinPreviewTextures() const { return skinPreviewIds_; }
 
-    // Zeichnet die 3D-Szene samt Schatten, Eckenschatten, weichen Teilchen, Waffe und Nachbearbeitung.
-    // Danach darf mit raylib-Befehlen Text (HUD) in voller Auflösung darübergelegt werden, bis beendeBild() kommt.
-    void beginneBild(const KameraDaten& kamera, const std::vector<Instanz>& instanzen, Vec3 schattenMitte,
-                     float schattenRadius, const std::vector<Instanz>* nah = nullptr, float nahSichtfeldGrad = 50.0f,
-                     const BildEffekte* effekte = nullptr, const std::vector<WeichesTeilchen>* weich = nullptr,
-                     const Stimmung* stimmung = nullptr);
-    void beendeBild();
+    // Draws the 3D scene including shadows, SSAO, soft particles, weapon, and post-processing.
+    // Afterward raylib 2D commands (HUD) can be drawn at full resolution until endFrame().
+    void beginFrame(const CameraData& camera, const std::vector<Instance>& instances, Vec3 shadowCenter,
+                    float shadowRadius, const std::vector<Instance>* nearView = nullptr, float nearFovDeg = 50.0f,
+                    const FrameEffects* effects = nullptr, const std::vector<SoftParticle>* soft = nullptr,
+                    const Mood* mood = nullptr);
+    void endFrame();
 
-    // Bringt das fertige Bild ins Fenster.
-    void zeigeImFenster();
+    // Presents the finished frame to the window.
+    void present();
 
-    // Liest das fertige Bild aus (für Screenshots). Der Aufrufer gibt es mit UnloadImage frei.
-    Image leseBild() const;
+    // Reads back the finished frame (for screenshots). Caller frees with UnloadImage.
+    Image readFrame() const;
 
-    int breite() const { return einstellung_.breite; }
-    int hoehe() const { return einstellung_.hoehe; }
-    int breite3d() const { return breite3d_; }
-    int hoehe3d() const { return hoehe3d_; }
-    int kantenglaettung() const { return msaa_.proben; }
-    int schattenAufloesung() const { return einstellung_.schattenAufloesung; }
-    bool fernSchatten() const { return einstellung_.fernSchatten; }
-    bool bildeffekte() const { return einstellung_.bildeffekte; }
-    bool eckenschatten() const { return einstellung_.eckenschatten; }
-    int bildGroesseProzent() const { return einstellung_.bildGroesseProzent; }
-    int letzteInstanzen() const { return letzteInstanzen_; }
-    int letzteWeiche() const { return letzteWeiche_; }
-    int letzteLichter() const { return letzteLichter_; }
-    bool weichOk() const { return weichOk_; }
+    int width() const { return settings_.width; }
+    int height() const { return settings_.height; }
+    int width3d() const { return width3d_; }
+    int height3d() const { return height3d_; }
+    int msaa() const { return msaa_.samples; }
+    int shadowResolution() const { return settings_.shadowResolution; }
+    bool distantShadows() const { return settings_.distantShadows; }
+    bool postEffects() const { return settings_.postEffects; }
+    bool ssao() const { return settings_.ssao; }
+    int renderScalePercent() const { return settings_.renderScalePercent; }
+    int lastInstances() const { return lastInstances_; }
+    int lastSoft() const { return lastSoft_; }
+    int lastLights() const { return lastLights_; }
+    bool softOk() const { return softOk_; }
 
 private:
-    struct GpuInstanz {
-        float lage[16];
-        float farbe[4];
+    struct GpuInstance {
+        float transform[16];
+        float color[4];
     };
 
-    bool erzeugeBildPuffer(std::string* fehler);
-    void loescheBildPuffer();
-    bool erzeugeSchattenPuffer(std::string* fehler);
-    void loescheSchattenPuffer();
+    bool createFrameBuffers(std::string* error);
+    void destroyFrameBuffers();
+    bool createShadowBuffers(std::string* error);
+    void destroyShadowBuffers();
 
-    void ladeInstanzen(const std::vector<Instanz>& instanzen, int ohneSchatten);
-    void zeichneInstanzen(bool nurSchatten);
-    void zeichneWeich(const std::vector<WeichesTeilchen>& weich, const KameraDaten& kamera, const Matrix& sichtProjektion,
-                      bool waermebild);
-    void zeichneKegel(const BildEffekte& effekte, const KameraDaten& kamera, const Matrix& sichtProjektion);
-    void berechneUndWendeSsaoAn(const KameraDaten& kamera, const Matrix& sichtProjektion);
-    void berechneBloom();
-    void fuehreNachbearbeitungAus(bool waermebild);
-    void ladePunktLichter(const BildEffekte* effekte, bool erlaubt);
-    void ladeGegnerLampen(const BildEffekte* effekte, bool erlaubt);
-    void zeichneHimmel(const Matrix& sichtProjektion, const Stimmung& s);
+    void uploadInstances(const std::vector<Instance>& instances, int shadowlessCount);
+    void drawInstances(bool depthOnly);
+    void drawSoft(const std::vector<SoftParticle>& soft, const CameraData& camera, const Matrix& viewProj,
+                  bool thermal);
+    void drawCones(const FrameEffects& effects, const CameraData& camera, const Matrix& viewProj);
+    void computeAndApplySsao(const CameraData& camera, const Matrix& viewProj);
+    void computeBloom();
+    void runPostProcessing(bool thermal);
+    void uploadPointLights(const FrameEffects* effects, bool allowed);
+    void uploadEnemyLights(const FrameEffects* effects, bool allowed);
+    void drawSky(const Matrix& viewProj, const Mood& m);
 
-    ZeichnerEinstellung einstellung_;
-    int breite3d_ = 1280;
-    int hoehe3d_ = 720;
+    RendererSettings settings_;
+    int width3d_ = 1280;
+    int height3d_ = 720;
 
-    MsaaZiel msaa_;
-    FarbZiel hdrBild_;
-    RenderTexture2D fertig_{}; // finales sRGB-Bild in voller Auflösung (Quelle für Fenster und Screenshot)
+    MsaaTarget msaa_;
+    ColorTarget hdrFrame_;
+    RenderTexture2D finalTarget_{}; // final sRGB image at full resolution (source for window and screenshot)
 
-    // Zwei Schatten-Kaskaden: [0] Nah (scharf), [1] Fern (ganze Map).
-    unsigned int schattenFbo_[2] = {0, 0};
-    unsigned int schattenTiefe_[2] = {0, 0};
-    int schattenGroesse_[2] = {0, 0};
+    // Two shadow cascades: [0] Near (sharp), [1] Far (entire map).
+    unsigned int shadowFbo_[2] = {0, 0};
+    unsigned int shadowDepth_[2] = {0, 0};
+    int shadowSize_[2] = {0, 0};
 
-    // Eckenschatten (SSAO) in halber 3D-Auflösung und Bloom-Pyramide (4 Stufen).
-    static constexpr int BLOOM_STUFEN = 4;
-    FarbZiel ssaoRoh_;
-    FarbZiel ssaoWeich_;
-    FarbZiel bloom_[BLOOM_STUFEN];
-    unsigned int vollbildVao_ = 0;
+    // SSAO at half 3D resolution and bloom pyramid (4 levels).
+    static constexpr int BLOOM_LEVELS = 4;
+    ColorTarget ssaoRaw_;
+    ColorTarget ssaoBlur_;
+    ColorTarget bloom_[BLOOM_LEVELS];
+    unsigned int fullscreenVao_ = 0;
 
-    Shader szene_{};
-    Shader tiefe_{};
+    Shader scene_{};
+    Shader depth_{};
     Shader ssao_{};
-    Shader ssaoWeichShader_{};
-    Shader ssaoAnwenden_{};
-    Shader bloomRunter_{};
-    Shader bloomHoch_{};
-    Shader nachbearbeitung_{};
-    Shader himmel_{};
+    Shader ssaoBlurShader_{};
+    Shader ssaoApply_{};
+    Shader bloomDown_{};
+    Shader bloomUp_{};
+    Shader post_{};
+    Shader sky_{};
 
-    Mesh formen_[FORM_ANZAHL]{};
-    unsigned int instanzPuffer_[FORM_ANZAHL] = {};
-    int instanzPlatz_[FORM_ANZAHL] = {};
-    std::vector<GpuInstanz> gruppen_[FORM_ANZAHL];
-    int schattenAnzahl_[FORM_ANZAHL] = {};
-    int gesamtAnzahl_[FORM_ANZAHL] = {};
-    int letzteInstanzen_ = 0;
-    int letzteLichter_ = 0;
+    Mesh shapes_[SHAPE_COUNT]{};
+    unsigned int instanceBuffers_[SHAPE_COUNT] = {};
+    int instanceCapacities_[SHAPE_COUNT] = {};
+    std::vector<GpuInstance> groups_[SHAPE_COUNT];
+    int shadowCounts_[SHAPE_COUNT] = {};
+    int totalCounts_[SHAPE_COUNT] = {};
+    int lastInstances_ = 0;
+    int lastLights_ = 0;
 
-    int ortSichtProjektion_ = -1, ortLichtRichtung_ = -1, ortLichtFarbe_ = -1, ortHimmel_ = -1, ortBoden_ = -1;
-    int ortAuge_ = -1, ortNebelFarbe_ = -1, ortNebelDichte_ = -1;
-    int ortLichtVP_ = -1, ortSchattenKarte_ = -1, ortSchattenTexel_ = -1, ortSchattenWeltTexel_ = -1;
-    int ortLichtVPFern_ = -1, ortSchattenKarteFern_ = -1, ortSchattenTexelFern_ = -1, ortSchattenWeltTexelFern_ = -1;
-    int ortFernSchattenAn_ = -1;
-    int ortTiefeLichtVP_ = -1;
-    int ortWaermebild_ = -1, ortLampeOrt_ = -1, ortLampeRichtung_ = -1, ortLampeStaerke_ = -1;
-    int ortLichterAnzahl_ = -1, ortLichtOrtRadius_ = -1, ortLichtFarbePunkt_ = -1;
-    int ortGegnerLampenAnzahl_ = -1, ortGegnerLampeOrtWeite_ = -1, ortGegnerLampeRichtStaerke_ = -1, ortGegnerLampeFarbe_ = -1;
-    int ortWaffenInvers_ = -1, ortWaffenMusterAn_ = -1;
-    int ortSkinZeit_ = -1, ortSkinHitze_ = -1, ortSkinStufe_ = -1, ortSkinZielen_ = -1;
+    int locViewProj_ = -1, locLightDir_ = -1, locLightColor_ = -1, locSky_ = -1, locGround_ = -1;
+    int locEye_ = -1, locFogColor_ = -1, locFogDensity_ = -1;
+    int locLightVP_ = -1, locShadowMap_ = -1, locShadowTexel_ = -1, locShadowWorldTexel_ = -1;
+    int locLightVPFar_ = -1, locShadowMapFar_ = -1, locShadowTexelFar_ = -1, locShadowWorldTexelFar_ = -1;
+    int locDistantShadowsOn_ = -1;
+    int locDepthLightVP_ = -1;
+    int locThermal_ = -1, locFlashlightPos_ = -1, locFlashlightDir_ = -1, locFlashlightStrength_ = -1;
+    int locLightCount_ = -1, locLightPosRadius_ = -1, locLightColorPoint_ = -1;
+    int locEnemyLightCount_ = -1, locEnemyLightPosRange_ = -1, locEnemyLightDirStrength_ = -1, locEnemyLightColor_ = -1;
+    int locWeaponInv_ = -1, locWeaponPatternOn_ = -1;
+    int locSkinTime_ = -1, locSkinHeat_ = -1, locSkinTier_ = -1, locSkinAim_ = -1;
 
-    // Uniforms für SSAO, Bloom und Nachbearbeitung.
-    int ortSsaoTiefe_ = -1, ortSsaoVP_ = -1, ortSsaoInvVP_ = -1, ortSsaoAuge_ = -1, ortSsaoTexel_ = -1;
-    int ortSsaoWeichKarte_ = -1, ortSsaoWeichTiefe_ = -1, ortSsaoWeichTexel_ = -1;
-    int ortSsaoAnwendenKarte_ = -1;
-    int ortBloomRunterQuelle_ = -1, ortBloomRunterTexel_ = -1, ortBloomRunterErstes_ = -1;
-    int ortBloomHochQuelle_ = -1, ortBloomHochTexel_ = -1;
-    int ortNachHdr_ = -1, ortNachBloom_ = -1, ortNachBloomStaerke_ = -1, ortNachTonemapping_ = -1, ortNachHelligkeit_ = -1;
-    int ortHimmelInvVP_ = -1, ortHimmelLicht_ = -1, ortHimmelHorizont_ = -1, ortHimmelZenit_ = -1;
-    int ortHimmelSonne_ = -1, ortHimmelWolke_ = -1, ortHimmelWolkeSchatten_ = -1, ortHimmelDeckung_ = -1, ortHimmelSonneStaerke_ = -1;
+    // Uniforms for SSAO, Bloom, and Post-processing.
+    int locSsaoDepth_ = -1, locSsaoVP_ = -1, locSsaoInvVP_ = -1, locSsaoEye_ = -1, locSsaoTexel_ = -1;
+    int locSsaoBlurMap_ = -1, locSsaoBlurDepth_ = -1, locSsaoBlurTexel_ = -1;
+    int locSsaoApplyMap_ = -1;
+    int locBloomDownSrc_ = -1, locBloomDownTexel_ = -1, locBloomDownFirst_ = -1;
+    int locBloomUpSrc_ = -1, locBloomUpTexel_ = -1;
+    int locPostHdr_ = -1, locPostBloom_ = -1, locPostBloomStrength_ = -1, locPostToneMapping_ = -1, locPostBrightness_ = -1;
+    int locSkyInvVP_ = -1, locSkyLight_ = -1, locSkyHorizon_ = -1, locSkyZenith_ = -1;
+    int locSkySun_ = -1, locSkyCloud_ = -1, locSkyCloudShadow_ = -1, locSkyCover_ = -1, locSkySunStrength_ = -1;
 
-    // Weiche Teilchen (M5a, Schritt 5).
-    Shader weich_{};
-    Mesh wuerfelWeich_{};
-    unsigned int weichPuffer_ = 0;
-    int weichPlatz_ = 0;
-    int letzteWeiche_ = 0;
-    bool weichOk_ = true;
-    TiefenKopie tiefeKopie_;
-    std::vector<WeichesTeilchen> weichSortiert_;
-    std::vector<std::pair<float, int>> weichReihenfolge_;
-    int ortWSichtProjektion_ = -1, ortWInvers_ = -1, ortWAuge_ = -1, ortWTiefe_ = -1, ortWBild_ = -1;
-    int ortWLicht_ = -1, ortWLichtFarbe_ = -1, ortWHimmel_ = -1, ortWBoden_ = -1, ortWNebel_ = -1, ortWNebelDichte_ = -1;
-    int ortWWaermebild_ = -1;
+    // Soft particles.
+    Shader soft_{};
+    Mesh softCube_{};
+    unsigned int softBuffer_ = 0;
+    int softCapacity_ = 0;
+    int lastSoft_ = 0;
+    bool softOk_ = true;
+    DepthCopy depthCopy_;
+    std::vector<SoftParticle> softSorted_;
+    std::vector<std::pair<float, int>> softOrder_;
+    int locSViewProj_ = -1, locSInv_ = -1, locSEye_ = -1, locSDepth_ = -1, locSScreen_ = -1;
+    int locSLight_ = -1, locSLightColor_ = -1, locSSky_ = -1, locSGround_ = -1, locSFog_ = -1, locSFogDensity_ = -1;
+    int locSThermal_ = -1;
 
-    // Volumetrische Taschenlampen-Kegel im Stromausfall (1 instanzierter Draw-Call).
-    Shader kegel_{};
-    Mesh kegelMesh_{};
-    unsigned int kegelPuffer_ = 0;
-    int kegelPlatz_ = 0;
-    int ortKSichtProjektion_ = -1, ortKInvers_ = -1, ortKAuge_ = -1, ortKTiefe_ = -1, ortKBild_ = -1;
+    // Volumetric flashlight cones during blackout (1 instanced draw call).
+    Shader cone_{};
+    Mesh coneMesh_{};
+    unsigned int coneBuffer_ = 0;
+    int coneCapacity_ = 0;
+    int locCViewProj_ = -1, locCInv_ = -1, locCEye_ = -1, locCDepth_ = -1, locCScreen_ = -1;
 
-    // Echte GPU-gerenderte Skin-Vorschau-Texturen für den Werkbank-Katalog.
-    struct SkinVorschauZiel {
-        FarbZiel srgb;
-        unsigned int farbe = 0;
-        InstanzArt art = InstanzArt::WaffenStahl;
-        float helligkeit = -1.0f;
+    // Real GPU-rendered skin preview textures for the workbench catalog.
+    struct SkinPreviewTarget {
+        ColorTarget srgb;
+        unsigned int color = 0;
+        InstanceKind kind = InstanceKind::WeaponSteel;
+        float brightness = -1.0f;
     };
-    FarbZiel skinVorschauHdr_;
-    FarbZiel skinBannerHdr_; // HDR-Zwischenziel für Profil-Banner (512x128)
-    std::unordered_map<std::string, SkinVorschauZiel> skinVorschauen_;
-    std::unordered_map<std::string, unsigned int> skinVorschauIds_;
+    ColorTarget skinPreviewHdr_;
+    ColorTarget skinBannerHdr_; // HDR intermediate target for profile banners (512x128)
+    std::unordered_map<std::string, SkinPreviewTarget> skinPreviews_;
+    std::unordered_map<std::string, unsigned int> skinPreviewIds_;
 };
 
 } // namespace milly

@@ -1,6 +1,5 @@
-// Das Industriegelände (M3). Wie alle Maps aus Quadern im Code gebaut.
-// Aufbau nach der Skizze vom 20.11.2026 (PLAN.md, „Festlegungen für M3“).
-// Norden ist -Z, Osten +X. Der Zaun liegt bei |x| = 60 und |z| = 45.
+// Industrial compound map. Built from boxes in code.
+// North is -Z, East is +X. Perimeter fence is at |x| = 60 and |z| = 45.
 #include "core/map.h"
 
 #include <algorithm>
@@ -11,522 +10,493 @@ namespace milly {
 
 namespace {
 
-constexpr std::uint32_t BODEN = 0x8A8D90;
-constexpr std::uint32_t ZAUN = 0x6F7276;
-constexpr std::uint32_t HALLE = 0x7D8A96;
-constexpr std::uint32_t STAHL = 0x5F6670;
-constexpr std::uint32_t GELAENDER = 0xC9A43A;
-constexpr std::uint32_t REGAL = 0x4F5A66;
-constexpr std::uint32_t BUERO = 0xB5AFA2;
-constexpr std::uint32_t BUERO_DECKE = 0x9E998D;
-constexpr std::uint32_t BETON = 0x9C9FA3;
-constexpr std::uint32_t KISTE = 0xA7A39A;
-constexpr std::uint32_t KISTE_DUNKEL = 0x8F8B82;
-constexpr std::uint32_t TANK = 0xC8C8C0;
-constexpr std::uint32_t ROHR = 0x8C6F4E;
-constexpr std::uint32_t ANHAENGER = 0xD8D8D0;
-constexpr std::uint32_t LKW = 0x3E6A8C;
-constexpr std::uint32_t REIFEN = 0x3A3C40;
-constexpr std::uint32_t GENERATOR = 0x5A6E58;
-constexpr std::uint32_t MULDE = 0x3D6278;
-constexpr std::uint32_t TROMMEL = 0xB08A54;
-constexpr std::uint32_t BETONWAND = 0x8C9196;
-constexpr std::uint32_t KIOSK = 0x7A828A;
-constexpr std::uint32_t CONTAINER_FARBEN[5] = {0xA34A3A, 0x3E6A8C, 0x4F7A4A, 0xC07A35, 0x7A7F86};
+constexpr std::uint32_t FLOOR_COLOR = 0x8A8D90;
+constexpr std::uint32_t FENCE_COLOR = 0x6F7276;
+constexpr std::uint32_t HALL_COLOR = 0x7D8A96;
+constexpr std::uint32_t STEEL_COLOR = 0x5F6670;
+constexpr std::uint32_t RAILING_COLOR = 0xC9A43A;
+constexpr std::uint32_t SHELF_COLOR = 0x4F5A66;
+constexpr std::uint32_t OFFICE_COLOR = 0xB5AFA2;
+constexpr std::uint32_t OFFICE_CEILING_COLOR = 0x9E998D;
+constexpr std::uint32_t CONCRETE_COLOR = 0x9C9FA3;
+constexpr std::uint32_t CRATE_COLOR = 0xA7A39A;
+constexpr std::uint32_t CRATE_DARK_COLOR = 0x8F8B82;
+constexpr std::uint32_t TANK_COLOR = 0xC8C8C0;
+constexpr std::uint32_t PIPE_COLOR = 0x8C6F4E;
+constexpr std::uint32_t TRAILER_COLOR = 0xD8D8D0;
+constexpr std::uint32_t TRUCK_COLOR = 0x3E6A8C;
+constexpr std::uint32_t TIRE_COLOR = 0x3A3C40;
+constexpr std::uint32_t GENERATOR_COLOR = 0x5A6E58;
+constexpr std::uint32_t DUMPSTER_COLOR = 0x3D6278;
+constexpr std::uint32_t SPOOL_COLOR = 0xB08A54;
+constexpr std::uint32_t CONCRETE_WALL_COLOR = 0x8C9196;
+constexpr std::uint32_t KIOSK_COLOR = 0x7A828A;
+constexpr std::uint32_t CONTAINER_COLORS[5] = {0xA34A3A, 0x3E6A8C, 0x4F7A4A, 0xC07A35, 0x7A7F86};
 
-constexpr float CONTAINER_BREITE = 2.44f, CONTAINER_LAENGE = 6.1f, CONTAINER_HOEHE = 2.6f;
+constexpr float CONTAINER_WIDTH = 2.44f, CONTAINER_LENGTH = 6.1f, CONTAINER_HEIGHT = 2.6f;
 
-void quader(Karte& k, Vec3 mitte, Vec3 groesse, std::uint32_t farbe, BlockArt art, float drehen = 0.0f) {
+void addBox(Map& m, Vec3 center, Vec3 size, std::uint32_t color, BlockKind kind, float yaw = 0.0f) {
     Block b;
-    b.mitte = mitte;
-    b.groesse = groesse;
-    b.farbe = farbe;
-    b.art = art;
-    b.drehen = drehen;
-    k.bloecke.push_back(b);
+    b.center = center;
+    b.size = size;
+    b.color = color;
+    b.kind = kind;
+    b.yaw = yaw;
+    m.blocks.push_back(b);
 }
 
-// Quader zwischen zwei Ecken (ohne Drehung).
-void bereich(Karte& k, float x0, float x1, float y0, float y1, float z0, float z1, std::uint32_t farbe,
-             BlockArt art = BlockArt::Wand) {
+// Axis-aligned box between two corners.
+void addRegion(Map& m, float x0, float x1, float y0, float y1, float z0, float z1, std::uint32_t color,
+               BlockKind kind = BlockKind::Wall) {
     if (x1 < x0) std::swap(x0, x1);
     if (y1 < y0) std::swap(y0, y1);
     if (z1 < z0) std::swap(z0, z1);
     if (x1 - x0 < 1.0e-3f || y1 - y0 < 1.0e-3f || z1 - z0 < 1.0e-3f) return;
-    quader(k, {0.5f * (x0 + x1), 0.5f * (y0 + y1), 0.5f * (z0 + z1)}, {x1 - x0, y1 - y0, z1 - z0}, farbe, art);
+    addBox(m, {0.5f * (x0 + x1), 0.5f * (y0 + y1), 0.5f * (z0 + z1)}, {x1 - x0, y1 - y0, z1 - z0}, color, kind);
 }
 
-// Quader mit Mitte (x, z) auf dem Boden `boden`.
-void stehend(Karte& k, float x, float z, Vec3 groesse, std::uint32_t farbe, BlockArt art, float boden = 0.0f) {
-    quader(k, {x, boden + 0.5f * groesse.y, z}, groesse, farbe, art);
+// Box centered at (x, z) resting on `floorY`.
+void addStandingBox(Map& m, float x, float z, Vec3 size, std::uint32_t color, BlockKind kind, float floorY = 0.0f) {
+    addBox(m, {x, floorY + 0.5f * size.y, z}, size, color, kind);
 }
 
-// Öffnung in einer Wand: von/bis entlang der Wand, unten/oben in der Höhe.
-struct Oeffnung {
-    float von, bis, unten, oben;
+// Opening in a wall: from/to along wall, bottom/top in height.
+struct Opening {
+    float from, to, bottom, top;
 };
 
-// Wand mit Öffnungen (Türen, Fenster, Tore). entlangX: Die Wand verläuft
-// entlang X bei z = lage, sonst entlang Z bei x = lage.
-void wand(Karte& k, bool entlangX, float lage, float dicke, float a0, float a1, float y0, float y1,
-          std::vector<Oeffnung> oeffnungen, std::uint32_t farbe, BlockArt art = BlockArt::Wand) {
-    std::sort(oeffnungen.begin(), oeffnungen.end(), [](const Oeffnung& a, const Oeffnung& b) { return a.von < b.von; });
-    auto stueck = [&](float von, float bis, float unten, float oben) {
-        if (entlangX) bereich(k, von, bis, unten, oben, lage - 0.5f * dicke, lage + 0.5f * dicke, farbe, art);
-        else bereich(k, lage - 0.5f * dicke, lage + 0.5f * dicke, unten, oben, von, bis, farbe, art);
+// Wall with openings (doors, windows, gates). alongX: wall runs along X at z = pos, else along Z at x = pos.
+void addWall(Map& m, bool alongX, float pos, float thickness, float a0, float a1, float y0, float y1,
+             std::vector<Opening> openings, std::uint32_t color, BlockKind kind = BlockKind::Wall) {
+    std::sort(openings.begin(), openings.end(), [](const Opening& a, const Opening& b) { return a.from < b.from; });
+    auto piece = [&](float from, float to, float bottom, float top) {
+        if (alongX) addRegion(m, from, to, bottom, top, pos - 0.5f * thickness, pos + 0.5f * thickness, color, kind);
+        else addRegion(m, pos - 0.5f * thickness, pos + 0.5f * thickness, bottom, top, from, to, color, kind);
     };
-    float bisher = a0;
-    for (const Oeffnung& o : oeffnungen) {
-        if (o.von > bisher) stueck(bisher, o.von, y0, y1);
-        if (o.unten > y0) stueck(o.von, o.bis, y0, o.unten);
-        if (o.oben < y1) stueck(o.von, o.bis, o.oben, y1);
-        bisher = std::max(bisher, o.bis);
+    float cur = a0;
+    for (const Opening& o : openings) {
+        if (o.from > cur) piece(cur, o.from, y0, y1);
+        if (o.bottom > y0) piece(o.from, o.to, y0, o.bottom);
+        if (o.top < y1) piece(o.from, o.to, o.top, y1);
+        cur = std::max(cur, o.to);
     }
-    if (bisher < a1) stueck(bisher, a1, y0, y1);
+    if (cur < a1) piece(cur, a1, y0, y1);
 }
 
-// Treppe, die entlang Z ansteigt: unten bei zUnten, oben bei zOben (beliebige
-// Richtung). Stufen höchstens 25 cm hoch, jede Stufe reicht bis zum Boden.
-// seite: 0 = einzige Treppe dorthin; 1 oder 2 = es gibt eine zweite Treppe mit der anderen Nummer,
-// die Gegner teilen sich dann auf beide auf (Karte::aufgaenge).
-void treppeZ(Karte& k, float x0, float x1, float zUnten, float zOben, float boden, float hoehe, std::uint32_t farbe,
-             BlockArt art, int seite = 0) {
-    if (seite != 0) {
-        Aufgang a;
-        a.von = {std::min(x0, x1), boden - 0.2f, std::min(zUnten, zOben)};
-        a.bis = {std::max(x0, x1), boden + hoehe + 0.3f, std::max(zUnten, zOben)};
-        a.seite = seite;
-        k.aufgaenge.push_back(a);
+// Stairs rising along Z: bottom at zBottom, top at zTop. Steps <= 25 cm high, each extending to floor.
+// side: 0 = only stair; 1 or 2 = paired stair so enemies split between both.
+void addStairsZ(Map& m, float x0, float x1, float zBottom, float zTop, float floorY, float height, std::uint32_t color,
+                BlockKind kind, int side = 0) {
+    if (side != 0) {
+        ClimbLink link;
+        link.from = {std::min(x0, x1), floorY - 0.2f, std::min(zBottom, zTop)};
+        link.to = {std::max(x0, x1), floorY + height + 0.3f, std::max(zBottom, zTop)};
+        link.side = side;
+        m.climbLinks.push_back(link);
     }
-    const int stufen = static_cast<int>(std::ceil(hoehe / 0.25f - 1.0e-4f));
-    const float tiefe = (zOben - zUnten) / static_cast<float>(stufen);
-    for (int i = 1; i <= stufen; ++i) {
-        const float a = zUnten + tiefe * static_cast<float>(i - 1);
-        bereich(k, x0, x1, boden, boden + hoehe * static_cast<float>(i) / static_cast<float>(stufen), a, a + tiefe, farbe,
-                art);
+    const int steps = static_cast<int>(std::ceil(height / 0.25f - 1.0e-4f));
+    const float depth = (zTop - zBottom) / static_cast<float>(steps);
+    for (int i = 1; i <= steps; ++i) {
+        const float a = zBottom + depth * static_cast<float>(i - 1);
+        addRegion(m, x0, x1, floorY, floorY + height * static_cast<float>(i) / static_cast<float>(steps), a, a + depth, color,
+                  kind);
     }
 }
 
-// Rampe, die entlang +Z von (zUnten, boden) nach (zUnten + lauf, boden + hoehe) ansteigt.
-void rampeZ(Karte& k, float x, float breite, float zUnten, float lauf, float boden, float hoehe, std::uint32_t farbe) {
-    const float winkel = std::atan2(hoehe, lauf);
-    const float laenge = std::sqrt(lauf * lauf + hoehe * hoehe);
-    const float dicke = 0.4f;
-    Block rampe;
-    rampe.groesse = {breite, dicke, laenge};
-    rampe.mitte = {x, boden + 0.5f * hoehe - 0.5f * dicke * std::cos(winkel),
-                   zUnten + 0.5f * lauf + 0.5f * dicke * std::sin(winkel)};
-    rampe.kippen = -winkel;
-    rampe.farbe = farbe;
-    rampe.art = BlockArt::Rampe;
-    k.bloecke.push_back(rampe);
+// Ramp rising along +Z from (zBottom, floorY) to (zBottom + run, floorY + height).
+void addRampZ(Map& m, float x, float width, float zBottom, float run, float floorY, float height, std::uint32_t color) {
+    const float angle = std::atan2(height, run);
+    const float len = std::sqrt(run * run + height * height);
+    const float thickness = 0.4f;
+    Block ramp;
+    ramp.size = {width, thickness, len};
+    ramp.center = {x, floorY + 0.5f * height - 0.5f * thickness * std::cos(angle),
+                   zBottom + 0.5f * run + 0.5f * thickness * std::sin(angle)};
+    ramp.pitch = -angle;
+    ramp.color = color;
+    ramp.kind = BlockKind::Ramp;
+    m.blocks.push_back(ramp);
 }
 
-void container(Karte& k, float x0, float z0, int ebene, int farbe) {
-    bereich(k, x0, x0 + CONTAINER_BREITE, CONTAINER_HOEHE * static_cast<float>(ebene),
-            CONTAINER_HOEHE * static_cast<float>(ebene + 1), z0, z0 + CONTAINER_LAENGE,
-            CONTAINER_FARBEN[farbe % 5], BlockArt::Metall);
+void addContainer(Map& m, float x0, float z0, int level, int colorIdx) {
+    addRegion(m, x0, x0 + CONTAINER_WIDTH, CONTAINER_HEIGHT * static_cast<float>(level),
+              CONTAINER_HEIGHT * static_cast<float>(level + 1), z0, z0 + CONTAINER_LENGTH,
+              CONTAINER_COLORS[colorIdx % 5], BlockKind::Metal);
 }
 
-void containerGedreht(Karte& k, float cx, float cz, float drehen, int farbe, float laenge = CONTAINER_LAENGE) {
-    quader(k, {cx, 0.5f * CONTAINER_HOEHE, cz}, {CONTAINER_BREITE, CONTAINER_HOEHE, laenge},
-           CONTAINER_FARBEN[farbe % 5], BlockArt::Metall, drehen);
+void addRotatedContainer(Map& m, float cx, float cz, float yaw, int colorIdx, float length = CONTAINER_LENGTH) {
+    addBox(m, {cx, 0.5f * CONTAINER_HEIGHT, cz}, {CONTAINER_WIDTH, CONTAINER_HEIGHT, length},
+           CONTAINER_COLORS[colorIdx % 5], BlockKind::Metal, yaw);
 }
 
-void generator(Karte& k, float x, float z, float drehen) {
-    quader(k, {x, 1.1f, z}, {3.2f, 2.2f, 1.7f}, GENERATOR, BlockArt::Metall, drehen);
+void addGenerator(Map& m, float x, float z, float yaw) {
+    addBox(m, {x, 1.1f, z}, {3.2f, 2.2f, 1.7f}, GENERATOR_COLOR, BlockKind::Metal, yaw);
 }
 
-void mulde(Karte& k, float x, float z, float drehen) {
-    quader(k, {x, 0.775f, z}, {3.6f, 1.55f, 1.8f}, MULDE, BlockArt::Metall, drehen);
+void addDumpster(Map& m, float x, float z, float yaw) {
+    addBox(m, {x, 0.775f, z}, {3.6f, 1.55f, 1.8f}, DUMPSTER_COLOR, BlockKind::Metal, yaw);
 }
 
-void kabeltrommel(Karte& k, float x, float z, float drehen) {
-    quader(k, {x, 0.825f, z}, {1.6f, 1.65f, 1.1f}, TROMMEL, BlockArt::Kiste, drehen);
+void addCableSpool(Map& m, float x, float z, float yaw) {
+    addBox(m, {x, 0.825f, z}, {1.6f, 1.65f, 1.1f}, SPOOL_COLOR, BlockKind::Crate, yaw);
 }
 
-void betonwand(Karte& k, float x, float z, float laenge, float drehen) {
-    quader(k, {x, 1.1f, z}, {laenge, 2.2f, 0.50f}, BETONWAND, BlockArt::Wand, drehen);
+void addConcreteWall(Map& m, float x, float z, float length, float yaw) {
+    addBox(m, {x, 1.1f, z}, {length, 2.2f, 0.50f}, CONCRETE_WALL_COLOR, BlockKind::Wall, yaw);
 }
 
-void sperre(Karte& k, float x, float z, float laenge, float drehen) {
-    quader(k, {x, 0.525f, z}, {laenge, 1.05f, 0.65f}, BETON, BlockArt::Wand, drehen);
+void addBarrier(Map& m, float x, float z, float length, float yaw) {
+    addBox(m, {x, 0.525f, z}, {length, 1.05f, 0.65f}, CONCRETE_COLOR, BlockKind::Wall, yaw);
 }
 
-void kiosk(Karte& k, float x, float z, float drehen = 0.0f) {
-    quader(k, {x, 1.4f, z}, {3.6f, 2.8f, 2.6f}, KIOSK, BlockArt::Wand, drehen);
+void addKiosk(Map& m, float x, float z, float yaw = 0.0f) {
+    addBox(m, {x, 1.4f, z}, {3.6f, 2.8f, 2.6f}, KIOSK_COLOR, BlockKind::Wall, yaw);
 }
 
-void kistenStapel(Karte& k, float x, float z, float drehen = 0.0f) {
-    quader(k, {x, 0.6f, z}, {2.4f, 1.2f, 1.2f}, KISTE, BlockArt::Kiste, drehen);
-    const float obenX = x - 0.5f * std::cos(drehen);
-    const float obenZ = z + 0.5f * std::sin(drehen);
-    quader(k, {obenX, 1.8f, obenZ}, {1.2f, 1.2f, 1.2f}, KISTE_DUNKEL, BlockArt::Kiste, drehen);
+void addCrateStack(Map& m, float x, float z, float yaw = 0.0f) {
+    addBox(m, {x, 0.6f, z}, {2.4f, 1.2f, 1.2f}, CRATE_COLOR, BlockKind::Crate, yaw);
+    const float topX = x - 0.5f * std::cos(yaw);
+    const float topZ = z + 0.5f * std::sin(yaw);
+    addBox(m, {topX, 1.8f, topZ}, {1.2f, 1.2f, 1.2f}, CRATE_DARK_COLOR, BlockKind::Crate, yaw);
 }
 
-// Gabelstapler mit genauen Kollisions-Teilen passend zum sichtbaren Modell,
-// damit weder über den Gabeln noch durch Käfig oder Hubmast-Lücke eine unsichtbare Hitbox liegt.
-void gabelstapler(Karte& k, float x, float z) {
-    bereich(k, x - 0.58f, x + 0.58f, 0.0f, 0.96f, z - 1.03f, z + 0.62f, GELAENDER, BlockArt::Metall); // Körper & Räder
-    bereich(k, x - 0.52f, x + 0.52f, 1.94f, 2.02f, z - 0.66f, z + 0.38f, GELAENDER, BlockArt::Metall); // Käfig-Dach
-    bereich(k, x - 0.41f, x + 0.41f, 0.0f, 0.66f, z + 0.60f, z + 0.74f, GELAENDER, BlockArt::Metall); // Gabelträger unten
-    bereich(k, x - 0.39f, x - 0.29f, 0.18f, 2.12f, z + 0.60f, z + 0.72f, GELAENDER, BlockArt::Metall); // Hubmast links
-    bereich(k, x + 0.29f, x + 0.39f, 0.18f, 2.12f, z + 0.60f, z + 0.72f, GELAENDER, BlockArt::Metall); // Hubmast rechts
-    bereich(k, x - 0.38f, x + 0.38f, 0.0f, 0.14f, z + 0.74f, z + 1.32f, GELAENDER, BlockArt::Metall); // flache Gabeln unten
+// Forklift with accurate collision parts matching the visual model.
+void addForklift(Map& m, float x, float z) {
+    addRegion(m, x - 0.58f, x + 0.58f, 0.0f, 0.96f, z - 1.03f, z + 0.62f, RAILING_COLOR, BlockKind::Metal); // body & wheels
+    addRegion(m, x - 0.52f, x + 0.52f, 1.94f, 2.02f, z - 0.66f, z + 0.38f, RAILING_COLOR, BlockKind::Metal); // cage roof
+    addRegion(m, x - 0.41f, x + 0.41f, 0.0f, 0.66f, z + 0.60f, z + 0.74f, RAILING_COLOR, BlockKind::Metal); // fork carriage
+    addRegion(m, x - 0.39f, x - 0.29f, 0.18f, 2.12f, z + 0.60f, z + 0.72f, RAILING_COLOR, BlockKind::Metal); // left mast
+    addRegion(m, x + 0.29f, x + 0.39f, 0.18f, 2.12f, z + 0.60f, z + 0.72f, RAILING_COLOR, BlockKind::Metal); // right mast
+    addRegion(m, x - 0.38f, x + 0.38f, 0.0f, 0.14f, z + 0.74f, z + 1.32f, RAILING_COLOR, BlockKind::Metal); // flat forks
 }
 
-// Tank als achteckige Säule aus sechs Quadern (zwei Balken über Kreuz und vier
-// gedrehte Stücke in den Ecken).
-void tank(Karte& k, float x, float z, float apothem, float hoehe) {
-    const float seite = 2.0f * apothem * std::tan(0.3926991f); // Seitenlänge des Achtecks
-    stehend(k, x, z, {2.0f * apothem, hoehe, seite}, TANK, BlockArt::Wand);
-    stehend(k, x, z, {seite, hoehe, 2.0f * apothem}, TANK, BlockArt::Wand);
-    const float m = 0.5f * (apothem + 0.5f * seite);
-    const float schraeg = 0.7071068f;
+// Octagonal tank built from six boxes.
+void addTank(Map& m, float x, float z, float apothem, float height) {
+    const float side = 2.0f * apothem * std::tan(0.3926991f);
+    addStandingBox(m, x, z, {2.0f * apothem, height, side}, TANK_COLOR, BlockKind::Wall);
+    addStandingBox(m, x, z, {side, height, 2.0f * apothem}, TANK_COLOR, BlockKind::Wall);
+    const float mid = 0.5f * (apothem + 0.5f * side);
+    const float diag = 0.7071068f;
     const float vx[4] = {1.0f, -1.0f, 1.0f, -1.0f};
     const float vz[4] = {1.0f, -1.0f, -1.0f, 1.0f};
     for (int e = 0; e < 4; ++e) {
-        const Vec3 normale{vx[e] * schraeg, 0.0f, vz[e] * schraeg};
-        const Vec3 mitte = Vec3{x + vx[e] * m, 0.5f * hoehe, z + vz[e] * m} - normale * (0.25f * seite);
-        // Gedreht um 45°: Die lokale z-Achse zeigt dann nach (+1, +1), die lokale x-Achse nach (+1, -1).
-        const bool gleich = vx[e] == vz[e];
-        const Vec3 groesse = gleich ? Vec3{seite, hoehe, 0.5f * seite} : Vec3{0.5f * seite, hoehe, seite};
-        quader(k, mitte, groesse, TANK, BlockArt::Wand, 0.7853982f);
+        const Vec3 normal{vx[e] * diag, 0.0f, vz[e] * diag};
+        const Vec3 center = Vec3{x + vx[e] * mid, 0.5f * height, z + vz[e] * mid} - normal * (0.25f * side);
+        const bool same = vx[e] == vz[e];
+        const Vec3 size = same ? Vec3{side, height, 0.5f * side} : Vec3{0.5f * side, height, side};
+        addBox(m, center, size, TANK_COLOR, BlockKind::Wall, 0.7853982f);
     }
-    // Dunkles Band als Orientierung
-    stehend(k, x, z, {2.0f * apothem + 0.04f, 0.3f, seite + 0.04f}, ROHR, BlockArt::Markierung, 1.2f);
+    addStandingBox(m, x, z, {2.0f * apothem + 0.04f, 0.3f, side + 0.04f}, PIPE_COLOR, BlockKind::Marker, 1.2f);
 }
 
-void zaunUndTore(Karte& k) {
-    using namespace industrie;
+void addFenceAndGates(Map& m) {
+    using namespace industrial;
     const float h = 3.0f, d = 0.4f;
-    const float xa = -ZAUN_X - 0.2f, xb = ZAUN_X + 0.2f;
-    wand(k, true, -ZAUN_Z, d, xa, xb, 0.0f, h, {{20.0f, 26.0f, 0.0f, h}}, ZAUN);  // Nord, Tor bei x 20..26
-    wand(k, true, ZAUN_Z, d, xa, xb, 0.0f, h, {{-8.0f, -2.0f, 0.0f, h}}, ZAUN);   // Süd, Tor bei x -8..-2
-    wand(k, false, -ZAUN_X, d, -ZAUN_Z + 0.2f, ZAUN_Z - 0.2f, 0.0f, h, {{3.0f, 9.0f, 0.0f, h}}, ZAUN);   // West, z 3..9
-    wand(k, false, ZAUN_X, d, -ZAUN_Z + 0.2f, ZAUN_Z - 0.2f, 0.0f, h, {{16.0f, 22.0f, 0.0f, h}}, ZAUN);  // Ost, z 16..22
+    const float xa = -FENCE_X - 0.2f, xb = FENCE_X + 0.2f;
+    addWall(m, true, -FENCE_Z, d, xa, xb, 0.0f, h, {{20.0f, 26.0f, 0.0f, h}}, FENCE_COLOR); // North, gate at x 20..26
+    addWall(m, true, FENCE_Z, d, xa, xb, 0.0f, h, {{-8.0f, -2.0f, 0.0f, h}}, FENCE_COLOR);  // South, gate at x -8..-2
+    addWall(m, false, -FENCE_X, d, -FENCE_Z + 0.2f, FENCE_Z - 0.2f, 0.0f, h, {{3.0f, 9.0f, 0.0f, h}}, FENCE_COLOR);  // West
+    addWall(m, false, FENCE_X, d, -FENCE_Z + 0.2f, FENCE_Z - 0.2f, 0.0f, h, {{16.0f, 22.0f, 0.0f, h}}, FENCE_COLOR); // East
 
-    // Schleusen vor den Toren: Dort erscheinen die Gegner, ohne dass man sie von
-    // innen kommen sieht (8 m tief, oben offen). Seitenwände enden bündig an Zaun und Rückwand (kein Z-Fighting).
+    // Airlocks outside the gates where enemies spawn out of sight.
     const float t = 8.0f;
-    wand(k, false, 20.0f, d, -ZAUN_Z - t + 0.2f, -ZAUN_Z - 0.2f, 0.0f, h, {}, ZAUN);
-    wand(k, false, 26.0f, d, -ZAUN_Z - t + 0.2f, -ZAUN_Z - 0.2f, 0.0f, h, {}, ZAUN);
-    wand(k, true, -ZAUN_Z - t, d, 19.8f, 26.2f, 0.0f, h, {}, ZAUN);
-    wand(k, false, -8.0f, d, ZAUN_Z + 0.2f, ZAUN_Z + t - 0.2f, 0.0f, h, {}, ZAUN);
-    wand(k, false, -2.0f, d, ZAUN_Z + 0.2f, ZAUN_Z + t - 0.2f, 0.0f, h, {}, ZAUN);
-    wand(k, true, ZAUN_Z + t, d, -8.2f, -1.8f, 0.0f, h, {}, ZAUN);
-    wand(k, true, 3.0f, d, -ZAUN_X - t + 0.2f, -ZAUN_X - 0.2f, 0.0f, h, {}, ZAUN);
-    wand(k, true, 9.0f, d, -ZAUN_X - t + 0.2f, -ZAUN_X - 0.2f, 0.0f, h, {}, ZAUN);
-    wand(k, false, -ZAUN_X - t, d, 2.8f, 9.2f, 0.0f, h, {}, ZAUN);
-    wand(k, true, 16.0f, d, ZAUN_X + 0.2f, ZAUN_X + t - 0.2f, 0.0f, h, {}, ZAUN);
-    wand(k, true, 22.0f, d, ZAUN_X + 0.2f, ZAUN_X + t - 0.2f, 0.0f, h, {}, ZAUN);
-    wand(k, false, ZAUN_X + t, d, 15.8f, 22.2f, 0.0f, h, {}, ZAUN);
-    k.eingaenge = {{23.0f, 0.0f, -ZAUN_Z - 5.0f},
-                   {-5.0f, 0.0f, ZAUN_Z + 5.0f},
-                   {-ZAUN_X - 5.0f, 0.0f, 6.0f},
-                   {ZAUN_X + 5.0f, 0.0f, 19.0f}};
+    addWall(m, false, 20.0f, d, -FENCE_Z - t + 0.2f, -FENCE_Z - 0.2f, 0.0f, h, {}, FENCE_COLOR);
+    addWall(m, false, 26.0f, d, -FENCE_Z - t + 0.2f, -FENCE_Z - 0.2f, 0.0f, h, {}, FENCE_COLOR);
+    addWall(m, true, -FENCE_Z - t, d, 19.8f, 26.2f, 0.0f, h, {}, FENCE_COLOR);
+    addWall(m, false, -8.0f, d, FENCE_Z + 0.2f, FENCE_Z + t - 0.2f, 0.0f, h, {}, FENCE_COLOR);
+    addWall(m, false, -2.0f, d, FENCE_Z + 0.2f, FENCE_Z + t - 0.2f, 0.0f, h, {}, FENCE_COLOR);
+    addWall(m, true, FENCE_Z + t, d, -8.2f, -1.8f, 0.0f, h, {}, FENCE_COLOR);
+    addWall(m, true, 3.0f, d, -FENCE_X - t + 0.2f, -FENCE_X - 0.2f, 0.0f, h, {}, FENCE_COLOR);
+    addWall(m, true, 9.0f, d, -FENCE_X - t + 0.2f, -FENCE_X - 0.2f, 0.0f, h, {}, FENCE_COLOR);
+    addWall(m, false, -FENCE_X - t, d, 2.8f, 9.2f, 0.0f, h, {}, FENCE_COLOR);
+    addWall(m, true, 16.0f, d, FENCE_X + 0.2f, FENCE_X + t - 0.2f, 0.0f, h, {}, FENCE_COLOR);
+    addWall(m, true, 22.0f, d, FENCE_X + 0.2f, FENCE_X + t - 0.2f, 0.0f, h, {}, FENCE_COLOR);
+    addWall(m, false, FENCE_X + t, d, 15.8f, 22.2f, 0.0f, h, {}, FENCE_COLOR);
+    m.entrances = {{23.0f, 0.0f, -FENCE_Z - 5.0f},
+                   {-5.0f, 0.0f, FENCE_Z + 5.0f},
+                   {-FENCE_X - 5.0f, 0.0f, 6.0f},
+                   {FENCE_X + 5.0f, 0.0f, 19.0f}};
 }
 
-// Große Halle im Norden: x -24..16, z -39..-15, 9 m hoch, oben offen (nur Dachträger).
-// Innen ein Laufsteg auf 5,2 m an der Nord- und Ostwand, Treppe im Westen,
-// Regale als Deckung. Die Rohrbrücke führt durch die Ostwand zu den Containern.
-void halle(Karte& k) {
+// Main hall in the north: x -24..16, z -39..-15, 9 m high, open top (roof trusses only).
+void addHall(Map& m) {
     const float h = 9.0f, d = 0.5f, x0 = -24.0f, x1 = 16.0f, z0 = -39.0f, z1 = -15.0f;
-    const float lh = industrie::LAUFSTEG_HOEHE;
-    wand(k, true, z1, d, x0 - 0.25f, x1 + 0.25f, 0.0f, h, {{-10.0f, -2.0f, 0.0f, 5.0f}, {8.0f, 9.4f, 0.0f, 2.3f}}, HALLE);
-    wand(k, true, z0, d, x0 - 0.25f, x1 + 0.25f, 0.0f, h, {{-20.0f, -18.6f, 0.0f, 2.3f}, {4.0f, 5.4f, 0.0f, 2.3f}}, HALLE);
-    wand(k, false, x0, d, z0 + 0.25f, z1 - 0.25f, 0.0f, h, {{-22.0f, -20.6f, 0.0f, 2.3f}}, HALLE);
-    wand(k, false, x1, d, z0 + 0.25f, z1 - 0.25f, 0.0f, h,
-         {{-28.0f, -26.0f, lh, lh + 2.4f}, {-20.0f, -18.6f, 0.0f, 2.3f}}, HALLE);
-    k.gebaeude.push_back({x0, x1, z0, z1}); // Grundriss: Der Sniper bleibt draußen
-    // Dachträger (enden bündig an den Innenkanten von Nord- und Südwand, damit sie auf y = 9 m nicht flackern)
+    const float lh = industrial::CATWALK_HEIGHT;
+    addWall(m, true, z1, d, x0 - 0.25f, x1 + 0.25f, 0.0f, h, {{-10.0f, -2.0f, 0.0f, 5.0f}, {8.0f, 9.4f, 0.0f, 2.3f}}, HALL_COLOR);
+    addWall(m, true, z0, d, x0 - 0.25f, x1 + 0.25f, 0.0f, h, {{-20.0f, -18.6f, 0.0f, 2.3f}, {4.0f, 5.4f, 0.0f, 2.3f}}, HALL_COLOR);
+    addWall(m, false, x0, d, z0 + 0.25f, z1 - 0.25f, 0.0f, h, {{-22.0f, -20.6f, 0.0f, 2.3f}}, HALL_COLOR);
+    addWall(m, false, x1, d, z0 + 0.25f, z1 - 0.25f, 0.0f, h,
+            {{-28.0f, -26.0f, lh, lh + 2.4f}, {-20.0f, -18.6f, 0.0f, 2.3f}}, HALL_COLOR);
+    m.buildings.push_back({x0, x1, z0, z1});
     for (float x : {-20.0f, -12.0f, -4.0f, 4.0f, 12.0f}) {
-        bereich(k, x - 0.15f, x + 0.15f, 8.4f, 9.0f, z0 + 0.25f, z1 - 0.25f, STAHL);
+        addRegion(m, x - 0.15f, x + 0.15f, 8.4f, 9.0f, z0 + 0.25f, z1 - 0.25f, STEEL_COLOR);
     }
 
-    // Laufsteg an der Nordwand und an der Ostwand
-    const float innen = 0.25f; // halbe Wanddicke
-    bereich(k, x0 + innen, x1 - innen, lh - 0.2f, lh, z0 + innen, -36.75f, STAHL, BlockArt::Metall);
-    bereich(k, 13.75f, x1 - innen, lh - 0.2f, lh, -36.75f, -17.0f, STAHL, BlockArt::Metall);
-    // Geländer an der Innenkante (an der Treppe offen)
-    bereich(k, -21.75f, 13.75f, lh, lh + 1.0f, -36.79f, -36.71f, GELAENDER, BlockArt::Gelaender);
-    bereich(k, 13.71f, 13.79f, lh, lh + 1.0f, -36.75f, -17.0f, GELAENDER, BlockArt::Gelaender);
-    bereich(k, 13.75f, x1 - innen, lh, lh + 1.0f, -17.04f, -16.96f, GELAENDER, BlockArt::Gelaender);
-    // Stützen unter dem Laufsteg
-    for (float x : {-16.0f, -6.0f, 4.0f}) bereich(k, x - 0.1f, x + 0.1f, 0.0f, lh - 0.2f, -36.95f, -36.75f, STAHL);
-    for (float z : {-30.0f, -22.0f}) bereich(k, 13.75f, 13.95f, 0.0f, lh - 0.2f, z - 0.1f, z + 0.1f, STAHL);
-    // Treppe an der Westwand hinauf zum Laufsteg (nach Norden ansteigend)
-    treppeZ(k, x0 + innen, -21.75f, -30.45f, -36.75f, 0.0f, lh, STAHL, BlockArt::Metall);
+    // Catwalk along north and east walls
+    const float inner = 0.25f;
+    addRegion(m, x0 + inner, x1 - inner, lh - 0.2f, lh, z0 + inner, -36.75f, STEEL_COLOR, BlockKind::Metal);
+    addRegion(m, 13.75f, x1 - inner, lh - 0.2f, lh, -36.75f, -17.0f, STEEL_COLOR, BlockKind::Metal);
+    addRegion(m, -21.75f, 13.75f, lh, lh + 1.0f, -36.79f, -36.71f, RAILING_COLOR, BlockKind::Railing);
+    addRegion(m, 13.71f, 13.79f, lh, lh + 1.0f, -36.75f, -17.0f, RAILING_COLOR, BlockKind::Railing);
+    addRegion(m, 13.75f, x1 - inner, lh, lh + 1.0f, -17.04f, -16.96f, RAILING_COLOR, BlockKind::Railing);
+    for (float x : {-16.0f, -6.0f, 4.0f}) addRegion(m, x - 0.1f, x + 0.1f, 0.0f, lh - 0.2f, -36.95f, -36.75f, STEEL_COLOR);
+    for (float z : {-30.0f, -22.0f}) addRegion(m, 13.75f, 13.95f, 0.0f, lh - 0.2f, z - 0.1f, z + 0.1f, STEEL_COLOR);
+    addStairsZ(m, x0 + inner, -21.75f, -30.45f, -36.75f, 0.0f, lh, STEEL_COLOR, BlockKind::Metal);
 
-    // Regale (3 m hoch, zum Dahinter-Verstecken)
-    bereich(k, -18.0f, -6.0f, 0.0f, 3.0f, -31.6f, -30.4f, REGAL);
-    bereich(k, -2.0f, 10.0f, 0.0f, 3.0f, -31.6f, -30.4f, REGAL);
-    bereich(k, -18.0f, -6.0f, 0.0f, 3.0f, -24.6f, -23.4f, REGAL);
-    bereich(k, -2.0f, 10.0f, 0.0f, 3.0f, -24.6f, -23.4f, REGAL);
-    // Kisten und ein Gabelstapler am Tor
-    stehend(k, -14.0f, -19.0f, {1.2f, 1.2f, 1.2f}, KISTE, BlockArt::Kiste);
-    stehend(k, -15.2f, -19.0f, {1.2f, 1.2f, 1.2f}, KISTE_DUNKEL, BlockArt::Kiste);
-    stehend(k, -14.6f, -19.0f, {1.2f, 1.2f, 1.2f}, KISTE, BlockArt::Kiste, 1.2f);
-    stehend(k, 5.0f, -19.5f, {2.4f, 1.2f, 1.2f}, KISTE_DUNKEL, BlockArt::Kiste);
-    stehend(k, 10.5f, -34.0f, {1.2f, 1.2f, 2.4f}, KISTE, BlockArt::Kiste);
-    stehend(k, -10.0f, -34.5f, {2.4f, 1.2f, 1.2f}, KISTE, BlockArt::Kiste);
-    // Gabelstapler an (1.0, 0.0, -20.0)
-    gabelstapler(k, 1.0f, -20.0f);
+    // Shelves (3 m high)
+    addRegion(m, -18.0f, -6.0f, 0.0f, 3.0f, -31.6f, -30.4f, SHELF_COLOR);
+    addRegion(m, -2.0f, 10.0f, 0.0f, 3.0f, -31.6f, -30.4f, SHELF_COLOR);
+    addRegion(m, -18.0f, -6.0f, 0.0f, 3.0f, -24.6f, -23.4f, SHELF_COLOR);
+    addRegion(m, -2.0f, 10.0f, 0.0f, 3.0f, -24.6f, -23.4f, SHELF_COLOR);
+    // Crates and forklift
+    addStandingBox(m, -14.0f, -19.0f, {1.2f, 1.2f, 1.2f}, CRATE_COLOR, BlockKind::Crate);
+    addStandingBox(m, -15.2f, -19.0f, {1.2f, 1.2f, 1.2f}, CRATE_DARK_COLOR, BlockKind::Crate);
+    addStandingBox(m, -14.6f, -19.0f, {1.2f, 1.2f, 1.2f}, CRATE_COLOR, BlockKind::Crate, 1.2f);
+    addStandingBox(m, 5.0f, -19.5f, {2.4f, 1.2f, 1.2f}, CRATE_DARK_COLOR, BlockKind::Crate);
+    addStandingBox(m, 10.5f, -34.0f, {1.2f, 1.2f, 2.4f}, CRATE_COLOR, BlockKind::Crate);
+    addStandingBox(m, -10.0f, -34.5f, {2.4f, 1.2f, 1.2f}, CRATE_COLOR, BlockKind::Crate);
+    addForklift(m, 1.0f, -20.0f);
 }
 
-// Rohrbrücke vom Laufsteg der Halle hinüber auf die gestapelten Container.
-// Beginnt bündig an der Außenkante der Hallen-Ostwand (16,25 m), damit die Schwelle nicht mit der Wand flackert.
-void rohrbruecke(Karte& k) {
-    const float lh = industrie::LAUFSTEG_HOEHE;
-    bereich(k, 16.25f, 30.0f, lh - 0.2f, lh, -27.75f, -26.25f, STAHL, BlockArt::Metall);
-    bereich(k, 16.25f, 30.0f, lh, lh + 1.0f, -27.79f, -27.71f, GELAENDER, BlockArt::Gelaender);
-    bereich(k, 16.25f, 30.0f, lh, lh + 1.0f, -26.29f, -26.21f, GELAENDER, BlockArt::Gelaender);
-    bereich(k, 16.25f, 30.0f, lh - 0.75f, lh - 0.35f, -28.4f, -28.0f, ROHR); // Rohre neben der Brücke
-    bereich(k, 16.25f, 30.0f, lh - 0.75f, lh - 0.35f, -26.0f, -25.6f, ROHR);
-    bereich(k, 22.8f, 23.2f, 0.0f, lh - 0.75f, -28.4f, -25.6f, STAHL);         // Stütze
+// Pipe bridge from hall catwalk to stacked containers.
+void addPipeBridge(Map& m) {
+    const float lh = industrial::CATWALK_HEIGHT;
+    addRegion(m, 16.25f, 30.0f, lh - 0.2f, lh, -27.75f, -26.25f, STEEL_COLOR, BlockKind::Metal);
+    addRegion(m, 16.25f, 30.0f, lh, lh + 1.0f, -27.79f, -27.71f, RAILING_COLOR, BlockKind::Railing);
+    addRegion(m, 16.25f, 30.0f, lh, lh + 1.0f, -26.29f, -26.21f, RAILING_COLOR, BlockKind::Railing);
+    addRegion(m, 16.25f, 30.0f, lh - 0.75f, lh - 0.35f, -28.4f, -28.0f, PIPE_COLOR);
+    addRegion(m, 16.25f, 30.0f, lh - 0.75f, lh - 0.35f, -26.0f, -25.6f, PIPE_COLOR);
+    addRegion(m, 22.8f, 23.2f, 0.0f, lh - 0.75f, -28.4f, -25.6f, STEEL_COLOR);
 }
 
-// Containerhof im Osten: x 30..58, z -31..8, Reihen mit Gassen, teils doppelt gestapelt.
-void containerhof(Karte& k) {
-    const float b = CONTAINER_BREITE;
-    // Reihe A (Norden): Der doppelte Stapel ganz links trägt das Ende der Rohrbrücke.
-    container(k, 30.0f, -31.0f, 0, 0);
-    container(k, 30.0f, -31.0f, 1, 1);
-    container(k, 30.0f + b, -31.0f, 0, 2);
-    container(k, 30.0f + b, -31.0f, 1, 3);
-    container(k, 38.0f, -31.0f, 0, 4);
-    container(k, 45.5f, -31.0f, 0, 1);
-    container(k, 45.5f + b, -31.0f, 0, 0);
-    container(k, 45.5f + b, -31.0f, 1, 2);
-    container(k, 53.0f, -31.0f, 0, 3);
-    // Metalltreppe hinauf auf den doppelten Stapel (nach Norden ansteigend)
-    treppeZ(k, 31.2f, 33.2f, -17.6f, -24.9f, 0.0f, industrie::LAUFSTEG_HOEHE, STAHL, BlockArt::Metall);
-    // Reihe B
-    container(k, 38.0f, -20.0f, 0, 2);
-    container(k, 38.0f + b, -20.0f, 0, 3);
-    container(k, 45.5f, -20.0f, 0, 0);
-    container(k, 45.5f, -20.0f, 1, 4);
-    container(k, 53.0f, -20.0f, 0, 1);
-    // Reihe C
-    container(k, 30.0f, -9.0f, 0, 3);
-    container(k, 30.0f + b, -9.0f, 0, 1);
-    container(k, 38.0f + b, -9.0f, 0, 4);
-    container(k, 38.0f + b, -9.0f, 1, 0);
-    container(k, 53.0f, -9.0f, 0, 2);
-    // Reihe D (Süden)
-    container(k, 30.0f, 2.0f, 0, 4);
-    container(k, 38.0f, 2.0f, 0, 2);
-    container(k, 45.5f, 2.0f, 0, 3);
-    container(k, 45.5f + b, 2.0f, 0, 1);
-    container(k, 45.5f + b, 2.0f, 1, 0);
-    // Kisten zum Hochklettern auf einzelne Container
-    stehend(k, 37.3f, -16.0f, {1.2f, 1.2f, 1.2f}, KISTE, BlockArt::Kiste);
-    stehend(k, 29.3f, -5.0f, {1.2f, 1.2f, 1.2f}, KISTE_DUNKEL, BlockArt::Kiste);
-    stehend(k, 52.3f, -6.0f, {1.2f, 1.2f, 1.2f}, KISTE, BlockArt::Kiste);
-    stehend(k, 44.8f, 5.0f, {1.2f, 1.2f, 1.2f}, KISTE_DUNKEL, BlockArt::Kiste);
+// Container yard in the east: x 30..58, z -31..8.
+void addContainerYard(Map& m) {
+    const float w = CONTAINER_WIDTH;
+    // Row A (North)
+    addContainer(m, 30.0f, -31.0f, 0, 0);
+    addContainer(m, 30.0f, -31.0f, 1, 1);
+    addContainer(m, 30.0f + w, -31.0f, 0, 2);
+    addContainer(m, 30.0f + w, -31.0f, 1, 3);
+    addContainer(m, 38.0f, -31.0f, 0, 4);
+    addContainer(m, 45.5f, -31.0f, 0, 1);
+    addContainer(m, 45.5f + w, -31.0f, 0, 0);
+    addContainer(m, 45.5f + w, -31.0f, 1, 2);
+    addContainer(m, 53.0f, -31.0f, 0, 3);
+    addStairsZ(m, 31.2f, 33.2f, -17.6f, -24.9f, 0.0f, industrial::CATWALK_HEIGHT, STEEL_COLOR, BlockKind::Metal);
+    // Row B
+    addContainer(m, 38.0f, -20.0f, 0, 2);
+    addContainer(m, 38.0f + w, -20.0f, 0, 3);
+    addContainer(m, 45.5f, -20.0f, 0, 0);
+    addContainer(m, 45.5f, -20.0f, 1, 4);
+    addContainer(m, 53.0f, -20.0f, 0, 1);
+    // Row C
+    addContainer(m, 30.0f, -9.0f, 0, 3);
+    addContainer(m, 30.0f + w, -9.0f, 0, 1);
+    addContainer(m, 38.0f + w, -9.0f, 0, 4);
+    addContainer(m, 38.0f + w, -9.0f, 1, 0);
+    addContainer(m, 53.0f, -9.0f, 0, 2);
+    // Row D (South)
+    addContainer(m, 30.0f, 2.0f, 0, 4);
+    addContainer(m, 38.0f, 2.0f, 0, 2);
+    addContainer(m, 45.5f, 2.0f, 0, 3);
+    addContainer(m, 45.5f + w, 2.0f, 0, 1);
+    addContainer(m, 45.5f + w, 2.0f, 1, 0);
+    // Crates for mantling onto containers
+    addStandingBox(m, 37.3f, -16.0f, {1.2f, 1.2f, 1.2f}, CRATE_COLOR, BlockKind::Crate);
+    addStandingBox(m, 29.3f, -5.0f, {1.2f, 1.2f, 1.2f}, CRATE_DARK_COLOR, BlockKind::Crate);
+    addStandingBox(m, 52.3f, -6.0f, {1.2f, 1.2f, 1.2f}, CRATE_COLOR, BlockKind::Crate);
+    addStandingBox(m, 44.8f, 5.0f, {1.2f, 1.2f, 1.2f}, CRATE_DARK_COLOR, BlockKind::Crate);
 }
 
-// Bürogebäude im Westen: x -54..-30, z -24..-8, zwei Stockwerke und begehbares Dach.
-void buero(Karte& k) {
+// Office building in the west: x -54..-30, z -24..-8, two floors and walkable roof.
+void addOffice(Map& m) {
     const float x0 = -54.0f, x1 = -30.0f, z0 = -24.0f, z1 = -8.0f, d = 0.3f, hd = 0.15f;
-    const float e1 = 3.5f, dach = 7.0f; // Fußboden im 1. Stock und auf dem Dach
-    k.gebaeude.push_back({x0, x1, z0, z1}); // Grundriss: Der Sniper bleibt draußen
-    // Erdgeschoss (0 .. e1): Außenwände laufen bündig bis zur Oberkante e1, damit an den
-    // Treppenlöchern kein 30-cm-Schlitz nach draußen entsteht; Deckenplatten liegen sauber innen.
-    wand(k, true, z1, d, x0 - hd, x1 + hd, 0.0f, e1,
-         {{-40.0f, -38.6f, 0.0f, 2.3f}, {-51.0f, -48.0f, 1.0f, 2.2f}, {-46.0f, -43.0f, 1.0f, 2.2f},
-          {-36.0f, -33.0f, 1.0f, 2.2f}},
-         BUERO);
-    wand(k, true, z0, d, x0 - hd, x1 + hd, 0.0f, e1,
-         {{-51.0f, -48.0f, 1.0f, 2.2f}, {-46.0f, -44.6f, 0.0f, 2.3f}, {-38.0f, -35.0f, 1.0f, 2.2f}},
-         BUERO);
-    wand(k, false, x0, d, z0 + hd, z1 - hd, 0.0f, e1, {{-20.0f, -17.0f, 1.0f, 2.2f}, {-14.0f, -11.0f, 1.0f, 2.2f}},
-         BUERO);
-    wand(k, false, x1, d, z0 + hd, z1 - hd, 0.0f, e1, {{-20.0f, -18.6f, 0.0f, 2.3f}, {-14.0f, -11.0f, 1.0f, 2.2f}},
-         BUERO);
-    wand(k, false, -42.0f, 0.2f, z0 + hd, z1 - hd, 0.0f, 3.2f,
-         {{-21.5f, -20.1f, 0.0f, 2.3f}, {-17.0f, -15.6f, 0.0f, 2.3f}}, BUERO);
-    // Decke zwischen EG und 1. Stock (innen bündig an den Außenwänden) mit zwei Treppenlöchern (Ost & West)
-    bereich(k, -51.85f, -32.15f, 3.2f, e1, z0 + hd, z1 - hd, BUERO_DECKE);
-    bereich(k, -32.15f, x1 - hd, 3.2f, e1, z0 + hd, -16.7f, BUERO_DECKE);
-    bereich(k, -32.15f, x1 - hd, 3.2f, e1, -12.3f, z1 - hd, BUERO_DECKE);
-    bereich(k, x0 + hd, -51.85f, 3.2f, e1, z0 + hd, -22.8f, BUERO_DECKE);
-    bereich(k, x0 + hd, -51.85f, 3.2f, e1, -18.4f, z1 - hd, BUERO_DECKE);
-    // Ost-Treppen sind Seite 1, West-Treppen Seite 2: Die Gegner teilen sich auf beide auf.
-    treppeZ(k, -32.15f, x1 - hd, -12.5f, -16.7f, 0.0f, e1, BETON, BlockArt::Rampe, 1);
-    treppeZ(k, x0 + hd, -51.85f, -22.6f, -18.4f, 0.0f, e1, BETON, BlockArt::Rampe, 2);
-    // 1. Stock (e1 .. dach): Außenwände ebenfalls lückenlos bis Dach-Oberkante
-    const float u = e1 + 1.0f, o = e1 + 2.2f;
-    wand(k, true, z1, d, x0 - hd, x1 + hd, e1, dach,
-         {{-51.0f, -48.0f, u, o}, {-46.0f, -43.0f, u, o}, {-36.0f, -33.0f, u, o}}, BUERO);
-    wand(k, true, z0, d, x0 - hd, x1 + hd, e1, dach, {{-51.0f, -48.0f, u, o}, {-44.0f, -41.0f, u, o}, {-38.0f, -35.0f, u, o}},
-         BUERO);
-    wand(k, false, x0, d, z0 + hd, z1 - hd, e1, dach, {{-20.0f, -17.0f, u, o}, {-14.0f, -11.0f, u, o}}, BUERO);
-    wand(k, false, x1, d, z0 + hd, z1 - hd, e1, dach, {{-22.0f, -19.0f, u, o}, {-14.0f, -11.0f, u, o}}, BUERO);
-    wand(k, false, -42.0f, 0.2f, z0 + hd, z1 - hd, e1, 6.7f,
-         {{-21.5f, -20.1f, e1, e1 + 2.3f}, {-12.0f, -10.6f, e1, e1 + 2.3f}}, BUERO);
-    // Dach (innen bündig) mit zwei Treppenlöchern (West & Ost), Brüstung ringsum
-    bereich(k, -51.85f, -32.15f, 6.7f, dach, z0 + hd, z1 - hd, BUERO_DECKE);
-    bereich(k, x0 + hd, -51.85f, 6.7f, dach, z0 + hd, -16.7f, BUERO_DECKE);
-    bereich(k, x0 + hd, -51.85f, 6.7f, dach, -12.3f, z1 - hd, BUERO_DECKE);
-    bereich(k, -32.15f, x1 - hd, 6.7f, dach, z0 + hd, -22.8f, BUERO_DECKE);
-    bereich(k, -32.15f, x1 - hd, 6.7f, dach, -18.4f, z1 - hd, BUERO_DECKE);
-    treppeZ(k, x0 + hd, -51.85f, -12.5f, -16.7f, e1, dach - e1, BETON, BlockArt::Rampe, 2);
-    treppeZ(k, -32.15f, x1 - hd, -22.6f, -18.4f, e1, dach - e1, BETON, BlockArt::Rampe, 1);
-    wand(k, true, z1, d, x0 - hd, x1 + hd, dach, dach + 1.0f, {}, BUERO);
-    wand(k, true, z0, d, x0 - hd, x1 + hd, dach, dach + 1.0f, {}, BUERO);
-    wand(k, false, x0, d, z0 + hd, z1 - hd, dach, dach + 1.0f, {}, BUERO);
-    wand(k, false, x1, d, z0 + hd, z1 - hd, dach, dach + 1.0f, {}, BUERO);
-    // Möbel als Deckung: Schreibtische im Erdgeschoss und oben
-    stehend(k, -48.0f, -13.0f, {2.0f, 0.8f, 1.0f}, KISTE_DUNKEL, BlockArt::Kiste);
-    stehend(k, -36.5f, -21.0f, {2.0f, 0.8f, 1.0f}, KISTE_DUNKEL, BlockArt::Kiste);
-    stehend(k, -47.0f, -20.0f, {1.0f, 0.8f, 2.0f}, KISTE_DUNKEL, BlockArt::Kiste, e1);
-    stehend(k, -36.0f, -11.0f, {2.0f, 0.8f, 1.0f}, KISTE_DUNKEL, BlockArt::Kiste, e1);
-    // Auf dem Dach: Lüftungskasten
-    stehend(k, -40.0f, -18.0f, {2.0f, 1.2f, 2.0f}, STAHL, BlockArt::Kiste, dach);
+    const float f1 = 3.5f, roof = 7.0f;
+    m.buildings.push_back({x0, x1, z0, z1});
+    // Ground floor (0 .. f1)
+    addWall(m, true, z1, d, x0 - hd, x1 + hd, 0.0f, f1,
+            {{-40.0f, -38.6f, 0.0f, 2.3f}, {-51.0f, -48.0f, 1.0f, 2.2f}, {-46.0f, -43.0f, 1.0f, 2.2f},
+             {-36.0f, -33.0f, 1.0f, 2.2f}},
+            OFFICE_COLOR);
+    addWall(m, true, z0, d, x0 - hd, x1 + hd, 0.0f, f1,
+            {{-51.0f, -48.0f, 1.0f, 2.2f}, {-46.0f, -44.6f, 0.0f, 2.3f}, {-38.0f, -35.0f, 1.0f, 2.2f}},
+            OFFICE_COLOR);
+    addWall(m, false, x0, d, z0 + hd, z1 - hd, 0.0f, f1, {{-20.0f, -17.0f, 1.0f, 2.2f}, {-14.0f, -11.0f, 1.0f, 2.2f}},
+            OFFICE_COLOR);
+    addWall(m, false, x1, d, z0 + hd, z1 - hd, 0.0f, f1, {{-20.0f, -18.6f, 0.0f, 2.3f}, {-14.0f, -11.0f, 1.0f, 2.2f}},
+            OFFICE_COLOR);
+    addWall(m, false, -42.0f, 0.2f, z0 + hd, z1 - hd, 0.0f, 3.2f,
+            {{-21.5f, -20.1f, 0.0f, 2.3f}, {-17.0f, -15.6f, 0.0f, 2.3f}}, OFFICE_COLOR);
+    // Floor slab between ground and 1st floor with two stairwells (East & West)
+    addRegion(m, -51.85f, -32.15f, 3.2f, f1, z0 + hd, z1 - hd, OFFICE_CEILING_COLOR);
+    addRegion(m, -32.15f, x1 - hd, 3.2f, f1, z0 + hd, -16.7f, OFFICE_CEILING_COLOR);
+    addRegion(m, -32.15f, x1 - hd, 3.2f, f1, -12.3f, z1 - hd, OFFICE_CEILING_COLOR);
+    addRegion(m, x0 + hd, -51.85f, 3.2f, f1, z0 + hd, -22.8f, OFFICE_CEILING_COLOR);
+    addRegion(m, x0 + hd, -51.85f, 3.2f, f1, -18.4f, z1 - hd, OFFICE_CEILING_COLOR);
+    addStairsZ(m, -32.15f, x1 - hd, -12.5f, -16.7f, 0.0f, f1, CONCRETE_COLOR, BlockKind::Ramp, 1);
+    addStairsZ(m, x0 + hd, -51.85f, -22.6f, -18.4f, 0.0f, f1, CONCRETE_COLOR, BlockKind::Ramp, 2);
+    // 1st floor (f1 .. roof)
+    const float u = f1 + 1.0f, o = f1 + 2.2f;
+    addWall(m, true, z1, d, x0 - hd, x1 + hd, f1, roof,
+            {{-51.0f, -48.0f, u, o}, {-46.0f, -43.0f, u, o}, {-36.0f, -33.0f, u, o}}, OFFICE_COLOR);
+    addWall(m, true, z0, d, x0 - hd, x1 + hd, f1, roof, {{-51.0f, -48.0f, u, o}, {-44.0f, -41.0f, u, o}, {-38.0f, -35.0f, u, o}},
+            OFFICE_COLOR);
+    addWall(m, false, x0, d, z0 + hd, z1 - hd, f1, roof, {{-20.0f, -17.0f, u, o}, {-14.0f, -11.0f, u, o}}, OFFICE_COLOR);
+    addWall(m, false, x1, d, z0 + hd, z1 - hd, f1, roof, {{-22.0f, -19.0f, u, o}, {-14.0f, -11.0f, u, o}}, OFFICE_COLOR);
+    addWall(m, false, -42.0f, 0.2f, z0 + hd, z1 - hd, f1, 6.7f,
+            {{-21.5f, -20.1f, f1, f1 + 2.3f}, {-12.0f, -10.6f, f1, f1 + 2.3f}}, OFFICE_COLOR);
+    // Roof with two stairwells and parapet
+    addRegion(m, -51.85f, -32.15f, 6.7f, roof, z0 + hd, z1 - hd, OFFICE_CEILING_COLOR);
+    addRegion(m, x0 + hd, -51.85f, 6.7f, roof, z0 + hd, -16.7f, OFFICE_CEILING_COLOR);
+    addRegion(m, x0 + hd, -51.85f, 6.7f, roof, -12.3f, z1 - hd, OFFICE_CEILING_COLOR);
+    addRegion(m, -32.15f, x1 - hd, 6.7f, roof, z0 + hd, -22.8f, OFFICE_CEILING_COLOR);
+    addRegion(m, -32.15f, x1 - hd, 6.7f, roof, -18.4f, z1 - hd, OFFICE_CEILING_COLOR);
+    addStairsZ(m, x0 + hd, -51.85f, -12.5f, -16.7f, f1, roof - f1, CONCRETE_COLOR, BlockKind::Ramp, 2);
+    addStairsZ(m, -32.15f, x1 - hd, -22.6f, -18.4f, f1, roof - f1, CONCRETE_COLOR, BlockKind::Ramp, 1);
+    addWall(m, true, z1, d, x0 - hd, x1 + hd, roof, roof + 1.0f, {}, OFFICE_COLOR);
+    addWall(m, true, z0, d, x0 - hd, x1 + hd, roof, roof + 1.0f, {}, OFFICE_COLOR);
+    addWall(m, false, x0, d, z0 + hd, z1 - hd, roof, roof + 1.0f, {}, OFFICE_COLOR);
+    addWall(m, false, x1, d, z0 + hd, z1 - hd, roof, roof + 1.0f, {}, OFFICE_COLOR);
+    // Desks and HVAC unit
+    addStandingBox(m, -48.0f, -13.0f, {2.0f, 0.8f, 1.0f}, CRATE_DARK_COLOR, BlockKind::Crate);
+    addStandingBox(m, -36.5f, -21.0f, {2.0f, 0.8f, 1.0f}, CRATE_DARK_COLOR, BlockKind::Crate);
+    addStandingBox(m, -47.0f, -20.0f, {1.0f, 0.8f, 2.0f}, CRATE_DARK_COLOR, BlockKind::Crate, f1);
+    addStandingBox(m, -36.0f, -11.0f, {2.0f, 0.8f, 1.0f}, CRATE_DARK_COLOR, BlockKind::Crate, f1);
+    addStandingBox(m, -40.0f, -18.0f, {2.0f, 1.2f, 2.0f}, STEEL_COLOR, BlockKind::Crate, roof);
 }
 
-// Verladerampe im Südwesten: 1,2 m hohe Plattform mit drei Lkw-Anhängern davor.
-void verladerampe(Karte& k) {
+// Loading ramp in the southwest: 1.2 m platform with three truck trailers.
+void addLoadingRamp(Map& m) {
     const float rh = 1.2f;
-    bereich(k, -54.0f, -24.0f, 0.0f, rh, 30.0f, 38.0f, BETON, BlockArt::Wand);
-    rampeZ(k, -52.0f, 4.0f, 24.0f, 6.0f, 0.0f, rh, BETON);
-    treppeZ(k, -28.0f, -26.0f, 26.4f, 30.0f, 0.0f, rh, BETON, BlockArt::Rampe);
+    addRegion(m, -54.0f, -24.0f, 0.0f, rh, 30.0f, 38.0f, CONCRETE_COLOR, BlockKind::Wall);
+    addRampZ(m, -52.0f, 4.0f, 24.0f, 6.0f, 0.0f, rh, CONCRETE_COLOR);
+    addStairsZ(m, -28.0f, -26.0f, 26.4f, 30.0f, 0.0f, rh, CONCRETE_COLOR, BlockKind::Ramp);
     for (float x : {-46.0f, -40.0f, -34.0f}) {
-        bereich(k, x - 1.25f, x + 1.25f, rh, 4.0f, 17.5f, 29.9f, ANHAENGER, BlockArt::Metall);
-        bereich(k, x - 1.25f, x + 1.25f, 0.0f, rh, 26.0f, 28.0f, REIFEN); // Räder hinten
-        bereich(k, x - 1.0f, x - 0.8f, 0.0f, rh, 19.5f, 19.7f, STAHL);    // Stützen vorn
-        bereich(k, x + 0.8f, x + 1.0f, 0.0f, rh, 19.5f, 19.7f, STAHL);
+        addRegion(m, x - 1.25f, x + 1.25f, rh, 4.0f, 17.5f, 29.9f, TRAILER_COLOR, BlockKind::Metal);
+        addRegion(m, x - 1.25f, x + 1.25f, 0.0f, rh, 26.0f, 28.0f, TIRE_COLOR);
+        addRegion(m, x - 1.0f, x - 0.8f, 0.0f, rh, 19.5f, 19.7f, STEEL_COLOR);
+        addRegion(m, x + 0.8f, x + 1.0f, 0.0f, rh, 19.5f, 19.7f, STEEL_COLOR);
     }
-    stehend(k, -50.0f, 35.0f, {1.2f, 1.2f, 1.2f}, KISTE, BlockArt::Kiste, rh);
-    stehend(k, -30.0f, 34.0f, {2.4f, 1.2f, 1.2f}, KISTE_DUNKEL, BlockArt::Kiste, rh);
-    stehend(k, -38.0f, 36.0f, {1.2f, 1.2f, 1.2f}, KISTE_DUNKEL, BlockArt::Kiste, rh);
+    addStandingBox(m, -50.0f, 35.0f, {1.2f, 1.2f, 1.2f}, CRATE_COLOR, BlockKind::Crate, rh);
+    addStandingBox(m, -30.0f, 34.0f, {2.4f, 1.2f, 1.2f}, CRATE_DARK_COLOR, BlockKind::Crate, rh);
+    addStandingBox(m, -38.0f, 36.0f, {1.2f, 1.2f, 1.2f}, CRATE_DARK_COLOR, BlockKind::Crate, rh);
 }
 
-// Tanklager im Südosten: drei Tanks, Rohre und ein Pumpenhaus.
-void tanklager(Karte& k) {
-    tank(k, 38.0f, 30.0f, 3.2f, 8.0f);
-    tank(k, 48.0f, 30.0f, 3.2f, 8.0f);
-    tank(k, 43.0f, 38.5f, 3.2f, 8.0f);
-    bereich(k, 41.2f, 44.8f, 2.0f, 2.4f, 29.8f, 30.2f, ROHR);
-    bereich(k, 40.5f, 41.0f, 2.0f, 2.4f, 33.2f, 35.3f, ROHR);
-    bereich(k, 53.0f, 57.0f, 0.0f, 2.8f, 36.0f, 41.0f, BUERO); // Pumpenhaus
-    bereich(k, 33.0f, 36.0f, 0.0f, 1.0f, 24.0f, 24.6f, BETON);  // Betonsperren
-    bereich(k, 51.0f, 54.0f, 0.0f, 1.0f, 24.0f, 24.6f, BETON);
+// Tank farm in the southeast: three tanks, pipes, and a pump house.
+void addTankFarm(Map& m) {
+    addTank(m, 38.0f, 30.0f, 3.2f, 8.0f);
+    addTank(m, 48.0f, 30.0f, 3.2f, 8.0f);
+    addTank(m, 43.0f, 38.5f, 3.2f, 8.0f);
+    addRegion(m, 41.2f, 44.8f, 2.0f, 2.4f, 29.8f, 30.2f, PIPE_COLOR);
+    addRegion(m, 40.5f, 41.0f, 2.0f, 2.4f, 33.2f, 35.3f, PIPE_COLOR);
+    addRegion(m, 53.0f, 57.0f, 0.0f, 2.8f, 36.0f, 41.0f, OFFICE_COLOR);
+    addRegion(m, 33.0f, 36.0f, 0.0f, 1.0f, 24.0f, 24.6f, CONCRETE_COLOR);
+    addRegion(m, 51.0f, 54.0f, 0.0f, 1.0f, 24.0f, 24.6f, CONCRETE_COLOR);
 }
 
-// Hof in der Mitte: Startpunkt, Deckung, ein Lkw, ein Container, Pförtnerhaus.
-void hof(Karte& k) {
-    // Kistenstapel und Paletten
-    stehend(k, -10.0f, -6.0f, {2.4f, 1.2f, 1.2f}, KISTE, BlockArt::Kiste);
-    stehend(k, -10.6f, -6.0f, {1.2f, 1.2f, 1.2f}, KISTE_DUNKEL, BlockArt::Kiste, 1.2f);
-    stehend(k, 8.0f, -8.0f, {1.2f, 0.9f, 1.0f}, KISTE, BlockArt::Kiste);
-    stehend(k, -12.0f, -12.0f, {1.2f, 1.2f, 1.2f}, KISTE_DUNKEL, BlockArt::Kiste);
-    stehend(k, 2.0f, -11.0f, {1.2f, 1.2f, 2.4f}, KISTE, BlockArt::Kiste);
-    stehend(k, 4.0f, 10.0f, {1.2f, 1.2f, 1.2f}, KISTE, BlockArt::Kiste);
-    stehend(k, -3.0f, 20.0f, {2.4f, 1.2f, 1.2f}, KISTE_DUNKEL, BlockArt::Kiste);
-    // Betonsperren (1 m hoch)
-    bereich(k, 12.5f, 15.5f, 0.0f, 1.0f, 1.7f, 2.3f, BETON);
-    bereich(k, -17.5f, -14.5f, 0.0f, 1.0f, 11.7f, 12.3f, BETON);
-    bereich(k, 5.7f, 6.3f, 0.0f, 1.0f, 14.5f, 17.5f, BETON);
-    bereich(k, -2.5f, 2.5f, 0.0f, 1.0f, -1.3f, -0.7f, BETON); // vor dem Start
-    bereich(k, -26.3f, -25.7f, 0.0f, 1.1f, -4.0f, 0.0f, BETON);
-    bereich(k, 20.0f, 23.0f, 0.0f, 1.0f, 26.0f, 26.6f, BETON);
-    // Lkw: Führerhaus, Ladefläche auf Rädern (darunter kann man geduckt durch)
-    bereich(k, 17.75f, 20.25f, 1.1f, 4.0f, 8.0f, 17.0f, LKW, BlockArt::Metall);
-    bereich(k, 17.75f, 20.25f, 0.5f, 3.2f, 5.0f, 7.8f, LKW, BlockArt::Metall);
-    bereich(k, 17.75f, 20.25f, 0.0f, 0.5f, 5.2f, 7.6f, REIFEN);
-    bereich(k, 17.75f, 20.25f, 0.0f, 1.1f, 14.0f, 16.0f, REIFEN);
-    // Einzelner Container im Hof
-    container(k, -20.0f, 18.0f, 0, 2);
-    // Pförtnerhaus am Südtor
-    bereich(k, -14.0f, -10.0f, 0.0f, 2.8f, 38.0f, 42.0f, BUERO);
+// Central yard: spawn, cover, truck, container, gatehouse.
+void addYard(Map& m) {
+    addStandingBox(m, -10.0f, -6.0f, {2.4f, 1.2f, 1.2f}, CRATE_COLOR, BlockKind::Crate);
+    addStandingBox(m, -10.6f, -6.0f, {1.2f, 1.2f, 1.2f}, CRATE_DARK_COLOR, BlockKind::Crate, 1.2f);
+    addStandingBox(m, 8.0f, -8.0f, {1.2f, 0.9f, 1.0f}, CRATE_COLOR, BlockKind::Crate);
+    addStandingBox(m, -12.0f, -12.0f, {1.2f, 1.2f, 1.2f}, CRATE_DARK_COLOR, BlockKind::Crate);
+    addStandingBox(m, 2.0f, -11.0f, {1.2f, 1.2f, 2.4f}, CRATE_COLOR, BlockKind::Crate);
+    addStandingBox(m, 4.0f, 10.0f, {1.2f, 1.2f, 1.2f}, CRATE_COLOR, BlockKind::Crate);
+    addStandingBox(m, -3.0f, 20.0f, {2.4f, 1.2f, 1.2f}, CRATE_DARK_COLOR, BlockKind::Crate);
 
-    // --- Zusätzliche Industrie-Deckung gegen kartenweite Sichtlinien und leere Flächen ---
-    // 1) West-Hof & West-Tor-Zufahrt (bricht die Ost-West-Schneise vom West-Tor bis zum Ost-Tor)
-    containerGedreht(k, -47.0f, 7.5f, 0.28f, 0);
-    generator(k, -36.0f, 10.5f, -0.18f);
-    kabeltrommel(k, -42.2f, 14.2f, 0.35f);
-    kabeltrommel(k, -40.0f, 13.4f, -0.45f);
-    gabelstapler(k, -27.5f, 13.0f);
-    kistenStapel(k, -29.0f, 5.5f, 0.0f);
-    sperre(k, -52.0f, 14.5f, 3.2f, 0.35f);
+    addRegion(m, 12.5f, 15.5f, 0.0f, 1.0f, 1.7f, 2.3f, CONCRETE_COLOR);
+    addRegion(m, -17.5f, -14.5f, 0.0f, 1.0f, 11.7f, 12.3f, CONCRETE_COLOR);
+    addRegion(m, 5.7f, 6.3f, 0.0f, 1.0f, 14.5f, 17.5f, CONCRETE_COLOR);
+    addRegion(m, -2.5f, 2.5f, 0.0f, 1.0f, -1.3f, -0.7f, CONCRETE_COLOR);
+    addRegion(m, -26.3f, -25.7f, 0.0f, 1.1f, -4.0f, 0.0f, CONCRETE_COLOR);
+    addRegion(m, 20.0f, 23.0f, 0.0f, 1.0f, 26.0f, 26.6f, CONCRETE_COLOR);
 
-    // 2) Süd-Platz & Süd-Tor-Schikane (bricht die lange Nord-Süd-Achse vom Südtor in die Halle)
-    containerGedreht(k, -4.5f, 33.0f, 1.45f, 1);
-    kiosk(k, -14.0f, 29.0f);
-    kabeltrommel(k, -10.8f, 29.3f, 0.20f);
-    mulde(k, 8.5f, 25.5f, -0.30f);
-    containerGedreht(k, 19.0f, 35.5f, 0.42f, 3);
-    kistenStapel(k, 3.0f, 37.5f, 0.0f);
-    sperre(k, 11.5f, 36.0f, 3.4f, -0.35f);
+    // Truck
+    addRegion(m, 17.75f, 20.25f, 1.1f, 4.0f, 8.0f, 17.0f, TRUCK_COLOR, BlockKind::Metal);
+    addRegion(m, 17.75f, 20.25f, 0.5f, 3.2f, 5.0f, 7.8f, TRUCK_COLOR, BlockKind::Metal);
+    addRegion(m, 17.75f, 20.25f, 0.0f, 0.5f, 5.2f, 7.6f, TIRE_COLOR);
+    addRegion(m, 17.75f, 20.25f, 0.0f, 1.1f, 14.0f, 16.0f, TIRE_COLOR);
 
-    // 3) Ost-Süd-Korridor & Ost-Tor-Zufahrt (zwischen Containerhof, Ost-Tor und Tanklager)
-    containerGedreht(k, 45.5f, 17.5f, -0.25f, 2);
-    generator(k, 33.0f, 15.5f, 0.22f);
-    mulde(k, 53.5f, 11.5f, 0.0f);
-    kabeltrommel(k, 26.2f, 19.3f, 0.50f);
-    kabeltrommel(k, 28.4f, 20.3f, -0.20f);
-    sperre(k, 39.5f, 12.0f, 3.2f, 0.25f);
+    addContainer(m, -20.0f, 18.0f, 0, 2);
+    addRegion(m, -14.0f, -10.0f, 0.0f, 2.8f, 38.0f, 42.0f, OFFICE_COLOR);
 
-    // 4) Nord-Ost-Allee & Nord-Tor-Zufahrt + Nordost-Rand (bricht den 70-m-Korridor am Nord-Tor)
-    containerGedreht(k, 23.0f, -35.5f, 1.35f, 4, 4.0f);
-    generator(k, 22.5f, -14.5f, -0.35f);
-    kistenStapel(k, 25.5f, -2.5f, 0.0f);
-    sperre(k, 21.0f, -5.0f, 3.0f, 0.40f);
-    containerGedreht(k, 42.0f, -38.0f, 1.48f, 0);
-    mulde(k, 53.5f, -37.5f, 0.15f);
-    kabeltrommel(k, 34.5f, -36.5f, -0.30f);
+    // Additional industrial cover breaking up long sightlines
+    addRotatedContainer(m, -47.0f, 7.5f, 0.28f, 0);
+    addGenerator(m, -36.0f, 10.5f, -0.18f);
+    addCableSpool(m, -42.2f, 14.2f, 0.35f);
+    addCableSpool(m, -40.0f, 13.4f, -0.45f);
+    addForklift(m, -27.5f, 13.0f);
+    addCrateStack(m, -29.0f, 5.5f, 0.0f);
+    addBarrier(m, -52.0f, 14.5f, 3.2f, 0.35f);
 
-    // 5) Nord-West-Hof, Gasse zwischen Halle & Büro und Westrand
-    containerGedreht(k, -45.0f, -38.5f, 1.42f, 2);
-    kiosk(k, -55.0f, -35.5f);
-    mulde(k, -33.5f, -37.5f, -0.25f);
-    kistenStapel(k, -29.0f, -29.0f, 1.5707963f);
-    kistenStapel(k, -25.2f, -13.0f, 1.5707963f);
-    kabeltrommel(k, -58.5f, -16.0f, 0.20f);
-    stehend(k, -58.4f, -26.5f, {1.2f, 1.2f, 2.0f}, KISTE_DUNKEL, BlockArt::Kiste);
+    addRotatedContainer(m, -4.5f, 33.0f, 1.45f, 1);
+    addKiosk(m, -14.0f, 29.0f);
+    addCableSpool(m, -10.8f, 29.3f, 0.20f);
+    addDumpster(m, 8.5f, 25.5f, -0.30f);
+    addRotatedContainer(m, 19.0f, 35.5f, 0.42f, 3);
+    addCrateStack(m, 3.0f, 37.5f, 0.0f);
+    addBarrier(m, 11.5f, 36.0f, 3.4f, -0.35f);
 
-    // 6) Mittlerer Hof: mannhohe Deckungen auf den Flanken (Startzone und Hallentor-Gasse bleiben sauber)
-    betonwand(k, 11.5f, -5.5f, 4.0f, 0.25f);
-    stehend(k, 14.5f, -6.5f, {1.2f, 1.2f, 1.2f}, KISTE, BlockArt::Kiste);
-    betonwand(k, -18.5f, -9.5f, 4.2f, -0.15f);
-    kistenStapel(k, -15.5f, 2.5f, -0.20f);
-    kabeltrommel(k, -18.2f, 3.0f, 0.40f);
-    mulde(k, 10.5f, 11.5f, 0.35f);
-    kistenStapel(k, -9.5f, 15.5f, 0.18f);
+    addRotatedContainer(m, 45.5f, 17.5f, -0.25f, 2);
+    addGenerator(m, 33.0f, 15.5f, 0.22f);
+    addDumpster(m, 53.5f, 11.5f, 0.0f);
+    addCableSpool(m, 26.2f, 19.3f, 0.50f);
+    addCableSpool(m, 28.4f, 20.3f, -0.20f);
+    addBarrier(m, 39.5f, 12.0f, 3.2f, 0.25f);
 
-    // 7) Südwest-Rand hinter der Verladerampe und neben der Auffahrt
-    kistenStapel(k, -38.0f, 43.2f, 0.0f);
-    sperre(k, -56.5f, 19.0f, 3.0f, 0.35f);
+    addRotatedContainer(m, 23.0f, -35.5f, 1.35f, 4, 4.0f);
+    addGenerator(m, 22.5f, -14.5f, -0.35f);
+    addCrateStack(m, 25.5f, -2.5f, 0.0f);
+    addBarrier(m, 21.0f, -5.0f, 3.0f, 0.40f);
+    addRotatedContainer(m, 42.0f, -38.0f, 1.48f, 0);
+    addDumpster(m, 53.5f, -37.5f, 0.15f);
+    addCableSpool(m, 34.5f, -36.5f, -0.30f);
+
+    addRotatedContainer(m, -45.0f, -38.5f, 1.42f, 2);
+    addKiosk(m, -55.0f, -35.5f);
+    addDumpster(m, -33.5f, -37.5f, -0.25f);
+    addCrateStack(m, -29.0f, -29.0f, 1.5707963f);
+    addCrateStack(m, -25.2f, -13.0f, 1.5707963f);
+    addCableSpool(m, -58.5f, -16.0f, 0.20f);
+    addStandingBox(m, -58.4f, -26.5f, {1.2f, 1.2f, 2.0f}, CRATE_DARK_COLOR, BlockKind::Crate);
+
+    addConcreteWall(m, 11.5f, -5.5f, 4.0f, 0.25f);
+    addStandingBox(m, 14.5f, -6.5f, {1.2f, 1.2f, 1.2f}, CRATE_COLOR, BlockKind::Crate);
+    addConcreteWall(m, -18.5f, -9.5f, 4.2f, -0.15f);
+    addCrateStack(m, -15.5f, 2.5f, -0.20f);
+    addCableSpool(m, -18.2f, 3.0f, 0.40f);
+    addDumpster(m, 10.5f, 11.5f, 0.35f);
+    addCrateStack(m, -9.5f, 15.5f, 0.18f);
+
+    addCrateStack(m, -38.0f, 43.2f, 0.0f);
+    addBarrier(m, -56.5f, 19.0f, 3.0f, 0.35f);
 }
 
 } // namespace
 
-Karte baueIndustriegelaende() {
-    using namespace industrie;
-    Karte k;
-    k.wellen = true;
-    // Boden (reicht bis in die Schleusen)
-    quader(k, {0.0f, -0.5f, 0.0f}, {2.0f * ZAUN_X + 30.0f, 1.0f, 2.0f * ZAUN_Z + 30.0f}, BODEN, BlockArt::Boden);
-    zaunUndTore(k);
-    halle(k);
-    rohrbruecke(k);
-    containerhof(k);
-    buero(k);
-    verladerampe(k);
-    tanklager(k);
-    hof(k);
+Map buildIndustrialMap() {
+    using namespace industrial;
+    Map m;
+    m.waves = true;
+    addBox(m, {0.0f, -0.5f, 0.0f}, {2.0f * FENCE_X + 30.0f, 1.0f, 2.0f * FENCE_Z + 30.0f}, FLOOR_COLOR, BlockKind::Floor);
+    addFenceAndGates(m);
+    addHall(m);
+    addPipeBridge(m);
+    addContainerYard(m);
+    addOffice(m);
+    addLoadingRamp(m);
+    addTankFarm(m);
+    addYard(m);
 
-    k.spielerStart = START;
-    k.spielerStartGier = PI; // Blick nach Norden auf die Halle; die Sonne steht im Rücken
+    m.playerSpawn = START;
+    m.playerSpawnYaw = PI;
 
-    k.faesser = {
+    m.barrels = {
         {-8.3f, 0.0f, -6.0f},  {11.8f, 0.0f, 2.0f},   {-17.2f, 0.0f, 13.0f}, {16.8f, 0.0f, 9.0f},  {-20.0f, 0.0f, -18.0f},
         {12.0f, 0.0f, -33.0f}, {-4.0f, 0.0f, -27.0f}, {36.5f, 0.0f, -15.0f}, {44.0f, 0.0f, -5.0f}, {42.5f, 0.0f, 25.0f},
         {52.5f, 0.0f, 33.0f},  {-30.0f, 1.2f, 36.0f}, {-28.0f, 0.0f, -6.0f}, {18.0f, 0.0f, -42.0f},
     };
-    return k;
+    return m;
 }
 
 } // namespace milly

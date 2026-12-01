@@ -1,8 +1,8 @@
-// Aussehen des Industriegeländes (M5b, Schritt 8):
-// Prozedurale Oberflächen statt Maßraster, Deko ohne Kollision (Tore, Zäune, Rohre,
-// Lampen, Paletten, Schilder, Gabelstapler, runde Tanks), Staub im Licht in der Halle
-// und eine Industrie-Kulisse am Horizont.
-// Der Spielkern und alle Kollisionen bleiben zu 100 % unverändert.
+// Visual appearance of the industrial yard:
+// Procedural surfaces instead of measurement grid, non-colliding props (gates, fences, pipes,
+// lamps, pallets, signs, forklifts, round tanks), dust motes in the hall light,
+// and an industrial horizon backdrop.
+// The game core and all collisions remain 100% unchanged.
 #pragma once
 
 #include "client/renderer.h"
@@ -12,14 +12,13 @@
 
 namespace milly {
 
-// Hängt alle statischen Teile des Industriegeländes (veredelte Map-Blöcke, Deko und
-// Kulisse) an `ziel` an (einmalig gecacht für maximale Bildrate).
-// `ohneSchatten`: gibt die Anzahl der am Ende angehängten Kulissen-Teile zurück, die
-// keinen Schatten werfen sollen (weit am Horizont).
-void fuegeIndustrieWeltHinzu(const std::vector<Block>& bloecke, std::vector<Instanz>& ziel,
-                             std::vector<Instanz>& kulisseOhneSchatten);
+// Appends all static parts of the industrial world (refined map blocks, props, and backdrop)
+// to `target` (cached once for maximum frame rate).
+// `shadowlessBackdrop`: receives distant horizon backdrop parts that should not cast shadows.
+void addIndustrialWorld(const std::vector<Block>& blocks, std::vector<Instance>& target,
+                        std::vector<Instance>& shadowlessBackdrop);
 
-// Hängt dezenten Staub im Licht in der großen Halle an `weich` an (entfällt im Wärmebild).
-void fuegeHallenStaubHinzu(std::vector<WeichesTeilchen>& weich, bool waermebild);
+// Appends subtle dust motes in the hall light to `soft` (omitted in thermal vision).
+void addHallDust(std::vector<SoftParticle>& soft, bool thermal);
 
 } // namespace milly

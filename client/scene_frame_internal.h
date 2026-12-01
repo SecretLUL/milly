@@ -1,7 +1,6 @@
-// Interne Helfer des Szenenbilds, die sich mehrere client/szenenbild*.cpp teilen (Refactoring Phase 6c).
-// Eigener Namensraum milly::szene_intern, damit keine dieser Funktionen still mit einer gleichnamigen in milly
-// zusammenstößt (z. B. aus color.h oder scene_extras.h). Nur in den szenenbild*.cpp einbinden.
-// Standardwerte von Parametern stehen hier bei der Deklaration (C++ erlaubt sie nur an einer Stelle).
+// Internal scene_frame helpers shared across client/scene_frame*.cpp.
+// Dedicated namespace milly::scene_internal so helpers never collide with milly::.
+// Include only in scene_frame*.cpp files.
 #pragma once
 
 #include "client/scene_frame.h"
@@ -13,19 +12,19 @@
 #include <string>
 #include <vector>
 
-namespace milly::szene_intern {
+namespace milly::scene_internal {
 
-// --- Kleine gemeinsame Helfer (scene_frame.cpp und scene_frame_weapon.cpp) ----------------------------------
+// --- Shared helpers (scene_frame.cpp and scene_frame_weapon.cpp) -------------------------------------
 
-// Farbe einer Handgranate nach ihrer Art.
-inline unsigned int farbeGranate(int art) {
-    if (art == GRANATE_BLEND) return 0x8C9096;
-    if (art == GRANATE_RAUCH) return 0x5E6B55;
+// Color of a hand grenade by its kind.
+inline unsigned int grenadeColor(int kind) {
+    if (kind == GRENADE_FLASH) return 0x8C9096;
+    if (kind == GRENADE_SMOKE) return 0x5E6B55;
     return 0x3B4A2E;
 }
 
-// Einfacher, immer gleicher Zufall aus einer Zahl (für die Rauchwolken).
-inline float haschZahl(std::uint32_t x) {
+// Simple deterministic hash from an integer (for smoke plumes).
+inline float hashFloat(std::uint32_t x) {
     x ^= x >> 16;
     x *= 0x7FEB352Du;
     x ^= x >> 15;
@@ -34,71 +33,51 @@ inline float haschZahl(std::uint32_t x) {
     return static_cast<float>(x & 0xFFFFFFu) / 16777216.0f;
 }
 
-// --- scene_frame_figures.cpp: Figuren und ihre Waffen ----------------------------------------------------
+// --- scene_frame_figures.cpp: Figures and their weapons ----------------------------------------------
 
-// Bessere Bewegungen und saubere Waffenhaltung für lebende Gegner (M5b, Schritt 9):
-// nur fürs Auge, die Trefferzonen im Spielkern bleiben unverändert.
-// - Waffe sauber an rechter Schulter / vor der Brust; beide Hände per 2-Gelenk-IK exakt an Griff und Handschutz
-// - Laufen mit Gewicht, leichtes Einlehnen im Anschlag
-// - Hand schützend vors Gesicht beim Blenden, Ausholen & Durchziehen beim Granatwurf
-//
-// M5e (Ammar, 24.11.2026: „schönere Bewegungs-Animationen“), ebenfalls nur fürs Auge:
-// - Die Beine treten in die Richtung, in die die Figur wirklich läuft (Seitwärts- und Rückwärtsschritte),
-//   und der Oberkörper lehnt sich dorthin; beim Rennen lehnt er sich weiter vor, und die Waffe sinkt.
-// - Hoch- und Runterschauen: Oberkörper, Kopf und Waffe neigen sich mit der Blickrichtung.
-// - Der Kopf dreht sich zum Ziel, auch wenn der Körper woanders hinläuft; im Stehen atmet die Figur.
-// Wie weit die sichtbare Figur dabei höchstens von den Trefferzonen abweicht: Kopf etwa 10 cm (steil nach oben
-// oder unten gezielt), Füße beim Seitwärtsgehen etwa 30 cm.
-struct FigurBewegung {
-    Vec3 lauf;              // Tempo über Grund in m/s (Null: Beine wie bisher geradeaus)
-    float neigung = 0.0f;   // Blick hoch (+) oder runter (-), Bogenmaß
-    float zielen = 0.0f;    // 0..1: wie sehr die Waffe der Neigung folgt
-    float blickGier = 0.0f; // wohin der Kopf schaut, relativ zum Körper (+ = nach links), Bogenmaß
-    float uhr = 0.0f;       // laufende Zeit in Sekunden fürs Atmen (0: kein Atmen)
-    float saat = 0.0f;      // je Figur verschieden, damit nicht alle im Gleichtakt atmen
-    // Wie sehr die Figur rennt (0..1). Unter 0: aus dem Tempo schätzen (Gegner: gehen 2 m/s, rennen ab 4 m/s).
-    // Mitspieler laufen schon normal 5 m/s und schießen dabei; bei ihnen zählt nur der Sprint.
-    float rennen = -1.0f;
+struct FigureMotion {
+    Vec3 move;              // ground velocity in m/s (zero: legs straight as before)
+    float pitch = 0.0f;     // look up (+) or down (-), radians
+    float aim = 0.0f;       // 0..1: how much the weapon follows pitch
+    float lookYaw = 0.0f;   // where the head looks relative to body (+ = left), radians
+    float clock = 0.0f;     // running time in seconds for breathing (0: no breathing)
+    float seed = 0.0f;      // per-figure offset so not all breathe in sync
+    float sprint = -1.0f;   // 0..1; < 0: estimate from speed
 };
 
-unsigned int farbeGegner(GegnerTyp typ, TeilArt art);
-void reagiereAufTreffer(FigurPose& pose, const SoldatZustand& s);
-// Der Standardwert b = {} steht an der Definition; ohne b ruft nur scene_frame_figures.cpp auf (Lobby-Figur).
-void verfeinereGegnerPose(FigurPose& pose, const SoldatZustand& s, const FigurBewegung& b);
-void fuegeGegnerTeilHinzu(std::vector<Instanz>& welt, const Mat4& lage, TeilArt art, GegnerTyp typ, bool puppe,
-                          bool gepanzertPuppe, bool mitHelm, unsigned int basisFarbe, float blitz, bool lebend,
-                          float ausblendung, float zeit = 0.0f);
-void fuegeSchildHinzu(std::vector<Instanz>& welt, const SoldatZustand& soldat);
-void zeichneGegnerWaffe(std::vector<Instanz>& instanzen, const Werte* werte, GegnerTyp typ, const Mat4& lage,
-                        float ausblendung = 0.0f, float spinWinkel = 0.0f, float hitze = 0.0f, bool pyroTankIntakt = true,
-                        bool pyroFlammeAktiv = false, double spielzeit = 0.0,
-                        std::vector<Instanz>* ohneSchatten = nullptr, bool vexUeberhitzt = false,
-                        bool vexWarnLaser = false);
-bool zeichneMitspielerWaffe(std::vector<Instanz>& instanzen, const Werte* werte, const MitspielerZustand& m,
-                            const std::string* loadoutText, const Mat4& lage, Vec3* schieneWelt = nullptr);
-void fuegeKampfmesserHinzu(std::vector<Instanz>& ziel, const Mat4& griffBasis);
-const WaffenModell& ruhendesWaffenModell(const Werte& werte, const Bau& bau, WaffenKlasse klasse);
+unsigned int enemyColor(EnemyType type, BodyPartKind kind);
+void reactToHit(FigurePose& pose, const SoldierState& s);
+void refineEnemyPose(FigurePose& pose, const SoldierState& s, const FigureMotion& m);
+void addEnemyPart(std::vector<Instance>& world, const Mat4& transform, BodyPartKind kind, EnemyType type, bool dummy,
+                  bool armoredDummy, bool withHelmet, unsigned int baseColor, float flash, bool alive,
+                  float fade, float time = 0.0f);
+void addShield(std::vector<Instance>& world, const SoldierState& soldier);
+void drawEnemyWeapon(std::vector<Instance>& instances, const Values* values, EnemyType type, const Mat4& transform,
+                     float fade = 0.0f, float spinAngle = 0.0f, float heat = 0.0f, bool pyroTankIntact = true,
+                     bool pyroFlameActive = false, double gameTime = 0.0,
+                     std::vector<Instance>* shadowless = nullptr, bool vexOverheated = false,
+                     bool vexWarnLaser = false);
+bool drawTeammateWeapon(std::vector<Instance>& instances, const Values* values, const TeammateState& t,
+                        const std::string* loadoutText, const Mat4& transform, Vec3* railWorld = nullptr);
+void addCombatKnife(std::vector<Instance>& target, const Mat4& gripBase);
+const WeaponModel& idleWeaponModel(const Values& values, const Build& build, WeaponClass weaponClass);
 
-// --- scene_frame_weapon.cpp: die Waffe in der Hand (1. Person) ---------------------------------------------
+// --- scene_frame_weapon.cpp: Weapon in hand (1st person) ---------------------------------------------
 
-bool baueWaffe(const Werte* werte, const WaffenWerte* waffeWerte, const Bau* waffeBau, const SpielZustand& z,
-               const KameraDaten& kamera, std::vector<Instanz>& nah, Vec3* laserQuelle, Vec3* laserRichtung,
-               BildEffekte& effekte);
-void baueMoerserZielgeraet(const SpielZustand& z, const KameraDaten& kamera, double spielzeit, bool dachBlockiert,
-                           bool zielGueltig, std::vector<Instanz>& nah, Vec3* laserQuelle, Vec3* laserRichtung);
-void baueMesserAnsicht(const SpielZustand& z, const KameraDaten& kamera, std::vector<Instanz>& nah,
-                       bool istZuschauer = false, float zuschauerPhase = 0.0f, float zuschauerSprint = 0.0f);
+bool buildWeaponView(const Values* values, const WeaponValues* weaponValues, const Build* weaponBuild, const GameState& s,
+                     const CameraData& camera, std::vector<Instance>& nearView, Vec3* laserOrigin, Vec3* laserDir,
+                     FrameEffects& effects);
+void buildMortarTargeter(const GameState& s, const CameraData& camera, double gameTime, bool roofBlocked,
+                         bool targetValid, std::vector<Instance>& nearView, Vec3* laserOrigin, Vec3* laserDir);
+void buildKnifeView(const GameState& s, const CameraData& camera, std::vector<Instance>& nearView,
+                    bool isSpectator = false, float spectatorPhase = 0.0f, float spectatorSprint = 0.0f);
 
-// Berechnet in scene_frame_weapon.cpp, abgefragt von auswurfPunkt/magazinPunkt/muendungsPunkt in scene_frame.cpp.
-// Ein Punkt an der Waffe in der Hand, in der Welt: das Auswurffenster, (M5a) das herausfallende Magazin
-// oder (M5a, Schritt 5) die Mündung.
-enum class WaffenStelle { Auswurf, Magazin, Muendung };
-bool punktAnDerWaffe(const Welt& welt, const SpielZustand& z, const Einstellungen& einstellungen, float seitenverhaeltnis,
-                     WaffenStelle stelle, Auswurf* auswurf);
+enum class WeaponPointKind { Ejection, Magazine, Muzzle };
+bool pointOnWeapon(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
+                   WeaponPointKind kind, EjectionPoint* out);
 
-// --- scene_frame.cpp: Kamera des Spiels ------------------------------------------------------------------
+// --- scene_frame.cpp: Game camera --------------------------------------------------------------------
+CameraData gameCameraInternal(const World& world, const GameState& s, const Settings& settings,
+                              float aspectRatio, const LiveLook& live);
 
-KameraDaten spielKameraIntern(const Welt& welt, const SpielZustand& z, const Einstellungen& einstellungen,
-                              float seitenverhaeltnis, const BlickLive& live);
-
-} // namespace milly::szene_intern
+} // namespace milly::scene_internal

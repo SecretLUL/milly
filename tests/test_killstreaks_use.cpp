@@ -1,10 +1,10 @@
-// Regressionstest zum Killserien-Fehler (Ammar, 29.11.2026: „Obwohl die Kills erreicht sind, kann man sie nicht nutzen“).
+// Regression test for the killstreak bug (Ammar, 29.11.2026: "Even though kills are reached, you can't use them").
 //
-// Ursache: Jede Killserie ließ sich pro „Leben“ nur ein einziges Mal verdienen. Die Serie zählte nach dem Einsatz weiter
-// (Anzeige z. B. „5/5“), der Platz wurde aber nie wieder bereit, bis man starb oder am Boden lag. Im Solo stirbt man
-// im Wellen-Modus nur einmal (dann ist die Runde vorbei), also gab es jede Killserie praktisch nur einmal pro Runde.
-// Geprüft wird offline (Spielkern allein), im Koop-Spielkern des Servers und echt über das Netz
-// (lokaler KoopServer + Netz-Client auf 127.0.0.1, wie Ammars Online-Solo gegen den NAS-Server).
+// Cause: Each killstreak could only be earned once per "life". The streak kept counting after use
+// (display e.g. "5/5"), but the slot never became ready again until you died or went downed. In solo waves
+// you only die once (then the round is over), so you effectively got each killstreak only once per round.
+// Tested offline (game core alone), in the server's co-op core, and live over the network
+// (local CoopServer + NetClient on 127.0.0.1, like Ammar's online solo against the NAS server).
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -20,384 +20,384 @@
 #include <vector>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-Karte offeneWellenKarteKs() {
-    Karte k = baueLeereKarte();
-    k.wellen = true;
-    k.eingaenge = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}, {-35.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -35.0f}};
-    return k;
+Map openWaveMapKs() {
+    Map m = buildEmptyMap();
+    m.waves = true;
+    m.entrances = {{0.0f, 0.0f, 35.0f}, {35.0f, 0.0f, 0.0f}, {-35.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -35.0f}};
+    return m;
 }
 
-int zaehleEreignis(const std::vector<Ereignis>& liste, EreignisArt art, int wert = -1) {
+int countEvent(const std::vector<Event>& list, EventKind kind, int value = -1) {
     int n = 0;
-    for (const Ereignis& e : liste) n += (e.art == art && (wert < 0 || e.wert == wert)) ? 1 : 0;
+    for (const Event& e : list) n += (e.kind == kind && (value < 0 || e.value == value)) ? 1 : 0;
     return n;
 }
 
-// Offline: Ein Messerstich von hinten tötet einen frisch gesetzten Soldaten; liefert die gesehenen
-// KillstreakBereit-Ereignisse (nur die mit diesem Wert = KillstreakArt + 1, bei -1 alle).
-int messerKillOffline(Spiel& spiel, const Werte& werte, int nummer, int bereitWert = -1) {
-    const Vec3 ort{static_cast<float>((nummer % 6) * 3), 0.0f, 8.0f + static_cast<float>(nummer / 6) * 3.0f};
-    const int g = spiel.setzeGegner(GegnerTyp::Soldat, ort, 0.0f);
+// Offline: a knife stab from behind kills a freshly spawned soldier; returns the seen
+// KillstreakReady events (only those with this value = KillstreakKind + 1, or all if -1).
+int knifeKillOffline(Game& game, const Values& values, int index, int readyValue = -1) {
+    const Vec3 pos{static_cast<float>((index % 6) * 3), 0.0f, 8.0f + static_cast<float>(index / 6) * 3.0f};
+    const int g = game.spawnEnemy(EnemyType::Soldier, pos, 0.0f);
     REQUIRE(g >= 0);
-    spiel.versetzeSpieler(ort + Vec3{0.0f, 0.0f, -1.2f}, 0.0f);
-    int bereit = 0;
+    game.teleportPlayer(pos + Vec3{0.0f, 0.0f, -1.2f}, 0.0f);
+    int ready = 0;
     for (int t = 0; t < 2; ++t) {
-        spiel.schritt({});
-        bereit += zaehleEreignis(spiel.ereignisse(), EreignisArt::KillstreakBereit, bereitWert);
+        game.step({});
+        ready += countEvent(game.events(), EventKind::KillstreakReady, readyValue);
     }
-    spiel.schritt({TASTE_MESSER, 0.0f, 0.0f});
-    bereit += zaehleEreignis(spiel.ereignisse(), EreignisArt::KillstreakBereit, bereitWert);
-    for (int t = 0; t < sekunden(werte.messer.dauer) + 3; ++t) {
-        spiel.schritt({});
-        bereit += zaehleEreignis(spiel.ereignisse(), EreignisArt::KillstreakBereit, bereitWert);
+    game.step({BTN_KNIFE, 0.0f, 0.0f});
+    ready += countEvent(game.events(), EventKind::KillstreakReady, readyValue);
+    for (int t = 0; t < seconds(values.knife.duration) + 3; ++t) {
+        game.step({});
+        ready += countEvent(game.events(), EventKind::KillstreakReady, readyValue);
     }
-    return bereit;
+    return ready;
 }
 
 } // namespace
 
-TEST_CASE("Killserien (Bugfix 29.11.2026): offline nach dem Einsatz erneut verdienen und nutzen (echte Kill-Zahlen)") {
-    const auto werte = ladeTestWerte();
-    const KillstreakWerte& ks = werte->killstreaks;
+TEST_CASE("Killstreaks (Bugfix 29.11.2026): earn and use again offline after deployment (real kill counts)") {
+    const auto values = loadTestValues();
+    const KillstreakValues& ks = values->killstreaks;
     const int nUav = ks.uavKills;
     REQUIRE(nUav > 0);
 
-    Spiel spiel(offeneWellenKarteKs(), werte, 29);
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
-    const std::array<KillstreakArt, KILLSTREAK_PLAETZE> plaetze = spiel.loadout().killstreaks;
-    REQUIRE(plaetze[0] == KillstreakArt::Uav);
+    Game game(openWaveMapKs(), values, 29);
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
+    const std::array<KillstreakKind, KILLSTREAK_SLOTS> slots = game.loadout().killstreaks;
+    REQUIRE(slots[0] == KillstreakKind::Uav);
 
-    // nUav Kills (Standard 5) -> UAV (Platz 0) bereit.
-    int nummer = 0;
-    for (int k = 0; k < nUav; ++k) messerKillOffline(spiel, *werte, nummer++);
-    CHECK(spiel.zustand().spieler.killstreak == nUav);
-    REQUIRE((spiel.zustand().spieler.streakBereitMaske & 1u) != 0u);
+    // nUav kills (default 5) -> UAV (slot 0) ready.
+    int index = 0;
+    for (int k = 0; k < nUav; ++k) knifeKillOffline(game, *values, index++);
+    CHECK(game.state().player.killstreak == nUav);
+    REQUIRE((game.state().player.streakReadyMask & 1u) != 0u);
 
-    // UAV einsetzen: Platz leer, Anzeige zählt von 0 neu (vorher: blieb für immer auf „5/5“ stehen).
-    spiel.schritt({TASTE_STREAK_1, 0.0f, 0.0f});
-    CHECK(zaehleEreignis(spiel.ereignisse(), EreignisArt::UavAktiv) == 1);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) == 0u);
-    CHECK(killstreakFortschritt(spiel.zustand().spieler.killstreak, nUav) == 0);
-    spiel.schritt({});
+    // Deploy UAV: slot empty, counter restarts from 0 (previously: stayed stuck at "5/5" forever).
+    game.step({BTN_STREAK_1, 0.0f, 0.0f});
+    CHECK(countEvent(game.events(), EventKind::UavActive) == 1);
+    CHECK((game.state().player.streakReadyMask & 1u) == 0u);
+    CHECK(killstreakProgress(game.state().player.killstreak, nUav) == 0);
+    game.step({});
 
-    // nUav weitere Kills: Die UAV muss wieder bereit sein.
+    // nUav more kills: UAV must be ready again.
     for (int k = 0; k < nUav; ++k) {
-        messerKillOffline(spiel, *werte, nummer++);
+        knifeKillOffline(game, *values, index++);
         if (k + 1 < nUav) {
-            CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) == 0u);
-            CHECK(killstreakFortschritt(spiel.zustand().spieler.killstreak, nUav) == k + 1);
+            CHECK((game.state().player.streakReadyMask & 1u) == 0u);
+            CHECK(killstreakProgress(game.state().player.killstreak, nUav) == k + 1);
         }
     }
-    const int serie = spiel.zustand().spieler.killstreak;
-    CHECK(serie == 2 * nUav);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) != 0u);
-    // Die anderen (noch nie benutzten) Plätze sind genau dann bereit, wenn ihre Kill-Zahl erreicht ist.
-    for (int p = 1; p < KILLSTREAK_PLAETZE; ++p) {
-        const int n = killstreakKills(ks, plaetze[static_cast<std::size_t>(p)]);
-        const bool bereit = (spiel.zustand().spieler.streakBereitMaske & (1u << p)) != 0u;
-        CHECK(bereit == (n > 0 && serie >= n));
+    const int streak = game.state().player.killstreak;
+    CHECK(streak == 2 * nUav);
+    CHECK((game.state().player.streakReadyMask & 1u) != 0u);
+    // The other (never used) slots are ready iff their kill count is reached.
+    for (int p = 1; p < KILLSTREAK_SLOTS; ++p) {
+        const int n = killstreakKills(ks, slots[static_cast<std::size_t>(p)]);
+        const bool ready = (game.state().player.streakReadyMask & (1u << p)) != 0u;
+        CHECK(ready == (n > 0 && streak >= n));
     }
 
-    // Erneut einsetzen geht.
-    spiel.schritt({});
-    spiel.schritt({TASTE_STREAK_1, 0.0f, 0.0f});
-    CHECK(zaehleEreignis(spiel.ereignisse(), EreignisArt::UavAktiv) == 1);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) == 0u);
+    // Deploying again works.
+    game.step({});
+    game.step({BTN_STREAK_1, 0.0f, 0.0f});
+    CHECK(countEvent(game.events(), EventKind::UavActive) == 1);
+    CHECK((game.state().player.streakReadyMask & 1u) == 0u);
 
-    // Wer eine bereite Serie hält, bekommt beim nächsten Vielfachen keine zweite (kein Stapeln, kein doppeltes Ereignis).
-    for (int k = 0; k < nUav; ++k) messerKillOffline(spiel, *werte, nummer++);
-    REQUIRE((spiel.zustand().spieler.streakBereitMaske & 1u) != 0u);
-    int uavBereitEv = 0;
+    // Holding a ready streak does not grant a second one on the next multiple (no stacking, no duplicate event).
+    for (int k = 0; k < nUav; ++k) knifeKillOffline(game, *values, index++);
+    REQUIRE((game.state().player.streakReadyMask & 1u) != 0u);
+    int uavReadyEv = 0;
     for (int k = 0; k < nUav; ++k) {
-        uavBereitEv += messerKillOffline(spiel, *werte, nummer++, static_cast<int>(KillstreakArt::Uav) + 1);
+        uavReadyEv += knifeKillOffline(game, *values, index++, static_cast<int>(KillstreakKind::Uav) + 1);
     }
-    CHECK(uavBereitEv == 0);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) != 0u);
-    spiel.schritt({TASTE_STREAK_1, 0.0f, 0.0f});
-    CHECK(zaehleEreignis(spiel.ereignisse(), EreignisArt::UavAktiv) == 1);
+    CHECK(uavReadyEv == 0);
+    CHECK((game.state().player.streakReadyMask & 1u) != 0u);
+    game.step({BTN_STREAK_1, 0.0f, 0.0f});
+    CHECK(countEvent(game.events(), EventKind::UavActive) == 1);
 
-    // Tod setzt die Serie wie bisher auf 0 (bereite Plätze bleiben erhalten).
-    spiel.setzeUnverwundbar(false);
-    spiel.schadeSpieler(9999.0f, {0.0f, 0.0f, 10.0f});
-    spiel.schritt({});
-    CHECK(spiel.zustand().spieler.killstreak == 0);
+    // Death resets the streak to 0 as before (ready slots are preserved).
+    game.setInvulnerable(false);
+    game.damagePlayer(9999.0f, {0.0f, 0.0f, 10.0f});
+    game.step({});
+    CHECK(game.state().player.killstreak == 0);
 }
 
-TEST_CASE("Killserien (Bugfix 29.11.2026): Anzeige-Fortschritt x/N zaehlt nach jedem Vielfachen neu") {
-    CHECK(killstreakFortschritt(0, 5) == 0);
-    CHECK(killstreakFortschritt(3, 5) == 3);
-    CHECK(killstreakFortschritt(5, 5) == 0);
-    CHECK(killstreakFortschritt(7, 5) == 2);
-    CHECK(killstreakFortschritt(7, 0) == 0);
-    CHECK(killstreakFortschritt(-1, 5) == 0);
+TEST_CASE("Killstreaks (Bugfix 29.11.2026): display progress x/N restarts after each multiple") {
+    CHECK(killstreakProgress(0, 5) == 0);
+    CHECK(killstreakProgress(3, 5) == 3);
+    CHECK(killstreakProgress(5, 5) == 0);
+    CHECK(killstreakProgress(7, 5) == 2);
+    CHECK(killstreakProgress(7, 0) == 0);
+    CHECK(killstreakProgress(-1, 5) == 0);
 }
 
-TEST_CASE("Killserien (Bugfix 29.11.2026): Kills des Moerserschlags zaehlen nicht fuer die Serie (kein Selbst-Aufladen)") {
-    Werte w = *ladeTestWerte();
+TEST_CASE("Killstreaks (Bugfix 29.11.2026): Mortar Strike kills do not count for the streak (no self-recharging)") {
+    Values w = *loadTestValues();
     w.killstreaks.uavKills = 1;
-    w.killstreaks.moerserKills = 2;
+    w.killstreaks.mortarKills = 2;
     w.killstreaks.overdriveKills = 50;
-    w.killstreaks.moerserVorwarnung = 0.4f;
-    w.killstreaks.moerserDauer = 0.6f;
-    w.killstreaks.moerserStreuung = 1.0f;
-    const auto werte = std::make_shared<const Werte>(w);
+    w.killstreaks.mortarWarning = 0.4f;
+    w.killstreaks.mortarDuration = 0.6f;
+    w.killstreaks.mortarSpread = 1.0f;
+    const auto values = std::make_shared<const Values>(w);
 
-    Spiel spiel(offeneWellenKarteKs(), werte, 31);
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    spiel.stoppeWellen();
+    Game game(openWaveMapKs(), values, 31);
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    game.stopWaves();
 
-    messerKillOffline(spiel, *werte, 0);
-    messerKillOffline(spiel, *werte, 1);
-    REQUIRE(spiel.zustand().spieler.killstreak == 2);
-    REQUIRE((spiel.zustand().spieler.streakBereitMaske & 2u) != 0u); // Mörser (Platz 1) bereit
-    // UAV (Platz 0, 1 Kill) halten wir bereit; sie darf durch Mörser-Kills nicht „nachgeladen“ werden.
-    spiel.schritt({TASTE_STREAK_1, 0.0f, 0.0f});
-    REQUIRE((spiel.zustand().spieler.streakBereitMaske & 1u) == 0u);
+    knifeKillOffline(game, *values, 0);
+    knifeKillOffline(game, *values, 1);
+    REQUIRE(game.state().player.killstreak == 2);
+    REQUIRE((game.state().player.streakReadyMask & 2u) != 0u); // Mortar (slot 1) ready
+    // Keep UAV (slot 0, 1 kill) unready; it must not be "recharged" by mortar kills.
+    game.step({BTN_STREAK_1, 0.0f, 0.0f});
+    REQUIRE((game.state().player.streakReadyMask & 1u) == 0u);
 
-    // Mörserschlag auf zwei Gegner (wie test_waves_events.cpp).
-    const int ziel1 = spiel.setzeGegner(GegnerTyp::Soldat, {0.0f, 0.0f, 18.0f}, PI);
-    const int ziel2 = spiel.setzeGegner(GegnerTyp::Soldat, {0.8f, 0.0f, 18.5f}, PI);
-    REQUIRE(ziel1 >= 0);
-    REQUIRE(ziel2 >= 0);
-    spiel.versetzeSpieler({0.0f, 0.0f, 0.0f}, 0.0f);
-    spiel.schritt({0, 0.0f, -0.09f});
-    spiel.schritt({TASTE_STREAK_2, 0.0f, -0.09f});
-    REQUIRE(spiel.zustand().spieler.moerserZielt);
-    spiel.schritt({TASTE_FEUERN, 0.0f, -0.09f});
-    int moerserKills = 0, feedMoerser = 0;
-    for (int t = 0; t < sekunden(2.5f); ++t) {
-        spiel.schritt({});
-        for (const FortschrittsEreignis& fe : spiel.fortschrittsEreignisse()) {
-            if (fe.art == FortschrittsEreignis::Art::Kill && fe.quelle == KillQuelle::Killstreak) ++moerserKills;
+    // Mortar strike on two enemies (like test_waves_events.cpp).
+    const int target1 = game.spawnEnemy(EnemyType::Soldier, {0.0f, 0.0f, 18.0f}, PI);
+    const int target2 = game.spawnEnemy(EnemyType::Soldier, {0.8f, 0.0f, 18.5f}, PI);
+    REQUIRE(target1 >= 0);
+    REQUIRE(target2 >= 0);
+    game.teleportPlayer({0.0f, 0.0f, 0.0f}, 0.0f);
+    game.step({0, 0.0f, -0.09f});
+    game.step({BTN_STREAK_2, 0.0f, -0.09f});
+    REQUIRE(game.state().player.mortarAiming);
+    game.step({BTN_FIRE, 0.0f, -0.09f});
+    int mortarKills = 0, feedMortar = 0;
+    for (int t = 0; t < seconds(2.5f); ++t) {
+        game.step({});
+        for (const ProgressEvent& fe : game.progressEvents()) {
+            if (fe.kind == ProgressEvent::Kind::Kill && fe.source == KillSource::Killstreak) ++mortarKills;
         }
     }
-    // Kill-Feed (Integration, Board #35): Mörser-Kills tragen die Killserien-Art (Symbol „streak_moerser“).
-    for (const KillMeldung& k : spiel.zustand().anzeige.killFeed) {
-        feedMoerser += (k.quelle == KillQuelle::Killstreak && k.waffe == static_cast<int>(KillstreakArt::Moerserschlag)) ? 1 : 0;
+    // Kill feed (Integration, Board #35): Mortar kills carry the KillstreakKind (icon "streak_moerser").
+    for (const KillFeedEntry& k : game.state().hud.killFeed) {
+        feedMortar += (k.source == KillSource::Killstreak && k.weapon == static_cast<int>(KillstreakKind::MortarStrike)) ? 1 : 0;
     }
-    CHECK(moerserKills == 2);
-    CHECK(feedMoerser == 2);
-    // Serie unverändert bei 2: weder UAV noch Mörser haben sich durch die eigenen Mörser-Kills wieder aufgeladen.
-    CHECK(spiel.zustand().spieler.killstreak == 2);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 3u) == 0u);
+    CHECK(mortarKills == 2);
+    CHECK(feedMortar == 2);
+    // Streak unchanged at 2: neither UAV nor Mortar recharged from own mortar kills.
+    CHECK(game.state().player.killstreak == 2);
+    CHECK((game.state().player.streakReadyMask & 3u) == 0u);
 
-    // Ein eigener Kill zählt wieder normal: Serie 3 -> UAV (1) wieder bereit, Mörser (2) noch nicht.
-    messerKillOffline(spiel, *werte, 2);
-    CHECK(spiel.zustand().spieler.killstreak == 3);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 1u) != 0u);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 2u) == 0u);
+    // An own kill counts normally again: streak 3 -> UAV (1) ready again, Mortar (2) not yet.
+    knifeKillOffline(game, *values, 2);
+    CHECK(game.state().player.killstreak == 3);
+    CHECK((game.state().player.streakReadyMask & 1u) != 0u);
+    CHECK((game.state().player.streakReadyMask & 2u) == 0u);
 }
 
-TEST_CASE("Killserien (Bugfix 29.11.2026): Koop-Spielkern des Servers (Online-Solo) – erneut verdienen und nutzen") {
-    auto w = std::make_shared<Werte>(*ladeTestWerte());
+TEST_CASE("Killstreaks (Bugfix 29.11.2026): server co-op game core (online solo) - earn and use again") {
+    auto w = std::make_shared<Values>(*loadTestValues());
     w->killstreaks.uavKills = 2;
-    w->killstreaks.moerserKills = 30;
+    w->killstreaks.mortarKills = 30;
     w->killstreaks.overdriveKills = 40;
 
     Loadout lo;
-    Spiel spiel(baueIndustriegelaende(), w, 4711, lo);
-    spiel.aktiviereKoop(true);
-    spiel.setzeUnverwundbar(true);
-    spiel.setzeGegnerStehen(true);
-    REQUIRE(spiel.fuegeKoopSpielerHinzu(0, "Ammar", lo));
-    spiel.stoppeWellen();
+    Game game(buildIndustrialMap(), w, 4711, lo);
+    game.enableCoop(true);
+    game.setInvulnerable(true);
+    game.setEnemiesStandStill(true);
+    REQUIRE(game.addCoopPlayer(0, "Ammar", lo));
+    game.stopWaves();
 
-    std::array<bool, MAX_KOOP_SPIELER> aktiv{};
-    aktiv[0] = true;
-    std::array<Eingabe, MAX_KOOP_SPIELER> e{};
-    e[0].gier = PI;
-    spiel.schrittKoop(e, aktiv);
-    const Vec3 o0 = spiel.zustandFuerSpieler(0).spieler.ort;
+    std::array<bool, MAX_COOP_PLAYERS> active{};
+    active[0] = true;
+    std::array<Input, MAX_COOP_PLAYERS> e{};
+    e[0].yaw = PI;
+    game.stepCoop(e, active);
+    const Vec3 o0 = game.stateForPlayer(0).player.pos;
 
-    auto messerKill = [&]() {
-        const int g = spiel.setzeGegner(GegnerTyp::Soldat, o0 + Vec3{0.0f, 0.0f, -1.15f}, PI);
+    auto knifeKill = [&]() {
+        const int g = game.spawnEnemy(EnemyType::Soldier, o0 + Vec3{0.0f, 0.0f, -1.15f}, PI);
         REQUIRE(g >= 0);
-        e[0].tasten = TASTE_MESSER;
-        spiel.schrittKoop(e, aktiv);
-        e[0].tasten = 0;
-        for (int t = 0; t < static_cast<int>(w->messer.dauer * 60.0f) + 6; ++t) spiel.schrittKoop(e, aktiv);
+        e[0].buttons = BTN_KNIFE;
+        game.stepCoop(e, active);
+        e[0].buttons = 0;
+        for (int t = 0; t < static_cast<int>(w->knife.duration * 60.0f) + 6; ++t) game.stepCoop(e, active);
     };
 
-    messerKill();
-    messerKill();
-    CHECK(spiel.zustandFuerSpieler(0).spieler.killstreak == 2);
-    REQUIRE((spiel.zustandFuerSpieler(0).spieler.streakBereitMaske & 1u) != 0u);
+    knifeKill();
+    knifeKill();
+    CHECK(game.stateForPlayer(0).player.killstreak == 2);
+    REQUIRE((game.stateForPlayer(0).player.streakReadyMask & 1u) != 0u);
 
-    e[0].tasten = TASTE_STREAK_1;
-    spiel.schrittKoop(e, aktiv);
-    e[0].tasten = 0;
-    CHECK(spiel.zustandFuerSpieler(0).wellen.uavRest > 0.0f);
-    CHECK((spiel.zustandFuerSpieler(0).spieler.streakBereitMaske & 1u) == 0u);
-    spiel.schrittKoop(e, aktiv);
+    e[0].buttons = BTN_STREAK_1;
+    game.stepCoop(e, active);
+    e[0].buttons = 0;
+    CHECK(game.stateForPlayer(0).waves.uavRemaining > 0.0f);
+    CHECK((game.stateForPlayer(0).player.streakReadyMask & 1u) == 0u);
+    game.stepCoop(e, active);
 
-    messerKill();
-    messerKill();
-    CHECK(spiel.zustandFuerSpieler(0).spieler.killstreak == 4);
-    CHECK((spiel.zustandFuerSpieler(0).spieler.streakBereitMaske & 1u) != 0u);
+    knifeKill();
+    knifeKill();
+    CHECK(game.stateForPlayer(0).player.killstreak == 4);
+    CHECK((game.stateForPlayer(0).player.streakReadyMask & 1u) != 0u);
 }
 
-TEST_CASE("Killserien (Bugfix 29.11.2026): echter Netz-Client gegen lokalen KoopServer – Killserien-Taste wirkt auch beim zweiten Mal") {
-    auto w = std::make_shared<Werte>(*ladeTestWerte());
+TEST_CASE("Killstreaks (Bugfix 29.11.2026): real NetClient against local CoopServer - killstreak key works a second time") {
+    auto w = std::make_shared<Values>(*loadTestValues());
     w->killstreaks.uavKills = 2;
-    w->killstreaks.moerserKills = 30;
+    w->killstreaks.mortarKills = 30;
     w->killstreaks.overdriveKills = 40;
 
-    KoopServer server(w, true);
-    std::string fehler;
+    CoopServer server(w, true);
+    std::string error;
     constexpr std::uint16_t TEST_PORT = 27943;
-    REQUIRE_MESSAGE(server.starte(TEST_PORT, &fehler), fehler);
-    NetzClient client;
-    REQUIRE_MESSAGE(client.verbinde("127.0.0.1", TEST_PORT, &fehler), fehler);
+    REQUIRE_MESSAGE(server.start(TEST_PORT, &error), error);
+    NetClient client;
+    REQUIRE_MESSAGE(client.connect("127.0.0.1", TEST_PORT, &error), error);
 
-    bool runde = false;
-    int platz = -1;
-    PaketSnapshot letzter;
-    bool hatSnapshot = false;
+    bool round = false;
+    int slot = -1;
+    PacketSnapshot latest;
+    bool hasSnapshot = false;
     std::uint32_t seq = 1;
-    std::vector<NetzClient::Nachricht> msgs;
+    std::vector<NetClient::Message> msgs;
 
-    auto verarbeite = [&]() {
-        client.aktualisiere(msgs);
+    auto process = [&]() {
+        client.poll(msgs);
         for (const auto& msg : msgs) {
-            if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
-                PaketHallo h;
+            if (msg.kind == NetClient::Message::Kind::Connected) {
+                PacketHello h;
                 h.name = "Ammar";
                 h.loadoutText = "primary=assault_rifle";
-                client.sende(packeHallo(h), true);
-            } else if (msg.art == NetzClient::Nachricht::Art::Paket) {
-                if (msg.paketArt == PaketArt::Willkommen) {
-                    PaketWillkommen wk;
-                    REQUIRE(entpackeWillkommen(msg.daten.data(), msg.daten.size(), wk));
-                    REQUIRE(wk.angenommen);
-                    platz = wk.eigenerPlatz;
-                    PaketLobbyAktion a;
-                    a.bereit = true;
-                    client.sende(packeLobbyAktion(a), true);
-                } else if (msg.paketArt == PaketArt::RundeStart) {
-                    runde = true;
-                } else if (msg.paketArt == PaketArt::Snapshot) {
-                    PaketSnapshot sn;
-                    if (entpackeSnapshot(msg.daten.data(), msg.daten.size(), sn)) {
-                        letzter = std::move(sn);
-                        hatSnapshot = true;
+                client.send(packHello(h), true);
+            } else if (msg.kind == NetClient::Message::Kind::Packet) {
+                if (msg.packetKind == PacketKind::Welcome) {
+                    PacketWelcome wk;
+                    REQUIRE(unpackWelcome(msg.data.data(), msg.data.size(), wk));
+                    REQUIRE(wk.accepted);
+                    slot = wk.ownSlot;
+                    PacketLobbyAction a;
+                    a.ready = true;
+                    client.send(packLobbyAction(a), true);
+                } else if (msg.packetKind == PacketKind::RoundStart) {
+                    round = true;
+                } else if (msg.packetKind == PacketKind::Snapshot) {
+                    PacketSnapshot sn;
+                    if (unpackSnapshot(msg.data.data(), msg.data.size(), sn)) {
+                        latest = std::move(sn);
+                        hasSnapshot = true;
                     }
                 }
             }
         }
     };
-    // Ein Takt: Eingabe senden, Server rechnet, Client liest.
-    auto takt = [&](std::uint32_t tasten) {
-        if (runde) {
-            PaketClientEingabe ce;
+    // One tick: send input, server steps, client reads.
+    auto tick = [&](std::uint32_t keys) {
+        if (round) {
+            PacketClientInput ce;
             ce.seq = seq++;
-            ce.eingabe.tasten = tasten;
-            ce.eingabe.gier = PI;
-            client.sende(packeClientEingabe(ce), false);
+            ce.input.buttons = keys;
+            ce.input.yaw = PI;
+            client.send(packClientInput(ce), false);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        server.schritt();
-        verarbeite();
+        server.step();
+        process();
     };
 
-    for (int i = 0; i < 400 && !(runde && hatSnapshot); ++i) takt(0);
-    REQUIRE(runde);
-    REQUIRE(hatSnapshot);
-    REQUIRE(platz >= 0);
+    for (int i = 0; i < 400 && !(round && hasSnapshot); ++i) tick(0);
+    REQUIRE(round);
+    REQUIRE(hasSnapshot);
+    REQUIRE(slot >= 0);
 
-    // Testaufbau auf dem Server (wie test_coop.cpp: Spieler unverwundbar, Gegner stehen still, keine Wellen).
-    Spiel* sp = const_cast<Spiel*>(server.spiel());
+    // Test setup on server (like test_coop.cpp: player invulnerable, enemies stand still, no waves).
+    Game* sp = const_cast<Game*>(server.game());
     REQUIRE(sp != nullptr);
-    sp->setzeUnverwundbar(true);
-    sp->setzeGegnerStehen(true);
-    sp->stoppeWellen();
-    for (int i = 0; i < 10; ++i) takt(0);
-    const Vec3 o0 = sp->zustandFuerSpieler(platz).spieler.ort;
+    sp->setInvulnerable(true);
+    sp->setEnemiesStandStill(true);
+    sp->stopWaves();
+    for (int i = 0; i < 10; ++i) tick(0);
+    const Vec3 o0 = sp->stateForPlayer(slot).player.pos;
 
-    auto messerKill = [&]() {
-        const int g = sp->setzeGegner(GegnerTyp::Soldat, o0 + Vec3{0.0f, 0.0f, -1.15f}, PI);
+    auto knifeKill = [&]() {
+        const int g = sp->spawnEnemy(EnemyType::Soldier, o0 + Vec3{0.0f, 0.0f, -1.15f}, PI);
         REQUIRE(g >= 0);
-        takt(TASTE_MESSER);
-        for (int t = 0; t < static_cast<int>(w->messer.dauer * 60.0f) + 12; ++t) takt(0);
+        tick(BTN_KNIFE);
+        for (int t = 0; t < static_cast<int>(w->knife.duration * 60.0f) + 12; ++t) tick(0);
     };
-    auto wartenAufSnapshot = [&]() {
-        for (int t = 0; t < 12; ++t) takt(0);
+    auto waitForSnapshot = [&]() {
+        for (int t = 0; t < 12; ++t) tick(0);
     };
 
-    messerKill();
-    messerKill();
-    wartenAufSnapshot();
-    CHECK(letzter.spieler.killstreak == 2);
-    REQUIRE((letzter.spieler.streakBereitMaske & 1u) != 0u);
+    knifeKill();
+    knifeKill();
+    waitForSnapshot();
+    CHECK(latest.player.killstreak == 2);
+    REQUIRE((latest.player.streakReadyMask & 1u) != 0u);
 
-    // Killserien-Taste Platz 1 (TASTE_STREAK_1, Standard [5]) über das Netz: UAV läuft, Platz leer.
-    takt(TASTE_STREAK_1);
-    wartenAufSnapshot();
-    CHECK(letzter.wellen.uavRest > 0.0f);
-    CHECK((letzter.spieler.streakBereitMaske & 1u) == 0u);
+    // Killstreak key slot 1 (BTN_STREAK_1, default [5]) over network: UAV active, slot empty.
+    tick(BTN_STREAK_1);
+    waitForSnapshot();
+    CHECK(latest.waves.uavRemaining > 0.0f);
+    CHECK((latest.player.streakReadyMask & 1u) == 0u);
 
-    // Zwei weitere Kills: Der Client sieht die UAV wieder bereit und kann sie erneut auslösen.
-    messerKill();
-    messerKill();
-    wartenAufSnapshot();
-    CHECK(letzter.spieler.killstreak == 4);
-    CHECK((letzter.spieler.streakBereitMaske & 1u) != 0u);
-    takt(TASTE_STREAK_1);
-    wartenAufSnapshot();
-    CHECK((letzter.spieler.streakBereitMaske & 1u) == 0u);
+    // Two more kills: client sees UAV ready again and can trigger it again.
+    knifeKill();
+    knifeKill();
+    waitForSnapshot();
+    CHECK(latest.player.killstreak == 4);
+    CHECK((latest.player.streakReadyMask & 1u) != 0u);
+    tick(BTN_STREAK_1);
+    waitForSnapshot();
+    CHECK((latest.player.streakReadyMask & 1u) == 0u);
 
-    client.trenne();
-    server.stoppe();
+    client.disconnect();
+    server.stop();
 }
 
-TEST_CASE("Killserien (Integration, Ammar #32): Auslösen von UAV, Mörser und Overdrive gibt kein XP mehr") {
-    // Vorher gab es beim Auslösen fest +50/75/100 XP (XpArt::Killstreak + Fortschritt „TeamBonus“). Ammar: „Auslösen
-    // sollte gar kein XP geben.“ Kills durch Killserien geben weiter Punkte und XP (prüft der Mörser-Test oben).
-    const auto werte = ladeTestWerte();
+TEST_CASE("Killstreaks (Integration, Ammar #32): triggering UAV, Mortar, and Overdrive grants no XP anymore") {
+    // Previously triggering granted a fixed +50/75/100 XP (XpKind::Killstreak + Progress "TeamBonus"). Ammar: "Triggering
+    // should not grant any XP at all." Kills from killstreaks still grant score and XP (checked by Mortar test above).
+    const auto values = loadTestValues();
     Loadout lo;
-    lo.killstreaks = {KillstreakArt::Uav, KillstreakArt::Moerserschlag, KillstreakArt::Overdrive};
-    Spiel spiel(offeneWellenKarteKs(), werte, 31, lo);
-    spiel.setzeUnverwundbar(true);
-    spiel.stoppeWellen();
-    spiel.schritt({});
-    const int xpVorher = spiel.zustand().anzeige.xpGesamt;
-    const std::size_t xpAnzeigenVorher = spiel.zustand().anzeige.xp.size();
-    spiel.zustandVeraenderbar().spieler.streakBereitMaske = 0x7u;
+    lo.killstreaks = {KillstreakKind::Uav, KillstreakKind::MortarStrike, KillstreakKind::Overdrive};
+    Game game(openWaveMapKs(), values, 31, lo);
+    game.setInvulnerable(true);
+    game.stopWaves();
+    game.step({});
+    const int xpBefore = game.state().hud.xpTotal;
+    const std::size_t xpPopupsBefore = game.state().hud.xp.size();
+    game.mutableState().player.streakReadyMask = 0x7u;
 
-    int teamBonusXp = 0, uav = 0, moerser = 0, overdrive = 0;
-    auto takt = [&](std::uint32_t tasten) {
-        spiel.schritt({tasten, 0.0f, -0.6f}); // Blick schräg nach unten: der Mörser findet Boden
-        for (const FortschrittsEreignis& fe : spiel.fortschrittsEreignisse()) {
-            if (fe.art == FortschrittsEreignis::Art::TeamBonus) teamBonusXp += fe.xp;
+    int teamBonusXp = 0, uav = 0, mortar = 0, overdrive = 0;
+    auto tick = [&](std::uint32_t keys) {
+        game.step({keys, 0.0f, -0.6f}); // look angled downward: mortar finds ground
+        for (const ProgressEvent& fe : game.progressEvents()) {
+            if (fe.kind == ProgressEvent::Kind::TeamBonus) teamBonusXp += fe.xp;
         }
-        uav += zaehleEreignis(spiel.ereignisse(), EreignisArt::UavAktiv);
-        moerser += zaehleEreignis(spiel.ereignisse(), EreignisArt::MoerserAnflug);
-        overdrive += zaehleEreignis(spiel.ereignisse(), EreignisArt::OverdriveAktiv);
+        uav += countEvent(game.events(), EventKind::UavActive);
+        mortar += countEvent(game.events(), EventKind::MortarIncoming);
+        overdrive += countEvent(game.events(), EventKind::OverdriveActive);
     };
-    takt(0);
-    takt(TASTE_STREAK_1); // UAV
-    takt(0);
-    takt(TASTE_STREAK_2); // Mörser: Zielgerät ziehen …
-    for (int t = 0; t < 5; ++t) takt(0);
-    takt(TASTE_FEUERN); // … und bestätigen
-    for (int t = 0; t < 30; ++t) takt(0);
-    takt(TASTE_STREAK_3); // Overdrive
-    takt(0);
+    tick(0);
+    tick(BTN_STREAK_1); // UAV
+    tick(0);
+    tick(BTN_STREAK_2); // Mortar: pull out designator ...
+    for (int t = 0; t < 5; ++t) tick(0);
+    tick(BTN_FIRE); // ... and confirm
+    for (int t = 0; t < 30; ++t) tick(0);
+    tick(BTN_STREAK_3); // Overdrive
+    tick(0);
 
-    CHECK(uav >= 1); // alle drei wurden wirklich ausgelöst
-    CHECK(moerser >= 1);
+    CHECK(uav >= 1); // all three were actually triggered
+    CHECK(mortar >= 1);
     CHECK(overdrive >= 1);
-    CHECK((spiel.zustand().spieler.streakBereitMaske & 0x7u) == 0u);
-    CHECK(spiel.zustand().anzeige.xpGesamt == xpVorher); // kein XP
+    CHECK((game.state().player.streakReadyMask & 0x7u) == 0u);
+    CHECK(game.state().hud.xpTotal == xpBefore); // no XP
     CHECK(teamBonusXp == 0);
     bool killstreakXp = false;
-    const auto& xpListe = spiel.zustand().anzeige.xp;
-    for (std::size_t i = xpAnzeigenVorher; i < xpListe.size(); ++i) killstreakXp |= xpListe[i].art == XpArt::Killstreak;
+    const auto& xpList = game.state().hud.xp;
+    for (std::size_t i = xpPopupsBefore; i < xpList.size(); ++i) killstreakXp |= xpList[i].kind == XpKind::Killstreak;
     CHECK_FALSE(killstreakXp);
 }

@@ -1,6 +1,6 @@
-// Sound über miniaudio: 3D-Ton mit Entfernung, Richtung, Hall, Dämpfung hinter Wänden,
-// getrennten Lautstärke-Gruppen und Master-Begrenzer (M5c, Schritt 11 & 12).
-// Echte Aufnahmen und geschichtete Klänge liegen in `assets\sounds\`.
+// Sound via miniaudio: 3D spatialization with distance, direction, reverb, wall occlusion,
+// separate volume groups, and master limiter.
+// Real recordings and layered sounds live in `assets/sounds/`.
 #pragma once
 
 #include "core/math.h"
@@ -10,345 +10,344 @@
 
 namespace milly {
 
-enum class KlangGruppe {
-    Effekte = 0, // Waffen, Explosionen, Schritte, Welt
-    Treffer = 1, // Hitmarker, Panzerung, Kopfschuss, Kill, Kopfschuss-Kill, Serien, Medaillen
-    Musik = 2,   // Musik (Menü, Werkbank, Akzente; Schritt 13)
-    Menue = 3,   // Menü-Klicks, Wellen-Ansagen, Levelaufstieg, Entdeckt, Herzschlag, Pfeifen
-    ANZAHL = 4,
+enum class SoundGroup {
+    Sfx = 0,   // Weapons, explosions, footsteps, world
+    Hits = 1,  // Hitmarkers, armor, headshot, kill, headshot kill, streaks, medals
+    Music = 2, // Music (menu, workbench, stingers)
+    Menu = 3,  // Menu clicks, wave announcements, level up, detected, heartbeat, ear ring
+    COUNT = 4,
 };
 
-enum class Klang {
-    Testton,
-    Schuss,         // eigene Waffe (M4A1)
-    GegnerSchuss,
-    Nachladen,
-    LeerKlick,
-    Schritt,
-    Landung,
-    Einschlag,      // Kugel trifft Beton/Boden
-    TrefferKoerper, // dumpfer Treffer am Gegner
-    Hitmarker,      // M5c: trockener, knackiger Treffer-Klick (geschichtet)
-    Kopfschuss,     // M5c: scharfer Crunch + Helm-Dink
-    Kill,           // M5c: satter Tief-Schlag + Bestätigung
-    Schaden,        // der Spieler wird getroffen
-    Tod,
-    SchussGedaempft, // eigene Waffe mit Schalldämpfer (aus der Schuss-Aufnahme errechnet)
-    SchrotSchuss,    // Unterlauf-Schrotflinte
-    GranatAbschuss,  // Unterlauf-Granatwerfer
+enum class SoundId {
+    TestTone,
+    Shot,           // own weapon (M4A1)
+    EnemyShot,
+    Reload,
+    DryFire,
+    Footstep,
+    Land,
+    Impact,         // bullet hits concrete/ground
+    HitBody,        // dull hit on enemy
+    Hitmarker,      // crisp hitmarker click (layered)
+    Headshot,       // sharp crunch + helmet dink
+    Kill,           // punchy low thump + confirmation
+    Damage,         // player takes damage
+    Death,
+    ShotSuppressed, // own weapon with suppressor (derived from shot recording)
+    ShotgunBlast,   // underbarrel shotgun
+    GrenadeLaunch,  // underbarrel grenade launcher
     Explosion,
-    Umschalten,      // Feuermodus, Unterlauf-Waffe, Zweibein
+    ToggleMode,     // fire mode, underbarrel weapon, bipod
     // --- M3 ---
-    MesserTreffer,
-    Wurf,            // Luftzug: Messer-Schwung und Granatwurf (im Code erzeugt)
-    GranateStift,
-    GranateAbprall,
-    BlendKnall,
-    Pfeifen,         // Pfeifton im Ohr nach einer Blendgranate (im Code erzeugt)
-    RauchZischen,    // im Code erzeugt
-    PlatteKlett,
-    PlatteBruch,
-    HelmTreffer,
-    MetallKlang,     // wird beim Schritt auf Metall dazugemischt
-    Aufheben,
-    WelleStart,      // im Code erzeugt
-    WelleEnde,       // im Code erzeugt
-    Entdeckt,        // leises Warnsignal (im Code erzeugt)
+    KnifeHit,
+    Throw,          // whoosh: knife swing and grenade throw (synthesized)
+    GrenadePin,
+    GrenadeBounce,
+    FlashBang,
+    EarRing,        // ear ringing after flashbang (synthesized)
+    SmokeHiss,      // synthesized
+    PlateInsert,
+    PlateBreak,
+    HelmetHit,
+    MetalStep,      // mixed in when stepping on metal
+    Revive,
+    WaveStart,      // synthesized
+    WaveEnd,        // synthesized
+    Detected,       // subtle warning chime (synthesized)
     // --- M4 ---
-    SchussMp,
-    SchussSchrot,
-    SchussPistole,
-    SchussMpGedaempft,      // aus SchussMp errechnet
-    SchussSchrotGedaempft,  // aus SchussSchrot errechnet
-    SchussPistoleGedaempft, // aus SchussPistole errechnet
-    PumpeZurueck,
-    PumpeVor,
-    Patrone,
-    WaffeZiehen,
-    NachladenPistole,
-    // --- Sniper-Einschub ---
-    SchussSniper,
-    SchussSniperGedaempft, // aus SchussSniper errechnet
-    // --- Neue Waffen (M249 LMG & M32 GL) ---
-    SchussLmg,
-    SchussLmgGedaempft,    // aus SchussLmg errechnet
-    SchussGranatwerfer,    // 40mm-Revolver-Granatwerfer (satter Abschuss-Thoomp)
-    // --- Neue Waffen (SKS DMR & AS VAL) ---
-    SchussDmr,             // 7,62x39 mm SKS: trockener, druckvoller Gewehrknall
-    SchussDmrGedaempft,    // aus SchussDmr errechnet
-    SchussVal,             // 9x39 mm AS VAL: eng gedämpfter Integralschalldämpfer + Verschlussklick
-    // --- Neue Waffen (6er-Paket: Deagle, Revolver, AA-12, P90, Vector, Armbrust) ---
-    SchussDeagle,
-    SchussDeagleGedaempft,
-    SchussRevolver,
-    SchussAa12,
-    SchussAa12Gedaempft,
-    SchussP90,
-    SchussP90Gedaempft,
-    SchussVector,
-    SchussVectorGedaempft,
-    SchussArmbrust,
-    // --- M5a, Schritt 6 (in M5c geschichtet aus echten Aufnahmen) ---
-    KopfschussKill,  // M5c: Crack + Sub-Drop + Metall-Ching
-    Serie,           // M5c: moderner Serien-Stinger (mit jeder Stufe höher)
-    Medaille,        // M5c: Münz-/Abzeichen-Akzent + Glanz
-    Herzschlag,      // M5c: organischer Doppel-Brustschlag
-    // --- M5c, Schritt 12: neue Kampf-, Treffer- und Menü-Klänge ---
-    HitmarkerPanzer, // harter Keramik-/Stahl-Klack bei Treffer auf Panzerung/Helm
-    LevelAufstieg,   // Fanfare beim Levelaufstieg
-    MagazinKnapp,    // metallischer Feder-/Auswurf-Klick bei den letzten Schüssen im Magazin
-    HuelseMessing,   // Messing-Hülse (Gewehr, MP, Pistole, Sniper)
-    HuelseSchrot,    // Schrot-Hülse (Plastik + Messing)
-    EinschlagMetall, // Kugel trifft Metall (Container, Geländer, Tanks)
-    EinschlagHolz,   // Kugel trifft Holz (Kisten, Paletten)
-    Querschlaeger,   // metallisches Abprall-Pfeifen
-    KugelZisch,      // Überschall-Zischen knapp am Kopf vorbei
-    KoerperFall,     // umfallender Körper schlägt auf
-    WaffeFall,       // fallende Waffe klappert auf dem Boden
-    StoffSprint,     // leises Stoff-/Ausrüstungsrascheln beim Sprinten
-    Rutschen,        // Stoff + Schleifen beim Rutschen
-    MenueKlick,      // sauberer UI-Klick
-    MenueHover,      // sehr leises UI-Überfahren
-    DurchladenZurueck,
-    DurchladenVor,
-    AtemEin,
-    AtemAus,
-    // --- M5c, Schritt 13: musikalische Akzente & Gegner-Funk/Ausrüstung ---
-    AkzentWelle,       // Welle geschafft (Analog-Synth, passend zur Menü-Musik)
-    AkzentEnde,        // Runde vorbei (Sub-Drop & dunkler Synth-Ausklang)
-    GegnerFunkKontakt, // 3D-Taktik-Funk bei Entdecken (Ammars englische Stimme, 7 Varianten)
-    GegnerFunkGranate, // 3D-Taktik-Funk bei Gegner-Granatenwurf (5 Varianten)
-    GegnerFunkKampf,   // 3D-Taktik-Funk im Gefecht (10 Varianten)
-    GegnerAusruestung, // dezentes Ausrüstungs-/Gurtklappern bei Gegner-Schritten
-    GegnerSchmerz,     // 3D-Trefferlaut am Gegner (Ammars Stimme, 8 Varianten)
-    BomberSchrei,      // Sprengläufer: „AAAAAAAA!“ (lädt optional bomber_scream_*.wav/.ogg)
-    BomberRuf,         // Sprengläufer: „FOR OUR LEADER!“ (lädt optional bomber_call_*.wav/.ogg)
-    BomberPiep,        // Sprengläufer: schnelles Zünder-Piepen direkt vor der Explosion
-    // --- Juggernaut-Spezialklänge (prozedural synthetisiert) ---
-    JuggernautSchritt, // tiefer seismischer Metall-Stampfschritt mit Nachhall
-    JuggernautAnlauf,  // bedrohlicher Warn-Ton + beschleunigender Rotary-Minigun-Anlauf
-    JuggernautHorn,    // tiefes, furchteinflößendes Kriegshorn beim Auftauchen / Erfassen
-    JuggernautSchuss,  // wuchtiger, tiefer Rotary-Minigun-Schussdruck
-    // --- Taktisches Audio-Feedback (prozedural synthetisiert) ---
-    PanzerungBruch,          // alle Panzerungsplatten gebrochen (scharfer Keramik-Crack + Splitter)
-    WellenCountdown,         // taktischer Wellen-Countdown-Tick (Sekunden 5 und 4)
-    WellenCountdownDringend, // dringender Wellen-Countdown-Tick (Sekunden 3, 2, 1)
-    // --- Alt-Referenzen für die Klangprobe (Alt vs. Neu) ---
-    AltSchuss,
-    AltSchussMp,
-    AltSchussSchrot,
-    AltSchussPistole,
-    AltHitmarker,
-    AltKopfschuss,
-    AltKill,
-    AltKopfschussKill,
-    AltSerie,
-    AltMedaille,
-    AltHerzschlag,
-    // --- Mega-Update (v9): prozedural synthetisiert in ton_ausruestung / ton_events / ton_koop_ping ---
-    // Track A (Ausrüstung & RPG)
-    SchussRpg,
-    MolotovBruch,
-    FeuerKnistern,
-    C4Kleben,
-    C4Zuender,
-    ClaymoreStellen,
-    ClaymoreKlick,
-    StimInjektion,
-    KisteAufstellen,
+    ShotSmg,
+    ShotShotgun,
+    ShotPistol,
+    ShotSmgSuppressed,    // derived from ShotSmg
+    ShotShotgunSuppressed,// derived from ShotShotgun
+    ShotPistolSuppressed, // derived from ShotPistol
+    PumpBack,
+    PumpForward,
+    ShellInsert,
+    WeaponDraw,
+    ReloadPistol,
+    // --- Sniper ---
+    ShotSniper,
+    ShotSniperSuppressed, // derived from ShotSniper
+    // --- M249 LMG & M32 GL ---
+    ShotLmg,
+    ShotLmgSuppressed,    // derived from ShotLmg
+    ShotGrenadeLauncher,  // 40mm rotary grenade launcher
+    // --- SKS DMR & AS VAL ---
+    ShotDmr,              // 7.62x39mm SKS
+    ShotDmrSuppressed,    // derived from ShotDmr
+    ShotVal,              // 9x39mm AS VAL: integral suppressor + bolt click
+    // --- 6-pack: Deagle, Revolver, AA-12, P90, Vector, Crossbow ---
+    ShotDeagle,
+    ShotDeagleSuppressed,
+    ShotRevolver,
+    ShotAa12,
+    ShotAa12Suppressed,
+    ShotP90,
+    ShotP90Suppressed,
+    ShotVector,
+    ShotVectorSuppressed,
+    ShotCrossbow,
+    // --- Layered feedback ---
+    HeadshotKill,         // crack + sub drop + metallic ching
+    Streak,               // modern streak stinger (rises in pitch per tier)
+    Medal,                // coin/badge accent + shimmer
+    Heartbeat,            // organic double chest beat
+    // --- Combat, hit, and menu sounds ---
+    HitmarkerArmor,       // hard ceramic/steel clack on armor/helmet hit
+    LevelUp,              // level-up fanfare
+    MagLow,               // metallic spring/eject click on last rounds in magazine
+    CasingBrass,          // brass casing (rifle, SMG, pistol, sniper)
+    CasingShotgun,        // shotgun shell (plastic + brass)
+    ImpactMetal,          // bullet hits metal (containers, railings, tanks)
+    ImpactWood,           // bullet hits wood (crates, pallets)
+    Ricochet,             // metallic ricochet whizz
+    BulletWhizz,          // supersonic snap/whizz near head
+    BodyFall,             // falling body impact
+    WeaponDrop,           // dropped weapon clatter
+    ClothSprint,          // subtle cloth/gear rustle while sprinting
+    Slide,                // cloth + grit while sliding
+    MenuClick,            // clean UI click
+    MenuHover,            // very quiet UI hover
+    RackBack,
+    RackForward,
+    BreatheIn,
+    BreatheOut,
+    // --- Musical stingers & enemy radio/gear ---
+    StingerWave,          // wave cleared (analog synth, matches menu music)
+    StingerEnd,           // round over (sub-drop & dark synth tail)
+    EnemyRadioContact,    // 3D tactical radio on detection (7 variants)
+    EnemyRadioGrenade,    // 3D tactical radio on enemy grenade throw (5 variants)
+    EnemyRadioCombat,     // 3D tactical radio in combat (10 variants)
+    EnemyGear,            // subtle gear/sling rattle on enemy footsteps
+    EnemyPain,            // 3D enemy hit vocal (8 variants)
+    BomberScream,         // Bomber: "AAAAAAAA!" (optional bomber_scream_*.wav/.ogg)
+    BomberCall,           // Bomber: "FOR OUR LEADER!" (optional bomber_call_*.wav/.ogg)
+    BomberBeep,           // Bomber: rapid fuse beep right before detonation
+    // --- Juggernaut special sounds (procedurally synthesized) ---
+    JuggernautStep,       // deep seismic metal stomp with reverb
+    JuggernautSpinup,     // menacing warning tone + accelerating rotary minigun spinup
+    JuggernautHorn,       // deep, intimidating war horn on spawn / aggro
+    JuggernautShot,       // heavy, deep rotary minigun shot
+    // --- Tactical audio feedback (procedurally synthesized) ---
+    ArmorBreak,           // all armor plates broken (sharp ceramic crack + shatter)
+    WaveCountdown,        // tactical wave countdown tick (seconds 5 and 4)
+    WaveCountdownUrgent,  // urgent wave countdown tick (seconds 3, 2, 1)
+    // --- Legacy references for sound test (Old vs. New) ---
+    LegacyShot,
+    LegacyShotSmg,
+    LegacyShotShotgun,
+    LegacyShotPistol,
+    LegacyHitmarker,
+    LegacyHeadshot,
+    LegacyKill,
+    LegacyHeadshotKill,
+    LegacyStreak,
+    LegacyMedal,
+    LegacyHeartbeat,
+    // --- Equipment, Events, Co-op & Ping ---
+    // Track A (Equipment & RPG)
+    ShotRpg,
+    MolotovBreak,
+    FireCrackle,
+    C4Stick,
+    C4Detonate,
+    ClaymorePlace,
+    ClaymoreClick,
+    StimInject,
+    CrateDeploy,
     // Track B (Events & Killstreaks)
-    Stromausfall,
-    StromAn,
-    UavStart,
-    UavPuls,
-    MoerserPfeifen,
-    BeuteDrop,
-    AuftragStart,
-    AuftragErfolg,
-    OverdriveAktiv,
-    // Track C (Koop & Ping)
+    Blackout,
+    PowerRestore,
+    UavLaunch,
+    UavPulse,
+    MortarWhistle,
+    LootDrop,
+    ContractStart,
+    ContractSuccess,
+    OverdriveActive,
+    // Track C (Co-op & Ping)
     PingSignal,
-    // --- Werkbank-Übergang (Taktik-Tisch: dezentes mechanisches Einrasten / Lösen) ---
-    WerkbankOeffnen,
-    WerkbankSchliessen,
-    // --- Boss-Offensive Phase 1 (28.11.2026: Pyromane, Phantom, Techniker/Pionier) ---
-    PyroFlamme,           // Pyromane: Flammenwerfer-Fauchen/-Zischen (pyro_flame.wav)
-    PyroTankExplosion,    // Pyromane: Rückentank-Bruch + Kraftstoff-Explosion (pyro_tank_explosion.wav)
-    PhantomTeleport,      // Phantom: markanter Sub-Drop + elektrischer Blink-Whoosh (phantom_teleport.wav)
-    PhantomKatanaZiehen,  // Phantom: metallisches Klingen-Ziehen „Shing!“ (phantom_katana_draw.wav)
-    PhantomKatanaHieb,    // Phantom: schneller Schwert-Hieb + harter Einschlag (phantom_katana_slash.wav)
-    SentryAufbau,         // Techniker: mechanisches Aufklappen/Einrasten einer Sentry Gun (sentry_deploy.wav)
-    SentryZiel,           // Techniker: Lock-On-Piepen bei Zielerfassung / Aggro-Wechsel (sentry_target.wav)
-    SentrySchuss,         // Techniker: kompakter Geschütz-Schuss (sentry_shot.wav)
-    DrohneExplosion,      // Techniker: elektrischer Kurzschluss + Explosion der Schutz-Drohne (drone_explosion.wav)
-    EmpExplosion,         // Techniker: EMP-Granaten-Impuls + Knistern/Abfall (emp_explosion.wav)
-    // --- Spieler-Spezialwaffe M2 Flammenwerfer ---
-    SchussFlammenwerfer,  // M2 Flammenwerfer: satter Flammenstrahl-Ausstoß (nutzt pyro_flame.wav)
-    // --- Boss-Offensive Phase 2: Kommandant VEX (prozedural synthetisiert in audio_events.cpp) ---
-    VexAnkuendigung,      // Endboss-Ankündigung: bedrohliches tiefes Boss-Horn
-    VexDuesen,            // Raketendüsen-Abstieg-Rauschen
-    VexLandung,           // Wuchtiger seismischer Aufschlag + Metall-Krachen + Sub-Bass-Stoß
-    VexPhaseWechsel,      // Phase 2: Panzerungs-Abspreng-Krachen
-    VexOverdrive,         // Phase 3: Overdrive-Reaktor-Hochfahren
-    VexLaser,             // Hochspannungs-Laser-Aufladen + schwerer Energieschuss
-    VexFackel,            // Zischen & Plopp einer roten Signalfackel
-    VexRaketen,           // 3er-Lock-On-Piep + 3 gestaffelte Schulter-Raketen-Salven
-    VexStromausfallHack,  // Digitaler Hack-Glitch + schwerer Blackout-Abfall
-    VexSchildUeberladung, // Resonanter Energie-Schild-Aufbau
-    VexSchildBruch,       // Elektrisches Splittern + Entladungs-Knall
-    VexModulZerstoert,    // Metallische Modul-Explosion + Kurzschluss-Funken
-    VexExoSprung,         // Hydraulischer Schubdüsen-Stoß + Schockwellen-Wumms
-    VexLeibwaechterRuf,   // Taktische Alarm-Sirene / Funk-Befehl für Leibwache
-    VexBesiegt,           // Kraftvolle Sieg-/Buff-Fanfare
-    PhantomShurikenWurf,  // Phantom: 3fach-Shuriken-Zisch-Wurf mit hellem Stahl-Zirpen
-    EmpKnistern,          // Techniker-EMP: dezentes elektrisches Störknistern während der Ausfallzeit
-    // --- Grundgerüst 29.11.2026: reserviert für die Feature-Gruppen (erzeugt in deren szene-Datei, z. B.
-    //     erzeugeTrackKlangFeldNeu; Lautstärke/Reichweite in audio.cpp PLAENE). Ohne Klang bleibt es still.
-    SanitaeterAufstellen, // Gruppe „feld“
-    SanitaeterSummen,
-    SpezialMagazinLaden,
-    SpezialMagazinSchuss,
-    AdrenalinAufstehen,
-    StoerImpulsUeberflug, // Gruppe „luftschlag“
-    StoerImpulsWelle,
-    NapalmAnflug,
-    NapalmEinschlag,
-    NapalmBrennen,
-    SpielerSentryAufbau,  // Gruppe „geschuetz“
-    SpielerSentrySchuss,
-    SpielerSentryKaputt,
-    JaegerDrohneStart,
-    JaegerDrohneSurren,
-    JaegerDrohneExplosion,
-    AnzugAn,              // Gruppe „juggernaut“
-    AnzugAus,
-    AnzugSchritt,
-    MinigunAnlauf,
-    MinigunSchuss,
-    MinigunAuslauf,
-    MinigunLeer,
-    // --- Eigene Boss-Stimmen (30.11.2026: 4 Mini-Bosse + Kommandant VEX, 33 WAVs) ---
+    // --- Workbench transition (tactical table: subtle mechanical latch / release) ---
+    WorkbenchOpen,
+    WorkbenchClose,
+    // --- Phase-1 Bosses (Pyro, Phantom, Technician) ---
+    PyroFlame,            // Pyro: flamethrower roar/hiss (pyro_flame.wav)
+    PyroTankExplosion,    // Pyro: back-tank rupture + fuel explosion (pyro_tank_explosion.wav)
+    PhantomTeleport,      // Phantom: sub-drop + electric blink whoosh (phantom_teleport.wav)
+    PhantomKatanaDraw,    // Phantom: metallic blade draw "Shing!" (phantom_katana_draw.wav)
+    PhantomKatanaSlash,   // Phantom: fast sword slash + hard impact (phantom_katana_slash.wav)
+    SentryDeploy,         // Technician: mechanical sentry gun unfold/latch (sentry_deploy.wav)
+    SentryTarget,         // Technician: lock-on beep on target acquisition / aggro switch (sentry_target.wav)
+    SentryShot,           // Technician: compact turret shot (sentry_shot.wav)
+    DroneExplosion,       // Technician: short-circuit + shield drone explosion (drone_explosion.wav)
+    EmpExplosion,         // Technician: EMP grenade pulse + crackle/dropoff (emp_explosion.wav)
+    // --- Player special weapon M2 Flamethrower ---
+    ShotFlamethrower,     // M2 Flamethrower: heavy flame jet (uses pyro_flame.wav)
+    // --- Phase-2 Boss: Commander VEX (procedurally synthesized in audio_events.cpp) ---
+    VexAnnounce,          // Final boss announcement: menacing deep boss horn
+    VexThrusters,         // Rocket thruster descent roar
+    VexLanding,           // Heavy seismic impact + metal crash + sub-bass thump
+    VexPhaseChange,       // Phase 2: armor-shedding crash
+    VexOverdrive,         // Phase 3: overdrive reactor spinup
+    VexLaser,             // High-voltage laser charge + heavy energy shot
+    VexFlare,             // Hiss & pop of a red signal flare
+    VexRockets,           // Triple lock-on beep + 3 staggered shoulder rocket salvos
+    VexBlackoutHack,      // Digital hack glitch + heavy blackout power-down
+    VexShieldOverload,    // Resonant energy shield buildup
+    VexShieldBreak,       // Electric shatter + discharge bang
+    VexModuleDestroyed,   // Metallic module explosion + short-circuit sparks
+    VexExoJump,           // Hydraulic thruster burst + shockwave thump
+    VexBodyguardCall,     // Tactical alarm siren / radio command for bodyguards
+    VexDefeated,          // Powerful victory/buff fanfare
+    PhantomShurikenThrow, // Phantom: triple shuriken hiss throw with bright steel chirp
+    EmpCrackle,           // Technician EMP: subtle electric interference crackle during downtime
+    // --- Field Upgrades & Killstreaks ---
+    MedicDeploy,          // Group "field"
+    MedicHum,
+    SpecialMagLoad,
+    SpecialMagShot,
+    AdrenalineStandUp,
+    JammerFlyover,        // Group "airstrike"
+    JammerWave,
+    NapalmApproach,
+    NapalmImpact,
+    NapalmBurn,
+    PlayerSentryDeploy,   // Group "turret"
+    PlayerSentryShot,
+    PlayerSentryBreak,
+    HunterDroneLaunch,
+    HunterDroneWhir,
+    HunterDroneExplosion,
+    SuitEquip,            // Group "juggernaut"
+    SuitUnequip,
+    SuitStep,
+    MinigunSpinup,
+    MinigunShot,
+    MinigunSpindown,
+    MinigunEmpty,
+    // --- Dedicated Boss Voices (4 mini-bosses + Commander VEX, 33 WAVs) ---
     BossJuggernautSpawn,
     BossJuggernautMinigun,
-    BossJuggernautKampf,
-    BossJuggernautHelm,
-    BossJuggernautTod,
+    BossJuggernautCombat,
+    BossJuggernautHelmet,
+    BossJuggernautDeath,
     BossPyroSpawn,
-    BossPyroFlamme,
-    BossPyroGranate,
+    BossPyroFlame,
+    BossPyroGrenade,
     BossPyroTank,
-    BossPyroTod,
+    BossPyroDeath,
     BossPhantomSpawn,
     BossPhantomTeleport,
     BossPhantomKatana,
-    BossPhantomKampf,
-    BossPhantomTod,
-    BossTechnikerSpawn,
-    BossTechnikerSentry,
-    BossTechnikerEmp,
-    BossTechnikerDrohne,
-    BossTechnikerTod,
-    BossVexLandung,
+    BossPhantomCombat,
+    BossPhantomDeath,
+    BossTechnicianSpawn,
+    BossTechnicianSentry,
+    BossTechnicianEmp,
+    BossTechnicianDrone,
+    BossTechnicianDeath,
+    BossVexLanding,
     BossVexLaser,
     BossVexPhase2,
-    BossVexRaketen,
-    BossVexSchild,
-    BossVexStromausfall,
+    BossVexRockets,
+    BossVexShield,
+    BossVexBlackout,
     BossVexPhase3,
-    BossVexLeibwaechter,
-    BossVexModul,
-    BossVexTod,
-    ANZAHL,
+    BossVexBodyguards,
+    BossVexModule,
+    BossVexDeath,
+    COUNT,
 };
 
-// Tonhöhe des Serien-Tons: mit jeder Stufe einen Ganzton höher (Doppel-Kill = 1), ab der sechsten Stufe gleich.
-float serienTonhoehe(int kills);
+// Pitch of the streak sound: rises by one whole tone per tier (double kill = 1), capped from tier 6 onward.
+float streakPitch(int kills);
 
-struct TonStatus {
-    bool laeuft = false;
-    std::string geraet;       // Name des Ausgabegeräts
-    int abtastrate = 0;       // Hz
-    double pufferMs = 0.0;    // Größe eines Ausgabe-Puffers = grobe Verzögerung
-    int dateienGeladen = 0;
-    int dateienFehlen = 0;
-    std::string fehlendeDatei; // erste Datei, die nicht geladen werden konnte
-    int klaengeGestartet = 0; // alle Klänge zusammen
-    int toeneGestartet = 0;   // nur Testtöne
-    int toeneZuEnde = 0;      // Testtöne, die wirklich bis zum Ende liefen
-    bool daempfungBereit = false; // M5a/M5c: Verteiler und Tiefpass angelegt und verbunden
-    int stimmenAmVerteiler = 0;   // Stimmen der Welt auf dem klaren Weg
-    int stimmenDirekt = 0;        // Stimmen der Treffer-/Menü-Gruppen (bleiben klar)
-    // --- M5c, Schritt 11: Hall, Begrenzer, Dämpfung hinter Wänden, gemessene Lautheit ---
-    bool hallBereit = false;
-    bool begrenzerBereit = false;
-    int stimmenDumpf = 0;         // Stimmen auf dem dumpfen Weg (hinter Wänden / fern)
-    int klaengeVerdeckt = 0;      // 3D-Klänge, die hinter einer Wand gedämpft gespielt wurden
-    int klaengeFern = 0;          // 3D-Klänge über 28 m (dumpfer + mehr Hall)
-    float hallAnteil = 0.0f;      // aktuell eingestellter Hall-Send (0..1)
-    float hallRmsDb = -100.0f;    // gemessene aktive Lautheit des Hall-Ausgangs (dBFS)
-    float spitzeVorBegrenzer = 0.0f;  // höchster Pegel vor dem Begrenzer
-    float spitzeNachBegrenzer = 0.0f; // höchster Pegel am Ausgang (muss unter 1.0 bleiben)
-    float aktuellerPegel = 0.0f;      // momentaner Ausgangspegel für die Klangprobe
-    int begrenzerEingriffe = 0;       // wie oft der Begrenzer Übersteuern abgefangen hat
-    float gruppenRmsDb[static_cast<int>(KlangGruppe::ANZAHL)] = {-100.0f, -100.0f, -100.0f, -100.0f};
-    // --- M5c, Schritt 13: Umgebung (nie Stille) & Menü-/Werkbank-Musik ---
-    bool umgebungBereit = false;
-    bool musikBereit = false;
-    float umgebungPegel[3] = {0.0f, 0.0f, 0.0f}; // Wind, Industrie, Halle (0..1)
-    bool musikAktiv = false;
+struct AudioStatus {
+    bool running = false;
+    std::string device;       // output device name
+    int sampleRate = 0;       // Hz
+    double bufferMs = 0.0;    // size of one output buffer = approximate latency
+    int filesLoaded = 0;
+    int filesMissing = 0;
+    std::string missingFile;  // first file that could not be loaded
+    int soundsStarted = 0;    // all sounds combined
+    int tonesStarted = 0;     // test tones only
+    int tonesFinished = 0;    // test tones that actually played to completion
+    bool muffleReady = false; // splitter and lowpass created and connected
+    int voicesClear = 0;      // world voices on the clear path
+    int voicesDirect = 0;     // hit/menu group voices (always clear)
+    // --- Reverb, limiter, wall occlusion, measured loudness ---
+    bool reverbReady = false;
+    bool limiterReady = false;
+    int voicesMuffled = 0;        // voices on the muffled path (behind walls / distant)
+    int soundsOccluded = 0;       // 3D sounds played muffled behind a wall
+    int soundsDistant = 0;        // 3D sounds beyond 28 m (muffled + more reverb)
+    float reverbAmount = 0.0f;    // currently configured reverb send (0..1)
+    float reverbRmsDb = -100.0f;  // measured active loudness of reverb output (dBFS)
+    float peakPreLimiter = 0.0f;  // highest level before limiter
+    float peakPostLimiter = 0.0f; // highest level at output (must stay below 1.0)
+    float currentLevel = 0.0f;    // instantaneous output level for sound test
+    int limiterEngagements = 0;   // how often the limiter prevented clipping
+    float groupRmsDb[static_cast<int>(SoundGroup::COUNT)] = {-100.0f, -100.0f, -100.0f, -100.0f};
+    // --- Ambient (never silent) & menu/workbench music ---
+    bool ambientReady = false;
+    bool musicReady = false;
+    float ambientLevels[3] = {0.0f, 0.0f, 0.0f}; // wind, industrial, hall (0..1)
+    bool musicActive = false;
 };
 
-class Ton {
+class Audio {
 public:
-    Ton();
-    ~Ton();
-    Ton(const Ton&) = delete;
-    Ton& operator=(const Ton&) = delete;
+    Audio();
+    ~Audio();
+    Audio(const Audio&) = delete;
+    Audio& operator=(const Audio&) = delete;
 
-    // soundOrdner: Ordner mit den Sound-Dateien (leer = nur erzeugte Töne).
-    // geraetName: leer = Systemstandard, sonst exakter Name eines Ausgabegeräts (M5d, Schritt 15.4).
-    bool starte(const std::string& soundOrdner, std::string* fehler, const std::string& geraetName = {});
-    // Wechselt das Ausgabegerät im laufenden Betrieb (behält Lautstärken, Hall, Umgebung und Musik).
-    bool wechsleGeraet(const std::string& geraetName, std::string* fehler);
-    void beende();
+    // soundDir: directory with sound files (empty = synthesized tones only).
+    // deviceName: empty = system default, otherwise exact name of an output device.
+    bool start(const std::string& soundDir, std::string* error, const std::string& deviceName = {});
+    // Switches the output device at runtime (preserves volumes, reverb, ambient, and music).
+    bool switchDevice(const std::string& deviceName, std::string* error);
+    void shutdown();
 
-    // Alle verfügbaren Wiedergabegeräte (Kopfhörer, Boxen ...).
-    static std::vector<std::string> ausgabeGeraete();
+    // All available playback devices (headphones, speakers ...).
+    static std::vector<std::string> outputDevices();
 
-    // Wo der Spieler ist und wohin er schaut (für Richtung und Entfernung).
-    void setzeHoerer(Vec3 ort, Vec3 blick);
-    // Gesamtlautstärke, 0 bis 1.
-    void setzeLautstaerke(float lautstaerke);
-    // Stummschalten ohne die eingestellte Lautstärke zu vergessen (z. B. Stumm im Hintergrund nach Alt-Tab).
-    void setzeStumm(bool stumm);
-    // Getrennte Lautstärken für die vier Klang-Gruppen (M5c, Schritt 11), je 0 bis 1.
-    void setzeGruppenLautstaerken(float effekte, float treffer, float musik, float menue);
-    // Gedämpfter Ton bei wenig Gesundheit (M5a, Schritt 6): 0 = klar, 1 = am dumpfsten.
-    void setzeDaempfung(float anteil);
-    // Raum-Hall (M5c, Schritt 11): 0 = trocken (Freifläche), ~0.24 Containerhof, ~0.50 große Halle.
-    void setzeHall(float anteil);
-    // Nahtlose Umgebungs-Loops (M5c, Schritt 13): Anteile 0..1 für Wind, Industrie-Brummen, Hallen-Grundton.
-    void setzeUmgebung(float wind, float industrie, float halle);
-    // Menü-/Werkbank-Musik (M5c, Schritt 13): aktiv = true blendet weich ein, false aus (im Gefecht immer aus).
-    void setzeMusik(bool aktiv);
-    // Pro Bild aufrufen: führt Ducking (wichtige Töne gehen nicht unter), Live-Pegel und Umgebung/Musik sanft nach.
-    void aktualisiere(float deltaSek);
-    // Setzt Spitzenpegel- und RMS-Messung zurück (für gezielte Messläufe).
-    void zuruecksetzeMessung();
+    // Where the player is and where they are looking (for direction and distance).
+    void setListener(Vec3 pos, Vec3 look);
+    // Master volume, 0 to 1.
+    void setVolume(float volume);
+    // Mute without forgetting the configured volume (e.g. mute in background after Alt-Tab).
+    void setMuted(bool muted);
+    // Separate volumes for the four sound groups, each 0 to 1.
+    void setGroupVolumes(float sfx, float hits, float music, float menu);
+    // Muffled sound at low health: 0 = clear, 1 = most muffled.
+    void setMuffle(float amount);
+    // Room reverb: 0 = dry (open yard), ~0.24 container yard, ~0.50 large hall.
+    void setReverb(float amount);
+    // Seamless ambient loops: amounts 0..1 for wind, industrial hum, hall rumble.
+    void setAmbient(float wind, float industrial, float hall);
+    // Menu/workbench music: active = true fades in smoothly, false fades out (always off in combat).
+    void setMusic(bool active);
+    // Call per frame: smoothly updates ducking (important sounds stay audible), live meters, and ambient/music.
+    void update(float deltaSec);
+    // Resets peak and RMS meters (for targeted measurement runs).
+    void resetMeters();
 
-    // Spielt einen Klang. ort == nullptr: ohne Richtung (z. B. eigene Waffe, Treffer-Töne).
-    // verdeckt == true (M5c): zwischen Hörer und Ort liegt eine Wand -> dumpfer und leiser.
-    void spiele(Klang klang, const Vec3* ort = nullptr, float lautstaerke = 1.0f, float tonhoehe = 1.0f,
-                float verzoegerung = 0.0f, bool verdeckt = false);
+    // Plays a sound. pos == nullptr: non-directional (e.g. own weapon, hitmarker sounds).
+    // occluded == true: wall between listener and pos -> muffled and quieter.
+    void play(SoundId sound, const Vec3* pos = nullptr, float volume = 1.0f, float pitch = 1.0f,
+              float delay = 0.0f, bool occluded = false);
 
-    TonStatus status();
+    AudioStatus status();
 
-    // Schreibt die erzeugten Anzeige-Töne als WAV-Dateien (M5a, Schritt 6; Alt-Varianten bleiben erhalten).
-    static int schreibeErzeugteKlaenge(const std::string& ordner);
+    // Writes the synthesized HUD sounds as WAV files (legacy variants preserved).
+    static int writeGeneratedSounds(const std::string& dir);
 
 private:
-    struct Innen;
-    Innen* innen_ = nullptr;
+    struct Impl;
+    Impl* impl_ = nullptr;
 };
 
 } // namespace milly

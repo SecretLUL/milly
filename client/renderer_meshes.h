@@ -1,4 +1,4 @@
-// Prozedurale Grundformen-Meshes für den Renderer (Zylinder, Keil, abgefaster Quader, Kegel, Lichtkegel).
+// Procedural primitive meshes for the renderer (cylinder, wedge, beveled box, cone, light cone).
 #pragma once
 
 #include "core/math.h"
@@ -7,19 +7,19 @@
 
 namespace milly {
 
-// Zylinder entlang Y (Durchmesser 1, Höhe 1): weiche Mantel-Normalen, scharfe Deckel.
-Mesh erzeugeZylinder(int seiten);
+// Cylinder along Y (diameter 1, height 1): smooth side normals, sharp caps.
+Mesh createCylinderMesh(int sides);
 
-// Keil (Dreiecksprisma): Boden y=-0.5, Rückwand z=+0.5, Schräge von (y=-0.5, z=-0.5) nach (y=+0.5, z=+0.5).
-Mesh erzeugeKeil();
+// Wedge (triangular prism): bottom y=-0.5, back z=+0.5, slope from (y=-0.5, z=-0.5) to (y=+0.5, z=+0.5).
+Mesh createWedgeMesh();
 
-// Abgefaster Quader [-0.5, 0.5]^3 mit Fase f: 6 Hauptflächen, 12 Kanten-Fasen, 8 Ecken-Dreiecke.
-Mesh erzeugeFase(float f);
+// Beveled box [-0.5, 0.5]^3 with bevel f: 6 main faces, 12 edge bevels, 8 corner triangles.
+Mesh createBevelMesh(float f);
 
-// Geschlossener Kegel oder Kegelstumpf entlang Y im Einheitsraum [-0.5 .. +0.5]^3.
-Mesh erzeugeKegelForm(int seiten, float obenRadius);
+// Closed cone or frustum along Y in unit space [-0.5 .. +0.5]^3.
+Mesh createConeShapeMesh(int sides, float topRadius);
 
-// Offener Kegelstumpf entlang +Z (z = 0 bis z = 1) für volumetrische Lichtkegel.
-Mesh erzeugeKegel(int seiten);
+// Open frustum along +Z (z = 0 to z = 1) for volumetric light cones.
+Mesh createConeMesh(int sides);
 
 } // namespace milly

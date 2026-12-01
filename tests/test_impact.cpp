@@ -1,6 +1,6 @@
-// Tests fuer die Einschlag-Ereignisse (M5a): Der Spielkern meldet, wo und wie eine Kugel
-// eine Flaeche trifft und wo sie hinter einer durchschlagenen Wand wieder austritt.
-// Daraus macht die Darstellung Einschussloecher, Staub und Funken.
+// Tests for impact events (M5a): the game core reports where and how a bullet
+// hits a surface and where it exits behind a penetrated wall.
+// The renderer uses this for bullet holes, dust, and sparks.
 #include <doctest/doctest.h>
 
 #include "helpers.h"
@@ -10,134 +10,134 @@
 #include <vector>
 
 using namespace milly;
-using namespace testhilfe;
+using namespace test_helpers;
 
 namespace {
 
-std::shared_ptr<const Werte> ohneSoldaten() {
-    Werte werte = *ladeTestWerte();
-    werte.soldat.anzahl = 0;
-    return std::make_shared<const Werte>(werte);
+std::shared_ptr<const Values> noSoldiers() {
+    Values values = *loadTestValues();
+    values.soldier.count = 0;
+    return std::make_shared<const Values>(values);
 }
 
-Bau bauMitTeil(const Werte& werte, const char* id) {
-    Bau bau;
-    const AttachmentWerte* a = findeAttachment(werte, id, WaffenKlasse::Sturmgewehr);
+Build buildWithPart(const Values& values, const char* id) {
+    Build build;
+    const AttachmentValues* a = findAttachment(values, id, WeaponClass::AssaultRifle);
     REQUIRE(a != nullptr);
-    bau.in(a->slot) = id;
-    return bau;
+    build.in(a->slot) = id;
+    return build;
 }
 
-// Zielt aus dem Visier auf den Punkt, schiesst einmal und liefert die Ereignisse dieses Takts.
-std::vector<Ereignis> schuss(Spiel& spiel, Vec3 punkt) {
-    const Blick blick = zieleAuf(spiel, punkt);
-    laufe(spiel, TASTE_ZIELEN, sekunden(spiel.waffe().zielzeit) + 3, blick.gier, blick.neigung);
-    spiel.schritt({TASTE_ZIELEN | TASTE_FEUERN, blick.gier, blick.neigung});
-    return spiel.ereignisse();
+// Aims down sights at the point, fires once, and returns the events of that tick.
+std::vector<Event> shootAt(Game& game, Vec3 point) {
+    const AimAngles aim = aimAt(game, point);
+    runTicks(game, BTN_AIM, seconds(game.weapon().adsTime) + 3, aim.yaw, aim.pitch);
+    game.step({BTN_AIM | BTN_FIRE, aim.yaw, aim.pitch});
+    return game.events();
 }
 
-std::vector<Ereignis> nur(const std::vector<Ereignis>& alle, EreignisArt art) {
-    std::vector<Ereignis> treffer;
-    for (const Ereignis& e : alle) {
-        if (e.art == art) treffer.push_back(e);
+std::vector<Event> filterEvents(const std::vector<Event>& all, EventKind kind) {
+    std::vector<Event> hits;
+    for (const Event& e : all) {
+        if (e.kind == kind) hits.push_back(e);
     }
-    return treffer;
+    return hits;
 }
 
 } // namespace
 
-TEST_CASE("Einschlag: meldet die getroffene Flaeche und die Flugrichtung der Kugel") {
-    const auto werte = ohneSoldaten();
-    Karte karte = baueLeereKarte();
-    // Wand 10 m vor dem Spieler (er schaut nach +Z), Vorderseite bei z = 9,75.
-    karte.bloecke.push_back(wand({0.0f, 2.0f, 10.0f}, {6.0f, 4.0f, 0.5f}));
-    Spiel spiel(karte, werte, 1);
+TEST_CASE("Impact: reports the hit surface and the bullet travel direction") {
+    const auto values = noSoldiers();
+    Map map = buildEmptyMap();
+    // Wall 10 m in front of the player (facing +Z), front face at z = 9.75.
+    map.blocks.push_back(wall({0.0f, 2.0f, 10.0f}, {6.0f, 4.0f, 0.5f}));
+    Game game(map, values, 1);
 
-    const std::vector<Ereignis> einschlaege = nur(schuss(spiel, {0.0f, 1.6f, 10.0f}), EreignisArt::Einschlag);
-    REQUIRE(einschlaege.size() == 1);
-    const Ereignis& e = einschlaege[0];
-    CHECK(e.ort.z == doctest::Approx(9.75f).epsilon(0.002));
-    // Die Normale zeigt aus der Wand heraus, zum Schuetzen hin.
-    CHECK(e.normale.z == doctest::Approx(-1.0f).epsilon(0.01));
-    CHECK(std::fabs(e.normale.x) < 0.01f);
-    CHECK(std::fabs(e.normale.y) < 0.01f);
-    // Die Kugel fliegt nach +Z.
-    CHECK(e.richtung.z > 0.99f);
-    CHECK(laenge(e.richtung) == doctest::Approx(1.0f).epsilon(0.001));
-    // Die Wand haelt die Kugel auf: kein Austrittsloch.
-    CHECK(nur(spiel.ereignisse(), EreignisArt::Austritt).empty());
+    const std::vector<Event> impacts = filterEvents(shootAt(game, {0.0f, 1.6f, 10.0f}), EventKind::Impact);
+    REQUIRE(impacts.size() == 1);
+    const Event& e = impacts[0];
+    CHECK(e.pos.z == doctest::Approx(9.75f).epsilon(0.002));
+    // The normal points out of the wall, toward the shooter.
+    CHECK(e.normal.z == doctest::Approx(-1.0f).epsilon(0.01));
+    CHECK(std::fabs(e.normal.x) < 0.01f);
+    CHECK(std::fabs(e.normal.y) < 0.01f);
+    // The bullet travels toward +Z.
+    CHECK(e.direction.z > 0.99f);
+    CHECK(length(e.direction) == doctest::Approx(1.0f).epsilon(0.001));
+    // The wall stops the bullet: no exit hole.
+    CHECK(filterEvents(game.events(), EventKind::ExitHole).empty());
 }
 
-TEST_CASE("Einschlag: eine durchschlagene Wand meldet auch das Austrittsloch auf der Rueckseite") {
-    const auto werte = ohneSoldaten();
-    const float dicke = schiessstand::DUENNE_WAND;
-    Karte karte = baueLeereKarte();
-    karte.bloecke.push_back(wand({0.0f, 1.5f, 10.0f}, {4.0f, 3.0f, dicke}));
+TEST_CASE("Impact: a penetrated wall also reports the exit hole on the back side") {
+    const auto values = noSoldiers();
+    const float thickness = range::THIN_WALL;
+    Map map = buildEmptyMap();
+    map.blocks.push_back(wall({0.0f, 1.5f, 10.0f}, {4.0f, 3.0f, thickness}));
 
-    // Panzerbrechende Munition schlaegt die duenne Wand durch.
-    Spiel spiel(karte, werte, 1, bauMitTeil(*werte, "armor_piercing"));
-    REQUIRE(spiel.waffe().durchschlag >= dicke);
-    const std::vector<Ereignis> alle = schuss(spiel, {0.0f, 1.6f, 10.0f});
-    const std::vector<Ereignis> ein = nur(alle, EreignisArt::Einschlag);
-    const std::vector<Ereignis> aus = nur(alle, EreignisArt::Austritt);
-    // Hinter der Wand fliegt die Kugel weiter (bis in den Boden): Der erste Einschlag ist die Wand.
-    REQUIRE(!ein.empty());
-    REQUIRE(aus.size() == 1);
-    CHECK(ein[0].ort.z == doctest::Approx(10.0f - 0.5f * dicke).epsilon(0.002));
-    CHECK(aus[0].ort.z == doctest::Approx(10.0f + 0.5f * dicke).epsilon(0.002));
-    CHECK(aus[0].richtung.z > 0.99f);
-    // Gleiche Stelle der Wand, nur auf der anderen Seite.
-    CHECK(aus[0].ort.x == doctest::Approx(ein[0].ort.x).epsilon(0.01));
-    CHECK(aus[0].ort.y == doctest::Approx(ein[0].ort.y).epsilon(0.01));
+    // Armor-piercing ammo penetrates the thin wall.
+    Game game(map, values, 1, buildWithPart(*values, "armor_piercing"));
+    REQUIRE(game.weapon().penetration >= thickness);
+    const std::vector<Event> all = shootAt(game, {0.0f, 1.6f, 10.0f});
+    const std::vector<Event> imp = filterEvents(all, EventKind::Impact);
+    const std::vector<Event> exit = filterEvents(all, EventKind::ExitHole);
+    // Behind the wall the bullet continues (until hitting the ground): the first impact is the wall.
+    REQUIRE(!imp.empty());
+    REQUIRE(exit.size() == 1);
+    CHECK(imp[0].pos.z == doctest::Approx(10.0f - 0.5f * thickness).epsilon(0.002));
+    CHECK(exit[0].pos.z == doctest::Approx(10.0f + 0.5f * thickness).epsilon(0.002));
+    CHECK(exit[0].direction.z > 0.99f);
+    // Same spot on the wall, just on the opposite side.
+    CHECK(exit[0].pos.x == doctest::Approx(imp[0].pos.x).epsilon(0.01));
+    CHECK(exit[0].pos.y == doctest::Approx(imp[0].pos.y).epsilon(0.01));
 
-    // Normale Munition: Die duenne Wand haelt, also kein Austrittsloch.
-    Spiel normal(karte, werte, 1);
-    const std::vector<Ereignis> alleNormal = schuss(normal, {0.0f, 1.6f, 10.0f});
-    CHECK(nur(alleNormal, EreignisArt::Einschlag).size() == 1);
-    CHECK(nur(alleNormal, EreignisArt::Austritt).empty());
+    // Normal ammo: the thin wall stops it, so no exit hole.
+    Game normal(map, values, 1);
+    const std::vector<Event> allNormal = shootAt(normal, {0.0f, 1.6f, 10.0f});
+    CHECK(filterEvents(allNormal, EventKind::Impact).size() == 1);
+    CHECK(filterEvents(allNormal, EventKind::ExitHole).empty());
 }
 
-TEST_CASE("Gelaender: Kugeln und Laser fliegen durch, aber der Spieler bleibt gestoppt und kann klettern") {
-    const auto werte = ohneSoldaten();
-    Karte karte = baueLeereKarte();
-    // Offenes Gelaender bei z = 3 m (1 m hoch, 8 cm dick) und dahinter eine feste Wand bei z = 10 m.
-    Block gelaender;
-    gelaender.mitte = {0.0f, 0.5f, 3.0f};
-    gelaender.groesse = {6.0f, 1.0f, 0.08f};
-    gelaender.art = BlockArt::Gelaender;
-    karte.bloecke.push_back(gelaender);
-    karte.bloecke.push_back(wand({0.0f, 2.0f, 10.0f}, {6.0f, 4.0f, 0.5f}));
+TEST_CASE("Railing: bullets and lasers pass through, but the player is stopped and can mantle") {
+    const auto values = noSoldiers();
+    Map map = buildEmptyMap();
+    // Open railing at z = 3 m (1 m high, 8 cm thick) and a solid wall behind it at z = 10 m.
+    Block railing;
+    railing.center = {0.0f, 0.5f, 3.0f};
+    railing.size = {6.0f, 1.0f, 0.08f};
+    railing.kind = BlockKind::Railing;
+    map.blocks.push_back(railing);
+    map.blocks.push_back(wall({0.0f, 2.0f, 10.0f}, {6.0f, 4.0f, 0.5f}));
 
-    // 1. Schuss mit Laser schraeg durch das Gelaender (auf y = 0,5 m am Gelaender) trifft erst die Wand dahinter.
-    Spiel spiel(karte, werte, 1, bauMitTeil(*werte, "laser"));
-    const std::vector<Ereignis> einschlaege = nur(schuss(spiel, {0.0f, 0.5f, 3.0f}), EreignisArt::Einschlag);
-    REQUIRE(einschlaege.size() == 1);
-    CHECK(einschlaege[0].ort.z > 4.0f);
-    CHECK(spiel.zustand().waffe.laserAn);
-    CHECK(spiel.zustand().waffe.laserEnde.z > 4.0f);
+    // 1. Shot with laser angled through the railing (at y = 0.5 m on the railing) hits the wall behind it.
+    Game game(map, values, 1, buildWithPart(*values, "laser"));
+    const std::vector<Event> impacts = filterEvents(shootAt(game, {0.0f, 0.5f, 3.0f}), EventKind::Impact);
+    REQUIRE(impacts.size() == 1);
+    CHECK(impacts[0].pos.z > 4.0f);
+    CHECK(game.state().weapon.laserOn);
+    CHECK(game.state().weapon.laserEnd.z > 4.0f);
 
-    // 2. Laufender Spieler stoesst weiter am Gelaender an und faellt nicht hindurch.
-    Spiel laeufer(karte, werte, 1);
-    laufe(laeufer, TASTE_VOR, sekunden(2.0f), 0.0f, 0.0f);
-    CHECK(laeufer.zustand().spieler.ort.z < 2.96f);
+    // 2. Running player still collides with the railing and does not fall through.
+    Game runner(map, values, 1);
+    runTicks(runner, BTN_FORWARD, seconds(2.0f), 0.0f, 0.0f);
+    CHECK(runner.state().player.pos.z < 2.96f);
 
-    // 3. Klettern auf das Gelaender (aus kurzem Anlauf-Abstand davor) funktioniert weiter.
-    Karte kletterKarte = karte;
-    kletterKarte.spielerStart = {0.0f, 0.0f, 2.45f};
-    Spiel kletterer(kletterKarte, werte, 1);
-    laufe(kletterer, 0, 2);
-    kletterer.schritt({TASTE_VOR | TASTE_SPRINGEN, 0.0f, 0.0f});
-    CHECK(kletterer.zustand().spieler.klettert);
+    // 3. Mantling onto the railing (from a short distance in front) still works.
+    Map mantleMap = map;
+    mantleMap.playerSpawn = {0.0f, 0.0f, 2.45f};
+    Game mantler(mantleMap, values, 1);
+    runTicks(mantler, 0, 2);
+    mantler.step({BTN_FORWARD | BTN_JUMP, 0.0f, 0.0f});
+    CHECK(mantler.state().player.mantling);
 
-    // 4. Echte Rohrbruecke auf dem Industriegelaende: Schuss und Laser durch das Sued-Gelaender
-    //    (z = -26,25 m, y = 5,2..6,2 m) bleiben nicht am Gelaender haengen, sondern fliegen frei in den Hof.
-    Karte brueckenKarte = baueIndustriegelaende();
-    brueckenKarte.spielerStart = {22.0f, 5.2f, -27.0f};
-    brueckenKarte.spielerStartGier = 0.0f;
-    Spiel industrie(brueckenKarte, werte, 1, bauMitTeil(*werte, "laser"));
-    const std::vector<Ereignis> brueckeEin = nur(schuss(industrie, {22.0f, 6.0f, -26.25f}), EreignisArt::Einschlag);
-    REQUIRE(brueckeEin.size() == 1);
-    CHECK(brueckeEin[0].ort.z > -25.0f);
-    CHECK(industrie.zustand().waffe.laserAn);
-    CHECK(industrie.zustand().waffe.laserEnde.z > -25.0f);
+    // 4. Real pipe bridge on the industrial map: shot and laser through the south railing
+    //    (z = -26.25 m, y = 5.2..6.2 m) do not stop on the railing, but fly freely into the yard.
+    Map bridgeMap = buildIndustrialMap();
+    bridgeMap.playerSpawn = {22.0f, 5.2f, -27.0f};
+    bridgeMap.playerSpawnYaw = 0.0f;
+    Game industrial(bridgeMap, values, 1, buildWithPart(*values, "laser"));
+    const std::vector<Event> bridgeImpacts = filterEvents(shootAt(industrial, {22.0f, 6.0f, -26.25f}), EventKind::Impact);
+    REQUIRE(bridgeImpacts.size() == 1);
+    CHECK(bridgeImpacts[0].pos.z > -25.0f);
+    CHECK(industrial.state().weapon.laserOn);
+    CHECK(industrial.state().weapon.laserEnd.z > -25.0f);
 }

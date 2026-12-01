@@ -1,53 +1,53 @@
-// Das eigene Aussehen aller Menüs (M5d, Schritt 14): Farben, Schrift und ein paar Bausteine
-// (Knopf mit abgeschrägter Ecke, Tafel, Überschrift), gebaut auf Dear ImGui.
-// Ein Akzent (Bernstein, Eisblau oder Signalrot) zieht sich durch alle Menüs.
+// Custom look & feel for all menus: colors, typography, and building blocks
+// (chamfered button, panel, heading) built on Dear ImGui.
+// A single accent color (Amber, Ice Blue, or Signal Red) unifies all menus.
 #pragma once
 
 #include <imgui.h>
 
 namespace milly {
 
-inline constexpr int AKZENT_ANZAHL = 3;
-// Die Akzentfarbe als 0xRRGGBB (für Stellen ohne ImGui, z. B. das Ladebild und die Anzeige in der Runde).
-unsigned int akzentRgb(int akzent);
+inline constexpr int ACCENT_COUNT = 3;
+// Accent color as 0xRRGGBB (for non-ImGui places such as the loading screen and HUD).
+unsigned int accentRgb(int accent);
 
-struct Stil {
-    float mass = 1.0f;     // 1.0 bei 1080 Pixeln Fensterhöhe
-    float schrift = 21.0f; // Grundgröße der Schrift in Pixeln
-    ImFont* normal = nullptr;
-    ImFont* fett = nullptr;
-    ImVec4 akzent, akzentHell, akzentDunkel;
-    ImVec4 grund;   // Hintergrund der Fenster
-    ImVec4 flaeche; // Knöpfe und Felder
-    ImVec4 linie;   // dünne Ränder und Trennlinien
-    ImVec4 text, blass;
-    ImVec4 gut, schlecht, warnung;
+struct Style {
+    float scale = 1.0f;     // 1.0 at 1080p window height
+    float fontSize = 21.0f; // base font size in pixels
+    ImFont* regular = nullptr;
+    ImFont* bold = nullptr;
+    ImVec4 accent, accentLight, accentDark;
+    ImVec4 bg;      // window background
+    ImVec4 surface; // buttons and fields
+    ImVec4 line;    // thin borders and dividers
+    ImVec4 text, muted;
+    ImVec4 good, bad, warning;
 };
-const Stil& stil();
+const Style& style();
 
-// Lädt die Schriften (zwischen rlImGuiBeginInitImGui und rlImGuiEndInitImGui aufrufen).
-void ladeStilSchriften(int schriftKandidat, float mass);
-// Setzt Farben, Abstände und Rundungen. Darf jederzeit wieder aufgerufen werden (Akzent wechseln).
-void wendeStilAn(int akzent, float mass);
+// Loads fonts (call between rlImGuiBeginInitImGui and rlImGuiEndInitImGui).
+void loadStyleFonts(int fontCandidate, float scale);
+// Sets colors, spacing, and rounding. Safe to call at any time (e.g. switching accent).
+void applyStyle(int accent, float scale);
 
-ImU32 stilFarbe(const ImVec4& farbe, float deckkraft = 1.0f);
+ImU32 styleColor(const ImVec4& color, float alpha = 1.0f);
 
-// Ein Wert, der sich weich auf ein Ziel zubewegt (für Überfahr- und Einblend-Bewegungen).
-// Er hängt an der Kennung, lebt also so lange wie das Fenster, in dem er benutzt wird.
-float stilWeich(ImGuiID kennung, float ziel, float tempo = 14.0f);
+// A value that smoothly interpolates toward a target (for hover and fade animations).
+// Tied to the ImGui ID, so it lives as long as the window using it.
+float styleSmooth(ImGuiID id, float target, float speed = 14.0f);
 
-// Überschrift in der fetten Schrift, auf Wunsch größer, mit kurzem Akzentstrich darunter.
-void stilUeberschrift(const char* text, float faktor = 1.25f, bool strich = true);
-// Text in der fetten Schrift (ohne Strich), z. B. Zahlen und Beschriftungen.
-void stilFett(const char* text, float faktor = 1.0f, const ImVec4* farbe = nullptr);
+// Heading in the bold font, optionally larger, with a short accent underline.
+void styleHeading(const char* text, float factor = 1.25f, bool underline = true);
+// Text in the bold font (without underline), e.g. numbers and labels.
+void styleBold(const char* text, float factor = 1.0f, const ImVec4* color = nullptr);
 
-// Knopf mit abgeschrägter Ecke. betont: in der Akzentfarbe gefüllt (die empfohlene Wahl).
-bool stilKnopf(const char* text, ImVec2 groesse = ImVec2(0.0f, 0.0f), bool betont = false);
-// Große Zeile fürs Haupt- und Pause-Menü: Beim Überfahren rückt sie ein und bekommt einen Akzentbalken.
-// hinweis: kleiner Text darunter (darf nullptr sein).
-bool stilMenueZeile(const char* text, const char* hinweis, float breite, bool betont = false);
+// Button with chamfered corner. emphasized: filled with the accent color (recommended action).
+bool styleButton(const char* text, ImVec2 size = ImVec2(0.0f, 0.0f), bool emphasized = false);
+// Large row for main and pause menus: indents on hover and shows an accent bar.
+// hint: small text underneath (may be nullptr).
+bool styleMenuRow(const char* text, const char* hint, float width, bool emphasized = false);
 
-// Dunkle, leicht durchsichtige Tafel mit dünnem Rand und abgeschrägter Ecke unten rechts.
-void stilTafel(ImDrawList* d, ImVec2 a, ImVec2 b, float deckkraft = 1.0f, bool akzentKante = true);
+// Dark, slightly translucent panel with thin border and chamfered bottom-right corner.
+void stylePanel(ImDrawList* d, ImVec2 a, ImVec2 b, float alpha = 1.0f, bool accentEdge = true);
 
 } // namespace milly

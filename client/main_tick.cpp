@@ -1,6 +1,6 @@
-// Hauptprogramm der Darstellung: die fälligen Takte eines Bildes rechnen –
-// Eingabe je Takt, Spielkern-Schritt (solo, Koop, VEX-Test), Ereignis-Klänge, Countdown,
-// Herzschlag, Effekte, HUD-Merker und Fortschritt.
+// Main simulation tick loop: step due ticks for a frame —
+// per-tick input, game core step (solo, co-op, VEX test), event sounds, countdown,
+// heartbeat, effects, HUD timers, and progression.
 #include "client/main_internal.h"
 
 #include "client/coop_client.h"
@@ -18,475 +18,475 @@
 #include <cmath>
 #include <cstdio>
 
-namespace milly::haupt_intern {
+namespace milly::main_internal {
 
-// Spielkern: die fälligen Takte dieses Bildes rechnen (bricht nach dem Screenshot-Takt ab).
-void rechneTaktSchleife(AppZustand& a, FrameKontext& f, int faellig) {
-    for (int i = 0; i < faellig && !a.ende; ++i) {
-        const std::uint64_t takt = a.welt->zustand().takt;
-        Eingabe eingabe;
-        if (a.abspiel) {
-            eingabe = a.abspiel->fuerTakt(static_cast<std::size_t>(takt));
-            // Wurde beim Aufnehmen in der Werkbank umgebaut, gilt der neue Bau ab demselben Takt.
-            for (const BauWechsel& wechsel : a.abspiel->bauWechsel) {
-                if (wechsel.takt == takt) a.welt->setzeLoadout(loadoutAusText(wechsel.bau));
+// Game core: step due ticks for this frame (stops after screenshot tick).
+void runTickLoop(AppState& a, FrameContext& f, int due) {
+    for (int i = 0; i < due && !a.done; ++i) {
+        const std::uint64_t tick = a.world->state().tick;
+        Input input;
+        if (a.playback) {
+            input = a.playback->forTick(static_cast<std::size_t>(tick));
+            // If loadout was changed in workbench during recording, apply it at the same tick.
+            for (const BuildChange& change : a.playback->buildChanges) {
+                if (change.tick == tick) a.world->setLoadout(loadoutFromText(change.build));
             }
         } else {
-            const bool steuerbar = a.live && !a.overlayOffen();
-            bool nutzeClickWinkel = false;
-            if (steuerbar) {
-                eingabe.tasten = gehalteneTasten(a.einstellungen, *a.szene == Szene::Probe, a.umschalt) | a.tastenGemerkt;
-                if (a.clickWinkelGemerkt && (a.tastenGemerkt & TASTE_FEUERN)) {
-                    nutzeClickWinkel = true;
-                    a.clickWinkelGemerkt = false;
+            const bool controllable = a.live && !a.isOverlayOpen();
+            bool useClickAngles = false;
+            if (controllable) {
+                input.buttons = heldKeys(a.settings, *a.scene == Scene::Range, a.toggle) | a.keysRemembered;
+                if (a.clickAnglesRemembered && (a.keysRemembered & BTN_FIRE)) {
+                    useClickAngles = true;
+                    a.clickAnglesRemembered = false;
                 }
-                a.tastenGemerkt = 0;
+                a.keysRemembered = 0;
             } else if (!a.live) {
-                eingabe.tasten = a.o.testTasten | spielBitsFuerCode(a.einstellungen.tasten, a.o.testGedruecktCode);
-                if (a.test.testKoopRunde && a.o.testTastenDanach != 0 && a.test.testKoopImSpielSeit >= 0.0 &&
-                    f.laufzeit > a.test.testKoopImSpielSeit + 0.8) {
-                    eingabe.tasten |= a.o.testTastenDanach;
+                input.buttons = a.o.testKeys | gameBitsForCode(a.settings.keys, a.o.testPressedCode);
+                if (a.test.testCoopRound && a.o.testKeysAfter != 0 && a.test.testCoopInGameSince >= 0.0 &&
+                    f.runtime > a.test.testCoopInGameSince + 0.8) {
+                    input.buttons |= a.o.testKeysAfter;
                 }
             }
-            eingabe.gier = nutzeClickWinkel ? a.clickGier : a.liveGier;
-            eingabe.neigung = nutzeClickWinkel ? a.clickNeigung : a.liveNeigung;
+            input.yaw = useClickAngles ? a.clickYaw : a.liveYaw;
+            input.pitch = useClickAngles ? a.clickPitch : a.livePitch;
         }
-        if (a.o.aufnehmen && !f.koopImSpiel) a.mitschnitt.takte.push_back(eingabe);
+        if (a.o.record && !f.coopInGame) a.recording.ticks.push_back(input);
 
-        a.vorher = a.welt->zustand();
-        if (f.koopImSpiel) {
-            int zuschauerZielPlatz = -1;
-            if (a.welt->zustand().spiel.spieler.ausgeblutet) {
-                std::vector<const MitspielerZustand*> lebende;
-                for (const MitspielerZustand& ms : a.welt->zustand().spiel.mitspieler) {
-                    if (ms.aktiv && !ms.tot && !ms.ausgeblutet) lebende.push_back(&ms);
+        a.prev = a.world->state();
+        if (f.coopInGame) {
+            int spectatorTargetSlot = -1;
+            if (a.world->state().game.player.bledOut) {
+                std::vector<const TeammateState*> alive;
+                for (const TeammateState& tm : a.world->state().game.teammates) {
+                    if (tm.active && !tm.dead && !tm.bledOut) alive.push_back(&tm);
                 }
-                if (!lebende.empty()) {
-                    const int n = static_cast<int>(lebende.size());
-                    const int idx = ((a.online.zuschauerIndex % n) + n) % n;
-                    zuschauerZielPlatz = lebende[static_cast<std::size_t>(idx)]->platz;
+                if (!alive.empty()) {
+                    const int n = static_cast<int>(alive.size());
+                    const int idx = ((a.online.spectatorIndex % n) + n) % n;
+                    spectatorTargetSlot = alive[static_cast<std::size_t>(idx)]->slot;
                 }
             }
-            a.koop->setzeZuschauerPlatz(zuschauerZielPlatz);
-            a.koop->schrittImSpiel(*a.welt, eingabe);
-        } else if (a.test.vexLauf.aktiv && a.welt->spiel() && !a.test.vexLauf.effekt.empty()) {
-            const TestVexLauf& testVexLauf = a.test.vexLauf;
-            Spiel& spVex = *a.welt->spiel();
-            spVex.schritt(eingabe);
-            SpielZustand& szVex = spVex.zustandVeraenderbar();
-            const std::uint64_t tVex = a.welt->zustand().takt + 1;
-            const Vec3 vOrt = testVexLauf.vexOrt;
-            const Vec3 sOrt = testVexLauf.spielerOrt;
-            const Vec3 vVorn = testVexLauf.vorn;
-            const Vec3 vRechts = testVexLauf.rechts;
-            const std::string& eff = testVexLauf.effekt;
-            std::vector<Ereignis> evListe = spVex.ereignisse();
-            auto fuegeVexEv = [&](EreignisArt art, Vec3 ort, int wert = 0, Vec3 richtung = {}) {
-                Ereignis ev;
-                ev.art = art;
-                ev.ort = ort;
-                ev.staerke = 1.0f;
-                ev.wert = wert;
-                ev.richtung = richtung;
-                ev.spieler = -1;
-                evListe.push_back(ev);
+            a.coop->setSpectatorSlot(spectatorTargetSlot);
+            a.coop->stepInGame(*a.world, input);
+        } else if (a.test.vexRun.active && a.world->game() && !a.test.vexRun.effect.empty()) {
+            const TestVexRun& testVexRun = a.test.vexRun;
+            Game& vexGame = *a.world->game();
+            vexGame.step(input);
+            GameState& vexGs = vexGame.mutableState();
+            const std::uint64_t tVex = a.world->state().tick + 1;
+            const Vec3 vPos = testVexRun.vexPos;
+            const Vec3 pPos = testVexRun.playerPos;
+            const Vec3 vFwd = testVexRun.forward;
+            const Vec3 vRight = testVexRun.right;
+            const std::string& eff = testVexRun.effect;
+            std::vector<Event> evList = vexGame.events();
+            auto addVexEv = [&](EventKind kind, Vec3 pos, int value = 0, Vec3 dir = {}) {
+                Event ev;
+                ev.kind = kind;
+                ev.pos = pos;
+                ev.strength = 1.0f;
+                ev.value = value;
+                ev.direction = dir;
+                ev.player = -1;
+                evList.push_back(ev);
             };
-            SoldatZustand* vxSoldat =
-                (testVexLauf.vexIdx >= 0 && static_cast<std::size_t>(testVexLauf.vexIdx) < szVex.soldaten.size())
-                    ? &szVex.soldaten[static_cast<std::size_t>(testVexLauf.vexIdx)]
+            SoldierState* vxEnemy =
+                (testVexRun.vexIdx >= 0 && static_cast<std::size_t>(testVexRun.vexIdx) < vexGs.soldiers.size())
+                    ? &vexGs.soldiers[static_cast<std::size_t>(testVexRun.vexIdx)]
                     : nullptr;
-            const float skala =
-                vxSoldat ? std::max(1.0f, vxSoldat->figur.fuelle) : gegnerFuelle(GegnerTyp::KommandantVex);
-            const float schildBasisMax = std::max(szVex.vex.schildMax, spVex.werte().kommandantVex.schildMax);
-            szVex.anzeige.blendung = 0.0f;
+            const float scale =
+                vxEnemy ? std::max(1.0f, vxEnemy->figure.bulk) : enemyBulk(EnemyType::CommanderVex);
+            const float shieldBaseMax = std::max(vexGs.vex.shieldMax, vexGame.values().commanderVex.shieldMax);
+            vexGs.hud.damageFlash = 0.0f;
 
-            if (eff == "landung") {
-                szVex.vex.landungAktiv = true;
-                if (vxSoldat) {
-                    const float hoehe = std::max(0.5f, 2.2f - 0.30f * static_cast<float>(tVex));
-                    vxSoldat->figur.pos = vOrt + Vec3{0.0f, hoehe, 0.0f};
+            if (eff == "landing") {
+                vexGs.vex.landingActive = true;
+                if (vxEnemy) {
+                    const float height = std::max(0.5f, 2.2f - 0.30f * static_cast<float>(tVex));
+                    vxEnemy->figure.pos = vPos + Vec3{0.0f, height, 0.0f};
                 }
-                if (tVex == 1) fuegeVexEv(EreignisArt::VexAnkuendigung, vOrt);
-                if (tVex == 2) fuegeVexEv(EreignisArt::VexLandung, vOrt);
+                if (tVex == 1) addVexEv(EventKind::VexAnnounce, vPos);
+                if (tVex == 2) addVexEv(EventKind::VexLanding, vPos);
             } else if (eff == "laser") {
-                szVex.vex.warnLaserAktiv = true;
-                szVex.vex.warnLaserVon = vOrt + Vec3{0.0f, 1.50f * skala, 0.0f};
-                szVex.vex.warnLaserNach = sOrt + Vec3{0.0f, 1.32f, 0.0f} + vRechts * 0.55f;
+                vexGs.vex.warnLaserActive = true;
+                vexGs.vex.warnLaserFrom = vPos + Vec3{0.0f, 1.50f * scale, 0.0f};
+                vexGs.vex.warnLaserTo = pPos + Vec3{0.0f, 1.32f, 0.0f} + vRight * 0.55f;
                 if (tVex == 2) {
-                    fuegeVexEv(EreignisArt::VexLaserWarnung, szVex.vex.warnLaserVon, 0,
-                               normiert(szVex.vex.warnLaserNach - szVex.vex.warnLaserVon));
+                    addVexEv(EventKind::VexLaserWarn, vexGs.vex.warnLaserFrom, 0,
+                             normalized(vexGs.vex.warnLaserTo - vexGs.vex.warnLaserFrom));
                 }
             } else if (eff == "mortar") {
-                if (szVex.moerserZiele.size() < 3) {
-                    szVex.moerserZiele.clear();
-                    const Vec3 ziele[3] = {
-                        sOrt + vVorn * 7.8f,
-                        sOrt + vVorn * 10.6f - vRechts * 4.0f,
-                        sOrt + vVorn * 10.6f + vRechts * 4.0f,
+                if (vexGs.mortarTargets.size() < 3) {
+                    vexGs.mortarTargets.clear();
+                    const Vec3 targets[3] = {
+                        pPos + vFwd * 7.8f,
+                        pPos + vFwd * 10.6f - vRight * 4.0f,
+                        pPos + vFwd * 10.6f + vRight * 4.0f,
                     };
                     for (int k = 0; k < 3; ++k) {
-                        MoerserZiel mz;
-                        mz.ort = {ziele[k].x, 0.0f, ziele[k].z};
-                        mz.rest = 1.4f + 0.15f * static_cast<float>(k);
-                        mz.dauer = 1.8f;
-                        mz.radius = 3.2f;
-                        mz.besitzer = -1;
-                        szVex.moerserZiele.push_back(mz);
+                        MortarTarget mt;
+                        mt.pos = {targets[k].x, 0.0f, targets[k].z};
+                        mt.remaining = 1.4f + 0.15f * static_cast<float>(k);
+                        mt.duration = 1.8f;
+                        mt.radius = 3.2f;
+                        mt.owner = -1;
+                        vexGs.mortarTargets.push_back(mt);
                     }
                 }
-                if (tVex == 2) fuegeVexEv(EreignisArt::MoerserAnflug, sOrt + vVorn * 7.8f);
-            } else if (eff == "raketen") {
-                szVex.vex.modulMaske |= 0x01u;
-                szVex.vex.raketenLaserAktiv = true;
-                szVex.vex.raketenZiele[0] = sOrt + vVorn * 7.5f + Vec3{0.0f, 0.25f, 0.0f};
-                szVex.vex.raketenZiele[1] = sOrt + vVorn * 8.6f - vRechts * 3.8f + Vec3{0.0f, 0.25f, 0.0f};
-                szVex.vex.raketenZiele[2] = sOrt + vVorn * 8.6f + vRechts * 3.8f + Vec3{0.0f, 0.25f, 0.0f};
-                const Vec3 raketenStart = vOrt + Vec3{0.0f, 1.98f * skala, 0.0f};
-                if (tVex == 2) fuegeVexEv(EreignisArt::VexRaketenFaecher, raketenStart);
+                if (tVex == 2) addVexEv(EventKind::MortarIncoming, pPos + vFwd * 7.8f);
+            } else if (eff == "rockets") {
+                vexGs.vex.moduleMask |= 0x01u;
+                vexGs.vex.rocketLaserActive = true;
+                vexGs.vex.rocketTargets[0] = pPos + vFwd * 7.5f + Vec3{0.0f, 0.25f, 0.0f};
+                vexGs.vex.rocketTargets[1] = pPos + vFwd * 8.6f - vRight * 3.8f + Vec3{0.0f, 0.25f, 0.0f};
+                vexGs.vex.rocketTargets[2] = pPos + vFwd * 8.6f + vRight * 3.8f + Vec3{0.0f, 0.25f, 0.0f};
+                const Vec3 rocketStart = vPos + Vec3{0.0f, 1.98f * scale, 0.0f};
+                if (tVex == 2) addVexEv(EventKind::VexRocketSalvo, rocketStart);
                 if (tVex == 5) {
                     for (int r = 0; r < 3; ++r) {
-                        const Vec3 dir = normiert(szVex.vex.raketenZiele[static_cast<std::size_t>(r)] - raketenStart);
-                        Granate gr;
-                        gr.art = GRANATE_RAKETE;
-                        gr.ort = raketenStart + dir * (1.2f + 0.45f * static_cast<float>(r));
-                        gr.tempo = dir * 24.0f;
-                        gr.vomGegner = true;
-                        gr.besitzer = -1;
-                        gr.schaden = 40.0f;
+                        const Vec3 dir = normalized(vexGs.vex.rocketTargets[static_cast<std::size_t>(r)] - rocketStart);
+                        Grenade gr;
+                        gr.kind = GRENADE_ROCKET;
+                        gr.pos = rocketStart + dir * (1.2f + 0.45f * static_cast<float>(r));
+                        gr.vel = dir * 24.0f;
+                        gr.fromEnemy = true;
+                        gr.owner = -1;
+                        gr.damage = 40.0f;
                         gr.radius = 4.5f;
-                        gr.schwerkraft = 0.01f;
-                        szVex.granaten.push_back(gr);
+                        gr.gravity = 0.01f;
+                        vexGs.grenades.push_back(gr);
                     }
                 }
-            } else if (eff == "stromausfall") {
-                szVex.wellen.bossStromausfallRest = 14.5f;
-                if (tVex == 2) fuegeVexEv(EreignisArt::VexStromausfallHack, vOrt);
-            } else if (eff == "schild") {
-                szVex.vex.modulMaske |= 0x06u;
-                szVex.vex.schildAktiv = true;
-                szVex.vex.schildMax = schildBasisMax;
-                szVex.vex.schild = schildBasisMax;
-                if (tVex == 2) fuegeVexEv(EreignisArt::VexSchildUeberladung, vOrt);
+            } else if (eff == "blackout") {
+                vexGs.waves.bossBlackoutRemaining = 14.5f;
+                if (tVex == 2) addVexEv(EventKind::VexBlackoutHack, vPos);
+            } else if (eff == "shield") {
+                vexGs.vex.moduleMask |= 0x06u;
+                vexGs.vex.shieldActive = true;
+                vexGs.vex.shieldMax = shieldBaseMax;
+                vexGs.vex.shield = shieldBaseMax;
+                if (tVex == 2) addVexEv(EventKind::VexShieldOverload, vPos);
             } else if (eff == "napalm") {
-                szVex.vex.napalmAktiv = true;
-                szVex.vex.napalmStart = vOrt - vVorn * 2.2f;
-                szVex.vex.napalmEnde = sOrt + vVorn * 4.0f;
-                szVex.vex.napalmRest = 5.5f;
-            } else if (eff == "sprung") {
-                szVex.vex.sprungAktiv = true;
-                if (vxSoldat) vxSoldat->figur.pos = vOrt + Vec3{0.0f, 1.6f, 0.0f};
-                if (tVex == 2) fuegeVexEv(EreignisArt::VexExoSprung, vOrt);
-            } else if (eff == "leibwaechter") {
-                szVex.vex.fackelAktiv = true;
-                szVex.vex.fackelOrt = vOrt - vRechts * (1.7f * skala);
+                vexGs.vex.napalmActive = true;
+                vexGs.vex.napalmStart = vPos - vFwd * 2.2f;
+                vexGs.vex.napalmEnd = pPos + vFwd * 4.0f;
+                vexGs.vex.napalmRem = 5.5f;
+            } else if (eff == "jump") {
+                vexGs.vex.jumpActive = true;
+                if (vxEnemy) vxEnemy->figure.pos = vPos + Vec3{0.0f, 1.6f, 0.0f};
+                if (tVex == 2) addVexEv(EventKind::VexExoJump, vPos);
+            } else if (eff == "bodyguards") {
+                vexGs.vex.flareActive = true;
+                vexGs.vex.flarePos = vPos - vRight * (1.7f * scale);
                 if (tVex == 2) {
-                    fuegeVexEv(EreignisArt::VexFackel, szVex.vex.fackelOrt);
-                    fuegeVexEv(EreignisArt::VexLeibwaechterRuf, vOrt + vRechts * 4.2f,
-                               static_cast<int>(GegnerTyp::Pyromane));
+                    addVexEv(EventKind::VexFlare, vexGs.vex.flarePos);
+                    addVexEv(EventKind::VexBodyguardCall, vPos + vRight * 4.2f,
+                             static_cast<int>(EnemyType::Pyro));
                 }
             } else if (eff == "buff") {
-                szVex.spieler.vexBuffArt = VexBuffArt::Schaden;
-                szVex.spieler.vexBuffWellen = 2;
-                if (tVex == 2) fuegeVexEv(EreignisArt::VexBesiegt, vOrt, static_cast<int>(VexBuffArt::Schaden));
-            } else if (eff == "alle") {
-                szVex.vex.modulMaske = 0x07u;
-                szVex.vex.ueberhitzt = true;
-                szVex.vex.schildAktiv = true;
-                szVex.vex.schildMax = schildBasisMax;
-                szVex.vex.schild = schildBasisMax * 0.85f;
-                szVex.vex.warnLaserAktiv = true;
-                szVex.vex.warnLaserVon = vOrt + Vec3{0.0f, 1.50f * skala, 0.0f};
-                szVex.vex.warnLaserNach = sOrt + Vec3{0.0f, 1.32f, 0.0f} + vRechts * 0.55f;
-                szVex.vex.raketenLaserAktiv = true;
-                szVex.vex.raketenZiele[0] = sOrt + vVorn * 7.8f + Vec3{0.0f, 0.25f, 0.0f};
-                szVex.vex.raketenZiele[1] = sOrt + vVorn * 8.8f - vRechts * 3.8f + Vec3{0.0f, 0.25f, 0.0f};
-                szVex.vex.raketenZiele[2] = sOrt + vVorn * 8.8f + vRechts * 3.8f + Vec3{0.0f, 0.25f, 0.0f};
-                szVex.vex.fackelAktiv = true;
-                szVex.vex.fackelOrt = vOrt - vRechts * (1.7f * skala);
-                szVex.vex.napalmAktiv = true;
-                szVex.vex.napalmStart = vOrt - vVorn * 2.2f;
-                szVex.vex.napalmEnde = sOrt + vVorn * 4.0f;
-                szVex.vex.napalmRest = 5.5f;
-                szVex.spieler.vexBuffArt = VexBuffArt::Schaden;
-                szVex.spieler.vexBuffWellen = 2;
-                if (szVex.moerserZiele.empty()) {
-                    MoerserZiel mz;
-                    mz.ort = {sOrt.x + vVorn.x * 9.5f - vRechts.x * 4.2f, 0.0f,
-                              sOrt.z + vVorn.z * 9.5f - vRechts.z * 4.2f};
-                    mz.rest = 1.4f;
-                    mz.dauer = 1.8f;
-                    mz.radius = 3.2f;
-                    mz.besitzer = -1;
-                    szVex.moerserZiele.push_back(mz);
+                vexGs.player.vexBuffKind = VexBuffKind::Damage;
+                vexGs.player.vexBuffWaves = 2;
+                if (tVex == 2) addVexEv(EventKind::VexDefeated, vPos, static_cast<int>(VexBuffKind::Damage));
+            } else if (eff == "all") {
+                vexGs.vex.moduleMask = 0x07u;
+                vexGs.vex.overheated = true;
+                vexGs.vex.shieldActive = true;
+                vexGs.vex.shieldMax = shieldBaseMax;
+                vexGs.vex.shield = shieldBaseMax * 0.85f;
+                vexGs.vex.warnLaserActive = true;
+                vexGs.vex.warnLaserFrom = vPos + Vec3{0.0f, 1.50f * scale, 0.0f};
+                vexGs.vex.warnLaserTo = pPos + Vec3{0.0f, 1.32f, 0.0f} + vRight * 0.55f;
+                vexGs.vex.rocketLaserActive = true;
+                vexGs.vex.rocketTargets[0] = pPos + vFwd * 7.8f + Vec3{0.0f, 0.25f, 0.0f};
+                vexGs.vex.rocketTargets[1] = pPos + vFwd * 8.8f - vRight * 3.8f + Vec3{0.0f, 0.25f, 0.0f};
+                vexGs.vex.rocketTargets[2] = pPos + vFwd * 8.8f + vRight * 3.8f + Vec3{0.0f, 0.25f, 0.0f};
+                vexGs.vex.flareActive = true;
+                vexGs.vex.flarePos = vPos - vRight * (1.7f * scale);
+                vexGs.vex.napalmActive = true;
+                vexGs.vex.napalmStart = vPos - vFwd * 2.2f;
+                vexGs.vex.napalmEnd = pPos + vFwd * 4.0f;
+                vexGs.vex.napalmRem = 5.5f;
+                vexGs.player.vexBuffKind = VexBuffKind::Damage;
+                vexGs.player.vexBuffWaves = 2;
+                if (vexGs.mortarTargets.empty()) {
+                    MortarTarget mt;
+                    mt.pos = {pPos.x + vFwd.x * 9.5f - vRight.x * 4.2f, 0.0f,
+                              pPos.z + vFwd.z * 9.5f - vRight.z * 4.2f};
+                    mt.remaining = 1.4f;
+                    mt.duration = 1.8f;
+                    mt.radius = 3.2f;
+                    mt.owner = -1;
+                    vexGs.mortarTargets.push_back(mt);
                 }
                 switch (tVex) {
-                case 1: fuegeVexEv(EreignisArt::VexAnkuendigung, vOrt); break;
-                case 2: fuegeVexEv(EreignisArt::VexLandung, vOrt); break;
-                case 3: fuegeVexEv(EreignisArt::VexPhaseWechsel, vOrt, 2); break;
-                case 4: fuegeVexEv(EreignisArt::VexPhaseWechsel, vOrt, 3); break;
+                case 1: addVexEv(EventKind::VexAnnounce, vPos); break;
+                case 2: addVexEv(EventKind::VexLanding, vPos); break;
+                case 3: addVexEv(EventKind::VexPhaseChange, vPos, 2); break;
+                case 4: addVexEv(EventKind::VexPhaseChange, vPos, 3); break;
                 case 5:
-                    fuegeVexEv(EreignisArt::VexLaserWarnung, szVex.vex.warnLaserVon, 0,
-                               normiert(szVex.vex.warnLaserNach - szVex.vex.warnLaserVon));
+                    addVexEv(EventKind::VexLaserWarn, vexGs.vex.warnLaserFrom, 0,
+                             normalized(vexGs.vex.warnLaserTo - vexGs.vex.warnLaserFrom));
                     break;
                 case 6:
-                    fuegeVexEv(EreignisArt::VexFackel, szVex.vex.fackelOrt);
-                    fuegeVexEv(EreignisArt::VexLeibwaechterRuf, vOrt + vRechts * 4.2f,
-                               static_cast<int>(GegnerTyp::Pyromane));
+                    addVexEv(EventKind::VexFlare, vexGs.vex.flarePos);
+                    addVexEv(EventKind::VexBodyguardCall, vPos + vRight * 4.2f,
+                             static_cast<int>(EnemyType::Pyro));
                     break;
-                case 7: fuegeVexEv(EreignisArt::VexRaketenFaecher, vOrt + Vec3{0.0f, 1.98f * skala, 0.0f}); break;
+                case 7: addVexEv(EventKind::VexRocketSalvo, vPos + Vec3{0.0f, 1.98f * scale, 0.0f}); break;
                 case 8:
-                    szVex.wellen.bossStromausfallRest = 14.5f;
-                    fuegeVexEv(EreignisArt::VexStromausfallHack, vOrt);
+                    vexGs.waves.bossBlackoutRemaining = 14.5f;
+                    addVexEv(EventKind::VexBlackoutHack, vPos);
                     break;
-                case 9: fuegeVexEv(EreignisArt::VexSchildUeberladung, vOrt); break;
-                case 10: fuegeVexEv(EreignisArt::VexSchildBruch, vOrt); break;
-                case 11: fuegeVexEv(EreignisArt::VexModulZerstoert, vOrt, TEIL_VEX_PANZERUNG); break;
-                case 12: fuegeVexEv(EreignisArt::VexExoSprung, vOrt); break;
-                case 13: fuegeVexEv(EreignisArt::VexBesiegt, vOrt, static_cast<int>(VexBuffArt::Schaden)); break;
+                case 9: addVexEv(EventKind::VexShieldOverload, vPos); break;
+                case 10: addVexEv(EventKind::VexShieldBreak, vPos); break;
+                case 11: addVexEv(EventKind::VexModuleDestroyed, vPos, PART_VEX_ARMOR); break;
+                case 12: addVexEv(EventKind::VexExoJump, vPos); break;
+                case 13: addVexEv(EventKind::VexDefeated, vPos, static_cast<int>(VexBuffKind::Damage)); break;
                 default: break;
                 }
             }
-            a.welt->schrittKoopClientAbschluss(std::move(evListe));
+            a.world->finishCoopClientStep(std::move(evList));
         } else {
-            a.welt->schritt(eingabe);
+            a.world->step(input);
         }
-        const SpielZustand& szJetzt = a.welt->zustand().spiel;
-        const bool hatZuschauerTon = a.istSpiel && szJetzt.spieler.ausgeblutet && szJetzt.zuschauer.aktiv;
-        const Vec3 hoererTakt =
-            a.istSpiel ? (hatZuschauerTon
-                              ? (szJetzt.zuschauer.spieler.ort + Vec3{0.0f, szJetzt.zuschauer.spieler.augenhoehe, 0.0f})
-                              : (szJetzt.spieler.ort + Vec3{0.0f, szJetzt.spieler.augenhoehe, 0.0f}))
-                       : a.welt->zustand().spieler.pos;
-        bool allePlattenGebrochen = false;
-        if (a.istSpiel) {
-            const SpielerZustand& spVorher = a.vorher.spiel.spieler;
-            const SpielerZustand& spJetzt = a.welt->zustand().spiel.spieler;
-            // Alle Platten zerbrochen: Panzerung fällt während aktivem Spiel von > 0 auf <= 0
-            // (funktioniert identisch in Solo, Sandkasten und Koop ohne Netz-Protokolländerung;
-            // kein Fehltrigger bei Spawn, Menü, Tod mit 0 Panzerung oder Koop-Zuschauer-Einstieg).
-            allePlattenGebrochen = spVorher.panzerungMax > 0.01f && spJetzt.panzerungMax > 0.01f &&
-                                   std::fabs(spJetzt.panzerungMax - spVorher.panzerungMax) < 0.01f &&
-                                   !spVorher.tot && !spVorher.amBodenLiegt && !spVorher.ausgeblutet &&
-                                   !spJetzt.ausgeblutet &&
-                                   spVorher.panzerung > 0.01f && spJetzt.panzerung <= 0.01f;
+        const GameState& gsNow = a.world->state().game;
+        const bool hasSpectatorAudio = a.isGame && gsNow.player.bledOut && gsNow.spectator.active;
+        const Vec3 listenerTick =
+            a.isGame ? (hasSpectatorAudio
+                            ? (gsNow.spectator.player.pos + Vec3{0.0f, gsNow.spectator.player.eyeHeight, 0.0f})
+                            : (gsNow.player.pos + Vec3{0.0f, gsNow.player.eyeHeight, 0.0f}))
+                     : a.world->state().player.pos;
+        bool allPlatesBroken = false;
+        if (a.isGame) {
+            const PlayerState& psPrev = a.prev.game.player;
+            const PlayerState& psNow = a.world->state().game.player;
+            // All plates broken: armor drops from > 0 to <= 0 during active play
+            // (works identically in solo, sandbox, and co-op without protocol changes;
+            // no false trigger on spawn, menu, death with 0 armor, or co-op spectator entry).
+            allPlatesBroken = psPrev.armorMax > 0.01f && psNow.armorMax > 0.01f &&
+                              std::fabs(psNow.armorMax - psPrev.armorMax) < 0.01f &&
+                              !psPrev.dead && !psPrev.downed && !psPrev.bledOut &&
+                              !psNow.bledOut &&
+                              psPrev.armor > 0.01f && psNow.armor <= 0.01f;
         }
-        const int audioPlatz =
-            f.koopImSpiel ? ((hatZuschauerTon && a.online.zuschauerFirstPerson) ? szJetzt.zuschauer.platz : a.koop->eigenerPlatz()) : -1;
-        if (a.tonAn) spieleEreignisse(*a.ton, *a.welt, hoererTakt, a.abwechslung, a.tonTakt, audioPlatz, allePlattenGebrochen);
-        // Taktischer Wellen-Countdown-Ton für die letzten 5 Sekunden (5, 4 ruhig; 3, 2, 1 schärfer & steigend).
-        // Funktioniert identisch in Solo, Sandkasten und Koop; schweigt bei Pause, Menü, Sandkasten-Stopp und Wellensprung.
-        if (a.istSpiel) {
-            const WellenZustand& wzVorher = a.vorher.spiel.wellen;
-            const WellenZustand& wzJetzt = a.welt->zustand().spiel.wellen;
+        const int audioSlot =
+            f.coopInGame ? ((hasSpectatorAudio && a.online.spectatorFirstPerson) ? gsNow.spectator.slot : a.coop->ownSlot()) : -1;
+        if (a.audioOn) playEvents(*a.audio, *a.world, listenerTick, a.jitter, a.audioTick, audioSlot, allPlatesBroken);
+        // Tactical wave countdown sound for the last 5 seconds (5, 4 calm; 3, 2, 1 sharper & rising).
+        // Works identically in solo, sandbox, and co-op; silent on pause, menu, sandbox stop, and wave skip.
+        if (a.isGame) {
+            const WaveState& wsPrev = a.prev.game.waves;
+            const WaveState& wsNow = a.world->state().game.waves;
             const bool inCountdownPhase =
-                wzJetzt.phase == WellenPhase::Vorbereitung || wzJetzt.phase == WellenPhase::Pause;
-            if (!inCountdownPhase || wzJetzt.rest <= 0.0f || wzJetzt.rest > 5.0f ||
-                wzJetzt.welle != a.tonTakt.letzterCountdownWelle) {
-                a.tonTakt.letzterCountdownSek = 0;
-                a.tonTakt.letzterCountdownWelle = wzJetzt.welle;
+                wsNow.phase == WavePhase::Prep || wsNow.phase == WavePhase::Break;
+            if (!inCountdownPhase || wsNow.remaining <= 0.0f || wsNow.remaining > 5.0f ||
+                wsNow.wave != a.audioTick.lastCountdownWave) {
+                a.audioTick.lastCountdownSec = 0;
+                a.audioTick.lastCountdownWave = wsNow.wave;
             }
-            if (inCountdownPhase && !wzJetzt.pausiert && !a.welt->zustand().spiel.spieler.tot &&
-                wzJetzt.rest > 0.0f && wzJetzt.rest <= 5.0f) {
-                const float diff = wzVorher.rest - wzJetzt.rest;
-                const bool zaehltRunter = wzVorher.phase == wzJetzt.phase && wzVorher.welle == wzJetzt.welle &&
-                                          !wzVorher.pausiert && diff > 1.0e-5f && diff < 0.75f;
-                const int sekJetzt = static_cast<int>(std::ceil(wzJetzt.rest));
-                if (zaehltRunter && sekJetzt >= 1 && sekJetzt <= 5 &&
-                    (a.tonTakt.letzterCountdownSek == 0 || sekJetzt < a.tonTakt.letzterCountdownSek)) {
-                    a.tonTakt.letzterCountdownSek = sekJetzt;
-                    if (a.tonAn) {
-                        if (sekJetzt <= 3) {
-                            const float pitch = sekJetzt == 3 ? 1.00f : (sekJetzt == 2 ? 1.0595f : 1.1225f);
-                            const float laut = sekJetzt == 3 ? 0.86f : (sekJetzt == 2 ? 0.93f : 1.00f);
-                            a.ton->spiele(Klang::WellenCountdownDringend, nullptr, laut, pitch);
+            if (inCountdownPhase && !wsNow.paused && !a.world->state().game.player.dead &&
+                wsNow.remaining > 0.0f && wsNow.remaining <= 5.0f) {
+                const float diff = wsPrev.remaining - wsNow.remaining;
+                const bool countingDown = wsPrev.phase == wsNow.phase && wsPrev.wave == wsNow.wave &&
+                                          !wsPrev.paused && diff > 1.0e-5f && diff < 0.75f;
+                const int secNow = static_cast<int>(std::ceil(wsNow.remaining));
+                if (countingDown && secNow >= 1 && secNow <= 5 &&
+                    (a.audioTick.lastCountdownSec == 0 || secNow < a.audioTick.lastCountdownSec)) {
+                    a.audioTick.lastCountdownSec = secNow;
+                    if (a.audioOn) {
+                        if (secNow <= 3) {
+                            const float pitch = secNow == 3 ? 1.00f : (secNow == 2 ? 1.0595f : 1.1225f);
+                            const float vol = secNow == 3 ? 0.86f : (secNow == 2 ? 0.93f : 1.00f);
+                            a.audio->play(SoundId::WaveCountdownUrgent, nullptr, vol, pitch);
                         } else {
-                            const float pitch = sekJetzt == 5 ? 1.00f : 1.03f;
-                            const float laut = sekJetzt == 5 ? 0.74f : 0.82f;
-                            a.ton->spiele(Klang::WellenCountdown, nullptr, laut, pitch);
+                            const float pitch = secNow == 5 ? 1.00f : 1.03f;
+                            const float vol = secNow == 5 ? 0.74f : 0.82f;
+                            a.audio->play(SoundId::WaveCountdown, nullptr, vol, pitch);
                         }
                     }
                 }
             }
         }
-        // M5a, Schritt 6: Herzschlag bei wenig Gesundheit (der Takt bestimmt, wann er schlägt).
-        if (a.istSpiel && a.welt->spiel()) {
-            SpielerZustand gesunderDummy;
-            gesunderDummy.gesundheit = 100.0f;
-            gesunderDummy.gesundheitMax = 100.0f;
-            const SpielZustand& szHerz = a.welt->zustand().spiel;
-            const SpielerZustand& herzSp =
-                szHerz.spieler.ausgeblutet ? (szHerz.zuschauer.aktiv ? szHerz.zuschauer.spieler : gesunderDummy)
-                                           : szHerz.spieler;
-            const WenigGesundheit wg = wenigGesundheit(herzSp);
-            if (wg.schlaegeProMinute > 0.0f) {
-                a.herzRest -= static_cast<float>(TAKT_DAUER);
-                if (a.herzRest <= 0.0f) {
-                    if (a.tonAn) {
-                        a.ton->spiele(Klang::Herzschlag, nullptr, 0.55f + 0.45f * wg.daempfung);
-                        ++a.herzSchlaege;
+        // Low-health heartbeat (tick drives when it beats).
+        if (a.isGame && a.world->game()) {
+            PlayerState healthyDummy;
+            healthyDummy.health = 100.0f;
+            healthyDummy.healthMax = 100.0f;
+            const GameState& gsHeart = a.world->state().game;
+            const PlayerState& heartPs =
+                gsHeart.player.bledOut ? (gsHeart.spectator.active ? gsHeart.spectator.player : healthyDummy)
+                                       : gsHeart.player;
+            const LowHealthAudio lha = lowHealthAudio(heartPs);
+            if (lha.beatsPerMin > 0.0f) {
+                a.heartbeatRem -= static_cast<float>(TICK_DURATION);
+                if (a.heartbeatRem <= 0.0f) {
+                    if (a.audioOn) {
+                        a.audio->play(SoundId::Heartbeat, nullptr, 0.55f + 0.45f * lha.muffle);
+                        ++a.heartbeats;
                     }
-                    a.herzRest += 60.0f / wg.schlaegeProMinute;
+                    a.heartbeatRem += 60.0f / lha.beatsPerMin;
                 }
             } else {
-                a.herzRest = 0.0f; // beim nächsten Mal schlägt es sofort
+                a.heartbeatRem = 0.0f; // beats immediately next time
             }
-            if (a.istSpiel && !a.wb.offen && !szHerz.spieler.tot && !szHerz.spieler.ausgeblutet &&
-                szHerz.spieler.empRest > 0.12f) {
-                a.empKnisternRest -= static_cast<float>(TAKT_DAUER);
-                if (a.empKnisternRest <= 0.0f) {
-                    if (a.tonAn) a.ton->spiele(Klang::EmpKnistern, nullptr, 0.42f, a.abwechslung.tonhoehe(0.08f));
-                    a.empKnisternRest = 0.52f;
+            if (a.isGame && !a.wb.open && !gsHeart.player.dead && !gsHeart.player.bledOut &&
+                gsHeart.player.empRemaining > 0.12f) {
+                a.empCrackleRem -= static_cast<float>(TICK_DURATION);
+                if (a.empCrackleRem <= 0.0f) {
+                    if (a.audioOn) a.audio->play(SoundId::EmpCrackle, nullptr, 0.42f, a.jitter.pitch(0.08f));
+                    a.empCrackleRem = 0.52f;
                 }
             } else {
-                a.empKnisternRest = 0.0f;
+                a.empCrackleRem = 0.0f;
             }
         }
-        // Effekte entstehen nach jedem Takt aus dessen Ereignissen, auch ohne Ton und ohne Bild:
-        // So sieht ein Bild zum selben Takt immer gleich aus (Echtzeit wie Schnelldurchlauf).
-        a.effekte->verarbeite(*a.welt, a.einstellungen, a.seitenverhaeltnis, f.koopImSpiel ? a.koop->eigenerPlatz() : -1);
-        if (a.istSpiel) {
-            const double taktZeit = static_cast<double>(a.welt->zustand().takt) * TAKT_DAUER;
-            if (taktZeit < a.tonTakt.vexUntertitelLetzterTakt) {
-                a.tonTakt.vexStimmeSperre = VexStimmeTaktSperre{};
-                a.tonTakt.vexUntertitelLinie = 0;
-                a.tonTakt.vexUntertitelStart = -100.0;
-                a.tonTakt.vexUntertitelDauer = 0.0f;
+        // Effects are generated after every tick from its events, even without audio or rendering:
+        // this guarantees a frame at the same tick always looks identical (real-time or fast-forward).
+        a.effects->process(*a.world, a.settings, a.aspectRatio, f.coopInGame ? a.coop->ownSlot() : -1);
+        if (a.isGame) {
+            const double tickTime = static_cast<double>(a.world->state().tick) * TICK_DURATION;
+            if (tickTime < a.audioTick.vexSubtitleLastTick) {
+                a.audioTick.vexVoiceCooldown = VexVoiceTickCooldown{};
+                a.audioTick.vexSubtitleLine = 0;
+                a.audioTick.vexSubtitleStart = -100.0;
+                a.audioTick.vexSubtitleDuration = 0.0f;
             }
-            a.tonTakt.vexUntertitelLetzterTakt = taktZeit;
-            const int eigenerHudPlatz = f.koopImSpiel ? a.koop->eigenerPlatz() : 0;
-            for (const Ereignis& ev : a.welt->ereignisse()) {
-                VexStimmeTreffer vexStimme;
-                if (pruefeVexStimme(ev, *a.welt, a.tonTakt.vexStimmeSperre, vexStimme)) {
-                    a.tonTakt.vexUntertitelLinie = vexStimme.linie;
-                    a.tonTakt.vexUntertitelStart = taktZeit + static_cast<double>(vexStimme.verzoegerung);
-                    a.tonTakt.vexUntertitelDauer = vexStimme.dauer;
-                    if (a.tonAn) a.ton->spiele(vexStimme.klang, nullptr, 1.0f, 1.0f, vexStimme.verzoegerung);
+            a.audioTick.vexSubtitleLastTick = tickTime;
+            const int ownHudSlot = f.coopInGame ? a.coop->ownSlot() : 0;
+            for (const Event& ev : a.world->events()) {
+                VexVoiceHit vexVoice;
+                if (checkVexVoice(ev, *a.world, a.audioTick.vexVoiceCooldown, vexVoice)) {
+                    a.audioTick.vexSubtitleLine = vexVoice.line;
+                    a.audioTick.vexSubtitleStart = tickTime + static_cast<double>(vexVoice.delay);
+                    a.audioTick.vexSubtitleDuration = vexVoice.duration;
+                    if (a.audioOn) a.audio->play(vexVoice.sound, nullptr, 1.0f, 1.0f, vexVoice.delay);
                 }
-                if (ev.art == EreignisArt::PyroTankExplosion) {
-                    a.banner.letzteTankExplosionZeit = taktZeit;
-                } else if (ev.art == EreignisArt::DrohneExplosion) {
-                    a.banner.letzteDrohneExplosionZeit = taktZeit;
-                    a.banner.letzteDrohneSelbst = (ev.wert == eigenerHudPlatz || ev.wert < 0);
-                } else if (ev.art == EreignisArt::VexAnkuendigung) {
-                    a.banner.letzteVexAnkuendigungZeit = taktZeit;
-                } else if (ev.art == EreignisArt::VexPhaseWechsel) {
-                    a.banner.letzteVexPhaseWechselZeit = taktZeit;
-                    a.banner.letzteVexPhaseWechselNr = ev.wert;
-                } else if (ev.art == EreignisArt::VexSchildBruch) {
-                    a.banner.letzteVexSchildBruchZeit = taktZeit;
-                } else if (ev.art == EreignisArt::VexModulZerstoert) {
-                    a.banner.letzteVexModulZerstoertZeit = taktZeit;
-                    a.banner.letzteVexModulZerstoertTeil = ev.wert;
-                } else if (ev.art == EreignisArt::VexLeibwaechterRuf) {
-                    a.banner.letzteVexLeibwaechterZeit = taktZeit;
-                    a.banner.letzteVexLeibwaechterTyp = ev.wert;
-                } else if (ev.art == EreignisArt::VexBesiegt) {
-                    a.banner.letzteVexBesiegtZeit = taktZeit;
-                    a.banner.letzteVexBesiegtBuff = ev.wert;
-                } else if (f.koopImSpiel && ev.spieler >= 0 && ev.spieler != eigenerHudPlatz &&
-                           (ev.art == EreignisArt::UavAktiv || ev.art == EreignisArt::OverdriveAktiv ||
-                            (ev.art == EreignisArt::MoerserAnflug && ev.staerke >= 0.99f))) {
-                    a.banner.letzteTeamStreakZeit = taktZeit;
-                    a.banner.letzteTeamStreakArt = ev.art == EreignisArt::UavAktiv ? 0 : (ev.art == EreignisArt::MoerserAnflug ? 1 : 2);
-                } else if (f.koopImSpiel && ev.spieler >= 0 && ev.spieler != eigenerHudPlatz &&
-                           (ev.art == EreignisArt::StoerImpulsAnflug || ev.art == EreignisArt::NapalmAnforderung ||
-                            ev.art == EreignisArt::SpielerSentryAufbau || ev.art == EreignisArt::JaegerDrohneStart ||
-                            ev.art == EreignisArt::AnzugAn)) {
-                    // Grundgerüst 29.11.2026: Team-Hinweis „X aktiviert …“ auch für die 5 neuen Killserien.
-                    a.banner.letzteTeamStreakZeit = taktZeit;
-                    a.banner.letzteTeamStreakArt = static_cast<int>(
-                        ev.art == EreignisArt::StoerImpulsAnflug     ? KillstreakArt::StoerImpuls
-                        : ev.art == EreignisArt::NapalmAnforderung   ? KillstreakArt::Napalm
-                        : ev.art == EreignisArt::SpielerSentryAufbau ? KillstreakArt::SpielerSentry
-                        : ev.art == EreignisArt::JaegerDrohneStart   ? KillstreakArt::JaegerDrohnen
-                                                                     : KillstreakArt::JuggernautAnzug);
+                if (ev.kind == EventKind::PyroTankExplosion) {
+                    a.banner.lastTankExplosionTime = tickTime;
+                } else if (ev.kind == EventKind::DroneExplosion) {
+                    a.banner.lastDroneExplosionTime = tickTime;
+                    a.banner.lastDroneSelf = (ev.value == ownHudSlot || ev.value < 0);
+                } else if (ev.kind == EventKind::VexAnnounce) {
+                    a.banner.lastVexAnnounceTime = tickTime;
+                } else if (ev.kind == EventKind::VexPhaseChange) {
+                    a.banner.lastVexPhaseChangeTime = tickTime;
+                    a.banner.lastVexPhaseChangeNum = ev.value;
+                } else if (ev.kind == EventKind::VexShieldBreak) {
+                    a.banner.lastVexShieldBreakTime = tickTime;
+                } else if (ev.kind == EventKind::VexModuleDestroyed) {
+                    a.banner.lastVexModuleDestroyedTime = tickTime;
+                    a.banner.lastVexModuleDestroyedPart = ev.value;
+                } else if (ev.kind == EventKind::VexBodyguardCall) {
+                    a.banner.lastVexBodyguardTime = tickTime;
+                    a.banner.lastVexBodyguardType = ev.value;
+                } else if (ev.kind == EventKind::VexDefeated) {
+                    a.banner.lastVexDefeatedTime = tickTime;
+                    a.banner.lastVexDefeatedBuff = ev.value;
+                } else if (f.coopInGame && ev.player >= 0 && ev.player != ownHudSlot &&
+                           (ev.kind == EventKind::UavActive || ev.kind == EventKind::OverdriveActive ||
+                            (ev.kind == EventKind::MortarIncoming && ev.strength >= 0.99f))) {
+                    a.banner.lastTeamStreakTime = tickTime;
+                    a.banner.lastTeamStreakKind = ev.kind == EventKind::UavActive ? 0 : (ev.kind == EventKind::MortarIncoming ? 1 : 2);
+                } else if (f.coopInGame && ev.player >= 0 && ev.player != ownHudSlot &&
+                           (ev.kind == EventKind::JammerPulseIncoming || ev.kind == EventKind::NapalmCall ||
+                            ev.kind == EventKind::PlayerSentryDeploy || ev.kind == EventKind::HunterDroneLaunch ||
+                            ev.kind == EventKind::SuitOn)) {
+                    // Team notification "X activated ..." for the 5 new killstreaks.
+                    a.banner.lastTeamStreakTime = tickTime;
+                    a.banner.lastTeamStreakKind = static_cast<int>(
+                        ev.kind == EventKind::JammerPulseIncoming  ? KillstreakKind::JammerPulse
+                        : ev.kind == EventKind::NapalmCall      ? KillstreakKind::Napalm
+                        : ev.kind == EventKind::PlayerSentryDeploy ? KillstreakKind::PlayerSentry
+                        : ev.kind == EventKind::HunterDroneLaunch  ? KillstreakKind::HunterDrones
+                                                                   : KillstreakKind::JuggernautSuit);
                     std::string caller;
-                    if (ev.spieler < MAX_KOOP_SPIELER) {
-                        caller = a.koop->lobby().spieler[static_cast<std::size_t>(ev.spieler)].name;
+                    if (ev.player < MAX_COOP_PLAYERS) {
+                        caller = a.coop->lobby().players[static_cast<std::size_t>(ev.player)].name;
                     }
                     if (caller.empty()) {
-                        for (const MitspielerZustand& ms : a.welt->zustand().spiel.mitspieler) {
-                            if (ms.platz == ev.spieler && !ms.name.empty()) {
-                                caller = ms.name;
+                        for (const TeammateState& tm : a.world->state().game.teammates) {
+                            if (tm.slot == ev.player && !tm.name.empty()) {
+                                caller = tm.name;
                                 break;
                             }
                         }
                     }
-                    a.banner.letzteTeamStreakName = caller.empty() ? (Tw("Player ") + std::to_string(ev.spieler + 1)) : caller;
-                } else if (f.koopImSpiel && ev.art == EreignisArt::FriendlyFireTreffer && ev.spieler == eigenerHudPlatz) {
-                    a.banner.letzteFfZeit = taktZeit;
-                    a.banner.letzteFfOpfer = (ev.wert & 32) != 0;
-                    a.banner.letzteFfBoden = (ev.wert & 16) != 0;
-                    const int andererPlatz = ev.wert & 0x0F;
-                    std::string andererName;
-                    if (andererPlatz >= 0 && andererPlatz < MAX_KOOP_SPIELER) {
-                        andererName = a.koop->lobby().spieler[static_cast<std::size_t>(andererPlatz)].name;
+                    a.banner.lastTeamStreakName = caller.empty() ? (Tw("Player ") + std::to_string(ev.player + 1)) : caller;
+                } else if (f.coopInGame && ev.kind == EventKind::FriendlyFireHit && ev.player == ownHudSlot) {
+                    a.banner.lastFfTime = tickTime;
+                    a.banner.lastFfVictim = (ev.value & 32) != 0;
+                    a.banner.lastFfDowned = (ev.value & 16) != 0;
+                    const int otherSlot = ev.value & 0x0F;
+                    std::string otherName;
+                    if (otherSlot >= 0 && otherSlot < MAX_COOP_PLAYERS) {
+                        otherName = a.coop->lobby().players[static_cast<std::size_t>(otherSlot)].name;
                     }
-                    if (andererName.empty()) {
-                        for (const MitspielerZustand& ms : a.welt->zustand().spiel.mitspieler) {
-                            if (ms.platz == andererPlatz && !ms.name.empty()) {
-                                andererName = ms.name;
+                    if (otherName.empty()) {
+                        for (const TeammateState& tm : a.world->state().game.teammates) {
+                            if (tm.slot == otherSlot && !tm.name.empty()) {
+                                otherName = tm.name;
                                 break;
                             }
                         }
                     }
-                    a.banner.letzteFfName = andererName.empty() ? (Tw("Player ") + std::to_string(andererPlatz + 1)) : andererName;
+                    a.banner.lastFfName = otherName.empty() ? (Tw("Player ") + std::to_string(otherSlot + 1)) : otherName;
                 }
             }
         }
-        if (a.tonAn) {
-            for (const EffektKlang& k : a.effekte->klaenge()) {
-                const bool verdeckt = k.klang == Klang::KugelZisch ? false : schallVerdeckt(a.welt->bloecke(), hoererTakt, k.ort);
-                a.ton->spiele(k.klang, &k.ort, k.lautstaerke, k.tonhoehe, k.verzoegerung, verdeckt);
+        if (a.audioOn) {
+            for (const EffectSound& s : a.effects->sounds()) {
+                const bool occluded = s.sound == SoundId::BulletWhizz ? false : isSoundOccluded(a.world->blocks(), listenerTick, s.pos);
+                a.audio->play(s.sound, &s.pos, s.volume, s.pitch, s.delay, occluded);
             }
         }
-        // M4b: XP, Level, Tarnmuster und Aufgaben buchen (nur im Offline-Modus oder lokalen Server ohne Konto;
-        // im Online-Konto-Modus bucht ausschließlich der Server und synchronisiert per FortschrittSync).
-        if (a.fortschrittAn && !(f.koopImSpiel && (a.koop->allesFrei() || a.koop->mitKonto())) && a.welt->szene() == Szene::Wellen &&
-            a.welt->spiel()) {
-            for (const FortschrittsEreignis& fe : a.welt->spiel()->fortschrittsEreignisse()) {
-                for (const FortschrittsMeldung& m : bucheEreignis(a.fortschritt, *a.werte, fe)) {
-                    a.rundenMeldungen.push_back(m.text);
-                    a.ui.einblendungen.push_back({Tw(m.text), farbeFuer(m.art), f.laufzeit});
-                    a.protokoll.zeile("Fortschritt (Takt %llu): %s", static_cast<unsigned long long>(a.welt->zustand().takt),
-                                      m.text.c_str());
-                    if (a.tonAn) {
-                        const bool levelUp = m.art == FortschrittsMeldung::Art::SpielerLevel ||
-                                             m.art == FortschrittsMeldung::Art::WaffenLevel;
-                        const Klang k = levelUp ? Klang::LevelAufstieg : Klang::Medaille;
-                        a.ton->spiele(k, nullptr, levelUp ? 0.90f : 0.85f);
+        // Record XP, level, camo patterns, and challenges (only in offline mode or local server without account;
+        // in online account mode, only the server records and syncs via ProgressSync).
+        if (a.progressOn && !(f.coopInGame && (a.coop->allUnlocked() || a.coop->withAccount())) && a.world->scene() == Scene::Waves &&
+            a.world->game()) {
+            for (const ProgressEvent& pe : a.world->game()->progressEvents()) {
+                for (const ProgressNotice& m : recordProgressEvent(a.progress, *a.values, pe)) {
+                    a.roundMessages.push_back(m.text);
+                    a.ui.toasts.push_back({Tw(m.text), colorFor(m.kind), f.runtime});
+                    a.log.line("Progress (Tick %llu): %s", static_cast<unsigned long long>(a.world->state().tick),
+                               m.text.c_str());
+                    if (a.audioOn) {
+                        const bool levelUp = m.kind == ProgressNotice::Kind::PlayerLevel ||
+                                             m.kind == ProgressNotice::Kind::WeaponLevel;
+                        const SoundId s = levelUp ? SoundId::LevelUp : SoundId::Medal;
+                        a.audio->play(s, nullptr, levelUp ? 0.90f : 0.85f);
                     }
                 }
             }
-            const WellenPhase jetztPhase = a.welt->zustand().spiel.wellen.phase;
-            if (jetztPhase != a.fortschrittPhase) {
-                if (jetztPhase == WellenPhase::Pause) a.speichereSpielstand("nach der Welle");
-                if (jetztPhase == WellenPhase::Ende) a.beendeRunde("Rundenende");
-                a.fortschrittPhase = jetztPhase;
+            const WavePhase nowPhase = a.world->state().game.waves.phase;
+            if (nowPhase != a.progressPhase) {
+                if (nowPhase == WavePhase::Break) a.saveProgressNow("after wave");
+                if (nowPhase == WavePhase::End) a.finishRound("End of round");
+                a.progressPhase = nowPhase;
             }
         }
-        for (const Ereignis& ereignis : a.welt->ereignisse()) {
-            if (ereignis.art == EreignisArt::Explosion && a.stats.explosionsTakte.size() < 12) {
-                a.stats.explosionsTakte.push_back(a.welt->zustand().takt);
+        for (const Event& ev : a.world->events()) {
+            if (ev.kind == EventKind::Explosion && a.stats.explosionTicks.size() < 12) {
+                a.stats.explosionTicks.push_back(a.world->state().tick);
             }
-            if (ereignis.art == EreignisArt::RauchStart && a.stats.rauchTakte.size() < 12) {
-                a.stats.rauchTakte.push_back(a.welt->zustand().takt);
+            if (ev.kind == EventKind::SmokeStart && a.stats.smokeTicks.size() < 12) {
+                a.stats.smokeTicks.push_back(a.world->state().tick);
             }
-            if (ereignis.art == EreignisArt::Kill && a.stats.killTakte.size() < 12) {
-                a.stats.killTakte.push_back(a.welt->zustand().takt);
-                a.stats.killOrte.push_back(ereignis.ort);
+            if (ev.kind == EventKind::Kill && a.stats.killTicks.size() < 12) {
+                a.stats.killTicks.push_back(a.world->state().tick);
+                a.stats.killPositions.push_back(ev.pos);
             }
-            if (ereignis.art == EreignisArt::SpielerTod) ++a.stats.tode;
+            if (ev.kind == EventKind::PlayerDeath) ++a.stats.deaths;
         }
 
-        const long long neuerTakt = static_cast<long long>(a.welt->zustand().takt);
-        if (neuerTakt == a.o.screenshotTakt) {
-            f.screenshotJetzt = true;
-            break; // genau diesen Takt zeichnen, ohne Zwischenbild
+        const long long newTick = static_cast<long long>(a.world->state().tick);
+        if (newTick == a.o.screenshotTick) {
+            f.screenshotNow = true;
+            break; // draw this exact tick without an intermediate frame
         }
-        if (a.o.endeTakt >= 0 && neuerTakt >= a.o.endeTakt) a.ende = true;
-        if (a.abspiel && a.o.endeTakt < 0 && a.welt->zustand().takt >= a.abspiel->takte.size()) a.ende = true;
+        if (a.o.endTick >= 0 && newTick >= a.o.endTick) a.done = true;
+        if (a.playback && a.o.endTick < 0 && a.world->state().tick >= a.playback->ticks.size()) a.done = true;
     }
 }
 
-} // namespace milly::haupt_intern
+} // namespace milly::main_internal

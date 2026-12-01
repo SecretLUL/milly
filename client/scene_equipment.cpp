@@ -1,5 +1,5 @@
-// Track A (Ausrüstung & RPG): 3D-Weltmodelle für Molotov-Feuerfelder, C4, Claymore,
-// Munitions-/Plattenkisten, fliegende RPG-Raketen/Molotovs/C4, Stim-Spritze (1. Person) & dynamische Feuerlichter.
+// Equipment & RPG: 3D world models for Molotov fire fields, C4, Claymore,
+// ammo/plate crates, flying RPG rockets/Molotovs/C4, Stim syringe (1st person) & dynamic fire lights.
 #include "client/arm_colors.h"
 #include "client/scene_extras.h"
 
@@ -12,179 +12,171 @@ namespace milly {
 
 namespace {
 
-void fuegeLinieHinzu(std::vector<Instanz>& ziel, Vec3 von, Vec3 bis, float dicke, unsigned int farbe) {
-    const Vec3 d = bis - von;
-    const float l = laenge(d);
+void addLineSegment(std::vector<Instance>& target, Vec3 from, Vec3 to, float thickness, unsigned int color) {
+    const Vec3 d = to - from;
+    const float l = length(d);
     if (l < 1.0e-4f) return;
     const Vec3 dir = d * (1.0f / l);
-    const float gier = std::atan2(dir.x, dir.z);
-    const float neig = -std::asin(std::clamp(dir.y, -1.0f, 1.0f));
-    const Mat4 lage = verschiebung((von + bis) * 0.5f) * drehungY(gier) * drehungX(neig) * skalierung({dicke, dicke, l});
-    ziel.push_back(macheInstanz(lage, farbe, InstanzArt::Leuchtend, Form::Quader));
+    const float yaw = std::atan2(dir.x, dir.z);
+    const float pitch = -std::asin(std::clamp(dir.y, -1.0f, 1.0f));
+    const Mat4 transform = translation((from + to) * 0.5f) * rotationY(yaw) * rotationX(pitch) * scaling({thickness, thickness, l});
+    target.push_back(makeInstance(transform, color, InstanceKind::Emissive, Shape::Box));
 }
 
 } // namespace
 
-void ergaenzeSzeneAusruestung(const Welt& welt, const SpielZustand& z, const KameraDaten& kamera, double spielzeit,
-                              Szenenbild& bild, std::vector<Instanz>& ohneSchatten, bool zuschauerFirstPerson) {
-    const float t = static_cast<float>(spielzeit);
+void appendSceneEquipment(const World& world, const GameState& s, const CameraData& camera, double gameTime,
+                             SceneFrame& frame, std::vector<Instance>& shadowless, bool spectatorFirstPerson) {
+    const float t = static_cast<float>(gameTime);
 
-    // --- 1. Molotov-Feuerfelder: glühender Brandkern am Boden + flackernde weiche Flammen & Funken ---
-    for (std::size_t idx = 0; idx < z.feuerfelder.size(); ++idx) {
-        const Feuerfeld& ff = z.feuerfelder[idx];
-        const float rest = std::clamp((ff.dauer - ff.alter) / 1.4f, 0.0f, 1.0f);
-        const float aufbau = std::clamp(ff.alter / 0.25f, 0.0f, 1.0f);
-        const float staerke = rest * aufbau;
-        if (staerke <= 0.01f) continue;
+    // --- 1. Molotov fire fields: glowing ember core on ground + flickering soft flames & sparks ---
+    for (std::size_t idx = 0; idx < s.fireZones.size(); ++idx) {
+        const FireField& ff = s.fireZones[idx];
+        const float rem = std::clamp((ff.duration - ff.age) / 1.4f, 0.0f, 1.0f);
+        const float buildup = std::clamp(ff.age / 0.25f, 0.0f, 1.0f);
+        const float strength = rem * buildup;
+        if (strength <= 0.01f) continue;
 
-        const float r = ff.radius * (0.45f + 0.55f * aufbau);
-        // Verkohlte Brandstelle + glühende Glutadern auf dem Boden
-        bild.welt.push_back(macheInstanz(verschiebung(ff.ort + Vec3{0.0f, 0.008f, 0.0f}) *
-                                             skalierung({1.75f * r, 0.016f, 1.75f * r}),
-                                         0x1C1410, InstanzArt::Normal, Form::Zylinder));
-        const float glutPuls = 0.78f + 0.22f * std::sin(t * 9.0f + static_cast<float>(idx) * 2.1f);
-        ohneSchatten.push_back(macheInstanz(verschiebung(ff.ort + Vec3{0.0f, 0.014f, 0.0f}) *
-                                                skalierung({1.25f * r * glutPuls, 0.012f, 1.25f * r * glutPuls}),
-                                            0xFF5A14, InstanzArt::Leuchtend, Form::Zylinder));
+        const float r = ff.radius * (0.45f + 0.55f * buildup);
+        // Charred scorch + glowing ember veins on the floor
+        frame.world.push_back(makeInstance(translation(ff.pos + Vec3{0.0f, 0.008f, 0.0f}) *
+                                               scaling({1.75f * r, 0.016f, 1.75f * r}),
+                                           0x1C1410, InstanceKind::Normal, Shape::Cylinder));
+        const float emberPulse = 0.78f + 0.22f * std::sin(t * 9.0f + static_cast<float>(idx) * 2.1f);
+        shadowless.push_back(makeInstance(translation(ff.pos + Vec3{0.0f, 0.014f, 0.0f}) *
+                                              scaling({1.25f * r * emberPulse, 0.012f, 1.25f * r * emberPulse}),
+                                          0xFF5A14, InstanceKind::Emissive, Shape::Cylinder));
 
-        // 7 flackernde weiche Flammenzungen verteilt im Feuerfeld
-        float fHell[3], fWarm[3];
-        linearAus(0xFFCC44, fHell);
-        linearAus(0xE84412, fWarm);
+        // 7 flickering soft flame tongues distributed across the fire field
+        float fBright[3], fWarm[3];
+        linearFrom(0xFFCC44, fBright);
+        linearFrom(0xE84412, fWarm);
         for (int k = 0; k < 7; ++k) {
             const float fk = static_cast<float>(k);
             const float ang = fk * 0.8976f + static_cast<float>(idx) * 1.7f + 0.15f * std::sin(t * 2.4f + fk);
             const float dist = k == 0 ? 0.0f : r * (0.28f + 0.52f * hash01(fk, static_cast<float>(idx)));
-            const float flackern = 0.78f + 0.28f * std::sin(t * (11.0f + fk * 1.7f) + fk * 2.3f);
-            const float b = (0.48f + 0.26f * hash01(fk + 3.0f, static_cast<float>(idx))) * staerke * flackern;
-            const float h = (0.75f + 0.48f * flackern) * staerke;
-            const Vec3 pos = ff.ort + Vec3{std::cos(ang) * dist, 0.42f * h, std::sin(ang) * dist};
-            const float* farbe = (k % 2 == 0) ? fHell : fWarm;
-            bild.weich.push_back(macheWeich(verschiebung(pos) * drehungY(ang + t * 0.7f) * skalierung({b, h, b}),
-                                            farbe, 1.9f * staerke, 1.0f, 0.55f, 0.85f, t * 1.8f + fk * 3.1f));
+            const float flicker = 0.78f + 0.28f * std::sin(t * (11.0f + fk * 1.7f) + fk * 2.3f);
+            const float w = (0.48f + 0.26f * hash01(fk + 3.0f, static_cast<float>(idx))) * strength * flicker;
+            const float h = (0.75f + 0.48f * flicker) * strength;
+            const Vec3 pos = ff.pos + Vec3{std::cos(ang) * dist, 0.42f * h, std::sin(ang) * dist};
+            const float* color = (k % 2 == 0) ? fBright : fWarm;
+            frame.soft.push_back(makeSoftParticle(translation(pos) * rotationY(ang + t * 0.7f) * scaling({w, h, w}),
+                                                  color, 1.9f * strength, 1.0f, 0.55f, 0.85f, t * 1.8f + fk * 3.1f));
         }
     }
 
-    // --- 2. Platzierte Welt-Objekte (C4, Claymore, Munitionskiste, Plattenkiste) ---
-    for (std::size_t idx = 0; idx < z.weltObjekte.size(); ++idx) {
-        const WeltObjekt& obj = z.weltObjekte[idx];
-        switch (obj.art) {
-        case WeltObjektArt::C4: {
-            const bool anWand = obj.ladungen == 1;
-            const Mat4 basis = anWand
-                                   ? (verschiebung(obj.ort) * drehungY(obj.gier) * drehungX(0.5f * PI))
-                                   : (verschiebung(obj.ort + Vec3{0.0f, 0.045f, 0.0f}) * drehungY(obj.gier));
-            // Olives/Sandfarbenes C4-Paket + schwarze Gurte + Fernzünder-Modul + blinkende rote LED
-            bild.welt.push_back(macheInstanz(basis * skalierung({0.20f, 0.075f, 0.14f}), 0x8F8362, InstanzArt::WaffenPolymer,
-                                             Form::Fase));
-            bild.welt.push_back(macheInstanz(basis * verschiebung({-0.055f, 0.0f, 0.0f}) * skalierung({0.022f, 0.080f, 0.146f}),
-                                             0x1C1E22, InstanzArt::WaffenPolymer, Form::Quader));
-            bild.welt.push_back(macheInstanz(basis * verschiebung({0.055f, 0.0f, 0.0f}) * skalierung({0.022f, 0.080f, 0.146f}),
-                                             0x1C1E22, InstanzArt::WaffenPolymer, Form::Quader));
-            // Zünderblock & Antenne oben drauf
-            bild.welt.push_back(macheInstanz(basis * verschiebung({0.0f, 0.048f, 0.0f}) * skalierung({0.095f, 0.026f, 0.075f}),
-                                             0x282C32, InstanzArt::WaffenStahl, Form::Fase));
-            bild.welt.push_back(macheInstanz(basis * verschiebung({0.035f, 0.085f, -0.020f}) * skalierung({0.008f, 0.075f, 0.008f}),
-                                             0x181A1E, InstanzArt::WaffenStahl, Form::Zylinder));
-            // Blinkende rote HDR-LED (ohne Schattenwurf)
+    // --- 2. Placed world objects (C4, Claymore, AmmoCrate, PlateCrate) ---
+    for (std::size_t idx = 0; idx < s.worldObjects.size(); ++idx) {
+        const WorldObject& obj = s.worldObjects[idx];
+        switch (obj.kind) {
+        case WorldObjectKind::C4: {
+            const bool onWall = obj.charges == 1;
+            const Mat4 basis = onWall
+                                   ? (translation(obj.pos) * rotationY(obj.yaw) * rotationX(0.5f * PI))
+                                   : (translation(obj.pos + Vec3{0.0f, 0.045f, 0.0f}) * rotationY(obj.yaw));
+            // Olive/sand C4 brick + black straps + remote receiver + blinking red LED
+            frame.world.push_back(makeInstance(basis * scaling({0.20f, 0.075f, 0.14f}), 0x8F8362,
+                                               InstanceKind::WeaponPolymer, Shape::Bevel));
+            frame.world.push_back(makeInstance(basis * translation({-0.055f, 0.0f, 0.0f}) * scaling({0.022f, 0.080f, 0.146f}),
+                                               0x1C1E22, InstanceKind::WeaponPolymer, Shape::Box));
+            frame.world.push_back(makeInstance(basis * translation({0.055f, 0.0f, 0.0f}) * scaling({0.022f, 0.080f, 0.146f}),
+                                               0x1C1E22, InstanceKind::WeaponPolymer, Shape::Box));
+            frame.world.push_back(makeInstance(basis * translation({0.0f, 0.048f, 0.0f}) * scaling({0.095f, 0.026f, 0.075f}),
+                                               0x282C32, InstanceKind::WeaponSteel, Shape::Bevel));
+            frame.world.push_back(makeInstance(basis * translation({0.035f, 0.085f, -0.020f}) * scaling({0.008f, 0.075f, 0.008f}),
+                                               0x181A1E, InstanceKind::WeaponSteel, Shape::Cylinder));
             const bool blink = std::fmod(t + static_cast<float>(idx) * 0.23f, 0.70f) < 0.30f;
-            ohneSchatten.push_back(macheInstanz(basis * verschiebung({-0.020f, 0.064f, 0.012f}) * skalierung({0.022f, 0.014f, 0.022f}),
-                                                blink ? 0xFF2818 : 0x5A120E,
-                                                blink ? InstanzArt::Leuchtend : InstanzArt::Normal, Form::Zylinder));
+            shadowless.push_back(makeInstance(basis * translation({-0.020f, 0.064f, 0.012f}) * scaling({0.022f, 0.014f, 0.022f}),
+                                              blink ? 0xFF2818 : 0x5A120E,
+                                              blink ? InstanceKind::Emissive : InstanceKind::Normal, Shape::Cylinder));
             break;
         }
-        case WeltObjektArt::Claymore: {
-            const Mat4 basis = verschiebung(obj.ort) * drehungY(obj.gier);
-            // Vier schlanke Scherenbeine im Boden
+        case WorldObjectKind::Claymore: {
+            const Mat4 basis = translation(obj.pos) * rotationY(obj.yaw);
+            // Four slender folding legs in the ground
             for (float sx : {-0.075f, 0.075f}) {
                 for (float sz : {-0.035f, 0.035f}) {
-                    bild.welt.push_back(macheInstanz(basis * verschiebung({sx, 0.065f, sz}) *
-                                                         drehungZ(sx > 0.0f ? -0.22f : 0.22f) *
-                                                         drehungX(sz > 0.0f ? 0.26f : -0.26f) *
-                                                         skalierung({0.012f, 0.14f, 0.012f}),
-                                                     0x26292C, InstanzArt::WaffenStahl, Form::Quader));
+                    frame.world.push_back(makeInstance(basis * translation({sx, 0.065f, sz}) *
+                                                           rotationZ(sx > 0.0f ? -0.22f : 0.22f) *
+                                                           rotationX(sz > 0.0f ? 0.26f : -0.26f) *
+                                                           scaling({0.012f, 0.14f, 0.012f}),
+                                                       0x26292C, InstanceKind::WeaponSteel, Shape::Box));
                 }
             }
-            // Gebogener dunkeloliver Claymore-Körper (3 Segmente bilden typischen Bogen)
-            const unsigned int oliv = 0x384630;
-            bild.welt.push_back(macheInstanz(basis * verschiebung({0.0f, 0.165f, 0.012f}) * skalierung({0.11f, 0.115f, 0.044f}),
-                                             oliv, InstanzArt::WaffenPolymer, Form::Fase));
-            bild.welt.push_back(macheInstanz(basis * verschiebung({-0.088f, 0.165f, -0.002f}) * drehungY(-0.28f) *
-                                                 skalierung({0.085f, 0.112f, 0.042f}),
-                                             oliv, InstanzArt::WaffenPolymer, Form::Fase));
-            bild.welt.push_back(macheInstanz(basis * verschiebung({0.088f, 0.165f, -0.002f}) * drehungY(0.28f) *
-                                                 skalierung({0.085f, 0.112f, 0.042f}),
-                                             oliv, InstanzArt::WaffenPolymer, Form::Fase));
-            // Zünderkappen & Peilvisier oben
-            bild.welt.push_back(macheInstanz(basis * verschiebung({-0.055f, 0.232f, 0.004f}) * skalierung({0.020f, 0.024f, 0.020f}),
-                                             0x23262A, InstanzArt::WaffenStahl, Form::Zylinder));
-            bild.welt.push_back(macheInstanz(basis * verschiebung({0.055f, 0.232f, 0.004f}) * skalierung({0.020f, 0.024f, 0.020f}),
-                                             0x23262A, InstanzArt::WaffenStahl, Form::Zylinder));
-            bild.welt.push_back(macheInstanz(basis * verschiebung({0.0f, 0.230f, 0.012f}) * skalierung({0.026f, 0.016f, 0.018f}),
-                                             0x1C1E22, InstanzArt::WaffenStahl, Form::Quader));
-            // Zwei glühende rote Laser-Stolperdrähte nach vorn (scharf sobald armRest <= 0; gegen nahe Wände geclippt, ohne Schatten)
-            if (obj.armRest <= 0.0f) {
-                const bool alarm = obj.ausloeseRest >= 0.0f;
-                const unsigned int laserFarbe = alarm ? 0xFF7030 : 0xFF2018;
-                const float dicke = alarm ? 0.010f : 0.0055f;
-                const float strahlLen = 3.1f;
-                const std::vector<Block>& bloecke = welt.bloecke();
-                for (float winkel : {-0.38f, 0.38f}) {
-                    const Vec3 start = obj.ort + Vec3{0.0f, 0.185f, 0.0f} +
-                                       Vec3{std::sin(obj.gier + winkel * 0.3f) * 0.05f, 0.0f,
-                                            std::cos(obj.gier + winkel * 0.3f) * 0.05f};
-                    const Vec3 dir{std::sin(obj.gier + winkel), 0.0f, std::cos(obj.gier + winkel)};
-                    float len = strahlLen;
-                    for (const Block& b : bloecke) {
-                        const Vec3 diff = b.mitte - start;
-                        const float r = 0.5f * laenge(b.groesse) + len;
-                        if (skalar(diff, diff) > r * r) continue;
-                        const float d = strahlTrifftQuader(start, dir, b.lage());
+            // Curved dark-olive Claymore body (3 segments forming the classic arc)
+            const unsigned int olive = 0x384630;
+            frame.world.push_back(makeInstance(basis * translation({0.0f, 0.165f, 0.012f}) * scaling({0.11f, 0.115f, 0.044f}),
+                                               olive, InstanceKind::WeaponPolymer, Shape::Bevel));
+            frame.world.push_back(makeInstance(basis * translation({-0.088f, 0.165f, -0.002f}) * rotationY(-0.28f) *
+                                                   scaling({0.085f, 0.112f, 0.042f}),
+                                               olive, InstanceKind::WeaponPolymer, Shape::Bevel));
+            frame.world.push_back(makeInstance(basis * translation({0.088f, 0.165f, -0.002f}) * rotationY(0.28f) *
+                                                   scaling({0.085f, 0.112f, 0.042f}),
+                                               olive, InstanceKind::WeaponPolymer, Shape::Bevel));
+            // Detonator caps & peep sight on top
+            frame.world.push_back(makeInstance(basis * translation({-0.055f, 0.232f, 0.004f}) * scaling({0.020f, 0.024f, 0.020f}),
+                                               0x23262A, InstanceKind::WeaponSteel, Shape::Cylinder));
+            frame.world.push_back(makeInstance(basis * translation({0.055f, 0.232f, 0.004f}) * scaling({0.020f, 0.024f, 0.020f}),
+                                               0x23262A, InstanceKind::WeaponSteel, Shape::Cylinder));
+            frame.world.push_back(makeInstance(basis * translation({0.0f, 0.230f, 0.012f}) * scaling({0.026f, 0.016f, 0.018f}),
+                                               0x1C1E22, InstanceKind::WeaponSteel, Shape::Box));
+            // Two glowing red laser tripwires forward (armed once armRem <= 0; clipped against nearby walls)
+            if (obj.armRem <= 0.0f) {
+                const bool alarm = obj.triggerRem >= 0.0f;
+                const unsigned int laserColor = alarm ? 0xFF7030 : 0xFF2018;
+                const float thickness = alarm ? 0.010f : 0.0055f;
+                const float beamLen = 3.1f;
+                const std::vector<Block>& blocks = world.blocks();
+                for (float angle : {-0.38f, 0.38f}) {
+                    const Vec3 start = obj.pos + Vec3{0.0f, 0.185f, 0.0f} +
+                                       Vec3{std::sin(obj.yaw + angle * 0.3f) * 0.05f, 0.0f,
+                                            std::cos(obj.yaw + angle * 0.3f) * 0.05f};
+                    const Vec3 dir{std::sin(obj.yaw + angle), 0.0f, std::cos(obj.yaw + angle)};
+                    float len = beamLen;
+                    for (const Block& b : blocks) {
+                        const Vec3 diff = b.center - start;
+                        const float r = 0.5f * length(b.size) + len;
+                        if (dot(diff, diff) > r * r) continue;
+                        const float d = rayHitsBox(start, dir, b.transform());
                         if (d >= 0.02f && d < len) len = d;
                     }
-                    if (len > 0.04f) fuegeLinieHinzu(ohneSchatten, start, start + dir * len, dicke, laserFarbe);
+                    if (len > 0.04f) addLineSegment(shadowless, start, start + dir * len, thickness, laserColor);
                 }
             }
             break;
         }
-        case WeltObjektArt::Munitionskiste:
-        case WeltObjektArt::Plattenkiste: {
-            const bool platten = obj.art == WeltObjektArt::Plattenkiste;
-            const Mat4 basis = verschiebung(obj.ort) * drehungY(obj.gier);
-            const unsigned int koerperFarbe = platten ? 0x2B3B4E : 0x3D4A34;
-            const unsigned int rahmenFarbe = 0x1D2024;
-            const unsigned int leuchtFarbe = platten ? 0x3CB8FF : 0xF5B432;
-            const unsigned int innenFarbe = platten ? 0x486280 : 0xB89438;
+        case WorldObjectKind::AmmoCrate:
+        case WorldObjectKind::PlateCrate: {
+            const bool plates = obj.kind == WorldObjectKind::PlateCrate;
+            const Mat4 basis = translation(obj.pos) * rotationY(obj.yaw);
+            const unsigned int bodyColor = plates ? 0x2B3B4E : 0x3D4A34;
+            const unsigned int frameColor = 0x1D2024;
+            const unsigned int glowColor = plates ? 0x3CB8FF : 0xF5B432;
+            const unsigned int innerColor = plates ? 0x486280 : 0xB89438;
 
-            // Hauptkörper der taktischen Kiste
-            bild.welt.push_back(macheInstanz(basis * verschiebung({0.0f, 0.19f, 0.0f}) * skalierung({0.62f, 0.36f, 0.42f}),
-                                             koerperFarbe, InstanzArt::WaffenPolymer, Form::Fase));
-            // Verstärkter Deckel + Metall-Spannverschlüsse vorn/hinten
-            bild.welt.push_back(macheInstanz(basis * verschiebung({0.0f, 0.39f, 0.0f}) * skalierung({0.66f, 0.07f, 0.46f}),
-                                             platten ? 0x223040 : 0x2F3A28, InstanzArt::WaffenStahl, Form::Fase));
+            frame.world.push_back(makeInstance(basis * translation({0.0f, 0.19f, 0.0f}) * scaling({0.62f, 0.36f, 0.42f}),
+                                               bodyColor, InstanceKind::WeaponPolymer, Shape::Bevel));
+            frame.world.push_back(makeInstance(basis * translation({0.0f, 0.39f, 0.0f}) * scaling({0.66f, 0.07f, 0.46f}),
+                                               plates ? 0x223040 : 0x2F3A28, InstanceKind::WeaponSteel, Shape::Bevel));
             for (float sx : {-0.28f, 0.28f}) {
-                // Eck-Schutzleisten & seitliche Tragegriffe
-                bild.welt.push_back(macheInstanz(basis * verschiebung({sx, 0.19f, 0.0f}) * skalierung({0.075f, 0.37f, 0.44f}),
-                                                 rahmenFarbe, InstanzArt::WaffenStahl, Form::Fase));
-                bild.welt.push_back(macheInstanz(basis * verschiebung({sx * 1.15f, 0.24f, 0.0f}) * skalierung({0.03f, 0.03f, 0.16f}),
-                                                 0x4A5058, InstanzArt::WaffenStahl, Form::Zylinder));
+                frame.world.push_back(makeInstance(basis * translation({sx, 0.19f, 0.0f}) * scaling({0.075f, 0.37f, 0.44f}),
+                                                   frameColor, InstanceKind::WeaponSteel, Shape::Bevel));
+                frame.world.push_back(makeInstance(basis * translation({sx * 1.15f, 0.24f, 0.0f}) * scaling({0.03f, 0.03f, 0.16f}),
+                                                   0x4A5058, InstanceKind::WeaponSteel, Shape::Cylinder));
             }
-            // Schnallen vorn & hinten
             for (float sx : {-0.14f, 0.14f}) {
                 for (float sz : {-0.215f, 0.215f}) {
-                    bild.welt.push_back(macheInstanz(basis * verschiebung({sx, 0.34f, sz}) * skalierung({0.055f, 0.085f, 0.022f}),
-                                                     0x6C747E, InstanzArt::WaffenBlank, Form::Fase));
+                    frame.world.push_back(makeInstance(basis * translation({sx, 0.34f, sz}) * scaling({0.055f, 0.085f, 0.022f}),
+                                                       0x6C747E, InstanceKind::WeaponBare, Shape::Bevel));
                 }
             }
-            // Sichtbarer Inhalt / Markierungsaufsatz oben (Panzerplatten-Stapel bzw. Patronen-Einschub)
             for (int k = -1; k <= 1; ++k) {
-                bild.welt.push_back(macheInstanz(basis * verschiebung({0.14f * static_cast<float>(k), 0.44f, 0.0f}) *
-                                                     skalierung(platten ? Vec3{0.10f, 0.05f, 0.28f} : Vec3{0.08f, 0.05f, 0.24f}),
-                                                 innenFarbe, InstanzArt::WaffenStahl, Form::Fase));
+                frame.world.push_back(makeInstance(basis * translation({0.14f * static_cast<float>(k), 0.44f, 0.0f}) *
+                                                       scaling(plates ? Vec3{0.10f, 0.05f, 0.28f} : Vec3{0.08f, 0.05f, 0.24f}),
+                                                   innerColor, InstanceKind::WeaponSteel, Shape::Bevel));
             }
-            // Leuchtender HDR-Statusstreifen rund um die Kiste (gut erkennbar im Gefecht & Stromausfall, ohne Schatten!)
-            ohneSchatten.push_back(macheInstanz(basis * verschiebung({0.0f, 0.34f, 0.0f}) * skalierung({0.67f, 0.026f, 0.465f}),
-                                                leuchtFarbe, InstanzArt::Leuchtend, Form::Quader));
+            shadowless.push_back(makeInstance(basis * translation({0.0f, 0.34f, 0.0f}) * scaling({0.67f, 0.026f, 0.465f}),
+                                              glowColor, InstanceKind::Emissive, Shape::Box));
             break;
         }
         default:
@@ -192,159 +184,153 @@ void ergaenzeSzeneAusruestung(const Welt& welt, const SpielZustand& z, const Kam
         }
     }
 
-    // --- 3. Fliegende Track-A-Projektile (RPG-Rakete, Molotov-Flasche, geworfenes C4) ---
-    const Mat4 kamBasis = kameraLage(kamera);
-    const Vec3 camRechts{kamBasis.m[0], kamBasis.m[1], kamBasis.m[2]};
-    const Vec3 camOben{kamBasis.m[4], kamBasis.m[5], kamBasis.m[6]};
-    const std::string rpgMun = (welt.bau() && z.waffe.klasse == static_cast<int>(WaffenKlasse::Rpg))
-                                   ? welt.bau()->in(Slot::Munition)
-                                   : std::string{};
-    for (const Granate& g : z.granaten) {
-        if (g.art == GRANATE_RAKETE) {
-            // Distanzprüfung statt g.alter < 0.015f (g.alter wird im Koop-Snapshot nicht übertragen!).
-            const float dist = laenge(g.ort - kamera.auge);
+    // --- 3. Flying projectiles (RPG rocket, Molotov bottle, thrown C4) ---
+    const Mat4 camBasis = cameraTransform(camera);
+    const Vec3 camRight{camBasis.m[0], camBasis.m[1], camBasis.m[2]};
+    const Vec3 camUp{camBasis.m[4], camBasis.m[5], camBasis.m[6]};
+    const std::string rpgAmmo = (world.build() && s.weapon.weaponClass == static_cast<int>(WeaponClass::Rpg))
+                                    ? world.build()->in(Slot::Ammo)
+                                    : std::string{};
+    for (const Grenade& g : s.grenades) {
+        if (g.kind == GRENADE_ROCKET) {
+            // Distance check instead of g.age < 0.015f (g.age is not replicated in co-op snapshots).
+            const float dist = length(g.pos - camera.eye);
             if (dist < 0.28f) continue;
-            const Vec3 dir = laenge(g.tempo) > 0.1f ? normiert(g.tempo) : Vec3{0.0f, 0.0f, 1.0f};
-            // Beim eigenen Abschuss aus der Hüfte weich von der RPG-Rohrmündung auf die exakte Flugbahn einblenden,
-            // damit die PG-7V-Rakete sichtbar direkt vorn aus dem Werferrohr herausfliegt.
-            Vec3 zeigeOrt = g.ort;
-            if (!g.vomGegner && z.waffe.klasse == static_cast<int>(WaffenKlasse::Rpg) && dist < 5.5f) {
+            const Vec3 dir = length(g.vel) > 0.1f ? normalized(g.vel) : Vec3{0.0f, 0.0f, 1.0f};
+            // On own hipfire launch, smoothly blend from the RPG muzzle onto the exact flight path.
+            Vec3 showPos = g.pos;
+            if (!g.fromEnemy && s.weapon.weaponClass == static_cast<int>(WeaponClass::Rpg) && dist < 5.5f) {
                 const float u = std::clamp(1.0f - (dist - 0.70f) / 4.80f, 0.0f, 1.0f);
-                const float glatt = u * u * (3.0f - 2.0f * u);
-                const float huefte = 1.0f - std::clamp(z.spieler.zielAnteil, 0.0f, 1.0f);
-                const Vec3 versatz =
-                    camRechts * (0.130f * huefte) + camOben * (-0.105f * huefte - 0.068f * (1.0f - huefte));
-                zeigeOrt = zeigeOrt + versatz * glatt;
+                const float smooth = u * u * (3.0f - 2.0f * u);
+                const float hip = 1.0f - std::clamp(s.player.adsRatio, 0.0f, 1.0f);
+                const Vec3 offset =
+                    camRight * (0.130f * hip) + camUp * (-0.105f * hip - 0.068f * (1.0f - hip));
+                showPos = showPos + offset * smooth;
             }
-            const float gierR = std::atan2(dir.x, dir.z);
-            const float neigR = -std::asin(std::clamp(dir.y, -1.0f, 1.0f));
-            const Mat4 rm = verschiebung(zeigeOrt) * drehungY(gierR) * drehungX(neigR);
+            const float yawR = std::atan2(dir.x, dir.z);
+            const float pitchR = -std::asin(std::clamp(dir.y, -1.0f, 1.0f));
+            const Mat4 rm = translation(showPos) * rotationY(yawR) * rotationX(pitchR);
 
-            const bool tandem = !g.vomGegner && rpgMun == "rocket_tandem";
-            const bool thermobar = !g.vomGegner && rpgMun == "rocket_thermobaric";
-            const bool schnell = !g.vomGegner && rpgMun == "rocket_fast";
-            const unsigned int kopfFarbe = tandem ? 0x2A3035 : (thermobar ? 0x5E3E2E : (schnell ? 0x354D66 : 0x445235));
-            const unsigned int kopfHals = tandem ? 0x22262B : (thermobar ? 0x463024 : (schnell ? 0x293B4E : 0x323E27));
-            const unsigned int bandFarbe = tandem ? 0xE2AE28 : (thermobar ? 0xE85828 : (schnell ? 0x6CB6F0 : 0u));
-            const float maxD = thermobar ? 0.104f : (schnell ? 0.078f : 0.094f);
+            const bool tandem = !g.fromEnemy && rpgAmmo == "rocket_tandem";
+            const bool thermobaric = !g.fromEnemy && rpgAmmo == "rocket_thermobaric";
+            const bool fast = !g.fromEnemy && rpgAmmo == "rocket_fast";
+            const unsigned int headColor = tandem ? 0x2A3035 : (thermobaric ? 0x5E3E2E : (fast ? 0x354D66 : 0x445235));
+            const unsigned int neckColor = tandem ? 0x22262B : (thermobaric ? 0x463024 : (fast ? 0x293B4E : 0x323E27));
+            const unsigned int bandColor = tandem ? 0xE2AE28 : (thermobaric ? 0xE85828 : (fast ? 0x6CB6F0 : 0u));
+            const float maxD = thermobaric ? 0.104f : (fast ? 0.078f : 0.094f);
 
-            // Treibsatz-Rohr + ausgeklappte Stabilisierungsflossen hinten
-            bild.welt.push_back(macheInstanz(rm * verschiebung({0.0f, 0.0f, -0.14f}) * drehungX(0.5f * PI) *
-                                                 skalierung({0.036f, 0.34f, 0.036f}),
-                                             kopfHals, InstanzArt::WaffenStahl, Form::Zylinder));
-            bild.welt.push_back(macheInstanz(rm * verschiebung({0.0f, 0.0f, -0.27f}) * skalierung({0.15f, 0.007f, 0.085f}),
-                                             0x282C30, InstanzArt::WaffenStahl, Form::Quader));
-            bild.welt.push_back(macheInstanz(rm * verschiebung({0.0f, 0.0f, -0.27f}) * skalierung({0.007f, 0.15f, 0.085f}),
-                                             0x282C30, InstanzArt::WaffenStahl, Form::Quader));
+            // Propellant tube + unfolded stabilizing fins at rear
+            frame.world.push_back(makeInstance(rm * translation({0.0f, 0.0f, -0.14f}) * rotationX(0.5f * PI) *
+                                                   scaling({0.036f, 0.34f, 0.036f}),
+                                               neckColor, InstanceKind::WeaponSteel, Shape::Cylinder));
+            frame.world.push_back(makeInstance(rm * translation({0.0f, 0.0f, -0.27f}) * scaling({0.15f, 0.007f, 0.085f}),
+                                               0x282C30, InstanceKind::WeaponSteel, Shape::Box));
+            frame.world.push_back(makeInstance(rm * translation({0.0f, 0.0f, -0.27f}) * scaling({0.007f, 0.15f, 0.085f}),
+                                               0x282C30, InstanceKind::WeaponSteel, Shape::Box));
 
-            // Echte PG-7V-Gefechtskopf-Silhouette (passend zum 3D-Modell am RPG-7!)
-            bild.welt.push_back(macheInstanz(rm * verschiebung({0.0f, 0.0f, 0.08f}) * drehungX(-0.5f * PI) *
-                                                 skalierung({maxD, 0.12f, maxD}),
-                                             kopfFarbe, InstanzArt::WaffenStahl, Form::Kegelstumpf));
-            if (bandFarbe != 0u) {
-                bild.welt.push_back(macheInstanz(rm * verschiebung({0.0f, 0.0f, 0.145f}) * drehungX(0.5f * PI) *
-                                                     skalierung({maxD + 0.004f, 0.018f, maxD + 0.004f}),
-                                                 bandFarbe, InstanzArt::WaffenStahl, Form::Zylinder));
+            // PG-7V warhead silhouette
+            frame.world.push_back(makeInstance(rm * translation({0.0f, 0.0f, 0.08f}) * rotationX(-0.5f * PI) *
+                                                   scaling({maxD, 0.12f, maxD}),
+                                               headColor, InstanceKind::WeaponSteel, Shape::Frustum));
+            if (bandColor != 0u) {
+                frame.world.push_back(makeInstance(rm * translation({0.0f, 0.0f, 0.145f}) * rotationX(0.5f * PI) *
+                                                       scaling({maxD + 0.004f, 0.018f, maxD + 0.004f}),
+                                                   bandColor, InstanceKind::WeaponSteel, Shape::Cylinder));
             }
-            bild.welt.push_back(macheInstanz(rm * verschiebung({0.0f, 0.0f, 0.235f}) * drehungX(0.5f * PI) *
-                                                 skalierung({maxD, 0.19f, maxD}),
-                                             kopfFarbe, InstanzArt::WaffenStahl, Form::Kegel));
-            bild.welt.push_back(macheInstanz(rm * verschiebung({0.0f, 0.0f, 0.325f}) * drehungX(0.5f * PI) *
-                                                 skalierung({0.014f, 0.030f, 0.014f}),
-                                             0xC6CCD4, InstanzArt::WaffenBlank, Form::Zylinder));
+            frame.world.push_back(makeInstance(rm * translation({0.0f, 0.0f, 0.235f}) * rotationX(0.5f * PI) *
+                                                   scaling({maxD, 0.19f, maxD}),
+                                               headColor, InstanceKind::WeaponSteel, Shape::Cone));
+            frame.world.push_back(makeInstance(rm * translation({0.0f, 0.0f, 0.325f}) * rotationX(0.5f * PI) *
+                                                   scaling({0.014f, 0.030f, 0.014f}),
+                                               0xC6CCD4, InstanceKind::WeaponBare, Shape::Cylinder));
 
-            // Glühender konischer Raketen-Triebwerksstrahl hinten (ohne Schattenwurf)
-            const float flack = 0.86f + 0.28f * std::sin(t * 48.0f + g.ort.x * 7.0f + g.ort.z * 7.0f);
-            ohneSchatten.push_back(macheInstanz(rm * verschiebung({0.0f, 0.0f, -0.45f}) * drehungX(-0.5f * PI) *
-                                                    skalierung({0.082f * flack, 0.28f * flack, 0.082f * flack}),
-                                                0xFF7B20, InstanzArt::Leuchtend, Form::Kegel));
-            ohneSchatten.push_back(macheInstanz(rm * verschiebung({0.0f, 0.0f, -0.40f}) * drehungX(-0.5f * PI) *
-                                                    skalierung({0.046f * flack, 0.17f * flack, 0.046f * flack}),
-                                                0xFFF2A8, InstanzArt::Leuchtend, Form::Kegel));
-        } else if (g.art == GRANATE_MOLOTOV) {
-            const Mat4 mm = verschiebung(g.ort) * drehungY(g.drehung) * drehungX(g.drehung * 1.4f);
-            // Braunglas-Flasche + brennender Lappen am Flaschenhals
-            bild.welt.push_back(macheInstanz(mm * skalierung({0.072f, 0.17f, 0.072f}), 0x8A4E1E, InstanzArt::Glas, Form::Zylinder));
-            bild.welt.push_back(macheInstanz(mm * verschiebung({0.0f, 0.11f, 0.0f}) * skalierung({0.032f, 0.075f, 0.032f}),
-                                             0x784218, InstanzArt::Glas, Form::Zylinder));
-            ohneSchatten.push_back(macheInstanz(mm * verschiebung({0.0f, 0.17f, 0.0f}) * skalierung({0.055f, 0.085f, 0.055f}),
-                                                0xFF9428, InstanzArt::Leuchtend, Form::Fase));
-        } else if (g.art == GRANATE_C4) {
-            const Mat4 cm = verschiebung(g.ort) * drehungY(g.drehung) * drehungX(g.drehung * 0.9f);
-            bild.welt.push_back(macheInstanz(cm * skalierung({0.18f, 0.07f, 0.13f}), 0x8F8362, InstanzArt::WaffenPolymer,
-                                             Form::Fase));
-            ohneSchatten.push_back(macheInstanz(cm * verschiebung({0.0f, 0.045f, 0.0f}) * skalierung({0.03f, 0.02f, 0.03f}),
-                                                0xFF2818, InstanzArt::Leuchtend, Form::Zylinder));
+            // Glowing conical rocket exhaust plume at rear (shadowless)
+            const float flicker = 0.86f + 0.28f * std::sin(t * 48.0f + g.pos.x * 7.0f + g.pos.z * 7.0f);
+            shadowless.push_back(makeInstance(rm * translation({0.0f, 0.0f, -0.45f}) * rotationX(-0.5f * PI) *
+                                                  scaling({0.082f * flicker, 0.28f * flicker, 0.082f * flicker}),
+                                              0xFF7B20, InstanceKind::Emissive, Shape::Cone));
+            shadowless.push_back(makeInstance(rm * translation({0.0f, 0.0f, -0.40f}) * rotationX(-0.5f * PI) *
+                                                  scaling({0.046f * flicker, 0.17f * flicker, 0.046f * flicker}),
+                                              0xFFF2A8, InstanceKind::Emissive, Shape::Cone));
+        } else if (g.kind == GRENADE_MOLOTOV) {
+            const Mat4 mm = translation(g.pos) * rotationY(g.spin) * rotationX(g.spin * 1.4f);
+            frame.world.push_back(makeInstance(mm * scaling({0.072f, 0.17f, 0.072f}), 0x8A4E1E, InstanceKind::Glass, Shape::Cylinder));
+            frame.world.push_back(makeInstance(mm * translation({0.0f, 0.11f, 0.0f}) * scaling({0.032f, 0.075f, 0.032f}),
+                                               0x784218, InstanceKind::Glass, Shape::Cylinder));
+            shadowless.push_back(makeInstance(mm * translation({0.0f, 0.17f, 0.0f}) * scaling({0.055f, 0.085f, 0.055f}),
+                                              0xFF9428, InstanceKind::Emissive, Shape::Bevel));
+        } else if (g.kind == GRENADE_C4) {
+            const Mat4 cm = translation(g.pos) * rotationY(g.spin) * rotationX(g.spin * 0.9f);
+            frame.world.push_back(makeInstance(cm * scaling({0.18f, 0.07f, 0.13f}), 0x8F8362, InstanceKind::WeaponPolymer,
+                                               Shape::Bevel));
+            shadowless.push_back(makeInstance(cm * translation({0.0f, 0.045f, 0.0f}) * scaling({0.03f, 0.02f, 0.03f}),
+                                              0xFF2818, InstanceKind::Emissive, Shape::Cylinder));
         }
     }
 
-    // --- 4. Erste-Person Stim-Spritze (kurze, knackige Auto-Injektor-Animation in der linken Hand) ---
-    const SpielerZustand& stimSp =
-        (z.spieler.ausgeblutet && zuschauerFirstPerson && z.zuschauer.aktiv) ? z.zuschauer.spieler : z.spieler;
-    if (stimSp.stimAnteil > 0.01f && !stimSp.tot && !stimSp.amBodenLiegt && !stimSp.ausgeblutet) {
-        const float u = 1.0f - std::clamp(stimSp.stimAnteil, 0.0f, 1.0f); // 0 -> 1
-        const float rein = std::sin(std::clamp(u, 0.0f, 1.0f) * PI);
-        const float stoss = std::clamp((u - 0.30f) / 0.35f, 0.0f, 1.0f);
-        const Mat4 kam = kameraLage(kamera);
-        const Mat4 spritze = kam *
-                             verschiebung({-0.14f + 0.06f * rein, -0.22f + 0.13f * rein - 0.03f * stoss, 0.32f + 0.06f * rein}) *
-                             drehungY(0.32f) * drehungX(-0.55f + 0.25f * stoss) * drehungZ(-0.42f);
-        // Gehäuse der taktischen Auto-Injektor-Spritze
-        bild.nah.push_back(macheInstanz(spritze * skalierung({0.026f, 0.115f, 0.026f}), 0x262C32, InstanzArt::WaffenPolymer,
-                                        Form::Zylinder));
-        // Leuchtende Cyan-Grüne Adrenalin-Ampulle (leert sich beim Eindrücken!)
-        const float fuellung = 1.0f - 0.75f * stoss;
-        bild.nah.push_back(macheInstanz(spritze * verschiebung({0.0f, -0.012f * stoss, 0.0f}) *
-                                            skalierung({0.029f, 0.056f * fuellung, 0.029f}),
-                                        0x2CF0B8, InstanzArt::Leuchtend, Form::Zylinder));
-        // Nadelspitze & Auslöse-Kolben oben
-        bild.nah.push_back(macheInstanz(spritze * verschiebung({0.0f, -0.072f, 0.0f}) * skalierung({0.008f, 0.032f, 0.008f}),
-                                        0xC8D0D8, InstanzArt::WaffenBlank, Form::Zylinder));
-        bild.nah.push_back(macheInstanz(spritze * verschiebung({0.0f, 0.072f - 0.026f * stoss, 0.0f}) *
-                                            skalierung({0.022f, 0.030f, 0.022f}),
-                                        0xD84830, InstanzArt::WaffenPolymer, Form::Zylinder));
-        // Linke Hand / Handschuh an der Spritze
-        bild.nah.push_back(macheInstanz(spritze * verschiebung({-0.024f, 0.005f, -0.018f}) *
-                                            skalierung({0.052f, 0.068f, 0.052f}),
-                                        armFarben().handschuh, InstanzArt::WaffenPolymer, Form::Fase));
+    // --- 4. First-person Stim syringe (crisp auto-injector animation in left hand) ---
+    const PlayerState& stimPl =
+        (s.player.bledOut && spectatorFirstPerson && s.spectator.active) ? s.spectator.player : s.player;
+    if (stimPl.stimRatio > 0.01f && !stimPl.dead && !stimPl.downed && !stimPl.bledOut) {
+        const float u = 1.0f - std::clamp(stimPl.stimRatio, 0.0f, 1.0f); // 0 -> 1
+        const float inOut = std::sin(std::clamp(u, 0.0f, 1.0f) * PI);
+        const float push = std::clamp((u - 0.30f) / 0.35f, 0.0f, 1.0f);
+        const Mat4 cam = cameraTransform(camera);
+        const Mat4 syringe = cam *
+                             translation({-0.14f + 0.06f * inOut, -0.22f + 0.13f * inOut - 0.03f * push, 0.32f + 0.06f * inOut}) *
+                             rotationY(0.32f) * rotationX(-0.55f + 0.25f * push) * rotationZ(-0.42f);
+        frame.nearView.push_back(makeInstance(syringe * scaling({0.026f, 0.115f, 0.026f}), 0x262C32, InstanceKind::WeaponPolymer,
+                                          Shape::Cylinder));
+        const float fill = 1.0f - 0.75f * push;
+        frame.nearView.push_back(makeInstance(syringe * translation({0.0f, -0.012f * push, 0.0f}) *
+                                              scaling({0.029f, 0.056f * fill, 0.029f}),
+                                          0x2CF0B8, InstanceKind::Emissive, Shape::Cylinder));
+        frame.nearView.push_back(makeInstance(syringe * translation({0.0f, -0.072f, 0.0f}) * scaling({0.008f, 0.032f, 0.008f}),
+                                          0xC8D0D8, InstanceKind::WeaponBare, Shape::Cylinder));
+        frame.nearView.push_back(makeInstance(syringe * translation({0.0f, 0.072f - 0.026f * push, 0.0f}) *
+                                              scaling({0.022f, 0.030f, 0.022f}),
+                                          0xD84830, InstanceKind::WeaponPolymer, Shape::Cylinder));
+        frame.nearView.push_back(makeInstance(syringe * translation({-0.024f, 0.005f, -0.018f}) *
+                                              scaling({0.052f, 0.068f, 0.052f}),
+                                          armColors().glove, InstanceKind::WeaponPolymer, Shape::Bevel));
     }
 }
 
-void ergaenzeAusruestungLichter(const SpielZustand& z, Szenenbild& bild, double zeitBild) {
-    const float t = static_cast<float>(zeitBild);
+void appendEquipmentLights(const GameState& s, SceneFrame& frame, double frameTime) {
+    const float t = static_cast<float>(frameTime);
 
-    // Flackernde warme Feuerlichter für alle aktiven Molotov-Feuerfelder.
-    for (std::size_t idx = 0; idx < z.feuerfelder.size(); ++idx) {
-        if (bild.effekte.lichterAnzahl >= MAX_LICHTER) break;
-        const Feuerfeld& ff = z.feuerfelder[idx];
-        const float rest = std::clamp((ff.dauer - ff.alter) / 1.4f, 0.0f, 1.0f);
-        const float aufbau = std::clamp(ff.alter / 0.20f, 0.0f, 1.0f);
-        const float staerke = rest * aufbau;
-        if (staerke <= 0.02f) continue;
+    // Flickering warm fire lights for all active Molotov fire fields.
+    for (std::size_t idx = 0; idx < s.fireZones.size(); ++idx) {
+        if (frame.effects.lightCount >= MAX_LIGHTS) break;
+        const FireField& ff = s.fireZones[idx];
+        const float rem = std::clamp((ff.duration - ff.age) / 1.4f, 0.0f, 1.0f);
+        const float buildup = std::clamp(ff.age / 0.20f, 0.0f, 1.0f);
+        const float strength = rem * buildup;
+        if (strength <= 0.02f) continue;
 
         const float fIdx = static_cast<float>(idx);
-        const float flackern = 0.84f + 0.16f * std::sin(t * 17.3f + fIdx * 2.7f) +
-                               0.08f * std::sin(t * 31.1f + fIdx * 5.3f);
-        PunktLicht l;
-        l.ort = ff.ort + Vec3{0.08f * std::sin(t * 9.5f + fIdx), 0.72f, 0.08f * std::cos(t * 8.1f + fIdx)};
-        l.farbe[0] = 3.4f * staerke * flackern;
-        l.farbe[1] = 1.45f * staerke * flackern;
-        l.farbe[2] = 0.30f * staerke * flackern;
+        const float flicker = 0.84f + 0.16f * std::sin(t * 17.3f + fIdx * 2.7f) +
+                              0.08f * std::sin(t * 31.1f + fIdx * 5.3f);
+        PointLight l;
+        l.pos = ff.pos + Vec3{0.08f * std::sin(t * 9.5f + fIdx), 0.72f, 0.08f * std::cos(t * 8.1f + fIdx)};
+        l.color[0] = 3.4f * strength * flicker;
+        l.color[1] = 1.45f * strength * flicker;
+        l.color[2] = 0.30f * strength * flicker;
         l.radius = std::max(ff.radius * 2.8f, 7.5f);
-        bild.effekte.lichter[bild.effekte.lichterAnzahl++] = l;
+        frame.effects.lights[frame.effects.lightCount++] = l;
     }
 
-    // Helles Triebwerkslicht an jeder fliegenden RPG-7-Rakete.
-    for (const Granate& g : z.granaten) {
-        if (g.art != GRANATE_RAKETE) continue;
-        if (bild.effekte.lichterAnzahl >= MAX_LICHTER) break;
-        PunktLicht l;
-        l.ort = g.ort;
-        l.farbe[0] = 3.6f;
-        l.farbe[1] = 1.85f;
-        l.farbe[2] = 0.45f;
+    // Bright thruster light on every flying RPG-7 rocket.
+    for (const Grenade& g : s.grenades) {
+        if (g.kind != GRENADE_ROCKET) continue;
+        if (frame.effects.lightCount >= MAX_LIGHTS) break;
+        PointLight l;
+        l.pos = g.pos;
+        l.color[0] = 3.6f;
+        l.color[1] = 1.85f;
+        l.color[2] = 0.45f;
         l.radius = 8.5f;
-        bild.effekte.lichter[bild.effekte.lichterAnzahl++] = l;
+        frame.effects.lights[frame.effects.lightCount++] = l;
     }
 }
 

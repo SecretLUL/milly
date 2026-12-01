@@ -1,43 +1,43 @@
-// Fester Takt: Der Spielkern rechnet immer in gleich langen Schritten,
-// egal wie schnell die Grafik gerade zeichnet (PLAN.md, Abschnitt 9).
+// Fixed timestep: the game core always steps in equal increments,
+// regardless of how fast the renderer is currently drawing.
 #pragma once
 
 #include <algorithm>
 
 namespace milly {
 
-inline constexpr int TAKTE_PRO_SEKUNDE = 60;
-inline constexpr double TAKT_DAUER = 1.0 / TAKTE_PRO_SEKUNDE;
+inline constexpr int TICKS_PER_SECOND = 60;
+inline constexpr double TICK_DURATION = 1.0 / TICKS_PER_SECOND;
 
-// Sammelt die vergangene Zeit und sagt, wie viele Takte fällig sind.
-class TaktGeber {
+// Accumulates elapsed time and reports how many ticks are due.
+class TickClock {
 public:
-    // Höchstens so viele Takte pro Bild nachholen. Verhindert, dass das Spiel
-    // nach einem langen Hänger (z. B. Fenster verschoben) minutenlang nachrechnet.
-    static constexpr int MAX_TAKTE_PRO_BILD = 8;
+    // Maximum number of ticks to catch up per frame. Prevents the game from
+    // spending minutes catching up after a long stall (e.g. moving the window).
+    static constexpr int MAX_TICKS_PER_FRAME = 8;
 
-    // Vergangene Zeit melden. Liefert die Zahl der Takte, die jetzt zu rechnen sind.
-    int vergangen(double sekunden) {
-        if (sekunden < 0.0) sekunden = 0.0;
-        rest_ += sekunden;
-        int takte = static_cast<int>(rest_ / TAKT_DAUER);
-        if (takte > MAX_TAKTE_PRO_BILD) {
-            takte = MAX_TAKTE_PRO_BILD;
-            rest_ = 0.0; // den Rückstand verwerfen statt nachholen
+    // Report elapsed time. Returns the number of ticks to simulate now.
+    int elapsed(double seconds) {
+        if (seconds < 0.0) seconds = 0.0;
+        remainder_ += seconds;
+        int ticks = static_cast<int>(remainder_ / TICK_DURATION);
+        if (ticks > MAX_TICKS_PER_FRAME) {
+            ticks = MAX_TICKS_PER_FRAME;
+            remainder_ = 0.0; // discard backlog instead of catching up
         } else {
-            rest_ -= takte * TAKT_DAUER;
+            remainder_ -= ticks * TICK_DURATION;
         }
-        return takte;
+        return ticks;
     }
 
-    // Wie weit der nächste Takt schon „angebrochen“ ist (0 bis 1).
-    // Damit füllt die Darstellung die Zwischenbilder weich auf.
-    double anteil() const { return std::clamp(rest_ / TAKT_DAUER, 0.0, 1.0); }
+    // How far the next tick has progressed (0 to 1).
+    // Used by the renderer to smoothly interpolate between states.
+    double alpha() const { return std::clamp(remainder_ / TICK_DURATION, 0.0, 1.0); }
 
-    void zuruecksetzen() { rest_ = 0.0; }
+    void reset() { remainder_ = 0.0; }
 
 private:
-    double rest_ = 0.0;
+    double remainder_ = 0.0;
 };
 
 } // namespace milly

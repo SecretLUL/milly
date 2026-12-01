@@ -1,14 +1,14 @@
-// Gegner-KI im Wellen-Modus (M3, PLAN.md Abschnitt 6 und „Festlegungen für M3“):
-//   - Suchen: Gegner kennen nur ungefähr die Gegend, in der der Spieler ist.
-//   - Sehen: Sichtkegel und Sichtweite; Entdecken dauert je nach Entfernung,
-//     Ducken und Stillstehen länger, mit Laser kürzer. Rauch und Blendung verhindern es.
-//   - Hören: Schüsse (Schalldämpfer: kleine Hörweite), Schritte, Explosionen.
-//   - Kampf: Soldaten laufen in Deckung und schießen abwechselnd daraus, manche
-//     flankieren, und wer sich lange versteckt, bekommt eine Granate. Stürmer
-//     rennen auf den Spieler zu. Gepanzerte gehen langsam vor und schießen lange Stöße.
-//   - Spezialisten (Juggernaut, Infiltrator, Grenadier, Sniper, Bomber, Schildträger)
-//     liegen in core/game_enemies_specialists.cpp.
-//   - Fairness: Reaktionszeit, Trefferchance statt perfektem Zielen.
+// Enemy AI in wave mode (M3, PLAN.md section 6 and "Wave mode specifications"):
+//   - Search: enemies only know roughly the area where the player is.
+//   - Sight: view cone and sight range; detection takes longer with distance,
+//     crouching and standing still, shorter with laser. Smoke and flashbangs prevent it.
+//   - Hearing: gunshots (silencer: small hearing range), footsteps, explosions.
+//   - Combat: soldiers run to cover and alternate peeking/shooting, some flank,
+//     and anyone hiding too long gets a grenade. Rushers sprint at the player.
+//     Armored units advance slowly and fire long bursts.
+//   - Specialists (Juggernaut, Infiltrator, Grenadier, Sniper, Bomber, Shieldbearer,
+//     Pyromaniac, Phantom, Technician) are in core/game_enemies_specialists.cpp.
+//   - Fairness: reaction time, hit chance instead of perfect aim.
 #include "core/game.h"
 
 #include "core/game_enemies_internal.h"
@@ -21,1713 +21,1708 @@
 
 namespace milly {
 
-using namespace spielhilfe;
-using namespace gegner_intern;
+using namespace game_helpers;
+using namespace enemy_internal;
 
 namespace {
 
-constexpr float DECKUNG_ABSTAND = 0.65f; // so weit vor der Hindernis-Seite steht der Gegner
-constexpr float DECKUNG_RASTER = 1.6f;   // Abstand der Deckungspunkte entlang einer Seite
-constexpr float LUG_SEITE = 0.95f;       // so weit tritt er neben eine hohe Deckung, um zu schießen
+constexpr float COVER_OFFSET = 0.65f; // how far in front of the obstacle face the enemy stands
+constexpr float COVER_GRID = 1.6f;    // spacing of cover points along a face
+constexpr float PEEK_SIDE = 0.95f;    // how far beside tall cover the enemy steps out to shoot
 
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Deckungspunkte: einmal beim Laden aus den Quadern der Map berechnet
+// Cover points: computed once on load from the map's boxes
 // ---------------------------------------------------------------------------
 
-void Spiel::berechneDeckungen() {
-    deckungen_.clear();
-    if (!nav_.bereit()) return;
-    for (const Block& block : karte_.bloecke) {
-        if (block.art == BlockArt::Boden || block.art == BlockArt::Gelaender || block.art == BlockArt::Markierung) continue;
-        if (block.kippen != 0.0f) continue; // Rampen sind keine Deckung
-        const Mat4 lage = block.ortUndDrehung();
-        const float unten = block.mitte.y - 0.5f * block.groesse.y;
-        const float oben = block.mitte.y + 0.5f * block.groesse.y;
-        // Die vier senkrechten Seiten: Normale und Richtung entlang der Seite (in Quader-Koordinaten).
-        const Vec3 normalen[4] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
-        for (const Vec3& nl : normalen) {
-            const float halbNormal = nl.x != 0.0f ? 0.5f * block.groesse.x : 0.5f * block.groesse.z;
-            const float halbLaenge = nl.x != 0.0f ? 0.5f * block.groesse.z : 0.5f * block.groesse.x;
-            const Vec3 entlangLokal = nl.x != 0.0f ? Vec3{0, 0, 1} : Vec3{1, 0, 0};
-            const Vec3 aussen = normiert(transformiereRichtung(lage, nl));
-            const Vec3 entlang = normiert(transformiereRichtung(lage, entlangLokal));
-            const int anzahl = std::max(1, static_cast<int>((2.0f * halbLaenge - 0.6f) / DECKUNG_RASTER) + 1);
-            for (int k = 0; k < anzahl; ++k) {
-                const float t = anzahl == 1 ? 0.0f
-                                            : -halbLaenge + 0.3f + (2.0f * halbLaenge - 0.6f) * static_cast<float>(k) /
-                                                                       static_cast<float>(anzahl - 1);
-                const Vec3 lokal = nl * halbNormal + entlangLokal * t;
-                // Punkt vor der Seite, auf Höhe des Bodens, auf dem der Quader steht.
-                Vec3 punkt = transformierePunkt(lage, lokal) + aussen * DECKUNG_ABSTAND;
-                punkt.y = unten + 0.2f;
-                const auto boden = nav_.naechsterPunkt(punkt, 0.35f);
-                if (!boden) continue;
-                if (std::fabs(boden->y - unten) > 0.7f) continue; // steht nicht auf dem Boden dieses Quaders
-                const float hoehe = oben - boden->y;
-                if (hoehe < 0.9f) continue; // zu niedrig, um dahinter in Deckung zu gehen
-                bool doppelt = false;
-                for (const Deckung& d : deckungen_) {
-                    if (laenge(d.ort - *boden) < 0.9f) {
-                        doppelt = true;
+void Game::computeCovers() {
+    covers_.clear();
+    if (!nav_.ready()) return;
+    for (const Block& block : map_.blocks) {
+        if (block.kind == BlockKind::Floor || block.kind == BlockKind::Railing || block.kind == BlockKind::Marker) continue;
+        if (block.pitch != 0.0f) continue; // ramps are not cover
+        const Mat4 pose = block.transform();
+        const float bottom = block.center.y - 0.5f * block.size.y;
+        const float top = block.center.y + 0.5f * block.size.y;
+        // The four vertical faces: normal and direction along the face (in box coordinates).
+        const Vec3 normals[4] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+        for (const Vec3& nl : normals) {
+            const float halfNormal = nl.x != 0.0f ? 0.5f * block.size.x : 0.5f * block.size.z;
+            const float halfLen = nl.x != 0.0f ? 0.5f * block.size.z : 0.5f * block.size.x;
+            const Vec3 alongLocal = nl.x != 0.0f ? Vec3{0, 0, 1} : Vec3{1, 0, 0};
+            const Vec3 outward = normalized(transformDirection(pose, nl));
+            const Vec3 along = normalized(transformDirection(pose, alongLocal));
+            const int count = std::max(1, static_cast<int>((2.0f * halfLen - 0.6f) / COVER_GRID) + 1);
+            for (int k = 0; k < count; ++k) {
+                const float t = count == 1 ? 0.0f
+                                           : -halfLen + 0.3f + (2.0f * halfLen - 0.6f) * static_cast<float>(k) /
+                                                                   static_cast<float>(count - 1);
+                const Vec3 local = nl * halfNormal + alongLocal * t;
+                // Point in front of the face, at the height of the floor the box rests on.
+                Vec3 point = transformPoint(pose, local) + outward * COVER_OFFSET;
+                point.y = bottom + 0.2f;
+                const auto ground = nav_.nearestPoint(point, 0.35f);
+                if (!ground) continue;
+                if (std::fabs(ground->y - bottom) > 0.7f) continue; // not on the same floor as this box
+                const float height = top - ground->y;
+                if (height < 0.9f) continue; // too low to take cover behind
+                bool duplicate = false;
+                for (const Cover& c : covers_) {
+                    if (length(c.pos - *ground) < 0.9f) {
+                        duplicate = true;
                         break;
                     }
                 }
-                if (doppelt) continue;
-                Deckung d;
-                d.ort = *boden;
-                d.aussen = normiert(waagerecht(aussen));
-                d.entlang = normiert(waagerecht(entlang));
-                d.hoch = hoehe >= 1.65f;
-                deckungen_.push_back(d);
+                if (duplicate) continue;
+                Cover c;
+                c.pos = *ground;
+                c.outward = normalized(horizontal(outward));
+                c.along = normalized(horizontal(along));
+                c.tall = height >= 1.65f;
+                covers_.push_back(c);
             }
         }
     }
 }
 
-// Erhöhte, zu Fuß erreichbare Sniper-Stellungen außerhalb von Gebäuden (z. B. Rohrbrücke, Containerstapel,
-// Verladerampe oder erhöhte Plattformen mit Treppe/Rampe). Einmal beim Laden deterministisch bestimmt.
-void Spiel::berechneSniperPunkte() {
-    sniperHoehen_.clear();
-    if (!nav_.bereit()) return;
-    const bool startDraussen = !imGebaeude(karte_.spielerStart);
-    constexpr float RAND = 0.5f;
-    constexpr float RASTER = 2.5f;
-    for (const Block& block : karte_.bloecke) {
-        if (block.art == BlockArt::Boden || block.art == BlockArt::Gelaender || block.art == BlockArt::Markierung ||
-            block.art == BlockArt::Rampe) {
+// Elevated, reachable-on-foot sniper positions outside buildings (e.g. pipe bridge, container stacks,
+// loading ramp, or raised platforms with stairs/ramps). Deterministically computed once on load.
+void Game::computeSniperPoints() {
+    sniperVantages_.clear();
+    if (!nav_.ready()) return;
+    const bool startOutside = !inBuilding(map_.playerSpawn);
+    constexpr float MARGIN = 0.5f;
+    constexpr float GRID = 2.5f;
+    for (const Block& block : map_.blocks) {
+        if (block.kind == BlockKind::Floor || block.kind == BlockKind::Railing || block.kind == BlockKind::Marker ||
+            block.kind == BlockKind::Ramp) {
             continue;
         }
-        if (block.kippen != 0.0f) continue;
-        const float oben = block.mitte.y + 0.5f * block.groesse.y;
-        if (oben < 0.85f || block.groesse.x < 0.9f || block.groesse.z < 0.9f) continue;
-        const Mat4 lage = block.ortUndDrehung();
-        const float halbX = std::max(0.0f, 0.5f * block.groesse.x - RAND);
-        const float halbZ = std::max(0.0f, 0.5f * block.groesse.z - RAND);
-        const int nx = halbX > 0.25f ? std::max(1, static_cast<int>(std::floor(2.0f * halbX / RASTER)) + 1) : 1;
-        const int nz = halbZ > 0.25f ? std::max(1, static_cast<int>(std::floor(2.0f * halbZ / RASTER)) + 1) : 1;
+        if (block.pitch != 0.0f) continue;
+        const float top = block.center.y + 0.5f * block.size.y;
+        if (top < 0.85f || block.size.x < 0.9f || block.size.z < 0.9f) continue;
+        const Mat4 pose = block.transform();
+        const float halfX = std::max(0.0f, 0.5f * block.size.x - MARGIN);
+        const float halfZ = std::max(0.0f, 0.5f * block.size.z - MARGIN);
+        const int nx = halfX > 0.25f ? std::max(1, static_cast<int>(std::floor(2.0f * halfX / GRID)) + 1) : 1;
+        const int nz = halfZ > 0.25f ? std::max(1, static_cast<int>(std::floor(2.0f * halfZ / GRID)) + 1) : 1;
         for (int ix = 0; ix < nx; ++ix) {
-            const float lx = nx == 1 ? 0.0f : -halbX + 2.0f * halbX * static_cast<float>(ix) / static_cast<float>(nx - 1);
+            const float lx = nx == 1 ? 0.0f : -halfX + 2.0f * halfX * static_cast<float>(ix) / static_cast<float>(nx - 1);
             for (int iz = 0; iz < nz; ++iz) {
-                const float lz = nz == 1 ? 0.0f : -halbZ + 2.0f * halbZ * static_cast<float>(iz) / static_cast<float>(nz - 1);
-                Vec3 p = transformierePunkt(lage, {lx, 0.5f * block.groesse.y, lz});
-                p.y = oben + 0.1f;
-                const auto boden = nav_.naechsterPunkt(p, 0.55f);
-                if (!boden) continue;
-                if (std::fabs(boden->y - oben) > 0.35f || boden->y < 0.85f) continue;
-                if (imSpawn(*boden) || imGebaeudeMitRand(*boden, 1.0f)) continue;
-                if (startDraussen && nav_.weg(karte_.spielerStart, *boden, true).empty()) continue;
-                bool doppelt = false;
-                for (const Vec3& q : sniperHoehen_) {
-                    if (abstandWaagerecht(q, *boden) < 2.2f && std::fabs(q.y - boden->y) < 0.6f) {
-                        doppelt = true;
+                const float lz = nz == 1 ? 0.0f : -halfZ + 2.0f * halfZ * static_cast<float>(iz) / static_cast<float>(nz - 1);
+                Vec3 p = transformPoint(pose, {lx, 0.5f * block.size.y, lz});
+                p.y = top + 0.1f;
+                const auto ground = nav_.nearestPoint(p, 0.55f);
+                if (!ground) continue;
+                if (std::fabs(ground->y - top) > 0.35f || ground->y < 0.85f) continue;
+                if (inSpawn(*ground) || inBuildingWithMargin(*ground, 1.0f)) continue;
+                if (startOutside && nav_.findPath(map_.playerSpawn, *ground, true).empty()) continue;
+                bool duplicate = false;
+                for (const Vec3& q : sniperVantages_) {
+                    if (horizontalDistance(q, *ground) < 2.2f && std::fabs(q.y - ground->y) < 0.6f) {
+                        duplicate = true;
                         break;
                     }
                 }
-                if (!doppelt) sniperHoehen_.push_back(*boden);
+                if (!duplicate) sniperVantages_.push_back(*ground);
             }
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Sehen und hören
+// Sight and hearing
 // ---------------------------------------------------------------------------
 
-Vec3 Spiel::gegnerAuge(std::size_t nummer) const {
-    const Figur& f = z_.soldaten[nummer].figur;
-    const float skala = f.fuelle > 1.0f ? std::clamp(f.fuelle, 1.0f, VEX_SKALA_MAX) : 1.0f;
-    const float stehend = (SOLDAT_AUGENHOEHE + 0.22f * std::clamp(f.fuelle, 0.0f, 1.0f)) * skala;
-    return f.pos + Vec3{0.0f, mische(stehend, GEGNER_AUGE_GEDUCKT * skala, std::clamp(f.ducken, 0.0f, 1.0f)), 0.0f};
+Vec3 Game::enemyEye(std::size_t index) const {
+    const Figure& f = s_.soldiers[index].figure;
+    const float scale = f.bulk > 1.0f ? std::clamp(f.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
+    const float standing = (SOLDIER_EYE_HEIGHT + 0.22f * std::clamp(f.bulk, 0.0f, 1.0f)) * scale;
+    return f.pos + Vec3{0.0f, lerp(standing, ENEMY_EYE_CROUCHED * scale, std::clamp(f.crouch, 0.0f, 1.0f)), 0.0f};
 }
 
-bool Spiel::sichtFrei(Vec3 von, Vec3 nach) const {
-    const Vec3 d = nach - von;
-    const float l = laenge(d);
+bool Game::lineOfSightClear(Vec3 from, Vec3 to) const {
+    const Vec3 d = to - from;
+    const float l = length(d);
     if (l < 0.01f) return true;
-    const StrahlTreffer wand = physik_.strahl(von, d * (1.0f / l), l);
-    if (wand.getroffen && wand.entfernung < l - 0.15f) return false;
-    return !rauchDazwischen(von, nach);
+    const RayHit wall = physics_.raycast(from, d * (1.0f / l), l);
+    if (wall.hit && wall.distance < l - 0.15f) return false;
+    return !smokeBetween(from, to);
 }
 
-bool Spiel::gegnerSiehtSpieler(std::size_t nummer, float* entfernung) const {
-    const SpielerZustand& s = z_.spieler;
-    const SoldatZustand& g = z_.soldaten[nummer];
-    const SoldatIntern& intern = soldaten_[nummer];
-    const SoldatWerte& sw = werte_->soldat;
-    const Vec3 a = gegnerAuge(nummer);
-    *entfernung = laenge(auge() - a);
-    if (s.tot || s.amBodenLiegt || s.ausgeblutet || (g.geblendet > 0.0f && intern.lampenZeit <= 0.0f)) return false;
-    if (koopAktiv_ && aktiverSpieler_ >= 0 && !istSpielerZielbar(aktiverSpieler_)) return false;
-    if (*entfernung > gegnerSichtweite(g.typ)) return false; // der Sniper sieht viel weiter
-    // Sichtkegel. Wer den Spieler schon kennt oder getroffen wurde, schaut sich um.
-    float halb = 0.5f * gradZuBogen(sw.sichtwinkel);
-    if (z_.waffe.laserAn) halb = std::max(halb, 0.5f * gradZuBogen(werte_->wahrnehmung.laserSichtwinkel));
-    const bool rundum = intern.ki == Ki::Kampf || intern.alarm > 0.0f || *entfernung < sw.nahbereich;
-    if (!rundum && std::fabs(winkelUnterschied(g.figur.richtung, gierZu(g.figur.pos, s.ort))) > halb) return false;
-    // Brust oder Kopf frei sichtbar?
-    const Vec3 brust = s.ort + Vec3{0.0f, s.augenhoehe * 0.6f, 0.0f};
-    return sichtFrei(a, brust) || sichtFrei(a, auge());
+bool Game::enemySeesPlayer(std::size_t index, float* distance) const {
+    const PlayerState& p = s_.player;
+    const SoldierState& g = s_.soldiers[index];
+    const SoldierInternal& intern = soldiers_[index];
+    const SoldierValues& sv = values_->soldier;
+    const Vec3 e = enemyEye(index);
+    *distance = length(eye() - e);
+    if (p.dead || p.downed || p.bledOut || (g.blinded > 0.0f && intern.flashlightTime <= 0.0f)) return false;
+    if (coopActive_ && activePlayer_ >= 0 && !isPlayerTargetable(activePlayer_)) return false;
+    if (*distance > enemySightRange(g.type)) return false; // Sniper sees much farther
+    // View cone. Anyone who already knows the player or was hit looks around.
+    float half = 0.5f * degToRad(sv.sightAngle);
+    if (s_.weapon.laserOn) half = std::max(half, 0.5f * degToRad(values_->perception.laserViewAngle));
+    const bool allAround = intern.ai == Ai::Combat || intern.alert > 0.0f || *distance < sv.closeRange;
+    if (!allAround && std::fabs(angleDiff(g.figure.yaw, yawTo(g.figure.pos, p.pos))) > half) return false;
+    // Chest or head clearly visible?
+    const Vec3 chest = p.pos + Vec3{0.0f, p.eyeHeight * 0.6f, 0.0f};
+    return lineOfSightClear(e, chest) || lineOfSightClear(e, eye());
 }
 
-void Spiel::geraeusch(Vec3 ort, float reichweite, bool schuss) {
-    if (!karte_.wellen || reichweite <= 0.0f) return;
-    // Koop: Schüsse und Geräusche eines am Boden liegenden/toten Spielers (z. B. Last-Stand-Pistole)
-    // ziehen keine Gegner auf den Körper zurück, solange noch mindestens ein Mitspieler steht.
-    if (koopAktiv_ && aktiverSpieler_ >= 0 && !istSpielerZielbar(aktiverSpieler_)) {
-        const KoopBodenLage lage = leseKoopBodenLage(koopAktiv_, slots_);
-        if (lage.hatStehende()) return;
+void Game::sound(Vec3 pos, float range, bool gunshot) {
+    if (!map_.waves || range <= 0.0f) return;
+    // Co-op: shots and noises from a downed/dead player (e.g. Last Stand pistol)
+    // do not pull enemies back onto the body while at least one teammate is standing.
+    if (coopActive_ && activePlayer_ >= 0 && !isPlayerTargetable(activePlayer_)) {
+        const CoopDownedInfo state = readCoopDownedInfo(coopActive_, slots_);
+        if (state.hasStanding()) return;
     }
-    geraeusche_.push_back({ort, reichweite, schuss, aktiverSpieler_});
+    sounds_.push_back({pos, range, gunshot, activePlayer_});
 }
 
-void Spiel::hoereGeraeusche() {
-    const KoopBodenLage lage = leseKoopBodenLage(koopAktiv_, slots_);
+void Game::hearSounds() {
+    const CoopDownedInfo state = readCoopDownedInfo(coopActive_, slots_);
 
-    // Koop: Sobald ein Spieler am Boden liegt und noch mindestens ein Mitspieler steht,
-    // Aggro, Wegpunkte, Deckungen und Sniper-Stellungen rund um den Downed-Spieler sofort räumen
-    // und die Gegner aktiv auf einen stehenden Mitspieler umlenken (verhindert Body-Camping).
-    if (koopAktiv_ && lage.hatStehende()) {
-        for (std::size_t i = 0; i < z_.soldaten.size(); ++i) {
-            const SoldatZustand& g = z_.soldaten[i];
-            SoldatIntern& intern = soldaten_[i];
-            if (!g.lebt || intern.frei) continue;
+    // Co-op: as soon as a player is downed and at least one teammate is standing,
+    // immediately clear aggro, waypoints, covers, and sniper positions around the downed player
+    // and actively redirect enemies to a standing teammate (prevents body camping).
+    if (coopActive_ && state.hasStanding()) {
+        for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+            const SoldierState& g = s_.soldiers[i];
+            SoldierInternal& intern = soldiers_[i];
+            if (!g.alive || intern.free) continue;
 
-            if (!istSpielerZielbar(intern.zielSpieler)) {
-                const int neu = waehleGegnerZielKoop(i);
-                if (neu >= 0) {
-                    const Vec3 stehOrt = slots_[static_cast<std::size_t>(neu)].spieler.ort;
-                    intern.zielSpieler = neu;
-                    if (intern.deckung >= 0) {
-                        deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-                        intern.deckung = -1;
+            if (!isPlayerTargetable(intern.targetPlayer)) {
+                const int newTarget = chooseEnemyTargetCoop(i);
+                if (newTarget >= 0) {
+                    const Vec3 standPos = slots_[static_cast<std::size_t>(newTarget)].player.pos;
+                    intern.targetPlayer = newTarget;
+                    if (intern.cover >= 0) {
+                        covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+                        intern.cover = -1;
                     }
-                    intern.sieht = false;
-                    intern.eckHaltRest = 0.0f;
-                    intern.seitDirektSicht = 999.0f;
-                    intern.ohneSchussfeld = 0.0f;
-                    intern.zielUhr = 0.0f;
-                    intern.messerUhr = -1.0f;
-                    intern.hatStellung = false;
-                    intern.stellungWeg.clear();
-                    intern.ausweichen = false;
-                    if (g.typ == GegnerTyp::Bomber && intern.zuendUhr >= 0.0f &&
-                        !lage.stehenderNahAn(g.figur.pos, werte_->bomber.zuendAbstand + 2.5f, 2.5f)) {
-                        intern.zuendUhr = -1.0f;
+                    intern.sees = false;
+                    intern.cornerHoldRem = 0.0f;
+                    intern.sinceDirectSight = 999.0f;
+                    intern.noLineOfFire = 0.0f;
+                    intern.aimTimer = 0.0f;
+                    intern.knifeTimer = -1.0f;
+                    intern.hasVantage = false;
+                    intern.vantagePath.clear();
+                    intern.retreating = false;
+                    if (g.type == EnemyType::Bomber && intern.fuseTimer >= 0.0f &&
+                        !state.standingNear(g.figure.pos, values_->bomber.detonateDistance + 2.5f, 2.5f)) {
+                        intern.fuseTimer = -1.0f;
                     }
-                    intern.letzterOrt = stehOrt;
-                    intern.letzterSichtOrt = stehOrt;
-                    intern.suchMitte = stehOrt;
-                    intern.ohneSicht = 0.0f;
-                    intern.ki = Ki::Nachsehen;
-                    intern.nachsehenRest = werte_->verhalten.nachKontaktSuchen;
-                    intern.entdeckung = std::max(intern.entdeckung, 0.99f);
-                    intern.kiUhr = 0.0f;
-                    if (g.typ != GegnerTyp::Sniper && !gegnerStehen_) {
-                        const int bodenIdx = lage.hatIsolierte()
-                                                 ? lage.nahAnIsoliertemBoden(g.figur.pos, DOWNED_ANTI_CAMP_RADIUS)
-                                                 : -1;
-                        if (bodenIdx >= 0 && !lage.stehenderNahAn(g.figur.pos, DOWNED_KAMPF_NAH)) {
-                            const float minSteh =
-                                g.typ == GegnerTyp::Grenadier ? werte_->grenadier.reichweiteMin + 2.0f : 0.0f;
-                            if (const auto ausweich = findeAusweichZielVonBoden(
-                                    nav_, lage, g.figur.pos, stehOrt,
-                                    lage.isoliertBoden[static_cast<std::size_t>(bodenIdx)], false, minSteh,
-                                    karte_.gebaeude, karte_.eingaenge, zufall_, i)) {
-                                setzeLaufziel(i, *ausweich, true);
+                    intern.lastPos = standPos;
+                    intern.lastPos = standPos;
+                    intern.searchCenter = standPos;
+                    intern.withoutSight = 0.0f;
+                    intern.ai = Ai::Investigate;
+                    intern.investigateRem = values_->behavior.searchAfterContact;
+                    intern.detection = std::max(intern.detection, 0.99f);
+                    intern.aiTimer = 0.0f;
+                    if (g.type != EnemyType::Sniper && !enemiesStandStill_) {
+                        const int downedIdx = state.hasIsolated()
+                                                  ? state.nearIsolatedDowned(g.figure.pos, DOWNED_ANTI_CAMP_RADIUS)
+                                                  : -1;
+                        if (downedIdx >= 0 && !state.standingNear(g.figure.pos, DOWNED_COMBAT_NEAR)) {
+                            const float minStand =
+                                g.type == EnemyType::Grenadier ? values_->grenadier.rangeMin + 2.0f : 0.0f;
+                            if (const auto evade = findEvadeTargetFromDowned(
+                                    nav_, state, g.figure.pos, standPos,
+                                    state.isolatedDowned[static_cast<std::size_t>(downedIdx)], false, minStand,
+                                    map_.buildings, map_.entrances, rng_, i)) {
+                                setMoveTarget(i, *evade, true);
                             } else {
-                                laufeZumKontakt(i, stehOrt, true);
+                                moveToContact(i, standPos, true);
                             }
                         } else {
-                            laufeZumKontakt(i, stehOrt, true);
+                            moveToContact(i, standPos, true);
                         }
                     }
                 }
                 continue;
             }
 
-            if (!lage.hatIsolierte()) continue;
-            const Vec3 stehOrt = slots_[static_cast<std::size_t>(intern.zielSpieler)].spieler.ort;
-            if (g.typ == GegnerTyp::Bomber && intern.zuendUhr >= 0.0f &&
-                !lage.stehenderNahAn(g.figur.pos, werte_->bomber.zuendAbstand + 2.5f, 2.5f)) {
-                intern.zuendUhr = -1.0f;
+            if (!state.hasIsolated()) continue;
+            const Vec3 standPos = slots_[static_cast<std::size_t>(intern.targetPlayer)].player.pos;
+            if (g.type == EnemyType::Bomber && intern.fuseTimer >= 0.0f &&
+                !state.standingNear(g.figure.pos, values_->bomber.detonateDistance + 2.5f, 2.5f)) {
+                intern.fuseTimer = -1.0f;
             }
-            if (intern.deckung >= 0 &&
-                lage.nahAnIsoliertemBoden(deckungen_[static_cast<std::size_t>(intern.deckung)].ort, DOWNED_HALT_MIN) >= 0) {
-                deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-                intern.deckung = -1;
-                intern.kiUhr = 0.0f;
+            if (intern.cover >= 0 &&
+                state.nearIsolatedDowned(covers_[static_cast<std::size_t>(intern.cover)].pos, DOWNED_STOP_MIN) >= 0) {
+                covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+                intern.cover = -1;
+                intern.aiTimer = 0.0f;
             }
-            if (g.typ == GegnerTyp::Sniper && intern.hatStellung &&
-                lage.nahAnIsoliertemBoden(intern.stellung, DOWNED_DECKUNG_MIN) >= 0) {
-                intern.hatStellung = false;
-                intern.stellungWeg.clear();
-                intern.kiUhr = 0.0f;
+            if (g.type == EnemyType::Sniper && intern.hasVantage &&
+                state.nearIsolatedDowned(intern.vantage, DOWNED_COVER_MIN) >= 0) {
+                intern.hasVantage = false;
+                intern.vantagePath.clear();
+                intern.aiTimer = 0.0f;
             }
-            const int letzterBoden = lage.nahAnIsoliertemBoden(intern.letzterOrt, DOWNED_MEIDE_RADIUS);
-            if (letzterBoden >= 0 &&
-                abstandWaagerecht(stehOrt, lage.isoliertBoden[static_cast<std::size_t>(letzterBoden)]) >
-                    DOWNED_MEIDE_RADIUS) {
-                intern.letzterOrt = stehOrt;
-                intern.letzterSichtOrt = stehOrt;
-                if (intern.ki == Ki::Kampf && !intern.sieht) {
-                    intern.ki = Ki::Nachsehen;
-                    intern.nachsehenRest = werte_->verhalten.nachKontaktSuchen;
-                    intern.ohneSicht = 0.0f;
+            const int lastDowned = state.nearIsolatedDowned(intern.lastPos, DOWNED_AVOID_RADIUS);
+            if (lastDowned >= 0 &&
+                horizontalDistance(standPos, state.isolatedDowned[static_cast<std::size_t>(lastDowned)]) >
+                    DOWNED_AVOID_RADIUS) {
+                intern.lastPos = standPos;
+                intern.lastPos = standPos;
+                if (intern.ai == Ai::Combat && !intern.sees) {
+                    intern.ai = Ai::Investigate;
+                    intern.investigateRem = values_->behavior.searchAfterContact;
+                    intern.withoutSight = 0.0f;
                 }
-                intern.kiUhr = 0.0f;
-                if (g.typ != GegnerTyp::Sniper && !gegnerStehen_) {
-                    laufeZumKontakt(i, stehOrt, true);
+                intern.aiTimer = 0.0f;
+                if (g.type != EnemyType::Sniper && !enemiesStandStill_) {
+                    moveToContact(i, standPos, true);
                 }
             }
-            if (lage.nahAnIsoliertemBoden(intern.suchMitte, DOWNED_MEIDE_RADIUS) >= 0) {
-                intern.suchMitte = stehOrt;
+            if (state.nearIsolatedDowned(intern.searchCenter, DOWNED_AVOID_RADIUS) >= 0) {
+                intern.searchCenter = standPos;
             }
         }
     }
 
-    for (const Geraeusch& ger : geraeusche_) {
-        if (koopAktiv_ && lage.hatStehende()) {
-            // Geräusche (inkl. Last-Stand-Pistole) von Downed-/toten Spielern ignorieren.
-            if (ger.spieler >= 0 && !istSpielerZielbar(ger.spieler)) continue;
-            // Welt-Explosionen direkt an einem isolierten Downed-Spieler ziehen keine Bots zum Körper.
-            if (ger.spieler < 0 && lage.nahAnIsoliertemBoden(ger.ort, DOWNED_MEIDE_RADIUS) >= 0) continue;
+    for (const Sound& nz : sounds_) {
+        if (coopActive_ && state.hasStanding()) {
+            // Ignore noises (including Last Stand pistol) from downed/dead players.
+            if (nz.player >= 0 && !isPlayerTargetable(nz.player)) continue;
+            // World explosions right next to an isolated downed player do not pull bots to the body.
+            if (nz.player < 0 && state.nearIsolatedDowned(nz.pos, DOWNED_AVOID_RADIUS) >= 0) continue;
         }
-        for (std::size_t i = 0; i < z_.soldaten.size(); ++i) {
-            const SoldatZustand& g = z_.soldaten[i];
-            SoldatIntern& intern = soldaten_[i];
-            if (!g.lebt || intern.frei) continue;
-            const float d = laenge(g.figur.pos - ger.ort);
-            if (d > ger.reichweite) continue;
-            if (ger.schuss) {
-                // Ein Schuss verrät den Schützen: Der Gegner weiß jetzt, wo der Spieler ist.
-                if (koopAktiv_) {
-                    if (ger.spieler >= 0 && istSpielerZielbar(ger.spieler)) {
-                        intern.zielSpieler = ger.spieler;
-                    } else if (lage.hatStehende()) {
+        for (std::size_t i = 0; i < s_.soldiers.size(); ++i) {
+            const SoldierState& g = s_.soldiers[i];
+            SoldierInternal& intern = soldiers_[i];
+            if (!g.alive || intern.free) continue;
+            const float d = length(g.figure.pos - nz.pos);
+            if (d > nz.range) continue;
+            if (nz.gunshot) {
+                // A gunshot gives away the shooter: the enemy now knows where the player is.
+                if (coopActive_) {
+                    if (nz.player >= 0 && isPlayerTargetable(nz.player)) {
+                        intern.targetPlayer = nz.player;
+                    } else if (state.hasStanding()) {
                         continue;
                     }
                 }
-                if (intern.ki == Ki::Kampf) {
-                    if (!intern.sieht) intern.letzterOrt = ger.ort;
+                if (intern.ai == Ai::Combat) {
+                    if (!intern.sees) intern.lastPos = nz.pos;
                 } else {
-                    beginneKampf(i, false);
-                    intern.letzterOrt = ger.ort;
+                    startCombat(i, false);
+                    intern.lastPos = nz.pos;
                 }
                 continue;
             }
-            if (intern.ki == Ki::Kampf) continue;
-            // Schritte und Explosionen: Er geht nachsehen, weiß aber nur ungefähr, wo.
-            const float fehler = std::min(0.15f * d, 4.0f);
-            Vec3 nachsehOrt = ger.ort + Vec3{zufall_.bereich(-fehler, fehler), 0.0f, zufall_.bereich(-fehler, fehler)};
-            if (koopAktiv_ && lage.hatIsolierte() && lage.nahAnIsoliertemBoden(nachsehOrt, DOWNED_MEIDE_RADIUS) >= 0) {
-                if (lage.nahAnIsoliertemBoden(ger.ort, DOWNED_MEIDE_RADIUS) >= 0) continue;
-                nachsehOrt = ger.ort;
+            if (intern.ai == Ai::Combat) continue;
+            // Footsteps and explosions: enemy goes to investigate, but only knows roughly where.
+            const float err = std::min(0.15f * d, 4.0f);
+            Vec3 checkPos = nz.pos + Vec3{rng_.range(-err, err), 0.0f, rng_.range(-err, err)};
+            if (coopActive_ && state.hasIsolated() && state.nearIsolatedDowned(checkPos, DOWNED_AVOID_RADIUS) >= 0) {
+                if (state.nearIsolatedDowned(nz.pos, DOWNED_AVOID_RADIUS) >= 0) continue;
+                checkPos = nz.pos;
             }
-            intern.letzterOrt = nachsehOrt;
-            intern.ki = Ki::Nachsehen;
-            intern.nachsehenRest = werte_->verhalten.nachKontaktSuchen;
-            intern.kiUhr = 1.0f;
-            laufeZumKontakt(i, intern.letzterOrt, d < 20.0f);
+            intern.lastPos = checkPos;
+            intern.ai = Ai::Investigate;
+            intern.investigateRem = values_->behavior.searchAfterContact;
+            intern.aiTimer = 1.0f;
+            moveToContact(i, intern.lastPos, d < 20.0f);
         }
     }
 }
 
-// Der Gegner weiß jetzt, wo der Spieler ist. gesehen: Er hat ihn selbst entdeckt
-// (dann gibt es die gelbe Marke am Bildschirmrand).
-void Spiel::beginneKampf(std::size_t nummer, bool gesehen) {
-    if (!karte_.wellen) return;
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    if (!g.lebt) return;
+// The enemy now knows where the player is. seen: spotted directly
+// (which triggers the yellow edge indicator on screen).
+void Game::startCombat(std::size_t index, bool seen) {
+    if (!map_.waves) return;
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    if (!g.alive) return;
 
-    Vec3 zielOrt = z_.spieler.ort;
-    int zielPlatz = aktiverSpieler_;
-    if (koopAktiv_) {
-        if (gesehen) {
-            if (aktiverSpieler_ < 0 || !istSpielerZielbar(aktiverSpieler_)) return;
-            zielPlatz = aktiverSpieler_;
-            zielOrt = z_.spieler.ort;
-            intern.zielSpieler = zielPlatz;
-        } else if (aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
-            if (!istSpielerZielbar(aktiverSpieler_)) {
-                // Treffer von einem am Boden liegenden Spieler (Last-Stand-Pistole):
-                // Nie Aggro zurück auf den Downed-Spieler ziehen! Stehende Mitspieler haben immer Vorrang.
-                const int steh = waehleGegnerZielKoop(nummer);
-                if (steh < 0) return;
-                if (intern.ki == Ki::Kampf && istSpielerZielbar(intern.zielSpieler)) return;
-                intern.zielSpieler = steh;
-                intern.letzterOrt = slots_[static_cast<std::size_t>(steh)].spieler.ort;
-                intern.ki = Ki::Nachsehen;
-                intern.nachsehenRest = werte_->verhalten.nachKontaktSuchen;
-                intern.kiUhr = 0.0f;
-                laufeZumKontakt(nummer, intern.letzterOrt, true);
+    Vec3 targetPos = s_.player.pos;
+    int targetSlot = activePlayer_;
+    if (coopActive_) {
+        if (seen) {
+            if (activePlayer_ < 0 || !isPlayerTargetable(activePlayer_)) return;
+            targetSlot = activePlayer_;
+            targetPos = s_.player.pos;
+            intern.targetPlayer = targetSlot;
+        } else if (activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+            if (!isPlayerTargetable(activePlayer_)) {
+                // Hit from a downed player (Last Stand pistol):
+                // never pull aggro back onto the downed player! Standing teammates always have priority.
+                const int stand = chooseEnemyTargetCoop(index);
+                if (stand < 0) return;
+                if (intern.ai == Ai::Combat && isPlayerTargetable(intern.targetPlayer)) return;
+                intern.targetPlayer = stand;
+                intern.lastPos = slots_[static_cast<std::size_t>(stand)].player.pos;
+                intern.ai = Ai::Investigate;
+                intern.investigateRem = values_->behavior.searchAfterContact;
+                intern.aiTimer = 0.0f;
+                moveToContact(index, intern.lastPos, true);
                 return;
             }
-            zielPlatz = aktiverSpieler_;
-            zielOrt = z_.spieler.ort;
-            intern.zielSpieler = zielPlatz;
+            targetSlot = activePlayer_;
+            targetPos = s_.player.pos;
+            intern.targetPlayer = targetSlot;
         } else {
-            // Aufruf ohne aktiven Spielerkontext (z. B. aus hoereGeraeusche): stehenden Ziel-Spieler aus slots_ lesen.
-            const int steh = istSpielerZielbar(intern.zielSpieler) ? intern.zielSpieler : waehleGegnerZielKoop(nummer);
-            if (steh < 0) return;
-            zielPlatz = steh;
-            zielOrt = slots_[static_cast<std::size_t>(steh)].spieler.ort;
-            intern.zielSpieler = zielPlatz;
+            // Called without an active player context (e.g. from hearSounds): read standing target from slots_.
+            const int stand = isPlayerTargetable(intern.targetPlayer) ? intern.targetPlayer : chooseEnemyTargetCoop(index);
+            if (stand < 0) return;
+            targetSlot = stand;
+            targetPos = slots_[static_cast<std::size_t>(stand)].player.pos;
+            intern.targetPlayer = targetSlot;
         }
     }
 
-    intern.letzterOrt = zielOrt;
-    intern.entdeckung = 1.0f;
-    if (intern.ki == Ki::Kampf) return;
-    intern.ki = Ki::Kampf;
-    const float reaktFaktor = (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::Aggressiv)
-                                  ? werte_->wellenRisiko.aggressivReaktionFaktor
+    intern.lastPos = targetPos;
+    intern.detection = 1.0f;
+    if (intern.ai == Ai::Combat) return;
+    intern.ai = Ai::Combat;
+    const float reactFactor = (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive)
+                                  ? values_->waveRisk.aggressiveReactionFactor
                                   : 1.0f;
-    intern.reaktion = werte_->soldat.reaktionszeit * reaktFaktor;
-    intern.imFeuerstoss = 0;
+    intern.reaction = values_->soldier.reactionTime * reactFactor;
+    intern.inBurst = 0;
     intern.pause = 0.0f;
-    intern.schussUhr = 0.0f;
-    intern.kiUhr = 0.0f; // gleich entscheiden (Deckung suchen)
-    intern.zielUhr = 0.0f;
-    intern.ohneSicht = gesehen ? 0.0f : intern.ohneSicht;
-    if (gesehen) {
-        intern.seitDirektSicht = 0.0f;
-        intern.letzterSichtOrt = zielOrt;
-        z_.anzeige.entdeckt.push_back({gierZu(zielOrt, g.figur.pos), 0.0f});
-        melde(EreignisArt::Entdeckt, g.figur.pos);
+    intern.shotTimer = 0.0f;
+    intern.aiTimer = 0.0f; // decide immediately (find cover)
+    intern.aimTimer = 0.0f;
+    intern.withoutSight = seen ? 0.0f : intern.withoutSight;
+    if (seen) {
+        intern.sinceDirectSight = 0.0f;
+        intern.lastPos = targetPos;
+        s_.hud.detected.push_back({yawTo(targetPos, g.figure.pos), 0.0f});
+        emit(EventKind::Spotted, g.figure.pos);
     }
-    // Kameraden in der Nähe werden aufmerksam und kommen nachsehen.
-    for (std::size_t k = 0; k < z_.soldaten.size(); ++k) {
-        if (k == nummer || !z_.soldaten[k].lebt || soldaten_[k].frei) continue;
-        SoldatIntern& anderer = soldaten_[k];
-        if (anderer.ki != Ki::Suchen) continue;
-        if (laenge(z_.soldaten[k].figur.pos - g.figur.pos) > 20.0f) continue;
-        if (koopAktiv_ && zielPlatz >= 0 && istSpielerZielbar(zielPlatz)) anderer.zielSpieler = zielPlatz;
-        anderer.ki = Ki::Nachsehen;
-        anderer.letzterOrt = zielOrt;
-        anderer.nachsehenRest = werte_->verhalten.nachKontaktSuchen;
-        anderer.kiUhr = 1.0f;
-        laufeZumKontakt(k, anderer.letzterOrt, true);
+    // Nearby comrades become alert and come to investigate.
+    for (std::size_t k = 0; k < s_.soldiers.size(); ++k) {
+        if (k == index || !s_.soldiers[k].alive || soldiers_[k].free) continue;
+        SoldierInternal& other = soldiers_[k];
+        if (other.ai != Ai::Search) continue;
+        if (length(s_.soldiers[k].figure.pos - g.figure.pos) > 20.0f) continue;
+        if (coopActive_ && targetSlot >= 0 && isPlayerTargetable(targetSlot)) other.targetPlayer = targetSlot;
+        other.ai = Ai::Investigate;
+        other.lastPos = targetPos;
+        other.investigateRem = values_->behavior.searchAfterContact;
+        other.aiTimer = 1.0f;
+        moveToContact(k, other.lastPos, true);
     }
 }
 
-// Zum vermuteten Ort des Spielers laufen (Geräusch gehört, ein Kamerad hat ihn entdeckt, lange kein Kontakt).
-// Der Sniper läuft nicht hin (Ammar, 25.11.2026): Er entscheidet sofort neu und sucht sich draußen eine Stellung
-// auf Abstand (denkeSniper).
-void Spiel::laufeZumKontakt(std::size_t nummer, Vec3 ort, bool eilig) {
-    if (z_.soldaten[nummer].typ == GegnerTyp::Sniper) {
-        soldaten_[nummer].kiUhr = 0.0f;
+// Run to the suspected player position (heard noise, comrade spotted them, long without contact).
+// The Sniper does not run there (Ammar, 25.11.2026): they immediately re-decide and seek an outdoor
+// vantage point at range (thinkSniper).
+void Game::moveToContact(std::size_t index, Vec3 pos, bool urgent) {
+    if (s_.soldiers[index].type == EnemyType::Sniper) {
+        soldiers_[index].aiTimer = 0.0f;
         return;
     }
-    setzeLaufziel(nummer, ort, eilig);
+    setMoveTarget(index, pos, urgent);
 }
 
 // ---------------------------------------------------------------------------
-// Bewegen
+// Movement
 // ---------------------------------------------------------------------------
 
-bool Spiel::imSpawn(Vec3 ort) const {
-    for (const Vec3& tor : karte_.eingaenge) {
-        if (abstandWaagerecht(ort, tor) < 6.0f) return true;
+bool Game::inSpawn(Vec3 pos) const {
+    for (const Vec3& gate : map_.entrances) {
+        if (horizontalDistance(pos, gate) < 6.0f) return true;
     }
     return false;
 }
 
-Navigation& Spiel::navFuer(GegnerTyp typ) {
-    return (typ == GegnerTyp::KommandantVex && navVex_.bereit()) ? navVex_ : nav_;
+Navigation& Game::navFor(EnemyType type) {
+    return (type == EnemyType::CommanderVex && navVex_.ready()) ? navVex_ : nav_;
 }
 
-const Navigation& Spiel::navFuer(GegnerTyp typ) const {
-    return (typ == GegnerTyp::KommandantVex && navVex_.bereit()) ? navVex_ : nav_;
+const Navigation& Game::navFor(EnemyType type) const {
+    return (type == EnemyType::CommanderVex && navVex_.ready()) ? navVex_ : nav_;
 }
 
-Navigation& Spiel::navFuerSoldat(std::size_t nummer) {
-    return nummer < z_.soldaten.size() ? navFuer(z_.soldaten[nummer].typ) : nav_;
+Navigation& Game::navForSoldier(std::size_t index) {
+    return index < s_.soldiers.size() ? navFor(s_.soldiers[index].type) : nav_;
 }
 
-const Navigation& Spiel::navFuerSoldat(std::size_t nummer) const {
-    return nummer < z_.soldaten.size() ? navFuer(z_.soldaten[nummer].typ) : nav_;
+const Navigation& Game::navForSoldier(std::size_t index) const {
+    return index < s_.soldiers.size() ? navFor(s_.soldiers[index].type) : nav_;
 }
 
-std::optional<Vec3> Spiel::verteileAufKarte(bool meideGebaeude, const Navigation* zielNav) {
-    const Navigation& n = zielNav ? *zielNav : nav_;
-    std::optional<Vec3> notfall;
-    for (int versuch = 0; versuch < 8; ++versuch) {
-        const auto p = n.zufallsPunktAufKarte(zufall_, meideGebaeude);
+std::optional<Vec3> Game::scatterOnMap(bool avoidBuildings, const Navigation* targetNav) {
+    const Navigation& n = targetNav ? *targetNav : nav_;
+    std::optional<Vec3> fallback;
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        const auto p = n.randomPointOnMap(rng_, avoidBuildings);
         if (!p) break;
-        notfall = p;
-        if (!imSpawn(*p)) return p;
+        fallback = p;
+        if (!inSpawn(*p)) return p;
     }
-    return notfall;
+    return fallback;
 }
 
-void Spiel::setzeLaufziel(std::size_t nummer, Vec3 ziel, bool eilig) {
-    const SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    float tempo = eilig ? werte_->soldat.rennTempo : werte_->soldat.laufTempo;
-    if (g.typ == GegnerTyp::Stuermer) tempo = eilig ? werte_->stuermer.rennTempo : werte_->stuermer.laufTempo;
-    if (g.typ == GegnerTyp::Gepanzerter) tempo = werte_->gepanzerter.laufTempo;
-    if (g.typ == GegnerTyp::Juggernaut) tempo = werte_->juggernaut.laufTempo; // rennt nie
-    if (g.typ == GegnerTyp::Infiltrator) tempo = eilig ? werte_->infiltrator.rennTempo : werte_->infiltrator.laufTempo;
-    if (g.typ == GegnerTyp::Grenadier) tempo = eilig ? werte_->grenadier.rennTempo : werte_->grenadier.laufTempo;
-    if (g.typ == GegnerTyp::Sniper) tempo = eilig ? werte_->sniper.rennTempo : werte_->sniper.laufTempo;
-    if (g.typ == GegnerTyp::Bomber) tempo = eilig ? werte_->bomber.rennTempo : werte_->bomber.laufTempo;
-    if (g.typ == GegnerTyp::Schildtraeger) tempo = werte_->schildtraeger.laufTempo; // rückt langsam hinter dem Schild vor
-    if (g.typ == GegnerTyp::Pyromane) tempo = eilig ? werte_->pyromane.rennTempo : werte_->pyromane.laufTempo;
-    if (g.typ == GegnerTyp::Phantom) tempo = eilig ? werte_->phantom.rennTempo : werte_->phantom.laufTempo;
-    if (g.typ == GegnerTyp::Techniker) tempo = eilig ? werte_->techniker.rennTempo : werte_->techniker.laufTempo;
-    if (g.typ == GegnerTyp::KommandantVex) {
-        const KommandantVexWerte& kv = werte_->kommandantVex;
-        const std::uint8_t ph = (z_.vex.aktiv && z_.vex.soldatIndex == static_cast<int>(nummer)) ? z_.vex.phase : 1;
-        tempo = ph >= 3 ? kv.phase3Tempo : (ph == 2 ? kv.phase2Tempo : kv.laufTempo);
+void Game::setMoveTarget(std::size_t index, Vec3 target, bool urgent) {
+    const SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    float speed = urgent ? values_->soldier.runSpeed : values_->soldier.walkSpeed;
+    if (g.type == EnemyType::Rusher) speed = urgent ? values_->rusher.runSpeed : values_->rusher.walkSpeed;
+    if (g.type == EnemyType::Armored) speed = values_->armored.walkSpeed;
+    if (g.type == EnemyType::Juggernaut) speed = values_->juggernaut.walkSpeed; // never runs
+    if (g.type == EnemyType::Infiltrator) speed = urgent ? values_->infiltrator.runSpeed : values_->infiltrator.walkSpeed;
+    if (g.type == EnemyType::Grenadier) speed = urgent ? values_->grenadier.runSpeed : values_->grenadier.walkSpeed;
+    if (g.type == EnemyType::Sniper) speed = urgent ? values_->sniperEnemy.runSpeed : values_->sniperEnemy.walkSpeed;
+    if (g.type == EnemyType::Bomber) speed = urgent ? values_->bomber.runSpeed : values_->bomber.walkSpeed;
+    if (g.type == EnemyType::Shieldbearer) speed = values_->shieldbearer.walkSpeed; // advances slowly behind shield
+    if (g.type == EnemyType::Pyro) speed = urgent ? values_->pyro.runSpeed : values_->pyro.walkSpeed;
+    if (g.type == EnemyType::Phantom) speed = urgent ? values_->phantom.runSpeed : values_->phantom.walkSpeed;
+    if (g.type == EnemyType::Technician) speed = urgent ? values_->technician.runSpeed : values_->technician.walkSpeed;
+    if (g.type == EnemyType::CommanderVex) {
+        const CommanderVexValues& cv = values_->commanderVex;
+        const std::uint8_t ph = (s_.vex.active && s_.vex.soldierIndex == static_cast<int>(index)) ? s_.vex.phase : 1;
+        speed = ph >= 3 ? cv.phase3Speed : (ph == 2 ? cv.phase2Speed : cv.walkSpeed);
     }
-    if (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::Aggressiv) {
-        tempo *= werte_->wellenRisiko.aggressivTempoFaktor;
+    if (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive) {
+        speed *= values_->waveRisk.aggressiveSpeedFactor;
     }
-    tempo *= ksStoerImpulsTempoFaktor(nummer); // Grundgerüst 29.11.2026 (Gruppe „luftschlag“): Stör-Impuls
-    intern.eilig = eilig;
-    intern.hatStellung = false; // Sniper: jedes neue Laufziel ersetzt die Stellung (sucheSniperStellung setzt sie neu)
-    Navigation& n = navFuerSoldat(nummer);
-    const bool meideGeb = g.typ == GegnerTyp::Sniper || g.typ == GegnerTyp::KommandantVex;
-    if (gegnerStehen_ || intern.taumelUhr > 0.0f || (g.geblendet > 0.0f && intern.lampenZeit <= 0.0f)) {
-        n.halteAn(intern.laeufer); // geblendet, taumelnd oder Test-Gegner: bleibt stehen
+    speed *= ksJamPulseSpeedFactor(index); // Skeleton 29.11.2026 (group "airstrike"): jammer pulse
+    intern.urgent = urgent;
+    intern.hasVantage = false; // Sniper: every new move target replaces the position (findSniperVantage sets it again)
+    Navigation& n = navForSoldier(index);
+    const bool avoidBldgs = g.type == EnemyType::Sniper || g.type == EnemyType::CommanderVex;
+    if (enemiesStandStill_ || intern.staggerTimer > 0.0f || (g.blinded > 0.0f && intern.flashlightTime <= 0.0f)) {
+        n.stopAgent(intern.agent); // blinded, staggered, or test enemy: stands still
         return;
     }
-    n.setzeTempo(intern.laeufer, tempo);
-    const bool direktOk = !(g.typ == GegnerTyp::KommandantVex && imGebaeude(ziel)) && n.setzeZiel(intern.laeufer, ziel);
-    if (!direktOk && !n.unterwegs(intern.laeufer)) {
-        // Kommandant VEX betritt nie Gebäude: steht das Ziel im Gebäude oder auf einem Dach/Laufsteg,
-        // steuert er stattdessen den nächsten freien Außenpunkt auf seiner Groß-Lauffläche an.
-        if (g.typ == GegnerTyp::KommandantVex) {
-            std::optional<Vec3> aussen = n.naechsterPunkt(ziel, 24.0f, false, true);
-            if (!aussen) {
-                aussen = n.naechsterPunkt({ziel.x, karte_.spielerStart.y, ziel.z}, 28.0f, false, true);
+    n.setSpeed(intern.agent, speed);
+    const bool directOk = !(g.type == EnemyType::CommanderVex && inBuilding(target)) && n.setTarget(intern.agent, target);
+    if (!directOk && !n.isMoving(intern.agent)) {
+        // Commander VEX never enters buildings: if the target is inside a building or on a roof/catwalk,
+        // he heads to the nearest free outdoor point on his large navmesh instead.
+        if (g.type == EnemyType::CommanderVex) {
+            std::optional<Vec3> outside = n.nearestPoint(target, 24.0f, false, true);
+            if (!outside) {
+                outside = n.nearestPoint({target.x, map_.playerSpawn.y, target.z}, 28.0f, false, true);
             }
-            if (aussen) {
-                if (abstandWaagerecht(g.figur.pos, *aussen) > 1.5f) {
-                    n.setzeZiel(intern.laeufer, *aussen);
+            if (outside) {
+                if (horizontalDistance(g.figure.pos, *outside) > 1.5f) {
+                    n.setTarget(intern.agent, *outside);
                 } else {
-                    n.halteAn(intern.laeufer);
+                    n.stopAgent(intern.agent);
                 }
                 return;
             }
         }
-        // Kletterfähige Gegner prüfen zuerst den nächsten kletterbaren Punkt am Ziel (z. B. Kante/Container),
-        // bevor sie sich bei wirklich unerreichbaren Zielen (z. B. 9-m-Hallendach) auf der Map verteilen.
-        const bool kannKlettern = g.typ == GegnerTyp::Stuermer || g.typ == GegnerTyp::Soldat ||
-                                  g.typ == GegnerTyp::Infiltrator || g.typ == GegnerTyp::Bomber ||
-                                  g.typ == GegnerTyp::Phantom;
-        bool gesetzt = false;
-        if (kannKlettern) {
-            if (const auto nah = n.naechsterPunkt(ziel, 4.0f, true)) {
-                gesetzt = n.setzeZiel(intern.laeufer, *nah);
+        // Climbable enemies first check the nearest climbable point to the target (e.g. ledge/container),
+        // before spreading across the map for truly unreachable targets (e.g. 9m hall roof).
+        const bool canClimb = g.type == EnemyType::Rusher || g.type == EnemyType::Soldier ||
+                              g.type == EnemyType::Infiltrator || g.type == EnemyType::Bomber ||
+                              g.type == EnemyType::Phantom;
+        bool set = false;
+        if (canClimb) {
+            if (const auto nearPt = n.nearestPoint(target, 4.0f, true)) {
+                set = n.setTarget(intern.agent, *nearPt);
             }
         }
-        if (!gesetzt) {
-            // Das Ziel liegt auf keiner begehbaren Fläche (z. B. der Spieler steht auf einem Dach ohne Treppe):
-            // Statt am Spawn stehen zu bleiben, verteilt sich der Gegner auf der Map (Ammar, 25.11.2026).
-            if (const auto verteilt = verteileAufKarte(meideGeb, &n)) {
-                n.setzeZiel(intern.laeufer, *verteilt);
+        if (!set) {
+            // Target is not on any walkable surface (e.g. player standing on a roof without stairs):
+            // instead of idling at spawn, spread out across the map (Ammar, 25.11.2026).
+            if (const auto spread = scatterOnMap(avoidBldgs, &n)) {
+                n.setTarget(intern.agent, *spread);
             }
         }
     }
 }
 
-// Festgefahren? Wer laufen will und seit über 2,5 s nicht vorankommt (etwa Kopf an Kopf mit einem anderen in einer
-// Tür), macht kurz Platz: Er läuft ein paar Meter zur Seite und entscheidet danach neu. Wer den Spieler aus der Nähe
-// sieht, steht nicht im Stau, sondern im Gefecht und bleibt (Ammar, 24.11.2026: „klumpen und kommen nicht voran“).
-void Spiel::loeseStau(std::size_t nummer, float entfernung) {
-    SoldatIntern& intern = soldaten_[nummer];
-    Navigation& n = navFuerSoldat(nummer);
-    intern.platzSperre = std::max(intern.platzSperre - DT, 0.0f);
-    if (n.klettert(intern.laeufer)) return;
+// Stuck? Anyone trying to move who has made no progress for over 2.5s (e.g. head-to-head in a doorway)
+// steps aside briefly: moves a few meters to the side and re-decides. Anyone who sees the player nearby
+// is not stuck, they are in a firefight and stay put (Ammar, 24.11.2026: "clump up and don't advance").
+void Game::resolveJam(std::size_t index, float distance) {
+    SoldierInternal& intern = soldiers_[index];
+    Navigation& n = navForSoldier(index);
+    intern.yieldCooldown = std::max(intern.yieldCooldown - DT, 0.0f);
+    if (n.isClimbing(intern.agent)) return;
 
-    // Fairer Re-Peek-Schutz: Verliert ein direkt feuernder Gegner (ohne Sniper/Grenadier) im Kampf länger
-    // die Sichtlinie, braucht er beim Wiederauftauchen eine kurze Reaktionszeit statt 0-ms-Soforttreffer.
-    const GegnerTyp gegnerTyp = z_.soldaten[nummer].typ;
-    const bool meideGeb = gegnerTyp == GegnerTyp::Sniper || gegnerTyp == GegnerTyp::KommandantVex;
-    if (intern.ki == Ki::Kampf && !intern.sieht && intern.ohneSicht >= 0.65f &&
-        gegnerTyp != GegnerTyp::Sniper && gegnerTyp != GegnerTyp::Grenadier) {
-        const float reaktFaktor =
-            (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::Aggressiv)
-                ? werte_->wellenRisiko.aggressivReaktionFaktor
+    // Fair re-peek protection: if a direct-fire enemy (excluding Sniper/Grenadier) loses line of sight
+    // in combat for a while, they need a brief reaction time on reappearance instead of 0ms instant hits.
+    const EnemyType enemyType = s_.soldiers[index].type;
+    const bool avoidBldgs = enemyType == EnemyType::Sniper || enemyType == EnemyType::CommanderVex;
+    if (intern.ai == Ai::Combat && !intern.sees && intern.withoutSight >= 0.65f &&
+        enemyType != EnemyType::Sniper && enemyType != EnemyType::Grenadier) {
+        const float reactFactor =
+            (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive)
+                ? values_->waveRisk.aggressiveReactionFactor
                 : 1.0f;
-        intern.reaktion = std::max(intern.reaktion, 0.55f * werte_->soldat.reaktionszeit * reaktFaktor);
+        intern.reaction = std::max(intern.reaction, 0.55f * values_->soldier.reactionTime * reactFactor);
     }
 
-    // Koop Anti-Camp-Push (jeden Takt): Steht ein Gegner im Radius eines isolierten am Boden liegenden Spielers
-    // (und kämpft nicht direkt neben einem stehenden Spieler), rückt er aktiv >= 10,5 m ab Richtung stehender Mitspieler.
-    const KoopBodenLage lage = leseKoopBodenLage(koopAktiv_, slots_);
-    if (lage.hatIsolierte() && !gegnerStehen_ && intern.taumelUhr <= 0.0f && !gegnerGeblendet(nummer)) {
-        const Vec3 pos = z_.soldaten[nummer].figur.pos;
-        const bool kaempftNah = intern.sieht && abstandWaagerecht(pos, z_.spieler.ort) < DOWNED_KAMPF_NAH;
-        const int bodenIdx = kaempftNah ? -1 : lage.nahAnIsoliertemBoden(pos, DOWNED_ANTI_CAMP_RADIUS);
-        if (bodenIdx >= 0) {
-            const Vec3 bodenOrt = lage.isoliertBoden[static_cast<std::size_t>(bodenIdx)];
-            const bool mussAbruecken = !n.unterwegs(intern.laeufer) || intern.deckung >= 0 ||
-                                       n.stauZeit(intern.laeufer) > 1.0f ||
-                                       laeuftAufBodenZu(pos, intern.tempo, bodenOrt);
-            if (mussAbruecken) {
-                if (intern.deckung >= 0) {
-                    deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-                    intern.deckung = -1;
+    // Co-op anti-camp push (every tick): if an enemy stands within the radius of an isolated downed player
+    // (and is not fighting right next to a standing player), they actively push >= 10.5m away toward standing teammates.
+    const CoopDownedInfo state = readCoopDownedInfo(coopActive_, slots_);
+    if (state.hasIsolated() && !enemiesStandStill_ && intern.staggerTimer <= 0.0f && !enemyBlinded(index)) {
+        const Vec3 pos = s_.soldiers[index].figure.pos;
+        const bool fightingNear = intern.sees && horizontalDistance(pos, s_.player.pos) < DOWNED_COMBAT_NEAR;
+        const int downedIdx = fightingNear ? -1 : state.nearIsolatedDowned(pos, DOWNED_ANTI_CAMP_RADIUS);
+        if (downedIdx >= 0) {
+            const Vec3 downedPos = state.isolatedDowned[static_cast<std::size_t>(downedIdx)];
+            const bool mustBackOff = !n.isMoving(intern.agent) || intern.cover >= 0 ||
+                                     n.stuckTime(intern.agent) > 1.0f ||
+                                     movingTowardDowned(pos, intern.vel, downedPos);
+            if (mustBackOff) {
+                if (intern.cover >= 0) {
+                    covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+                    intern.cover = -1;
                 }
-                const GegnerTyp typ = z_.soldaten[nummer].typ;
-                if (typ == GegnerTyp::Sniper) {
-                    sucheSniperStellung(nummer, z_.spieler.ort, true);
-                    if (!intern.hatStellung) {
-                        if (const auto ausweich = findeAusweichZielVonBoden(
-                                n, lage, pos, z_.spieler.ort, bodenOrt, true, werte_->sniper.halteAbstand,
-                                karte_.gebaeude, karte_.eingaenge, zufall_, nummer)) {
-                            setzeLaufziel(nummer, *ausweich, true);
+                const EnemyType type = s_.soldiers[index].type;
+                if (type == EnemyType::Sniper) {
+                    findSniperVantage(index, s_.player.pos, true);
+                    if (!intern.hasVantage) {
+                        if (const auto evade = findEvadeTargetFromDowned(
+                                n, state, pos, s_.player.pos, downedPos, true, values_->sniperEnemy.holdDistance,
+                                map_.buildings, map_.entrances, rng_, index)) {
+                            setMoveTarget(index, *evade, true);
                         }
                     }
                 } else {
-                    const float minSteh = typ == GegnerTyp::Grenadier ? werte_->grenadier.reichweiteMin + 2.0f : 0.0f;
-                    if (const auto ausweich = findeAusweichZielVonBoden(
-                            n, lage, pos, z_.spieler.ort, bodenOrt, meideGeb, minSteh,
-                            karte_.gebaeude, karte_.eingaenge, zufall_, nummer)) {
-                        setzeLaufziel(nummer, *ausweich, true);
+                    const float minStand = type == EnemyType::Grenadier ? values_->grenadier.rangeMin + 2.0f : 0.0f;
+                    if (const auto evade = findEvadeTargetFromDowned(
+                            n, state, pos, s_.player.pos, downedPos, avoidBldgs, minStand,
+                            map_.buildings, map_.entrances, rng_, index)) {
+                        setMoveTarget(index, *evade, true);
                     }
                 }
-                intern.kiUhr = std::max(intern.kiUhr, 0.45f);
+                intern.aiTimer = std::max(intern.aiTimer, 0.45f);
                 return;
             }
         }
     }
 
-    if (intern.platzSperre > 0.0f || gegnerStehen_ || n.stauZeit(intern.laeufer) <= 2.5f) return;
-    if (!n.unterwegs(intern.laeufer)) return; // steht an seinem Ziel (z. B. in der Deckung): kein Stau
-    if (intern.sieht && entfernung < 10.0f) return;
-    if (const auto platz = n.zufallsPunkt(z_.soldaten[nummer].figur.pos, 4.0f, zufall_)) {
-        if (meideGeb && imGebaeude(*platz)) return;
-        // Der Sniper macht nicht in ein Gebäude hinein und nicht auf den Spieler zu Platz.
-        if (z_.soldaten[nummer].typ == GegnerTyp::Sniper &&
-            abstandWaagerecht(*platz, z_.spieler.ort) <
-                abstandWaagerecht(z_.soldaten[nummer].figur.pos, z_.spieler.ort) - 1.0f) {
+    if (intern.yieldCooldown > 0.0f || enemiesStandStill_ || n.stuckTime(intern.agent) <= 2.5f) return;
+    if (!n.isMoving(intern.agent)) return; // standing at target (e.g. in cover): not stuck
+    if (intern.sees && distance < 10.0f) return;
+    if (const auto spot = n.randomPoint(s_.soldiers[index].figure.pos, 4.0f, rng_)) {
+        if (avoidBldgs && inBuilding(*spot)) return;
+        // The Sniper does not step aside into a building or toward the player.
+        if (s_.soldiers[index].type == EnemyType::Sniper &&
+            horizontalDistance(*spot, s_.player.pos) <
+                horizontalDistance(s_.soldiers[index].figure.pos, s_.player.pos) - 1.0f) {
             return;
         }
-        if (lage.hatIsolierte() && lage.nahAnIsoliertemBoden(*platz, DOWNED_ANTI_CAMP_RADIUS) >= 0 &&
-            lage.minAbstandZuIsoliertemBoden(*platz) < lage.minAbstandZuIsoliertemBoden(z_.soldaten[nummer].figur.pos)) {
+        if (state.hasIsolated() && state.nearIsolatedDowned(*spot, DOWNED_ANTI_CAMP_RADIUS) >= 0 &&
+            state.minDistToIsolatedDowned(*spot) < state.minDistToIsolatedDowned(s_.soldiers[index].figure.pos)) {
             return;
         }
-        // Eine gewählte Deckung gibt er dabei auf: Sonst wartete er nach dem Ausweichen im Freien, weil die KI
-        // glaubt, er sei noch auf dem Weg dorthin.
-        if (intern.deckung >= 0) deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-        intern.deckung = -1;
-        setzeLaufziel(nummer, *platz, true);
-        intern.kiUhr = zufall_.bereich(1.0f, 1.8f);
-        intern.platzSperre = 4.0f;
+        // Give up chosen cover: otherwise they would wait in the open after dodging,
+        // thinking they are still on their way there.
+        if (intern.cover >= 0) covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+        intern.cover = -1;
+        setMoveTarget(index, *spot, true);
+        intern.aiTimer = rng_.range(1.0f, 1.8f);
+        intern.yieldCooldown = 4.0f;
     }
 }
 
-// Stehen bleiben, um zu schießen. Aber nicht mitten auf einer Treppe, in einer Tür oder direkt davor: Dort versperrt
-// er allen hinter ihm den Weg (Ammar, 24.11.2026: „klumpen und kommen nicht voran“). Will dort gerade ein anderer
-// vorbei, geht er erst langsam weiter auf den Spieler zu, bis er Platz gemacht hat. Ist niemand hinter ihm (etwa
-// allein auf dem Laufsteg), bleibt er wie bisher stehen.
-void Spiel::bleibeStehen(std::size_t nummer) {
-    SoldatIntern& intern = soldaten_[nummer];
-    Navigation& n = navFuerSoldat(nummer);
-    const GegnerTyp typ = z_.soldaten[nummer].typ;
-    const bool meideGeb = typ == GegnerTyp::Sniper || typ == GegnerTyp::KommandantVex;
-    // Koop: Nie innerhalb der Schutz-Zone eines isolierten am Boden liegenden Spielers stehen bleiben und abcampen!
-    if (koopAktiv_ && !gegnerStehen_ && intern.taumelUhr <= 0.0f && !gegnerGeblendet(nummer)) {
-        const KoopBodenLage lage = leseKoopBodenLage(koopAktiv_, slots_);
-        const Vec3 pos = z_.soldaten[nummer].figur.pos;
-        const bool kaempftNah = intern.sieht && abstandWaagerecht(pos, z_.spieler.ort) < DOWNED_KAMPF_NAH;
-        if (lage.hatIsolierte() && !kaempftNah) {
-            const int bodenIdx = lage.nahAnIsoliertemBoden(pos, DOWNED_HALT_MIN);
-            if (bodenIdx >= 0) {
-                const Vec3 bodenOrt = lage.isoliertBoden[static_cast<std::size_t>(bodenIdx)];
-                if (intern.deckung >= 0) {
-                    deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-                    intern.deckung = -1;
+// Stop to shoot. But not in the middle of stairs, a doorway, or right in front of one: there they block
+// everyone behind them (Ammar, 24.11.2026: "clump up and don't advance"). If someone behind wants to pass,
+// walk slowly toward the player until out of the way. If nobody is behind (e.g. alone on catwalk), stop as usual.
+void Game::stopEnemy(std::size_t index) {
+    SoldierInternal& intern = soldiers_[index];
+    Navigation& n = navForSoldier(index);
+    const EnemyType type = s_.soldiers[index].type;
+    const bool avoidBldgs = type == EnemyType::Sniper || type == EnemyType::CommanderVex;
+    // Co-op: never stop and camp inside the protection zone of an isolated downed player!
+    if (coopActive_ && !enemiesStandStill_ && intern.staggerTimer <= 0.0f && !enemyBlinded(index)) {
+        const CoopDownedInfo state = readCoopDownedInfo(coopActive_, slots_);
+        const Vec3 pos = s_.soldiers[index].figure.pos;
+        const bool fightingNear = intern.sees && horizontalDistance(pos, s_.player.pos) < DOWNED_COMBAT_NEAR;
+        if (state.hasIsolated() && !fightingNear) {
+            const int downedIdx = state.nearIsolatedDowned(pos, DOWNED_STOP_MIN);
+            if (downedIdx >= 0) {
+                const Vec3 downedPos = state.isolatedDowned[static_cast<std::size_t>(downedIdx)];
+                if (intern.cover >= 0) {
+                    covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+                    intern.cover = -1;
                 }
-                if (n.unterwegs(intern.laeufer) && laeuftVomBodenWeg(pos, intern.tempo, bodenOrt)) {
+                if (n.isMoving(intern.agent) && movingAwayFromDowned(pos, intern.vel, downedPos)) {
                     return;
                 }
-                const bool sniper = typ == GegnerTyp::Sniper;
-                const float minSteh = sniper ? werte_->sniper.halteAbstand
-                                             : (typ == GegnerTyp::Grenadier ? werte_->grenadier.reichweiteMin + 2.0f : 0.0f);
-                if (const auto ausweich = findeAusweichZielVonBoden(
-                        n, lage, pos, z_.spieler.ort, bodenOrt, meideGeb, minSteh,
-                        karte_.gebaeude, karte_.eingaenge, zufall_, nummer)) {
-                    setzeLaufziel(nummer, *ausweich, true);
+                const bool sniper = type == EnemyType::Sniper;
+                const float minStand = sniper ? values_->sniperEnemy.holdDistance
+                                              : (type == EnemyType::Grenadier ? values_->grenadier.rangeMin + 2.0f : 0.0f);
+                if (const auto evade = findEvadeTargetFromDowned(
+                        n, state, pos, s_.player.pos, downedPos, avoidBldgs, minStand,
+                        map_.buildings, map_.entrances, rng_, index)) {
+                    setMoveTarget(index, *evade, true);
                     return;
                 }
             }
         }
     }
-    const bool imWeg = n.istEng(intern.laeufer) && n.andereWollenVorbei(intern.laeufer, 3.5f) &&
-                       abstandWaagerecht(z_.soldaten[nummer].figur.pos, intern.letzterOrt) > 1.5f;
-    // Der Sniper geht nie auf den Spieler zu, auch nicht, um Platz zu machen.
-    if (!imWeg || typ == GegnerTyp::Sniper) {
-        n.halteAn(intern.laeufer);
-        intern.hatStellung = false; // Sniper: Er bleibt hier; den Rest seines Wegs läuft er nicht von selbst weiter
+    const bool inWay = n.isTight(intern.agent) && n.othersWantPast(intern.agent, 3.5f) &&
+                       horizontalDistance(s_.soldiers[index].figure.pos, intern.lastPos) > 1.5f;
+    // The Sniper never walks toward the player, not even to make room.
+    if (!inWay || type == EnemyType::Sniper) {
+        n.stopAgent(intern.agent);
+        intern.hasVantage = false; // Sniper: stops here; does not continue the rest of the path on their own
         return;
     }
-    setzeLaufziel(nummer, intern.letzterOrt, false); // hält selbst an, wenn der Gegner geblendet ist
-    // Soldaten schießen nicht im vollen Lauf (über 1,5 m/s): Hier gehen sie langsam genug, um weiterzuschießen.
-    if (typ == GegnerTyp::Soldat && !gegnerStehen_) n.setzeTempo(intern.laeufer, 1.4f);
+    setMoveTarget(index, intern.lastPos, false); // stops automatically if enemy is blinded
+    // Soldiers don't shoot at a full run (over 1.5 m/s): here they walk slowly enough to keep firing.
+    if (type == EnemyType::Soldier && !enemiesStandStill_) n.setSpeed(intern.agent, 1.4f);
 }
 
-void Spiel::bewegeGegnerFigur(std::size_t nummer) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    const Navigation& n = navFuerSoldat(nummer);
-    Figur& f = g.figur;
-    if (z_.vex.aktiv && z_.vex.soldatIndex == static_cast<int>(nummer) && (z_.vex.landungAktiv || z_.vex.sprungAktiv)) {
-        intern.tempo = {};
-        f.schrittWeite = 0.0f;
-        g.lauf = {};
+void Game::moveEnemyFigure(std::size_t index) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    const Navigation& n = navForSoldier(index);
+    Figure& f = g.figure;
+    if (s_.vex.active && s_.vex.soldierIndex == static_cast<int>(index) && (s_.vex.landingActive || s_.vex.jumpActive)) {
+        intern.vel = {};
+        f.stride = 0.0f;
+        g.move = {};
         return;
     }
-    const Vec3 ort = n.ort(intern.laeufer);
-    intern.tempo = n.tempo(intern.laeufer);
-    const float tempo = laenge(waagerecht(intern.tempo));
-    f.pos = ort;
+    const Vec3 pos = n.position(intern.agent);
+    intern.vel = n.velocity(intern.agent);
+    const float speed = length(horizontal(intern.vel));
+    f.pos = pos;
 
-    if (n.klettert(intern.laeufer)) {
-        // Beim Klettern keinen Aufwärtsschwung in eine eventuelle Leiche übernehmen: Stirbt er an der Wand, fällt er runter!
-        if (intern.tempo.y > 0.0f) intern.tempo.y = 0.0f;
-        // Flüssige Kletter-Animation: zur Wand/Kletterrichtung drehen, Hände/Beine im Klettertakt bewegen.
-        const float kletterZiel = n.klettertHoch(intern.laeufer) ? 1.0f : 0.45f;
-        f.klettern = naehere(f.klettern, kletterZiel, 8.0f * DT);
-        f.anschlag = naehere(f.anschlag, 0.0f, 8.0f * DT);
-        f.ducken = naehere(f.ducken, 0.0f, 8.0f * DT);
-        g.lauf = mische(g.lauf, Vec3{}, 0.35f);
-        const float fehlt = winkelUnterschied(f.richtung, n.kletterRichtung(intern.laeufer));
-        const float drehung = gradZuBogen(540.0f) * DT;
-        f.richtung += std::clamp(fehlt, -drehung, drehung);
-        f.laufPhase += 2.0f * PI * 1.45f * DT;
-        f.schrittWeite = naehere(f.schrittWeite, 1.0f, 6.0f * DT);
+    if (n.isClimbing(intern.agent)) {
+        // Do not carry upward momentum into a potential ragdoll while mantling: if killed on a wall, they fall!
+        if (intern.vel.y > 0.0f) intern.vel.y = 0.0f;
+        // Smooth climb animation: turn toward wall/climb direction, move hands/legs in climb rhythm.
+        const float climbTarget = n.isClimbingUp(intern.agent) ? 1.0f : 0.45f;
+        f.climb = approach(f.climb, climbTarget, 8.0f * DT);
+        f.aim = approach(f.aim, 0.0f, 8.0f * DT);
+        f.crouch = approach(f.crouch, 0.0f, 8.0f * DT);
+        g.move = lerp(g.move, Vec3{}, 0.35f);
+        const float diff = angleDiff(f.yaw, n.climbDirection(intern.agent));
+        const float turn = degToRad(540.0f) * DT;
+        f.yaw += std::clamp(diff, -turn, turn);
+        f.walkPhase += 2.0f * PI * 1.45f * DT;
+        f.stride = approach(f.stride, 1.0f, 6.0f * DT);
         return;
     }
-    f.klettern = naehere(f.klettern, 0.0f, 8.0f * DT);
+    f.climb = approach(f.climb, 0.0f, 8.0f * DT);
 
-    // Nur fürs Aussehen (M5e): wohin er wirklich läuft, leicht geglättet (die Laufwege ruckeln sonst).
-    g.lauf = mische(g.lauf, waagerecht(intern.tempo), 0.3f);
+    // Visual only (M5e): actual movement direction, lightly smoothed (otherwise paths jitter).
+    g.move = lerp(g.move, horizontal(intern.vel), 0.3f);
 
-    // Blickrichtung: im Kampf zum Spieler (dreht gegnerKampf), sonst in Laufrichtung.
-    // Ein Soldat, der im Kampf rennt (über 1,5 m/s, etwa in eine Deckung), schießt nicht, und gegnerKampf dreht
-    // ihn dann nicht. Vorher drehte ihn in diesem Fall niemand: Er lief mit eingefrorener Blickrichtung seitwärts
-    // oder rückwärts (Ammar, 24.11.2026: „komisch rückwärts“). Jetzt schaut er dabei in Laufrichtung.
-    // Dasselbe gilt für Grenadier und Sniper: Auch sie schießen nur im Stehen.
-    const bool schiesstNurImStehen =
-        g.typ == GegnerTyp::Soldat || g.typ == GegnerTyp::Grenadier || g.typ == GegnerTyp::Sniper;
-    const bool renntImKampf = schiesstNurImStehen && tempo > 1.5f;
-    const bool schautZumSpieler = intern.ki == Ki::Kampf && (intern.sieht || tempo < 0.5f) && !renntImKampf;
-    if (!schautZumSpieler && tempo > 0.3f && intern.taumelUhr <= 0.0f) {
-        const float fehlt = winkelUnterschied(f.richtung, std::atan2(intern.tempo.x, intern.tempo.z));
-        const float dreh = g.typ == GegnerTyp::Schildtraeger ? werte_->schildtraeger.drehTempo : werte_->soldat.drehTempo;
-        const float drehung = gradZuBogen(dreh) * DT;
-        f.richtung += std::clamp(fehlt, -drehung, drehung);
+    // Facing: toward player in combat (enemyCombat turns them), otherwise along movement direction.
+    // A soldier running in combat (over 1.5 m/s, e.g. to cover) does not shoot, and enemyCombat does
+    // not turn them. Previously nobody turned them in that case: they ran sideways or backward with
+    // frozen facing (Ammar, 24.11.2026: "weirdly backwards"). Now they face their movement direction.
+    // Same for Grenadier and Sniper: they also only shoot while standing.
+    const bool shootsOnlyStanding =
+        g.type == EnemyType::Soldier || g.type == EnemyType::Grenadier || g.type == EnemyType::Sniper;
+    const bool runningInCombat = shootsOnlyStanding && speed > 1.5f;
+    const bool facesPlayer = intern.ai == Ai::Combat && (intern.sees || speed < 0.5f) && !runningInCombat;
+    if (!facesPlayer && speed > 0.3f && intern.staggerTimer <= 0.0f) {
+        const float diff = angleDiff(f.yaw, std::atan2(intern.vel.x, intern.vel.z));
+        const float turnRate = g.type == EnemyType::Shieldbearer ? values_->shieldbearer.turnSpeed : values_->soldier.turnSpeed;
+        const float turn = degToRad(turnRate) * DT;
+        f.yaw += std::clamp(diff, -turn, turn);
     }
-    f.laufPhase += 2.0f * PI * tempo / SCHRITT_ZYKLUS * DT;
-    f.schrittWeite = naehere(f.schrittWeite, std::clamp(tempo / 2.0f, 0.0f, 1.0f), 5.0f * DT);
-    // Schritte der Gegner (nur in der Nähe des Spielers hörbar machen).
-    // Der Juggernaut stampft (schwer und weit zu hören), der Infiltrator schleicht (nur ganz nah und leise).
-    intern.schrittStrecke += tempo * DT;
-    if (intern.schrittStrecke >= (g.typ == GegnerTyp::Juggernaut ? 0.75f : 0.9f)) {
-        intern.schrittStrecke = 0.0f;
-        const float zumSpieler = laenge(f.pos - z_.spieler.ort);
-        if (g.typ == GegnerTyp::Juggernaut) {
-            if (zumSpieler < werte_->juggernaut.schrittHoerweite) melde(EreignisArt::GegnerSchrittSchwer, f.pos, 1.0f);
-        } else if (g.typ == GegnerTyp::Infiltrator) {
-            if (zumSpieler < 8.0f) melde(EreignisArt::GegnerSchritt, f.pos, 0.3f);
-        } else if (zumSpieler < 30.0f) {
-            melde(EreignisArt::GegnerSchritt, f.pos, std::clamp(tempo / 5.0f, 0.3f, 1.0f));
+    f.walkPhase += 2.0f * PI * speed / STEP_CYCLE * DT;
+    f.stride = approach(f.stride, std::clamp(speed / 2.0f, 0.0f, 1.0f), 5.0f * DT);
+    // Enemy footsteps (only audible near the player).
+    // Juggernaut stomps (heavy and heard from afar), Infiltrator sneaks (only very close and quiet).
+    intern.stepDist += speed * DT;
+    if (intern.stepDist >= (g.type == EnemyType::Juggernaut ? 0.75f : 0.9f)) {
+        intern.stepDist = 0.0f;
+        const float toPlayer = length(f.pos - s_.player.pos);
+        if (g.type == EnemyType::Juggernaut) {
+            if (toPlayer < values_->juggernaut.stepHearRange) emit(EventKind::EnemyStepHeavy, f.pos, 1.0f);
+        } else if (g.type == EnemyType::Infiltrator) {
+            if (toPlayer < 8.0f) emit(EventKind::EnemyFootstep, f.pos, 0.3f);
+        } else if (toPlayer < 30.0f) {
+            emit(EventKind::EnemyFootstep, f.pos, std::clamp(speed / 5.0f, 0.3f, 1.0f));
         }
     }
-    if (g.typ == GegnerTyp::Sniper) folgeSniperWeg(nummer);
+    if (g.type == EnemyType::Sniper) followSniperPath(index);
 }
 
 // ---------------------------------------------------------------------------
-// Deckung wählen
+// Choose cover
 // ---------------------------------------------------------------------------
 
-int Spiel::waehleDeckung(std::size_t nummer) {
-    const SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    const VerhaltenWerte& v = werte_->verhalten;
-    const Vec3 spieler = intern.letzterOrt;
-    const Vec3 spielerAuge = spieler + Vec3{0.0f, z_.spieler.augenhoehe, 0.0f};
-    const Vec3 spielerBrust = spieler + Vec3{0.0f, 1.1f, 0.0f};
-    const Vec3 vomSpieler = normiert(waagerecht(g.figur.pos - spieler));
-    const float aktAbstand = abstandWaagerecht(g.figur.pos, spieler);
-    const bool flanke = zufall_.einheit() < v.flankeChance;
-    const KoopBodenLage lage = leseKoopBodenLage(koopAktiv_, slots_);
+int Game::chooseCover(std::size_t index) {
+    const SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    const BehaviorValues& v = values_->behavior;
+    const Vec3 playerPos = intern.lastPos;
+    const Vec3 playerEye = playerPos + Vec3{0.0f, s_.player.eyeHeight, 0.0f};
+    const Vec3 playerChest = playerPos + Vec3{0.0f, 1.1f, 0.0f};
+    const Vec3 fromPlayer = normalized(horizontal(g.figure.pos - playerPos));
+    const float curDist = horizontalDistance(g.figure.pos, playerPos);
+    const bool flank = rng_.unit() < v.flankChance;
+    const CoopDownedInfo state = readCoopDownedInfo(coopActive_, slots_);
 
-    // Vorauswahl nach Entfernung (billig), dann die besten Kandidaten genau prüfen.
-    struct Kandidat {
-        int nummer;
-        float wert;
+    // Cheap distance pre-selection, then check the best candidates in detail.
+    struct Candidate {
+        int index;
+        float score;
     };
-    std::vector<Kandidat> kandidaten;
-    for (std::size_t c = 0; c < deckungen_.size(); ++c) {
-        const Deckung& d = deckungen_[c];
-        if (d.belegt >= 0 && d.belegt != static_cast<int>(nummer)) continue;
-        if (lage.hatIsolierte() && lage.nahAnIsoliertemBoden(d.ort, DOWNED_DECKUNG_MIN) >= 0) continue;
-        const float zumGegner = laenge(d.ort - g.figur.pos);
-        if (zumGegner > v.deckungRadius || std::fabs(d.ort.y - g.figur.pos.y) > 6.0f) continue;
-        const float zumSpieler = abstandWaagerecht(d.ort, spieler);
-        if (zumSpieler < 5.0f || zumSpieler > 26.0f) continue;
-        // Die Deckung muss zwischen Punkt und Spieler liegen: Die Seite zeigt vom Spieler weg.
-        const Vec3 zurDeckung = normiert(waagerecht(d.ort - spieler));
-        if (skalar(d.aussen, zurDeckung) < 0.3f) continue;
-        float wert = -std::fabs(zumSpieler - 11.5f) - 0.5f * zumGegner;
-        // Nicht feige vor dem Spieler weglaufen: Rückzugs-Deckungen stark abwerten!
-        if (zumSpieler > aktAbstand + 3.0f) wert -= 22.0f;
-        if (flanke) {
-            // Flankieren: Punkte seitlich des Spielers, quer zur bisherigen Richtung.
-            const float quer = std::fabs(skalar(zurDeckung, Vec3{-vomSpieler.z, 0.0f, vomSpieler.x}));
-            wert += quer > 0.7f ? 15.0f : -10.0f;
+    std::vector<Candidate> candidates;
+    for (std::size_t c = 0; c < covers_.size(); ++c) {
+        const Cover& d = covers_[c];
+        if (d.occupied >= 0 && d.occupied != static_cast<int>(index)) continue;
+        if (state.hasIsolated() && state.nearIsolatedDowned(d.pos, DOWNED_COVER_MIN) >= 0) continue;
+        const float toEnemy = length(d.pos - g.figure.pos);
+        if (toEnemy > v.coverRadius || std::fabs(d.pos.y - g.figure.pos.y) > 6.0f) continue;
+        const float toPlayer = horizontalDistance(d.pos, playerPos);
+        if (toPlayer < 5.0f || toPlayer > 26.0f) continue;
+        // Cover must lie between the point and the player: the face points away from the player.
+        const Vec3 toCover = normalized(horizontal(d.pos - playerPos));
+        if (dot(d.outward, toCover) < 0.3f) continue;
+        float score = -std::fabs(toPlayer - 11.5f) - 0.5f * toEnemy;
+        // Don't run away cowardly from the player: heavily penalize retreat covers!
+        if (toPlayer > curDist + 3.0f) score -= 22.0f;
+        if (flank) {
+            // Flanking: points to the side of the player, perpendicular to current direction.
+            const float side = std::fabs(dot(toCover, Vec3{-fromPlayer.z, 0.0f, fromPlayer.x}));
+            score += side > 0.7f ? 15.0f : -10.0f;
         }
-        kandidaten.push_back({static_cast<int>(c), wert});
+        candidates.push_back({static_cast<int>(c), score});
     }
-    const std::size_t pruefen = std::min<std::size_t>(kandidaten.size(), 10);
-    std::partial_sort(kandidaten.begin(), kandidaten.begin() + static_cast<std::ptrdiff_t>(pruefen), kandidaten.end(),
-                      [](const Kandidat& a, const Kandidat& b) { return a.wert > b.wert; });
+    const std::size_t checkCount = std::min<std::size_t>(candidates.size(), 10);
+    std::partial_sort(candidates.begin(), candidates.begin() + static_cast<std::ptrdiff_t>(checkCount), candidates.end(),
+                      [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
 
-    int beste = -1;
-    float besterWert = -1.0e9f;
-    Vec3 besterLugOrt;
-    for (std::size_t k = 0; k < pruefen; ++k) {
-        const Deckung& d = deckungen_[static_cast<std::size_t>(kandidaten[k].nummer)];
-        // Geschützt: Vom Spieler aus ist der Gegner dort (geduckt bzw. stehend) nicht zu sehen.
-        const bool geschuetzt = !sichtFrei(d.ort + Vec3{0.0f, d.hoch ? 1.5f : GEGNER_AUGE_GEDUCKT, 0.0f}, spielerAuge);
-        if (!geschuetzt) continue;
-        // Schussfeld: über die niedrige Deckung hinweg oder neben der hohen.
-        Vec3 lugOrt = d.ort;
-        bool schuss = false;
-        if (!d.hoch) {
-            schuss = sichtFrei(d.ort + Vec3{0.0f, SOLDAT_AUGENHOEHE, 0.0f}, spielerBrust);
+    int best = -1;
+    float bestScore = -1.0e9f;
+    Vec3 bestPeekPos;
+    for (std::size_t k = 0; k < checkCount; ++k) {
+        const Cover& d = covers_[static_cast<std::size_t>(candidates[k].index)];
+        // Protected: from the player's view, the enemy there (crouched or standing) is not visible.
+        const bool protectedPos = !lineOfSightClear(d.pos + Vec3{0.0f, d.tall ? 1.5f : ENEMY_EYE_CROUCHED, 0.0f}, playerEye);
+        if (!protectedPos) continue;
+        // Line of fire: over low cover or beside tall cover.
+        Vec3 peekPos = d.pos;
+        bool hasShot = false;
+        if (!d.tall) {
+            hasShot = lineOfSightClear(d.pos + Vec3{0.0f, SOLDIER_EYE_HEIGHT, 0.0f}, playerChest);
         } else {
-            for (float seite : {1.0f, -1.0f}) {
-                const Vec3 neben = d.ort + d.entlang * (seite * LUG_SEITE);
-                const auto boden = nav_.naechsterPunkt(neben, 0.4f);
-                if (!boden) continue;
-                if (sichtFrei(*boden + Vec3{0.0f, SOLDAT_AUGENHOEHE, 0.0f}, spielerBrust)) {
-                    lugOrt = *boden;
-                    schuss = true;
+            for (float side : {1.0f, -1.0f}) {
+                const Vec3 beside = d.pos + d.along * (side * PEEK_SIDE);
+                const auto ground = nav_.nearestPoint(beside, 0.4f);
+                if (!ground) continue;
+                if (lineOfSightClear(*ground + Vec3{0.0f, SOLDIER_EYE_HEIGHT, 0.0f}, playerChest)) {
+                    peekPos = *ground;
+                    hasShot = true;
                     break;
                 }
             }
         }
-        const float wert = kandidaten[k].wert + (schuss ? 10.0f : 0.0f);
-        if (wert > besterWert) {
-            besterWert = wert;
-            beste = kandidaten[k].nummer;
-            besterLugOrt = lugOrt;
+        const float score = candidates[k].score + (hasShot ? 10.0f : 0.0f);
+        if (score > bestScore) {
+            bestScore = score;
+            best = candidates[k].index;
+            bestPeekPos = peekPos;
         }
     }
-    if (beste >= 0) {
-        if (intern.deckung >= 0 && intern.deckung != beste) deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-        intern.deckung = beste;
-        intern.lugOrt = besterLugOrt;
-        intern.flanke = flanke;
-        intern.lugt = false;
-        intern.phaseUhr = 0.0f;
-        intern.ohneSchussfeld = 0.0f;
-        deckungen_[static_cast<std::size_t>(beste)].belegt = static_cast<int>(nummer);
+    if (best >= 0) {
+        if (intern.cover >= 0 && intern.cover != best) covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+        intern.cover = best;
+        intern.peekPos = bestPeekPos;
+        intern.flanking = flank;
+        intern.peeking = false;
+        intern.phaseTimer = 0.0f;
+        intern.noLineOfFire = 0.0f;
+        covers_[static_cast<std::size_t>(best)].occupied = static_cast<int>(index);
     }
-    return beste;
+    return best;
 }
 
 // ---------------------------------------------------------------------------
-// Entscheiden (reihum, nicht jeden Takt)
+// Decide (staggered, not every tick)
 // ---------------------------------------------------------------------------
 
-void Spiel::denkeGegner(std::size_t nummer) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    const WahrnehmungWerte& wa = werte_->wahrnehmung;
-    const VerhaltenWerte& v = werte_->verhalten;
-    Navigation& n = navFuerSoldat(nummer);
-    const bool meideGeb = g.typ == GegnerTyp::Sniper || g.typ == GegnerTyp::KommandantVex;
-    intern.kiUhr = zufall_.bereich(0.6f, 1.4f);
-    if (intern.taumelUhr > 0.0f || (g.geblendet > 0.0f && intern.lampenZeit <= 0.0f)) return; // taumelnd oder geblendet
-    if (n.klettert(intern.laeufer)) {
-        intern.kiUhr = 0.2f;
+void Game::thinkEnemy(std::size_t index) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    const PerceptionValues& pv = values_->perception;
+    const BehaviorValues& v = values_->behavior;
+    Navigation& n = navForSoldier(index);
+    const bool avoidBldgs = g.type == EnemyType::Sniper || g.type == EnemyType::CommanderVex;
+    intern.aiTimer = rng_.range(0.6f, 1.4f);
+    if (intern.staggerTimer > 0.0f || (g.blinded > 0.0f && intern.flashlightTime <= 0.0f)) return; // staggered or blinded
+    if (n.isClimbing(intern.agent)) {
+        intern.aiTimer = 0.2f;
         return;
     }
 
-    const KoopBodenLage lage = leseKoopBodenLage(koopAktiv_, slots_);
-    if (lage.hatIsolierte() && !gegnerStehen_) {
-        const Vec3 pos = g.figur.pos;
-        const bool kaempftNah = intern.sieht && abstandWaagerecht(pos, z_.spieler.ort) < DOWNED_KAMPF_NAH;
-        const int bodenIdx = kaempftNah ? -1 : lage.nahAnIsoliertemBoden(pos, DOWNED_ANTI_CAMP_RADIUS);
-        if (bodenIdx >= 0) {
-            if (intern.deckung >= 0) {
-                deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-                intern.deckung = -1;
+    const CoopDownedInfo state = readCoopDownedInfo(coopActive_, slots_);
+    if (state.hasIsolated() && !enemiesStandStill_) {
+        const Vec3 pos = g.figure.pos;
+        const bool fightingNear = intern.sees && horizontalDistance(pos, s_.player.pos) < DOWNED_COMBAT_NEAR;
+        const int downedIdx = fightingNear ? -1 : state.nearIsolatedDowned(pos, DOWNED_ANTI_CAMP_RADIUS);
+        if (downedIdx >= 0) {
+            if (intern.cover >= 0) {
+                covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+                intern.cover = -1;
             }
-            const Vec3 bodenOrt = lage.isoliertBoden[static_cast<std::size_t>(bodenIdx)];
-            if (g.typ == GegnerTyp::Sniper) {
-                sucheSniperStellung(nummer, z_.spieler.ort, true);
-                if (!intern.hatStellung) {
-                    if (const auto ausweich = findeAusweichZielVonBoden(
-                            n, lage, pos, z_.spieler.ort, bodenOrt, true, werte_->sniper.halteAbstand,
-                            karte_.gebaeude, karte_.eingaenge, zufall_, nummer)) {
-                        setzeLaufziel(nummer, *ausweich, true);
+            const Vec3 downedPos = state.isolatedDowned[static_cast<std::size_t>(downedIdx)];
+            if (g.type == EnemyType::Sniper) {
+                findSniperVantage(index, s_.player.pos, true);
+                if (!intern.hasVantage) {
+                    if (const auto evade = findEvadeTargetFromDowned(
+                            n, state, pos, s_.player.pos, downedPos, true, values_->sniperEnemy.holdDistance,
+                            map_.buildings, map_.entrances, rng_, index)) {
+                        setMoveTarget(index, *evade, true);
                     }
                 }
             } else {
-                const float minSteh = g.typ == GegnerTyp::Grenadier ? werte_->grenadier.reichweiteMin + 2.0f : 0.0f;
-                if (const auto ausweich = findeAusweichZielVonBoden(
-                        n, lage, pos, z_.spieler.ort, bodenOrt, meideGeb, minSteh,
-                        karte_.gebaeude, karte_.eingaenge, zufall_, nummer)) {
-                    setzeLaufziel(nummer, *ausweich, true);
+                const float minStand = g.type == EnemyType::Grenadier ? values_->grenadier.rangeMin + 2.0f : 0.0f;
+                if (const auto evade = findEvadeTargetFromDowned(
+                        n, state, pos, s_.player.pos, downedPos, avoidBldgs, minStand,
+                        map_.buildings, map_.entrances, rng_, index)) {
+                    setMoveTarget(index, *evade, true);
                 }
             }
-            intern.kiUhr = 0.55f;
+            intern.aiTimer = 0.55f;
             return;
         }
     }
 
-    // Der Sniper entscheidet in allen drei Zuständen selbst: Er sucht sich draußen eine Stellung auf Abstand,
-    // statt wie die anderen zum Spieler zu laufen (Ammar, 25.11.2026).
-    if (g.typ == GegnerTyp::Sniper) {
-        denkeSniper(nummer);
+    // The Sniper decides in all three states: seeks an outdoor vantage point at range
+    // instead of running toward the player like the others (Ammar, 25.11.2026).
+    if (g.type == EnemyType::Sniper) {
+        thinkSniper(index);
         return;
     }
 
-    switch (intern.ki) {
-    case Ki::Suchen: {
-        if (n.unterwegs(intern.laeufer)) return;
-        // Ab und zu erfährt er, wo ungefähr der Spieler gerade ist (Funk), damit der Druck bleibt.
-        // Ist der Spieler auf keiner begehbaren Fläche, verteilt sich der Gegner über die ganze Map.
-        if (zufall_.einheit() < 0.3f) {
-            if (const auto mitte = n.zufallsPunkt(z_.spieler.ort, wa.suchradius, zufall_);
-                mitte && (!meideGeb || !imGebaeude(*mitte))) {
-                intern.suchMitte = *mitte;
-            } else if (const auto verteilt = verteileAufKarte(meideGeb, &n)) {
-                intern.suchMitte = *verteilt;
+    switch (intern.ai) {
+    case Ai::Search: {
+        if (n.isMoving(intern.agent)) return;
+        // Occasionally learns roughly where the player is (radio) to keep up the pressure.
+        // If the player is not on any walkable surface, spread across the whole map.
+        if (rng_.unit() < 0.3f) {
+            if (const auto center = n.randomPoint(s_.player.pos, pv.searchRadius, rng_);
+                center && (!avoidBldgs || !inBuilding(*center))) {
+                intern.searchCenter = *center;
+            } else if (const auto spread = scatterOnMap(avoidBldgs, &n)) {
+                intern.searchCenter = *spread;
             }
         }
-        if (lage.hatIsolierte() && lage.nahAnIsoliertemBoden(intern.suchMitte, DOWNED_DECKUNG_MIN) >= 0) {
-            intern.suchMitte = z_.spieler.ort;
+        if (state.hasIsolated() && state.nearIsolatedDowned(intern.searchCenter, DOWNED_COVER_MIN) >= 0) {
+            intern.searchCenter = s_.player.pos;
         }
-        std::optional<Vec3> ziel;
-        const int versuche = lage.hatIsolierte() ? 4 : 1;
-        for (int k = 0; k < versuche; ++k) {
-            const auto kandidat = n.zufallsPunkt(intern.suchMitte, 12.0f, zufall_);
-            if (!kandidat) break;
-            if (meideGeb && imGebaeude(*kandidat)) continue;
-            if (!lage.hatIsolierte() || lage.nahAnIsoliertemBoden(*kandidat, DOWNED_DECKUNG_MIN) < 0) {
-                ziel = kandidat;
+        std::optional<Vec3> target;
+        const int attempts = state.hasIsolated() ? 4 : 1;
+        for (int k = 0; k < attempts; ++k) {
+            const auto cand = n.randomPoint(intern.searchCenter, 12.0f, rng_);
+            if (!cand) break;
+            if (avoidBldgs && inBuilding(*cand)) continue;
+            if (!state.hasIsolated() || state.nearIsolatedDowned(*cand, DOWNED_COVER_MIN) < 0) {
+                target = cand;
                 break;
             }
         }
-        if (ziel) {
-            setzeLaufziel(nummer, *ziel, false);
-        } else if (lage.hatIsolierte()) {
-            const int bIdx = lage.nahAnIsoliertemBoden(g.figur.pos, 1.0e8f);
-            const Vec3 bOrt = bIdx >= 0 ? lage.isoliertBoden[static_cast<std::size_t>(bIdx)] : lage.isoliertBoden[0];
-            if (const auto ausweich = findeAusweichZielVonBoden(
-                    n, lage, g.figur.pos, z_.spieler.ort, bOrt, meideGeb, 0.0f,
-                    karte_.gebaeude, karte_.eingaenge, zufall_, nummer)) {
-                intern.suchMitte = *ausweich;
-                setzeLaufziel(nummer, *ausweich, false);
+        if (target) {
+            setMoveTarget(index, *target, false);
+        } else if (state.hasIsolated()) {
+            const int bIdx = state.nearIsolatedDowned(g.figure.pos, 1.0e8f);
+            const Vec3 bPos = bIdx >= 0 ? state.isolatedDowned[static_cast<std::size_t>(bIdx)] : state.isolatedDowned[0];
+            if (const auto evade = findEvadeTargetFromDowned(
+                    n, state, g.figure.pos, s_.player.pos, bPos, avoidBldgs, 0.0f,
+                    map_.buildings, map_.entrances, rng_, index)) {
+                intern.searchCenter = *evade;
+                setMoveTarget(index, *evade, false);
             }
-        } else if (const auto verteilt = verteileAufKarte(meideGeb, &n)) {
-            intern.suchMitte = *verteilt;
-            setzeLaufziel(nummer, *verteilt, false);
+        } else if (const auto spread = scatterOnMap(avoidBldgs, &n)) {
+            intern.searchCenter = *spread;
+            setMoveTarget(index, *spread, false);
         }
-        intern.kiUhr = zufall_.bereich(2.0f, 4.0f); // kurz umsehen, dann weiter
+        intern.aiTimer = rng_.range(2.0f, 4.0f); // look around briefly, then continue
         break;
     }
-    case Ki::Nachsehen: {
-        if (n.unterwegs(intern.laeufer)) return;
-        intern.nachsehenRest -= intern.kiUhr;
-        if (intern.nachsehenRest <= 0.0f) {
-            intern.ki = Ki::Suchen;
-            intern.suchMitte = intern.letzterOrt;
+    case Ai::Investigate: {
+        if (n.isMoving(intern.agent)) return;
+        intern.investigateRem -= intern.aiTimer;
+        if (intern.investigateRem <= 0.0f) {
+            intern.ai = Ai::Search;
+            intern.searchCenter = intern.lastPos;
             return;
         }
-        std::optional<Vec3> ziel;
-        const int versuche = lage.hatIsolierte() ? 4 : 1;
-        for (int k = 0; k < versuche; ++k) {
-            const auto kandidat = n.zufallsPunkt(intern.letzterOrt, 6.0f, zufall_);
-            if (!kandidat) break;
-            if (meideGeb && imGebaeude(*kandidat)) continue;
-            if (!lage.hatIsolierte() || lage.nahAnIsoliertemBoden(*kandidat, DOWNED_DECKUNG_MIN) < 0) {
-                ziel = kandidat;
+        std::optional<Vec3> target;
+        const int attempts = state.hasIsolated() ? 4 : 1;
+        for (int k = 0; k < attempts; ++k) {
+            const auto cand = n.randomPoint(intern.lastPos, 6.0f, rng_);
+            if (!cand) break;
+            if (avoidBldgs && inBuilding(*cand)) continue;
+            if (!state.hasIsolated() || state.nearIsolatedDowned(*cand, DOWNED_COVER_MIN) < 0) {
+                target = cand;
                 break;
             }
         }
-        if (ziel) {
-            setzeLaufziel(nummer, *ziel, false);
-        } else if (lage.hatIsolierte()) {
-            const int bIdx = lage.nahAnIsoliertemBoden(g.figur.pos, 1.0e8f);
-            const Vec3 bOrt = bIdx >= 0 ? lage.isoliertBoden[static_cast<std::size_t>(bIdx)] : lage.isoliertBoden[0];
-            if (const auto ausweich = findeAusweichZielVonBoden(
-                    n, lage, g.figur.pos, z_.spieler.ort, bOrt, meideGeb, 0.0f,
-                    karte_.gebaeude, karte_.eingaenge, zufall_, nummer)) {
-                setzeLaufziel(nummer, *ausweich, false);
+        if (target) {
+            setMoveTarget(index, *target, false);
+        } else if (state.hasIsolated()) {
+            const int bIdx = state.nearIsolatedDowned(g.figure.pos, 1.0e8f);
+            const Vec3 bPos = bIdx >= 0 ? state.isolatedDowned[static_cast<std::size_t>(bIdx)] : state.isolatedDowned[0];
+            if (const auto evade = findEvadeTargetFromDowned(
+                    n, state, g.figure.pos, s_.player.pos, bPos, avoidBldgs, 0.0f,
+                    map_.buildings, map_.entrances, rng_, index)) {
+                setMoveTarget(index, *evade, false);
             }
-        } else if (const auto verteilt = verteileAufKarte(meideGeb, &n)) {
-            setzeLaufziel(nummer, *verteilt, false);
+        } else if (const auto spread = scatterOnMap(avoidBldgs, &n)) {
+            setMoveTarget(index, *spread, false);
         }
         break;
     }
-    case Ki::Kampf: {
-        // So lange bleibt er im Kampf, ohne den Spieler zu sehen (lang genug für eine Granate).
-        float vergessen = std::max(werte_->soldat.vergessenNach + 3.0f, werte_->gegnerGranate.versteckt + 4.0f);
-        // Der Grenadier schießt noch eine Weile hinter die Deckung. (Der Sniper lauert 30 s: denkeSniper.)
-        if (g.typ == GegnerTyp::Grenadier) vergessen = std::max(vergessen, werte_->grenadier.ohneSichtBis + 6.0f);
-        if (!intern.sieht && intern.ohneSicht > vergessen) {
-            // Aus den Augen verloren: zum letzten bekannten Ort und dort suchen.
-            intern.ki = Ki::Nachsehen;
-            intern.nachsehenRest = v.nachKontaktSuchen;
-            if (intern.deckung >= 0) deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-            intern.deckung = -1;
-            g.figur.ducken = std::min(g.figur.ducken, 1.0f);
-            setzeLaufziel(nummer, intern.letzterOrt, true);
+    case Ai::Combat: {
+        // Stays in combat this long without seeing the player (long enough for a grenade).
+        float forget = std::max(values_->soldier.forgetDelay + 3.0f, values_->enemyGrenade.hiddenDelay + 4.0f);
+        // Grenadier keeps firing behind cover for a while. (Sniper lurks for 30s: thinkSniper.)
+        if (g.type == EnemyType::Grenadier) forget = std::max(forget, values_->grenadier.noSightMaxTime + 6.0f);
+        if (!intern.sees && intern.withoutSight > forget) {
+            // Lost sight: go to last known position and search there.
+            intern.ai = Ai::Investigate;
+            intern.investigateRem = v.searchAfterContact;
+            if (intern.cover >= 0) covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+            intern.cover = -1;
+            g.figure.crouch = std::min(g.figure.crouch, 1.0f);
+            setMoveTarget(index, intern.lastPos, true);
             return;
         }
-        if (g.typ == GegnerTyp::Stuermer) {
-            // Rennt auf den Spieler zu (und klettert auf Container/Podeste hoch); erst auf gleicher Höhe nah dran stehen bleiben.
-            const float d = abstandWaagerecht(g.figur.pos, intern.letzterOrt);
-            const bool andereHoehe = std::fabs(g.figur.pos.y - intern.letzterOrt.y) > 1.0f;
-            if (d > 3.5f || andereHoehe || !intern.sieht) setzeLaufziel(nummer, intern.letzterOrt, true);
-            else bleibeStehen(nummer);
-            intern.kiUhr = 0.4f;
+        if (g.type == EnemyType::Rusher) {
+            // Sprints at the player (and climbs onto containers/platforms); only stops when close at same height.
+            const float d = horizontalDistance(g.figure.pos, intern.lastPos);
+            const bool diffHeight = std::fabs(g.figure.pos.y - intern.lastPos.y) > 1.0f;
+            if (d > 3.5f || diffHeight || !intern.sees) setMoveTarget(index, intern.lastPos, true);
+            else stopEnemy(index);
+            intern.aiTimer = 0.4f;
             return;
         }
-        if (g.typ == GegnerTyp::Gepanzerter) {
-            // Geht langsam vor, bis er nah genug ist und freie Sicht hat.
-            const float d = abstandWaagerecht(g.figur.pos, intern.letzterOrt);
-            if (!intern.sieht || d > werte_->gepanzerter.kampfAbstand) setzeLaufziel(nummer, intern.letzterOrt, false);
-            else bleibeStehen(nummer);
-            intern.kiUhr = 0.6f;
+        if (g.type == EnemyType::Armored) {
+            // Advances slowly until close enough with clear line of sight.
+            const float d = horizontalDistance(g.figure.pos, intern.lastPos);
+            if (!intern.sees || d > values_->armored.combatDistance) setMoveTarget(index, intern.lastPos, false);
+            else stopEnemy(index);
+            intern.aiTimer = 0.6f;
             return;
         }
-        // Neue Gegner (24.11.2026): eigene Regeln je Typ.
-        if (g.typ == GegnerTyp::Juggernaut) {
-            denkeJuggernaut(nummer);
+        // New enemies (24.11.2026): custom rules per type.
+        if (g.type == EnemyType::Juggernaut) {
+            thinkJuggernaut(index);
             return;
         }
-        if (g.typ == GegnerTyp::Infiltrator) {
-            denkeInfiltrator(nummer);
+        if (g.type == EnemyType::Infiltrator) {
+            thinkInfiltrator(index);
             return;
         }
-        if (g.typ == GegnerTyp::Grenadier) {
-            denkeGrenadier(nummer);
+        if (g.type == EnemyType::Grenadier) {
+            thinkGrenadier(index);
             return;
         }
-        if (g.typ == GegnerTyp::Bomber) {
-            denkeBomber(nummer);
+        if (g.type == EnemyType::Bomber) {
+            thinkBomber(index);
             return;
         }
-        if (g.typ == GegnerTyp::Schildtraeger) {
-            denkeSchildtraeger(nummer);
+        if (g.type == EnemyType::Shieldbearer) {
+            thinkShield(index);
             return;
         }
-        if (g.typ == GegnerTyp::Pyromane) {
-            denkePyromane(nummer);
+        if (g.type == EnemyType::Pyro) {
+            thinkPyromaniac(index);
             return;
         }
-        if (g.typ == GegnerTyp::Phantom) {
-            denkePhantom(nummer);
+        if (g.type == EnemyType::Phantom) {
+            thinkPhantom(index);
             return;
         }
-        if (g.typ == GegnerTyp::Techniker) {
-            denkeTechniker(nummer);
+        if (g.type == EnemyType::Technician) {
+            thinkEngineer(index);
             return;
         }
-        if (g.typ == GegnerTyp::KommandantVex) {
-            denkeVex(nummer);
+        if (g.type == EnemyType::CommanderVex) {
+            thinkVex(index);
             return;
         }
-        // Soldat: Granate, wenn sich der Spieler lange versteckt.
-        if (gegnerWirftGranate(nummer)) return;
-        const float aktAbstand = abstandWaagerecht(g.figur.pos, z_.spieler.ort);
-        // Soldaten greifen nicht aus absurder Sniper-Distanz an: über 28 m erst näher heranrücken!
-        if (aktAbstand > 28.0f) {
-            if (intern.deckung >= 0) deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-            intern.deckung = -1;
-            setzeLaufziel(nummer, intern.letzterOrt, true);
-            intern.kiUhr = zufall_.bereich(0.6f, 1.1f);
+        // Soldier: throw grenade if player hides for a long time.
+        if (enemyThrowsGrenade(index)) return;
+        const float curDist = horizontalDistance(g.figure.pos, s_.player.pos);
+        // Soldiers don't engage from absurd sniper distances: over 28m, advance closer first!
+        if (curDist > 28.0f) {
+            if (intern.cover >= 0) covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+            intern.cover = -1;
+            setMoveTarget(index, intern.lastPos, true);
+            intern.aiTimer = rng_.range(0.6f, 1.1f);
             break;
         }
-        // Gegen Campen: Wenn der Soldat den Spieler länger nicht im Schussfeld hat (z. B. Spieler campt im Gebäude/oben),
-        // nicht feige außen in neuer Deckung bleiben, sondern aktiv vorrücken und stürmen!
-        if ((!intern.sieht && intern.ohneSicht > 5.5f) || intern.ohneSchussfeld > 2.6f) {
-            if (intern.deckung >= 0) deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-            intern.deckung = -1;
-            intern.ohneSchussfeld = 0.0f;
-            setzeLaufziel(nummer, intern.letzterOrt, true);
-            intern.kiUhr = zufall_.bereich(0.8f, 1.4f);
+        // Anti-camp: if the soldier has no line of fire for a while (e.g. player camps inside/upstairs),
+        // don't stay cowardly in cover outside; actively advance and push!
+        if ((!intern.sees && intern.withoutSight > 5.5f) || intern.noLineOfFire > 2.6f) {
+            if (intern.cover >= 0) covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+            intern.cover = -1;
+            intern.noLineOfFire = 0.0f;
+            setMoveTarget(index, intern.lastPos, true);
+            intern.aiTimer = rng_.range(0.8f, 1.4f);
             break;
         }
-        // Im Nahkampf nicht umdrehen und wegrennen, sondern Stellung halten und schießen!
-        if (intern.sieht && aktAbstand < 8.5f) {
-            if (intern.deckung >= 0) deckungen_[static_cast<std::size_t>(intern.deckung)].belegt = -1;
-            intern.deckung = -1;
-            if (aktAbstand > 5.5f) setzeLaufziel(nummer, intern.letzterOrt, false);
-            else bleibeStehen(nummer);
-            intern.kiUhr = zufall_.bereich(0.7f, 1.2f);
+        // In close quarters don't turn around and run away; hold ground and shoot!
+        if (intern.sees && curDist < 8.5f) {
+            if (intern.cover >= 0) covers_[static_cast<std::size_t>(intern.cover)].occupied = -1;
+            intern.cover = -1;
+            if (curDist > 5.5f) setMoveTarget(index, intern.lastPos, false);
+            else stopEnemy(index);
+            intern.aiTimer = rng_.range(0.7f, 1.2f);
             break;
         }
-        // Deckung prüfen: Ist sie noch gut? Sonst eine neue suchen.
-        bool neueDeckung = intern.deckung < 0;
-        if (intern.deckung >= 0) {
-            const Deckung& d = deckungen_[static_cast<std::size_t>(intern.deckung)];
-            const float zumSpieler = abstandWaagerecht(d.ort, z_.spieler.ort);
-            const bool angekommen = abstandWaagerecht(g.figur.pos, d.ort) < 0.7f;
-            // Der Spieler sieht ihn hinter der Deckung (umgangen) oder ist zu nah dran.
-            const bool umgangen = angekommen && !intern.lugt &&
-                                  sichtFrei(d.ort + Vec3{0.0f, d.hoch ? 1.5f : GEGNER_AUGE_GEDUCKT, 0.0f}, auge());
-            const bool zuNahAmBoden = lage.hatIsolierte() && lage.nahAnIsoliertemBoden(d.ort, DOWNED_HALT_MIN) >= 0;
-            if (zumSpieler < 5.0f || umgangen || zuNahAmBoden) neueDeckung = true;
+        // Check cover: is it still good? Otherwise find new cover.
+        bool needNewCover = intern.cover < 0;
+        if (intern.cover >= 0) {
+            const Cover& d = covers_[static_cast<std::size_t>(intern.cover)];
+            const float toPlayer = horizontalDistance(d.pos, s_.player.pos);
+            const bool arrived = horizontalDistance(g.figure.pos, d.pos) < 0.7f;
+            // Player sees them behind cover (flanked) or is too close.
+            const bool flanked = arrived && !intern.peeking &&
+                                 lineOfSightClear(d.pos + Vec3{0.0f, d.tall ? 1.5f : ENEMY_EYE_CROUCHED, 0.0f}, eye());
+            const bool tooCloseToDowned = state.hasIsolated() && state.nearIsolatedDowned(d.pos, DOWNED_STOP_MIN) >= 0;
+            if (toPlayer < 5.0f || flanked || tooCloseToDowned) needNewCover = true;
         }
-        if (neueDeckung) {
-            if (waehleDeckung(nummer) >= 0) {
-                setzeLaufziel(nummer, deckungen_[static_cast<std::size_t>(intern.deckung)].ort, true);
-            } else if (intern.sieht) {
-                bleibeStehen(nummer); // keine Deckung: stehen bleiben und schießen
+        if (needNewCover) {
+            if (chooseCover(index) >= 0) {
+                setMoveTarget(index, covers_[static_cast<std::size_t>(intern.cover)].pos, true);
+            } else if (intern.sees) {
+                stopEnemy(index); // no cover: stop and shoot
             } else {
-                setzeLaufziel(nummer, intern.letzterOrt, true);
+                setMoveTarget(index, intern.lastPos, true);
             }
         }
-        intern.kiUhr = zufall_.bereich(0.9f, 1.6f);
+        intern.aiTimer = rng_.range(0.9f, 1.6f);
         break;
     }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Kämpfen (jeden Takt): drehen, lugen, schießen
+// Combat (every tick): turn, peek, shoot
 // ---------------------------------------------------------------------------
 
-void Spiel::gegnerKampf(std::size_t nummer, float entfernung) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    Figur& f = g.figur;
-    if (navFuerSoldat(nummer).klettert(intern.laeufer)) {
-        // Während des Kletterns sind beide Hände belegt (kein Schießen/Stechen; Gegner bleibt aber voll treffbar).
-        f.anschlag = naehere(f.anschlag, 0.0f, 8.0f * DT);
-        f.ducken = naehere(f.ducken, 0.0f, 8.0f * DT);
+void Game::enemyCombat(std::size_t index, float distance) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    Figure& f = g.figure;
+    if (navForSoldier(index).isClimbing(intern.agent)) {
+        // While mantling both hands are busy (no shooting/stabbing; enemy remains fully hittable).
+        f.aim = approach(f.aim, 0.0f, 8.0f * DT);
+        f.crouch = approach(f.crouch, 0.0f, 8.0f * DT);
         return;
     }
-    const VerhaltenWerte& v = werte_->verhalten;
-    const SoldatWerte& sw = werte_->soldat;
-    // Neue Gegner (24.11.2026) kämpfen nach eigenen Regeln.
-    switch (g.typ) {
-    case GegnerTyp::Juggernaut: kaempfeJuggernaut(nummer, entfernung); return;
-    case GegnerTyp::Infiltrator: kaempfeInfiltrator(nummer, entfernung); return;
-    case GegnerTyp::Grenadier: kaempfeGrenadier(nummer); return;
-    case GegnerTyp::Sniper: kaempfeSniper(nummer, entfernung); return;
-    case GegnerTyp::Bomber: kaempfeBomber(nummer, entfernung); return;
-    case GegnerTyp::Schildtraeger: kaempfeSchildtraeger(nummer, entfernung); return;
-    case GegnerTyp::Pyromane: kaempfePyromane(nummer, entfernung); return;
-    case GegnerTyp::Phantom: kaempfePhantom(nummer, entfernung); return;
-    case GegnerTyp::Techniker: kaempfeTechniker(nummer, entfernung); return;
-    case GegnerTyp::KommandantVex: (void)entfernung; bewegeVex(nummer); return;
+    const BehaviorValues& v = values_->behavior;
+    const SoldierValues& sv = values_->soldier;
+    // New enemies (24.11.2026) fight by their own rules.
+    switch (g.type) {
+    case EnemyType::Juggernaut: fightJuggernaut(index, distance); return;
+    case EnemyType::Infiltrator: fightInfiltrator(index, distance); return;
+    case EnemyType::Grenadier: fightGrenadier(index); return;
+    case EnemyType::Sniper: fightSniper(index, distance); return;
+    case EnemyType::Bomber: fightBomber(index, distance); return;
+    case EnemyType::Shieldbearer: fightShield(index, distance); return;
+    case EnemyType::Pyro: fightPyromaniac(index, distance); return;
+    case EnemyType::Phantom: fightPhantom(index, distance); return;
+    case EnemyType::Technician: fightEngineer(index, distance); return;
+    case EnemyType::CommanderVex: (void)distance; moveVex(index); return;
     default: break;
     }
-    f.anschlag = naehere(f.anschlag, 1.0f, 5.0f * DT);
+    f.aim = approach(f.aim, 1.0f, 5.0f * DT);
 
-    // In der Deckung: abwechselnd lugen (aufstehen bzw. zur Seite treten und schießen)
-    // und verstecken (ducken).
-    float duckZiel = 0.0f;
-    if (g.typ == GegnerTyp::Soldat && intern.deckung >= 0) {
-        const Deckung& d = deckungen_[static_cast<std::size_t>(intern.deckung)];
-        const bool amPlatz = abstandWaagerecht(f.pos, d.ort) < 0.7f || abstandWaagerecht(f.pos, intern.lugOrt) < 0.7f;
-        if (amPlatz) {
-            intern.phaseUhr -= DT;
-            if (intern.phaseUhr <= 0.0f) {
-                intern.lugt = !intern.lugt;
-                intern.phaseUhr = intern.lugt ? zufall_.bereich(v.lugenMin, v.lugenMax)
-                                              : zufall_.bereich(v.versteckenMin, v.versteckenMax);
-                if (d.hoch) setzeLaufziel(nummer, intern.lugt ? intern.lugOrt : d.ort, false);
+    // In cover: alternate peeking (standing up or stepping aside to shoot) and hiding (crouching).
+    float crouchTarget = 0.0f;
+    if (g.type == EnemyType::Soldier && intern.cover >= 0) {
+        const Cover& d = covers_[static_cast<std::size_t>(intern.cover)];
+        const bool atSpot = horizontalDistance(f.pos, d.pos) < 0.7f || horizontalDistance(f.pos, intern.peekPos) < 0.7f;
+        if (atSpot) {
+            intern.phaseTimer -= DT;
+            if (intern.phaseTimer <= 0.0f) {
+                intern.peeking = !intern.peeking;
+                intern.phaseTimer = intern.peeking ? rng_.range(v.peekMin, v.peekMax)
+                                                   : rng_.range(v.hideMin, v.hideMax);
+                if (d.tall) setMoveTarget(index, intern.peeking ? intern.peekPos : d.pos, false);
             }
-            if (!intern.lugt) duckZiel = d.hoch ? 0.3f : 1.0f;
-            if (intern.lugt && !intern.sieht) intern.ohneSchussfeld += DT;
-            if (intern.lugt && intern.sieht) intern.ohneSchussfeld = 0.0f;
+            if (!intern.peeking) crouchTarget = d.tall ? 0.3f : 1.0f;
+            if (intern.peeking && !intern.sees) intern.noLineOfFire += DT;
+            if (intern.peeking && intern.sees) intern.noLineOfFire = 0.0f;
         }
     }
-    f.ducken = naehere(f.ducken, duckZiel, 4.0f * DT);
+    f.crouch = approach(f.crouch, crouchTarget, 4.0f * DT);
 
-    if (!intern.sieht || z_.spieler.tot || z_.spieler.amBodenLiegt || z_.spieler.ausgeblutet) return;
-    const float tempo = laenge(waagerecht(intern.tempo));
-    // Soldaten schießen nicht im vollen Lauf und nicht aus dem Versteck.
-    if (g.typ == GegnerTyp::Soldat && (tempo > 1.5f || (intern.deckung >= 0 && f.ducken > 0.5f))) return;
-    if (g.geblendet > 0.0f && intern.lampenZeit <= 0.0f) return; // von der Blendgranate geblendet
+    if (!intern.sees || s_.player.dead || s_.player.downed || s_.player.bledOut) return;
+    const float speed = length(horizontal(intern.vel));
+    // Soldiers don't shoot at a full run and don't shoot while hidden in cover.
+    if (g.type == EnemyType::Soldier && (speed > 1.5f || (intern.cover >= 0 && f.crouch > 0.5f))) return;
+    if (g.blinded > 0.0f && intern.flashlightTime <= 0.0f) return; // blinded by flash
 
-    const float fehlt = winkelUnterschied(f.richtung, gierZu(f.pos, z_.spieler.ort));
-    const float drehung = gradZuBogen(sw.drehTempo) * DT;
-    f.richtung += std::clamp(fehlt, -drehung, drehung);
-    if (std::fabs(fehlt) > 0.25f) return;
+    const float diff = angleDiff(f.yaw, yawTo(f.pos, s_.player.pos));
+    const float turn = degToRad(sv.turnSpeed) * DT;
+    f.yaw += std::clamp(diff, -turn, turn);
+    if (std::fabs(diff) > 0.25f) return;
 
-    if (intern.reaktion > 0.0f) {
-        intern.reaktion -= DT;
+    if (intern.reaction > 0.0f) {
+        intern.reaction -= DT;
         return;
     }
-    if (g.typ == GegnerTyp::Stuermer) {
-        const StuermerWerte& st = werte_->stuermer;
-        if (entfernung > st.reichweite) return;
-        intern.schussUhr -= DT;
-        if (intern.schussUhr <= 0.0f) {
-            gegnerSchiesst(nummer, 0.0f);
-            intern.schussUhr = st.schussAbstand * zufall_.bereich(0.9f, 1.2f);
+    if (g.type == EnemyType::Rusher) {
+        const RusherValues& rv = values_->rusher;
+        if (distance > rv.range) return;
+        intern.shotTimer -= DT;
+        if (intern.shotTimer <= 0.0f) {
+            enemyShoots(index, 0.0f);
+            intern.shotTimer = rv.fireInterval * rng_.range(0.9f, 1.2f);
         }
         return;
     }
-    const bool gepanzert = g.typ == GegnerTyp::Gepanzerter;
-    // Soldaten und Gepanzerte schießen nur in realistischer Kampf-Reichweite (große Distanz bleibt für künftigen Sniper-Gegner).
-    if (entfernung > (gepanzert ? 32.0f : 30.0f)) return;
-    const float feuerrate = gepanzert ? werte_->gepanzerter.feuerrate : sw.feuerrate;
-    const int stoss = gepanzert ? werte_->gepanzerter.feuerstoss : sw.feuerstoss;
-    const float pause = gepanzert ? werte_->gepanzerter.feuerstossPause : sw.feuerstossPause;
+    const bool armored = g.type == EnemyType::Armored;
+    // Soldiers and Armored units only shoot at realistic combat range (long range is for the Sniper).
+    if (distance > (armored ? 32.0f : 30.0f)) return;
+    const float fireRate = armored ? values_->armored.fireRate : sv.fireRate;
+    const int burst = armored ? values_->armored.burstCount : sv.burstCount;
+    const float pause = armored ? values_->armored.burstPause : sv.burstPause;
     if (intern.pause > 0.0f) {
         intern.pause -= DT;
         return;
     }
-    intern.schussUhr -= DT;
-    while (intern.schussUhr <= 0.0f && !z_.spieler.tot && !z_.spieler.amBodenLiegt && !z_.spieler.ausgeblutet) {
-        gegnerSchiesst(nummer, std::clamp(intern.schussUhr + DT, 0.0f, DT));
-        intern.schussUhr += 60.0f / feuerrate;
-        if (++intern.imFeuerstoss >= stoss) {
-            intern.imFeuerstoss = 0;
-            intern.pause = pause * zufall_.bereich(0.8f, 1.3f);
-            intern.schussUhr = 0.0f;
+    intern.shotTimer -= DT;
+    while (intern.shotTimer <= 0.0f && !s_.player.dead && !s_.player.downed && !s_.player.bledOut) {
+        enemyShoots(index, std::clamp(intern.shotTimer + DT, 0.0f, DT));
+        intern.shotTimer += 60.0f / fireRate;
+        if (++intern.inBurst >= burst) {
+            intern.inBurst = 0;
+            intern.pause = pause * rng_.range(0.8f, 1.3f);
+            intern.shotTimer = 0.0f;
             break;
         }
     }
 }
 
-void Spiel::gegnerSchiesst(std::size_t nummer, float versatz) {
-    // Welle 2 geschuetz: Gegner können ein Spieler-Geschütz beschießen (core/game_ks_turret.cpp).
-    if (ksGeschuetzGegnerSchuss(nummer, versatz)) return;
-    const SoldatZustand& g = z_.soldaten[nummer];
-    const SoldatIntern& intern = soldaten_[nummer];
-    const SpielerZustand& spieler = z_.spieler;
-    if (spieler.tot || spieler.amBodenLiegt || spieler.ausgeblutet) return;
-    const Figur& f = g.figur;
-    const FigurPose pose = berechnePose(f);
-    Vec3 muendung = transformierePunkt(pose[static_cast<std::size_t>(TeilArt::Waffe)].welt, {0.0f, 0.0f, 0.5f});
-    if (g.typ == GegnerTyp::Schildtraeger) {
-        // Pistole wird an der rechten Schildkante vorbeigeführt (identisch zur Darstellung).
-        const SchildGeometrie sg = berechneSchild(f, g.schildOffen);
-        muendung = transformierePunkt(sg.rahmen, {-0.35f, 0.24f, 0.16f});
+void Game::enemyShoots(std::size_t index, float offset) {
+    // Wave 2 turret: enemies can shoot at a player turret (core/game_ks_turret.cpp).
+    if (ksTurretEnemyShot(index, offset)) return;
+    const SoldierState& g = s_.soldiers[index];
+    const SoldierInternal& intern = soldiers_[index];
+    const PlayerState& player = s_.player;
+    if (player.dead || player.downed || player.bledOut) return;
+    const Figure& f = g.figure;
+    const FigurePose pose = computePose(f);
+    Vec3 muzzle = transformPoint(pose[static_cast<std::size_t>(BodyPartKind::Weapon)].world, {0.0f, 0.0f, 0.5f});
+    if (g.type == EnemyType::Shieldbearer) {
+        // Pistol is aimed past the right edge of the shield (matching rendering).
+        const ShieldGeometry sg = computeShield(f, g.shieldOpen);
+        muzzle = transformPoint(sg.frame, {-0.35f, 0.24f, 0.16f});
     }
-    Vec3 ziel = spieler.ort + Vec3{0.0f, spieler.augenhoehe * 0.7f, 0.0f};
-    const float entfernung = laenge(ziel - muendung);
-    const Vec3 spielerBewegFlach = waagerecht(spieler.bewegt);
-    const float spielerTempo = laenge(spielerBewegFlach);
-    const float laufBasis = std::max(werte_->spieler.laufTempo, 0.1f);
-    const float tempoVerhaeltnis = spielerTempo / laufBasis;
-    const bool rennt = tempoVerhaeltnis > 1.15f;
-    // Von der Lampe geblendet: trifft schlechter.
-    const WahrnehmungWerte& wa = werte_->wahrnehmung;
-    // Grundgerüst 29.11.2026 (Gruppe „luftschlag“): Der Stör-Impuls macht Gegner zusätzlich ungenauer.
-    const float lampe = (intern.lampenZeit > 0.0f && intern.lampenZeit < wa.lampeMax ? wa.lampeTrefferFaktor : 1.0f) *
-                        ksStoerImpulsTrefferFaktor(nummer);
+    Vec3 target = player.pos + Vec3{0.0f, player.eyeHeight * 0.7f, 0.0f};
+    const float distance = length(target - muzzle);
+    const Vec3 playerMoveFlat = horizontal(player.moving);
+    const float playerSpeed = length(playerMoveFlat);
+    const float walkBase = std::max(values_->player.walkSpeed, 0.1f);
+    const float speedRatio = playerSpeed / walkBase;
+    const bool sprinting = speedRatio > 1.15f;
+    // Blinded by flashlight: worse accuracy.
+    const PerceptionValues& pv = values_->perception;
+    // Skeleton 29.11.2026 (group "airstrike"): jammer pulse also reduces enemy accuracy.
+    const float lamp = (intern.flashlightTime > 0.0f && intern.flashlightTime < pv.flashlightMax ? pv.flashlightHitFactor : 1.0f) *
+                       ksJamPulseHitFactor(index);
 
-    // Faire Bewegungs-, Strafe-, Rutsch-, Sprung-, Duck- und Lauf-Streuung (für Nicht-Sniper):
-    // Belohnt Ausweichen, seitliches Strafen, Rutschen und Deckung statt Laser-Genauigkeit.
-    const Vec3 sichtFlach = waagerecht(ziel - muendung);
-    const float sichtFlachL = laenge(sichtFlach);
-    float querAnteil = 0.0f; // 0 = gerade auf Gegner zu/weg, 1 = reines seitliches Strafen
-    if (spielerTempo > 0.25f && sichtFlachL > 0.25f) {
-        const float laengs =
-            std::fabs(skalar(spielerBewegFlach * (1.0f / spielerTempo), sichtFlach * (1.0f / sichtFlachL)));
-        querAnteil = std::sqrt(std::max(0.0f, 1.0f - laengs * laengs));
+    // Fair movement, strafe, slide, jump, crouch, and run spread (for non-Snipers):
+    // rewards dodging, lateral strafing, sliding, and cover instead of laser accuracy.
+    const Vec3 sightFlat = horizontal(target - muzzle);
+    const float sightFlatL = length(sightFlat);
+    float lateralFrac = 0.0f; // 0 = straight toward/away from enemy, 1 = pure lateral strafe
+    if (playerSpeed > 0.25f && sightFlatL > 0.25f) {
+        const float longitudinal =
+            std::fabs(dot(playerMoveFlat * (1.0f / playerSpeed), sightFlat * (1.0f / sightFlatL)));
+        lateralFrac = std::sqrt(std::max(0.0f, 1.0f - longitudinal * longitudinal));
     }
-    const float sprintFaktor = std::clamp(werte_->soldat.trefferBewegung, 0.2f, 1.0f);
-    float bewegFaktor = 1.0f;
-    if (rennt) {
-        bewegFaktor = sprintFaktor;
-        if (tempoVerhaeltnis > 1.45f) {
-            bewegFaktor *= mische(1.0f, 0.85f, std::clamp((tempoVerhaeltnis - 1.45f) / 0.6f, 0.0f, 1.0f));
+    const float sprintFactor = std::clamp(values_->soldier.hitMoving, 0.2f, 1.0f);
+    float moveFactor = 1.0f;
+    if (sprinting) {
+        moveFactor = sprintFactor;
+        if (speedRatio > 1.45f) {
+            moveFactor *= lerp(1.0f, 0.85f, std::clamp((speedRatio - 1.45f) / 0.6f, 0.0f, 1.0f));
         }
-    } else if (tempoVerhaeltnis > 0.25f) {
-        const float laufAnteil = std::clamp((tempoVerhaeltnis - 0.25f) / 0.90f, 0.0f, 1.0f);
-        bewegFaktor = mische(1.0f, mische(1.0f, sprintFaktor, 0.55f), laufAnteil);
+    } else if (speedRatio > 0.25f) {
+        const float walkFrac = std::clamp((speedRatio - 0.25f) / 0.90f, 0.0f, 1.0f);
+        moveFactor = lerp(1.0f, lerp(1.0f, sprintFactor, 0.55f), walkFrac);
     }
-    if (tempoVerhaeltnis > 0.45f) bewegFaktor *= (1.0f - 0.22f * querAnteil);
-    if (spieler.rutscht) bewegFaktor *= 0.68f;
-    else if (spieler.duckAnteil > 0.5f) bewegFaktor *= 0.88f;
-    if (!spieler.amBoden) bewegFaktor *= 0.78f;
+    if (speedRatio > 0.45f) moveFactor *= (1.0f - 0.22f * lateralFrac);
+    if (player.sliding) moveFactor *= 0.68f;
+    else if (player.crouchRatio > 0.5f) moveFactor *= 0.88f;
+    if (!player.onGround) moveFactor *= 0.78f;
 
-    // Schützen-Bewegung: Wer im vollen Lauf feuert (z. B. Stürmer, Infiltrator), streut spürbar stärker.
-    const float gegnerTempo = laenge(waagerecht(intern.tempo));
-    const float gegnerBewegFaktor =
-        gegnerTempo > 0.8f ? mische(1.0f, 0.75f, std::clamp((gegnerTempo - 0.8f) / 4.5f, 0.0f, 1.0f)) : 1.0f;
+    // Shooter movement: firing on the full run (e.g. Rusher, Infiltrator) scatters noticeably more.
+    const float enemySpeed = length(horizontal(intern.vel));
+    const float enemyMoveFactor =
+        enemySpeed > 0.8f ? lerp(1.0f, 0.75f, std::clamp((enemySpeed - 0.8f) / 4.5f, 0.0f, 1.0f)) : 1.0f;
 
-    auto vorbei = [&](float streuung) {
-        const Vec3 richtung = normiert(ziel - muendung);
-        const Vec3 seite = normiert(kreuz(richtung, Vec3{0.0f, 1.0f, 0.0f}));
-        const float seitlich = zufall_.bereich(0.5f, 1.4f) * streuung * (zufall_.ganzzahl(2) == 0 ? 1.0f : -1.0f);
-        const float hoch = zufall_.bereich(-0.4f, 0.9f) * streuung;
-        const Vec3 r = normiert(ziel + seite * seitlich + Vec3{0.0f, hoch, 0.0f} - muendung);
-        const StrahlTreffer wand = physik_.strahl(muendung, r, 200.0f);
-        const Vec3 ende = wand.getroffen ? wand.ort : muendung + r * 200.0f;
-        if (wand.getroffen) meldeEinschlag(EreignisArt::Einschlag, ende, wand.normale, r, 0.6f, versatz);
-        return ende;
+    auto miss = [&](float spread) {
+        const Vec3 dir = normalized(target - muzzle);
+        const Vec3 side = normalized(cross(dir, Vec3{0.0f, 1.0f, 0.0f}));
+        const float lat = rng_.range(0.5f, 1.4f) * spread * (rng_.nextInt(2) == 0 ? 1.0f : -1.0f);
+        const float up = rng_.range(-0.4f, 0.9f) * spread;
+        const Vec3 r = normalized(target + side * lat + Vec3{0.0f, up, 0.0f} - muzzle);
+        const RayHit wall = physics_.raycast(muzzle, r, 200.0f);
+        const Vec3 end = wall.hit ? wall.pos : muzzle + r * 200.0f;
+        if (wall.hit) emitImpact(EventKind::Impact, end, wall.normal, r, 0.6f, offset);
+        return end;
     };
 
-    float schadenFaktor = (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::OhneRegeneration)
-                              ? werte_->wellenRisiko.ohneRegenSchadenFaktor
-                              : 1.0f;
-    if (z_.wellen.hardcore) schadenFaktor *= werte_->hardcore.gegnerSchadenFaktor;
-    auto treffeSpielerVonGegner = [&](float menge) {
-        schadeSpieler(menge * schadenFaktor, f.pos);
-        if (koopAktiv_ && aktiverSpieler_ >= 0 && aktiverSpieler_ < MAX_KOOP_SPIELER) {
-            soldaten_[nummer].zuletztBedroht[static_cast<std::size_t>(aktiverSpieler_)] = 0.0f;
-            if (z_.spieler.amBodenLiegt) {
-                soldaten_[nummer].sieht = false;
-                soldaten_[nummer].kiUhr = 0.0f;
+    float damageFactor = (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::NoRegen)
+                             ? values_->waveRisk.noRegenDamageFactor
+                             : 1.0f;
+    if (s_.waves.hardcore) damageFactor *= values_->hardcore.enemyDamageFactor;
+    auto hitPlayerFromEnemy = [&](float amount) {
+        damagePlayer(amount * damageFactor, f.pos);
+        if (coopActive_ && activePlayer_ >= 0 && activePlayer_ < MAX_COOP_PLAYERS) {
+            soldiers_[index].lastThreatened[static_cast<std::size_t>(activePlayer_)] = 0.0f;
+            if (s_.player.downed) {
+                soldiers_[index].sees = false;
+                soldiers_[index].aiTimer = 0.0f;
             }
         }
     };
 
-    // Teil-/Voll-Deckungsprüfung für direkte Schusswaffen (Sniper hat eigene Durchschlag-Logik unten):
-    // Steckt die Brust hinter Deckung und nur der Kopf schaut hervor, halbiert sich die Trefferchance;
-    // bei kompletter Deckung (oder Rauch) schlägt der Schuss harmlos ein statt durch Wände zu treffen.
-    float deckungFaktor = 1.0f;
-    bool komplettGedeckt = false;
-    if (g.typ != GegnerTyp::Sniper) {
-        const Vec3 augeGegner = gegnerAuge(nummer);
-        const bool brustFrei = sichtFrei(muendung, ziel) || sichtFrei(augeGegner, ziel);
-        if (!brustFrei) {
-            const Vec3 spielerKopf = auge();
-            const bool kopfFrei = sichtFrei(muendung, spielerKopf) || sichtFrei(augeGegner, spielerKopf);
-            if (kopfFrei) {
-                ziel = spielerKopf;
-                deckungFaktor = 0.55f;
+    // Partial/full cover check for direct-fire weapons (Sniper has its own penetration logic below):
+    // if chest is behind cover and only head peeks out, hit chance is halved;
+    // in full cover (or smoke), the shot hits the cover harmlessly instead of shooting through walls.
+    float coverFactor = 1.0f;
+    bool fullyCovered = false;
+    if (g.type != EnemyType::Sniper) {
+        const Vec3 eEye = enemyEye(index);
+        const bool chestClear = lineOfSightClear(muzzle, target) || lineOfSightClear(eEye, target);
+        if (!chestClear) {
+            const Vec3 playerHead = eye();
+            const bool headClear = lineOfSightClear(muzzle, playerHead) || lineOfSightClear(eEye, playerHead);
+            if (headClear) {
+                target = playerHead;
+                coverFactor = 0.55f;
             } else {
-                deckungFaktor = 0.0f;
-                komplettGedeckt = true;
+                coverFactor = 0.0f;
+                fullyCovered = true;
             }
         }
     }
 
-    if (g.typ == GegnerTyp::Stuermer) {
-        const StuermerWerte& st = werte_->stuermer;
-        float chance = mische(st.trefferNah, st.trefferFern,
-                              std::clamp((entfernung - 3.0f) / std::max(st.reichweite - 3.0f, 1.0f), 0.0f, 1.0f));
-        chance *= bewegFaktor * gegnerBewegFaktor * deckungFaktor * lampe;
-        int treffer = 0;
-        if (!komplettGedeckt) {
-            for (int k = 0; k < st.kugeln; ++k) treffer += zufall_.einheit() < chance ? 1 : 0;
-            if (treffer > 0) treffeSpielerVonGegner(st.schaden * static_cast<float>(treffer));
+    if (g.type == EnemyType::Rusher) {
+        const RusherValues& rv = values_->rusher;
+        float chance = lerp(rv.hitClose, rv.hitDistant,
+                           std::clamp((distance - 3.0f) / std::max(rv.range - 3.0f, 1.0f), 0.0f, 1.0f));
+        chance *= moveFactor * enemyMoveFactor * coverFactor * lamp;
+        int hits = 0;
+        if (!fullyCovered) {
+            for (int k = 0; k < rv.pellets; ++k) hits += rng_.unit() < chance ? 1 : 0;
+            if (hits > 0) hitPlayerFromEnemy(rv.damage * static_cast<float>(hits));
         }
-        for (int k = 0; k < 3; ++k) z_.spuren.push_back({muendung, k < treffer ? ziel : vorbei(0.6f), 0.0f, false});
-        melde(EreignisArt::GegnerSchrot, muendung, 1.0f, versatz);
+        for (int k = 0; k < 3; ++k) s_.tracers.push_back({muzzle, k < hits ? target : miss(0.6f), 0.0f, false});
+        emit(EventKind::EnemyShotgun, muzzle, 1.0f, offset);
         return;
     }
-    if (g.typ == GegnerTyp::Sniper) {
-        // Ein starker Schuss. Wer stillsteht, wird fast sicher getroffen; wer läuft oder rennt, viel seltener.
-        // Ist der Spieler gerade erst hinter leichte Holzdeckung (Kisten) abgetaucht, durchschlägt das schwere
-        // Kaliber die Deckung mit verringertem Schaden (durchschlag_faktor).
-        const SniperWerte& sn = werte_->sniper;
-        float chance = sn.trefferStill;
-        if (spieler.rutscht) chance = sn.trefferSprint * 0.75f;
-        else if (rennt) chance = sn.trefferSprint;
-        else if (spielerTempo > 0.6f * werte_->spieler.laufTempo) chance = sn.trefferBewegung; // geduckt schleichen zählt als still
-        if (!spieler.amBoden) chance *= 0.75f;
-        chance *= lampe;
+    if (g.type == EnemyType::Sniper) {
+        // A heavy shot. Standing still is almost a guaranteed hit; walking or sprinting is much rarer.
+        // If the player just ducked behind light wooden cover (crates), the heavy caliber
+        // penetrates the cover with reduced damage (penetrationFactor).
+        const SniperValues& sn = values_->sniperEnemy;
+        float chance = sn.hitStill;
+        if (player.sliding) chance = sn.hitSprinting * 0.75f;
+        else if (sprinting) chance = sn.hitSprinting;
+        else if (playerSpeed > 0.6f * values_->player.walkSpeed) chance = sn.hitMoving; // crouch-sneaking counts as still
+        if (!player.onGround) chance *= 0.75f;
+        chance *= lamp;
 
-        DurchschlagInfo ds;
-        const bool direktFrei = sichtFrei(muendung, ziel) || sichtFrei(gegnerAuge(nummer), ziel);
-        bool durchschlag = false;
-        if (!direktFrei) {
-            durchschlag = sniperDurchschlagFrei(muendung, ziel, &ds) || sniperDurchschlagFrei(gegnerAuge(nummer), ziel, &ds);
+        PenetrationInfo pen;
+        const bool directClear = lineOfSightClear(muzzle, target) || lineOfSightClear(enemyEye(index), target);
+        bool penetrated = false;
+        if (!directClear) {
+            penetrated = sniperPenetrationClear(muzzle, target, &pen) || sniperPenetrationClear(enemyEye(index), target, &pen);
         }
 
-        const Vec3 schussRichtung = normiert(ziel - muendung);
-        Vec3 ende = ziel;
-        if (!direktFrei && !durchschlag) {
-            // Harte Deckung ist dazwischen: Schuss schlägt harmlos in die Wand ein.
-            const StrahlTreffer wand = physik_.strahl(muendung, schussRichtung, entfernung);
-            ende = wand.getroffen ? wand.ort : ziel;
-            if (wand.getroffen) meldeEinschlag(EreignisArt::Einschlag, ende, wand.normale, schussRichtung, 0.9f, versatz);
+        const Vec3 shotDir = normalized(target - muzzle);
+        Vec3 end = target;
+        if (!directClear && !penetrated) {
+            // Hard cover in between: shot hits the wall harmlessly.
+            const RayHit wall = physics_.raycast(muzzle, shotDir, distance);
+            end = wall.hit ? wall.pos : target;
+            if (wall.hit) emitImpact(EventKind::Impact, end, wall.normal, shotDir, 0.9f, offset);
         } else {
-            float schaden = sn.schaden;
-            if (durchschlag) {
-                schaden *= sn.durchschlagFaktor;
-                meldeEinschlag(EreignisArt::Einschlag, ds.eintrittOrt, ds.eintrittNormale, schussRichtung, 0.9f, versatz);
-                meldeEinschlag(EreignisArt::Austritt, ds.austrittOrt, {}, schussRichtung, 0.9f, versatz);
+            float dmg = sn.damage;
+            if (penetrated) {
+                dmg *= sn.penetrationFactor;
+                emitImpact(EventKind::Impact, pen.entryPos, pen.entryNormal, shotDir, 0.9f, offset);
+                emitImpact(EventKind::ExitHole, pen.exitPos, {}, shotDir, 0.9f, offset);
             }
-            if (zufall_.einheit() < chance) {
-                treffeSpielerVonGegner(schaden);
-            } else if (durchschlag) {
-                // Fehlschuss nach Durchschlag: Kugel tritt aus der Kiste aus und fliegt dahinter weiter.
-                const Vec3 seite = normiert(kreuz(schussRichtung, Vec3{0.0f, 1.0f, 0.0f}));
-                const float seitlich = zufall_.bereich(0.5f, 1.4f) * 0.8f * (zufall_.ganzzahl(2) == 0 ? 1.0f : -1.0f);
-                const float hoch = zufall_.bereich(-0.4f, 0.9f) * 0.8f;
-                const Vec3 r = normiert(ziel + seite * seitlich + Vec3{0.0f, hoch, 0.0f} - muendung);
-                const Vec3 weiterStart = ds.austrittOrt + r * 0.03f;
-                const StrahlTreffer wand = physik_.strahl(weiterStart, r, 150.0f);
-                ende = wand.getroffen ? wand.ort : weiterStart + r * 150.0f;
-                if (wand.getroffen) meldeEinschlag(EreignisArt::Einschlag, ende, wand.normale, r, 0.6f, versatz);
+            if (rng_.unit() < chance) {
+                hitPlayerFromEnemy(dmg);
+            } else if (penetrated) {
+                // Miss after penetration: bullet exits the crate and continues behind it.
+                const Vec3 side = normalized(cross(shotDir, Vec3{0.0f, 1.0f, 0.0f}));
+                const float lat = rng_.range(0.5f, 1.4f) * 0.8f * (rng_.nextInt(2) == 0 ? 1.0f : -1.0f);
+                const float up = rng_.range(-0.4f, 0.9f) * 0.8f;
+                const Vec3 r = normalized(target + side * lat + Vec3{0.0f, up, 0.0f} - muzzle);
+                const Vec3 contStart = pen.exitPos + r * 0.03f;
+                const RayHit wall = physics_.raycast(contStart, r, 150.0f);
+                end = wall.hit ? wall.pos : contStart + r * 150.0f;
+                if (wall.hit) emitImpact(EventKind::Impact, end, wall.normal, r, 0.6f, offset);
             } else {
-                ende = vorbei(0.8f);
+                end = miss(0.8f);
             }
         }
-        z_.spuren.push_back({muendung, ende, 0.0f, false});
-        melde(EreignisArt::GegnerSniper, muendung, 1.0f, versatz);
+        s_.tracers.push_back({muzzle, end, 0.0f, false});
+        emit(EventKind::EnemySniper, muzzle, 1.0f, offset);
         return;
     }
-    // Gewehr, MG, LMG und MP: ein Schuss, Trefferchance je nach Entfernung (nah bei nahBei, fern bei fernBei Metern).
-    float nah = werte_->soldat.trefferNah, fern = werte_->soldat.trefferFern, schaden = werte_->soldat.schaden;
-    float nahBei = 10.0f, fernBei = 50.0f;
-    EreignisArt klang = EreignisArt::GegnerSchuss;
-    if (g.typ == GegnerTyp::Gepanzerter) {
-        nah = werte_->gepanzerter.trefferNah;
-        fern = werte_->gepanzerter.trefferFern;
-        schaden = werte_->gepanzerter.schaden;
-        klang = EreignisArt::GegnerMg;
-    } else if (g.typ == GegnerTyp::Juggernaut) {
-        nah = werte_->juggernaut.trefferNah;
-        fern = werte_->juggernaut.trefferFern;
-        schaden = werte_->juggernaut.schaden;
-        klang = EreignisArt::GegnerLmg;
-    } else if (g.typ == GegnerTyp::Infiltrator) {
-        nah = werte_->infiltrator.trefferNah;
-        fern = werte_->infiltrator.trefferFern;
-        schaden = werte_->infiltrator.schaden;
-        nahBei = 3.0f;
-        fernBei = werte_->infiltrator.reichweite;
-        klang = EreignisArt::GegnerMp;
-    } else if (g.typ == GegnerTyp::Schildtraeger) {
-        nah = werte_->schildtraeger.trefferNah;
-        fern = werte_->schildtraeger.trefferFern;
-        schaden = werte_->schildtraeger.schaden;
-        nahBei = 5.0f;
-        fernBei = werte_->schildtraeger.reichweite;
-        klang = EreignisArt::GegnerPistole;
-    } else if (g.typ == GegnerTyp::Pyromane) {
-        nah = werte_->pyromane.reserveTrefferNah;
-        fern = werte_->pyromane.reserveTrefferFern;
-        schaden = werte_->pyromane.reserveSchaden;
-        nahBei = 6.0f;
-        fernBei = werte_->pyromane.reserveReichweite;
-        klang = EreignisArt::GegnerPistole;
-    } else if (g.typ == GegnerTyp::Techniker) {
-        nah = werte_->techniker.trefferNah;
-        fern = werte_->techniker.trefferFern;
-        schaden = werte_->techniker.schaden;
-        nahBei = 8.0f;
-        fernBei = werte_->techniker.reichweite;
-        klang = EreignisArt::GegnerSchuss;
-    } else if (g.typ == GegnerTyp::KommandantVex) {
-        nah = werte_->kommandantVex.trefferNah;
-        fern = werte_->kommandantVex.trefferFern;
-        schaden = werte_->kommandantVex.schaden;
-        nahBei = 10.0f;
-        fernBei = werte_->kommandantVex.reichweite;
-        klang = EreignisArt::GegnerMg;
+    // Rifle, MG, LMG, and SMG: single shot, hit chance based on distance (near at nearAt, far at farAt meters).
+    float nearHit = values_->soldier.hitClose, farHit = values_->soldier.hitDistant, dmg = values_->soldier.damage;
+    float nearAt = 10.0f, farAt = 50.0f;
+    EventKind sound = EventKind::EnemyShot;
+    if (g.type == EnemyType::Armored) {
+        nearHit = values_->armored.hitClose;
+        farHit = values_->armored.hitDistant;
+        dmg = values_->armored.damage;
+        sound = EventKind::EnemyMg;
+    } else if (g.type == EnemyType::Juggernaut) {
+        nearHit = values_->juggernaut.hitClose;
+        farHit = values_->juggernaut.hitDistant;
+        dmg = values_->juggernaut.damage;
+        sound = EventKind::EnemyLmg;
+    } else if (g.type == EnemyType::Infiltrator) {
+        nearHit = values_->infiltrator.hitClose;
+        farHit = values_->infiltrator.hitDistant;
+        dmg = values_->infiltrator.damage;
+        nearAt = 3.0f;
+        farAt = values_->infiltrator.range;
+        sound = EventKind::EnemySmg;
+    } else if (g.type == EnemyType::Shieldbearer) {
+        nearHit = values_->shieldbearer.hitClose;
+        farHit = values_->shieldbearer.hitDistant;
+        dmg = values_->shieldbearer.damage;
+        nearAt = 5.0f;
+        farAt = values_->shieldbearer.range;
+        sound = EventKind::EnemyPistol;
+    } else if (g.type == EnemyType::Pyro) {
+        nearHit = values_->pyro.backupHitClose;
+        farHit = values_->pyro.backupHitDistant;
+        dmg = values_->pyro.backupDamage;
+        nearAt = 6.0f;
+        farAt = values_->pyro.backupRange;
+        sound = EventKind::EnemyPistol;
+    } else if (g.type == EnemyType::Technician) {
+        nearHit = values_->technician.hitClose;
+        farHit = values_->technician.hitDistant;
+        dmg = values_->technician.damage;
+        nearAt = 8.0f;
+        farAt = values_->technician.range;
+        sound = EventKind::EnemyShot;
+    } else if (g.type == EnemyType::CommanderVex) {
+        nearHit = values_->commanderVex.hitClose;
+        farHit = values_->commanderVex.hitDistant;
+        dmg = values_->commanderVex.damage;
+        nearAt = 10.0f;
+        farAt = values_->commanderVex.range;
+        sound = EventKind::EnemyMg;
     }
-    // Sanfter Eröffnungs-/Einziel-Schuss: Der 1. Schuss einer Salve streut etwas weiter als Warnschuss,
-    // bevor der Gegner sich einschießt (verhindert unfaires Sofort-Lasern).
-    float salvenAnlauf = 1.0f;
-    if (intern.imFeuerstoss == 0) {
-        salvenAnlauf = 0.65f;
-    } else if (intern.imFeuerstoss == 1 &&
-               (g.typ == GegnerTyp::Gepanzerter || g.typ == GegnerTyp::Juggernaut || g.typ == GegnerTyp::Infiltrator)) {
-        salvenAnlauf = 0.85f;
+    // Gentle opening/sighting shot: the 1st shot of a burst scatters slightly wider as a warning shot
+    // before the enemy zeroes in (prevents unfair instant lasering).
+    float burstRamp = 1.0f;
+    if (intern.inBurst == 0) {
+        burstRamp = 0.65f;
+    } else if (intern.inBurst == 1 &&
+               (g.type == EnemyType::Armored || g.type == EnemyType::Juggernaut || g.type == EnemyType::Infiltrator)) {
+        burstRamp = 0.85f;
     }
-    float chance = mische(nah, fern, std::clamp((entfernung - nahBei) / std::max(fernBei - nahBei, 1.0f), 0.0f, 1.0f));
-    chance *= bewegFaktor * gegnerBewegFaktor * deckungFaktor * salvenAnlauf * lampe;
-    Vec3 ende = ziel;
-    if (komplettGedeckt) {
-        const Vec3 richtung = normiert(ziel - muendung);
-        const StrahlTreffer wand = physik_.strahl(muendung, richtung, entfernung);
-        ende = wand.getroffen ? wand.ort : vorbei(1.0f);
-        if (wand.getroffen) meldeEinschlag(EreignisArt::Einschlag, ende, wand.normale, richtung, 0.6f, versatz);
-    } else if (zufall_.einheit() < chance) {
-        treffeSpielerVonGegner(schaden);
+    float chance = lerp(nearHit, farHit, std::clamp((distance - nearAt) / std::max(farAt - nearAt, 1.0f), 0.0f, 1.0f));
+    chance *= moveFactor * enemyMoveFactor * coverFactor * burstRamp * lamp;
+    Vec3 end = target;
+    if (fullyCovered) {
+        const Vec3 dir = normalized(target - muzzle);
+        const RayHit wall = physics_.raycast(muzzle, dir, distance);
+        end = wall.hit ? wall.pos : miss(1.0f);
+        if (wall.hit) emitImpact(EventKind::Impact, end, wall.normal, dir, 0.6f, offset);
+    } else if (rng_.unit() < chance) {
+        hitPlayerFromEnemy(dmg);
     } else {
-        ende = vorbei(1.0f);
+        end = miss(1.0f);
     }
-    z_.spuren.push_back({muendung, ende, 0.0f, false});
-    melde(klang, muendung, 1.0f, versatz);
+    s_.tracers.push_back({muzzle, end, 0.0f, false});
+    emit(sound, muzzle, 1.0f, offset);
 }
 
-// Wirft eine Splittergranate dorthin, wo er den Spieler zuletzt gesehen hat,
-// wenn der sich lange versteckt.
-bool Spiel::gegnerWirftGranate(std::size_t nummer) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    const GegnerGranatenWerte& gg = werte_->gegnerGranate;
-    if (g.typ != GegnerTyp::Soldat || intern.granatenSperre > 0.0f || gegnerGranatUhr_ < gg.abstandGlobal) return false;
-    if (intern.sieht || intern.ohneSicht < gg.versteckt || z_.spieler.tot || z_.spieler.amBodenLiegt || z_.spieler.ausgeblutet) {
+// Throws a frag grenade at where the player was last seen if they hide for a long time.
+bool Game::enemyThrowsGrenade(std::size_t index) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    const EnemyGrenadeValues& eg = values_->enemyGrenade;
+    if (g.type != EnemyType::Soldier || intern.grenadeCooldown > 0.0f || enemyGrenadeTimer_ < eg.globalInterval) return false;
+    if (intern.sees || intern.withoutSight < eg.hiddenDelay || s_.player.dead || s_.player.downed || s_.player.bledOut) {
         return false;
     }
-    const KoopBodenLage lage = leseKoopBodenLage(koopAktiv_, slots_);
-    if (lage.hatIsolierte() && lage.nahAnIsoliertemBoden(intern.letzterOrt, DOWNED_DECKUNG_MIN) >= 0) return false;
-    const Vec3 start = g.figur.pos + Vec3{0.0f, 1.7f, 0.0f};
-    const Vec3 ziel = intern.letzterOrt + Vec3{zufall_.bereich(-1.5f, 1.5f), 0.0f, zufall_.bereich(-1.5f, 1.5f)};
-    const Vec3 flach = waagerecht(ziel - start);
-    const float weite = laenge(flach);
-    if (weite < gg.wurfMin || weite > gg.wurfMax) return false;
-    // Wurf im Bogen (40°): nötiges Tempo für Weite und Höhenunterschied.
-    const float winkel = gradZuBogen(40.0f);
-    const float hoehe = ziel.y - start.y;
-    const float schwer = werte_->handgranate.schwerkraft;
-    const float nenner = 2.0f * std::cos(winkel) * std::cos(winkel) * (weite * std::tan(winkel) - hoehe);
-    if (nenner <= 0.01f) return false;
-    const float tempo = std::sqrt(schwer * weite * weite / nenner);
-    if (tempo > 30.0f) return false;
-    Granate gr;
-    gr.ort = start;
-    gr.tempo = flach * (tempo * std::cos(winkel) / weite) + Vec3{0.0f, tempo * std::sin(winkel), 0.0f};
-    gr.art = GRANATE_SPLITTER;
-    gr.zuender = gg.zuender;
-    gr.vomGegner = true;
-    gr.besitzer = -1;
-    z_.granaten.push_back(gr);
-    intern.granatenSperre = gg.sperre;
-    gegnerGranatUhr_ = 0.0f;
-    g.wurfAnteil = 1.0f; // M5b: sichtbares Ausholen/Nachschwingen
-    melde(EreignisArt::GranateWurf, start);
+    const CoopDownedInfo state = readCoopDownedInfo(coopActive_, slots_);
+    if (state.hasIsolated() && state.nearIsolatedDowned(intern.lastPos, DOWNED_COVER_MIN) >= 0) return false;
+    const Vec3 start = g.figure.pos + Vec3{0.0f, 1.7f, 0.0f};
+    const Vec3 target = intern.lastPos + Vec3{rng_.range(-1.5f, 1.5f), 0.0f, rng_.range(-1.5f, 1.5f)};
+    const Vec3 flat = horizontal(target - start);
+    const float dist = length(flat);
+    if (dist < eg.throwMin || dist > eg.throwMax) return false;
+    // Lobbed arc (40 deg): required speed for distance and height difference.
+    const float angle = degToRad(40.0f);
+    const float height = target.y - start.y;
+    const float grav = values_->handGrenade.gravity;
+    const float denom = 2.0f * std::cos(angle) * std::cos(angle) * (dist * std::tan(angle) - height);
+    if (denom <= 0.01f) return false;
+    const float speed = std::sqrt(grav * dist * dist / denom);
+    if (speed > 30.0f) return false;
+    Grenade gr;
+    gr.pos = start;
+    gr.vel = flat * (speed * std::cos(angle) / dist) + Vec3{0.0f, speed * std::sin(angle), 0.0f};
+    gr.kind = GRENADE_FRAG;
+    gr.fuse = eg.fuse;
+    gr.fromEnemy = true;
+    gr.owner = -1;
+    s_.grenades.push_back(gr);
+    intern.grenadeCooldown = eg.cooldown;
+    enemyGrenadeTimer_ = 0.0f;
+    g.throwRatio = 1.0f; // M5b: visible wind-up/follow-through
+    emit(EventKind::GrenadeThrow, start);
     return true;
 }
 
 // ---------------------------------------------------------------------------
-// Neue Gegner (24.11.2026, PLAN.md Abschnitt 6): Juggernaut, Infiltrator, Grenadier, Sniper
+// New enemies (24.11.2026, PLAN.md section 6): Juggernaut, Infiltrator, Grenadier, Sniper
 // ---------------------------------------------------------------------------
 
-float Spiel::gegnerSichtweite(GegnerTyp typ) const {
-    if (typ == GegnerTyp::Sniper) return werte_->sniper.sichtweite;
-    if (typ == GegnerTyp::KommandantVex) return werte_->kommandantVex.sichtweite;
-    return werte_->soldat.sichtweite;
+float Game::enemySightRange(EnemyType type) const {
+    if (type == EnemyType::Sniper) return values_->sniperEnemy.sightRange;
+    if (type == EnemyType::CommanderVex) return values_->commanderVex.sightRange;
+    return values_->soldier.sightRange;
 }
 
-bool Spiel::gegnerGeblendet(std::size_t nummer) const {
-    return z_.soldaten[nummer].geblendet > 0.0f && soldaten_[nummer].lampenZeit <= 0.0f;
+bool Game::enemyBlinded(std::size_t index) const {
+    return s_.soldiers[index].blinded > 0.0f && soldiers_[index].flashlightTime <= 0.0f;
 }
 
-bool Spiel::dreheGegnerZu(std::size_t nummer, Vec3 ziel, float gradProSekunde) {
-    Figur& f = z_.soldaten[nummer].figur;
-    const float fehlt = winkelUnterschied(f.richtung, gierZu(f.pos, ziel));
-    const float drehung = gradZuBogen(gradProSekunde) * DT;
-    f.richtung += std::clamp(fehlt, -drehung, drehung);
-    return std::fabs(fehlt) <= 0.25f;
+bool Game::turnEnemyToward(std::size_t index, Vec3 target, float degPerSec) {
+    Figure& f = s_.soldiers[index].figure;
+    const float diff = angleDiff(f.yaw, yawTo(f.pos, target));
+    const float turn = degToRad(degPerSec) * DT;
+    f.yaw += std::clamp(diff, -turn, turn);
+    return std::fabs(diff) <= 0.25f;
 }
 
-// Sniper und Grenadier, wenn der Spieler zu nah kommt: geradeaus weg, sonst schräg links oder rechts.
-bool Spiel::weicheZurueck(std::size_t nummer, float strecke) {
-    if (gegnerStehen_) return false; // Test-Gegner bleiben stehen (und zielen dann von dort)
-    SoldatIntern& intern = soldaten_[nummer];
-    const Vec3 ort = z_.soldaten[nummer].figur.pos;
-    Vec3 weg = waagerecht(ort - intern.letzterOrt);
-    weg = laenge(weg) > 0.1f ? normiert(weg) : Vec3{0.0f, 0.0f, 1.0f};
-    const Vec3 quer{-weg.z, 0.0f, weg.x};
-    const Vec3 richtungen[3] = {weg, normiert(weg + quer), normiert(weg - quer)};
-    const float jetzt = abstandWaagerecht(ort, intern.letzterOrt);
-    const bool sniper = z_.soldaten[nummer].typ == GegnerTyp::Sniper;
-    const KoopBodenLage lage = leseKoopBodenLage(koopAktiv_, slots_);
-    for (const Vec3& r : richtungen) {
-        const auto platz = nav_.naechsterPunkt(ort + r * strecke, 3.0f);
-        if (!platz || abstandWaagerecht(*platz, intern.letzterOrt) < jetzt + 2.0f) continue;
-        if (sniper && imGebaeude(*platz)) continue; // der Sniper weicht nicht in ein Gebäude aus
-        if (lage.hatIsolierte() && lage.nahAnIsoliertemBoden(*platz, DOWNED_HALT_MIN) >= 0) continue;
-        setzeLaufziel(nummer, *platz, true);
+// Sniper and Grenadier when the player gets too close: straight away, else diagonally left or right.
+bool Game::backAway(std::size_t index, float distance) {
+    if (enemiesStandStill_) return false; // test enemies stand still (and aim from there)
+    SoldierInternal& intern = soldiers_[index];
+    const Vec3 pos = s_.soldiers[index].figure.pos;
+    Vec3 away = horizontal(pos - intern.lastPos);
+    away = length(away) > 0.1f ? normalized(away) : Vec3{0.0f, 0.0f, 1.0f};
+    const Vec3 side{-away.z, 0.0f, away.x};
+    const Vec3 dirs[3] = {away, normalized(away + side), normalized(away - side)};
+    const float now = horizontalDistance(pos, intern.lastPos);
+    const bool sniper = s_.soldiers[index].type == EnemyType::Sniper;
+    const CoopDownedInfo state = readCoopDownedInfo(coopActive_, slots_);
+    for (const Vec3& r : dirs) {
+        const auto spot = nav_.nearestPoint(pos + r * distance, 3.0f);
+        if (!spot || horizontalDistance(*spot, intern.lastPos) < now + 2.0f) continue;
+        if (sniper && inBuilding(*spot)) continue; // Sniper does not retreat into a building
+        if (state.hasIsolated() && state.nearIsolatedDowned(*spot, DOWNED_STOP_MIN) >= 0) continue;
+        setMoveTarget(index, *spot, true);
         return true;
     }
     return false;
 }
 
-
 // ---------------------------------------------------------------------------
-// Alle Gegner einen Takt weiter
+// Advance all enemies one tick
 // ---------------------------------------------------------------------------
 
-void Spiel::tickeGegnerStatus(std::size_t nummer) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    Figur& f = g.figur;
-    f.zucken = std::max(f.zucken - DT / 0.25f, 0.0f);
-    intern.alarm = std::max(intern.alarm - DT, 0.0f);
-    intern.granatenSperre = std::max(intern.granatenSperre - DT, 0.0f);
-    g.geblendet = std::max(g.geblendet - DT, 0.0f);
-    g.wurfAnteil = std::max(g.wurfAnteil - DT / 0.55f, 0.0f);
-    intern.taumelUhr = std::max(intern.taumelUhr - DT, 0.0f);
-    g.taumelt = intern.taumelUhr > 0.0f;
-    if (g.typ == GegnerTyp::Schildtraeger) {
-        const float offenZiel = (intern.taumelUhr > 0.0f || (g.geblendet > 0.25f && intern.lampenZeit <= 0.0f)) ? 1.0f : 0.0f;
-        g.schildOffen = naehere(g.schildOffen, offenZiel, (offenZiel > g.schildOffen ? 8.0f : 3.0f) * DT);
-    } else if (g.typ == GegnerTyp::Phantom) {
-        intern.teleportSperre = std::max(intern.teleportSperre - DT, 0.0f);
-        g.teleportEffekt = std::max(g.teleportEffekt - DT / 0.45f, 0.0f);
-    } else if (g.typ == GegnerTyp::Techniker) {
-        g.schildFeldAktiv = g.drohneAktiv;
-        if (g.drohneAktiv && g.gesundheit < intern.maxGesundheit) {
-            g.gesundheit = std::min(g.gesundheit + werte_->techniker.drohneRegenSek * DT, intern.maxGesundheit);
+void Game::tickEnemyStatus(std::size_t index) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    Figure& f = g.figure;
+    f.flinch = std::max(f.flinch - DT / 0.25f, 0.0f);
+    intern.alert = std::max(intern.alert - DT, 0.0f);
+    intern.grenadeCooldown = std::max(intern.grenadeCooldown - DT, 0.0f);
+    g.blinded = std::max(g.blinded - DT, 0.0f);
+    g.throwRatio = std::max(g.throwRatio - DT / 0.55f, 0.0f);
+    intern.staggerTimer = std::max(intern.staggerTimer - DT, 0.0f);
+    g.staggered = intern.staggerTimer > 0.0f;
+    if (g.type == EnemyType::Shieldbearer) {
+        const float openTarget = (intern.staggerTimer > 0.0f || (g.blinded > 0.25f && intern.flashlightTime <= 0.0f)) ? 1.0f : 0.0f;
+        g.shieldOpen = approach(g.shieldOpen, openTarget, (openTarget > g.shieldOpen ? 8.0f : 3.0f) * DT);
+    } else if (g.type == EnemyType::Phantom) {
+        intern.teleportCooldown = std::max(intern.teleportCooldown - DT, 0.0f);
+        g.teleportEffect = std::max(g.teleportEffect - DT / 0.45f, 0.0f);
+    } else if (g.type == EnemyType::Technician) {
+        g.shieldFieldActive = g.droneActive;
+        if (g.droneActive && g.health < intern.maxHealth) {
+            g.health = std::min(g.health + values_->technician.droneRegenPerSec * DT, intern.maxHealth);
         }
     }
 }
 
-bool Spiel::pruefeGegnerLampeVon(Vec3 spielerAuge, Vec3 blick, Vec3 gegnerKopf) const {
-    const WahrnehmungWerte& wa = werte_->wahrnehmung;
-    const float d = laenge(gegnerKopf - spielerAuge);
-    return d < wa.lampeReichweite && d > 0.1f &&
-           skalar(blick, (gegnerKopf - spielerAuge) * (1.0f / d)) > std::cos(gradZuBogen(wa.lampeWinkel)) &&
-           sichtFrei(spielerAuge, gegnerKopf);
+bool Game::checkEnemyFlashlightFrom(Vec3 playerEye, Vec3 look, Vec3 enemyHead) const {
+    const PerceptionValues& pv = values_->perception;
+    const float d = length(enemyHead - playerEye);
+    return d < pv.flashlightRange && d > 0.1f &&
+           dot(look, (enemyHead - playerEye) * (1.0f / d)) > std::cos(degToRad(pv.flashlightAngle)) &&
+           lineOfSightClear(playerEye, enemyHead);
 }
 
-void Spiel::aktualisiereGegnerLampe(std::size_t nummer, bool angeleuchtet) {
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    if (angeleuchtet) {
-        intern.lampenZeit += DT;
-        if (intern.lampenZeit < werte_->wahrnehmung.lampeMax) g.geblendet = std::max(g.geblendet, 2.0f * DT);
+void Game::updateEnemyFlashlight(std::size_t index, bool lit) {
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    if (lit) {
+        intern.flashlightTime += DT;
+        if (intern.flashlightTime < values_->perception.flashlightMax) g.blinded = std::max(g.blinded, 2.0f * DT);
     } else {
-        intern.lampenZeit = std::max(intern.lampenZeit - 0.5f * DT, 0.0f);
+        intern.flashlightTime = std::max(intern.flashlightTime - 0.5f * DT, 0.0f);
     }
 }
 
-bool Spiel::schrittGegnerSichtUndKampf(std::size_t nummer, bool sieht, float entfernung, int koopZielPlatz) {
-    const SpielerZustand& s = z_.spieler;
-    const WahrnehmungWerte& wa = werte_->wahrnehmung;
-    const SoldatWerte& sw = werte_->soldat;
-    SoldatZustand& g = z_.soldaten[nummer];
-    SoldatIntern& intern = soldaten_[nummer];
-    Figur& f = g.figur;
+bool Game::stepEnemySightAndCombat(std::size_t index, bool sees, float distance, int coopTargetSlot) {
+    const PlayerState& p = s_.player;
+    const PerceptionValues& pv = values_->perception;
+    const SoldierValues& sv = values_->soldier;
+    SoldierState& g = s_.soldiers[index];
+    SoldierInternal& intern = soldiers_[index];
+    Figure& f = g.figure;
 
-    intern.sieht = sieht;
-    if (intern.sieht) {
-        intern.ohneSicht = 0.0f;
-        intern.seitDirektSicht = 0.0f;
-        intern.letzterSichtOrt = s.ort;
-        if (intern.ki == Ki::Kampf) {
-            intern.letzterOrt = s.ort;
-            intern.entdeckung = 1.0f;
-            if (koopZielPlatz >= 0 && entfernung < 8.0f && (s.gesundheit < 0.7f * s.gesundheitMax || s.amBodenLiegt)) {
-                intern.zuletztBedroht[static_cast<std::size_t>(koopZielPlatz)] = 0.0f;
+    intern.sees = sees;
+    if (intern.sees) {
+        intern.withoutSight = 0.0f;
+        intern.sinceDirectSight = 0.0f;
+        intern.lastPos = p.pos;
+        if (intern.ai == Ai::Combat) {
+            intern.lastPos = p.pos;
+            intern.detection = 1.0f;
+            if (coopTargetSlot >= 0 && distance < 8.0f && (p.health < 0.7f * p.healthMax || p.downed)) {
+                intern.lastThreatened[static_cast<std::size_t>(coopTargetSlot)] = 0.0f;
             }
         } else {
-            float dauer = mische(wa.entdeckungNah, wa.entdeckungFern,
-                                 std::clamp((entfernung - 10.0f) / std::max(sw.sichtweite - 10.0f, 1.0f), 0.0f, 1.0f));
-            if (s.duckAnteil > 0.5f) dauer *= wa.entdeckungGeduckt;
-            if (laenge(waagerecht(s.bewegt)) < 0.5f) dauer *= wa.entdeckungStill;
-            if (z_.waffe.laserAn) dauer /= wa.laserFaktor;
-            if (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::Aggressiv) {
-                dauer *= werte_->wellenRisiko.aggressivReaktionFaktor;
+            float duration = lerp(pv.detectClose, pv.detectDistant,
+                                 std::clamp((distance - 10.0f) / std::max(sv.sightRange - 10.0f, 1.0f), 0.0f, 1.0f));
+            if (p.crouchRatio > 0.5f) duration *= pv.detectCrouched;
+            if (length(horizontal(p.moving)) < 0.5f) duration *= pv.detectStill;
+            if (s_.weapon.laserOn) duration /= pv.laserFactor;
+            if (s_.waves.phase == WavePhase::Combat && s_.waves.riskActive == WaveRisk::Aggressive) {
+                duration *= values_->waveRisk.aggressiveReactionFactor;
             }
-            intern.entdeckung += DT / std::max(dauer, 0.01f);
-            if (intern.entdeckung >= 1.0f) beginneKampf(nummer, true);
+            intern.detection += DT / std::max(duration, 0.01f);
+            if (intern.detection >= 1.0f) startCombat(index, true);
         }
     } else {
-        intern.ohneSicht += DT;
-        intern.seitDirektSicht += DT;
-        if (intern.ki != Ki::Kampf) intern.entdeckung = std::max(intern.entdeckung - 0.4f * DT, 0.0f);
+        intern.withoutSight += DT;
+        intern.sinceDirectSight += DT;
+        if (intern.ai != Ai::Combat) intern.detection = std::max(intern.detection - 0.4f * DT, 0.0f);
     }
 
-    loeseStau(nummer, entfernung);
-    intern.kiUhr -= DT;
-    if (intern.kiUhr <= 0.0f) denkeGegner(nummer);
-    if (intern.ki == Ki::Kampf) {
-        gegnerKampf(nummer, entfernung);
+    resolveJam(index, distance);
+    intern.aiTimer -= DT;
+    if (intern.aiTimer <= 0.0f) thinkEnemy(index);
+    if (intern.ai == Ai::Combat) {
+        enemyCombat(index, distance);
     } else {
-        f.anschlag = naehere(f.anschlag, 0.0f, 3.0f * DT);
-        f.ducken = naehere(f.ducken, 0.0f, 4.0f * DT);
-        if (g.typ == GegnerTyp::Sniper) sniperSchautZurStelle(nummer);
+        f.aim = approach(f.aim, 0.0f, 3.0f * DT);
+        f.crouch = approach(f.crouch, 0.0f, 4.0f * DT);
+        if (g.type == EnemyType::Sniper) sniperLooksAtSpot(index);
     }
-    return sieht;
+    return sees;
 }
 
-void Spiel::bewegeGegner() {
-    const SpielerZustand& s = z_.spieler;
-    const WahrnehmungWerte& wa = werte_->wahrnehmung;
-    raeumeGegnerAuf();
-    hoereGeraeusche();
-    gegnerGranatUhr_ += DT;
+void Game::moveEnemies() {
+    const PlayerState& p = s_.player;
+    const PerceptionValues& pv = values_->perception;
+    clearEnemies();
+    hearSounds();
+    enemyGrenadeTimer_ += DT;
 
-    // Lampe des Spielers: blendet Gegner im Lichtkegel auf kurze Entfernung (bei EMP aus).
-    const bool lampeAn = waffe_.lampe && !s.tot && s.empRest <= 0.0f;
-    const Vec3 blick = blickrichtung(s.gier + s.rueckstossGier, s.neigung + s.rueckstossNeigung);
+    // Player's flashlight: blinds enemies in the light cone at short range (off during EMP).
+    const bool lampOn = weapon_.flashlight && !p.dead && p.empRemaining <= 0.0f;
+    const Vec3 look = lookDirection(p.yaw + p.recoilYaw, p.pitch + p.recoilPitch);
 
-    bool irgendwerSieht = false;
-    const std::size_t anzahl = z_.soldaten.size();
-    for (std::size_t i = 0; i < anzahl; ++i) {
-        SoldatZustand& g = z_.soldaten[i];
-        SoldatIntern& intern = soldaten_[i];
-        if (intern.frei) continue;
-        g.trefferBlitz = std::max(g.trefferBlitz - DT / 0.12f, 0.0f);
-        if (!g.lebt) continue;
-        tickeGegnerStatus(i);
+    bool anyoneSees = false;
+    const std::size_t count = s_.soldiers.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        SoldierState& g = s_.soldiers[i];
+        SoldierInternal& intern = soldiers_[i];
+        if (intern.free) continue;
+        g.hitFlash = std::max(g.hitFlash - DT / 0.12f, 0.0f);
+        if (!g.alive) continue;
+        tickEnemyStatus(i);
 
-        // Brandmunition: Das Ziel brennt nach und verliert weiter Gesundheit.
-        if (intern.brandRest > 0.0f) {
-            const float schaden = intern.brandSchaden * std::min(DT, intern.brandRest);
-            intern.brandRest = std::max(intern.brandRest - DT, 0.0f);
-            g.brennt = intern.brandRest;
-            const QuellenWahl quelle(quelle_, intern.brandQuelle);
-            schadeSoldat(i, schaden, static_cast<int>(TeilArt::Brust), g.figur.pos + Vec3{0.0f, 1.2f, 0.0f}, Vec3{},
-                         TrefferArt::Brand);
-            if (!g.lebt) continue;
+        // Incendiary ammo: target keeps burning and loses more health.
+        if (intern.burnRem > 0.0f) {
+            const float dmg = intern.burnDamage * std::min(DT, intern.burnRem);
+            intern.burnRem = std::max(intern.burnRem - DT, 0.0f);
+            g.burning = intern.burnRem;
+            const SourceScope src(source_, intern.burnSource);
+            damageSoldier(i, dmg, static_cast<int>(BodyPartKind::Chest), g.figure.pos + Vec3{0.0f, 1.2f, 0.0f}, Vec3{},
+                          HitKind::Burn);
+            if (!g.alive) continue;
         }
 
-        // Lampe
-        const bool angeleuchtet = lampeAn && pruefeGegnerLampeVon(auge(), blick, gegnerAuge(i));
-        aktualisiereGegnerLampe(i, angeleuchtet);
+        // Flashlight
+        const bool lit = lampOn && checkEnemyFlashlightFrom(eye(), look, enemyEye(i));
+        updateEnemyFlashlight(i, lit);
 
-        // Sehen, Entdecken, Entscheiden und Kämpfen
-        float entfernung = 0.0f;
-        const bool sieht = gegnerSiehtSpieler(i, &entfernung);
-        if (schrittGegnerSichtUndKampf(i, sieht, entfernung, -1)) irgendwerSieht = true;
+        // Sight, detection, decision, and combat
+        float distance = 0.0f;
+        const bool sees = enemySeesPlayer(i, &distance);
+        if (stepEnemySightAndCombat(i, sees, distance, -1)) anyoneSees = true;
     }
 
-    // Lange kein Kontakt: Alle erfahren, wo der Spieler ist (niemand versteckt sich ewig).
-    ohneKontakt_ = irgendwerSieht || s.tot ? 0.0f : ohneKontakt_ + DT;
-    if (ohneKontakt_ > wa.kontaktNach) {
-        ohneKontakt_ = 0.0f;
-        for (std::size_t i = 0; i < anzahl; ++i) {
-            if (!z_.soldaten[i].lebt || soldaten_[i].frei) continue;
-            SoldatIntern& intern = soldaten_[i];
-            intern.letzterOrt = s.ort;
-            if (intern.ki != Ki::Kampf) {
-                intern.ki = Ki::Nachsehen;
-                intern.nachsehenRest = werte_->verhalten.nachKontaktSuchen;
+    // Long without contact: everyone learns where the player is (nobody hides forever).
+    withoutContact_ = anyoneSees || p.dead ? 0.0f : withoutContact_ + DT;
+    if (withoutContact_ > pv.contactDelay) {
+        withoutContact_ = 0.0f;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (!s_.soldiers[i].alive || soldiers_[i].free) continue;
+            SoldierInternal& intern = soldiers_[i];
+            intern.lastPos = p.pos;
+            if (intern.ai != Ai::Combat) {
+                intern.ai = Ai::Investigate;
+                intern.investigateRem = values_->behavior.searchAfterContact;
             }
-            laufeZumKontakt(i, s.ort, true);
+            moveToContact(i, p.pos, true);
         }
     }
 
-    // Laufwege: Der Spieler ist ein Hindernis, um das die Gegner herumlaufen.
-    nav_.setzeHindernis(s.ort, s.bewegt, !s.tot);
-    nav_.schritt(DT);
-    if (navVex_.bereit()) {
-        navVex_.setzeHindernis(s.ort, s.bewegt, !s.tot);
-        navVex_.schritt(DT);
+    // Navigation: the player is an obstacle that enemies walk around.
+    nav_.setObstacle(p.pos, p.moving, !p.dead);
+    nav_.step(DT);
+    if (navVex_.ready()) {
+        navVex_.setObstacle(p.pos, p.moving, !p.dead);
+        navVex_.step(DT);
     }
-    for (std::size_t i = 0; i < anzahl; ++i) {
-        if (z_.soldaten[i].lebt && !soldaten_[i].frei && soldaten_[i].laeufer >= 0) bewegeGegnerFigur(i);
+    for (std::size_t i = 0; i < count; ++i) {
+        if (s_.soldiers[i].alive && !soldiers_[i].free && soldiers_[i].agent >= 0) moveEnemyFigure(i);
     }
-    aktualisiereVexWelt();
+    updateVexWorld();
 }
 
-bool Spiel::sichtbarVomSpieler(Vec3 punkt) const {
-    return sichtFrei(auge(), punkt);
+bool Game::visibleFromPlayer(Vec3 point) const {
+    return lineOfSightClear(eye(), point);
 }
 
-bool Spiel::gegnerImKampf(int nummer) const {
-    if (nummer < 0 || nummer >= static_cast<int>(soldaten_.size())) return false;
-    return soldaten_[static_cast<std::size_t>(nummer)].ki == Ki::Kampf;
+bool Game::enemyInCombat(int index) const {
+    if (index < 0 || index >= static_cast<int>(soldiers_.size())) return false;
+    return soldiers_[static_cast<std::size_t>(index)].ai == Ai::Combat;
 }
 
-bool Spiel::gegnerInDeckung(int nummer) const {
-    if (nummer < 0 || nummer >= static_cast<int>(soldaten_.size())) return false;
-    const SoldatIntern& intern = soldaten_[static_cast<std::size_t>(nummer)];
-    if (intern.deckung < 0) return false;
-    const Vec3 ort = z_.soldaten[static_cast<std::size_t>(nummer)].figur.pos;
-    return abstandWaagerecht(ort, deckungen_[static_cast<std::size_t>(intern.deckung)].ort) < 0.8f ||
-           abstandWaagerecht(ort, intern.lugOrt) < 0.8f;
+bool Game::enemyInCover(int index) const {
+    if (index < 0 || index >= static_cast<int>(soldiers_.size())) return false;
+    const SoldierInternal& intern = soldiers_[static_cast<std::size_t>(index)];
+    if (intern.cover < 0) return false;
+    const Vec3 pos = s_.soldiers[static_cast<std::size_t>(index)].figure.pos;
+    return horizontalDistance(pos, covers_[static_cast<std::size_t>(intern.cover)].pos) < 0.8f ||
+           horizontalDistance(pos, intern.peekPos) < 0.8f;
 }
 
-bool Spiel::gegnerUnterwegs(int nummer) const {
-    if (nummer < 0 || nummer >= static_cast<int>(soldaten_.size())) return false;
-    const SoldatIntern& intern = soldaten_[static_cast<std::size_t>(nummer)];
-    return !intern.frei && intern.laeufer >= 0 && navFuerSoldat(static_cast<std::size_t>(nummer)).unterwegs(intern.laeufer);
+bool Game::enemyMoving(int index) const {
+    if (index < 0 || index >= static_cast<int>(soldiers_.size())) return false;
+    const SoldierInternal& intern = soldiers_[static_cast<std::size_t>(index)];
+    return !intern.free && intern.agent >= 0 && navForSoldier(static_cast<std::size_t>(index)).isMoving(intern.agent);
 }
-
 
 } // namespace milly

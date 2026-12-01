@@ -53,7 +53,7 @@ $altLog = if (Test-Path (Join-Path $altDir 'protokoll.txt')) { Get-Content -Raw 
 $altOk = ($altCode -eq 0) -and (Test-Path (Join-Path $altDir 'alt_tab.png')) -and
          ($altLog -match 'Pause: Das Fenster ist nicht mehr im Vordergrund') -and
          ($altLog -match 'Alt-Tab-Probe: Pause offen') -and
-         ($altLog -match 'Texte: keins fehlt')
+         ($altLog -match 'Texts: none missing')
 Pruefe '17.1 Alt-Tab pausiert allein bei Fokusverlust' $altOk "Code=$altCode"
 
 # 2. 17.3 Verstaendliche Meldungen statt Absturz (fehlender Ordner, kaputte Werte, fehlende Sprachdatei)
@@ -109,7 +109,7 @@ if (Test-Path $esEinst) { Remove-Item -Force $esEinst }
 $esCode = $LASTEXITCODE
 $esLog = if (Test-Path (Join-Path $esDir 'protokoll.txt')) { Get-Content -Raw -Encoding UTF8 (Join-Path $esDir 'protokoll.txt') } else { '' }
 Pruefe '17.5 Erster Start erscheint ohne settings.toml' `
-    ($esCode -eq 0 -and (Test-Path (Join-Path $esDir 'first_run.png')) -and ($esLog -match 'Erster Start:') -and ($esLog -match 'Texte: keins fehlt')) `
+    ($esCode -eq 0 -and (Test-Path (Join-Path $esDir 'first_run.png')) -and ($esLog -match 'Erster Start:') -and ($esLog -match 'Texts: none missing')) `
     "Code=$esCode"
 
 # 6. 17.6 Zentrale Texte: TOML-Pruefung + alle Code-KeyFile vorhanden + Gegenprobe mit geaenderter Datei

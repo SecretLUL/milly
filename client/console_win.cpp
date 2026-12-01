@@ -5,7 +5,7 @@
 
 namespace milly {
 
-void stelleKonsoleAufUtf8() {
+void setConsoleUtf8() {
     SetConsoleOutputCP(CP_UTF8);
 }
 

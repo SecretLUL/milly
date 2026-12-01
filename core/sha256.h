@@ -1,6 +1,6 @@
-// SHA-256-Prüfsumme (für den Selbst-Updater, M5d Schritt 17): selbst geschrieben nach dem öffentlichen Standard
-// FIPS 180-4, damit keine neue Bibliothek nötig ist und Windows und Linux dasselbe rechnen.
-// Die Tests prüfen sie gegen die bekannten Beispielwerte des Standards.
+// SHA-256 checksum (for the self-updater): custom implementation following
+// FIPS 180-4 so no external library is needed and Windows and Linux compute
+// the exact same result.
 #pragma once
 
 #include <array>
@@ -11,28 +11,28 @@
 
 namespace milly {
 
-using Sha256Wert = std::array<std::uint8_t, 32>;
+using Sha256Digest = std::array<std::uint8_t, 32>;
 
 class Sha256 {
 public:
     Sha256();
-    void fuege(const void* daten, std::size_t laenge);
-    Sha256Wert ende(); // danach nicht weiterbenutzen
+    void update(const void* data, std::size_t length);
+    Sha256Digest finish(); // do not reuse after calling finish()
 
 private:
-    void block(const std::uint8_t* b);
+    void processBlock(const std::uint8_t* b);
     std::uint32_t h_[8];
-    std::uint8_t puffer_[64];
-    std::size_t imPuffer_ = 0;
-    std::uint64_t gesamt_ = 0;
+    std::uint8_t buffer_[64];
+    std::size_t inBuffer_ = 0;
+    std::uint64_t total_ = 0;
 };
 
-Sha256Wert sha256(const void* daten, std::size_t laenge);
-// Prüfsumme und Größe einer Datei. false, wenn sie nicht lesbar ist.
-bool sha256Datei(const std::string& pfad, Sha256Wert& wert, std::uint64_t* groesse = nullptr);
+Sha256Digest sha256(const void* data, std::size_t length);
+// Checksum and size of a file. Returns false if unreadable.
+bool sha256File(const std::string& path, Sha256Digest& digest, std::uint64_t* size = nullptr);
 
-// Bytes als kleine Hex-Ziffern und zurück (ausHex: false bei falscher Länge oder fremden Zeichen).
-std::string alsHex(const std::uint8_t* daten, std::size_t laenge);
-bool ausHex(const std::string& text, std::uint8_t* ziel, std::size_t laenge);
+// Bytes as lowercase hex digits and back (fromHex: false on wrong length or invalid chars).
+std::string toHex(const std::uint8_t* data, std::size_t length);
+bool fromHex(const std::string& text, std::uint8_t* out, std::size_t length);
 
 } // namespace milly

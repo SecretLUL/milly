@@ -1,6 +1,6 @@
-// Stellt das Konsolenfenster auf UTF-8, damit Umlaute richtig erscheinen.
+// Sets the console window to UTF-8 so special characters display properly.
 #pragma once
 
 namespace milly {
-void stelleKonsoleAufUtf8();
+void setConsoleUtf8();
 }

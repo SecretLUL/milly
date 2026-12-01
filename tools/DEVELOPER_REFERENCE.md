@@ -15,7 +15,7 @@
 
 ## 2. Build & Release Commands
 
-> **Automatic NAS guard in `tools\build.bat`:** Checks `%USERPROFILE%\.ssh\id_ed25519` + `known_hosts`, branch `main`, and `NETZ_PROTOKOLL_VERSION`.
+> **Automatic NAS guard in `tools\build.bat`:** Checks `%USERPROFILE%\.ssh\id_ed25519` + `known_hosts`, branch `main`, and `NET_PROTOCOL_VERSION`.
 > - On the owner's PC (`main`, matching protocol): builds Windows release + Linux server in Docker (without tests) and deploys server + `config\*.toml` to NAS with staging, backup, health check, and rollback.
 > - On a protocol version bump, `tools\build.bat` blocks the NAS deploy and directs to `release.bat`.
 > - On feature branches or contributor machines, NAS deployment is skipped automatically.
@@ -74,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File tools\checks.ps1 -OhneLinux
 - **Menu screenshots (`--test-image NAME`):** `main_menu`, `play`, `pause`, `quit_prompt`, `workbench`, `loadout`, `progress`, `progress_weapons`, `stats`, `settings`, `settings_controls|display|audio|hud|conflict|defaults`, `results`, `coop`, `lobby` (with `--server`/`--port`), `icons`, `loading`, `main_menu_online`, `profile`, `profile_banner`, `profile_skin`, `profile_accessories` (Player Profile: do **not** use `--sandbox`, otherwise the profile card is hidden — instead point `--save`/`--builds` at copies under `output/`).
 - **Special test flags:** `--test-enemies`, `--test-enemies-new`, `--test-scoreboard`, `--test-armor X`, `--test-smoke x,y,z`, `--test-camera`, `--test-look`, `--test-profile-yaw DEG` (rotate profile character preview, 180 = rear view), `--test-pos`, `--test-no-effects`, `--test-no-hud`, `--test-flow workbench_test|sandbox|range` (always with temporary copies for `--save`, `--builds`, `--settings`), `--today YYYY-MM-DD`.
 - **Server test flags (local only, without `--data`):** `--test-killstreaks-ready`, `--test-enemies`.
-- **Log check:** Verify output logs contain `Symbole: keins fehlt` and `Texte: keins fehlt`.
+- **Log check:** Verify output logs contain `Icons: none missing` and `Texts: none missing`.
 
 ---
 

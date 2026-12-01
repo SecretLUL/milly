@@ -16,248 +16,245 @@ namespace milly {
 
 namespace {
 
-constexpr int MAX_LAEUFER = 96;
-constexpr int MAX_WEG = 512;
-constexpr float SUCH_HOEHE = 2.0f;
-constexpr unsigned short FLAG_BEGEHBAR = 1;
-// Flächenstücke im Grundriss eines Gebäudes (Karte::gebaeude). Läufer, die Gebäude meiden (der Sniper), dürfen
-// sie nicht betreten; für alle anderen ändert sich nichts.
-constexpr unsigned short FLAG_GEBAEUDE = 2;
-// Kletter-Verbindungen (Off-Mesh-Links) sowie erhöhte Flächen (z. B. einzelne Containerdächer), die nur per
-// Klettern erreichbar sind. Nur kletterfähige Gegner (Stürmer, Soldat, Infiltrator, Bomber) nutzen dieses Flag.
-constexpr unsigned short FLAG_KLETTERN = 4;
-// Flächen-Arten für Treppen, zu denen es eine zweite gibt (Karte::aufgaenge): Seite 1 und Seite 2.
-constexpr unsigned char FLAECHE_SEITE_1 = 1;
-constexpr unsigned char FLAECHE_SEITE_2 = 2;
-// Flächen-Arten für Kletter-Verbindungen (Off-Mesh-Links).
-constexpr unsigned char FLAECHE_KLETTERN = 3;
-constexpr unsigned char FLAECHE_UEBERSTEIGEN = 4;
-// Um so viel länger zählt ein Meter auf einer Treppe der gemiedenen Seite. Eine Büro-Treppe ist gut 5 m lang:
-// Der Läufer nimmt also bis zu etwa 25 m Umweg in Kauf, um über „seine“ Treppe zu gehen.
-constexpr float KOSTEN_GEMIEDEN = 6.0f;
-// Kletter-Kosten: etwas höher als normaler Boden, damit Gegner nicht unnötig über Kleinkram klettern, wenn ein
-// kurzer Umweg frei ist – aber sofort über Sperren/Kanten und auf Container klettern, wenn es lohnt oder nötig ist.
-constexpr float KOSTEN_KLETTERN = 3.2f;
-constexpr float KOSTEN_UEBERSTEIGEN = 2.6f;
-// Abstand halten: so stark (in m/s) drängen Läufer einander weg. Muss klar unter dem Tempo des langsamsten
-// Gegners liegen (Gepanzerter: 1,8 m/s). Mit dem früheren Wert 2,0 hoben sich Laufen und Wegdrängen genau auf:
-// Zwei langsame Gegner, die von zwei Seiten zur selben Tür wollten, blieben 1,5 m voreinander für immer stehen.
-constexpr float ABSTAND_HALTEN = 0.5f;
-// Enge Stelle: Die Lauffläche ist dort schmaler als so viele Meter (die echte Öffnung ist 0,8 m breiter,
-// weil die Lauffläche zu jeder Wand Abstand hält). Trifft auf Treppen (1,2 m), Türen (0,6 m) und schmale Gänge zu.
-constexpr float ENG_BREITE = 1.9f;
-// Stau: Der Läufer hat ein Ziel, verlässt aber einen Kreis mit diesem Radius (Meter) nicht.
-constexpr float STAU_KREIS = 0.8f;
+constexpr int MAX_AGENTS = 96;
+constexpr int MAX_PATH = 512;
+constexpr float SEARCH_HEIGHT = 2.0f;
+constexpr unsigned short FLAG_WALKABLE = 1;
+// Polygons inside a building footprint (Map::buildings). Agents that avoid buildings (Sniper)
+// cannot enter them; for all others nothing changes.
+constexpr unsigned short FLAG_BUILDING = 2;
+// Climb connections (off-mesh links) and elevated surfaces (e.g. container roofs) reachable only
+// by mantling. Only mantling-capable enemies (Rusher, Soldier, Infiltrator, Bomber) use this flag.
+constexpr unsigned short FLAG_CLIMB = 4;
+// Area types for stairways that have a twin (Map::stairways): side 1 and side 2.
+constexpr unsigned char AREA_SIDE_1 = 1;
+constexpr unsigned char AREA_SIDE_2 = 2;
+// Area types for climb connections (off-mesh links).
+constexpr unsigned char AREA_CLIMB = 3;
+constexpr unsigned char AREA_VAULT = 4;
+// Cost multiplier for a stairway on the avoided side. An office stair is ~5 m long, so an agent
+// will take up to ~25 m detour to use "its" stairway.
+constexpr float COST_AVOIDED = 6.0f;
+// Climb costs: slightly higher than normal ground so enemies don't climb over small props unnecessarily
+// when a short detour is clear, but immediately climb barriers/ledges/containers when worthwhile.
+constexpr float COST_CLIMB = 3.2f;
+constexpr float COST_VAULT = 2.6f;
+// Separation weight (m/s): must be clearly below the slowest enemy's speed (Armored: 1.8 m/s).
+constexpr float SEPARATION_WEIGHT = 0.5f;
+// Tight passage width threshold: walkable surface narrower than this (actual opening is 0.8 m wider
+// due to agent radius erosion). Matches stairs (1.2 m), doors (0.6 m), and narrow corridors.
+constexpr float TIGHT_WIDTH = 1.9f;
+// Jam radius: agent has a target but doesn't leave a circle of this radius (meters).
+constexpr float JAM_RADIUS = 0.8f;
 
-// Zufall für findRandomPointAroundCircle (die Bibliothek erwartet eine Funktion ohne Zustand).
-thread_local Zufall* aktuellerZufall = nullptr;
-float zufallsZahl() { return aktuellerZufall ? aktuellerZufall->einheit() : 0.5f; }
+// RNG hook for findRandomPointAroundCircle (Detour expects a stateless function pointer).
+thread_local Random* currentRandom = nullptr;
+float rngUnit() { return currentRandom ? currentRandom->unit() : 0.5f; }
 
-struct NavMeshLoeschen {
+struct NavMeshDeleter {
     void operator()(dtNavMesh* n) const { dtFreeNavMesh(n); }
 };
-struct QueryLoeschen {
+struct QueryDeleter {
     void operator()(dtNavMeshQuery* q) const { dtFreeNavMeshQuery(q); }
 };
-struct CrowdLoeschen {
+struct CrowdDeleter {
     void operator()(dtCrowd* c) const { dtFreeCrowd(c); }
 };
 
-void alsFeld(Vec3 v, float* f) {
+void toArray(Vec3 v, float* f) {
     f[0] = v.x;
     f[1] = v.y;
     f[2] = v.z;
 }
-Vec3 alsVec(const float* f) { return {f[0], f[1], f[2]}; }
+Vec3 toVec(const float* f) { return {f[0], f[1], f[2]}; }
 
-// Ein Recast-Kontext ohne Protokoll und ohne Zeitmessung.
-class StillerKontext : public rcContext {
+// Silent Recast context without logging or timing.
+class SilentContext : public rcContext {
 public:
-    StillerKontext() : rcContext(false) {}
+    SilentContext() : rcContext(false) {}
 };
 
-// Metadaten einer Off-Mesh-Kletterverbindung (über userId im NavMesh verknüpft).
-struct KletterLink {
+// Metadata of an off-mesh climb connection (linked via userId in the navmesh).
+struct NavClimbLink {
     Vec3 a;
     Vec3 b;
-    Vec3 wand;                // Punkt direkt an der Kletterwand (~0,30 m vor der Fläche)
-    float kantenHoehe = 0.0f; // Oberkante des Hindernisses / Containers
-    bool uebersteigen = false; // true = über niedrige Sperre/Kiste, false = auf/von Kante/Container
+    Vec3 wall;               // point right at the climb wall (~0.30 m in front of surface)
+    float edgeHeight = 0.0f; // top edge of the obstacle / container
+    bool vault = false;      // true = vault over low barrier/crate, false = climb onto/off ledge/container
 };
 
-// Laufender Klettervorgang eines einzelnen Läufers (deterministisch, ohne Wanduhr).
-struct KletterZustand {
-    bool aktiv = false;
-    Vec3 von;
-    Vec3 wand;
-    Vec3 nach;
-    Vec3 ziel;
-    bool hatteZiel = false;
+// Active climb state of a single agent (deterministic, no wall clock).
+struct ClimbState {
+    bool active = false;
+    Vec3 from;
+    Vec3 wall;
+    Vec3 to;
+    Vec3 target;
+    bool hadTarget = false;
     dtPolyRef endRef = 0;
-    float zeit = 0.0f;
-    float dauer = 0.6f;
-    float richtung = 0.0f;
-    float kantenHoehe = 0.0f;
-    bool hoch = true;
-    bool uebersteigen = false;
+    float time = 0.0f;
+    float duration = 0.6f;
+    float direction = 0.0f;
+    float edgeHeight = 0.0f;
+    bool up = true;
+    bool vault = false;
 };
 
-// Sucht im erodierten Recast-Höhenfeld an (wunsch.x, wunsch.z) eine begehbare Fläche im Höhenbereich [minY, maxY],
-// die zu einer echten NavMesh-Region gehört (reg != 0). Liefert den exakten Mittelpunkt dieser Zelle.
-bool findeLaufHoehe(const rcCompactHeightfield& chf, Vec3 wunsch, float minY, float maxY, float zielY, Vec3* aus) {
-    const int gx0 = static_cast<int>(std::floor((wunsch.x - chf.bmin[0]) / chf.cs));
-    const int gz0 = static_cast<int>(std::floor((wunsch.z - chf.bmin[2]) / chf.cs));
-    static constexpr int VERSATZ[5][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-    bool gefunden = false;
-    float besterAbstand = 1.0e9f;
-    Vec3 besterOrt{};
+// Searches the eroded Recast compact heightfield at (desired.x, desired.z) for a walkable cell
+// in [minY, maxY] belonging to a real navmesh region (reg != 0). Returns the cell center.
+bool findWalkHeight(const rcCompactHeightfield& chf, Vec3 desired, float minY, float maxY, float targetY, Vec3* out) {
+    const int gx0 = static_cast<int>(std::floor((desired.x - chf.bmin[0]) / chf.cs));
+    const int gz0 = static_cast<int>(std::floor((desired.z - chf.bmin[2]) / chf.cs));
+    static constexpr int OFFSET[5][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    bool found = false;
+    float bestDist = 1.0e9f;
+    Vec3 bestPos{};
     for (int v = 0; v < 5; ++v) {
-        const int gx = gx0 + VERSATZ[v][0];
-        const int gz = gz0 + VERSATZ[v][1];
+        const int gx = gx0 + OFFSET[v][0];
+        const int gz = gz0 + OFFSET[v][1];
         if (gx < 0 || gz < 0 || gx >= chf.width || gz >= chf.height) continue;
-        const rcCompactCell& zelle = chf.cells[static_cast<std::size_t>(gx + gz * chf.width)];
-        for (int s = static_cast<int>(zelle.index), ende = static_cast<int>(zelle.index + zelle.count); s < ende; ++s) {
+        const rcCompactCell& cell = chf.cells[static_cast<std::size_t>(gx + gz * chf.width)];
+        for (int s = static_cast<int>(cell.index), end = static_cast<int>(cell.index + cell.count); s < end; ++s) {
             if (chf.areas[s] == RC_NULL_AREA || chf.spans[s].reg == 0) continue;
             const float y = chf.bmin[1] + static_cast<float>(chf.spans[s].y) * chf.ch;
             if (y < minY || y > maxY) continue;
-            const float dy = std::fabs(y - zielY) + (v == 0 ? 0.0f : 0.05f);
-            if (dy < besterAbstand) {
-                besterAbstand = dy;
-                besterOrt = {chf.bmin[0] + (static_cast<float>(gx) + 0.5f) * chf.cs, y,
-                             chf.bmin[2] + (static_cast<float>(gz) + 0.5f) * chf.cs};
-                gefunden = true;
+            const float dy = std::fabs(y - targetY) + (v == 0 ? 0.0f : 0.05f);
+            if (dy < bestDist) {
+                bestDist = dy;
+                bestPos = {chf.bmin[0] + (static_cast<float>(gx) + 0.5f) * chf.cs, y,
+                           chf.bmin[2] + (static_cast<float>(gz) + 0.5f) * chf.cs};
+                found = true;
             }
         }
-        if (v == 0 && gefunden) break; // exakte Zelle gefunden
+        if (v == 0 && found) break;
     }
-    if (gefunden && aus) *aus = besterOrt;
-    return gefunden;
+    if (found && out) *out = bestPos;
+    return found;
 }
 
-// Prüft, ob die Strecke von a nach b frei von festen Quadern (inkl. Geländern) ist.
-bool streckeFreiVonBloecken(Vec3 a, Vec3 b, const std::vector<Block>& bloecke, const std::vector<Mat4>& lagen) {
+// Checks whether the segment from a to b is clear of solid boxes (including railings).
+bool segmentClearOfBlocks(Vec3 a, Vec3 b, const std::vector<Block>& blocks, const std::vector<Mat4>& poses) {
     const Vec3 d = b - a;
-    const float l = laenge(d);
+    const float l = length(d);
     if (l < 1.0e-4f) return true;
     const Vec3 dir = d * (1.0f / l);
-    for (std::size_t idx = 0; idx < bloecke.size(); ++idx) {
-        if (bloecke[idx].art == BlockArt::Markierung) continue;
-        const float t = strahlTrifftQuader(a, dir, lagen[idx]);
+    for (std::size_t idx = 0; idx < blocks.size(); ++idx) {
+        if (blocks[idx].kind == BlockKind::Marker) continue;
+        const float t = rayHitsBox(a, dir, poses[idx]);
         if (t >= 0.0f && t <= l) return false;
     }
     return true;
 }
 
-// Erzeugt deterministische Off-Mesh-Kletterlinks (auf Container/Podeste/Rampen und über hüfthohe Sperren).
-void erzeugeKletterLinks(const std::vector<Block>& bloecke, const rcCompactHeightfield& chf, const NavMasse& masse,
-                         std::vector<KletterLink>& links) {
+// Generates deterministic off-mesh climb links (onto containers/platforms/ramps and over waist-high barriers).
+void generateClimbLinks(const std::vector<Block>& blocks, const rcCompactHeightfield& chf, const NavParams& params,
+                        std::vector<NavClimbLink>& links) {
     links.clear();
-    if (!masse.kletternAktiv) return;
-    std::vector<Mat4> lagen;
-    lagen.reserve(bloecke.size());
-    for (const Block& b : bloecke) lagen.push_back(b.lage());
+    if (!params.climbEnabled) return;
+    std::vector<Mat4> poses;
+    poses.reserve(blocks.size());
+    for (const Block& b : blocks) poses.push_back(b.modelMatrix());
 
-    auto doppelt = [&](Vec3 a, Vec3 b) {
-        for (const KletterLink& e : links) {
-            const bool gleich = (laenge(e.a - a) < 1.15f && laenge(e.b - b) < 1.15f) ||
-                                (laenge(e.a - b) < 1.15f && laenge(e.b - a) < 1.15f);
-            if (gleich) return true;
+    auto duplicate = [&](Vec3 a, Vec3 b) {
+        for (const NavClimbLink& e : links) {
+            const bool same = (length(e.a - a) < 1.15f && length(e.b - b) < 1.15f) ||
+                              (length(e.a - b) < 1.15f && length(e.b - a) < 1.15f);
+            if (same) return true;
         }
         return false;
     };
 
-    const Vec3 normalen[4] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
-    constexpr float RASTER = 2.0f;
-    constexpr float ECK_ABSTAND = 0.55f;
-    constexpr float AUSSEN_ABSTAND = 0.55f;
-    constexpr float INNEN_ABSTAND = 0.55f;
+    const Vec3 normals[4] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+    constexpr float GRID = 2.0f;
+    constexpr float CORNER_MARGIN = 0.55f;
+    constexpr float OUTER_OFFSET = 0.55f;
+    constexpr float INNER_OFFSET = 0.55f;
 
-    for (const Block& block : bloecke) {
-        if (block.art == BlockArt::Boden || block.art == BlockArt::Gelaender || block.art == BlockArt::Markierung ||
-            block.art == BlockArt::Rampe) {
+    for (const Block& block : blocks) {
+        if (block.kind == BlockKind::Floor || block.kind == BlockKind::Railing || block.kind == BlockKind::Marker ||
+            block.kind == BlockKind::Ramp) {
             continue;
         }
-        if (std::fabs(block.kippen) > 1.0e-3f) continue;
-        if (block.groesse.y < masse.kletterMinHoehe) continue;
+        if (std::fabs(block.pitch) > 1.0e-3f) continue;
+        if (block.size.y < params.climbMinHeight) continue;
 
-        const Mat4 lage = block.ortUndDrehung();
-        const float unten = block.mitte.y - 0.5f * block.groesse.y;
-        const float oben = block.mitte.y + 0.5f * block.groesse.y;
+        const Mat4 pose = block.transform();
+        const float bottom = block.center.y - 0.5f * block.size.y;
+        const float top = block.center.y + 0.5f * block.size.y;
 
         for (int ni = 0; ni < 4; ++ni) {
-            const Vec3 nl = normalen[ni];
-            const float halbNormal = nl.x != 0.0f ? 0.5f * block.groesse.x : 0.5f * block.groesse.z;
-            const float halbLaenge = nl.x != 0.0f ? 0.5f * block.groesse.z : 0.5f * block.groesse.x;
-            if (halbLaenge < 0.35f) continue;
-            const Vec3 entlangLokal = nl.x != 0.0f ? Vec3{0, 0, 1} : Vec3{1, 0, 0};
-            const Vec3 aussen = normiert(transformiereRichtung(lage, nl));
+            const Vec3 nl = normals[ni];
+            const float halfNormal = nl.x != 0.0f ? 0.5f * block.size.x : 0.5f * block.size.z;
+            const float halfLength = nl.x != 0.0f ? 0.5f * block.size.z : 0.5f * block.size.x;
+            if (halfLength < 0.35f) continue;
+            const Vec3 alongLocal = nl.x != 0.0f ? Vec3{0, 0, 1} : Vec3{1, 0, 0};
+            const Vec3 outer = normalized(transformDirection(pose, nl));
 
-            const float spannweite = std::max(0.0f, 2.0f * halbLaenge - 2.0f * ECK_ABSTAND);
-            const int anzahl = spannweite > 0.1f ? std::max(1, static_cast<int>(std::floor(spannweite / RASTER)) + 1) : 1;
+            const float span = std::max(0.0f, 2.0f * halfLength - 2.0f * CORNER_MARGIN);
+            const int count = span > 0.1f ? std::max(1, static_cast<int>(std::floor(span / GRID)) + 1) : 1;
 
-            for (int k = 0; k < anzahl; ++k) {
-                const float t = anzahl == 1 ? 0.0f
-                                            : -0.5f * spannweite + spannweite * static_cast<float>(k) /
-                                                                       static_cast<float>(anzahl - 1);
-                const Vec3 flaechenPunkt = transformierePunkt(lage, nl * halbNormal + entlangLokal * t);
+            for (int k = 0; k < count; ++k) {
+                const float t = count == 1 ? 0.0f
+                                           : -0.5f * span + span * static_cast<float>(k) /
+                                                                static_cast<float>(count - 1);
+                const Vec3 facePoint = transformPoint(pose, nl * halfNormal + alongLocal * t);
 
-                // --- Typ A: Auf Oberseite des Blocks klettern (Container, Podest, Rampe, Mulde, Generator, Kiosk) ---
-                if (halbNormal >= 0.50f) {
-                    const Vec3 wunschUnten{flaechenPunkt.x + aussen.x * AUSSEN_ABSTAND, unten,
-                                           flaechenPunkt.z + aussen.z * AUSSEN_ABSTAND};
-                    const Vec3 wunschOben{flaechenPunkt.x - aussen.x * INNEN_ABSTAND, oben,
-                                          flaechenPunkt.z - aussen.z * INNEN_ABSTAND};
-                    Vec3 pUnten{}, pOben{};
-                    if (findeLaufHoehe(chf, wunschOben, oben - 0.30f, oben + 0.30f, oben, &pOben) &&
-                        findeLaufHoehe(chf, wunschUnten, pOben.y - masse.kletterMaxHoehe,
-                                       pOben.y - masse.kletterMinHoehe, unten, &pUnten)) {
-                        const float dy = pOben.y - pUnten.y;
-                        const float flach = std::hypot(pOben.x - pUnten.x, pOben.z - pUnten.z);
-                        if (dy >= masse.kletterMinHoehe && dy <= masse.kletterMaxHoehe && flach <= 1.8f) {
-                            // Kopffreiheit beim Hochziehen und Überklettern der Kante prüfen (auch gegen Geländer!).
-                            const bool hochFrei = streckeFreiVonBloecken(
-                                {pUnten.x, pUnten.y + 0.35f, pUnten.z}, {pUnten.x, pOben.y + 1.60f, pUnten.z},
-                                bloecke, lagen);
-                            const bool ueberKanteTief = streckeFreiVonBloecken(
-                                {pUnten.x, pOben.y + 0.35f, pUnten.z}, {pOben.x, pOben.y + 0.35f, pOben.z},
-                                bloecke, lagen);
-                            const bool ueberKanteHoch = streckeFreiVonBloecken(
-                                {pUnten.x, pOben.y + 1.55f, pUnten.z}, {pOben.x, pOben.y + 1.55f, pOben.z},
-                                bloecke, lagen);
-                            if (hochFrei && ueberKanteTief && ueberKanteHoch && !doppelt(pUnten, pOben)) {
-                                const Vec3 wandPunkt{flaechenPunkt.x + aussen.x * 0.30f, pUnten.y,
-                                                     flaechenPunkt.z + aussen.z * 0.30f};
-                                links.push_back({pUnten, pOben, wandPunkt, pOben.y, false});
+                // --- Type A: Climb onto top of block (container, platform, ramp, dumpster, generator, kiosk) ---
+                if (halfNormal >= 0.50f) {
+                    const Vec3 wantBottom{facePoint.x + outer.x * OUTER_OFFSET, bottom,
+                                          facePoint.z + outer.z * OUTER_OFFSET};
+                    const Vec3 wantTop{facePoint.x - outer.x * INNER_OFFSET, top,
+                                       facePoint.z - outer.z * INNER_OFFSET};
+                    Vec3 pBottom{}, pTop{};
+                    if (findWalkHeight(chf, wantTop, top - 0.30f, top + 0.30f, top, &pTop) &&
+                        findWalkHeight(chf, wantBottom, pTop.y - params.climbMaxHeight,
+                                       pTop.y - params.climbMinHeight, bottom, &pBottom)) {
+                        const float dy = pTop.y - pBottom.y;
+                        const float flat = std::hypot(pTop.x - pBottom.x, pTop.z - pBottom.z);
+                        if (dy >= params.climbMinHeight && dy <= params.climbMaxHeight && flat <= 1.8f) {
+                            const bool upClear = segmentClearOfBlocks(
+                                {pBottom.x, pBottom.y + 0.35f, pBottom.z}, {pBottom.x, pTop.y + 1.60f, pBottom.z},
+                                blocks, poses);
+                            const bool overEdgeLow = segmentClearOfBlocks(
+                                {pBottom.x, pTop.y + 0.35f, pBottom.z}, {pTop.x, pTop.y + 0.35f, pTop.z},
+                                blocks, poses);
+                            const bool overEdgeHigh = segmentClearOfBlocks(
+                                {pBottom.x, pTop.y + 1.55f, pBottom.z}, {pTop.x, pTop.y + 1.55f, pTop.z},
+                                blocks, poses);
+                            if (upClear && overEdgeLow && overEdgeHigh && !duplicate(pBottom, pTop)) {
+                                const Vec3 wallPoint{facePoint.x + outer.x * 0.30f, pBottom.y,
+                                                     facePoint.z + outer.z * 0.30f};
+                                links.push_back({pBottom, pTop, wallPoint, pTop.y, false});
                             }
                         }
                     }
                 }
 
-                // --- Typ B: Hüfthohes Hindernis (Betonsperre, niedrige Kiste/Mauer) in einem Zug übersteigen ---
-                if ((ni == 0 || ni == 2) && block.groesse.y >= masse.kletterMinHoehe && block.groesse.y <= 1.35f &&
-                    2.0f * halbNormal >= 0.15f && 2.0f * halbNormal <= 1.50f) {
-                    const Vec3 gegenPunkt = transformierePunkt(lage, nl * (-halbNormal) + entlangLokal * t);
-                    const Vec3 wunschA{flaechenPunkt.x + aussen.x * AUSSEN_ABSTAND, unten,
-                                       flaechenPunkt.z + aussen.z * AUSSEN_ABSTAND};
-                    const Vec3 wunschB{gegenPunkt.x - aussen.x * AUSSEN_ABSTAND, unten,
-                                       gegenPunkt.z - aussen.z * AUSSEN_ABSTAND};
+                // --- Type B: Vault over waist-high obstacle (concrete barrier, low crate/wall) in one motion ---
+                if ((ni == 0 || ni == 2) && block.size.y >= params.climbMinHeight && block.size.y <= 1.35f &&
+                    2.0f * halfNormal >= 0.15f && 2.0f * halfNormal <= 1.50f) {
+                    const Vec3 oppPoint = transformPoint(pose, nl * (-halfNormal) + alongLocal * t);
+                    const Vec3 wantA{facePoint.x + outer.x * OUTER_OFFSET, bottom,
+                                     facePoint.z + outer.z * OUTER_OFFSET};
+                    const Vec3 wantB{oppPoint.x - outer.x * OUTER_OFFSET, bottom,
+                                     oppPoint.z - outer.z * OUTER_OFFSET};
                     Vec3 pA{}, pB{};
-                    if (findeLaufHoehe(chf, wunschA, oben - 1.45f, oben - 0.40f, unten, &pA) &&
-                        findeLaufHoehe(chf, wunschB, oben - 1.45f, oben - 0.40f, unten, &pB)) {
-                        const float maxDy = oben - std::min(pA.y, pB.y);
-                        const float minDy = oben - std::max(pA.y, pB.y);
-                        const float flach = std::hypot(pB.x - pA.x, pB.z - pA.z);
-                        if (maxDy >= masse.kletterMinHoehe && maxDy <= 1.45f && minDy >= 0.40f && flach <= 2.85f) {
-                            const bool freiA = streckeFreiVonBloecken(
-                                {pA.x, pA.y + 0.35f, pA.z}, {pA.x, oben + 1.60f, pA.z}, bloecke, lagen);
-                            const bool freiB = streckeFreiVonBloecken(
-                                {pB.x, pB.y + 0.35f, pB.z}, {pB.x, oben + 1.60f, pB.z}, bloecke, lagen);
-                            const bool freiUeberTief = streckeFreiVonBloecken(
-                                {pA.x, oben + 0.25f, pA.z}, {pB.x, oben + 0.25f, pB.z}, bloecke, lagen);
-                            const bool freiUeberHoch = streckeFreiVonBloecken(
-                                {pA.x, oben + 1.55f, pA.z}, {pB.x, oben + 1.55f, pB.z}, bloecke, lagen);
-                            if (freiA && freiB && freiUeberTief && freiUeberHoch && !doppelt(pA, pB)) {
-                                links.push_back({pA, pB, mische(pA, pB, 0.5f), oben, true});
+                    if (findWalkHeight(chf, wantA, top - 1.45f, top - 0.40f, bottom, &pA) &&
+                        findWalkHeight(chf, wantB, top - 1.45f, top - 0.40f, bottom, &pB)) {
+                        const float maxDy = top - std::min(pA.y, pB.y);
+                        const float minDy = top - std::max(pA.y, pB.y);
+                        const float flat = std::hypot(pB.x - pA.x, pB.z - pA.z);
+                        if (maxDy >= params.climbMinHeight && maxDy <= 1.45f && minDy >= 0.40f && flat <= 2.85f) {
+                            const bool clearA = segmentClearOfBlocks(
+                                {pA.x, pA.y + 0.35f, pA.z}, {pA.x, top + 1.60f, pA.z}, blocks, poses);
+                            const bool clearB = segmentClearOfBlocks(
+                                {pB.x, pB.y + 0.35f, pB.z}, {pB.x, top + 1.60f, pB.z}, blocks, poses);
+                            const bool clearOverLow = segmentClearOfBlocks(
+                                {pA.x, top + 0.25f, pA.z}, {pB.x, top + 0.25f, pB.z}, blocks, poses);
+                            const bool clearOverHigh = segmentClearOfBlocks(
+                                {pA.x, top + 1.55f, pA.z}, {pB.x, top + 1.55f, pB.z}, blocks, poses);
+                            if (clearA && clearB && clearOverLow && clearOverHigh && !duplicate(pA, pB)) {
+                                links.push_back({pA, pB, lerp(pA, pB, 0.5f), top, true});
                             }
                         }
                     }
@@ -269,264 +266,256 @@ void erzeugeKletterLinks(const std::vector<Block>& bloecke, const rcCompactHeigh
 
 } // namespace
 
-struct Navigation::Innen {
-    std::unique_ptr<dtNavMesh, NavMeshLoeschen> netz;
-    std::unique_ptr<dtNavMeshQuery, QueryLoeschen> anfrage;
-    std::unique_ptr<dtCrowd, CrowdLoeschen> menge;
+struct Navigation::Impl {
+    std::unique_ptr<dtNavMesh, NavMeshDeleter> mesh;
+    std::unique_ptr<dtNavMeshQuery, QueryDeleter> query;
+    std::unique_ptr<dtCrowd, CrowdDeleter> crowd;
     dtQueryFilter filter;
-    dtQueryFilter filterDraussen;         // wie filter, aber ohne Flächenstücke in Gebäuden
-    dtQueryFilter filterKlettern;         // wie filter, erlaubt aber zusätzlich FLAG_KLETTERN
-    dtQueryFilter filterKletternDraussen; // draußen + FLAG_KLETTERN
-    NavMasse masse;
-    int flaechen = 0;
-    std::vector<KletterLink> kletterLinks;
-    static constexpr int MAX_HINDERNISSE = 10;
-    int hindernisse[MAX_HINDERNISSE] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1}; // Läufer, die Spieler darstellen
-    bool aktiv[MAX_LAEUFER] = {};
-    float stau[MAX_LAEUFER] = {}; // so lange kommt der Läufer trotz Ziel nicht voran (Sekunden)
-    float stauOrt[MAX_LAEUFER][3] = {}; // Mitte des Kreises, den er dabei nicht verlassen hat
-    float planZiel[MAX_LAEUFER][3] = {}; // Ziel bei der letzten vollen Wegsuche
-    KletterZustand klettern[MAX_LAEUFER] = {};
-    int naechsteSeite = 0;        // wechselt ab, wenn beide Seiten gleich oft gemieden werden
+    dtQueryFilter filterOutdoors;      // like filter, but excludes building interiors
+    dtQueryFilter filterClimb;         // like filter, also allows FLAG_CLIMB
+    dtQueryFilter filterClimbOutdoors; // outdoors + FLAG_CLIMB
+    NavParams params;
+    int polys = 0;
+    std::vector<NavClimbLink> climbLinks;
+    static constexpr int MAX_OBSTACLES = 10;
+    int obstacles[MAX_OBSTACLES] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1}; // agents representing players
+    bool active[MAX_AGENTS] = {};
+    float jam[MAX_AGENTS] = {};           // seconds agent has been stuck despite having a target
+    float jamPos[MAX_AGENTS][3] = {};     // center of circle the agent hasn't left
+    float planTarget[MAX_AGENTS][3] = {}; // target at last full path search
+    ClimbState climbs[MAX_AGENTS] = {};
+    int nextSide = 0;                     // alternates when both sides are avoided equally
 
-    bool istHindernis(int nummer) const {
-        for (int h : hindernisse) {
-            if (h == nummer) return true;
+    bool isObstacle(int id) const {
+        for (int o : obstacles) {
+            if (o == id) return true;
         }
         return false;
     }
 
-    // Ist die Lauffläche an dieser Stelle schmal (Wände auf zwei gegenüberliegenden Seiten)?
-    bool engBei(dtPolyRef ref, const float* ort) const {
-        if (!anfrage || ref == 0) return false;
-        float abstand = 0.0f, wandOrt[3] = {ort[0], ort[1], ort[2]}, normale[3] = {0.0f, 0.0f, 0.0f};
-        if (dtStatusFailed(anfrage->findDistanceToWall(ref, ort, ENG_BREITE, &filter, &abstand, wandOrt, normale))) {
+    // Is the walkable surface narrow here (walls on two opposite sides)?
+    bool tightAt(dtPolyRef ref, const float* pos) const {
+        if (!query || ref == 0) return false;
+        float dist = 0.0f, wallPos[3] = {pos[0], pos[1], pos[2]}, normal[3] = {0.0f, 0.0f, 0.0f};
+        if (dtStatusFailed(query->findDistanceToWall(ref, pos, TIGHT_WIDTH, &filter, &dist, wallPos, normal))) {
             return false;
         }
-        if (abstand >= ENG_BREITE - 0.01f) return false; // weit und breit keine Wand
-        if (abstand < 0.01f) return true;                // steht direkt an der Kante: sicherheitshalber eng
-        // Von der nächsten Wand weg schauen: Kommt gleich wieder eine Wand, ist es ein schmaler Durchgang.
-        const float weite = ENG_BREITE - abstand;
-        const float ende[3] = {ort[0] + normale[0] * weite, ort[1], ort[2] + normale[2] * weite};
+        if (dist >= TIGHT_WIDTH - 0.01f) return false; // no wall nearby
+        if (dist < 0.01f) return true;                 // right at the edge: treat as tight
+        const float reach = TIGHT_WIDTH - dist;
+        const float end[3] = {pos[0] + normal[0] * reach, pos[1], pos[2] + normal[2] * reach};
         float t = 0.0f, n[3];
-        dtPolyRef polys[16];
-        int anzahl = 0;
-        if (dtStatusFailed(anfrage->raycast(ref, ort, ende, &filter, &t, n, polys, &anzahl, 16))) return false;
+        dtPolyRef rayPolys[16];
+        int count = 0;
+        if (dtStatusFailed(query->raycast(ref, pos, end, &filter, &t, n, rayPolys, &count, 16))) return false;
         return t < 1.0f;
     }
 
-    dtPolyRef findeMitFilter(Vec3 ort, float weite, float* punkt, const dtQueryFilter* f) const {
-        if (!anfrage || !f) return 0;
-        const float halb[3] = {weite, SUCH_HOEHE, weite};
-        float mitte[3];
-        alsFeld(ort, mitte);
+    dtPolyRef findWithFilter(Vec3 pos, float range, float* point, const dtQueryFilter* f) const {
+        if (!query || !f) return 0;
+        const float half[3] = {range, SEARCH_HEIGHT, range};
+        float center[3];
+        toArray(pos, center);
         dtPolyRef ref = 0;
-        if (dtStatusFailed(anfrage->findNearestPoly(mitte, halb, f, &ref, punkt)) || ref == 0) return 0;
+        if (dtStatusFailed(query->findNearestPoly(center, half, f, &ref, point)) || ref == 0) return 0;
         return ref;
     }
 
-    dtPolyRef finde(Vec3 ort, float weite, float* punkt, bool draussen = false, bool mitKlettern = false) const {
-        const dtQueryFilter* f = mitKlettern ? (draussen ? &filterKletternDraussen : &filterKlettern)
-                                             : (draussen ? &filterDraussen : &filter);
-        return findeMitFilter(ort, weite, punkt, f);
+    dtPolyRef find(Vec3 pos, float range, float* point, bool outdoors = false, bool withClimbing = false) const {
+        const dtQueryFilter* f = withClimbing ? (outdoors ? &filterClimbOutdoors : &filterClimb)
+                                              : (outdoors ? &filterOutdoors : &filter);
+        return findWithFilter(pos, range, point, f);
     }
 
-    // Beginnt für Läufer `n` einen flüssigen Klettervorgang über die Off-Mesh-Verbindung `offMeshRef`.
-    bool starteKlettern(int n, dtCrowdAgent* a, dtPolyRef offMeshRef) {
+    // Starts a smooth climb over off-mesh connection `offMeshRef` for agent `n`.
+    bool startClimb(int n, dtCrowdAgent* a, dtPolyRef offMeshRef) {
         dtPolyRef refs[2] = {};
         float startPos[3] = {}, endPos[3] = {};
-        if (!a->corridor.moveOverOffmeshConnection(offMeshRef, refs, startPos, endPos, anfrage.get())) return false;
-        KletterZustand& kl = klettern[n];
-        kl.aktiv = true;
-        kl.von = alsVec(a->npos);
-        kl.nach = alsVec(endPos);
-        // Wichtig: moveOverOffmeshConnection liefert in refs[1] das Off-Mesh-Poly selbst und schiebt
-        // m_path[0] (getFirstPoly) auf das echte Ziel-Flächenstück am Ende der Verbindung!
-        const dtPolyRef zielPoly = a->corridor.getFirstPoly();
-        kl.endRef = (zielPoly != 0 && netz->getOffMeshConnectionByRef(zielPoly) == nullptr) ? zielPoly : 0;
-        kl.hatteZiel = a->targetState == DT_CROWDAGENT_TARGET_VALID ||
+        if (!a->corridor.moveOverOffmeshConnection(offMeshRef, refs, startPos, endPos, query.get())) return false;
+        ClimbState& cl = climbs[n];
+        cl.active = true;
+        cl.from = toVec(a->npos);
+        cl.to = toVec(endPos);
+        const dtPolyRef targetPoly = a->corridor.getFirstPoly();
+        cl.endRef = (targetPoly != 0 && mesh->getOffMeshConnectionByRef(targetPoly) == nullptr) ? targetPoly : 0;
+        cl.hadTarget = a->targetState == DT_CROWDAGENT_TARGET_VALID ||
                        a->targetState == DT_CROWDAGENT_TARGET_REQUESTING ||
                        a->targetState == DT_CROWDAGENT_TARGET_WAITING_FOR_QUEUE ||
                        a->targetState == DT_CROWDAGENT_TARGET_WAITING_FOR_PATH;
-        if (kl.hatteZiel) kl.ziel = alsVec(a->targetPos);
-        kl.zeit = 0.0f;
-        kl.uebersteigen = false;
-        kl.kantenHoehe = std::max(kl.von.y, kl.nach.y);
-        kl.wand = mische(kl.von, kl.nach, 0.45f);
-        if (const dtOffMeshConnection* con = netz->getOffMeshConnectionByRef(offMeshRef)) {
-            if (con->userId < kletterLinks.size()) {
-                const KletterLink& link = kletterLinks[con->userId];
-                kl.uebersteigen = link.uebersteigen;
-                kl.kantenHoehe = link.kantenHoehe;
-                kl.wand = link.wand;
+        if (cl.hadTarget) cl.target = toVec(a->targetPos);
+        cl.time = 0.0f;
+        cl.vault = false;
+        cl.edgeHeight = std::max(cl.from.y, cl.to.y);
+        cl.wall = lerp(cl.from, cl.to, 0.45f);
+        if (const dtOffMeshConnection* con = mesh->getOffMeshConnectionByRef(offMeshRef)) {
+            if (con->userId < climbLinks.size()) {
+                const NavClimbLink& link = climbLinks[con->userId];
+                cl.vault = link.vault;
+                cl.edgeHeight = link.edgeHeight;
+                cl.wall = link.wall;
             }
         }
-        const float dy = kl.nach.y - kl.von.y;
-        kl.hoch = kl.uebersteigen || dy > 0.15f;
-        const float flach = std::hypot(kl.nach.x - kl.von.x, kl.nach.z - kl.von.z);
-        if (kl.uebersteigen) {
-            const float hub = std::max(kl.kantenHoehe - std::min(kl.von.y, kl.nach.y), 0.5f);
-            kl.dauer = std::clamp(0.42f + 0.18f * hub + 0.10f * flach, 0.50f, 0.95f);
-        } else if (kl.hoch) {
-            kl.dauer = std::clamp(0.32f + 0.28f * dy + 0.08f * flach, 0.50f, 1.35f);
+        const float dy = cl.to.y - cl.from.y;
+        cl.up = cl.vault || dy > 0.15f;
+        const float flat = std::hypot(cl.to.x - cl.from.x, cl.to.z - cl.from.z);
+        if (cl.vault) {
+            const float lift = std::max(cl.edgeHeight - std::min(cl.from.y, cl.to.y), 0.5f);
+            cl.duration = std::clamp(0.42f + 0.18f * lift + 0.10f * flat, 0.50f, 0.95f);
+        } else if (cl.up) {
+            cl.duration = std::clamp(0.32f + 0.28f * dy + 0.08f * flat, 0.50f, 1.35f);
         } else {
-            kl.dauer = std::clamp(0.28f + 0.11f * std::fabs(dy) + 0.08f * flach, 0.35f, 0.72f);
+            cl.duration = std::clamp(0.28f + 0.11f * std::fabs(dy) + 0.08f * flat, 0.35f, 0.72f);
         }
-        const float dxWand = kl.nach.x - kl.wand.x;
-        const float dzWand = kl.nach.z - kl.wand.z;
-        if (!kl.uebersteigen && kl.hoch && std::hypot(dxWand, dzWand) > 0.05f) {
-            kl.richtung = std::atan2(dxWand, dzWand);
-        } else if (flach > 1.0e-3f) {
-            kl.richtung = std::atan2(kl.nach.x - kl.von.x, kl.nach.z - kl.von.z);
+        const float dxWall = cl.to.x - cl.wall.x;
+        const float dzWall = cl.to.z - cl.wall.z;
+        if (!cl.vault && cl.up && std::hypot(dxWall, dzWall) > 0.05f) {
+            cl.direction = std::atan2(dxWall, dzWall);
+        } else if (flat > 1.0e-3f) {
+            cl.direction = std::atan2(cl.to.x - cl.from.x, cl.to.z - cl.from.z);
         }
-        // Crowd-Agent während des Kletterns ruhen lassen (keine Detour-Standard-Teleport-Animation).
+        // Pause crowd agent during climb (avoid Detour's default teleport animation).
         a->state = DT_CROWDAGENT_STATE_INVALID;
         a->ncorners = 0;
         a->nneis = 0;
         dtVset(a->vel, 0.0f, 0.0f, 0.0f);
         dtVset(a->dvel, 0.0f, 0.0f, 0.0f);
         dtVset(a->nvel, 0.0f, 0.0f, 0.0f);
-        stau[n] = 0.0f;
+        jam[n] = 0.0f;
         return true;
     }
 
-    // Rechnet Position und Tempo während des Kletterns (eng an der Wand hoch, dann über die Kante – kein Schweben/Clipping).
-    Vec3 berechneKletterOrt(const KletterZustand& kl, float t) const {
+    // Computes agent position during a climb (up close to the wall, then over the edge).
+    Vec3 computeClimbPos(const ClimbState& cl, float t) const {
         t = std::clamp(t, 0.0f, 1.0f);
-        if (kl.uebersteigen) {
-            const Vec3 mitte = mische(kl.von, kl.nach, 0.5f);
-            const float gipfelY = kl.kantenHoehe + 0.05f;
+        if (cl.vault) {
+            const Vec3 mid = lerp(cl.from, cl.to, 0.5f);
+            const float peakY = cl.edgeHeight + 0.05f;
             if (t < 0.5f) {
                 const float u = t / 0.5f;
-                const float hoch = sanft(u / 0.85f);
-                const float weit = sanft(u);
-                return {mische(kl.von.x, mitte.x, weit), mische(kl.von.y, gipfelY, hoch), mische(kl.von.z, mitte.z, weit)};
+                const float up = smoothstep(u / 0.85f);
+                const float across = smoothstep(u);
+                return {lerp(cl.from.x, mid.x, across), lerp(cl.from.y, peakY, up), lerp(cl.from.z, mid.z, across)};
             }
             const float u = (t - 0.5f) / 0.5f;
-            const float weit = sanft(u);
-            const float runter = sanft(std::max(0.0f, (u - 0.15f) / 0.85f));
-            return {mische(mitte.x, kl.nach.x, weit), mische(gipfelY, kl.nach.y, runter), mische(mitte.z, kl.nach.z, weit)};
+            const float across = smoothstep(u);
+            const float down = smoothstep(std::max(0.0f, (u - 0.15f) / 0.85f));
+            return {lerp(mid.x, cl.to.x, across), lerp(peakY, cl.to.y, down), lerp(mid.z, cl.to.z, across)};
         }
-        if (kl.hoch) {
-            // Phase 1 (0..0.24): direkt an die Wand herantreten; Phase 2 (0.10..0.76): eng an der Wand hochziehen;
-            // Phase 3 (0.72..1.00): sauber über die Oberkante aufs Containerdach schwingen.
-            const float anWand = sanft(t / 0.24f);
-            const float ueberKante = sanft((t - 0.72f) / 0.28f);
-            const float x = mische(mische(kl.von.x, kl.wand.x, anWand), kl.nach.x, ueberKante);
-            const float z = mische(mische(kl.von.z, kl.wand.z, anWand), kl.nach.z, ueberKante);
-            const float hochWand = sanft((t - 0.08f) / 0.70f);
-            const float hochEnde = sanft((t - 0.72f) / 0.28f);
-            const float yWand = std::max(kl.von.y, kl.nach.y - 0.18f);
-            const float y = mische(mische(kl.von.y, yWand, hochWand), kl.nach.y, hochEnde);
+        if (cl.up) {
+            const float toWall = smoothstep(t / 0.24f);
+            const float overEdge = smoothstep((t - 0.72f) / 0.28f);
+            const float x = lerp(lerp(cl.from.x, cl.wall.x, toWall), cl.to.x, overEdge);
+            const float z = lerp(lerp(cl.from.z, cl.wall.z, toWall), cl.to.z, overEdge);
+            const float upWall = smoothstep((t - 0.08f) / 0.70f);
+            const float upEnd = smoothstep((t - 0.72f) / 0.28f);
+            const float yWall = std::max(cl.from.y, cl.to.y - 0.18f);
+            const float y = lerp(lerp(cl.from.y, yWall, upWall), cl.to.y, upEnd);
             return {x, y, z};
         }
-        // Herunterklettern / Abspringen: erst über die Kante (0..0.38), dann eng an der Wand nach unten (0.30..1.0).
-        const float anKante = sanft(t / 0.38f);
-        const float ab = sanft((t - 0.38f) / 0.62f);
-        const float runter = sanft((t - 0.30f) / 0.70f);
-        return {mische(mische(kl.von.x, kl.wand.x, anKante), kl.nach.x, ab),
-                mische(kl.von.y, kl.nach.y, runter),
-                mische(mische(kl.von.z, kl.wand.z, anKante), kl.nach.z, ab)};
+        const float toEdge = smoothstep(t / 0.38f);
+        const float off = smoothstep((t - 0.38f) / 0.62f);
+        const float down = smoothstep((t - 0.30f) / 0.70f);
+        return {lerp(lerp(cl.from.x, cl.wall.x, toEdge), cl.to.x, off),
+                lerp(cl.from.y, cl.to.y, down),
+                lerp(lerp(cl.from.z, cl.wall.z, toEdge), cl.to.z, off)};
     }
 };
 
-Navigation::Navigation() : innen_(std::make_unique<Innen>()) {
-    innen_->filter.setIncludeFlags(FLAG_BEGEHBAR);
-    innen_->filter.setExcludeFlags(FLAG_KLETTERN);
-    innen_->filterDraussen.setIncludeFlags(FLAG_BEGEHBAR);
-    innen_->filterDraussen.setExcludeFlags(FLAG_GEBAEUDE | FLAG_KLETTERN);
-    innen_->filterKlettern.setIncludeFlags(FLAG_BEGEHBAR | FLAG_KLETTERN);
-    innen_->filterKlettern.setExcludeFlags(0);
-    innen_->filterKlettern.setAreaCost(FLAECHE_KLETTERN, KOSTEN_KLETTERN);
-    innen_->filterKlettern.setAreaCost(FLAECHE_UEBERSTEIGEN, KOSTEN_UEBERSTEIGEN);
-    innen_->filterKletternDraussen.setIncludeFlags(FLAG_BEGEHBAR | FLAG_KLETTERN);
-    innen_->filterKletternDraussen.setExcludeFlags(FLAG_GEBAEUDE);
-    innen_->filterKletternDraussen.setAreaCost(FLAECHE_KLETTERN, KOSTEN_KLETTERN);
-    innen_->filterKletternDraussen.setAreaCost(FLAECHE_UEBERSTEIGEN, KOSTEN_UEBERSTEIGEN);
+Navigation::Navigation() : impl_(std::make_unique<Impl>()) {
+    impl_->filter.setIncludeFlags(FLAG_WALKABLE);
+    impl_->filter.setExcludeFlags(FLAG_CLIMB);
+    impl_->filterOutdoors.setIncludeFlags(FLAG_WALKABLE);
+    impl_->filterOutdoors.setExcludeFlags(FLAG_BUILDING | FLAG_CLIMB);
+    impl_->filterClimb.setIncludeFlags(FLAG_WALKABLE | FLAG_CLIMB);
+    impl_->filterClimb.setExcludeFlags(0);
+    impl_->filterClimb.setAreaCost(AREA_CLIMB, COST_CLIMB);
+    impl_->filterClimb.setAreaCost(AREA_VAULT, COST_VAULT);
+    impl_->filterClimbOutdoors.setIncludeFlags(FLAG_WALKABLE | FLAG_CLIMB);
+    impl_->filterClimbOutdoors.setExcludeFlags(FLAG_BUILDING);
+    impl_->filterClimbOutdoors.setAreaCost(AREA_CLIMB, COST_CLIMB);
+    impl_->filterClimbOutdoors.setAreaCost(AREA_VAULT, COST_VAULT);
 }
 
 Navigation::~Navigation() = default;
 
-bool Navigation::bereit() const {
-    return innen_->netz != nullptr;
+bool Navigation::ready() const {
+    return impl_->mesh != nullptr;
 }
 
-int Navigation::flaechen() const {
-    return innen_->flaechen;
+int Navigation::polyCount() const {
+    return impl_->polys;
 }
 
-int Navigation::kletterLinks() const {
-    return static_cast<int>(innen_->kletterLinks.size());
+int Navigation::climbLinkCount() const {
+    return static_cast<int>(impl_->climbLinks.size());
 }
 
-bool Navigation::baue(const std::vector<Block>& bloecke, const NavMasse& masse, std::string* fehler,
-                      const std::vector<Aufgang>& aufgaenge, const std::vector<Gebaeude>& gebaeude) {
-    Innen& i = *innen_;
-    i.menge.reset();
-    i.anfrage.reset();
-    i.netz.reset();
-    i.flaechen = 0;
-    i.kletterLinks.clear();
-    for (int& h : i.hindernisse) h = -1;
-    std::fill(std::begin(i.aktiv), std::end(i.aktiv), false);
-    std::fill(std::begin(i.stau), std::end(i.stau), 0.0f);
-    for (KletterZustand& kl : i.klettern) kl = KletterZustand{};
-    i.naechsteSeite = 0;
-    i.masse = masse;
-    auto scheitern = [&](const char* text) {
-        if (fehler) *fehler = text;
-        i.menge.reset();
-        i.anfrage.reset();
-        i.netz.reset();
+bool Navigation::build(const std::vector<Block>& blocks, const NavParams& params, std::string* error,
+                       const std::vector<ClimbLink>& stairways, const std::vector<Building>& buildings) {
+    Impl& i = *impl_;
+    i.crowd.reset();
+    i.query.reset();
+    i.mesh.reset();
+    i.polys = 0;
+    i.climbLinks.clear();
+    for (int& o : i.obstacles) o = -1;
+    std::fill(std::begin(i.active), std::end(i.active), false);
+    std::fill(std::begin(i.jam), std::end(i.jam), 0.0f);
+    for (ClimbState& cl : i.climbs) cl = ClimbState{};
+    i.nextSide = 0;
+    i.params = params;
+    auto fail = [&](const char* text) {
+        if (error) *error = text;
+        i.crowd.reset();
+        i.query.reset();
+        i.mesh.reset();
         return false;
     };
 
-    // --- Dreiecke aus allen Quadern (jede Fläche zeigt nach außen) ---------------
-    std::vector<float> punkte;
-    std::vector<int> dreiecke;
-    punkte.reserve(bloecke.size() * 24);
-    dreiecke.reserve(bloecke.size() * 36);
-    // Ecken des Einheitswürfels und seine sechs Seiten (je vier Ecken).
-    const Vec3 ecken[8] = {{-0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, -0.5f}, {-0.5f, 0.5f, -0.5f},
-                           {-0.5f, -0.5f, 0.5f},  {0.5f, -0.5f, 0.5f},  {0.5f, 0.5f, 0.5f},  {-0.5f, 0.5f, 0.5f}};
-    const int seiten[6][4] = {{0, 1, 2, 3}, {5, 4, 7, 6}, {4, 0, 3, 7}, {1, 5, 6, 2}, {3, 2, 6, 7}, {4, 5, 1, 0}};
-    for (const Block& block : bloecke) {
-        const Mat4 lage = block.lage();
-        const Vec3 mitte = transformierePunkt(lage, {0.0f, 0.0f, 0.0f});
-        const int basis = static_cast<int>(punkte.size() / 3);
-        Vec3 welt[8];
+    // --- Triangles from all boxes (every face points outward) ---
+    std::vector<float> verts;
+    std::vector<int> tris;
+    verts.reserve(blocks.size() * 24);
+    tris.reserve(blocks.size() * 36);
+    const Vec3 corners[8] = {{-0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, -0.5f}, {-0.5f, 0.5f, -0.5f},
+                             {-0.5f, -0.5f, 0.5f},  {0.5f, -0.5f, 0.5f},  {0.5f, 0.5f, 0.5f},  {-0.5f, 0.5f, 0.5f}};
+    const int faces[6][4] = {{0, 1, 2, 3}, {5, 4, 7, 6}, {4, 0, 3, 7}, {1, 5, 6, 2}, {3, 2, 6, 7}, {4, 5, 1, 0}};
+    for (const Block& block : blocks) {
+        const Mat4 pose = block.modelMatrix();
+        const Vec3 center = transformPoint(pose, {0.0f, 0.0f, 0.0f});
+        const int base = static_cast<int>(verts.size() / 3);
+        Vec3 world[8];
         for (int e = 0; e < 8; ++e) {
-            welt[e] = transformierePunkt(lage, ecken[e]);
-            punkte.push_back(welt[e].x);
-            punkte.push_back(welt[e].y);
-            punkte.push_back(welt[e].z);
+            world[e] = transformPoint(pose, corners[e]);
+            verts.push_back(world[e].x);
+            verts.push_back(world[e].y);
+            verts.push_back(world[e].z);
         }
-        for (const auto& seite : seiten) {
-            const Vec3 a = welt[seite[0]], b = welt[seite[1]], c = welt[seite[2]], d = welt[seite[3]];
-            const Vec3 aussen = (a + b + c + d) * 0.25f - mitte;
-            // Recast sieht eine Fläche als begehbar an, wenn (b-a) x (c-a) nach oben zeigt.
-            const bool umdrehen = skalar(kreuz(b - a, c - a), aussen) < 0.0f;
-            const int q[4] = {seite[0], seite[1], seite[2], seite[3]};
+        for (const auto& face : faces) {
+            const Vec3 a = world[face[0]], b = world[face[1]], c = world[face[2]], d = world[face[3]];
+            const Vec3 outward = (a + b + c + d) * 0.25f - center;
+            const bool flip = dot(cross(b - a, c - a), outward) < 0.0f;
+            const int q[4] = {face[0], face[1], face[2], face[3]};
             const int t[2][3] = {{q[0], q[1], q[2]}, {q[0], q[2], q[3]}};
             for (const auto& tri : t) {
-                dreiecke.push_back(basis + tri[0]);
-                dreiecke.push_back(basis + (umdrehen ? tri[2] : tri[1]));
-                dreiecke.push_back(basis + (umdrehen ? tri[1] : tri[2]));
+                tris.push_back(base + tri[0]);
+                tris.push_back(base + (flip ? tri[2] : tri[1]));
+                tris.push_back(base + (flip ? tri[1] : tri[2]));
             }
         }
     }
-    const int punktAnzahl = static_cast<int>(punkte.size() / 3);
-    const int dreieckAnzahl = static_cast<int>(dreiecke.size() / 3);
-    if (dreieckAnzahl == 0) return scheitern("Die Map hat keine Quader.");
+    const int vertCount = static_cast<int>(verts.size() / 3);
+    const int triCount = static_cast<int>(tris.size() / 3);
+    if (triCount == 0) return fail("The map has no blocks.");
 
-    // --- Recast: Lauffläche berechnen -------------------------------------------
+    // --- Recast: build walkable surface ---
     rcConfig cfg{};
-    cfg.cs = masse.radius >= 1.2f ? 0.25f : 0.2f; // Zellgröße waagerecht
-    cfg.ch = masse.radius >= 1.2f ? 0.2f : 0.1f;  // Zellgröße senkrecht
-    cfg.walkableSlopeAngle = masse.neigungGrad;
-    cfg.walkableHeight = static_cast<int>(std::ceil(masse.hoehe / cfg.ch));
-    cfg.walkableClimb = static_cast<int>(std::floor(masse.stufe / cfg.ch));
-    cfg.walkableRadius = static_cast<int>(std::ceil(masse.radius / cfg.cs));
+    cfg.cs = params.radius >= 1.2f ? 0.25f : 0.2f;
+    cfg.ch = params.radius >= 1.2f ? 0.2f : 0.1f;
+    cfg.walkableSlopeAngle = params.maxSlopeDeg;
+    cfg.walkableHeight = static_cast<int>(std::ceil(params.height / cfg.ch));
+    cfg.walkableClimb = static_cast<int>(std::floor(params.stepHeight / cfg.ch));
+    cfg.walkableRadius = static_cast<int>(std::ceil(params.radius / cfg.cs));
     cfg.maxEdgeLen = static_cast<int>(12.0f / cfg.cs);
     cfg.maxSimplificationError = 1.3f;
     cfg.minRegionArea = 6 * 6;
@@ -534,99 +523,96 @@ bool Navigation::baue(const std::vector<Block>& bloecke, const NavMasse& masse, 
     cfg.maxVertsPerPoly = 6;
     cfg.detailSampleDist = 6.0f * cfg.cs;
     cfg.detailSampleMaxError = 1.0f * cfg.ch;
-    rcCalcBounds(punkte.data(), punktAnzahl, cfg.bmin, cfg.bmax);
+    rcCalcBounds(verts.data(), vertCount, cfg.bmin, cfg.bmax);
     rcCalcGridSize(cfg.bmin, cfg.bmax, cfg.cs, &cfg.width, &cfg.height);
 
-    StillerKontext ktx;
-    rcHeightfield* feld = rcAllocHeightfield();
-    rcCompactHeightfield* kompakt = rcAllocCompactHeightfield();
-    rcContourSet* umrisse = rcAllocContourSet();
-    rcPolyMesh* flaechen = rcAllocPolyMesh();
-    rcPolyMeshDetail* feinheit = rcAllocPolyMeshDetail();
-    auto aufraeumen = [&]() {
-        rcFreeHeightField(feld);
-        rcFreeCompactHeightfield(kompakt);
-        rcFreeContourSet(umrisse);
-        rcFreePolyMesh(flaechen);
-        rcFreePolyMeshDetail(feinheit);
+    SilentContext ctx;
+    rcHeightfield* hf = rcAllocHeightfield();
+    rcCompactHeightfield* chf = rcAllocCompactHeightfield();
+    rcContourSet* cset = rcAllocContourSet();
+    rcPolyMesh* pmesh = rcAllocPolyMesh();
+    rcPolyMeshDetail* dmesh = rcAllocPolyMeshDetail();
+    auto cleanup = [&]() {
+        rcFreeHeightField(hf);
+        rcFreeCompactHeightfield(chf);
+        rcFreeContourSet(cset);
+        rcFreePolyMesh(pmesh);
+        rcFreePolyMeshDetail(dmesh);
     };
-    std::vector<unsigned char> bereiche(static_cast<std::size_t>(dreieckAnzahl), 0);
-    bool ok = feld && kompakt && umrisse && flaechen && feinheit &&
-              rcCreateHeightfield(&ktx, *feld, cfg.width, cfg.height, cfg.bmin, cfg.bmax, cfg.cs, cfg.ch);
+    std::vector<unsigned char> areas(static_cast<std::size_t>(triCount), 0);
+    bool ok = hf && chf && cset && pmesh && dmesh &&
+              rcCreateHeightfield(&ctx, *hf, cfg.width, cfg.height, cfg.bmin, cfg.bmax, cfg.cs, cfg.ch);
     if (ok) {
-        rcMarkWalkableTriangles(&ktx, cfg.walkableSlopeAngle, punkte.data(), punktAnzahl, dreiecke.data(),
-                                dreieckAnzahl, bereiche.data());
-        ok = rcRasterizeTriangles(&ktx, punkte.data(), punktAnzahl, dreiecke.data(), bereiche.data(), dreieckAnzahl,
-                                  *feld, cfg.walkableClimb);
+        rcMarkWalkableTriangles(&ctx, cfg.walkableSlopeAngle, verts.data(), vertCount, tris.data(),
+                                triCount, areas.data());
+        ok = rcRasterizeTriangles(&ctx, verts.data(), vertCount, tris.data(), areas.data(), triCount,
+                                  *hf, cfg.walkableClimb);
     }
     if (ok) {
-        rcFilterLowHangingWalkableObstacles(&ktx, cfg.walkableClimb, *feld);
-        rcFilterLedgeSpans(&ktx, cfg.walkableHeight, cfg.walkableClimb, *feld);
-        rcFilterWalkableLowHeightSpans(&ktx, cfg.walkableHeight, *feld);
-        ok = rcBuildCompactHeightfield(&ktx, cfg.walkableHeight, cfg.walkableClimb, *feld, *kompakt) &&
-             rcErodeWalkableArea(&ktx, cfg.walkableRadius, *kompakt);
+        rcFilterLowHangingWalkableObstacles(&ctx, cfg.walkableClimb, *hf);
+        rcFilterLedgeSpans(&ctx, cfg.walkableHeight, cfg.walkableClimb, *hf);
+        rcFilterWalkableLowHeightSpans(&ctx, cfg.walkableHeight, *hf);
+        ok = rcBuildCompactHeightfield(&ctx, cfg.walkableHeight, cfg.walkableClimb, *hf, *chf) &&
+             rcErodeWalkableArea(&ctx, cfg.walkableRadius, *chf);
         if (ok) {
-            // Treppen mit einer zweiten Treppe als Ausweich-Weg bekommen eine eigene Flächen-Art (Seite 1 oder 2).
-            for (const Aufgang& a : aufgaenge) {
-                float von[3], bis[3];
-                alsFeld(a.von, von);
-                alsFeld(a.bis, bis);
-                rcMarkBoxArea(&ktx, von, bis, a.seite == 2 ? FLAECHE_SEITE_2 : FLAECHE_SEITE_1, *kompakt);
+            for (const ClimbLink& s : stairways) {
+                float from[3], to[3];
+                toArray(s.from, from);
+                toArray(s.to, to);
+                rcMarkBoxArea(&ctx, from, to, s.side == 2 ? AREA_SIDE_2 : AREA_SIDE_1, *chf);
             }
         }
-        ok = ok && rcBuildDistanceField(&ktx, *kompakt) &&
-             rcBuildRegions(&ktx, *kompakt, 0, cfg.minRegionArea, cfg.mergeRegionArea) &&
-             rcBuildContours(&ktx, *kompakt, cfg.maxSimplificationError, cfg.maxEdgeLen, *umrisse) &&
-             rcBuildPolyMesh(&ktx, *umrisse, cfg.maxVertsPerPoly, *flaechen) &&
-             rcBuildPolyMeshDetail(&ktx, *flaechen, *kompakt, cfg.detailSampleDist, cfg.detailSampleMaxError,
-                                   *feinheit);
+        ok = ok && rcBuildDistanceField(&ctx, *chf) &&
+             rcBuildRegions(&ctx, *chf, 0, cfg.minRegionArea, cfg.mergeRegionArea) &&
+             rcBuildContours(&ctx, *chf, cfg.maxSimplificationError, cfg.maxEdgeLen, *cset) &&
+             rcBuildPolyMesh(&ctx, *cset, cfg.maxVertsPerPoly, *pmesh) &&
+             rcBuildPolyMeshDetail(&ctx, *pmesh, *chf, cfg.detailSampleDist, cfg.detailSampleMaxError,
+                                   *dmesh);
     }
-    if (!ok || flaechen->npolys == 0) {
-        aufraeumen();
-        return scheitern("Aus der Map ließ sich keine Lauffläche berechnen.");
+    if (!ok || pmesh->npolys == 0) {
+        cleanup();
+        return fail("Could not build walkable navmesh from the map.");
     }
-    for (int p = 0; p < flaechen->npolys; ++p) {
-        flaechen->flags[p] = flaechen->areas[p] != RC_NULL_AREA ? FLAG_BEGEHBAR : 0;
-        if (flaechen->flags[p] == 0 || gebaeude.empty()) continue;
-        // Liegt die Mitte des Flächenstücks im Grundriss eines Gebäudes? Dann ist es für den Sniper gesperrt.
-        // (Nur eine Markierung: Die Lauffläche selbst und die Wege aller anderen bleiben, wie sie sind.)
-        const unsigned short* polyEcken = &flaechen->polys[static_cast<std::size_t>(p) * flaechen->nvp * 2];
-        Vec3 mitte{};
-        int anzahl = 0;
-        for (int e = 0; e < flaechen->nvp && polyEcken[e] != RC_MESH_NULL_IDX; ++e) {
-            const unsigned short* v = &flaechen->verts[static_cast<std::size_t>(polyEcken[e]) * 3];
-            mitte.x += flaechen->bmin[0] + static_cast<float>(v[0]) * flaechen->cs;
-            mitte.z += flaechen->bmin[2] + static_cast<float>(v[2]) * flaechen->cs;
-            ++anzahl;
+    for (int p = 0; p < pmesh->npolys; ++p) {
+        pmesh->flags[p] = pmesh->areas[p] != RC_NULL_AREA ? FLAG_WALKABLE : 0;
+        if (pmesh->flags[p] == 0 || buildings.empty()) continue;
+        const unsigned short* polyVerts = &pmesh->polys[static_cast<std::size_t>(p) * pmesh->nvp * 2];
+        Vec3 center{};
+        int count = 0;
+        for (int e = 0; e < pmesh->nvp && polyVerts[e] != RC_MESH_NULL_IDX; ++e) {
+            const unsigned short* v = &pmesh->verts[static_cast<std::size_t>(polyVerts[e]) * 3];
+            center.x += pmesh->bmin[0] + static_cast<float>(v[0]) * pmesh->cs;
+            center.z += pmesh->bmin[2] + static_cast<float>(v[2]) * pmesh->cs;
+            ++count;
         }
-        if (anzahl == 0) continue;
-        mitte.x /= static_cast<float>(anzahl);
-        mitte.z /= static_cast<float>(anzahl);
-        const float gebRand = masse.radius >= 1.0f ? masse.radius * 0.5f : 0.0f;
-        for (const Gebaeude& geb : gebaeude) {
-            if (mitte.x >= geb.x0 - gebRand && mitte.x <= geb.x1 + gebRand && mitte.z >= geb.z0 - gebRand &&
-                mitte.z <= geb.z1 + gebRand) {
-                flaechen->flags[p] = FLAG_BEGEHBAR | FLAG_GEBAEUDE;
+        if (count == 0) continue;
+        center.x /= static_cast<float>(count);
+        center.z /= static_cast<float>(count);
+        const float bldgMargin = params.radius >= 1.0f ? params.radius * 0.5f : 0.0f;
+        for (const Building& bldg : buildings) {
+            if (center.x >= bldg.x0 - bldgMargin && center.x <= bldg.x1 + bldgMargin &&
+                center.z >= bldg.z0 - bldgMargin && center.z <= bldg.z1 + bldgMargin) {
+                pmesh->flags[p] = FLAG_WALKABLE | FLAG_BUILDING;
             }
         }
     }
 
-    // --- Off-Mesh-Kletterlinks aus Quadern + kompaktem Höhenfeld erzeugen --------
-    erzeugeKletterLinks(bloecke, *kompakt, masse, i.kletterLinks);
+    // --- Off-mesh climb links from blocks + compact heightfield ---
+    generateClimbLinks(blocks, *chf, params, i.climbLinks);
     std::vector<float> offVerts;
     std::vector<float> offRad;
     std::vector<unsigned short> offFlags;
     std::vector<unsigned char> offAreas;
     std::vector<unsigned char> offDir;
     std::vector<unsigned int> offUserId;
-    offVerts.reserve(i.kletterLinks.size() * 6);
-    offRad.reserve(i.kletterLinks.size());
-    offFlags.reserve(i.kletterLinks.size());
-    offAreas.reserve(i.kletterLinks.size());
-    offDir.reserve(i.kletterLinks.size());
-    offUserId.reserve(i.kletterLinks.size());
-    for (std::size_t idx = 0; idx < i.kletterLinks.size(); ++idx) {
-        const KletterLink& link = i.kletterLinks[idx];
+    offVerts.reserve(i.climbLinks.size() * 6);
+    offRad.reserve(i.climbLinks.size());
+    offFlags.reserve(i.climbLinks.size());
+    offAreas.reserve(i.climbLinks.size());
+    offDir.reserve(i.climbLinks.size());
+    offUserId.reserve(i.climbLinks.size());
+    for (std::size_t idx = 0; idx < i.climbLinks.size(); ++idx) {
+        const NavClimbLink& link = i.climbLinks[idx];
         offVerts.push_back(link.a.x);
         offVerts.push_back(link.a.y);
         offVerts.push_back(link.a.z);
@@ -634,666 +620,638 @@ bool Navigation::baue(const std::vector<Block>& bloecke, const NavMasse& masse, 
         offVerts.push_back(link.b.y);
         offVerts.push_back(link.b.z);
         offRad.push_back(0.60f);
-        offFlags.push_back(FLAG_KLETTERN);
-        offAreas.push_back(link.uebersteigen ? FLAECHE_UEBERSTEIGEN : FLAECHE_KLETTERN);
+        offFlags.push_back(FLAG_CLIMB);
+        offAreas.push_back(link.vault ? AREA_VAULT : AREA_CLIMB);
         offDir.push_back(DT_OFFMESH_CON_BIDIR);
         offUserId.push_back(static_cast<unsigned int>(idx));
     }
 
-    // --- Detour: Daten für die Wegsuche ------------------------------------------
+    // --- Detour: navmesh data ---
     dtNavMeshCreateParams p{};
-    p.verts = flaechen->verts;
-    p.vertCount = flaechen->nverts;
-    p.polys = flaechen->polys;
-    p.polyAreas = flaechen->areas;
-    p.polyFlags = flaechen->flags;
-    p.polyCount = flaechen->npolys;
-    p.nvp = flaechen->nvp;
-    p.detailMeshes = feinheit->meshes;
-    p.detailVerts = feinheit->verts;
-    p.detailVertsCount = feinheit->nverts;
-    p.detailTris = feinheit->tris;
-    p.detailTriCount = feinheit->ntris;
-    if (!i.kletterLinks.empty()) {
+    p.verts = pmesh->verts;
+    p.vertCount = pmesh->nverts;
+    p.polys = pmesh->polys;
+    p.polyAreas = pmesh->areas;
+    p.polyFlags = pmesh->flags;
+    p.polyCount = pmesh->npolys;
+    p.nvp = pmesh->nvp;
+    p.detailMeshes = dmesh->meshes;
+    p.detailVerts = dmesh->verts;
+    p.detailVertsCount = dmesh->nverts;
+    p.detailTris = dmesh->tris;
+    p.detailTriCount = dmesh->ntris;
+    if (!i.climbLinks.empty()) {
         p.offMeshConVerts = offVerts.data();
         p.offMeshConRad = offRad.data();
         p.offMeshConFlags = offFlags.data();
         p.offMeshConAreas = offAreas.data();
         p.offMeshConDir = offDir.data();
         p.offMeshConUserID = offUserId.data();
-        p.offMeshConCount = static_cast<int>(i.kletterLinks.size());
+        p.offMeshConCount = static_cast<int>(i.climbLinks.size());
     }
-    p.walkableHeight = masse.hoehe;
-    p.walkableRadius = masse.radius;
-    p.walkableClimb = masse.stufe;
-    rcVcopy(p.bmin, flaechen->bmin);
-    rcVcopy(p.bmax, flaechen->bmax);
+    p.walkableHeight = params.height;
+    p.walkableRadius = params.radius;
+    p.walkableClimb = params.stepHeight;
+    rcVcopy(p.bmin, pmesh->bmin);
+    rcVcopy(p.bmax, pmesh->bmax);
     p.cs = cfg.cs;
     p.ch = cfg.ch;
     p.buildBvTree = true;
-    unsigned char* daten = nullptr;
-    int datenGroesse = 0;
-    ok = dtCreateNavMeshData(&p, &daten, &datenGroesse);
-    i.flaechen = flaechen->npolys;
-    aufraeumen();
-    if (!ok) return scheitern("Die Daten für die Wegsuche ließen sich nicht anlegen.");
+    unsigned char* data = nullptr;
+    int dataSize = 0;
+    ok = dtCreateNavMeshData(&p, &data, &dataSize);
+    i.polys = pmesh->npolys;
+    cleanup();
+    if (!ok) return fail("Failed to create navmesh data.");
 
-    i.netz.reset(dtAllocNavMesh());
-    if (!i.netz || dtStatusFailed(i.netz->init(daten, datenGroesse, DT_TILE_FREE_DATA))) {
-        if (!i.netz) dtFree(daten);
-        return scheitern("Die Wegsuche ließ sich nicht starten.");
+    i.mesh.reset(dtAllocNavMesh());
+    if (!i.mesh || dtStatusFailed(i.mesh->init(data, dataSize, DT_TILE_FREE_DATA))) {
+        if (!i.mesh) dtFree(data);
+        return fail("Failed to initialize navmesh.");
     }
-    i.anfrage.reset(dtAllocNavMeshQuery());
-    if (!i.anfrage || dtStatusFailed(i.anfrage->init(i.netz.get(), 4096))) {
-        return scheitern("Die Wegsuche ließ sich nicht starten.");
+    i.query.reset(dtAllocNavMeshQuery());
+    if (!i.query || dtStatusFailed(i.query->init(i.mesh.get(), 4096))) {
+        return fail("Failed to initialize navmesh query.");
     }
-    i.menge.reset(dtAllocCrowd());
-    const float maxAgentRadius = std::max(0.6f, masse.radius + 0.1f);
-    if (!i.menge || !i.menge->init(MAX_LAEUFER, maxAgentRadius, i.netz.get())) {
-        return scheitern("Die Läufer ließen sich nicht anlegen.");
+    i.crowd.reset(dtAllocCrowd());
+    const float maxAgentRadius = std::max(0.6f, params.radius + 0.1f);
+    if (!i.crowd || !i.crowd->init(MAX_AGENTS, maxAgentRadius, i.mesh.get())) {
+        return fail("Failed to initialize crowd.");
     }
-    // Ausweichen: mittlere Qualität (wie im Beispiel der Bibliothek).
-    dtObstacleAvoidanceParams ausweichen;
-    std::memcpy(&ausweichen, i.menge->getObstacleAvoidanceParams(0), sizeof(ausweichen));
-    ausweichen.velBias = 0.5f;
-    ausweichen.adaptiveDivs = 7;
-    ausweichen.adaptiveRings = 2;
-    ausweichen.adaptiveDepth = 3;
-    i.menge->setObstacleAvoidanceParams(0, &ausweichen);
-    // Sechs Sorten Läufer (jeweils paarweise für Treppen-Seite 1/2):
-    //   0/1: normale Nicht-Kletterer (Gepanzerter, Juggernaut, Grenadier, Schildträger)
-    //   2/3: draußen bleibende Nicht-Kletterer (Sniper)
-    //   4/5: kletterfähige Gegner (Stürmer, Soldat, Infiltrator, Bomber)
-    for (int sorte = 0; sorte < 6; ++sorte) {
-        dtQueryFilter* f = i.menge->getEditableFilter(sorte);
-        const bool kletterer = sorte >= 4;
-        const bool draussen = sorte == 2 || sorte == 3;
-        f->setIncludeFlags(kletterer ? (FLAG_BEGEHBAR | FLAG_KLETTERN) : FLAG_BEGEHBAR);
-        f->setExcludeFlags((draussen ? FLAG_GEBAEUDE : 0) | (kletterer ? 0 : FLAG_KLETTERN));
-        f->setAreaCost(sorte % 2 == 0 ? FLAECHE_SEITE_1 : FLAECHE_SEITE_2, KOSTEN_GEMIEDEN);
-        if (kletterer) {
-            f->setAreaCost(FLAECHE_KLETTERN, KOSTEN_KLETTERN);
-            f->setAreaCost(FLAECHE_UEBERSTEIGEN, KOSTEN_UEBERSTEIGEN);
+    dtObstacleAvoidanceParams avoid;
+    std::memcpy(&avoid, i.crowd->getObstacleAvoidanceParams(0), sizeof(avoid));
+    avoid.velBias = 0.5f;
+    avoid.adaptiveDivs = 7;
+    avoid.adaptiveRings = 2;
+    avoid.adaptiveDepth = 3;
+    i.crowd->setObstacleAvoidanceParams(0, &avoid);
+    // Six agent filter types (paired by stairway side 1/2):
+    //   0/1: normal non-climbers (Armored, Juggernaut, Grenadier, Shield)
+    //   2/3: outdoors-only non-climbers (Sniper)
+    //   4/5: mantling-capable enemies (Rusher, Soldier, Infiltrator, Bomber)
+    for (int kind = 0; kind < 6; ++kind) {
+        dtQueryFilter* f = i.crowd->getEditableFilter(kind);
+        const bool climber = kind >= 4;
+        const bool outdoors = kind == 2 || kind == 3;
+        f->setIncludeFlags(climber ? (FLAG_WALKABLE | FLAG_CLIMB) : FLAG_WALKABLE);
+        f->setExcludeFlags((outdoors ? FLAG_BUILDING : 0) | (climber ? 0 : FLAG_CLIMB));
+        f->setAreaCost(kind % 2 == 0 ? AREA_SIDE_1 : AREA_SIDE_2, COST_AVOIDED);
+        if (climber) {
+            f->setAreaCost(AREA_CLIMB, COST_CLIMB);
+            f->setAreaCost(AREA_VAULT, COST_VAULT);
         }
     }
     return true;
 }
 
-int Navigation::entferneInseln(Vec3 saat) {
-    Innen& i = *innen_;
-    if (!i.netz) return 0;
-    float punkt[3];
-    const dtPolyRef start = i.finde(saat, 3.0f, punkt);
+int Navigation::removeIslands(Vec3 seed) {
+    Impl& i = *impl_;
+    if (!i.mesh) return 0;
+    float point[3];
+    const dtPolyRef start = i.find(seed, 3.0f, point);
     if (start == 0) return 0;
-    const dtNavMesh& netz = *i.netz;
-    const dtMeshTile* kachel = netz.getTile(0);
-    if (!kachel || !kachel->header) return 0;
-    const dtPolyRef basis = netz.getPolyRefBase(kachel);
-    const int anzahl = kachel->header->polyCount;
+    const dtNavMesh& mesh = *i.mesh;
+    const dtMeshTile* tile = mesh.getTile(0);
+    if (!tile || !tile->header) return 0;
+    const dtPolyRef base = mesh.getPolyRefBase(tile);
+    const int count = tile->header->polyCount;
 
-    // Durchgang 1: Nur zu Fuß erreichbare Flächenstücke (ohne Off-Mesh-Kletterlinks).
-    std::vector<char> zuFuss(static_cast<std::size_t>(anzahl), 0);
-    std::vector<dtPolyRef> offen{start};
-    zuFuss[static_cast<std::size_t>(start - basis)] = 1;
-    while (!offen.empty()) {
-        const dtPolyRef ref = offen.back();
-        offen.pop_back();
-        const dtPoly& poly = kachel->polys[ref - basis];
-        for (unsigned int k = poly.firstLink; k != DT_NULL_LINK; k = kachel->links[k].next) {
-            const dtPolyRef nachbar = kachel->links[k].ref;
-            if (nachbar == 0 || nachbar < basis || nachbar - basis >= static_cast<dtPolyRef>(anzahl)) continue;
-            const dtPoly& np = kachel->polys[nachbar - basis];
-            if (np.getType() == DT_POLYTYPE_OFFMESH_CONNECTION || (np.flags & FLAG_KLETTERN) != 0) continue;
-            char& markiert = zuFuss[static_cast<std::size_t>(nachbar - basis)];
-            if (markiert) continue;
-            markiert = 1;
-            offen.push_back(nachbar);
+    // Pass 1: Polygons reachable on foot (without off-mesh climb links).
+    std::vector<char> onFoot(static_cast<std::size_t>(count), 0);
+    std::vector<dtPolyRef> open{start};
+    onFoot[static_cast<std::size_t>(start - base)] = 1;
+    while (!open.empty()) {
+        const dtPolyRef ref = open.back();
+        open.pop_back();
+        const dtPoly& poly = tile->polys[ref - base];
+        for (unsigned int k = poly.firstLink; k != DT_NULL_LINK; k = tile->links[k].next) {
+            const dtPolyRef neighbor = tile->links[k].ref;
+            if (neighbor == 0 || neighbor < base || neighbor - base >= static_cast<dtPolyRef>(count)) continue;
+            const dtPoly& np = tile->polys[neighbor - base];
+            if (np.getType() == DT_POLYTYPE_OFFMESH_CONNECTION || (np.flags & FLAG_CLIMB) != 0) continue;
+            char& marked = onFoot[static_cast<std::size_t>(neighbor - base)];
+            if (marked) continue;
+            marked = 1;
+            open.push_back(neighbor);
         }
     }
 
-    // Durchgang 2: Ab allen zu-Fuß-Flächen auch über Kletter-Links fluten (Containerdächer, Mulden usw.).
-    std::vector<char> mitKlettern = zuFuss;
-    for (int p = 0; p < anzahl; ++p) {
-        if (zuFuss[static_cast<std::size_t>(p)]) offen.push_back(basis | static_cast<dtPolyRef>(p));
+    // Pass 2: Flood from all on-foot polygons across climb links (container roofs, dumpsters, etc.).
+    std::vector<char> withClimb = onFoot;
+    for (int p = 0; p < count; ++p) {
+        if (onFoot[static_cast<std::size_t>(p)]) open.push_back(base | static_cast<dtPolyRef>(p));
     }
-    while (!offen.empty()) {
-        const dtPolyRef ref = offen.back();
-        offen.pop_back();
-        const dtPoly& poly = kachel->polys[ref - basis];
-        for (unsigned int k = poly.firstLink; k != DT_NULL_LINK; k = kachel->links[k].next) {
-            const dtPolyRef nachbar = kachel->links[k].ref;
-            if (nachbar == 0 || nachbar < basis || nachbar - basis >= static_cast<dtPolyRef>(anzahl)) continue;
-            char& markiert = mitKlettern[static_cast<std::size_t>(nachbar - basis)];
-            if (markiert) continue;
-            markiert = 1;
-            offen.push_back(nachbar);
+    while (!open.empty()) {
+        const dtPolyRef ref = open.back();
+        open.pop_back();
+        const dtPoly& poly = tile->polys[ref - base];
+        for (unsigned int k = poly.firstLink; k != DT_NULL_LINK; k = tile->links[k].next) {
+            const dtPolyRef neighbor = tile->links[k].ref;
+            if (neighbor == 0 || neighbor < base || neighbor - base >= static_cast<dtPolyRef>(count)) continue;
+            char& marked = withClimb[static_cast<std::size_t>(neighbor - base)];
+            if (marked) continue;
+            marked = 1;
+            open.push_back(neighbor);
         }
     }
 
-    int uebrig = 0;
-    for (int p = 0; p < anzahl; ++p) {
-        const dtPolyRef ref = basis | static_cast<dtPolyRef>(p);
-        if (zuFuss[static_cast<std::size_t>(p)]) {
-            ++uebrig;
-        } else if (mitKlettern[static_cast<std::size_t>(p)]) {
-            // Nur per Klettern erreichbar (Containerdach oder Off-Mesh-Kletterlink):
-            // bleibt für Nicht-Kletterer gesperrt, für Kletterer voll nutzbar.
-            const unsigned short geb = static_cast<unsigned short>(kachel->polys[p].flags & FLAG_GEBAEUDE);
-            i.netz->setPolyFlags(ref, static_cast<unsigned short>(FLAG_KLETTERN | geb));
+    int remaining = 0;
+    for (int p = 0; p < count; ++p) {
+        const dtPolyRef ref = base | static_cast<dtPolyRef>(p);
+        if (onFoot[static_cast<std::size_t>(p)]) {
+            ++remaining;
+        } else if (withClimb[static_cast<std::size_t>(p)]) {
+            const unsigned short bldg = static_cast<unsigned short>(tile->polys[p].flags & FLAG_BUILDING);
+            i.mesh->setPolyFlags(ref, static_cast<unsigned short>(FLAG_CLIMB | bldg));
         } else {
-            i.netz->setPolyFlags(ref, 0);
+            i.mesh->setPolyFlags(ref, 0);
         }
     }
-    i.flaechen = uebrig;
-    return uebrig;
+    i.polys = remaining;
+    return remaining;
 }
 
-std::optional<Vec3> Navigation::naechsterPunkt(Vec3 ort, float weite, bool mitKlettern, bool meideGebaeude) const {
-    float punkt[3];
-    if (innen_->finde(ort, weite, punkt, meideGebaeude, mitKlettern) == 0) return std::nullopt;
-    // Die Bibliothek sucht in einem Kasten, liefert aber den nächsten Punkt des
-    // gefundenen Flächenstücks; der kann außerhalb liegen.
-    if (std::hypot(punkt[0] - ort.x, punkt[2] - ort.z) > weite * 1.01f + 0.01f) return std::nullopt;
-    return alsVec(punkt);
+std::optional<Vec3> Navigation::nearestPoint(Vec3 pos, float range, bool withClimbing, bool avoidBuildings) const {
+    float point[3];
+    if (impl_->find(pos, range, point, avoidBuildings, withClimbing) == 0) return std::nullopt;
+    if (std::hypot(point[0] - pos.x, point[2] - pos.z) > range * 1.01f + 0.01f) return std::nullopt;
+    return toVec(point);
 }
 
-std::vector<Vec3> Navigation::weg(Vec3 von, Vec3 nach, bool meideGebaeude, bool mitKlettern) const {
-    const Innen& i = *innen_;
-    std::vector<Vec3> ergebnis;
-    float start[3], ziel[3];
-    const dtQueryFilter* filter = mitKlettern ? (meideGebaeude ? &i.filterKletternDraussen : &i.filterKlettern)
-                                              : (meideGebaeude ? &i.filterDraussen : &i.filter);
-    const dtPolyRef a = i.finde(von, 2.0f, start, meideGebaeude, mitKlettern);
-    const dtPolyRef b = i.finde(nach, 2.0f, ziel, meideGebaeude, mitKlettern);
-    if (a == 0 || b == 0) return ergebnis;
-    dtPolyRef polys[MAX_WEG];
-    int anzahl = 0;
-    if (dtStatusFailed(i.anfrage->findPath(a, b, start, ziel, filter, polys, &anzahl, MAX_WEG)) || anzahl == 0) {
-        return ergebnis;
+std::vector<Vec3> Navigation::findPath(Vec3 from, Vec3 to, bool avoidBuildings, bool withClimbing) const {
+    const Impl& i = *impl_;
+    std::vector<Vec3> result;
+    float start[3], goal[3];
+    const dtQueryFilter* filter = withClimbing ? (avoidBuildings ? &i.filterClimbOutdoors : &i.filterClimb)
+                                               : (avoidBuildings ? &i.filterOutdoors : &i.filter);
+    const dtPolyRef a = i.find(from, 2.0f, start, avoidBuildings, withClimbing);
+    const dtPolyRef b = i.find(to, 2.0f, goal, avoidBuildings, withClimbing);
+    if (a == 0 || b == 0) return result;
+    dtPolyRef polys[MAX_PATH];
+    int count = 0;
+    if (dtStatusFailed(i.query->findPath(a, b, start, goal, filter, polys, &count, MAX_PATH)) || count == 0) {
+        return result;
     }
-    // Endet der Weg nicht im Ziel-Flächenstück, ist das Ziel nicht erreichbar.
-    if (polys[anzahl - 1] != b) return ergebnis;
-    float ecken[MAX_WEG * 3];
-    int eckenAnzahl = 0;
-    if (dtStatusFailed(i.anfrage->findStraightPath(start, ziel, polys, anzahl, ecken, nullptr, nullptr, &eckenAnzahl,
-                                                  MAX_WEG))) {
-        return ergebnis;
+    if (polys[count - 1] != b) return result;
+    float corners[MAX_PATH * 3];
+    int cornerCount = 0;
+    if (dtStatusFailed(i.query->findStraightPath(start, goal, polys, count, corners, nullptr, nullptr, &cornerCount,
+                                                 MAX_PATH))) {
+        return result;
     }
-    for (int e = 0; e < eckenAnzahl; ++e) ergebnis.push_back(alsVec(&ecken[e * 3]));
-    return ergebnis;
+    for (int e = 0; e < cornerCount; ++e) result.push_back(toVec(&corners[e * 3]));
+    return result;
 }
 
-float Navigation::wegLaenge(Vec3 von, Vec3 nach) const {
-    const std::vector<Vec3> w = weg(von, nach);
-    if (w.empty()) return -1.0f;
-    float summe = 0.0f;
-    for (std::size_t e = 1; e < w.size(); ++e) summe += laenge(w[e] - w[e - 1]);
-    return summe;
+float Navigation::pathLength(Vec3 from, Vec3 to) const {
+    const std::vector<Vec3> p = findPath(from, to);
+    if (p.empty()) return -1.0f;
+    float sum = 0.0f;
+    for (std::size_t e = 1; e < p.size(); ++e) sum += length(p[e] - p[e - 1]);
+    return sum;
 }
 
-std::optional<Vec3> Navigation::zufallsPunkt(Vec3 mitte, float radius, Zufall& zufall) const {
-    const Innen& i = *innen_;
+std::optional<Vec3> Navigation::randomPoint(Vec3 center, float radius, Random& rng) const {
+    const Impl& i = *impl_;
     float start[3];
-    const dtPolyRef ref = i.finde(mitte, 4.0f, start);
+    const dtPolyRef ref = i.find(center, 4.0f, start);
     if (ref == 0) return std::nullopt;
-    aktuellerZufall = &zufall;
-    dtPolyRef zielRef = 0;
-    float punkt[3];
-    const dtStatus status = i.anfrage->findRandomPointAroundCircle(ref, start, radius, &i.filter, zufallsZahl, &zielRef,
-                                                                   punkt);
-    aktuellerZufall = nullptr;
-    if (dtStatusFailed(status) || zielRef == 0) return std::nullopt;
-    return alsVec(punkt);
+    currentRandom = &rng;
+    dtPolyRef targetRef = 0;
+    float point[3];
+    const dtStatus status = i.query->findRandomPointAroundCircle(ref, start, radius, &i.filter, rngUnit, &targetRef,
+                                                                 point);
+    currentRandom = nullptr;
+    if (dtStatusFailed(status) || targetRef == 0) return std::nullopt;
+    return toVec(point);
 }
 
-std::optional<Vec3> Navigation::zufallsPunktAufKarte(Zufall& zufall, bool meideGebaeude) const {
-    const Innen& i = *innen_;
-    if (!i.anfrage) return std::nullopt;
-    const dtQueryFilter* f = meideGebaeude ? &i.filterDraussen : &i.filter;
-    aktuellerZufall = &zufall;
-    dtPolyRef zielRef = 0;
-    float punkt[3];
-    const dtStatus status = i.anfrage->findRandomPoint(f, zufallsZahl, &zielRef, punkt);
-    aktuellerZufall = nullptr;
-    if (dtStatusFailed(status) || zielRef == 0) return std::nullopt;
-    return alsVec(punkt);
+std::optional<Vec3> Navigation::randomPointOnMap(Random& rng, bool avoidBuildings) const {
+    const Impl& i = *impl_;
+    if (!i.query) return std::nullopt;
+    const dtQueryFilter* f = avoidBuildings ? &i.filterOutdoors : &i.filter;
+    currentRandom = &rng;
+    dtPolyRef targetRef = 0;
+    float point[3];
+    const dtStatus status = i.query->findRandomPoint(f, rngUnit, &targetRef, point);
+    currentRandom = nullptr;
+    if (dtStatusFailed(status) || targetRef == 0) return std::nullopt;
+    return toVec(point);
 }
 
-bool Navigation::geradeFrei(Vec3 a, Vec3 b) const {
-    const Innen& i = *innen_;
-    float start[3], ziel[3];
-    const dtPolyRef ref = i.finde(a, 1.0f, start);
+bool Navigation::isLineClear(Vec3 a, Vec3 b) const {
+    const Impl& i = *impl_;
+    float start[3], goal[3];
+    const dtPolyRef ref = i.find(a, 1.0f, start);
     if (ref == 0) return false;
-    alsFeld(b, ziel);
+    toArray(b, goal);
     float t = 0.0f;
-    float normale[3];
+    float normal[3];
     dtPolyRef polys[64];
-    int anzahl = 0;
-    if (dtStatusFailed(i.anfrage->raycast(ref, start, ziel, &i.filter, &t, normale, polys, &anzahl, 64))) return false;
+    int count = 0;
+    if (dtStatusFailed(i.query->raycast(ref, start, goal, &i.filter, &t, normal, polys, &count, 64))) return false;
     return t >= 1.0f;
 }
 
-int Navigation::neuerLaeufer(Vec3 ort, float tempo, bool meideGebaeude, bool kannKlettern) {
-    Innen& i = *innen_;
-    if (!i.menge) return -1;
-    const float suchWeite = std::max(3.0f, i.masse.radius + 2.0f);
-    const bool erzwingeDraussen = meideGebaeude && i.masse.radius >= 1.0f;
-    float punkt[3];
-    const dtPolyRef startRef = i.finde(ort, suchWeite, punkt, erzwingeDraussen, kannKlettern);
-    if (startRef == 0) alsFeld(ort, punkt);
-    // Wer schon in einem Gebäude erscheint (von Hand hineingesetzt), darf sich dort bewegen und hinauslaufen.
-    // Ausnahme: Groß-Läufer (VEX) bleiben immer draußen.
+int Navigation::addAgent(Vec3 pos, float speed, bool avoidBuildings, bool canClimb) {
+    Impl& i = *impl_;
+    if (!i.crowd) return -1;
+    const float searchRange = std::max(3.0f, i.params.radius + 2.0f);
+    const bool forceOutdoors = avoidBuildings && i.params.radius >= 1.0f;
+    float point[3];
+    const dtPolyRef startRef = i.find(pos, searchRange, point, forceOutdoors, canClimb);
+    if (startRef == 0) toArray(pos, point);
     unsigned short startFlags = 0;
-    if (!erzwingeDraussen && startRef != 0 && dtStatusSucceed(i.netz->getPolyFlags(startRef, &startFlags)) &&
-        (startFlags & FLAG_GEBAEUDE) != 0) {
-        meideGebaeude = false;
+    if (!forceOutdoors && startRef != 0 && dtStatusSucceed(i.mesh->getPolyFlags(startRef, &startFlags)) &&
+        (startFlags & FLAG_BUILDING) != 0) {
+        avoidBuildings = false;
     }
     dtCrowdAgentParams p{};
-    p.radius = i.masse.radius + 0.05f;
-    p.height = i.masse.hoehe;
+    p.radius = i.params.radius + 0.05f;
+    p.height = i.params.height;
     p.maxAcceleration = 14.0f;
-    p.maxSpeed = tempo;
+    p.maxSpeed = speed;
     p.collisionQueryRange = p.radius * 12.0f;
     p.pathOptimizationRange = p.radius * 30.0f;
     p.updateFlags = DT_CROWD_ANTICIPATE_TURNS | DT_CROWD_OPTIMIZE_VIS | DT_CROWD_OPTIMIZE_TOPO |
                     DT_CROWD_OBSTACLE_AVOIDANCE | DT_CROWD_SEPARATION;
     p.obstacleAvoidanceType = 0;
-    // Welche Treppen-Seite dieser Läufer meidet: die, die gerade von weniger Läufern gemieden wird.
-    // So ist immer etwa die Hälfte auf jeder Seite unterwegs, auch wenn Gegner ausfallen.
-    int sorten[2] = {0, 0};
-    for (int n = 0; n < MAX_LAEUFER; ++n) {
-        if (i.aktiv[n] && !i.istHindernis(n)) ++sorten[i.menge->getAgent(n)->params.queryFilterType % 2 == 1 ? 1 : 0];
+    int kinds[2] = {0, 0};
+    for (int n = 0; n < MAX_AGENTS; ++n) {
+        if (i.active[n] && !i.isObstacle(n)) ++kinds[i.crowd->getAgent(n)->params.queryFilterType % 2 == 1 ? 1 : 0];
     }
-    const int sorte = sorten[0] < sorten[1] ? 0 : (sorten[1] < sorten[0] ? 1 : i.naechsteSeite);
-    if (sorten[0] == sorten[1]) i.naechsteSeite = 1 - i.naechsteSeite;
-    const int basisFilter = (kannKlettern && !meideGebaeude) ? 4 : (meideGebaeude ? 2 : 0);
-    p.queryFilterType = static_cast<unsigned char>(sorte + basisFilter);
-    p.separationWeight = ABSTAND_HALTEN;
-    const int nummer = i.menge->addAgent(punkt, &p);
-    if (nummer >= 0 && nummer < MAX_LAEUFER) {
-        i.aktiv[nummer] = true;
-        i.stau[nummer] = 0.0f;
-        i.klettern[nummer] = KletterZustand{};
-        dtVcopy(i.stauOrt[nummer], punkt);
-        dtVcopy(i.planZiel[nummer], punkt);
+    const int kind = kinds[0] < kinds[1] ? 0 : (kinds[1] < kinds[0] ? 1 : i.nextSide);
+    if (kinds[0] == kinds[1]) i.nextSide = 1 - i.nextSide;
+    const int baseFilter = (canClimb && !avoidBuildings) ? 4 : (avoidBuildings ? 2 : 0);
+    p.queryFilterType = static_cast<unsigned char>(kind + baseFilter);
+    p.separationWeight = SEPARATION_WEIGHT;
+    const int id = i.crowd->addAgent(point, &p);
+    if (id >= 0 && id < MAX_AGENTS) {
+        i.active[id] = true;
+        i.jam[id] = 0.0f;
+        i.climbs[id] = ClimbState{};
+        dtVcopy(i.jamPos[id], point);
+        dtVcopy(i.planTarget[id], point);
         if (startRef != 0) {
-            // Sicherstellen, dass der Läufer auch auf FLAG_KLETTERN-Flächen (z. B. Containerdach) sauber startet.
-            dtCrowdAgent* a = i.menge->getEditableAgent(nummer);
+            dtCrowdAgent* a = i.crowd->getEditableAgent(id);
             if (a->state == DT_CROWDAGENT_STATE_INVALID) {
-                dtVcopy(a->npos, punkt);
-                a->corridor.reset(startRef, punkt);
+                dtVcopy(a->npos, point);
+                a->corridor.reset(startRef, point);
                 a->boundary.reset();
                 a->state = DT_CROWDAGENT_STATE_WALKING;
             }
         }
     }
-    return nummer;
+    return id;
 }
 
-void Navigation::entferneLaeufer(int nummer) {
-    Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return;
-    i.menge->removeAgent(nummer);
-    i.aktiv[nummer] = false;
-    i.klettern[nummer] = KletterZustand{};
+void Navigation::removeAgent(int id) {
+    Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return;
+    i.crowd->removeAgent(id);
+    i.active[id] = false;
+    i.climbs[id] = ClimbState{};
 }
 
-bool Navigation::setzeZiel(int nummer, Vec3 ziel) {
-    Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return false;
-    // Während des Kletterns nur das Anschluss-Ziel aktualisieren, nicht mitten in der Luft abbrechen!
-    if (i.klettern[nummer].aktiv) {
-        i.klettern[nummer].ziel = ziel;
-        i.klettern[nummer].hatteZiel = true;
+bool Navigation::setTarget(int id, Vec3 target) {
+    Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return false;
+    if (i.climbs[id].active) {
+        i.climbs[id].target = target;
+        i.climbs[id].hadTarget = true;
         return true;
     }
-    dtCrowdAgent* a = i.menge->getEditableAgent(nummer);
-    const dtQueryFilter* agentFilter = i.menge->getFilter(a->params.queryFilterType);
-    float punkt[3];
-    const dtPolyRef ref = i.findeMitFilter(ziel, 3.0f, punkt, agentFilter);
+    dtCrowdAgent* a = i.crowd->getEditableAgent(id);
+    const dtQueryFilter* agentFilter = i.crowd->getFilter(a->params.queryFilterType);
+    float point[3];
+    const dtPolyRef ref = i.findWithFilter(target, 3.0f, point, agentFilter);
     if (ref == 0) return false;
-    // Die Gegner-KI setzt ihr Ziel sehr oft neu (Stürmer alle 0,4 s auf den Ort des Spielers). Jedes Mal den
-    // ganzen Weg neu zu suchen, verstopft bei vielen Gegnern die Wegsuche: Bis der neue Weg fertig ist, läuft der
-    // Läufer nur grob in Richtung Ziel (auch gegen Wände). Deshalb:
-    const bool suchtOderHat = a->targetState == DT_CROWDAGENT_TARGET_VALID ||
+    const bool hasOrSeeking = a->targetState == DT_CROWDAGENT_TARGET_VALID ||
                               a->targetState == DT_CROWDAGENT_TARGET_REQUESTING ||
                               a->targetState == DT_CROWDAGENT_TARGET_WAITING_FOR_QUEUE ||
                               a->targetState == DT_CROWDAGENT_TARGET_WAITING_FOR_PATH;
-    // 1. Dasselbe Ziel wie bisher (der Spieler steht still): Der Weg bleibt, wie er ist.
-    if (suchtOderHat && a->targetRef == ref && dtVdistSqr(a->targetPos, punkt) < 0.2f * 0.2f) return true;
-    // 2. Das Ziel ist nur ein Stück gewandert (der Spieler läuft): das Ende des Wegs nachziehen. Ist das Ziel seit
-    //    der letzten vollen Suche weit gewandert (gemessen am Abstand des Läufers), wird doch neu gesucht, damit
-    //    der Weg nicht dem Spieler „hinterherläuft“, wo es eine Abkürzung gäbe.
+    if (hasOrSeeking && a->targetRef == ref && dtVdistSqr(a->targetPos, point) < 0.2f * 0.2f) return true;
     if (a->targetState == DT_CROWDAGENT_TARGET_VALID && !a->partial) {
-        const float gewandert = dtVdist(i.planZiel[nummer], punkt);
-        const float entfernt = dtVdist(a->npos, punkt);
-        if (dtVdistSqr(a->targetPos, punkt) < 3.0f * 3.0f && gewandert < std::max(2.0f, 0.25f * entfernt)) {
-            if (a->corridor.moveTargetPosition(punkt, i.anfrage.get(), agentFilter) && a->corridor.getLastPoly() == ref &&
-                dtVdist2DSqr(a->corridor.getTarget(), punkt) < 0.1f * 0.1f) {
+        const float moving = dtVdist(i.planTarget[id], point);
+        const float dist = dtVdist(a->npos, point);
+        if (dtVdistSqr(a->targetPos, point) < 3.0f * 3.0f && moving < std::max(2.0f, 0.25f * dist)) {
+            if (a->corridor.moveTargetPosition(point, i.query.get(), agentFilter) && a->corridor.getLastPoly() == ref &&
+                dtVdist2DSqr(a->corridor.getTarget(), point) < 0.1f * 0.1f) {
                 a->targetRef = ref;
-                dtVcopy(a->targetPos, punkt);
+                dtVcopy(a->targetPos, point);
                 return true;
             }
         }
     }
-    // 3. Sonst: neuen Weg suchen.
-    alsFeld(alsVec(punkt), i.planZiel[nummer]);
-    return i.menge->requestMoveTarget(nummer, ref, punkt);
+    toArray(toVec(point), i.planTarget[id]);
+    return i.crowd->requestMoveTarget(id, ref, point);
 }
 
-void Navigation::halteAn(int nummer) {
-    Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return;
-    if (i.klettern[nummer].aktiv) {
-        i.klettern[nummer].hatteZiel = false;
+void Navigation::stopAgent(int id) {
+    Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return;
+    if (i.climbs[id].active) {
+        i.climbs[id].hadTarget = false;
         return;
     }
-    i.menge->resetMoveTarget(nummer);
-    const float null[3] = {0.0f, 0.0f, 0.0f};
-    i.menge->requestMoveVelocity(nummer, null);
+    i.crowd->resetMoveTarget(id);
+    const float zero[3] = {0.0f, 0.0f, 0.0f};
+    i.crowd->requestMoveVelocity(id, zero);
 }
 
-void Navigation::setzeTempo(int nummer, float tempo) {
-    Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return;
-    const dtCrowdAgent* a = i.menge->getAgent(nummer);
-    if (!a || a->params.maxSpeed == tempo) return;
+void Navigation::setSpeed(int id, float speed) {
+    Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return;
+    const dtCrowdAgent* a = i.crowd->getAgent(id);
+    if (!a || a->params.maxSpeed == speed) return;
     dtCrowdAgentParams p = a->params;
-    p.maxSpeed = tempo;
-    i.menge->updateAgentParameters(nummer, &p);
+    p.maxSpeed = speed;
+    i.crowd->updateAgentParameters(id, &p);
 }
 
-void Navigation::versetze(int nummer, Vec3 ort) {
-    Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return;
-    i.klettern[nummer] = KletterZustand{};
-    dtCrowdAgent* a = i.menge->getEditableAgent(nummer);
-    const dtQueryFilter* agentFilter = i.menge->getFilter(a->params.queryFilterType);
-    float punkt[3];
-    const float suchWeite = std::max(3.0f, i.masse.radius + 2.0f);
-    const dtPolyRef ref = i.findeMitFilter(ort, suchWeite, punkt, agentFilter);
+void Navigation::teleportAgent(int id, Vec3 pos) {
+    Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return;
+    i.climbs[id] = ClimbState{};
+    dtCrowdAgent* a = i.crowd->getEditableAgent(id);
+    const dtQueryFilter* agentFilter = i.crowd->getFilter(a->params.queryFilterType);
+    float point[3];
+    const float searchRange = std::max(3.0f, i.params.radius + 2.0f);
+    const dtPolyRef ref = i.findWithFilter(pos, searchRange, point, agentFilter);
     if (ref == 0) return;
-    dtVcopy(a->npos, punkt);
+    dtVcopy(a->npos, point);
     dtVset(a->vel, 0.0f, 0.0f, 0.0f);
     dtVset(a->dvel, 0.0f, 0.0f, 0.0f);
     dtVset(a->nvel, 0.0f, 0.0f, 0.0f);
-    a->corridor.reset(ref, punkt);
+    a->corridor.reset(ref, point);
     a->boundary.reset();
     a->topologyOptTime = 0.0f;
     a->state = DT_CROWDAGENT_STATE_WALKING;
-    i.menge->resetMoveTarget(nummer);
+    i.crowd->resetMoveTarget(id);
 }
 
-void Navigation::setzeHindernis(Vec3 ort, Vec3 tempo, bool aktiv) {
-    setzeHindernisAnPlatz(0, ort, tempo, aktiv);
+void Navigation::setObstacle(Vec3 pos, Vec3 vel, bool active) {
+    setObstacleAtSlot(0, pos, vel, active);
 }
 
-void Navigation::setzeHindernisAnPlatz(int platz, Vec3 ort, Vec3 tempo, bool aktiv) {
-    Innen& i = *innen_;
-    if (!i.menge || platz < 0 || platz >= Innen::MAX_HINDERNISSE) return;
-    int& hindernis = i.hindernisse[platz];
-    float punkt[3];
-    // Auch wenn der Spieler auf einem einzelnen Container steht, bleibt er als Hindernis sichtbar.
-    const dtPolyRef ref = aktiv ? i.finde(ort, 0.6f, punkt, false, true) : 0;
+void Navigation::setObstacleAtSlot(int slot, Vec3 pos, Vec3 vel, bool active) {
+    Impl& i = *impl_;
+    if (!i.crowd || slot < 0 || slot >= Impl::MAX_OBSTACLES) return;
+    int& obstacle = i.obstacles[slot];
+    float point[3];
+    const dtPolyRef ref = active ? i.find(pos, 0.6f, point, false, true) : 0;
     if (ref == 0) {
-        if (hindernis >= 0) {
-            i.menge->removeAgent(hindernis);
-            i.aktiv[hindernis] = false;
-            hindernis = -1;
+        if (obstacle >= 0) {
+            i.crowd->removeAgent(obstacle);
+            i.active[obstacle] = false;
+            obstacle = -1;
         }
         return;
     }
-    if (hindernis < 0) {
+    if (obstacle < 0) {
         dtCrowdAgentParams p{};
         p.radius = 0.45f;
         p.height = 1.8f;
         p.maxAcceleration = 100.0f;
-        p.maxSpeed = 0.0f; // bewegt sich nicht selbst; der Kern stellt ihn jeden Takt hin
+        p.maxSpeed = 0.0f;
         p.collisionQueryRange = 2.0f;
         p.pathOptimizationRange = 1.0f;
         p.updateFlags = 0;
         p.separationWeight = 0.0f;
-        hindernis = i.menge->addAgent(punkt, &p);
-        if (hindernis < 0) return;
-        i.aktiv[hindernis] = true;
+        obstacle = i.crowd->addAgent(point, &p);
+        if (obstacle < 0) return;
+        i.active[obstacle] = true;
     }
-    dtCrowdAgent* a = i.menge->getEditableAgent(hindernis);
-    dtVcopy(a->npos, punkt);
-    a->corridor.reset(ref, punkt);
-    // Das Tempo des Spielers lässt die Gegner rechtzeitig ausweichen.
-    a->vel[0] = tempo.x;
+    dtCrowdAgent* a = i.crowd->getEditableAgent(obstacle);
+    dtVcopy(a->npos, point);
+    a->corridor.reset(ref, point);
+    a->vel[0] = vel.x;
     a->vel[1] = 0.0f;
-    a->vel[2] = tempo.z;
+    a->vel[2] = vel.z;
     dtVcopy(a->nvel, a->vel);
     dtVcopy(a->dvel, a->vel);
 }
 
-void Navigation::schritt(float dt) {
-    Innen& i = *innen_;
-    if (!i.menge) return;
+void Navigation::step(float dt) {
+    Impl& i = *impl_;
+    if (!i.crowd) return;
 
-    // 1. Off-Mesh-Kletterlinks abfangen, BEVOR dtCrowd::update sie mit seiner zu schnellen Linear-Animation startet.
-    for (int n = 0; n < MAX_LAEUFER; ++n) {
-        if (!i.aktiv[n] || i.istHindernis(n) || i.klettern[n].aktiv) continue;
-        dtCrowdAgent* a = i.menge->getEditableAgent(n);
+    // 1. Intercept off-mesh climb links before dtCrowd::update starts its fast linear animation.
+    for (int n = 0; n < MAX_AGENTS; ++n) {
+        if (!i.active[n] || i.isObstacle(n) || i.climbs[n].active) continue;
+        dtCrowdAgent* a = i.crowd->getEditableAgent(n);
         if (a->state != DT_CROWDAGENT_STATE_WALKING) continue;
         if (a->targetState == DT_CROWDAGENT_TARGET_NONE || a->targetState == DT_CROWDAGENT_TARGET_VELOCITY) continue;
-        const float trigger = a->params.radius * 2.65f; // größer als Detours 2.25f -> wir übernehmen immer zuerst
+        const float trigger = a->params.radius * 2.65f;
         dtPolyRef offMeshRef = 0;
         if (a->ncorners > 0 && (a->cornerFlags[a->ncorners - 1] & DT_STRAIGHTPATH_OFFMESH_CONNECTION) != 0) {
-            const float* ecke = &a->cornerVerts[(a->ncorners - 1) * 3];
-            if (dtVdist2DSqr(a->npos, ecke) <= trigger * trigger) {
+            const float* corner = &a->cornerVerts[(a->ncorners - 1) * 3];
+            if (dtVdist2DSqr(a->npos, corner) <= trigger * trigger) {
                 offMeshRef = a->cornerPolys[a->ncorners - 1];
             }
         } else if (a->corridor.getPathCount() >= 2) {
-            const dtPolyRef naechstes = a->corridor.getPath()[1];
-            if (const dtOffMeshConnection* con = i.netz->getOffMeshConnectionByRef(naechstes)) {
+            const dtPolyRef next = a->corridor.getPath()[1];
+            if (const dtOffMeshConnection* con = i.mesh->getOffMeshConnectionByRef(next)) {
                 const float d0 = dtVdist2DSqr(a->npos, &con->pos[0]);
                 const float d1 = dtVdist2DSqr(a->npos, &con->pos[3]);
-                if (std::min(d0, d1) <= trigger * trigger) offMeshRef = naechstes;
+                if (std::min(d0, d1) <= trigger * trigger) offMeshRef = next;
             }
         }
-        if (offMeshRef != 0) i.starteKlettern(n, a, offMeshRef);
+        if (offMeshRef != 0) i.startClimb(n, a, offMeshRef);
     }
 
-    // Die Hindernisse (die Spieler) sollen nicht vom Rechnen der Bibliothek verschoben werden.
-    float hindernisOrt[Innen::MAX_HINDERNISSE][3] = {};
-    bool hatHindernis[Innen::MAX_HINDERNISSE] = {};
-    for (int p = 0; p < Innen::MAX_HINDERNISSE; ++p) {
-        if (i.hindernisse[p] >= 0) {
-            hatHindernis[p] = true;
-            dtVcopy(hindernisOrt[p], i.menge->getAgent(i.hindernisse[p])->npos);
+    // Keep player obstacles fixed during crowd update.
+    float obsPos[Impl::MAX_OBSTACLES][3] = {};
+    bool hasObs[Impl::MAX_OBSTACLES] = {};
+    for (int p = 0; p < Impl::MAX_OBSTACLES; ++p) {
+        if (i.obstacles[p] >= 0) {
+            hasObs[p] = true;
+            dtVcopy(obsPos[p], i.crowd->getAgent(i.obstacles[p])->npos);
         }
     }
-    i.menge->update(dt, nullptr);
-    for (int p = 0; p < Innen::MAX_HINDERNISSE; ++p) {
-        if (hatHindernis[p]) {
-            dtCrowdAgent* a = i.menge->getEditableAgent(i.hindernisse[p]);
-            dtVcopy(a->npos, hindernisOrt[p]);
+    i.crowd->update(dt, nullptr);
+    for (int p = 0; p < Impl::MAX_OBSTACLES; ++p) {
+        if (hasObs[p]) {
+            dtCrowdAgent* a = i.crowd->getEditableAgent(i.obstacles[p]);
+            dtVcopy(a->npos, obsPos[p]);
         }
     }
 
-    // 2. Laufende Klettervorgänge deterministisch und flüssig weiterrechnen.
-    for (int n = 0; n < MAX_LAEUFER; ++n) {
-        if (!i.aktiv[n] || !i.klettern[n].aktiv) continue;
-        KletterZustand& kl = i.klettern[n];
-        dtCrowdAgent* a = i.menge->getEditableAgent(n);
-        const Vec3 vorher = alsVec(a->npos);
-        kl.zeit += dt;
-        const float t = kl.dauer > 1.0e-4f ? std::min(kl.zeit / kl.dauer, 1.0f) : 1.0f;
-        const Vec3 neu = i.berechneKletterOrt(kl, t);
-        alsFeld(neu, a->npos);
+    // 2. Advance active climbs deterministically.
+    for (int n = 0; n < MAX_AGENTS; ++n) {
+        if (!i.active[n] || !i.climbs[n].active) continue;
+        ClimbState& cl = i.climbs[n];
+        dtCrowdAgent* a = i.crowd->getEditableAgent(n);
+        const Vec3 prev = toVec(a->npos);
+        cl.time += dt;
+        const float t = cl.duration > 1.0e-4f ? std::min(cl.time / cl.duration, 1.0f) : 1.0f;
+        const Vec3 next = i.computeClimbPos(cl, t);
+        toArray(next, a->npos);
         if (dt > 1.0e-6f) {
-            const Vec3 v = (neu - vorher) * (1.0f / dt);
-            alsFeld(v, a->vel);
+            const Vec3 v = (next - prev) * (1.0f / dt);
+            toArray(v, a->vel);
         } else {
             dtVset(a->vel, 0.0f, 0.0f, 0.0f);
         }
         dtVset(a->dvel, 0.0f, 0.0f, 0.0f);
         dtVset(a->nvel, 0.0f, 0.0f, 0.0f);
-        i.stau[n] = 0.0f;
-        dtVcopy(i.stauOrt[n], a->npos);
+        i.jam[n] = 0.0f;
+        dtVcopy(i.jamPos[n], a->npos);
         if (t >= 1.0f) {
-            const bool hatteZiel = kl.hatteZiel;
-            const Vec3 ziel = kl.ziel;
-            const dtPolyRef endRef = kl.endRef;
-            const Vec3 zielOrt = kl.nach;
-            kl = KletterZustand{};
-            float punkt[3];
-            alsFeld(zielOrt, punkt);
+            const bool hadTarget = cl.hadTarget;
+            const Vec3 target = cl.target;
+            const dtPolyRef endRef = cl.endRef;
+            const Vec3 endPos = cl.to;
+            cl = ClimbState{};
+            float point[3];
+            toArray(endPos, point);
             dtPolyRef ref = endRef;
-            const dtQueryFilter* agentFilter = i.menge->getFilter(a->params.queryFilterType);
-            if (ref == 0 || !i.anfrage->isValidPolyRef(ref, agentFilter)) {
-                ref = i.findeMitFilter(zielOrt, 1.5f, punkt, agentFilter);
+            const dtQueryFilter* agentFilter = i.crowd->getFilter(a->params.queryFilterType);
+            if (ref == 0 || !i.query->isValidPolyRef(ref, agentFilter)) {
+                ref = i.findWithFilter(endPos, 1.5f, point, agentFilter);
             }
-            dtVcopy(a->npos, punkt);
+            dtVcopy(a->npos, point);
             dtVset(a->vel, 0.0f, 0.0f, 0.0f);
             dtVset(a->dvel, 0.0f, 0.0f, 0.0f);
             dtVset(a->nvel, 0.0f, 0.0f, 0.0f);
             if (ref != 0) {
-                a->corridor.reset(ref, punkt);
+                a->corridor.reset(ref, point);
                 a->boundary.reset();
                 a->topologyOptTime = 0.0f;
                 a->ncorners = 0;
                 a->nneis = 0;
                 a->state = DT_CROWDAGENT_STATE_WALKING;
-                i.menge->resetMoveTarget(n);
-                if (hatteZiel) setzeZiel(n, ziel);
+                i.crowd->resetMoveTarget(n);
+                if (hadTarget) setTarget(n, target);
             }
         }
     }
 
-    // Stau mitzählen: Wer ein Ziel hat und trotzdem nicht von der Stelle kommt (einen Kreis von STAU_KREIS Metern
-    // nicht verlässt), steht im Stau. Gemessen wird der Ort, nicht das Tempo: Im Gedränge zappeln die Läufer hin
-    // und her, ohne voranzukommen.
-    for (int n = 0; n < MAX_LAEUFER; ++n) {
-        if (!i.aktiv[n] || i.klettern[n].aktiv) continue;
-        const dtCrowdAgent* a = i.menge->getAgent(n);
-        const bool willLaufen = a->targetState != DT_CROWDAGENT_TARGET_NONE &&
-                                a->targetState != DT_CROWDAGENT_TARGET_FAILED &&
-                                a->targetState != DT_CROWDAGENT_TARGET_VELOCITY;
-        if (!willLaufen || dtVdist2DSqr(a->npos, i.stauOrt[n]) > STAU_KREIS * STAU_KREIS) {
-            dtVcopy(i.stauOrt[n], a->npos);
-            i.stau[n] = 0.0f;
+    // Track jam time: agent has a target but doesn't leave a circle of JAM_RADIUS.
+    for (int n = 0; n < MAX_AGENTS; ++n) {
+        if (!i.active[n] || i.climbs[n].active) continue;
+        const dtCrowdAgent* a = i.crowd->getAgent(n);
+        const bool wantsToMove = a->targetState != DT_CROWDAGENT_TARGET_NONE &&
+                                 a->targetState != DT_CROWDAGENT_TARGET_FAILED &&
+                                 a->targetState != DT_CROWDAGENT_TARGET_VELOCITY;
+        if (!wantsToMove || dtVdist2DSqr(a->npos, i.jamPos[n]) > JAM_RADIUS * JAM_RADIUS) {
+            dtVcopy(i.jamPos[n], a->npos);
+            i.jam[n] = 0.0f;
         } else {
-            i.stau[n] += dt;
+            i.jam[n] += dt;
         }
     }
 }
 
-Vec3 Navigation::ort(int nummer) const {
-    const Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return {};
-    return alsVec(i.menge->getAgent(nummer)->npos);
+Vec3 Navigation::position(int id) const {
+    const Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return {};
+    return toVec(i.crowd->getAgent(id)->npos);
 }
 
-Vec3 Navigation::tempo(int nummer) const {
-    const Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return {};
-    return alsVec(i.menge->getAgent(nummer)->vel);
+Vec3 Navigation::velocity(int id) const {
+    const Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return {};
+    return toVec(i.crowd->getAgent(id)->vel);
 }
 
-bool Navigation::klettert(int nummer) const {
-    const Innen& i = *innen_;
-    if (nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return false;
-    return i.klettern[nummer].aktiv;
+bool Navigation::isClimbing(int id) const {
+    const Impl& i = *impl_;
+    if (id < 0 || id >= MAX_AGENTS || !i.active[id]) return false;
+    return i.climbs[id].active;
 }
 
-float Navigation::kletterRichtung(int nummer) const {
-    const Innen& i = *innen_;
-    if (nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer] || !i.klettern[nummer].aktiv) return 0.0f;
-    return i.klettern[nummer].richtung;
+float Navigation::climbDirection(int id) const {
+    const Impl& i = *impl_;
+    if (id < 0 || id >= MAX_AGENTS || !i.active[id] || !i.climbs[id].active) return 0.0f;
+    return i.climbs[id].direction;
 }
 
-bool Navigation::klettertHoch(int nummer) const {
-    const Innen& i = *innen_;
-    if (nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer] || !i.klettern[nummer].aktiv) return false;
-    return i.klettern[nummer].hoch;
+bool Navigation::isClimbingUp(int id) const {
+    const Impl& i = *impl_;
+    if (id < 0 || id >= MAX_AGENTS || !i.active[id] || !i.climbs[id].active) return false;
+    return i.climbs[id].up;
 }
 
-bool Navigation::unterwegs(int nummer) const {
-    const Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return false;
-    if (i.klettern[nummer].aktiv) return true;
-    const dtCrowdAgent* a = i.menge->getAgent(nummer);
+bool Navigation::isMoving(int id) const {
+    const Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return false;
+    if (i.climbs[id].active) return true;
+    const dtCrowdAgent* a = i.crowd->getAgent(id);
     if (a->targetState == DT_CROWDAGENT_TARGET_NONE || a->targetState == DT_CROWDAGENT_TARGET_VELOCITY) return false;
     if (a->targetState == DT_CROWDAGENT_TARGET_FAILED) return false;
-    if (a->targetState != DT_CROWDAGENT_TARGET_VALID) return true; // Weg wird gerade gesucht
-    // Am Ende des Wegs angekommen?
-    const float* ziel = a->corridor.getTarget();
-    const float dx = ziel[0] - a->npos[0], dz = ziel[2] - a->npos[2];
-    const float abstand2 = dx * dx + dz * dz;
-    if (abstand2 <= 0.25f * 0.25f) return false;
-    // Nah am Ziel und es geht nicht weiter (andere stehen schon dort): Das zählt als angekommen.
-    // Ohne das stellten sich mehrere Gegner mit demselben Ziel im Kreis darum auf und warteten ewig.
-    if (abstand2 < 3.0f * 3.0f && std::fabs(ziel[1] - a->npos[1]) < 1.0f && i.stau[nummer] > 0.8f) return false;
+    if (a->targetState != DT_CROWDAGENT_TARGET_VALID) return true;
+    const float* target = a->corridor.getTarget();
+    const float dx = target[0] - a->npos[0], dz = target[2] - a->npos[2];
+    const float dist2 = dx * dx + dz * dz;
+    if (dist2 <= 0.25f * 0.25f) return false;
+    if (dist2 < 3.0f * 3.0f && std::fabs(target[1] - a->npos[1]) < 1.0f && i.jam[id] > 0.8f) return false;
     return true;
 }
 
-bool Navigation::istEng(int nummer) const {
-    const Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return false;
-    const dtCrowdAgent* a = i.menge->getAgent(nummer);
+bool Navigation::isTight(int id) const {
+    const Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return false;
+    const dtCrowdAgent* a = i.crowd->getAgent(id);
     const dtPolyRef ref = a->corridor.getFirstPoly();
-    if (i.engBei(ref, a->npos)) return true;
-    // Gerade erst aus einer engen Stelle heraus (z. B. oben an der Treppe)? Auch dort steht er im Weg.
-    const float tempo = std::hypot(a->vel[0], a->vel[2]);
-    if (tempo < 0.3f) return false;
-    const float zurueck = 1.3f / tempo;
-    const float hinten[3] = {a->npos[0] - a->vel[0] * zurueck, a->npos[1], a->npos[2] - a->vel[2] * zurueck};
-    float punkt[3];
-    dtPolyRef besucht[16];
-    int anzahl = 0;
-    if (dtStatusFailed(i.anfrage->moveAlongSurface(ref, a->npos, hinten, &i.filter, punkt, besucht, &anzahl, 16)) ||
-        anzahl == 0) {
+    if (i.tightAt(ref, a->npos)) return true;
+    const float speed = std::hypot(a->vel[0], a->vel[2]);
+    if (speed < 0.3f) return false;
+    const float back = 1.3f / speed;
+    const float behind[3] = {a->npos[0] - a->vel[0] * back, a->npos[1], a->npos[2] - a->vel[2] * back};
+    float point[3];
+    dtPolyRef visited[16];
+    int count = 0;
+    if (dtStatusFailed(i.query->moveAlongSurface(ref, a->npos, behind, &i.filter, point, visited, &count, 16)) ||
+        count == 0) {
         return false;
     }
-    return i.engBei(besucht[anzahl - 1], punkt);
+    return i.tightAt(visited[count - 1], point);
 }
 
-bool Navigation::andereWollenVorbei(int nummer, float umkreis) const {
-    const Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return false;
-    const dtCrowdAgent* a = i.menge->getAgent(nummer);
-    for (int n = 0; n < MAX_LAEUFER; ++n) {
-        if (n == nummer || !i.aktiv[n] || i.istHindernis(n)) continue;
-        const dtCrowdAgent* b = i.menge->getAgent(n);
+bool Navigation::othersWantPast(int id, float radius) const {
+    const Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return false;
+    const dtCrowdAgent* a = i.crowd->getAgent(id);
+    for (int n = 0; n < MAX_AGENTS; ++n) {
+        if (n == id || !i.active[n] || i.isObstacle(n)) continue;
+        const dtCrowdAgent* b = i.crowd->getAgent(n);
         if (b->targetState == DT_CROWDAGENT_TARGET_NONE || b->targetState == DT_CROWDAGENT_TARGET_FAILED ||
             b->targetState == DT_CROWDAGENT_TARGET_VELOCITY) {
-            continue; // steht selbst
+            continue;
         }
-        if (std::fabs(b->npos[1] - a->npos[1]) > 3.0f) continue; // anderes Stockwerk (auf der Treppe: bis 3 m tiefer)
-        if (dtVdist2DSqr(a->npos, b->npos) < umkreis * umkreis) return true;
+        if (std::fabs(b->npos[1] - a->npos[1]) > 3.0f) continue;
+        if (dtVdist2DSqr(a->npos, b->npos) < radius * radius) return true;
     }
     return false;
 }
 
-float Navigation::stauZeit(int nummer) const {
-    const Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return 0.0f;
-    return i.stau[nummer];
+float Navigation::stuckTime(int id) const {
+    const Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return 0.0f;
+    return i.jam[id];
 }
 
-int Navigation::gemiedeneSeite(int nummer) const {
-    const Innen& i = *innen_;
-    if (!i.menge || nummer < 0 || nummer >= MAX_LAEUFER || !i.aktiv[nummer]) return 0;
-    return i.menge->getAgent(nummer)->params.queryFilterType % 2 == 1 ? 2 : 1;
+int Navigation::avoidSide(int id) const {
+    const Impl& i = *impl_;
+    if (!i.crowd || id < 0 || id >= MAX_AGENTS || !i.active[id]) return 0;
+    return i.crowd->getAgent(id)->params.queryFilterType % 2 == 1 ? 2 : 1;
 }
 
-std::uint64_t Navigation::pruefsumme() const {
-    const Innen& i = *innen_;
+std::uint64_t Navigation::checksum() const {
+    const Impl& i = *impl_;
     Fnv1a fnv;
-    auto bytes = [&fnv](const void* daten, std::size_t anzahl) { fnv.bytes(daten, anzahl); };
-    bytes(&i.flaechen, sizeof i.flaechen);
-    if (!i.menge) return fnv.h;
-    for (int n = 0; n < MAX_LAEUFER; ++n) {
-        if (!i.aktiv[n]) continue;
-        const dtCrowdAgent* a = i.menge->getAgent(n);
+    auto bytes = [&fnv](const void* data, std::size_t count) { fnv.bytes(data, count); };
+    bytes(&i.polys, sizeof i.polys);
+    if (!i.crowd) return fnv.h;
+    for (int n = 0; n < MAX_AGENTS; ++n) {
+        if (!i.active[n]) continue;
+        const dtCrowdAgent* a = i.crowd->getAgent(n);
         bytes(a->npos, sizeof(float) * 3);
         bytes(a->vel, sizeof(float) * 3);
-        const unsigned char klAktiv = i.klettern[n].aktiv ? 1u : 0u;
-        bytes(&klAktiv, sizeof klAktiv);
-        if (i.klettern[n].aktiv) bytes(&i.klettern[n].zeit, sizeof(float));
+        const unsigned char clActive = i.climbs[n].active ? 1u : 0u;
+        bytes(&clActive, sizeof clActive);
+        if (i.climbs[n].active) bytes(&i.climbs[n].time, sizeof(float));
     }
     return fnv.h;
 }

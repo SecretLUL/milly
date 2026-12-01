@@ -8,273 +8,270 @@
 namespace milly {
 
 // ---------------------------------------------------------------------------
-// 7. Granatwerfer (M32 GL / Milkor M32A1): hohe gerade Rückenstange mit kurzer
-//    Oberschiene, massige tiefliegende 6-Kammer-Trommel zwischen rundem Front-
-//    und Heckring, schräges Abzugsgehäuse, hoher Vltor-/M32-Klappschaft und
-//    belüfteter Quad-Rail-Handschutz vor dem dicken 40mm-Lauf (Vorlage: Ammar)
+// 7. Grenade Launcher (M32 GL / Milkor M32A1): tall straight spine bar with
+//    short top rail, massive low-slung 6-chamber cylinder between round front
+//    and rear yokes, angled trigger housing, high Vltor/M32 folding stock and
+//    ventilated quad-rail handguard ahead of the thick 40mm barrel
 // ---------------------------------------------------------------------------
 
-namespace gw {
-const float LAUF_Y = 0.036f, LAUF_ANFANG = 0.154f; // fluchtet exakt mit der obersten Trommelkammer
-const Vec3 TROMMEL{0.0f, -0.012f, 0.045f};
-const Vec3 SCHARNIER{-0.058f, -0.072f, 0.045f};
-const Vec3 OPTIK{0.0f, 0.094f, 0.036f};
-const Vec3 UNTERLAUF{0.0f, 0.000f, 0.265f};
-const Vec3 SEITE{-0.042f, 0.036f, 0.260f};
-const Vec3 SCHAFT{0.0f, 0.042f, -0.106f};
-const Vec3 GRIFF{0.0f, -0.088f, -0.125f};
-const Vec3 ABZUG{0.0f, -0.026f, -0.068f};
-const Vec3 MARKE{-0.024f, 0.066f, -0.076f};
-const Vec3 ANHAENGER{-0.024f, 0.032f, -0.102f};
-} // namespace gw
+namespace gl_parts {
+const float BARREL_Y = 0.036f, BARREL_START = 0.154f; // aligns exactly with topmost cylinder chamber
+const Vec3 DRUM{0.0f, -0.012f, 0.045f};
+const Vec3 HINGE{-0.058f, -0.072f, 0.045f};
+const Vec3 OPTIC{0.0f, 0.094f, 0.036f};
+const Vec3 UNDERBARREL{0.0f, 0.000f, 0.265f};
+const Vec3 SIDE{-0.042f, 0.036f, 0.260f};
+const Vec3 STOCK{0.0f, 0.042f, -0.106f};
+const Vec3 GRIP{0.0f, -0.088f, -0.125f};
+const Vec3 TRIGGER{0.0f, -0.026f, -0.068f};
+const Vec3 AMMO_TAG{-0.024f, 0.066f, -0.076f};
+const Vec3 CHARM{-0.024f, 0.032f, -0.102f};
+} // namespace gl_parts
 
-void baueGranatwerfer(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) {
-    Bauer b{modell};
-    unsigned int kunststoff = POLYMER, gehaeuse = STAHL;
-    const std::string& kosmetik = t.form(Slot::Kosmetik);
-    if (kosmetik == "camo") {
-        kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
-        gehaeuse = dunkler(kunststoff, 0.72f);
-        b.tarne(kunststoff, gehaeuse, t.muster());
+void buildGrenadeLauncher(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
+    WeaponBuilder b{model};
+    unsigned int plastic = POLYMER, receiver = STEEL;
+    const std::string& cosmetic = t.model(Slot::Cosmetic);
+    if (cosmetic == "camo") {
+        plastic = t.colorOf(Slot::Cosmetic, POLYMER);
+        receiver = darken(plastic, 0.72f);
+        b.applyCamo(plastic, receiver, t.pattern());
     }
-    const unsigned int granateFarbe = t.hat(Slot::Munition) ? t.farbeVon(Slot::Munition, 0xD2AA48) : 0xD2AA48;
-    const bool schnelllader = t.form(Slot::Magazin) == "speedloader";
+    const unsigned int grenadeColor = t.has(Slot::Ammo) ? t.colorOf(Slot::Ammo, 0xD2AA48) : 0xD2AA48;
+    const bool speedloader = t.model(Slot::Magazine) == "speedloader";
 
-    // --- Fester Außenrahmen: Vorderjoch, runde Front-/Heckringe, hohe Rückenstange ---
-    // Hinterer runder Trommel-Trägerring (geschlossener Rahmen direkt hinter der Trommel)
-    b.zylinderZ({0.0f, gw::TROMMEL.y, -0.032f}, 0.160f, 0.022f, DUNKEL);
-    b.zylinderZ({0.0f, gw::TROMMEL.y, -0.022f}, 0.150f, 0.006f, STAHL);
-    // Vorderer massiger Trommel-Kragenring (mit gestufter Vorderkante wie beim echten M32A1)
-    b.zylinderZ({0.0f, gw::TROMMEL.y, 0.126f}, 0.160f, 0.034f, DUNKEL);
-    b.zylinderZ({0.0f, gw::TROMMEL.y, 0.145f}, 0.140f, 0.014f, gehaeuse);
-    b.zylinderZ({0.0f, gw::TROMMEL.y, 0.130f}, 0.1615f, 0.005f, STIFT, InstanzArt::WaffenBlank); // feine Skalen-Linie
-    // Schlanker unterer Verbindungssteg zwischen Heckring und Frontring
-    b.stahl({0.0f, -0.094f, 0.048f}, {0.038f, 0.011f, 0.172f}, DUNKEL);
-    // Kleiner Schutzbügel & Federstift vorn unter dem Lauf direkt vor dem Frontring
-    b.zylinderZ({0.0f, -0.008f, 0.166f}, 0.016f, 0.026f, DUNKEL);
-    b.stahl({0.0f, -0.004f, 0.184f}, {0.016f, 0.005f, 0.028f}, STAHL);
-    b.stahl({0.0f, -0.016f, 0.197f}, {0.016f, 0.026f, 0.005f}, STAHL);
-    b.stahl({0.0f, -0.027f, 0.187f}, {0.016f, 0.005f, 0.020f}, STAHL);
+    // --- Fixed outer frame: front yoke, round front/rear rings, tall spine bar ---
+    // Rear round cylinder carrier ring (closed frame right behind drum)
+    b.cylinderZ({0.0f, gl_parts::DRUM.y, -0.032f}, 0.160f, 0.022f, DARK);
+    b.cylinderZ({0.0f, gl_parts::DRUM.y, -0.022f}, 0.150f, 0.006f, STEEL);
+    // Front massive cylinder collar ring (with stepped front edge as on real M32A1)
+    b.cylinderZ({0.0f, gl_parts::DRUM.y, 0.126f}, 0.160f, 0.034f, DARK);
+    b.cylinderZ({0.0f, gl_parts::DRUM.y, 0.145f}, 0.140f, 0.014f, receiver);
+    b.cylinderZ({0.0f, gl_parts::DRUM.y, 0.130f}, 0.1615f, 0.005f, PIN, InstanceKind::WeaponBare); // fine index line
+    // Slim lower connecting bar between rear ring and front ring
+    b.steel({0.0f, -0.094f, 0.048f}, {0.038f, 0.011f, 0.172f}, DARK);
+    // Small guard & spring pin under barrel right ahead of front ring
+    b.cylinderZ({0.0f, -0.008f, 0.166f}, 0.016f, 0.026f, DARK);
+    b.steel({0.0f, -0.004f, 0.184f}, {0.016f, 0.005f, 0.028f}, STEEL);
+    b.steel({0.0f, -0.016f, 0.197f}, {0.016f, 0.026f, 0.005f}, STEEL);
+    b.steel({0.0f, -0.027f, 0.187f}, {0.016f, 0.005f, 0.020f}, STEEL);
 
-    // Vorderer Brücken-Turm (verbindet Frontring & Laufansatz lückenlos mit der hohen Rückenstange)
-    b.stahl({0.0f, 0.064f, 0.136f}, {0.044f, 0.056f, 0.034f}, gehaeuse);
-    b.stahl({0.0f, 0.070f, 0.148f}, {0.048f, 0.044f, 0.016f}, STAHL);
-    // Hohe runde Rückenstange direkt über der Trommel + kurze erhabene Picatinny-Schiene
-    b.zylinderZ({0.0f, 0.072f, 0.038f}, 0.028f, 0.195f, gehaeuse);
-    b.stahl({0.0f, 0.088f, 0.038f}, {0.024f, 0.009f, 0.128f}, DUNKEL);
-    zeichneSchienenKerben(b, 0.0938f, -0.020f, 0.096f, 0.021f);
-    // Massiver hinterer Brückenblock (nimmt Rückenstange, Schaftrohr & Abzugsgehäuse auf)
-    b.stahl({0.0f, 0.062f, -0.076f}, {0.044f, 0.058f, 0.064f}, gehaeuse);
-    b.zylinderX({0.0f, 0.068f, -0.062f}, 0.010f, 0.048f, STIFT, InstanzArt::WaffenBlank); // Querbolzen
-    // Riemenöse unter dem hinteren Brückenblock (genau vor dem Schaftrohr)
-    b.stahl({0.0f, 0.034f, -0.098f}, {0.018f, 0.014f, 0.022f}, DUNKEL);
-    b.zylinderX({-0.012f, 0.032f, -0.102f}, 0.014f, 0.005f, STIFT, InstanzArt::WaffenBlank);
+    // Front bridge tower (connects front ring & barrel base seamlessly to tall spine bar)
+    b.steel({0.0f, 0.064f, 0.136f}, {0.044f, 0.056f, 0.034f}, receiver);
+    b.steel({0.0f, 0.070f, 0.148f}, {0.048f, 0.044f, 0.016f}, STEEL);
+    // Tall round spine bar directly above cylinder + short raised Picatinny rail
+    b.cylinderZ({0.0f, 0.072f, 0.038f}, 0.028f, 0.195f, receiver);
+    b.steel({0.0f, 0.088f, 0.038f}, {0.024f, 0.009f, 0.128f}, DARK);
+    drawRailNotches(b, 0.0938f, -0.020f, 0.096f, 0.021f);
+    // Massive rear bridge block (supports spine bar, stock tube & trigger housing)
+    b.steel({0.0f, 0.062f, -0.076f}, {0.044f, 0.058f, 0.064f}, receiver);
+    b.cylinderX({0.0f, 0.068f, -0.062f}, 0.010f, 0.048f, PIN, InstanceKind::WeaponBare); // cross bolt
+    // Sling loop under rear bridge block (right in front of stock tube)
+    b.steel({0.0f, 0.034f, -0.098f}, {0.018f, 0.014f, 0.022f}, DARK);
+    b.cylinderX({-0.012f, 0.032f, -0.102f}, 0.014f, 0.005f, PIN, InstanceKind::WeaponBare);
 
-    // --- Schräges Milkor-Abzugsgehäuse hinter dem Heckring ----------------------
-    b.stahl({0.0f, 0.010f, -0.066f}, {0.036f, 0.064f, 0.064f}, gehaeuse);                 // Hauptblock unter Brücke
-    b.keil({0.0f, 0.002f, -0.116f}, {0.036f, 0.048f, 0.046f}, gehaeuse, Mat4{});          // fließende Schräge zum Griff
-    b.stahl({0.0f, -0.020f, -0.110f}, {0.036f, 0.026f, 0.048f}, gehaeuse);                // Übergang zum Griffkopf
-    // Sicherungshebel & Gehäusestifte links
-    b.stahl({-0.020f, 0.002f, -0.094f}, {0.004f, 0.007f, 0.018f}, DUNKEL, drehungX(-0.2f));
-    b.zylinderX({-0.019f, 0.014f, -0.076f}, 0.006f, 0.004f, STIFT, InstanzArt::WaffenBlank);
-    b.zylinderX({-0.019f, -0.010f, -0.072f}, 0.006f, 0.004f, STIFT, InstanzArt::WaffenBlank);
-    // Großer eckiger Abzugsbügel + gebogener Abzug (frei sichtbar vor dem Griff)
-    b.stahl({0.0f, -0.052f, -0.068f}, {0.013f, 0.006f, 0.066f}, DUNKEL);                  // Bügel unten
-    b.stahl({0.0f, -0.034f, -0.038f}, {0.013f, 0.036f, 0.006f}, DUNKEL);                  // Bügel vorn am Heckring
-    b.stahl({0.0f, -0.038f, -0.100f}, {0.013f, 0.030f, 0.006f}, DUNKEL, drehungX(0.28f)); // Bügel hinten zum Griff
-    b.stahl({0.0f, -0.032f, -0.070f}, {0.006f, 0.024f, 0.007f},
-            t.form(Slot::Abzug) == "match_trigger" ? 0xC43A2E : STIFT, drehungX(-0.26f));
+    // --- Angled Milkor trigger housing behind rear ring ----------------------
+    b.steel({0.0f, 0.010f, -0.066f}, {0.036f, 0.064f, 0.064f}, receiver);                 // main block under bridge
+    b.wedge({0.0f, 0.002f, -0.116f}, {0.036f, 0.048f, 0.046f}, receiver, Mat4{});          // smooth slope to grip
+    b.steel({0.0f, -0.020f, -0.110f}, {0.036f, 0.026f, 0.048f}, receiver);                 // transition to grip head
+    // Safety lever & housing pins on left
+    b.steel({-0.020f, 0.002f, -0.094f}, {0.004f, 0.007f, 0.018f}, DARK, rotationX(-0.2f));
+    b.cylinderX({-0.019f, 0.014f, -0.076f}, 0.006f, 0.004f, PIN, InstanceKind::WeaponBare);
+    b.cylinderX({-0.019f, -0.010f, -0.072f}, 0.006f, 0.004f, PIN, InstanceKind::WeaponBare);
+    // Large squared trigger guard + curved trigger (clearly visible ahead of grip)
+    b.steel({0.0f, -0.052f, -0.068f}, {0.013f, 0.006f, 0.066f}, DARK);                  // bottom
+    b.steel({0.0f, -0.034f, -0.038f}, {0.013f, 0.036f, 0.006f}, DARK);                  // front at rear ring
+    b.steel({0.0f, -0.038f, -0.100f}, {0.013f, 0.030f, 0.006f}, DARK, rotationX(0.28f)); // rear to grip
+    b.steel({0.0f, -0.032f, -0.070f}, {0.006f, 0.024f, 0.007f},
+            t.model(Slot::Trigger) == "match_trigger" ? 0xC43A2E : PIN, rotationX(-0.26f));
 
-    // --- 6-Kammer-Revolvertrommel (schwenkt beim Nachladen seitlich aus!) -------
-    float schwenk = 0.0f;
-    if (haltung.patrone >= 0.0f) schwenk = 0.56f;
-    else if (haltung.magazinTief > 0.0f) schwenk = 0.90f * haltung.magazinTief;
+    // --- 6-chamber revolver cylinder (swings out sideways during reload!) ----
+    float swing = 0.0f;
+    if (pose.shell >= 0.0f) swing = 0.56f;
+    else if (pose.magDrop > 0.0f) swing = 0.90f * pose.magDrop;
 
-    if (schwenk > 0.001f) {
-        b.setze(verschiebung(gw::SCHARNIER) * drehungZ(schwenk) * verschiebung(gw::SCHARNIER * -1.0f));
+    if (swing > 0.001f) {
+        b.setBasis(translation(gl_parts::HINGE) * rotationZ(swing) * translation(gl_parts::HINGE * -1.0f));
     }
-    // Zentralkern & 6 dicke geflutete 40mm-Kammern (Kammer 0 fluchtet exakt mit dem Lauf!)
-    b.zylinderZ(gw::TROMMEL, 0.052f, 0.132f, DUNKEL);
-    b.zylinderZ(gw::TROMMEL + Vec3{0.0f, 0.0f, -0.067f}, 0.026f, 0.008f, VERSCHLUSS, InstanzArt::WaffenBlank);
+    // Central arbor & 6 thick fluted 40mm chambers (chamber 0 aligns exactly with barrel!)
+    b.cylinderZ(gl_parts::DRUM, 0.052f, 0.132f, DARK);
+    b.cylinderZ(gl_parts::DRUM + Vec3{0.0f, 0.0f, -0.067f}, 0.026f, 0.008f, BOLT_METAL, InstanceKind::WeaponBare);
     for (int i = 0; i < 6; ++i) {
         const float w = 0.5f * PI + static_cast<float>(i) * (PI / 3.0f);
-        const Vec3 kOrt = gw::TROMMEL + Vec3{0.048f * std::cos(w), 0.048f * std::sin(w), 0.0f};
-        b.zylinderZ(kOrt, 0.049f, 0.132f, gehaeuse);
-        // Tiefe Bohrung vorn + farbige 40mm-Granatspitze sichtbar in jeder Kammer
-        b.zylinderZ(kOrt + Vec3{0.0f, 0.0f, 0.064f}, 0.039f, 0.007f, SCHWARZ, InstanzArt::Normal);
-        b.zylinderZ(kOrt + Vec3{0.0f, 0.0f, 0.056f}, 0.031f, 0.015f, granateFarbe, InstanzArt::WaffenBlank);
-        b.zylinderZ(kOrt + Vec3{0.0f, 0.0f, -0.066f}, 0.036f, 0.005f, 0xB8933C, InstanzArt::WaffenBlank);
+        const Vec3 cPos = gl_parts::DRUM + Vec3{0.048f * std::cos(w), 0.048f * std::sin(w), 0.0f};
+        b.cylinderZ(cPos, 0.049f, 0.132f, receiver);
+        // Deep front bore + colored 40mm grenade nose visible in every chamber
+        b.cylinderZ(cPos + Vec3{0.0f, 0.0f, 0.064f}, 0.039f, 0.007f, BLACK, InstanceKind::Normal);
+        b.cylinderZ(cPos + Vec3{0.0f, 0.0f, 0.056f}, 0.031f, 0.015f, grenadeColor, InstanceKind::WeaponBare);
+        b.cylinderZ(cPos + Vec3{0.0f, 0.0f, -0.066f}, 0.036f, 0.005f, 0xB8933C, InstanceKind::WeaponBare);
     }
-    if (schnelllader) {
-        b.zylinderZ(gw::TROMMEL + Vec3{0.0f, 0.0f, -0.072f}, 0.104f, 0.008f, BRONZE, InstanzArt::WaffenBlank);
-        b.zylinderZ(gw::TROMMEL + Vec3{0.0f, 0.0f, -0.077f}, 0.030f, 0.009f, STIFT, InstanzArt::WaffenBlank);
+    if (speedloader) {
+        b.cylinderZ(gl_parts::DRUM + Vec3{0.0f, 0.0f, -0.072f}, 0.104f, 0.008f, BRONZE, InstanceKind::WeaponBare);
+        b.cylinderZ(gl_parts::DRUM + Vec3{0.0f, 0.0f, -0.077f}, 0.030f, 0.009f, PIN, InstanceKind::WeaponBare);
     }
-    b.zuruecksetzen();
+    b.resetBasis();
 
-    // --- Dicker 40mm-Lauf & belüfteter Quad-Rail-Handschutz ---------------------
-    const std::string& lauf = t.form(Slot::Lauf);
-    float laufLaenge = 0.255f;
-    if (lauf == "barrel_short") laufLaenge = 0.175f;
-    else if (lauf == "barrel_long") laufLaenge = 0.355f;
-    const float laufEnde = gw::LAUF_ANFANG + laufLaenge;
-    b.zylinderZ({0.0f, gw::LAUF_Y, gw::LAUF_ANFANG + 0.5f * laufLaenge}, 0.050f, laufLaenge, DUNKEL);
-    b.zylinderZ({0.0f, gw::LAUF_Y, laufEnde - 0.007f}, 0.055f, 0.014f, STAHL);                  // Mündungsring
-    b.zylinderZ({0.0f, gw::LAUF_Y, laufEnde + 0.001f}, 0.041f, 0.005f, SCHWARZ, InstanzArt::Normal); // 40mm-Mündung
-    modell.muendung = {0.0f, gw::LAUF_Y, laufEnde + 0.005f};
-    modell.auswurf = {0.048f, gw::TROMMEL.y, gw::TROMMEL.z};
+    // --- Thick 40mm barrel & ventilated quad-rail handguard ------------------
+    const std::string& barrel = t.model(Slot::Barrel);
+    float barrelLen = 0.255f;
+    if (barrel == "barrel_short") barrelLen = 0.175f;
+    else if (barrel == "barrel_long") barrelLen = 0.355f;
+    const float barrelEnd = gl_parts::BARREL_START + barrelLen;
+    b.cylinderZ({0.0f, gl_parts::BARREL_Y, gl_parts::BARREL_START + 0.5f * barrelLen}, 0.050f, barrelLen, DARK);
+    b.cylinderZ({0.0f, gl_parts::BARREL_Y, barrelEnd - 0.007f}, 0.055f, 0.014f, STEEL);                  // muzzle collar
+    b.cylinderZ({0.0f, gl_parts::BARREL_Y, barrelEnd + 0.001f}, 0.041f, 0.005f, BLACK, InstanceKind::Normal); // 40mm bore
+    model.muzzle = {0.0f, gl_parts::BARREL_Y, barrelEnd + 0.005f};
+    model.ejectionPort = {0.048f, gl_parts::DRUM.y, gl_parts::DRUM.z};
 
-    // Belüfteter M32A1-Quad-Rail-Handschutz mit schrägen Lüftungsschlitzen & feinen Rippen
-    const float mantelLaenge = std::min(laufLaenge - 0.060f, 0.182f);
-    const float mantelZ = gw::LAUF_ANFANG + 0.004f + 0.5f * mantelLaenge;
-    const float mantelStart = gw::LAUF_ANFANG + 0.004f;
-    const float mantelEnde = mantelStart + mantelLaenge;
-    // Hauptkörper + abgeschrägte Ober- und Unterflanken
-    b.stahl({0.0f, gw::LAUF_Y, mantelZ}, {0.056f, 0.058f, mantelLaenge}, kunststoff);
-    // Oberschiene mit Kerben
-    b.stahl({0.0f, gw::LAUF_Y + 0.032f, mantelZ}, {0.022f, 0.007f, mantelLaenge}, DUNKEL);
-    zeichneSchienenKerben(b, gw::LAUF_Y + 0.0365f, mantelStart + 0.008f, mantelEnde - 0.008f, 0.020f);
-    // Unterschiene mit Kerben (hier sitzt der Vertikalgriff / Winkelgriff!)
-    b.stahl({0.0f, gw::LAUF_Y - 0.033f, mantelZ}, {0.022f, 0.007f, mantelLaenge}, DUNKEL);
-    for (float z = mantelStart + 0.010f; z <= mantelEnde - 0.008f; z += 0.014f) {
-        b.stahl({0.0f, gw::LAUF_Y - 0.037f, z}, {0.020f, 0.0025f, 0.006f}, STAHL, Mat4{}, Form::Quader);
+    // Ventilated M32A1 quad-rail handguard with angled cooling slots & fine ribs
+    const float shroudLen = std::min(barrelLen - 0.060f, 0.182f);
+    const float shroudZ = gl_parts::BARREL_START + 0.004f + 0.5f * shroudLen;
+    const float shroudStart = gl_parts::BARREL_START + 0.004f;
+    const float shroudEnd = shroudStart + shroudLen;
+    b.steel({0.0f, gl_parts::BARREL_Y, shroudZ}, {0.056f, 0.058f, shroudLen}, plastic);
+    // Top rail with notches
+    b.steel({0.0f, gl_parts::BARREL_Y + 0.032f, shroudZ}, {0.022f, 0.007f, shroudLen}, DARK);
+    drawRailNotches(b, gl_parts::BARREL_Y + 0.0365f, shroudStart + 0.008f, shroudEnd - 0.008f, 0.020f);
+    // Bottom rail with notches (vertical/angled grip mounts here!)
+    b.steel({0.0f, gl_parts::BARREL_Y - 0.033f, shroudZ}, {0.022f, 0.007f, shroudLen}, DARK);
+    for (float z = shroudStart + 0.010f; z <= shroudEnd - 0.008f; z += 0.014f) {
+        b.steel({0.0f, gl_parts::BARREL_Y - 0.037f, z}, {0.020f, 0.0025f, 0.006f}, STEEL, Mat4{}, Shape::Box);
     }
-    // Volle seitliche Picatinny-Schienen mit feinen Querrippen + schräge Lüftungsschlitze darüber (wie auf dem Foto!)
-    for (float seite : {-1.0f, 1.0f}) {
-        b.stahl({seite * 0.031f, gw::LAUF_Y, mantelZ}, {0.008f, 0.020f, mantelLaenge}, DUNKEL);
-        for (float z = mantelStart + 0.008f; z <= mantelEnde - 0.006f; z += 0.012f) {
-            b.stahl({seite * 0.0355f, gw::LAUF_Y, z}, {0.003f, 0.018f, 0.0055f}, STAHL, Mat4{}, Form::Quader);
+    // Full side Picatinny rails with fine cross ribs + angled cooling slots above
+    for (float side : {-1.0f, 1.0f}) {
+        b.steel({side * 0.031f, gl_parts::BARREL_Y, shroudZ}, {0.008f, 0.020f, shroudLen}, DARK);
+        for (float z = shroudStart + 0.008f; z <= shroudEnd - 0.006f; z += 0.012f) {
+            b.steel({side * 0.0355f, gl_parts::BARREL_Y, z}, {0.003f, 0.018f, 0.0055f}, STEEL, Mat4{}, Shape::Box);
         }
-        // Schräge Lüftungsschlitze oberhalb der Seitenschiene
-        for (float z = mantelStart + 0.018f; z <= mantelEnde - 0.016f; z += 0.026f) {
-            b.teil({seite * 0.0288f, gw::LAUF_Y + 0.020f, z}, {0.0025f, 0.013f, 0.007f}, SCHWARZ, drehungX(0.38f),
-                   InstanzArt::Normal);
+        for (float z = shroudStart + 0.018f; z <= shroudEnd - 0.016f; z += 0.026f) {
+            b.part({side * 0.0288f, gl_parts::BARREL_Y + 0.020f, z}, {0.0025f, 0.013f, 0.007f}, BLACK, rotationX(0.38f),
+                   InstanceKind::Normal);
         }
     }
-    // Seitliche Riemenöse links am Handschutz
-    b.stahl({-0.037f, gw::LAUF_Y - 0.004f, mantelZ - 0.012f}, {0.006f, 0.014f, 0.026f}, STIFT);
+    // Side sling loop on left handguard
+    b.steel({-0.037f, gl_parts::BARREL_Y - 0.004f, shroudZ - 0.012f}, {0.006f, 0.014f, 0.026f}, PIN);
 
-    // --- Hoher M32A1-/Vltor-Schaft auf Höhe der Rückenstange + schräger Griff ---
-    if (haltung.schaftSichtbar) {
-        const std::string& schaft = t.form(Slot::Schaft);
-        if (schaft.empty()) {
-            // Gerades Pufferrohr direkt aus dem hinteren Brückenblock
-            b.zylinderZ({0.0f, 0.056f, -0.155f}, 0.034f, 0.110f, DUNKEL);
-            // Oberer zylindrischer Schaftkörper (Vltor-Stil)
-            b.zylinderZ({0.0f, 0.056f, -0.292f}, 0.044f, 0.172f, kunststoff, InstanzArt::WaffenPolymer);
-            b.polymer({0.0f, 0.052f, -0.292f}, {0.042f, 0.042f, 0.172f}, kunststoff);
-            // Mittlere Loch-Rippe mit drei Rauten-Aussparungen (ikonisches M32-Schaft-Detail!)
-            b.polymer({0.0f, 0.016f, -0.285f}, {0.030f, 0.036f, 0.156f}, b.ton(kunststoff, 0.85f));
+    // --- High M32A1/Vltor stock at spine bar height + angled grip -----------
+    if (pose.stockVisible) {
+        const std::string& stock = t.model(Slot::Stock);
+        if (stock.empty()) {
+            // Straight buffer tube directly from rear bridge block
+            b.cylinderZ({0.0f, 0.056f, -0.155f}, 0.034f, 0.110f, DARK);
+            // Upper cylindrical stock body (Vltor style)
+            b.cylinderZ({0.0f, 0.056f, -0.292f}, 0.044f, 0.172f, plastic, InstanceKind::WeaponPolymer);
+            b.polymer({0.0f, 0.052f, -0.292f}, {0.042f, 0.042f, 0.172f}, plastic);
+            // Center perforated rib with three diamond cutouts (iconic M32 stock detail!)
+            b.polymer({0.0f, 0.016f, -0.285f}, {0.030f, 0.036f, 0.156f}, b.tone(plastic, 0.85f));
             for (int i = 0; i < 3; ++i) {
                 const float dz = -0.232f - 0.038f * static_cast<float>(i);
-                b.teil({0.0f, 0.018f, dz}, {0.034f, 0.012f, 0.012f}, SCHWARZ, drehungX(0.25f * PI), InstanzArt::Normal);
+                b.part({0.0f, 0.018f, dz}, {0.034f, 0.012f, 0.012f}, BLACK, rotationX(0.25f * PI), InstanceKind::Normal);
             }
-            // Schräge Unterstrebe hinten nach unten zur abgewinkelten Gummi-Schaftkappe (oben leicht nach hinten geneigt)
-            b.keil({0.0f, -0.022f, -0.312f}, {0.028f, 0.044f, 0.088f}, kunststoff, drehungX(PI), InstanzArt::WaffenPolymer);
-            b.polymer({0.0f, 0.012f, -0.366f}, {0.046f, 0.145f, 0.022f}, GUMMI, drehungX(0.18f));
+            // Angled lower strut down to angled rubber buttpad
+            b.wedge({0.0f, -0.022f, -0.312f}, {0.028f, 0.044f, 0.088f}, plastic, rotationX(PI), InstanceKind::WeaponPolymer);
+            b.polymer({0.0f, 0.012f, -0.366f}, {0.046f, 0.145f, 0.022f}, RUBBER, rotationX(0.18f));
         } else {
-            b.setze(versetze(M4_SCHAFT, gw::SCHAFT));
-            zeichneSchaft(b, schaft, kunststoff);
-            b.zuruecksetzen();
+            b.setBasis(offsetBox(M4_STOCK, gl_parts::STOCK));
+            drawStock(b, stock, plastic);
+            b.resetBasis();
         }
     }
-    // Stark geneigter, gerippter M32-Pistolengriff (fluchtet sauber an das schräge Abzugsgehäuse)
+    // Steeply angled, ribbed M32 pistol grip (aligns cleanly with angled trigger housing)
     {
-        const std::string& griff = t.form(Slot::Griff);
-        const Mat4 gNeig = drehungX(0.42f);
-        b.polymer({0.0f, -0.072f, -0.128f}, {0.034f, 0.104f, 0.046f}, kunststoff, gNeig);
-        b.polymer({0.0f, -0.072f, -0.128f}, {0.036f, 0.072f, 0.032f}, b.ton(kunststoff, 0.80f), gNeig);
+        const std::string& grip = t.model(Slot::Grip);
+        const Mat4 gTilt = rotationX(0.42f);
+        b.polymer({0.0f, -0.072f, -0.128f}, {0.034f, 0.104f, 0.046f}, plastic, gTilt);
+        b.polymer({0.0f, -0.072f, -0.128f}, {0.036f, 0.072f, 0.032f}, b.tone(plastic, 0.80f), gTilt);
         for (int i = 0; i < 6; ++i) {
             const float f = static_cast<float>(i);
-            b.polymer({0.0f, -0.040f - 0.012f * f, -0.114f - 0.0052f * f}, {0.037f, 0.004f, 0.038f}, DUNKEL, gNeig,
-                      Form::Quader);
+            b.polymer({0.0f, -0.040f - 0.012f * f, -0.114f - 0.0052f * f}, {0.037f, 0.004f, 0.038f}, DARK, gTilt,
+                      Shape::Box);
         }
-        b.polymer({0.0f, -0.122f, -0.150f}, {0.038f, 0.010f, 0.050f}, GUMMI, gNeig);
-        if (griff == "grip_tape") {
+        b.polymer({0.0f, -0.122f, -0.150f}, {0.038f, 0.010f, 0.050f}, RUBBER, gTilt);
+        if (grip == "grip_tape") {
             for (int i = 0; i < 3; ++i) {
                 const float f = static_cast<float>(i);
-                b.polymer({0.0f, -0.048f - 0.024f * f, -0.118f - 0.010f * f}, {0.040f, 0.012f, 0.050f}, 0x8F7F5E, gNeig);
+                b.polymer({0.0f, -0.048f - 0.024f * f, -0.118f - 0.010f * f}, {0.040f, 0.012f, 0.050f}, 0x8F7F5E, gTilt);
             }
             b.polymer({-0.020f, -0.014f, -0.116f}, {0.008f, 0.018f, 0.034f}, 0x8F7F5E);
-        } else if (griff == "grip_ergonomic") {
-            b.polymer({0.0f, -0.072f, -0.130f}, {0.041f, 0.088f, 0.052f}, kunststoff, gNeig);
+        } else if (grip == "grip_ergonomic") {
+            b.polymer({0.0f, -0.072f, -0.130f}, {0.041f, 0.088f, 0.052f}, plastic, gTilt);
         }
     }
 
-    // --- Optik oder flaches offenes Kampfvisier auf der kurzen Oberschiene ------
-    const std::string& optik = t.form(Slot::Optik);
-    if (optik.empty()) {
-        // Flache offene Visierung direkt auf der kurzen Oberschiene (hält die saubere M32-Silhouette!)
-        b.stahl({-0.009f, 0.102f, -0.016f}, {0.004f, 0.012f, 0.010f}, DUNKEL);
-        b.stahl({0.009f, 0.102f, -0.016f}, {0.004f, 0.012f, 0.010f}, DUNKEL);
-        b.stahl({0.0f, 0.101f, 0.094f}, {0.0032f, 0.010f, 0.006f}, DUNKEL, Mat4{}, Form::Quader);
-        b.teil({0.0f, 0.1065f, 0.094f}, {0.0028f, 0.0024f, 0.004f}, 0xE8ECEF, Mat4{}, InstanzArt::Leuchtend);
-        modell.visierHoehe = 0.1070f;
+    // --- Optic or low open combat sight on short top rail ------------------
+    const std::string& optic = t.model(Slot::Optic);
+    if (optic.empty()) {
+        b.steel({-0.009f, 0.102f, -0.016f}, {0.004f, 0.012f, 0.010f}, DARK);
+        b.steel({0.009f, 0.102f, -0.016f}, {0.004f, 0.012f, 0.010f}, DARK);
+        b.steel({0.0f, 0.101f, 0.094f}, {0.0032f, 0.010f, 0.006f}, DARK, Mat4{}, Shape::Box);
+        b.part({0.0f, 0.1065f, 0.094f}, {0.0028f, 0.0024f, 0.004f}, 0xE8ECEF, Mat4{}, InstanceKind::Emissive);
+        model.sightHeight = 0.1070f;
     } else {
-        b.setze(versetze(M4_OPTIK, gw::OPTIK));
-        modell.visierHoehe = b.punkt({0.0f, zeichneOptik(b, optik), 0.0f}).y;
-        b.zuruecksetzen();
+        b.setBasis(offsetBox(M4_OPTIC, gl_parts::OPTIC));
+        model.sightHeight = b.point({0.0f, drawOptic(b, optic), 0.0f}).y;
+        b.resetBasis();
     }
 
-    if (t.hat(Slot::Munition)) {
-        b.setze(versetze(M4_MARKE, gw::MARKE, 0.85f));
-        zeichneMunitionsMarke(b, granateFarbe);
-        b.zuruecksetzen();
+    if (t.has(Slot::Ammo)) {
+        b.setBasis(offsetBox(M4_AMMO_TAG, gl_parts::AMMO_TAG, 0.85f));
+        drawAmmoTag(b, grenadeColor);
+        b.resetBasis();
     }
 
-    // --- Unterlauf (Vertikal-/Winkelgriff exakt wie auf dem Foto!), Seite, Anhänger ---
-    b.setze(versetze(M4_UNTERLAUF, gw::UNTERLAUF));
-    Vec3 linkeHand = b.punkt(zeichneUnterlauf(b, modell, t.form(Slot::Unterlauf), 0.0f, kunststoff));
-    if (t.form(Slot::Unterlauf).empty()) linkeHand = {-0.004f, -0.006f, 0.255f};
-    const std::string& seite = t.form(Slot::Seitenschiene);
-    modell.hatSeitenschiene = !seite.empty();
-    b.setze(versetze(M4_SEITE, gw::SEITE));
-    modell.seitenschiene = b.punkt(zeichneSeitenschiene(b, seite));
-    if (t.hat(Slot::Anhaenger)) {
-        b.setze(versetze(M4_ANHAENGER, gw::ANHAENGER));
-        zeichneAnhaenger(b, t.form(Slot::Anhaenger), t.farbeVon(Slot::Anhaenger, 0xD4AF37), haltung.anhaengerPendel,
-                         haltung.anhaengerKipp);
+    // --- Underbarrel (vertical/angled grip), side rail, charm ---------------
+    b.setBasis(offsetBox(M4_UNDERBARREL, gl_parts::UNDERBARREL));
+    Vec3 leftHand = b.point(drawUnderbarrel(b, model, t.model(Slot::Underbarrel), 0.0f, plastic));
+    if (t.model(Slot::Underbarrel).empty()) leftHand = {-0.004f, -0.006f, 0.255f};
+    const std::string& side = t.model(Slot::SideRail);
+    model.hasSideRail = !side.empty();
+    b.setBasis(offsetBox(M4_SIDE, gl_parts::SIDE));
+    model.sideRail = b.point(drawSideRail(b, side));
+    if (t.has(Slot::Charm)) {
+        b.setBasis(offsetBox(M4_CHARM, gl_parts::CHARM));
+        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                  pose.charmTilt);
     }
-    b.zuruecksetzen();
+    b.resetBasis();
 
-    // --- Hände und 40mm-Granate beim Nachladen ----------------------------------
-    if (haltung.haende) {
-        Vec3 hand = linkeHand;
-        if (haltung.patrone >= 0.0f) {
-            const float p = haltung.patrone;
-            const Vec3 unten{-0.095f, -0.180f, -0.020f}, vorKammer{-0.088f, -0.030f, -0.055f};
-            const Vec3 drin{-0.078f, -0.020f, -0.005f};
-            if (p < 0.22f) hand = mische(linkeHand, unten, sanft(p / 0.22f));
-            else if (p < 0.45f) hand = mische(unten, vorKammer, sanft((p - 0.22f) / 0.23f));
-            else if (p < 0.68f) hand = mische(vorKammer, drin, sanft((p - 0.45f) / 0.23f));
-            else hand = mische(drin, linkeHand, sanft((p - 0.68f) / 0.32f));
+    // --- Hands and 40mm grenade during reload ----------------------------------
+    if (pose.hands) {
+        Vec3 hand = leftHand;
+        if (pose.shell >= 0.0f) {
+            const float p = pose.shell;
+            const Vec3 bottom{-0.095f, -0.180f, -0.020f}, atChamber{-0.088f, -0.030f, -0.055f};
+            const Vec3 seated{-0.078f, -0.020f, -0.005f};
+            if (p < 0.22f) hand = lerp(leftHand, bottom, smoothstep(p / 0.22f));
+            else if (p < 0.45f) hand = lerp(bottom, atChamber, smoothstep((p - 0.22f) / 0.23f));
+            else if (p < 0.68f) hand = lerp(atChamber, seated, smoothstep((p - 0.45f) / 0.23f));
+            else hand = lerp(seated, leftHand, smoothstep((p - 0.68f) / 0.32f));
             if (p >= 0.18f && p < 0.68f) {
-                const float rein = p > 0.45f ? sanft((p - 0.45f) / 0.23f) : 0.0f;
-                const Vec3 gOrt = hand + Vec3{0.012f, 0.026f, 0.025f} + Vec3{0.0f, 0.006f, 0.042f} * rein;
-                b.zylinderZ(gOrt, 0.036f, 0.056f, 0xB8933C, InstanzArt::WaffenBlank);
-                b.zylinderZ(gOrt + Vec3{0.0f, 0.0f, 0.038f}, 0.033f, 0.032f, granateFarbe, InstanzArt::WaffenBlank);
+                const float pushIn = p > 0.45f ? smoothstep((p - 0.45f) / 0.23f) : 0.0f;
+                const Vec3 gPos = hand + Vec3{0.012f, 0.026f, 0.025f} + Vec3{0.0f, 0.006f, 0.042f} * pushIn;
+                b.cylinderZ(gPos, 0.036f, 0.056f, 0xB8933C, InstanceKind::WeaponBare);
+                b.cylinderZ(gPos + Vec3{0.0f, 0.0f, 0.038f}, 0.033f, 0.032f, grenadeColor, InstanceKind::WeaponBare);
             }
-        } else if (haltung.magazinTief > 0.0f) {
-            hand = mische(linkeHand, Vec3{-0.085f, -0.045f, -0.025f}, haltung.magazinTief);
+        } else if (pose.magDrop > 0.0f) {
+            hand = lerp(leftHand, Vec3{-0.085f, -0.045f, -0.025f}, pose.magDrop);
         }
-        zeichneHaendeLangwaffe(b, gw::GRIFF + Vec3{0.004f, 0.012f, -0.003f}, hand);
+        drawLongGunHands(b, gl_parts::GRIP + Vec3{0.004f, 0.012f, -0.003f}, hand);
     }
 }
 
-Vec3 slotAnkerGranatwerfer(Slot slot) {
+Vec3 slotAnchorGrenadeLauncher(Slot slot) {
     switch (slot) {
-    case Slot::Optik: return {0.0f, 0.145f, 0.036f};
-    case Slot::Lauf: return {0.0f, 0.075f, 0.36f};
-    case Slot::Unterlauf: return {0.0f, -0.045f, 0.265f};
-    case Slot::Magazin: return {0.0f, -0.012f, 0.045f};
-    case Slot::Munition: return {-0.072f, -0.012f, 0.085f};
-    case Slot::Schaft: return {0.0f, 0.040f, -0.28f};
-    case Slot::Griff: return {0.0f, -0.115f, -0.14f};
-    case Slot::Seitenschiene: return {-0.042f, 0.036f, 0.26f};
-    case Slot::Kosmetik: return {0.0f, 0.068f, 0.14f};
-    case Slot::Anhaenger: return gw::ANHAENGER + Vec3{-0.004f, 0.035f, 0.0f};
-    default: return slotAnkerSturmgewehr(slot);
+    case Slot::Optic: return {0.0f, 0.145f, 0.036f};
+    case Slot::Barrel: return {0.0f, 0.075f, 0.36f};
+    case Slot::Underbarrel: return {0.0f, -0.045f, 0.265f};
+    case Slot::Magazine: return {0.0f, -0.012f, 0.045f};
+    case Slot::Ammo: return {-0.072f, -0.012f, 0.085f};
+    case Slot::Stock: return {0.0f, 0.040f, -0.28f};
+    case Slot::Grip: return {0.0f, -0.115f, -0.14f};
+    case Slot::SideRail: return {-0.042f, 0.036f, 0.26f};
+    case Slot::Cosmetic: return {0.0f, 0.068f, 0.14f};
+    case Slot::Charm: return gl_parts::CHARM + Vec3{-0.004f, 0.035f, 0.0f};
+    default: return slotAnchorAssaultRifle(slot);
     }
-    return slotAnkerSturmgewehr(slot);
+    return slotAnchorAssaultRifle(slot);
 }
 
 } // namespace milly

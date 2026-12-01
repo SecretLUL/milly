@@ -15,7 +15,7 @@ constexpr std::uint32_t K[64] = {
     0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f,
     0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
 
-inline std::uint32_t dreheRechts(std::uint32_t x, int n) {
+inline std::uint32_t rotr(std::uint32_t x, int n) {
     return (x >> n) | (x << (32 - n));
 }
 
@@ -32,25 +32,25 @@ Sha256::Sha256() {
     h_[7] = 0x5be0cd19;
 }
 
-void Sha256::block(const std::uint8_t* b) {
+void Sha256::processBlock(const std::uint8_t* b) {
     std::uint32_t w[64];
     for (int i = 0; i < 16; ++i) {
         w[i] = (static_cast<std::uint32_t>(b[4 * i]) << 24) | (static_cast<std::uint32_t>(b[4 * i + 1]) << 16) |
                (static_cast<std::uint32_t>(b[4 * i + 2]) << 8) | static_cast<std::uint32_t>(b[4 * i + 3]);
     }
     for (int i = 16; i < 64; ++i) {
-        const std::uint32_t s0 = dreheRechts(w[i - 15], 7) ^ dreheRechts(w[i - 15], 18) ^ (w[i - 15] >> 3);
-        const std::uint32_t s1 = dreheRechts(w[i - 2], 17) ^ dreheRechts(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        const std::uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        const std::uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
         w[i] = w[i - 16] + s0 + w[i - 7] + s1;
     }
     std::uint32_t a = h_[0], bb = h_[1], c = h_[2], d = h_[3], e = h_[4], f = h_[5], g = h_[6], h = h_[7];
     for (int i = 0; i < 64; ++i) {
-        const std::uint32_t s1 = dreheRechts(e, 6) ^ dreheRechts(e, 11) ^ dreheRechts(e, 25);
-        const std::uint32_t wahl = (e & f) ^ (~e & g);
-        const std::uint32_t t1 = h + s1 + wahl + K[i] + w[i];
-        const std::uint32_t s0 = dreheRechts(a, 2) ^ dreheRechts(a, 13) ^ dreheRechts(a, 22);
-        const std::uint32_t mehrheit = (a & bb) ^ (a & c) ^ (bb & c);
-        const std::uint32_t t2 = s0 + mehrheit;
+        const std::uint32_t s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        const std::uint32_t ch = (e & f) ^ (~e & g);
+        const std::uint32_t t1 = h + s1 + ch + K[i] + w[i];
+        const std::uint32_t s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        const std::uint32_t maj = (a & bb) ^ (a & c) ^ (bb & c);
+        const std::uint32_t t2 = s0 + maj;
         h = g;
         g = f;
         f = e;
@@ -70,102 +70,102 @@ void Sha256::block(const std::uint8_t* b) {
     h_[7] += h;
 }
 
-void Sha256::fuege(const void* daten, std::size_t laenge) {
-    const auto* p = static_cast<const std::uint8_t*>(daten);
-    gesamt_ += laenge;
-    if (imPuffer_ > 0) {
-        const std::size_t frei = 64 - imPuffer_;
-        const std::size_t n = laenge < frei ? laenge : frei;
-        std::memcpy(puffer_ + imPuffer_, p, n);
-        imPuffer_ += n;
+void Sha256::update(const void* data, std::size_t length) {
+    const auto* p = static_cast<const std::uint8_t*>(data);
+    total_ += length;
+    if (inBuffer_ > 0) {
+        const std::size_t avail = 64 - inBuffer_;
+        const std::size_t n = length < avail ? length : avail;
+        std::memcpy(buffer_ + inBuffer_, p, n);
+        inBuffer_ += n;
         p += n;
-        laenge -= n;
-        if (imPuffer_ < 64) return;
-        block(puffer_);
-        imPuffer_ = 0;
+        length -= n;
+        if (inBuffer_ < 64) return;
+        processBlock(buffer_);
+        inBuffer_ = 0;
     }
-    while (laenge >= 64) {
-        block(p);
+    while (length >= 64) {
+        processBlock(p);
         p += 64;
-        laenge -= 64;
+        length -= 64;
     }
-    if (laenge > 0) {
-        std::memcpy(puffer_, p, laenge);
-        imPuffer_ = laenge;
+    if (length > 0) {
+        std::memcpy(buffer_, p, length);
+        inBuffer_ = length;
     }
 }
 
-Sha256Wert Sha256::ende() {
-    const std::uint64_t bits = gesamt_ * 8;
-    const std::uint8_t eins = 0x80;
-    fuege(&eins, 1);
-    const std::uint8_t null[64] = {};
-    const std::size_t fuellung = imPuffer_ <= 56 ? 56 - imPuffer_ : 120 - imPuffer_;
-    fuege(null, fuellung);
-    std::uint8_t laenge[8];
-    for (int i = 0; i < 8; ++i) laenge[i] = static_cast<std::uint8_t>(bits >> (56 - 8 * i));
-    fuege(laenge, 8);
-    Sha256Wert wert{};
+Sha256Digest Sha256::finish() {
+    const std::uint64_t bits = total_ * 8;
+    const std::uint8_t one = 0x80;
+    update(&one, 1);
+    const std::uint8_t zero[64] = {};
+    const std::size_t padding = inBuffer_ <= 56 ? 56 - inBuffer_ : 120 - inBuffer_;
+    update(zero, padding);
+    std::uint8_t lenBytes[8];
+    for (int i = 0; i < 8; ++i) lenBytes[i] = static_cast<std::uint8_t>(bits >> (56 - 8 * i));
+    update(lenBytes, 8);
+    Sha256Digest digest{};
     for (int i = 0; i < 8; ++i) {
-        wert[static_cast<std::size_t>(4 * i)] = static_cast<std::uint8_t>(h_[i] >> 24);
-        wert[static_cast<std::size_t>(4 * i + 1)] = static_cast<std::uint8_t>(h_[i] >> 16);
-        wert[static_cast<std::size_t>(4 * i + 2)] = static_cast<std::uint8_t>(h_[i] >> 8);
-        wert[static_cast<std::size_t>(4 * i + 3)] = static_cast<std::uint8_t>(h_[i]);
+        digest[static_cast<std::size_t>(4 * i)] = static_cast<std::uint8_t>(h_[i] >> 24);
+        digest[static_cast<std::size_t>(4 * i + 1)] = static_cast<std::uint8_t>(h_[i] >> 16);
+        digest[static_cast<std::size_t>(4 * i + 2)] = static_cast<std::uint8_t>(h_[i] >> 8);
+        digest[static_cast<std::size_t>(4 * i + 3)] = static_cast<std::uint8_t>(h_[i]);
     }
-    return wert;
+    return digest;
 }
 
-Sha256Wert sha256(const void* daten, std::size_t laenge) {
+Sha256Digest sha256(const void* data, std::size_t length) {
     Sha256 s;
-    s.fuege(daten, laenge);
-    return s.ende();
+    s.update(data, length);
+    return s.finish();
 }
 
-bool sha256Datei(const std::string& pfad, Sha256Wert& wert, std::uint64_t* groesse) {
-    std::ifstream datei(pfad, std::ios::binary);
-    if (!datei) return false;
+bool sha256File(const std::string& path, Sha256Digest& digest, std::uint64_t* size) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return false;
     Sha256 s;
-    std::vector<char> puffer(256 * 1024);
-    std::uint64_t gesamt = 0;
+    std::vector<char> buffer(256 * 1024);
+    std::uint64_t total = 0;
     for (;;) {
-        datei.read(puffer.data(), static_cast<std::streamsize>(puffer.size()));
-        const std::size_t n = static_cast<std::size_t>(datei.gcount());
+        file.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+        const std::size_t n = static_cast<std::size_t>(file.gcount());
         if (n > 0) {
-            s.fuege(puffer.data(), n);
-            gesamt += n;
+            s.update(buffer.data(), n);
+            total += n;
         }
-        if (n < puffer.size()) break;
+        if (n < buffer.size()) break;
     }
-    if (datei.bad()) return false;
-    wert = s.ende();
-    if (groesse) *groesse = gesamt;
+    if (file.bad()) return false;
+    digest = s.finish();
+    if (size) *size = total;
     return true;
 }
 
-std::string alsHex(const std::uint8_t* daten, std::size_t laenge) {
-    static const char ZIFFERN[] = "0123456789abcdef";
+std::string toHex(const std::uint8_t* data, std::size_t length) {
+    static const char DIGITS[] = "0123456789abcdef";
     std::string text;
-    text.reserve(laenge * 2);
-    for (std::size_t i = 0; i < laenge; ++i) {
-        text += ZIFFERN[daten[i] >> 4];
-        text += ZIFFERN[daten[i] & 15];
+    text.reserve(length * 2);
+    for (std::size_t i = 0; i < length; ++i) {
+        text += DIGITS[data[i] >> 4];
+        text += DIGITS[data[i] & 15];
     }
     return text;
 }
 
-bool ausHex(const std::string& text, std::uint8_t* ziel, std::size_t laenge) {
-    if (text.size() != laenge * 2) return false;
-    auto wert = [](char c) -> int {
+bool fromHex(const std::string& text, std::uint8_t* out, std::size_t length) {
+    if (text.size() != length * 2) return false;
+    auto val = [](char c) -> int {
         if (c >= '0' && c <= '9') return c - '0';
         if (c >= 'a' && c <= 'f') return c - 'a' + 10;
         if (c >= 'A' && c <= 'F') return c - 'A' + 10;
         return -1;
     };
-    for (std::size_t i = 0; i < laenge; ++i) {
-        const int hoch = wert(text[2 * i]);
-        const int tief = wert(text[2 * i + 1]);
-        if (hoch < 0 || tief < 0) return false;
-        ziel[i] = static_cast<std::uint8_t>(hoch * 16 + tief);
+    for (std::size_t i = 0; i < length; ++i) {
+        const int hi = val(text[2 * i]);
+        const int lo = val(text[2 * i + 1]);
+        if (hi < 0 || lo < 0) return false;
+        out[i] = static_cast<std::uint8_t>(hi * 16 + lo);
     }
     return true;
 }

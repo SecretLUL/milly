@@ -3,7 +3,7 @@
 # (Standardwerte kommen aus der nicht getrackten Datei tools\nas_local.psd1).
 #
 # Sicherheitsmechanismen (26.11.2026):
-#   - Protokoll-Schutz: Ohne -UpdateOrdner wird geprueft, ob NETZ_PROTOKOLL_VERSION lokal und auf dem NAS
+#   - Protokoll-Schutz: Ohne -UpdateOrdner wird geprueft, ob NET_PROTOCOL_VERSION lokal und auf dem NAS
 #     uebereinstimmen (sonst Schutzstopp mit Exit 4, damit Freunde nicht ausgesperrt werden).
 #   - Backup vor Deploy: Der aktive Live-BuildNumber (milly_server, werte/, Compose-Dateien, ggf. update/,
 #     Docker-Image) wird vor dem Tausch nach backup_vor_deploy/ gesichert.
@@ -70,7 +70,7 @@ function LeseLokalesProtokoll([string]$wurzelPfad) {
     $netzH = Join-Path $wurzelPfad 'core\net.h'
     if (-not (Test-Path $netzH)) { return $null }
     $inhalt = Get-Content -Raw -Encoding UTF8 $netzH
-    if ($inhalt -match 'NETZ_PROTOKOLL_VERSION\s*=\s*(\d+)') {
+    if ($inhalt -match 'NET_PROTOCOL_VERSION\s*=\s*(\d+)') {
         return [int]$Matches[1]
     }
     return $null

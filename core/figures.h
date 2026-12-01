@@ -1,8 +1,6 @@
-// Figuren aus starren Einzelteilen, die per Code bewegt werden
-// (PLAN.md, Abschnitt 6: „Gegner werden aus starren Einzelteilen gebaut“).
-//
-// Der Kern rechnet aus, wo jedes Teil gerade ist. Die Darstellung zeichnet
-// die Teile nur. Später nutzt der Kern dieselben Teile als Trefferzonen.
+// Articulated figures built from rigid parts animated in code.
+// The core computes each part's world transform; the renderer draws them,
+// and the core uses the exact same boxes as hitboxes.
 #pragma once
 
 #include "core/math.h"
@@ -12,120 +10,112 @@
 
 namespace milly {
 
-enum class TeilArt : std::uint8_t {
-    Kopf,
-    Helm,
-    Brust,
-    Huefte,
-    OberarmLinks,
-    UnterarmLinks,
-    OberarmRechts,
-    UnterarmRechts,
-    OberschenkelLinks,
-    UnterschenkelLinks,
-    FussLinks,
-    OberschenkelRechts,
-    UnterschenkelRechts,
-    FussRechts,
-    Waffe,
+enum class BodyPartKind : std::uint8_t {
+    Head,
+    Helmet,
+    Chest,
+    Hips,
+    UpperArmLeft,
+    LowerArmLeft,
+    UpperArmRight,
+    LowerArmRight,
+    ThighLeft,
+    ShinLeft,
+    FootLeft,
+    ThighRight,
+    ShinRight,
+    FootRight,
+    Weapon,
 };
 
-inline constexpr int TEILE_PRO_FIGUR = 15;
-inline constexpr float VEX_SKALA_MAX = 4.5f;
-inline constexpr float VEX_BREIT_FAKTOR = 1.18f;  // spürbar breiterer Oberkörper, Schultern & Stand
-inline constexpr float VEX_TIEFE_FAKTOR = 1.12f;  // wuchtigere Brust-/Hüft-Tiefe
-// Virtuelle Trefferzonen-IDs für Spezial-Teile (nicht in FigurPose).
-inline constexpr int TEIL_SCHILD_PLATTE = TEILE_PRO_FIGUR;         // 15: Schildträger Stahlplatte
-inline constexpr int TEIL_SCHILD_FENSTER = TEILE_PRO_FIGUR + 1;    // 16: Schildträger Sichtfenster
-inline constexpr int TEIL_PYRO_TANK = TEILE_PRO_FIGUR + 2;         // 17: Pyromane Kraftstofftank auf dem Rücken
-inline constexpr int TEIL_TECHNIKER_DROHNE = TEILE_PRO_FIGUR + 3;  // 18: Techniker schwebende Schutz-Drohne über der Schulter
-inline constexpr int TEIL_VEX_RAKETENWERFER = TEILE_PRO_FIGUR + 4; // 19: Kommandant VEX Schulter-Raketenwerfer
-inline constexpr int TEIL_VEX_MODUL_LINKS = TEILE_PRO_FIGUR + 5;   // 20: Kommandant VEX linkes Energie-Modul
-inline constexpr int TEIL_VEX_MODUL_RECHTS = TEILE_PRO_FIGUR + 6;  // 21: Kommandant VEX rechtes Energie-Modul
-inline constexpr int TEIL_VEX_PANZERUNG = TEILE_PRO_FIGUR + 7;     // 22: Kommandant VEX absprengbare Brust-/Schulterpanzerung
+inline constexpr int PARTS_PER_FIGURE = 15;
+inline constexpr float VEX_SCALE_MAX = 4.5f;
+inline constexpr float VEX_WIDTH_FACTOR = 1.18f; // noticeably wider torso, shoulders & stance
+inline constexpr float VEX_DEPTH_FACTOR = 1.12f; // heavier chest/hip depth
+// Virtual hitbox IDs for special parts (not in FigurePose).
+inline constexpr int PART_SHIELD_PLATE = PARTS_PER_FIGURE;        // 15: Shieldbearer steel plate
+inline constexpr int PART_SHIELD_WINDOW = PARTS_PER_FIGURE + 1;   // 16: Shieldbearer glass viewport
+inline constexpr int PART_PYRO_TANK = PARTS_PER_FIGURE + 2;       // 17: Pyro fuel tank on back
+inline constexpr int PART_TECHNICIAN_DRONE = PARTS_PER_FIGURE + 3; // 18: Technician hovering shield drone
+inline constexpr int PART_VEX_ROCKET_POD = PARTS_PER_FIGURE + 4;  // 19: Commander VEX shoulder rocket pod
+inline constexpr int PART_VEX_MODULE_LEFT = PARTS_PER_FIGURE + 5; // 20: Commander VEX left energy module
+inline constexpr int PART_VEX_MODULE_RIGHT = PARTS_PER_FIGURE + 6; // 21: Commander VEX right energy module
+inline constexpr int PART_VEX_ARMOR = PARTS_PER_FIGURE + 7;       // 22: Commander VEX breakable chest/shoulder armor
 
-struct Figur {
-    Vec3 pos;               // Punkt zwischen den Füßen, auf dem Boden
-    float richtung = 0.0f;  // wohin die Figur schaut (Gier, 0 = +Z)
-    float laufPhase = 0.0f; // Stand im Laufzyklus; 2*PI = ein Doppelschritt
-    float schrittWeite = 1.0f; // 1 = läuft, 0 = steht still
-    float anschlag = 0.0f;     // 0 = Waffe vor dem Körper, 1 = im Anschlag (zielt)
-    float zucken = 0.0f;       // 1 direkt nach einem Treffer, fällt schnell auf 0
-    float ducken = 0.0f;       // 0 = steht, 1 = hockt (hinter Deckung, M3)
-    // Statur (24.11.2026): 0 = normal, 1 = Juggernaut im Bombenschutzanzug. Die Teile werden dann breiter und
-    // tiefer, der Helm schließt den ganzen Kopf ein. Weil Trefferzonen, umfallender Körper und Bild alle aus
-    // berechnePose kommen, stimmen sie damit überein (Ammar: „Seine Trefferzonen sollen mit seinem Aussehen
-    // übereinstimmen“). Steht nicht im Netz-Paket: Sie folgt aus dem Gegnertyp (gegnerFuelle in game_state.h).
-    float fuelle = 0.0f;
-    // Kletter-Anteil (0 = normal, 1 = klettert über eine Kante oder an einem Container hoch).
-    float klettern = 0.0f;
+struct Figure {
+    Vec3 pos;              // point between feet on the ground
+    float yaw = 0.0f;      // facing direction (yaw, 0 = +Z)
+    float walkPhase = 0.0f; // walk cycle phase; 2*PI = one stride
+    float stride = 1.0f;   // 1 = walking, 0 = standing still
+    float aim = 0.0f;      // 0 = weapon lowered, 1 = aiming
+    float flinch = 0.0f;   // 1 right after hit, decays rapidly to 0
+    float crouch = 0.0f;   // 0 = standing, 1 = crouched (behind cover)
+    // Bulk: 0 = normal, 1 = Juggernaut in bomb suit (wider/deeper parts, full-face helmet).
+    // Derived from enemy type (enemyBulk in game_state.h), not sent over the network.
+    float bulk = 0.0f;
+    // Climb ratio (0 = normal, 1 = mantling over a ledge or onto a container).
+    float climb = 0.0f;
 };
 
-struct FigurTeil {
-    TeilArt art = TeilArt::Kopf;
-    // Bringt einen Einheitswürfel (Kantenlänge 1, Mitte im Nullpunkt)
-    // an die Stelle und in die Form dieses Teils.
-    Mat4 welt;
+struct FigurePart {
+    BodyPartKind kind = BodyPartKind::Head;
+    // Transforms a unit cube (edge length 1, centered at origin) into this part's world OBB.
+    Mat4 world;
 };
 
-using FigurPose = std::array<FigurTeil, TEILE_PRO_FIGUR>;
+using FigurePose = std::array<FigurePart, PARTS_PER_FIGURE>;
 
-// Rechnet aus Position, Richtung und Laufphase die Lage aller 15 Teile aus.
-FigurPose berechnePose(const Figur& figur);
+// Computes the world transforms of all 15 parts from position, yaw, and walk phase.
+FigurePose computePose(const Figure& figure);
 
-// Nur fürs Aussehen (M5e, Darstellung): setzt die sechs Bein-Teile der Pose neu, so dass die Beine in die
-// Richtung treten, in die die Figur wirklich läuft. vor und seit: Laufrichtung im Raum der Figur
-// (vor = 1: geradeaus, vor = -1: rückwärts, seit = +1: nach links, seit = -1: nach rechts).
-// Mit vor = 1 und seit = 0 kommen dieselben Beine heraus wie bei berechnePose.
-// Der Spielkern ruft das nie auf: Die Trefferzonen kommen weiter allein aus berechnePose(figur).
-void setzeLaufBeine(FigurPose& pose, const Figur& figur, float vor, float seit);
+// Visual-only: adjusts the 6 leg parts so legs step in the actual movement direction
+// (forward = 1, backward = -1, side = +1 left / -1 right).
+// With forward = 1 and side = 0, produces the exact same legs as computePose.
+// The game core never calls this: hitboxes always come from computePose(figure).
+void applyWalkLegs(FigurePose& pose, const Figure& figure, float forward, float side);
 
-// Zwischenstand zwischen zwei Takten (für weiche Zwischenbilder).
-Figur mische(const Figur& a, const Figur& b, float t);
+// Interpolates between two figures (for smooth sub-tick rendering).
+Figure lerp(const Figure& a, const Figure& b, float t);
 
-// Ballistischer Schild eines Schildträgers (Breacher): Stahlplatte aus 4 Rahmenteilen um das Sichtfenster
-// sowie das Glas-Sichtfenster selbst. Spielkern (Trefferzonen) und Darstellung (3D-Modell) benutzen exakt
-// dieselben Quader, damit Trefferzonen und Aussehen hundertprozentig übereinstimmen.
-struct SchildGeometrie {
-    Mat4 rahmen;       // Orts- und Drehmatrix der Schild-Mitte (ohne Skalierung; +X links, +Y oben, +Z nach vorn)
-    Mat4 platteUnten;  // Hauptplatte unter dem Sichtfenster (lässt Füße/Unterschenkel unterhalb frei)
-    Mat4 platteOben;   // Oberer Rand über dem Sichtfenster
-    Mat4 platteLinks;  // Linker Rahmen neben dem Sichtfenster
-    Mat4 platteRechts; // Rechter Rahmen neben dem Sichtfenster
-    Mat4 fenster;      // Ballistisches Glas-Sichtfenster vor dem Kopf
+// Ballistic shield of a Shieldbearer (Breacher): 4 steel frame plates around the viewport
+// plus the glass viewport itself. Core hitboxes and 3D renderer use the exact same boxes.
+struct ShieldGeometry {
+    Mat4 frame;       // origin & rotation of shield center (unscaled; +X left, +Y up, +Z forward)
+    Mat4 plateBottom; // main plate below viewport (leaves feet/shins exposed)
+    Mat4 plateTop;    // top rim above viewport
+    Mat4 plateLeft;   // left frame beside viewport
+    Mat4 plateRight;  // right frame beside viewport
+    Mat4 window;      // ballistic glass viewport in front of head
 };
 
-// Rechnet die exakte Lage des ballistischen Schilds aus.
-// offen: 0 = Deckung frontal vor dem Körper, 1 = nach Blendgranate/Explosion weit zur Seite geöffnet.
-SchildGeometrie berechneSchild(const Figur& figur, float offen = 0.0f);
+// Computes exact ballistic shield geometry.
+// open: 0 = frontal guard, 1 = staggered wide open to the side.
+ShieldGeometry computeShield(const Figure& figure, float open = 0.0f);
 
-// Kraftstofftank auf dem Rücken des Pyromanen (Phase 1 Boss):
-// Spielkern (Trefferzone TEIL_PYRO_TANK) und Darstellung (3D-Tank-Modell) nutzen exakt dieselbe Geometrie.
-struct PyroTankGeometrie {
-    Mat4 rahmen; // Orts- und Drehmatrix der Tank-Mitte (ohne Skalierung; +X links, +Y oben, +Z nach vorn)
-    Mat4 quader; // Treffer-Quader (Einheitswürfel -> Tank-OBB auf dem Rücken)
-    Vec3 mitte;  // Weltmitte des Tanks (für Explosion & Qualm-VFX)
+// Fuel tank on the Pyro's back: core hitbox (PART_PYRO_TANK) and 3D model share exact geometry.
+struct PyroTankGeometry {
+    Mat4 frame; // origin & rotation of tank center (unscaled; +X left, +Y up, +Z forward)
+    Mat4 box;   // hitbox OBB (unit cube -> tank OBB on back)
+    Vec3 center; // world center of tank (for explosion & smoke VFX)
 };
-PyroTankGeometrie berechnePyroTank(const Figur& figur);
+PyroTankGeometry computePyroTank(const Figure& figure);
 
-// Schwebende Schutz-Drohne über der Schulter des Technikers (Phase 1 Boss):
-// Spielkern (Trefferzone TEIL_TECHNIKER_DROHNE) und Darstellung (3D-Drohne) nutzen exakt dieselbe Position & OBB.
-struct DrohneGeometrie {
-    Mat4 rahmen; // Orts- und Drehmatrix der Drohne (ohne Skalierung)
-    Mat4 quader; // Treffer-Quader der Drohne (Einheitswürfel -> Drohnen-OBB)
-    Vec3 mitte;  // Weltmitte der schwebenden Drohne
+// Hovering shield drone above the Technician's shoulder: core hitbox & 3D model share exact geometry.
+struct DroneGeometry {
+    Mat4 frame;  // origin & rotation of drone (unscaled)
+    Mat4 box;    // drone hitbox OBB
+    Vec3 center; // world center of hovering drone
 };
-DrohneGeometrie berechneTechnikerDrohne(const Figur& figur);
+DroneGeometry computeTechnicianDrone(const Figure& figure);
 
-// Absprengbare Module von Kommandant VEX (Phase 2 BIG BOSS):
-// Spielkern (Trefferzonen TEIL_VEX_*) und Darstellung nutzen exakt dieselben OBBs.
-struct VexModulGeometrie {
-    Mat4 rahmen; // Orts- und Drehmatrix der Modul-Mitte (ohne Skalierung; +X links, +Y oben, +Z nach vorn)
-    Mat4 quader; // Treffer-Quader (Einheitswürfel -> Modul-OBB)
-    Vec3 mitte;  // Weltmitte des Moduls
+// Breakable modules on Commander VEX (BIG BOSS): core hitboxes & 3D model share exact geometry.
+struct VexModuleGeometry {
+    Mat4 frame;  // origin & rotation of module center (unscaled; +X left, +Y up, +Z forward)
+    Mat4 box;    // module hitbox OBB
+    Vec3 center; // world center of module
 };
-VexModulGeometrie berechneVexRaketenwerfer(const Figur& figur);
-VexModulGeometrie berechneVexEnergieModul(const Figur& figur, bool links);
-VexModulGeometrie berechneVexPanzerung(const Figur& figur);
+VexModuleGeometry computeVexRocketPod(const Figure& figure);
+VexModuleGeometry computeVexEnergyModule(const Figure& figure, bool left);
+VexModuleGeometry computeVexArmor(const Figure& figure);
 
 } // namespace milly

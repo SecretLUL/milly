@@ -1,12 +1,6 @@
-// Gruppe „geschuetz“ (Welle 2, 29.11.2026): Zustand der Killserien Selbstschuss-Geschütz (Spieler-Sentry) und
-// Jäger-Drohnen-Schwarm.
-//
-// Diese Datei gehört der Gruppe „geschuetz“. Wer hier Felder ergänzt, passt auch das Packen in
-// core/game_ks_turret.cpp an. Werte: config/player.toml [ks_sentry], [ks_drohnen]; Logik:
-// core/game_ks_turret.cpp; Darstellung: client/scene_ks_turret.cpp.
-//
-// Achtung: Die Sentry Guns des Techniker-Bosses sind etwas anderes (SentryZustand in core/game_state.h, deren
-// 4-Bit-Zielindex zeigt auf Spieler). Spieler-Sentries zielen auf Gegner (Index in SpielZustand::soldaten).
+// State of the Automated Sentry Turret (player sentry) and Hunter Drone Swarm killstreaks.
+// Note: Engineer boss sentry guns are separate (SentryState in core/game_state.h, whose 4-bit target index
+// points to players). Player sentries target enemies (index in GameState::soldiers).
 #pragma once
 
 #include "core/math.h"
@@ -17,109 +11,109 @@
 
 namespace milly {
 
-namespace netzbytes {
-struct Schreiber;
-struct Leser;
-} // namespace netzbytes
+namespace net_bytes {
+struct Writer;
+struct Reader;
+} // namespace net_bytes
 
-// Hinweise im HUD des eigenen Spielers (KsGeschuetzSpieler::hinweis, 2 Bit im Netz).
-inline constexpr std::uint8_t KS_GESCHUETZ_HINWEIS_KEINER = 0;
-inline constexpr std::uint8_t KS_GESCHUETZ_HINWEIS_KEIN_PLATZ = 1;    // vor dem Spieler ist kein Platz fürs Geschütz
-inline constexpr std::uint8_t KS_GESCHUETZ_HINWEIS_STEHT_NOCH = 2;    // das eigene Geschütz arbeitet noch
-inline constexpr std::uint8_t KS_GESCHUETZ_HINWEIS_LUFTRAUM_VOLL = 3; // schon zu viele Drohnen in der Luft
+// HUD hints for the local player (KsTurretPlayer::hint, 2 bits over the network).
+inline constexpr std::uint8_t KS_TURRET_HINT_NONE = 0;
+inline constexpr std::uint8_t KS_TURRET_HINT_NO_SPACE = 1;     // no space in front of player for sentry
+inline constexpr std::uint8_t KS_TURRET_HINT_ALREADY_PLACED = 2; // own sentry is still active
+inline constexpr std::uint8_t KS_TURRET_HINT_AIRSPACE_FULL = 3; // too many drones already airborne
 
-// --- Sichtbarer Zustand je Spieler: SpielerZustand::ksGeschuetz (Snapshot des eigenen Spielers, Protokoll v14) ---
-// Im Netz genau 1 Byte (Bit 0 Aufstell-Modus, Bit 1 Platz frei, Bit 2–3 Hinweis), nur wenn etwas davon gesetzt ist.
-struct KsGeschuetzSpieler {
-    bool sentryVorschau = false; // Spieler ist im Aufstell-Modus (per Killserien-Taste gewählt; Ring + [LMB]/[RMB])
-    bool vorschauFrei = false;   // dort ist gerade Platz (grün), sonst rot
-    std::uint8_t hinweis = KS_GESCHUETZ_HINWEIS_KEINER; // kurzer HUD-Hinweis nach einem Tastendruck
+// --- Visible state per player: PlayerState::ksTurret (own player's snapshot, Protocol v14+) ---
+// 1 byte over the network (bit 0 placement mode, bit 1 space clear, bits 2-3 hint), only if non-zero.
+struct KsTurretPlayer {
+    bool sentryPreview = false; // player is in placement mode (ring + [LMB]/[RMB])
+    bool previewClear = false;  // placement spot is clear (green), otherwise red
+    std::uint8_t hint = KS_TURRET_HINT_NONE; // brief HUD hint after key press
 
-    bool operator==(const KsGeschuetzSpieler&) const = default;
+    bool operator==(const KsTurretPlayer&) const = default;
 };
-// Mitspieler-Bits (MitspielerZustand::ksGeschuetzBits, 2 Bit): Bit 0 = Aufstell-Vorschau (zur Zeit ungenutzt).
-std::uint8_t ksGeschuetzMitspielerBits(const KsGeschuetzSpieler& s);
-bool hatKsGeschuetzSpieler(const KsGeschuetzSpieler& s);
-void schreibeKsGeschuetzSpieler(netzbytes::Schreiber& w, const KsGeschuetzSpieler& s);
-bool leseKsGeschuetzSpieler(netzbytes::Leser& r, KsGeschuetzSpieler& s);
+// Teammate bits (TeammateState::ksTurretBits, 2 bits): bit 0 = placement preview (currently unused).
+std::uint8_t ksTurretTeammateBits(const KsTurretPlayer& s);
+bool hasKsTurretPlayer(const KsTurretPlayer& s);
+void writeKsTurretPlayer(net_bytes::Writer& w, const KsTurretPlayer& s);
+bool readKsTurretPlayer(net_bytes::Reader& r, KsTurretPlayer& s);
 
-// --- Welt: SpielZustand::feldKs.geschuetz (Paket PaketArt::FeldKsWelt, nur wenn nicht leer) ---
-// Eigene Listen, zählen NICHT gegen die 24 Welt-Objekte (C4/Claymore/Kisten).
-inline constexpr std::size_t MAX_SPIELER_SENTRIES = 10; // höchstens eins je Spieler
-inline constexpr std::size_t MAX_JAEGER_DROHNEN = 15;   // global (5 gleichzeitige Einsätze à 3 Drohnen)
-struct SpielerSentry {
+// --- World: GameState::fieldKs.turret (PacketType::FieldKsWorld, only if non-empty) ---
+// Separate lists, do NOT count against the 24 world objects (C4/Claymore/crates).
+inline constexpr std::size_t MAX_PLAYER_SENTRIES = 10; // at most one per player
+inline constexpr std::size_t MAX_HUNTER_DRONES = 15;   // global (5 simultaneous launches x 3 drones)
+struct PlayerSentry {
     std::uint16_t id = 0;
-    std::int8_t besitzer = -1;    // Spieler-Platz
-    Vec3 ort;                     // Fuß auf dem Boden
-    float gier = 0.0f, neigung = 0.0f;
-    float gesundheit = 0.0f, gesundheitMax = 0.0f;
-    int munition = 0;
-    float rest = 0.0f;            // Sekunden Einsatzzeit übrig
-    float aufbauAnteil = 0.0f;    // 0..1 Aufklappen
-    std::int16_t zielGegner = -1; // Index in SpielZustand::soldaten (-1 = kein Ziel)
-    float muendungsfeuer = 0.0f;  // 1 direkt nach dem Schuss
+    std::int8_t owner = -1;      // player slot
+    Vec3 pos;                    // base on ground
+    float yaw = 0.0f, pitch = 0.0f;
+    float health = 0.0f, healthMax = 0.0f;
+    int ammo = 0;
+    float remaining = 0.0f;      // seconds of active time remaining
+    float deployFraction = 0.0f; // 0..1 unfolding
+    std::int16_t targetEnemy = -1; // index in GameState::soldiers (-1 = no target)
+    float muzzleFlash = 0.0f;    // 1 right after firing
 
-    bool operator==(const SpielerSentry&) const = default;
+    bool operator==(const PlayerSentry&) const = default;
 };
-// Drohnen-Phasen (JaegerDrohne::phase)
-inline constexpr std::uint8_t JAEGER_PHASE_START = 0;   // steigt beim Spieler auf
-inline constexpr std::uint8_t JAEGER_PHASE_SUCHE = 1;   // kein Ziel: kreist beim Besitzer
-inline constexpr std::uint8_t JAEGER_PHASE_ANGRIFF = 2; // fliegt ein Ziel an (leuchtet rot)
-struct JaegerDrohne {
+// Drone phases (HunterDrone::phase)
+inline constexpr std::uint8_t HUNTER_PHASE_LAUNCH = 0; // ascending near player
+inline constexpr std::uint8_t HUNTER_PHASE_SEARCH = 1; // no target: orbiting owner
+inline constexpr std::uint8_t HUNTER_PHASE_ATTACK = 2; // flying toward target (glows red)
+struct HunterDrone {
     std::uint16_t id = 0;
-    std::int8_t besitzer = -1;    // Spieler-Platz
-    Vec3 ort;
-    Vec3 tempo;                   // für weiches Weiterrechnen auf dem Client
-    std::int16_t zielGegner = -1; // Index in SpielZustand::soldaten
-    std::uint8_t phase = 0;       // JAEGER_PHASE_*
-    float alter = 0.0f;
+    std::int8_t owner = -1;      // player slot
+    Vec3 pos;
+    Vec3 vel;                    // for smooth client extrapolation
+    std::int16_t targetEnemy = -1; // index in GameState::soldiers
+    std::uint8_t phase = 0;      // HUNTER_PHASE_*
+    float age = 0.0f;
 
-    bool operator==(const JaegerDrohne&) const = default;
+    bool operator==(const HunterDrone&) const = default;
 };
-struct KsGeschuetzWelt {
-    std::vector<SpielerSentry> sentries;
-    std::vector<JaegerDrohne> drohnen;
+struct KsTurretWorld {
+    std::vector<PlayerSentry> sentries;
+    std::vector<HunterDrone> drones;
 
-    bool operator==(const KsGeschuetzWelt&) const = default;
+    bool operator==(const KsTurretWorld&) const = default;
 };
-bool hatKsGeschuetzWelt(const KsGeschuetzWelt& w);
-void schreibeKsGeschuetzWelt(netzbytes::Schreiber& w, const KsGeschuetzWelt& welt);
-bool leseKsGeschuetzWelt(netzbytes::Leser& r, KsGeschuetzWelt& welt);
+bool hasKsTurretWorld(const KsTurretWorld& w);
+void writeKsTurretWorld(net_bytes::Writer& w, const KsTurretWorld& world);
+bool readKsTurretWorld(net_bytes::Reader& r, KsTurretWorld& world);
 
-inline constexpr float JAEGER_RADIUS = 0.22f; // Abstand, den eine Drohne zu Wänden hält
+inline constexpr float HUNTER_RADIUS = 0.22f; // wall clearance kept by drones
 
-// --- Nur Spielkern (nicht im Netz) ---
-struct KsGeschuetzSpielerIntern {
-    float hinweisRest = 0.0f;      // so lange steht der HUD-Hinweis noch
-    float feldLadungVorher = 0.0f; // erkennt [C]-Einsatz im selben Takt (Abbruch des Aufstell-Modus wie beim Napalm)
+// --- Core-only (not networked) ---
+struct KsTurretPlayerInternal {
+    float hintRem = 0.0f;         // remaining HUD hint time
+    float prevFieldCharge = 0.0f; // detects [C] use in same tick (cancels placement mode like napalm)
 };
-struct KsSentryIntern {
+struct KsSentryInternal {
     std::uint16_t id = 0;
-    float schussUhr = 0.0f; // bis zum nächsten Schuss
-    float zielUhr = 0.0f;   // bis zur nächsten Zielsuche
+    float shotTimer = 0.0f;   // until next shot
+    float targetTimer = 0.0f; // until next target search
 };
-struct KsDrohneIntern {
+struct KsDroneInternal {
     std::uint16_t id = 0;
-    std::vector<Vec3> weg;      // Ecken auf der Lauffläche (ohne Flughöhe)
-    std::size_t wegStufe = 0;   // zu dieser Ecke fliegt sie gerade
-    float wegUhr = 0.0f;        // bis der Weg neu berechnet wird
-    Vec3 wegZiel;               // für dieses Ziel gilt der Weg
-    float suchUhr = 0.0f;       // bis zur nächsten Zielsuche
-    float summUhr = 0.0f;       // bis zum nächsten Propeller-Summen (Ereignis)
-    Vec3 merkOrt;               // Ort beim letzten Fortschritts-Check
-    float merkUhr = 0.0f;       // Zeit seit dem letzten Fortschritts-Check
-    float stauZeit = 0.0f;      // so lange kommt sie trotz Ziel nicht voran
+    std::vector<Vec3> path;     // waypoints on navmesh (without flight altitude)
+    std::size_t pathStep = 0;   // current waypoint index
+    float pathTimer = 0.0f;     // until path recomputation
+    Vec3 pathTarget;            // target for which path was computed
+    float searchTimer = 0.0f;   // until next target search
+    float humTimer = 0.0f;      // until next propeller hum event
+    Vec3 lastPos;               // position at last progress check
+    float progressTimer = 0.0f; // time since last progress check
+    float stuckTime = 0.0f;     // how long drone has been stuck despite target
 };
-struct KsDrohnenStart {
-    std::int8_t besitzer = -1;
-    float uhr = 0.0f; // Sekunden bis zum Start
-    int nummer = 0;   // 0, 1, 2 (seitlicher Versatz beim Start)
+struct KsDroneLaunch {
+    std::int8_t owner = -1;
+    float timer = 0.0f; // seconds until launch
+    int index = 0;      // 0, 1, 2 (lateral offset at launch)
 };
-struct KsGeschuetzWeltIntern {
-    std::uint16_t naechsteId = 1;
-    std::vector<KsSentryIntern> sentries;  // je SpielerSentry (über die id)
-    std::vector<KsDrohneIntern> drohnen;   // je JaegerDrohne (über die id)
-    std::vector<KsDrohnenStart> starts;    // Drohnen, die noch starten (start_abstand)
+struct KsTurretWorldInternal {
+    std::uint16_t nextId = 1;
+    std::vector<KsSentryInternal> sentries; // per PlayerSentry (by id)
+    std::vector<KsDroneInternal> drones;    // per HunterDrone (by id)
+    std::vector<KsDroneLaunch> launches;    // drones queued for launch
 };
 
 } // namespace milly

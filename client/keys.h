@@ -1,13 +1,13 @@
-// Frei belegbare Tasten und Maustasten (M5d, Schritt 15.2; PLAN.md, Entscheidung 15).
+// Rebindable keyboard keys and mouse buttons.
 //
-// Jede Aktion hat einen ganzzahligen Code:
-//   1 .. 999   : Tastatur-Taste (exakt die Werte aus raylib KeyboardKey, z. B. KEY_W = 87)
-//   1000 .. 1006 : Maustaste (1000 + raylib MouseButton: Links, Rechts, Mitte, Seite 4, Extra 5 ...)
-//   1010       : Mausrad (beide Richtungen)
-//   1011 / 1012: Mausrad hoch / runter
+// Each action has an integer code:
+//   1 .. 999     : Keyboard key (exact raylib KeyboardKey values, e.g. KEY_W = 87)
+//   1000 .. 1006 : Mouse button (1000 + raylib MouseButton: Left, Right, Middle, Side 4, Extra 5 ...)
+//   1010         : Mouse wheel (both directions)
+//   1011 / 1012  : Mouse wheel up / down
 //
-// In `settings.toml` stehen lesbare Namen wie "W", "MausLinks", "StrgLinks", "Maus4".
-// Aufnahmen speichern weiter Aktionen (core/input.h), nie physische Tasten.
+// `settings.toml` stores readable names like "W", "MouseLeft", "LeftCtrl", "Mouse4".
+// Recordings always store actions (core/input.h), never physical keys.
 #pragma once
 
 #include <array>
@@ -17,95 +17,95 @@
 
 namespace milly {
 
-inline constexpr int TASTE_CODE_KEINE = 0;
-inline constexpr int TASTE_CODE_MAUS_BASIS = 1000;
-inline constexpr int TASTE_CODE_MAUS_LINKS = 1000;
-inline constexpr int TASTE_CODE_MAUS_RECHTS = 1001;
-inline constexpr int TASTE_CODE_MAUS_MITTE = 1002;
-inline constexpr int TASTE_CODE_MAUS_4 = 1003;
-inline constexpr int TASTE_CODE_MAUS_5 = 1004;
-inline constexpr int TASTE_CODE_MAUS_6 = 1005;
-inline constexpr int TASTE_CODE_MAUS_7 = 1006;
-inline constexpr int TASTE_CODE_MAUSRAD = 1010;
-inline constexpr int TASTE_CODE_MAUSRAD_HOCH = 1011;
-inline constexpr int TASTE_CODE_MAUSRAD_RUNTER = 1012;
+inline constexpr int KEY_CODE_NONE = 0;
+inline constexpr int KEY_CODE_MOUSE_BASE = 1000;
+inline constexpr int KEY_CODE_MOUSE_LEFT = 1000;
+inline constexpr int KEY_CODE_MOUSE_RIGHT = 1001;
+inline constexpr int KEY_CODE_MOUSE_MIDDLE = 1002;
+inline constexpr int KEY_CODE_MOUSE_4 = 1003;
+inline constexpr int KEY_CODE_MOUSE_5 = 1004;
+inline constexpr int KEY_CODE_MOUSE_6 = 1005;
+inline constexpr int KEY_CODE_MOUSE_7 = 1006;
+inline constexpr int KEY_CODE_WHEEL = 1010;
+inline constexpr int KEY_CODE_WHEEL_UP = 1011;
+inline constexpr int KEY_CODE_WHEEL_DOWN = 1012;
 
-enum class Aktion : int {
-    // Bewegung
-    Vor = 0,
-    Zurueck,
-    Links,
-    Rechts,
-    Springen,
-    Ducken,
-    Sprinten,
-    // Kampf
-    Feuern,
-    Zielen,
-    Nachladen,
-    Feuermodus,
-    Unterlauf,
-    Waffe1,
-    Waffe2,
-    Waffe3,
-    WaffeMesser,
-    WaffeWechsel,
-    // Ausrüstung
-    Platte,
-    Messer,
-    Granate,
-    Taktisch,
-    Inspizieren,
-    // Menüs & Anzeige
-    Werkbank,
+enum class KeyAction : int {
+    // Movement
+    Forward = 0,
+    Backward,
+    Left,
+    Right,
+    Jump,
+    Crouch,
+    Sprint,
+    // Combat
+    Fire,
+    Aim,
+    Reload,
+    FireMode,
+    Underbarrel,
+    Weapon1,
+    Weapon2,
+    Weapon3,
+    WeaponKnife,
+    WeaponCycle,
+    // Equipment
+    Plate,
+    Knife,
+    Grenade,
+    Tactical,
+    Inspect,
+    // Menus & Display
+    Workbench,
     Scoreboard,
-    Einstellungen,
+    Settings,
     Screenshot,
-    // --- koop-wellen-dev ---
-    WellenRisiko,
-    // --- Mega-Update (v9) ---
-    FeldAusruestung,
+    // Co-op Wave Risk
+    WaveRisk,
+    // Field Upgrade, Ping, Killstreaks, C4
+    FieldUpgrade,
     Ping,
     Killstreak1,
     Killstreak2,
     Killstreak3,
-    C4Zuenden,
-    ANZAHL
+    DetonateC4,
+    COUNT
 };
 
-inline constexpr int AKTION_ANZAHL = static_cast<int>(Aktion::ANZAHL);
-using TastenBelegung = std::array<int, static_cast<std::size_t>(AKTION_ANZAHL)>;
+inline constexpr int KEY_ACTION_COUNT = static_cast<int>(KeyAction::COUNT);
+using KeyBindings = std::array<int, static_cast<std::size_t>(KEY_ACTION_COUNT)>;
 
-// Metadaten je Aktion.
-const char* aktionKennung(Aktion a);    // Schlüssel in settings.toml (ohne "taste_")
-const char* aktionName(Aktion a);       // deutscher Name im Menü
-const char* aktionGruppe(Aktion a);     // "Bewegung", "Kampf", "Ausrüstung", "Menüs"
-int standardTaste(Aktion a);
-TastenBelegung standardTasten();
+// Metadata per action.
+const char* actionId(KeyAction a);    // key in settings.toml (without "key_")
+const char* actionName(KeyAction a);  // display name in menu
+const char* actionGroup(KeyAction a); // "Movement", "Combat", "Equipment", "Menus"
+int defaultKey(KeyAction a);
+KeyBindings defaultKeys();
 
-// Spielkern-Bit (core/input.h) für diese Aktion, oder 0 bei reinen Menü-/UI-Aktionen.
-std::uint32_t aktionZuSpielBit(Aktion a);
+// Core input bit (core/input.h) for this action, or 0 for pure menu/UI actions.
+std::uint32_t actionToGameBit(KeyAction a);
 
-// Sucht eine andere Aktion mit demselben Tasten-Code (-1 = kein Konflikt).
-int findeTastenKonflikt(const TastenBelegung& belegung, Aktion ziel, int neuerCode);
-// Setzt die Taste für `ziel`; liegt `neuerCode` schon auf einer anderen Aktion, werden beide getauscht.
-void setzeOderTauscheTaste(TastenBelegung& belegung, Aktion ziel, int neuerCode);
+// Finds another action with the same key code (-1 = no conflict).
+int findKeyConflict(const KeyBindings& bindings, KeyAction target, int newCode);
+// Sets the key for `target`; if `newCode` is already bound to another action, swaps both.
+void setOrSwapKey(KeyBindings& bindings, KeyAction target, int newCode);
 
-// Umwandlung zwischen Code, TOML-Text (ASCII) und Anzeige-Namen (Deutsch).
-std::string tasteCodeZuText(int code);
-int tasteCodeAusText(const std::string& text);
-std::string tasteAnzeigeName(int code); // z. B. "Linksklick", "Strg links", "Leertaste", "Maus 4"
-std::string tasteKurzName(int code);    // kurz für HUD-Hinweise wie [E], [R], [M4]
+// Conversion between code, TOML text (ASCII), and display names.
+std::string keyCodeToText(int code);
+int keyCodeFromText(const std::string& text);
+std::string keyDisplayName(int code); // e.g. "Left Click", "Left Ctrl", "Space", "Mouse 4"
+std::string keyShortName(int code);   // short for HUD hints like [E], [R], [M4]
 
-// Live-Abfragen über raylib (nur bei aktivem Fenster).
-bool istTasteCodeGedrueckt(int code);
-bool istTasteCodeNeuGedrueckt(int code);
-// Liest für das Umbelegen eine neu gedrückte Taste, Maustaste oder Mausrad-Bewegung.
-// Rückgabe: > 0 = neuer Code, -1 = abgebrochen (Esc), 0 = noch nichts gedrückt.
-int erfasseNeueTaste();
+// Live queries via raylib (only when window is active).
+bool isKeyCodeDown(int code);
+bool isKeyCodePressed(int code);
+// Reads a newly pressed key, mouse button, or mouse wheel movement for rebinding.
+// Returns: > 0 = new code, -1 = cancelled (Esc), 0 = nothing pressed yet.
+int captureNewKey();
 
-// Gibt die Spielkern-Bits zurück, die ein einzelner physischer Tasten-Code laut Belegung auslöst
-// (nützlich für automatische Tests umbelegter Tasten).
-std::uint32_t spielBitsFuerCode(const TastenBelegung& belegung, int code);
+// Returns the core game bits triggered by a single physical key code according to bindings
+// (useful for automated tests of rebound keys).
+std::uint32_t gameBitsForCode(const KeyBindings& bindings, int code);
 
 } // namespace milly

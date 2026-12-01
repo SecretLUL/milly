@@ -1,19 +1,15 @@
-// Gruppe „feld“ (Welle 2, 29.11.2026): Darstellung von Sanitäter-Station, Spezial-Magazin und Notfall-Adrenalin.
-//   - Welt & Lichter: Sanitäter-Koffer mit grünem, pulsierendem Heil-Ring (z.feldKs.feld.stationen), aufsteigende
-//     Heil-Funken, grünes Punktlicht; helle orange Spezial-Leuchtspur aus den Ereignissen SpezialMagazinSchuss
-//     (eigene und Mitspieler; auch für Waffen ohne Leuchtspur-Munition).
-//   - HUD: Heil-Ring-Hinweis + grüner Bildrand, Stations-Marken in der Welt, eingefärbter Munitionszähler
-//     „PANZERBRECHEND“, Hinweis „nicht mit dieser Waffe“, Adrenalin „BEREIT“/„GESTÖRT (EMP)“ und Herzschlag-Puls am
-//     Bildrand nach dem Selbst-Aufstehen.
-//   - Ton: Klang::SanitaeterAufstellen … Klang::AdrenalinAufstehen (audio.h, im Code erzeugt). Ausgehen der Station,
-//     leeres Magazin und „Adrenalin bereit“ nutzen dieselben Klänge mit anderer Tonhöhe/Lautstärke.
-// Diese Datei gehört der Gruppe „feld“. Das Feld-Kreis-HUD (Symbol, Ladung, Abklingzeit) zeichnet hud_equipment.cpp.
+// Field upgrades (new): Medic Station, Special Magazine, and Emergency Adrenaline.
+//   - World & lights: Medic case with green pulsing heal ring, rising heal sparks, green point light;
+//     bright orange special tracers from SpecialMagShot events.
+//   - HUD: heal ring indicator + green screen edge, station world markers, orange ammo counter
+//     "ARMOR-PIERCING", "not with this weapon" hint, Adrenaline "READY"/"JAMMED (EMP)", and heartbeat pulse.
+//   - Audio: SoundId::MedicDeploy .. SoundId::AdrenalineStandUp.
+#include "client/audio_extras.h"
 #include "client/color.h"
 #include "client/hud_extras.h"
-#include "client/scene_extras.h"
 #include "client/icons.h"
+#include "client/scene_extras.h"
 #include "client/text.h"
-#include "client/audio_extras.h"
 
 #include "core/math.h"
 
@@ -30,192 +26,184 @@ namespace milly {
 
 namespace {
 
-constexpr unsigned int GRUEN_RING = 0x3CF07A;
-constexpr unsigned int GRUEN_HELL = 0xB8FFD0;
-constexpr unsigned int SPEZIAL_ORANGE = 0xFF8A2E;
-constexpr unsigned int SPEZIAL_KERN = 0xFFF0C8;
+constexpr unsigned int cGreen_RING = 0x3CF07A;
+constexpr unsigned int cGreen_BRIGHT = 0xB8FFD0;
+constexpr unsigned int SPECIAL_ORANGE = 0xFF8A2E;
+constexpr unsigned int SPECIAL_CORE = 0xFFF0C8;
 
-// Helle Spezial-Leuchtspuren (nur Darstellung): aus den Ereignissen des letzten Takts gesammelt, kurz sichtbar.
-struct SpezialSpur {
-    Vec3 von, richtung;
-    float laenge = 0.0f;
+// Bright special tracers (visual only): collected from last tick's events, briefly visible.
+struct SpecialTracer {
+    Vec3 from, dir;
+    float length = 0.0f;
     double start = 0.0;
 };
-std::vector<SpezialSpur>& spezialSpuren() {
-    static std::vector<SpezialSpur> spuren;
-    return spuren;
+std::vector<SpecialTracer>& specialTracers() {
+    static std::vector<SpecialTracer> tracers;
+    return tracers;
 }
-std::uint64_t& spezialSpurTakt() {
-    static std::uint64_t takt = ~0ull;
-    return takt;
+std::uint64_t& specialTracerTick() {
+    static std::uint64_t tick = ~0ull;
+    return tick;
 }
-constexpr double SPEZIAL_SPUR_DAUER = 0.11;
+constexpr double SPECIAL_TRACER_DURATION = 0.11;
 
-float strahlLaenge(const Welt& welt, Vec3 start, Vec3 richtung, float weiteste) {
-    float beste = weiteste;
-    for (const Block& block : welt.bloecke()) {
-        if (block.art == BlockArt::Gelaender || block.art == BlockArt::Markierung) continue;
-        const Vec3 diff = block.mitte - start;
-        const float r = 0.5f * laenge(block.groesse) + beste;
-        if (skalar(diff, diff) > r * r) continue;
-        const float d = strahlTrifftQuader(start, richtung, block.lage());
-        if (d >= 0.0f && d < beste) beste = d;
+float rayLength(const World& world, Vec3 start, Vec3 dir, float maxDist) {
+    float best = maxDist;
+    for (const Block& block : world.blocks()) {
+        if (block.kind == BlockKind::Railing || block.kind == BlockKind::Marker) continue;
+        const Vec3 diff = block.center - start;
+        const float r = 0.5f * length(block.size) + best;
+        if (dot(diff, diff) > r * r) continue;
+        const float d = rayHitsBox(start, dir, block.transform());
+        if (d >= 0.0f && d < best) best = d;
     }
-    return beste;
+    return best;
 }
 
-void zeichneSanitaeterKoffer(Szenenbild& bild, std::vector<Instanz>& ohneSchatten, const SanitaeterStation& st, float t,
-                             float sichtbar) {
-    const Mat4 basis = verschiebung(st.ort) * drehungY(st.gier);
-    // Robuster, dunkel-oliver Sanitäts-Hartschalenkoffer mit weißem Deckelfeld und Kreuz.
-    bild.welt.push_back(macheInstanz(basis * verschiebung({0.0f, 0.15f, 0.0f}) * skalierung({0.56f, 0.28f, 0.38f}),
-                                     0x34402F, InstanzArt::WaffenPolymer, Form::Fase));
-    bild.welt.push_back(macheInstanz(basis * verschiebung({0.0f, 0.305f, 0.0f}) * skalierung({0.58f, 0.05f, 0.40f}),
-                                     0x2A3326, InstanzArt::WaffenStahl, Form::Fase));
-    bild.welt.push_back(macheInstanz(basis * verschiebung({0.0f, 0.333f, 0.0f}) * skalierung({0.30f, 0.008f, 0.26f}),
-                                     0xE8ECE6, InstanzArt::Normal, Form::Quader));
-    // Rotes Kreuz auf dem weißen Feld
-    bild.welt.push_back(macheInstanz(basis * verschiebung({0.0f, 0.339f, 0.0f}) * skalierung({0.20f, 0.006f, 0.06f}),
-                                     0xC8281E, InstanzArt::Normal, Form::Quader));
-    bild.welt.push_back(macheInstanz(basis * verschiebung({0.0f, 0.339f, 0.0f}) * skalierung({0.06f, 0.006f, 0.20f}),
-                                     0xC8281E, InstanzArt::Normal, Form::Quader));
-    // Tragegriff & Schnallen
-    bild.welt.push_back(macheInstanz(basis * verschiebung({0.0f, 0.37f, -0.12f}) * drehungZ(0.5f * PI) *
-                                         skalierung({0.028f, 0.20f, 0.028f}),
-                                     0x1C1F22, InstanzArt::WaffenPolymer, Form::Zylinder));
+void drawMedicCase(SceneFrame& frame, std::vector<Instance>& shadowless, const MedicStation& st, float t,
+                   float visible) {
+    const Mat4 basis = translation(st.pos) * rotationY(st.yaw);
+    // Sturdy dark-olive medical hard case with white lid panel and red cross.
+    frame.world.push_back(makeInstance(basis * translation({0.0f, 0.15f, 0.0f}) * scaling({0.56f, 0.28f, 0.38f}),
+                                       0x34402F, InstanceKind::WeaponPolymer, Shape::Bevel));
+    frame.world.push_back(makeInstance(basis * translation({0.0f, 0.305f, 0.0f}) * scaling({0.58f, 0.05f, 0.40f}),
+                                       0x2A3326, InstanceKind::WeaponSteel, Shape::Bevel));
+    frame.world.push_back(makeInstance(basis * translation({0.0f, 0.333f, 0.0f}) * scaling({0.30f, 0.008f, 0.26f}),
+                                       0xE8ECE6, InstanceKind::Normal, Shape::Box));
+    frame.world.push_back(makeInstance(basis * translation({0.0f, 0.339f, 0.0f}) * scaling({0.20f, 0.006f, 0.06f}),
+                                       0xC8281E, InstanceKind::Normal, Shape::Box));
+    frame.world.push_back(makeInstance(basis * translation({0.0f, 0.339f, 0.0f}) * scaling({0.06f, 0.006f, 0.20f}),
+                                       0xC8281E, InstanceKind::Normal, Shape::Box));
+    frame.world.push_back(makeInstance(basis * translation({0.0f, 0.37f, -0.12f}) * rotationZ(0.5f * PI) *
+                                           scaling({0.028f, 0.20f, 0.028f}),
+                                       0x1C1F22, InstanceKind::WeaponPolymer, Shape::Cylinder));
     for (float sx : {-0.11f, 0.11f}) {
-        bild.welt.push_back(macheInstanz(basis * verschiebung({sx, 0.345f, -0.12f}) * skalierung({0.02f, 0.05f, 0.02f}),
-                                         0x1C1F22, InstanzArt::WaffenPolymer, Form::Quader));
-        bild.welt.push_back(macheInstanz(basis * verschiebung({sx * 1.9f, 0.24f, 0.195f}) * skalierung({0.05f, 0.07f, 0.02f}),
-                                         0x6C747E, InstanzArt::WaffenBlank, Form::Fase));
+        frame.world.push_back(makeInstance(basis * translation({sx, 0.345f, -0.12f}) * scaling({0.02f, 0.05f, 0.02f}),
+                                           0x1C1F22, InstanceKind::WeaponPolymer, Shape::Box));
+        frame.world.push_back(makeInstance(basis * translation({sx * 1.9f, 0.24f, 0.195f}) * scaling({0.05f, 0.07f, 0.02f}),
+                                           0x6C747E, InstanceKind::WeaponBare, Shape::Bevel));
     }
-    // Leuchtendes grünes Kreuz vorn + pulsierende Signal-Kuppel (ohne Schatten)
-    const float puls = (0.65f + 0.35f * std::sin(t * 5.2f)) * sichtbar;
-    const unsigned int gruen = skaliereRgbGerundet(GRUEN_RING, 0.55f + 0.45f * puls);
-    ohneSchatten.push_back(macheInstanz(basis * verschiebung({0.0f, 0.16f, 0.193f}) * skalierung({0.14f, 0.04f, 0.006f}),
-                                        gruen, InstanzArt::Leuchtend, Form::Quader));
-    ohneSchatten.push_back(macheInstanz(basis * verschiebung({0.0f, 0.16f, 0.193f}) * skalierung({0.04f, 0.14f, 0.006f}),
-                                        gruen, InstanzArt::Leuchtend, Form::Quader));
-    bild.welt.push_back(macheInstanz(basis * verschiebung({0.20f, 0.36f, 0.12f}) * skalierung({0.05f, 0.04f, 0.05f}),
-                                     0x23262A, InstanzArt::WaffenStahl, Form::Zylinder));
-    ohneSchatten.push_back(macheInstanz(basis * verschiebung({0.20f, 0.395f, 0.12f}) * skalierung({0.04f, 0.04f, 0.04f}),
-                                        skaliereRgbGerundet(GRUEN_HELL, 0.45f + 0.55f * puls), InstanzArt::Leuchtend,
-                                        Form::Kegelstumpf));
+    const float pulse = (0.65f + 0.35f * std::sin(t * 5.2f)) * visible;
+    const unsigned int green = scaleRgbRounded(cGreen_RING, 0.55f + 0.45f * pulse);
+    shadowless.push_back(makeInstance(basis * translation({0.0f, 0.16f, 0.193f}) * scaling({0.14f, 0.04f, 0.006f}),
+                                      green, InstanceKind::Emissive, Shape::Box));
+    shadowless.push_back(makeInstance(basis * translation({0.0f, 0.16f, 0.193f}) * scaling({0.04f, 0.14f, 0.006f}),
+                                      green, InstanceKind::Emissive, Shape::Box));
+    frame.world.push_back(makeInstance(basis * translation({0.20f, 0.36f, 0.12f}) * scaling({0.05f, 0.04f, 0.05f}),
+                                       0x23262A, InstanceKind::WeaponSteel, Shape::Cylinder));
+    shadowless.push_back(makeInstance(basis * translation({0.20f, 0.395f, 0.12f}) * scaling({0.04f, 0.04f, 0.04f}),
+                                      scaleRgbRounded(cGreen_BRIGHT, 0.45f + 0.55f * pulse), InstanceKind::Emissive,
+                                      Shape::Frustum));
 }
 
 } // namespace
 
-void ergaenzeSzeneFeldNeu(const Welt& welt, const SpielZustand& z, const KameraDaten& kamera, double spielzeit,
-                          Szenenbild& bild, std::vector<Instanz>& ohneSchatten) {
-    const float t = static_cast<float>(spielzeit);
-    const float radius = welt.werte() ? std::max(welt.werte()->sanitaeter.radius, 0.5f) : 4.5f;
+void appendSceneFieldNew(const World& world, const GameState& s, const CameraData& camera, double gameTime,
+                            SceneFrame& frame, std::vector<Instance>& shadowless) {
+    const float t = static_cast<float>(gameTime);
+    const float radius = world.values() ? std::max(world.values()->medicStation.radius, 0.5f) : 4.5f;
 
-    // --- 1. Sanitäter-Stationen: Koffer, grüner pulsierender Heil-Ring am Boden, Puls-Welle, Heil-Funken ---
-    for (std::size_t idx = 0; idx < z.feldKs.feld.stationen.size(); ++idx) {
-        const SanitaeterStation& st = z.feldKs.feld.stationen[idx];
+    // --- 1. Medic stations: case, green pulsing heal ring on ground, pulse wave, heal sparks ---
+    for (std::size_t idx = 0; idx < s.fieldKs.field.stations.size(); ++idx) {
+        const MedicStation& st = s.fieldKs.field.stations[idx];
         const float fi = static_cast<float>(idx);
-        const float rest = st.dauer - st.alter;
-        const float aufbau = std::clamp(st.alter / 0.35f, 0.0f, 1.0f);
-        // In den letzten 3 s blinkt der Ring (gleich aus).
-        const bool warnung = rest < 3.0f;
-        const float blink = warnung ? (std::fmod(t * 4.0f, 1.0f) < 0.55f ? 1.0f : 0.35f) : 1.0f;
-        const float sichtbar = std::clamp(rest / 0.4f, 0.0f, 1.0f) * aufbau;
-        if (sichtbar <= 0.01f) continue;
-        zeichneSanitaeterKoffer(bild, ohneSchatten, st, t + fi, sichtbar);
+        const float rem = st.duration - st.age;
+        const float buildup = std::clamp(st.age / 0.35f, 0.0f, 1.0f);
+        const bool warning = rem < 3.0f;
+        const float blink = warning ? (std::fmod(t * 4.0f, 1.0f) < 0.55f ? 1.0f : 0.35f) : 1.0f;
+        const float visible = std::clamp(rem / 0.4f, 0.0f, 1.0f) * buildup;
+        if (visible <= 0.01f) continue;
+        drawMedicCase(frame, shadowless, st, t + fi, visible);
 
-        const float puls = 0.72f + 0.28f * std::sin(t * 3.2f + fi);
-        const float r = radius * (0.25f + 0.75f * aufbau * aufbau * (3.0f - 2.0f * aufbau));
-        const Vec3 boden = st.ort + Vec3{0.0f, 0.035f, 0.0f};
-        // Äußerer Ring (kräftig) + feiner innerer Ring + langsam drehender gestrichelter Mittelring
-        fuegeLeuchtRing(ohneSchatten, boden, r, 0.085f, 64,
-                        skaliereRgbGerundet(GRUEN_RING, (0.55f + 0.45f * puls) * blink * sichtbar), t * 0.15f, 0.5f, 0.92f);
-        fuegeLeuchtRing(ohneSchatten, boden + Vec3{0.0f, 0.004f, 0.0f}, r - 0.16f, 0.03f, 48,
-                        skaliereRgbGerundet(GRUEN_HELL, 0.35f * puls * blink * sichtbar), -t * 0.2f, 0.5f, 0.80f);
-        fuegeLeuchtRing(ohneSchatten, boden, r * 0.55f, 0.04f, 20, skaliereRgbGerundet(GRUEN_RING, 0.45f * blink * sichtbar),
+        const float pulse = 0.72f + 0.28f * std::sin(t * 3.2f + fi);
+        const float r = radius * (0.25f + 0.75f * buildup * buildup * (3.0f - 2.0f * buildup));
+        const Vec3 ground = st.pos + Vec3{0.0f, 0.035f, 0.0f};
+        addEmissiveRing(shadowless, ground, r, 0.085f, 64,
+                        scaleRgbRounded(cGreen_RING, (0.55f + 0.45f * pulse) * blink * visible), t * 0.15f, 0.5f, 0.92f);
+        addEmissiveRing(shadowless, ground + Vec3{0.0f, 0.004f, 0.0f}, r - 0.16f, 0.03f, 48,
+                        scaleRgbRounded(cGreen_BRIGHT, 0.35f * pulse * blink * visible), -t * 0.2f, 0.5f, 0.80f);
+        addEmissiveRing(shadowless, ground, r * 0.55f, 0.04f, 20, scaleRgbRounded(cGreen_RING, 0.45f * blink * visible),
                         t * 0.6f, 0.5f, 0.45f);
-        // Puls-Welle: läuft alle 1,2 s von der Mitte nach außen und verblasst
-        const float wellenT = std::fmod(t + fi * 0.37f, 1.2f) / 1.2f;
-        const float wellenR = 0.45f + (r - 0.45f) * wellenT;
-        fuegeLeuchtRing(ohneSchatten, boden + Vec3{0.0f, 0.006f, 0.0f}, wellenR, 0.05f, 40,
-                        skaliereRgbGerundet(GRUEN_HELL, (1.0f - wellenT) * 0.85f * sichtbar), 0.0f, 0.5f, 0.75f);
-        // Ganz leicht grün getönte, flache Bodenscheibe als ruhiger Untergrund des Rings
-        bild.welt.push_back(macheInstanz(verschiebung(st.ort + Vec3{0.0f, 0.012f, 0.0f}) *
-                                             skalierung({2.0f * r, 0.01f, 2.0f * r}),
-                                         0x3E4C42, InstanzArt::Normal, Form::Zylinder));
-        // Aufsteigende weiche Heil-Funken im Ring
-        float farbe[3];
-        linearAus(GRUEN_HELL, farbe);
+        const float waveT = std::fmod(t + fi * 0.37f, 1.2f) / 1.2f;
+        const float waveR = 0.45f + (r - 0.45f) * waveT;
+        addEmissiveRing(shadowless, ground + Vec3{0.0f, 0.006f, 0.0f}, waveR, 0.05f, 40,
+                        scaleRgbRounded(cGreen_BRIGHT, (1.0f - waveT) * 0.85f * visible), 0.0f, 0.5f, 0.75f);
+        frame.world.push_back(makeInstance(translation(st.pos + Vec3{0.0f, 0.012f, 0.0f}) *
+                                               scaling({2.0f * r, 0.01f, 2.0f * r}),
+                                           0x3E4C42, InstanceKind::Normal, Shape::Cylinder));
+        float color[3];
+        linearFrom(cGreen_BRIGHT, color);
         for (int k = 0; k < 9; ++k) {
             const float fk = static_cast<float>(k);
             const float phase = std::fmod(t * 0.45f + hash01(fk, fi + 1.0f), 1.0f);
             const float ang = fk * 2.399f + fi;
             const float dist = r * (0.15f + 0.8f * hash01(fk + 7.0f, fi));
-            const Vec3 pos = st.ort + Vec3{std::cos(ang) * dist, 0.15f + 1.9f * phase, std::sin(ang) * dist};
-            const float groesse = 0.07f + 0.05f * (1.0f - phase);
-            bild.weich.push_back(macheWeich(verschiebung(pos) * skalierung({groesse, groesse, groesse}), farbe,
-                                            1.6f * (1.0f - phase) * sichtbar, 1.0f, 0.6f, 0.2f, fk));
+            const Vec3 pos = st.pos + Vec3{std::cos(ang) * dist, 0.15f + 1.9f * phase, std::sin(ang) * dist};
+            const float size = 0.07f + 0.05f * (1.0f - phase);
+            frame.soft.push_back(makeSoftParticle(translation(pos) * scaling({size, size, size}), color,
+                                                  1.6f * (1.0f - phase) * visible, 1.0f, 0.6f, 0.2f, fk));
         }
     }
 
-    // --- 2. Helle Spezial-Leuchtspuren (Ereignisse SpezialMagazinSchuss des letzten Takts) ---
-    std::vector<SpezialSpur>& spuren = spezialSpuren();
-    const std::uint64_t takt = welt.zustand().takt;
-    if (takt != spezialSpurTakt()) {
-        spezialSpurTakt() = takt;
-        for (const Ereignis& e : welt.ereignisse()) {
-            if (e.art != EreignisArt::SpezialMagazinSchuss) continue;
-            const float l = laenge(e.richtung);
+    // --- 2. Bright special tracers (SpecialMagShot events from the last tick) ---
+    std::vector<SpecialTracer>& tracers = specialTracers();
+    const std::uint64_t tick = world.state().tick;
+    if (tick != specialTracerTick()) {
+        specialTracerTick() = tick;
+        for (const Event& e : world.events()) {
+            if (e.kind != EventKind::SpecialMagShot) continue;
+            const float l = length(e.direction);
             if (l < 0.5f) continue;
-            const Vec3 dir = e.richtung * (1.0f / l);
-            const float weite = strahlLaenge(welt, e.ort, dir, 160.0f);
-            Vec3 von = e.ort;
-            if (laenge(e.ort - kamera.auge) < 0.6f) {
-                // Eigener Schuss: wie die normale Leuchtspur ab der Mündung (aus der Hüfte rechts unten), sonst sähe man
-                // die Spur genau von hinten und nur als Punkt im Fadenkreuz.
-                const Mat4 kam = kameraLage(kamera);
-                const Vec3 rechts{kam.m[0], kam.m[1], kam.m[2]};
-                const Vec3 oben{kam.m[4], kam.m[5], kam.m[6]};
-                const float huefte = 1.0f - std::clamp(z.spieler.zielAnteil, 0.0f, 1.0f);
-                von = e.ort + dir * 0.9f + rechts * (0.11f * huefte) + oben * (-0.05f - 0.07f * huefte);
+            const Vec3 dir = e.direction * (1.0f / l);
+            const float range = rayLength(world, e.pos, dir, 160.0f);
+            Vec3 from = e.pos;
+            if (length(e.pos - camera.eye) < 0.6f) {
+                const Mat4 cam = cameraTransform(camera);
+                const Vec3 right{cam.m[0], cam.m[1], cam.m[2]};
+                const Vec3 up{cam.m[4], cam.m[5], cam.m[6]};
+                const float hip = 1.0f - std::clamp(s.player.adsRatio, 0.0f, 1.0f);
+                from = e.pos + dir * 0.9f + right * (0.11f * hip) + up * (-0.05f - 0.07f * hip);
             }
-            const Vec3 ziel = e.ort + dir * weite;
-            const Vec3 d = ziel - von;
-            const float dl = laenge(d);
+            const Vec3 target = e.pos + dir * range;
+            const Vec3 d = target - from;
+            const float dl = length(d);
             if (dl < 0.5f) continue;
-            spuren.push_back({von, d * (1.0f / dl), dl, spielzeit});
+            tracers.push_back({from, d * (1.0f / dl), dl, gameTime});
         }
-        if (spuren.size() > 64) spuren.erase(spuren.begin(), spuren.begin() + static_cast<std::ptrdiff_t>(spuren.size() - 64));
+        if (tracers.size() > 64) {
+            tracers.erase(tracers.begin(), tracers.begin() + static_cast<std::ptrdiff_t>(tracers.size() - 64));
+        }
     }
-    std::erase_if(spuren, [spielzeit](const SpezialSpur& s) {
-        return spielzeit - s.start > SPEZIAL_SPUR_DAUER || spielzeit < s.start - 1.0;
+    std::erase_if(tracers, [gameTime](const SpecialTracer& tr) {
+        return gameTime - tr.start > SPECIAL_TRACER_DURATION || gameTime < tr.start - 1.0;
     });
-    for (const SpezialSpur& s : spuren) {
-        const float alter = static_cast<float>(std::max(spielzeit - s.start, 0.0));
-        const float anfang = std::clamp(2.2f + alter * 480.0f, 0.0f, s.laenge);
-        const float ende = std::clamp(anfang + 26.0f, 0.0f, s.laenge);
-        if (ende - anfang < 0.3f) continue;
-        const Vec3 a = s.von + s.richtung * anfang;
-        const Vec3 b = s.von + s.richtung * ende;
-        fuegeStrichHinzu(ohneSchatten, a, b, 0.032f, SPEZIAL_ORANGE);
-        fuegeStrichHinzu(ohneSchatten, a + s.richtung * 0.5f, b, 0.013f, SPEZIAL_KERN);
+    for (const SpecialTracer& tr : tracers) {
+        const float age = static_cast<float>(std::max(gameTime - tr.start, 0.0));
+        const float start = std::clamp(2.2f + age * 480.0f, 0.0f, tr.length);
+        const float end = std::clamp(start + 26.0f, 0.0f, tr.length);
+        if (end - start < 0.3f) continue;
+        const Vec3 a = tr.from + tr.dir * start;
+        const Vec3 b = tr.from + tr.dir * end;
+        addBeam(shadowless, a, b, 0.032f, SPECIAL_ORANGE);
+        addBeam(shadowless, a + tr.dir * 0.5f, b, 0.013f, SPECIAL_CORE);
     }
 }
 
-void ergaenzeFeldNeuLichter(const SpielZustand& z, Szenenbild& bild, double zeitBild) {
-    const float t = static_cast<float>(zeitBild);
-    int lichter = 0;
-    for (const SanitaeterStation& st : z.feldKs.feld.stationen) {
-        if (bild.effekte.lichterAnzahl >= MAX_LICHTER || lichter >= 2) break;
-        const float rest = std::clamp((st.dauer - st.alter) / 0.5f, 0.0f, 1.0f);
-        const float puls = 0.8f + 0.2f * std::sin(t * 3.2f);
-        PunktLicht l;
-        l.ort = st.ort + Vec3{0.0f, 0.9f, 0.0f};
-        l.farbe[0] = 0.25f * rest * puls;
-        l.farbe[1] = 1.55f * rest * puls;
-        l.farbe[2] = 0.55f * rest * puls;
+void appendFieldNewLights(const GameState& s, SceneFrame& frame, double frameTime) {
+    const float t = static_cast<float>(frameTime);
+    int lights = 0;
+    for (const MedicStation& st : s.fieldKs.field.stations) {
+        if (frame.effects.lightCount >= MAX_LIGHTS || lights >= 2) break;
+        const float rem = std::clamp((st.duration - st.age) / 0.5f, 0.0f, 1.0f);
+        const float pulse = 0.8f + 0.2f * std::sin(t * 3.2f);
+        PointLight l;
+        l.pos = st.pos + Vec3{0.0f, 0.9f, 0.0f};
+        l.color[0] = 0.25f * rem * pulse;
+        l.color[1] = 1.55f * rem * pulse;
+        l.color[2] = 0.55f * rem * pulse;
         l.radius = 7.5f;
-        bild.effekte.lichter[bild.effekte.lichterAnzahl++] = l;
-        ++lichter;
+        frame.effects.lights[frame.effects.lightCount++] = l;
+        ++lights;
     }
 }
 
@@ -224,298 +212,290 @@ void ergaenzeFeldNeuLichter(const SpielZustand& z, Szenenbild& bild, double zeit
 // =====================================================================================================================
 namespace {
 
-void randLeuchten(int breite, int hoehe, float saum, Color farbe) {
-    const Color leer{farbe.r, farbe.g, farbe.b, 0};
-    const int s = static_cast<int>(saum);
-    DrawRectangleGradientV(0, 0, breite, s, farbe, leer);
-    DrawRectangleGradientV(0, hoehe - s, breite, s, leer, farbe);
-    DrawRectangleGradientH(0, 0, s, hoehe, farbe, leer);
-    DrawRectangleGradientH(breite - s, 0, s, hoehe, leer, farbe);
+void edgeGlow(int width, int height, float margin, Color color) {
+    const Color empty{color.r, color.g, color.b, 0};
+    const int m = static_cast<int>(margin);
+    DrawRectangleGradientV(0, 0, width, m, color, empty);
+    DrawRectangleGradientV(0, height - m, width, m, empty, color);
+    DrawRectangleGradientH(0, 0, m, height, color, empty);
+    DrawRectangleGradientH(width - m, 0, m, height, empty, color);
 }
 
-// Rechtsbündige Pille über dem Feld-Kreis (stapelt sich über allem, was unten rechts schon steht).
-void pilleUntenRechts(const HudKontext& ctx, const char* symbol, const std::string& txt, Color akzent, Color textFarbe) {
-    Anzeige& anz = ctx.anzeige;
-    Symbole& sym = symbole();
+void pillBottomRight(const HudContext& ctx, const char* icon, const std::string& txt, Color accent, Color textColor) {
+    Hud& disp = ctx.hud;
+    Icons& ic = icons();
     const float m = ctx.m;
-    const float tg = std::round(0.78f * ctx.klein);
-    const float sh = std::round(18.0f * m);
-    const float h = std::round(tg + 12.0f * m);
-    const float w = 12.0f * m + sym.breite(symbol, sh) + 7.0f * m + anz.textBreite(txt, tg) + 12.0f * m;
-    const float x = static_cast<float>(ctx.breite) - 36.0f * m - w;
-    const float y = anz.untenRechtsBis() - h - 2.0f * m;
-    anz.zeichneRundRechteckAA(Rectangle{x, y, w, h}, 0.3f, 1.4f * m, Color{10, 14, 20, 200}, mitDeckkraft(akzent, 0.9f));
-    sym.zeichneMitSchatten(symbol, x + 12.0f * m, y + 0.5f * (h - sh), sh, akzent);
-    anz.text(txt, x + 19.0f * m + sym.breite(symbol, sh), y + 0.5f * (h - tg), tg, textFarbe);
-    anz.belegeUntenRechtsBis(y - 8.0f * m);
+    const float ts = std::round(0.78f * ctx.smallFont);
+    const float ih = std::round(18.0f * m);
+    const float h = std::round(ts + 12.0f * m);
+    const float w = 12.0f * m + ic.width(icon, ih) + 7.0f * m + disp.textWidth(txt, ts) + 12.0f * m;
+    const float x = static_cast<float>(ctx.width) - 36.0f * m - w;
+    const float y = disp.bottomRightUntil() - h - 2.0f * m;
+    disp.drawRoundedRectAA(Rectangle{x, y, w, h}, 0.3f, 1.4f * m, Color{10, 14, 20, 200}, withAlpha(accent, 0.9f));
+    ic.drawWithShadow(icon, x + 12.0f * m, y + 0.5f * (h - ih), ih, accent);
+    disp.text(txt, x + 19.0f * m + ic.width(icon, ih), y + 0.5f * (h - ts), ts, textColor);
+    disp.occupyBottomRightUntil(y - 8.0f * m);
 }
 
 } // namespace
 
-void zeichneHudFeldNeu(const HudKontext& ctx) {
-    const SpielZustand& z = ctx.z;
-    const SpielerZustand& s = z.spieler;
-    const FeldNeuSpieler& f = s.feldNeu;
-    Anzeige& anz = ctx.anzeige;
-    Symbole& sym = symbole();
+void drawHudFieldNew(const HudContext& ctx) {
+    const GameState& s = ctx.s;
+    const PlayerState& p = s.player;
+    const FieldExtraPlayer& f = p.fieldExtra;
+    Hud& disp = ctx.hud;
+    Icons& ic = icons();
     const float m = ctx.m;
-    const float klein = ctx.klein;
-    const float zeit = static_cast<float>(ctx.spielzeit);
-    const Werte* werte = ctx.zusatz.werte;
-    const float mx = 0.5f * static_cast<float>(ctx.breite);
-    const float my = 0.5f * static_cast<float>(ctx.hoehe);
-    const Color WEISS{244, 246, 250, 255};
-    const Color GRUEN{72, 230, 120, 255};
+    const float smallFont = ctx.smallFont;
+    const float time = static_cast<float>(ctx.gameTime);
+    const Values* values = ctx.extras.values;
+    const float mx = 0.5f * static_cast<float>(ctx.width);
+    const float my = 0.5f * static_cast<float>(ctx.height);
+    const Color cWhite{244, 246, 250, 255};
+    const Color cGreen{72, 230, 120, 255};
     const Color SM_ORANGE{255, 138, 46, 255};
     const Color ADR_PINK{255, 86, 150, 255};
     const Color EMP_CYAN{74, 224, 255, 255};
-    const bool lebt = !s.tot && !s.ausgeblutet;
-    const auto feldArt = static_cast<FeldAusruestungArt>(std::clamp<int>(s.feldArt, 0, FELD_ANZAHL - 1));
+    const bool alive = !p.dead && !p.bledOut;
+    const auto fieldKind = static_cast<FieldUpgradeKind>(std::clamp<int>(p.fieldKind, 0, FIELD_COUNT - 1));
 
-    // --- 1. Notfall-Adrenalin ausgelöst: Herzschlag-Puls am Bildrand + Einblendung ---
-    if (lebt && (f.adrenalinSchutzRest > 0.01f || f.aufstehAnteil > 0.005f)) {
-        const float schutzDauer = werte ? std::max(werte->adrenalin.unverwundbar, 0.1f) : 1.5f;
-        const float anteil = std::clamp(std::max(f.adrenalinSchutzRest / schutzDauer, f.aufstehAnteil), 0.0f, 1.0f);
-        // Doppelter Herzschlag (lub-dub) alle 0,75 s
-        const float phase = std::fmod(zeit, 0.75f) / 0.75f;
-        const float schlag = std::exp(-phase * 18.0f) + 0.7f * std::exp(-std::max(phase - 0.22f, 0.0f) * 18.0f) *
+    // --- 1. Emergency Adrenaline triggered: heartbeat pulse on screen edge + banner ---
+    if (alive && (f.adrenalineShieldRem > 0.01f || f.reviveFraction > 0.005f)) {
+        const float protectDur = values ? std::max(values->adrenaline.invulnerableDuration, 0.1f) : 1.5f;
+        const float ratio = std::clamp(std::max(f.adrenalineShieldRem / protectDur, f.reviveFraction), 0.0f, 1.0f);
+        const float phase = std::fmod(time, 0.75f) / 0.75f;
+        const float beat = std::exp(-phase * 18.0f) + 0.7f * std::exp(-std::max(phase - 0.22f, 0.0f) * 18.0f) *
                                                             (phase > 0.22f ? 1.0f : 0.0f);
-        const float staerke = std::clamp(0.30f + 0.70f * schlag, 0.0f, 1.0f) * (0.45f + 0.55f * anteil);
-        randLeuchten(ctx.breite, ctx.hoehe, (70.0f + 50.0f * schlag) * m, mitDeckkraft(Color{255, 40, 90, 255}, 0.55f * staerke));
-        const std::string titel = T("equipment.emergency_adrenaline_2", "EMERGENCY ADRENALINE");
-        const float tg = std::round(1.35f * ctx.mittel);
-        const float tw = anz.textBreite(titel, tg);
+        const float strength = std::clamp(0.30f + 0.70f * beat, 0.0f, 1.0f) * (0.45f + 0.55f * ratio);
+        edgeGlow(ctx.width, ctx.height, (70.0f + 50.0f * beat) * m, withAlpha(Color{255, 40, 90, 255}, 0.55f * strength));
+        const std::string title = T("equipment.emergency_adrenaline_2", "EMERGENCY ADRENALINE");
+        const float ts = std::round(1.35f * ctx.mediumFont);
+        const float tw = disp.textWidth(title, ts);
         const float ty = my - 150.0f * m;
-        anz.text(titel, mx - 0.5f * tw + 2.0f * m, ty + 2.0f * m, tg, Color{0, 0, 0, 160});
-        anz.text(titel, mx - 0.5f * tw, ty, tg, mitDeckkraft(ADR_PINK, 0.75f + 0.25f * schlag));
-        if (f.adrenalinSchutzRest > 0.01f) {
-            const std::string unter =
-                Tf("equipment.invulnerable_s", "Invulnerable {0} s", {formatSekunden(f.adrenalinSchutzRest)});
-            const float ug = std::round(1.0f * klein);
-            const float uw = anz.textBreite(unter, ug);
-            anz.text(unter, mx - 0.5f * uw, ty + tg + 6.0f * m, ug, WEISS);
+        disp.text(title, mx - 0.5f * tw + 2.0f * m, ty + 2.0f * m, ts, Color{0, 0, 0, 160});
+        disp.text(title, mx - 0.5f * tw, ty, ts, withAlpha(ADR_PINK, 0.75f + 0.25f * beat));
+        if (f.adrenalineShieldRem > 0.01f) {
+            const std::string sub =
+                Tf("equipment.invulnerable_s", "Invulnerable {0} s", {formatSeconds(f.adrenalineShieldRem)});
+            const float ug = std::round(1.0f * smallFont);
+            const float uw = disp.textWidth(sub, ug);
+            disp.text(sub, mx - 0.5f * uw, ty + ts + 6.0f * m, ug, cWhite);
         }
     }
 
-    // --- 2. Im Heil-Ring: grüner Bildrand + Hinweis unten links ---
-    if (lebt && f.imHeilRing) {
-        const float puls = 0.75f + 0.25f * std::sin(zeit * 3.2f);
-        randLeuchten(ctx.breite, ctx.hoehe, 34.0f * m, mitDeckkraft(GRUEN, 0.20f * puls));
-        const int heilung = werte ? static_cast<int>(std::lround(werte->sanitaeter.heilungProSek)) : 14;
-        const std::string txt = s.amBodenLiegt
+    // --- 2. Inside Heal Ring: green screen edge + bottom-left indicator ---
+    if (alive && f.inHealRing) {
+        const float pulse = 0.75f + 0.25f * std::sin(time * 3.2f);
+        edgeGlow(ctx.width, ctx.height, 34.0f * m, withAlpha(cGreen, 0.20f * pulse));
+        const int heal = values ? static_cast<int>(std::lround(values->medicStation.healPerSec)) : 14;
+        const std::string txt = p.downed
                                     ? T("equipment.heal_ring_faster_revive", "HEAL RING · Faster revive")
-                                    : Tf("equipment.heal_ring_hp_s", "HEAL RING · +{0} HP/s", {std::to_string(heilung)});
+                                    : Tf("equipment.heal_ring_hp_s", "HEAL RING · +{0} HP/s", {std::to_string(heal)});
         const float ih = std::round(22.0f * m);
-        const float tg = std::round(0.88f * klein);
-        const float boxW = sym.breite("field_medic", ih) + anz.textBreite(txt, tg) + 28.0f * m;
+        const float ts = std::round(0.88f * smallFont);
+        const float boxW = ic.width("field_medic", ih) + disp.textWidth(txt, ts) + 28.0f * m;
         const float boxH = 34.0f * m;
         const float bx = 36.0f * m;
-        const float by = anz.untenLinksBis() - boxH;
-        anz.zeichneRundRechteckAA(Rectangle{bx, by, boxW, boxH}, 0.25f, 1.5f * m, Color{10, 20, 14, 190},
-                                  mitDeckkraft(GRUEN, 0.85f));
-        sym.zeichneMitSchatten("field_medic", bx + 9.0f * m, by + 0.5f * (boxH - ih), ih, GRUEN);
-        anz.text(txt, bx + 16.0f * m + sym.breite("field_medic", ih), by + 0.5f * (boxH - tg), tg,
-                 Color{214, 255, 226, 255});
-        anz.belegeUntenLinksBis(by - 8.0f * m);
+        const float by = disp.bottomLeftUntil() - boxH;
+        disp.drawRoundedRectAA(Rectangle{bx, by, boxW, boxH}, 0.25f, 1.5f * m, Color{10, 20, 14, 190},
+                             withAlpha(cGreen, 0.85f));
+        ic.drawWithShadow("field_medic", bx + 9.0f * m, by + 0.5f * (boxH - ih), ih, cGreen);
+        disp.text(txt, bx + 16.0f * m + ic.width("field_medic", ih), by + 0.5f * (boxH - ts), ts,
+                  Color{214, 255, 226, 255});
+        disp.occupyBottomLeftUntil(by - 8.0f * m);
     }
 
-    // --- 3. Stationen in der Welt: grünes Symbol + Restzeit (bis 45 m) ---
-    if (!ctx.hardcore && ctx.breite > 0 && ctx.hoehe > 0) {
-        const float seitenverh = static_cast<float>(ctx.breite) / static_cast<float>(ctx.hoehe);
-        for (const SanitaeterStation& st : z.feldKs.feld.stationen) {
-            const float dist = laenge(st.ort - s.ort);
+    // --- 3. Stations in the world: green icon + remaining time (up to 45 m) ---
+    if (!ctx.hardcore && ctx.width > 0 && ctx.height > 0) {
+        const float aspect = static_cast<float>(ctx.width) / static_cast<float>(ctx.height);
+        for (const MedicStation& st : s.fieldKs.field.stations) {
+            const float dist = length(st.pos - p.pos);
             if (dist > 45.0f || dist < 1.0f) continue;
             float px = 0.0f, py = 0.0f;
-            if (!projiziere(ctx.kamera, seitenverh, st.ort + Vec3{0.0f, 1.05f, 0.0f}, &px, &py)) continue;
+            if (!projectPoint(ctx.camera, aspect, st.pos + Vec3{0.0f, 1.05f, 0.0f}, &px, &py)) continue;
             if (px < 0.04f || px > 0.96f || py < 0.06f || py > 0.94f) continue;
-            const float deck = std::clamp(1.0f - (dist - 30.0f) / 15.0f, 0.35f, 0.95f);
+            const float alpha = std::clamp(1.0f - (dist - 30.0f) / 15.0f, 0.35f, 0.95f);
             const float ih = std::round(20.0f * m);
-            const float sx = px * static_cast<float>(ctx.breite), sy = py * static_cast<float>(ctx.hoehe);
-            sym.zeichneMitte("field_medic", sx, sy, ih, mitDeckkraft(GRUEN, deck));
-            const std::string rest = std::to_string(std::max(1, static_cast<int>(std::ceil(st.dauer - st.alter)))) + "s";
-            const float rg = std::round(0.66f * klein);
-            anz.text(rest, sx - 0.5f * anz.textBreite(rest, rg), sy + 0.5f * ih + 2.0f * m, rg,
-                     mitDeckkraft(WEISS, deck));
+            const float sx = px * static_cast<float>(ctx.width), sy = py * static_cast<float>(ctx.height);
+            ic.drawCentered("field_medic", sx, sy, ih, withAlpha(cGreen, alpha));
+            const std::string rem = std::to_string(std::max(1, static_cast<int>(std::ceil(st.duration - st.age)))) + "s";
+            const float rg = std::round(0.66f * smallFont);
+            disp.text(rem, sx - 0.5f * disp.textWidth(rem, rg), sy + 0.5f * ih + 2.0f * m, rg,
+                      withAlpha(cWhite, alpha));
         }
     }
 
-    // --- 4. Spezial-Magazin: Munitionszähler orange + „PANZERBRECHEND“ (wie hud.cpp: rand = 36 * m) ---
-    const WaffenZustand& w = z.waffe;
-    const bool unterlauf = !s.messerAusgeruestet && w.unterlaufAktiv && w.unterlaufArt != 0;
-    // Koop-Client: Die Munition ist lokal vorhergesagt, die Spezialpatronen kommen mit dem Server-Snapshot (etwas später).
-    // Angezeigt wird darum höchstens so viel, wie im Magazin steckt.
-    const int spezialAnzeige = std::min(f.spezialMagazinSchuss, z.waffe.munition);
-    if (lebt && spezialAnzeige > 0 && !ctx.hardcore && !s.messerAusgeruestet && !unterlauf && s.empRest <= 0.01f) {
-        const float rand = 36.0f * m;
-        const float rechts = static_cast<float>(ctx.breite) - rand;
-        const float unten = static_cast<float>(ctx.hoehe) - rand;
+    // --- 4. Special Magazine: orange ammo counter + "ARMOR-PIERCING" ---
+    const WeaponState& w = s.weapon;
+    const bool underbarrel = !p.knifeEquipped && w.underbarrelActive && w.underbarrelKind != 0;
+    const int specialCount = std::min(f.specialMagRounds, s.weapon.ammo);
+    if (alive && specialCount > 0 && !ctx.hardcore && !p.knifeEquipped && !underbarrel && p.empRemaining <= 0.01f) {
+        const float margin = 36.0f * m;
+        const float right = static_cast<float>(ctx.width) - margin;
+        const float bottom = static_cast<float>(ctx.height) - margin;
         const int reserve = w.reserve;
-        const std::string zahl = std::to_string(w.munition);
-        const std::string voll = " / " + std::to_string(reserve >= 0 ? reserve : w.magazin);
-        const float bVoll = anz.textBreite(voll, ctx.mittel), bZahl = anz.textBreite(zahl, ctx.gross);
-        const float glanz = 0.85f + 0.15f * std::sin(zeit * 7.0f);
-        // Die Zahl wird in Orange übermalt (gleiche Stelle, gleiche Größe).
-        anz.text(zahl, rechts - bVoll - bZahl, unten - ctx.gross, ctx.gross, mitDeckkraft(SM_ORANGE, glanz));
-        // Links daneben das Kennzeichen (bei knapper Reserve steht dort das Warnzeichen: weiter links).
-        const bool reserveKnapp = reserve >= 0 && reserve <= w.magazin;
-        const float warnPlatz = reserveKnapp ? std::round(0.9f * ctx.mittel) + 12.0f * m : 0.0f;
-        const std::string ap = Tf("equipment.armor_piercing", "ARMOR-PIERCING {0}", {std::to_string(spezialAnzeige)});
-        const float tg = std::round(0.70f * klein);
-        const float sh = std::round(17.0f * m);
-        const float pw = 10.0f * m + sym.breite("field_special_mag", sh) + 6.0f * m + anz.textBreite(ap, tg) + 10.0f * m;
-        const float ph = std::round(tg + 10.0f * m);
-        const float px = rechts - bVoll - bZahl - warnPlatz - 14.0f * m - pw;
-        const float py = unten - 0.5f * ctx.gross - 0.5f * ph;
-        anz.zeichneRundRechteckAA(Rectangle{px, py, pw, ph}, 0.3f, 1.3f * m, Color{26, 14, 8, 205},
-                                  mitDeckkraft(SM_ORANGE, 0.95f));
-        sym.zeichneMitSchatten("field_special_mag", px + 10.0f * m, py + 0.5f * (ph - sh), sh, SM_ORANGE);
-        anz.text(ap, px + 16.0f * m + sym.breite("field_special_mag", sh), py + 0.5f * (ph - tg), tg,
-                 Color{255, 226, 196, 255});
+        const std::string num = std::to_string(w.ammo);
+        const std::string full = " / " + std::to_string(reserve >= 0 ? reserve : w.magazine);
+        const float wFull = disp.textWidth(full, ctx.mediumFont), wNum = disp.textWidth(num, ctx.largeFont);
+        const float glow = 0.85f + 0.15f * std::sin(time * 7.0f);
+        disp.text(num, right - wFull - wNum, bottom - ctx.largeFont, ctx.largeFont, withAlpha(SM_ORANGE, glow));
+        const bool lowReserve = reserve >= 0 && reserve <= w.magazine;
+        const float warnSpace = lowReserve ? std::round(0.9f * ctx.mediumFont) + 12.0f * m : 0.0f;
+        const std::string ap = Tf("equipment.armor_piercing", "ARMOR-PIERCING {0}", {std::to_string(specialCount)});
+        const float ts = std::round(0.70f * smallFont);
+        const float ih = std::round(17.0f * m);
+        const float pw = 10.0f * m + ic.width("field_special_mag", ih) + 6.0f * m + disp.textWidth(ap, ts) + 10.0f * m;
+        const float ph = std::round(ts + 10.0f * m);
+        const float px = right - wFull - wNum - warnSpace - 14.0f * m - pw;
+        const float py = bottom - 0.5f * ctx.largeFont - 0.5f * ph;
+        disp.drawRoundedRectAA(Rectangle{px, py, pw, ph}, 0.3f, 1.3f * m, Color{26, 14, 8, 205},
+                             withAlpha(SM_ORANGE, 0.95f));
+        ic.drawWithShadow("field_special_mag", px + 10.0f * m, py + 0.5f * (ph - ih), ih, SM_ORANGE);
+        disp.text(ap, px + 16.0f * m + ic.width("field_special_mag", ih), py + 0.5f * (ph - ts), ts,
+                  Color{255, 226, 196, 255});
     }
 
-    // --- 5. Hinweise am Feld-Kreis: Adrenalin bereit / gestört, Spezial-Magazin nicht mit dieser Waffe ---
-    if (lebt && !s.amBodenLiegt && s.feldLadung >= 0.999f) {
-        if (feldArt == FeldAusruestungArt::NotfallAdrenalin) {
-            if (s.empRest > 0.01f) {
-                pilleUntenRechts(ctx, "field_adrenaline", T("equipment.emergency_adrenaline_jammed_emp", "EMERGENCY ADRENALINE JAMMED (EMP)"),
-                                 EMP_CYAN, Color{200, 246, 255, 255});
+    // --- 5. Field circle hints: Adrenaline ready/jammed, Special Magazine not with this weapon ---
+    if (alive && !p.downed && p.fieldCharge >= 0.999f) {
+        if (fieldKind == FieldUpgradeKind::EmergencyAdrenaline) {
+            if (p.empRemaining > 0.01f) {
+                pillBottomRight(ctx, "field_adrenaline",
+                                T("equipment.emergency_adrenaline_jammed_emp", "EMERGENCY ADRENALINE JAMMED (EMP)"),
+                                EMP_CYAN, Color{200, 246, 255, 255});
             } else {
-                const float puls = 0.7f + 0.3f * std::sin(zeit * 6.5f);
-                pilleUntenRechts(ctx, "field_adrenaline", T("equipment.emergency_adrenaline_ready_passive", "EMERGENCY ADRENALINE READY · passive"),
-                                 mitDeckkraft(ADR_PINK, puls), Color{255, 222, 236, 255});
+                const float pulse = 0.7f + 0.3f * std::sin(time * 6.5f);
+                pillBottomRight(ctx, "field_adrenaline",
+                                T("equipment.emergency_adrenaline_ready_passive", "EMERGENCY ADRENALINE READY · passive"),
+                                withAlpha(ADR_PINK, pulse), Color{255, 222, 236, 255});
             }
-        } else if (feldArt == FeldAusruestungArt::SpezialMagazin && !ctx.waffe.projektil &&
-                   ctx.waffe.klasse != WaffenKlasse::Flammenwerfer && ctx.waffe.klasse != WaffenKlasse::Rpg &&
-                   !s.messerAusgeruestet) {
-            // passt: kein Hinweis
-        } else if (feldArt == FeldAusruestungArt::SpezialMagazin) {
-            pilleUntenRechts(ctx, "field_special_mag",
-                             T("equipment.special_mag_not_with_this", "SPECIAL MAG.: not with this weapon"),
-                             Color{170, 150, 140, 255}, Color{226, 216, 208, 255});
+        } else if (fieldKind == FieldUpgradeKind::SpecialMagazine && !ctx.weapon.isProjectile &&
+                   ctx.weapon.weaponClass != WeaponClass::Flamethrower && ctx.weapon.weaponClass != WeaponClass::Rpg &&
+                   !p.knifeEquipped) {
+            // compatible: no hint
+        } else if (fieldKind == FieldUpgradeKind::SpecialMagazine) {
+            pillBottomRight(ctx, "field_special_mag",
+                            T("equipment.special_mag_not_with_this", "SPECIAL MAG.: not with this weapon"),
+                            Color{170, 150, 140, 255}, Color{226, 216, 208, 255});
         }
     }
 }
 
 // =====================================================================================================================
-// Ton
+// Audio
 // =====================================================================================================================
 namespace {
 
-constexpr double RATE = static_cast<double>(TON_EXTRA_RATE);
-constexpr double ZWEI_PI = 6.28318530717958647692;
+constexpr double RATE = static_cast<double>(AUDIO_EXTRA_RATE);
+constexpr double TWO_PI = 6.28318530717958647692;
 
 } // namespace
 
-bool erzeugeTrackKlangFeldNeu(Klang klang, TonPcm& aus) {
-    aus.kanaele = 1;
-    aus.daten.clear();
-    switch (klang) {
-    case Klang::SanitaeterAufstellen: {
-        // Koffer setzt dumpf auf + Verschluss-Klack + aufsteigender, freundlicher Zwei-Ton-Gong (Heil-Feld an).
-        constexpr double DAUER = 0.95;
-        const int n = static_cast<int>(DAUER * RATE);
-        aus.daten.resize(static_cast<std::size_t>(n));
-        LcgRauschen r(0x5A417Au);
-        double tief = 0.0;
+bool generateTrackSoundFieldNew(SoundId sound, SoundPcm& out) {
+    out.channels = 1;
+    out.data.clear();
+    switch (sound) {
+    case SoundId::MedicDeploy: {
+        constexpr double DUR = 0.95;
+        const int n = static_cast<int>(DUR * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        LcgNoise r(0x5A417Au);
+        double low = 0.0;
         for (int i = 0; i < n; ++i) {
             const double t = static_cast<double>(i) / RATE;
-            const double rr = r.naechstes();
-            tief += 0.08 * (rr - tief);
-            const double aufsetzen = 0.9 * std::exp(-t * 30.0) * std::sin(ZWEI_PI * 92.0 * t) + 0.5 * std::exp(-t * 60.0) * tief;
-            const double klack = t > 0.07 ? 0.45 * std::exp(-(t - 0.07) * 160.0) * rr : 0.0;
-            const double g1 = t > 0.16 ? 0.32 * std::exp(-(t - 0.16) * 5.5) * std::sin(ZWEI_PI * 660.0 * (t - 0.16)) : 0.0;
+            const double rr = r.next();
+            low += 0.08 * (rr - low);
+            const double thud = 0.9 * std::exp(-t * 30.0) * std::sin(TWO_PI * 92.0 * t) + 0.5 * std::exp(-t * 60.0) * low;
+            const double latch = t > 0.07 ? 0.45 * std::exp(-(t - 0.07) * 160.0) * rr : 0.0;
+            const double g1 = t > 0.16 ? 0.32 * std::exp(-(t - 0.16) * 5.5) * std::sin(TWO_PI * 660.0 * (t - 0.16)) : 0.0;
             const double g2 = t > 0.32 ? 0.30 * std::exp(-(t - 0.32) * 4.5) *
-                                             (std::sin(ZWEI_PI * 990.0 * (t - 0.32)) + 0.3 * std::sin(ZWEI_PI * 1980.0 * (t - 0.32)))
+                                             (std::sin(TWO_PI * 990.0 * (t - 0.32)) + 0.3 * std::sin(TWO_PI * 1980.0 * (t - 0.32)))
                                        : 0.0;
-            aus.daten[static_cast<std::size_t>(i)] =
-                static_cast<float>(std::tanh(1.1 * (aufsetzen + klack + g1 + g2)) * einAus(t, DAUER, 0.002, 0.12));
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.1 * (thud + latch + g1 + g2)) * fadeInOut(t, DUR, 0.002, 0.12));
         }
-        normalisiere(aus.daten, 0.85f);
+        normalizePcm(out.data, 0.85f);
         return true;
     }
-    case Klang::SanitaeterSummen: {
-        // Leises, warmes Heil-Summen (1,3 s, weich ein- und ausgeblendet; Pulse alle 1,2 s überlappen sich).
-        constexpr double DAUER = 1.3;
-        const int n = static_cast<int>(DAUER * RATE);
-        aus.daten.resize(static_cast<std::size_t>(n));
+    case SoundId::MedicHum: {
+        constexpr double DUR = 1.3;
+        const int n = static_cast<int>(DUR * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
         for (int i = 0; i < n; ++i) {
             const double t = static_cast<double>(i) / RATE;
-            const double trem = 0.75 + 0.25 * std::sin(ZWEI_PI * 3.0 * t);
-            const double ton = 0.55 * std::sin(ZWEI_PI * 196.0 * t) + 0.30 * std::sin(ZWEI_PI * 294.0 * t) +
-                               0.12 * std::sin(ZWEI_PI * 588.0 * t + 0.4 * std::sin(ZWEI_PI * 2.0 * t));
-            const double huelle = std::sin(3.14159265358979 * std::clamp(t / DAUER, 0.0, 1.0));
-            aus.daten[static_cast<std::size_t>(i)] = static_cast<float>(ton * trem * huelle * huelle);
+            const double trem = 0.75 + 0.25 * std::sin(TWO_PI * 3.0 * t);
+            const double tone = 0.55 * std::sin(TWO_PI * 196.0 * t) + 0.30 * std::sin(TWO_PI * 294.0 * t) +
+                                0.12 * std::sin(TWO_PI * 588.0 * t + 0.4 * std::sin(TWO_PI * 2.0 * t));
+            const double env = std::sin(3.14159265358979 * std::clamp(t / DUR, 0.0, 1.0));
+            out.data[static_cast<std::size_t>(i)] = static_cast<float>(tone * trem * env * env);
         }
-        normalisiere(aus.daten, 0.55f);
+        normalizePcm(out.data, 0.55f);
         return true;
     }
-    case Klang::SpezialMagazinLaden: {
-        // Magazin-Schlag + metallisches Einrasten + kurzes, aufsteigendes elektrisches Aufladen.
-        constexpr double DAUER = 0.55;
-        const int n = static_cast<int>(DAUER * RATE);
-        aus.daten.resize(static_cast<std::size_t>(n));
-        LcgRauschen r(0xA9A9u);
+    case SoundId::SpecialMagLoad: {
+        constexpr double DUR = 0.55;
+        const int n = static_cast<int>(DUR * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        LcgNoise r(0xA9A9u);
         double phase = 0.0;
         for (int i = 0; i < n; ++i) {
             const double t = static_cast<double>(i) / RATE;
-            const double rr = r.naechstes();
-            const double schlag = 0.8 * std::exp(-t * 55.0) * (0.6 * rr + 0.6 * std::sin(ZWEI_PI * 180.0 * t));
-            const double rast = t > 0.09 ? 0.6 * std::exp(-(t - 0.09) * 90.0) *
-                                               (std::sin(ZWEI_PI * 2400.0 * (t - 0.09)) + 0.5 * rr)
-                                         : 0.0;
+            const double rr = r.next();
+            const double slam = 0.8 * std::exp(-t * 55.0) * (0.6 * rr + 0.6 * std::sin(TWO_PI * 180.0 * t));
+            const double click = t > 0.09 ? 0.6 * std::exp(-(t - 0.09) * 90.0) *
+                                                (std::sin(TWO_PI * 2400.0 * (t - 0.09)) + 0.5 * rr)
+                                          : 0.0;
             const double f = 420.0 + 2200.0 * std::clamp((t - 0.14) / 0.35, 0.0, 1.0);
-            phase += ZWEI_PI * f / RATE;
-            const double lade = t > 0.14 ? 0.22 * std::sin(phase) * std::sin(3.14159265 * std::clamp((t - 0.14) / 0.40, 0.0, 1.0)) : 0.0;
-            aus.daten[static_cast<std::size_t>(i)] =
-                static_cast<float>(std::tanh(1.2 * (schlag + rast + lade)) * einAus(t, DAUER, 0.001, 0.06));
+            phase += TWO_PI * f / RATE;
+            const double charge = t > 0.14 ? 0.22 * std::sin(phase) * std::sin(3.14159265 * std::clamp((t - 0.14) / 0.40, 0.0, 1.0)) : 0.0;
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.2 * (slam + click + charge)) * fadeInOut(t, DUR, 0.001, 0.06));
         }
-        normalisiere(aus.daten, 0.85f);
+        normalizePcm(out.data, 0.85f);
         return true;
     }
-    case Klang::SpezialMagazinSchuss: {
-        // Heller, harter „Peitschen“-Zusatz über dem normalen Schuss (panzerbrechend, metallisch).
-        constexpr double DAUER = 0.16;
-        const int n = static_cast<int>(DAUER * RATE);
-        aus.daten.resize(static_cast<std::size_t>(n));
-        LcgRauschen r(0x7A11u);
-        double hoch = 0.0, vor = 0.0;
+    case SoundId::SpecialMagShot: {
+        constexpr double DUR = 0.16;
+        const int n = static_cast<int>(DUR * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        LcgNoise r(0x7A11u);
+        double high = 0.0, prev = 0.0;
         for (int i = 0; i < n; ++i) {
             const double t = static_cast<double>(i) / RATE;
-            const double rr = r.naechstes();
-            hoch = 0.85 * (hoch + rr - vor);
-            vor = rr;
-            const double knall = 0.9 * std::exp(-t * 70.0) * hoch;
-            const double ring = 0.35 * std::exp(-t * 28.0) * std::sin(ZWEI_PI * (3100.0 - 6000.0 * t) * t);
-            aus.daten[static_cast<std::size_t>(i)] = static_cast<float>(std::tanh(1.3 * (knall + ring)) * einAus(t, DAUER, 0.0005, 0.03));
+            const double rr = r.next();
+            high = 0.85 * (high + rr - prev);
+            prev = rr;
+            const double crack = 0.9 * std::exp(-t * 70.0) * high;
+            const double ring = 0.35 * std::exp(-t * 28.0) * std::sin(TWO_PI * (3100.0 - 6000.0 * t) * t);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.3 * (crack + ring)) * fadeInOut(t, DUR, 0.0005, 0.03));
         }
-        normalisiere(aus.daten, 0.80f);
+        normalizePcm(out.data, 0.80f);
         return true;
     }
-    case Klang::AdrenalinAufstehen: {
-        // Zwei tiefe Herzschläge + tiefes Einatmen + aufsteigender Ton (das Adrenalin schießt ein).
-        constexpr double DAUER = 1.25;
-        const int n = static_cast<int>(DAUER * RATE);
-        aus.daten.resize(static_cast<std::size_t>(n));
-        LcgRauschen r(0xADE2u);
-        double luft = 0.0, phase = 0.0;
+    case SoundId::AdrenalineStandUp: {
+        constexpr double DUR = 1.25;
+        const int n = static_cast<int>(DUR * RATE);
+        out.data.resize(static_cast<std::size_t>(n));
+        LcgNoise r(0xADE2u);
+        double air = 0.0, phase = 0.0;
         for (int i = 0; i < n; ++i) {
             const double t = static_cast<double>(i) / RATE;
-            const double rr = r.naechstes();
-            auto herz = [&](double ab, double staerke) {
-                if (t < ab) return 0.0;
-                const double u = t - ab;
-                return staerke * std::exp(-u * 16.0) * std::sin(ZWEI_PI * (58.0 - 18.0 * u) * u);
+            const double rr = r.next();
+            auto heart = [&](double from, double strength) {
+                if (t < from) return 0.0;
+                const double u = t - from;
+                return strength * std::exp(-u * 16.0) * std::sin(TWO_PI * (58.0 - 18.0 * u) * u);
             };
-            const double herzen = herz(0.0, 1.0) + herz(0.17, 0.75) + herz(0.70, 0.8) + herz(0.87, 0.6);
-            luft += 0.05 * (rr - luft);
-            const double atem = 0.5 * luft * std::sin(3.14159265 * std::clamp((t - 0.05) / 0.6, 0.0, 1.0));
+            const double hearts = heart(0.0, 1.0) + heart(0.17, 0.75) + heart(0.70, 0.8) + heart(0.87, 0.6);
+            air += 0.05 * (rr - air);
+            const double breath = 0.5 * air * std::sin(3.14159265 * std::clamp((t - 0.05) / 0.6, 0.0, 1.0));
             const double f = 220.0 + 440.0 * std::clamp(t / 1.1, 0.0, 1.0);
-            phase += ZWEI_PI * f / RATE;
-            const double steigen = 0.16 * std::sin(phase) * std::clamp(t / 0.3, 0.0, 1.0);
-            aus.daten[static_cast<std::size_t>(i)] =
-                static_cast<float>(std::tanh(1.4 * (herzen + atem + steigen)) * einAus(t, DAUER, 0.002, 0.2));
+            phase += TWO_PI * f / RATE;
+            const double rise = 0.16 * std::sin(phase) * std::clamp(t / 0.3, 0.0, 1.0);
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.4 * (hearts + breath + rise)) * fadeInOut(t, DUR, 0.002, 0.2));
         }
-        normalisiere(aus.daten, 0.92f);
+        normalizePcm(out.data, 0.92f);
         return true;
     }
     default:
@@ -523,43 +503,41 @@ bool erzeugeTrackKlangFeldNeu(Klang klang, TonPcm& aus) {
     }
 }
 
-bool spieleTrackEreignisFeldNeu(const Ereignis& e, const TonEreignisKontext& ctx) {
-    const bool eigener = ctx.eigenerPlatz < 0 || e.spieler == ctx.eigenerPlatz;
-    switch (e.art) {
-    case EreignisArt::SanitaeterAufgestellt:
-        ctx.ton.spiele(Klang::SanitaeterAufstellen, &e.ort, 0.95f, ctx.tonhoehe(0.03f), e.verzoegerung, ctx.verdeckt(e.ort));
+bool playTrackEventFieldNew(const Event& e, const SoundEventContext& ctx) {
+    const bool own = ctx.ownSlot < 0 || e.player == ctx.ownSlot;
+    switch (e.kind) {
+    case EventKind::MedicStationPlaced:
+        ctx.audio.play(SoundId::MedicDeploy, &e.pos, 0.95f, ctx.pitch(0.03f), e.delay, ctx.occluded(e.pos));
         return true;
-    case EreignisArt::SanitaeterHeilt:
-        // Summ-Puls der Station (nur in der Nähe hörbar; nahBereich 6 m in audio.cpp)
-        ctx.ton.spiele(Klang::SanitaeterSummen, &e.ort, 0.70f, 1.0f, e.verzoegerung, ctx.verdeckt(e.ort));
+    case EventKind::MedicStationHeal:
+        ctx.audio.play(SoundId::MedicHum, &e.pos, 0.70f, 1.0f, e.delay, ctx.occluded(e.pos));
         return true;
-    case EreignisArt::SanitaeterAus:
-        // Ausgehen: derselbe Gong tiefer (zerstört: noch tiefer und lauter)
-        ctx.ton.spiele(Klang::SanitaeterAufstellen, &e.ort, e.wert == 1 ? 0.95f : 0.70f, e.wert == 1 ? 0.55f : 0.72f,
-                       e.verzoegerung, ctx.verdeckt(e.ort));
+    case EventKind::MedicStationEnded:
+        ctx.audio.play(SoundId::MedicDeploy, &e.pos, e.value == 1 ? 0.95f : 0.70f, e.value == 1 ? 0.55f : 0.72f,
+                       e.delay, ctx.occluded(e.pos));
         return true;
-    case EreignisArt::SpezialMagazinGeladen:
-        ctx.ton.spiele(Klang::SpezialMagazinLaden, eigener ? nullptr : &e.ort, 0.95f, ctx.tonhoehe(0.03f), e.verzoegerung,
-                       !eigener && ctx.verdeckt(e.ort));
+    case EventKind::SpecialMagLoaded:
+        ctx.audio.play(SoundId::SpecialMagLoad, own ? nullptr : &e.pos, 0.95f, ctx.pitch(0.03f), e.delay,
+                       !own && ctx.occluded(e.pos));
         return true;
-    case EreignisArt::SpezialMagazinSchuss:
-        ctx.ton.spiele(Klang::SpezialMagazinSchuss, eigener ? nullptr : &e.ort, eigener ? 0.55f : 0.75f,
-                       ctx.tonhoehe(0.05f), e.verzoegerung, !eigener && ctx.verdeckt(e.ort));
+    case EventKind::SpecialMagShot:
+        ctx.audio.play(SoundId::SpecialMagShot, own ? nullptr : &e.pos, own ? 0.55f : 0.75f,
+                       ctx.pitch(0.05f), e.delay, !own && ctx.occluded(e.pos));
         return true;
-    case EreignisArt::SpezialMagazinLeer:
-        if (!eigener) return true;
-        if (e.wert == 1) {
-            ctx.ton.spiele(Klang::LeerKlick, nullptr, 0.9f, 0.8f, e.verzoegerung); // nicht mit dieser Waffe
+    case EventKind::SpecialMagEmpty:
+        if (!own) return true;
+        if (e.value == 1) {
+            ctx.audio.play(SoundId::DryFire, nullptr, 0.9f, 0.8f, e.delay); // not with this weapon
         } else {
-            ctx.ton.spiele(Klang::SpezialMagazinLaden, nullptr, 0.45f, 0.62f, e.verzoegerung); // letzte Spezialpatrone
+            ctx.audio.play(SoundId::SpecialMagLoad, nullptr, 0.45f, 0.62f, e.delay); // last special round
         }
         return true;
-    case EreignisArt::AdrenalinAufstehen:
-        ctx.ton.spiele(Klang::AdrenalinAufstehen, eigener ? nullptr : &e.ort, eigener ? 1.0f : 0.7f, 1.0f, e.verzoegerung,
-                       !eigener && ctx.verdeckt(e.ort));
+    case EventKind::AdrenalineStandUp:
+        ctx.audio.play(SoundId::AdrenalineStandUp, own ? nullptr : &e.pos, own ? 1.0f : 0.7f, 1.0f, e.delay,
+                       !own && ctx.occluded(e.pos));
         return true;
-    case EreignisArt::AdrenalinBereit:
-        if (eigener) ctx.ton.spiele(Klang::AdrenalinAufstehen, nullptr, 0.32f, 1.35f, e.verzoegerung);
+    case EventKind::AdrenalineReady:
+        if (own) ctx.audio.play(SoundId::AdrenalineStandUp, nullptr, 0.32f, 1.35f, e.delay);
         return true;
     default:
         return false;
