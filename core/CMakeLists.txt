@@ -70,7 +70,8 @@ add_library(milly_kern STATIC
   account_api.cpp
   coop_server.cpp
   navigation.cpp
-  net.cpp
+  net_packets.cpp
+  net_transport.cpp
   physics.cpp
   sha256.cpp
   signature.cpp
@@ -94,7 +95,9 @@ add_library(milly_kern STATIC
   game_state.cpp
   update.cpp
   world.cpp
-  values.cpp)
+  values.cpp
+  values_enemies.cpp
+  values_catalog.cpp)
 target_include_directories(milly_kern PUBLIC "${CMAKE_SOURCE_DIR}")
 target_include_directories(milly_kern SYSTEM PRIVATE "${tomlplusplus_SOURCE_DIR}/include")
 # Threads: Die Status-Abfrage eines Koop-Servers läuft in einem eigenen Thread (M5d).
