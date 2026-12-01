@@ -5,11 +5,11 @@
 
 in vec2 uv;
 
-uniform sampler2D hdrBild;
-uniform sampler2D bloomBild;
-uniform float bloomStaerke; // 0 = aus, sonst z. B. 0.22
-uniform float tonemapping;  // 1 = abgestimmte Farben, 0 = direktes Gamma (z. B. Waermebild)
-uniform float helligkeit;   // 0.5 bis 1.5 (1.0 = unveraendert)
+uniform sampler2D hdrTex;
+uniform sampler2D bloomTex;
+uniform float bloomStrength; // 0 = aus, sonst z. B. 0.22
+uniform float toneMapping;  // 1 = abgestimmte Farben, 0 = direktes Gamma (z. B. Waermebild)
+uniform float brightness;   // 0.5 bis 1.5 (1.0 = unveraendert)
 
 out vec4 finalColor;
 
@@ -25,16 +25,16 @@ vec3 acesFilmisch(vec3 x)
 
 void main()
 {
-    vec3 farbe = max(texture(hdrBild, uv).rgb, vec3(0.0));
-    if (bloomStaerke > 0.0)
+    vec3 farbe = max(texture(hdrTex, uv).rgb, vec3(0.0));
+    if (bloomStrength > 0.0)
     {
-        farbe += max(texture(bloomBild, uv).rgb, vec3(0.0))*bloomStaerke;
+        farbe += max(texture(bloomTex, uv).rgb, vec3(0.0))*bloomStrength;
     }
 
-    if (tonemapping > 0.5)
+    if (toneMapping > 0.5)
     {
         // Belichtung so gewaehlt, dass Mitteltone natuerlich bleiben und Spitzen weich ausrollen.
-        farbe = acesFilmisch(farbe*0.78*helligkeit);
+        farbe = acesFilmisch(farbe*0.78*brightness);
         // Ganz dezente Farbabstimmung fuer klare Lesbarkeit.
         float grau = dot(farbe, vec3(0.2126, 0.7152, 0.0722));
         farbe = mix(vec3(grau), farbe, 1.06);
@@ -42,7 +42,7 @@ void main()
     }
     else
     {
-        farbe = clamp(farbe*helligkeit, 0.0, 1.0);
+        farbe = clamp(farbe*brightness, 0.0, 1.0);
     }
 
     finalColor = vec4(pow(farbe, vec3(1.0/2.2)), 1.0);

@@ -3,7 +3,7 @@
 // Die Schattenkarte braucht keine Farbe. Die Tiefe schreibt die Grafikkarte selbst.
 // Ausgeblendete Koerper (M5a) lassen dasselbe Punktmuster aus wie im Bild.
 
-in float fragArt;
+in float fragKind;
 
 float ausblendSchwelle(vec2 pixel)
 {
@@ -15,5 +15,5 @@ float ausblendSchwelle(vec2 pixel)
 
 void main()
 {
-    if (fragArt > 9.5 && fragArt < 11.5 && ausblendSchwelle(gl_FragCoord.xy) < (fragArt - 10.0)/0.9) discard;
+    if (fragKind > 9.5 && fragKind < 11.5 && ausblendSchwelle(gl_FragCoord.xy) < (fragKind - 10.0)/0.9) discard;
 }

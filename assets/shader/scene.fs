@@ -3,61 +3,61 @@
 // Licht einer Sonne mit Schattenwurf (Shadow-Mapping).
 // Vorlage: raylib-Beispiel "shaders_shadowmap_rendering" (zlib-Lizenz).
 
-in vec3 fragPosition;
-in vec3 fragNormale;
-in vec3 fragFarbe;
-in float fragArt;               // 0 leuchtend, 1 normal, 2 Map mit Raster, 3 warm (Figuren), 4-8 Tarnmuster,
+in vec3 fragPos;
+in vec3 fragNormal;
+in vec3 fragColor;
+in float fragKind;               // 0 leuchtend, 1 normal, 2 Map mit Raster, 3 warm (Figuren), 4-8 Tarnmuster,
                                 // 10 bis 10.9 normal und zum Teil ausgeblendet (M5a)
-in vec3 fragLokal;              // Ort im Quader in Metern (fuer Tarnmuster)
-in vec3 fragLokalNormale;
+in vec3 fragLocal;              // Ort im Quader in Metern (fuer Tarnmuster)
+in vec3 fragLocalNormal;
 
-uniform vec3 lichtRichtung;     // Richtung, in die das Sonnenlicht faellt
-uniform vec3 lichtFarbe;
-uniform vec3 himmelFarbe;       // Grundhelligkeit von oben
-uniform vec3 bodenFarbe;        // Grundhelligkeit von unten
-uniform vec3 augPosition;
-uniform vec3 nebelFarbe;
-uniform float nebelDichte;
+uniform vec3 lightDirection;     // Richtung, in die das Sonnenlicht faellt
+uniform vec3 lightColor;
+uniform vec3 skyColor;       // Grundhelligkeit von oben
+uniform vec3 groundColor;        // Grundhelligkeit von unten
+uniform vec3 eyePosition;
+uniform vec3 fogColor;
+uniform float fogDensity;
 
-uniform mat4 lichtSichtProjektion;
-uniform sampler2D schattenKarte;
-uniform float schattenTexel;       // 1 / Aufloesung der Schattenkarte
-uniform float schattenWeltTexel;   // Groesse eines Schatten-Texels in Metern
-uniform mat4 lichtSichtProjektionFern;
-uniform sampler2D schattenKarteFern;
-uniform float schattenTexelFern;
-uniform float schattenWeltTexelFern;
-uniform float fernSchattenAn;      // 1 = Fern-Schatten aktiv (M5b, Schritt 7)
+uniform mat4 lightViewProjection;
+uniform sampler2D shadowMap;
+uniform float shadowTexel;       // 1 / Aufloesung der Schattenkarte
+uniform float shadowWorldTexel;   // Groesse eines Schatten-Texels in Metern
+uniform mat4 lightViewProjectionFar;
+uniform sampler2D shadowMapFar;
+uniform float shadowTexelFar;
+uniform float shadowWorldTexelFar;
+uniform float farShadowEnabled;      // 1 = Fern-Schatten aktiv (M5b, Schritt 7)
 
-uniform float waermebild;       // 1 = Waermebild-Optik: graues Bild, warme Quader leuchten
-uniform vec3 lampeOrt;          // Taschenlampe an der Waffe
-uniform vec3 lampeRichtung;
-uniform float lampeStaerke;     // 0 = aus
+uniform float thermal;       // 1 = Waermebild-Optik: graues Bild, warme Quader leuchten
+uniform vec3 flashlightPos;          // Taschenlampe an der Waffe
+uniform vec3 flashlightDir;
+uniform float flashlightStrength;     // 0 = aus
 
 // Kurze Lichtblitze von Muendungsfeuer und Explosionen (M5b, Schritt 7, bis zu 8 gleichzeitig).
-uniform int punktLichterAnzahl;
-uniform vec4 punktLichtOrtRadius[8]; // xyz = Ort, w = Radius
-uniform vec4 punktLichtFarbe[8];     // rgb = lineare Farbe * Staerke
+uniform int pointLightCount;
+uniform vec4 pointLightPosRadius[8]; // xyz = Ort, w = Radius
+uniform vec4 pointLightColor[8];     // rgb = lineare Farbe * Staerke
 
-// Dynamische Gegner-/Mitspieler-Taschenlampen im Stromausfall (0 Kosten, wenn gegnerLampenAnzahl == 0).
-uniform int gegnerLampenAnzahl;
-uniform vec4 gegnerLampeOrtWeite[6];    // xyz = Ort, w = Reichweite
-uniform vec4 gegnerLampeRichtStaerke[6]; // xyz = normierte Richtung, w = Staerke
-uniform vec4 gegnerLampeFarbe[6];       // rgb = lineare Farbe, w = cos(Aussenwinkel)
+// Dynamische Gegner-/Mitspieler-Taschenlampen im Stromausfall (0 Kosten, wenn enemyLightCount == 0).
+uniform int enemyLightCount;
+uniform vec4 enemyLightPosRange[6];    // xyz = Ort, w = Reichweite
+uniform vec4 enemyLightDirStrength[6]; // xyz = normierte Richtung, w = Staerke
+uniform vec4 enemyLightColor[6];       // rgb = lineare Farbe, w = cos(Aussenwinkel)
 
 // Waffenraum & animierte/reaktive Waffen-Skins (21..51).
-uniform mat4 waffenInvers;
-uniform float waffenMusterAn;
-uniform float skinZeit;              // Animationszeit in Sekunden
-uniform float skinHitze;             // 0..1 Waffen-Hitze (Ueberhitzt)
-uniform float skinStufe;             // 0..1 Kill-Stufe (Serien-Energie)
-uniform float skinZielen;            // 0..1 Zielanteil (daempft HDR-Leuchten im Visier)
+uniform mat4 weaponInvMatrix;
+uniform float weaponCamoEnabled;
+uniform float skinTime;              // Animationszeit in Sekunden
+uniform float skinHeat;             // 0..1 Waffen-Hitze (Ueberhitzt)
+uniform float skinLevel;             // 0..1 Kill-Stufe (Serien-Energie)
+uniform float skinAim;            // 0..1 Zielanteil (daempft HDR-Leuchten im Visier)
 
 out vec4 finalColor;
 
 float schattenAusKarte(sampler2D karte, mat4 vp, float texel, float normalVersatz, float tiefenFaktor, vec3 normale, float nl)
 {
-    vec4 imLicht = vp*vec4(fragPosition + normale*normalVersatz, 1.0);
+    vec4 imLicht = vp*vec4(fragPos + normale*normalVersatz, 1.0);
     vec3 k = imLicht.xyz/imLicht.w;
     k = k*0.5 + 0.5;
     if (k.x <= 0.0 || k.x >= 1.0 || k.y <= 0.0 || k.y >= 1.0 || k.z >= 1.0) return -1.0;
@@ -77,21 +77,21 @@ float schattenAusKarte(sampler2D karte, mat4 vp, float texel, float normalVersat
 
 float schattenAnteil(vec3 normale, float nl)
 {
-    float versatzNah = max(schattenWeltTexel*1.5*(1.15 - 0.65*nl), 0.025);
-    vec4 imLichtNah = lichtSichtProjektion*vec4(fragPosition + normale*versatzNah, 1.0);
+    float versatzNah = max(shadowWorldTexel*1.5*(1.15 - 0.65*nl), 0.025);
+    vec4 imLichtNah = lightViewProjection*vec4(fragPos + normale*versatzNah, 1.0);
     vec3 kNah = (imLichtNah.xyz/imLichtNah.w)*0.5 + 0.5;
     float randAbstand = min(min(kNah.x, 1.0 - kNah.x), min(kNah.y, 1.0 - kNah.y));
 
     bool inNah = randAbstand > 0.0 && kNah.z < 1.0;
-    float nah = inNah ? schattenAusKarte(schattenKarte, lichtSichtProjektion, schattenTexel, versatzNah, 0.0012, normale, nl) : -1.0;
+    float nah = inNah ? schattenAusKarte(shadowMap, lightViewProjection, shadowTexel, versatzNah, 0.0012, normale, nl) : -1.0;
 
-    if (fernSchattenAn < 0.5) return max(nah, 0.0);
+    if (farShadowEnabled < 0.5) return max(nah, 0.0);
 
     // Innerhalb der Nah-Kaskade mit weichem Uebergang am aeusseren 10%-Rand zur Fern-Kaskade.
     if (nah >= 0.0 && randAbstand >= 0.10) return nah;
 
-    float versatzFern = max(schattenWeltTexelFern*1.6*(1.15 - 0.65*nl), 0.08);
-    float fern = schattenAusKarte(schattenKarteFern, lichtSichtProjektionFern, schattenTexelFern, versatzFern, 0.0016, normale, nl);
+    float versatzFern = max(shadowWorldTexelFar*1.6*(1.15 - 0.65*nl), 0.08);
+    float fern = schattenAusKarte(shadowMapFar, lightViewProjectionFar, shadowTexelFar, versatzFern, 0.0016, normale, nl);
     if (nah < 0.0) return max(fern, 0.0);
     if (fern < 0.0) return nah;
     float misch = clamp(randAbstand/0.10, 0.0, 1.0);
@@ -103,7 +103,7 @@ float schattenAnteil(vec3 normale, float nl)
 float rasterFaktor(vec3 normale, float abstand)
 {
     vec3 n = abs(normale);
-    vec2 uv = (n.y > n.x && n.y > n.z) ? fragPosition.xz : ((n.x > n.z) ? fragPosition.zy : fragPosition.xy);
+    vec2 uv = (n.y > n.x && n.y > n.z) ? fragPos.xz : ((n.x > n.z) ? fragPos.zy : fragPos.xy);
     uv += vec2(0.5); // Linien liegen bei x,5 Metern: so laeuft keine genau durch die Mitte der Map
 
     vec2 breite = max(fwidth(uv), vec2(0.0005));
@@ -157,10 +157,10 @@ float fbm(vec2 p)
 // Flaeche des Quaders als 2D-Koordinaten (in Metern), je nach Seite.
 vec2 musterFlaeche()
 {
-    vec3 n = abs(fragLokalNormale);
-    if (n.x > n.y && n.x > n.z) return fragLokal.zy;
-    if (n.y > n.z) return fragLokal.xz;
-    return fragLokal.xy;
+    vec3 n = abs(fragLocalNormal);
+    if (n.x > n.y && n.x > n.z) return fragLocal.zy;
+    if (n.y > n.z) return fragLocal.xz;
+    return fragLocal.xy;
 }
 
 vec3 musterFarbe(vec3 grund, float art)
@@ -202,11 +202,11 @@ vec3 musterFarbe(vec3 grund, float art)
 // Gold und Diamant glaenzen: Spiegelung von Himmel und Sonne (ohne Zeit, also ruhig).
 vec3 glanzFarbe(vec3 grund, float art, vec3 normale, vec3 zumLicht, float schatten, vec3 umgebung)
 {
-    vec3 zumAuge = normalize(augPosition - fragPosition);
+    vec3 zumAuge = normalize(eyePosition - fragPos);
     if (art < 7.5)
     {
         // Gold: gebuerstetes, poliertes Metall. Eine helle Spiegelung des Horizonts laeuft ueber die Flaechen.
-        float buerste = 0.88 + 0.12*rauschen(vec2(fragLokal.z*260.0, (fragLokal.x + fragLokal.y)*30.0));
+        float buerste = 0.88 + 0.12*rauschen(vec2(fragLocal.z*260.0, (fragLocal.x + fragLocal.y)*30.0));
         vec3 r = reflect(-zumAuge, normale);
         float horizont = exp(-pow((r.y - 0.05)/0.20, 2.0));
         vec3 himmel = mix(vec3(0.10, 0.06, 0.01), vec3(1.0, 0.93, 0.72), smoothstep(-0.30, 0.65, r.y)) + vec3(1.0, 0.90, 0.60)*0.9*horizont;
@@ -247,9 +247,9 @@ float ausblendSchwelle(vec2 pixel)
 vec2 weltUv(vec3 normale)
 {
     vec3 n = abs(normale);
-    if (n.y > n.x && n.y > n.z) return fragPosition.xz;
-    if (n.x > n.z) return vec2(fragPosition.z, fragPosition.y);
-    return vec2(fragPosition.x, fragPosition.y);
+    if (n.y > n.x && n.y > n.z) return fragPos.xz;
+    if (n.x > n.z) return vec2(fragPos.z, fragPos.y);
+    return vec2(fragPos.x, fragPos.y);
 }
 
 void wendeWeltOberflaecheAn(float art, float abstand, inout vec3 grundfarbe, inout vec3 normale,
@@ -273,32 +273,32 @@ void wendeWeltOberflaecheAn(float art, float abstand, inout vec3 grundfarbe, ino
         f *= mix(0.93, 1.0, smoothstep(0.006, 0.024, riss));
 
         // Aufgemalte Markierungen innerhalb des Gelaendes (|x| < 59.5, |z| < 44.5)
-        if (abs(normale.y) > 0.7 && abs(fragPosition.x) < 59.5 && abs(fragPosition.z) < 44.5)
+        if (abs(normale.y) > 0.7 && abs(fragPos.x) < 59.5 && abs(fragPos.z) < 44.5)
         {
             float abnutzung = smoothstep(0.28, 0.65, fbm(p*1.1 + vec2(5.2, 9.1)));
             // Gelb-schwarze Warnzone vor dem grossen Hallentor (x -10.3..-1.7, z -15..-13.2)
-            bool torZone = fragPosition.x > -10.3 && fragPosition.x < -1.7 && fragPosition.z > -15.0 && fragPosition.z < -13.2;
+            bool torZone = fragPos.x > -10.3 && fragPos.x < -1.7 && fragPos.z > -15.0 && fragPos.z < -13.2;
             // Warnstreifen entlang der Verladerampe (x -54..-24, z 28.7..30.0)
-            bool rampeZone = fragPosition.x > -54.0 && fragPosition.x < -24.0 && fragPosition.z > 28.7 && fragPosition.z < 30.0;
+            bool rampeZone = fragPos.x > -54.0 && fragPos.x < -24.0 && fragPos.z > 28.7 && fragPos.z < 30.0;
             if (torZone || rampeZone)
             {
-                float streifen = fract((fragPosition.x + fragPosition.z)*1.1);
+                float streifen = fract((fragPos.x + fragPos.z)*1.1);
                 vec3 warn = streifen < 0.5 ? vec3(0.68, 0.44, 0.04) : vec3(0.04, 0.04, 0.04);
                 f = mix(f, warn, 0.78*abnutzung);
             }
             // Gedaempfte weisse Fahrbahn-Leitlinien durch den Hof (Nord-Sued und Ost-West)
-            bool mittelSpur = (abs(fragPosition.x - 23.0) < 0.14 && fragPosition.z > -44.0 && fragPosition.z < 20.0) ||
-                              (abs(fragPosition.z - 6.0) < 0.14 && fragPosition.x > -59.0 && fragPosition.x < 25.0) ||
-                              (abs(fragPosition.x + 5.0) < 0.14 && fragPosition.z > 6.0 && fragPosition.z < 44.0) ||
-                              (abs(fragPosition.z - 19.0) < 0.14 && fragPosition.x > 20.0 && fragPosition.x < 59.0);
-            float strich = step(0.45, fract((fragPosition.x + fragPosition.z)*0.22));
+            bool mittelSpur = (abs(fragPos.x - 23.0) < 0.14 && fragPos.z > -44.0 && fragPos.z < 20.0) ||
+                              (abs(fragPos.z - 6.0) < 0.14 && fragPos.x > -59.0 && fragPos.x < 25.0) ||
+                              (abs(fragPos.x + 5.0) < 0.14 && fragPos.z > 6.0 && fragPos.z < 44.0) ||
+                              (abs(fragPos.z - 19.0) < 0.14 && fragPos.x > 20.0 && fragPos.x < 59.0);
+            float strich = step(0.45, fract((fragPos.x + fragPos.z)*0.22));
             if (mittelSpur && strich > 0.5)
             {
                 f = mix(f, vec3(0.58, 0.56, 0.52), 0.62*abnutzung);
             }
             // Gelbe Randlinie um den zentralen Hofplatz (x -14..12, z -10..14)
-            bool hofRahmen = ((abs(abs(fragPosition.x + 1.0) - 13.0) < 0.12 && fragPosition.z > -10.0 && fragPosition.z < 14.0) ||
-                              (abs(fragPosition.z - 14.0) < 0.12 && fragPosition.x > -14.0 && fragPosition.x < 12.0));
+            bool hofRahmen = ((abs(abs(fragPos.x + 1.0) - 13.0) < 0.12 && fragPos.z > -10.0 && fragPos.z < 14.0) ||
+                              (abs(fragPos.z - 14.0) < 0.12 && fragPos.x > -14.0 && fragPos.x < 12.0));
             if (hofRahmen)
             {
                 f = mix(f, vec3(0.62, 0.42, 0.05), 0.65*abnutzung);
@@ -318,7 +318,7 @@ void wendeWeltOberflaecheAn(float art, float abstand, inout vec3 grundfarbe, ino
         float fuge = smoothstep(0.012, 0.032, min(rand.x, rand.y));
         float korn = fbm(p*2.6 + vec2(4.1, 8.3));
         float regen = fbm(vec2(p.x*1.6, p.y*0.20) + vec2(1.7, 3.2));
-        float sockel = smoothstep(0.0, 0.85, fragPosition.y);
+        float sockel = smoothstep(0.0, 0.85, fragPos.y);
         vec3 f = grundfarbe*pTon*(0.84 + 0.24*korn*mittel + 0.10*(regen - 0.5));
         f *= mix(0.76, 1.0, mix(1.0, fuge, mittel));
         f *= mix(0.78, 1.0, sockel);
@@ -337,7 +337,7 @@ void wendeWeltOberflaecheAn(float art, float abstand, inout vec3 grundfarbe, ino
             vec3 quer = normalize(cross(vec3(0.0, 1.0, 0.0), normale));
             normale = normalize(normale + quer*(welleAbl*0.26*mittel));
         }
-        float rostMaske = smoothstep(0.56, 0.78, fbm(p*1.1 + vec2(9.2, 3.4)))*(1.0 - smoothstep(0.0, 1.4, fract(fragPosition.y/2.6)*2.6)*0.55);
+        float rostMaske = smoothstep(0.56, 0.78, fbm(p*1.1 + vec2(9.2, 3.4)))*(1.0 - smoothstep(0.0, 1.4, fract(fragPos.y/2.6)*2.6)*0.55);
         vec3 rost = vec3(0.20, 0.065, 0.022);
         grundfarbe = mix(grundfarbe*streifen, rost, rostMaske*0.65);
         glanzStaerke = mix(0.28, 0.05, rostMaske);
@@ -443,10 +443,10 @@ mat2 dreh2(float w)
 // Waffen-UV in Metern: x laeuft auf Seiten- und Ober-/Unterflaechen immer entlang des Laufs (+z).
 vec2 waffenUv()
 {
-    vec3 n = abs(fragLokalNormale);
-    if (n.x > n.y && n.x > n.z) return vec2(fragLokal.z, fragLokal.y);
-    if (n.y > n.z) return vec2(fragLokal.z, fragLokal.x);
-    return fragLokal.xy;
+    vec3 n = abs(fragLocalNormal);
+    if (n.x > n.y && n.x > n.z) return vec2(fragLocal.z, fragLocal.y);
+    if (n.y > n.z) return vec2(fragLocal.z, fragLocal.x);
+    return fragLocal.xy;
 }
 
 void baueBasis(vec3 n, out vec3 t1, out vec3 t2)
@@ -1020,7 +1020,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     vec2 uv = waffenUv();
     vec3 t1, t2;
     baueBasis(normale, t1, t2);
-    float zielDaempf = mix(1.0, 0.50, clamp(skinZielen, 0.0, 1.0));
+    float zielDaempf = mix(1.0, 0.50, clamp(skinAim, 0.0, 1.0));
     float nl = max(dot(normale, zumLicht), 0.0);
     float fresnel = pow(max(1.0 - max(dot(normale, zumAuge), 0.0), 0.0), 3.0);
 
@@ -1095,7 +1095,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     {
         // 36: Titan - angelassenes Oelfilm-Metall mit Duennschicht-Interferenz (Blau -> Violett -> Gold -> Kupfer).
         float buerste = 0.90 + 0.10*rauschen(vec2(uv.x*220.0, uv.y*34.0));
-        float film = fresnel*1.45 + fbm(uv*9.5 + vec2(1.4, 3.8))*0.50 + fragLokal.z*0.35;
+        float film = fresnel*1.45 + fbm(uv*9.5 + vec2(1.4, 3.8))*0.50 + fragLocal.z*0.35;
         vec3 iris = 0.5 + 0.5*cos(6.28318*(film + vec3(0.0, 0.33, 0.67)));
         vec3 titanTon = mix(vec3(0.18, 0.22, 0.30), iris*vec3(1.04, 0.90, 1.12), 0.84)*buerste;
         vec3 r = reflect(-zumAuge, normale);
@@ -1184,11 +1184,11 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
         vec3 v = voronoiZelle((uv + warp*0.014)/0.032, 0.94);
         float riss = 1.0 - smoothstep(0.02, 0.15, v.y);
         float kern = 1.0 - smoothstep(0.0, 0.055, v.y);
-        float fluss = fbm(uv*18.0 - vec2(skinZeit*0.42, skinZeit*0.24));
-        float puls = 0.78 + 0.28*sin(skinZeit*2.2 + v.z*6.2832 + fluss*3.0);
+        float fluss = fbm(uv*18.0 - vec2(skinTime*0.42, skinTime*0.24));
+        float puls = 0.78 + 0.28*sin(skinTime*2.2 + v.z*6.2832 + fluss*3.0);
         float glut = clamp((riss*(0.65 + 0.55*fluss) + kern*0.55)*puls, 0.0, 1.35);
         vec3 basalt = vec3(0.024, 0.022, 0.025)*(0.80 + 0.36*fbm(uv*42.0));
-        vec3 basaltLit = basalt*(umgebung + lichtFarbe*nl*(1.0 - schatten));
+        vec3 basaltLit = basalt*(umgebung + lightColor*nl*(1.0 - schatten));
         vec3 lava = mix(vec3(0.95, 0.07, 0.01), vec3(1.65, 0.44, 0.02), clamp(glut, 0.0, 1.0));
         lava = mix(lava, vec3(2.25, 1.45, 0.24), smoothstep(0.75, 1.25, glut));
         grundfarbe = basalt*(1.0 - riss*0.7);
@@ -1200,14 +1200,14 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     {
         // 41: Plasma - fliessende, mehrschichtige Nordlicht-/Energie-Wellen in Cyan und Violett.
         vec2 q = uv*11.0;
-        float t = skinZeit*0.85;
+        float t = skinTime*0.85;
         float w1 = fbm(q + vec2(-t*0.7, t*0.35));
         float w2 = fbm(q*1.35 + vec2(w1*2.2 + t*0.5, -t*0.45));
         float band1 = pow(max(0.0, 0.5 + 0.5*sin(q.x*1.6 + q.y*1.2 + w1*5.2 - t*2.4)), 3.0);
         float band2 = pow(max(0.0, 0.5 + 0.5*sin(q.x*1.2 - q.y*1.8 + w2*4.8 + t*1.9)), 3.0);
         float kamm = smoothstep(0.62, 0.96, band1*0.6 + band2*0.6);
         vec3 metall = vec3(0.024, 0.028, 0.050);
-        vec3 basisLit = metall*(umgebung + lichtFarbe*nl*(1.0 - schatten))
+        vec3 basisLit = metall*(umgebung + lightColor*nl*(1.0 - schatten))
                       + vec3(0.08, 0.14, 0.26)*(0.35*fresnel);
         vec3 emit = vec3(0.05, 1.30, 1.85)*band1*0.95
                   + vec3(1.18, 0.14, 1.75)*band2*0.95
@@ -1219,7 +1219,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     }
     if (art < 42.5)
     {
-        // 42: Platine - mattschwarz mit rechtwinkligen Leiterbahnen; Tuerkis-Impulse wandern entlang +fragLokal.z!
+        // 42: Platine - mattschwarz mit rechtwinkligen Leiterbahnen; Tuerkis-Impulse wandern entlang +fragLocal.z!
         vec2 g = uv/0.015;
         vec2 id = floor(g);
         vec2 f = fract(g);
@@ -1230,15 +1230,15 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
         float abzweig = (1.0 - smoothstep(0.04, 0.09, abs((f.x - 0.5) - (f.y - 0.5))))*step(0.72, h);
         float knoten = (1.0 - smoothstep(0.16, 0.23, length(f - 0.5)))*step(0.55, hash12(id + vec2(4.3, 1.9)));
         float bahn = clamp(max(max(bahnH, bahnV), max(abzweig, knoten)), 0.0, 1.0);
-        // Lichtimpulse wandern sichtbar von hinten nach vorn entlang fragLokal.z
+        // Lichtimpulse wandern sichtbar von hinten nach vorn entlang fragLocal.z
         float spurOffset = hash12(vec2(id.y, 7.1))*6.2832;
-        float welle1 = pow(max(0.0, sin(fragLokal.z*16.0 - skinZeit*4.4 + spurOffset)), 10.0);
-        float welle2 = pow(max(0.0, sin(fragLokal.z*10.5 - skinZeit*2.9 + 1.8)), 12.0);
+        float welle1 = pow(max(0.0, sin(fragLocal.z*16.0 - skinTime*4.4 + spurOffset)), 10.0);
+        float welle2 = pow(max(0.0, sin(fragLocal.z*10.5 - skinTime*2.9 + 1.8)), 12.0);
         float knotenBlitz = knoten*(0.35 + 0.95*welle1);
         float impuls = clamp(bahn*(0.16 + 1.15*welle1 + 0.75*welle2) + knotenBlitz*0.55, 0.0, 1.6);
         vec3 platine = vec3(0.015, 0.022, 0.026)*(0.92 + 0.12*rauschen(uv*200.0));
         vec3 kupferSpur = vec3(0.025, 0.16, 0.18);
-        vec3 basisLit = mix(platine, kupferSpur, bahn)*(umgebung + lichtFarbe*nl*(1.0 - schatten));
+        vec3 basisLit = mix(platine, kupferSpur, bahn)*(umgebung + lightColor*nl*(1.0 - schatten));
         vec3 tuerkis = mix(vec3(0.04, 1.45, 1.50), vec3(0.85, 2.20, 2.15), smoothstep(0.7, 1.4, impuls));
         grundfarbe = platine;
         glanzStaerke = mix(0.18, 0.65, bahn);
@@ -1248,12 +1248,12 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     if (art < 43.5)
     {
         // 43: Blitz - dunkelblauer Metallgrund mit scharfen, verzweigten, zuckenden Stromboegen.
-        float schritt1 = floor(skinZeit*7.5);
-        float schritt2 = floor(skinZeit*11.0 + 3.7);
-        float zuck1 = 0.74 + 0.32*sin(skinZeit*13.0 + 0.8);
-        float zuck2 = 0.55 + 0.55*pow(max(0.0, sin(skinZeit*5.3 + fragLokal.z*4.5)), 2.0);
-        float pfad1 = uv.y - 0.008 + 0.052*(fbm(vec2(uv.x*22.0 - skinZeit*2.8, schritt1*1.73)) - 0.5);
-        float pfad2 = (uv.y + 0.018)*0.82 - uv.x*0.18 + 0.045*(fbm(vec2(uv.x*30.0 + skinZeit*3.4, schritt2*2.31)) - 0.5);
+        float schritt1 = floor(skinTime*7.5);
+        float schritt2 = floor(skinTime*11.0 + 3.7);
+        float zuck1 = 0.74 + 0.32*sin(skinTime*13.0 + 0.8);
+        float zuck2 = 0.55 + 0.55*pow(max(0.0, sin(skinTime*5.3 + fragLocal.z*4.5)), 2.0);
+        float pfad1 = uv.y - 0.008 + 0.052*(fbm(vec2(uv.x*22.0 - skinTime*2.8, schritt1*1.73)) - 0.5);
+        float pfad2 = (uv.y + 0.018)*0.82 - uv.x*0.18 + 0.045*(fbm(vec2(uv.x*30.0 + skinTime*3.4, schritt2*2.31)) - 0.5);
         float ast = abs(pfad1)*1.0;
         float ast2 = abs(pfad2)*1.0;
         float kern1 = exp(-ast*240.0)*zuck1;
@@ -1263,7 +1263,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
         vec3 metall = vec3(0.016, 0.036, 0.095);
         vec3 r = reflect(-zumAuge, normale);
         vec3 spiegel = mix(vec3(0.02, 0.05, 0.14), vec3(0.28, 0.52, 0.90), smoothstep(-0.3, 0.7, r.y));
-        vec3 basisLit = metall*(umgebung + lichtFarbe*nl*(1.0 - schatten)) + spiegel*(0.24 + 0.45*fresnel);
+        vec3 basisLit = metall*(umgebung + lightColor*nl*(1.0 - schatten)) + spiegel*(0.24 + 0.45*fresnel);
         vec3 strom = vec3(0.14, 0.58, 1.75)*(hof1 + hof2*0.85)*0.65
                    + vec3(1.60, 2.15, 2.65)*(kern1 + kern2*0.85);
         grundfarbe = metall;
@@ -1281,16 +1281,16 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
         float spalte = zelle.y;
         float tempo = 1.6 + 2.4*hash12(vec2(spalte, 3.1));
         float start = hash12(vec2(spalte, 9.4));
-        float spur = fract(dg.x*0.085 - skinZeit*tempo*0.26 + start);
+        float spur = fract(dg.x*0.085 - skinTime*tempo*0.26 + start);
         float schweif = pow(spur, 3.6);
         float kopf = smoothstep(0.91, 0.995, spur);
         // Feine digitale Bit-Zeichen in jeder Zelle
-        float zeichenTakt = floor(skinZeit*6.5 + hash12(zelle)*12.0);
+        float zeichenTakt = floor(skinTime*6.5 + hash12(zelle)*12.0);
         float bitAn = step(0.28, hash12(vec2(zelle.x + zeichenTakt*0.13, zelle.y*1.7)));
         float rahmen = step(0.14, lf.x)*step(lf.x, 0.86)*step(0.16, lf.y)*step(lf.y, 0.84);
         float zeichen = bitAn*rahmen;
         vec3 basis = vec3(0.012, 0.020, 0.015);
-        vec3 basisLit = basis*(umgebung + lichtFarbe*nl*(1.0 - schatten));
+        vec3 basisLit = basis*(umgebung + lightColor*nl*(1.0 - schatten));
         vec3 gruen = vec3(0.04, 1.05, 0.28)*schweif*(0.30 + 0.85*zeichen)
                    + vec3(0.85, 2.25, 1.15)*kopf*(0.45 + 0.75*rahmen);
         grundfarbe = basis;
@@ -1301,11 +1301,11 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     if (art < 45.5)
     {
         // 45: Galaxie - tiefes Weltraum-Schwarzblau mit driftenden Nebeln & Parallax-Sternen im Waffenraum!
-        vec3 blickLokal = (waffenMusterAn > 0.5) ? normalize(mat3(waffenInvers)*zumAuge) : zumAuge;
-        vec3 an = abs(fragLokalNormale);
+        vec3 blickLokal = (weaponCamoEnabled > 0.5) ? normalize(mat3(weaponInvMatrix)*zumAuge) : zumAuge;
+        vec3 an = abs(fragLocalNormal);
         vec2 par = (an.x > an.y && an.x > an.z) ? vec2(blickLokal.z, blickLokal.y)
                  : ((an.y > an.z) ? vec2(blickLokal.z, blickLokal.x) : blickLokal.xy);
-        vec2 nebUv = uv - par*0.055 + vec2(skinZeit*0.011, -skinZeit*0.006);
+        vec2 nebUv = uv - par*0.055 + vec2(skinTime*0.011, -skinTime*0.006);
         vec2 q = nebUv*9.0;
         float w1 = fbm(q + vec2(2.1, 5.4));
         float w2 = fbm(q*1.5 + vec2(w1*2.1, -w1*1.7));
@@ -1314,8 +1314,8 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
                    + vec3(0.55, 0.07, 0.92)*smoothstep(0.36, 0.82, w2)
                    + vec3(1.05, 0.14, 0.64)*smoothstep(0.54, 0.88, w1*w2*1.9)
                    + vec3(0.12, 0.75, 1.05)*smoothstep(0.62, 0.90, fbm(q*2.2 + 4.0))*0.45;
-        vec3 sterneNah  = sternEbene(uv - par*0.028 + vec2(skinZeit*0.004, 0.0), 62.0, 0.74, skinZeit);
-        vec3 sterneTief = sternEbene(uv - par*0.072 - vec2(0.0, skinZeit*0.003), 95.0, 0.68, skinZeit*1.3 + 5.0);
+        vec3 sterneNah  = sternEbene(uv - par*0.028 + vec2(skinTime*0.004, 0.0), 62.0, 0.74, skinTime);
+        vec3 sterneTief = sternEbene(uv - par*0.072 - vec2(0.0, skinTime*0.003), 95.0, 0.68, skinTime*1.3 + 5.0);
         vec3 kosmos = all + (nebel*0.82 + sterneNah*1.15 + sterneTief*0.75)*zielDaempf;
         // Edler dunkler Klarlack-Glanz ueber dem Fenster ins All
         vec3 halb = normalize(zumLicht + zumAuge);
@@ -1330,7 +1330,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     {
         // 46: Quecksilber - spiegelndes Chrom-Metall mit animierten, sich kreuzenden Fluessigkeitswellen.
         vec2 q = uv*27.0;
-        float t = skinZeit*2.2;
+        float t = skinTime*2.2;
         float p1 = q.x*1.15 + q.y*0.65 + t;
         float p2 = -q.x*0.85 + q.y*1.35 - t*1.18;
         float p3 = q.x*1.95 - q.y*1.45 + t*1.60;
@@ -1356,13 +1356,13 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     if (art < 47.5)
     {
         // 47: Biohazard - dunkles Schwarzgruen mit blubbernden, aufsteigenden giftgruenen Saeure-Zellen.
-        vec2 buv = uv/0.025 - vec2(0.0, skinZeit*0.32);
-        vec3 v = voronoiAnim(buv, skinZeit);
+        vec2 buv = uv/0.025 - vec2(0.0, skinTime*0.32);
+        vec3 v = voronoiAnim(buv, skinTime);
         float blase = 1.0 - smoothstep(0.06, 0.42, v.x);
         float ader = 1.0 - smoothstep(0.015, 0.10, v.y);
-        float puls = 0.72 + 0.34*sin(skinZeit*2.6 + v.z*6.2832);
+        float puls = 0.72 + 0.34*sin(skinTime*2.6 + v.z*6.2832);
         vec3 basis = vec3(0.012, 0.032, 0.015);
-        vec3 basisLit = basis*(umgebung + lichtFarbe*nl*(1.0 - schatten));
+        vec3 basisLit = basis*(umgebung + lightColor*nl*(1.0 - schatten));
         vec3 saeure = vec3(0.24, 1.55, 0.05)*blase*puls*0.90
                     + vec3(0.55, 2.05, 0.10)*ader*(0.60 + 0.45*puls);
         vec3 halb = normalize(zumLicht + zumAuge);
@@ -1375,20 +1375,20 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     if (art < 48.5)
     {
         // 48: Hologramm - schimmerndes Cyan/Violett mit laufenden Scanlinien und periodischem Glitch-Streifen.
-        float scan = 0.68 + 0.32*sin(fragLokal.y*340.0 - skinZeit*8.5);
-        float laufBalken = pow(max(0.0, 0.5 + 0.5*sin(fragLokal.z*9.0 - skinZeit*2.6)), 8.0);
-        // Kurzer periodischer Glitch alle ~4 Sekunden (auch sichtbar beim Showcase-Wert skinZeit = 4.2)
-        float zyklus = fract((skinZeit + 0.4)*0.25);
+        float scan = 0.68 + 0.32*sin(fragLocal.y*340.0 - skinTime*8.5);
+        float laufBalken = pow(max(0.0, 0.5 + 0.5*sin(fragLocal.z*9.0 - skinTime*2.6)), 8.0);
+        // Kurzer periodischer Glitch alle ~4 Sekunden (auch sichtbar beim Showcase-Wert skinTime = 4.2)
+        float zyklus = fract((skinTime + 0.4)*0.25);
         float glitchFenster = smoothstep(0.02, 0.06, zyklus)*(1.0 - smoothstep(0.18, 0.24, zyklus));
-        float streifenId = floor(fragLokal.y*95.0 + floor(skinZeit*14.0)*0.37);
-        float glitchStreifen = glitchFenster*step(0.76, hash12(vec2(streifenId, floor(skinZeit*8.0))));
+        float streifenId = floor(fragLocal.y*95.0 + floor(skinTime*14.0)*0.37);
+        float glitchStreifen = glitchFenster*step(0.76, hash12(vec2(streifenId, floor(skinTime*8.0))));
         float gitter = 1.0 - smoothstep(0.04, 0.09, min(abs(fract(uv.x*75.0) - 0.5), abs(fract(uv.y*75.0) - 0.5)));
         vec3 holoTon = mix(vec3(0.05, 0.95, 1.45), vec3(0.95, 0.18, 1.65), clamp(fresnel*1.15 + laufBalken*0.45, 0.0, 1.0));
         vec3 basis = vec3(0.015, 0.040, 0.085);
-        vec3 basisLit = basis*(umgebung + lichtFarbe*nl*(1.0 - schatten));
+        vec3 basisLit = basis*(umgebung + lightColor*nl*(1.0 - schatten));
         vec3 emit = holoTon*(0.38 + 0.82*fresnel + 0.55*laufBalken + 0.28*gitter)*scan;
         // Chromatischer Cyan/Magenta-Farbversatz im Glitch-Streifen
-        vec3 glitchFarbe = mix(vec3(0.05, 1.95, 2.20), vec3(2.10, 0.12, 1.65), step(0.5, fract(fragLokal.z*38.0 + skinZeit*9.0)));
+        vec3 glitchFarbe = mix(vec3(0.05, 1.95, 2.20), vec3(2.10, 0.12, 1.65), step(0.5, fract(fragLocal.z*38.0 + skinTime*9.0)));
         emit = mix(emit, glitchFarbe, glitchStreifen*0.85);
         grundfarbe = basis;
         glanzStaerke = 0.55;
@@ -1400,14 +1400,14 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
         // 49: DunkleMaterie - rotierender tiefviolett-magentafarbener Energie-Strudel mit hellen Kristall-Rissen.
         vec2 zentrum = uv - vec2(0.08, 0.0);
         float rDist = length(zentrum);
-        float wirbel = skinZeit*0.48 + 3.8/(rDist + 0.22);
+        float wirbel = skinTime*0.48 + 3.8/(rDist + 0.22);
         vec2 gedreht = dreh2(wirbel*0.38)*zentrum;
-        float n1 = fbm(gedreht*14.0 + vec2(skinZeit*0.30, -skinZeit*0.22));
-        float n2 = fbm(dreh2(-skinZeit*0.32)*uv*19.0 + vec2(n1*2.4, -n1*1.8));
+        float n1 = fbm(gedreht*14.0 + vec2(skinTime*0.30, -skinTime*0.22));
+        float n2 = fbm(dreh2(-skinTime*0.32)*uv*19.0 + vec2(n1*2.4, -n1*1.8));
         vec3 v = voronoiZelle((uv + vec2(n1 - 0.5, n2 - 0.5)*0.018)/0.029, 0.95);
         float riss = 1.0 - smoothstep(0.008, 0.095, v.y);
         float rissKern = 1.0 - smoothstep(0.0, 0.032, v.y);
-        float rissPuls = 0.55 + 0.65*pow(max(0.0, sin(skinZeit*2.4 + n1*5.0 + v.z*6.2832)), 2.0);
+        float rissPuls = 0.55 + 0.65*pow(max(0.0, sin(skinTime*2.4 + n1*5.0 + v.z*6.2832)), 2.0);
         vec3 kern = vec3(0.012, 0.004, 0.026);
         vec3 strudel = vec3(0.32, 0.03, 0.85)*smoothstep(0.25, 0.78, n1)
                      + vec3(1.18, 0.08, 1.05)*smoothstep(0.45, 0.88, n2);
@@ -1418,7 +1418,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
         grundfarbe = vec3(0.02, 0.01, 0.04);
         glanzStaerke = 1.05;
         glanzExp = 72.0;
-        return kern*(umgebung + lichtFarbe*nl*(1.0 - schatten))
+        return kern*(umgebung + lightColor*nl*(1.0 - schatten))
              + randGlanz
              + (strudel*0.85 + kristall*1.05)*zielDaempf
              + vec3(0.88, 0.68, 1.0)*(glanz*1.5*(1.0 - 0.55*schatten));
@@ -1428,7 +1428,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     if (art < 50.5)
     {
         // 50: Ueberhitzt - dunkler gebuersteter Stahl mit Kuehlstruktur; Hitze glimmt vom Lauf (+z) & aus Rissen.
-        float h = clamp(skinHitze, 0.0, 1.0);
+        float h = clamp(skinHeat, 0.0, 1.0);
         float schliff = 0.88 + 0.14*rauschen(vec2(uv.x*220.0, uv.y*30.0));
         // Kuehlrippen + feine thermische Risse
         vec3 v = voronoiZelle(uv/0.026, 0.90);
@@ -1436,8 +1436,8 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
         float gitter = (1.0 - smoothstep(0.08, 0.18, abs(fract((uv.x + uv.y*0.4)*38.0) - 0.5)))*0.55;
         float struktur = max(riss, gitter);
         // Lauf/vorderer Bereich heizt zuerst auf und breitet sich nach hinten aus
-        float vorn = smoothstep(-0.24, 0.36, fragLokal.z);
-        float flimmer = 0.92 + 0.08*sin(skinZeit*11.5 + uv.x*42.0 + fbm(uv*24.0)*6.0);
+        float vorn = smoothstep(-0.24, 0.36, fragLocal.z);
+        float flimmer = 0.92 + 0.08*sin(skinTime*11.5 + uv.x*42.0 + fbm(uv*24.0)*6.0);
         float temp = clamp((h*1.30 - (1.0 - vorn)*0.68 + struktur*0.36*h)*flimmer, 0.0, 1.25);
         // Schwarzkoerper-Glutverlauf: dunkelrot -> feuerorange -> weissgluehendes Gelb
         vec3 glut = vec3(0.0);
@@ -1448,7 +1448,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
         vec3 stahl = vec3(0.055, 0.058, 0.066)*schliff*(1.0 - struktur*0.35);
         vec3 r = reflect(-zumAuge, normale);
         vec3 spiegel = mix(vec3(0.05, 0.05, 0.06), vec3(0.45, 0.48, 0.52), smoothstep(-0.3, 0.7, r.y));
-        vec3 basisLit = stahl*(umgebung + lichtFarbe*nl*(1.0 - schatten)) + spiegel*(0.16 + 0.35*fresnel);
+        vec3 basisLit = stahl*(umgebung + lightColor*nl*(1.0 - schatten)) + spiegel*(0.16 + 0.35*fresnel);
         grundfarbe = stahl;
         glanzStaerke = 0.58;
         glanzExp = 48.0;
@@ -1456,7 +1456,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     }
 
     // 51: SerienEnergie - High-Tech-Platten mit Energie-Linien; Stufe 1 Blau, Stufe 2 Violett, Stufe 3 Gold-Rot + Risse!
-    float st = clamp(skinStufe, 0.0, 1.0);
+    float st = clamp(skinLevel, 0.0, 1.0);
     float zu2 = smoothstep(0.28, 0.42, st);
     float zu3 = smoothstep(0.63, 0.77, st);
     // Geometrische High-Tech-Kanaele und Hex-Zellen
@@ -1466,7 +1466,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     float energieMuster = max(hexLinie*0.75, hauptKanal);
     // Geschwindigkeit und Farbe steigen mit der Kill-Stufe
     float tempo = mix(mix(1.6, 3.2, zu2), 5.4, zu3);
-    float welle = 0.55 + 0.45*sin(fragLokal.z*18.0 - skinZeit*tempo);
+    float welle = 0.55 + 0.45*sin(fragLocal.z*18.0 - skinTime*tempo);
     vec3 blau = vec3(0.08, 0.78, 1.65);
     vec3 violett = vec3(1.28, 0.16, 1.92);
     vec3 goldRot = vec3(2.15, 0.52, 0.06);
@@ -1474,9 +1474,9 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
     // Ab Stufe 3: zusaetzliche heisse Energie-Risse ueber die gesamte Waffe
     vec3 vr = voronoiZelle(uv/0.030, 0.94);
     float riss3 = (1.0 - smoothstep(0.008, 0.09, vr.y))*zu3;
-    float rissPuls = 0.65 + 0.45*sin(skinZeit*5.8 + vr.z*6.2832);
+    float rissPuls = 0.65 + 0.45*sin(skinTime*5.8 + vr.z*6.2832);
     vec3 panzer = vec3(0.022, 0.026, 0.036)*(0.92 + 0.12*rauschen(uv*200.0));
-    vec3 basisLit = panzer*(umgebung + lichtFarbe*nl*(1.0 - schatten))
+    vec3 basisLit = panzer*(umgebung + lightColor*nl*(1.0 - schatten))
                   + energieTon*(0.10 + 0.35*fresnel)*(0.35 + 0.45*st);
     float staerke = mix(mix(0.75, 1.05, zu2), 1.35, zu3);
     vec3 emit = energieTon*(energieMuster*welle*staerke)
@@ -1489,7 +1489,7 @@ vec3 berechneSpezialSkin(float art, inout vec3 grundfarbe, inout vec3 normale, v
 
 void main()
 {
-    float art = fragArt;
+    float art = fragKind;
     if (art > 9.5 && art < 11.5)
     {
         if (ausblendSchwelle(gl_FragCoord.xy) < (art - 10.0)/0.9) discard;
@@ -1500,8 +1500,8 @@ void main()
     // im HDR-Bild leicht ueber 1.0 fuer dezentes Leuchten (Bloom).
     if (art < 0.5)
     {
-        vec3 hell = fragFarbe;
-        if (waermebild > 0.5)
+        vec3 hell = fragColor;
+        if (thermal > 0.5)
         {
             hell = vec3(dot(hell, vec3(0.30, 0.59, 0.11)));
             finalColor = vec4(hell, 1.0);
@@ -1513,11 +1513,11 @@ void main()
         return;
     }
 
-    vec3 normale = normalize(fragNormale);
-    vec3 zumLicht = -lichtRichtung;
-    float abstand = length(augPosition - fragPosition);
+    vec3 normale = normalize(fragNormal);
+    vec3 zumLicht = -lightDirection;
+    float abstand = length(eyePosition - fragPos);
 
-    vec3 grundfarbe = fragFarbe;
+    vec3 grundfarbe = fragColor;
     float glanzStaerke = 0.0;
     float glanzExp = 24.0;
     float metallSpiegel = 0.0;
@@ -1538,18 +1538,18 @@ void main()
         wendeTaktikDesignSkinAn(art, grundfarbe, normale, glanzStaerke, glanzExp, metallSpiegel);
     }
 
-    vec3 zumAuge = normalize(augPosition - fragPosition);
+    vec3 zumAuge = normalize(eyePosition - fragPos);
     float nl = max(dot(normale, zumLicht), 0.0);
-    vec3 umgebung = mix(bodenFarbe, himmelFarbe, normale.y*0.5 + 0.5);
+    vec3 umgebung = mix(groundColor, skyColor, normale.y*0.5 + 0.5);
     float schatten = schattenAnteil(normale, nl);
-    vec3 farbe = grundfarbe*(umgebung + lichtFarbe*nl*(1.0 - schatten));
+    vec3 farbe = grundfarbe*(umgebung + lightColor*nl*(1.0 - schatten));
     if (metallSpiegel > 0.001)
     {
         vec3 refl = reflect(-zumAuge, normale);
         float fresnel = pow(1.0 - max(dot(normale, zumAuge), 0.0), 3.0);
         float horizont = exp(-pow((refl.y - 0.08)/0.24, 2.0));
-        vec3 spiegelLicht = mix(bodenFarbe*0.9, himmelFarbe*1.75 + lichtFarbe*0.35, smoothstep(-0.35, 0.70, refl.y))
-                          + (himmelFarbe + lichtFarbe*0.5)*0.30*horizont;
+        vec3 spiegelLicht = mix(groundColor*0.9, skyColor*1.75 + lightColor*0.35, smoothstep(-0.35, 0.70, refl.y))
+                          + (skyColor + lightColor*0.5)*0.30*horizont;
         vec3 metallTon = mix(vec3(0.55, 0.58, 0.62), grundfarbe*2.4 + vec3(0.12), 0.55);
         farbe += metallTon*spiegelLicht*(metallSpiegel*(0.30 + 0.95*fresnel)*(1.0 - 0.45*schatten));
     }
@@ -1557,7 +1557,7 @@ void main()
     {
         vec3 halb = normalize(zumLicht + zumAuge);
         float glanz = pow(max(dot(normale, halb), 0.0), glanzExp);
-        farbe += lichtFarbe*(glanz*glanzStaerke*(1.0 - schatten));
+        farbe += lightColor*(glanz*glanzStaerke*(1.0 - schatten));
     }
     if (art > 6.5 && art < 8.5) farbe = glanzFarbe(grundfarbe, art, normale, zumLicht, schatten, umgebung);
     else if (art > 8.5 && art < 9.5)
@@ -1571,7 +1571,7 @@ void main()
         vec3 verguetung = mix(vec3(0.18, 0.48, 0.65), vec3(0.45, 0.26, 0.62), fresnel);
         farbe = grundfarbe*(0.30*umgebung + 0.45*nl*(1.0 - schatten))
               + mix(verguetung, himmelSpiegel, 0.55)*(0.38 + 0.85*fresnel)
-              + lichtFarbe*(glanz*2.4*(1.0 - 0.5*schatten));
+              + lightColor*(glanz*2.4*(1.0 - 0.5*schatten));
     }
     else if (art > 32.5 && art < 51.5)
     {
@@ -1579,42 +1579,42 @@ void main()
     }
 
     // Taschenlampe: heller Kegel, der mit der Entfernung schwaecher wird.
-    if (lampeStaerke > 0.0)
+    if (flashlightStrength > 0.0)
     {
-        vec3 vonLampe = fragPosition - lampeOrt;
+        vec3 vonLampe = fragPos - flashlightPos;
         float d = max(length(vonLampe), 0.05);
         vec3 r = vonLampe/d;
-        float kegel = smoothstep(0.90, 0.985, dot(r, lampeRichtung));
+        float kegel = smoothstep(0.90, 0.985, dot(r, flashlightDir));
         float auftreffen = max(dot(normale, -r), 0.0);
-        farbe += grundfarbe*vec3(1.0, 0.95, 0.82)*(lampeStaerke*kegel*auftreffen/(1.0 + 0.10*d + 0.02*d*d));
+        farbe += grundfarbe*vec3(1.0, 0.95, 0.82)*(flashlightStrength*kegel*auftreffen/(1.0 + 0.10*d + 0.02*d*d));
     }
 
     // Gegner- und Mitspieler-Taschenlampen im Stromausfall (bis zu 6 dynamische Spotlights).
-    if (gegnerLampenAnzahl > 0)
+    if (enemyLightCount > 0)
     {
-        for (int i = 0; i < gegnerLampenAnzahl; ++i)
+        for (int i = 0; i < enemyLightCount; ++i)
         {
-            vec3 vonLampe = fragPosition - gegnerLampeOrtWeite[i].xyz;
-            float weite = gegnerLampeOrtWeite[i].w;
+            vec3 vonLampe = fragPos - enemyLightPosRange[i].xyz;
+            float weite = enemyLightPosRange[i].w;
             float d2 = dot(vonLampe, vonLampe);
             if (d2 >= weite*weite) continue;
             float d = sqrt(max(d2, 0.0025));
             vec3 r = vonLampe/d;
-            float randCos = gegnerLampeFarbe[i].w;
-            float kegel = smoothstep(randCos, min(randCos + 0.115, 0.992), dot(r, gegnerLampeRichtStaerke[i].xyz));
+            float randCos = enemyLightColor[i].w;
+            float kegel = smoothstep(randCos, min(randCos + 0.115, 0.992), dot(r, enemyLightDirStrength[i].xyz));
             if (kegel <= 0.001) continue;
             float normDist = d/weite;
             float abfall = (1.0 - normDist)*(1.0 - normDist)/(1.0 + 0.08*d + 0.018*d2);
             float auftreffen = 0.15 + 0.85*max(dot(normale, -r), 0.0);
-            farbe += grundfarbe*gegnerLampeFarbe[i].rgb*(gegnerLampeRichtStaerke[i].w*kegel*abfall*auftreffen);
+            farbe += grundfarbe*enemyLightColor[i].rgb*(enemyLightDirStrength[i].w*kegel*abfall*auftreffen);
         }
     }
 
     // Kurze Lichtblitze von Muendungsfeuer und Explosionen (M5b, Schritt 7) + Werkstatt-Lampen.
-    for (int i = 0; i < punktLichterAnzahl; ++i)
+    for (int i = 0; i < pointLightCount; ++i)
     {
-        vec3 zumBlitz = punktLichtOrtRadius[i].xyz - fragPosition;
-        float radius = punktLichtOrtRadius[i].w;
+        vec3 zumBlitz = pointLightPosRadius[i].xyz - fragPos;
+        float radius = pointLightPosRadius[i].w;
         float d2 = dot(zumBlitz, zumBlitz);
         if (d2 >= radius*radius) continue;
         float d = sqrt(max(d2, 0.0025));
@@ -1622,21 +1622,21 @@ void main()
         float normDist = d/radius;
         float abfall = (1.0 - normDist)*(1.0 - normDist)/(1.0 + 0.18*d2);
         float winkel = 0.25 + 0.75*max(dot(normale, richt), 0.0);
-        farbe += grundfarbe*punktLichtFarbe[i].rgb*(abfall*winkel);
+        farbe += grundfarbe*pointLightColor[i].rgb*(abfall*winkel);
         if (glanzStaerke > 0.001)
         {
             vec3 halb = normalize(richt + zumAuge);
             float spec = pow(max(dot(normale, halb), 0.0), glanzExp);
-            farbe += punktLichtFarbe[i].rgb*(abfall*spec*glanzStaerke*0.60);
+            farbe += pointLightColor[i].rgb*(abfall*spec*glanzStaerke*0.60);
         }
     }
 
     // Leichter Dunst in der Ferne.
-    float nebel = 1.0 - exp(-abstand*nebelDichte);
-    farbe = mix(farbe, nebelFarbe, nebel);
+    float nebel = 1.0 - exp(-abstand*fogDensity);
+    farbe = mix(farbe, fogColor, nebel);
 
     // Waermebild: alles grau, Figuren hell (auch in der Ferne); Leucht-Skins stoeren nicht.
-    if (waermebild > 0.5)
+    if (thermal > 0.5)
     {
         float grau = min(dot(farbe, vec3(0.30, 0.59, 0.11)), 1.25);
         farbe = vec3(0.04 + 0.30*grau);

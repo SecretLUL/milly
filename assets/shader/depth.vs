@@ -7,12 +7,12 @@ layout(location = 0) in vec3 vertexPosition;
 layout(location = 10) in mat4 instanzLage;
 layout(location = 14) in vec4 instanzFarbe;  // a = Art (10 bis 10.9: zum Teil ausgeblendet)
 
-uniform mat4 lichtSichtProjektion;
+uniform mat4 lightViewProjection;
 
-out float fragArt;
+out float fragKind;
 
 void main()
 {
-    fragArt = instanzFarbe.a;
-    gl_Position = lichtSichtProjektion*instanzLage*vec4(vertexPosition, 1.0);
+    fragKind = instanzFarbe.a;
+    gl_Position = lightViewProjection*instanzLage*vec4(vertexPosition, 1.0);
 }

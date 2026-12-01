@@ -6,8 +6,8 @@
 // an Boden und Waenden, statt mit harter Kante hineinzustechen. Daraus folgt die Deckkraft.
 // Alles haengt nur von den Teilchen und der Kamera ab (nicht von der Uhr): Abspielen bleibt pixelgleich.
 
-in vec3 fragWelt;
-in vec3 fragLokal;
+in vec3 fragWorld;
+in vec3 fragLocal;
 flat in vec3 augeLokal;
 flat in vec4 farbe;
 flat in vec4 extra;
@@ -16,17 +16,17 @@ flat in vec3 normalenSpalte0;
 flat in vec3 normalenSpalte1;
 flat in vec3 normalenSpalte2;
 
-uniform mat4 sichtProjektionInvers;
-uniform vec3 augPosition;
-uniform sampler2D tiefeKarte;   // Tiefe der Welt (ohne Kantenglaettung kopiert)
-uniform vec2 bildGroesse;
-uniform vec3 lichtRichtung;
-uniform vec3 lichtFarbe;
-uniform vec3 himmelFarbe;
-uniform vec3 bodenFarbe;
-uniform vec3 nebelFarbe;
-uniform float nebelDichte;
-uniform float waermebild;
+uniform mat4 invViewProjection;
+uniform vec3 eyePosition;
+uniform sampler2D depthMap;   // Tiefe der Welt (ohne Kantenglaettung kopiert)
+uniform vec2 screenSize;
+uniform vec3 lightDirection;
+uniform vec3 lightColor;
+uniform vec3 skyColor;
+uniform vec3 groundColor;
+uniform vec3 fogColor;
+uniform float fogDensity;
+uniform float thermal;
 
 out vec4 finalColor;
 
@@ -72,7 +72,7 @@ void main()
 {
     // Sehstrahl im Raum des Wuerfels: p(s) = E + s*D, s = 0 am Auge, s = 1 hier auf der Rueckseite.
     vec3 E = augeLokal;
-    vec3 D = fragLokal - augeLokal;
+    vec3 D = fragLocal - augeLokal;
     float a = dot(D, D);
     // Naechster Punkt des Strahls zur Mitte (so gerechnet, dass auch ferne, kleine Teilchen genau bleiben).
     float sMitte = -dot(E, D)/a;
@@ -82,12 +82,12 @@ void main()
     float h = sqrt((0.25 - qMin)/a);
 
     // Wie weit liegt die Welt auf diesem Strahl? (Tiefe zurueck in einen Ort der Welt rechnen.)
-    vec2 uv = gl_FragCoord.xy/bildGroesse;
-    float tiefe = texture(tiefeKarte, uv).r;
-    vec4 szene = sichtProjektionInvers*vec4(uv*2.0 - 1.0, tiefe*2.0 - 1.0, 1.0);
+    vec2 uv = gl_FragCoord.xy/screenSize;
+    float tiefe = texture(depthMap, uv).r;
+    vec4 szene = invViewProjection*vec4(uv*2.0 - 1.0, tiefe*2.0 - 1.0, 1.0);
     szene.xyz /= szene.w;
-    float fragAbstand = length(fragWelt - augPosition);
-    float sSzene = length(szene.xyz - augPosition)/fragAbstand;
+    float fragAbstand = length(fragWorld - eyePosition);
+    float sSzene = length(szene.xyz - eyePosition)/fragAbstand;
 
     float lo = max(sMitte - h, 0.0);
     float hi = min(sMitte + h, sSzene);
@@ -113,17 +113,17 @@ void main()
     vec3 eintritt = E + D*lo;
     vec3 nLokal = length(eintritt) > 1.0e-4 ? eintritt : vec3(0.0, 1.0, 0.0);
     vec3 normale = normalize(mat3(normalenSpalte0, normalenSpalte1, normalenSpalte2)*nLokal);
-    float nl = dot(normale, -lichtRichtung);
-    vec3 umgebung = mix(bodenFarbe, himmelFarbe, normale.y*0.5 + 0.5);
-    vec3 beleuchtet = farbe.rgb*(umgebung*1.25 + lichtFarbe*clamp(0.68 + 0.32*nl, 0.0, 1.0)*0.7);
+    float nl = dot(normale, -lightDirection);
+    vec3 umgebung = mix(groundColor, skyColor, normale.y*0.5 + 0.5);
+    vec3 beleuchtet = farbe.rgb*(umgebung*1.25 + lightColor*clamp(0.68 + 0.32*nl, 0.0, 1.0)*0.7);
     vec3 farbeJetzt = mix(beleuchtet, farbe.rgb, extra.x);
 
     // Dunst in der Ferne (wie bei der Welt), an der Mitte des Stuecks im Teilchen.
     float abstand = mix(lo, hi, 0.5)*fragAbstand;
-    float nebel = 1.0 - exp(-abstand*nebelDichte);
-    farbeJetzt = mix(farbeJetzt, nebelFarbe, nebel*(1.0 - 0.6*extra.x));
+    float nebel = 1.0 - exp(-abstand*fogDensity);
+    farbeJetzt = mix(farbeJetzt, fogColor, nebel*(1.0 - 0.6*extra.x));
 
-    if (waermebild > 0.5) farbeJetzt = vec3(dot(farbeJetzt, vec3(0.30, 0.59, 0.11))*1.3);
+    if (thermal > 0.5) farbeJetzt = vec3(dot(farbeJetzt, vec3(0.30, 0.59, 0.11))*1.3);
     else if (extra.x > 0.5) farbeJetzt *= (1.0 + 1.1*extra.y); // Feuer glueht im HDR-Bild fuer Bloom
 
     // Lineare HDR-Ausgabe, vormultipliziert: Feuer (extra.y = 1) hellt nur auf, Rauch (extra.y = 0) deckt ab.

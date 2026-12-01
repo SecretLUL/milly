@@ -1,13 +1,13 @@
 #version 330
 
 // Leuchten (Bloom) - Herunterrechnen mit 13-Tap-Filter (M5b, Schritt 7).
-// Im ersten Durchgang (erstesMal > 0.5) werden nur sehr helle Stellen (> schwelle) uebernommen.
+// Im ersten Durchgang (firstPass > 0.5) werden nur sehr helle Stellen (> schwelle) uebernommen.
 
 in vec2 uv;
 
-uniform sampler2D quelle;
-uniform vec2 texelGroesse; // 1 / Groesse der Quelle
-uniform float erstesMal;   // 1 = mit Helligkeitsschwelle, 0 = normal verkleinern
+uniform sampler2D sourceTex;
+uniform vec2 texelSize; // 1 / Groesse der Quelle
+uniform float firstPass;   // 1 = mit Helligkeitsschwelle, 0 = normal verkleinern
 
 out vec4 finalColor;
 
@@ -28,8 +28,8 @@ vec3 schwelleAnwenden(vec3 c)
 
 vec3 lies(vec2 versatz)
 {
-    vec3 c = max(texture(quelle, uv + versatz*texelGroesse).rgb, vec3(0.0));
-    return erstesMal > 0.5 ? schwelleAnwenden(c) : c;
+    vec3 c = max(texture(sourceTex, uv + versatz*texelSize).rgb, vec3(0.0));
+    return firstPass > 0.5 ? schwelleAnwenden(c) : c;
 }
 
 void main()

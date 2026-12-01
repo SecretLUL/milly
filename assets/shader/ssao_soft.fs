@@ -3,9 +3,9 @@
 // Kantenbewusster 5x5-Weichzeichner fuer die Eckenschatten (M5b, Schritt 7).
 in vec2 uv;
 
-uniform sampler2D ssaoKarte;
-uniform sampler2D tiefeKarte;
-uniform vec2 texelGroesse; // 1 / Groesse der ssaoKarte
+uniform sampler2D ssaoMap;
+uniform sampler2D depthMap;
+uniform vec2 texelSize; // 1 / Groesse der ssaoMap
 
 out float ergebnis;
 
@@ -18,7 +18,7 @@ float lineareTiefe(float d)
 
 void main()
 {
-    float d0 = texture(tiefeKarte, uv).r;
+    float d0 = texture(depthMap, uv).r;
     if (d0 >= 0.9999)
     {
         ergebnis = 1.0;
@@ -32,9 +32,9 @@ void main()
     {
         for (int y = -2; y <= 2; ++y)
         {
-            vec2 k = uv + vec2(float(x), float(y))*texelGroesse;
-            float ao = texture(ssaoKarte, k).r;
-            float z = lineareTiefe(texture(tiefeKarte, k).r);
+            vec2 k = uv + vec2(float(x), float(y))*texelSize;
+            float ao = texture(ssaoMap, k).r;
+            float z = lineareTiefe(texture(depthMap, k).r);
             float dz = abs(z - z0)/max(z0*0.08, 0.15);
             float w = exp(-0.18*float(x*x + y*y) - dz*dz*3.0);
             summe += ao*w;

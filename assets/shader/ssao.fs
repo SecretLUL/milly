@@ -5,28 +5,28 @@
 
 in vec2 uv;
 
-uniform sampler2D tiefeKarte;
-uniform mat4 sichtProjektion;
-uniform mat4 sichtProjektionInvers;
-uniform vec3 augPosition;
-uniform vec2 texelGroesse;  // 1 / Groesse der Tiefenkarte
+uniform sampler2D depthMap;
+uniform mat4 viewProjection;
+uniform mat4 invViewProjection;
+uniform vec3 eyePosition;
+uniform vec2 texelSize;  // 1 / Groesse der Tiefenkarte
 
 out float ergebnis;
 
 vec3 weltAusTiefe(vec2 k, float t)
 {
-    vec4 p = sichtProjektionInvers*vec4(k*2.0 - 1.0, t*2.0 - 1.0, 1.0);
+    vec4 p = invViewProjection*vec4(k*2.0 - 1.0, t*2.0 - 1.0, 1.0);
     return p.xyz/p.w;
 }
 
 vec3 weltBei(vec2 k)
 {
-    return weltAusTiefe(k, texture(tiefeKarte, k).r);
+    return weltAusTiefe(k, texture(depthMap, k).r);
 }
 
 void main()
 {
-    float tiefe = texture(tiefeKarte, uv).r;
+    float tiefe = texture(depthMap, uv).r;
     if (tiefe >= 0.9999)
     {
         ergebnis = 1.0;
@@ -34,7 +34,7 @@ void main()
     }
 
     vec3 p = weltAusTiefe(uv, tiefe);
-    float distAuge = length(p - augPosition);
+    float distAuge = length(p - eyePosition);
     if (distAuge > 105.0)
     {
         ergebnis = 1.0;
@@ -42,10 +42,10 @@ void main()
     }
 
     // Normale aus den naeheren Nachbarn rekonstruieren (keine Kanten-Artefakte).
-    vec3 pR = weltBei(uv + vec2(texelGroesse.x, 0.0));
-    vec3 pL = weltBei(uv - vec2(texelGroesse.x, 0.0));
-    vec3 pU = weltBei(uv + vec2(0.0, texelGroesse.y));
-    vec3 pD = weltBei(uv - vec2(0.0, texelGroesse.y));
+    vec3 pR = weltBei(uv + vec2(texelSize.x, 0.0));
+    vec3 pL = weltBei(uv - vec2(texelSize.x, 0.0));
+    vec3 pU = weltBei(uv + vec2(0.0, texelSize.y));
+    vec3 pD = weltBei(uv - vec2(0.0, texelSize.y));
     vec3 dx = (dot(pR - p, pR - p) < dot(pL - p, pL - p)) ? (pR - p) : (p - pL);
     vec3 dy = (dot(pU - p, pU - p) < dot(pD - p, pD - p)) ? (pU - p) : (p - pD);
     vec3 n = cross(dx, dy);
@@ -56,7 +56,7 @@ void main()
         return;
     }
     n /= nLen;
-    if (dot(n, augPosition - p) < 0.0) n = -n;
+    if (dot(n, eyePosition - p) < 0.0) n = -n;
 
     // Tangenten-Basis um n, deterministisch rotiert nach 4x4-Raster.
     const float winkel[16] = float[16](
@@ -98,17 +98,17 @@ void main()
     {
         vec3 s = proben[i];
         vec3 probeWelt = p + (tangente*s.x + bitangente*s.y + n*s.z)*radius;
-        vec4 clip = sichtProjektion*vec4(probeWelt, 1.0);
+        vec4 clip = viewProjection*vec4(probeWelt, 1.0);
         if (clip.w <= 0.0) continue;
         vec2 suv = (clip.xy/clip.w)*0.5 + 0.5;
         if (suv.x <= 0.0 || suv.x >= 1.0 || suv.y <= 0.0 || suv.y >= 1.0) continue;
 
-        float echteTiefe = texture(tiefeKarte, suv).r;
+        float echteTiefe = texture(depthMap, suv).r;
         if (echteTiefe >= 0.9999) continue;
         vec3 echtWelt = weltAusTiefe(suv, echteTiefe);
 
-        float abstandProbe = length(probeWelt - augPosition);
-        float abstandEcht = length(echtWelt - augPosition);
+        float abstandProbe = length(probeWelt - eyePosition);
+        float abstandEcht = length(echtWelt - eyePosition);
         float diff = abstandProbe - abstandEcht;
         if (diff > bias)
         {

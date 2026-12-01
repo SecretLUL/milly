@@ -11,11 +11,11 @@ layout(location = 14) in vec4 instanzFarbe;  // rgb = Farbe, a = Dichte pro Mete
 layout(location = 15) in vec4 instanzExtra;  // x = Leuchten, y = nur aufhellen, z = Rauschen, w = Versatz des Rauschens
 layout(location = 9) in vec4 instanzZusatz;  // x = Kern (bis dahin voll dicht)
 
-uniform mat4 sichtProjektion;
-uniform vec3 augPosition;
+uniform mat4 viewProjection;
+uniform vec3 eyePosition;
 
-out vec3 fragWelt;          // Ort auf der Rueckseite, in der Welt
-out vec3 fragLokal;         // derselbe Ort im Wuerfel (-0,5 bis 0,5)
+out vec3 fragWorld;          // Ort auf der Rueckseite, in der Welt
+out vec3 fragLocal;         // derselbe Ort im Wuerfel (-0,5 bis 0,5)
 flat out vec3 augeLokal;    // das Auge im Raum des Wuerfels
 flat out vec4 farbe;
 flat out vec4 extra;
@@ -27,9 +27,9 @@ flat out vec3 normalenSpalte2;
 void main()
 {
     vec4 welt = instanzLage*vec4(vertexPosition, 1.0);
-    fragWelt = welt.xyz;
-    fragLokal = vertexPosition;
-    augeLokal = (inverse(instanzLage)*vec4(augPosition, 1.0)).xyz;
+    fragWorld = welt.xyz;
+    fragLocal = vertexPosition;
+    augeLokal = (inverse(instanzLage)*vec4(eyePosition, 1.0)).xyz;
     farbe = instanzFarbe;
     extra = instanzExtra;
     kern = instanzZusatz.x;
@@ -38,5 +38,5 @@ void main()
     normalenSpalte0 = n[0];
     normalenSpalte1 = n[1];
     normalenSpalte2 = n[2];
-    gl_Position = sichtProjektion*welt;
+    gl_Position = viewProjection*welt;
 }
