@@ -944,16 +944,16 @@ std::string alsText(const BauSpeicher& speicher) {
     std::string aus;
     aus += "# Loadouts von Milly. Wird von der Werkbank geschrieben (Taste B im Spiel).\n";
     aus += "# primaer = Primaerwaffe, taktisch = taktische Granate, danach der Bau jeder Waffe.\n";
-    aus += "aktuell = \"" + alsText(speicher.aktuell) + "\"\n";
+    aus += "current = \"" + alsText(speicher.aktuell) + "\"\n";
     // Spieler-Profil: nur wenn etwas gewählt ist (alte Dateien und alte Tests bleiben Zeichen für Zeichen gleich).
-    if (!speicher.aussehen.leer()) aus += "aussehen = \"" + alsText(speicher.aussehen) + "\"\n";
+    if (!speicher.aussehen.leer()) aus += "appearance = \"" + alsText(speicher.aussehen) + "\"\n";
     if (speicher.aktiverPlatz >= 0 && speicher.aktiverPlatz < BAU_PLAETZE &&
         speicher.belegt[static_cast<std::size_t>(speicher.aktiverPlatz)]) {
-        aus += "aktiv = " + std::to_string(speicher.aktiverPlatz + 1) + "\n";
+        aus += "active = " + std::to_string(speicher.aktiverPlatz + 1) + "\n";
     }
     for (int i = 0; i < BAU_PLAETZE; ++i) {
         if (!speicher.belegt[static_cast<std::size_t>(i)]) continue;
-        aus += "platz_" + std::to_string(i + 1) + " = \"" + alsText(speicher.platz[static_cast<std::size_t>(i)]) + "\"\n";
+        aus += "slot_" + std::to_string(i + 1) + " = \"" + alsText(speicher.platz[static_cast<std::size_t>(i)]) + "\"\n";
     }
     return aus;
 }
@@ -998,8 +998,8 @@ BauSpeicher bauSpeicherAusText(const std::string& text, const Werte& werte) {
         bereinige(bau, werte);
         if (name == "current") {
             speicher.aktuell = bau;
-        } else if (name.rfind("platz_", 0) == 0) {
-            const int nummer = std::atoi(name.c_str() + 6);
+        } else if (name.rfind("slot_", 0) == 0) {
+            const int nummer = std::atoi(name.c_str() + 5);
             if (nummer >= 1 && nummer <= BAU_PLAETZE) {
                 speicher.platz[static_cast<std::size_t>(nummer - 1)] = bau;
                 speicher.belegt[static_cast<std::size_t>(nummer - 1)] = true;

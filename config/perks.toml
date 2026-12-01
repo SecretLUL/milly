@@ -82,4 +82,4 @@ name            = "Heavy Vest"
 description    = "One extra armor plate in the vest (4 instead of 3)."
 slot           = 3
 min_player_level = 50
-westen_platten  = 1
+vest_plates  = 1

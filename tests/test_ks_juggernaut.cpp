@@ -497,7 +497,7 @@ TEST_CASE("KS Juggernaut: echter Netz-Client gegen lokalen KoopServer (Port 2797
             if (msg.art == NetzClient::Nachricht::Art::Verbunden) {
                 PaketHallo h;
                 h.name = "Ammar";
-                h.loadoutText = "primaer=sturmgewehr;killstreaks=juggernaut_anzug,uav,moerserschlag";
+                h.loadoutText = "primary=assault_rifle;killstreaks=juggernaut,uav,mortar";
                 client.sende(packeHallo(h), true);
             } else if (msg.art == NetzClient::Nachricht::Art::Paket) {
                 if (msg.paketArt == PaketArt::Willkommen) {

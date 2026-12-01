@@ -225,10 +225,10 @@ TEST_CASE("Fortschritt: Neuanfang - gesperrte Teile, Waffe, Rauchgranate und Per
     const Werte& w = *grundwerte();
     // Ammars Bau vor M4b: Schrotflinte als Primärwaffe, Rauchgranate, viele Teile.
     const std::string alt =
-        "primary=shotgun;tactical=smoke;assault_rifle:optic=waermebild,muendung=kompensator,lauf=lauf_lang,unterlauf="
-        "granatwerfer,magazin=magazin_trommel,schaft=schaft_schwer,griff=griff_ergonomisch,seitenschiene=laser,abzug="
-        "match_abzug,umbau_kit=kaliber_umbau,kosmetik=camo_sand;shotgun:optic=red_dot,muendung=choke_eng;pistol:"
-        "optik=red_dot,muendung=silencer,magazin=magazin_trommel,griff=griffband";
+        "primary=shotgun;tactical=smoke;assault_rifle:optic=thermal,muzzle=compensator,barrel=barrel_long,underbarrel="
+        "grenade_launcher,magazine=mag_drum,stock=stock_heavy,grip=grip_ergonomic,side_rail=laser,trigger="
+        "match_trigger,conversion=caliber_conversion,cosmetic=camo_sand;shotgun:optic=red_dot,muzzle=choke_tight;pistol:"
+        "optic=red_dot,muzzle=silencer,magazine=mag_drum,grip=grip_tape";
     Loadout wunsch = loadoutAusText(alt);
     CHECK(bereinige(wunsch, w) == 0);
     Fortschritt f; // Spielerlevel 1, alle Waffen auf Level 1
@@ -257,13 +257,13 @@ TEST_CASE("Fortschritt: Perks im Loadout (Text, Bereinigen, Plätze und Sperren)
     const Werte& w = *grundwerte();
     // Seit M5d (Schritt 16.4) gehört jeder Perk fest zu einem Platz: Zäh und Leisetreter sind beide „Überleben“
     // (Platz 3). Ein altes Loadout mit beiden behält den ersten.
-    Loadout l = loadoutAusText("primary=smg;perks=zaeh,leisetreter,zaeh,gibtesnicht;smg:optic=holo");
+    Loadout l = loadoutAusText("primary=smg;perks=tough,quiet_step,tough,gibtesnicht;smg:optic=holo");
     CHECK(l.perks[0] == "tough"); // direkt nach dem Lesen: Reihenfolge des Textes
     CHECK(bereinige(l, w) == 2); // Leisetreter (derselbe Platz) und das doppelte Zäh (der vierte passt gar nicht erst hinein)
     CHECK(l.perks[0].empty());
     CHECK(l.perks[1].empty());
     CHECK(l.perks[2] == "tough");
-    CHECK(alsText(l) == "primary=smg;perks=zaeh;smg:optic=holo");
+    CHECK(alsText(l) == "primary=smg;perks=tough;smg:optic=holo");
     Loadout wieder = loadoutAusText(alsText(l));
     bereinige(wieder, w);
     CHECK(wieder == l);
@@ -271,7 +271,7 @@ TEST_CASE("Fortschritt: Perks im Loadout (Text, Bereinigen, Plätze und Sperren)
     CHECK(alsText(loadoutAusText("primary=smg;smg:optic=holo")) == "primary=smg;smg:optic=holo");
     // Level 1: ein Platz, nur die beiden Start-Perks.
     Fortschritt f;
-    Loadout drei = loadoutAusText("perks=zaeh,schnelle_haende,sprintreflex");
+    Loadout drei = loadoutAusText("perks=tough,quick_hands,sprint_reflex");
     bereinige(drei, w);
     const Loadout wirksam = wirksamesLoadout(drei, w, &f);
     int anzahl = 0;
@@ -304,8 +304,8 @@ TEST_CASE("Perk-Plätze (M5d, Schritt 16.4): jeder Perk hat seinen Platz, je Pla
     }
     for (const char* id : UEBERLEBEN) CHECK(findePerk(w, id)->platz == 3);
     CHECK(std::string(perkPlatzName(0)) == "Tempo");
-    CHECK(std::string(perkPlatzName(1)) == "Ausrüstung");
-    CHECK(std::string(perkPlatzName(2)) == "Überleben");
+    CHECK(std::string(perkPlatzName(1)) == "Equipment");
+    CHECK(std::string(perkPlatzName(2)) == "Survival");
 
     // Ein Perk passt nur in seinen eigenen Platz.
     CHECK(perkPasstInPlatz(w, "sprint_reflex", 0));
@@ -325,24 +325,24 @@ TEST_CASE("Perk-Plätze (M5d, Schritt 16.4): jeder Perk hat seinen Platz, je Pla
     CHECK(falsch.perks[2] == "tough");
 
     // Altes Loadout mit zwei Perks aus derselben Gruppe: Der erste bleibt (PLAN.md, 16.4).
-    Loadout alt = loadoutAusText("perks=schnelle_haende,plattenprofi");
+    Loadout alt = loadoutAusText("perks=quick_hands,plate_pro");
     CHECK(bereinige(alt, w) == 1);
     CHECK(alt.perks[0] == "quick_hands");
     CHECK(alt.perks[1].empty());
     CHECK(alt.perks[2].empty());
-    Loadout alt3 = loadoutAusText("perks=pluenderer,munitionsgurt,granatenguertel");
+    Loadout alt3 = loadoutAusText("perks=looter,ammo_belt,grenade_belt");
     CHECK(bereinige(alt3, w) == 2);
     CHECK(alt3.perks[0].empty());
     CHECK(alt3.perks[1] == "looter");
     CHECK(alt3.perks[2].empty());
 
     // Die Wirkung zählt je Platz höchstens einen Perk, auch wenn das Loadout nicht bereinigt ankommt.
-    Loadout roh = loadoutAusText("perks=schnelle_haende,plattenprofi,sprintreflex");
+    Loadout roh = loadoutAusText("perks=quick_hands,plate_pro,sprint_reflex");
     const PerkWirkung wirkung = perkWirkung(w, roh);
     CHECK(wirkung.nachladeFaktor == doctest::Approx(0.75f)); // Schnelle Hände wirkt
     CHECK(wirkung.platteFaktor == doctest::Approx(1.0f));    // Plattenprofi nicht (derselbe Platz)
     CHECK(wirkung.sprintZuSchussFaktor == doctest::Approx(1.0f));
-    Loadout gut = loadoutAusText("perks=schnelle_haende,granatenguertel,schwere_weste");
+    Loadout gut = loadoutAusText("perks=quick_hands,grenade_belt,heavy_vest");
     bereinige(gut, w);
     const PerkWirkung alle = perkWirkung(w, gut);
     CHECK(alle.nachladeFaktor == doctest::Approx(0.75f));
@@ -353,7 +353,7 @@ TEST_CASE("Perk-Plätze (M5d, Schritt 16.4): jeder Perk hat seinen Platz, je Pla
     // Perk „Sanitäter“ (Platz 3 „Überleben“) halbiert die Aufhebezeit im Koop.
     CHECK(perkPasstInPlatz(w, "medic", 2));
     CHECK_FALSE(perkPasstInPlatz(w, "medic", 0));
-    Loadout mitSani = loadoutAusText("perks=sanitaeter");
+    Loadout mitSani = loadoutAusText("perks=medic");
     bereinige(mitSani, w);
     CHECK(mitSani.perks[2] == "medic");
     CHECK(perkWirkung(w, mitSani).aufhebenFaktor == doctest::Approx(0.50f));
@@ -365,7 +365,7 @@ TEST_CASE("Perk-Plätze (M5d, Schritt 16.4): jeder Perk hat seinen Platz, je Pla
     CHECK_FALSE(perkPlatzFrei(w, f, 2));
     CHECK_FALSE(perkPlatzFrei(w, f, 3));
     // Level 1: Ein Perk aus Platz 3 zählt nicht, auch wenn er der einzige ist (sein Platz ist noch zu).
-    Loadout nurDrei = loadoutAusText("perks=leisetreter");
+    Loadout nurDrei = loadoutAusText("perks=quiet_step");
     bereinige(nurDrei, w);
     const Loadout w1 = wirksamesLoadout(nurDrei, w, &f);
     CHECK(w1.perks[0].empty());
@@ -377,7 +377,7 @@ TEST_CASE("Perk-Plätze (M5d, Schritt 16.4): jeder Perk hat seinen Platz, je Pla
     // Perks ohne `platz` (alte perks.toml) passen weiter in jeden Platz.
     Werte ohne = w;
     for (PerkWerte& p : ohne.perks) p.platz = 0;
-    Loadout frei = loadoutAusText("perks=zaeh,leisetreter,zaeh");
+    Loadout frei = loadoutAusText("perks=tough,quiet_step,tough");
     CHECK(bereinige(frei, ohne) == 1);
     CHECK(frei.perks[0] == "tough");
     CHECK(frei.perks[1] == "quiet_step");
@@ -429,7 +429,7 @@ TEST_CASE("Zähler für Auswertung und Statistik (M5d, Schritt 16): Buchen, Spei
     CHECK(f.waffe(WaffenKlasse::Mp).treffer == 106);
 
     // Speichern und Laden.
-    f.neu = {"smg:holo", "perk:zaeh"};
+    f.neu = {"smg:holo", "perk:tough"};
     Fortschritt gelesen;
     std::string fehler;
     REQUIRE(fortschrittAusText(alsText(f), &gelesen, &fehler));
@@ -442,10 +442,10 @@ TEST_CASE("Zähler für Auswertung und Statistik (M5d, Schritt 16): Buchen, Spei
 
     // Ein alter Spielstand (ohne die neuen Felder) wird weiter gelesen; die neuen Zähler beginnen bei 0.
     const std::string alt =
-        "version = 1\nspieler_xp = 9250\nsaat = 5\n"
-        "[waffen.mp]\nxp = 700\nkills = 31\ntarnmuster = [\"tarn_wald\"]\n"
-        "[statistik]\nrunden = 4\nkills = 80\nkopfschuesse = 12\nbeste_welle = 7\nspielzeit_sekunden = 1234.5\nbeste_serie = 4\n"
-        "[statistik.medaillen]\nweitschuss = 2\n";
+        "version = 1\nplayer_xp = 9250\nseed = 5\n"
+        "[weapons.smg]\nxp = 700\nkills = 31\ncamos = [\"camo_woodland\"]\n"
+        "[stats]\nmatches = 4\nkills = 80\nheadshots = 12\nbest_wave = 7\nplaytime_seconds = 1234.5\nbest_streak = 4\n"
+        "[stats.medals]\nlong_shot = 2\n";
     Fortschritt altGelesen;
     REQUIRE(fortschrittAusText(alt, &altGelesen, &fehler));
     CHECK(altGelesen.spielerXp == 9250);
@@ -671,7 +671,7 @@ TEST_CASE("Skins: 39 Skins in 5 Kategorien, Spielerlevel-Skins, neue Herausforde
     CHECK(std::string(skinKategorieKennung(SkinKategorie::Metall)) == "metal");
     CHECK(std::string(skinKategorieKennung(SkinKategorie::Animiert)) == "animated");
     CHECK(std::string(skinKategorieKennung(SkinKategorie::Reaktiv)) == "reactive");
-    CHECK(std::string(skinKategorieName(SkinKategorie::Metall)) == "Metall & Kristall");
+    CHECK(std::string(skinKategorieName(SkinKategorie::Metall)) == "Metal & Crystal");
 
     // 2. Alle 39 Skins existieren für alle 7 Waffen mit erwarteten Kategorien.
     std::array<int, SKIN_KATEGORIE_ANZAHL> proKat{};
@@ -719,7 +719,7 @@ TEST_CASE("Skins: 39 Skins in 5 Kategorien, Spielerlevel-Skins, neue Herausforde
     CHECK(istNeu(sl, neuSchluessel(STURM, "camo_arctic")));
     bool meldetArktis = false;
     for (const FortschrittsMeldung& m : lvl2) {
-        if (m.art == FortschrittsMeldung::Art::SpielerLevel && m.text.find("Arktis") != std::string::npos) meldetArktis = true;
+        if (m.art == FortschrittsMeldung::Art::SpielerLevel && m.text.find("Arctic") != std::string::npos) meldetArktis = true;
     }
     CHECK(meldetArktis);
 
@@ -794,7 +794,7 @@ TEST_CASE("Skins: 39 Skins in 5 Kategorien, Spielerlevel-Skins, neue Herausforde
     CHECK_FALSE(teilFrei(w, dm, STURM, "camo_dark_matter"));
     const std::string dmGrund = sperrGrund(w, dm, STURM, "camo_dark_matter");
     CHECK(dmGrund.find("Gold") != std::string::npos);
-    CHECK(dmGrund.find("Galaxie") != std::string::npos);
+    CHECK(dmGrund.find("Galaxy") != std::string::npos);
     CHECK(dmGrund.find("(0/" + std::to_string(WAFFEN_ANZAHL) + ")") != std::string::npos);
     for (int k = 0; k < WAFFEN_ANZAHL - 1; ++k) {
         dm.waffen[static_cast<std::size_t>(k)].tarnFrei.push_back("camo_galaxy");
@@ -1349,16 +1349,16 @@ TEST_CASE("Perks: Waffenmeister vergibt Bonus-Munition je Spezialwaffe aus perks
     // 2. Eigene Einzelwerte + standard + explizite 0 überschreibt standard + Live-Reload über setzeWerte().
     {
         const std::string perksTxt = R"(
-[waffenmeister]
-name = "Waffenmeister"
-beschreibung = "Test"
-platz = 2
-ab_spielerlevel = 1
-dritter_waffenplatz = true
+[gunsmith]
+name = "Gunsmith"
+description = "Test"
+slot = 2
+min_player_level = 1
+third_weapon_slot = true
 
-[waffenmeister.reserve_spezial]
+[gunsmith.reserve_special]
 standard = 3
-granatwerfer = 9
+grenade_launcher = 9
 rpg = 0
 )";
         std::string fehler;
@@ -1381,16 +1381,16 @@ rpg = 0
 
         // Live-Reload mit höherem RPG-Bonus (rpg = 4) aktualisiert reserveMax & reserve sofort.
         const std::string perksTxt2 = R"(
-[waffenmeister]
-name = "Waffenmeister"
-beschreibung = "Test"
-platz = 2
-ab_spielerlevel = 1
-dritter_waffenplatz = true
+[gunsmith]
+name = "Gunsmith"
+description = "Test"
+slot = 2
+min_player_level = 1
+third_weapon_slot = true
 
-[waffenmeister.reserve_spezial]
-granatwerfer = 9
-armbrust = 5
+[gunsmith.reserve_special]
+grenade_launcher = 9
+crossbow = 5
 rpg = 4
 )";
         const auto geladen2 = ladeWerteAusText(spielerTxt, waffenTxt, gegnerTxt, attTxt, &fehler, &wellenTxt, &perksTxt2);
@@ -1404,13 +1404,13 @@ rpg = 4
     // 3. Abwärtskompatibilität: einzelne Zahl reserve_spezial = 5 gilt für alle Spezialwaffen.
     {
         const std::string perksTxt = R"(
-[waffenmeister]
-name = "Waffenmeister"
-beschreibung = "Test"
-platz = 2
-ab_spielerlevel = 1
-dritter_waffenplatz = true
-reserve_spezial = 5
+[gunsmith]
+name = "Gunsmith"
+description = "Test"
+slot = 2
+min_player_level = 1
+third_weapon_slot = true
+reserve_special = 5
 )";
         std::string fehler;
         const auto geladen = ladeWerteAusText(spielerTxt, waffenTxt, gegnerTxt, attTxt, &fehler, &wellenTxt, &perksTxt);
@@ -1426,29 +1426,29 @@ reserve_spezial = 5
     // 4. Validierung lehnt Nicht-Spezialwaffen und ungültige Werte sauber ab.
     {
         const std::string perksFalschWaffe = R"(
-[waffenmeister]
-name = "Waffenmeister"
-beschreibung = "Test"
-platz = 2
-ab_spielerlevel = 1
-dritter_waffenplatz = true
+[gunsmith]
+name = "Gunsmith"
+description = "Test"
+slot = 2
+min_player_level = 1
+third_weapon_slot = true
 
-[waffenmeister.reserve_spezial]
-sturmgewehr = 4
+[gunsmith.reserve_special]
+assault_rifle = 4
 )";
         std::string fehler;
         CHECK_FALSE(ladeWerteAusText(spielerTxt, waffenTxt, gegnerTxt, attTxt, &fehler, &wellenTxt, &perksFalschWaffe).has_value());
         CHECK(fehler.find("assault_rifle") != std::string::npos);
 
         const std::string perksNegativ = R"(
-[waffenmeister]
-name = "Waffenmeister"
-beschreibung = "Test"
-platz = 2
-ab_spielerlevel = 1
-dritter_waffenplatz = true
+[gunsmith]
+name = "Gunsmith"
+description = "Test"
+slot = 2
+min_player_level = 1
+third_weapon_slot = true
 
-[waffenmeister.reserve_spezial]
+[gunsmith.reserve_special]
 rpg = -1
 )";
         fehler.clear();

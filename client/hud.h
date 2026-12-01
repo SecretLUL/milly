@@ -92,7 +92,7 @@ struct AnzeigeZusatz {
 };
 
 // Der Name der Gegner (Entscheidung 16) steht an genau einer Stelle; Ansagen und Menüs benutzen ihn von hier.
-inline constexpr const char* GEGNER_FRAKTION = "Basalt-Gruppe";
+inline constexpr const char* GEGNER_FRAKTION = "Basalt Group";
 
 class Anzeige {
 public:

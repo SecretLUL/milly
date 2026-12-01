@@ -216,8 +216,8 @@ TEST_CASE("VEX M1 Config: Werte laden, Pruefsumme, Abwaertskompatibilitaet & unb
     const std::string pe = liesDatei("perks.toml");
 
     // Minimale TOML-Dateien ohne [kommandant_vex] und [boss_welle] bleiben ladbar.
-    const std::string geOhneVex = entferneAbschnitt(ge, "[kommandant_vex]");
-    const std::string weOhneBoss = entferneAbschnitt(we, "[boss_welle]");
+    const std::string geOhneVex = entferneAbschnitt(ge, "[commander_vex]");
+    const std::string weOhneBoss = entferneAbschnitt(we, "[boss_wave]");
     std::string fehler;
     const auto ohne = ladeWerteAusText(sp, wa, geOhneVex, at, &fehler, &weOhneBoss, &pe, nullptr);
     REQUIRE_MESSAGE(ohne.has_value(), fehler);

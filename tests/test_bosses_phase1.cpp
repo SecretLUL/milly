@@ -744,7 +744,7 @@ TEST_CASE("Phase-1-Boss Techniker EMP-Overhaul: Panzer-Schock, Sprint-Sperre, La
     {
         Loadout lo;
         lo.primaer = WaffenKlasse::Sturmgewehr;
-        lo.bauVon(WaffenKlasse::Sturmgewehr) = bauAusText("seitenschiene=laser");
+        lo.bauVon(WaffenKlasse::Sturmgewehr) = bauAusText("side_rail=laser");
         lo.toedlich = ToedlichArt::C4;
         lo.feld = FeldAusruestungArt::Munitionskiste;
 

@@ -121,8 +121,8 @@ TEST_CASE("Bauten: eine alte builds.toml (vor M4) wird als Loadout mit dem Bau d
     {
         std::ofstream aus(datei, std::ios::binary);
         aus << "# Bauten (Loadouts) von Milly. Wird von der Werkbank geschrieben (Taste B im Spiel).\n";
-        aus << "aktuell = \"optik=waermebild,muendung=kompensator,unterlauf=granatwerfer,tactical=smoke\"\n";
-        aus << "platz_1 = \"optik=red_dot,muendung=silencer\"\n";
+        aus << "current = \"optic=thermal,muzzle=compensator,underbarrel=grenade_launcher,tactical=smoke\"\n";
+        aus << "slot_1 = \"optic=red_dot,muzzle=silencer\"\n";
     }
     const BauSpeicher speicher = ladeBauSpeicher(datei.string(), werte);
     CHECK(speicher.aktuell.primaer == STURM);
@@ -153,7 +153,7 @@ TEST_CASE("Loadout: als Text und zurueck, auch alte Bauten von vor M4") {
     CHECK(loadoutAusText(text) == l);
 
     // Ein alter Bau-Text (vor M4) ist der Bau des Sturmgewehrs, mit nackter Pistole.
-    const Loadout alt = loadoutAusText("optik=red_dot,muendung=silencer,tactical=smoke");
+    const Loadout alt = loadoutAusText("optic=red_dot,muzzle=silencer,tactical=smoke");
     CHECK(alt.primaer == STURM);
     CHECK(alt.rauch);
     CHECK(alt.bauVon(STURM).in(Slot::Optik) == "red_dot");
@@ -430,7 +430,7 @@ TEST_CASE("Schrotflinte: ein Schrotschuss zaehlt in der Treffsicherheit nur einm
 
 TEST_CASE("Munition: jede Waffe hat ihre eigene Reserve, die Wellenpause fuellt beide") {
     const auto werte = ladeTestWerte();
-    Spiel spiel(baueKarte("wellen"), werte, 1, loadout(SCHROT));
+    Spiel spiel(baueKarte("waves"), werte, 1, loadout(SCHROT));
     const SpielZustand& z = spiel.zustand();
     CHECK(z.waffe.reserve == werte->schrotflinte.magazin * werte->schrotflinte.reserveMagazine);
     CHECK(z.ruhendeWaffe.reserve == werte->pistole.magazin * werte->pistole.reserveMagazine);
@@ -442,11 +442,11 @@ TEST_CASE("Waffen: der Bot spielt den Wellen-Modus mit MP, Schrotflinte und Pist
     for (WaffenKlasse primaer : {MP, SCHROT}) {
         CAPTURE(waffenKennung(primaer));
         const int takte = 60 * 50; // 50 Sekunden: Vorbereitung und ein Stück Welle 1
-        const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 11, takte, "wellen", loadout(primaer));
+        const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 11, takte, "waves", loadout(primaer));
         CHECK(loadoutAusText(aufnahme.bau).primaer == primaer);
         // Abspielen: gleiche Prüfsumme wie beim Aufnehmen.
-        Spiel a(baueKarte("wellen"), werte, aufnahme.saat, loadoutAusText(aufnahme.bau));
-        Spiel b(baueKarte("wellen"), werte, aufnahme.saat, loadoutAusText(aufnahme.bau));
+        Spiel a(baueKarte("waves"), werte, aufnahme.saat, loadoutAusText(aufnahme.bau));
+        Spiel b(baueKarte("waves"), werte, aufnahme.saat, loadoutAusText(aufnahme.bau));
         for (const Eingabe& e : aufnahme.takte) {
             a.schritt(e);
             b.schritt(e);
@@ -524,7 +524,7 @@ TEST_CASE("Waffen-Kategorien (M5d): jede Waffe hat eine Kategorie, Primärwaffen
     CHECK(waffenKategorie(WaffenKlasse::Pistole) == WaffenKategorie::Pistolen);
     CHECK(std::string(kategorieName(WaffenKategorie::Dmr)) == "DMRs");
     CHECK(std::string(kategorieKennung(WaffenKategorie::Dmr)) == "dmrs");
-    CHECK(std::string(kategorieName(WaffenKategorie::Scharfschuetzengewehre)) == "Scharfschützengewehre");
+    CHECK(std::string(kategorieName(WaffenKategorie::Scharfschuetzengewehre)) == "Sniper Rifles");
     CHECK(std::string(kategorieKennung(WaffenKategorie::Maschinenpistolen)) == "smgs");
     CHECK(proKategorie[static_cast<int>(WaffenKategorie::Sturmgewehre)] >= 2);
 }

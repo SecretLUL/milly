@@ -300,28 +300,28 @@ TEST_CASE("Attachments: Tippfehler in der Datei werden mit verstaendlicher Meldu
         fehler.clear();
         return ladeWerteAusText(spieler, waffen, gegner, gut + zusatz, &fehler).has_value();
     };
-    const std::string w = "waffen = [\"assault_rifle\"]\n";
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "rueckstos_hoch = -0.1\n")); // Tippfehler im Namen
-    CHECK(fehler.find("rueckstos_hoch") != std::string::npos);
+    const std::string w = "weapons = [\"assault_rifle\"]\n";
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "recoil_up_typo = -0.1\n")); // Tippfehler im Namen
+    CHECK(fehler.find("recoil_up_typo") != std::string::npos);
     CHECK(fehler.find("[kaputt]") != std::string::npos);
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muendng\"\n" + w)); // unbekannter Slot
-    CHECK(fehler.find("muendng") != std::string::npos);
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzl\"\n" + w)); // unbekannter Slot
+    CHECK(fehler.find("muzzl") != std::string::npos);
     CHECK_FALSE(lade("\n[kaputt]\nslot = \"muzzle\"\n" + w)); // Name fehlt
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "schaden = 99\n")); // ausserhalb des Bereichs
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "optik = \"holo\"\n")); // Optik im falschen Slot
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"cosmetic\"\n" + w + "farbe = \"gruen\"\n"));
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "damage = 99\n")); // ausserhalb des Bereichs
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "optic = \"holo\"\n")); // Optik im falschen Slot
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"cosmetic\"\n" + w + "color = \"green\"\n"));
     // M4: Die Liste der Waffen fehlt, nennt eine unbekannte Waffe, oder eine Abweichung passt nicht.
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\nrueckstoss_hoch = -0.1\n"));
-    CHECK(fehler.find("waffen") != std::string::npos);
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\nwaffen = [\"bazooka\"]\nrueckstoss_hoch = -0.1\n"));
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "rueckstoss_hoch = -0.1\n[kaputt.pistole]\nrueckstoss_hoch = -0.2\n"));
-    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "rueckstoss_hoch = -0.1\n[kaputt.sturmgewehr]\nrueckstos_hoch = -0.2\n"));
-    CHECK(fehler.find("kaputt.sturmgewehr") != std::string::npos);
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\nrecoil_up = -0.1\n"));
+    CHECK(fehler.find("weapons") != std::string::npos);
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\nweapons = [\"bazooka\"]\nrecoil_up = -0.1\n"));
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "recoil_up = -0.1\n[kaputt.pistol]\nrecoil_up = -0.2\n"));
+    CHECK_FALSE(lade("\n[kaputt]\nname = \"X\"\nslot = \"muzzle\"\n" + w + "recoil_up = -0.1\n[kaputt.assault_rifle]\nrecoil_up_typo = -0.2\n"));
+    CHECK(fehler.find("kaputt.assault_rifle") != std::string::npos);
 }
 
 TEST_CASE("Attachments: ein neuer Abschnitt in der Datei ist ein neues Teil, ohne Aenderung am Programm") {
-    const std::string neu = "\n[testbremse]\nname = \"Testbremse\"\nslot = \"muzzle\"\nwaffen = [\"assault_rifle\", \"pistol\"]\n"
-                            "rueckstoss_hoch = -0.40\ngewicht_kg = 0.5\n[testbremse.pistole]\nrueckstoss_hoch = -0.20\n";
+    const std::string neu = "\n[testbremse]\nname = \"Testbremse\"\nslot = \"muzzle\"\nweapons = [\"assault_rifle\", \"pistol\"]\n"
+                            "recoil_up = -0.40\nweight_kg = 0.5\n[testbremse.pistol]\nrecoil_up = -0.20\n";
     std::string fehler;
     auto geladen = ladeWerteAusText(liesDatei("player.toml"), liesDatei("weapons.toml"), liesDatei("enemies.toml"),
                                     liesDatei("attachments.toml") + neu, &fehler);
@@ -1439,22 +1439,22 @@ TEST_CASE("Bau: als Text und zurueck; unbekannte Teile werden entfernt") {
 
     const Bau bau = bauMit(werte, {"red_dot", "silencer", "mag_extended", "camo_sand"});
     const std::string text = alsText(bau);
-    CHECK(text == "optik=red_dot,muendung=silencer,magazin=magazin_erweitert,kosmetik=camo_sand");
+    CHECK(text == "optic=red_dot,muzzle=silencer,magazine=mag_extended,cosmetic=camo_sand");
     CHECK(text.find(' ') == std::string::npos);
     CHECK(bauAusText(text) == bau);
 
     // Ein Teil, das es nicht gibt, und eines im falschen Slot: Ist sein eigener Slot frei,
     // wird es umgesteckt (M4b), sonst entfernt.
-    Bau kaputt = bauAusText("optik=gibtesnicht,muendung=red_dot,lauf=lauf_kurz,quatsch=x");
+    Bau kaputt = bauAusText("optic=gibtesnicht,muzzle=red_dot,barrel=barrel_short,quatsch=x");
     CHECK(bereinige(kaputt, werte) == 1);
-    CHECK(alsText(kaputt) == "optik=red_dot,lauf=lauf_kurz");
-    Bau besetzt = bauAusText("optik=holo,muendung=red_dot,lauf=lauf_kurz");
+    CHECK(alsText(kaputt) == "optic=red_dot,barrel=barrel_short");
+    Bau besetzt = bauAusText("optic=holo,muzzle=red_dot,barrel=barrel_short");
     CHECK(bereinige(besetzt, werte) == 1);
-    CHECK(alsText(besetzt) == "optik=holo,lauf=lauf_kurz");
+    CHECK(alsText(besetzt) == "optic=holo,barrel=barrel_short");
     // Ein alter Bau (vor M4b) mit dem Anhänger im Kosmetik-Slot: Er wandert in den eigenen Slot.
-    Bau alt = bauAusText("kosmetik=anhaenger");
+    Bau alt = bauAusText("cosmetic=charm_crosshair");
     CHECK(bereinige(alt, werte) == 0);
-    CHECK(alsText(alt) == "anhaenger=anhaenger");
+    CHECK(alsText(alt) == "charm=charm_crosshair");
 
     // Pro Slot nur ein Teil: Ein zweites ersetzt das erste.
     Bau wechsel = bauMit(werte, {"red_dot"});
@@ -1536,10 +1536,10 @@ TEST_CASE("Bau: dynamische Loadout-Plaetze starten bei 1, wachsen per Plus bis 5
 
     // Lueckenhafte Alt-Dateien (z. B. platz_2 und platz_4) werden sauber kompaktiert + aktiverPlatz erhalten.
     const std::string altText =
-        "aktuell = \"primary=sniper_rifle\"\n"
-        "aktiv = 4\n"
-        "platz_2 = \"primary=mp\"\n"
-        "platz_4 = \"primary=sniper_rifle\"\n";
+        "current = \"primary=sniper_rifle\"\n"
+        "active = 4\n"
+        "slot_2 = \"primary=smg\"\n"
+        "slot_4 = \"primary=sniper_rifle\"\n";
     BauSpeicher alt = bauSpeicherAusText(altText, werte);
     CHECK(alt.aktiverPlatz == 3);
     normalisiereLoadoutPlaetze(alt, Loadout{});
@@ -1556,9 +1556,9 @@ TEST_CASE("Bau: dynamische Loadout-Plaetze starten bei 1, wachsen per Plus bis 5
 
     // Alt-Datei ohne `aktiv`-Feld erkennt den passenden Slot anhand von `aktuell`.
     const std::string ohneAktivText =
-        "aktuell = \"primary=lmg\"\n"
-        "platz_1 = \"primary=assault_rifle\"\n"
-        "platz_2 = \"primary=lmg\"\n";
+        "current = \"primary=lmg\"\n"
+        "slot_1 = \"primary=assault_rifle\"\n"
+        "slot_2 = \"primary=lmg\"\n";
     const BauSpeicher ohneAktiv = bauSpeicherAusText(ohneAktivText, werte);
     CHECK(ohneAktiv.aktiverPlatz == 1);
 }
@@ -1573,7 +1573,7 @@ TEST_CASE("Bau: ein neuer Bau aus der Werkbank gilt sofort, mit vollem Magazin")
     CHECK(spiel.zustand().waffe.munition == 75);
     CHECK(spiel.zustand().waffe.magazin == 75);
     CHECK(spiel.zustand().waffe.unterlaufMunition == werte.granatwerfer.magazin);
-    CHECK(alsText(spiel.bau()) == "unterlauf=granatwerfer,magazin=magazin_trommel");
+    CHECK(alsText(spiel.bau()) == "underbarrel=grenade_launcher,magazine=mag_drum");
 
     // Auch derselbe Bau noch einmal (Werkbank geoeffnet und ohne Umbau verlassen) fuellt das Magazin.
     laufe(spiel, TASTE_FEUERN, 20);
@@ -1606,34 +1606,34 @@ TEST_CASE("Werte live: eine geaenderte Attachment-Zahl wirkt sofort auf die ange
     CHECK(spiel.waffe().rueckstossHoch == doctest::Approx(werte.sturmgewehr.rueckstossHoch * 0.5f));
     CHECK(spiel.waffe().rueckstossHoch < vorher);
     CHECK(spiel.zustand().waffe.munition == munition); // das Magazin wird dabei nicht aufgefuellt
-    CHECK(alsText(spiel.bau()) == "muendung=muendungsbremse,magazin=magazin_erweitert");
+    CHECK(alsText(spiel.bau()) == "muzzle=muzzle_brake,magazine=mag_extended");
 
     // Wird ein angebautes Teil aus der Datei geloescht, faellt es von der Waffe ab.
     spiel.setzeWerte(werteMit([](Werte& w) {
         std::erase_if(w.attachments, [](const AttachmentWerte& a) { return a.id == "mag_extended"; });
     }));
-    CHECK(alsText(spiel.bau()) == "muendung=muendungsbremse");
+    CHECK(alsText(spiel.bau()) == "muzzle=muzzle_brake");
     CHECK(spiel.zustand().waffe.magazin == 30);
     CHECK(spiel.zustand().waffe.munition <= 30);
 }
 
 TEST_CASE("Aufnahme: der Bau der Waffe und Wechsel in der Werkbank werden mit aufgenommen") {
-    Aufnahme aufnahme = erzeugeTestAufnahme(7, 50, "schiessstand");
+    Aufnahme aufnahme = erzeugeTestAufnahme(7, 50, "range");
     CHECK(aufnahme.szene == "range");
-    aufnahme.bau = "optik=red_dot,muendung=silencer";
+    aufnahme.bau = "optic=red_dot,muzzle=silencer";
     aufnahme.bauWechsel.push_back({20, "-"});
-    aufnahme.bauWechsel.push_back({35, "unterlauf=granatwerfer"});
+    aufnahme.bauWechsel.push_back({35, "underbarrel=grenade_launcher"});
 
     std::string fehler;
     const std::optional<Aufnahme> zurueck = ausText(alsText(aufnahme), &fehler);
     REQUIRE_MESSAGE(zurueck.has_value(), fehler);
     CHECK(*zurueck == aufnahme);
-    CHECK(zurueck->bau == "optik=red_dot,muendung=silencer");
+    CHECK(zurueck->bau == "optic=red_dot,muzzle=silencer");
     REQUIRE(zurueck->bauWechsel.size() == 2);
     CHECK(zurueck->bauWechsel[1].takt == 35);
 
     // Alte Aufnahmen (Version 1, ohne Bau) bleiben lesbar: nackte Waffe.
-    const std::string alt = "MILLY-AUFNAHME 1\nszene spiel\nsaat 3\ntakte_pro_sekunde 60\nwerte 0\ntakte 1\n128 0 0\n";
+    const std::string alt = "MILLY-RECORDING 1\nscene game\nseed 3\nticks_per_second 60\nconfig 0\nticks 1\n128 0 0\n";
     const std::optional<Aufnahme> alte = ausText(alt, &fehler);
     REQUIRE_MESSAGE(alte.has_value(), fehler);
     CHECK(alte->bau == "-");
@@ -1646,11 +1646,11 @@ TEST_CASE("Bot: kaempft im Schiessstand mit vollem Bau, benutzt Unterlauf-Waffe 
     const Bau bau = bauMit(*werte, {"scope_2_5x", "muzzle_brake", "barrel_long", "grenade_launcher", "mag_extended",
                                     "incendiary", "stock_heavy", "grip_tape", "laser", "fire_mode_conversion",
                                     "caliber_conversion", "camo_urban"});
-    const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 2026, 3000, "schiessstand", bau);
+    const Aufnahme aufnahme = erzeugeKampfAufnahme(werte, 2026, 3000, "range", bau);
     CHECK(aufnahme.szene == "range");
     CHECK(aufnahme.bau == alsText(loadoutMit(bau)));
     CHECK(aufnahme.takte.size() == 3000);
-    CHECK(aufnahme == erzeugeKampfAufnahme(werte, 2026, 3000, "schiessstand", bau)); // gleiche Saat, gleiche Aufnahme
+    CHECK(aufnahme == erzeugeKampfAufnahme(werte, 2026, 3000, "range", bau)); // gleiche Saat, gleiche Aufnahme
 
     auto spiele = [&](const Loadout& mit, int* kills, int* explosionen, int* moduswechsel) {
         Welt welt(Szene::Schiessstand, aufnahme.saat, werte, mit);

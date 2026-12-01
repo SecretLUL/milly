@@ -51,8 +51,8 @@ Karte baueLeereKarte() {
 }
 
 Karte baueKarte(const std::string& szene) {
-    if (szene == "schiessstand") return baueSchiessstand();
-    if (szene == "wellen") return baueIndustriegelaende();
+    if (szene == "range") return baueSchiessstand();
+    if (szene == "waves") return baueIndustriegelaende();
     return baueTestkarte();
 }
 

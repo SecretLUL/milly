@@ -198,7 +198,7 @@ void leseAusruestung(const toml::table& datei, Werte& w, std::vector<std::string
         na.dauer = a.zahl("duration", 1, 60);
         na.schadenProSek = a.zahl("damage_per_sec", 0, 5000);
         na.vorwarnung = a.zahl("warning_time", 0, 10);
-        na.zielReichweite = a.zahl("ziel_reichweite", 5, 300);
+        na.zielReichweite = a.zahl("target_range", 5, 300);
         na.spielerSchadenFaktor = a.zahl("player_damage_factor", 0, 1);
         a.pruefeUnbekannte();
     }
@@ -234,7 +234,7 @@ void leseAusruestung(const toml::table& datei, Werte& w, std::vector<std::string
         dr.startAbstand = a.zahl("start_abstand", 0, 5);
         dr.suchRadius = a.zahl("search_radius", 1, 300);
         dr.flugHoehe = a.zahl("flight_height", 0.6, 2.0);
-        dr.zuenderAbstand = a.zahl("zuender_abstand", 0.3, 5);
+        dr.zuenderAbstand = a.zahl("detonate_distance", 0.3, 5);
         dr.prioSniper = a.zahl("prio_sniper", 0, 100);
         dr.prioGrenadier = a.zahl("prio_grenadier", 0, 100);
         dr.prioHvt = a.zahl("prio_hvt", 0, 100);
@@ -345,12 +345,12 @@ void leseSpieler(const toml::table& datei, SpielerWerte& s, std::vector<std::str
     }
     // Zusammenhänge, die sonst zu seltsamem Verhalten führen würden.
     if (fehler.empty()) {
-        if (s.hoeheGeduckt >= s.hoeheStehend) fehler.push_back(d + ": hoehe_geduckt muss kleiner sein als hoehe_stehend.");
-        if (s.hoeheGeduckt < 2.0f * s.radius + 0.05f) fehler.push_back(d + ": hoehe_geduckt muss größer sein als zweimal radius.");
-        if (s.augenhoeheStehend >= s.hoeheStehend) fehler.push_back(d + ": augenhoehe_stehend muss unter hoehe_stehend liegen.");
-        if (s.augenhoeheGeduckt >= s.hoeheGeduckt) fehler.push_back(d + ": augenhoehe_geduckt muss unter hoehe_geduckt liegen.");
-        if (s.kletterMinHoehe >= s.kletterMaxHoehe) fehler.push_back(d + ": Beim Klettern muss min_hoehe kleiner sein als max_hoehe.");
-        if (s.rutschEndeTempo >= s.rutschStartTempo) fehler.push_back(d + ": Beim Rutschen muss ende_tempo kleiner sein als start_tempo.");
+        if (s.hoeheGeduckt >= s.hoeheStehend) fehler.push_back(d + ": crouch_height must be less than standing_height.");
+        if (s.hoeheGeduckt < 2.0f * s.radius + 0.05f) fehler.push_back(d + ": crouch_height must be greater than twice radius.");
+        if (s.augenhoeheStehend >= s.hoeheStehend) fehler.push_back(d + ": standing_eye_height must be below standing_height.");
+        if (s.augenhoeheGeduckt >= s.hoeheGeduckt) fehler.push_back(d + ": crouch_eye_height must be below crouch_height.");
+        if (s.kletterMinHoehe >= s.kletterMaxHoehe) fehler.push_back(d + ": climb min_height must be less than max_height.");
+        if (s.rutschEndeTempo >= s.rutschStartTempo) fehler.push_back(d + ": slide end_speed must be less than start_speed.");
     }
 }
 
@@ -390,7 +390,7 @@ void leseEineWaffe(const toml::table& datei, const std::string& d, WaffenKlasse 
     w.gewichtKg = a.zahl("weight_kg", 0, 100);
     w.lautstaerke = a.zahl("loudness", 0, 10);
     w.durchschlag = a.zahl("penetration", 0, 10);
-    w.durchschlagSchadenFaktor = a.zahl("durchschlag_schaden_faktor", 0, 1);
+    w.durchschlagSchadenFaktor = a.zahl("penetration_damage_factor", 0, 1);
     // M4
     w.ziehen = a.zahl("draw_time", 0.05, 5);
     w.reserveMagazine = a.ganzzahl("reserve_magazines", 0, 100);
@@ -488,7 +488,7 @@ void leseWaffen(const toml::table& datei, Werte& werte, std::vector<std::string>
         Abschnitt g(datei, d, "smoke_grenade", fehler);
         werte.rauch.radius = g.zahl("radius", 0.5, 50);
         werte.rauch.dauer = g.zahl("duration", 0.5, 600);
-        werte.rauch.aufbau = g.zahl("aufbau", 0.05, 30);
+        werte.rauch.aufbau = g.zahl("buildup", 0.05, 30);
         g.pruefeUnbekannte();
     }
     if (datei.contains("molotov")) {
@@ -815,7 +815,7 @@ void leseAttachments(const toml::table& datei, std::vector<AttachmentWerte>& lis
         std::vector<WaffenKlasse> waffen;
         const toml::array* waffenListe = haupt["weapons"].as_array();
         if (!waffenListe || waffenListe->empty()) {
-            fehler.push_back(ort + "Die Liste \"waffen\" fehlt (an welche Waffen passt das Teil?), z. B. waffen = [\"assault_rifle\"].");
+            fehler.push_back(ort + "The list \"weapons\" is missing (which weapons does this part fit?), e.g. weapons = [\"assault_rifle\"].");
             continue;
         }
         for (const toml::node& n : *waffenListe) {
@@ -1031,7 +1031,7 @@ void lesePerks(const toml::table& datei, std::vector<PerkWerte>& liste, std::vec
         p.aufhebenDauer = a.optZahl("pickup_duration", -0.95, 5);
         p.splitterGranaten = static_cast<int>(a.optZahl("frag_grenades", 0, 20) + 0.5f);
         p.taktischeGranaten = static_cast<int>(a.optZahl("tactical_grenades", 0, 20) + 0.5f);
-        p.westenPlatten = static_cast<int>(a.optZahl("westen_platten", 0, 10) + 0.5f);
+        p.westenPlatten = static_cast<int>(a.optZahl("vest_plates", 0, 10) + 0.5f);
         p.reserveMagazine = static_cast<int>(a.optZahl("reserve_magazines", 0, 100) + 0.5f);
         p.reservePatronenSchrot = static_cast<int>(a.optZahl("reserve_shells", 0, 1000) + 0.5f);
         p.dritterWaffenplatz = a.optSchalter("third_weapon_slot");

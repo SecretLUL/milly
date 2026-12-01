@@ -13,7 +13,7 @@
 
 ### Rule for Visible / Fullscreen Runs & Benchmarks
 - Developers often use their machine alongside background tests.
-- **Before any fullscreen run, audible run, or live-input test** (`workbench_inputs_check.ps1`, `Start Stress Test.bat`, `--vollbild`, `--messen`), check running processes (`Get-Process` on Windows) to ensure no fullscreen game/app is active — otherwise ask first or use `--versteckt --stumm`.
+- **Before any fullscreen run, audible run, or live-input test** (`workbench_inputs_check.ps1`, `Start Stress Test.bat`, `--fullscreen`, `--benchmark`), check running processes (`Get-Process` on Windows) to ensure no fullscreen game/app is active — otherwise ask first or use `--hidden --mute`.
 - Graphics tests require an active desktop session (or `xvfb-run` on headless Linux). FPS benchmarks are only meaningful without competing workloads.
 
 ---

@@ -77,7 +77,7 @@ Ablauf:
   3. Schnelle Release-Smoke-Tests ausfuehren (Werte, Signatur/Update, Takt/Welt, Loadout, Trophaeen/Hardcore, 16-Waffen-Geometrie)
   4. Geprueften Stand lokal committen (VOR dem Live-Deploy auf das NAS)
   5. Update-Paket packen & unterschreiben, Linux-Server bauen (ohne Linux-Tests), NAS-Deploy (mit Backup & Auto-Rollback)
-  6. Harter HTTPS-Gesundheitscheck (/api/gesund + Protokoll-Pruefung; bricht bei Fehler vor Push ab)
+  6. Harter HTTPS-Gesundheitscheck (/api/health + Protokoll-Pruefung; bricht bei Fehler vor Push ab)
   7. Commit auf GitHub (origin/main) pushen
   8. Nur mit --version: Git-Tag + GitHub-Release mit Milly_Setup.exe (startet den Docker-Bau)
      (der oeffentliche Installer wird schon nach Schritt 3 gebaut und auf private Adressen geprueft)
@@ -481,7 +481,7 @@ try {
     # --- 6. Harter Online-Gesundheitscheck (Bug 1b: Abbruch vor Push!) -------
     if ($accountApiUrl -ne '') {
         Schritt '6. Harter HTTPS-Gesundheitscheck der Live-API'
-        $apiGesundUrl = "$accountApiUrl/api/gesund"
+        $apiGesundUrl = "$accountApiUrl/api/health"
         $gesund = $null
         $letzterFehler = ''
         for ($versuch = 1; $versuch -le 3; $versuch++) {

@@ -10,7 +10,7 @@
 #   - Staging-Upload: Neue Dateien landen zuerst in deploy_staging/ und werden erst nach vollstaendiger
 #     Uebertragung sauber eingetauscht.
 #   - Mehrstufiger Health-Check (8 s, 4 Pruefungen): Container muss stabil laufen (running, kein
-#     Crash-Loop, RestartCount == 0) und /api/gesund muss ok=true liefern.
+#     Crash-Loop, RestartCount == 0) und /api/health muss ok=true liefern.
 #   - Automatischer Rollback: Schlaegt Start oder Health-Check fehl, wird backup_vor_deploy/ automatisch
 #     wiederhergestellt, der alte Container neu gestartet und mit Exit-Code != 0 abgebrochen.
 #
@@ -115,11 +115,11 @@ fi
 if [ -z "`$PROTO" ]; then
     RESP=""
     if command -v curl >/dev/null 2>&1; then
-        RESP=`$(curl -fsS --max-time 4 "http://${ApiBindIp}:${ApiPort}/api/gesund" 2>/dev/null || true)
+        RESP=`$(curl -fsS --max-time 4 "http://${ApiBindIp}:${ApiPort}/api/health" 2>/dev/null || true)
     elif command -v wget >/dev/null 2>&1; then
-        RESP=`$(wget -qO- -T 4 "http://${ApiBindIp}:${ApiPort}/api/gesund" 2>/dev/null || true)
+        RESP=`$(wget -qO- -T 4 "http://${ApiBindIp}:${ApiPort}/api/health" 2>/dev/null || true)
     elif command -v python3 >/dev/null 2>&1; then
-        RESP=`$(python3 -c "import urllib.request; print(urllib.request.urlopen('http://${ApiBindIp}:${ApiPort}/api/gesund', timeout=4).read().decode())" 2>/dev/null || true)
+        RESP=`$(python3 -c "import urllib.request; print(urllib.request.urlopen('http://${ApiBindIp}:${ApiPort}/api/health', timeout=4).read().decode())" 2>/dev/null || true)
     fi
     if [ -n "`$RESP" ]; then
         PROTO=`$(printf '%s' "`$RESP" | sed -n 's/.*"protokoll"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
@@ -357,13 +357,13 @@ rollback_und_abbruch() {
 pruefe_api_gesund() {
     RESP=""
     if command -v curl >/dev/null 2>&1; then
-        RESP=`$(curl -fsS --max-time 3 "http://${ApiBindIp}:${ApiPort}/api/gesund" 2>/dev/null || true)
+        RESP=`$(curl -fsS --max-time 3 "http://${ApiBindIp}:${ApiPort}/api/health" 2>/dev/null || true)
     elif command -v wget >/dev/null 2>&1; then
-        RESP=`$(wget -qO- -T 3 "http://${ApiBindIp}:${ApiPort}/api/gesund" 2>/dev/null || true)
+        RESP=`$(wget -qO- -T 3 "http://${ApiBindIp}:${ApiPort}/api/health" 2>/dev/null || true)
     elif command -v python3 >/dev/null 2>&1; then
-        RESP=`$(python3 -c "import urllib.request; print(urllib.request.urlopen('http://${ApiBindIp}:${ApiPort}/api/gesund', timeout=3).read().decode())" 2>/dev/null || true)
+        RESP=`$(python3 -c "import urllib.request; print(urllib.request.urlopen('http://${ApiBindIp}:${ApiPort}/api/health', timeout=3).read().decode())" 2>/dev/null || true)
     else
-        RESP=`$(exec 3<>/dev/tcp/${ApiBindIp}/${ApiPort} 2>/dev/null && printf 'GET /api/gesund HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && cat <&3 && exec 3<&- || true)
+        RESP=`$(exec 3<>/dev/tcp/${ApiBindIp}/${ApiPort} 2>/dev/null && printf 'GET /api/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && cat <&3 && exec 3<&- || true)
     fi
     case "`$RESP" in
         *'"ok":true'*)
@@ -517,10 +517,10 @@ EOF_INSPECT
     fi
     if pruefe_api_gesund; then
         API_OK_ZAEHLER=`$((API_OK_ZAEHLER + 1))
-        echo "Health-Check `$runde/4 OK: status=`$C_STATUS, restarts=`$C_RESTARTS, pid=`$C_PID, /api/gesund=OK"
+        echo "Health-Check `$runde/4 OK: status=`$C_STATUS, restarts=`$C_RESTARTS, pid=`$C_PID, /api/health=OK"
     else
         if [ "`$runde" -ge 3 ]; then
-            rollback_und_abbruch "API-Gesundheitscheck (/api/gesund auf ${ApiBindIp}:${ApiPort}) fehlgeschlagen in Pruefung `$runde/4"
+            rollback_und_abbruch "API-Gesundheitscheck (/api/health auf ${ApiBindIp}:${ApiPort}) fehlgeschlagen in Pruefung `$runde/4"
         fi
         echo "Health-Check `$runde/4: Container laeuft (restarts=0), API startet noch ..."
     fi

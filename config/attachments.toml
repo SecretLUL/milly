@@ -12,19 +12,19 @@ weight_kg   = 0.12
 [red_dot.pistol]
 name         = "Mini Red Dot"
 description = "Small red dot mounted right on the slide."
-model       = "rotpunkt_mini"
+model       = "red_dot_mini"
 weight_kg   = 0.05
 
 [red_dot.deagle]
 name         = "Mini Red Dot"
 description = "Compact red dot on the heavy barrel rail."
-model       = "rotpunkt_mini"
+model       = "red_dot_mini"
 weight_kg   = 0.06
 
 [red_dot.revolver]
 name         = "Mini Red Dot"
 description = "Compact red dot on the vented barrel rail."
-model       = "rotpunkt_mini"
+model       = "red_dot_mini"
 weight_kg   = 0.06
 
 [red_dot.sniper_rifle]
@@ -1295,7 +1295,7 @@ slot         = "side_rail"
 weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
 description = "Lights up ahead. Blinds enemies from M3."
 model       = "flashlight"
-lampe        = true
+flashlight  = true
 weight_kg   = 0.12
 
 [flashlight.pistol]
@@ -1734,7 +1734,7 @@ category    = "tactical"
 weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
 description = "Black-and-yellow warning stripes like on heavy machinery. Cosmetic only."
 model       = "camo"
-pattern       = "warning"
+pattern       = "hazard"
 color        = "#D8A320"
 
 # --- Neue Skins: Design ---
@@ -2015,7 +2015,7 @@ model       = "camo"
 pattern       = "streak_energy"
 color        = "#3AA8FF"
 
-[charms]
+[charm_crosshair]
 name         = "Charm"
 slot         = "charm"
 weapons       = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced", "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]

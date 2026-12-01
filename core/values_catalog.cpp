@@ -31,7 +31,7 @@ const SlotName SLOTS[SLOT_ANZAHL] = {
     {Slot::Abzug, "trigger", "Trigger"},
     {Slot::UmbauKit, "conversion", "Conversion Kit"},
     {Slot::Kosmetik, "cosmetic", "Camo"},
-    {Slot::Anhaenger, "charm_crosshair", "Charm"},
+    {Slot::Anhaenger, "charm", "Charm"},
 };
 
 std::vector<int> leseKurve(const toml::table* t, const std::string& ort, const char* schluessel,
@@ -215,7 +215,7 @@ if (const toml::table* frei = datei["unlocks"].as_table()) {
 void leseAnhaengerUndSkins(const toml::table& datei, const std::string& d, Werte& werte,
                            std::vector<std::string>& fehler) {
     FortschrittWerte& f = werte.fortschritt;
-if (const toml::table* t = datei["charm_crosshair"].as_table()) {
+if (const toml::table* t = datei["charms"].as_table()) {
     for (const auto& [schluessel, wert] : *t) {
         const std::string id(schluessel.str());
         bool gibt = false;
@@ -367,7 +367,7 @@ if (const toml::table* profil = datei["profile"].as_table()) {
     std::sort(reihe.begin(), reihe.end());
     for (const auto& [zeile, id] : reihe) {
         (void)zeile;
-        const std::string ort = d + ", [profil." + id + "]: ";
+        const std::string ort = d + ", [profile." + id + "]: ";
         const toml::table* t = profil->get(id)->as_table();
         if (!t) {
             fehler.push_back(ort + "Expected a section with art, nr, name and bedingung.");
@@ -472,14 +472,14 @@ if (const toml::table* profil = datei["profile"].as_table()) {
         // Weibliche Figur (nur Aussehen; die Trefferzonen bleiben gleich) und ihre Haarfarbe.
         const std::string figur = (*t)["body"].value_or(std::string());
         if (figur == "female") p.weiblich = true;
-        else if (!figur.empty() && figur != "maennlich") fehler.push_back(ort + "\"figur\" is unknown (maennlich, weiblich).");
-        if (p.art != ProfilArt::Skin && !figur.empty()) fehler.push_back(ort + "\"figur\" is only allowed for skins.");
+        else if (!figur.empty() && figur != "male") fehler.push_back(ort + "\"body\" is unknown (male, female).");
+        if (p.art != ProfilArt::Skin && !figur.empty()) fehler.push_back(ort + "\"body\" is only allowed for skins.");
         farbeVon("hair", &p.haar);
         if (!p.weiblich && !(*t)["hair"].value_or(std::string()).empty()) {
-            fehler.push_back(ort + "\"haar\" gibt es nur bei Skins mit figur = \"female\".");
+            fehler.push_back(ort + "\"hair\" is only available for skins with body = \"female\".");
         }
-        const std::string rahmen = (*t)["frame"].value_or(std::string("grau"));
-        if (rahmen == "grau") p.rahmen = ProfilRahmen::Grau;
+        const std::string rahmen = (*t)["frame"].value_or(std::string("gray"));
+        if (rahmen == "gray") p.rahmen = ProfilRahmen::Grau;
         else if (rahmen == "bronze") p.rahmen = ProfilRahmen::Bronze;
         else if (rahmen == "silver") p.rahmen = ProfilRahmen::Silber;
         else if (rahmen == "gold") p.rahmen = ProfilRahmen::Gold;
@@ -524,7 +524,7 @@ void leseFortschritt(const toml::table& datei, Werte& werte, std::vector<std::st
     const std::string d = DATEIEN[6];
     FortschrittWerte& f = werte.fortschritt;
     f.geladen = true;
-    pruefeAbschnitte(datei, d, {"player_level", "weapon_level", "unlocks", "charm_crosshair", "skins_player_level",
+    pruefeAbschnitte(datei, d, {"player_level", "weapon_level", "unlocks", "charms", "skins_player_level",
                                 "camos", "trophies", "profile", "challenges", "daily", "weekly"},
                      fehler);
     leseSpielerLevel(datei, d, f, fehler);

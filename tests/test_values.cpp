@@ -111,7 +111,7 @@ TEST_CASE("Werte: Tippfehler in einem Namen wird gemeldet") {
     std::string fehler;
     CHECK_FALSE(d.lade(&fehler).has_value());
     CHECK(fehler.find("\"schadn\"") != std::string::npos);  // der falsche Name wird genannt
-    CHECK(fehler.find("\"schaden\"") != std::string::npos); // und der fehlende richtige
+    CHECK(fehler.find("\"damage\"") != std::string::npos); // und der fehlende richtige
     CHECK(fehler.find("weapons.toml") != std::string::npos);
 }
 

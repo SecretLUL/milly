@@ -287,8 +287,8 @@ bool KontoSpeicher::schreibeKontoDatei(const std::string& kontoId, const KontoDa
     aus << "name = \"" << k.anzeigeName << "\"\n";
     aus << "created = " << k.erstellt << "\n";
     aus << "password_rounds = " << k.runden << "\n";
-    aus << "passwort_salt = \"" << alsHex(k.salt.data(), k.salt.size()) << "\"\n";
-    aus << "passwort_hash = \"" << alsHex(k.hash.data(), k.hash.size()) << "\"\n";
+    aus << "password_salt = \"" << alsHex(k.salt.data(), k.salt.size()) << "\"\n";
+    aus << "password_hash = \"" << alsHex(k.hash.data(), k.hash.size()) << "\"\n";
     return schreibeDateiAtomar((std::filesystem::path(kontoOrdner(kontoId)) / "konto.toml").string(), aus.str());
 }
 

@@ -1,7 +1,7 @@
 # Enemy & boss tuning values (live-reloaded on save).
 
 [soldier]
-gesundheit = 100
+health = 100
 walk_speed = 2.2
 run_speed = 4.2
 
@@ -30,14 +30,14 @@ xp_headshot    = 50
 
 # ---
 [dummy]
-gesundheit      = 100
+health      = 100
 armor_factor   = 0.5
 reappear_delay = 2.0
 
 # ---
 
 [rusher]
-gesundheit     = 80
+health     = 80
 walk_speed     = 2.6
 run_speed     = 5.5
 damage        = 7
@@ -49,7 +49,7 @@ hit_far   = 0.08
 xp_kill        = 100
 
 [heavy]
-gesundheit       = 200
+health       = 200
 helmet             = 100
 armor_factor    = 0.5
 walk_speed       = 1.8
@@ -65,7 +65,7 @@ xp_kill          = 250
 # ---
 
 [juggernaut]
-gesundheit        = 2000
+health        = 2000
 helmet              = 480
 armor_factor     = 0.30
 limb_factor    = 0.50
@@ -87,7 +87,7 @@ footstep_hearing_range = 55.0
 xp_kill           = 1000
 
 [infiltrator]
-gesundheit            = 70
+health            = 70
 walk_speed            = 3.0
 run_speed            = 6.4
 damage               = 6
@@ -113,7 +113,7 @@ zig_interval            = 0.75
 xp_kill               = 200
 
 [grenadier]
-gesundheit     = 110
+health     = 110
 walk_speed     = 2.0
 run_speed     = 4.0
 damage        = 85
@@ -123,13 +123,13 @@ gravity    = 9.8
 aim_time        = 0.8
 break_duration          = 3.2
 range_min = 9.0
-reichweite_max = 42.0
+range_max = 42.0
 spread       = 2.1
 no_sight_max = 7.0
 xp_kill        = 250
 
 [sniper]
-gesundheit         = 90
+health         = 90
 walk_speed         = 2.0
 run_speed         = 4.8
 sight_range         = 95.0
@@ -148,7 +148,7 @@ penetration_thickness  = 1.65
 xp_kill            = 300
 
 [bomber]
-gesundheit     = 85
+health     = 85
 walk_speed     = 3.2
 run_speed     = 6.2
 damage        = 230
@@ -162,7 +162,7 @@ scream_interval   = 3.2
 xp_kill        = 220
 
 [shieldbearer]
-gesundheit       = 160
+health       = 160
 window          = 90
 walk_speed       = 1.65
 turn_speed       = 115
@@ -183,7 +183,7 @@ xp_kill          = 300
 # --- Boss-Offensive Phase 1 (28.11.2026): Pyromane, Phantom, Techniker ---
 
 [pyro]
-gesundheit               = 1000
+health               = 1000
 armor_factor            = 0.75
 explosion_factor         = 0.70
 walk_speed               = 1.9
@@ -217,7 +217,7 @@ reserve_range       = 26.0
 xp_kill                  = 850
 
 [phantom]
-gesundheit              = 350
+health              = 350
 walk_speed              = 3.4
 run_speed              = 6.2
 turn_speed              = 420
@@ -235,7 +235,7 @@ teleport_cooldown    = 11.0
 teleport_behind_distance = 1.75
 smoke_duration             = 6.5
 smoke_radius            = 4.0
-betaebung_dauer         = 0.50
+stun_duration         = 0.50
 katana_windup         = 0.32
 katana_duration            = 0.65
 katana_damage          = 135
@@ -244,7 +244,7 @@ katana_cooldown            = 1.6
 xp_kill                 = 900
 
 [technician]
-gesundheit               = 850
+health               = 850
 walk_speed               = 2.1
 run_speed               = 3.8
 turn_speed               = 240
@@ -299,7 +299,7 @@ hearing_sprint    = 15
 hearing_walk     = 6
 hearing_crouch   = 2
 hearing_explosion = 80
-suchradius          = 20
+search_radius          = 20
 contact_delay        = 60
 light_range    = 10
 light_angle        = 12
@@ -339,7 +339,7 @@ reload_buff_factor = 0.80
 
 # --- Phase 2: BIG BOSS „Kommandant VEX“ (erscheint alle 10 Waves als eigene Endboss-Welle) ---
 [commander_vex]
-gesundheit                = 17000
+health                = 17000
 armor_factor             = 0.65
 limb_factor            = 0.80
 explosion_factor          = 0.70
@@ -367,9 +367,9 @@ laser_windup             = 1.4
 laser_damage             = 55.0
 laser_cooldown         = 16.0
 laser_range          = 60.0
-moerser_abklingzeit       = 20.0
-moerser_anzahl            = 3
-moerser_vorlauf           = 2.0
+mortar_cooldown       = 20.0
+mortar_count            = 3
+mortar_windup           = 2.0
 mortar_radius            = 5.5
 mortar_damage           = 55.0
 flare_cooldown        = 30.0

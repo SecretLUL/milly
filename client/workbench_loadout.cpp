@@ -748,7 +748,7 @@ void zeichnePerksSpalte(WerkbankKontext& ctx, ImDrawList* dl, float col3X, float
             const float textX = ka.x + symFeld + 22.0f * m;
             const float rechtsRand = kb.x - 36.0f * m;
             const float textB = std::max(60.0f * m, rechtsRand - textX);
-            static const char* const PLATZ_GROSS[PERK_PLAETZE] = {"TEMPO", "AUSRÜSTUNG", "ÜBERLEBEN"};
+            static const char* const PLATZ_GROSS[PERK_PLAETZE] = {"TEMPO", "EQUIPMENT", "SURVIVAL"};
             std::string kopf = std::to_string(i + 1) + " · " + Tw(PLATZ_GROSS[i]);
             if (aktivPerk) kopf += " — " + Tw(aktivPerk->name);
             else kopf += std::string(" — ") + T("workbench.no_perk_selected", "No perk selected");

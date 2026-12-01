@@ -650,7 +650,7 @@ void zeichneKompass(const HudFrame& f, float& oben) {
     };
     DrawRectangleRec(Rectangle{kx, oben, kb, kh}, Color{10, 14, 19, 120});
     DrawRectangleRec(Rectangle{kx, oben + kh - std::max(1.0f, f.m), kb, std::max(1.0f, f.m)}, Color{255, 255, 255, 60});
-    static const char* const NAMEN[8] = {"N", "NO", "O", "SO", "S", "SW", "W", "NW"};
+    static const char* const NAMEN[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     for (int g = 0; g < 360; g += 15) {
         const float d = versatz(static_cast<float>(g));
         if (std::abs(d) > 0.5f * gradBreite) continue;

@@ -175,12 +175,12 @@ TEST_CASE("Werkbank Kategorie-Kuerzel: alle 8 Kategorien und alle 16 Waffen lief
     CHECK(KATEGORIE_ANZAHL == 8);
     CHECK(std::string(kategorieKurzName(WaffenKategorie::Sturmgewehre)) == "AR");
     CHECK(std::string(kategorieKurzName(WaffenKategorie::Maschinenpistolen)) == "SMG");
-    CHECK(std::string(kategorieKurzName(WaffenKategorie::Schrotflinten)) == "SCHROT");
+    CHECK(std::string(kategorieKurzName(WaffenKategorie::Schrotflinten)) == "SHOTGUN");
     CHECK(std::string(kategorieKurzName(WaffenKategorie::Dmr)) == "DMR");
     CHECK(std::string(kategorieKurzName(WaffenKategorie::Scharfschuetzengewehre)) == "SNIPER");
     CHECK(std::string(kategorieKurzName(WaffenKategorie::Lmgs)) == "LMG");
-    CHECK(std::string(kategorieKurzName(WaffenKategorie::Pistolen)) == "PISTOLE");
-    CHECK(std::string(kategorieKurzName(WaffenKategorie::Spezialwaffen)) == "SPEZIAL");
+    CHECK(std::string(kategorieKurzName(WaffenKategorie::Pistolen)) == "PISTOL");
+    CHECK(std::string(kategorieKurzName(WaffenKategorie::Spezialwaffen)) == "SPECIAL");
 
     // Alle 16 Waffen muessen ein gueltiges, nicht-leeres Kuerzel liefern.
     CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Sturmgewehr)) == "AR");
@@ -188,17 +188,17 @@ TEST_CASE("Werkbank Kategorie-Kuerzel: alle 8 Kategorien und alle 16 Waffen lief
     CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Mp)) == "SMG");
     CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::P90)) == "SMG");
     CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Vector)) == "SMG");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Schrotflinte)) == "SCHROT");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Aa12)) == "SCHROT");
+    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Schrotflinte)) == "SHOTGUN");
+    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Aa12)) == "SHOTGUN");
     CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Dmr)) == "DMR");
     CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Scharfschuetze)) == "SNIPER");
     CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Lmg)) == "LMG");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Pistole)) == "PISTOLE");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Deagle)) == "PISTOLE");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Revolver)) == "PISTOLE");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Granatwerfer)) == "SPEZIAL");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Armbrust)) == "SPEZIAL");
-    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Rpg)) == "SPEZIAL");
+    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Pistole)) == "PISTOL");
+    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Deagle)) == "PISTOL");
+    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Revolver)) == "PISTOL");
+    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Granatwerfer)) == "SPECIAL");
+    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Armbrust)) == "SPECIAL");
+    CHECK(std::string(waffenKategorieKurzName(WaffenKlasse::Rpg)) == "SPECIAL");
 
     for (int i = 0; i < WAFFEN_ANZAHL; ++i) {
         const WaffenKlasse k = static_cast<WaffenKlasse>(i);
@@ -234,7 +234,7 @@ TEST_CASE("KillstreakArt: Metadaten, Loadout-Standardwerte, Serialisierung, buil
     CHECK(std::string(moerser.kennung) == "mortar");
     CHECK(std::string(overdrive.kennung) == "overdrive");
     CHECK(std::string(uav.symbol) == "streak_uav");
-    CHECK(std::string(moerser.symbol) == "streak_moerser");
+    CHECK(std::string(moerser.symbol) == "streak_mortar");
     CHECK(std::string(overdrive.symbol) == "streak_overdrive");
     CHECK(killstreakAusKennung("uav") == KillstreakArt::Uav);
     CHECK(killstreakAusKennung("mortar") == KillstreakArt::Moerserschlag);
@@ -253,12 +253,12 @@ TEST_CASE("KillstreakArt: Metadaten, Loadout-Standardwerte, Serialisierung, buil
     CHECK(altLoadout.killstreaks == STANDARD_KILLSTREAKS);
     CHECK(alsText(altLoadout) == "primary=smg;tactical=smoke;smg:optic=red_dot");
 
-    const Loadout vorM4 = loadoutAusText("optik=red_dot,tactical=smoke");
+    const Loadout vorM4 = loadoutAusText("optic=red_dot,tactical=smoke");
     CHECK(vorM4.killstreaks == STANDARD_KILLSTREAKS);
 
     const std::string altBautenToml =
-        "aktuell = \"primary=smg;smg:optic=holo\"\n"
-        "platz_1 = \"primary=lmg;perks=zaeh\"\n";
+        "current = \"primary=smg;smg:optic=holo\"\n"
+        "slot_1 = \"primary=lmg;perks=tough\"\n";
     const BauSpeicher altSpeicher = bauSpeicherAusText(altBautenToml, werte);
     CHECK(altSpeicher.aktuell.killstreaks == STANDARD_KILLSTREAKS);
     CHECK(altSpeicher.belegt[0]);
@@ -273,12 +273,12 @@ TEST_CASE("KillstreakArt: Metadaten, Loadout-Standardwerte, Serialisierung, buil
     CHECK(eigen.killstreaks[2] == KillstreakArt::Uav);
 
     const std::string eigenText = alsText(eigen);
-    CHECK(eigenText.find(";killstreaks=overdrive,moerser,uav") != std::string::npos);
+    CHECK(eigenText.find(";killstreaks=overdrive,mortar,uav") != std::string::npos);
     CHECK(loadoutAusText(eigenText) == eigen);
     CHECK(loadoutAusText(alsTextMitgenommen(eigen)) == eigen);
 
     // Standalone killstreaks=... CLI-String ohne Semikolon
-    const Loadout nurKs = loadoutAusText("killstreaks=moerser,overdrive,uav");
+    const Loadout nurKs = loadoutAusText("killstreaks=mortar,overdrive,uav");
     CHECK(nurKs.killstreaks[0] == KillstreakArt::Moerserschlag);
     CHECK(nurKs.killstreaks[1] == KillstreakArt::Overdrive);
     CHECK(nurKs.killstreaks[2] == KillstreakArt::Uav);

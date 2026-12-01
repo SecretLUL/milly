@@ -45,7 +45,7 @@ checkpoint_every  = 5
 bonus_xp           = 500
 
 [barrel]
-gesundheit          = 60
+health          = 60
 radius              = 8.5
 damage             = 180
 chain_delay = 0.25

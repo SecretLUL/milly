@@ -520,7 +520,7 @@ challenge = "kills"
 count  = 200
 
 [camos.camo_damascus]
-challenge = "spezialisten"
+challenge = "specialists"
 count  = 20
 
 [camos.camo_titanium]
@@ -536,7 +536,7 @@ challenge = "headshots"
 count  = 75
 
 [camos.camo_emerald]
-challenge = "spezialisten"
+challenge = "specialists"
 count  = 35
 
 [camos.camo_magma]
@@ -548,7 +548,7 @@ challenge = "streak"
 count  = 20
 
 [camos.camo_circuit]
-challenge = "spezialisten"
+challenge = "specialists"
 count  = 40
 
 [camos.camo_lightning]

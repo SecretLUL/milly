@@ -29,17 +29,9 @@ ZIEL = os.path.join(WURZEL, "assets", "icons")
 
 
 def symbol_datei(kennung):
-    """Dateiname zur Symbol-Kennung laut assets/icons/ids.toml (ohne Eintrag: Kennung als Dateiname)."""
-    try:
-        with open(os.path.join(ZIEL, "ids.toml"), encoding="utf-8") as f:
-            for zeile in f:
-                teile = zeile.split("=", 1)
-                if len(teile) == 2 and teile[0].strip() == kennung:
-                    return teile[1].strip().strip('"') + ".svg"
-    except OSError:
-        pass
+    """Map icon ID directly to its SVG filename in assets/icons/."""
     return kennung + ".svg"
-WAFFEN = ["assault_rifle", "mp", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced",
+WAFFEN = ["assault_rifle", "smg", "shotgun", "pistol", "sniper_rifle", "lmg", "grenade_launcher", "dmr", "assault_rifle_silenced",
           "deagle", "revolver", "aa12", "p90", "vector", "crossbow", "rpg", "flamethrower"]
 FARBE = "#20252c"
 HOEHE = 24.0   # Hoehe der Zeichenflaeche in SVG-Einheiten

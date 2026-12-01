@@ -8,7 +8,7 @@ namespace milly::werte_intern {
 namespace {
 
 void leseStuermer(const toml::table& datei, const std::string& d, StuermerWerte& s, std::vector<std::string>& fehler) {
-    Abschnitt a(datei, d, "rushers", fehler);
+    Abschnitt a(datei, d, "rusher", fehler);
     s.gesundheit = a.zahl("health", 1, 100000);
     s.laufTempo = a.zahl("walk_speed", 0, 20);
     s.rennTempo = a.zahl("run_speed", 0, 20);
@@ -109,7 +109,7 @@ void leseGrenadier(const toml::table& datei, const std::string& d, GrenadierWert
     gr.anlegen = a.zahl("aim_time", 0.05, 30);
     gr.pause = a.zahl("break_duration", 0.05, 600);
     gr.reichweiteMin = a.zahl("range_min", 0, 200);
-    gr.reichweiteMax = a.zahl("reichweite_max", 1, 300);
+    gr.reichweiteMax = a.zahl("range_max", 1, 300);
     gr.streuung = a.zahl("spread", 0, 20);
     gr.ohneSichtBis = a.zahl("no_sight_max", 0, 600);
     gr.xpKill = a.ganzzahl("xp_kill", 0, 1000000);
@@ -161,8 +161,8 @@ void leseBomber(const toml::table& datei, const std::string& d, BomberWerte& bm,
 
 void leseSchildtraeger(const toml::table& datei, const std::string& d, SchildtraegerWerte& st,
                        std::vector<std::string>& fehler) {
-    if (!datei.contains("shieldbearers")) return;
-    Abschnitt a(datei, d, "shieldbearers", fehler);
+    if (!datei.contains("shieldbearer")) return;
+    Abschnitt a(datei, d, "shieldbearer", fehler);
     st.gesundheit = a.zahl("health", 1, 100000);
     st.fenster = a.zahl("window", 1, 100000);
     st.laufTempo = a.zahl("walk_speed", 0, 20);
@@ -242,7 +242,7 @@ void lesePhantom(const toml::table& datei, const std::string& d, PhantomWerte& p
     ph.teleportHinterAbstand = a.zahl("teleport_behind_distance", 0.8, 8);
     ph.rauchDauer = a.zahl("smoke_duration", 0.5, 60);
     ph.rauchRadius = a.zahl("smoke_radius", 0.5, 20);
-    ph.betaebungDauer = a.zahl("betaebung_dauer", 0.05, 5);
+    ph.betaebungDauer = a.zahl("stun_duration", 0.05, 5);
     ph.katanaAusholen = a.zahl("katana_windup", 0.05, 5);
     ph.katanaDauer = a.zahl("katana_duration", 0.1, 5);
     ph.katanaSchaden = a.zahl("katana_damage", 0, 10000);
@@ -333,9 +333,9 @@ void leseKommandantVex(const toml::table& datei, const std::string& d, Kommandan
     kv.laserSchaden = a.zahl("laser_damage", 0, 10000);
     kv.laserAbklingzeit = a.zahl("laser_cooldown", 0.5, 120);
     kv.laserReichweite = a.zahl("laser_range", 2, 200);
-    kv.moerserAbklingzeit = a.zahl("moerser_abklingzeit", 0.5, 120);
-    kv.moerserAnzahl = a.ganzzahl("moerser_anzahl", 1, 12);
-    kv.moerserVorlauf = a.zahl("moerser_vorlauf", 0.2, 15);
+    kv.moerserAbklingzeit = a.zahl("mortar_cooldown", 0.5, 120);
+    kv.moerserAnzahl = a.ganzzahl("mortar_count", 1, 12);
+    kv.moerserVorlauf = a.zahl("mortar_windup", 0.2, 15);
     kv.moerserRadius = a.zahl("mortar_radius", 0.5, 30);
     kv.moerserSchaden = a.zahl("mortar_damage", 0, 10000);
     kv.fackelAbklingzeit = a.zahl("flare_cooldown", 0.5, 120);
@@ -396,7 +396,7 @@ void leseWahrnehmung(const toml::table& datei, const std::string& d, Wahrnehmung
     w.hoerweiteGehen = a.zahl("hearing_walk", 0, 1000);
     w.hoerweiteGeduckt = a.zahl("hearing_crouch", 0, 1000);
     w.hoerweiteExplosion = a.zahl("hearing_explosion", 0, 1000);
-    w.suchradius = a.zahl("suchradius", 1, 200);
+    w.suchradius = a.zahl("search_radius", 1, 200);
     w.kontaktNach = a.zahl("contact_delay", 1, 6000);
     w.lampeReichweite = a.zahl("light_range", 0, 100);
     w.lampeWinkel = a.zahl("light_angle", 0, 90);
@@ -488,8 +488,8 @@ void leseSoldat(const toml::table& datei, const std::string& d, SoldatWerte& g, 
 void leseGegner(const toml::table& datei, Werte& werte, std::vector<std::string>& fehler) {
     const std::string d = DATEIEN[2];
     pruefeAbschnitte(datei, d,
-                     {"soldier", "dummy", "rushers", "heavy", "juggernaut", "infiltrator", "grenadier", "sniper",
-                      "bomber", "shieldbearers", "pyro", "phantom", "technician", "commander_vex",
+                     {"soldier", "dummy", "rusher", "heavy", "juggernaut", "infiltrator", "grenadier", "sniper",
+                      "bomber", "shieldbearer", "pyro", "phantom", "technician", "commander_vex",
                       "perception", "behavior", "enemy_grenade", "loot"},
                      fehler);
     leseStuermer(datei, d, werte.stuermer, fehler);

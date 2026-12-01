@@ -167,32 +167,32 @@ TEST_CASE("Profil-Katalog: Fehler in [profil] werden beim Laden abgewiesen, ohne
     REQUIRE_MESSAGE(lade(fo, &fehler).has_value(), fehler);
 
     const char* const SCHLECHT[] = {
-        "[profil.test_a]\nart = \"hut\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\n",                        // Art unbekannt
-        "[profil.test_a]\nart = \"banner\"\nname = \"X\"\nbedingung = \"free\"\n",                               // nr fehlt
-        "[profil.test_a]\nart = \"banner\"\nnr = 1\nname = \"X\"\nbedingung = \"free\"\n",                       // nr doppelt
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nbedingung = \"free\"\n",                                   // name fehlt
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"kills\"\n",                    // anzahl fehlt
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"zauberei\"\n",                 // Bedingung unbekannt
-        "[profil.test_a]\nart = \"accessory\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\n",                 // slot fehlt
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\nslot = \"head\"\n",    // slot nur bei Accessoires
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\nmuster = \"nix\"\n",   // Muster unbekannt
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"boss_kill\"\nanzahl = 1\ngegner = \"soldier\"\n", // kein Boss
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"medal\"\nanzahl = 1\n",     // Medaille fehlt
-        "[profil.test_a]\nart = \"picture\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\n",                       // weder Symbol noch Datei
-        "[profil.test_a]\nart = \"picture\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\nsymbol = \"xp\"\nfarbe = \"rot\"\n", // Farbe unlesbar
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\nunsinn = 1\n",         // unbekannter Name
-        "[profil.Test-A]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\n",                     // Kennung mit falschen Zeichen
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\nersetzt_helm = true\n", // nur Kopf-Accessoires
+        "[profile.test_a]\ntype = \"hut\"\norder = 200\nname = \"X\"\ncondition = \"free\"\n",                        // Art unbekannt
+        "[profile.test_a]\ntype = \"banner\"\nname = \"X\"\ncondition = \"free\"\n",                               // nr fehlt
+        "[profile.test_a]\ntype = \"banner\"\norder = 1\nname = \"X\"\ncondition = \"free\"\n",                       // nr doppelt
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\ncondition = \"free\"\n",                                   // name fehlt
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"kills\"\n",                    // anzahl fehlt
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"zauberei\"\n",                 // Bedingung unbekannt
+        "[profile.test_a]\ntype = \"accessory\"\norder = 200\nname = \"X\"\ncondition = \"free\"\n",                 // slot fehlt
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nslot = \"head\"\n",    // slot nur bei Accessoires
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\npattern = \"nix\"\n",   // Muster unbekannt
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"boss_kill\"\ncount = 1\nenemy = \"soldier\"\n", // kein Boss
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"medal\"\ncount = 1\n",     // Medaille fehlt
+        "[profile.test_a]\ntype = \"picture\"\norder = 200\nname = \"X\"\ncondition = \"free\"\n",                       // weder Symbol noch Datei
+        "[profile.test_a]\ntype = \"picture\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nicon = \"xp\"\ncolor = \"red\"\n", // Farbe unlesbar
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nunsinn = 1\n",         // unbekannter Name
+        "[profile.Test-A]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\n",                     // Kennung mit falschen Zeichen
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nreplaces_helmet = true\n", // nur Kopf-Accessoires
     };
     for (const char* zusatz : SCHLECHT) {
         CAPTURE(zusatz);
         fehler.clear();
         CHECK_FALSE(lade(fo + "\n" + zusatz, &fehler).has_value());
-        CHECK(fehler.find("profil") != std::string::npos);
+        CHECK(fehler.find("profile") != std::string::npos);
     }
     // Ein gültiges zusätzliches Teil wird übernommen.
     fehler.clear();
-    const auto mehr = lade(fo + "\n[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"Test\"\nbedingung = \"kills\"\nanzahl = 7\n", &fehler);
+    const auto mehr = lade(fo + "\n[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"Test\"\ncondition = \"kills\"\ncount = 7\n", &fehler);
     REQUIRE_MESSAGE(mehr.has_value(), fehler);
     const ProfilTeilWerte* neu = findeProfilTeil(*mehr, "test_a");
     REQUIRE(neu != nullptr);
@@ -247,22 +247,22 @@ TEST_CASE("Profil-Katalog: gleich viele weibliche wie männliche Skins, mindeste
         return ladeWerteAusText(sp, wa, ge, at, fehler, &we, &pe, &fortschritt);
     };
     const char* const SCHLECHT[] = {
-        "[profil.test_a]\nart = \"banner\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\nfigur = \"female\"\n",       // nur bei Skins
-        "[profil.test_a]\nart = \"skin\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\nfigur = \"riese\"\n",            // Figur unbekannt
-        "[profil.test_a]\nart = \"skin\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\nhaar = \"#FF00FF\"\n",           // haar ohne weiblich
-        "[profil.test_a]\nart = \"skin\"\nnr = 200\nname = \"X\"\nbedingung = \"free\"\nfigur = \"female\"\nhaar = \"lila\"\n", // Farbe unlesbar
+        "[profile.test_a]\ntype = \"banner\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nbody = \"female\"\n",       // nur bei Skins
+        "[profile.test_a]\ntype = \"skin\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nbody = \"giant\"\n",            // Figur unbekannt
+        "[profile.test_a]\ntype = \"skin\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nhair = \"#FF00FF\"\n",           // haar ohne weiblich
+        "[profile.test_a]\ntype = \"skin\"\norder = 200\nname = \"X\"\ncondition = \"free\"\nbody = \"female\"\nhair = \"purple\"\n", // Farbe unlesbar
     };
     std::string fehler;
     for (const char* zusatz : SCHLECHT) {
         CAPTURE(zusatz);
         fehler.clear();
         CHECK_FALSE(lade(fo + "\n" + zusatz, &fehler).has_value());
-        CHECK(fehler.find("profil") != std::string::npos);
+        CHECK(fehler.find("profile") != std::string::npos);
     }
     fehler.clear();
-    const auto mehr = lade(fo + "\n[profil.test_a]\nart = \"skin\"\nnr = 200\nname = \"Test\"\nbedingung = \"free\"\nfigur = \"female\"\n"
-                                "haar = \"#12AB34\"\n[profil.test_b]\nart = \"skin\"\nnr = 201\nname = \"Test2\"\nbedingung = \"free\"\n"
-                                "figur = \"maennlich\"\n",
+    const auto mehr = lade(fo + "\n[profile.test_a]\ntype = \"skin\"\norder = 200\nname = \"Test\"\ncondition = \"free\"\nbody = \"female\"\n"
+                                "hair = \"#12AB34\"\n[profile.test_b]\ntype = \"skin\"\norder = 201\nname = \"Test2\"\ncondition = \"free\"\n"
+                                "body = \"male\"\n",
                            &fehler);
     REQUIRE_MESSAGE(mehr.has_value(), fehler);
     const ProfilTeilWerte* frau = findeProfilTeil(*mehr, "test_a");
@@ -459,7 +459,7 @@ TEST_CASE("Profil-Aussehen: Text hin und zurück, in builds.toml gespeichert, al
     CHECK(aussehenAusText(alsText(a)) == a);
     CHECK(alsText(a).find(' ') == std::string::npos);
     // Unlesbares, unbekannte Namen und Kennungen mit fremden Zeichen fallen weg.
-    const Aussehen wirr = aussehenAusText("skin=skin_wald,quatsch=1,kopf=Böse\"Zeichen,bild,banner=banner_gold#x,ruecken=ruecken_teddy");
+    const Aussehen wirr = aussehenAusText("skin=skin_forest,quatsch=1,head=Böse\"Zeichen,picture,banner=banner_gold#x,back=back_teddy");
     CHECK(wirr.skin == "skin_forest");
     CHECK(wirr.kopf.empty());
     CHECK(wirr.bild.empty());
@@ -473,7 +473,7 @@ TEST_CASE("Profil-Aussehen: Text hin und zurück, in builds.toml gespeichert, al
     CHECK(ohneAussehen.find("appearance") == std::string::npos); // Standard-Aussehen: Datei wie vor der Einführung
     speicher.aussehen = a;
     const std::string mitAussehen = alsText(speicher);
-    CHECK(mitAussehen.find("aussehen = \"") != std::string::npos);
+    CHECK(mitAussehen.find("appearance = \"") != std::string::npos);
     const BauSpeicher gelesen = bauSpeicherAusText(mitAussehen, w);
     CHECK(gelesen.aussehen == a);
     CHECK(gelesen.aktuell == speicher.aktuell);

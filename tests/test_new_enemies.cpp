@@ -1311,7 +1311,7 @@ TEST_CASE("Schildtraeger (Breacher): Schild-Block, Sichtfenster -> Kopfschuss, B
         CHECK(gegner(spiel, nr).gesundheit == doctest::Approx(hpStart)); // normale Kugel komplett geblockt!
 
         // Mit panzerbrechender Munition (AP): reduzierter Schaden kommt durch die Schildplatte.
-        Bau apBau = bauAusText("munition=panzerbrechend");
+        Bau apBau = bauAusText("ammo=armor_piercing");
         bereinige(apBau, *werte);
         REQUIRE_FALSE(apBau.leer());
         Spiel apSpiel(freieFlaeche(), werte, 32, apBau);
@@ -1528,7 +1528,7 @@ TEST_CASE("Integration: Armbrust-Bolzen gegen Schildtraeger (Block, AP-Fenster-D
 
     auto schiesseArmbrustAuf = [&](const std::string& munition, float zielY, bool& schildTreffer, bool& fensterBruch,
                                    float& hpNachher, float& schildOffenNachher, bool& fensterNachher) {
-        Loadout lo = loadoutAusText("sekundaer=armbrust" + (munition.empty() ? "" : (";armbrust:munition=" + munition)));
+        Loadout lo = loadoutAusText("secondary=crossbow" + (munition.empty() ? "" : (";crossbow:ammo=" + munition)));
         REQUIRE(bereinige(lo, *werte) == 0);
         Spiel spiel(freieFlaeche(), werte, 77, lo);
         spiel.stoppeWellen();
@@ -1611,17 +1611,17 @@ TEST_CASE("Sniper-Upgrade: Schaden 75 und neue TOML-Werte werden sauber geladen 
     const std::string attachments = liesDatei("attachments.toml");
     {
         std::string schlecht = gegnerText;
-        const auto pos = schlecht.find("durchschlag_faktor");
+        const auto pos = schlecht.find("penetration_factor");
         REQUIRE(pos != std::string::npos);
         const auto ende = schlecht.find('\n', pos);
-        schlecht.replace(pos, ende - pos, "durchschlag_faktor = 1.5");
+        schlecht.replace(pos, ende - pos, "penetration_factor = 1.5");
         std::string fehler;
         CHECK_FALSE(ladeWerteAusText(spieler, waffen, schlecht, attachments, &fehler).has_value());
-        CHECK(fehler.find("durchschlag_faktor") != std::string::npos);
+        CHECK(fehler.find("penetration_factor") != std::string::npos);
     }
     {
         std::string ohneNeu = gegnerText;
-        for (const char* schluessel : {"eck_halt", "durchschlag_faktor", "durchschlag_dicke"}) {
+        for (const char* schluessel : {"corner_hold", "penetration_factor", "penetration_thickness"}) {
             const auto pos = ohneNeu.find(schluessel);
             if (pos != std::string::npos) {
                 const auto ende = ohneNeu.find('\n', pos);

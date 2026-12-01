@@ -218,7 +218,7 @@ TEST_CASE("Konto: Validierung, Registrierung, Login, Token, Rate-Limit und Anti-
         (void)speicher.anmelden("Ammar", "Falsch12345", "9.9.9.9", nullptr, nullptr, &fehler);
     }
     CHECK_FALSE(speicher.anmelden("Ammar", "StarkesPasswort1!", "9.9.9.9", nullptr, nullptr, &fehler));
-    CHECK(fehler.find("Zu viele") != std::string::npos);
+    CHECK(fehler.find("Too many") != std::string::npos);
 }
 
 TEST_CASE("Konto-API & Multi-Raum-Server: Paralleles Online-Solo + Koop, Ticket-Pflicht & Server-Fortschritt") {

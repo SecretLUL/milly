@@ -120,9 +120,9 @@ TEST_CASE("Serien: Doppel-, Dreifach-, Vierfach-Kill, Rampage und Unaufhaltsam, 
             summeBonus += erwartetXp[kills];
         }
     }
-    CHECK(std::string(serienName(2)) == "Doppel-Kill");
+    CHECK(std::string(serienName(2)) == "Double Kill");
     CHECK(std::string(serienName(5)) == "Rampage");
-    CHECK(std::string(serienName(7)) == "Unaufhaltsam");
+    CHECK(std::string(serienName(7)) == "Unstoppable");
     CHECK(spiel.zustand().anzeige.besteSerie == 7);
     // Gesamt-XP: sieben Kills plus die Bonus-XP der Serien (keine Medaille dabei).
     CHECK(spiel.zustand().anzeige.xpGesamt == 7 * werte->soldat.xpKill + summeBonus);
@@ -535,10 +535,10 @@ TEST_CASE("Tor-Ansage (M5d, Schritt 16.2): Richtung eines Tors und sein Name") {
     CHECK(himmelsrichtung({65.0f, 0.0f, 19.0f}) == 1);
     CHECK(himmelsrichtung({-5.0f, 0.0f, 50.0f}) == 2);
     CHECK(himmelsrichtung({-65.0f, 0.0f, 6.0f}) == 3);
-    CHECK(std::string(torName(0)) == "Nordtor");
-    CHECK(std::string(torName(1)) == "Osttor");
-    CHECK(std::string(torName(2)) == "Südtor");
-    CHECK(std::string(torName(3)) == "Westtor");
+    CHECK(std::string(torName(0)) == "North Gate");
+    CHECK(std::string(torName(1)) == "East Gate");
+    CHECK(std::string(torName(2)) == "South Gate");
+    CHECK(std::string(torName(3)) == "West Gate");
     CHECK(std::string(torName(-1)).empty());
     // Die vier Eingänge des Industriegeländes liegen in vier verschiedenen Richtungen.
     const Karte gelaende = baueIndustriegelaende();

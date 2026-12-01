@@ -50,7 +50,7 @@ TEST_CASE("Koop-Loadout im Netz: nur die mitgenommenen Waffen, die Primaerwaffe 
     MESSAGE("Loadout-Text: alle Waffen " << voll.size() << " Zeichen, nur mitgenommene " << netz.size() << " Zeichen");
     CHECK(voll.size() > 1024);  // so lang kann ein Loadout werden: Beitritt (1024) und Lobby (512) schnitten es ab
     CHECK(netz.size() <= 1024); // Beitritt/Loadout-Wechsel: Der Server bekommt alle mitgenommenen Waffen ganz
-    CHECK(netz.find("sturmgewehr_leise:") < netz.find("pistol:")); // die Waffe in der Hand steht vorn
+    CHECK(netz.find("assault_rifle_silenced:") < netz.find("pistol:")); // die Waffe in der Hand steht vorn
 
     const Loadout zurueck = loadoutAusText(netz);
     CHECK(zurueck.primaer == l.primaer);
@@ -79,14 +79,14 @@ TEST_CASE("Koop-Loadout im Netz: nur die mitgenommenen Waffen, die Primaerwaffe 
     // Ein gewöhnliches Loadout (Ammars Bauten vom 25.11.2026 plus SKS und AS VAL mit Skin) passt ganz hinein.
     Loadout ueblich = loadoutAusText(
         "primary=assault_rifle_leise;perks=schnelle_haende,munitionsgurt,zaeh;"
-        "assault_rifle:optic=red_dot,muendung=feuerdaempfer,unterlauf=vertikalgriff,magazin=magazin_erweitert,griff=griffband,"
-        "kosmetik=camo_tiger,anhaenger=anhaenger;smg:optic=red_dot,muendung=kompensator,unterlauf=vertikalgriff,"
-        "magazin=magazin_erweitert,griff=griffband,seitenschiene=laser,kosmetik=camo_gold,anhaenger=anhaenger;"
-        "shotgun:griff=griffband,anhaenger=anhaenger_marke;pistol:magazin=magazin_erweitert,griff=griffband,"
-        "seitenschiene=laser,anhaenger=anhaenger_marke;sniper_rifle:muzzle=muendungsbremse,magazin=magazin_erweitert,"
-        "griff=griffband,anhaenger=anhaenger_marke;dmr:optic=zf_4x,kosmetik=camo_gold,anhaenger=anhaenger;"
-        "sturmgewehr_leise:optic=red_dot,magazin=magazin_erweitert,seitenschiene=laser,kosmetik=camo_magma,"
-        "anhaenger=anhaenger_marke");
+        "assault_rifle:optic=red_dot,muzzle=flash_hider,underbarrel=vertical_grip,magazine=mag_extended,grip=grip_tape,"
+        "cosmetic=camo_tiger,charm=charm_crosshair;smg:optic=red_dot,muzzle=compensator,underbarrel=vertical_grip,"
+        "magazine=mag_extended,grip=grip_tape,side_rail=laser,cosmetic=camo_gold,charm=charm_crosshair;"
+        "shotgun:grip=grip_tape,charm=charm_dogtag;pistol:magazine=mag_extended,grip=grip_tape,"
+        "side_rail=laser,charm=charm_dogtag;sniper_rifle:muzzle=muzzle_brake,magazine=mag_extended,"
+        "grip=grip_tape,charm=charm_dogtag;dmr:optic=scope_4x,cosmetic=camo_gold,charm=charm_crosshair;"
+        "assault_rifle_silenced:optic=red_dot,magazine=mag_extended,side_rail=laser,cosmetic=camo_magma,"
+        "charm=charm_dogtag");
     bereinige(ueblich, werte);
     MESSAGE("Gewöhnliches Loadout: alle Waffen " << alsText(ueblich).size() << " Zeichen, nur mitgenommene "
                                                  << alsTextMitgenommen(ueblich).size() << " Zeichen");
@@ -991,7 +991,7 @@ TEST_CASE("Koop-Protokoll (M5d): Status-Abfrage und Lobby mit ganzem Loadout pac
     const auto frage = packeStatusAnfrage();
     CHECK(entpackeStatusAnfrage(frage.data(), frage.size()));
     // Ein anderes Paket ist keine Status-Abfrage.
-    const auto anderes = packeLoadoutUpdate("primary=mp");
+    const auto anderes = packeLoadoutUpdate("primary=smg");
     CHECK(!entpackeStatusAnfrage(anderes.data(), anderes.size()));
 
     PaketStatusAntwort a;
@@ -1117,7 +1117,7 @@ TEST_CASE("Koop-Netzwerk (M5d): Server-Status und Ping ohne Beitritt, ein stumme
         }
         if (!lobbyMitLoadout) {
             // Ein neues Loadout melden: Der Server schickt die Lobby dann noch einmal.
-            c0.sende(packeLoadoutUpdate("primary=mp"), true);
+            c0.sende(packeLoadoutUpdate("primary=smg"), true);
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     }

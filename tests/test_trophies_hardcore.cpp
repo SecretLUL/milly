@@ -125,8 +125,8 @@ TEST_CASE("Trophaeen: Alle 5 Trophaeen-Anhaenger schalten gezielt frei und bleib
 
     // Speichern und Laden (Roundtrip)
     const std::string text = alsText(f);
-    CHECK(text.find("trophaeen_frei") != std::string::npos);
-    CHECK(text.find("trophaeen_stand") != std::string::npos);
+    CHECK(text.find("trophies_unlocked") != std::string::npos);
+    CHECK(text.find("trophy_progress") != std::string::npos);
 
     Fortschritt geladen;
     std::string fehler;
@@ -140,14 +140,14 @@ TEST_CASE("Trophaeen: Alle 5 Trophaeen-Anhaenger schalten gezielt frei und bleib
     // Abwärtskompatibilität: Alt-Spielstand mit entfernten Prestige-Feldern wird sauber geladen & bereinigt
     const std::string altText =
         "version = 1\n"
-        "spieler_xp = 52443\n"
+        "player_xp = 52443\n"
         "prestige = 1\n"
         "prestige_tokens = 2\n"
         "dauerhaft_frei = ['waffe:mp']\n"
-        "neu = ['assault_rifle:trophaee_prestige_stern', 'smg:holo']\n"
-        "trophaeen_frei = ['trophaee_rotes_fass', 'trophaee_prestige_stern']\n"
-        "[trophaeen_stand]\n"
-        "trophaee_rotes_fass = 25\n"
+        "new = ['assault_rifle:trophaee_prestige_stern', 'smg:holo']\n"
+        "trophies_unlocked = ['trophy_red_barrel', 'trophaee_prestige_stern']\n"
+        "[trophy_progress]\n"
+        "trophy_red_barrel = 25\n"
         "trophaee_prestige_stern = 1\n";
     Fortschritt alt;
     REQUIRE(fortschrittAusText(altText, &alt, &fehler));
