@@ -1,0 +1,80 @@
+name: Release Assets (Windows & Linux)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release-Tag (z. B. v1.3.0), an den die Pakete hochgeladen werden"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  linux-release:
+    name: Linux Tarball (Milly-Linux-x86_64.tar.gz)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quellcode auschecken
+        uses: actions/checkout@v4
+
+      - name: System-Bibliotheken installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build libgl-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libcurl4-openssl-dev
+
+      - name: Linux-Release bauen & packen
+        run: |
+          ./tools/build_linux.sh release
+          ./tools/package_linux.sh output/Milly-Linux-x86_64.tar.gz
+
+      - name: Release-Tag bestimmen & hochladen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}"
+          gh release upload "$TAG" output/Milly-Linux-x86_64.tar.gz --clobber
+
+  windows-release:
+    name: Windows Installer (Milly_Setup.exe)
+    runs-on: windows-latest
+    steps:
+      - name: Quellcode auschecken
+        uses: actions/checkout@v4
+
+      - name: MSVC x64 Umgebung einrichten
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Windows-Release bauen
+        shell: cmd
+        run: |
+          cmake -S . -B build\release -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build\release
+
+      - name: Inno Setup 6 sicherstellen & Milly_Setup.exe bauen
+        shell: pwsh
+        run: |
+          choco upgrade innosetup -y --no-progress
+          $tag = "${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}"
+          $ver = $tag.TrimStart('v')
+          powershell -ExecutionPolicy Bypass -File tools\coop_package_build.ps1 `
+            -StandardServer '' `
+            -ZielOrdner output\Milly_Oeffentlich `
+            -ZipZiel output\Milly_Oeffentlich.zip
+          powershell -ExecutionPolicy Bypass -File tools\installer_build.ps1 `
+            -QuellOrdner output\Milly_Oeffentlich `
+            -Version $ver
+          if (-not (Test-Path output\Milly_Setup.exe)) { throw "output\Milly_Setup.exe fehlt!" }
+
+      - name: Milly_Setup.exe an Release hochladen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}"
+          gh release upload $tag output\Milly_Setup.exe --clobber
