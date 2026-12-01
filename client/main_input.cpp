@@ -88,75 +88,75 @@ std::uint32_t neuGedrueckteTasten(const Einstellungen& e, bool probe, UmschaltZu
 }
 
 // Umsehen: Die Maus wirkt sofort in jedem Bild, nicht erst im nächsten Takt; neu gedrückte Tasten merken.
-void Umsehen::aktualisiere() {
-    if (live && !overlayOffen()) {
+void aktualisiereUmsehen(AppZustand& a, double laufzeit) {
+    if (a.live && !a.overlayOffen()) {
         // Direkt nach dem Sperren des Mauszeigers (Start, Menü zu, Fenster wieder im
         // Vordergrund) springt der Zeiger einmal in die Fenstermitte. Diesen Sprung
         // nicht als Mausbewegung werten.
         if (!IsWindowFocused()) {
-            mausSperrBilder = 3;
-            umschalt.leere();
+            a.mausSperrBilder = 3;
+            a.umschalt.leere();
         }
-        if (istSpiel) {
-            const SpielerZustand& spUm = welt->zustand().spiel.spieler;
+        if (a.istSpiel) {
+            const SpielerZustand& spUm = a.welt->zustand().spiel.spieler;
             if (spUm.tot) {
-                umschalt.leere();
+                a.umschalt.leere();
             } else {
                 if (spUm.amBodenLiegt) {
-                    umschalt.ducken = false;
-                    umschalt.sprinten = false;
+                    a.umschalt.ducken = false;
+                    a.umschalt.sprinten = false;
                 }
                 if (spUm.messerAusgeruestet || spUm.moerserZielt) {
-                    umschalt.zielen = false;
+                    a.umschalt.zielen = false;
                 }
             }
         }
         const Vector2 maus = GetMouseDelta();
-        if (mausSperrBilder > 0) {
-            --mausSperrBilder;
+        if (a.mausSperrBilder > 0) {
+            --a.mausSperrBilder;
         } else {
-            float empfindlichkeit = MAUS_GRUNDWERT * einstellungen.mausEmpfindlichkeit;
-            if (istSpiel && welt->waffe()) {
-                const WaffenWerte& ww = *welt->waffe();
-                const float zielAnteil = welt->zustand().spiel.spieler.zielAnteil;
-                const float zoomFaktor = einstellungen.zoomFaktor(ww.zoom);
+            float empfindlichkeit = MAUS_GRUNDWERT * a.einstellungen.mausEmpfindlichkeit;
+            if (a.istSpiel && a.welt->waffe()) {
+                const WaffenWerte& ww = *a.welt->waffe();
+                const float zielAnteil = a.welt->zustand().spiel.spieler.zielAnteil;
+                const float zoomFaktor = a.einstellungen.zoomFaktor(ww.zoom);
                 if (ww.optik == OptikArt::Zielfernrohr || ww.optik == OptikArt::Waermebild) {
                     // Zoom-angepasste Empfindlichkeit (Brennweiten-Verhältnis tan(curFov/2) / tan(hipFov/2)).
                     const float ease = zielAnteil * zielAnteil * (3.0f - 2.0f * zielAnteil);
-                    const float basisFov = gradZuBogen(senkrechtesSichtfeld(einstellungen.sichtfeld, seitenverhaeltnis));
+                    const float basisFov = gradZuBogen(senkrechtesSichtfeld(a.einstellungen.sichtfeld, a.seitenverhaeltnis));
                     const float zoomJetzt = std::pow(std::clamp(ww.zielSichtfeld, 0.05f, 1.0f), ease);
                     const float curFov = std::clamp(basisFov * zoomJetzt, 0.03f, 2.9f);
                     const float fovSkala = std::tan(0.5f * curFov) / std::max(std::tan(0.5f * basisFov), 0.01f);
-                    const float zielGesamt = einstellungen.zielEmpfindlichkeit * zoomFaktor;
+                    const float zielGesamt = a.einstellungen.zielEmpfindlichkeit * zoomFaktor;
                     empfindlichkeit *= fovSkala * mische(1.0f, zielGesamt, ease);
                 } else {
-                    const float zielFaktor = ww.zielEmpfindlichkeit * einstellungen.zielEmpfindlichkeit * zoomFaktor;
+                    const float zielFaktor = ww.zielEmpfindlichkeit * a.einstellungen.zielEmpfindlichkeit * zoomFaktor;
                     empfindlichkeit *= mische(1.0f, zielFaktor, zielAnteil);
                 }
             }
-            const float yRichtung = einstellungen.mausUmkehren ? -1.0f : 1.0f;
-            liveGier -= maus.x * empfindlichkeit;
-            liveNeigung = std::clamp(liveNeigung - maus.y * empfindlichkeit * yRichtung, -MAX_NEIGUNG, MAX_NEIGUNG);
+            const float yRichtung = a.einstellungen.mausUmkehren ? -1.0f : 1.0f;
+            a.liveGier -= maus.x * empfindlichkeit;
+            a.liveNeigung = std::clamp(a.liveNeigung - maus.y * empfindlichkeit * yRichtung, -MAX_NEIGUNG, MAX_NEIGUNG);
         }
-        const std::uint32_t neuTasten = neuGedrueckteTasten(einstellungen, *szene == Szene::Probe, umschalt);
-        if ((neuTasten & TASTE_FEUERN) && !clickWinkelGemerkt) {
-            clickWinkelGemerkt = true;
-            clickGier = liveGier;
-            clickNeigung = liveNeigung;
+        const std::uint32_t neuTasten = neuGedrueckteTasten(a.einstellungen, *a.szene == Szene::Probe, a.umschalt);
+        if ((neuTasten & TASTE_FEUERN) && !a.clickWinkelGemerkt) {
+            a.clickWinkelGemerkt = true;
+            a.clickGier = a.liveGier;
+            a.clickNeigung = a.liveNeigung;
         }
-        tastenGemerkt |= neuTasten;
+        a.tastenGemerkt |= neuTasten;
 
-        if (laufzeit >= naechsteRohMausAbfrage) {
-            naechsteRohMausAbfrage = laufzeit + 0.25;
-            rohMaus = frageRoheMausAb(GetWindowHandle());
-            if (rohMaus.aktiv()) rohMausWarAktiv = true;
-            if (!rohMausGemeldet && rohMaus.aktiv()) {
-                rohMausGemeldet = true;
-                protokoll.zeile("Rohe Mausdaten: aktiv (Fenster-Bibliothek: ja, Windows: ja)");
+        if (laufzeit >= a.naechsteRohMausAbfrage) {
+            a.naechsteRohMausAbfrage = laufzeit + 0.25;
+            a.rohMaus = frageRoheMausAb(GetWindowHandle());
+            if (a.rohMaus.aktiv()) a.rohMausWarAktiv = true;
+            if (!a.rohMausGemeldet && a.rohMaus.aktiv()) {
+                a.rohMausGemeldet = true;
+                a.protokoll.zeile("Rohe Mausdaten: aktiv (Fenster-Bibliothek: ja, Windows: ja)");
             }
         }
     } else {
-        umschalt.leere();
+        a.umschalt.leere();
     }
 }
 

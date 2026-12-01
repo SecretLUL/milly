@@ -731,46 +731,48 @@ WenigGesundheit wenigGesundheit(const SpielerZustand& s) {
 }
 
 // Ton pro Bild (M5a/M5c/M5d): stumm im Hintergrund, Dämpfung, Raum-Hall, Umgebung und Musik.
-void TonBild::aktualisiere() {
-    ton.setzeStumm(live && einstellungen.stummImHintergrund && !IsWindowFocused());
+void aktualisiereTonBild(AppZustand& a, double bildzeit) {
+    Ton& ton = *a.ton;
+    ton.setzeStumm(a.live && a.einstellungen.stummImHintergrund && !IsWindowFocused());
     float ziel = 0.0f;
-    if (istSpiel && welt->spiel() && !overlayOffen()) {
+    if (a.istSpiel && a.welt->spiel() && !a.overlayOffen()) {
         SpielerZustand gesunderDummy;
         gesunderDummy.gesundheit = 100.0f;
         gesunderDummy.gesundheitMax = 100.0f;
-        const SpielZustand& szDaempf = welt->zustand().spiel;
+        const SpielZustand& szDaempf = a.welt->zustand().spiel;
         const SpielerZustand& daempfSp =
             szDaempf.spieler.ausgeblutet ? (szDaempf.zuschauer.aktiv ? szDaempf.zuschauer.spieler : gesunderDummy)
                                          : szDaempf.spieler;
         ziel = wenigGesundheit(daempfSp).daempfung;
     }
-    daempfungJetzt += (ziel - daempfungJetzt) * std::min(1.0f, GetFrameTime() * 3.0f);
-    ton.setzeDaempfung(daempfungJetzt);
-    daempfungHoechstens = std::max(daempfungHoechstens, daempfungJetzt);
+    a.daempfungJetzt += (ziel - a.daempfungJetzt) * std::min(1.0f, GetFrameTime() * 3.0f);
+    ton.setzeDaempfung(a.daempfungJetzt);
+    a.daempfungHoechstens = std::max(a.daempfungHoechstens, a.daempfungJetzt);
 
-    const float zielHall = o.testHall >= 0.0f
-                               ? o.testHall
-                               : (klangprobeOffen && klangprobeHall >= 0.0f
-                                      ? klangprobeHall
-                                      : (werkbankOffen ? 0.14f : raumHallAnteil(*szene, welt->bloecke(), bild.kamera.auge)));
-    if (o.testHall >= 0.0f || (klangprobeOffen && klangprobeHall >= 0.0f)) {
-        hallJetzt = zielHall;
+    const float zielHall =
+        a.o.testHall >= 0.0f
+            ? a.o.testHall
+            : (a.ui.klangprobeOffen && a.ui.klangprobeHall >= 0.0f
+                   ? a.ui.klangprobeHall
+                   : (a.wb.offen ? 0.14f : raumHallAnteil(*a.szene, a.welt->bloecke(), a.bild.kamera.auge)));
+    if (a.o.testHall >= 0.0f || (a.ui.klangprobeOffen && a.ui.klangprobeHall >= 0.0f)) {
+        a.hallJetzt = zielHall;
     } else {
-        hallJetzt += (zielHall - hallJetzt) * std::min(1.0f, GetFrameTime() * 4.0f);
+        a.hallJetzt += (zielHall - a.hallJetzt) * std::min(1.0f, GetFrameTime() * 4.0f);
     }
-    ton.setzeHall(hallJetzt);
+    ton.setzeHall(a.hallJetzt);
     // M5c, Schritt 13: Umgebung (nie Stille) & Menü-/Werkbank-Musik (im Gefecht immer aus).
-    if (klangprobeOffen) {
-        if (klangprobeUmgebung == 1) ton.setzeUmgebung(0.85f, 0.55f, 0.0f);
-        else if (klangprobeUmgebung == 2) ton.setzeUmgebung(0.45f, 0.80f, 0.10f);
-        else if (klangprobeUmgebung == 3) ton.setzeUmgebung(0.05f, 0.18f, 0.90f);
+    if (a.ui.klangprobeOffen) {
+        if (a.ui.klangprobeUmgebung == 1) ton.setzeUmgebung(0.85f, 0.55f, 0.0f);
+        else if (a.ui.klangprobeUmgebung == 2) ton.setzeUmgebung(0.45f, 0.80f, 0.10f);
+        else if (a.ui.klangprobeUmgebung == 3) ton.setzeUmgebung(0.05f, 0.18f, 0.90f);
         else ton.setzeUmgebung(0.0f, 0.0f, 0.0f);
-        ton.setzeMusik(klangprobeMusik);
+        ton.setzeMusik(a.ui.klangprobeMusik);
     } else {
-        const bool musikAktiv = overlayOffen() && !sandkastenMenueOffen; // Kandidat B in jedem Menü (Sandkasten-Panel hält Kampf-Atmosphäre)
+        const bool musikAktiv = a.overlayOffen() && !a.ui.sandkastenMenueOffen; // Kandidat B in jedem Menü (Sandkasten-Panel hält Kampf-Atmosphäre)
         ton.setzeMusik(musikAktiv);
         float uWind = 0.0f, uInd = 0.0f, uHalle = 0.0f;
-        umgebungsZonen(*szene, bild.kamera.auge, &uWind, &uInd, &uHalle);
+        umgebungsZonen(*a.szene, a.bild.kamera.auge, &uWind, &uInd, &uHalle);
         const float umgFaktor = musikAktiv ? 0.22f : 1.0f;
         ton.setzeUmgebung(uWind * umgFaktor, uInd * umgFaktor, uHalle * umgFaktor);
     }

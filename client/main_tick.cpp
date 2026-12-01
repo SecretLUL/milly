@@ -1,13 +1,13 @@
-// Hauptprogramm der Darstellung: die fälligen Takte eines Bildes rechnen (Refactoring Phase 6d, aus spiele()
-// verschoben) – Eingabe je Takt, Spielkern-Schritt (solo, Koop, VEX-Test), Ereignis-Klänge, Countdown,
+// Hauptprogramm der Darstellung: die fälligen Takte eines Bildes rechnen –
+// Eingabe je Takt, Spielkern-Schritt (solo, Koop, VEX-Test), Ereignis-Klänge, Countdown,
 // Herzschlag, Effekte, HUD-Merker und Fortschritt.
 #include "client/main_internal.h"
 
-#include "client/effects.h"
-#include "client/settings.h"
 #include "client/coop_client.h"
-#include "client/options.h"
+#include "client/effects.h"
 #include "client/keys.h"
+#include "client/options.h"
+#include "client/settings.h"
 #include "client/text.h"
 #include "core/bot.h"
 #include "core/game.h"
@@ -21,59 +21,60 @@
 namespace milly::haupt_intern {
 
 // Spielkern: die fälligen Takte dieses Bildes rechnen (bricht nach dem Screenshot-Takt ab).
-void TaktSchleife::rechne() {
-    for (int i = 0; i < faellig && !ende; ++i) {
-        const std::uint64_t takt = welt->zustand().takt;
+void rechneTaktSchleife(AppZustand& a, FrameKontext& f, int faellig) {
+    for (int i = 0; i < faellig && !a.ende; ++i) {
+        const std::uint64_t takt = a.welt->zustand().takt;
         Eingabe eingabe;
-        if (abspiel) {
-            eingabe = abspiel->fuerTakt(static_cast<std::size_t>(takt));
+        if (a.abspiel) {
+            eingabe = a.abspiel->fuerTakt(static_cast<std::size_t>(takt));
             // Wurde beim Aufnehmen in der Werkbank umgebaut, gilt der neue Bau ab demselben Takt.
-            for (const BauWechsel& wechsel : abspiel->bauWechsel) {
-                if (wechsel.takt == takt) welt->setzeLoadout(loadoutAusText(wechsel.bau));
+            for (const BauWechsel& wechsel : a.abspiel->bauWechsel) {
+                if (wechsel.takt == takt) a.welt->setzeLoadout(loadoutAusText(wechsel.bau));
             }
         } else {
-            const bool steuerbar = live && !overlayOffen();
+            const bool steuerbar = a.live && !a.overlayOffen();
             bool nutzeClickWinkel = false;
             if (steuerbar) {
-                eingabe.tasten = gehalteneTasten(einstellungen, *szene == Szene::Probe, umschalt) | tastenGemerkt;
-                if (clickWinkelGemerkt && (tastenGemerkt & TASTE_FEUERN)) {
+                eingabe.tasten = gehalteneTasten(a.einstellungen, *a.szene == Szene::Probe, a.umschalt) | a.tastenGemerkt;
+                if (a.clickWinkelGemerkt && (a.tastenGemerkt & TASTE_FEUERN)) {
                     nutzeClickWinkel = true;
-                    clickWinkelGemerkt = false;
+                    a.clickWinkelGemerkt = false;
                 }
-                tastenGemerkt = 0;
-            } else if (!live) {
-                eingabe.tasten = o.testTasten | spielBitsFuerCode(einstellungen.tasten, o.testGedruecktCode);
-                if (testKoopRunde && o.testTastenDanach != 0 && testKoopImSpielSeit >= 0.0 &&
-                    laufzeit > testKoopImSpielSeit + 0.8) {
-                    eingabe.tasten |= o.testTastenDanach;
+                a.tastenGemerkt = 0;
+            } else if (!a.live) {
+                eingabe.tasten = a.o.testTasten | spielBitsFuerCode(a.einstellungen.tasten, a.o.testGedruecktCode);
+                if (a.test.testKoopRunde && a.o.testTastenDanach != 0 && a.test.testKoopImSpielSeit >= 0.0 &&
+                    f.laufzeit > a.test.testKoopImSpielSeit + 0.8) {
+                    eingabe.tasten |= a.o.testTastenDanach;
                 }
             }
-            eingabe.gier = nutzeClickWinkel ? clickGier : liveGier;
-            eingabe.neigung = nutzeClickWinkel ? clickNeigung : liveNeigung;
+            eingabe.gier = nutzeClickWinkel ? a.clickGier : a.liveGier;
+            eingabe.neigung = nutzeClickWinkel ? a.clickNeigung : a.liveNeigung;
         }
-        if (o.aufnehmen && !koopImSpiel) mitschnitt.takte.push_back(eingabe);
+        if (a.o.aufnehmen && !f.koopImSpiel) a.mitschnitt.takte.push_back(eingabe);
 
-        vorher = welt->zustand();
-        if (koopImSpiel) {
+        a.vorher = a.welt->zustand();
+        if (f.koopImSpiel) {
             int zuschauerZielPlatz = -1;
-            if (welt->zustand().spiel.spieler.ausgeblutet) {
+            if (a.welt->zustand().spiel.spieler.ausgeblutet) {
                 std::vector<const MitspielerZustand*> lebende;
-                for (const MitspielerZustand& ms : welt->zustand().spiel.mitspieler) {
+                for (const MitspielerZustand& ms : a.welt->zustand().spiel.mitspieler) {
                     if (ms.aktiv && !ms.tot && !ms.ausgeblutet) lebende.push_back(&ms);
                 }
                 if (!lebende.empty()) {
                     const int n = static_cast<int>(lebende.size());
-                    const int idx = ((zuschauerIndex % n) + n) % n;
+                    const int idx = ((a.online.zuschauerIndex % n) + n) % n;
                     zuschauerZielPlatz = lebende[static_cast<std::size_t>(idx)]->platz;
                 }
             }
-            koop.setzeZuschauerPlatz(zuschauerZielPlatz);
-            koop.schrittImSpiel(*welt, eingabe);
-        } else if (testVexLauf.aktiv && welt->spiel() && !testVexLauf.effekt.empty()) {
-            Spiel& spVex = *welt->spiel();
+            a.koop->setzeZuschauerPlatz(zuschauerZielPlatz);
+            a.koop->schrittImSpiel(*a.welt, eingabe);
+        } else if (a.test.vexLauf.aktiv && a.welt->spiel() && !a.test.vexLauf.effekt.empty()) {
+            const TestVexLauf& testVexLauf = a.test.vexLauf;
+            Spiel& spVex = *a.welt->spiel();
             spVex.schritt(eingabe);
             SpielZustand& szVex = spVex.zustandVeraenderbar();
-            const std::uint64_t tVex = welt->zustand().takt + 1;
+            const std::uint64_t tVex = a.welt->zustand().takt + 1;
             const Vec3 vOrt = testVexLauf.vexOrt;
             const Vec3 sOrt = testVexLauf.spielerOrt;
             const Vec3 vVorn = testVexLauf.vorn;
@@ -245,21 +246,21 @@ void TaktSchleife::rechne() {
                 default: break;
                 }
             }
-            welt->schrittKoopClientAbschluss(std::move(evListe));
+            a.welt->schrittKoopClientAbschluss(std::move(evListe));
         } else {
-            welt->schritt(eingabe);
+            a.welt->schritt(eingabe);
         }
-        const SpielZustand& szJetzt = welt->zustand().spiel;
-        const bool hatZuschauerTon = istSpiel && szJetzt.spieler.ausgeblutet && szJetzt.zuschauer.aktiv;
+        const SpielZustand& szJetzt = a.welt->zustand().spiel;
+        const bool hatZuschauerTon = a.istSpiel && szJetzt.spieler.ausgeblutet && szJetzt.zuschauer.aktiv;
         const Vec3 hoererTakt =
-            istSpiel ? (hatZuschauerTon
-                            ? (szJetzt.zuschauer.spieler.ort + Vec3{0.0f, szJetzt.zuschauer.spieler.augenhoehe, 0.0f})
-                            : (szJetzt.spieler.ort + Vec3{0.0f, szJetzt.spieler.augenhoehe, 0.0f}))
-                     : welt->zustand().spieler.pos;
+            a.istSpiel ? (hatZuschauerTon
+                              ? (szJetzt.zuschauer.spieler.ort + Vec3{0.0f, szJetzt.zuschauer.spieler.augenhoehe, 0.0f})
+                              : (szJetzt.spieler.ort + Vec3{0.0f, szJetzt.spieler.augenhoehe, 0.0f}))
+                       : a.welt->zustand().spieler.pos;
         bool allePlattenGebrochen = false;
-        if (istSpiel) {
-            const SpielerZustand& spVorher = vorher.spiel.spieler;
-            const SpielerZustand& spJetzt = welt->zustand().spiel.spieler;
+        if (a.istSpiel) {
+            const SpielerZustand& spVorher = a.vorher.spiel.spieler;
+            const SpielerZustand& spJetzt = a.welt->zustand().spiel.spieler;
             // Alle Platten zerbrochen: Panzerung fällt während aktivem Spiel von > 0 auf <= 0
             // (funktioniert identisch in Solo, Sandkasten und Koop ohne Netz-Protokolländerung;
             // kein Fehltrigger bei Spawn, Menü, Tod mit 0 Panzerung oder Koop-Zuschauer-Einstieg).
@@ -270,130 +271,130 @@ void TaktSchleife::rechne() {
                                    spVorher.panzerung > 0.01f && spJetzt.panzerung <= 0.01f;
         }
         const int audioPlatz =
-            koopImSpiel ? ((hatZuschauerTon && zuschauerFirstPerson) ? szJetzt.zuschauer.platz : koop.eigenerPlatz()) : -1;
-        if (tonAn) spieleEreignisse(ton, *welt, hoererTakt, abwechslung, tonTakt, audioPlatz, allePlattenGebrochen);
+            f.koopImSpiel ? ((hatZuschauerTon && a.online.zuschauerFirstPerson) ? szJetzt.zuschauer.platz : a.koop->eigenerPlatz()) : -1;
+        if (a.tonAn) spieleEreignisse(*a.ton, *a.welt, hoererTakt, a.abwechslung, a.tonTakt, audioPlatz, allePlattenGebrochen);
         // Taktischer Wellen-Countdown-Ton für die letzten 5 Sekunden (5, 4 ruhig; 3, 2, 1 schärfer & steigend).
         // Funktioniert identisch in Solo, Sandkasten und Koop; schweigt bei Pause, Menü, Sandkasten-Stopp und Wellensprung.
-        if (istSpiel) {
-            const WellenZustand& wzVorher = vorher.spiel.wellen;
-            const WellenZustand& wzJetzt = welt->zustand().spiel.wellen;
+        if (a.istSpiel) {
+            const WellenZustand& wzVorher = a.vorher.spiel.wellen;
+            const WellenZustand& wzJetzt = a.welt->zustand().spiel.wellen;
             const bool inCountdownPhase =
                 wzJetzt.phase == WellenPhase::Vorbereitung || wzJetzt.phase == WellenPhase::Pause;
             if (!inCountdownPhase || wzJetzt.rest <= 0.0f || wzJetzt.rest > 5.0f ||
-                wzJetzt.welle != tonTakt.letzterCountdownWelle) {
-                tonTakt.letzterCountdownSek = 0;
-                tonTakt.letzterCountdownWelle = wzJetzt.welle;
+                wzJetzt.welle != a.tonTakt.letzterCountdownWelle) {
+                a.tonTakt.letzterCountdownSek = 0;
+                a.tonTakt.letzterCountdownWelle = wzJetzt.welle;
             }
-            if (inCountdownPhase && !wzJetzt.pausiert && !welt->zustand().spiel.spieler.tot &&
+            if (inCountdownPhase && !wzJetzt.pausiert && !a.welt->zustand().spiel.spieler.tot &&
                 wzJetzt.rest > 0.0f && wzJetzt.rest <= 5.0f) {
                 const float diff = wzVorher.rest - wzJetzt.rest;
                 const bool zaehltRunter = wzVorher.phase == wzJetzt.phase && wzVorher.welle == wzJetzt.welle &&
                                           !wzVorher.pausiert && diff > 1.0e-5f && diff < 0.75f;
                 const int sekJetzt = static_cast<int>(std::ceil(wzJetzt.rest));
                 if (zaehltRunter && sekJetzt >= 1 && sekJetzt <= 5 &&
-                    (tonTakt.letzterCountdownSek == 0 || sekJetzt < tonTakt.letzterCountdownSek)) {
-                    tonTakt.letzterCountdownSek = sekJetzt;
-                    if (tonAn) {
+                    (a.tonTakt.letzterCountdownSek == 0 || sekJetzt < a.tonTakt.letzterCountdownSek)) {
+                    a.tonTakt.letzterCountdownSek = sekJetzt;
+                    if (a.tonAn) {
                         if (sekJetzt <= 3) {
                             const float pitch = sekJetzt == 3 ? 1.00f : (sekJetzt == 2 ? 1.0595f : 1.1225f);
                             const float laut = sekJetzt == 3 ? 0.86f : (sekJetzt == 2 ? 0.93f : 1.00f);
-                            ton.spiele(Klang::WellenCountdownDringend, nullptr, laut, pitch);
+                            a.ton->spiele(Klang::WellenCountdownDringend, nullptr, laut, pitch);
                         } else {
                             const float pitch = sekJetzt == 5 ? 1.00f : 1.03f;
                             const float laut = sekJetzt == 5 ? 0.74f : 0.82f;
-                            ton.spiele(Klang::WellenCountdown, nullptr, laut, pitch);
+                            a.ton->spiele(Klang::WellenCountdown, nullptr, laut, pitch);
                         }
                     }
                 }
             }
         }
         // M5a, Schritt 6: Herzschlag bei wenig Gesundheit (der Takt bestimmt, wann er schlägt).
-        if (istSpiel && welt->spiel()) {
+        if (a.istSpiel && a.welt->spiel()) {
             SpielerZustand gesunderDummy;
             gesunderDummy.gesundheit = 100.0f;
             gesunderDummy.gesundheitMax = 100.0f;
-            const SpielZustand& szHerz = welt->zustand().spiel;
+            const SpielZustand& szHerz = a.welt->zustand().spiel;
             const SpielerZustand& herzSp =
                 szHerz.spieler.ausgeblutet ? (szHerz.zuschauer.aktiv ? szHerz.zuschauer.spieler : gesunderDummy)
                                            : szHerz.spieler;
             const WenigGesundheit wg = wenigGesundheit(herzSp);
             if (wg.schlaegeProMinute > 0.0f) {
-                herzRest -= static_cast<float>(TAKT_DAUER);
-                if (herzRest <= 0.0f) {
-                    if (tonAn) {
-                        ton.spiele(Klang::Herzschlag, nullptr, 0.55f + 0.45f * wg.daempfung);
-                        ++herzSchlaege;
+                a.herzRest -= static_cast<float>(TAKT_DAUER);
+                if (a.herzRest <= 0.0f) {
+                    if (a.tonAn) {
+                        a.ton->spiele(Klang::Herzschlag, nullptr, 0.55f + 0.45f * wg.daempfung);
+                        ++a.herzSchlaege;
                     }
-                    herzRest += 60.0f / wg.schlaegeProMinute;
+                    a.herzRest += 60.0f / wg.schlaegeProMinute;
                 }
             } else {
-                herzRest = 0.0f; // beim nächsten Mal schlägt es sofort
+                a.herzRest = 0.0f; // beim nächsten Mal schlägt es sofort
             }
-            if (istSpiel && !werkbankOffen && !szHerz.spieler.tot && !szHerz.spieler.ausgeblutet &&
+            if (a.istSpiel && !a.wb.offen && !szHerz.spieler.tot && !szHerz.spieler.ausgeblutet &&
                 szHerz.spieler.empRest > 0.12f) {
-                empKnisternRest -= static_cast<float>(TAKT_DAUER);
-                if (empKnisternRest <= 0.0f) {
-                    if (tonAn) ton.spiele(Klang::EmpKnistern, nullptr, 0.42f, abwechslung.tonhoehe(0.08f));
-                    empKnisternRest = 0.52f;
+                a.empKnisternRest -= static_cast<float>(TAKT_DAUER);
+                if (a.empKnisternRest <= 0.0f) {
+                    if (a.tonAn) a.ton->spiele(Klang::EmpKnistern, nullptr, 0.42f, a.abwechslung.tonhoehe(0.08f));
+                    a.empKnisternRest = 0.52f;
                 }
             } else {
-                empKnisternRest = 0.0f;
+                a.empKnisternRest = 0.0f;
             }
         }
         // Effekte entstehen nach jedem Takt aus dessen Ereignissen, auch ohne Ton und ohne Bild:
         // So sieht ein Bild zum selben Takt immer gleich aus (Echtzeit wie Schnelldurchlauf).
-        effekte.verarbeite(*welt, einstellungen, seitenverhaeltnis, koopImSpiel ? koop.eigenerPlatz() : -1);
-        if (istSpiel) {
-            const double taktZeit = static_cast<double>(welt->zustand().takt) * TAKT_DAUER;
-            if (taktZeit < tonTakt.vexUntertitelLetzterTakt) {
-                tonTakt.vexStimmeSperre = VexStimmeTaktSperre{};
-                tonTakt.vexUntertitelLinie = 0;
-                tonTakt.vexUntertitelStart = -100.0;
-                tonTakt.vexUntertitelDauer = 0.0f;
+        a.effekte->verarbeite(*a.welt, a.einstellungen, a.seitenverhaeltnis, f.koopImSpiel ? a.koop->eigenerPlatz() : -1);
+        if (a.istSpiel) {
+            const double taktZeit = static_cast<double>(a.welt->zustand().takt) * TAKT_DAUER;
+            if (taktZeit < a.tonTakt.vexUntertitelLetzterTakt) {
+                a.tonTakt.vexStimmeSperre = VexStimmeTaktSperre{};
+                a.tonTakt.vexUntertitelLinie = 0;
+                a.tonTakt.vexUntertitelStart = -100.0;
+                a.tonTakt.vexUntertitelDauer = 0.0f;
             }
-            tonTakt.vexUntertitelLetzterTakt = taktZeit;
-            const int eigenerHudPlatz = koopImSpiel ? koop.eigenerPlatz() : 0;
-            for (const Ereignis& ev : welt->ereignisse()) {
+            a.tonTakt.vexUntertitelLetzterTakt = taktZeit;
+            const int eigenerHudPlatz = f.koopImSpiel ? a.koop->eigenerPlatz() : 0;
+            for (const Ereignis& ev : a.welt->ereignisse()) {
                 VexStimmeTreffer vexStimme;
-                if (pruefeVexStimme(ev, *welt, tonTakt.vexStimmeSperre, vexStimme)) {
-                    tonTakt.vexUntertitelLinie = vexStimme.linie;
-                    tonTakt.vexUntertitelStart = taktZeit + static_cast<double>(vexStimme.verzoegerung);
-                    tonTakt.vexUntertitelDauer = vexStimme.dauer;
-                    if (tonAn) ton.spiele(vexStimme.klang, nullptr, 1.0f, 1.0f, vexStimme.verzoegerung);
+                if (pruefeVexStimme(ev, *a.welt, a.tonTakt.vexStimmeSperre, vexStimme)) {
+                    a.tonTakt.vexUntertitelLinie = vexStimme.linie;
+                    a.tonTakt.vexUntertitelStart = taktZeit + static_cast<double>(vexStimme.verzoegerung);
+                    a.tonTakt.vexUntertitelDauer = vexStimme.dauer;
+                    if (a.tonAn) a.ton->spiele(vexStimme.klang, nullptr, 1.0f, 1.0f, vexStimme.verzoegerung);
                 }
                 if (ev.art == EreignisArt::PyroTankExplosion) {
-                    letzteTankExplosionZeit = taktZeit;
+                    a.banner.letzteTankExplosionZeit = taktZeit;
                 } else if (ev.art == EreignisArt::DrohneExplosion) {
-                    letzteDrohneExplosionZeit = taktZeit;
-                    letzteDrohneSelbst = (ev.wert == eigenerHudPlatz || ev.wert < 0);
+                    a.banner.letzteDrohneExplosionZeit = taktZeit;
+                    a.banner.letzteDrohneSelbst = (ev.wert == eigenerHudPlatz || ev.wert < 0);
                 } else if (ev.art == EreignisArt::VexAnkuendigung) {
-                    letzteVexAnkuendigungZeit = taktZeit;
+                    a.banner.letzteVexAnkuendigungZeit = taktZeit;
                 } else if (ev.art == EreignisArt::VexPhaseWechsel) {
-                    letzteVexPhaseWechselZeit = taktZeit;
-                    letzteVexPhaseWechselNr = ev.wert;
+                    a.banner.letzteVexPhaseWechselZeit = taktZeit;
+                    a.banner.letzteVexPhaseWechselNr = ev.wert;
                 } else if (ev.art == EreignisArt::VexSchildBruch) {
-                    letzteVexSchildBruchZeit = taktZeit;
+                    a.banner.letzteVexSchildBruchZeit = taktZeit;
                 } else if (ev.art == EreignisArt::VexModulZerstoert) {
-                    letzteVexModulZerstoertZeit = taktZeit;
-                    letzteVexModulZerstoertTeil = ev.wert;
+                    a.banner.letzteVexModulZerstoertZeit = taktZeit;
+                    a.banner.letzteVexModulZerstoertTeil = ev.wert;
                 } else if (ev.art == EreignisArt::VexLeibwaechterRuf) {
-                    letzteVexLeibwaechterZeit = taktZeit;
-                    letzteVexLeibwaechterTyp = ev.wert;
+                    a.banner.letzteVexLeibwaechterZeit = taktZeit;
+                    a.banner.letzteVexLeibwaechterTyp = ev.wert;
                 } else if (ev.art == EreignisArt::VexBesiegt) {
-                    letzteVexBesiegtZeit = taktZeit;
-                    letzteVexBesiegtBuff = ev.wert;
-                } else if (koopImSpiel && ev.spieler >= 0 && ev.spieler != eigenerHudPlatz &&
+                    a.banner.letzteVexBesiegtZeit = taktZeit;
+                    a.banner.letzteVexBesiegtBuff = ev.wert;
+                } else if (f.koopImSpiel && ev.spieler >= 0 && ev.spieler != eigenerHudPlatz &&
                            (ev.art == EreignisArt::UavAktiv || ev.art == EreignisArt::OverdriveAktiv ||
                             (ev.art == EreignisArt::MoerserAnflug && ev.staerke >= 0.99f))) {
-                    letzteTeamStreakZeit = taktZeit;
-                    letzteTeamStreakArt = ev.art == EreignisArt::UavAktiv ? 0 : (ev.art == EreignisArt::MoerserAnflug ? 1 : 2);
-                } else if (koopImSpiel && ev.spieler >= 0 && ev.spieler != eigenerHudPlatz &&
+                    a.banner.letzteTeamStreakZeit = taktZeit;
+                    a.banner.letzteTeamStreakArt = ev.art == EreignisArt::UavAktiv ? 0 : (ev.art == EreignisArt::MoerserAnflug ? 1 : 2);
+                } else if (f.koopImSpiel && ev.spieler >= 0 && ev.spieler != eigenerHudPlatz &&
                            (ev.art == EreignisArt::StoerImpulsAnflug || ev.art == EreignisArt::NapalmAnforderung ||
                             ev.art == EreignisArt::SpielerSentryAufbau || ev.art == EreignisArt::JaegerDrohneStart ||
                             ev.art == EreignisArt::AnzugAn)) {
                     // Grundgerüst 29.11.2026: Team-Hinweis „X aktiviert …“ auch für die 5 neuen Killserien.
-                    letzteTeamStreakZeit = taktZeit;
-                    letzteTeamStreakArt = static_cast<int>(
+                    a.banner.letzteTeamStreakZeit = taktZeit;
+                    a.banner.letzteTeamStreakArt = static_cast<int>(
                         ev.art == EreignisArt::StoerImpulsAnflug     ? KillstreakArt::StoerImpuls
                         : ev.art == EreignisArt::NapalmAnforderung   ? KillstreakArt::Napalm
                         : ev.art == EreignisArt::SpielerSentryAufbau ? KillstreakArt::SpielerSentry
@@ -401,87 +402,90 @@ void TaktSchleife::rechne() {
                                                                      : KillstreakArt::JuggernautAnzug);
                     std::string caller;
                     if (ev.spieler < MAX_KOOP_SPIELER) {
-                        caller = koop.lobby().spieler[static_cast<std::size_t>(ev.spieler)].name;
+                        caller = a.koop->lobby().spieler[static_cast<std::size_t>(ev.spieler)].name;
                     }
                     if (caller.empty()) {
-                        for (const MitspielerZustand& ms : welt->zustand().spiel.mitspieler) {
+                        for (const MitspielerZustand& ms : a.welt->zustand().spiel.mitspieler) {
                             if (ms.platz == ev.spieler && !ms.name.empty()) {
                                 caller = ms.name;
                                 break;
                             }
                         }
                     }
-                    letzteTeamStreakName = caller.empty() ? (Tw("Spieler ") + std::to_string(ev.spieler + 1)) : caller;
-                } else if (koopImSpiel && ev.art == EreignisArt::FriendlyFireTreffer && ev.spieler == eigenerHudPlatz) {
-                    letzteFfZeit = taktZeit;
-                    letzteFfOpfer = (ev.wert & 32) != 0;
-                    letzteFfBoden = (ev.wert & 16) != 0;
+                    a.banner.letzteTeamStreakName = caller.empty() ? (Tw("Spieler ") + std::to_string(ev.spieler + 1)) : caller;
+                } else if (f.koopImSpiel && ev.art == EreignisArt::FriendlyFireTreffer && ev.spieler == eigenerHudPlatz) {
+                    a.banner.letzteFfZeit = taktZeit;
+                    a.banner.letzteFfOpfer = (ev.wert & 32) != 0;
+                    a.banner.letzteFfBoden = (ev.wert & 16) != 0;
                     const int andererPlatz = ev.wert & 0x0F;
                     std::string andererName;
                     if (andererPlatz >= 0 && andererPlatz < MAX_KOOP_SPIELER) {
-                        andererName = koop.lobby().spieler[static_cast<std::size_t>(andererPlatz)].name;
+                        andererName = a.koop->lobby().spieler[static_cast<std::size_t>(andererPlatz)].name;
                     }
                     if (andererName.empty()) {
-                        for (const MitspielerZustand& ms : welt->zustand().spiel.mitspieler) {
+                        for (const MitspielerZustand& ms : a.welt->zustand().spiel.mitspieler) {
                             if (ms.platz == andererPlatz && !ms.name.empty()) {
                                 andererName = ms.name;
                                 break;
                             }
                         }
                     }
-                    letzteFfName = andererName.empty() ? (Tw("Spieler ") + std::to_string(andererPlatz + 1)) : andererName;
+                    a.banner.letzteFfName = andererName.empty() ? (Tw("Spieler ") + std::to_string(andererPlatz + 1)) : andererName;
                 }
             }
         }
-        if (tonAn) {
-            for (const EffektKlang& k : effekte.klaenge()) {
-                const bool verdeckt = k.klang == Klang::KugelZisch ? false : schallVerdeckt(welt->bloecke(), hoererTakt, k.ort);
-                ton.spiele(k.klang, &k.ort, k.lautstaerke, k.tonhoehe, k.verzoegerung, verdeckt);
+        if (a.tonAn) {
+            for (const EffektKlang& k : a.effekte->klaenge()) {
+                const bool verdeckt = k.klang == Klang::KugelZisch ? false : schallVerdeckt(a.welt->bloecke(), hoererTakt, k.ort);
+                a.ton->spiele(k.klang, &k.ort, k.lautstaerke, k.tonhoehe, k.verzoegerung, verdeckt);
             }
         }
         // M4b: XP, Level, Tarnmuster und Aufgaben buchen (nur im Offline-Modus oder lokalen Server ohne Konto;
         // im Online-Konto-Modus bucht ausschließlich der Server und synchronisiert per FortschrittSync).
-        if (fortschrittAn && !(koopImSpiel && (koop.allesFrei() || koop.mitKonto())) && welt->szene() == Szene::Wellen && welt->spiel()) {
-            for (const FortschrittsEreignis& fe : welt->spiel()->fortschrittsEreignisse()) {
-                for (const FortschrittsMeldung& m : bucheEreignis(fortschritt, *werte, fe)) {
-                    rundenMeldungen.push_back(m.text);
-                    einblendungen.push_back({Tw(m.text), farbeFuer(m.art), laufzeit});
-                    protokoll.zeile("Fortschritt (Takt %llu): %s", static_cast<unsigned long long>(welt->zustand().takt),
-                                    m.text.c_str());
-                    if (tonAn) {
+        if (a.fortschrittAn && !(f.koopImSpiel && (a.koop->allesFrei() || a.koop->mitKonto())) && a.welt->szene() == Szene::Wellen &&
+            a.welt->spiel()) {
+            for (const FortschrittsEreignis& fe : a.welt->spiel()->fortschrittsEreignisse()) {
+                for (const FortschrittsMeldung& m : bucheEreignis(a.fortschritt, *a.werte, fe)) {
+                    a.rundenMeldungen.push_back(m.text);
+                    a.ui.einblendungen.push_back({Tw(m.text), farbeFuer(m.art), f.laufzeit});
+                    a.protokoll.zeile("Fortschritt (Takt %llu): %s", static_cast<unsigned long long>(a.welt->zustand().takt),
+                                      m.text.c_str());
+                    if (a.tonAn) {
                         const bool levelUp = m.art == FortschrittsMeldung::Art::SpielerLevel ||
                                              m.art == FortschrittsMeldung::Art::WaffenLevel;
                         const Klang k = levelUp ? Klang::LevelAufstieg : Klang::Medaille;
-                        ton.spiele(k, nullptr, levelUp ? 0.90f : 0.85f);
+                        a.ton->spiele(k, nullptr, levelUp ? 0.90f : 0.85f);
                     }
                 }
             }
-            const WellenPhase jetztPhase = welt->zustand().spiel.wellen.phase;
-            if (jetztPhase != fortschrittPhase) {
-                if (jetztPhase == WellenPhase::Pause) speichereSpielstand("nach der Welle");
-                if (jetztPhase == WellenPhase::Ende) beendeRunde("Rundenende");
-                fortschrittPhase = jetztPhase;
+            const WellenPhase jetztPhase = a.welt->zustand().spiel.wellen.phase;
+            if (jetztPhase != a.fortschrittPhase) {
+                if (jetztPhase == WellenPhase::Pause) a.speichereSpielstand("nach der Welle");
+                if (jetztPhase == WellenPhase::Ende) a.beendeRunde("Rundenende");
+                a.fortschrittPhase = jetztPhase;
             }
         }
-        for (const Ereignis& ereignis : welt->ereignisse()) {
-            if (ereignis.art == EreignisArt::Explosion && explosionsTakte.size() < 12) {
-                explosionsTakte.push_back(welt->zustand().takt);
+        for (const Ereignis& ereignis : a.welt->ereignisse()) {
+            if (ereignis.art == EreignisArt::Explosion && a.stats.explosionsTakte.size() < 12) {
+                a.stats.explosionsTakte.push_back(a.welt->zustand().takt);
             }
-            if (ereignis.art == EreignisArt::RauchStart && rauchTakte.size() < 12) rauchTakte.push_back(welt->zustand().takt);
-            if (ereignis.art == EreignisArt::Kill && killTakte.size() < 12) {
-                killTakte.push_back(welt->zustand().takt);
-                killOrte.push_back(ereignis.ort);
+            if (ereignis.art == EreignisArt::RauchStart && a.stats.rauchTakte.size() < 12) {
+                a.stats.rauchTakte.push_back(a.welt->zustand().takt);
             }
-            if (ereignis.art == EreignisArt::SpielerTod) ++tode;
+            if (ereignis.art == EreignisArt::Kill && a.stats.killTakte.size() < 12) {
+                a.stats.killTakte.push_back(a.welt->zustand().takt);
+                a.stats.killOrte.push_back(ereignis.ort);
+            }
+            if (ereignis.art == EreignisArt::SpielerTod) ++a.stats.tode;
         }
 
-        const long long neuerTakt = static_cast<long long>(welt->zustand().takt);
-        if (neuerTakt == o.screenshotTakt) {
-            screenshotJetzt = true;
+        const long long neuerTakt = static_cast<long long>(a.welt->zustand().takt);
+        if (neuerTakt == a.o.screenshotTakt) {
+            f.screenshotJetzt = true;
             break; // genau diesen Takt zeichnen, ohne Zwischenbild
         }
-        if (o.endeTakt >= 0 && neuerTakt >= o.endeTakt) ende = true;
-        if (abspiel && o.endeTakt < 0 && welt->zustand().takt >= abspiel->takte.size()) ende = true;
+        if (a.o.endeTakt >= 0 && neuerTakt >= a.o.endeTakt) a.ende = true;
+        if (a.abspiel && a.o.endeTakt < 0 && a.welt->zustand().takt >= a.abspiel->takte.size()) a.ende = true;
     }
 }
 

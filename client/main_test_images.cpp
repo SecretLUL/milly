@@ -1,14 +1,14 @@
-// Hauptprogramm der Darstellung: Testschalter (Refactoring Phase 6d, aus spiele() verschoben) – Gegner, Bosse
-// und VEX für die Test-Bilder setzen, Menüs für --test-bild öffnen, der feste Ablauf --test-ablauf, das
-// Speichern der Menü-Testbilder, der Screenshot-Bericht und die Waffen-Prüfbank.
+// Hauptprogramm der Darstellung: Testschalter – Gegner, Bosse und VEX für die Test-Bilder setzen,
+// Menüs für --test-bild öffnen, der feste Ablauf --test-ablauf, das Speichern der Menü-Testbilder,
+// der Screenshot-Bericht und die Waffen-Prüfbank.
 #include "client/main_internal.h"
 
-#include "client/effects.h"
-#include "client/settings.h"
 #include "client/coop_client.h"
-#include "client/options.h"
+#include "client/effects.h"
 #include "client/keys.h"
+#include "client/options.h"
 #include "client/renderer.h"
+#include "client/settings.h"
 #include "core/build.h"
 #include "core/game.h"
 #include "core/values.h"
@@ -24,11 +24,12 @@ namespace milly::haupt_intern {
 
 // Testschalter im Wellen-Modus (--test-gegner, --test-bosse, --test-vex, Rauch …): Gegner, Bosse und VEX
 // fest hinstellen, bevor die erste Bildschleife läuft.
-void TestGegnerVorbereitung::richteEin() {
-    if (welt->spiel() && *szene == Szene::Wellen &&
+void richteTestGegnerEin(AppZustand& a) {
+    const Optionen& o = a.o;
+    if (a.welt->spiel() && *a.szene == Szene::Wellen &&
         (o.testGegner || o.testGegnerNeu || o.testBosse || !o.testBossEffekt.empty() || o.testVex || o.testLetzteGegner || o.testRauchGesetzt)) {
         // Test-Bilder im Wellen-Modus: Gegnertypen ansehen, Rauch setzen.
-        Spiel& sp = *welt->spiel();
+        Spiel& sp = *a.welt->spiel();
         if (o.testGegner) {
             sp.stoppeWellen();
             sp.setzeGegnerStehen(true); // fest gezielte Test-Aufnahmen brauchen Gegner, die stehen bleiben
@@ -40,10 +41,10 @@ void TestGegnerVorbereitung::richteEin() {
             sp.setzeGegner(GegnerTyp::Stuermer, s.ort + vorn * 7.0f, zumSpieler);
             sp.setzeGegner(GegnerTyp::Gepanzerter, s.ort + vorn * 7.0f + rechts * 1.6f, zumSpieler);
             sp.setzeUnverwundbar(true);
-            protokoll.zeile("Gegnerwaffen (M5a): Söldner %d, Stürmer %d, Gepanzerter %d Quader",
-                            gegnerWaffenQuader(welt->werte(), GegnerTyp::Soldat),
-                            gegnerWaffenQuader(welt->werte(), GegnerTyp::Stuermer),
-                            gegnerWaffenQuader(welt->werte(), GegnerTyp::Gepanzerter));
+            a.protokoll.zeile("Gegnerwaffen (M5a): Söldner %d, Stürmer %d, Gepanzerter %d Quader",
+                              gegnerWaffenQuader(a.welt->werte(), GegnerTyp::Soldat),
+                              gegnerWaffenQuader(a.welt->werte(), GegnerTyp::Stuermer),
+                              gegnerWaffenQuader(a.welt->werte(), GegnerTyp::Gepanzerter));
         }
         if (o.testGegnerNeu) {
             // Die vier neuen Gegner (24.11.2026) nebeneinander vor dem Spieler: Juggernaut, Infiltrator, Grenadier,
@@ -65,14 +66,14 @@ void TestGegnerVorbereitung::richteEin() {
             sp.setzeGegner(GegnerTyp::Bomber, s.ort + vorn * 6.0f + rechts * (plaetze[4] - schub), zumSpieler);
             sp.setzeGegner(GegnerTyp::Schildtraeger, s.ort + vorn * 5.2f + rechts * (plaetze[5] - schub), zumSpieler);
             sp.setzeUnverwundbar(true);
-            protokoll.zeile(
+            a.protokoll.zeile(
                 "Gegnerwaffen (neue Gegner): Juggernaut %d, Infiltrator %d, Grenadier %d, Sniper %d, Bomber %d, Schildträger %d Quader",
-                gegnerWaffenQuader(welt->werte(), GegnerTyp::Juggernaut),
-                gegnerWaffenQuader(welt->werte(), GegnerTyp::Infiltrator),
-                gegnerWaffenQuader(welt->werte(), GegnerTyp::Grenadier),
-                gegnerWaffenQuader(welt->werte(), GegnerTyp::Sniper),
-                gegnerWaffenQuader(welt->werte(), GegnerTyp::Bomber),
-                gegnerWaffenQuader(welt->werte(), GegnerTyp::Schildtraeger));
+                gegnerWaffenQuader(a.welt->werte(), GegnerTyp::Juggernaut),
+                gegnerWaffenQuader(a.welt->werte(), GegnerTyp::Infiltrator),
+                gegnerWaffenQuader(a.welt->werte(), GegnerTyp::Grenadier),
+                gegnerWaffenQuader(a.welt->werte(), GegnerTyp::Sniper),
+                gegnerWaffenQuader(a.welt->werte(), GegnerTyp::Bomber),
+                gegnerWaffenQuader(a.welt->werte(), GegnerTyp::Schildtraeger));
         }
         if (o.testBosse) {
             // Deterministische Aufstellung aller 3 Phase-1-Bosse (Pyromane, Phantom, Techniker mit Schutz-Drohne)
@@ -91,8 +92,8 @@ void TestGegnerVorbereitung::richteEin() {
             int sentries = 0;
             if (sp.spawneSentryFuerTest(techIdx, s.ort + vorn * 5.0f + rechts * 1.15f, zumSpieler) >= 0) ++sentries;
             if (sp.spawneSentryFuerTest(techIdx, s.ort + vorn * 5.2f + rechts * 3.45f, zumSpieler) >= 0) ++sentries;
-            protokoll.zeile("Test Phase-1-Bosse: Pyromane #%d, Phantom #%d, Techniker #%d + %d Sentry Guns",
-                            pyroIdx, phantomIdx, techIdx, sentries);
+            a.protokoll.zeile("Test Phase-1-Bosse: Pyromane #%d, Phantom #%d, Techniker #%d + %d Sentry Guns",
+                              pyroIdx, phantomIdx, techIdx, sentries);
         }
         if (!o.testBossEffekt.empty()) {
             const bool emp = (o.testBossEffekt == "emp" || o.testBossEffekt == "alle");
@@ -106,8 +107,8 @@ void TestGegnerVorbereitung::richteEin() {
                     sg.laserAn = true;
                 }
             }
-            protokoll.zeile("Test Boss-HUD-Effekt: %s (emp=%d, betaebt=%d, sentry=%d)",
-                            o.testBossEffekt.c_str(), emp ? 1 : 0, betaebt ? 1 : 0, sentryZiel ? 1 : 0);
+            a.protokoll.zeile("Test Boss-HUD-Effekt: %s (emp=%d, betaebt=%d, sentry=%d)",
+                              o.testBossEffekt.c_str(), emp ? 1 : 0, betaebt ? 1 : 0, sentryZiel ? 1 : 0);
         }
         if (o.testVex) {
             sp.springeZuWelle(10);
@@ -183,16 +184,16 @@ void TestGegnerVorbereitung::richteEin() {
                 sz.spieler.vexBuffArt = VexBuffArt::Schaden;
                 sz.spieler.vexBuffWellen = 2;
             }
-            testVexLauf.aktiv = true;
-            testVexLauf.vexIdx = vexIdx;
-            testVexLauf.phase = ph;
-            testVexLauf.vexOrt = vexOrt;
-            testVexLauf.spielerOrt = {s.ort.x, 0.0f, s.ort.z};
-            testVexLauf.vorn = vorn;
-            testVexLauf.rechts = rechts;
-            testVexLauf.effekt = o.testVexEffekt;
-            protokoll.zeile("Test Kommandant VEX: #%d, Phase %d, Effekt=%s", vexIdx, ph,
-                            o.testVexEffekt.empty() ? "standard" : o.testVexEffekt.c_str());
+            a.test.vexLauf.aktiv = true;
+            a.test.vexLauf.vexIdx = vexIdx;
+            a.test.vexLauf.phase = ph;
+            a.test.vexLauf.vexOrt = vexOrt;
+            a.test.vexLauf.spielerOrt = {s.ort.x, 0.0f, s.ort.z};
+            a.test.vexLauf.vorn = vorn;
+            a.test.vexLauf.rechts = rechts;
+            a.test.vexLauf.effekt = o.testVexEffekt;
+            a.protokoll.zeile("Test Kommandant VEX: #%d, Phase %d, Effekt=%s", vexIdx, ph,
+                              o.testVexEffekt.empty() ? "standard" : o.testVexEffekt.c_str());
         }
         if (o.testLetzteGegner) {
             // Testbild für die Pfeil-Indikation der letzten 3 Gegner (1 im Bild, 2 außerhalb).
@@ -213,42 +214,44 @@ void TestGegnerVorbereitung::richteEin() {
             sp.zustandVeraenderbar().wellen.uebrig = gesetzt;
             sp.zustandVeraenderbar().wellen.gesamt = gesetzt;
             sp.zustandVeraenderbar().wellen.seitWellenStart = 10.0f;
-            protokoll.zeile("Test letzte 3 Gegner: %d Gegner gesetzt (Welle 3, pausiert)", gesetzt);
+            a.protokoll.zeile("Test letzte 3 Gegner: %d Gegner gesetzt (Welle 3, pausiert)", gesetzt);
         }
         if (o.testRauchGesetzt) sp.setzeRauch({o.testRauch[0], o.testRauch[1], o.testRauch[2]});
-        welt->aktualisiereZustand();
+        a.welt->aktualisiereZustand();
     }
 }
 
 // Testbilder der übrigen Menüs (M5d): das Menü öffnen, das fotografiert werden soll (nur mit --test-bild).
-void MenueTestVorbereitung::richteEin() {
+void richteMenueTestEin(AppZustand& a) {
+    const Optionen& o = a.o;
+    Menue& menue = *a.menue;
     if (o.testBild == "spielen") menue.zeigeHauptmenueSeite(1);
     if (o.testBild == "einstellungen" || o.testBild == "einstellungen_steuerung") {
-        menueOffen = true;
+        a.ui.menueOffen = true;
         menue.setzeEinstellungenReiter(0);
     } else if (o.testBild == "einstellungen_bild" || o.testBild == "rueckkehr") {
-        menueOffen = true;
+        a.ui.menueOffen = true;
         menue.setzeEinstellungenReiter(1);
     } else if (o.testBild == "einstellungen_ton") {
-        menueOffen = true;
+        a.ui.menueOffen = true;
         menue.setzeEinstellungenReiter(2);
-        tonGeraete = Ton::ausgabeGeraete();
+        a.tonGeraete = Ton::ausgabeGeraete();
     } else if (o.testBild == "einstellungen_anzeige") {
-        menueOffen = true;
+        a.ui.menueOffen = true;
         menue.setzeEinstellungenReiter(3);
     } else if (o.testBild == "einstellungen_konflikt") {
-        menueOffen = true;
+        a.ui.menueOffen = true;
         menue.oeffneTestTastenKonflikt();
     } else if (o.testBild == "einstellungen_standard") {
-        menueOffen = true;
+        a.ui.menueOffen = true;
         menue.oeffneTestStandardFrage();
     }
     if (o.testBild == "koop" || o.testBild == "koop_online" || o.testBild == "lobby" || o.testBild == "koop_runde") {
-        koopVerbindenOffen = true;
+        a.ui.koopVerbindenOffen = true;
     }
     if (o.testBild == "werkbank" || o.testBild == "loadout" ||
         o.testBild == "werkbank_wechsler" || o.testBild == "werkbank_umbau" || o.testBild == "werkbank_skins") {
-        werkbankOffen = true;
+        a.wb.offen = true;
         menue.oeffneWerkbankFrisch();
         if (o.testWerkbankPlatz >= 0) menue.setzeWerkbankWechslerPlatz(o.testWerkbankPlatz);
         const std::optional<Slot> testSlotOpt = slotAusKennung(o.testSlot);
@@ -281,380 +284,387 @@ void MenueTestVorbereitung::richteEin() {
         if (o.testKillserienAuswahl >= 0) menue.setzeWerkbankKillserienAuswahl(o.testKillserienAuswahl);
         if (o.testWerkbankZufall) {
             Zufall zufall(o.testWerkbankZufallSaat);
-            werkbankLoadout.bauVon(werkbankWaffe) = erzeugeZufallsBau(*werte, werkbankWaffe, sperre, zufall, true, 0.22f);
+            a.wb.loadout.bauVon(a.wb.waffe) = erzeugeZufallsBau(*a.werte, a.wb.waffe, a.sperre, zufall, true, 0.22f);
         }
     }
     // Das Fortschritt-Menü: Übersicht, Waffen (mit --test-werkbank-waffe eine bestimmte Waffe), Statistik.
     if (o.testBild == "fortschritt" || o.testBild == "fortschritt_waffen" || o.testBild == "statistik") {
-        fortschrittOffen = true;
+        a.ui.fortschrittOffen = true;
         menue.setzeFortschrittReiter(o.testBild == "fortschritt" ? 0 : (o.testBild == "fortschritt_waffen" ? 1 : 2));
         if (const std::optional<WaffenKlasse> k = waffeAusKennung(o.testWerkbankWaffe)) menue.setzeFortschrittWaffe(static_cast<int>(*k));
     }
     // Spieler-Profil: die Profil-Seite mit dem gewünschten Reiter.
     if (o.testBild == "profil" || o.testBild == "profil_banner" || o.testBild == "profil_skin" ||
         o.testBild == "profil_accessoires") {
-        profilOffen = true;
+        a.ui.profilOffen = true;
         menue.oeffneProfil(o.testBild == "profil" ? 0 : (o.testBild == "profil_banner" ? 1 : (o.testBild == "profil_skin" ? 2 : 3)));
     }
     if (o.testBild == "sandkasten") {
-        sandkastenMenueOffen = true;
-        if (welt->spiel()) {
-            welt->spiel()->springeZuWelle(3);
-            welt->spiel()->setzeWellenPausiert(true);
-            welt->spiel()->entferneAlleGegner();
-            welt->spiel()->spawneGegnerImSandkasten(GegnerTyp::Soldat);
-            welt->spiel()->spawneGegnerImSandkasten(GegnerTyp::Juggernaut);
-            welt->spiel()->zustandVeraenderbar().wellen.seitWellenStart = 10.0f;
-            welt->aktualisiereZustand();
-            vorher = welt->zustand();
+        a.ui.sandkastenMenueOffen = true;
+        if (a.welt->spiel()) {
+            a.welt->spiel()->springeZuWelle(3);
+            a.welt->spiel()->setzeWellenPausiert(true);
+            a.welt->spiel()->entferneAlleGegner();
+            a.welt->spiel()->spawneGegnerImSandkasten(GegnerTyp::Soldat);
+            a.welt->spiel()->spawneGegnerImSandkasten(GegnerTyp::Juggernaut);
+            a.welt->spiel()->zustandVeraenderbar().wellen.seitWellenStart = 10.0f;
+            a.welt->aktualisiereZustand();
+            a.vorher = a.welt->zustand();
         }
     }
 }
 
 // --test-ablauf: fester Ablauf durch die Menüs ohne Eingaben (werkbank_test mit Bildern; sandkasten,
 // schiessstand, sandkasten_beenden über Hauptmenü, Werkbank und Pause).
-void TestAblauf::schritt() {
-    if (ablaufTest && o.testAblauf == "werkbank_test") {
+void fuehreTestAblaufSchrittAus(AppZustand& a, FrameKontext& f) {
+    if (a.test.ablaufTest && a.o.testAblauf == "werkbank_test") {
         // M5d, Schritt 16.3: Werkbank im Hauptmenü -> „Im Schießstand testen“ -> Werkbank-Taste -> wieder dieselbe
         // Stelle der Werkbank. Drei Bilder: vorher, im Schießstand, nachher (Bild 1 und 3 müssen gleich sein).
         static const double ZEITEN[] = {0.9, 1.8, 2.0, 3.3, 3.5, 4.8, 5.0};
-        if (ablaufSchritt < 7 && laufzeit > ZEITEN[ablaufSchritt]) {
-            switch (ablaufSchritt) {
+        if (a.test.ablaufSchritt < 7 && f.laufzeit > ZEITEN[a.test.ablaufSchritt]) {
+            switch (a.test.ablaufSchritt) {
             case 0: {
-                werkbankLoadout = wirksamesLoadout(spielerLoadout, *werte, sperre);
-                werkbankWaffe = werkbankLoadout.primaer;
-                werkbankAnsicht = WerkbankAnsicht{};
-                werkbankAnsicht.drehung = 0.55f;
-                werkbankAnsicht.kippen = 0.12f;
-                werkbankAnsicht.zoom = 1.25f;
-                werkbankOffen = true;
-                menue.setzeWerkbankSlot(static_cast<int>(Slot::Muendung));
-                menue.setzeWerkbankReiter(0);
-                menueKamera.springeZu(MenueAnsicht::Werkbank);
-                protokoll.zeile("Ablauf: Werkbank im Hauptmenü geöffnet (Waffe %s, Slot muendung, gedreht)", waffenKennung(werkbankWaffe));
+                a.wb.loadout = wirksamesLoadout(a.spielerLoadout, *a.werte, a.sperre);
+                a.wb.waffe = a.wb.loadout.primaer;
+                a.wb.ansicht = WerkbankAnsicht{};
+                a.wb.ansicht.drehung = 0.55f;
+                a.wb.ansicht.kippen = 0.12f;
+                a.wb.ansicht.zoom = 1.25f;
+                a.wb.offen = true;
+                a.menue->setzeWerkbankSlot(static_cast<int>(Slot::Muendung));
+                a.menue->setzeWerkbankReiter(0);
+                a.ui.menueKamera.springeZu(MenueAnsicht::Werkbank);
+                a.protokoll.zeile("Ablauf: Werkbank im Hauptmenü geöffnet (Waffe %s, Slot muendung, gedreht)", waffenKennung(a.wb.waffe));
                 break;
             }
-            case 1: ablaufBild = "werkbank_test_1_vorher"; break;
-            case 2: testSchiessstandKlick = true; break; // wie ein Klick auf „Im Schießstand testen“
+            case 1: a.test.ablaufBild = "werkbank_test_1_vorher"; break;
+            case 2: a.test.testSchiessstandKlick = true; break; // wie ein Klick auf „Im Schießstand testen“
             case 3:
-                protokoll.zeile("Ablauf: im Schießstand (Szene %s, Test aktiv: %s, Loadout: %s)", szenenName.c_str(),
-                                schiessstandTest.aktiv ? "ja" : "nein", alsText(spielerLoadout).c_str());
-                ablaufBild = "werkbank_test_2_schiessstand";
+                a.protokoll.zeile("Ablauf: im Schießstand (Szene %s, Test aktiv: %s, Loadout: %s)", a.szenenName.c_str(),
+                                  a.wb.schiessstandTest.aktiv ? "ja" : "nein", alsText(a.spielerLoadout).c_str());
+                a.test.ablaufBild = "werkbank_test_2_schiessstand";
                 break;
             case 4: // wie die Werkbank-Taste (B) im Schießstand
-                if (schiessstandTest.aktiv && *szene == Szene::Schiessstand && !imHauptmenue) {
-                    schiessstandTest.zurueck = true;
-                    szenenWechsel = 4;
+                if (a.wb.schiessstandTest.aktiv && *a.szene == Szene::Schiessstand && !a.ui.imHauptmenue) {
+                    a.wb.schiessstandTest.zurueck = true;
+                    a.szenenWechsel = 4;
                 }
                 break;
             case 5:
-                protokoll.zeile("Ablauf: zurück (Werkbank offen: %s, im Hauptmenü: %s, Waffe %s, Slot %s, Reiter %d, Drehung %.3f, Kippen %.3f, Zoom %.3f)",
-                                werkbankOffen ? "ja" : "nein", imHauptmenue ? "ja" : "nein", waffenKennung(werkbankWaffe),
-                                slotKennung(static_cast<Slot>(menue.werkbankSlot())), menue.werkbankReiter(),
-                                static_cast<double>(werkbankAnsicht.drehung), static_cast<double>(werkbankAnsicht.kippen),
-                                static_cast<double>(werkbankAnsicht.zoom));
-                ablaufBild = "werkbank_test_3_nachher";
+                a.protokoll.zeile("Ablauf: zurück (Werkbank offen: %s, im Hauptmenü: %s, Waffe %s, Slot %s, Reiter %d, Drehung %.3f, Kippen %.3f, Zoom %.3f)",
+                                  a.wb.offen ? "ja" : "nein", a.ui.imHauptmenue ? "ja" : "nein", waffenKennung(a.wb.waffe),
+                                  slotKennung(static_cast<Slot>(a.menue->werkbankSlot())), a.menue->werkbankReiter(),
+                                  static_cast<double>(a.wb.ansicht.drehung), static_cast<double>(a.wb.ansicht.kippen),
+                                  static_cast<double>(a.wb.ansicht.zoom));
+                a.test.ablaufBild = "werkbank_test_3_nachher";
                 break;
-            default: ende = true; break;
+            default: a.ende = true; break;
             }
-            ++ablaufSchritt;
+            ++a.test.ablaufSchritt;
         }
-    } else if (ablaufTest) {
+    } else if (a.test.ablaufTest) {
         static const double ZEITEN[] = {0.6, 1.3, 1.8, 2.4, 3.0};
-        if (ablaufSchritt < 5 && laufzeit > ZEITEN[ablaufSchritt]) {
-            switch (ablaufSchritt) {
+        if (a.test.ablaufSchritt < 5 && f.laufzeit > ZEITEN[a.test.ablaufSchritt]) {
+            switch (a.test.ablaufSchritt) {
             case 0: // Hauptmenü -> Spielen -> Sandkasten bzw. Schießstand (wie ein Klick auf den Eintrag)
-                protokoll.zeile("Ablauf: %s gewählt (Loadout vorher: %s)", o.testAblauf.c_str(), alsText(spielerLoadout).c_str());
-                testHauptAktion = o.testAblauf == "schiessstand" ? MenueAktion::Schiessstand : MenueAktion::Sandkasten;
+                a.protokoll.zeile("Ablauf: %s gewählt (Loadout vorher: %s)", a.o.testAblauf.c_str(), alsText(a.spielerLoadout).c_str());
+                a.test.testHauptAktion = a.o.testAblauf == "schiessstand" ? MenueAktion::Schiessstand : MenueAktion::Sandkasten;
                 break;
             case 1: // Werkbank öffnen und umbauen: andere Primärwaffe, Rauchgranate, ein Teil
-                werkbankOffen = true;
-                werkbankLoadout = loadoutAusText("primaer=scharfschuetze;taktisch=rauch;scharfschuetze:muendung=schalldaempfer");
-                bereinige(werkbankLoadout, *werte);
-                werkbankWaffe = werkbankLoadout.primaer;
-                protokoll.zeile("Ablauf: Werkbank offen, umgebaut auf %s", alsText(werkbankLoadout).c_str());
+                a.wb.offen = true;
+                a.wb.loadout = loadoutAusText("primaer=scharfschuetze;taktisch=rauch;scharfschuetze:muendung=schalldaempfer");
+                bereinige(a.wb.loadout, *a.werte);
+                a.wb.waffe = a.wb.loadout.primaer;
+                a.protokoll.zeile("Ablauf: Werkbank offen, umgebaut auf %s", alsText(a.wb.loadout).c_str());
                 break;
             case 2: // Werkbank schließen: Der Umbau gilt
-                werkbankSchliessen = true;
+                f.werkbankSchliessen = true;
                 break;
             case 3: // Pause -> Hauptmenü (wie Esc und ein Klick auf „Hauptmenü“); oder: mitten im Sandkasten beenden
-                protokoll.zeile("Ablauf: %s (Loadout im Spiel: %s)",
-                                o.testAblauf == "sandkasten_beenden" ? "Spiel im Sandkasten beenden" : "zurück ins Hauptmenü",
-                                alsText(spielerLoadout).c_str());
-                pauseOffen = true;
-                testPauseAktion = o.testAblauf == "sandkasten_beenden" ? MenueAktion::Beenden : MenueAktion::Hauptmenue;
+                a.protokoll.zeile("Ablauf: %s (Loadout im Spiel: %s)",
+                                  a.o.testAblauf == "sandkasten_beenden" ? "Spiel im Sandkasten beenden" : "zurück ins Hauptmenü",
+                                  alsText(a.spielerLoadout).c_str());
+                a.ui.pauseOffen = true;
+                a.test.testPauseAktion = a.o.testAblauf == "sandkasten_beenden" ? MenueAktion::Beenden : MenueAktion::Hauptmenue;
                 break;
             default:
-                protokoll.zeile("Ablauf: im Hauptmenü (Loadout jetzt: %s)", alsText(spielerLoadout).c_str());
-                ende = true;
+                a.protokoll.zeile("Ablauf: im Hauptmenü (Loadout jetzt: %s)", alsText(a.spielerLoadout).c_str());
+                a.ende = true;
                 break;
             }
-            ++ablaufSchritt;
+            ++a.test.ablaufSchritt;
         }
     }
 }
 
 // Testschalter (M5d): Menü-Testbilder speichern (Hauptmenü, Pause, Kamerafahrt, Rückkehr, Werkbank …).
-void MenueTestBilder::sichereBilder() {
+void sichereMenueTestBilder(AppZustand& a, const FrameKontext& f) {
+    const Optionen& o = a.o;
+    Menue& menue = *a.menue;
     // Testschalter (M5d): Hauptmenü, Pause oder Rückfrage als Bild speichern, dann Ende.
     // Testschalter (M5d): acht Bilder der Kamerafahrt vom Hauptmenü zur Werkbank (sieben unterwegs, eins danach).
     // Testschalter (M5d, Schritt 15.3): 15-Sekunden-Rückkehr nach Auflösungs-/Fensterwechsel als Bildfolge.
-    if (menueTest && o.testBild == "rueckkehr") {
+    if (a.test.menueTest && o.testBild == "rueckkehr") {
         auto speichere = [&](int nr, const char* beschreibung) {
             rlDrawRenderBatchActive();
-            if (unsigned char* pixel = leseFenster(fensterBreite, fensterHoehe)) {
-                Image fenster{pixel, fensterBreite, fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-                const std::string datei = ausgabe + TextFormat("/rueckkehr_%d.png", nr);
-                protokoll.zeile("Bild der 15-s-Rückkehr %d (%s, Modus=%s, %dx%d, Rest=%.1fs): %s%s", nr, beschreibung,
-                                fensterModusName(einstellungen.fensterModus), einstellungen.aufloesungBreite,
-                                einstellungen.aufloesungHoehe, menue.bildBestaetigungRest(), datei.c_str(),
-                                ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
+            if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
+                Image fenster{pixel, a.fensterBreite, a.fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+                const std::string datei = a.ausgabe + TextFormat("/rueckkehr_%d.png", nr);
+                a.protokoll.zeile("Bild der 15-s-Rückkehr %d (%s, Modus=%s, %dx%d, Rest=%.1fs): %s%s", nr, beschreibung,
+                                  fensterModusName(a.einstellungen.fensterModus), a.einstellungen.aufloesungBreite,
+                                  a.einstellungen.aufloesungHoehe, menue.bildBestaetigungRest(), datei.c_str(),
+                                  ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
                 std::free(pixel);
             }
         };
-        if (rueckkehrSchritt == 0 && laufzeit > 0.6) {
-            const int altModus = einstellungen.fensterModus;
-            const int altB = einstellungen.aufloesungBreite;
-            const int altH = einstellungen.aufloesungHoehe;
-            einstellungen.fensterModus = FENSTER_FENSTER;
-            einstellungen.aufloesungBreite = 1920;
-            einstellungen.aufloesungHoehe = 1080;
-            wendeFensterAn();
+        if (a.test.rueckkehrSchritt == 0 && f.laufzeit > 0.6) {
+            const int altModus = a.einstellungen.fensterModus;
+            const int altB = a.einstellungen.aufloesungBreite;
+            const int altH = a.einstellungen.aufloesungHoehe;
+            a.einstellungen.fensterModus = FENSTER_FENSTER;
+            a.einstellungen.aufloesungBreite = 1920;
+            a.einstellungen.aufloesungHoehe = 1080;
+            a.wendeFensterAn();
             menue.starteBildBestaetigung(altModus, altB, altH);
-            rueckkehrStartZeit = laufzeit;
-            rueckkehrSchritt = 1;
-        } else if (rueckkehrSchritt == 1 && laufzeit - rueckkehrStartZeit > 0.25) {
+            a.test.rueckkehrStartZeit = f.laufzeit;
+            a.test.rueckkehrSchritt = 1;
+        } else if (a.test.rueckkehrSchritt == 1 && f.laufzeit - a.test.rueckkehrStartZeit > 0.25) {
             speichere(0, "direkt nach Umstellen");
-            rueckkehrSchritt = 2;
-        } else if (rueckkehrSchritt == 2 && menue.bildBestaetigungAktiv() && menue.bildBestaetigungRest() <= 10.0) {
+            a.test.rueckkehrSchritt = 2;
+        } else if (a.test.rueckkehrSchritt == 2 && menue.bildBestaetigungAktiv() && menue.bildBestaetigungRest() <= 10.0) {
             speichere(1, "nach 5 s");
-            rueckkehrSchritt = 3;
-        } else if (rueckkehrSchritt == 3 && menue.bildBestaetigungAktiv() && menue.bildBestaetigungRest() <= 5.0) {
+            a.test.rueckkehrSchritt = 3;
+        } else if (a.test.rueckkehrSchritt == 3 && menue.bildBestaetigungAktiv() && menue.bildBestaetigungRest() <= 5.0) {
             speichere(2, "nach 10 s");
-            rueckkehrSchritt = 4;
-        } else if (rueckkehrSchritt == 4 && menue.bildBestaetigungAktiv() && menue.bildBestaetigungRest() <= 1.2) {
+            a.test.rueckkehrSchritt = 4;
+        } else if (a.test.rueckkehrSchritt == 4 && menue.bildBestaetigungAktiv() && menue.bildBestaetigungRest() <= 1.2) {
             speichere(3, "kurz vor Ablauf");
-            rueckkehrSchritt = 5;
-        } else if (rueckkehrSchritt == 5 && !menue.bildBestaetigungAktiv()) {
+            a.test.rueckkehrSchritt = 5;
+        } else if (a.test.rueckkehrSchritt == 5 && !menue.bildBestaetigungAktiv()) {
             speichere(4, "automatisch zurückgesetzt");
-            ende = true;
+            a.ende = true;
         }
-    } else if (menueTest && o.testBild == "fahrt") {
+    } else if (a.test.menueTest && o.testBild == "fahrt") {
         auto speichere = [&]() {
             rlDrawRenderBatchActive();
-            if (unsigned char* pixel = leseFenster(fensterBreite, fensterHoehe)) {
-                Image fenster{pixel, fensterBreite, fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-                const std::string datei = ausgabe + TextFormat("/fahrt_%d.png", fahrtBild);
-                protokoll.zeile("Bild der Kamerafahrt %d (Anteil %.2f%s): %s%s", fahrtBild, menueKamera.anteil(),
-                                werkbankOffen ? ", Werkbank offen" : "", datei.c_str(),
-                                ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
+            if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
+                Image fenster{pixel, a.fensterBreite, a.fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+                const std::string datei = a.ausgabe + TextFormat("/fahrt_%d.png", a.test.fahrtBild);
+                a.protokoll.zeile("Bild der Kamerafahrt %d (Anteil %.2f%s): %s%s", a.test.fahrtBild, a.ui.menueKamera.anteil(),
+                                  a.wb.offen ? ", Werkbank offen" : "", datei.c_str(),
+                                  ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
                 std::free(pixel);
             }
-            ++fahrtBild;
+            ++a.test.fahrtBild;
         };
-        if (fahrtBild == 0 && laufzeit > 1.0) {
+        if (a.test.fahrtBild == 0 && f.laufzeit > 1.0) {
             speichere(); // Hauptmenü, bevor die Fahrt beginnt
-            testHauptAktion = MenueAktion::Werkbank; // im nächsten Bild: wie ein Klick auf „Werkbank“
-        } else if (fahrtBild >= 1 && fahrtBild <= 6 && werkbankNachFahrt >= 0 &&
-                   menueKamera.ziel() == MenueAnsicht::Werkbank &&
-                   menueKamera.anteil() >= 0.16f * static_cast<float>(fahrtBild)) {
+            a.test.testHauptAktion = MenueAktion::Werkbank; // im nächsten Bild: wie ein Klick auf „Werkbank“
+        } else if (a.test.fahrtBild >= 1 && a.test.fahrtBild <= 6 && a.ui.werkbankNachFahrt >= 0 &&
+                   a.ui.menueKamera.ziel() == MenueAnsicht::Werkbank &&
+                   a.ui.menueKamera.anteil() >= 0.16f * static_cast<float>(a.test.fahrtBild)) {
             speichere();
-        } else if (fahrtBild >= 1 && fahrtBild <= 6 && werkbankOffen) {
-            fahrtBild = 6; // die Fahrt war schneller als die Bilder: Rest überspringen
+        } else if (a.test.fahrtBild >= 1 && a.test.fahrtBild <= 6 && a.wb.offen) {
+            a.test.fahrtBild = 6; // die Fahrt war schneller als die Bilder: Rest überspringen
             speichere();
-        } else if (fahrtBild == 7 && werkbankOffen) {
-            if (fahrtOffenSeit < 0) fahrtOffenSeit = bilder;
-            if (bilder - fahrtOffenSeit > 40 && werkbankUiAlpha >= 0.99f) { // die Werkbank mit ihren Tafeln
+        } else if (a.test.fahrtBild == 7 && a.wb.offen) {
+            if (a.test.fahrtOffenSeit < 0) a.test.fahrtOffenSeit = a.stats.bilder;
+            if (a.stats.bilder - a.test.fahrtOffenSeit > 40 && a.wb.uiAlpha >= 0.99f) { // die Werkbank mit ihren Tafeln
                 speichere();
-                ende = true;
+                a.ende = true;
             }
         }
-    } else if (menueTest && !testBildGespeichert && laufzeit > o.testBildNach && !testKoopRunde) {
-        testBildGespeichert = true;
+    } else if (a.test.menueTest && !a.test.testBildGespeichert && f.laufzeit > o.testBildNach && !a.test.testKoopRunde) {
+        a.test.testBildGespeichert = true;
         rlDrawRenderBatchActive();
-        if (unsigned char* pixel = leseFenster(fensterBreite, fensterHoehe)) {
-            Image fenster{pixel, fensterBreite, fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-            const std::string datei = ausgabe + "/" + o.testBild + ".png";
-            protokoll.zeile("Bild vom Menü (%s): %s%s", o.testBild.c_str(), datei.c_str(),
-                            ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
+        if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
+            Image fenster{pixel, a.fensterBreite, a.fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+            const std::string datei = a.ausgabe + "/" + o.testBild + ".png";
+            a.protokoll.zeile("Bild vom Menü (%s): %s%s", o.testBild.c_str(), datei.c_str(),
+                              ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
             std::free(pixel);
         }
         if (o.testBild == "alt_tab") {
-            protokoll.zeile("Alt-Tab-Probe: Pause %s, Takt beim Bild %llu", pauseOffen ? "offen" : "NICHT offen",
-                            static_cast<unsigned long long>(welt->zustand().takt));
+            a.protokoll.zeile("Alt-Tab-Probe: Pause %s, Takt beim Bild %llu", a.ui.pauseOffen ? "offen" : "NICHT offen",
+                              static_cast<unsigned long long>(a.welt->zustand().takt));
         }
-        if (menueSzene) {
+        if (f.menueSzene) {
             const MenueSzeneZahlen mz = letzteMenueSzeneZahlen();
-            protokoll.zeile("Menü-Szene: Primärwaffe %d Teile, Pistole %d, Granaten %d, Platten %d, Lobby-Figuren %d, "
-                            "Gelände vor dem Tor %d (Loadout: %s)",
-                            mz.primaer, mz.pistole, mz.granaten, mz.platten, mz.figuren, mz.gelaende,
-                            alsText(spielerLoadout).c_str());
+            a.protokoll.zeile("Menü-Szene: Primärwaffe %d Teile, Pistole %d, Granaten %d, Platten %d, Lobby-Figuren %d, "
+                              "Gelände vor dem Tor %d (Loadout: %s)",
+                              mz.primaer, mz.pistole, mz.granaten, mz.platten, mz.figuren, mz.gelaende,
+                              alsText(a.spielerLoadout).c_str());
         }
         if (o.testBild == "koop" || o.testBild == "lobby") {
             const ServerStatus ks = menue.koopServerStatus();
-            protokoll.zeile("Koop-Reiter: Server %s:%d %s, Ping %d ms, %d/%d Spieler, Angaben vom Server: %s",
-                            einstellungen.koopServer.c_str(), einstellungen.koopPort,
-                            ks.lage == ServerStatus::Lage::Erreichbar
-                                ? "erreichbar"
-                                : (ks.lage == ServerStatus::Lage::NichtErreichbar ? "nicht erreichbar" : "wird abgefragt"),
-                            ks.pingMs, ks.spieler, ks.maxSpieler, ks.angaben ? "ja" : "nein");
-            for (std::size_t f = 0; f < einstellungen.koopFavoriten.size(); ++f) {
-                const KoopFavorit& fav = einstellungen.koopFavoriten[f];
-                protokoll.zeile("Koop-Favorit %d: [%s] [%s] [%d]", static_cast<int>(f) + 1, fav.name.c_str(), fav.adresse.c_str(), fav.port);
+            a.protokoll.zeile("Koop-Reiter: Server %s:%d %s, Ping %d ms, %d/%d Spieler, Angaben vom Server: %s",
+                              a.einstellungen.koopServer.c_str(), a.einstellungen.koopPort,
+                              ks.lage == ServerStatus::Lage::Erreichbar
+                                  ? "erreichbar"
+                                  : (ks.lage == ServerStatus::Lage::NichtErreichbar ? "nicht erreichbar" : "wird abgefragt"),
+                              ks.pingMs, ks.spieler, ks.maxSpieler, ks.angaben ? "ja" : "nein");
+            for (std::size_t idx = 0; idx < a.einstellungen.koopFavoriten.size(); ++idx) {
+                const KoopFavorit& fav = a.einstellungen.koopFavoriten[idx];
+                a.protokoll.zeile("Koop-Favorit %d: [%s] [%s] [%d]", static_cast<int>(idx) + 1, fav.name.c_str(), fav.adresse.c_str(),
+                                  fav.port);
             }
-            sichereEinstellungen(); // nur mit --einstellungen: prüft, dass Favoriten Speichern und Laden überstehen
-            if (lobbyPhase) {
+            a.sichereEinstellungen(); // nur mit --einstellungen: prüft, dass Favoriten Speichern und Laden überstehen
+            if (f.lobbyPhase) {
                 for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
-                    const LobbySpielerInfo& info = koop.lobby().spieler[static_cast<std::size_t>(p)];
-                    if (info.belegt) protokoll.zeile("Lobby Platz %d: %s, %s", p + 1, info.name.c_str(), info.loadoutText.c_str());
+                    const LobbySpielerInfo& info = a.koop->lobby().spieler[static_cast<std::size_t>(p)];
+                    if (info.belegt) a.protokoll.zeile("Lobby Platz %d: %s, %s", p + 1, info.name.c_str(), info.loadoutText.c_str());
                 }
             }
         }
-        ende = true;
+        a.ende = true;
     }
 
     // Testschalter: das Fenster mit der Werkbank als Bild speichern (so sieht es der Spieler).
-    if (o.testWerkbank && werkbankOffen && !werkbankBildGespeichert && laufzeit > 1.0) {
-        werkbankBildGespeichert = true;
+    if (o.testWerkbank && a.wb.offen && !a.test.werkbankBildGespeichert && f.laufzeit > 1.0) {
+        a.test.werkbankBildGespeichert = true;
         rlDrawRenderBatchActive();
-        if (unsigned char* pixel = leseFenster(fensterBreite, fensterHoehe)) {
-            Image fenster{pixel, fensterBreite, fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-            const std::string datei = ausgabe + "/werkbank.png";
-            protokoll.zeile("Bild von der Werkbank: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
+        if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
+            Image fenster{pixel, a.fensterBreite, a.fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+            const std::string datei = a.ausgabe + "/werkbank.png";
+            a.protokoll.zeile("Bild von der Werkbank: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
             std::free(pixel);
         }
     }
 
     // Testschalter: das Fenster mit der Auswertung als Bild speichern (M4b).
-    if (o.testAuswertung && auswertungOffen && !auswertungBildGespeichert && laufzeit > 1.0) {
-        auswertungBildGespeichert = true;
+    if (o.testAuswertung && a.ui.auswertungOffen && !a.test.auswertungBildGespeichert && f.laufzeit > 1.0) {
+        a.test.auswertungBildGespeichert = true;
         rlDrawRenderBatchActive();
-        if (unsigned char* pixel = leseFenster(fensterBreite, fensterHoehe)) {
-            Image fenster{pixel, fensterBreite, fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-            const std::string datei = ausgabe + "/auswertung.png";
-            protokoll.zeile("Bild von der Auswertung: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
+        if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
+            Image fenster{pixel, a.fensterBreite, a.fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+            const std::string datei = a.ausgabe + "/auswertung.png";
+            a.protokoll.zeile("Bild von der Auswertung: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
             std::free(pixel);
         }
     }
 
     // Testschalter: das Fenster mit Menü als Bild speichern (so sieht es der Spieler).
-    if (o.testMenue && !menueBildGespeichert && laufzeit > 1.0) {
-        menueBildGespeichert = true;
+    if (o.testMenue && !a.test.menueBildGespeichert && f.laufzeit > 1.0) {
+        a.test.menueBildGespeichert = true;
         rlDrawRenderBatchActive();
-        if (unsigned char* pixel = leseFenster(fensterBreite, fensterHoehe)) {
-            Image fenster{pixel, fensterBreite, fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-            const std::string datei = ausgabe + "/menue.png";
-            protokoll.zeile("Bild vom Menü: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
+        if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
+            Image fenster{pixel, a.fensterBreite, a.fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+            const std::string datei = a.ausgabe + "/menue.png";
+            a.protokoll.zeile("Bild vom Menü: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
             std::free(pixel);
         }
     }
-    if (o.testKlangprobe && !klangprobeBildGespeichert && laufzeit > 0.6) {
-        klangprobeBildGespeichert = true;
+    if (o.testKlangprobe && !a.test.klangprobeBildGespeichert && f.laufzeit > 0.6) {
+        a.test.klangprobeBildGespeichert = true;
         rlDrawRenderBatchActive();
-        if (unsigned char* pixel = leseFenster(fensterBreite, fensterHoehe)) {
-            Image fenster{pixel, fensterBreite, fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-            const std::string datei = ausgabe + "/klangprobe.png";
-            protokoll.zeile("Bild der Klangprobe: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
+        if (unsigned char* pixel = leseFenster(a.fensterBreite, a.fensterHoehe)) {
+            Image fenster{pixel, a.fensterBreite, a.fensterHoehe, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+            const std::string datei = a.ausgabe + "/klangprobe.png";
+            a.protokoll.zeile("Bild der Klangprobe: %s%s", datei.c_str(), ExportImage(fenster, datei.c_str()) ? "" : "  (FEHLER)");
             std::free(pixel);
         }
-        ende = true;
+        a.ende = true;
     }
 }
 
 // Screenshot bei --screenshot-takt: was im Bild ist (Effekte, Licht, Gegner, Ton) ins Protokoll.
-void ScreenshotBericht::schreibe() {
-    protokoll.zeile("Effekte im Bild: %d Quader (%d Einschusslöcher, %d Teilchen, %d Hülsen, %d Magazine vorhanden)",
-                    effektQuaderImBild, effekte.loecher(), effekte.teilchen(), effekte.huelsen(), effekte.magazine());
+void schreibeScreenshotBericht(AppZustand& a) {
+    const Zeichner& zeichner = *a.zeichner;
+    const Effekte& effekte = *a.effekte;
+    a.protokoll.zeile("Effekte im Bild: %d Quader (%d Einschusslöcher, %d Teilchen, %d Hülsen, %d Magazine vorhanden)",
+                      a.stats.effektQuaderImBild, effekte.loecher(), effekte.teilchen(), effekte.huelsen(), effekte.magazine());
     // M5a, Schritt 5: weiche Teilchen (Feuer, Rauch, Brandflecken, Rauchwolken) im Bild.
-    protokoll.zeile("Weiche Teilchen im Bild: %d (davon %d aus Effekten; %d Schwaden, %d Brandflecken vorhanden; Tiefe kopiert: %s)",
-                    zeichner.letzteWeiche(), effektWeicheImBild, effekte.schwaden(), effekte.brandflecken(),
-                    zeichner.weichOk() ? "ja" : "NEIN");
-    protokoll.zeile("Lichtblitze im Bild: %d", zeichner.letzteLichter());
-    protokoll.zeile("Kamera-Wackeln im Bild: Gier %.2f Grad, Neigung %.2f Grad, Rolle %.2f Grad",
-                    letztesWackeln[0] * 180.0f / PI, letztesWackeln[1] * 180.0f / PI, letztesWackeln[2] * 180.0f / PI);
-    protokoll.zeile("Ruck im Bild: Rolle %.2f Grad, Sichtfeld %+.1f %%", letztesWackeln[3] * 180.0f / PI,
-                    100.0f * letztesWackeln[4]);
+    a.protokoll.zeile("Weiche Teilchen im Bild: %d (davon %d aus Effekten; %d Schwaden, %d Brandflecken vorhanden; Tiefe kopiert: %s)",
+                      zeichner.letzteWeiche(), a.stats.effektWeicheImBild, effekte.schwaden(), effekte.brandflecken(),
+                      zeichner.weichOk() ? "ja" : "NEIN");
+    a.protokoll.zeile("Lichtblitze im Bild: %d", zeichner.letzteLichter());
+    a.protokoll.zeile("Kamera-Wackeln im Bild: Gier %.2f Grad, Neigung %.2f Grad, Rolle %.2f Grad",
+                      a.stats.letztesWackeln[0] * 180.0f / PI, a.stats.letztesWackeln[1] * 180.0f / PI,
+                      a.stats.letztesWackeln[2] * 180.0f / PI);
+    a.protokoll.zeile("Ruck im Bild: Rolle %.2f Grad, Sichtfeld %+.1f %%", a.stats.letztesWackeln[3] * 180.0f / PI,
+                      100.0f * a.stats.letztesWackeln[4]);
     // M5a: liegende Körper (für die Prüfung von Liegezeit und Ausblenden).
     int liegend = 0, ausblendend = 0;
-    for (const SoldatZustand& s : welt->zustand().spiel.soldaten) {
+    for (const SoldatZustand& s : a.welt->zustand().spiel.soldaten) {
         if (!s.leiche) continue;
         ++liegend;
         ausblendend += leichenAusblendung(s.leichenAlter) > 0.0f ? 1 : 0;
     }
-    for (const LiegenderKoerper& k : welt->zustand().spiel.koerper) {
+    for (const LiegenderKoerper& k : a.welt->zustand().spiel.koerper) {
         ++liegend;
         ausblendend += leichenAusblendung(k.alter) > 0.0f ? 1 : 0;
     }
-    protokoll.zeile("Liegende Körper: %d (davon %d am Ausblenden)", liegend, ausblendend);
+    a.protokoll.zeile("Liegende Körper: %d (davon %d am Ausblenden)", liegend, ausblendend);
     // M5a, Schritt 6: Herzschlag und gedämpfter Ton bei wenig Gesundheit (wie der Takt es entscheidet).
     {
-        const SpielerZustand& sp = welt->zustand().spiel.spieler;
+        const SpielerZustand& sp = a.welt->zustand().spiel.spieler;
         const WenigGesundheit wg = wenigGesundheit(sp);
         const std::string herz = wg.schlaegeProMinute > 0.0f
                                      ? std::to_string(static_cast<int>(std::lround(wg.schlaegeProMinute))) + " Schläge pro Minute"
                                      : std::string("aus");
-        protokoll.zeile("Wenig Gesundheit: Gesundheit %.0f, Dämpfung %.2f, Herzschlag %s", sp.gesundheit, wg.daempfung,
-                        herz.c_str());
+        a.protokoll.zeile("Wenig Gesundheit: Gesundheit %.0f, Dämpfung %.2f, Herzschlag %s", sp.gesundheit, wg.daempfung,
+                          herz.c_str());
     }
     // M5a, Schritt 6: was die Anzeige gerade zeigt.
     {
-        const AnzeigeZustand& az = welt->zustand().spiel.anzeige;
+        const AnzeigeZustand& az = a.welt->zustand().spiel.anzeige;
         int serien = 0, medaillen = 0;
         for (const Auszeichnung& m : az.auszeichnungen) (m.serie ? serien : medaillen) += 1;
-        protokoll.zeile("Anzeige: Kill-Feed %d Zeilen, %d Serien und %d Medaillen eingeblendet, XP-Kette %d",
-                        static_cast<int>(az.killFeed.size()), serien, medaillen, effekte.xpKette());
+        a.protokoll.zeile("Anzeige: Kill-Feed %d Zeilen, %d Serien und %d Medaillen eingeblendet, XP-Kette %d",
+                          static_cast<int>(az.killFeed.size()), serien, medaillen, effekte.xpKette());
     }
     // M5a, Schritt 5: Welche Gegner verdeckt der Rauch laut Spielkern? (Zum Vergleich mit dem Bild.)
-    if (!welt->zustand().spiel.rauch.empty()) {
+    if (!a.welt->zustand().spiel.rauch.empty()) {
         std::string sicht;
-        const auto& soldaten = welt->zustand().spiel.soldaten;
+        const auto& soldaten = a.welt->zustand().spiel.soldaten;
         for (std::size_t i = 0; i < soldaten.size(); ++i) {
             if (!soldaten[i].lebt) continue;
             const Vec3 brust = soldaten[i].figur.pos + Vec3{0.0f, 1.3f, 0.0f};
             sicht += TextFormat("%s%d: %s", sicht.empty() ? "" : ", ", static_cast<int>(i),
-                                welt->spiel()->sichtbarVomSpieler(brust) ? "frei" : "verdeckt");
+                                a.welt->spiel()->sichtbarVomSpieler(brust) ? "frei" : "verdeckt");
         }
-        protokoll.zeile("Sicht auf Gegner (Spielkern): %s", sicht.empty() ? "keine Gegner" : sicht.c_str());
+        a.protokoll.zeile("Sicht auf Gegner (Spielkern): %s", sicht.empty() ? "keine Gegner" : sicht.c_str());
     }
 }
 
 // Waffen-Prüfbank (--test-waffe-pruefbank): sieben Ansichten der Waffe nacheinander speichern.
-void WaffenPruefbank::sichereAnsicht() {
+void sichereWaffenPruefbankAnsicht(AppZustand& a) {
     static constexpr const char* PRUEFBANK_NAMEN[7] = {
         "ansicht_links.png", "ansicht_leer.png",  "ansicht_rechts.png", "ansicht_oben.png",
         "ansicht_unten.png", "ansicht_vorne.png", "ansicht_schraeg.png",
     };
-    if (pruefbankSchritt >= 0 && pruefbankSchritt < 7) {
-        const std::string datei = ausgabe + "/" + PRUEFBANK_NAMEN[pruefbankSchritt];
-        protokoll.zeile("Pruefbank-Ansicht %d/7: %s%s", pruefbankSchritt + 1, datei.c_str(),
-                        speichereBild(zeichner, datei) ? "" : "  (FEHLER)");
-        ++pruefbankSchritt;
+    if (a.test.pruefbankSchritt >= 0 && a.test.pruefbankSchritt < 7) {
+        const std::string datei = a.ausgabe + "/" + PRUEFBANK_NAMEN[a.test.pruefbankSchritt];
+        a.protokoll.zeile("Pruefbank-Ansicht %d/7: %s%s", a.test.pruefbankSchritt + 1, datei.c_str(),
+                          speichereBild(*a.zeichner, datei) ? "" : "  (FEHLER)");
+        ++a.test.pruefbankSchritt;
     }
-    if (pruefbankSchritt >= 7) {
+    if (a.test.pruefbankSchritt >= 7) {
         // Geometrie-Prüfung (aktueller Bau + Komplettprüfung) & Kalibrierdaten für das 1-cm-Raster als JSON schreiben.
         WaffenHaltung haltung;
         haltung.haende = false;
         WaffenModell aktModell;
-        if (werkbankSonderwaffe != Sonderwaffe::Keine) {
-            baueSonderwaffe(werkbankSonderwaffe, haltung, aktModell);
+        if (a.wb.sonderwaffe != Sonderwaffe::Keine) {
+            baueSonderwaffe(a.wb.sonderwaffe, haltung, aktModell);
         } else {
-            baueWaffenModell(teileVon(*werte, werkbankLoadout.bauVon(werkbankWaffe), werkbankWaffe), haltung,
-                             aktModell, werkbankWaffe);
+            baueWaffenModell(teileVon(*a.werte, a.wb.loadout.bauVon(a.wb.waffe), a.wb.waffe), haltung,
+                             aktModell, a.wb.waffe);
         }
         const GeometrieBefund aktGeo = pruefeWaffenModell(aktModell);
-        const WaffenKomplettBefund komplett = werkbankSonderwaffe != Sonderwaffe::Keine
-                                                  ? pruefeSonderwaffeKomplett(werkbankSonderwaffe)
-                                                  : pruefeWaffeKomplett(*werte, werkbankWaffe);
+        const WaffenKomplettBefund komplett = a.wb.sonderwaffe != Sonderwaffe::Keine
+                                                  ? pruefeSonderwaffeKomplett(a.wb.sonderwaffe)
+                                                  : pruefeWaffeKomplett(*a.werte, a.wb.waffe);
 
-        const int bPx = zeichner.breite();
-        const int hPx = zeichner.hoehe();
-        const float bildHoeheCm = pruefbankMetaLinks.bildHoeheMeter * 100.0f;
+        const int bPx = a.zeichner->breite();
+        const int hPx = a.zeichner->hoehe();
+        const WaffenPruefMeta& meta = a.test.pruefbankMetaLinks;
+        const float bildHoeheCm = meta.bildHoeheMeter * 100.0f;
         const float pxProCm = bildHoeheCm > 1.0e-5f ? static_cast<float>(hPx) / bildHoeheCm : 1.0f;
-        const float ursprungX = 0.5f * static_cast<float>(bPx) - (pruefbankMetaLinks.mitte.z * 100.0f) * pxProCm;
-        const float ursprungY = 0.5f * static_cast<float>(hPx) + (pruefbankMetaLinks.mitte.y * 100.0f) * pxProCm;
-        const Vec3 dim = pruefbankMetaLinks.aabbMax - pruefbankMetaLinks.aabbMin;
+        const float ursprungX = 0.5f * static_cast<float>(bPx) - (meta.mitte.z * 100.0f) * pxProCm;
+        const float ursprungY = 0.5f * static_cast<float>(hPx) + (meta.mitte.y * 100.0f) * pxProCm;
+        const Vec3 dim = meta.aabbMax - meta.aabbMin;
 
-        const std::string metaDatei = ausgabe + "/pruefbank_meta.json";
+        const std::string metaDatei = a.ausgabe + "/pruefbank_meta.json";
         if (std::FILE* f = std::fopen(metaDatei.c_str(), "wb")) {
             std::fprintf(
                 f,
@@ -687,24 +697,24 @@ void WaffenPruefbank::sichereAnsicht() {
                 "    \"z_fights_gleich\": %d\n"
                 "  }\n"
                 "}\n",
-                werkbankSonderwaffe != Sonderwaffe::Keine ? sonderwaffeKennung(werkbankSonderwaffe)
-                                                          : waffenKennung(werkbankWaffe),
-                bPx, hPx, pruefbankMetaLinks.teileAnzahl,
-                pruefbankMetaLinks.aabbMin.x * 100.0f, pruefbankMetaLinks.aabbMin.y * 100.0f,
-                pruefbankMetaLinks.aabbMin.z * 100.0f, pruefbankMetaLinks.aabbMax.x * 100.0f,
-                pruefbankMetaLinks.aabbMax.y * 100.0f, pruefbankMetaLinks.aabbMax.z * 100.0f,
+                a.wb.sonderwaffe != Sonderwaffe::Keine ? sonderwaffeKennung(a.wb.sonderwaffe)
+                                                       : waffenKennung(a.wb.waffe),
+                bPx, hPx, meta.teileAnzahl,
+                meta.aabbMin.x * 100.0f, meta.aabbMin.y * 100.0f,
+                meta.aabbMin.z * 100.0f, meta.aabbMax.x * 100.0f,
+                meta.aabbMax.y * 100.0f, meta.aabbMax.z * 100.0f,
                 dim.x * 100.0f, dim.y * 100.0f, dim.z * 100.0f,
-                pruefbankMetaLinks.mitte.x * 100.0f, pruefbankMetaLinks.mitte.y * 100.0f,
-                pruefbankMetaLinks.mitte.z * 100.0f, bildHoeheCm, pxProCm, ursprungX, ursprungY,
+                meta.mitte.x * 100.0f, meta.mitte.y * 100.0f,
+                meta.mitte.z * 100.0f, bildHoeheCm, pxProCm, ursprungX, ursprungY,
                 aktGeo.sauber() ? "true" : "false", aktGeo.inseln.size(), aktGeo.zFightsKritisch.size(),
                 aktGeo.zFightsGleich.size(), aktGeo.ungueltigeMatrizen,
                 komplett.sauber() ? "true" : "false", komplett.gepruefteAttachments, komplett.attachmentFehler.size(),
                 komplett.gepruefteHaltungen, komplett.haltungsFehler.size(), komplett.gesamtZFightsKritisch,
                 komplett.gesamtZFightsGleich);
             std::fclose(f);
-            protokoll.zeile("Pruefbank-Metadaten geschrieben: %s", metaDatei.c_str());
+            a.protokoll.zeile("Pruefbank-Metadaten geschrieben: %s", metaDatei.c_str());
         }
-        ende = true;
+        a.ende = true;
     }
 }
 
