@@ -8,417 +8,385 @@
 namespace milly {
 
 // ---------------------------------------------------------------------------
-// 13. P90 (FN Herstal PDW, Bullpup): mattschwarzes Polymer-Chassis mit zwei
-//     gerundeten Daumenloch-Bögen & Fingerstopp, geschwungener vorderer
-//     Optikbrücke mit Picatinny-Schiene & Fenster, bündigem rauchgetöntem
-//     50-Schuss-Obermagazin mit sichtbaren Messingpatronen & Schrägkompensator
+// 13. P90 (FN Herstal PDW, bullpup): matte-black polymer chassis with two
+//     rounded thumbhole arches & finger stop, swept front optic bridge with
+//     Picatinny rail & window, flush smoke-tinted 50-round top magazine with
+//     visible brass cartridges & angled compensator
 // ---------------------------------------------------------------------------
 
 namespace p90 {
-const float LAUF_Y = 0.015f, LAUF_ANFANG = 0.210f;
-const Vec3 OPTIK{0.0f, 0.0955f, 0.130f};
-const Vec3 SEITE{-0.0245f, 0.074f, 0.148f};
-const Vec3 MARKE{-0.025f, 0.008f, 0.005f};
-const Vec3 ANHAENGER{-0.026f, -0.024f, -0.155f};
+const float BARREL_Y = 0.015f, BARREL_START = 0.210f;
+const Vec3 OPTIC{0.0f, 0.0955f, 0.130f};
+const Vec3 SIDE{-0.0245f, 0.074f, 0.148f};
+const Vec3 AMMO_TAG{-0.025f, 0.008f, 0.005f};
+const Vec3 CHARM{-0.026f, -0.024f, -0.155f};
 } // namespace p90
 
-void baueP90(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) {
-    Bauer b{modell};
-    const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "camo";
-    unsigned int kunststoff = 0x26292E, gehaeuse = 0x1E2025;
-    if (getarnt) {
-        kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
-        gehaeuse = dunkler(kunststoff, 0.72f);
-        b.tarne(kunststoff, gehaeuse, t.muster());
+void buildP90(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
+    WeaponBuilder b{model};
+    const std::string& cosmetic = t.model(Slot::Cosmetic);
+    const bool camoed = cosmetic == "camo";
+    unsigned int plastic = 0x26292E, receiver = 0x1E2025;
+    if (camoed) {
+        plastic = t.colorOf(Slot::Cosmetic, POLYMER);
+        receiver = darken(plastic, 0.72f);
+        b.applyCamo(plastic, receiver, t.pattern());
     }
-    const unsigned int kunststoffHell = getarnt ? b.ton(kunststoff, 0.90f) : 0x2E3238;
-    const unsigned int fuge = getarnt ? SCHWARZ : 0x15171A;
-    const bool kaliber = !t.form(Slot::UmbauKit).empty();
+    const unsigned int plasticLight = camoed ? b.tone(plastic, 0.90f) : 0x2E3238;
+    const unsigned int seam = camoed ? BLACK : 0x15171A;
+    const bool caliber = !t.model(Slot::ConversionKit).empty();
 
-    // Helfer: weicher gebogener Polymer-Steg entlang einer Punktkette (für die beiden ikonischen P90-Bögen!)
-    auto bogen = [&](std::initializer_list<Vec3> punkte, float breite, float dicke, unsigned int farbe) {
+    // Helper: smooth curved polymer web along a point chain (for the two iconic P90 arches!)
+    auto arch = [&](std::initializer_list<Vec3> points, float width, float thickness, unsigned int color) {
         Vec3 prev{};
-        bool erster = true;
-        for (Vec3 p : punkte) {
-            if (!erster) {
-                b.strebe(prev, p, breite, dicke, farbe, InstanzArt::WaffenPolymer);
-                b.zylinderX(p, dicke * 0.98f, breite * 0.98f, farbe, InstanzArt::WaffenPolymer);
+        bool first = true;
+        for (Vec3 p : points) {
+            if (!first) {
+                b.strut(prev, p, width, thickness, color, InstanceKind::WeaponPolymer);
+                b.cylinderX(p, thickness * 0.98f, width * 0.98f, color, InstanceKind::WeaponPolymer);
             } else {
-                b.zylinderX(p, dicke * 0.98f, breite * 0.98f, farbe, InstanzArt::WaffenPolymer);
-                erster = false;
+                b.cylinderX(p, thickness * 0.98f, width * 0.98f, color, InstanceKind::WeaponPolymer);
+                first = false;
             }
             prev = p;
         }
     };
-    auto schraube = [&](float y, float z) {
-        b.zylinderX({0.0f, y, z}, 0.0072f, 0.0492f, DUNKEL);
-        b.zylinderX({0.0f, y, z}, 0.0036f, 0.0500f, STIFT, InstanzArt::WaffenBlank);
+    auto screw = [&](float y, float z) {
+        b.cylinderX({0.0f, y, z}, 0.0072f, 0.0492f, DARK);
+        b.cylinderX({0.0f, y, z}, 0.0036f, 0.0500f, PIN, InstanceKind::WeaponBare);
     };
 
-    // --- 1) Durchgehendes Obergehäuse & geschwungener Bullpup-Hinterschaft ------
-    const std::string& schaft = t.form(Slot::Schaft);
-    const float schaftExtra = schaft == "stock_heavy"
-                                  ? 0.032f
-                                  : (schaft == "stock_light" ? -0.022f : (schaft == "stock_assault" ? -0.028f : 0.0f));
-    const float schaftHinten = -0.222f - schaftExtra;
-    const float schaftMitte = 0.5f * (-0.094f + schaftHinten);
-    const float schaftLaenge = -0.094f - schaftHinten;
+    // --- 1) Continuous upper receiver & curved bullpup buttstock -------------
+    const std::string& stock = t.model(Slot::Stock);
+    const float stockExtra = stock == "stock_heavy"
+                                 ? 0.032f
+                                 : (stock == "stock_light" ? -0.022f : (stock == "stock_assault" ? -0.028f : 0.0f));
+    const float stockBack = -0.222f - stockExtra;
+    const float stockCenter = 0.5f * (-0.094f + stockBack);
+    const float stockLen = -0.094f - stockBack;
 
-    // Mittlerer Polymer-Rücken unter dem Magazin (bis vorn zur Mündungsstirn)
-    b.polymer({0.0f, 0.008f, 0.056f}, {0.048f, 0.032f, 0.308f}, kunststoff);
-    // Seitliche Magazin-Führungswangen (rahmen das Obermagazin bündig ein!)
-    for (float seite : {-1.0f, 1.0f}) {
-        b.polymer({seite * 0.0222f, 0.0275f, -0.015f}, {0.0046f, 0.011f, 0.168f}, kunststoff);
+    // Center polymer spine under magazine (forward to muzzle face)
+    b.polymer({0.0f, 0.008f, 0.056f}, {0.048f, 0.032f, 0.308f}, plastic);
+    // Side magazine guide rails (frame top magazine flush!)
+    for (float side : {-1.0f, 1.0f}) {
+        b.polymer({side * 0.0222f, 0.0275f, -0.015f}, {0.0046f, 0.011f, 0.168f}, plastic);
     }
-    // Hinterer Bullpup-Kolbenblock: eleganter, geschlossener Wangenrücken + tiefer Unterblock (nahtlos!)
-    b.polymer({0.0f, 0.019f, schaftMitte}, {0.048f, 0.048f, schaftLaenge}, kunststoff);
-    // Dezent abgerundeter Wangenrücken oben am Hinterschaft (bündig, leicht ansteigend nach hinten)
-    b.polymer({0.0f, 0.043f, schaftMitte - 0.004f}, {0.040f, 0.008f, schaftLaenge - 0.004f}, kunststoffHell,
-              drehungX(-0.025f));
-    b.polymer({0.0f, -0.038f, schaftMitte}, {0.046f, 0.072f, schaftLaenge}, kunststoff);
-    // Weicher, spitzenfreier Übergang vom Kolben nach vorn um die hintere Daumenloch-Kurve!
-    b.polymer({0.0f, -0.024f, -0.082f}, {0.045f, 0.044f, 0.032f}, kunststoff);
-    b.zylinderX({0.0f, -0.044f, -0.078f}, 0.036f, 0.045f, kunststoff, InstanzArt::WaffenPolymer);
-    // Untere Riemenöse / Ausschnitt hinten unten am Schaft
-    b.teil({0.0f, -0.0695f, schaftHinten + 0.024f}, {0.0475f, 0.0065f, 0.024f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
+    // Rear bullpup butt block: sleek closed cheek rest + deep lower block (seamless!)
+    b.polymer({0.0f, 0.019f, stockCenter}, {0.048f, 0.048f, stockLen}, plastic);
+    // Gently rounded cheek rest on top of buttstock (flush, slightly rising rearward)
+    b.polymer({0.0f, 0.043f, stockCenter - 0.004f}, {0.040f, 0.008f, stockLen - 0.004f}, plasticLight,
+              rotationX(-0.025f));
+    b.polymer({0.0f, -0.038f, stockCenter}, {0.046f, 0.072f, stockLen}, plastic);
+    // Smooth transition from buttstock forward around rear thumbhole curve
+    b.polymer({0.0f, -0.024f, -0.082f}, {0.045f, 0.044f, 0.032f}, plastic);
+    b.cylinderX({0.0f, -0.044f, -0.078f}, 0.036f, 0.045f, plastic, InstanceKind::WeaponPolymer);
+    // Lower sling slot / cutout at rear bottom of stock
+    b.part({0.0f, -0.0695f, stockBack + 0.024f}, {0.0475f, 0.0065f, 0.024f}, BLACK, Mat4{}, InstanceKind::Normal);
 
-    // Gerippte Gummi-Schaftkappe hinten (bündig geschlossen ohne Spalt!)
-    b.polymer({0.0f, -0.014f, schaftHinten - 0.006f}, {0.0485f, 0.122f, 0.018f}, GUMMI);
+    // Ribbed rubber buttpad at rear (flush closed, zero gap!)
+    b.polymer({0.0f, -0.014f, stockBack - 0.006f}, {0.0485f, 0.122f, 0.018f}, RUBBER);
     for (int i = 0; i < 6; ++i) {
-        b.polymer({0.0f, -0.064f + 0.020f * static_cast<float>(i), schaftHinten - 0.0155f}, {0.041f, 0.0045f, 0.003f},
-                  SCHWARZ, Mat4{}, Form::Quader);
+        b.polymer({0.0f, -0.064f + 0.020f * static_cast<float>(i), stockBack - 0.0155f}, {0.041f, 0.0045f, 0.003f},
+                  BLACK, Mat4{}, Shape::Box);
     }
-    if (schaft == "stock_heavy") {
-        // Erhöhte Wangenauflage für den schweren Präzisionsschaft
-        b.polymer({0.0f, 0.056f, schaftMitte}, {0.042f, 0.016f, schaftLaenge - 0.025f}, GUMMI);
+    if (stock == "stock_heavy") {
+        b.polymer({0.0f, 0.056f, stockCenter}, {0.042f, 0.016f, stockLen - 0.025f}, RUBBER);
     }
 
-    // Feine horizontale Spritzguss-Trennnaht + FN-Seitenprägung + versenkte Torx-Schrauben (Referenz-Details!)
-    b.teil({0.0f, -0.0065f, 0.5f * (schaftHinten + 0.210f)}, {0.0492f, 0.0016f, 0.210f - schaftHinten - 0.004f}, fuge,
-           Mat4{}, InstanzArt::Normal);
-    for (float seite : {-1.0f, 1.0f}) {
-        // Vertieftes Schriftfeld unter dem Magazin („FN HERSTAL BELGIUM“)
-        b.polymer({seite * 0.0243f, 0.0115f, -0.012f}, {0.0018f, 0.0115f, 0.098f}, kunststoffHell, Mat4{}, Form::Quader);
-        b.teil({seite * 0.0245f, 0.0055f, -0.012f}, {0.0014f, 0.0014f, 0.096f}, fuge, Mat4{}, InstanzArt::Normal);
-        // Rundes FN-Medaillon-Feld hinter dem Daumenloch
-        b.zylinderX({seite * 0.0235f, -0.036f, -0.088f}, 0.024f, 0.0022f, kunststoffHell, InstanzArt::WaffenPolymer);
+    // Fine horizontal mold parting line + FN side embossing + recessed Torx screws
+    b.part({0.0f, -0.0065f, 0.5f * (stockBack + 0.210f)}, {0.0492f, 0.0016f, 0.210f - stockBack - 0.004f}, seam,
+           Mat4{}, InstanceKind::Normal);
+    for (float side : {-1.0f, 1.0f}) {
+        b.polymer({side * 0.0243f, 0.0115f, -0.012f}, {0.0018f, 0.0115f, 0.098f}, plasticLight, Mat4{}, Shape::Box);
+        b.part({side * 0.0245f, 0.0055f, -0.012f}, {0.0014f, 0.0014f, 0.096f}, seam, Mat4{}, InstanceKind::Normal);
+        b.cylinderX({side * 0.0235f, -0.036f, -0.088f}, 0.024f, 0.0022f, plasticLight, InstanceKind::WeaponPolymer);
     }
-    schraube(0.026f, -0.156f);
-    schraube(0.016f, -0.208f);
-    schraube(-0.052f, -0.118f);
-    schraube(-0.064f, -0.180f);
-    schraube(-0.018f, 0.200f);
-    schraube(-0.018f, 0.156f);
-    schraube(-0.018f, 0.056f);
-    schraube(-0.072f, 0.118f);
-    schraube(-0.070f, 0.028f);
-    schraube(-0.074f, -0.026f);
+    screw(0.026f, -0.156f);
+    screw(0.016f, -0.208f);
+    screw(-0.052f, -0.118f);
+    screw(-0.064f, -0.180f);
+    screw(-0.018f, 0.200f);
+    screw(-0.018f, 0.156f);
+    screw(-0.018f, 0.056f);
+    screw(-0.072f, 0.118f);
+    screw(-0.070f, 0.028f);
+    screw(-0.074f, -0.026f);
 
-    // --- 2) Ergonomischer Doppel-Daumenloch-Unterrahmen (kräftige weiche P90-Bögen!) -
-    // Vorderer vertikaler Fingerstopp direkt unter der Mündung + weiche Fingerkehle
-    b.polymer({0.0f, -0.034f, 0.199f}, {0.044f, 0.056f, 0.022f}, kunststoff);
-    b.polymer({0.0f, -0.018f, 0.175f}, {0.044f, 0.028f, 0.038f}, kunststoff);
-    b.polymer({0.0f, -0.026f, 0.164f}, {0.044f, 0.030f, 0.024f}, kunststoff); // bündiger Bogenanschluss vorn
-    b.keil({0.0f, -0.036f, 0.185f}, {0.043f, 0.018f, 0.014f}, kunststoff, drehungZ(PI), InstanzArt::WaffenPolymer);
-    // Kräftiger gerundeter vorderer Abzugsbügel-Bogen (erster Ausschnitt: satter runder Bauch wie im Foto!)
-    bogen({{0.0f, -0.028f, 0.160f},
-           {0.0f, -0.052f, 0.154f},
-           {0.0f, -0.074f, 0.138f},
-           {0.0f, -0.083f, 0.114f},
-           {0.0f, -0.081f, 0.094f}},
-          0.044f, 0.025f, kunststoff);
-    // Saubere vertikale Hinterwand des vorderen Bügels + bündige Abzugs-/Wahlrad-Aufnahme (kein Luftspalt!)
-    b.polymer({0.0f, -0.064f, 0.092f}, {0.043f, 0.038f, 0.022f}, kunststoff, drehungX(-0.14f));
-    b.polymer({0.0f, -0.050f, 0.088f}, {0.044f, 0.020f, 0.034f}, kunststoff); // feste Wahlrad-Konsole direkt unter Abzug
-    b.polymer({0.0f, -0.026f, 0.078f}, {0.044f, 0.042f, 0.032f}, kunststoff); // bündiges Abzugsgehäuse zwischen Griff & Abzug!
+    // --- 2) Ergonomic dual-thumbhole lower frame (sturdy smooth P90 arches!) ---
+    // Front vertical finger stop right under muzzle + smooth finger groove
+    b.polymer({0.0f, -0.034f, 0.199f}, {0.044f, 0.056f, 0.022f}, plastic);
+    b.polymer({0.0f, -0.018f, 0.175f}, {0.044f, 0.028f, 0.038f}, plastic);
+    b.polymer({0.0f, -0.026f, 0.164f}, {0.044f, 0.030f, 0.024f}, plastic); // flush front arch joint
+    b.wedge({0.0f, -0.036f, 0.185f}, {0.043f, 0.018f, 0.014f}, plastic, rotationZ(PI), InstanceKind::WeaponPolymer);
+    // Sturdy rounded front trigger-guard arch
+    arch({{0.0f, -0.028f, 0.160f},
+          {0.0f, -0.052f, 0.154f},
+          {0.0f, -0.074f, 0.138f},
+          {0.0f, -0.083f, 0.114f},
+          {0.0f, -0.081f, 0.094f}},
+         0.044f, 0.025f, plastic);
+    // Clean vertical rear wall of front guard + flush trigger/selector housing (zero air gap!)
+    b.polymer({0.0f, -0.064f, 0.092f}, {0.043f, 0.038f, 0.022f}, plastic, rotationX(-0.14f));
+    b.polymer({0.0f, -0.050f, 0.088f}, {0.044f, 0.020f, 0.034f}, plastic); // solid selector console under trigger
+    b.polymer({0.0f, -0.026f, 0.078f}, {0.044f, 0.042f, 0.032f}, plastic); // flush trigger housing between grip & trigger
 
-    // Mittlerer ergonomischer Pistolengriff-Steg zwischen den beiden Ausschnitten (kräftig & rund!)
-    const Mat4 griffNeig = drehungX(0.32f);
-    b.polymer({0.0f, -0.036f, 0.055f}, {0.044f, 0.070f, 0.040f}, kunststoff, griffNeig);
-    b.zylinderX({0.0f, -0.014f, 0.068f}, 0.026f, 0.043f, kunststoff, InstanzArt::WaffenPolymer); // runde Kehle vorn
-    b.zylinderX({0.0f, -0.015f, 0.036f}, 0.026f, 0.043f, kunststoff, InstanzArt::WaffenPolymer); // runde Daumenkehle
+    // Center ergonomic pistol-grip web between the two cutouts
+    const Mat4 gripTilt = rotationX(0.32f);
+    b.polymer({0.0f, -0.036f, 0.055f}, {0.044f, 0.070f, 0.040f}, plastic, gripTilt);
+    b.cylinderX({0.0f, -0.014f, 0.068f}, 0.026f, 0.043f, plastic, InstanceKind::WeaponPolymer); // front web
+    b.cylinderX({0.0f, -0.015f, 0.036f}, 0.026f, 0.043f, plastic, InstanceKind::WeaponPolymer); // thumb web
 
-    // Kräftiger geschwungener hinterer Daumenloch-Bogen (fließt nahtlos in den Kolben!)
-    bogen({{0.0f, -0.058f, 0.058f},
-           {0.0f, -0.072f, 0.036f},
-           {0.0f, -0.082f, 0.004f},
-           {0.0f, -0.080f, -0.028f},
-           {0.0f, -0.068f, -0.060f},
-           {0.0f, -0.054f, -0.086f}},
-          0.044f, 0.026f, kunststoff);
+    // Sturdy curved rear thumbhole arch (flows seamlessly into buttstock!)
+    arch({{0.0f, -0.058f, 0.058f},
+          {0.0f, -0.072f, 0.036f},
+          {0.0f, -0.082f, 0.004f},
+          {0.0f, -0.080f, -0.028f},
+          {0.0f, -0.068f, -0.060f},
+          {0.0f, -0.054f, -0.086f}},
+         0.044f, 0.026f, plastic);
 
-    // Authentischer P90-Schiebeabzug: sitzt bündig im Gehäuse (oben im Oberbau, hinten im Griffgehäuse, unten
-    // direkt über der horizontalen Feuerwahlscheibe – wie im P90-Referenzbild, null Schweben!)
-    const unsigned int abzugFarbe = t.form(Slot::Abzug) == "match_trigger" ? 0xC43A2E : DUNKEL;
-    b.polymer({0.0f, -0.023f, 0.095f}, {0.015f, 0.036f, 0.024f}, abzugFarbe); // fester Abzugskörper bis ins Obergehäuse
-    b.zylinderX({0.0f, -0.024f, 0.100f}, 0.027f, 0.015f, abzugFarbe, InstanzArt::WaffenPolymer); // gerundete P90-Abzugszunge
-    // Dunkler Führungsschlitz direkt unter dem Abzug + gerippte horizontale P90-Feuerwahlscheibe (S / 1 / A)!
-    b.teil({0.0f, -0.0435f, 0.096f}, {0.0450f, 0.0095f, 0.020f}, fuge, Mat4{}, InstanzArt::Normal);
-    const unsigned int wahlFarbe = t.form(Slot::Abzug) == "trigger_conversion" ? GELB : 0x1D2025;
-    b.stahl({0.0f, -0.0435f, 0.101f}, {0.036f, 0.0075f, 0.022f}, wahlFarbe);
+    // Authentic P90 sliding trigger: seated flush in housing above horizontal fire-selector dial
+    const unsigned int triggerColor = t.model(Slot::Trigger) == "match_trigger" ? 0xC43A2E : DARK;
+    b.polymer({0.0f, -0.023f, 0.095f}, {0.015f, 0.036f, 0.024f}, triggerColor);
+    b.cylinderX({0.0f, -0.024f, 0.100f}, 0.027f, 0.015f, triggerColor, InstanceKind::WeaponPolymer);
+    // Dark guide slot right under trigger + ribbed horizontal P90 fire-selector dial (S / 1 / A)
+    b.part({0.0f, -0.0435f, 0.096f}, {0.0450f, 0.0095f, 0.020f}, seam, Mat4{}, InstanceKind::Normal);
+    const unsigned int selColor = t.model(Slot::Trigger) == "trigger_conversion" ? YELLOW : 0x1D2025;
+    b.steel({0.0f, -0.0435f, 0.101f}, {0.036f, 0.0075f, 0.022f}, selColor);
     for (int i = 0; i < 4; ++i) {
-        b.teil({0.0f, -0.0435f, 0.095f + 0.0042f * static_cast<float>(i)}, {0.0372f, 0.0068f, 0.0014f}, SCHWARZ,
-               Mat4{}, InstanzArt::Normal);
+        b.part({0.0f, -0.0435f, 0.095f + 0.0042f * static_cast<float>(i)}, {0.0372f, 0.0068f, 0.0014f}, BLACK,
+               Mat4{}, InstanceKind::Normal);
     }
 
-    // Griff-Attachments sauber am mittleren Pistolengriff-Steg
-    if (t.form(Slot::Griff) == "grip_tape") {
+    // Grip attachments cleanly on center pistol-grip web
+    if (t.model(Slot::Grip) == "grip_tape") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.022f - 0.016f * static_cast<float>(i), 0.058f - 0.005f * static_cast<float>(i)},
-                      {0.047f, 0.009f, 0.042f}, 0x8F7F5E, griffNeig);
+                      {0.047f, 0.009f, 0.042f}, 0x8F7F5E, gripTilt);
         }
-    } else if (t.form(Slot::Griff) == "grip_quick_ads") {
+    } else if (t.model(Slot::Grip) == "grip_quick_ads") {
         for (int i = 0; i < 3; ++i) {
             b.polymer({0.0f, -0.022f - 0.016f * static_cast<float>(i), 0.058f - 0.005f * static_cast<float>(i)},
-                      {0.047f, 0.0085f, 0.042f}, 0xC83A28, griffNeig);
+                      {0.047f, 0.0085f, 0.042f}, 0xC83A28, gripTilt);
         }
-    } else if (t.form(Slot::Griff) == "grip_ergonomic") {
-        b.polymer({0.0f, -0.036f, 0.053f}, {0.0485f, 0.060f, 0.042f}, GUMMI, griffNeig);
+    } else if (t.model(Slot::Grip) == "grip_ergonomic") {
+        b.polymer({0.0f, -0.036f, 0.053f}, {0.0485f, 0.060f, 0.042f}, RUBBER, gripTilt);
     }
 
-    // Hülsenauswurf nach unten hinten (P90-Markenzeichen!)
-    modell.auswurf = {0.0f, -0.075f, -0.140f};
-    b.teil({0.0f, -0.0745f, -0.140f}, {0.024f, 0.002f, 0.056f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
+    // Bottom-rear shell ejection (P90 signature!)
+    model.ejectionPort = {0.0f, -0.075f, -0.140f};
+    b.part({0.0f, -0.0745f, -0.140f}, {0.024f, 0.002f, 0.056f}, BLACK, Mat4{}, InstanceKind::Normal);
 
-    // --- 3) Ikonische vordere Optikbrücke mit Picatinny-Schiene, Fenster & Schrägstrebe ---
-    const unsigned int brueckeFarbe = getarnt ? gehaeuse : 0x23262B;
-    // Vorderer aufrechter Brückenpfeiler direkt über der Mündung (vorn oben abgeschrägt!)
-    b.stahl({0.0f, 0.052f, 0.194f}, {0.040f, 0.062f, 0.026f}, brueckeFarbe);
-    b.keil({0.0f, 0.082f, 0.196f}, {0.038f, 0.018f, 0.022f}, brueckeFarbe, drehungY(PI)); // schräge Frontnase
-    // Vertiefte Seiten-Tasche am vorderen Brückenblock (wie im Referenzfoto!)
-    for (float seite : {-1.0f, 1.0f}) {
-        b.teil({seite * 0.0202f, 0.044f, 0.194f}, {0.0018f, 0.024f, 0.015f}, fuge, Mat4{}, InstanzArt::Normal);
+    // --- 3) Iconic front optic bridge with Picatinny rail, window & angled strut ---
+    const unsigned int bridgeColor = camoed ? receiver : 0x23262B;
+    b.steel({0.0f, 0.052f, 0.194f}, {0.040f, 0.062f, 0.026f}, bridgeColor);
+    b.wedge({0.0f, 0.082f, 0.196f}, {0.038f, 0.018f, 0.022f}, bridgeColor, rotationY(PI)); // angled front nose
+    for (float side : {-1.0f, 1.0f}) {
+        b.part({side * 0.0202f, 0.044f, 0.194f}, {0.0018f, 0.024f, 0.015f}, seam, Mat4{}, InstanceKind::Normal);
     }
-    // Waagerechter Hauptträger der Optikbrücke (vorderer geschlossener Teil: z = 0.100 .. 0.192)
-    b.stahl({0.0f, 0.075f, 0.146f}, {0.038f, 0.026f, 0.092f}, brueckeFarbe);
-    // Seitliche Ausfräsung + Front-Seitenrail-Klemme links/rechts (Referenzfoto!)
-    for (float seite : {-1.0f, 1.0f}) {
-        b.stahl({seite * 0.0205f, 0.074f, 0.144f}, {0.0045f, 0.014f, 0.072f}, getarnt ? gehaeuse : 0x2B2F36);
-        b.teil({seite * 0.0228f, 0.074f, 0.136f}, {0.0016f, 0.0055f, 0.044f}, fuge, Mat4{}, InstanzArt::Normal);
-        // Quadratischer Seitenrail-Klemmblock vorn mit Schraube
-        b.stahl({seite * 0.0218f, 0.074f, 0.174f}, {0.0065f, 0.016f, 0.018f}, DUNKEL);
-        b.zylinderX({seite * 0.0252f, 0.074f, 0.174f}, 0.0072f, 0.002f, STIFT, InstanzArt::WaffenBlank);
+    b.steel({0.0f, 0.075f, 0.146f}, {0.038f, 0.026f, 0.092f}, bridgeColor);
+    for (float side : {-1.0f, 1.0f}) {
+        b.steel({side * 0.0205f, 0.074f, 0.144f}, {0.0045f, 0.014f, 0.072f}, camoed ? receiver : 0x2B2F36);
+        b.part({side * 0.0228f, 0.074f, 0.136f}, {0.0016f, 0.0055f, 0.044f}, seam, Mat4{}, InstanceKind::Normal);
+        b.steel({side * 0.0218f, 0.074f, 0.174f}, {0.0065f, 0.016f, 0.018f}, DARK);
+        b.cylinderX({side * 0.0252f, 0.074f, 0.174f}, 0.0072f, 0.002f, PIN, InstanceKind::WeaponBare);
     }
-    // Durchgehende obere Brückenleiste ÜBER das offene hintere Fenster hinweg (z = 0.066 .. 0.196)!
-    b.stahl({0.0f, 0.0895f, 0.131f}, {0.026f, 0.0075f, 0.130f}, DUNKEL);
-    // 12 scharfe Picatinny-Kerben auf der langen Oberschiene
+    // Continuous top bridge bar over open rear window (z = 0.066 .. 0.196)
+    b.steel({0.0f, 0.0895f, 0.131f}, {0.026f, 0.0075f, 0.130f}, DARK);
     for (float z = 0.070f; z <= 0.188f; z += 0.0102f) {
-        b.stahl({0.0f, 0.0942f, z}, {0.021f, 0.0036f, 0.0056f}, 0x2E3238, Mat4{}, Form::Quader);
+        b.steel({0.0f, 0.0942f, z}, {0.021f, 0.0036f, 0.0056f}, 0x2E3238, Mat4{}, Shape::Box);
     }
-    // Unterer Rahmensteg unter dem offenen hinteren Brücken-Fenster (z = 0.068 .. 0.104)
-    b.stahl({0.0f, 0.064f, 0.086f}, {0.034f, 0.0075f, 0.038f}, brueckeFarbe, drehungX(-0.08f));
-    // Markante schräge hintere Brücken-Strebe: bündig an der Oberschiene, schwingt ÜBER dem Magazin ins Gehäuse!
-    for (float seite : {-1.0f, 1.0f}) {
-        b.strebe({seite * 0.0245f, 0.084f, 0.069f}, {seite * 0.0245f, 0.018f, 0.046f}, 0.0058f, 0.022f, brueckeFarbe);
-        // Unterer Flansch der Brücke, greift sauber ins Gehäuse
-        b.stahl({seite * 0.0245f, 0.020f, 0.048f}, {0.0062f, 0.018f, 0.034f}, brueckeFarbe);
+    b.steel({0.0f, 0.064f, 0.086f}, {0.034f, 0.0075f, 0.038f}, bridgeColor, rotationX(-0.08f));
+    for (float side : {-1.0f, 1.0f}) {
+        b.strut({side * 0.0245f, 0.084f, 0.069f}, {side * 0.0245f, 0.018f, 0.046f}, 0.0058f, 0.022f, bridgeColor);
+        b.steel({side * 0.0245f, 0.020f, 0.048f}, {0.0062f, 0.018f, 0.034f}, bridgeColor);
     }
-    // Oberer Querbügel der schrägen Strebe (verbindet links & rechts über dem Magazin, bündig unter Schiene!)
-    b.strebe({0.0f, 0.085f, 0.069f}, {0.0f, 0.063f, 0.060f}, 0.045f, 0.009f, brueckeFarbe);
+    b.strut({0.0f, 0.085f, 0.069f}, {0.0f, 0.063f, 0.060f}, 0.045f, 0.009f, bridgeColor);
 
-    if (kaliber) {
-        // Bronze-Akzentleiste an der Brücke beim Kaliber-Umbau
-        b.stahl({0.0f, 0.074f, 0.136f}, {0.0435f, 0.0065f, 0.048f}, BRONZE);
+    if (caliber) {
+        b.steel({0.0f, 0.074f, 0.136f}, {0.0435f, 0.0065f, 0.048f}, BRONZE);
     }
 
-    // Niedriger beidseitiger Spannhebel in der vorderen Führungsschiene (unter dem Magazin!)
-    const float spZ = 0.172f - 0.042f * std::max(haltung.verschluss, haltung.spannhebel);
-    for (float seite : {-1.0f, 1.0f}) {
-        b.teil({seite * 0.0242f, 0.010f, 0.146f}, {0.0018f, 0.0085f, 0.080f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
-        b.stahl({seite * 0.0268f, 0.010f, spZ}, {0.0085f, 0.0115f, 0.016f}, DUNKEL);
-        b.zylinderX({seite * 0.0282f, 0.010f, spZ + 0.005f}, 0.011f, 0.0075f, 0x2C3036);
+    // Low ambidextrous charging handle in front guide slot (under magazine!)
+    const float chZ = 0.172f - 0.042f * std::max(pose.bolt, pose.chargingHandle);
+    for (float side : {-1.0f, 1.0f}) {
+        b.part({side * 0.0242f, 0.010f, 0.146f}, {0.0018f, 0.0085f, 0.080f}, BLACK, Mat4{}, InstanceKind::Normal);
+        b.steel({side * 0.0268f, 0.010f, chZ}, {0.0085f, 0.0115f, 0.016f}, DARK);
+        b.cylinderX({side * 0.0282f, 0.010f, chZ + 0.005f}, 0.011f, 0.0075f, 0x2C3036);
     }
 
-    // --- 4) Rauchgetöntes horizontales 50-Schuss-Obermagazin mit SICHTBAREN Messingpatronen! ---
-    // Authentisches P90-Nachladen: hinten entriegeln, Heck leicht anheben (Front bleibt unter der Optikbrücke!)
-    // und das Magazin NACH HINTEN Richtung Spieler/Schaft herausziehen – beim Einsetzen umgekehrt von hinten
-    // nach vorn unter die Brücke einschieben und vorn/hinten sauber einrasten.
-    const float tief = haltung.magazinTief;
-    const bool langMag = t.form(Slot::Magazin) == "mag_extended";
-    const bool kurzMag = t.form(Slot::Magazin) == "mag_compact";
-    const float magVorn = 0.180f; // bündig bis an den vorderen Brückenpfeiler wie im Referenzfoto!
-    const float magHinten = langMag ? -0.132f : (kurzMag ? -0.064f : -0.104f);
-    const float magL = magVorn - magHinten;
-    const float magMitteZ = 0.5f * (magVorn + magHinten);
+    // --- 4) Smoke-tinted horizontal 50-round top magazine with VISIBLE brass cartridges! ---
+    const float drop = pose.magDrop;
+    const bool longMag = t.model(Slot::Magazine) == "mag_extended";
+    const bool shortMag = t.model(Slot::Magazine) == "mag_compact";
+    const float magFront = 0.180f;
+    const float magBack = longMag ? -0.132f : (shortMag ? -0.064f : -0.104f);
+    const float magL = magFront - magBack;
+    const float magCenterZ = 0.5f * (magFront + magBack);
     const float magY = 0.0395f;
-    const float magHeb = sanft(tief / 0.25f);
-    const float magZug = sanft((tief - 0.14f) / 0.86f);
-    const float magFrei = sanft((tief - 0.56f) / 0.44f);
-    const Vec3 magDrehpunkt{0.0f, magY, magVorn - 0.016f};
-    const Vec3 magVersatz{-0.026f * magFrei, 0.004f * magHeb + 0.015f * magFrei, -0.255f * magZug};
-    const float magKipp = 0.085f * magHeb + 0.045f * magFrei; // hebt das Magazin-Heck leicht an, Nase bleibt tief!
-    const Mat4 magLage = verschiebung(magDrehpunkt + magVersatz) * drehungY(-0.08f * magFrei) * drehungX(magKipp) *
-                         verschiebung(-magDrehpunkt);
-    if (!haltung.magazinWeg) {
-        if (tief > 0.0f) b.setze(magLage);
-        const unsigned int magRauch = 0x4A4033;      // rauchgetöntes Braun-Grau-Polymer (Referenzfoto!)
-        const unsigned int magKern = 0x262018;       // dunkler getönter Magazin-Innenraum
-        const unsigned int messing = 0xC89638;       // goldene 5,7x28-mm-Messinghülsen
-        const unsigned int kupfer =
-            t.hat(Slot::Munition) ? t.farbeVon(Slot::Munition, 0xB86834) : 0xB86834; // Kupfer-Geschossspitzen!
+    const float magLift = smoothstep(drop / 0.25f);
+    const float magPull = smoothstep((drop - 0.14f) / 0.86f);
+    const float magFree = smoothstep((drop - 0.56f) / 0.44f);
+    const Vec3 magPivot{0.0f, magY, magFront - 0.016f};
+    const Vec3 magOffset{-0.026f * magFree, 0.004f * magLift + 0.015f * magFree, -0.255f * magPull};
+    const float magTilt = 0.085f * magLift + 0.045f * magFree;
+    const Mat4 magTransform = translation(magPivot + magOffset) * rotationY(-0.08f * magFree) * rotationX(magTilt) *
+                              translation(-magPivot);
+    if (!pose.magRemoved) {
+        if (drop > 0.0f) b.setBasis(magTransform);
+        const unsigned int magSmoke = 0x4A4033;
+        const unsigned int magCore = 0x262018;
+        const unsigned int brass = 0xC89638;
+        const unsigned int copper =
+            t.has(Slot::Ammo) ? t.colorOf(Slot::Ammo, 0xB86834) : 0xB86834;
 
-        // Dunkler Rauch-Innenkern (hinter den Patronen, erzeugt optische Tiefe!)
-        b.polymer({0.0f, magY, magMitteZ - 0.004f}, {0.027f, 0.0185f, magL - 0.020f}, magKern, Mat4{}, Form::Quader);
-        // Rauchgetönter Boden & vordere geschlossene Feder-Kappe + hinterer Dreh-Zuführturm!
-        b.polymer({0.0f, magY - 0.0110f, magMitteZ}, {0.041f, 0.0045f, magL}, magRauch);
-        b.polymer({0.0f, magY, magVorn - 0.018f}, {0.0415f, 0.0245f, 0.036f}, magRauch);
-        b.polymer({0.0f, magY + 0.003f, magVorn - 0.024f}, {0.0424f, 0.0085f, 0.018f}, 0x62584A, Mat4{},
-                  Form::Quader); // heller Polymer-Zubringer vorn!
-        // Runder hinterer Dreh-Zuführkopf (ikonisches P90-Magazindetail!)
-        b.zylinderY({0.0f, magY + 0.0005f, magHinten + 0.018f}, 0.0415f, 0.0245f, 0x3D3429,
-                    InstanzArt::WaffenPolymer);
-        b.zylinderY({0.0f, magY + 0.0132f, magHinten + 0.018f}, 0.032f, 0.0022f, DUNKEL);
+        b.polymer({0.0f, magY, magCenterZ - 0.004f}, {0.027f, 0.0185f, magL - 0.020f}, magCore, Mat4{}, Shape::Box);
+        b.polymer({0.0f, magY - 0.0110f, magCenterZ}, {0.041f, 0.0045f, magL}, magSmoke);
+        b.polymer({0.0f, magY, magFront - 0.018f}, {0.0415f, 0.0245f, 0.036f}, magSmoke);
+        b.polymer({0.0f, magY + 0.003f, magFront - 0.024f}, {0.0424f, 0.0085f, 0.018f}, 0x62584A, Mat4{},
+                  Shape::Box);
+        b.cylinderY({0.0f, magY + 0.0005f, magBack + 0.018f}, 0.0415f, 0.0245f, 0x3D3429,
+                    InstanceKind::WeaponPolymer);
+        b.cylinderY({0.0f, magY + 0.0132f, magBack + 0.018f}, 0.032f, 0.0022f, DARK);
 
-        // Zwei versetzte Reihen SICHTBARER 5,7x28-mm-Messing- & Kupferpatronen (seitlich UND von oben sichtbar!)
-        const float patStart = magHinten + 0.036f;
-        const float patEnde = magVorn - 0.038f;
-        const int anzahl = std::max(8, static_cast<int>((patEnde - patStart) / 0.0108f));
-        for (int i = 0; i < anzahl; ++i) {
-            const float pz = patStart + 0.0108f * static_cast<float>(i);
-            const bool gerade = (i % 2) == 0;
-            // Obere & untere leicht versetzte Patronenreihe: Hülse (Messing) + Spitze (Kupfer)
-            const float yOben = magY + 0.0046f;
-            const float yUnten = magY - 0.0038f;
-            b.zylinderX({gerade ? -0.003f : 0.003f, yOben, pz}, 0.0068f, 0.0345f, messing, InstanzArt::WaffenBlank);
-            b.zylinderX({gerade ? 0.0135f : -0.0135f, yOben, pz}, 0.0052f, 0.0125f, kupfer, InstanzArt::WaffenBlank);
-            b.zylinderX({gerade ? 0.003f : -0.003f, yUnten, pz + 0.0052f}, 0.0066f, 0.0340f, messing,
-                        InstanzArt::WaffenBlank);
-            b.zylinderX({gerade ? -0.0135f : 0.0135f, yUnten, pz + 0.0052f}, 0.0050f, 0.0120f, kupfer,
-                        InstanzArt::WaffenBlank);
+        // Two staggered rows of VISIBLE 5.7x28mm brass & copper rounds
+        const float rStart = magBack + 0.036f;
+        const float rEnd = magFront - 0.038f;
+        const int count = std::max(8, static_cast<int>((rEnd - rStart) / 0.0108f));
+        for (int i = 0; i < count; ++i) {
+            const float pz = rStart + 0.0108f * static_cast<float>(i);
+            const bool even = (i % 2) == 0;
+            const float yTop = magY + 0.0046f;
+            const float yBot = magY - 0.0038f;
+            b.cylinderX({even ? -0.003f : 0.003f, yTop, pz}, 0.0068f, 0.0345f, brass, InstanceKind::WeaponBare);
+            b.cylinderX({even ? 0.0135f : -0.0135f, yTop, pz}, 0.0052f, 0.0125f, copper, InstanceKind::WeaponBare);
+            b.cylinderX({even ? 0.003f : -0.003f, yBot, pz + 0.0052f}, 0.0066f, 0.0340f, brass,
+                        InstanceKind::WeaponBare);
+            b.cylinderX({even ? -0.0135f : 0.0135f, yBot, pz + 0.0052f}, 0.0050f, 0.0120f, copper,
+                        InstanceKind::WeaponBare);
         }
 
-        // Rauchgetönter Außenrahmen & feine Stege (warmes Rauchpolymer ohne Blaustich!)
-        for (float seite : {-1.0f, 1.0f}) {
-            b.polymer({seite * 0.0185f, magY + 0.0112f, magMitteZ}, {0.0055f, 0.0042f, magL}, magRauch);
-            b.polymer({seite * 0.0195f, magY + 0.0134f, magMitteZ}, {0.0032f, 0.0014f, magL - 0.010f}, 0x5C4F3E,
-                      Mat4{}, Form::Quader);
-            // Feine vertikale Rauchpolymer-Rippen entlang der Seitenwand
+        for (float side : {-1.0f, 1.0f}) {
+            b.polymer({side * 0.0185f, magY + 0.0112f, magCenterZ}, {0.0055f, 0.0042f, magL}, magSmoke);
+            b.polymer({side * 0.0195f, magY + 0.0134f, magCenterZ}, {0.0032f, 0.0014f, magL - 0.010f}, 0x5C4F3E,
+                      Mat4{}, Shape::Box);
             for (int r = 0; r < 5; ++r) {
-                const float rz = patStart + (patEnde - patStart) * (0.14f + 0.18f * static_cast<float>(r));
-                b.polymer({seite * 0.0202f, magY, rz}, {0.0022f, 0.023f, 0.0032f}, magRauch, Mat4{}, Form::Quader);
+                const float rz = rStart + (rEnd - rStart) * (0.14f + 0.18f * static_cast<float>(r));
+                b.polymer({side * 0.0202f, magY, rz}, {0.0022f, 0.023f, 0.0032f}, magSmoke, Mat4{}, Shape::Box);
             }
         }
-        // Dünner oberer Mittelsteg des Magazindeckels (lässt links & rechts die Messingreihen im Ego-Blick funkeln!)
-        b.polymer({0.0f, magY + 0.0120f, magMitteZ}, {0.0075f, 0.0028f, magL - 0.018f}, magRauch, Mat4{},
-                  Form::Quader);
-        if (langMag) {
-            // Zusätzlicher höherer Doppelstack-Rücken fürs erweiterte Magazin
-            b.polymer({0.0f, magY + 0.0180f, magMitteZ - 0.024f}, {0.036f, 0.009f, magL - 0.072f}, magRauch);
+        b.polymer({0.0f, magY + 0.0120f, magCenterZ}, {0.0075f, 0.0028f, magL - 0.018f}, magSmoke, Mat4{},
+                  Shape::Box);
+        if (longMag) {
+            b.polymer({0.0f, magY + 0.0180f, magCenterZ - 0.024f}, {0.036f, 0.009f, magL - 0.072f}, magSmoke);
         }
-        if (tief > 0.0f) b.zuruecksetzen();
+        if (drop > 0.0f) b.resetBasis();
     }
-    // Schwarzer Magazin-Entriegelungs-Schieber direkt hinter dem Obermagazin (zieht beim Entriegeln kurz nach hinten!)
-    const float riegelZ = magHinten - 0.010f - 0.006f * std::sin(PI * std::clamp(tief / 0.35f, 0.0f, 1.0f));
-    b.stahl({0.0f, 0.033f, riegelZ}, {0.044f, 0.015f, 0.022f}, DUNKEL);
+    // Black magazine release latch right behind top magazine
+    const float latchZ = magBack - 0.010f - 0.006f * std::sin(PI * std::clamp(drop / 0.35f, 0.0f, 1.0f));
+    b.steel({0.0f, 0.033f, latchZ}, {0.044f, 0.015f, 0.022f}, DARK);
     for (int i = 0; i < 3; ++i) {
-        b.teil({0.0f, 0.033f, riegelZ - 0.006f + 0.0045f * static_cast<float>(i)}, {0.0452f, 0.011f, 0.0018f},
-               SCHWARZ, Mat4{}, InstanzArt::Normal);
+        b.part({0.0f, 0.033f, latchZ - 0.006f + 0.0045f * static_cast<float>(i)}, {0.0452f, 0.011f, 0.0018f},
+               BLACK, Mat4{}, InstanceKind::Normal);
     }
 
-    // --- 5) Kompakter Lauf & ikonischer P90-Schrägport-Mündungsfeuerdämpfer -----
-    const std::string& lauf = t.form(Slot::Lauf);
-    float laufLaenge = 0.026f, laufDicke = 0.0165f;
-    if (lauf == "barrel_short") laufLaenge = 0.010f;
-    else if (lauf == "barrel_carbon") laufLaenge = 0.018f;
-    else if (lauf == "barrel_long") laufLaenge = 0.145f; // langer PS90-Lauf
-    else if (lauf == "barrel_heavy") laufDicke = 0.023f;
-    const float laufEnde = p90::LAUF_ANFANG + laufLaenge;
-    // Lauf + gerändelte Überwurfmutter am Austritt
-    b.zylinderZ({0.0f, p90::LAUF_Y, p90::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke, laufLaenge + 0.004f, DUNKEL);
-    b.zylinderZ({0.0f, p90::LAUF_Y, p90::LAUF_ANFANG + 0.007f}, laufDicke + 0.0055f, 0.011f, STAHL);
-    b.zylinderZ({0.0f, p90::LAUF_Y, p90::LAUF_ANFANG + 0.0135f}, laufDicke + 0.0025f, 0.003f, STIFT,
-                InstanzArt::WaffenBlank);
+    // --- 5) Compact barrel & iconic P90 angled-port flash hider --------------
+    const std::string& barrel = t.model(Slot::Barrel);
+    float barrelLen = 0.026f, barrelThick = 0.0165f;
+    if (barrel == "barrel_short") barrelLen = 0.010f;
+    else if (barrel == "barrel_carbon") barrelLen = 0.018f;
+    else if (barrel == "barrel_long") barrelLen = 0.145f; // long PS90 barrel
+    else if (barrel == "barrel_heavy") barrelThick = 0.023f;
+    const float barrelEnd = p90::BARREL_START + barrelLen;
+    b.cylinderZ({0.0f, p90::BARREL_Y, p90::BARREL_START + 0.5f * barrelLen}, barrelThick, barrelLen + 0.004f, DARK);
+    b.cylinderZ({0.0f, p90::BARREL_Y, p90::BARREL_START + 0.007f}, barrelThick + 0.0055f, 0.011f, STEEL);
+    b.cylinderZ({0.0f, p90::BARREL_Y, p90::BARREL_START + 0.0135f}, barrelThick + 0.0025f, 0.003f, PIN,
+                InstanceKind::WeaponBare);
 
-    const std::string& muendung = t.form(Slot::Muendung);
-    if (!muendung.empty()) {
-        b.setze(versetze({0.0f, 0.010f, laufEnde}, {0.0f, p90::LAUF_Y, laufEnde}));
-        modell.muendung = b.punkt({0.0f, 0.010f, zeichneMuendung(b, muendung, laufEnde)});
-        b.zuruecksetzen();
+    const std::string& muzzle = t.model(Slot::Muzzle);
+    if (!muzzle.empty()) {
+        b.setBasis(offsetBox({0.0f, 0.010f, barrelEnd}, {0.0f, p90::BARREL_Y, barrelEnd}));
+        model.muzzle = b.point({0.0f, 0.010f, drawMuzzle(b, muzzle, barrelEnd)});
+        b.resetBasis();
     } else {
-        // Echter P90-Kompensator / Mündungsfeuerdämpfer: kurzer dicker Zylinder mit schräger Nase & Diagonal-Ports!
-        b.zylinderZ({0.0f, p90::LAUF_Y, laufEnde + 0.004f}, 0.0225f, 0.008f, STAHL);  // gerändelter Kragen
-        b.zylinderZ({0.0f, p90::LAUF_Y, laufEnde + 0.021f}, 0.0215f, 0.030f, DUNKEL); // Kompensator-Körper
-        b.keil({0.0f, p90::LAUF_Y - 0.001f, laufEnde + 0.038f}, {0.0185f, 0.0195f, 0.009f}, DUNKEL,
-               drehungY(PI)); // charakteristische abgeschrägte P90-Mündungsspitze!
-        // Zwei schräge Gas-Ports seitlich/oben (Referenzfoto!)
-        b.teil({0.0f, p90::LAUF_Y + 0.003f, laufEnde + 0.017f}, {0.0226f, 0.0042f, 0.0085f}, SCHWARZ, drehungX(0.42f),
-               InstanzArt::Normal);
-        b.teil({0.0f, p90::LAUF_Y + 0.003f, laufEnde + 0.029f}, {0.0226f, 0.0042f, 0.0085f}, SCHWARZ, drehungX(0.42f),
-               InstanzArt::Normal);
-        // Dunkle Mündungsbohrung
-        b.zylinderZ({0.0f, p90::LAUF_Y - 0.001f, laufEnde + 0.041f}, 0.0130f, 0.004f, SCHWARZ, InstanzArt::Normal);
-        modell.muendung = {0.0f, p90::LAUF_Y, laufEnde + 0.044f};
+        b.cylinderZ({0.0f, p90::BARREL_Y, barrelEnd + 0.004f}, 0.0225f, 0.008f, STEEL);
+        b.cylinderZ({0.0f, p90::BARREL_Y, barrelEnd + 0.021f}, 0.0215f, 0.030f, DARK);
+        b.wedge({0.0f, p90::BARREL_Y - 0.001f, barrelEnd + 0.038f}, {0.0185f, 0.0195f, 0.009f}, DARK,
+                rotationY(PI));
+        b.part({0.0f, p90::BARREL_Y + 0.003f, barrelEnd + 0.017f}, {0.0226f, 0.0042f, 0.0085f}, BLACK, rotationX(0.42f),
+               InstanceKind::Normal);
+        b.part({0.0f, p90::BARREL_Y + 0.003f, barrelEnd + 0.029f}, {0.0226f, 0.0042f, 0.0085f}, BLACK, rotationX(0.42f),
+               InstanceKind::Normal);
+        b.cylinderZ({0.0f, p90::BARREL_Y - 0.001f, barrelEnd + 0.041f}, 0.0130f, 0.004f, BLACK, InstanceKind::Normal);
+        model.muzzle = {0.0f, p90::BARREL_Y, barrelEnd + 0.044f};
     }
 
-    // --- 6) Optik oder schlankes integriertes P90-Notvisier ---------------------
-    const std::string& optik = t.form(Slot::Optik);
-    if (optik.empty()) {
-        b.stahl({0.0f, 0.0968f, 0.072f}, {0.021f, 0.0035f, 0.0085f}, DUNKEL, Mat4{}, Form::Quader);
-        b.stahl({-0.0080f, 0.1030f, 0.072f}, {0.0040f, 0.0105f, 0.0080f}, DUNKEL, Mat4{}, Form::Quader);
-        b.stahl({0.0080f, 0.1030f, 0.072f}, {0.0040f, 0.0105f, 0.0080f}, DUNKEL, Mat4{}, Form::Quader);
-        b.teil({-0.0080f, 0.1040f, 0.0674f}, {0.0020f, 0.0020f, 0.0012f}, 0xE8ECEF, Mat4{}, InstanzArt::Leuchtend);
-        b.teil({0.0080f, 0.1040f, 0.0674f}, {0.0020f, 0.0020f, 0.0012f}, 0xE8ECEF, Mat4{}, InstanzArt::Leuchtend);
-        b.stahl({0.0f, 0.1022f, 0.186f}, {0.0030f, 0.011f, 0.0058f}, DUNKEL, Mat4{}, Form::Quader);
-        b.teil({0.0f, 0.1062f, 0.1825f}, {0.0024f, 0.0024f, 0.0016f}, 0x52FF84, Mat4{}, InstanzArt::Leuchtend);
-        modell.visierHoehe = 0.1062f;
+    // --- 6) Optic or slim integrated P90 backup iron sights ------------------
+    const std::string& optic = t.model(Slot::Optic);
+    if (optic.empty()) {
+        b.steel({0.0f, 0.0968f, 0.072f}, {0.021f, 0.0035f, 0.0085f}, DARK, Mat4{}, Shape::Box);
+        b.steel({-0.0080f, 0.1030f, 0.072f}, {0.0040f, 0.0105f, 0.0080f}, DARK, Mat4{}, Shape::Box);
+        b.steel({0.0080f, 0.1030f, 0.072f}, {0.0040f, 0.0105f, 0.0080f}, DARK, Mat4{}, Shape::Box);
+        b.part({-0.0080f, 0.1040f, 0.0674f}, {0.0020f, 0.0020f, 0.0012f}, 0xE8ECEF, Mat4{}, InstanceKind::Emissive);
+        b.part({0.0080f, 0.1040f, 0.0674f}, {0.0020f, 0.0020f, 0.0012f}, 0xE8ECEF, Mat4{}, InstanceKind::Emissive);
+        b.steel({0.0f, 0.1022f, 0.186f}, {0.0030f, 0.011f, 0.0058f}, DARK, Mat4{}, Shape::Box);
+        b.part({0.0f, 0.1062f, 0.1825f}, {0.0024f, 0.0024f, 0.0016f}, 0x52FF84, Mat4{}, InstanceKind::Emissive);
+        model.sightHeight = 0.1062f;
     } else {
-        b.setze(versetze(M4_OPTIK, p90::OPTIK));
-        modell.visierHoehe = b.punkt({0.0f, zeichneOptik(b, optik), 0.0f}).y;
-        b.zuruecksetzen();
+        b.setBasis(offsetBox(M4_OPTIC, p90::OPTIC));
+        model.sightHeight = b.point({0.0f, drawOptic(b, optic), 0.0f}).y;
+        b.resetBasis();
     }
 
-    // --- 7) Munitionsmarke, Seitenschiene, Anhänger & Hände ---------------------
-    if (t.hat(Slot::Munition)) {
-        b.setze(versetze(M4_MARKE, p90::MARKE));
-        zeichneMunitionsMarke(b, t.farbeVon(Slot::Munition, 0xC8A23C));
-        b.zuruecksetzen();
+    // --- 7) Ammo tag, side rail, charm & hands -------------------------------
+    if (t.has(Slot::Ammo)) {
+        b.setBasis(offsetBox(M4_AMMO_TAG, p90::AMMO_TAG));
+        drawAmmoTag(b, t.colorOf(Slot::Ammo, 0xC8A23C));
+        b.resetBasis();
     }
-    const std::string& seite = t.form(Slot::Seitenschiene);
-    modell.hatSeitenschiene = !seite.empty();
-    b.setze(versetze(M4_SEITE, p90::SEITE));
-    modell.seitenschiene = b.punkt(zeichneSeitenschiene(b, seite));
-    if (t.hat(Slot::Anhaenger)) {
-        b.setze(versetze(M4_ANHAENGER, p90::ANHAENGER));
-        zeichneAnhaenger(b, t.form(Slot::Anhaenger), t.farbeVon(Slot::Anhaenger, 0xD4AF37), haltung.anhaengerPendel,
-                         haltung.anhaengerKipp);
+    const std::string& side = t.model(Slot::SideRail);
+    model.hasSideRail = !side.empty();
+    b.setBasis(offsetBox(M4_SIDE, p90::SIDE));
+    model.sideRail = b.point(drawSideRail(b, side));
+    if (t.has(Slot::Charm)) {
+        b.setBasis(offsetBox(M4_CHARM, p90::CHARM));
+        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                  pose.charmTilt);
     }
-    b.zuruecksetzen();
+    b.resetBasis();
 
-    if (haltung.haende) {
-        Vec3 linkeHand{-0.004f, -0.044f, 0.160f};
-        if (tief > 0.0f) {
-            // Linke Hand greift seitlich/hinten ans P90-Obermagazin und zieht es sauber nach hinten heraus
-            // (bzw. führt das neue Magazin von hinten nach vorn unter die Optikbrücke ein).
-            Vec3 griffPunkt = transformierePunkt(magLage, Vec3{-0.026f, magY + 0.008f, magMitteZ - 0.052f});
-            if (haltung.magazinWeg) {
-                griffPunkt = griffPunkt + Vec3{-0.048f, -0.068f, -0.025f};
+    if (pose.hands) {
+        Vec3 leftHand{-0.004f, -0.044f, 0.160f};
+        if (drop > 0.0f) {
+            Vec3 gripPoint = transformPoint(magTransform, Vec3{-0.026f, magY + 0.008f, magCenterZ - 0.052f});
+            if (pose.magRemoved) {
+                gripPoint = gripPoint + Vec3{-0.048f, -0.068f, -0.025f};
             }
-            linkeHand = mische(linkeHand, griffPunkt, sanft(tief * 2.4f));
-        } else if (haltung.handSpannen > 0.0f) {
-            linkeHand = mische(linkeHand, Vec3{-0.032f, 0.010f, spZ}, haltung.handSpannen);
+            leftHand = lerp(leftHand, gripPoint, smoothstep(drop * 2.4f));
+        } else if (pose.handCharging > 0.0f) {
+            leftHand = lerp(leftHand, Vec3{-0.032f, 0.010f, chZ}, pose.handCharging);
         }
-        zeichneHaendeLangwaffe(b, {0.004f, -0.044f, 0.052f}, linkeHand);
+        drawLongGunHands(b, {0.004f, -0.044f, 0.052f}, leftHand);
     }
 }
 
-Vec3 slotAnkerP90(Slot slot) {
+Vec3 slotAnchorP90(Slot slot) {
     switch (slot) {
-    case Slot::Optik: return {0.0f, 0.135f, 0.130f};
-    case Slot::Muendung: return {0.0f, p90::LAUF_Y, 0.275f};
-    case Slot::Lauf: return {0.0f, 0.048f, 0.228f};
-    case Slot::Magazin: return {0.0f, 0.064f, -0.025f};
-    case Slot::Munition: return {-0.030f, 0.044f, 0.005f};
-    case Slot::Schaft: return {0.0f, -0.022f, -0.215f};
-    case Slot::Griff: return {0.0f, -0.064f, 0.054f};
-    case Slot::Seitenschiene: return {-0.034f, 0.074f, 0.148f};
-    case Slot::Abzug: return {0.0f, -0.034f, 0.095f};
-    case Slot::UmbauKit: return {0.0f, 0.072f, 0.075f};
-    case Slot::Kosmetik: return {0.0f, 0.006f, -0.085f};
-    case Slot::Anhaenger: return p90::ANHAENGER + Vec3{-0.004f, 0.040f, 0.0f};
-    default: return slotAnkerSturmgewehr(slot);
+    case Slot::Optic: return {0.0f, 0.135f, 0.130f};
+    case Slot::Muzzle: return {0.0f, p90::BARREL_Y, 0.275f};
+    case Slot::Barrel: return {0.0f, 0.048f, 0.228f};
+    case Slot::Magazine: return {0.0f, 0.064f, -0.025f};
+    case Slot::Ammo: return {-0.030f, 0.044f, 0.005f};
+    case Slot::Stock: return {0.0f, -0.022f, -0.215f};
+    case Slot::Grip: return {0.0f, -0.064f, 0.054f};
+    case Slot::SideRail: return {-0.034f, 0.074f, 0.148f};
+    case Slot::Trigger: return {0.0f, -0.034f, 0.095f};
+    case Slot::ConversionKit: return {0.0f, 0.072f, 0.075f};
+    case Slot::Cosmetic: return {0.0f, 0.006f, -0.085f};
+    case Slot::Charm: return p90::CHARM + Vec3{-0.004f, 0.040f, 0.0f};
+    default: return slotAnchorAssaultRifle(slot);
     }
-    return slotAnkerSturmgewehr(slot);
+    return slotAnchorAssaultRifle(slot);
 }
 
 } // namespace milly

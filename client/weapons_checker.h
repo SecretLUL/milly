@@ -1,9 +1,9 @@
-// Automatischer 3D-Geometrie-Prüfer für Waffenmodelle (Waffen-Bau-Pipeline, Baustein 1).
-// Prüft mathematisch ohne Grafik/Fenster:
-//   1. Zusammenhang aller Bauteile (0 schwebende Inseln; Ausnahmen explizit per TEIL_DARF_SCHWEBEN)
-//   2. Z-Fighting (koplanare überlappende Außenflächen, unterschieden nach kritisch vs. gleiches Material)
-//   3. Skin-Abdeckung & vergessene Akzentteile (z. B. Serien-Energie / Dunkle Materie)
-//   4. Alle passenden Attachments sowie bewegliche Haltungen (Verschluss, Nachladen, Pumpen, Zweibein, ADS)
+// Automated 3D geometry checker for weapon models (Weapon Build Pipeline, Step 1).
+// Checks mathematically without graphics/window:
+//   1. Connectivity of all parts (0 floating islands; explicit exceptions via PART_ALLOW_FLOAT)
+//   2. Z-fighting (coplanar overlapping outer faces, split into critical vs. same-material)
+//   3. Skin coverage & missed accent parts (e.g. Streak Energy / Dark Matter)
+//   4. All compatible attachments and animated poses (bolt, reload, pump, bipod, ADS)
 #pragma once
 
 #include "client/weapon_model.h"
@@ -14,94 +14,94 @@
 
 namespace milly {
 
-struct GeometriePruefOptionen {
-    float kontaktToleranz = 0.0015f;      // Meter: bis 1,5 mm OBB-Abstand gilt als verbunden
-    float zFightEbenenAbstand = 0.00012f; // Meter: koplanare Außenflächen unter 0,12 mm (echtes Depth-Buffer-Flackern)
-    float zFightMinFlaeche = 4.0e-6f;     // m^2: mindestens 4 mm^2 Überlappung
-    float zFightMinKante = 0.0012f;       // Meter: mindestens 1,2 mm in beiden Richtungen
+struct GeometryCheckOptions {
+    float contactTolerance = 0.0015f; // meters: up to 1.5 mm OBB gap counts as connected
+    float zFightPlaneDist = 0.00012f; // meters: coplanar outer faces under 0.12 mm (real depth-buffer flicker)
+    float zFightMinArea = 4.0e-6f;    // m^2: at least 4 mm^2 overlap
+    float zFightMinEdge = 0.0012f;    // meters: at least 1.2 mm in both directions
 };
 
-struct SchwebendeInsel {
-    int teileAnzahl = 0;
-    int erstesTeil = -1;
-    Vec3 mitte{};
-    Vec3 groesse{};
-    float minAbstandMm = 0.0f;
-    unsigned int farbe = 0;
-    InstanzArt art = InstanzArt::Normal;
+struct FloatingIsland {
+    int partCount = 0;
+    int firstPart = -1;
+    Vec3 center{};
+    Vec3 size{};
+    float minGapMm = 0.0f;
+    unsigned int color = 0;
+    InstanceKind kind = InstanceKind::Normal;
 };
 
-struct ZFightFund {
-    int teilA = -1;
-    int teilB = -1;
-    Vec3 ort{};
-    Vec3 normale{};
-    float ebenenAbstandMm = 0.0f;
-    float flaecheMm2 = 0.0f;
-    unsigned int farbeA = 0;
-    unsigned int farbeB = 0;
-    InstanzArt artA = InstanzArt::Normal;
-    InstanzArt artB = InstanzArt::Normal;
-    bool kritisch = false; // unterschiedliche Farbe oder anderes Material -> sichtbares Flackern
+struct ZFightIssue {
+    int partA = -1;
+    int partB = -1;
+    Vec3 pos{};
+    Vec3 normal{};
+    float planeDistMm = 0.0f;
+    float areaMm2 = 0.0f;
+    unsigned int colorA = 0;
+    unsigned int colorB = 0;
+    InstanceKind kindA = InstanceKind::Normal;
+    InstanceKind kindB = InstanceKind::Normal;
+    bool critical = false; // different color or different material -> visible flicker
 };
 
-struct SkinPruefBefund {
-    std::string skinKennung;
-    float abdeckungProzent = 0.0f;
-    int getarnteTeile = 0;
-    int gesamtTeile = 0;
-    std::vector<int> vergesseneAkzentTeile; // Farbe änderte sich durch Skin, aber InstanzArt != Skin!
+struct SkinCheckReport {
+    std::string skinId;
+    float coveragePercent = 0.0f;
+    int camoedParts = 0;
+    int totalParts = 0;
+    std::vector<int> missedAccentParts; // color changed by skin, but InstanceKind != skin!
 };
 
-struct GeometrieBefund {
-    int teileGesamt = 0;
-    int teileGeprueft = 0;
-    int teileSchwebendMarkiert = 0;
-    int ungueltigeMatrizen = 0;
+struct GeometryReport {
+    int totalParts = 0;
+    int checkedParts = 0;
+    int markedFloatingParts = 0;
+    int invalidMatrices = 0;
     Vec3 aabbMin{};
     Vec3 aabbMax{};
-    std::vector<SchwebendeInsel> inseln;
-    std::vector<ZFightFund> zFightsKritisch;
-    std::vector<ZFightFund> zFightsGleich;
+    std::vector<FloatingIsland> islands;
+    std::vector<ZFightIssue> criticalZFights;
+    std::vector<ZFightIssue> sameMaterialZFights;
 
-    bool sauber() const {
-        return teileGeprueft > 0 && ungueltigeMatrizen == 0 && inseln.empty() && zFightsKritisch.empty();
+    bool isClean() const {
+        return checkedParts > 0 && invalidMatrices == 0 && islands.empty() && criticalZFights.empty();
     }
 };
 
-struct EinzelfallBefund {
-    std::string beschreibung;
-    GeometrieBefund geometrie;
+struct CaseCheckReport {
+    std::string description;
+    GeometryReport geometry;
 };
 
-struct WaffenKomplettBefund {
-    WaffenKlasse klasse = WaffenKlasse::Sturmgewehr;
-    std::string kennung;
-    GeometrieBefund basis;
-    std::vector<EinzelfallBefund> attachmentFehler;
-    std::vector<EinzelfallBefund> haltungsFehler;
-    std::vector<SkinPruefBefund> skins;
-    int gepruefteAttachments = 0;
-    int gepruefteHaltungen = 0;
-    int gesamtZFightsKritisch = 0;
-    int gesamtZFightsGleich = 0;
+struct WeaponFullReport {
+    WeaponClass weaponClass = WeaponClass::AssaultRifle;
+    std::string id;
+    GeometryReport base;
+    std::vector<CaseCheckReport> attachmentErrors;
+    std::vector<CaseCheckReport> poseErrors;
+    std::vector<SkinCheckReport> skins;
+    int checkedAttachments = 0;
+    int checkedPoses = 0;
+    int totalCriticalZFights = 0;
+    int totalSameMaterialZFights = 0;
 
-    bool sauber() const;
+    bool isClean() const;
 };
 
-// Prüft ein einzelnes gebautes WaffenModell (Zusammenhang, Matrizen, Z-Fighting).
-GeometrieBefund pruefeWaffenModell(const WaffenModell& modell, const GeometriePruefOptionen& opt = {});
+// Checks a single built WeaponModel (connectivity, matrices, Z-fighting).
+GeometryReport checkWeaponModel(const WeaponModel& model, const GeometryCheckOptions& opt = {});
 
-// Prüft Skin-Abdeckung & vergessene Akzentteile für ein einzelnes Kosmetik-Attachment.
-SkinPruefBefund pruefeWaffenSkin(const Werte& werte, WaffenKlasse klasse, const AttachmentWerte& skin);
+// Checks skin coverage & missed accent parts for a single cosmetic attachment.
+SkinCheckReport checkWeaponSkin(const Values& values, WeaponClass weaponClass, const AttachmentValues& skin);
 
-// Komplette Prüfung einer Waffe: Basis + alle passenden Attachments + Vollausbau + bewegliche Haltungen + Skins.
-WaffenKomplettBefund pruefeWaffeKomplett(const Werte& werte, WaffenKlasse klasse, const GeometriePruefOptionen& opt = {});
+// Full check of a weapon: base + all compatible attachments + full loadout + animated poses + skins.
+WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, const GeometryCheckOptions& opt = {});
 
-// Grundgerüst 29.11.2026: Sonderwaffe (z. B. „minigun“) prüfen: Basis + ein paar Lauf-Drehungen, keine Attachments/Skins.
-WaffenKomplettBefund pruefeSonderwaffeKomplett(Sonderwaffe waffe, const GeometriePruefOptionen& opt = {});
+// Special weapon check (e.g. "minigun"): base + several barrel rotations, no attachments/skins.
+WeaponFullReport checkSpecialWeaponFull(SpecialWeaponModel weapon, const GeometryCheckOptions& opt = {});
 
-// Formatiert einen kompakten, menschenlesbaren Bericht für eine Waffe.
-std::string formatiereWaffenPruefBericht(const WaffenKomplettBefund& befund);
+// Formats a compact, human-readable report for a weapon.
+std::string formatWeaponCheckReport(const WeaponFullReport& report);
 
 } // namespace milly

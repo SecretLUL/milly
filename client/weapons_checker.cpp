@@ -14,125 +14,125 @@ namespace milly {
 namespace {
 
 struct Obb {
-    Vec3 mitte{};
-    Vec3 achse[3]{};
-    float halb[3]{0.0f, 0.0f, 0.0f};
+    Vec3 center{};
+    Vec3 axis[3]{};
+    float half[3]{0.0f, 0.0f, 0.0f};
     Vec3 aabbMin{};
     Vec3 aabbMax{};
-    float volumen = 0.0f;
-    float flaeche = 0.0f;
-    bool gueltig = false;
+    float volume = 0.0f;
+    float area = 0.0f;
+    bool valid = false;
 };
 
-bool istEndlich(const Mat4& m) {
+bool isFiniteMat(const Mat4& m) {
     for (int i = 0; i < 16; ++i) {
         if (!std::isfinite(m.m[i])) return false;
     }
     return true;
 }
 
-Obb extrahiereObb(const WaffenQuader& q) {
+Obb extractObb(const WeaponPart& q) {
     Obb o;
-    if (!istEndlich(q.lage)) return o;
-    o.mitte = ortVon(q.lage);
-    const Vec3 spalte[3] = {
-        {q.lage.m[0], q.lage.m[1], q.lage.m[2]},
-        {q.lage.m[4], q.lage.m[5], q.lage.m[6]},
-        {q.lage.m[8], q.lage.m[9], q.lage.m[10]},
+    if (!isFiniteMat(q.transform)) return o;
+    o.center = positionOf(q.transform);
+    const Vec3 col[3] = {
+        {q.transform.m[0], q.transform.m[1], q.transform.m[2]},
+        {q.transform.m[4], q.transform.m[5], q.transform.m[6]},
+        {q.transform.m[8], q.transform.m[9], q.transform.m[10]},
     };
     for (int i = 0; i < 3; ++i) {
-        const float l = laenge(spalte[i]);
+        const float l = length(col[i]);
         if (!std::isfinite(l) || l < 1e-6f) return o;
-        o.halb[i] = 0.5f * l;
-        o.achse[i] = spalte[i] * (1.0f / l);
+        o.half[i] = 0.5f * l;
+        o.axis[i] = col[i] * (1.0f / l);
     }
-    const Vec3 aabbHalb{
-        std::fabs(o.achse[0].x) * o.halb[0] + std::fabs(o.achse[1].x) * o.halb[1] + std::fabs(o.achse[2].x) * o.halb[2],
-        std::fabs(o.achse[0].y) * o.halb[0] + std::fabs(o.achse[1].y) * o.halb[1] + std::fabs(o.achse[2].y) * o.halb[2],
-        std::fabs(o.achse[0].z) * o.halb[0] + std::fabs(o.achse[1].z) * o.halb[1] + std::fabs(o.achse[2].z) * o.halb[2],
+    const Vec3 aabbHalf{
+        std::fabs(o.axis[0].x) * o.half[0] + std::fabs(o.axis[1].x) * o.half[1] + std::fabs(o.axis[2].x) * o.half[2],
+        std::fabs(o.axis[0].y) * o.half[0] + std::fabs(o.axis[1].y) * o.half[1] + std::fabs(o.axis[2].y) * o.half[2],
+        std::fabs(o.axis[0].z) * o.half[0] + std::fabs(o.axis[1].z) * o.half[1] + std::fabs(o.axis[2].z) * o.half[2],
     };
-    o.aabbMin = o.mitte - aabbHalb;
-    o.aabbMax = o.mitte + aabbHalb;
-    o.volumen = 8.0f * o.halb[0] * o.halb[1] * o.halb[2];
-    o.flaeche = 8.0f * (o.halb[0] * o.halb[1] + o.halb[1] * o.halb[2] + o.halb[2] * o.halb[0]);
-    o.gueltig = true;
+    o.aabbMin = o.center - aabbHalf;
+    o.aabbMax = o.center + aabbHalf;
+    o.volume = 8.0f * o.half[0] * o.half[1] * o.half[2];
+    o.area = 8.0f * (o.half[0] * o.half[1] + o.half[1] * o.half[2] + o.half[2] * o.half[0]);
+    o.valid = true;
     return o;
 }
 
-float aabbAbstand(const Obb& a, const Obb& b) {
+float aabbDistance(const Obb& a, const Obb& b) {
     const float dx = std::max({0.0f, a.aabbMin.x - b.aabbMax.x, b.aabbMin.x - a.aabbMax.x});
     const float dy = std::max({0.0f, a.aabbMin.y - b.aabbMax.y, b.aabbMin.y - a.aabbMax.y});
     const float dz = std::max({0.0f, a.aabbMin.z - b.aabbMax.z, b.aabbMin.z - a.aabbMax.z});
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-// 15-Achsen-SAT zwischen zwei OBBs. Liefert <= 0 bei Überschneidung/Berührung, sonst Trennabstand in Metern.
-float obbSatAbstand(const Obb& a, const Obb& b) {
-    const Vec3 diff = b.mitte - a.mitte;
-    float maxTrennung = -std::numeric_limits<float>::max();
+// 15-axis SAT between two OBBs. Returns <= 0 on overlap/contact, otherwise separation distance in meters.
+float obbSatDistance(const Obb& a, const Obb& b) {
+    const Vec3 diff = b.center - a.center;
+    float maxSep = -std::numeric_limits<float>::max();
 
-    auto pruefeAchse = [&](Vec3 achse) {
-        const float l2 = skalar(achse, achse);
+    auto checkAxis = [&](Vec3 axis) {
+        const float l2 = dot(axis, axis);
         if (l2 < 1e-10f) return;
-        const Vec3 n = achse * (1.0f / std::sqrt(l2));
-        const float rA = std::fabs(skalar(n, a.achse[0])) * a.halb[0] +
-                         std::fabs(skalar(n, a.achse[1])) * a.halb[1] +
-                         std::fabs(skalar(n, a.achse[2])) * a.halb[2];
-        const float rB = std::fabs(skalar(n, b.achse[0])) * b.halb[0] +
-                         std::fabs(skalar(n, b.achse[1])) * b.halb[1] +
-                         std::fabs(skalar(n, b.achse[2])) * b.halb[2];
-        const float trennung = std::fabs(skalar(diff, n)) - (rA + rB);
-        if (trennung > maxTrennung) maxTrennung = trennung;
+        const Vec3 n = axis * (1.0f / std::sqrt(l2));
+        const float rA = std::fabs(dot(n, a.axis[0])) * a.half[0] +
+                         std::fabs(dot(n, a.axis[1])) * a.half[1] +
+                         std::fabs(dot(n, a.axis[2])) * a.half[2];
+        const float rB = std::fabs(dot(n, b.axis[0])) * b.half[0] +
+                         std::fabs(dot(n, b.axis[1])) * b.half[1] +
+                         std::fabs(dot(n, b.axis[2])) * b.half[2];
+        const float sep = std::fabs(dot(diff, n)) - (rA + rB);
+        if (sep > maxSep) maxSep = sep;
     };
 
-    for (int i = 0; i < 3; ++i) pruefeAchse(a.achse[i]);
-    for (int j = 0; j < 3; ++j) pruefeAchse(b.achse[j]);
+    for (int i = 0; i < 3; ++i) checkAxis(a.axis[i]);
+    for (int j = 0; j < 3; ++j) checkAxis(b.axis[j]);
     for (int i = 0; i < 3; ++i) {
         for (int j = 0; j < 3; ++j) {
-            pruefeAchse(kreuz(a.achse[i], b.achse[j]));
+            checkAxis(cross(a.axis[i], b.axis[j]));
         }
     }
-    return maxTrennung;
+    return maxSep;
 }
 
-bool punktInObb(const Obb& o, Vec3 p, float randInnen) {
-    const Vec3 d = p - o.mitte;
+bool pointInObb(const Obb& o, Vec3 p, float innerMargin) {
+    const Vec3 d = p - o.center;
     for (int i = 0; i < 3; ++i) {
-        const float proj = std::fabs(skalar(d, o.achse[i]));
-        if (proj > o.halb[i] - randInnen) return false;
+        const float proj = std::fabs(dot(d, o.axis[i]));
+        if (proj > o.half[i] - innerMargin) return false;
     }
     return true;
 }
 
 struct UnionFind {
-    std::vector<int> eltern;
-    explicit UnionFind(int n) : eltern(static_cast<std::size_t>(n)) {
-        std::iota(eltern.begin(), eltern.end(), 0);
+    std::vector<int> parent;
+    explicit UnionFind(int n) : parent(static_cast<std::size_t>(n)) {
+        std::iota(parent.begin(), parent.end(), 0);
     }
-    int finde(int x) {
-        while (eltern[static_cast<std::size_t>(x)] != x) {
-            eltern[static_cast<std::size_t>(x)] = eltern[static_cast<std::size_t>(eltern[static_cast<std::size_t>(x)])];
-            x = eltern[static_cast<std::size_t>(x)];
+    int find(int x) {
+        while (parent[static_cast<std::size_t>(x)] != x) {
+            parent[static_cast<std::size_t>(x)] = parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(x)])];
+            x = parent[static_cast<std::size_t>(x)];
         }
         return x;
     }
-    void vereine(int a, int b) {
-        a = finde(a);
-        b = finde(b);
-        if (a != b) eltern[static_cast<std::size_t>(b)] = a;
+    void unite(int a, int b) {
+        a = find(a);
+        b = find(b);
+        if (a != b) parent[static_cast<std::size_t>(b)] = a;
     }
 };
 
-struct AussenFlaeche {
-    int teilIndex = -1;
-    Vec3 mitte{};
-    Vec3 normale{};
+struct OuterFace {
+    int partIndex = -1;
+    Vec3 center{};
+    Vec3 normal{};
     Vec3 u{};
     Vec3 v{};
-    float halbU = 0.0f;
-    float halbV = 0.0f;
-    unsigned int farbe = 0;
-    InstanzArt art = InstanzArt::Normal;
+    float halfU = 0.0f;
+    float halfV = 0.0f;
+    unsigned int color = 0;
+    InstanceKind kind = InstanceKind::Normal;
 };
 
 struct Vec2D {
@@ -140,64 +140,64 @@ struct Vec2D {
     float y = 0.0f;
 };
 
-// Schneidet ein 2D-Polygon gegen eine achsenparallele Halbebene (Sutherland-Hodgman).
-std::vector<Vec2D> schneideHalbebene(const std::vector<Vec2D>& poly, int koordinate, bool groesserGleich, float grenze) {
+// Clips a 2D polygon against an axis-aligned half-plane (Sutherland-Hodgman).
+std::vector<Vec2D> clipHalfPlane(const std::vector<Vec2D>& poly, int coord, bool greaterEqual, float bound) {
     if (poly.empty()) return {};
-    auto innen = [&](Vec2D p) {
-        const float val = (koordinate == 0) ? p.x : p.y;
-        return groesserGleich ? (val >= grenze) : (val <= grenze);
+    auto inside = [&](Vec2D p) {
+        const float val = (coord == 0) ? p.x : p.y;
+        return greaterEqual ? (val >= bound) : (val <= bound);
     };
-    auto schnitt = [&](Vec2D a, Vec2D b) -> Vec2D {
-        const float va = (koordinate == 0) ? a.x : a.y;
-        const float vb = (koordinate == 0) ? b.x : b.y;
-        const float nenner = vb - va;
-        const float t = (std::fabs(nenner) < 1e-12f) ? 0.0f : std::clamp((grenze - va) / nenner, 0.0f, 1.0f);
+    auto intersect = [&](Vec2D a, Vec2D b) -> Vec2D {
+        const float va = (coord == 0) ? a.x : a.y;
+        const float vb = (coord == 0) ? b.x : b.y;
+        const float denom = vb - va;
+        const float t = (std::fabs(denom) < 1e-12f) ? 0.0f : std::clamp((bound - va) / denom, 0.0f, 1.0f);
         return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t};
     };
-    std::vector<Vec2D> aus;
-    aus.reserve(poly.size() + 2);
+    std::vector<Vec2D> out;
+    out.reserve(poly.size() + 2);
     for (std::size_t i = 0; i < poly.size(); ++i) {
         const Vec2D a = poly[i];
         const Vec2D b = poly[(i + 1) % poly.size()];
-        const bool inA = innen(a);
-        const bool inB = innen(b);
+        const bool inA = inside(a);
+        const bool inB = inside(b);
         if (inA && inB) {
-            aus.push_back(b);
+            out.push_back(b);
         } else if (inA && !inB) {
-            aus.push_back(schnitt(a, b));
+            out.push_back(intersect(a, b));
         } else if (!inA && inB) {
-            aus.push_back(schnitt(a, b));
-            aus.push_back(b);
+            out.push_back(intersect(a, b));
+            out.push_back(b);
         }
     }
-    return aus;
+    return out;
 }
 
-bool flaechenUeberlappung(const AussenFlaeche& a, const AussenFlaeche& b, float* flaecheAus, float* minKanteAus,
-                          Vec3* schwerpunktWeltAus) {
-    // 4 Ecken von b in die 2D-Ebene (a.u, a.v) von a projizieren.
+bool faceOverlap(const OuterFace& a, const OuterFace& b, float* areaOut, float* minEdgeOut,
+                 Vec3* centroidWorldOut) {
+    // Project 4 corners of b into 2D plane (a.u, a.v) of a.
     std::vector<Vec2D> poly;
     poly.reserve(4);
     const float sx[4] = {-1.0f, 1.0f, 1.0f, -1.0f};
     const float sy[4] = {-1.0f, -1.0f, 1.0f, 1.0f};
     for (int k = 0; k < 4; ++k) {
-        const Vec3 ecke = b.mitte + b.u * (sx[k] * b.halbU) + b.v * (sy[k] * b.halbV);
-        const Vec3 rel = ecke - a.mitte;
-        poly.push_back({skalar(rel, a.u), skalar(rel, a.v)});
+        const Vec3 corner = b.center + b.u * (sx[k] * b.halfU) + b.v * (sy[k] * b.halfV);
+        const Vec3 rel = corner - a.center;
+        poly.push_back({dot(rel, a.u), dot(rel, a.v)});
     }
-    poly = schneideHalbebene(poly, 0, true, -a.halbU);
-    poly = schneideHalbebene(poly, 0, false, a.halbU);
-    poly = schneideHalbebene(poly, 1, true, -a.halbV);
-    poly = schneideHalbebene(poly, 1, false, a.halbV);
+    poly = clipHalfPlane(poly, 0, true, -a.halfU);
+    poly = clipHalfPlane(poly, 0, false, a.halfU);
+    poly = clipHalfPlane(poly, 1, true, -a.halfV);
+    poly = clipHalfPlane(poly, 1, false, a.halfV);
     if (poly.size() < 3) return false;
 
-    float flaeche = 0.0f;
+    float area = 0.0f;
     float minX = poly[0].x, maxX = poly[0].x, minY = poly[0].y, maxY = poly[0].y;
     float sumX = 0.0f, sumY = 0.0f;
     for (std::size_t i = 0; i < poly.size(); ++i) {
         const Vec2D p = poly[i];
         const Vec2D q = poly[(i + 1) % poly.size()];
-        flaeche += p.x * q.y - q.x * p.y;
+        area += p.x * q.y - q.x * p.y;
         minX = std::min(minX, p.x);
         maxX = std::max(maxX, p.x);
         minY = std::min(minY, p.y);
@@ -205,194 +205,193 @@ bool flaechenUeberlappung(const AussenFlaeche& a, const AussenFlaeche& b, float*
         sumX += p.x;
         sumY += p.y;
     }
-    flaeche = 0.5f * std::fabs(flaeche);
-    const float minKante = std::min(maxX - minX, maxY - minY);
-    *flaecheAus = flaeche;
-    *minKanteAus = minKante;
+    area = 0.5f * std::fabs(area);
+    const float minEdge = std::min(maxX - minX, maxY - minY);
+    *areaOut = area;
+    *minEdgeOut = minEdge;
     const float invN = 1.0f / static_cast<float>(poly.size());
-    *schwerpunktWeltAus = a.mitte + a.u * (sumX * invN) + a.v * (sumY * invN);
+    *centroidWorldOut = a.center + a.u * (sumX * invN) + a.v * (sumY * invN);
     return true;
 }
 
-void sammleAussenFlaechen(int teilIndex, const WaffenQuader& q, const Obb& o, std::vector<AussenFlaeche>& aus) {
-    if ((q.hinweis & (TEIL_DARF_SCHWEBEN | TEIL_KEIN_ZFIGHT_CHECK)) != 0) return;
-    if (q.form == Form::Quader || q.form == Form::Fase) {
-        // Bei Form::Fase (Fase = 0.08) ist die ebene Fläche innen 0.84x so groß wie beim Quader.
-        const float k = (q.form == Form::Fase) ? 0.84f : 1.0f;
-        constexpr int achsenPaare[3][2] = {{1, 2}, {0, 2}, {0, 1}};
+void collectOuterFaces(int partIndex, const WeaponPart& q, const Obb& o, std::vector<OuterFace>& out) {
+    if ((q.flags & (PART_ALLOW_FLOAT | PART_SKIP_ZFIGHT_CHECK)) != 0) return;
+    if (q.shape == Shape::Box || q.shape == Shape::Bevel) {
+        // For Shape::Bevel (bevel = 0.08), the flat inner face is 0.84x as large as a Box.
+        const float k = (q.shape == Shape::Bevel) ? 0.84f : 1.0f;
+        constexpr int axisPairs[3][2] = {{1, 2}, {0, 2}, {0, 1}};
         for (int ax = 0; ax < 3; ++ax) {
-            const int uAx = achsenPaare[ax][0];
-            const int vAx = achsenPaare[ax][1];
+            const int uAx = axisPairs[ax][0];
+            const int vAx = axisPairs[ax][1];
             for (float s : {-1.0f, 1.0f}) {
-                AussenFlaeche f;
-                f.teilIndex = teilIndex;
-                f.normale = o.achse[ax] * s;
-                f.mitte = o.mitte + f.normale * o.halb[ax];
-                f.u = o.achse[uAx];
-                f.v = o.achse[vAx];
-                f.halbU = o.halb[uAx] * k;
-                f.halbV = o.halb[vAx] * k;
-                f.farbe = q.farbe;
-                f.art = q.art;
-                aus.push_back(f);
+                OuterFace f;
+                f.partIndex = partIndex;
+                f.normal = o.axis[ax] * s;
+                f.center = o.center + f.normal * o.half[ax];
+                f.u = o.axis[uAx];
+                f.v = o.axis[vAx];
+                f.halfU = o.half[uAx] * k;
+                f.halfV = o.half[vAx] * k;
+                f.color = q.color;
+                f.kind = q.kind;
+                out.push_back(f);
             }
         }
-    } else if (q.form == Form::Zylinder || q.form == Form::Kegel || q.form == Form::Kegelstumpf) {
-        // Ebene Deckel entlang lokaler Y-Achse (eingeschriebenes Quadrat mit 0.78*r als konservative Deckelfläche).
-        auto fuegeDeckel = [&](float s, float radiusFaktor) {
-            AussenFlaeche f;
-            f.teilIndex = teilIndex;
-            f.normale = o.achse[1] * s;
-            f.mitte = o.mitte + f.normale * o.halb[1];
-            f.u = o.achse[0];
-            f.v = o.achse[2];
-            f.halbU = o.halb[0] * radiusFaktor * 0.78f;
-            f.halbV = o.halb[2] * radiusFaktor * 0.78f;
-            f.farbe = q.farbe;
-            f.art = q.art;
-            aus.push_back(f);
+    } else if (q.shape == Shape::Cylinder || q.shape == Shape::Cone || q.shape == Shape::Frustum) {
+        // Flat caps along local Y axis (inscribed square with 0.78*r as conservative cap face).
+        auto addCap = [&](float s, float radiusFactor) {
+            OuterFace f;
+            f.partIndex = partIndex;
+            f.normal = o.axis[1] * s;
+            f.center = o.center + f.normal * o.half[1];
+            f.u = o.axis[0];
+            f.v = o.axis[2];
+            f.halfU = o.half[0] * radiusFactor * 0.78f;
+            f.halfV = o.half[2] * radiusFactor * 0.78f;
+            f.color = q.color;
+            f.kind = q.kind;
+            out.push_back(f);
         };
-        fuegeDeckel(-1.0f, 1.0f);
-        if (q.form == Form::Zylinder) fuegeDeckel(1.0f, 1.0f);
-        else if (q.form == Form::Kegelstumpf) fuegeDeckel(1.0f, 0.5f);
-    } else if (q.form == Form::Keil) {
-        // Keil (Dreiecksprisma): ebene rechteckige Flächen sind Boden (-Y) und Rückwand (+Z).
-        auto fuegeRechteck = [&](int ax, float s, int uAx, int vAx) {
-            AussenFlaeche f;
-            f.teilIndex = teilIndex;
-            f.normale = o.achse[ax] * s;
-            f.mitte = o.mitte + f.normale * o.halb[ax];
-            f.u = o.achse[uAx];
-            f.v = o.achse[vAx];
-            f.halbU = o.halb[uAx];
-            f.halbV = o.halb[vAx];
-            f.farbe = q.farbe;
-            f.art = q.art;
-            aus.push_back(f);
+        addCap(-1.0f, 1.0f);
+        if (q.shape == Shape::Cylinder) addCap(1.0f, 1.0f);
+        else if (q.shape == Shape::Frustum) addCap(1.0f, 0.5f);
+    } else if (q.shape == Shape::Wedge) {
+        // Wedge (triangular prism): flat rectangular faces are bottom (-Y) and back (+Z).
+        auto addRect = [&](int ax, float s, int uAx, int vAx) {
+            OuterFace f;
+            f.partIndex = partIndex;
+            f.normal = o.axis[ax] * s;
+            f.center = o.center + f.normal * o.half[ax];
+            f.u = o.axis[uAx];
+            f.v = o.axis[vAx];
+            f.halfU = o.half[uAx];
+            f.halfV = o.half[vAx];
+            f.color = q.color;
+            f.kind = q.kind;
+            out.push_back(f);
         };
-        fuegeRechteck(1, -1.0f, 0, 2); // Boden (-Y)
-        fuegeRechteck(2, 1.0f, 0, 1);  // Rückwand (+Z)
+        addRect(1, -1.0f, 0, 2); // bottom (-Y)
+        addRect(2, 1.0f, 0, 1);  // back (+Z)
     }
 }
 
-bool istFlaechenPunktVerdeckt(Vec3 punkt, int teilA, int teilB, const std::vector<Obb>& obbs,
-                              const std::vector<WaffenQuader>& quader) {
+bool isFacePointOccluded(Vec3 point, int partA, int partB, const std::vector<Obb>& obbs,
+                         const std::vector<WeaponPart>& parts) {
     for (std::size_t i = 0; i < obbs.size(); ++i) {
         const int idx = static_cast<int>(i);
-        if (idx == teilA || idx == teilB || !obbs[i].gueltig) continue;
-        if ((quader[i].hinweis & TEIL_DARF_SCHWEBEN) != 0) continue;
-        // Nur Quader/Fase/Zylinder als verdeckend betrachten (konservativ mit 0.3 mm Innenrand).
-        if (punkt.x < obbs[i].aabbMin.x || punkt.x > obbs[i].aabbMax.x ||
-            punkt.y < obbs[i].aabbMin.y || punkt.y > obbs[i].aabbMax.y ||
-            punkt.z < obbs[i].aabbMin.z || punkt.z > obbs[i].aabbMax.z) {
+        if (idx == partA || idx == partB || !obbs[i].valid) continue;
+        if ((parts[i].flags & PART_ALLOW_FLOAT) != 0) continue;
+        if (point.x < obbs[i].aabbMin.x || point.x > obbs[i].aabbMax.x ||
+            point.y < obbs[i].aabbMin.y || point.y > obbs[i].aabbMax.y ||
+            point.z < obbs[i].aabbMin.z || point.z > obbs[i].aabbMax.z) {
             continue;
         }
-        if (punktInObb(obbs[i], punkt, 0.0003f)) return true;
+        if (pointInObb(obbs[i], point, 0.0003f)) return true;
     }
     return false;
 }
 
 } // namespace
 
-bool WaffenKomplettBefund::sauber() const {
-    if (!basis.sauber()) return false;
-    if (!attachmentFehler.empty() || !haltungsFehler.empty()) return false;
-    for (const SkinPruefBefund& s : skins) {
-        if (!s.vergesseneAkzentTeile.empty()) return false;
-        if (s.abdeckungProzent < 15.0f) return false;
+bool WeaponFullReport::isClean() const {
+    if (!base.isClean()) return false;
+    if (!attachmentErrors.empty() || !poseErrors.empty()) return false;
+    for (const SkinCheckReport& s : skins) {
+        if (!s.missedAccentParts.empty()) return false;
+        if (s.coveragePercent < 15.0f) return false;
     }
     return true;
 }
 
-GeometrieBefund pruefeWaffenModell(const WaffenModell& modell, const GeometriePruefOptionen& opt) {
-    GeometrieBefund befund;
-    const int n = static_cast<int>(modell.quader.size());
-    befund.teileGesamt = n;
-    if (n == 0) return befund;
+GeometryReport checkWeaponModel(const WeaponModel& model, const GeometryCheckOptions& opt) {
+    GeometryReport report;
+    const int n = static_cast<int>(model.parts.size());
+    report.totalParts = n;
+    if (n == 0) return report;
 
     std::vector<Obb> obbs(static_cast<std::size_t>(n));
-    std::vector<int> aktiveIndizes;
-    aktiveIndizes.reserve(static_cast<std::size_t>(n));
+    std::vector<int> activeIndices;
+    activeIndices.reserve(static_cast<std::size_t>(n));
 
-    bool hatAabb = false;
+    bool hasAabb = false;
     for (int i = 0; i < n; ++i) {
-        const WaffenQuader& q = modell.quader[static_cast<std::size_t>(i)];
-        obbs[static_cast<std::size_t>(i)] = extrahiereObb(q);
+        const WeaponPart& q = model.parts[static_cast<std::size_t>(i)];
+        obbs[static_cast<std::size_t>(i)] = extractObb(q);
         const Obb& o = obbs[static_cast<std::size_t>(i)];
-        if (!o.gueltig) {
-            ++befund.ungueltigeMatrizen;
+        if (!o.valid) {
+            ++report.invalidMatrices;
             continue;
         }
-        if ((q.hinweis & TEIL_DARF_SCHWEBEN) != 0) {
-            ++befund.teileSchwebendMarkiert;
+        if ((q.flags & PART_ALLOW_FLOAT) != 0) {
+            ++report.markedFloatingParts;
             continue;
         }
-        aktiveIndizes.push_back(i);
-        if (!hatAabb) {
-            befund.aabbMin = o.aabbMin;
-            befund.aabbMax = o.aabbMax;
-            hatAabb = true;
+        activeIndices.push_back(i);
+        if (!hasAabb) {
+            report.aabbMin = o.aabbMin;
+            report.aabbMax = o.aabbMax;
+            hasAabb = true;
         } else {
-            befund.aabbMin.x = std::min(befund.aabbMin.x, o.aabbMin.x);
-            befund.aabbMin.y = std::min(befund.aabbMin.y, o.aabbMin.y);
-            befund.aabbMin.z = std::min(befund.aabbMin.z, o.aabbMin.z);
-            befund.aabbMax.x = std::max(befund.aabbMax.x, o.aabbMax.x);
-            befund.aabbMax.y = std::max(befund.aabbMax.y, o.aabbMax.y);
-            befund.aabbMax.z = std::max(befund.aabbMax.z, o.aabbMax.z);
+            report.aabbMin.x = std::min(report.aabbMin.x, o.aabbMin.x);
+            report.aabbMin.y = std::min(report.aabbMin.y, o.aabbMin.y);
+            report.aabbMin.z = std::min(report.aabbMin.z, o.aabbMin.z);
+            report.aabbMax.x = std::max(report.aabbMax.x, o.aabbMax.x);
+            report.aabbMax.y = std::max(report.aabbMax.y, o.aabbMax.y);
+            report.aabbMax.z = std::max(report.aabbMax.z, o.aabbMax.z);
         }
     }
 
-    const int m = static_cast<int>(aktiveIndizes.size());
-    befund.teileGeprueft = m;
+    const int m = static_cast<int>(activeIndices.size());
+    report.checkedParts = m;
     if (m > 1) {
-        // 1. Zusammenhangs-Prüfung (Connected Components über 15-Achsen-OBB-SAT).
+        // 1. Connectivity check (Connected Components via 15-axis OBB-SAT).
         UnionFind uf(m);
         for (int a = 0; a < m; ++a) {
-            const Obb& oa = obbs[static_cast<std::size_t>(aktiveIndizes[static_cast<std::size_t>(a)])];
+            const Obb& oa = obbs[static_cast<std::size_t>(activeIndices[static_cast<std::size_t>(a)])];
             for (int b = a + 1; b < m; ++b) {
-                const Obb& ob = obbs[static_cast<std::size_t>(aktiveIndizes[static_cast<std::size_t>(b)])];
-                if (aabbAbstand(oa, ob) > opt.kontaktToleranz + 1e-5f) continue;
-                if (obbSatAbstand(oa, ob) <= opt.kontaktToleranz) {
-                    uf.vereine(a, b);
+                const Obb& ob = obbs[static_cast<std::size_t>(activeIndices[static_cast<std::size_t>(b)])];
+                if (aabbDistance(oa, ob) > opt.contactTolerance + 1e-5f) continue;
+                if (obbSatDistance(oa, ob) <= opt.contactTolerance) {
+                    uf.unite(a, b);
                 }
             }
         }
 
-        // Komponenten nach Gesamtvolumen gruppieren (Hauptkörper = größtes Volumen).
-        struct Komponente {
-            int wurzel = -1;
-            float volumen = 0.0f;
-            std::vector<int> lokaleIndizes;
+        // Group components by total volume (main body = largest volume).
+        struct Component {
+            int root = -1;
+            float volume = 0.0f;
+            std::vector<int> localIndices;
         };
-        std::vector<Komponente> komps;
+        std::vector<Component> comps;
         for (int a = 0; a < m; ++a) {
-            const int w = uf.finde(a);
-            auto it = std::find_if(komps.begin(), komps.end(), [&](const Komponente& k) { return k.wurzel == w; });
-            if (it == komps.end()) {
-                komps.push_back({w, 0.0f, {}});
-                it = komps.end() - 1;
+            const int w = uf.find(a);
+            auto it = std::find_if(comps.begin(), comps.end(), [&](const Component& k) { return k.root == w; });
+            if (it == comps.end()) {
+                comps.push_back({w, 0.0f, {}});
+                it = comps.end() - 1;
             }
-            it->lokaleIndizes.push_back(a);
-            it->volumen += obbs[static_cast<std::size_t>(aktiveIndizes[static_cast<std::size_t>(a)])].volumen;
+            it->localIndices.push_back(a);
+            it->volume += obbs[static_cast<std::size_t>(activeIndices[static_cast<std::size_t>(a)])].volume;
         }
-        if (komps.size() > 1) {
-            auto hauptIt = std::max_element(komps.begin(), komps.end(),
-                                            [](const Komponente& x, const Komponente& y) { return x.volumen < y.volumen; });
-            const Komponente& haupt = *hauptIt;
-            for (auto it = komps.begin(); it != komps.end(); ++it) {
-                if (it == hauptIt) continue;
-                SchwebendeInsel insel;
-                insel.teileAnzahl = static_cast<int>(it->lokaleIndizes.size());
-                insel.erstesTeil = aktiveIndizes[static_cast<std::size_t>(it->lokaleIndizes[0])];
-                const WaffenQuader& erstesQ = modell.quader[static_cast<std::size_t>(insel.erstesTeil)];
-                insel.farbe = erstesQ.farbe;
-                insel.art = erstesQ.art;
+        if (comps.size() > 1) {
+            auto mainIt = std::max_element(comps.begin(), comps.end(),
+                                           [](const Component& x, const Component& y) { return x.volume < y.volume; });
+            const Component& mainComp = *mainIt;
+            for (auto it = comps.begin(); it != comps.end(); ++it) {
+                if (it == mainIt) continue;
+                FloatingIsland island;
+                island.partCount = static_cast<int>(it->localIndices.size());
+                island.firstPart = activeIndices[static_cast<std::size_t>(it->localIndices[0])];
+                const WeaponPart& firstQ = model.parts[static_cast<std::size_t>(island.firstPart)];
+                island.color = firstQ.color;
+                island.kind = firstQ.kind;
 
-                Vec3 bMin = obbs[static_cast<std::size_t>(insel.erstesTeil)].aabbMin;
-                Vec3 bMax = obbs[static_cast<std::size_t>(insel.erstesTeil)].aabbMax;
-                float minAbstand = std::numeric_limits<float>::max();
-                for (int li : it->lokaleIndizes) {
-                    const int gi = aktiveIndizes[static_cast<std::size_t>(li)];
+                Vec3 bMin = obbs[static_cast<std::size_t>(island.firstPart)].aabbMin;
+                Vec3 bMax = obbs[static_cast<std::size_t>(island.firstPart)].aabbMax;
+                float minDist = std::numeric_limits<float>::max();
+                for (int li : it->localIndices) {
+                    const int gi = activeIndices[static_cast<std::size_t>(li)];
                     const Obb& oi = obbs[static_cast<std::size_t>(gi)];
                     bMin.x = std::min(bMin.x, oi.aabbMin.x);
                     bMin.y = std::min(bMin.y, oi.aabbMin.y);
@@ -400,325 +399,325 @@ GeometrieBefund pruefeWaffenModell(const WaffenModell& modell, const GeometriePr
                     bMax.x = std::max(bMax.x, oi.aabbMax.x);
                     bMax.y = std::max(bMax.y, oi.aabbMax.y);
                     bMax.z = std::max(bMax.z, oi.aabbMax.z);
-                    for (int lj : haupt.lokaleIndizes) {
-                        const int gj = aktiveIndizes[static_cast<std::size_t>(lj)];
-                        const float d = obbSatAbstand(oi, obbs[static_cast<std::size_t>(gj)]);
-                        if (d < minAbstand) minAbstand = d;
+                    for (int lj : mainComp.localIndices) {
+                        const int gj = activeIndices[static_cast<std::size_t>(lj)];
+                        const float d = obbSatDistance(oi, obbs[static_cast<std::size_t>(gj)]);
+                        if (d < minDist) minDist = d;
                     }
                 }
-                insel.mitte = (bMin + bMax) * 0.5f;
-                insel.groesse = bMax - bMin;
-                insel.minAbstandMm = std::max(0.0f, minAbstand * 1000.0f);
-                befund.inseln.push_back(insel);
+                island.center = (bMin + bMax) * 0.5f;
+                island.size = bMax - bMin;
+                island.minGapMm = std::max(0.0f, minDist * 1000.0f);
+                report.islands.push_back(island);
             }
         }
     }
 
-    // 2. Z-Fighting-Erkennung (koplanare überlappende Außenflächen).
-    std::vector<AussenFlaeche> flaechen;
-    flaechen.reserve(static_cast<std::size_t>(m * 6));
+    // 2. Z-fighting detection (coplanar overlapping outer faces).
+    std::vector<OuterFace> faces;
+    faces.reserve(static_cast<std::size_t>(m * 6));
     for (int i = 0; i < n; ++i) {
-        if (!obbs[static_cast<std::size_t>(i)].gueltig) continue;
-        sammleAussenFlaechen(i, modell.quader[static_cast<std::size_t>(i)], obbs[static_cast<std::size_t>(i)], flaechen);
+        if (!obbs[static_cast<std::size_t>(i)].valid) continue;
+        collectOuterFaces(i, model.parts[static_cast<std::size_t>(i)], obbs[static_cast<std::size_t>(i)], faces);
     }
 
-    for (std::size_t i = 0; i < flaechen.size(); ++i) {
-        const AussenFlaeche& fa = flaechen[i];
-        const Obb& oa = obbs[static_cast<std::size_t>(fa.teilIndex)];
-        for (std::size_t j = i + 1; j < flaechen.size(); ++j) {
-            const AussenFlaeche& fb = flaechen[j];
-            if (fa.teilIndex == fb.teilIndex) continue;
-            if (skalar(fa.normale, fb.normale) < 0.9985f) continue; // gleiche Ausrichtung (< ~3 Grad)
-            const Obb& ob = obbs[static_cast<std::size_t>(fb.teilIndex)];
-            if (aabbAbstand(oa, ob) > opt.zFightEbenenAbstand + 0.001f) continue;
+    for (std::size_t i = 0; i < faces.size(); ++i) {
+        const OuterFace& fa = faces[i];
+        const Obb& oa = obbs[static_cast<std::size_t>(fa.partIndex)];
+        for (std::size_t j = i + 1; j < faces.size(); ++j) {
+            const OuterFace& fb = faces[j];
+            if (fa.partIndex == fb.partIndex) continue;
+            if (dot(fa.normal, fb.normal) < 0.9985f) continue; // same orientation (< ~3 deg)
+            const Obb& ob = obbs[static_cast<std::size_t>(fb.partIndex)];
+            if (aabbDistance(oa, ob) > opt.zFightPlaneDist + 0.001f) continue;
 
-            const float ebenenAbstand = std::fabs(skalar(fb.mitte - fa.mitte, fa.normale));
-            if (ebenenAbstand > opt.zFightEbenenAbstand) continue;
+            const float planeDist = std::fabs(dot(fb.center - fa.center, fa.normal));
+            if (planeDist > opt.zFightPlaneDist) continue;
 
-            float ovFlaeche = 0.0f;
-            float ovMinKante = 0.0f;
-            Vec3 schwerpunkt{};
-            if (!flaechenUeberlappung(fa, fb, &ovFlaeche, &ovMinKante, &schwerpunkt)) continue;
-            if (ovFlaeche < opt.zFightMinFlaeche || ovMinKante < opt.zFightMinKante) continue;
+            float ovArea = 0.0f;
+            float ovMinEdge = 0.0f;
+            Vec3 centroid{};
+            if (!faceOverlap(fa, fb, &ovArea, &ovMinEdge, &centroid)) continue;
+            if (ovArea < opt.zFightMinArea || ovMinEdge < opt.zFightMinEdge) continue;
 
-            // Ist der überlappende Bereich komplett im Inneren eines 3. Bauteils verdeckt?
-            const Vec3 probe = schwerpunkt + fa.normale * 0.0008f;
-            if (istFlaechenPunktVerdeckt(probe, fa.teilIndex, fb.teilIndex, obbs, modell.quader)) continue;
+            // Is the overlapping region completely occluded inside a 3rd part?
+            const Vec3 probe = centroid + fa.normal * 0.0008f;
+            if (isFacePointOccluded(probe, fa.partIndex, fb.partIndex, obbs, model.parts)) continue;
 
-            ZFightFund fund;
-            fund.teilA = fa.teilIndex;
-            fund.teilB = fb.teilIndex;
-            fund.ort = schwerpunkt;
-            fund.normale = fa.normale;
-            fund.ebenenAbstandMm = ebenenAbstand * 1000.0f;
-            fund.flaecheMm2 = ovFlaeche * 1.0e6f;
-            fund.farbeA = fa.farbe;
-            fund.farbeB = fb.farbe;
-            fund.artA = fa.art;
-            fund.artB = fb.art;
-            const bool shaderIgnoriertFarbe = (fa.art == fb.art) && (static_cast<int>(fa.art) >= 21);
-            fund.kritisch = (fa.art != fb.art) || (!shaderIgnoriertFarbe && fa.farbe != fb.farbe);
-            if (fund.kritisch) befund.zFightsKritisch.push_back(fund);
-            else befund.zFightsGleich.push_back(fund);
+            ZFightIssue issue;
+            issue.partA = fa.partIndex;
+            issue.partB = fb.partIndex;
+            issue.pos = centroid;
+            issue.normal = fa.normal;
+            issue.planeDistMm = planeDist * 1000.0f;
+            issue.areaMm2 = ovArea * 1.0e6f;
+            issue.colorA = fa.color;
+            issue.colorB = fb.color;
+            issue.kindA = fa.kind;
+            issue.kindB = fb.kind;
+            const bool shaderIgnoresColor = (fa.kind == fb.kind) && (static_cast<int>(fa.kind) >= 21);
+            issue.critical = (fa.kind != fb.kind) || (!shaderIgnoresColor && fa.color != fb.color);
+            if (issue.critical) report.criticalZFights.push_back(issue);
+            else report.sameMaterialZFights.push_back(issue);
         }
     }
 
-    return befund;
+    return report;
 }
 
-SkinPruefBefund pruefeWaffenSkin(const Werte& werte, WaffenKlasse klasse, const AttachmentWerte& skin) {
-    (void)werte;
-    SkinPruefBefund befund;
-    befund.skinKennung = skin.id;
-    WaffenHaltung haltung;
-    haltung.haende = false;
+SkinCheckReport checkWeaponSkin(const Values& values, WeaponClass weaponClass, const AttachmentValues& skin) {
+    (void)values;
+    SkinCheckReport report;
+    report.skinId = skin.id;
+    WeaponPose pose;
+    pose.hands = false;
 
-    WaffenModell basis;
-    baueWaffenModell({}, haltung, basis, klasse);
+    WeaponModel base;
+    buildWeaponModel({}, pose, base, weaponClass);
 
-    WaffenModell mitSkin;
-    baueWaffenModell({&skin}, haltung, mitSkin, klasse);
+    WeaponModel withSkin;
+    buildWeaponModel({&skin}, pose, withSkin, weaponClass);
 
-    const InstanzArt zielArt = tarnMusterZuInstanzArt(skin.muster);
-    float gesamtFlaeche = 0.0f;
-    float getarnteFlaeche = 0.0f;
-    for (std::size_t i = 0; i < mitSkin.quader.size(); ++i) {
-        const WaffenQuader& q = mitSkin.quader[i];
-        if ((q.hinweis & (TEIL_DARF_SCHWEBEN | TEIL_KEINE_SKIN_PRUEFUNG)) != 0) continue;
-        const Obb o = extrahiereObb(q);
-        if (!o.gueltig) continue;
-        ++befund.gesamtTeile;
-        gesamtFlaeche += o.flaeche;
-        if (q.art == zielArt) {
-            ++befund.getarnteTeile;
-            getarnteFlaeche += o.flaeche;
-        } else if (basis.quader.size() == mitSkin.quader.size()) {
-            // Hat sich die Farbe durch das Tarnmuster geändert, ohne dass das Teil die Skin-InstanzArt bekam?
-            // Bewusste dunkle Kontrastfugen (SCHWARZ / DUNKEL / GUMMI) sind erlaubt; jede abgeleitete
-            // Skin-Farbe (z. B. dunkler(skinFarbe, ...) statt b.ton(...)) wird als Fehler gemeldet!
-            constexpr unsigned int KONTRAST_SCHWARZ = 0x0C0D0F;
-            constexpr unsigned int KONTRAST_DUNKEL = 0x1E2024;
-            constexpr unsigned int KONTRAST_GUMMI = 0x191B1E;
-            const bool bewussteDunkelFuge =
-                q.farbe == KONTRAST_SCHWARZ || q.farbe == KONTRAST_DUNKEL || q.farbe == KONTRAST_GUMMI;
-            if (q.farbe != basis.quader[i].farbe && !bewussteDunkelFuge) {
-                befund.vergesseneAkzentTeile.push_back(static_cast<int>(i));
+    const InstanceKind targetKind = camoPatternToInstanceKind(skin.pattern);
+    float totalArea = 0.0f;
+    float camoedArea = 0.0f;
+    for (std::size_t i = 0; i < withSkin.parts.size(); ++i) {
+        const WeaponPart& q = withSkin.parts[i];
+        if ((q.flags & (PART_ALLOW_FLOAT | PART_SKIP_SKIN_CHECK)) != 0) continue;
+        const Obb o = extractObb(q);
+        if (!o.valid) continue;
+        ++report.totalParts;
+        totalArea += o.area;
+        if (q.kind == targetKind) {
+            ++report.camoedParts;
+            camoedArea += o.area;
+        } else if (base.parts.size() == withSkin.parts.size()) {
+            // Did the color change due to the camo pattern without receiving the skin InstanceKind?
+            // Intentional dark contrast seams (BLACK / DARK / RUBBER) are allowed; any derived
+            // skin color (e.g. darken(skinColor, ...) instead of b.tone(...)) is reported as an error!
+            constexpr unsigned int CONTRAST_BLACK = 0x0C0D0F;
+            constexpr unsigned int CONTRAST_DARK = 0x1E2024;
+            constexpr unsigned int CONTRAST_RUBBER = 0x191B1E;
+            const bool intentionalDarkSeam =
+                q.color == CONTRAST_BLACK || q.color == CONTRAST_DARK || q.color == CONTRAST_RUBBER;
+            if (q.color != base.parts[i].color && !intentionalDarkSeam) {
+                report.missedAccentParts.push_back(static_cast<int>(i));
             }
         }
     }
-    befund.abdeckungProzent = gesamtFlaeche > 1e-6f ? (100.0f * getarnteFlaeche / gesamtFlaeche) : 0.0f;
-    return befund;
+    report.coveragePercent = totalArea > 1e-6f ? (100.0f * camoedArea / totalArea) : 0.0f;
+    return report;
 }
 
-WaffenKomplettBefund pruefeWaffeKomplett(const Werte& werte, WaffenKlasse klasse, const GeometriePruefOptionen& opt) {
-    WaffenKomplettBefund ergebnis;
-    ergebnis.klasse = klasse;
-    ergebnis.kennung = waffenKennung(klasse);
+WeaponFullReport checkWeaponFull(const Values& values, WeaponClass weaponClass, const GeometryCheckOptions& opt) {
+    WeaponFullReport result;
+    result.weaponClass = weaponClass;
+    result.id = weaponId(weaponClass);
 
-    WaffenHaltung ruhe;
-    ruhe.haende = false;
+    WeaponPose rest;
+    rest.hands = false;
 
-    // 1. Nackte Basis-Waffe prüfen.
-    WaffenModell modell;
-    baueWaffenModell({}, ruhe, modell, klasse);
-    ergebnis.basis = pruefeWaffenModell(modell, opt);
-    ergebnis.gesamtZFightsKritisch += static_cast<int>(ergebnis.basis.zFightsKritisch.size());
-    ergebnis.gesamtZFightsGleich += static_cast<int>(ergebnis.basis.zFightsGleich.size());
+    // 1. Check bare base weapon.
+    WeaponModel model;
+    buildWeaponModel({}, rest, model, weaponClass);
+    result.base = checkWeaponModel(model, opt);
+    result.totalCriticalZFights += static_cast<int>(result.base.criticalZFights.size());
+    result.totalSameMaterialZFights += static_cast<int>(result.base.sameMaterialZFights.size());
 
-    // 2. Alle passenden Attachments einzeln prüfen (nicht-kosmetische + Anhänger + repräsentative Skins).
-    const AttachmentWerte* zweibein = nullptr;
-    std::vector<const AttachmentWerte*> laeufe, muendungen, unterlaeufe, seiten, optiken, schaefte, kits, munitionen;
-    Bau vollbau;
-    for (const AttachmentWerte& a : werte.attachments) {
-        if (a.klasse != klasse) continue;
-        if (a.slot == Slot::Unterlauf && a.modell == "bipod") zweibein = &a;
-        if (a.slot == Slot::Lauf) laeufe.push_back(&a);
-        else if (a.slot == Slot::Muendung) muendungen.push_back(&a);
-        else if (a.slot == Slot::Unterlauf) unterlaeufe.push_back(&a);
-        else if (a.slot == Slot::Seitenschiene) seiten.push_back(&a);
-        else if (a.slot == Slot::Optik) optiken.push_back(&a);
-        else if (a.slot == Slot::Schaft) schaefte.push_back(&a);
-        else if (a.slot == Slot::UmbauKit) kits.push_back(&a);
-        else if (a.slot == Slot::Munition) munitionen.push_back(&a);
-        if (vollbau.in(a.slot).empty() && a.slot != Slot::Kosmetik) {
-            vollbau.in(a.slot) = a.id;
+    // 2. Check all compatible attachments individually (non-cosmetic + charms + representative skins).
+    const AttachmentValues* bipod = nullptr;
+    std::vector<const AttachmentValues*> barrels, muzzles, underbarrels, sides, optics, stocks, kits, ammos;
+    Build fullBuild;
+    for (const AttachmentValues& a : values.attachments) {
+        if (a.weaponClass != weaponClass) continue;
+        if (a.slot == Slot::Underbarrel && a.model == "bipod") bipod = &a;
+        if (a.slot == Slot::Barrel) barrels.push_back(&a);
+        else if (a.slot == Slot::Muzzle) muzzles.push_back(&a);
+        else if (a.slot == Slot::Underbarrel) underbarrels.push_back(&a);
+        else if (a.slot == Slot::SideRail) sides.push_back(&a);
+        else if (a.slot == Slot::Optic) optics.push_back(&a);
+        else if (a.slot == Slot::Stock) stocks.push_back(&a);
+        else if (a.slot == Slot::ConversionKit) kits.push_back(&a);
+        else if (a.slot == Slot::Ammo) ammos.push_back(&a);
+        if (fullBuild.in(a.slot).empty() && a.slot != Slot::Cosmetic) {
+            fullBuild.in(a.slot) = a.id;
         }
-        if (a.slot == Slot::Kosmetik) {
-            // Wichtige Skins gesondert auf Abdeckung & vergessene Akzentteile prüfen.
+        if (a.slot == Slot::Cosmetic) {
+            // Check key skins separately for coverage & missed accent parts.
             if (a.id == "camo_streak_energy" || a.id == "camo_dark_matter" ||
                 a.id == "camo_gold" || a.id == "camo_leopard_pink") {
-                ergebnis.skins.push_back(pruefeWaffenSkin(werte, klasse, a));
+                result.skins.push_back(checkWeaponSkin(values, weaponClass, a));
             }
             continue;
         }
-        ++ergebnis.gepruefteAttachments;
-        baueWaffenModell({&a}, ruhe, modell, klasse);
-        const GeometrieBefund b = pruefeWaffenModell(modell, opt);
-        ergebnis.gesamtZFightsKritisch += static_cast<int>(b.zFightsKritisch.size());
-        ergebnis.gesamtZFightsGleich += static_cast<int>(b.zFightsGleich.size());
-        if (!b.sauber()) {
-            ergebnis.attachmentFehler.push_back({std::string(slotKennung(a.slot)) + "=" + a.id, b});
+        ++result.checkedAttachments;
+        buildWeaponModel({&a}, rest, model, weaponClass);
+        const GeometryReport b = checkWeaponModel(model, opt);
+        result.totalCriticalZFights += static_cast<int>(b.criticalZFights.size());
+        result.totalSameMaterialZFights += static_cast<int>(b.sameMaterialZFights.size());
+        if (!b.isClean()) {
+            result.attachmentErrors.push_back({std::string(slotId(a.slot)) + "=" + a.id, b});
         }
     }
 
-    // 2b. Interagierende Attachment-Paare prüfen (z. B. Kurzer/Langer Lauf + Mündung/Unterlauf/Seite, Umbau-Kit + Anbauten).
-    auto pruefePaar = [&](const AttachmentWerte* a, const AttachmentWerte* c) {
-        ++ergebnis.gepruefteAttachments;
-        baueWaffenModell({a, c}, ruhe, modell, klasse);
-        const GeometrieBefund b = pruefeWaffenModell(modell, opt);
-        ergebnis.gesamtZFightsKritisch += static_cast<int>(b.zFightsKritisch.size());
-        ergebnis.gesamtZFightsGleich += static_cast<int>(b.zFightsGleich.size());
-        if (!b.sauber()) {
-            ergebnis.attachmentFehler.push_back({a->id + "+" + c->id, b});
+    // 2b. Check interacting attachment pairs (e.g. short/long barrel + muzzle/underbarrel/side, conversion kit + parts).
+    auto checkPair = [&](const AttachmentValues* a, const AttachmentValues* c) {
+        ++result.checkedAttachments;
+        buildWeaponModel({a, c}, rest, model, weaponClass);
+        const GeometryReport b = checkWeaponModel(model, opt);
+        result.totalCriticalZFights += static_cast<int>(b.criticalZFights.size());
+        result.totalSameMaterialZFights += static_cast<int>(b.sameMaterialZFights.size());
+        if (!b.isClean()) {
+            result.attachmentErrors.push_back({a->id + "+" + c->id, b});
         }
     };
-    for (const AttachmentWerte* l : laeufe) {
-        for (const AttachmentWerte* m : muendungen) pruefePaar(l, m);
-        for (const AttachmentWerte* s : seiten) pruefePaar(l, s);
-        for (const AttachmentWerte* u : unterlaeufe) pruefePaar(l, u);
+    for (const AttachmentValues* l : barrels) {
+        for (const AttachmentValues* m : muzzles) checkPair(l, m);
+        for (const AttachmentValues* s : sides) checkPair(l, s);
+        for (const AttachmentValues* u : underbarrels) checkPair(l, u);
     }
-    for (const AttachmentWerte* kit : kits) {
-        for (const AttachmentWerte* m : muendungen) pruefePaar(kit, m);
-        for (const AttachmentWerte* o : optiken) pruefePaar(kit, o);
-        for (const AttachmentWerte* s : seiten) pruefePaar(kit, s);
-        for (const AttachmentWerte* u : unterlaeufe) pruefePaar(kit, u);
-        for (const AttachmentWerte* sc : schaefte) pruefePaar(kit, sc);
+    for (const AttachmentValues* kit : kits) {
+        for (const AttachmentValues* m : muzzles) checkPair(kit, m);
+        for (const AttachmentValues* o : optics) checkPair(kit, o);
+        for (const AttachmentValues* s : sides) checkPair(kit, s);
+        for (const AttachmentValues* u : underbarrels) checkPair(kit, u);
+        for (const AttachmentValues* sc : stocks) checkPair(kit, sc);
     }
 
-    // 3. Voll ausgebaute Kombination prüfen.
+    // 3. Check full-build combination.
     {
-        bereinige(vollbau, werte, klasse);
-        const auto vollTeile = teileVon(werte, vollbau, klasse);
-        if (!vollTeile.empty()) {
-            ++ergebnis.gepruefteAttachments;
-            baueWaffenModell(vollTeile, ruhe, modell, klasse);
-            const GeometrieBefund b = pruefeWaffenModell(modell, opt);
-            ergebnis.gesamtZFightsKritisch += static_cast<int>(b.zFightsKritisch.size());
-            ergebnis.gesamtZFightsGleich += static_cast<int>(b.zFightsGleich.size());
-            if (!b.sauber()) {
-                ergebnis.attachmentFehler.push_back({"vollbau", b});
+        sanitize(fullBuild, values, weaponClass);
+        const auto fullParts = partsOf(values, fullBuild, weaponClass);
+        if (!fullParts.empty()) {
+            ++result.checkedAttachments;
+            buildWeaponModel(fullParts, rest, model, weaponClass);
+            const GeometryReport b = checkWeaponModel(model, opt);
+            result.totalCriticalZFights += static_cast<int>(b.criticalZFights.size());
+            result.totalSameMaterialZFights += static_cast<int>(b.sameMaterialZFights.size());
+            if (!b.isClean()) {
+                result.attachmentErrors.push_back({"full_build", b});
             }
         }
     }
 
-    // 4. Bewegliche Haltungen prüfen (Verschluss hinten, Spannhebel, Pumpen, Nachladen, Zweibein, ADS ohne Schaft,
-    //    sowie kritische Haltungen mit aktiven Attachments).
-    auto pruefeHaltung = [&](const std::string& name, const WaffenHaltung& h, const std::vector<const AttachmentWerte*>& teile) {
-        ++ergebnis.gepruefteHaltungen;
-        baueWaffenModell(teile, h, modell, klasse);
-        const GeometrieBefund b = pruefeWaffenModell(modell, opt);
-        ergebnis.gesamtZFightsKritisch += static_cast<int>(b.zFightsKritisch.size());
-        ergebnis.gesamtZFightsGleich += static_cast<int>(b.zFightsGleich.size());
-        if (!b.sauber()) {
-            ergebnis.haltungsFehler.push_back({name, b});
+    // 4. Check animated poses (bolt back, charging handle, pump, reload, bipod, ADS without stock,
+    //    and critical poses with active attachments).
+    auto checkPose = [&](const std::string& name, const WeaponPose& h, const std::vector<const AttachmentValues*>& parts) {
+        ++result.checkedPoses;
+        buildWeaponModel(parts, h, model, weaponClass);
+        const GeometryReport b = checkWeaponModel(model, opt);
+        result.totalCriticalZFights += static_cast<int>(b.criticalZFights.size());
+        result.totalSameMaterialZFights += static_cast<int>(b.sameMaterialZFights.size());
+        if (!b.isClean()) {
+            result.poseErrors.push_back({name, b});
         }
     };
 
     {
-        WaffenHaltung h = ruhe;
-        h.verschluss = 1.0f;
-        pruefeHaltung("verschluss=1", h, {});
-        if (!optiken.empty()) pruefeHaltung("verschluss=1+" + optiken[0]->id, h, {optiken[0]});
+        WeaponPose h = rest;
+        h.bolt = 1.0f;
+        checkPose("bolt=1", h, {});
+        if (!optics.empty()) checkPose("bolt=1+" + optics[0]->id, h, {optics[0]});
     }
     {
-        WaffenHaltung h = ruhe;
-        h.spannhebel = 1.0f;
-        pruefeHaltung("spannhebel=1", h, {});
+        WeaponPose h = rest;
+        h.chargingHandle = 1.0f;
+        checkPose("chargingHandle=1", h, {});
     }
     {
-        WaffenHaltung h = ruhe;
-        h.pumpAnteil = 1.0f;
-        pruefeHaltung("pumpAnteil=1", h, {});
-        if (!unterlaeufe.empty()) pruefeHaltung("pumpAnteil=1+" + unterlaeufe[0]->id, h, {unterlaeufe[0]});
+        WeaponPose h = rest;
+        h.pumpRatio = 1.0f;
+        checkPose("pumpRatio=1", h, {});
+        if (!underbarrels.empty()) checkPose("pumpRatio=1+" + underbarrels[0]->id, h, {underbarrels[0]});
     }
     {
-        WaffenHaltung h = ruhe;
-        h.magazinWeg = true;
-        pruefeHaltung("magazinWeg=true", h, {});
-        if (!munitionen.empty()) pruefeHaltung("magazinWeg=true+" + munitionen[0]->id, h, {munitionen[0]});
+        WeaponPose h = rest;
+        h.magRemoved = true;
+        checkPose("magRemoved=true", h, {});
+        if (!ammos.empty()) checkPose("magRemoved=true+" + ammos[0]->id, h, {ammos[0]});
     }
     {
-        WaffenHaltung h = ruhe;
-        h.schaftSichtbar = false;
-        pruefeHaltung("schaftSichtbar=false", h, {});
-        for (const AttachmentWerte* sc : schaefte) {
-            pruefeHaltung("schaftSichtbar=false+" + sc->id, h, {sc});
+        WeaponPose h = rest;
+        h.stockVisible = false;
+        checkPose("stockVisible=false", h, {});
+        for (const AttachmentValues* sc : stocks) {
+            checkPose("stockVisible=false+" + sc->id, h, {sc});
         }
     }
-    if (zweibein) {
-        WaffenHaltung h = ruhe;
-        h.zweibeinAnteil = 1.0f;
-        pruefeHaltung("zweibein=1", h, {zweibein});
+    if (bipod) {
+        WeaponPose h = rest;
+        h.bipodRatio = 1.0f;
+        checkPose("bipod=1", h, {bipod});
     }
 
-    return ergebnis;
+    return result;
 }
 
-WaffenKomplettBefund pruefeSonderwaffeKomplett(Sonderwaffe waffe, const GeometriePruefOptionen& opt) {
-    WaffenKomplettBefund ergebnis;
-    ergebnis.kennung = sonderwaffeKennung(waffe);
-    WaffenHaltung ruhe;
-    ruhe.haende = false;
-    WaffenModell modell;
-    baueSonderwaffe(waffe, ruhe, modell);
-    ergebnis.basis = pruefeWaffenModell(modell, opt);
-    ergebnis.gesamtZFightsKritisch += static_cast<int>(ergebnis.basis.zFightsKritisch.size());
-    ergebnis.gesamtZFightsGleich += static_cast<int>(ergebnis.basis.zFightsGleich.size());
-    // Minigun: das 6-Lauf-Bündel in mehreren Drehstellungen (bewegliche Haltung).
-    if (waffe == Sonderwaffe::Minigun) {
-        for (float drehung : {0.35f, 0.7f, 1.05f}) {
-            WaffenModell gedreht;
-            baueMinigun(ruhe, gedreht, drehung);
-            const GeometrieBefund g = pruefeWaffenModell(gedreht, opt);
-            ++ergebnis.gepruefteHaltungen;
-            ergebnis.gesamtZFightsKritisch += static_cast<int>(g.zFightsKritisch.size());
-            ergebnis.gesamtZFightsGleich += static_cast<int>(g.zFightsGleich.size());
-            if (!g.sauber()) ergebnis.haltungsFehler.push_back({"Laufdrehung " + std::to_string(drehung), g});
+WeaponFullReport checkSpecialWeaponFull(SpecialWeaponModel weapon, const GeometryCheckOptions& opt) {
+    WeaponFullReport result;
+    result.id = specialWeaponModelId(weapon);
+    WeaponPose rest;
+    rest.hands = false;
+    WeaponModel model;
+    buildSpecialWeaponModel(weapon, rest, model);
+    result.base = checkWeaponModel(model, opt);
+    result.totalCriticalZFights += static_cast<int>(result.base.criticalZFights.size());
+    result.totalSameMaterialZFights += static_cast<int>(result.base.sameMaterialZFights.size());
+    // Minigun: 6-barrel cluster in several rotation angles (animated pose).
+    if (weapon == SpecialWeaponModel::Minigun) {
+        for (float spin : {0.35f, 0.7f, 1.05f}) {
+            WeaponModel spun;
+            buildMinigun(rest, spun, spin);
+            const GeometryReport g = checkWeaponModel(spun, opt);
+            ++result.checkedPoses;
+            result.totalCriticalZFights += static_cast<int>(g.criticalZFights.size());
+            result.totalSameMaterialZFights += static_cast<int>(g.sameMaterialZFights.size());
+            if (!g.isClean()) result.poseErrors.push_back({"barrelSpin " + std::to_string(spin), g});
         }
     }
-    return ergebnis;
+    return result;
 }
 
-std::string formatiereWaffenPruefBericht(const WaffenKomplettBefund& b) {
+std::string formatWeaponCheckReport(const WeaponFullReport& b) {
     std::ostringstream os;
     os << std::fixed << std::setprecision(1);
-    const Vec3 dim = (b.basis.aabbMax - b.basis.aabbMin) * 100.0f;
-    os << "[" << b.kennung << "] " << (b.sauber() ? "OK" : "FEHLER")
-       << " | Teile=" << b.basis.teileGesamt
-       << " | Masse(cm)=" << dim.z << "x" << dim.y << "x" << dim.x
-       << " | BasisInseln=" << b.basis.inseln.size()
-       << " | BasisZFight=" << b.basis.zFightsKritisch.size() << "k/" << b.basis.zFightsGleich.size() << "g"
-       << " | AttFehler=" << b.attachmentFehler.size() << "/" << b.gepruefteAttachments
-       << " | HaltungFehler=" << b.haltungsFehler.size() << "/" << b.gepruefteHaltungen;
+    const Vec3 dim = (b.base.aabbMax - b.base.aabbMin) * 100.0f;
+    os << "[" << b.id << "] " << (b.isClean() ? "OK" : "FAIL")
+       << " | Parts=" << b.base.totalParts
+       << " | Size(cm)=" << dim.z << "x" << dim.y << "x" << dim.x
+       << " | BaseIslands=" << b.base.islands.size()
+       << " | BaseZFight=" << b.base.criticalZFights.size() << "c/" << b.base.sameMaterialZFights.size() << "s"
+       << " | AttErr=" << b.attachmentErrors.size() << "/" << b.checkedAttachments
+       << " | PoseErr=" << b.poseErrors.size() << "/" << b.checkedPoses;
     if (!b.skins.empty()) {
-        os << " | Skin(" << b.skins[0].skinKennung << ")=" << b.skins[0].abdeckungProzent << "%";
-        int akzentSumme = 0;
-        for (const auto& s : b.skins) akzentSumme += static_cast<int>(s.vergesseneAkzentTeile.size());
-        if (akzentSumme > 0) os << " VERGESSENE_AKZENTE=" << akzentSumme;
+        os << " | Skin(" << b.skins[0].skinId << ")=" << b.skins[0].coveragePercent << "%";
+        int accentSum = 0;
+        for (const auto& s : b.skins) accentSum += static_cast<int>(s.missedAccentParts.size());
+        if (accentSum > 0) os << " MISSED_ACCENTS=" << accentSum;
     }
     os << "\n";
 
-    auto listeBefund = [&](const std::string& kontext, const GeometrieBefund& g) {
-        for (const SchwebendeInsel& in : g.inseln) {
-            os << "  ! SCHWEBEND (" << kontext << "): " << in.teileAnzahl << " Teil(e) ab #" << in.erstesTeil
-               << " bei (" << in.mitte.x * 100.0f << ", " << in.mitte.y * 100.0f << ", " << in.mitte.z * 100.0f
-               << ") cm, Groesse=(" << in.groesse.x * 100.0f << ", " << in.groesse.y * 100.0f << ", "
-               << in.groesse.z * 100.0f << ") cm, Abstand=" << in.minAbstandMm << " mm\n";
+    auto listReport = [&](const std::string& context, const GeometryReport& g) {
+        for (const FloatingIsland& in : g.islands) {
+            os << "  ! FLOATING (" << context << "): " << in.partCount << " part(s) from #" << in.firstPart
+               << " at (" << in.center.x * 100.0f << ", " << in.center.y * 100.0f << ", " << in.center.z * 100.0f
+               << ") cm, Size=(" << in.size.x * 100.0f << ", " << in.size.y * 100.0f << ", "
+               << in.size.z * 100.0f << ") cm, Gap=" << in.minGapMm << " mm\n";
         }
-        for (const ZFightFund& zf : g.zFightsKritisch) {
-            os << "  ! Z-FIGHT (" << kontext << "): Teil #" << zf.teilA << " vs #" << zf.teilB
-               << " bei (" << zf.ort.x * 100.0f << ", " << zf.ort.y * 100.0f << ", " << zf.ort.z * 100.0f
-               << ") cm, d=" << zf.ebenenAbstandMm << " mm, A=" << zf.flaecheMm2 << " mm^2\n";
+        for (const ZFightIssue& zf : g.criticalZFights) {
+            os << "  ! Z-FIGHT (" << context << "): Part #" << zf.partA << " vs #" << zf.partB
+               << " at (" << zf.pos.x * 100.0f << ", " << zf.pos.y * 100.0f << ", " << zf.pos.z * 100.0f
+               << ") cm, d=" << zf.planeDistMm << " mm, A=" << zf.areaMm2 << " mm^2\n";
         }
     };
 
-    if (!b.basis.sauber()) listeBefund("basis", b.basis);
-    for (const auto& af : b.attachmentFehler) listeBefund(af.beschreibung, af.geometrie);
-    for (const auto& hf : b.haltungsFehler) listeBefund(hf.beschreibung, hf.geometrie);
+    if (!b.base.isClean()) listReport("base", b.base);
+    for (const auto& af : b.attachmentErrors) listReport(af.description, af.geometry);
+    for (const auto& hf : b.poseErrors) listReport(hf.description, hf.geometry);
     for (const auto& s : b.skins) {
-        if (!s.vergesseneAkzentTeile.empty() || s.abdeckungProzent < 15.0f) {
-            os << "  ! SKIN (" << s.skinKennung << "): Abdeckung=" << s.abdeckungProzent << "%, vergessene Akzente="
-               << s.vergesseneAkzentTeile.size() << "\n";
+        if (!s.missedAccentParts.empty() || s.coveragePercent < 15.0f) {
+            os << "  ! SKIN (" << s.skinId << "): Coverage=" << s.coveragePercent << "%, missed accents="
+               << s.missedAccentParts.size() << "\n";
         }
     }
     return os.str();

@@ -8,206 +8,206 @@
 namespace milly {
 
 // ---------------------------------------------------------------------------
-// 15. Taktische Armbrust: schlankes Taktik-Chassis mit Pfeilschiene, markanten
-//     geschwungenen Wurfarmen (Compound-Rollen bei lauf_schwer), gespannter Sehne,
-//     eingelegtem Bolzen mit farbiger Spezialspitze & optionalem 5-Bolzen-Magazin
+// 15. Tactical Crossbow: slim tactical chassis with arrow rail, prominent
+//     curved limbs (compound cams on barrel_heavy), cocked bowstring,
+//     nocked bolt with colored specialty tip & optional 5-bolt magazine
 // ---------------------------------------------------------------------------
 
-namespace armbr {
-const float SCHIENE_Y = 0.022f;
-const Vec3 OPTIK{0.0f, 0.051f, -0.015f};
-const Vec3 UNTERLAUF{0.0f, -0.025f, 0.240f};
-const Vec3 SEITE{-0.028f, 0.002f, 0.270f};
-const Vec3 SCHAFT{0.0f, -0.004f, -0.140f};
-const Vec3 GRIFF{0.0f, -0.068f, -0.088f};
-const Vec3 ABZUG{0.0f, -0.042f, -0.024f};
-const Vec3 MARKE{-0.024f, 0.008f, 0.065f};
-const Vec3 ANHAENGER{-0.024f, -0.026f, -0.118f};
-} // namespace armbr
+namespace crossbow_parts {
+const float RAIL_Y = 0.022f;
+const Vec3 OPTIC{0.0f, 0.051f, -0.015f};
+const Vec3 UNDERBARREL{0.0f, -0.025f, 0.240f};
+const Vec3 SIDE{-0.028f, 0.002f, 0.270f};
+const Vec3 STOCK{0.0f, -0.004f, -0.140f};
+const Vec3 GRIP{0.0f, -0.068f, -0.088f};
+const Vec3 TRIGGER{0.0f, -0.042f, -0.024f};
+const Vec3 AMMO_TAG{-0.024f, 0.008f, 0.065f};
+const Vec3 CHARM{-0.024f, -0.026f, -0.118f};
+} // namespace crossbow_parts
 
-void baueArmbrust(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) {
-    Bauer b{modell};
-    unsigned int kunststoff = 0x2B3036, gehaeuse = 0x1E2228;
-    const std::string& kosmetik = t.form(Slot::Kosmetik);
-    if (kosmetik == "camo") {
-        kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
-        gehaeuse = dunkler(kunststoff, 0.72f);
-        b.tarne(kunststoff, gehaeuse, t.muster());
+void buildCrossbow(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
+    WeaponBuilder b{model};
+    unsigned int plastic = 0x2B3036, receiver = 0x1E2228;
+    const std::string& cosmetic = t.model(Slot::Cosmetic);
+    if (cosmetic == "camo") {
+        plastic = t.colorOf(Slot::Cosmetic, POLYMER);
+        receiver = darken(plastic, 0.72f);
+        b.applyCamo(plastic, receiver, t.pattern());
     }
-    const bool repetier = !t.form(Slot::UmbauKit).empty();
+    const bool repeater = !t.model(Slot::ConversionKit).empty();
 
-    // --- Taktischer Armbrust-Rahmen, lange Pfeilschiene & vorderer Fußbügel -----
-    b.polymer({0.0f, -0.004f, 0.025f}, {0.042f, 0.044f, 0.340f}, kunststoff);    // Hauptkörper
-    b.stahl({0.0f, 0.014f, 0.245f}, {0.034f, 0.024f, 0.440f}, gehaeuse);          // Aluminium-Pfeilbahn
-    b.teil({0.0f, 0.0265f, 0.245f}, {0.010f, 0.003f, 0.430f}, SCHWARZ, Mat4{}, InstanzArt::Normal); // Pfeilnut
-    // Fingerschutz-Flügel links und rechts entlang des Vorderschafts
-    b.polymer({0.0f, -0.014f, 0.240f}, {0.048f, 0.024f, 0.220f}, kunststoff);
-    // Optikbrücke hinten über dem Sehnenschloss (mit vorderer & hinterer Stütze fest am Rahmen)
-    b.stahl({0.0f, 0.030f, -0.076f}, {0.022f, 0.026f, 0.026f}, DUNKEL);
-    b.stahl({0.0f, 0.030f, 0.046f}, {0.022f, 0.026f, 0.026f}, DUNKEL);
-    b.stahl({0.0f, 0.046f, -0.015f}, {0.024f, 0.012f, 0.165f}, DUNKEL);
-    zeichneSchienenKerben(b, 0.0528f, -0.088f, 0.058f, 0.018f);
-    // Abzugs- & Griffgehäuse bündig unter dem Hauptkörper
-    b.stahl({0.0f, -0.030f, -0.028f}, {0.028f, 0.020f, 0.115f}, gehaeuse);
-    // Vorderer Riser-Kopf + Fußspannbügel (Stirrup)
-    b.stahl({0.0f, 0.012f, 0.472f}, {0.086f, 0.038f, 0.044f}, gehaeuse);
-    b.stahl({-0.048f, 0.012f, 0.525f}, {0.008f, 0.010f, 0.105f}, DUNKEL);
-    b.stahl({0.048f, 0.012f, 0.525f}, {0.008f, 0.010f, 0.105f}, DUNKEL);
-    b.stahl({0.0f, 0.012f, 0.576f}, {0.104f, 0.010f, 0.010f}, DUNKEL);
-    modell.muendung = {0.0f, armbr::SCHIENE_Y, 0.540f};
-    modell.auswurf = {0.0f, armbr::SCHIENE_Y, 0.220f};
+    // --- Tactical crossbow frame, long arrow rail & front foot stirrup -------
+    b.polymer({0.0f, -0.004f, 0.025f}, {0.042f, 0.044f, 0.340f}, plastic);     // main body
+    b.steel({0.0f, 0.014f, 0.245f}, {0.034f, 0.024f, 0.440f}, receiver);         // aluminum flight track
+    b.part({0.0f, 0.0265f, 0.245f}, {0.010f, 0.003f, 0.430f}, BLACK, Mat4{}, InstanceKind::Normal); // bolt groove
+    // Finger-guard wings left and right along forend
+    b.polymer({0.0f, -0.014f, 0.240f}, {0.048f, 0.024f, 0.220f}, plastic);
+    // Optic bridge at rear over string latch (firmly attached to frame with front & rear posts)
+    b.steel({0.0f, 0.030f, -0.076f}, {0.022f, 0.026f, 0.026f}, DARK);
+    b.steel({0.0f, 0.030f, 0.046f}, {0.022f, 0.026f, 0.026f}, DARK);
+    b.steel({0.0f, 0.046f, -0.015f}, {0.024f, 0.012f, 0.165f}, DARK);
+    drawRailNotches(b, 0.0528f, -0.088f, 0.058f, 0.018f);
+    // Trigger & grip housing flush under main body
+    b.steel({0.0f, -0.030f, -0.028f}, {0.028f, 0.020f, 0.115f}, receiver);
+    // Front riser head + foot stirrup
+    b.steel({0.0f, 0.012f, 0.472f}, {0.086f, 0.038f, 0.044f}, receiver);
+    b.steel({-0.048f, 0.012f, 0.525f}, {0.008f, 0.010f, 0.105f}, DARK);
+    b.steel({0.048f, 0.012f, 0.525f}, {0.008f, 0.010f, 0.105f}, DARK);
+    b.steel({0.0f, 0.012f, 0.576f}, {0.104f, 0.010f, 0.010f}, DARK);
+    model.muzzle = {0.0f, crossbow_parts::RAIL_Y, 0.540f};
+    model.ejectionPort = {0.0f, crossbow_parts::RAIL_Y, 0.220f};
 
-    // --- Geschwungene Wurfarme (kompakt / standard / lang / Compound mit Rollen) -
-    const std::string& lauf = t.form(Slot::Lauf);
-    float spannweite = 0.235f;
+    // --- Curved limbs (compact / standard / long / compound with cams) -------
+    const std::string& barrel = t.model(Slot::Barrel);
+    float span = 0.235f;
     bool compound = false;
-    if (lauf == "barrel_short") spannweite = 0.175f;
-    else if (lauf == "barrel_carbon") spannweite = 0.195f;
-    else if (lauf == "barrel_long") spannweite = 0.295f;
-    else if (lauf == "barrel_heavy") {
-        spannweite = 0.255f;
+    if (barrel == "barrel_short") span = 0.175f;
+    else if (barrel == "barrel_carbon") span = 0.195f;
+    else if (barrel == "barrel_long") span = 0.295f;
+    else if (barrel == "barrel_heavy") {
+        span = 0.255f;
         compound = true;
     }
-    const float tipZ = 0.355f - 0.03f * (spannweite - 0.235f);
+    const float tipZ = 0.355f - 0.03f * (span - 0.235f);
     for (float s : {-1.0f, 1.0f}) {
-        // Geschwungener Carbon-Wurfarm von der Riser-Aufnahme schräg nach außen & hinten
+        // Curved carbon limb from riser pocket outward & backward
         const Vec3 a{s * 0.038f, 0.014f, 0.468f};
-        const Vec3 e{s * spannweite, 0.014f, tipZ};
+        const Vec3 e{s * span, 0.014f, tipZ};
         const Vec3 d = e - a;
         const float l = std::hypot(d.x, d.z);
         const float w = std::atan2(d.x, d.z);
-        b.polymer((a + e) * 0.5f, {0.014f, 0.026f, l}, kunststoff, drehungY(w));
-        b.stahl((a + e) * 0.5f + Vec3{0.0f, 0.014f, 0.0f}, {0.010f, 0.004f, l * 0.85f}, gehaeuse, drehungY(w));
+        b.polymer((a + e) * 0.5f, {0.014f, 0.026f, l}, plastic, rotationY(w));
+        b.steel((a + e) * 0.5f + Vec3{0.0f, 0.014f, 0.0f}, {0.010f, 0.004f, l * 0.85f}, receiver, rotationY(w));
         if (compound) {
-            // Compound-Umlenkrollen (Cams) an den Wurfarm-Enden
-            b.zylinderY(e, 0.044f, 0.014f, BRONZE, InstanzArt::WaffenBlank);
-            b.zylinderY(e, 0.014f, 0.032f, DUNKEL);
+            // Compound cams at limb tips
+            b.cylinderY(e, 0.044f, 0.014f, BRONZE, InstanceKind::WeaponBare);
+            b.cylinderY(e, 0.014f, 0.032f, DARK);
         } else {
-            b.stahl(e, {0.018f, 0.030f, 0.018f}, DUNKEL);
+            b.steel(e, {0.018f, 0.030f, 0.018f}, DARK);
         }
     }
 
-    // --- Gespannte Sehne (springt beim Nachladen / Schuss sichtbar!) ------------
-    const float sehneZ = mische(0.115f, 0.340f, std::clamp(haltung.magazinTief * 1.4f, 0.0f, 1.0f));
+    // --- Cocked bowstring (snaps forward visibly on shot / reload!) ----------
+    const float stringZ = lerp(0.115f, 0.340f, std::clamp(pose.magDrop * 1.4f, 0.0f, 1.0f));
     for (float s : {-1.0f, 1.0f}) {
-        const Vec3 a{0.0f, armbr::SCHIENE_Y + 0.004f, sehneZ};
-        const Vec3 e{s * spannweite, 0.016f, tipZ};
+        const Vec3 a{0.0f, crossbow_parts::RAIL_Y + 0.004f, stringZ};
+        const Vec3 e{s * span, 0.016f, tipZ};
         const Vec3 d = e - a;
         const float l = std::hypot(d.x, d.z);
         const float w = std::atan2(d.x, d.z);
-        b.stahl((a + e) * 0.5f, {0.0032f, 0.0032f, l}, 0xB8C0C8, drehungY(w), Form::Quader);
+        b.steel((a + e) * 0.5f, {0.0032f, 0.0032f, l}, 0xB8C0C8, rotationY(w), Shape::Box);
     }
 
-    // --- Eingelegter Carbon-Bolzen mit farbiger Spezialspitze -------------------
-    const unsigned int spitzF = t.hat(Slot::Munition) ? t.farbeVon(Slot::Munition, 0xC8D0D8) : 0xC8D0D8;
-    const bool sprengOptik = t.hat(Slot::Munition) && t.farbeVon(Slot::Munition, 0) == 0xD8522Au;
-    if (!haltung.magazinWeg) {
-        const float bZ = 0.320f - 0.06f * haltung.magazinTief;
-        b.zylinderZ({0.0f, armbr::SCHIENE_Y + 0.006f, bZ}, 0.0085f, 0.390f, DUNKEL); // Bolzenschaft
-        // Grüne Befiederung hinten
-        b.polymer({0.0f, armbr::SCHIENE_Y + 0.006f, bZ - 0.145f}, {0.032f, 0.003f, 0.056f}, 0x4CD45A);
-        // Spitze (Standard = Jagdspitze, Sprengbolzen = dicker orange-glühender Sprengkopf!)
-        b.stahl({0.0f, armbr::SCHIENE_Y + 0.006f, bZ + 0.210f},
-                {sprengOptik ? 0.022f : 0.015f, sprengOptik ? 0.022f : 0.015f, 0.044f}, spitzF, Mat4{}, Form::Fase);
-        if (sprengOptik) {
-            b.teil({0.0f, armbr::SCHIENE_Y + 0.006f, bZ + 0.232f}, {0.012f, 0.012f, 0.010f}, 0xFF6A22, Mat4{},
-                   InstanzArt::Leuchtend);
+    // --- Nocked carbon bolt with colored specialty tip ------------------------
+    const unsigned int tipColor = t.has(Slot::Ammo) ? t.colorOf(Slot::Ammo, 0xC8D0D8) : 0xC8D0D8;
+    const bool explosiveLook = t.has(Slot::Ammo) && t.colorOf(Slot::Ammo, 0) == 0xD8522Au;
+    if (!pose.magRemoved) {
+        const float bZ = 0.320f - 0.06f * pose.magDrop;
+        b.cylinderZ({0.0f, crossbow_parts::RAIL_Y + 0.006f, bZ}, 0.0085f, 0.390f, DARK); // bolt shaft
+        // Green fletching at rear
+        b.polymer({0.0f, crossbow_parts::RAIL_Y + 0.006f, bZ - 0.145f}, {0.032f, 0.003f, 0.056f}, 0x4CD45A);
+        // Tip (standard = broadhead, explosive bolt = thick glowing orange warhead!)
+        b.steel({0.0f, crossbow_parts::RAIL_Y + 0.006f, bZ + 0.210f},
+                {explosiveLook ? 0.022f : 0.015f, explosiveLook ? 0.022f : 0.015f, 0.044f}, tipColor, Mat4{}, Shape::Bevel);
+        if (explosiveLook) {
+            b.part({0.0f, crossbow_parts::RAIL_Y + 0.006f, bZ + 0.232f}, {0.012f, 0.012f, 0.010f}, 0xFF6A22, Mat4{},
+                   InstanceKind::Emissive);
         }
     }
 
-    // --- Optionales 5-Bolzen-Repetiermagazin (flache Doppelreihen-Kassette unter der Visierlinie) ---
-    if (repetier) {
-        // Hauptkassette: 3 mm Überlappung mit Pfeilbahn (Y=0.026), breiter als Pfeilbahn (±0.017) & Hauptkörper (±0.021) -> kein Z-Fighting
-        b.polymer({0.0f, 0.0355f, 0.215f}, {0.044f, 0.025f, 0.244f}, gehaeuse);
-        // Flache Bronze-Federführung oben (max Y = 0.0515f < Optikbrücke 0.052f -> 100 % freie Sicht durch Rotpunkt/Mikro/Holo/Korn)
-        b.stahl({0.0f, 0.0490f, 0.215f}, {0.028f, 0.005f, 0.228f}, BRONZE);
-        // Vorderer Zuführ-Anschlag (eingerückt in X & Y, 4 mm Überlappung in Z)
-        b.stahl({0.0f, 0.0355f, 0.339f}, {0.038f, 0.020f, 0.012f}, DUNKEL);
-        // Seitliche Führungsleisten links & rechts (1 mm Überlappung mit Kassette)
+    // --- Optional 5-bolt repeating magazine (low double-stack cassette below sight line) ---
+    if (repeater) {
+        // Main cassette: 3 mm overlap with flight track (Y=0.026), wider than track (±0.017) & main body (±0.021) -> no Z-fighting
+        b.polymer({0.0f, 0.0355f, 0.215f}, {0.044f, 0.025f, 0.244f}, receiver);
+        // Flat bronze spring guide on top (max Y = 0.0515f < optic bridge 0.052f -> 100% clear sightline)
+        b.steel({0.0f, 0.0490f, 0.215f}, {0.028f, 0.005f, 0.228f}, BRONZE);
+        // Front feed stop (inset in X & Y, 4 mm overlap in Z)
+        b.steel({0.0f, 0.0355f, 0.339f}, {0.038f, 0.020f, 0.012f}, DARK);
+        // Side guide rails left & right (1 mm overlap with cassette)
         for (float s : {-1.0f, 1.0f}) {
-            b.stahl({s * 0.0225f, 0.0355f, 0.215f}, {0.003f, 0.014f, 0.190f}, DUNKEL);
+            b.steel({s * 0.0225f, 0.0355f, 0.215f}, {0.003f, 0.014f, 0.190f}, DARK);
         }
     }
 
-    // --- Schaft, Griff & Abzug --------------------------------------------------
-    if (haltung.schaftSichtbar) {
-        const std::string& schaft = t.form(Slot::Schaft);
-        if (schaft.empty()) {
-            b.polymer({0.0f, -0.006f, -0.235f}, {0.036f, 0.042f, 0.195f}, kunststoff);
-            b.polymer({0.0f, -0.054f, -0.245f}, {0.028f, 0.020f, 0.155f}, gehaeuse, drehungX(-0.22f));
-            b.polymer({0.0f, -0.026f, -0.338f}, {0.040f, 0.106f, 0.020f}, GUMMI);
+    // --- Stock, grip & trigger -------------------------------------------------
+    if (pose.stockVisible) {
+        const std::string& stock = t.model(Slot::Stock);
+        if (stock.empty()) {
+            b.polymer({0.0f, -0.006f, -0.235f}, {0.036f, 0.042f, 0.195f}, plastic);
+            b.polymer({0.0f, -0.054f, -0.245f}, {0.028f, 0.020f, 0.155f}, receiver, rotationX(-0.22f));
+            b.polymer({0.0f, -0.026f, -0.338f}, {0.040f, 0.106f, 0.020f}, RUBBER);
         } else {
-            b.setze(versetze(M4_SCHAFT, armbr::SCHAFT));
-            zeichneSchaft(b, schaft, kunststoff);
-            b.zuruecksetzen();
+            b.setBasis(offsetBox(M4_STOCK, crossbow_parts::STOCK));
+            drawStock(b, stock, plastic);
+            b.resetBasis();
         }
     }
-    b.setze(versetze(M4_GRIFF, armbr::GRIFF));
-    zeichneGriff(b, t.form(Slot::Griff), kunststoff);
-    b.setze(versetze(M4_ABZUG, armbr::ABZUG));
-    zeichneAbzug(b, t.form(Slot::Abzug));
-    b.zuruecksetzen();
+    b.setBasis(offsetBox(M4_GRIP, crossbow_parts::GRIP));
+    drawGrip(b, t.model(Slot::Grip), plastic);
+    b.setBasis(offsetBox(M4_TRIGGER, crossbow_parts::TRIGGER));
+    drawTrigger(b, t.model(Slot::Trigger));
+    b.resetBasis();
 
-    // --- Optik oder beleuchtetes Armbrust-Stufenkorn ----------------------------
-    const std::string& optik = t.form(Slot::Optik);
-    if (optik.empty()) {
-        b.stahl({0.0f, 0.0540f, -0.072f}, {0.024f, 0.008f, 0.015f}, DUNKEL);
-        b.stahl({-0.0085f, 0.062f, -0.072f}, {0.0045f, 0.016f, 0.010f}, DUNKEL, Mat4{}, Form::Quader);
-        b.stahl({0.0085f, 0.062f, -0.072f}, {0.0045f, 0.016f, 0.010f}, DUNKEL, Mat4{}, Form::Quader);
-        b.stahl({0.0f, 0.060f, 0.052f}, {0.0032f, 0.018f, 0.006f}, DUNKEL, Mat4{}, Form::Quader);
-        b.teil({0.0f, 0.068f, 0.0482f}, {0.0026f, 0.0026f, 0.0018f}, 0x52FF84, Mat4{}, InstanzArt::Leuchtend);
-        modell.visierHoehe = 0.0685f;
+    // --- Optic or illuminated crossbow front post ------------------------------
+    const std::string& optic = t.model(Slot::Optic);
+    if (optic.empty()) {
+        b.steel({0.0f, 0.0540f, -0.072f}, {0.024f, 0.008f, 0.015f}, DARK);
+        b.steel({-0.0085f, 0.062f, -0.072f}, {0.0045f, 0.016f, 0.010f}, DARK, Mat4{}, Shape::Box);
+        b.steel({0.0085f, 0.062f, -0.072f}, {0.0045f, 0.016f, 0.010f}, DARK, Mat4{}, Shape::Box);
+        b.steel({0.0f, 0.060f, 0.052f}, {0.0032f, 0.018f, 0.006f}, DARK, Mat4{}, Shape::Box);
+        b.part({0.0f, 0.068f, 0.0482f}, {0.0026f, 0.0026f, 0.0018f}, 0x52FF84, Mat4{}, InstanceKind::Emissive);
+        model.sightHeight = 0.0685f;
     } else {
-        b.setze(versetze(M4_OPTIK, armbr::OPTIK));
-        modell.visierHoehe = b.punkt({0.0f, zeichneOptik(b, optik), 0.0f}).y;
-        b.zuruecksetzen();
+        b.setBasis(offsetBox(M4_OPTIC, crossbow_parts::OPTIC));
+        model.sightHeight = b.point({0.0f, drawOptic(b, optic), 0.0f}).y;
+        b.resetBasis();
     }
 
-    // --- Munitionsmarke, Unterlauf, Seitenschiene, Anhänger & Hände -------------
-    if (t.hat(Slot::Munition)) {
-        b.setze(versetze(M4_MARKE, armbr::MARKE));
-        zeichneMunitionsMarke(b, spitzF);
-        b.zuruecksetzen();
+    // --- Ammo tag, underbarrel, side rail, charm & hands -----------------------
+    if (t.has(Slot::Ammo)) {
+        b.setBasis(offsetBox(M4_AMMO_TAG, crossbow_parts::AMMO_TAG));
+        drawAmmoTag(b, tipColor);
+        b.resetBasis();
     }
-    b.setze(versetze(M4_UNTERLAUF, armbr::UNTERLAUF));
-    Vec3 linkeHand = b.punkt(zeichneUnterlauf(b, modell, t.form(Slot::Unterlauf), haltung.zweibeinAnteil, kunststoff));
-    if (t.form(Slot::Unterlauf).empty()) linkeHand = {-0.004f, -0.028f, 0.235f};
-    const std::string& seite = t.form(Slot::Seitenschiene);
-    modell.hatSeitenschiene = !seite.empty();
-    b.setze(versetze(M4_SEITE, armbr::SEITE));
-    modell.seitenschiene = b.punkt(zeichneSeitenschiene(b, seite));
-    if (t.hat(Slot::Anhaenger)) {
-        b.setze(versetze(M4_ANHAENGER, armbr::ANHAENGER));
-        zeichneAnhaenger(b, t.form(Slot::Anhaenger), t.farbeVon(Slot::Anhaenger, 0xD4AF37), haltung.anhaengerPendel,
-                         haltung.anhaengerKipp);
+    b.setBasis(offsetBox(M4_UNDERBARREL, crossbow_parts::UNDERBARREL));
+    Vec3 leftHand = b.point(drawUnderbarrel(b, model, t.model(Slot::Underbarrel), pose.bipodRatio, plastic));
+    if (t.model(Slot::Underbarrel).empty()) leftHand = {-0.004f, -0.028f, 0.235f};
+    const std::string& side = t.model(Slot::SideRail);
+    model.hasSideRail = !side.empty();
+    b.setBasis(offsetBox(M4_SIDE, crossbow_parts::SIDE));
+    model.sideRail = b.point(drawSideRail(b, side));
+    if (t.has(Slot::Charm)) {
+        b.setBasis(offsetBox(M4_CHARM, crossbow_parts::CHARM));
+        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                  pose.charmTilt);
     }
-    b.zuruecksetzen();
+    b.resetBasis();
 
-    if (haltung.haende) {
-        Vec3 hand = linkeHand;
-        if (haltung.magazinTief > 0.0f) {
-            hand = mische(hand, Vec3{-0.010f, 0.030f, sehneZ}, sanft(haltung.magazinTief * 1.8f));
+    if (pose.hands) {
+        Vec3 hand = leftHand;
+        if (pose.magDrop > 0.0f) {
+            hand = lerp(hand, Vec3{-0.010f, 0.030f, stringZ}, smoothstep(pose.magDrop * 1.8f));
         }
-        zeichneHaendeLangwaffe(b, armbr::GRIFF + Vec3{0.004f, 0.006f, 0.008f}, hand);
+        drawLongGunHands(b, crossbow_parts::GRIP + Vec3{0.004f, 0.006f, 0.008f}, hand);
     }
 }
 
-Vec3 slotAnkerArmbrust(Slot slot) {
+Vec3 slotAnchorCrossbow(Slot slot) {
     switch (slot) {
-    case Slot::Optik: return {0.0f, 0.108f, -0.015f};
-    case Slot::Lauf: return {0.0f, 0.042f, 0.420f};
-    case Slot::Unterlauf: return {0.0f, -0.072f, 0.240f};
-    case Slot::Munition: return {0.0f, 0.052f, 0.500f};
-    case Slot::Schaft: return {0.0f, -0.010f, -0.250f};
-    case Slot::Griff: return {0.0f, -0.118f, -0.092f};
-    case Slot::Seitenschiene: return {-0.034f, 0.002f, 0.270f};
-    case Slot::Abzug: return {0.0f, -0.056f, -0.024f};
-    case Slot::UmbauKit: return {0.0f, 0.052f, 0.215f};
-    case Slot::Kosmetik: return {0.0f, 0.002f, 0.120f};
-    case Slot::Anhaenger: return armbr::ANHAENGER + Vec3{-0.004f, 0.040f, 0.0f};
-    default: return slotAnkerSturmgewehr(slot);
+    case Slot::Optic: return {0.0f, 0.108f, -0.015f};
+    case Slot::Barrel: return {0.0f, 0.042f, 0.420f};
+    case Slot::Underbarrel: return {0.0f, -0.072f, 0.240f};
+    case Slot::Ammo: return {0.0f, 0.052f, 0.500f};
+    case Slot::Stock: return {0.0f, -0.010f, -0.250f};
+    case Slot::Grip: return {0.0f, -0.118f, -0.092f};
+    case Slot::SideRail: return {-0.034f, 0.002f, 0.270f};
+    case Slot::Trigger: return {0.0f, -0.056f, -0.024f};
+    case Slot::ConversionKit: return {0.0f, 0.052f, 0.215f};
+    case Slot::Cosmetic: return {0.0f, 0.002f, 0.120f};
+    case Slot::Charm: return crossbow_parts::CHARM + Vec3{-0.004f, 0.040f, 0.0f};
+    default: return slotAnchorAssaultRifle(slot);
     }
-    return slotAnkerSturmgewehr(slot);
+    return slotAnchorAssaultRifle(slot);
 }
 
 } // namespace milly

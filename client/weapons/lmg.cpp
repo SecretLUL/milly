@@ -8,258 +8,257 @@
 namespace milly {
 
 // ---------------------------------------------------------------------------
-// 6. Leichtes Maschinengewehr (M249 SAW): kantiges Stahlgehäuse mit klappbarem
-//    Zuführdeckel, grünem 100-Schuss-Kastenmagazin (60/150/200 als Aufsätze)
-//    und sichtbarem Messing-Patronengurt, belüftetem Hitzeschutz, Tragegriff
+// 6. Light Machine Gun (M249 SAW): boxy steel receiver with hinged feed
+//    cover, green 100-round box magazine (60/150/200 attachments) and
+//    visible brass ammo belt, ventilated heatshield, carry handle
 // ---------------------------------------------------------------------------
 
 namespace lmg {
-const float LAUF_Y = 0.016f, LAUF_ANFANG = 0.18f;
-const Vec3 OPTIK{0.0f, 0.062f, -0.02f};
-const Vec3 UNTERLAUF{0.0f, -0.036f, 0.28f};
-const Vec3 SEITE{-0.044f, 0.012f, 0.30f};
-const Vec3 SCHAFT{0.0f, 0.002f, -0.145f};
-const Vec3 GRIFF{0.0f, -0.082f, -0.088f};
-const Vec3 ABZUG{0.0f, -0.050f, -0.035f};
-const Vec3 MARKE{-0.033f, 0.014f, 0.065f};
-const Vec3 ANHAENGER{-0.035f, -0.026f, -0.115f};
-constexpr unsigned int KASTEN_GRUEN = 0x424E38;
-constexpr unsigned int STOFF_GURT = 0x5B5742;
-constexpr unsigned int MESSING = 0xD2AA48;
+const float BARREL_Y = 0.016f, BARREL_START = 0.18f;
+const Vec3 OPTIC{0.0f, 0.062f, -0.02f};
+const Vec3 UNDERBARREL{0.0f, -0.036f, 0.28f};
+const Vec3 SIDE{-0.044f, 0.012f, 0.30f};
+const Vec3 STOCK{0.0f, 0.002f, -0.145f};
+const Vec3 GRIP{0.0f, -0.082f, -0.088f};
+const Vec3 TRIGGER{0.0f, -0.050f, -0.035f};
+const Vec3 AMMO_TAG{-0.033f, 0.014f, 0.065f};
+const Vec3 CHARM{-0.035f, -0.026f, -0.115f};
+constexpr unsigned int BOX_GREEN = 0x424E38;
+constexpr unsigned int POUCH_TAN = 0x5B5742;
+constexpr unsigned int BRASS = 0xD2AA48;
 } // namespace lmg
 
-void baueLmg(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) {
-    Bauer b{modell};
-    unsigned int kunststoff = POLYMER, gehaeuse = STAHL;
-    const std::string& kosmetik = t.form(Slot::Kosmetik);
-    if (kosmetik == "camo") {
-        kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
-        gehaeuse = dunkler(kunststoff, 0.72f);
-        b.tarne(kunststoff, gehaeuse, t.muster());
+void buildLmg(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
+    WeaponBuilder b{model};
+    unsigned int plastic = POLYMER, receiver = STEEL;
+    const std::string& cosmetic = t.model(Slot::Cosmetic);
+    if (cosmetic == "camo") {
+        plastic = t.colorOf(Slot::Cosmetic, POLYMER);
+        receiver = darken(plastic, 0.72f);
+        b.applyCamo(plastic, receiver, t.pattern());
     }
 
-    // --- Massives kantiges M249-Stahlgehäuse mit Zuführdeckel & Schiene ---------
-    b.stahl({0.0f, 0.004f, 0.010f}, {0.062f, 0.064f, 0.310f}, gehaeuse);
-    // Seitliche Verstärkungsrippen & Nieten
-    for (float seite : {-1.0f, 1.0f}) {
-        b.stahl({seite * 0.032f, -0.012f, 0.010f}, {0.003f, 0.014f, 0.275f}, b.ton(gehaeuse, 0.80f), Mat4{}, Form::Quader);
+    // --- Massive boxy M249 steel receiver with feed cover & rail ------------
+    b.steel({0.0f, 0.004f, 0.010f}, {0.062f, 0.064f, 0.310f}, receiver);
+    // Side reinforcement ribs & rivets
+    for (float side : {-1.0f, 1.0f}) {
+        b.steel({side * 0.032f, -0.012f, 0.010f}, {0.003f, 0.014f, 0.275f}, b.tone(receiver, 0.80f), Mat4{}, Shape::Box);
         for (float z : {-0.110f, -0.045f, 0.095f, 0.142f}) {
-            b.zylinderX({seite * 0.0325f, 0.004f, z}, 0.0065f, 0.004f, STIFT, InstanzArt::WaffenBlank);
+            b.cylinderX({side * 0.0325f, 0.004f, z}, 0.0065f, 0.004f, PIN, InstanceKind::WeaponBare);
         }
     }
-    // Gekröpfter oberer Zuführdeckel (Feed Cover) mit Entriegelungsknöpfen hinten
-    b.stahl({0.0f, 0.042f, -0.005f}, {0.056f, 0.018f, 0.240f}, b.ton(gehaeuse, 0.88f));
-    b.stahl({0.0f, 0.044f, -0.130f}, {0.042f, 0.012f, 0.018f}, DUNKEL); // Deckel-Riegel hinten
-    b.stahl({0.0f, 0.055f, -0.005f}, {0.026f, 0.009f, 0.228f}, DUNKEL); // Picatinny-Schiene
-    zeichneSchienenKerben(b, 0.0605f, -0.105f, 0.095f, 0.022f);
+    // Stepped upper feed cover with rear release latches
+    b.steel({0.0f, 0.042f, -0.005f}, {0.056f, 0.018f, 0.240f}, b.tone(receiver, 0.88f));
+    b.steel({0.0f, 0.044f, -0.130f}, {0.042f, 0.012f, 0.018f}, DARK); // rear cover latch
+    b.steel({0.0f, 0.055f, -0.005f}, {0.026f, 0.009f, 0.228f}, DARK); // Picatinny rail
+    drawRailNotches(b, 0.0605f, -0.105f, 0.095f, 0.022f);
 
-    // Auswurffenster rechts + Verschluss + seitlicher Spannhebel rechts (M249-typisch)
-    modell.auswurf = {0.035f, 0.006f, 0.035f};
-    b.teil({0.0318f, 0.006f, 0.035f}, {0.002f, 0.024f, 0.072f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
-    b.blank({0.0326f, 0.006f, 0.056f - 0.034f * haltung.verschluss}, {0.0025f, 0.016f, 0.028f}, VERSCHLUSS, Mat4{},
-            Form::Quader);
-    const Vec3 spannhebel{0.040f, 0.004f, 0.070f - 0.085f * haltung.spannhebel};
-    b.teil({0.0315f, 0.004f, 0.025f}, {0.002f, 0.007f, 0.130f}, SCHWARZ, Mat4{}, InstanzArt::Normal); // Führungsschlitz
-    b.zylinderX(spannhebel, 0.009f, 0.022f, DUNKEL);
-    b.zylinderY(spannhebel + Vec3{0.010f, 0.008f, 0.0f}, 0.011f, 0.026f, GUMMI, InstanzArt::WaffenPolymer);
+    // Right ejection port + bolt + right-side charging handle (typical M249)
+    model.ejectionPort = {0.035f, 0.006f, 0.035f};
+    b.part({0.0318f, 0.006f, 0.035f}, {0.002f, 0.024f, 0.072f}, BLACK, Mat4{}, InstanceKind::Normal);
+    b.bare({0.0326f, 0.006f, 0.056f - 0.034f * pose.bolt}, {0.0025f, 0.016f, 0.028f}, BOLT_METAL, Mat4{},
+           Shape::Box);
+    const Vec3 chargingHandle{0.040f, 0.004f, 0.070f - 0.085f * pose.chargingHandle};
+    b.part({0.0315f, 0.004f, 0.025f}, {0.002f, 0.007f, 0.130f}, BLACK, Mat4{}, InstanceKind::Normal); // guide slot
+    b.cylinderX(chargingHandle, 0.009f, 0.022f, DARK);
+    b.cylinderY(chargingHandle + Vec3{0.010f, 0.008f, 0.0f}, 0.011f, 0.026f, RUBBER, InstanceKind::WeaponPolymer);
 
-    // Linke Zuführ-Öffnung (Feed Tray) für den Patronengurt + STANAG-Notschacht
-    b.stahl({-0.034f, 0.006f, 0.025f}, {0.012f, 0.022f, 0.068f}, DUNKEL);
-    b.stahl({0.0f, -0.036f, 0.030f}, {0.052f, 0.020f, 0.088f}, DUNKEL); // Kastenhalterung unten
+    // Left feed tray opening for ammo belt + STANAG emergency magwell
+    b.steel({-0.034f, 0.006f, 0.025f}, {0.012f, 0.022f, 0.068f}, DARK);
+    b.steel({0.0f, -0.036f, 0.030f}, {0.052f, 0.020f, 0.088f}, DARK); // bottom box hanger
 
-    // --- Vorderschaft / Handschutz mit Hitzeschutz, Gasrohr & Tragegriff --------
-    b.polymer({0.0f, -0.010f, 0.268f}, {0.058f, 0.044f, 0.215f}, kunststoff);
-    // Gerippte Seitenflächen + untere Zubehörschiene
+    // --- Forend / handguard with heatshield, gas tube & carry handle --------
+    b.polymer({0.0f, -0.010f, 0.268f}, {0.058f, 0.044f, 0.215f}, plastic);
+    // Ribbed sides + lower accessory rail
     for (int i = 0; i < 5; ++i) {
         const float z = 0.190f + 0.038f * static_cast<float>(i);
-        b.teil({-0.0298f, -0.010f, z}, {0.002f, 0.016f, 0.020f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
-        b.teil({0.0298f, -0.010f, z}, {0.002f, 0.016f, 0.020f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
+        b.part({-0.0298f, -0.010f, z}, {0.002f, 0.016f, 0.020f}, BLACK, Mat4{}, InstanceKind::Normal);
+        b.part({0.0298f, -0.010f, z}, {0.002f, 0.016f, 0.020f}, BLACK, Mat4{}, InstanceKind::Normal);
     }
-    b.stahl({0.0f, -0.034f, 0.275f}, {0.024f, 0.007f, 0.185f}, DUNKEL); // untere Schiene
-    // Perforierter Hitzeschutz oben über dem Lauf
-    b.polymer({0.0f, 0.034f, 0.270f}, {0.046f, 0.022f, 0.200f}, DUNKEL);
+    b.steel({0.0f, -0.034f, 0.275f}, {0.024f, 0.007f, 0.185f}, DARK); // bottom rail
+    // Perforated upper heatshield over barrel
+    b.polymer({0.0f, 0.034f, 0.270f}, {0.046f, 0.022f, 0.200f}, DARK);
     for (int i = 0; i < 6; ++i) {
         const float z = 0.192f + 0.031f * static_cast<float>(i);
-        b.teil({-0.012f, 0.0455f, z}, {0.008f, 0.002f, 0.016f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
-        b.teil({0.012f, 0.0455f, z}, {0.008f, 0.002f, 0.016f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
+        b.part({-0.012f, 0.0455f, z}, {0.008f, 0.002f, 0.016f}, BLACK, Mat4{}, InstanceKind::Normal);
+        b.part({0.012f, 0.0455f, z}, {0.008f, 0.002f, 0.016f}, BLACK, Mat4{}, InstanceKind::Normal);
     }
-    // Seitlich angeklappter M249-Tragegriff rechts vorn (bündig am Hitzeschutz verankert)
-    b.stahl({0.028f, 0.026f, 0.220f}, {0.018f, 0.010f, 0.095f}, DUNKEL);
-    b.zylinderZ({0.038f, 0.026f, 0.220f}, 0.016f, 0.072f, GUMMI, InstanzArt::WaffenPolymer);
+    // Folded M249 carry handle on front right (anchored flush to heatshield)
+    b.steel({0.028f, 0.026f, 0.220f}, {0.018f, 0.010f, 0.095f}, DARK);
+    b.cylinderZ({0.038f, 0.026f, 0.220f}, 0.016f, 0.072f, RUBBER, InstanceKind::WeaponPolymer);
 
-    // --- Schwerer Lauf mit Gaszylinder & Kornträger -----------------------------
-    const std::string& lauf = t.form(Slot::Lauf);
-    float laufLaenge = 0.39f, laufDicke = 0.024f;
-    if (lauf == "barrel_short") laufLaenge = 0.26f;
-    else if (lauf == "barrel_carbon") {
-        laufLaenge = 0.30f;
-        laufDicke = 0.022f;
-    } else if (lauf == "barrel_long") laufLaenge = 0.50f;
-    else if (lauf == "barrel_heavy") laufDicke = 0.033f;
-    const float laufEnde = lmg::LAUF_ANFANG + laufLaenge;
-    b.zylinderZ({0.0f, lmg::LAUF_Y, lmg::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke, laufLaenge, DUNKEL);
-    // Unterer Gaszylinder mit Gasregler
-    const float gasEnde = std::min(laufEnde - 0.07f, 0.43f);
-    b.zylinderZ({0.0f, -0.012f, 0.5f * (0.36f + gasEnde)}, 0.018f, std::max(gasEnde - 0.36f, 0.03f), STAHL);
-    b.stahl({0.0f, 0.004f, gasEnde}, {0.024f, 0.042f, 0.028f}, STAHL); // Gasblock
-    if (lauf == "barrel_heavy") {
+    // --- Heavy barrel with gas cylinder & front sight tower ----------------
+    const std::string& barrel = t.model(Slot::Barrel);
+    float barrelLen = 0.39f, barrelThick = 0.024f;
+    if (barrel == "barrel_short") barrelLen = 0.26f;
+    else if (barrel == "barrel_carbon") {
+        barrelLen = 0.30f;
+        barrelThick = 0.022f;
+    } else if (barrel == "barrel_long") barrelLen = 0.50f;
+    else if (barrel == "barrel_heavy") barrelThick = 0.033f;
+    const float barrelEnd = lmg::BARREL_START + barrelLen;
+    b.cylinderZ({0.0f, lmg::BARREL_Y, lmg::BARREL_START + 0.5f * barrelLen}, barrelThick, barrelLen, DARK);
+    // Lower gas cylinder with regulator
+    const float gasEnd = std::min(barrelEnd - 0.07f, 0.43f);
+    b.cylinderZ({0.0f, -0.012f, 0.5f * (0.36f + gasEnd)}, 0.018f, std::max(gasEnd - 0.36f, 0.03f), STEEL);
+    b.steel({0.0f, 0.004f, gasEnd}, {0.024f, 0.042f, 0.028f}, STEEL); // gas block
+    if (barrel == "barrel_heavy") {
         for (int i = 0; i < 4; ++i) {
-            const float rz = std::min(laufEnde - 0.03f, 0.39f + 0.036f * static_cast<float>(i));
-            b.zylinderZ({0.0f, lmg::LAUF_Y, rz}, 0.040f, 0.010f, STAHL);
+            const float rz = std::min(barrelEnd - 0.03f, 0.39f + 0.036f * static_cast<float>(i));
+            b.cylinderZ({0.0f, lmg::BARREL_Y, rz}, 0.040f, 0.010f, STEEL);
         }
     }
 
-    // --- Mündung ----------------------------------------------------------------
-    b.setze(versetze({0.0f, 0.010f, laufEnde}, {0.0f, lmg::LAUF_Y, laufEnde}, 1.12f));
-    modell.muendung = b.punkt({0.0f, 0.010f, zeichneMuendung(b, t.form(Slot::Muendung), laufEnde)});
-    b.zuruecksetzen();
+    // --- Muzzle ----------------------------------------------------------------
+    b.setBasis(offsetBox({0.0f, 0.010f, barrelEnd}, {0.0f, lmg::BARREL_Y, barrelEnd}, 1.12f));
+    model.muzzle = b.point({0.0f, 0.010f, drawMuzzle(b, t.model(Slot::Muzzle), barrelEnd)});
+    b.resetBasis();
 
-    // --- Schaft (klassischer M249-SAW-Schaft oder Anbau-Schaft) -----------------
-    if (haltung.schaftSichtbar) {
-        const std::string& schaft = t.form(Slot::Schaft);
-        if (schaft.empty()) {
-            // M249-Hinterschaft: Stahl-Endstück, massiver Polymer-Kolben mit Schulterbügel & Gummi-Kappe
-            b.stahl({0.0f, 0.002f, -0.155f}, {0.056f, 0.060f, 0.024f}, DUNKEL);
-            b.polymer({0.0f, -0.004f, -0.258f}, {0.044f, 0.054f, 0.190f}, kunststoff);
-            b.polymer({0.0f, -0.052f, -0.275f}, {0.036f, 0.022f, 0.155f}, b.ton(kunststoff, 0.85f), drehungX(-0.24f));
-            b.stahl({0.0f, 0.026f, -0.320f}, {0.042f, 0.008f, 0.068f}, STAHL); // klappbare Schulterstütze oben
-            b.zylinderX({-0.024f, -0.006f, -0.290f}, 0.011f, 0.005f, STIFT, InstanzArt::WaffenBlank);
-            b.polymer({0.0f, -0.028f, -0.358f}, {0.048f, 0.118f, 0.022f}, GUMMI);
+    // --- Stock (classic M249 SAW stock or attached stock) --------------------
+    if (pose.stockVisible) {
+        const std::string& stock = t.model(Slot::Stock);
+        if (stock.empty()) {
+            // M249 buttstock: steel endplate, solid polymer butt with shoulder rest & rubber pad
+            b.steel({0.0f, 0.002f, -0.155f}, {0.056f, 0.060f, 0.024f}, DARK);
+            b.polymer({0.0f, -0.004f, -0.258f}, {0.044f, 0.054f, 0.190f}, plastic);
+            b.polymer({0.0f, -0.052f, -0.275f}, {0.036f, 0.022f, 0.155f}, b.tone(plastic, 0.85f), rotationX(-0.24f));
+            b.steel({0.0f, 0.026f, -0.320f}, {0.042f, 0.008f, 0.068f}, STEEL); // folding shoulder rest
+            b.cylinderX({-0.024f, -0.006f, -0.290f}, 0.011f, 0.005f, PIN, InstanceKind::WeaponBare);
+            b.polymer({0.0f, -0.028f, -0.358f}, {0.048f, 0.118f, 0.022f}, RUBBER);
         } else {
-            b.setze(versetze(M4_SCHAFT, lmg::SCHAFT, 1.08f));
-            zeichneSchaft(b, schaft, kunststoff);
-            b.zuruecksetzen();
+            b.setBasis(offsetBox(M4_STOCK, lmg::STOCK, 1.08f));
+            drawStock(b, stock, plastic);
+            b.resetBasis();
         }
     }
-    b.setze(versetze(M4_GRIFF, lmg::GRIFF, 1.05f));
-    zeichneGriff(b, t.form(Slot::Griff), kunststoff);
-    b.stahl({0.0f, -0.034f, -0.035f}, {0.034f, 0.016f, 0.076f}, DUNKEL); // Abzugsgehäuse unter Systemkasten
-    b.setze(versetze(M4_ABZUG, lmg::ABZUG));
-    zeichneAbzug(b, t.form(Slot::Abzug));
-    b.zuruecksetzen();
+    b.setBasis(offsetBox(M4_GRIP, lmg::GRIP, 1.05f));
+    drawGrip(b, t.model(Slot::Grip), plastic);
+    b.steel({0.0f, -0.034f, -0.035f}, {0.034f, 0.016f, 0.076f}, DARK); // trigger housing under receiver
+    b.setBasis(offsetBox(M4_TRIGGER, lmg::TRIGGER));
+    drawTrigger(b, t.model(Slot::Trigger));
+    b.resetBasis();
 
-    // --- Optik oder klassisches M249-Trommel-/Kornvisier ------------------------
-    const std::string& optik = t.form(Slot::Optik);
-    const float kornZ = std::min(laufEnde - 0.04f, 0.45f);
-    if (optik.empty()) {
-        // Offene Kimme hinten auf dem Zuführdeckel + hoher Kornträger vorn
-        b.stahl({0.0f, 0.063f, -0.105f}, {0.030f, 0.010f, 0.026f}, DUNKEL);
-        b.stahl({-0.0115f, 0.074f, -0.105f}, {0.005f, 0.018f, 0.012f}, DUNKEL);
-        b.stahl({0.0115f, 0.074f, -0.105f}, {0.005f, 0.018f, 0.012f}, DUNKEL);
-        b.zylinderX({0.018f, 0.066f, -0.105f}, 0.010f, 0.006f, STIFT, InstanzArt::WaffenBlank);
-        // Kornturm vorn
-        b.stahl({0.0f, 0.046f, kornZ}, {0.020f, 0.044f, 0.022f}, STAHL);
-        b.stahl({-0.011f, 0.072f, kornZ}, {0.0038f, 0.022f, 0.014f}, DUNKEL);
-        b.stahl({0.011f, 0.072f, kornZ}, {0.0038f, 0.022f, 0.014f}, DUNKEL);
-        b.stahl({0.0f, 0.070f, kornZ}, {0.0032f, 0.016f, 0.005f}, DUNKEL, Mat4{}, Form::Quader);
-        b.teil({0.0f, 0.0785f, kornZ}, {0.0028f, 0.0024f, 0.004f}, 0xE8ECEF, Mat4{}, InstanzArt::Leuchtend);
-        modell.visierHoehe = 0.0790f;
+    // --- Optic or classic M249 drum/post iron sights -------------------------
+    const std::string& optic = t.model(Slot::Optic);
+    const float frontSightZ = std::min(barrelEnd - 0.04f, 0.45f);
+    if (optic.empty()) {
+        b.steel({0.0f, 0.063f, -0.105f}, {0.030f, 0.010f, 0.026f}, DARK);
+        b.steel({-0.0115f, 0.074f, -0.105f}, {0.005f, 0.018f, 0.012f}, DARK);
+        b.steel({0.0115f, 0.074f, -0.105f}, {0.005f, 0.018f, 0.012f}, DARK);
+        b.cylinderX({0.018f, 0.066f, -0.105f}, 0.010f, 0.006f, PIN, InstanceKind::WeaponBare);
+        // Front sight tower
+        b.steel({0.0f, 0.046f, frontSightZ}, {0.020f, 0.044f, 0.022f}, STEEL);
+        b.steel({-0.011f, 0.072f, frontSightZ}, {0.0038f, 0.022f, 0.014f}, DARK);
+        b.steel({0.011f, 0.072f, frontSightZ}, {0.0038f, 0.022f, 0.014f}, DARK);
+        b.steel({0.0f, 0.070f, frontSightZ}, {0.0032f, 0.016f, 0.005f}, DARK, Mat4{}, Shape::Box);
+        b.part({0.0f, 0.0785f, frontSightZ}, {0.0028f, 0.0024f, 0.004f}, 0xE8ECEF, Mat4{}, InstanceKind::Emissive);
+        model.sightHeight = 0.0790f;
     } else {
-        // Flacher Kornträger bleibt niedrig, damit er nie in das Optik-Fenster ragt.
-        b.stahl({0.0f, 0.038f, kornZ}, {0.018f, 0.028f, 0.020f}, STAHL);
-        b.setze(versetze(M4_OPTIK, lmg::OPTIK));
-        modell.visierHoehe = b.punkt({0.0f, zeichneOptik(b, optik), 0.0f}).y;
-        b.zuruecksetzen();
+        // Low front sight base stays low so it never intrudes into optic window.
+        b.steel({0.0f, 0.038f, frontSightZ}, {0.018f, 0.028f, 0.020f}, STEEL);
+        b.setBasis(offsetBox(M4_OPTIC, lmg::OPTIC));
+        model.sightHeight = b.point({0.0f, drawOptic(b, optic), 0.0f}).y;
+        b.resetBasis();
     }
 
-    // --- Gurtkasten / Stoffgurt + sichtbarer Messing-Patronengurt ---------------
-    const float tief = haltung.magazinTief;
-    const Vec3 versatz{0.0f, -0.22f * tief, 0.02f * tief};
-    const std::string& mag = t.form(Slot::Magazin);
-    float kastenUnten = -0.155f;
-    if (!haltung.magazinWeg) {
+    // --- Ammo box / cloth pouch + visible brass ammo belt --------------------
+    const float drop = pose.magDrop;
+    const Vec3 offset{0.0f, -0.22f * drop, 0.02f * drop};
+    const std::string& mag = t.model(Slot::Magazine);
+    float boxBottom = -0.155f;
+    if (!pose.magRemoved) {
         if (mag == "belt_small") {
-            // Kompakter 60-Schuss-Stoffgurt (Nylon-Beutel)
-            b.polymer(Vec3{0.0f, -0.088f, 0.030f} + versatz, {0.070f, 0.092f, 0.086f}, lmg::STOFF_GURT);
-            b.polymer(Vec3{0.0f, -0.088f, 0.030f} + versatz, {0.073f, 0.014f, 0.088f}, DUNKEL); // Gurtband
-            b.stahl(Vec3{0.0f, -0.044f, 0.030f} + versatz, {0.056f, 0.012f, 0.078f}, DUNKEL);
-            kastenUnten = -0.134f;
+            // Compact 60-round cloth pouch (nylon bag)
+            b.polymer(Vec3{0.0f, -0.088f, 0.030f} + offset, {0.070f, 0.092f, 0.086f}, lmg::POUCH_TAN);
+            b.polymer(Vec3{0.0f, -0.088f, 0.030f} + offset, {0.073f, 0.014f, 0.088f}, DARK); // strap
+            b.steel(Vec3{0.0f, -0.044f, 0.030f} + offset, {0.056f, 0.012f, 0.078f}, DARK);
+            boxBottom = -0.134f;
         } else if (mag == "belt_large") {
-            // Großer 200-Schuss-Gurtkasten mit Verstärkungsrippen
-            b.polymer(Vec3{0.0f, -0.114f, 0.030f} + versatz, {0.118f, 0.146f, 0.126f}, dunkler(lmg::KASTEN_GRUEN, 0.85f));
+            // Large 200-round ammo box with reinforcement ribs
+            b.polymer(Vec3{0.0f, -0.114f, 0.030f} + offset, {0.118f, 0.146f, 0.126f}, darken(lmg::BOX_GREEN, 0.85f));
             for (int i = -1; i <= 1; ++i) {
-                b.polymer(Vec3{0.0f, -0.114f, 0.030f + 0.034f * static_cast<float>(i)} + versatz,
-                          {0.122f, 0.126f, 0.009f}, dunkler(lmg::KASTEN_GRUEN, 0.70f), Mat4{}, Form::Quader);
+                b.polymer(Vec3{0.0f, -0.114f, 0.030f + 0.034f * static_cast<float>(i)} + offset,
+                          {0.122f, 0.126f, 0.009f}, darken(lmg::BOX_GREEN, 0.70f), Mat4{}, Shape::Box);
             }
-            b.stahl(Vec3{0.0f, -0.043f, 0.030f} + versatz, {0.088f, 0.014f, 0.110f}, DUNKEL);
-            kastenUnten = -0.187f;
+            b.steel(Vec3{0.0f, -0.043f, 0.030f} + offset, {0.088f, 0.014f, 0.110f}, DARK);
+            boxBottom = -0.187f;
         } else if (mag == "mag_extended") {
-            // 150-Schuss-Kasten
-            b.polymer(Vec3{0.0f, -0.106f, 0.030f} + versatz, {0.098f, 0.134f, 0.114f}, lmg::KASTEN_GRUEN);
-            b.polymer(Vec3{0.0f, -0.106f, 0.030f} + versatz, {0.101f, 0.014f, 0.116f}, dunkler(lmg::KASTEN_GRUEN, 0.75f));
-            b.stahl(Vec3{0.0f, -0.042f, 0.030f} + versatz, {0.074f, 0.012f, 0.100f}, DUNKEL);
-            kastenUnten = -0.173f;
+            // 150-round box
+            b.polymer(Vec3{0.0f, -0.106f, 0.030f} + offset, {0.098f, 0.134f, 0.114f}, lmg::BOX_GREEN);
+            b.polymer(Vec3{0.0f, -0.106f, 0.030f} + offset, {0.101f, 0.014f, 0.116f}, darken(lmg::BOX_GREEN, 0.75f));
+            b.steel(Vec3{0.0f, -0.042f, 0.030f} + offset, {0.074f, 0.012f, 0.100f}, DARK);
+            boxBottom = -0.173f;
         } else {
-            // Klassischer grüner 100-Schuss-M249-Kasten
-            b.polymer(Vec3{0.0f, -0.098f, 0.030f} + versatz, {0.086f, 0.116f, 0.102f}, lmg::KASTEN_GRUEN);
-            b.polymer(Vec3{0.0f, -0.098f, 0.030f} + versatz, {0.089f, 0.012f, 0.104f}, dunkler(lmg::KASTEN_GRUEN, 0.75f));
-            b.stahl(Vec3{0.0f, -0.042f, 0.030f} + versatz, {0.066f, 0.012f, 0.090f}, DUNKEL);
-            kastenUnten = -0.156f;
+            // Classic green 100-round M249 box
+            b.polymer(Vec3{0.0f, -0.098f, 0.030f} + offset, {0.086f, 0.116f, 0.102f}, lmg::BOX_GREEN);
+            b.polymer(Vec3{0.0f, -0.098f, 0.030f} + offset, {0.089f, 0.012f, 0.104f}, darken(lmg::BOX_GREEN, 0.75f));
+            b.steel(Vec3{0.0f, -0.042f, 0.030f} + offset, {0.066f, 0.012f, 0.090f}, DARK);
+            boxBottom = -0.156f;
         }
-        // Sichtbarer Messing-Patronengurt an der linken Seite vom Kasten hinauf in die Zuführung
-        const unsigned int spitzenFarbe = t.hat(Slot::Munition) ? t.farbeVon(Slot::Munition, 0xB86D3A) : 0xB86D3A;
-        b.stahl(Vec3{-0.036f, -0.024f, 0.025f} + versatz * 0.5f, {0.016f, 0.054f, 0.044f}, DUNKEL); // Gurt-Zuführschacht
+        // Visible brass ammo belt on left side feeding from box up into feed tray
+        const unsigned int tipColor = t.has(Slot::Ammo) ? t.colorOf(Slot::Ammo, 0xB86D3A) : 0xB86D3A;
+        b.steel(Vec3{-0.036f, -0.024f, 0.025f} + offset * 0.5f, {0.016f, 0.054f, 0.044f}, DARK); // belt chute
         for (int i = 0; i < 4; ++i) {
             const float f = static_cast<float>(i);
-            const Vec3 p = Vec3{-0.041f + 0.0025f * f, -0.042f + 0.015f * f, 0.025f} + versatz * (1.0f - 0.15f * f);
-            b.zylinderZ(p, 0.0085f, 0.038f, lmg::MESSING, InstanzArt::WaffenBlank);
-            b.zylinderZ(p + Vec3{0.0f, 0.0f, 0.024f}, 0.0055f, 0.014f, spitzenFarbe, InstanzArt::WaffenBlank);
-            b.stahl(p + Vec3{-0.003f, 0.0f, -0.004f}, {0.005f, 0.009f, 0.012f}, DUNKEL, Mat4{}, Form::Quader); // Glied
+            const Vec3 p = Vec3{-0.041f + 0.0025f * f, -0.042f + 0.015f * f, 0.025f} + offset * (1.0f - 0.15f * f);
+            b.cylinderZ(p, 0.0085f, 0.038f, lmg::BRASS, InstanceKind::WeaponBare);
+            b.cylinderZ(p + Vec3{0.0f, 0.0f, 0.024f}, 0.0055f, 0.014f, tipColor, InstanceKind::WeaponBare);
+            b.steel(p + Vec3{-0.003f, 0.0f, -0.004f}, {0.005f, 0.009f, 0.012f}, DARK, Mat4{}, Shape::Box); // link
         }
     }
-    if (t.hat(Slot::Munition)) {
-        const unsigned int farbe = t.farbeVon(Slot::Munition, 0xC8A23C);
-        if (!haltung.magazinWeg) {
-            b.polymer(Vec3{0.0f, kastenUnten + 0.016f, 0.030f} + versatz, {0.092f, 0.012f, 0.072f}, farbe);
+    if (t.has(Slot::Ammo)) {
+        const unsigned int color = t.colorOf(Slot::Ammo, 0xC8A23C);
+        if (!pose.magRemoved) {
+            b.polymer(Vec3{0.0f, boxBottom + 0.016f, 0.030f} + offset, {0.092f, 0.012f, 0.072f}, color);
         }
-        b.setze(versetze(M4_MARKE, lmg::MARKE));
-        zeichneMunitionsMarke(b, farbe);
-        b.zuruecksetzen();
+        b.setBasis(offsetBox(M4_AMMO_TAG, lmg::AMMO_TAG));
+        drawAmmoTag(b, color);
+        b.resetBasis();
     }
 
-    // --- Unterlauf, Seitenschiene, Anhänger -------------------------------------
-    b.setze(versetze(M4_UNTERLAUF, lmg::UNTERLAUF, 1.05f));
-    Vec3 linkeHand = b.punkt(zeichneUnterlauf(b, modell, t.form(Slot::Unterlauf), haltung.zweibeinAnteil, kunststoff));
-    if (t.form(Slot::Unterlauf).empty()) linkeHand = {-0.004f, -0.038f, 0.255f};
-    const std::string& seite = t.form(Slot::Seitenschiene);
-    modell.hatSeitenschiene = !seite.empty();
-    b.setze(versetze(M4_SEITE, lmg::SEITE));
-    modell.seitenschiene = b.punkt(zeichneSeitenschiene(b, seite));
-    if (t.hat(Slot::Anhaenger)) {
-        b.setze(versetze(M4_ANHAENGER, lmg::ANHAENGER));
-        zeichneAnhaenger(b, t.form(Slot::Anhaenger), t.farbeVon(Slot::Anhaenger, 0xD4AF37), haltung.anhaengerPendel,
-                         haltung.anhaengerKipp);
+    // --- Underbarrel, side rail, charm -----------------------------------------
+    b.setBasis(offsetBox(M4_UNDERBARREL, lmg::UNDERBARREL, 1.05f));
+    Vec3 leftHand = b.point(drawUnderbarrel(b, model, t.model(Slot::Underbarrel), pose.bipodRatio, plastic));
+    if (t.model(Slot::Underbarrel).empty()) leftHand = {-0.004f, -0.038f, 0.255f};
+    const std::string& side = t.model(Slot::SideRail);
+    model.hasSideRail = !side.empty();
+    b.setBasis(offsetBox(M4_SIDE, lmg::SIDE));
+    model.sideRail = b.point(drawSideRail(b, side));
+    if (t.has(Slot::Charm)) {
+        b.setBasis(offsetBox(M4_CHARM, lmg::CHARM));
+        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                  pose.charmTilt);
     }
-    b.zuruecksetzen();
+    b.resetBasis();
 
-    // --- Hände und Unterarme ----------------------------------------------------
-    if (haltung.haende) {
-        Vec3 rechteHand = lmg::GRIFF + Vec3{0.004f, 0.002f, -0.003f};
-        Vec3 hand = linkeHand + Vec3{0.0f, -0.14f * tief, -0.14f * tief};
-        if (haltung.handSpannen > 0.0f) {
-            rechteHand = mische(rechteHand, spannhebel + Vec3{0.016f, -0.010f, -0.010f}, haltung.handSpannen);
+    // --- Hands and forearms ----------------------------------------------------
+    if (pose.hands) {
+        Vec3 rightHand = lmg::GRIP + Vec3{0.004f, 0.002f, -0.003f};
+        Vec3 hand = leftHand + Vec3{0.0f, -0.14f * drop, -0.14f * drop};
+        if (pose.handCharging > 0.0f) {
+            rightHand = lerp(rightHand, chargingHandle + Vec3{0.016f, -0.010f, -0.010f}, pose.handCharging);
         }
-        zeichneHaendeLangwaffe(b, rechteHand, hand);
+        drawLongGunHands(b, rightHand, hand);
     }
 }
 
-Vec3 slotAnkerLmg(Slot slot) {
+Vec3 slotAnchorLmg(Slot slot) {
     switch (slot) {
-    case Slot::Optik: return {0.0f, 0.115f, -0.02f};
-    case Slot::Muendung: return {0.0f, lmg::LAUF_Y, 0.61f};
-    case Slot::Lauf: return {0.0f, 0.055f, 0.44f};
-    case Slot::Unterlauf: return {0.0f, -0.080f, 0.28f};
-    case Slot::Magazin: return {0.0f, -0.125f, 0.03f};
-    case Slot::Munition: return {-0.045f, -0.025f, 0.03f};
-    case Slot::Schaft: return {0.0f, -0.010f, -0.26f};
-    case Slot::Griff: return {0.0f, -0.125f, -0.10f};
-    case Slot::Seitenschiene: return {-0.044f, 0.012f, 0.30f};
-    case Slot::Abzug: return {0.0f, -0.056f, -0.035f};
-    case Slot::Kosmetik: return {0.0f, 0.010f, 0.22f};
-    case Slot::Anhaenger: return lmg::ANHAENGER + Vec3{-0.004f, 0.042f, 0.0f};
-    default: return slotAnkerSturmgewehr(slot);
+    case Slot::Optic: return {0.0f, 0.115f, -0.02f};
+    case Slot::Muzzle: return {0.0f, lmg::BARREL_Y, 0.61f};
+    case Slot::Barrel: return {0.0f, 0.055f, 0.44f};
+    case Slot::Underbarrel: return {0.0f, -0.080f, 0.28f};
+    case Slot::Magazine: return {0.0f, -0.125f, 0.03f};
+    case Slot::Ammo: return {-0.045f, -0.025f, 0.03f};
+    case Slot::Stock: return {0.0f, -0.010f, -0.26f};
+    case Slot::Grip: return {0.0f, -0.125f, -0.10f};
+    case Slot::SideRail: return {-0.044f, 0.012f, 0.30f};
+    case Slot::Trigger: return {0.0f, -0.056f, -0.035f};
+    case Slot::Cosmetic: return {0.0f, 0.010f, 0.22f};
+    case Slot::Charm: return lmg::CHARM + Vec3{-0.004f, 0.042f, 0.0f};
+    default: return slotAnchorAssaultRifle(slot);
     }
-    return slotAnkerSturmgewehr(slot);
+    return slotAnchorAssaultRifle(slot);
 }
 
 } // namespace milly

@@ -8,400 +8,399 @@
 namespace milly {
 
 // ---------------------------------------------------------------------------
-// 12. AA-12 (Vollautomatische Kampf-Schrotflinte): monolithisches mattschwarzes
-//     Polymer-Halbschalen-Gehäuse mit durchgehend flachem Rücken bis zum
-//     integrierten Vollkolben, vertieften Vorderschaft- & Griff-Inlays,
-//     freiliegendem gebürstetem Stahllauf, hohen gebürsteten Edelstahl-Visiertürmen,
-//     nach vorn geschwungenem Spannhaken, Edelstahl-Abzugsbügelstange mit
-//     Magazinauslöser & charakteristischem Draht-Stützbügel, 8-/12-Schuss-Kasten-
-//     oder 20-Schuss-Trommelmagazin
+// 12. AA-12 (Full-automatic combat shotgun): monolithic matte-black polymer
+//     clamshell receiver with continuous flat spine to the integrated full
+//     stock, recessed handguard & grip inlays, exposed brushed steel barrel,
+//     tall brushed stainless steel sight towers, forward-swept charging hook,
+//     stainless trigger-guard bar with mag release & signature wire support
+//     strut, 8/12-round box or 20-round drum magazine
 // ---------------------------------------------------------------------------
 
 namespace aa12 {
-const float LAUF_Y = -0.001f, LAUF_ANFANG = 0.340f;
-const Vec3 OPTIK{0.0f, 0.0505f, -0.005f};
-const Vec3 UNTERLAUF{0.0f, -0.0345f, 0.235f};
-const Vec3 SEITE{-0.037f, 0.015f, 0.265f};
-const Vec3 SCHAFT{0.0f, 0.008f, -0.132f};
-const Vec3 GRIFF{0.0f, -0.088f, -0.082f};
-const Vec3 MARKE{-0.0245f, 0.012f, 0.068f};
-const Vec3 ANHAENGER{-0.0245f, -0.020f, -0.115f};
-constexpr unsigned int EDELSTAHL = 0xAEB5BE;   // heller gebürsteter Edelstahl (Visiertürme, Bügel, Draht, Querstift)
-constexpr unsigned int EDELSTAHL_D = 0x8C949E; // tieferer gebürsteter Stahl (Lauf, Führungsschiene)
-constexpr unsigned int MAG_GRAU = 0x2F333A;    // dunkles Anthrazit-Stahlmagazin (wie im Referenzfoto)
+const float BARREL_Y = -0.001f, BARREL_START = 0.340f;
+const Vec3 OPTIC{0.0f, 0.0505f, -0.005f};
+const Vec3 UNDERBARREL{0.0f, -0.0345f, 0.235f};
+const Vec3 SIDE{-0.037f, 0.015f, 0.265f};
+const Vec3 STOCK{0.0f, 0.008f, -0.132f};
+const Vec3 GRIP{0.0f, -0.088f, -0.082f};
+const Vec3 AMMO_TAG{-0.0245f, 0.012f, 0.068f};
+const Vec3 CHARM{-0.0245f, -0.020f, -0.115f};
+constexpr unsigned int STAINLESS = 0xAEB5BE;   // bright brushed stainless steel (sight towers, guard, wire, cross-pin)
+constexpr unsigned int STAINLESS_D = 0x8C949E; // deeper brushed steel (barrel, guide rail)
+constexpr unsigned int MAG_GRAY = 0x2F333A;    // dark anthracite steel magazine
 } // namespace aa12
 
-void baueAa12(const Teile& t, const WaffenHaltung& haltung, WaffenModell& modell) {
-    Bauer b{modell};
-    const std::string& kosmetik = t.form(Slot::Kosmetik);
-    const bool getarnt = kosmetik == "camo";
-    unsigned int kunststoff = 0x24272C;
-    if (getarnt) {
-        kunststoff = t.farbeVon(Slot::Kosmetik, POLYMER);
-        b.tarne(kunststoff, dunkler(kunststoff, 0.72f), t.muster());
+void buildAa12(const EquippedParts& t, const WeaponPose& pose, WeaponModel& model) {
+    WeaponBuilder b{model};
+    const std::string& cosmetic = t.model(Slot::Cosmetic);
+    const bool camoed = cosmetic == "camo";
+    unsigned int plastic = 0x24272C;
+    if (camoed) {
+        plastic = t.colorOf(Slot::Cosmetic, POLYMER);
+        b.applyCamo(plastic, darken(plastic, 0.72f), t.pattern());
     }
-    const unsigned int inlayFarbe = getarnt ? b.ton(kunststoff, 0.80f) : 0x17191D;
-    const unsigned int fuge = getarnt ? SCHWARZ : 0x111316;
+    const unsigned int inlayColor = camoed ? b.tone(plastic, 0.80f) : 0x17191D;
+    const unsigned int seam = camoed ? BLACK : 0x111316;
 
-    const std::string& schaft = t.form(Slot::Schaft);
-    const std::string& optik = t.form(Slot::Optik);
-    const bool vollSchaft = schaft.empty() && haltung.schaftSichtbar;
+    const std::string& stock = t.model(Slot::Stock);
+    const std::string& optic = t.model(Slot::Optic);
+    const bool fullStock = stock.empty() && pose.stockVisible;
 
-    // --- 1) Monolithisches AA-12-Polymer-Halbschalen-Gehäuse & Vollkolben -------
-    // Durchgehend flacher Rücken (y = +0.042) von der geraden Stirn bis zum Heck!
-    const float naseVorn = 0.354f;
-    const float rueckenHinten = vollSchaft ? -0.350f : -0.124f;
-    const float rueckenL = naseVorn - rueckenHinten;
-    const float rueckenMitte = 0.5f * (rueckenHinten + naseVorn);
-    b.polymer({0.0f, 0.010f, rueckenMitte}, {0.048f, 0.064f, rueckenL}, kunststoff);
-    // Feine abgerundete Oberkante entlang des flachen Rückens für saubere Lichtkanten
-    b.polymer({0.0f, 0.041f, rueckenMitte}, {0.043f, 0.004f, rueckenL - 0.004f}, kunststoff);
-    // Sanft nach vorn ansteigende Vorderschaft-Unterkante (z = +0.104 .. +0.354, y = -0.034 -> -0.022)
-    b.keil({0.0f, -0.027f, 0.229f}, {0.0472f, 0.014f, 0.250f}, kunststoff, drehungX(PI), InstanzArt::WaffenPolymer);
-    // Weich abgerundete untere Frontnase
-    b.zylinderX({0.0f, -0.016f, naseVorn - 0.005f}, 0.012f, 0.0472f, kunststoff, InstanzArt::WaffenPolymer);
-    // Magazinschacht-Bereich (setzt die Vorderschaft-Unterkante bündig fort)
-    b.polymer({0.0f, -0.027f, 0.070f}, {0.0476f, 0.014f, 0.072f}, kunststoff);
-    // Markanter unterer Systembauch direkt über dem Abzug (y = -0.044, hinter der Magazinstufe)
-    b.polymer({0.0f, -0.032f, -0.017f}, {0.0474f, 0.024f, 0.104f}, kunststoff);
-    // Konkaver Übergang hinter dem Pistolengriff hinauf in den Hinterschaft
-    b.keil({0.0f, -0.034f, -0.104f}, {0.039f, 0.024f, 0.030f}, kunststoff, drehungZ(PI), InstanzArt::WaffenPolymer);
+    // --- 1) Monolithic AA-12 polymer clamshell receiver & full stock -----------
+    // Continuous flat spine (y = +0.042) from straight front face to rear!
+    const float noseFront = 0.354f;
+    const float spineBack = fullStock ? -0.350f : -0.124f;
+    const float spineL = noseFront - spineBack;
+    const float spineCenter = 0.5f * (spineBack + noseFront);
+    b.polymer({0.0f, 0.010f, spineCenter}, {0.048f, 0.064f, spineL}, plastic);
+    // Fine rounded top edge along flat spine for clean specular highlights
+    b.polymer({0.0f, 0.041f, spineCenter}, {0.043f, 0.004f, spineL - 0.004f}, plastic);
+    // Gently forward-rising handguard underside (z = +0.104 .. +0.354, y = -0.034 -> -0.022)
+    b.wedge({0.0f, -0.027f, 0.229f}, {0.0472f, 0.014f, 0.250f}, plastic, rotationX(PI), InstanceKind::WeaponPolymer);
+    // Softly rounded lower front nose
+    b.cylinderX({0.0f, -0.016f, noseFront - 0.005f}, 0.012f, 0.0472f, plastic, InstanceKind::WeaponPolymer);
+    // Magazine well area (continues handguard underside flush)
+    b.polymer({0.0f, -0.027f, 0.070f}, {0.0476f, 0.014f, 0.072f}, plastic);
+    // Prominent lower receiver belly right above trigger (y = -0.044, behind mag step)
+    b.polymer({0.0f, -0.032f, -0.017f}, {0.0474f, 0.024f, 0.104f}, plastic);
+    // Concave transition behind pistol grip up into buttstock
+    b.wedge({0.0f, -0.034f, -0.104f}, {0.039f, 0.024f, 0.030f}, plastic, rotationZ(PI), InstanceKind::WeaponPolymer);
 
-    // Vertiefte rechteckige, texturierte Vorderschaft-Griff-Inlays auf beiden Flanken (Referenzfoto!)
-    b.teil({0.0f, 0.016f, 0.218f}, {0.0488f, 0.0305f, 0.175f}, fuge, Mat4{}, InstanzArt::Normal);
-    b.polymer({0.0f, 0.016f, 0.218f}, {0.0494f, 0.0275f, 0.171f}, inlayFarbe, Mat4{}, Form::Fase);
+    // Recessed rectangular, textured handguard grip inlays on both flanks
+    b.part({0.0f, 0.016f, 0.218f}, {0.0488f, 0.0305f, 0.175f}, seam, Mat4{}, InstanceKind::Normal);
+    b.polymer({0.0f, 0.016f, 0.218f}, {0.0494f, 0.0275f, 0.171f}, inlayColor, Mat4{}, Shape::Bevel);
     for (int i = 0; i < 4; ++i) {
         const float gy = 0.007f + 0.0060f * static_cast<float>(i);
-        b.teil({0.0f, gy, 0.218f}, {0.0498f, 0.0012f, 0.160f}, fuge, Mat4{}, InstanzArt::Normal);
+        b.part({0.0f, gy, 0.218f}, {0.0498f, 0.0012f, 0.160f}, seam, Mat4{}, InstanceKind::Normal);
     }
 
-    // Markanter gebürsteter Edelstahl-Querstift vorn an der Nase + kleiner Gasblock-Ansatz stirnseitig (Referenzfoto!)
-    b.zylinderX({0.0f, 0.016f, 0.340f}, 0.0128f, 0.0492f, DUNKEL);
-    b.zylinderX({0.0f, 0.016f, 0.340f}, 0.0108f, 0.0504f, aa12::EDELSTAHL, InstanzArt::WaffenBlank);
-    b.keil({0.0f, 0.023f, naseVorn + 0.005f}, {0.012f, 0.011f, 0.011f}, aa12::EDELSTAHL, drehungY(PI),
-           InstanzArt::WaffenBlank);
-    b.zylinderX({0.0f, 0.023f, naseVorn + 0.004f}, 0.0045f, 0.014f, aa12::EDELSTAHL_D, InstanzArt::WaffenBlank);
-    // Dezente bündige Gehäusestifte (unauffällig wie bei den glatten Polymer-Halbschalen im Original)
+    // Prominent brushed stainless cross-pin at front nose + small gas block boss on front face
+    b.cylinderX({0.0f, 0.016f, 0.340f}, 0.0128f, 0.0492f, DARK);
+    b.cylinderX({0.0f, 0.016f, 0.340f}, 0.0108f, 0.0504f, aa12::STAINLESS, InstanceKind::WeaponBare);
+    b.wedge({0.0f, 0.023f, noseFront + 0.005f}, {0.012f, 0.011f, 0.011f}, aa12::STAINLESS, rotationY(PI),
+            InstanceKind::WeaponBare);
+    b.cylinderX({0.0f, 0.023f, noseFront + 0.004f}, 0.0045f, 0.014f, aa12::STAINLESS_D, InstanceKind::WeaponBare);
+    // Subtle flush receiver pins (unobtrusive like the smooth polymer clamshells)
     for (float pz : {-0.072f, 0.020f}) {
-        b.zylinderX({0.0f, -0.022f, pz}, 0.0052f, 0.0486f, DUNKEL);
+        b.cylinderX({0.0f, -0.022f, pz}, 0.0052f, 0.0486f, DARK);
     }
 
-    // Auswurffenster rechts mit großem blanken 12-Gauge-Stahlverschluss
-    const float vHub = 0.042f * std::max(haltung.verschluss, haltung.spannhebel);
-    modell.auswurf = {0.028f, 0.012f, 0.068f};
-    b.teil({0.0244f, 0.012f, 0.068f}, {0.0022f, 0.024f, 0.086f}, SCHWARZ, Mat4{}, InstanzArt::Normal);
-    b.blank({0.0252f, 0.012f, 0.088f - vHub}, {0.0028f, 0.019f, 0.038f}, VERSCHLUSS, Mat4{}, Form::Quader);
+    // Right-side ejection port with large bare 12-gauge steel bolt
+    const float boltStroke = 0.042f * std::max(pose.bolt, pose.chargingHandle);
+    model.ejectionPort = {0.028f, 0.012f, 0.068f};
+    b.part({0.0244f, 0.012f, 0.068f}, {0.0022f, 0.024f, 0.086f}, BLACK, Mat4{}, InstanceKind::Normal);
+    b.bare({0.0252f, 0.012f, 0.088f - boltStroke}, {0.0028f, 0.019f, 0.038f}, BOLT_METAL, Mat4{}, Shape::Box);
 
-    // Ikonischer, nach vorn geschwungener gebürsteter Edelstahl-Spannhaken auf dem Oberrücken!
-    const float ladeBasisZ = optik.empty() ? 0.145f : 0.178f;
-    const float ladeHub = (optik.empty() ? 0.062f : 0.036f) * std::max(haltung.spannhebel, 0.65f * haltung.verschluss);
-    const float ladeZ = ladeBasisZ - ladeHub;
-    const float ladeSpitzeY = optik.empty() ? 0.0655f : 0.0575f;
-    // Dunkler Führungsschlitz auf dem Oberrücken
-    b.teil({0.0f, 0.0424f, optik.empty() ? 0.114f : 0.160f}, {0.0075f, 0.0020f, optik.empty() ? 0.095f : 0.064f},
-           SCHWARZ, Mat4{}, InstanzArt::Normal);
-    // Gleitfuß + geschwungene offene Dreiecks-Hakenform (Referenzfoto!)
-    b.blank({0.0f, 0.0442f, ladeZ}, {0.014f, 0.0036f, 0.025f}, aa12::EDELSTAHL);
-    b.strebe({0.0f, 0.0445f, ladeZ + 0.0055f}, {0.0f, ladeSpitzeY, ladeZ + 0.0105f}, 0.0068f, 0.0046f, aa12::EDELSTAHL,
-             InstanzArt::WaffenBlank);
-    b.strebe({0.0f, ladeSpitzeY - 0.0018f, ladeZ + 0.0085f}, {0.0f, 0.0445f, ladeZ - 0.0095f}, 0.0064f, 0.0042f,
-             aa12::EDELSTAHL, InstanzArt::WaffenBlank);
-    const Vec3 spannhebel{0.0f, ladeSpitzeY, ladeZ};
+    // Iconic forward-swept brushed stainless charging hook on top spine
+    const float chargeBaseZ = optic.empty() ? 0.145f : 0.178f;
+    const float chargeStroke = (optic.empty() ? 0.062f : 0.036f) * std::max(pose.chargingHandle, 0.65f * pose.bolt);
+    const float chargeZ = chargeBaseZ - chargeStroke;
+    const float chargeTipY = optic.empty() ? 0.0655f : 0.0575f;
+    // Dark guide slot on top spine
+    b.part({0.0f, 0.0424f, optic.empty() ? 0.114f : 0.160f}, {0.0075f, 0.0020f, optic.empty() ? 0.095f : 0.064f},
+           BLACK, Mat4{}, InstanceKind::Normal);
+    // Sliding foot + swept open triangular hook
+    b.bare({0.0f, 0.0442f, chargeZ}, {0.014f, 0.0036f, 0.025f}, aa12::STAINLESS);
+    b.strut({0.0f, 0.0445f, chargeZ + 0.0055f}, {0.0f, chargeTipY, chargeZ + 0.0105f}, 0.0068f, 0.0046f, aa12::STAINLESS,
+            InstanceKind::WeaponBare);
+    b.strut({0.0f, chargeTipY - 0.0018f, chargeZ + 0.0085f}, {0.0f, 0.0445f, chargeZ - 0.0095f}, 0.0064f, 0.0042f,
+            aa12::STAINLESS, InstanceKind::WeaponBare);
+    const Vec3 chargingHandle{0.0f, chargeTipY, chargeZ};
 
-    // --- 2) Freiliegender gebürsteter 12-Gauge-Stahllauf & Mündung --------------
-    const std::string& lauf = t.form(Slot::Lauf);
-    float laufLaenge = 0.215f, laufDicke = 0.023f;
-    if (lauf == "barrel_short") laufLaenge = 0.130f;
-    else if (lauf == "barrel_carbon") {
-        laufLaenge = 0.160f;
-        laufDicke = 0.024f;
-    } else if (lauf == "barrel_long") laufLaenge = 0.310f;
-    else if (lauf == "barrel_heavy") laufDicke = 0.0305f;
-    const float laufEnde = aa12::LAUF_ANFANG + laufLaenge;
-    // Laufbuchse bündig in der Stirnwand
-    b.zylinderZ({0.0f, aa12::LAUF_Y, naseVorn}, laufDicke + 0.0055f, 0.010f, DUNKEL);
-    // Runder freiliegender Lauf (Standard: blanker gebürsteter Edelstahl wie im Foto!)
-    if (lauf == "barrel_carbon") {
-        b.zylinderZ({0.0f, aa12::LAUF_Y, aa12::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke, laufLaenge, 0x22252A);
+    // --- 2) Exposed brushed 12-gauge steel barrel & muzzle ----------------------
+    const std::string& barrel = t.model(Slot::Barrel);
+    float barrelLen = 0.215f, barrelThick = 0.023f;
+    if (barrel == "barrel_short") barrelLen = 0.130f;
+    else if (barrel == "barrel_carbon") {
+        barrelLen = 0.160f;
+        barrelThick = 0.024f;
+    } else if (barrel == "barrel_long") barrelLen = 0.310f;
+    else if (barrel == "barrel_heavy") barrelThick = 0.0305f;
+    const float barrelEnd = aa12::BARREL_START + barrelLen;
+    // Barrel bushing flush in front wall
+    b.cylinderZ({0.0f, aa12::BARREL_Y, noseFront}, barrelThick + 0.0055f, 0.010f, DARK);
+    // Round exposed barrel (default: bare brushed stainless steel)
+    if (barrel == "barrel_carbon") {
+        b.cylinderZ({0.0f, aa12::BARREL_Y, aa12::BARREL_START + 0.5f * barrelLen}, barrelThick, barrelLen, 0x22252A);
         for (int i = 0; i < 3; ++i) {
-            b.zylinderZ({0.0f, aa12::LAUF_Y, naseVorn + 0.032f + 0.034f * static_cast<float>(i)}, laufDicke + 0.0028f,
-                        0.005f, aa12::EDELSTAHL, InstanzArt::WaffenBlank);
+            b.cylinderZ({0.0f, aa12::BARREL_Y, noseFront + 0.032f + 0.034f * static_cast<float>(i)}, barrelThick + 0.0028f,
+                        0.005f, aa12::STAINLESS, InstanceKind::WeaponBare);
         }
     } else {
-        b.zylinderZ({0.0f, aa12::LAUF_Y, aa12::LAUF_ANFANG + 0.5f * laufLaenge}, laufDicke, laufLaenge, aa12::EDELSTAHL_D,
-                    InstanzArt::WaffenBlank);
-        // Feine gedrehte Mündungsring-Kerbe kurz vor dem Laufende (wie im Referenzfoto!)
-        b.zylinderZ({0.0f, aa12::LAUF_Y, laufEnde - 0.024f}, laufDicke + 0.0006f, 0.0020f, STAHL);
-        if (lauf == "barrel_heavy") {
+        b.cylinderZ({0.0f, aa12::BARREL_Y, aa12::BARREL_START + 0.5f * barrelLen}, barrelThick, barrelLen, aa12::STAINLESS_D,
+                    InstanceKind::WeaponBare);
+        // Fine turned muzzle ring groove just before barrel end
+        b.cylinderZ({0.0f, aa12::BARREL_Y, barrelEnd - 0.024f}, barrelThick + 0.0006f, 0.0020f, STEEL);
+        if (barrel == "barrel_heavy") {
             for (int i = 0; i < 3; ++i) {
-                b.zylinderZ({0.0f, aa12::LAUF_Y, naseVorn + 0.040f + 0.048f * static_cast<float>(i)}, 0.0365f, 0.010f,
-                            aa12::EDELSTAHL, InstanzArt::WaffenBlank);
+                b.cylinderZ({0.0f, aa12::BARREL_Y, noseFront + 0.040f + 0.048f * static_cast<float>(i)}, 0.0365f, 0.010f,
+                            aa12::STAINLESS, InstanceKind::WeaponBare);
             }
         }
     }
-    const std::string& muendung = t.form(Slot::Muendung);
-    if (!muendung.empty()) {
-        b.setze(versetze({0.0f, 0.010f, laufEnde}, {0.0f, aa12::LAUF_Y, laufEnde}, 1.08f));
-        modell.muendung = b.punkt({0.0f, 0.010f, zeichneMuendung(b, muendung, laufEnde)});
-        b.zuruecksetzen();
+    const std::string& muzzle = t.model(Slot::Muzzle);
+    if (!muzzle.empty()) {
+        b.setBasis(offsetBox({0.0f, 0.010f, barrelEnd}, {0.0f, aa12::BARREL_Y, barrelEnd}, 1.08f));
+        model.muzzle = b.point({0.0f, 0.010f, drawMuzzle(b, muzzle, barrelEnd)});
+        b.resetBasis();
     } else {
-        // Nackte AA-12: glatte, zylindrische 12-Gauge-Edelstahlmündung (kein M4-Feuerdämpfer!)
-        b.zylinderZ({0.0f, aa12::LAUF_Y, laufEnde + 0.0008f}, laufDicke - 0.0055f, 0.003f, SCHWARZ, InstanzArt::Normal);
-        modell.muendung = {0.0f, aa12::LAUF_Y, laufEnde + 0.004f};
+        // Bare AA-12: smooth cylindrical 12-gauge stainless muzzle (no M4 flash hider)
+        b.cylinderZ({0.0f, aa12::BARREL_Y, barrelEnd + 0.0008f}, barrelThick - 0.0055f, 0.003f, BLACK, InstanceKind::Normal);
+        model.muzzle = {0.0f, aa12::BARREL_Y, barrelEnd + 0.004f};
     }
 
-    // --- 3) Schaft (integrierter gerader AA-12-Vollkolben oder Anbauschaft) -----
-    if (haltung.schaftSichtbar) {
-        if (schaft.empty()) {
-            // Nahtlos nach hinten abfallender unterer Schaftbauch (y = -0.020 -> -0.084 bis zum Heck!)
-            b.keil({0.0f, -0.052f, -0.231f}, {0.0476f, 0.064f, 0.238f}, kunststoff, drehungX(PI),
-                   InstanzArt::WaffenPolymer);
-            // Weich abgerundete obere & untere Schaftkanten + dezente integrierte Gummi-Schaftkappe
-            b.zylinderX({0.0f, 0.034f, -0.350f}, 0.015f, 0.0468f, GUMMI, InstanzArt::WaffenPolymer);
-            b.zylinderX({0.0f, -0.076f, -0.350f}, 0.015f, 0.0468f, GUMMI, InstanzArt::WaffenPolymer);
-            b.polymer({0.0f, -0.021f, -0.353f}, {0.0472f, 0.114f, 0.011f}, GUMMI);
-            b.teil({0.0f, -0.021f, -0.347f}, {0.0484f, 0.120f, 0.0014f}, fuge, Mat4{}, InstanzArt::Normal); // Kappennaht
+    // --- 3) Stock (integrated straight AA-12 full stock or attached stock) ----
+    if (pose.stockVisible) {
+        if (stock.empty()) {
+            // Seamlessly sloping lower stock belly (y = -0.020 -> -0.084 to rear)
+            b.wedge({0.0f, -0.052f, -0.231f}, {0.0476f, 0.064f, 0.238f}, plastic, rotationX(PI),
+                    InstanceKind::WeaponPolymer);
+            // Softly rounded top & bottom stock edges + subtle integrated rubber buttpad
+            b.cylinderX({0.0f, 0.034f, -0.350f}, 0.015f, 0.0468f, RUBBER, InstanceKind::WeaponPolymer);
+            b.cylinderX({0.0f, -0.076f, -0.350f}, 0.015f, 0.0468f, RUBBER, InstanceKind::WeaponPolymer);
+            b.polymer({0.0f, -0.021f, -0.353f}, {0.0472f, 0.114f, 0.011f}, RUBBER);
+            b.part({0.0f, -0.021f, -0.347f}, {0.0484f, 0.120f, 0.0014f}, seam, Mat4{}, InstanceKind::Normal); // pad seam
             for (int i = 0; i < 5; ++i) {
-                b.polymer({0.0f, -0.065f + 0.022f * static_cast<float>(i), -0.3592f}, {0.040f, 0.0048f, 0.003f}, SCHWARZ,
-                          Mat4{}, Form::Quader);
+                b.polymer({0.0f, -0.065f + 0.022f * static_cast<float>(i), -0.3592f}, {0.040f, 0.0048f, 0.003f}, BLACK,
+                          Mat4{}, Shape::Box);
             }
-            // Kleine charakteristische Riemenöse ganz hinten oben auf der Kolbenecke (Referenzfoto!)
-            b.polymer({0.0f, 0.0458f, -0.336f}, {0.013f, 0.0095f, 0.015f}, kunststoff);
-            b.keil({0.0f, 0.0458f, -0.324f}, {0.012f, 0.0085f, 0.012f}, kunststoff, drehungY(PI),
-                   InstanzArt::WaffenPolymer);
-            b.zylinderX({0.0f, 0.0465f, -0.335f}, 0.0046f, 0.014f, SCHWARZ, InstanzArt::Normal);
+            // Small signature sling loop at top rear corner of stock
+            b.polymer({0.0f, 0.0458f, -0.336f}, {0.013f, 0.0095f, 0.015f}, plastic);
+            b.wedge({0.0f, 0.0458f, -0.324f}, {0.012f, 0.0085f, 0.012f}, plastic, rotationY(PI),
+                    InstanceKind::WeaponPolymer);
+            b.cylinderX({0.0f, 0.0465f, -0.335f}, 0.0046f, 0.014f, BLACK, InstanceKind::Normal);
         } else {
-            // Saubere Stahl-Adapterplatte hinten am Gehäuse für Taktik-Anbauschäfte
-            b.stahl({0.0f, 0.010f, -0.126f}, {0.046f, 0.060f, 0.008f}, DUNKEL);
-            b.setze(versetze(M4_SCHAFT, aa12::SCHAFT, 1.04f));
-            zeichneSchaft(b, schaft, kunststoff);
-            b.zuruecksetzen();
+            // Clean steel adapter plate at rear of receiver for tactical stocks
+            b.steel({0.0f, 0.010f, -0.126f}, {0.046f, 0.060f, 0.008f}, DARK);
+            b.setBasis(offsetBox(M4_STOCK, aa12::STOCK, 1.04f));
+            drawStock(b, stock, plastic);
+            b.resetBasis();
         }
     }
 
-    // --- 4) Ergonomisch geschwungener AA-12-Pistolengriff & Edelstahl-Unterbau --
+    // --- 4) Ergonomically curved AA-12 pistol grip & stainless lower assembly -
     {
-        const std::string& griff = t.form(Slot::Griff);
-        const Mat4 obenNeig = drehungX(0.32f);
-        const Mat4 untenNeig = drehungX(0.42f);
-        // Bündiger Griffhals unter dem System
-        b.polymer({0.0f, -0.047f, -0.071f}, {0.036f, 0.022f, 0.046f}, kunststoff);
-        // Geschwungener 2-Segment-Griff mit weicher Fingerkontur, gerundetem Rücken & ausgestelltem Fuß
-        const float breiteExtra = griff == "grip_ergonomic" ? 0.005f : 0.0f;
-        b.polymer({0.0f, -0.074f, -0.077f}, {0.034f + breiteExtra, 0.056f, 0.040f}, kunststoff, obenNeig);
-        b.polymer({0.0f, -0.068f, -0.056f}, {0.028f + breiteExtra, 0.014f, 0.011f}, kunststoff, obenNeig); // Fingerkontur
-        b.polymer({0.0f, -0.111f, -0.093f}, {0.035f + breiteExtra, 0.052f, 0.043f}, kunststoff, untenNeig);
-        b.teil({0.0f, -0.091f, -0.103f}, {0.031f + breiteExtra, 0.078f, 0.018f}, kunststoff, drehungX(0.37f),
-               InstanzArt::WaffenPolymer, Form::Zylinder); // gerundeter Griff-Rücken
-        b.polymer({0.0f, -0.134f, -0.101f}, {0.037f + breiteExtra, 0.013f, 0.050f},
-                  griff == "grip_ergonomic" ? GUMMI : kunststoff, drehungX(0.22f)); // gerundete Ferse
+        const std::string& grip = t.model(Slot::Grip);
+        const Mat4 upperTilt = rotationX(0.32f);
+        const Mat4 lowerTilt = rotationX(0.42f);
+        // Flush grip neck under receiver
+        b.polymer({0.0f, -0.047f, -0.071f}, {0.036f, 0.022f, 0.046f}, plastic);
+        // Curved 2-segment grip with soft finger contour, rounded backstrap & flared heel
+        const float widthExtra = grip == "grip_ergonomic" ? 0.005f : 0.0f;
+        b.polymer({0.0f, -0.074f, -0.077f}, {0.034f + widthExtra, 0.056f, 0.040f}, plastic, upperTilt);
+        b.polymer({0.0f, -0.068f, -0.056f}, {0.028f + widthExtra, 0.014f, 0.011f}, plastic, upperTilt); // finger contour
+        b.polymer({0.0f, -0.111f, -0.093f}, {0.035f + widthExtra, 0.052f, 0.043f}, plastic, lowerTilt);
+        b.part({0.0f, -0.091f, -0.103f}, {0.031f + widthExtra, 0.078f, 0.018f}, plastic, rotationX(0.37f),
+               InstanceKind::WeaponPolymer, Shape::Cylinder); // rounded backstrap
+        b.polymer({0.0f, -0.134f, -0.101f}, {0.037f + widthExtra, 0.013f, 0.050f},
+                  grip == "grip_ergonomic" ? RUBBER : plastic, rotationX(0.22f)); // rounded heel
 
-        // Vertiefte dunkle Griffschalen-Inlays beidseitig (folgen dem Griffbogen, tragen auch alle Skins!)
-        b.polymer({0.0f, -0.076f, -0.078f}, {0.0358f + breiteExtra, 0.040f, 0.024f}, inlayFarbe, obenNeig);
-        b.polymer({0.0f, -0.109f, -0.093f}, {0.0364f + breiteExtra, 0.037f, 0.025f}, inlayFarbe, untenNeig);
+        // Recessed dark grip panel inlays on both sides (follow grip curve, carry all skins!)
+        b.polymer({0.0f, -0.076f, -0.078f}, {0.0358f + widthExtra, 0.040f, 0.024f}, inlayColor, upperTilt);
+        b.polymer({0.0f, -0.109f, -0.093f}, {0.0364f + widthExtra, 0.037f, 0.025f}, inlayColor, lowerTilt);
 
-        if (griff == "grip_tape") {
+        if (grip == "grip_tape") {
             for (int i = 0; i < 3; ++i) {
                 const float f = static_cast<float>(i);
                 b.polymer({0.0f, -0.062f - 0.024f * f, -0.072f - 0.0095f * f}, {0.039f, 0.011f, 0.046f}, 0x8F7F5E,
-                          i == 0 ? obenNeig : untenNeig);
+                          i == 0 ? upperTilt : lowerTilt);
             }
             b.polymer({-0.0246f, -0.024f, -0.078f}, {0.004f, 0.016f, 0.036f}, 0x8F7F5E);
-        } else if (griff == "grip_quick_ads") {
+        } else if (grip == "grip_quick_ads") {
             for (int i = 0; i < 3; ++i) {
                 const float f = static_cast<float>(i);
                 b.polymer({0.0f, -0.062f - 0.024f * f, -0.072f - 0.0095f * f}, {0.039f, 0.0095f, 0.046f}, 0xC83A28,
-                          i == 0 ? obenNeig : untenNeig);
+                          i == 0 ? upperTilt : lowerTilt);
             }
             b.polymer({-0.0246f, -0.024f, -0.078f}, {0.004f, 0.015f, 0.036f}, 0xC83A28);
         }
     }
 
-    // Ikonische gebürstete Edelstahl-Unterbaugruppe:
-    // 1) Hintere Edelstahl-Magazinführungsschiene (läuft bündig an der Magazin-Rückseite entlang!)
-    b.strebe({0.0f, -0.038f, 0.0295f}, {0.0f, -0.168f, 0.0360f}, 0.0155f, 0.0062f, aa12::EDELSTAHL,
-             InstanzArt::WaffenBlank);
+    // Iconic brushed stainless steel lower subassembly:
+    // 1) Rear stainless magazine guide rail (runs flush along magazine back)
+    b.strut({0.0f, -0.038f, 0.0295f}, {0.0f, -0.168f, 0.0360f}, 0.0155f, 0.0062f, aa12::STAINLESS,
+            InstanceKind::WeaponBare);
     for (float s : {-1.0f, 1.0f}) {
-        b.strebe({s * 0.0085f, -0.040f, 0.0315f}, {s * 0.0085f, -0.166f, 0.0378f}, 0.0026f, 0.0075f, aa12::EDELSTAHL_D,
-                 InstanzArt::WaffenBlank);
+        b.strut({s * 0.0085f, -0.040f, 0.0315f}, {s * 0.0085f, -0.166f, 0.0378f}, 0.0026f, 0.0075f, aa12::STAINLESS_D,
+                InstanceKind::WeaponBare);
     }
-    b.blank({0.0f, -0.167f, 0.0345f}, {0.018f, 0.0065f, 0.010f}, aa12::EDELSTAHL); // unterer Schienenanschlag
+    b.bare({0.0f, -0.167f, 0.0345f}, {0.018f, 0.0065f, 0.010f}, aa12::STAINLESS); // lower rail stop
 
-    // 2) Waagerechte Edelstahl-Abzugsbügelstange + abgerundete Magazinauslöser-Lasche darunter
-    b.rohr({0.0f, -0.072f, -0.058f}, {0.0f, -0.072f, 0.031f}, 0.0062f, aa12::EDELSTAHL, InstanzArt::WaffenBlank);
-    b.blank({0.0f, -0.0805f, -0.002f}, {0.0082f, 0.015f, 0.0095f}, aa12::EDELSTAHL);
-    b.zylinderX({0.0f, -0.0875f, -0.002f}, 0.0092f, 0.0082f, aa12::EDELSTAHL, InstanzArt::WaffenBlank);
+    // 2) Horizontal stainless trigger-guard bar + rounded mag-release tab below
+    b.tube({0.0f, -0.072f, -0.058f}, {0.0f, -0.072f, 0.031f}, 0.0062f, aa12::STAINLESS, InstanceKind::WeaponBare);
+    b.bare({0.0f, -0.0805f, -0.002f}, {0.0082f, 0.015f, 0.0095f}, aa12::STAINLESS);
+    b.cylinderX({0.0f, -0.0875f, -0.002f}, 0.0092f, 0.0082f, aa12::STAINLESS, InstanceKind::WeaponBare);
 
-    // 3) Gebogener Edelstahl-Abzug (Match-Abzug rot eloxiert; Feuerwahlhebel links)
-    const std::string& abzug = t.form(Slot::Abzug);
-    const bool matchAbzug = abzug == "match_trigger";
-    const InstanzArt abzugArt = matchAbzug ? InstanzArt::WaffenStahl : InstanzArt::WaffenBlank;
-    const unsigned int abzugFarbe = matchAbzug ? 0xC43A2E : aa12::EDELSTAHL;
-    b.teil({0.0f, -0.050f, -0.025f}, {0.0052f, 0.015f, 0.0055f}, abzugFarbe, drehungX(-0.12f), abzugArt, Form::Fase);
-    b.teil({0.0f, -0.061f, -0.021f}, {0.0052f, 0.013f, 0.0050f}, abzugFarbe, drehungX(-0.52f), abzugArt, Form::Fase);
-    if (matchAbzug) {
-        b.zylinderX({-0.0244f, -0.024f, -0.024f}, 0.010f, 0.0036f, 0xC8372B);
-        b.stahl({-0.0244f, -0.024f, -0.008f}, {0.0036f, 0.0055f, 0.016f}, 0xC8372B, Mat4{}, Form::Quader);
+    // 3) Curved stainless trigger (match trigger red anodized; fire selector left)
+    const std::string& trigger = t.model(Slot::Trigger);
+    const bool matchTrigger = trigger == "match_trigger";
+    const InstanceKind triggerKind = matchTrigger ? InstanceKind::WeaponSteel : InstanceKind::WeaponBare;
+    const unsigned int triggerColor = matchTrigger ? 0xC43A2E : aa12::STAINLESS;
+    b.part({0.0f, -0.050f, -0.025f}, {0.0052f, 0.015f, 0.0055f}, triggerColor, rotationX(-0.12f), triggerKind, Shape::Bevel);
+    b.part({0.0f, -0.061f, -0.021f}, {0.0052f, 0.013f, 0.0050f}, triggerColor, rotationX(-0.52f), triggerKind, Shape::Bevel);
+    if (matchTrigger) {
+        b.cylinderX({-0.0244f, -0.024f, -0.024f}, 0.010f, 0.0036f, 0xC8372B);
+        b.steel({-0.0244f, -0.024f, -0.008f}, {0.0036f, 0.0055f, 0.016f}, 0xC8372B, Mat4{}, Shape::Box);
     }
-    b.zylinderX({-0.0244f, -0.016f, -0.056f}, 0.009f, 0.0046f, STIFT, InstanzArt::WaffenBlank);
-    if (abzug == "trigger_conversion") {
-        b.stahl({-0.0248f, -0.016f, -0.066f}, {0.0042f, 0.0075f, 0.024f}, GELB, drehungX(-0.55f));
+    b.cylinderX({-0.0244f, -0.016f, -0.056f}, 0.009f, 0.0046f, PIN, InstanceKind::WeaponBare);
+    if (trigger == "trigger_conversion") {
+        b.steel({-0.0248f, -0.016f, -0.066f}, {0.0042f, 0.0075f, 0.024f}, YELLOW, rotationX(-0.55f));
     } else {
-        b.stahl({-0.0246f, -0.016f, -0.064f}, {0.0034f, 0.0055f, 0.018f}, DUNKEL, drehungX(-0.30f));
+        b.steel({-0.0246f, -0.016f, -0.064f}, {0.0034f, 0.0055f, 0.018f}, DARK, rotationX(-0.30f));
     }
 
-    // 4) Charakteristischer schräger Edelstahl-Draht-Stützbügel (Griffferse -> Magazinschiene, wie im Foto!)
-    b.rohr({0.0f, -0.137f, -0.114f}, {0.0f, -0.163f, 0.034f}, 0.0038f, aa12::EDELSTAHL, InstanzArt::WaffenBlank);
-    b.rohr({0.0f, -0.138f, -0.112f}, {0.0f, -0.164f, -0.052f}, 0.0033f, aa12::EDELSTAHL_D, InstanzArt::WaffenBlank);
-    b.rohr({0.0f, -0.164f, -0.052f}, {0.0f, -0.165f, 0.034f}, 0.0033f, aa12::EDELSTAHL_D, InstanzArt::WaffenBlank);
-    b.zylinderX({0.0f, -0.137f, -0.112f}, 0.0062f, 0.010f, aa12::EDELSTAHL, InstanzArt::WaffenBlank);
-    b.zylinderY({0.0f, -0.144f, -0.068f}, 0.0045f, 0.005f, aa12::EDELSTAHL, InstanzArt::WaffenBlank);
+    // 4) Signature angled stainless wire support strut (grip heel -> mag rail)
+    b.tube({0.0f, -0.137f, -0.114f}, {0.0f, -0.163f, 0.034f}, 0.0038f, aa12::STAINLESS, InstanceKind::WeaponBare);
+    b.tube({0.0f, -0.138f, -0.112f}, {0.0f, -0.164f, -0.052f}, 0.0033f, aa12::STAINLESS_D, InstanceKind::WeaponBare);
+    b.tube({0.0f, -0.164f, -0.052f}, {0.0f, -0.165f, 0.034f}, 0.0033f, aa12::STAINLESS_D, InstanceKind::WeaponBare);
+    b.cylinderX({0.0f, -0.137f, -0.112f}, 0.0062f, 0.010f, aa12::STAINLESS, InstanceKind::WeaponBare);
+    b.cylinderY({0.0f, -0.144f, -0.068f}, 0.0045f, 0.005f, aa12::STAINLESS, InstanceKind::WeaponBare);
 
-    // --- 5) Hohe gebürstete Edelstahl-Visiertürme oder Aufsatz-Optik auf Brücke -
-    if (optik.empty()) {
-        const float visierY = 0.0845f;
-        // Vorderer hoher konischer Edelstahl-Kornturm ganz vorn auf der Nase (z = +0.340)
-        b.blank({0.0f, 0.045f, 0.336f}, {0.025f, 0.007f, 0.030f}, aa12::EDELSTAHL);
+    // --- 5) Tall brushed stainless sight towers or optic on Picatinny rail -----
+    if (optic.empty()) {
+        const float sightY = 0.0845f;
+        // Front tall tapered stainless sight tower at very front of nose (z = +0.340)
+        b.bare({0.0f, 0.045f, 0.336f}, {0.025f, 0.007f, 0.030f}, aa12::STAINLESS);
         for (float s : {-1.0f, 1.0f}) {
-            b.blank({s * 0.0102f, 0.069f, 0.346f}, {0.0032f, 0.048f, 0.0072f}, aa12::EDELSTAHL, Mat4{}, Form::Quader);
-            b.strebe({s * 0.0102f, 0.091f, 0.344f}, {s * 0.0102f, 0.046f, 0.326f}, 0.0032f, 0.0068f, aa12::EDELSTAHL,
-                     InstanzArt::WaffenBlank);
-            b.keil({s * 0.0102f, 0.058f, 0.336f}, {0.0028f, 0.026f, 0.018f}, aa12::EDELSTAHL_D, Mat4{},
-                   InstanzArt::WaffenBlank);
+            b.bare({s * 0.0102f, 0.069f, 0.346f}, {0.0032f, 0.048f, 0.0072f}, aa12::STAINLESS, Mat4{}, Shape::Box);
+            b.strut({s * 0.0102f, 0.091f, 0.344f}, {s * 0.0102f, 0.046f, 0.326f}, 0.0032f, 0.0068f, aa12::STAINLESS,
+                    InstanceKind::WeaponBare);
+            b.wedge({s * 0.0102f, 0.058f, 0.336f}, {0.0028f, 0.026f, 0.018f}, aa12::STAINLESS_D, Mat4{},
+                    InstanceKind::WeaponBare);
         }
-        b.blank({0.0f, 0.055f, 0.341f}, {0.018f, 0.018f, 0.010f}, aa12::EDELSTAHL_D);
-        b.blank({0.0f, 0.0745f, 0.342f}, {0.0030f, 0.019f, 0.0045f}, aa12::EDELSTAHL, Mat4{}, Form::Quader);
-        b.teil({0.0f, visierY, 0.3392f}, {0.0028f, 0.0028f, 0.0020f}, 0xFF6B2B, Mat4{}, InstanzArt::Leuchtend);
+        b.bare({0.0f, 0.055f, 0.341f}, {0.018f, 0.018f, 0.010f}, aa12::STAINLESS_D);
+        b.bare({0.0f, 0.0745f, 0.342f}, {0.0030f, 0.019f, 0.0045f}, aa12::STAINLESS, Mat4{}, Shape::Box);
+        b.part({0.0f, sightY, 0.3392f}, {0.0028f, 0.0028f, 0.0020f}, 0xFF6B2B, Mat4{}, InstanceKind::Emissive);
 
-        // Hinterer hoher dreieckiger Edelstahl-Diopterturm über dem Griff (z = -0.064, freies Sichtfenster im ADS!)
-        b.blank({0.0f, 0.045f, -0.070f}, {0.026f, 0.007f, 0.046f}, aa12::EDELSTAHL);
+        // Rear tall triangular stainless diopter tower above grip (z = -0.064, open sight window in ADS!)
+        b.bare({0.0f, 0.045f, -0.070f}, {0.026f, 0.007f, 0.046f}, aa12::STAINLESS);
         for (float s : {-1.0f, 1.0f}) {
-            b.blank({s * 0.0105f, 0.072f, -0.054f}, {0.0036f, 0.054f, 0.0068f}, aa12::EDELSTAHL, Mat4{}, Form::Quader);
-            b.strebe({s * 0.0105f, 0.097f, -0.058f}, {s * 0.0105f, 0.045f, -0.086f}, 0.0036f, 0.0062f, aa12::EDELSTAHL,
-                     InstanzArt::WaffenBlank);
-            // Seitliche Verstell-Trommel & dunkle Schraube (nur außen, blockiert niemals das Sichtfenster!)
-            b.zylinderX({s * 0.0125f, 0.090f, -0.056f}, 0.0078f, 0.0042f, aa12::EDELSTAHL, InstanzArt::WaffenBlank);
-            b.zylinderX({s * 0.0148f, 0.090f, -0.056f}, 0.0042f, 0.0014f, SCHWARZ, InstanzArt::Normal);
-            b.zylinderX({s * 0.0118f, 0.056f, -0.076f}, 0.0052f, 0.0032f, aa12::EDELSTAHL_D, InstanzArt::WaffenBlank);
+            b.bare({s * 0.0105f, 0.072f, -0.054f}, {0.0036f, 0.054f, 0.0068f}, aa12::STAINLESS, Mat4{}, Shape::Box);
+            b.strut({s * 0.0105f, 0.097f, -0.058f}, {s * 0.0105f, 0.045f, -0.086f}, 0.0036f, 0.0062f, aa12::STAINLESS,
+                    InstanceKind::WeaponBare);
+            // Side windage drum & dark screw (outside only, never blocks sight window!)
+            b.cylinderX({s * 0.0125f, 0.090f, -0.056f}, 0.0078f, 0.0042f, aa12::STAINLESS, InstanceKind::WeaponBare);
+            b.cylinderX({s * 0.0148f, 0.090f, -0.056f}, 0.0042f, 0.0014f, BLACK, InstanceKind::Normal);
+            b.cylinderX({s * 0.0118f, 0.056f, -0.076f}, 0.0052f, 0.0032f, aa12::STAINLESS_D, InstanceKind::WeaponBare);
         }
-        // Oberer abgerundeter Visierbogen & unterer Quersteg (lassen 17 x 23 mm um visierY komplett offen!)
-        b.blank({0.0f, 0.0985f, -0.056f}, {0.0246f, 0.0042f, 0.012f}, aa12::EDELSTAHL, Mat4{}, Form::Quader);
-        b.zylinderX({0.0f, 0.0995f, -0.056f}, 0.0072f, 0.022f, aa12::EDELSTAHL, InstanzArt::WaffenBlank);
-        b.blank({0.0f, 0.0710f, -0.056f}, {0.0215f, 0.0038f, 0.0085f}, aa12::EDELSTAHL, Mat4{}, Form::Quader);
-        modell.visierHoehe = visierY;
+        // Upper rounded sight arch & lower crossbar (leave 17 x 23 mm around sightY completely open!)
+        b.bare({0.0f, 0.0985f, -0.056f}, {0.0246f, 0.0042f, 0.012f}, aa12::STAINLESS, Mat4{}, Shape::Box);
+        b.cylinderX({0.0f, 0.0995f, -0.056f}, 0.0072f, 0.022f, aa12::STAINLESS, InstanceKind::WeaponBare);
+        b.bare({0.0f, 0.0710f, -0.056f}, {0.0215f, 0.0038f, 0.0085f}, aa12::STAINLESS, Mat4{}, Shape::Box);
+        model.sightHeight = sightY;
     } else {
-        // Flache schwarze Picatinny-Optikbrücke auf dem Oberrücken (hohe Eisenvisiere sauber entfernt!)
-        b.stahl({0.0f, 0.0455f, 0.002f}, {0.024f, 0.007f, 0.215f}, DUNKEL);
-        zeichneSchienenKerben(b, 0.0498f, -0.098f, 0.102f, 0.020f);
-        b.blank({0.0f, 0.0438f, 0.340f}, {0.018f, 0.0035f, 0.022f}, aa12::EDELSTAHL_D); // flache Korn-Abdeckplatte
-        b.setze(versetze(M4_OPTIK, aa12::OPTIK));
-        modell.visierHoehe = b.punkt({0.0f, zeichneOptik(b, optik), 0.0f}).y;
-        b.zuruecksetzen();
+        // Flat black Picatinny optic bridge on top spine (tall iron sights cleanly removed!)
+        b.steel({0.0f, 0.0455f, 0.002f}, {0.024f, 0.007f, 0.215f}, DARK);
+        drawRailNotches(b, 0.0498f, -0.098f, 0.102f, 0.020f);
+        b.bare({0.0f, 0.0438f, 0.340f}, {0.018f, 0.0035f, 0.022f}, aa12::STAINLESS_D); // flat front-sight cover plate
+        b.setBasis(offsetBox(M4_OPTIC, aa12::OPTIC));
+        model.sightHeight = b.point({0.0f, drawOptic(b, optic), 0.0f}).y;
+        b.resetBasis();
     }
 
-    // --- 6) Kastenmagazin (5 / 8 / 12) oder ikonische 20-Schuss-AA-12-Trommel ---
-    const float tief = haltung.magazinTief;
-    const Vec3 versatz{0.0f, -0.22f * tief, 0.011f * tief};
-    const std::string& mag = t.form(Slot::Magazin);
-    if (!haltung.magazinWeg) {
+    // --- 6) Box magazine (5 / 8 / 12) or iconic 20-round AA-12 drum -----------
+    const float drop = pose.magDrop;
+    const Vec3 offset{0.0f, -0.22f * drop, 0.011f * drop};
+    const std::string& mag = t.model(Slot::Magazine);
+    if (!pose.magRemoved) {
         if (mag == "drum") {
-            // Ikonische große 20-Schuss-AA-12-Trommel mit Zuführturm, gerippter Stirn & Edelstahl-Spannknopf!
-            const Vec3 tm = Vec3{0.0f, -0.128f, 0.074f} + versatz;
-            b.stahl(Vec3{0.0f, -0.052f, 0.069f} + versatz, {0.035f, 0.054f, 0.070f}, aa12::MAG_GRAU);
-            b.zylinderZ(tm, 0.168f, 0.074f, aa12::MAG_GRAU);
-            b.zylinderZ(tm + Vec3{0.0f, 0.0f, 0.034f}, 0.172f, 0.008f, DUNKEL); // vorderer Schutzring
-            b.zylinderZ(tm + Vec3{0.0f, 0.0f, -0.034f}, 0.172f, 0.008f, DUNKEL); // hinterer Schutzring
-            b.zylinderZ(tm, 0.140f, 0.078f, 0x24272D);                           // vertiefte Stirnfläche
+            // Iconic large 20-round AA-12 drum with feed tower, ribbed face & stainless winding key
+            const Vec3 tm = Vec3{0.0f, -0.128f, 0.074f} + offset;
+            b.steel(Vec3{0.0f, -0.052f, 0.069f} + offset, {0.035f, 0.054f, 0.070f}, aa12::MAG_GRAY);
+            b.cylinderZ(tm, 0.168f, 0.074f, aa12::MAG_GRAY);
+            b.cylinderZ(tm + Vec3{0.0f, 0.0f, 0.034f}, 0.172f, 0.008f, DARK);  // front guard ring
+            b.cylinderZ(tm + Vec3{0.0f, 0.0f, -0.034f}, 0.172f, 0.008f, DARK); // rear guard ring
+            b.cylinderZ(tm, 0.140f, 0.078f, 0x24272D);                         // recessed face
             for (int i = 0; i < 3; ++i) {
-                const Mat4 rot = drehungZ(static_cast<float>(i) * (PI / 3.0f));
-                b.stahl(tm, {0.136f, 0.010f, 0.080f}, aa12::MAG_GRAU, rot, Form::Quader); // 6 radiale Rippen
+                const Mat4 rot = rotationZ(static_cast<float>(i) * (PI / 3.0f));
+                b.steel(tm, {0.136f, 0.010f, 0.080f}, aa12::MAG_GRAY, rot, Shape::Box); // 6 radial ribs
             }
-            b.zylinderZ(tm, 0.044f, 0.085f, aa12::EDELSTAHL, InstanzArt::WaffenBlank); // zentraler Spannknopf
-            b.zylinderZ(tm, 0.016f, 0.088f, DUNKEL);
-            if (t.hat(Slot::Munition)) {
-                b.zylinderZ(tm, 0.076f, 0.082f, t.farbeVon(Slot::Munition, 0xC8A23C));
+            b.cylinderZ(tm, 0.044f, 0.085f, aa12::STAINLESS, InstanceKind::WeaponBare); // center winding knob
+            b.cylinderZ(tm, 0.016f, 0.088f, DARK);
+            if (t.has(Slot::Ammo)) {
+                b.cylinderZ(tm, 0.076f, 0.082f, t.colorOf(Slot::Ammo, 0xC8A23C));
             }
         } else {
-            // Leicht nach vorn geneigtes anthrazitfarbenes AA-12-Stahl-Kastenmagazin (wie im Referenzfoto!)
-            const bool lang = mag == "mag_extended";
-            const bool kurz = mag == "mag_compact";
-            const float h = lang ? 0.214f : (kurz ? 0.108f : 0.156f);
-            const float neigW = -0.050f;
-            const Mat4 magNeig = drehungX(neigW);
-            const Vec3 ab{0.0f, -std::cos(neigW), -std::sin(neigW)};
-            const Vec3 oben{0.0f, -0.026f, 0.068f};
-            const Vec3 mitte = oben + ab * (0.5f * h);
-            const Vec3 unten = oben + ab * h;
+            // Slightly forward-canting anthracite AA-12 steel box magazine
+            const bool extended = mag == "mag_extended";
+            const bool compact = mag == "mag_compact";
+            const float h = extended ? 0.214f : (compact ? 0.108f : 0.156f);
+            const float tiltAngle = -0.050f;
+            const Mat4 magTilt = rotationX(tiltAngle);
+            const Vec3 down{0.0f, -std::cos(tiltAngle), -std::sin(tiltAngle)};
+            const Vec3 top{0.0f, -0.026f, 0.068f};
+            const Vec3 center = top + down * (0.5f * h);
+            const Vec3 bottom = top + down * h;
 
-            b.stahl(mitte + versatz, {0.035f, h, 0.072f}, aa12::MAG_GRAU, magNeig);
-            // Dezente vertikale Mittel-Sicke & oberer Verstärkungskragen
-            b.stahl(mitte + versatz, {0.0366f, h - 0.024f, 0.016f}, 0x25282E, magNeig, Form::Quader);
-            if (lang) {
+            b.steel(center + offset, {0.035f, h, 0.072f}, aa12::MAG_GRAY, magTilt);
+            // Subtle vertical center rib & upper reinforcement collar
+            b.steel(center + offset, {0.0366f, h - 0.024f, 0.016f}, 0x25282E, magTilt, Shape::Box);
+            if (extended) {
                 for (float f : {0.38f, 0.66f}) {
-                    b.stahl(oben + ab * (h * f) + versatz, {0.0372f, 0.008f, 0.068f}, DUNKEL, magNeig, Form::Quader);
+                    b.steel(top + down * (h * f) + offset, {0.0372f, 0.008f, 0.068f}, DARK, magTilt, Shape::Box);
                 }
             }
-            // Bündige Stahl-Bodenplatte
-            b.stahl(unten + versatz, {0.0385f, 0.010f, 0.077f}, DUNKEL, magNeig);
-            if (t.hat(Slot::Munition)) {
-                b.polymer(unten + ab * 0.008f + versatz, {0.032f, 0.007f, 0.062f},
-                          t.farbeVon(Slot::Munition, 0xC8A23C), magNeig);
+            // Flush steel floorplate
+            b.steel(bottom + offset, {0.0385f, 0.010f, 0.077f}, DARK, magTilt);
+            if (t.has(Slot::Ammo)) {
+                b.polymer(bottom + down * 0.008f + offset, {0.032f, 0.007f, 0.062f},
+                          t.colorOf(Slot::Ammo, 0xC8A23C), magTilt);
             }
         }
     }
-    if (t.hat(Slot::Munition)) {
-        b.setze(versetze(M4_MARKE, aa12::MARKE));
-        zeichneMunitionsMarke(b, t.farbeVon(Slot::Munition, 0xC8A23C));
-        b.zuruecksetzen();
+    if (t.has(Slot::Ammo)) {
+        b.setBasis(offsetBox(M4_AMMO_TAG, aa12::AMMO_TAG));
+        drawAmmoTag(b, t.colorOf(Slot::Ammo, 0xC8A23C));
+        b.resetBasis();
     }
 
-    // --- 7) Unterlauf (mit kompakter Unterschiene), Seitenschiene, Anhänger -----
-    if (t.hat(Slot::Unterlauf)) {
-        b.stahl({0.0f, -0.0315f, 0.235f}, {0.022f, 0.007f, 0.140f}, DUNKEL);
+    // --- 7) Underbarrel (with compact bottom rail), side rail, charm -----------
+    if (t.has(Slot::Underbarrel)) {
+        b.steel({0.0f, -0.0315f, 0.235f}, {0.022f, 0.007f, 0.140f}, DARK);
     }
-    b.setze(versetze(M4_UNTERLAUF, aa12::UNTERLAUF));
-    Vec3 linkeHand = b.punkt(zeichneUnterlauf(b, modell, t.form(Slot::Unterlauf), 0.0f, kunststoff));
-    if (t.form(Slot::Unterlauf).empty()) linkeHand = {-0.004f, -0.026f, 0.235f};
+    b.setBasis(offsetBox(M4_UNDERBARREL, aa12::UNDERBARREL));
+    Vec3 leftHand = b.point(drawUnderbarrel(b, model, t.model(Slot::Underbarrel), 0.0f, plastic));
+    if (t.model(Slot::Underbarrel).empty()) leftHand = {-0.004f, -0.026f, 0.235f};
 
-    const std::string& seite = t.form(Slot::Seitenschiene);
-    modell.hatSeitenschiene = !seite.empty();
-    if (!seite.empty()) {
-        b.zuruecksetzen();
-        b.stahl({-0.0265f, 0.015f, 0.265f}, {0.0065f, 0.013f, 0.068f}, DUNKEL);
+    const std::string& side = t.model(Slot::SideRail);
+    model.hasSideRail = !side.empty();
+    if (!side.empty()) {
+        b.resetBasis();
+        b.steel({-0.0265f, 0.015f, 0.265f}, {0.0065f, 0.013f, 0.068f}, DARK);
     }
-    b.setze(versetze(M4_SEITE, aa12::SEITE));
-    modell.seitenschiene = b.punkt(zeichneSeitenschiene(b, seite));
-    if (t.hat(Slot::Anhaenger)) {
-        b.setze(versetze(M4_ANHAENGER, aa12::ANHAENGER));
-        zeichneAnhaenger(b, t.form(Slot::Anhaenger), t.farbeVon(Slot::Anhaenger, 0xD4AF37), haltung.anhaengerPendel,
-                         haltung.anhaengerKipp);
+    b.setBasis(offsetBox(M4_SIDE, aa12::SIDE));
+    model.sideRail = b.point(drawSideRail(b, side));
+    if (t.has(Slot::Charm)) {
+        b.setBasis(offsetBox(M4_CHARM, aa12::CHARM));
+        drawCharm(b, t.model(Slot::Charm), t.colorOf(Slot::Charm, 0xD4AF37), pose.charmSwing,
+                  pose.charmTilt);
     }
-    b.zuruecksetzen();
+    b.resetBasis();
 
-    if (haltung.haende) {
-        Vec3 hand = linkeHand + Vec3{0.0f, -0.14f * tief, -0.13f * tief};
-        if (haltung.handSpannen > 0.0f) hand = mische(hand, spannhebel + Vec3{-0.014f, 0.008f, -0.015f}, haltung.handSpannen);
-        zeichneHaendeLangwaffe(b, aa12::GRIFF + Vec3{0.004f, 0.006f, 0.006f}, hand);
+    if (pose.hands) {
+        Vec3 hand = leftHand + Vec3{0.0f, -0.14f * drop, -0.13f * drop};
+        if (pose.handCharging > 0.0f) hand = lerp(hand, chargingHandle + Vec3{-0.014f, 0.008f, -0.015f}, pose.handCharging);
+        drawLongGunHands(b, aa12::GRIP + Vec3{0.004f, 0.006f, 0.006f}, hand);
     }
 }
 
-Vec3 slotAnkerAa12(Slot slot) {
+Vec3 slotAnchorAa12(Slot slot) {
     switch (slot) {
-    case Slot::Optik: return {0.0f, 0.095f, -0.005f};
-    case Slot::Muendung: return {0.0f, aa12::LAUF_Y, 0.575f};
-    case Slot::Lauf: return {0.0f, 0.025f, 0.445f};
-    case Slot::Unterlauf: return {0.0f, -0.068f, 0.235f};
-    case Slot::Magazin: return {0.0f, -0.120f, 0.070f};
-    case Slot::Munition: return {-0.032f, 0.012f, 0.068f};
-    case Slot::Schaft: return {0.0f, -0.006f, -0.255f};
-    case Slot::Griff: return {0.0f, -0.105f, -0.088f};
-    case Slot::Seitenschiene: return {-0.038f, 0.015f, 0.265f};
-    case Slot::Abzug: return {0.0f, -0.060f, -0.022f};
-    case Slot::Kosmetik: return {0.0f, 0.016f, 0.215f};
-    case Slot::Anhaenger: return aa12::ANHAENGER + Vec3{-0.004f, 0.038f, 0.0f};
-    default: return slotAnkerSturmgewehr(slot);
+    case Slot::Optic: return {0.0f, 0.095f, -0.005f};
+    case Slot::Muzzle: return {0.0f, aa12::BARREL_Y, 0.575f};
+    case Slot::Barrel: return {0.0f, 0.025f, 0.445f};
+    case Slot::Underbarrel: return {0.0f, -0.068f, 0.235f};
+    case Slot::Magazine: return {0.0f, -0.120f, 0.070f};
+    case Slot::Ammo: return {-0.032f, 0.012f, 0.068f};
+    case Slot::Stock: return {0.0f, -0.006f, -0.255f};
+    case Slot::Grip: return {0.0f, -0.105f, -0.088f};
+    case Slot::SideRail: return {-0.038f, 0.015f, 0.265f};
+    case Slot::Trigger: return {0.0f, -0.060f, -0.022f};
+    case Slot::Cosmetic: return {0.0f, 0.016f, 0.215f};
+    case Slot::Charm: return aa12::CHARM + Vec3{-0.004f, 0.038f, 0.0f};
+    default: return slotAnchorAssaultRifle(slot);
     }
-    return slotAnkerSturmgewehr(slot);
+    return slotAnchorAssaultRifle(slot);
 }
 
 } // namespace milly
