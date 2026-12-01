@@ -1,36 +1,36 @@
-// Ladebild beim Start (M5d, Schritt 14): Es steht im Fenster, während Grafik, Klänge und Map geladen werden.
-// Seit Schritt 17 zeigt es auch den Verlauf des Selbst-Updaters (Text, Balken).
+// Startup loading screen: shown in the window while graphics, sounds, and map load.
+// Also displays self-updater progress (status text, progress bar).
 #pragma once
 
 #include <raylib.h>
 
 namespace milly {
 
-// Das Ladebild mit frei wählbarem Text. Lädt die Schrift einmal und zeichnet dann beliebig oft.
-class Ladebild {
+// Loading screen with customizable text. Loads the font once and can then draw any number of frames.
+class LoadingScreen {
 public:
-    Ladebild(int schriftKandidat, int akzent);
-    ~Ladebild();
-    Ladebild(const Ladebild&) = delete;
-    Ladebild& operator=(const Ladebild&) = delete;
+    LoadingScreen(int fontCandidate, int accent);
+    ~LoadingScreen();
+    LoadingScreen(const LoadingScreen&) = delete;
+    LoadingScreen& operator=(const LoadingScreen&) = delete;
 
-    // Zeichnet ein ganzes Bild: „MILLY“, darunter text. anteil 0 bis 1 zeichnet einen Balken (negativ: keinen),
-    // klein ist eine zweite, kleinere Zeile (nullptr: keine). bildDatei: Das Bild zusätzlich als PNG speichern
-    // (nullptr = nicht); liefert dann false, wenn das Speichern scheiterte.
-    bool zeichne(const char* text, float anteil = -1.0f, const char* klein = nullptr, const char* bildDatei = nullptr);
+    // Draws a full frame: "MILLY", with `text` below. `ratio` 0..1 draws a progress bar (negative: none),
+    // `subtext` is a second smaller line (nullptr: none). `imageFile`: additionally save frame as PNG
+    // (nullptr = don't); returns false if saving failed.
+    bool draw(const char* text, float ratio = -1.0f, const char* subtext = nullptr, const char* imageFile = nullptr);
 
 private:
-    Font schrift_{};
-    Font schriftKlein_{};
-    bool eigene_ = false;
-    bool eigeneKlein_ = false;
-    Color akzent_{};
-    int gross_ = 0;
+    Font font_{};
+    Font fontSmall_{};
+    bool owned_ = false;
+    bool ownedSmall_ = false;
+    Color accent_{};
+    int large_ = 0;
 };
 
-// Zeichnet einmal das Ladebild ins Fenster (zwischen InitWindow und dem ersten richtigen Bild aufrufen).
-// bildDatei: Für Tests wird das Ladebild zusätzlich als PNG gespeichert (nullptr = nicht speichern).
-// Liefert false, wenn das Speichern scheiterte.
-bool zeigeLadebild(int schriftKandidat, int akzent, const char* bildDatei = nullptr);
+// Draws the loading screen once into the window (call between InitWindow and the first real frame).
+// imageFile: for tests, additionally saves the loading screen as PNG (nullptr = do not save).
+// Returns false if saving failed.
+bool showLoadingScreen(int fontCandidate, int accent, const char* imageFile = nullptr);
 
 } // namespace milly

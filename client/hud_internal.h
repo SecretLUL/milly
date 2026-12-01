@@ -1,4 +1,4 @@
-// Interne Strukturen, Farben und Helfer für die aufgeteilten HUD-Module
+// Internal structures, colors, and helpers for the split HUD modules
 // (hud.cpp, hud_combat.cpp, hud_status.cpp, hud_coop.cpp).
 #pragma once
 
@@ -12,102 +12,102 @@
 #include <array>
 #include <string>
 
-namespace milly::hud_intern {
+namespace milly::hud_internal {
 
-inline constexpr Color WEISS = {245, 245, 245, 255};
-inline constexpr Color GRUEN = {150, 255, 150, 255};
-inline constexpr Color DUNKEL = {10, 14, 19, 255};
-inline constexpr Color ROT = {255, 62, 52, 255};
-inline constexpr Color SCHATTEN = {0, 0, 0, 170};
-inline constexpr Color BRANDFARBE = {255, 150, 60, 255};
-inline constexpr Color PANZERFARBE = {110, 200, 255, 255};
+inline constexpr Color WHITE_COL = {245, 245, 245, 255};
+inline constexpr Color GREEN_COL = {150, 255, 150, 255};
+inline constexpr Color DARK_COL = {10, 14, 19, 255};
+inline constexpr Color RED_COL = {255, 62, 52, 255};
+inline constexpr Color SHADOW_COL = {0, 0, 0, 170};
+inline constexpr Color FIRE_COL = {255, 150, 60, 255};
+inline constexpr Color ARMOR_COL = {110, 200, 255, 255};
 
-inline Color hexFarbe(unsigned int hex, unsigned char a = 255) {
+inline Color hexColor(unsigned int hex, unsigned char a = 255) {
     return Color{static_cast<unsigned char>((hex >> 16) & 0xFF), static_cast<unsigned char>((hex >> 8) & 0xFF),
                  static_cast<unsigned char>(hex & 0xFF), a};
 }
 
-inline Color heller(Color f, float t) {
-    auto zu = [t](unsigned char c) {
-        return static_cast<unsigned char>(static_cast<float>(c) + (255.0f - static_cast<float>(c)) * t);
+inline Color lighten(Color c, float t) {
+    auto to = [t](unsigned char ch) {
+        return static_cast<unsigned char>(static_cast<float>(ch) + (255.0f - static_cast<float>(ch)) * t);
     };
-    return Color{zu(f.r), zu(f.g), zu(f.b), f.a};
+    return Color{to(c.r), to(c.g), to(c.b), c.a};
 }
 
-// Alle pro Bild vorbereiteten HUD-Daten (ersetzt die früheren globalen AKZENT/GELB-Variablen
-// sowie gemeinsame Spieler-/Zuschauer-, EMP- und Maßstabsdaten).
+// All per-frame prepared HUD data (replaces former global ACCENT/YELLOW variables
+// as well as shared player/spectator, EMP, and scale data).
 struct HudFrame {
-    Anzeige& anzeige;
-    Symbole& sym;
-    const SpielZustand& z;
-    const WaffenWerte& waffe;
-    const KameraDaten& kamera;
-    const AnzeigeZusatz& zusatz;
-    const std::string& andereWaffe;
-    const Einstellungen* e = nullptr;
+    Hud& hud;
+    Icons& ico;
+    const GameState& s;
+    const WeaponValues& weapon;
+    const CameraData& camera;
+    const HudExtras& extras;
+    const std::string& otherWeapon;
+    const Settings* e = nullptr;
 
-    // Abgeleitete Sicht (Spieler, vollständiger Zuschauerzustand oder Fallback)
-    const SpielerZustand& hs;
-    const WaffenZustand& hw;
-    const WaffenWerte& hwWerte;
-    const AnsichtZustand& ha;
-    const std::array<WaffenZustand, ZUSTAND_WAFFEN_PLAETZE>& hwPlaetze;
-    int hwAnzahl = 1;
-    int hwAktiv = 0;
+    // Derived view (player, full spectator state, or fallback)
+    const PlayerState& hs;
+    const WeaponState& hw;
+    const WeaponValues& hwValues;
+    const ViewState& ha;
+    const std::array<WeaponState, STATE_WEAPON_SLOTS>& hwSlots;
+    int hwCount = 1;
+    int hwActive = 0;
 
-    // Koop-Zuschauerstatus
-    const MitspielerZustand* zuschauerZiel = nullptr;
-    bool zuschauerHud = false;
-    bool hatVollZuschauer = false;
-    bool hudAktiv = true;
-    bool zuschauerSicht = false;
+    // Co-op spectator state
+    const TeammateState* spectatorTarget = nullptr;
+    bool spectatorHud = false;
+    bool hasFullSpectator = false;
+    bool hudActive = true;
+    bool spectatorView = false;
 
-    // Bildschirm- und Maßstabswerte
-    int breite = 0;
-    int hoehe = 0;
-    double spielzeit = 0.0;
-    bool schiessstand = false;
+    // Screen & scale values
+    int width = 0;
+    int height = 0;
+    double gameTime = 0.0;
+    bool isRange = false;
     bool hc = false;
-    float punkteProPlatte = 50.0f;
+    float pointsPerPlate = 50.0f;
     float m = 1.0f;
-    float klein = 20.0f;
-    float mittel = 30.0f;
-    float gross = 56.0f;
-    float mx = 0.0f;
-    float my = 0.0f;
-    float rand = 36.0f;
-    float kameraGier = 0.0f;
-    float sichtfeldGrad = 90.0f;
-    float seitenverhaeltnis = 1.0f;
+    float smallFont = 20.0f;
+    float mediumFont = 30.0f;
+    float largeFont = 56.0f;
+    float cx = 0.0f;
+    float cy = 0.0f;
+    float margin = 36.0f;
+    float cameraYaw = 0.0f;
+    float fovDeg = 90.0f;
+    float aspectRatio = 1.0f;
 
-    // Menü-Akzentfarbe dieses Bildes (und aufgehellte Hervorhebungsfarbe statt globalem GELB)
-    Color akzent{242, 169, 59, 255};
-    Color gelb{255, 222, 110, 255};
+    // Menu accent color for this frame (and lightened highlight color)
+    Color accent{242, 169, 59, 255};
+    Color yellow{255, 222, 110, 255};
 
-    // EMP-Störung (Techniker): deterministisches Flackern & Zittern für Visiere, Fadenkreuz, Status & Kompass
-    bool empAktiv = false;
-    float empStaerke = 0.0f;
-    float empTakt = 0.0f;
-    float empZitterX = 0.0f;
-    float empZitterY = 0.0f;
-    bool empAussetzer = false;
+    // EMP disruption (Technician): deterministic flicker & jitter for optics, crosshair, status & compass
+    bool empActive = false;
+    float empStrength = 0.0f;
+    float empTick = 0.0f;
+    float empJitterX = 0.0f;
+    float empJitterY = 0.0f;
+    bool empDropout = false;
 
-    // Zielfernrohr-/Wärmebild-Anteil (wird im Kampf-HUD gezeichnet und im Schießstand-Hinweis abgefragt)
-    bool sichtAktiv = false;
-    float optikBild = 0.0f;
+    // Scope/thermal ratio (drawn in combat HUD and queried in range hint)
+    bool sightActive = false;
+    float opticImage = 0.0f;
 };
 
-// --- Gemeinsame Helfer (client/hud.cpp) ---
-const char* waffenSymbol(int klasse);
-std::string tasteKurz(const HudFrame& f, Aktion ak);
-float kappenBreite(const HudFrame& f, const std::string& t, float g);
-float zeichneKappe(const HudFrame& f, const std::string& t, float x, float y, float g, float deck);
+// --- Shared helpers (client/hud.cpp) ---
+const char* weaponIcon(int weaponClass);
+std::string keyShort(const HudFrame& f, KeyAction action);
+float keycapWidth(const HudFrame& f, const std::string& t, float sz);
+float drawKeycap(const HudFrame& f, const std::string& t, float x, float y, float sz, float alpha);
 
-// --- Aufgeteilte Schichten von Anzeige::zeichneSpiel (Z-Order bleibt unverändert) ---
-void zeichneHudKampf(const HudFrame& f);      // client/hud_combat.cpp
-void zeichneHudStatus(const HudFrame& f);     // client/hud_status.cpp
-void zeichneHudKoop(const HudFrame& f);       // client/hud_coop.cpp
-void zeichneHudScoreboard(const HudFrame& f); // client/hud_coop.cpp
-void zeichneHudHinweise(const HudFrame& f);   // client/hud_status.cpp
+// --- Split layers of Hud::drawGame (Z-order unchanged) ---
+void drawHudCombat(const HudFrame& f);     // client/hud_combat.cpp
+void drawHudStatus(const HudFrame& f);     // client/hud_status.cpp
+void drawHudCoop(const HudFrame& f);       // client/hud_coop.cpp
+void drawHudScoreboard(const HudFrame& f); // client/hud_coop.cpp
+void drawHudHints(const HudFrame& f);      // client/hud_status.cpp
 
-} // namespace milly::hud_intern
+} // namespace milly::hud_internal

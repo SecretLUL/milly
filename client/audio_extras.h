@@ -1,6 +1,6 @@
-// Erweiterungspunkte fuer prozedurale Klänge & Ereignis-Audio (Mega-Update v9).
-// Jeder Track besitzt seine eigene .cpp-Datei (audio_equipment.cpp, audio_events.cpp, audio_coop_ping.cpp),
-// sodass audio.cpp und main.cpp konfliktfrei bleiben.
+// Extension points for procedural sounds & event audio.
+// Each track has its own .cpp file (audio_equipment.cpp, audio_events.cpp, audio_coop_ping.cpp),
+// keeping audio.cpp and main.cpp conflict-free.
 #pragma once
 
 #include "client/audio.h"
@@ -13,97 +13,94 @@
 
 namespace milly {
 
-// --- Gemeinsame Bausteine der Klang-Synthese (Refactoring Phase 3: vorher je eine Kopie in den Klang-Dateien) ---
-// LCG-Rauschgenerator mit Werten in -1..1. Jede Klangstelle behält ihre eigene Saat, damit alles gleich klingt.
-struct LcgRauschen {
-    std::uint32_t z = 1u;
-    explicit LcgRauschen(std::uint32_t saat) : z(saat ? saat : 1u) {}
-    double naechstes() {
-        z = z * 1664525u + 1013904223u;
-        return static_cast<double>(z >> 8) / 8388608.0 - 1.0;
+// --- Shared sound synthesis building blocks ---
+// LCG noise generator with values in -1..1. Each sound keeps its own seed so it sounds identical.
+struct LcgNoise {
+    std::uint32_t state = 1u;
+    explicit LcgNoise(std::uint32_t seed) : state(seed ? seed : 1u) {}
+    double next() {
+        state = state * 1664525u + 1013904223u;
+        return static_cast<double>(state >> 8) / 8388608.0 - 1.0;
     }
-    // Dieselbe Folge in float gerechnet (für die Klänge, die schon immer in float gemischt wurden).
-    float naechstesF() {
-        z = z * 1664525u + 1013904223u;
-        return (static_cast<float>(z >> 8) / 8388608.0f) - 1.0f;
+    // Same sequence in float (for sounds originally mixed in float).
+    float nextF() {
+        state = state * 1664525u + 1013904223u;
+        return (static_cast<float>(state >> 8) / 8388608.0f) - 1.0f;
     }
 };
 
-// Skaliert die Probe so, dass ihr lautester Wert `zielSpitze` erreicht.
-inline void normalisiere(std::vector<float>& daten, float zielSpitze) {
-    float spitze = 0.0f;
-    for (float v : daten) spitze = std::max(spitze, std::fabs(v));
-    if (spitze > 1.0e-5f) {
-        const float f = zielSpitze / spitze;
-        for (float& v : daten) v *= f;
+// Scales the buffer so its loudest sample reaches `targetPeak`.
+inline void normalizePcm(std::vector<float>& data, float targetPeak) {
+    float peak = 0.0f;
+    for (float v : data) peak = std::max(peak, std::fabs(v));
+    if (peak > 1.0e-5f) {
+        const float f = targetPeak / peak;
+        for (float& v : data) v *= f;
     }
 }
 
-// Lautstärke-Hüllkurve: `ein` Sekunden einblenden, die letzten `aus` Sekunden von `dauer` ausblenden.
-inline double einAus(double t, double dauer, double ein, double aus) {
-    const double a = (ein > 0.0 && t < ein) ? (t / ein) : 1.0;
-    const double b = (aus > 0.0 && (dauer - t) < aus) ? std::max(0.0, (dauer - t) / aus) : 1.0;
+// Amplitude envelope: fade in over `fadeIn` seconds, fade out over the last `fadeOut` seconds of `duration`.
+inline double fadeInOut(double t, double duration, double fadeIn, double fadeOut) {
+    const double a = (fadeIn > 0.0 && t < fadeIn) ? (t / fadeIn) : 1.0;
+    const double b = (fadeOut > 0.0 && (duration - t) < fadeOut) ? std::max(0.0, (duration - t) / fadeOut) : 1.0;
     return a * b;
 }
 
+class World;
 
-class Welt;
+inline constexpr int AUDIO_EXTRA_RATE = 44100;
 
-inline constexpr int TON_EXTRA_RATE = 44100;
-
-struct TonPcm {
-    int kanaele = 1;
-    std::vector<float> daten; // 44100 Hz Float-Samples (-1..1)
+struct SoundPcm {
+    int channels = 1;
+    std::vector<float> data; // 44100 Hz float samples (-1..1)
 };
 
-struct TonEreignisKontext {
-    Ton& ton;
-    const Welt& welt;
-    Vec3 hoererOrt;
-    int eigenerPlatz = -1;
-    bool (*istVerdeckt)(const Welt&, Vec3, Vec3) = nullptr;
-    float (*zufallTonhoehe)(void* nutzer, float breite) = nullptr;
-    void* zufallNutzer = nullptr;
+struct SoundEventContext {
+    Audio& audio;
+    const World& world;
+    Vec3 listenerPos;
+    int ownSlot = -1;
+    bool (*isOccluded)(const World&, Vec3, Vec3) = nullptr;
+    float (*randomPitch)(void* user, float spread) = nullptr;
+    void* randomUser = nullptr;
 
-    bool verdeckt(Vec3 ort) const { return istVerdeckt ? istVerdeckt(welt, hoererOrt, ort) : false; }
-    float tonhoehe(float breite) const { return zufallTonhoehe ? zufallTonhoehe(zufallNutzer, breite) : 1.0f; }
+    bool occluded(Vec3 pos) const { return isOccluded ? isOccluded(world, listenerPos, pos) : false; }
+    float pitch(float spread) const { return randomPitch ? randomPitch(randomUser, spread) : 1.0f; }
 };
 
-// --- Prozedurale Klangsynthese (von audio.cpp::erzeugeKlang() aufgerufen) ---
-bool erzeugeTrackKlangAusruestung(Klang klang, TonPcm& aus);
-bool erzeugeTrackKlangEvents(Klang klang, TonPcm& aus);
-bool erzeugeTrackKlangKoopPing(Klang klang, TonPcm& aus);
-// Grundgerüst 29.11.2026: neue Feld-Ausrüstungen & Killserien (je Gruppe in ihrer szene-Datei)
-bool erzeugeTrackKlangFeldNeu(Klang klang, TonPcm& aus);
-bool erzeugeTrackKlangKsLuftschlag(Klang klang, TonPcm& aus);
-bool erzeugeTrackKlangKsGeschuetz(Klang klang, TonPcm& aus);
-bool erzeugeTrackKlangKsJuggernaut(Klang klang, TonPcm& aus);
+// --- Procedural sound synthesis (called by audio_synth.cpp::generateSound()) ---
+bool generateTrackSoundEquipment(SoundId sound, SoundPcm& out);
+bool generateTrackSoundEvents(SoundId sound, SoundPcm& out);
+bool generateTrackSoundCoopPing(SoundId sound, SoundPcm& out);
+bool generateTrackSoundFieldNew(SoundId sound, SoundPcm& out);
+bool generateTrackSoundKsAirstrike(SoundId sound, SoundPcm& out);
+bool generateTrackSoundKsTurret(SoundId sound, SoundPcm& out);
+bool generateTrackSoundKsJuggernaut(SoundId sound, SoundPcm& out);
 
-struct VexStimmeTaktSperre {
-    bool hatStimme = false;
-    std::uint64_t letzterStimmeTakt = 0;
-    bool hatModul = false;
-    std::uint64_t letzterModulTakt = 0;
+struct VexVoiceTickCooldown {
+    bool hasVoice = false;
+    std::uint64_t lastVoiceTick = 0;
+    bool hasModule = false;
+    std::uint64_t lastModuleTick = 0;
 };
 
-struct VexStimmeTreffer {
-    Klang klang = Klang::BossVexLandung;
-    int linie = 0;            // 1..10 (passend zu AnzeigeZusatz::vexUntertitelLinie)
-    float verzoegerung = 0.0f;
-    float dauer = 0.0f;       // echte WAV-Clip-Länge + Nachlese-/Ausblend-Puffer
+struct VexVoiceHit {
+    SoundId sound = SoundId::BossVexLanding;
+    int line = 0;            // 1..10 (matches HudExtras::vexSubtitleLine)
+    float delay = 0.0f;
+    float duration = 0.0f;   // actual WAV clip length + tail/fade buffer
 };
 
-// Entscheidet zentral für Ton & HUD-Untertitel, ob Kommandant VEX bei diesem Ereignis spricht.
-bool pruefeVexStimme(const Ereignis& e, const Welt& welt, VexStimmeTaktSperre& sperre, VexStimmeTreffer& aus);
+// Centrally decides for both audio & HUD subtitles whether Commander VEX speaks on this event.
+bool checkVexVoice(const Event& e, const World& world, VexVoiceTickCooldown& cooldown, VexVoiceHit& out);
 
-// --- Ereignis-Auswertung (von spieleEreignisse() in client/main_audio.cpp aufgerufen) ---
-bool spieleTrackEreignisAusruestung(const Ereignis& e, const TonEreignisKontext& ctx);
-bool spieleTrackEreignisEvents(const Ereignis& e, const TonEreignisKontext& ctx);
-bool spieleTrackEreignisKoopPing(const Ereignis& e, const TonEreignisKontext& ctx);
-// Grundgerüst 29.11.2026: neue Feld-Ausrüstungen & Killserien (je Gruppe in ihrer szene-Datei)
-bool spieleTrackEreignisFeldNeu(const Ereignis& e, const TonEreignisKontext& ctx);
-bool spieleTrackEreignisKsLuftschlag(const Ereignis& e, const TonEreignisKontext& ctx);
-bool spieleTrackEreignisKsGeschuetz(const Ereignis& e, const TonEreignisKontext& ctx);
-bool spieleTrackEreignisKsJuggernaut(const Ereignis& e, const TonEreignisKontext& ctx);
+// --- Event evaluation (called by playEvents() in client/main_audio.cpp) ---
+bool playTrackEventEquipment(const Event& e, const SoundEventContext& ctx);
+bool playTrackEventEvents(const Event& e, const SoundEventContext& ctx);
+bool playTrackEventCoopPing(const Event& e, const SoundEventContext& ctx);
+bool playTrackEventFieldNew(const Event& e, const SoundEventContext& ctx);
+bool playTrackEventKsAirstrike(const Event& e, const SoundEventContext& ctx);
+bool playTrackEventKsTurret(const Event& e, const SoundEventContext& ctx);
+bool playTrackEventKsJuggernaut(const Event& e, const SoundEventContext& ctx);
 
 } // namespace milly

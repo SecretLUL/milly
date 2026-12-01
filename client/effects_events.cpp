@@ -1,11 +1,11 @@
-// Effekte: verarbeite() verteilt die Ereignisse eines Takts auf die Ereignis-Gruppen; dazu die kleineren
-// Gruppen und die Arbeit pro Takt (XP-Kette, Magazin, Aufprall-Klänge, Zischen, Aufräumen).
+// Effects: process() dispatches tick events to event groups; plus smaller groups and per-tick work
+// (XP chain, magazine drop, impact sounds, whizz/falls, cleanup).
 #include "client/effects.h"
 
-#include "client/effects_internal.h"
-#include "client/settings.h"
 #include "client/color.h"
+#include "client/effects_internal.h"
 #include "client/scene_frame.h"
+#include "client/settings.h"
 #include "core/event.h"
 #include "core/figures.h"
 #include "core/tick.h"
@@ -16,236 +16,236 @@
 
 namespace milly {
 
-using namespace effekte_intern;
+using namespace effects_internal;
 
-void Effekte::verarbeite(const Welt& welt, const Einstellungen& einstellungen, float seitenverhaeltnis, int eigenerPlatz) {
-    klaenge_.clear();
-    const double ende = static_cast<double>(welt.zustand().takt) * TAKT_DAUER;
-    const double beginn = ende - TAKT_DAUER;
+void Effects::process(const World& world, const Settings& settings, float aspectRatio, int ownSlot) {
+    sounds_.clear();
+    const double endTime = static_cast<double>(world.state().tick) * TICK_DURATION;
+    const double startTime = endTime - TICK_DURATION;
 
-    for (const Ereignis& e : welt.ereignisse()) {
-        const double zeit = beginn + static_cast<double>(e.verzoegerung);
-        const bool fremderSpieler = eigenerPlatz >= 0 && e.spieler >= 0 && e.spieler != eigenerPlatz;
-        switch (e.art) {
-        case EreignisArt::Einschlag: einschlag(welt, e.ort, e.normale, e.richtung, e.staerke, false, zeit); break;
-        case EreignisArt::Austritt: einschlag(welt, e.ort, e.normale, e.richtung, e.staerke, true, zeit); break;
-        case EreignisArt::Explosion: explosion(welt, e.ort, e.staerke, e.wert, zeit); break;
-        // M5a, Schritt 6: Rucke beim Kopfschuss-Kill, Sniper-Kill und bei eigenem Schaden, Plattenbruch für die Anzeige.
-        case EreignisArt::Kill:
-        case EreignisArt::Medaille:
-        case EreignisArt::SpielerSchaden:
-            ruckEreignis(welt, e, zeit, fremderSpieler);
+    for (const Event& e : world.events()) {
+        const double time = startTime + static_cast<double>(e.delay);
+        const bool remotePlayer = ownSlot >= 0 && e.player >= 0 && e.player != ownSlot;
+        switch (e.kind) {
+        case EventKind::Impact: spawnImpact(world, e.pos, e.normal, e.direction, e.strength, false, time); break;
+        case EventKind::ExitHole: spawnImpact(world, e.pos, e.normal, e.direction, e.strength, true, time); break;
+        case EventKind::Explosion: spawnExplosion(world, e.pos, e.strength, e.value, time); break;
+        // Kicks on headshot kill, sniper kill, and own damage; plate break for HUD.
+        case EventKind::Kill:
+        case EventKind::Medal:
+        case EventKind::PlayerDamage:
+            processKickEvent(world, e, time, remotePlayer);
             break;
-        case EreignisArt::PlatteBruch: plattenBruch_ = zeit; break;
-        case EreignisArt::Schuss:
-        case EreignisArt::SchussGedaempft:
-        case EreignisArt::SchrotSchuss:
-            schussEreignis(welt, e, einstellungen, seitenverhaeltnis, zeit, fremderSpieler);
+        case EventKind::PlateBreak: plateBreakTime_ = time; break;
+        case EventKind::Shot:
+        case EventKind::ShotSuppressed:
+        case EventKind::ShotgunShot:
+            processShotEvent(world, e, settings, aspectRatio, time, remotePlayer);
             break;
-        case EreignisArt::GegnerLmg:
-        case EreignisArt::GegnerSchrittSchwer:
-        case EreignisArt::GegnerSniper:
-        case EreignisArt::GegnerSchuss:
-            gegnerSchussEreignis(welt, e, zeit);
+        case EventKind::EnemyLmg:
+        case EventKind::EnemyStepHeavy:
+        case EventKind::EnemySniper:
+        case EventKind::EnemyShot:
+            processEnemyShotEvent(world, e, time);
             break;
-        case EreignisArt::Pumpen:
-            // Beim Chambern aus leer (wert 1, M5a) wird gepumpt, ohne dass eine Hülse herauskommt.
-            if (!fremderSpieler && e.wert != 1) {
-                const int k = e.waffe == static_cast<std::uint8_t>(WaffenKlasse::Scharfschuetze)
-                                  ? static_cast<int>(WaffenKlasse::Scharfschuetze)
-                                  : static_cast<int>(WaffenKlasse::Schrotflinte);
-                // Sniper: Die Hülse fliegt heraus, wenn der Kammerstängel ganz hinten ist (etwa 0,3 s später).
-                huelse(welt, k, einstellungen, seitenverhaeltnis, zeit + (k == static_cast<int>(WaffenKlasse::Schrotflinte) ? 0.0 : 0.30));
+        case EventKind::Pump:
+            // Chambering from empty (value 1) pumps without ejecting a casing.
+            if (!remotePlayer && e.value != 1) {
+                const int k = e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper)
+                                  ? static_cast<int>(WeaponClass::Sniper)
+                                  : static_cast<int>(WeaponClass::Shotgun);
+                // Sniper: casing ejects when the bolt is pulled all the way back (~0.3 s later).
+                spawnCasing(world, k, settings, aspectRatio,
+                            time + (k == static_cast<int>(WeaponClass::Shotgun) ? 0.0 : 0.30));
             }
             break;
-        case EreignisArt::GegnerTreffer:
-            gegnerTreffer(welt, e.ort, e.richtung, e.staerke, e.wert, einstellungen.blut, zeit);
+        case EventKind::EnemyHit:
+            spawnEnemyHit(world, e.pos, e.direction, e.strength, e.value, settings.blood, time);
             break;
-        case EreignisArt::MolotovBruch:
-        case EreignisArt::RaketeAbschuss:
-            molotovRaketeEreignis(welt, e, zeit);
+        case EventKind::MolotovBreak:
+        case EventKind::RocketLaunch:
+            processMolotovRocketEvent(world, e, time);
             break;
-        // --- Boss-Offensive Phase 1: Pyromane, Phantom, Techniker/Pionier ---
-        case EreignisArt::PyroFlamme:
-        case EreignisArt::PyroTankExplosion:
-        case EreignisArt::GegnerDmr:
-        case EreignisArt::PhantomShurikenWurf:
-        case EreignisArt::PhantomTeleport:
-        case EreignisArt::PhantomKatanaZiehen:
-        case EreignisArt::PhantomKatanaHieb:
-        case EreignisArt::SentryAufbau:
-        case EreignisArt::SentryZiel:
-        case EreignisArt::SentrySchuss:
-        case EreignisArt::DrohneExplosion:
-        case EreignisArt::EmpExplosion:
-            bossEreignis(welt, e, zeit, fremderSpieler);
+        // --- Phase 1 Bosses: Pyro, Phantom, Technician ---
+        case EventKind::PyroFlame:
+        case EventKind::PyroTankExplosion:
+        case EventKind::EnemyDmr:
+        case EventKind::PhantomShurikenThrow:
+        case EventKind::PhantomTeleport:
+        case EventKind::PhantomKatanaDraw:
+        case EventKind::PhantomKatanaSlash:
+        case EventKind::SentryDeploy:
+        case EventKind::SentryLock:
+        case EventKind::SentryShot:
+        case EventKind::DroneExplosion:
+        case EventKind::EmpExplosion:
+            processBossEvent(world, e, time, remotePlayer);
             break;
-        // --- Phase 2 BIG BOSS: Kommandant VEX ---
-        case EreignisArt::VexLandung:
-        case EreignisArt::VexPhaseWechsel:
-        case EreignisArt::VexModulZerstoert:
-        case EreignisArt::VexExoSprung:
-        case EreignisArt::VexSchildBruch:
-        case EreignisArt::VexFackel:
-        case EreignisArt::VexRaketenFaecher:
-        case EreignisArt::VexBesiegt:
-            vexEreignis(welt, e, zeit);
+        // --- Phase 2 BIG BOSS: Commander VEX ---
+        case EventKind::VexLanding:
+        case EventKind::VexPhaseChange:
+        case EventKind::VexModuleDestroyed:
+        case EventKind::VexExoJump:
+        case EventKind::VexShieldBreak:
+        case EventKind::VexFlare:
+        case EventKind::VexRocketSalvo:
+        case EventKind::VexDefeated:
+            processVexEvent(world, e, time);
             break;
         default: break;
         }
     }
 
-    zaehleXp(welt, ende);
+    countXp(world, endTime);
 
-    // M5a, Schritt 5: brennende Gegner, Juggernaut- & Phase-1-Boss-Effekte und Rauch aus dem Lauf.
-    brennendeGegner(welt, beginn);
-    verfolgeJuggernauts(welt, beginn, ende);
-    verfolgeBosse(welt, beginn, ende);
-    laufRauch(welt, einstellungen, seitenverhaeltnis, beginn, ende);
+    // Burning enemies, Juggernaut & Phase-1 boss effects, and barrel smoke.
+    updateBurningEnemies(world, startTime);
+    trackJuggernauts(world, startTime, endTime);
+    trackBosses(world, startTime, endTime);
+    updateBarrelSmoke(world, settings, aspectRatio, startTime, endTime);
 
-    feuerfelderUndRaketen(welt, beginn);
-    magazinFaellt(welt, einstellungen, seitenverhaeltnis, ende);
-    aufprallKlaenge(beginn, ende);
-    zischenUndFallen(welt);
-    aufraeumen(einstellungen, beginn, ende);
+    updateFireFieldsAndRockets(world, startTime);
+    checkMagazineDrop(world, settings, aspectRatio, endTime);
+    checkImpactSounds(startTime, endTime);
+    checkWhizzAndFalls(world);
+    cleanup(settings, startTime, endTime);
 }
 
-void Effekte::ruckEreignis(const Welt& welt, const Ereignis& e, double zeit, bool fremderSpieler) {
-    switch (e.art) {
-    case EreignisArt::Kill: {
-        const bool istSniper =
-            !fremderSpieler && welt.waffe() && welt.waffe()->klasse == WaffenKlasse::Scharfschuetze;
-        if (e.wert == 1) {
-            Ruck r;
-            r.start = zeit;
-            r.dauer = istSniper ? 0.26f : 0.22f;
-            r.rolle = gradZuBogen(istSniper ? 0.95f : 0.6f) * (zufall() < 0.5f ? -1.0f : 1.0f);
-            r.sichtfeld = istSniper ? -0.075f : -0.05f; // kräftigerer Snap bei Sniper-Kopfschuss
-            rucke_.push_back(r);
-            if (istSniper) {
-                BlitzLicht bl;
-                bl.start = zeit;
-                bl.dauer = 0.09f;
-                bl.ort = e.ort + Vec3{0.0f, 0.25f, 0.0f};
-                bl.farbe[0] = 1.0f;
-                bl.farbe[1] = 0.88f;
-                bl.farbe[2] = 0.58f;
-                bl.staerke = 2.6f;
-                bl.radius = 6.5f;
-                lichter_.push_back(bl);
+void Effects::processKickEvent(const World& world, const Event& e, double time, bool remotePlayer) {
+    switch (e.kind) {
+    case EventKind::Kill: {
+        const bool isSniper =
+            !remotePlayer && world.weapon() && world.weapon()->weaponClass == WeaponClass::Sniper;
+        if (e.value == 1) {
+            CameraKick r;
+            r.start = time;
+            r.duration = isSniper ? 0.26f : 0.22f;
+            r.roll = degToRad(isSniper ? 0.95f : 0.6f) * (rand01() < 0.5f ? -1.0f : 1.0f);
+            r.fov = isSniper ? -0.075f : -0.05f; // stronger snap on sniper headshot
+            kicks_.push_back(r);
+            if (isSniper) {
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = 0.09f;
+                fl.pos = e.pos + Vec3{0.0f, 0.25f, 0.0f};
+                fl.color[0] = 1.0f;
+                fl.color[1] = 0.88f;
+                fl.color[2] = 0.58f;
+                fl.strength = 2.6f;
+                fl.radius = 6.5f;
+                lights_.push_back(fl);
             }
-        } else if (istSniper) {
-            // Auch ein Sniper-Körper-Kill bekommt einen knackigen, belohnenden FOV-Snap!
-            Ruck r;
-            r.start = zeit;
-            r.dauer = 0.18f;
-            r.rolle = gradZuBogen(0.42f) * (zufall() < 0.5f ? -1.0f : 1.0f);
-            r.sichtfeld = -0.042f;
-            rucke_.push_back(r);
+        } else if (isSniper) {
+            // Sniper body kill also gets a crisp, rewarding FOV snap.
+            CameraKick r;
+            r.start = time;
+            r.duration = 0.18f;
+            r.roll = degToRad(0.42f) * (rand01() < 0.5f ? -1.0f : 1.0f);
+            r.fov = -0.042f;
+            kicks_.push_back(r);
         }
         break;
     }
-    case EreignisArt::Medaille:
-        if (!fremderSpieler && hatSpielregeln(welt.szene())) {
-            bool kollateral = false;
-            for (const Auszeichnung& aus : welt.zustand().spiel.anzeige.auszeichnungen) {
-                if (!aus.serie && aus.medaille == Medaille::Kollateral && aus.alter <= static_cast<float>(TAKT_DAUER) * 1.5f) {
-                    kollateral = true;
+    case EventKind::Medal:
+        if (!remotePlayer && hasGameRules(world.scene())) {
+            bool collateral = false;
+            for (const AwardPopup& aw : world.state().game.hud.awards) {
+                if (!aw.streak && aw.medal == Medal::Collateral && aw.age <= static_cast<float>(TICK_DURATION) * 1.5f) {
+                    collateral = true;
                     break;
                 }
             }
-            if (kollateral) {
-                Ruck r;
-                r.start = zeit;
-                r.dauer = 0.30f;
-                r.rolle = gradZuBogen(1.1f) * (zufall() < 0.5f ? -1.0f : 1.0f);
-                r.sichtfeld = -0.085f;
-                rucke_.push_back(r);
+            if (collateral) {
+                CameraKick r;
+                r.start = time;
+                r.duration = 0.30f;
+                r.roll = degToRad(1.1f) * (rand01() < 0.5f ? -1.0f : 1.0f);
+                r.fov = -0.085f;
+                kicks_.push_back(r);
             }
         }
         break;
-    case EreignisArt::SpielerSchaden: {
-        Ruck r;
-        r.start = zeit;
-        r.dauer = 0.25f;
-        r.rolle = gradZuBogen(bereich(0.8f, 1.3f)) * std::clamp(e.staerke, 0.3f, 1.0f) * (zufall() < 0.5f ? -1.0f : 1.0f);
-        r.sichtfeld = 0.02f * std::clamp(e.staerke, 0.3f, 1.0f); // kurz etwas weiter (zurückgestoßen)
-        rucke_.push_back(r);
+    case EventKind::PlayerDamage: {
+        CameraKick r;
+        r.start = time;
+        r.duration = 0.25f;
+        r.roll = degToRad(randRange(0.8f, 1.3f)) * std::clamp(e.strength, 0.3f, 1.0f) * (rand01() < 0.5f ? -1.0f : 1.0f);
+        r.fov = 0.02f * std::clamp(e.strength, 0.3f, 1.0f); // briefly wider (knockback)
+        kicks_.push_back(r);
         break;
     }
     default: break;
     }
 }
 
-void Effekte::schussEreignis(const Welt& welt, const Ereignis& e, const Einstellungen& einstellungen,
-                             float seitenverhaeltnis, double zeit, bool fremderSpieler) {
-    switch (e.art) {
-    case EreignisArt::Schuss:
-    case EreignisArt::SchussGedaempft:
-    case EreignisArt::SchrotSchuss: {
-        const bool gedaempft = e.art == EreignisArt::SchussGedaempft;
-        const bool schrot = e.art == EreignisArt::SchrotSchuss;
-        // M5b, Schritt 7: kurzer Lichtblitz des Mündungsfeuers auf Umgebung und Waffe.
-        if (fremderSpieler) {
-            // Koop: Schüsse von Mitspielern blitzen am Mitspieler — nicht an der eigenen Waffe
-            // und heizen auch nicht den eigenen Lauf auf!
-            BlitzLicht bl;
-            bl.start = zeit;
-            bl.dauer = gedaempft ? 0.05f : 0.075f;
-            bl.ort = e.ort;
-            bl.farbe[0] = 1.0f;
-            bl.farbe[1] = 0.72f;
-            bl.farbe[2] = 0.28f;
-            bl.staerke = gedaempft ? 0.55f : 2.1f;
-            bl.radius = gedaempft ? 3.8f : 7.5f;
-            lichter_.push_back(bl);
+void Effects::processShotEvent(const World& world, const Event& e, const Settings& settings,
+                               float aspectRatio, double time, bool remotePlayer) {
+    switch (e.kind) {
+    case EventKind::Shot:
+    case EventKind::ShotSuppressed:
+    case EventKind::ShotgunShot: {
+        const bool suppressed = e.kind == EventKind::ShotSuppressed;
+        const bool shotgun = e.kind == EventKind::ShotgunShot;
+        // Brief muzzle flash light on surroundings and weapon.
+        if (remotePlayer) {
+            // Co-op: teammate shots flash at the teammate - not at own weapon and do not heat own barrel.
+            FlashLight fl;
+            fl.start = time;
+            fl.duration = suppressed ? 0.05f : 0.075f;
+            fl.pos = e.pos;
+            fl.color[0] = 1.0f;
+            fl.color[1] = 0.72f;
+            fl.color[2] = 0.28f;
+            fl.strength = suppressed ? 0.55f : 2.1f;
+            fl.radius = suppressed ? 3.8f : 7.5f;
+            lights_.push_back(fl);
             break;
         }
         {
-            Auswurf a;
-            if (muendungsPunkt(welt, welt.zustand().spiel, einstellungen, seitenverhaeltnis, &a)) {
-                BlitzLicht bl;
-                bl.start = zeit;
-                bl.dauer = gedaempft ? 0.055f : 0.08f;
-                bl.ort = a.ort + a.vorn * 0.20f;
-                bl.farbe[0] = 1.0f;
-                bl.farbe[1] = 0.72f;
-                bl.farbe[2] = 0.28f;
-                bl.staerke = gedaempft ? 0.65f : (schrot ? 3.2f : 2.4f);
-                bl.radius = gedaempft ? 4.2f : (schrot ? 10.0f : 8.5f);
-                lichter_.push_back(bl);
+            EjectionPoint ep;
+            if (muzzlePoint(world, world.state().game, settings, aspectRatio, &ep)) {
+                FlashLight fl;
+                fl.start = time;
+                fl.duration = suppressed ? 0.055f : 0.08f;
+                fl.pos = ep.pos + ep.forward * 0.20f;
+                fl.color[0] = 1.0f;
+                fl.color[1] = 0.72f;
+                fl.color[2] = 0.28f;
+                fl.strength = suppressed ? 0.65f : (shotgun ? 3.2f : 2.4f);
+                fl.radius = suppressed ? 4.2f : (shotgun ? 10.0f : 8.5f);
+                lights_.push_back(fl);
             }
         }
-        if (schrot) break;
-        // Sniper: lange, helle Überschall-Leuchtspur (0,18 s) aus der frischen Spielkern-Spur dieses Takts erzeugen.
-        if (e.waffe == static_cast<std::uint8_t>(WaffenKlasse::Scharfschuetze) && hatSpielregeln(welt.szene())) {
-            for (const Leuchtspur& l : welt.zustand().spiel.spuren) {
-                if (!l.vomSpieler || l.alter > static_cast<float>(TAKT_DAUER) * 1.5f) continue;
-                SniperSpur sp;
-                sp.start = zeit;
-                sp.dauer = 0.18f;
-                sp.von = l.von;
-                sp.nach = l.nach;
-                sniperSpuren_.push_back(sp);
+        if (shotgun) break;
+        // Sniper: spawn long, bright supersonic tracer (0.18 s) from the fresh core tracer of this tick.
+        if (e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper) && hasGameRules(world.scene())) {
+            for (const Tracer& l : world.state().game.tracers) {
+                if (!l.fromPlayer || l.age > static_cast<float>(TICK_DURATION) * 1.5f) continue;
+                SniperTracer sp;
+                sp.start = time;
+                sp.duration = 0.18f;
+                sp.from = l.from;
+                sp.to = l.to;
+                sniperTracers_.push_back(sp);
             }
         }
-        // Der Lauf wird heiß (M5a, Schritt 5: Rauch aus dem Lauf nach langem Dauerfeuer).
-        hitze_ = std::min(hitze_ + ((e.waffe == static_cast<std::uint8_t>(WaffenKlasse::Schrotflinte) ||
-                                     e.waffe == static_cast<std::uint8_t>(WaffenKlasse::Scharfschuetze))
-                                        ? 2.0f
-                                        : 1.0f),
-                          40.0f);
-        letzterSchuss_ = zeit;
-        // Die Schrotflinte wirft ihre Hülse erst beim Pumpen aus, das Repetiergewehr beim Repetieren
-        // (Sniper-Einschub; mit Halbautomatik-Umbau wie ein Gewehr beim Schuss). Granatwerfer, Revolver und Armbrust werfen keine Hülse.
-        if (e.waffe != static_cast<std::uint8_t>(WaffenKlasse::Schrotflinte) &&
-            e.waffe != static_cast<std::uint8_t>(WaffenKlasse::Granatwerfer) &&
-            e.waffe != static_cast<std::uint8_t>(WaffenKlasse::Revolver) &&
-            e.waffe != static_cast<std::uint8_t>(WaffenKlasse::Armbrust) &&
-            e.waffe != static_cast<std::uint8_t>(WaffenKlasse::Rpg) &&
-            e.waffe != static_cast<std::uint8_t>(WaffenKlasse::Flammenwerfer) &&
-            !(e.waffe == static_cast<std::uint8_t>(WaffenKlasse::Scharfschuetze) && welt.waffe() && welt.waffe()->pumpe)) {
-            huelse(welt, e.waffe, einstellungen, seitenverhaeltnis, zeit);
+        // Barrel heats up (barrel smoke after sustained fire).
+        heat_ = std::min(heat_ + ((e.weapon == static_cast<std::uint8_t>(WeaponClass::Shotgun) ||
+                                    e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper))
+                                       ? 2.0f
+                                       : 1.0f),
+                         40.0f);
+        lastShot_ = time;
+        // Shotguns eject on pump, bolt-action rifles on chambering (with semi-auto kit, on shot).
+        // Grenade launcher, revolver, crossbow, RPG, and flamethrower do not eject casings.
+        if (e.weapon != static_cast<std::uint8_t>(WeaponClass::Shotgun) &&
+            e.weapon != static_cast<std::uint8_t>(WeaponClass::GrenadeLauncher) &&
+            e.weapon != static_cast<std::uint8_t>(WeaponClass::Revolver) &&
+            e.weapon != static_cast<std::uint8_t>(WeaponClass::Crossbow) &&
+            e.weapon != static_cast<std::uint8_t>(WeaponClass::Rpg) &&
+            e.weapon != static_cast<std::uint8_t>(WeaponClass::Flamethrower) &&
+            !(e.weapon == static_cast<std::uint8_t>(WeaponClass::Sniper) && world.weapon() && world.weapon()->pumpAction)) {
+            spawnCasing(world, e.weapon, settings, aspectRatio, time);
         }
         break;
     }
@@ -253,311 +253,308 @@ void Effekte::schussEreignis(const Welt& welt, const Ereignis& e, const Einstell
     }
 }
 
-void Effekte::gegnerSchussEreignis(const Welt& welt, const Ereignis& e, double zeit) {
-    switch (e.art) {
-    case EreignisArt::GegnerLmg: { // Juggernaut: schweres Rotary-Minigun-Feuer mit Funken, Rauch & Lichtblitz
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = 0.085f;
-        bl.ort = e.ort;
-        bl.farbe[0] = 1.0f;
-        bl.farbe[1] = 0.48f;
-        bl.farbe[2] = 0.14f;
-        bl.staerke = 3.2f;
-        bl.radius = 10.5f;
-        lichter_.push_back(bl);
-        // Wuchtiger Rotary-Druck zusätzlich zum LMG-Grundklang
-        EffektKlang schuss;
-        schuss.klang = Klang::JuggernautSchuss;
-        schuss.ort = e.ort;
-        schuss.lautstaerke = 0.80f;
-        schuss.tonhoehe = 0.94f + 0.12f * klangZufall01();
-        schuss.verzoegerung = e.verzoegerung;
-        klaenge_.push_back(schuss);
-        // Glühende Mündungsfunken aus den rotierenden Läufen
+void Effects::processEnemyShotEvent(const World& world, const Event& e, double time) {
+    switch (e.kind) {
+    case EventKind::EnemyLmg: { // Juggernaut: heavy rotary minigun fire with sparks, smoke & flash
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = 0.085f;
+        fl.pos = e.pos;
+        fl.color[0] = 1.0f;
+        fl.color[1] = 0.48f;
+        fl.color[2] = 0.14f;
+        fl.strength = 3.2f;
+        fl.radius = 10.5f;
+        lights_.push_back(fl);
+        // Punchy rotary thump on top of base LMG sound
+        EffectSound shot;
+        shot.sound = SoundId::JuggernautShot;
+        shot.pos = e.pos;
+        shot.volume = 0.80f;
+        shot.pitch = 0.94f + 0.12f * soundRand01();
+        shot.delay = e.delay;
+        sounds_.push_back(shot);
+        // Glowing muzzle sparks from the spinning barrels
         for (int k = 0; k < 4; ++k) {
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = zeit;
-            t.dauer = bereich(0.12f, 0.26f);
-            t.ort = e.ort;
-            t.tempo = zufallsRichtung() * bereich(3.2f, 7.5f) + Vec3{0.0f, bereich(0.4f, 1.8f), 0.0f};
-            t.bremse = 2.0f;
-            t.schwere = SCHWERE;
-            t.form = {0.007f, 0.007f, 0.045f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(zufall() < 0.5f ? 0xFFB84C : 0xFF6A20, t.farbe);
+            Particle& t = particles_.emplace_back();
+            t.start = time;
+            t.duration = randRange(0.12f, 0.26f);
+            t.pos = e.pos;
+            t.vel = randDir() * randRange(3.2f, 7.5f) + Vec3{0.0f, randRange(0.4f, 1.8f), 0.0f};
+            t.drag = 2.0f;
+            t.gravity = GRAVITY;
+            t.shape = {0.007f, 0.007f, 0.045f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(rand01() < 0.5f ? 0xFFB84C : 0xFF6A20, t.color);
         }
-        if (zufall() < 0.45f) {
-            Schwaden& w = neuesFeuer(zeit);
-            w.dauer = bereich(0.35f, 0.60f);
-            w.ort = e.ort;
-            w.tempo = {bereich(-0.4f, 0.4f), bereich(0.5f, 1.1f), bereich(-0.4f, 0.4f)};
-            w.bremse = 2.5f;
-            w.auftrieb = 0.4f;
+        if (rand01() < 0.45f) {
+            Plume& w = newFire(time);
+            w.duration = randRange(0.35f, 0.60f);
+            w.pos = e.pos;
+            w.vel = {randRange(-0.4f, 0.4f), randRange(0.5f, 1.1f), randRange(-0.4f, 0.4f)};
+            w.drag = 2.5f;
+            w.buoyancy = 0.4f;
             w.r0 = 0.08f;
             w.r1 = 0.28f;
-            w.wachsen = 1.6f;
-            linearAus(0x36322E, w.farbe0);
-            linearAus(0x64605C, w.farbe1);
-            w.deckung = 0.45f;
-            w.rauschen = 0.8f;
-            w.einblenden = 0.08f;
-            w.ausblenden = 0.65f;
-            w.dreh = bereich(0.0f, 6.28f);
+            w.growth = 1.6f;
+            linearFrom(0x36322E, w.color0);
+            linearFrom(0x64605C, w.color1);
+            w.density = 0.45f;
+            w.noise = 0.8f;
+            w.fadeIn = 0.08f;
+            w.fadeOut = 0.65f;
+            w.spin = randRange(0.0f, 6.28f);
         }
         break;
     }
-    case EreignisArt::GegnerSchrittSchwer: { // Juggernaut: schwerer Metall-Stampf + Bodenbeben + Staub
-        EffektKlang schritt;
-        schritt.klang = Klang::JuggernautSchritt;
-        schritt.ort = e.ort;
-        schritt.lautstaerke = 0.96f;
-        schritt.tonhoehe = 0.93f + 0.14f * klangZufall01();
-        schritt.verzoegerung = 0.0f;
-        klaenge_.push_back(schritt);
-        // Spürbares Kamera-Beben, je näher der Koloss heranstampft (bis 18 m).
-        const SpielerZustand& sp = welt.zustand().spiel.spieler;
-        if (!sp.tot) {
-            const float d = laenge(e.ort - sp.ort);
+    case EventKind::EnemyStepHeavy: { // Juggernaut: heavy metal stomp + ground tremor + dust
+        EffectSound step;
+        step.sound = SoundId::JuggernautStep;
+        step.pos = e.pos;
+        step.volume = 0.96f;
+        step.pitch = 0.93f + 0.14f * soundRand01();
+        step.delay = 0.0f;
+        sounds_.push_back(step);
+        // Noticeable camera tremor as the colossus stomps closer (up to 18 m).
+        const PlayerState& sp = world.state().game.player;
+        if (!sp.dead) {
+            const float d = length(e.pos - sp.pos);
             if (d < 18.0f) {
-                const float nah = 1.0f - d / 18.0f;
-                Stoss st;
-                st.start = zeit;
-                st.staerke = 0.28f * std::pow(nah, 1.6f);
-                for (float& p : st.phase) p = bereich(0.0f, 6.2832f);
-                stoesse_.push_back(st);
+                const float nearFactor = 1.0f - d / 18.0f;
+                CameraShake st;
+                st.start = time;
+                st.strength = 0.28f * std::pow(nearFactor, 1.6f);
+                for (float& p : st.phase) p = randRange(0.0f, 6.2832f);
+                shakes_.push_back(st);
             }
         }
-        // Staubwölkchen unter den schweren Panzerstiefeln.
+        // Dust puffs under the heavy armored boots.
         for (int k = 0; k < 2; ++k) {
-            Schwaden& d = neuesFeuer(zeit);
-            d.dauer = bereich(0.45f, 0.75f);
-            d.ort = e.ort + Vec3{bereich(-0.18f, 0.18f), 0.08f, bereich(-0.18f, 0.18f)};
-            d.tempo = {bereich(-0.9f, 0.9f), bereich(0.25f, 0.55f), bereich(-0.9f, 0.9f)};
-            d.bremse = 3.5f;
-            d.auftrieb = 0.15f;
+            Plume& d = newFire(time);
+            d.duration = randRange(0.45f, 0.75f);
+            d.pos = e.pos + Vec3{randRange(-0.18f, 0.18f), 0.08f, randRange(-0.18f, 0.18f)};
+            d.vel = {randRange(-0.9f, 0.9f), randRange(0.25f, 0.55f), randRange(-0.9f, 0.9f)};
+            d.drag = 3.5f;
+            d.buoyancy = 0.15f;
             d.r0 = 0.10f;
             d.r1 = 0.30f;
-            d.wachsen = 1.6f;
-            linearAus(0x6E6A63, d.farbe0);
-            linearAus(0x8E8980, d.farbe1);
-            d.deckung = 0.35f;
-            d.rauschen = 0.8f;
-            d.einblenden = 0.10f;
-            d.ausblenden = 0.65f;
-            d.dreh = bereich(0.0f, 6.28f);
+            d.growth = 1.6f;
+            linearFrom(0x6E6A63, d.color0);
+            linearFrom(0x8E8980, d.color1);
+            d.density = 0.35f;
+            d.noise = 0.8f;
+            d.fadeIn = 0.10f;
+            d.fadeOut = 0.65f;
+            d.spin = randRange(0.0f, 6.28f);
         }
         break;
     }
-    case EreignisArt::GegnerSniper: // Sniper
-    case EreignisArt::GegnerSchuss: {
-        // M5b, Schritt 7: kurzer Lichtblitz bei Gegnerschüssen.
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = 0.075f;
-        bl.ort = e.ort + Vec3{0.0f, 1.35f, 0.0f};
-        bl.farbe[0] = 1.0f;
-        bl.farbe[1] = 0.66f;
-        bl.farbe[2] = 0.24f;
-        bl.staerke = 2.0f;
-        bl.radius = 7.5f;
-        lichter_.push_back(bl);
+    case EventKind::EnemySniper: // Sniper
+    case EventKind::EnemyShot: {
+        // Brief flash light on enemy shots.
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = 0.075f;
+        fl.pos = e.pos + Vec3{0.0f, 1.35f, 0.0f};
+        fl.color[0] = 1.0f;
+        fl.color[1] = 0.66f;
+        fl.color[2] = 0.24f;
+        fl.strength = 2.0f;
+        fl.radius = 7.5f;
+        lights_.push_back(fl);
         break;
     }
     default: break;
     }
 }
 
-void Effekte::zaehleXp(const Welt& welt, double ende) {
-    // M5a, Schritt 6: XP-Kette für die Liste unter dem Fadenkreuz. Neue Einträge haben nach diesem Takt das Alter
-    // eines Takts (der Spielkern lässt sie am Ende des Takts altern).
-    for (const XpMeldung& xp : welt.zustand().spiel.anzeige.xp) {
-        if (xp.alter > 1.5f * static_cast<float>(TAKT_DAUER)) continue;
-        if (ende - xpKetteZuletzt_ > static_cast<double>(XP_KETTE)) xpKette_ = 0;
-        xpKette_ += xp.punkte;
-        xpKetteZuletzt_ = ende;
+void Effects::countXp(const World& world, double endTime) {
+    // XP chain for the list under the crosshair. New entries have an age of 1 tick after this tick
+    // (the core ages them at the end of the tick).
+    for (const XpPopup& xp : world.state().game.hud.xp) {
+        if (xp.age > 1.5f * static_cast<float>(TICK_DURATION)) continue;
+        if (endTime - xpChainLast_ > static_cast<double>(XP_CHAIN_WINDOW)) xpChain_ = 0;
+        xpChain_ += xp.points;
+        xpChainLast_ = endTime;
     }
 }
 
-void Effekte::magazinFaellt(const Welt& welt, const Einstellungen& einstellungen, float seitenverhaeltnis, double ende) {
-    // Leeres Magazin (M5a): Es fällt in dem Takt heraus, in dem das Nachladen die Schwelle überschreitet.
-    // Nicht bei der Schrotflinte (Patronen), nicht bei der Unterlauf-Waffe und nicht, wenn das Nachladen vorher
-    // abgebrochen wurde (dann wird die Schwelle nie erreicht).
-    {
-        const SpielZustand& z = welt.zustand().spiel;
-        const WaffenZustand& w = z.waffe;
-        const WaffenWerte* waffe = welt.waffe();
-        const bool magazinWaffe = waffe && hatSpielregeln(welt.szene()) && w.laedtNach && !w.unterlaufAktiv &&
-                                  !waffe->einzelnNachladen && waffe->klasse != WaffenKlasse::Granatwerfer &&
-                                  waffe->klasse != WaffenKlasse::Revolver && waffe->klasse != WaffenKlasse::Armbrust &&
-                                  waffe->klasse != WaffenKlasse::Rpg && waffe->klasse != WaffenKlasse::Flammenwerfer;
-        if (magazinWaffe) {
-            const float schwelle = istPistole(waffe->klasse) ? MAGAZIN_FAELLT_PISTOLE : MAGAZIN_FAELLT_LANGWAFFE;
-            if (letzteNachladeKlasse_ == w.klasse && letzterNachladeAnteil_ >= 0.0f && letzterNachladeAnteil_ < schwelle &&
-                w.nachladeAnteil >= schwelle) {
-                magazin(welt, w.klasse, einstellungen, seitenverhaeltnis, ende);
-            }
-            letzterNachladeAnteil_ = w.nachladeAnteil;
-            letzteNachladeKlasse_ = w.klasse;
-        } else {
-            letzterNachladeAnteil_ = -1.0f;
-            letzteNachladeKlasse_ = -1;
+void Effects::checkMagazineDrop(const World& world, const Settings& settings, float aspectRatio, double endTime) {
+    // Empty magazine: drops in the tick where reload progress crosses the threshold.
+    // Not for shotguns (shells), not for underbarrel weapons, and not if reload was cancelled beforehand.
+    const GameState& gs = world.state().game;
+    const WeaponState& w = gs.weapon;
+    const WeaponValues* weapon = world.weapon();
+    const bool magWeapon = weapon && hasGameRules(world.scene()) && w.reloading && !w.underbarrelActive &&
+                           !weapon->singleReload && weapon->weaponClass != WeaponClass::GrenadeLauncher &&
+                           weapon->weaponClass != WeaponClass::Revolver && weapon->weaponClass != WeaponClass::Crossbow &&
+                           weapon->weaponClass != WeaponClass::Rpg && weapon->weaponClass != WeaponClass::Flamethrower;
+    if (magWeapon) {
+        const float threshold = isPistol(weapon->weaponClass) ? MAG_DROP_PISTOL : MAG_DROP_LONG_GUN;
+        if (lastReloadClass_ == w.weaponClass && lastReloadRatio_ >= 0.0f && lastReloadRatio_ < threshold &&
+            w.reloadRatio >= threshold) {
+            spawnMagazine(world, w.weaponClass, settings, aspectRatio, endTime);
         }
+        lastReloadRatio_ = w.reloadRatio;
+        lastReloadClass_ = w.weaponClass;
+    } else {
+        lastReloadRatio_ = -1.0f;
+        lastReloadClass_ = -1;
     }
 }
 
-void Effekte::aufprallKlaenge(double beginn, double ende) {
-    for (const Magazin& m : magazine_) {
-        if (!m.landet) continue;
-        const double wann = m.start + static_cast<double>(m.tLande);
-        if (wann <= beginn || wann > ende) continue;
-        EffektKlang klang;
-        klang.klang = Klang::MetallKlang;
-        klang.ort = m.p1;
-        klang.lautstaerke = 0.38f;
-        klang.tonhoehe = m.typ == 2 ? 1.25f : 0.85f;
-        klang.verzoegerung = static_cast<float>(wann - beginn);
-        klaenge_.push_back(klang);
+void Effects::checkImpactSounds(double startTime, double endTime) {
+    for (const DroppedMag& m : magazines_) {
+        if (!m.landed) continue;
+        const double when = m.start + static_cast<double>(m.tLand);
+        if (when <= startTime || when > endTime) continue;
+        EffectSound snd;
+        snd.sound = SoundId::ImpactMetal;
+        snd.pos = m.p1;
+        snd.volume = 0.38f;
+        snd.pitch = m.type == 2 ? 1.25f : 0.85f;
+        snd.delay = static_cast<float>(when - startTime);
+        sounds_.push_back(snd);
     }
 
-    // Hülsen klimpern beim ersten und zweiten Aufprall (M5c: eigene Klänge für Messing & Schrot).
-    for (const Huelse& h : huelsen_) {
-        if (!h.landet) continue;
+    // Casings clink on first and second bounce (separate sounds for brass & shotgun shells).
+    for (const Casing& h : casings_) {
+        if (!h.landed) continue;
         for (int k = 1; k <= 2; ++k) {
-            const double wann = h.start + static_cast<double>(h.t[k]);
-            if (wann <= beginn || wann > ende) continue;
-            EffektKlang klang;
-            klang.klang = h.typ == 2 ? Klang::HuelseSchrot : Klang::HuelseMessing;
-            klang.ort = h.p[k];
-            klang.lautstaerke = (k == 1 ? 0.58f : 0.28f);
-            const float basis = h.typ == 2 ? 1.0f : (h.typ == 1 ? 1.12f : (h.typ == 3 ? 0.86f : 1.0f));
-            klang.tonhoehe = basis * (0.94f + 0.12f * klangZufall01()) * (k == 1 ? 1.0f : 1.07f);
-            klang.verzoegerung = static_cast<float>(wann - beginn);
-            klaenge_.push_back(klang);
+            const double when = h.start + static_cast<double>(h.t[k]);
+            if (when <= startTime || when > endTime) continue;
+            EffectSound snd;
+            snd.sound = h.type == 2 ? SoundId::CasingShotgun : SoundId::CasingBrass;
+            snd.pos = h.p[k];
+            snd.volume = (k == 1 ? 0.58f : 0.28f);
+            const float base = h.type == 2 ? 1.0f : (h.type == 1 ? 1.12f : (h.type == 3 ? 0.86f : 1.0f));
+            snd.pitch = base * (0.94f + 0.12f * soundRand01()) * (k == 1 ? 1.0f : 1.07f);
+            snd.delay = static_cast<float>(when - startTime);
+            sounds_.push_back(snd);
         }
     }
 }
 
-void Effekte::zischenUndFallen(const Welt& welt) {
-    // M5c: Zischen von Gegner-Kugeln, die knapp am Kopf vorbeifliegen (links/rechts in 3D).
-    if (hatSpielregeln(welt.szene())) {
-        const SpielZustand& sp = welt.zustand().spiel;
-        const Vec3 auge = sp.spieler.ort + Vec3{0.0f, sp.spieler.augenhoehe, 0.0f};
-        for (const Leuchtspur& l : sp.spuren) {
-            if (l.vomSpieler || l.alter > static_cast<float>(TAKT_DAUER) * 1.15f) continue;
-            const Vec3 bahn = l.nach - l.von;
-            const float len2 = skalar(bahn, bahn);
+void Effects::checkWhizzAndFalls(const World& world) {
+    // Whizz of enemy bullets passing close to the head (left/right in 3D).
+    if (hasGameRules(world.scene())) {
+        const GameState& gs = world.state().game;
+        const Vec3 eye = gs.player.pos + Vec3{0.0f, gs.player.eyeHeight, 0.0f};
+        for (const Tracer& l : gs.tracers) {
+            if (l.fromPlayer || l.age > static_cast<float>(TICK_DURATION) * 1.15f) continue;
+            const Vec3 path = l.to - l.from;
+            const float len2 = dot(path, path);
             if (len2 < 1.0f) continue;
-            const float t = skalar(auge - l.von, bahn) / len2;
+            const float t = dot(eye - l.from, path) / len2;
             if (t <= 0.04f || t >= 0.98f) continue;
-            const Vec3 nah = l.von + bahn * t;
-            const float abst = laenge(nah - auge);
-            if (abst > 0.22f && abst < 2.85f) {
-                EffektKlang klang;
-                klang.klang = Klang::KugelZisch;
-                klang.ort = nah;
-                klang.lautstaerke = std::clamp(1.12f - abst / 2.9f, 0.35f, 1.0f);
-                klang.tonhoehe = 0.92f + 0.16f * klangZufall01();
-                klang.verzoegerung = 0.0f;
-                klaenge_.push_back(klang);
+            const Vec3 nearPt = l.from + path * t;
+            const float dist = length(nearPt - eye);
+            if (dist > 0.22f && dist < 2.85f) {
+                EffectSound snd;
+                snd.sound = SoundId::BulletWhizz;
+                snd.pos = nearPt;
+                snd.volume = std::clamp(1.12f - dist / 2.9f, 0.35f, 1.0f);
+                snd.pitch = 0.92f + 0.16f * soundRand01();
+                snd.delay = 0.0f;
+                sounds_.push_back(snd);
             }
         }
 
-        // M5c: Fallende Körper und Waffen (beim ersten Bodenkontakt).
-        const auto& soldaten = sp.soldaten;
-        if (leicheAufprall_.size() != soldaten.size()) leicheAufprall_.assign(soldaten.size(), 0);
-        const std::vector<Block>& bloecke = welt.bloecke();
-        for (std::size_t i = 0; i < soldaten.size(); ++i) {
-            const SoldatZustand& s = soldaten[i];
-            if (!s.leiche || s.leichenAlter < 0.04f) {
-                leicheAufprall_[i] = 0;
+        // Falling bodies and weapons (on first floor contact).
+        const auto& soldiers = gs.soldiers;
+        if (corpseImpact_.size() != soldiers.size()) corpseImpact_.assign(soldiers.size(), 0);
+        const std::vector<Block>& blocks = world.blocks();
+        for (std::size_t i = 0; i < soldiers.size(); ++i) {
+            const SoldierState& s = soldiers[i];
+            if (!s.corpse || s.corpseAge < 0.04f) {
+                corpseImpact_[i] = 0;
                 continue;
             }
-            if (s.leichenAlter > 2.4f || leicheAufprall_[i] == 3) continue;
-            if ((leicheAufprall_[i] & 1) == 0 && s.leichenAlter >= 0.14f) {
-                const Mat4& brust = s.teile[static_cast<std::size_t>(TeilArt::Brust)];
-                const Vec3 ort{brust.m[12], brust.m[13], brust.m[14]};
-                float boden = 0.0f;
-                if (bodenUnter(bloecke, ort + Vec3{0.0f, 0.4f, 0.0f}, &boden) && ort.y <= boden + 0.44f) {
-                    leicheAufprall_[i] |= 1;
-                    EffektKlang klang;
-                    klang.klang = Klang::KoerperFall;
-                    klang.ort = ort;
-                    klang.lautstaerke = 0.85f;
-                    klang.tonhoehe = 0.92f + 0.16f * klangZufall01();
-                    klaenge_.push_back(klang);
+            if (s.corpseAge > 2.4f || corpseImpact_[i] == 3) continue;
+            if ((corpseImpact_[i] & 1) == 0 && s.corpseAge >= 0.14f) {
+                const Mat4& chest = s.parts[static_cast<std::size_t>(BodyPartKind::Chest)];
+                const Vec3 pos{chest.m[12], chest.m[13], chest.m[14]};
+                float floorYVal = 0.0f;
+                if (floorBelow(blocks, pos + Vec3{0.0f, 0.4f, 0.0f}, &floorYVal) && pos.y <= floorYVal + 0.44f) {
+                    corpseImpact_[i] |= 1;
+                    EffectSound snd;
+                    snd.sound = SoundId::BodyFall;
+                    snd.pos = pos;
+                    snd.volume = 0.85f;
+                    snd.pitch = 0.92f + 0.16f * soundRand01();
+                    sounds_.push_back(snd);
                 }
             }
-            if ((leicheAufprall_[i] & 2) == 0 && s.leichenAlter >= 0.10f) {
-                const Mat4& waffe = s.teile[static_cast<std::size_t>(TeilArt::Waffe)];
-                const Vec3 ort{waffe.m[12], waffe.m[13], waffe.m[14]};
-                float boden = 0.0f;
-                if (bodenUnter(bloecke, ort + Vec3{0.0f, 0.4f, 0.0f}, &boden) && ort.y <= boden + 0.28f) {
-                    leicheAufprall_[i] |= 2;
-                    EffektKlang klang;
-                    klang.klang = Klang::WaffeFall;
-                    klang.ort = ort;
-                    klang.lautstaerke = 0.75f;
-                    klang.tonhoehe = 0.92f + 0.16f * klangZufall01();
-                    klaenge_.push_back(klang);
+            if ((corpseImpact_[i] & 2) == 0 && s.corpseAge >= 0.10f) {
+                const Mat4& weapon = s.parts[static_cast<std::size_t>(BodyPartKind::Weapon)];
+                const Vec3 pos{weapon.m[12], weapon.m[13], weapon.m[14]};
+                float floorYVal = 0.0f;
+                if (floorBelow(blocks, pos + Vec3{0.0f, 0.4f, 0.0f}, &floorYVal) && pos.y <= floorYVal + 0.28f) {
+                    corpseImpact_[i] |= 2;
+                    EffectSound snd;
+                    snd.sound = SoundId::WeaponDrop;
+                    snd.pos = pos;
+                    snd.volume = 0.75f;
+                    snd.pitch = 0.92f + 0.16f * soundRand01();
+                    sounds_.push_back(snd);
                 }
             }
         }
     }
 }
 
-void Effekte::aufraeumen(const Einstellungen& einstellungen, double beginn, double ende) {
-    // Aufräumen: Abgelaufenes weg, und nie mehr als die Grenzen.
-    std::erase_if(teilchen_, [&](const Teilchen& t) { return t.start + static_cast<double>(t.dauer) < ende; });
-    std::erase_if(huelsen_, [&](const Huelse& h) {
-        const double weg = h.landet ? static_cast<double>(h.t[3] + HUELSE_LIEGT + HUELSE_AUSBLENDEN) : 3.0;
-        return h.start + weg < ende;
+void Effects::cleanup(const Settings& settings, double startTime, double endTime) {
+    // Cleanup: remove expired items, and never exceed caps.
+    std::erase_if(particles_, [&](const Particle& t) { return t.start + static_cast<double>(t.duration) < endTime; });
+    std::erase_if(casings_, [&](const Casing& h) {
+        const double gone = h.landed ? static_cast<double>(h.t[3] + CASING_LIFETIME + CASING_FADE_DURATION) : 3.0;
+        return h.start + gone < endTime;
     });
-    std::erase_if(loecher_, [&](const Loch& l) { return l.weg >= 0.0 && l.weg + LOCH_VERBLASSEN < ende; });
-    // Effekt-Menge aus den Grafik-Einstellungen (M5b, Entscheidung 10: 0 = Niedrig 35 %, 1 = Mittel 65 %, 2 = Voll 100 %).
-    const float mengenFaktor = einstellungen.effektMenge <= 0 ? 0.35f : (einstellungen.effektMenge == 1 ? 0.65f : 1.0f);
-    const int maxLoecher = std::max(16, static_cast<int>(std::lround(EFFEKT_MAX_LOECHER * mengenFaktor)));
-    const int maxTeilchen = std::max(100, static_cast<int>(std::lround(EFFEKT_MAX_TEILCHEN * mengenFaktor)));
-    const int maxFeuer = std::max(100, static_cast<int>(std::lround(EFFEKT_MAX_FEUER * mengenFaktor)));
-    const int maxRauch = std::max(60, static_cast<int>(std::lround(EFFEKT_MAX_RAUCH * mengenFaktor)));
+    std::erase_if(holes_, [&](const BulletHole& l) { return l.fadeAt >= 0.0 && l.fadeAt + HOLE_FADE_DURATION < endTime; });
+    // Effect density from graphics settings (0 = Low 35%, 1 = Medium 65%, 2 = Full 100%).
+    const float amountFactor = settings.effectDensity <= 0 ? 0.35f : (settings.effectDensity == 1 ? 0.65f : 1.0f);
+    const int maxHoles = std::max(16, static_cast<int>(std::lround(EFFECT_MAX_HOLES * amountFactor)));
+    const int maxParticles = std::max(100, static_cast<int>(std::lround(EFFECT_MAX_PARTICLES * amountFactor)));
+    const int maxFire = std::max(100, static_cast<int>(std::lround(EFFECT_MAX_FIRE * amountFactor)));
+    const int maxSmoke = std::max(60, static_cast<int>(std::lround(EFFECT_MAX_SMOKE * amountFactor)));
 
-    int sichtbar = 0;
-    for (const Loch& l : loecher_) sichtbar += l.weg < 0.0 ? 1 : 0;
-    for (Loch& l : loecher_) {
-        if (sichtbar <= maxLoecher) break;
-        if (l.weg < 0.0) {
-            l.weg = beginn; // die ältesten verblassen
-            --sichtbar;
+    int visible = 0;
+    for (const BulletHole& l : holes_) visible += l.fadeAt < 0.0 ? 1 : 0;
+    for (BulletHole& l : holes_) {
+        if (visible <= maxHoles) break;
+        if (l.fadeAt < 0.0) {
+            l.fadeAt = startTime; // oldest holes fade out
+            --visible;
         }
     }
-    auto begrenze = [](auto& liste, std::size_t grenze) {
-        if (liste.size() > grenze) liste.erase(liste.begin(), liste.begin() + static_cast<std::ptrdiff_t>(liste.size() - grenze));
+    auto cap = [](auto& list, std::size_t limit) {
+        if (list.size() > limit) list.erase(list.begin(), list.begin() + static_cast<std::ptrdiff_t>(list.size() - limit));
     };
-    begrenze(loecher_, static_cast<std::size_t>(maxLoecher + 64));
-    begrenze(teilchen_, static_cast<std::size_t>(maxTeilchen));
-    begrenze(huelsen_, static_cast<std::size_t>(EFFEKT_MAX_HUELSEN));
-    std::erase_if(magazine_, [&](const Magazin& m) {
-        return m.start + static_cast<double>((m.landet ? m.tLiegt : 3.0f) + MAGAZIN_LIEGT + 0.5f) < ende;
+    cap(holes_, static_cast<std::size_t>(maxHoles + 64));
+    cap(particles_, static_cast<std::size_t>(maxParticles));
+    cap(casings_, static_cast<std::size_t>(EFFECT_MAX_CASINGS));
+    std::erase_if(magazines_, [&](const DroppedMag& m) {
+        return m.start + static_cast<double>((m.landed ? m.tRest : 3.0f) + MAG_LIFETIME + 0.5f) < endTime;
     });
-    begrenze(magazine_, static_cast<std::size_t>(EFFEKT_MAX_MAGAZINE));
-    // M5a, Schritt 5 (Teilchen, deren Start noch kommt, z. B. Rauchspuren, bleiben).
-    auto abgelaufen = [&](const Schwaden& w) { return w.start + static_cast<double>(w.dauer) < ende; };
-    std::erase_if(feuer_, abgelaufen);
-    std::erase_if(rauch_, abgelaufen);
-    std::erase_if(flecken_, abgelaufen);
-    std::erase_if(blutflecken_, [&](const Blutfleck& f) { return f.start + static_cast<double>(BLUT_LIEGT) < ende; });
-    begrenze(blutflecken_,
-             static_cast<std::size_t>(std::max(40, static_cast<int>(std::lround(EFFEKT_MAX_BLUTFLECKEN * mengenFaktor)))));
-    std::erase_if(stoesse_, [&](const Stoss& st) { return st.start + 1.5 < ende; });
-    std::erase_if(rucke_, [&](const Ruck& r) { return r.start + static_cast<double>(r.dauer) < ende; });
-    if (rucke_.size() > 16) rucke_.erase(rucke_.begin(), rucke_.begin() + static_cast<std::ptrdiff_t>(rucke_.size() - 16));
-    std::erase_if(lichter_, [&](const BlitzLicht& bl) { return bl.start + static_cast<double>(bl.dauer) < ende; });
-    begrenze(lichter_, 32);
-    std::erase_if(sniperSpuren_, [&](const SniperSpur& sp) { return sp.start + static_cast<double>(sp.dauer) < ende; });
-    begrenze(sniperSpuren_, 12);
-    begrenze(feuer_, static_cast<std::size_t>(maxFeuer));
-    begrenze(rauch_, static_cast<std::size_t>(maxRauch));
+    cap(magazines_, static_cast<std::size_t>(EFFECT_MAX_MAGS));
+    // Particles whose start time is still in the future (e.g. smoke trails) are kept.
+    auto expired = [&](const Plume& w) { return w.start + static_cast<double>(w.duration) < endTime; };
+    std::erase_if(fire_, expired);
+    std::erase_if(smoke_, expired);
+    std::erase_if(scorches_, expired);
+    std::erase_if(bloodDecals_, [&](const BloodDecal& f) { return f.start + static_cast<double>(BLOOD_LIFETIME) < endTime; });
+    cap(bloodDecals_,
+        static_cast<std::size_t>(std::max(40, static_cast<int>(std::lround(EFFECT_MAX_BLOOD * amountFactor)))));
+    std::erase_if(shakes_, [&](const CameraShake& st) { return st.start + 1.5 < endTime; });
+    std::erase_if(kicks_, [&](const CameraKick& r) { return r.start + static_cast<double>(r.duration) < endTime; });
+    if (kicks_.size() > 16) kicks_.erase(kicks_.begin(), kicks_.begin() + static_cast<std::ptrdiff_t>(kicks_.size() - 16));
+    std::erase_if(lights_, [&](const FlashLight& fl) { return fl.start + static_cast<double>(fl.duration) < endTime; });
+    cap(lights_, 32);
+    std::erase_if(sniperTracers_, [&](const SniperTracer& sp) { return sp.start + static_cast<double>(sp.duration) < endTime; });
+    cap(sniperTracers_, 12);
+    cap(fire_, static_cast<std::size_t>(maxFire));
+    cap(smoke_, static_cast<std::size_t>(maxSmoke));
 }
 
 } // namespace milly

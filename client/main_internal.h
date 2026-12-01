@@ -1,6 +1,6 @@
-// Hauptprogramm der Darstellung, interne Teile: gemeinsamer Anwendungszustand (AppZustand),
-// pro-Bild-Kontext (FrameKontext) und Deklarationen der main_*.cpp-Module.
-// Eigener Namensraum milly::haupt_intern, damit keine Namen mit milly kollidieren.
+// Main client application internals: shared application state (AppState),
+// per-frame context (FrameContext), and declarations of main_*.cpp modules.
+// Dedicated namespace milly::main_internal so names never collide with milly::.
 #pragma once
 
 #include "client/audio.h"
@@ -32,519 +32,500 @@
 
 namespace milly {
 
-class Anzeige;
-class Effekte;
-class KontoClient;
-class KoopClient;
-class Zeichner;
-struct AnzeigeZusatz;
-struct Optionen;
-struct Werte;
-struct ZeichnerEinstellung;
+class AccountClient;
+class CoopClient;
+class Effects;
+class Hud;
+class Renderer;
+struct HudExtras;
+struct Options;
+struct RendererSettings;
+struct Values;
 
 } // namespace milly
 
-namespace milly::haupt_intern {
+namespace milly::main_internal {
 
-// --- Startwerte ---------------------------------------------------------------
-constexpr float MAUS_GRUNDWERT = 0.0009f; // Drehung in Bogenmaß pro Maus-Schritt bei Empfindlichkeit 1.0
-constexpr float MAX_NEIGUNG = 1.5f;
-constexpr float UI_BLEND_DAUER = 0.15f;   // Weiches UI-Ein-/Ausblenden zwischen Hauptmenü und Werkbank
+// --- Constants ---------------------------------------------------------------
+constexpr float MOUSE_BASE_SENS = 0.0009f; // radians per mouse count at sensitivity 1.0
+constexpr float MAX_PITCH = 1.5f;
+constexpr float UI_FADE_DURATION = 0.15f;  // smooth UI fade between main menu and workbench
 
-// Sammelt Meldungen: zeigt sie in der Konsole und schreibt sie am Ende in eine Datei.
-class Protokoll {
+// Collects log lines: prints to console and writes to a file at shutdown.
+class Log {
 public:
-    void zeile(const char* format, ...);
-    void speichere(const std::string& datei) const;
+    void line(const char* format, ...);
+    void save(const std::string& file) const;
 
 private:
-    std::string inhalt_;
+    std::string content_;
 };
 
-// --- main_tools.cpp: Uhrzeit, Einblendungen, Bilder, Werkzeuge, verständliche Meldungen -------------
-std::string jetztAlsText();
-// Heutiges Datum (Uhr des PCs) als Tag-Nummer, für die täglichen Aufgaben (M4b).
-int heuteVonUhr();
+// --- main_tools.cpp: timestamps, toasts, screenshots, tools, friendly errors -------------------------
+std::string nowAsText();
+int todayFromClock();
 
-// Einblendung zum Fortschritt (Levelaufstieg, Aufgabe erledigt, Tarnmuster frei).
-struct Einblendung {
+struct Toast {
     std::string text;
-    Color farbe = RAYWHITE;
+    Color color = RAYWHITE;
     double start = 0.0;
 };
-Color farbeFuer(FortschrittsMeldung::Art art);
+Color colorFor(ProgressNotice::Kind kind);
 
-// Speichert das zuletzt gezeichnete Bild als Datei.
-bool speichereBild(const Zeichner& zeichner, const std::string& datei);
+bool saveScreenshot(const Renderer& renderer, const std::string& file);
 
-// Werkzeuge ohne Spiel (Startoptionen): Screenshots vergleichen, Aufnahme erzeugen, Symbolbilder schreiben,
-// Waffenmodelle prüfen.
-int vergleicheBildDateien(const Optionen& o);
-int erzeugeAufnahmeDatei(const Optionen& o);
-int schreibeSymbolBilder(const std::string& ordner);
-int pruefeWaffenKommando(const Optionen& o);
+int compareImageFiles(const Options& o);
+int generateRecordingFile(const Options& o);
+int writeIconImages(const std::string& dir);
+int checkWeaponsCommand(const Options& o);
 
-// Verständliche Meldungen statt Absturz (M5d, Schritt 17.3).
-std::string dateiHinweis();
-std::string werteFehlerText(const std::string& ordner, const std::string& fehler);
-std::string fehlendeSpieldateien();
+std::string fileHint();
+std::string valuesErrorText(const std::string& dir, const std::string& error);
+std::string missingGameFiles();
 
-// Fenster-Symbol (M5d, Schritt 17.4).
-void setzeFensterSymbol();
+void setWindowIcon();
 
-// Testschalter --test-freeze: blockiert kurz (nie eingebettet, damit der Stacktrace eindeutig bleibt).
-void simuliereTestFreeze();
+void simulateTestFreeze();
 
-// --- main_input.cpp: Tasten und Umschalt-Aktionen ------------------------------------------------
-
-// Zustand für Aktionen im Modus „Umschalten“ (M5d, Schritt 15.2).
-struct UmschaltZustand {
-    bool zielen = false;
-    bool ducken = false;
-    bool sprinten = false;
-    void leere() { zielen = ducken = sprinten = false; }
+// --- main_input.cpp: keys and toggle actions ---------------------------------------------------------
+struct ToggleState {
+    bool aim = false;
+    bool crouch = false;
+    bool sprint = false;
+    void clear() { aim = crouch = sprint = false; }
 };
 
-// Tasten, die gerade gehalten werden (frei belegbar laut einstellungen.tasten).
-std::uint32_t gehalteneTasten(const Einstellungen& e, bool probe, const UmschaltZustand& um);
-// Tasten, die seit dem letzten Bild neu gedrückt wurden; aktualisiert auch den Umschalt-Zustand.
-std::uint32_t neuGedrueckteTasten(const Einstellungen& e, bool probe, UmschaltZustand& um);
+std::uint32_t heldKeys(const Settings& s, bool isRange, const ToggleState& ts);
+std::uint32_t newlyPressedKeys(const Settings& s, bool isRange, ToggleState& ts);
 
-// --- main_audio.cpp: Klänge der Ereignisse, Verdeckung, Raum-Hall, Umgebung, wenig Gesundheit ---------------
-
-// Leichte, zufällige Abwechslung für Tonhöhen (muss nicht bei jedem Lauf gleich sein).
-class Abwechslung {
+// --- main_audio.cpp: event sounds, occlusion, reverb, ambient, low health ----------------------------
+class PitchJitter {
 public:
-    float tonhoehe(float breite) {
-        zustand_ = zustand_ * 1664525u + 1013904223u;
-        const float einheit = static_cast<float>((zustand_ >> 8) & 0xFFFFu) / 65535.0f;
-        return 1.0f + breite * (2.0f * einheit - 1.0f);
+    float pitch(float spread) {
+        state_ = state_ * 1664525u + 1013904223u;
+        const float unit = static_cast<float>((state_ >> 8) & 0xFFFFu) / 65535.0f;
+        return 1.0f + spread * (2.0f * unit - 1.0f);
     }
 
 private:
-    unsigned int zustand_ = 2463534242u;
+    unsigned int state_ = 2463534242u;
 };
 
-Klang schussKlang(std::uint8_t waffe, bool gedaempft);
-bool schallVerdeckt(const std::vector<Block>& bloecke, Vec3 hoerer, Vec3 ort);
-float raumHallAnteil(Szene szene, const std::vector<Block>& bloecke, Vec3 auge);
-void umgebungsZonen(Szene szene, Vec3 auge, float* wind, float* industrie, float* halle);
+SoundId shotSound(std::uint8_t weapon, bool suppressed);
+bool isSoundOccluded(const std::vector<Block>& blocks, Vec3 listener, Vec3 pos);
+float roomReverbAmount(Scene scene, const std::vector<Block>& blocks, Vec3 eye);
+void ambientZones(Scene scene, Vec3 eye, float* wind, float* industrial, float* hall);
 
-struct BossStimmeMerker {
-    GegnerTyp typ = GegnerTyp::Soldat;
-    bool lebt = false;
-    bool spawnGesagt = false;
-    float letzterAnschlag = 0.0f;
-    int letzterRufTakt = -600;
+struct BossVoiceTracker {
+    EnemyType type = EnemyType::Soldier;
+    bool alive = false;
+    bool spawnSpoken = false;
+    float lastStop = 0.0f;
+    int lastCallTick = -600;
 };
 
-struct TonTaktZustand {
-    int sprintSchrittZaehler = 0;
-    int gegnerSchrittZaehler = 0;
-    int takt = 0;
-    int letzterKontaktTakt = -600;
-    int letzterKampfFunkTakt = -600;
-    int letzterSchmerzTakt = -600;
-    int letzterCountdownSek = 0;    // zuletzt gespielte Countdown-Sekunde (5..1, 0 = keine)
-    int letzterCountdownWelle = -1; // Welle, für die der Countdown läuft
-    std::uint64_t letzterWeltTakt = 0;
-    std::vector<BossStimmeMerker> bossMerker;
-    int letzterBossRufTakt = -600;
-    VexStimmeTaktSperre vexStimmeSperre;
-    int vexUntertitelLinie = 0;              // 1..10 (0 = keiner aktiv)
-    double vexUntertitelStart = -100.0;      // Spielzeitpunkt, ab dem die Stimme/Zeile beginnt
-    float vexUntertitelDauer = 0.0f;         // Sichtbarkeitsdauer inkl. Ausblenden
-    double vexUntertitelLetzterTakt = -1.0;  // erkennt Neustart/Rücksprung der Spielzeit
+struct AudioTickState {
+    int sprintStepCounter = 0;
+    int enemyStepCounter = 0;
+    int tick = 0;
+    int lastContactTick = -600;
+    int lastCombatRadioTick = -600;
+    int lastPainTick = -600;
+    int lastCountdownSec = 0;
+    int lastCountdownWave = -1;
+    std::uint64_t lastWorldTick = 0;
+    std::vector<BossVoiceTracker> bossTrackers;
+    int lastBossCallTick = -600;
+    VexVoiceTickCooldown vexVoiceCooldown;
+    int vexSubtitleLine = 0;
+    double vexSubtitleStart = -100.0;
+    float vexSubtitleDuration = 0.0f;
+    double vexSubtitleLastTick = -1.0;
 };
 
-// Macht die Ereignisse eines Takts hörbar.
-void spieleEreignisse(Ton& ton, const Welt& welt, Vec3 hoererOrt, Abwechslung& abwechslung, TonTaktZustand& tz,
-                      int koopEigenerPlatz = -1, bool allePlattenGebrochen = false);
+void playEvents(Audio& audio, const World& world, Vec3 listenerPos, PitchJitter& jitter, AudioTickState& ts,
+                int coopOwnSlot = -1, bool allPlatesBroken = false);
 
-// --- Wenig Gesundheit (M5a, Schritt 6): Herzschlag und gedämpfter Ton -----------------
-struct WenigGesundheit {
-    float daempfung = 0.0f;         // 0 = klar, 1 = am dumpfsten
-    float schlaegeProMinute = 0.0f; // 0 = kein Herzschlag
+struct LowHealthAudio {
+    float muffle = 0.0f;      // 0 = clear, 1 = most muffled
+    float beatsPerMin = 0.0f; // 0 = no heartbeat
 };
-WenigGesundheit wenigGesundheit(const SpielerZustand& s);
+LowHealthAudio lowHealthAudio(const PlayerState& s);
 
-// --- Gemeinsame Teilzustände von AppZustand -------------------------------------------------------
-
-// Testschalter --test-vex: wo VEX und der Spieler für die Test-Bilder stehen.
-struct TestVexLauf {
-    bool aktiv = false;
+// --- Shared sub-states of AppState -------------------------------------------------------------------
+struct TestVexRun {
+    bool active = false;
     int vexIdx = -1;
     int phase = 1;
-    Vec3 vexOrt{};
-    Vec3 spielerOrt{};
-    Vec3 vorn{0.0f, 0.0f, 1.0f};
-    Vec3 rechts{-1.0f, 0.0f, 0.0f};
-    std::string effekt;
+    Vec3 vexPos{};
+    Vec3 playerPos{};
+    Vec3 forward{0.0f, 0.0f, 1.0f};
+    Vec3 right{-1.0f, 0.0f, 0.0f};
+    std::string effect;
 };
 
-// „Im Schießstand testen“ & Schießstand-ESC-Rückkehr: Merkt sich Herkunftsmenü bzw. Werkbank-Ansicht.
-enum class SchiessstandHerkunft {
-    Keine,
-    Hauptmenue, // aus Hauptmenü (merkt sich hauptSeite: 0 = Hauptliste, 1 = Spielen)
-    Werkbank,   // aus Werkbank (gleiche Waffe, gleicher Slot, gleiche Seite, gleiche Ansicht)
+enum class RangeOrigin {
+    None,
+    MainMenu,
+    Workbench,
 };
 
-struct SchiessstandTest {
-    SchiessstandHerkunft herkunft = SchiessstandHerkunft::Keine;
-    bool aktiv = false;   // true bei herkunft == Werkbank
-    bool beginnt = false; // zwischen dem Klick und dem Szenenwechsel
-    bool zurueck = false; // Esc (oder B im Werkbank-Test) wurde gedrückt: zurück ins Herkunfts-Menü
-    int hauptSeite = 0;
-    WaffenKlasse waffe = WaffenKlasse::Sturmgewehr;
-    int slot = 0, reiter = 0, wechslerPlatz = 0;
-    bool anhaengerModus = false;
-    WerkbankSeite seite = WerkbankSeite::Loadout;
-    WerkbankAnsicht ansicht;
+struct RangeTestState {
+    RangeOrigin origin = RangeOrigin::None;
+    bool active = false;
+    bool starting = false;
+    bool back = false;
+    int mainPage = 0;
+    WeaponClass weapon = WeaponClass::AssaultRifle;
+    int slot = 0, tab = 0, switcherSlot = 0;
+    bool charmMode = false;
+    WorkbenchPage page = WorkbenchPage::Loadout;
+    WorkbenchView view;
 };
 
-struct UiZustand {
-    bool imHauptmenue = false;
-    bool pauseOffen = false;
-    bool ersterStartOffen = false;
-    bool menueOffen = false;
-    bool debugAn = false;
-    bool klangprobeOffen = false;
-    bool fortschrittOffen = false;
-    bool profilOffen = false;
-    float profilDrehung = 0.0f;
-    bool sandkastenMenueOffen = false;
-    bool auswertungOffen = false;
-    bool koopVerbindenOffen = false;
-    bool rundeVonHandBeendet = false;
+struct UiState {
+    bool inMainMenu = false;
+    bool pauseOpen = false;
+    bool firstRunOpen = false;
+    bool settingsOpen = false;
+    bool debugOn = false;
+    bool soundTestOpen = false;
+    bool progressOpen = false;
+    bool profileOpen = false;
+    float profileYaw = 0.0f;
+    bool sandboxMenuOpen = false;
+    bool resultsOpen = false;
+    bool coopConnectOpen = false;
+    bool roundManuallyEnded = false;
 
-    std::string meldung;
-    double meldungBis = 0.0;
-    Color meldungFarbe = RAYWHITE;
-    std::string notizText;
-    double notizStart = 0.0;
-    std::vector<Einblendung> einblendungen;
+    std::string message;
+    double messageUntil = 0.0;
+    Color messageColor = RAYWHITE;
+    std::string toastText;
+    double toastStart = 0.0;
+    std::vector<Toast> toasts;
 
-    float klangprobeHall = -1.0f;
-    int klangprobeUmgebung = 0; // 0 = Aus, 1 = Freifläche, 2 = Containerhof, 3 = Große Halle
-    bool klangprobeMusik = false;
+    float soundTestReverb = -1.0f;
+    int soundTestAmbient = 0;
+    bool soundTestMusic = false;
 
-    MenueKamera menueKamera;
-    Stimmung menueLicht = stimmungNachmittag();
-    int werkbankNachFahrt = -1; // >= 0: Kamera fährt zur Werkbank; danach öffnet sie
-    float hauptmenueUiAlpha = 1.0f;
-    bool hauptmenueBlendetAus = false;
-    bool hauptmenueEigeneBlende = false;
-    std::array<std::string, MAX_KOOP_SPIELER> lobbyLoadoutText;
-    std::array<Loadout, MAX_KOOP_SPIELER> lobbyLoadout;
+    MenuCamera menuCamera;
+    Mood menuLight = moodAfternoon();
+    int workbenchAfterGlide = -1;
+    float mainMenuUiAlpha = 1.0f;
+    bool mainMenuFadingOut = false;
+    bool mainMenuOwnFade = false;
+    std::array<std::string, MAX_COOP_PLAYERS> lobbyLoadoutText;
+    std::array<Loadout, MAX_COOP_PLAYERS> lobbyLoadout;
 };
 
-struct WerkbankStatus {
-    bool offen = false;
-    bool nurBild = false;
+struct WorkbenchStatus {
+    bool open = false;
+    bool imageOnly = false;
     Loadout loadout;
-    WaffenKlasse waffe = WaffenKlasse::Sturmgewehr;
-    Sonderwaffe sonderwaffe = Sonderwaffe::Keine;
-    WerkbankAnsicht ansicht;
-    std::string orteText;
-    bool vorschauAktiv = false;
-    int vorschauSlot = -1;
-    std::string vorschauTeil;
-    bool vorschauWaffeAktiv = false;
-    WaffenKlasse vorschauWaffe = WaffenKlasse::Sturmgewehr;
-    bool neuGeaendert = false;
+    WeaponClass weapon = WeaponClass::AssaultRifle;
+    SpecialWeaponModel specialWeapon = SpecialWeaponModel::None;
+    WorkbenchView view;
+    std::string coordsText;
+    bool previewActive = false;
+    int previewSlot = -1;
+    std::string previewPart;
+    bool previewWeaponActive = false;
+    WeaponClass previewWeapon = WeaponClass::AssaultRifle;
+    bool newChanged = false;
     float uiAlpha = 1.0f;
-    bool blendetAus = false;
-    WaffenKlasse rueckWaffe = WaffenKlasse::Sturmgewehr;
-    WerkbankSeite seiteVorher = WerkbankSeite::Loadout;
-    SchiessstandTest schiessstandTest;
+    bool fadingOut = false;
+    WeaponClass returnWeapon = WeaponClass::AssaultRifle;
+    WorkbenchPage prevPage = WorkbenchPage::Loadout;
+    RangeTestState rangeTest;
 };
 
 struct OnlineStatus {
-    bool aktiv = false; // Online-Konto aktiv (strikte Trennung vom lokalen Offline-Stand)
-    bool kontoOffen = false;
-    bool kontoBeimStart = false;
-    bool autoLoginAktiv = false;
-    bool soloStartet = false;
-    bool soloPauseGesendet = false;
-    bool bautenSchmutzig = false;
-    double bautenSeit = 0.0;
-    bool zuschauerFirstPerson = true;
-    int zuschauerIndex = 0;
-    Fortschritt offlineFortschritt;
-    BauSpeicher offlineBauten;
+    bool active = false;
+    bool accountOpen = false;
+    bool accountAtStartup = false;
+    bool autoLoginActive = false;
+    bool soloStarting = false;
+    bool soloPauseSent = false;
+    bool buildsDirty = false;
+    double buildsDirtySince = 0.0;
+    bool spectatorFirstPerson = true;
+    int spectatorIndex = 0;
+    Progress offlineProgress;
+    BuildStore offlineBuilds;
     Loadout offlineLoadout;
-    Fortschritt netzFortschritt;
-    BauSpeicher netzBauten;
-    std::vector<std::string> gesehenNeuListe;
+    Progress netProgress;
+    BuildStore netBuilds;
+    std::vector<std::string> seenNewList;
 };
 
-struct EventBannerTimer {
-    int skinLetzteSchussNr = 0;
-    int skinLetzteWaffe = -1;
-    double skinLetzteHitzeZeit = -1.0;
-    float skinAktuelleHitze = 0.0f;
-    double letzteTankExplosionZeit = -100.0;
-    double letzteDrohneExplosionZeit = -100.0;
-    bool letzteDrohneSelbst = false;
-    double letzteVexAnkuendigungZeit = -100.0;
-    double letzteVexPhaseWechselZeit = -100.0;
-    int letzteVexPhaseWechselNr = 0;
-    double letzteVexSchildBruchZeit = -100.0;
-    double letzteVexModulZerstoertZeit = -100.0;
-    int letzteVexModulZerstoertTeil = -1;
-    double letzteVexLeibwaechterZeit = -100.0;
-    int letzteVexLeibwaechterTyp = -1;
-    double letzteVexBesiegtZeit = -100.0;
-    int letzteVexBesiegtBuff = 0;
-    double letzteTeamStreakZeit = -100.0;
-    int letzteTeamStreakArt = -1;
-    std::string letzteTeamStreakName;
-    double letzteFfZeit = -100.0;
-    bool letzteFfOpfer = false;
-    bool letzteFfBoden = false;
-    std::string letzteFfName;
+struct EventBannerTimers {
+    int skinLastShotNum = 0;
+    int skinLastWeapon = -1;
+    double skinLastHeatTime = -1.0;
+    float skinCurrentHeat = 0.0f;
+    double lastTankExplosionTime = -100.0;
+    double lastDroneExplosionTime = -100.0;
+    bool lastDroneSelf = false;
+    double lastVexAnnounceTime = -100.0;
+    double lastVexPhaseChangeTime = -100.0;
+    int lastVexPhaseChangeNum = 0;
+    double lastVexShieldBreakTime = -100.0;
+    double lastVexModuleDestroyedTime = -100.0;
+    int lastVexModuleDestroyedPart = -1;
+    double lastVexBodyguardTime = -100.0;
+    int lastVexBodyguardType = -1;
+    double lastVexDefeatedTime = -100.0;
+    int lastVexDefeatedBuff = 0;
+    double lastTeamStreakTime = -100.0;
+    int lastTeamStreakKind = -1;
+    std::string lastTeamStreakName;
+    double lastFfTime = -100.0;
+    bool lastFfVictim = false;
+    bool lastFfDowned = false;
+    std::string lastFfName;
 };
 
-struct RundenStatistik {
-    long long bilder = 0;
-    int manuelleScreenshots = 0;
-    double pausenZeit = 0.0;
-    int effektQuaderImBild = 0;
-    int effektWeicheImBild = 0;
-    float letztesWackeln[5] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    std::vector<double> bildzeiten;
-    std::vector<std::uint64_t> killTakte;
-    std::vector<std::uint64_t> explosionsTakte;
-    std::vector<std::uint64_t> rauchTakte;
-    std::vector<Vec3> killOrte;
-    int tode = 0;
-    int torAnsagen = 0;
-    int torVorher = -1;
-    double fpsFensterZeit = 0.0;
-    int fpsFensterBilder = 0;
-    double fpsAnzeige = 0.0;
-    double bildMs = 0.0;
+struct RoundStats {
+    long long frames = 0;
+    int manualScreenshots = 0;
+    double pauseTime = 0.0;
+    int effectBoxesInFrame = 0;
+    int effectSoftInFrame = 0;
+    float lastShake[5] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    std::vector<double> frameTimes;
+    std::vector<std::uint64_t> killTicks;
+    std::vector<std::uint64_t> explosionTicks;
+    std::vector<std::uint64_t> smokeTicks;
+    std::vector<Vec3> killPositions;
+    int deaths = 0;
+    int gateAnnouncements = 0;
+    int gatePrev = -1;
+    double fpsWindowTime = 0.0;
+    int fpsWindowFrames = 0;
+    double fpsDisplay = 0.0;
+    double frameMs = 0.0;
 };
 
 struct TestStatus {
-    bool ablaufTest = false;
-    bool testlauf = false;
-    bool menueTest = false;
-    bool testKoopRunde = false;
-    bool testKoopGestartet = false;
-    double testKoopImSpielSeit = -1.0;
-    TestVexLauf vexLauf;
-    int pruefbankSchritt = 0;
-    WaffenPruefMeta pruefbankMetaLinks{};
-    bool klangprobeBildGespeichert = false;
-    bool menueBildGespeichert = false;
-    bool werkbankBildGespeichert = false;
-    bool auswertungBildGespeichert = false;
-    bool testBildGespeichert = false;
-    bool testSchiessstandKlick = false;
-    std::string ablaufBild;
-    int ablaufSchritt = 0;
-    MenueAktion testHauptAktion = MenueAktion::Keine;
-    MenueAktion testPauseAktion = MenueAktion::Keine;
-    int fahrtBild = 0;
-    long long fahrtOffenSeit = -1;
-    int rueckkehrSchritt = 0;
-    double rueckkehrStartZeit = -1.0;
-    Fortschritt testAuswertungNachher;
-    std::vector<std::string> testAuswertungMeldungen;
-    bool testFreezeAusgefuehrt = false;
+    bool flowTest = false;
+    bool testRun = false;
+    bool menuTest = false;
+    bool testCoopRound = false;
+    bool testCoopStarted = false;
+    double testCoopInGameSince = -1.0;
+    TestVexRun vexRun;
+    int benchStep = 0;
+    WeaponCheckMeta benchMetaLeft{};
+    bool soundTestImageSaved = false;
+    bool menuImageSaved = false;
+    bool workbenchImageSaved = false;
+    bool resultsImageSaved = false;
+    bool testImageSaved = false;
+    bool testRangeClick = false;
+    std::string flowImage;
+    int flowStep = 0;
+    MenuAction testMainAction = MenuAction::None;
+    MenuAction testPauseAction = MenuAction::None;
+    int glideFrame = 0;
+    long long glideOpenSince = -1;
+    int returnStep = 0;
+    double returnStartTime = -1.0;
+    Progress testResultsAfter;
+    std::vector<std::string> testResultsMessages;
+    bool testFreezeExecuted = false;
 };
 
-// Zentraler Zustand eines spiele()-Laufs (auf dem Heap gehalten). Ersetzt alle früheren Kontext-Hüllen.
-struct AppZustand {
-    explicit AppZustand(const Optionen& opt);
-    ~AppZustand();
+// Central state of a run (allocated on the heap).
+struct AppState {
+    explicit AppState(const Options& opt);
+    ~AppState();
 
-    const Optionen& o;
-    Protokoll protokoll;
-    std::optional<Aufnahme> abspiel;
-    std::string szenenName;
-    std::uint64_t saat = 0;
-    std::optional<Szene> szene;
-    bool istSpiel = false;
-    bool belastung = false;
-    std::string ausgabe;
+    const Options& o;
+    Log log;
+    std::optional<Recording> playback;
+    std::string sceneName;
+    std::uint64_t seed = 0;
+    std::optional<Scene> scene;
+    bool isGame = false;
+    bool stressTest = false;
+    std::string output;
     bool live = false;
-    bool echtesSpielen = false;
-    bool menueAn = false;
-    bool netzAn = false;
-    std::string paketVersion;
+    bool realPlay = false;
+    bool menuOn = false;
+    bool netOn = false;
+    std::string packageVersion;
 
-    // Fenster & Grafik-Info
-    Einstellungen einstellungen;
-    int monitorBreite = 0;
-    int monitorHoehe = 0;
-    int fensterBreite = 0;
-    int fensterHoehe = 0;
-    bool vollbildAktiv = false;
-    float seitenverhaeltnis = 16.0f / 9.0f;
-    std::string grafikkarte;
+    // Window & Graphics info
+    Settings settings;
+    int monitorWidth = 0;
+    int monitorHeight = 0;
+    int windowWidth = 0;
+    int windowHeight = 0;
+    bool fullscreenActive = false;
+    float aspectRatio = 16.0f / 9.0f;
+    std::string gpu;
     std::string opengl;
 
-    // Subsysteme (Deklarationsreihenfolge = umgekehrte Abbaureihenfolge)
-    std::shared_ptr<const Werte> werte;
-    std::unique_ptr<Zeichner> zeichner;
-    std::unique_ptr<Anzeige> anzeige;
-    std::unique_ptr<Menue> menue;
-    std::unique_ptr<Ton> ton;
-    std::unique_ptr<Welt> welt;
-    std::unique_ptr<Effekte> effekte;
-    std::unique_ptr<KontoClient> kontoClient;
-    std::unique_ptr<KoopClient> koop;
+    // Subsystems (declaration order = reverse destruction order)
+    std::shared_ptr<const Values> values;
+    std::unique_ptr<Renderer> renderer;
+    std::unique_ptr<Hud> hud;
+    std::unique_ptr<Menu> menu;
+    std::unique_ptr<Audio> audio;
+    std::unique_ptr<World> world;
+    std::unique_ptr<Effects> effects;
+    std::unique_ptr<AccountClient> accountClient;
+    std::unique_ptr<CoopClient> coop;
 
-    // Ton-Status
-    bool tonAn = false;
-    std::vector<std::string> tonGeraete;
-    Abwechslung abwechslung;
-    TonTaktZustand tonTakt;
-    float hallJetzt = 0.05f;
-    float herzRest = 0.0f;
-    float empKnisternRest = 0.0f;
-    int herzSchlaege = 0;
-    float daempfungHoechstens = 0.0f;
-    float daempfungJetzt = 0.0f;
+    // Audio status
+    bool audioOn = false;
+    std::vector<std::string> audioDevices;
+    PitchJitter jitter;
+    AudioTickState audioTick;
+    float currentReverb = 0.05f;
+    float heartbeatRem = 0.0f;
+    float empCrackleRem = 0.0f;
+    int heartbeats = 0;
+    float muffleMax = 0.0f;
+    float muffleNow = 0.0f;
 
-    // Fortschritt, Sandkasten & Loadout
-    bool sandkasten = false;
-    bool sandkastenGemerkt = false;
-    bool fortschrittGeladen = false;
-    bool fortschrittAn = false;
-    Fortschritt fortschritt;
-    bool fortschrittKaputt = false;
-    std::string fortschrittHinweis;
-    std::string fortschrittGespeichert;
-    const Fortschritt* sperre = nullptr;
-    Fortschritt rundenStart;
-    std::vector<std::string> rundenMeldungen;
-    bool rundeGebucht = false;
-    WellenPhase fortschrittPhase = WellenPhase::Aus;
-    bool hardcoreModus = false;
-    BauSpeicher bauSpeicher;
-    Loadout spielerLoadout;
-    BauSpeicher bauSpeicherEcht;
-    Loadout loadoutEcht;
+    // Progress, Sandbox & Loadout
+    bool sandbox = false;
+    bool sandboxRemembered = false;
+    bool progressLoaded = false;
+    bool progressOn = false;
+    Progress progress;
+    bool progressCorrupt = false;
+    std::string progressHint;
+    std::string progressSaved;
+    const Progress* lock = nullptr;
+    Progress roundStart;
+    std::vector<std::string> roundMessages;
+    bool roundCommitted = false;
+    WavePhase progressPhase = WavePhase::Off;
+    bool hardcoreMode = false;
+    BuildStore buildStore;
+    Loadout playerLoadout;
+    BuildStore realBuildStore;
+    Loadout realLoadout;
 
-    // Welt-Schnappschüsse, Aufnahme, Takt & Eingabe
-    WeltZustand vorher;
-    WeltZustand bildZustand;
-    Szenenbild bild;
-    Aufnahme mitschnitt;
-    bool werteWaehrendAufnahmeGeaendert = false;
-    TaktGeber taktGeber;
-    float liveGier = 0.0f;
-    float liveNeigung = 0.0f;
-    RohMausStatus rohMaus;
-    bool rohMausGemeldet = false;
-    bool rohMausWarAktiv = false;
-    double naechsteRohMausAbfrage = 0.0;
-    double naechsteWertePruefung = 0.5;
-    int mausSperrBilder = 3;
-    std::uint32_t tastenGemerkt = 0;
-    bool clickWinkelGemerkt = false;
-    float clickGier = 0.0f;
-    float clickNeigung = 0.0f;
-    UmschaltZustand umschalt;
+    // World snapshots, recording, tick & input
+    WorldState prev;
+    WorldState frameState;
+    SceneFrame frame;
+    Recording recording;
+    bool valuesChangedDuringRecording = false;
+    TickClock tickClock;
+    float liveYaw = 0.0f;
+    float livePitch = 0.0f;
+    RawMouseStatus rawMouse;
+    bool rawMouseReported = false;
+    bool rawMouseWasActive = false;
+    double nextRawMouseQuery = 0.0;
+    double nextValuesCheck = 0.5;
+    int mouseLockFrames = 3;
+    std::uint32_t keysRemembered = 0;
+    bool clickAnglesRemembered = false;
+    float clickYaw = 0.0f;
+    float clickPitch = 0.0f;
+    ToggleState toggle;
 
-    // Lebenszyklus & Fokus
-    bool erstesBild = true;
-    bool ende = false;
-    bool abgebrochen = false;
-    bool updateNeustartGewuenscht = false;
-    int szenenWechsel = 0; // 1 = Schießstand, 2 = Testmap, 3 = Wellen, 4 = Hauptmenü
+    // Lifecycle & Focus
+    bool firstFrame = true;
+    bool done = false;
+    bool aborted = false;
+    bool updateRestartRequested = false;
+    int sceneSwitch = 0; // 1 = Range, 2 = Testmap, 3 = Waves, 4 = MainMenu
     bool altTabPause = false;
-    bool hatteFokus = false;
-    bool fokusVorher = true;
-    bool zeigerFrei = false;
+    bool hadFocus = false;
+    bool focusPrev = true;
+    bool cursorFree = false;
 
-    // Geordnete Teilzustände
-    UiZustand ui;
-    WerkbankStatus wb;
+    // Organized sub-states
+    UiState ui;
+    WorkbenchStatus wb;
     OnlineStatus online;
-    EventBannerTimer banner;
-    RundenStatistik stats;
+    EventBannerTimers banner;
+    RoundStats stats;
     TestStatus test;
 
-    // Zentrale Aktionen & Prädikate (implementiert in client/main.cpp)
-    ZeichnerEinstellung baueZeichnerEinstellung(const Einstellungen& e) const;
-    void sichereEinstellungen() const;
-    void wendeFensterAn();
-    int heute() const;
-    void wechselZuOnline(Fortschritt&& onlineF, BauSpeicher&& onlineB, const std::string& kontoName);
-    void wechselZuOffline();
-    void speichereSpielstand(const char* anlass);
-    void beendeRunde(const char* anlass);
-    void setzeSandkasten(bool an);
-    bool overlayOffen() const;
-    bool pausiert() const;
+    // Central actions & predicates (implemented in client/main.cpp)
+    RendererSettings buildRendererSettings(const Settings& s) const;
+    void saveSettingsNow() const;
+    void applyWindow();
+    int today() const;
+    void switchToOnline(Progress&& onlineP, BuildStore&& onlineB, const std::string& accountName);
+    void switchToOffline();
+    void saveProgressNow(const char* reason);
+    void finishRound(const char* reason);
+    void setSandbox(bool on);
+    bool isOverlayOpen() const;
+    bool isPaused() const;
 };
 
-// Kurzlebiger Zustand eines einzelnen Bilddurchlaufs in spiele().
-struct FrameKontext {
-    double bildzeit = 0.0;
-    double laufzeit = 0.0;
-    double zeitBild = 0.0;
+// Short-lived state of a single frame pass in run().
+struct FrameContext {
+    double frameTime = 0.0;
+    double runtime = 0.0;
+    double visualTime = 0.0;
     float uiDt = 0.0f;
-    bool koopOverlay = false;
+    bool coopOverlay = false;
     bool lobbyPhase = false;
-    bool koopImSpiel = false;
-    bool echtesKoopImSpiel = false;
-    bool menueSzene = false;
-    bool nurFestes = false;
-    const Fortschritt* aktiveSperre = nullptr;
-    BlickLive blick;
-    Stimmung werkbankLicht = stimmungStandard();
-    bool hatWerkbankLicht = false;
-    const MitspielerZustand* zuschauerZielPtr = nullptr;
-    bool menueSchliessen = false;
-    bool werkbankSchliessen = false;
-    bool fortschrittSchliessen = false;
-    bool profilSchliessen = false;
-    bool beendenGewuenscht = false;
-    bool screenshotJetzt = false;
+    bool coopInGame = false;
+    bool realCoopInGame = false;
+    bool menuScene = false;
+    bool staticOnly = false;
+    const Progress* activeLock = nullptr;
+    LiveLook look;
+    Mood workbenchLight = moodDefault();
+    bool hasWorkbenchLight = false;
+    const TeammateState* spectatorTargetPtr = nullptr;
+    bool closeMenu = false;
+    bool closeWorkbench = false;
+    bool closeProgress = false;
+    bool closeProfile = false;
+    bool quitRequested = false;
+    bool screenshotNow = false;
 };
 
-// --- Modul-Funktionen der client/main_*.cpp ------------------------------------------------------
+// --- Module functions of client/main_*.cpp -----------------------------------------------------------
 
 // main_test_images.cpp
-void richteTestGegnerEin(AppZustand& a);
-void richteMenueTestEin(AppZustand& a);
-void fuehreTestAblaufSchrittAus(AppZustand& a, FrameKontext& f);
-void sichereMenueTestBilder(AppZustand& a, const FrameKontext& f);
-void schreibeScreenshotBericht(AppZustand& a);
-void sichereWaffenPruefbankAnsicht(AppZustand& a);
+void setupTestEnemies(AppState& a);
+void setupMenuTest(AppState& a);
+void runTestFlowStep(AppState& a, FrameContext& f);
+void saveMenuTestImages(AppState& a, const FrameContext& f);
+void writeScreenshotReport(AppState& a);
+void saveWeaponCheckBenchView(AppState& a);
 
 // main_coop.cpp
-void holeKontoAntworten(AppZustand& a, double laufzeit);
-void aktualisiereKoopNetz(AppZustand& a, double laufzeit);
+void pollAccountResponses(AppState& a, double runtime);
+void updateCoopNetwork(AppState& a, double runtime);
 
 // main_input.cpp
-void aktualisiereUmsehen(AppZustand& a, double laufzeit);
+void updateLook(AppState& a, double runtime);
 
 // main_tick.cpp
-void rechneTaktSchleife(AppZustand& a, FrameKontext& f, int faellig);
+void runTickLoop(AppState& a, FrameContext& f, int due);
 
 // main_frame.cpp
-void baueBildSzene(AppZustand& a, FrameKontext& f);
-void fuegeBildZusaetzeEin(AppZustand& a, const FrameKontext& f, const AnzeigeZusatz& anzeigeZusatz);
-void zeichneSchriftAnzeige(AppZustand& a, const FrameKontext& f, const AnzeigeZusatz& anzeigeZusatz);
+void buildFrameScene(AppState& a, FrameContext& f);
+void appendFrameExtras(AppState& a, const FrameContext& f, const HudExtras& hudExtras);
+void drawHudOverlay(AppState& a, const FrameContext& f, const HudExtras& hudExtras);
 
 // main_audio.cpp
-void aktualisiereTonBild(AppZustand& a, double bildzeit);
+void updateAudioFrame(AppState& a, double frameTime);
 
 // main_menus.cpp
-void zeichneMenueSchicht(AppZustand& a, FrameKontext& f);
+void drawMenuLayer(AppState& a, FrameContext& f);
 
 // main_switch.cpp
-void schliesseWerkbank(AppZustand& a, const FrameKontext& f);
-void wechsleSzene(AppZustand& a, double laufzeit);
+void closeWorkbench(AppState& a, const FrameContext& f);
+void switchScene(AppState& a, double runtime);
 
 // main_shutdown.cpp
-void schreibeAbschlussBericht(AppZustand& a, double gesamtzeit);
-void schreibeAbschlussAuswertung(AppZustand& a, int& rueckgabe);
+void writeShutdownReport(AppState& a, double totalTime);
+void writeShutdownEvaluation(AppState& a, int& exitCode);
 
-} // namespace milly::haupt_intern
+} // namespace milly::main_internal

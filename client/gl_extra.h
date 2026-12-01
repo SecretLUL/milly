@@ -1,101 +1,101 @@
-// Direkte OpenGL-Aufrufe für das, was raylib nicht anbietet:
-// HDR-Zeichenziel mit Kantenglättung (MSAA), Zwischenbilder für Bildeffekte
-// (Eckenschatten, Leuchten, abgestimmte Farben), Schattenkarten und Tiefen-Kopie.
+// Direct OpenGL calls for features raylib does not expose:
+// HDR render targets with MSAA, intermediate targets for post-processing
+// (SSAO, bloom, color grading), shadow maps, and depth copies.
 #pragma once
 
 namespace milly {
 
-struct MsaaZiel {
+struct MsaaTarget {
     unsigned int fbo = 0;
-    unsigned int farbe = 0;
-    unsigned int tiefe = 0;
-    int breite = 0;
-    int hoehe = 0;
-    int proben = 0; // tatsächlich von der Grafikkarte gelieferte Stufe (1 = ohne MSAA, 2, 4 ...)
+    unsigned int color = 0;
+    unsigned int depth = 0;
+    int width = 0;
+    int height = 0;
+    int samples = 0; // actual sample count provided by the GPU (1 = no MSAA, 2, 4 ...)
     bool hdr = false;
 };
 
-// Legt ein Zeichenziel an (optional mit MSAA und HDR GL_RGBA16F). Bei einem Fehler ist fbo == 0.
-MsaaZiel erzeugeMsaaZiel(int breite, int hoehe, int gewuenschteProben, bool hdr = true);
-void loescheMsaaZiel(MsaaZiel& ziel);
+// Creates a render target (optionally with MSAA and HDR GL_RGBA16F). On failure, fbo == 0.
+MsaaTarget createMsaaTarget(int width, int height, int desiredSamples, bool hdr = true);
+void destroyMsaaTarget(MsaaTarget& target);
 
-// Einfaches Textur-Zeichenziel (ohne MSAA, ohne Tiefe) für HDR-Auflösung, Bloom und SSAO.
-struct FarbZiel {
+// Simple texture render target (no MSAA, no depth) for HDR resolve, bloom, and SSAO.
+struct ColorTarget {
     unsigned int fbo = 0;
-    unsigned int textur = 0;
-    int breite = 0;
-    int hoehe = 0;
+    unsigned int texture = 0;
+    int width = 0;
+    int height = 0;
 };
-// hdr = true: GL_RGBA16F, einkanal = true: GL_R8 (für Eckenschatten), sonst GL_RGBA8.
-FarbZiel erzeugeFarbZiel(int breite, int hoehe, bool hdr, bool einkanal = false);
-void loescheFarbZiel(FarbZiel& ziel);
+// hdr = true: GL_RGBA16F, singleChannel = true: GL_R8 (for SSAO), otherwise GL_RGBA8.
+ColorTarget createColorTarget(int width, int height, bool hdr, bool singleChannel = false);
+void destroyColorTarget(ColorTarget& target);
 
-// Rechnet das geglättete Bild in ein normales Zeichenziel gleicher Größe und gleichen Formats um.
-void loeseAuf(unsigned int vonFbo, unsigned int nachFbo, int breite, int hoehe);
+// Resolves an MSAA target into a non-MSAA target of the same size and format.
+void resolveMsaa(unsigned int srcFbo, unsigned int dstFbo, int width, int height);
 
-// Kopiert ein normales Zeichenziel ins Fenster (bei anderer Größe skaliert).
-void kopiereInsFenster(unsigned int vonFbo, int breite, int hoehe, int fensterBreite, int fensterHoehe);
+// Blits a non-MSAA target into the default window framebuffer (scaled if sizes differ).
+void blitToWindow(unsigned int srcFbo, int width, int height, int windowWidth, int windowHeight);
 
-// Lädt dynamische Instanz-/Teilchendaten mit Buffer-Orphaning (glBufferData(NULL, GL_STREAM_DRAW) + glBufferSubData),
-// damit Multithread-OpenGL-Treiber bei mehreren Uploads pro Frame nicht auf alte GPU-Jobs warten oder verriegeln.
-void ladePufferMitOrphaning(unsigned int vboId, int kapazitaetBytes, const void* daten, int datenBytes);
+// Uploads dynamic instance/particle data using buffer orphaning (glBufferData(NULL, GL_STREAM_DRAW) + glBufferSubData)
+// so multithreaded OpenGL drivers do not stall on prior GPU jobs across multiple uploads per frame.
+void uploadBufferOrphaned(unsigned int vboId, int capacityBytes, const void* data, int dataBytes);
 
-// Begrenzt per OpenGL-Fence die Anzahl vorausgerenderter Bilder (max. 2 Bilder in der GPU-Warteschlange).
-struct GpuRahmenBremse {
-    void* zaeune[3] = {nullptr, nullptr, nullptr};
-    int platz = 0;
+// Limits the number of queued frames via OpenGL fences (max 2 frames in flight).
+struct GpuFrameFence {
+    void* fences[3] = {nullptr, nullptr, nullptr};
+    int slot = 0;
 };
-void gpuRahmenMarkierenUndBegrenzen(GpuRahmenBremse& bremse);
-void loescheGpuRahmenBremse(GpuRahmenBremse& bremse);
+void markAndLimitGpuFrame(GpuFrameFence& fence);
+void destroyGpuFrameFence(GpuFrameFence& fence);
 
-// Schattenkarte: Zeichenziel nur mit Tiefe, ohne Farbe, mit weißem Rand (außerhalb = kein Schatten).
-void stelleNurTiefeEin(unsigned int fbo, unsigned int tiefenTextur);
-// Leichtes Tiefen-Versetzen beim Zeichnen der Schattenkarte gegen Schatten-Streifen (Shadow Acne).
-void schattenVersatzAn();
-void schattenVersatzAus();
+// Shadow map: depth-only target, no color, with white border (outside = unshadowed).
+void setupDepthOnlyFbo(unsigned int fbo, unsigned int depthTexture);
+// Slight depth offset when rendering the shadow map to prevent shadow acne.
+void enableShadowBias();
+void disableShadowBias();
 
-// Löscht Farbe (in linearen Werten 0..1) und Tiefe des aktuellen Zeichenziels.
-void loescheFarbeUndTiefeLinear(float r, float g, float b);
+// Clears color (in linear 0..1 values) and depth of the current render target.
+void clearColorAndDepthLinear(float r, float g, float b);
 
-// Löscht nur die Tiefe des aktuellen Zeichenziels (die Farbe bleibt).
-void loescheTiefe();
+// Clears only the depth of the current render target (color is preserved).
+void clearDepthOnly();
 
-// Bindet ein Zeichenziel und setzt den Zeichenbereich.
-void bindeFbo(unsigned int fbo, int breite, int hoehe);
+// Binds an FBO and sets the viewport.
+void bindFbo(unsigned int fbo, int width, int height);
 
-// Leeres VAO für ein bildfüllendes Dreieck (gl_VertexID im Shader, ohne Puffer).
-unsigned int erzeugeVollbildVao();
-void loescheVollbildVao(unsigned int& vao);
-void zeichneVollbildDreieck(unsigned int vao);
+// Empty VAO for a fullscreen triangle (gl_VertexID in shader, no vertex buffer).
+unsigned int createFullscreenVao();
+void destroyFullscreenVao(unsigned int& vao);
+void drawFullscreenTriangle(unsigned int vao);
 
-// --- Weiche Teilchen (M5a, Schritt 5) und Eckenschatten (M5b, Schritt 7) -------------
-struct TiefenKopie {
+// --- Soft particles and SSAO ---
+struct DepthCopy {
     unsigned int fbo = 0;
-    unsigned int textur = 0;
-    int breite = 0;
-    int hoehe = 0;
+    unsigned int texture = 0;
+    int width = 0;
+    int height = 0;
 };
-TiefenKopie erzeugeTiefenKopie(int breite, int hoehe);
-void loescheTiefenKopie(TiefenKopie& kopie);
-// Kopiert die Tiefe von vonFbo in die Kopie und bindet danach wieder vonFbo als Zeichenziel.
-// Liefert false, wenn die Grafikkarte einen Fehler meldet (dann ist die Kopie unbrauchbar).
-bool kopiereTiefe(unsigned int vonFbo, const TiefenKopie& kopie);
+DepthCopy createDepthCopy(int width, int height);
+void destroyDepthCopy(DepthCopy& copy);
+// Copies depth from srcFbo into the copy and re-binds srcFbo as the active target.
+// Returns false if the GPU reports an error (the copy is then unusable).
+bool copyDepth(unsigned int srcFbo, const DepthCopy& copy);
 
-// Misch- und Tiefen-Zustände für Spezialeffekte und Nachbearbeitung.
-void weichMischenAn();
-void weichMischenAus();
-void mischenAusOhneTiefe();
-void mischenMultiplikativOhneTiefe();
-void mischenAdditivOhneTiefe();
-void mischenNormalOhneTiefe();
-void mischenNormalMitTiefe();
+// Blend and depth states for special effects and post-processing.
+void enableSoftBlend();
+void disableSoftBlend();
+void blendOffNoDepth();
+void blendMultiplyNoDepth();
+void blendAdditiveNoDepth();
+void blendAlphaNoDepth();
+void blendAlphaWithDepth();
 
-// Liest das, was gerade im Fenster steht (RGBA, oberste Zeile zuerst).
-// Der Aufrufer gibt den Speicher mit free() frei. Nur für sichtbare Fenster gedacht.
-unsigned char* leseFenster(int breite, int hoehe);
+// Reads the current window contents (RGBA, top row first).
+// Caller must free() the returned buffer. Intended for visible windows only.
+unsigned char* readWindowPixels(int width, int height);
 
-// Name der Grafikkarte und der OpenGL-Version, wie der Treiber sie meldet.
-const char* grafikkartenName();
+// GPU name and OpenGL version as reported by the driver.
+const char* gpuName();
 const char* openglVersion();
 
 } // namespace milly

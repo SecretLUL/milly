@@ -1,5 +1,5 @@
-// Hauptprogramm der Darstellung: Online-Konto und Koop-Netzwerk pro Bild –
-// Antworten des Konto-Threads abholen, Koop-Nachrichten verarbeiten, Rundenstart und -ende.
+// Main client loop: online account and co-op networking per frame –
+// polling account responses, processing co-op packets, round start and end.
 #include "client/main_internal.h"
 
 #include "client/account_client.h"
@@ -19,207 +19,206 @@
 #include <algorithm>
 #include <cstdio>
 
-namespace milly::haupt_intern {
+namespace milly::main_internal {
 
-// Online-Konto-Antworten aus dem Hintergrund-Thread abholen (M6): Anmeldung, Bauten, Name, Sitzung, Ticket.
-void holeKontoAntworten(AppZustand& a, double laufzeit) {
-    KontoClient& kontoClient = *a.kontoClient;
-    Fortschritt& onlineF = a.online.netzFortschritt;
-    BauSpeicher& onlineB = a.online.netzBauten;
-    onlineF = Fortschritt{};
-    onlineB = BauSpeicher{};
+// Poll online account responses from the background thread: login, builds, name, session, ticket.
+void pollAccountResponses(AppState& a, double runtime) {
+    AccountClient& accountClient = *a.accountClient;
+    Progress& onlineP = a.online.netProgress;
+    BuildStore& onlineB = a.online.netBuilds;
+    onlineP = Progress{};
+    onlineB = BuildStore{};
     std::string onlineName;
-    if (kontoClient.nehmeProfilAktualisiert(&onlineF, &onlineB, &onlineName)) {
-        a.wechselZuOnline(std::move(onlineF), std::move(onlineB), onlineName);
-        a.menue->leereKontoPasswoerter();
-        // Im Anmelde-Fenster eingegebene Server-Adresse erst jetzt (nach Erfolg) dauerhaft übernehmen.
-        const std::string aktiveApi = kontoClient.apiUrl();
-        if (!aktiveApi.empty() && aktiveApi != a.einstellungen.kontoApi) {
-            a.einstellungen.kontoApi = aktiveApi;
-            a.sichereEinstellungen();
+    if (accountClient.consumeProfileUpdated(&onlineP, &onlineB, &onlineName)) {
+        a.switchToOnline(std::move(onlineP), std::move(onlineB), onlineName);
+        a.menu->clearAccountPasswords();
+        // Persist server address entered in login window only after success.
+        const std::string activeApi = accountClient.apiUrl();
+        if (!activeApi.empty() && activeApi != a.settings.accountApi) {
+            a.settings.accountApi = activeApi;
+            a.saveSettingsNow();
         }
-        a.ui.meldung = Tw("Signed in as ") + onlineName;
-        a.ui.meldungFarbe = Color{150, 255, 150, 255};
-        a.ui.meldungBis = laufzeit + 3.0;
+        a.ui.message = Tw("Signed in as ") + onlineName;
+        a.ui.messageColor = Color{150, 255, 150, 255};
+        a.ui.messageUntil = runtime + 3.0;
     }
-    if (a.online.autoLoginAktiv && !kontoClient.arbeitet() && !kontoClient.istAngemeldet()) {
-        a.online.autoLoginAktiv = false;
-        // Gespeichertes Token abgelaufen oder NAS nicht erreichbar: Login-Fenster mit Grund zeigen.
-        a.online.kontoOffen = true;
-        a.online.kontoBeimStart = true;
+    if (a.online.autoLoginActive && !accountClient.isWorking() && !accountClient.isLoggedIn()) {
+        a.online.autoLoginActive = false;
+        // Saved token expired or server unreachable: show login window with reason.
+        a.online.accountOpen = true;
+        a.online.accountAtStartup = true;
     }
-    onlineB = BauSpeicher{};
-    if (a.online.aktiv && kontoClient.nehmeBautenBereinigt(&onlineB) && !a.wb.offen && !a.online.bautenSchmutzig) {
-        a.bauSpeicher = std::move(onlineB);
-        a.spielerLoadout = wirksamesLoadout(a.bauSpeicher.aktuell, *a.werte, a.sperre);
+    onlineB = BuildStore{};
+    if (a.online.active && accountClient.consumeBuildsCleaned(&onlineB) && !a.wb.open && !a.online.buildsDirty) {
+        a.buildStore = std::move(onlineB);
+        a.playerLoadout = effectiveLoadout(a.buildStore.current, *a.values, a.lock);
     }
-    if (a.online.aktiv && a.online.bautenSchmutzig && (laufzeit - a.online.bautenSeit >= 0.45)) {
-        kontoClient.speichereBautenAsync(a.bauSpeicher);
-        a.online.bautenSchmutzig = false;
+    if (a.online.active && a.online.buildsDirty && (runtime - a.online.buildsDirtySince >= 0.45)) {
+        accountClient.saveBuildsAsync(a.buildStore);
+        a.online.buildsDirty = false;
     }
-    std::string geaenderterName;
-    if (kontoClient.nehmeNameGeaendert(&geaenderterName)) {
-        a.einstellungen.spielerName = geaenderterName;
-        a.sichereEinstellungen();
-        a.ui.meldung = Tw("Username changed to ") + geaenderterName;
-        a.ui.meldungFarbe = Color{150, 255, 150, 255};
-        a.ui.meldungBis = laufzeit + 3.5;
+    std::string changedName;
+    if (accountClient.consumeNameChanged(&changedName)) {
+        a.settings.playerName = changedName;
+        a.saveSettingsNow();
+        a.ui.message = Tw("Username changed to ") + changedName;
+        a.ui.messageColor = Color{150, 255, 150, 255};
+        a.ui.messageUntil = runtime + 3.5;
     }
-    onlineF = Fortschritt{};
-    std::string verlorenGrund;
-    if (kontoClient.nehmeSitzungVerloren(&verlorenGrund)) {
-        a.wechselZuOffline();
-        a.ui.meldung = Tw(verlorenGrund);
-        a.ui.meldungFarbe = Color{255, 190, 110, 255};
-        a.ui.meldungBis = laufzeit + 6.0;
+    onlineP = Progress{};
+    std::string lostReason;
+    if (accountClient.consumeSessionLost(&lostReason)) {
+        a.switchToOffline();
+        a.ui.message = Tw(lostReason);
+        a.ui.messageColor = Color{255, 190, 110, 255};
+        a.ui.messageUntil = runtime + 6.0;
     }
-    const KontoClient::TicketErgebnis ticketRes = kontoClient.nehmeTicketErgebnis();
-    if (ticketRes.bereit) {
-        if (ticketRes.erfolg) {
-            const Loadout lo = wirksamesLoadout(a.spielerLoadout, *a.werte, a.sperre);
-            const std::uint16_t zielPort =
-                ticketRes.udpPort > 0 ? ticketRes.udpPort : static_cast<std::uint16_t>(a.einstellungen.koopPort);
-            a.koop->verbinde(a.einstellungen.koopServer, zielPort, kontoClient.benutzerName(), lo, ticketRes.ticket);
+    const AccountClient::TicketResult ticketRes = accountClient.consumeTicketResult();
+    if (ticketRes.ready) {
+        if (ticketRes.success) {
+            const Loadout lo = effectiveLoadout(a.playerLoadout, *a.values, a.lock);
+            const std::uint16_t targetPort =
+                ticketRes.udpPort > 0 ? ticketRes.udpPort : static_cast<std::uint16_t>(a.settings.coopPort);
+            a.coop->connect(a.settings.coopServer, targetPort, accountClient.username(), lo, ticketRes.ticket);
         } else {
-            a.online.soloStartet = false;
-            a.ui.meldung = Tw(ticketRes.fehler);
-            a.ui.meldungFarbe = Color{255, 140, 130, 255};
-            a.ui.meldungBis = laufzeit + 6.0;
+            a.online.soloStarting = false;
+            a.ui.message = Tw(ticketRes.error);
+            a.ui.messageColor = Color{255, 140, 130, 255};
+            a.ui.messageUntil = runtime + 6.0;
         }
     }
 }
 
-// Koop-Netzwerk eines Bildes (M6-Einschub): Fortschritt vom Server, Rundenstart, Mitspieler, Lobby, Trennung.
-void aktualisiereKoopNetz(AppZustand& a, double laufzeit) {
-    KoopClient& koop = *a.koop;
-    koop.aktualisiereNetz(koop.imSpiel() ? a.welt.get() : nullptr, laufzeit);
-    PaketFortschrittSync fs;
-    while (koop.nehmeFortschrittSync(fs)) {
-        Fortschritt& serverStand = a.online.netzFortschritt;
-        serverStand = Fortschritt{};
-        if (fortschrittAusText(fs.fortschrittText, &serverStand, nullptr)) {
-            a.fortschritt = std::move(serverStand);
-            if (a.online.aktiv && !koop.imSpiel()) a.rundenStart = a.fortschritt;
+// Co-op networking per frame: progress from server, round start, teammates, lobby, disconnect.
+void updateCoopNetwork(AppState& a, double runtime) {
+    CoopClient& coop = *a.coop;
+    coop.updateNetwork(coop.isInGame() ? a.world.get() : nullptr, runtime);
+    PacketProgressSync ps;
+    while (coop.consumeProgressSync(ps)) {
+        Progress& serverState = a.online.netProgress;
+        serverState = Progress{};
+        if (progressFromText(ps.progressText, &serverState, nullptr)) {
+            a.progress = std::move(serverState);
+            if (a.online.active && !coop.isInGame()) a.roundStart = a.progress;
         }
-        for (const std::string& txt : fs.meldungen) {
-            a.rundenMeldungen.push_back(txt);
-            const bool istTrophaee = txt.find("Trophäe") != std::string::npos || txt.find("Trophaee") != std::string::npos;
-            const bool istLevel = txt.find("Level ") != std::string::npos;
-            const bool istTarn = txt.find("Tarnmuster") != std::string::npos;
-            // Spieler-Profil: „Skin/Accessoire/Profilbild/Banner „…“ freigeschaltet“ (core/progress_profile.cpp).
-            const bool istProfil = txt.rfind("Skin „", 0) == 0 || txt.rfind("Accessoire „", 0) == 0 ||
-                                   txt.rfind("Profilbild „", 0) == 0 || txt.rfind("Banner „", 0) == 0;
-            const FortschrittsMeldung::Art art =
-                istProfil ? FortschrittsMeldung::Art::Profil
-                : istTrophaee ? FortschrittsMeldung::Art::Trophaee
-                              : (istLevel ? FortschrittsMeldung::Art::SpielerLevel
-                                          : (istTarn ? FortschrittsMeldung::Art::Tarnmuster
-                                                     : FortschrittsMeldung::Art::Aufgabe));
-            a.ui.einblendungen.push_back({Tw(txt), farbeFuer(art), laufzeit});
-            if (a.tonAn) {
-                const Klang k = istLevel ? Klang::LevelAufstieg : Klang::Medaille;
-                a.ton->spiele(k, nullptr, istLevel ? 0.90f : 0.85f);
+        for (const std::string& txt : ps.messages) {
+            a.roundMessages.push_back(txt);
+            const bool isTrophy = txt.find("Trophy") != std::string::npos || txt.find("Trophäe") != std::string::npos;
+            const bool isLevel = txt.find("Level ") != std::string::npos;
+            const bool isCamo = txt.find("Camo") != std::string::npos || txt.find("Tarnmuster") != std::string::npos;
+            const bool isProfile = txt.rfind("Skin ", 0) == 0 || txt.rfind("Accessory ", 0) == 0 ||
+                                   txt.rfind("Profile picture ", 0) == 0 || txt.rfind("Banner ", 0) == 0;
+            const ProgressNotice::Kind kind =
+                isProfile ? ProgressNotice::Kind::Profile
+                : isTrophy ? ProgressNotice::Kind::Trophy
+                           : (isLevel ? ProgressNotice::Kind::PlayerLevel
+                                      : (isCamo ? ProgressNotice::Kind::Camo
+                                                : ProgressNotice::Kind::Challenge));
+            a.ui.toasts.push_back({Tw(txt), colorFor(kind), runtime});
+            if (a.audioOn) {
+                const SoundId s = isLevel ? SoundId::LevelUp : SoundId::Medal;
+                a.audio->play(s, nullptr, isLevel ? 0.90f : 0.85f);
             }
         }
-        if (fs.rundeBeendet) a.rundeGebucht = true;
+        if (ps.roundEnded) a.roundCommitted = true;
     }
-    if (koop.nehmeRundeGestartet()) {
-        a.online.soloStartet = false;
-        a.online.soloPauseGesendet = false;
-        a.szene = Szene::Wellen;
-        a.szenenName = nameVon(*a.szene);
-        const Fortschritt* koopSperre = koop.allesFrei() ? nullptr : a.sperre;
-        const Loadout rundenLoadout = wirksamesLoadout(a.spielerLoadout, *a.werte, koopSperre);
-        waechterPhase("koop_welt_laden");
-        setzeWaechterLadeModus(true);
-        a.welt = std::make_unique<Welt>(Szene::Wellen, koop.rundenSaat(), a.werte, rundenLoadout);
-        setzeWaechterLadeModus(false);
-        if (a.welt->spiel()) {
-            a.welt->spiel()->setzeSchadenszahlen(a.einstellungen.schadenszahlen);
-            a.welt->spiel()->setzeHardcore(koop.hardcore());
+    if (coop.consumeRoundStarted()) {
+        a.online.soloStarting = false;
+        a.online.soloPauseSent = false;
+        a.scene = Scene::Waves;
+        a.sceneName = nameOf(*a.scene);
+        const Progress* coopLock = coop.allUnlocked() ? nullptr : a.lock;
+        const Loadout roundLoadout = effectiveLoadout(a.playerLoadout, *a.values, coopLock);
+        watchdogPhase("coop_world_load");
+        setWatchdogLoadingMode(true);
+        a.world = std::make_unique<World>(Scene::Waves, coop.roundSeed(), a.values, roundLoadout);
+        setWatchdogLoadingMode(false);
+        if (a.world->game()) {
+            a.world->game()->setDamageNumbers(a.settings.damageNumbers);
+            a.world->game()->setHardcore(coop.isHardcore());
         }
-        const bool hatErstenSnap = koop.wendeErstenSnapshotSofortAn(*a.welt);
-        a.umschalt.leere();
-        a.wb.loadout = rundenLoadout;
-        a.vorher = a.welt->zustand();
-        a.effekte->zuruecksetzen(koop.rundenSaat());
-        a.tonTakt.letzterCountdownSek = 0;
-        a.tonTakt.letzterCountdownWelle = -1;
-        a.tonTakt.vexStimmeSperre = VexStimmeTaktSperre{};
-        a.tonTakt.vexUntertitelLinie = 0;
-        a.tonTakt.vexUntertitelStart = -100.0;
-        a.tonTakt.vexUntertitelDauer = 0.0f;
-        a.tonTakt.vexUntertitelLetzterTakt = -1.0;
-        if (a.fortschrittAn && !koop.allesFrei() && !koop.mitKonto()) aktualisiereAufgaben(a.fortschritt, *a.werte, a.heute());
-        a.rundenStart = a.fortschritt;
-        a.rundenMeldungen.clear();
-        a.rundeGebucht = false;
-        a.fortschrittPhase = a.welt->zustand().spiel.wellen.phase;
-        a.liveGier = a.welt->zustand().spiel.spieler.gier;
-        a.liveNeigung = a.welt->zustand().spiel.spieler.neigung;
-        a.ui.koopVerbindenOffen = false;
-        a.ui.auswertungOffen = false;
-        a.wb.offen = false;
-        a.ui.menueOffen = false;
-        a.ui.fortschrittOffen = false;
-        a.ui.klangprobeOffen = false;
-        a.online.kontoOffen = false;
-        a.ui.imHauptmenue = false;
-        a.ui.pauseOffen = false;
-        a.ui.sandkastenMenueOffen = false;
-        a.mausSperrBilder = 3;
-        a.taktGeber.zuruecksetzen();
-        a.tastenGemerkt = 0;
-        a.clickWinkelGemerkt = false;
-        const int startWelle = a.welt->zustand().spiel.wellen.welle;
-        a.ui.meldung = koop.istSolo()
+        const bool hasFirstSnap = coop.applyFirstSnapshotImmediately(*a.world);
+        a.toggle.clear();
+        a.wb.loadout = roundLoadout;
+        a.prev = a.world->state();
+        a.effects->reset(coop.roundSeed());
+        a.audioTick.lastCountdownSec = 0;
+        a.audioTick.lastCountdownWave = -1;
+        a.audioTick.vexVoiceCooldown = VexVoiceTickCooldown{};
+        a.audioTick.vexSubtitleLine = 0;
+        a.audioTick.vexSubtitleStart = -100.0;
+        a.audioTick.vexSubtitleDuration = 0.0f;
+        a.audioTick.vexSubtitleLastTick = -1.0;
+        if (a.progressOn && !coop.allUnlocked() && !coop.withAccount()) refreshChallenges(a.progress, *a.values, a.today());
+        a.roundStart = a.progress;
+        a.roundMessages.clear();
+        a.roundCommitted = false;
+        a.progressPhase = a.world->state().game.waves.phase;
+        a.liveYaw = a.world->state().game.player.yaw;
+        a.livePitch = a.world->state().game.player.pitch;
+        a.ui.coopConnectOpen = false;
+        a.ui.resultsOpen = false;
+        a.wb.open = false;
+        a.ui.settingsOpen = false;
+        a.ui.progressOpen = false;
+        a.ui.soundTestOpen = false;
+        a.online.accountOpen = false;
+        a.ui.inMainMenu = false;
+        a.ui.pauseOpen = false;
+        a.ui.sandboxMenuOpen = false;
+        a.mouseLockFrames = 3;
+        a.tickClock.reset();
+        a.keysRemembered = 0;
+        a.clickAnglesRemembered = false;
+        const int startWave = a.world->state().game.waves.wave;
+        a.ui.message = coop.isSolo()
                            ? Tw("Online Solo started (progress is saved on the server)")
-                           : ((hatErstenSnap && startWelle >= 1)
+                           : ((hasFirstSnap && startWave >= 1)
                                   ? Tf("coop.joined_a_running_match_wave", "Joined a running match (Wave {0})",
-                                       {std::to_string(startWelle)})
-                                  : std::string(koop.allesFrei() ? Tw("Co-op match started (everything unlocked)")
-                                                                 : Tw("Co-op match started")));
-        a.ui.meldungFarbe = Color{130, 225, 255, 255};
-        a.ui.meldungBis = laufzeit + 3.0;
-        a.protokoll.zeile("%s-Runde gestartet (Platz %d, Saat %llu)", koop.istSolo() ? "Online-Solo" : "Koop",
-                          koop.eigenerPlatz(), static_cast<unsigned long long>(koop.rundenSaat()));
+                                       {std::to_string(startWave)})
+                                  : std::string(coop.allUnlocked() ? Tw("Co-op match started (everything unlocked)")
+                                                                   : Tw("Co-op match started")));
+        a.ui.messageColor = Color{130, 225, 255, 255};
+        a.ui.messageUntil = runtime + 3.0;
+        a.log.line("%s round started (slot %d, seed %llu)", coop.isSolo() ? "Online-Solo" : "Co-op",
+                   coop.ownSlot(), static_cast<unsigned long long>(coop.roundSeed()));
     }
-    if (koop.imSpiel() && !koop.istSolo()) {
-        KoopClient::MitspielerWechsel mw;
-        while (koop.nehmeMitspielerWechsel(mw)) {
-            a.ui.meldung = mw.beigetreten
-                               ? Tf("coop.joined_the_match", "{0} joined the match", {mw.name})
-                               : Tf("coop.left_the_match", "{0} left the match", {mw.name});
-            a.ui.meldungFarbe = mw.beigetreten ? Color{130, 235, 175, 255} : Color{255, 200, 120, 255};
-            a.ui.meldungBis = laufzeit + 3.5;
+    if (coop.isInGame() && !coop.isSolo()) {
+        CoopClient::TeammateChange tc;
+        while (coop.consumeTeammateChange(tc)) {
+            a.ui.message = tc.joined
+                               ? Tf("coop.joined_the_match", "{0} joined the match", {tc.name})
+                               : Tf("coop.left_the_match", "{0} left the match", {tc.name});
+            a.ui.messageColor = tc.joined ? Color{130, 235, 175, 255} : Color{255, 200, 120, 255};
+            a.ui.messageUntil = runtime + 3.5;
         }
     }
-    if (koop.nehmeZurueckInLobby()) {
-        if (!koop.allesFrei() && !koop.mitKonto()) a.beendeRunde("Koop-Rundenende");
-        if (a.online.aktiv) a.kontoClient->ladeProfilNeu();
-        a.ui.auswertungOffen = false;
-        a.wb.offen = false;
-        a.protokoll.zeile("Zurück in der Koop-Lobby");
+    if (coop.consumeReturnedToLobby()) {
+        if (!coop.allUnlocked() && !coop.withAccount()) a.finishRound("Co-op round end");
+        if (a.online.active) a.accountClient->reloadProfile();
+        a.ui.resultsOpen = false;
+        a.wb.open = false;
+        a.log.line("Returned to co-op lobby");
     }
-    if (koop.nehmeVerbindungVerloren()) {
-        const bool warSolo = koop.istSolo() || a.online.soloStartet;
-        a.online.soloStartet = false;
-        a.online.soloPauseGesendet = false;
-        if (!koop.allesFrei() && !koop.mitKonto()) a.beendeRunde("Koop getrennt");
-        if (a.online.aktiv) a.kontoClient->ladeProfilNeu();
-        a.ui.koopVerbindenOffen = !warSolo;
-        a.ui.auswertungOffen = false;
-        a.wb.offen = false;
-        a.ui.pauseOffen = false;
-        a.ui.sandkastenMenueOffen = false;
-        if (warSolo && !koop.fehler().empty()) {
-            a.ui.meldung = Tw(koop.fehler());
-            a.ui.meldungFarbe = Color{255, 140, 130, 255};
-            a.ui.meldungBis = laufzeit + 6.0;
+    if (coop.consumeConnectionLost()) {
+        const bool wasSolo = coop.isSolo() || a.online.soloStarting;
+        a.online.soloStarting = false;
+        a.online.soloPauseSent = false;
+        if (!coop.allUnlocked() && !coop.withAccount()) a.finishRound("Co-op disconnected");
+        if (a.online.active) a.accountClient->reloadProfile();
+        a.ui.coopConnectOpen = !wasSolo;
+        a.ui.resultsOpen = false;
+        a.wb.open = false;
+        a.ui.pauseOpen = false;
+        a.ui.sandboxMenuOpen = false;
+        if (wasSolo && !coop.error().empty()) {
+            a.ui.message = Tw(coop.error());
+            a.ui.messageColor = Color{255, 140, 130, 255};
+            a.ui.messageUntil = runtime + 6.0;
         }
-        if (a.o.hauptmenue && !a.ui.imHauptmenue) a.szenenWechsel = 4; // zurück ins Hauptmenü
-        a.protokoll.zeile("Server-Verbindung beendet: %s", koop.fehler().c_str());
+        if (a.o.mainMenu && !a.ui.inMainMenu) a.sceneSwitch = 4; // back to main menu
+        a.log.line("Server connection closed: %s", coop.error().c_str());
     }
 }
 
-} // namespace milly::haupt_intern
+} // namespace milly::main_internal

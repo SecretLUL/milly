@@ -1,14 +1,11 @@
-// Effekte (M5a): Einschusslöcher, Staub, Brocken, Funken, Splitter, Hülsen und Treffer auf Gegnern.
+// Visual effects: bullet holes, dust, debris, sparks, casings, and enemy hit impacts.
 //
-// Reiner Schmuck der Darstellung: Der Spielkern meldet nur Ereignisse (Einschlag mit Fläche und
-// Flugrichtung, Schuss, Pumpen); alles Weitere entsteht hier. Ein Effekt kann den Spielablauf
-// deshalb nie verändern, und der Server (M6) rechnet davon nichts.
+// Purely cosmetic: the core simulation only emits events (impact with surface & direction, shot, pump);
+// everything else is generated here. An effect can never alter gameplay, and the server computes none of it.
 //
-// Abspielen bleibt pixelgleich (PLAN.md, „Festlegungen für M5“): Neue Effekte entstehen nur nach
-// jedem Takt aus dessen Ereignissen, mit einer eigenen Zufallsfolge (getrennt von der des Spielkerns).
-// Wo ein Teilchen gerade ist, wird beim Zeichnen aus seiner Startzeit ausgerechnet (geschlossene
-// Formel, ohne Uhr und ohne Bildrate). Dasselbe Bild zum selben Takt sieht deshalb immer gleich aus,
-// egal ob in Echtzeit oder im Schnelldurchlauf gespielt wurde.
+// Playback remains pixel-identical: new effects are spawned only after each tick from its events,
+// using a dedicated RNG stream (separate from the core simulation). Particle positions are computed
+// analytically from their start time (closed-form formula, no wall clock or frame rate dependency).
 #pragma once
 
 #include "client/audio.h"
@@ -21,293 +18,259 @@
 
 namespace milly {
 
-class Welt;
-struct Einstellungen;
-struct Ereignis;
+class World;
+struct Settings;
+struct Event;
 
-// Startwerte (Regel 4, PLAN.md „Festlegungen für M5“, Mengen).
-inline constexpr int EFFEKT_MAX_LOECHER = 300;   // so viele Einschusslöcher gleichzeitig; die ältesten verblassen
-inline constexpr float HUELSE_LIEGT = 8.0f;      // so lange bleiben Hülsen liegen (Sekunden)
-inline constexpr int EFFEKT_MAX_HUELSEN = 160;
-inline constexpr int EFFEKT_MAX_TEILCHEN = 2000;
-inline constexpr float MAGAZIN_LIEGT = 15.0f;    // so lange bleiben leere Magazine liegen (M5a)
-inline constexpr int EFFEKT_MAX_MAGAZINE = 24;
-// M5a, Schritt 5: weiche Teilchen (Feuer, Rauch, Staub) und Brandflecken.
-inline constexpr int EFFEKT_MAX_FEUER = 1500;    // kurzlebig: Feuer, Staub, Rauchfahnen
-inline constexpr int EFFEKT_MAX_RAUCH = 400;     // langlebiger Rauch (eigene Grenze, damit Funken ihn nicht verdrängen)
-inline constexpr float BRANDFLECK_LIEGT = 45.0f; // so lange bleibt ein Brandfleck am Boden (Sekunden)
-inline constexpr int EFFEKT_MAX_BRANDFLECKEN = 24;
-inline constexpr float NACHBRENNEN = 3.0f;       // so lange brennt ein Körper nach, wenn der Gegner brennend starb
-// M5e (Ammar, 24.11.2026: „etwas mehr Gore“): Blutflecken an Boden und Wand bleiben so lange liegen wie die Körper.
-inline constexpr float BLUT_LIEGT = 30.0f;
-inline constexpr int EFFEKT_MAX_BLUTFLECKEN = 260;
-inline constexpr float XP_KETTE = 2.0f;          // M5a, Schritt 6: so lange zählt die XP-Liste unter dem Fadenkreuz zusammen
+// Default limits.
+inline constexpr int EFFECT_MAX_HOLES = 300;        // simultaneous bullet holes; oldest fade out
+inline constexpr float CASING_LIFETIME = 8.0f;      // how long casings stay on the ground (seconds)
+inline constexpr int EFFECT_MAX_CASINGS = 160;
+inline constexpr int EFFECT_MAX_PARTICLES = 2000;
+inline constexpr float MAG_LIFETIME = 15.0f;        // how long dropped empty magazines stay (seconds)
+inline constexpr int EFFECT_MAX_MAGS = 24;
+// Soft particles (fire, smoke, dust) and scorch marks.
+inline constexpr int EFFECT_MAX_FIRE = 1500;        // short-lived: fire, dust, smoke trails
+inline constexpr int EFFECT_MAX_SMOKE = 400;        // long-lived smoke (separate cap so sparks don't evict it)
+inline constexpr float SCORCH_LIFETIME = 45.0f;     // how long a scorch mark stays on the ground (seconds)
+inline constexpr int EFFECT_MAX_SCORCHES = 24;
+inline constexpr float AFTERBURN_DURATION = 3.0f;   // how long a corpse burns if the enemy died on fire
+// Blood decals on floor and walls stay as long as corpses.
+inline constexpr float BLOOD_LIFETIME = 30.0f;
+inline constexpr int EFFECT_MAX_BLOOD = 260;
+inline constexpr float XP_CHAIN_WINDOW = 2.0f;      // how long the XP chain under the crosshair accumulates
 
-// Ein Klang, den ein Effekt auslöst (Hülse fällt auf den Boden, Kugel trifft Metall).
-struct EffektKlang {
-    Klang klang = Klang::MetallKlang;
-    Vec3 ort;
-    float lautstaerke = 1.0f;
-    float tonhoehe = 1.0f;
-    float verzoegerung = 0.0f; // Sekunden nach dem Beginn des Takts
+// A sound triggered by an effect (casing hits floor, bullet hits metal).
+struct EffectSound {
+    SoundId sound = SoundId::MetalStep;
+    Vec3 pos;
+    float volume = 1.0f;
+    float pitch = 1.0f;
+    float delay = 0.0f; // seconds after tick start
 };
 
-// Woraus eine Fläche ist: bestimmt Loch, Teilchen und Klang.
-enum class Flaeche : std::uint8_t { Beton, Metall, Holz, Ziel };
-Flaeche flaecheVon(BlockArt art);
+// Surface material: determines decal, particles, and sound.
+enum class SurfaceKind : std::uint8_t { Concrete, Metal, Wood, Target };
+SurfaceKind surfaceOf(BlockKind kind);
 
-class Effekte {
+class Effects {
 public:
-    // Alles weg (neue Runde, neue Szene). saat: Anfang der eigenen Zufallsfolge.
-    void zuruecksetzen(std::uint64_t saat);
+    // Clears everything (new round, new scene). seed: start of dedicated RNG stream.
+    void reset(std::uint64_t seed);
 
-    // Nach jedem Takt aufrufen (auch ohne Ton und ohne Bild): macht aus den Ereignissen des Takts
-    // neue Effekte und räumt abgelaufene weg. eigenerPlatz >= 0 im Koop (sonst -1 im Solo).
-    void verarbeite(const Welt& welt, const Einstellungen& einstellungen, float seitenverhaeltnis, int eigenerPlatz = -1);
+    // Call after each tick (even without audio/video): spawns new effects from tick events
+    // and removes expired ones. ownSlot >= 0 in co-op (otherwise -1 in solo).
+    void process(const World& world, const Settings& settings, float aspectRatio, int ownSlot = -1);
 
-    // Klänge, die im zuletzt verarbeiteten Takt entstanden sind.
-    const std::vector<EffektKlang>& klaenge() const { return klaenge_; }
+    // Sounds spawned during the most recently processed tick.
+    const std::vector<EffectSound>& sounds() const { return sounds_; }
 
-    // Hängt alle sichtbaren Effekte als Quader an. zeit: Sekunden seit Beginn der Runde
-    // (Takt mal Taktdauer, zwischen zwei Takten weich aufgefüllt).
-    // fliegendeHuelsen = false: Hülsen vor ihrem ersten Aufprall weglassen. Gilt, solange man durch
-    // ein Zielfernrohr schaut: Die Welt ist dann vergrößert, und eine Hülse direkt vor dem Auge
-    // würde riesig durchs Bild fliegen (durch eine echte Optik sieht man sie nicht).
-    void zeichne(double zeit, std::vector<Instanz>& instanzen, bool fliegendeHuelsen = true) const;
-    // Weiche Teilchen (M5a, Schritt 5): Feuer, Rauch, Staub, Brandflecken.
-    // durchOptik: Rauch aus dem eigenen Lauf weglassen (wie fliegende Hülsen). waermebild: nur, was leuchtet.
-    void zeichneWeich(double zeit, std::vector<WeichesTeilchen>& weich, bool durchOptik, bool waermebild) const;
+    // Appends all visible hard-geometry effects as instances. time: seconds since round start.
+    // flyingCasings = false: omit casings before their first bounce (used while looking through
+    // a scope, where a casing right in front of the eye would appear huge).
+    void draw(double time, std::vector<Instance>& instances, bool flyingCasings = true) const;
+    // Soft particles: fire, smoke, dust, scorch marks.
+    // throughOptic: omit own barrel smoke. thermal: only emissive particles.
+    void drawSoft(double time, std::vector<SoftParticle>& soft, bool throughOptic, bool thermal) const;
 
-    // Kamera-Wackeln nach Explosionen (M5a, Schritt 5), in Bogenmaß, je nach Entfernung beim Knall.
-    // Nur fürs Bild: Wohin du zielst, ändert sich nicht. Hängt nur von der Zeit ab (geschlossene Formel).
-    void wackeln(double zeit, float* gier, float* neigung, float* rolle) const;
-    // Rucke (M5a, Schritt 6): bei einem Kopfschuss-Kill und wenn du getroffen wirst. Nur Kippen (Rolle, Bogenmaß)
-    // und Sichtfeld (Faktor um 1): Die Bildmitte bleibt dort, wohin du zielst.
-    void ruck(double zeit, float* rolle, float* sichtfeldFaktor) const;
-    // Kurze Lichtblitze von Mündungsfeuer und Explosionen (M5b, Entscheidung 10): füllt bis zu MAX_LICHTER
-    // der stärksten aktiven Lichter in ziel (rein deterministisch aus der Taktzeit).
-    void lichter(double zeit, BildEffekte& ziel, Vec3 kameraOrt) const;
+    // Camera shake after explosions, in radians, scaled by distance at detonation.
+    void shake(double time, float* yaw, float* pitch, float* roll) const;
+    // Camera kick on headshot kill and taking damage. Only roll (radians) and FOV factor around 1.
+    void kick(double time, float* roll, float* fovFactor) const;
+    // Brief light flashes from muzzle flash and explosions: fills up to MAX_LIGHTS strongest active lights.
+    void lights(double time, FrameEffects& target, Vec3 cameraPos) const;
 
-    // Für die Anzeige (M5a, Schritt 6), pro Takt aus dem Zustand gerechnet:
-    // XP der laufenden Kette (zählt zusammen, solange höchstens XP_KETTE Sekunden zwischen zwei Einträgen liegen)
-    // und wann zuletzt etwas dazukam; wann zuletzt eine Platte zerbrochen ist.
-    int xpKette() const { return xpKette_; }
-    double xpKetteZuletzt() const { return xpKetteZuletzt_; }
-    double plattenBruch() const { return plattenBruch_; }
+    // For HUD, computed per tick from state:
+    int xpChain() const { return xpChain_; }
+    double xpChainLast() const { return xpChainLast_; }
+    double plateBreakTime() const { return plateBreakTime_; }
 
-    int loecher() const { return static_cast<int>(loecher_.size()); }
-    int teilchen() const { return static_cast<int>(teilchen_.size()); }
-    int huelsen() const { return static_cast<int>(huelsen_.size()); }
-    int magazine() const { return static_cast<int>(magazine_.size()); }
-    int schwaden() const { return static_cast<int>(feuer_.size() + rauch_.size()); }
-    int brandflecken() const { return static_cast<int>(flecken_.size()); }
+    int holes() const { return static_cast<int>(holes_.size()); }
+    int particles() const { return static_cast<int>(particles_.size()); }
+    int casings() const { return static_cast<int>(casings_.size()); }
+    int magazines() const { return static_cast<int>(magazines_.size()); }
+    int plumes() const { return static_cast<int>(fire_.size() + smoke_.size()); }
+    int scorches() const { return static_cast<int>(scorches_.size()); }
 
-    struct Loch {
-        double start = 0.0, weg = -1.0; // weg >= 0: verblasst ab dieser Zeit
-        Mat4 basis;                     // Ort auf der Fläche und Lage (z = Normale), ohne Größe
-        float groesse = 0.05f, kern = 0.4f, drehung = 0.0f;
-        float ring[3] = {0, 0, 0}, mitte[3] = {0, 0, 0}; // lineare Farben
+    struct BulletHole {
+        double start = 0.0, fadeAt = -1.0; // fadeAt >= 0: fades out from this time
+        Mat4 basis;                        // position on surface and orientation (z = normal), unit scale
+        float size = 0.05f, core = 0.4f, rotation = 0.0f;
+        float ring[3] = {0, 0, 0}, center[3] = {0, 0, 0}; // linear colors
     };
-    struct Teilchen {
+    struct Particle {
         double start = 0.0;
-        float dauer = 0.5f;
-        Vec3 ort, tempo;
-        float bremse = 0.0f;   // Luftwiderstand (1/s)
-        float schwere = 9.81f; // nach unten (negativ: steigt auf)
-        float bodenY = -1.0e6f;
-        Vec3 form{0.02f, 0.02f, 0.02f};
-        float farbe[3] = {1, 1, 1};
-        InstanzArt art = InstanzArt::Normal;
-        std::uint8_t verlauf = 0; // 0 Brocken (schrumpft am Ende), 1 Staub (wächst, dann weg), 2 Funke (Strich), 3 Blitz
-        float dreh = 0.0f, drehTempo = 0.0f;
+        float duration = 0.5f;
+        Vec3 pos, vel;
+        float drag = 0.0f;    // air resistance (1/s)
+        float gravity = 9.81f; // downward (negative: rises)
+        float floorY = -1.0e6f;
+        Vec3 shape{0.02f, 0.02f, 0.02f};
+        float color[3] = {1, 1, 1};
+        InstanceKind kind = InstanceKind::Normal;
+        std::uint8_t style = 0; // 0 debris (shrinks at end), 1 dust (grows, then gone), 2 spark (streak), 3 flash
+        float spin = 0.0f, spinSpeed = 0.0f;
     };
-    struct Huelse {
+    struct Casing {
         double start = 0.0;
-        int typ = 0;            // 0 Gewehr, 1 Pistole und MP (9 mm), 2 Schrot, 3 Sniper
-        Vec3 p[4], v[3];        // Ort zu Beginn jedes Abschnitts (Flug, Aufprall 1, Aufprall 2, liegt) und Tempo danach
+        int type = 0;          // 0 rifle, 1 pistol/SMG (9mm), 2 shotgun, 3 sniper
+        Vec3 p[4], v[3];       // position at start of each segment (flight, bounce 1, bounce 2, rest) and velocity after
         float t[4] = {0, 0, 0, 0};
-        bool landet = false;
-        float gier = 0.0f, gierTempo = 0.0f, rollTempo = 0.0f;
-        float tonhoehe = 1.0f;  // Klang beim Aufprall
+        bool landed = false;
+        float yaw = 0.0f, yawSpeed = 0.0f, rollSpeed = 0.0f;
+        float pitch = 1.0f;    // sound pitch on impact
     };
 
-    // Ein leeres Magazin, das beim Nachladen herausfällt (M5a): fällt, prallt einmal auf und bleibt liegen.
-    struct Magazin {
+    // An empty magazine dropped on reload: falls, bounces once, and comes to rest.
+    struct DroppedMag {
         double start = 0.0;
-        int typ = 0;           // 0 Gewehr, 1 MP, 2 Pistole, 3 Sniper
-        Vec3 p0, v0;           // Start
-        float tLande = 0.0f;   // erster Aufprall
-        Vec3 p1, v1;           // danach (ein kleiner Hüpfer)
-        float tLiegt = 0.0f;   // ab hier liegt es
+        int type = 0;          // 0 rifle, 1 SMG, 2 pistol, 3 sniper
+        Vec3 p0, v0;
+        float tLand = 0.0f;
+        Vec3 p1, v1;
+        float tRest = 0.0f;
         Vec3 p2;
-        bool landet = false;
-        float gier = 0.0f, kippTempo = 0.0f;
+        bool landed = false;
+        float yaw = 0.0f, tiltSpeed = 0.0f;
     };
 
-    // Ein weiches Teilchen der Effekte (M5a, Schritt 5): Feuer, Rauch, Staub, Brandfleck.
-    // Wo es ist und wie groß, folgt aus der Zeit seit dem Start (geschlossene Formel, wie bei den Teilchen).
-    struct Schwaden {
+    // A soft particle: fire, smoke, dust, scorch mark.
+    struct Plume {
         double start = 0.0;
-        float dauer = 1.0f;
-        Vec3 ort, tempo;
-        float bremse = 0.0f;       // Luftwiderstand (1/s)
-        float auftrieb = 0.0f;     // nach oben (m/s²); negativ: fällt
-        float bodenY = -1.0e6f;
-        float r0 = 0.1f, r1 = 0.3f; // Radius am Anfang und am Ende
-        float wachsen = 2.0f;      // wie schnell r0 -> r1 geht (größer: schneller am Anfang)
-        Vec3 form{1.0f, 1.0f, 1.0f}; // Streckung (z. B. Flammen höher als breit)
-        float farbe0[3] = {1, 1, 1}, farbe1[3] = {1, 1, 1}; // linear, am Anfang und am Ende
-        float farbWechsel = 1.0f;  // wie schnell farbe0 -> farbe1 geht (1 = gleichmäßig)
-        float deckung = 1.0f;      // wie dicht durch die Mitte (1 = 63 % verdeckt, 3 = 95 %)
-        float leuchten0 = 0.0f, leuchten1 = 0.0f;
-        float aufhellen = 0.0f;    // Feuer: hellt nur auf
-        float rauschen = 0.5f;
-        float saat = 0.0f;
-        float einblenden = 0.04f;  // Anteil der Lebenszeit am Anfang, in dem es dichter wird
-        float ausblenden = 0.5f;   // ... am Ende, in dem es dünner wird
-        float dreh = 0.0f, drehTempo = 0.0f; // um die Hochachse
-        bool ausDemLauf = false;   // Rauch aus dem eigenen Lauf: durchs Zielfernrohr nicht zeichnen
+        float duration = 1.0f;
+        Vec3 pos, vel;
+        float drag = 0.0f;        // air resistance (1/s)
+        float buoyancy = 0.0f;    // upward (m/s^2); negative: falls
+        float floorY = -1.0e6f;
+        float r0 = 0.1f, r1 = 0.3f;
+        float growth = 2.0f;      // how fast r0 -> r1 progresses
+        Vec3 shape{1.0f, 1.0f, 1.0f};
+        float color0[3] = {1, 1, 1}, color1[3] = {1, 1, 1}; // linear, start and end
+        float colorShift = 1.0f;
+        float density = 1.0f;
+        float emissive0 = 0.0f, emissive1 = 0.0f;
+        float additive = 0.0f;    // fire: additive brightening
+        float noise = 0.5f;
+        float seed = 0.0f;
+        float fadeIn = 0.04f;
+        float fadeOut = 0.5f;
+        float spin = 0.0f, spinSpeed = 0.0f;
+        bool fromBarrel = false;  // own barrel smoke: omit when looking through scope
     };
 
-    // Ein Blutfleck auf dem Boden oder an einer Wand (M5e): flach, eckig, wird beim Trocknen dunkler.
-    struct Blutfleck {
-        double start = 0.0;     // kann etwas in der Zukunft liegen (der Spritzer ist noch unterwegs)
-        Mat4 basis;             // Ort auf der Fläche und Lage (z = Normale), ohne Größe
-        float breite = 0.1f, laenge = 0.1f; // in der Fläche
-        float drehung = 0.0f;
-        float hoehe = 0.002f;   // Abstand zur Fläche (jeder Fleck etwas anders, damit nichts flimmert)
-        float wachsen = 0.08f;  // Sekunden, bis er ganz da ist
-        bool stern = true;      // aus zwei verdrehten Rechtecken (false: ein einzelner Tropfen)
+    // A blood decal on floor or wall: flat, angular, darkens as it dries.
+    struct BloodDecal {
+        double start = 0.0;     // may be slightly in the future (splatter still in flight)
+        Mat4 basis;
+        float width = 0.1f, length = 0.1f;
+        float rotation = 0.0f;
+        float height = 0.002f;  // offset from surface (varied per decal to prevent z-fighting)
+        float growTime = 0.08f; // seconds until fully spread
+        bool star = true;       // two crossed rectangles (false: single drop)
     };
 
-    // Ein Ruck (M5a, Schritt 6): kurzes Kippen und ein Stoß im Sichtfeld.
-    struct Ruck {
+    // A camera kick: brief roll and FOV pulse.
+    struct CameraKick {
         double start = 0.0;
-        float dauer = 0.25f;
-        float rolle = 0.0f;     // Bogenmaß, größter Ausschlag
-        float sichtfeld = 0.0f; // Anteil, z. B. -0,05 = 5 % enger (heranzoomen)
+        float duration = 0.25f;
+        float roll = 0.0f; // radians, peak deflection
+        float fov = 0.0f;  // fraction, e.g. -0.05 = 5% narrower (zoom in)
     };
 
-    // Ein Kamera-Stoß nach einer Explosion (M5a, Schritt 5).
-    struct Stoss {
+    // A camera shake after an explosion.
+    struct CameraShake {
         double start = 0.0;
-        float staerke = 0.0f; // 0..1, je nach Entfernung
+        float strength = 0.0f; // 0..1, based on distance
         float phase[3] = {0, 0, 0};
     };
 
-    // Ein kurzer Lichtblitz (M5b, Entscheidung 10: Mündungsfeuer und Explosionen).
-    struct BlitzLicht {
+    // A brief flash light (muzzle flash and explosions).
+    struct FlashLight {
         double start = 0.0;
-        float dauer = 0.08f;
-        Vec3 ort;
-        float farbe[3] = {1.0f, 0.72f, 0.28f};
-        float staerke = 2.0f;
+        float duration = 0.08f;
+        Vec3 pos;
+        float color[3] = {1.0f, 0.72f, 0.28f};
+        float strength = 2.0f;
         float radius = 8.0f;
     };
 
-    // Lange, helle Überschall-Leuchtspur für Scharfschützengewehre (0,18 s sichtbar).
-    struct SniperSpur {
+    // Long, bright supersonic tracer for sniper rifles (visible 0.18 s).
+    struct SniperTracer {
         double start = 0.0;
-        float dauer = 0.18f;
-        Vec3 von, nach;
+        float duration = 0.18f;
+        Vec3 from, to;
     };
 
 private:
-    void magazin(const Welt& welt, int klasse, const Einstellungen& einstellungen, float seitenverhaeltnis, double zeit);
-    void einschlag(const Welt& welt, Vec3 ort, Vec3 normale, Vec3 richtung, float staerke, bool austritt, double zeit);
-    void huelse(const Welt& welt, int klasse, const Einstellungen& einstellungen, float seitenverhaeltnis, double zeit);
-    // Treffer auf einen Gegner (M5a, Entscheidung 2): kleine rote Wolke aus eckigen Teilchen, die sofort verfliegt;
-    // auf Panzerung und Helm stattdessen Funken; auf Übungspuppen Stofffetzen und Staub.
-    // blut (M5e, Einstellung „Blut“): 0 = nichts Rotes, 1 = nur die Wolke, 2 = dazu Spritzer, beim Kill ein
-    // kräftiger Blutstoß und Flecken an Boden und Wand.
-    void gegnerTreffer(const Welt& welt, Vec3 ort, Vec3 richtung, float staerke, int art, int blut, double zeit);
-    void blutfleck(const Mat4& basis, float breite, float laenge, float drehung, float wachsen, bool stern, double start);
-    // M5a, Schritt 5: Explosion (Feuerball, Rauch, Trümmer, Funken, Staubring, Brandfleck, Kamera-Stoß);
-    // beim Fass zusätzlich die Stichflamme. quelle: EXPLOSION_GRANATE, _FASS oder _GRANATWERFER.
-    void explosion(const Welt& welt, Vec3 ort, float radius, int quelle, double zeit);
-    void brandfleck(Vec3 ort, float radius, double zeit);
-    // Brennende Gegner (pro Takt): Flammen und Rauch am Körper; nach dem Tod brennt der Körper kurz nach.
-    void brennendeGegner(const Welt& welt, double beginn);
-    // Juggernaut (pro Takt): Warnsignal beim Erfassen, Minigun-Anlauf, rotes Bedrohungslicht, Dampf & Tod-Funken.
-    void verfolgeJuggernauts(const Welt& welt, double beginn, double ende);
-    // Phase-1-Bosse (pro Takt): qualmender zerstörter Pyromane-Tank, Drohnen-Funken, beschädigte Sentries, EMP-Funken.
-    void verfolgeBosse(const Welt& welt, double beginn, double ende);
-    void flamme(Vec3 ort, float groesse, double zeit);
-    // Rauch aus dem Lauf nach langem Dauerfeuer (pro Takt).
-    void laufRauch(const Welt& welt, const Einstellungen& einstellungen, float seitenverhaeltnis, double beginn, double ende);
-    Schwaden& neuesFeuer(double zeit);
-    Schwaden& neuerRauch(double zeit);
+    void spawnMagazine(const World& world, int weaponClass, const Settings& settings, float aspectRatio, double time);
+    void spawnImpact(const World& world, Vec3 pos, Vec3 normal, Vec3 dir, float strength, bool exitHole, double time);
+    void spawnCasing(const World& world, int weaponClass, const Settings& settings, float aspectRatio, double time);
+    void spawnEnemyHit(const World& world, Vec3 pos, Vec3 dir, float strength, int kind, int blood, double time);
+    void spawnBloodDecal(const Mat4& basis, float width, float length, float rotation, float growTime, bool star, double start);
+    void spawnExplosion(const World& world, Vec3 pos, float radius, int source, double time);
+    void spawnScorch(Vec3 pos, float radius, double time);
+    void updateBurningEnemies(const World& world, double startTime);
+    void trackJuggernauts(const World& world, double startTime, double endTime);
+    void trackBosses(const World& world, double startTime, double endTime);
+    void spawnFlame(Vec3 pos, float size, double time);
+    void updateBarrelSmoke(const World& world, const Settings& settings, float aspectRatio, double startTime, double endTime);
+    Plume& newFire(double time);
+    Plume& newSmoke(double time);
 
-    // --- Teile von verarbeite (Reihenfolge der Aufrufe wie dort) ---
-    // Kill, Medaille und eigener Schaden: Kamera-Rucke (beim Sniper-Kopfschuss dazu ein Lichtblitz).
-    void ruckEreignis(const Welt& welt, const Ereignis& e, double zeit, bool fremderSpieler);
-    // Schüsse: Mündungsblitz, Sniper-Leuchtspur, Laufhitze und Hülse (bei Mitspielern nur der Blitz).
-    void schussEreignis(const Welt& welt, const Ereignis& e, const Einstellungen& einstellungen, float seitenverhaeltnis,
-                        double zeit, bool fremderSpieler);
-    // Gegnerfeuer: Juggernaut-Minigun und schwere Schritte, Lichtblitz bei Gegner- und Sniperschüssen.
-    void gegnerSchussEreignis(const Welt& welt, const Ereignis& e, double zeit);
-    // Molotov zerschellt (Glas, Feuer, Brandfleck) und RPG-Abschuss (Blitz, Rauch, Funken).
-    void molotovRaketeEreignis(const Welt& welt, const Ereignis& e, double zeit);
-    // Phase-1-Bosse: Pyromane, Phantom, Techniker (Sentry, Drohne) und EMP-Granate.
-    void bossEreignis(const Welt& welt, const Ereignis& e, double zeit, bool fremderSpieler);
-    // Phase-2-Boss Kommandant VEX: Landung, Phasenwechsel, Module, Exo-Sprung, Schild, Fackel, Raketen, Sieg.
-    void vexEreignis(const Welt& welt, const Ereignis& e, double zeit);
-    // XP-Kette für die Liste unter dem Fadenkreuz (pro Takt).
-    void zaehleXp(const Welt& welt, double ende);
-    // Molotov-Feuerfelder und Rauchspur fliegender RPG-Raketen (pro Takt).
-    void feuerfelderUndRaketen(const Welt& welt, double beginn);
-    // Erkennt den Takt, in dem beim Nachladen das leere Magazin herausfällt.
-    void magazinFaellt(const Welt& welt, const Einstellungen& einstellungen, float seitenverhaeltnis, double ende);
-    // Klänge von Magazinen und Hülsen, die in diesem Takt aufschlagen.
-    void aufprallKlaenge(double beginn, double ende);
-    // Zischen naher Gegnerkugeln und Klänge fallender Körper und Waffen (M5c).
-    void zischenUndFallen(const Welt& welt);
-    // Räumt Abgelaufenes weg und hält die Grenzen der Effekt-Listen ein.
-    void aufraeumen(const Einstellungen& einstellungen, double beginn, double ende);
+    void processKickEvent(const World& world, const Event& e, double time, bool remotePlayer);
+    void processShotEvent(const World& world, const Event& e, const Settings& settings, float aspectRatio,
+                          double time, bool remotePlayer);
+    void processEnemyShotEvent(const World& world, const Event& e, double time);
+    void processMolotovRocketEvent(const World& world, const Event& e, double time);
+    void processBossEvent(const World& world, const Event& e, double time, bool remotePlayer);
+    void processVexEvent(const World& world, const Event& e, double time);
+    void countXp(const World& world, double endTime);
+    void updateFireFieldsAndRockets(const World& world, double startTime);
+    void checkMagazineDrop(const World& world, const Settings& settings, float aspectRatio, double endTime);
+    void checkImpactSounds(double startTime, double endTime);
+    void checkWhizzAndFalls(const World& world);
+    void cleanup(const Settings& settings, double startTime, double endTime);
 
-    float zufall();                        // 0 bis 1
-    float bereich(float a, float b) { return a + (b - a) * zufall(); }
-    float klangZufall01();                 // eigene Folge nur für Klänge (ändert keine Teilchen/Bilder)
-    Vec3 zufallsRichtung();
+    float rand01();
+    float randRange(float a, float b) { return a + (b - a) * rand01(); }
+    float soundRand01(); // separate RNG stream for sounds only (does not alter particles/visuals)
+    Vec3 randDir();
 
-    std::uint64_t zustand_ = 1;
-    std::uint64_t klangZufall_ = 0x517CC1B727220A95ull;
-    std::vector<std::uint8_t> leicheAufprall_; // M5c: Bit 0 = Körper gefallen, Bit 1 = Waffe gefallen
-    std::vector<Loch> loecher_;
-    std::vector<Teilchen> teilchen_;
-    std::vector<Huelse> huelsen_;
-    std::vector<Magazin> magazine_;
-    std::vector<EffektKlang> klaenge_;
-    float letzterNachladeAnteil_ = -1.0f; // um den Moment zu erkennen, in dem das Magazin herausfällt (M5a)
-    int letzteNachladeKlasse_ = -1;
-    // --- M5a, Schritt 5 ---
-    std::vector<Schwaden> feuer_;   // kurzlebig
-    std::vector<Schwaden> rauch_;   // langlebig
-    std::vector<Schwaden> flecken_; // Brandflecken am Boden
-    std::vector<Blutfleck> blutflecken_; // M5e
-    std::vector<Stoss> stoesse_;
-    // --- M5a, Schritt 6 ---
-    std::vector<Ruck> rucke_;
-    // --- M5b, Schritt 7 ---
-    std::vector<BlitzLicht> lichter_;
-    std::vector<SniperSpur> sniperSpuren_;
-    int xpKette_ = 0;
-    double xpKetteZuletzt_ = -100.0;
-    double plattenBruch_ = -100.0;
-    std::vector<float> brannte_;       // je Gegner: brannte er im letzten Takt? (Rest der Brandzeit)
-    std::vector<double> nachbrennen_;  // je Gegner: bis wann sein Körper nachbrennt
-    struct JuggernautEffekt {
-        bool warLebend = false;
-        bool hornGespielt = false;
-        float letzterAnschlag = 0.0f;
-        float anlaufSperre = 0.0f;
-        float dampfRest = 0.0f;
+    std::uint64_t rngState_ = 1;
+    std::uint64_t soundRngState_ = 0x517CC1B727220A95ull;
+    std::vector<std::uint8_t> corpseImpact_; // bit 0 = body fell, bit 1 = weapon fell
+    std::vector<BulletHole> holes_;
+    std::vector<Particle> particles_;
+    std::vector<Casing> casings_;
+    std::vector<DroppedMag> magazines_;
+    std::vector<EffectSound> sounds_;
+    float lastReloadRatio_ = -1.0f;
+    int lastReloadClass_ = -1;
+    std::vector<Plume> fire_;
+    std::vector<Plume> smoke_;
+    std::vector<Plume> scorches_;
+    std::vector<BloodDecal> bloodDecals_;
+    std::vector<CameraShake> shakes_;
+    std::vector<CameraKick> kicks_;
+    std::vector<FlashLight> lights_;
+    std::vector<SniperTracer> sniperTracers_;
+    int xpChain_ = 0;
+    double xpChainLast_ = -100.0;
+    double plateBreakTime_ = -100.0;
+    std::vector<float> wasBurning_;
+    std::vector<double> afterburnUntil_;
+    struct JuggernautEffect {
+        bool wasAlive = false;
+        bool hornPlayed = false;
+        float lastStop = 0.0f;
+        float spinupCooldown = 0.0f;
+        float steamRem = 0.0f;
     };
-    std::vector<JuggernautEffekt> juggernauts_;
-    float hitze_ = 0.0f;               // wie heiß der Lauf der Waffe in der Hand ist (Schüsse, klingt ab)
-    int hitzeKlasse_ = -1;
-    double letzterSchuss_ = -10.0;
-    float laufRauchRest_ = 0.0f;
+    std::vector<JuggernautEffect> juggernauts_;
+    float heat_ = 0.0f;
+    int heatClass_ = -1;
+    double lastShot_ = -10.0;
+    float barrelSmokeRem_ = 0.0f;
 };
 
 } // namespace milly

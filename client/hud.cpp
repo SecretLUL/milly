@@ -18,30 +18,30 @@ namespace milly {
 
 namespace {
 
-using hud_intern::heller;
-using hud_intern::hexFarbe;
-using hud_intern::ROT;
-using hud_intern::SCHATTEN;
-using hud_intern::WEISS;
+using hud_internal::hexColor;
+using hud_internal::lighten;
+using hud_internal::RED_COL;
+using hud_internal::SHADOW_COL;
+using hud_internal::WHITE_COL;
 
-// Analytischer SDF-Fragment-Shader für alle gekrümmten/diagonalen 2D-HUD-Formen (Reload-Ring, Medaillen,
-// Zielfernrohr, Holo-Visier, Kreis-Fadenkreuz, Hitmarker, Schadensbögen, Tastenkappen, Dreiecke).
-// Weil das HUD auf fertig_ (ohne MSAA) liegt, sorgt dieser Shader für pixelgenaues Antialiasing in jeder Auflösung.
-const char* const HUD_FORM_FS = R"GLSL(
+// Analytical SDF fragment shader for all curved/diagonal 2D HUD shapes (reload ring, medals,
+// scope, holo sight, circle crosshair, hitmarkers, damage arcs, keycaps, triangles).
+// Because the HUD is drawn on finalTex_ (without MSAA), this shader provides pixel-exact AA at any resolution.
+const char* const HUD_SHAPE_FS = R"GLSL(
 #version 330
 in vec2 fragTexCoord;
 in vec4 fragColor;
 out vec4 finalColor;
 
-uniform int uModus;
-uniform vec2 uGroesse;
+uniform int uMode;
+uniform vec2 uSize;
 uniform vec4 uP1;
 uniform vec4 uP2;
-uniform vec4 uFarbe2;
+uniform vec4 uColor2;
 
 const float PI = 3.14159265359;
 
-vec4 ueber(vec4 dst, vec4 src) {
+vec4 over(vec4 dst, vec4 src) {
     float a = src.a + dst.a * (1.0 - src.a);
     vec3 rgb = (a > 1e-5) ? (src.rgb * src.a + dst.rgb * dst.a * (1.0 - src.a)) / a : vec3(0.0);
     return vec4(rgb, a);
@@ -70,12 +70,12 @@ float sdTriangle(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
 }
 
 void main() {
-    vec2 p = (fragTexCoord - 0.5) * uGroesse;
+    vec2 p = (fragTexCoord - 0.5) * uSize;
     float aa = 0.72;
     vec4 outCol = vec4(0.0);
 
-    if (uModus == 0) {
-        // Ring / Kreis / Bogen: uP1 = (rInnen, rAussen, startRad, sweepRad), uP2.x = weich
+    if (uMode == 0) {
+        // Ring / Circle / Arc: uP1 = (rIn, rOut, startRad, sweepRad), uP2.x = softness
         float rIn = uP1.x;
         float rOut = uP1.y;
         float startRad = uP1.z;
@@ -84,55 +84,55 @@ void main() {
         float dRad = (rIn > 0.001) ? max(rIn - r, r - rOut) : (r - rOut);
         float d = dRad;
         if (sweep < 2.0 * PI - 0.001) {
-            float halb = max(0.0005, 0.5 * sweep);
-            float mid = startRad + halb;
+            float halfA = max(0.0005, 0.5 * sweep);
+            float mid = startRad + halfA;
             float cm = cos(mid), sm = sin(mid);
             vec2 q = vec2(cm * p.x + sm * p.y, -sm * p.x + cm * p.y);
             q.y = abs(q.y);
             float ang = atan(q.y, q.x);
-            vec2 sc = vec2(cos(halb), sin(halb));
+            vec2 sc = vec2(cos(halfA), sin(halfA));
             float proj = clamp(dot(q, sc), rIn, rOut);
             float dCap = length(q - proj * sc);
-            d = (ang > halb) ? dCap : (dRad > 0.0 ? dRad : max(dRad, -dCap));
+            d = (ang > halfA) ? dCap : (dRad > 0.0 ? dRad : max(dRad, -dCap));
         }
         float w = max(aa, uP2.x);
         float alpha = 1.0 - smoothstep(-w, w, d);
         outCol = vec4(fragColor.rgb, fragColor.a * alpha);
-    } else if (uModus == 1) {
-        // Medaillen-Sechseck: uP1 = (R, rahmenDicke, schattenBreite, deckkraft)
+    } else if (uMode == 1) {
+        // Medal hexagon: uP1 = (R, borderThickness, shadowWidth, alpha)
         float R = uP1.x;
-        float rahmen = uP1.y;
-        float schatten = uP1.z;
-        float deck = uP1.w;
+        float border = uP1.y;
+        float shadow = uP1.z;
+        float alpha = uP1.w;
         float d = sdHexPointy(p, R);
-        float dSch = sdHexPointy(p - vec2(0.0, 0.35 * schatten), R);
-        float aSch = (1.0 - smoothstep(-aa, schatten + aa, dSch)) * 0.62 * deck;
-        vec4 col = vec4(0.0, 0.0, 0.0, aSch);
-        float aFuell = (1.0 - smoothstep(-aa, aa, d)) * fragColor.a;
-        float licht = clamp(1.0 - 0.14 * (p.y / max(R, 1.0)), 0.86, 1.12);
-        col = ueber(col, vec4(clamp(fragColor.rgb * licht, 0.0, 1.0), aFuell));
-        if (rahmen > 0.01 && uFarbe2.a > 0.001) {
-            float dRahmen = abs(d + 0.35 * rahmen) - 0.5 * rahmen;
-            float aRahmen = (1.0 - smoothstep(-aa, aa, dRahmen)) * uFarbe2.a;
-            col = ueber(col, vec4(uFarbe2.rgb, aRahmen));
+        float dSh = sdHexPointy(p - vec2(0.0, 0.35 * shadow), R);
+        float aSh = (1.0 - smoothstep(-aa, shadow + aa, dSh)) * 0.62 * alpha;
+        vec4 col = vec4(0.0, 0.0, 0.0, aSh);
+        float aFill = (1.0 - smoothstep(-aa, aa, d)) * fragColor.a;
+        float light = clamp(1.0 - 0.14 * (p.y / max(R, 1.0)), 0.86, 1.12);
+        col = over(col, vec4(clamp(fragColor.rgb * light, 0.0, 1.0), aFill));
+        if (border > 0.01 && uColor2.a > 0.001) {
+            float dBorder = abs(d + 0.35 * border) - 0.5 * border;
+            float aBorder = (1.0 - smoothstep(-aa, aa, dBorder)) * uColor2.a;
+            col = over(col, vec4(uColor2.rgb, aBorder));
         }
         outCol = col;
-    } else if (uModus == 2) {
-        // Abgerundetes Rechteck: uP1 = (halbB, halbH, eckRadius, rahmenDicke)
+    } else if (uMode == 2) {
+        // Rounded rectangle: uP1 = (halfW, halfH, cornerRadius, borderThickness)
         vec2 b = uP1.xy;
         float rad = min(uP1.z, min(b.x, b.y));
-        float rahmen = uP1.w;
+        float border = uP1.w;
         vec2 q = abs(p) - (b - rad);
         float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
         vec4 col = vec4(fragColor.rgb, (1.0 - smoothstep(-aa, aa, d)) * fragColor.a);
-        if (rahmen > 0.01 && uFarbe2.a > 0.001) {
-            float dRahmen = abs(d + 0.5 * rahmen) - 0.5 * rahmen;
-            float aRahmen = (1.0 - smoothstep(-aa, aa, dRahmen)) * uFarbe2.a;
-            col = ueber(col, vec4(uFarbe2.rgb, aRahmen));
+        if (border > 0.01 && uColor2.a > 0.001) {
+            float dBorder = abs(d + 0.5 * border) - 0.5 * border;
+            float aBorder = (1.0 - smoothstep(-aa, aa, dBorder)) * uColor2.a;
+            col = over(col, vec4(uColor2.rgb, aBorder));
         }
         outCol = col;
-    } else if (uModus == 3) {
-        // Scharfe Linie mit optionalem Schatten: uP1 = (ax, ay, bx, by), uP2 = (dicke, schattenDicke, 0, 0)
+    } else if (uMode == 3) {
+        // Crisp line with optional shadow: uP1 = (ax, ay, bx, by), uP2 = (thickness, shadowThickness, 0, 0)
         vec2 a = uP1.xy, b = uP1.zw;
         vec2 ab = b - a;
         float len = max(length(ab), 0.001);
@@ -141,29 +141,29 @@ void main() {
         vec2 rel = p - 0.5 * (a + b);
         vec2 loc = vec2(abs(dot(rel, dir)), abs(dot(rel, perp)));
         vec4 col = vec4(0.0);
-        if (uP2.y > 0.01 && uFarbe2.a > 0.001) {
+        if (uP2.y > 0.01 && uColor2.a > 0.001) {
             float extra = 0.5 * (uP2.y - uP2.x);
             vec2 qs = loc - vec2(0.5 * len + extra, 0.5 * uP2.y);
             float ds = length(max(qs, 0.0)) + min(max(qs.x, qs.y), 0.0);
-            col = vec4(uFarbe2.rgb, (1.0 - smoothstep(-aa, aa, ds)) * uFarbe2.a);
+            col = vec4(uColor2.rgb, (1.0 - smoothstep(-aa, aa, ds)) * uColor2.a);
         }
         vec2 q = loc - vec2(0.5 * len, 0.5 * uP2.x);
         float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-        col = ueber(col, vec4(fragColor.rgb, (1.0 - smoothstep(-aa, aa, d)) * fragColor.a));
+        col = over(col, vec4(fragColor.rgb, (1.0 - smoothstep(-aa, aa, d)) * fragColor.a));
         outCol = col;
-    } else if (uModus == 4) {
-        // Zielfernrohr-Blende: uP1 = (radius, deckkraft, parallaxX, parallaxY)
+    } else if (uMode == 4) {
+        // Scope vignette: uP1 = (radius, alpha, parallaxX, parallaxY)
         float R = uP1.x;
-        float deck = uP1.y;
+        float alpha = uP1.y;
         float r = length(p);
-        float aussen = smoothstep(R - aa, R + aa, r);
-        // Kontinuierlicher Augenabstand-Schatten direkt in der Blende (kein abgeschnittener Zusatzring, kein Flackern).
+        float outer = smoothstep(R - aa, R + aa, r);
+        // Continuous eye-relief shadow directly in the vignette (no clipped extra ring, no flicker).
         float rPar = length(p - uP1.zw);
         float t = clamp((rPar - 0.85 * R) / max(0.15 * R, 1.0), 0.0, 1.0);
         float vign = t * t * (3.0 - 2.0 * t) * 0.78;
-        outCol = vec4(0.0, 0.0, 0.0, max(aussen, vign) * deck);
-    } else if (uModus == 5) {
-        // Scharfes Dreieck: uP1 = (v0.x, v0.y, v1.x, v1.y), uP2 = (v2.x, v2.y, 0, 0)
+        outCol = vec4(0.0, 0.0, 0.0, max(outer, vign) * alpha);
+    } else if (uMode == 5) {
+        // Crisp triangle: uP1 = (v0.x, v0.y, v1.x, v1.y), uP2 = (v2.x, v2.y, 0, 0)
         float d = sdTriangle(p, uP1.xy, uP1.zw, uP2.xy);
         float alpha = 1.0 - smoothstep(-aa, aa, d);
         outCol = vec4(fragColor.rgb, fragColor.a * alpha);
@@ -174,353 +174,352 @@ void main() {
 }
 )GLSL";
 
-float doppelAnschlag(float groesse) {
-    return std::max(0.75f, groesse * 0.035f);
+float doubleStrikeOffset(float size) {
+    return std::max(0.75f, size * 0.035f);
 }
 
-const MitspielerZustand* findeZuschauerZiel(const SpielZustand& z, const AnzeigeZusatz& zusatz) {
-    if (!zusatz.koopAktiv || !z.spieler.ausgeblutet) return nullptr;
-    std::vector<const MitspielerZustand*> lebende;
-    for (const MitspielerZustand& mp : z.mitspieler) {
-        if (mp.aktiv && !mp.ausgeblutet && !mp.tot) lebende.push_back(&mp);
+const TeammateState* findSpectatorTarget(const GameState& gs, const HudExtras& extras) {
+    if (!extras.coopActive || !gs.player.bledOut) return nullptr;
+    std::vector<const TeammateState*> alive;
+    for (const TeammateState& tm : gs.teammates) {
+        if (tm.active && !tm.bledOut && !tm.dead) alive.push_back(&tm);
     }
-    if (lebende.empty()) return nullptr;
-    const int n = static_cast<int>(lebende.size());
-    const int idx = ((zusatz.zuschauerIndex % n) + n) % n;
-    return lebende[static_cast<std::size_t>(idx)];
+    if (alive.empty()) return nullptr;
+    const int n = static_cast<int>(alive.size());
+    const int idx = ((extras.spectatorIndex % n) + n) % n;
+    return alive[static_cast<std::size_t>(idx)];
 }
 
-void fuelleZuschauerFallback(const MitspielerZustand& ziel, SpielerZustand& sp, WaffenZustand& wf) {
-    sp.ort = ziel.ort;
-    sp.augenhoehe = ziel.amBodenLiegt ? 0.65f : 1.65f;
-    sp.gier = ziel.gier;
-    sp.neigung = ziel.neigung;
-    sp.duckAnteil = ziel.duckAnteil;
-    sp.sprintAnteil = ziel.sprintAnteil;
-    sp.zielAnteil = ziel.zielAnteil;
-    sp.amBoden = ziel.amBoden;
-    sp.rutscht = ziel.rutscht;
-    sp.klettert = ziel.klettert;
-    sp.amBodenLiegt = ziel.amBodenLiegt;
-    sp.ausblutRest = ziel.ausblutRest;
-    sp.aufhebeFortschritt = ziel.aufhebeFortschritt;
-    sp.aufhebSchutzRest = ziel.aufhebSchutzRest;
-    sp.gesundheit = ziel.gesundheit;
-    sp.gesundheitMax = ziel.gesundheitMax;
-    sp.panzerung = ziel.panzerung;
-    sp.panzerungMax = ziel.panzerungMax;
-    sp.ersatzPlatten = ziel.ersatzPlatten;
-    sp.messerAusgeruestet = ziel.messerAusgeruestet;
-    wf.klasse = ziel.aktiveWaffeKlasse;
-    wf.laserAn = ziel.laserAn;
+void fillSpectatorFallback(const TeammateState& target, PlayerState& ps, WeaponState& ws) {
+    ps.pos = target.pos;
+    ps.eyeHeight = target.downed ? 0.65f : 1.65f;
+    ps.yaw = target.yaw;
+    ps.pitch = target.pitch;
+    ps.crouchRatio = target.crouchRatio;
+    ps.sprintRatio = target.sprintRatio;
+    ps.adsRatio = target.adsRatio;
+    ps.onGround = target.onGround;
+    ps.sliding = target.sliding;
+    ps.mantling = target.mantling;
+    ps.downed = target.downed;
+    ps.bleedoutRemaining = target.bleedoutRemaining;
+    ps.reviveProgress = target.reviveProgress;
+    ps.reviveShieldRemaining = target.reviveShieldRemaining;
+    ps.health = target.health;
+    ps.healthMax = target.healthMax;
+    ps.armor = target.armor;
+    ps.armorMax = target.armorMax;
+    ps.sparePlates = target.sparePlates;
+    ps.knifeEquipped = target.knifeEquipped;
+    ws.weaponClass = target.activeWeaponKind;
+    ws.laserOn = target.laserOn;
 }
 
-// --- Mega-Update (v9): modulare HUD-Erweiterungen (Tracks A, B, C, Bosse, VEX, Feld/KS) ---
-void zeichneHudErweiterungen(const hud_intern::HudFrame& f) {
-    const SpielerZustand& s = f.z.spieler;
-    const WellenZustand& wz = f.z.wellen;
-    if ((s.tot && !f.zuschauerHud) || wz.phase == WellenPhase::Ende) return;
+// --- Modular HUD extensions (Tracks A, B, C, Bosses, VEX, Field/KS) ---
+void drawHudExtensions(const hud_internal::HudFrame& f) {
+    const PlayerState& ps = f.s.player;
+    const WaveState& ws = f.s.waves;
+    if ((ps.dead && !f.spectatorHud) || ws.phase == WavePhase::End) return;
 
-    if (f.hatVollZuschauer) {
-        SpielZustand hudZ = f.z;
-        hudZ.spieler = f.z.zuschauer.spieler;
-        hudZ.waffe = f.z.zuschauer.waffe;
-        hudZ.ruhendeWaffe = f.z.zuschauer.ruhendeWaffe;
-        hudZ.waffenPlaetze = f.z.zuschauer.waffenPlaetze;
-        hudZ.waffenAnzahl = f.z.zuschauer.waffenAnzahl;
-        hudZ.aktiveWaffe = f.z.zuschauer.aktiveWaffe;
-        hudZ.ansicht = f.z.zuschauer.ansicht;
-        AnzeigeZusatz hudZusatz = f.zusatz;
-        hudZusatz.eigenerPlatz = static_cast<std::int8_t>(f.z.zuschauer.platz);
-        hudZusatz.killstreaks = f.zusatz.zuschauerKillstreaks;
-        const HudKontext hudCtx{f.anzeige, hudZ,    f.hwWerte, f.kamera, hudZusatz, f.breite,       f.hoehe,
-                                f.m,       f.klein, f.mittel,  f.gross,  f.spielzeit, f.schiessstand, wz.hardcore};
-        zeichneHudAusruestung(hudCtx);
-        zeichneHudEvents(hudCtx);
-        zeichneHudVex(hudCtx);
-        zeichneHudPing(hudCtx);
-        zeichneHudBosse(hudCtx);
-        zeichneHudFeldKs(hudCtx); // Grundgerüst 29.11.2026
+    if (f.hasFullSpectator) {
+        GameState hudGs = f.s;
+        hudGs.player = f.s.spectator.player;
+        hudGs.weapon = f.s.spectator.weapon;
+        hudGs.stowedWeapon = f.s.spectator.stowedWeapon;
+        hudGs.weaponSlots = f.s.spectator.weaponSlots;
+        hudGs.weaponCount = f.s.spectator.weaponCount;
+        hudGs.activeWeapon = f.s.spectator.activeWeapon;
+        hudGs.view = f.s.spectator.view;
+        HudExtras hudExtras = f.extras;
+        hudExtras.ownSlot = static_cast<std::int8_t>(f.s.spectator.slot);
+        hudExtras.killstreaks = f.extras.spectatorKillstreaks;
+        const HudContext hudCtx{f.hud,   hudGs,       f.hwValues,   f.camera, hudExtras, f.width,  f.height,
+                                f.m,     f.smallFont, f.mediumFont, f.largeFont, f.gameTime, f.isRange, ws.hardcore};
+        drawHudEquipment(hudCtx);
+        drawHudEvents(hudCtx);
+        drawHudVex(hudCtx);
+        drawHudPing(hudCtx);
+        drawHudBosses(hudCtx);
+        drawHudFieldKs(hudCtx);
     } else {
-        const HudKontext hudCtx{f.anzeige, f.z,     f.hwWerte, f.kamera, f.zusatz,    f.breite,       f.hoehe,
-                                f.m,       f.klein, f.mittel,  f.gross,  f.spielzeit, f.schiessstand, wz.hardcore};
-        if (!s.tot) zeichneHudAusruestung(hudCtx);
-        zeichneHudEvents(hudCtx);
-        zeichneHudVex(hudCtx);
-        zeichneHudPing(hudCtx);
-        zeichneHudBosse(hudCtx);
-        zeichneHudFeldKs(hudCtx); // Grundgerüst 29.11.2026
+        const HudContext hudCtx{f.hud,   f.s,         f.hwValues,   f.camera, f.extras, f.width,  f.height,
+                                f.m,     f.smallFont, f.mediumFont, f.largeFont, f.gameTime, f.isRange, ws.hardcore};
+        if (!ps.dead) drawHudEquipment(hudCtx);
+        drawHudEvents(hudCtx);
+        drawHudVex(hudCtx);
+        drawHudPing(hudCtx);
+        drawHudBosses(hudCtx);
+        drawHudFieldKs(hudCtx);
     }
 }
 
-// --- Tod & Blendgranate (oberste Bildschicht) ---
-void zeichneHudTodUndBlendung(const hud_intern::HudFrame& f) {
-    const SpielerZustand& s = f.z.spieler;
-    const WellenZustand& wz = f.z.wellen;
-    if (s.tot && wz.phase == WellenPhase::Aus) {
-        DrawRectangle(0, 0, f.breite, f.hoehe, Color{20, 0, 0, 120});
-        const std::string oben = Tw("You went down");
-        const std::string unten =
-            Tw("Respawn in ") + std::to_string(static_cast<int>(std::ceil(std::max(s.neustartRest, 0.0f)))) + " …";
-        f.anzeige.text(oben, f.mx - 0.5f * f.anzeige.textBreite(oben, f.gross), f.my - f.gross, f.gross, ROT);
-        f.anzeige.text(unten, f.mx - 0.5f * f.anzeige.textBreite(unten, f.mittel), f.my + 12.0f * f.m, f.mittel, WEISS);
-    } else if (s.tot && (!f.zusatz.koopAktiv || wz.phase == WellenPhase::Ende)) {
-        // Wellen-Modus: Die Runde ist vorbei; die Auswertung kommt als Fenster darüber.
-        DrawRectangle(0, 0, f.breite, f.hoehe, Color{20, 0, 0, 140});
-        const std::string oben = Tw("Match over");
-        f.anzeige.text(oben, f.mx - 0.5f * f.anzeige.textBreite(oben, f.gross), 0.16f * static_cast<float>(f.hoehe), f.gross, ROT);
+// --- Death & Flashbang (topmost layer) ---
+void drawHudDeathAndFlash(const hud_internal::HudFrame& f) {
+    const PlayerState& ps = f.s.player;
+    const WaveState& ws = f.s.waves;
+    if (ps.dead && ws.phase == WavePhase::Off) {
+        DrawRectangle(0, 0, f.width, f.height, Color{20, 0, 0, 120});
+        const std::string top = Tw("You went down");
+        const std::string bottom =
+            Tw("Respawn in ") + std::to_string(static_cast<int>(std::ceil(std::max(ps.restartRemaining, 0.0f)))) + " …";
+        f.hud.text(top, f.cx - 0.5f * f.hud.textWidth(top, f.largeFont), f.cy - f.largeFont, f.largeFont, RED_COL);
+        f.hud.text(bottom, f.cx - 0.5f * f.hud.textWidth(bottom, f.mediumFont), f.cy + 12.0f * f.m, f.mediumFont, WHITE_COL);
+    } else if (ps.dead && (!f.extras.coopActive || ws.phase == WavePhase::End)) {
+        // Wave mode: match is over; results screen appears as an overlay.
+        DrawRectangle(0, 0, f.width, f.height, Color{20, 0, 0, 140});
+        const std::string top = Tw("Match over");
+        f.hud.text(top, f.cx - 0.5f * f.hud.textWidth(top, f.largeFont), 0.16f * static_cast<float>(f.height), f.largeFont, RED_COL);
     }
 
-    // --- Blendgranate (M3): weißes Bild, das langsam verblasst --------------------------
-    if (f.z.anzeige.blendung > 0.0f) {
-        const float weiss = std::clamp(f.z.anzeige.blendung / 1.2f, 0.0f, 1.0f);
-        DrawRectangle(0, 0, f.breite, f.hoehe, mitDeckkraft(Color{255, 255, 250, 255}, 0.97f * weiss));
+    // --- Flashbang: white screen that slowly fades out ---
+    if (f.s.hud.flashblind > 0.0f) {
+        const float white = std::clamp(f.s.hud.flashblind / 1.2f, 0.0f, 1.0f);
+        DrawRectangle(0, 0, f.width, f.height, withAlpha(Color{255, 255, 250, 255}, 0.97f * white));
     }
 }
 
 } // namespace
 
-namespace hud_intern {
+namespace hud_internal {
 
-// Symbol einer Waffe: `waffe_<kennung>.svg` (vom Waffenmodell abgezeichnet).
-const char* waffenSymbol(int klasse) {
-    static std::string namen[WAFFEN_ANZAHL];
-    if (klasse < 0 || klasse >= WAFFEN_ANZAHL) klasse = 0;
-    std::string& name = namen[static_cast<std::size_t>(klasse)];
-    if (name.empty()) name = std::string("weapon_") + waffenKennung(static_cast<WaffenKlasse>(klasse));
+// Weapon icon: `weapon_<id>.svg`.
+const char* weaponIcon(int weaponClass) {
+    static std::string names[WEAPON_COUNT];
+    if (weaponClass < 0 || weaponClass >= WEAPON_COUNT) weaponClass = 0;
+    std::string& name = names[static_cast<std::size_t>(weaponClass)];
+    if (name.empty()) name = std::string("weapon_") + weaponId(static_cast<WeaponClass>(weaponClass));
     return name.c_str();
 }
 
-std::string tasteKurz(const HudFrame& f, Aktion ak) {
-    return tasteKurzName(f.e ? f.e->tasten[static_cast<std::size_t>(ak)] : standardTaste(ak));
+std::string keyShort(const HudFrame& f, KeyAction action) {
+    return keyShortName(f.e ? f.e->keys[static_cast<std::size_t>(action)] : defaultKey(action));
 }
 
-float kappenBreite(const HudFrame& f, const std::string& t, float g) {
-    return std::round(std::max(f.anzeige.textBreite(t, g) + 0.64f * g, 1.3f * g));
+float keycapWidth(const HudFrame& f, const std::string& t, float sz) {
+    return std::round(std::max(f.hud.textWidth(t, sz) + 0.64f * sz, 1.3f * sz));
 }
 
-// Kleine Tastenkappe (für Hinweise wie [E]); liefert ihre Breite.
-float zeichneKappe(const HudFrame& f, const std::string& t, float x, float y, float g, float deck) {
-    const float tb = f.anzeige.textBreite(t, g);
-    const float b = std::max(tb + 0.64f * g, 1.3f * g), h = std::round(1.24f * g);
-    const Rectangle r{std::round(x), std::round(y), std::round(b), h};
-    f.anzeige.zeichneRundRechteckAA(r, 0.3f, std::max(1.0f, std::round(1.3f * f.m)),
-                                    mitDeckkraft(Color{12, 16, 21, 205}, deck),
-                                    mitDeckkraft(Color{232, 236, 240, 150}, deck));
-    f.anzeige.textOhneSchatten(t, r.x + 0.5f * (r.width - tb), r.y + 0.12f * g, g, mitDeckkraft(WEISS, deck));
+// Small keycap (for hints like [E]); returns its width.
+float drawKeycap(const HudFrame& f, const std::string& t, float x, float y, float sz, float alpha) {
+    const float tw = f.hud.textWidth(t, sz);
+    const float w = std::max(tw + 0.64f * sz, 1.3f * sz), h = std::round(1.24f * sz);
+    const Rectangle r{std::round(x), std::round(y), std::round(w), h};
+    f.hud.drawRoundedRectAA(r, 0.3f, std::max(1.0f, std::round(1.3f * f.m)),
+                            withAlpha(Color{12, 16, 21, 205}, alpha),
+                            withAlpha(Color{232, 236, 240, 150}, alpha));
+    f.hud.textNoShadow(t, r.x + 0.5f * (r.width - tw), r.y + 0.12f * sz, sz, withAlpha(WHITE_COL, alpha));
     return r.width;
 }
 
-} // namespace hud_intern
+} // namespace hud_internal
 
-void Anzeige::starte(int bildHoehe, int schriftKandidat) {
-    beende();
-    geladeneHoehe_ = bildHoehe;
-    mass_ = static_cast<float>(bildHoehe) / 1080.0f;
-    // Manche Schriften wirken bei gleicher Pixelgröße kleiner; der Ausgleich hält die Anzeige gleich gut lesbar.
-    const float ausgleich = schriftMitgeliefert(schriftKandidat, true) ? schriftFamilie(schriftKandidat).ausgleich : 1.0f;
-    klein_ = std::round(21.0f * mass_ * ausgleich);
-    mittel_ = std::round(30.0f * mass_ * ausgleich);
-    gross_ = std::round(58.0f * mass_ * ausgleich);
+void Hud::start(int frameHeight, int fontCandidate) {
+    shutdown();
+    loadedHeight_ = frameHeight;
+    scale_ = static_cast<float>(frameHeight) / 1080.0f;
+    // Some fonts appear smaller at the same pixel size; scale keeps the HUD equally legible.
+    const float comp = !fontFile(fontCandidate, true).empty() ? fontFamily(fontCandidate).scale : 1.0f;
+    smallSize_ = std::round(21.0f * scale_ * comp);
+    mediumSize_ = std::round(30.0f * scale_ * comp);
+    largeSize_ = std::round(58.0f * scale_ * comp);
 
-    // Die mitgelieferte Schrift (M5d, Schritt 14; fette Schnitte für die Anzeige). Fehlt sie, die von Windows
-    // (Segoe UI), sonst die Schrift von raylib. Zeichen 32 bis 255 decken die deutschen Umlaute ab.
-    const std::string pfad = schriftDatei(schriftKandidat, true);
-    if (!pfad.empty()) {
-        std::vector<int> zeichen;
+    // Bundled font (bold weights for HUD). If missing, fall back to raylib default.
+    // Codepoints 32..255 cover German umlauts.
+    const std::string path = fontFile(fontCandidate, true);
+    if (!path.empty()) {
+        std::vector<int> chars;
         for (int c = 32; c <= 255; ++c) {
-            if (c < 127 || c > 160) zeichen.push_back(c); // dazwischen liegen keine druckbaren Zeichen
+            if (c < 127 || c > 160) chars.push_back(c); // non-printable gap in between
         }
-        zeichen.push_back(0x2026); // Auslassungspunkte
-        for (int c : {0x2013, 0x201E, 0x201C}) zeichen.push_back(c); // – „ “ (M4b: Einblendungen)
-        // Native kleine/mittlere HUD-Schrift (Kill-Feed, Scoreboard, Tastenkappen, XP, Medaillen-Namen).
-        const int kleinPx = std::clamp(static_cast<int>(std::round(mittel_ * 1.15f)), 24, 64);
-        schriftKlein_ = LoadFontEx(pfad.c_str(), kleinPx, zeichen.data(), static_cast<int>(zeichen.size()));
-        eigeneSchriftKlein_ = schriftKlein_.texture.id != 0 && schriftKlein_.glyphCount > 0;
-        if (eigeneSchriftKlein_) {
-            GenTextureMipmaps(&schriftKlein_.texture);
-            SetTextureFilter(schriftKlein_.texture, TEXTURE_FILTER_TRILINEAR);
+        chars.push_back(0x2026); // ellipsis
+        for (int c : {0x2013, 0x201E, 0x201C}) chars.push_back(c); // – „ “
+        // Native small/medium HUD font (kill feed, scoreboard, keycaps, XP, medal names).
+        const int smallPx = std::clamp(static_cast<int>(std::round(mediumSize_ * 1.15f)), 24, 64);
+        fontSmall_ = LoadFontEx(path.c_str(), smallPx, chars.data(), static_cast<int>(chars.size()));
+        customFontSmall_ = fontSmall_.texture.id != 0 && fontSmall_.glyphCount > 0;
+        if (customFontSmall_) {
+            GenTextureMipmaps(&fontSmall_.texture);
+            SetTextureFilter(fontSmall_.texture, TEXTURE_FILTER_TRILINEAR);
         }
-        schrift_ = LoadFontEx(pfad.c_str(), static_cast<int>(gross_), zeichen.data(), static_cast<int>(zeichen.size()));
-        eigeneSchrift_ = schrift_.texture.id != 0 && schrift_.glyphCount > 0;
-        if (eigeneSchrift_) {
-            GenTextureMipmaps(&schrift_.texture);
-            SetTextureFilter(schrift_.texture, TEXTURE_FILTER_TRILINEAR);
+        font_ = LoadFontEx(path.c_str(), static_cast<int>(largeSize_), chars.data(), static_cast<int>(chars.size()));
+        customFont_ = font_.texture.id != 0 && font_.glyphCount > 0;
+        if (customFont_) {
+            GenTextureMipmaps(&font_.texture);
+            SetTextureFilter(font_.texture, TEXTURE_FILTER_TRILINEAR);
         }
-        // Zweite, hochauflösende Titel-Schrift (bis ~240 px bei 1440p) für große Einblendungen
-        // („WELLE X“, Countdown, Zwischenziel, Serien), damit große Schrift nie matschig hochskaliert wird.
-        const int titelPx = std::clamp(static_cast<int>(std::round(gross_ * 3.0f)), 140, 256);
-        schriftGross_ = LoadFontEx(pfad.c_str(), titelPx, zeichen.data(), static_cast<int>(zeichen.size()));
-        eigeneSchriftGross_ = schriftGross_.texture.id != 0 && schriftGross_.glyphCount > 0;
-        if (eigeneSchriftGross_) {
-            GenTextureMipmaps(&schriftGross_.texture);
-            SetTextureFilter(schriftGross_.texture, TEXTURE_FILTER_TRILINEAR);
+        // High-res title font (up to ~240 px at 1440p) for large banners ("WAVE X", countdown, checkpoints, streaks).
+        const int titlePx = std::clamp(static_cast<int>(std::round(largeSize_ * 3.0f)), 140, 256);
+        fontLarge_ = LoadFontEx(path.c_str(), titlePx, chars.data(), static_cast<int>(chars.size()));
+        customFontLarge_ = fontLarge_.texture.id != 0 && fontLarge_.glyphCount > 0;
+        if (customFontLarge_) {
+            GenTextureMipmaps(&fontLarge_.texture);
+            SetTextureFilter(fontLarge_.texture, TEXTURE_FILTER_TRILINEAR);
         }
-        // Normaler Schnitt derselben Familie für Untertitel-Fließtext (Sprecher bleibt fett).
-        const std::string pfadNormal = schriftDatei(schriftKandidat, false);
-        if (!pfadNormal.empty()) {
-            schriftNormal_ = LoadFontEx(pfadNormal.c_str(), kleinPx, zeichen.data(), static_cast<int>(zeichen.size()));
-            eigeneSchriftNormal_ = schriftNormal_.texture.id != 0 && schriftNormal_.glyphCount > 0;
-            if (eigeneSchriftNormal_) {
-                GenTextureMipmaps(&schriftNormal_.texture);
-                SetTextureFilter(schriftNormal_.texture, TEXTURE_FILTER_TRILINEAR);
+        // Regular weight of the same family for subtitle body text (speaker stays bold).
+        const std::string pathRegular = fontFile(fontCandidate, false);
+        if (!pathRegular.empty()) {
+            fontRegular_ = LoadFontEx(pathRegular.c_str(), smallPx, chars.data(), static_cast<int>(chars.size()));
+            customFontRegular_ = fontRegular_.texture.id != 0 && fontRegular_.glyphCount > 0;
+            if (customFontRegular_) {
+                GenTextureMipmaps(&fontRegular_.texture);
+                SetTextureFilter(fontRegular_.texture, TEXTURE_FILTER_TRILINEAR);
             }
         }
     }
-    if (!eigeneSchrift_) schrift_ = GetFontDefault();
+    if (!customFont_) font_ = GetFontDefault();
 
-    // Analytischer SDF-Shader + 1x1 weiße Textur für gestochen scharfe 2D-HUD-Formen.
-    formShader_ = LoadShaderFromMemory(nullptr, HUD_FORM_FS);
-    if (formShader_.id != 0) {
-        ortModus_ = GetShaderLocation(formShader_, "uModus");
-        ortGroesse_ = GetShaderLocation(formShader_, "uGroesse");
-        ortP1_ = GetShaderLocation(formShader_, "uP1");
-        ortP2_ = GetShaderLocation(formShader_, "uP2");
-        ortFarbe2_ = GetShaderLocation(formShader_, "uFarbe2");
+    // Analytical SDF shader + 1x1 white texture for razor-sharp 2D HUD shapes.
+    shapeShader_ = LoadShaderFromMemory(nullptr, HUD_SHAPE_FS);
+    if (shapeShader_.id != 0) {
+        locMode_ = GetShaderLocation(shapeShader_, "uMode");
+        locSize_ = GetShaderLocation(shapeShader_, "uSize");
+        locP1_ = GetShaderLocation(shapeShader_, "uP1");
+        locP2_ = GetShaderLocation(shapeShader_, "uP2");
+        locColor2_ = GetShaderLocation(shapeShader_, "uColor2");
     }
-    Image wBild = GenImageColor(1, 1, WHITE);
-    weiss_ = LoadTextureFromImage(wBild);
-    UnloadImage(wBild);
+    Image wImg = GenImageColor(1, 1, WHITE);
+    whiteTex_ = LoadTextureFromImage(wImg);
+    UnloadImage(wImg);
 }
 
-void Anzeige::aktualisiereGroesse(int bildHoehe, int schriftKandidat) {
-    if (bildHoehe <= 0 || bildHoehe == geladeneHoehe_) return;
-    starte(bildHoehe, schriftKandidat);
+void Hud::updateSize(int frameHeight, int fontCandidate) {
+    if (frameHeight <= 0 || frameHeight == loadedHeight_) return;
+    start(frameHeight, fontCandidate);
 }
 
-void Anzeige::beende() {
-    if (eigeneSchriftKlein_) UnloadFont(schriftKlein_);
-    if (eigeneSchrift_) UnloadFont(schrift_);
-    if (eigeneSchriftGross_) UnloadFont(schriftGross_);
-    if (eigeneSchriftNormal_) UnloadFont(schriftNormal_);
-    if (formShader_.id != 0) UnloadShader(formShader_);
-    if (weiss_.id != 0) UnloadTexture(weiss_);
-    eigeneSchriftKlein_ = false;
-    eigeneSchrift_ = false;
-    eigeneSchriftGross_ = false;
-    eigeneSchriftNormal_ = false;
-    geladeneHoehe_ = 0;
-    schriftKlein_ = Font{};
-    schrift_ = Font{};
-    schriftGross_ = Font{};
-    schriftNormal_ = Font{};
-    formShader_ = Shader{};
-    weiss_ = Texture2D{};
-    ortModus_ = ortGroesse_ = ortP1_ = ortP2_ = ortFarbe2_ = -1;
+void Hud::shutdown() {
+    if (customFontSmall_) UnloadFont(fontSmall_);
+    if (customFont_) UnloadFont(font_);
+    if (customFontLarge_) UnloadFont(fontLarge_);
+    if (customFontRegular_) UnloadFont(fontRegular_);
+    if (shapeShader_.id != 0) UnloadShader(shapeShader_);
+    if (whiteTex_.id != 0) UnloadTexture(whiteTex_);
+    customFontSmall_ = false;
+    customFont_ = false;
+    customFontLarge_ = false;
+    customFontRegular_ = false;
+    loadedHeight_ = 0;
+    fontSmall_ = Font{};
+    font_ = Font{};
+    fontLarge_ = Font{};
+    fontRegular_ = Font{};
+    shapeShader_ = Shader{};
+    whiteTex_ = Texture2D{};
+    locMode_ = locSize_ = locP1_ = locP2_ = locColor2_ = -1;
 }
 
-const Font& Anzeige::waehleSchrift(float groesse) const {
-    if (eigeneSchriftGross_ && groesse > gross_ * 1.05f) return schriftGross_;
-    if (eigeneSchriftKlein_ && groesse <= mittel_ * 1.15f) return schriftKlein_;
-    return schrift_;
+const Font& Hud::pickFont(float size) const {
+    if (customFontLarge_ && size > largeSize_ * 1.05f) return fontLarge_;
+    if (customFontSmall_ && size <= mediumSize_ * 1.15f) return fontSmall_;
+    return font_;
 }
 
-const Font& Anzeige::waehleSchriftNormal(float groesse) const {
-    if (eigeneSchriftNormal_ && groesse <= mittel_ * 1.6f) return schriftNormal_;
-    return waehleSchrift(groesse);
+const Font& Hud::pickFontRegular(float size) const {
+    if (customFontRegular_ && size <= mediumSize_ * 1.6f) return fontRegular_;
+    return pickFont(size);
 }
 
-void Anzeige::zeichneFormQuad(Rectangle ziel, int modus, const float p1[4], const float p2[4], Color farbe, Color farbe2) const {
-    if (formShader_.id == 0 || weiss_.id == 0 || ziel.width <= 0.0f || ziel.height <= 0.0f) return;
-    const float gr[2] = {ziel.width, ziel.height};
-    const float f2[4] = {static_cast<float>(farbe2.r) / 255.0f, static_cast<float>(farbe2.g) / 255.0f,
-                         static_cast<float>(farbe2.b) / 255.0f, static_cast<float>(farbe2.a) / 255.0f};
-    BeginShaderMode(formShader_);
-    SetShaderValue(formShader_, ortModus_, &modus, SHADER_UNIFORM_INT);
-    SetShaderValue(formShader_, ortGroesse_, gr, SHADER_UNIFORM_VEC2);
-    SetShaderValue(formShader_, ortP1_, p1, SHADER_UNIFORM_VEC4);
-    SetShaderValue(formShader_, ortP2_, p2, SHADER_UNIFORM_VEC4);
-    SetShaderValue(formShader_, ortFarbe2_, f2, SHADER_UNIFORM_VEC4);
-    DrawTexturePro(weiss_, Rectangle{0.0f, 0.0f, 1.0f, 1.0f}, ziel, Vector2{0.0f, 0.0f}, 0.0f, farbe);
+void Hud::drawShapeQuad(Rectangle dest, int mode, const float p1[4], const float p2[4], Color color, Color color2) const {
+    if (shapeShader_.id == 0 || whiteTex_.id == 0 || dest.width <= 0.0f || dest.height <= 0.0f) return;
+    const float sz[2] = {dest.width, dest.height};
+    const float c2[4] = {static_cast<float>(color2.r) / 255.0f, static_cast<float>(color2.g) / 255.0f,
+                         static_cast<float>(color2.b) / 255.0f, static_cast<float>(color2.a) / 255.0f};
+    BeginShaderMode(shapeShader_);
+    SetShaderValue(shapeShader_, locMode_, &mode, SHADER_UNIFORM_INT);
+    SetShaderValue(shapeShader_, locSize_, sz, SHADER_UNIFORM_VEC2);
+    SetShaderValue(shapeShader_, locP1_, p1, SHADER_UNIFORM_VEC4);
+    SetShaderValue(shapeShader_, locP2_, p2, SHADER_UNIFORM_VEC4);
+    SetShaderValue(shapeShader_, locColor2_, c2, SHADER_UNIFORM_VEC4);
+    DrawTexturePro(whiteTex_, Rectangle{0.0f, 0.0f, 1.0f, 1.0f}, dest, Vector2{0.0f, 0.0f}, 0.0f, color);
     EndShaderMode();
 }
 
-void Anzeige::zeichneRingAA(Vector2 mitte, float rInnen, float rAussen, float startGrad, float endGrad, Color farbe, float weich) const {
-    if (rAussen <= 0.0f || farbe.a == 0) return;
-    float sweepGrad = endGrad - startGrad;
-    if (sweepGrad <= 0.001f) return;
-    if (sweepGrad > 360.0f) sweepGrad = 360.0f;
-    if (formShader_.id == 0 || weiss_.id == 0) {
-        DrawRing(mitte, rInnen, rAussen, startGrad, startGrad + sweepGrad, 64, farbe);
+void Hud::drawRingAA(Vector2 center, float rInner, float rOuter, float startDeg, float endDeg, Color color, float softness) const {
+    if (rOuter <= 0.0f || color.a == 0) return;
+    float sweepDeg = endDeg - startDeg;
+    if (sweepDeg <= 0.001f) return;
+    if (sweepDeg > 360.0f) sweepDeg = 360.0f;
+    if (shapeShader_.id == 0 || whiteTex_.id == 0) {
+        DrawRing(center, rInner, rOuter, startDeg, startDeg + sweepDeg, 64, color);
         return;
     }
-    const float pad = std::max(2.0f, weich + 2.0f);
-    const float halb = rAussen + pad;
-    const float p1[4] = {std::max(0.0f, rInnen), rAussen, startGrad * (PI / 180.0f), sweepGrad * (PI / 180.0f)};
-    const float p2[4] = {weich, 0.0f, 0.0f, 0.0f};
-    zeichneFormQuad(Rectangle{mitte.x - halb, mitte.y - halb, 2.0f * halb, 2.0f * halb}, 0, p1, p2, farbe);
+    const float pad = std::max(2.0f, softness + 2.0f);
+    const float half = rOuter + pad;
+    const float p1[4] = {std::max(0.0f, rInner), rOuter, startDeg * (PI / 180.0f), sweepDeg * (PI / 180.0f)};
+    const float p2[4] = {softness, 0.0f, 0.0f, 0.0f};
+    drawShapeQuad(Rectangle{center.x - half, center.y - half, 2.0f * half, 2.0f * half}, 0, p1, p2, color);
 }
 
-void Anzeige::zeichneKreisAA(Vector2 mitte, float radius, Color farbe) const {
-    zeichneRingAA(mitte, 0.0f, radius, 0.0f, 360.0f, farbe, 0.0f);
+void Hud::drawCircleAA(Vector2 center, float radius, Color color) const {
+    drawRingAA(center, 0.0f, radius, 0.0f, 360.0f, color, 0.0f);
 }
 
-void Anzeige::zeichneMedailleAA(Vector2 mitte, float radius, float rahmenDicke, float schattenBreite, Color fuellFarbe,
-                                Color rahmenFarbe, float deckkraft) const {
-    if (radius <= 0.0f || deckkraft <= 0.001f) return;
-    if (formShader_.id == 0 || weiss_.id == 0) {
-        DrawPoly(mitte, 6, radius + schattenBreite, 30.0f, mitDeckkraft(SCHATTEN, deckkraft));
-        DrawPoly(mitte, 6, radius, 30.0f, fuellFarbe);
-        DrawPolyLinesEx(mitte, 6, radius, 30.0f, rahmenDicke, rahmenFarbe);
+void Hud::drawMedalAA(Vector2 center, float radius, float borderThickness, float shadowWidth, Color fillColor,
+                      Color borderColor, float alpha) const {
+    if (radius <= 0.0f || alpha <= 0.001f) return;
+    if (shapeShader_.id == 0 || whiteTex_.id == 0) {
+        DrawPoly(center, 6, radius + shadowWidth, 30.0f, withAlpha(SHADOW_COL, alpha));
+        DrawPoly(center, 6, radius, 30.0f, fillColor);
+        DrawPolyLinesEx(center, 6, radius, 30.0f, borderThickness, borderColor);
         return;
     }
-    const float halb = radius + schattenBreite + rahmenDicke + 3.0f;
-    const float p1[4] = {radius, rahmenDicke, schattenBreite, deckkraft};
+    const float half = radius + shadowWidth + borderThickness + 3.0f;
+    const float p1[4] = {radius, borderThickness, shadowWidth, alpha};
     const float p2[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    zeichneFormQuad(Rectangle{mitte.x - halb, mitte.y - halb, 2.0f * halb, 2.0f * halb}, 1, p1, p2, fuellFarbe, rahmenFarbe);
+    drawShapeQuad(Rectangle{center.x - half, center.y - half, 2.0f * half, 2.0f * half}, 1, p1, p2, fillColor, borderColor);
 }
 
-void Anzeige::zeichneRundRechteckAA(Rectangle r, float eckAnteil, float rahmenDicke, Color fuellFarbe, Color rahmenFarbe) const {
+void Hud::drawRoundedRectAA(Rectangle r, float cornerRatio, float borderThickness, Color fillColor, Color borderColor) const {
     if (r.width <= 0.0f || r.height <= 0.0f) return;
-    if (formShader_.id == 0 || weiss_.id == 0) {
-        DrawRectangleRounded(r, eckAnteil, 8, fuellFarbe);
-        if (rahmenDicke > 0.0f) DrawRectangleRoundedLinesEx(r, eckAnteil, 8, rahmenDicke, rahmenFarbe);
+    if (shapeShader_.id == 0 || whiteTex_.id == 0) {
+        DrawRectangleRounded(r, cornerRatio, 8, fillColor);
+        if (borderThickness > 0.0f) DrawRectangleRoundedLinesEx(r, cornerRatio, 8, borderThickness, borderColor);
         return;
     }
     const float pad = 2.0f;
-    const float eckRadius = 0.5f * std::min(r.width, r.height) * std::clamp(eckAnteil, 0.0f, 1.0f);
-    const float p1[4] = {0.5f * r.width, 0.5f * r.height, eckRadius, rahmenDicke};
+    const float cornerRadius = 0.5f * std::min(r.width, r.height) * std::clamp(cornerRatio, 0.0f, 1.0f);
+    const float p1[4] = {0.5f * r.width, 0.5f * r.height, cornerRadius, borderThickness};
     const float p2[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    zeichneFormQuad(Rectangle{r.x - pad, r.y - pad, r.width + 2.0f * pad, r.height + 2.0f * pad}, 2, p1, p2, fuellFarbe, rahmenFarbe);
+    drawShapeQuad(Rectangle{r.x - pad, r.y - pad, r.width + 2.0f * pad, r.height + 2.0f * pad}, 2, p1, p2, fillColor, borderColor);
 }
 
-void Anzeige::zeichneLinieAA(Vector2 von, Vector2 bis, float dicke, Color farbe, float schattenDicke, Color schattenFarbe) const {
-    if (farbe.a == 0 && schattenFarbe.a == 0) return;
-    if (formShader_.id == 0 || weiss_.id == 0) {
-        if (schattenDicke > 0.0f && schattenFarbe.a > 0) DrawLineEx(von, bis, schattenDicke, schattenFarbe);
-        DrawLineEx(von, bis, dicke, farbe);
+void Hud::drawLineAA(Vector2 from, Vector2 to, float thickness, Color color, float shadowThickness, Color shadowColor) const {
+    if (color.a == 0 && shadowColor.a == 0) return;
+    if (shapeShader_.id == 0 || whiteTex_.id == 0) {
+        if (shadowThickness > 0.0f && shadowColor.a > 0) DrawLineEx(from, to, shadowThickness, shadowColor);
+        DrawLineEx(from, to, thickness, color);
         return;
     }
-    const float rand = std::max(dicke, schattenDicke) + 3.0f;
-    const float minX = std::min(von.x, bis.x) - rand;
-    const float minY = std::min(von.y, bis.y) - rand;
-    const float maxX = std::max(von.x, bis.x) + rand;
-    const float maxY = std::max(von.y, bis.y) + rand;
+    const float margin = std::max(thickness, shadowThickness) + 3.0f;
+    const float minX = std::min(from.x, to.x) - margin;
+    const float minY = std::min(from.y, to.y) - margin;
+    const float maxX = std::max(from.x, to.x) + margin;
+    const float maxY = std::max(from.y, to.y) + margin;
     const float cx = 0.5f * (minX + maxX);
     const float cy = 0.5f * (minY + maxY);
-    const float p1[4] = {von.x - cx, von.y - cy, bis.x - cx, bis.y - cy};
-    const float p2[4] = {dicke, schattenDicke, 0.0f, 0.0f};
-    zeichneFormQuad(Rectangle{minX, minY, maxX - minX, maxY - minY}, 3, p1, p2, farbe, schattenFarbe);
+    const float p1[4] = {from.x - cx, from.y - cy, to.x - cx, to.y - cy};
+    const float p2[4] = {thickness, shadowThickness, 0.0f, 0.0f};
+    drawShapeQuad(Rectangle{minX, minY, maxX - minX, maxY - minY}, 3, p1, p2, color, shadowColor);
 }
 
-void Anzeige::zeichneOptikBlendeAA(Vector2 mitte, float radius, int breite, int hoehe, float deckkraft,
-                                   Vector2 parallax) const {
-    if (deckkraft <= 0.001f) return;
-    if (formShader_.id == 0 || weiss_.id == 0) {
-        const float aussen = std::sqrt(mitte.x * mitte.x + mitte.y * mitte.y) + 4.0f;
-        DrawRing(mitte, radius, aussen, 0.0f, 360.0f, 128, mitDeckkraft(Color{0, 0, 0, 255}, deckkraft));
+void Hud::drawOpticVignetteAA(Vector2 center, float radius, int width, int height, float alpha,
+                              Vector2 parallax) const {
+    if (alpha <= 0.001f) return;
+    if (shapeShader_.id == 0 || whiteTex_.id == 0) {
+        const float outer = std::sqrt(center.x * center.x + center.y * center.y) + 4.0f;
+        DrawRing(center, radius, outer, 0.0f, 360.0f, 128, withAlpha(Color{0, 0, 0, 255}, alpha));
         return;
     }
-    const float p1[4] = {radius, deckkraft, parallax.x, parallax.y};
+    const float p1[4] = {radius, alpha, parallax.x, parallax.y};
     const float p2[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    zeichneFormQuad(Rectangle{0.0f, 0.0f, static_cast<float>(breite), static_cast<float>(hoehe)}, 4, p1, p2, WHITE);
+    drawShapeQuad(Rectangle{0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)}, 4, p1, p2, WHITE);
 }
 
-void Anzeige::zeichneDreieckAA(Vector2 a, Vector2 b, Vector2 c, Color farbe) const {
-    if (farbe.a == 0) return;
-    if (formShader_.id == 0 || weiss_.id == 0) {
-        DrawTriangle(a, c, b, farbe);
-        DrawTriangle(a, b, c, farbe);
+void Hud::drawTriangleAA(Vector2 a, Vector2 b, Vector2 c, Color color) const {
+    if (color.a == 0) return;
+    if (shapeShader_.id == 0 || whiteTex_.id == 0) {
+        DrawTriangle(a, c, b, color);
+        DrawTriangle(a, b, c, color);
         return;
     }
     const float pad = 2.0f;
@@ -532,235 +531,235 @@ void Anzeige::zeichneDreieckAA(Vector2 a, Vector2 b, Vector2 c, Color farbe) con
     const float cy = 0.5f * (minY + maxY);
     const float p1[4] = {a.x - cx, a.y - cy, b.x - cx, b.y - cy};
     const float p2[4] = {c.x - cx, c.y - cy, 0.0f, 0.0f};
-    zeichneFormQuad(Rectangle{minX, minY, maxX - minX, maxY - minY}, 5, p1, p2, farbe);
+    drawShapeQuad(Rectangle{minX, minY, maxX - minX, maxY - minY}, 5, p1, p2, color);
 }
 
-void Anzeige::zeichneLeistung(int modus, double fps, double bildMs, bool koop, int pingMs, unsigned int akzentRgbHex,
-                              int bildHoehe, float xVersatz) {
-    if (modus <= LEISTUNG_AUS) return;
-    const float m = bildHoehe > 0 ? static_cast<float>(bildHoehe) / 1080.0f : mass_;
-    const float skalierung = mass_ > 0.01f ? (m / mass_) : 1.0f;
-    const float g = std::max(14.0f, std::round(klein_ * skalierung * 0.84f));
-    const int fpsGanz = static_cast<int>(std::lround(std::max(0.0, fps)));
-    std::string inhalt = std::to_string(fpsGanz) + " FPS";
-    if (modus >= LEISTUNG_VOLL) {
-        const int msZehntel = static_cast<int>(std::lround(std::max(0.0, bildMs) * 10.0));
-        inhalt += "  ·  " + std::to_string(msZehntel / 10) + "," + std::to_string(msZehntel % 10) + " ms";
-        if (koop) inhalt += "  ·  " + std::to_string(pingMs) + " ms Ping";
+void Hud::drawPerf(int mode, double fps, double frameMs, bool coop, int pingMs, unsigned int accentRgbHex,
+                   int frameHeight, float xOffset) {
+    if (mode <= PERF_OFF) return;
+    const float m = frameHeight > 0 ? static_cast<float>(frameHeight) / 1080.0f : scale_;
+    const float scale = scale_ > 0.01f ? (m / scale_) : 1.0f;
+    const float g = std::max(14.0f, std::round(smallSize_ * scale * 0.84f));
+    const int fpsInt = static_cast<int>(std::lround(std::max(0.0, fps)));
+    std::string content = std::to_string(fpsInt) + " FPS";
+    if (mode >= PERF_FULL) {
+        const int msTenths = static_cast<int>(std::lround(std::max(0.0, frameMs) * 10.0));
+        content += "  ·  " + std::to_string(msTenths / 10) + "," + std::to_string(msTenths % 10) + " ms";
+        if (coop) content += "  ·  " + std::to_string(pingMs) + " ms Ping";
     }
-    const float tb = textBreite(inhalt, g);
-    const float x = std::round(xVersatz + 14.0f * m);
+    const float tw = textWidth(content, g);
+    const float x = std::round(xOffset + 14.0f * m);
     const float y = std::round(8.0f * m);
     const float padX = std::round(10.0f * m);
     const float padY = std::round(4.0f * m);
-    const float streifenB = std::max(2.0f, std::round(3.0f * m));
-    const Rectangle box{x, y, tb + 2.0f * padX + streifenB, g + 2.0f * padY};
-    const Color akzent = hexFarbe(akzentRgbHex);
+    const float barW = std::max(2.0f, std::round(3.0f * m));
+    const Rectangle box{x, y, tw + 2.0f * padX + barW, g + 2.0f * padY};
+    const Color accent = hexColor(accentRgbHex);
     DrawRectangleRec(box, Color{10, 14, 19, 210});
     DrawRectangleLinesEx(box, 1.0f, Color{255, 255, 255, 34});
-    DrawRectangleRec(Rectangle{x, y, streifenB, box.height}, akzent);
-    const Color farbe = fpsGanz >= 120 || fpsGanz == 0 ? WEISS : (fpsGanz >= 60 ? heller(akzent, 0.28f) : ROT);
-    text(inhalt, x + padX + streifenB, y + padY, g, farbe);
+    DrawRectangleRec(Rectangle{x, y, barW, box.height}, accent);
+    const Color color = fpsInt >= 120 || fpsInt == 0 ? WHITE_COL : (fpsInt >= 60 ? lighten(accent, 0.28f) : RED_COL);
+    text(content, x + padX + barW, y + padY, g, color);
 }
 
-float Anzeige::textBreite(const std::string& inhalt, float groesse) const {
-    return MeasureTextEx(waehleSchrift(groesse), inhalt.c_str(), groesse, 0.0f).x;
+float Hud::textWidth(const std::string& content, float size) const {
+    return MeasureTextEx(pickFont(size), content.c_str(), size, 0.0f).x;
 }
 
-void Anzeige::text(const std::string& inhalt, float x, float y, float groesse, Color farbe) {
-    const Font& f = waehleSchrift(groesse);
-    const float versatz = std::max(1.0f, groesse * 0.05f);
-    DrawTextEx(f, inhalt.c_str(), Vector2{x + versatz, y + versatz}, groesse, 0.0f,
-               mitDeckkraft(SCHATTEN, static_cast<float>(farbe.a) / 255.0f));
-    DrawTextEx(f, inhalt.c_str(), Vector2{x, y}, groesse, 0.0f, farbe);
+void Hud::text(const std::string& content, float x, float y, float size, Color color) {
+    const Font& f = pickFont(size);
+    const float offset = std::max(1.0f, size * 0.05f);
+    DrawTextEx(f, content.c_str(), Vector2{x + offset, y + offset}, size, 0.0f,
+               withAlpha(SHADOW_COL, static_cast<float>(color.a) / 255.0f));
+    DrawTextEx(f, content.c_str(), Vector2{x, y}, size, 0.0f, color);
 }
 
-void Anzeige::textOhneSchatten(const std::string& inhalt, float x, float y, float groesse, Color farbe) const {
-    DrawTextEx(waehleSchrift(groesse), inhalt.c_str(), Vector2{x, y}, groesse, 0.0f, farbe);
+void Hud::textNoShadow(const std::string& content, float x, float y, float size, Color color) const {
+    DrawTextEx(pickFont(size), content.c_str(), Vector2{x, y}, size, 0.0f, color);
 }
 
-float Anzeige::textBreiteNormal(const std::string& inhalt, float groesse) const {
-    return MeasureTextEx(waehleSchriftNormal(groesse), inhalt.c_str(), groesse, 0.0f).x;
+float Hud::textWidthRegular(const std::string& content, float size) const {
+    return MeasureTextEx(pickFontRegular(size), content.c_str(), size, 0.0f).x;
 }
 
-void Anzeige::textNormal(const std::string& inhalt, float x, float y, float groesse, Color farbe) {
-    const Font& f = waehleSchriftNormal(groesse);
-    const float versatz = std::max(1.0f, groesse * 0.045f);
-    DrawTextEx(f, inhalt.c_str(), Vector2{x + versatz, y + versatz}, groesse, 0.0f,
-               mitDeckkraft(SCHATTEN, static_cast<float>(farbe.a) / 255.0f));
-    DrawTextEx(f, inhalt.c_str(), Vector2{x, y}, groesse, 0.0f, farbe);
+void Hud::textRegular(const std::string& content, float x, float y, float size, Color color) {
+    const Font& f = pickFontRegular(size);
+    const float offset = std::max(1.0f, size * 0.045f);
+    DrawTextEx(f, content.c_str(), Vector2{x + offset, y + offset}, size, 0.0f,
+               withAlpha(SHADOW_COL, static_cast<float>(color.a) / 255.0f));
+    DrawTextEx(f, content.c_str(), Vector2{x, y}, size, 0.0f, color);
 }
 
-float Anzeige::textBreiteExtraFett(const std::string& inhalt, float groesse) const {
-    return textBreite(inhalt, groesse) + doppelAnschlag(groesse);
+float Hud::textWidthExtraBold(const std::string& content, float size) const {
+    return textWidth(content, size) + doubleStrikeOffset(size);
 }
 
-void Anzeige::textExtraFett(const std::string& inhalt, float x, float y, float groesse, Color farbe) {
-    const Font& f = waehleSchrift(groesse);
-    const float versatz = std::max(1.0f, groesse * 0.05f);
-    const float dick = doppelAnschlag(groesse);
-    const Color schatten = mitDeckkraft(SCHATTEN, static_cast<float>(farbe.a) / 255.0f);
-    DrawTextEx(f, inhalt.c_str(), Vector2{x + versatz, y + versatz}, groesse, 0.0f, schatten);
-    DrawTextEx(f, inhalt.c_str(), Vector2{x + dick + versatz, y + versatz}, groesse, 0.0f, schatten);
-    DrawTextEx(f, inhalt.c_str(), Vector2{x, y}, groesse, 0.0f, farbe);
-    DrawTextEx(f, inhalt.c_str(), Vector2{x + dick, y}, groesse, 0.0f, farbe);
+void Hud::textExtraBold(const std::string& content, float x, float y, float size, Color color) {
+    const Font& f = pickFont(size);
+    const float offset = std::max(1.0f, size * 0.05f);
+    const float thick = doubleStrikeOffset(size);
+    const Color shadow = withAlpha(SHADOW_COL, static_cast<float>(color.a) / 255.0f);
+    DrawTextEx(f, content.c_str(), Vector2{x + offset, y + offset}, size, 0.0f, shadow);
+    DrawTextEx(f, content.c_str(), Vector2{x + thick + offset, y + offset}, size, 0.0f, shadow);
+    DrawTextEx(f, content.c_str(), Vector2{x, y}, size, 0.0f, color);
+    DrawTextEx(f, content.c_str(), Vector2{x + thick, y}, size, 0.0f, color);
 }
 
-void Anzeige::textKontur(const std::string& inhalt, float x, float y, float groesse, Color farbe) {
-    const Font& f = waehleSchrift(groesse);
-    const float deck = static_cast<float>(farbe.a) / 255.0f;
-    // Feine, kreisrunde Kontur (16 Richtungen, begrenzte Dicke) + weicher Schlagschatten:
-    // bleibt auch bei 200+ px Wellen-Titeln scharf ohne Treppen-Ecken.
-    const float d = std::clamp(groesse * 0.032f, 1.4f, 4.5f * mass_);
-    const float schatten = std::clamp(groesse * 0.05f, 2.0f, 7.0f * mass_);
-    DrawTextEx(f, inhalt.c_str(), Vector2{x + schatten, y + schatten}, groesse, 0.0f,
-               mitDeckkraft(Color{0, 0, 0, 150}, deck));
-    const Color dunkel = mitDeckkraft(Color{0, 0, 0, 195}, deck);
-    constexpr int SCHRITTE = 16;
-    for (int i = 0; i < SCHRITTE; ++i) {
-        const float w = (2.0f * PI * static_cast<float>(i)) / static_cast<float>(SCHRITTE);
-        DrawTextEx(f, inhalt.c_str(), Vector2{x + std::cos(w) * d, y + std::sin(w) * d}, groesse, 0.0f, dunkel);
+void Hud::textOutline(const std::string& content, float x, float y, float size, Color color) {
+    const Font& f = pickFont(size);
+    const float alpha = static_cast<float>(color.a) / 255.0f;
+    // Fine circular outline (16 directions, clamped thickness) + soft drop shadow:
+    // stays crisp even at 200+ px wave titles without stair-stepped corners.
+    const float d = std::clamp(size * 0.032f, 1.4f, 4.5f * scale_);
+    const float shadow = std::clamp(size * 0.05f, 2.0f, 7.0f * scale_);
+    DrawTextEx(f, content.c_str(), Vector2{x + shadow, y + shadow}, size, 0.0f,
+               withAlpha(Color{0, 0, 0, 150}, alpha));
+    const Color dark = withAlpha(Color{0, 0, 0, 195}, alpha);
+    constexpr int STEPS = 16;
+    for (int i = 0; i < STEPS; ++i) {
+        const float w = (2.0f * PI * static_cast<float>(i)) / static_cast<float>(STEPS);
+        DrawTextEx(f, content.c_str(), Vector2{x + std::cos(w) * d, y + std::sin(w) * d}, size, 0.0f, dark);
     }
-    DrawTextEx(f, inhalt.c_str(), Vector2{x, y}, groesse, 0.0f, farbe);
+    DrawTextEx(f, content.c_str(), Vector2{x, y}, size, 0.0f, color);
 }
 
-void Anzeige::zeichneNotiz(const std::string& inhalt, const char* symbol, float alter, int breite, int hoehe,
-                           unsigned int akzentRgbHex) {
-    if (alter < 0.0f || alter > 2.6f || inhalt.empty()) return;
-    const float m = mass_;
-    const float deck = sanft(alter / 0.12f) * (1.0f - sanft((alter - 2.1f) / 0.5f));
-    const float g = klein_;
+void Hud::drawToast(const std::string& content, const char* icon, float age, int width, int height,
+                    unsigned int accentRgbHex) {
+    if (age < 0.0f || age > 2.6f || content.empty()) return;
+    const float m = scale_;
+    const float alpha = smoothstep(age / 0.12f) * (1.0f - smoothstep((age - 2.1f) / 0.5f));
+    const float g = smallSize_;
     const float sh = std::round(1.15f * g);
     const float padX = std::round(14.0f * m), padY = std::round(9.0f * m);
-    const float sb = symbol ? symbole().breite(symbol, sh) + 10.0f * m : 0.0f;
-    const float b = sb + textBreite(inhalt, g) + 2.0f * padX + 4.0f * m;
+    const float sw = icon ? icons().width(icon, sh) + 10.0f * m : 0.0f;
+    const float w = sw + textWidth(content, g) + 2.0f * padX + 4.0f * m;
     const float h = std::max(sh, g) + 2.0f * padY;
-    const float x = static_cast<float>(breite) - 36.0f * m - b + (1.0f - sanft(alter / 0.18f)) * 30.0f * m;
-    // Über der Munitions-Anzeige und der Feld-Ausrüstung, damit sich nichts überdeckt.
-    const float y = static_cast<float>(hoehe) - 36.0f * m - 315.0f * m - h;
-    DrawRectangleRec(Rectangle{x, y, b, h}, mitDeckkraft(Color{10, 14, 19, 215}, deck));
-    DrawRectangleRec(Rectangle{x, y, std::max(2.0f, std::round(4.0f * m)), h}, mitDeckkraft(hexFarbe(akzentRgbHex), deck));
-    if (symbol) symbole().zeichne(symbol, x + padX + 4.0f * m, y + 0.5f * (h - sh), sh, mitDeckkraft(hexFarbe(akzentRgbHex), deck));
-    text(inhalt, x + padX + 4.0f * m + sb, y + 0.5f * (h - g), g, mitDeckkraft(WEISS, deck));
+    const float x = static_cast<float>(width) - 36.0f * m - w + (1.0f - smoothstep(age / 0.18f)) * 30.0f * m;
+    // Above ammo display and field upgrade so nothing overlaps.
+    const float y = static_cast<float>(height) - 36.0f * m - 315.0f * m - h;
+    DrawRectangleRec(Rectangle{x, y, w, h}, withAlpha(Color{10, 14, 19, 215}, alpha));
+    DrawRectangleRec(Rectangle{x, y, std::max(2.0f, std::round(4.0f * m)), h}, withAlpha(hexColor(accentRgbHex), alpha));
+    if (icon) icons().draw(icon, x + padX + 4.0f * m, y + 0.5f * (h - sh), sh, withAlpha(hexColor(accentRgbHex), alpha));
+    text(content, x + padX + 4.0f * m + sw, y + 0.5f * (h - g), g, withAlpha(WHITE_COL, alpha));
 }
 
-void Anzeige::zeichneSpiel(const SpielZustand& z, const WaffenWerte& waffe, const KameraDaten& kamera, int breite,
-                           int hoehe, double spielzeit, bool schiessstand, const std::string& andereWaffe,
-                           const AnzeigeZusatz& zusatz) {
-    const SpielerZustand& s = z.spieler;
-    const bool hc = z.wellen.hardcore;
-    // So viele Punkte hält eine Platte (config\player.toml, im Hardcore-Modus halbiert).
-    const float punkteProPlatte =
-        (zusatz.werte ? std::max(zusatz.werte->panzer.punkteProPlatte, 1.0f) : 50.0f) *
-        (hc && zusatz.werte ? std::max(zusatz.werte->hardcore.spielerPanzerFaktor, 0.05f) : 1.0f);
-    const Einstellungen* e = zusatz.einstellungen;
-    const float hudSkala = e ? std::clamp(e->anzeigeGroesse, 0.75f, 1.50f) : 1.0f;
-    const float m = mass_ * hudSkala;
-    const float klein = klein_ * hudSkala;
-    const float mittel = mittel_ * hudSkala;
-    const float gross = gross_ * hudSkala;
-    const float mx = 0.5f * static_cast<float>(breite), my = 0.5f * static_cast<float>(hoehe);
-    const float rand = 36.0f * m;
-    const float seitenverhaeltnis = static_cast<float>(breite) / static_cast<float>(std::max(hoehe, 1));
+void Hud::drawGame(const GameState& s, const WeaponValues& weapon, const CameraData& camera, int width,
+                   int height, double gameTime, bool isRange, const std::string& otherWeapon,
+                   const HudExtras& extras) {
+    const PlayerState& ps = s.player;
+    const bool hc = s.waves.hardcore;
+    // Armor points per plate (config/player.toml, halved in hardcore mode).
+    const float pointsPerPlate =
+        (extras.values ? std::max(extras.values->armor.pointsPerPlate, 1.0f) : 50.0f) *
+        (hc && extras.values ? std::max(extras.values->hardcore.playerArmorFactor, 0.05f) : 1.0f);
+    const Settings* e = extras.settings;
+    const float hudScale = e ? std::clamp(e->hudScale, 0.75f, 1.50f) : 1.0f;
+    const float m = scale_ * hudScale;
+    const float smallFont = smallSize_ * hudScale;
+    const float mediumFont = mediumSize_ * hudScale;
+    const float largeFont = largeSize_ * hudScale;
+    const float cx = 0.5f * static_cast<float>(width), cy = 0.5f * static_cast<float>(height);
+    const float margin = 36.0f * m;
+    const float aspectRatio = static_cast<float>(width) / static_cast<float>(std::max(height, 1));
 
-    obenBelegtBis_ = 0.0f;
-    obenLinksBelegtBis_ = rand;
-    untenLinksFreiAb_ = static_cast<float>(hoehe) - rand;
-    untenRechtsFreiAb_ = static_cast<float>(hoehe) - rand;
+    topOccupiedUntil_ = 0.0f;
+    topLeftOccupiedUntil_ = margin;
+    bottomLeftFreeFrom_ = static_cast<float>(height) - margin;
+    bottomRightFreeFrom_ = static_cast<float>(height) - margin;
 
-    // Akzentfarbe der Menüs (M5d): Sie ersetzt das frühere Gelb für alle Hervorhebungen.
-    const Color akzent = hexFarbe(akzentRgb(e ? e->akzent : 0));
-    const Color gelb = heller(akzent, 0.28f);
+    // Menu accent color (replaces former yellow for all highlights).
+    const Color accent = hexColor(accentRgb(e ? e->accent : 0));
+    const Color yellow = lighten(accent, 0.28f);
 
-    // Koop-Zuschauerziel früh auflösen (wird sowohl für Scope/Visier als auch für das Koop-HUD gebraucht).
-    const MitspielerZustand* zuschauerZiel = findeZuschauerZiel(z, zusatz);
-    const bool zuschauerHud = zusatz.koopAktiv && s.ausgeblutet && zuschauerZiel != nullptr;
-    const bool hatVollZuschauer = zuschauerHud && z.zuschauer.aktiv && z.zuschauer.platz == zuschauerZiel->platz;
-    SpielerZustand zuschauerFallbackSp;
-    WaffenZustand zuschauerFallbackWaffe;
-    if (zuschauerHud && !hatVollZuschauer) {
-        fuelleZuschauerFallback(*zuschauerZiel, zuschauerFallbackSp, zuschauerFallbackWaffe);
+    // Resolve co-op spectator target early (needed for both scope/sight and co-op HUD).
+    const TeammateState* spectatorTarget = findSpectatorTarget(s, extras);
+    const bool spectatorHud = extras.coopActive && ps.bledOut && spectatorTarget != nullptr;
+    const bool hasFullSpectator = spectatorHud && s.spectator.active && s.spectator.slot == spectatorTarget->slot;
+    PlayerState spectatorFallbackPs;
+    WeaponState spectatorFallbackWeapon;
+    if (spectatorHud && !hasFullSpectator) {
+        fillSpectatorFallback(*spectatorTarget, spectatorFallbackPs, spectatorFallbackWeapon);
     }
 
-    const SpielerZustand& hs = hatVollZuschauer ? z.zuschauer.spieler : (zuschauerHud ? zuschauerFallbackSp : s);
-    const WaffenZustand& hw = hatVollZuschauer ? z.zuschauer.waffe : (zuschauerHud ? zuschauerFallbackWaffe : z.waffe);
-    const WaffenWerte& hwWerte = (zuschauerHud && zusatz.hatZuschauerWaffe) ? zusatz.zuschauerWaffe : waffe;
-    const AnsichtZustand& ha = hatVollZuschauer ? z.zuschauer.ansicht : z.ansicht;
-    const auto& hwPlaetze = hatVollZuschauer ? z.zuschauer.waffenPlaetze : z.waffenPlaetze;
-    const int hwAnzahl = hatVollZuschauer ? z.zuschauer.waffenAnzahl : (zuschauerHud ? 1 : z.waffenAnzahl);
-    const int hwAktiv = hatVollZuschauer ? z.zuschauer.aktiveWaffe : (zuschauerHud ? 0 : z.aktiveWaffe);
-    const bool hudAktiv = !s.tot || zuschauerHud;
+    const PlayerState& hs = hasFullSpectator ? s.spectator.player : (spectatorHud ? spectatorFallbackPs : ps);
+    const WeaponState& hw = hasFullSpectator ? s.spectator.weapon : (spectatorHud ? spectatorFallbackWeapon : s.weapon);
+    const WeaponValues& hwValues = (spectatorHud && extras.hasSpectatorWeapon) ? extras.spectatorWeapon : weapon;
+    const ViewState& ha = hasFullSpectator ? s.spectator.view : s.view;
+    const auto& hwSlots = hasFullSpectator ? s.spectator.weaponSlots : s.weaponSlots;
+    const int hwCount = hasFullSpectator ? s.spectator.weaponCount : (spectatorHud ? 1 : s.weaponCount);
+    const int hwActive = hasFullSpectator ? s.spectator.activeWeapon : (spectatorHud ? 0 : s.activeWeapon);
+    const bool hudActive = !ps.dead || spectatorHud;
 
-    // --- EMP-Störung (Techniker): deterministisches Flackern & Zittern für Visiere & Fadenkreuz ---
-    const bool empAktiv = hudAktiv && !hs.tot && hs.empRest > 0.01f;
-    const float empStaerke = empAktiv ? std::clamp(hs.empRest / 0.65f, 0.0f, 1.0f) : 0.0f;
-    const float empTakt = std::floor(static_cast<float>(spielzeit) * 22.0f);
-    const float empZitterX = empAktiv ? std::sin(empTakt * 12.7f) * 4.5f * m * empStaerke : 0.0f;
-    const float empZitterY = empAktiv ? std::cos(empTakt * 9.3f) * 3.0f * m * empStaerke : 0.0f;
-    const bool empAussetzer = empAktiv && (std::sin(empTakt * 7.13f) > 0.66f);
+    // --- EMP disruption (Technician): deterministic flicker & jitter for optics & crosshair ---
+    const bool empActive = hudActive && !hs.dead && hs.empRemaining > 0.01f;
+    const float empStrength = empActive ? std::clamp(hs.empRemaining / 0.65f, 0.0f, 1.0f) : 0.0f;
+    const float empTick = std::floor(static_cast<float>(gameTime) * 22.0f);
+    const float empJitterX = empActive ? std::sin(empTick * 12.7f) * 4.5f * m * empStrength : 0.0f;
+    const float empJitterY = empActive ? std::cos(empTick * 9.3f) * 3.0f * m * empStrength : 0.0f;
+    const bool empDropout = empActive && (std::sin(empTick * 7.13f) > 0.66f);
 
-    const bool zuschauerSicht =
-        zuschauerHud && zusatz.zuschauerFirstPerson && zusatz.hatZuschauerWaffe && !hs.messerAusgeruestet && !hs.moerserZielt;
-    const bool sichtAktiv = zuschauerSicht || (!s.tot && !s.messerAusgeruestet && !s.moerserZielt);
-    const float optikBild = sichtAktiv ? optikBildAnteil(hwWerte, hs.zielAnteil) : 0.0f;
+    const bool spectatorView =
+        spectatorHud && extras.spectatorFirstPerson && extras.hasSpectatorWeapon && !hs.knifeEquipped && !hs.mortarAiming;
+    const bool sightActive = spectatorView || (!ps.dead && !ps.knifeEquipped && !ps.mortarAiming);
+    const float opticImage = sightActive ? opticImageRatio(hwValues, hs.adsRatio) : 0.0f;
 
-    const hud_intern::HudFrame frame{
+    const hud_internal::HudFrame frame{
         *this,
-        symbole(),
-        z,
-        waffe,
-        kamera,
-        zusatz,
-        andereWaffe,
+        icons(),
+        s,
+        weapon,
+        camera,
+        extras,
+        otherWeapon,
         e,
         hs,
         hw,
-        hwWerte,
+        hwValues,
         ha,
-        hwPlaetze,
-        hwAnzahl,
-        hwAktiv,
-        zuschauerZiel,
-        zuschauerHud,
-        hatVollZuschauer,
-        hudAktiv,
-        zuschauerSicht,
-        breite,
-        hoehe,
-        spielzeit,
-        schiessstand,
+        hwSlots,
+        hwCount,
+        hwActive,
+        spectatorTarget,
+        spectatorHud,
+        hasFullSpectator,
+        hudActive,
+        spectatorView,
+        width,
+        height,
+        gameTime,
+        isRange,
         hc,
-        punkteProPlatte,
+        pointsPerPlate,
         m,
-        klein,
-        mittel,
-        gross,
-        mx,
-        my,
-        rand,
-        kamera.gier,
-        kamera.sichtfeldGrad,
-        seitenverhaeltnis,
-        akzent,
-        gelb,
-        empAktiv,
-        empStaerke,
-        empTakt,
-        empZitterX,
-        empZitterY,
-        empAussetzer,
-        sichtAktiv,
-        optikBild,
+        smallFont,
+        mediumFont,
+        largeFont,
+        cx,
+        cy,
+        margin,
+        camera.yaw,
+        camera.fovDeg,
+        aspectRatio,
+        accent,
+        yellow,
+        empActive,
+        empStrength,
+        empTick,
+        empJitterX,
+        empJitterY,
+        empDropout,
+        sightActive,
+        opticImage,
     };
 
-    // Exakte Z-Order der HUD-Schichten (unverändert gegenüber dem ursprünglichen zeichneSpiel)
-    hud_intern::zeichneHudKampf(frame);
-    hud_intern::zeichneHudStatus(frame);
-    hud_intern::zeichneHudKoop(frame);
-    zeichneHudErweiterungen(frame);
-    hud_intern::zeichneHudScoreboard(frame);
-    hud_intern::zeichneHudHinweise(frame);
-    zeichneHudTodUndBlendung(frame);
+    // Exact Z-order of HUD layers
+    hud_internal::drawHudCombat(frame);
+    hud_internal::drawHudStatus(frame);
+    hud_internal::drawHudCoop(frame);
+    drawHudExtensions(frame);
+    hud_internal::drawHudScoreboard(frame);
+    hud_internal::drawHudHints(frame);
+    drawHudDeathAndFlash(frame);
 }
 
 } // namespace milly

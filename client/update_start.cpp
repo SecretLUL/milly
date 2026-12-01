@@ -1,6 +1,6 @@
 #include "client/update_start.h"
 
-// Der Spielkern zuerst: raylib legt danach eigene Namen fest (z. B. PI), die sich sonst mit core/math.h beissen.
+// Core first: raylib defines its own names afterwards (e.g. PI) that would otherwise collide with core/math.h.
 #include "core/update.h"
 
 #include "client/loading_screen.h"
@@ -21,17 +21,17 @@ namespace milly {
 
 namespace {
 
-OeffentlicherSchluessel spielSchluessel() {
-    OeffentlicherSchluessel s{};
-    std::copy(std::begin(UPDATE_OEFFENTLICHER_SCHLUESSEL), std::end(UPDATE_OEFFENTLICHER_SCHLUESSEL), s.begin());
+PublicKey gamePublicKey() {
+    PublicKey s{};
+    std::copy(std::begin(UPDATE_PUBLIC_KEY), std::end(UPDATE_PUBLIC_KEY), s.begin());
     return s;
 }
 
-bool schluesselIstLeer(const OeffentlicherSchluessel& s) {
+bool isKeyEmpty(const PublicKey& s) {
     return std::all_of(s.begin(), s.end(), [](std::uint8_t b) { return b == 0; });
 }
 
-std::string megabyte(std::uint64_t bytes) {
+std::string megabytes(std::uint64_t bytes) {
     char text[32];
     std::snprintf(text, sizeof text, "%.1f", static_cast<double>(bytes) / (1024.0 * 1024.0));
     for (char& c : text) {
@@ -42,527 +42,526 @@ std::string megabyte(std::uint64_t bytes) {
 
 } // namespace
 
-std::string paketVersionText() {
-    const PaketInfo info = lesePaketInfo(".");
-    if (!info.istPaket) return "";
-    return Tw("Version ") + (info.version.empty() ? std::to_string(info.stand) : info.version);
+std::string packageVersionText() {
+    const PackageInfo info = readPackageInfo(".");
+    if (!info.isPackage) return "";
+    return Tw("Version ") + (info.version.empty() ? std::to_string(info.revision) : info.version);
 }
 
-void raeumeNachUpdateAuf() {
-    raeumeUpdateAuf(".");
+void cleanupAfterUpdate() {
+    cleanupUpdateFiles(".");
 }
 
-UpdateStartErgebnis pruefeUpdateBeimStart(int schriftKandidat, int akzent, bool sichtbar, double fehlerSekunden) {
-    UpdateStartErgebnis ergebnis;
-    auto notiere = [&](const std::string& zeile) { ergebnis.protokoll.push_back(zeile); };
-    const PaketInfo paket = lesePaketInfo(".");
-    if (!paket.istPaket) {
-        notiere("Update: aus (dieser Ordner ist kein Paket für Freunde)");
-        return ergebnis;
+UpdateStartResult checkUpdateAtStartup(int fontCandidate, int accent, bool visible, double errorSeconds) {
+    UpdateStartResult result;
+    auto note = [&](const std::string& line) { result.log.push_back(line); };
+    const PackageInfo pkg = readPackageInfo(".");
+    if (!pkg.isPackage) {
+        note("Update: off (this directory is not a release package)");
+        return result;
     }
-    const OeffentlicherSchluessel schluessel = spielSchluessel();
-    if (schluesselIstLeer(schluessel)) {
-        notiere("Update: aus (in diesem Programm steckt kein Schlüssel zum Prüfen)");
-        return ergebnis;
+    const PublicKey key = gamePublicKey();
+    if (isKeyEmpty(key)) {
+        note("Update: off (no verification key embedded in this build)");
+        return result;
     }
-    raeumeUpdateAuf("."); // Reste vom letzten Update
-    Ladebild bild(schriftKandidat, akzent);
-    auto zeige = [&](const char* text, float anteil = -1.0f, const char* klein = nullptr) {
-        if (sichtbar) bild.zeichne(text, anteil, klein);
+    cleanupUpdateFiles("."); // Leftovers from the previous update
+    LoadingScreen screen(fontCandidate, accent);
+    auto show = [&](const char* text, float ratio = -1.0f, const char* subtext = nullptr) {
+        if (visible) screen.draw(text, ratio, subtext);
     };
-    // Eine Fehlermeldung bleibt kurz stehen (Taste oder Klick überspringt), dann startet das Spiel wie es ist.
-    auto zeigeFehler = [&](const std::string& grund) {
-        notiere("Update FEHLGESCHLAGEN: " + grund);
-        if (!sichtbar) return;
-        const double bis = GetTime() + fehlerSekunden;
-        while (GetTime() < bis && !WindowShouldClose()) {
-            bild.zeichne(T("startup.update_failed_the_game_will", "Update failed – the game will start with the previous version."), -1.0f, Tw(grund).c_str());
+    // Keep error message visible briefly (key or click skips), then launch the previous version.
+    auto showError = [&](const std::string& reason) {
+        note("Update FAILED: " + reason);
+        if (!visible) return;
+        const double until = GetTime() + errorSeconds;
+        while (GetTime() < until && !WindowShouldClose()) {
+            screen.draw(T("startup.update_failed_the_game_will", "Update failed – the game will start with the previous version."), -1.0f, Tw(reason).c_str());
             if (GetKeyPressed() != 0 || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) break;
             WaitTime(0.02);
         }
     };
-    auto spieleEin = [&]() {
-        zeige(T("startup.setting_up_update", "Setting up update …"));
-        std::string fehler;
-        std::vector<std::string> geaendert;
-        if (!wendeUpdateAn(".", schluessel, &fehler, &geaendert)) {
-            zeigeFehler(fehler);
+    auto apply = [&]() {
+        show(T("startup.setting_up_update", "Setting up update …"));
+        std::string error;
+        std::vector<std::string> changed;
+        if (!applyPendingUpdate(".", key, &error, &changed)) {
+            showError(error);
             return false;
         }
-        const PaketInfo danach = lesePaketInfo(".");
-        notiere("Update eingespielt: Stand " + std::to_string(paket.stand) + " -> " + std::to_string(danach.stand) + " (" +
-                danach.version + "), " + std::to_string(geaendert.size()) + " Dateien ersetzt");
-        ergebnis.neustart = true;
+        const PackageInfo after = readPackageInfo(".");
+        note("Update applied: revision " + std::to_string(pkg.revision) + " -> " + std::to_string(after.revision) + " (" +
+             after.version + "), " + std::to_string(changed.size()) + " files replaced");
+        result.restart = true;
         return true;
     };
 
-    // Liegt noch ein fertig geladenes Update vom letzten Mal im Wartebereich (z. B. PC mitten im Einrichten
-    // ausgeschaltet), wird es zuerst eingespielt.
-    if (updateWartet(".")) {
-        notiere("Update: Im Wartebereich liegt ein fertig geladenes Update vom letzten Start");
-        if (spieleEin()) return ergebnis;
+    // If a downloaded update is still staged from last time (e.g. PC shut down mid-setup), apply it first.
+    if (hasPendingUpdate(".")) {
+        note("Update: a downloaded update is staged from the previous launch");
+        if (apply()) return result;
     }
 
-    UpdateAuftrag auftrag;
-    auftrag.server = paket.server;
-    auftrag.port = paket.port;
-    auftrag.wurzel = ".";
-    auftrag.schluessel = schluessel;
-    UpdateFortschritt fortschritt;
-    UpdateBericht bericht;
+    UpdateJob job;
+    job.server = pkg.server;
+    job.port = pkg.port;
+    job.root = ".";
+    job.publicKey = key;
+    UpdateProgress progress;
+    UpdateReport report;
     const auto start = std::chrono::steady_clock::now();
-    std::thread faden([&]() { bericht = ladeUpdate(auftrag, fortschritt); });
-    while (fortschritt.phase.load() != UpdateFortschritt::Fertig) {
-        if (!sichtbar) {
+    std::thread worker([&]() { report = downloadUpdate(job, progress); });
+    while (progress.phase.load() != UpdateProgress::Done) {
+        if (!visible) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             continue;
         }
-        const int phase = fortschritt.phase.load();
-        if (phase == UpdateFortschritt::Laden) {
-            const std::uint64_t gesamt = fortschritt.gesamt.load(), geladen = fortschritt.geladen.load();
-            const float anteil = gesamt > 0 ? static_cast<float>(static_cast<double>(geladen) / static_cast<double>(gesamt)) : 1.0f;
-            const std::string text = Tf("startup.downloading_update", "Downloading update … {0} %", {std::to_string(static_cast<int>(anteil * 100.0f))});
-            const std::string klein =
-                Tf("startup.of_mb_esc_skips_the", "{0} of {1} MB  ·  Esc skips the update", {megabyte(geladen), megabyte(gesamt)});
-            bild.zeichne(text.c_str(), anteil, klein.c_str());
-        } else if (phase == UpdateFortschritt::Pruefen) {
-            bild.zeichne(T("startup.update_found_checking_files", "Update found – checking files …"));
+        const int phase = progress.phase.load();
+        if (phase == UpdateProgress::Downloading) {
+            const std::uint64_t total = progress.total.load(), downloaded = progress.downloaded.load();
+            const float ratio = total > 0 ? static_cast<float>(static_cast<double>(downloaded) / static_cast<double>(total)) : 1.0f;
+            const std::string text = Tf("startup.downloading_update", "Downloading update … {0} %", {std::to_string(static_cast<int>(ratio * 100.0f))});
+            const std::string sub =
+                Tf("startup.of_mb_esc_skips_the", "{0} of {1} MB  ·  Esc skips the update", {megabytes(downloaded), megabytes(total)});
+            screen.draw(text.c_str(), ratio, sub.c_str());
+        } else if (phase == UpdateProgress::Checking) {
+            screen.draw(T("startup.update_found_checking_files", "Update found – checking files …"));
         } else {
-            bild.zeichne(T("startup.checking_for_updates", "Checking for updates …"));
+            screen.draw(T("startup.checking_for_updates", "Checking for updates …"));
         }
-        if (IsKeyPressed(KEY_ESCAPE) || WindowShouldClose()) fortschritt.abbruch.store(true);
+        if (IsKeyPressed(KEY_ESCAPE) || WindowShouldClose()) progress.cancel.store(true);
         WaitTime(0.016);
     }
-    faden.join();
-    const double dauer = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    char zeile[512];
-    using Ergebnis = UpdateBericht::Ergebnis;
-    switch (bericht.ergebnis) {
-    case Ergebnis::Aktuell:
-        std::snprintf(zeile, sizeof zeile, "Update: aktuell (Stand %llu, Server %s:%d hat %llu; %.2f s)",
-                      static_cast<unsigned long long>(bericht.standAlt), paket.server.c_str(), static_cast<int>(paket.port),
-                      static_cast<unsigned long long>(bericht.standNeu), dauer);
-        notiere(zeile);
+    worker.join();
+    const double duration = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    char line[512];
+    using Result = UpdateReport::Result;
+    switch (report.result) {
+    case Result::UpToDate:
+        std::snprintf(line, sizeof line, "Update: up to date (revision %llu, server %s:%d has %llu; %.2f s)",
+                      static_cast<unsigned long long>(report.oldRevision), pkg.server.c_str(), static_cast<int>(pkg.port),
+                      static_cast<unsigned long long>(report.newRevision), duration);
+        note(line);
         break;
-    case Ergebnis::KeinDienst:
-        std::snprintf(zeile, sizeof zeile, "Update: nicht geprüft (%s; Server %s:%d; %.2f s)", bericht.meldung.c_str(),
-                      paket.server.c_str(), static_cast<int>(paket.port), dauer);
-        notiere(zeile);
+    case Result::NoService:
+        std::snprintf(line, sizeof line, "Update: not checked (%s; server %s:%d; %.2f s)", report.message.c_str(),
+                      pkg.server.c_str(), static_cast<int>(pkg.port), duration);
+        note(line);
         break;
-    case Ergebnis::Abgebrochen:
-        notiere("Update: übersprungen (Esc). Das Spiel startet mit der bisherigen Version.");
+    case Result::Cancelled:
+        note("Update: skipped (Esc). The game will start with the previous version.");
         break;
-    case Ergebnis::Fehler:
-        zeigeFehler(bericht.meldung);
+    case Result::Failed:
+        showError(report.message);
         break;
-    case Ergebnis::Bereit:
-        std::snprintf(zeile, sizeof zeile, "Update geladen: Stand %llu -> %llu (%s), %d Dateien (%s MB) in %.2f s, %d unverändert",
-                      static_cast<unsigned long long>(bericht.standAlt), static_cast<unsigned long long>(bericht.standNeu),
-                      bericht.versionNeu.c_str(), bericht.dateienGeladen, megabyte(bericht.bytesGeladen).c_str(), dauer,
-                      bericht.dateienGleich);
-        notiere(zeile);
-        spieleEin();
+    case Result::Ready:
+        std::snprintf(line, sizeof line, "Update downloaded: revision %llu -> %llu (%s), %d files (%s MB) in %.2f s, %d unchanged",
+                      static_cast<unsigned long long>(report.oldRevision), static_cast<unsigned long long>(report.newRevision),
+                      report.newVersion.c_str(), report.filesDownloaded, megabytes(report.bytesDownloaded).c_str(), duration,
+                      report.filesUnchanged);
+        note(line);
+        apply();
         break;
     }
-    return ergebnis;
+    return result;
 }
 
-// --- Hintergrund-Update-Prüfung & In-Menü-Download im laufenden Spiel --------------------------------
+// --- Background update check & in-menu download while running ----------------------------------------
 namespace {
 
-struct HintergrundUpdateZustand {
-    std::mutex sperre;
-    HintergrundUpdateStatus status;
-    bool neustartWunsch = false;
-    bool paketGeprueft = false;
-    bool istPaket = false;
-    PaketInfo paket;
-    bool gestartet = false;
-    bool pruefWunsch = false;
-    std::chrono::steady_clock::time_point letztePruefung{};
-    std::atomic<bool> laeuft{false};
-    std::atomic<bool> stopp{false};
-    std::thread faden;
+struct BackgroundUpdateState {
+    std::mutex lock;
+    BackgroundUpdateStatus status;
+    bool restartRequested = false;
+    bool packageChecked = false;
+    bool isPackage = false;
+    PackageInfo pkg;
+    bool started = false;
+    bool checkRequested = false;
+    std::chrono::steady_clock::time_point lastCheck{};
+    std::atomic<bool> running{false};
+    std::atomic<bool> stop{false};
+    std::thread worker;
 
-    std::atomic<bool> downloadLaeuft{false};
-    UpdateFortschritt downloadFortschritt;
-    std::thread downloadFaden;
+    std::atomic<bool> downloadRunning{false};
+    UpdateProgress downloadProgress;
+    std::thread downloadWorker;
 };
 
-HintergrundUpdateZustand& hgZustand() {
-    static HintergrundUpdateZustand z;
-    return z;
+BackgroundUpdateState& bgState() {
+    static BackgroundUpdateState s;
+    return s;
 }
 
-void initPaketGesperrt(HintergrundUpdateZustand& z) {
-    if (z.paketGeprueft) return;
-    z.paketGeprueft = true;
-    z.paket = lesePaketInfo(".");
-    z.istPaket = z.paket.istPaket && !z.paket.server.empty();
-    z.status.istPaket = z.istPaket;
-    z.status.standLokal = z.paket.stand;
-    z.letztePruefung = std::chrono::steady_clock::now();
-    z.gestartet = true;
-    if (z.istPaket && updateWartet(".")) {
-        z.status.verfuegbar = true;
-        z.status.bereitZumNeustart = true;
+void initPackageLocked(BackgroundUpdateState& s) {
+    if (s.packageChecked) return;
+    s.packageChecked = true;
+    s.pkg = readPackageInfo(".");
+    s.isPackage = s.pkg.isPackage && !s.pkg.server.empty();
+    s.status.isPackage = s.isPackage;
+    s.status.localRevision = s.pkg.revision;
+    s.lastCheck = std::chrono::steady_clock::now();
+    s.started = true;
+    if (s.isPackage && hasPendingUpdate(".")) {
+        s.status.available = true;
+        s.status.readyToRestart = true;
     }
 }
 
 } // namespace
 
-void aktualisiereHintergrundUpdate(bool pruefenErlaubt) {
-    HintergrundUpdateZustand& z = hgZustand();
-    if (z.stopp.load()) return;
+void updateBackgroundUpdater(bool checkAllowed) {
+    BackgroundUpdateState& s = bgState();
+    if (s.stop.load()) return;
 
-    // Fertige Worker-Threads einsammeln, ohne den Hauptthread zu blockieren.
-    if (!z.laeuft.load() && z.faden.joinable()) {
-        z.faden.join();
+    // Join finished worker threads without blocking the main thread.
+    if (!s.running.load() && s.worker.joinable()) {
+        s.worker.join();
     }
-    if (!z.downloadLaeuft.load() && z.downloadFaden.joinable()) {
-        z.downloadFaden.join();
+    if (!s.downloadRunning.load() && s.downloadWorker.joinable()) {
+        s.downloadWorker.join();
     }
-    if (!pruefenErlaubt || z.laeuft.load() || z.downloadLaeuft.load()) return;
+    if (!checkAllowed || s.running.load() || s.downloadRunning.load()) return;
 
-    PaketInfo lokal;
+    PackageInfo local;
     {
-        std::lock_guard<std::mutex> lock(z.sperre);
-        initPaketGesperrt(z);
-        if (!z.istPaket) return;
-        const bool erzwungen = z.pruefWunsch;
-        // Wenn bereits ein Update-Stand bekannt ist (und kein manueller/Protokoll-Wunsch offen ist), nicht weiter pollen.
-        if (!erzwungen && z.status.verfuegbar && z.status.standNeu > 0 && !z.status.protokollFehler) return;
-        const auto jetzt = std::chrono::steady_clock::now();
-        // Regel-Intervall im Menü: 30 s; nach fehlgeschlagenem Versuch schneller nach 10 s erneut fragen.
-        const auto intervall = (z.status.hatGeprueft && !z.status.letztePruefungOk) ? std::chrono::seconds(10)
-                                                                                     : std::chrono::seconds(30);
-        if (!erzwungen && z.gestartet && (jetzt - z.letztePruefung) < intervall) return;
-        z.pruefWunsch = false;
-        z.letztePruefung = jetzt;
-        z.status.prueftGerade = true;
-        lokal = z.paket;
+        std::lock_guard<std::mutex> lock(s.lock);
+        initPackageLocked(s);
+        if (!s.isPackage) return;
+        const bool forced = s.checkRequested;
+        // If an update revision is already known (and no manual/protocol request is pending), stop polling.
+        if (!forced && s.status.available && s.status.newRevision > 0 && !s.status.protocolError) return;
+        const auto now = std::chrono::steady_clock::now();
+        // Normal menu interval: 30 s; retry sooner (10 s) after a failed attempt.
+        const auto interval = (s.status.hasChecked && !s.status.lastCheckOk) ? std::chrono::seconds(10)
+                                                                            : std::chrono::seconds(30);
+        if (!forced && s.started && (now - s.lastCheck) < interval) return;
+        s.checkRequested = false;
+        s.lastCheck = now;
+        s.status.checking = true;
+        local = s.pkg;
     }
 
-    z.laeuft.store(true);
-    z.faden = std::thread([lokal]() {
-        HintergrundUpdateZustand& zs = hgZustand();
-        using Uhr = std::chrono::steady_clock;
+    s.running.store(true);
+    s.worker = std::thread([local]() {
+        BackgroundUpdateState& bs = bgState();
+        using Clock = std::chrono::steady_clock;
         using Ms = std::chrono::milliseconds;
-        bool erreichbar = false;
-        bool hatInfo = false;
-        PaketUpdateInfo info;
+        bool reachable = false;
+        bool hasInfo = false;
+        PacketUpdateInfo info;
 
-        NetzClient netz;
-        if (netz.verbinde(lokal.server, lokal.port, nullptr)) {
-            std::vector<NetzClient::Nachricht> post;
-            bool verbunden = false, getrennt = false;
-            auto bis = Uhr::now() + Ms(3500);
-            while (!verbunden && !getrennt && !zs.stopp.load() && Uhr::now() < bis) {
-                netz.aktualisiereMitWartezeit(post, 20);
-                for (const NetzClient::Nachricht& n : post) {
-                    if (n.art == NetzClient::Nachricht::Art::Verbunden) verbunden = true;
-                    if (n.art == NetzClient::Nachricht::Art::Getrennt) getrennt = true;
+        NetClient net;
+        if (net.connect(local.server, local.port, nullptr)) {
+            std::vector<NetClient::Message> inbox;
+            bool connected = false, disconnected = false;
+            auto until = Clock::now() + Ms(3500);
+            while (!connected && !disconnected && !bs.stop.load() && Clock::now() < until) {
+                net.pollWait(inbox, 20);
+                for (const NetClient::Message& m : inbox) {
+                    if (m.kind == NetClient::Message::Kind::Connected) connected = true;
+                    if (m.kind == NetClient::Message::Kind::Disconnected) disconnected = true;
                 }
             }
-            if (verbunden && !zs.stopp.load()) {
-                erreichbar = true;
-                netz.sende(packeUpdateInfoAnfrage(), true);
-                bis = Uhr::now() + Ms(3000);
-                while (!hatInfo && !getrennt && !zs.stopp.load() && Uhr::now() < bis) {
-                    netz.aktualisiereMitWartezeit(post, 20);
-                    for (const NetzClient::Nachricht& n : post) {
-                        if (n.art == NetzClient::Nachricht::Art::Getrennt) getrennt = true;
-                        if (n.art == NetzClient::Nachricht::Art::Paket && n.paketArt == PaketArt::UpdateInfo) {
-                            hatInfo = entpackeUpdateInfo(n.daten.data(), n.daten.size(), info);
+            if (connected && !bs.stop.load()) {
+                reachable = true;
+                net.send(packUpdateInfoRequest(), true);
+                until = Clock::now() + Ms(3000);
+                while (!hasInfo && !disconnected && !bs.stop.load() && Clock::now() < until) {
+                    net.pollWait(inbox, 20);
+                    for (const NetClient::Message& m : inbox) {
+                        if (m.kind == NetClient::Message::Kind::Disconnected) disconnected = true;
+                        if (m.kind == NetClient::Message::Kind::Packet && m.packetKind == PacketKind::UpdateInfo) {
+                            hasInfo = unpackUpdateInfo(m.data.data(), m.data.size(), info);
                         }
                     }
                 }
             }
-            netz.trenne();
+            net.disconnect();
         }
 
-        if (!zs.stopp.load()) {
-            std::lock_guard<std::mutex> lock(zs.sperre);
-            zs.status.prueftGerade = false;
-            zs.status.hatGeprueft = true;
-            zs.status.letztePruefungOk = erreichbar && hatInfo;
-            if (hatInfo && info.vorhanden && info.stand > lokal.stand) {
-                zs.status.verfuegbar = true;
-                zs.status.standNeu = info.stand;
-                zs.status.versionNeu = info.version;
-            } else if (hatInfo && info.vorhanden && info.stand <= lokal.stand && !zs.status.protokollFehler) {
-                if (updateWartet(".")) {
-                    zs.status.verfuegbar = true;
-                    zs.status.bereitZumNeustart = true;
+        if (!bs.stop.load()) {
+            std::lock_guard<std::mutex> lock(bs.lock);
+            bs.status.checking = false;
+            bs.status.hasChecked = true;
+            bs.status.lastCheckOk = reachable && hasInfo;
+            if (hasInfo && info.available && info.revision > local.revision) {
+                bs.status.available = true;
+                bs.status.newRevision = info.revision;
+                bs.status.newVersion = info.version;
+            } else if (hasInfo && info.available && info.revision <= local.revision && !bs.status.protocolError) {
+                if (hasPendingUpdate(".")) {
+                    bs.status.available = true;
+                    bs.status.readyToRestart = true;
                 } else {
-                    zs.status.verfuegbar = false;
-                    zs.status.bereitZumNeustart = false;
+                    bs.status.available = false;
+                    bs.status.readyToRestart = false;
                 }
             }
         }
-        zs.laeuft.store(false);
+        bs.running.store(false);
     });
 }
 
-void fordereUpdatePruefungAn(bool sofort) {
-    HintergrundUpdateZustand& z = hgZustand();
-    if (z.stopp.load()) return;
-    std::lock_guard<std::mutex> lock(z.sperre);
-    initPaketGesperrt(z);
-    if (!z.istPaket) return;
-    if (z.laeuft.load() || z.downloadLaeuft.load()) return;
-    const auto jetzt = std::chrono::steady_clock::now();
-    if (!sofort && z.gestartet && (jetzt - z.letztePruefung) < std::chrono::seconds(5)) return;
-    z.pruefWunsch = true;
-    if (sofort) z.status.fehler.clear();
+void requestUpdateCheck(bool immediate) {
+    BackgroundUpdateState& s = bgState();
+    if (s.stop.load()) return;
+    std::lock_guard<std::mutex> lock(s.lock);
+    initPackageLocked(s);
+    if (!s.isPackage) return;
+    if (s.running.load() || s.downloadRunning.load()) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (!immediate && s.started && (now - s.lastCheck) < std::chrono::seconds(5)) return;
+    s.checkRequested = true;
+    if (immediate) s.status.error.clear();
 }
 
-void meldeUpdateErforderlich(bool protokollFehler) {
-    HintergrundUpdateZustand& z = hgZustand();
-    std::lock_guard<std::mutex> lock(z.sperre);
-    initPaketGesperrt(z);
-    z.status.verfuegbar = true;
-    if (protokollFehler) z.status.protokollFehler = true;
-    if (z.istPaket && z.status.standNeu == 0 && !z.laeuft.load() && !z.downloadLaeuft.load()) {
-        z.pruefWunsch = true;
+void notifyUpdateRequired(bool protocolError) {
+    BackgroundUpdateState& s = bgState();
+    std::lock_guard<std::mutex> lock(s.lock);
+    initPackageLocked(s);
+    s.status.available = true;
+    if (protocolError) s.status.protocolError = true;
+    if (s.isPackage && s.status.newRevision == 0 && !s.running.load() && !s.downloadRunning.load()) {
+        s.checkRequested = true;
     }
 }
 
-void meldeUpdateStandVomServer(unsigned serverProtokoll, std::uint64_t serverStand, const std::string& serverVersion) {
-    HintergrundUpdateZustand& z = hgZustand();
-    if (z.stopp.load()) return;
-    std::lock_guard<std::mutex> lock(z.sperre);
-    initPaketGesperrt(z);
-    const bool protoAnders = (serverProtokoll != 0u && serverProtokoll != NETZ_PROTOKOLL_VERSION);
-    const bool standNeuer = (z.istPaket && serverStand > z.paket.stand);
-    if (protoAnders || standNeuer) {
-        z.status.verfuegbar = true;
-        if (protoAnders) z.status.protokollFehler = true;
-        if (serverStand > z.status.standNeu) {
-            z.status.standNeu = serverStand;
-            if (!serverVersion.empty()) z.status.versionNeu = serverVersion;
-        } else if (z.status.versionNeu.empty() && !serverVersion.empty()) {
-            z.status.versionNeu = serverVersion;
+void notifyServerUpdateState(unsigned serverProtocol, std::uint64_t serverRevision, const std::string& serverVersion) {
+    BackgroundUpdateState& s = bgState();
+    if (s.stop.load()) return;
+    std::lock_guard<std::mutex> lock(s.lock);
+    initPackageLocked(s);
+    const bool protoDiff = (serverProtocol != 0u && serverProtocol != NET_PROTOCOL_VERSION);
+    const bool revNewer = (s.isPackage && serverRevision > s.pkg.revision);
+    if (protoDiff || revNewer) {
+        s.status.available = true;
+        if (protoDiff) s.status.protocolError = true;
+        if (serverRevision > s.status.newRevision) {
+            s.status.newRevision = serverRevision;
+            if (!serverVersion.empty()) s.status.newVersion = serverVersion;
+        } else if (s.status.newVersion.empty() && !serverVersion.empty()) {
+            s.status.newVersion = serverVersion;
         }
-        if (z.istPaket && z.status.standNeu == 0 && !z.laeuft.load() && !z.downloadLaeuft.load()) {
-            z.pruefWunsch = true;
+        if (s.isPackage && s.status.newRevision == 0 && !s.running.load() && !s.downloadRunning.load()) {
+            s.checkRequested = true;
         }
     }
 }
 
-void starteInMenueUpdateDownload() {
-    HintergrundUpdateZustand& z = hgZustand();
-    if (z.stopp.load() || z.downloadLaeuft.load()) return;
-    if (z.downloadFaden.joinable()) z.downloadFaden.join();
+void startInMenuUpdateDownload() {
+    BackgroundUpdateState& s = bgState();
+    if (s.stop.load() || s.downloadRunning.load()) return;
+    if (s.downloadWorker.joinable()) s.downloadWorker.join();
 
-    PaketInfo lokal;
-    const OeffentlicherSchluessel schluessel = spielSchluessel();
+    PackageInfo local;
+    const PublicKey key = gamePublicKey();
     {
-        std::lock_guard<std::mutex> lock(z.sperre);
-        initPaketGesperrt(z);
-        if (z.status.bereitZumNeustart && updateWartet(".")) {
-            z.neustartWunsch = true;
+        std::lock_guard<std::mutex> lock(s.lock);
+        initPackageLocked(s);
+        if (s.status.readyToRestart && hasPendingUpdate(".")) {
+            s.restartRequested = true;
             return;
         }
-        if (!z.istPaket || schluesselIstLeer(schluessel)) {
-            z.neustartWunsch = true;
+        if (!s.isPackage || isKeyEmpty(key)) {
+            s.restartRequested = true;
             return;
         }
-        lokal = z.paket;
-        z.status.laedtGerade = true;
-        z.status.geladenBytes = 0;
-        z.status.gesamtBytes = 0;
-        z.status.fehler.clear();
+        local = s.pkg;
+        s.status.downloading = true;
+        s.status.downloadedBytes = 0;
+        s.status.totalBytes = 0;
+        s.status.error.clear();
     }
 
-    z.downloadFortschritt.phase.store(UpdateFortschritt::Verbinden);
-    z.downloadFortschritt.geladen.store(0);
-    z.downloadFortschritt.gesamt.store(0);
-    z.downloadFortschritt.abbruch.store(false);
-    z.downloadLaeuft.store(true);
+    s.downloadProgress.phase.store(UpdateProgress::Connecting);
+    s.downloadProgress.downloaded.store(0);
+    s.downloadProgress.total.store(0);
+    s.downloadProgress.cancel.store(false);
+    s.downloadRunning.store(true);
 
-    z.downloadFaden = std::thread([lokal, schluessel]() {
-        HintergrundUpdateZustand& zs = hgZustand();
-        UpdateAuftrag auftrag;
-        auftrag.server = lokal.server;
-        auftrag.port = lokal.port;
-        auftrag.wurzel = ".";
-        auftrag.schluessel = schluessel;
-        auftrag.verbindenMs = 4000;
-        auftrag.stilleMs = 15000;
+    s.downloadWorker = std::thread([local, key]() {
+        BackgroundUpdateState& bs = bgState();
+        UpdateJob job;
+        job.server = local.server;
+        job.port = local.port;
+        job.root = ".";
+        job.publicKey = key;
+        job.connectMs = 4000;
+        job.idleMs = 15000;
 
-        const UpdateBericht bericht = ladeUpdate(auftrag, zs.downloadFortschritt);
-        if (!zs.stopp.load()) {
-            std::lock_guard<std::mutex> lock(zs.sperre);
-            zs.status.laedtGerade = false;
-            zs.status.geladenBytes = zs.downloadFortschritt.geladen.load();
-            zs.status.gesamtBytes = zs.downloadFortschritt.gesamt.load();
-            using Ergebnis = UpdateBericht::Ergebnis;
-            switch (bericht.ergebnis) {
-            case Ergebnis::Bereit:
-                zs.status.verfuegbar = true;
-                zs.status.bereitZumNeustart = true;
-                if (bericht.standNeu > 0) zs.status.standNeu = bericht.standNeu;
-                if (!bericht.versionNeu.empty()) zs.status.versionNeu = bericht.versionNeu;
-                zs.status.fehler.clear();
-                zs.neustartWunsch = true;
+        const UpdateReport report = downloadUpdate(job, bs.downloadProgress);
+        if (!bs.stop.load()) {
+            std::lock_guard<std::mutex> lock(bs.lock);
+            bs.status.downloading = false;
+            bs.status.downloadedBytes = bs.downloadProgress.downloaded.load();
+            bs.status.totalBytes = bs.downloadProgress.total.load();
+            using Result = UpdateReport::Result;
+            switch (report.result) {
+            case Result::Ready:
+                bs.status.available = true;
+                bs.status.readyToRestart = true;
+                if (report.newRevision > 0) bs.status.newRevision = report.newRevision;
+                if (!report.newVersion.empty()) bs.status.newVersion = report.newVersion;
+                bs.status.error.clear();
+                bs.restartRequested = true;
                 break;
-            case Ergebnis::Aktuell:
-                zs.status.hatGeprueft = true;
-                zs.status.letztePruefungOk = true;
-                if (!zs.status.protokollFehler) zs.status.verfuegbar = false;
-                zs.status.bereitZumNeustart = false;
-                zs.status.fehler.clear();
+            case Result::UpToDate:
+                bs.status.hasChecked = true;
+                bs.status.lastCheckOk = true;
+                if (!bs.status.protocolError) bs.status.available = false;
+                bs.status.readyToRestart = false;
+                bs.status.error.clear();
                 break;
-            case Ergebnis::Abgebrochen:
-                zs.status.fehler.clear();
+            case Result::Cancelled:
+                bs.status.error.clear();
                 break;
-            case Ergebnis::KeinDienst:
-            case Ergebnis::Fehler:
-                zs.status.fehler = bericht.meldung;
+            case Result::NoService:
+            case Result::Failed:
+                bs.status.error = report.message;
                 break;
             }
         }
-        zs.downloadLaeuft.store(false);
+        bs.downloadRunning.store(false);
     });
 }
 
-void brecheInMenueUpdateDownloadAb() {
-    HintergrundUpdateZustand& z = hgZustand();
-    z.downloadFortschritt.abbruch.store(true);
+void cancelInMenuUpdateDownload() {
+    BackgroundUpdateState& s = bgState();
+    s.downloadProgress.cancel.store(true);
 }
 
-HintergrundUpdateStatus hintergrundUpdateStatus() {
-    HintergrundUpdateZustand& z = hgZustand();
-    std::lock_guard<std::mutex> lock(z.sperre);
-    initPaketGesperrt(z);
-    HintergrundUpdateStatus kopie = z.status;
-    if (z.downloadLaeuft.load()) {
-        kopie.laedtGerade = true;
-        kopie.geladenBytes = z.downloadFortschritt.geladen.load();
-        kopie.gesamtBytes = z.downloadFortschritt.gesamt.load();
+BackgroundUpdateStatus backgroundUpdateStatus() {
+    BackgroundUpdateState& s = bgState();
+    std::lock_guard<std::mutex> lock(s.lock);
+    initPackageLocked(s);
+    BackgroundUpdateStatus copy = s.status;
+    if (s.downloadRunning.load()) {
+        copy.downloading = true;
+        copy.downloadedBytes = s.downloadProgress.downloaded.load();
+        copy.totalBytes = s.downloadProgress.total.load();
     }
-    return kopie;
+    return copy;
 }
 
-void fordereUpdateNeustartAn() {
-    HintergrundUpdateZustand& z = hgZustand();
-    std::lock_guard<std::mutex> lock(z.sperre);
-    z.neustartWunsch = true;
+void requestUpdateRestart() {
+    BackgroundUpdateState& s = bgState();
+    std::lock_guard<std::mutex> lock(s.lock);
+    s.restartRequested = true;
 }
 
-bool nehmeUpdateNeustartWunsch() {
-    HintergrundUpdateZustand& z = hgZustand();
-    std::lock_guard<std::mutex> lock(z.sperre);
-    const bool w = z.neustartWunsch;
-    z.neustartWunsch = false;
+bool consumeUpdateRestartRequest() {
+    BackgroundUpdateState& s = bgState();
+    std::lock_guard<std::mutex> lock(s.lock);
+    const bool w = s.restartRequested;
+    s.restartRequested = false;
     return w;
 }
 
-void beendeHintergrundUpdate() {
-    HintergrundUpdateZustand& z = hgZustand();
-    z.stopp.store(true);
-    z.downloadFortschritt.abbruch.store(true);
-    if (z.faden.joinable()) z.faden.join();
-    if (z.downloadFaden.joinable()) z.downloadFaden.join();
+void shutdownBackgroundUpdate() {
+    BackgroundUpdateState& s = bgState();
+    s.stop.store(true);
+    s.downloadProgress.cancel.store(true);
+    if (s.worker.joinable()) s.worker.join();
+    if (s.downloadWorker.joinable()) s.downloadWorker.join();
 }
 
-// --- Werkzeuge zum Veröffentlichen -------------------------------------------------------------------
-int werkzeugSchluesselErzeugen(const std::string& geheimDatei, const std::string& kopfDatei) {
+// --- Publishing tools --------------------------------------------------------------------------------
+int toolGenerateUpdateKey(const std::string& secretFile, const std::string& headerFile) {
     std::error_code ec;
-    if (std::filesystem::exists(geheimDatei, ec)) {
-        std::printf("FEHLER: %s gibt es schon. Ein vorhandener Schluessel wird nie ueberschrieben\n"
-                    "        (sonst koennten die Spiele deiner Freunde keine Updates mehr annehmen).\n",
-                    geheimDatei.c_str());
+    if (std::filesystem::exists(secretFile, ec)) {
+        std::printf("ERROR: %s already exists. An existing key is never overwritten\n"
+                    "       (otherwise existing player builds could no longer accept updates).\n",
+                    secretFile.c_str());
         return 2;
     }
-    GeheimerSchluessel geheim{};
-    if (!erzeugeSchluesselpaar(geheim)) {
-        std::printf("FEHLER: Windows konnte kein Schluesselpaar erzeugen.\n");
+    SecretKey secret{};
+    if (!generateKeypair(secret)) {
+        std::printf("ERROR: Windows could not generate a keypair.\n");
         return 1;
     }
-    // Probe: unterschreiben und pruefen, bevor irgendetwas gespeichert wird.
-    const char probe[] = "milly";
-    Signatur sig{};
-    if (!signiere(reinterpret_cast<const std::uint8_t*>(probe), sizeof probe, geheim, sig) ||
-        !pruefeSignatur(reinterpret_cast<const std::uint8_t*>(probe), sizeof probe, sig.data(), sig.size(), oeffentlicherTeil(geheim))) {
-        std::printf("FEHLER: Die Probe-Unterschrift liess sich nicht pruefen.\n");
+    // Sanity check: sign and verify before writing anything.
+    const char sample[] = "milly";
+    Signature sig{};
+    if (!signMessage(reinterpret_cast<const std::uint8_t*>(sample), sizeof sample, secret, sig) ||
+        !verifySignature(reinterpret_cast<const std::uint8_t*>(sample), sizeof sample, sig.data(), sig.size(), publicKeyFromSecret(secret))) {
+        std::printf("ERROR: Test signature verification failed.\n");
         return 1;
     }
-    if (!schreibeDatei(geheimDatei, geheim.data(), geheim.size())) {
-        std::printf("FEHLER: %s konnte nicht geschrieben werden.\n", geheimDatei.c_str());
+    if (!writeFileBytes(secretFile, secret.data(), secret.size())) {
+        std::printf("ERROR: Could not write %s.\n", secretFile.c_str());
         return 1;
     }
-    const OeffentlicherSchluessel o = oeffentlicherTeil(geheim);
-    std::string kopf =
-        "// Oeffentlicher Schluessel des Selbst-Updaters (M5d, Schritt 17). Erzeugt von\n"
-        "// `milly.exe --update-keygen` (see tools\\publish.ps1); do not edit manually.\n"
-        "// Mit ihm prueft das Spiel, ob ein Update von Ammar stammt. Er ist nicht geheim. Der geheime Teil liegt nur\n"
-        "// auf Ammars PC, ausserhalb des Projektordners.\n"
-        "#pragma once\n\nnamespace milly {\n\ninline constexpr unsigned char UPDATE_OEFFENTLICHER_SCHLUESSEL[64] = {";
-    for (std::size_t i = 0; i < o.size(); ++i) {
-        char zahl[16];
-        std::snprintf(zahl, sizeof zahl, "%s0x%02x,", i % 12 == 0 ? "\n    " : " ", static_cast<unsigned>(o[i]));
-        kopf += zahl;
+    const PublicKey pub = publicKeyFromSecret(secret);
+    std::string header =
+        "// Public key of the self-updater. Generated by `milly.exe --update-generate-key`\n"
+        "// (see tools\\publish.ps1); do not edit manually.\n"
+        "// Used by the game to verify that an update originates from the publisher. Not secret;\n"
+        "// the secret key is stored only on the release PC, outside the project directory.\n"
+        "#pragma once\n\nnamespace milly {\n\ninline constexpr unsigned char UPDATE_PUBLIC_KEY[64] = {";
+    for (std::size_t i = 0; i < pub.size(); ++i) {
+        char num[16];
+        std::snprintf(num, sizeof num, "%s0x%02x,", i % 12 == 0 ? "\n    " : " ", static_cast<unsigned>(pub[i]));
+        header += num;
     }
-    kopf += "\n};\n\n} // namespace milly\n";
-    if (!schreibeDatei(kopfDatei, kopf.data(), kopf.size())) {
-        std::printf("FEHLER: %s konnte nicht geschrieben werden.\n", kopfDatei.c_str());
+    header += "\n};\n\n} // namespace milly\n";
+    if (!writeFileBytes(headerFile, header.data(), header.size())) {
+        std::printf("ERROR: Could not write %s.\n", headerFile.c_str());
         return 1;
     }
-    std::printf("Geheimer Schluessel: %s (96 Bytes; nur auf diesem PC, bitte sichern)\n", geheimDatei.c_str());
-    std::printf("Oeffentlicher Schluessel: %s\n", alsHex(o.data(), o.size()).c_str());
-    std::printf("Kopfdatei fuer das Spiel: %s (danach neu bauen)\n", kopfDatei.c_str());
+    std::printf("Secret key: %s (96 bytes; keep only on this PC, back it up)\n", secretFile.c_str());
+    std::printf("Public key: %s\n", toHex(pub.data(), pub.size()).c_str());
+    std::printf("Header file for the game: %s (rebuild afterwards)\n", headerFile.c_str());
     return 0;
 }
 
-int werkzeugPaketUnterschreiben(const std::string& ordner, const std::string& geheimDatei, unsigned long long stand,
-                                const std::string& version) {
-    std::vector<std::uint8_t> roh;
-    if (!leseDatei(geheimDatei, roh, 4096) || roh.size() != GEHEIM_BYTES) {
-        std::printf("FEHLER: Der geheime Schluessel fehlt oder ist unvollstaendig: %s\n", geheimDatei.c_str());
+int toolSignPackage(const std::string& dir, const std::string& secretFile, unsigned long long revision,
+                    const std::string& version) {
+    std::vector<std::uint8_t> raw;
+    if (!readFileBytes(secretFile, raw, 4096) || raw.size() != SECRET_KEY_BYTES) {
+        std::printf("ERROR: Secret key is missing or incomplete: %s\n", secretFile.c_str());
         return 2;
     }
-    GeheimerSchluessel geheim{};
-    std::copy(roh.begin(), roh.end(), geheim.begin());
-    if (oeffentlicherTeil(geheim) != spielSchluessel()) {
-        std::printf("FEHLER: Dieser Schluessel passt nicht zu dem, der im Spiel steckt (client\\update_key.h).\n"
-                    "        Die Spiele deiner Freunde wuerden dieses Update ablehnen. Es wurde nichts geschrieben.\n");
+    SecretKey secret{};
+    std::copy(raw.begin(), raw.end(), secret.begin());
+    if (publicKeyFromSecret(secret) != gamePublicKey()) {
+        std::printf("ERROR: This key does not match the public key embedded in the game (client\\update_key.h).\n"
+                    "       Player builds would reject this update. Nothing was written.\n");
         return 2;
     }
-    if (stand == 0) {
+    if (revision == 0) {
         std::printf("ERROR: --update-build is missing (a number that increments with each release).\n");
         return 2;
     }
     UpdateManifest m;
-    std::string fehler;
-    if (!erzeugeManifest(ordner, stand, version, m, &fehler)) {
-        std::printf("FEHLER: %s\n", fehler.c_str());
+    std::string error;
+    if (!buildManifest(dir, revision, version, m, &error)) {
+        std::printf("ERROR: %s\n", error.c_str());
         return 1;
     }
-    const std::string text = schreibeManifest(m);
-    Signatur sig{};
-    if (!signiere(reinterpret_cast<const std::uint8_t*>(text.data()), text.size(), geheim, sig) ||
-        !pruefeSignatur(reinterpret_cast<const std::uint8_t*>(text.data()), text.size(), sig.data(), sig.size(), spielSchluessel())) {
-        std::printf("FEHLER: Das Unterschreiben ist fehlgeschlagen.\n");
+    const std::string text = writeManifest(m);
+    Signature sig{};
+    if (!signMessage(reinterpret_cast<const std::uint8_t*>(text.data()), text.size(), secret, sig) ||
+        !verifySignature(reinterpret_cast<const std::uint8_t*>(text.data()), text.size(), sig.data(), sig.size(), gamePublicKey())) {
+        std::printf("ERROR: Signing failed.\n");
         return 1;
     }
-    const std::string listeDatei = ordner + "/paket/manifest.txt", sigDatei = ordner + "/paket/manifest.sig";
-    if (!schreibeDatei(listeDatei, text.data(), text.size()) || !schreibeDatei(sigDatei, sig.data(), sig.size())) {
-        std::printf("FEHLER: paket\\manifest.txt konnte nicht geschrieben werden.\n");
+    const std::string listFile = dir + "/package/manifest.txt", sigFile = dir + "/package/manifest.sig";
+    if (!writeFileBytes(listFile, text.data(), text.size()) || !writeFileBytes(sigFile, sig.data(), sig.size())) {
+        std::printf("ERROR: Could not write package\\manifest.txt.\n");
         return 1;
     }
-    // Gegenprobe: so lesen, wie Server und Spiel es tun.
-    UpdateQuelle quelle;
-    if (!quelle.lade(ordner, &fehler)) {
-        std::printf("FEHLER: Das fertige Paket liess sich nicht lesen: %s\n", fehler.c_str());
+    // Cross-check: read it back the same way server and client do.
+    UpdateSource src;
+    if (!src.load(dir, &error)) {
+        std::printf("ERROR: Could not read back the signed package: %s\n", error.c_str());
         return 1;
     }
     std::uint64_t bytes = 0;
-    for (const UpdateDatei& d : m.dateien) bytes += d.groesse;
-    std::printf("Paket unterschrieben: Stand %llu (%s), %zu Dateien, %.1f MB\n", stand, version.c_str(), m.dateien.size(),
+    for (const UpdateFile& d : m.files) bytes += d.size;
+    std::printf("Package signed: revision %llu (%s), %zu files, %.1f MB\n", revision, version.c_str(), m.files.size(),
                 static_cast<double>(bytes) / (1024.0 * 1024.0));
-    std::printf("Liste: %s\n", listeDatei.c_str());
+    std::printf("Manifest: %s\n", listFile.c_str());
     return 0;
 }
 

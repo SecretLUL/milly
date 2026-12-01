@@ -1,11 +1,10 @@
-// Symbole (M5d, Schritt 16): eigene SVG-Dateien aus `assets\icons\`, gelesen mit der Bibliothek nanosvg.
-// Jede Datei ist ein einfarbiges Zeichen; das Spiel benutzt nur die Form (die Deckkraft) und färbt sie beim
-// Zeichnen ein. Gezeichnet wird in genau der Pixelgröße, die gebraucht wird (einmal ausgemalt, dann gemerkt),
-// deshalb sind die Symbole in jeder Auflösung scharf.
+// UI icons: custom SVG files from `assets/icons/`, parsed with nanosvg.
+// Each file is monochrome; the game uses only the alpha/shape and tints it when drawing.
+// Rasterized at the exact pixel size needed (cached once), so icons stay crisp at any resolution.
 //
-// Die Dateien darf man mit einem Zeichenprogramm (z. B. Inkscape) ändern. Was der Leser versteht: Pfade, Rechtecke,
-// Kreise, Ellipsen, Linien, Vielecke und Gruppen mit Füllung oder Umriss. Was er nicht versteht: Text (Schrift
-// muss als Form gezeichnet sein), Masken, Verläufe mit Bildern und `<use>`.
+// Files can be edited with any vector editor (e.g. Inkscape). Supported: paths, rects, circles,
+// ellipses, lines, polygons, and groups with fill or stroke. Unsupported: text (convert to paths),
+// masks, image gradients, and `<use>`.
 #pragma once
 
 #include <raylib.h>
@@ -22,65 +21,64 @@ struct ImVec2;
 
 namespace milly {
 
-class Symbole {
+class Icons {
 public:
-    // Liest alle *.svg aus dem Ordner (nach InitWindow aufrufen). Liefert, wie viele gelesen wurden.
-    int lade(const std::string& ordner);
-    void beende();
+    // Reads all *.svg from the directory (call after InitWindow). Returns count loaded.
+    int load(const std::string& dir);
+    void shutdown();
 
-    bool gibt(std::string_view name) const;
-    int anzahl() const;
-    // Alle Namen (Dateiname ohne .svg), nach dem Alphabet.
-    std::vector<std::string> namen() const;
-    // Namen, die das Spiel verlangt hat, für die es aber keine Datei gibt (fürs Protokoll).
-    const std::vector<std::string>& fehlende() const { return fehlend_; }
-    // Breite geteilt durch Höhe (1 bei quadratischen Symbolen; Waffen sind breiter).
-    float verhaeltnis(std::string_view name) const;
-    // Breite in Pixeln bei dieser Höhe.
-    float breite(std::string_view name, float hoehe) const;
+    bool has(std::string_view name) const;
+    int count() const;
+    // All names (filename without .svg), sorted alphabetically.
+    std::vector<std::string> names() const;
+    // Names requested by the game that have no matching file (for logging).
+    const std::vector<std::string>& missing() const { return missing_; }
+    // Width divided by height (1 for square icons; weapons are wider).
+    float aspectRatio(std::string_view name) const;
+    // Width in pixels at this height.
+    float width(std::string_view name, float height) const;
 
-    // Das Symbol in dieser Höhe als Textur (id 0, wenn es das Symbol nicht gibt).
-    Texture2D textur(std::string_view name, float hoehe);
+    // The icon at this height as a texture (id 0 if the icon does not exist).
+    Texture2D texture(std::string_view name, float height);
 
-    // Zeichnet mit raylib: (x, y) ist die linke obere Ecke. Liefert die Breite.
-    float zeichne(std::string_view name, float x, float y, float hoehe, Color farbe);
-    // Zeichnet mit raylib um den Mittelpunkt (mx, my).
-    void zeichneMitte(std::string_view name, float mx, float my, float hoehe, Color farbe);
-    // Mit dunklem Schatten darunter (für die Anzeige in der Runde, lesbar vor hellem Himmel).
-    float zeichneMitSchatten(std::string_view name, float x, float y, float hoehe, Color farbe);
+    // Draws with raylib: (x, y) is the top-left corner. Returns width.
+    float draw(std::string_view name, float x, float y, float height, Color color);
+    // Draws with raylib centered at (cx, cy).
+    void drawCentered(std::string_view name, float cx, float cy, float height, Color color);
+    // With dark drop shadow underneath (for in-game HUD, legible against bright sky).
+    float drawWithShadow(std::string_view name, float x, float y, float height, Color color);
 
 private:
-    struct Eintrag;
-    // Suche per Hash-Tabelle direkt mit string_view (Refactoring Phase 5: vorher lineare Suche über alle SVGs,
-    // dazu ein neuer std::string je Aufruf mit const char*).
-    struct NamenHash {
+    struct Entry;
+    // Hash-table lookup directly with string_view (no temporary std::string per call).
+    struct NameHash {
         using is_transparent = void;
         std::size_t operator()(std::string_view s) const noexcept { return std::hash<std::string_view>{}(s); }
     };
-    std::vector<Eintrag*> liste_;
-    std::unordered_map<std::string, Eintrag*, NamenHash, std::equal_to<>> index_;
-    std::vector<std::string> fehlend_;
-    Eintrag* finde(std::string_view name) const;
-    Texture2D texturVon(Eintrag* e, std::string_view name, float hoehe);
+    std::vector<Entry*> list_;
+    std::unordered_map<std::string, Entry*, NameHash, std::equal_to<>> index_;
+    std::vector<std::string> missing_;
+    Entry* find(std::string_view name) const;
+    Texture2D textureFrom(Entry* e, std::string_view name, float height);
 };
 
-// Malt eine SVG-Datei farbig aus (so, wie sie gezeichnet ist) und liefert ein quadratisches Bild dieser Größe.
-// Für das Symbol des Programms (assets/milly.svg). Bei einem Fehler ist `data` leer. Braucht kein Fenster.
-Image ladeSvgBild(const std::string& datei, int groesse);
+// Rasterizes an SVG file in its own colors and returns a square image of the given size.
+// Used for the application icon (assets/milly.svg). On error `data` is empty. Does not need a window.
+Image loadSvgImage(const std::string& file, int size);
 
-// Die Symbole des Spiels (eine Sammlung für Anzeige und Menüs).
-Symbole& symbole();
+// The game's icon registry (shared by HUD and menus).
+Icons& icons();
 
-// Testbild (--test-bild symbole): alle Symbole auf einem Bild, groß und in der kleinen Größe der Anzeige, mit
-// dem Dateinamen darunter. Zeichnet ins Fenster und speichert es als PNG.
-bool speichereSymbolUebersicht(int schriftKandidat, int akzent, const char* bildDatei);
+// Test image (--test-image icons): all icons on one sheet, large and at HUD size, with filenames
+// underneath. Draws into the window and saves as PNG.
+bool saveIconOverview(int fontCandidate, int accent, const char* imageFile);
 
-// --- Für die Menüs (Dear ImGui) ---------------------------------------------------------------
-// Symbol als eigenes Element in der Zeile (wie ein Text). farbe 0 = Textfarbe.
-void menueSymbol(const char* name, float hoehe, unsigned int farbe = 0);
-// Symbol an einer festen Stelle (linke obere Ecke) in eine Zeichenliste.
-void menueSymbolBei(ImDrawList* d, const char* name, float x, float y, float hoehe, unsigned int farbe);
-// Symbol um einen Mittelpunkt.
-void menueSymbolMitte(ImDrawList* d, const char* name, float mx, float my, float hoehe, unsigned int farbe);
+// --- For menus (Dear ImGui) ------------------------------------------------------------------
+// Icon as an inline element in the current row (like text). color 0 = text color.
+void menuIcon(const char* name, float height, unsigned int color = 0);
+// Icon at a fixed position (top-left corner) in a draw list.
+void menuIconAt(ImDrawList* d, const char* name, float x, float y, float height, unsigned int color);
+// Icon centered at (cx, cy).
+void menuIconCentered(ImDrawList* d, const char* name, float cx, float cy, float height, unsigned int color);
 
 } // namespace milly

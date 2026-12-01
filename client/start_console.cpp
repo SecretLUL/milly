@@ -1,5 +1,5 @@
-// milly.exe: das Programm mit Konsole (Tests, Werkzeuge, Startdateien in tools\start).
-// Unter Linux dient dieses Programm zugleich als direkte Startdatei des Spielers (./Milly -> Hauptmenü).
+// milly.exe: console executable (tests, tools, launch scripts in tools/start).
+// On Linux this executable also serves as the direct player launcher (./Milly -> main menu).
 #include "client/start.h"
 
 #ifndef _WIN32
@@ -12,44 +12,44 @@
 
 int main(int argc, char** argv) {
 #ifndef _WIN32
-    // Wenn assets/ und config/ nicht im aktuellen Ordner liegen, neben der Programmdatei suchen
-    // (wichtig beim Start über Dateimanager, Desktop-Verknüpfung oder aus einem anderen Ordner).
+    // If assets/ and config/ are not in the current directory, look next to the executable
+    // (important when launched from a file manager, desktop shortcut, or another directory).
     std::error_code ec;
     if (!std::filesystem::is_directory("assets", ec) || !std::filesystem::is_directory("config", ec)) {
         char buf[PATH_MAX] = {};
         const ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
         if (n > 0) {
             buf[n] = '\0';
-            const std::filesystem::path exeOrdner = std::filesystem::path(buf).parent_path();
-            if (std::filesystem::is_directory(exeOrdner / "assets", ec) &&
-                std::filesystem::is_directory(exeOrdner / "config", ec)) {
-                std::filesystem::current_path(exeOrdner, ec);
+            const std::filesystem::path exeDir = std::filesystem::path(buf).parent_path();
+            if (std::filesystem::is_directory(exeDir / "assets", ec) &&
+                std::filesystem::is_directory(exeDir / "config", ec)) {
+                std::filesystem::current_path(exeDir, ec);
             }
         }
     }
 
-    std::vector<std::string> texte;
-    for (int i = 0; i < argc; ++i) texte.emplace_back(argv[i] ? argv[i] : "");
-    if (texte.empty()) texte.emplace_back("milly");
-    std::size_t eigene = 0;
-    for (std::size_t i = 1; i < texte.size(); ++i) {
-        if (texte[i] == "--after-update") continue;
-        if (texte[i] == "--wait-pid") {
-            if (i + 1 < texte.size()) ++i;
+    std::vector<std::string> args;
+    for (int i = 0; i < argc; ++i) args.emplace_back(argv[i] ? argv[i] : "");
+    if (args.empty()) args.emplace_back("milly");
+    std::size_t userArgs = 0;
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        if (args[i] == "--after-update") continue;
+        if (args[i] == "--wait-pid") {
+            if (i + 1 < args.size()) ++i;
             continue;
         }
-        ++eigene;
+        ++userArgs;
     }
-    if (eigene == 0) {
+    if (userArgs == 0) {
         // Direct launch without args: open main menu (same as Milly.exe on Windows).
-        texte.insert(texte.end(), {"--main-menu", "--record", "--output", "output/game"});
+        args.insert(args.end(), {"--main-menu", "--record", "--output", "output/game"});
     }
-    std::vector<char*> zeiger;
-    zeiger.reserve(texte.size() + 1);
-    for (std::string& t : texte) zeiger.push_back(t.data());
-    zeiger.push_back(nullptr);
-    return millyHaupt(static_cast<int>(texte.size()), zeiger.data());
+    std::vector<char*> ptrs;
+    ptrs.reserve(args.size() + 1);
+    for (std::string& s : args) ptrs.push_back(s.data());
+    ptrs.push_back(nullptr);
+    return millyMain(static_cast<int>(args.size()), ptrs.data());
 #else
-    return millyHaupt(argc, argv);
+    return millyMain(argc, argv);
 #endif
 }

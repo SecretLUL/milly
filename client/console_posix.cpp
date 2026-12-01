@@ -2,8 +2,8 @@
 
 namespace milly {
 
-void stelleKonsoleAufUtf8() {
-    // Linux-/POSIX-Terminals arbeiten standardmäßig mit UTF-8; keine Umstellung nötig.
+void setConsoleUtf8() {
+    // Linux/POSIX terminals use UTF-8 by default; no switch needed.
 }
 
 } // namespace milly

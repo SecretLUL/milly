@@ -1,79 +1,79 @@
-// Grundformen und Material-/Skin-Arten für 3D-Instanzen.
-// Bewusst frei von raylib/OpenGL/Windows, damit das Waffenmodell und der
-// automatische 3D-Geometrie-Prüfer auch im reinen Kern-/Linux-Build laufen.
+// Primitive shapes and material/skin kinds for 3D instances.
+// Deliberately free of raylib/OpenGL/Windows so the weapon model and
+// automated 3D geometry checker also run in pure core/Linux builds.
 #pragma once
 
 #include <cstdint>
 
 namespace milly {
 
-// Grundformen (M5b, Entscheidung 7 + Waffen-Pipeline): alle im Einheitsraum [-0,5 .. +0,5]^3, gebündelt gezeichnet.
-enum class Form : std::uint8_t {
-    Quader = 0,      // Einheitswürfel
-    Zylinder = 1,    // Zylinder entlang Y (Durchmesser 1, Höhe 1, 16 Seiten)
-    Keil = 2,        // Dreiecksprisma (Boden y=-0.5, Rückwand z=+0.5, Schräge nach vorn)
-    Fase = 3,        // Quader mit abgeschrägten Kanten (Low-Poly mit Lichtkanten)
-    Kegel = 4,       // Geschlossener Kegel entlang Y (Basis y=-0.5 d=1, Spitze y=+0.5, 16 Seiten)
-    Kegelstumpf = 5, // Geschlossener Kegelstumpf entlang Y (Basis y=-0.5 d=1, oben y=+0.5 d=0.5, 16 Seiten)
+// Primitive shapes: all in unit space [-0.5 .. +0.5]^3, drawn instanced.
+enum class Shape : std::uint8_t {
+    Box = 0,      // Unit cube
+    Cylinder = 1, // Cylinder along Y (diameter 1, height 1, 16 sides)
+    Wedge = 2,    // Triangular prism (bottom y=-0.5, back z=+0.5, sloped to front)
+    Bevel = 3,    // Box with beveled edges (low-poly with edge highlights)
+    Cone = 4,     // Closed cone along Y (base y=-0.5 d=1, tip y=+0.5, 16 sides)
+    Frustum = 5,  // Closed frustum along Y (base y=-0.5 d=1, top y=+0.5 d=0.5, 16 sides)
 };
-inline constexpr int FORM_ANZAHL = 6;
+inline constexpr int SHAPE_COUNT = 6;
 
-// Wie ein Teil gezeichnet wird.
-enum class InstanzArt {
-    Leuchtend = 0, // ohne Licht und Schatten (Mündungsfeuer, Leuchtspur, Laser)
+// How an instance part is shaded/drawn.
+enum class InstanceKind {
+    Emissive = 0, // unlit, no shadows (muzzle flash, tracer, laser)
     Normal = 1,
-    Raster = 2,    // Map: mit Maßraster (Linien alle 1 m)
-    Warm = 3,      // Figuren: normal beleuchtet, im Wärmebild leuchten sie hell
-    // Tarnmuster der Waffe (M4b), im Shader gezeichnet:
-    Flecken = 4,
-    Streifen = 5,
-    Pixel = 6,
+    Grid = 2,     // map: with 1 m measurement grid
+    Warm = 3,     // figures: lit normally, glow bright in thermal view
+    // Weapon camo patterns, drawn in shader:
+    Woodland = 4,
+    Tiger = 5,
+    Digital = 6,
     Gold = 7,
-    Diamant = 8,
-    Glas = 9,      // glänzende Linsen und Visiere (M5b, Schritt 10)
-    // Welt-Oberflächen des Industriegeländes (M5b, Schritt 8; 10..10.9 bleibt für ausgeblendete Körper):
+    Diamond = 8,
+    Glass = 9,    // glossy lenses and optics
+    // Industrial world surfaces (10..10.9 reserved for faded-out bodies):
     Asphalt = 12,
-    Beton = 13,
-    Wellblech = 14,
-    Gitterrost = 15,
-    Holz = 16,
-    Rost = 17,
-    // Waffen-Oberflächen (Waffen-Detail-Zwischenschritt):
-    WaffenStahl = 18,   // gebürsteter, dunkler Waffenstahl mit klaren Kanten-Reflexen
-    WaffenPolymer = 19, // mattes, fein gekörntes Taktik-Polymer / Griffstruktur
-    WaffenBlank = 20,   // blanker Maschinenstahl (Verschluss, Patronenlager, Schrauben)
-    // Erweiterte Waffen-Skins (Taktik 21..26, Design 27..32, Metall & Kristall 33..39, Animiert 40..49, Reaktiv 50..51):
-    Arktis = 21,
+    Concrete = 13,
+    Corrugated = 14,
+    Grate = 15,
+    Wood = 16,
+    Rust = 17,
+    // Weapon surfaces:
+    WeaponSteel = 18,   // brushed dark weapon steel with crisp edge highlights
+    WeaponPolymer = 19, // matte, finely textured tactical polymer / grip
+    WeaponBare = 20,    // bare machined steel (bolt, chamber, screws)
+    // Extended weapon skins (Tactical 21..26, Design 27..32, Metal & Crystal 33..39, Animated 40..49, Reactive 50..51):
+    Arctic = 21,
     Carbon = 22,
-    Splitter = 23,
-    Wabe = 24,
-    BlutTiger = 25,
-    Warnung = 26,
-    Topografie = 27,
-    Prototyp = 28,
+    Splinter = 23,
+    Hex = 24,
+    BloodTiger = 25,
+    Hazard = 26,
+    Topography = 27,
+    Prototype = 28,
     Viper = 29,
-    Marmor = 30,
-    Endzeit = 31,
+    Marble = 30,
+    Wasteland = 31,
     Splatter = 32,
-    Chrom = 33,
-    Kupfer = 34,
-    Damast = 35,
-    Titan = 36,
+    Chrome = 33,
+    Copper = 34,
+    Damascus = 35,
+    Titanium = 36,
     Obsidian = 37,
-    Rubin = 38,
-    Smaragd = 39,
+    Ruby = 38,
+    Emerald = 39,
     Magma = 40,
     Plasma = 41,
-    Platine = 42,
-    Blitz = 43,
-    Datenstrom = 44,
-    Galaxie = 45,
-    Quecksilber = 46,
+    Circuit = 42,
+    Lightning = 43,
+    DataStream = 44,
+    Galaxy = 45,
+    Mercury = 46,
     Biohazard = 47,
-    Hologramm = 48,
-    DunkleMaterie = 49,
-    Ueberhitzt = 50,
-    SerienEnergie = 51,
+    Hologram = 48,
+    DarkMatter = 49,
+    Overheated = 50,
+    StreakEnergy = 51,
     Leopard = 52,
     LeopardPink = 53,
 };

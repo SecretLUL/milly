@@ -1,10 +1,10 @@
-// Interne gemeinsame Schnittstelle der 4 Werkbank-Ansichten:
-//   1. Loadout-Hauptmenü   (client/workbench_loadout.cpp)
-//   2. Waffen-Wechsler     (client/workbench_switcher.cpp)
-//   3. Waffen-Umbau        (client/workbench_modify.cpp)
-//   4. Skins & Anhänger    (client/workbench_skins.cpp)
-// Gemeinsame Steuerung, Routing, Kopfzeile und Zeichen-Bausteine stehen in client/workbench_menu.cpp,
-// die Waffenwerte-Bausteine (Balken, „Außerdem“, Werte-Liste) in client/workbench_values.cpp.
+// Internal shared interface of the 4 workbench views:
+//   1. Loadout main menu   (client/workbench_loadout.cpp)
+//   2. Weapon switcher     (client/workbench_switcher.cpp)
+//   3. Weapon modify       (client/workbench_modify.cpp)
+//   4. Skins & charms      (client/workbench_skins.cpp)
+// Shared controls, routing, header, and drawing building blocks live in client/workbench_menu.cpp;
+// weapon stat building blocks (bars, "Also", stat list) live in client/workbench_values.cpp.
 #pragma once
 
 #include "client/menu.h"
@@ -16,138 +16,129 @@
 #include <string>
 #include <vector>
 
-namespace milly::werkbank {
+namespace milly::workbench {
 
-// Hinweis zur Namensgebung: `milly::WerkbankAnsicht` existiert bereits als 3D-Kamerazustand in
-// `client/scene_frame.h`. Die 4 UI-Ansichten heißen deshalb `milly::WerkbankSeite` (in `menu.h`).
-using Ansicht = ::milly::WerkbankSeite;
+// Note: `milly::WorkbenchView` already exists as 3D camera state in `client/scene_frame.h`.
+// The 4 UI views are therefore named `milly::WorkbenchPage` (in `menu.h`).
+using Page = ::milly::WorkbenchPage;
 
-// Gemeinsame Farben der Werkbank-Ansichten (abgestimmt auf die 4 Ziel-Mockups).
-inline constexpr ImU32 GRUEN = IM_COL32(110, 215, 120, 255);
-inline constexpr ImU32 ROT_TON = IM_COL32(235, 95, 85, 255);
-inline constexpr ImU32 HELL = IM_COL32(238, 240, 244, 255);
-inline constexpr ImU32 BLASS = IM_COL32(168, 174, 184, 255);
-inline constexpr ImU32 KARTE_RAND = IM_COL32(58, 68, 82, 210);
-inline constexpr ImU32 SCHRIFT_DUNKEL = IM_COL32(18, 15, 10, 255);
+// Shared colors of the workbench views.
+inline constexpr ImU32 GREEN_COL = IM_COL32(110, 215, 120, 255);
+inline constexpr ImU32 RED_TONE = IM_COL32(235, 95, 85, 255);
+inline constexpr ImU32 BRIGHT_COL = IM_COL32(238, 240, 244, 255);
+inline constexpr ImU32 MUTED_COL = IM_COL32(168, 174, 184, 255);
+inline constexpr ImU32 CARD_BORDER = IM_COL32(58, 68, 82, 210);
+inline constexpr ImU32 TEXT_DARK = IM_COL32(18, 15, 10, 255);
 
-// Was ein Attachment bewirkt (grün = Vorteil, rot = Nachteil, neutral = 0).
-struct Wirkung {
-    const char* symbol = nullptr; // nullptr = reine Text-Besonderheit
-    std::string kurz;             // z. B. "+10 %"
-    std::string text;             // voller Erklärungssatz für Tooltip
-    int wertung = 0;              // +1 Vorteil, -1 Nachteil, 0 neutral
+// What an attachment does (green = pro, red = con, neutral = 0).
+struct EffectItem {
+    const char* icon = nullptr; // nullptr = text-only special effect
+    std::string shortText;      // e.g. "+10 %"
+    std::string text;           // full explanation sentence for tooltip
+    int rating = 0;             // +1 pro, -1 con, 0 neutral
 };
 
-// Gemeinsamer Arbeitskontext, der an alle 4 Werkbank-Ansichten übergeben wird.
-struct WerkbankKontext {
-    WerkbankDaten& daten;
-    const Werte& werte;
-    const Stil& stil;
+// Shared working context passed to all 4 workbench views.
+struct WorkbenchContext {
+    WorkbenchData& data;
+    const Values& values;
+    const Style& st;
     Loadout& loadout;
-    WaffenKlasse& waffe;       // aktuell gezeigte / umgebaute Waffe
-    BauSpeicher& speicher;
-    WerkbankAnsicht& ansicht;  // 3D-Drehung, Kippen, Zoom, Einbau-Ruck (aus scene_frame.h)
-    const Fortschritt* fortschritt = nullptr;
-    WerkbankErgebnis& ergebnis;
+    WeaponClass& weapon;       // currently shown / modified weapon
+    BuildStore& store;
+    WorkbenchView& view;       // 3D yaw, tilt, zoom, install kick (from scene_frame.h)
+    const Progress* progress = nullptr;
+    WorkbenchResult& result;
 
-    // Bildschirm & Skalierung
-    ImVec2 fensterGroesse{};
-    float m = 1.0f;            // stil.mass (1.0 bei 1080p)
-    float mass = 1.0f;         // std::max(1.0f, hoehe / 1080.0f)
-    float zeile = 21.0f;       // ImGui::GetTextLineHeight()
+    // Screen & scaling
+    ImVec2 windowSize{};
+    float m = 1.0f;            // st.scale (1.0 at 1080p)
+    float scale = 1.0f;        // std::max(1.0f, height / 1080.0f)
+    float lineHeight = 21.0f;  // ImGui::GetTextLineHeight()
 
-    // Gemeinsamer Zustand (lebt in Menue)
-    WerkbankSeite& seite;
-    int& wechslerPlatz;          // 0 = Primär, 1 = Sekundär, 2 = Spezial
-    int& wechslerKategorie;      // gewählte WaffenKategorie im Wechsler (-1 = automatisch)
-    int& wechslerAuswahlWaffe;   // im Wechsler markierte Waffe (-1 = Waffe des Platzes)
-    int& aktiverLoadoutTab;      // 0..BAU_PLAETZE-1 (LOADOUT 1..5)
-    int& offenerPerkPlatz;       // -1 = zugeklappt, 0..2 = aufgeklappter Perk-Platz
-    int& offenerKillstreakPlatz; // -1 = zugeklappt, 0..2 = aufgeklappter Kill-Serien-Platz
-    int& loeschenScharf;         // -1 = keiner, 0..4 = zweistufiges Löschen scharf
-    double& loeschenScharfSeit;
+    // Shared state (lives in Menu)
+    WorkbenchPage& page;
+    int& switcherSlot;         // 0 = Primary, 1 = Secondary, 2 = Special
+    int& switcherCategory;     // selected WeaponCategory in switcher (-1 = automatic)
+    int& switcherSelectedWeapon; // highlighted weapon in switcher (-1 = slot's weapon)
+    int& activeLoadoutTab;     // 0..BUILD_SLOTS-1 (LOADOUT 1..5)
+    int& openPerkSlot;         // -1 = collapsed, 0..2 = expanded perk slot
+    int& openKillstreakSlot;   // -1 = collapsed, 0..2 = expanded killstreak slot
+    int& deleteArmed;          // -1 = none, 0..4 = two-step delete armed
+    double& deleteArmedSince;
 
-    // Zustand für View 3 (Umbau) & View 4 (Skins & Anhänger)
-    int& aktiverSlot;            // 0..SLOT_ANZAHL-1
-    bool& popoverOffen;          // View 3: schwebendes Auswahl-Popover offen
-    bool& alleWerteOffen;        // View 3: Details-Spalte rechts offen (Taste 1 / Knopf „Details“)
-    bool& uiAusgeblendet;        // View 3 & 4: [H] UI ausblenden
-    std::uint64_t& zufallsBauZaehler;
-    int& skinKategorieFilter;    // View 4: -1 = Alle, 0..SKIN_KATEGORIE_ANZAHL-1
-    bool& anhaengerModus;        // View 4: false = Tarnmuster, true = Anhänger
-    std::string& skinAuswahlId;  // View 4: aktuell im Info-Feld gezeigte Skin-/Anhänger-ID
+    // State for View 3 (Modify) & View 4 (Skins & Charms)
+    int& activeSlot;           // 0..SLOT_COUNT-1
+    bool& popoverOpen;         // View 3: floating selection popover open
+    bool& allStatsOpen;        // View 3: right details column open (Key 1 / "Details" button)
+    bool& uiHidden;            // View 3 & 4: [H] Hide UI
+    std::uint64_t& randomBuildCounter;
+    int& skinCategoryFilter;   // View 4: -1 = All, 0..SKIN_CATEGORY_COUNT-1
+    bool& charmMode;           // View 4: false = Camo pattern, true = Charm
+    std::string& skinSelectedId; // View 4: currently shown skin/charm ID in info panel
 
-    // Bequeme Helfer für Fortschritt, NEU-Marken und Test-Orte
-    bool teilIstFrei(WaffenKlasse k, const std::string& id) const;
-    std::string teilSperrGrund(WaffenKlasse k, const std::string& id) const;
-    bool waffeIstFrei(WaffenKlasse k) const;
-    bool istNeuEintrag(const std::string& schluessel) const;
-    void markiereGesehen(const std::string& schluessel) const;
-    void merkeOrt(const std::string& name) const;
-    void merkeOrtPunkt(const std::string& name, float x, float y) const;
-    unsigned int skinVorschauTextur(const std::string& id) const {
-        if (!daten.skinVorschauen) return 0;
-        const auto it = daten.skinVorschauen->find(id);
-        return it != daten.skinVorschauen->end() ? it->second : 0;
+    // Convenience helpers for progress, NEW badges, and test coords
+    bool isPartUnlocked(WeaponClass k, const std::string& id) const;
+    std::string partLockReason(WeaponClass k, const std::string& id) const;
+    bool isWeaponUnlocked(WeaponClass k) const;
+    bool isNewEntry(const std::string& key) const;
+    void markSeen(const std::string& key) const;
+    void recordCoord(const std::string& name) const;
+    void recordCoordPoint(const std::string& name, float x, float y) const;
+    unsigned int skinPreviewTexture(const std::string& id) const {
+        if (!data.skinPreviews) return 0;
+        const auto it = data.skinPreviews->find(id);
+        return it != data.skinPreviews->end() ? it->second : 0;
     }
 };
 
-// --- Schriften & Fach-Helfer (implementiert in workbench_menu.cpp) ---
-ImFont* schriftFett();
-ImFont* schriftNormal();
-std::string slotSymbol(Slot s);
-const char* kategorieKurzText(WaffenKategorie kat);
-std::vector<Wirkung> wirkungenVon(const AttachmentWerte& a);
-std::string kurzerSperrStand(const Werte& werte, const Fortschritt* f, WaffenKlasse klasse, const std::string& id);
-bool hatNeueTeileFuerWaffe(const WerkbankKontext& ctx, WaffenKlasse klasse);
-bool hatNeueTeileFuerSlot(const WerkbankKontext& ctx, WaffenKlasse klasse, Slot slot);
+// --- Fonts & domain helpers (implemented in workbench_menu.cpp) ---
+ImFont* fontBold();
+ImFont* fontRegular();
+std::string slotIcon(Slot s);
+const char* categoryShortText(WeaponCategory cat);
+std::vector<EffectItem> effectsOf(const AttachmentValues& a);
+std::string shortLockState(const Values& values, const Progress* p, WeaponClass weaponClass, const std::string& id);
+bool hasNewPartsForWeapon(const WorkbenchContext& ctx, WeaponClass weaponClass);
+bool hasNewPartsForSlot(const WorkbenchContext& ctx, WeaponClass weaponClass, Slot slot);
 
-// --- Gemeinsame UI-Bausteine (implementiert in workbench_menu.cpp) ---
-void zeichneTafelRahmen(ImDrawList* dl, ImVec2 a, ImVec2 b, float rund, float deckkraft = 0.90f,
-                        bool akzent = false, float randStaerke = 1.0f);
-void zeichneNeuMarke(ImDrawList* dl, float x, float y, float hoehe);
-float neuMarkeBreite(float hoehe);
-void zeichneXpBalken(ImDrawList* dl, ImVec2 a, float breite, float hoehe, float anteil);
-bool zeichnePillKnopf(const char* id, const char* text, ImVec2 groesse, bool aktiv, bool betont = false,
-                      bool deaktiviert = false, const char* symbolLinks = nullptr,
-                      const char* symbolRechts = nullptr, float schriftFaktor = 0.88f);
-bool zeichneSymbolKachel(const char* kennung, const char* symbol, ImVec2 groesse, int zustand,
-                         float symbolHoehe, const char* unterzeile = nullptr);
-bool zeichneSymbolKnopf(const char* kennung, const char* symbol, float kante, const char* hinweis,
-                        bool rot = false, bool scharf = false);
+// --- Shared UI building blocks (implemented in workbench_menu.cpp) ---
+void drawPanelBorder(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float alpha = 0.90f,
+                     bool accent = false, float borderThickness = 1.0f);
+void drawNewBadge(ImDrawList* dl, float x, float y, float height);
+float newBadgeWidth(float height);
+void drawXpBar(ImDrawList* dl, ImVec2 a, float width, float height, float ratio);
+bool drawPillButton(const char* id, const char* text, ImVec2 size, bool active, bool emphasized = false,
+                    bool disabled = false, const char* iconLeft = nullptr,
+                    const char* iconRight = nullptr, float fontFactor = 0.88f);
+bool drawIconTile(const char* id, const char* icon, ImVec2 size, int state,
+                  float iconHeight, const char* subline = nullptr);
+bool drawIconButton(const char* id, const char* icon, float edge, const char* tooltip,
+                    bool red = false, bool armed = false);
 
-// Gemeinsame Kopfzeile für View 3 (Umbau) und View 4 (Skins & Anhänger).
-// Links: „← LOADOUT“ + Waffenname · Kategorie · LV N | Mitte: „UMBAU“ | „SKINS & ANHÄNGER“
-// Rechts: „[H] UI ausblenden“, „Schießstand“, „ZURÜCK [B]“.
-// Liefert die Höhe der Kopfzeile in Pixeln.
-float zeichneWaffenHeader(WerkbankKontext& ctx);
+// Shared header for View 3 (Modify) and View 4 (Skins & Charms).
+float drawWeaponHeader(WorkbenchContext& ctx);
 
-// Gemeinsame 3D-Kamerasteuerung (Maus ziehen = drehen/kippen, Mausrad = zoomen) innerhalb eines Bühnenbereichs.
-void verarbeiteWaffenKamera(WerkbankKontext& ctx, ImVec2 buehneMin, ImVec2 buehneMax);
+// Shared 3D camera controls (drag = rotate/tilt, wheel = zoom) within a stage region.
+void handleWeaponCamera(WorkbenchContext& ctx, ImVec2 stageMin, ImVec2 stageMax);
 
-// --- Gemeinsame Waffenwerte-Bausteine (implementiert in workbench_values.cpp) ---
-// Die sechs Übersichts-Balken (Wechsler & Umbau). Mit `vergleich` färbt sich der Unterschied zu diesem Bau grün
-// (besser) bzw. rot (schlechter); `mitDelta` schreibt die Änderung als Zahl dahinter. Zeichnet ab `ort` in das
-// aktuelle Fenster (legt je Zeile ein unsichtbares Element für den Erklär-Hinweis an).
-float kernBalkenBlockHoehe(const WerkbankKontext& ctx);
-void zeichneKernBalkenBlock(WerkbankKontext& ctx, ImDrawList* dl, ImVec2 ort, float breite, const WaffenWerte& gezeigt,
-                            const WaffenWerte* vergleich, bool mitDelta);
-// Zeilen „Außerdem“: was sich von `jetzt` zu `dann` ändert und in keinem Balken steckt. Liefert die Zeilenzahl.
-int zeichneWeitereAenderungen(WerkbankKontext& ctx, ImDrawList* dl, ImVec2 ort, float breite, const WaffenWerte& jetzt,
-                              const WaffenWerte& dann, int maxZeilen);
-// Alle genauen Werte als Liste (Details-Spalte in View 3); mit Vorschau als „alt → neu“ in Grün/Rot.
-void zeichneAlleWerteListe(WerkbankKontext& ctx, const WaffenWerte& wJetzt, const WaffenWerte& wDann, bool hatVorschau);
-// Praxis-Tabelle der Details-Spalte (implementiert in workbench_menu.cpp).
-void zeichnePraxisTabelle(WerkbankKontext& ctx, const WaffenWerte& wNackt, const WaffenWerte& wJetzt,
-                          const WaffenWerte& wDann, bool hatVorschau);
+// --- Shared weapon stat building blocks (implemented in workbench_values.cpp) ---
+float coreBarsBlockHeight(const WorkbenchContext& ctx);
+void drawCoreBarsBlock(WorkbenchContext& ctx, ImDrawList* dl, ImVec2 pos, float width, const WeaponValues& shown,
+                       const WeaponValues* compare, bool withDelta);
+int drawOtherChanges(WorkbenchContext& ctx, ImDrawList* dl, ImVec2 pos, float width, const WeaponValues& current,
+                     const WeaponValues& next, int maxLines);
+void drawAllStatsList(WorkbenchContext& ctx, const WeaponValues& wCurrent, const WeaponValues& wNext, bool hasPreview);
+void drawPracticeTable(WorkbenchContext& ctx, const WeaponValues& wBare, const WeaponValues& wCurrent,
+                       const WeaponValues& wNext, bool hasPreview);
 
-// Wendet einen deterministisch-abwechslungsreichen Zufalls-Bau auf ctx.waffe an.
-void wendeZufallsBauAn(WerkbankKontext& ctx);
+// Applies a deterministic, varied random build to ctx.weapon.
+void applyRandomBuild(WorkbenchContext& ctx);
 
-// --- Die 4 Ansichten ---
-void zeichneWerkbankLoadout(WerkbankKontext& ctx);   // client/workbench_loadout.cpp
-void zeichneWerkbankWechsler(WerkbankKontext& ctx);  // client/workbench_switcher.cpp
-void zeichneWerkbankUmbau(WerkbankKontext& ctx);     // client/workbench_modify.cpp
-void zeichneWerkbankSkins(WerkbankKontext& ctx);     // client/workbench_skins.cpp
+// --- The 4 views ---
+void drawWorkbenchLoadout(WorkbenchContext& ctx);  // client/workbench_loadout.cpp
+void drawWorkbenchSwitcher(WorkbenchContext& ctx); // client/workbench_switcher.cpp
+void drawWorkbenchModify(WorkbenchContext& ctx);   // client/workbench_modify.cpp
+void drawWorkbenchSkins(WorkbenchContext& ctx);    // client/workbench_skins.cpp
 
-} // namespace milly::werkbank
+} // namespace milly::workbench

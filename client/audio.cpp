@@ -1,8 +1,8 @@
 #include "client/audio.h"
 #include "client/audio_synth.h"
 
-// miniaudio besteht aus einer einzigen Datei. Genau hier wird sie eingebaut,
-// zusammen mit stb_vorbis für OGG-Dateien und ma_reverb_node/verblib für Hall (M5c).
+// miniaudio is a single-header library. It is compiled right here,
+// together with stb_vorbis for OGG files and ma_reverb_node/verblib for reverb.
 #define STB_VORBIS_HEADER_ONLY
 #include <extras/stb_vorbis.c>
 
@@ -34,50 +34,50 @@ namespace milly {
 
 namespace {
 
-constexpr int RATE = TON_RATE;
-constexpr ma_uint32 KANAELE = 2;
-constexpr float FERN_ABSTAND = 28.0f; // ab hier klingen 3D-Klänge dumpfer und mit mehr Hall
+constexpr int RATE = AUDIO_SAMPLE_RATE;
+constexpr ma_uint32 CHANNELS = 2;
+constexpr float DISTANT_RANGE = 28.0f; // beyond this distance 3D sounds become muffled and get more reverb
 
-// Atomare Hilfsfunktion für Maximum von positiven Floats (lock-free, ASan-sicher).
-void atomarMax(std::atomic<float>& ziel, float wert) {
-    float alt = ziel.load(std::memory_order_relaxed);
-    while (wert > alt && !ziel.compare_exchange_weak(alt, wert, std::memory_order_relaxed)) {}
+// Atomic helper for maximum of positive floats (lock-free, ASan-safe).
+void atomicMax(std::atomic<float>& target, float value) {
+    float old = target.load(std::memory_order_relaxed);
+    while (value > old && !target.compare_exchange_weak(old, value, std::memory_order_relaxed)) {}
 }
 
-// --- Eigener Knoten 1: Gruppen-Lautstärke + RMS-Lautheits-Messer (M5c, Schritt 11) ---
-struct MesserNode {
-    ma_node_base basis{};
-    ma_uint32 kanaele = KANAELE;
-    std::atomic<float> zielLautstaerke{1.0f};
-    std::atomic<float> duckFaktor{1.0f};
-    float aktuelleLautstaerke = 1.0f;
-    // Feste Skalierung (1e6) für lock-free Energie-Summe aktiver Samples (> -60 dBFS).
-    std::atomic<std::uint64_t> energieSumme{0};
-    std::atomic<std::uint64_t> aktiveSamples{0};
-    std::atomic<float> spitze{0.0f};
-    bool bereit = false;
+// --- Custom node 1: Group volume + RMS loudness meter ---
+struct MeterNode {
+    ma_node_base base{};
+    ma_uint32 channels = CHANNELS;
+    std::atomic<float> targetVolume{1.0f};
+    std::atomic<float> duckFactor{1.0f};
+    float currentVolume = 1.0f;
+    // Fixed scale (1e6) for lock-free energy sum of active samples (> -60 dBFS).
+    std::atomic<std::uint64_t> energySum{0};
+    std::atomic<std::uint64_t> activeSamples{0};
+    std::atomic<float> peak{0.0f};
+    bool ready = false;
 
-    void zuruecksetzen() {
-        energieSumme.store(0, std::memory_order_relaxed);
-        aktiveSamples.store(0, std::memory_order_relaxed);
-        spitze.store(0.0f, std::memory_order_relaxed);
+    void reset() {
+        energySum.store(0, std::memory_order_relaxed);
+        activeSamples.store(0, std::memory_order_relaxed);
+        peak.store(0.0f, std::memory_order_relaxed);
     }
 
     float rmsDb() const {
-        const std::uint64_t n = aktiveSamples.load(std::memory_order_relaxed);
+        const std::uint64_t n = activeSamples.load(std::memory_order_relaxed);
         if (n == 0) return -100.0f;
-        const double mittel = static_cast<double>(energieSumme.load(std::memory_order_relaxed)) / (1.0e6 * static_cast<double>(n));
-        if (mittel <= 1.0e-12) return -100.0f;
-        return static_cast<float>(10.0 * std::log10(mittel));
+        const double mean = static_cast<double>(energySum.load(std::memory_order_relaxed)) / (1.0e6 * static_cast<double>(n));
+        if (mean <= 1.0e-12) return -100.0f;
+        return static_cast<float>(10.0 * std::log10(mean));
     }
 };
 
-void messerVerarbeite(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut,
-                      ma_uint32* pFrameCountOut) {
+void meterProcess(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut,
+                  ma_uint32* pFrameCountOut) {
     (void)pFrameCountIn;
-    auto* m = reinterpret_cast<MesserNode*>(pNode);
+    auto* m = reinterpret_cast<MeterNode*>(pNode);
     const ma_uint32 frames = *pFrameCountOut;
-    const ma_uint32 ch = m->kanaele;
+    const ma_uint32 ch = m->channels;
     const float* in = (ppFramesIn && ppFramesIn[0]) ? ppFramesIn[0] : nullptr;
     float* out = ppFramesOut[0];
     if (!in) {
@@ -85,79 +85,79 @@ void messerVerarbeite(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFram
         return;
     }
 
-    const float ziel = m->zielLautstaerke.load(std::memory_order_relaxed) * m->duckFaktor.load(std::memory_order_relaxed);
-    float gain = m->aktuelleLautstaerke;
-    constexpr float GLAETTUNG = 0.004f; // weiches Nachführen (~5 ms, kein Knacken)
-    float blockSpitze = 0.0f;
-    std::uint64_t blockEnergie = 0;
-    std::uint64_t blockAktiv = 0;
+    const float target = m->targetVolume.load(std::memory_order_relaxed) * m->duckFactor.load(std::memory_order_relaxed);
+    float gain = m->currentVolume;
+    constexpr float SMOOTHING = 0.004f; // smooth tracking (~5 ms, no clicks)
+    float blockPeak = 0.0f;
+    std::uint64_t blockEnergy = 0;
+    std::uint64_t blockActive = 0;
 
     for (ma_uint32 i = 0; i < frames; ++i) {
-        gain += (ziel - gain) * GLAETTUNG;
+        gain += (target - gain) * SMOOTHING;
         for (ma_uint32 c = 0; c < ch; ++c) {
             const float x = in[i * ch + c] * gain;
             out[i * ch + c] = x;
             const float ax = std::fabs(x);
-            if (ax > blockSpitze) blockSpitze = ax;
+            if (ax > blockPeak) blockPeak = ax;
             if (ax > 0.001f) { // > -60 dBFS
                 const float clamped = ax > 4.0f ? 4.0f : ax;
-                blockEnergie += static_cast<std::uint64_t>(clamped * clamped * 1.0e6f);
-                ++blockAktiv;
+                blockEnergy += static_cast<std::uint64_t>(clamped * clamped * 1.0e6f);
+                ++blockActive;
             }
         }
     }
-    m->aktuelleLautstaerke = gain;
-    if (blockSpitze > 0.0f) atomarMax(m->spitze, blockSpitze);
-    if (blockAktiv > 0) {
-        m->energieSumme.fetch_add(blockEnergie, std::memory_order_relaxed);
-        m->aktiveSamples.fetch_add(blockAktiv, std::memory_order_relaxed);
+    m->currentVolume = gain;
+    if (blockPeak > 0.0f) atomicMax(m->peak, blockPeak);
+    if (blockActive > 0) {
+        m->energySum.fetch_add(blockEnergy, std::memory_order_relaxed);
+        m->activeSamples.fetch_add(blockActive, std::memory_order_relaxed);
     }
 }
 
-ma_node_vtable MESSER_VTABLE = {
-    messerVerarbeite,
+ma_node_vtable METER_VTABLE = {
+    meterProcess,
     nullptr,
     1,
     1,
     0,
 };
 
-bool initMesser(ma_node_graph* graph, MesserNode& m) {
+bool initMeter(ma_node_graph* graph, MeterNode& m) {
     ma_node_config cfg = ma_node_config_init();
-    cfg.vtable = &MESSER_VTABLE;
-    cfg.pInputChannels = &m.kanaele;
-    cfg.pOutputChannels = &m.kanaele;
-    if (ma_node_init(graph, &cfg, nullptr, &m.basis) != MA_SUCCESS) return false;
-    m.bereit = true;
+    cfg.vtable = &METER_VTABLE;
+    cfg.pInputChannels = &m.channels;
+    cfg.pOutputChannels = &m.channels;
+    if (ma_node_init(graph, &cfg, nullptr, &m.base) != MA_SUCCESS) return false;
+    m.ready = true;
     return true;
 }
 
-// --- Eigener Knoten 2: Master-Begrenzer (Limiter) + Spitzenpegel-Messer (M5c, Schritt 11) ---
-// Verhindert Übersteuern auch bei 24 feuernden Gegnern + mehreren Explosionen gleichzeitig.
-struct BegrenzerNode {
-    ma_node_base basis{};
-    ma_uint32 kanaele = KANAELE;
+// --- Custom node 2: Master limiter + peak level meter ---
+// Prevents clipping even with 24 firing enemies + multiple simultaneous explosions.
+struct LimiterNode {
+    ma_node_base base{};
+    ma_uint32 channels = CHANNELS;
     float gain = 1.0f;
-    std::atomic<float> spitzeVor{0.0f};
-    std::atomic<float> spitzeNach{0.0f};
-    std::atomic<float> aktuellerPegel{0.0f};
-    std::atomic<int> eingriffe{0};
-    bool bereit = false;
+    std::atomic<float> peakPre{0.0f};
+    std::atomic<float> peakPost{0.0f};
+    std::atomic<float> currentLevel{0.0f};
+    std::atomic<int> engagements{0};
+    bool ready = false;
 
-    void zuruecksetzen() {
-        spitzeVor.store(0.0f, std::memory_order_relaxed);
-        spitzeNach.store(0.0f, std::memory_order_relaxed);
-        aktuellerPegel.store(0.0f, std::memory_order_relaxed);
-        eingriffe.store(0, std::memory_order_relaxed);
+    void reset() {
+        peakPre.store(0.0f, std::memory_order_relaxed);
+        peakPost.store(0.0f, std::memory_order_relaxed);
+        currentLevel.store(0.0f, std::memory_order_relaxed);
+        engagements.store(0, std::memory_order_relaxed);
     }
 };
 
-void begrenzerVerarbeite(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut,
-                         ma_uint32* pFrameCountOut) {
+void limiterProcess(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut,
+                    ma_uint32* pFrameCountOut) {
     (void)pFrameCountIn;
-    auto* b = reinterpret_cast<BegrenzerNode*>(pNode);
+    auto* b = reinterpret_cast<LimiterNode*>(pNode);
     const ma_uint32 frames = *pFrameCountOut;
-    const ma_uint32 ch = b->kanaele;
+    const ma_uint32 ch = b->channels;
     const float* in = (ppFramesIn && ppFramesIn[0]) ? ppFramesIn[0] : nullptr;
     float* out = ppFramesOut[0];
     if (!in) {
@@ -165,1198 +165,1180 @@ void begrenzerVerarbeite(ma_node* pNode, const float** ppFramesIn, ma_uint32* pF
         return;
     }
 
-    constexpr float SCHWELLE = 0.80f;  // ab -1,9 dBFS greift der weiche Begrenzer
-    constexpr float DECKE = 0.96f;     // maximale Spitze: -0,35 dBFS (garantiert kein Clipping)
-    constexpr float ANGRIFF = 0.08f;   // sehr schneller Angriff (~0,25 ms)
-    constexpr float FREIGABE = 0.0004f; // weiches Loslassen (~52 ms)
+    constexpr float THRESHOLD = 0.80f; // soft limiter engages at -1.9 dBFS
+    constexpr float CEILING = 0.96f;   // maximum peak: -0.35 dBFS (guaranteed no clipping)
+    constexpr float ATTACK = 0.08f;    // very fast attack (~0.25 ms)
+    constexpr float RELEASE = 0.0004f; // smooth release (~52 ms)
 
     float gain = b->gain;
-    float vorMax = 0.0f;
-    float nachMax = 0.0f;
-    int lokaleEingriffe = 0;
+    float preMax = 0.0f;
+    float postMax = 0.0f;
+    int localEngagements = 0;
 
     for (ma_uint32 i = 0; i < frames; ++i) {
-        float pegel = 0.0f;
+        float level = 0.0f;
         for (ma_uint32 c = 0; c < ch; ++c) {
             const float ax = std::fabs(in[i * ch + c]);
-            if (ax > pegel) pegel = ax;
+            if (ax > level) level = ax;
         }
-        if (pegel > vorMax) vorMax = pegel;
+        if (level > preMax) preMax = level;
 
-        float zielGain = 1.0f;
-        if (pegel > SCHWELLE) {
-            const float begrenzt = SCHWELLE + (DECKE - SCHWELLE) * std::tanh((pegel - SCHWELLE) / 0.35f);
-            zielGain = begrenzt / pegel;
-            if (lokaleEingriffe == 0) lokaleEingriffe = 1;
+        float targetGain = 1.0f;
+        if (level > THRESHOLD) {
+            const float limited = THRESHOLD + (CEILING - THRESHOLD) * std::tanh((level - THRESHOLD) / 0.35f);
+            targetGain = limited / level;
+            if (localEngagements == 0) localEngagements = 1;
         }
-        const float rate = zielGain < gain ? ANGRIFF : FREIGABE;
-        gain += (zielGain - gain) * rate;
+        const float rate = targetGain < gain ? ATTACK : RELEASE;
+        gain += (targetGain - gain) * rate;
 
         for (ma_uint32 c = 0; c < ch; ++c) {
             float y = in[i * ch + c] * gain;
-            // Letzte Sicherheits-Stufe (Soft-Clip + harte Decke ±0,965)
-            if (y > DECKE) y = DECKE + 0.005f * std::tanh((y - DECKE) * 8.0f);
-            else if (y < -DECKE) y = -DECKE - 0.005f * std::tanh((-y - DECKE) * 8.0f);
+            // Final safety stage (soft-clip + hard ceiling +-0.97)
+            if (y > CEILING) y = CEILING + 0.005f * std::tanh((y - CEILING) * 8.0f);
+            else if (y < -CEILING) y = -CEILING - 0.005f * std::tanh((-y - CEILING) * 8.0f);
             y = std::clamp(y, -0.97f, 0.97f);
             out[i * ch + c] = y;
             const float ay = std::fabs(y);
-            if (ay > nachMax) nachMax = ay;
+            if (ay > postMax) postMax = ay;
         }
     }
     b->gain = gain;
-    if (vorMax > 0.0f) atomarMax(b->spitzeVor, vorMax);
-    if (nachMax > 0.0f) {
-        atomarMax(b->spitzeNach, nachMax);
-        atomarMax(b->aktuellerPegel, nachMax);
+    if (preMax > 0.0f) atomicMax(b->peakPre, preMax);
+    if (postMax > 0.0f) {
+        atomicMax(b->peakPost, postMax);
+        atomicMax(b->currentLevel, postMax);
     }
-    if (lokaleEingriffe > 0) b->eingriffe.fetch_add(lokaleEingriffe, std::memory_order_relaxed);
+    if (localEngagements > 0) b->engagements.fetch_add(localEngagements, std::memory_order_relaxed);
 }
 
-ma_node_vtable BEGRENZER_VTABLE = {
-    begrenzerVerarbeite,
+ma_node_vtable LIMITER_VTABLE = {
+    limiterProcess,
     nullptr,
     1,
     1,
     0,
 };
 
-bool initBegrenzer(ma_node_graph* graph, BegrenzerNode& b) {
+bool initLimiter(ma_node_graph* graph, LimiterNode& b) {
     ma_node_config cfg = ma_node_config_init();
-    cfg.vtable = &BEGRENZER_VTABLE;
-    cfg.pInputChannels = &b.kanaele;
-    cfg.pOutputChannels = &b.kanaele;
-    if (ma_node_init(graph, &cfg, nullptr, &b.basis) != MA_SUCCESS) return false;
-    b.bereit = true;
+    cfg.vtable = &LIMITER_VTABLE;
+    cfg.pInputChannels = &b.channels;
+    cfg.pOutputChannels = &b.channels;
+    if (ma_node_init(graph, &cfg, nullptr, &b.base) != MA_SUCCESS) return false;
+    b.ready = true;
     return true;
 }
 
-// Was pro Klang geladen wird und wie er klingt.
-struct KlangPlan {
-    const char* datei;  // Namensanfang im Sound-Ordner, nullptr = im Code erzeugt
-    int varianten;      // datei_1 ... datei_N (0 = genau eine Datei ohne Nummer)
-    const char* endung;
-    int stimmen;        // so viele dürfen sich pro Variante überlappen
-    float lautstaerke;
-    float nahBereich;   // bis hierhin volle Lautstärke (Meter), nur für Klänge mit Ort
-    KlangGruppe gruppe;
-    bool raeumlichDumpf; // braucht zusätzlich dumpfe Stimmen für hinter Wänden / fern (M5c)
+// What is loaded per sound and how it plays.
+struct SoundPlan {
+    const char* file;  // filename prefix in soundDir, nullptr = procedurally generated
+    int variants;      // file_1 ... file_N (0 = single file without number)
+    const char* ext;
+    int voices;        // max overlapping voices per variant
+    float volume;
+    float minRange;    // full volume distance (meters), for 3D sounds
+    SoundGroup group;
+    bool spatialMuffle; // needs extra muffled voices for behind-wall / distant playback
 };
 
-const KlangPlan PLAENE[] = {
-    /* Testton          */ {nullptr, 0, "", 4, 1.0f, 4.0f, KlangGruppe::Menue, false},
-    /* Schuss           */ {"shot", 4, ".wav", 4, 0.56f, 6.0f, KlangGruppe::Effekte, false},
-    /* GegnerSchuss     */ {"enemy_shot", 3, ".wav", 5, 0.88f, 14.0f, KlangGruppe::Effekte, true},
-    /* Nachladen        */ {"reload", 0, ".wav", 2, 0.55f, 4.0f, KlangGruppe::Effekte, false},
-    /* LeerKlick        */ {nullptr, 0, "", 2, 0.50f, 4.0f, KlangGruppe::Effekte, false},
-    /* Schritt          */ {"step", 5, ".ogg", 2, 0.48f, 4.0f, KlangGruppe::Effekte, true},
-    /* Landung          */ {"landing", 3, ".ogg", 2, 0.65f, 4.0f, KlangGruppe::Effekte, false},
-    /* Einschlag        */ {"impact", 5, ".ogg", 2, 0.62f, 6.0f, KlangGruppe::Effekte, true},
-    /* TrefferKoerper   */ {"hit_body", 5, ".ogg", 2, 0.72f, 6.0f, KlangGruppe::Effekte, true},
-    /* Hitmarker        */ {"hitmarker", 3, ".wav", 4, 0.68f, 4.0f, KlangGruppe::Treffer, false},
-    /* Kopfschuss       */ {"headshot", 2, ".wav", 3, 0.78f, 4.0f, KlangGruppe::Treffer, false},
-    /* Kill             */ {"kill", 2, ".wav", 3, 0.98f, 4.0f, KlangGruppe::Treffer, false},
-    /* Schaden          */ {"damage", 3, ".ogg", 2, 0.78f, 4.0f, KlangGruppe::Effekte, false},
-    /* Tod              */ {nullptr, 0, "", 1, 0.60f, 4.0f, KlangGruppe::Menue, false},
-    /* SchussGedaempft  */ {nullptr, 0, "", 4, 0.68f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchrotSchuss     */ {"buckshot", 2, ".wav", 3, 0.74f, 6.0f, KlangGruppe::Effekte, true},
-    /* GranatAbschuss   */ {nullptr, 0, "", 2, 0.78f, 4.0f, KlangGruppe::Effekte, false},
-    /* Explosion        */ {"explosion", 2, ".wav", 4, 0.92f, 20.0f, KlangGruppe::Effekte, true},
-    /* Umschalten       */ {nullptr, 0, "", 3, 0.42f, 4.0f, KlangGruppe::Effekte, false},
-    /* MesserTreffer    */ {"knife_hit", 2, ".ogg", 2, 0.85f, 4.0f, KlangGruppe::Effekte, false},
-    /* Wurf             */ {nullptr, 0, "", 3, 0.48f, 4.0f, KlangGruppe::Effekte, true},
-    /* GranateStift     */ {"grenade_pin", 0, ".ogg", 2, 0.75f, 4.0f, KlangGruppe::Effekte, false},
-    /* GranateAbprall   */ {"grenade_bounce", 3, ".wav", 3, 0.58f, 6.0f, KlangGruppe::Effekte, true},
-    /* BlendKnall       */ {"flash_bang", 0, ".ogg", 2, 0.92f, 20.0f, KlangGruppe::Effekte, true},
-    /* Pfeifen          */ {nullptr, 0, "", 1, 0.35f, 4.0f, KlangGruppe::Menue, false},
-    /* RauchZischen     */ {nullptr, 0, "", 3, 0.48f, 6.0f, KlangGruppe::Effekte, true},
-    /* PlatteKlett      */ {"plate_velcro", 0, ".wav", 2, 0.68f, 4.0f, KlangGruppe::Effekte, false},
-    /* PlatteBruch      */ {"plate_break", 2, ".ogg", 2, 0.88f, 4.0f, KlangGruppe::Effekte, false},
-    /* HelmTreffer      */ {"helmet_hit", 2, ".wav", 3, 0.68f, 8.0f, KlangGruppe::Effekte, true},
-    /* MetallKlang      */ {"metal_ring", 3, ".ogg", 3, 0.35f, 4.0f, KlangGruppe::Effekte, true},
-    /* Aufheben         */ {"revive", 0, ".ogg", 2, 0.75f, 4.0f, KlangGruppe::Effekte, false},
-    /* WelleStart       */ {nullptr, 0, "", 1, 0.52f, 4.0f, KlangGruppe::Menue, false},
-    /* WelleEnde        */ {nullptr, 0, "", 1, 0.52f, 4.0f, KlangGruppe::Menue, false},
-    /* Entdeckt         */ {nullptr, 0, "", 2, 0.38f, 4.0f, KlangGruppe::Menue, false},
-    // --- M4 ---
-    /* SchussMp         */ {"shot_smg", 3, ".wav", 5, 0.52f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchussSchrot     */ {"shot_buckshot", 2, ".wav", 3, 0.76f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchussPistole    */ {"shot_pistol", 3, ".wav", 4, 0.60f, 6.0f, KlangGruppe::Effekte, false},
-    /* MpGedaempft      */ {nullptr, 0, "", 5, 0.64f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchrotGedaempft  */ {nullptr, 0, "", 3, 0.78f, 6.0f, KlangGruppe::Effekte, false},
-    /* PistoleGedaempft */ {nullptr, 0, "", 4, 0.56f, 6.0f, KlangGruppe::Effekte, false},
-    /* PumpeZurueck     */ {"pump_back", 0, ".ogg", 2, 0.76f, 4.0f, KlangGruppe::Effekte, false},
-    /* PumpeVor         */ {"pump_forward", 0, ".ogg", 2, 0.76f, 4.0f, KlangGruppe::Effekte, false},
-    /* Patrone          */ {"round", 0, ".ogg", 3, 0.58f, 4.0f, KlangGruppe::Effekte, false},
-    /* WaffeZiehen      */ {"weapon_draw", 0, ".ogg", 2, 0.58f, 4.0f, KlangGruppe::Effekte, false},
-    /* NachladenPistole */ {"reload_pistol", 0, ".wav", 2, 0.54f, 4.0f, KlangGruppe::Effekte, false},
-    // --- Sniper-Einschub ---
-    /* SchussSniper     */ {"shot_sniper", 2, ".wav", 3, 0.85f, 8.0f, KlangGruppe::Effekte, false},
-    /* SniperGedaempft  */ {nullptr, 0, "", 3, 0.82f, 8.0f, KlangGruppe::Effekte, false},
-    // --- Neue Waffen (M249 LMG & M32 GL) ---
-    /* SchussLmg        */ {nullptr, 0, "", 5, 0.64f, 8.0f, KlangGruppe::Effekte, false},
-    /* LmgGedaempft     */ {nullptr, 0, "", 5, 0.72f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchussGranatw.   */ {nullptr, 0, "", 3, 0.90f, 10.0f, KlangGruppe::Effekte, false},
-    // --- Neue Waffen (SKS DMR & AS VAL) ---
-    /* SchussDmr        */ {nullptr, 0, "", 4, 0.68f, 8.0f, KlangGruppe::Effekte, false},
-    /* DmrGedaempft     */ {nullptr, 0, "", 4, 0.72f, 10.0f, KlangGruppe::Effekte, true},
-    /* SchussVal        */ {nullptr, 0, "", 5, 0.62f, 5.0f, KlangGruppe::Effekte, false},
-    // --- Neue Waffen (6er-Paket) ---
-    /* SchussDeagle     */ {"shot_deagle", 3, ".wav", 4, 0.84f, 8.0f, KlangGruppe::Effekte, false},
-    /* DeagleGedaempft  */ {nullptr, 0, "", 4, 0.62f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchussRevolver   */ {nullptr, 0, "", 4, 0.82f, 8.0f, KlangGruppe::Effekte, false},
-    /* SchussAa12       */ {nullptr, 0, "", 4, 0.76f, 7.0f, KlangGruppe::Effekte, false},
-    /* Aa12Gedaempft    */ {nullptr, 0, "", 4, 0.76f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchussP90        */ {nullptr, 0, "", 5, 0.54f, 6.0f, KlangGruppe::Effekte, false},
-    /* P90Gedaempft     */ {nullptr, 0, "", 5, 0.64f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchussVector     */ {nullptr, 0, "", 6, 0.50f, 6.0f, KlangGruppe::Effekte, false},
-    /* VectorGedaempft  */ {nullptr, 0, "", 6, 0.60f, 6.0f, KlangGruppe::Effekte, false},
-    /* SchussArmbrust   */ {nullptr, 0, "", 3, 0.58f, 4.0f, KlangGruppe::Effekte, false},
-    // --- M5a / M5c (geschichtet aus echten Aufnahmen) ---
-    /* KopfschussKill   */ {"headshot_kill", 2, ".wav", 3, 1.00f, 4.0f, KlangGruppe::Treffer, false},
-    /* Serie            */ {"streak", 0, ".wav", 2, 0.72f, 4.0f, KlangGruppe::Treffer, false},
-    /* Medaille         */ {"medal", 0, ".wav", 4, 0.66f, 4.0f, KlangGruppe::Treffer, false},
-    /* Herzschlag       */ {"heartbeat", 0, ".wav", 2, 0.82f, 4.0f, KlangGruppe::Menue, false},
-    // --- M5c, Schritt 12: neue Klänge ---
-    /* HitmarkerPanzer  */ {"hitmarker_armor", 2, ".wav", 4, 0.74f, 4.0f, KlangGruppe::Treffer, false},
-    /* LevelAufstieg    */ {"level_up", 0, ".wav", 2, 0.74f, 4.0f, KlangGruppe::Menue, false},
-    /* MagazinKnapp     */ {"magazine_low", 2, ".wav", 3, 0.60f, 4.0f, KlangGruppe::Effekte, false},
-    /* HuelseMessing    */ {"casing_brass", 3, ".wav", 4, 0.50f, 4.0f, KlangGruppe::Effekte, false},
-    /* HuelseSchrot     */ {"casing_buckshot", 2, ".wav", 3, 0.55f, 4.0f, KlangGruppe::Effekte, false},
-    /* EinschlagMetall  */ {"impact_metal", 3, ".wav", 3, 0.68f, 7.0f, KlangGruppe::Effekte, true},
-    /* EinschlagHolz    */ {"impact_wood", 3, ".wav", 3, 0.65f, 6.0f, KlangGruppe::Effekte, true},
-    /* Querschlaeger    */ {"ricochet", 3, ".wav", 2, 0.56f, 9.0f, KlangGruppe::Effekte, true},
-    /* KugelZisch       */ {"bullet_whizz", 3, ".wav", 3, 0.74f, 3.0f, KlangGruppe::Effekte, false},
-    /* KoerperFall      */ {"body_fall", 3, ".wav", 3, 0.68f, 7.0f, KlangGruppe::Effekte, true},
-    /* WaffeFall        */ {"weapon_drop", 2, ".wav", 3, 0.58f, 6.0f, KlangGruppe::Effekte, true},
-    /* StoffSprint      */ {"cloth_sprint", 3, ".wav", 2, 0.34f, 4.0f, KlangGruppe::Effekte, false},
-    /* Rutschen         */ {"slide", 2, ".wav", 2, 0.68f, 4.0f, KlangGruppe::Effekte, false},
-    /* MenueKlick       */ {"menu_click", 0, ".wav", 3, 0.52f, 4.0f, KlangGruppe::Menue, false},
-    /* MenueHover       */ {"menu_hover", 0, ".wav", 2, 0.30f, 4.0f, KlangGruppe::Menue, false},
-    /* DurchladenZurueck*/ {"rack_1", 0, ".wav", 2, 0.72f, 4.0f, KlangGruppe::Effekte, false},
-    /* DurchladenVor    */ {"rack_2", 0, ".wav", 2, 0.74f, 4.0f, KlangGruppe::Effekte, false},
-    /* AtemEin          */ {"breath_in", 0, ".wav", 1, 0.55f, 4.0f, KlangGruppe::Effekte, false},
-    /* AtemAus          */ {"breath_out", 0, ".wav", 1, 0.65f, 4.0f, KlangGruppe::Effekte, false},
-    // --- M5c, Schritt 13: musikalische Akzente & Gegner-Funk/Ausrüstung ---
-    /* AkzentWelle      */ {"accent_wave", 0, ".ogg", 1, 0.82f, 4.0f, KlangGruppe::Musik, false},
-    /* AkzentEnde       */ {"accent_end", 0, ".ogg", 1, 0.86f, 4.0f, KlangGruppe::Musik, false},
-    /* GegnerFunkKontakt*/ {"enemy_radio_contact", 7, ".wav", 2, 0.80f, 12.0f, KlangGruppe::Effekte, true},
-    /* GegnerFunkGranate*/ {"enemy_radio_grenade", 5, ".wav", 2, 0.92f, 15.0f, KlangGruppe::Effekte, true},
-    /* GegnerFunkKampf  */ {"enemy_radio_combat", 10, ".wav", 2, 0.78f, 12.0f, KlangGruppe::Effekte, true},
-    /* GegnerAusruestung*/ {"enemy_equipment", 3, ".wav", 3, 0.36f, 5.5f, KlangGruppe::Effekte, true},
-    /* GegnerSchmerz    */ {"enemy_pain", 8, ".wav", 3, 0.66f, 10.0f, KlangGruppe::Effekte, true},
-    /* BomberSchrei     */ {nullptr, 0, "", 3, 0.96f, 18.0f, KlangGruppe::Effekte, true},
-    /* BomberRuf        */ {nullptr, 0, "", 3, 0.96f, 18.0f, KlangGruppe::Effekte, true},
-    /* BomberPiep       */ {nullptr, 0, "", 3, 0.92f, 14.0f, KlangGruppe::Effekte, false},
-    // --- Juggernaut-Spezialklänge (prozedural erzeugt) ---
-    /* JuggernautSchritt*/ {nullptr, 0, "", 4, 0.96f, 16.0f, KlangGruppe::Effekte, true},
-    /* JuggernautAnlauf */ {nullptr, 0, "", 3, 0.94f, 22.0f, KlangGruppe::Effekte, true},
-    /* JuggernautHorn   */ {nullptr, 0, "", 2, 0.90f, 28.0f, KlangGruppe::Effekte, true},
-    /* JuggernautSchuss */ {nullptr, 0, "", 6, 0.84f, 18.0f, KlangGruppe::Effekte, true},
-    // --- Taktisches Audio-Feedback (prozedural erzeugt) ---
-    /* PanzerungBruch   */ {nullptr, 0, "", 3, 1.00f, 4.0f, KlangGruppe::Treffer, false},
-    /* WellenCountdown  */ {nullptr, 0, "", 2, 0.62f, 4.0f, KlangGruppe::Menue, false},
-    /* WellenCountdownDr*/ {nullptr, 0, "", 2, 0.72f, 4.0f, KlangGruppe::Menue, false},
-    // --- Alt-Referenzen für die Klangprobe (Alt vs. Neu) ---
-    /* AltSchuss        */ {"old_shot", 0, ".wav", 2, 0.55f, 6.0f, KlangGruppe::Effekte, false},
-    /* AltSchussMp      */ {"old_shot_smg", 0, ".wav", 2, 0.50f, 6.0f, KlangGruppe::Effekte, false},
-    /* AltSchussSchrot  */ {"old_shot_buckshot", 0, ".wav", 2, 0.75f, 6.0f, KlangGruppe::Effekte, false},
-    /* AltSchussPistole */ {"old_shot_pistol", 0, ".wav", 2, 0.55f, 6.0f, KlangGruppe::Effekte, false},
-    /* AltHitmarker     */ {nullptr, 0, "", 2, 0.55f, 4.0f, KlangGruppe::Treffer, false},
-    /* AltKopfschuss    */ {nullptr, 0, "", 2, 0.60f, 4.0f, KlangGruppe::Treffer, false},
-    /* AltKill          */ {nullptr, 0, "", 2, 0.65f, 4.0f, KlangGruppe::Treffer, false},
-    /* AltKopfschussKill*/ {nullptr, 0, "", 2, 0.70f, 4.0f, KlangGruppe::Treffer, false},
-    /* AltSerie         */ {nullptr, 0, "", 2, 0.45f, 4.0f, KlangGruppe::Treffer, false},
-    /* AltMedaille      */ {nullptr, 0, "", 2, 0.40f, 4.0f, KlangGruppe::Treffer, false},
-    /* AltHerzschlag    */ {nullptr, 0, "", 2, 0.80f, 4.0f, KlangGruppe::Menue, false},
-    // --- Mega-Update (v9): prozedural synthetisiert in ton_ausruestung / ton_events / ton_koop_ping ---
-    /* SchussRpg        */ {nullptr, 0, "", 3, 0.96f, 14.0f, KlangGruppe::Effekte, true},
-    /* MolotovBruch     */ {nullptr, 0, "", 3, 0.82f, 10.0f, KlangGruppe::Effekte, true},
-    /* FeuerKnistern    */ {nullptr, 0, "", 4, 0.46f, 8.0f, KlangGruppe::Effekte, true},
-    /* C4Kleben         */ {nullptr, 0, "", 3, 0.65f, 5.0f, KlangGruppe::Effekte, false},
-    /* C4Zuender        */ {nullptr, 0, "", 2, 0.78f, 4.0f, KlangGruppe::Effekte, false},
-    /* ClaymoreStellen  */ {nullptr, 0, "", 2, 0.68f, 5.0f, KlangGruppe::Effekte, false},
-    /* ClaymoreKlick    */ {nullptr, 0, "", 3, 0.88f, 10.0f, KlangGruppe::Effekte, true},
-    /* StimInjektion    */ {nullptr, 0, "", 2, 0.76f, 4.0f, KlangGruppe::Effekte, false},
-    /* KisteAufstellen  */ {nullptr, 0, "", 3, 0.78f, 8.0f, KlangGruppe::Effekte, true},
-    /* Stromausfall     */ {nullptr, 0, "", 1, 0.92f, 4.0f, KlangGruppe::Menue, false},
-    /* StromAn          */ {nullptr, 0, "", 1, 0.85f, 4.0f, KlangGruppe::Menue, false},
-    /* UavStart         */ {nullptr, 0, "", 2, 0.80f, 4.0f, KlangGruppe::Menue, false},
-    /* UavPuls          */ {nullptr, 0, "", 2, 0.45f, 4.0f, KlangGruppe::Menue, false},
-    /* MoerserPfeifen   */ {nullptr, 0, "", 4, 0.88f, 20.0f, KlangGruppe::Effekte, true},
-    /* BeuteDrop        */ {nullptr, 0, "", 3, 0.76f, 12.0f, KlangGruppe::Treffer, false},
-    /* AuftragStart     */ {nullptr, 0, "", 2, 0.82f, 4.0f, KlangGruppe::Menue, false},
-    /* AuftragErfolg    */ {nullptr, 0, "", 2, 0.88f, 4.0f, KlangGruppe::Treffer, false},
-    /* OverdriveAktiv   */ {nullptr, 0, "", 2, 0.86f, 4.0f, KlangGruppe::Treffer, false},
-    /* PingSignal       */ {nullptr, 0, "", 4, 0.72f, 4.0f, KlangGruppe::Menue, false},
-    /* WerkbankOeffnen  */ {nullptr, 0, "", 2, 0.42f, 4.0f, KlangGruppe::Menue, false},
-    /* WerkbankSchliessen*/{nullptr, 0, "", 2, 0.38f, 4.0f, KlangGruppe::Menue, false},
-    // --- Boss-Offensive Phase 1 (28.11.2026: Pyromane, Phantom, Techniker/Pionier) ---
-    /* PyroFlamme       */ {"pyro_flame", 0, ".wav", 4, 0.84f, 12.0f, KlangGruppe::Effekte, true},
-    /* PyroTankExplosion*/ {"pyro_tank_explosion", 0, ".wav", 3, 1.00f, 24.0f, KlangGruppe::Effekte, true},
-    /* PhantomTeleport  */ {"phantom_teleport", 0, ".wav", 3, 1.00f, 18.0f, KlangGruppe::Effekte, true},
-    /* PhantomKatanaZieh*/ {"phantom_katana_draw", 0, ".wav", 3, 0.94f, 14.0f, KlangGruppe::Effekte, true},
-    /* PhantomKatanaHieb*/ {"phantom_katana_slash", 0, ".wav", 3, 0.96f, 14.0f, KlangGruppe::Effekte, true},
-    /* SentryAufbau     */ {"sentry_deploy", 0, ".wav", 3, 0.88f, 14.0f, KlangGruppe::Effekte, true},
-    /* SentryZiel       */ {"sentry_target", 0, ".wav", 4, 0.88f, 18.0f, KlangGruppe::Effekte, false},
-    /* SentrySchuss     */ {"sentry_shot", 0, ".wav", 6, 0.82f, 16.0f, KlangGruppe::Effekte, true},
-    /* DrohneExplosion  */ {"drone_explosion", 0, ".wav", 3, 0.95f, 18.0f, KlangGruppe::Effekte, true},
-    /* EmpExplosion     */ {"emp_explosion", 0, ".wav", 3, 0.96f, 20.0f, KlangGruppe::Effekte, true},
-    // --- Spieler-Spezialwaffe M2 Flammenwerfer ---
-    /* SchussFlammenw.  */ {"pyro_flame", 0, ".wav", 6, 0.58f, 10.0f, KlangGruppe::Effekte, true},
-    // --- Boss-Offensive Phase 2: Kommandant VEX (prozedural synthetisiert in audio_events.cpp) ---
-    /* VexAnkuendigung  */ {nullptr, 0, "", 2, 0.96f, 4.0f, KlangGruppe::Menue, false},
-    /* VexDuesen        */ {nullptr, 0, "", 2, 0.92f, 28.0f, KlangGruppe::Effekte, true},
-    /* VexLandung       */ {nullptr, 0, "", 2, 1.00f, 30.0f, KlangGruppe::Effekte, true},
-    /* VexPhaseWechsel  */ {nullptr, 0, "", 2, 0.98f, 26.0f, KlangGruppe::Effekte, true},
-    /* VexOverdrive     */ {nullptr, 0, "", 2, 0.96f, 26.0f, KlangGruppe::Effekte, false},
-    /* VexLaser         */ {nullptr, 0, "", 3, 0.96f, 24.0f, KlangGruppe::Effekte, false},
-    /* VexFackel        */ {nullptr, 0, "", 3, 0.88f, 18.0f, KlangGruppe::Effekte, true},
-    /* VexRaketen       */ {nullptr, 0, "", 3, 0.96f, 24.0f, KlangGruppe::Effekte, false},
-    /* VexStromausfallH.*/ {nullptr, 0, "", 2, 0.96f, 4.0f, KlangGruppe::Menue, false},
-    /* VexSchildUeberl. */ {nullptr, 0, "", 2, 0.94f, 22.0f, KlangGruppe::Effekte, false},
-    /* VexSchildBruch   */ {nullptr, 0, "", 2, 0.98f, 24.0f, KlangGruppe::Effekte, false},
-    /* VexModulZerstoert*/ {nullptr, 0, "", 3, 1.00f, 24.0f, KlangGruppe::Effekte, false},
-    /* VexExoSprung     */ {nullptr, 0, "", 2, 0.96f, 24.0f, KlangGruppe::Effekte, true},
-    /* VexLeibwaechterR.*/ {nullptr, 0, "", 2, 0.94f, 4.0f, KlangGruppe::Menue, false},
-    /* VexBesiegt       */ {nullptr, 0, "", 2, 0.98f, 4.0f, KlangGruppe::Menue, false},
-    /* PhantomShurikenW.*/ {nullptr, 0, "", 4, 0.92f, 18.0f, KlangGruppe::Effekte, true},
-    /* EmpKnistern      */ {nullptr, 0, "", 2, 0.44f, 4.0f, KlangGruppe::Effekte, false},
-    // --- Grundgerüst 29.11.2026: reserviert für die Feature-Gruppen (Klang erzeugen in deren szene-Datei) ---
-    /* SanitaeterAufst. */ {nullptr, 0, "", 2, 0.80f, 8.0f, KlangGruppe::Effekte, false},
-    /* SanitaeterSummen */ {nullptr, 0, "", 2, 0.40f, 6.0f, KlangGruppe::Effekte, false},
-    /* SpezialMagLaden  */ {nullptr, 0, "", 2, 0.80f, 4.0f, KlangGruppe::Effekte, false},
-    /* SpezialMagSchuss */ {nullptr, 0, "", 4, 0.70f, 8.0f, KlangGruppe::Effekte, false},
-    /* AdrenalinAufst.  */ {nullptr, 0, "", 2, 0.90f, 4.0f, KlangGruppe::Effekte, false},
-    /* StoerImpulsUeber.*/ {nullptr, 0, "", 2, 0.90f, 4.0f, KlangGruppe::Effekte, false},
-    /* StoerImpulsWelle */ {nullptr, 0, "", 2, 0.95f, 4.0f, KlangGruppe::Effekte, false},
-    /* NapalmAnflug     */ {nullptr, 0, "", 2, 0.90f, 30.0f, KlangGruppe::Effekte, false},
-    /* NapalmEinschlag  */ {nullptr, 0, "", 3, 1.00f, 30.0f, KlangGruppe::Effekte, true},
-    /* NapalmBrennen    */ {nullptr, 0, "", 6, 0.55f, 18.0f, KlangGruppe::Effekte, true},
-    /* SpSentryAufbau   */ {nullptr, 0, "", 2, 0.80f, 10.0f, KlangGruppe::Effekte, false},
-    /* SpSentrySchuss   */ {nullptr, 0, "", 5, 0.60f, 10.0f, KlangGruppe::Effekte, false},
-    /* SpSentryKaputt   */ {nullptr, 0, "", 2, 0.85f, 12.0f, KlangGruppe::Effekte, false},
-    /* JaegerDrohneStart*/ {nullptr, 0, "", 3, 0.70f, 8.0f, KlangGruppe::Effekte, false},
-    /* JaegerDrohneSurr.*/ {nullptr, 0, "", 3, 0.45f, 8.0f, KlangGruppe::Effekte, false},
-    /* JaegerDrohneExpl.*/ {nullptr, 0, "", 3, 0.95f, 20.0f, KlangGruppe::Effekte, false},
-    /* AnzugAn          */ {nullptr, 0, "", 2, 0.90f, 4.0f, KlangGruppe::Effekte, false},
-    /* AnzugAus         */ {nullptr, 0, "", 2, 0.80f, 4.0f, KlangGruppe::Effekte, false},
-    /* AnzugSchritt     */ {nullptr, 0, "", 3, 0.60f, 8.0f, KlangGruppe::Effekte, false},
-    /* MinigunAnlauf    */ {nullptr, 0, "", 2, 0.80f, 10.0f, KlangGruppe::Effekte, false},
-    /* MinigunSchuss    */ {nullptr, 0, "", 6, 0.62f, 10.0f, KlangGruppe::Effekte, false},
-    /* MinigunAuslauf   */ {nullptr, 0, "", 2, 0.70f, 10.0f, KlangGruppe::Effekte, false},
-    /* MinigunLeer      */ {nullptr, 0, "", 2, 0.70f, 4.0f, KlangGruppe::Effekte, false},
-    // --- Eigene Boss-Stimmen (30.11.2026: 4 Mini-Bosse + Kommandant VEX, 33 WAVs) ---
-    /* BossJuggernautSp.*/ {"boss_juggernaut_spawn", 1, ".wav", 1, 0.96f, 26.0f, KlangGruppe::Effekte, true},
-    /* BossJuggernautMg */ {"boss_juggernaut_minigun", 2, ".wav", 1, 0.96f, 24.0f, KlangGruppe::Effekte, true},
-    /* BossJuggernautKf */ {"boss_juggernaut_combat", 1, ".wav", 1, 0.92f, 22.0f, KlangGruppe::Effekte, true},
-    /* BossJuggernautHm */ {"boss_juggernaut_helmet", 1, ".wav", 1, 0.98f, 26.0f, KlangGruppe::Effekte, true},
-    /* BossJuggernautTd */ {"boss_juggernaut_death", 1, ".wav", 1, 0.98f, 28.0f, KlangGruppe::Effekte, true},
-    /* BossPyroSpawn    */ {"boss_pyro_spawn", 1, ".wav", 1, 0.96f, 24.0f, KlangGruppe::Effekte, true},
-    /* BossPyroFlamme   */ {"boss_pyro_flame", 1, ".wav", 1, 0.94f, 22.0f, KlangGruppe::Effekte, true},
-    /* BossPyroGranate  */ {"boss_pyro_grenade", 2, ".wav", 1, 0.96f, 24.0f, KlangGruppe::Effekte, true},
-    /* BossPyroTank     */ {"boss_pyro_tank", 1, ".wav", 1, 1.00f, 28.0f, KlangGruppe::Effekte, true},
-    /* BossPyroTod      */ {"boss_pyro_death", 1, ".wav", 1, 0.96f, 26.0f, KlangGruppe::Effekte, true},
-    /* BossPhantomSpawn */ {"boss_phantom_spawn", 1, ".wav", 1, 0.94f, 22.0f, KlangGruppe::Effekte, false},
-    /* BossPhantomTelep */ {"boss_phantom_teleport", 2, ".wav", 1, 1.00f, 18.0f, KlangGruppe::Effekte, false},
-    /* BossPhantomKat.  */ {"boss_phantom_katana", 1, ".wav", 1, 0.98f, 18.0f, KlangGruppe::Effekte, false},
-    /* BossPhantomKampf */ {"boss_phantom_combat", 1, ".wav", 1, 0.92f, 22.0f, KlangGruppe::Effekte, true},
-    /* BossPhantomTod   */ {"boss_phantom_death", 1, ".wav", 1, 0.96f, 24.0f, KlangGruppe::Effekte, false},
-    /* BossTechnikerSp. */ {"boss_technician_spawn", 1, ".wav", 1, 0.94f, 24.0f, KlangGruppe::Effekte, true},
-    /* BossTechnikerSn. */ {"boss_technician_sentry", 1, ".wav", 1, 0.94f, 24.0f, KlangGruppe::Effekte, true},
-    /* BossTechnikerEmp */ {"boss_technician_emp", 1, ".wav", 1, 0.96f, 26.0f, KlangGruppe::Effekte, true},
-    /* BossTechnikerDr. */ {"boss_technician_drone", 1, ".wav", 1, 1.00f, 28.0f, KlangGruppe::Effekte, true},
-    /* BossTechnikerTod */ {"boss_technician_death", 1, ".wav", 1, 0.96f, 26.0f, KlangGruppe::Effekte, true},
-    /* BossVexLandung   */ {"boss_vex_landing", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
-    /* BossVexLaser     */ {"boss_vex_laser", 1, ".wav", 1, 0.96f, 36.0f, KlangGruppe::Effekte, false},
-    /* BossVexPhase2    */ {"boss_vex_phase2", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
-    /* BossVexRaketen   */ {"boss_vex_rockets", 1, ".wav", 1, 0.98f, 36.0f, KlangGruppe::Effekte, false},
-    /* BossVexSchild    */ {"boss_vex_shield", 1, ".wav", 1, 0.96f, 36.0f, KlangGruppe::Effekte, false},
-    /* BossVexStromausf */ {"boss_vex_blackout", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
-    /* BossVexPhase3    */ {"boss_vex_phase3", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
-    /* BossVexLeibw.    */ {"boss_vex_bodyguards", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
-    /* BossVexModul     */ {"boss_vex_module", 1, ".wav", 1, 0.98f, 38.0f, KlangGruppe::Effekte, false},
-    /* BossVexTod       */ {"boss_vex_death", 1, ".wav", 1, 1.00f, 40.0f, KlangGruppe::Effekte, false},
+const SoundPlan PLANS[] = {
+    /* TestTone             */ {nullptr, 0, "", 4, 1.0f, 4.0f, SoundGroup::Menu, false},
+    /* Shot                 */ {"shot", 4, ".wav", 4, 0.56f, 6.0f, SoundGroup::Sfx, false},
+    /* EnemyShot            */ {"enemy_shot", 3, ".wav", 5, 0.88f, 14.0f, SoundGroup::Sfx, true},
+    /* Reload               */ {"reload", 0, ".wav", 2, 0.55f, 4.0f, SoundGroup::Sfx, false},
+    /* DryFire              */ {nullptr, 0, "", 2, 0.50f, 4.0f, SoundGroup::Sfx, false},
+    /* Footstep             */ {"step", 5, ".ogg", 2, 0.48f, 4.0f, SoundGroup::Sfx, true},
+    /* Land                 */ {"landing", 3, ".ogg", 2, 0.65f, 4.0f, SoundGroup::Sfx, false},
+    /* Impact               */ {"impact", 5, ".ogg", 2, 0.62f, 6.0f, SoundGroup::Sfx, true},
+    /* HitBody              */ {"hit_body", 5, ".ogg", 2, 0.72f, 6.0f, SoundGroup::Sfx, true},
+    /* Hitmarker            */ {"hitmarker", 3, ".wav", 4, 0.68f, 4.0f, SoundGroup::Hits, false},
+    /* Headshot             */ {"headshot", 2, ".wav", 3, 0.78f, 4.0f, SoundGroup::Hits, false},
+    /* Kill                 */ {"kill", 2, ".wav", 3, 0.98f, 4.0f, SoundGroup::Hits, false},
+    /* Damage               */ {"damage", 3, ".ogg", 2, 0.78f, 4.0f, SoundGroup::Sfx, false},
+    /* Death                */ {nullptr, 0, "", 1, 0.60f, 4.0f, SoundGroup::Menu, false},
+    /* ShotSuppressed       */ {nullptr, 0, "", 4, 0.68f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotgunBlast         */ {"buckshot", 2, ".wav", 3, 0.74f, 6.0f, SoundGroup::Sfx, true},
+    /* GrenadeLaunch        */ {nullptr, 0, "", 2, 0.78f, 4.0f, SoundGroup::Sfx, false},
+    /* Explosion            */ {"explosion", 2, ".wav", 4, 0.92f, 20.0f, SoundGroup::Sfx, true},
+    /* ToggleMode           */ {nullptr, 0, "", 3, 0.42f, 4.0f, SoundGroup::Sfx, false},
+    /* KnifeHit             */ {"knife_hit", 2, ".ogg", 2, 0.85f, 4.0f, SoundGroup::Sfx, false},
+    /* Throw                */ {nullptr, 0, "", 3, 0.48f, 4.0f, SoundGroup::Sfx, true},
+    /* GrenadePin           */ {"grenade_pin", 0, ".ogg", 2, 0.75f, 4.0f, SoundGroup::Sfx, false},
+    /* GrenadeBounce        */ {"grenade_bounce", 3, ".wav", 3, 0.58f, 6.0f, SoundGroup::Sfx, true},
+    /* FlashBang            */ {"flash_bang", 0, ".ogg", 2, 0.92f, 20.0f, SoundGroup::Sfx, true},
+    /* EarRing              */ {nullptr, 0, "", 1, 0.35f, 4.0f, SoundGroup::Menu, false},
+    /* SmokeHiss            */ {nullptr, 0, "", 3, 0.48f, 6.0f, SoundGroup::Sfx, true},
+    /* PlateInsert          */ {"plate_velcro", 0, ".wav", 2, 0.68f, 4.0f, SoundGroup::Sfx, false},
+    /* PlateBreak           */ {"plate_break", 2, ".ogg", 2, 0.88f, 4.0f, SoundGroup::Sfx, false},
+    /* HelmetHit            */ {"helmet_hit", 2, ".wav", 3, 0.68f, 8.0f, SoundGroup::Sfx, true},
+    /* MetalStep            */ {"metal_ring", 3, ".ogg", 3, 0.35f, 4.0f, SoundGroup::Sfx, true},
+    /* Revive               */ {"revive", 0, ".ogg", 2, 0.75f, 4.0f, SoundGroup::Sfx, false},
+    /* WaveStart            */ {nullptr, 0, "", 1, 0.52f, 4.0f, SoundGroup::Menu, false},
+    /* WaveEnd              */ {nullptr, 0, "", 1, 0.52f, 4.0f, SoundGroup::Menu, false},
+    /* Detected             */ {nullptr, 0, "", 2, 0.38f, 4.0f, SoundGroup::Menu, false},
+    /* ShotSmg              */ {"shot_smg", 3, ".wav", 5, 0.52f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotShotgun          */ {"shot_buckshot", 2, ".wav", 3, 0.76f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotPistol           */ {"shot_pistol", 3, ".wav", 4, 0.60f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotSmgSuppressed    */ {nullptr, 0, "", 5, 0.64f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotShotgunSuppressed*/ {nullptr, 0, "", 3, 0.78f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotPistolSuppressed */ {nullptr, 0, "", 4, 0.56f, 6.0f, SoundGroup::Sfx, false},
+    /* PumpBack             */ {"pump_back", 0, ".ogg", 2, 0.76f, 4.0f, SoundGroup::Sfx, false},
+    /* PumpForward          */ {"pump_forward", 0, ".ogg", 2, 0.76f, 4.0f, SoundGroup::Sfx, false},
+    /* ShellInsert          */ {"round", 0, ".ogg", 3, 0.58f, 4.0f, SoundGroup::Sfx, false},
+    /* WeaponDraw           */ {"weapon_draw", 0, ".ogg", 2, 0.58f, 4.0f, SoundGroup::Sfx, false},
+    /* ReloadPistol         */ {"reload_pistol", 0, ".wav", 2, 0.54f, 4.0f, SoundGroup::Sfx, false},
+    /* ShotSniper           */ {"shot_sniper", 2, ".wav", 3, 0.85f, 8.0f, SoundGroup::Sfx, false},
+    /* ShotSniperSuppressed */ {nullptr, 0, "", 3, 0.82f, 8.0f, SoundGroup::Sfx, false},
+    /* ShotLmg              */ {nullptr, 0, "", 5, 0.64f, 8.0f, SoundGroup::Sfx, false},
+    /* ShotLmgSuppressed    */ {nullptr, 0, "", 5, 0.72f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotGrenadeLauncher  */ {nullptr, 0, "", 3, 0.90f, 10.0f, SoundGroup::Sfx, false},
+    /* ShotDmr              */ {nullptr, 0, "", 4, 0.68f, 8.0f, SoundGroup::Sfx, false},
+    /* ShotDmrSuppressed    */ {nullptr, 0, "", 4, 0.72f, 10.0f, SoundGroup::Sfx, true},
+    /* ShotVal              */ {nullptr, 0, "", 5, 0.62f, 5.0f, SoundGroup::Sfx, false},
+    /* ShotDeagle           */ {"shot_deagle", 3, ".wav", 4, 0.84f, 8.0f, SoundGroup::Sfx, false},
+    /* ShotDeagleSuppressed */ {nullptr, 0, "", 4, 0.62f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotRevolver         */ {nullptr, 0, "", 4, 0.82f, 8.0f, SoundGroup::Sfx, false},
+    /* ShotAa12             */ {nullptr, 0, "", 4, 0.76f, 7.0f, SoundGroup::Sfx, false},
+    /* ShotAa12Suppressed   */ {nullptr, 0, "", 4, 0.76f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotP90              */ {nullptr, 0, "", 5, 0.54f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotP90Suppressed    */ {nullptr, 0, "", 5, 0.64f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotVector           */ {nullptr, 0, "", 6, 0.50f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotVectorSuppressed */ {nullptr, 0, "", 6, 0.60f, 6.0f, SoundGroup::Sfx, false},
+    /* ShotCrossbow         */ {nullptr, 0, "", 3, 0.58f, 4.0f, SoundGroup::Sfx, false},
+    /* HeadshotKill         */ {"headshot_kill", 2, ".wav", 3, 1.00f, 4.0f, SoundGroup::Hits, false},
+    /* Streak               */ {"streak", 0, ".wav", 2, 0.72f, 4.0f, SoundGroup::Hits, false},
+    /* Medal                */ {"medal", 0, ".wav", 4, 0.66f, 4.0f, SoundGroup::Hits, false},
+    /* Heartbeat            */ {"heartbeat", 0, ".wav", 2, 0.82f, 4.0f, SoundGroup::Menu, false},
+    /* HitmarkerArmor       */ {"hitmarker_armor", 2, ".wav", 4, 0.74f, 4.0f, SoundGroup::Hits, false},
+    /* LevelUp              */ {"level_up", 0, ".wav", 2, 0.74f, 4.0f, SoundGroup::Menu, false},
+    /* MagLow               */ {"magazine_low", 2, ".wav", 3, 0.60f, 4.0f, SoundGroup::Sfx, false},
+    /* CasingBrass          */ {"casing_brass", 3, ".wav", 4, 0.50f, 4.0f, SoundGroup::Sfx, false},
+    /* CasingShotgun        */ {"casing_buckshot", 2, ".wav", 3, 0.55f, 4.0f, SoundGroup::Sfx, false},
+    /* ImpactMetal          */ {"impact_metal", 3, ".wav", 3, 0.68f, 7.0f, SoundGroup::Sfx, true},
+    /* ImpactWood           */ {"impact_wood", 3, ".wav", 3, 0.65f, 6.0f, SoundGroup::Sfx, true},
+    /* Ricochet             */ {"ricochet", 3, ".wav", 2, 0.56f, 9.0f, SoundGroup::Sfx, true},
+    /* BulletWhizz          */ {"bullet_whizz", 3, ".wav", 3, 0.74f, 3.0f, SoundGroup::Sfx, false},
+    /* BodyFall             */ {"body_fall", 3, ".wav", 3, 0.68f, 7.0f, SoundGroup::Sfx, true},
+    /* WeaponDrop           */ {"weapon_drop", 2, ".wav", 3, 0.58f, 6.0f, SoundGroup::Sfx, true},
+    /* ClothSprint          */ {"cloth_sprint", 3, ".wav", 2, 0.34f, 4.0f, SoundGroup::Sfx, false},
+    /* Slide                */ {"slide", 2, ".wav", 2, 0.68f, 4.0f, SoundGroup::Sfx, false},
+    /* MenuClick            */ {"menu_click", 0, ".wav", 3, 0.52f, 4.0f, SoundGroup::Menu, false},
+    /* MenuHover            */ {"menu_hover", 0, ".wav", 2, 0.30f, 4.0f, SoundGroup::Menu, false},
+    /* RackBack             */ {"rack_1", 0, ".wav", 2, 0.72f, 4.0f, SoundGroup::Sfx, false},
+    /* RackForward          */ {"rack_2", 0, ".wav", 2, 0.74f, 4.0f, SoundGroup::Sfx, false},
+    /* BreatheIn            */ {"breath_in", 0, ".wav", 1, 0.55f, 4.0f, SoundGroup::Sfx, false},
+    /* BreatheOut           */ {"breath_out", 0, ".wav", 1, 0.65f, 4.0f, SoundGroup::Sfx, false},
+    /* StingerWave          */ {"accent_wave", 0, ".ogg", 1, 0.82f, 4.0f, SoundGroup::Music, false},
+    /* StingerEnd           */ {"accent_end", 0, ".ogg", 1, 0.86f, 4.0f, SoundGroup::Music, false},
+    /* EnemyRadioContact    */ {"enemy_radio_contact", 7, ".wav", 2, 0.80f, 12.0f, SoundGroup::Sfx, true},
+    /* EnemyRadioGrenade    */ {"enemy_radio_grenade", 5, ".wav", 2, 0.92f, 15.0f, SoundGroup::Sfx, true},
+    /* EnemyRadioCombat     */ {"enemy_radio_combat", 10, ".wav", 2, 0.78f, 12.0f, SoundGroup::Sfx, true},
+    /* EnemyGear            */ {"enemy_equipment", 3, ".wav", 3, 0.36f, 5.5f, SoundGroup::Sfx, true},
+    /* EnemyPain            */ {"enemy_pain", 8, ".wav", 3, 0.66f, 10.0f, SoundGroup::Sfx, true},
+    /* BomberScream         */ {nullptr, 0, "", 3, 0.96f, 18.0f, SoundGroup::Sfx, true},
+    /* BomberCall           */ {nullptr, 0, "", 3, 0.96f, 18.0f, SoundGroup::Sfx, true},
+    /* BomberBeep           */ {nullptr, 0, "", 3, 0.92f, 14.0f, SoundGroup::Sfx, false},
+    /* JuggernautStep       */ {nullptr, 0, "", 4, 0.96f, 16.0f, SoundGroup::Sfx, true},
+    /* JuggernautSpinup     */ {nullptr, 0, "", 3, 0.94f, 22.0f, SoundGroup::Sfx, true},
+    /* JuggernautHorn       */ {nullptr, 0, "", 2, 0.90f, 28.0f, SoundGroup::Sfx, true},
+    /* JuggernautShot       */ {nullptr, 0, "", 6, 0.84f, 18.0f, SoundGroup::Sfx, true},
+    /* ArmorBreak           */ {nullptr, 0, "", 3, 1.00f, 4.0f, SoundGroup::Hits, false},
+    /* WaveCountdown        */ {nullptr, 0, "", 2, 0.62f, 4.0f, SoundGroup::Menu, false},
+    /* WaveCountdownUrgent  */ {nullptr, 0, "", 2, 0.72f, 4.0f, SoundGroup::Menu, false},
+    /* LegacyShot           */ {"old_shot", 0, ".wav", 2, 0.55f, 6.0f, SoundGroup::Sfx, false},
+    /* LegacyShotSmg        */ {"old_shot_smg", 0, ".wav", 2, 0.50f, 6.0f, SoundGroup::Sfx, false},
+    /* LegacyShotShotgun    */ {"old_shot_buckshot", 0, ".wav", 2, 0.75f, 6.0f, SoundGroup::Sfx, false},
+    /* LegacyShotPistol     */ {"old_shot_pistol", 0, ".wav", 2, 0.55f, 6.0f, SoundGroup::Sfx, false},
+    /* LegacyHitmarker      */ {nullptr, 0, "", 2, 0.55f, 4.0f, SoundGroup::Hits, false},
+    /* LegacyHeadshot       */ {nullptr, 0, "", 2, 0.60f, 4.0f, SoundGroup::Hits, false},
+    /* LegacyKill           */ {nullptr, 0, "", 2, 0.65f, 4.0f, SoundGroup::Hits, false},
+    /* LegacyHeadshotKill   */ {nullptr, 0, "", 2, 0.70f, 4.0f, SoundGroup::Hits, false},
+    /* LegacyStreak         */ {nullptr, 0, "", 2, 0.45f, 4.0f, SoundGroup::Hits, false},
+    /* LegacyMedal          */ {nullptr, 0, "", 2, 0.40f, 4.0f, SoundGroup::Hits, false},
+    /* LegacyHeartbeat      */ {nullptr, 0, "", 2, 0.80f, 4.0f, SoundGroup::Menu, false},
+    /* ShotRpg              */ {nullptr, 0, "", 3, 0.96f, 14.0f, SoundGroup::Sfx, true},
+    /* MolotovBreak         */ {nullptr, 0, "", 3, 0.82f, 10.0f, SoundGroup::Sfx, true},
+    /* FireCrackle          */ {nullptr, 0, "", 4, 0.46f, 8.0f, SoundGroup::Sfx, true},
+    /* C4Stick              */ {nullptr, 0, "", 3, 0.65f, 5.0f, SoundGroup::Sfx, false},
+    /* C4Detonate           */ {nullptr, 0, "", 2, 0.78f, 4.0f, SoundGroup::Sfx, false},
+    /* ClaymorePlace        */ {nullptr, 0, "", 2, 0.68f, 5.0f, SoundGroup::Sfx, false},
+    /* ClaymoreClick        */ {nullptr, 0, "", 3, 0.88f, 10.0f, SoundGroup::Sfx, true},
+    /* StimInject           */ {nullptr, 0, "", 2, 0.76f, 4.0f, SoundGroup::Sfx, false},
+    /* CrateDeploy          */ {nullptr, 0, "", 3, 0.78f, 8.0f, SoundGroup::Sfx, true},
+    /* Blackout             */ {nullptr, 0, "", 1, 0.92f, 4.0f, SoundGroup::Menu, false},
+    /* PowerRestore         */ {nullptr, 0, "", 1, 0.85f, 4.0f, SoundGroup::Menu, false},
+    /* UavLaunch            */ {nullptr, 0, "", 2, 0.80f, 4.0f, SoundGroup::Menu, false},
+    /* UavPulse             */ {nullptr, 0, "", 2, 0.45f, 4.0f, SoundGroup::Menu, false},
+    /* MortarWhistle        */ {nullptr, 0, "", 4, 0.88f, 20.0f, SoundGroup::Sfx, true},
+    /* LootDrop             */ {nullptr, 0, "", 3, 0.76f, 12.0f, SoundGroup::Hits, false},
+    /* ContractStart        */ {nullptr, 0, "", 2, 0.82f, 4.0f, SoundGroup::Menu, false},
+    /* ContractSuccess      */ {nullptr, 0, "", 2, 0.88f, 4.0f, SoundGroup::Hits, false},
+    /* OverdriveActive      */ {nullptr, 0, "", 2, 0.86f, 4.0f, SoundGroup::Hits, false},
+    /* PingSignal           */ {nullptr, 0, "", 4, 0.72f, 4.0f, SoundGroup::Menu, false},
+    /* WorkbenchOpen        */ {nullptr, 0, "", 2, 0.42f, 4.0f, SoundGroup::Menu, false},
+    /* WorkbenchClose       */ {nullptr, 0, "", 2, 0.38f, 4.0f, SoundGroup::Menu, false},
+    /* PyroFlame            */ {"pyro_flame", 0, ".wav", 4, 0.84f, 12.0f, SoundGroup::Sfx, true},
+    /* PyroTankExplosion    */ {"pyro_tank_explosion", 0, ".wav", 3, 1.00f, 24.0f, SoundGroup::Sfx, true},
+    /* PhantomTeleport      */ {"phantom_teleport", 0, ".wav", 3, 1.00f, 18.0f, SoundGroup::Sfx, true},
+    /* PhantomKatanaDraw    */ {"phantom_katana_draw", 0, ".wav", 3, 0.94f, 14.0f, SoundGroup::Sfx, true},
+    /* PhantomKatanaSlash   */ {"phantom_katana_slash", 0, ".wav", 3, 0.96f, 14.0f, SoundGroup::Sfx, true},
+    /* SentryDeploy         */ {"sentry_deploy", 0, ".wav", 3, 0.88f, 14.0f, SoundGroup::Sfx, true},
+    /* SentryTarget         */ {"sentry_target", 0, ".wav", 4, 0.88f, 18.0f, SoundGroup::Sfx, false},
+    /* SentryShot           */ {"sentry_shot", 0, ".wav", 6, 0.82f, 16.0f, SoundGroup::Sfx, true},
+    /* DroneExplosion       */ {"drone_explosion", 0, ".wav", 3, 0.95f, 18.0f, SoundGroup::Sfx, true},
+    /* EmpExplosion         */ {"emp_explosion", 0, ".wav", 3, 0.96f, 20.0f, SoundGroup::Sfx, true},
+    /* ShotFlamethrower     */ {"pyro_flame", 0, ".wav", 6, 0.58f, 10.0f, SoundGroup::Sfx, true},
+    /* VexAnnounce          */ {nullptr, 0, "", 2, 0.96f, 4.0f, SoundGroup::Menu, false},
+    /* VexThrusters         */ {nullptr, 0, "", 2, 0.92f, 28.0f, SoundGroup::Sfx, true},
+    /* VexLanding           */ {nullptr, 0, "", 2, 1.00f, 30.0f, SoundGroup::Sfx, true},
+    /* VexPhaseChange       */ {nullptr, 0, "", 2, 0.98f, 26.0f, SoundGroup::Sfx, true},
+    /* VexOverdrive         */ {nullptr, 0, "", 2, 0.96f, 26.0f, SoundGroup::Sfx, false},
+    /* VexLaser             */ {nullptr, 0, "", 3, 0.96f, 24.0f, SoundGroup::Sfx, false},
+    /* VexFlare             */ {nullptr, 0, "", 3, 0.88f, 18.0f, SoundGroup::Sfx, true},
+    /* VexRockets           */ {nullptr, 0, "", 3, 0.96f, 24.0f, SoundGroup::Sfx, false},
+    /* VexBlackoutHack      */ {nullptr, 0, "", 2, 0.96f, 4.0f, SoundGroup::Menu, false},
+    /* VexShieldOverload    */ {nullptr, 0, "", 2, 0.94f, 22.0f, SoundGroup::Sfx, false},
+    /* VexShieldBreak       */ {nullptr, 0, "", 2, 0.98f, 24.0f, SoundGroup::Sfx, false},
+    /* VexModuleDestroyed   */ {nullptr, 0, "", 3, 1.00f, 24.0f, SoundGroup::Sfx, false},
+    /* VexExoJump           */ {nullptr, 0, "", 2, 0.96f, 24.0f, SoundGroup::Sfx, true},
+    /* VexBodyguardCall     */ {nullptr, 0, "", 2, 0.94f, 4.0f, SoundGroup::Menu, false},
+    /* VexDefeated          */ {nullptr, 0, "", 2, 0.98f, 4.0f, SoundGroup::Menu, false},
+    /* PhantomShurikenThrow */ {nullptr, 0, "", 4, 0.92f, 18.0f, SoundGroup::Sfx, true},
+    /* EmpCrackle           */ {nullptr, 0, "", 2, 0.44f, 4.0f, SoundGroup::Sfx, false},
+    /* MedicDeploy          */ {nullptr, 0, "", 2, 0.80f, 8.0f, SoundGroup::Sfx, false},
+    /* MedicHum             */ {nullptr, 0, "", 2, 0.40f, 6.0f, SoundGroup::Sfx, false},
+    /* SpecialMagLoad       */ {nullptr, 0, "", 2, 0.80f, 4.0f, SoundGroup::Sfx, false},
+    /* SpecialMagShot       */ {nullptr, 0, "", 4, 0.70f, 8.0f, SoundGroup::Sfx, false},
+    /* AdrenalineStandUp    */ {nullptr, 0, "", 2, 0.90f, 4.0f, SoundGroup::Sfx, false},
+    /* JammerFlyover        */ {nullptr, 0, "", 2, 0.90f, 4.0f, SoundGroup::Sfx, false},
+    /* JammerWave           */ {nullptr, 0, "", 2, 0.95f, 4.0f, SoundGroup::Sfx, false},
+    /* NapalmApproach       */ {nullptr, 0, "", 2, 0.90f, 30.0f, SoundGroup::Sfx, false},
+    /* NapalmImpact         */ {nullptr, 0, "", 3, 1.00f, 30.0f, SoundGroup::Sfx, true},
+    /* NapalmBurn           */ {nullptr, 0, "", 6, 0.55f, 18.0f, SoundGroup::Sfx, true},
+    /* PlayerSentryDeploy   */ {nullptr, 0, "", 2, 0.80f, 10.0f, SoundGroup::Sfx, false},
+    /* PlayerSentryShot     */ {nullptr, 0, "", 5, 0.60f, 10.0f, SoundGroup::Sfx, false},
+    /* PlayerSentryBreak    */ {nullptr, 0, "", 2, 0.85f, 12.0f, SoundGroup::Sfx, false},
+    /* HunterDroneLaunch    */ {nullptr, 0, "", 3, 0.70f, 8.0f, SoundGroup::Sfx, false},
+    /* HunterDroneWhir      */ {nullptr, 0, "", 3, 0.45f, 8.0f, SoundGroup::Sfx, false},
+    /* HunterDroneExplosion */ {nullptr, 0, "", 3, 0.95f, 20.0f, SoundGroup::Sfx, false},
+    /* SuitEquip            */ {nullptr, 0, "", 2, 0.90f, 4.0f, SoundGroup::Sfx, false},
+    /* SuitUnequip          */ {nullptr, 0, "", 2, 0.80f, 4.0f, SoundGroup::Sfx, false},
+    /* SuitStep             */ {nullptr, 0, "", 3, 0.60f, 8.0f, SoundGroup::Sfx, false},
+    /* MinigunSpinup        */ {nullptr, 0, "", 2, 0.80f, 10.0f, SoundGroup::Sfx, false},
+    /* MinigunShot          */ {nullptr, 0, "", 6, 0.62f, 10.0f, SoundGroup::Sfx, false},
+    /* MinigunSpindown      */ {nullptr, 0, "", 2, 0.70f, 10.0f, SoundGroup::Sfx, false},
+    /* MinigunEmpty         */ {nullptr, 0, "", 2, 0.70f, 4.0f, SoundGroup::Sfx, false},
+    /* BossJuggernautSpawn  */ {"boss_juggernaut_spawn", 1, ".wav", 1, 0.96f, 26.0f, SoundGroup::Sfx, true},
+    /* BossJuggernautMinigun*/ {"boss_juggernaut_minigun", 2, ".wav", 1, 0.96f, 24.0f, SoundGroup::Sfx, true},
+    /* BossJuggernautCombat */ {"boss_juggernaut_combat", 1, ".wav", 1, 0.92f, 22.0f, SoundGroup::Sfx, true},
+    /* BossJuggernautHelmet */ {"boss_juggernaut_helmet", 1, ".wav", 1, 0.98f, 26.0f, SoundGroup::Sfx, true},
+    /* BossJuggernautDeath  */ {"boss_juggernaut_death", 1, ".wav", 1, 0.98f, 28.0f, SoundGroup::Sfx, true},
+    /* BossPyroSpawn        */ {"boss_pyro_spawn", 1, ".wav", 1, 0.96f, 24.0f, SoundGroup::Sfx, true},
+    /* BossPyroFlame        */ {"boss_pyro_flame", 1, ".wav", 1, 0.94f, 22.0f, SoundGroup::Sfx, true},
+    /* BossPyroGrenade      */ {"boss_pyro_grenade", 2, ".wav", 1, 0.96f, 24.0f, SoundGroup::Sfx, true},
+    /* BossPyroTank         */ {"boss_pyro_tank", 1, ".wav", 1, 1.00f, 28.0f, SoundGroup::Sfx, true},
+    /* BossPyroDeath        */ {"boss_pyro_death", 1, ".wav", 1, 0.96f, 26.0f, SoundGroup::Sfx, true},
+    /* BossPhantomSpawn     */ {"boss_phantom_spawn", 1, ".wav", 1, 0.94f, 22.0f, SoundGroup::Sfx, false},
+    /* BossPhantomTeleport  */ {"boss_phantom_teleport", 2, ".wav", 1, 1.00f, 18.0f, SoundGroup::Sfx, false},
+    /* BossPhantomKatana    */ {"boss_phantom_katana", 1, ".wav", 1, 0.98f, 18.0f, SoundGroup::Sfx, false},
+    /* BossPhantomCombat    */ {"boss_phantom_combat", 1, ".wav", 1, 0.92f, 22.0f, SoundGroup::Sfx, true},
+    /* BossPhantomDeath     */ {"boss_phantom_death", 1, ".wav", 1, 0.96f, 24.0f, SoundGroup::Sfx, false},
+    /* BossTechnicianSpawn  */ {"boss_technician_spawn", 1, ".wav", 1, 0.94f, 24.0f, SoundGroup::Sfx, true},
+    /* BossTechnicianSentry */ {"boss_technician_sentry", 1, ".wav", 1, 0.94f, 24.0f, SoundGroup::Sfx, true},
+    /* BossTechnicianEmp    */ {"boss_technician_emp", 1, ".wav", 1, 0.96f, 26.0f, SoundGroup::Sfx, true},
+    /* BossTechnicianDrone  */ {"boss_technician_drone", 1, ".wav", 1, 1.00f, 28.0f, SoundGroup::Sfx, true},
+    /* BossTechnicianDeath  */ {"boss_technician_death", 1, ".wav", 1, 0.96f, 26.0f, SoundGroup::Sfx, true},
+    /* BossVexLanding       */ {"boss_vex_landing", 1, ".wav", 1, 1.00f, 40.0f, SoundGroup::Sfx, false},
+    /* BossVexLaser         */ {"boss_vex_laser", 1, ".wav", 1, 0.96f, 36.0f, SoundGroup::Sfx, false},
+    /* BossVexPhase2        */ {"boss_vex_phase2", 1, ".wav", 1, 1.00f, 40.0f, SoundGroup::Sfx, false},
+    /* BossVexRockets       */ {"boss_vex_rockets", 1, ".wav", 1, 0.98f, 36.0f, SoundGroup::Sfx, false},
+    /* BossVexShield        */ {"boss_vex_shield", 1, ".wav", 1, 0.96f, 36.0f, SoundGroup::Sfx, false},
+    /* BossVexBlackout      */ {"boss_vex_blackout", 1, ".wav", 1, 1.00f, 40.0f, SoundGroup::Sfx, false},
+    /* BossVexPhase3        */ {"boss_vex_phase3", 1, ".wav", 1, 1.00f, 40.0f, SoundGroup::Sfx, false},
+    /* BossVexBodyguards    */ {"boss_vex_bodyguards", 1, ".wav", 1, 1.00f, 40.0f, SoundGroup::Sfx, false},
+    /* BossVexModule        */ {"boss_vex_module", 1, ".wav", 1, 0.98f, 38.0f, SoundGroup::Sfx, false},
+    /* BossVexDeath         */ {"boss_vex_death", 1, ".wav", 1, 1.00f, 40.0f, SoundGroup::Sfx, false},
 };
-static_assert(sizeof(PLAENE) / sizeof(PLAENE[0]) == static_cast<std::size_t>(Klang::ANZAHL),
-              "PLAENE muss exakt Klang::ANZAHL Eintraege haben");
+static_assert(sizeof(PLANS) / sizeof(PLANS[0]) == static_cast<std::size_t>(SoundId::COUNT),
+              "PLANS must have exactly SoundId::COUNT entries");
 
-bool istHohePrioritaet(Klang k) {
-    switch (k) {
-    case Klang::Kill:
-    case Klang::KopfschussKill:
-    case Klang::Serie:
-    case Klang::LevelAufstieg:
-    case Klang::Entdeckt:
-    case Klang::GegnerFunkGranate:
-    case Klang::JuggernautHorn:
-    case Klang::JuggernautAnlauf:
-    case Klang::PanzerungBruch:
-    case Klang::Stromausfall:
-    case Klang::AuftragStart:
-    case Klang::AuftragErfolg:
-    case Klang::OverdriveAktiv:
-    case Klang::PyroTankExplosion:
-    case Klang::PhantomTeleport:
-    case Klang::PhantomKatanaZiehen:
-    case Klang::PhantomKatanaHieb:
-    case Klang::PhantomShurikenWurf:
-    case Klang::SentryZiel:
-    case Klang::DrohneExplosion:
-    case Klang::EmpExplosion:
-    case Klang::VexAnkuendigung:
-    case Klang::VexLandung:
-    case Klang::VexPhaseWechsel:
-    case Klang::VexOverdrive:
-    case Klang::VexLaser:
-    case Klang::VexRaketen:
-    case Klang::VexStromausfallHack:
-    case Klang::VexSchildUeberladung:
-    case Klang::VexSchildBruch:
-    case Klang::VexModulZerstoert:
-    case Klang::VexExoSprung:
-    case Klang::VexLeibwaechterRuf:
-    case Klang::VexBesiegt:
-    case Klang::BossJuggernautSpawn:
-    case Klang::BossJuggernautMinigun:
-    case Klang::BossJuggernautKampf:
-    case Klang::BossJuggernautHelm:
-    case Klang::BossJuggernautTod:
-    case Klang::BossPyroSpawn:
-    case Klang::BossPyroFlamme:
-    case Klang::BossPyroGranate:
-    case Klang::BossPyroTank:
-    case Klang::BossPyroTod:
-    case Klang::BossPhantomSpawn:
-    case Klang::BossPhantomTeleport:
-    case Klang::BossPhantomKatana:
-    case Klang::BossPhantomKampf:
-    case Klang::BossPhantomTod:
-    case Klang::BossTechnikerSpawn:
-    case Klang::BossTechnikerSentry:
-    case Klang::BossTechnikerEmp:
-    case Klang::BossTechnikerDrohne:
-    case Klang::BossTechnikerTod:
-    case Klang::BossVexLandung:
-    case Klang::BossVexLaser:
-    case Klang::BossVexPhase2:
-    case Klang::BossVexRaketen:
-    case Klang::BossVexSchild:
-    case Klang::BossVexStromausfall:
-    case Klang::BossVexPhase3:
-    case Klang::BossVexLeibwaechter:
-    case Klang::BossVexModul:
-    case Klang::BossVexTod:
+bool isHighPriority(SoundId s) {
+    switch (s) {
+    case SoundId::Kill:
+    case SoundId::HeadshotKill:
+    case SoundId::Streak:
+    case SoundId::LevelUp:
+    case SoundId::Detected:
+    case SoundId::EnemyRadioGrenade:
+    case SoundId::JuggernautHorn:
+    case SoundId::JuggernautSpinup:
+    case SoundId::ArmorBreak:
+    case SoundId::Blackout:
+    case SoundId::ContractStart:
+    case SoundId::ContractSuccess:
+    case SoundId::OverdriveActive:
+    case SoundId::PyroTankExplosion:
+    case SoundId::PhantomTeleport:
+    case SoundId::PhantomKatanaDraw:
+    case SoundId::PhantomKatanaSlash:
+    case SoundId::PhantomShurikenThrow:
+    case SoundId::SentryTarget:
+    case SoundId::DroneExplosion:
+    case SoundId::EmpExplosion:
+    case SoundId::VexAnnounce:
+    case SoundId::VexLanding:
+    case SoundId::VexPhaseChange:
+    case SoundId::VexOverdrive:
+    case SoundId::VexLaser:
+    case SoundId::VexRockets:
+    case SoundId::VexBlackoutHack:
+    case SoundId::VexShieldOverload:
+    case SoundId::VexShieldBreak:
+    case SoundId::VexModuleDestroyed:
+    case SoundId::VexExoJump:
+    case SoundId::VexBodyguardCall:
+    case SoundId::VexDefeated:
+    case SoundId::BossJuggernautSpawn:
+    case SoundId::BossJuggernautMinigun:
+    case SoundId::BossJuggernautCombat:
+    case SoundId::BossJuggernautHelmet:
+    case SoundId::BossJuggernautDeath:
+    case SoundId::BossPyroSpawn:
+    case SoundId::BossPyroFlame:
+    case SoundId::BossPyroGrenade:
+    case SoundId::BossPyroTank:
+    case SoundId::BossPyroDeath:
+    case SoundId::BossPhantomSpawn:
+    case SoundId::BossPhantomTeleport:
+    case SoundId::BossPhantomKatana:
+    case SoundId::BossPhantomCombat:
+    case SoundId::BossPhantomDeath:
+    case SoundId::BossTechnicianSpawn:
+    case SoundId::BossTechnicianSentry:
+    case SoundId::BossTechnicianEmp:
+    case SoundId::BossTechnicianDrone:
+    case SoundId::BossTechnicianDeath:
+    case SoundId::BossVexLanding:
+    case SoundId::BossVexLaser:
+    case SoundId::BossVexPhase2:
+    case SoundId::BossVexRockets:
+    case SoundId::BossVexShield:
+    case SoundId::BossVexBlackout:
+    case SoundId::BossVexPhase3:
+    case SoundId::BossVexBodyguards:
+    case SoundId::BossVexModule:
+    case SoundId::BossVexDeath:
         return true;
     default:
         return false;
     }
 }
 
-// Gedämpfte Schüsse werden aus der normalen Aufnahme derselben Waffe errechnet.
-Klang gedaempftAus(Klang klang) {
-    switch (klang) {
-    case Klang::SchussGedaempft: return Klang::Schuss;
-    case Klang::SchussMpGedaempft: return Klang::SchussMp;
-    case Klang::SchussSchrotGedaempft: return Klang::SchussSchrot;
-    case Klang::SchussPistoleGedaempft: return Klang::SchussPistole;
-    case Klang::SchussSniperGedaempft: return Klang::SchussSniper;
-    case Klang::SchussLmgGedaempft: return Klang::SchussLmg;
-    case Klang::SchussDmrGedaempft: return Klang::SchussDmr;
-    case Klang::SchussDeagleGedaempft: return Klang::SchussDeagle;
-    case Klang::SchussAa12Gedaempft: return Klang::SchussAa12;
-    case Klang::SchussP90Gedaempft: return Klang::SchussP90;
-    case Klang::SchussVectorGedaempft: return Klang::SchussVector;
-    default: return Klang::ANZAHL;
+// Suppressed shots are derived from the normal recording of the same weapon.
+SoundId suppressedSource(SoundId sound) {
+    switch (sound) {
+    case SoundId::ShotSuppressed: return SoundId::Shot;
+    case SoundId::ShotSmgSuppressed: return SoundId::ShotSmg;
+    case SoundId::ShotShotgunSuppressed: return SoundId::ShotShotgun;
+    case SoundId::ShotPistolSuppressed: return SoundId::ShotPistol;
+    case SoundId::ShotSniperSuppressed: return SoundId::ShotSniper;
+    case SoundId::ShotLmgSuppressed: return SoundId::ShotLmg;
+    case SoundId::ShotDmrSuppressed: return SoundId::ShotDmr;
+    case SoundId::ShotDeagleSuppressed: return SoundId::ShotDeagle;
+    case SoundId::ShotAa12Suppressed: return SoundId::ShotAa12;
+    case SoundId::ShotP90Suppressed: return SoundId::ShotP90;
+    case SoundId::ShotVectorSuppressed: return SoundId::ShotVector;
+    default: return SoundId::COUNT;
     }
 }
 
-bool ladeDatei(const std::string& pfad, Aufnahme* aufnahme) {
-    ma_decoder_config einstellung = ma_decoder_config_init(ma_format_f32, 0, RATE);
-    ma_uint64 laenge = 0;
-    void* daten = nullptr;
-    if (ma_decode_file(pfad.c_str(), &einstellung, &laenge, &daten) != MA_SUCCESS || !daten || laenge == 0) {
-        if (daten) ma_free(daten, nullptr);
+bool loadFile(const std::string& path, SoundBuffer* buf) {
+    ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 0, RATE);
+    ma_uint64 length = 0;
+    void* data = nullptr;
+    if (ma_decode_file(path.c_str(), &cfg, &length, &data) != MA_SUCCESS || !data || length == 0) {
+        if (data) ma_free(data, nullptr);
         return false;
     }
-    const int kanaele = static_cast<int>(einstellung.channels);
-    const float* werte = static_cast<const float*>(daten);
-    aufnahme->kanaele = kanaele;
-    aufnahme->daten.assign(werte, werte + laenge * static_cast<ma_uint64>(kanaele));
-    ma_free(daten, nullptr);
+    const int ch = static_cast<int>(cfg.channels);
+    const float* values = static_cast<const float*>(data);
+    buf->channels = ch;
+    buf->data.assign(values, values + length * static_cast<ma_uint64>(ch));
+    ma_free(data, nullptr);
     return true;
 }
 
-struct Stimme {
-    ma_audio_buffer puffer{};
+struct Voice {
+    ma_audio_buffer buffer{};
     ma_sound sound{};
-    bool bereit = false;
-    bool testtonLief = false;
+    bool ready = false;
+    bool testToneRan = false;
 };
 
-struct KlangDaten {
-    std::vector<Aufnahme> varianten;
-    std::vector<std::vector<std::unique_ptr<Stimme>>> stimmen;      // normaler / klarer Weg
-    std::vector<std::vector<std::unique_ptr<Stimme>>> dumpfStimmen; // gedämpfter Weg (hinter Wänden / fern)
-    std::size_t naechsteVariante = 0;
-    std::vector<std::size_t> naechsteStimme;
-    std::vector<std::size_t> naechsteDumpfStimme;
+struct SoundData {
+    std::vector<SoundBuffer> variants;
+    std::vector<std::vector<std::unique_ptr<Voice>>> voices;       // normal / clear path
+    std::vector<std::vector<std::unique_ptr<Voice>>> muffledVoices; // muffled path (behind walls / distant)
+    std::size_t nextVariant = 0;
+    std::vector<std::size_t> nextVoice;
+    std::vector<std::size_t> nextMuffledVoice;
 };
 
 } // namespace
 
-struct Ton::Innen {
+struct Audio::Impl {
     ma_context context{};
-    bool contextBereit = false;
+    bool contextReady = false;
     ma_engine engine{};
-    bool engineBereit = false;
-    std::string soundOrdner;
-    float lautstaerke = 1.0f;
-    bool stumm = false;
-    float gruppen[static_cast<int>(KlangGruppe::ANZAHL)] = {1.0f, 1.0f, 1.0f, 1.0f};
+    bool engineReady = false;
+    std::string soundDir;
+    float volume = 1.0f;
+    bool muted = false;
+    float groups[static_cast<int>(SoundGroup::COUNT)] = {1.0f, 1.0f, 1.0f, 1.0f};
 
-    // --- M5c, Schritt 11: vollständiger Klang-Graph (nach starte() komplett fest verdrahtet) ---
-    // weltKlar  --bus0(1.0)--> gesundheitVerteiler --bus0/bus1(tiefpass)--> gruppenMesser[Effekte] --┐
-    //           --bus1(hall)--> hallKnoten --> hallMesser --> gesundheitVerteiler                     │
-    // weltDumpf --> dumpfVerteiler --bus0(1.0)--> gesundheitVerteiler                                  +--> begrenzer --> Ausgang
-    //                              --bus1(max(hall,0.28))--> hallKnoten                               │
-    // Treffer / Musik / Menue ------------------------------------------> gruppenMesser[...] --------┘
-    BegrenzerNode begrenzer{};
-    MesserNode gruppenMesser[static_cast<int>(KlangGruppe::ANZAHL)]{};
-    MesserNode hallMesser{};
-    ma_splitter_node gesundheitVerteiler{};
-    ma_lpf_node gesundheitTiefpass{};
-    ma_splitter_node weltKlar{};
-    ma_lpf_node weltDumpf{};
-    ma_splitter_node dumpfVerteiler{};
-    ma_reverb_node hallKnoten{};
+    // Full audio graph (wired in start()):
+    // worldClear  --bus0(1.0)--> healthSplitter --bus0/bus1(lpf)--> groupMeters[Sfx] --+
+    //             --bus1(rev)--> reverbNode --> reverbMeter --> healthSplitter         |
+    // worldMuffled --> muffledSplitter --bus0(1.0)--> healthSplitter                   +--> limiter --> endpoint
+    //                                  --bus1(max(rev,0.28))--> reverbNode             |
+    // Hits / Music / Menu ----------------------------------------> groupMeters[...] --+
+    LimiterNode limiter{};
+    MeterNode groupMeters[static_cast<int>(SoundGroup::COUNT)]{};
+    MeterNode reverbMeter{};
+    ma_splitter_node healthSplitter{};
+    ma_lpf_node healthLpf{};
+    ma_splitter_node worldClear{};
+    ma_lpf_node worldMuffled{};
+    ma_splitter_node muffledSplitter{};
+    ma_reverb_node reverbNode{};
 
-    bool begrenzerBereit = false;
-    bool gruppenBereit = false;
-    bool gesundheitBereit = false;
-    bool raumBereit = false;
-    bool hallBereit = false;
+    bool limiterReady = false;
+    bool groupsReady = false;
+    bool healthReady = false;
+    bool roomReady = false;
+    bool reverbReady = false;
 
-    Vec3 hoererOrt{};
-    float hallAnteil = 0.05f;
-    float duckRest = 0.0f; // kurzes Absenken der Effekte, wenn ein wichtiger Ton kommt
+    Vec3 listenerPos{};
+    float reverbAmount = 0.05f;
+    float duckRem = 0.0f; // brief ducking of Sfx when a high-priority sound plays
 
-    struct DauerStrom {
+    struct LoopStream {
         ma_sound sound{};
-        bool bereit = false;
-        bool laeuft = false;
-        float pegel = 0.0f;
-        float ziel = 0.0f;
-        float basisLautstaerke = 0.25f;
+        bool ready = false;
+        bool playing = false;
+        float level = 0.0f;
+        float target = 0.0f;
+        float baseVolume = 0.25f;
     };
-    DauerStrom umgebung[3]{}; // Wind, Industrie, Halle
-    DauerStrom musik{};       // Menü- & Werkbank-Musik („Pondering the Cosmos“)
-    bool umgebungBereit = false;
-    bool musikBereit = false;
-    bool musikAktiv = false;
+    LoopStream ambient[3]{}; // wind, industrial, hall
+    LoopStream music{};      // menu & workbench music ("Pondering the Cosmos")
+    bool ambientReady = false;
+    bool musicReady = false;
+    bool musicActive = false;
 
-    KlangDaten klaenge[static_cast<int>(Klang::ANZAHL)];
-    TonStatus status;
+    SoundData sounds[static_cast<int>(SoundId::COUNT)];
+    AudioStatus status;
 };
 
-Ton::Ton() = default;
+Audio::Audio() = default;
 
-Ton::~Ton() {
-    beende();
+Audio::~Audio() {
+    shutdown();
 }
 
-std::vector<std::string> Ton::ausgabeGeraete() {
-    std::vector<std::string> liste;
+std::vector<std::string> Audio::outputDevices() {
+    std::vector<std::string> list;
     ma_context ctx{};
-    if (ma_context_init(nullptr, 0, nullptr, &ctx) != MA_SUCCESS) return liste;
-    ma_device_info* wiedergabe = nullptr;
-    ma_uint32 anzahl = 0;
-    if (ma_context_get_devices(&ctx, &wiedergabe, &anzahl, nullptr, nullptr) == MA_SUCCESS && wiedergabe) {
-        for (ma_uint32 i = 0; i < anzahl; ++i) {
-            if (wiedergabe[i].name[0] != '\0') liste.emplace_back(wiedergabe[i].name);
+    if (ma_context_init(nullptr, 0, nullptr, &ctx) != MA_SUCCESS) return list;
+    ma_device_info* playback = nullptr;
+    ma_uint32 count = 0;
+    if (ma_context_get_devices(&ctx, &playback, &count, nullptr, nullptr) == MA_SUCCESS && playback) {
+        for (ma_uint32 i = 0; i < count; ++i) {
+            if (playback[i].name[0] != '\0') list.emplace_back(playback[i].name);
         }
     }
     ma_context_uninit(&ctx);
-    return liste;
+    return list;
 }
 
-bool Ton::starte(const std::string& soundOrdner, std::string* fehler, const std::string& geraetName) {
-    beende();
-    innen_ = new Innen();
-    innen_->soundOrdner = soundOrdner;
+bool Audio::start(const std::string& soundDir, std::string* error, const std::string& deviceName) {
+    shutdown();
+    impl_ = new Impl();
+    impl_->soundDir = soundDir;
 
-    ma_engine_config einstellung = ma_engine_config_init();
-    einstellung.listenerCount = 1;
-    einstellung.channels = KANAELE;
-    einstellung.sampleRate = RATE;
-    einstellung.periodSizeInMilliseconds = 10;
+    ma_engine_config cfg = ma_engine_config_init();
+    cfg.listenerCount = 1;
+    cfg.channels = CHANNELS;
+    cfg.sampleRate = RATE;
+    cfg.periodSizeInMilliseconds = 10;
 
-    // Gewähltes Ausgabegerät suchen (M5d, Schritt 15.4). Ist es nicht mehr angeschlossen, greift der Standard.
-    ma_device_id gewaehlteId{};
-    if (!geraetName.empty() && ma_context_init(nullptr, 0, nullptr, &innen_->context) == MA_SUCCESS) {
-        innen_->contextBereit = true;
-        ma_device_info* wiedergabe = nullptr;
-        ma_uint32 anzahl = 0;
-        if (ma_context_get_devices(&innen_->context, &wiedergabe, &anzahl, nullptr, nullptr) == MA_SUCCESS && wiedergabe) {
-            for (ma_uint32 i = 0; i < anzahl; ++i) {
-                if (geraetName == wiedergabe[i].name) {
-                    gewaehlteId = wiedergabe[i].id;
-                    einstellung.pContext = &innen_->context;
-                    einstellung.pPlaybackDeviceID = &gewaehlteId;
+    // Look up selected output device. If disconnected, fall back to system default.
+    ma_device_id selectedId{};
+    if (!deviceName.empty() && ma_context_init(nullptr, 0, nullptr, &impl_->context) == MA_SUCCESS) {
+        impl_->contextReady = true;
+        ma_device_info* playback = nullptr;
+        ma_uint32 count = 0;
+        if (ma_context_get_devices(&impl_->context, &playback, &count, nullptr, nullptr) == MA_SUCCESS && playback) {
+            for (ma_uint32 i = 0; i < count; ++i) {
+                if (deviceName == playback[i].name) {
+                    selectedId = playback[i].id;
+                    cfg.pContext = &impl_->context;
+                    cfg.pPlaybackDeviceID = &selectedId;
                     break;
                 }
             }
         }
-        if (!einstellung.pPlaybackDeviceID) {
-            ma_context_uninit(&innen_->context);
-            innen_->contextBereit = false;
+        if (!cfg.pPlaybackDeviceID) {
+            ma_context_uninit(&impl_->context);
+            impl_->contextReady = false;
         }
     }
 
-    if (ma_engine_init(&einstellung, &innen_->engine) != MA_SUCCESS) {
-        // Fallback auf Systemstandard, falls das gewählte Gerät nicht geöffnet werden konnte.
-        const bool warGeraet = einstellung.pPlaybackDeviceID != nullptr;
-        if (innen_->contextBereit) {
-            ma_context_uninit(&innen_->context);
-            innen_->contextBereit = false;
+    if (ma_engine_init(&cfg, &impl_->engine) != MA_SUCCESS) {
+        const bool hadDevice = cfg.pPlaybackDeviceID != nullptr;
+        if (impl_->contextReady) {
+            ma_context_uninit(&impl_->context);
+            impl_->contextReady = false;
         }
-        if (warGeraet) {
-            einstellung.pContext = nullptr;
-            einstellung.pPlaybackDeviceID = nullptr;
+        if (hadDevice) {
+            cfg.pContext = nullptr;
+            cfg.pPlaybackDeviceID = nullptr;
         }
-        if (!warGeraet || ma_engine_init(&einstellung, &innen_->engine) != MA_SUCCESS) {
-            if (fehler) *fehler = "Kein Ausgabegerät für Sound gefunden.";
-            delete innen_;
-            innen_ = nullptr;
+        if (!hadDevice || ma_engine_init(&cfg, &impl_->engine) != MA_SUCCESS) {
+            if (error) *error = "No audio output device found.";
+            delete impl_;
+            impl_ = nullptr;
             return false;
         }
     }
-    innen_->engineBereit = true;
-    TonStatus& s = innen_->status;
+    impl_->engineReady = true;
+    AudioStatus& s = impl_->status;
 
-    ma_node_graph* graph = ma_engine_get_node_graph(&innen_->engine);
-    const ma_uint32 rate = ma_engine_get_sample_rate(&innen_->engine);
-    ma_node* ausgang = ma_engine_get_endpoint(&innen_->engine);
+    ma_node_graph* graph = ma_engine_get_node_graph(&impl_->engine);
+    const ma_uint32 rate = ma_engine_get_sample_rate(&impl_->engine);
+    ma_node* endpoint = ma_engine_get_endpoint(&impl_->engine);
 
-    // 1. Master-Begrenzer direkt vor dem Ausgang
-    if (initBegrenzer(graph, innen_->begrenzer) &&
-        ma_node_attach_output_bus(&innen_->begrenzer.basis, 0, ausgang, 0) == MA_SUCCESS) {
-        innen_->begrenzerBereit = true;
+    // 1. Master limiter directly before endpoint
+    if (initLimiter(graph, impl_->limiter) &&
+        ma_node_attach_output_bus(&impl_->limiter.base, 0, endpoint, 0) == MA_SUCCESS) {
+        impl_->limiterReady = true;
     }
-    ma_node* masterEingang = innen_->begrenzerBereit ? static_cast<ma_node*>(&innen_->begrenzer.basis) : ausgang;
+    ma_node* masterInput = impl_->limiterReady ? static_cast<ma_node*>(&impl_->limiter.base) : endpoint;
 
-    // 2. Vier Gruppen-Busse (Effekte, Treffer, Musik, Menue) -> Master-Begrenzer
-    bool alleGruppenOk = true;
-    for (int g = 0; g < static_cast<int>(KlangGruppe::ANZAHL); ++g) {
-        if (!initMesser(graph, innen_->gruppenMesser[g]) ||
-            ma_node_attach_output_bus(&innen_->gruppenMesser[g].basis, 0, masterEingang, 0) != MA_SUCCESS) {
-            alleGruppenOk = false;
+    // 2. Four group buses (Sfx, Hits, Music, Menu) -> master limiter
+    bool allGroupsOk = true;
+    for (int g = 0; g < static_cast<int>(SoundGroup::COUNT); ++g) {
+        if (!initMeter(graph, impl_->groupMeters[g]) ||
+            ma_node_attach_output_bus(&impl_->groupMeters[g].base, 0, masterInput, 0) != MA_SUCCESS) {
+            allGroupsOk = false;
         }
     }
-    innen_->gruppenBereit = alleGruppenOk;
-    ma_node* effekteEingang = innen_->gruppenBereit
-                                  ? static_cast<ma_node*>(&innen_->gruppenMesser[static_cast<int>(KlangGruppe::Effekte)].basis)
-                                  : masterEingang;
+    impl_->groupsReady = allGroupsOk;
+    ma_node* sfxInput = impl_->groupsReady
+                            ? static_cast<ma_node*>(&impl_->groupMeters[static_cast<int>(SoundGroup::Sfx)].base)
+                            : masterInput;
 
-    // 3. Gesundheits-Dämpfung (Verteiler + 700-Hz-Tiefpass -> Effekte-Bus)
+    // 3. Low-health muffle (splitter + 700 Hz lowpass -> Sfx bus)
     {
-        ma_splitter_node_config vc = ma_splitter_node_config_init(KANAELE);
-        ma_lpf_node_config tc = ma_lpf_node_config_init(KANAELE, rate, 700.0, 2);
-        if (ma_splitter_node_init(graph, &vc, nullptr, &innen_->gesundheitVerteiler) == MA_SUCCESS) {
-            if (ma_lpf_node_init(graph, &tc, nullptr, &innen_->gesundheitTiefpass) == MA_SUCCESS) {
-                const bool ok = ma_node_attach_output_bus(&innen_->gesundheitVerteiler, 0, effekteEingang, 0) == MA_SUCCESS &&
-                                ma_node_attach_output_bus(&innen_->gesundheitVerteiler, 1, &innen_->gesundheitTiefpass, 0) == MA_SUCCESS &&
-                                ma_node_attach_output_bus(&innen_->gesundheitTiefpass, 0, effekteEingang, 0) == MA_SUCCESS;
-                ma_node_set_output_bus_volume(&innen_->gesundheitVerteiler, 0, 1.0f);
-                ma_node_set_output_bus_volume(&innen_->gesundheitVerteiler, 1, 0.0f);
+        ma_splitter_node_config sc = ma_splitter_node_config_init(CHANNELS);
+        ma_lpf_node_config lc = ma_lpf_node_config_init(CHANNELS, rate, 700.0, 2);
+        if (ma_splitter_node_init(graph, &sc, nullptr, &impl_->healthSplitter) == MA_SUCCESS) {
+            if (ma_lpf_node_init(graph, &lc, nullptr, &impl_->healthLpf) == MA_SUCCESS) {
+                const bool ok = ma_node_attach_output_bus(&impl_->healthSplitter, 0, sfxInput, 0) == MA_SUCCESS &&
+                                ma_node_attach_output_bus(&impl_->healthSplitter, 1, &impl_->healthLpf, 0) == MA_SUCCESS &&
+                                ma_node_attach_output_bus(&impl_->healthLpf, 0, sfxInput, 0) == MA_SUCCESS;
+                ma_node_set_output_bus_volume(&impl_->healthSplitter, 0, 1.0f);
+                ma_node_set_output_bus_volume(&impl_->healthSplitter, 1, 0.0f);
                 if (ok) {
-                    innen_->gesundheitBereit = true;
+                    impl_->healthReady = true;
                 } else {
-                    ma_lpf_node_uninit(&innen_->gesundheitTiefpass, nullptr);
-                    ma_splitter_node_uninit(&innen_->gesundheitVerteiler, nullptr);
+                    ma_lpf_node_uninit(&impl_->healthLpf, nullptr);
+                    ma_splitter_node_uninit(&impl_->healthSplitter, nullptr);
                 }
             } else {
-                ma_splitter_node_uninit(&innen_->gesundheitVerteiler, nullptr);
+                ma_splitter_node_uninit(&impl_->healthSplitter, nullptr);
             }
         }
     }
-    ma_node* weltZiel = innen_->gesundheitBereit ? static_cast<ma_node*>(&innen_->gesundheitVerteiler) : effekteEingang;
+    ma_node* worldTarget = impl_->healthReady ? static_cast<ma_node*>(&impl_->healthSplitter) : sfxInput;
 
-    // 4. Raum-Hall (verblib / ma_reverb_node) + Klar-/Dumpf-Wege (für Hall, Entfernung & Dämpfung hinter Wänden)
+    // 4. Room reverb (verblib / ma_reverb_node) + clear/muffled paths (for reverb, distance & wall occlusion)
     {
-        ma_splitter_node_config klarCfg = ma_splitter_node_config_init(KANAELE);
-        ma_lpf_node_config dumpfLpfCfg = ma_lpf_node_config_init(KANAELE, rate, 920.0, 2);
-        ma_splitter_node_config dumpfCfg = ma_splitter_node_config_init(KANAELE);
-        ma_reverb_node_config hallCfg = ma_reverb_node_config_init(KANAELE, rate);
+        ma_splitter_node_config clearCfg = ma_splitter_node_config_init(CHANNELS);
+        ma_lpf_node_config muffleLpfCfg = ma_lpf_node_config_init(CHANNELS, rate, 920.0, 2);
+        ma_splitter_node_config muffleCfg = ma_splitter_node_config_init(CHANNELS);
+        ma_reverb_node_config revCfg = ma_reverb_node_config_init(CHANNELS, rate);
 
-        const bool initKlar = ma_splitter_node_init(graph, &klarCfg, nullptr, &innen_->weltKlar) == MA_SUCCESS;
-        const bool initDumpfLpf = initKlar && ma_lpf_node_init(graph, &dumpfLpfCfg, nullptr, &innen_->weltDumpf) == MA_SUCCESS;
-        const bool initDumpfSp = initDumpfLpf && ma_splitter_node_init(graph, &dumpfCfg, nullptr, &innen_->dumpfVerteiler) == MA_SUCCESS;
-        const bool initHallM = initDumpfSp && initMesser(graph, innen_->hallMesser);
-        const bool initHall = initHallM && ma_reverb_node_init(graph, &hallCfg, nullptr, &innen_->hallKnoten) == MA_SUCCESS;
+        const bool initClear = ma_splitter_node_init(graph, &clearCfg, nullptr, &impl_->worldClear) == MA_SUCCESS;
+        const bool initMuffleLpf = initClear && ma_lpf_node_init(graph, &muffleLpfCfg, nullptr, &impl_->worldMuffled) == MA_SUCCESS;
+        const bool initMuffleSp = initMuffleLpf && ma_splitter_node_init(graph, &muffleCfg, nullptr, &impl_->muffledSplitter) == MA_SUCCESS;
+        const bool initRevM = initMuffleSp && initMeter(graph, impl_->reverbMeter);
+        const bool initRev = initRevM && ma_reverb_node_init(graph, &revCfg, nullptr, &impl_->reverbNode) == MA_SUCCESS;
 
-        if (initHall) {
-            verblib_set_room_size(&innen_->hallKnoten.reverb, 0.72f);
-            verblib_set_damping(&innen_->hallKnoten.reverb, 0.45f);
-            verblib_set_width(&innen_->hallKnoten.reverb, 0.85f);
-            verblib_set_wet(&innen_->hallKnoten.reverb, 1.0f);
-            verblib_set_dry(&innen_->hallKnoten.reverb, 0.0f);
+        if (initRev) {
+            verblib_set_room_size(&impl_->reverbNode.reverb, 0.72f);
+            verblib_set_damping(&impl_->reverbNode.reverb, 0.45f);
+            verblib_set_width(&impl_->reverbNode.reverb, 0.85f);
+            verblib_set_wet(&impl_->reverbNode.reverb, 1.0f);
+            verblib_set_dry(&impl_->reverbNode.reverb, 0.0f);
 
-            const bool verbunden =
-                ma_node_attach_output_bus(&innen_->weltKlar, 0, weltZiel, 0) == MA_SUCCESS &&
-                ma_node_attach_output_bus(&innen_->weltKlar, 1, &innen_->hallKnoten, 0) == MA_SUCCESS &&
-                ma_node_attach_output_bus(&innen_->weltDumpf, 0, &innen_->dumpfVerteiler, 0) == MA_SUCCESS &&
-                ma_node_attach_output_bus(&innen_->dumpfVerteiler, 0, weltZiel, 0) == MA_SUCCESS &&
-                ma_node_attach_output_bus(&innen_->dumpfVerteiler, 1, &innen_->hallKnoten, 0) == MA_SUCCESS &&
-                ma_node_attach_output_bus(&innen_->hallKnoten, 0, &innen_->hallMesser.basis, 0) == MA_SUCCESS &&
-                ma_node_attach_output_bus(&innen_->hallMesser.basis, 0, weltZiel, 0) == MA_SUCCESS;
-            if (verbunden) {
-                ma_node_set_output_bus_volume(&innen_->weltKlar, 0, 1.0f);
-                ma_node_set_output_bus_volume(&innen_->weltKlar, 1, innen_->hallAnteil);
-                ma_node_set_output_bus_volume(&innen_->dumpfVerteiler, 0, 1.0f);
-                ma_node_set_output_bus_volume(&innen_->dumpfVerteiler, 1, std::max(innen_->hallAnteil, 0.28f));
-                innen_->raumBereit = true;
-                innen_->hallBereit = true;
+            const bool wired =
+                ma_node_attach_output_bus(&impl_->worldClear, 0, worldTarget, 0) == MA_SUCCESS &&
+                ma_node_attach_output_bus(&impl_->worldClear, 1, &impl_->reverbNode, 0) == MA_SUCCESS &&
+                ma_node_attach_output_bus(&impl_->worldMuffled, 0, &impl_->muffledSplitter, 0) == MA_SUCCESS &&
+                ma_node_attach_output_bus(&impl_->muffledSplitter, 0, worldTarget, 0) == MA_SUCCESS &&
+                ma_node_attach_output_bus(&impl_->muffledSplitter, 1, &impl_->reverbNode, 0) == MA_SUCCESS &&
+                ma_node_attach_output_bus(&impl_->reverbNode, 0, &impl_->reverbMeter.base, 0) == MA_SUCCESS &&
+                ma_node_attach_output_bus(&impl_->reverbMeter.base, 0, worldTarget, 0) == MA_SUCCESS;
+            if (wired) {
+                ma_node_set_output_bus_volume(&impl_->worldClear, 0, 1.0f);
+                ma_node_set_output_bus_volume(&impl_->worldClear, 1, impl_->reverbAmount);
+                ma_node_set_output_bus_volume(&impl_->muffledSplitter, 0, 1.0f);
+                ma_node_set_output_bus_volume(&impl_->muffledSplitter, 1, std::max(impl_->reverbAmount, 0.28f));
+                impl_->roomReady = true;
+                impl_->reverbReady = true;
             }
         }
-        if (!innen_->raumBereit) {
-            if (initHall) ma_reverb_node_uninit(&innen_->hallKnoten, nullptr);
-            if (initHallM) {
-                ma_node_uninit(&innen_->hallMesser.basis, nullptr);
-                innen_->hallMesser.bereit = false;
+        if (!impl_->roomReady) {
+            if (initRev) ma_reverb_node_uninit(&impl_->reverbNode, nullptr);
+            if (initRevM) {
+                ma_node_uninit(&impl_->reverbMeter.base, nullptr);
+                impl_->reverbMeter.ready = false;
             }
-            if (initDumpfSp) ma_splitter_node_uninit(&innen_->dumpfVerteiler, nullptr);
-            if (initDumpfLpf) ma_lpf_node_uninit(&innen_->weltDumpf, nullptr);
-            if (initKlar) ma_splitter_node_uninit(&innen_->weltKlar, nullptr);
+            if (initMuffleSp) ma_splitter_node_uninit(&impl_->muffledSplitter, nullptr);
+            if (initMuffleLpf) ma_lpf_node_uninit(&impl_->worldMuffled, nullptr);
+            if (initClear) ma_splitter_node_uninit(&impl_->worldClear, nullptr);
         }
     }
 
-    auto erstelleStimme = [&](const Aufnahme& aufnahme, const KlangPlan& plan, ma_node* zielBus) -> std::unique_ptr<Stimme> {
-        auto stimme = std::make_unique<Stimme>();
-        ma_audio_buffer_config pufferEinstellung = ma_audio_buffer_config_init(
-            ma_format_f32, static_cast<ma_uint32>(aufnahme.kanaele), static_cast<ma_uint64>(aufnahme.laenge()),
-            aufnahme.daten.data(), nullptr);
-        pufferEinstellung.sampleRate = RATE;
-        if (ma_audio_buffer_init(&pufferEinstellung, &stimme->puffer) != MA_SUCCESS) return nullptr;
-        if (ma_sound_init_from_data_source(&innen_->engine, &stimme->puffer, 0, nullptr, &stimme->sound) != MA_SUCCESS) {
-            ma_audio_buffer_uninit(&stimme->puffer);
+    auto createVoice = [&](const SoundBuffer& buf, const SoundPlan& plan, ma_node* targetBus) -> std::unique_ptr<Voice> {
+        auto voice = std::make_unique<Voice>();
+        ma_audio_buffer_config bufCfg = ma_audio_buffer_config_init(
+            ma_format_f32, static_cast<ma_uint32>(buf.channels), static_cast<ma_uint64>(buf.length()),
+            buf.data.data(), nullptr);
+        bufCfg.sampleRate = RATE;
+        if (ma_audio_buffer_init(&bufCfg, &voice->buffer) != MA_SUCCESS) return nullptr;
+        if (ma_sound_init_from_data_source(&impl_->engine, &voice->buffer, 0, nullptr, &voice->sound) != MA_SUCCESS) {
+            ma_audio_buffer_uninit(&voice->buffer);
             return nullptr;
         }
-        if (zielBus) ma_node_attach_output_bus(&stimme->sound, 0, zielBus, 0);
-        ma_sound_set_min_distance(&stimme->sound, plan.nahBereich);
-        ma_sound_set_max_distance(&stimme->sound, 250.0f);
-        stimme->bereit = true;
-        return stimme;
+        if (targetBus) ma_node_attach_output_bus(&voice->sound, 0, targetBus, 0);
+        ma_sound_set_min_distance(&voice->sound, plan.minRange);
+        ma_sound_set_max_distance(&voice->sound, 250.0f);
+        voice->ready = true;
+        return voice;
     };
 
-    for (int k = 0; k < static_cast<int>(Klang::ANZAHL); ++k) {
-        const KlangPlan& plan = PLAENE[k];
-        KlangDaten& daten = innen_->klaenge[k];
+    for (int k = 0; k < static_cast<int>(SoundId::COUNT); ++k) {
+        const SoundPlan& plan = PLANS[k];
+        SoundData& data = impl_->sounds[k];
 
-        if (const Klang quelle = gedaempftAus(static_cast<Klang>(k)); quelle != Klang::ANZAHL) {
-            for (const Aufnahme& schuss : innen_->klaenge[static_cast<int>(quelle)].varianten) {
-                if (!schuss.daten.empty()) daten.varianten.push_back(daempfe(schuss));
+        if (const SoundId src = suppressedSource(static_cast<SoundId>(k)); src != SoundId::COUNT) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(src)].variants) {
+                if (!shot.data.empty()) data.variants.push_back(suppressShot(shot));
             }
-        } else if (static_cast<Klang>(k) == Klang::SchussLmg) {
-            for (const Aufnahme& schuss : innen_->klaenge[static_cast<int>(Klang::Schuss)].varianten) {
-                if (!schuss.daten.empty()) daten.varianten.push_back(vertiefeLmg(schuss));
+        } else if (static_cast<SoundId>(k) == SoundId::ShotLmg) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::Shot)].variants) {
+                if (!shot.data.empty()) data.variants.push_back(deepenLmg(shot));
             }
-        } else if (static_cast<Klang>(k) == Klang::SchussDmr) {
-            for (const Aufnahme& schuss : innen_->klaenge[static_cast<int>(Klang::Schuss)].varianten) {
-                if (!schuss.daten.empty()) daten.varianten.push_back(formeDmr(schuss));
+        } else if (static_cast<SoundId>(k) == SoundId::ShotDmr) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::Shot)].variants) {
+                if (!shot.data.empty()) data.variants.push_back(shapeDmr(shot));
             }
-        } else if (static_cast<Klang>(k) == Klang::SchussVal) {
-            for (const Aufnahme& schuss : innen_->klaenge[static_cast<int>(Klang::Schuss)].varianten) {
-                if (!schuss.daten.empty()) daten.varianten.push_back(formeVal(schuss));
+        } else if (static_cast<SoundId>(k) == SoundId::ShotVal) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::Shot)].variants) {
+                if (!shot.data.empty()) data.variants.push_back(shapeVal(shot));
             }
-        } else if (static_cast<Klang>(k) == Klang::SchussRevolver) {
-            for (const Aufnahme& schuss : innen_->klaenge[static_cast<int>(Klang::SchussSniper)].varianten) {
-                if (!schuss.daten.empty()) {
-                    daten.varianten.push_back(formeSchussVariante(schuss, 1.08, 0.65, 115.0f, 0.30f, 1800.0f, 0.22f, 1.32f));
+        } else if (static_cast<SoundId>(k) == SoundId::ShotRevolver) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotSniper)].variants) {
+                if (!shot.data.empty()) {
+                    data.variants.push_back(shapeShotVariant(shot, 1.08, 0.65, 115.0f, 0.30f, 1800.0f, 0.22f, 1.32f));
                 }
             }
-        } else if (static_cast<Klang>(k) == Klang::SchussAa12) {
-            for (const Aufnahme& schuss : innen_->klaenge[static_cast<int>(Klang::SchussSchrot)].varianten) {
-                if (!schuss.daten.empty()) {
-                    daten.varianten.push_back(formeSchussVariante(schuss, 0.94, 0.52, 85.0f, 0.28f, 1200.0f, 0.14f, 1.28f));
+        } else if (static_cast<SoundId>(k) == SoundId::ShotAa12) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotShotgun)].variants) {
+                if (!shot.data.empty()) {
+                    data.variants.push_back(shapeShotVariant(shot, 0.94, 0.52, 85.0f, 0.28f, 1200.0f, 0.14f, 1.28f));
                 }
             }
-        } else if (static_cast<Klang>(k) == Klang::SchussP90) {
-            for (const Aufnahme& schuss : innen_->klaenge[static_cast<int>(Klang::SchussMp)].varianten) {
-                if (!schuss.daten.empty()) {
-                    daten.varianten.push_back(formeSchussVariante(schuss, 1.14, 0.34, 155.0f, 0.14f, 2200.0f, 0.16f, 1.15f));
+        } else if (static_cast<SoundId>(k) == SoundId::ShotP90) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotSmg)].variants) {
+                if (!shot.data.empty()) {
+                    data.variants.push_back(shapeShotVariant(shot, 1.14, 0.34, 155.0f, 0.14f, 2200.0f, 0.16f, 1.15f));
                 }
             }
-        } else if (static_cast<Klang>(k) == Klang::SchussVector) {
-            for (const Aufnahme& schuss : innen_->klaenge[static_cast<int>(Klang::SchussMp)].varianten) {
-                if (!schuss.daten.empty()) {
-                    daten.varianten.push_back(formeSchussVariante(schuss, 1.24, 0.26, 175.0f, 0.10f, 2550.0f, 0.14f, 1.12f));
+        } else if (static_cast<SoundId>(k) == SoundId::ShotVector) {
+            for (const SoundBuffer& shot : impl_->sounds[static_cast<int>(SoundId::ShotSmg)].variants) {
+                if (!shot.data.empty()) {
+                    data.variants.push_back(shapeShotVariant(shot, 1.24, 0.26, 175.0f, 0.10f, 2550.0f, 0.14f, 1.12f));
                 }
             }
-        } else if (static_cast<Klang>(k) == Klang::BomberSchrei || static_cast<Klang>(k) == Klang::BomberRuf) {
-            // Optionale eigene Sprachaufnahmen (z. B. bomber_scream.wav / bomber_scream_1.wav / .ogg):
-            // Sind keine Dateien vorhanden, greift lautlos die erzeugte Fassung (ohne fehlende Dateien zu melden).
-            if (!soundOrdner.empty()) {
-                const char* basis = static_cast<Klang>(k) == Klang::BomberSchrei ? "bomber_scream" : "bomber_call";
-                for (const char* endung : {".wav", ".ogg"}) {
-                    Aufnahme a;
-                    if (ladeDatei(soundOrdner + "/" + basis + endung, &a)) {
-                        daten.varianten.push_back(std::move(a));
-                        ++s.dateienGeladen;
+        } else if (static_cast<SoundId>(k) == SoundId::BomberScream || static_cast<SoundId>(k) == SoundId::BomberCall) {
+            // Optional custom voice recordings (e.g. bomber_scream.wav / bomber_scream_1.wav / .ogg):
+            // if none are present, fall back silently to the synthesized version.
+            if (!soundDir.empty()) {
+                const char* base = static_cast<SoundId>(k) == SoundId::BomberScream ? "bomber_scream" : "bomber_call";
+                for (const char* ext : {".wav", ".ogg"}) {
+                    SoundBuffer b;
+                    if (loadFile(soundDir + "/" + base + ext, &b)) {
+                        data.variants.push_back(std::move(b));
+                        ++s.filesLoaded;
                     }
                     for (int v = 1; v <= 8; ++v) {
-                        Aufnahme av;
-                        if (ladeDatei(soundOrdner + "/" + basis + "_" + std::to_string(v) + endung, &av)) {
-                            daten.varianten.push_back(std::move(av));
-                            ++s.dateienGeladen;
+                        SoundBuffer bv;
+                        if (loadFile(soundDir + "/" + base + "_" + std::to_string(v) + ext, &bv)) {
+                            data.variants.push_back(std::move(bv));
+                            ++s.filesLoaded;
                         }
                     }
                 }
             }
-            if (daten.varianten.empty()) daten.varianten.push_back(erzeugeKlang(static_cast<Klang>(k)));
-        } else if (!plan.datei) {
-            daten.varianten.push_back(erzeugeKlang(static_cast<Klang>(k)));
-        } else if (!soundOrdner.empty()) {
-            const int anzahl = plan.varianten > 0 ? plan.varianten : 1;
-            for (int v = 1; v <= anzahl; ++v) {
-                std::string pfad = soundOrdner + "/" + plan.datei;
-                if (plan.varianten > 0) pfad += "_" + std::to_string(v);
-                pfad += plan.endung;
-                Aufnahme aufnahme;
-                if (ladeDatei(pfad, &aufnahme)) {
-                    if (static_cast<Klang>(k) == Klang::KopfschussKill) verstaerkeKopfschussKill(aufnahme);
-                    daten.varianten.push_back(std::move(aufnahme));
-                    ++s.dateienGeladen;
+            if (data.variants.empty()) data.variants.push_back(generateSound(static_cast<SoundId>(k)));
+        } else if (!plan.file) {
+            data.variants.push_back(generateSound(static_cast<SoundId>(k)));
+        } else if (!soundDir.empty()) {
+            const int count = plan.variants > 0 ? plan.variants : 1;
+            for (int v = 1; v <= count; ++v) {
+                std::string path = soundDir + "/" + plan.file;
+                if (plan.variants > 0) path += "_" + std::to_string(v);
+                path += plan.ext;
+                SoundBuffer buf;
+                if (loadFile(path, &buf)) {
+                    if (static_cast<SoundId>(k) == SoundId::HeadshotKill) boostHeadshotKill(buf);
+                    data.variants.push_back(std::move(buf));
+                    ++s.filesLoaded;
                 } else {
-                    if (s.dateienFehlen++ == 0) s.fehlendeDatei = pfad;
+                    if (s.filesMissing++ == 0) s.missingFile = path;
                 }
             }
         } else {
-            // Kein Sound-Ordner (reiner Testlauf): auf erzeugte Fassung ausweichen, falls vorhanden.
-            Aufnahme ersatz = erzeugeKlang(static_cast<Klang>(k));
-            if (!ersatz.daten.empty()) daten.varianten.push_back(std::move(ersatz));
+            // No sound directory (pure test run): fall back to synthesized version if available.
+            SoundBuffer fallback = generateSound(static_cast<SoundId>(k));
+            if (!fallback.data.empty()) data.variants.push_back(std::move(fallback));
         }
 
-        // Ziel-Bus für diese Klang-Gruppe bestimmen.
-        const bool istWelt = plan.gruppe == KlangGruppe::Effekte;
-        ma_node* zielKlar = nullptr;
-        if (istWelt) {
-            zielKlar = innen_->raumBereit ? static_cast<ma_node*>(&innen_->weltKlar) : weltZiel;
-        } else if (innen_->gruppenBereit) {
-            zielKlar = &innen_->gruppenMesser[static_cast<int>(plan.gruppe)].basis;
+        // Determine target bus for this sound group.
+        const bool isWorld = plan.group == SoundGroup::Sfx;
+        ma_node* clearTarget = nullptr;
+        if (isWorld) {
+            clearTarget = impl_->roomReady ? static_cast<ma_node*>(&impl_->worldClear) : worldTarget;
+        } else if (impl_->groupsReady) {
+            clearTarget = &impl_->groupMeters[static_cast<int>(plan.group)].base;
         } else {
-            zielKlar = masterEingang;
+            clearTarget = masterInput;
         }
 
-        daten.stimmen.resize(daten.varianten.size());
-        daten.naechsteStimme.assign(daten.varianten.size(), 0);
-        if (istWelt && plan.raeumlichDumpf && innen_->raumBereit) {
-            daten.dumpfStimmen.resize(daten.varianten.size());
-            daten.naechsteDumpfStimme.assign(daten.varianten.size(), 0);
+        data.voices.resize(data.variants.size());
+        data.nextVoice.assign(data.variants.size(), 0);
+        if (isWorld && plan.spatialMuffle && impl_->roomReady) {
+            data.muffledVoices.resize(data.variants.size());
+            data.nextMuffledVoice.assign(data.variants.size(), 0);
         }
 
-        for (std::size_t v = 0; v < daten.varianten.size(); ++v) {
-            const Aufnahme& aufnahme = daten.varianten[v];
-            if (aufnahme.daten.empty()) continue;
-            for (int n = 0; n < plan.stimmen; ++n) {
-                if (auto st = erstelleStimme(aufnahme, plan, zielKlar)) {
-                    if (istWelt) ++s.stimmenAmVerteiler;
-                    else ++s.stimmenDirekt;
-                    daten.stimmen[v].push_back(std::move(st));
+        for (std::size_t v = 0; v < data.variants.size(); ++v) {
+            const SoundBuffer& buf = data.variants[v];
+            if (buf.data.empty()) continue;
+            for (int n = 0; n < plan.voices; ++n) {
+                if (auto st = createVoice(buf, plan, clearTarget)) {
+                    if (isWorld) ++s.voicesClear;
+                    else ++s.voicesDirect;
+                    data.voices[v].push_back(std::move(st));
                 }
             }
-            if (!daten.dumpfStimmen.empty()) {
-                const int dumpfAnzahl = std::max(2, (plan.stimmen + 1) / 2);
-                for (int n = 0; n < dumpfAnzahl; ++n) {
-                    if (auto st = erstelleStimme(aufnahme, plan, &innen_->weltDumpf)) {
-                        ++s.stimmenDumpf;
-                        daten.dumpfStimmen[v].push_back(std::move(st));
+            if (!data.muffledVoices.empty()) {
+                const int muffleCount = std::max(2, (plan.voices + 1) / 2);
+                for (int n = 0; n < muffleCount; ++n) {
+                    if (auto st = createVoice(buf, plan, &impl_->worldMuffled)) {
+                        ++s.voicesMuffled;
+                        data.muffledVoices[v].push_back(std::move(st));
                     }
                 }
             }
         }
     }
 
-    // 5. M5c, Schritt 13: Umgebungs-Loops (Wind, Industrie, Halle) und Musik-Kandidaten (A/B/C) als Stream.
-    if (!soundOrdner.empty()) {
-        auto ladeStrom = [&](Innen::DauerStrom& strom, const char* datei, ma_node* zielBus, float basis) -> bool {
-            const std::string pfad = soundOrdner + "/" + datei;
+    // 5. Ambient loops (wind, industrial, hall) and menu/workbench music as streams.
+    if (!soundDir.empty()) {
+        auto loadStream = [&](Impl::LoopStream& stream, const char* file, ma_node* targetBus, float base) -> bool {
+            const std::string path = soundDir + "/" + file;
             const ma_uint32 flags = MA_SOUND_FLAG_STREAM | MA_SOUND_FLAG_NO_SPATIALIZATION;
-            if (ma_sound_init_from_file(&innen_->engine, pfad.c_str(), flags, nullptr, nullptr, &strom.sound) != MA_SUCCESS) {
-                if (s.dateienFehlen++ == 0) s.fehlendeDatei = pfad;
+            if (ma_sound_init_from_file(&impl_->engine, path.c_str(), flags, nullptr, nullptr, &stream.sound) != MA_SUCCESS) {
+                if (s.filesMissing++ == 0) s.missingFile = path;
                 return false;
             }
-            if (zielBus) ma_node_attach_output_bus(&strom.sound, 0, zielBus, 0);
-            ma_sound_set_looping(&strom.sound, MA_TRUE);
-            ma_sound_set_volume(&strom.sound, 0.0f);
-            strom.basisLautstaerke = basis;
-            strom.bereit = true;
-            ++s.dateienGeladen;
+            if (targetBus) ma_node_attach_output_bus(&stream.sound, 0, targetBus, 0);
+            ma_sound_set_looping(&stream.sound, MA_TRUE);
+            ma_sound_set_volume(&stream.sound, 0.0f);
+            stream.baseVolume = base;
+            stream.ready = true;
+            ++s.filesLoaded;
             return true;
         };
-        const char* umgebungDateien[3] = {"ambience_wind.ogg", "ambience_industrial.ogg", "ambience_hall.ogg"};
-        int umgebungOk = 0;
+        const char* ambientFiles[3] = {"ambience_wind.ogg", "ambience_industrial.ogg", "ambience_hall.ogg"};
+        int ambientOk = 0;
         for (int i = 0; i < 3; ++i) {
-            if (ladeStrom(innen_->umgebung[i], umgebungDateien[i], weltZiel, 0.28f)) ++umgebungOk;
+            if (loadStream(impl_->ambient[i], ambientFiles[i], worldTarget, 0.28f)) ++ambientOk;
         }
-        innen_->umgebungBereit = umgebungOk == 3;
+        impl_->ambientReady = ambientOk == 3;
 
-        ma_node* musikZiel = innen_->gruppenBereit
-                                 ? static_cast<ma_node*>(&innen_->gruppenMesser[static_cast<int>(KlangGruppe::Musik)].basis)
-                                 : masterEingang;
-        innen_->musikBereit = ladeStrom(innen_->musik, "music_menu.ogg", musikZiel, 0.50f);
+        ma_node* musicTarget = impl_->groupsReady
+                                   ? static_cast<ma_node*>(&impl_->groupMeters[static_cast<int>(SoundGroup::Music)].base)
+                                   : masterInput;
+        impl_->musicReady = loadStream(impl_->music, "music_menu.ogg", musicTarget, 0.50f);
     }
 
-    s.laeuft = true;
-    s.daempfungBereit = innen_->gesundheitBereit;
-    s.hallBereit = innen_->hallBereit;
-    s.begrenzerBereit = innen_->begrenzerBereit;
-    s.umgebungBereit = innen_->umgebungBereit;
-    s.musikBereit = innen_->musikBereit;
-    s.hallAnteil = innen_->hallAnteil;
-    ma_device* geraet = ma_engine_get_device(&innen_->engine);
-    if (geraet) {
+    s.running = true;
+    s.muffleReady = impl_->healthReady;
+    s.reverbReady = impl_->reverbReady;
+    s.limiterReady = impl_->limiterReady;
+    s.ambientReady = impl_->ambientReady;
+    s.musicReady = impl_->musicReady;
+    s.reverbAmount = impl_->reverbAmount;
+    ma_device* dev = ma_engine_get_device(&impl_->engine);
+    if (dev) {
         char name[MA_MAX_DEVICE_NAME_LENGTH + 1] = {};
-        if (ma_device_get_name(geraet, ma_device_type_playback, name, sizeof name, nullptr) == MA_SUCCESS) {
-            s.geraet = name;
+        if (ma_device_get_name(dev, ma_device_type_playback, name, sizeof name, nullptr) == MA_SUCCESS) {
+            s.device = name;
         }
-        s.abtastrate = static_cast<int>(geraet->playback.internalSampleRate);
-        if (geraet->playback.internalSampleRate > 0) {
-            s.pufferMs = 1000.0 * geraet->playback.internalPeriodSizeInFrames / geraet->playback.internalSampleRate;
+        s.sampleRate = static_cast<int>(dev->playback.internalSampleRate);
+        if (dev->playback.internalSampleRate > 0) {
+            s.bufferMs = 1000.0 * dev->playback.internalPeriodSizeInFrames / dev->playback.internalSampleRate;
         }
     }
     return true;
 }
 
-void Ton::beende() {
-    if (!innen_) return;
-    // 1. Erst alle Klänge abbauen
-    auto leereStimmen = [](std::vector<std::vector<std::unique_ptr<Stimme>>>& liste) {
-        for (auto& variante : liste) {
-            for (auto& stimme : variante) {
-                if (!stimme->bereit) continue;
-                ma_sound_uninit(&stimme->sound);
-                ma_audio_buffer_uninit(&stimme->puffer);
+void Audio::shutdown() {
+    if (!impl_) return;
+    // 1. Tear down all sounds first
+    auto clearVoices = [](std::vector<std::vector<std::unique_ptr<Voice>>>& list) {
+        for (auto& variant : list) {
+            for (auto& voice : variant) {
+                if (!voice->ready) continue;
+                ma_sound_uninit(&voice->sound);
+                ma_audio_buffer_uninit(&voice->buffer);
             }
         }
-        liste.clear();
+        list.clear();
     };
-    for (KlangDaten& daten : innen_->klaenge) {
-        leereStimmen(daten.stimmen);
-        leereStimmen(daten.dumpfStimmen);
+    for (SoundData& data : impl_->sounds) {
+        clearVoices(data.voices);
+        clearVoices(data.muffledVoices);
     }
     for (int i = 0; i < 3; ++i) {
-        if (innen_->umgebung[i].bereit) {
-            ma_sound_uninit(&innen_->umgebung[i].sound);
-            innen_->umgebung[i].bereit = false;
+        if (impl_->ambient[i].ready) {
+            ma_sound_uninit(&impl_->ambient[i].sound);
+            impl_->ambient[i].ready = false;
         }
     }
-    if (innen_->musik.bereit) {
-        ma_sound_uninit(&innen_->musik.sound);
-        innen_->musik.bereit = false;
+    if (impl_->music.ready) {
+        ma_sound_uninit(&impl_->music.sound);
+        impl_->music.ready = false;
     }
-    // 2. Dann alle Knoten im Graph in umgekehrter Reihenfolge
-    if (innen_->raumBereit) {
-        ma_reverb_node_uninit(&innen_->hallKnoten, nullptr);
-        if (innen_->hallMesser.bereit) ma_node_uninit(&innen_->hallMesser.basis, nullptr);
-        ma_splitter_node_uninit(&innen_->dumpfVerteiler, nullptr);
-        ma_lpf_node_uninit(&innen_->weltDumpf, nullptr);
-        ma_splitter_node_uninit(&innen_->weltKlar, nullptr);
-        innen_->raumBereit = false;
-        innen_->hallBereit = false;
+    // 2. Then uninit all graph nodes in reverse order
+    if (impl_->roomReady) {
+        ma_reverb_node_uninit(&impl_->reverbNode, nullptr);
+        if (impl_->reverbMeter.ready) ma_node_uninit(&impl_->reverbMeter.base, nullptr);
+        ma_splitter_node_uninit(&impl_->muffledSplitter, nullptr);
+        ma_lpf_node_uninit(&impl_->worldMuffled, nullptr);
+        ma_splitter_node_uninit(&impl_->worldClear, nullptr);
+        impl_->roomReady = false;
+        impl_->reverbReady = false;
     }
-    if (innen_->gesundheitBereit) {
-        ma_lpf_node_uninit(&innen_->gesundheitTiefpass, nullptr);
-        ma_splitter_node_uninit(&innen_->gesundheitVerteiler, nullptr);
-        innen_->gesundheitBereit = false;
+    if (impl_->healthReady) {
+        ma_lpf_node_uninit(&impl_->healthLpf, nullptr);
+        ma_splitter_node_uninit(&impl_->healthSplitter, nullptr);
+        impl_->healthReady = false;
     }
-    for (int g = 0; g < static_cast<int>(KlangGruppe::ANZAHL); ++g) {
-        if (innen_->gruppenMesser[g].bereit) ma_node_uninit(&innen_->gruppenMesser[g].basis, nullptr);
+    for (int g = 0; g < static_cast<int>(SoundGroup::COUNT); ++g) {
+        if (impl_->groupMeters[g].ready) ma_node_uninit(&impl_->groupMeters[g].base, nullptr);
     }
-    if (innen_->begrenzer.bereit) ma_node_uninit(&innen_->begrenzer.basis, nullptr);
-    // 3. Zuletzt die Engine und ggf. der Kontext
-    if (innen_->engineBereit) ma_engine_uninit(&innen_->engine);
-    if (innen_->contextBereit) ma_context_uninit(&innen_->context);
-    delete innen_;
-    innen_ = nullptr;
+    if (impl_->limiter.ready) ma_node_uninit(&impl_->limiter.base, nullptr);
+    // 3. Finally engine and optional context
+    if (impl_->engineReady) ma_engine_uninit(&impl_->engine);
+    if (impl_->contextReady) ma_context_uninit(&impl_->context);
+    delete impl_;
+    impl_ = nullptr;
 }
 
-bool Ton::wechsleGeraet(const std::string& geraetName, std::string* fehler) {
-    if (!innen_) return starte("assets/sounds", fehler, geraetName);
-    const std::string ordner = innen_->soundOrdner;
-    const float laut = innen_->lautstaerke;
-    const bool stumm = innen_->stumm;
-    const float g0 = innen_->gruppen[0], g1 = innen_->gruppen[1], g2 = innen_->gruppen[2], g3 = innen_->gruppen[3];
-    const float hall = innen_->hallAnteil;
-    const bool musik = innen_->musikAktiv;
-    const float u0 = innen_->umgebung[0].ziel, u1 = innen_->umgebung[1].ziel, u2 = innen_->umgebung[2].ziel;
-    if (!starte(ordner, fehler, geraetName)) return false;
-    setzeLautstaerke(laut);
-    setzeStumm(stumm);
-    setzeGruppenLautstaerken(g0, g1, g2, g3);
-    setzeHall(hall);
-    setzeUmgebung(u0, u1, u2);
-    setzeMusik(musik);
+bool Audio::switchDevice(const std::string& deviceName, std::string* error) {
+    if (!impl_) return start("assets/sounds", error, deviceName);
+    const std::string dir = impl_->soundDir;
+    const float vol = impl_->volume;
+    const bool muted = impl_->muted;
+    const float g0 = impl_->groups[0], g1 = impl_->groups[1], g2 = impl_->groups[2], g3 = impl_->groups[3];
+    const float rev = impl_->reverbAmount;
+    const bool music = impl_->musicActive;
+    const float a0 = impl_->ambient[0].target, a1 = impl_->ambient[1].target, a2 = impl_->ambient[2].target;
+    if (!start(dir, error, deviceName)) return false;
+    setVolume(vol);
+    setMuted(muted);
+    setGroupVolumes(g0, g1, g2, g3);
+    setReverb(rev);
+    setAmbient(a0, a1, a2);
+    setMusic(music);
     return true;
 }
 
-void Ton::setzeHoerer(Vec3 ort, Vec3 blick) {
-    if (!innen_) return;
-    innen_->hoererOrt = ort;
-    ma_engine_listener_set_position(&innen_->engine, 0, ort.x, ort.y, ort.z);
-    ma_engine_listener_set_direction(&innen_->engine, 0, blick.x, blick.y, blick.z);
-    ma_engine_listener_set_world_up(&innen_->engine, 0, 0.0f, 1.0f, 0.0f);
+void Audio::setListener(Vec3 pos, Vec3 look) {
+    if (!impl_) return;
+    impl_->listenerPos = pos;
+    ma_engine_listener_set_position(&impl_->engine, 0, pos.x, pos.y, pos.z);
+    ma_engine_listener_set_direction(&impl_->engine, 0, look.x, look.y, look.z);
+    ma_engine_listener_set_world_up(&impl_->engine, 0, 0.0f, 1.0f, 0.0f);
 }
 
-void Ton::setzeLautstaerke(float lautstaerke) {
-    if (!innen_) return;
-    innen_->lautstaerke = std::clamp(lautstaerke, 0.0f, 1.0f);
-    ma_engine_set_volume(&innen_->engine, innen_->stumm ? 0.0f : innen_->lautstaerke);
+void Audio::setVolume(float volume) {
+    if (!impl_) return;
+    impl_->volume = std::clamp(volume, 0.0f, 1.0f);
+    ma_engine_set_volume(&impl_->engine, impl_->muted ? 0.0f : impl_->volume);
 }
 
-void Ton::setzeStumm(bool stumm) {
-    if (!innen_) return;
-    if (innen_->stumm == stumm) return;
-    innen_->stumm = stumm;
-    ma_engine_set_volume(&innen_->engine, innen_->stumm ? 0.0f : innen_->lautstaerke);
+void Audio::setMuted(bool muted) {
+    if (!impl_) return;
+    if (impl_->muted == muted) return;
+    impl_->muted = muted;
+    ma_engine_set_volume(&impl_->engine, impl_->muted ? 0.0f : impl_->volume);
 }
 
-void Ton::setzeGruppenLautstaerken(float effekte, float treffer, float musik, float menue) {
-    if (!innen_) return;
-    innen_->gruppen[0] = std::clamp(effekte, 0.0f, 1.0f);
-    innen_->gruppen[1] = std::clamp(treffer, 0.0f, 1.0f);
-    innen_->gruppen[2] = std::clamp(musik, 0.0f, 1.0f);
-    innen_->gruppen[3] = std::clamp(menue, 0.0f, 1.0f);
-    if (!innen_->gruppenBereit) return;
-    innen_->gruppenMesser[static_cast<int>(KlangGruppe::Effekte)].zielLautstaerke.store(innen_->gruppen[0],
-                                                                                        std::memory_order_relaxed);
-    innen_->gruppenMesser[static_cast<int>(KlangGruppe::Treffer)].zielLautstaerke.store(innen_->gruppen[1],
-                                                                                        std::memory_order_relaxed);
-    innen_->gruppenMesser[static_cast<int>(KlangGruppe::Musik)].zielLautstaerke.store(innen_->gruppen[2],
-                                                                                      std::memory_order_relaxed);
-    innen_->gruppenMesser[static_cast<int>(KlangGruppe::Menue)].zielLautstaerke.store(innen_->gruppen[3],
-                                                                                      std::memory_order_relaxed);
+void Audio::setGroupVolumes(float sfx, float hits, float music, float menu) {
+    if (!impl_) return;
+    impl_->groups[0] = std::clamp(sfx, 0.0f, 1.0f);
+    impl_->groups[1] = std::clamp(hits, 0.0f, 1.0f);
+    impl_->groups[2] = std::clamp(music, 0.0f, 1.0f);
+    impl_->groups[3] = std::clamp(menu, 0.0f, 1.0f);
+    if (!impl_->groupsReady) return;
+    impl_->groupMeters[static_cast<int>(SoundGroup::Sfx)].targetVolume.store(impl_->groups[0],
+                                                                              std::memory_order_relaxed);
+    impl_->groupMeters[static_cast<int>(SoundGroup::Hits)].targetVolume.store(impl_->groups[1],
+                                                                               std::memory_order_relaxed);
+    impl_->groupMeters[static_cast<int>(SoundGroup::Music)].targetVolume.store(impl_->groups[2],
+                                                                                std::memory_order_relaxed);
+    impl_->groupMeters[static_cast<int>(SoundGroup::Menu)].targetVolume.store(impl_->groups[3],
+                                                                               std::memory_order_relaxed);
 }
 
-float serienTonhoehe(int kills) {
-    const int stufe = kills < 2 ? 0 : (kills > 6 ? 4 : kills - 2);
-    return std::pow(2.0f, 2.0f * static_cast<float>(stufe) / 12.0f);
+float streakPitch(int kills) {
+    const int tier = kills < 2 ? 0 : (kills > 6 ? 4 : kills - 2);
+    return std::pow(2.0f, 2.0f * static_cast<float>(tier) / 12.0f);
 }
 
-void Ton::setzeDaempfung(float anteil) {
-    if (!innen_ || !innen_->gesundheitBereit) return;
-    const float d = std::clamp(anteil, 0.0f, 1.0f);
-    ma_node_set_output_bus_volume(&innen_->gesundheitVerteiler, 0, 1.0f - 0.65f * d);
-    ma_node_set_output_bus_volume(&innen_->gesundheitVerteiler, 1, 0.65f * d);
+void Audio::setMuffle(float amount) {
+    if (!impl_ || !impl_->healthReady) return;
+    const float m = std::clamp(amount, 0.0f, 1.0f);
+    ma_node_set_output_bus_volume(&impl_->healthSplitter, 0, 1.0f - 0.65f * m);
+    ma_node_set_output_bus_volume(&impl_->healthSplitter, 1, 0.65f * m);
 }
 
-void Ton::setzeHall(float anteil) {
-    if (!innen_) return;
-    innen_->hallAnteil = std::clamp(anteil, 0.0f, 1.0f);
-    innen_->status.hallAnteil = innen_->hallAnteil;
-    if (!innen_->raumBereit) return;
-    ma_node_set_output_bus_volume(&innen_->weltKlar, 1, innen_->hallAnteil);
-    // Verdeckte und ferne Klänge bekommen immer mindestens einen dezenten Raum-Nachhall (außer wenn Hall komplett 0 ist).
-    const float dumpfHall = innen_->hallAnteil > 0.001f ? std::max(innen_->hallAnteil, 0.28f) : 0.0f;
-    ma_node_set_output_bus_volume(&innen_->dumpfVerteiler, 1, dumpfHall);
+void Audio::setReverb(float amount) {
+    if (!impl_) return;
+    impl_->reverbAmount = std::clamp(amount, 0.0f, 1.0f);
+    impl_->status.reverbAmount = impl_->reverbAmount;
+    if (!impl_->roomReady) return;
+    ma_node_set_output_bus_volume(&impl_->worldClear, 1, impl_->reverbAmount);
+    // Occluded and distant sounds always get subtle room reverb (unless reverb is 0).
+    const float muffleRev = impl_->reverbAmount > 0.001f ? std::max(impl_->reverbAmount, 0.28f) : 0.0f;
+    ma_node_set_output_bus_volume(&impl_->muffledSplitter, 1, muffleRev);
 }
 
-void Ton::setzeUmgebung(float wind, float industrie, float halle) {
-    if (!innen_) return;
-    innen_->umgebung[0].ziel = std::clamp(wind, 0.0f, 1.0f);
-    innen_->umgebung[1].ziel = std::clamp(industrie, 0.0f, 1.0f);
-    innen_->umgebung[2].ziel = std::clamp(halle, 0.0f, 1.0f);
+void Audio::setAmbient(float wind, float industrial, float hall) {
+    if (!impl_) return;
+    impl_->ambient[0].target = std::clamp(wind, 0.0f, 1.0f);
+    impl_->ambient[1].target = std::clamp(industrial, 0.0f, 1.0f);
+    impl_->ambient[2].target = std::clamp(hall, 0.0f, 1.0f);
 }
 
-void Ton::setzeMusik(bool aktiv) {
-    if (!innen_) return;
-    innen_->musikAktiv = aktiv;
-    innen_->musik.ziel = aktiv ? 1.0f : 0.0f;
+void Audio::setMusic(bool active) {
+    if (!impl_) return;
+    impl_->musicActive = active;
+    impl_->music.target = active ? 1.0f : 0.0f;
 }
 
-void Ton::aktualisiere(float deltaSek) {
-    if (!innen_) return;
-    const float dt = std::clamp(deltaSek, 0.0f, 0.1f);
-    // Kurzes Ducking der Welt-Effekte sanft wieder lösen, damit wichtige Töne nie untergehen.
-    if (innen_->duckRest > 0.0f) {
-        innen_->duckRest = std::max(0.0f, innen_->duckRest - dt);
-        const float duck = innen_->duckRest > 0.0f ? 0.78f : 1.0f;
-        innen_->gruppenMesser[static_cast<int>(KlangGruppe::Effekte)].duckFaktor.store(duck, std::memory_order_relaxed);
+void Audio::update(float deltaSec) {
+    if (!impl_) return;
+    const float dt = std::clamp(deltaSec, 0.0f, 0.1f);
+    // Smoothly release brief Sfx ducking so important sounds stay audible.
+    if (impl_->duckRem > 0.0f) {
+        impl_->duckRem = std::max(0.0f, impl_->duckRem - dt);
+        const float duck = impl_->duckRem > 0.0f ? 0.78f : 1.0f;
+        impl_->groupMeters[static_cast<int>(SoundGroup::Sfx)].duckFactor.store(duck, std::memory_order_relaxed);
     }
-    // Umgebungs-Loops weich überblenden (nie Stille, aber kein hartes Umschalten zwischen Zonen).
+    // Crossfade ambient loops smoothly (never silence, no hard cuts between zones).
     for (int i = 0; i < 3; ++i) {
-        Innen::DauerStrom& st = innen_->umgebung[i];
-        if (!st.bereit) continue;
-        st.pegel += (st.ziel - st.pegel) * std::min(1.0f, dt * 2.5f);
-        if (st.ziel > 0.002f && !st.laeuft) {
+        Impl::LoopStream& st = impl_->ambient[i];
+        if (!st.ready) continue;
+        st.level += (st.target - st.level) * std::min(1.0f, dt * 2.5f);
+        if (st.target > 0.002f && !st.playing) {
             ma_sound_start(&st.sound);
-            st.laeuft = true;
+            st.playing = true;
         }
-        if (st.laeuft) {
-            ma_sound_set_volume(&st.sound, st.pegel * st.basisLautstaerke);
-            if (st.ziel <= 0.002f && st.pegel < 0.003f) {
-                st.pegel = 0.0f;
+        if (st.playing) {
+            ma_sound_set_volume(&st.sound, st.level * st.baseVolume);
+            if (st.target <= 0.002f && st.level < 0.003f) {
+                st.level = 0.0f;
                 ma_sound_set_volume(&st.sound, 0.0f);
                 ma_sound_stop(&st.sound);
-                st.laeuft = false;
+                st.playing = false;
             }
         }
     }
-    // Menü-/Werkbank-Musik weich ein- und ausblenden (im Gefecht immer aus).
-    if (innen_->musik.bereit) {
-        Innen::DauerStrom& st = innen_->musik;
-        const float rate = st.ziel > st.pegel ? 1.8f : 2.8f;
-        st.pegel += (st.ziel - st.pegel) * std::min(1.0f, dt * rate);
-        if (st.ziel > 0.002f && !st.laeuft) {
+    // Fade menu/workbench music in and out smoothly (always off in combat).
+    if (impl_->music.ready) {
+        Impl::LoopStream& st = impl_->music;
+        const float rate = st.target > st.level ? 1.8f : 2.8f;
+        st.level += (st.target - st.level) * std::min(1.0f, dt * rate);
+        if (st.target > 0.002f && !st.playing) {
             ma_sound_start(&st.sound);
-            st.laeuft = true;
+            st.playing = true;
         }
-        if (st.laeuft) {
-            ma_sound_set_volume(&st.sound, st.pegel * st.basisLautstaerke);
-            if (st.ziel <= 0.002f && st.pegel < 0.003f) {
-                st.pegel = 0.0f;
+        if (st.playing) {
+            ma_sound_set_volume(&st.sound, st.level * st.baseVolume);
+            if (st.target <= 0.002f && st.level < 0.003f) {
+                st.level = 0.0f;
                 ma_sound_set_volume(&st.sound, 0.0f);
                 ma_sound_stop(&st.sound);
-                st.laeuft = false;
+                st.playing = false;
             }
         }
     }
-    // Live-Pegel für die Klangprobe sanft abfallen lassen.
-    const float alt = innen_->begrenzer.aktuellerPegel.load(std::memory_order_relaxed);
-    innen_->begrenzer.aktuellerPegel.store(alt * std::exp(-dt * 6.0f), std::memory_order_relaxed);
+    // Smoothly decay live output level for sound test.
+    const float old = impl_->limiter.currentLevel.load(std::memory_order_relaxed);
+    impl_->limiter.currentLevel.store(old * std::exp(-dt * 6.0f), std::memory_order_relaxed);
 }
 
-void Ton::zuruecksetzeMessung() {
-    if (!innen_) return;
-    innen_->begrenzer.zuruecksetzen();
-    innen_->hallMesser.zuruecksetzen();
-    for (int g = 0; g < static_cast<int>(KlangGruppe::ANZAHL); ++g) innen_->gruppenMesser[g].zuruecksetzen();
-    innen_->status.klaengeVerdeckt = 0;
-    innen_->status.klaengeFern = 0;
+void Audio::resetMeters() {
+    if (!impl_) return;
+    impl_->limiter.reset();
+    impl_->reverbMeter.reset();
+    for (int g = 0; g < static_cast<int>(SoundGroup::COUNT); ++g) impl_->groupMeters[g].reset();
+    impl_->status.soundsOccluded = 0;
+    impl_->status.soundsDistant = 0;
 }
 
-void Ton::spiele(Klang klang, const Vec3* ort, float lautstaerke, float tonhoehe, float verzoegerung, bool verdeckt) {
-    if (!innen_) return;
-    const int k = static_cast<int>(klang);
-    KlangDaten& daten = innen_->klaenge[k];
-    if (daten.stimmen.empty()) return;
+void Audio::play(SoundId sound, const Vec3* pos, float volume, float pitch, float delay, bool occluded) {
+    if (!impl_) return;
+    const int k = static_cast<int>(sound);
+    SoundData& data = impl_->sounds[k];
+    if (data.voices.empty()) return;
 
-    if (istHohePrioritaet(klang)) {
-        const bool starkDucken = klang == Klang::Kill || klang == Klang::KopfschussKill || klang == Klang::PanzerungBruch;
-        innen_->duckRest = starkDucken ? 0.26f : 0.20f;
-        const float duck = starkDucken ? 0.68f : 0.78f;
-        innen_->gruppenMesser[static_cast<int>(KlangGruppe::Effekte)].duckFaktor.store(duck, std::memory_order_relaxed);
+    if (isHighPriority(sound)) {
+        const bool strongDuck = sound == SoundId::Kill || sound == SoundId::HeadshotKill || sound == SoundId::ArmorBreak;
+        impl_->duckRem = strongDuck ? 0.26f : 0.20f;
+        const float duck = strongDuck ? 0.68f : 0.78f;
+        impl_->groupMeters[static_cast<int>(SoundGroup::Sfx)].duckFactor.store(duck, std::memory_order_relaxed);
     }
 
-    const float abstand = ort ? laenge(*ort - innen_->hoererOrt) : 0.0f;
-    const bool fern = ort && abstand > FERN_ABSTAND;
-    const bool nutzeDumpf = ort && (verdeckt || fern) && !daten.dumpfStimmen.empty();
-    if (verdeckt && ort) ++innen_->status.klaengeVerdeckt;
-    if (fern) ++innen_->status.klaengeFern;
+    const float dist = pos ? length(*pos - impl_->listenerPos) : 0.0f;
+    const bool distant = pos && dist > DISTANT_RANGE;
+    const bool useMuffled = pos && (occluded || distant) && !data.muffledVoices.empty();
+    if (occluded && pos) ++impl_->status.soundsOccluded;
+    if (distant) ++impl_->status.soundsDistant;
 
-    const std::size_t v = daten.naechsteVariante++ % daten.stimmen.size();
-    auto& pool = nutzeDumpf ? daten.dumpfStimmen[v] : daten.stimmen[v];
+    const std::size_t v = data.nextVariant++ % data.voices.size();
+    auto& pool = useMuffled ? data.muffledVoices[v] : data.voices[v];
     if (pool.empty()) return;
-    auto& zeiger = nutzeDumpf ? daten.naechsteDumpfStimme[v] : daten.naechsteStimme[v];
-    const std::size_t n = zeiger++ % pool.size();
-    Stimme& stimme = *pool[n];
+    auto& cursor = useMuffled ? data.nextMuffledVoice[v] : data.nextVoice[v];
+    const std::size_t n = cursor++ % pool.size();
+    Voice& voice = *pool[n];
 
-    if (klang == Klang::Testton && stimme.testtonLief && ma_sound_at_end(&stimme.sound)) ++innen_->status.toeneZuEnde;
-    ma_sound_stop(&stimme.sound);
-    ma_sound_seek_to_pcm_frame(&stimme.sound, 0);
-    // Hinter einer Wand leiser (56 %); in der Ferne übernimmt zusätzlich der 3D-Abfall.
-    const float verdecktFaktor = (verdeckt && ort) ? 0.56f : 1.0f;
-    ma_sound_set_volume(&stimme.sound, PLAENE[k].lautstaerke * lautstaerke * verdecktFaktor);
-    ma_sound_set_pitch(&stimme.sound, tonhoehe);
-    if (ort) {
-        ma_sound_set_spatialization_enabled(&stimme.sound, MA_TRUE);
-        ma_sound_set_position(&stimme.sound, ort->x, ort->y, ort->z);
+    if (sound == SoundId::TestTone && voice.testToneRan && ma_sound_at_end(&voice.sound)) ++impl_->status.tonesFinished;
+    ma_sound_stop(&voice.sound);
+    ma_sound_seek_to_pcm_frame(&voice.sound, 0);
+    // Quieter behind a wall (56%); at distance, 3D attenuation handles the rest.
+    const float occludedFactor = (occluded && pos) ? 0.56f : 1.0f;
+    ma_sound_set_volume(&voice.sound, PLANS[k].volume * volume * occludedFactor);
+    ma_sound_set_pitch(&voice.sound, pitch);
+    if (pos) {
+        ma_sound_set_spatialization_enabled(&voice.sound, MA_TRUE);
+        ma_sound_set_position(&voice.sound, pos->x, pos->y, pos->z);
     } else {
-        ma_sound_set_spatialization_enabled(&stimme.sound, MA_FALSE);
+        ma_sound_set_spatialization_enabled(&voice.sound, MA_FALSE);
     }
-    const ma_uint64 jetzt = ma_engine_get_time_in_pcm_frames(&innen_->engine);
-    const ma_uint64 start = jetzt + static_cast<ma_uint64>((verzoegerung > 0.0f ? verzoegerung : 0.0f) * RATE);
-    ma_sound_set_start_time_in_pcm_frames(&stimme.sound, start);
-    ma_sound_set_stop_time_in_pcm_frames(&stimme.sound, ~static_cast<ma_uint64>(0));
-    if (ma_sound_start(&stimme.sound) == MA_SUCCESS) {
-        ++innen_->status.klaengeGestartet;
-        if (klang == Klang::Testton) {
-            stimme.testtonLief = true;
-            ++innen_->status.toeneGestartet;
+    const ma_uint64 now = ma_engine_get_time_in_pcm_frames(&impl_->engine);
+    const ma_uint64 startFrame = now + static_cast<ma_uint64>((delay > 0.0f ? delay : 0.0f) * RATE);
+    ma_sound_set_start_time_in_pcm_frames(&voice.sound, startFrame);
+    ma_sound_set_stop_time_in_pcm_frames(&voice.sound, ~static_cast<ma_uint64>(0));
+    if (ma_sound_start(&voice.sound) == MA_SUCCESS) {
+        ++impl_->status.soundsStarted;
+        if (sound == SoundId::TestTone) {
+            voice.testToneRan = true;
+            ++impl_->status.tonesStarted;
         }
     }
 }
 
-int Ton::schreibeErzeugteKlaenge(const std::string& ordner) {
-    // 16 Bit, ein Kanal, 48 kHz (schreibt die 10 erzeugten Referenz-Töne aus M5a, Schritt 6).
-    auto schreibe = [&](const std::string& name, const Aufnahme& a, double tonhoehe) {
-        if (a.daten.empty()) return 0;
-        std::vector<short> werte;
-        const double laenge = static_cast<double>(a.daten.size()) / tonhoehe;
-        for (std::size_t i = 0; i < static_cast<std::size_t>(laenge); ++i) {
-            const double q = static_cast<double>(i) * tonhoehe;
+int Audio::writeGeneratedSounds(const std::string& dir) {
+    // 16-bit mono, 48 kHz (writes the 10 legacy reference tones).
+    auto writeWav = [&](const std::string& name, const SoundBuffer& buf, double pitch) {
+        if (buf.data.empty()) return 0;
+        std::vector<short> samples;
+        const double len = static_cast<double>(buf.data.size()) / pitch;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(len); ++i) {
+            const double q = static_cast<double>(i) * pitch;
             const std::size_t j = static_cast<std::size_t>(q);
             const double f = q - static_cast<double>(j);
-            const double x0 = a.daten[std::min(j, a.daten.size() - 1)], x1 = a.daten[std::min(j + 1, a.daten.size() - 1)];
+            const double x0 = buf.data[std::min(j, buf.data.size() - 1)], x1 = buf.data[std::min(j + 1, buf.data.size() - 1)];
             const double x = std::clamp(x0 + (x1 - x0) * f, -1.0, 1.0);
-            werte.push_back(static_cast<short>(std::lround(x * 32767.0)));
+            samples.push_back(static_cast<short>(std::lround(x * 32767.0)));
         }
-        std::FILE* datei = std::fopen((ordner + "/" + name + ".wav").c_str(), "wb");
-        if (!datei) return 0;
-        const std::uint32_t daten = static_cast<std::uint32_t>(werte.size() * 2), rate = RATE, bytes = RATE * 2;
-        const std::uint32_t riff = 36 + daten, fmt = 16;
-        const std::uint16_t pcm = 1, kanaele = 1, block = 2, bits = 16;
-        std::fwrite("RIFF", 1, 4, datei);
-        std::fwrite(&riff, 4, 1, datei);
-        std::fwrite("WAVEfmt ", 1, 8, datei);
-        std::fwrite(&fmt, 4, 1, datei);
-        std::fwrite(&pcm, 2, 1, datei);
-        std::fwrite(&kanaele, 2, 1, datei);
-        std::fwrite(&rate, 4, 1, datei);
-        std::fwrite(&bytes, 4, 1, datei);
-        std::fwrite(&block, 2, 1, datei);
-        std::fwrite(&bits, 2, 1, datei);
-        std::fwrite("data", 1, 4, datei);
-        std::fwrite(&daten, 4, 1, datei);
-        std::fwrite(werte.data(), 2, werte.size(), datei);
-        std::fclose(datei);
+        std::FILE* file = std::fopen((dir + "/" + name + ".wav").c_str(), "wb");
+        if (!file) return 0;
+        const std::uint32_t dataBytes = static_cast<std::uint32_t>(samples.size() * 2), rate = RATE, byteRate = RATE * 2;
+        const std::uint32_t riff = 36 + dataBytes, fmt = 16;
+        const std::uint16_t pcm = 1, ch = 1, block = 2, bits = 16;
+        std::fwrite("RIFF", 1, 4, file);
+        std::fwrite(&riff, 4, 1, file);
+        std::fwrite("WAVEfmt ", 1, 8, file);
+        std::fwrite(&fmt, 4, 1, file);
+        std::fwrite(&pcm, 2, 1, file);
+        std::fwrite(&ch, 2, 1, file);
+        std::fwrite(&rate, 4, 1, file);
+        std::fwrite(&byteRate, 4, 1, file);
+        std::fwrite(&block, 2, 1, file);
+        std::fwrite(&bits, 2, 1, file);
+        std::fwrite("data", 1, 4, file);
+        std::fwrite(&dataBytes, 4, 1, file);
+        std::fwrite(samples.data(), 2, samples.size(), file);
+        std::fclose(file);
         return 1;
     };
-    int anzahl = 0;
-    anzahl += schreibe("kill", erzeugeKlang(Klang::AltKill), 1.0);
-    anzahl += schreibe("kopfschuss_treffer", erzeugeKlang(Klang::AltKopfschuss), 1.0);
-    anzahl += schreibe("kopfschuss_kill", erzeugeKlang(Klang::AltKopfschussKill), 1.0);
+    int count = 0;
+    count += writeWav("kill", generateSound(SoundId::LegacyKill), 1.0);
+    count += writeWav("kopfschuss_treffer", generateSound(SoundId::LegacyHeadshot), 1.0);
+    count += writeWav("kopfschuss_kill", generateSound(SoundId::LegacyHeadshotKill), 1.0);
     for (int kills = 2; kills <= 6; ++kills) {
-        anzahl += schreibe("streak_" + std::to_string(kills), erzeugeKlang(Klang::AltSerie), serienTonhoehe(kills));
+        count += writeWav("streak_" + std::to_string(kills), generateSound(SoundId::LegacyStreak), streakPitch(kills));
     }
-    anzahl += schreibe("medal", erzeugeKlang(Klang::AltMedaille), 1.0);
-    anzahl += schreibe("herzschlag", erzeugeKlang(Klang::AltHerzschlag), 1.0);
-    return anzahl;
+    count += writeWav("medal", generateSound(SoundId::LegacyMedal), 1.0);
+    count += writeWav("herzschlag", generateSound(SoundId::LegacyHeartbeat), 1.0);
+    return count;
 }
 
-TonStatus Ton::status() {
-    if (!innen_) return TonStatus{};
-    for (auto& variante : innen_->klaenge[static_cast<int>(Klang::Testton)].stimmen) {
-        for (auto& stimme : variante) {
-            if (stimme->testtonLief && ma_sound_at_end(&stimme->sound)) {
-                stimme->testtonLief = false;
-                ++innen_->status.toeneZuEnde;
+AudioStatus Audio::status() {
+    if (!impl_) return AudioStatus{};
+    for (auto& variant : impl_->sounds[static_cast<int>(SoundId::TestTone)].voices) {
+        for (auto& voice : variant) {
+            if (voice->testToneRan && ma_sound_at_end(&voice->sound)) {
+                voice->testToneRan = false;
+                ++impl_->status.tonesFinished;
             }
         }
     }
-    innen_->status.hallAnteil = innen_->hallAnteil;
-    innen_->status.hallRmsDb = innen_->hallMesser.rmsDb();
-    innen_->status.spitzeVorBegrenzer = innen_->begrenzer.spitzeVor.load(std::memory_order_relaxed);
-    innen_->status.spitzeNachBegrenzer = innen_->begrenzer.spitzeNach.load(std::memory_order_relaxed);
-    innen_->status.aktuellerPegel = innen_->begrenzer.aktuellerPegel.load(std::memory_order_relaxed);
-    innen_->status.begrenzerEingriffe = innen_->begrenzer.eingriffe.load(std::memory_order_relaxed);
-    for (int g = 0; g < static_cast<int>(KlangGruppe::ANZAHL); ++g) {
-        innen_->status.gruppenRmsDb[g] = innen_->gruppenMesser[g].rmsDb();
+    impl_->status.reverbAmount = impl_->reverbAmount;
+    impl_->status.reverbRmsDb = impl_->reverbMeter.rmsDb();
+    impl_->status.peakPreLimiter = impl_->limiter.peakPre.load(std::memory_order_relaxed);
+    impl_->status.peakPostLimiter = impl_->limiter.peakPost.load(std::memory_order_relaxed);
+    impl_->status.currentLevel = impl_->limiter.currentLevel.load(std::memory_order_relaxed);
+    impl_->status.limiterEngagements = impl_->limiter.engagements.load(std::memory_order_relaxed);
+    for (int g = 0; g < static_cast<int>(SoundGroup::COUNT); ++g) {
+        impl_->status.groupRmsDb[g] = impl_->groupMeters[g].rmsDb();
     }
-    innen_->status.umgebungBereit = innen_->umgebungBereit;
-    innen_->status.musikBereit = innen_->musikBereit;
-    for (int i = 0; i < 3; ++i) innen_->status.umgebungPegel[i] = innen_->umgebung[i].pegel;
-    innen_->status.musikAktiv = innen_->musikAktiv;
-    return innen_->status;
+    impl_->status.ambientReady = impl_->ambientReady;
+    impl_->status.musicReady = impl_->musicReady;
+    for (int i = 0; i < 3; ++i) impl_->status.ambientLevels[i] = impl_->ambient[i].level;
+    impl_->status.musicActive = impl_->musicActive;
+    return impl_->status;
 }
 
 } // namespace milly

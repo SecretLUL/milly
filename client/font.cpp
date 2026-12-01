@@ -7,51 +7,51 @@ namespace milly {
 
 namespace {
 
-const SchriftFamilie FAMILIEN[SCHRIFT_ANZAHL] = {
-    // A: sachlich-industriell (an Straßen- und Werksschilder angelehnt), schmal, sehr gut lesbar.
+const FontFamily FAMILIES[FONT_COUNT] = {
+    // A: clean industrial (inspired by street and factory signs), narrow, very legible.
     {"Barlow Semi Condensed", "BarlowSemiCondensed-Medium.ttf", "BarlowSemiCondensed-SemiBold.ttf", 1.04f},
-    // B: technisch-kantig mit offenen Ecken, schmal und leicht.
+    // B: technical-angular with open corners, narrow and light.
     {"Rajdhani", "Rajdhani-Medium.ttf", "Rajdhani-Bold.ttf", 1.12f},
-    // C: breit und eckig mit abgeschrägten Ecken, wirkt am meisten nach „Militär-Technik“.
+    // C: wide and angular with chamfered corners, strongest "military-tech" look.
     {"Chakra Petch", "ChakraPetch-Medium.ttf", "ChakraPetch-SemiBold.ttf", 0.98f},
 };
 
-const char* const ORDNER = "assets/fonts/";
+const char* const DIR = "assets/fonts/";
 
-bool gibtEs(const std::string& pfad) {
-    std::error_code fehler;
-    return std::filesystem::is_regular_file(pfad, fehler);
+bool fileExists(const std::string& path) {
+    std::error_code err;
+    return std::filesystem::is_regular_file(path, err);
 }
 
 } // namespace
 
-const SchriftFamilie& schriftFamilie(int kandidat) {
-    return FAMILIEN[std::clamp(kandidat, 0, SCHRIFT_ANZAHL - 1)];
+const FontFamily& fontFamily(int candidate) {
+    return FAMILIES[std::clamp(candidate, 0, FONT_COUNT - 1)];
 }
 
-bool schriftMitgeliefert(int kandidat, bool fett) {
-    const SchriftFamilie& f = schriftFamilie(kandidat);
-    return gibtEs(std::string(ORDNER) + (fett ? f.fett : f.normal));
+bool isBundledFont(int candidate, bool bold) {
+    const FontFamily& f = fontFamily(candidate);
+    return fileExists(std::string(DIR) + (bold ? f.bold : f.regular));
 }
 
-std::string schriftDatei(int kandidat, bool fett) {
-    const SchriftFamilie& f = schriftFamilie(kandidat);
-    const std::string eigene = std::string(ORDNER) + (fett ? f.fett : f.normal);
-    if (gibtEs(eigene)) return eigene;
+std::string fontFile(int candidate, bool bold) {
+    const FontFamily& f = fontFamily(candidate);
+    const std::string bundled = std::string(DIR) + (bold ? f.bold : f.regular);
+    if (fileExists(bundled)) return bundled;
 #ifdef _WIN32
-    const std::string ersatz = fett ? "C:/Windows/Fonts/segoeuib.ttf" : "C:/Windows/Fonts/segoeui.ttf";
-    if (gibtEs(ersatz)) return ersatz;
+    const std::string fallback = bold ? "C:/Windows/Fonts/segoeuib.ttf" : "C:/Windows/Fonts/segoeui.ttf";
+    if (fileExists(fallback)) return fallback;
 #else
-    const char* const linuxKandidaten[] = {
-        fett ? "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    const char* const linuxCandidates[] = {
+        bold ? "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
              : "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        fett ? "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+        bold ? "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
              : "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        fett ? "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
+        bold ? "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
              : "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
     };
-    for (const char* pfad : linuxKandidaten) {
-        if (gibtEs(pfad)) return pfad;
+    for (const char* path : linuxCandidates) {
+        if (fileExists(path)) return path;
     }
 #endif
     return {};

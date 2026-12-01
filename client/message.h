@@ -1,44 +1,46 @@
-// Meldungen an den Spieler und Absturzbericht (M5d, Schritt 17.3).
+// Player-facing error messages and crash reporting.
 //
-// Es gibt zwei Programme aus denselben Quellen: `milly.exe` (mit Konsole, für Tests und Werkzeuge) und `Milly.exe`
-// (ohne Konsole, die Startdatei des Spielers). Eine Fehlermeldung steht immer in der Konsole; nur `Milly.exe` zeigt
-// sie zusätzlich als Fenster. So bleibt kein automatischer Test an einem Fenster hängen, das niemand wegklickt.
+// Two executables are built from the same sources: `milly.exe` (with console, for tests and tools)
+// and `Milly.exe` (windowed, the player launcher). An error message is always printed to the console;
+// only `Milly.exe` additionally shows a message box. This prevents automated tests from hanging on
+// a modal dialog.
 #pragma once
 
+#include <cstddef>
 #include <string>
 
 namespace milly {
 
-// Von `Milly.exe` beim Start gesetzt: Meldungen erscheinen als Fenster.
-void setzeFensterProgramm(bool an);
-bool istFensterProgramm();
+// Set by `Milly.exe` on startup: messages are shown as a dialog window.
+void setWindowedApp(bool on);
+bool isWindowedApp();
 
-// Das Spielfenster (raylib: GetWindowHandle). Vor einer Meldung wird es verkleinert, damit die Meldung nicht hinter
-// einem Vollbild-Fenster liegt. nullptr = es gibt (noch) kein Fenster.
-void setzeMeldungsFenster(void* fenster);
-// Stellt unter Windows sicher, dass das Fenster nicht als „immer im Vordergrund“ (WS_EX_TOPMOST) kleben bleibt,
-// damit Alt+Tab im randlosen Fenster und im Fenstermodus andere Fenster sauber nach vorn lässt.
-void entferneImmerImVordergrund(void* fenster);
+// The game window (raylib: GetWindowHandle). Minimized before a message box so the dialog is not
+// hidden behind a fullscreen window. nullptr = no window exists (yet).
+void setMessageWindow(void* window);
+// Ensures on Windows that the window does not stay stuck as "always on top" (WS_EX_TOPMOST),
+// so Alt+Tab in borderless/windowed mode cleanly brings other windows to the front.
+void clearAlwaysOnTop(void* window);
 
-// Fehler, nach dem das Spiel nicht weitermachen kann: Text in die Konsole, in `Milly.exe` zusätzlich als Fenster.
-// Der Text ist UTF-8 und darf mehrere Zeilen haben.
-void meldeFehler(const std::string& text);
-// Wie meldeFehler, mit printf-Format.
-void meldeFehlerF(const char* format, ...);
+// Fatal error after which the game cannot continue: printed to console, and in `Milly.exe` also shown
+// as a dialog. Text is UTF-8 and may contain multiple lines.
+void reportError(const std::string& text);
+// Same as reportError, with printf formatting.
+void reportErrorF(const char* format, ...);
 
-// Absturzbericht: Stürzt das Programm ab, schreibt es `absturz_<Datum>_<Uhrzeit>.txt` (was, wo, die letzten Zeilen
-// des Protokolls) und eine `.dmp`-Datei für die Fehlersuche in diesen Ordner. `Milly.exe` zeigt danach ein Fenster
-// mit dem Pfad. Unter AddressSanitizer bleibt der Bericht aus (das Werkzeug meldet Abstürze selbst).
-void richteAbsturzberichtEin(const std::string& ordner);
-// Eine Zeile des Protokolls für den Absturzbericht merken (die letzten etwa 48.000 Zeichen bleiben).
-void absturzNotiz(const char* zeile);
-// Eine Zeile, die ganz oben im Bericht steht (z. B. die Version). Höchstens 200 Zeichen.
-void absturzKopfzeile(const char* zeile);
-// Für den Test: absichtlich abstürzen (Schreiben an Adresse 0).
-[[noreturn]] void stuerzeAbsichtlichAb();
+// Crash report: on crash, writes `crash_<date>_<time>.txt` (what, where, recent log lines) and
+// a `.dmp` file for debugging into this directory. `Milly.exe` then shows a dialog with the path.
+// Under AddressSanitizer the handler is skipped (ASan reports crashes itself).
+void initCrashReport(const std::string& dir);
+// Record a log line for the crash report (keeps roughly the last 48,000 characters).
+void crashNote(const char* line);
+// A header line placed at the very top of the crash report (e.g. version). Max 200 characters.
+void crashHeader(const char* line);
+// For testing: intentionally crash (write to address 0).
+[[noreturn]] void triggerIntentionalCrash();
 
-// Hilfen für den Freeze-Wächter (client/diagnostics_win.cpp):
-bool istAbsturzBerichtAktiv();
-std::size_t kopiereAbsturzNotizen(char* ziel, std::size_t groesse);
+// Helpers for the freeze watchdog (client/diagnostics_win.cpp):
+bool isCrashReportActive();
+std::size_t copyCrashNotes(char* dest, std::size_t size);
 
 } // namespace milly

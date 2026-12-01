@@ -1,10 +1,10 @@
-// Effekte: Juggernaut und Phase-1-Bosse (Pyromane, Phantom, Techniker mit Sentry und Drohne, EMP-Granate).
+// Effects: Juggernaut and Phase-1 bosses (Pyro, Phantom, Technician with sentry and drone, EMP grenade).
 #include "client/effects.h"
 
-#include "client/effects_internal.h"
-#include "client/settings.h"
 #include "client/color.h"
+#include "client/effects_internal.h"
 #include "client/scene_frame.h"
+#include "client/settings.h"
 #include "core/event.h"
 #include "core/figures.h"
 #include "core/tick.h"
@@ -15,388 +15,388 @@
 
 namespace milly {
 
-using namespace effekte_intern;
+using namespace effects_internal;
 
-void Effekte::bossEreignis(const Welt& welt, const Ereignis& e, double zeit, bool fremderSpieler) {
-    switch (e.art) {
-    case EreignisArt::PyroFlamme: {
-        // Flammenwerfer-Strahl (Pyromane-Boss & Spieler-M2-Flammenwerfer): strömende weiche Feuerwolken + Funken + Licht.
-        const bool istSpielerFlamme = e.wert == static_cast<int>(WaffenKlasse::Flammenwerfer);
-        const Vec3 dir = laenge(e.richtung) > 1.0e-3f ? normiert(e.richtung) : Vec3{0.0f, 0.0f, 1.0f};
-        const float weite = std::clamp(e.staerke, 3.0f, 16.0f);
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = 0.14f;
-        bl.ort = e.ort + dir * (istSpielerFlamme ? 2.0f : 1.6f);
-        bl.farbe[0] = 1.0f;
-        bl.farbe[1] = 0.46f;
-        bl.farbe[2] = 0.10f;
-        bl.staerke = 3.2f;
-        bl.radius = 9.5f;
-        lichter_.push_back(bl);
-        const int wolken = istSpielerFlamme ? 3 : 4;
-        for (int k = 0; k < wolken; ++k) {
-            Schwaden& f = neuesFeuer(zeit + 0.012 * static_cast<double>(k));
-            f.dauer = bereich(0.24f, 0.44f);
-            f.ort = e.ort + dir * ((istSpielerFlamme ? 0.40f : 0.25f) + 0.35f * static_cast<float>(k));
-            f.tempo = normiert(dir + zufallsRichtung() * (istSpielerFlamme ? 0.16f : 0.20f)) *
-                      (weite * bereich(1.45f, 2.05f));
-            f.bremse = 2.6f;
-            f.auftrieb = 1.6f;
-            f.r0 = istSpielerFlamme ? 0.12f : 0.16f;
-            f.r1 = bereich(0.50f, 0.80f);
-            f.wachsen = 1.8f;
-            linearAus(0xFFE064, f.farbe0);
-            linearAus(0xC8280A, f.farbe1);
-            f.farbWechsel = 0.65f;
-            f.deckung = 2.1f;
-            f.leuchten0 = 1.0f;
-            f.leuchten1 = 0.7f;
-            f.aufhellen = 0.55f;
-            f.rauschen = 0.78f;
-            f.einblenden = 0.05f;
-            f.ausblenden = 0.55f;
-            f.dreh = bereich(0.0f, 6.28f);
+void Effects::processBossEvent(const World& world, const Event& e, double time, bool remotePlayer) {
+    switch (e.kind) {
+    case EventKind::PyroFlame: {
+        // Flamethrower jet (Pyro boss & player M2 flamethrower): streaming soft fire clouds + sparks + light.
+        const bool isPlayerFlame = e.value == static_cast<int>(WeaponClass::Flamethrower);
+        const Vec3 dir = length(e.direction) > 1.0e-3f ? normalized(e.direction) : Vec3{0.0f, 0.0f, 1.0f};
+        const float range = std::clamp(e.strength, 3.0f, 16.0f);
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = 0.14f;
+        fl.pos = e.pos + dir * (isPlayerFlame ? 2.0f : 1.6f);
+        fl.color[0] = 1.0f;
+        fl.color[1] = 0.46f;
+        fl.color[2] = 0.10f;
+        fl.strength = 3.2f;
+        fl.radius = 9.5f;
+        lights_.push_back(fl);
+        const int clouds = isPlayerFlame ? 3 : 4;
+        for (int k = 0; k < clouds; ++k) {
+            Plume& f = newFire(time + 0.012 * static_cast<double>(k));
+            f.duration = randRange(0.24f, 0.44f);
+            f.pos = e.pos + dir * ((isPlayerFlame ? 0.40f : 0.25f) + 0.35f * static_cast<float>(k));
+            f.vel = normalized(dir + randDir() * (isPlayerFlame ? 0.16f : 0.20f)) *
+                    (range * randRange(1.45f, 2.05f));
+            f.drag = 2.6f;
+            f.buoyancy = 1.6f;
+            f.r0 = isPlayerFlame ? 0.12f : 0.16f;
+            f.r1 = randRange(0.50f, 0.80f);
+            f.growth = 1.8f;
+            linearFrom(0xFFE064, f.color0);
+            linearFrom(0xC8280A, f.color1);
+            f.colorShift = 0.65f;
+            f.density = 2.1f;
+            f.emissive0 = 1.0f;
+            f.emissive1 = 0.7f;
+            f.additive = 0.55f;
+            f.noise = 0.78f;
+            f.fadeIn = 0.05f;
+            f.fadeOut = 0.55f;
+            f.spin = randRange(0.0f, 6.28f);
         }
         for (int k = 0; k < 4; ++k) {
-            Teilchen& funke = teilchen_.emplace_back();
-            funke.start = zeit;
-            funke.dauer = bereich(0.24f, 0.52f);
-            funke.ort = e.ort + dir * 0.3f;
-            funke.tempo = normiert(dir + zufallsRichtung() * 0.32f) * bereich(7.0f, 14.0f);
-            funke.bremse = 1.8f;
-            funke.schwere = 1.8f;
-            funke.form = {0.010f, 0.010f, 0.048f};
-            funke.art = InstanzArt::Leuchtend;
-            funke.verlauf = 2;
-            linearAus(zufall() < 0.5f ? 0xFFE27Au : 0xFF6618u, funke.farbe);
+            Particle& spark = particles_.emplace_back();
+            spark.start = time;
+            spark.duration = randRange(0.24f, 0.52f);
+            spark.pos = e.pos + dir * 0.3f;
+            spark.vel = normalized(dir + randDir() * 0.32f) * randRange(7.0f, 14.0f);
+            spark.drag = 1.8f;
+            spark.gravity = 1.8f;
+            spark.shape = {0.010f, 0.010f, 0.048f};
+            spark.kind = InstanceKind::Emissive;
+            spark.style = 2;
+            linearFrom(rand01() < 0.5f ? 0xFFE27Au : 0xFF6618u, spark.color);
         }
         break;
     }
-    case EreignisArt::PyroTankExplosion: {
-        // Massive Kraftstofftank-Detonation: große Feuerball-Explosion + Napalm-Stichflamme + orange-rote Trümmer!
-        const float rad = std::clamp(e.staerke > 0.5f ? e.staerke : 6.5f, 4.0f, 12.0f);
-        explosion(welt, e.ort, rad, EXPLOSION_PYRO_TANK, zeit);
+    case EventKind::PyroTankExplosion: {
+        // Massive fuel tank detonation: large fireball explosion + napalm jet + orange-red debris.
+        const float rad = std::clamp(e.strength > 0.5f ? e.strength : 6.5f, 4.0f, 12.0f);
+        spawnExplosion(world, e.pos, rad, EXPLOSION_PYRO_TANK, time);
         break;
     }
-    case EreignisArt::GegnerDmr: {
-        // Phantom: Legacy/ungenutzt
+    case EventKind::EnemyDmr: {
+        // Phantom: legacy/unused
         break;
     }
-    case EreignisArt::PhantomShurikenWurf: {
-        // Kurzer metallisch-türkiser Handgelenks-Funkenblitz beim 3er-Shuriken-Wurf
-        const Vec3 dir = laenge(e.richtung) > 1.0e-3f ? normiert(e.richtung) : Vec3{0.0f, 0.0f, 1.0f};
+    case EventKind::PhantomShurikenThrow: {
+        // Brief metallic-cyan wrist spark flash on 3-round shuriken burst
+        const Vec3 dir = length(e.direction) > 1.0e-3f ? normalized(e.direction) : Vec3{0.0f, 0.0f, 1.0f};
         for (int k = 0; k < 6; ++k) {
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = zeit + static_cast<double>(k) * 0.008;
-            t.dauer = bereich(0.10f, 0.22f);
-            t.ort = e.ort;
-            t.tempo = normiert(dir + zufallsRichtung() * 0.55f) * bereich(3.5f, 7.5f);
-            t.bremse = 2.6f;
-            t.schwere = 1.4f;
-            t.form = {0.007f, 0.007f, 0.055f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(k % 2 == 0 ? 0x9AF8FFu : 0xE6FFFFu, t.farbe);
+            Particle& t = particles_.emplace_back();
+            t.start = time + static_cast<double>(k) * 0.008;
+            t.duration = randRange(0.10f, 0.22f);
+            t.pos = e.pos;
+            t.vel = normalized(dir + randDir() * 0.55f) * randRange(3.5f, 7.5f);
+            t.drag = 2.6f;
+            t.gravity = 1.4f;
+            t.shape = {0.007f, 0.007f, 0.055f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(k % 2 == 0 ? 0x9AF8FFu : 0xE6FFFFu, t.color);
         }
         break;
     }
-    case EreignisArt::PhantomTeleport: {
-        // Markanter Teleport-VFX: dunkler Schatten-Rauch + elektrische Cyan-/Violett-Funken an Absprung- & Landepunkt!
-        const Vec3 landung = e.ort;
-        const Vec3 absprung = laenge(e.normale) > 0.05f ? e.normale : e.ort;
-        for (const Vec3& punkt : {absprung, landung}) {
-            BlitzLicht bl;
-            bl.start = zeit;
-            bl.dauer = 0.22f;
-            bl.ort = punkt + Vec3{0.0f, 1.15f, 0.0f};
-            bl.farbe[0] = 0.20f;
-            bl.farbe[1] = 0.98f;
-            bl.farbe[2] = 0.92f;
-            bl.staerke = 3.2f;
-            bl.radius = 8.5f;
-            lichter_.push_back(bl);
+    case EventKind::PhantomTeleport: {
+        // Distinctive teleport VFX: dark shadow smoke + electric cyan/violet sparks at departure & landing points.
+        const Vec3 landing = e.pos;
+        const Vec3 departure = length(e.normal) > 0.05f ? e.normal : e.pos;
+        for (const Vec3& point : {departure, landing}) {
+            FlashLight fl;
+            fl.start = time;
+            fl.duration = 0.22f;
+            fl.pos = point + Vec3{0.0f, 1.15f, 0.0f};
+            fl.color[0] = 0.20f;
+            fl.color[1] = 0.98f;
+            fl.color[2] = 0.92f;
+            fl.strength = 3.2f;
+            fl.radius = 8.5f;
+            lights_.push_back(fl);
             for (int k = 0; k < 6; ++k) {
-                Schwaden& w = neuerRauch(zeit + 0.01 * static_cast<double>(k));
-                w.dauer = bereich(0.65f, 1.15f);
-                w.ort = punkt + Vec3{bereich(-0.35f, 0.35f), bereich(0.35f, 1.65f), bereich(-0.35f, 0.35f)};
-                w.tempo = {bereich(-1.6f, 1.6f), bereich(0.4f, 1.4f), bereich(-1.6f, 1.6f)};
-                w.bremse = 3.2f;
-                w.auftrieb = 0.35f;
+                Plume& w = newSmoke(time + 0.01 * static_cast<double>(k));
+                w.duration = randRange(0.65f, 1.15f);
+                w.pos = point + Vec3{randRange(-0.35f, 0.35f), randRange(0.35f, 1.65f), randRange(-0.35f, 0.35f)};
+                w.vel = {randRange(-1.6f, 1.6f), randRange(0.4f, 1.4f), randRange(-1.6f, 1.6f)};
+                w.drag = 3.2f;
+                w.buoyancy = 0.35f;
                 w.r0 = 0.22f;
-                w.r1 = bereich(0.65f, 0.95f);
-                w.wachsen = 2.0f;
-                linearAus(0x101C24, w.farbe0);
-                linearAus(0x1E3A44, w.farbe1);
-                w.deckung = 1.15f;
-                w.leuchten0 = 0.35f;
-                w.leuchten1 = 0.0f;
-                w.rauschen = 0.85f;
-                w.einblenden = 0.04f;
-                w.ausblenden = 0.65f;
-                w.dreh = bereich(0.0f, 6.28f);
+                w.r1 = randRange(0.65f, 0.95f);
+                w.growth = 2.0f;
+                linearFrom(0x101C24, w.color0);
+                linearFrom(0x1E3A44, w.color1);
+                w.density = 1.15f;
+                w.emissive0 = 0.35f;
+                w.emissive1 = 0.0f;
+                w.noise = 0.85f;
+                w.fadeIn = 0.04f;
+                w.fadeOut = 0.65f;
+                w.spin = randRange(0.0f, 6.28f);
             }
             for (int k = 0; k < 14; ++k) {
-                Teilchen& t = teilchen_.emplace_back();
-                t.start = zeit;
-                t.dauer = bereich(0.18f, 0.45f);
-                t.ort = punkt + Vec3{bereich(-0.25f, 0.25f), bereich(0.4f, 1.6f), bereich(-0.25f, 0.25f)};
-                t.tempo = zufallsRichtung() * bereich(3.5f, 9.0f);
-                t.bremse = 2.2f;
-                t.schwere = 1.2f;
-                t.form = {0.010f, 0.010f, 0.065f};
-                t.art = InstanzArt::Leuchtend;
-                t.verlauf = 2;
-                linearAus(zufall() < 0.65f ? 0x38FFE8u : 0x7E4BFFu, t.farbe);
+                Particle& t = particles_.emplace_back();
+                t.start = time;
+                t.duration = randRange(0.18f, 0.45f);
+                t.pos = point + Vec3{randRange(-0.25f, 0.25f), randRange(0.4f, 1.6f), randRange(-0.25f, 0.25f)};
+                t.vel = randDir() * randRange(3.5f, 9.0f);
+                t.drag = 2.2f;
+                t.gravity = 1.2f;
+                t.shape = {0.010f, 0.010f, 0.065f};
+                t.kind = InstanceKind::Emissive;
+                t.style = 2;
+                linearFrom(rand01() < 0.65f ? 0x38FFE8u : 0x7E4BFFu, t.color);
             }
         }
         break;
     }
-    case EreignisArt::PhantomKatanaZiehen: {
-        // Heller metallisch-türkiser Klingenblitz beim Ziehen des Katanas!
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = 0.14f;
-        bl.ort = e.ort + Vec3{0.0f, 1.45f, 0.0f};
-        bl.farbe[0] = 0.35f;
-        bl.farbe[1] = 1.0f;
-        bl.farbe[2] = 0.92f;
-        bl.staerke = 2.6f;
-        bl.radius = 6.5f;
-        lichter_.push_back(bl);
+    case EventKind::PhantomKatanaDraw: {
+        // Bright metallic-cyan blade flash when drawing the katana.
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = 0.14f;
+        fl.pos = e.pos + Vec3{0.0f, 1.45f, 0.0f};
+        fl.color[0] = 0.35f;
+        fl.color[1] = 1.0f;
+        fl.color[2] = 0.92f;
+        fl.strength = 2.6f;
+        fl.radius = 6.5f;
+        lights_.push_back(fl);
         for (int k = 0; k < 8; ++k) {
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = zeit;
-            t.dauer = bereich(0.12f, 0.26f);
-            t.ort = e.ort + Vec3{0.0f, 1.42f, 0.0f};
-            t.tempo = zufallsRichtung() * bereich(2.8f, 6.5f);
-            t.bremse = 2.5f;
-            t.schwere = 2.0f;
-            t.form = {0.008f, 0.008f, 0.055f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(zufall() < 0.5f ? 0xB8FFF6u : 0x3CFFE0u, t.farbe);
+            Particle& t = particles_.emplace_back();
+            t.start = time;
+            t.duration = randRange(0.12f, 0.26f);
+            t.pos = e.pos + Vec3{0.0f, 1.42f, 0.0f};
+            t.vel = randDir() * randRange(2.8f, 6.5f);
+            t.drag = 2.5f;
+            t.gravity = 2.0f;
+            t.shape = {0.008f, 0.008f, 0.055f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(rand01() < 0.5f ? 0xB8FFF6u : 0x3CFFE0u, t.color);
         }
         break;
     }
-    case EreignisArt::PhantomKatanaHieb: {
-        // Weiter Katana-Schwung: leuchtende Klingen-Funken im Bogen + kräftiger Kamera-Ruck bei Treffer!
-        const Vec3 dir = laenge(e.richtung) > 1.0e-3f ? normiert(e.richtung) : Vec3{0.0f, 0.0f, 1.0f};
-        const Vec3 quer{-dir.z, 0.0f, dir.x};
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = 0.16f;
-        bl.ort = e.ort;
-        bl.farbe[0] = 0.42f;
-        bl.farbe[1] = 1.0f;
-        bl.farbe[2] = 0.92f;
-        bl.staerke = 3.2f;
-        bl.radius = 7.5f;
-        lichter_.push_back(bl);
+    case EventKind::PhantomKatanaSlash: {
+        // Wide katana arc: glowing blade sparks in an arc + heavy camera kick on hit.
+        const Vec3 dir = length(e.direction) > 1.0e-3f ? normalized(e.direction) : Vec3{0.0f, 0.0f, 1.0f};
+        const Vec3 perp{-dir.z, 0.0f, dir.x};
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = 0.16f;
+        fl.pos = e.pos;
+        fl.color[0] = 0.42f;
+        fl.color[1] = 1.0f;
+        fl.color[2] = 0.92f;
+        fl.strength = 3.2f;
+        fl.radius = 7.5f;
+        lights_.push_back(fl);
         for (int k = 0; k < 16; ++k) {
             const float u = static_cast<float>(k) / 15.0f;
             const float w = (u - 0.5f) * 2.2f;
-            const Vec3 pos = e.ort + (dir * std::cos(w) + quer * std::sin(w)) * 0.85f;
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = zeit + static_cast<double>(u) * 0.04;
-            t.dauer = bereich(0.16f, 0.32f);
-            t.ort = pos;
-            t.tempo = normiert(dir * 0.6f + quer * (u < 0.5f ? -1.0f : 1.0f) + zufallsRichtung() * 0.35f) *
-                      bereich(3.5f, 8.0f);
-            t.bremse = 3.0f;
-            t.schwere = 1.5f;
-            t.form = {0.011f, 0.011f, 0.085f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(e.wert == 1 && k % 3 == 0 ? 0xFF3A3A : (k % 2 == 0 ? 0x52FFE8 : 0xE6FFFF), t.farbe);
+            const Vec3 pos = e.pos + (dir * std::cos(w) + perp * std::sin(w)) * 0.85f;
+            Particle& t = particles_.emplace_back();
+            t.start = time + static_cast<double>(u) * 0.04;
+            t.duration = randRange(0.16f, 0.32f);
+            t.pos = pos;
+            t.vel = normalized(dir * 0.6f + perp * (u < 0.5f ? -1.0f : 1.0f) + randDir() * 0.35f) *
+                    randRange(3.5f, 8.0f);
+            t.drag = 3.0f;
+            t.gravity = 1.5f;
+            t.shape = {0.011f, 0.011f, 0.085f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(e.value == 1 && k % 3 == 0 ? 0xFF3A3A : (k % 2 == 0 ? 0x52FFE8 : 0xE6FFFF), t.color);
         }
-        if (e.wert == 1 && !fremderSpieler) {
-            Ruck r;
-            r.start = zeit;
-            r.dauer = 0.34f;
-            r.rolle = gradZuBogen(1.85f) * (zufall() < 0.5f ? -1.0f : 1.0f);
-            r.sichtfeld = 0.038f;
-            rucke_.push_back(r);
+        if (e.value == 1 && !remotePlayer) {
+            CameraKick k;
+            k.start = time;
+            k.duration = 0.34f;
+            k.roll = degToRad(1.85f) * (rand01() < 0.5f ? -1.0f : 1.0f);
+            k.fov = 0.038f;
+            kicks_.push_back(k);
         }
         break;
     }
-    case EreignisArt::SentryAufbau: {
-        // Techniker platziert Sentry Gun: kurzer bläulicher Aktivierungsimpuls + Montagefunken
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = 0.18f;
-        bl.ort = e.ort + Vec3{0.0f, 0.75f, 0.0f};
-        bl.farbe[0] = 0.25f;
-        bl.farbe[1] = 0.85f;
-        bl.farbe[2] = 1.0f;
-        bl.staerke = 2.4f;
-        bl.radius = 6.5f;
-        lichter_.push_back(bl);
+    case EventKind::SentryDeploy: {
+        // Technician places sentry gun: brief bluish activation pulse + assembly sparks
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = 0.18f;
+        fl.pos = e.pos + Vec3{0.0f, 0.75f, 0.0f};
+        fl.color[0] = 0.25f;
+        fl.color[1] = 0.85f;
+        fl.color[2] = 1.0f;
+        fl.strength = 2.4f;
+        fl.radius = 6.5f;
+        lights_.push_back(fl);
         for (int k = 0; k < 8; ++k) {
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = zeit;
-            t.dauer = bereich(0.18f, 0.36f);
-            t.ort = e.ort + Vec3{0.0f, 0.55f, 0.0f};
-            t.tempo = zufallsRichtung() * bereich(2.2f, 5.5f) + Vec3{0.0f, 1.2f, 0.0f};
-            t.bremse = 1.6f;
-            t.schwere = SCHWERE;
-            t.form = {0.008f, 0.008f, 0.042f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(zufall() < 0.5f ? 0x54E8FFu : 0xFFAE38u, t.farbe);
+            Particle& t = particles_.emplace_back();
+            t.start = time;
+            t.duration = randRange(0.18f, 0.36f);
+            t.pos = e.pos + Vec3{0.0f, 0.55f, 0.0f};
+            t.vel = randDir() * randRange(2.2f, 5.5f) + Vec3{0.0f, 1.2f, 0.0f};
+            t.drag = 1.6f;
+            t.gravity = GRAVITY;
+            t.shape = {0.008f, 0.008f, 0.042f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(rand01() < 0.5f ? 0x54E8FFu : 0xFFAE38u, t.color);
         }
         break;
     }
-    case EreignisArt::SentryZiel: {
-        // Lock-On-Blitz am Sentry (besonders grell-rot bei Aggro-Priorität nach Drohnen-Zerstörung!)
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = e.wert == 1 ? 0.25f : 0.14f;
-        bl.ort = e.ort + Vec3{0.0f, SENTRY_HOEHE, 0.0f};
-        bl.farbe[0] = 1.0f;
-        bl.farbe[1] = e.wert == 1 ? 0.12f : 0.24f;
-        bl.farbe[2] = 0.08f;
-        bl.staerke = e.wert == 1 ? 3.4f : 1.8f;
-        bl.radius = e.wert == 1 ? 8.5f : 5.5f;
-        lichter_.push_back(bl);
+    case EventKind::SentryLock: {
+        // Lock-on flash on sentry (extra bright red on aggro priority after drone kill)
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = e.value == 1 ? 0.25f : 0.14f;
+        fl.pos = e.pos + Vec3{0.0f, SENTRY_HEIGHT, 0.0f};
+        fl.color[0] = 1.0f;
+        fl.color[1] = e.value == 1 ? 0.12f : 0.24f;
+        fl.color[2] = 0.08f;
+        fl.strength = e.value == 1 ? 3.4f : 1.8f;
+        fl.radius = e.value == 1 ? 8.5f : 5.5f;
+        lights_.push_back(fl);
         break;
     }
-    case EreignisArt::SentrySchuss: {
-        // Sentry Gun feuert: kräftiger Mündungsblitz + Funken
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = 0.075f;
-        bl.ort = e.ort;
-        bl.farbe[0] = 1.0f;
-        bl.farbe[1] = 0.62f;
-        bl.farbe[2] = 0.20f;
-        bl.staerke = 2.4f;
-        bl.radius = 8.0f;
-        lichter_.push_back(bl);
+    case EventKind::SentryShot: {
+        // Sentry gun fires: strong muzzle flash + sparks
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = 0.075f;
+        fl.pos = e.pos;
+        fl.color[0] = 1.0f;
+        fl.color[1] = 0.62f;
+        fl.color[2] = 0.20f;
+        fl.strength = 2.4f;
+        fl.radius = 8.0f;
+        lights_.push_back(fl);
         for (int k = 0; k < 3; ++k) {
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = zeit;
-            t.dauer = bereich(0.10f, 0.22f);
-            t.ort = e.ort;
-            t.tempo = zufallsRichtung() * bereich(2.8f, 6.2f);
-            t.bremse = 1.8f;
-            t.schwere = SCHWERE;
-            t.form = {0.006f, 0.006f, 0.036f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(zufall() < 0.5f ? 0xFFD472u : 0xFF7A28u, t.farbe);
+            Particle& t = particles_.emplace_back();
+            t.start = time;
+            t.duration = randRange(0.10f, 0.22f);
+            t.pos = e.pos;
+            t.vel = randDir() * randRange(2.8f, 6.2f);
+            t.drag = 1.8f;
+            t.gravity = GRAVITY;
+            t.shape = {0.006f, 0.006f, 0.036f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(rand01() < 0.5f ? 0xFFD472u : 0xFF7A28u, t.color);
         }
         break;
     }
-    case EreignisArt::DrohneExplosion: {
-        // Techniker-Schutz-Drohne explodiert über ihm: elektrischer Cyan-Feuer-Burst + Metalltrümmer + Funken!
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = 0.36f;
-        bl.ort = e.ort;
-        bl.farbe[0] = 0.38f;
-        bl.farbe[1] = 0.88f;
-        bl.farbe[2] = 1.0f;
-        bl.staerke = 5.4f;
-        bl.radius = 13.0f;
-        lichter_.push_back(bl);
-        explosion(welt, e.ort, 3.6f, EXPLOSION_DROHNE, zeit);
+    case EventKind::DroneExplosion: {
+        // Technician shield drone explodes above him: electric cyan fire burst + metal debris + sparks.
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = 0.36f;
+        fl.pos = e.pos;
+        fl.color[0] = 0.38f;
+        fl.color[1] = 0.88f;
+        fl.color[2] = 1.0f;
+        fl.strength = 5.4f;
+        fl.radius = 13.0f;
+        lights_.push_back(fl);
+        spawnExplosion(world, e.pos, 3.6f, EXPLOSION_DRONE, time);
         for (int k = 0; k < 24; ++k) {
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = zeit;
-            t.dauer = bereich(0.28f, 0.68f);
-            t.ort = e.ort;
-            t.tempo = zufallsRichtung() * bereich(4.5f, 12.0f);
-            t.bremse = 1.4f;
-            t.schwere = SCHWERE * 0.7f;
-            t.form = {0.011f, 0.011f, 0.072f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(zufall() < 0.65f ? 0x42F2FFu : 0xFFA838u, t.farbe);
+            Particle& t = particles_.emplace_back();
+            t.start = time;
+            t.duration = randRange(0.28f, 0.68f);
+            t.pos = e.pos;
+            t.vel = randDir() * randRange(4.5f, 12.0f);
+            t.drag = 1.4f;
+            t.gravity = GRAVITY * 0.7f;
+            t.shape = {0.011f, 0.011f, 0.072f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(rand01() < 0.65f ? 0x42F2FFu : 0xFFA838u, t.color);
         }
         break;
     }
-    case EreignisArt::EmpExplosion: {
-        // EMP-Granate detoniert: großer elektrischer Cyan-Blau-Impulsring + knisternde Blitze + Kamera-Stoß!
-        const float rad = std::clamp(e.staerke > 0.5f ? e.staerke : 6.0f, 3.0f, 12.0f);
-        BlitzLicht bl;
-        bl.start = zeit;
-        bl.dauer = 0.42f;
-        bl.ort = e.ort + Vec3{0.0f, 0.5f, 0.0f};
-        bl.farbe[0] = 0.25f;
-        bl.farbe[1] = 0.80f;
-        bl.farbe[2] = 1.0f;
-        bl.staerke = 6.2f;
-        bl.radius = std::max(rad * 2.4f, 14.0f);
-        lichter_.push_back(bl);
+    case EventKind::EmpExplosion: {
+        // EMP grenade detonates: large electric cyan-blue pulse ring + crackling arcs + camera shake.
+        const float rad = std::clamp(e.strength > 0.5f ? e.strength : 6.0f, 3.0f, 12.0f);
+        FlashLight fl;
+        fl.start = time;
+        fl.duration = 0.42f;
+        fl.pos = e.pos + Vec3{0.0f, 0.5f, 0.0f};
+        fl.color[0] = 0.25f;
+        fl.color[1] = 0.80f;
+        fl.color[2] = 1.0f;
+        fl.strength = 6.2f;
+        fl.radius = std::max(rad * 2.4f, 14.0f);
+        lights_.push_back(fl);
 
-        // Leuchtende blaue EMP-Kernkugel (verfliegt blitzartig nach außen)
+        // Glowing blue EMP core sphere (dissipates rapidly outward)
         {
-            Schwaden& k = neuesFeuer(zeit);
-            k.dauer = 0.30f;
-            k.ort = e.ort + Vec3{0.0f, 0.35f, 0.0f};
+            Plume& k = newFire(time);
+            k.duration = 0.30f;
+            k.pos = e.pos + Vec3{0.0f, 0.35f, 0.0f};
             k.r0 = 0.45f;
             k.r1 = rad * 0.85f;
-            k.wachsen = 3.2f;
-            k.form = {1.0f, 0.55f, 1.0f};
-            linearAus(0x88F4FF, k.farbe0);
-            linearAus(0x1C6EFF, k.farbe1);
-            k.deckung = 1.8f;
-            k.leuchten0 = 1.0f;
-            k.leuchten1 = 0.8f;
-            k.aufhellen = 0.85f;
-            k.rauschen = 0.35f;
-            k.einblenden = 0.02f;
-            k.ausblenden = 0.75f;
+            k.growth = 3.2f;
+            k.shape = {1.0f, 0.55f, 1.0f};
+            linearFrom(0x88F4FF, k.color0);
+            linearFrom(0x1C6EFF, k.color1);
+            k.density = 1.8f;
+            k.emissive0 = 1.0f;
+            k.emissive1 = 0.8f;
+            k.additive = 0.85f;
+            k.noise = 0.35f;
+            k.fadeIn = 0.02f;
+            k.fadeOut = 0.75f;
         }
-        // Schnell expandierender Ring aus 28 elektrischen EMP-Funken-Strichen!
+        // Rapidly expanding ring of 28 electric EMP spark streaks.
         for (int i = 0; i < 28; ++i) {
-            const float w = static_cast<float>(i) * (2.0f * PI / 28.0f) + bereich(-0.08f, 0.08f);
-            const Vec3 rDir{std::cos(w), bereich(0.05f, 0.35f), std::sin(w)};
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = zeit;
-            t.dauer = bereich(0.28f, 0.52f);
-            t.ort = e.ort + Vec3{0.0f, 0.28f, 0.0f};
-            t.tempo = normiert(rDir) * (rad * bereich(2.2f, 3.4f));
-            t.bremse = 2.6f;
-            t.schwere = 1.5f;
-            t.form = {0.016f, 0.016f, 0.14f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(i % 2 == 0 ? 0x52F0FFu : 0x3A86FFu, t.farbe);
+            const float w = static_cast<float>(i) * (2.0f * PI / 28.0f) + randRange(-0.08f, 0.08f);
+            const Vec3 rDir{std::cos(w), randRange(0.05f, 0.35f), std::sin(w)};
+            Particle& t = particles_.emplace_back();
+            t.start = time;
+            t.duration = randRange(0.28f, 0.52f);
+            t.pos = e.pos + Vec3{0.0f, 0.28f, 0.0f};
+            t.vel = normalized(rDir) * (rad * randRange(2.2f, 3.4f));
+            t.drag = 2.6f;
+            t.gravity = 1.5f;
+            t.shape = {0.016f, 0.016f, 0.14f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(i % 2 == 0 ? 0x52F0FFu : 0x3A86FFu, t.color);
         }
-        // Aufwärts schießende elektrische Entladungsfunken
+        // Upward-shooting electric discharge sparks
         for (int i = 0; i < 14; ++i) {
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = zeit + static_cast<double>(bereich(0.0f, 0.08f));
-            t.dauer = bereich(0.32f, 0.70f);
-            t.ort = e.ort + Vec3{bereich(-0.5f, 0.5f), 0.25f, bereich(-0.5f, 0.5f)};
-            t.tempo = {bereich(-2.5f, 2.5f), bereich(4.0f, 9.5f), bereich(-2.5f, 2.5f)};
-            t.bremse = 1.8f;
-            t.schwere = SCHWERE * 0.5f;
-            t.form = {0.012f, 0.012f, 0.09f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(zufall() < 0.5f ? 0xB6F8FFu : 0x36D4FFu, t.farbe);
+            Particle& t = particles_.emplace_back();
+            t.start = time + static_cast<double>(randRange(0.0f, 0.08f));
+            t.duration = randRange(0.32f, 0.70f);
+            t.pos = e.pos + Vec3{randRange(-0.5f, 0.5f), 0.25f, randRange(-0.5f, 0.5f)};
+            t.vel = {randRange(-2.5f, 2.5f), randRange(4.0f, 9.5f), randRange(-2.5f, 2.5f)};
+            t.drag = 1.8f;
+            t.gravity = GRAVITY * 0.5f;
+            t.shape = {0.012f, 0.012f, 0.09f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(rand01() < 0.5f ? 0xB6F8FFu : 0x36D4FFu, t.color);
         }
-        const SpielerZustand& spieler = welt.zustand().spiel.spieler;
-        if (!spieler.tot) {
-            const float d = laenge(e.ort - (spieler.ort + Vec3{0.0f, 1.4f, 0.0f}));
+        const PlayerState& player = world.state().game.player;
+        if (!player.dead) {
+            const float d = length(e.pos - (player.pos + Vec3{0.0f, 1.4f, 0.0f}));
             const float n = std::clamp(1.0f - d / (rad * 2.2f + 4.0f), 0.0f, 1.0f);
             if (n > 0.0f) {
-                const bool imRadius = d <= rad + 1.5f;
-                Stoss st;
-                st.start = zeit;
-                st.staerke = imRadius ? 0.85f : (0.55f * n * n);
-                for (float& p : st.phase) p = bereich(0.0f, 6.2832f);
-                stoesse_.push_back(st);
-                if (imRadius) {
-                    Ruck r;
-                    r.start = zeit;
-                    r.dauer = 0.24f;
-                    r.rolle = 0.032f;
-                    r.sichtfeld = 0.030f;
-                    rucke_.push_back(r);
+                const bool inRadius = d <= rad + 1.5f;
+                CameraShake st;
+                st.start = time;
+                st.strength = inRadius ? 0.85f : (0.55f * n * n);
+                for (float& p : st.phase) p = randRange(0.0f, 6.2832f);
+                shakes_.push_back(st);
+                if (inRadius) {
+                    CameraKick k;
+                    k.start = time;
+                    k.duration = 0.24f;
+                    k.roll = 0.032f;
+                    k.fov = 0.030f;
+                    kicks_.push_back(k);
                 }
             }
         }
@@ -406,327 +406,327 @@ void Effekte::bossEreignis(const Welt& welt, const Ereignis& e, double zeit, boo
     }
 }
 
-void Effekte::verfolgeJuggernauts(const Welt& welt, double beginn, double ende) {
-    if (!hatSpielregeln(welt.szene())) return;
-    const SpielZustand& sp = welt.zustand().spiel;
-    const std::vector<SoldatZustand>& soldaten = sp.soldaten;
-    if (juggernauts_.size() != soldaten.size()) juggernauts_.resize(soldaten.size());
-    const float dt = static_cast<float>(TAKT_DAUER);
-    const Vec3 spielerOrt = sp.spieler.ort;
-    for (std::size_t i = 0; i < soldaten.size(); ++i) {
-        const SoldatZustand& g = soldaten[i];
-        JuggernautEffekt& je = juggernauts_[i];
-        if (g.typ != GegnerTyp::Juggernaut) {
-            je = JuggernautEffekt{};
+void Effects::trackJuggernauts(const World& world, double startTime, double endTime) {
+    if (!hasGameRules(world.scene())) return;
+    const GameState& gs = world.state().game;
+    const std::vector<SoldierState>& soldiers = gs.soldiers;
+    if (juggernauts_.size() != soldiers.size()) juggernauts_.resize(soldiers.size());
+    const float dt = static_cast<float>(TICK_DURATION);
+    const Vec3 playerPos = gs.player.pos;
+    for (std::size_t i = 0; i < soldiers.size(); ++i) {
+        const SoldierState& g = soldiers[i];
+        JuggernautEffect& je = juggernauts_[i];
+        if (g.type != EnemyType::Juggernaut) {
+            je = JuggernautEffect{};
             continue;
         }
-        je.anlaufSperre = std::max(je.anlaufSperre - dt, 0.0f);
-        je.dampfRest = std::max(je.dampfRest - dt, 0.0f);
-        if (!g.lebt) {
-            // Kurzschluss-Funken & dunkler Rauch, wenn ein Juggernaut endlich fällt!
-            if (je.warLebend) {
-                const Vec3 kopfOrt = g.figur.pos + Vec3{0.0f, 1.85f, 0.0f};
+        je.spinupCooldown = std::max(je.spinupCooldown - dt, 0.0f);
+        je.steamRem = std::max(je.steamRem - dt, 0.0f);
+        if (!g.alive) {
+            // Short-circuit sparks & dark smoke when a Juggernaut finally falls.
+            if (je.wasAlive) {
+                const Vec3 headPos = g.figure.pos + Vec3{0.0f, 1.85f, 0.0f};
                 for (int k = 0; k < 14; ++k) {
-                    Teilchen& t = teilchen_.emplace_back();
-                    t.start = beginn;
-                    t.dauer = bereich(0.22f, 0.55f);
-                    t.ort = kopfOrt;
-                    t.tempo = zufallsRichtung() * bereich(2.5f, 6.5f) + Vec3{0.0f, 1.6f, 0.0f};
-                    t.bremse = 1.4f;
-                    t.schwere = SCHWERE;
-                    t.form = {0.008f, 0.008f, 0.05f};
-                    t.art = InstanzArt::Leuchtend;
-                    t.verlauf = 2;
-                    linearAus(zufall() < 0.55f ? 0xFF3A1E : 0xFFC05C, t.farbe);
+                    Particle& t = particles_.emplace_back();
+                    t.start = startTime;
+                    t.duration = randRange(0.22f, 0.55f);
+                    t.pos = headPos;
+                    t.vel = randDir() * randRange(2.5f, 6.5f) + Vec3{0.0f, 1.6f, 0.0f};
+                    t.drag = 1.4f;
+                    t.gravity = GRAVITY;
+                    t.shape = {0.008f, 0.008f, 0.05f};
+                    t.kind = InstanceKind::Emissive;
+                    t.style = 2;
+                    linearFrom(rand01() < 0.55f ? 0xFF3A1E : 0xFFC05C, t.color);
                 }
             }
-            je = JuggernautEffekt{};
+            je = JuggernautEffect{};
             continue;
         }
 
-        const Vec3 kopfOrt = g.figur.pos + Vec3{0.0f, 1.88f, 0.0f};
-        const float abstand = laenge(g.figur.pos - spielerOrt);
+        const Vec3 headPos = g.figure.pos + Vec3{0.0f, 1.88f, 0.0f};
+        const float dist = length(g.figure.pos - playerPos);
 
-        // 1. Düsteres Kriegshorn einmalig beim ersten Erfassen oder wenn der Koloss in bedrohliche Nähe kommt.
-        if (!je.hornGespielt && (g.figur.anschlag > 0.30f || abstand < 28.0f)) {
-            je.hornGespielt = true;
-            EffektKlang horn;
-            horn.klang = Klang::JuggernautHorn;
-            horn.ort = kopfOrt;
-            horn.lautstaerke = 0.90f;
-            horn.tonhoehe = 0.96f + 0.08f * klangZufall01();
-            klaenge_.push_back(horn);
+        // 1. Grim war horn once on first engagement or when the colossus gets dangerously close.
+        if (!je.hornPlayed && (g.figure.aim > 0.30f || dist < 28.0f)) {
+            je.hornPlayed = true;
+            EffectSound horn;
+            horn.sound = SoundId::JuggernautHorn;
+            horn.pos = headPos;
+            horn.volume = 0.90f;
+            horn.pitch = 0.96f + 0.08f * soundRand01();
+            sounds_.push_back(horn);
         }
 
-        // 2. Minigun-Anlauf-Warnsignal & Hochdrehen, sobald er in die Anlauf-Phase (>= 0.58) eintritt.
-        if (g.figur.anschlag >= 0.58f && je.letzterAnschlag < 0.58f && je.anlaufSperre <= 0.0f) {
-            je.anlaufSperre = 1.2f;
-            EffektKlang anlauf;
-            anlauf.klang = Klang::JuggernautAnlauf;
-            anlauf.ort = g.figur.pos + Vec3{0.0f, 1.35f, 0.0f};
-            anlauf.lautstaerke = 0.95f;
-            anlauf.tonhoehe = 0.97f + 0.06f * klangZufall01();
-            klaenge_.push_back(anlauf);
+        // 2. Minigun spinup warning & revving up as soon as he enters the spinup phase (>= 0.58).
+        if (g.figure.aim >= 0.58f && je.lastStop < 0.58f && je.spinupCooldown <= 0.0f) {
+            je.spinupCooldown = 1.2f;
+            EffectSound spinup;
+            spinup.sound = SoundId::JuggernautSpinup;
+            spinup.pos = g.figure.pos + Vec3{0.0f, 1.35f, 0.0f};
+            spinup.volume = 0.95f;
+            spinup.pitch = 0.97f + 0.06f * soundRand01();
+            sounds_.push_back(spinup);
         }
 
-        // 3. Nach langem Dauerfeuer zischt Dampf aus den glühenden Minigun-Läufen.
-        if (je.letzterAnschlag >= 0.92f && g.figur.anschlag < 0.60f) {
-            je.dampfRest = 2.0f;
+        // 3. After sustained fire, steam hisses from the glowing minigun barrels.
+        if (je.lastStop >= 0.92f && g.figure.aim < 0.60f) {
+            je.steamRem = 2.0f;
         }
-        if (je.dampfRest > 0.0f && zufall() < 0.35f) {
-            const Vec3 vorn{std::sin(g.figur.richtung), 0.0f, std::cos(g.figur.richtung)};
-            const Vec3 rechts{-vorn.z, 0.0f, vorn.x};
-            Schwaden& w = neuesFeuer(beginn + static_cast<double>(bereich(0.0f, dt)));
-            w.dauer = bereich(0.55f, 0.95f);
-            w.ort = g.figur.pos + Vec3{0.0f, 1.28f, 0.0f} + vorn * 0.95f + rechts * 0.16f;
-            w.tempo = {bereich(-0.2f, 0.2f), bereich(0.6f, 1.1f), bereich(-0.2f, 0.2f)};
-            w.bremse = 1.6f;
-            w.auftrieb = 0.45f;
+        if (je.steamRem > 0.0f && rand01() < 0.35f) {
+            const Vec3 forward{std::sin(g.figure.yaw), 0.0f, std::cos(g.figure.yaw)};
+            const Vec3 right{-forward.z, 0.0f, forward.x};
+            Plume& w = newFire(startTime + static_cast<double>(randRange(0.0f, dt)));
+            w.duration = randRange(0.55f, 0.95f);
+            w.pos = g.figure.pos + Vec3{0.0f, 1.28f, 0.0f} + forward * 0.95f + right * 0.16f;
+            w.vel = {randRange(-0.2f, 0.2f), randRange(0.6f, 1.1f), randRange(-0.2f, 0.2f)};
+            w.drag = 1.6f;
+            w.buoyancy = 0.45f;
             w.r0 = 0.05f;
             w.r1 = 0.22f;
-            w.wachsen = 1.4f;
-            linearAus(0xCFCBC4, w.farbe0);
-            linearAus(0x908C86, w.farbe1);
-            w.deckung = 0.35f * std::min(je.dampfRest, 1.0f);
-            w.rauschen = 0.85f;
-            w.einblenden = 0.12f;
-            w.ausblenden = 0.65f;
-            w.dreh = bereich(0.0f, 6.28f);
+            w.growth = 1.4f;
+            linearFrom(0xCFCBC4, w.color0);
+            linearFrom(0x908C86, w.color1);
+            w.density = 0.35f * std::min(je.steamRem, 1.0f);
+            w.noise = 0.85f;
+            w.fadeIn = 0.12f;
+            w.fadeOut = 0.65f;
+            w.spin = randRange(0.0f, 6.28f);
         }
 
-        // 4. Bedrohliches pulsierendes rotes Warnlicht um Visier & Brust (leuchtet Wände/Kisten unheimlich rot an!).
-        if (abstand < 36.0f) {
-            const float puls = 0.78f + 0.22f * std::sin(static_cast<float>(ende) * 5.2f + 1.9f * static_cast<float>(i));
-            const float aktivBoost = g.figur.anschlag >= 0.58f ? 1.35f : 1.0f;
-            BlitzLicht aura;
-            aura.start = beginn;
-            aura.dauer = 0.036f; // überbrückt sauber die Zeit bis zum nächsten Takt
-            aura.ort = kopfOrt + Vec3{std::sin(g.figur.richtung) * 0.28f, -0.08f, std::cos(g.figur.richtung) * 0.28f};
-            aura.farbe[0] = 1.0f;
-            aura.farbe[1] = 0.10f;
-            aura.farbe[2] = 0.05f;
-            aura.staerke = 1.15f * puls * aktivBoost;
+        // 4. Menacing pulsing red warning light around visor & chest (casts eerie red light on walls/crates).
+        if (dist < 36.0f) {
+            const float pulse = 0.78f + 0.22f * std::sin(static_cast<float>(endTime) * 5.2f + 1.9f * static_cast<float>(i));
+            const float activeBoost = g.figure.aim >= 0.58f ? 1.35f : 1.0f;
+            FlashLight aura;
+            aura.start = startTime;
+            aura.duration = 0.036f; // cleanly bridges the time until the next tick
+            aura.pos = headPos + Vec3{std::sin(g.figure.yaw) * 0.28f, -0.08f, std::cos(g.figure.yaw) * 0.28f};
+            aura.color[0] = 1.0f;
+            aura.color[1] = 0.10f;
+            aura.color[2] = 0.05f;
+            aura.strength = 1.15f * pulse * activeBoost;
             aura.radius = 4.6f;
-            lichter_.push_back(aura);
+            lights_.push_back(aura);
         }
 
-        je.warLebend = true;
-        je.letzterAnschlag = g.figur.anschlag;
+        je.wasAlive = true;
+        je.lastStop = g.figure.aim;
     }
 }
 
-void Effekte::verfolgeBosse(const Welt& welt, double beginn, double ende) {
-    (void)ende;
-    if (!hatSpielregeln(welt.szene())) return;
-    const SpielZustand& sp = welt.zustand().spiel;
-    const float dt = static_cast<float>(TAKT_DAUER);
+void Effects::trackBosses(const World& world, double startTime, double endTime) {
+    (void)endTime;
+    if (!hasGameRules(world.scene())) return;
+    const GameState& gs = world.state().game;
+    const float dt = static_cast<float>(TICK_DURATION);
 
-    // 1. Lebende Phase-1-Bosse: qualmender zerstörter Pyromane-Tank + Techniker-Drohnen-Funken
-    for (const SoldatZustand& g : sp.soldaten) {
-        if (!g.lebt) continue;
-        if (g.typ == GegnerTyp::Pyromane && !g.tankIntakt) {
-            // Zerstörter Rückentank qualmt dauerhaft dunkel + sprüht vereinzelt Glut-Funken!
-            const PyroTankGeometrie tg = berechnePyroTank(g.figur);
-            if (zufall() < 0.42f) {
-                Schwaden& w = neuerRauch(beginn + static_cast<double>(bereich(0.0f, dt)));
-                w.dauer = bereich(0.95f, 1.55f);
-                w.ort = tg.mitte + Vec3{bereich(-0.12f, 0.12f), 0.10f, bereich(-0.12f, 0.12f)};
-                w.tempo = {bereich(-0.25f, 0.25f), bereich(0.85f, 1.45f), bereich(-0.25f, 0.25f)};
-                w.bremse = 1.2f;
-                w.auftrieb = 0.25f;
+    // 1. Living Phase-1 bosses: smoking destroyed Pyro tank + Technician drone sparks
+    for (const SoldierState& g : gs.soldiers) {
+        if (!g.alive) continue;
+        if (g.type == EnemyType::Pyro && !g.tankIntact) {
+            // Destroyed back tank emits continuous dark smoke + occasional ember sparks.
+            const PyroTankGeometry tg = computePyroTank(g.figure);
+            if (rand01() < 0.42f) {
+                Plume& w = newSmoke(startTime + static_cast<double>(randRange(0.0f, dt)));
+                w.duration = randRange(0.95f, 1.55f);
+                w.pos = tg.center + Vec3{randRange(-0.12f, 0.12f), 0.10f, randRange(-0.12f, 0.12f)};
+                w.vel = {randRange(-0.25f, 0.25f), randRange(0.85f, 1.45f), randRange(-0.25f, 0.25f)};
+                w.drag = 1.2f;
+                w.buoyancy = 0.25f;
                 w.r0 = 0.08f;
-                w.r1 = bereich(0.32f, 0.48f);
-                w.wachsen = 1.5f;
-                linearAus(0x1E1B1A, w.farbe0);
-                linearAus(0x4E4A46, w.farbe1);
-                w.deckung = 0.65f;
-                w.rauschen = 0.85f;
-                w.einblenden = 0.10f;
-                w.ausblenden = 0.65f;
-                w.dreh = bereich(0.0f, 6.28f);
+                w.r1 = randRange(0.32f, 0.48f);
+                w.growth = 1.5f;
+                linearFrom(0x1E1B1A, w.color0);
+                linearFrom(0x4E4A46, w.color1);
+                w.density = 0.65f;
+                w.noise = 0.85f;
+                w.fadeIn = 0.10f;
+                w.fadeOut = 0.65f;
+                w.spin = randRange(0.0f, 6.28f);
             }
-            if (zufall() < 0.24f) {
-                Teilchen& funke = teilchen_.emplace_back();
-                funke.start = beginn + static_cast<double>(bereich(0.0f, dt));
-                funke.dauer = bereich(0.22f, 0.48f);
-                funke.ort = tg.mitte;
-                funke.tempo = zufallsRichtung() * bereich(1.4f, 3.8f) + Vec3{0.0f, 1.0f, 0.0f};
-                funke.bremse = 1.4f;
-                funke.schwere = SCHWERE * 0.7f;
-                funke.form = {0.008f, 0.008f, 0.036f};
-                funke.art = InstanzArt::Leuchtend;
-                funke.verlauf = 2;
-                linearAus(zufall() < 0.5f ? 0xFF8C24u : 0xFFE070u, funke.farbe);
+            if (rand01() < 0.24f) {
+                Particle& spark = particles_.emplace_back();
+                spark.start = startTime + static_cast<double>(randRange(0.0f, dt));
+                spark.duration = randRange(0.22f, 0.48f);
+                spark.pos = tg.center;
+                spark.vel = randDir() * randRange(1.4f, 3.8f) + Vec3{0.0f, 1.0f, 0.0f};
+                spark.drag = 1.4f;
+                spark.gravity = GRAVITY * 0.7f;
+                spark.shape = {0.008f, 0.008f, 0.036f};
+                spark.kind = InstanceKind::Emissive;
+                spark.style = 2;
+                linearFrom(rand01() < 0.5f ? 0xFF8C24u : 0xFFE070u, spark.color);
             }
-        } else if (g.typ == GegnerTyp::Techniker && g.drohneAktiv) {
-            // Beschädigte Schutz-Drohne sprüht elektrische Funken; aktives Schutzfeld erzeugt feine Cyan-Partikel.
-            const DrohneGeometrie dg = berechneTechnikerDrohne(g.figur);
-            const float funkChance = g.drohneHpAnteil < 0.50f ? 0.40f : (g.schildFeldAktiv ? 0.14f : 0.0f);
-            if (zufall() < funkChance) {
-                Teilchen& funke = teilchen_.emplace_back();
-                funke.start = beginn + static_cast<double>(bereich(0.0f, dt));
-                funke.dauer = bereich(0.18f, 0.40f);
-                funke.ort = dg.mitte + Vec3{bereich(-0.14f, 0.14f), bereich(-0.08f, 0.08f), bereich(-0.14f, 0.14f)};
-                funke.tempo = zufallsRichtung() * bereich(1.0f, 2.8f);
-                funke.bremse = 2.4f;
-                funke.schwere = g.drohneHpAnteil < 0.50f ? SCHWERE * 0.6f : -0.4f;
-                funke.form = {0.007f, 0.007f, 0.034f};
-                funke.art = InstanzArt::Leuchtend;
-                funke.verlauf = 2;
-                linearAus(g.drohneHpAnteil < 0.50f && zufall() < 0.45f ? 0xFFA232u : 0x38ECFFu, funke.farbe);
+        } else if (g.type == EnemyType::Technician && g.droneActive) {
+            // Damaged shield drone sprays electric sparks; active shield field spawns fine cyan particles.
+            const DroneGeometry dg = computeTechnicianDrone(g.figure);
+            const float sparkChance = g.droneHpFraction < 0.50f ? 0.40f : (g.shieldFieldActive ? 0.14f : 0.0f);
+            if (rand01() < sparkChance) {
+                Particle& spark = particles_.emplace_back();
+                spark.start = startTime + static_cast<double>(randRange(0.0f, dt));
+                spark.duration = randRange(0.18f, 0.40f);
+                spark.pos = dg.center + Vec3{randRange(-0.14f, 0.14f), randRange(-0.08f, 0.08f), randRange(-0.14f, 0.14f)};
+                spark.vel = randDir() * randRange(1.0f, 2.8f);
+                spark.drag = 2.4f;
+                spark.gravity = g.droneHpFraction < 0.50f ? GRAVITY * 0.6f : -0.4f;
+                spark.shape = {0.007f, 0.007f, 0.034f};
+                spark.kind = InstanceKind::Emissive;
+                spark.style = 2;
+                linearFrom(g.droneHpFraction < 0.50f && rand01() < 0.45f ? 0xFFA232u : 0x38ECFFu, spark.color);
             }
         }
     }
 
-    // 2. Schwer beschädigte Sentry Guns qualmen & funken sichtbar
-    for (const SentryZustand& sg : sp.sentries) {
-        const float hpAnteil = sg.gesundheitMax > 0.0f ? (sg.gesundheit / sg.gesundheitMax) : 1.0f;
-        if (hpAnteil >= 0.45f) continue;
-        if (zufall() < 0.28f) {
-            Schwaden& w = neuerRauch(beginn + static_cast<double>(bereich(0.0f, dt)));
-            w.dauer = bereich(0.75f, 1.25f);
-            w.ort = sg.ort + Vec3{bereich(-0.10f, 0.10f), SENTRY_MUENDUNG_HOEHE + 0.06f, bereich(-0.10f, 0.10f)};
-            w.tempo = {bereich(-0.2f, 0.2f), bereich(0.7f, 1.2f), bereich(-0.2f, 0.2f)};
-            w.bremse = 1.4f;
-            w.auftrieb = 0.25f;
+    // 2. Heavily damaged sentry guns visibly smoke & spark
+    for (const SentryState& sg : gs.sentries) {
+        const float hpRatio = sg.healthMax > 0.0f ? (sg.health / sg.healthMax) : 1.0f;
+        if (hpRatio >= 0.45f) continue;
+        if (rand01() < 0.28f) {
+            Plume& w = newSmoke(startTime + static_cast<double>(randRange(0.0f, dt)));
+            w.duration = randRange(0.75f, 1.25f);
+            w.pos = sg.pos + Vec3{randRange(-0.10f, 0.10f), SENTRY_MUZZLE_HEIGHT + 0.06f, randRange(-0.10f, 0.10f)};
+            w.vel = {randRange(-0.2f, 0.2f), randRange(0.7f, 1.2f), randRange(-0.2f, 0.2f)};
+            w.drag = 1.4f;
+            w.buoyancy = 0.25f;
             w.r0 = 0.06f;
             w.r1 = 0.26f;
-            w.wachsen = 1.5f;
-            linearAus(0x282624, w.farbe0);
-            linearAus(0x5A5652, w.farbe1);
-            w.deckung = 0.50f;
-            w.rauschen = 0.8f;
-            w.einblenden = 0.10f;
-            w.ausblenden = 0.65f;
-            w.dreh = bereich(0.0f, 6.28f);
+            w.growth = 1.5f;
+            linearFrom(0x282624, w.color0);
+            linearFrom(0x5A5652, w.color1);
+            w.density = 0.50f;
+            w.noise = 0.8f;
+            w.fadeIn = 0.10f;
+            w.fadeOut = 0.65f;
+            w.spin = randRange(0.0f, 6.28f);
         }
-        if (zufall() < 0.20f) {
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = beginn + static_cast<double>(bereich(0.0f, dt));
-            t.dauer = bereich(0.16f, 0.36f);
-            t.ort = sg.ort + Vec3{0.0f, SENTRY_MUENDUNG_HOEHE, 0.0f};
-            t.tempo = zufallsRichtung() * bereich(1.8f, 4.2f) + Vec3{0.0f, 0.8f, 0.0f};
-            t.bremse = 1.8f;
-            t.schwere = SCHWERE;
-            t.form = {0.007f, 0.007f, 0.036f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(zufall() < 0.5f ? 0xFFB84Cu : 0x52E6FFu, t.farbe);
+        if (rand01() < 0.20f) {
+            Particle& t = particles_.emplace_back();
+            t.start = startTime + static_cast<double>(randRange(0.0f, dt));
+            t.duration = randRange(0.16f, 0.36f);
+            t.pos = sg.pos + Vec3{0.0f, SENTRY_MUZZLE_HEIGHT, 0.0f};
+            t.vel = randDir() * randRange(1.8f, 4.2f) + Vec3{0.0f, 0.8f, 0.0f};
+            t.drag = 1.8f;
+            t.gravity = GRAVITY;
+            t.shape = {0.007f, 0.007f, 0.036f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(rand01() < 0.5f ? 0xFFB84Cu : 0x52E6FFu, t.color);
         }
     }
 
-    // 3. Fliegende EMP-Granaten & Phantom-Shurikens sprühen feine Funken
-    for (const Granate& g : sp.granaten) {
-        if (g.art == GRANATE_SHURIKEN) {
-            if (zufall() < 0.35f) {
-                Teilchen& t = teilchen_.emplace_back();
-                t.start = beginn + static_cast<double>(bereich(0.0f, dt));
-                t.dauer = bereich(0.08f, 0.18f);
-                t.ort = g.ort;
-                t.tempo = zufallsRichtung() * bereich(0.8f, 2.2f);
-                t.bremse = 2.8f;
-                t.schwere = 0.8f;
-                t.form = {0.005f, 0.005f, 0.032f};
-                t.art = InstanzArt::Leuchtend;
-                t.verlauf = 2;
-                linearAus(zufall() < 0.5f ? 0x86F4FFu : 0xE2FCFFu, t.farbe);
+    // 3. Flying EMP grenades & Phantom shurikens emit fine sparks
+    for (const Grenade& g : gs.grenades) {
+        if (g.kind == GRENADE_SHURIKEN) {
+            if (rand01() < 0.35f) {
+                Particle& t = particles_.emplace_back();
+                t.start = startTime + static_cast<double>(randRange(0.0f, dt));
+                t.duration = randRange(0.08f, 0.18f);
+                t.pos = g.pos;
+                t.vel = randDir() * randRange(0.8f, 2.2f);
+                t.drag = 2.8f;
+                t.gravity = 0.8f;
+                t.shape = {0.005f, 0.005f, 0.032f};
+                t.kind = InstanceKind::Emissive;
+                t.style = 2;
+                linearFrom(rand01() < 0.5f ? 0x86F4FFu : 0xE2FCFFu, t.color);
             }
             continue;
         }
-        if (g.art != GRANATE_EMP) continue;
-        if (zufall() < 0.55f) {
-            Teilchen& t = teilchen_.emplace_back();
-            t.start = beginn + static_cast<double>(bereich(0.0f, dt));
-            t.dauer = bereich(0.12f, 0.26f);
-            t.ort = g.ort;
-            t.tempo = zufallsRichtung() * bereich(1.2f, 3.2f);
-            t.bremse = 2.6f;
-            t.schwere = 1.5f;
-            t.form = {0.007f, 0.007f, 0.038f};
-            t.art = InstanzArt::Leuchtend;
-            t.verlauf = 2;
-            linearAus(zufall() < 0.5f ? 0x4CEEFFu : 0xA8F6FFu, t.farbe);
+        if (g.kind != GRENADE_EMP) continue;
+        if (rand01() < 0.55f) {
+            Particle& t = particles_.emplace_back();
+            t.start = startTime + static_cast<double>(randRange(0.0f, dt));
+            t.duration = randRange(0.12f, 0.26f);
+            t.pos = g.pos;
+            t.vel = randDir() * randRange(1.2f, 3.2f);
+            t.drag = 2.6f;
+            t.gravity = 1.5f;
+            t.shape = {0.007f, 0.007f, 0.038f};
+            t.kind = InstanceKind::Emissive;
+            t.style = 2;
+            linearFrom(rand01() < 0.5f ? 0x4CEEFFu : 0xA8F6FFu, t.color);
         }
     }
 
-    // 4. Phase 2 BIG BOSS (Kommandant VEX): Rauch/Funken an abgesprengten Modulen, Overdrive-Glut & Napalm-Funken
-    if (sp.vex.aktiv) {
-        if (sp.vex.soldatIndex >= 0 && static_cast<std::size_t>(sp.vex.soldatIndex) < sp.soldaten.size()) {
-            const SoldatZustand& vex = sp.soldaten[static_cast<std::size_t>(sp.vex.soldatIndex)];
-            if (vex.lebt && vex.typ == GegnerTyp::KommandantVex) {
-                const float vSkala = std::clamp(std::max(1.0f, vex.figur.fuelle), 1.0f, VEX_SKALA_MAX);
-                const float rSk = 0.55f + 0.45f * vSkala;
-                auto modulQualm = [&](Vec3 ort, bool cyan) {
-                    if (zufall() < 0.30f) {
-                        Schwaden& w = neuerRauch(beginn + static_cast<double>(bereich(0.0f, dt)));
-                        w.dauer = bereich(0.85f, 1.45f);
-                        w.ort = ort;
-                        w.tempo = {bereich(-0.28f, 0.28f), bereich(0.9f, 1.6f), bereich(-0.28f, 0.28f)};
-                        w.bremse = 1.3f;
-                        w.auftrieb = 0.25f;
+    // 4. Phase 2 BIG BOSS (Commander VEX): smoke/sparks on blown-off modules, overdrive embers & napalm sparks
+    if (gs.vex.active) {
+        if (gs.vex.soldierIndex >= 0 && static_cast<std::size_t>(gs.vex.soldierIndex) < gs.soldiers.size()) {
+            const SoldierState& vex = gs.soldiers[static_cast<std::size_t>(gs.vex.soldierIndex)];
+            if (vex.alive && vex.type == EnemyType::CommanderVex) {
+                const float vScale = std::clamp(std::max(1.0f, vex.figure.bulk), 1.0f, VEX_SCALE_MAX);
+                const float rSk = 0.55f + 0.45f * vScale;
+                auto moduleSmoke = [&](Vec3 pos, bool cyan) {
+                    if (rand01() < 0.30f) {
+                        Plume& w = newSmoke(startTime + static_cast<double>(randRange(0.0f, dt)));
+                        w.duration = randRange(0.85f, 1.45f);
+                        w.pos = pos;
+                        w.vel = {randRange(-0.28f, 0.28f), randRange(0.9f, 1.6f), randRange(-0.28f, 0.28f)};
+                        w.drag = 1.3f;
+                        w.buoyancy = 0.25f;
                         w.r0 = 0.07f * rSk;
-                        w.r1 = bereich(0.28f, 0.46f) * rSk;
-                        w.wachsen = 1.5f;
-                        linearAus(0x1E1B1A, w.farbe0);
-                        linearAus(0x524E4A, w.farbe1);
-                        w.deckung = 0.55f;
-                        w.rauschen = 0.85f;
-                        w.einblenden = 0.10f;
-                        w.ausblenden = 0.65f;
-                        w.dreh = bereich(0.0f, 6.28f);
+                        w.r1 = randRange(0.28f, 0.46f) * rSk;
+                        w.growth = 1.5f;
+                        linearFrom(0x1E1B1A, w.color0);
+                        linearFrom(0x524E4A, w.color1);
+                        w.density = 0.55f;
+                        w.noise = 0.85f;
+                        w.fadeIn = 0.10f;
+                        w.fadeOut = 0.65f;
+                        w.spin = randRange(0.0f, 6.28f);
                     }
-                    if (zufall() < 0.22f) {
-                        Teilchen& t = teilchen_.emplace_back();
-                        t.start = beginn + static_cast<double>(bereich(0.0f, dt));
-                        t.dauer = bereich(0.20f, 0.44f);
-                        t.ort = ort;
-                        t.tempo = zufallsRichtung() * bereich(1.6f, 4.4f) + Vec3{0.0f, 1.0f, 0.0f};
-                        t.bremse = 1.6f;
-                        t.schwere = SCHWERE * 0.7f;
-                        t.form = {0.010f * rSk, 0.010f * rSk, 0.052f * rSk};
-                        t.art = InstanzArt::Leuchtend;
-                        t.verlauf = 2;
-                        linearAus(cyan ? 0x3CEEFFu : 0xFF8C24u, t.farbe);
+                    if (rand01() < 0.22f) {
+                        Particle& t = particles_.emplace_back();
+                        t.start = startTime + static_cast<double>(randRange(0.0f, dt));
+                        t.duration = randRange(0.20f, 0.44f);
+                        t.pos = pos;
+                        t.vel = randDir() * randRange(1.6f, 4.4f) + Vec3{0.0f, 1.0f, 0.0f};
+                        t.drag = 1.6f;
+                        t.gravity = GRAVITY * 0.7f;
+                        t.shape = {0.010f * rSk, 0.010f * rSk, 0.052f * rSk};
+                        t.kind = InstanceKind::Emissive;
+                        t.style = 2;
+                        linearFrom(cyan ? 0x3CEEFFu : 0xFF8C24u, t.color);
                     }
                 };
-                if ((sp.vex.modulMaske & 0x01u) == 0u) modulQualm(berechneVexRaketenwerfer(vex.figur).mitte, false);
-                if ((sp.vex.modulMaske & 0x02u) == 0u) modulQualm(berechneVexEnergieModul(vex.figur, true).mitte, true);
-                if ((sp.vex.modulMaske & 0x04u) == 0u) modulQualm(berechneVexEnergieModul(vex.figur, false).mitte, true);
+                if ((gs.vex.moduleMask & 0x01u) == 0u) moduleSmoke(computeVexRocketPod(vex.figure).center, false);
+                if ((gs.vex.moduleMask & 0x02u) == 0u) moduleSmoke(computeVexEnergyModule(vex.figure, true).center, true);
+                if ((gs.vex.moduleMask & 0x04u) == 0u) moduleSmoke(computeVexEnergyModule(vex.figure, false).center, true);
 
-                // Phase 3 Overdrive: glühende Hitzefunken steigen kontinuierlich vom Exo-Anzug auf
-                if ((sp.vex.ueberhitzt || sp.vex.phase >= 3) && zufall() < 0.55f) {
-                    Teilchen& t = teilchen_.emplace_back();
-                    t.start = beginn + static_cast<double>(bereich(0.0f, dt));
-                    t.dauer = bereich(0.50f, 1.05f);
-                    t.ort = vex.figur.pos + Vec3{bereich(-0.42f * vSkala, 0.42f * vSkala),
-                                                 bereich(0.85f * vSkala, 1.95f * vSkala),
-                                                 bereich(-0.42f * vSkala, 0.42f * vSkala)};
-                    t.tempo = {bereich(-0.8f, 0.8f), bereich(1.8f, 3.6f), bereich(-0.8f, 0.8f)};
-                    t.bremse = 1.4f;
-                    t.schwere = -0.35f;
-                    t.form = {0.012f * rSk, 0.012f * rSk, 0.038f * rSk};
-                    t.art = InstanzArt::Leuchtend;
-                    t.verlauf = 2;
-                    linearAus(zufall() < 0.5f ? 0xFF2810u : 0xFFAA30u, t.farbe);
+                // Phase 3 Overdrive: glowing heat embers continuously rise from the exo-suit
+                if ((gs.vex.overheated || gs.vex.phase >= 3) && rand01() < 0.55f) {
+                    Particle& t = particles_.emplace_back();
+                    t.start = startTime + static_cast<double>(randRange(0.0f, dt));
+                    t.duration = randRange(0.50f, 1.05f);
+                    t.pos = vex.figure.pos + Vec3{randRange(-0.42f * vScale, 0.42f * vScale),
+                                                  randRange(0.85f * vScale, 1.95f * vScale),
+                                                  randRange(-0.42f * vScale, 0.42f * vScale)};
+                    t.vel = {randRange(-0.8f, 0.8f), randRange(1.8f, 3.6f), randRange(-0.8f, 0.8f)};
+                    t.drag = 1.4f;
+                    t.gravity = -0.35f;
+                    t.shape = {0.012f * rSk, 0.012f * rSk, 0.038f * rSk};
+                    t.kind = InstanceKind::Emissive;
+                    t.style = 2;
+                    linearFrom(rand01() < 0.5f ? 0xFF2810u : 0xFFAA30u, t.color);
                 }
             }
         }
-        // Brennende Napalm-Feuerlinie: kontinuierlich aufsteigende Glut-Funken entlang der Linie
-        if (sp.vex.napalmAktiv && zufall() < 0.75f) {
-            const float u = zufall();
-            const Vec3 p = mische(sp.vex.napalmStart, sp.vex.napalmEnde, u) +
-                           Vec3{bereich(-0.45f, 0.45f), 0.22f, bereich(-0.45f, 0.45f)};
-            Teilchen& ember = teilchen_.emplace_back();
-            ember.start = beginn + static_cast<double>(bereich(0.0f, dt));
-            ember.dauer = bereich(0.50f, 1.05f);
-            ember.ort = p;
-            ember.tempo = {bereich(-0.9f, 0.9f), bereich(1.8f, 3.8f), bereich(-0.9f, 0.9f)};
-            ember.bremse = 1.5f;
-            ember.schwere = -0.40f;
-            ember.form = {0.012f, 0.012f, 0.028f};
-            ember.art = InstanzArt::Leuchtend;
-            ember.verlauf = 2;
-            linearAus(zufall() < 0.5f ? 0xFFD464u : 0xFF5A14u, ember.farbe);
+        // Burning napalm fire line: continuously rising ember sparks along the line
+        if (gs.vex.napalmActive && rand01() < 0.75f) {
+            const float u = rand01();
+            const Vec3 p = lerp(gs.vex.napalmStart, gs.vex.napalmEnd, u) +
+                           Vec3{randRange(-0.45f, 0.45f), 0.22f, randRange(-0.45f, 0.45f)};
+            Particle& ember = particles_.emplace_back();
+            ember.start = startTime + static_cast<double>(randRange(0.0f, dt));
+            ember.duration = randRange(0.50f, 1.05f);
+            ember.pos = p;
+            ember.vel = {randRange(-0.9f, 0.9f), randRange(1.8f, 3.8f), randRange(-0.9f, 0.9f)};
+            ember.drag = 1.5f;
+            ember.gravity = -0.40f;
+            ember.shape = {0.012f, 0.012f, 0.028f};
+            ember.kind = InstanceKind::Emissive;
+            ember.style = 2;
+            linearFrom(rand01() < 0.5f ? 0xFFD464u : 0xFF5A14u, ember.color);
         }
     }
 }

@@ -1,49 +1,49 @@
-// Grundgerüst 29.11.2026 (Worker „basis“): Verteiler für die Darstellung der neuen Feld-Ausrüstungen & Killserien.
-// scene_frame.cpp, main.cpp und hud.cpp rufen nur diese Funktionen; sie geben an die 4 Gruppen-Dateien weiter
+// Dispatcher for rendering new field upgrades & killstreaks.
+// scene_frame.cpp, main.cpp, and hud.cpp call only these functions; they forward to the 4 group files
 // (scene_field_new.cpp, scene_ks_airstrike.cpp, scene_ks_turret.cpp, scene_ks_juggernaut.cpp).
 #include "client/hud_extras.h"
 #include "client/scene_extras.h"
 
 namespace milly {
 
-void ergaenzeSzeneFeldKs(const Welt& welt, const SpielZustand& z, const KameraDaten& kamera, double spielzeit,
-                         Szenenbild& bild, std::vector<Instanz>& ohneSchatten) {
-    ergaenzeSzeneFeldNeu(welt, z, kamera, spielzeit, bild, ohneSchatten);
-    ergaenzeSzeneKsLuftschlag(welt, z, kamera, spielzeit, bild, ohneSchatten);
-    ergaenzeSzeneKsGeschuetz(welt, z, kamera, spielzeit, bild, ohneSchatten);
-    ergaenzeSzeneKsJuggernaut(welt, z, kamera, spielzeit, bild, ohneSchatten);
+void appendSceneFieldKs(const World& world, const GameState& s, const CameraData& camera, double gameTime,
+                        SceneFrame& frame, std::vector<Instance>& shadowless) {
+    appendSceneFieldNew(world, s, camera, gameTime, frame, shadowless);
+    appendSceneKsAirstrike(world, s, camera, gameTime, frame, shadowless);
+    appendSceneKsTurret(world, s, camera, gameTime, frame, shadowless);
+    appendSceneKsJuggernaut(world, s, camera, gameTime, frame, shadowless);
 }
 
-void ergaenzeFeldKsLichter(const SpielZustand& z, Szenenbild& bild, double zeitBild) {
-    ergaenzeFeldNeuLichter(z, bild, zeitBild);
-    ergaenzeKsLuftschlagLichter(z, bild, zeitBild);
-    ergaenzeKsGeschuetzLichter(z, bild, zeitBild);
-    ergaenzeKsJuggernautLichter(z, bild, zeitBild);
+void appendFieldKsLights(const GameState& s, SceneFrame& frame, double visualTime) {
+    appendFieldNewLights(s, frame, visualTime);
+    appendKsAirstrikeLights(s, frame, visualTime);
+    appendKsTurretLights(s, frame, visualTime);
+    appendKsJuggernautLights(s, frame, visualTime);
 }
 
-bool zeichneErstePersonFeldKs(const Welt& welt, const SpielZustand& zSicht, const SpielZustand& zWelt,
-                              const KameraDaten& kamera, double zielZeit, Szenenbild& bild) {
-    if (zeichneErstePersonKsLuftschlag(welt, zSicht, zWelt, kamera, zielZeit, bild)) return true;
-    return zeichneErstePersonKsJuggernaut(welt, zSicht, kamera, zielZeit, bild);
+bool drawFirstPersonFieldKs(const World& world, const GameState& sView, const GameState& sWorld,
+                            const CameraData& camera, double targetTime, SceneFrame& frame) {
+    if (drawFirstPersonKsAirstrike(world, sView, sWorld, camera, targetTime, frame)) return true;
+    return drawFirstPersonKsJuggernaut(world, sView, camera, targetTime, frame);
 }
 
-void zeichneHudFeldKs(const HudKontext& ctx) {
-    zeichneHudFeldNeu(ctx);
-    zeichneHudKsLuftschlag(ctx);
-    zeichneHudKsGeschuetz(ctx);
-    zeichneHudKsJuggernaut(ctx);
+void drawHudFieldKs(const HudContext& ctx) {
+    drawHudFieldNew(ctx);
+    drawHudKsAirstrike(ctx);
+    drawHudKsTurret(ctx);
+    drawHudKsJuggernaut(ctx);
 }
 
-bool killserieHudAktiv(KillstreakArt art, const HudKontext& ctx) {
-    switch (art) {
-    case KillstreakArt::StoerImpuls:
-    case KillstreakArt::Napalm:
-        return ksLuftschlagHudAktiv(art, ctx);
-    case KillstreakArt::SpielerSentry:
-    case KillstreakArt::JaegerDrohnen:
-        return ksGeschuetzHudAktiv(art, ctx);
-    case KillstreakArt::JuggernautAnzug:
-        return ksJuggernautHudAktiv(art, ctx);
+bool killstreakHudActive(KillstreakKind kind, const HudContext& ctx) {
+    switch (kind) {
+    case KillstreakKind::JammerPulse:
+    case KillstreakKind::Napalm:
+        return ksAirstrikeHudActive(kind, ctx);
+    case KillstreakKind::PlayerSentry:
+    case KillstreakKind::HunterDrones:
+        return ksTurretHudActive(kind, ctx);
+    case KillstreakKind::JuggernautSuit:
+        return ksJuggernautHudActive(kind, ctx);
     default:
         return false;
     }

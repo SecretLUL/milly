@@ -1,7 +1,7 @@
 #include "client/gl_extra.h"
 
-// raylib bringt die OpenGL-Funktionsliste (glad) mit und lädt sie beim Start.
-// Hier wird nur die Kopfdatei eingebunden; die Funktionen selbst stecken in raylib.
+// raylib bundles the OpenGL function loader (glad) and initializes it at startup.
+// Only the header is included here; the function pointers themselves live in raylib.
 #include "external/glad.h"
 
 #include <algorithm>
@@ -10,70 +10,70 @@
 
 namespace milly {
 
-MsaaZiel erzeugeMsaaZiel(int breite, int hoehe, int gewuenschteProben, bool hdr) {
-    MsaaZiel ziel;
-    ziel.breite = std::max(breite, 1);
-    ziel.hoehe = std::max(hoehe, 1);
-    ziel.hdr = hdr;
+MsaaTarget createMsaaTarget(int width, int height, int desiredSamples, bool hdr) {
+    MsaaTarget target;
+    target.width = std::max(width, 1);
+    target.height = std::max(height, 1);
+    target.hdr = hdr;
 
-    GLint maxProben = 1;
-    glGetIntegerv(GL_MAX_SAMPLES, &maxProben);
-    const int proben = std::clamp(gewuenschteProben, 1, static_cast<int>(maxProben));
-    const GLenum farbFormat = hdr ? GL_RGBA16F : GL_RGBA8;
+    GLint maxSamples = 1;
+    glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
+    const int samples = std::clamp(desiredSamples, 1, static_cast<int>(maxSamples));
+    const GLenum colorFormat = hdr ? GL_RGBA16F : GL_RGBA8;
 
-    glGenFramebuffers(1, &ziel.fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, ziel.fbo);
+    glGenFramebuffers(1, &target.fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
 
-    glGenRenderbuffers(1, &ziel.farbe);
-    glBindRenderbuffer(GL_RENDERBUFFER, ziel.farbe);
-    if (proben > 1) {
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, proben, farbFormat, ziel.breite, ziel.hoehe);
-        GLint geliefert = 1;
-        glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &geliefert);
-        ziel.proben = std::max(static_cast<int>(geliefert), 1);
+    glGenRenderbuffers(1, &target.color);
+    glBindRenderbuffer(GL_RENDERBUFFER, target.color);
+    if (samples > 1) {
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, colorFormat, target.width, target.height);
+        GLint actual = 1;
+        glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &actual);
+        target.samples = std::max(static_cast<int>(actual), 1);
     } else {
-        glRenderbufferStorage(GL_RENDERBUFFER, farbFormat, ziel.breite, ziel.hoehe);
-        ziel.proben = 1;
+        glRenderbufferStorage(GL_RENDERBUFFER, colorFormat, target.width, target.height);
+        target.samples = 1;
     }
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, ziel.farbe);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, target.color);
 
-    glGenRenderbuffers(1, &ziel.tiefe);
-    glBindRenderbuffer(GL_RENDERBUFFER, ziel.tiefe);
-    if (proben > 1) {
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, proben, GL_DEPTH_COMPONENT24, ziel.breite, ziel.hoehe);
+    glGenRenderbuffers(1, &target.depth);
+    glBindRenderbuffer(GL_RENDERBUFFER, target.depth);
+    if (samples > 1) {
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, target.width, target.height);
     } else {
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, ziel.breite, ziel.hoehe);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, target.width, target.height);
     }
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, ziel.tiefe);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, target.depth);
 
-    const bool vollstaendig = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     glBindRenderbuffer(GL_RENDERBUFFER, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-    if (!vollstaendig) loescheMsaaZiel(ziel);
-    return ziel;
+    if (!complete) destroyMsaaTarget(target);
+    return target;
 }
 
-void loescheMsaaZiel(MsaaZiel& ziel) {
-    if (ziel.farbe) glDeleteRenderbuffers(1, &ziel.farbe);
-    if (ziel.tiefe) glDeleteRenderbuffers(1, &ziel.tiefe);
-    if (ziel.fbo) glDeleteFramebuffers(1, &ziel.fbo);
-    ziel = MsaaZiel{};
+void destroyMsaaTarget(MsaaTarget& target) {
+    if (target.color) glDeleteRenderbuffers(1, &target.color);
+    if (target.depth) glDeleteRenderbuffers(1, &target.depth);
+    if (target.fbo) glDeleteFramebuffers(1, &target.fbo);
+    target = MsaaTarget{};
 }
 
-FarbZiel erzeugeFarbZiel(int breite, int hoehe, bool hdr, bool einkanal) {
-    FarbZiel ziel;
-    ziel.breite = std::max(breite, 1);
-    ziel.hoehe = std::max(hoehe, 1);
+ColorTarget createColorTarget(int width, int height, bool hdr, bool singleChannel) {
+    ColorTarget target;
+    target.width = std::max(width, 1);
+    target.height = std::max(height, 1);
 
-    glGenTextures(1, &ziel.textur);
-    glBindTexture(GL_TEXTURE_2D, ziel.textur);
-    if (einkanal) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, ziel.breite, ziel.hoehe, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+    glGenTextures(1, &target.texture);
+    glBindTexture(GL_TEXTURE_2D, target.texture);
+    if (singleChannel) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, target.width, target.height, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
     } else if (hdr) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, ziel.breite, ziel.hoehe, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, target.width, target.height, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
     } else {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ziel.breite, ziel.hoehe, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, target.width, target.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -81,179 +81,180 @@ FarbZiel erzeugeFarbZiel(int breite, int hoehe, bool hdr, bool einkanal) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    glGenFramebuffers(1, &ziel.fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, ziel.fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ziel.textur, 0);
-    const bool vollstaendig = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    glGenFramebuffers(1, &target.fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target.texture, 0);
+    const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-    if (!vollstaendig) loescheFarbZiel(ziel);
-    return ziel;
+    if (!complete) destroyColorTarget(target);
+    return target;
 }
 
-void loescheFarbZiel(FarbZiel& ziel) {
-    if (ziel.fbo) glDeleteFramebuffers(1, &ziel.fbo);
-    if (ziel.textur) glDeleteTextures(1, &ziel.textur);
-    ziel = FarbZiel{};
+void destroyColorTarget(ColorTarget& target) {
+    if (target.fbo) glDeleteFramebuffers(1, &target.fbo);
+    if (target.texture) glDeleteTextures(1, &target.texture);
+    target = ColorTarget{};
 }
 
-void loeseAuf(unsigned int vonFbo, unsigned int nachFbo, int breite, int hoehe) {
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, vonFbo);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, nachFbo);
-    glBlitFramebuffer(0, 0, breite, hoehe, 0, 0, breite, hoehe, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+void resolveMsaa(unsigned int srcFbo, unsigned int dstFbo, int width, int height) {
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, srcFbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dstFbo);
+    glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void kopiereInsFenster(unsigned int vonFbo, int breite, int hoehe, int fensterBreite, int fensterHoehe) {
-    if (!vonFbo || breite <= 0 || hoehe <= 0 || fensterBreite <= 0 || fensterHoehe <= 0) return;
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, vonFbo);
+void blitToWindow(unsigned int srcFbo, int width, int height, int windowWidth, int windowHeight) {
+    if (!srcFbo || width <= 0 || height <= 0 || windowWidth <= 0 || windowHeight <= 0) return;
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, srcFbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    const bool gleichGross = breite == fensterBreite && hoehe == fensterHoehe;
-    glBlitFramebuffer(0, 0, breite, hoehe, 0, 0, fensterBreite, fensterHoehe, GL_COLOR_BUFFER_BIT,
-                      gleichGross ? GL_NEAREST : GL_LINEAR);
+    const bool sameSize = width == windowWidth && height == windowHeight;
+    glBlitFramebuffer(0, 0, width, height, 0, 0, windowWidth, windowHeight, GL_COLOR_BUFFER_BIT,
+                      sameSize ? GL_NEAREST : GL_LINEAR);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void ladePufferMitOrphaning(unsigned int vboId, int kapazitaetBytes, const void* daten, int datenBytes) {
-    if (!vboId || !daten || datenBytes <= 0 || kapazitaetBytes <= 0) return;
-    const int zielBytes = std::max(kapazitaetBytes, datenBytes);
+void uploadBufferOrphaned(unsigned int vboId, int capacityBytes, const void* data, int dataBytes) {
+    if (!vboId || !data || dataBytes <= 0 || capacityBytes <= 0) return;
+    const int targetBytes = std::max(capacityBytes, dataBytes);
     glBindBuffer(GL_ARRAY_BUFFER, vboId);
-    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(zielBytes), nullptr, GL_STREAM_DRAW);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(datenBytes), daten);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(targetBytes), nullptr, GL_STREAM_DRAW);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(dataBytes), data);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
-void gpuRahmenMarkierenUndBegrenzen(GpuRahmenBremse& bremse) {
+void markAndLimitGpuFrame(GpuFrameFence& fence) {
     if (!glFenceSync || !glClientWaitSync || !glDeleteSync) return;
-    if (bremse.zaeune[bremse.platz]) {
-        glDeleteSync(static_cast<GLsync>(bremse.zaeune[bremse.platz]));
-        bremse.zaeune[bremse.platz] = nullptr;
+    if (fence.fences[fence.slot]) {
+        glDeleteSync(static_cast<GLsync>(fence.fences[fence.slot]));
+        fence.fences[fence.slot] = nullptr;
     }
-    bremse.zaeune[bremse.platz] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-    bremse.platz = (bremse.platz + 1) % 3;
-    if (bremse.zaeune[bremse.platz]) {
-        GLsync alt = static_cast<GLsync>(bremse.zaeune[bremse.platz]);
-        // Maximal 100 ms warten, damit ein hängender Treiber niemals zum Dauer-Deadlock wird.
-        glClientWaitSync(alt, GL_SYNC_FLUSH_COMMANDS_BIT, 100ULL * 1000ULL * 1000ULL);
-        glDeleteSync(alt);
-        bremse.zaeune[bremse.platz] = nullptr;
+    fence.fences[fence.slot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    fence.slot = (fence.slot + 1) % 3;
+    if (fence.fences[fence.slot]) {
+        GLsync old = static_cast<GLsync>(fence.fences[fence.slot]);
+        // Wait at most 100 ms so a hung driver can never cause a permanent deadlock.
+        glClientWaitSync(old, GL_SYNC_FLUSH_COMMANDS_BIT, 100ULL * 1000ULL * 1000ULL);
+        glDeleteSync(old);
+        fence.fences[fence.slot] = nullptr;
     }
 }
 
-void loescheGpuRahmenBremse(GpuRahmenBremse& bremse) {
+void destroyGpuFrameFence(GpuFrameFence& fence) {
     if (glDeleteSync) {
-        for (void*& z : bremse.zaeune) {
-            if (z) {
-                glDeleteSync(static_cast<GLsync>(z));
-                z = nullptr;
+        for (void*& f : fence.fences) {
+            if (f) {
+                glDeleteSync(static_cast<GLsync>(f));
+                f = nullptr;
             }
         }
     } else {
-        for (void*& z : bremse.zaeune) z = nullptr;
+        for (void*& f : fence.fences) f = nullptr;
     }
-    bremse.platz = 0;
+    fence.slot = 0;
 }
 
-void stelleNurTiefeEin(unsigned int fbo, unsigned int tiefenTextur) {
+void setupDepthOnlyFbo(unsigned int fbo, unsigned int depthTexture) {
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glDrawBuffer(GL_NONE);
     glReadBuffer(GL_NONE);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-    if (tiefenTextur) {
-        glBindTexture(GL_TEXTURE_2D, tiefenTextur);
+    if (depthTexture) {
+        glBindTexture(GL_TEXTURE_2D, depthTexture);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
-        const float rand[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-        glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, rand);
+        const float border[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+        glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 }
 
-void schattenVersatzAn() {
+void enableShadowBias() {
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(1.6f, 2.5f);
 }
 
-void schattenVersatzAus() {
+void disableShadowBias() {
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
 
-void loescheFarbeUndTiefeLinear(float r, float g, float b) {
+void clearColorAndDepthLinear(float r, float g, float b) {
     glDepthMask(GL_TRUE);
     glClearColor(r, g, b, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
-void loescheTiefe() {
+void clearDepthOnly() {
     glDepthMask(GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT);
 }
 
-void bindeFbo(unsigned int fbo, int breite, int hoehe) {
+void bindFbo(unsigned int fbo, int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glViewport(0, 0, breite, hoehe);
+    glViewport(0, 0, width, height);
 }
 
-unsigned int erzeugeVollbildVao() {
+unsigned int createFullscreenVao() {
     unsigned int vao = 0;
     glGenVertexArrays(1, &vao);
     return vao;
 }
 
-void loescheVollbildVao(unsigned int& vao) {
+void destroyFullscreenVao(unsigned int& vao) {
     if (vao) glDeleteVertexArrays(1, &vao);
     vao = 0;
 }
 
-void zeichneVollbildDreieck(unsigned int vao) {
+void drawFullscreenTriangle(unsigned int vao) {
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
 }
 
-unsigned char* leseFenster(int breite, int hoehe) {
-    const std::size_t zeile = static_cast<std::size_t>(breite) * 4;
-    unsigned char* roh = static_cast<unsigned char*>(std::malloc(zeile * static_cast<std::size_t>(hoehe)));
-    unsigned char* bild = static_cast<unsigned char*>(std::malloc(zeile * static_cast<std::size_t>(hoehe)));
-    if (!roh || !bild) {
-        std::free(roh);
-        std::free(bild);
+unsigned char* readWindowPixels(int width, int height) {
+    const std::size_t rowBytes = static_cast<std::size_t>(width) * 4;
+    unsigned char* raw = static_cast<unsigned char*>(std::malloc(rowBytes * static_cast<std::size_t>(height)));
+    unsigned char* image = static_cast<unsigned char*>(std::malloc(rowBytes * static_cast<std::size_t>(height)));
+    if (!raw || !image) {
+        std::free(raw);
+        std::free(image);
         return nullptr;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glReadBuffer(GL_BACK);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, breite, hoehe, GL_RGBA, GL_UNSIGNED_BYTE, roh);
-    // OpenGL liefert die unterste Zeile zuerst: umdrehen und Deckkraft auf voll setzen.
-    for (int y = 0; y < hoehe; ++y) {
-        std::memcpy(bild + zeile * static_cast<std::size_t>(y), roh + zeile * static_cast<std::size_t>(hoehe - 1 - y), zeile);
+    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, raw);
+    // OpenGL returns the bottom row first: flip vertically and force alpha to opaque.
+    for (int y = 0; y < height; ++y) {
+        std::memcpy(image + rowBytes * static_cast<std::size_t>(y),
+                    raw + rowBytes * static_cast<std::size_t>(height - 1 - y), rowBytes);
     }
-    for (std::size_t i = 3; i < zeile * static_cast<std::size_t>(hoehe); i += 4) bild[i] = 255;
-    std::free(roh);
-    return bild;
+    for (std::size_t i = 3; i < rowBytes * static_cast<std::size_t>(height); i += 4) image[i] = 255;
+    std::free(raw);
+    return image;
 }
 
 namespace {
-// Einmalige Fehlerprüfung pro neu angelegter Tiefen-Kopie (vermeidet glGetError()-Pipeline-Stalls pro Frame).
-unsigned int gTiefeGeprueftVon = 0;
-unsigned int gTiefeGeprueftNach = 0;
-int gTiefeGeprueftB = 0;
-int gTiefeGeprueftH = 0;
-bool gTiefeGeprueftOk = true;
+// One-time error check per newly created depth copy (avoids per-frame glGetError() pipeline stalls).
+unsigned int gDepthCheckedSrc = 0;
+unsigned int gDepthCheckedDst = 0;
+int gDepthCheckedW = 0;
+int gDepthCheckedH = 0;
+bool gDepthCheckedOk = true;
 } // namespace
 
-TiefenKopie erzeugeTiefenKopie(int breite, int hoehe) {
-    gTiefeGeprueftNach = 0;
-    TiefenKopie kopie;
-    kopie.breite = std::max(breite, 1);
-    kopie.hoehe = std::max(hoehe, 1);
-    glGenTextures(1, &kopie.textur);
-    glBindTexture(GL_TEXTURE_2D, kopie.textur);
-    // Gleiches Format wie die Tiefe des Zeichenziels (GL_DEPTH_COMPONENT24), sonst schlägt das Kopieren fehl.
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, kopie.breite, kopie.hoehe, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+DepthCopy createDepthCopy(int width, int height) {
+    gDepthCheckedDst = 0;
+    DepthCopy copy;
+    copy.width = std::max(width, 1);
+    copy.height = std::max(height, 1);
+    glGenTextures(1, &copy.texture);
+    glBindTexture(GL_TEXTURE_2D, copy.texture);
+    // Same format as the render target depth (GL_DEPTH_COMPONENT24), otherwise blitting fails.
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, copy.width, copy.height, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -261,48 +262,48 @@ TiefenKopie erzeugeTiefenKopie(int breite, int hoehe) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    glGenFramebuffers(1, &kopie.fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, kopie.fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, kopie.textur, 0);
+    glGenFramebuffers(1, &copy.fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, copy.fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, copy.texture, 0);
     glDrawBuffer(GL_NONE);
     glReadBuffer(GL_NONE);
-    const bool vollstaendig = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    if (!vollstaendig) loescheTiefenKopie(kopie);
-    return kopie;
+    if (!complete) destroyDepthCopy(copy);
+    return copy;
 }
 
-void loescheTiefenKopie(TiefenKopie& kopie) {
-    if (kopie.fbo && kopie.fbo == gTiefeGeprueftNach) gTiefeGeprueftNach = 0;
-    if (kopie.fbo) glDeleteFramebuffers(1, &kopie.fbo);
-    if (kopie.textur) glDeleteTextures(1, &kopie.textur);
-    kopie = TiefenKopie{};
+void destroyDepthCopy(DepthCopy& copy) {
+    if (copy.fbo && copy.fbo == gDepthCheckedDst) gDepthCheckedDst = 0;
+    if (copy.fbo) glDeleteFramebuffers(1, &copy.fbo);
+    if (copy.texture) glDeleteTextures(1, &copy.texture);
+    copy = DepthCopy{};
 }
 
-bool kopiereTiefe(unsigned int vonFbo, const TiefenKopie& kopie) {
-    const bool mussPruefen = (gTiefeGeprueftVon != vonFbo || gTiefeGeprueftNach != kopie.fbo ||
-                              gTiefeGeprueftB != kopie.breite || gTiefeGeprueftH != kopie.hoehe);
-    if (mussPruefen) {
+bool copyDepth(unsigned int srcFbo, const DepthCopy& copy) {
+    const bool needsCheck = (gDepthCheckedSrc != srcFbo || gDepthCheckedDst != copy.fbo ||
+                             gDepthCheckedW != copy.width || gDepthCheckedH != copy.height);
+    if (needsCheck) {
         while (glGetError() != GL_NO_ERROR) {
-        } // alte Fehler vergessen: gemeldet wird nur, was das Kopieren selbst auslöst
+        } // clear prior errors: only report errors caused by the blit itself
     }
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, vonFbo);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, kopie.fbo);
-    glBlitFramebuffer(0, 0, kopie.breite, kopie.hoehe, 0, 0, kopie.breite, kopie.hoehe, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-    bool ok = gTiefeGeprueftOk;
-    if (mussPruefen) {
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, srcFbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, copy.fbo);
+    glBlitFramebuffer(0, 0, copy.width, copy.height, 0, 0, copy.width, copy.height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    bool ok = gDepthCheckedOk;
+    if (needsCheck) {
         ok = glGetError() == GL_NO_ERROR;
-        gTiefeGeprueftVon = vonFbo;
-        gTiefeGeprueftNach = kopie.fbo;
-        gTiefeGeprueftB = kopie.breite;
-        gTiefeGeprueftH = kopie.hoehe;
-        gTiefeGeprueftOk = ok;
+        gDepthCheckedSrc = srcFbo;
+        gDepthCheckedDst = copy.fbo;
+        gDepthCheckedW = copy.width;
+        gDepthCheckedH = copy.height;
+        gDepthCheckedOk = ok;
     }
-    glBindFramebuffer(GL_FRAMEBUFFER, vonFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, srcFbo);
     return ok;
 }
 
-void weichMischenAn() {
+void enableSoftBlend() {
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -310,17 +311,17 @@ void weichMischenAn() {
     glDepthMask(GL_FALSE);
 }
 
-void weichMischenAus() {
-    mischenNormalMitTiefe();
+void disableSoftBlend() {
+    blendAlphaWithDepth();
 }
 
-void mischenAusOhneTiefe() {
+void blendOffNoDepth() {
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
 }
 
-void mischenMultiplikativOhneTiefe() {
+void blendMultiplyNoDepth() {
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_DST_COLOR, GL_ZERO);
@@ -328,7 +329,7 @@ void mischenMultiplikativOhneTiefe() {
     glDepthMask(GL_FALSE);
 }
 
-void mischenAdditivOhneTiefe() {
+void blendAdditiveNoDepth() {
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_ONE, GL_ONE);
@@ -336,7 +337,7 @@ void mischenAdditivOhneTiefe() {
     glDepthMask(GL_FALSE);
 }
 
-void mischenNormalOhneTiefe() {
+void blendAlphaNoDepth() {
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -344,7 +345,7 @@ void mischenNormalOhneTiefe() {
     glDepthMask(GL_FALSE);
 }
 
-void mischenNormalMitTiefe() {
+void blendAlphaWithDepth() {
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -352,14 +353,14 @@ void mischenNormalMitTiefe() {
     glDepthMask(GL_TRUE);
 }
 
-const char* grafikkartenName() {
+const char* gpuName() {
     const GLubyte* name = glGetString(GL_RENDERER);
-    return name ? reinterpret_cast<const char*>(name) : "unbekannt";
+    return name ? reinterpret_cast<const char*>(name) : "unknown";
 }
 
 const char* openglVersion() {
     const GLubyte* version = glGetString(GL_VERSION);
-    return version ? reinterpret_cast<const char*>(version) : "unbekannt";
+    return version ? reinterpret_cast<const char*>(version) : "unknown";
 }
 
 } // namespace milly

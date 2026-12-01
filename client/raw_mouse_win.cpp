@@ -5,8 +5,8 @@
 
 #include <vector>
 
-// Die Fenster-Bibliothek GLFW steckt in raylib. Ihre Kopfdatei liefert raylib
-// nicht mit aus, deshalb werden die drei benötigten Funktionen hier genannt.
+// The GLFW windowing library is bundled inside raylib. Its header is not shipped with raylib,
+// so the three required functions are declared here.
 extern "C" {
 struct GLFWwindow;
 GLFWwindow* glfwGetCurrentContext(void);
@@ -17,31 +17,31 @@ int glfwRawMouseMotionSupported(void);
 namespace milly {
 
 namespace {
-constexpr int GLFW_RAW_MOUSE_MOTION_WERT = 0x00033005;
+constexpr int GLFW_RAW_MOUSE_MOTION_VALUE = 0x00033005;
 }
 
-RohMausStatus frageRoheMausAb(void* fensterGriff) {
-    RohMausStatus status;
+RawMouseStatus queryRawMouse(void* windowHandle) {
+    RawMouseStatus status;
 
-    // Abfrage 1: Was sagt die Fenster-Bibliothek?
-    status.unterstuetzt = glfwRawMouseMotionSupported() != 0;
-    if (GLFWwindow* fenster = glfwGetCurrentContext()) {
-        status.bibliothekAktiv = glfwGetInputMode(fenster, GLFW_RAW_MOUSE_MOTION_WERT) != 0;
+    // Query 1: What does the windowing library report?
+    status.supported = glfwRawMouseMotionSupported() != 0;
+    if (GLFWwindow* window = glfwGetCurrentContext()) {
+        status.libraryActive = glfwGetInputMode(window, GLFW_RAW_MOUSE_MOTION_VALUE) != 0;
     }
 
-    // Abfrage 2: Was sagt Windows? Ist für unser Fenster eine Maus als
-    // "Raw Input"-Gerät angemeldet (Geräteklasse 1, Gerät 2 = Maus)?
-    UINT anzahl = 0;
-    GetRegisteredRawInputDevices(nullptr, &anzahl, sizeof(RAWINPUTDEVICE));
-    if (anzahl > 0) {
-        std::vector<RAWINPUTDEVICE> geraete(anzahl);
-        const UINT gelesen = GetRegisteredRawInputDevices(geraete.data(), &anzahl, sizeof(RAWINPUTDEVICE));
-        if (gelesen != static_cast<UINT>(-1)) {
-            for (UINT i = 0; i < gelesen; ++i) {
-                const RAWINPUTDEVICE& g = geraete[i];
-                const bool istMaus = g.usUsagePage == 0x01 && g.usUsage == 0x02;
-                const bool unserFenster = g.hwndTarget == static_cast<HWND>(fensterGriff);
-                if (istMaus && unserFenster) status.windowsAngemeldet = true;
+    // Query 2: What does Windows report? Is a mouse registered as a "Raw Input"
+    // device for our window (usage page 1, usage 2 = mouse)?
+    UINT count = 0;
+    GetRegisteredRawInputDevices(nullptr, &count, sizeof(RAWINPUTDEVICE));
+    if (count > 0) {
+        std::vector<RAWINPUTDEVICE> devices(count);
+        const UINT read = GetRegisteredRawInputDevices(devices.data(), &count, sizeof(RAWINPUTDEVICE));
+        if (read != static_cast<UINT>(-1)) {
+            for (UINT i = 0; i < read; ++i) {
+                const RAWINPUTDEVICE& d = devices[i];
+                const bool isMouse = d.usUsagePage == 0x01 && d.usUsage == 0x02;
+                const bool ourWindow = d.hwndTarget == static_cast<HWND>(windowHandle);
+                if (isMouse && ourWindow) status.windowsRegistered = true;
             }
         }
     }

@@ -1,6 +1,6 @@
-// Einstellungen des Spielers (Steuerung, Bild, Ton, Anzeige, Koop).
-// Sie liegen in der Datei `settings.toml` im Projektordner und lassen
-// sich im Spiel über das Einstellungsmenü (vier Reiter) ändern (M5d, Schritt 15).
+// Player settings (Controls, Video, Audio, Display, Co-op).
+// Stored in `settings.toml` in the project directory and editable in-game via
+// the Settings menu (four tabs).
 #pragma once
 
 #include "client/keys.h"
@@ -11,148 +11,148 @@
 
 namespace milly {
 
-// Grafikstufen (M5b, Entscheidung 10).
-inline constexpr int GRAFIK_NIEDRIG = 0;
-inline constexpr int GRAFIK_MITTEL = 1;
-inline constexpr int GRAFIK_HOCH = 2;
-inline constexpr int GRAFIK_ULTRA = 3;
-inline constexpr int GRAFIK_EIGENE = 4;
+// Graphics quality presets.
+inline constexpr int GRAPHICS_LOW = 0;
+inline constexpr int GRAPHICS_MEDIUM = 1;
+inline constexpr int GRAPHICS_HIGH = 2;
+inline constexpr int GRAPHICS_ULTRA = 3;
+inline constexpr int GRAPHICS_CUSTOM = 4;
 
-// Fenster-Art (M5d, Schritt 15.3).
-inline constexpr int FENSTER_VOLLBILD = 0;
-inline constexpr int FENSTER_RANDLOS = 1;
-inline constexpr int FENSTER_FENSTER = 2;
+// Window modes.
+inline constexpr int WINDOW_FULLSCREEN = 0;
+inline constexpr int WINDOW_BORDERLESS = 1;
+inline constexpr int WINDOW_WINDOWED = 2;
 
-// Fadenkreuz-Formen und Farben (M5d, Schritt 15.5).
-inline constexpr int FADENKREUZ_KREUZ = 0;
-inline constexpr int FADENKREUZ_PUNKT = 1;
-inline constexpr int FADENKREUZ_TFORM = 2;
-inline constexpr int FADENKREUZ_KREIS = 3;
-inline constexpr int FADENKREUZ_FORMEN = 4;
+// Crosshair shapes and colors.
+inline constexpr int CROSSHAIR_CROSS = 0;
+inline constexpr int CROSSHAIR_DOT = 1;
+inline constexpr int CROSSHAIR_T_SHAPE = 2;
+inline constexpr int CROSSHAIR_CIRCLE = 3;
+inline constexpr int CROSSHAIR_SHAPES = 4;
 
-inline constexpr int FADENKREUZ_FARBEN = 12; // Weiß, Grün, Cyan, Gelb, Rot, Bernstein, Neongrün, Magenta, Orange, Violett, Hellblau, Schwarz
+inline constexpr int CROSSHAIR_COLORS = 12; // White, Green, Cyan, Yellow, Red, Amber, NeonGreen, Magenta, Orange, Violet, LightBlue, Black
 
-// Schmale Leistungs-Anzeige in der Ecke (M5d, Schritt 15.5).
-inline constexpr int LEISTUNG_AUS = 0;
-inline constexpr int LEISTUNG_FPS = 1;
-inline constexpr int LEISTUNG_VOLL = 2; // FPS + Bildzeit + Ping (im Koop)
+// Compact performance overlay in the corner.
+inline constexpr int PERF_OFF = 0;
+inline constexpr int PERF_FPS = 1;
+inline constexpr int PERF_FULL = 2; // FPS + frame time + ping (in co-op)
 
-// Ein gemerkter Koop-Server (M5d, Koop-Reiter).
-struct KoopFavorit {
+// A saved co-op server favorite.
+struct CoopFavorite {
     std::string name;
-    std::string adresse;
+    std::string address;
     int port = 27015;
 };
-inline constexpr int KOOP_FAVORITEN_MAX = 5;
+inline constexpr int COOP_FAVORITES_MAX = 5;
 
-struct Einstellungen {
-    // --- Reiter 1: Steuerung (M5d, Schritt 15.2) ---
-    float mausEmpfindlichkeit = 1.0f; // 1.0 = Startwert; größer = schneller
-    float zielEmpfindlichkeit = 1.0f; // zusätzlicher Faktor beim Zielen
-    std::map<int, float> zoomEmpfindlichkeit; // Schlüssel = Zoom in Zehnteln (z. B. 10 = 1x, 25 = 2,5x); 1.0 = Standard
-    bool mausUmkehren = false;        // Maus senkrecht umkehren
-    bool zielenUmschalten = false;    // false = halten, true = umschalten
-    bool duckenUmschalten = false;
-    bool sprintenUmschalten = false;
-    TastenBelegung tasten = standardTasten();
+struct Settings {
+    // --- Tab 1: Controls ---
+    float mouseSensitivity = 1.0f; // 1.0 = default; higher = faster
+    float adsSensitivity = 1.0f;   // additional multiplier while aiming
+    std::map<int, float> zoomSensitivity; // key = zoom in tenths (e.g. 10 = 1x, 25 = 2.5x); 1.0 = default
+    bool invertMouse = false;
+    bool toggleAds = false;        // false = hold, true = toggle
+    bool toggleCrouch = false;
+    bool toggleSprint = false;
+    KeyBindings keys = defaultKeys();
 
-    // --- Reiter 2: Bild (M5b + M5d, Schritt 15.3) ---
-    int fensterModus = FENSTER_RANDLOS; // 0 = Vollbild, 1 = Randloses Fenster, 2 = Fenster
-    int aufloesungBreite = 0;            // 0 = Monitor-Auflösung
-    int aufloesungHoehe = 0;             // 0 = Monitor-Auflösung
-    float sichtfeld = 90.0f;             // waagerecht, in Grad
-    float helligkeit = 1.0f;             // 0.5 bis 1.5 (1.0 = 100 %)
-    int fpsLimit = 330;                  // 0 = unbegrenzt; Startwert: doppelte Bildwiederholrate des Monitors
+    // --- Tab 2: Video ---
+    int windowMode = WINDOW_BORDERLESS; // 0 = Fullscreen, 1 = Borderless, 2 = Windowed
+    int resolutionWidth = 0;            // 0 = monitor resolution
+    int resolutionHeight = 0;           // 0 = monitor resolution
+    float fov = 90.0f;                  // horizontal, in degrees
+    float brightness = 1.0f;            // 0.5 to 1.5 (1.0 = 100%)
+    int fpsLimit = 330;                 // 0 = unlimited; default: 2x monitor refresh rate
     bool vsync = false;
-    int grafikStufe = GRAFIK_HOCH;
-    int schattenAufloesung = 2048;       // 1024, 2048 oder 4096
-    bool fernSchatten = true;            // Schatten auch in der Ferne (Kaskade 2)
-    int kantenglaettung = 4;             // 1 = aus, 2 = 2x, 4 = 4x
-    int effektMenge = 2;                 // 0 = Niedrig (35 %), 1 = Mittel (65 %), 2 = Voll (100 %)
-    bool bildeffekte = true;             // Leuchten (Bloom) und kurze Lichtblitze
-    bool eckenschatten = true;           // Eckenschatten (SSAO)
-    int bildGroesseProzent = 100;        // 50 bis 100 (3D-Auflösung; Anzeige bleibt immer scharf)
+    int graphicsQuality = GRAPHICS_HIGH;
+    int shadowResolution = 2048;        // 1024, 2048, or 4096
+    bool distantShadows = true;         // shadows in the distance (cascade 2)
+    int msaa = 4;                       // 1 = off, 2 = 2x, 4 = 4x
+    int effectDensity = 2;              // 0 = Low (35%), 1 = Medium (65%), 2 = Full (100%)
+    bool postEffects = true;            // bloom and brief light flashes
+    bool ssao = true;                   // screen-space ambient occlusion
+    int renderScalePercent = 100;       // 50 to 100 (3D resolution; HUD stays crisp)
 
-    // --- Reiter 3: Ton (M5c + M5d, Schritt 15.4) ---
-    float lautstaerke = 0.7f;         // Gesamt, 0 bis 1
-    float lautstaerkeEffekte = 1.0f;  // M5c: Waffen, Explosionen, Schritte, Welt
-    float lautstaerkeTreffer = 1.0f;  // M5c: Hitmarker, Panzerung, Kopfschuss, Kill, Serien, Medaillen
-    float lautstaerkeMusik = 0.55f;   // M5c: Musik (Menü, Werkbank, Akzente)
-    float lautstaerkeMenue = 0.85f;   // M5c: Menü-Klicks, Wellen-Ansagen, Levelaufstieg, Warnungen
-    bool stummImHintergrund = true;   // nach Alt-Tab schweigt das Spiel
-    bool untertitel = true;           // dramatische Untertitel für Boss-Voice-Lines (z. B. Kommandant VEX)
-    std::string tonGeraet;            // leer = Systemstandard, sonst Name des Ausgabegeräts
+    // --- Tab 3: Audio ---
+    float masterVolume = 0.7f;    // Master, 0 to 1
+    float sfxVolume = 1.0f;       // Weapons, explosions, footsteps, world
+    float hitVolume = 1.0f;       // Hitmarkers, armor, headshot, kill, streaks, medals
+    float musicVolume = 0.55f;    // Music (menu, workbench, stingers)
+    float menuVolume = 0.85f;     // Menu clicks, wave announcements, level-up, warnings
+    bool muteInBackground = true; // mute when alt-tabbed
+    bool subtitles = true;        // dramatic subtitles for boss voice lines (e.g. Commander VEX)
+    std::string audioDevice;      // empty = system default, otherwise output device name
 
-    // --- Reiter 4: Anzeige (M5a + M5d, Schritt 15.5) ---
-    int fadenkreuzForm = FADENKREUZ_KREUZ;
-    int fadenkreuzFarbe = 0;          // 0..11 (fadenkreuzFarbeName / fadenkreuzFarbeRgb)
-    float fadenkreuzGroesse = 1.0f;   // 0.5 bis 2.0
-    float fadenkreuzLuecke = 1.0f;    // 0.0 bis 2.5
-    bool fadenkreuzPunkt = true;      // Mittelpunkt an/aus
-    bool fadenkreuzDynamisch = true;  // öffnet sich beim Laufen und Schießen
-    bool fadenkreuzUmriss = true;     // schwarzer Umriss um das Fadenkreuz
-    float fadenkreuzUmrissDicke = 1.0f; // Stärke des Umrisses in Pixeln (0.5 bis 3.0)
-    bool hitmarkerAn = true;
-    bool schadenszahlen = false;      // Entscheidung 3: im Wellen-Modus aus, einschaltbar (im Schießstand immer an)
-    bool killFeedAn = true;
-    bool kompassAn = true;            // Entscheidung 13: Kompass-Leiste (Anzeige in Schritt 16.2)
-    // Blut bei Treffern auf Gegner (M5e, Ammar 24.11.2026): 0 = Aus, 1 = Wenig (nur die kleine rote Trefferwolke aus
-    // M5a), 2 = Viel (Spritzer, kräftiger Blutstoß beim Kill, Flecken an Boden und Wand). Ersetzt „trefferwolke“.
-    int blut = 2;
-    float kameraWackeln = 1.0f;       // Stärke des Kamera-Wackelns bei Explosionen/Treffern, 0 bis 1.5 (25er-Schritte)
-    float anzeigeGroesse = 1.0f;      // Größe der Spiel-Anzeige (0.75 bis 1.50 in 25er-Schritten)
-    bool fortschrittsring = true;     // dünner Fortschrittsring am Fadenkreuz (Nachladen, Platte, Aufheben)
-    int leistungsAnzeige = LEISTUNG_AUS; // 0 = Aus, 1 = nur FPS, 2 = FPS + Bildzeit + Ping
+    // --- Tab 4: Display ---
+    int crosshairShape = CROSSHAIR_CROSS;
+    int crosshairColor = 0;         // 0..11 (crosshairColorName / crosshairColorRgb)
+    float crosshairSize = 1.0f;     // 0.5 to 2.0
+    float crosshairGap = 1.0f;      // 0.0 to 2.5
+    bool crosshairDot = true;       // center dot on/off
+    bool crosshairDynamic = true;   // expands while moving and firing
+    bool crosshairOutline = true;   // black outline around crosshair
+    float crosshairOutlineThickness = 1.0f; // outline thickness in pixels (0.5 to 3.0)
+    bool hitmarkerEnabled = true;
+    bool damageNumbers = false;     // off in wave mode, toggleable (always on in firing range)
+    bool killFeedEnabled = true;
+    bool compassEnabled = true;
+    // Blood on enemy hits: 0 = Off, 1 = Low (small red hit puff only),
+    // 2 = High (splatter, strong blood burst on kill, floor and wall stains).
+    int blood = 2;
+    float cameraShake = 1.0f;       // camera shake intensity on explosions/hits, 0 to 1.5 (steps of 0.25)
+    float hudScale = 1.0f;          // HUD scale (0.75 to 1.50 in steps of 0.25)
+    bool progressRing = true;       // thin progress ring at crosshair (reload, plate, revive)
+    int perfOverlay = PERF_OFF;     // 0 = Off, 1 = FPS only, 2 = FPS + frame time + ping
 
-    // Aussehen der Menüs und der Anzeige (M5d, Schritt 14).
-    int schrift = 0;                  // 0 = Barlow Semi Condensed, 1 = Rajdhani, 2 = Chakra Petch (client/font.h)
-    std::string sprache = "en";       // Sprache der Menüs und Anzeige: "en" = English (Standard), "de" = Deutsch
-    int akzent = 0;                   // 0 = Bernstein, 1 = Eisblau, 2 = Signalrot (client/style.h)
+    // Appearance of menus and HUD.
+    int font = 0;                   // 0 = Barlow Semi Condensed, 1 = Rajdhani, 2 = Chakra Petch (client/font.h)
+    std::string language = "en";    // UI language: "en" = English (default), "de" = German
+    int accent = 0;                 // 0 = Amber, 1 = Ice Blue, 2 = Signal Red (client/style.h)
 
-    // Koop-Multiplayer & Online-Konto (M6)
-    std::string spielerName = "Spieler";
-    std::string koopServer = "127.0.0.1";
-    int koopPort = 27015;
-    std::string kontoApi;
-    // Favoriten im Koop-Reiter (höchstens KOOP_FAVORITEN_MAX).
-    std::vector<KoopFavorit> koopFavoriten;
-    // Sendet im normalen Spielbetrieb anonyme technische Berichte bei Abstürzen/Freezes an die Konto-API.
-    bool diagnoseBerichte = true;
+    // Co-op multiplayer & online account
+    std::string playerName = "Player";
+    std::string coopServer = "127.0.0.1";
+    int coopPort = 27015;
+    std::string accountApi;
+    // Favorites in the co-op tab (max COOP_FAVORITES_MAX).
+    std::vector<CoopFavorite> coopFavorites;
+    // Sends anonymous technical reports on crashes/freezes to the account API in normal play.
+    bool diagnosticsReports = true;
 
-    // Hält alle Werte in sinnvollen Grenzen.
-    void begrenze();
+    // Clamps all values to valid ranges.
+    void clamp();
 
-    // Individuelle Maus-Empfindlichkeit je Zoom-Stufe (0.10 bis 3.00; Standard 1.00).
-    float zoomFaktor(float zoom) const;
-    float zoomFaktorSchluessel(int zehntel) const;
-    void setzeZoomFaktorSchluessel(int zehntel, float faktor);
+    // Per-zoom-level mouse sensitivity (0.10 to 3.00; default 1.00).
+    float zoomFactor(float zoom) const;
+    float zoomFactorKey(int tenths) const;
+    void setZoomFactorKey(int tenths, float factor);
 };
 
-// Zoom-Stufe in Zehnteln (10 = 1x, 25 = 2,5x, ..., 400 = 40x) und Text/TOML-Konvertierung.
-int zoomZuSchluessel(float zoom);
-std::string zoomSchluesselZuText(int zehntel);
-std::string zoomSchluesselZuTomlName(int zehntel);
-int parseZoomSchluesselAusTomlName(const std::string& suffix);
+// Zoom level in tenths (10 = 1x, 25 = 2.5x, ..., 400 = 40x) and text/TOML conversion.
+int zoomToKey(float zoom);
+std::string zoomKeyToText(int tenths);
+std::string zoomKeyToTomlName(int tenths);
+int parseZoomKeyFromTomlName(const std::string& suffix);
 
-// Setzt alle Grafik-Einzelschalter passend zu einer der vier Stufen (0..3).
-void wendeGrafikStufeAn(Einstellungen& e, int stufe);
-// Prüft, ob die Einzelschalter exakt einer der vier Stufen entsprechen (sonst GRAFIK_EIGENE).
-int erkenneGrafikStufe(const Einstellungen& e);
-const char* grafikStufenName(int stufe);
-const char* fensterModusName(int modus);
-const char* fadenkreuzFormName(int form);
-const char* fadenkreuzFarbeName(int farbe);
-unsigned int fadenkreuzFarbeRgb(int farbe);
-const char* leistungsAnzeigeName(int modus);
+// Sets all individual graphics switches to match one of the four presets (0..3).
+void applyGraphicsQuality(Settings& s, int level);
+// Detects whether the individual switches match one of the four presets (otherwise GRAPHICS_CUSTOM).
+int detectGraphicsQuality(const Settings& s);
+const char* graphicsQualityName(int level);
+const char* windowModeName(int mode);
+const char* crosshairShapeName(int shape);
+const char* crosshairColorName(int color);
+unsigned int crosshairColorRgb(int color);
+const char* perfOverlayName(int mode);
 
-// Setzt genau einen Reiter auf seine Startwerte zurück (M5d, Schritt 15.1).
-void setzeStandardSteuerung(Einstellungen& e);
-void setzeStandardBild(Einstellungen& e);
-void setzeStandardTon(Einstellungen& e);
-void setzeStandardAnzeige(Einstellungen& e);
+// Resets a single tab to its default values.
+void resetDefaultControls(Settings& s);
+void resetDefaultVideo(Settings& s);
+void resetDefaultAudio(Settings& s);
+void resetDefaultDisplay(Settings& s);
 
-// Liest die Datei. Fehlt sie oder ist ein Wert unlesbar, bleibt der Startwert.
-Einstellungen ladeEinstellungen(const std::string& datei);
-bool speichereEinstellungen(const Einstellungen& einstellungen, const std::string& datei);
+// Reads the file. If missing or a value is unreadable, the default remains.
+Settings loadSettings(const std::string& file);
+bool saveSettings(const Settings& settings, const std::string& file);
 
 } // namespace milly

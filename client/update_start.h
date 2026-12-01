@@ -1,5 +1,5 @@
-// Selbst-Updater beim Start (M5d, Schritt 17): fragt den Server des Pakets, lädt bei Bedarf, zeigt den Verlauf
-// im Fenster und spielt das Update ein. Die Regeln (Signatur, Prüfsummen, Wartebereich) stehen in core/update.h.
+// Startup self-updater: queries the package server, downloads if needed, renders progress
+// in the window, and applies the update. Rules (signature, checksums, staging) live in core/update.h.
 #pragma once
 
 #include <cstdint>
@@ -8,80 +8,81 @@
 
 namespace milly {
 
-struct UpdateStartErgebnis {
-    bool neustart = false;              // ein Update ist eingespielt: Das Programm muss jetzt neu starten
-    std::vector<std::string> protokoll; // Zeilen fürs Protokoll
+struct UpdateStartResult {
+    bool restart = false;           // an update was applied: the application must restart now
+    std::vector<std::string> log;   // lines for the log
 };
 
-// Nur in einem Paket (paket\manifest.txt) tut das etwas; im Projektordner des Entwicklers nie.
-// sichtbar: den Verlauf ins Fenster zeichnen (false bei verstecktem Fenster). fehlerSekunden: so lange bleibt eine
-// Fehlermeldung stehen, bevor das Spiel mit der bisherigen Version startet.
-UpdateStartErgebnis pruefeUpdateBeimStart(int schriftKandidat, int akzent, bool sichtbar, double fehlerSekunden = 5.0);
+// Only active in a package (package/manifest.txt); never in a developer's project directory.
+// visible: draw progress into the window (false when hidden). errorSeconds: how long an error
+// message stays visible before launching the previous version.
+UpdateStartResult checkUpdateAtStartup(int fontCandidate, int accent, bool visible, double errorSeconds = 5.0);
 
-// Nach einem eingespielten Update: beiseitegelegte alte Dateien wegräumen (paket\alt).
-void raeumeNachUpdateAuf();
+// After an applied update: clean up moving-aside old files (package/old).
+void cleanupAfterUpdate();
 
-// Text für die Versions-Zeile im Hauptmenü („Stand 24.11.2026 15:30“), leer außerhalb eines Pakets.
-std::string paketVersionText();
+// Text for the version line in the main menu, empty outside a package.
+std::string packageVersionText();
 
-// Startet dieses Programm noch einmal mit denselben Startoptionen plus `zusatz` (z. B. "--nach-update").
-// Bei leerem `zusatz` wird ein evtl. altes "--nach-update" entfernt, damit der Selbst-Updater beim Neustart läuft.
-bool starteProgrammNeu(const char* zusatz);
+// Restarts this application with the same launch options plus `extraArg` (e.g. "--after-update").
+// When `extraArg` is empty, any old "--after-update" is stripped so the self-updater runs on restart.
+bool restartApplication(const char* extraArg);
 
-// --- Single-Instance-Schutz (Windows-Mutex auf normiertem Programmordner) ----------------------------
-// Wartet bei einem Selbst-Neustart auf das vollständige Ende der Vorgänger-PID, bevor Mutex und Dateien angefasst werden.
-void warteAufElternProzess(std::uint32_t pid, int maxWarteMs = 10000);
-// Verhindert zwei gleichzeitige Milly-Instanzen aus demselben Ordner (z. B. beim Selbst-Update), ohne Tests
-// in anderen Ordnern zu blockieren. Bei `warteAufVorgaenger` wird bis zu ~6 s gewartet, bis die alte Instanz beendet ist.
-bool sperreSpielInstanz(bool warteAufVorgaenger);
-void gibSpielInstanzFrei();
-// Zeigt dem Spieler eine klare Warnmeldung (in Milly.exe als Windows-MessageBox, sonst Konsole).
-void meldeHinweisFenster(const std::string& titel, const std::string& text);
+// --- Single-instance protection (Windows mutex on normalized application directory) -------------------
+// On self-restart, waits for the previous PID to exit completely before touching mutex and files.
+void waitForParentProcess(std::uint32_t pid, int maxWaitMs = 10000);
+// Prevents two simultaneous Milly instances from the same directory (e.g. during self-update) without
+// blocking tests in other directories. With `waitForPrevious`, waits up to ~6 s for the old instance.
+bool lockGameInstance(bool waitForPrevious);
+void releaseGameInstance();
+// Shows a clear warning dialog to the player (Windows MessageBox in Milly.exe, otherwise console).
+void showNoticeDialog(const std::string& title, const std::string& text);
 
-// --- Hintergrund-Update-Prüfung & In-Menü-Download im laufenden Spiel --------------------------------
-struct HintergrundUpdateStatus {
-    bool istPaket = false;
-    bool verfuegbar = false;
-    bool prueftGerade = false;
-    bool laedtGerade = false;
-    bool bereitZumNeustart = false; // Update vollständig in paket\neu\fertig.txt -> Neustart wendet sofort an
-    bool hatGeprueft = false;
-    bool letztePruefungOk = false;
-    std::uint64_t standLokal = 0;
-    std::uint64_t standNeu = 0;
-    std::string versionNeu;
-    std::uint64_t geladenBytes = 0;
-    std::uint64_t gesamtBytes = 0;
-    std::string fehler;
-    bool protokollFehler = false;
+// --- Background update check & in-menu download while running ----------------------------------------
+struct BackgroundUpdateStatus {
+    bool isPackage = false;
+    bool available = false;
+    bool checking = false;
+    bool downloading = false;
+    bool readyToRestart = false; // update staged in package/new/done.txt -> restart applies immediately
+    bool hasChecked = false;
+    bool lastCheckOk = false;
+    std::uint64_t localRevision = 0;
+    std::uint64_t newRevision = 0;
+    std::string newVersion;
+    std::uint64_t downloadedBytes = 0;
+    std::uint64_t totalBytes = 0;
+    std::string error;
+    bool protocolError = false;
 };
 
-// Nicht-blockierende Prüfung alle ~30 s (10 s bei Fehler) per leichtgewichtiger UDP-UpdateInfoAnfrage
-// (nur in einem Paket mit paket\manifest.txt, nur wenn `pruefenErlaubt` true ist — z. B. im Hauptmenü,
-// in der Lobby, nach der Runde).
-void aktualisiereHintergrundUpdate(bool pruefenErlaubt);
-// Löst eine sofortige Hintergrund-Prüfung aus (z. B. manueller Knopf, Rückkehr ins Hauptmenü, Fokus, Koop öffnen).
-// `sofort = false` respektiert eine kurze Anti-Spam-Sperre (~5 s).
-void fordereUpdatePruefungAn(bool sofort = true);
-// Markiert sofort ein erforderliches Update (z. B. wenn der Server wegen Protokoll-Version ablehnt)
-// und fragt sofort den neuen Stand nach.
-void meldeUpdateErforderlich(bool protokollFehler = true);
-// Wertet Zusatz-Metadaten aus der HTTPS-Konto-API (/api/profil, /api/raeume, /api/ticket) aus.
-void meldeUpdateStandVomServer(unsigned serverProtokoll, std::uint64_t serverStand, const std::string& serverVersion);
-// Lädt und prüft das Update direkt aus dem laufenden Menü in paket\neu\ (mit Fortschritt) und startet danach sauber neu.
-void starteInMenueUpdateDownload();
-void brecheInMenueUpdateDownloadAb();
-HintergrundUpdateStatus hintergrundUpdateStatus();
-void fordereUpdateNeustartAn();
-bool nehmeUpdateNeustartWunsch();
-void beendeHintergrundUpdate();
+// Non-blocking check every ~30 s (10 s on error) via lightweight UDP UpdateInfoRequest
+// (only in a package with package/manifest.txt, and only when `checkAllowed` is true — e.g. main menu,
+// lobby, after a round).
+void updateBackgroundUpdater(bool checkAllowed);
+// Triggers an immediate background check (e.g. manual button, returning to main menu, focus, opening co-op).
+// `immediate = false` respects a short anti-spam cooldown (~5 s).
+void requestUpdateCheck(bool immediate = true);
+// Immediately marks an update as required (e.g. if the server rejects due to protocol version)
+// and queries the latest revision immediately.
+void notifyUpdateRequired(bool protocolError = true);
+// Evaluates extra metadata from the HTTPS account API (/api/profil, /api/raeume, /api/ticket).
+void notifyServerUpdateState(unsigned serverProtocol, std::uint64_t serverRevision, const std::string& serverVersion);
+// Downloads and verifies the update directly from the running menu into package/new/ (with progress)
+// and then restarts cleanly.
+void startInMenuUpdateDownload();
+void cancelInMenuUpdateDownload();
+BackgroundUpdateStatus backgroundUpdateStatus();
+void requestUpdateRestart();
+bool consumeUpdateRestartRequest();
+void shutdownBackgroundUpdate();
 
-// --- Werkzeuge zum Veröffentlichen (nur auf Ammars PC) ---------------------------------------------
-// Erzeugt ein Schlüsselpaar: der geheime Teil in geheimDatei (wird nie überschrieben), der öffentliche als
-// Kopfdatei für das Spiel. Rückgabe wie ein Programm (0 = gut).
-int werkzeugSchluesselErzeugen(const std::string& geheimDatei, const std::string& kopfDatei);
-// Macht aus einem Spielordner ein Paket: Liste schreiben (paket\manifest.txt) und unterschreiben (manifest.sig).
-int werkzeugPaketUnterschreiben(const std::string& ordner, const std::string& geheimDatei, unsigned long long stand,
-                                const std::string& version);
+// --- Publishing tools (owner PC only) ----------------------------------------------------------------
+// Generates a keypair: secret key in secretFile (never overwritten), public key as a C++ header.
+// Returns exit code (0 = success).
+int toolGenerateUpdateKey(const std::string& secretFile, const std::string& headerFile);
+// Turns a game directory into a package: writes manifest (package/manifest.txt) and signs it (manifest.sig).
+int toolSignPackage(const std::string& dir, const std::string& secretFile, unsigned long long revision,
+                    const std::string& version);
 
 } // namespace milly

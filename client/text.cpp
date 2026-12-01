@@ -12,97 +12,96 @@ namespace milly {
 
 namespace {
 
-// Suche direkt mit dem const char* / string_view, ohne für jeden T()-Aufruf einen std::string anzulegen
-// (Refactoring Phase 5: die meisten Schlüssel sind länger als der kleine String-Puffer, das war je Aufruf ein new).
+// Look up directly with const char* / string_view without allocating a std::string per T() call.
 struct TextHash {
     using is_transparent = void;
     std::size_t operator()(std::string_view s) const noexcept { return std::hash<std::string_view>{}(s); }
 };
-using TextTabelle = std::unordered_map<std::string, std::string, TextHash, std::equal_to<>>;
+using TextTable = std::unordered_map<std::string, std::string, TextHash, std::equal_to<>>;
 
-// Tabellen werden beim Sprachwechsel nie freigegeben, sondern nur ersetzt: so bleiben alte T()-Zeiger gültig,
-// falls irgendwo noch einer für ein Bild gehalten wird (ein Wechsel ist selten, der Speicher winzig).
-TextTabelle* gTextePtr = new TextTabelle;
-TextTabelle* gBegriffePtr = new TextTabelle;
-#define gTexte (*gTextePtr)
-#define gBegriffe (*gBegriffePtr)
-bool gBegriffeAktiv = false;
-std::set<std::string> gBegriffeFehlend;
-std::string gDatei;
-bool gGeladen = false;
-std::set<std::string> gFehlend;
-std::mutex gFehlendSperre;
+// Tables are never freed on language switch, only replaced: old T() pointers remain valid
+// if any caller holds one for a frame (language switches are rare and memory is tiny).
+TextTable* gTextsPtr = new TextTable;
+TextTable* gTermsPtr = new TextTable;
+#define gTexts (*gTextsPtr)
+#define gTerms (*gTermsPtr)
+bool gTermsActive = false;
+std::set<std::string> gMissingTerms;
+std::string gFile;
+bool gLoaded = false;
+std::set<std::string> gMissing;
+std::mutex gMissingMutex;
 
-std::string trimme(const std::string& s) {
+std::string trim(const std::string& s) {
     std::size_t a = 0, b = s.size();
     while (a < b && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
     while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
     return s.substr(a, b - a);
 }
 
-bool leseZeichenkette(const std::string& s, std::size_t& pos, std::string& aus, std::string* fehler, int zeileNr) {
+bool readString(const std::string& s, std::size_t& pos, std::string& out, std::string* error, int lineNum) {
     if (pos >= s.size() || s[pos] != '"') {
-        if (fehler) *fehler = "Line " + std::to_string(zeileNr) + ": value must start with \".";
+        if (error) *error = "Line " + std::to_string(lineNum) + ": value must start with \".";
         return false;
     }
     ++pos;
-    aus.clear();
+    out.clear();
     while (pos < s.size()) {
         const char c = s[pos++];
         if (c == '"') return true;
         if (c == '\\') {
             if (pos >= s.size()) {
-                if (fehler) *fehler = "Line " + std::to_string(zeileNr) + ": incomplete escape sequence at end of line.";
+                if (error) *error = "Line " + std::to_string(lineNum) + ": incomplete escape sequence at end of line.";
                 return false;
             }
             const char e = s[pos++];
             switch (e) {
-            case 'n': aus.push_back('\n'); break;
-            case 'r': aus.push_back('\r'); break;
-            case 't': aus.push_back('\t'); break;
-            case '"': aus.push_back('"'); break;
-            case '\\': aus.push_back('\\'); break;
+            case 'n': out.push_back('\n'); break;
+            case 'r': out.push_back('\r'); break;
+            case 't': out.push_back('\t'); break;
+            case '"': out.push_back('"'); break;
+            case '\\': out.push_back('\\'); break;
             default:
-                if (fehler) *fehler = "Line " + std::to_string(zeileNr) + ": unknown escape sequence \\" + std::string(1, e) + ".";
+                if (error) *error = "Line " + std::to_string(lineNum) + ": unknown escape sequence \\" + std::string(1, e) + ".";
                 return false;
             }
         } else {
-            aus.push_back(c);
+            out.push_back(c);
         }
     }
-    if (fehler) *fehler = "Line " + std::to_string(zeileNr) + ": missing closing \".";
+    if (error) *error = "Line " + std::to_string(lineNum) + ": missing closing \".";
     return false;
 }
 
-// Liest eine Begriffs-Datei: jede Zeile "Deutscher Text" = "English text" (Schlüssel ist der deutsche Text).
-bool ladeBegriffe(const std::string& datei, TextTabelle& ziel) {
-    std::ifstream ein(datei, std::ios::binary);
-    if (!ein) return false;
-    std::string zeile;
-    int zeileNr = 0;
-    while (std::getline(ein, zeile)) {
-        ++zeileNr;
-        if (zeileNr == 1 && zeile.size() >= 3 && static_cast<unsigned char>(zeile[0]) == 0xEF) zeile.erase(0, 3);
-        if (!zeile.empty() && zeile.back() == '\r') zeile.pop_back();
-        const std::string t = trimme(zeile);
-        if (t.empty() || t[0] != '"') continue; // Kommentare, Abschnitte und Leerzeilen überspringen
+// Reads a term file: each line "Source text" = "Target text" (key is the source text).
+bool loadTerms(const std::string& file, TextTable& dst) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return false;
+    std::string line;
+    int lineNum = 0;
+    while (std::getline(in, line)) {
+        ++lineNum;
+        if (lineNum == 1 && line.size() >= 3 && static_cast<unsigned char>(line[0]) == 0xEF) line.erase(0, 3);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::string t = trim(line);
+        if (t.empty() || t[0] != '"') continue; // skip comments, sections, and blank lines
         std::size_t pos = 0;
-        std::string schluessel, wert;
-        if (!leseZeichenkette(t, pos, schluessel, nullptr, zeileNr)) continue;
+        std::string key, value;
+        if (!readString(t, pos, key, nullptr, lineNum)) continue;
         while (pos < t.size() && std::isspace(static_cast<unsigned char>(t[pos]))) ++pos;
         if (pos >= t.size() || t[pos] != '=') continue;
         ++pos;
         while (pos < t.size() && std::isspace(static_cast<unsigned char>(t[pos]))) ++pos;
-        if (!leseZeichenkette(t, pos, wert, nullptr, zeileNr)) continue;
-        if (!schluessel.empty() && !wert.empty()) ziel[schluessel] = std::move(wert);
+        if (!readString(t, pos, value, nullptr, lineNum)) continue;
+        if (!key.empty() && !value.empty()) dst[key] = std::move(value);
     }
     return true;
 }
 
-// Ersetzt jede Zahl im Text durch {0}, {1}, ... und merkt sich die Zahlen ("5 Stürmer ausschalten" -> "{0} Stürmer ausschalten").
-std::string zahlenMuster(const std::string& s, std::vector<std::string>& zahlen) {
-    std::string aus;
-    aus.reserve(s.size());
+// Replaces every number in text with {0}, {1}, ... and records the numbers ("Kill 5 Rushers" -> "Kill {0} Rushers").
+std::string numberPattern(const std::string& s, std::vector<std::string>& numbers) {
+    std::string out;
+    out.reserve(s.size());
     for (std::size_t i = 0; i < s.size();) {
         if (std::isdigit(static_cast<unsigned char>(s[i]))) {
             std::size_t j = i;
@@ -110,263 +109,263 @@ std::string zahlenMuster(const std::string& s, std::vector<std::string>& zahlen)
                                     ((s[j] == '.' || s[j] == ',') && j + 1 < s.size() &&
                                      std::isdigit(static_cast<unsigned char>(s[j + 1])))))
                 ++j;
-            aus += "{" + std::to_string(zahlen.size()) + "}";
-            zahlen.push_back(s.substr(i, j - i));
+            out += "{" + std::to_string(numbers.size()) + "}";
+            numbers.push_back(s.substr(i, j - i));
             i = j;
         } else {
-            aus.push_back(s[i++]);
+            out.push_back(s[i++]);
         }
     }
-    return aus;
+    return out;
 }
 
-bool hatBuchstaben(std::string_view s) {
+bool hasLetters(std::string_view s) {
     for (const char c : s)
         if (std::isalpha(static_cast<unsigned char>(c)) || static_cast<unsigned char>(c) >= 0x80) return true;
     return false;
 }
 
-void merkeFehlendenBegriff(std::string_view s) {
-    if (!gBegriffeAktiv || !hatBuchstaben(s)) return;
-    std::lock_guard<std::mutex> sperre(gFehlendSperre);
-    if (gBegriffeFehlend.size() < 2000) gBegriffeFehlend.emplace(s);
+void recordMissingTerm(std::string_view s) {
+    if (!gTermsActive || !hasLetters(s)) return;
+    std::lock_guard<std::mutex> lock(gMissingMutex);
+    if (gMissingTerms.size() < 2000) gMissingTerms.emplace(s);
 }
 
 } // namespace
 
-bool ladeTexte(const std::string& datei, std::string* fehler) {
-    std::ifstream ein(datei, std::ios::binary);
-    if (!ein) {
-        if (fehler) *fehler = "Language file not found: " + datei;
+bool loadTexts(const std::string& file, std::string* error) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        if (error) *error = "Language file not found: " + file;
         return false;
     }
-    TextTabelle neu;
-    std::string abschnitt;
-    std::string zeile;
-    int zeileNr = 0;
-    while (std::getline(ein, zeile)) {
-        ++zeileNr;
-        if (zeileNr == 1 && zeile.size() >= 3 && static_cast<unsigned char>(zeile[0]) == 0xEF &&
-            static_cast<unsigned char>(zeile[1]) == 0xBB && static_cast<unsigned char>(zeile[2]) == 0xBF) {
-            zeile.erase(0, 3); // UTF-8 BOM entfernen
+    TextTable next;
+    std::string section;
+    std::string line;
+    int lineNum = 0;
+    while (std::getline(in, line)) {
+        ++lineNum;
+        if (lineNum == 1 && line.size() >= 3 && static_cast<unsigned char>(line[0]) == 0xEF &&
+            static_cast<unsigned char>(line[1]) == 0xBB && static_cast<unsigned char>(line[2]) == 0xBF) {
+            line.erase(0, 3); // strip UTF-8 BOM
         }
-        if (!zeile.empty() && zeile.back() == '\r') zeile.pop_back();
-        const std::string t = trimme(zeile);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::string t = trim(line);
         if (t.empty() || t[0] == '#') continue;
 
         if (t[0] == '[') {
-            const std::size_t zu = t.find(']');
-            if (zu == std::string::npos) {
-                if (fehler) *fehler = datei + ", Zeile " + std::to_string(zeileNr) + ": Schließende ] fehlt.";
+            const std::size_t close = t.find(']');
+            if (close == std::string::npos) {
+                if (error) *error = file + ", Line " + std::to_string(lineNum) + ": missing closing ].";
                 return false;
             }
-            const std::string rest = trimme(t.substr(zu + 1));
+            const std::string rest = trim(t.substr(close + 1));
             if (!rest.empty() && rest[0] != '#') {
-                if (fehler) *fehler = datei + ", Zeile " + std::to_string(zeileNr) + ": Unerwarteter Text nach ].";
+                if (error) *error = file + ", Line " + std::to_string(lineNum) + ": unexpected text after ].";
                 return false;
             }
-            abschnitt = trimme(t.substr(1, zu - 1));
+            section = trim(t.substr(1, close - 1));
             continue;
         }
 
-        const std::size_t gleich = t.find('=');
-        if (gleich == std::string::npos) {
-            if (fehler) *fehler = datei + ", Zeile " + std::to_string(zeileNr) + ": '=' erwartet.";
+        const std::size_t eq = t.find('=');
+        if (eq == std::string::npos) {
+            if (error) *error = file + ", Line " + std::to_string(lineNum) + ": expected '='.";
             return false;
         }
-        const std::string schluessel = trimme(t.substr(0, gleich));
-        if (schluessel.empty()) {
-            if (fehler) *fehler = datei + ", Zeile " + std::to_string(zeileNr) + ": Leerer Schlüssel.";
+        const std::string key = trim(t.substr(0, eq));
+        if (key.empty()) {
+            if (error) *error = file + ", Line " + std::to_string(lineNum) + ": empty key.";
             return false;
         }
-        std::size_t pos = gleich + 1;
+        std::size_t pos = eq + 1;
         while (pos < t.size() && std::isspace(static_cast<unsigned char>(t[pos]))) ++pos;
-        std::string wert;
-        if (!leseZeichenkette(t, pos, wert, fehler, zeileNr)) {
-            if (fehler) *fehler = datei + ", " + *fehler;
+        std::string value;
+        if (!readString(t, pos, value, error, lineNum)) {
+            if (error) *error = file + ", " + *error;
             return false;
         }
-        const std::string rest = trimme(t.substr(pos));
+        const std::string rest = trim(t.substr(pos));
         if (!rest.empty() && rest[0] != '#') {
-            if (fehler) *fehler = datei + ", Zeile " + std::to_string(zeileNr) + ": Unerwarteter Text nach dem Wert.";
+            if (error) *error = file + ", Line " + std::to_string(lineNum) + ": unexpected text after value.";
             return false;
         }
-        const std::string voll = abschnitt.empty() ? schluessel : (abschnitt + "." + schluessel);
-        neu[voll] = std::move(wert);
+        const std::string full = section.empty() ? key : (section + "." + key);
+        next[full] = std::move(value);
     }
 
-    gTextePtr = new TextTabelle(std::move(neu)); // alte Tabelle bleibt bewusst bestehen (siehe oben)
-    // Begriffe (Namen aus config/*.toml und feste Texte im Code): <sprache>_terms.toml neben der Sprachdatei.
-    TextTabelle* begriffe = new TextTabelle;
-    gBegriffeAktiv = false;
-    if (datei.size() > 5 && datei.compare(datei.size() - 5, 5, ".toml") == 0) {
-        gBegriffeAktiv = ladeBegriffe(datei.substr(0, datei.size() - 5) + "_terms.toml", *begriffe);
+    gTextsPtr = new TextTable(std::move(next)); // old table intentionally kept alive (see above)
+    // Terms (names from config/*.toml and hardcoded strings): <lang>_terms.toml next to the language file.
+    TextTable* terms = new TextTable;
+    gTermsActive = false;
+    if (file.size() > 5 && file.compare(file.size() - 5, 5, ".toml") == 0) {
+        gTermsActive = loadTerms(file.substr(0, file.size() - 5) + "_terms.toml", *terms);
     }
-    gBegriffePtr = begriffe;
-    gDatei = datei;
-    gGeladen = true;
-    leereFehlendeTexte();
+    gTermsPtr = terms;
+    gFile = file;
+    gLoaded = true;
+    clearMissingTexts();
     return true;
 }
 
-int anzahlTexte() {
-    return static_cast<int>(gTexte.size());
+int textCount() {
+    return static_cast<int>(gTexts.size());
 }
 
-const std::string& geladeneSprachDatei() {
-    return gDatei;
+const std::string& loadedLanguageFile() {
+    return gFile;
 }
 
-const char* T(const char* schluessel, const char* ersatz) {
-    if (!schluessel || !*schluessel) return ersatz ? ersatz : "";
-    const auto it = gTexte.find(std::string_view(schluessel));
-    if (it != gTexte.end()) return it->second.c_str();
-    if (gGeladen) {
-        std::lock_guard<std::mutex> sperre(gFehlendSperre);
-        gFehlend.insert(schluessel);
+const char* T(const char* key, const char* fallback) {
+    if (!key || !*key) return fallback ? fallback : "";
+    const auto it = gTexts.find(std::string_view(key));
+    if (it != gTexts.end()) return it->second.c_str();
+    if (gLoaded) {
+        std::lock_guard<std::mutex> lock(gMissingMutex);
+        gMissing.insert(key);
     }
-    return ersatz ? ersatz : schluessel;
+    return fallback ? fallback : key;
 }
 
-const char* Tw(const char* deutsch) {
-    if (!deutsch || !*deutsch || !gBegriffeAktiv) return deutsch ? deutsch : "";
-    const auto it = gBegriffe.find(std::string_view(deutsch));
-    if (it != gBegriffe.end()) return it->second.c_str();
-    merkeFehlendenBegriff(deutsch);
-    return deutsch;
+const char* Tw(const char* text) {
+    if (!text || !*text || !gTermsActive) return text ? text : "";
+    const auto it = gTerms.find(std::string_view(text));
+    if (it != gTerms.end()) return it->second.c_str();
+    recordMissingTerm(text);
+    return text;
 }
 
-// Genauer Treffer oder Treffer über das Zahlen-Muster. Liefert false, wenn der Text unbekannt ist.
-static bool schlageBegriffNach(const std::string& deutsch, std::string& aus) {
-    if (const auto it = gBegriffe.find(std::string_view(deutsch)); it != gBegriffe.end()) {
-        aus = it->second;
+// Exact match or match via number pattern. Returns false if the text is unknown.
+static bool lookupTerm(const std::string& text, std::string& out) {
+    if (const auto it = gTerms.find(std::string_view(text)); it != gTerms.end()) {
+        out = it->second;
         return true;
     }
-    std::vector<std::string> zahlen;
-    const std::string muster = zahlenMuster(deutsch, zahlen);
-    if (zahlen.empty()) return false;
-    const auto it = gBegriffe.find(std::string_view(muster));
-    if (it == gBegriffe.end()) return false;
+    std::vector<std::string> numbers;
+    const std::string pattern = numberPattern(text, numbers);
+    if (numbers.empty()) return false;
+    const auto it = gTerms.find(std::string_view(pattern));
+    if (it == gTerms.end()) return false;
     const std::string& v = it->second;
-    aus.clear();
+    out.clear();
     for (std::size_t i = 0; i < v.size(); ++i) {
         if (v[i] == '{' && i + 2 < v.size() && std::isdigit(static_cast<unsigned char>(v[i + 1]))) {
             std::size_t j = i + 1, idx = 0;
             while (j < v.size() && std::isdigit(static_cast<unsigned char>(v[j]))) idx = idx * 10 + static_cast<std::size_t>(v[j++] - '0');
-            if (j < v.size() && v[j] == '}' && idx < zahlen.size()) {
-                aus += zahlen[idx];
+            if (j < v.size() && v[j] == '}' && idx < numbers.size()) {
+                out += numbers[idx];
                 i = j;
                 continue;
             }
         }
-        aus.push_back(v[i]);
+        out.push_back(v[i]);
     }
     return true;
 }
 
-// Grenze zwischen Textstücken: vor und nach einem Leerzeichen sowie vor und nach „ und “ (UTF-8: E2 80 9E / 9C).
-static bool istStueckGrenze(const std::string& s, std::size_t i) {
+// Boundary between text chunks: before/after a space and before/after „ and “ (UTF-8: E2 80 9E / 9C).
+static bool isChunkBoundary(const std::string& s, std::size_t i) {
     if (i == 0 || i >= s.size()) return true;
     if (s[i] == ' ' || s[i - 1] == ' ') return true;
     if (s[i] == ',' || s[i] == '.' || s[i] == ':' || s[i] == ';' || s[i] == ')' || s[i] == '!' || s[i - 1] == '(') return true;
-    const auto zitat = [&s](std::size_t k) {
+    const auto quote = [&s](std::size_t k) {
         return k + 2 < s.size() && static_cast<unsigned char>(s[k]) == 0xE2 && static_cast<unsigned char>(s[k + 1]) == 0x80 &&
                (static_cast<unsigned char>(s[k + 2]) == 0x9E || static_cast<unsigned char>(s[k + 2]) == 0x9C);
     };
-    return zitat(i) || (i >= 3 && zitat(i - 3));
+    return quote(i) || (i >= 3 && quote(i - 3));
 }
 
-std::string Tw(const std::string& deutsch) {
-    if (deutsch.empty() || !gBegriffeAktiv) return deutsch;
-    // Kleiner Merkzettel je Thread: dieselben Texte werden jedes Bild erneut angefragt.
-    thread_local const TextTabelle* merkTabelle = nullptr;
-    thread_local std::unordered_map<std::string, std::string> merk;
-    if (merkTabelle != gBegriffePtr || merk.size() > 4000) {
-        merk.clear();
-        merkTabelle = gBegriffePtr;
+std::string Tw(const std::string& text) {
+    if (text.empty() || !gTermsActive) return text;
+    // Small per-thread cache: the same texts are queried every frame.
+    thread_local const TextTable* cacheTable = nullptr;
+    thread_local std::unordered_map<std::string, std::string> cache;
+    if (cacheTable != gTermsPtr || cache.size() > 4000) {
+        cache.clear();
+        cacheTable = gTermsPtr;
     }
-    if (const auto it = merk.find(deutsch); it != merk.end()) return it->second;
+    if (const auto it = cache.find(text); it != cache.end()) return it->second;
 
-    std::string aus;
-    if (!schlageBegriffNach(deutsch, aus)) {
-        // Zusammengesetzte Texte aus dem Spielkern ("250 XP bis " + Waffenname + " Level 13"): Stück für Stück
-        // das jeweils längste bekannte Stück übersetzen; unbekannte Stücke (Zahlen, "M4A1") bleiben stehen.
-        aus.clear();
-        bool treffer = false;
-        const std::size_t n = deutsch.size();
+    std::string out;
+    if (!lookupTerm(text, out)) {
+        // Composite texts from the core ("250 XP to " + weaponName + " Level 13"): translate the longest
+        // known chunk step by step; unknown chunks (numbers, "M4A1") remain unchanged.
+        out.clear();
+        bool matched = false;
+        const std::size_t n = text.size();
         for (std::size_t pos = 0; pos < n;) {
-            bool gefunden = false;
-            for (std::size_t ende = n; ende > pos; --ende) {
-                if (!istStueckGrenze(deutsch, ende)) continue;
-                const std::string stueck = deutsch.substr(pos, ende - pos);
-                std::string uebersetzt;
-                // Sehr kurze Stücke ("O", "NO", "Du", " in") gelten nur als ganzer Text, nie als Teilstück.
-                if (stueck.size() < 4 || !hatBuchstaben(stueck) || !schlageBegriffNach(stueck, uebersetzt)) continue;
-                aus += uebersetzt;
-                pos = ende;
-                gefunden = treffer = true;
+            bool found = false;
+            for (std::size_t end = n; end > pos; --end) {
+                if (!isChunkBoundary(text, end)) continue;
+                const std::string chunk = text.substr(pos, end - pos);
+                std::string translated;
+                // Very short chunks ("O", "NO", "Du", " in") only match as full text, never as sub-chunks.
+                if (chunk.size() < 4 || !hasLetters(chunk) || !lookupTerm(chunk, translated)) continue;
+                out += translated;
+                pos = end;
+                found = matched = true;
                 break;
             }
-            if (gefunden) continue;
-            std::size_t ende = pos + 1;
-            while (ende < n && !istStueckGrenze(deutsch, ende)) ++ende;
-            aus.append(deutsch, pos, ende - pos);
-            pos = ende;
+            if (found) continue;
+            std::size_t end = pos + 1;
+            while (end < n && !isChunkBoundary(text, end)) ++end;
+            out.append(text, pos, end - pos);
+            pos = end;
         }
-        if (!treffer) {
-            std::vector<std::string> zahlen;
-            const std::string muster = zahlenMuster(deutsch, zahlen);
-            merkeFehlendenBegriff(zahlen.empty() ? deutsch : muster);
-            aus = deutsch;
+        if (!matched) {
+            std::vector<std::string> numbers;
+            const std::string pattern = numberPattern(text, numbers);
+            recordMissingTerm(numbers.empty() ? text : pattern);
+            out = text;
         }
     }
-    merk.emplace(deutsch, aus);
-    return aus;
+    cache.emplace(text, out);
+    return out;
 }
 
-std::string sprachDateiFuer(const std::string& kennung) {
-    return std::string("assets/lang/") + (kennung == "de" ? "de" : "en") + ".toml";
+std::string languageFileFor(const std::string& code) {
+    return std::string("assets/lang/") + (code == "de" ? "de" : "en") + ".toml";
 }
 
-std::vector<std::string> fehlendeBegriffe() {
-    std::lock_guard<std::mutex> sperre(gFehlendSperre);
-    return std::vector<std::string>(gBegriffeFehlend.begin(), gBegriffeFehlend.end());
+std::vector<std::string> missingTerms() {
+    std::lock_guard<std::mutex> lock(gMissingMutex);
+    return std::vector<std::string>(gMissingTerms.begin(), gMissingTerms.end());
 }
 
-std::string Tf(const char* schluessel, const char* ersatz, std::initializer_list<std::string> werte) {
-    const std::string_view vorlage = T(schluessel, ersatz); // gültig bis zum nächsten ladeTexte()
-    const std::string* liste = werte.begin();
-    const std::size_t anzahl = werte.size();
-    std::string aus;
-    aus.reserve(vorlage.size() + 32);
-    for (std::size_t i = 0; i < vorlage.size(); ++i) {
-        if (vorlage[i] == '{' && i + 2 < vorlage.size() && std::isdigit(static_cast<unsigned char>(vorlage[i + 1]))) {
+std::string Tf(const char* key, const char* fallback, std::initializer_list<std::string> values) {
+    const std::string_view tmpl = T(key, fallback); // valid until the next loadTexts()
+    const std::string* list = values.begin();
+    const std::size_t count = values.size();
+    std::string out;
+    out.reserve(tmpl.size() + 32);
+    for (std::size_t i = 0; i < tmpl.size(); ++i) {
+        if (tmpl[i] == '{' && i + 2 < tmpl.size() && std::isdigit(static_cast<unsigned char>(tmpl[i + 1]))) {
             std::size_t j = i + 1;
             std::size_t idx = 0;
-            while (j < vorlage.size() && std::isdigit(static_cast<unsigned char>(vorlage[j]))) {
-                idx = idx * 10 + static_cast<std::size_t>(vorlage[j] - '0');
+            while (j < tmpl.size() && std::isdigit(static_cast<unsigned char>(tmpl[j]))) {
+                idx = idx * 10 + static_cast<std::size_t>(tmpl[j] - '0');
                 ++j;
             }
-            if (j < vorlage.size() && vorlage[j] == '}' && idx < anzahl) {
-                aus += liste[idx];
+            if (j < tmpl.size() && tmpl[j] == '}' && idx < count) {
+                out += list[idx];
                 i = j;
                 continue;
             }
         }
-        aus.push_back(vorlage[i]);
+        out.push_back(tmpl[i]);
     }
-    return aus;
+    return out;
 }
 
-std::vector<std::string> fehlendeTexte() {
-    std::lock_guard<std::mutex> sperre(gFehlendSperre);
-    return std::vector<std::string>(gFehlend.begin(), gFehlend.end());
+std::vector<std::string> missingTexts() {
+    std::lock_guard<std::mutex> lock(gMissingMutex);
+    return std::vector<std::string>(gMissing.begin(), gMissing.end());
 }
 
-void leereFehlendeTexte() {
-    std::lock_guard<std::mutex> sperre(gFehlendSperre);
-    gFehlend.clear();
-    gBegriffeFehlend.clear();
+void clearMissingTexts() {
+    std::lock_guard<std::mutex> lock(gMissingMutex);
+    gMissing.clear();
+    gMissingTerms.clear();
 }
 
 } // namespace milly

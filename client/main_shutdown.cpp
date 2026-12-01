@@ -1,5 +1,5 @@
-// Hauptprogramm der Darstellung: Abschluss-Protokoll nach der Bildschleife –
-// Rundenzahlen, Ton-Bericht, Aufnahme, Bildraten-Messung und fehlende Symbole/Texte.
+// Main client shutdown report after the frame loop:
+// round stats, audio report, recording, frame rate benchmark, and missing icons/texts.
 #include "client/main_internal.h"
 
 #include "client/coop_client.h"
@@ -18,197 +18,192 @@
 #include <filesystem>
 #include <fstream>
 
-namespace milly::haupt_intern {
+namespace milly::main_internal {
 
-// Abschluss: Zahlen der Runde, rohe Maus, Ton-Bericht und Aufnahme ins Protokoll.
-void schreibeAbschlussBericht(AppZustand& a, double gesamtzeit) {
-    a.protokoll.zeile("Ende nach %.1f s, %lld Bildern und %llu Takten%s", gesamtzeit, a.stats.bilder,
-                      static_cast<unsigned long long>(a.welt->zustand().takt), a.abgebrochen ? " (abgebrochen)" : "");
-    a.protokoll.zeile("Prüfsumme des Spielkerns: %016llx", static_cast<unsigned long long>(a.welt->pruefsumme()));
-    if (a.istSpiel) {
-        const SpielZustand& sz = a.welt->zustand().spiel;
-        a.protokoll.zeile("Runde: %d XP, %d Kills, %d Kopfschüsse, %d Schüsse, %d-mal gefallen",
-                          sz.anzeige.xpGesamt, sz.anzeige.kills, sz.anzeige.kopfschuesse, sz.waffe.schussNummer, a.stats.tode);
+// Shutdown: round stats, raw mouse, audio report, and recording to log.
+void writeShutdownReport(AppState& a, double totalTime) {
+    a.log.line("Finished after %.1f s, %lld frames, and %llu ticks%s", totalTime, a.stats.frames,
+               static_cast<unsigned long long>(a.world->state().tick), a.aborted ? " (aborted)" : "");
+    a.log.line("Core checksum: %016llx", static_cast<unsigned long long>(a.world->checksum()));
+    if (a.isGame) {
+        const GameState& gs = a.world->state().game;
+        a.log.line("Round: %d XP, %d kills, %d headshots, %d shots, %d deaths",
+                   gs.hud.xpTotal, gs.hud.kills, gs.hud.headshots, gs.weapon.shotNumber, a.stats.deaths);
         {
-            // M5a: Medaillen und längste Serie der Runde.
-            std::string liste;
-            for (int m = 0; m < MEDAILLEN_ANZAHL; ++m) {
-                const int anzahl = sz.anzeige.medaillen[static_cast<std::size_t>(m)];
-                if (anzahl > 0) liste += TextFormat("%s%s %d", liste.empty() ? "" : ", ", medaillenName(static_cast<Medaille>(m)), anzahl);
+            std::string list;
+            for (int m = 0; m < MEDAL_COUNT; ++m) {
+                const int count = gs.hud.medals[static_cast<std::size_t>(m)];
+                if (count > 0) list += TextFormat("%s%s %d", list.empty() ? "" : ", ", medalName(static_cast<Medal>(m)), count);
             }
-            a.protokoll.zeile("Medaillen: %s; längste Serie: %d Kills", liste.empty() ? "keine" : liste.c_str(), sz.anzeige.besteSerie);
+            a.log.line("Medals: %s; best streak: %d kills", list.empty() ? "none" : list.c_str(), gs.hud.bestStreak);
         }
-        a.protokoll.zeile("Ort am Ende: %.2f / %.2f / %.2f, Blick: Gier %.1f Grad, Neigung %.1f Grad", sz.spieler.ort.x,
-                          sz.spieler.ort.y, sz.spieler.ort.z, sz.spieler.gier * 180.0f / PI, sz.spieler.neigung * 180.0f / PI);
-        if (a.tonAn && a.istSpiel) {
-            a.protokoll.zeile("Herzschlag: %d Schläge gespielt, Dämpfung höchstens %.2f", a.herzSchlaege, a.daempfungHoechstens);
+        a.log.line("End position: %.2f / %.2f / %.2f, look: yaw %.1f deg, pitch %.1f deg", gs.player.pos.x,
+                   gs.player.pos.y, gs.player.pos.z, gs.player.yaw * 180.0f / PI, gs.player.pitch * 180.0f / PI);
+        if (a.audioOn && a.isGame) {
+            a.log.line("Heartbeat: %d beats played, max muffle %.2f", a.heartbeats, a.muffleMax);
         }
-        if (!a.stats.explosionsTakte.empty()) {
-            std::string liste;
-            for (std::uint64_t takt : a.stats.explosionsTakte) liste += (liste.empty() ? "" : ", ") + std::to_string(takt);
-            a.protokoll.zeile("Erste Explosionen bei Takt: %s", liste.c_str());
+        if (!a.stats.explosionTicks.empty()) {
+            std::string list;
+            for (std::uint64_t tick : a.stats.explosionTicks) list += (list.empty() ? "" : ", ") + std::to_string(tick);
+            a.log.line("First explosions at tick: %s", list.c_str());
         }
-        if (!a.stats.rauchTakte.empty()) {
-            std::string liste;
-            for (std::uint64_t takt : a.stats.rauchTakte) liste += (liste.empty() ? "" : ", ") + std::to_string(takt);
-            a.protokoll.zeile("Rauchgranaten gehen auf bei Takt: %s", liste.c_str());
+        if (!a.stats.smokeTicks.empty()) {
+            std::string list;
+            for (std::uint64_t tick : a.stats.smokeTicks) list += (list.empty() ? "" : ", ") + std::to_string(tick);
+            a.log.line("Smoke grenades deployed at tick: %s", list.c_str());
         }
-        if (!a.stats.killTakte.empty()) {
-            std::string liste;
-            for (std::uint64_t takt : a.stats.killTakte) liste += (liste.empty() ? "" : ", ") + std::to_string(takt);
-            a.protokoll.zeile("Erste Kills bei Takt: %s", liste.c_str());
-            liste.clear();
-            for (const Vec3& ort : a.stats.killOrte) {
-                liste += TextFormat("%s(%.1f / %.1f / %.1f)", liste.empty() ? "" : ", ", ort.x, ort.y, ort.z);
+        if (!a.stats.killTicks.empty()) {
+            std::string list;
+            for (std::uint64_t tick : a.stats.killTicks) list += (list.empty() ? "" : ", ") + std::to_string(tick);
+            a.log.line("First kills at tick: %s", list.c_str());
+            list.clear();
+            for (const Vec3& pos : a.stats.killPositions) {
+                list += TextFormat("%s(%.1f / %.1f / %.1f)", list.empty() ? "" : ", ", pos.x, pos.y, pos.z);
             }
-            a.protokoll.zeile("Orte dieser Kills: %s", liste.c_str());
+            a.log.line("Positions of these kills: %s", list.c_str());
         }
     }
     if (a.live) {
-        a.protokoll.zeile("Rohe Mausdaten: %s",
-                          a.rohMausWarAktiv ? "aktiv" : "NICHT aktiv (hatte das Fenster den Fokus?)");
+        a.log.line("Raw mouse input: %s",
+                   a.rawMouseWasActive ? "active" : "NOT active (did the window have focus?)");
     }
-    if (a.tonAn) {
-        // Kurz warten, damit ein eben gestarteter Testton zu Ende läuft und mitgezählt wird.
-        TonStatus t = a.ton->status();
-        for (int i = 0; i < 60 && t.toeneZuEnde < t.toeneGestartet; ++i) {
+    if (a.audioOn) {
+        // Wait briefly so any just-started test tone finishes and is counted.
+        AudioStatus t = a.audio->status();
+        for (int i = 0; i < 60 && t.tonesFinished < t.tonesStarted; ++i) {
             WaitTime(0.01);
-            t = a.ton->status();
+            t = a.audio->status();
         }
-        if (t.toeneGestartet > 0) {
-            a.protokoll.zeile("Testton: %d gestartet, %d bis zum Ende abgespielt", t.toeneGestartet, t.toeneZuEnde);
+        if (t.tonesStarted > 0) {
+            a.log.line("Test tone: %d started, %d played to completion", t.tonesStarted, t.tonesFinished);
         }
-        a.protokoll.zeile("Klänge abgespielt: %d", t.klaengeGestartet);
-        a.protokoll.zeile("M5c-Klangbericht: Spitze vor Begrenzer %.3f, nach Begrenzer %.3f (%d Eingriffe), Hall-Anteil %.2f (RMS %.1f dB), verdeckt %d, fern %d",
-                          t.spitzeVorBegrenzer, t.spitzeNachBegrenzer, t.begrenzerEingriffe, t.hallAnteil, t.hallRmsDb,
-                          t.klaengeVerdeckt, t.klaengeFern);
-        a.protokoll.zeile("Gruppen-Lautheit (RMS dB): Effekte %.1f, Treffer %.1f, Musik %.1f, Menü %.1f",
-                          t.gruppenRmsDb[0], t.gruppenRmsDb[1], t.gruppenRmsDb[2], t.gruppenRmsDb[3]);
-        a.protokoll.zeile("M5c-Umgebung & Musik: Umgebung %s (Wind %.2f / Industrie %.2f / Halle %.2f), Musik %s (%s)",
-                          t.umgebungBereit ? "bereit" : "aus", t.umgebungPegel[0], t.umgebungPegel[1], t.umgebungPegel[2],
-                          t.musikBereit ? "bereit" : "aus", t.musikAktiv ? "aktiv" : "stumm");
+        a.log.line("Sounds played: %d", t.soundsStarted);
+        a.log.line("Audio report: peak pre-limiter %.3f, post-limiter %.3f (%d engagements), reverb %.2f (RMS %.1f dB), occluded %d, distant %d",
+                   t.peakPreLimiter, t.peakPostLimiter, t.limiterEngagements, t.reverbAmount, t.reverbRmsDb,
+                   t.soundsOccluded, t.soundsDistant);
+        a.log.line("Group loudness (RMS dB): SFX %.1f, Hits %.1f, Music %.1f, Menu %.1f",
+                   t.groupRmsDb[0], t.groupRmsDb[1], t.groupRmsDb[2], t.groupRmsDb[3]);
+        a.log.line("Ambient & Music: ambient %s (wind %.2f / industrial %.2f / hall %.2f), music %s (%s)",
+                   t.ambientReady ? "ready" : "off", t.ambientLevels[0], t.ambientLevels[1], t.ambientLevels[2],
+                   t.musicReady ? "ready" : "off", t.musicActive ? "active" : "muted");
     }
 
-    if (a.o.aufnehmen) {
-        const std::string datei = a.ausgabe + "/recording.txt";
-        if (speichere(a.mitschnitt, datei)) {
-            a.protokoll.zeile("Aufnahme gespeichert: %s (%zu Takte)", datei.c_str(), a.mitschnitt.takte.size());
-            if (a.werteWaehrendAufnahmeGeaendert) {
-                a.protokoll.zeile("HINWEIS: Während der Aufnahme wurden Werte geändert. "
-                                  "Beim Abspielen läuft sie deshalb nicht exakt gleich ab.");
+    if (a.o.record) {
+        const std::string file = a.output + "/recording.txt";
+        if (saveRecording(a.recording, file)) {
+            a.log.line("Recording saved: %s (%zu ticks)", file.c_str(), a.recording.ticks.size());
+            if (a.valuesChangedDuringRecording) {
+                a.log.line("NOTE: Values were changed during recording. "
+                           "Playback will therefore not match identically.");
             }
         } else {
-            a.protokoll.zeile("FEHLER: Aufnahme konnte nicht gespeichert werden: %s", datei.c_str());
+            a.log.line("ERROR: Could not save recording: %s", file.c_str());
         }
     }
 }
 
-// Abschluss: Bildraten-Messung, Tor-Ansagen, fehlende Symbole/Texte und Update-Neustart ins Protokoll.
-void schreibeAbschlussAuswertung(AppZustand& a, int& rueckgabe) {
-    const Zeichner& zeichner = *a.zeichner;
-    if (a.o.messen) {
-        const BildratenGrenze grenze;
-        const BildratenAuswertung auswertung = werteBildratenAus(a.stats.bildzeiten, a.o.aufwaermen);
-        std::string bericht;
+// Shutdown: frame rate benchmark, gate announcements, missing icons/texts, and update restart to log.
+void writeShutdownEvaluation(AppState& a, int& exitCode) {
+    const Renderer& renderer = *a.renderer;
+    if (a.o.benchmark) {
+        const FrameRateLimit limit;
+        const FrameRateStats stats = evaluateFrameRates(a.stats.frameTimes, a.o.warmup);
+        std::string report;
         bool ok = false;
 
-        char umgebung[800];
-        std::snprintf(umgebung, sizeof umgebung,
-                      "  Bild: %d x %d (3D: %d x %d, %d %%), Fenster: %d x %d%s\n"
-                      "  Grafikstufe: %s, Kantenglaettung: %dx, Schatten: %d x %d (Fern: %s)\n"
-                      "  Bildeffekte: %s, Eckenschatten: %s\n"
-                      "  Vsync: %s, FPS-Limit: %s\n"
-                      "  Teile pro Bild: %d\n"
-                      "  Grafikkarte: %s\n"
+        char env[800];
+        std::snprintf(env, sizeof env,
+                      "  Frame: %d x %d (3D: %d x %d, %d %%), Window: %d x %d%s\n"
+                      "  Quality: %s, MSAA: %dx, Shadows: %d x %d (Distant: %s)\n"
+                      "  Post-effects: %s, SSAO: %s\n"
+                      "  Vsync: %s, FPS limit: %s\n"
+                      "  Instances per frame: %d\n"
+                      "  GPU: %s\n"
                       "  OpenGL: %s\n",
-                      zeichner.breite(), zeichner.hoehe(), zeichner.breite3d(), zeichner.hoehe3d(),
-                      zeichner.bildGroesseProzent(), a.fensterBreite, a.fensterHoehe,
-                      a.vollbildAktiv ? " (Vollbild)" : " (kein Vollbild)", grafikStufenName(a.einstellungen.grafikStufe),
-                      zeichner.kantenglaettung(), zeichner.schattenAufloesung(), zeichner.schattenAufloesung(),
-                      zeichner.fernSchatten() ? "an" : "aus", zeichner.bildeffekte() ? "an" : "aus",
-                      zeichner.eckenschatten() ? "an" : "aus", a.einstellungen.vsync ? "an" : "aus",
-                      a.einstellungen.fpsLimit > 0 ? std::to_string(a.einstellungen.fpsLimit).c_str() : "aus",
-                      zeichner.letzteInstanzen(), a.grafikkarte.c_str(), a.opengl.c_str());
+                      renderer.width(), renderer.height(), renderer.width3d(), renderer.height3d(),
+                      renderer.renderScalePercent(), a.windowWidth, a.windowHeight,
+                      a.fullscreenActive ? " (Fullscreen)" : " (Windowed)", graphicsQualityName(a.settings.graphicsQuality),
+                      renderer.msaa(), renderer.shadowResolution(), renderer.shadowResolution(),
+                      renderer.distantShadows() ? "on" : "off", renderer.postEffects() ? "on" : "off",
+                      renderer.ssao() ? "on" : "off", a.settings.vsync ? "on" : "off",
+                      a.settings.fpsLimit > 0 ? std::to_string(a.settings.fpsLimit).c_str() : "off",
+                      renderer.lastInstances(), a.gpu.c_str(), a.opengl.c_str());
 
-        if (a.belastung) {
-            // Entspricht die Testszene der Vorgabe aus PLAN.md, Abschnitt 11?
-            const bool vorgabe = zeichner.breite() == 2560 && zeichner.hoehe() == 1440 && a.fensterBreite == 2560 &&
-                                 a.fensterHoehe == 1440 && a.vollbildAktiv && zeichner.kantenglaettung() == 4 &&
-                                 zeichner.schattenAufloesung() == 2048 && !a.einstellungen.vsync &&
-                                 a.einstellungen.fpsLimit == 0 && a.welt->zustand().figuren.size() == 50 &&
-                                 auswertung.messdauerSekunden >= 54.9 && !a.abgebrochen;
-            ok = bestanden(auswertung, grenze) && vorgabe;
-            bericht = "Milly Belastungstest - " + jetztAlsText() + "\n\n";
-            bericht += alsBericht(auswertung, grenze);
-            bericht += "\nTestszene entspricht der Vorgabe: ";
-            bericht += vorgabe ? "JA\n" : "NEIN (Messung zählt nicht als Nachweis)\n";
-            bericht += "  Figuren: " + std::to_string(a.welt->zustand().figuren.size()) + " mit je " +
-                       std::to_string(TEILE_PRO_FIGUR) + " Teilen\n";
-            bericht += umgebung;
-            if (a.abgebrochen) bericht += "  Der Lauf wurde vorzeitig abgebrochen.\n";
-            if (auswertung.durchschnittFps > 160.0 && auswertung.durchschnittFps < 170.0) {
-                bericht += "  Hinweis: Der Durchschnitt liegt nahe an 165. Bremst Vsync oder ein FPS-Limit im Treiber?\n";
+        if (a.stressTest) {
+            const bool spec = renderer.width() == 2560 && renderer.height() == 1440 && a.windowWidth == 2560 &&
+                              a.windowHeight == 1440 && a.fullscreenActive && renderer.msaa() == 4 &&
+                              renderer.shadowResolution() == 2048 && !a.settings.vsync &&
+                              a.settings.fpsLimit == 0 && a.world->state().figures.size() == 50 &&
+                              stats.measureSeconds >= 54.9 && !a.aborted;
+            ok = meetsFrameRateLimit(stats, limit) && spec;
+            report = "Milly Stress Test - " + nowAsText() + "\n\n";
+            report += formatFrameRateReport(stats, limit);
+            report += "\nTest scene matches specification: ";
+            report += spec ? "YES\n" : "NO (measurement does not count as proof)\n";
+            report += "  Figures: " + std::to_string(a.world->state().figures.size()) + " with " +
+                      std::to_string(PARTS_PER_FIGURE) + " parts each\n";
+            report += env;
+            if (a.aborted) report += "  The run was aborted early.\n";
+            if (stats.avgFps > 160.0 && stats.avgFps < 170.0) {
+                report += "  Note: Average is close to 165. Is Vsync or a driver FPS cap limiting it?\n";
             }
-            bericht += std::string("\nGesamt: ") + (ok ? "BESTANDEN" : "NICHT BESTANDEN") + "\n";
+            report += std::string("\nOverall: ") + (ok ? "PASSED" : "FAILED") + "\n";
         } else {
-            // Messung in einer anderen Szene: zeigt, wie flüssig das Spiel selbst läuft.
-            ok = bestanden(auswertung, grenze);
-            bericht = "Milly Bildraten-Messung (Szene " + a.szenenName + ") - " + jetztAlsText() + "\n\n";
-            bericht += alsBericht(auswertung, grenze);
-            bericht += "\n";
-            bericht += umgebung;
+            ok = meetsFrameRateLimit(stats, limit);
+            report = "Milly Frame Rate Benchmark (Scene " + a.sceneName + ") - " + nowAsText() + "\n\n";
+            report += formatFrameRateReport(stats, limit);
+            report += "\n";
+            report += env;
         }
 
-        std::ofstream(a.ausgabe + "/zusammenfassung.txt", std::ios::binary) << bericht;
-        std::ofstream zeiten(a.ausgabe + "/bildzeiten.csv", std::ios::binary);
-        zeiten << "bildzeit_ms\n";
-        for (double zeit : a.stats.bildzeiten) zeiten << zeit * 1000.0 << '\n';
+        std::ofstream(a.output + "/zusammenfassung.txt", std::ios::binary) << report;
+        std::ofstream times(a.output + "/bildzeiten.csv", std::ios::binary);
+        times << "frame_time_ms\n";
+        for (double t : a.stats.frameTimes) times << t * 1000.0 << '\n';
 
-        a.protokoll.zeile("");
-        a.protokoll.zeile("%s", bericht.c_str());
-        a.protokoll.zeile("Messwerte: %s/zusammenfassung.txt und %s/bildzeiten.csv", a.ausgabe.c_str(), a.ausgabe.c_str());
-        rueckgabe = ok ? 0 : 1;
+        a.log.line("");
+        a.log.line("%s", report.c_str());
+        a.log.line("Metrics: %s/zusammenfassung.txt and %s/bildzeiten.csv", a.output.c_str(), a.output.c_str());
+        exitCode = ok ? 0 : 1;
     }
 
-    if (a.istSpiel && a.welt->zustand().spiel.wellen.phase != WellenPhase::Aus) {
-        const WellenZustand& wz = a.welt->zustand().spiel.wellen;
-        a.protokoll.zeile("Tor-Ansagen: %d bis Welle %d (zuletzt: %s)", a.stats.torAnsagen, wz.welle,
-                          wz.tor >= 0 ? torName(wz.tor) : "keins");
+    if (a.isGame && a.world->state().game.waves.phase != WavePhase::Off) {
+        const WaveState& ws = a.world->state().game.waves;
+        a.log.line("Gate announcements: %d up to wave %d (last: %s)", a.stats.gateAnnouncements, ws.wave,
+                   ws.gate >= 0 ? gateName(ws.gate) : "none");
     }
-    // M5d, Schritt 16: Hat das Spiel ein Symbol verlangt, für das es keine Datei gibt, steht es im Protokoll.
-    if (!symbole().fehlende().empty()) {
-        std::string namen;
-        for (const std::string& n : symbole().fehlende()) namen += (namen.empty() ? "" : ", ") + n;
-        a.protokoll.zeile("FEHLENDE SYMBOLE (keine Datei in assets/icons): %s", namen.c_str());
+    if (!icons().missing().empty()) {
+        std::string names;
+        for (const std::string& n : icons().missing()) names += (names.empty() ? "" : ", ") + n;
+        a.log.line("MISSING ICONS (no file in assets/icons): %s", names.c_str());
     } else {
-        a.protokoll.zeile("Symbole: keins fehlt");
+        a.log.line("Icons: none missing");
     }
-    if (const std::vector<std::string> fehlend = fehlendeTexte(); !fehlend.empty()) {
-        std::string namen;
-        for (const std::string& n : fehlend) namen += (namen.empty() ? "" : ", ") + n;
-        a.protokoll.zeile("FEHLENDE TEXTE (nicht in %s): %s", geladeneSprachDatei().c_str(), namen.c_str());
+    if (const std::vector<std::string> missing = missingTexts(); !missing.empty()) {
+        std::string names;
+        for (const std::string& n : missing) names += (names.empty() ? "" : ", ") + n;
+        a.log.line("MISSING TEXTS (not in %s): %s", loadedLanguageFile().c_str(), names.c_str());
     } else {
-        a.protokoll.zeile("Texte: keins fehlt");
+        a.log.line("Texts: none missing");
     }
-    if (const std::vector<std::string> fehlend = fehlendeBegriffe(); !fehlend.empty()) {
-        std::string namen;
-        for (const std::string& n : fehlend) namen += (namen.empty() ? "" : " | ") + n;
-        a.protokoll.zeile("UNUEBERSETZTE BEGRIFFE (%d, nicht in der Begriffs-Datei zu %s): %s", static_cast<int>(fehlend.size()),
-                          geladeneSprachDatei().c_str(), namen.c_str());
+    if (const std::vector<std::string> missing = missingTerms(); !missing.empty()) {
+        std::string names;
+        for (const std::string& n : missing) names += (names.empty() ? "" : " | ") + n;
+        a.log.line("UNTRANSLATED TERMS (%d, not in term file for %s): %s", static_cast<int>(missing.size()),
+                   loadedLanguageFile().c_str(), names.c_str());
     }
-    // Spieler-Profil: eigene Farb-Bilder aus assets/profile, die verlangt wurden, aber fehlen oder unlesbar sind.
-    if (!profilGrafikFehlende().empty()) {
-        std::string namen;
-        for (const std::string& n : profilGrafikFehlende()) namen += (namen.empty() ? "" : ", ") + n;
-        a.protokoll.zeile("FEHLENDE PROFIL-GRAFIK (keine lesbare Datei in assets/profile): %s", namen.c_str());
+    if (!missingProfileGraphics().empty()) {
+        std::string names;
+        for (const std::string& n : missingProfileGraphics()) names += (names.empty() ? "" : ", ") + n;
+        a.log.line("MISSING PROFILE GRAPHIC (no readable file in assets/profile): %s", names.c_str());
     } else {
-        a.protokoll.zeile("Profil: keins fehlt");
+        a.log.line("Profile: none missing");
     }
-    if (a.updateNeustartGewuenscht) {
-        a.sichereEinstellungen();
-        if (a.koop->aktiv()) a.koop->trenne();
-        a.protokoll.zeile("Update-Neustart angefordert: schließe Spiel und starte Milly.exe neu.");
+    if (a.updateRestartRequested) {
+        a.saveSettingsNow();
+        if (a.coop->isActive()) a.coop->disconnect();
+        a.log.line("Update restart requested: closing game and relaunching Milly.exe.");
     }
 }
 
-} // namespace milly::haupt_intern
+} // namespace milly::main_internal

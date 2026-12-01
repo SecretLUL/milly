@@ -15,74 +15,74 @@ namespace milly {
 
 namespace {
 
-struct AktionInfo {
-    const char* kennung;
+struct ActionInfo {
+    const char* id;
     const char* name;
-    const char* gruppe;
-    int standard;
-    std::uint32_t spielBit;
+    const char* group;
+    int defaultCode;
+    std::uint32_t gameBit;
 };
 
-constexpr AktionInfo AKTIONEN[AKTION_ANZAHL] = {
-    // Bewegung
-    {"forward", "Move Forward", "Movement", KEY_W, TASTE_VOR},
-    {"backward", "Move Backward", "Movement", KEY_S, TASTE_ZURUECK},
-    {"left", "Move Left", "Movement", KEY_A, TASTE_LINKS},
-    {"right", "Move Right", "Movement", KEY_D, TASTE_RECHTS},
-    {"jump", "Jump / Mantle", "Movement", KEY_SPACE, TASTE_SPRINGEN},
-    {"crouch", "Crouch / Slide", "Movement", KEY_LEFT_CONTROL, TASTE_DUCKEN},
-    {"sprint", "Sprint / Hold Breath", "Movement", KEY_LEFT_SHIFT, TASTE_SPRINTEN},
-    // Kampf
-    {"fire", "Fire", "Combat", TASTE_CODE_MAUS_LINKS, TASTE_FEUERN},
-    {"aim", "Aim Down Sights", "Combat", TASTE_CODE_MAUS_RECHTS, TASTE_ZIELEN},
-    {"reload", "Reload", "Combat", KEY_R, TASTE_NACHLADEN},
-    {"fire_mode", "Switch Fire Mode", "Combat", KEY_V, TASTE_FEUERMODUS},
-    {"underbarrel", "Underbarrel Weapon", "Combat", KEY_X, TASTE_UNTERLAUF},
-    {"weapon_1", "Primary Weapon", "Combat", KEY_ONE, TASTE_WAFFE_1},
-    {"weapon_2", "Secondary Weapon", "Combat", KEY_TWO, TASTE_WAFFE_2},
-    {"weapon_3", "Special Weapon (Gunsmith)", "Combat", KEY_THREE, TASTE_WAFFE_3},
-    {"weapon_knife", "Knife (equip)", "Combat", KEY_FOUR, TASTE_WAFFE_MESSER},
-    {"weapon_switch", "Switch Weapon", "Combat", TASTE_CODE_MAUSRAD, TASTE_WAFFE_WECHSEL},
-    // Ausrüstung
-    {"plate", "Insert Plate / Revive", "Equipment", KEY_E, TASTE_PLATTE},
-    {"knife", "Melee / Knife", "Equipment", KEY_F, TASTE_MESSER},
-    {"lethal", "Lethal Equipment", "Equipment", KEY_G, TASTE_GRANATE},
-    {"tactical", "Tactical Equipment", "Equipment", KEY_Q, TASTE_TAKTISCH},
-    {"inspect", "Inspect Weapon", "Equipment", KEY_I, TASTE_INSPIZIEREN},
-    // Menüs & Anzeige
+constexpr ActionInfo ACTIONS[KEY_ACTION_COUNT] = {
+    // Movement
+    {"forward", "Move Forward", "Movement", KEY_W, BTN_FORWARD},
+    {"backward", "Move Backward", "Movement", KEY_S, BTN_BACK},
+    {"left", "Move Left", "Movement", KEY_A, BTN_LEFT},
+    {"right", "Move Right", "Movement", KEY_D, BTN_RIGHT},
+    {"jump", "Jump / Mantle", "Movement", KEY_SPACE, BTN_JUMP},
+    {"crouch", "Crouch / Slide", "Movement", KEY_LEFT_CONTROL, BTN_CROUCH},
+    {"sprint", "Sprint / Hold Breath", "Movement", KEY_LEFT_SHIFT, BTN_SPRINT},
+    // Combat
+    {"fire", "Fire", "Combat", KEY_CODE_MOUSE_LEFT, BTN_FIRE},
+    {"aim", "Aim Down Sights", "Combat", KEY_CODE_MOUSE_RIGHT, BTN_AIM},
+    {"reload", "Reload", "Combat", KEY_R, BTN_RELOAD},
+    {"fire_mode", "Switch Fire Mode", "Combat", KEY_V, BTN_FIRE_MODE},
+    {"underbarrel", "Underbarrel Weapon", "Combat", KEY_X, BTN_UNDERBARREL},
+    {"weapon_1", "Primary Weapon", "Combat", KEY_ONE, BTN_WEAPON_1},
+    {"weapon_2", "Secondary Weapon", "Combat", KEY_TWO, BTN_WEAPON_2},
+    {"weapon_3", "Special Weapon (Gunsmith)", "Combat", KEY_THREE, BTN_WEAPON_3},
+    {"weapon_knife", "Knife (equip)", "Combat", KEY_FOUR, BTN_EQUIP_KNIFE},
+    {"weapon_switch", "Switch Weapon", "Combat", KEY_CODE_WHEEL, BTN_WEAPON_SWAP},
+    // Equipment
+    {"plate", "Insert Plate / Revive", "Equipment", KEY_E, BTN_PLATE},
+    {"knife", "Melee / Knife", "Equipment", KEY_F, BTN_KNIFE},
+    {"lethal", "Lethal Equipment", "Equipment", KEY_G, BTN_GRENADE},
+    {"tactical", "Tactical Equipment", "Equipment", KEY_Q, BTN_TACTICAL},
+    {"inspect", "Inspect Weapon", "Equipment", KEY_I, BTN_INSPECT},
+    // Menus & Display
     {"workbench", "Workbench", "Menus", KEY_B, 0u},
     {"scoreboard", "Scoreboard", "Menus", KEY_TAB, 0u},
     {"settings", "Settings", "Menus", KEY_F1, 0u},
     {"screenshot", "Screenshot", "Menus", KEY_F12, 0u},
-    // --- koop-wellen-dev ---
-    {"wave_risk", "Accept Wave Risk", "Equipment", KEY_H, TASTE_WELLEN_RISIKO},
-    // --- Mega-Update (v9) ---
-    {"field_equipment", "Field Equipment", "Equipment", KEY_C, TASTE_FELD_AUSRUESTUNG},
-    {"ping", "Tactical Ping", "Equipment", TASTE_CODE_MAUS_MITTE, TASTE_PING},
-    {"killstreak_1", "Killstreak Slot 1", "Equipment", KEY_FIVE, TASTE_STREAK_1},
-    {"killstreak_2", "Killstreak Slot 2", "Equipment", KEY_SIX, TASTE_STREAK_2},
-    {"killstreak_3", "Killstreak Slot 3", "Equipment", KEY_SEVEN, TASTE_STREAK_3},
-    {"detonate_c4", "Detonate C4", "Equipment", KEY_J, TASTE_C4_ZUENDEN},
+    // Co-op Wave Risk
+    {"wave_risk", "Accept Wave Risk", "Equipment", KEY_H, BTN_WAVE_RISK},
+    // Field Upgrade, Ping, Killstreaks, C4
+    {"field_equipment", "Field Equipment", "Equipment", KEY_C, BTN_FIELD_UPGRADE},
+    {"ping", "Tactical Ping", "Equipment", KEY_CODE_MOUSE_MIDDLE, BTN_PING},
+    {"killstreak_1", "Killstreak Slot 1", "Equipment", KEY_FIVE, BTN_STREAK_1},
+    {"killstreak_2", "Killstreak Slot 2", "Equipment", KEY_SIX, BTN_STREAK_2},
+    {"killstreak_3", "Killstreak Slot 3", "Equipment", KEY_SEVEN, BTN_STREAK_3},
+    {"detonate_c4", "Detonate C4", "Equipment", KEY_J, BTN_DETONATE_C4},
 };
 
 struct CodeName {
     int code;
     const char* toml;
-    const char* anzeige;
-    const char* kurz;
+    const char* display;
+    const char* shortLabel;
 };
 
-constexpr CodeName SONDER_CODES[] = {
-    {TASTE_CODE_MAUS_LINKS, "MouseLeft", "Linksklick", "LMB"},
-    {TASTE_CODE_MAUS_RECHTS, "MouseRight", "Rechtsklick", "RMB"},
-    {TASTE_CODE_MAUS_MITTE, "MouseMiddle", "Mittelklick", "MMB"},
-    {TASTE_CODE_MAUS_4, "Mouse4", "Maus 4", "M4"},
-    {TASTE_CODE_MAUS_5, "Mouse5", "Maus 5", "M5"},
-    {TASTE_CODE_MAUS_6, "Mouse6", "Maus 6", "M6"},
-    {TASTE_CODE_MAUS_7, "Mouse7", "Maus 7", "M7"},
-    {TASTE_CODE_MAUSRAD, "MouseWheel", "MouseWheel", "Rad"},
-    {TASTE_CODE_MAUSRAD_HOCH, "WheelUp", "Mausrad hoch", "Rad+"},
-    {TASTE_CODE_MAUSRAD_RUNTER, "WheelDown", "Mausrad runter", "Rad-"},
+constexpr CodeName SPECIAL_CODES[] = {
+    {KEY_CODE_MOUSE_LEFT, "MouseLeft", "Linksklick", "LMB"},
+    {KEY_CODE_MOUSE_RIGHT, "MouseRight", "Rechtsklick", "RMB"},
+    {KEY_CODE_MOUSE_MIDDLE, "MouseMiddle", "Mittelklick", "MMB"},
+    {KEY_CODE_MOUSE_4, "Mouse4", "Maus 4", "M4"},
+    {KEY_CODE_MOUSE_5, "Mouse5", "Maus 5", "M5"},
+    {KEY_CODE_MOUSE_6, "Mouse6", "Maus 6", "M6"},
+    {KEY_CODE_MOUSE_7, "Mouse7", "Maus 7", "M7"},
+    {KEY_CODE_WHEEL, "MouseWheel", "MouseWheel", "Rad"},
+    {KEY_CODE_WHEEL_UP, "WheelUp", "Mausrad hoch", "Rad+"},
+    {KEY_CODE_WHEEL_DOWN, "WheelDown", "Mausrad runter", "Rad-"},
     {KEY_SPACE, "Space", "Space", "Leer"},
     {KEY_TAB, "Tab", "Tab", "Tab"},
     {KEY_ENTER, "Enter", "Enter", "Ent"},
@@ -145,8 +145,8 @@ constexpr CodeName SONDER_CODES[] = {
     {KEY_KP_ENTER, "NumEnter", "Num Enter", "NEnt"},
 };
 
-// Alle Tastatur-Tasten, die beim Umbelegen erkannt werden (inklusive Modifier, die GetKeyPressed() oft nicht liefert).
-constexpr int PRUEF_TASTEN[] = {
+// All keyboard keys detected when rebinding (including modifiers that GetKeyPressed() often omits).
+constexpr int PROBE_KEYS[] = {
     KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H, KEY_I, KEY_J, KEY_K, KEY_L, KEY_M,
     KEY_N, KEY_O, KEY_P, KEY_Q, KEY_R, KEY_S, KEY_T, KEY_U, KEY_V, KEY_W, KEY_X, KEY_Y, KEY_Z,
     KEY_ZERO, KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE, KEY_SIX, KEY_SEVEN, KEY_EIGHT, KEY_NINE,
@@ -162,150 +162,150 @@ constexpr int PRUEF_TASTEN[] = {
 
 } // namespace
 
-const char* aktionKennung(Aktion a) {
-    const int i = std::clamp(static_cast<int>(a), 0, AKTION_ANZAHL - 1);
-    return AKTIONEN[i].kennung;
+const char* actionId(KeyAction a) {
+    const int i = std::clamp(static_cast<int>(a), 0, KEY_ACTION_COUNT - 1);
+    return ACTIONS[i].id;
 }
 
-const char* aktionName(Aktion a) {
-    const int i = std::clamp(static_cast<int>(a), 0, AKTION_ANZAHL - 1);
-    const std::string key = std::string("tasten.aktion_") + AKTIONEN[i].kennung;
-    return T(key.c_str(), AKTIONEN[i].name);
+const char* actionName(KeyAction a) {
+    const int i = std::clamp(static_cast<int>(a), 0, KEY_ACTION_COUNT - 1);
+    const std::string key = std::string("tasten.aktion_") + ACTIONS[i].id;
+    return T(key.c_str(), ACTIONS[i].name);
 }
 
-const char* aktionGruppe(Aktion a) {
-    const int i = std::clamp(static_cast<int>(a), 0, AKTION_ANZAHL - 1);
-    return AKTIONEN[i].gruppe;
+const char* actionGroup(KeyAction a) {
+    const int i = std::clamp(static_cast<int>(a), 0, KEY_ACTION_COUNT - 1);
+    return ACTIONS[i].group;
 }
 
-int standardTaste(Aktion a) {
-    const int i = std::clamp(static_cast<int>(a), 0, AKTION_ANZAHL - 1);
-    return AKTIONEN[i].standard;
+int defaultKey(KeyAction a) {
+    const int i = std::clamp(static_cast<int>(a), 0, KEY_ACTION_COUNT - 1);
+    return ACTIONS[i].defaultCode;
 }
 
-TastenBelegung standardTasten() {
-    TastenBelegung b{};
-    for (int i = 0; i < AKTION_ANZAHL; ++i) b[static_cast<std::size_t>(i)] = AKTIONEN[i].standard;
+KeyBindings defaultKeys() {
+    KeyBindings b{};
+    for (int i = 0; i < KEY_ACTION_COUNT; ++i) b[static_cast<std::size_t>(i)] = ACTIONS[i].defaultCode;
     return b;
 }
 
-std::uint32_t aktionZuSpielBit(Aktion a) {
-    const int i = std::clamp(static_cast<int>(a), 0, AKTION_ANZAHL - 1);
-    return AKTIONEN[i].spielBit;
+std::uint32_t actionToGameBit(KeyAction a) {
+    const int i = std::clamp(static_cast<int>(a), 0, KEY_ACTION_COUNT - 1);
+    return ACTIONS[i].gameBit;
 }
 
-int findeTastenKonflikt(const TastenBelegung& belegung, Aktion ziel, int neuerCode) {
-    if (neuerCode == TASTE_CODE_KEINE) return -1;
-    const int zielIdx = static_cast<int>(ziel);
-    for (int i = 0; i < AKTION_ANZAHL; ++i) {
-        if (i == zielIdx) continue;
-        if (belegung[static_cast<std::size_t>(i)] == neuerCode) return i;
+int findKeyConflict(const KeyBindings& bindings, KeyAction target, int newCode) {
+    if (newCode == KEY_CODE_NONE) return -1;
+    const int targetIdx = static_cast<int>(target);
+    for (int i = 0; i < KEY_ACTION_COUNT; ++i) {
+        if (i == targetIdx) continue;
+        if (bindings[static_cast<std::size_t>(i)] == newCode) return i;
     }
     return -1;
 }
 
-void setzeOderTauscheTaste(TastenBelegung& belegung, Aktion ziel, int neuerCode) {
-    if (neuerCode == TASTE_CODE_KEINE) return;
-    const std::size_t zielIdx = static_cast<std::size_t>(std::clamp(static_cast<int>(ziel), 0, AKTION_ANZAHL - 1));
-    const int alterCode = belegung[zielIdx];
-    const int konflikt = findeTastenKonflikt(belegung, ziel, neuerCode);
-    belegung[zielIdx] = neuerCode;
-    if (konflikt >= 0) belegung[static_cast<std::size_t>(konflikt)] = alterCode;
+void setOrSwapKey(KeyBindings& bindings, KeyAction target, int newCode) {
+    if (newCode == KEY_CODE_NONE) return;
+    const std::size_t targetIdx = static_cast<std::size_t>(std::clamp(static_cast<int>(target), 0, KEY_ACTION_COUNT - 1));
+    const int oldCode = bindings[targetIdx];
+    const int conflict = findKeyConflict(bindings, target, newCode);
+    bindings[targetIdx] = newCode;
+    if (conflict >= 0) bindings[static_cast<std::size_t>(conflict)] = oldCode;
 }
 
-std::string tasteCodeZuText(int code) {
+std::string keyCodeToText(int code) {
     if (code >= KEY_A && code <= KEY_Z) return std::string(1, static_cast<char>(code));
     if (code >= KEY_ZERO && code <= KEY_NINE) return std::string(1, static_cast<char>(code));
-    for (const CodeName& c : SONDER_CODES) {
+    for (const CodeName& c : SPECIAL_CODES) {
         if (c.code == code) return c.toml;
     }
     if (code > 0) return "Key" + std::to_string(code);
     return "None";
 }
 
-int tasteCodeAusText(const std::string& text) {
-    if (text.empty()) return TASTE_CODE_KEINE;
+int keyCodeFromText(const std::string& text) {
+    if (text.empty()) return KEY_CODE_NONE;
     if (text.size() == 1) {
         const unsigned char ch = static_cast<unsigned char>(text[0]);
         if (ch >= 'a' && ch <= 'z') return KEY_A + (ch - 'a');
         if (ch >= 'A' && ch <= 'Z') return KEY_A + (ch - 'A');
         if (ch >= '0' && ch <= '9') return KEY_ZERO + (ch - '0');
     }
-    const std::string k = klein(text);
-    for (const CodeName& c : SONDER_CODES) {
-        if (klein(c.toml) == k) return c.code;
+    const std::string k = toLower(text);
+    for (const CodeName& c : SPECIAL_CODES) {
+        if (toLower(c.toml) == k) return c.code;
     }
     if (k.rfind("code", 0) == 0) {
         const int n = std::atoi(k.c_str() + 4);
-        if (n > 0 && n <= TASTE_CODE_MAUSRAD_RUNTER) return n;
+        if (n > 0 && n <= KEY_CODE_WHEEL_DOWN) return n;
     }
-    return TASTE_CODE_KEINE;
+    return KEY_CODE_NONE;
 }
 
-std::string tasteAnzeigeName(int code) {
+std::string keyDisplayName(int code) {
     if (code >= KEY_A && code <= KEY_Z) return std::string(1, static_cast<char>(code));
     if (code >= KEY_ZERO && code <= KEY_NINE) return std::string(1, static_cast<char>(code));
-    for (const CodeName& c : SONDER_CODES) {
-        if (c.code == code) return Tw(c.anzeige);
+    for (const CodeName& c : SPECIAL_CODES) {
+        if (c.code == code) return Tw(c.display);
     }
     if (code > 0) return Tw("Taste " + std::to_string(code));
     return Tw("Unbound");
 }
 
-std::string tasteKurzName(int code) {
+std::string keyShortName(int code) {
     if (code >= KEY_A && code <= KEY_Z) return std::string(1, static_cast<char>(code));
     if (code >= KEY_ZERO && code <= KEY_NINE) return std::string(1, static_cast<char>(code));
-    for (const CodeName& c : SONDER_CODES) {
-        if (c.code == code) return Tw(c.kurz);
+    for (const CodeName& c : SPECIAL_CODES) {
+        if (c.code == code) return Tw(c.shortLabel);
     }
     if (code > 0) return "#" + std::to_string(code);
     return "-";
 }
 
-bool istTasteCodeGedrueckt(int code) {
+bool isKeyCodeDown(int code) {
     if (code <= 0) return false;
-    if (code < TASTE_CODE_MAUS_BASIS) return IsKeyDown(code);
-    if (code <= TASTE_CODE_MAUS_7) return IsMouseButtonDown(code - TASTE_CODE_MAUS_BASIS);
-    const float rad = GetMouseWheelMove();
-    if (code == TASTE_CODE_MAUSRAD) return rad != 0.0f;
-    if (code == TASTE_CODE_MAUSRAD_HOCH) return rad > 0.0f;
-    if (code == TASTE_CODE_MAUSRAD_RUNTER) return rad < 0.0f;
+    if (code < KEY_CODE_MOUSE_BASE) return IsKeyDown(code);
+    if (code <= KEY_CODE_MOUSE_7) return IsMouseButtonDown(code - KEY_CODE_MOUSE_BASE);
+    const float wheel = GetMouseWheelMove();
+    if (code == KEY_CODE_WHEEL) return wheel != 0.0f;
+    if (code == KEY_CODE_WHEEL_UP) return wheel > 0.0f;
+    if (code == KEY_CODE_WHEEL_DOWN) return wheel < 0.0f;
     return false;
 }
 
-bool istTasteCodeNeuGedrueckt(int code) {
+bool isKeyCodePressed(int code) {
     if (code <= 0) return false;
-    if (code < TASTE_CODE_MAUS_BASIS) return IsKeyPressed(code);
-    if (code <= TASTE_CODE_MAUS_7) return IsMouseButtonPressed(code - TASTE_CODE_MAUS_BASIS);
-    const float rad = GetMouseWheelMove();
-    if (code == TASTE_CODE_MAUSRAD) return rad != 0.0f;
-    if (code == TASTE_CODE_MAUSRAD_HOCH) return rad > 0.0f;
-    if (code == TASTE_CODE_MAUSRAD_RUNTER) return rad < 0.0f;
+    if (code < KEY_CODE_MOUSE_BASE) return IsKeyPressed(code);
+    if (code <= KEY_CODE_MOUSE_7) return IsMouseButtonPressed(code - KEY_CODE_MOUSE_BASE);
+    const float wheel = GetMouseWheelMove();
+    if (code == KEY_CODE_WHEEL) return wheel != 0.0f;
+    if (code == KEY_CODE_WHEEL_UP) return wheel > 0.0f;
+    if (code == KEY_CODE_WHEEL_DOWN) return wheel < 0.0f;
     return false;
 }
 
-int erfasseNeueTaste() {
+int captureNewKey() {
     if (IsKeyPressed(KEY_ESCAPE)) return -1;
-    // Maustasten (Links bis Maus 7).
+    // Mouse buttons (Left through Mouse 7).
     for (int m = 0; m <= MOUSE_BUTTON_BACK; ++m) {
-        if (IsMouseButtonPressed(m)) return TASTE_CODE_MAUS_BASIS + m;
+        if (IsMouseButtonPressed(m)) return KEY_CODE_MOUSE_BASE + m;
     }
-    // Mausrad.
-    const float rad = GetMouseWheelMove();
-    if (rad > 0.0f) return TASTE_CODE_MAUSRAD_HOCH;
-    if (rad < 0.0f) return TASTE_CODE_MAUSRAD_RUNTER;
-    // Alle üblichen Tastatur-Tasten (inklusive Strg, Umschalt, Alt, NumPad, F-Tasten außer F3).
-    for (int k : PRUEF_TASTEN) {
+    // Mouse wheel.
+    const float wheel = GetMouseWheelMove();
+    if (wheel > 0.0f) return KEY_CODE_WHEEL_UP;
+    if (wheel < 0.0f) return KEY_CODE_WHEEL_DOWN;
+    // All standard keyboard keys (including Ctrl, Shift, Alt, NumPad, F-keys except F3).
+    for (int k : PROBE_KEYS) {
         if (IsKeyPressed(k)) return k;
     }
     return 0;
 }
 
-std::uint32_t spielBitsFuerCode(const TastenBelegung& belegung, int code) {
-    if (code == TASTE_CODE_KEINE) return 0u;
+std::uint32_t gameBitsForCode(const KeyBindings& bindings, int code) {
+    if (code == KEY_CODE_NONE) return 0u;
     std::uint32_t bits = 0u;
-    for (int i = 0; i < AKTION_ANZAHL; ++i) {
-        if (belegung[static_cast<std::size_t>(i)] == code) bits |= AKTIONEN[i].spielBit;
+    for (int i = 0; i < KEY_ACTION_COUNT; ++i) {
+        if (bindings[static_cast<std::size_t>(i)] == code) bits |= ACTIONS[i].gameBit;
     }
     return bits;
 }

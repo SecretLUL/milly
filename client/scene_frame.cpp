@@ -1,7 +1,7 @@
-// Szenenbild, Kern: baueSzenenbild/baueSpiel (alles, was ein Bild der Szene braucht), Kamera, Laser, Projektion
-// und die Punkt-Abfragen an der Waffe in der Hand (auswurfPunkt, magazinPunkt, muendungsPunkt).
-// Weitere Teile: scene_frame_figures.cpp (Gegner, Mitspieler, ihre Waffen, Lobby-Figur), scene_frame_weapon.cpp
-// (Waffe in der Hand), scene_frame_workbench.cpp (Werkbank, Tisch-Loadout, Prüfbild); gemeinsam: scene_frame_internal.h.
+// Scene frame, core: buildSceneFrame/buildGame (everything needed for a scene frame), camera, laser, projection,
+// and point queries on the weapon in hand (ejectionPoint, magazinePoint, muzzlePoint).
+// Other parts: scene_frame_figures.cpp (enemies, teammates, their weapons, lobby figure), scene_frame_weapon.cpp
+// (weapon in hand), scene_frame_workbench.cpp (workbench, table loadout, test image); shared: scene_frame_internal.h.
 #include "client/scene_frame.h"
 #include "client/color.h"
 
@@ -22,1368 +22,1365 @@
 
 namespace milly {
 
-using namespace szene_intern;
+using namespace scene_internal;
 
 namespace {
 
-constexpr unsigned int FARBE_WUERFEL = 0xE67E22;
+constexpr unsigned int COLOR_CUBE = 0xE67E22;
 
-// Figuren des Belastungstests (M0.5).
-unsigned int farbeBelastung(TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return 0xD2A27C;
-    case TeilArt::Helm: return 0x2F3A2B;
-    case TeilArt::Brust: return 0x55683F;
-    case TeilArt::Huefte: return 0x3A4630;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return 0x4C5E3A;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return 0x5E7046;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0x424E36;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0x394430;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x1D1D1B;
-    case TeilArt::Waffe: return 0x141414;
+// Figures of the stress test (M0.5).
+unsigned int stressColor(BodyPartKind kind) {
+    switch (kind) {
+    case BodyPartKind::Head: return 0xD2A27C;
+    case BodyPartKind::Helmet: return 0x2F3A2B;
+    case BodyPartKind::Chest: return 0x55683F;
+    case BodyPartKind::Hips: return 0x3A4630;
+    case BodyPartKind::UpperArmLeft:
+    case BodyPartKind::UpperArmRight: return 0x4C5E3A;
+    case BodyPartKind::LowerArmLeft:
+    case BodyPartKind::LowerArmRight: return 0x5E7046;
+    case BodyPartKind::ThighLeft:
+    case BodyPartKind::ThighRight: return 0x424E36;
+    case BodyPartKind::ShinLeft:
+    case BodyPartKind::ShinRight: return 0x394430;
+    case BodyPartKind::FootLeft:
+    case BodyPartKind::FootRight: return 0x1D1D1B;
+    case BodyPartKind::Weapon: return 0x141414;
     }
     return 0xFF00FF;
 }
 
-constexpr TeilArt TEIL_REIHENFOLGE[TEILE_PRO_FIGUR] = {
-    TeilArt::Kopf,           TeilArt::Helm,           TeilArt::Brust,         TeilArt::Huefte,
-    TeilArt::OberarmLinks,   TeilArt::UnterarmLinks,  TeilArt::OberarmRechts, TeilArt::UnterarmRechts,
-    TeilArt::OberschenkelLinks, TeilArt::UnterschenkelLinks, TeilArt::FussLinks, TeilArt::OberschenkelRechts,
-    TeilArt::UnterschenkelRechts, TeilArt::FussRechts, TeilArt::Waffe};
+constexpr BodyPartKind PART_ORDER[PARTS_PER_FIGURE] = {
+    BodyPartKind::Head,        BodyPartKind::Helmet,       BodyPartKind::Chest,        BodyPartKind::Hips,
+    BodyPartKind::UpperArmLeft, BodyPartKind::LowerArmLeft, BodyPartKind::UpperArmRight, BodyPartKind::LowerArmRight,
+    BodyPartKind::ThighLeft,   BodyPartKind::ShinLeft,     BodyPartKind::FootLeft,     BodyPartKind::ThighRight,
+    BodyPartKind::ShinRight,   BodyPartKind::FootRight,    BodyPartKind::Weapon};
 
-// Das Loadout (als Text aus der Lobby) des Mitspielers auf diesem Platz, oder nullptr (unbekannt).
-const std::string* mitspielerLoadout(const BlickLive& live, int platz) {
-    if (!live.koopLobby || platz < 0 || platz >= MAX_KOOP_SPIELER) return nullptr;
-    const LobbySpielerInfo& info = live.koopLobby->spieler[static_cast<std::size_t>(platz)];
-    return info.belegt ? &info.loadoutText : nullptr;
+// The loadout (as text from the lobby) of the teammate in this slot, or nullptr (unknown).
+const std::string* teammateLoadout(const LiveLook& live, int slot) {
+    if (!live.coopLobby || slot < 0 || slot >= MAX_COOP_PLAYERS) return nullptr;
+    const LobbyPlayerInfo& info = live.coopLobby->players[static_cast<std::size_t>(slot)];
+    return info.occupied ? &info.loadoutText : nullptr;
 }
 
-// Spieler-Profil: Skin und Accessoires des Mitspielers auf diesem Platz (aus der Lobby; unbekannt = Standard).
-Aussehen mitspielerAussehen(const Werte& werte, const BlickLive& live, int platz) {
-    if (!live.koopLobby || platz < 0 || platz >= MAX_KOOP_SPIELER) return {};
-    const LobbySpielerInfo& info = live.koopLobby->spieler[static_cast<std::size_t>(platz)];
-    return info.belegt ? aussehenAusNetz(werte, info.aussehen) : Aussehen{};
+// Player profile: skin and accessories of the teammate in this slot (from lobby; unknown = default).
+Appearance teammateAppearance(const Values& values, const LiveLook& live, int slot) {
+    if (!live.coopLobby || slot < 0 || slot >= MAX_COOP_PLAYERS) return {};
+    const LobbyPlayerInfo& info = live.coopLobby->players[static_cast<std::size_t>(slot)];
+    return info.occupied ? appearanceFromNet(values, info.appearance) : Appearance{};
 }
 
-Bau berechneMitspielerBau(const Werte& werte, int platz, int aktiveKlasse, bool istLeih, std::uint32_t leihSaat,
-                          const PaketLobbyZustand* lobby) {
-    const WaffenKlasse klasse = static_cast<WaffenKlasse>(std::clamp(aktiveKlasse, 0, WAFFEN_ANZAHL - 1));
-    if (istLeih && leihSaat != 0u) {
-        return generiereLeihWaffeBau(werte, klasse, leihSaat);
+Build computeTeammateBuild(const Values& values, int slot, int activeClass, bool isLoaner, std::uint32_t loanerSeed,
+                           const PacketLobbyState* lobby) {
+    const WeaponClass weaponClass = static_cast<WeaponClass>(std::clamp(activeClass, 0, WEAPON_COUNT - 1));
+    if (isLoaner && loanerSeed != 0u) {
+        return generateRentalWeaponBuild(values, weaponClass, loanerSeed);
     }
-    if (lobby && platz >= 0 && platz < MAX_KOOP_SPIELER) {
-        const LobbySpielerInfo& info = lobby->spieler[static_cast<std::size_t>(platz)];
-        if (info.belegt && !info.loadoutText.empty()) {
-            const Loadout loadout = loadoutAusText(info.loadoutText);
-            return loadout.bauVon(klasse);
+    if (lobby && slot >= 0 && slot < MAX_COOP_PLAYERS) {
+        const LobbyPlayerInfo& info = lobby->players[static_cast<std::size_t>(slot)];
+        if (info.occupied && !info.loadoutText.empty()) {
+            const Loadout loadout = loadoutFromText(info.loadoutText);
+            return loadout.buildOf(weaponClass);
         }
     }
-    return Bau{};
+    return Build{};
 }
 
-// Ein dünner, leuchtender Quader von a nach b.
-void strich(std::vector<Instanz>& instanzen, Vec3 a, Vec3 b, float dicke, unsigned int farbe) {
+// A thin, glowing box from a to b.
+void beam(std::vector<Instance>& instances, Vec3 a, Vec3 b, float thickness, unsigned int color) {
     const Vec3 d = b - a;
-    const float l = laenge(d);
+    const float l = length(d);
     if (l < 0.05f) return;
     const Vec3 z = d * (1.0f / l);
-    Vec3 x = kreuz(Vec3{0.0f, 1.0f, 0.0f}, z);
-    x = laenge(x) < 0.01f ? Vec3{1.0f, 0.0f, 0.0f} : normiert(x);
-    const Vec3 y = kreuz(z, x);
-    const Vec3 mitte = (a + b) * 0.5f;
+    Vec3 x = cross(Vec3{0.0f, 1.0f, 0.0f}, z);
+    x = length(x) < 0.01f ? Vec3{1.0f, 0.0f, 0.0f} : normalized(x);
+    const Vec3 y = cross(z, x);
+    const Vec3 mid = (a + b) * 0.5f;
     Mat4 m;
-    m.m[0] = x.x * dicke, m.m[1] = x.y * dicke, m.m[2] = x.z * dicke;
-    m.m[4] = y.x * dicke, m.m[5] = y.y * dicke, m.m[6] = y.z * dicke;
+    m.m[0] = x.x * thickness, m.m[1] = x.y * thickness, m.m[2] = x.z * thickness;
+    m.m[4] = y.x * thickness, m.m[5] = y.y * thickness, m.m[6] = y.z * thickness;
     m.m[8] = z.x * l, m.m[9] = z.y * l, m.m[10] = z.z * l;
-    m.m[12] = mitte.x, m.m[13] = mitte.y, m.m[14] = mitte.z;
-    instanzen.push_back(macheInstanz(m, farbe, InstanzArt::Leuchtend));
+    m.m[12] = mid.x, m.m[13] = mid.y, m.m[14] = mid.z;
+    instances.push_back(makeInstance(m, color, InstanceKind::Emissive));
 }
 
-// Scope Glint (24.11.2026): Zielt ein Sniper auf die Kamera, blitzt sein Zielfernrohr. Das ist die Vorwarnung vor
-// dem Schuss. Der Spielkern hebt das Gewehr nur zum Zielen ganz in den Anschlag (beim Repetieren und Laufen nimmt
-// er es herunter); daran erkennt es die Darstellung, auch im Koop, denn der Anschlag steht im Snapshot.
-// Der Blitz wächst mit der Entfernung, damit man ihn auch auf 80 m noch sieht.
-void zeichneZielfernrohrBlitz(std::vector<Instanz>& instanzen, const SoldatZustand& soldat, const Mat4& waffe,
-                              const KameraDaten& kamera, float zeit) {
-    if (soldat.figur.anschlag < 0.8f || soldat.geblendet > 0.3f) return;
-    const Vec3 vorn = normiert(Vec3{waffe.m[8], waffe.m[9], waffe.m[10]});
-    const Vec3 linse = transformierePunkt(waffe, {0.0f, 0.95f, 0.12f});
-    const Vec3 zurKamera = kamera.auge - linse;
-    const float entfernung = laenge(zurKamera);
-    if (entfernung < 1.5f) return;
-    const Vec3 hinRichtung = zurKamera * (1.0f / entfernung);
-    const float hin = skalar(vorn, hinRichtung);
-    if (hin < 0.93f) return; // nur, wenn das Gewehr etwa auf die Kamera zeigt (rund 20 Grad)
-    const float staerke = sanft((soldat.figur.anschlag - 0.8f) / 0.15f) * sanft((hin - 0.93f) / 0.04f);
-    const float flackern = 0.82f + 0.18f * std::sin(zeit * 23.0f + 2.1f * linse.x);
-    // Halbe Breite des Sterns: wächst mit der Entfernung, damit er im Bild immer etwa gleich groß ist
-    // (rund 3 % der Entfernung, also auch auf 80 m nicht zu übersehen).
-    const float groesse = std::clamp(0.03f * entfernung, 0.10f, 2.6f) * staerke * flackern;
-    if (groesse < 0.03f) return;
-    Vec3 rechts = kreuz(Vec3{0.0f, 1.0f, 0.0f}, hinRichtung);
-    rechts = laenge(rechts) > 1.0e-3f ? normiert(rechts) : Vec3{1.0f, 0.0f, 0.0f};
-    const Vec3 oben = normiert(kreuz(hinRichtung, rechts));
-    const Vec3 mitte = linse + hinRichtung * 0.06f; // knapp vor der Linse
-    // Ein Stern aus vier Strahlen: waagerecht lang, senkrecht kürzer, dazu zwei kurze schräge und ein heller Kern.
-    const float dicke = 0.10f * groesse;
-    strich(instanzen, mitte - rechts * groesse, mitte + rechts * groesse, dicke, 0xFFF6D8);
-    strich(instanzen, mitte - oben * (0.7f * groesse), mitte + oben * (0.7f * groesse), dicke, 0xFFF6D8);
-    const Vec3 schraegA = (rechts + oben) * (0.32f * groesse), schraegB = (rechts - oben) * (0.32f * groesse);
-    strich(instanzen, mitte - schraegA, mitte + schraegA, 0.7f * dicke, 0xFFF6D8);
-    strich(instanzen, mitte - schraegB, mitte + schraegB, 0.7f * dicke, 0xFFF6D8);
-    instanzen.push_back(macheInstanz(verschiebung(mitte) * skalierung({0.3f * groesse, 0.3f * groesse, 0.3f * groesse}),
-                                     0xFFFFFF, InstanzArt::Leuchtend));
+// Scope Glint (24.11.2026): When a sniper aims at the camera, their scope glints. This is the warning before
+// the shot. The game core only raises the rifle fully into aim when aiming (during cycling and running it
+// lowers it); the renderer detects this, even in co-op, because aim pose is in the snapshot.
+// The glint grows with distance so it remains visible even at 80 m.
+void drawScopeGlint(std::vector<Instance>& instances, const SoldierState& soldier, const Mat4& weapon,
+                    const CameraData& camera, float time) {
+    if (soldier.figure.aim < 0.8f || soldier.blinded > 0.3f) return;
+    const Vec3 fwd = normalized(Vec3{weapon.m[8], weapon.m[9], weapon.m[10]});
+    const Vec3 lens = transformPoint(weapon, {0.0f, 0.95f, 0.12f});
+    const Vec3 toCam = camera.eye - lens;
+    const float dist = length(toCam);
+    if (dist < 1.5f) return;
+    const Vec3 toDir = toCam * (1.0f / dist);
+    const float facing = dot(fwd, toDir);
+    if (facing < 0.93f) return; // only when the rifle points roughly at the camera (~20 degrees)
+    const float strength = smoothstep((soldier.figure.aim - 0.8f) / 0.15f) * smoothstep((facing - 0.93f) / 0.04f);
+    const float flicker = 0.82f + 0.18f * std::sin(time * 23.0f + 2.1f * lens.x);
+    // Half-width of the star: grows with distance so it stays roughly the same size on screen
+    // (about 3% of distance, impossible to miss even at 80 m).
+    const float size = std::clamp(0.03f * dist, 0.10f, 2.6f) * strength * flicker;
+    if (size < 0.03f) return;
+    Vec3 right = cross(Vec3{0.0f, 1.0f, 0.0f}, toDir);
+    right = length(right) > 1.0e-3f ? normalized(right) : Vec3{1.0f, 0.0f, 0.0f};
+    const Vec3 up = normalized(cross(toDir, right));
+    const Vec3 center = lens + toDir * 0.06f; // just in front of the lens
+    // A star of four rays: long horizontal, shorter vertical, plus two short diagonals and a bright core.
+    const float thickness = 0.10f * size;
+    beam(instances, center - right * size, center + right * size, thickness, 0xFFF6D8);
+    beam(instances, center - up * (0.7f * size), center + up * (0.7f * size), thickness, 0xFFF6D8);
+    const Vec3 diagA = (right + up) * (0.32f * size), diagB = (right - up) * (0.32f * size);
+    beam(instances, center - diagA, center + diagA, 0.7f * thickness, 0xFFF6D8);
+    beam(instances, center - diagB, center + diagB, 0.7f * thickness, 0xFFF6D8);
+    instances.push_back(makeInstance(translation(center) * scaling({0.3f * size, 0.3f * size, 0.3f * size}),
+                                     0xFFFFFF, InstanceKind::Emissive));
 }
 
-// Wie weit reicht der Laser? Strahl vom Auge genau in Blickrichtung (Bildmitte, also beim
-// Fadenkreuz) gegen das, was im Bild zu sehen ist: Quader der Map, stehende Fässer und lebende
-// Figuren. Weil das in jedem Bild neu gerechnet wird, sitzt der Punkt immer am Fadenkreuz,
-// auch wenn die Maus schneller ist als der Spieltakt.
-float laserReichweite(const Welt& welt, const SpielZustand& z, Vec3 start, Vec3 richtung, float weiteste) {
-    float naechste = weiteste;
-    auto pruefe = [&](const Mat4& lage) {
-        const float d = strahlTrifftQuader(start, richtung, lage);
-        if (d >= 0.0f && d < naechste) naechste = d;
+// How far does the laser reach? Ray from the eye in view direction (screen center, i.e. at the
+// crosshair) against what is visible: map blocks, standing barrels, and living
+// figures. Because this is recomputed every frame, the dot always sits on the crosshair,
+// even when the mouse moves faster than the simulation tick.
+float laserRange(const World& world, const GameState& s, Vec3 start, Vec3 dir, float farthest) {
+    float nearest = farthest;
+    auto check = [&](const Mat4& transform) {
+        const float d = rayHitsBox(start, dir, transform);
+        if (d >= 0.0f && d < nearest) nearest = d;
     };
-    for (const Block& block : welt.bloecke()) pruefe(block.lage());
-    for (const Fass& fass : z.faesser) {
-        if (!fass.steht) continue;
-        const Mat4 mitte = verschiebung(fass.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f});
-        const float b = 2.0f * FASS_RADIUS * 0.84f; // wie in baueSpiel gezeichnet
-        pruefe(mitte * skalierung({b, FASS_HOEHE, b}));
-        pruefe(mitte * drehungY(0.7854f) * skalierung({b, FASS_HOEHE, b}));
+    for (const Block& block : world.blocks()) check(block.transform());
+    for (const Barrel& barrel : s.barrels) {
+        if (!barrel.standing) continue;
+        const Mat4 center = translation(barrel.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f});
+        const float w = 2.0f * BARREL_RADIUS * 0.84f; // as drawn in buildGame
+        check(center * scaling({w, BARREL_HEIGHT, w}));
+        check(center * rotationY(0.7854f) * scaling({w, BARREL_HEIGHT, w}));
     }
-    for (const SoldatZustand& soldat : z.soldaten) {
-        if (!soldat.lebt) continue;
-        const bool istVex = soldat.typ == GegnerTyp::KommandantVex;
-        const float vSkala = istVex ? std::clamp(std::max(1.0f, soldat.figur.fuelle), 1.0f, VEX_SKALA_MAX) : 1.0f;
-        const Vec3 mitte = soldat.figur.pos + Vec3{0.0f, istVex ? (1.05f * vSkala) : 0.9f, 0.0f};
-        const float breitRadius = istVex ? (2.6f * vSkala) : 2.0f;
-        const float entlang = skalar(mitte - start, richtung);
-        if (entlang < -breitRadius || entlang > naechste + breitRadius ||
-            laenge(mitte - (start + richtung * entlang)) > breitRadius) {
+    for (const SoldierState& soldier : s.soldiers) {
+        if (!soldier.alive) continue;
+        const bool isVex = soldier.type == EnemyType::CommanderVex;
+        const float vScale = isVex ? std::clamp(std::max(1.0f, soldier.figure.bulk), 1.0f, VEX_SCALE_MAX) : 1.0f;
+        const Vec3 center = soldier.figure.pos + Vec3{0.0f, isVex ? (1.05f * vScale) : 0.9f, 0.0f};
+        const float broadRadius = isVex ? (2.6f * vScale) : 2.0f;
+        const float along = dot(center - start, dir);
+        if (along < -broadRadius || along > nearest + broadRadius ||
+            length(center - (start + dir * along)) > broadRadius) {
             continue;
         }
-        const bool ohneHelm = istSchwerGepanzert(soldat.typ) && !soldat.helm;
-        for (const FigurTeil& teil : berechnePose(soldat.figur)) {
-            if (teil.art == TeilArt::Waffe || (ohneHelm && teil.art == TeilArt::Helm)) continue;
-            pruefe(teil.welt);
+        const bool noHelmet = isHeavyArmored(soldier.type) && !soldier.helmet;
+        for (const FigurePart& part : computePose(soldier.figure)) {
+            if (part.kind == BodyPartKind::Weapon || (noHelmet && part.kind == BodyPartKind::Helmet)) continue;
+            check(part.world);
         }
-        if (soldat.typ == GegnerTyp::Schildtraeger) {
-            const SchildGeometrie sg = berechneSchild(soldat.figur, soldat.schildOffen);
-            pruefe(sg.platteUnten);
-            pruefe(sg.platteOben);
-            pruefe(sg.platteLinks);
-            pruefe(sg.platteRechts);
-            if (soldat.schildFenster) pruefe(sg.fenster);
-        } else if (soldat.typ == GegnerTyp::Pyromane && soldat.tankIntakt) {
-            pruefe(berechnePyroTank(soldat.figur).quader);
-        } else if (soldat.typ == GegnerTyp::Techniker && soldat.drohneAktiv) {
-            pruefe(berechneTechnikerDrohne(soldat.figur).quader);
-        } else if (istVex) {
-            const std::uint8_t maske = z.vex.aktiv ? z.vex.modulMaske : 0x0Fu;
-            if (maske & 0x01u) pruefe(berechneVexRaketenwerfer(soldat.figur).quader);
-            if (maske & 0x02u) pruefe(berechneVexEnergieModul(soldat.figur, true).quader);
-            if (maske & 0x04u) pruefe(berechneVexEnergieModul(soldat.figur, false).quader);
-            if (maske & 0x08u) pruefe(berechneVexPanzerung(soldat.figur).quader);
+        if (soldier.type == EnemyType::Shieldbearer) {
+            const ShieldGeometry sg = computeShield(soldier.figure, soldier.shieldOpen);
+            check(sg.plateBottom);
+            check(sg.plateTop);
+            check(sg.plateLeft);
+            check(sg.plateRight);
+            if (soldier.shieldWindow) check(sg.window);
+        } else if (soldier.type == EnemyType::Pyro && soldier.tankIntact) {
+            check(computePyroTank(soldier.figure).box);
+        } else if (soldier.type == EnemyType::Technician && soldier.droneActive) {
+            check(computeTechnicianDrone(soldier.figure).box);
+        } else if (isVex) {
+            const std::uint8_t mask = s.vex.active ? s.vex.moduleMask : 0x0Fu;
+            if (mask & 0x01u) check(computeVexRocketPod(soldier.figure).box);
+            if (mask & 0x02u) check(computeVexEnergyModule(soldier.figure, true).box);
+            if (mask & 0x04u) check(computeVexEnergyModule(soldier.figure, false).box);
+            if (mask & 0x08u) check(computeVexArmor(soldier.figure).box);
         }
     }
-    for (const SentryZustand& sg : z.sentries) {
-        const float b = 2.0f * SENTRY_RADIUS;
-        pruefe(verschiebung(sg.ort + Vec3{0.0f, 0.5f * SENTRY_HOEHE, 0.0f}) * skalierung({b, SENTRY_HOEHE, b}));
+    for (const SentryState& sg : s.sentries) {
+        const float w = 2.0f * SENTRY_RADIUS;
+        check(translation(sg.pos + Vec3{0.0f, 0.5f * SENTRY_HEIGHT, 0.0f}) * scaling({w, SENTRY_HEIGHT, w}));
     }
-    return naechste;
+    return nearest;
 }
 
-// Feiner, scharfer taktischer Laserpunkt: deutlich dünner und sauberer als ein dicker Würfel —
-// flache abgefasten Scheibe zur Kamera/Strahlrichtung mit winzigem hellem Kern.
-void fuegeLaserPunktHinzu(std::vector<Instanz>& ziel, Vec3 trefferPunkt, Vec3 strahlRichtung, float abstandKamera,
-                          unsigned int farbeAussen = 0xFF281C, unsigned int farbeKern = 0xFFD8CC) {
-    const float g = std::clamp(0.0020f * abstandKamera, 0.0065f, 0.12f);
-    const Vec3 z = normiert(strahlRichtung * -1.0f);
-    Vec3 x = kreuz(std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, z);
-    x = laenge(x) > 1.0e-4f ? normiert(x) : Vec3{1.0f, 0.0f, 0.0f};
-    const Vec3 y = kreuz(z, x);
-    auto scheibe = [&](Vec3 ort, float durchmesser, float dicke) {
+// Fine, sharp tactical laser dot: noticeably thinner and cleaner than a thick cube --
+// flat beveled disc facing the camera/ray direction with a tiny bright core.
+void addLocalLaserDot(std::vector<Instance>& dst, Vec3 hitPoint, Vec3 rayDir, float cameraDist,
+                      unsigned int outerColor = 0xFF281C, unsigned int coreColor = 0xFFD8CC) {
+    const float g = std::clamp(0.0020f * cameraDist, 0.0065f, 0.12f);
+    const Vec3 z = normalized(rayDir * -1.0f);
+    Vec3 x = cross(std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, z);
+    x = length(x) > 1.0e-4f ? normalized(x) : Vec3{1.0f, 0.0f, 0.0f};
+    const Vec3 y = cross(z, x);
+    auto disc = [&](Vec3 pos, float diameter, float thickness) {
         Mat4 m;
-        m.m[0] = x.x * durchmesser, m.m[1] = x.y * durchmesser, m.m[2] = x.z * durchmesser;
-        m.m[4] = y.x * durchmesser, m.m[5] = y.y * durchmesser, m.m[6] = y.z * durchmesser;
-        m.m[8] = z.x * dicke, m.m[9] = z.y * dicke, m.m[10] = z.z * dicke;
-        m.m[12] = ort.x, m.m[13] = ort.y, m.m[14] = ort.z;
+        m.m[0] = x.x * diameter, m.m[1] = x.y * diameter, m.m[2] = x.z * diameter;
+        m.m[4] = y.x * diameter, m.m[5] = y.y * diameter, m.m[6] = y.z * diameter;
+        m.m[8] = z.x * thickness, m.m[9] = z.y * thickness, m.m[10] = z.z * thickness;
+        m.m[12] = pos.x, m.m[13] = pos.y, m.m[14] = pos.z;
         return m;
     };
-    const float dicke = std::max(0.32f * g, 0.0025f);
-    const Vec3 punkt = trefferPunkt + z * std::max(0.30f * g, 0.004f);
-    ziel.push_back(macheInstanz(scheibe(punkt, g, dicke), farbeAussen, InstanzArt::Leuchtend, Form::Fase));
-    ziel.push_back(macheInstanz(scheibe(punkt + z * (0.55f * dicke), 0.48f * g, 0.55f * dicke), farbeKern,
-                                InstanzArt::Leuchtend, Form::Fase));
+    const float thickness = std::max(0.32f * g, 0.0025f);
+    const Vec3 point = hitPoint + z * std::max(0.30f * g, 0.004f);
+    dst.push_back(makeInstance(disc(point, g, thickness), outerColor, InstanceKind::Emissive, Shape::Bevel));
+    dst.push_back(makeInstance(disc(point + z * (0.55f * thickness), 0.48f * g, 0.55f * thickness), coreColor,
+                               InstanceKind::Emissive, Shape::Bevel));
 }
 
-// Laser eines Koop-Mitspielers (25.11.2026): der Punkt dort, wo sein Blick trifft (wie beim eigenen Laser), und,
-// wenn bekannt, der Strahl von seiner Seitenschiene dorthin. Kommt ohne Schatten ans Ende der Welt-Liste.
-void fuegeMitspielerLaserHinzu(std::vector<Instanz>& ziel, const Welt& welt, const SpielZustand& z, const KameraDaten& k,
-                               const MitspielerZustand& m, const Vec3* quelle) {
-    const Werte* werte = welt.werte();
-    const float stehend = werte ? werte->spieler.augenhoeheStehend : 1.65f;
-    const float geduckt = werte ? werte->spieler.augenhoeheGeduckt : 0.95f;
-    const Vec3 auge = m.ort + Vec3{0.0f, mische(stehend, geduckt, sanft(m.duckAnteil)), 0.0f};
-    const Vec3 richtung = blickrichtung(m.gier, m.neigung);
-    const float entfernung = laserReichweite(welt, z, auge, richtung, 150.0f);
-    if (entfernung < 0.3f) return;
-    const Vec3 treffer = auge + richtung * entfernung;
-    const float abstandKamera = laenge(treffer - k.auge);
-    fuegeLaserPunktHinzu(ziel, treffer, richtung, abstandKamera);
-    if (quelle && laenge(treffer - *quelle) > 0.1f) strich(ziel, *quelle, treffer, 0.0016f, 0xFF2A1E);
+// Laser of a co-op teammate (25.11.2026): the dot where their view hits (like our own laser), and,
+// if known, the beam from their side rail to it. Appended without shadows at the end of the world list.
+void addTeammateLaser(std::vector<Instance>& dst, const World& world, const GameState& s, const CameraData& c,
+                      const TeammateState& m, const Vec3* source) {
+    const Values* values = world.values();
+    const float standing = values ? values->player.standEyeHeight : 1.65f;
+    const float crouched = values ? values->player.crouchEyeHeight : 0.95f;
+    const Vec3 eye = m.pos + Vec3{0.0f, lerp(standing, crouched, smoothstep(m.crouchRatio)), 0.0f};
+    const Vec3 dir = lookDirection(m.yaw, m.pitch);
+    const float dist = laserRange(world, s, eye, dir, 150.0f);
+    if (dist < 0.3f) return;
+    const Vec3 hit = eye + dir * dist;
+    const float cameraDist = length(hit - c.eye);
+    addLocalLaserDot(dst, hit, dir, cameraDist);
+    if (source && length(hit - *source) > 0.1f) beam(dst, *source, hit, 0.0016f, 0xFF2A1E);
 }
 
-// Übungspuppen: orange wie Schießstand-Ziele; die gepanzerte trägt dunkelblaue Platten.
-unsigned int farbePuppe(TeilArt art, bool gepanzert) {
-    switch (art) {
-    case TeilArt::Kopf: return gepanzert ? 0x8E9AA8 : 0xE0B38A;
-    case TeilArt::Helm: return gepanzert ? 0x1F3048 : 0xD8742A;
-    case TeilArt::Brust: return gepanzert ? 0x2B466B : 0xE08A2E;
-    case TeilArt::Huefte: return gepanzert ? 0x243B5A : 0xC9762A;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts:
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return 0xD9A066;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts:
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return 0xCE9457;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return 0x5A4634;
-    case TeilArt::Waffe: return 0x101011;
+// Practice dummies: orange like shooting range targets; the armored one wears dark-blue plates.
+unsigned int dummyColor(BodyPartKind kind, bool armored) {
+    switch (kind) {
+    case BodyPartKind::Head: return armored ? 0x8E9AA8 : 0xE0B38A;
+    case BodyPartKind::Helmet: return armored ? 0x1F3048 : 0xD8742A;
+    case BodyPartKind::Chest: return armored ? 0x2B466B : 0xE08A2E;
+    case BodyPartKind::Hips: return armored ? 0x243B5A : 0xC9762A;
+    case BodyPartKind::UpperArmLeft:
+    case BodyPartKind::UpperArmRight:
+    case BodyPartKind::ThighLeft:
+    case BodyPartKind::ThighRight: return 0xD9A066;
+    case BodyPartKind::LowerArmLeft:
+    case BodyPartKind::LowerArmRight:
+    case BodyPartKind::ShinLeft:
+    case BodyPartKind::ShinRight: return 0xCE9457;
+    case BodyPartKind::FootLeft:
+    case BodyPartKind::FootRight: return 0x5A4634;
+    case BodyPartKind::Weapon: return 0x101011;
     }
     return 0xFF00FF;
 }
 
-// Flacher Quader auf einer Fläche (für Einschussmarken): liegt in der Ebene mit der gegebenen Normale.
-Mat4 aufFlaeche(Vec3 ort, Vec3 normale, float groesse, float dicke) {
-    const Vec3 z = normiert(normale);
-    Vec3 x = kreuz(std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, z);
-    x = normiert(x);
-    const Vec3 y = kreuz(z, x);
+// Flat box on a surface (for bullet marks): lies in the plane with the given normal.
+Mat4 onSurface(Vec3 pos, Vec3 normal, float size, float thickness) {
+    const Vec3 z = normalized(normal);
+    Vec3 x = cross(std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, z);
+    x = normalized(x);
+    const Vec3 y = cross(z, x);
     Mat4 m;
-    m.m[0] = x.x * groesse, m.m[1] = x.y * groesse, m.m[2] = x.z * groesse;
-    m.m[4] = y.x * groesse, m.m[5] = y.y * groesse, m.m[6] = y.z * groesse;
-    m.m[8] = z.x * dicke, m.m[9] = z.y * dicke, m.m[10] = z.z * dicke;
-    m.m[12] = ort.x, m.m[13] = ort.y, m.m[14] = ort.z;
+    m.m[0] = x.x * size, m.m[1] = x.y * size, m.m[2] = x.z * size;
+    m.m[4] = y.x * size, m.m[5] = y.y * size, m.m[6] = y.z * size;
+    m.m[8] = z.x * thickness, m.m[9] = z.y * thickness, m.m[10] = z.z * thickness;
+    m.m[12] = pos.x, m.m[13] = pos.y, m.m[14] = pos.z;
     return m;
 }
 
-// Schnelles Kegel-Clipping gegen nahe Blöcke der Welt für volumetrische Taschenlampen-Kegel.
-float kegelLaengeGegenWelt(const Welt& welt, Vec3 start, Vec3 dir, float maxLen) {
+// Fast cone clipping against nearby world blocks for volumetric flashlight cones.
+float coneLengthAgainstWorld(const World& world, Vec3 start, Vec3 dir, float maxLen) {
     float best = maxLen;
-    for (const Block& b : welt.bloecke()) {
-        const Vec3 diff = b.mitte - start;
-        const float r = 0.5f * laenge(b.groesse) + best;
-        if (skalar(diff, diff) > r * r) continue;
-        const float d = strahlTrifftQuader(start, dir, b.lage());
+    for (const Block& b : world.blocks()) {
+        const Vec3 diff = b.center - start;
+        const float r = 0.5f * length(b.size) + best;
+        if (dot(diff, diff) > r * r) continue;
+        const float d = rayHitsBox(start, dir, b.transform());
         if (d >= 0.15f && d < best) best = d;
     }
     return best;
 }
 
-// --- Kamera: Blick plus Rückstoß plus kleiner Ruck ----------------------
-const MitspielerZustand* findeZuschauerZiel(const SpielZustand& z, int index) {
-    std::vector<const MitspielerZustand*> lebende;
-    for (const MitspielerZustand& m : z.mitspieler) {
-        if (m.aktiv && !m.ausgeblutet && !m.tot) lebende.push_back(&m);
+// --- Camera: view plus recoil plus small kick ----------------------
+const TeammateState* findSpectatorTarget(const GameState& s, int index) {
+    std::vector<const TeammateState*> alive;
+    for (const TeammateState& m : s.teammates) {
+        if (m.active && !m.bledOut && !m.dead) alive.push_back(&m);
     }
-    if (lebende.empty()) return nullptr;
-    const int n = static_cast<int>(lebende.size());
+    if (alive.empty()) return nullptr;
+    const int n = static_cast<int>(alive.size());
     const int i = ((index % n) + n) % n;
-    return lebende[static_cast<std::size_t>(i)];
+    return alive[static_cast<std::size_t>(i)];
 }
 
 } // namespace
 
-namespace szene_intern {
+namespace scene_internal {
 
-KameraDaten spielKameraIntern(const Welt& welt, const SpielZustand& z, const Einstellungen& einstellungen,
-                              float seitenverhaeltnis, const BlickLive& live) {
-    const SpielerZustand& s = z.spieler;
-    const AnsichtZustand& a = z.ansicht;
-    const Werte* werte = welt.werte();
-    const WaffenWerte* waffe = welt.waffe();
-    const float zielSichtfeld = waffe ? waffe->zielSichtfeld : 0.8f;
-    const float neustartNachTod = werte ? werte->spieler.neustartNachTod : 3.0f;
+CameraData gameCameraInternal(const World& world, const GameState& s, const Settings& settings,
+                              float aspectRatio, const LiveLook& live) {
+    const PlayerState& p = s.player;
+    const ViewState& v = s.view;
+    const Values* values = world.values();
+    const WeaponValues* weapon = world.weapon();
+    const float adsFov = weapon ? weapon->adsFov : 0.8f;
+    const float respawnDelay = values ? values->waves.prepTime : 3.0f;
 
-    KameraDaten k;
-    k.gier = (live.aktiv ? live.gier : s.gier) + s.rueckstossGier;
-    // Bildmitte / Fadenkreuz bleibt 100 % an s.neigung + s.rueckstossNeigung gekoppelt (kein Pitch-Versatz durch kameraRuck!).
-    k.neigung = std::clamp((live.aktiv ? live.neigung : s.neigung) + s.rueckstossNeigung, -1.55f, 1.55f);
-    const float ruckClamped = std::clamp(a.kameraRuck, 0.0f, 3.0f);
-    const float rollVorzeichen = a.kameraRolle < 0.0f ? -1.0f : 1.0f;
-    k.rolle = 0.0035f * a.kameraRolle + 0.0014f * ruckClamped * rollVorzeichen;
-    // Sniper-Einschub: Taktile asymmetrische 2-Stufen-Kamera-Bewegung beim Repetieren (Anheben -> Zurückziehen -> Verriegeln).
-    if (waffe && waffe->klasse == WaffenKlasse::Scharfschuetze && z.waffe.pumpAnteil > 0.0f && !s.messerAusgeruestet) {
-        const float p = std::clamp(z.waffe.pumpAnteil, 0.0f, 1.0f);
-        const float ads = sanft(s.zielAnteil);
-        const float heb = std::pow(p, 0.72f);
-        const float stufe = std::sin(p * PI);
-        const float nachRuck = std::clamp(a.waffenRuck * 0.5f, 0.0f, 1.0f);
-        k.neigung -= (0.0052f * heb + 0.0020f * stufe * (0.4f + 0.6f * nachRuck)) * ads;
-        k.gier += (0.0032f * heb - 0.0014f * stufe * (1.0f - nachRuck)) * ads;
-        k.rolle += (0.017f * heb + 0.006f * stufe) * ads;
+    CameraData c;
+    c.yaw = (live.active ? live.yaw : p.yaw) + p.recoilYaw;
+    // Screen center / crosshair stays 100% locked to p.pitch + p.recoilPitch (no pitch offset from cameraKick!).
+    c.pitch = std::clamp((live.active ? live.pitch : p.pitch) + p.recoilPitch, -1.55f, 1.55f);
+    const float kickClamped = std::clamp(v.cameraKick, 0.0f, 3.0f);
+    const float rollSign = v.cameraRoll < 0.0f ? -1.0f : 1.0f;
+    c.roll = 0.0035f * v.cameraRoll + 0.0014f * kickClamped * rollSign;
+    // Sniper bolt-action: tactile asymmetric 2-stage camera motion when cycling (lift -> pull back -> lock).
+    if (weapon && weapon->weaponClass == WeaponClass::Sniper && s.weapon.pumpRatio > 0.0f && !p.knifeEquipped) {
+        const float pr = std::clamp(s.weapon.pumpRatio, 0.0f, 1.0f);
+        const float ads = smoothstep(p.adsRatio);
+        const float lift = std::pow(pr, 0.72f);
+        const float step = std::sin(pr * PI);
+        const float afterKick = std::clamp(v.weaponKick * 0.5f, 0.0f, 1.0f);
+        c.pitch -= (0.0052f * lift + 0.0020f * step * (0.4f + 0.6f * afterKick)) * ads;
+        c.yaw += (0.0032f * lift - 0.0014f * step * (1.0f - afterKick)) * ads;
+        c.roll += (0.017f * lift + 0.006f * step) * ads;
     }
-    k.auge = s.ort + Vec3{0.0f, s.augenhoehe - 0.10f * a.landung, 0.0f};
-    float zuschauerZoom = 1.0f;
-    float aktivSprintAnteil = s.sprintAnteil;
-    float aktivZielAnteil = s.zielAnteil;
-    float aktivRuck = ruckClamped;
-    // Koop-Zuschauer (ausgeblutet): echte 1:1 First-Person-POV, umschaltbar auf 3rd-Person (Schulter).
-    if (s.ausgeblutet) {
-        if (const MitspielerZustand* m = findeZuschauerZiel(z, live.zuschauerIndex)) {
-            const bool hatVoll = z.zuschauer.aktiv && z.zuschauer.platz == m->platz;
-            if (live.zuschauerFirstPerson) {
-                if (hatVoll) {
-                    const SpielerZustand& zs = z.zuschauer.spieler;
-                    const AnsichtZustand& za = z.zuschauer.ansicht;
-                    const WaffenZustand& zw = z.zuschauer.waffe;
-                    k.gier = zs.gier + zs.rueckstossGier;
-                    k.neigung = std::clamp(zs.neigung + zs.rueckstossNeigung, -1.55f, 1.55f);
-                    const float zRuck = std::clamp(za.kameraRuck, 0.0f, 3.0f);
-                    const float zRollV = za.kameraRolle < 0.0f ? -1.0f : 1.0f;
-                    k.rolle = 0.0035f * za.kameraRolle + 0.0014f * zRuck * zRollV;
-                    const WaffenKlasse zKl = static_cast<WaffenKlasse>(std::clamp(zw.klasse, 0, WAFFEN_ANZAHL - 1));
-                    if (zKl == WaffenKlasse::Scharfschuetze && zw.pumpAnteil > 0.0f && !zs.messerAusgeruestet) {
-                        const float p = std::clamp(zw.pumpAnteil, 0.0f, 1.0f);
-                        const float ads = sanft(zs.zielAnteil);
-                        const float heb = std::pow(p, 0.72f);
-                        const float stufe = std::sin(p * PI);
-                        const float nachRuck = std::clamp(za.waffenRuck * 0.5f, 0.0f, 1.0f);
-                        k.neigung -= (0.0052f * heb + 0.0020f * stufe * (0.4f + 0.6f * nachRuck)) * ads;
-                        k.gier += (0.0032f * heb - 0.0014f * stufe * (1.0f - nachRuck)) * ads;
-                        k.rolle += (0.017f * heb + 0.006f * stufe) * ads;
+    c.eye = p.pos + Vec3{0.0f, p.eyeHeight - 0.10f * v.landing, 0.0f};
+    float spectatorZoom = 1.0f;
+    float activeSprintRatio = p.sprintRatio;
+    float activeAimRatio = p.adsRatio;
+    float activeKick = kickClamped;
+    // Co-op spectator (bled out): true 1:1 first-person POV, toggleable to 3rd-person (shoulder).
+    if (p.bledOut) {
+        if (const TeammateState* m = findSpectatorTarget(s, live.spectatorIndex)) {
+            const bool hasFull = s.spectator.active && s.spectator.slot == m->slot;
+            if (live.spectatorFirstPerson) {
+                if (hasFull) {
+                    const PlayerState& sp = s.spectator.player;
+                    const ViewState& sv = s.spectator.view;
+                    const WeaponState& sw = s.spectator.weapon;
+                    c.yaw = sp.yaw + sp.recoilYaw;
+                    c.pitch = std::clamp(sp.pitch + sp.recoilPitch, -1.55f, 1.55f);
+                    const float zKick = std::clamp(sv.cameraKick, 0.0f, 3.0f);
+                    const float zRollS = sv.cameraRoll < 0.0f ? -1.0f : 1.0f;
+                    c.roll = 0.0035f * sv.cameraRoll + 0.0014f * zKick * zRollS;
+                    const WeaponClass zCl = static_cast<WeaponClass>(std::clamp(sw.weaponClass, 0, WEAPON_COUNT - 1));
+                    if (zCl == WeaponClass::Sniper && sw.pumpRatio > 0.0f && !sp.knifeEquipped) {
+                        const float pr = std::clamp(sw.pumpRatio, 0.0f, 1.0f);
+                        const float ads = smoothstep(sp.adsRatio);
+                        const float lift = std::pow(pr, 0.72f);
+                        const float step = std::sin(pr * PI);
+                        const float afterKick = std::clamp(sv.weaponKick * 0.5f, 0.0f, 1.0f);
+                        c.pitch -= (0.0052f * lift + 0.0020f * step * (0.4f + 0.6f * afterKick)) * ads;
+                        c.yaw += (0.0032f * lift - 0.0014f * step * (1.0f - afterKick)) * ads;
+                        c.roll += (0.017f * lift + 0.006f * step) * ads;
                     }
-                    if (zs.amBodenLiegt) {
-                        k.auge = zs.ort + Vec3{0.0f, 0.65f, 0.0f};
-                        k.rolle += 0.18f;
+                    if (sp.downed) {
+                        c.eye = sp.pos + Vec3{0.0f, 0.65f, 0.0f};
+                        c.roll += 0.18f;
                     } else {
-                        k.auge = zs.ort + Vec3{0.0f, zs.augenhoehe - 0.10f * za.landung, 0.0f};
+                        c.eye = sp.pos + Vec3{0.0f, sp.eyeHeight - 0.10f * sv.landing, 0.0f};
                     }
-                    float zuschauerZielSichtfeld = 0.78f;
-                    if (werte && !zs.messerAusgeruestet && !zs.moerserZielt) {
-                        const WaffenWerte zwW = berechneZuschauerWaffe(*werte, z.zuschauer, live.koopLobby);
-                        zuschauerZielSichtfeld = zwW.zielSichtfeld;
+                    float spectatorAimFov = 0.78f;
+                    if (values && !sp.knifeEquipped && !sp.mortarAiming) {
+                        const WeaponValues swW = computeSpectatorWeapon(*values, s.spectator, live.coopLobby);
+                        spectatorAimFov = swW.adsFov;
                     }
-                    zuschauerZoom = (zs.messerAusgeruestet || zs.moerserZielt)
+                    spectatorZoom = (sp.knifeEquipped || sp.mortarAiming)
                                         ? 1.0f
-                                        : std::pow(std::clamp(zuschauerZielSichtfeld, 0.05f, 1.0f), sanft(zs.zielAnteil));
-                    aktivSprintAnteil = zs.sprintAnteil;
-                    aktivZielAnteil = zs.zielAnteil;
-                    aktivRuck = zRuck;
+                                        : std::pow(std::clamp(spectatorAimFov, 0.05f, 1.0f), smoothstep(sp.adsRatio));
+                    activeSprintRatio = sp.sprintRatio;
+                    activeAimRatio = sp.adsRatio;
+                    activeKick = zKick;
                 } else {
-                    const float augeY = m->amBodenLiegt ? 0.65f : mische(1.65f, 1.10f, sanft(m->duckAnteil));
-                    k.auge = m->ort + Vec3{0.0f, augeY, 0.0f};
-                    k.gier = m->gier;
-                    k.neigung = std::clamp(m->neigung, -1.52f, 1.52f);
-                    k.rolle = m->amBodenLiegt ? 0.18f : 0.0f;
-                    float zuschauerZielSichtfeld = 0.78f;
-                    if (werte && !m->messerAusgeruestet && !m->amBodenLiegt) {
-                        const WaffenWerte zw = berechneMitspielerWaffe(*werte, *m, live.koopLobby);
-                        zuschauerZielSichtfeld = zw.zielSichtfeld;
+                    const float eyeY = m->downed ? 0.65f : lerp(1.65f, 1.10f, smoothstep(m->crouchRatio));
+                    c.eye = m->pos + Vec3{0.0f, eyeY, 0.0f};
+                    c.yaw = m->yaw;
+                    c.pitch = std::clamp(m->pitch, -1.52f, 1.52f);
+                    c.roll = m->downed ? 0.18f : 0.0f;
+                    float spectatorAimFov = 0.78f;
+                    if (values && !m->knifeEquipped && !m->downed) {
+                        const WeaponValues sw = computeTeammateWeapon(*values, *m, live.coopLobby);
+                        spectatorAimFov = sw.adsFov;
                     }
-                    zuschauerZoom = std::pow(std::clamp(zuschauerZielSichtfeld, 0.05f, 1.0f), sanft(m->zielAnteil));
-                    aktivSprintAnteil = m->sprintAnteil;
-                    aktivZielAnteil = m->zielAnteil;
-                    aktivRuck = 0.0f;
+                    spectatorZoom = std::pow(std::clamp(spectatorAimFov, 0.05f, 1.0f), smoothstep(m->adsRatio));
+                    activeSprintRatio = m->sprintRatio;
+                    activeAimRatio = m->adsRatio;
+                    activeKick = 0.0f;
                 }
             } else {
-                const float gier3 = hatVoll ? (z.zuschauer.spieler.gier + z.zuschauer.spieler.rueckstossGier) : m->gier;
-                const float neig3 = hatVoll ? (z.zuschauer.spieler.neigung + z.zuschauer.spieler.rueckstossNeigung) : m->neigung;
-                const Vec3 vorn{std::sin(gier3), 0.0f, std::cos(gier3)};
-                k.auge = m->ort + Vec3{0.0f, 2.05f, 0.0f} - vorn * 2.5f;
-                k.gier = gier3;
-                k.neigung = std::clamp(neig3 - 0.12f, -1.2f, 1.2f);
-                k.rolle = 0.0f;
-                aktivSprintAnteil = 0.0f;
-                aktivZielAnteil = 0.0f;
-                aktivRuck = 0.0f;
+                const float yaw3 = hasFull ? (s.spectator.player.yaw + s.spectator.player.recoilYaw) : m->yaw;
+                const float pitch3 = hasFull ? (s.spectator.player.pitch + s.spectator.player.recoilPitch) : m->pitch;
+                const Vec3 fwd{std::sin(yaw3), 0.0f, std::cos(yaw3)};
+                c.eye = m->pos + Vec3{0.0f, 2.05f, 0.0f} - fwd * 2.5f;
+                c.yaw = yaw3;
+                c.pitch = std::clamp(pitch3 - 0.12f, -1.2f, 1.2f);
+                c.roll = 0.0f;
+                activeSprintRatio = 0.0f;
+                activeAimRatio = 0.0f;
+                activeKick = 0.0f;
             }
         }
-    } else if (s.amBodenLiegt) {
-        k.auge = s.ort + Vec3{0.0f, 0.65f, 0.0f};
-        k.rolle += 0.18f;
-    } else if (s.tot) {
-        // Der Spieler sackt zusammen.
-        const float gefallen = sanft((neustartNachTod - s.neustartRest) / 0.7f);
-        k.auge.y = s.ort.y + mische(s.augenhoehe, 0.30f, gefallen);
-        k.rolle += 0.45f * gefallen;
+    } else if (p.downed) {
+        c.eye = p.pos + Vec3{0.0f, 0.65f, 0.0f};
+        c.roll += 0.18f;
+    } else if (p.dead) {
+        // The player collapses.
+        const float fallen = smoothstep((respawnDelay - p.restartRemaining) / 0.7f);
+        c.eye.y = p.pos.y + lerp(p.eyeHeight, 0.30f, fallen);
+        c.roll += 0.45f * fallen;
     }
-    // Weicher exponentieller optischer Zoom: gleichmäßiges Vergrößerungsgefühl auch bei 4x/8x Zielfernrohren!
-    const float eigenerZoom = s.messerAusgeruestet
-                                  ? 1.0f
-                                  : std::pow(std::clamp(zielSichtfeld, 0.05f, 1.0f), sanft(s.zielAnteil));
-    const float zoom = s.ausgeblutet ? zuschauerZoom : eigenerZoom;
-    // Subtiler FOV-Mikropuls durch kameraRuck (spürbarer Schuss-Kick ohne das Fadenkreuz vertikal zu verschieben).
-    const float ruckFov = (s.ausgeblutet && !live.zuschauerFirstPerson)
+    // Smooth exponential optical zoom: consistent magnification feel even on 4x/8x scopes!
+    const float ownZoom = p.knifeEquipped
                               ? 1.0f
-                              : (1.0f + 0.0045f * aktivRuck * (1.0f - 0.65f * sanft(aktivZielAnteil)));
-    const float waagerecht = einstellungen.sichtfeld * (1.0f + 0.035f * sanft(aktivSprintAnteil)) * ruckFov;
-    const float halb = std::tan(gradZuBogen(senkrechtesSichtfeld(waagerecht, seitenverhaeltnis)) * 0.5f);
-    k.sichtfeldGrad = 2.0f * std::atan(halb * zoom) * 180.0f / PI;
-    return k;
+                              : std::pow(std::clamp(adsFov, 0.05f, 1.0f), smoothstep(p.adsRatio));
+    const float zoom = p.bledOut ? spectatorZoom : ownZoom;
+    // Subtle FOV micro-pulse from cameraKick (noticeable shot kick without shifting the crosshair vertically).
+    const float kickFov = (p.bledOut && !live.spectatorFirstPerson)
+                              ? 1.0f
+                              : (1.0f + 0.0045f * activeKick * (1.0f - 0.65f * smoothstep(activeAimRatio)));
+    const float horizontal = settings.fov * (1.0f + 0.035f * smoothstep(activeSprintRatio)) * kickFov;
+    const float half = std::tan(degToRad(verticalFov(horizontal, aspectRatio)) * 0.5f);
+    c.fovDeg = 2.0f * std::atan(half * zoom) * 180.0f / PI;
+    return c;
 }
 
-} // namespace szene_intern
+} // namespace scene_internal
 
 namespace {
 
-// core/physics.h hat ein eigenes milly::FigurBewegung (Physik); baueSpiel meint das aus scene_frame_internal.h.
-using szene_intern::FigurBewegung;
+// core/physics.h has its own milly::FigureMotion (physics); buildGame means the one from scene_frame_internal.h.
+using scene_internal::FigureMotion;
 
-void baueSpiel(const Welt& welt, const WeltZustand& zustand, const Einstellungen& einstellungen,
-               float seitenverhaeltnis, const BlickLive& live, Szenenbild& bild) {
-    const SpielZustand& z = zustand.spiel;
-    const SpielerZustand& s = z.spieler;
-    const Werte* werte = welt.werte();
-    const WaffenWerte* waffe = welt.waffe();
+void buildGame(const World& world, const WorldState& state, const Settings& settings,
+               float aspectRatio, const LiveLook& live, SceneFrame& frame) {
+    const GameState& s = state.game;
+    const PlayerState& p = s.player;
+    const Values* values = world.values();
+    const WeaponValues* weapon = world.weapon();
 
-    bild.kamera = spielKameraIntern(welt, z, einstellungen, seitenverhaeltnis, live);
-    KameraDaten& k = bild.kamera;
+    frame.camera = gameCameraInternal(world, s, settings, aspectRatio, live);
+    CameraData& c = frame.camera;
 
-    const MitspielerZustand* zuschauerZiel = s.ausgeblutet ? findeZuschauerZiel(z, live.zuschauerIndex) : nullptr;
-    const bool hatVollZuschauer =
-        s.ausgeblutet && live.zuschauerFirstPerson && zuschauerZiel && z.zuschauer.aktiv &&
-        z.zuschauer.platz == zuschauerZiel->platz;
-    bild.schattenMitte = zuschauerZiel ? (hatVollZuschauer ? z.zuschauer.spieler.ort : zuschauerZiel->ort) : s.ort;
-    bild.schattenRadius = 36.0f;
+    const TeammateState* spectatorTarget = p.bledOut ? findSpectatorTarget(s, live.spectatorIndex) : nullptr;
+    const bool hasFullSpectator =
+        p.bledOut && live.spectatorFirstPerson && spectatorTarget && s.spectator.active &&
+        s.spectator.slot == spectatorTarget->slot;
+    frame.shadowCenter = spectatorTarget ? (hasFullSpectator ? s.spectator.player.pos : spectatorTarget->pos) : p.pos;
+    frame.shadowRadius = 36.0f;
 
-    // Spieler-Profil: Ärmel und Handschuhe der Ich-Ansicht tragen den Skin dessen, aus dessen Augen man schaut
-    // (der eigene; als Zuschauer in der 1. Person der des Mitspielers). In jedem Bild neu, auch zurück auf Standard.
+    // Player profile: sleeves and gloves in first-person use the skin of whoever's eyes we look through
+    // (own; when spectating in 1st person, the teammate's). Set every frame, including back to default.
     {
-        ArmFarben arme; // Standard
-        if (werte) {
-            if (s.ausgeblutet && live.zuschauerFirstPerson && zuschauerZiel) {
-                arme = armFarbenVon(*werte, mitspielerAussehen(*werte, live, zuschauerZiel->platz));
-            } else if (live.eigenesAussehen) {
-                arme = armFarbenVon(*werte, *live.eigenesAussehen);
+        ArmColors arms; // default
+        if (values) {
+            if (p.bledOut && live.spectatorFirstPerson && spectatorTarget) {
+                arms = armColorsFrom(*values, teammateAppearance(*values, live, spectatorTarget->slot));
+            } else if (live.ownAppearance) {
+                arms = armColorsFrom(*values, *live.ownAppearance);
             }
         }
-        setzeArmFarben(arme);
+        setArmColors(arms);
     }
 
-    // --- Optik und Lampe (inkl. 1.-Person-Zuschauer im Koop) -------------------
-    const float optikBild = (waffe && !s.messerAusgeruestet && !s.moerserZielt) ? optikBildAnteil(*waffe, s.zielAnteil) : 0.0f;
-    WaffenWerte zuschauerWaffe{};
-    bool hatZuschauerWaffe = false;
-    float zuschauerOptikBild = 0.0f;
-    if (s.ausgeblutet && live.zuschauerFirstPerson && zuschauerZiel && werte) {
-        if (hatVollZuschauer) {
-            const SpielerZustand& zs = z.zuschauer.spieler;
-            if (!zs.messerAusgeruestet && !zs.moerserZielt) {
-                zuschauerWaffe = berechneZuschauerWaffe(*werte, z.zuschauer, live.koopLobby);
-                hatZuschauerWaffe = true;
-                if (!zs.amBodenLiegt) {
-                    zuschauerOptikBild = optikBildAnteil(zuschauerWaffe, zs.zielAnteil);
+    // --- Optic and flashlight (incl. 1st-person spectator in co-op) -------------------
+    const float opticImage = (weapon && !p.knifeEquipped && !p.mortarAiming) ? opticImageRatio(*weapon, p.adsRatio) : 0.0f;
+    WeaponValues spectatorWeapon{};
+    bool hasSpectatorWeapon = false;
+    float spectatorOpticImage = 0.0f;
+    if (p.bledOut && live.spectatorFirstPerson && spectatorTarget && values) {
+        if (hasFullSpectator) {
+            const PlayerState& sp = s.spectator.player;
+            if (!sp.knifeEquipped && !sp.mortarAiming) {
+                spectatorWeapon = computeSpectatorWeapon(*values, s.spectator, live.coopLobby);
+                hasSpectatorWeapon = true;
+                if (!sp.downed) {
+                    spectatorOpticImage = opticImageRatio(spectatorWeapon, sp.adsRatio);
                 }
             }
-        } else if (!zuschauerZiel->messerAusgeruestet) {
-            zuschauerWaffe = berechneMitspielerWaffe(*werte, *zuschauerZiel, live.koopLobby);
-            hatZuschauerWaffe = true;
-            if (!zuschauerZiel->amBodenLiegt) {
-                zuschauerOptikBild = optikBildAnteil(zuschauerWaffe, zuschauerZiel->zielAnteil);
+        } else if (!spectatorTarget->knifeEquipped) {
+            spectatorWeapon = computeTeammateWeapon(*values, *spectatorTarget, live.coopLobby);
+            hasSpectatorWeapon = true;
+            if (!spectatorTarget->downed) {
+                spectatorOpticImage = opticImageRatio(spectatorWeapon, spectatorTarget->adsRatio);
             }
         }
     }
-    const bool empAus = !s.tot && s.empRest > 0.01f;
-    bild.effekte.waermebild =
-        (waffe && !s.messerAusgeruestet && waffe->optik == OptikArt::Waermebild && optikBild > 0.5f && !s.tot && !empAus) ||
-        (hatZuschauerWaffe && zuschauerWaffe.optik == OptikArt::Waermebild && zuschauerOptikBild > 0.5f);
-    if (waffe && !s.messerAusgeruestet && waffe->lampe && !s.tot && !empAus) {
-        bild.effekte.lampe = true;
-        bild.effekte.lampeRichtung = blickrichtung(k.gier, k.neigung);
-        bild.effekte.lampeOrt = k.auge + bild.effekte.lampeRichtung * 0.3f;
-    } else if (s.ausgeblutet && live.zuschauerFirstPerson && zuschauerZiel &&
-               ((hatZuschauerWaffe && zuschauerWaffe.lampe) || istStromausfallAktiv(z))) {
-        bild.effekte.lampe = true;
-        bild.effekte.lampeRichtung = blickrichtung(k.gier, k.neigung);
-        bild.effekte.lampeOrt = k.auge + bild.effekte.lampeRichtung * 0.3f;
-        bild.effekte.lampeStaerke = (hatZuschauerWaffe && zuschauerWaffe.lampe)
-                                        ? (istStromausfallAktiv(z) ? 4.2f : 2.6f)
-                                        : 1.55f;
+    const bool empOut = !p.dead && p.empRemaining > 0.01f;
+    frame.effects.thermal =
+        (weapon && !p.knifeEquipped && weapon->optic == OpticKind::Thermal && opticImage > 0.5f && !p.dead && !empOut) ||
+        (hasSpectatorWeapon && spectatorWeapon.optic == OpticKind::Thermal && spectatorOpticImage > 0.5f);
+    if (weapon && !p.knifeEquipped && weapon->flashlight && !p.dead && !empOut) {
+        frame.effects.flashlight = true;
+        frame.effects.flashlightDir = lookDirection(c.yaw, c.pitch);
+        frame.effects.flashlightPos = c.eye + frame.effects.flashlightDir * 0.3f;
+    } else if (p.bledOut && live.spectatorFirstPerson && spectatorTarget &&
+               ((hasSpectatorWeapon && spectatorWeapon.flashlight) || isBlackoutActive(s))) {
+        frame.effects.flashlight = true;
+        frame.effects.flashlightDir = lookDirection(c.yaw, c.pitch);
+        frame.effects.flashlightPos = c.eye + frame.effects.flashlightDir * 0.3f;
+        frame.effects.flashlightStrength = (hasSpectatorWeapon && spectatorWeapon.flashlight)
+                                                ? (isBlackoutActive(s) ? 4.2f : 2.6f)
+                                                : 1.55f;
     }
 
     // --- Map ----------------------------------------------------------------
-    std::vector<Instanz> kulisseOhneSchatten;
-    if (welt.szene() == Szene::Wellen) {
-        fuegeIndustrieWeltHinzu(welt.bloecke(), bild.welt, kulisseOhneSchatten);
-        fuegeHallenStaubHinzu(bild.weich, bild.effekte.waermebild);
+    std::vector<Instance> backdropNoShadow;
+    if (world.scene() == Scene::Waves) {
+        addIndustrialWorld(world.blocks(), frame.world, backdropNoShadow);
+        addHallDust(frame.soft, frame.effects.thermal);
     } else {
-        for (const Block& block : welt.bloecke()) {
-            const bool glatt = block.art == BlockArt::Markierung || block.art == BlockArt::Zielscheibe;
-            bild.welt.push_back(macheInstanz(block.lage(), block.farbe, glatt ? InstanzArt::Normal : InstanzArt::Raster));
+        for (const Block& block : world.blocks()) {
+            const bool smooth = block.kind == BlockKind::Marker || block.kind == BlockKind::Target;
+            frame.world.push_back(makeInstance(block.transform(), block.color, smooth ? InstanceKind::Normal : InstanceKind::Grid));
         }
     }
 
-    // --- Einschussmarken auf Zielscheiben und Zielwand ---------------------------
-    for (const Einschussmarke& marke : z.marken) {
-        bild.welt.push_back(macheInstanz(aufFlaeche(marke.ort, marke.normale, 0.075f, 0.004f), 0xF2C94C));
-        bild.welt.push_back(macheInstanz(aufFlaeche(marke.ort, marke.normale, 0.040f, 0.008f), 0x0C0C0C));
+    // --- Bullet marks on targets and target wall ---------------------------
+    for (const BulletHole& mark : s.marks) {
+        frame.world.push_back(makeInstance(onSurface(mark.pos, mark.normal, 0.075f, 0.004f), 0xF2C94C));
+        frame.world.push_back(makeInstance(onSurface(mark.pos, mark.normal, 0.040f, 0.008f), 0x0C0C0C));
     }
 
-    // M5e: Wen die Gegner ansehen und anzielen können (nur fürs Aussehen): den Spieler und, im Koop, die Mitspieler.
-    Vec3 blickZiele[1 + MAX_KOOP_SPIELER];
-    int blickZielAnzahl = 0;
-    if (!s.tot && !s.ausgeblutet) blickZiele[blickZielAnzahl++] = s.ort + Vec3{0.0f, 0.8f * s.augenhoehe, 0.0f};
-    for (const MitspielerZustand& m : z.mitspieler) {
-        if (!m.aktiv || m.tot || m.ausgeblutet || blickZielAnzahl >= 1 + MAX_KOOP_SPIELER) continue;
-        blickZiele[blickZielAnzahl++] = m.ort + Vec3{0.0f, m.amBodenLiegt ? 0.4f : 1.3f, 0.0f};
+    // M5e: Who enemies can look at and aim at (visual only): the player and, in co-op, teammates.
+    Vec3 lookTargets[1 + MAX_COOP_PLAYERS];
+    int lookTargetCount = 0;
+    if (!p.dead && !p.bledOut) lookTargets[lookTargetCount++] = p.pos + Vec3{0.0f, 0.8f * p.eyeHeight, 0.0f};
+    for (const TeammateState& m : s.teammates) {
+        if (!m.active || m.dead || m.bledOut || lookTargetCount >= 1 + MAX_COOP_PLAYERS) continue;
+        lookTargets[lookTargetCount++] = m.pos + Vec3{0.0f, m.downed ? 0.4f : 1.3f, 0.0f};
     }
-    // Ein Gegner im Anschlag schaut zu dem, der am ehesten vor ihm steht: Der Kopf dreht hin, und Oberkörper,
-    // Kopf und Waffe neigen sich hoch oder runter, wenn das Ziel höher oder tiefer steht.
-    auto gegnerBewegung = [&](const SoldatZustand& soldat, std::size_t nummer) {
-        FigurBewegung bew;
-        bew.lauf = soldat.lauf;
-        bew.uhr = z.wellen.zeit;
-        bew.saat = 1.7f * static_cast<float>(nummer);
-        const float kampf = sanft(std::clamp(soldat.figur.anschlag, 0.0f, 1.0f));
-        if (kampf <= 0.01f) return bew;
-        const float figSkala = soldat.figur.fuelle > 1.0f ? std::clamp(soldat.figur.fuelle, 1.0f, VEX_SKALA_MAX) : 1.0f;
-        const Vec3 brust =
-            soldat.figur.pos + Vec3{0.0f, (1.35f - 0.5f * std::clamp(soldat.figur.ducken, 0.0f, 1.0f)) * figSkala, 0.0f};
-        float naechster = 1.0e9f, gier = 0.0f, neigung = 0.0f;
-        for (int i = 0; i < blickZielAnzahl; ++i) {
-            const Vec3 d = blickZiele[i] - brust;
-            const float flach = std::hypot(d.x, d.z);
-            if (flach < 0.4f || flach > 90.0f) continue;
-            const float g = winkelUnterschied(soldat.figur.richtung, std::atan2(d.x, d.z));
-            if (std::fabs(g) >= naechster) continue;
-            naechster = std::fabs(g);
-            gier = g;
-            neigung = std::atan2(d.y, flach);
+    // An aiming enemy looks at whoever is most directly in front of them: head turns toward them, and torso,
+    // head, and weapon pitch up or down when the target is higher or lower.
+    auto enemyMotion = [&](const SoldierState& soldier, std::size_t index) {
+        FigureMotion mot;
+        mot.move = soldier.move;
+        mot.clock = s.waves.time;
+        mot.seed = 1.7f * static_cast<float>(index);
+        const float combat = smoothstep(std::clamp(soldier.figure.aim, 0.0f, 1.0f));
+        if (combat <= 0.01f) return mot;
+        const float figScale = soldier.figure.bulk > 1.0f ? std::clamp(soldier.figure.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
+        const Vec3 chest =
+            soldier.figure.pos + Vec3{0.0f, (1.35f - 0.5f * std::clamp(soldier.figure.crouch, 0.0f, 1.0f)) * figScale, 0.0f};
+        float closest = 1.0e9f, yaw = 0.0f, pitch = 0.0f;
+        for (int i = 0; i < lookTargetCount; ++i) {
+            const Vec3 d = lookTargets[i] - chest;
+            const float flat = std::hypot(d.x, d.z);
+            if (flat < 0.4f || flat > 90.0f) continue;
+            const float yDiff = angleDiff(soldier.figure.yaw, std::atan2(d.x, d.z));
+            if (std::fabs(yDiff) >= closest) continue;
+            closest = std::fabs(yDiff);
+            yaw = yDiff;
+            pitch = std::atan2(d.y, flat);
         }
-        if (naechster > 1.0e8f) return bew;
-        // Steht das Ziel hinter ihm, schaut er nicht hin; neigen tut er sich nur, wenn er etwa hinsieht.
-        bew.blickGier = gier * kampf * (1.0f - sanft((naechster - 1.75f) / 0.7f));
-        bew.neigung = neigung * kampf * (1.0f - sanft((naechster - 0.5f) / 0.6f));
-        bew.zielen = 1.0f;
-        return bew;
+        if (closest > 1.0e8f) return mot;
+        // If the target is behind them, they don't look; they only pitch when roughly facing the target.
+        mot.lookYaw = yaw * combat * (1.0f - smoothstep((closest - 1.75f) / 0.7f));
+        mot.pitch = pitch * combat * (1.0f - smoothstep((closest - 0.5f) / 0.6f));
+        mot.aim = 1.0f;
+        return mot;
     };
 
-    // --- Soldaten und Puppen: lebend aus der Pose, tot aus der Physik ----------
-    std::vector<Instanz> juggernautLaser; // bedrohlicher roter Ziel-Laser des Juggernauts (ohne Schattenwurf)
-    std::vector<Instanz> vfxOhneSchatten; // leuchtende VFX, Taschenlampen-Linsen & v9-Strahlen ohne Schattenwurf
+    // --- Soldiers and dummies: alive from pose, dead from physics ----------
+    std::vector<Instance> juggernautLaser; // menacing red targeting laser of Juggernaut (no shadow)
+    std::vector<Instance> vfxNoShadow;     // glowing VFX, flashlight lenses & v9 beams without shadow
 
-    // Stromausfall (Spezial-Welle & VEX-Stromausfall-Hack): 3-Schichten-Taschenlampen (Gehäuse + HDR-Linse, Kegel, Spotlights).
-    const bool stromausfallLampen = istStromausfallAktiv(z) && !bild.effekte.waermebild;
-    const float stromT =
-        stromausfallLampen
-            ? (z.wellen.bossStromausfallRest > 0.0f
-                   ? sanft(std::clamp(z.wellen.bossStromausfallRest / 0.8f, 0.0f, 1.0f))
-                   : sanft(std::clamp(z.wellen.seitWellenStart / 1.2f, 0.0f, 1.0f)))
+    // Blackout (special wave & VEX blackout hack): 3-layer flashlights (housing + HDR lens, cone, spotlights).
+    const bool blackoutLights = isBlackoutActive(s) && !frame.effects.thermal;
+    const float blackoutT =
+        blackoutLights
+            ? (s.waves.bossBlackoutRemaining > 0.0f
+                   ? smoothstep(std::clamp(s.waves.bossBlackoutRemaining / 0.8f, 0.0f, 1.0f))
+                   : smoothstep(std::clamp(s.waves.sinceWaveStart / 1.2f, 0.0f, 1.0f)))
             : 0.0f;
-    const Vec3 kamVorn = blickrichtung(k.gier, k.neigung);
-    struct LampenKandidat {
-        GegnerLampe lampe;
+    const Vec3 camFwd = lookDirection(c.yaw, c.pitch);
+    struct LightCandidate {
+        EnemyLight light;
         float score = 0.0f;
-        bool mitspieler = false;
+        bool teammate = false;
     };
-    std::vector<LampenKandidat> lampenKandidaten;
-    if (stromausfallLampen) lampenKandidaten.reserve(28);
+    std::vector<LightCandidate> lightCandidates;
+    if (blackoutLights) lightCandidates.reserve(28);
 
-    auto registriereTaschenlampe = [&](Vec3 ort, Vec3 dir, const float farbe[3], float weite, float spotStaerke,
-                                       float randCos, float maxKegelLen, float maxKegelRadius, float kegelStaerke,
-                                       bool mitspieler) {
-        if (!stromausfallLampen || stromT <= 0.02f) return;
-        const Vec3 zuLampe = ort - k.auge;
-        const float dist = laenge(zuLampe);
-        // Schicht 2: volumetrischer Lichtkegel (1 instanzierter Draw-Call im Zeichner)
-        if (dist <= 48.0f && bild.effekte.lichtKegelAnzahl < MAX_LICHT_KEGEL) {
-            const float clipLen = kegelLaengeGegenWelt(welt, ort, dir, maxKegelLen);
+    auto registerFlashlight = [&](Vec3 pos, Vec3 dir, const float color[3], float range, float spotIntensity,
+                                  float edgeCos, float maxConeLen, float maxConeRadius, float coneIntensity,
+                                  bool teammate) {
+        if (!blackoutLights || blackoutT <= 0.02f) return;
+        const Vec3 toLight = pos - c.eye;
+        const float dist = length(toLight);
+        // Layer 2: volumetric light cone (1 instanced draw call in renderer)
+        if (dist <= 48.0f && frame.effects.lightConeCount < MAX_LIGHT_CONES) {
+            const float clipLen = coneLengthAgainstWorld(world, pos, dir, maxConeLen);
             if (clipLen > 0.35f) {
-                const float rad = maxKegelRadius * (clipLen / maxKegelLen);
-                bild.effekte.lichtKegel[bild.effekte.lichtKegelAnzahl++] =
-                    macheLichtKegel(ort, dir, clipLen, rad, farbe, kegelStaerke * stromT);
+                const float rad = maxConeRadius * (clipLen / maxConeLen);
+                frame.effects.lightCones[frame.effects.lightConeCount++] =
+                    makeLightCone(pos, dir, clipLen, rad, color, coneIntensity * blackoutT);
             }
         }
-        // Schicht 3: dynamischer Spotlight-Kandidat (die 6 nächsten/sichtbarsten <= 38 m beleuchten die Welt!)
+        // Layer 3: dynamic spotlight candidate (the 6 closest/most visible <= 38 m illuminate the world!)
         if (dist <= 38.0f) {
-            const float imBlick = dist > 0.1f ? skalar(zuLampe * (1.0f / dist), kamVorn) : 1.0f;
-            const float blickBonus = imBlick > 0.15f ? (imBlick * 8.0f) : -6.0f;
-            LampenKandidat kand;
-            kand.lampe.ort = ort;
-            kand.lampe.richtung = dir;
-            kand.lampe.weite = weite;
-            kand.lampe.staerke = spotStaerke * stromT;
-            kand.lampe.farbe[0] = farbe[0];
-            kand.lampe.farbe[1] = farbe[1];
-            kand.lampe.farbe[2] = farbe[2];
-            kand.lampe.randCos = randCos;
-            kand.score = dist - blickBonus - (mitspieler ? 6.0f : 0.0f);
-            kand.mitspieler = mitspieler;
-            lampenKandidaten.push_back(kand);
+            const float inView = dist > 0.1f ? dot(toLight * (1.0f / dist), camFwd) : 1.0f;
+            const float viewBonus = inView > 0.15f ? (inView * 8.0f) : -6.0f;
+            LightCandidate cand;
+            cand.light.pos = pos;
+            cand.light.dir = dir;
+            cand.light.range = range;
+            cand.light.strength = spotIntensity * blackoutT;
+            cand.light.color[0] = color[0];
+            cand.light.color[1] = color[1];
+            cand.light.color[2] = color[2];
+            cand.light.outerCos = edgeCos;
+            cand.score = dist - viewBonus - (teammate ? 6.0f : 0.0f);
+            cand.teammate = teammate;
+            lightCandidates.push_back(cand);
         }
     };
 
-    const double spielzeitSzene =
-        live.zeitBild >= 0.0 ? live.zeitBild : static_cast<double>(zustand.takt) / 60.0;
-    const float spielzeitF = static_cast<float>(spielzeitSzene);
+    const double sceneGameTime =
+        live.visualTime >= 0.0 ? live.visualTime : static_cast<double>(state.tick) / 60.0;
+    const float sceneGameTimeF = static_cast<float>(sceneGameTime);
 
-    for (const SoldatZustand& soldat : z.soldaten) {
-        auto farbe = [&](TeilArt art) {
-            if (soldat.puppe) return farbePuppe(art, soldat.gepanzert);
-            return farbeGegner(soldat.typ, art);
+    for (const SoldierState& soldier : s.soldiers) {
+        auto color = [&](BodyPartKind kind) {
+            if (soldier.dummy) return dummyColor(kind, soldier.armored);
+            return enemyColor(soldier.type, kind);
         };
-        // Der Gepanzerte ohne Helm: Der Helm wurde weggeschossen.
-        const bool ohneHelm = istSchwerGepanzert(soldat.typ) && !soldat.helm;
-        if (soldat.lebt) {
-            FigurPose pose = berechnePose(soldat.figur);
-            // M5b: Laufen mit Gewicht, Anschlag, Blenden, Granatwurf; M5e: Laufrichtung, Blick, Neigung, Atmen.
-            if (!soldat.puppe) {
-                verfeinereGegnerPose(pose, soldat, gegnerBewegung(soldat, static_cast<std::size_t>(&soldat - z.soldaten.data())));
+        // Heavy armored without helmet: helmet was shot off.
+        const bool noHelmet = isHeavyArmored(soldier.type) && !soldier.helmet;
+        if (soldier.alive) {
+            FigurePose pose = computePose(soldier.figure);
+            // M5b: walking with weight, aiming, blinding, grenade throw; M5e: movement dir, look, pitch, breathing.
+            if (!soldier.dummy) {
+                refineEnemyPose(pose, soldier, enemyMotion(soldier, static_cast<std::size_t>(&soldier - s.soldiers.data())));
             }
-            reagiereAufTreffer(pose, soldat);                      // M5a: nur fürs Auge, die Trefferzonen bleiben
-            const bool phantomKatanaAktiv = soldat.typ == GegnerTyp::Phantom && soldat.katanaAnteil > 0.05f;
-            for (const FigurTeil& teil : pose) {
-                if (teil.art == TeilArt::Waffe) {
-                    // Puppen tragen keine Waffe; Gegner ein echtes Waffenmodell (M5a/M5b).
-                    // Beim Phantom während des Katana-Überfalls wird das Katana in fuegePhantomExtrasHinzu gezeichnet.
-                    if (!soldat.puppe && !phantomKatanaAktiv) {
-                        const Vec3 sx{teil.welt.m[0], teil.welt.m[1], teil.welt.m[2]};
-                        const Vec3 sy{teil.welt.m[4], teil.welt.m[5], teil.welt.m[6]};
-                        const Vec3 sz{teil.welt.m[8], teil.welt.m[9], teil.welt.m[10]};
-                        const Mat4 rahmen = teil.welt * skalierung({1.0f / std::max(laenge(sx), 1.0e-4f),
-                                                                    1.0f / std::max(laenge(sy), 1.0e-4f),
-                                                                    1.0f / std::max(laenge(sz), 1.0e-4f)});
-                        float spin = 0.0f, hitze = 0.0f;
-                        if (soldat.typ == GegnerTyp::Juggernaut) {
-                            const float a = std::clamp(soldat.figur.anschlag, 0.0f, 1.0f);
-                            const float drehFaktor = a >= 0.92f ? 28.0f : (a >= 0.58f ? 14.0f * (a - 0.50f) / 0.42f : 0.0f);
-                            spin = z.wellen.zeit * drehFaktor + 1.3f * static_cast<float>(&soldat - z.soldaten.data());
-                            hitze = a >= 0.92f ? 1.0f : (a >= 0.58f ? 0.25f + 0.50f * (a - 0.58f) / 0.34f : 0.0f);
-                            // Bedrohlicher roter Ziel-Laser aus dem Unterlauf-Modul der Minigun!
-                            if (soldat.geblendet <= 0.3f && a > 0.42f) {
-                                const Vec3 lStart = transformierePunkt(rahmen, {0.0f, -0.095f, 0.14f});
-                                const Vec3 lDir = normiert(transformiereRichtung(rahmen, {0.0f, 0.0f, 1.0f}));
-                                float lWeit = 42.0f;
-                                for (const Block& block : welt.bloecke()) {
-                                    const float d = strahlTrifftQuader(lStart, lDir, block.lage());
-                                    if (d >= 0.05f && d < lWeit) lWeit = d;
+            reactToHit(pose, soldier); // M5a: visual only, hitboxes remain unchanged
+            const bool phantomKatanaActive = soldier.type == EnemyType::Phantom && soldier.katanaFraction > 0.05f;
+            for (const FigurePart& part : pose) {
+                if (part.kind == BodyPartKind::Weapon) {
+                    // Dummies carry no weapon; enemies carry a real weapon model (M5a/M5b).
+                    // For Phantom during katana ambush, the katana is drawn in addPhantomExtras.
+                    if (!soldier.dummy && !phantomKatanaActive) {
+                        const Vec3 sx{part.world.m[0], part.world.m[1], part.world.m[2]};
+                        const Vec3 sy{part.world.m[4], part.world.m[5], part.world.m[6]};
+                        const Vec3 sz{part.world.m[8], part.world.m[9], part.world.m[10]};
+                        const Mat4 frameM = part.world * scaling({1.0f / std::max(length(sx), 1.0e-4f),
+                                                                  1.0f / std::max(length(sy), 1.0e-4f),
+                                                                  1.0f / std::max(length(sz), 1.0e-4f)});
+                        float spin = 0.0f, heat = 0.0f;
+                        if (soldier.type == EnemyType::Juggernaut) {
+                            const float a = std::clamp(soldier.figure.aim, 0.0f, 1.0f);
+                            const float spinFactor = a >= 0.92f ? 28.0f : (a >= 0.58f ? 14.0f * (a - 0.50f) / 0.42f : 0.0f);
+                            spin = s.waves.time * spinFactor + 1.3f * static_cast<float>(&soldier - s.soldiers.data());
+                            heat = a >= 0.92f ? 1.0f : (a >= 0.58f ? 0.25f + 0.50f * (a - 0.58f) / 0.34f : 0.0f);
+                            // Menacing red targeting laser from the Minigun's underbarrel module!
+                            if (soldier.blinded <= 0.3f && a > 0.42f) {
+                                const Vec3 lStart = transformPoint(frameM, {0.0f, -0.095f, 0.14f});
+                                const Vec3 lDir = normalized(transformDirection(frameM, {0.0f, 0.0f, 1.0f}));
+                                float lDist = 42.0f;
+                                for (const Block& block : world.blocks()) {
+                                    const float d = rayHitsBox(lStart, lDir, block.transform());
+                                    if (d >= 0.05f && d < lDist) lDist = d;
                                 }
-                                if (lWeit > 0.2f) {
-                                    const Vec3 lEnde = lStart + lDir * lWeit;
-                                    strich(juggernautLaser, lStart, lEnde, a >= 0.58f ? 0.0042f : 0.0026f, 0xFF1A10);
-                                    fuegeLaserPunktHinzu(juggernautLaser, lEnde, lDir, laenge(lEnde - k.auge), 0xFF1A10, 0xFF9870);
+                                if (lDist > 0.2f) {
+                                    const Vec3 lEnd = lStart + lDir * lDist;
+                                    beam(juggernautLaser, lStart, lEnd, a >= 0.58f ? 0.0042f : 0.0026f, 0xFF1A10);
+                                    addLocalLaserDot(juggernautLaser, lEnd, lDir, length(lEnd - c.eye), 0xFF1A10, 0xFF9870);
                                 }
                             }
                         }
-                        const bool vexHeiss = z.vex.aktiv && (z.vex.ueberhitzt || z.vex.phase >= 3);
-                        const bool vexLaser = z.vex.aktiv && z.vex.warnLaserAktiv;
-                        zeichneGegnerWaffe(bild.welt, welt.werte(), soldat.typ, teil.welt, 0.0f, spin, hitze,
-                                           soldat.tankIntakt, soldat.flammeAktiv, spielzeitSzene, &vfxOhneSchatten,
-                                           vexHeiss, vexLaser);
+                        const bool vexHot = s.vex.active && (s.vex.overheated || s.vex.phase >= 3);
+                        const bool vexLaser = s.vex.active && s.vex.warnLaserActive;
+                        drawEnemyWeapon(frame.world, world.values(), soldier.type, part.world, 0.0f, spin, heat,
+                                        soldier.tankIntact, soldier.flameActive, sceneGameTime, &vfxNoShadow,
+                                        vexHot, vexLaser);
 
-                        // Stromausfall-Taschenlampe an der Gegnerwaffe (Schicht 1 + 2 + 3; Bomber nutzt Stirnlampe, Phantom NVG).
-                        if (stromausfallLampen && soldat.typ != GegnerTyp::Bomber && soldat.typ != GegnerTyp::Phantom) {
-                            Vec3 lokalLampe{0.038f, -0.020f, 0.24f};
-                            float lampeLen = 0.11f;
-                            float lampeDia = 0.032f;
-                            if (soldat.typ == GegnerTyp::Juggernaut) {
-                                lokalLampe = {0.095f, 0.020f, 0.12f};
-                                lampeLen = 0.16f;
-                                lampeDia = 0.052f;
-                            } else if (soldat.typ == GegnerTyp::KommandantVex) {
-                                const float vSk = std::clamp(std::max(1.0f, soldat.figur.fuelle), 1.0f, VEX_SKALA_MAX);
-                                lokalLampe = {0.068f * vSk, 0.030f * vSk, 0.24f * vSk};
-                                lampeLen = 0.15f * vSk;
-                                lampeDia = 0.044f * vSk;
-                            } else if (soldat.typ == GegnerTyp::Schildtraeger ||
-                                       (soldat.typ == GegnerTyp::Pyromane && !soldat.tankIntakt)) {
-                                lokalLampe = {0.0f, -0.045f, 0.11f};
-                                lampeLen = 0.08f;
-                                lampeDia = 0.026f;
-                            } else if (soldat.typ == GegnerTyp::Pyromane) {
-                                lokalLampe = {0.042f, 0.022f, 0.22f};
-                                lampeLen = 0.12f;
-                                lampeDia = 0.036f;
+                        // Blackout flashlight on enemy weapon (Layer 1 + 2 + 3; Bomber uses headlamp, Phantom NVG).
+                        if (blackoutLights && soldier.type != EnemyType::Bomber && soldier.type != EnemyType::Phantom) {
+                            Vec3 localLight{0.038f, -0.020f, 0.24f};
+                            float lightLen = 0.11f;
+                            float lightDia = 0.032f;
+                            if (soldier.type == EnemyType::Juggernaut) {
+                                localLight = {0.095f, 0.020f, 0.12f};
+                                lightLen = 0.16f;
+                                lightDia = 0.052f;
+                            } else if (soldier.type == EnemyType::CommanderVex) {
+                                const float vSk = std::clamp(std::max(1.0f, soldier.figure.bulk), 1.0f, VEX_SCALE_MAX);
+                                localLight = {0.068f * vSk, 0.030f * vSk, 0.24f * vSk};
+                                lightLen = 0.15f * vSk;
+                                lightDia = 0.044f * vSk;
+                            } else if (soldier.type == EnemyType::Shieldbearer ||
+                                       (soldier.type == EnemyType::Pyro && !soldier.tankIntact)) {
+                                localLight = {0.0f, -0.045f, 0.11f};
+                                lightLen = 0.08f;
+                                lightDia = 0.026f;
+                            } else if (soldier.type == EnemyType::Pyro) {
+                                localLight = {0.042f, 0.022f, 0.22f};
+                                lightLen = 0.12f;
+                                lightDia = 0.036f;
                             }
-                            const Mat4 lampenBasis = rahmen * verschiebung(lokalLampe);
-                            bild.welt.push_back(macheInstanz(lampenBasis * drehungX(0.5f * PI) *
-                                                                 skalierung({lampeDia, lampeLen, lampeDia}),
-                                                             0x181B20, InstanzArt::WaffenStahl, Form::Zylinder));
-                            const unsigned int linsenHex =
-                                soldat.typ == GegnerTyp::KommandantVex
+                            const Mat4 lightBase = frameM * translation(localLight);
+                            frame.world.push_back(makeInstance(lightBase * rotationX(0.5f * PI) *
+                                                                   scaling({lightDia, lightLen, lightDia}),
+                                                               0x181B20, InstanceKind::WeaponSteel, Shape::Cylinder));
+                            const unsigned int lensHex =
+                                soldier.type == EnemyType::CommanderVex
                                     ? 0xFF8860u
-                                    : ((soldat.typ == GegnerTyp::Sniper || soldat.typ == GegnerTyp::Infiltrator ||
-                                        soldat.typ == GegnerTyp::Phantom || soldat.typ == GegnerTyp::Techniker)
+                                    : ((soldier.type == EnemyType::Sniper || soldier.type == EnemyType::Infiltrator ||
+                                        soldier.type == EnemyType::Phantom || soldier.type == EnemyType::Technician)
                                            ? 0xDFF0FFu
                                            : 0xFFF4D6u);
-                            vfxOhneSchatten.push_back(
-                                macheInstanz(lampenBasis * verschiebung({0.0f, 0.0f, 0.5f * lampeLen + 0.008f}) *
-                                                 drehungX(0.5f * PI) * skalierung({lampeDia * 0.92f, 0.016f, lampeDia * 0.92f}),
-                                             linsenHex, InstanzArt::Leuchtend, Form::Zylinder));
-                            const Vec3 lOrt = transformierePunkt(lampenBasis, {0.0f, 0.0f, 0.5f * lampeLen + 0.02f});
-                            const Vec3 lDir = normiert(transformiereRichtung(rahmen, {0.0f, 0.0f, 1.0f}));
-                            if (soldat.typ == GegnerTyp::Juggernaut || soldat.typ == GegnerTyp::KommandantVex) {
+                            vfxNoShadow.push_back(
+                                makeInstance(lightBase * translation({0.0f, 0.0f, 0.5f * lightLen + 0.008f}) *
+                                                 rotationX(0.5f * PI) * scaling({lightDia * 0.92f, 0.016f, lightDia * 0.92f}),
+                                             lensHex, InstanceKind::Emissive, Shape::Cylinder));
+                            const Vec3 lPos = transformPoint(lightBase, {0.0f, 0.0f, 0.5f * lightLen + 0.02f});
+                            const Vec3 lDir = normalized(transformDirection(frameM, {0.0f, 0.0f, 1.0f}));
+                            if (soldier.type == EnemyType::Juggernaut || soldier.type == EnemyType::CommanderVex) {
                                 constexpr float fJug[3] = {1.0f, 0.86f, 0.68f};
                                 constexpr float fVex[3] = {1.0f, 0.42f, 0.24f};
-                                registriereTaschenlampe(lOrt, lDir, soldat.typ == GegnerTyp::KommandantVex ? fVex : fJug,
-                                                        32.0f, 3.8f, 0.78f, 14.0f, 2.8f, 0.15f, false);
-                            } else if (soldat.typ == GegnerTyp::Sniper || soldat.typ == GegnerTyp::Infiltrator ||
-                                       soldat.typ == GegnerTyp::Phantom || soldat.typ == GegnerTyp::Techniker) {
+                                registerFlashlight(lPos, lDir, soldier.type == EnemyType::CommanderVex ? fVex : fJug,
+                                                   32.0f, 3.8f, 0.78f, 14.0f, 2.8f, 0.15f, false);
+                            } else if (soldier.type == EnemyType::Sniper || soldier.type == EnemyType::Infiltrator ||
+                                       soldier.type == EnemyType::Phantom || soldier.type == EnemyType::Technician) {
                                 constexpr float fLed[3] = {0.80f, 0.92f, 1.0f};
-                                registriereTaschenlampe(lOrt, lDir, fLed, 28.0f, 2.7f, 0.90f, 12.5f, 1.55f, 0.115f, false);
+                                registerFlashlight(lPos, lDir, fLed, 28.0f, 2.7f, 0.90f, 12.5f, 1.55f, 0.115f, false);
                             } else {
                                 constexpr float fHalo[3] = {1.0f, 0.92f, 0.76f};
-                                registriereTaschenlampe(lOrt, lDir, fHalo, 24.0f, 2.5f, 0.86f, 11.0f, 1.85f, 0.115f, false);
+                                registerFlashlight(lPos, lDir, fHalo, 24.0f, 2.5f, 0.86f, 11.0f, 1.85f, 0.115f, false);
                             }
                         }
                     }
-                    if (!soldat.puppe && soldat.typ == GegnerTyp::Sniper) {
-                        zeichneZielfernrohrBlitz(vfxOhneSchatten, soldat, teil.welt, k, z.wellen.zeit);
+                    if (!soldier.dummy && soldier.type == EnemyType::Sniper) {
+                        drawScopeGlint(vfxNoShadow, soldier, part.world, c, s.waves.time);
                     }
                     continue;
                 }
-                if (ohneHelm && teil.art == TeilArt::Helm) continue;
-                unsigned int f = farbe(teil.art);
-                if (soldat.brennt > 0.0f) f = mischeFarbe(f, 0xFF6A14, 0.45f);
-                // Geblendet: kurz heller (Blendgranate) – man sieht, wer gerade nichts sieht.
-                if (soldat.geblendet > 0.5f) f = mischeFarbe(f, 0xE8E8C8, 0.25f);
-                fuegeGegnerTeilHinzu(bild.welt, teil.welt, teil.art, soldat.typ, soldat.puppe, soldat.gepanzert, soldat.helm, f,
-                                     soldat.trefferBlitz, true, 0.0f, spielzeitF);
-                // Bomber hat keine Schusswaffe -> im Stromausfall helle taktische Stirnlampe am Kopf!
-                if (stromausfallLampen && !soldat.puppe && soldat.typ == GegnerTyp::Bomber && teil.art == TeilArt::Kopf) {
-                    const Vec3 kx{teil.welt.m[0], teil.welt.m[1], teil.welt.m[2]};
-                    const Vec3 ky{teil.welt.m[4], teil.welt.m[5], teil.welt.m[6]};
-                    const Vec3 kz{teil.welt.m[8], teil.welt.m[9], teil.welt.m[10]};
-                    const Mat4 kopfRahmen = teil.welt * skalierung({1.0f / std::max(laenge(kx), 1.0e-4f),
-                                                                    1.0f / std::max(laenge(ky), 1.0e-4f),
-                                                                    1.0f / std::max(laenge(kz), 1.0e-4f)});
-                    const Mat4 stirn = kopfRahmen * verschiebung({0.0f, 0.085f, 0.115f});
-                    bild.welt.push_back(macheInstanz(stirn * skalierung({0.056f, 0.032f, 0.034f}), 0x181B20,
-                                                     InstanzArt::WaffenStahl, Form::Fase));
-                    vfxOhneSchatten.push_back(macheInstanz(stirn * verschiebung({0.0f, 0.0f, 0.020f}) * drehungX(0.5f * PI) *
-                                                               skalierung({0.026f, 0.012f, 0.026f}),
-                                                           0xFFF4D6, InstanzArt::Leuchtend, Form::Zylinder));
-                    const Vec3 lOrt = transformierePunkt(stirn, {0.0f, 0.0f, 0.03f});
-                    const Vec3 lDir = normiert(transformiereRichtung(kopfRahmen, {0.0f, -0.10f, 1.0f}));
+                if (noHelmet && part.kind == BodyPartKind::Helmet) continue;
+                unsigned int col = color(part.kind);
+                if (soldier.burning > 0.0f) col = blendColor(col, 0xFF6A14, 0.45f);
+                // Blinded: briefly brighter (flashbang) -- clearly shows who cannot see.
+                if (soldier.blinded > 0.5f) col = blendColor(col, 0xE8E8C8, 0.25f);
+                addEnemyPart(frame.world, part.world, part.kind, soldier.type, soldier.dummy, soldier.armored, soldier.helmet, col,
+                             soldier.hitFlash, true, 0.0f, sceneGameTimeF);
+                // Bomber has no firearm -> bright tactical headlamp on head during blackout!
+                if (blackoutLights && !soldier.dummy && soldier.type == EnemyType::Bomber && part.kind == BodyPartKind::Head) {
+                    const Vec3 kx{part.world.m[0], part.world.m[1], part.world.m[2]};
+                    const Vec3 ky{part.world.m[4], part.world.m[5], part.world.m[6]};
+                    const Vec3 kz{part.world.m[8], part.world.m[9], part.world.m[10]};
+                    const Mat4 headFrame = part.world * scaling({1.0f / std::max(length(kx), 1.0e-4f),
+                                                                 1.0f / std::max(length(ky), 1.0e-4f),
+                                                                 1.0f / std::max(length(kz), 1.0e-4f)});
+                    const Mat4 brow = headFrame * translation({0.0f, 0.085f, 0.115f});
+                    frame.world.push_back(makeInstance(brow * scaling({0.056f, 0.032f, 0.034f}), 0x181B20,
+                                                       InstanceKind::WeaponSteel, Shape::Bevel));
+                    vfxNoShadow.push_back(makeInstance(brow * translation({0.0f, 0.0f, 0.020f}) * rotationX(0.5f * PI) *
+                                                           scaling({0.026f, 0.012f, 0.026f}),
+                                                       0xFFF4D6, InstanceKind::Emissive, Shape::Cylinder));
+                    const Vec3 lPos = transformPoint(brow, {0.0f, 0.0f, 0.03f});
+                    const Vec3 lDir = normalized(transformDirection(headFrame, {0.0f, -0.10f, 1.0f}));
                     constexpr float fBomber[3] = {1.0f, 0.90f, 0.72f};
-                    registriereTaschenlampe(lOrt, lDir, fBomber, 22.0f, 2.3f, 0.85f, 10.5f, 1.80f, 0.115f, false);
-                } else if (stromausfallLampen && !soldat.puppe && soldat.typ == GegnerTyp::Phantom && teil.art == TeilArt::Kopf) {
-                    const Vec3 kx{teil.welt.m[0], teil.welt.m[1], teil.welt.m[2]};
-                    const Vec3 ky{teil.welt.m[4], teil.welt.m[5], teil.welt.m[6]};
-                    const Vec3 kz{teil.welt.m[8], teil.welt.m[9], teil.welt.m[10]};
-                    const Mat4 kopfRahmen = teil.welt * skalierung({1.0f / std::max(laenge(kx), 1.0e-4f),
-                                                                    1.0f / std::max(laenge(ky), 1.0e-4f),
-                                                                    1.0f / std::max(laenge(kz), 1.0e-4f)});
-                    const Vec3 lOrt = transformierePunkt(kopfRahmen, {0.0f, 0.04f, 0.18f});
-                    const Vec3 lDir = normiert(transformiereRichtung(kopfRahmen, {0.0f, -0.08f, 1.0f}));
+                    registerFlashlight(lPos, lDir, fBomber, 22.0f, 2.3f, 0.85f, 10.5f, 1.80f, 0.115f, false);
+                } else if (blackoutLights && !soldier.dummy && soldier.type == EnemyType::Phantom && part.kind == BodyPartKind::Head) {
+                    const Vec3 kx{part.world.m[0], part.world.m[1], part.world.m[2]};
+                    const Vec3 ky{part.world.m[4], part.world.m[5], part.world.m[6]};
+                    const Vec3 kz{part.world.m[8], part.world.m[9], part.world.m[10]};
+                    const Mat4 headFrame = part.world * scaling({1.0f / std::max(length(kx), 1.0e-4f),
+                                                                 1.0f / std::max(length(ky), 1.0e-4f),
+                                                                 1.0f / std::max(length(kz), 1.0e-4f)});
+                    const Vec3 lPos = transformPoint(headFrame, {0.0f, 0.04f, 0.18f});
+                    const Vec3 lDir = normalized(transformDirection(headFrame, {0.0f, -0.08f, 1.0f}));
                     constexpr float fNvg[3] = {0.42f, 1.0f, 0.85f};
-                    registriereTaschenlampe(lOrt, lDir, fNvg, 18.0f, 1.6f, 0.88f, 8.5f, 1.40f, 0.115f, false);
+                    registerFlashlight(lPos, lDir, fNvg, 18.0f, 1.6f, 0.88f, 8.5f, 1.40f, 0.115f, false);
                 }
             }
-            if (soldat.typ == GegnerTyp::Schildtraeger) fuegeSchildHinzu(bild.welt, soldat);
-            else if (soldat.typ == GegnerTyp::Pyromane) fuegePyroTankHinzu(bild.welt, vfxOhneSchatten, soldat, pose, spielzeitSzene);
-            else if (soldat.typ == GegnerTyp::Phantom) {
-                fuegePhantomExtrasHinzu(bild.welt, vfxOhneSchatten, bild.weich, soldat, pose, spielzeitSzene,
-                                        bild.effekte.waermebild);
-            } else if (soldat.typ == GegnerTyp::Techniker) {
-                fuegeTechnikerDrohneHinzu(bild.welt, vfxOhneSchatten, soldat, spielzeitSzene);
-            } else if (soldat.typ == GegnerTyp::KommandantVex) {
-                fuegeVexExoExtrasHinzu(bild.welt, vfxOhneSchatten, bild.weich, soldat, z.vex, pose, spielzeitSzene,
-                                       bild.effekte.waermebild);
+            if (soldier.type == EnemyType::Shieldbearer) addShield(frame.world, soldier);
+            else if (soldier.type == EnemyType::Pyro) addPyroTank(frame.world, vfxNoShadow, soldier, pose, sceneGameTime);
+            else if (soldier.type == EnemyType::Phantom) {
+                addPhantomExtras(frame.world, vfxNoShadow, frame.soft, soldier, pose, sceneGameTime,
+                                 frame.effects.thermal);
+            } else if (soldier.type == EnemyType::Technician) {
+                addTechnicianDrone(frame.world, vfxNoShadow, soldier, sceneGameTime);
+            } else if (soldier.type == EnemyType::CommanderVex) {
+                addVexExoExtras(frame.world, vfxNoShadow, frame.soft, soldier, s.vex, pose, sceneGameTime,
+                                frame.effects.thermal);
             }
-            // Brandmunition: Flammen und Rauch am Körper kommen seit M5a Schritt 5 aus den Effekten.
-        } else if (soldat.leiche) {
-            const float aus = leichenAusblendung(soldat.leichenAlter);
-            if (aus >= 1.0f) continue;
-            for (int t = 0; t < TEILE_PRO_FIGUR; ++t) {
-                const TeilArt art = TEIL_REIHENFOLGE[t];
-                if (art == TeilArt::Waffe) {
-                    if (!soldat.puppe) {
-                        zeichneGegnerWaffe(bild.welt, welt.werte(), soldat.typ, soldat.teile[static_cast<std::size_t>(t)], aus,
-                                           0.0f, 0.0f, soldat.tankIntakt, false, spielzeitSzene, nullptr);
+            // Incendiary ammo: flames and smoke on the body come from Effects since M5a Step 5.
+        } else if (soldier.corpse) {
+            const float fade = corpseFade(soldier.corpseAge);
+            if (fade >= 1.0f) continue;
+            for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
+                const BodyPartKind kind = PART_ORDER[t];
+                if (kind == BodyPartKind::Weapon) {
+                    if (!soldier.dummy) {
+                        drawEnemyWeapon(frame.world, world.values(), soldier.type, soldier.parts[static_cast<std::size_t>(t)], fade,
+                                        0.0f, 0.0f, soldier.tankIntact, false, sceneGameTime, nullptr);
                     }
                     continue;
                 }
-                if (ohneHelm && art == TeilArt::Helm) continue;
-                fuegeGegnerTeilHinzu(bild.welt, soldat.teile[static_cast<std::size_t>(t)], art, soldat.typ, soldat.puppe,
-                                     soldat.gepanzert, soldat.helm, farbe(art), 0.0f, false, aus, spielzeitF);
+                if (noHelmet && kind == BodyPartKind::Helmet) continue;
+                addEnemyPart(frame.world, soldier.parts[static_cast<std::size_t>(t)], kind, soldier.type, soldier.dummy,
+                             soldier.armored, soldier.helmet, color(kind), 0.0f, false, fade, sceneGameTimeF);
             }
         }
     }
-    // Körper, deren Gegner schon wieder frei ist (M5a): liegen bis 30 s nach dem Tod und blenden dann weich aus.
-    for (const LiegenderKoerper& k : z.koerper) {
-        const float aus = leichenAusblendung(k.alter);
-        if (aus >= 1.0f) continue;
-        for (int t = 0; t < TEILE_PRO_FIGUR; ++t) {
-            const TeilArt art = TEIL_REIHENFOLGE[t];
-            if (art == TeilArt::Waffe) {
-                zeichneGegnerWaffe(bild.welt, welt.werte(), k.typ, k.teile[static_cast<std::size_t>(t)], aus);
+    // Corpses whose enemy slot was already freed (M5a): lie for up to 30 s after death and then fade out smoothly.
+    for (const Corpse& b : s.corpses) {
+        const float fade = corpseFade(b.age);
+        if (fade >= 1.0f) continue;
+        for (int t = 0; t < PARTS_PER_FIGURE; ++t) {
+            const BodyPartKind kind = PART_ORDER[t];
+            if (kind == BodyPartKind::Weapon) {
+                drawEnemyWeapon(frame.world, world.values(), b.type, b.parts[static_cast<std::size_t>(t)], fade, sceneGameTimeF);
                 continue;
             }
-            if (art == TeilArt::Helm && istSchwerGepanzert(k.typ) && !k.helm) continue;
-            const unsigned int f = farbeGegner(k.typ, art);
-            fuegeGegnerTeilHinzu(bild.welt, k.teile[static_cast<std::size_t>(t)], art, k.typ, false, false, k.helm, f, 0.0f, false,
-                                 aus);
+            if (kind == BodyPartKind::Helmet && isHeavyArmored(b.type) && !b.helmet) continue;
+            const unsigned int col = enemyColor(b.type, kind);
+            addEnemyPart(frame.world, b.parts[static_cast<std::size_t>(t)], kind, b.type, false, false, b.helmet, col, 0.0f, false,
+                         fade, sceneGameTimeF);
         }
     }
 
-    // --- Koop-Mitspieler (M6-Einschub): moderne Spezialeinheit in Blau/Schiefergrau ---
-    std::vector<Instanz> mitspielerLaser; // Strahl und Punkt der Mitspieler-Laser (kommen ohne Schatten ans Ende)
-    for (const MitspielerZustand& m : z.mitspieler) {
-        if (!m.aktiv || m.ausgeblutet || m.tot) continue;
-        // Im 1.-Person-Zuschauermodus den eigenen Körper des beobachteten Mitspielers ausblenden (sein Laserpunkt bleibt beim Fallback)!
-        if (zuschauerZiel && live.zuschauerFirstPerson && m.platz == zuschauerZiel->platz) {
-            if (!hatVollZuschauer && m.laserAn && !m.amBodenLiegt) {
-                fuegeMitspielerLaserHinzu(mitspielerLaser, welt, z, k, m, nullptr);
+    // --- Co-op teammates (M6 insertion): modern spec-ops in blue/slate gray ---
+    std::vector<Instance> teammateLasers; // Beam and dot of teammate lasers (appended at end without shadows)
+    for (const TeammateState& m : s.teammates) {
+        if (!m.active || m.bledOut || m.dead) continue;
+        // In 1st-person spectator mode, hide the observed teammate's own body (their laser dot remains on fallback)!
+        if (spectatorTarget && live.spectatorFirstPerson && m.slot == spectatorTarget->slot) {
+            if (!hasFullSpectator && m.laserOn && !m.downed) {
+                addTeammateLaser(teammateLasers, world, s, c, m, nullptr);
             }
             continue;
         }
-        SoldatZustand pseudo;
-        pseudo.lebt = true;
-        pseudo.typ = GegnerTyp::Soldat;
-        pseudo.helm = true;
-        pseudo.figur.pos = m.ort;
-        pseudo.figur.richtung = m.gier;
-        pseudo.figur.laufPhase = m.schrittPhase;
-        const float tempo = std::hypot(m.tempo.x, m.tempo.z);
-        // Am Boden liegend: Beinbewegung skaliert mit tatsächlichem Kriechtempo (im Stand ruhig).
-        pseudo.figur.schrittWeite = m.amBodenLiegt ? std::clamp(tempo / 1.5f, 0.0f, 0.45f) : std::clamp(tempo / 5.0f, 0.0f, 1.2f);
-        pseudo.figur.anschlag = m.amBodenLiegt ? 0.0f : std::max(0.45f, m.zielAnteil);
-        pseudo.figur.ducken = m.amBodenLiegt ? 1.0f : m.duckAnteil;
-        if (m.amBodenLiegt) pseudo.figur.pos.y -= 0.25f;
+        SoldierState pseudo;
+        pseudo.alive = true;
+        pseudo.type = EnemyType::Soldier;
+        pseudo.helmet = true;
+        pseudo.figure.pos = m.pos;
+        pseudo.figure.yaw = m.yaw;
+        pseudo.figure.walkPhase = m.stepPhase;
+        const float speed = std::hypot(m.vel.x, m.vel.z);
+        // When downed: leg movement scales with actual crawl speed (still when stationary).
+        pseudo.figure.stride = m.downed ? std::clamp(speed / 1.5f, 0.0f, 0.45f) : std::clamp(speed / 5.0f, 0.0f, 1.2f);
+        pseudo.figure.aim = m.downed ? 0.0f : std::max(0.45f, m.adsRatio);
+        pseudo.figure.crouch = m.downed ? 1.0f : m.crouchRatio;
+        if (m.downed) pseudo.figure.pos.y -= 0.25f;
 
-        // M5e: Mitspieler gehen sichtbar seitwärts und rückwärts und schauen hoch und runter. Tempo, Blickrichtung
-        // und Neigung stehen schon im Snapshot.
-        FigurBewegung bew;
-        if (!m.amBodenLiegt) {
-            bew.lauf = m.tempo;
-            bew.neigung = m.neigung;
-            bew.zielen = 1.0f;
-            bew.uhr = z.wellen.zeit;
-            bew.saat = 3.1f * static_cast<float>(m.platz + 1);
-            bew.rennen = m.sprintAnteil;
+        // M5e: Teammates visibly strafe and backpedal and look up and down. Velocity, look direction,
+        // and pitch are already in the snapshot.
+        FigureMotion mot;
+        if (!m.downed) {
+            mot.move = m.vel;
+            mot.pitch = m.pitch;
+            mot.aim = 1.0f;
+            mot.clock = s.waves.time;
+            mot.seed = 3.1f * static_cast<float>(m.slot + 1);
+            mot.sprint = m.sprintRatio;
         }
 
-        FigurPose pose = berechnePose(pseudo.figur);
-        verfeinereGegnerPose(pose, pseudo, bew);
-        SpielerOptik optik; // ohne Werte: Standard-Aussehen
-        if (const Werte* w = welt.werte()) optik = spielerOptikVon(*w, mitspielerAussehen(*w, live, m.platz));
-        Vec3 laserQuelle;
-        bool laserAnSchiene = false;
-        for (const FigurTeil& teil : pose) {
-            if (teil.art == TeilArt::Waffe) {
-                if (!m.amBodenLiegt) {
-                    const Vec3 sx{teil.welt.m[0], teil.welt.m[1], teil.welt.m[2]};
-                    const Vec3 sy{teil.welt.m[4], teil.welt.m[5], teil.welt.m[6]};
-                    const Vec3 sz{teil.welt.m[8], teil.welt.m[9], teil.welt.m[10]};
-                    const Mat4 rahmen = teil.welt * skalierung({1.0f / std::max(laenge(sx), 1.0e-4f),
-                                                                1.0f / std::max(laenge(sy), 1.0e-4f),
-                                                                1.0f / std::max(laenge(sz), 1.0e-4f)});
-                    if (m.messerAusgeruestet) {
-                        // 3.-Person-Kampfmesser in der rechten Hand des Mitspielers!
-                        const Mat4 messerRahmen = rahmen * verschiebung({0.0f, -0.02f, -0.05f}) * drehungY(0.18f) *
-                                                  drehungX(-0.15f) * skalierung({1.20f, 1.20f, 1.20f});
-                        fuegeKampfmesserHinzu(bild.welt, messerRahmen);
+        FigurePose pose = computePose(pseudo.figure);
+        refineEnemyPose(pose, pseudo, mot);
+        PlayerVisuals look; // without values: default look
+        if (const Values* w = world.values()) look = playerVisualsFrom(*w, teammateAppearance(*w, live, m.slot));
+        Vec3 laserSource;
+        bool laserOnRail = false;
+        for (const FigurePart& part : pose) {
+            if (part.kind == BodyPartKind::Weapon) {
+                if (!m.downed) {
+                    const Vec3 sx{part.world.m[0], part.world.m[1], part.world.m[2]};
+                    const Vec3 sy{part.world.m[4], part.world.m[5], part.world.m[6]};
+                    const Vec3 sz{part.world.m[8], part.world.m[9], part.world.m[10]};
+                    const Mat4 frameM = part.world * scaling({1.0f / std::max(length(sx), 1.0e-4f),
+                                                              1.0f / std::max(length(sy), 1.0e-4f),
+                                                              1.0f / std::max(length(sz), 1.0e-4f)});
+                    if (m.knifeEquipped) {
+                        // 3rd-person combat knife in teammate's right hand!
+                        const Mat4 knifeFrame = frameM * translation({0.0f, -0.02f, -0.05f}) * rotationY(0.18f) *
+                                                rotationX(-0.15f) * scaling({1.20f, 1.20f, 1.20f});
+                        addCombatKnife(frame.world, knifeFrame);
                     } else {
-                        laserAnSchiene = zeichneMitspielerWaffe(bild.welt, welt.werte(), m, mitspielerLoadout(live, m.platz),
-                                                                teil.welt, &laserQuelle);
+                        laserOnRail = drawTeammateWeapon(frame.world, world.values(), m, teammateLoadout(live, m.slot),
+                                                         part.world, &laserSource);
                     }
-                    // Stromausfall: Mitspieler-Taschenlampe (Kegel + dynamisches Spotlight mit Priorität!)
-                    if (stromausfallLampen) {
-                        const Vec3 lOrt = m.messerAusgeruestet
-                                              ? (m.ort + Vec3{0.0f, mische(1.62f, 1.08f, sanft(m.duckAnteil)), 0.0f} +
-                                                 blickrichtung(m.gier, m.neigung) * 0.20f)
-                                              : transformierePunkt(rahmen, {0.038f, -0.020f, 0.24f});
-                        const Vec3 lDir = blickrichtung(m.gier, m.neigung);
-                        if (!m.messerAusgeruestet) {
-                            vfxOhneSchatten.push_back(macheInstanz(rahmen * verschiebung({0.038f, -0.020f, 0.28f}) *
-                                                                       drehungX(0.5f * PI) * skalierung({0.028f, 0.016f, 0.028f}),
-                                                                   0xEBF6FF, InstanzArt::Leuchtend, Form::Zylinder));
+                    // Blackout: teammate flashlight (cone + dynamic spotlight with priority!)
+                    if (blackoutLights) {
+                        const Vec3 lPos = m.knifeEquipped
+                                              ? (m.pos + Vec3{0.0f, lerp(1.62f, 1.08f, smoothstep(m.crouchRatio)), 0.0f} +
+                                                 lookDirection(m.yaw, m.pitch) * 0.20f)
+                                              : transformPoint(frameM, {0.038f, -0.020f, 0.24f});
+                        const Vec3 lDir = lookDirection(m.yaw, m.pitch);
+                        if (!m.knifeEquipped) {
+                            vfxNoShadow.push_back(makeInstance(frameM * translation({0.038f, -0.020f, 0.28f}) *
+                                                                   rotationX(0.5f * PI) * scaling({0.028f, 0.016f, 0.028f}),
+                                                               0xEBF6FF, InstanceKind::Emissive, Shape::Cylinder));
                         }
                         constexpr float fTeam[3] = {0.90f, 0.96f, 1.0f};
-                        registriereTaschenlampe(lOrt, lDir, fTeam, 26.0f, 2.8f, 0.87f, 11.5f, 1.85f, 0.11f, true);
+                        registerFlashlight(lPos, lDir, fTeam, 26.0f, 2.8f, 0.87f, 11.5f, 1.85f, 0.11f, true);
                     }
                 }
                 continue;
             }
-            // Spieler-Profil: Skin und Accessoires dieses Mitspielers (am Boden rot getönt; das helle Freund-Band
-            // bleibt bei jedem Skin und Hut).
-            fuegeSpielerTeilHinzu(bild.welt, vfxOhneSchatten, teil.welt, teil.art, optik, m.amBodenLiegt, z.wellen.zeit);
+            // Player profile: skin and accessories of this teammate (tinted red when downed; the bright friendly band
+            // remains on every skin and hat).
+            addPlayerPart(frame.world, vfxNoShadow, part.world, part.kind, look, m.downed, s.waves.time);
         }
-        if (m.laserAn && !m.amBodenLiegt && !m.messerAusgeruestet) {
-            fuegeMitspielerLaserHinzu(mitspielerLaser, welt, z, k, m, laserAnSchiene ? &laserQuelle : nullptr);
+        if (m.laserOn && !m.downed && !m.knifeEquipped) {
+            addTeammateLaser(teammateLasers, world, s, c, m, laserOnRail ? &laserSource : nullptr);
         }
     }
 
-    // Stromausfall Schicht 3: die 6 nächsten / sichtbarsten Gegner- & Mitspieler-Spotlights in den Shader laden.
-    if (!lampenKandidaten.empty()) {
-        std::sort(lampenKandidaten.begin(), lampenKandidaten.end(), [](const LampenKandidat& a, const LampenKandidat& b) {
+    // Blackout Layer 3: upload the 6 closest / most visible enemy & teammate spotlights into the shader.
+    if (!lightCandidates.empty()) {
+        std::sort(lightCandidates.begin(), lightCandidates.end(), [](const LightCandidate& a, const LightCandidate& b) {
             return a.score < b.score;
         });
-        const int n = std::min(static_cast<int>(lampenKandidaten.size()), MAX_GEGNER_LAMPEN);
-        bild.effekte.gegnerLampenAnzahl = n;
+        const int n = std::min(static_cast<int>(lightCandidates.size()), MAX_ENEMY_LIGHTS);
+        frame.effects.enemyLightCount = n;
         for (int i = 0; i < n; ++i) {
-            bild.effekte.gegnerLampen[i] = lampenKandidaten[static_cast<std::size_t>(i)].lampe;
+            frame.effects.enemyLights[i] = lightCandidates[static_cast<std::size_t>(i)].light;
         }
     }
 
-    // --- Leuchtspuren: ein kurzes, helles Stück, das die Schussbahn entlangfliegt ---
-    for (const Leuchtspur& spur : z.spuren) {
-        const Vec3 d = spur.nach - spur.von;
-        const float l = laenge(d);
+    // --- Tracers: a short, bright segment flying along the shot path ---
+    for (const Tracer& tr : s.tracers) {
+        const Vec3 d = tr.to - tr.from;
+        const float l = length(d);
         if (l < 1.0f) continue;
-        const Vec3 richtung = d * (1.0f / l);
-        const float anfang = std::clamp(spur.alter * 520.0f + (spur.vomSpieler ? 2.5f : 0.0f), 0.0f, l);
-        const float ende = std::clamp(anfang + 34.0f, 0.0f, l);
-        if (ende - anfang < 0.4f) continue;
-        strich(bild.welt, spur.von + richtung * anfang, spur.von + richtung * ende, spur.vomSpieler ? 0.018f : 0.035f,
-               spur.vomSpieler ? 0xFFE7A8 : 0xFF8A4A);
+        const Vec3 dir = d * (1.0f / l);
+        const float start = std::clamp(tr.age * 520.0f + (tr.fromPlayer ? 2.5f : 0.0f), 0.0f, l);
+        const float end = std::clamp(start + 34.0f, 0.0f, l);
+        if (end - start < 0.4f) continue;
+        beam(frame.world, tr.from + dir * start, tr.from + dir * end, tr.fromPlayer ? 0.018f : 0.035f,
+             tr.fromPlayer ? 0xFFE7A8 : 0xFF8A4A);
     }
 
-    // --- Granaten und Armbrust-Bolzen im Flug -------------------------------------
-    for (const Granate& granate : z.granaten) {
-        if (granate.art == GRANATE_BOLZEN) {
-            if (granate.alter < 0.02f && !granate.liegt) continue;
-            const Vec3 richtung = laenge(granate.tempo) > 0.1f ? normiert(granate.tempo) : Vec3{0.0f, 0.0f, 1.0f};
-            const float gierB = std::atan2(richtung.x, richtung.z);
-            const float neigB = -std::asin(std::clamp(richtung.y, -1.0f, 1.0f));
-            const Mat4 bm = verschiebung(granate.ort) * drehungY(gierB) * drehungX(neigB);
-            // Dunkler Carbon-Schaft + grüne Befiederung + farbige Bolzenspitze
-            bild.welt.push_back(macheInstanz(bm * drehungX(0.5f * PI) * skalierung({0.014f, 0.44f, 0.014f}), 0x1E2024,
-                                             InstanzArt::Normal, Form::Zylinder));
-            bild.welt.push_back(macheInstanz(bm * verschiebung({0.0f, 0.0f, -0.17f}) * skalierung({0.044f, 0.005f, 0.08f}),
-                                             0x4CD45A, InstanzArt::Normal, Form::Fase));
-            bild.welt.push_back(macheInstanz(bm * verschiebung({0.0f, 0.0f, -0.17f}) * skalierung({0.005f, 0.044f, 0.08f}),
-                                             0x4CD45A, InstanzArt::Normal, Form::Fase));
-            const ProjektilWirkung wirkung = static_cast<ProjektilWirkung>(granate.bolzenWirkung);
-            const bool spreng = wirkung == ProjektilWirkung::Sprengbolzen;
-            const bool blend = wirkung == ProjektilWirkung::Blendbolzen;
-            const bool rauch = wirkung == ProjektilWirkung::Rauchbolzen;
-            const unsigned int kopfFarbe = spreng ? 0xFF5820 : (blend ? 0xF0F4FA : (rauch ? 0x9AA4B0 : 0xB8C0C8));
-            const InstanzArt kopfArt = spreng ? InstanzArt::Leuchtend : InstanzArt::Normal;
-            bild.welt.push_back(macheInstanz(bm * verschiebung({0.0f, 0.0f, 0.22f}) * skalierung({0.028f, 0.028f, 0.065f}),
-                                             kopfFarbe, kopfArt, Form::Fase));
-            if (!granate.liegt) {
-                strich(bild.welt, granate.ort - richtung * 0.20f, granate.ort - richtung * 1.1f, 0.012f,
-                       spreng ? 0xFF8C42 : 0xD8E2EC);
+    // --- Grenades and crossbow bolts in flight -------------------------------------
+    for (const Grenade& grenade : s.grenades) {
+        if (grenade.kind == GRENADE_BOLT) {
+            if (grenade.age < 0.02f && !grenade.resting) continue;
+            const Vec3 dir = length(grenade.vel) > 0.1f ? normalized(grenade.vel) : Vec3{0.0f, 0.0f, 1.0f};
+            const float yawB = std::atan2(dir.x, dir.z);
+            const float pitchB = -std::asin(std::clamp(dir.y, -1.0f, 1.0f));
+            const Mat4 bm = translation(grenade.pos) * rotationY(yawB) * rotationX(pitchB);
+            // Dark carbon shaft + green fletching + colored bolt tip
+            frame.world.push_back(makeInstance(bm * rotationX(0.5f * PI) * scaling({0.014f, 0.44f, 0.014f}), 0x1E2024,
+                                               InstanceKind::Normal, Shape::Cylinder));
+            frame.world.push_back(makeInstance(bm * translation({0.0f, 0.0f, -0.17f}) * scaling({0.044f, 0.005f, 0.08f}),
+                                               0x4CD45A, InstanceKind::Normal, Shape::Bevel));
+            frame.world.push_back(makeInstance(bm * translation({0.0f, 0.0f, -0.17f}) * scaling({0.005f, 0.044f, 0.08f}),
+                                               0x4CD45A, InstanceKind::Normal, Shape::Bevel));
+            const ProjectileEffect effect = static_cast<ProjectileEffect>(grenade.boltEffect);
+            const bool explosive = effect == ProjectileEffect::ExplosiveBolt;
+            const bool flash = effect == ProjectileEffect::FlashBolt;
+            const bool smoke = effect == ProjectileEffect::SmokeBolt;
+            const unsigned int headColor = explosive ? 0xFF5820 : (flash ? 0xF0F4FA : (smoke ? 0x9AA4B0 : 0xB8C0C8));
+            const InstanceKind headKind = explosive ? InstanceKind::Emissive : InstanceKind::Normal;
+            frame.world.push_back(makeInstance(bm * translation({0.0f, 0.0f, 0.22f}) * scaling({0.028f, 0.028f, 0.065f}),
+                                               headColor, headKind, Shape::Bevel));
+            if (!grenade.resting) {
+                beam(frame.world, grenade.pos - dir * 0.20f, grenade.pos - dir * 1.1f, 0.012f,
+                     explosive ? 0xFF8C42 : 0xD8E2EC);
             }
             continue;
         }
-        if (granate.art == GRANATE_RAKETE || granate.art == GRANATE_MOLOTOV || granate.art == GRANATE_C4 ||
-            granate.art == GRANATE_EMP || granate.art == GRANATE_SHURIKEN) {
+        if (grenade.kind == GRENADE_ROCKET || grenade.kind == GRENADE_MOLOTOV || grenade.kind == GRENADE_C4 ||
+            grenade.kind == GRENADE_EMP || grenade.kind == GRENADE_SHURIKEN) {
             continue;
         }
-        if (granate.art != GRANATE_WERFER) {
-            // Handgranate (M5b): Rauch/Blend als runde Dosen, Splittergranate abgefast mit Zünderkopf und Bügel.
-            const float hoch = granate.art == GRANATE_RAUCH ? 0.13f : (granate.art == GRANATE_BLEND ? 0.11f : 0.09f);
-            const Form form = (granate.art == GRANATE_RAUCH || granate.art == GRANATE_BLEND) ? Form::Zylinder : Form::Fase;
-            const Mat4 gm = verschiebung(granate.ort + Vec3{0.0f, 0.5f * hoch - 0.04f, 0.0f}) * drehungY(granate.drehung) *
-                            drehungX(granate.liegt ? 1.5708f : granate.drehung * 1.3f);
-            bild.welt.push_back(macheInstanz(gm * skalierung({0.065f, hoch, 0.065f}), farbeGranate(granate.art),
-                                             InstanzArt::Normal, form));
-            bild.welt.push_back(macheInstanz(gm * verschiebung({0.0f, 0.5f * hoch + 0.014f, 0.0f}) *
-                                                 skalierung({0.026f, 0.026f, 0.026f}),
-                                             0x8C9298, InstanzArt::Normal, Form::Zylinder));
+        if (grenade.kind != GRENADE_LAUNCHER) {
+            // Hand grenade (M5b): smoke/flash as round canisters, frag beveled with fuze head and lever.
+            const float tall = grenade.kind == GRENADE_SMOKE ? 0.13f : (grenade.kind == GRENADE_FLASH ? 0.11f : 0.09f);
+            const Shape shape = (grenade.kind == GRENADE_SMOKE || grenade.kind == GRENADE_FLASH) ? Shape::Cylinder : Shape::Bevel;
+            const Mat4 gm = translation(grenade.pos + Vec3{0.0f, 0.5f * tall - 0.04f, 0.0f}) * rotationY(grenade.spin) *
+                            rotationX(grenade.resting ? 1.5708f : grenade.spin * 1.3f);
+            frame.world.push_back(makeInstance(gm * scaling({0.065f, tall, 0.065f}), grenadeColor(grenade.kind),
+                                               InstanceKind::Normal, shape));
+            frame.world.push_back(makeInstance(gm * translation({0.0f, 0.5f * tall + 0.014f, 0.0f}) *
+                                                   scaling({0.026f, 0.026f, 0.026f}),
+                                               0x8C9298, InstanceKind::Normal, Shape::Cylinder));
             continue;
         }
-        // Noch im Rohr (nur die eigene Granate: Bei der eines Grenadiers gibt es kein Rohr vor der Kamera, und im
-        // Koop steht das Alter nicht im Snapshot – sie wäre dort sonst nie zu sehen).
-        if (granate.alter < 0.03f && !granate.vomGegner) continue;
-        bild.welt.push_back(macheInstanz(verschiebung(granate.ort) * drehungX(granate.alter * 9.0f) *
-                                             skalierung({0.068f, 0.12f, 0.068f}),
-                                         0x3A422E, InstanzArt::Normal, Form::Zylinder));
-        const Vec3 zurueck = normiert(granate.tempo) * -1.0f;
-        if (granate.vomGegner) {
-            // Granate eines Grenadiers (24.11.2026): längere, dickere Rauchspur und ein roter Leuchtpunkt,
-            // damit man sie kommen sieht.
-            strich(bild.welt, granate.ort + zurueck * 0.1f, granate.ort + zurueck * 3.4f, 0.055f, 0xD8D4C8);
-            bild.welt.push_back(macheInstanz(verschiebung(granate.ort) * skalierung({0.11f, 0.11f, 0.11f}), 0xFF5030,
-                                             InstanzArt::Leuchtend));
+        // Still in the tube (only own grenade: a grenadier has no tube in front of the camera, and in
+        // co-op the age is not in the snapshot -- it would never be seen otherwise).
+        if (grenade.age < 0.03f && !grenade.fromEnemy) continue;
+        frame.world.push_back(makeInstance(translation(grenade.pos) * rotationX(grenade.age * 9.0f) *
+                                               scaling({0.068f, 0.12f, 0.068f}),
+                                           0x3A422E, InstanceKind::Normal, Shape::Cylinder));
+        const Vec3 back = normalized(grenade.vel) * -1.0f;
+        if (grenade.fromEnemy) {
+            // Grenadier grenade (24.11.2026): longer, thicker smoke trail and a red glowing dot
+            // so you can see it coming.
+            beam(frame.world, grenade.pos + back * 0.1f, grenade.pos + back * 3.4f, 0.055f, 0xD8D4C8);
+            frame.world.push_back(makeInstance(translation(grenade.pos) * scaling({0.11f, 0.11f, 0.11f}), 0xFF5030,
+                                               InstanceKind::Emissive));
         } else {
-            strich(bild.welt, granate.ort + zurueck * 0.1f, granate.ort + zurueck * 1.6f, 0.03f, 0xC9C9C0); // Rauchfahne
+            beam(frame.world, grenade.pos + back * 0.1f, grenade.pos + back * 1.6f, 0.03f, 0xC9C9C0); // smoke trail
         }
     }
-    // Explosionen: Feuerball, Rauch und Trümmer kommen seit M5a Schritt 5 aus den Effekten (Ereignis Explosion).
+    // Explosions: fireball, smoke, and debris come from Effects since M5a Step 5 (Explosion event).
 
-    // --- Rote Fässer (M3, in M5b als echte runde Zylinder mit Warnband) ---------------
-    for (const Fass& fass : z.faesser) {
-        if (!fass.steht) continue;
-        const Mat4 mitte = verschiebung(fass.ort + Vec3{0.0f, 0.5f * FASS_HOEHE, 0.0f});
-        const float d = 2.0f * FASS_RADIUS;
-        bild.welt.push_back(macheInstanz(mitte * skalierung({d, FASS_HOEHE, d}), 0xB8322A, InstanzArt::Rost, Form::Zylinder));
-        // Verstärkungsringe oben, Mitte und unten
-        for (float ring : {-0.46f * FASS_HOEHE, -0.18f, 0.18f, 0.46f * FASS_HOEHE}) {
-            bild.welt.push_back(macheInstanz(mitte * verschiebung({0.0f, ring, 0.0f}) *
-                                                 skalierung({d + 0.032f, 0.042f, d + 0.032f}),
-                                             0x681B16, InstanzArt::Rost, Form::Zylinder));
+    // --- Red barrels (M3, in M5b as true round cylinders with warning band) ---------------
+    for (const Barrel& barrel : s.barrels) {
+        if (!barrel.standing) continue;
+        const Mat4 center = translation(barrel.pos + Vec3{0.0f, 0.5f * BARREL_HEIGHT, 0.0f});
+        const float d = 2.0f * BARREL_RADIUS;
+        frame.world.push_back(makeInstance(center * scaling({d, BARREL_HEIGHT, d}), 0xB8322A, InstanceKind::Rust, Shape::Cylinder));
+        // Reinforcement ribs top, middle, and bottom
+        for (float ring : {-0.46f * BARREL_HEIGHT, -0.18f, 0.18f, 0.46f * BARREL_HEIGHT}) {
+            frame.world.push_back(makeInstance(center * translation({0.0f, ring, 0.0f}) *
+                                                   scaling({d + 0.032f, 0.042f, d + 0.032f}),
+                                               0x681B16, InstanceKind::Rust, Shape::Cylinder));
         }
-        // Gelbes Gefahrgut-Warnband in der Mitte
-        bild.welt.push_back(macheInstanz(mitte * skalierung({d + 0.014f, 0.14f, d + 0.014f}), 0xE2AE28, InstanzArt::Normal,
-                                         Form::Zylinder));
-        // Deckel-Spund
-        bild.welt.push_back(macheInstanz(mitte * verschiebung({0.10f, 0.5f * FASS_HOEHE + 0.015f, 0.05f}) *
-                                             skalierung({0.07f, 0.03f, 0.07f}),
-                                         0x3A3D40, InstanzArt::Gitterrost, Form::Zylinder));
+        // Yellow hazmat warning band in the middle
+        frame.world.push_back(makeInstance(center * scaling({d + 0.014f, 0.14f, d + 0.014f}), 0xE2AE28, InstanceKind::Normal,
+                                           Shape::Cylinder));
+        // Lid bung
+        frame.world.push_back(makeInstance(center * translation({0.10f, 0.5f * BARREL_HEIGHT + 0.015f, 0.05f}) *
+                                               scaling({0.07f, 0.03f, 0.07f}),
+                                           0x3A3D40, InstanceKind::Grate, Shape::Cylinder));
     }
 
-    // --- Beute: schönere Platten und Magazine am Boden, weiter gut erkennbar (M3/M5b) ---
-    // Seltene Buff- & Leihwaffen-Drops zeichnet scene_events.cpp (verhindert schwebendes Magazin im Gold-Koffer!).
-    for (const Beute& beute : z.beute) {
-        if (beute.art != BEUTE_PLATTE && beute.art != BEUTE_MAGAZIN) continue;
-        const float wippen = 0.04f * std::sin(beute.alter * 3.0f);
-        const Mat4 ort = verschiebung(beute.ort + Vec3{0.0f, 0.14f + wippen, 0.0f}) * drehungY(beute.alter * 1.6f);
-        if (beute.art == BEUTE_PLATTE) {
-            // Ballistische Schutzplatte mit abgefasten Kanten, Keramik-Kern und blauem Trageband.
-            const Mat4 p = ort * drehungX(0.32f);
-            bild.welt.push_back(macheInstanz(p * skalierung({0.30f, 0.36f, 0.048f}), 0x262E38, InstanzArt::Normal, Form::Fase));
-            bild.welt.push_back(macheInstanz(p * verschiebung({0.0f, 0.0f, 0.018f}) * skalierung({0.22f, 0.26f, 0.024f}),
-                                             0x3A4758, InstanzArt::Gitterrost, Form::Fase));
-            bild.welt.push_back(macheInstanz(p * verschiebung({0.0f, 0.13f, 0.0f}) * skalierung({0.20f, 0.035f, 0.056f}),
-                                             0x4B9CD3, InstanzArt::Normal, Form::Fase));
-        } else if (beute.art == BEUTE_MAGAZIN) {
-            // Gebogenes Magazin mit Stahlboden und zwei sichtbaren Messingpatronen oben.
-            const Mat4 m = ort * drehungX(0.18f);
-            bild.welt.push_back(macheInstanz(m * skalierung({0.075f, 0.21f, 0.115f}), 0x24272C, InstanzArt::Normal, Form::Fase));
-            bild.welt.push_back(macheInstanz(m * verschiebung({0.0f, -0.105f, 0.0f}) * skalierung({0.088f, 0.022f, 0.128f}),
-                                             0x444950, InstanzArt::Gitterrost, Form::Fase));
+    // --- LootDrop: nicer plates and magazines on the ground, still clearly recognizable (M3/M5b) ---
+    // Rare buff & loaner weapon drops are drawn by scene_events.cpp (prevents floating magazine inside gold case!).
+    for (const LootDrop& loot : s.loot) {
+        if (loot.kind != LOOT_PLATE && loot.kind != LOOT_MAG) continue;
+        const float bob = 0.04f * std::sin(loot.age * 3.0f);
+        const Mat4 pos = translation(loot.pos + Vec3{0.0f, 0.14f + bob, 0.0f}) * rotationY(loot.age * 1.6f);
+        if (loot.kind == LOOT_PLATE) {
+            // Ballistic armor plate with beveled edges, ceramic core, and blue carry strap.
+            const Mat4 pM = pos * rotationX(0.32f);
+            frame.world.push_back(makeInstance(pM * scaling({0.30f, 0.36f, 0.048f}), 0x262E38, InstanceKind::Normal, Shape::Bevel));
+            frame.world.push_back(makeInstance(pM * translation({0.0f, 0.0f, 0.018f}) * scaling({0.22f, 0.26f, 0.024f}),
+                                               0x3A4758, InstanceKind::Grate, Shape::Bevel));
+            frame.world.push_back(makeInstance(pM * translation({0.0f, 0.13f, 0.0f}) * scaling({0.20f, 0.035f, 0.056f}),
+                                               0x4B9CD3, InstanceKind::Normal, Shape::Bevel));
+        } else if (loot.kind == LOOT_MAG) {
+            // Curved magazine with steel baseplate and two visible brass cartridges on top.
+            const Mat4 mM = pos * rotationX(0.18f);
+            frame.world.push_back(makeInstance(mM * scaling({0.075f, 0.21f, 0.115f}), 0x24272C, InstanceKind::Normal, Shape::Bevel));
+            frame.world.push_back(makeInstance(mM * translation({0.0f, -0.105f, 0.0f}) * scaling({0.088f, 0.022f, 0.128f}),
+                                               0x444950, InstanceKind::Grate, Shape::Bevel));
             for (float zOff : {-0.022f, 0.022f}) {
-                bild.welt.push_back(macheInstanz(m * verschiebung({0.0f, 0.112f, zOff}) * drehungX(0.5f * PI) *
-                                                     skalierung({0.026f, 0.095f, 0.026f}),
-                                                 0xD8B048, InstanzArt::Gold, Form::Zylinder));
+                frame.world.push_back(makeInstance(mM * translation({0.0f, 0.112f, zOff}) * rotationX(0.5f * PI) *
+                                                       scaling({0.026f, 0.095f, 0.026f}),
+                                                   0xD8B048, InstanceKind::Gold, Shape::Cylinder));
             }
         }
-        vfxOhneSchatten.push_back(
-            macheInstanz(verschiebung(beute.ort + Vec3{0.0f, 0.46f + wippen, 0.0f}) * drehungY(beute.alter * 3.0f) *
-                             drehungZ(0.7854f) * skalierung({0.068f, 0.068f, 0.068f}),
-                         beute.art == BEUTE_PLATTE ? 0x6FD0FF : 0xF2C94C, InstanzArt::Leuchtend, Form::Fase));
+        vfxNoShadow.push_back(
+            makeInstance(translation(loot.pos + Vec3{0.0f, 0.46f + bob, 0.0f}) * rotationY(loot.age * 3.0f) *
+                             rotationZ(0.7854f) * scaling({0.068f, 0.068f, 0.068f}),
+                         loot.kind == LOOT_PLATE ? 0x6FD0FF : 0xF2C94C, InstanceKind::Emissive, Shape::Bevel));
     }
 
-    // --- Weggeschossene Helme (M3/M5b: abgefaster Helm mit Visierrand) ------------------
-    for (const FliegenderHelm& helm : z.helme) {
-        const Mat4 hm = verschiebung(helm.ort) * drehungX(helm.drehung) * drehungY(0.7f * helm.drehung);
-        bild.welt.push_back(macheInstanz(hm * skalierung({0.26f, 0.14f, 0.27f}), 0x1A1D22, InstanzArt::Normal, Form::Fase));
-        bild.welt.push_back(macheInstanz(hm * verschiebung({0.0f, -0.05f, 0.11f}) * skalierung({0.22f, 0.05f, 0.06f}), 0x10151B,
-                                         InstanzArt::Glas, Form::Fase));
+    // --- Shot-off helmets (M3/M5b: beveled helmet with visor rim) ------------------
+    for (const FlyingHelmet& helmet : s.helmets) {
+        const Mat4 hm = translation(helmet.pos) * rotationX(helmet.rot) * rotationY(0.7f * helmet.rot);
+        frame.world.push_back(makeInstance(hm * scaling({0.26f, 0.14f, 0.27f}), 0x1A1D22, InstanceKind::Normal, Shape::Bevel));
+        frame.world.push_back(makeInstance(hm * translation({0.0f, -0.05f, 0.11f}) * scaling({0.22f, 0.05f, 0.06f}), 0x10151B,
+                                           InstanceKind::Glass, Shape::Bevel));
     }
 
-    // --- Rauchwolken (M5a, Schritt 5): eine weiche, dichte Wolke statt grauer Ballen ------
-    // Der Kern ist genau die Kugel, mit der der Spielkern prüft, ob Gegner hindurchsehen (Rauchwolke::sichtMitte,
-    // sichtRadius): Ein Sehstrahl, der sie auch nur streift, ist fast ganz verdeckt. Außen herum liegen weiche
-    // Bäusche, die den Rand wolkig machen. Das Wärmebild sieht weiter hindurch (M3).
-    if (!bild.effekte.waermebild && werte) {
-        for (const Rauchwolke& wolke : z.rauch) {
-            const float aufbau = werte->rauch.aufbau;
-            const float rs = wolke.sichtRadius(aufbau);
+    // --- Smoke clouds (M5a, Step 5): a soft, dense cloud instead of gray spheres ------
+    // The core is the exact sphere the game core uses to check whether enemies can see through (SmokeCloud::viewCenter,
+    // viewRadius): a sight ray that even grazes it is almost completely occluded. Around it are soft
+    // puffs that make the edge billowy. Thermal optics see farther through it (M3).
+    if (!frame.effects.thermal && values) {
+        for (const SmokeCloud& cloud : s.smoke) {
+            const float buildup = values->smoke.buildup;
+            const float rs = cloud.sightRadius(buildup);
             if (rs < 0.05f) continue;
-            std::uint32_t saat = 0;
-            std::memcpy(&saat, &wolke.ort.x, sizeof saat);
-            std::uint32_t saat2 = 0;
-            std::memcpy(&saat2, &wolke.ort.z, sizeof saat2);
-            saat = saat * 31u + saat2;
-            const Vec3 mitte = wolke.sichtMitte(aufbau);
-            // In der letzten halben Sekunde wird die Wolke dünner, statt auf einen Schlag zu verschwinden.
-            const float bleibt = std::clamp((wolke.dauer - wolke.alter) / 0.5f, 0.0f, 1.0f);
-            const float versatz = 0.013f * static_cast<float>(saat & 1023u) + 0.07f * wolke.alter;
+            std::uint32_t seed = 0;
+            std::memcpy(&seed, &cloud.pos.x, sizeof seed);
+            std::uint32_t seed2 = 0;
+            std::memcpy(&seed2, &cloud.pos.z, sizeof seed2);
+            seed = seed * 31u + seed2;
+            const Vec3 center = cloud.sightCenter(buildup);
+            // In the last half second the cloud thins out instead of vanishing abruptly.
+            const float remain = std::clamp((cloud.duration - cloud.age) / 0.5f, 0.0f, 1.0f);
+            const float offset = 0.013f * static_cast<float>(seed & 1023u) + 0.07f * cloud.age;
 
-            // Kern: Kugel mit dem Radius RAND mal dem Sichtradius. Bis zum Sichtradius (der Kugel des Spielkerns)
-            // ist sie voll dicht, im Rand dahinter läuft sie weich aus. Dichte so, dass schon der kürzeste Weg
-            // durch den Rand (genau von außen zur Mitte hin) zu etwa 96 % verdeckt: Wer für die Gegner im Rauch
-            // steht, ist auch für dich kaum zu sehen. (Strecke durch den Rand, gewichtet wie im Shader:
-            // R ((1 - k) - (1 - k³)/3) / (1 - k²) mit k = 1/RAND; 0,87 = schwächste Stelle des Rauschens.)
-            constexpr float RAND = 1.15f;
-            constexpr float KERN_RAUSCHEN = 0.45f;
-            constexpr float K = 1.0f / RAND;
-            const float rk = RAND * rs;
-            const float randStrecke = rk * ((1.0f - K) - (1.0f - K * K * K) / 3.0f) / (1.0f - K * K);
-            const float dichte = 3.3f / (randStrecke * (1.0f - 0.88f * KERN_RAUSCHEN)) * bleibt;
-            float grau[3];
-            linearAus(0xB9BDBF, grau);
-            bild.weich.push_back(macheWeich(verschiebung(mitte) * skalierung({2.0f * rk, 2.0f * rk, 2.0f * rk}), grau, dichte,
-                                            0.0f, 0.0f, KERN_RAUSCHEN, versatz, K));
+            // Core: sphere with radius EDGE * viewRadius. Up to viewRadius (the game core's sphere)
+            // it is fully dense; in the edge beyond, it fades smoothly.
+            constexpr float EDGE = 1.15f;
+            constexpr float CORE_NOISE = 0.45f;
+            constexpr float K = 1.0f / EDGE;
+            const float rk = EDGE * rs;
+            const float edgeDist = rk * ((1.0f - K) - (1.0f - K * K * K) / 3.0f) / (1.0f - K * K);
+            const float density = 3.3f / (edgeDist * (1.0f - 0.88f * CORE_NOISE)) * remain;
+            float gray[3];
+            linearFrom(0xB9BDBF, gray);
+            frame.soft.push_back(makeSoftParticle(translation(center) * scaling({2.0f * rk, 2.0f * rk, 2.0f * rk}), gray, density,
+                                          0.0f, 0.0f, CORE_NOISE, offset, K));
 
-            // Bäusche am Rand: drehen sich langsam, liegen eher oben (unten schneidet sie der Boden ab).
+            // Puffs on the edge: rotate slowly, sit mostly higher up (the ground clips the bottom).
             for (int k = 0; k < 22; ++k) {
-                const std::uint32_t h = saat + static_cast<std::uint32_t>(k) * 2654435761u;
-                const float winkel = 6.2832f * haschZahl(h) + 0.04f * wolke.alter;
-                const float steil = -0.30f + 1.20f * haschZahl(h + 1u);
-                const float flach = std::sqrt(std::max(1.0f - std::min(steil * steil, 1.0f), 0.0f));
-                const float weit = rs * (0.82f + 0.26f * haschZahl(h + 2u));
-                const Vec3 ort = mitte + Vec3{std::cos(winkel) * flach, steil, std::sin(winkel) * flach} * weit;
-                const float rb = rs * (0.30f + 0.20f * haschZahl(h + 3u)) * (1.0f + 0.05f * std::sin(wolke.alter * 0.5f + k));
-                float farbe[3];
-                linearAus((k & 1) ? 0xB1B5B8 : 0xC4C8CA, farbe);
-                bild.weich.push_back(macheWeich(verschiebung(ort) * drehungY(1.7f * static_cast<float>(k)) *
-                                                    skalierung({2.0f * rb, 1.7f * rb, 2.0f * rb}),
-                                                farbe, 1.7f / ((4.0f / 3.0f) * 0.85f * rb) * bleibt, 0.0f, 0.0f, 0.9f,
-                                                versatz + 3.7f * static_cast<float>(k)));
+                const std::uint32_t h = seed + static_cast<std::uint32_t>(k) * 2654435761u;
+                const float angle = 6.2832f * hashFloat(h) + 0.04f * cloud.age;
+                const float steep = -0.30f + 1.20f * hashFloat(h + 1u);
+                const float flat = std::sqrt(std::max(1.0f - std::min(steep * steep, 1.0f), 0.0f));
+                const float dist = rs * (0.82f + 0.26f * hashFloat(h + 2u));
+                const Vec3 pos = center + Vec3{std::cos(angle) * flat, steep, std::sin(angle) * flat} * dist;
+                const float rb = rs * (0.30f + 0.20f * hashFloat(h + 3u)) * (1.0f + 0.05f * std::sin(cloud.age * 0.5f + k));
+                float color[3];
+                linearFrom((k & 1) ? 0xB1B5B8 : 0xC4C8CA, color);
+                frame.soft.push_back(makeSoftParticle(translation(pos) * rotationY(1.7f * static_cast<float>(k)) *
+                                                  scaling({2.0f * rb, 1.7f * rb, 2.0f * rb}),
+                                              color, 1.7f / ((4.0f / 3.0f) * 0.85f * rb) * remain, 0.0f, 0.0f, 0.9f,
+                                              offset + 3.7f * static_cast<float>(k)));
             }
         }
     }
 
-    // --- Mega-Update (v9) + Boss-Offensive Phase 1 & 2 (Kommandant VEX): modulare Szenen-Erweiterungen ---
+    // --- Mega-Update (v9) + Boss Offensive Phase 1 & 2 (Commander VEX): modular scene extensions ---
     {
-        const int verdeckterMitspieler =
-            (s.ausgeblutet && live.zuschauerFirstPerson && zuschauerZiel) ? zuschauerZiel->platz : -1;
-        ergaenzeSzeneAusruestung(welt, z, k, spielzeitSzene, bild, vfxOhneSchatten, live.zuschauerFirstPerson);
-        ergaenzeSzeneBosse(welt, z, k, spielzeitSzene, bild, vfxOhneSchatten);
-        ergaenzeSzeneVex(welt, z, k, spielzeitSzene, bild, vfxOhneSchatten);
-        ergaenzeSzeneEvents(welt, z, k, spielzeitSzene, bild, vfxOhneSchatten);
-        ergaenzeSzeneKoop(welt, z, k, spielzeitSzene, bild, vfxOhneSchatten, verdeckterMitspieler);
-        // Grundgerüst 29.11.2026: neue Feld-Ausrüstungen & Killserien (Verteiler in scene_field_ks.cpp)
-        ergaenzeSzeneFeldKs(welt, z, k, spielzeitSzene, bild, vfxOhneSchatten);
+        const int hiddenTeammate =
+            (p.bledOut && live.spectatorFirstPerson && spectatorTarget) ? spectatorTarget->slot : -1;
+        appendSceneEquipment(world, s, c, sceneGameTime, frame, vfxNoShadow, live.spectatorFirstPerson);
+        appendSceneBosses(world, s, c, sceneGameTime, frame, vfxNoShadow);
+        appendSceneVex(world, s, c, sceneGameTime, frame, vfxNoShadow);
+        appendSceneEvents(world, s, c, sceneGameTime, frame, vfxNoShadow);
+        appendSceneCoop(world, s, c, sceneGameTime, frame, vfxNoShadow, hiddenTeammate);
+        // Foundation 29.11.2026: new field equipment & killstreaks (dispatcher in scene_field_ks.cpp)
+        appendSceneFieldKs(world, s, c, sceneGameTime, frame, vfxNoShadow);
     }
 
-    // --- Kulisse am Horizont (M5b, Schritt 8): am Ende der Welt-Liste, ohne Schattenwurf ---
-    if (!kulisseOhneSchatten.empty()) {
-        bild.welt.insert(bild.welt.end(), kulisseOhneSchatten.begin(), kulisseOhneSchatten.end());
-        bild.effekte.ohneSchatten += static_cast<int>(kulisseOhneSchatten.size());
+    // --- Horizon backdrop (M5b, Step 8): at end of world list, no shadow ---
+    if (!backdropNoShadow.empty()) {
+        frame.world.insert(frame.world.end(), backdropNoShadow.begin(), backdropNoShadow.end());
+        frame.effects.shadowlessCount += static_cast<int>(backdropNoShadow.size());
     }
-    // --- Leuchtende VFX-Strahlen, Lampen-Linsen, Pings & Mörserringe: ohne Schattenwurf ---
-    if (!vfxOhneSchatten.empty()) {
-        bild.welt.insert(bild.welt.end(), vfxOhneSchatten.begin(), vfxOhneSchatten.end());
-        bild.effekte.ohneSchatten += static_cast<int>(vfxOhneSchatten.size());
+    // --- Glowing VFX beams, flashlight lenses, pings & mortar rings: no shadow ---
+    if (!vfxNoShadow.empty()) {
+        frame.world.insert(frame.world.end(), vfxNoShadow.begin(), vfxNoShadow.end());
+        frame.effects.shadowlessCount += static_cast<int>(vfxNoShadow.size());
     }
-    // --- Laser der Koop-Mitspieler & des Juggernauts: ebenfalls ohne Schattenwurf ans Ende ---
-    if (!mitspielerLaser.empty()) {
-        bild.welt.insert(bild.welt.end(), mitspielerLaser.begin(), mitspielerLaser.end());
-        bild.effekte.ohneSchatten += static_cast<int>(mitspielerLaser.size());
+    // --- Lasers of co-op teammates & Juggernaut: also at end without shadow ---
+    if (!teammateLasers.empty()) {
+        frame.world.insert(frame.world.end(), teammateLasers.begin(), teammateLasers.end());
+        frame.effects.shadowlessCount += static_cast<int>(teammateLasers.size());
     }
     if (!juggernautLaser.empty()) {
-        bild.welt.insert(bild.welt.end(), juggernautLaser.begin(), juggernautLaser.end());
-        bild.effekte.ohneSchatten += static_cast<int>(juggernautLaser.size());
+        frame.world.insert(frame.world.end(), juggernautLaser.begin(), juggernautLaser.end());
+        frame.effects.shadowlessCount += static_cast<int>(juggernautLaser.size());
     }
 
-    // --- Waffe / Mörser-Zielgerät / Kampfmesser in der Hand + Laserstrahl ---
-    // Laserpunkt und Strahl kommen ganz ans Ende der Welt-Quader: Sie werfen keinen Schatten.
-    const double zielZeit = live.zeitBild >= 0.0 ? live.zeitBild : static_cast<double>(zustand.takt) / 60.0;
-    auto zeichneErstePersonAnsicht = [&](const SpielZustand& zSicht, const SpielZustand& zWelt, const WaffenWerte* wWerte,
-                                         const Bau* wBau, float sichtOptikBild) {
-        const SpielerZustand& zs = zSicht.spieler;
-        const WaffenZustand& zw = zSicht.waffe;
-        const WaffenKlasse wKl = wWerte ? wWerte->klasse : static_cast<WaffenKlasse>(std::clamp(zw.klasse, 0, WAFFEN_ANZAHL - 1));
-        const bool bodenWaffe = zs.amBodenLiegt && istPistole(wKl);
-        const bool laserSichtbar = zw.laserAn && !zs.messerAusgeruestet && !zs.moerserZielt && !zs.tot &&
-                                   (!zs.amBodenLiegt || bodenWaffe);
-        if (!zs.tot && !zs.amBodenLiegt && zeichneErstePersonFeldKs(welt, zSicht, zWelt, k, zielZeit, bild)) {
-            // Grundgerüst 29.11.2026: Napalm-Zielgerät bzw. Minigun im Juggernaut-Anzug (Gruppen-Dateien)
-        } else if (!zs.tot && !zs.amBodenLiegt && zs.moerserZielt) {
-            const MoerserVorschau mv = berechneMoerserVorschau(welt, zWelt, k);
-            Vec3 quelle;
-            Vec3 richtungLokal{0.0f, 0.0f, 1.0f};
-            baueMoerserZielgeraet(zSicht, k, zielZeit, mv.dachBlockiert, mv.gueltig, bild.nah, &quelle, &richtungLokal);
+    // --- Weapon / mortar designator / combat knife in hand + laser beam ---
+    // Laser dot and beam go at the very end of the world boxes: they cast no shadow.
+    const double targetTime = live.visualTime >= 0.0 ? live.visualTime : static_cast<double>(state.tick) / 60.0;
+    auto drawFirstPersonView = [&](const GameState& sView, const GameState& sWorld, const WeaponValues* wValues,
+                                   const Build* wBuild, float viewOpticImage) {
+        const PlayerState& ps = sView.player;
+        const WeaponState& ws = sView.weapon;
+        const WeaponClass wCl = wValues ? wValues->weaponClass : static_cast<WeaponClass>(std::clamp(ws.weaponClass, 0, WEAPON_COUNT - 1));
+        const bool groundWeapon = ps.downed && isPistol(wCl);
+        const bool laserVisible = ws.laserOn && !ps.knifeEquipped && !ps.mortarAiming && !ps.dead &&
+                                  (!ps.downed || groundWeapon);
+        if (!ps.dead && !ps.downed && drawFirstPersonFieldKs(world, sView, sWorld, c, targetTime, frame)) {
+            // Foundation 29.11.2026: Napalm designator or Minigun in Juggernaut suit (group files)
+        } else if (!ps.dead && !ps.downed && ps.mortarAiming) {
+            const MortarPreview mp = computeMortarPreview(world, sWorld, c);
+            Vec3 source;
+            Vec3 localDir{0.0f, 0.0f, 1.0f};
+            buildMortarTargeter(sView, c, targetTime, mp.roofBlocked, mp.valid, frame.nearView, &source, &localDir);
 
-            const float strecken =
-                std::tan(gradZuBogen(k.sichtfeldGrad) * 0.5f) / std::tan(gradZuBogen(WAFFEN_SICHTFELD) * 0.5f);
-            const Mat4 kam = kameraLage(k);
-            const Vec3 lokal{quelle.x * strecken, quelle.y * strecken, quelle.z};
-            const Vec3 dirLokal = normiert({richtungLokal.x * strecken, richtungLokal.y * strecken, richtungLokal.z});
-            const Vec3 start = transformierePunkt(kam, lokal);
-            const Vec3 geraetDir = normiert(transformiereRichtung(kam, dirLokal));
-            const unsigned int strahlFarbe = mv.dachBlockiert ? 0xFFA622 : 0x2AFF68;
-            const std::size_t vorher = bild.welt.size();
-            if (mv.gueltig) {
-                const Vec3 strahlDir = normiert(mv.laserTreffer - start);
-                const unsigned int punktAussen = mv.dachBlockiert ? 0xFF9418 : 0x22FF60;
-                const unsigned int punktKern = mv.dachBlockiert ? 0xFFF0C8 : 0xDCFFE6;
-                fuegeLaserPunktHinzu(bild.welt, mv.laserTreffer, strahlDir, mv.entfernung, punktAussen, punktKern);
-                if (laenge(mv.laserTreffer - start) > 0.08f && skalar(mv.laserTreffer - start, strahlDir) > 0.04f) {
-                    strich(bild.welt, start, mv.laserTreffer, 0.0022f * strecken, strahlFarbe);
+            const float stretch =
+                std::tan(degToRad(c.fovDeg) * 0.5f) / std::tan(degToRad(WEAPON_FOV) * 0.5f);
+            const Mat4 cam = cameraTransform(c);
+            const Vec3 local{source.x * stretch, source.y * stretch, source.z};
+            const Vec3 dirLocal = normalized({localDir.x * stretch, localDir.y * stretch, localDir.z});
+            const Vec3 start = transformPoint(cam, local);
+            const Vec3 devDir = normalized(transformDirection(cam, dirLocal));
+            const unsigned int beamColor = mp.roofBlocked ? 0xFFA622 : 0x2AFF68;
+            const std::size_t before = frame.world.size();
+            if (mp.valid) {
+                const Vec3 rayDir = normalized(mp.laserHit - start);
+                const unsigned int dotOuter = mp.roofBlocked ? 0xFF9418 : 0x22FF60;
+                const unsigned int dotCore = mp.roofBlocked ? 0xFFF0C8 : 0xDCFFE6;
+                addLocalLaserDot(frame.world, mp.laserHit, rayDir, mp.distance, dotOuter, dotCore);
+                if (length(mp.laserHit - start) > 0.08f && dot(mp.laserHit - start, rayDir) > 0.04f) {
+                    beam(frame.world, start, mp.laserHit, 0.0022f * stretch, beamColor);
                 }
             } else {
-                const Vec3 ziel = k.auge + blickrichtung(k.gier, k.neigung) * 45.0f;
-                strich(bild.welt, start, ziel, 0.0016f * strecken, 0x24CC58);
-                (void)geraetDir;
+                const Vec3 target = c.eye + lookDirection(c.yaw, c.pitch) * 45.0f;
+                beam(frame.world, start, target, 0.0016f * stretch, 0x24CC58);
+                (void)devDir;
             }
-            bild.effekte.ohneSchatten += static_cast<int>(bild.welt.size() - vorher);
-        } else if (!zs.tot && !zs.amBodenLiegt && zs.messerAusgeruestet) {
-            baueMesserAnsicht(zSicht, k, bild.nah);
-        } else if (!zs.tot && (!zs.amBodenLiegt || bodenWaffe) && sichtOptikBild < 0.92f) {
-            Vec3 quelle;
-            Vec3 richtungLokal{0.0f, 0.0f, 1.0f};
-            const bool mitLaser = baueWaffe(werte, wWerte, wBau, zSicht, k, bild.nah, &quelle, &richtungLokal, bild.effekte);
-            if (bodenWaffe) passeWaffeAmBodenAn(zSicht, k, bild);
-            if (mitLaser && laserSichtbar) {
-                // Die Waffe hat ein eigenes, festes Sichtfeld, die Welt ein anderes. Damit der Strahl im
-                // Bild genau an der Seitenschiene beginnt und ohne Knick parallel zum Lauf weiterläuft,
-                // werden Startpunkt und Richtung gleichermaßen ins Sichtfeld der Welt umgerechnet.
-                const float strecken =
-                    std::tan(gradZuBogen(k.sichtfeldGrad) * 0.5f) / std::tan(gradZuBogen(WAFFEN_SICHTFELD) * 0.5f);
-                const Mat4 kam = kameraLage(k);
-                const Vec3 lokal{quelle.x * strecken, quelle.y * strecken, quelle.z};
-                const Vec3 dirLokal = normiert({richtungLokal.x * strecken, richtungLokal.y * strecken, richtungLokal.z});
-                const Vec3 start = transformierePunkt(kam, lokal);
-                const Vec3 laserDir = normiert(transformiereRichtung(kam, dirLokal));
-                // Falls der Spieler ganz dicht an einer Wand steht, verhindert der kurze Prüfstahl vom Auge,
-                // dass der Laser durch die Wand dahinter springt.
-                const Vec3 zumStart = start - k.auge;
-                const float startAbstand = laenge(zumStart);
-                const Vec3 strahlStart =
-                    (startAbstand > 0.02f &&
-                     laserReichweite(welt, zWelt, k.auge, zumStart * (1.0f / startAbstand), startAbstand) < startAbstand - 0.01f)
-                        ? k.auge
+            frame.effects.shadowlessCount += static_cast<int>(frame.world.size() - before);
+        } else if (!ps.dead && !ps.downed && ps.knifeEquipped) {
+            buildKnifeView(sView, c, frame.nearView);
+        } else if (!ps.dead && (!ps.downed || groundWeapon) && viewOpticImage < 0.92f) {
+            Vec3 source;
+            Vec3 localDir{0.0f, 0.0f, 1.0f};
+            const bool hasLaser = buildWeaponView(values, wValues, wBuild, sView, c, frame.nearView, &source, &localDir, frame.effects);
+            if (groundWeapon) adjustWeaponWhileDowned(sView, c, frame);
+            if (hasLaser && laserVisible) {
+                // The weapon has its own fixed FOV, the world has another. For the beam to start
+                // exactly at the side rail and continue parallel to the barrel without a kink,
+                // start point and direction are equally transformed into the world FOV.
+                const float stretch =
+                    std::tan(degToRad(c.fovDeg) * 0.5f) / std::tan(degToRad(WEAPON_FOV) * 0.5f);
+                const Mat4 cam = cameraTransform(c);
+                const Vec3 local{source.x * stretch, source.y * stretch, source.z};
+                const Vec3 dirLocal = normalized({localDir.x * stretch, localDir.y * stretch, localDir.z});
+                const Vec3 start = transformPoint(cam, local);
+                const Vec3 laserDir = normalized(transformDirection(cam, dirLocal));
+                // If the player stands very close to a wall, the short check ray from the eye
+                // prevents the laser from jumping through the wall behind it.
+                const Vec3 toStart = start - c.eye;
+                const float startDist = length(toStart);
+                const Vec3 rayStart =
+                    (startDist > 0.02f &&
+                     laserRange(world, sWorld, c.eye, toStart * (1.0f / startDist), startDist) < startDist - 0.01f)
+                        ? c.eye
                         : start;
-                const float entfernung = laserReichweite(welt, zWelt, strahlStart, laserDir, 150.0f);
-                if (entfernung > 0.08f) {
-                    const Vec3 treffer = strahlStart + laserDir * entfernung;
-                    const std::size_t vorher = bild.welt.size();
-                    fuegeLaserPunktHinzu(bild.welt, treffer, laserDir, laenge(treffer - k.auge));
-                    if (laenge(treffer - start) > 0.06f && skalar(treffer - start, laserDir) > 0.04f) {
-                        strich(bild.welt, start, treffer, 0.0014f * strecken, 0xFF2A1E);
+                const float dist = laserRange(world, sWorld, rayStart, laserDir, 150.0f);
+                if (dist > 0.08f) {
+                    const Vec3 hit = rayStart + laserDir * dist;
+                    const std::size_t before = frame.world.size();
+                    addLocalLaserDot(frame.world, hit, laserDir, length(hit - c.eye));
+                    if (length(hit - start) > 0.06f && dot(hit - start, laserDir) > 0.04f) {
+                        beam(frame.world, start, hit, 0.0014f * stretch, 0xFF2A1E);
                     }
-                    bild.effekte.ohneSchatten += static_cast<int>(bild.welt.size() - vorher);
+                    frame.effects.shadowlessCount += static_cast<int>(frame.world.size() - before);
                 }
             }
-        } else if (laserSichtbar && !zs.tot && !zs.amBodenLiegt) {
-            // Durchs Zielfernrohr (Waffe ausgeblendet): feiner Laserpunkt geradeaus auf dem Ziel.
-            const Vec3 vorn = blickrichtung(k.gier, k.neigung);
-            const float entfernung = laserReichweite(welt, zWelt, k.auge, vorn, 150.0f);
-            const Vec3 treffer = k.auge + vorn * entfernung;
-            const std::size_t vorher = bild.welt.size();
-            fuegeLaserPunktHinzu(bild.welt, treffer, vorn, entfernung);
-            bild.effekte.ohneSchatten += static_cast<int>(bild.welt.size() - vorher);
+        } else if (laserVisible && !ps.dead && !ps.downed) {
+            // Through the scope (weapon hidden): fine laser dot straight ahead on the target.
+            const Vec3 fwd = lookDirection(c.yaw, c.pitch);
+            const float dist = laserRange(world, sWorld, c.eye, fwd, 150.0f);
+            const Vec3 hit = c.eye + fwd * dist;
+            const std::size_t before = frame.world.size();
+            addLocalLaserDot(frame.world, hit, fwd, dist);
+            frame.effects.shadowlessCount += static_cast<int>(frame.world.size() - before);
         }
     };
 
-    if (!s.ausgeblutet) {
-        zeichneErstePersonAnsicht(z, z, waffe, welt.bau(), optikBild);
-    } else if (hatVollZuschauer && werte) {
-        SpielZustand zSicht;
-        zSicht.spieler = z.zuschauer.spieler;
-        zSicht.spieler.ausgeblutet = false;
-        zSicht.waffe = z.zuschauer.waffe;
-        zSicht.ansicht = z.zuschauer.ansicht;
-        const SpielerZustand& zs = z.zuschauer.spieler;
-        const bool aktiveIstLeih =
-            zs.hatLeihwaffe && zs.leihwaffeSaat != 0u && static_cast<int>(zs.leihwaffePlatz) == z.zuschauer.aktiveWaffe;
-        const Bau zuschauerBau =
-            berechneMitspielerBau(*werte, z.zuschauer.platz, z.zuschauer.waffe.klasse, aktiveIstLeih, zs.leihwaffeSaat,
-                                  live.koopLobby);
-        const WaffenWerte zuschauerW = berechneZuschauerWaffe(*werte, z.zuschauer, live.koopLobby);
-        zeichneErstePersonAnsicht(zSicht, z, &zuschauerW, &zuschauerBau, zuschauerOptikBild);
-    } else if (zuschauerZiel && live.zuschauerFirstPerson) {
-        if (zuschauerZiel->amBodenLiegt) {
-            // Am Boden liegender Mitspieler: Last-Stand-Pistole gekippt in der 1.-Person-Ansicht anzeigen!
-            const WaffenKlasse klasse = static_cast<WaffenKlasse>(
-                std::clamp(zuschauerZiel->aktiveWaffeKlasse, 0, WAFFEN_ANZAHL - 1));
-            if (istPistole(klasse)) {
-                const float ads = sanft(zuschauerZiel->zielAnteil);
-                const float rueck = zuschauerZiel->muendungsfeuer * 0.025f;
-                const Vec3 ort{mische(0.14f, 0.0f, ads), mische(-0.17f, -0.11f, ads), mische(0.36f, 0.30f, ads) - rueck};
-                const Mat4 waffenLage = kameraLage(k) * verschiebung(ort) * drehungZ(mische(0.24f, 0.05f, ads)) *
-                                        drehungX(mische(0.05f, 0.0f, ads) - 0.06f * zuschauerZiel->muendungsfeuer);
-                if (kehreUm(waffenLage, &bild.effekte.waffenInversNah)) bild.effekte.waffenMusterNah = true;
-                zeichneMitspielerWaffe(bild.nah, welt.werte(), *zuschauerZiel,
-                                       mitspielerLoadout(live, zuschauerZiel->platz), waffenLage);
+    if (!p.bledOut) {
+        drawFirstPersonView(s, s, weapon, world.build(), opticImage);
+    } else if (hasFullSpectator && values) {
+        GameState sView;
+        sView.player = s.spectator.player;
+        sView.player.bledOut = false;
+        sView.weapon = s.spectator.weapon;
+        sView.view = s.spectator.view;
+        const PlayerState& sp = s.spectator.player;
+        const bool activeIsLoaner =
+            sp.hasRentalWeapon && sp.rentalWeaponSeed != 0u && static_cast<int>(sp.rentalWeaponSlot) == s.spectator.activeWeapon;
+        const Build spectatorBuild =
+            computeTeammateBuild(*values, s.spectator.slot, s.spectator.weapon.weaponClass, activeIsLoaner, sp.rentalWeaponSeed,
+                                 live.coopLobby);
+        const WeaponValues spectatorW = computeSpectatorWeapon(*values, s.spectator, live.coopLobby);
+        drawFirstPersonView(sView, s, &spectatorW, &spectatorBuild, spectatorOpticImage);
+    } else if (spectatorTarget && live.spectatorFirstPerson) {
+        if (spectatorTarget->downed) {
+            // Downed teammate: show tilted last-stand pistol in 1st-person view!
+            const WeaponClass weaponClass = static_cast<WeaponClass>(
+                std::clamp(spectatorTarget->activeWeaponKind, 0, WEAPON_COUNT - 1));
+            if (isPistol(weaponClass)) {
+                const float ads = smoothstep(spectatorTarget->adsRatio);
+                const float kick = spectatorTarget->muzzleFlash * 0.025f;
+                const Vec3 pos{lerp(0.14f, 0.0f, ads), lerp(-0.17f, -0.11f, ads), lerp(0.36f, 0.30f, ads) - kick};
+                const Mat4 weaponTransform = cameraTransform(c) * translation(pos) * rotationZ(lerp(0.24f, 0.05f, ads)) *
+                                             rotationX(lerp(0.05f, 0.0f, ads) - 0.06f * spectatorTarget->muzzleFlash);
+                if (invert(weaponTransform, &frame.effects.weaponInvView)) frame.effects.weaponPatternView = true;
+                drawTeammateWeapon(frame.nearView, world.values(), *spectatorTarget,
+                                   teammateLoadout(live, spectatorTarget->slot), weaponTransform);
             }
-        } else if (zuschauerZiel->messerAusgeruestet) {
-            baueMesserAnsicht(z, k, bild.nah, true, zuschauerZiel->schrittPhase, zuschauerZiel->sprintAnteil);
-        } else if (zuschauerOptikBild < 0.92f) {
-            // Fallback solange noch kein vollständiger Zuschauer-Snapshot vorliegt.
-            const float ads = sanft(zuschauerZiel->zielAnteil);
-            const float spr = sanft(zuschauerZiel->sprintAnteil);
-            const float bobX = std::sin(zuschauerZiel->schrittPhase) * 0.008f * (1.0f - 0.75f * ads);
-            const float bobY = std::fabs(std::cos(zuschauerZiel->schrittPhase)) * 0.006f * (1.0f - 0.75f * ads);
-            const float rueck = zuschauerZiel->muendungsfeuer * 0.025f;
-            const Vec3 ort = {mische(0.18f, 0.0f, ads) + bobX,
-                              mische(-0.18f, -0.125f, ads) - bobY - 0.06f * spr,
-                              mische(0.36f, 0.28f, ads) - rueck};
-            const Mat4 waffenLage = kameraLage(k) * verschiebung(ort) * drehungY(-0.35f * spr) *
-                                    drehungX(0.18f * spr - 0.05f * zuschauerZiel->muendungsfeuer);
-            if (kehreUm(waffenLage, &bild.effekte.waffenInversNah)) bild.effekte.waffenMusterNah = true;
-            zeichneMitspielerWaffe(bild.nah, welt.werte(), *zuschauerZiel,
-                                   mitspielerLoadout(live, zuschauerZiel->platz), waffenLage);
+        } else if (spectatorTarget->knifeEquipped) {
+            buildKnifeView(s, c, frame.nearView, true, spectatorTarget->stepPhase, spectatorTarget->sprintRatio);
+        } else if (spectatorOpticImage < 0.92f) {
+            // Fallback while no full spectator snapshot is available yet.
+            const float ads = smoothstep(spectatorTarget->adsRatio);
+            const float spr = smoothstep(spectatorTarget->sprintRatio);
+            const float bobX = std::sin(spectatorTarget->stepPhase) * 0.008f * (1.0f - 0.75f * ads);
+            const float bobY = std::fabs(std::cos(spectatorTarget->stepPhase)) * 0.006f * (1.0f - 0.75f * ads);
+            const float kick = spectatorTarget->muzzleFlash * 0.025f;
+            const Vec3 pos = {lerp(0.18f, 0.0f, ads) + bobX,
+                              lerp(-0.18f, -0.125f, ads) - bobY - 0.06f * spr,
+                              lerp(0.36f, 0.28f, ads) - kick};
+            const Mat4 weaponTransform = cameraTransform(c) * translation(pos) * rotationY(-0.35f * spr) *
+                                         rotationX(0.18f * spr - 0.05f * spectatorTarget->muzzleFlash);
+            if (invert(weaponTransform, &frame.effects.weaponInvView)) frame.effects.weaponPatternView = true;
+            drawTeammateWeapon(frame.nearView, world.values(), *spectatorTarget,
+                               teammateLoadout(live, spectatorTarget->slot), weaponTransform);
         }
     }
 }
 
 } // namespace
 
-void baueSzenenbild(const Welt& welt, const WeltZustand& zustand, const Einstellungen& einstellungen,
-                    float seitenverhaeltnis, const BlickLive& live, Szenenbild& bild) {
-    bild.welt.clear();
-    bild.nah.clear();
-    bild.weich.clear();
-    bild.kamera = KameraDaten{};
-    bild.effekte = BildEffekte{};
+void buildSceneFrame(const World& world, const WorldState& state, const Settings& settings,
+                     float aspectRatio, const LiveLook& live, SceneFrame& frame) {
+    frame.world.clear();
+    frame.nearView.clear();
+    frame.soft.clear();
+    frame.camera = CameraData{};
+    frame.effects = FrameEffects{};
 
-    if (hatSpielregeln(welt.szene())) {
-        baueSpiel(welt, zustand, einstellungen, seitenverhaeltnis, live, bild);
+    if (hasGameRules(world.scene())) {
+        buildGame(world, state, settings, aspectRatio, live, frame);
         return;
     }
 
-    // --- Probe und Belastungstest (M0.5) ------------------------------------
-    KameraDaten& k = bild.kamera;
-    k.auge = zustand.spieler.pos + Vec3{0.0f, AUGENHOEHE, 0.0f};
-    k.gier = live.aktiv ? live.gier : zustand.spieler.gier;
-    k.neigung = live.aktiv ? live.neigung : zustand.spieler.neigung;
-    k.sichtfeldGrad = 59.0f; // feste Vorgabe der Testszenen: 90 Grad waagerecht bei 16:9
+    // --- Probe and stress test (M0.5) ------------------------------------
+    CameraData& c = frame.camera;
+    c.eye = state.player.pos + Vec3{0.0f, EYE_HEIGHT, 0.0f};
+    c.yaw = live.active ? live.yaw : state.player.yaw;
+    c.pitch = live.active ? live.pitch : state.player.pitch;
+    c.fovDeg = 59.0f; // fixed test scene spec: 90 degrees horizontal at 16:9
 
-    const bool belastung = welt.szene() == Szene::Belastung;
-    bild.schattenMitte = belastung ? Vec3{0.0f, 0.0f, 0.0f} : zustand.spieler.pos;
-    bild.schattenRadius = belastung ? 18.0f : 28.0f;
+    const bool stress = world.scene() == Scene::Stress;
+    frame.shadowCenter = stress ? Vec3{0.0f, 0.0f, 0.0f} : state.player.pos;
+    frame.shadowRadius = stress ? 18.0f : 28.0f;
 
-    for (const Block& block : welt.bloecke()) {
-        const InstanzArt art = block.art == BlockArt::Boden ? InstanzArt::Raster : InstanzArt::Normal;
-        bild.welt.push_back(macheInstanz(block.lage(), block.farbe, art));
+    for (const Block& block : world.blocks()) {
+        const InstanceKind kind = block.kind == BlockKind::Floor ? InstanceKind::Grid : InstanceKind::Normal;
+        frame.world.push_back(makeInstance(block.transform(), block.color, kind));
     }
-    if (welt.szene() == Szene::Probe) {
-        const float kante = Welt::wuerfelKante();
-        bild.welt.push_back(macheInstanz(verschiebung(Welt::wuerfelMitte()) * drehungY(zustand.wuerfelWinkel) *
-                                             skalierung({kante, kante, kante}),
-                                         FARBE_WUERFEL));
+    if (world.scene() == Scene::Probe) {
+        const float edge = World::cubeSize();
+        frame.world.push_back(makeInstance(translation(World::cubeCenter()) * rotationY(state.cubeAngle) *
+                                               scaling({edge, edge, edge}),
+                                           COLOR_CUBE));
     }
-    for (const Figur& figur : zustand.figuren) {
-        for (const FigurTeil& teil : berechnePose(figur)) {
-            bild.welt.push_back(macheInstanz(teil.welt, farbeBelastung(teil.art)));
+    for (const Figure& figure : state.figures) {
+        for (const FigurePart& part : computePose(figure)) {
+            frame.world.push_back(makeInstance(part.world, stressColor(part.kind)));
         }
     }
 }
 
-bool auswurfPunkt(const Welt& welt, const SpielZustand& z, const Einstellungen& einstellungen, float seitenverhaeltnis,
-                  Auswurf* auswurf) {
-    return punktAnDerWaffe(welt, z, einstellungen, seitenverhaeltnis, WaffenStelle::Auswurf, auswurf);
+bool ejectionPoint(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
+                   EjectionPoint* ejection) {
+    return pointOnWeapon(world, s, settings, aspectRatio, WeaponPointKind::Ejection, ejection);
 }
 
-bool magazinPunkt(const Welt& welt, const SpielZustand& z, const Einstellungen& einstellungen, float seitenverhaeltnis,
-                  Auswurf* auswurf) {
-    return punktAnDerWaffe(welt, z, einstellungen, seitenverhaeltnis, WaffenStelle::Magazin, auswurf);
+bool magazinePoint(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
+                   EjectionPoint* ejection) {
+    return pointOnWeapon(world, s, settings, aspectRatio, WeaponPointKind::Magazine, ejection);
 }
 
-bool muendungsPunkt(const Welt& welt, const SpielZustand& z, const Einstellungen& einstellungen, float seitenverhaeltnis,
-                    Auswurf* auswurf) {
-    return punktAnDerWaffe(welt, z, einstellungen, seitenverhaeltnis, WaffenStelle::Muendung, auswurf);
+bool muzzlePoint(const World& world, const GameState& s, const Settings& settings, float aspectRatio,
+                 EjectionPoint* ejection) {
+    return pointOnWeapon(world, s, settings, aspectRatio, WeaponPointKind::Muzzle, ejection);
 }
 
-float optikBildAnteil(const WaffenWerte& waffe, float zielAnteil) {
-    if (waffe.optik != OptikArt::Zielfernrohr && waffe.optik != OptikArt::Waermebild) return 0.0f;
-    // Feiner Übergang in [0,68 .. 0,88] (3D-Waffe blendet erst ab >= 0,92 aus -> kein hartes Ploppen mehr!).
-    return sanft((zielAnteil - 0.68f) / 0.20f);
+float opticImageRatio(const WeaponValues& weapon, float adsRatio) {
+    if (weapon.optic != OpticKind::Scope && weapon.optic != OpticKind::Thermal) return 0.0f;
+    // Smooth transition in [0.68 .. 0.88] (3D weapon hides only at >= 0.92 -> no hard popping!).
+    return smoothstep((adsRatio - 0.68f) / 0.20f);
 }
 
-WaffenWerte berechneMitspielerWaffe(const Werte& werte, const MitspielerZustand& m, const PaketLobbyZustand* lobby) {
-    const WaffenKlasse klasse = static_cast<WaffenKlasse>(std::clamp(m.aktiveWaffeKlasse, 0, WAFFEN_ANZAHL - 1));
-    const Bau bau = berechneMitspielerBau(werte, m.platz, m.aktiveWaffeKlasse, m.hatLeihwaffe, m.leihwaffeSaat, lobby);
-    return berechneWaffe(werte, bau, klasse);
+WeaponValues computeTeammateWeapon(const Values& values, const TeammateState& m, const PacketLobbyState* lobby) {
+    const WeaponClass weaponClass = static_cast<WeaponClass>(std::clamp(m.activeWeaponKind, 0, WEAPON_COUNT - 1));
+    const Build build = computeTeammateBuild(values, m.slot, m.activeWeaponKind, m.hasRentalWeapon, m.rentalWeaponSeed, lobby);
+    return computeWeapon(values, build, weaponClass);
 }
 
-WaffenWerte berechneZuschauerWaffe(const Werte& werte, const ZuschauerZustand& zz, const PaketLobbyZustand* lobby) {
-    const WaffenKlasse klasse = static_cast<WaffenKlasse>(std::clamp(zz.waffe.klasse, 0, WAFFEN_ANZAHL - 1));
-    const SpielerZustand& zs = zz.spieler;
-    const bool istLeih = zs.hatLeihwaffe && zs.leihwaffeSaat != 0u && static_cast<int>(zs.leihwaffePlatz) == zz.aktiveWaffe;
-    const Bau bau = berechneMitspielerBau(werte, zz.platz, zz.waffe.klasse, istLeih, zs.leihwaffeSaat, lobby);
-    return berechneWaffe(werte, bau, klasse);
+WeaponValues computeSpectatorWeapon(const Values& values, const SpectatorState& sp, const PacketLobbyState* lobby) {
+    const WeaponClass weaponClass = static_cast<WeaponClass>(std::clamp(sp.weapon.weaponClass, 0, WEAPON_COUNT - 1));
+    const PlayerState& p = sp.player;
+    const bool isLoaner = p.hasRentalWeapon && p.rentalWeaponSeed != 0u && static_cast<int>(p.rentalWeaponSlot) == sp.activeWeapon;
+    const Build build = computeTeammateBuild(values, sp.slot, sp.weapon.weaponClass, isLoaner, p.rentalWeaponSeed, lobby);
+    return computeWeapon(values, build, weaponClass);
 }
 
-bool projiziere(const KameraDaten& kamera, float seitenverhaeltnis, Vec3 punkt, float* x, float* y) {
-    const Mat4 lage = kameraLage(kamera);
-    const Vec3 rechts{lage.m[0], lage.m[1], lage.m[2]}, oben{lage.m[4], lage.m[5], lage.m[6]}, vorn{lage.m[8], lage.m[9], lage.m[10]};
-    const Vec3 d = punkt - kamera.auge;
-    const float tiefe = skalar(d, vorn);
-    if (tiefe < 0.05f) return false;
-    const float halb = std::tan(gradZuBogen(kamera.sichtfeldGrad) * 0.5f);
-    *x = 0.5f + 0.5f * skalar(d, rechts) / (tiefe * halb * std::max(seitenverhaeltnis, 0.1f));
-    *y = 0.5f - 0.5f * skalar(d, oben) / (tiefe * halb);
+bool projectPoint(const CameraData& camera, float aspectRatio, Vec3 point, float* x, float* y) {
+    const Mat4 transform = cameraTransform(camera);
+    const Vec3 right{transform.m[0], transform.m[1], transform.m[2]}, up{transform.m[4], transform.m[5], transform.m[6]}, fwd{transform.m[8], transform.m[9], transform.m[10]};
+    const Vec3 d = point - camera.eye;
+    const float depth = dot(d, fwd);
+    if (depth < 0.05f) return false;
+    const float half = std::tan(degToRad(camera.fovDeg) * 0.5f);
+    *x = 0.5f + 0.5f * dot(d, right) / (depth * half * std::max(aspectRatio, 0.1f));
+    *y = 0.5f - 0.5f * dot(d, up) / (depth * half);
     return true;
 }
 

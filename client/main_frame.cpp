@@ -1,6 +1,6 @@
-// Hauptprogramm der Darstellung: das Bild eines Durchlaufs vorbereiten –
-// Szene bauen (Spiel, Werkbank, Prüfbank, Menü-Szene), Effekte und Testformen einfügen und
-// die Schrift-Anzeige über dem 3D-Bild (Debug-Zeilen, Meldungen, Einblendungen, Notizen).
+// Frame rendering pipeline: prepare the scene for a single pass —
+// build scene (game, workbench, check bench, menu scene), append effects and test shapes,
+// and draw the HUD overlay (debug lines, messages, toasts, notifications).
 #include "client/main_internal.h"
 
 #include "client/coop_client.h"
@@ -23,317 +23,314 @@
 #include <cstdio>
 #include <filesystem>
 
-namespace milly::haupt_intern {
+namespace milly::main_internal {
 
 namespace {
 
-void synchronisiereWerkbankBuehne(WerkbankAnsicht& ansicht, WerkbankSeite seite, bool sofort, float dt) {
-    WerkbankBuehnenModus ziel = WerkbankBuehnenModus::Loadout;
-    switch (seite) {
-    case WerkbankSeite::Loadout: ziel = WerkbankBuehnenModus::Loadout; break;
-    case WerkbankSeite::WaffenWechsler: ziel = WerkbankBuehnenModus::Wechsler; break;
-    case WerkbankSeite::Umbau: ziel = WerkbankBuehnenModus::Umbau; break;
-    case WerkbankSeite::Skins: ziel = WerkbankBuehnenModus::Skins; break;
+void syncWorkbenchStage(WorkbenchView& view, WorkbenchPage page, bool instant, float dt) {
+    WorkbenchStageMode target = WorkbenchStageMode::Loadout;
+    switch (page) {
+    case WorkbenchPage::Loadout: target = WorkbenchStageMode::Loadout; break;
+    case WorkbenchPage::WeaponSwitcher: target = WorkbenchStageMode::Switcher; break;
+    case WorkbenchPage::Modify: target = WorkbenchStageMode::Modify; break;
+    case WorkbenchPage::Skins: target = WorkbenchStageMode::Skins; break;
     }
-    if (ansicht.buehnenModus != ziel) setzeWerkbankBuehnenModus(ansicht, ziel, sofort);
-    aktualisiereWerkbankBuehne(ansicht, dt, sofort);
+    if (view.stageMode != target) setWorkbenchStageMode(view, target, instant);
+    updateWorkbenchStage(view, dt, instant);
 }
 
 } // namespace
 
-// Szenenbild dieses Durchlaufs bauen: Waffen-Prüfbank, Waffenform, Werkbank, Menü-Szene oder das Spiel.
-void baueBildSzene(AppZustand& a, FrameKontext& f) {
-    if (a.wb.offen && a.o.testWaffePruefbank) {
-        // Waffen-Prüfbank (Baustein 2): 7 kalibrierte Ansichten mit neutralem Studio-Licht.
-        const WaffenPruefMeta m = baueWaffenPruefBild(*a.werte, a.wb.loadout.bauVon(a.wb.waffe), a.wb.waffe,
-                                                      a.test.pruefbankSchritt, a.seitenverhaeltnis, a.bild, &f.werkbankLicht);
-        f.hatWerkbankLicht = true;
-        if (a.test.pruefbankSchritt == 0) a.test.pruefbankMetaLinks = m;
-    } else if (a.wb.offen && a.o.testWaffenform != 0) {
-        // Vorlage für die Waffen-Symbole: nur die nackte Waffe von der Seite (tools\icons_from_model.py).
-        baueWaffenformBild(*a.werte, a.wb.waffe, a.bild, a.o.testWaffenform == 1);
-    } else if (a.wb.offen) {
-        // M5d, Schritt 16.3 & Werkbank-Redesign: Bühnen-Modus synchronisieren und Vorschau-Waffe/-Teil live zeigen.
-        const bool sofortBuehne = (a.test.menueTest && a.o.testBild != "flyby") || a.test.ablaufTest || a.o.testWerkbank;
-        synchronisiereWerkbankBuehne(a.wb.ansicht, a.menue->werkbankSeite(), sofortBuehne, f.uiDt);
-        if (a.menue->werkbankSeite() != a.wb.seiteVorher) {
-            a.wb.seiteVorher = a.menue->werkbankSeite();
-            if (!sofortBuehne) a.wb.uiAlpha = 0.0f;
+// Build the scene for this frame: weapon check bench, weapon shape, workbench, menu scene, or the game.
+void buildFrameScene(AppState& a, FrameContext& f) {
+    if (a.wb.open && a.o.testWeaponBench) {
+        // Weapon check bench: 7 calibrated views with neutral studio lighting.
+        const WeaponCheckMeta m = buildWeaponCheckFrame(*a.values, a.wb.loadout.buildOf(a.wb.weapon), a.wb.weapon,
+                                                        a.test.benchStep, a.aspectRatio, a.frame, &f.workbenchLight);
+        f.hasWorkbenchLight = true;
+        if (a.test.benchStep == 0) a.test.benchMetaLeft = m;
+    } else if (a.wb.open && a.o.testWeaponShape != 0) {
+        // Template for weapon icons: bare weapon side view only (tools\icons_from_model.py).
+        buildWeaponShapeFrame(*a.values, a.wb.weapon, a.frame, a.o.testWeaponShape == 1);
+    } else if (a.wb.open) {
+        // Sync workbench stage mode and show preview weapon/part live.
+        const bool instantStage = (a.test.menuTest && a.o.testImage != "flyby") || a.test.flowTest || a.o.testWorkbench;
+        syncWorkbenchStage(a.wb.view, a.menu->workbenchPage(), instantStage, f.uiDt);
+        if (a.menu->workbenchPage() != a.wb.prevPage) {
+            a.wb.prevPage = a.menu->workbenchPage();
+            if (!instantStage) a.wb.uiAlpha = 0.0f;
         }
-        if (sofortBuehne) a.wb.uiAlpha = 1.0f;
-        else if (a.wb.uiAlpha < 1.0f) a.wb.uiAlpha = std::min(1.0f, a.wb.uiAlpha + f.uiDt / UI_BLEND_DAUER);
-        const WaffenKlasse zeigeKlasse = a.wb.vorschauWaffeAktiv ? a.wb.vorschauWaffe : a.wb.waffe;
-        a.wb.rueckWaffe = zeigeKlasse;
-        Bau zeigeBau = a.wb.loadout.bauVon(zeigeKlasse);
-        if (!a.wb.vorschauWaffeAktiv && a.wb.vorschauAktiv && a.wb.vorschauSlot >= 0 && a.wb.vorschauSlot < SLOT_ANZAHL) {
-            zeigeBau.in(static_cast<Slot>(a.wb.vorschauSlot)) = a.wb.vorschauTeil;
-            bereinige(zeigeBau, *a.werte, zeigeKlasse);
+        if (instantStage) a.wb.uiAlpha = 1.0f;
+        else if (a.wb.uiAlpha < 1.0f) a.wb.uiAlpha = std::min(1.0f, a.wb.uiAlpha + f.uiDt / UI_FADE_DURATION);
+        const WeaponClass showClass = a.wb.previewWeaponActive ? a.wb.previewWeapon : a.wb.weapon;
+        a.wb.returnWeapon = showClass;
+        Build showBuild = a.wb.loadout.buildOf(showClass);
+        if (!a.wb.previewWeaponActive && a.wb.previewActive && a.wb.previewSlot >= 0 && a.wb.previewSlot < SLOT_COUNT) {
+            showBuild.in(static_cast<Slot>(a.wb.previewSlot)) = a.wb.previewPart;
+            sanitize(showBuild, *a.values, showClass);
         }
-        baueWerkbankBild(*a.werte, zeigeBau, a.wb.ansicht, a.bild, zeigeKlasse, &f.werkbankLicht,
-                         a.wb.nurBild ? nullptr : &a.wb.loadout);
-        f.hatWerkbankLicht = true;
-    } else if (f.menueSzene) {
-        MenueAnsicht ansicht = MenueAnsicht::Tisch;
-        if (f.lobbyPhase) ansicht = MenueAnsicht::Lobby;
-        else if (a.ui.werkbankNachFahrt >= 0) ansicht = MenueAnsicht::Werkbank;
-        else if (a.ui.profilOffen) ansicht = MenueAnsicht::Profil;
-        else if (a.menue->hauptmenueSeite() == 1 || f.koopOverlay) ansicht = MenueAnsicht::Tor;
-        // Taktik-Tisch (Hauptmenü <-> Loadout): knackige ~0,35 s; Direktausstieg aus Umbau/Skins/Wechsler: ~0,42 s.
-        const bool werkbankFahrt = (ansicht == MenueAnsicht::Werkbank) ||
-                                   (a.ui.menueKamera.ziel() == MenueAnsicht::Werkbank && ansicht != MenueAnsicht::Werkbank);
-        const float fahrtDauer = werkbankFahrt ? (werkbankTischAnteil(a.wb.ansicht) > 0.5f ? 0.35f : 0.42f) : 0.75f;
-        a.ui.menueKamera.fahreZu(ansicht, fahrtDauer);
-        // Höchstens 50 ms pro Bild: Nach einem Hänger (oder dem Speichern eines Testbilds) springt die Fahrt nicht.
-        a.ui.menueKamera.schritt(f.uiDt);
-        MenueSzeneDaten md;
-        md.welt = a.welt.get();
-        md.zustand = &a.bildZustand;
-        md.einstellungen = &a.einstellungen;
-        md.werte = a.werte.get();
-        md.loadout = a.ui.werkbankNachFahrt >= 0 ? &a.wb.loadout : &a.spielerLoadout;
-        md.seitenverhaeltnis = a.seitenverhaeltnis;
-        md.zeit = f.laufzeit;
-        md.werkbankAnsicht = a.wb.ansicht;
-        md.werkbankWaffe = a.ui.werkbankNachFahrt >= 0 ? a.wb.waffe : a.wb.rueckWaffe;
-        // Spieler-Profil: die eigene Figur vor dem Tor, mit dem gewählten (oder nur angesehenen) Aussehen.
-        md.profilFigur = a.ui.profilOffen;
-        md.profilAussehen = a.menue->profilAnsicht(a.bauSpeicher.aussehen);
-        md.profilDrehung = a.ui.profilDrehung;
-        md.profilNah = a.ui.profilOffen && a.menue->profilReiter() >= 2; // Skin und Accessoires: näher an die Figur
+        buildWorkbenchFrame(*a.values, showBuild, a.wb.view, a.frame, showClass, &f.workbenchLight,
+                            a.wb.imageOnly ? nullptr : &a.wb.loadout);
+        f.hasWorkbenchLight = true;
+    } else if (f.menuScene) {
+        MenuView view = MenuView::Table;
+        if (f.lobbyPhase) view = MenuView::Lobby;
+        else if (a.ui.workbenchAfterGlide >= 0) view = MenuView::Workbench;
+        else if (a.ui.profileOpen) view = MenuView::Profile;
+        else if (a.menu->mainMenuPage() == 1 || f.coopOverlay) view = MenuView::Gate;
+        // Tactical table (Main Menu <-> Loadout): snappy ~0.35 s; direct exit from Modify/Skins/Switcher: ~0.42 s.
+        const bool workbenchGlide = (view == MenuView::Workbench) ||
+                                    (a.ui.menuCamera.target() == MenuView::Workbench && view != MenuView::Workbench);
+        const float glideDuration = workbenchGlide ? (workbenchTableRatio(a.wb.view) > 0.5f ? 0.35f : 0.42f) : 0.75f;
+        a.ui.menuCamera.moveTo(view, glideDuration);
+        // Cap at 50 ms per frame so the glide doesn't jump after a stall or test screenshot save.
+        a.ui.menuCamera.step(f.uiDt);
+        MenuSceneData md;
+        md.world = a.world.get();
+        md.state = &a.frameState;
+        md.settings = &a.settings;
+        md.values = a.values.get();
+        md.loadout = a.ui.workbenchAfterGlide >= 0 ? &a.wb.loadout : &a.playerLoadout;
+        md.aspectRatio = a.aspectRatio;
+        md.time = f.runtime;
+        md.workbenchView = a.wb.view;
+        md.workbenchWeapon = a.ui.workbenchAfterGlide >= 0 ? a.wb.weapon : a.wb.returnWeapon;
+        // Player profile: own figure in front of the gate, with the selected (or previewed) appearance.
+        md.profileFigure = a.ui.profileOpen;
+        md.profileAppearance = a.menu->profilePreview(a.buildStore.appearance);
+        md.profileYaw = a.ui.profileYaw;
+        md.profileClose = a.ui.profileOpen && a.menu->profileTab() >= 2; // Skin and accessories: closer to the figure
         if (f.lobbyPhase) {
-            for (int p = 0; p < MAX_KOOP_SPIELER; ++p) {
+            for (int p = 0; p < MAX_COOP_PLAYERS; ++p) {
                 const std::size_t i = static_cast<std::size_t>(p);
-                const LobbySpielerInfo& info = a.koop->lobby().spieler[i];
-                md.lobby[i].belegt = info.belegt;
-                if (!info.belegt) continue;
+                const LobbyPlayerInfo& info = a.coop->lobby().players[i];
+                md.lobby[i].occupied = info.occupied;
+                if (!info.occupied) continue;
                 if (a.ui.lobbyLoadoutText[i] != info.loadoutText || info.loadoutText.empty()) {
                     a.ui.lobbyLoadoutText[i] = info.loadoutText;
-                    a.ui.lobbyLoadout[i] = loadoutAusText(info.loadoutText);
-                    bereinige(a.ui.lobbyLoadout[i], *a.werte);
+                    a.ui.lobbyLoadout[i] = loadoutFromText(info.loadoutText);
+                    sanitize(a.ui.lobbyLoadout[i], *a.values);
                 }
                 md.lobby[i].loadout = a.ui.lobbyLoadout[i];
-                md.lobby[i].aussehen = aussehenAusNetz(*a.werte, info.aussehen); // Spieler-Profil: Skin und Accessoires
+                md.lobby[i].appearance = appearanceFromNet(*a.values, info.appearance); // Player profile: skin and accessories
             }
         }
-        baueMenueBild(md, a.ui.menueKamera, a.bild, &a.ui.menueLicht);
-        // Weiches 0,15-s-Ausblenden von Hauptmenü (Hinweg) bzw. Werkbank (Rückweg).
-        if (a.ui.hauptmenueBlendetAus) {
-            a.ui.hauptmenueUiAlpha = std::max(0.0f, a.ui.hauptmenueUiAlpha - f.uiDt / UI_BLEND_DAUER);
-            if (a.ui.hauptmenueUiAlpha <= 0.001f) {
-                a.ui.hauptmenueUiAlpha = 0.0f;
-                a.ui.hauptmenueBlendetAus = false;
+        buildMenuFrame(md, a.ui.menuCamera, a.frame, &a.ui.menuLight);
+        // Smooth 0.15 s fade-out of main menu (going in) or workbench (coming back).
+        if (a.ui.mainMenuFadingOut) {
+            a.ui.mainMenuUiAlpha = std::max(0.0f, a.ui.mainMenuUiAlpha - f.uiDt / UI_FADE_DURATION);
+            if (a.ui.mainMenuUiAlpha <= 0.001f) {
+                a.ui.mainMenuUiAlpha = 0.0f;
+                a.ui.mainMenuFadingOut = false;
             }
         }
-        if (a.wb.blendetAus) {
-            a.wb.uiAlpha = std::max(0.0f, a.wb.uiAlpha - f.uiDt / UI_BLEND_DAUER);
+        if (a.wb.fadingOut) {
+            a.wb.uiAlpha = std::max(0.0f, a.wb.uiAlpha - f.uiDt / UI_FADE_DURATION);
             if (a.wb.uiAlpha <= 0.001f) {
                 a.wb.uiAlpha = 0.0f;
-                a.wb.blendetAus = false;
+                a.wb.fadingOut = false;
             }
         }
-        // Die Kamera ist an der Werkbank angekommen: Jetzt öffnet sie (immer auf der Loadout-Startseite).
-        if (a.ui.werkbankNachFahrt >= 0 && a.ui.menueKamera.angekommen()) {
-            a.wb.offen = true;
-            a.menue->oeffneWerkbankFrisch();
-            a.wb.seiteVorher = WerkbankSeite::Loadout;
-            a.ui.werkbankNachFahrt = -1;
-            a.ui.hauptmenueBlendetAus = false;
-            a.ui.hauptmenueUiAlpha = 0.0f;
-            a.wb.blendetAus = false;
-            a.wb.uiAlpha = (a.test.menueTest && a.o.testBild != "flyby") ? 1.0f : 0.0f;
-            a.protokoll.zeile("Werkbank geöffnet (aus dem Hauptmenü)");
+        // Camera arrived at the workbench: open it now (always on the Loadout start page).
+        if (a.ui.workbenchAfterGlide >= 0 && a.ui.menuCamera.arrived()) {
+            a.wb.open = true;
+            a.menu->openWorkbenchFresh();
+            a.wb.prevPage = WorkbenchPage::Loadout;
+            a.ui.workbenchAfterGlide = -1;
+            a.ui.mainMenuFadingOut = false;
+            a.ui.mainMenuUiAlpha = 0.0f;
+            a.wb.fadingOut = false;
+            a.wb.uiAlpha = (a.test.menuTest && a.o.testImage != "flyby") ? 1.0f : 0.0f;
+            a.log.line("Workbench opened (from main menu)");
         }
     } else {
-        baueSzenenbild(*a.welt, a.bildZustand, a.einstellungen, a.seitenverhaeltnis, f.blick, a.bild);
+        buildSceneFrame(*a.world, a.frameState, a.settings, a.aspectRatio, f.look, a.frame);
     }
 }
 
-// Effekte (Einschüsse, Teilchen, Wackeln, Ruck) und die Testformen ins Szenenbild einfügen.
-void fuegeBildZusaetzeEin(AppZustand& a, const FrameKontext& f, const AnzeigeZusatz& anzeigeZusatz) {
-    const WeltZustand& zustand = a.bildZustand;
-    if (a.istSpiel && !a.wb.offen && !f.menueSzene && !a.o.testOhneEffekte) {
-        const std::size_t vorEffekten = a.bild.welt.size();
-        const float zuschauerZielAnteil =
-            (a.online.zuschauerFirstPerson && f.zuschauerZielPtr)
-                ? ((zustand.spiel.zuschauer.aktiv && zustand.spiel.zuschauer.platz == f.zuschauerZielPtr->platz)
-                       ? zustand.spiel.zuschauer.spieler.zielAnteil
-                       : f.zuschauerZielPtr->zielAnteil)
+// Append effects (impacts, particles, shake, kick) and test shapes to the scene frame.
+void appendFrameExtras(AppState& a, const FrameContext& f, const HudExtras& hudExtras) {
+    const WorldState& state = a.frameState;
+    if (a.isGame && !a.wb.open && !f.menuScene && !a.o.testNoEffects) {
+        const std::size_t beforeEffects = a.frame.world.size();
+        const float spectatorAdsRatio =
+            (a.online.spectatorFirstPerson && f.spectatorTargetPtr)
+                ? ((state.game.spectator.active && state.game.spectator.slot == f.spectatorTargetPtr->slot)
+                       ? state.game.spectator.player.adsRatio
+                       : f.spectatorTargetPtr->adsRatio)
                 : 0.0f;
-        // Durch ein Zielfernrohr (auch als 1.-Person-Zuschauer) keine fliegenden Hülsen.
-        const bool durchOptik =
-            (a.welt->waffe() && optikBildAnteil(*a.welt->waffe(), zustand.spiel.spieler.zielAnteil) >= 0.6f) ||
-            (a.online.zuschauerFirstPerson && anzeigeZusatz.hatZuschauerWaffe &&
-             optikBildAnteil(anzeigeZusatz.zuschauerWaffe, zuschauerZielAnteil) >= 0.6f);
-        a.effekte->zeichne(f.zeitBild, a.bild.welt, !durchOptik);
-        a.stats.effektQuaderImBild = static_cast<int>(a.bild.welt.size() - vorEffekten);
-        a.bild.effekte.ohneSchatten += a.stats.effektQuaderImBild;
-        // M5a, Schritt 5: Feuer, Rauch, Staub und Brandflecken als weiche Teilchen.
-        // Laufrauch auch beim normalen Zielen ausblenden, damit er nie vor dem Visier schwebt.
-        const std::size_t vorWeich = a.bild.weich.size();
-        a.effekte->zeichneWeich(f.zeitBild, a.bild.weich,
-                                durchOptik || zustand.spiel.spieler.zielAnteil > 0.35f || zuschauerZielAnteil > 0.35f,
-                                a.bild.effekte.waermebild);
-        a.stats.effektWeicheImBild = static_cast<int>(a.bild.weich.size() - vorWeich);
-        // M5b, Schritt 7: kurze Lichtblitze von Mündungsfeuer und Explosionen.
-        a.effekte->lichter(f.zeitBild, a.bild.effekte, a.bild.kamera.auge);
-        // Kamera-Wackeln nach Explosionen: nur das Bild, nicht wohin du zielst. Durchs Zielfernrohr kleiner
-        // (im Verhältnis zum Sichtfeld), damit das Bild dort nicht springt. Nicht bei der freien Testkamera.
-        if (!a.o.testKamera) {
-            float wg = 0.0f, wn = 0.0f, wr = 0.0f;
-            a.effekte->wackeln(f.zeitBild, &wg, &wn, &wr);
-            const float normal = senkrechtesSichtfeld(a.einstellungen.sichtfeld, a.seitenverhaeltnis);
-            const float faktor =
-                a.einstellungen.kameraWackeln * std::min(a.bild.kamera.sichtfeldGrad / std::max(normal, 1.0f), 1.0f);
-            a.bild.kamera.gier += wg * faktor;
-            a.bild.kamera.neigung += wn * faktor;
-            a.bild.kamera.rolle += wr * faktor;
-            a.stats.letztesWackeln[0] = wg * faktor;
-            a.stats.letztesWackeln[1] = wn * faktor;
-            a.stats.letztesWackeln[2] = wr * faktor;
-            // M5a, Schritt 6: Rucke (Kopfschuss-Kill, eigener Schaden): nur Kippen und Sichtfeld-Stoß, die
-            // Bildmitte bleibt auf dem Ziel. Derselbe Regler wie beim Wackeln.
-            float rr = 0.0f, sf = 1.0f;
-            a.effekte->ruck(f.zeitBild, &rr, &sf);
-            a.bild.kamera.rolle += rr * faktor;
-            a.bild.kamera.sichtfeldGrad *= 1.0f + (sf - 1.0f) * a.einstellungen.kameraWackeln;
-            a.stats.letztesWackeln[3] = rr * faktor;
-            a.stats.letztesWackeln[4] = (sf - 1.0f) * a.einstellungen.kameraWackeln;
+        // No flying casings when looking through a scope (including 1st-person spectator).
+        const bool throughOptic =
+            (a.world->weapon() && opticImageRatio(*a.world->weapon(), state.game.player.adsRatio) >= 0.6f) ||
+            (a.online.spectatorFirstPerson && hudExtras.hasSpectatorWeapon &&
+             opticImageRatio(hudExtras.spectatorWeapon, spectatorAdsRatio) >= 0.6f);
+        a.effects->draw(f.visualTime, a.frame.world, !throughOptic);
+        a.stats.effectBoxesInFrame = static_cast<int>(a.frame.world.size() - beforeEffects);
+        a.frame.effects.shadowlessCount += a.stats.effectBoxesInFrame;
+        // Fire, smoke, dust, and scorch marks as soft particles.
+        // Also hide barrel smoke while aiming normally so it never floats in front of the sight.
+        const std::size_t beforeSoft = a.frame.soft.size();
+        a.effects->drawSoft(f.visualTime, a.frame.soft,
+                            throughOptic || state.game.player.adsRatio > 0.35f || spectatorAdsRatio > 0.35f,
+                            a.frame.effects.thermal);
+        a.stats.effectSoftInFrame = static_cast<int>(a.frame.soft.size() - beforeSoft);
+        // Brief light flashes from muzzle flash and explosions.
+        a.effects->lights(f.visualTime, a.frame.effects, a.frame.camera.eye);
+        // Camera shake after explosions: visual only, does not move aim. Smaller through a scope
+        // (proportional to FOV) so the image doesn't jump. Disabled for free test camera.
+        if (!a.o.testCamera) {
+            float sy = 0.0f, sp = 0.0f, sr = 0.0f;
+            a.effects->shake(f.visualTime, &sy, &sp, &sr);
+            const float normal = verticalFov(a.settings.fov, a.aspectRatio);
+            const float factor =
+                a.settings.cameraShake * std::min(a.frame.camera.fovDeg / std::max(normal, 1.0f), 1.0f);
+            a.frame.camera.yaw += sy * factor;
+            a.frame.camera.pitch += sp * factor;
+            a.frame.camera.roll += sr * factor;
+            a.stats.lastShake[0] = sy * factor;
+            a.stats.lastShake[1] = sp * factor;
+            a.stats.lastShake[2] = sr * factor;
+            // Camera kick (headshot kill, taking damage): roll and FOV pulse only; center stays on target.
+            float kr = 0.0f, sf = 1.0f;
+            a.effects->kick(f.visualTime, &kr, &sf);
+            a.frame.camera.roll += kr * factor;
+            a.frame.camera.fovDeg *= 1.0f + (sf - 1.0f) * a.settings.cameraShake;
+            a.stats.lastShake[3] = kr * factor;
+            a.stats.lastShake[4] = (sf - 1.0f) * a.settings.cameraShake;
         }
     }
-    if (a.o.testFormen && !a.wb.offen) {
-        // M5b, Schritt 7 (+ Kegel/Kegelstumpf): stellt alle sechs Grundformen
-        // (Quader, Zylinder, Keil, abgefaster Quader, Kegel, Kegelstumpf) 5,5 m vor der Kamera auf.
-        const Vec3 vorn = blickrichtung(a.bild.kamera.gier, 0.0f);
-        const Vec3 rechts{-std::cos(a.bild.kamera.gier), 0.0f, std::sin(a.bild.kamera.gier)};
-        const Vec3 mitte = {a.bild.kamera.auge.x + vorn.x * 5.8f, 0.0f, a.bild.kamera.auge.z + vorn.z * 5.8f};
-        const Form formenListe[6] = {Form::Quader, Form::Zylinder, Form::Keil, Form::Fase, Form::Kegel, Form::Kegelstumpf};
-        const unsigned int farbenListe[6] = {0x9C9FA3, 0xC43B2E, 0x3E6A8C, 0xD2A03B, 0x4E9A5A, 0x9C55A8};
-        const float xVersatz[6] = {-3.0f, -1.8f, -0.6f, 0.6f, 1.8f, 3.0f};
-        const std::size_t einfuegeOrt =
-            a.bild.welt.size() - static_cast<std::size_t>(std::clamp(a.bild.effekte.ohneSchatten, 0, static_cast<int>(a.bild.welt.size())));
-        std::vector<Instanz> demo;
+    if (a.o.testShapes && !a.wb.open) {
+        // Place all six primitive shapes (box, cylinder, wedge, chamfered box, cone, frustum) 5.8 m in front of camera.
+        const Vec3 forward = lookDirection(a.frame.camera.yaw, 0.0f);
+        const Vec3 right{-std::cos(a.frame.camera.yaw), 0.0f, std::sin(a.frame.camera.yaw)};
+        const Vec3 center = {a.frame.camera.eye.x + forward.x * 5.8f, 0.0f, a.frame.camera.eye.z + forward.z * 5.8f};
+        const Shape shapeList[6] = {Shape::Box, Shape::Cylinder, Shape::Wedge, Shape::Bevel, Shape::Cone, Shape::Frustum};
+        const unsigned int colorList[6] = {0x9C9FA3, 0xC43B2E, 0x3E6A8C, 0xD2A03B, 0x4E9A5A, 0x9C55A8};
+        const float xOffsets[6] = {-3.0f, -1.8f, -0.6f, 0.6f, 1.8f, 3.0f};
+        const std::size_t insertPos =
+            a.frame.world.size() - static_cast<std::size_t>(std::clamp(a.frame.effects.shadowlessCount, 0, static_cast<int>(a.frame.world.size())));
+        std::vector<Instance> demo;
         for (int k = 0; k < 6; ++k) {
-            const Vec3 p = mitte + rechts * xVersatz[k] + Vec3{0.0f, 0.65f, 0.0f};
-            const Mat4 lage = verschiebung(p) * drehungY(a.bild.kamera.gier + 0.45f) * skalierung({0.95f, 1.3f, 0.95f});
-            demo.push_back(macheInstanz(lage, farbenListe[k], InstanzArt::Normal, formenListe[k]));
+            const Vec3 p = center + right * xOffsets[k] + Vec3{0.0f, 0.65f, 0.0f};
+            const Mat4 pose = translation(p) * rotationY(a.frame.camera.yaw + 0.45f) * scaling({0.95f, 1.3f, 0.95f});
+            demo.push_back(makeInstance(pose, colorList[k], InstanceKind::Normal, shapeList[k]));
         }
-        // Kleiner leuchtender Zylinder (Fackel/Lampe) zwischen Keil und Fase für Bloom-Nachweis.
-        const Vec3 lichtOrt = mitte + rechts * 1.5f + Vec3{0.0f, 1.55f, 0.0f};
-        demo.push_back(macheInstanz(verschiebung(lichtOrt) * skalierung({0.22f, 0.22f, 0.22f}), 0xFFE6A0,
-                                    InstanzArt::Leuchtend, Form::Zylinder));
-        a.bild.welt.insert(a.bild.welt.begin() + static_cast<std::ptrdiff_t>(einfuegeOrt), demo.begin(), demo.end());
-        if (a.bild.effekte.lichterAnzahl < MAX_LICHTER) {
-            PunktLicht l;
-            l.ort = lichtOrt;
-            l.farbe[0] = 3.2f;
-            l.farbe[1] = 2.0f;
-            l.farbe[2] = 0.75f;
+        // Small glowing cylinder (torch/lamp) between wedge and chamfer for bloom verification.
+        const Vec3 lightPos = center + right * 1.5f + Vec3{0.0f, 1.55f, 0.0f};
+        demo.push_back(makeInstance(translation(lightPos) * scaling({0.22f, 0.22f, 0.22f}), 0xFFE6A0,
+                                    InstanceKind::Emissive, Shape::Cylinder));
+        a.frame.world.insert(a.frame.world.begin() + static_cast<std::ptrdiff_t>(insertPos), demo.begin(), demo.end());
+        if (a.frame.effects.lightCount < MAX_LIGHTS) {
+            PointLight l;
+            l.pos = lightPos;
+            l.color[0] = 3.2f;
+            l.color[1] = 2.0f;
+            l.color[2] = 0.75f;
             l.radius = 7.0f;
-            a.bild.effekte.lichter[a.bild.effekte.lichterAnzahl++] = l;
+            a.frame.effects.lights[a.frame.effects.lightCount++] = l;
         }
     }
 }
 
-// Schrift über dem 3D-Bild: Debug-Zeilen, Meldung oben, Einblendungen und die Notiz unten rechts.
-void zeichneSchriftAnzeige(AppZustand& a, const FrameKontext& f, const AnzeigeZusatz& anzeigeZusatz) {
-    Anzeige& anzeige = *a.anzeige;
-    const Zeichner& zeichner = *a.zeichner;
-    const WeltZustand& zustand = a.bildZustand;
-    const float klein = anzeige.zeilenhoehe();
-    const float rand = 1.6f * klein;
-    float y = rand;
-    float meldungOben = 2.5f * klein; // wo Meldungen oben in der Mitte beginnen
-    auto zeile = [&](const std::string& inhalt, Color farbe) {
-        anzeige.text(inhalt, rand, y, klein, farbe);
-        y += klein * 1.3f;
+// Draw HUD overlay over the 3D image: debug lines, top-center message, toasts, and bottom-right notification.
+void drawHudOverlay(AppState& a, const FrameContext& f, const HudExtras& hudExtras) {
+    Hud& hud = *a.hud;
+    const Renderer& renderer = *a.renderer;
+    const WorldState& state = a.frameState;
+    const float lineH = hud.lineHeight();
+    const float margin = 1.6f * lineH;
+    float y = margin;
+    float messageTop = 2.5f * lineH; // where top-center messages start
+    auto line = [&](const std::string& content, Color color) {
+        hud.text(content, margin, y, lineH, color);
+        y += lineH * 1.3f;
     };
 
-    if (a.wb.offen || a.o.testOhneAnzeige || f.koopOverlay || a.ui.imHauptmenue) {
-        // In der Werkbank und Koop-Lobby liegen die Anzeigen im Menü (über dem Bild).
-    } else if (a.istSpiel && !a.o.testKamera) {
-        const double spielzeit = static_cast<double>(a.welt->zustand().takt) * TAKT_DAUER;
-        const int waffenAnzahl = std::max(zustand.spiel.waffenAnzahl, 1);
-        const std::string andere = Tw(a.welt->spiel()->waffeImPlatz((zustand.spiel.aktiveWaffe + 1) % waffenAnzahl).name);
-        if (a.ui.auswertungOffen) {
-            // M5d, Schritt 16.5: Solange die Auswertung offen ist, sind die Spiel-Anzeigen dahinter ausgeblendet;
-            // das Bild der Runde wird nur abgedunkelt.
-            DrawRectangle(0, 0, zeichner.breite(), zeichner.hoehe(), Color{8, 10, 14, 165});
+    if (a.wb.open || a.o.testNoHud || f.coopOverlay || a.ui.inMainMenu) {
+        // In the workbench and co-op lobby, overlays are drawn inside the menu (above the image).
+    } else if (a.isGame && !a.o.testCamera) {
+        const double gameTime = static_cast<double>(a.world->state().tick) * TICK_DURATION;
+        const int weaponCount = std::max(state.game.weaponCount, 1);
+        const std::string other = Tw(a.world->game()->weaponAtSlot((state.game.activeWeapon + 1) % weaponCount).name);
+        if (a.ui.resultsOpen) {
+            // While results are open, hide the in-game HUD behind them and darken the round image.
+            DrawRectangle(0, 0, renderer.width(), renderer.height(), Color{8, 10, 14, 165});
         } else {
-            anzeige.zeichneSpiel(zustand.spiel, *a.welt->waffe(), a.bild.kamera, zeichner.breite(), zeichner.hoehe(),
-                                 spielzeit, *a.szene == Szene::Schiessstand, andere, anzeigeZusatz);
-            // Unter der Wellen-Anzeige weiter, damit sich die Texte nicht überlagern.
-            if (anzeige.obenBelegtBis() > 0.0f) meldungOben = std::max(meldungOben, anzeige.obenBelegtBis() + 0.7f * klein);
+            hud.drawGame(state.game, *a.world->weapon(), a.frame.camera, renderer.width(), renderer.height(),
+                         gameTime, *a.scene == Scene::Range, other, hudExtras);
+            // Push top-center messages below the wave banner so texts don't overlap.
+            if (hud.topOccupiedUntil() > 0.0f) messageTop = std::max(messageTop, hud.topOccupiedUntil() + 0.7f * lineH);
         }
     } else {
-        zeile(TextFormat("Milly  |  Szene: %s  |  Takt %llu", a.szenenName.c_str(),
-                         static_cast<unsigned long long>(a.welt->zustand().takt)),
-              RAYWHITE);
+        line(TextFormat("Milly  |  Scene: %s  |  Tick %llu", a.sceneName.c_str(),
+                        static_cast<unsigned long long>(a.world->state().tick)),
+             RAYWHITE);
     }
-    if (!f.nurFestes) {
-        // Testbilder der Menüs (--test-bild) sollen aussehen wie beim Spieler: dort steht die Bildrate nicht.
-        if ((!a.istSpiel || !a.live) && !a.test.menueTest) zeile(TextFormat("Bildrate: %.0f FPS", a.stats.fpsAnzeige), RAYWHITE);
-        if (a.belastung) {
-            zeile(TextFormat("%d Figuren mit je %d Teilen, %d Quader pro Bild",
-                             static_cast<int>(zustand.figuren.size()), TEILE_PRO_FIGUR,
-                             zeichner.letzteInstanzen()),
-                  RAYWHITE);
-            if (a.o.dauer > 0.0) {
-                zeile(TextFormat("Belastungstest: noch %.0f s  (Esc bricht ab)",
-                                 std::max(0.0, a.o.dauer - f.laufzeit)),
-                      Color{255, 230, 120, 255});
+    if (!f.staticOnly) {
+        // Menu test screenshots (--test-image) should look like normal play: hide FPS counter there.
+        if ((!a.isGame || !a.live) && !a.test.menuTest) line(TextFormat("FPS: %.0f", a.stats.fpsDisplay), RAYWHITE);
+        if (a.stressTest) {
+            line(TextFormat("%d figures with %d parts each, %d boxes per frame",
+                            static_cast<int>(state.figures.size()), PARTS_PER_FIGURE,
+                            renderer.lastInstances()),
+                 RAYWHITE);
+            if (a.o.duration > 0.0) {
+                line(TextFormat("Stress test: %.0f s left  (Esc to abort)",
+                                std::max(0.0, a.o.duration - f.runtime)),
+                     Color{255, 230, 120, 255});
             }
         }
-        if (a.live && !a.istSpiel) {
-            zeile(a.rohMaus.aktiv() ? "Rohe Mausdaten: aktiv" : "Rohe Mausdaten: NICHT aktiv",
-                  a.rohMaus.aktiv() ? Color{140, 255, 140, 255} : Color{255, 120, 120, 255});
-            zeile("Maus: umsehen | WASD: laufen | Umschalt: sprinten | T: Testton | F12: Screenshot | Esc: Ende",
-                  RAYWHITE);
+        if (a.live && !a.isGame) {
+            line(a.rawMouse.active() ? "Raw mouse: active" : "Raw mouse: NOT active",
+                 a.rawMouse.active() ? Color{140, 255, 140, 255} : Color{255, 120, 120, 255});
+            line("Mouse: look | WASD: move | Shift: sprint | T: test tone | F12: screenshot | Esc: quit",
+                 RAYWHITE);
         }
-        if (a.abspiel) {
-            zeile(TextFormat("Abspielen einer Aufnahme: Takt %llu von %zu",
-                             static_cast<unsigned long long>(a.welt->zustand().takt), a.abspiel->takte.size()),
-                  Color{255, 230, 120, 255});
+        if (a.playback) {
+            line(TextFormat("Playing recording: tick %llu of %zu",
+                            static_cast<unsigned long long>(a.world->state().tick), a.playback->ticks.size()),
+                 Color{255, 230, 120, 255});
         }
-        // M4b: Levelaufstieg, Aufgabe erledigt, Tarnmuster frei (je 4,5 s, höchstens vier zugleich).
-        std::erase_if(a.ui.einblendungen, [&](const Einblendung& e) { return f.laufzeit - e.start > 4.5; });
+        // Level up, challenge completed, camo unlocked (4.5 s each, max 4 at once).
+        std::erase_if(a.ui.toasts, [&](const Toast& t) { return f.runtime - t.start > 4.5; });
         {
-            const float groesse = 1.25f * klein;
-            float ey = std::max(meldungOben + 2.6f * klein, 0.20f * static_cast<float>(zeichner.hoehe()));
-            int gezeigt = 0;
-            for (const Einblendung& e : a.ui.einblendungen) {
-                if (gezeigt++ >= 4) break;
-                const float alter = static_cast<float>(f.laufzeit - e.start);
-                const float deckkraft = std::clamp(std::min(alter / 0.15f, (4.5f - alter) / 0.6f), 0.0f, 1.0f);
-                Color farbe = e.farbe;
-                farbe.a = static_cast<unsigned char>(255.0f * deckkraft);
-                anzeige.text(e.text, 0.5f * (static_cast<float>(zeichner.breite()) - anzeige.textBreite(e.text, groesse)), ey,
-                             groesse, farbe);
-                ey += groesse * 1.35f;
+            const float size = 1.25f * lineH;
+            float ty = std::max(messageTop + 2.6f * lineH, 0.20f * static_cast<float>(renderer.height()));
+            int shown = 0;
+            for (const Toast& t : a.ui.toasts) {
+                if (shown++ >= 4) break;
+                const float age = static_cast<float>(f.runtime - t.start);
+                const float opacity = std::clamp(std::min(age / 0.15f, (4.5f - age) / 0.6f), 0.0f, 1.0f);
+                Color color = t.color;
+                color.a = static_cast<unsigned char>(255.0f * opacity);
+                hud.text(t.text, 0.5f * (static_cast<float>(renderer.width()) - hud.textWidth(t.text, size)), ty,
+                         size, color);
+                ty += size * 1.35f;
             }
         }
-        if (!a.ui.meldung.empty() && a.ui.meldungBis <= 0.0) a.ui.meldungBis = f.laufzeit + 8.0;
-        if (!a.wb.offen && !a.ui.meldung.empty() && f.laufzeit < a.ui.meldungBis) {
-            // Mehrzeilige Meldung oben in der Mitte.
-            float my = meldungOben;
-            std::size_t anfang = 0;
-            while (anfang <= a.ui.meldung.size()) {
-                std::size_t endeZeile = a.ui.meldung.find('\n', anfang);
-                if (endeZeile == std::string::npos) endeZeile = a.ui.meldung.size();
-                const std::string teil = a.ui.meldung.substr(anfang, endeZeile - anfang);
-                anzeige.text(teil,
-                             0.5f * (static_cast<float>(zeichner.breite()) - anzeige.textBreite(teil, klein)),
-                             my, klein, a.ui.meldungFarbe);
-                my += klein * 1.3f;
-                anfang = endeZeile + 1;
+        if (!a.ui.message.empty() && a.ui.messageUntil <= 0.0) a.ui.messageUntil = f.runtime + 8.0;
+        if (!a.wb.open && !a.ui.message.empty() && f.runtime < a.ui.messageUntil) {
+            // Multi-line message at top center.
+            float my = messageTop;
+            std::size_t start = 0;
+            while (start <= a.ui.message.size()) {
+                std::size_t lineEnd = a.ui.message.find('\n', start);
+                if (lineEnd == std::string::npos) lineEnd = a.ui.message.size();
+                const std::string part = a.ui.message.substr(start, lineEnd - start);
+                hud.text(part,
+                         0.5f * (static_cast<float>(renderer.width()) - hud.textWidth(part, lineH)),
+                         my, lineH, a.ui.messageColor);
+                my += lineH * 1.3f;
+                start = lineEnd + 1;
             }
         }
     }
-    // M5d, Schritt 16.2: kurze Meldung unten rechts (Screenshot gespeichert).
-    if (!a.ui.notizText.empty()) {
-        anzeige.zeichneNotiz(a.ui.notizText, "camera", static_cast<float>(f.laufzeit - a.ui.notizStart), zeichner.breite(),
-                             zeichner.hoehe(), akzentRgb(a.einstellungen.akzent));
-        if (f.laufzeit - a.ui.notizStart > 3.0) a.ui.notizText.clear();
+    // Brief notification at bottom right (screenshot saved).
+    if (!a.ui.toastText.empty()) {
+        hud.drawToast(a.ui.toastText, "camera", static_cast<float>(f.runtime - a.ui.toastStart), renderer.width(),
+                      renderer.height(), accentRgb(a.settings.accent));
+        if (f.runtime - a.ui.toastStart > 3.0) a.ui.toastText.clear();
     }
 }
 
-} // namespace milly::haupt_intern
+} // namespace milly::main_internal

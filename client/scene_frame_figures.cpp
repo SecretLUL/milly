@@ -1,5 +1,5 @@
-// Szenenbild: Figuren. Farben der Gegner und Mitspieler, Treffer-Reaktion, Posen, Körperteile und Schild; dazu
-// die Waffen der Figuren (Gegnerwaffen, Mitspieler-Waffen, Kampfmesser, ruhende Waffenmodelle) und die Lobby-Figur.
+// Scene frame: figures. Colors of enemies and teammates, hit reaction, poses, body parts and shield; plus
+// figure weapons (enemy weapons, teammate weapons, combat knife, static weapon models) and the lobby figure.
 #include "client/scene_frame.h"
 #include "client/color.h"
 
@@ -20,107 +20,107 @@
 
 namespace milly {
 
-using namespace szene_intern;
+using namespace scene_internal;
 
 namespace {
 
-struct FigurPalette {
-    unsigned int kopf;
-    unsigned int helm;
-    unsigned int brust;
-    unsigned int huefte;
-    unsigned int oberarm;
-    unsigned int unterarm;
-    unsigned int oberschenkel;
-    unsigned int unterschenkel;
-    unsigned int fuss;
-    unsigned int waffe;
+struct FigurePalette {
+    unsigned int head;
+    unsigned int helmet;
+    unsigned int chest;
+    unsigned int hip;
+    unsigned int upperArm;
+    unsigned int forearm;
+    unsigned int thigh;
+    unsigned int shin;
+    unsigned int foot;
+    unsigned int weapon;
 };
 
-// Reihenfolge muss exakt zu enum class GegnerTyp in core/game_state.h passen.
-static_assert(static_cast<int>(GegnerTyp::Soldat) == 0);
-static_assert(static_cast<int>(GegnerTyp::Stuermer) == 1);
-static_assert(static_cast<int>(GegnerTyp::Gepanzerter) == 2);
-static_assert(static_cast<int>(GegnerTyp::Juggernaut) == 3);
-static_assert(static_cast<int>(GegnerTyp::Infiltrator) == 4);
-static_assert(static_cast<int>(GegnerTyp::Grenadier) == 5);
-static_assert(static_cast<int>(GegnerTyp::Sniper) == 6);
-static_assert(static_cast<int>(GegnerTyp::Bomber) == 7);
-static_assert(static_cast<int>(GegnerTyp::Schildtraeger) == 8);
-static_assert(static_cast<int>(GegnerTyp::Pyromane) == 9);
-static_assert(static_cast<int>(GegnerTyp::Phantom) == 10);
-static_assert(static_cast<int>(GegnerTyp::Techniker) == 11);
-static_assert(static_cast<int>(GegnerTyp::KommandantVex) == 12);
+// Order must match enum class EnemyType in core/game_state.h exactly.
+static_assert(static_cast<int>(EnemyType::Soldier) == 0);
+static_assert(static_cast<int>(EnemyType::Rusher) == 1);
+static_assert(static_cast<int>(EnemyType::Armored) == 2);
+static_assert(static_cast<int>(EnemyType::Juggernaut) == 3);
+static_assert(static_cast<int>(EnemyType::Infiltrator) == 4);
+static_assert(static_cast<int>(EnemyType::Grenadier) == 5);
+static_assert(static_cast<int>(EnemyType::Sniper) == 6);
+static_assert(static_cast<int>(EnemyType::Bomber) == 7);
+static_assert(static_cast<int>(EnemyType::Shieldbearer) == 8);
+static_assert(static_cast<int>(EnemyType::Pyro) == 9);
+static_assert(static_cast<int>(EnemyType::Phantom) == 10);
+static_assert(static_cast<int>(EnemyType::Technician) == 11);
+static_assert(static_cast<int>(EnemyType::CommanderVex) == 12);
 
-constexpr std::array<FigurPalette, GEGNER_TYPEN> GEGNER_PALETTEN = {{
-    // 0: Soldat – dunkle Kleidung mit brauner Weste
+constexpr std::array<FigurePalette, ENEMY_TYPE_COUNT> ENEMY_PALETTES = {{
+    // 0: Soldier -- dark clothing with brown vest
     {0xC99B77, 0x26282A, 0x6B4F36, 0x2F3133, 0x3A3D40, 0x45484B, 0x33363A, 0x2B2E31, 0x17181A, 0x101011},
-    // 1: Stuermer – hellere Kleidung, rotes Kopftuch statt Helm, leichte Weste
+    // 1: Rusher -- lighter clothing, red bandana instead of helmet, light vest
     {0xC99B77, 0x9A2A22, 0x8A7350, 0x4A4E3A, 0x5A5F48, 0xC08F6C, 0x4A4E3A, 0x3F4232, 0x1D1D1B, 0x141414},
-    // 2: Gepanzerter – fast schwarz, schwere Platten, dunkler Helm mit Visier
+    // 2: Armored -- almost black, heavy plates, dark helmet with visor
     {0xB8906F, 0x1A1D22, 0x23282F, 0x1E2228, 0x2A3038, 0x30363E, 0x262B32, 0x2E333A, 0x121314, 0x0E0E0F},
-    // 3: Juggernaut – schwerstgepanzerter Koloss in dunklem Schmiedeeisen-Graphit
+    // 3: Juggernaut -- heaviest armored colossus in dark wrought-iron graphite
     {0xA88466, 0x22211F, 0x2B2A27, 0x232220, 0x302F2B, 0x282724, 0x2A2926, 0x242320, 0x131312, 0x121315},
-    // 4: Infiltrator – schlank und schwarz, Gesicht unter Sturmhaube
+    // 4: Infiltrator -- slim and black, face under balaclava
     {0x1A1D20, 0x121416, 0x1C2126, 0x16191C, 0x1F2429, 0x23292E, 0x191C20, 0x15181B, 0x0E0F10, 0x101011},
-    // 5: Grenadier – olivgrün
+    // 5: Grenadier -- olive green
     {0xC99B77, 0x3D4A2C, 0x55623A, 0x3A4229, 0x4A5634, 0x556140, 0x3F4A2E, 0x353E27, 0x1B1C17, 0x141414},
-    // 6: Sniper – Tarnanzug in Moos- und Erdtönen
+    // 6: Sniper -- ghillie suit in moss and earth tones
     {0x6A6A45, 0x4B5230, 0x5A5C36, 0x4A4A2E, 0x646238, 0x55582F, 0x4E5030, 0x45462B, 0x232218, 0x2A2C1C},
-    // 7: Bomber – dunkle Kleidung, rotes Stirnband, hochgekrempelte Ärmel
+    // 7: Bomber -- dark clothing, red headband, rolled-up sleeves
     {0xC99B77, 0x9E201A, 0x3A3732, 0x2F2C27, 0x45413A, 0xB88B68, 0x36342F, 0x2C2A26, 0x18191B, 0x141414},
-    // 8: Schildtraeger – dunkle Einsatz-Montur in Schieferblau/Anthrazit
+    // 8: Shield -- dark tactical gear in slate blue/anthracite
     {0xC89C7A, 0x1A2028, 0x252D38, 0x1E252E, 0x2A323E, 0x222831, 0x242B34, 0x1B2027, 0x111316, 0x16181B},
-    // 9: Pyromane – gelb-schwarzer Hitzeschutz-Anzug
+    // 9: Pyro -- yellow-black heat protection suit
     {0x202226, 0xE2A816, 0xDFA414, 0x1D1F23, 0xD89E14, 0x222428, 0xCFA018, 0x1E2024, 0x121315, 0x26292E},
-    // 10: Phantom – dunkle Nacht-Stealth-Rüstung
+    // 10: Phantom -- dark night-stealth armor
     {0x13161C, 0x151922, 0x1A202B, 0x141820, 0x191F29, 0x141922, 0x161B24, 0x12161E, 0x0D1016, 0x111419},
-    // 11: Techniker – Söldner-Ingenieur in Taktik-Schiefergrau/Oliv
+    // 11: Technician -- mercenary engineer in tactical slate gray/olive
     {0xC49674, 0x2B343E, 0x3D4952, 0x2B3036, 0x47524A, 0x343B42, 0x30363C, 0x262B31, 0x15171A, 0x1A1E24},
-    // 12: KommandantVex – dunkle Titan-/Obsidian-Exo-Rüstung
+    // 12: CommanderVex -- dark titanium/obsidian exo armor
     {0x161A22, 0x1D232D, 0x222934, 0x1B212A, 0x262E3A, 0x1E2530, 0x232A35, 0x1B212A, 0x12151B, 0x181C24},
 }};
-static_assert(GEGNER_PALETTEN.size() == GEGNER_TYPEN, "Jeder Gegnertyp braucht eine Farbpalette");
+static_assert(ENEMY_PALETTES.size() == ENEMY_TYPE_COUNT, "Every enemy type needs a color palette");
 
-unsigned int farbeAusPalette(const FigurPalette& p, TeilArt art) {
-    switch (art) {
-    case TeilArt::Kopf: return p.kopf;
-    case TeilArt::Helm: return p.helm;
-    case TeilArt::Brust: return p.brust;
-    case TeilArt::Huefte: return p.huefte;
-    case TeilArt::OberarmLinks:
-    case TeilArt::OberarmRechts: return p.oberarm;
-    case TeilArt::UnterarmLinks:
-    case TeilArt::UnterarmRechts: return p.unterarm;
-    case TeilArt::OberschenkelLinks:
-    case TeilArt::OberschenkelRechts: return p.oberschenkel;
-    case TeilArt::UnterschenkelLinks:
-    case TeilArt::UnterschenkelRechts: return p.unterschenkel;
-    case TeilArt::FussLinks:
-    case TeilArt::FussRechts: return p.fuss;
-    case TeilArt::Waffe: return p.waffe;
+unsigned int colorFromPalette(const FigurePalette& p, BodyPartKind kind) {
+    switch (kind) {
+    case BodyPartKind::Head: return p.head;
+    case BodyPartKind::Helmet: return p.helmet;
+    case BodyPartKind::Chest: return p.chest;
+    case BodyPartKind::Hips: return p.hip;
+    case BodyPartKind::UpperArmLeft:
+    case BodyPartKind::UpperArmRight: return p.upperArm;
+    case BodyPartKind::LowerArmLeft:
+    case BodyPartKind::LowerArmRight: return p.forearm;
+    case BodyPartKind::ThighLeft:
+    case BodyPartKind::ThighRight: return p.thigh;
+    case BodyPartKind::ShinLeft:
+    case BodyPartKind::ShinRight: return p.shin;
+    case BodyPartKind::FootLeft:
+    case BodyPartKind::FootRight: return p.foot;
+    case BodyPartKind::Weapon: return p.weapon;
     }
     return 0xFF00FF;
 }
 
 } // namespace
 
-namespace szene_intern {
+namespace scene_internal {
 
-// Grundfarbe eines Körperteils je Gegnertyp.
-unsigned int farbeGegner(GegnerTyp typ, TeilArt art) {
-    const int idx = static_cast<int>(typ);
-    const std::size_t sicher = (idx >= 0 && idx < GEGNER_TYPEN) ? static_cast<std::size_t>(idx) : 0u;
-    return farbeAusPalette(GEGNER_PALETTEN[sicher], art);
+// Base color of a body part per enemy type.
+unsigned int enemyColor(EnemyType type, BodyPartKind kind) {
+    const int idx = static_cast<int>(type);
+    const std::size_t safe = (idx >= 0 && idx < ENEMY_TYPE_COUNT) ? static_cast<std::size_t>(idx) : 0u;
+    return colorFromPalette(ENEMY_PALETTES[safe], kind);
 }
 
-} // namespace szene_intern
+} // namespace scene_internal
 
 namespace {
 
-// Drehung um eine beliebige Achse (Länge 1), Rechte-Hand-Regel.
-Mat4 drehungUm(Vec3 a, float winkel) {
-    const float c = std::cos(winkel), s = std::sin(winkel), t = 1.0f - c;
+// Rotation around an arbitrary unit-length axis, right-hand rule.
+Mat4 rotationAround(Vec3 a, float angle) {
+    const float c = std::cos(angle), s = std::sin(angle), t = 1.0f - c;
     Mat4 r;
     r.m[0] = c + a.x * a.x * t;
     r.m[1] = a.y * a.x * t + a.z * s;
@@ -134,1498 +134,1348 @@ Mat4 drehungUm(Vec3 a, float winkel) {
     return r;
 }
 
-// Treffer-Reaktion (M5a, PLAN.md „Festlegungen für M5“, Bereich „Treffer am Gegner“): Die Pose eines lebenden
-// Gegners wird kurz verbogen, je nach getroffener Stelle. Kopf: ruckt in Schussrichtung. Rumpf: biegt sich
-// nach hinten. Arm: die Schulter dreht weg. Bein: das Knie knickt ein, der Körper sackt zur Seite. Schrot und
-// Explosionen (Wucht ab 0,6) lassen ihn zusätzlich taumeln. Das ist nur Bewegung fürs Auge: Die Trefferzonen
-// im Spielkern bleiben, wo sie sind, deshalb sind die Ausschläge klein: Der sichtbare Kopf liegt nach einem
-// Gewehrtreffer höchstens etwa 12 cm neben der Trefferzone, beim Taumeln bis etwa 30 cm (gleich beim Treffer).
-constexpr float REAKTION_DAUER = 0.28f, TAUMEL_DAUER = 0.45f;
-// Reduzierte Treffer-Ausschläge (~55 % kleiner), damit der sichtbare Kopf bei Dauerfeuer zuverlässig in der Trefferzone bleibt.
-constexpr float REAKTION_KOPF = 0.17f, REAKTION_RUMPF = 0.055f, REAKTION_SCHULTER = 0.14f, REAKTION_ARM = 0.16f;
-constexpr float REAKTION_KNIE = 0.32f, REAKTION_SACKEN = 0.035f, TAUMEL_KIPPEN = 0.045f, TAUMEL_SCHRITT = 0.02f;
+// Hit reaction (M5a): The pose of a living enemy is briefly bent depending on the hit location.
+// Head: jerks in shot direction. Torso: bends back. Arm: shoulder twists away. Leg: knee buckles, body sags.
+// Buckshot and explosions (force >= 0.6) also make them stagger. Visual only: core hitboxes stay put,
+// so deflections are small.
+constexpr float REACTION_DURATION = 0.28f, STAGGER_DURATION = 0.45f;
+// Reduced hit deflections (~55% smaller) so the visible head stays reliably inside the hitbox during sustained fire.
+constexpr float REACTION_HEAD = 0.17f, REACTION_TORSO = 0.055f, REACTION_SHOULDER = 0.14f, REACTION_ARM = 0.16f;
+constexpr float REACTION_KNEE = 0.32f, REACTION_SAG = 0.035f, STAGGER_TILT = 0.045f, STAGGER_STEP = 0.02f;
 
-// Wie stark die Reaktion gerade ist: sofort voll, dann weich zurück. Kein Anlauf: Bei Dauerfeuer setzt jeder
-// neue Treffer die Zeit zurück, und ein Anlauf würde die Figur dabei jedes Mal erst zur Ruhelage zurückziehen.
-float reaktionsHuelle(float alter, float dauer) {
-    if (alter < 0.0f || alter >= dauer) return 0.0f;
-    const float rest = 1.0f - alter / dauer;
-    return rest * rest;
+float reactionEnvelope(float age, float duration) {
+    if (age < 0.0f || age >= duration) return 0.0f;
+    const float rem = 1.0f - age / duration;
+    return rem * rem;
 }
 
 } // namespace
 
-namespace szene_intern {
+namespace scene_internal {
 
-void reagiereAufTreffer(FigurPose& pose, const SoldatZustand& s) {
-    const bool juggernaut = s.typ == GegnerTyp::Juggernaut;
-    const bool istVex = s.typ == GegnerTyp::KommandantVex;
-    const bool hatReaktion = s.reaktionTeil >= 0 && s.reaktionTeil < TEILE_PRO_FIGUR;
-    if (!hatReaktion && !s.taumelt) return;
-    // Juggernaut & Kommandant VEX zucken bei normalen Kugeln kaum; bei Modulbruch (s.taumelt) taumelt VEX aber klar sichtbar.
+void reactToHit(FigurePose& pose, const SoldierState& s) {
+    const bool juggernaut = s.type == EnemyType::Juggernaut;
+    const bool isVex = s.type == EnemyType::CommanderVex;
+    const bool hasReaction = s.reactPart >= 0 && s.reactPart < PARTS_PER_FIGURE;
+    if (!hasReaction && !s.staggered) return;
+    // Juggernaut & Commander VEX barely flinch from normal bullets; on module break (s.staggered) VEX staggers visibly.
     const float h =
-        hatReaktion ? reaktionsHuelle(s.reaktionAlter, REAKTION_DAUER) * ((juggernaut || istVex) ? 0.16f : 1.0f) : 0.0f;
-    float taumel = (hatReaktion && !juggernaut && !istVex && s.reaktionStaerke >= 0.6f)
-                       ? reaktionsHuelle(s.reaktionAlter, TAUMEL_DAUER)
-                       : 0.0f;
-    if (s.taumelt && !juggernaut) taumel = std::max(taumel, 0.85f);
-    if (h <= 0.0f && taumel <= 0.0f) return;
+        hasReaction ? reactionEnvelope(s.reactAge, REACTION_DURATION) * ((juggernaut || isVex) ? 0.16f : 1.0f) : 0.0f;
+    float stagger = (hasReaction && !juggernaut && !isVex && s.reactStrength >= 0.6f)
+                        ? reactionEnvelope(s.reactAge, STAGGER_DURATION)
+                        : 0.0f;
+    if (s.staggered && !juggernaut) stagger = std::max(stagger, 0.85f);
+    if (h <= 0.0f && stagger <= 0.0f) return;
 
-    const Vec3 oben{0.0f, 1.0f, 0.0f};
-    Vec3 r{s.reaktionRichtung.x, 0.0f, s.reaktionRichtung.z};
-    r = laenge(r) > 1.0e-3f ? normiert(r) : Vec3{-std::sin(s.figur.richtung), 0.0f, -std::cos(s.figur.richtung)};
-    const Vec3 kipp = normiert(kreuz(oben, r)); // Drehung darum kippt nach oben Liegendes in Richtung r
-    auto lage = [&](TeilArt t) -> Mat4& { return pose[static_cast<std::size_t>(t)].welt; };
-    auto drehe = [&](std::initializer_list<TeilArt> teile, Vec3 punkt, Vec3 achse, float winkel) {
-        if (std::fabs(winkel) < 1.0e-5f) return;
-        const Mat4 m = verschiebung(punkt) * drehungUm(achse, winkel) * verschiebung(-punkt);
-        for (TeilArt t : teile) lage(t) = m * lage(t);
+    const Vec3 up{0.0f, 1.0f, 0.0f};
+    Vec3 r{s.reactDir.x, 0.0f, s.reactDir.z};
+    r = length(r) > 1.0e-3f ? normalized(r) : Vec3{-std::sin(s.figure.yaw), 0.0f, -std::cos(s.figure.yaw)};
+    const Vec3 tiltAxis = normalized(cross(up, r)); // rotation around this tilts upward parts in direction r
+    auto transformOf = [&](BodyPartKind k) -> Mat4& { return pose[static_cast<std::size_t>(k)].world; };
+    auto rotate = [&](std::initializer_list<BodyPartKind> parts, Vec3 pivot, Vec3 axis, float angle) {
+        if (std::fabs(angle) < 1.0e-5f) return;
+        const Mat4 m = translation(pivot) * rotationAround(axis, angle) * translation(-pivot);
+        for (BodyPartKind k : parts) transformOf(k) = m * transformOf(k);
     };
-    const auto OBERKOERPER = {TeilArt::Brust,         TeilArt::Kopf,           TeilArt::Helm,
-                              TeilArt::OberarmLinks,  TeilArt::UnterarmLinks,  TeilArt::OberarmRechts,
-                              TeilArt::UnterarmRechts, TeilArt::Waffe};
-    const auto ALLES = {TeilArt::Kopf,          TeilArt::Helm,           TeilArt::Brust,
-                        TeilArt::Huefte,        TeilArt::OberarmLinks,   TeilArt::UnterarmLinks,
-                        TeilArt::OberarmRechts, TeilArt::UnterarmRechts, TeilArt::OberschenkelLinks,
-                        TeilArt::UnterschenkelLinks, TeilArt::FussLinks, TeilArt::OberschenkelRechts,
-                        TeilArt::UnterschenkelRechts, TeilArt::FussRechts, TeilArt::Waffe};
-    const Vec3 hueftPunkt = transformierePunkt(lage(TeilArt::Brust), {0.0f, -0.5f, 0.0f});
-    const Vec3 halsPunkt = transformierePunkt(lage(TeilArt::Kopf), {0.0f, -0.5f, 0.0f});
+    const auto UPPER_BODY = {BodyPartKind::Chest,         BodyPartKind::Head,           BodyPartKind::Helmet,
+                             BodyPartKind::UpperArmLeft,  BodyPartKind::LowerArmLeft,  BodyPartKind::UpperArmRight,
+                             BodyPartKind::LowerArmRight,  BodyPartKind::Weapon};
+    const auto ALL_PARTS = {BodyPartKind::Head,          BodyPartKind::Helmet,         BodyPartKind::Chest,
+                            BodyPartKind::Hips,           BodyPartKind::UpperArmLeft, BodyPartKind::LowerArmLeft,
+                            BodyPartKind::UpperArmRight, BodyPartKind::LowerArmRight, BodyPartKind::ThighLeft,
+                            BodyPartKind::ShinLeft,      BodyPartKind::FootLeft,     BodyPartKind::ThighRight,
+                            BodyPartKind::ShinRight,     BodyPartKind::FootRight,    BodyPartKind::Weapon};
+    const Vec3 hipPivot = transformPoint(transformOf(BodyPartKind::Chest), {0.0f, -0.5f, 0.0f});
+    const Vec3 neckPivot = transformPoint(transformOf(BodyPartKind::Head), {0.0f, -0.5f, 0.0f});
 
-    if (h > 0.0f && hatReaktion) {
-        const TeilArt teil = static_cast<TeilArt>(s.reaktionTeil);
-        switch (teil) {
-        case TeilArt::Kopf:
-        case TeilArt::Helm:
-            drehe(OBERKOERPER, hueftPunkt, kipp, 0.02f * h);
-            drehe({TeilArt::Kopf, TeilArt::Helm}, halsPunkt, kipp, REAKTION_KOPF * h);
+    if (h > 0.0f && hasReaction) {
+        const BodyPartKind part = static_cast<BodyPartKind>(s.reactPart);
+        switch (part) {
+        case BodyPartKind::Head:
+        case BodyPartKind::Helmet:
+            rotate(UPPER_BODY, hipPivot, tiltAxis, 0.02f * h);
+            rotate({BodyPartKind::Head, BodyPartKind::Helmet}, neckPivot, tiltAxis, REACTION_HEAD * h);
             break;
-        case TeilArt::Brust:
-        case TeilArt::Huefte:
-            drehe(OBERKOERPER, hueftPunkt, kipp, REAKTION_RUMPF * h);
-            drehe({TeilArt::Kopf, TeilArt::Helm}, halsPunkt, kipp, 0.045f * h);
+        case BodyPartKind::Chest:
+        case BodyPartKind::Hips:
+            rotate(UPPER_BODY, hipPivot, tiltAxis, REACTION_TORSO * h);
+            rotate({BodyPartKind::Head, BodyPartKind::Helmet}, neckPivot, tiltAxis, 0.045f * h);
             break;
-        case TeilArt::OberarmLinks:
-        case TeilArt::UnterarmLinks:
-        case TeilArt::OberarmRechts:
-        case TeilArt::UnterarmRechts:
-        case TeilArt::Waffe: {
-            const bool links = teil == TeilArt::OberarmLinks || teil == TeilArt::UnterarmLinks;
-            const TeilArt oberarm = links ? TeilArt::OberarmLinks : TeilArt::OberarmRechts;
-            const TeilArt unterarm = links ? TeilArt::UnterarmLinks : TeilArt::UnterarmRechts;
-            // Die getroffene Schulter dreht in Schussrichtung weg (um die Hochachse durch die Wirbelsäule).
-            const Vec3 schulter = transformierePunkt(lage(oberarm), {0.0f, 0.5f, 0.0f});
-            Vec3 d = schulter - hueftPunkt;
+        case BodyPartKind::UpperArmLeft:
+        case BodyPartKind::LowerArmLeft:
+        case BodyPartKind::UpperArmRight:
+        case BodyPartKind::LowerArmRight:
+        case BodyPartKind::Weapon: {
+            const bool left = part == BodyPartKind::UpperArmLeft || part == BodyPartKind::LowerArmLeft;
+            const BodyPartKind upperArm = left ? BodyPartKind::UpperArmLeft : BodyPartKind::UpperArmRight;
+            const BodyPartKind forearm = left ? BodyPartKind::LowerArmLeft : BodyPartKind::LowerArmRight;
+            // The hit shoulder twists away in shot direction (around vertical axis through spine).
+            const Vec3 shoulder = transformPoint(transformOf(upperArm), {0.0f, 0.5f, 0.0f});
+            Vec3 d = shoulder - hipPivot;
             d.y = 0.0f;
-            const float seite = skalar(kreuz(oben, d), r) >= 0.0f ? 1.0f : -1.0f;
-            drehe(OBERKOERPER, hueftPunkt, oben, seite * REAKTION_SCHULTER * h);
-            const Vec3 schulterNeu = transformierePunkt(lage(oberarm), {0.0f, 0.5f, 0.0f});
-            drehe({oberarm, unterarm}, schulterNeu, kipp, REAKTION_ARM * h);
+            const float side = dot(cross(up, d), r) >= 0.0f ? 1.0f : -1.0f;
+            rotate(UPPER_BODY, hipPivot, up, side * REACTION_SHOULDER * h);
+            const Vec3 shoulderNew = transformPoint(transformOf(upperArm), {0.0f, 0.5f, 0.0f});
+            rotate({upperArm, forearm}, shoulderNew, tiltAxis, REACTION_ARM * h);
             break;
         }
         default: {
-            // Bein: Das getroffene Knie knickt ein, der Körper sackt über dem anderen Fuß zur getroffenen Seite.
-            const bool links = teil == TeilArt::OberschenkelLinks || teil == TeilArt::UnterschenkelLinks || teil == TeilArt::FussLinks;
-            const TeilArt ober = links ? TeilArt::OberschenkelLinks : TeilArt::OberschenkelRechts;
-            const TeilArt unter = links ? TeilArt::UnterschenkelLinks : TeilArt::UnterschenkelRechts;
-            const TeilArt fuss = links ? TeilArt::FussLinks : TeilArt::FussRechts;
-            const TeilArt andererFuss = links ? TeilArt::FussRechts : TeilArt::FussLinks;
-            const Vec3 knie = transformierePunkt(lage(unter), {0.0f, 0.5f, 0.0f});
-            const Vec3 x = normiert(Vec3{lage(ober).m[0], lage(ober).m[1], lage(ober).m[2]});
-            drehe({unter, fuss}, knie, x, REAKTION_KNIE * h);
-            Vec3 stand = ortVon(lage(andererFuss));
-            stand.y = s.figur.pos.y;
-            Vec3 seite = ortVon(lage(fuss)) - stand;
-            seite.y = 0.0f;
-            if (laenge(seite) > 1.0e-3f) drehe(ALLES, stand, normiert(kreuz(oben, normiert(seite))), REAKTION_SACKEN * h);
+            // Leg: hit knee buckles, body sags over the other foot toward the hit side.
+            const bool left = part == BodyPartKind::ThighLeft || part == BodyPartKind::ShinLeft || part == BodyPartKind::FootLeft;
+            const BodyPartKind thigh = left ? BodyPartKind::ThighLeft : BodyPartKind::ThighRight;
+            const BodyPartKind shin = left ? BodyPartKind::ShinLeft : BodyPartKind::ShinRight;
+            const BodyPartKind foot = left ? BodyPartKind::FootLeft : BodyPartKind::FootRight;
+            const BodyPartKind otherFoot = left ? BodyPartKind::FootRight : BodyPartKind::FootLeft;
+            const Vec3 knee = transformPoint(transformOf(shin), {0.0f, 0.5f, 0.0f});
+            const Vec3 x = normalized(Vec3{transformOf(thigh).m[0], transformOf(thigh).m[1], transformOf(thigh).m[2]});
+            rotate({shin, foot}, knee, x, REACTION_KNEE * h);
+            Vec3 stance = positionOf(transformOf(otherFoot));
+            stance.y = s.figure.pos.y;
+            Vec3 side = positionOf(transformOf(foot)) - stance;
+            side.y = 0.0f;
+            if (length(side) > 1.0e-3f) rotate(ALL_PARTS, stance, normalized(cross(up, normalized(side))), REACTION_SAG * h);
             break;
         }
         }
     }
 
-    // Taumeln (Schrot, Explosion, Boss-Stagger nach Tank-/Drohnen-Zerstörung): Körper kippt sichtbar.
-    if (taumel > 0.0f) {
-        const float kippFaktor = s.taumelt ? 2.4f : 1.0f;
-        drehe(ALLES, s.figur.pos, kipp, TAUMEL_KIPPEN * kippFaktor * taumel);
-        if (s.taumelt) {
-            drehe(OBERKOERPER, hueftPunkt, kipp, 0.16f * taumel);
-            drehe({TeilArt::Kopf, TeilArt::Helm}, halsPunkt, kipp, 0.18f * taumel);
+    // Stagger (buckshot, explosion, boss stagger after tank/drone destruction): body tilts visibly.
+    if (stagger > 0.0f) {
+        const float tiltFactor = s.staggered ? 2.4f : 1.0f;
+        rotate(ALL_PARTS, s.figure.pos, tiltAxis, STAGGER_TILT * tiltFactor * stagger);
+        if (s.staggered) {
+            rotate(UPPER_BODY, hipPivot, tiltAxis, 0.16f * stagger);
+            rotate({BodyPartKind::Head, BodyPartKind::Helmet}, neckPivot, tiltAxis, 0.18f * stagger);
         }
-        const Mat4 schritt = verschiebung(r * (TAUMEL_SCHRITT * taumel));
-        for (TeilArt t : ALLES) lage(t) = schritt * lage(t);
+        const Mat4 step = translation(r * (STAGGER_STEP * stagger));
+        for (BodyPartKind k : ALL_PARTS) transformOf(k) = step * transformOf(k);
     }
 }
 
-} // namespace szene_intern
+} // namespace scene_internal
 
 namespace {
 
-// Baut eine rechtshändige Gliedmaßen-Matrix von obenPunkt (+Y) bis untenPunkt (-Y).
-Mat4 gliedMatrix(Vec3 obenPunkt, Vec3 untenPunkt, Vec3 vornHint, float breiteX, float tiefeZ) {
-    const Vec3 d = obenPunkt - untenPunkt;
-    const float l = std::max(laenge(d), 0.01f);
+// Builds a right-handed limb matrix from topPoint (+Y) to bottomPoint (-Y).
+Mat4 limbMatrix(Vec3 topPoint, Vec3 bottomPoint, Vec3 fwdHint, float widthX, float depthZ) {
+    const Vec3 d = topPoint - bottomPoint;
+    const float l = std::max(length(d), 0.01f);
     const Vec3 y = d * (1.0f / l);
-    Vec3 x = kreuz(y, vornHint);
-    x = laenge(x) > 1.0e-3f ? normiert(x) : Vec3{1.0f, 0.0f, 0.0f};
-    const Vec3 z = kreuz(x, y);
-    const Vec3 m = (obenPunkt + untenPunkt) * 0.5f;
+    Vec3 x = cross(y, fwdHint);
+    x = length(x) > 1.0e-3f ? normalized(x) : Vec3{1.0f, 0.0f, 0.0f};
+    const Vec3 z = cross(x, y);
+    const Vec3 m = (topPoint + bottomPoint) * 0.5f;
     Mat4 r;
-    r.m[0] = x.x * breiteX, r.m[1] = x.y * breiteX, r.m[2] = x.z * breiteX;
+    r.m[0] = x.x * widthX, r.m[1] = x.y * widthX, r.m[2] = x.z * widthX;
     r.m[4] = y.x * l, r.m[5] = y.y * l, r.m[6] = y.z * l;
-    r.m[8] = z.x * tiefeZ, r.m[9] = z.y * tiefeZ, r.m[10] = z.z * tiefeZ;
+    r.m[8] = z.x * depthZ, r.m[9] = z.y * depthZ, r.m[10] = z.z * depthZ;
     r.m[12] = m.x, r.m[13] = m.y, r.m[14] = m.z;
     return r;
 }
 
-// 2-Gelenk-Arm (Schulter -> Ellbogen -> Hand) mit exakter Länge: beide Hände greifen sauber an die Waffe (M5b).
-void setzeArmIK(Mat4& oberarm, Mat4& unterarm, Vec3 schulter, Vec3 handZiel, Vec3 ellbogenHinweis, Vec3 vornHint,
-                float dicke = 1.0f, float skala = 1.0f) {
-    const float streck = std::max(dicke - 1.0f, 0.0f);
-    const float L1 = (0.30f + 0.055f * streck) * skala;
-    const float L2 = (0.29f + 0.055f * streck) * skala;
-    const Vec3 diff = handZiel - schulter;
-    const float distRoh = laenge(diff);
-    const float dist = std::clamp(distRoh, 0.12f * skala, L1 + L2 - 0.008f * skala);
-    const Vec3 dir = distRoh > 1.0e-4f ? diff * (1.0f / distRoh) : Vec3{0.0f, -1.0f, 0.0f};
-    const Vec3 hand = schulter + dir * dist;
-    Vec3 quer = ellbogenHinweis - dir * skalar(ellbogenHinweis, dir);
-    quer = laenge(quer) > 1.0e-3f ? normiert(quer) : Vec3{0.0f, -1.0f, 0.0f};
-    const float entlang = (L1 * L1 - L2 * L2 + dist * dist) / (2.0f * dist);
-    const float abstand = std::sqrt(std::max(L1 * L1 - entlang * entlang, 0.0f));
-    const Vec3 ellbogen = schulter + dir * entlang + quer * abstand;
-    // dicke: Die Arme des Juggernauts sind so dick wie seine Trefferzonen (core/figures.cpp, fuelle 1).
-    const float dSkala = dicke * skala;
-    oberarm = gliedMatrix(schulter, ellbogen, vornHint, 0.11f * dSkala, 0.12f * dSkala);
-    unterarm = gliedMatrix(ellbogen, hand, vornHint, 0.095f * dSkala, 0.10f * dSkala);
+// 2-joint arm (shoulder -> elbow -> hand) with exact length: both hands grip the weapon cleanly (M5b).
+void setArmIK(Mat4& upperArm, Mat4& forearm, Vec3 shoulder, Vec3 handTarget, Vec3 elbowHint, Vec3 fwdHint,
+              float thickness = 1.0f, float scale = 1.0f) {
+    const float stretch = std::max(thickness - 1.0f, 0.0f);
+    const float L1 = (0.30f + 0.055f * stretch) * scale;
+    const float L2 = (0.29f + 0.055f * stretch) * scale;
+    const Vec3 diff = handTarget - shoulder;
+    const float rawDist = length(diff);
+    const float dist = std::clamp(rawDist, 0.12f * scale, L1 + L2 - 0.008f * scale);
+    const Vec3 dir = rawDist > 1.0e-4f ? diff * (1.0f / rawDist) : Vec3{0.0f, -1.0f, 0.0f};
+    const Vec3 hand = shoulder + dir * dist;
+    Vec3 side = elbowHint - dir * dot(elbowHint, dir);
+    side = length(side) > 1.0e-3f ? normalized(side) : Vec3{0.0f, -1.0f, 0.0f};
+    const float along = (L1 * L1 - L2 * L2 + dist * dist) / (2.0f * dist);
+    const float offset = std::sqrt(std::max(L1 * L1 - along * along, 0.0f));
+    const Vec3 elbow = shoulder + dir * along + side * offset;
+    // thickness: Juggernaut's arms are as thick as his hitboxes (core/figures.cpp, bulk 1).
+    const float dScale = thickness * scale;
+    upperArm = limbMatrix(shoulder, elbow, fwdHint, 0.11f * dScale, 0.12f * dScale);
+    forearm = limbMatrix(elbow, hand, fwdHint, 0.095f * dScale, 0.10f * dScale);
 }
 
 } // namespace
 
-namespace szene_intern {
+namespace scene_internal {
 
-void verfeinereGegnerPose(FigurPose& pose, const SoldatZustand& s, const FigurBewegung& b = {}) {
-    auto lage = [&](TeilArt t) -> Mat4& { return pose[static_cast<std::size_t>(t)].welt; };
-    auto drehe = [&](std::initializer_list<TeilArt> teile, Vec3 punkt, Vec3 achse, float winkel) {
-        if (std::fabs(winkel) < 1.0e-4f) return;
-        const Mat4 m = verschiebung(punkt) * drehungUm(achse, winkel) * verschiebung(-punkt);
-        for (TeilArt t : teile) lage(t) = m * lage(t);
+void refineEnemyPose(FigurePose& pose, const SoldierState& s, const FigureMotion& b) {
+    auto transformOf = [&](BodyPartKind k) -> Mat4& { return pose[static_cast<std::size_t>(k)].world; };
+    auto rotate = [&](std::initializer_list<BodyPartKind> parts, Vec3 pivot, Vec3 axis, float angle) {
+        if (std::fabs(angle) < 1.0e-4f) return;
+        const Mat4 m = translation(pivot) * rotationAround(axis, angle) * translation(-pivot);
+        for (BodyPartKind k : parts) transformOf(k) = m * transformOf(k);
     };
 
-    // Achsen im Raum der Figur (wie in core/figures.cpp: +X = links, +Y = oben, +Z = vorn).
-    const Vec3 links{std::cos(s.figur.richtung), 0.0f, -std::sin(s.figur.richtung)};
-    const Vec3 rechts = links * -1.0f;
-    const Vec3 vorn{std::sin(s.figur.richtung), 0.0f, std::cos(s.figur.richtung)};
-    const Vec3 oben{0.0f, 1.0f, 0.0f};
-    const auto OBERKOERPER = {TeilArt::Brust,          TeilArt::Kopf,           TeilArt::Helm,
-                              TeilArt::OberarmLinks,   TeilArt::UnterarmLinks,  TeilArt::OberarmRechts,
-                              TeilArt::UnterarmRechts, TeilArt::Waffe};
+    // Axes in figure space (as in core/figures.cpp: +X = left, +Y = up, +Z = forward).
+    const Vec3 left{std::cos(s.figure.yaw), 0.0f, -std::sin(s.figure.yaw)};
+    const Vec3 right = left * -1.0f;
+    const Vec3 fwd{std::sin(s.figure.yaw), 0.0f, std::cos(s.figure.yaw)};
+    const Vec3 up{0.0f, 1.0f, 0.0f};
+    const auto UPPER_BODY = {BodyPartKind::Chest,         BodyPartKind::Head,           BodyPartKind::Helmet,
+                             BodyPartKind::UpperArmLeft,  BodyPartKind::LowerArmLeft,  BodyPartKind::UpperArmRight,
+                             BodyPartKind::LowerArmRight,  BodyPartKind::Weapon};
 
-    const Vec3 huefte = transformierePunkt(lage(TeilArt::Brust), {0.0f, -0.5f, 0.0f});
-    // Der Hals und die Achsen des Oberkörpers wandern mit, wenn sich der Oberkörper dreht: immer frisch ablesen.
-    auto hals = [&] { return transformierePunkt(lage(TeilArt::Kopf), {0.0f, -0.5f, 0.0f}); };
-    auto brustLinks = [&] { return normiert(Vec3{lage(TeilArt::Brust).m[0], lage(TeilArt::Brust).m[1], lage(TeilArt::Brust).m[2]}); };
+    const Vec3 hip = transformPoint(transformOf(BodyPartKind::Chest), {0.0f, -0.5f, 0.0f});
+    // Neck and upper-body axes move when the upper body rotates: always read fresh.
+    auto neck = [&] { return transformPoint(transformOf(BodyPartKind::Head), {0.0f, -0.5f, 0.0f}); };
+    auto chestLeft = [&] { return normalized(Vec3{transformOf(BodyPartKind::Chest).m[0], transformOf(BodyPartKind::Chest).m[1], transformOf(BodyPartKind::Chest).m[2]}); };
 
-    // 0. Laufrichtung im Raum der Figur (M5e): vor = 1 geradeaus, -1 rückwärts; seit = +1 nach links, -1 nach rechts.
-    //    Ganz langsam (unter etwa einem halben Meter pro Sekunde) gilt sie weich als „geradeaus“.
-    //    Beim Klettern (klettern > 0) bleiben die Kletterbeine aus berechnePose erhalten.
-    const float kletterAnteil = sanft(std::clamp(s.figur.klettern, 0.0f, 1.0f));
-    const float weite = std::clamp(s.figur.schrittWeite, 0.0f, 1.0f) * (1.0f - kletterAnteil);
-    const float tempo = std::hypot(b.lauf.x, b.lauf.z);
-    float vor = 1.0f, seit = 0.0f;
-    if (tempo > 0.15f) {
-        const float g = sanft((tempo - 0.15f) / 0.5f);
-        vor = mische(1.0f, skalar(b.lauf, vorn) / tempo, g);
-        seit = skalar(b.lauf, links) / tempo * g;
+    // 0. Movement direction in figure space (M5e): fwd = 1 straight, -1 backward; side = +1 left, -1 right.
+    //    Very slow (under ~0.5 m/s) smoothly blends to "straight".
+    //    When mantling (climb > 0), mantling legs from computePose are preserved.
+    const float climbRatio = smoothstep(std::clamp(s.figure.climb, 0.0f, 1.0f));
+    const float stride = std::clamp(s.figure.stride, 0.0f, 1.0f) * (1.0f - climbRatio);
+    const float speed = std::hypot(b.move.x, b.move.z);
+    float fwdAmount = 1.0f, sideAmount = 0.0f;
+    if (speed > 0.15f) {
+        const float g = smoothstep((speed - 0.15f) / 0.5f);
+        fwdAmount = lerp(1.0f, dot(b.move, fwd) / speed, g);
+        sideAmount = dot(b.move, left) / speed * g;
     }
-    const float rennen = b.rennen >= 0.0f ? std::clamp(b.rennen, 0.0f, 1.0f) : sanft((tempo - 2.6f) / 2.0f); // 0 = geht, 1 = rennt
-    if (kletterAnteil < 0.15f && weite > 0.001f && (vor < 0.999f || std::fabs(seit) > 0.001f)) {
-        setzeLaufBeine(pose, s.figur, vor, seit);
-    }
-
-    // 1. Laufen mit Gewicht: in Laufrichtung lehnen (beim Rennen weiter), Schultern schwingen mit.
-    if (weite > 0.05f) {
-        const float p = s.figur.laufPhase;
-        const float lehnen = (0.075f + 0.085f * rennen) * weite;
-        drehe(OBERKOERPER, huefte, links, lehnen * (vor >= 0.0f ? vor : 0.45f * vor));
-        drehe(OBERKOERPER, huefte, vorn, -0.7f * lehnen * seit);
-        drehe(OBERKOERPER, huefte, vorn, (0.045f + 0.02f * rennen) * std::sin(p) * weite);
+    const float sprint = b.sprint >= 0.0f ? std::clamp(b.sprint, 0.0f, 1.0f) : smoothstep((speed - 2.6f) / 2.0f);
+    if (climbRatio < 0.15f && stride > 0.001f && (fwdAmount < 0.999f || std::fabs(sideAmount) > 0.001f)) {
+        applyWalkLegs(pose, s.figure, fwdAmount, sideAmount);
     }
 
-    // 1b. Im Stehen (M5e): atmen und das Gewicht ganz leicht verlagern.
-    const float ruhe = 1.0f - sanft(weite / 0.3f);
-    if (ruhe > 0.01f && b.uhr > 0.0f) {
-        drehe(OBERKOERPER, huefte, links, -0.014f * std::sin(b.uhr * 1.9f + b.saat) * ruhe);
-        drehe(OBERKOERPER, huefte, vorn, 0.011f * std::sin(b.uhr * 0.63f + 1.7f * b.saat) * ruhe);
+    // 1. Walking with weight: lean into movement direction (further when sprinting), shoulders swing.
+    if (stride > 0.05f) {
+        const float p = s.figure.walkPhase;
+        const float lean = (0.075f + 0.085f * sprint) * stride;
+        rotate(UPPER_BODY, hip, left, lean * (fwdAmount >= 0.0f ? fwdAmount : 0.45f * fwdAmount));
+        rotate(UPPER_BODY, hip, fwd, -0.7f * lean * sideAmount);
+        rotate(UPPER_BODY, hip, fwd, (0.045f + 0.02f * sprint) * std::sin(p) * stride);
     }
 
-    // 1c. Blick (M5e): Der Oberkörper dreht und neigt sich ein Stück zum Ziel, der Kopf deutlich weiter.
-    //     Geblendet oder beim Klettern schaut er nicht zur Seite (beim Klettern schaut er nach oben zur Kante).
-    const float blendAnteil = s.geblendet > 0.3f ? sanft((s.geblendet - 0.3f) / 0.45f) : 0.0f;
-    const float blickSperre = (1.0f - blendAnteil) * (1.0f - kletterAnteil);
-    const float blickGier = std::clamp(b.blickGier, -1.1f, 1.1f) * blickSperre;
-    const float neigung = std::clamp(b.neigung, -1.0f, 1.0f) * blickSperre;
-    constexpr float RUMPF_NEIGUNG = 0.22f; // so viel der Neigung übernimmt der Oberkörper
-    drehe(OBERKOERPER, huefte, oben, 0.30f * blickGier);
-    drehe(OBERKOERPER, huefte, brustLinks(), -RUMPF_NEIGUNG * neigung);
-    drehe({TeilArt::Kopf, TeilArt::Helm}, hals(), oben, 0.55f * blickGier);
-    drehe({TeilArt::Kopf, TeilArt::Helm}, hals(), brustLinks(), -0.45f * neigung);
-
-    // 2. Waffe im Anschlag: Kopf neigt sich leicht zur Wange an den Schaft.
-    //    Ein Soldat, der rennt, nimmt die Waffe dabei herunter (M5e).
-    float anschlag = sanft(std::clamp(s.figur.anschlag, 0.0f, 1.0f));
-    if (s.typ == GegnerTyp::Soldat || s.typ == GegnerTyp::Grenadier || s.typ == GegnerTyp::Sniper) {
-        anschlag *= 1.0f - 0.55f * rennen;
-    }
-    if (anschlag > 0.05f && s.geblendet <= 0.3f) {
-        drehe({TeilArt::Kopf, TeilArt::Helm}, hals(), links, 0.07f * anschlag);
-        drehe({TeilArt::Kopf, TeilArt::Helm}, hals(), vorn, 0.11f * anschlag);
+    // 1b. Standing (M5e): breathe and shift weight slightly.
+    const float idle = 1.0f - smoothstep(stride / 0.3f);
+    if (idle > 0.01f && b.clock > 0.0f) {
+        rotate(UPPER_BODY, hip, left, -0.014f * std::sin(b.clock * 1.9f + b.seed) * idle);
+        rotate(UPPER_BODY, hip, fwd, 0.011f * std::sin(b.clock * 0.63f + 1.7f * b.seed) * idle);
     }
 
-    // 3. Geblendet: Kopf dreht weg und duckt leicht ab (linke Hand hebt sich unten per IK vors Gesicht).
-    if (blendAnteil > 0.0f) {
-        drehe({TeilArt::Kopf, TeilArt::Helm}, hals(), oben, -0.38f * blendAnteil);
-        drehe({TeilArt::Kopf, TeilArt::Helm}, hals(), links, 0.15f * blendAnteil);
+    // 1c. Gaze (M5e): upper body turns and pitches slightly toward target, head noticeably more.
+    //     When blinded or mantling they don't look aside (when mantling they look up at the ledge).
+    const float blindRatio = s.blinded > 0.3f ? smoothstep((s.blinded - 0.3f) / 0.45f) : 0.0f;
+    const float lookLock = (1.0f - blindRatio) * (1.0f - climbRatio);
+    const float lookYaw = std::clamp(b.lookYaw, -1.1f, 1.1f) * lookLock;
+    const float pitch = std::clamp(b.pitch, -1.0f, 1.0f) * lookLock;
+    constexpr float TORSO_PITCH = 0.22f; // how much of the pitch the upper body takes
+    rotate(UPPER_BODY, hip, up, 0.30f * lookYaw);
+    rotate(UPPER_BODY, hip, chestLeft(), -TORSO_PITCH * pitch);
+    rotate({BodyPartKind::Head, BodyPartKind::Helmet}, neck(), up, 0.55f * lookYaw);
+    rotate({BodyPartKind::Head, BodyPartKind::Helmet}, neck(), chestLeft(), -0.45f * pitch);
+
+    // 2. Weapon aimed: head tilts slightly toward cheek on stock.
+    //    A sprinting soldier lowers their weapon (M5e).
+    float aim = smoothstep(std::clamp(s.figure.aim, 0.0f, 1.0f));
+    if (s.type == EnemyType::Soldier || s.type == EnemyType::Grenadier || s.type == EnemyType::Sniper) {
+        aim *= 1.0f - 0.55f * sprint;
+    }
+    if (aim > 0.05f && s.blinded <= 0.3f) {
+        rotate({BodyPartKind::Head, BodyPartKind::Helmet}, neck(), left, 0.07f * aim);
+        rotate({BodyPartKind::Head, BodyPartKind::Helmet}, neck(), fwd, 0.11f * aim);
     }
 
-    // 4. Granatwurf: Oberkörper dreht beim Ausholen und Durchziehen mit.
-    float wurfHuelle = 0.0f, wurfSchwung = 0.0f;
-    if (s.wurfAnteil > 0.01f) {
-        const float u = 1.0f - std::clamp(s.wurfAnteil, 0.0f, 1.0f);
-        wurfHuelle = sanft(u / 0.14f) * (1.0f - sanft((u - 0.65f) / 0.35f));
-        wurfSchwung = sanft((u - 0.18f) / 0.36f);
-        drehe(OBERKOERPER, huefte, oben, mische(-0.28f, 0.22f, wurfSchwung) * wurfHuelle);
+    // 3. Blinded: head turns away and ducks slightly (left hand raises in front of face below via IK).
+    if (blindRatio > 0.0f) {
+        rotate({BodyPartKind::Head, BodyPartKind::Helmet}, neck(), up, -0.38f * blindRatio);
+        rotate({BodyPartKind::Head, BodyPartKind::Helmet}, neck(), left, 0.15f * blindRatio);
     }
 
-    // 4b. Phantom Katana-Schwung: markante Oberkörper-Drehung beim Ausholen und Durchziehen des Hiebs!
-    const bool phantomKatana = s.typ == GegnerTyp::Phantom && s.katanaAnteil > 0.05f;
-    float katanaSchwung = 0.0f;
+    // 4. Grenade throw: upper body twists during windup and follow-through.
+    float throwEnv = 0.0f, throwSwing = 0.0f;
+    if (s.throwRatio > 0.01f) {
+        const float u = 1.0f - std::clamp(s.throwRatio, 0.0f, 1.0f);
+        throwEnv = smoothstep(u / 0.14f) * (1.0f - smoothstep((u - 0.65f) / 0.35f));
+        throwSwing = smoothstep((u - 0.18f) / 0.36f);
+        rotate(UPPER_BODY, hip, up, lerp(-0.28f, 0.22f, throwSwing) * throwEnv);
+    }
+
+    // 4b. Phantom katana slash: pronounced upper-body twist during windup and follow-through!
+    const bool phantomKatana = s.type == EnemyType::Phantom && s.katanaFraction > 0.05f;
+    float katanaSwing = 0.0f;
     if (phantomKatana) {
-        const float k = std::clamp(s.katanaAnteil, 0.0f, 1.0f);
-        // 0.05..0.35: weit nach rechts ausholen; 0.35..0.75: schneller explosiver Hieb nach links-vorn; 0.75..1.0: zurück
+        const float k = std::clamp(s.katanaFraction, 0.0f, 1.0f);
+        // 0.05..0.35: wind up far right; 0.35..0.75: fast explosive slash left-forward; 0.75..1.0: recover
         if (k < 0.35f) {
-            katanaSchwung = -sanft((k - 0.05f) / 0.30f);
+            katanaSwing = -smoothstep((k - 0.05f) / 0.30f);
         } else if (k < 0.75f) {
-            katanaSchwung = mische(-1.0f, 1.0f, sanft((k - 0.35f) / 0.40f));
+            katanaSwing = lerp(-1.0f, 1.0f, smoothstep((k - 0.35f) / 0.40f));
         } else {
-            katanaSchwung = 1.0f - sanft((k - 0.75f) / 0.25f);
+            katanaSwing = 1.0f - smoothstep((k - 0.75f) / 0.25f);
         }
-        drehe(OBERKOERPER, huefte, oben, 0.58f * katanaSchwung);
-        drehe(OBERKOERPER, huefte, brustLinks(), 0.14f * std::fabs(katanaSchwung));
+        rotate(UPPER_BODY, hip, up, 0.58f * katanaSwing);
+        rotate(UPPER_BODY, hip, chestLeft(), 0.14f * std::fabs(katanaSwing));
     }
 
-    // 5. Waffe sauber an die rechte Schulter / vor die Brust legen (Low-Ready -> Anschlag)
-    //    und beide Arme per 2-Gelenk-IK exakt an Pistolengriff und Handschutz setzen.
-    const Mat4& brust = lage(TeilArt::Brust);
-    const Vec3 bx = normiert({brust.m[0], brust.m[1], brust.m[2]}); // links der Brust
-    const Vec3 by = normiert({brust.m[4], brust.m[5], brust.m[6]}); // oben der Brust
-    const Vec3 bz = normiert({brust.m[8], brust.m[9], brust.m[10]}); // vorn der Brust
-    const Vec3 brustMitte = ortVon(brust);
-    Mat4 brustRahmen;
-    brustRahmen.m[0] = bx.x, brustRahmen.m[1] = bx.y, brustRahmen.m[2] = bx.z;
-    brustRahmen.m[4] = by.x, brustRahmen.m[5] = by.y, brustRahmen.m[6] = by.z;
-    brustRahmen.m[8] = bz.x, brustRahmen.m[9] = bz.y, brustRahmen.m[10] = bz.z;
-    brustRahmen.m[12] = brustMitte.x, brustRahmen.m[13] = brustMitte.y, brustRahmen.m[14] = brustMitte.z;
+    // 5. Place weapon cleanly at right shoulder / in front of chest (low-ready -> aim)
+    //    and place both arms via 2-joint IK onto pistol grip and handguard.
+    const Mat4& chest = transformOf(BodyPartKind::Chest);
+    const Vec3 bx = normalized({chest.m[0], chest.m[1], chest.m[2]}); // chest left
+    const Vec3 by = normalized({chest.m[4], chest.m[5], chest.m[6]}); // chest up
+    const Vec3 bz = normalized({chest.m[8], chest.m[9], chest.m[10]}); // chest forward
+    const Vec3 chestCenter = positionOf(chest);
+    Mat4 chestFrame;
+    chestFrame.m[0] = bx.x, chestFrame.m[1] = bx.y, chestFrame.m[2] = bx.z;
+    chestFrame.m[4] = by.x, chestFrame.m[5] = by.y, chestFrame.m[6] = by.z;
+    chestFrame.m[8] = bz.x, chestFrame.m[9] = bz.y, chestFrame.m[10] = bz.z;
+    chestFrame.m[12] = chestCenter.x, chestFrame.m[13] = chestCenter.y, chestFrame.m[14] = chestCenter.z;
 
-    const bool istMg = s.typ == GegnerTyp::Gepanzerter || s.typ == GegnerTyp::Juggernaut;
-    const bool istSchrot = s.typ == GegnerTyp::Stuermer;
-    const bool istPyroFlamme = s.typ == GegnerTyp::Pyromane && s.tankIntakt;
-    const bool istPyroReserve = s.typ == GegnerTyp::Pyromane && !s.tankIntakt;
-    const float waffenWippen = (0.015f + 0.02f * rennen) * std::sin(2.0f * s.figur.laufPhase) * weite;
-    const float waffenSchwung = 0.014f * std::sin(s.figur.laufPhase) * weite; // M5e: schwingt beim Laufen leicht mit
+    const bool isMg = s.type == EnemyType::Armored || s.type == EnemyType::Juggernaut;
+    const bool isShotgun = s.type == EnemyType::Rusher;
+    const bool isPyroFlame = s.type == EnemyType::Pyro && s.tankIntact;
+    const bool isPyroBackup = s.type == EnemyType::Pyro && !s.tankIntact;
+    const float weaponBob = (0.015f + 0.02f * sprint) * std::sin(2.0f * s.figure.walkPhase) * stride;
+    const float weaponSwing = 0.014f * std::sin(s.figure.walkPhase) * stride;
 
-    // Ruhehaltung (Low-Ready): leicht schräg vor dem Bauch, Mündung leicht gesenkt.
-    // Im Anschlag (anschlag = 1): Schaft an der rechten Schulter, Lauf exakt nach vorn auf Zielhöhe.
-    // Der Juggernaut trägt seine schwere Rotary-Minigun tief vor der Hüfte/Brust (Kettensägengriff oben).
-    // Der Pyromane hält seinen M2-Flammenwerfer tief-mittig vor Hüfte/Brust (beidhändig an hinterem & vorderem Griff).
-    const bool istJuggernaut = s.typ == GegnerTyp::Juggernaut;
-    const bool istVex = s.typ == GegnerTyp::KommandantVex;
-    const float dick = std::clamp(s.figur.fuelle, 0.0f, 1.0f);
-    const float skala = s.figur.fuelle > 1.0f ? std::clamp(s.figur.fuelle, 1.0f, VEX_SKALA_MAX) : 1.0f;
-    const float vexBreit = istVex ? VEX_BREIT_FAKTOR : 1.0f;
-    const Vec3 waffeOrt =
-        (istJuggernaut
-             ? mische(Vec3{-0.18f + waffenSchwung, -0.15f + waffenWippen, 0.48f}, Vec3{-0.22f, -0.06f, 0.54f}, anschlag)
-             : istVex
-                 ? mische(Vec3{(-0.14f + waffenSchwung) * vexBreit, -0.03f + waffenWippen, 0.52f},
-                          Vec3{-0.19f * vexBreit, 0.08f, 0.56f}, anschlag)
-             : istPyroFlamme
-                 ? mische(Vec3{-0.05f + waffenSchwung, -0.06f + waffenWippen, 0.34f}, Vec3{-0.07f, -0.01f, 0.37f},
-                          std::max(anschlag, s.flammeAktiv ? 1.0f : 0.0f))
-                 : (mische(Vec3{-0.08f + waffenSchwung, -0.02f + waffenWippen, 0.36f}, Vec3{-0.15f, 0.13f, 0.38f}, anschlag) +
-                    Vec3{-0.03f * dick, 0.0f, 0.10f * dick})) *
-        skala;
-    const float waffeGier = istJuggernaut ? mische(0.20f, 0.0f, anschlag)
-                            : istVex      ? mische(0.22f, 0.0f, anschlag)
-                            : istPyroFlamme ? mische(0.18f, 0.0f, std::max(anschlag, s.flammeAktiv ? 1.0f : 0.0f))
-                                            : mische(0.32f, 0.0f, anschlag);
-    const float waffeNick = istJuggernaut ? mische(0.10f, 0.0f, anschlag)
-                            : istVex      ? mische(0.08f, 0.0f, anschlag)
-                            : istPyroFlamme ? mische(0.08f, -0.02f, std::max(anschlag, s.flammeAktiv ? 1.0f : 0.0f))
-                                            : mische(0.14f, 0.0f, anschlag);
-    // Hoch- und Runterzielen (M5e): Die Waffe dreht um die rechte Schulter. Den Teil RUMPF_NEIGUNG hat der
-    // Oberkörper schon übernommen, den Rest macht die Waffe (die Arme folgen unten über die IK).
-    const float waffenNeigung = (1.0f - RUMPF_NEIGUNG) * neigung * std::clamp(b.zielen, 0.0f, 1.0f);
-    const Vec3 schulterDreh =
-        ((istJuggernaut || istPyroFlamme) ? Vec3{-0.20f, -0.05f, 0.04f}
-                                          : (istVex ? Vec3{-0.19f * vexBreit, 0.08f, 0.04f} : Vec3{-0.15f, 0.13f, 0.02f})) *
-        skala;
-    const Mat4 waffenRahmenNormal = brustRahmen * verschiebung(schulterDreh) * drehungX(-waffenNeigung) *
-                                    verschiebung(schulterDreh * -1.0f) * verschiebung(waffeOrt) * drehungY(waffeGier) *
-                                    drehungX(waffeNick);
-    // Beim Klettern hängt die Waffe schräg über dem Rücken, damit beide Hände frei greifen können.
-    const Mat4 waffenRahmenRuecken =
-        brustRahmen * verschiebung(Vec3{0.02f, 0.05f, -0.22f - 0.06f * dick} * skala) * drehungY(0.5f * PI) *
-        drehungX(0.55f);
-    const Mat4 waffenRahmen =
-        kletterAnteil > 0.01f ? mische(waffenRahmenNormal, waffenRahmenRuecken, kletterAnteil) : waffenRahmenNormal;
-    lage(TeilArt::Waffe) =
-        waffenRahmen * (istJuggernaut ? skalierung({0.16f * skala, 0.20f * skala, 1.18f * skala})
-                        : istVex      ? skalierung({0.11f * skala, 0.18f * skala, 1.12f * skala})
-                        : istPyroFlamme ? skalierung({0.11f * skala, 0.18f * skala, 0.96f * skala})
-                        : istPyroReserve ? skalierung({0.04f * skala, 0.10f * skala, 0.28f * skala})
-                                         : skalierung({0.055f * skala, 0.13f * skala, 0.80f * skala}));
+    const bool isJuggernaut = s.type == EnemyType::Juggernaut;
+    const bool isVex = s.type == EnemyType::CommanderVex;
+    const float bulk = std::clamp(s.figure.bulk, 0.0f, 1.0f);
+    const float scale = s.figure.bulk > 1.0f ? std::clamp(s.figure.bulk, 1.0f, VEX_SCALE_MAX) : 1.0f;
+    const float vexWide = isVex ? VEX_WIDTH_FACTOR : 1.0f;
+    const Vec3 weaponPos =
+        (isJuggernaut
+             ? lerp(Vec3{-0.18f + weaponSwing, -0.15f + weaponBob, 0.48f}, Vec3{-0.22f, -0.06f, 0.54f}, aim)
+             : isVex
+                 ? lerp(Vec3{(-0.14f + weaponSwing) * vexWide, -0.03f + weaponBob, 0.52f},
+                        Vec3{-0.19f * vexWide, 0.08f, 0.56f}, aim)
+             : isPyroFlame
+                 ? lerp(Vec3{-0.05f + weaponSwing, -0.06f + weaponBob, 0.34f}, Vec3{-0.07f, -0.01f, 0.37f},
+                        std::max(aim, s.flameActive ? 1.0f : 0.0f))
+                 : (lerp(Vec3{-0.08f + weaponSwing, -0.02f + weaponBob, 0.36f}, Vec3{-0.15f, 0.13f, 0.38f}, aim) +
+                    Vec3{-0.03f * bulk, 0.0f, 0.10f * bulk})) *
+        scale;
+    const float weaponYaw = isJuggernaut ? lerp(0.20f, 0.0f, aim)
+                            : isVex      ? lerp(0.22f, 0.0f, aim)
+                            : isPyroFlame ? lerp(0.18f, 0.0f, std::max(aim, s.flameActive ? 1.0f : 0.0f))
+                                          : lerp(0.32f, 0.0f, aim);
+    const float weaponPitch = isJuggernaut ? lerp(0.10f, 0.0f, aim)
+                              : isVex      ? lerp(0.08f, 0.0f, aim)
+                              : isPyroFlame ? lerp(0.08f, -0.02f, std::max(aim, s.flameActive ? 1.0f : 0.0f))
+                                            : lerp(0.14f, 0.0f, aim);
+    // Aiming up/down (M5e): weapon rotates around right shoulder.
+    const float weaponSlope = (1.0f - TORSO_PITCH) * pitch * std::clamp(b.aim, 0.0f, 1.0f);
+    const Vec3 shoulderPivot =
+        ((isJuggernaut || isPyroFlame) ? Vec3{-0.20f, -0.05f, 0.04f}
+                                       : (isVex ? Vec3{-0.19f * vexWide, 0.08f, 0.04f} : Vec3{-0.15f, 0.13f, 0.02f})) *
+        scale;
+    const Mat4 weaponFrameNormal = chestFrame * translation(shoulderPivot) * rotationX(-weaponSlope) *
+                                   translation(shoulderPivot * -1.0f) * translation(weaponPos) * rotationY(weaponYaw) *
+                                   rotationX(weaponPitch);
+    // When mantling, weapon hangs diagonally across the back so both hands are free.
+    const Mat4 weaponFrameBack =
+        chestFrame * translation(Vec3{0.02f, 0.05f, -0.22f - 0.06f * bulk} * scale) * rotationY(0.5f * PI) *
+        rotationX(0.55f);
+    const Mat4 weaponFrame =
+        climbRatio > 0.01f ? lerp(weaponFrameNormal, weaponFrameBack, climbRatio) : weaponFrameNormal;
+    transformOf(BodyPartKind::Weapon) =
+        weaponFrame * (isJuggernaut ? scaling({0.16f * scale, 0.20f * scale, 1.18f * scale})
+                       : isVex      ? scaling({0.11f * scale, 0.18f * scale, 1.12f * scale})
+                       : isPyroFlame ? scaling({0.11f * scale, 0.18f * scale, 0.96f * scale})
+                       : isPyroBackup ? scaling({0.04f * scale, 0.10f * scale, 0.28f * scale})
+                                      : scaling({0.055f * scale, 0.13f * scale, 0.80f * scale}));
 
-    // Griff-Punkte im Raum der Waffe (passend zu den skalierten Gegnerwaffen-Modellen).
-    Vec3 griffLokal = istMg ? Vec3{0.0f, -0.065f, -0.15f} : (istSchrot ? Vec3{0.0f, -0.055f, -0.16f} : Vec3{0.0f, -0.065f, -0.13f});
-    Vec3 handLokal = istMg ? Vec3{0.02f, -0.045f, 0.15f} : (istSchrot ? Vec3{0.01f, -0.035f, 0.12f} : Vec3{0.01f, -0.030f, 0.12f});
-    // Neue Gegner (24.11.2026) & Phase-1/2-Bosse: Rotary-Minigun, Kombi-Gewehr, M2-Flammenwerfer, DMR, MP.
-    if (istJuggernaut) {
-        griffLokal = {-0.02f, 0.03f, -0.34f}; // hinterer Abzugsgriff der Minigun
-        handLokal = {0.06f, 0.15f, 0.04f};    // oberer Kettensägen-Tragebügel
-    } else if (istVex) {
-        griffLokal = {0.0f, -0.085f, -0.22f}; // Pistolengriff des Kombi-Gewehrs
-        handLokal = {0.01f, -0.065f, 0.16f};  // vorderer Griff des Kombi-Gewehrs
-    } else if (istPyroFlamme) {
-        griffLokal = {0.0f, -0.10f, -0.27f};  // hinterer M2-Sicherheitsgriff
-        handLokal = {0.01f, -0.09f, 0.12f};   // vorderer M2-Pistolengriff
-    } else if (istPyroReserve) {
-        griffLokal = {0.0f, -0.055f, -0.05f};
-        handLokal = {0.01f, -0.055f, -0.03f};
-    } else if (s.typ == GegnerTyp::Infiltrator || s.typ == GegnerTyp::Techniker) {
-        griffLokal = {0.0f, -0.060f, -0.10f};
-        handLokal = {0.01f, -0.035f, 0.07f};
-    } else if (s.typ == GegnerTyp::Grenadier) {
-        griffLokal = {0.0f, -0.070f, -0.12f};
-        handLokal = {0.01f, -0.050f, 0.11f};
-    } else if (s.typ == GegnerTyp::Sniper) {
-        griffLokal = {0.0f, -0.065f, -0.17f};
-        handLokal = {0.01f, -0.030f, 0.16f};
+    // Grip points in weapon space (matching scaled enemy weapon models).
+    Vec3 gripLocal = isMg ? Vec3{0.0f, -0.065f, -0.15f} : (isShotgun ? Vec3{0.0f, -0.055f, -0.16f} : Vec3{0.0f, -0.065f, -0.13f});
+    Vec3 handLocal = isMg ? Vec3{0.02f, -0.045f, 0.15f} : (isShotgun ? Vec3{0.01f, -0.035f, 0.12f} : Vec3{0.01f, -0.030f, 0.12f});
+    if (isJuggernaut) {
+        gripLocal = {-0.02f, 0.03f, -0.34f}; // rear trigger grip of Minigun
+        handLocal = {0.06f, 0.15f, 0.04f};   // top chainsaw carry handle
+    } else if (isVex) {
+        gripLocal = {0.0f, -0.085f, -0.22f}; // pistol grip of combo rifle
+        handLocal = {0.01f, -0.065f, 0.16f}; // foregrip of combo rifle
+    } else if (isPyroFlame) {
+        gripLocal = {0.0f, -0.10f, -0.27f};  // rear M2 safety grip
+        handLocal = {0.01f, -0.09f, 0.12f};  // front M2 pistol grip
+    } else if (isPyroBackup) {
+        gripLocal = {0.0f, -0.055f, -0.05f};
+        handLocal = {0.01f, -0.055f, -0.03f};
+    } else if (s.type == EnemyType::Infiltrator || s.type == EnemyType::Technician) {
+        gripLocal = {0.0f, -0.060f, -0.10f};
+        handLocal = {0.01f, -0.035f, 0.07f};
+    } else if (s.type == EnemyType::Grenadier) {
+        gripLocal = {0.0f, -0.070f, -0.12f};
+        handLocal = {0.01f, -0.050f, 0.11f};
+    } else if (s.type == EnemyType::Sniper) {
+        gripLocal = {0.0f, -0.065f, -0.17f};
+        handLocal = {0.01f, -0.030f, 0.16f};
     }
-    Vec3 zielRechts = transformierePunkt(waffenRahmen, griffLokal * skala);
-    Vec3 zielLinks = transformierePunkt(waffenRahmen, handLokal * skala);
+    Vec3 targetRight = transformPoint(weaponFrame, gripLocal * scale);
+    Vec3 targetLeft = transformPoint(weaponFrame, handLocal * scale);
 
-    const float schulterWeit = (0.24f + 0.15f * dick) * vexBreit * skala; // breiter Rumpf: Schultern weiter außen (passend zu figures.cpp)
-    const float schulterHoch = (0.18f + 0.05f * dick) * skala;
-    const Vec3 schulterR = brustMitte + bx * -schulterWeit + by * schulterHoch;
-    const Vec3 schulterL = brustMitte + bx * schulterWeit + by * schulterHoch;
-    // Mit den breiten Schultern reicht die linke Hand bei Nicht-Minigun/Flamme/VEX-Waffen weiter hinten.
-    if (dick > 0.0f && !istJuggernaut && !istVex && !istPyroFlamme && !istPyroReserve) {
-        zielLinks = transformierePunkt(waffenRahmen, (handLokal + Vec3{0.03f * dick, 0.0f, -0.16f * dick}) * skala);
+    const float shoulderWide = (0.24f + 0.15f * bulk) * vexWide * scale;
+    const float shoulderHigh = (0.18f + 0.05f * bulk) * scale;
+    const Vec3 shoulderR = chestCenter + bx * -shoulderWide + by * shoulderHigh;
+    const Vec3 shoulderL = chestCenter + bx * shoulderWide + by * shoulderHigh;
+    if (bulk > 0.0f && !isJuggernaut && !isVex && !isPyroFlame && !isPyroBackup) {
+        targetLeft = transformPoint(weaponFrame, (handLocal + Vec3{0.03f * bulk, 0.0f, -0.16f * bulk}) * scale);
     }
 
-    // Geblendet: linke Hand hebt sich schützend vors Gesicht.
-    if (blendAnteil > 0.0f) {
-        const Vec3 vorGesicht = transformierePunkt(lage(TeilArt::Kopf), {0.15f, 0.08f, 0.95f});
-        zielLinks = mische(zielLinks, vorGesicht, blendAnteil);
+    // Blinded: left hand raises protectively in front of face.
+    if (blindRatio > 0.0f) {
+        const Vec3 inFrontOfFace = transformPoint(transformOf(BodyPartKind::Head), {0.15f, 0.08f, 0.95f});
+        targetLeft = lerp(targetLeft, inFrontOfFace, blindRatio);
     }
-    // Granatwurf: rechte Hand holt weit hinter dem Kopf aus und schwingt dann nach vorn durch.
-    if (wurfHuelle > 0.0f) {
-        const Vec3 hintenOben = schulterR + (rechts * 0.16f + oben * 0.36f - vorn * 0.22f) * skala;
-        const Vec3 vornDurch = schulterR + (rechts * 0.06f + oben * 0.12f + vorn * 0.48f) * skala;
-        zielRechts = mische(zielRechts, mische(hintenOben, vornDurch, wurfSchwung), wurfHuelle);
+    // Grenade throw: right hand winds up far behind head and swings forward.
+    if (throwEnv > 0.0f) {
+        const Vec3 backUp = shoulderR + (right * 0.16f + up * 0.36f - fwd * 0.22f) * scale;
+        const Vec3 fwdFollow = shoulderR + (right * 0.06f + up * 0.12f + fwd * 0.48f) * scale;
+        targetRight = lerp(targetRight, lerp(backUp, fwdFollow, throwSwing), throwEnv);
     }
 
-    const Vec3 ellbogenR = rechts * 0.55f - by * 0.80f - bz * 0.20f;
-    const Vec3 ellbogenL = links * 0.38f - by * 0.88f - bz * 0.10f;
-    const float armDicke = (1.0f + 0.72f * dick) * (istVex ? 1.15f : 1.0f);
-    if (kletterAnteil > 0.01f) {
-        // Kletter-Haltung: Beide Hände greifen abwechselnd schulterbreit nach vorn-oben an die Containerwand/Kante,
-        // Ellbogen eng nach unten-außen gebeugt (kein Jubeln in die Luft), Waffe auf dem Rücken geschultert.
-        const float greif = std::sin(s.figur.laufPhase);
-        const Vec3 kletterRechts =
-            schulterR + (bx * -0.02f + by * (0.20f + 0.14f * greif) + bz * (0.42f + 0.04f * greif)) * skala;
-        const Vec3 kletterLinks =
-            schulterL + (bx * 0.02f + by * (0.20f - 0.14f * greif) + bz * (0.42f - 0.04f * greif)) * skala;
-        const Vec3 zielR = mische(zielRechts, kletterRechts, kletterAnteil);
-        const Vec3 zielL = mische(zielLinks, kletterLinks, kletterAnteil);
-        const Vec3 ellR = mische(ellbogenR, rechts * 0.36f - by * 0.68f - bz * 0.24f, kletterAnteil);
-        const Vec3 ellL = mische(ellbogenL, links * 0.36f - by * 0.68f - bz * 0.24f, kletterAnteil);
-        setzeArmIK(lage(TeilArt::OberarmRechts), lage(TeilArt::UnterarmRechts), schulterR, zielR, ellR, bz, armDicke, skala);
-        setzeArmIK(lage(TeilArt::OberarmLinks), lage(TeilArt::UnterarmLinks), schulterL, zielL, ellL, bz, armDicke, skala);
-    } else if (s.typ == GegnerTyp::Bomber) {
-        // Sprengläufer: beide Arme beim Rennen weit hochgerissen, mit hektischem Schwingen!
-        const float hoch = 0.72f + 0.28f * anschlag;
-        const float phase = s.figur.laufPhase;
-        const float schwing = std::sin(phase) * weite;
-        const float wipp = std::cos(phase) * weite;
-        const Vec3 bomberRechts =
-            schulterR + bx * (-0.18f - 0.08f * schwing) + by * (0.50f * hoch + 0.07f * wipp) + bz * (0.14f + 0.04f * schwing);
-        const Vec3 bomberLinks =
-            schulterL + bx * (0.18f + 0.08f * schwing) + by * (0.50f * hoch - 0.07f * wipp) + bz * (0.14f - 0.04f * schwing);
-        const Vec3 ellR = rechts * 0.85f + by * 0.25f + bz * 0.15f;
-        const Vec3 ellL = links * 0.85f + by * 0.25f + bz * 0.15f;
-        setzeArmIK(lage(TeilArt::OberarmRechts), lage(TeilArt::UnterarmRechts), schulterR, bomberRechts, ellR, bz, armDicke);
-        setzeArmIK(lage(TeilArt::OberarmLinks), lage(TeilArt::UnterarmLinks), schulterL, bomberLinks, ellL, bz, armDicke);
-    } else if (s.typ == GegnerTyp::Schildtraeger) {
-        // Schildträger: linker Arm hält den ballistischen Schild am hinteren Griff, rechter Arm führt die Pistole
-        // sauber an der rechten Schildkante vorbei. Beim Taumeln (schildOffen) öffnet sich die Deckung deutlich.
-        const SchildGeometrie sg = berechneSchild(s.figur, s.schildOffen);
-        const Vec3 schildGriff = transformierePunkt(sg.rahmen, {0.06f, 0.04f, -0.09f});
-        const float offen = std::clamp(s.schildOffen, 0.0f, 1.0f);
-        const Vec3 pistoleOrt =
-            mische(Vec3{-0.33f, 0.00f + waffenWippen, 0.34f}, Vec3{-0.35f, 0.13f, 0.44f}, anschlag * (1.0f - offen));
-        const Mat4 pistoleRahmen =
-            brustRahmen * verschiebung(pistoleOrt) * drehungY(-0.08f * (1.0f - anschlag) - 0.35f * offen) *
-            drehungX(0.28f * (1.0f - anschlag) + 0.45f * offen);
-        lage(TeilArt::Waffe) = pistoleRahmen * skalierung({0.04f, 0.10f, 0.28f});
-        const Vec3 handRechts = transformierePunkt(pistoleRahmen, {0.0f, -0.055f, -0.05f});
-        const Vec3 ellR = rechts * 0.65f - by * 0.72f - bz * 0.15f;
-        const Vec3 ellL = links * 0.70f - by * 0.65f - bz * 0.18f;
-        setzeArmIK(lage(TeilArt::OberarmRechts), lage(TeilArt::UnterarmRechts), schulterR, handRechts, ellR, bz, armDicke);
-        setzeArmIK(lage(TeilArt::OberarmLinks), lage(TeilArt::UnterarmLinks), schulterL, schildGriff, ellL, bz, armDicke);
+    const Vec3 elbowR = right * 0.55f - by * 0.80f - bz * 0.20f;
+    const Vec3 elbowL = left * 0.38f - by * 0.88f - bz * 0.10f;
+    const float armThickness = (1.0f + 0.72f * bulk) * (isVex ? 1.15f : 1.0f);
+    if (climbRatio > 0.01f) {
+        const float grab = std::sin(s.figure.walkPhase);
+        const Vec3 climbRight =
+            shoulderR + (bx * -0.02f + by * (0.20f + 0.14f * grab) + bz * (0.42f + 0.04f * grab)) * scale;
+        const Vec3 climbLeft =
+            shoulderL + (bx * 0.02f + by * (0.20f - 0.14f * grab) + bz * (0.42f - 0.04f * grab)) * scale;
+        const Vec3 tgtR = lerp(targetRight, climbRight, climbRatio);
+        const Vec3 tgtL = lerp(targetLeft, climbLeft, climbRatio);
+        const Vec3 elbR = lerp(elbowR, right * 0.36f - by * 0.68f - bz * 0.24f, climbRatio);
+        const Vec3 elbL = lerp(elbowL, left * 0.36f - by * 0.68f - bz * 0.24f, climbRatio);
+        setArmIK(transformOf(BodyPartKind::UpperArmRight), transformOf(BodyPartKind::LowerArmRight), shoulderR, tgtR, elbR, bz, armThickness, scale);
+        setArmIK(transformOf(BodyPartKind::UpperArmLeft), transformOf(BodyPartKind::LowerArmLeft), shoulderL, tgtL, elbL, bz, armThickness, scale);
+    } else if (s.type == EnemyType::Bomber) {
+        const float high = 0.72f + 0.28f * aim;
+        const float phase = s.figure.walkPhase;
+        const float swing = std::sin(phase) * stride;
+        const float bob = std::cos(phase) * stride;
+        const Vec3 bomberRight =
+            shoulderR + bx * (-0.18f - 0.08f * swing) + by * (0.50f * high + 0.07f * bob) + bz * (0.14f + 0.04f * swing);
+        const Vec3 bomberLeft =
+            shoulderL + bx * (0.18f + 0.08f * swing) + by * (0.50f * high - 0.07f * bob) + bz * (0.14f - 0.04f * swing);
+        const Vec3 elbR = right * 0.85f + by * 0.25f + bz * 0.15f;
+        const Vec3 elbL = left * 0.85f + by * 0.25f + bz * 0.15f;
+        setArmIK(transformOf(BodyPartKind::UpperArmRight), transformOf(BodyPartKind::LowerArmRight), shoulderR, bomberRight, elbR, bz, armThickness);
+        setArmIK(transformOf(BodyPartKind::UpperArmLeft), transformOf(BodyPartKind::LowerArmLeft), shoulderL, bomberLeft, elbL, bz, armThickness);
+    } else if (s.type == EnemyType::Shieldbearer) {
+        const ShieldGeometry sg = computeShield(s.figure, s.shieldOpen);
+        const Vec3 shieldGrip = transformPoint(sg.frame, {0.06f, 0.04f, -0.09f});
+        const float open = std::clamp(s.shieldOpen, 0.0f, 1.0f);
+        const Vec3 pistolPos =
+            lerp(Vec3{-0.33f, 0.00f + weaponBob, 0.34f}, Vec3{-0.35f, 0.13f, 0.44f}, aim * (1.0f - open));
+        const Mat4 pistolFrame =
+            chestFrame * translation(pistolPos) * rotationY(-0.08f * (1.0f - aim) - 0.35f * open) *
+            rotationX(0.28f * (1.0f - aim) + 0.45f * open);
+        transformOf(BodyPartKind::Weapon) = pistolFrame * scaling({0.04f, 0.10f, 0.28f});
+        const Vec3 handRight = transformPoint(pistolFrame, {0.0f, -0.055f, -0.05f});
+        const Vec3 elbR = right * 0.65f - by * 0.72f - bz * 0.15f;
+        const Vec3 elbL = left * 0.70f - by * 0.65f - bz * 0.18f;
+        setArmIK(transformOf(BodyPartKind::UpperArmRight), transformOf(BodyPartKind::LowerArmRight), shoulderR, handRight, elbR, bz, armThickness);
+        setArmIK(transformOf(BodyPartKind::UpperArmLeft), transformOf(BodyPartKind::LowerArmLeft), shoulderL, shieldGrip, elbL, bz, armThickness);
     } else if (phantomKatana) {
-        // Phantom Katana-Überfall: rechter Arm holt weit nach rechts-oben aus und zieht die Klinge wuchtig durch;
-        // linker Arm gleicht dynamisch aus. lage(TeilArt::Waffe) wird auf die exakte Katana-Griff-Basis gesetzt.
-        const float u = 0.5f * (katanaSchwung + 1.0f); // 0 = Ausholen rechts-oben, 1 = Durchziehen links-unten
-        const Vec3 katHand = mische(Vec3{-0.46f, 0.28f, 0.14f}, Vec3{0.34f, -0.12f, 0.44f}, u);
-        const Mat4 katRahmen = brustRahmen * verschiebung(katHand) * drehungY(mische(-1.25f, 1.35f, u)) *
-                               drehungX(mische(-0.55f, 0.22f, u)) * drehungZ(mische(0.55f, -0.85f, u));
-        lage(TeilArt::Waffe) = katRahmen * skalierung({0.04f, 0.04f, 0.95f});
-        const Vec3 handR = transformierePunkt(katRahmen, {0.0f, 0.0f, -0.08f});
-        const Vec3 handL = brustMitte + bx * (0.30f + 0.12f * u) + by * (0.04f - 0.10f * u) + bz * (0.24f - 0.18f * u);
-        const Vec3 ellR = rechts * 0.75f + by * (0.20f - 0.50f * u) - bz * 0.15f;
-        const Vec3 ellL = links * 0.68f - by * 0.65f - bz * 0.25f;
-        setzeArmIK(lage(TeilArt::OberarmRechts), lage(TeilArt::UnterarmRechts), schulterR, handR, ellR, bz, armDicke);
-        setzeArmIK(lage(TeilArt::OberarmLinks), lage(TeilArt::UnterarmLinks), schulterL, handL, ellL, bz, armDicke);
-    } else if (s.typ == GegnerTyp::Phantom) {
-        // Ninja-Kampfhaltung ohne Schusswaffe: rechts 3 aufgefächerte Shurikens bereit / schneller Peitschenwurf,
-        // linker Arm in agiler Ninja-Deckung (oder Ausgleich beim Wurf).
-        const float wipp = 0.02f * std::sin(2.0f * s.figur.laufPhase) * weite;
-        Vec3 handRLokal{-0.22f, 0.04f + wipp, 0.34f};
-        Vec3 handLLokal{0.28f, 0.10f - wipp, 0.28f};
-        float handGier = -0.20f;
-        float handNick = 1.05f;
+        const float u = 0.5f * (katanaSwing + 1.0f);
+        const Vec3 katHand = lerp(Vec3{-0.46f, 0.28f, 0.14f}, Vec3{0.34f, -0.12f, 0.44f}, u);
+        const Mat4 katFrame = chestFrame * translation(katHand) * rotationY(lerp(-1.25f, 1.35f, u)) *
+                              rotationX(lerp(-0.55f, 0.22f, u)) * rotationZ(lerp(0.55f, -0.85f, u));
+        transformOf(BodyPartKind::Weapon) = katFrame * scaling({0.04f, 0.04f, 0.95f});
+        const Vec3 handR = transformPoint(katFrame, {0.0f, 0.0f, -0.08f});
+        const Vec3 handL = chestCenter + bx * (0.30f + 0.12f * u) + by * (0.04f - 0.10f * u) + bz * (0.24f - 0.18f * u);
+        const Vec3 elbR = right * 0.75f + by * (0.20f - 0.50f * u) - bz * 0.15f;
+        const Vec3 elbL = left * 0.68f - by * 0.65f - bz * 0.25f;
+        setArmIK(transformOf(BodyPartKind::UpperArmRight), transformOf(BodyPartKind::LowerArmRight), shoulderR, handR, elbR, bz, armThickness);
+        setArmIK(transformOf(BodyPartKind::UpperArmLeft), transformOf(BodyPartKind::LowerArmLeft), shoulderL, handL, elbL, bz, armThickness);
+    } else if (s.type == EnemyType::Phantom) {
+        const float bob = 0.02f * std::sin(2.0f * s.figure.walkPhase) * stride;
+        Vec3 handRLocal{-0.22f, 0.04f + bob, 0.34f};
+        Vec3 handLLocal{0.28f, 0.10f - bob, 0.28f};
+        float handYaw = -0.20f;
+        float handPitch = 1.05f;
         float handRoll = -0.25f;
-        if (s.wurfAnteil > 0.01f) {
-            const float u = 1.0f - std::clamp(s.wurfAnteil, 0.0f, 1.0f);
+        if (s.throwRatio > 0.01f) {
+            const float u = 1.0f - std::clamp(s.throwRatio, 0.0f, 1.0f);
             if (u < 0.35f) {
-                const float k = sanft(u / 0.35f);
-                handRLokal = mische(Vec3{0.14f, 0.12f, 0.34f}, Vec3{-0.44f, 0.06f, 0.44f}, k);
-                handLLokal = mische(Vec3{0.28f, 0.10f, 0.28f}, Vec3{0.36f, -0.02f, 0.18f}, k);
-                handGier = mische(0.55f, -0.65f, k);
-                handRoll = mische(0.35f, -0.55f, k);
+                const float k = smoothstep(u / 0.35f);
+                handRLocal = lerp(Vec3{0.14f, 0.12f, 0.34f}, Vec3{-0.44f, 0.06f, 0.44f}, k);
+                handLLocal = lerp(Vec3{0.28f, 0.10f, 0.28f}, Vec3{0.36f, -0.02f, 0.18f}, k);
+                handYaw = lerp(0.55f, -0.65f, k);
+                handRoll = lerp(0.35f, -0.55f, k);
             } else {
-                const float k = sanft((u - 0.35f) / 0.65f);
-                handRLokal = mische(Vec3{-0.44f, 0.06f, 0.44f}, handRLokal, k);
-                handLLokal = mische(Vec3{0.36f, -0.02f, 0.18f}, handLLokal, k);
-                handGier = mische(-0.65f, handGier, k);
-                handRoll = mische(-0.55f, handRoll, k);
+                const float k = smoothstep((u - 0.35f) / 0.65f);
+                handRLocal = lerp(Vec3{-0.44f, 0.06f, 0.44f}, handRLocal, k);
+                handLLocal = lerp(Vec3{0.36f, -0.02f, 0.18f}, handLLocal, k);
+                handYaw = lerp(-0.65f, handYaw, k);
+                handRoll = lerp(-0.55f, handRoll, k);
             }
         }
-        const Mat4 handRahmen = brustRahmen * verschiebung(handRLokal) * drehungY(handGier) * drehungX(handNick) *
-                                drehungZ(handRoll);
-        lage(TeilArt::Waffe) = handRahmen * skalierung({0.20f, 0.04f, 0.20f});
-        const Vec3 handR = transformierePunkt(handRahmen, {0.0f, 0.0f, 0.0f});
-        const Vec3 handL = transformierePunkt(brustRahmen, handLLokal);
-        const Vec3 ellR = rechts * 0.68f - by * 0.65f - bz * 0.18f;
-        const Vec3 ellL = links * 0.64f - by * 0.62f - bz * 0.15f;
-        setzeArmIK(lage(TeilArt::OberarmRechts), lage(TeilArt::UnterarmRechts), schulterR, handR, ellR, bz, armDicke);
-        setzeArmIK(lage(TeilArt::OberarmLinks), lage(TeilArt::UnterarmLinks), schulterL, handL, ellL, bz, armDicke);
-    } else if (s.typ == GegnerTyp::Techniker && anschlag < 0.72f) {
-        // Techniker bedient sein taktisches Arm-Tablet mit der linken Hand, während rechts die MP bereit hängt.
-        const Vec3 tabletHandL = brustMitte + bx * 0.16f + by * 0.08f + bz * 0.36f;
-        const Vec3 ellL = links * 0.48f - by * 0.80f - bz * 0.18f;
-        setzeArmIK(lage(TeilArt::OberarmRechts), lage(TeilArt::UnterarmRechts), schulterR, zielRechts, ellbogenR, bz, armDicke, skala);
-        setzeArmIK(lage(TeilArt::OberarmLinks), lage(TeilArt::UnterarmLinks), schulterL, tabletHandL, ellL, bz, armDicke, skala);
+        const Mat4 handFrame = chestFrame * translation(handRLocal) * rotationY(handYaw) * rotationX(handPitch) *
+                               rotationZ(handRoll);
+        transformOf(BodyPartKind::Weapon) = handFrame * scaling({0.20f, 0.04f, 0.20f});
+        const Vec3 handR = transformPoint(handFrame, {0.0f, 0.0f, 0.0f});
+        const Vec3 handL = transformPoint(chestFrame, handLLocal);
+        const Vec3 elbR = right * 0.68f - by * 0.65f - bz * 0.18f;
+        const Vec3 elbL = left * 0.64f - by * 0.62f - bz * 0.15f;
+        setArmIK(transformOf(BodyPartKind::UpperArmRight), transformOf(BodyPartKind::LowerArmRight), shoulderR, handR, elbR, bz, armThickness);
+        setArmIK(transformOf(BodyPartKind::UpperArmLeft), transformOf(BodyPartKind::LowerArmLeft), shoulderL, handL, elbL, bz, armThickness);
+    } else if (s.type == EnemyType::Technician && aim < 0.72f) {
+        const Vec3 tabletHandL = chestCenter + bx * 0.16f + by * 0.08f + bz * 0.36f;
+        const Vec3 elbL = left * 0.48f - by * 0.80f - bz * 0.18f;
+        setArmIK(transformOf(BodyPartKind::UpperArmRight), transformOf(BodyPartKind::LowerArmRight), shoulderR, targetRight, elbowR, bz, armThickness, scale);
+        setArmIK(transformOf(BodyPartKind::UpperArmLeft), transformOf(BodyPartKind::LowerArmLeft), shoulderL, tabletHandL, elbL, bz, armThickness, scale);
     } else {
-        setzeArmIK(lage(TeilArt::OberarmRechts), lage(TeilArt::UnterarmRechts), schulterR, zielRechts, ellbogenR, bz, armDicke, skala);
-        setzeArmIK(lage(TeilArt::OberarmLinks), lage(TeilArt::UnterarmLinks), schulterL, zielLinks, ellbogenL, bz, armDicke, skala);
+        setArmIK(transformOf(BodyPartKind::UpperArmRight), transformOf(BodyPartKind::LowerArmRight), shoulderR, targetRight, elbowR, bz, armThickness, scale);
+        setArmIK(transformOf(BodyPartKind::UpperArmLeft), transformOf(BodyPartKind::LowerArmLeft), shoulderL, targetLeft, elbowL, bz, armThickness, scale);
     }
 }
 
-} // namespace szene_intern
+} // namespace scene_internal
 
 namespace {
 
-struct GegnerTeilHelfer {
-    std::vector<Instanz>& welt;
-    float blitz = 0.0f;
-    bool lebend = true;
-    float ausblendung = 0.0f;
+struct EnemyPartHelper {
+    std::vector<Instance>& world;
+    float flash = 0.0f;
+    bool alive = true;
+    float fade = 0.0f;
 
-    void schiebe(const Mat4& m, unsigned int farbe, Form form = Form::Fase, bool glas = false) const {
-        if (lebend) {
-            const InstanzArt ia = glas ? InstanzArt::Glas : InstanzArt::Warm;
-            welt.push_back(macheInstanz(m, glas ? farbe : helleAuf(farbe, 0.55f * blitz), ia, form));
+    void push(const Mat4& m, unsigned int color, Shape shape = Shape::Bevel, bool glass = false) const {
+        if (alive) {
+            const InstanceKind ik = glass ? InstanceKind::Glass : InstanceKind::Warm;
+            world.push_back(makeInstance(m, glass ? color : brighten(color, 0.55f * flash), ik, shape));
         } else {
-            welt.push_back(macheInstanzAusgeblendet(m, farbe, ausblendung, form));
+            world.push_back(makeFadedInstance(m, color, fade, shape));
         }
     }
 
-    void leuchte(const Mat4& m, unsigned int farbe, unsigned int totFarbe, Form form = Form::Fase) const {
-        if (lebend) welt.push_back(macheInstanz(m, farbe, InstanzArt::Leuchtend, form));
-        else welt.push_back(macheInstanzAusgeblendet(m, totFarbe, ausblendung, form));
+    void glow(const Mat4& m, unsigned int color, unsigned int deadColor, Shape shape = Shape::Bevel) const {
+        if (alive) world.push_back(makeInstance(m, color, InstanceKind::Emissive, shape));
+        else world.push_back(makeFadedInstance(m, deadColor, fade, shape));
     }
 };
 
-void fuegeGepanzerterDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art, bool mitHelm) {
-    if (art == TeilArt::Brust) {
-        // Schwere mehrschichtige Panzerplatte vorn, Rückenpack, hoher Kragen.
-        h.schiebe(lage * skalierung({1.16f, 1.02f, 1.28f}), 0x2C333C);
-        h.schiebe(lage * verschiebung({0.0f, 0.04f, 0.52f}) * skalierung({0.84f, 0.72f, 0.24f}), 0x1E242B);
-        h.schiebe(lage * verschiebung({0.0f, 0.54f, -0.02f}) * skalierung({0.92f, 0.22f, 0.96f}), 0x1F242B); // Panzerkragen
-        h.schiebe(lage * verschiebung({0.0f, 0.02f, -0.58f}) * skalierung({0.80f, 0.82f, 0.42f}), 0x1C2026); // Munitions-Rucksack
-    } else if (art == TeilArt::Helm && mitHelm) {
-        // Schweres Gesichtsvisier mit engem, glänzendem Sehschlitz.
-        h.schiebe(lage * verschiebung({0.0f, -0.68f, 0.44f}) * skalierung({0.94f, 0.80f, 0.28f}), 0x161B21);
-        h.schiebe(lage * verschiebung({0.0f, -0.52f, 0.56f}) * skalierung({0.74f, 0.24f, 0.10f}), 0x23384A, Form::Fase, true);
-    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-        // Dicke Schulterpanzerung.
-        const float seite = art == TeilArt::OberarmLinks ? 0.20f : -0.20f;
-        h.schiebe(lage * verschiebung({seite, 0.20f, 0.0f}) * skalierung({1.35f, 0.62f, 1.32f}), 0x2A313A);
-    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.0f}) * skalierung({1.22f, 0.60f, 1.22f}), 0x242A32);
-        h.schiebe(lage * verschiebung({0.0f, -0.44f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x15171A); // Handschuh
-    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.16f}) * skalierung({1.24f, 0.72f, 1.12f}), 0x242A32); // Beinpanzer
+void addArmoredDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind, bool hasHelmet) {
+    if (kind == BodyPartKind::Chest) {
+        h.push(transform * scaling({1.16f, 1.02f, 1.28f}), 0x2C333C);
+        h.push(transform * translation({0.0f, 0.04f, 0.52f}) * scaling({0.84f, 0.72f, 0.24f}), 0x1E242B);
+        h.push(transform * translation({0.0f, 0.54f, -0.02f}) * scaling({0.92f, 0.22f, 0.96f}), 0x1F242B); // armored collar
+        h.push(transform * translation({0.0f, 0.02f, -0.58f}) * scaling({0.80f, 0.82f, 0.42f}), 0x1C2026); // ammo pack
+    } else if (kind == BodyPartKind::Helmet && hasHelmet) {
+        h.push(transform * translation({0.0f, -0.68f, 0.44f}) * scaling({0.94f, 0.80f, 0.28f}), 0x161B21);
+        h.push(transform * translation({0.0f, -0.52f, 0.56f}) * scaling({0.74f, 0.24f, 0.10f}), 0x23384A, Shape::Bevel, true);
+    } else if (kind == BodyPartKind::UpperArmLeft || kind == BodyPartKind::UpperArmRight) {
+        const float side = kind == BodyPartKind::UpperArmLeft ? 0.20f : -0.20f;
+        h.push(transform * translation({side, 0.20f, 0.0f}) * scaling({1.35f, 0.62f, 1.32f}), 0x2A313A);
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, 0.06f, 0.0f}) * scaling({1.22f, 0.60f, 1.22f}), 0x242A32);
+        h.push(transform * translation({0.0f, -0.44f, 0.0f}) * scaling({1.08f, 0.28f, 1.08f}), 0x15171A); // glove
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        h.push(transform * translation({0.0f, 0.06f, 0.16f}) * scaling({1.24f, 0.72f, 1.12f}), 0x242A32); // greave
     }
 }
 
-void fuegeStuermerDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
-    if (art == TeilArt::Helm) {
-        // Rotes Kopftuch mit Knoten und hängendem Zipfel hinten (sofort erkennbar auf Entfernung!).
-        h.schiebe(lage * verschiebung({0.0f, -0.22f, 0.0f}) * skalierung({1.05f, 0.75f, 1.05f}), 0xB2261E);
-        h.schiebe(lage * verschiebung({0.0f, -0.52f, -0.56f}) * drehungX(0.35f) * skalierung({0.26f, 0.95f, 0.18f}), 0x961D17);
-        h.schiebe(lage * verschiebung({0.0f, -0.62f, 0.44f}) * skalierung({0.84f, 0.34f, 0.18f}), 0x1E2F3D, Form::Fase, true); // Brille
-    } else if (art == TeilArt::Brust) {
-        // Leichtes Chest-Rig mit vier roten Schrotpatronen auf der Brust.
-        h.schiebe(lage * verschiebung({0.0f, -0.02f, 0.06f}) * skalierung({1.06f, 0.78f, 1.12f}), 0x7A6444);
+void addRusherDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind) {
+    if (kind == BodyPartKind::Helmet) {
+        h.push(transform * translation({0.0f, -0.22f, 0.0f}) * scaling({1.05f, 0.75f, 1.05f}), 0xB2261E);
+        h.push(transform * translation({0.0f, -0.52f, -0.56f}) * rotationX(0.35f) * scaling({0.26f, 0.95f, 0.18f}), 0x961D17);
+        h.push(transform * translation({0.0f, -0.62f, 0.44f}) * scaling({0.84f, 0.34f, 0.18f}), 0x1E2F3D, Shape::Bevel, true); // goggles
+    } else if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, -0.02f, 0.06f}) * scaling({1.06f, 0.78f, 1.12f}), 0x7A6444);
         for (int i = 0; i < 4; ++i) {
             const float x = -0.28f + 0.185f * static_cast<float>(i);
-            h.schiebe(lage * verschiebung({x, 0.02f, 0.56f}) * skalierung({0.10f, 0.22f, 0.12f}), 0xB8322A, Form::Zylinder);
+            h.push(transform * translation({x, 0.02f, 0.56f}) * scaling({0.10f, 0.22f, 0.12f}), 0xB8322A, Shape::Cylinder);
         }
-        h.schiebe(lage * verschiebung({0.0f, -0.44f, 0.0f}) * skalierung({1.08f, 0.16f, 1.16f}), 0x2A2622); // Gürtel
-    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-        // Hochgekrempelte Ärmel + dunkle Handschuhe.
-        h.schiebe(lage * verschiebung({0.0f, 0.38f, 0.0f}) * skalierung({1.14f, 0.22f, 1.14f}), 0x5A5F48);
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x202225);
-    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.34f}) * skalierung({0.95f, 0.26f, 0.45f}), 0x2A2925); // Knieschoner
+        h.push(transform * translation({0.0f, -0.44f, 0.0f}) * scaling({1.08f, 0.16f, 1.16f}), 0x2A2622); // belt
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, 0.38f, 0.0f}) * scaling({1.14f, 0.22f, 1.14f}), 0x5A5F48);
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.08f, 0.28f, 1.08f}), 0x202225);
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        h.push(transform * translation({0.0f, 0.32f, 0.34f}) * scaling({0.95f, 0.26f, 0.45f}), 0x2A2925); // knee pad
     }
 }
 
-void fuegeJuggernautDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art, bool mitHelm) {
-    // Juggernaut-Überarbeitung: bedrohlicher schwerstgepanzerter Boss-Koloss.
-    // Die Körperteile selbst sind größer und breiter (Figur::fuelle = 1 in core/figures.cpp),
-    // hier kommen mehrschichtige Panzerplatten, hoher Splitterschutz-Kragen, düstere ballistische
-    // Gesichtsmaske mit glühend rotem Visier, gewaltige Schulterpanzer und Munitions-Rucksack
-    // samt Zuführungs-Gurt hinzu. Im Tod erlischt das rote Leuchten.
-    constexpr unsigned int TOT_ROT = 0x3A1010;
-    if (art == TeilArt::Brust) {
-        // Mehrschichtige schräge Brust-Panzerplatte + Bauchschild
-        h.schiebe(lage * verschiebung({0.0f, 0.04f, 0.49f}) * skalierung({0.88f, 0.78f, 0.16f}), 0x20201E);
-        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.48f}) * skalierung({0.74f, 0.26f, 0.14f}), 0x282724);
-        // Blutroter Kampfstreifen + gelber Gefahrgut-Warnbalken auf der Brust
-        h.schiebe(lage * verschiebung({0.0f, 0.27f, 0.58f}) * skalierung({0.72f, 0.10f, 0.04f}), 0x9E1914);
-        h.schiebe(lage * verschiebung({0.0f, 0.15f, 0.58f}) * skalierung({0.58f, 0.06f, 0.035f}), 0xE2A41C);
-        // Vier stählerne Brust-Bolzen/Klammern
+void addJuggernautDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind, bool hasHelmet) {
+    constexpr unsigned int DEAD_RED = 0x3A1010;
+    if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, 0.04f, 0.49f}) * scaling({0.88f, 0.78f, 0.16f}), 0x20201E);
+        h.push(transform * translation({0.0f, -0.34f, 0.48f}) * scaling({0.74f, 0.26f, 0.14f}), 0x282724);
+        h.push(transform * translation({0.0f, 0.27f, 0.58f}) * scaling({0.72f, 0.10f, 0.04f}), 0x9E1914);
+        h.push(transform * translation({0.0f, 0.15f, 0.58f}) * scaling({0.58f, 0.06f, 0.035f}), 0xE2A41C);
         for (float sx : {-0.34f, 0.34f}) {
-            h.schiebe(lage * verschiebung({sx, 0.02f, 0.57f}) * skalierung({0.10f, 0.54f, 0.06f}), 0x3A3936);
+            h.push(transform * translation({sx, 0.02f, 0.57f}) * scaling({0.10f, 0.54f, 0.06f}), 0x3A3936);
         }
-        // Hoher gepanzerter Splitterschutz-Kragen rund um Hals & Kinn
-        h.schiebe(lage * verschiebung({0.0f, 0.53f, 0.04f}) * skalierung({0.84f, 0.22f, 0.90f}), 0x1B1B19);
-        h.schiebe(lage * verschiebung({0.0f, 0.56f, 0.45f}) * skalierung({0.68f, 0.24f, 0.14f}), 0x242320); // Kinnschild
-        // Zwei glühend rote Status-LEDs an den Kragen-Ecken
-        h.leuchte(lage * verschiebung({-0.36f, 0.48f, 0.52f}) * skalierung({0.08f, 0.07f, 0.05f}), 0xFF2214, TOT_ROT);
-        h.leuchte(lage * verschiebung({0.36f, 0.48f, 0.52f}) * skalierung({0.08f, 0.07f, 0.05f}), 0xFF2214, TOT_ROT);
-        // Gewaltiger gepanzerter Munitions- und Energie-Rucksack mit Druckzylindern & Glut-Lüftung
-        h.schiebe(lage * verschiebung({0.0f, 0.02f, -0.62f}) * skalierung({0.82f, 0.88f, 0.34f}), 0x1F1F1D);
+        h.push(transform * translation({0.0f, 0.53f, 0.04f}) * scaling({0.84f, 0.22f, 0.90f}), 0x1B1B19);
+        h.push(transform * translation({0.0f, 0.56f, 0.45f}) * scaling({0.68f, 0.24f, 0.14f}), 0x242320); // chin guard
+        h.glow(transform * translation({-0.36f, 0.48f, 0.52f}) * scaling({0.08f, 0.07f, 0.05f}), 0xFF2214, DEAD_RED);
+        h.glow(transform * translation({0.36f, 0.48f, 0.52f}) * scaling({0.08f, 0.07f, 0.05f}), 0xFF2214, DEAD_RED);
+        h.push(transform * translation({0.0f, 0.02f, -0.62f}) * scaling({0.82f, 0.88f, 0.34f}), 0x1F1F1D);
         for (float sx : {-0.26f, 0.26f}) {
-            h.schiebe(lage * verschiebung({sx, 0.06f, -0.78f}) * skalierung({0.20f, 0.72f, 0.20f}), 0x343330, Form::Zylinder);
+            h.push(transform * translation({sx, 0.06f, -0.78f}) * scaling({0.20f, 0.72f, 0.20f}), 0x343330, Shape::Cylinder);
         }
-        h.leuchte(lage * verschiebung({0.0f, 0.12f, -0.81f}) * skalierung({0.24f, 0.30f, 0.05f}), 0xFF3414, TOT_ROT); // glühender Kern
-        h.schiebe(lage * verschiebung({0.0f, -0.26f, -0.80f}) * skalierung({0.66f, 0.08f, 0.04f}), 0xE2A41C); // Warnbalken hinten
-        h.schiebe(lage * verschiebung({0.34f, 0.58f, -0.70f}) * skalierung({0.04f, 0.60f, 0.04f}), 0x18191B, Form::Zylinder); // Funkmast
-        // Gepanzerter Munitions-Zuführschacht (rechts vom Rucksack nach vorn zur Minigun)
-        h.schiebe(lage * verschiebung({-0.50f, -0.28f, -0.34f}) * drehungY(0.28f) * skalierung({0.16f, 0.22f, 0.62f}), 0x2D2C28);
-        h.schiebe(lage * verschiebung({-0.52f, -0.28f, -0.34f}) * drehungY(0.28f) * skalierung({0.10f, 0.12f, 0.56f}), 0xC49A36); // Messinggurt
-    } else if (art == TeilArt::Helm && mitHelm) {
-        // Düstere ballistische Gesichtsplatte mit schwerer Stirnpanzerung & Atemgitter
-        h.schiebe(lage * verschiebung({0.0f, -0.02f, 0.46f}) * skalierung({0.94f, 0.92f, 0.20f}), 0x171716);
-        h.schiebe(lage * verschiebung({0.0f, 0.28f, 0.54f}) * skalierung({0.96f, 0.22f, 0.14f}), 0x272623); // wuchtige Stirnblende
-        // Glühend roter Visierschlitz + zwei wütende, schräg gestellte Predator-Leuchtaugen
-        h.leuchte(lage * verschiebung({0.0f, 0.04f, 0.565f}) * skalierung({0.78f, 0.12f, 0.06f}), 0xFF1A10, TOT_ROT);
-        h.leuchte(lage * verschiebung({-0.19f, 0.05f, 0.585f}) * drehungZ(-0.18f) * skalierung({0.24f, 0.09f, 0.04f}), 0xFF8250, TOT_ROT);
-        h.leuchte(lage * verschiebung({0.19f, 0.05f, 0.585f}) * drehungZ(0.18f) * skalierung({0.24f, 0.09f, 0.04f}), 0xFF8250, TOT_ROT);
-        // Atemfilter-Gitter am Kiefer (drei dunkle Metallrippen + seitliche Filterkapseln)
+        h.glow(transform * translation({0.0f, 0.12f, -0.81f}) * scaling({0.24f, 0.30f, 0.05f}), 0xFF3414, DEAD_RED); // glowing core
+        h.push(transform * translation({0.0f, -0.26f, -0.80f}) * scaling({0.66f, 0.08f, 0.04f}), 0xE2A41C);
+        h.push(transform * translation({0.34f, 0.58f, -0.70f}) * scaling({0.04f, 0.60f, 0.04f}), 0x18191B, Shape::Cylinder); // radio mast
+        h.push(transform * translation({-0.50f, -0.28f, -0.34f}) * rotationY(0.28f) * scaling({0.16f, 0.22f, 0.62f}), 0x2D2C28);
+        h.push(transform * translation({-0.52f, -0.28f, -0.34f}) * rotationY(0.28f) * scaling({0.10f, 0.12f, 0.56f}), 0xC49A36); // brass belt
+    } else if (kind == BodyPartKind::Helmet && hasHelmet) {
+        h.push(transform * translation({0.0f, -0.02f, 0.46f}) * scaling({0.94f, 0.92f, 0.20f}), 0x171716);
+        h.push(transform * translation({0.0f, 0.28f, 0.54f}) * scaling({0.96f, 0.22f, 0.14f}), 0x272623); // heavy brow plate
+        h.glow(transform * translation({0.0f, 0.04f, 0.565f}) * scaling({0.78f, 0.12f, 0.06f}), 0xFF1A10, DEAD_RED);
+        h.glow(transform * translation({-0.19f, 0.05f, 0.585f}) * rotationZ(-0.18f) * scaling({0.24f, 0.09f, 0.04f}), 0xFF8250, DEAD_RED);
+        h.glow(transform * translation({0.19f, 0.05f, 0.585f}) * rotationZ(0.18f) * scaling({0.24f, 0.09f, 0.04f}), 0xFF8250, DEAD_RED);
         for (int r = -1; r <= 1; ++r) {
-            h.schiebe(lage * verschiebung({0.0f, -0.26f + 0.09f * static_cast<float>(r), 0.56f}) *
-                          skalierung({0.46f, 0.045f, 0.08f}),
-                      0x33322F);
+            h.push(transform * translation({0.0f, -0.26f + 0.09f * static_cast<float>(r), 0.56f}) *
+                       scaling({0.46f, 0.045f, 0.08f}),
+                   0x33322F);
         }
         for (float sx : {-0.48f, 0.48f}) {
-            h.schiebe(lage * verschiebung({sx, -0.22f, 0.26f}) * drehungZ(0.5f * PI) * skalierung({0.22f, 0.14f, 0.22f}),
-                      0x262522, Form::Zylinder); // Seitenfilter
+            h.push(transform * translation({sx, -0.22f, 0.26f}) * rotationZ(0.5f * PI) * scaling({0.22f, 0.14f, 0.22f}),
+                   0x262522, Shape::Cylinder);
         }
-        // Gepanzerter Helmkamm + blutroter Kammstreifen + rotes seitliches Warnlicht
-        h.schiebe(lage * verschiebung({0.0f, 0.50f, -0.02f}) * skalierung({0.28f, 0.16f, 0.96f}), 0x262522);
-        h.schiebe(lage * verschiebung({0.0f, 0.56f, -0.02f}) * skalierung({0.14f, 0.07f, 0.92f}), 0x9E1914);
-        h.leuchte(lage * verschiebung({0.52f, 0.22f, 0.10f}) * skalierung({0.10f, 0.14f, 0.16f}), 0xFF2416, TOT_ROT);
-    } else if (art == TeilArt::Huefte) {
-        // Schwerer Becken- und Hüftschurz mit seitlichen Panzerschürzen
-        h.schiebe(lage * verschiebung({0.0f, -0.10f, 0.48f}) * skalierung({0.64f, 0.92f, 0.18f}), 0x1D1D1B);
-        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.56f}) * skalierung({0.54f, 0.14f, 0.05f}), 0x9E1914);
+        h.push(transform * translation({0.0f, 0.50f, -0.02f}) * scaling({0.28f, 0.16f, 0.96f}), 0x262522);
+        h.push(transform * translation({0.0f, 0.56f, -0.02f}) * scaling({0.14f, 0.07f, 0.92f}), 0x9E1914);
+        h.glow(transform * translation({0.52f, 0.22f, 0.10f}) * scaling({0.10f, 0.14f, 0.16f}), 0xFF2416, DEAD_RED);
+    } else if (kind == BodyPartKind::Hips) {
+        h.push(transform * translation({0.0f, -0.10f, 0.48f}) * scaling({0.64f, 0.92f, 0.18f}), 0x1D1D1B);
+        h.push(transform * translation({0.0f, -0.34f, 0.56f}) * scaling({0.54f, 0.14f, 0.05f}), 0x9E1914);
         for (float sx : {-0.52f, 0.52f}) {
-            h.schiebe(lage * verschiebung({sx, -0.06f, 0.0f}) * skalierung({0.16f, 0.88f, 0.86f}), 0x262522);
+            h.push(transform * translation({sx, -0.06f, 0.0f}) * scaling({0.16f, 0.88f, 0.86f}), 0x262522);
         }
-    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-        // Mehrschichtige, ausladende Schulterpanzer (Pauldrons) mit roter Markierung
-        const float seite = art == TeilArt::OberarmLinks ? 0.20f : -0.20f;
-        h.schiebe(lage * verschiebung({seite, 0.24f, 0.0f}) * skalierung({1.34f, 0.56f, 1.28f}), 0x1E1E1C);
-        h.schiebe(lage * verschiebung({seite * 1.45f, 0.34f, 0.0f}) * skalierung({1.16f, 0.24f, 1.18f}), 0x32312D);
-        h.schiebe(lage * verschiebung({seite * 1.90f, 0.18f, 0.0f}) * skalierung({0.14f, 0.42f, 1.04f}), 0x9E1914);
-    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.08f, 0.0f}) * skalierung({1.18f, 0.58f, 1.18f}), 0x20201E); // Unterarm-Panzer
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.28f, 1.10f}), 0x131416); // Stahlhandschuh
-    } else if (art == TeilArt::OberschenkelLinks || art == TeilArt::OberschenkelRechts) {
-        const float seite = art == TeilArt::OberschenkelLinks ? 0.34f : -0.34f;
-        h.schiebe(lage * verschiebung({seite, 0.04f, 0.08f}) * skalierung({0.46f, 0.72f, 0.82f}), 0x1F1F1D); // Oberschenkel-Platte
-    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.34f, 0.46f}) * skalierung({0.98f, 0.30f, 0.28f}), 0x191918); // schwerer Knieschoner
-        h.schiebe(lage * verschiebung({0.0f, -0.06f, 0.26f}) * skalierung({1.12f, 0.66f, 0.82f}), 0x252422); // Beinschiene
-        h.schiebe(lage * verschiebung({0.0f, -0.32f, 0.52f}) * skalierung({0.78f, 0.10f, 0.08f}), 0xE2A41C); // Warnstreifen
-    } else if (art == TeilArt::FussLinks || art == TeilArt::FussRechts) {
-        h.schiebe(lage * verschiebung({0.0f, -0.05f, 0.36f}) * skalierung({1.06f, 0.86f, 0.38f}), 0x242422); // Stahlkappe
+    } else if (kind == BodyPartKind::UpperArmLeft || kind == BodyPartKind::UpperArmRight) {
+        const float side = kind == BodyPartKind::UpperArmLeft ? 0.20f : -0.20f;
+        h.push(transform * translation({side, 0.24f, 0.0f}) * scaling({1.34f, 0.56f, 1.28f}), 0x1E1E1C);
+        h.push(transform * translation({side * 1.45f, 0.34f, 0.0f}) * scaling({1.16f, 0.24f, 1.18f}), 0x32312D);
+        h.push(transform * translation({side * 1.90f, 0.18f, 0.0f}) * scaling({0.14f, 0.42f, 1.04f}), 0x9E1914);
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, 0.08f, 0.0f}) * scaling({1.18f, 0.58f, 1.18f}), 0x20201E);
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.10f, 0.28f, 1.10f}), 0x131416);
+    } else if (kind == BodyPartKind::ThighLeft || kind == BodyPartKind::ThighRight) {
+        const float side = kind == BodyPartKind::ThighLeft ? 0.34f : -0.34f;
+        h.push(transform * translation({side, 0.04f, 0.08f}) * scaling({0.46f, 0.72f, 0.82f}), 0x1F1F1D);
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        h.push(transform * translation({0.0f, 0.34f, 0.46f}) * scaling({0.98f, 0.30f, 0.28f}), 0x191918);
+        h.push(transform * translation({0.0f, -0.06f, 0.26f}) * scaling({1.12f, 0.66f, 0.82f}), 0x252422);
+        h.push(transform * translation({0.0f, -0.32f, 0.52f}) * scaling({0.78f, 0.10f, 0.08f}), 0xE2A41C);
+    } else if (kind == BodyPartKind::FootLeft || kind == BodyPartKind::FootRight) {
+        h.push(transform * translation({0.0f, -0.05f, 0.36f}) * scaling({1.06f, 0.86f, 0.38f}), 0x242422);
     }
 }
 
-void fuegeInfiltratorDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
-    // Infiltrator (24.11.2026): Sturmhaube, türkis schimmernde Brille, flaches Brustgeschirr, Messer am Bein.
-    if (art == TeilArt::Helm) {
-        h.schiebe(lage * verschiebung({0.0f, -0.55f, -0.02f}) * skalierung({0.98f, 1.60f, 0.98f}), 0x101214); // Haube
-    } else if (art == TeilArt::Kopf) {
-        h.schiebe(lage * verschiebung({0.0f, 0.14f, 0.47f}) * skalierung({0.86f, 0.22f, 0.16f}), 0x2CC7B0, Form::Fase, true); // Brille
-    } else if (art == TeilArt::Brust) {
-        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.04f}) * skalierung({1.04f, 0.62f, 1.10f}), 0x23282D); // Brustgeschirr
-        h.schiebe(lage * verschiebung({0.0f, 0.12f, 0.0f}) * drehungZ(0.6f) * skalierung({1.26f, 0.09f, 1.14f}), 0x0F1113); // Schulterriemen
-    } else if (art == TeilArt::OberschenkelLinks) {
-        h.schiebe(lage * verschiebung({0.56f, 0.10f, 0.0f}) * skalierung({0.26f, 0.56f, 0.34f}), 0x0E0F10); // Messerscheide
-        h.schiebe(lage * verschiebung({0.56f, 0.44f, 0.0f}) * skalierung({0.20f, 0.20f, 0.24f}), 0x8C9298); // Messergriff
-    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x0E0F10); // Handschuh
+void addInfiltratorDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind) {
+    if (kind == BodyPartKind::Helmet) {
+        h.push(transform * translation({0.0f, -0.55f, -0.02f}) * scaling({0.98f, 1.60f, 0.98f}), 0x101214); // hood
+    } else if (kind == BodyPartKind::Head) {
+        h.push(transform * translation({0.0f, 0.14f, 0.47f}) * scaling({0.86f, 0.22f, 0.16f}), 0x2CC7B0, Shape::Bevel, true); // goggles
+    } else if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, 0.06f, 0.04f}) * scaling({1.04f, 0.62f, 1.10f}), 0x23282D); // chest rig
+        h.push(transform * translation({0.0f, 0.12f, 0.0f}) * rotationZ(0.6f) * scaling({1.26f, 0.09f, 1.14f}), 0x0F1113); // shoulder strap
+    } else if (kind == BodyPartKind::ThighLeft) {
+        h.push(transform * translation({0.56f, 0.10f, 0.0f}) * scaling({0.26f, 0.56f, 0.34f}), 0x0E0F10); // knife sheath
+        h.push(transform * translation({0.56f, 0.44f, 0.0f}) * scaling({0.20f, 0.20f, 0.24f}), 0x8C9298); // knife handle
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.08f, 0.28f, 1.08f}), 0x0E0F10); // glove
     }
 }
 
-void fuegeGrenadierDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
-    // Grenadier (24.11.2026): quer über der Brust ein Gurt mit 40-mm-Granaten, großer Rucksack, Gehörschutz.
-    if (art == TeilArt::Brust) {
-        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.08f, 0.90f, 1.16f}), 0x4A5633); // Weste
+void addGrenadierDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind) {
+    if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, 0.02f, 0.02f}) * scaling({1.08f, 0.90f, 1.16f}), 0x4A5633); // vest
         for (int i = 0; i < 5; ++i) {
             const float t = static_cast<float>(i) - 2.0f;
-            h.schiebe(lage * verschiebung({0.17f * t, 0.11f * t, 0.60f}) * skalierung({0.13f, 0.24f, 0.20f}), 0xB89A3C,
-                      Form::Zylinder); // Granaten
+            h.push(transform * translation({0.17f * t, 0.11f * t, 0.60f}) * scaling({0.13f, 0.24f, 0.20f}), 0xB89A3C,
+                   Shape::Cylinder); // grenades
         }
-        h.schiebe(lage * verschiebung({0.0f, 0.0f, -0.66f}) * skalierung({0.86f, 0.90f, 0.52f}), 0x39422A); // Rucksack
-    } else if (art == TeilArt::Helm) {
-        h.schiebe(lage * verschiebung({0.0f, -0.56f, 0.46f}) * skalierung({0.86f, 0.38f, 0.18f}), 0x4A3A1C, Form::Fase, true); // Brille
-        for (float seite : {0.52f, -0.52f}) {
-            h.schiebe(lage * verschiebung({seite, -0.75f, 0.0f}) * skalierung({0.16f, 0.90f, 0.46f}), 0x23271B); // Gehörschutz
+        h.push(transform * translation({0.0f, 0.0f, -0.66f}) * scaling({0.86f, 0.90f, 0.52f}), 0x39422A); // backpack
+    } else if (kind == BodyPartKind::Helmet) {
+        h.push(transform * translation({0.0f, -0.56f, 0.46f}) * scaling({0.86f, 0.38f, 0.18f}), 0x4A3A1C, Shape::Bevel, true); // goggles
+        for (float side : {0.52f, -0.52f}) {
+            h.push(transform * translation({side, -0.75f, 0.0f}) * scaling({0.16f, 0.90f, 0.46f}), 0x23271B); // ear protection
         }
-    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1D1E21); // Handschuh
-    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({0.98f, 0.28f, 0.45f}), 0x23271B); // Knieschoner
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.10f, 0.30f, 1.10f}), 0x1D1E21); // glove
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        h.push(transform * translation({0.0f, 0.32f, 0.36f}) * scaling({0.98f, 0.28f, 0.45f}), 0x23271B); // knee pad
     }
 }
 
-void fuegeSniperDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
-    // Sniper (24.11.2026): Tarnanzug mit Fransen, Schlapphut mit breiter Krempe und Nackenschleier.
-    if (art == TeilArt::Helm) {
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.62f, 0.22f, 1.62f}), 0x4B5230); // Krempe
-        h.schiebe(lage * verschiebung({0.0f, -1.20f, -0.50f}) * skalierung({1.10f, 1.50f, 0.20f}), 0x55582F); // Nackenschleier
-    } else if (art == TeilArt::Brust) {
-        h.schiebe(lage * verschiebung({0.0f, 0.30f, -0.06f}) * skalierung({1.30f, 0.50f, 1.40f}), 0x4E5030); // Umhang über den Schultern
+void addSniperDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind) {
+    if (kind == BodyPartKind::Helmet) {
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.62f, 0.22f, 1.62f}), 0x4B5230); // brim
+        h.push(transform * translation({0.0f, -1.20f, -0.50f}) * scaling({1.10f, 1.50f, 0.20f}), 0x55582F); // neck veil
+    } else if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, 0.30f, -0.06f}) * scaling({1.30f, 0.50f, 1.40f}), 0x4E5030); // shoulder cape
         for (int i = 0; i < 6; ++i) {
             const float x = -0.50f + 0.20f * static_cast<float>(i);
-            const float tiefe = i % 2 == 0 ? 0.56f : -0.56f;
-            const float schraeg = 0.25f * static_cast<float>(i % 3 - 1);
-            h.schiebe(lage * verschiebung({x, -0.10f - 0.06f * static_cast<float>(i % 2), tiefe}) * drehungZ(schraeg) *
-                          skalierung({0.16f, 0.55f, 0.10f}),
-                      i % 2 == 0 ? 0x6A6A3A : 0x3F4526); // Fransen
+            const float depth = i % 2 == 0 ? 0.56f : -0.56f;
+            const float tilt = 0.25f * static_cast<float>(i % 3 - 1);
+            h.push(transform * translation({x, -0.10f - 0.06f * static_cast<float>(i % 2), depth}) * rotationZ(tilt) *
+                       scaling({0.16f, 0.55f, 0.10f}),
+                   i % 2 == 0 ? 0x6A6A3A : 0x3F4526); // fringes
         }
-    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.10f, 0.0f}) * skalierung({1.30f, 0.70f, 1.30f}), 0x5F6036);
-    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x2A2B1E); // Handschuh
-    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.20f, 0.10f}) * skalierung({1.20f, 0.40f, 1.20f}), 0x55582F);
+    } else if (kind == BodyPartKind::UpperArmLeft || kind == BodyPartKind::UpperArmRight) {
+        h.push(transform * translation({0.0f, 0.10f, 0.0f}) * scaling({1.30f, 0.70f, 1.30f}), 0x5F6036);
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.08f, 0.28f, 1.08f}), 0x2A2B1E); // glove
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        h.push(transform * translation({0.0f, 0.20f, 0.10f}) * scaling({1.20f, 0.40f, 1.20f}), 0x55582F);
     }
 }
 
-void fuegeBomberDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
-    // Sprengläufer: dunkle Sprengstoffweste mit C4-Blöcken, Kabeln, leuchtender roter LED, Stirnband & Handzünder.
-    if (art == TeilArt::Brust) {
-        // Schwere dunkle Trägerweste
-        h.schiebe(lage * verschiebung({0.0f, 0.00f, 0.02f}) * skalierung({1.10f, 0.92f, 1.18f}), 0x232529);
-        // Vier helle C4-Sprengstoffblöcke quer über die Brust + Haltegurte
+void addBomberDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind) {
+    if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, 0.00f, 0.02f}) * scaling({1.10f, 0.92f, 1.18f}), 0x232529);
         for (int i = 0; i < 4; ++i) {
             const float x = -0.32f + 0.213f * static_cast<float>(i);
-            h.schiebe(lage * verschiebung({x, -0.04f, 0.62f}) * skalierung({0.17f, 0.46f, 0.22f}), 0xA99662);
+            h.push(transform * translation({x, -0.04f, 0.62f}) * scaling({0.17f, 0.46f, 0.22f}), 0xA99662);
         }
-        h.schiebe(lage * verschiebung({0.0f, 0.10f, 0.66f}) * skalierung({0.98f, 0.09f, 0.18f}), 0x16181B); // Haltegurt oben
-        h.schiebe(lage * verschiebung({0.0f, -0.20f, 0.66f}) * skalierung({0.98f, 0.09f, 0.18f}), 0x16181B); // Haltegurt unten
-        // Rote und gelbe Zündkabel über die Blöcke
-        h.schiebe(lage * verschiebung({0.0f, 0.24f, 0.66f}) * skalierung({0.78f, 0.05f, 0.10f}), 0xD42820);
-        h.schiebe(lage * verschiebung({0.0f, -0.04f, 0.72f}) * skalierung({0.72f, 0.04f, 0.06f}), 0xE2B224);
-        // Zentraler Zünderkasten mit hell leuchtender roter Warn-LED auf der Brust
-        h.schiebe(lage * verschiebung({0.0f, 0.28f, 0.64f}) * skalierung({0.26f, 0.20f, 0.18f}), 0x141618);
-        h.leuchte(lage * verschiebung({0.0f, 0.29f, 0.75f}) * skalierung({0.12f, 0.10f, 0.06f}), 0xFF2818, 0xFF2818);
-        // Zwei zusätzliche Sprengpakete am Rücken
-        h.schiebe(lage * verschiebung({-0.18f, -0.02f, -0.64f}) * skalierung({0.28f, 0.50f, 0.24f}), 0x9C8957);
-        h.schiebe(lage * verschiebung({0.18f, -0.02f, -0.64f}) * skalierung({0.28f, 0.50f, 0.24f}), 0x9C8957);
-        h.schiebe(lage * verschiebung({0.0f, 0.00f, -0.72f}) * skalierung({0.76f, 0.08f, 0.12f}), 0x16181B);
-    } else if (art == TeilArt::Helm) {
-        // Rotes Stirnband mit Knoten & flatterndem Band hinten
-        h.schiebe(lage * verschiebung({0.0f, -0.35f, 0.0f}) * skalierung({1.06f, 0.58f, 1.06f}), 0xA8221B);
-        h.schiebe(lage * verschiebung({0.0f, -0.62f, -0.58f}) * drehungX(0.45f) * skalierung({0.24f, 1.05f, 0.16f}), 0x8F1B15);
-    } else if (art == TeilArt::UnterarmRechts) {
-        // Dunkler Handschuh + Handzünder mit rotem Knopf in der erhobenen rechten Hand
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1A1C1F);
-        h.schiebe(lage * verschiebung({0.0f, -0.62f, 0.10f}) * skalierung({0.46f, 0.36f, 0.36f}), 0x16181B);
-        h.leuchte(lage * verschiebung({0.0f, -0.74f, 0.24f}) * skalierung({0.20f, 0.16f, 0.16f}), 0xFF2818, 0xFF2818);
-    } else if (art == TeilArt::UnterarmLinks) {
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1A1C1F);
+        h.push(transform * translation({0.0f, 0.10f, 0.66f}) * scaling({0.98f, 0.09f, 0.18f}), 0x16181B);
+        h.push(transform * translation({0.0f, -0.20f, 0.66f}) * scaling({0.98f, 0.09f, 0.18f}), 0x16181B);
+        h.push(transform * translation({0.0f, 0.24f, 0.66f}) * scaling({0.78f, 0.05f, 0.10f}), 0xD42820);
+        h.push(transform * translation({0.0f, -0.04f, 0.72f}) * scaling({0.72f, 0.04f, 0.06f}), 0xE2B224);
+        h.push(transform * translation({0.0f, 0.28f, 0.64f}) * scaling({0.26f, 0.20f, 0.18f}), 0x141618);
+        h.glow(transform * translation({0.0f, 0.29f, 0.75f}) * scaling({0.12f, 0.10f, 0.06f}), 0xFF2818, 0xFF2818);
+        h.push(transform * translation({-0.18f, -0.02f, -0.64f}) * scaling({0.28f, 0.50f, 0.24f}), 0x9C8957);
+        h.push(transform * translation({0.18f, -0.02f, -0.64f}) * scaling({0.28f, 0.50f, 0.24f}), 0x9C8957);
+        h.push(transform * translation({0.0f, 0.00f, -0.72f}) * scaling({0.76f, 0.08f, 0.12f}), 0x16181B);
+    } else if (kind == BodyPartKind::Helmet) {
+        h.push(transform * translation({0.0f, -0.35f, 0.0f}) * scaling({1.06f, 0.58f, 1.06f}), 0xA8221B);
+        h.push(transform * translation({0.0f, -0.62f, -0.58f}) * rotationX(0.45f) * scaling({0.24f, 1.05f, 0.16f}), 0x8F1B15);
+    } else if (kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.10f, 0.30f, 1.10f}), 0x1A1C1F);
+        h.push(transform * translation({0.0f, -0.62f, 0.10f}) * scaling({0.46f, 0.36f, 0.36f}), 0x16181B);
+        h.glow(transform * translation({0.0f, -0.74f, 0.24f}) * scaling({0.20f, 0.16f, 0.16f}), 0xFF2818, 0xFF2818);
+    } else if (kind == BodyPartKind::LowerArmLeft) {
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.10f, 0.30f, 1.10f}), 0x1A1C1F);
     }
 }
 
-void fuegeSchildtraegerDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
-    // Schildträger (Breacher): taktische Einsatzweste, Schulterschutz, dunkler Einsatzhelm mit Brille, Knieschoner.
-    if (art == TeilArt::Brust) {
-        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.10f, 0.94f, 1.18f}), 0x1C222B); // taktische Weste
-        h.schiebe(lage * verschiebung({0.0f, 0.04f, -0.58f}) * skalierung({0.76f, 0.72f, 0.34f}), 0x171C23); // Rückenpack
-        h.schiebe(lage * verschiebung({0.0f, 0.50f, -0.02f}) * skalierung({0.88f, 0.18f, 0.92f}), 0x151A21); // Kragen
-    } else if (art == TeilArt::Helm) {
-        h.schiebe(lage * verschiebung({0.0f, -0.54f, 0.46f}) * skalierung({0.86f, 0.36f, 0.18f}), 0x2A4C66, Form::Fase, true); // Brille
-        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.50f}) * skalierung({0.32f, 0.42f, 0.14f}), 0x13171D); // NVG-Halter
-    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-        const float seite = art == TeilArt::OberarmLinks ? 0.16f : -0.16f;
-        h.schiebe(lage * verschiebung({seite, 0.22f, 0.0f}) * skalierung({1.24f, 0.52f, 1.20f}), 0x1E252F); // Schulterschutz
-    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.08f, 0.28f, 1.08f}), 0x141619); // Handschuh
-    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({0.98f, 0.28f, 0.45f}), 0x1A2028); // Knieschoner
-        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.0f}) * skalierung({1.08f, 0.34f, 1.08f}), 0x14171B); // Stiefelschaft
+void addShieldDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind) {
+    if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, 0.02f, 0.02f}) * scaling({1.10f, 0.94f, 1.18f}), 0x1C222B);
+        h.push(transform * translation({0.0f, 0.04f, -0.58f}) * scaling({0.76f, 0.72f, 0.34f}), 0x171C23);
+        h.push(transform * translation({0.0f, 0.50f, -0.02f}) * scaling({0.88f, 0.18f, 0.92f}), 0x151A21);
+    } else if (kind == BodyPartKind::Helmet) {
+        h.push(transform * translation({0.0f, -0.54f, 0.46f}) * scaling({0.86f, 0.36f, 0.18f}), 0x2A4C66, Shape::Bevel, true);
+        h.push(transform * translation({0.0f, 0.06f, 0.50f}) * scaling({0.32f, 0.42f, 0.14f}), 0x13171D);
+    } else if (kind == BodyPartKind::UpperArmLeft || kind == BodyPartKind::UpperArmRight) {
+        const float side = kind == BodyPartKind::UpperArmLeft ? 0.16f : -0.16f;
+        h.push(transform * translation({side, 0.22f, 0.0f}) * scaling({1.24f, 0.52f, 1.20f}), 0x1E252F);
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.08f, 0.28f, 1.08f}), 0x141619);
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        h.push(transform * translation({0.0f, 0.32f, 0.36f}) * scaling({0.98f, 0.28f, 0.45f}), 0x1A2028);
+        h.push(transform * translation({0.0f, -0.34f, 0.0f}) * scaling({1.08f, 0.34f, 1.08f}), 0x14171B);
     }
 }
 
-void fuegePyromaneDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
-    // Pyromane (Phase 1 Boss): auffälliger gelb-schwarzer Hitzeschutz-Anzug, Helm mit dunklem getöntem Visier,
-    // Atemschlauch, schwarze Gefahrgut-Streifen & schwere Hitzeschutz-Handschuhe (Rückentank separat in scene_bosses.cpp!).
-    if (art == TeilArt::Brust) {
-        // Gelb-schwarze Hitzeschutz-Brustpanzerung + hoher isolierter Kragen + schwarze Warnbalken
-        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.03f}) * skalierung({1.10f, 0.94f, 1.16f}), 0xE2A816);
-        h.schiebe(lage * verschiebung({0.0f, 0.04f, 0.54f}) * skalierung({0.82f, 0.72f, 0.16f}), 0x1B1D20); // schwarze Frontplatte
-        h.schiebe(lage * verschiebung({0.0f, 0.24f, 0.62f}) * skalierung({0.72f, 0.10f, 0.05f}), 0xF2B818); // gelber Bruststreifen
-        h.schiebe(lage * verschiebung({0.0f, -0.14f, 0.62f}) * skalierung({0.72f, 0.10f, 0.05f}), 0xF2B818);
-        h.schiebe(lage * verschiebung({0.0f, 0.52f, 0.02f}) * skalierung({0.90f, 0.20f, 0.94f}), 0x1E2024); // isolierter Kragen
-        // Schwarze Schultergurte (halten den schweren Drucktank auf dem Rücken!)
+void addPyroDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind) {
+    if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, 0.02f, 0.03f}) * scaling({1.10f, 0.94f, 1.16f}), 0xE2A816);
+        h.push(transform * translation({0.0f, 0.04f, 0.54f}) * scaling({0.82f, 0.72f, 0.16f}), 0x1B1D20);
+        h.push(transform * translation({0.0f, 0.24f, 0.62f}) * scaling({0.72f, 0.10f, 0.05f}), 0xF2B818);
+        h.push(transform * translation({0.0f, -0.14f, 0.62f}) * scaling({0.72f, 0.10f, 0.05f}), 0xF2B818);
+        h.push(transform * translation({0.0f, 0.52f, 0.02f}) * scaling({0.90f, 0.20f, 0.94f}), 0x1E2024);
         for (float sx : {-0.30f, 0.30f}) {
-            h.schiebe(lage * verschiebung({sx, 0.08f, 0.0f}) * skalierung({0.14f, 0.96f, 1.24f}), 0x181A1D);
+            h.push(transform * translation({sx, 0.08f, 0.0f}) * scaling({0.14f, 0.96f, 1.24f}), 0x181A1D);
         }
-        // Gerippter Atemschlauch vorn rechts hoch zur Maske
-        h.schiebe(lage * verschiebung({-0.20f, 0.38f, 0.54f}) * drehungZ(0.28f) * skalierung({0.12f, 0.42f, 0.12f}),
-                  0x17191C, Form::Zylinder);
-    } else if (art == TeilArt::Helm) {
-        // Geschlossener gelber Hitzeschutz-Helm mit großem dunklem/getöntem Visier & Gasmasken-Filtern
-        h.schiebe(lage * verschiebung({0.0f, -0.26f, 0.02f}) * skalierung({1.08f, 1.48f, 1.10f}), 0xE2A816);
-        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.52f}) * skalierung({0.90f, 0.78f, 0.22f}), 0x17191C); // Visierrahmen
-        // Großes dunkel getöntes Hitzeschutz-Visier (glänzendes Glas!)
-        h.schiebe(lage * verschiebung({0.0f, -0.18f, 0.62f}) * skalierung({0.80f, 0.48f, 0.10f}), 0x2B2012, Form::Fase, true);
-        // Schwarzer Helmkamm + zwei seitliche Atemschutz-Filterkapseln
-        h.schiebe(lage * verschiebung({0.0f, 0.48f, -0.02f}) * skalierung({0.26f, 0.18f, 0.96f}), 0x1B1D20);
+        h.push(transform * translation({-0.20f, 0.38f, 0.54f}) * rotationZ(0.28f) * scaling({0.12f, 0.42f, 0.12f}),
+               0x17191C, Shape::Cylinder);
+    } else if (kind == BodyPartKind::Helmet) {
+        h.push(transform * translation({0.0f, -0.26f, 0.02f}) * scaling({1.08f, 1.48f, 1.10f}), 0xE2A816);
+        h.push(transform * translation({0.0f, -0.34f, 0.52f}) * scaling({0.90f, 0.78f, 0.22f}), 0x17191C);
+        h.push(transform * translation({0.0f, -0.18f, 0.62f}) * scaling({0.80f, 0.48f, 0.10f}), 0x2B2012, Shape::Bevel, true);
+        h.push(transform * translation({0.0f, 0.48f, -0.02f}) * scaling({0.26f, 0.18f, 0.96f}), 0x1B1D20);
         for (float sx : {-0.50f, 0.50f}) {
-            h.schiebe(lage * verschiebung({sx, -0.60f, 0.36f}) * drehungZ(0.5f * PI) * skalierung({0.26f, 0.18f, 0.26f}),
-                      0x202226, Form::Zylinder);
+            h.push(transform * translation({sx, -0.60f, 0.36f}) * rotationZ(0.5f * PI) * scaling({0.26f, 0.18f, 0.26f}),
+                   0x202226, Shape::Cylinder);
         }
-    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-        const float seite = art == TeilArt::OberarmLinks ? 0.18f : -0.18f;
-        h.schiebe(lage * verschiebung({seite, 0.22f, 0.0f}) * skalierung({1.26f, 0.52f, 1.24f}), 0x1B1D20); // schwarzer Schulterpanzer
-        h.schiebe(lage * verschiebung({seite * 1.4f, 0.22f, 0.0f}) * skalierung({0.20f, 0.18f, 1.10f}), 0xF0B618);
-    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, -0.26f, 0.0f}) * skalierung({1.16f, 0.56f, 1.16f}), 0x17191C); // Hitzeschutz-Stulpe
-    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.38f}) * skalierung({1.02f, 0.30f, 0.44f}), 0x17191C); // Knieschoner
-        h.schiebe(lage * verschiebung({0.0f, -0.24f, 0.0f}) * skalierung({1.12f, 0.46f, 1.12f}), 0x191B1E); // Stiefelschaft
-        h.schiebe(lage * verschiebung({0.0f, -0.12f, 0.48f}) * skalierung({0.84f, 0.10f, 0.10f}), 0xE2A816); // gelber Streifen
+    } else if (kind == BodyPartKind::UpperArmLeft || kind == BodyPartKind::UpperArmRight) {
+        const float side = kind == BodyPartKind::UpperArmLeft ? 0.18f : -0.18f;
+        h.push(transform * translation({side, 0.22f, 0.0f}) * scaling({1.26f, 0.52f, 1.24f}), 0x1B1D20);
+        h.push(transform * translation({side * 1.4f, 0.22f, 0.0f}) * scaling({0.20f, 0.18f, 1.10f}), 0xF0B618);
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, -0.26f, 0.0f}) * scaling({1.16f, 0.56f, 1.16f}), 0x17191C);
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        h.push(transform * translation({0.0f, 0.32f, 0.38f}) * scaling({1.02f, 0.30f, 0.44f}), 0x17191C);
+        h.push(transform * translation({0.0f, -0.24f, 0.0f}) * scaling({1.12f, 0.46f, 1.12f}), 0x191B1E);
+        h.push(transform * translation({0.0f, -0.12f, 0.48f}) * scaling({0.84f, 0.10f, 0.10f}), 0xE2A816);
     }
 }
 
-void fuegePhantomDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
-    // Phantom (Phase 1 Boss): schlanke dunkle Elite-Kommando-Rüstung + markantes glühendes 3-fach Nachtsicht-Visier (NVG)!
-    constexpr unsigned int TOT_CYAN = 0x102824;
-    if (art == TeilArt::Helm) {
-        // Dunkler Stealth-Helm mit Sturmhaube + markante 3-fach NVG-Röhren vorn (grün-cyan glühend!)
-        h.schiebe(lage * verschiebung({0.0f, -0.45f, -0.02f}) * skalierung({1.02f, 1.50f, 1.02f}), 0x12151C);
-        // NVG-Montagebrücke auf der Stirn
-        h.schiebe(lage * verschiebung({0.0f, -0.22f, 0.52f}) * skalierung({0.92f, 0.24f, 0.24f}), 0x1C222D);
-        // 3 markante glühende NVG-Optik-Linsen (Mitte leicht höher, links/rechts flankierend -> ikonische Silhouette!)
+void addPhantomDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind) {
+    constexpr unsigned int DEAD_CYAN = 0x102824;
+    if (kind == BodyPartKind::Helmet) {
+        h.push(transform * translation({0.0f, -0.45f, -0.02f}) * scaling({1.02f, 1.50f, 1.02f}), 0x12151C);
+        h.push(transform * translation({0.0f, -0.22f, 0.52f}) * scaling({0.92f, 0.24f, 0.24f}), 0x1C222D);
         const float nvgX[3] = {-0.28f, 0.0f, 0.28f};
         const float nvgY[3] = {-0.38f, -0.20f, -0.38f};
         for (int n = 0; n < 3; ++n) {
-            h.schiebe(lage * verschiebung({nvgX[n], nvgY[n], 0.60f}) * drehungX(0.5f * PI) *
-                          skalierung({0.24f, 0.28f, 0.24f}),
-                      0x151922, Form::Zylinder);
-            h.leuchte(lage * verschiebung({nvgX[n], nvgY[n], 0.74f}) * drehungX(0.5f * PI) *
-                          skalierung({0.19f, 0.06f, 0.19f}),
-                      n == 1 ? 0x4CFFE0 : 0x26FFAE, TOT_CYAN, Form::Zylinder);
+            h.push(transform * translation({nvgX[n], nvgY[n], 0.60f}) * rotationX(0.5f * PI) *
+                       scaling({0.24f, 0.28f, 0.24f}),
+                   0x151922, Shape::Cylinder);
+            h.glow(transform * translation({nvgX[n], nvgY[n], 0.74f}) * rotationX(0.5f * PI) *
+                       scaling({0.19f, 0.06f, 0.19f}),
+                   n == 1 ? 0x4CFFE0 : 0x26FFAE, DEAD_CYAN, Shape::Cylinder);
         }
-    } else if (art == TeilArt::Brust) {
-        // Schlanke dunkle Komposit-Rüstung + hoher Taktik-Kragen + dezenter Cyan-Akzent
-        h.schiebe(lage * verschiebung({0.0f, 0.04f, 0.03f}) * skalierung({1.06f, 0.88f, 1.14f}), 0x1B222E);
-        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.54f}) * skalierung({0.78f, 0.64f, 0.14f}), 0x141922);
-        h.schiebe(lage * verschiebung({0.0f, 0.48f, 0.04f}) * skalierung({0.84f, 0.18f, 0.88f}), 0x11141B); // Stealth-Schal/Kragen
-        h.leuchte(lage * verschiebung({0.0f, 0.24f, 0.62f}) * skalierung({0.24f, 0.045f, 0.04f}), 0x28FFCC, TOT_CYAN, Form::Quader);
-        h.schiebe(lage * verschiebung({0.0f, -0.44f, 0.0f}) * skalierung({1.08f, 0.14f, 1.16f}), 0x0F1218); // Gürtel
-    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-        const float seite = art == TeilArt::OberarmLinks ? 0.15f : -0.15f;
-        h.schiebe(lage * verschiebung({seite, 0.20f, 0.0f}) * skalierung({1.16f, 0.46f, 1.14f}), 0x161C26);
-    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.0f}) * skalierung({1.14f, 0.56f, 1.14f}), 0x181F2A); // Armschiene
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.06f, 0.28f, 1.06f}), 0x0E1015);
-    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.30f, 0.34f}) * skalierung({0.94f, 0.26f, 0.40f}), 0x161B24);
-        h.schiebe(lage * verschiebung({0.0f, -0.14f, 0.18f}) * skalierung({1.08f, 0.54f, 0.90f}), 0x141820);
+    } else if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, 0.04f, 0.03f}) * scaling({1.06f, 0.88f, 1.14f}), 0x1B222E);
+        h.push(transform * translation({0.0f, 0.06f, 0.54f}) * scaling({0.78f, 0.64f, 0.14f}), 0x141922);
+        h.push(transform * translation({0.0f, 0.48f, 0.04f}) * scaling({0.84f, 0.18f, 0.88f}), 0x11141B);
+        h.glow(transform * translation({0.0f, 0.24f, 0.62f}) * scaling({0.24f, 0.045f, 0.04f}), 0x28FFCC, DEAD_CYAN, Shape::Box);
+        h.push(transform * translation({0.0f, -0.44f, 0.0f}) * scaling({1.08f, 0.14f, 1.16f}), 0x0F1218);
+    } else if (kind == BodyPartKind::UpperArmLeft || kind == BodyPartKind::UpperArmRight) {
+        const float side = kind == BodyPartKind::UpperArmLeft ? 0.15f : -0.15f;
+        h.push(transform * translation({side, 0.20f, 0.0f}) * scaling({1.16f, 0.46f, 1.14f}), 0x161C26);
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, 0.06f, 0.0f}) * scaling({1.14f, 0.56f, 1.14f}), 0x181F2A);
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.06f, 0.28f, 1.06f}), 0x0E1015);
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        h.push(transform * translation({0.0f, 0.30f, 0.34f}) * scaling({0.94f, 0.26f, 0.40f}), 0x161B24);
+        h.push(transform * translation({0.0f, -0.14f, 0.18f}) * scaling({1.08f, 0.54f, 0.90f}), 0x141820);
     }
 }
 
-void fuegeTechnikerDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art, float zeit) {
-    // Techniker / Pionier (Phase 1 Boss): Söldner-Ingenieur mit Antennen-Rucksack (blinkende LED!),
-    // taktischem Tablet-Arm (leuchtendes Display links!) und Technik-Visier am Helm.
-    constexpr unsigned int TOT_BLAU = 0x12262E;
-    const bool ledAn = std::fmod(zeit, 0.85f) < 0.45f;
-    if (art == TeilArt::Brust) {
-        // Ingenieur-Einsatzweste mit Werkzeug-/Gadget-Taschen vorn
-        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.03f}) * skalierung({1.10f, 0.92f, 1.18f}), 0x36424B);
+void addTechnicianDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind, float time) {
+    constexpr unsigned int DEAD_BLUE = 0x12262E;
+    const bool ledOn = std::fmod(time, 0.85f) < 0.45f;
+    if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, 0.02f, 0.03f}) * scaling({1.10f, 0.92f, 1.18f}), 0x36424B);
         for (int i = -1; i <= 1; ++i) {
-            h.schiebe(lage * verschiebung({0.26f * static_cast<float>(i), -0.12f, 0.58f}) * skalierung({0.20f, 0.30f, 0.20f}),
-                      i == 0 ? 0x8A6F3E : 0x262E36); // Werkzeug- & Modultaschen
+            h.push(transform * translation({0.26f * static_cast<float>(i), -0.12f, 0.58f}) * scaling({0.20f, 0.30f, 0.20f}),
+                   i == 0 ? 0x8A6F3E : 0x262E36);
         }
-        h.schiebe(lage * verschiebung({0.0f, 0.22f, 0.58f}) * skalierung({0.58f, 0.10f, 0.06f}), 0xD89820); // gelb-oranger Pionier-Streifen
-        // Markanter Antennen-Rucksack (Funk- & Drohnen-Relais mit 2 Antennen + blinkender LED!)
-        h.schiebe(lage * verschiebung({0.0f, 0.02f, -0.66f}) * skalierung({0.84f, 0.88f, 0.48f}), 0x232A32);
-        h.schiebe(lage * verschiebung({0.0f, 0.10f, -0.90f}) * skalierung({0.64f, 0.52f, 0.14f}), 0x323C46); // Relais-Modul
-        h.leuchte(lage * verschiebung({-0.18f, 0.26f, -0.97f}) * skalierung({0.14f, 0.09f, 0.05f}),
-                  ledAn ? 0x32E8FF : 0x145066, TOT_BLAU); // blinkende Relais-LED
-        h.leuchte(lage * verschiebung({0.18f, 0.26f, -0.97f}) * skalierung({0.14f, 0.09f, 0.05f}), 0xFF9C24, TOT_BLAU);
-        // Lange Funkantenne (links oben) + dickere Drohnen-Steuerantenne (rechts oben) mit blinkender Spitze
-        h.schiebe(lage * verschiebung({0.30f, 0.85f, -0.74f}) * skalierung({0.05f, 1.15f, 0.05f}), 0x16191D, Form::Zylinder);
-        h.leuchte(lage * verschiebung({0.30f, 1.44f, -0.74f}) * skalierung({0.10f, 0.10f, 0.10f}),
-                  ledAn ? 0x3AF0FF : 0xFF8C1A, TOT_BLAU, Form::Zylinder);
-        h.schiebe(lage * verschiebung({-0.28f, 0.68f, -0.74f}) * skalierung({0.08f, 0.72f, 0.08f}), 0x1D232A, Form::Zylinder);
-    } else if (art == TeilArt::Helm) {
-        // Ingenieur-Helm mit Gehörschutz-Headset & leuchtendem taktischem HUD-Monokel vorn rechts
-        h.schiebe(lage * verschiebung({0.0f, 0.06f, 0.50f}) * skalierung({0.36f, 0.36f, 0.16f}), 0x1C222A);
-        for (float seite : {0.52f, -0.52f}) {
-            h.schiebe(lage * verschiebung({seite, -0.68f, 0.0f}) * skalierung({0.16f, 0.82f, 0.44f}), 0x1F252C); // Headset
+        h.push(transform * translation({0.0f, 0.22f, 0.58f}) * scaling({0.58f, 0.10f, 0.06f}), 0xD89820);
+        h.push(transform * translation({0.0f, 0.02f, -0.66f}) * scaling({0.84f, 0.88f, 0.48f}), 0x232A32);
+        h.push(transform * translation({0.0f, 0.10f, -0.90f}) * scaling({0.64f, 0.52f, 0.14f}), 0x323C46);
+        h.glow(transform * translation({-0.18f, 0.26f, -0.97f}) * scaling({0.14f, 0.09f, 0.05f}),
+               ledOn ? 0x32E8FF : 0x145066, DEAD_BLUE);
+        h.glow(transform * translation({0.18f, 0.26f, -0.97f}) * scaling({0.14f, 0.09f, 0.05f}), 0xFF9C24, DEAD_BLUE);
+        h.push(transform * translation({0.30f, 0.85f, -0.74f}) * scaling({0.05f, 1.15f, 0.05f}), 0x16191D, Shape::Cylinder);
+        h.glow(transform * translation({0.30f, 1.44f, -0.74f}) * scaling({0.10f, 0.10f, 0.10f}),
+               ledOn ? 0x3AF0FF : 0xFF8C1A, DEAD_BLUE, Shape::Cylinder);
+        h.push(transform * translation({-0.28f, 0.68f, -0.74f}) * scaling({0.08f, 0.72f, 0.08f}), 0x1D232A, Shape::Cylinder);
+    } else if (kind == BodyPartKind::Helmet) {
+        h.push(transform * translation({0.0f, 0.06f, 0.50f}) * scaling({0.36f, 0.36f, 0.16f}), 0x1C222A);
+        for (float side : {0.52f, -0.52f}) {
+            h.push(transform * translation({side, -0.68f, 0.0f}) * scaling({0.16f, 0.82f, 0.44f}), 0x1F252C);
         }
-        // Taktisches Cyan-HUD-Visier / Monokel vor dem Auge
-        h.leuchte(lage * verschiebung({-0.24f, -0.52f, 0.52f}) * skalierung({0.42f, 0.26f, 0.12f}), 0x36EAFF, TOT_BLAU, Form::Fase);
-        h.schiebe(lage * verschiebung({0.24f, -0.52f, 0.48f}) * skalierung({0.38f, 0.26f, 0.14f}), 0x223848, Form::Fase, true);
-    } else if (art == TeilArt::UnterarmLinks) {
-        // Taktischer Tablet-Arm: robustes Arm-Tablet mit großem leuchtendem Cyan-Display!
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.28f, 1.10f}), 0x1B1E22); // Handschuh
-        h.schiebe(lage * verschiebung({0.46f, 0.02f, 0.26f}) * drehungY(0.55f) * skalierung({0.42f, 0.72f, 1.25f}),
-                  0x1D232B); // robustes Tablet-Gehäuse
-        h.leuchte(lage * verschiebung({0.64f, 0.02f, 0.34f}) * drehungY(0.55f) * skalierung({0.14f, 0.58f, 1.06f}),
-                  0x2EE8FF, TOT_BLAU, Form::Fase); // helles Cyan-Taktik-Display
-        h.leuchte(lage * verschiebung({0.70f, 0.14f, 0.38f}) * drehungY(0.55f) * skalierung({0.06f, 0.12f, 0.72f}),
-                  0xB8FBFF, TOT_BLAU, Form::Quader); // Datenzeile auf Display
-    } else if (art == TeilArt::UnterarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.28f, 1.10f}), 0x1B1E22); // Handschuh
-    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({1.00f, 0.28f, 0.46f}), 0x222830); // Knieschoner
-        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.0f}) * skalierung({1.08f, 0.34f, 1.08f}), 0x1A1E24); // Stiefelschaft
+        h.glow(transform * translation({-0.24f, -0.52f, 0.52f}) * scaling({0.42f, 0.26f, 0.12f}), 0x36EAFF, DEAD_BLUE, Shape::Bevel);
+        h.push(transform * translation({0.24f, -0.52f, 0.48f}) * scaling({0.38f, 0.26f, 0.14f}), 0x223848, Shape::Bevel, true);
+    } else if (kind == BodyPartKind::LowerArmLeft) {
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.10f, 0.28f, 1.10f}), 0x1B1E22);
+        h.push(transform * translation({0.46f, 0.02f, 0.26f}) * rotationY(0.55f) * scaling({0.42f, 0.72f, 1.25f}),
+               0x1D232B);
+        h.glow(transform * translation({0.64f, 0.02f, 0.34f}) * rotationY(0.55f) * scaling({0.14f, 0.58f, 1.06f}),
+               0x2EE8FF, DEAD_BLUE, Shape::Bevel);
+        h.glow(transform * translation({0.70f, 0.14f, 0.38f}) * rotationY(0.55f) * scaling({0.06f, 0.12f, 0.72f}),
+               0xB8FBFF, DEAD_BLUE, Shape::Box);
+    } else if (kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.10f, 0.28f, 1.10f}), 0x1B1E22);
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        h.push(transform * translation({0.0f, 0.32f, 0.36f}) * scaling({1.00f, 0.28f, 0.46f}), 0x222830);
+        h.push(transform * translation({0.0f, -0.34f, 0.0f}) * scaling({1.08f, 0.34f, 1.08f}), 0x1A1E24);
     }
 }
 
-void fuegeKommandantVexDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
-    // Kommandant VEX (Phase 2 BIG BOSS, ~5,5 m Gigant-Exo-Anzug): massiver Torso, Twin-Jetpack-Triebwerke,
-    // hydraulische Exo-Beinstreben, breite Schulterplatten & gepanzerter Helm (skaliert sauber über `lage`).
-    // Das phasenabhängige glühende Visier, Overdrive-Glühen und die 4 absprengbaren Module zeichnet scene_vex.cpp!
-    if (art == TeilArt::Brust) {
-        // Massiver innerer Exo-Rahmen + hoher gepanzerter Kommandanten-Kragen
-        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.06f, 0.96f, 1.08f}), 0x1E2530);
-        h.schiebe(lage * verschiebung({0.0f, 0.54f, 0.02f}) * skalierung({0.90f, 0.24f, 0.94f}), 0x161B23); // Kragen
-        h.schiebe(lage * verschiebung({0.0f, 0.55f, 0.46f}) * skalierung({0.70f, 0.22f, 0.14f}), 0x242C38); // Kinnschutz
-        // Schweres Rücken-Jetpack mit 2 schrägen Raketendüsen-Triebwerken + Rücken-Kühlrippen
-        h.schiebe(lage * verschiebung({0.0f, 0.04f, -0.62f}) * skalierung({0.88f, 0.92f, 0.40f}), 0x1A2029);
+void addCommanderVexDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind) {
+    if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, 0.02f, 0.02f}) * scaling({1.06f, 0.96f, 1.08f}), 0x1E2530);
+        h.push(transform * translation({0.0f, 0.54f, 0.02f}) * scaling({0.90f, 0.24f, 0.94f}), 0x161B23);
+        h.push(transform * translation({0.0f, 0.55f, 0.46f}) * scaling({0.70f, 0.22f, 0.14f}), 0x242C38);
+        h.push(transform * translation({0.0f, 0.04f, -0.62f}) * scaling({0.88f, 0.92f, 0.40f}), 0x1A2029);
         for (float sx : {-0.28f, 0.28f}) {
-            h.schiebe(lage * verschiebung({sx, 0.02f, -0.78f}) * skalierung({0.26f, 0.66f, 0.26f}), 0x2A323F, Form::Zylinder);
-            h.schiebe(lage * verschiebung({sx, -0.38f, -0.78f}) * skalierung({0.30f, 0.24f, 0.30f}), 0x151920, Form::Kegelstumpf);
+            h.push(transform * translation({sx, 0.02f, -0.78f}) * scaling({0.26f, 0.66f, 0.26f}), 0x2A323F, Shape::Cylinder);
+            h.push(transform * translation({sx, -0.38f, -0.78f}) * scaling({0.30f, 0.24f, 0.30f}), 0x151920, Shape::Frustum);
         }
-        h.schiebe(lage * verschiebung({0.0f, 0.18f, -0.84f}) * skalierung({0.34f, 0.42f, 0.08f}), 0x323B48); // Reaktor-Deckel hinten
-        h.schiebe(lage * verschiebung({0.36f, 0.64f, -0.72f}) * skalierung({0.045f, 0.66f, 0.045f}), 0x161A20, Form::Zylinder); // Kommando-Antenne
-    } else if (art == TeilArt::Helm) {
-        // Gepanzerter Kommandanten-Exo-Helm: markante Stirnblende, Wangenpanzer, Helmkamm & Atemgitter
-        h.schiebe(lage * verschiebung({0.0f, -0.02f, 0.47f}) * skalierung({0.94f, 0.92f, 0.20f}), 0x151920);
-        h.schiebe(lage * verschiebung({0.0f, 0.30f, 0.54f}) * skalierung({0.98f, 0.24f, 0.18f}), 0x262F3C); // Stirnpanzer
-        h.schiebe(lage * verschiebung({0.0f, 0.52f, -0.02f}) * skalierung({0.26f, 0.20f, 0.98f}), 0x2B3442); // Kommandanten-Helmkamm
-        h.schiebe(lage * verschiebung({0.0f, 0.60f, -0.02f}) * skalierung({0.12f, 0.07f, 0.92f}), 0xC8962A); // goldener Rang-Kamm
-        // Abgeschaltetes dunkles Visier-Glas für tote Körper (lebend übermalt fuegeVexExoExtrasHinzu mit Phasen-Glühen)
-        if (!h.lebend) {
-            h.schiebe(lage * verschiebung({0.0f, 0.05f, 0.58f}) * skalierung({0.80f, 0.16f, 0.06f}), 0x221614);
+        h.push(transform * translation({0.0f, 0.18f, -0.84f}) * scaling({0.34f, 0.42f, 0.08f}), 0x323B48);
+        h.push(transform * translation({0.36f, 0.64f, -0.72f}) * scaling({0.045f, 0.66f, 0.045f}), 0x161A20, Shape::Cylinder);
+    } else if (kind == BodyPartKind::Helmet) {
+        h.push(transform * translation({0.0f, -0.02f, 0.47f}) * scaling({0.94f, 0.92f, 0.20f}), 0x151920);
+        h.push(transform * translation({0.0f, 0.30f, 0.54f}) * scaling({0.98f, 0.24f, 0.18f}), 0x262F3C);
+        h.push(transform * translation({0.0f, 0.52f, -0.02f}) * scaling({0.26f, 0.20f, 0.98f}), 0x2B3442);
+        h.push(transform * translation({0.0f, 0.60f, -0.02f}) * scaling({0.12f, 0.07f, 0.92f}), 0xC8962A);
+        if (!h.alive) {
+            h.push(transform * translation({0.0f, 0.05f, 0.58f}) * scaling({0.80f, 0.16f, 0.06f}), 0x221614);
         }
-        // Kiefer-Panzerung & seitliche Atem-Module
         for (int r = -1; r <= 1; ++r) {
-            h.schiebe(lage * verschiebung({0.0f, -0.26f + 0.085f * static_cast<float>(r), 0.57f}) *
-                          skalierung({0.48f, 0.045f, 0.08f}),
-                      0x303946);
+            h.push(transform * translation({0.0f, -0.26f + 0.085f * static_cast<float>(r), 0.57f}) *
+                       scaling({0.48f, 0.045f, 0.08f}),
+                   0x303946);
         }
         for (float sx : {-0.48f, 0.48f}) {
-            h.schiebe(lage * verschiebung({sx, -0.20f, 0.28f}) * drehungZ(0.5f * PI) * skalierung({0.22f, 0.14f, 0.22f}),
-                      0x242C38, Form::Zylinder);
+            h.push(transform * translation({sx, -0.20f, 0.28f}) * rotationZ(0.5f * PI) * scaling({0.22f, 0.14f, 0.22f}),
+                   0x242C38, Shape::Cylinder);
         }
-    } else if (art == TeilArt::Huefte) {
-        // Schwerer Exo-Hüftgurt + gepanzerter Frontschurz + seitliche Hydraulik-Gelenke
-        h.schiebe(lage * verschiebung({0.0f, -0.08f, 0.48f}) * skalierung({0.66f, 0.94f, 0.18f}), 0x181E27);
-        h.schiebe(lage * verschiebung({0.0f, -0.32f, 0.57f}) * skalierung({0.56f, 0.12f, 0.05f}), 0xC8962A);
+    } else if (kind == BodyPartKind::Hips) {
+        h.push(transform * translation({0.0f, -0.08f, 0.48f}) * scaling({0.66f, 0.94f, 0.18f}), 0x181E27);
+        h.push(transform * translation({0.0f, -0.32f, 0.57f}) * scaling({0.56f, 0.12f, 0.05f}), 0xC8962A);
         for (float sx : {-0.54f, 0.54f}) {
-            h.schiebe(lage * verschiebung({sx, -0.04f, 0.0f}) * skalierung({0.18f, 0.88f, 0.88f}), 0x252D39);
+            h.push(transform * translation({sx, -0.04f, 0.0f}) * scaling({0.18f, 0.88f, 0.88f}), 0x252D39);
         }
-    } else if (art == TeilArt::OberarmLinks || art == TeilArt::OberarmRechts) {
-        // Ausladende mehrschichtige Kommandanten-Schulterplatten mit Gold-Trim
-        const float seite = art == TeilArt::OberarmLinks ? 0.22f : -0.22f;
-        h.schiebe(lage * verschiebung({seite, 0.24f, 0.0f}) * skalierung({1.40f, 0.58f, 1.32f}), 0x1D242E);
-        h.schiebe(lage * verschiebung({seite * 1.45f, 0.34f, 0.0f}) * skalierung({1.18f, 0.24f, 1.22f}), 0x2F3846);
-        h.schiebe(lage * verschiebung({seite * 1.92f, 0.18f, 0.0f}) * skalierung({0.14f, 0.44f, 1.06f}), 0xC8962A);
-    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.08f, 0.0f}) * skalierung({1.22f, 0.62f, 1.22f}), 0x222934);
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.12f, 0.28f, 1.12f}), 0x14171D);
-    } else if (art == TeilArt::OberschenkelLinks || art == TeilArt::OberschenkelRechts) {
-        // Hydraulische Exo-Beinstrebe außen + Oberschenkel-Panzerplatte
-        const float seite = art == TeilArt::OberschenkelLinks ? 0.46f : -0.46f;
-        h.schiebe(lage * verschiebung({seite * 0.72f, 0.02f, 0.12f}) * skalierung({0.48f, 0.76f, 0.86f}), 0x1E2530);
-        h.schiebe(lage * verschiebung({seite * 1.18f, 0.0f, 0.0f}) * skalierung({0.20f, 0.96f, 0.22f}), 0x4C5664, Form::Zylinder); // Hydraulik-Kolben
-        h.schiebe(lage * verschiebung({seite * 1.18f, 0.18f, 0.0f}) * skalierung({0.28f, 0.42f, 0.28f}), 0x252D38, Form::Zylinder); // Zylinder-Hülse
-    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-        // Exo-Beinschiene, schwerer Kniepanzer & äußere Hydraulik-Strebe
-        const float seite = art == TeilArt::UnterschenkelLinks ? 0.50f : -0.50f;
-        h.schiebe(lage * verschiebung({0.0f, 0.34f, 0.46f}) * skalierung({1.02f, 0.32f, 0.30f}), 0x181D25); // Kniepanzer
-        h.schiebe(lage * verschiebung({0.0f, -0.06f, 0.26f}) * skalierung({1.16f, 0.68f, 0.86f}), 0x242C38); // Beinschiene
-        h.schiebe(lage * verschiebung({seite, -0.02f, -0.04f}) * skalierung({0.20f, 0.94f, 0.20f}), 0x525D6C, Form::Zylinder); // Exo-Strebe
-        h.schiebe(lage * verschiebung({0.0f, -0.32f, 0.54f}) * skalierung({0.80f, 0.10f, 0.08f}), 0xC8962A); // Gold-Warnstreifen
-    } else if (art == TeilArt::FussLinks || art == TeilArt::FussRechts) {
-        // Schwere Exo-Sprungstiefel mit Schubdüsen-Sohle
-        h.schiebe(lage * verschiebung({0.0f, -0.04f, 0.36f}) * skalierung({1.10f, 0.88f, 0.42f}), 0x252D38);
-        h.schiebe(lage * verschiebung({0.0f, -0.18f, -0.32f}) * skalierung({0.88f, 0.52f, 0.38f}), 0x1B212A);
+    } else if (kind == BodyPartKind::UpperArmLeft || kind == BodyPartKind::UpperArmRight) {
+        const float side = kind == BodyPartKind::UpperArmLeft ? 0.22f : -0.22f;
+        h.push(transform * translation({side, 0.24f, 0.0f}) * scaling({1.40f, 0.58f, 1.32f}), 0x1D242E);
+        h.push(transform * translation({side * 1.45f, 0.34f, 0.0f}) * scaling({1.18f, 0.24f, 1.22f}), 0x2F3846);
+        h.push(transform * translation({side * 1.92f, 0.18f, 0.0f}) * scaling({0.14f, 0.44f, 1.06f}), 0xC8962A);
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, 0.08f, 0.0f}) * scaling({1.22f, 0.62f, 1.22f}), 0x222934);
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.12f, 0.28f, 1.12f}), 0x14171D);
+    } else if (kind == BodyPartKind::ThighLeft || kind == BodyPartKind::ThighRight) {
+        const float side = kind == BodyPartKind::ThighLeft ? 0.46f : -0.46f;
+        h.push(transform * translation({side * 0.72f, 0.02f, 0.12f}) * scaling({0.48f, 0.76f, 0.86f}), 0x1E2530);
+        h.push(transform * translation({side * 1.18f, 0.0f, 0.0f}) * scaling({0.20f, 0.96f, 0.22f}), 0x4C5664, Shape::Cylinder);
+        h.push(transform * translation({side * 1.18f, 0.18f, 0.0f}) * scaling({0.28f, 0.42f, 0.28f}), 0x252D38, Shape::Cylinder);
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        const float side = kind == BodyPartKind::ShinLeft ? 0.50f : -0.50f;
+        h.push(transform * translation({0.0f, 0.34f, 0.46f}) * scaling({1.02f, 0.32f, 0.30f}), 0x181D25);
+        h.push(transform * translation({0.0f, -0.06f, 0.26f}) * scaling({1.16f, 0.68f, 0.86f}), 0x242C38);
+        h.push(transform * translation({side, -0.02f, -0.04f}) * scaling({0.20f, 0.94f, 0.20f}), 0x525D6C, Shape::Cylinder);
+        h.push(transform * translation({0.0f, -0.32f, 0.54f}) * scaling({0.80f, 0.10f, 0.08f}), 0xC8962A);
+    } else if (kind == BodyPartKind::FootLeft || kind == BodyPartKind::FootRight) {
+        h.push(transform * translation({0.0f, -0.04f, 0.36f}) * scaling({1.10f, 0.88f, 0.42f}), 0x252D38);
+        h.push(transform * translation({0.0f, -0.18f, -0.32f}) * scaling({0.88f, 0.52f, 0.38f}), 0x1B212A);
     }
 }
 
-void fuegeSoeldnerDetails(const GegnerTeilHelfer& h, const Mat4& lage, TeilArt art) {
-    // Söldner: taktische Weste mit 3 Magazintaschen, Funk-Rucksack, Helm mit Halterung & Brille, Handschuhe, Knieschoner.
-    if (art == TeilArt::Brust) {
-        h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.02f}) * skalierung({1.08f, 0.88f, 1.16f}), 0x5D4530); // Weste
+void addSoldierDetails(const EnemyPartHelper& h, const Mat4& transform, BodyPartKind kind) {
+    if (kind == BodyPartKind::Chest) {
+        h.push(transform * translation({0.0f, 0.02f, 0.02f}) * scaling({1.08f, 0.88f, 1.16f}), 0x5D4530);
         for (int i = -1; i <= 1; ++i) {
-            h.schiebe(lage * verschiebung({0.25f * static_cast<float>(i), -0.10f, 0.58f}) * skalierung({0.20f, 0.32f, 0.22f}),
-                      0x463424); // Magazintaschen
+            h.push(transform * translation({0.25f * static_cast<float>(i), -0.10f, 0.58f}) * scaling({0.20f, 0.32f, 0.22f}),
+                   0x463424);
         }
-        h.schiebe(lage * verschiebung({0.0f, 0.04f, -0.58f}) * skalierung({0.66f, 0.66f, 0.34f}), 0x3C352B); // Kleiner Rucksack
-        h.schiebe(lage * verschiebung({0.26f, 0.46f, -0.62f}) * skalierung({0.04f, 0.62f, 0.06f}), 0x1A1B1C, Form::Zylinder); // Antenne
-    } else if (art == TeilArt::Helm) {
-        h.schiebe(lage * verschiebung({0.0f, 0.04f, 0.50f}) * skalierung({0.30f, 0.46f, 0.16f}), 0x17191B); // Nachtsicht-Halterung
-        h.schiebe(lage * verschiebung({0.0f, -0.56f, 0.46f}) * skalierung({0.86f, 0.38f, 0.18f}), 0x1B2D3B, Form::Fase, true); // Brille
-    } else if (art == TeilArt::UnterarmLinks || art == TeilArt::UnterarmRechts) {
-        h.schiebe(lage * verschiebung({0.0f, -0.42f, 0.0f}) * skalierung({1.10f, 0.30f, 1.10f}), 0x1D1E21); // Handschuh
-    } else if (art == TeilArt::UnterschenkelLinks || art == TeilArt::UnterschenkelRechts) {
-        h.schiebe(lage * verschiebung({0.0f, 0.32f, 0.36f}) * skalierung({0.98f, 0.28f, 0.45f}), 0x1E2022); // Knieschoner
-        h.schiebe(lage * verschiebung({0.0f, -0.34f, 0.0f}) * skalierung({1.08f, 0.34f, 1.08f}), 0x1A1B1D); // Stiefelschaft
+        h.push(transform * translation({0.0f, 0.04f, -0.58f}) * scaling({0.66f, 0.66f, 0.34f}), 0x3C352B);
+        h.push(transform * translation({0.26f, 0.46f, -0.62f}) * scaling({0.04f, 0.62f, 0.06f}), 0x1A1B1C, Shape::Cylinder);
+    } else if (kind == BodyPartKind::Helmet) {
+        h.push(transform * translation({0.0f, 0.04f, 0.50f}) * scaling({0.30f, 0.46f, 0.16f}), 0x17191B);
+        h.push(transform * translation({0.0f, -0.56f, 0.46f}) * scaling({0.86f, 0.38f, 0.18f}), 0x1B2D3B, Shape::Bevel, true);
+    } else if (kind == BodyPartKind::LowerArmLeft || kind == BodyPartKind::LowerArmRight) {
+        h.push(transform * translation({0.0f, -0.42f, 0.0f}) * scaling({1.10f, 0.30f, 1.10f}), 0x1D1E21);
+    } else if (kind == BodyPartKind::ShinLeft || kind == BodyPartKind::ShinRight) {
+        h.push(transform * translation({0.0f, 0.32f, 0.36f}) * scaling({0.98f, 0.28f, 0.45f}), 0x1E2022);
+        h.push(transform * translation({0.0f, -0.34f, 0.0f}) * scaling({1.08f, 0.34f, 1.08f}), 0x1A1B1D);
     }
 }
 
 } // namespace
 
-namespace szene_intern {
+namespace scene_internal {
 
-// Zeichnet ein Körperteil eines Gegners (oder einer Puppe) samt feiner Ausrüstung (M5b, Schritt 9).
-// Gilt für lebende Gegner (ausblendung == 0, InstanzArt::Warm) und liegende Körper (ausblendung >= 0) gleichermaßen.
-void fuegeGegnerTeilHinzu(std::vector<Instanz>& welt, const Mat4& lage, TeilArt art, GegnerTyp typ, bool puppe,
-                          bool gepanzertPuppe, bool mitHelm, unsigned int basisFarbe, float blitz, bool lebend,
-                          float ausblendung, float zeit) {
-    const GegnerTeilHelfer h{welt, blitz, lebend, ausblendung};
+void addEnemyPart(std::vector<Instance>& world, const Mat4& transform, BodyPartKind kind, EnemyType type, bool dummy,
+                  bool armoredDummy, bool hasHelmet, unsigned int baseColor, float flash, bool alive,
+                  float fade, float time) {
+    const EnemyPartHelper h{world, flash, alive, fade};
 
-    // Grundkörper mit abgefasten Kanten (Low-Poly mit Lichtkanten statt Bauklotz).
-    h.schiebe(lage, basisFarbe, Form::Fase);
+    h.push(transform, baseColor, Shape::Bevel);
 
-    if (puppe) {
-        if (gepanzertPuppe && art == TeilArt::Brust) {
-            h.schiebe(lage * verschiebung({0.0f, 0.02f, 0.08f}) * skalierung({1.06f, 0.88f, 1.12f}), 0x223654);
+    if (dummy) {
+        if (armoredDummy && kind == BodyPartKind::Chest) {
+            h.push(transform * translation({0.0f, 0.02f, 0.08f}) * scaling({1.06f, 0.88f, 1.12f}), 0x223654);
         }
         return;
     }
 
-    switch (typ) {
-    case GegnerTyp::Gepanzerter: fuegeGepanzerterDetails(h, lage, art, mitHelm); break;
-    case GegnerTyp::Stuermer: fuegeStuermerDetails(h, lage, art); break;
-    case GegnerTyp::Juggernaut: fuegeJuggernautDetails(h, lage, art, mitHelm); break;
-    case GegnerTyp::Infiltrator: fuegeInfiltratorDetails(h, lage, art); break;
-    case GegnerTyp::Grenadier: fuegeGrenadierDetails(h, lage, art); break;
-    case GegnerTyp::Sniper: fuegeSniperDetails(h, lage, art); break;
-    case GegnerTyp::Bomber: fuegeBomberDetails(h, lage, art); break;
-    case GegnerTyp::Schildtraeger: fuegeSchildtraegerDetails(h, lage, art); break;
-    case GegnerTyp::Pyromane: fuegePyromaneDetails(h, lage, art); break;
-    case GegnerTyp::Phantom: fuegePhantomDetails(h, lage, art); break;
-    case GegnerTyp::Techniker: fuegeTechnikerDetails(h, lage, art, zeit); break;
-    case GegnerTyp::KommandantVex: fuegeKommandantVexDetails(h, lage, art); break;
-    case GegnerTyp::Soldat:
-    default: fuegeSoeldnerDetails(h, lage, art); break;
+    switch (type) {
+    case EnemyType::Armored: addArmoredDetails(h, transform, kind, hasHelmet); break;
+    case EnemyType::Rusher: addRusherDetails(h, transform, kind); break;
+    case EnemyType::Juggernaut: addJuggernautDetails(h, transform, kind, hasHelmet); break;
+    case EnemyType::Infiltrator: addInfiltratorDetails(h, transform, kind); break;
+    case EnemyType::Grenadier: addGrenadierDetails(h, transform, kind); break;
+    case EnemyType::Sniper: addSniperDetails(h, transform, kind); break;
+    case EnemyType::Bomber: addBomberDetails(h, transform, kind); break;
+    case EnemyType::Shieldbearer: addShieldDetails(h, transform, kind); break;
+    case EnemyType::Pyro: addPyroDetails(h, transform, kind); break;
+    case EnemyType::Phantom: addPhantomDetails(h, transform, kind); break;
+    case EnemyType::Technician: addTechnicianDetails(h, transform, kind, time); break;
+    case EnemyType::CommanderVex: addCommanderVexDetails(h, transform, kind); break;
+    case EnemyType::Soldier:
+    default: addSoldierDetails(h, transform, kind); break;
     }
 }
 
-// Zeichnet den ballistischen Schild eines lebenden Schildträgers exakt nach berechneSchild() (Trefferzonen = Aussehen).
-void fuegeSchildHinzu(std::vector<Instanz>& welt, const SoldatZustand& soldat) {
-    const SchildGeometrie sg = berechneSchild(soldat.figur, soldat.schildOffen);
-    const float blitz = soldat.trefferBlitz;
-    auto stahl = [&](const Mat4& m, unsigned int farbe, Form form = Form::Fase) {
-        welt.push_back(macheInstanz(m, helleAuf(farbe, 0.45f * blitz), InstanzArt::Warm, form));
+void addShield(std::vector<Instance>& world, const SoldierState& soldier) {
+    const ShieldGeometry sg = computeShield(soldier.figure, soldier.shieldOpen);
+    const float flash = soldier.hitFlash;
+    auto steel = [&](const Mat4& m, unsigned int color, Shape shape = Shape::Bevel) {
+        world.push_back(makeInstance(m, brighten(color, 0.45f * flash), InstanceKind::Warm, shape));
     };
 
-    // Die 4 Stahlplatten-Teile rund um das Sichtfenster (identisch zu den Trefferzonen im Spielkern).
-    constexpr unsigned int PLATTE = 0x1C2128;
-    constexpr unsigned int RAHMEN = 0x2B333E;
-    stahl(sg.platteUnten, PLATTE);
-    stahl(sg.platteOben, PLATTE);
-    stahl(sg.platteLinks, PLATTE);
-    stahl(sg.platteRechts, PLATTE);
+    constexpr unsigned int PLATE = 0x1C2128;
+    constexpr unsigned int FRAME = 0x2B333E;
+    steel(sg.plateBottom, PLATE);
+    steel(sg.plateTop, PLATE);
+    steel(sg.plateLeft, PLATE);
+    steel(sg.plateRight, PLATE);
 
-    // Verstärkungs-Streben, taktischer blauer/weißer Einsatzstreifen & Sichtfenster-Rahmen (sauber vor der Platte, kein Z-Fighting).
-    const Mat4& r = sg.rahmen;
-    stahl(r * verschiebung({0.0f, 0.345f, 0.030f}) * skalierung({0.58f, 0.032f, 0.012f}), RAHMEN);  // Querstrebe unter Fenster
-    stahl(r * verschiebung({0.0f, 0.612f, 0.030f}) * skalierung({0.58f, 0.026f, 0.012f}), RAHMEN);  // Querstrebe über Fenster
-    stahl(r * verschiebung({0.0f, -0.635f, 0.030f}) * skalierung({0.58f, 0.045f, 0.012f}), RAHMEN); // Fußkante
-    stahl(r * verschiebung({0.0f, 0.14f, 0.030f}) * skalierung({0.56f, 0.075f, 0.008f}), 0x2E6DA4); // blauer Taktik-Streifen
-    stahl(r * verschiebung({0.0f, 0.075f, 0.030f}) * skalierung({0.42f, 0.022f, 0.008f}), 0xD4DCE4);// heller Kontraststreifen
-    stahl(r * verschiebung({0.0f, -0.30f, 0.030f}) * skalierung({0.48f, 0.028f, 0.010f}), RAHMEN);  // untere Rippe
-    // Haltegriff auf der Rückseite (für die linke Hand).
-    stahl(r * verschiebung({0.06f, 0.04f, -0.055f}) * skalierung({0.045f, 0.24f, 0.055f}), 0x13161A);
+    const Mat4& r = sg.frame;
+    steel(r * translation({0.0f, 0.345f, 0.030f}) * scaling({0.58f, 0.032f, 0.012f}), FRAME);
+    steel(r * translation({0.0f, 0.612f, 0.030f}) * scaling({0.58f, 0.026f, 0.012f}), FRAME);
+    steel(r * translation({0.0f, -0.635f, 0.030f}) * scaling({0.58f, 0.045f, 0.012f}), FRAME);
+    steel(r * translation({0.0f, 0.14f, 0.030f}) * scaling({0.56f, 0.075f, 0.008f}), 0x2E6DA4);
+    steel(r * translation({0.0f, 0.075f, 0.030f}) * scaling({0.42f, 0.022f, 0.008f}), 0xD4DCE4);
+    steel(r * translation({0.0f, -0.30f, 0.030f}) * scaling({0.48f, 0.028f, 0.010f}), FRAME);
+    steel(r * translation({0.06f, 0.04f, -0.055f}) * scaling({0.045f, 0.24f, 0.055f}), 0x13161A);
 
-    // Sichtfenster: intakt = helles, glänzendes ballistisches Panzerglas; zerstört = offener Durchschuss-Schlitz mit Eck-Scherben.
-    if (soldat.schildFenster) {
-        welt.push_back(macheInstanz(sg.fenster, 0x6EBEE0, InstanzArt::Glas, Form::Fase));
-        // Schräger Lichtreflex auf der Scheibe, damit das intakte Glas sofort ins Auge fällt.
-        welt.push_back(macheInstanz(r * verschiebung({-0.04f, 0.48f, 0.017f}) * drehungZ(0.62f) *
-                                        skalierung({0.024f, 0.15f, 0.004f}),
-                                    0xB6E6FA, InstanzArt::Glas, Form::Fase));
+    if (soldier.shieldWindow) {
+        world.push_back(makeInstance(sg.window, 0x6EBEE0, InstanceKind::Glass, Shape::Bevel));
+        world.push_back(makeInstance(r * translation({-0.04f, 0.48f, 0.017f}) * rotationZ(0.62f) *
+                                         scaling({0.024f, 0.15f, 0.004f}),
+                                     0xB6E6FA, InstanceKind::Glass, Shape::Bevel));
     } else {
-        // Zerbrochen: kleine Glasscherben in den unteren Ecken des Ausschnitts (Mitte komplett frei für Kopfschüsse!).
-        welt.push_back(macheInstanz(r * verschiebung({0.115f, 0.395f, 0.0f}) * drehungZ(-0.35f) *
-                                        skalierung({0.045f, 0.040f, 0.014f}),
-                                    0x5FA8C4, InstanzArt::Glas, Form::Keil));
-        welt.push_back(macheInstanz(r * verschiebung({-0.115f, 0.395f, 0.0f}) * drehungZ(0.35f) *
-                                        skalierung({0.045f, 0.040f, 0.014f}),
-                                    0x5FA8C4, InstanzArt::Glas, Form::Keil));
+        world.push_back(makeInstance(r * translation({0.115f, 0.395f, 0.0f}) * rotationZ(-0.35f) *
+                                         scaling({0.045f, 0.040f, 0.014f}),
+                                     0x5FA8C4, InstanceKind::Glass, Shape::Wedge));
+        world.push_back(makeInstance(r * translation({-0.115f, 0.395f, 0.0f}) * rotationZ(0.35f) *
+                                         scaling({0.045f, 0.040f, 0.014f}),
+                                     0x5FA8C4, InstanceKind::Glass, Shape::Wedge));
     }
 }
 
-} // namespace szene_intern
+} // namespace scene_internal
 
 namespace {
 
-// Waffen der Gegner (M5a, Ammars Wunsch vom 22.11.2026): Statt eines einfachen Quaders tragen sie das Modell
-// einer echten Waffe (Sturmgewehr, Schrotflinte bzw. schweres MG mit schwerem Lauf, Trommelmagazin und Zweibein).
-// Nur fürs Aussehen: Im Spielkern bleibt die Waffe ein Quader; das Modell wird in diesen Quader eingepasst.
-constexpr const char* MG_BAU = "lauf=lauf_schwer,magazin=magazin_trommel,unterlauf=zweibein";
-// Söldner, Stürmer, Gepanzerter, Juggernaut (M249/Minigun), Infiltrator (MP+SD), Grenadier (M32 GL),
-// Sniper (L115A3), Bomber (ohne Schusswaffe), Schildträger (Pistole),
-// Phase-1-Bosse: Pyromane (M2-Flammenwerfer-Prop), Phantom (ohne Schusswaffe: Shurikens + Katana), Techniker (kompakte MP). Länge in Metern.
-constexpr float GEGNER_WAFFEN_LAENGE[GEGNER_TYPEN] = {0.80f, 0.86f, 0.95f, 1.04f, 0.74f, 0.68f, 1.16f,
-                                                      0.0f,  0.28f, 0.92f, 0.0f,  0.68f, 1.12f};
-static_assert(std::size(GEGNER_WAFFEN_LAENGE) == GEGNER_TYPEN, "Jeder Gegnertyp braucht eine Waffenlaenge");
-constexpr const char* MP_BAU = "muendung=schalldaempfer";
-constexpr const char* TECHNIKER_MP_BAU = "optik=rotpunkt";
+constexpr const char* MG_BUILD = "barrel=barrel_heavy,magazine=magazine_drum,underbarrel=bipod";
+constexpr float ENEMY_WEAPON_LENGTH[ENEMY_TYPE_COUNT] = {0.80f, 0.86f, 0.95f, 1.04f, 0.74f, 0.68f, 1.16f,
+                                                    0.0f,  0.28f, 0.92f, 0.0f,  0.68f, 1.12f};
+static_assert(std::size(ENEMY_WEAPON_LENGTH) == ENEMY_TYPE_COUNT, "Every enemy type needs a weapon length");
+constexpr const char* MP_BUILD = "muzzle=suppressor";
+constexpr const char* ENGINEER_MP_BUILD = "optic=reddot";
 
-const std::vector<WaffenQuader>& gegnerWaffe(const Werte* werte, GegnerTyp typ) {
-    // Einmal gebaut; neu, wenn sich die Werte-Dateien ändern (das MG hängt von attachments.toml ab).
-    static std::uint64_t gebautFuer = 0;
-    static bool gebaut = false;
-    static std::vector<WaffenQuader> modelle[GEGNER_TYPEN];
-    const std::uint64_t summe = werte ? werte->pruefsumme : 0;
-    if (!gebaut || gebautFuer != summe) {
-        gebaut = true;
-        gebautFuer = summe;
-        WaffenHaltung haltung;
-        haltung.haende = false;
-        for (int i = 0; i < GEGNER_TYPEN; ++i) {
-            if (i == static_cast<int>(GegnerTyp::Bomber) || i == static_cast<int>(GegnerTyp::Phantom)) {
-                modelle[i].clear();
+const std::vector<WeaponPart>& enemyWeapon(const Values* values, EnemyType type) {
+    static std::uint64_t builtFor = 0;
+    static bool built = false;
+    static std::vector<WeaponPart> models[ENEMY_TYPE_COUNT];
+    const std::uint64_t sum = values ? values->checksum : 0;
+    if (!built || builtFor != sum) {
+        built = true;
+        builtFor = sum;
+        WeaponPose pose;
+        pose.hands = false;
+        for (int i = 0; i < ENEMY_TYPE_COUNT; ++i) {
+            if (i == static_cast<int>(EnemyType::Bomber) || i == static_cast<int>(EnemyType::Phantom)) {
+                models[i].clear();
                 continue;
             }
-            if (i == static_cast<int>(GegnerTyp::Juggernaut)) {
-                // Grundgerüst 29.11.2026: Das Minigun-Gehäuse steht jetzt in client/weapons/minigun.cpp (Gruppe
-                // „juggernaut“); gezeichnet wird es samt drehender Läufe von zeichneGegnerMinigun (scene_ks_juggernaut.cpp).
-                baueGegnerMinigunGehaeuse(modelle[i]);
+            if (i == static_cast<int>(EnemyType::Juggernaut)) {
+                buildEnemyMinigunBody(models[i]);
                 continue;
             }
-            if (i == static_cast<int>(GegnerTyp::Pyromane)) {
-                // Gegner-Flammenwerfer-Prop wird dynamisch über zeichnePyroFlammenwerferProp gezeichnet;
-                // hier ein repräsentativer Quader-Eintrag, damit gegnerWaffenQuader(..., Pyromane) > 0 bleibt.
-                modelle[i].clear();
-                modelle[i].push_back(WaffenQuader{skalierung({0.09f, 0.16f, 0.92f}), 0x4A523B, InstanzArt::WaffenStahl,
-                                                  Form::Fase});
+            if (i == static_cast<int>(EnemyType::Pyro)) {
+                models[i].clear();
+                models[i].push_back(WeaponPart{scaling({0.09f, 0.16f, 0.92f}), 0x4A523B, InstanceKind::WeaponSteel,
+                                              Shape::Bevel});
                 continue;
             }
-            if (i == static_cast<int>(GegnerTyp::KommandantVex)) {
-                // Schweres VEX-Kombi-Gewehr wird dynamisch über zeichneVexKombiGewehr gezeichnet (mit Overdrive/Warnlaser);
-                // repräsentative Einträge halten gegnerWaffenQuader(..., KommandantVex) > 0.
-                modelle[i].clear();
-                modelle[i].push_back(WaffenQuader{skalierung({0.095f, 0.125f, 0.44f}), 0x1B2028, InstanzArt::WaffenStahl,
-                                                  Form::Fase});
-                modelle[i].push_back(WaffenQuader{verschiebung({0.0f, 0.042f, 0.41f}) * drehungX(0.5f * PI) *
-                                                      skalierung({0.044f, 0.32f, 0.044f}),
-                                                  0x242A32, InstanzArt::WaffenStahl, Form::Zylinder});
-                modelle[i].push_back(WaffenQuader{verschiebung({0.0f, -0.032f, 0.34f}) * drehungX(0.5f * PI) *
-                                                      skalierung({0.056f, 0.38f, 0.056f}),
-                                                  0x191E26, InstanzArt::WaffenStahl, Form::Zylinder});
+            if (i == static_cast<int>(EnemyType::CommanderVex)) {
+                models[i].clear();
+                models[i].push_back(WeaponPart{scaling({0.095f, 0.125f, 0.44f}), 0x1B2028, InstanceKind::WeaponSteel,
+                                              Shape::Bevel});
+                models[i].push_back(WeaponPart{translation({0.0f, 0.042f, 0.41f}) * rotationX(0.5f * PI) *
+                                                  scaling({0.044f, 0.32f, 0.044f}),
+                                              0x242A32, InstanceKind::WeaponSteel, Shape::Cylinder});
+                models[i].push_back(WeaponPart{translation({0.0f, -0.032f, 0.34f}) * rotationX(0.5f * PI) *
+                                                  scaling({0.056f, 0.38f, 0.056f}),
+                                              0x191E26, InstanceKind::WeaponSteel, Shape::Cylinder});
                 continue;
             }
-            WaffenModell modell;
-            std::vector<const AttachmentWerte*> teile;
-            WaffenKlasse klasse = WaffenKlasse::Sturmgewehr;
-            if (i == 1) klasse = WaffenKlasse::Schrotflinte;
-            if (i == 2 && werte) teile = teileVon(*werte, bauAusText(MG_BAU), klasse);
-            // Neue Gegner: dieselben Waffenmodelle, die auch der Spieler tragen kann.
-            if (i == static_cast<int>(GegnerTyp::Juggernaut)) klasse = WaffenKlasse::Lmg;
-            if (i == static_cast<int>(GegnerTyp::Infiltrator)) {
-                klasse = WaffenKlasse::Mp;
-                if (werte) teile = teileVon(*werte, bauAusText(MP_BAU), klasse);
+            WeaponModel model;
+            std::vector<const AttachmentValues*> parts;
+            WeaponClass wClass = WeaponClass::AssaultRifle;
+            if (i == 1) wClass = WeaponClass::Shotgun;
+            if (i == 2 && values) parts = partsOf(*values, buildFromText(MG_BUILD), wClass);
+            if (i == static_cast<int>(EnemyType::Juggernaut)) wClass = WeaponClass::Lmg;
+            if (i == static_cast<int>(EnemyType::Infiltrator)) {
+                wClass = WeaponClass::Smg;
+                if (values) parts = partsOf(*values, buildFromText(MP_BUILD), wClass);
             }
-            if (i == static_cast<int>(GegnerTyp::Grenadier)) klasse = WaffenKlasse::Granatwerfer;
-            if (i == static_cast<int>(GegnerTyp::Sniper)) klasse = WaffenKlasse::Scharfschuetze;
-            if (i == static_cast<int>(GegnerTyp::Schildtraeger)) klasse = WaffenKlasse::Pistole;
-            if (i == static_cast<int>(GegnerTyp::Techniker)) {
-                klasse = WaffenKlasse::Mp;
-                if (werte) teile = teileVon(*werte, bauAusText(TECHNIKER_MP_BAU), klasse);
+            if (i == static_cast<int>(EnemyType::Grenadier)) wClass = WeaponClass::GrenadeLauncher;
+            if (i == static_cast<int>(EnemyType::Sniper)) wClass = WeaponClass::Sniper;
+            if (i == static_cast<int>(EnemyType::Shieldbearer)) wClass = WeaponClass::Pistol;
+            if (i == static_cast<int>(EnemyType::Technician)) {
+                wClass = WeaponClass::Smg;
+                if (values) parts = partsOf(*values, buildFromText(ENGINEER_MP_BUILD), wClass);
             }
-            if (i == static_cast<int>(GegnerTyp::KommandantVex)) {
-                klasse = WaffenKlasse::Lmg;
-                if (werte) teile = teileVon(*werte, bauAusText(MG_BAU), klasse);
+            if (i == static_cast<int>(EnemyType::CommanderVex)) {
+                wClass = WeaponClass::Lmg;
+                if (values) parts = partsOf(*values, buildFromText(MG_BUILD), wClass);
             }
-            baueWaffenModell(teile, haltung, modell, klasse);
-            // Umriss des Modells, dann so verschieben und verkleinern, dass es den Quader der Gegnerwaffe ausfüllt
-            // (Mündung vorn, Mitte auf der Mitte des Quaders).
+            buildWeaponModel(parts, pose, model, wClass);
             Vec3 lo{1.0e9f, 1.0e9f, 1.0e9f}, hi{-1.0e9f, -1.0e9f, -1.0e9f};
-            for (const WaffenQuader& q : modell.quader) {
+            for (const WeaponPart& q : model.parts) {
                 for (int e = 0; e < 8; ++e) {
-                    const Vec3 p = transformierePunkt(q.lage, {(e & 1) ? 0.5f : -0.5f, (e & 2) ? 0.5f : -0.5f, (e & 4) ? 0.5f : -0.5f});
+                    const Vec3 p = transformPoint(q.transform, {(e & 1) ? 0.5f : -0.5f, (e & 2) ? 0.5f : -0.5f, (e & 4) ? 0.5f : -0.5f});
                     lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
                     hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
                 }
             }
-            const float laenge = std::max(hi.z - lo.z, 0.01f);
-            const float s = GEGNER_WAFFEN_LAENGE[i] / laenge;
-            const Vec3 mitte = (lo + hi) * 0.5f;
-            const Mat4 einpassen = skalierung({s, s, s}) * verschiebung(-mitte);
-            modelle[i].clear();
-            for (WaffenQuader q : modell.quader) {
-                q.lage = einpassen * q.lage;
-                modelle[i].push_back(q);
+            const float len = std::max(hi.z - lo.z, 0.01f);
+            const float s = ENEMY_WEAPON_LENGTH[i] / len;
+            const Vec3 mid = (lo + hi) * 0.5f;
+            const Mat4 fit = scaling({s, s, s}) * translation(-mid);
+            models[i].clear();
+            for (WeaponPart q : model.parts) {
+                q.transform = fit * q.transform;
+                models[i].push_back(q);
             }
         }
     }
-    return modelle[std::clamp(static_cast<int>(typ), 0, GEGNER_TYPEN - 1)];
+    return models[std::clamp(static_cast<int>(type), 0, ENEMY_TYPE_COUNT - 1)];
 }
 
 } // namespace
 
-int gegnerWaffenQuader(const Werte* werte, GegnerTyp typ) {
-    return static_cast<int>(gegnerWaffe(werte, typ).size());
+int enemyWeaponParts(const Values* values, EnemyType type) {
+    return static_cast<int>(enemyWeapon(values, type).size());
 }
 
-namespace szene_intern {
+namespace scene_internal {
 
-// Hängt das Modell der Gegnerwaffe an. lage: der Quader der Waffe aus der Pose oder aus der Physik (mit Größe).
-// Für den Juggernaut werden zusätzlich die 6 rotierenden Minigun-Läufe (samt orange-rotem Hitzeglühen und
-// Mündungsfeuer-Kegel im Dauerfeuer) gezeichnet.
-void zeichneGegnerWaffe(std::vector<Instanz>& instanzen, const Werte* werte, GegnerTyp typ, const Mat4& lage,
-                        float ausblendung, float spinWinkel, float hitze, bool pyroTankIntakt,
-                        bool pyroFlammeAktiv, double spielzeit,
-                        std::vector<Instanz>* ohneSchatten, bool vexUeberhitzt,
-                        bool vexWarnLaser) {
-    const Vec3 sx{lage.m[0], lage.m[1], lage.m[2]}, sy{lage.m[4], lage.m[5], lage.m[6]}, sz{lage.m[8], lage.m[9], lage.m[10]};
-    const Mat4 rahmen = lage * skalierung({1.0f / std::max(laenge(sx), 1.0e-4f), 1.0f / std::max(laenge(sy), 1.0e-4f),
-                                           1.0f / std::max(laenge(sz), 1.0e-4f)});
-    if (typ == GegnerTyp::KommandantVex) {
-        // Kombi-Gewehr proportional zur Figuren-Skala (lage-Z = 1.12f * skala) zeichnen, damit beide Hände exakt greifen.
-        const float wSkala = std::clamp(laenge(sz) / 1.12f, 1.0f, VEX_SKALA_MAX);
-        zeichneVexKombiGewehr(instanzen, ohneSchatten, rahmen * skalierung({wSkala, wSkala, wSkala}), vexUeberhitzt,
-                              vexWarnLaser, ausblendung, spielzeit);
+void drawEnemyWeapon(std::vector<Instance>& instances, const Values* values, EnemyType type, const Mat4& transform,
+                     float fade, float spinAngle, float heat, bool pyroTankIntact,
+                     bool pyroFlameActive, double gameTime,
+                     std::vector<Instance>* noShadow, bool vexOverheated,
+                     bool vexWarnLaser) {
+    const Vec3 sx{transform.m[0], transform.m[1], transform.m[2]}, sy{transform.m[4], transform.m[5], transform.m[6]}, sz{transform.m[8], transform.m[9], transform.m[10]};
+    const Mat4 frame = transform * scaling({1.0f / std::max(length(sx), 1.0e-4f), 1.0f / std::max(length(sy), 1.0e-4f),
+                                            1.0f / std::max(length(sz), 1.0e-4f)});
+    if (type == EnemyType::CommanderVex) {
+        const float wScale = std::clamp(length(sz) / 1.12f, 1.0f, VEX_SCALE_MAX);
+        drawVexComboRifle(instances, noShadow, frame * scaling({wScale, wScale, wScale}), vexOverheated,
+                          vexWarnLaser, fade, gameTime);
         return;
     }
-    if (typ == GegnerTyp::Pyromane) {
-        if (pyroTankIntakt) {
-            zeichnePyroFlammenwerferProp(instanzen, ohneSchatten, rahmen, true, pyroFlammeAktiv, ausblendung, spielzeit);
+    if (type == EnemyType::Pyro) {
+        if (pyroTankIntact) {
+            drawPyroFlamethrowerProp(instances, noShadow, frame, true, pyroFlameActive, fade, gameTime);
         } else {
-            // Nach Tank-Zerstörung: Flammenwerfer ausgefallen, Pyromane kämpft mit kompakter Reserve-Pistole.
-            for (const WaffenQuader& q : gegnerWaffe(werte, GegnerTyp::Schildtraeger)) {
-                if (ausblendung > 0.0f) instanzen.push_back(macheInstanzAusgeblendet(rahmen * q.lage, q.farbe, ausblendung, q.form));
-                else instanzen.push_back(macheInstanz(rahmen * q.lage, q.farbe, q.art, q.form));
+            for (const WeaponPart& q : enemyWeapon(values, EnemyType::Shieldbearer)) {
+                if (fade > 0.0f) instances.push_back(makeFadedInstance(frame * q.transform, q.color, fade, q.shape));
+                else instances.push_back(makeInstance(frame * q.transform, q.color, q.kind, q.shape));
             }
         }
         return;
     }
-    if (typ == GegnerTyp::Juggernaut) {
-        // Grundgerüst 29.11.2026: Gegner-Minigun gehört der Gruppe „juggernaut“ (scene_ks_juggernaut.cpp); dasselbe
-        // neue Modell bekommt später auch der Spieler im Anzug.
-        zeichneGegnerMinigun(instanzen, werte, rahmen, ausblendung, spinWinkel, hitze);
+    if (type == EnemyType::Juggernaut) {
+        drawEnemyMinigun(instances, values, frame, fade, spinAngle, heat);
         return;
     }
-    for (const WaffenQuader& q : gegnerWaffe(werte, typ)) {
-        if (ausblendung > 0.0f) instanzen.push_back(macheInstanzAusgeblendet(rahmen * q.lage, q.farbe, ausblendung, q.form));
-        else instanzen.push_back(macheInstanz(rahmen * q.lage, q.farbe, q.art, q.form));
+    for (const WeaponPart& q : enemyWeapon(values, type)) {
+        if (fade > 0.0f) instances.push_back(makeFadedInstance(frame * q.transform, q.color, fade, q.shape));
+        else instances.push_back(makeInstance(frame * q.transform, q.color, q.kind, q.shape));
     }
 }
 
-} // namespace szene_intern
+} // namespace scene_internal
 
 namespace {
 
-// So lang (Meter) ist die Waffe in der Hand einer Figur (Koop-Mitspieler, Figuren der Lobby), je Waffenklasse in der
-// Reihenfolge von WaffenKlasse. Eine eigene Zeile für jede Waffe: Fehlt eine, war ihre Waffe unsichtbar (Größe 0, so
-// geschehen bei SKS und AS VAL bis zum 25.11.2026); der static_assert fängt das jetzt schon beim Bauen ab.
-constexpr float FIGUR_WAFFEN_LAENGE[] = {0.86f, 0.66f, 0.96f, 0.28f, 1.16f, 1.04f, 0.72f, 1.02f, 0.88f,
-                                         0.33f, 0.31f, 0.98f, 0.56f, 0.62f, 0.84f, 1.05f, 0.82f};
-static_assert(std::size(FIGUR_WAFFEN_LAENGE) == WAFFEN_ANZAHL, "Jede Waffe braucht ihre Länge in der Hand einer Figur");
+constexpr float FIGURE_WEAPON_LENGTH[] = {0.86f, 0.66f, 0.96f, 0.28f, 1.16f, 1.04f, 0.72f, 1.02f, 0.88f,
+                                          0.33f, 0.31f, 0.98f, 0.56f, 0.62f, 0.84f, 1.05f, 0.82f};
+static_assert(std::size(FIGURE_WEAPON_LENGTH) == WEAPON_COUNT, "Every weapon needs its length in a figure's hand");
 
-// Bringt ein Waffenmodell auf die Länge in der Hand einer Figur, die Mitte der Waffe in den Ursprung. Eingepasst wird
-// nach der nackten Waffe: Ein langer Lauf oder Schalldämpfer ragt dann wirklich heraus (einmal je Waffe gerechnet).
-const Mat4& figurWaffeEinpassen(WaffenKlasse klasse) {
-    static Mat4 einpassen[WAFFEN_ANZAHL];
-    static bool fertig[WAFFEN_ANZAHL] = {};
-    const int i = std::clamp(static_cast<int>(klasse), 0, WAFFEN_ANZAHL - 1);
-    if (!fertig[i]) {
-        fertig[i] = true;
-        WaffenHaltung haltung;
-        haltung.haende = false;
-        WaffenModell nackt;
-        baueWaffenModell({}, haltung, nackt, static_cast<WaffenKlasse>(i));
+const Mat4& fitFigureWeapon(WeaponClass wClass) {
+    static Mat4 fit[WEAPON_COUNT];
+    static bool done[WEAPON_COUNT] = {};
+    const int i = std::clamp(static_cast<int>(wClass), 0, WEAPON_COUNT - 1);
+    if (!done[i]) {
+        done[i] = true;
+        WeaponPose pose;
+        pose.hands = false;
+        WeaponModel bare;
+        buildWeaponModel({}, pose, bare, static_cast<WeaponClass>(i));
         Vec3 lo{1.0e9f, 1.0e9f, 1.0e9f}, hi{-1.0e9f, -1.0e9f, -1.0e9f};
-        for (const WaffenQuader& q : nackt.quader) {
+        for (const WeaponPart& q : bare.parts) {
             for (int e = 0; e < 8; ++e) {
-                const Vec3 p = transformierePunkt(q.lage, {(e & 1) ? 0.5f : -0.5f, (e & 2) ? 0.5f : -0.5f, (e & 4) ? 0.5f : -0.5f});
+                const Vec3 p = transformPoint(q.transform, {(e & 1) ? 0.5f : -0.5f, (e & 2) ? 0.5f : -0.5f, (e & 4) ? 0.5f : -0.5f});
                 lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
                 hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
             }
         }
-        const float s = FIGUR_WAFFEN_LAENGE[i] / std::max(hi.z - lo.z, 0.01f);
-        einpassen[i] = skalierung({s, s, s}) * verschiebung((lo + hi) * -0.5f);
+        const float s = FIGURE_WEAPON_LENGTH[i] / std::max(hi.z - lo.z, 0.01f);
+        fit[i] = scaling({s, s, s}) * translation((lo + hi) * -0.5f);
     }
-    return einpassen[i];
+    return fit[i];
 }
 
-// Koop-Mitspieler-Waffe: genau so gebaut, wie der Mitspieler sie in seinem Loadout hat (Teile, Skin, Anhänger), für
-// die Waffe, die er gerade in der Hand hält. Das Loadout kennt der Client schon aus der Lobby; es wird nur neu gebaut,
-// wenn sich Loadout, Waffe oder Werte ändern (je Platz zwischengespeichert).
-struct FigurWaffe {
-    std::vector<WaffenQuader> quader; // schon eingepasst (Mitte der Waffe im Ursprung)
-    Vec3 muendung{0.0f, 0.02f, 0.52f};
-    bool hatSeitenschiene = false; // Laser oder Lampe angebaut
-    Vec3 seitenschiene;            // dort beginnt der Laserstrahl (eingepasst)
+struct FigureWeapon {
+    std::vector<WeaponPart> boxes;
+    Vec3 muzzle{0.0f, 0.02f, 0.52f};
+    bool hasSideRail = false;
+    Vec3 sideRail;
 };
-const FigurWaffe& mitspielerWaffe(const Werte* werte, int platz, int waffeKlasse, const std::string* loadoutText,
-                                  bool hatLeihwaffe = false, std::uint32_t leihwaffeSaat = 0) {
-    struct Eintrag {
-        bool gebaut = false;
-        const Werte* werte = nullptr;
-        std::uint64_t werteSumme = 0;
-        int klasse = -1;
+
+const FigureWeapon& teammateWeapon(const Values* values, int slot, int weaponClass, const std::string* loadoutText,
+                                   bool hasLoanerWeapon = false, std::uint32_t loanerWeaponSeed = 0) {
+    struct Entry {
+        bool built = false;
+        const Values* values = nullptr;
+        std::uint64_t valuesSum = 0;
+        int wClass = -1;
         std::string loadoutText;
-        bool hatLeihwaffe = false;
-        std::uint32_t leihwaffeSaat = 0;
-        FigurWaffe waffe;
+        bool hasLoanerWeapon = false;
+        std::uint32_t loanerWeaponSeed = 0;
+        FigureWeapon weapon;
     };
-    static Eintrag cache[MAX_KOOP_SPIELER + 1]; // der letzte Platz: Mitspieler ohne bekanntes Loadout (nackte Waffe)
-    const WaffenKlasse klasse = static_cast<WaffenKlasse>(std::clamp(waffeKlasse, 0, WAFFEN_ANZAHL - 1));
-    const bool leihAktiv = werte && hatLeihwaffe && leihwaffeSaat != 0u;
-    const bool mitLoadout = !leihAktiv && werte && loadoutText && !loadoutText->empty() && platz >= 0 && platz < MAX_KOOP_SPIELER;
-    const int cacheIdx = (platz >= 0 && platz < MAX_KOOP_SPIELER) ? platz : MAX_KOOP_SPIELER;
-    Eintrag& e = cache[(leihAktiv || mitLoadout) ? cacheIdx : MAX_KOOP_SPIELER];
-    const std::string& text = mitLoadout ? *loadoutText : std::string();
-    const std::uint64_t summe = werte ? werte->pruefsumme : 0;
-    if (e.gebaut && e.werte == werte && e.werteSumme == summe && e.klasse == static_cast<int>(klasse) &&
-        e.hatLeihwaffe == leihAktiv && e.leihwaffeSaat == (leihAktiv ? leihwaffeSaat : 0u) && e.loadoutText == text) {
-        return e.waffe;
+    static Entry cache[MAX_COOP_PLAYERS + 1];
+    const WeaponClass wClass = static_cast<WeaponClass>(std::clamp(weaponClass, 0, WEAPON_COUNT - 1));
+    const bool loanerActive = values && hasLoanerWeapon && loanerWeaponSeed != 0u;
+    const bool withLoadout = !loanerActive && values && loadoutText && !loadoutText->empty() && slot >= 0 && slot < MAX_COOP_PLAYERS;
+    const int cacheIdx = (slot >= 0 && slot < MAX_COOP_PLAYERS) ? slot : MAX_COOP_PLAYERS;
+    Entry& e = cache[(loanerActive || withLoadout) ? cacheIdx : MAX_COOP_PLAYERS];
+    const std::string& text = withLoadout ? *loadoutText : std::string();
+    const std::uint64_t sum = values ? values->checksum : 0;
+    if (e.built && e.values == values && e.valuesSum == sum && e.wClass == static_cast<int>(wClass) &&
+        e.hasLoanerWeapon == loanerActive && e.loanerWeaponSeed == (loanerActive ? loanerWeaponSeed : 0u) && e.loadoutText == text) {
+        return e.weapon;
     }
-    e.gebaut = true;
-    e.werte = werte;
-    e.werteSumme = summe;
-    e.klasse = static_cast<int>(klasse);
+    e.built = true;
+    e.values = values;
+    e.valuesSum = sum;
+    e.wClass = static_cast<int>(wClass);
     e.loadoutText = text;
-    e.hatLeihwaffe = leihAktiv;
-    e.leihwaffeSaat = leihAktiv ? leihwaffeSaat : 0u;
-    std::vector<const AttachmentWerte*> teile;
-    if (leihAktiv) {
-        const Bau leihBau = generiereLeihWaffeBau(*werte, klasse, leihwaffeSaat);
-        teile = teileVon(*werte, leihBau, klasse);
-    } else if (mitLoadout) {
-        const Loadout loadout = loadoutAusText(text);
-        teile = teileVon(*werte, loadout.bauVon(klasse), klasse);
+    e.hasLoanerWeapon = loanerActive;
+    e.loanerWeaponSeed = loanerActive ? loanerWeaponSeed : 0u;
+    std::vector<const AttachmentValues*> parts;
+    if (loanerActive) {
+        const Build loanerBuild = generateRentalWeaponBuild(*values, wClass, loanerWeaponSeed);
+        parts = partsOf(*values, loanerBuild, wClass);
+    } else if (withLoadout) {
+        const Loadout loadout = loadoutFromText(text);
+        parts = partsOf(*values, loadout.buildOf(wClass), wClass);
     }
-    WaffenHaltung haltung;
-    haltung.haende = false;
-    WaffenModell modell;
-    baueWaffenModell(teile, haltung, modell, klasse);
-    const Mat4& einpassen = figurWaffeEinpassen(klasse);
-    e.waffe.quader.clear();
-    for (WaffenQuader q : modell.quader) {
-        q.lage = einpassen * q.lage;
-        e.waffe.quader.push_back(q);
+    WeaponPose pose;
+    pose.hands = false;
+    WeaponModel model;
+    buildWeaponModel(parts, pose, model, wClass);
+    const Mat4& fit = fitFigureWeapon(wClass);
+    e.weapon.boxes.clear();
+    for (WeaponPart q : model.parts) {
+        q.transform = fit * q.transform;
+        e.weapon.boxes.push_back(q);
     }
-    e.waffe.muendung = transformierePunkt(einpassen, modell.muendung);
-    e.waffe.hatSeitenschiene = modell.hatSeitenschiene;
-    e.waffe.seitenschiene = transformierePunkt(einpassen, modell.seitenschiene);
-    return e.waffe;
+    e.weapon.muzzle = transformPoint(fit, model.muzzle);
+    e.weapon.hasSideRail = model.hasSideRail;
+    e.weapon.sideRail = transformPoint(fit, model.sideRail);
+    return e.weapon;
 }
 
 } // namespace
 
-namespace szene_intern {
+namespace scene_internal {
 
-// Liefert true, wenn an der Waffe eine Seitenschiene sitzt; *schieneWelt ist dann ihr Ort (Anfang des Laserstrahls).
-bool zeichneMitspielerWaffe(std::vector<Instanz>& instanzen, const Werte* werte, const MitspielerZustand& m,
-                            const std::string* loadoutText, const Mat4& lage, Vec3* schieneWelt) {
-    const Vec3 sx{lage.m[0], lage.m[1], lage.m[2]}, sy{lage.m[4], lage.m[5], lage.m[6]}, sz{lage.m[8], lage.m[9], lage.m[10]};
-    const Mat4 rahmen = lage * skalierung({1.0f / std::max(laenge(sx), 1.0e-4f), 1.0f / std::max(laenge(sy), 1.0e-4f),
-                                           1.0f / std::max(laenge(sz), 1.0e-4f)});
-    // Grundgerüst 29.11.2026 (Gruppe „juggernaut“): Mitspieler im Anzug trägt die Minigun.
-    if (zeichneMitspielerWaffeKsJuggernaut(instanzen, m, rahmen)) return false;
-    const FigurWaffe& waffe =
-        mitspielerWaffe(werte, m.platz, m.aktiveWaffeKlasse, loadoutText, m.hatLeihwaffe, m.leihwaffeSaat);
-    for (const WaffenQuader& q : waffe.quader) {
-        instanzen.push_back(macheInstanz(rahmen * q.lage, q.farbe, q.art, q.form));
+bool drawTeammateWeapon(std::vector<Instance>& instances, const Values* values, const TeammateState& m,
+                        const std::string* loadoutText, const Mat4& transform, Vec3* railWorld) {
+    const Vec3 sx{transform.m[0], transform.m[1], transform.m[2]}, sy{transform.m[4], transform.m[5], transform.m[6]}, sz{transform.m[8], transform.m[9], transform.m[10]};
+    const Mat4 frame = transform * scaling({1.0f / std::max(length(sx), 1.0e-4f), 1.0f / std::max(length(sy), 1.0e-4f),
+                                            1.0f / std::max(length(sz), 1.0e-4f)});
+    if (drawTeammateWeaponKsJuggernaut(instances, m, frame)) return false;
+    const FigureWeapon& weapon =
+        teammateWeapon(values, m.slot, m.activeWeaponKind, loadoutText, m.hasRentalWeapon, m.rentalWeaponSeed);
+    for (const WeaponPart& q : weapon.boxes) {
+        instances.push_back(makeInstance(frame * q.transform, q.color, q.kind, q.shape));
     }
-    if (m.muendungsfeuer > 0.05f) {
-        const float f = std::clamp(m.muendungsfeuer, 0.0f, 1.0f);
-        instanzen.push_back(macheInstanz(rahmen * verschiebung(waffe.muendung + Vec3{0.0f, 0.0f, 0.08f}) *
-                                             skalierung({0.14f * f, 0.14f * f, 0.22f * f}),
-                                         0xFFD884, InstanzArt::Leuchtend));
+    if (m.muzzleFlash > 0.05f) {
+        const float f = std::clamp(m.muzzleFlash, 0.0f, 1.0f);
+        instances.push_back(makeInstance(frame * translation(weapon.muzzle + Vec3{0.0f, 0.0f, 0.08f}) *
+                                             scaling({0.14f * f, 0.14f * f, 0.22f * f}),
+                                         0xFFD884, InstanceKind::Emissive));
     }
-    if (schieneWelt && waffe.hatSeitenschiene) *schieneWelt = transformierePunkt(rahmen, waffe.seitenschiene);
-    return waffe.hatSeitenschiene;
+    if (railWorld && weapon.hasSideRail) *railWorld = transformPoint(frame, weapon.sideRail);
+    return weapon.hasSideRail;
 }
 
-// Detailliertes taktisches Kampfmesser (Fullered Tanto/Clip-Klinge, dunkler Handschutz, gerippter Griff, Pommel-Ring).
-// Lokalraum: Griff bei (0,0,0), Klinge zeigt nach +Z, Schneide nach -Y, Rücken nach +Y.
-void fuegeKampfmesserHinzu(std::vector<Instanz>& ziel, const Mat4& griffBasis) {
-    // 1. Ergonomischer dunkler Taktik-Griff mit 4 umlaufenden Griffrippen
-    ziel.push_back(macheInstanz(griffBasis * verschiebung({0.0f, 0.0f, -0.015f}) * skalierung({0.022f, 0.032f, 0.105f}),
-                                0x1E2126, InstanzArt::WaffenPolymer, Form::Fase));
+void addCombatKnife(std::vector<Instance>& dst, const Mat4& gripBase) {
+    dst.push_back(makeInstance(gripBase * translation({0.0f, 0.0f, -0.015f}) * scaling({0.022f, 0.032f, 0.105f}),
+                               0x1E2126, InstanceKind::WeaponPolymer, Shape::Bevel));
     for (int i = 0; i < 4; ++i) {
         const float z = -0.050f + 0.022f * static_cast<float>(i);
-        ziel.push_back(macheInstanz(griffBasis * verschiebung({0.0f, 0.0f, z}) * skalierung({0.025f, 0.035f, 0.008f}),
-                                    0x2C3038, InstanzArt::WaffenPolymer, Form::Fase));
+        dst.push_back(makeInstance(gripBase * translation({0.0f, 0.0f, z}) * scaling({0.025f, 0.035f, 0.008f}),
+                                   0x2C3038, InstanceKind::WeaponPolymer, Shape::Bevel));
     }
-    // 2. Stahl-Knauf & taktischer Pommel-Ring hinten
-    ziel.push_back(macheInstanz(griffBasis * verschiebung({0.0f, 0.0f, -0.072f}) * skalierung({0.024f, 0.033f, 0.016f}),
-                                0x2A2E35, InstanzArt::WaffenStahl, Form::Fase));
-    ziel.push_back(macheInstanz(griffBasis * verschiebung({0.0f, 0.0f, -0.090f}) * drehungZ(0.5f * PI) *
-                                    skalierung({0.022f, 0.007f, 0.022f}),
-                                0x353A42, InstanzArt::WaffenStahl, Form::Zylinder));
-    // 3. Abgewinkelter Handschutz (Crossguard) mit Daumen-Riffelung
-    ziel.push_back(macheInstanz(griffBasis * verschiebung({0.0f, -0.004f, 0.042f}) * drehungX(0.12f) *
-                                    skalierung({0.030f, 0.054f, 0.012f}),
-                                0x171A1F, InstanzArt::WaffenStahl, Form::Fase));
-    ziel.push_back(macheInstanz(griffBasis * verschiebung({0.0f, 0.016f, 0.058f}) * skalierung({0.011f, 0.006f, 0.026f}),
-                                0x2A2E34, InstanzArt::WaffenStahl, Form::Quader));
-    // 4. Hauptklinge aus gebürstetem Stahl, dunkler Blutrinne (Fuller), Sägezahnung & scharfer Tanto/Clip-Spitze
-    ziel.push_back(macheInstanz(griffBasis * verschiebung({0.0f, 0.003f, 0.132f}) * skalierung({0.007f, 0.030f, 0.168f}),
-                                0xB8C2CC, InstanzArt::WaffenBlank, Form::Fase));
-    // Blutrinne (Fuller) auf beiden Klingenseiten
-    ziel.push_back(macheInstanz(griffBasis * verschiebung({0.0f, 0.007f, 0.128f}) * skalierung({0.0085f, 0.008f, 0.115f}),
-                                0x4E5660, InstanzArt::WaffenStahl, Form::Quader));
-    // Helle geschliffene Schneide entlang -Y
-    ziel.push_back(macheInstanz(griffBasis * verschiebung({0.0f, -0.013f, 0.132f}) * skalierung({0.0032f, 0.005f, 0.166f}),
-                                0xE6EDF4, InstanzArt::WaffenBlank, Form::Quader));
-    // Rasiermesserscharfe Tanto/Clip-Spitze vorn
-    ziel.push_back(macheInstanz(griffBasis * verschiebung({0.0f, 0.002f, 0.242f}) * drehungX(0.5f * PI) *
-                                    skalierung({0.0065f, 0.054f, 0.029f}),
-                                0xCED6DE, InstanzArt::WaffenBlank, Form::Keil));
+    dst.push_back(makeInstance(gripBase * translation({0.0f, 0.0f, -0.072f}) * scaling({0.024f, 0.033f, 0.016f}),
+                               0x2A2E35, InstanceKind::WeaponSteel, Shape::Bevel));
+    dst.push_back(makeInstance(gripBase * translation({0.0f, 0.0f, -0.090f}) * rotationZ(0.5f * PI) *
+                                   scaling({0.022f, 0.007f, 0.022f}),
+                               0x353A42, InstanceKind::WeaponSteel, Shape::Cylinder));
+    dst.push_back(makeInstance(gripBase * translation({0.0f, -0.004f, 0.042f}) * rotationX(0.12f) *
+                                   scaling({0.030f, 0.054f, 0.012f}),
+                               0x171A1F, InstanceKind::WeaponSteel, Shape::Bevel));
+    dst.push_back(makeInstance(gripBase * translation({0.0f, 0.016f, 0.058f}) * scaling({0.011f, 0.006f, 0.026f}),
+                               0x2A2E34, InstanceKind::WeaponSteel, Shape::Box));
+    dst.push_back(makeInstance(gripBase * translation({0.0f, 0.003f, 0.132f}) * scaling({0.007f, 0.030f, 0.168f}),
+                               0xB8C2CC, InstanceKind::WeaponBare, Shape::Bevel));
+    dst.push_back(makeInstance(gripBase * translation({0.0f, 0.007f, 0.128f}) * scaling({0.0085f, 0.008f, 0.115f}),
+                               0x4E5660, InstanceKind::WeaponSteel, Shape::Box));
+    dst.push_back(makeInstance(gripBase * translation({0.0f, -0.013f, 0.132f}) * scaling({0.0032f, 0.005f, 0.166f}),
+                               0xE6EDF4, InstanceKind::WeaponBare, Shape::Box));
+    dst.push_back(makeInstance(gripBase * translation({0.0f, 0.002f, 0.242f}) * rotationX(0.5f * PI) *
+                                   scaling({0.0065f, 0.054f, 0.029f}),
+                               0xCED6DE, InstanceKind::WeaponBare, Shape::Wedge));
 }
 
-// Ruhende Waffenmodelle ohne Hände (Loadout auf dem Tisch, Waffen der Lobby-Figuren): einmal bauen statt in jedem Bild
-// (Refactoring Phase 5). Schlüssel: Werte-Objekt + Prüfsumme (Live-Reload), Waffe und kompletter Bau (inkl. Skin und
-// Anhänger). Die Haltung ist fest (haende = false, sonst Ruhe), Animationen der Skins laufen im Shader.
-const WaffenModell& ruhendesWaffenModell(const Werte& werte, const Bau& bau, WaffenKlasse klasse) {
-    struct Eintrag {
-        const Werte* werte = nullptr;
-        std::uint64_t summe = 0;
-        WaffenKlasse klasse = WaffenKlasse::Sturmgewehr;
-        Bau bau;
-        WaffenModell modell;
-        std::uint64_t benutzt = 0;
+const WeaponModel& idleWeaponModel(const Values& values, const Build& build, WeaponClass wClass) {
+    struct Entry {
+        const Values* values = nullptr;
+        std::uint64_t sum = 0;
+        WeaponClass wClass = WeaponClass::AssaultRifle;
+        Build build;
+        WeaponModel model;
+        std::uint64_t used = 0;
     };
-    constexpr std::size_t PLAETZE = 24; // 3 Tisch-Waffen + 10 Lobby-Figuren + Werkbank-Vorschauen
-    static std::vector<Eintrag> cache;
-    static std::uint64_t uhr = 0;
-    if (cache.capacity() < PLAETZE) cache.reserve(PLAETZE); // nie umkopieren: zurückgegebene Referenzen bleiben gültig
-    ++uhr;
-    for (Eintrag& e : cache) {
-        if (e.werte == &werte && e.summe == werte.pruefsumme && e.klasse == klasse && e.bau == bau) {
-            e.benutzt = uhr;
-            return e.modell;
+    constexpr std::size_t SLOTS = 24;
+    static std::vector<Entry> cache;
+    static std::uint64_t clock = 0;
+    if (cache.capacity() < SLOTS) cache.reserve(SLOTS);
+    ++clock;
+    for (Entry& e : cache) {
+        if (e.values == &values && e.sum == values.checksum && e.wClass == wClass && e.build == build) {
+            e.used = clock;
+            return e.model;
         }
     }
-    Eintrag* ziel = nullptr;
-    if (cache.size() < PLAETZE) {
-        ziel = &cache.emplace_back();
+    Entry* dst = nullptr;
+    if (cache.size() < SLOTS) {
+        dst = &cache.emplace_back();
     } else {
-        ziel = &*std::min_element(cache.begin(), cache.end(),
-                                  [](const Eintrag& a, const Eintrag& b) { return a.benutzt < b.benutzt; });
+        dst = &*std::min_element(cache.begin(), cache.end(),
+                                 [](const Entry& a, const Entry& b) { return a.used < b.used; });
     }
-    WaffenHaltung haltung;
-    haltung.haende = false;
-    baueWaffenModell(teileVon(werte, bau, klasse), haltung, ziel->modell, klasse);
-    ziel->werte = &werte;
-    ziel->summe = werte.pruefsumme;
-    ziel->klasse = klasse;
-    ziel->bau = bau;
-    ziel->benutzt = uhr;
-    return ziel->modell;
+    WeaponPose pose;
+    pose.hands = false;
+    buildWeaponModel(partsOf(values, build, wClass), pose, dst->model, wClass);
+    dst->values = &values;
+    dst->sum = values.checksum;
+    dst->wClass = wClass;
+    dst->build = build;
+    dst->used = clock;
+    return dst->model;
 }
 
-} // namespace szene_intern
+} // namespace scene_internal
 
-// Figur eines Koop-Spielers, wie sie im Spiel aussieht, ruhig stehend mit der Waffe vor dem Körper (M5d, 3D-Lobby).
-// In der Hand hält sie die wirklich gebaute Primärwaffe mit allen Teilen, Tarnung und Anhänger.
-void fuegeLobbyFigurHinzu(std::vector<Instanz>& ziel, const Werte& werte, const Loadout& loadout, Vec3 ort, float gier,
-                          float atmen, const Aussehen* aussehen) {
-    const SpielerOptik optik = spielerOptikVon(werte, aussehen ? *aussehen : Aussehen{});
-    SoldatZustand pseudo;
-    pseudo.lebt = true;
-    pseudo.typ = GegnerTyp::Soldat;
-    pseudo.helm = true;
-    pseudo.figur.pos = ort;
-    pseudo.figur.richtung = gier;
-    pseudo.figur.laufPhase = 0.6f * std::sin(atmen); // ganz leichtes Wiegen
-    pseudo.figur.schrittWeite = 0.04f;
-    pseudo.figur.anschlag = 0.0f;
-    FigurPose pose = berechnePose(pseudo.figur);
-    verfeinereGegnerPose(pose, pseudo);
+void addLobbyFigure(std::vector<Instance>& dst, const Values& values, const Loadout& loadout, Vec3 pos, float yaw,
+                    float breathing, const Appearance* appearance) {
+    const PlayerVisuals look = playerVisualsFrom(values, appearance ? *appearance : Appearance{});
+    SoldierState pseudo;
+    pseudo.alive = true;
+    pseudo.type = EnemyType::Soldier;
+    pseudo.helmet = true;
+    pseudo.figure.pos = pos;
+    pseudo.figure.yaw = yaw;
+    pseudo.figure.walkPhase = 0.6f * std::sin(breathing);
+    pseudo.figure.stride = 0.04f;
+    pseudo.figure.aim = 0.0f;
+    FigurePose pose = computePose(pseudo.figure);
+    refineEnemyPose(pose, pseudo, {});
 
-    // Die gebaute Waffe, auf die Länge gebracht, die Mitspieler-Waffen im Spiel haben.
-    const WaffenKlasse klasse = loadout.primaer;
-    const WaffenModell& modell = ruhendesWaffenModell(werte, loadout.bauVon(klasse), klasse);
-    const Mat4& einpassen = figurWaffeEinpassen(klasse);
+    const WeaponClass wClass = loadout.primary;
+    const WeaponModel& model = idleWeaponModel(values, loadout.buildOf(wClass), wClass);
+    const Mat4& fit = fitFigureWeapon(wClass);
 
-    for (const FigurTeil& teil : pose) {
-        if (teil.art == TeilArt::Waffe) {
-            const Mat4& lage = teil.welt;
-            const Vec3 sx{lage.m[0], lage.m[1], lage.m[2]}, sy{lage.m[4], lage.m[5], lage.m[6]}, sz{lage.m[8], lage.m[9], lage.m[10]};
-            const Mat4 rahmen = lage * skalierung({1.0f / std::max(laenge(sx), 1.0e-4f), 1.0f / std::max(laenge(sy), 1.0e-4f),
-                                                   1.0f / std::max(laenge(sz), 1.0e-4f)}) * einpassen;
-            for (const WaffenQuader& q : modell.quader) ziel.push_back(macheInstanz(rahmen * q.lage, q.farbe, q.art, q.form));
+    for (const FigurePart& part : pose) {
+        if (part.kind == BodyPartKind::Weapon) {
+            const Mat4& transform = part.world;
+            const Vec3 sx{transform.m[0], transform.m[1], transform.m[2]}, sy{transform.m[4], transform.m[5], transform.m[6]}, sz{transform.m[8], transform.m[9], transform.m[10]};
+            const Mat4 frame = transform * scaling({1.0f / std::max(length(sx), 1.0e-4f), 1.0f / std::max(length(sy), 1.0e-4f),
+                                                    1.0f / std::max(length(sz), 1.0e-4f)}) * fit;
+            for (const WeaponPart& q : model.parts) dst.push_back(makeInstance(frame * q.transform, q.color, q.kind, q.shape));
             continue;
         }
-        // Spieler-Profil: Skin und Accessoires (ohne Auswahl sieht die Figur aus wie bisher).
-        fuegeSpielerTeilHinzu(ziel, ziel, teil.welt, teil.art, optik, false, atmen);
+        addPlayerPart(dst, dst, part.world, part.kind, look, false, breathing);
     }
 }
 

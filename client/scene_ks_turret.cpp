@@ -1,14 +1,14 @@
-// Gruppe „geschuetz“ (Welle 2, 29.11.2026): Darstellung von Selbstschuss-Geschütz (Spieler-Sentry) und
-// Jäger-Drohnen-Schwarm.
-//   - Welt & Lichter: Spieler-Sentries (Modell des Techniker-Geschützes, aber freundlich: sandfarben mit blauen
-//     Kennstreifen, blauer Status-Leuchte, blauem Ziel-Laser und schwebender blauer Freund-Raute) und Drohnen
-//     (kleine Quadrokopter, leuchten rot mit Ziel). Drohnen werden mit `tempo` weich weitergerechnet, weil das
-//     Koop-Paket FeldKsWelt nur mit 30 Hz und ohne Glättung kommt.
-//   - Aufstell-Vorschau: grüner/roter Ring am Boden vor dem eigenen Spieler, solange das Geschütz bereit ist.
-//   - HUD: Restzeit/Schuss/HP des eigenen Geschützes, Zahl der eigenen Drohnen, Hinweise („kein Platz“ …).
-//   - Ton: synthetische Klänge Klang::SpielerSentryAufbau … Klang::JaegerDrohneExplosion (audio.h).
-// Die Techniker-Sentries (Boss) zeichnet scene_bosses.cpp; deren Zeichen-Helfer sind hier kopiert (nur lesen erlaubt).
-// Diese Datei gehört der Gruppe „geschuetz“.
+// Group "turret" (Wave 2, 29.11.2026): Rendering of Auto-Sentry (player sentry) and
+// Hunter Drone Swarm.
+//   - World & lights: Player sentries (model of the Engineer turret, but friendly: sand-colored with blue
+//     identification stripes, blue status light, blue targeting laser, and floating blue friendly diamond) and drones
+//     (small quadcopters, glow red with target). Drones are smoothly extrapolated with `velocity` because the
+//     co-op packet FieldKsWorld arrives at 30 Hz without smoothing.
+//   - Placement preview: green/red ring on the ground in front of the player while the sentry is ready.
+//   - HUD: remaining time/shots/HP of own sentry, count of own drones, hints ("no room" ...).
+//   - Audio: synthetic sounds SoundId::PlayerSentryDeploy ... SoundId::HunterDroneExplosion (audio.h).
+// The Engineer sentries (boss) are drawn by scene_bosses.cpp; its drawing helpers are copied here (read-only).
+// This file belongs to group "turret".
 #include "client/color.h"
 #include "client/hud_extras.h"
 #include "client/icons.h"
@@ -28,352 +28,352 @@ namespace milly {
 
 namespace {
 
-// --- Farben (freundlich: Sand + Blau; die Techniker-Geschütze sind dunkel mit Rot) ---------------------------------
+// --- Colors (friendly: sand + blue; Engineer turrets are dark with red) ---------------------------------
 constexpr unsigned int KS_SAND = 0x9C8A62;
-constexpr unsigned int KS_SAND_DUNKEL = 0x6E6146;
-constexpr unsigned int KS_STAHL = 0x2A3038;
-constexpr unsigned int KS_BLAU = 0x2E9BFF;
-constexpr unsigned int KS_BLAU_HELL = 0x8CD2FF;
+constexpr unsigned int KS_SAND_DARK = 0x6E6146;
+constexpr unsigned int KS_STEEL = 0x2A3038;
+constexpr unsigned int KS_BLUE = 0x2E9BFF;
+constexpr unsigned int KS_BLUE_BRIGHT = 0x8CD2FF;
 constexpr unsigned int KS_LASER = 0x38B8FF;
 
-void ksRohr(std::vector<Instanz>& ziel, Vec3 von, Vec3 bis, float durchmesser, unsigned int farbe,
-            InstanzArt art = InstanzArt::Normal) {
-    const Vec3 d = bis - von;
-    const float l = laenge(d);
+void ksTube(std::vector<Instance>& dst, Vec3 from, Vec3 to, float diameter, unsigned int color,
+            InstanceKind kind = InstanceKind::Normal) {
+    const Vec3 d = to - from;
+    const float l = length(d);
     if (l < 1.0e-4f) return;
     const Vec3 y = d * (1.0f / l);
-    Vec3 x = kreuz(std::fabs(y.y) > 0.92f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, y);
-    x = laenge(x) > 1.0e-4f ? normiert(x) : Vec3{1.0f, 0.0f, 0.0f};
-    const Vec3 z = kreuz(x, y);
-    const Vec3 mitte = (von + bis) * 0.5f;
+    Vec3 x = cross(std::fabs(y.y) > 0.92f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, y);
+    x = length(x) > 1.0e-4f ? normalized(x) : Vec3{1.0f, 0.0f, 0.0f};
+    const Vec3 z = cross(x, y);
+    const Vec3 mid = (from + to) * 0.5f;
     Mat4 m;
-    m.m[0] = x.x * durchmesser, m.m[1] = x.y * durchmesser, m.m[2] = x.z * durchmesser;
+    m.m[0] = x.x * diameter, m.m[1] = x.y * diameter, m.m[2] = x.z * diameter;
     m.m[4] = y.x * l, m.m[5] = y.y * l, m.m[6] = y.z * l;
-    m.m[8] = z.x * durchmesser, m.m[9] = z.y * durchmesser, m.m[10] = z.z * durchmesser;
-    m.m[12] = mitte.x, m.m[13] = mitte.y, m.m[14] = mitte.z;
-    ziel.push_back(macheInstanz(m, farbe, art, Form::Zylinder));
+    m.m[8] = z.x * diameter, m.m[9] = z.y * diameter, m.m[10] = z.z * diameter;
+    m.m[12] = mid.x, m.m[13] = mid.y, m.m[14] = mid.z;
+    dst.push_back(makeInstance(m, color, kind, Shape::Cylinder));
 }
 
-void ksLaserPunkt(std::vector<Instanz>& ziel, Vec3 punkt, Vec3 richtung, float abstandKamera, unsigned int aussen,
-                  unsigned int kern) {
-    const float g = std::clamp(0.0028f * abstandKamera, 0.012f, 0.16f);
-    const Vec3 z = normiert(richtung * -1.0f);
-    Vec3 x = kreuz(std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, z);
-    x = laenge(x) > 1.0e-4f ? normiert(x) : Vec3{1.0f, 0.0f, 0.0f};
-    const Vec3 y = kreuz(z, x);
-    auto scheibe = [&](Vec3 ort, float d, float t) {
+void ksLaserDot(std::vector<Instance>& dst, Vec3 point, Vec3 dir, float cameraDist, unsigned int outer,
+                unsigned int core) {
+    const float g = std::clamp(0.0028f * cameraDist, 0.012f, 0.16f);
+    const Vec3 z = normalized(dir * -1.0f);
+    Vec3 x = cross(std::fabs(z.y) > 0.9f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}, z);
+    x = length(x) > 1.0e-4f ? normalized(x) : Vec3{1.0f, 0.0f, 0.0f};
+    const Vec3 y = cross(z, x);
+    auto disc = [&](Vec3 pos, float d, float t) {
         Mat4 m;
         m.m[0] = x.x * d, m.m[1] = x.y * d, m.m[2] = x.z * d;
         m.m[4] = y.x * d, m.m[5] = y.y * d, m.m[6] = y.z * d;
         m.m[8] = z.x * t, m.m[9] = z.y * t, m.m[10] = z.z * t;
-        m.m[12] = ort.x, m.m[13] = ort.y, m.m[14] = ort.z;
+        m.m[12] = pos.x, m.m[13] = pos.y, m.m[14] = pos.z;
         return m;
     };
-    const float dicke = std::max(0.32f * g, 0.004f);
-    const Vec3 p = punkt + z * std::max(0.32f * g, 0.008f);
-    ziel.push_back(macheInstanz(scheibe(p, g, dicke), aussen, InstanzArt::Leuchtend, Form::Fase));
-    ziel.push_back(macheInstanz(scheibe(p + z * (0.55f * dicke), 0.50f * g, 0.55f * dicke), kern, InstanzArt::Leuchtend,
-                                Form::Fase));
+    const float thickness = std::max(0.32f * g, 0.004f);
+    const Vec3 p = point + z * std::max(0.32f * g, 0.008f);
+    dst.push_back(makeInstance(disc(p, g, thickness), outer, InstanceKind::Emissive, Shape::Bevel));
+    dst.push_back(makeInstance(disc(p + z * (0.55f * thickness), 0.50f * g, 0.55f * thickness), core, InstanceKind::Emissive,
+                               Shape::Bevel));
 }
 
-void ksLeuchtRing(std::vector<Instanz>& ziel, Vec3 mitte, float radius, float dicke, int segmente, unsigned int farbe,
-                  float drehOffset) {
-    const float schritt = 2.0f * PI / static_cast<float>(segmente);
-    const float segLaenge = 2.0f * radius * std::sin(0.5f * schritt) * 0.84f;
-    for (int i = 0; i < segmente; ++i) {
-        const float w = drehOffset + static_cast<float>(i) * schritt;
-        const Vec3 p = mitte + Vec3{std::cos(w) * radius, 0.0f, std::sin(w) * radius};
-        ziel.push_back(macheInstanz(verschiebung(p) * drehungY(-w) * skalierung({dicke, dicke * 0.7f, segLaenge}), farbe,
-                                    InstanzArt::Leuchtend, Form::Quader));
+void ksGlowRing(std::vector<Instance>& dst, Vec3 center, float radius, float thickness, int segments, unsigned int color,
+                float rotOffset) {
+    const float step = 2.0f * PI / static_cast<float>(segments);
+    const float segLen = 2.0f * radius * std::sin(0.5f * step) * 0.84f;
+    for (int i = 0; i < segments; ++i) {
+        const float w = rotOffset + static_cast<float>(i) * step;
+        const Vec3 p = center + Vec3{std::cos(w) * radius, 0.0f, std::sin(w) * radius};
+        dst.push_back(makeInstance(translation(p) * rotationY(-w) * scaling({thickness, thickness * 0.7f, segLen}), color,
+                                   InstanceKind::Emissive, Shape::Box));
     }
 }
 
-float ksClippeAnWelt(const Welt& welt, Vec3 start, Vec3 dir, float maxLen) {
-    float beste = maxLen;
-    for (const Block& b : welt.bloecke()) {
-        if (b.art == BlockArt::Gelaender || b.art == BlockArt::Markierung) continue;
-        const Vec3 diff = b.mitte - start;
-        const float r = 0.5f * laenge(b.groesse) + beste;
-        if (skalar(diff, diff) > r * r) continue;
-        const float d = strahlTrifftQuader(start, dir, b.lage());
-        if (d >= 0.08f && d < beste) beste = d;
+float ksClipToWorld(const World& world, Vec3 start, Vec3 dir, float maxLen) {
+    float best = maxLen;
+    for (const Block& b : world.blocks()) {
+        if (b.kind == BlockKind::Railing || b.kind == BlockKind::Marker) continue;
+        const Vec3 diff = b.center - start;
+        const float r = 0.5f * length(b.size) + best;
+        if (dot(diff, diff) > r * r) continue;
+        const float d = rayHitsBox(start, dir, b.transform());
+        if (d >= 0.08f && d < best) best = d;
     }
-    return beste;
+    return best;
 }
 
-Vec3 ksGegnerBrust(const SoldatZustand& g) {
-    const float skala = g.typ == GegnerTyp::KommandantVex ? std::max(1.0f, g.figur.fuelle) : 1.0f;
-    return g.figur.pos + Vec3{0.0f, (1.15f - 0.45f * std::clamp(g.figur.ducken, 0.0f, 1.0f)) * skala, 0.0f};
+Vec3 ksEnemyChest(const SoldierState& e) {
+    const float scale = e.type == EnemyType::CommanderVex ? std::max(1.0f, e.figure.bulk) : 1.0f;
+    return e.figure.pos + Vec3{0.0f, (1.15f - 0.45f * std::clamp(e.figure.crouch, 0.0f, 1.0f)) * scale, 0.0f};
 }
 
-bool ksEigen(std::int8_t besitzer, bool koopAktiv, int eigenerPlatz) {
-    return !koopAktiv || besitzer == eigenerPlatz;
+bool ksOwn(std::int8_t owner, bool coopActive, int ownSlot) {
+    return !coopActive || owner == ownSlot;
 }
 
-// --- Drohnen weich weiterrechnen (FeldKsWelt kommt im Koop mit 30 Hz ohne Glättung) --------------------------------
-struct DrohnenSicht {
-    Vec3 ort;
-    double seit = 0.0;
-    double zuletzt = 0.0;
+// --- Smoothly extrapolate drones (FieldKsWorld arrives in co-op at 30 Hz without smoothing) --------------------------------
+struct DroneView {
+    Vec3 pos;
+    double since = 0.0;
+    double last = 0.0;
 };
-std::unordered_map<std::uint16_t, DrohnenSicht>& drohnenSicht() {
-    static std::unordered_map<std::uint16_t, DrohnenSicht> karte;
-    return karte;
+std::unordered_map<std::uint16_t, DroneView>& droneView() {
+    static std::unordered_map<std::uint16_t, DroneView> map;
+    return map;
 }
 
-Vec3 drohneOrtJetzt(const JaegerDrohne& d, double spielzeit) {
-    auto& karte = drohnenSicht();
-    DrohnenSicht& s = karte[d.id];
-    if (laenge(s.ort - d.ort) > 1.0e-4f || spielzeit < s.seit || spielzeit - s.zuletzt > 1.0) {
-        s.ort = d.ort;
-        s.seit = spielzeit;
+Vec3 dronePosNow(const HunterDrone& d, double gameTime) {
+    auto& map = droneView();
+    DroneView& v = map[d.id];
+    if (length(v.pos - d.pos) > 1.0e-4f || gameTime < v.since || gameTime - v.last > 1.0) {
+        v.pos = d.pos;
+        v.since = gameTime;
     }
-    s.zuletzt = spielzeit;
-    // höchstens 0,12 s voraus (gut 3 Pakete Verlust), dann bleibt sie stehen, bis neue Daten kommen
-    const float alter = static_cast<float>(std::clamp(spielzeit - s.seit, 0.0, 0.12));
-    return d.ort + d.tempo * alter;
+    v.last = gameTime;
+    // at most 0.12 s ahead (about 3 lost packets), then it holds position until new data arrives
+    const float age = static_cast<float>(std::clamp(gameTime - v.since, 0.0, 0.12));
+    return d.pos + d.vel * age;
 }
 
-void raeumeDrohnenSichtAuf(const KsGeschuetzWelt& w, double spielzeit) {
-    auto& karte = drohnenSicht();
-    if (karte.size() < 32) return;
-    for (auto it = karte.begin(); it != karte.end();) {
-        bool lebt = false;
-        for (const JaegerDrohne& d : w.drohnen) lebt = lebt || d.id == it->first;
-        if (!lebt && spielzeit - it->second.zuletzt > 2.0) {
-            it = karte.erase(it);
+void cleanupDroneView(const KsTurretWorld& w, double gameTime) {
+    auto& map = droneView();
+    if (map.size() < 32) return;
+    for (auto it = map.begin(); it != map.end();) {
+        bool alive = false;
+        for (const HunterDrone& d : w.drones) alive = alive || d.id == it->first;
+        if (!alive && gameTime - it->second.last > 2.0) {
+            it = map.erase(it);
         } else {
             ++it;
         }
     }
 }
 
-// --- Spieler-Geschütz ---------------------------------------------------------------------------------------------
-void zeichneSpielerSentry(const Welt& welt, const SpielZustand& z, const KameraDaten& kamera, const SpielerSentry& sg,
-                          std::size_t idx, float t, Szenenbild& bild, std::vector<Instanz>& ohneSchatten) {
-    const float aufbau = sanft(std::clamp(sg.aufbauAnteil, 0.0f, 1.0f));
-    const float hpAnteil = sg.gesundheitMax > 0.0f ? std::clamp(sg.gesundheit / sg.gesundheitMax, 0.0f, 1.0f) : 1.0f;
-    const float zeitAnteil = std::clamp(sg.rest / 45.0f, 0.0f, 1.0f);
+// --- Player Sentry ---------------------------------------------------------------------------------------------
+void drawPlayerSentry(const World& world, const GameState& s, const CameraData& camera, const PlayerSentry& sg,
+                      std::size_t idx, float t, SceneFrame& frame, std::vector<Instance>& noShadow) {
+    const float deploy = smoothstep(std::clamp(sg.deployFraction, 0.0f, 1.0f));
+    const float hpRatio = sg.healthMax > 0.0f ? std::clamp(sg.health / sg.healthMax, 0.0f, 1.0f) : 1.0f;
+    const float timeRatio = std::clamp(sg.remaining / 45.0f, 0.0f, 1.0f);
     const float fi = static_cast<float>(idx);
-    auto teil = [&](const Mat4& m, unsigned int farbe, InstanzArt art = InstanzArt::WaffenStahl, Form form = Form::Fase) {
-        bild.welt.push_back(macheInstanz(m, farbe, art, form));
+    auto part = [&](const Mat4& m, unsigned int color, InstanceKind kind = InstanceKind::WeaponSteel, Shape shape = Shape::Bevel) {
+        frame.world.push_back(makeInstance(m, color, kind, shape));
     };
 
-    // 1. Dreibein (sandfarbene Beine, schwarze Gummifüße), Nabe & Drehsäule
-    const float mastHoehe = SENTRY_MUENDUNG_HOEHE * (0.45f + 0.55f * aufbau);
-    const Vec3 knie = sg.ort + Vec3{0.0f, mastHoehe * 0.54f, 0.0f};
-    const float spreiz = SENTRY_RADIUS * 0.92f * (0.40f + 0.60f * aufbau);
+    // 1. Tripod (sand-colored legs, black rubber feet), hub & swivel column
+    const float mastHeight = SENTRY_MUZZLE_HEIGHT * (0.45f + 0.55f * deploy);
+    const Vec3 knee = sg.pos + Vec3{0.0f, mastHeight * 0.54f, 0.0f};
+    const float spread = SENTRY_RADIUS * 0.92f * (0.40f + 0.60f * deploy);
     for (int b = 0; b < 3; ++b) {
-        const float w = sg.gier * 0.15f + static_cast<float>(b) * (2.0f * PI / 3.0f);
-        const Vec3 fuss = sg.ort + Vec3{std::sin(w) * spreiz, 0.02f, std::cos(w) * spreiz};
-        ksRohr(bild.welt, fuss, knie, 0.046f, KS_SAND_DUNKEL, InstanzArt::WaffenPolymer);
-        teil(verschiebung(fuss + Vec3{0.0f, 0.015f, 0.0f}) * skalierung({0.09f, 0.036f, 0.09f}), 0x16191D,
-             InstanzArt::WaffenPolymer, Form::Zylinder);
+        const float w = sg.yaw * 0.15f + static_cast<float>(b) * (2.0f * PI / 3.0f);
+        const Vec3 foot = sg.pos + Vec3{std::sin(w) * spread, 0.02f, std::cos(w) * spread};
+        ksTube(frame.world, foot, knee, 0.046f, KS_SAND_DARK, InstanceKind::WeaponPolymer);
+        part(translation(foot + Vec3{0.0f, 0.015f, 0.0f}) * scaling({0.09f, 0.036f, 0.09f}), 0x16191D,
+             InstanceKind::WeaponPolymer, Shape::Cylinder);
     }
-    const Mat4 fussBasis = verschiebung(sg.ort);
-    teil(fussBasis * verschiebung({0.0f, mastHoehe * 0.54f, 0.0f}) * skalierung({0.17f, 0.11f, 0.17f}), KS_STAHL,
-         InstanzArt::WaffenStahl, Form::Zylinder);
-    teil(fussBasis * verschiebung({0.0f, mastHoehe * 0.77f, 0.0f}) * skalierung({0.095f, mastHoehe * 0.46f, 0.095f}),
-         0x3A4048, InstanzArt::WaffenStahl, Form::Zylinder);
-    // Blauer Kennring an der Nabe (freundlich, auch von hinten sichtbar)
-    ohneSchatten.push_back(macheInstanz(fussBasis * verschiebung({0.0f, mastHoehe * 0.54f + 0.06f, 0.0f}) *
-                                            skalierung({0.18f, 0.02f, 0.18f}),
-                                        KS_BLAU, InstanzArt::Leuchtend, Form::Zylinder));
+    const Mat4 baseTransform = translation(sg.pos);
+    part(baseTransform * translation({0.0f, mastHeight * 0.54f, 0.0f}) * scaling({0.17f, 0.11f, 0.17f}), KS_STEEL,
+         InstanceKind::WeaponSteel, Shape::Cylinder);
+    part(baseTransform * translation({0.0f, mastHeight * 0.77f, 0.0f}) * scaling({0.095f, mastHeight * 0.46f, 0.095f}),
+         0x3A4048, InstanceKind::WeaponSteel, Shape::Cylinder);
+    // Blue ID ring on the hub (friendly, also visible from behind)
+    noShadow.push_back(makeInstance(baseTransform * translation({0.0f, mastHeight * 0.54f + 0.06f, 0.0f}) *
+                                        scaling({0.18f, 0.02f, 0.18f}),
+                                    KS_BLUE, InstanceKind::Emissive, Shape::Cylinder));
 
-    // 2. Drehbarer Geschützkopf (gier/neigung), sandfarben mit blauen Kennstreifen
-    const Vec3 kopfOrt = sg.ort + Vec3{0.0f, mastHoehe, 0.0f};
-    const Mat4 kopf = verschiebung(kopfOrt) * drehungY(sg.gier) * drehungX(-sg.neigung) * skalierung({aufbau, aufbau, aufbau});
-    teil(kopf * skalierung({0.24f, 0.20f, 0.42f}), KS_SAND, InstanzArt::WaffenPolymer);
-    teil(kopf * verschiebung({0.0f, 0.02f, -0.04f}) * skalierung({0.26f, 0.11f, 0.28f}), KS_SAND_DUNKEL,
-         InstanzArt::WaffenPolymer);
-    // Munitionskasten + Messing-Zuführung
-    teil(kopf * verschiebung({0.17f, -0.02f, -0.02f}) * skalierung({0.11f, 0.14f, 0.18f}), 0x55503A, InstanzArt::Normal);
-    teil(kopf * verschiebung({0.12f, 0.02f, -0.02f}) * skalierung({0.05f, 0.055f, 0.11f}), 0xC89F38, InstanzArt::Gold);
-    // Lauf, Kühlmantel, Mündungsbremse (Stahl)
-    teil(kopf * verschiebung({0.0f, 0.0f, 0.34f}) * drehungX(0.5f * PI) * skalierung({0.072f, 0.28f, 0.072f}), 0x1B1E23,
-         InstanzArt::WaffenStahl, Form::Zylinder);
-    teil(kopf * verschiebung({0.0f, 0.0f, 0.47f}) * drehungX(0.5f * PI) * skalierung({0.046f, 0.20f, 0.046f}), 0x2C3138,
-         InstanzArt::WaffenStahl, Form::Zylinder);
-    teil(kopf * verschiebung({0.0f, 0.0f, 0.56f}) * drehungX(0.5f * PI) * skalierung({0.064f, 0.055f, 0.064f}), 0x171A1E,
-         InstanzArt::WaffenStahl, Form::Zylinder);
-    // Sensor-Kopf + Laser-Emitter
-    teil(kopf * verschiebung({0.0f, 0.14f, 0.06f}) * skalierung({0.14f, 0.09f, 0.18f}), KS_SAND_DUNKEL,
-         InstanzArt::WaffenPolymer);
-    teil(kopf * verschiebung({-0.135f, 0.01f, 0.14f}) * skalierung({0.055f, 0.055f, 0.14f}), 0x16191D);
-    // Blaue Kennstreifen links/rechts (leuchtend, damit man sie auch im Schatten sieht)
-    for (float seite : {-1.0f, 1.0f}) {
-        ohneSchatten.push_back(macheInstanz(kopf * verschiebung({0.1215f * seite, 0.03f, 0.02f}) *
-                                                skalierung({0.006f, 0.035f, 0.30f}),
-                                            KS_BLAU, InstanzArt::Leuchtend, Form::Quader));
-    }
-
-    // Status-Leuchte: blau (bereit), cyan pulsierend mit Ziel, orange blinkend bei wenig HP, rot kurz vor Ablauf
-    const bool hatZiel = sg.zielGegner >= 0;
-    const float puls = 0.75f + 0.25f * std::sin(t * (hatZiel ? 14.0f : 4.0f) + fi);
-    unsigned int status = hatZiel ? KS_BLAU_HELL : KS_BLAU;
-    if (hpAnteil < 0.35f) status = (std::fmod(t * 4.0f, 1.0f) < 0.5f) ? 0xFF9A2A : 0x6A3A10;
-    else if (zeitAnteil < 0.12f && sg.rest < 5.0f) status = (std::fmod(t * 6.0f, 1.0f) < 0.5f) ? 0xFFD040 : 0x6A5A10;
-    ohneSchatten.push_back(macheInstanz(kopf * verschiebung({0.0f, 0.14f, 0.155f}) * drehungX(0.5f * PI) *
-                                            skalierung({0.062f, 0.022f, 0.062f}),
-                                        skaliereRgb(status, puls), InstanzArt::Leuchtend, Form::Zylinder));
-    ohneSchatten.push_back(macheInstanz(kopf * verschiebung({0.0f, 0.215f, -0.02f}) * skalierung({0.065f, 0.055f, 0.065f}),
-                                        skaliereRgb(status, puls), InstanzArt::Leuchtend, Form::Zylinder));
-
-    // 3. Schwebende blaue Freund-Raute über dem Geschütz (dreht sich langsam)
-    if (aufbau > 0.3f) {
-        // Tief genug, dass sie dem Besitzer (Augenhöhe 1,65 m, Geschütz 1,5 m vor ihm) nicht vors Fadenkreuz schwebt.
-        const Vec3 rauteOrt = sg.ort + Vec3{0.0f, SENTRY_HOEHE + 0.16f + 0.025f * std::sin(t * 2.2f + fi), 0.0f};
-        const Mat4 raute = verschiebung(rauteOrt) * drehungY(t * 1.6f + fi) * drehungZ(0.25f * PI);
-        ohneSchatten.push_back(macheInstanz(raute * skalierung({0.075f, 0.075f, 0.018f}), KS_BLAU, InstanzArt::Leuchtend));
-        ohneSchatten.push_back(macheInstanz(raute * skalierung({0.04f, 0.04f, 0.024f}), KS_BLAU_HELL,
-                                            InstanzArt::Leuchtend));
+    // 2. Rotating turret head (yaw/pitch), sand-colored with blue ID stripes
+    const Vec3 headPos = sg.pos + Vec3{0.0f, mastHeight, 0.0f};
+    const Mat4 head = translation(headPos) * rotationY(sg.yaw) * rotationX(-sg.pitch) * scaling({deploy, deploy, deploy});
+    part(head * scaling({0.24f, 0.20f, 0.42f}), KS_SAND, InstanceKind::WeaponPolymer);
+    part(head * translation({0.0f, 0.02f, -0.04f}) * scaling({0.26f, 0.11f, 0.28f}), KS_SAND_DARK,
+         InstanceKind::WeaponPolymer);
+    // Ammo box + brass feed
+    part(head * translation({0.17f, -0.02f, -0.02f}) * scaling({0.11f, 0.14f, 0.18f}), 0x55503A, InstanceKind::Normal);
+    part(head * translation({0.12f, 0.02f, -0.02f}) * scaling({0.05f, 0.055f, 0.11f}), 0xC89F38, InstanceKind::Gold);
+    // Barrel, cooling shroud, muzzle brake (steel)
+    part(head * translation({0.0f, 0.0f, 0.34f}) * rotationX(0.5f * PI) * scaling({0.072f, 0.28f, 0.072f}), 0x1B1E23,
+         InstanceKind::WeaponSteel, Shape::Cylinder);
+    part(head * translation({0.0f, 0.0f, 0.47f}) * rotationX(0.5f * PI) * scaling({0.046f, 0.20f, 0.046f}), 0x2C3138,
+         InstanceKind::WeaponSteel, Shape::Cylinder);
+    part(head * translation({0.0f, 0.0f, 0.56f}) * rotationX(0.5f * PI) * scaling({0.064f, 0.055f, 0.064f}), 0x171A1E,
+         InstanceKind::WeaponSteel, Shape::Cylinder);
+    // Sensor head + laser emitter
+    part(head * translation({0.0f, 0.14f, 0.06f}) * scaling({0.14f, 0.09f, 0.18f}), KS_SAND_DARK,
+         InstanceKind::WeaponPolymer);
+    part(head * translation({-0.135f, 0.01f, 0.14f}) * scaling({0.055f, 0.055f, 0.14f}), 0x16191D);
+    // Blue ID stripes left/right (emissive so they remain visible in shadow)
+    for (float side : {-1.0f, 1.0f}) {
+        noShadow.push_back(makeInstance(head * translation({0.1215f * side, 0.03f, 0.02f}) *
+                                            scaling({0.006f, 0.035f, 0.30f}),
+                                        KS_BLUE, InstanceKind::Emissive, Shape::Box));
     }
 
-    // 4. Mündungsfeuer
-    if (sg.muendungsfeuer > 0.05f) {
-        const float f = std::clamp(sg.muendungsfeuer, 0.0f, 1.0f);
+    // Status light: blue (ready), cyan pulsing with target, orange blinking on low HP, yellow shortly before expiry
+    const bool hasTarget = sg.targetEnemy >= 0;
+    const float pulse = 0.75f + 0.25f * std::sin(t * (hasTarget ? 14.0f : 4.0f) + fi);
+    unsigned int status = hasTarget ? KS_BLUE_BRIGHT : KS_BLUE;
+    if (hpRatio < 0.35f) status = (std::fmod(t * 4.0f, 1.0f) < 0.5f) ? 0xFF9A2A : 0x6A3A10;
+    else if (timeRatio < 0.12f && sg.remaining < 5.0f) status = (std::fmod(t * 6.0f, 1.0f) < 0.5f) ? 0xFFD040 : 0x6A5A10;
+    noShadow.push_back(makeInstance(head * translation({0.0f, 0.14f, 0.155f}) * rotationX(0.5f * PI) *
+                                        scaling({0.062f, 0.022f, 0.062f}),
+                                    scaleRgb(status, pulse), InstanceKind::Emissive, Shape::Cylinder));
+    noShadow.push_back(makeInstance(head * translation({0.0f, 0.215f, -0.02f}) * scaling({0.065f, 0.055f, 0.065f}),
+                                    scaleRgb(status, pulse), InstanceKind::Emissive, Shape::Cylinder));
+
+    // 3. Floating blue friendly diamond above the sentry (rotates slowly)
+    if (deploy > 0.3f) {
+        // Low enough that it does not float in front of the owner's crosshair (eye height 1.65 m, sentry 1.5 m ahead).
+        const Vec3 diamondPos = sg.pos + Vec3{0.0f, SENTRY_HEIGHT + 0.16f + 0.025f * std::sin(t * 2.2f + fi), 0.0f};
+        const Mat4 diamond = translation(diamondPos) * rotationY(t * 1.6f + fi) * rotationZ(0.25f * PI);
+        noShadow.push_back(makeInstance(diamond * scaling({0.075f, 0.075f, 0.018f}), KS_BLUE, InstanceKind::Emissive));
+        noShadow.push_back(makeInstance(diamond * scaling({0.04f, 0.04f, 0.024f}), KS_BLUE_BRIGHT,
+                                        InstanceKind::Emissive));
+    }
+
+    // 4. Muzzle flash
+    if (sg.muzzleFlash > 0.05f) {
+        const float f = std::clamp(sg.muzzleFlash, 0.0f, 1.0f);
         for (int k = 0; k < 4; ++k) {
             const float w = t * 18.0f + static_cast<float>(k) * (0.25f * PI);
-            ohneSchatten.push_back(macheInstanz(kopf * verschiebung({0.0f, 0.0f, 0.63f}) * drehungZ(w) *
-                                                    skalierung({0.22f * f, 0.032f * f, 0.16f * f}),
-                                                k % 2 == 0 ? 0xFFD470 : 0xFF7A24, InstanzArt::Leuchtend));
+            noShadow.push_back(makeInstance(head * translation({0.0f, 0.0f, 0.63f}) * rotationZ(w) *
+                                                scaling({0.22f * f, 0.032f * f, 0.16f * f}),
+                                            k % 2 == 0 ? 0xFFD470 : 0xFF7A24, InstanceKind::Emissive));
         }
-        ohneSchatten.push_back(macheInstanz(kopf * verschiebung({0.0f, 0.0f, 0.60f}) *
-                                                skalierung({0.08f * f, 0.08f * f, 0.10f * f}),
-                                            0xFFF4CC, InstanzArt::Leuchtend, Form::Fase));
+        noShadow.push_back(makeInstance(head * translation({0.0f, 0.0f, 0.60f}) *
+                                            scaling({0.08f * f, 0.08f * f, 0.10f * f}),
+                                        0xFFF4CC, InstanceKind::Emissive, Shape::Bevel));
     }
 
-    // 5. Blauer Ziel-Laser (zum Ziel, an Wänden abgeschnitten)
-    if (hatZiel && aufbau > 0.85f) {
-        const Vec3 laserStart = transformierePunkt(kopf, {-0.135f, 0.01f, 0.21f});
-        Vec3 ende;
-        const std::size_t zi = static_cast<std::size_t>(sg.zielGegner);
-        if (zi < z.soldaten.size() && z.soldaten[zi].lebt) {
-            ende = ksGegnerBrust(z.soldaten[zi]);
+    // 5. Blue targeting laser (to target, clipped against walls)
+    if (hasTarget && deploy > 0.85f) {
+        const Vec3 laserStart = transformPoint(head, {-0.135f, 0.01f, 0.21f});
+        Vec3 end;
+        const std::size_t ti = static_cast<std::size_t>(sg.targetEnemy);
+        if (ti < s.soldiers.size() && s.soldiers[ti].alive) {
+            end = ksEnemyChest(s.soldiers[ti]);
         } else {
-            ende = laserStart + blickrichtung(sg.gier, sg.neigung) * 30.0f;
+            end = laserStart + lookDirection(sg.yaw, sg.pitch) * 30.0f;
         }
-        Vec3 d = ende - laserStart;
-        float len = laenge(d);
+        Vec3 d = end - laserStart;
+        float len = length(d);
         if (len > 0.15f) {
             const Vec3 dir = d * (1.0f / len);
-            len = ksClippeAnWelt(welt, laserStart, dir, len);
-            ende = laserStart + dir * len;
-            fuegeStrichHinzu(ohneSchatten, laserStart, ende, 0.0072f, KS_LASER);
-            ksLaserPunkt(ohneSchatten, ende, dir, laenge(ende - kamera.auge), KS_LASER, 0xD8F2FF);
+            len = ksClipToWorld(world, laserStart, dir, len);
+            end = laserStart + dir * len;
+            addBeam(noShadow, laserStart, end, 0.0072f, KS_LASER);
+            ksLaserDot(noShadow, end, dir, length(end - camera.eye), KS_LASER, 0xD8F2FF);
         }
     }
 }
 
-// --- Jäger-Drohne (kleiner Quadrokopter mit Sprengkopf) -------------------------------------------------------------
-void zeichneJaegerDrohne(const JaegerDrohne& d, Vec3 ort, float t, Szenenbild& bild, std::vector<Instanz>& ohneSchatten) {
-    const Vec3 flach{d.tempo.x, 0.0f, d.tempo.z};
-    const float tempoFlach = laenge(flach);
-    const float gier = tempoFlach > 0.3f ? std::atan2(flach.x, flach.z) : static_cast<float>(d.id) * 1.3f;
-    const float kipp = std::clamp(tempoFlach / 14.0f, 0.0f, 1.0f) * 0.42f; // nach vorn geneigt im Flug
-    const float wackel = 0.03f * std::sin(t * 9.0f + static_cast<float>(d.id));
-    const Mat4 basis = verschiebung(ort + Vec3{0.0f, wackel, 0.0f}) * drehungY(gier) * drehungX(kipp);
-    auto teil = [&](const Mat4& m, unsigned int farbe, InstanzArt art, Form form) {
-        bild.welt.push_back(macheInstanz(m, farbe, art, form));
+// --- Hunter Drone (small quadcopter with warhead) -------------------------------------------------------------
+void drawHunterDrone(const HunterDrone& d, Vec3 pos, float t, SceneFrame& frame, std::vector<Instance>& noShadow) {
+    const Vec3 flat{d.vel.x, 0.0f, d.vel.z};
+    const float flatSpeed = length(flat);
+    const float yaw = flatSpeed > 0.3f ? std::atan2(flat.x, flat.z) : static_cast<float>(d.id) * 1.3f;
+    const float tilt = std::clamp(flatSpeed / 14.0f, 0.0f, 1.0f) * 0.42f; // pitched forward in flight
+    const float wobble = 0.03f * std::sin(t * 9.0f + static_cast<float>(d.id));
+    const Mat4 base = translation(pos + Vec3{0.0f, wobble, 0.0f}) * rotationY(yaw) * rotationX(tilt);
+    auto part = [&](const Mat4& m, unsigned int color, InstanceKind kind, Shape shape) {
+        frame.world.push_back(makeInstance(m, color, kind, shape));
     };
-    // Rumpf, Sprengkopf darunter, Kamera vorn
-    teil(basis * skalierung({0.17f, 0.06f, 0.21f}), 0x2B3036, InstanzArt::WaffenPolymer, Form::Fase);
-    teil(basis * verschiebung({0.0f, -0.065f, 0.0f}) * skalierung({0.075f, 0.09f, 0.075f}), 0x4E5A3A, InstanzArt::Normal,
-         Form::Zylinder);
-    teil(basis * verschiebung({0.0f, -0.115f, 0.0f}) * skalierung({0.05f, 0.03f, 0.05f}), 0xB8962E, InstanzArt::Gold,
-         Form::Zylinder);
-    teil(basis * verschiebung({0.0f, -0.01f, 0.115f}) * skalierung({0.05f, 0.04f, 0.03f}), 0x111316,
-         InstanzArt::WaffenStahl, Form::Fase);
-    // 4 Arme mit Motoren und drehenden Zwei-Blatt-Propellern
+    // Body, warhead underneath, front camera
+    part(base * scaling({0.17f, 0.06f, 0.21f}), 0x2B3036, InstanceKind::WeaponPolymer, Shape::Bevel);
+    part(base * translation({0.0f, -0.065f, 0.0f}) * scaling({0.075f, 0.09f, 0.075f}), 0x4E5A3A, InstanceKind::Normal,
+         Shape::Cylinder);
+    part(base * translation({0.0f, -0.115f, 0.0f}) * scaling({0.05f, 0.03f, 0.05f}), 0xB8962E, InstanceKind::Gold,
+         Shape::Cylinder);
+    part(base * translation({0.0f, -0.01f, 0.115f}) * scaling({0.05f, 0.04f, 0.03f}), 0x111316,
+         InstanceKind::WeaponSteel, Shape::Bevel);
+    // 4 arms with motors and spinning two-blade propellers
     for (int a = 0; a < 4; ++a) {
         const float w = 0.25f * PI + static_cast<float>(a) * 0.5f * PI;
-        const Vec3 ende{std::sin(w) * 0.17f, 0.012f, std::cos(w) * 0.17f};
-        teil(basis * drehungY(w) * verschiebung({0.0f, 0.005f, 0.09f}) * skalierung({0.025f, 0.02f, 0.17f}), 0x22262B,
-             InstanzArt::WaffenPolymer, Form::Quader);
-        teil(basis * verschiebung(ende) * skalierung({0.035f, 0.04f, 0.035f}), 0x15171A, InstanzArt::WaffenStahl,
-             Form::Zylinder);
-        const float dreh = t * 95.0f * (a % 2 == 0 ? 1.0f : -1.0f) + static_cast<float>(a);
-        teil(basis * verschiebung(ende + Vec3{0.0f, 0.025f, 0.0f}) * drehungY(dreh) * skalierung({0.15f, 0.004f, 0.016f}),
-             0x3C4148, InstanzArt::WaffenPolymer, Form::Quader);
+        const Vec3 end{std::sin(w) * 0.17f, 0.012f, std::cos(w) * 0.17f};
+        part(base * rotationY(w) * translation({0.0f, 0.005f, 0.09f}) * scaling({0.025f, 0.02f, 0.17f}), 0x22262B,
+             InstanceKind::WeaponPolymer, Shape::Box);
+        part(base * translation(end) * scaling({0.035f, 0.04f, 0.035f}), 0x15171A, InstanceKind::WeaponSteel,
+             Shape::Cylinder);
+        const float spin = t * 95.0f * (a % 2 == 0 ? 1.0f : -1.0f) + static_cast<float>(a);
+        part(base * translation(end + Vec3{0.0f, 0.025f, 0.0f}) * rotationY(spin) * scaling({0.15f, 0.004f, 0.016f}),
+             0x3C4148, InstanceKind::WeaponPolymer, Shape::Box);
     }
-    // Leuchte: rot mit Ziel (pulsierend), sonst blau
-    const bool ziel = d.zielGegner >= 0 && d.phase == JAEGER_PHASE_ANGRIFF;
-    const float puls = ziel ? (0.6f + 0.4f * std::sin(t * 22.0f + static_cast<float>(d.id))) : 0.85f;
-    const unsigned int led = ziel ? skaliereRgb(0xFF2418, puls) : skaliereRgb(KS_BLAU, puls);
-    ohneSchatten.push_back(macheInstanz(basis * verschiebung({0.0f, 0.04f, 0.0f}) * skalierung({0.045f, 0.03f, 0.045f}),
-                                        led, InstanzArt::Leuchtend, Form::Zylinder));
-    ohneSchatten.push_back(macheInstanz(basis * verschiebung({0.0f, -0.01f, 0.13f}) * skalierung({0.03f, 0.018f, 0.012f}),
-                                        led, InstanzArt::Leuchtend, Form::Quader));
-    // Rote Flugspur im Angriff
-    if (ziel && laenge(d.tempo) > 4.0f) {
-        const Vec3 zurueck = normiert(d.tempo) * -1.0f;
-        fuegeStrichHinzu(ohneSchatten, ort + zurueck * 0.12f, ort + zurueck * 0.75f, 0.012f, skaliereRgb(0xFF3A20, 0.75f));
+    // LED: red with target (pulsing), otherwise blue
+    const bool target = d.targetEnemy >= 0 && d.phase == HUNTER_PHASE_ATTACK;
+    const float pulse = target ? (0.6f + 0.4f * std::sin(t * 22.0f + static_cast<float>(d.id))) : 0.85f;
+    const unsigned int led = target ? scaleRgb(0xFF2418, pulse) : scaleRgb(KS_BLUE, pulse);
+    noShadow.push_back(makeInstance(base * translation({0.0f, 0.04f, 0.0f}) * scaling({0.045f, 0.03f, 0.045f}),
+                                    led, InstanceKind::Emissive, Shape::Cylinder));
+    noShadow.push_back(makeInstance(base * translation({0.0f, -0.01f, 0.13f}) * scaling({0.03f, 0.018f, 0.012f}),
+                                    led, InstanceKind::Emissive, Shape::Box));
+    // Red contrail during attack
+    if (target && length(d.vel) > 4.0f) {
+        const Vec3 back = normalized(d.vel) * -1.0f;
+        addBeam(noShadow, pos + back * 0.12f, pos + back * 0.75f, 0.012f, scaleRgb(0xFF3A20, 0.75f));
     }
 }
 
 } // namespace
 
-void ergaenzeSzeneKsGeschuetz(const Welt& welt, const SpielZustand& z, const KameraDaten& kamera, double spielzeit,
-                              Szenenbild& bild, std::vector<Instanz>& ohneSchatten) {
-    const float t = static_cast<float>(spielzeit);
-    const KsGeschuetzWelt& w = z.feldKs.geschuetz;
+void appendSceneKsTurret(const World& world, const GameState& s, const CameraData& camera, double gameTime,
+                      SceneFrame& frame, std::vector<Instance>& noShadow) {
+    const float t = static_cast<float>(gameTime);
+    const KsTurretWorld& w = s.fieldKs.turret;
     for (std::size_t i = 0; i < w.sentries.size(); ++i) {
-        zeichneSpielerSentry(welt, z, kamera, w.sentries[i], i, t, bild, ohneSchatten);
+        drawPlayerSentry(world, s, camera, w.sentries[i], i, t, frame, noShadow);
     }
-    for (const JaegerDrohne& d : w.drohnen) {
-        zeichneJaegerDrohne(d, drohneOrtJetzt(d, spielzeit), t, bild, ohneSchatten);
+    for (const HunterDrone& d : w.drones) {
+        drawHunterDrone(d, dronePosNow(d, gameTime), t, frame, noShadow);
     }
-    raeumeDrohnenSichtAuf(w, spielzeit);
+    cleanupDroneView(w, gameTime);
 
-    // Aufstell-Vorschau: Ring am Boden vor dem eigenen Spieler (grün = Platz frei, rot = kein Platz).
-    const SpielerZustand& s = z.spieler;
-    if (s.ksGeschuetz.sentryVorschau && !s.tot && !s.amBodenLiegt) {
-        const float abstand = welt.werte() ? welt.werte()->killstreaks.sentry.aufstellAbstand : 1.5f;
-        const Vec3 vorn{std::sin(s.gier), 0.0f, std::cos(s.gier)};
-        const Vec3 mitte = s.ort + vorn * abstand + Vec3{0.0f, 0.03f, 0.0f};
-        const bool frei = s.ksGeschuetz.vorschauFrei;
-        const float puls = 0.65f + 0.35f * std::sin(t * 5.0f);
-        const unsigned int farbe = skaliereRgb(frei ? 0x3CFF8C : 0xFF4A3A, puls);
-        ksLeuchtRing(ohneSchatten, mitte, SENTRY_RADIUS, 0.022f, 14, farbe, t * 0.8f);
-        ksLeuchtRing(ohneSchatten, mitte, SENTRY_RADIUS * 0.45f, 0.016f, 8, farbe, -t * 1.2f);
-        if (frei) {
-            fuegeStrichHinzu(ohneSchatten, mitte, mitte + Vec3{0.0f, SENTRY_MUENDUNG_HOEHE, 0.0f}, 0.012f, skaliereRgb(farbe, 0.7f));
+    // Placement preview: ring on the ground in front of own player (green = clear, red = blocked).
+    const PlayerState& p = s.player;
+    if (p.ksTurret.sentryPreview && !p.dead && !p.downed) {
+        const float dist = world.values() ? world.values()->killstreaks.sentry.placeDistance : 1.5f;
+        const Vec3 fwd{std::sin(p.yaw), 0.0f, std::cos(p.yaw)};
+        const Vec3 center = p.pos + fwd * dist + Vec3{0.0f, 0.03f, 0.0f};
+        const bool clear = p.ksTurret.previewClear;
+        const float pulse = 0.65f + 0.35f * std::sin(t * 5.0f);
+        const unsigned int color = scaleRgb(clear ? 0x3CFF8C : 0xFF4A3A, pulse);
+        ksGlowRing(noShadow, center, SENTRY_RADIUS, 0.022f, 14, color, t * 0.8f);
+        ksGlowRing(noShadow, center, SENTRY_RADIUS * 0.45f, 0.016f, 8, color, -t * 1.2f);
+        if (clear) {
+            addBeam(noShadow, center, center + Vec3{0.0f, SENTRY_MUZZLE_HEIGHT, 0.0f}, 0.012f, scaleRgb(color, 0.7f));
         } else {
-            const Vec3 r{vorn.z, 0.0f, -vorn.x};
-            fuegeStrichHinzu(ohneSchatten, mitte - r * 0.25f - vorn * 0.25f, mitte + r * 0.25f + vorn * 0.25f, 0.02f, farbe);
-            fuegeStrichHinzu(ohneSchatten, mitte + r * 0.25f - vorn * 0.25f, mitte - r * 0.25f + vorn * 0.25f, 0.02f, farbe);
+            const Vec3 r{fwd.z, 0.0f, -fwd.x};
+            addBeam(noShadow, center - r * 0.25f - fwd * 0.25f, center + r * 0.25f + fwd * 0.25f, 0.02f, color);
+            addBeam(noShadow, center + r * 0.25f - fwd * 0.25f, center - r * 0.25f + fwd * 0.25f, 0.02f, color);
         }
     }
 }
 
-void ergaenzeKsGeschuetzLichter(const SpielZustand& z, Szenenbild& bild, double zeitBild) {
-    const float t = static_cast<float>(zeitBild);
-    const KsGeschuetzWelt& w = z.feldKs.geschuetz;
-    for (const SpielerSentry& sg : w.sentries) {
-        if (bild.effekte.lichterAnzahl >= MAX_LICHTER) return;
-        if (sg.muendungsfeuer <= 0.08f) continue;
-        PunktLicht l;
-        l.ort = sg.ort + Vec3{0.0f, SENTRY_MUENDUNG_HOEHE + 0.05f, 0.0f};
-        l.farbe[0] = 3.2f * sg.muendungsfeuer;
-        l.farbe[1] = 1.8f * sg.muendungsfeuer;
-        l.farbe[2] = 0.45f * sg.muendungsfeuer;
+void appendKsTurretLights(const GameState& s, SceneFrame& frame, double frameTime) {
+    const float t = static_cast<float>(frameTime);
+    const KsTurretWorld& w = s.fieldKs.turret;
+    for (const PlayerSentry& sg : w.sentries) {
+        if (frame.effects.lightCount >= MAX_LIGHTS) return;
+        if (sg.muzzleFlash <= 0.08f) continue;
+        PointLight l;
+        l.pos = sg.pos + Vec3{0.0f, SENTRY_MUZZLE_HEIGHT + 0.05f, 0.0f};
+        l.color[0] = 3.2f * sg.muzzleFlash;
+        l.color[1] = 1.8f * sg.muzzleFlash;
+        l.color[2] = 0.45f * sg.muzzleFlash;
         l.radius = 8.0f;
-        bild.effekte.lichter[bild.effekte.lichterAnzahl++] = l;
+        frame.effects.lights[frame.effects.lightCount++] = l;
     }
-    // Rote Drohnen-Leuchten (höchstens zwei Lichter, damit Explosionen und Mündungsfeuer Vorrang behalten)
-    int drohnenLichter = 0;
-    for (const JaegerDrohne& d : w.drohnen) {
-        if (bild.effekte.lichterAnzahl >= MAX_LICHTER || drohnenLichter >= 2) return;
-        if (d.zielGegner < 0) continue;
-        const float puls = 0.6f + 0.4f * std::sin(t * 22.0f + static_cast<float>(d.id));
-        PunktLicht l;
-        l.ort = d.ort;
-        l.farbe[0] = 1.6f * puls;
-        l.farbe[1] = 0.12f * puls;
-        l.farbe[2] = 0.08f * puls;
+    // Red drone lights (at most two lights so explosions and muzzle flashes keep priority)
+    int droneLights = 0;
+    for (const HunterDrone& d : w.drones) {
+        if (frame.effects.lightCount >= MAX_LIGHTS || droneLights >= 2) return;
+        if (d.targetEnemy < 0) continue;
+        const float pulse = 0.6f + 0.4f * std::sin(t * 22.0f + static_cast<float>(d.id));
+        PointLight l;
+        l.pos = d.pos;
+        l.color[0] = 1.6f * pulse;
+        l.color[1] = 0.12f * pulse;
+        l.color[2] = 0.08f * pulse;
         l.radius = 3.0f;
-        bild.effekte.lichter[bild.effekte.lichterAnzahl++] = l;
-        ++drohnenLichter;
+        frame.effects.lights[frame.effects.lightCount++] = l;
+        ++droneLights;
     }
 }
 
@@ -381,295 +381,295 @@ void ergaenzeKsGeschuetzLichter(const SpielZustand& z, Szenenbild& bild, double 
 // HUD
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
-// Ein Balken oben in der Mitte (wie die UAV-Anzeige): Symbol, Text, Füllstand.
-void ksBalken(const HudKontext& ctx, const char* symbol, const std::string& text, float anteil, Color farbe) {
-    Symbole& sym = symbole();
+// Top-center bar (like the UAV bar): icon, text, fill level.
+void ksBar(const HudContext& ctx, const char* icon, const std::string& text, float ratio, Color color) {
+    Icons& ico = icons();
     const float m = ctx.m;
-    const float mx = 0.5f * static_cast<float>(ctx.breite);
-    const float g = 0.80f * ctx.klein;
-    const float symH = std::round(18.0f * m);
-    const float pb = 22.0f * m + sym.breite(symbol, symH) + 8.0f * m + ctx.anzeige.textBreite(text, g);
+    const float mx = 0.5f * static_cast<float>(ctx.width);
+    const float g = 0.80f * ctx.smallFont;
+    const float icoH = std::round(18.0f * m);
+    const float pw = 22.0f * m + ico.width(icon, icoH) + 8.0f * m + ctx.hud.textWidth(text, g);
     const float ph = 28.0f * m;
-    const float px = mx - 0.5f * pb;
-    const float py = ctx.anzeige.obenBelegtBis() + 3.0f * m;
-    DrawRectangleRec(Rectangle{px, py, pb, ph}, Color{8, 16, 26, 206});
-    DrawRectangleLinesEx(Rectangle{px, py, pb, ph}, 1.0f, mitDeckkraft(farbe, 0.70f));
+    const float px = mx - 0.5f * pw;
+    const float py = ctx.hud.topOccupiedUntil() + 3.0f * m;
+    DrawRectangleRec(Rectangle{px, py, pw, ph}, Color{8, 16, 26, 206});
+    DrawRectangleLinesEx(Rectangle{px, py, pw, ph}, 1.0f, withAlpha(color, 0.70f));
     float ix = px + 10.0f * m;
-    ix += sym.zeichneMitSchatten(symbol, ix, py + 0.5f * (ph - symH) - 1.5f * m, symH, farbe) + 8.0f * m;
-    ctx.anzeige.text(text, ix, py + 0.5f * (ph - g) - 1.5f * m, g, farbe);
-    DrawRectangleRec(Rectangle{px + 2.0f * m, py + ph - 4.0f * m, (pb - 4.0f * m) * std::clamp(anteil, 0.0f, 1.0f), 3.0f * m},
-                     farbe);
-    ctx.anzeige.belegeObenBis(py + ph + 4.0f * m);
+    ix += ico.drawWithShadow(icon, ix, py + 0.5f * (ph - icoH) - 1.5f * m, icoH, color) + 8.0f * m;
+    ctx.hud.text(text, ix, py + 0.5f * (ph - g) - 1.5f * m, g, color);
+    DrawRectangleRec(Rectangle{px + 2.0f * m, py + ph - 4.0f * m, (pw - 4.0f * m) * std::clamp(ratio, 0.0f, 1.0f), 3.0f * m},
+                     color);
+    ctx.hud.occupyTopUntil(py + ph + 4.0f * m);
 }
 } // namespace
 
-void zeichneHudKsGeschuetz(const HudKontext& ctx) {
-    const SpielZustand& z = ctx.z;
-    const KsGeschuetzWelt& w = z.feldKs.geschuetz;
-    const SpielerSentryWerte* sw = ctx.zusatz.werte ? &ctx.zusatz.werte->killstreaks.sentry : nullptr;
-    const Color blau{70, 170, 255, 255};
+void drawHudKsTurret(const HudContext& ctx) {
+    const GameState& s = ctx.s;
+    const KsTurretWorld& w = s.fieldKs.turret;
+    const PlayerSentryValues* sw = ctx.extras.world ? &ctx.extras.world->values()->killstreaks.sentry : nullptr;
+    const Color blue{70, 170, 255, 255};
 
-    // 1. Eigenes Geschütz: Restzeit, Schuss, Zustand
-    for (const SpielerSentry& sg : w.sentries) {
-        if (!ksEigen(sg.besitzer, ctx.zusatz.koopAktiv, ctx.zusatz.eigenerPlatz)) continue;
-        const int schussMax = sw ? std::max(sw->schuss, 1) : 120;
-        const float dauer = sw ? std::max(sw->dauer, 1.0f) : 45.0f;
+    // 1. Own sentry: remaining time, shots, status
+    for (const PlayerSentry& sg : w.sentries) {
+        if (!ksOwn(sg.owner, ctx.extras.coopActive, ctx.extras.ownSlot)) continue;
+        const int maxShots = sw ? std::max(sw->ammo, 1) : 120;
+        const float duration = sw ? std::max(sw->duration, 1.0f) : 45.0f;
         std::string text;
-        float anteil = 1.0f;
-        if (sg.aufbauAnteil < 1.0f) {
+        float ratio = 1.0f;
+        if (sg.deployFraction < 1.0f) {
             text = T("events.sentry_deploying", "SENTRY DEPLOYING …");
-            anteil = sg.aufbauAnteil;
+            ratio = sg.deployFraction;
         } else {
             text = Tf("events.sentry_s_shots", "SENTRY  ·  {0} s  ·  {1} shots",
-                      {std::to_string(std::max(0, static_cast<int>(std::ceil(sg.rest)))), std::to_string(sg.munition)});
-            anteil = std::min(sg.rest / dauer, static_cast<float>(sg.munition) / static_cast<float>(schussMax));
+                      {std::to_string(std::max(0, static_cast<int>(std::ceil(sg.remaining)))), std::to_string(sg.ammo)});
+            ratio = std::min(sg.remaining / duration, static_cast<float>(sg.ammo) / static_cast<float>(maxShots));
         }
-        const float hp = sg.gesundheitMax > 0.0f ? sg.gesundheit / sg.gesundheitMax : 1.0f;
-        const Color farbe = hp < 0.35f ? Color{255, 150, 60, 255} : blau;
-        ksBalken(ctx, "streak_sentry", text, anteil, farbe);
+        const float hp = sg.healthMax > 0.0f ? sg.health / sg.healthMax : 1.0f;
+        const Color color = hp < 0.35f ? Color{255, 150, 60, 255} : blue;
+        ksBar(ctx, "streak_sentry", text, ratio, color);
         break;
     }
 
-    // 2. Eigene Drohnen
-    int drohnen = 0, mitZiel = 0;
-    for (const JaegerDrohne& d : w.drohnen) {
-        if (!ksEigen(d.besitzer, ctx.zusatz.koopAktiv, ctx.zusatz.eigenerPlatz)) continue;
-        ++drohnen;
-        if (d.zielGegner >= 0) ++mitZiel;
+    // 2. Own drones
+    int drones = 0, lockedOn = 0;
+    for (const HunterDrone& d : w.drones) {
+        if (!ksOwn(d.owner, ctx.extras.coopActive, ctx.extras.ownSlot)) continue;
+        ++drones;
+        if (d.targetEnemy >= 0) ++lockedOn;
     }
-    if (drohnen > 0) {
+    if (drones > 0) {
         const std::string text =
             Tf("events.hunter_drones_airborne_locked_on", "HUNTER DRONES  ·  {0} airborne  ·  {1} locked on",
-               {std::to_string(drohnen), std::to_string(mitZiel)});
-        ksBalken(ctx, "streak_drones", text, static_cast<float>(drohnen) / 3.0f, Color{255, 96, 80, 255});
+               {std::to_string(drones), std::to_string(lockedOn)});
+        ksBar(ctx, "streak_drones", text, static_cast<float>(drones) / 3.0f, Color{255, 96, 80, 255});
     }
 
-    // 3. Aufstell-Modus (erst nach Auswahl der Geschütz-Killserie, wie Mörser/Napalm) & kurze Fehler-Hinweise.
-    const SpielerZustand& s = z.spieler;
-    if (s.tot || s.amBodenLiegt || s.ausgeblutet) return;
+    // 3. Placement mode (only after selecting the turret killstreak, like mortar/napalm) & brief error hints.
+    const PlayerState& p = s.player;
+    if (p.dead || p.downed || p.bledOut) return;
     const float m = ctx.m;
-    const float mx = 0.5f * static_cast<float>(ctx.breite);
-    const Color gruen{70, 248, 148, 255};
-    const Color warnRot{255, 110, 90, 255};
+    const float mx = 0.5f * static_cast<float>(ctx.width);
+    const Color green{70, 248, 148, 255};
+    const Color warnRed{255, 110, 90, 255};
 
-    // Temporäre Fehler-Hinweise (auch außerhalb des Aufstell-Modus, z. B. „Dein Geschütz arbeitet noch“).
-    std::string hinweis;
-    Color farbe = WHITE;
-    switch (s.ksGeschuetz.hinweis) {
-    case KS_GESCHUETZ_HINWEIS_KEIN_PLATZ:
-        hinweis = T("events.no_room_for_the_sentry", "No room for the sentry – find a clear spot");
-        farbe = warnRot;
+    // Temporary error hints (also outside placement mode, e.g. "Your sentry is still working").
+    std::string hint;
+    Color color = WHITE;
+    switch (p.ksTurret.hint) {
+    case KS_TURRET_HINT_NO_SPACE:
+        hint = T("events.no_room_for_the_sentry", "No room for the sentry – find a clear spot");
+        color = warnRed;
         break;
-    case KS_GESCHUETZ_HINWEIS_STEHT_NOCH:
-        hinweis = T("events.your_sentry_is_still_working", "Your sentry is still working");
-        farbe = Color{255, 196, 90, 255};
+    case KS_TURRET_HINT_ALREADY_PLACED:
+        hint = T("events.your_sentry_is_still_working", "Your sentry is still working");
+        color = Color{255, 196, 90, 255};
         break;
-    case KS_GESCHUETZ_HINWEIS_LUFTRAUM_VOLL:
-        hinweis = T("events.too_many_drones_in_the", "Too many drones in the air – try again shortly");
-        farbe = Color{255, 196, 90, 255};
+    case KS_TURRET_HINT_AIRSPACE_FULL:
+        hint = T("events.too_many_drones_in_the", "Too many drones in the air – try again shortly");
+        color = Color{255, 196, 90, 255};
         break;
     default:
         break;
     }
-    if (hinweis.empty() && s.ksGeschuetz.sentryVorschau && !s.ksGeschuetz.vorschauFrei) {
-        hinweis = T("events.no_room_for_the_sentry_2", "No room for the sentry here");
-        farbe = warnRot;
+    if (hint.empty() && p.ksTurret.sentryPreview && !p.ksTurret.previewClear) {
+        hint = T("events.no_room_for_the_sentry_2", "No room for the sentry here");
+        color = warnRed;
     }
-    if (!hinweis.empty()) {
-        const float gh = 0.84f * ctx.klein;
-        const float tw = ctx.anzeige.textBreite(hinweis, gh);
+    if (!hint.empty()) {
+        const float gh = 0.84f * ctx.smallFont;
+        const float tw = ctx.hud.textWidth(hint, gh);
         const float bw = tw + 22.0f * m;
         const float bh = 28.0f * m;
-        const float y = 0.5f * static_cast<float>(ctx.hoehe) - 68.0f * m;
+        const float y = 0.5f * static_cast<float>(ctx.height) - 68.0f * m;
         DrawRectangleRec(Rectangle{mx - 0.5f * bw, y, bw, bh}, Color{24, 12, 10, 215});
-        DrawRectangleLinesEx(Rectangle{mx - 0.5f * bw, y, bw, bh}, 1.3f, mitDeckkraft(farbe, 0.80f));
-        ctx.anzeige.text(hinweis, mx - 0.5f * tw, y + 0.5f * (bh - gh), gh, farbe);
+        DrawRectangleLinesEx(Rectangle{mx - 0.5f * bw, y, bw, bh}, 1.3f, withAlpha(color, 0.80f));
+        ctx.hud.text(hint, mx - 0.5f * tw, y + 0.5f * (bh - gh), gh, color);
     }
 
-    // Im Aufstell-Modus: Bedien-Leiste unten mittig ([LMB] Aufstellen · [RMB] Abbrechen), wie bei Mörser/Napalm.
-    if (s.ksGeschuetz.sentryVorschau) {
-        auto tasteText = [&](Aktion ak, const char* ersatz) {
-            const int code = ctx.zusatz.einstellungen ? ctx.zusatz.einstellungen->tasten[static_cast<std::size_t>(ak)]
-                                                      : standardTaste(ak);
-            const std::string kurz = tasteKurzName(code);
-            return kurz.empty() ? std::string(ersatz) : kurz;
+    // In placement mode: bottom-center control bar ([LMB] Deploy · [RMB] Cancel), like mortar/napalm.
+    if (p.ksTurret.sentryPreview) {
+        auto keyText = [&](KeyAction ak, const char* fallback) {
+            const int code = ctx.extras.settings ? ctx.extras.settings->keys[static_cast<std::size_t>(ak)]
+                                                : defaultKey(ak);
+            const std::string shortName = keyShortName(code);
+            return shortName.empty() ? std::string(fallback) : shortName;
         };
-        const std::string tFeuern = tasteText(Aktion::Feuern, "LMB");
-        const std::string tAbbrechen = tasteText(Aktion::Zielen, "RMB");
-        const std::string bedien =
-            Tf("events.deploy_cancel", "[{0}] Deploy  ·  [{1}] Cancel", {tFeuern, tAbbrechen});
-        Symbole& sym = symbole();
-        const float gb = 0.86f * ctx.klein;
-        const float symH = std::round(20.0f * m);
-        const float tw = ctx.anzeige.textBreite(bedien, gb);
-        const float bw = 26.0f * m + sym.breite("streak_sentry", symH) + 10.0f * m + tw;
+        const std::string kFire = keyText(KeyAction::Fire, "LMB");
+        const std::string kCancel = keyText(KeyAction::Aim, "RMB");
+        const std::string prompt =
+            Tf("events.deploy_cancel", "[{0}] Deploy  ·  [{1}] Cancel", {kFire, kCancel});
+        Icons& ico = icons();
+        const float gb = 0.86f * ctx.smallFont;
+        const float icoH = std::round(20.0f * m);
+        const float tw = ctx.hud.textWidth(prompt, gb);
+        const float bw = 26.0f * m + ico.width("streak_sentry", icoH) + 10.0f * m + tw;
         const float bh = 34.0f * m;
-        const float rand = 26.0f * m;
+        const float margin = 26.0f * m;
         const float bx = mx - 0.5f * bw;
-        // Oberhalb von [B] Werkbank / Bedienungshinweis (H - 140*m) und C4-Hinweis (H - 146*m), gleiche Höhe wie Mörser/Napalm mit C4.
-        const float by = static_cast<float>(ctx.hoehe) - rand - 162.0f * m;
-        const Color rahmen = s.ksGeschuetz.vorschauFrei ? gruen : warnRot;
-        ctx.anzeige.zeichneRundRechteckAA(Rectangle{bx, by, bw, bh}, 0.25f, 1.6f * m, Color{10, 18, 16, 212},
-                                          mitDeckkraft(rahmen, 0.85f));
+        // Above [B] Workbench / control hint (H - 140*m) and C4 hint (H - 146*m), same height as mortar/napalm with C4.
+        const float by = static_cast<float>(ctx.height) - margin - 162.0f * m;
+        const Color border = p.ksTurret.previewClear ? green : warnRed;
+        ctx.hud.drawRoundedRectAA(Rectangle{bx, by, bw, bh}, 0.25f, 1.6f * m, Color{10, 18, 16, 212},
+                                      withAlpha(border, 0.85f));
         float ix = bx + 11.0f * m;
-        ix += sym.zeichneMitSchatten("streak_sentry", ix, by + 0.5f * (bh - symH), symH, rahmen) + 10.0f * m;
-        ctx.anzeige.text(bedien, ix, by + 0.5f * (bh - gb), gb, WHITE);
+        ix += ico.drawWithShadow("streak_sentry", ix, by + 0.5f * (bh - icoH), icoH, border) + 10.0f * m;
+        ctx.hud.text(prompt, ix, by + 0.5f * (bh - gb), gb, WHITE);
     }
 }
 
-bool ksGeschuetzHudAktiv(KillstreakArt art, const HudKontext& ctx) {
-    const KsGeschuetzWelt& w = ctx.z.feldKs.geschuetz;
-    const auto eigen = [&](std::int8_t besitzer) { return !ctx.zusatz.koopAktiv || besitzer == ctx.zusatz.eigenerPlatz; };
-    if (art == KillstreakArt::SpielerSentry) {
-        for (const SpielerSentry& s : w.sentries) {
-            if (eigen(s.besitzer)) return true;
+bool ksTurretHudActive(KillstreakKind kind, const HudContext& ctx) {
+    const KsTurretWorld& w = ctx.s.fieldKs.turret;
+    const auto own = [&](std::int8_t owner) { return !ctx.extras.coopActive || owner == ctx.extras.ownSlot; };
+    if (kind == KillstreakKind::PlayerSentry) {
+        for (const PlayerSentry& s : w.sentries) {
+            if (own(s.owner)) return true;
         }
     }
-    if (art == KillstreakArt::JaegerDrohnen) {
-        for (const JaegerDrohne& d : w.drohnen) {
-            if (eigen(d.besitzer)) return true;
+    if (kind == KillstreakKind::HunterDrones) {
+        for (const HunterDrone& d : w.drones) {
+            if (own(d.owner)) return true;
         }
     }
     return false;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Ton: synthetische Klänge (44,1 kHz) und Ereignis-Zuordnung
+// Audio: synthetic sounds (44.1 kHz) and event mapping
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr double KS_PI = 3.14159265358979323846;
 
 } // namespace
 
-bool erzeugeTrackKlangKsGeschuetz(Klang klang, TonPcm& aus) {
-    constexpr double RATE = static_cast<double>(TON_EXTRA_RATE);
-    aus.kanaele = 1;
-    LcgRauschen rausch(0x5E7A1C3Du);
-    auto puffer = [&](double dauer) {
-        aus.daten.assign(static_cast<std::size_t>(dauer * RATE), 0.0f);
-        return static_cast<int>(aus.daten.size());
+bool generateTrackSoundKsTurret(SoundId sound, SoundPcm& out) {
+    constexpr double RATE = static_cast<double>(AUDIO_EXTRA_RATE);
+    out.channels = 1;
+    LcgNoise noise(0x5E7A1C3Du);
+    auto alloc = [&](double duration) {
+        out.data.assign(static_cast<std::size_t>(duration * RATE), 0.0f);
+        return static_cast<int>(out.data.size());
     };
-    switch (klang) {
-    case Klang::SpielerSentryAufbau: {
-        // Aufklappen: zwei Servo-Surren (steigend) + drei metallische Einrast-Klacks + kurzer Bereit-Piepser.
-        constexpr double DAUER = 1.25;
-        const int n = puffer(DAUER);
-        double ph = 0.0, tp = 0.0;
+    switch (sound) {
+    case SoundId::PlayerSentryDeploy: {
+        // Unfolding: two servo whirs (rising) + three metallic locking clacks + short ready beep.
+        constexpr double DURATION = 1.25;
+        const int n = alloc(DURATION);
+        double ph = 0.0, lp = 0.0;
         for (int i = 0; i < n; ++i) {
             const double t = static_cast<double>(i) / RATE;
             const double servoF = (t < 0.55) ? 180.0 + 260.0 * t / 0.55 : 240.0 + 180.0 * (t - 0.55) / 0.5;
             ph += 2.0 * KS_PI * servoF / RATE;
             const double servo = (t < 1.05 ? 0.32 : 0.0) * (std::sin(ph) + 0.4 * std::sin(3.0 * ph)) *
                                  (0.7 + 0.3 * std::sin(2.0 * KS_PI * 31.0 * t));
-            const double r = rausch.naechstes();
-            tp += 0.35 * (r - tp);
-            double klack = 0.0;
+            const double r = noise.next();
+            lp += 0.35 * (r - lp);
+            double clack = 0.0;
             for (double k : {0.18, 0.52, 0.98}) {
                 if (t >= k && t < k + 0.06) {
                     const double tk = t - k;
-                    klack += std::exp(-tk * 90.0) * (0.8 * tp + 0.6 * std::sin(2.0 * KS_PI * 1850.0 * tk));
+                    clack += std::exp(-tk * 90.0) * (0.8 * lp + 0.6 * std::sin(2.0 * KS_PI * 1850.0 * tk));
                 }
             }
-            const double piep = (t > 1.08 && t < 1.2) ? 0.35 * std::sin(2.0 * KS_PI * 1480.0 * t) : 0.0;
-            aus.daten[static_cast<std::size_t>(i)] =
-                static_cast<float>(std::tanh(servo + klack + piep) * einAus(t, DAUER, 0.01, 0.05));
+            const double beep = (t > 1.08 && t < 1.2) ? 0.35 * std::sin(2.0 * KS_PI * 1480.0 * t) : 0.0;
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(servo + clack + beep) * fadeInOut(t, DURATION, 0.01, 0.05));
         }
-        normalisiere(aus.daten, 0.85f);
+        normalizePcm(out.data, 0.85f);
         return true;
     }
-    case Klang::SpielerSentrySchuss: {
-        // Kurzer, trockener Gewehrschuss (heller als das Techniker-Geschütz): Knall + Mechanik-Klack.
-        constexpr double DAUER = 0.22;
-        const int n = puffer(DAUER);
-        double tp = 0.0, tp2 = 0.0;
+    case SoundId::PlayerSentryShot: {
+        // Short, dry rifle shot (brighter than the Engineer turret): crack + mechanism clack.
+        constexpr double DURATION = 0.22;
+        const int n = alloc(DURATION);
+        double lp = 0.0, lp2 = 0.0;
         for (int i = 0; i < n; ++i) {
             const double t = static_cast<double>(i) / RATE;
-            const double r = rausch.naechstes();
-            tp += 0.55 * (r - tp);
-            tp2 += 0.08 * (r - tp2);
-            const double knall = std::exp(-t * 55.0) * (0.9 * tp + 1.4 * tp2) + 0.5 * std::exp(-t * 30.0) *
+            const double r = noise.next();
+            lp += 0.55 * (r - lp);
+            lp2 += 0.08 * (r - lp2);
+            const double crack = std::exp(-t * 55.0) * (0.9 * lp + 1.4 * lp2) + 0.5 * std::exp(-t * 30.0) *
                                                                                     std::sin(2.0 * KS_PI * 95.0 * t);
             const double mech = (t > 0.035 && t < 0.07) ? 0.25 * std::exp(-(t - 0.035) * 120.0) *
                                                               std::sin(2.0 * KS_PI * 2300.0 * t)
                                                         : 0.0;
-            aus.daten[static_cast<std::size_t>(i)] = static_cast<float>(std::tanh(1.6 * (knall + mech)) *
-                                                                        einAus(t, DAUER, 0.0005, 0.06));
+            out.data[static_cast<std::size_t>(i)] = static_cast<float>(std::tanh(1.6 * (crack + mech)) *
+                                                                       fadeInOut(t, DURATION, 0.0005, 0.06));
         }
-        normalisiere(aus.daten, 0.92f);
+        normalizePcm(out.data, 0.92f);
         return true;
     }
-    case Klang::SpielerSentryKaputt: {
-        // Funkensprühen + abfallendes Servo-Jaulen + metallisches Scheppern.
-        constexpr double DAUER = 1.1;
-        const int n = puffer(DAUER);
+    case SoundId::PlayerSentryBreak: {
+        // Sparking + falling servo whine + metallic clatter.
+        constexpr double DURATION = 1.1;
+        const int n = alloc(DURATION);
         double ph = 0.0;
         for (int i = 0; i < n; ++i) {
             const double t = static_cast<double>(i) / RATE;
             const double f = 520.0 * std::exp(-t * 2.6) + 60.0;
             ph += 2.0 * KS_PI * f / RATE;
-            const double jaul = 0.45 * std::sin(ph) * std::exp(-t * 1.8);
-            const double r = rausch.naechstes();
-            const double funken = (std::fmod(t * 23.0, 1.0) < 0.35 ? 0.5 : 0.08) * r * std::exp(-t * 2.2);
-            const double schepper = 0.6 * std::exp(-t * 14.0) *
-                                    (std::sin(2.0 * KS_PI * 410.0 * t) + 0.7 * std::sin(2.0 * KS_PI * 1170.0 * t));
-            aus.daten[static_cast<std::size_t>(i)] =
-                static_cast<float>(std::tanh(jaul + funken + schepper) * einAus(t, DAUER, 0.002, 0.2));
+            const double whine = 0.45 * std::sin(ph) * std::exp(-t * 1.8);
+            const double r = noise.next();
+            const double sparks = (std::fmod(t * 23.0, 1.0) < 0.35 ? 0.5 : 0.08) * r * std::exp(-t * 2.2);
+            const double clatter = 0.6 * std::exp(-t * 14.0) *
+                                   (std::sin(2.0 * KS_PI * 410.0 * t) + 0.7 * std::sin(2.0 * KS_PI * 1170.0 * t));
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(whine + sparks + clatter) * fadeInOut(t, DURATION, 0.002, 0.2));
         }
-        normalisiere(aus.daten, 0.88f);
+        normalizePcm(out.data, 0.88f);
         return true;
     }
-    case Klang::JaegerDrohneStart: {
-        // Rotoren drehen hoch: steigendes Summen mit Luftrauschen.
-        constexpr double DAUER = 0.6;
-        const int n = puffer(DAUER);
-        double ph = 0.0, tp = 0.0;
+    case SoundId::HunterDroneLaunch: {
+        // Rotors spin up: rising hum with air rush.
+        constexpr double DURATION = 0.6;
+        const int n = alloc(DURATION);
+        double ph = 0.0, lp = 0.0;
         for (int i = 0; i < n; ++i) {
             const double t = static_cast<double>(i) / RATE;
             const double f = 110.0 + 210.0 * (1.0 - std::exp(-t * 6.0));
             ph += 2.0 * KS_PI * f / RATE;
-            const double saege = 2.0 * (ph / (2.0 * KS_PI) - std::floor(ph / (2.0 * KS_PI) + 0.5));
-            const double r = rausch.naechstes();
-            tp += 0.12 * (r - tp);
-            aus.daten[static_cast<std::size_t>(i)] = static_cast<float>(
-                (0.55 * saege + 0.25 * std::sin(2.0 * ph) + 0.5 * tp) * std::min(t / 0.08, 1.0) * einAus(t, DAUER, 0.0, 0.2));
+            const double saw = 2.0 * (ph / (2.0 * KS_PI) - std::floor(ph / (2.0 * KS_PI) + 0.5));
+            const double r = noise.next();
+            lp += 0.12 * (r - lp);
+            out.data[static_cast<std::size_t>(i)] = static_cast<float>(
+                (0.55 * saw + 0.25 * std::sin(2.0 * ph) + 0.5 * lp) * std::min(t / 0.08, 1.0) * fadeInOut(t, DURATION, 0.0, 0.2));
         }
-        normalisiere(aus.daten, 0.75f);
+        normalizePcm(out.data, 0.75f);
         return true;
     }
-    case Klang::JaegerDrohneSurren: {
-        // Propeller-Summen (0,55 s, nahtlos genug, um es alle 0,5 s neu zu starten).
-        constexpr double DAUER = 0.55;
-        const int n = puffer(DAUER);
-        double ph = 0.0, tp = 0.0;
+    case SoundId::HunterDroneWhir: {
+        // Propeller hum (0.55 s, seamless enough to restart every 0.5 s).
+        constexpr double DURATION = 0.55;
+        const int n = alloc(DURATION);
+        double ph = 0.0, lp = 0.0;
         for (int i = 0; i < n; ++i) {
             const double t = static_cast<double>(i) / RATE;
             const double f = 318.0 + 6.0 * std::sin(2.0 * KS_PI * 7.0 * t);
             ph += 2.0 * KS_PI * f / RATE;
-            const double saege = 2.0 * (ph / (2.0 * KS_PI) - std::floor(ph / (2.0 * KS_PI) + 0.5));
-            const double r = rausch.naechstes();
-            tp += 0.1 * (r - tp);
-            const double schlag = 0.75 + 0.25 * std::sin(2.0 * KS_PI * 4.0 * 318.0 / 50.0 * t);
-            aus.daten[static_cast<std::size_t>(i)] = static_cast<float>(
-                (0.5 * saege + 0.2 * std::sin(2.0 * ph) + 0.3 * tp) * schlag * einAus(t, DAUER, 0.05, 0.08));
+            const double saw = 2.0 * (ph / (2.0 * KS_PI) - std::floor(ph / (2.0 * KS_PI) + 0.5));
+            const double r = noise.next();
+            lp += 0.1 * (r - lp);
+            const double beat = 0.75 + 0.25 * std::sin(2.0 * KS_PI * 4.0 * 318.0 / 50.0 * t);
+            out.data[static_cast<std::size_t>(i)] = static_cast<float>(
+                (0.5 * saw + 0.2 * std::sin(2.0 * ph) + 0.3 * lp) * beat * fadeInOut(t, DURATION, 0.05, 0.08));
         }
-        normalisiere(aus.daten, 0.6f);
+        normalizePcm(out.data, 0.6f);
         return true;
     }
-    case Klang::JaegerDrohneExplosion: {
-        // Heller, harter Knall (die große Explosion spielt zusätzlich Klang::Explosion).
-        constexpr double DAUER = 0.7;
-        const int n = puffer(DAUER);
-        double tp = 0.0;
+    case SoundId::HunterDroneExplosion: {
+        // Bright, sharp blast (the large explosion also plays SoundId::Explosion).
+        constexpr double DURATION = 0.7;
+        const int n = alloc(DURATION);
+        double lp = 0.0;
         for (int i = 0; i < n; ++i) {
             const double t = static_cast<double>(i) / RATE;
-            const double r = rausch.naechstes();
-            tp += 0.3 * (r - tp);
-            const double knall = std::exp(-t * 18.0) * (0.9 * tp + 0.5 * r) +
+            const double r = noise.next();
+            lp += 0.3 * (r - lp);
+            const double blast = std::exp(-t * 18.0) * (0.9 * lp + 0.5 * r) +
                                  0.7 * std::exp(-t * 9.0) * std::sin(2.0 * KS_PI * (70.0 - 30.0 * t) * t);
-            aus.daten[static_cast<std::size_t>(i)] =
-                static_cast<float>(std::tanh(1.8 * knall) * einAus(t, DAUER, 0.0005, 0.25));
+            out.data[static_cast<std::size_t>(i)] =
+                static_cast<float>(std::tanh(1.8 * blast) * fadeInOut(t, DURATION, 0.0005, 0.25));
         }
-        normalisiere(aus.daten, 0.95f);
+        normalizePcm(out.data, 0.95f);
         return true;
     }
     default:
@@ -677,38 +677,38 @@ bool erzeugeTrackKlangKsGeschuetz(Klang klang, TonPcm& aus) {
     }
 }
 
-bool spieleTrackEreignisKsGeschuetz(const Ereignis& e, const TonEreignisKontext& ctx) {
-    switch (e.art) {
-    case EreignisArt::SpielerSentryAufbau:
-        ctx.ton.spiele(Klang::SpielerSentryAufbau, &e.ort, 1.0f, ctx.tonhoehe(0.03f), 0.0f, ctx.verdeckt(e.ort));
+bool playTrackEventKsTurret(const Event& e, const SoundEventContext& ctx) {
+    switch (e.kind) {
+    case EventKind::PlayerSentryDeploy:
+        ctx.audio.play(SoundId::PlayerSentryDeploy, &e.pos, 1.0f, ctx.pitch(0.03f), 0.0f, ctx.occluded(e.pos));
         return true;
-    case EreignisArt::SpielerSentrySchuss:
-        ctx.ton.spiele(Klang::SpielerSentrySchuss, &e.ort, 0.95f, ctx.tonhoehe(0.05f), e.verzoegerung,
-                       ctx.verdeckt(e.ort));
+    case EventKind::PlayerSentryShot:
+        ctx.audio.play(SoundId::PlayerSentryShot, &e.pos, 0.95f, ctx.pitch(0.05f), e.delay,
+                       ctx.occluded(e.pos));
         return true;
-    case EreignisArt::SpielerSentryKaputt:
-        // wert 1 = zerstört (laut), 2 = leer/abgelaufen (leiser, tiefer: fährt herunter)
-        ctx.ton.spiele(Klang::SpielerSentryKaputt, &e.ort, e.wert == 1 ? 1.0f : 0.6f, e.wert == 1 ? 1.0f : 0.7f, 0.0f,
-                       ctx.verdeckt(e.ort));
+    case EventKind::PlayerSentryDestroyed:
+        // value 1 = destroyed (loud), 2 = empty/expired (quieter, lower: powers down)
+        ctx.audio.play(SoundId::PlayerSentryBreak, &e.pos, e.value == 1 ? 1.0f : 0.6f, e.value == 1 ? 1.0f : 0.7f, 0.0f,
+                       ctx.occluded(e.pos));
         return true;
-    case EreignisArt::SpielerSentryZiel:
-        // nur der Besitzer bekommt es: kurzer Erfassungs-Piepser
-        ctx.ton.spiele(Klang::Umschalten, nullptr, 0.35f, 1.75f);
+    case EventKind::PlayerSentryLock:
+        // only the owner hears it: short lock-on beep
+        ctx.audio.play(SoundId::ToggleMode, nullptr, 0.35f, 1.75f);
         return true;
-    case EreignisArt::JaegerDrohneStart:
-        ctx.ton.spiele(Klang::JaegerDrohneStart, &e.ort, 0.9f, ctx.tonhoehe(0.06f), 0.0f, ctx.verdeckt(e.ort));
+    case EventKind::HunterDroneLaunch:
+        ctx.audio.play(SoundId::HunterDroneLaunch, &e.pos, 0.9f, ctx.pitch(0.06f), 0.0f, ctx.occluded(e.pos));
         return true;
-    case EreignisArt::JaegerDrohneZiel:
-        // staerke 0 = Propeller-Summen (alle hören es räumlich), 1 = Ziel erfasst (nur der Besitzer, Piepser)
-        if (e.staerke >= 0.99f) {
-            ctx.ton.spiele(Klang::Umschalten, nullptr, 0.4f, 2.1f);
+    case EventKind::HunterDroneLock:
+        // intensity 0 = propeller hum (everyone hears it spatially), 1 = target locked (owner only, beep)
+        if (e.strength >= 0.99f) {
+            ctx.audio.play(SoundId::ToggleMode, nullptr, 0.4f, 2.1f);
         } else {
-            ctx.ton.spiele(Klang::JaegerDrohneSurren, &e.ort, 0.8f, 0.97f + 0.06f * static_cast<float>((e.wert & 3)) / 3.0f,
-                           0.0f, ctx.verdeckt(e.ort));
+            ctx.audio.play(SoundId::HunterDroneWhir, &e.pos, 0.8f, 0.97f + 0.06f * static_cast<float>((e.value & 3)) / 3.0f,
+                           0.0f, ctx.occluded(e.pos));
         }
         return true;
-    case EreignisArt::JaegerDrohneExplosion:
-        ctx.ton.spiele(Klang::JaegerDrohneExplosion, &e.ort, 1.0f, ctx.tonhoehe(0.06f), 0.0f, ctx.verdeckt(e.ort));
+    case EventKind::HunterDroneExplosion:
+        ctx.audio.play(SoundId::HunterDroneExplosion, &e.pos, 1.0f, ctx.pitch(0.06f), 0.0f, ctx.occluded(e.pos));
         return true;
     default:
         return false;

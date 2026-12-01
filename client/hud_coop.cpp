@@ -1,5 +1,5 @@
-// Koop-HUD & Scoreboard: 3D-Mitspieler-Markierungen, Team-Karten oben links (voll & kompakt),
-// Aufheben-/Am-Boden-/Zuschauer-Hinweise und die Tab-Übersicht (Scoreboard).
+// Co-op HUD & Scoreboard: 3D teammate markers, team cards top-left (full & compact),
+// revive/downed/spectator prompts, and the Tab overview (scoreboard).
 #include "client/hud_internal.h"
 
 #include "client/profile_graphics.h"
@@ -13,568 +13,568 @@
 #include <string>
 #include <vector>
 
-namespace milly::hud_intern {
+namespace milly::hud_internal {
 
 namespace {
 
-// 1. 3D-projizierte Marken über Mitspielern
-void zeichneMitspielerMarken(const HudFrame& f) {
-    const float seitenverh = static_cast<float>(f.breite) / std::max(static_cast<float>(f.hoehe), 1.0f);
-    for (const MitspielerZustand& mp : f.z.mitspieler) {
-        if (!mp.aktiv || mp.ausgeblutet || mp.tot) continue;
-        if (f.zuschauerZiel && f.zusatz.zuschauerFirstPerson && mp.platz == f.zuschauerZiel->platz) continue;
-        const Vec3 kopfOrt = mp.ort + Vec3{0.0f, mp.amBodenLiegt ? 1.25f : 2.08f, 0.0f};
+// 1. 3D-projected markers above teammates
+void drawTeammateMarkers(const HudFrame& f) {
+    const float aspect = static_cast<float>(f.width) / std::max(static_cast<float>(f.height), 1.0f);
+    for (const TeammateState& tm : f.s.teammates) {
+        if (!tm.active || tm.bledOut || tm.dead) continue;
+        if (f.spectatorTarget && f.extras.spectatorFirstPerson && tm.slot == f.spectatorTarget->slot) continue;
+        const Vec3 headPos = tm.pos + Vec3{0.0f, tm.downed ? 1.25f : 2.08f, 0.0f};
         float px = 0.0f, py = 0.0f;
-        if (!projiziere(f.kamera, seitenverh, kopfOrt, &px, &py)) continue;
-        const float sx = px * static_cast<float>(f.breite);
-        const float sy = py * static_cast<float>(f.hoehe);
-        if (sx < -120.0f || sx > f.breite + 120.0f || sy < -60.0f || sy > f.hoehe + 60.0f) continue;
+        if (!projectPoint(f.camera, aspect, headPos, &px, &py)) continue;
+        const float sx = px * static_cast<float>(f.width);
+        const float sy = py * static_cast<float>(f.height);
+        if (sx < -120.0f || sx > f.width + 120.0f || sy < -60.0f || sy > f.height + 60.0f) continue;
 
-        const float entf = laenge(mp.ort - f.z.spieler.ort);
-        if (mp.amBodenLiegt) {
-            const float puls = 0.70f + 0.30f * std::sin(static_cast<float>(f.spielzeit) * 10.0f);
-            const std::string titel = Tw("[E] REVIVE  ") + mp.name + "  (" +
-                                      std::to_string(static_cast<int>(std::ceil(std::max(mp.ausblutRest, 0.0f)))) + "s, " +
-                                      std::to_string(static_cast<int>(std::lround(entf))) + "m)";
-            const float tw = f.anzeige.textBreite(titel, f.klein);
+        const float dist = length(tm.pos - f.s.player.pos);
+        if (tm.downed) {
+            const float pulse = 0.70f + 0.30f * std::sin(static_cast<float>(f.gameTime) * 10.0f);
+            const std::string title = Tw("[E] REVIVE  ") + tm.name + "  (" +
+                                      std::to_string(static_cast<int>(std::ceil(std::max(tm.bleedoutRemaining, 0.0f)))) + "s, " +
+                                      std::to_string(static_cast<int>(std::lround(dist))) + "m)";
+            const float tw = f.hud.textWidth(title, f.smallFont);
             DrawRectangleRec(
-                Rectangle{sx - 0.5f * tw - 8.0f * f.m, sy - f.klein - 6.0f * f.m, tw + 16.0f * f.m, f.klein + 12.0f * f.m},
-                mitDeckkraft(Color{150, 28, 20, 225}, puls));
-            f.anzeige.text(titel, sx - 0.5f * tw, sy - f.klein, f.klein, mitDeckkraft(f.gelb, puls));
-            if (mp.aufhebeFortschritt > 0.01f) {
+                Rectangle{sx - 0.5f * tw - 8.0f * f.m, sy - f.smallFont - 6.0f * f.m, tw + 16.0f * f.m, f.smallFont + 12.0f * f.m},
+                withAlpha(Color{150, 28, 20, 225}, pulse));
+            f.hud.text(title, sx - 0.5f * tw, sy - f.smallFont, f.smallFont, withAlpha(f.yellow, pulse));
+            if (tm.reviveProgress > 0.01f) {
                 const float bw = 120.0f * f.m, bh = 7.0f * f.m;
-                DrawRectangleRec(Rectangle{sx - 0.5f * bw, sy + 6.0f * f.m, bw, bh}, SCHATTEN);
-                DrawRectangleRec(Rectangle{sx - 0.5f * bw, sy + 6.0f * f.m, bw * mp.aufhebeFortschritt, bh},
+                DrawRectangleRec(Rectangle{sx - 0.5f * bw, sy + 6.0f * f.m, bw, bh}, SHADOW_COL);
+                DrawRectangleRec(Rectangle{sx - 0.5f * bw, sy + 6.0f * f.m, bw * tm.reviveProgress, bh},
                                  Color{80, 215, 255, 255});
             }
         } else {
-            const float g = f.klein * 0.88f;
-            const float tw = f.anzeige.textBreite(mp.name, g);
+            const float g = f.smallFont * 0.88f;
+            const float tw = f.hud.textWidth(tm.name, g);
             const float bw = 56.0f * f.m, bh = 4.5f * f.m;
-            const float hpAnt = std::clamp(mp.gesundheit / std::max(mp.gesundheitMax, 1.0f), 0.0f, 1.0f);
+            const float hpRatio = std::clamp(tm.health / std::max(tm.healthMax, 1.0f), 0.0f, 1.0f);
             const float hpY = sy - 5.0f * f.m;
             DrawRectangleRec(Rectangle{sx - 0.5f * bw - 1.0f, hpY - 1.0f, bw + 2.0f, bh + 2.0f}, Color{0, 0, 0, 150});
-            DrawRectangleRec(Rectangle{sx - 0.5f * bw, hpY, bw * hpAnt, bh}, Color{110, 235, 130, 235});
-            float oberkanteY = hpY;
-            if (mp.panzerungMax > 0.0f) {
-                const int platten = std::clamp(static_cast<int>(std::lround(mp.panzerungMax / f.punkteProPlatte)), 1, 5);
-                const float proPlatte = mp.panzerungMax / static_cast<float>(platten);
+            DrawRectangleRec(Rectangle{sx - 0.5f * bw, hpY, bw * hpRatio, bh}, Color{110, 235, 130, 235});
+            float topY = hpY;
+            if (tm.armorMax > 0.0f) {
+                const int plates = std::clamp(static_cast<int>(std::lround(tm.armorMax / f.pointsPerPlate)), 1, 5);
+                const float perPlate = tm.armorMax / static_cast<float>(plates);
                 const float gap = 2.5f * f.m;
                 const float ph = 3.2f * f.m;
-                const float pb = (bw - gap * static_cast<float>(platten - 1)) / static_cast<float>(platten);
+                const float pw = (bw - gap * static_cast<float>(plates - 1)) / static_cast<float>(plates);
                 const float py = hpY - ph - 3.0f * f.m;
-                for (int i = 0; i < platten; ++i) {
-                    const float ppx = sx - 0.5f * bw + static_cast<float>(i) * (pb + gap);
-                    const float voll = std::clamp((mp.panzerung - proPlatte * static_cast<float>(i)) / proPlatte, 0.0f, 1.0f);
-                    DrawRectangleRec(Rectangle{ppx - 0.8f, py - 0.8f, pb + 1.6f, ph + 1.6f}, Color{0, 0, 0, 145});
-                    if (voll > 0.005f) {
-                        DrawRectangleRec(Rectangle{ppx, py, pb * voll, ph}, mitDeckkraft(PANZERFARBE, 0.92f));
+                for (int i = 0; i < plates; ++i) {
+                    const float ppx = sx - 0.5f * bw + static_cast<float>(i) * (pw + gap);
+                    const float full = std::clamp((tm.armor - perPlate * static_cast<float>(i)) / perPlate, 0.0f, 1.0f);
+                    DrawRectangleRec(Rectangle{ppx - 0.8f, py - 0.8f, pw + 1.6f, ph + 1.6f}, Color{0, 0, 0, 145});
+                    if (full > 0.005f) {
+                        DrawRectangleRec(Rectangle{ppx, py, pw * full, ph}, withAlpha(ARMOR_COL, 0.92f));
                     }
                 }
-                oberkanteY = py;
+                topY = py;
             }
-            f.anzeige.text(mp.name, sx - 0.5f * tw, oberkanteY - g - 4.0f * f.m, g, Color{125, 220, 255, 235});
+            f.hud.text(tm.name, sx - 0.5f * tw, topY - g - 4.0f * f.m, g, Color{125, 220, 255, 235});
         }
     }
 }
 
-void zeichneTeamKartenVoll(const HudFrame& f, const std::vector<const MitspielerZustand*>& aktivListe) {
-    float ty = f.rand;
-    const float boxB = 256.0f * f.m, boxH = 54.0f * f.m;
-    for (const MitspielerZustand* mpPtr : aktivListe) {
-        const MitspielerZustand& mp = *mpPtr;
-        const bool zusch = mp.ausgeblutet || mp.tot;
-        const bool beobachtet = f.zuschauerZiel && mp.platz == f.zuschauerZiel->platz;
-        const Color hinter = mp.amBodenLiegt ? Color{95, 22, 18, 188} : Color{12, 18, 26, 178};
-        const Color akzentLeiste = mp.amBodenLiegt ? Color{255, 110, 70, 240}
-                                                   : (zusch ? Color{140, 148, 160, 150}
-                                                            : (beobachtet ? Color{255, 200, 105, 240} : Color{110, 200, 255, 220}));
-        DrawRectangleRec(Rectangle{f.rand, ty, boxB, boxH}, hinter);
-        DrawRectangleRec(Rectangle{f.rand, ty, std::max(2.5f, 3.0f * f.m), boxH}, akzentLeiste);
-        DrawRectangleLinesEx(Rectangle{f.rand, ty, boxB, boxH}, beobachtet ? 1.5f : 1.0f,
-                             beobachtet ? Color{255, 200, 105, 185} : Color{255, 255, 255, 26});
+void drawTeamCardsFull(const HudFrame& f, const std::vector<const TeammateState*>& activeList) {
+    float ty = f.margin;
+    const float boxW = 256.0f * f.m, boxH = 54.0f * f.m;
+    for (const TeammateState* tmPtr : activeList) {
+        const TeammateState& tm = *tmPtr;
+        const bool spec = tm.bledOut || tm.dead;
+        const bool watched = f.spectatorTarget && tm.slot == f.spectatorTarget->slot;
+        const Color bg = tm.downed ? Color{95, 22, 18, 188} : Color{12, 18, 26, 178};
+        const Color accentBar = tm.downed ? Color{255, 110, 70, 240}
+                                          : (spec ? Color{140, 148, 160, 150}
+                                                  : (watched ? Color{255, 200, 105, 240} : Color{110, 200, 255, 220}));
+        DrawRectangleRec(Rectangle{f.margin, ty, boxW, boxH}, bg);
+        DrawRectangleRec(Rectangle{f.margin, ty, std::max(2.5f, 3.0f * f.m), boxH}, accentBar);
+        DrawRectangleLinesEx(Rectangle{f.margin, ty, boxW, boxH}, watched ? 1.5f : 1.0f,
+                             watched ? Color{255, 200, 105, 185} : Color{255, 255, 255, 26});
 
-        const float textX = f.rand + 10.0f * f.m;
-        const float nameG = f.klein * 0.84f;
-        const std::string zeile = mp.name + "  (" + std::to_string(mp.kills) + " K)";
-        f.anzeige.text(zeile, textX, ty + 5.0f * f.m, nameG, Color{168, 228, 255, 255});
+        const float textX = f.margin + 10.0f * f.m;
+        const float nameG = f.smallFont * 0.84f;
+        const std::string line = tm.name + "  (" + std::to_string(tm.kills) + " K)";
+        f.hud.text(line, textX, ty + 5.0f * f.m, nameG, Color{168, 228, 255, 255});
 
-        if (!mp.amBodenLiegt && !zusch) {
-            float rx = f.rand + boxB - 8.0f * f.m;
-            if (mp.panzerungMax > 0.0f) {
-                const float eg = f.klein * 0.72f;
+        if (!tm.downed && !spec) {
+            float rx = f.margin + boxW - 8.0f * f.m;
+            if (tm.armorMax > 0.0f) {
+                const float eg = f.smallFont * 0.72f;
                 const float eh = std::round(13.5f * f.m);
-                const std::string ersStr = std::to_string(std::max(mp.ersatzPlatten, 0));
-                const Color ersFarbe = mp.ersatzPlatten > 0 ? PANZERFARBE : mitDeckkraft(WEISS, 0.36f);
-                rx -= f.anzeige.textBreite(ersStr, eg);
-                f.anzeige.text(ersStr, rx, ty + 6.5f * f.m, eg, ersFarbe);
-                rx -= f.sym.breite("plate", eh) + 3.0f * f.m;
-                f.sym.zeichneMitSchatten("plate", rx, ty + 5.5f * f.m, eh, ersFarbe);
+                const std::string spareStr = std::to_string(std::max(tm.sparePlates, 0));
+                const Color spareColor = tm.sparePlates > 0 ? ARMOR_COL : withAlpha(WHITE_COL, 0.36f);
+                rx -= f.hud.textWidth(spareStr, eg);
+                f.hud.text(spareStr, rx, ty + 6.5f * f.m, eg, spareColor);
+                rx -= f.ico.width("plate", eh) + 3.0f * f.m;
+                f.ico.drawWithShadow("plate", rx, ty + 5.5f * f.m, eh, spareColor);
                 rx -= 8.0f * f.m;
             }
-            if (mp.aufhebSchutzRest > 0.01f) {
+            if (tm.reviveShieldRemaining > 0.01f) {
                 const float shS = std::round(14.0f * f.m);
-                f.sym.zeichneMitSchatten("plate", rx - shS, ty + 5.0f * f.m, shS, Color{160, 240, 255, 255});
+                f.ico.drawWithShadow("plate", rx - shS, ty + 5.0f * f.m, shS, Color{160, 240, 255, 255});
             }
         }
 
-        if (mp.amBodenLiegt) {
-            const std::string st = Tw("DOWNED! ") + std::to_string(static_cast<int>(std::ceil(mp.ausblutRest))) + "s";
-            f.anzeige.text(st, textX, ty + 28.0f * f.m, f.klein * 0.80f, Color{255, 195, 75, 255});
-        } else if (zusch) {
-            f.anzeige.text(Tw("Spectating (next wave)"), textX, ty + 28.0f * f.m, f.klein * 0.76f, Color{210, 165, 165, 220});
+        if (tm.downed) {
+            const std::string st = Tw("DOWNED! ") + std::to_string(static_cast<int>(std::ceil(tm.bleedoutRemaining))) + "s";
+            f.hud.text(st, textX, ty + 28.0f * f.m, f.smallFont * 0.80f, Color{255, 195, 75, 255});
+        } else if (spec) {
+            f.hud.text(Tw("Spectating (next wave)"), textX, ty + 28.0f * f.m, f.smallFont * 0.76f, Color{210, 165, 165, 220});
         } else {
-            const float bw = boxB - 18.0f * f.m;
-            if (mp.panzerungMax > 0.0f) {
-                const int platten = std::clamp(static_cast<int>(std::lround(mp.panzerungMax / f.punkteProPlatte)), 1, 5);
-                const float proPlatte = mp.panzerungMax / static_cast<float>(platten);
+            const float bw = boxW - 18.0f * f.m;
+            if (tm.armorMax > 0.0f) {
+                const int plates = std::clamp(static_cast<int>(std::lround(tm.armorMax / f.pointsPerPlate)), 1, 5);
+                const float perPlate = tm.armorMax / static_cast<float>(plates);
                 const float gap = 4.0f * f.m;
                 const float ph = 7.0f * f.m;
-                const float pb = (bw - gap * static_cast<float>(platten - 1)) / static_cast<float>(platten);
+                const float pw = (bw - gap * static_cast<float>(plates - 1)) / static_cast<float>(plates);
                 const float py = ty + 27.5f * f.m;
-                for (int i = 0; i < platten; ++i) {
-                    const float px = textX + static_cast<float>(i) * (pb + gap);
-                    const float voll = std::clamp((mp.panzerung - proPlatte * static_cast<float>(i)) / proPlatte, 0.0f, 1.0f);
-                    DrawRectangleRec(Rectangle{px, py, pb, ph}, Color{5, 9, 14, 190});
-                    if (voll > 0.005f) {
-                        DrawRectangleRec(Rectangle{px, py, pb * voll, ph}, PANZERFARBE);
-                        DrawRectangleRec(Rectangle{px, py, pb * voll, std::max(1.0f, 1.5f * f.m)},
+                for (int i = 0; i < plates; ++i) {
+                    const float px = textX + static_cast<float>(i) * (pw + gap);
+                    const float full = std::clamp((tm.armor - perPlate * static_cast<float>(i)) / perPlate, 0.0f, 1.0f);
+                    DrawRectangleRec(Rectangle{px, py, pw, ph}, Color{5, 9, 14, 190});
+                    if (full > 0.005f) {
+                        DrawRectangleRec(Rectangle{px, py, pw * full, ph}, ARMOR_COL);
+                        DrawRectangleRec(Rectangle{px, py, pw * full, std::max(1.0f, 1.5f * f.m)},
                                          Color{198, 236, 255, 155});
                     }
-                    DrawRectangleLinesEx(Rectangle{px, py, pb, ph}, 1.0f,
-                                         voll > 0.005f ? Color{150, 220, 255, 140} : Color{110, 200, 255, 58});
+                    DrawRectangleLinesEx(Rectangle{px, py, pw, ph}, 1.0f,
+                                         full > 0.005f ? Color{150, 220, 255, 140} : Color{110, 200, 255, 58});
                 }
             }
             const float bh = 6.0f * f.m;
             const float hy = ty + 39.0f * f.m;
-            const float hpAnt = std::clamp(mp.gesundheit / std::max(mp.gesundheitMax, 1.0f), 0.0f, 1.0f);
-            const Color hpFarbe = hpAnt > 0.5f ? Color{110, 235, 130, 240} : (hpAnt > 0.25f ? f.gelb : ROT);
+            const float hpRatio = std::clamp(tm.health / std::max(tm.healthMax, 1.0f), 0.0f, 1.0f);
+            const Color hpColor = hpRatio > 0.5f ? Color{110, 235, 130, 240} : (hpRatio > 0.25f ? f.yellow : RED_COL);
             DrawRectangleRec(Rectangle{textX, hy, bw, bh}, Color{0, 0, 0, 165});
-            DrawRectangleRec(Rectangle{textX, hy, bw * hpAnt, bh}, hpFarbe);
+            DrawRectangleRec(Rectangle{textX, hy, bw * hpRatio, bh}, hpColor);
         }
         ty += boxH + 6.0f * f.m;
     }
-    f.anzeige.belegeObenLinksBis(ty + 6.0f * f.m);
+    f.hud.occupyTopLeftUntil(ty + 6.0f * f.m);
 }
 
-void zeichneTeamKartenKompakt(const HudFrame& f, const std::vector<const MitspielerZustand*>& aktivListe) {
-    // Kompakt-Modus: 4..5 Mitspieler (5..6 Spieler) = 1 Spalte; 6..9 Mitspieler (7..10 Spieler) = 2 Spalten.
-    const int anzMit = static_cast<int>(aktivListe.size());
-    const int spalten = anzMit >= 6 ? 2 : 1;
-    const int zeilenProSpalte = (anzMit + spalten - 1) / spalten;
-    const float boxB = (spalten == 2 ? 202.0f : 244.0f) * f.m;
+void drawTeamCardsCompact(const HudFrame& f, const std::vector<const TeammateState*>& activeList) {
+    // Compact mode: 4..5 teammates (5..6 players) = 1 column; 6..9 teammates (7..10 players) = 2 columns.
+    const int numTeammates = static_cast<int>(activeList.size());
+    const int cols = numTeammates >= 6 ? 2 : 1;
+    const int rowsPerCol = (numTeammates + cols - 1) / cols;
+    const float boxW = (cols == 2 ? 202.0f : 244.0f) * f.m;
     const float boxH = 34.0f * f.m;
-    const float spGap = 6.0f * f.m;
-    const float zGap = 4.0f * f.m;
-    for (int idx = 0; idx < anzMit; ++idx) {
-        const MitspielerZustand& mp = *aktivListe[static_cast<std::size_t>(idx)];
-        const int sp = idx / zeilenProSpalte;
-        const int zl = idx % zeilenProSpalte;
-        const float bx = f.rand + static_cast<float>(sp) * (boxB + spGap);
-        const float by = f.rand + static_cast<float>(zl) * (boxH + zGap);
-        const bool zusch = mp.ausgeblutet || mp.tot;
-        const bool beobachtet = f.zuschauerZiel && mp.platz == f.zuschauerZiel->platz;
-        const Color hinter = mp.amBodenLiegt ? Color{95, 22, 18, 192} : Color{12, 18, 26, 174};
-        const Color akzentLeiste = mp.amBodenLiegt ? Color{255, 110, 70, 245}
-                                                   : (zusch ? Color{140, 148, 160, 150}
-                                                            : (beobachtet ? Color{255, 200, 105, 245} : Color{110, 200, 255, 220}));
-        DrawRectangleRec(Rectangle{bx, by, boxB, boxH}, hinter);
-        DrawRectangleRec(Rectangle{bx, by, std::max(2.0f, 2.5f * f.m), boxH}, akzentLeiste);
-        DrawRectangleLinesEx(Rectangle{bx, by, boxB, boxH}, beobachtet ? 1.5f : 1.0f,
-                             beobachtet ? Color{255, 200, 105, 185} : Color{255, 255, 255, 24});
+    const float colGap = 6.0f * f.m;
+    const float rowGap = 4.0f * f.m;
+    for (int idx = 0; idx < numTeammates; ++idx) {
+        const TeammateState& tm = *activeList[static_cast<std::size_t>(idx)];
+        const int col = idx / rowsPerCol;
+        const int row = idx % rowsPerCol;
+        const float bx = f.margin + static_cast<float>(col) * (boxW + colGap);
+        const float by = f.margin + static_cast<float>(row) * (boxH + rowGap);
+        const bool spec = tm.bledOut || tm.dead;
+        const bool watched = f.spectatorTarget && tm.slot == f.spectatorTarget->slot;
+        const Color bg = tm.downed ? Color{95, 22, 18, 192} : Color{12, 18, 26, 174};
+        const Color accentBar = tm.downed ? Color{255, 110, 70, 245}
+                                          : (spec ? Color{140, 148, 160, 150}
+                                                  : (watched ? Color{255, 200, 105, 245} : Color{110, 200, 255, 220}));
+        DrawRectangleRec(Rectangle{bx, by, boxW, boxH}, bg);
+        DrawRectangleRec(Rectangle{bx, by, std::max(2.0f, 2.5f * f.m), boxH}, accentBar);
+        DrawRectangleLinesEx(Rectangle{bx, by, boxW, boxH}, watched ? 1.5f : 1.0f,
+                             watched ? Color{255, 200, 105, 185} : Color{255, 255, 255, 24});
 
         const float tx = bx + 8.0f * f.m;
-        const float nameG = f.klein * 0.72f;
-        float rx = bx + boxB - 6.0f * f.m;
-        if (mp.amBodenLiegt) {
-            const std::string st = Tw("DOWN ") + std::to_string(static_cast<int>(std::ceil(mp.ausblutRest))) + "s";
-            rx -= f.anzeige.textBreite(st, nameG * 0.92f);
-            f.anzeige.text(st, rx, by + 3.5f * f.m, nameG * 0.92f, Color{255, 195, 75, 255});
+        const float nameG = f.smallFont * 0.72f;
+        float rx = bx + boxW - 6.0f * f.m;
+        if (tm.downed) {
+            const std::string st = Tw("DOWN ") + std::to_string(static_cast<int>(std::ceil(tm.bleedoutRemaining))) + "s";
+            rx -= f.hud.textWidth(st, nameG * 0.92f);
+            f.hud.text(st, rx, by + 3.5f * f.m, nameG * 0.92f, Color{255, 195, 75, 255});
             rx -= 6.0f * f.m;
-        } else if (zusch) {
+        } else if (spec) {
             const std::string st = Tw("SPEC.");
-            rx -= f.anzeige.textBreite(st, nameG * 0.90f);
-            f.anzeige.text(st, rx, by + 3.5f * f.m, nameG * 0.90f, Color{210, 165, 165, 220});
+            rx -= f.hud.textWidth(st, nameG * 0.90f);
+            f.hud.text(st, rx, by + 3.5f * f.m, nameG * 0.90f, Color{210, 165, 165, 220});
             rx -= 6.0f * f.m;
-        } else if (mp.panzerungMax > 0.0f) {
-            const float eg = f.klein * 0.64f;
+        } else if (tm.armorMax > 0.0f) {
+            const float eg = f.smallFont * 0.64f;
             const float eh = std::round(11.0f * f.m);
-            const std::string ersStr = std::to_string(std::max(mp.ersatzPlatten, 0));
-            const Color ersFarbe = mp.ersatzPlatten > 0 ? PANZERFARBE : mitDeckkraft(WEISS, 0.36f);
-            rx -= f.anzeige.textBreite(ersStr, eg);
-            f.anzeige.text(ersStr, rx, by + 4.0f * f.m, eg, ersFarbe);
-            rx -= f.sym.breite("plate", eh) + 2.0f * f.m;
-            f.sym.zeichneMitSchatten("plate", rx, by + 3.5f * f.m, eh, ersFarbe);
+            const std::string spareStr = std::to_string(std::max(tm.sparePlates, 0));
+            const Color spareColor = tm.sparePlates > 0 ? ARMOR_COL : withAlpha(WHITE_COL, 0.36f);
+            rx -= f.hud.textWidth(spareStr, eg);
+            f.hud.text(spareStr, rx, by + 4.0f * f.m, eg, spareColor);
+            rx -= f.ico.width("plate", eh) + 2.0f * f.m;
+            f.ico.drawWithShadow("plate", rx, by + 3.5f * f.m, eh, spareColor);
             rx -= 6.0f * f.m;
         }
-        // Name links sauber kürzen, damit er nie in Status/Platten läuft.
-        std::string kurzName = mp.name;
-        const float maxNameB = std::max(rx - tx - 4.0f * f.m, 24.0f * f.m);
-        const std::string killZusatz = " (" + std::to_string(mp.kills) + ")";
-        if (f.anzeige.textBreite(kurzName + killZusatz, nameG) <= maxNameB) {
-            kurzName += killZusatz;
+        // Truncate name on the left so it never overlaps status/plates.
+        std::string shortName = tm.name;
+        const float maxNameW = std::max(rx - tx - 4.0f * f.m, 24.0f * f.m);
+        const std::string killSuffix = " (" + std::to_string(tm.kills) + ")";
+        if (f.hud.textWidth(shortName + killSuffix, nameG) <= maxNameW) {
+            shortName += killSuffix;
         } else {
-            while (kurzName.size() > 3 && f.anzeige.textBreite(kurzName + "…", nameG) > maxNameB) kurzName.pop_back();
-            if (kurzName != mp.name) kurzName += "…";
+            while (shortName.size() > 3 && f.hud.textWidth(shortName + "…", nameG) > maxNameW) shortName.pop_back();
+            if (shortName != tm.name) shortName += "…";
         }
-        f.anzeige.text(kurzName, tx, by + 3.0f * f.m, nameG, Color{168, 228, 255, 255});
+        f.hud.text(shortName, tx, by + 3.0f * f.m, nameG, Color{168, 228, 255, 255});
 
-        // Schlanke Panzerplatten- & HP-Leisten in der unteren Hälfte.
-        const float bw = boxB - 14.0f * f.m;
-        if (!mp.amBodenLiegt && !zusch) {
-            if (mp.panzerungMax > 0.0f) {
-                const int platten = std::clamp(static_cast<int>(std::lround(mp.panzerungMax / f.punkteProPlatte)), 1, 5);
-                const float proPlatte = mp.panzerungMax / static_cast<float>(platten);
+        // Slim armor plates & HP bars in the lower half.
+        const float bw = boxW - 14.0f * f.m;
+        if (!tm.downed && !spec) {
+            if (tm.armorMax > 0.0f) {
+                const int plates = std::clamp(static_cast<int>(std::lround(tm.armorMax / f.pointsPerPlate)), 1, 5);
+                const float perPlate = tm.armorMax / static_cast<float>(plates);
                 const float gap = 2.5f * f.m;
                 const float ph = 4.0f * f.m;
-                const float pb = (bw - gap * static_cast<float>(platten - 1)) / static_cast<float>(platten);
+                const float pw = (bw - gap * static_cast<float>(plates - 1)) / static_cast<float>(plates);
                 const float py = by + 19.5f * f.m;
-                for (int i = 0; i < platten; ++i) {
-                    const float px = tx + static_cast<float>(i) * (pb + gap);
-                    const float voll = std::clamp((mp.panzerung - proPlatte * static_cast<float>(i)) / proPlatte, 0.0f, 1.0f);
-                    DrawRectangleRec(Rectangle{px, py, pb, ph}, Color{5, 9, 14, 190});
-                    if (voll > 0.005f) DrawRectangleRec(Rectangle{px, py, pb * voll, ph}, PANZERFARBE);
+                for (int i = 0; i < plates; ++i) {
+                    const float px = tx + static_cast<float>(i) * (pw + gap);
+                    const float full = std::clamp((tm.armor - perPlate * static_cast<float>(i)) / perPlate, 0.0f, 1.0f);
+                    DrawRectangleRec(Rectangle{px, py, pw, ph}, Color{5, 9, 14, 190});
+                    if (full > 0.005f) DrawRectangleRec(Rectangle{px, py, pw * full, ph}, ARMOR_COL);
                 }
             }
             const float bh = 4.0f * f.m;
             const float hy = by + 26.0f * f.m;
-            const float hpAnt = std::clamp(mp.gesundheit / std::max(mp.gesundheitMax, 1.0f), 0.0f, 1.0f);
-            const Color hpFarbe = hpAnt > 0.5f ? Color{110, 235, 130, 240} : (hpAnt > 0.25f ? f.gelb : ROT);
+            const float hpRatio = std::clamp(tm.health / std::max(tm.healthMax, 1.0f), 0.0f, 1.0f);
+            const Color hpColor = hpRatio > 0.5f ? Color{110, 235, 130, 240} : (hpRatio > 0.25f ? f.yellow : RED_COL);
             DrawRectangleRec(Rectangle{tx, hy, bw, bh}, Color{0, 0, 0, 165});
-            DrawRectangleRec(Rectangle{tx, hy, bw * hpAnt, bh}, hpFarbe);
-        } else if (mp.amBodenLiegt) {
+            DrawRectangleRec(Rectangle{tx, hy, bw * hpRatio, bh}, hpColor);
+        } else if (tm.downed) {
             const float bh = 5.0f * f.m;
             const float hy = by + 23.0f * f.m;
-            const float ant = std::clamp(mp.ausblutRest / KOOP_AUSBLUT_DAUER, 0.0f, 1.0f);
+            const float ratio = std::clamp(tm.bleedoutRemaining / COOP_BLEEDOUT_DURATION, 0.0f, 1.0f);
             DrawRectangleRec(Rectangle{tx, hy, bw, bh}, Color{0, 0, 0, 175});
-            DrawRectangleRec(Rectangle{tx, hy, bw * ant, bh}, Color{255, 115, 65, 240});
+            DrawRectangleRec(Rectangle{tx, hy, bw * ratio, bh}, Color{255, 115, 65, 240});
         }
     }
-    const float gesamtUnten = f.rand + static_cast<float>(zeilenProSpalte) * (boxH + zGap) + 6.0f * f.m;
-    f.anzeige.belegeObenLinksBis(gesamtUnten);
+    const float totalBottom = f.margin + static_cast<float>(rowsPerCol) * (boxH + rowGap) + 6.0f * f.m;
+    f.hud.occupyTopLeftUntil(totalBottom);
 }
 
-// 2. Team-Status oben links: bis 4 Spieler (<= 3 Mitspieler) volle Karten; ab 5+ Spielern schlanke Karten.
-void zeichneTeamStatus(const HudFrame& f) {
-    if (f.z.mitspieler.empty()) return;
-    std::vector<const MitspielerZustand*> aktivListe;
-    aktivListe.reserve(f.z.mitspieler.size());
-    for (const MitspielerZustand& mp : f.z.mitspieler) {
-        if (mp.aktiv) aktivListe.push_back(&mp);
+// 2. Team status top-left: up to 4 players (<= 3 teammates) full cards; 5+ players compact cards.
+void drawTeamStatus(const HudFrame& f) {
+    if (f.s.teammates.empty()) return;
+    std::vector<const TeammateState*> activeList;
+    activeList.reserve(f.s.teammates.size());
+    for (const TeammateState& tm : f.s.teammates) {
+        if (tm.active) activeList.push_back(&tm);
     }
-    const int anzMit = static_cast<int>(aktivListe.size());
-    if (anzMit > 0 && anzMit <= 3) {
-        zeichneTeamKartenVoll(f, aktivListe);
-    } else if (anzMit >= 4) {
-        zeichneTeamKartenKompakt(f, aktivListe);
+    const int numTeammates = static_cast<int>(activeList.size());
+    if (numTeammates > 0 && numTeammates <= 3) {
+        drawTeamCardsFull(f, activeList);
+    } else if (numTeammates >= 4) {
+        drawTeamCardsCompact(f, activeList);
     }
 }
 
-// 3. Eigene Koop-Hinweise in der Mitte (Aufheben / Am Boden / Zuschauer)
-void zeichneKoopHinweise(const HudFrame& f) {
-    const SpielerZustand& s = f.z.spieler;
-    const WellenZustand& wz = f.z.wellen;
+// 3. Own co-op prompts in the center (revive / downed / spectator)
+void drawCoopPrompts(const HudFrame& f) {
+    const PlayerState& ps = f.s.player;
+    const WaveState& ws = f.s.waves;
 
-    if (f.hs.hebeAufAnteil > 0.01f && !f.hs.tot) {
-        const float bw = 260.0f * f.m, bh = 12.0f * f.m, bx = f.mx - 0.5f * bw, by = f.my + 105.0f * f.m;
-        DrawRectangleRec(Rectangle{bx - 2.0f, by - 2.0f, bw + 4.0f, bh + 4.0f}, SCHATTEN);
-        DrawRectangleRec(Rectangle{bx, by, bw * f.hs.hebeAufAnteil, bh}, Color{90, 220, 255, 255});
+    if (f.hs.revivingRatio > 0.01f && !f.hs.dead) {
+        const float bw = 260.0f * f.m, bh = 12.0f * f.m, bx = f.cx - 0.5f * bw, by = f.cy + 105.0f * f.m;
+        DrawRectangleRec(Rectangle{bx - 2.0f, by - 2.0f, bw + 4.0f, bh + 4.0f}, SHADOW_COL);
+        DrawRectangleRec(Rectangle{bx, by, bw * f.hs.revivingRatio, bh}, Color{90, 220, 255, 255});
         const std::string t = Tw("Reviving teammate ...");
-        f.anzeige.text(t, f.mx - 0.5f * f.anzeige.textBreite(t, f.klein), by + 18.0f * f.m, f.klein,
-                       Color{150, 235, 255, 255});
-    } else if (!f.zuschauerHud && s.kannAufheben && !s.amBodenLiegt && !s.ausgeblutet && !s.tot) {
+        f.hud.text(t, f.cx - 0.5f * f.hud.textWidth(t, f.smallFont), by + 18.0f * f.m, f.smallFont,
+                   Color{150, 235, 255, 255});
+    } else if (!f.spectatorHud && ps.canRevive && !ps.downed && !ps.bledOut && !ps.dead) {
         const std::string t = Tw("Hold [E] to revive teammate");
-        const float tw = f.anzeige.textBreite(t, f.mittel * 0.82f);
-        DrawRectangleRec(Rectangle{f.mx - 0.5f * tw - 12.0f * f.m, f.my + 95.0f * f.m, tw + 24.0f * f.m, f.mittel + 8.0f * f.m},
+        const float tw = f.hud.textWidth(t, f.mediumFont * 0.82f);
+        DrawRectangleRec(Rectangle{f.cx - 0.5f * tw - 12.0f * f.m, f.cy + 95.0f * f.m, tw + 24.0f * f.m, f.mediumFont + 8.0f * f.m},
                          Color{10, 25, 40, 180});
-        f.anzeige.text(t, f.mx - 0.5f * tw, f.my + 100.0f * f.m, f.mittel * 0.82f, f.gelb);
+        f.hud.text(t, f.cx - 0.5f * tw, f.cy + 100.0f * f.m, f.mediumFont * 0.82f, f.yellow);
     }
 
-    if (s.amBodenLiegt && wz.phase != WellenPhase::Ende) {
-        DrawRectangle(0, 0, f.breite, f.hoehe, Color{90, 10, 10, 75});
-        const std::string oben = s.aufhebeFortschritt > 0.01f ? Tw("BEING REVIVED ...") : Tw("DOWNED!");
-        const std::string unten =
-            s.aufhebeFortschritt > 0.01f
+    if (ps.downed && ws.phase != WavePhase::End) {
+        DrawRectangle(0, 0, f.width, f.height, Color{90, 10, 10, 75});
+        const std::string top = ps.reviveProgress > 0.01f ? Tw("BEING REVIVED ...") : Tw("DOWNED!");
+        const std::string bottom =
+            ps.reviveProgress > 0.01f
                 ? Tw("Hang in there!")
-                : (Tw("Bleeding out in ") + std::to_string(static_cast<int>(std::ceil(std::max(s.ausblutRest, 0.0f)))) +
+                : (Tw("Bleeding out in ") + std::to_string(static_cast<int>(std::ceil(std::max(ps.bleedoutRemaining, 0.0f)))) +
                    Tw(" s  —  Teammate can revive you with [E]"));
-        f.anzeige.text(oben, f.mx - 0.5f * f.anzeige.textBreite(oben, f.gross), 0.24f * static_cast<float>(f.hoehe), f.gross,
-                       s.aufhebeFortschritt > 0.01f ? Color{110, 230, 255, 255} : ROT);
-        f.anzeige.text(unten, f.mx - 0.5f * f.anzeige.textBreite(unten, f.mittel * 0.8f),
-                       0.24f * static_cast<float>(f.hoehe) + f.gross + 8.0f * f.m, f.mittel * 0.8f, WEISS);
-        if (s.aufhebeFortschritt > 0.01f) {
+        f.hud.text(top, f.cx - 0.5f * f.hud.textWidth(top, f.largeFont), 0.24f * static_cast<float>(f.height), f.largeFont,
+                   ps.reviveProgress > 0.01f ? Color{110, 230, 255, 255} : RED_COL);
+        f.hud.text(bottom, f.cx - 0.5f * f.hud.textWidth(bottom, f.mediumFont * 0.8f),
+                   0.24f * static_cast<float>(f.height) + f.largeFont + 8.0f * f.m, f.mediumFont * 0.8f, WHITE_COL);
+        if (ps.reviveProgress > 0.01f) {
             const float bw = 300.0f * f.m, bh = 14.0f * f.m;
-            DrawRectangleRec(Rectangle{f.mx - 0.5f * bw, f.my + 60.0f * f.m, bw, bh}, SCHATTEN);
-            DrawRectangleRec(Rectangle{f.mx - 0.5f * bw, f.my + 60.0f * f.m, bw * s.aufhebeFortschritt, bh},
+            DrawRectangleRec(Rectangle{f.cx - 0.5f * bw, f.cy + 60.0f * f.m, bw, bh}, SHADOW_COL);
+            DrawRectangleRec(Rectangle{f.cx - 0.5f * bw, f.cy + 60.0f * f.m, bw * ps.reviveProgress, bh},
                              Color{90, 225, 255, 255});
         }
-    } else if (s.ausgeblutet && wz.phase != WellenPhase::Ende) {
-        const std::string ansicht = f.zusatz.zuschauerFirstPerson ? Tw("1st Person") : Tw("3rd Person");
-        const std::string oben = f.zuschauerZiel ? (Tw("SPECTATING: ") + f.zuschauerZiel->name + "  [" + ansicht + "]")
-                                                 : Tw("BLED OUT (SPECTATING)");
-        const std::string unten =
+    } else if (ps.bledOut && ws.phase != WavePhase::End) {
+        const std::string view = f.extras.spectatorFirstPerson ? Tw("1st Person") : Tw("3rd Person");
+        const std::string top = f.spectatorTarget ? (Tw("SPECTATING: ") + f.spectatorTarget->name + "  [" + view + "]")
+                                                  : Tw("BLED OUT (SPECTATING)");
+        const std::string bottom =
             Tw("Space: switch view  |  Click: switch player  |  Rejoin next wave");
-        const float twOben = f.anzeige.textBreite(oben, f.mittel);
-        const float twUnten = f.anzeige.textBreite(unten, f.klein);
-        const float boxB = std::max(twOben, twUnten) + 32.0f * f.m;
+        const float twTop = f.hud.textWidth(top, f.mediumFont);
+        const float twBottom = f.hud.textWidth(bottom, f.smallFont);
+        const float boxW = std::max(twTop, twBottom) + 32.0f * f.m;
         DrawRectangleRec(
-            Rectangle{f.mx - 0.5f * boxB, static_cast<float>(f.hoehe) - f.rand - 102.0f * f.m, boxB, 82.0f * f.m},
+            Rectangle{f.cx - 0.5f * boxW, static_cast<float>(f.height) - f.margin - 102.0f * f.m, boxW, 82.0f * f.m},
             Color{10, 15, 22, 175});
-        f.anzeige.text(oben, f.mx - 0.5f * twOben, static_cast<float>(f.hoehe) - f.rand - 94.0f * f.m, f.mittel,
-                       Color{255, 200, 105, 255});
-        f.anzeige.text(unten, f.mx - 0.5f * twUnten, static_cast<float>(f.hoehe) - f.rand - 52.0f * f.m, f.klein, WEISS);
+        f.hud.text(top, f.cx - 0.5f * twTop, static_cast<float>(f.height) - f.margin - 94.0f * f.m, f.mediumFont,
+                   Color{255, 200, 105, 255});
+        f.hud.text(bottom, f.cx - 0.5f * twBottom, static_cast<float>(f.height) - f.margin - 52.0f * f.m, f.smallFont, WHITE_COL);
     }
 }
 
-struct ScoreboardZeile {
+struct ScoreboardRow {
     std::string name;
     std::string status;
-    Color statusFarbe{};
-    int kills = 0, vorlagen = 0, kopf = 0, revives = 0, ping = 0, schaden = 0;
-    int waffe = 0, platten = 0, plattenMax = 0, ersatz = 0;
+    Color statusColor{};
+    int kills = 0, assists = 0, headshots = 0, revives = 0, ping = 0, damage = 0;
+    int weapon = 0, plates = 0, maxPlates = 0, spare = 0;
     std::array<std::string, 3> perks;
-    bool ich = false;
-    Aussehen profil; // Spieler-Profil: Bild und Banner dieser Zeile
+    bool self = false;
+    Appearance profile; // Player profile: picture and banner for this row
 };
 
-void setzeScoreboardStatus(bool zuschauer, bool amBoden, ScoreboardZeile& zl) {
-    if (zuschauer) {
-        zl.status = Tw("Spectator");
-        zl.statusFarbe = Color{210, 145, 145, 255};
-    } else if (amBoden) {
-        zl.status = Tw("Downed");
-        zl.statusFarbe = Color{255, 185, 70, 255};
+void setScoreboardStatus(bool spectator, bool downed, ScoreboardRow& row) {
+    if (spectator) {
+        row.status = Tw("Spectator");
+        row.statusColor = Color{210, 145, 145, 255};
+    } else if (downed) {
+        row.status = Tw("Downed");
+        row.statusColor = Color{255, 185, 70, 255};
     } else {
-        zl.status = Tw("Active");
-        zl.statusFarbe = Color{125, 235, 145, 255};
+        row.status = Tw("Active");
+        row.statusColor = Color{125, 235, 145, 255};
     }
 }
 
-std::vector<ScoreboardZeile> sammleScoreboardZeilen(const HudFrame& f) {
-    const SpielerZustand& s = f.z.spieler;
-    const WaffenZustand& w = f.z.waffe;
-    const AnzeigeZustand& a = f.z.anzeige;
-    std::vector<ScoreboardZeile> zeilen;
+std::vector<ScoreboardRow> collectScoreboardRows(const HudFrame& f) {
+    const PlayerState& ps = f.s.player;
+    const WeaponState& ws = f.s.weapon;
+    const HudState& ds = f.s.hud;
+    std::vector<ScoreboardRow> rows;
     {
-        ScoreboardZeile ich;
-        ich.name = f.zusatz.eigenerName.empty() ? Tw("You") : f.zusatz.eigenerName;
-        ich.ich = true;
-        ich.kills = a.kills;
-        ich.vorlagen = a.vorlagen;
-        ich.kopf = a.kopfschuesse;
-        ich.revives = a.wiederbelebungen;
-        ich.ping = f.zusatz.pingMs;
-        ich.schaden = static_cast<int>(a.schadenSumme + 0.5f);
-        ich.waffe = w.klasse;
-        ich.plattenMax = static_cast<int>(std::lround(s.panzerungMax / f.punkteProPlatte));
-        ich.platten = static_cast<int>(std::ceil(s.panzerung / f.punkteProPlatte - 0.01f));
-        ich.ersatz = s.ersatzPlatten;
-        ich.perks = f.zusatz.perks;
-        ich.profil = f.zusatz.eigenesProfil;
-        setzeScoreboardStatus(s.ausgeblutet || s.tot, s.amBodenLiegt, ich);
-        zeilen.push_back(std::move(ich));
+        ScoreboardRow self;
+        self.name = f.extras.ownName.empty() ? Tw("You") : f.extras.ownName;
+        self.self = true;
+        self.kills = ds.kills;
+        self.assists = ds.assists;
+        self.headshots = ds.headshots;
+        self.revives = ds.revives;
+        self.ping = f.extras.pingMs;
+        self.damage = static_cast<int>(ds.damageSum + 0.5f);
+        self.weapon = ws.weaponClass;
+        self.maxPlates = static_cast<int>(std::lround(ps.armorMax / f.pointsPerPlate));
+        self.plates = static_cast<int>(std::ceil(ps.armor / f.pointsPerPlate - 0.01f));
+        self.spare = ps.sparePlates;
+        self.perks = f.extras.perks;
+        self.profile = f.extras.ownProfile;
+        setScoreboardStatus(ps.bledOut || ps.dead, ps.downed, self);
+        rows.push_back(std::move(self));
     }
-    if (f.zusatz.koopAktiv) {
-        for (const MitspielerZustand& mp : f.z.mitspieler) {
-            if (!mp.aktiv) continue;
-            ScoreboardZeile mz;
-            mz.name = mp.name;
-            mz.kills = mp.kills;
-            mz.vorlagen = mp.vorlagen;
-            mz.kopf = mp.kopfschuesse;
-            mz.revives = mp.wiederbelebungen;
-            mz.ping = mp.pingMs;
-            mz.schaden = mp.schaden;
-            mz.waffe = mp.aktiveWaffeKlasse;
-            mz.plattenMax = static_cast<int>(std::lround(mp.panzerungMax / f.punkteProPlatte));
-            mz.platten = static_cast<int>(std::ceil(mp.panzerung / f.punkteProPlatte - 0.01f));
-            mz.ersatz = mp.ersatzPlatten;
-            if (mp.platz >= 0 && mp.platz < MAX_KOOP_SPIELER) {
-                mz.perks = f.zusatz.mitspielerPerks[static_cast<std::size_t>(mp.platz)];
-                mz.profil = f.zusatz.mitspielerProfil[static_cast<std::size_t>(mp.platz)];
+    if (f.extras.coopActive) {
+        for (const TeammateState& tm : f.s.teammates) {
+            if (!tm.active) continue;
+            ScoreboardRow mr;
+            mr.name = tm.name;
+            mr.kills = tm.kills;
+            mr.assists = tm.assists;
+            mr.headshots = tm.headshots;
+            mr.revives = tm.revives;
+            mr.ping = tm.pingMs;
+            mr.damage = tm.damage;
+            mr.weapon = tm.activeWeaponKind;
+            mr.maxPlates = static_cast<int>(std::lround(tm.armorMax / f.pointsPerPlate));
+            mr.plates = static_cast<int>(std::ceil(tm.armor / f.pointsPerPlate - 0.01f));
+            mr.spare = tm.sparePlates;
+            if (tm.slot >= 0 && tm.slot < MAX_COOP_PLAYERS) {
+                mr.perks = f.extras.teammatePerks[static_cast<std::size_t>(tm.slot)];
+                mr.profile = f.extras.teammateProfiles[static_cast<std::size_t>(tm.slot)];
             }
-            setzeScoreboardStatus(mp.ausgeblutet || mp.tot, mp.amBodenLiegt, mz);
-            zeilen.push_back(std::move(mz));
+            setScoreboardStatus(tm.bledOut || tm.dead, tm.downed, mr);
+            rows.push_back(std::move(mr));
         }
     }
-    std::stable_sort(zeilen.begin(), zeilen.end(), [](const ScoreboardZeile& a1, const ScoreboardZeile& b1) {
-        if (a1.kills != b1.kills) return a1.kills > b1.kills;
-        return a1.kopf > b1.kopf;
+    std::stable_sort(rows.begin(), rows.end(), [](const ScoreboardRow& a, const ScoreboardRow& b) {
+        if (a.kills != b.kills) return a.kills > b.kills;
+        return a.headshots > b.headshots;
     });
-    return zeilen;
+    return rows;
 }
 
 } // namespace
 
-void zeichneHudKoop(const HudFrame& f) {
-    if (!f.zusatz.koopAktiv) return;
-    zeichneMitspielerMarken(f);
-    zeichneTeamStatus(f);
-    zeichneKoopHinweise(f);
+void drawHudCoop(const HudFrame& f) {
+    if (!f.extras.coopActive) return;
+    drawTeammateMarkers(f);
+    drawTeamStatus(f);
+    drawCoopPrompts(f);
 }
 
-// --- Scoreboard bei gedrückter Tab-Taste (Koop & Solo; seit M5d im Stil der Menüs, mit Symbolen) ---
-void zeichneHudScoreboard(const HudFrame& f) {
-    const WellenZustand& wz = f.z.wellen;
-    if (!f.zusatz.scoreboardOffen || wz.phase == WellenPhase::Ende) return;
+// --- Scoreboard while holding Tab (Co-op & Solo; menu-style with icons) ---
+void drawHudScoreboard(const HudFrame& f) {
+    const WaveState& ws = f.s.waves;
+    if (!f.extras.scoreboardOpen || ws.phase == WavePhase::End) return;
 
-    const std::vector<ScoreboardZeile> zeilen = sammleScoreboardZeilen(f);
-    const bool koop = f.zusatz.koopAktiv;
-    const float tafelB = (koop ? 1220.0f : 980.0f) * f.m;
-    const float zeilenH = (zeilen.size() > 6 ? 38.0f : 46.0f) * f.m;
-    const float kopfH = 108.0f * f.m;
-    const float tafelH = kopfH + static_cast<float>(zeilen.size()) * zeilenH + 24.0f * f.m;
-    const float tx = f.mx - 0.5f * tafelB;
-    const float ty = f.my - 0.5f * tafelH;
+    const std::vector<ScoreboardRow> rows = collectScoreboardRows(f);
+    const bool coop = f.extras.coopActive;
+    const float boardW = (coop ? 1220.0f : 980.0f) * f.m;
+    const float rowH = (rows.size() > 6 ? 38.0f : 46.0f) * f.m;
+    const float headH = 108.0f * f.m;
+    const float boardH = headH + static_cast<float>(rows.size()) * rowH + 24.0f * f.m;
+    const float tx = f.cx - 0.5f * boardW;
+    const float ty = f.cy - 0.5f * boardH;
 
-    DrawRectangleRec(Rectangle{tx, ty, tafelB, tafelH}, Color{10, 14, 19, 236});
-    DrawRectangleRec(Rectangle{tx, ty, tafelB, std::max(3.0f, 4.0f * f.m)}, f.akzent);
-    DrawRectangleLinesEx(Rectangle{tx, ty, tafelB, tafelH}, std::max(1.0f, f.m), Color{255, 255, 255, 34});
+    DrawRectangleRec(Rectangle{tx, ty, boardW, boardH}, Color{10, 14, 19, 236});
+    DrawRectangleRec(Rectangle{tx, ty, boardW, std::max(3.0f, 4.0f * f.m)}, f.accent);
+    DrawRectangleLinesEx(Rectangle{tx, ty, boardW, boardH}, std::max(1.0f, f.m), Color{255, 255, 255, 34});
 
-    const int sek = static_cast<int>(wz.zeit);
-    const bool hatRaumCode = koop && !f.zusatz.raumCode.empty() && f.zusatz.raumCode != "LOKAL" && f.zusatz.raumCode != "SOLO";
-    const std::string titel = koop ? (hatRaumCode ? (Tw("CO-OP  ·  ROOM ") + f.zusatz.raumCode) : std::string("KOOP"))
-                                   : (wz.phase != WellenPhase::Aus ? Tw("WAVE MODE") : Tw("SHOOTING RANGE"));
-    f.anzeige.text(titel, tx + 24.0f * f.m, ty + 18.0f * f.m, f.mittel, f.gelb);
+    const int sec = static_cast<int>(ws.time);
+    const bool hasRoomCode = coop && !f.extras.roomCode.empty() && f.extras.roomCode != "LOKAL" && f.extras.roomCode != "SOLO";
+    const std::string title = coop ? (hasRoomCode ? (Tw("CO-OP  ·  ROOM ") + f.extras.roomCode) : Tw("CO-OP"))
+                                   : (ws.phase != WavePhase::Off ? Tw("WAVE MODE") : Tw("SHOOTING RANGE"));
+    f.hud.text(title, tx + 24.0f * f.m, ty + 18.0f * f.m, f.mediumFont, f.yellow);
     if (f.hc) {
-        const float bx = tx + 24.0f * f.m + f.anzeige.textBreite(titel, f.mittel) + 16.0f * f.m;
+        const float bx = tx + 24.0f * f.m + f.hud.textWidth(title, f.mediumFont) + 16.0f * f.m;
         const float by = ty + 19.0f * f.m;
-        const float bg = 0.82f * f.klein;
+        const float bg = 0.82f * f.smallFont;
         const float bsh = std::round(1.05f * bg);
         const std::string hcBadge =
             std::string(T("hardcore.hardcore", "HARDCORE")) +
-            (koop ? (std::string("  ·  ") + T("hardcore.friendly_fire", "FRIENDLY FIRE")) : std::string()) +
+            (coop ? (std::string("  ·  ") + T("hardcore.friendly_fire", "FRIENDLY FIRE")) : std::string()) +
             "  ·  " + T("hardcore.k_200_xp", "+200 % XP");
-        const float bw = f.sym.breite("hardcore", bsh) + f.anzeige.textBreite(hcBadge, bg) + 22.0f * f.m;
+        const float bw = f.ico.width("hardcore", bsh) + f.hud.textWidth(hcBadge, bg) + 22.0f * f.m;
         const float bh = std::round(bg + 10.0f * f.m);
         DrawRectangleRec(Rectangle{bx, by, bw, bh}, Color{155, 28, 22, 230});
         DrawRectangleRec(Rectangle{bx, by, std::max(2.0f, 3.0f * f.m), bh}, Color{255, 82, 66, 255});
-        const float iconB = f.sym.zeichne("hardcore", bx + 9.0f * f.m, by + 0.5f * (bh - bsh), bsh, Color{255, 220, 210, 255});
-        f.anzeige.text(hcBadge, bx + 9.0f * f.m + iconB + 6.0f * f.m, by + 0.5f * (bh - bg), bg, Color{255, 238, 230, 255});
+        const float iconW = f.ico.draw("hardcore", bx + 9.0f * f.m, by + 0.5f * (bh - bsh), bsh, Color{255, 220, 210, 255});
+        f.hud.text(hcBadge, bx + 9.0f * f.m + iconW + 6.0f * f.m, by + 0.5f * (bh - bg), bg, Color{255, 238, 230, 255});
     }
-    if (wz.phase != WellenPhase::Aus) {
-        // Rechts oben: Welle, Gegner und Zeit als Symbole mit Zahl.
-        const float sh = std::round(1.05f * f.klein);
-        float x = tx + tafelB - 24.0f * f.m;
-        auto meta = [&](const char* name, const std::string& wert) {
-            x -= f.anzeige.textBreite(wert, f.klein);
-            f.anzeige.text(wert, x, ty + 24.0f * f.m, f.klein, WEISS);
-            x -= f.sym.breite(name, sh) + 7.0f * f.m;
-            f.sym.zeichne(name, x, ty + 24.0f * f.m + 0.5f * (f.klein - sh), sh, mitDeckkraft(WEISS, 0.75f));
+    if (ws.phase != WavePhase::Off) {
+        // Top-right: wave, enemies, and time as icons with numbers.
+        const float sh = std::round(1.05f * f.smallFont);
+        float x = tx + boardW - 24.0f * f.m;
+        auto meta = [&](const char* name, const std::string& val) {
+            x -= f.hud.textWidth(val, f.smallFont);
+            f.hud.text(val, x, ty + 24.0f * f.m, f.smallFont, WHITE_COL);
+            x -= f.ico.width(name, sh) + 7.0f * f.m;
+            f.ico.draw(name, x, ty + 24.0f * f.m + 0.5f * (f.smallFont - sh), sh, withAlpha(WHITE_COL, 0.75f));
             x -= 26.0f * f.m;
         };
-        meta("clock", TextFormat("%d:%02d", sek / 60, sek % 60));
-        meta("enemy_soldier", std::to_string(std::max(wz.uebrig, 0)));
-        meta("wave", std::to_string(wz.welle));
+        meta("clock", TextFormat("%d:%02d", sec / 60, sec % 60));
+        meta("enemy_soldier", std::to_string(std::max(ws.left, 0)));
+        meta("wave", std::to_string(ws.wave));
     }
 
-    // Spalten: links Name und Status, dann Waffe, Platten, Perks; rechts die Zahlen unter ihren Symbolen.
-    const float spName = tx + 24.0f * f.m;
-    const float spStatus = tx + 222.0f * f.m;
-    const float spWaffe = tx + 330.0f * f.m;
-    const float spPlatten = tx + 440.0f * f.m;
-    const float spPerks = tx + 560.0f * f.m;
-    struct Spalte {
-        const char* symbol;
+    // Columns: left name and status, then weapon, plates, perks; right the numbers under their icons.
+    const float colName = tx + 24.0f * f.m;
+    const float colStatus = tx + 222.0f * f.m;
+    const float colWeapon = tx + 330.0f * f.m;
+    const float colPlates = tx + 440.0f * f.m;
+    const float colPerks = tx + 560.0f * f.m;
+    struct Column {
+        const char* icon;
         float x;
     };
-    std::vector<Spalte> zahlen;
-    float zx = tx + tafelB - 54.0f * f.m;
-    auto spalteLinks = [&](const char* symbol, float breiteSp) {
-        zahlen.push_back({symbol, zx});
-        zx -= breiteSp;
+    std::vector<Column> numbers;
+    float zx = tx + boardW - 54.0f * f.m;
+    auto colLeft = [&](const char* icon, float colW) {
+        numbers.push_back({icon, zx});
+        zx -= colW;
     };
-    // Von rechts nach links.
-    if (koop) spalteLinks("ping", 86.0f * f.m);
-    spalteLinks(koop ? "explosion" : "xp", 98.0f * f.m);
-    if (koop) spalteLinks("revive", 68.0f * f.m);
-    spalteLinks("headshot", 68.0f * f.m);
-    if (koop) spalteLinks("menu_coop", 68.0f * f.m);
-    spalteLinks("kill", 68.0f * f.m);
+    // Right to left.
+    if (coop) colLeft("ping", 86.0f * f.m);
+    colLeft(coop ? "explosion" : "xp", 98.0f * f.m);
+    if (coop) colLeft("revive", 68.0f * f.m);
+    colLeft("headshot", 68.0f * f.m);
+    if (coop) colLeft("menu_coop", 68.0f * f.m);
+    colLeft("kill", 68.0f * f.m);
 
     const float hdrY = ty + 70.0f * f.m;
-    const Color KOPF_GRAU{150, 162, 176, 235};
-    const float hg = 0.8f * f.klein;
-    f.anzeige.text(Tw("PLAYERS"), spName, hdrY, hg, KOPF_GRAU);
-    f.anzeige.text(Tw("WEAPON"), spWaffe, hdrY, hg, KOPF_GRAU);
-    f.anzeige.text(Tw("PLATES"), spPlatten, hdrY, hg, KOPF_GRAU);
-    f.anzeige.text(Tw("PERKS"), spPerks, hdrY, hg, KOPF_GRAU);
-    const float hs = std::round(1.1f * f.klein);
-    for (const Spalte& sp : zahlen) f.sym.zeichneMitte(sp.symbol, sp.x, hdrY + 0.5f * hg, hs, KOPF_GRAU);
-    DrawRectangleRec(Rectangle{tx + 18.0f * f.m, ty + kopfH - 8.0f * f.m, tafelB - 36.0f * f.m, std::max(1.0f, 1.5f * f.m)},
+    const Color HEAD_GRAY{150, 162, 176, 235};
+    const float hg = 0.8f * f.smallFont;
+    f.hud.text(Tw("PLAYERS"), colName, hdrY, hg, HEAD_GRAY);
+    f.hud.text(Tw("WEAPON"), colWeapon, hdrY, hg, HEAD_GRAY);
+    f.hud.text(Tw("PLATES"), colPlates, hdrY, hg, HEAD_GRAY);
+    f.hud.text(Tw("PERKS"), colPerks, hdrY, hg, HEAD_GRAY);
+    const float hs = std::round(1.1f * f.smallFont);
+    for (const Column& col : numbers) f.ico.drawCentered(col.icon, col.x, hdrY + 0.5f * hg, hs, HEAD_GRAY);
+    DrawRectangleRec(Rectangle{tx + 18.0f * f.m, ty + headH - 8.0f * f.m, boardW - 36.0f * f.m, std::max(1.0f, 1.5f * f.m)},
                      Color{255, 255, 255, 40});
 
-    float ry = ty + kopfH + 2.0f * f.m;
-    for (const ScoreboardZeile& zl : zeilen) {
-        DrawRectangleRec(Rectangle{tx + 12.0f * f.m, ry, tafelB - 24.0f * f.m, zeilenH - 5.0f * f.m},
-                         zl.ich ? mitDeckkraft(f.akzent, 0.16f) : Color{255, 255, 255, 10});
-        if (zl.ich) {
-            DrawRectangleRec(Rectangle{tx + 12.0f * f.m, ry, std::max(2.0f, 3.0f * f.m), zeilenH - 5.0f * f.m}, f.akzent);
+    float ry = ty + headH + 2.0f * f.m;
+    for (const ScoreboardRow& row : rows) {
+        DrawRectangleRec(Rectangle{tx + 12.0f * f.m, ry, boardW - 24.0f * f.m, rowH - 5.0f * f.m},
+                         row.self ? withAlpha(f.accent, 0.16f) : Color{255, 255, 255, 10});
+        if (row.self) {
+            DrawRectangleRec(Rectangle{tx + 12.0f * f.m, ry, std::max(2.0f, 3.0f * f.m), rowH - 5.0f * f.m}, f.accent);
         }
-        const float mitteY = ry + 0.5f * (zeilenH - 5.0f * f.m);
-        const float tyZ = mitteY - 0.5f * f.klein;
-        // Spieler-Profil: das Banner blass hinter Name und Status, davor das Profilbild; der Name rückt nach rechts.
-        float nameX = spName;
-        if (f.zusatz.profilWerte) {
-            const float zh = zeilenH - 5.0f * f.m;
-            const Rectangle bannerR{tx + 12.0f * f.m, ry, spWaffe - 14.0f * f.m - (tx + 12.0f * f.m), zh};
-            zeichneProfilBanner(*f.zusatz.profilWerte, zl.profil.banner, f.zusatz.profilTexturen, bannerR, 0.42f);
+        const float midY = ry + 0.5f * (rowH - 5.0f * f.m);
+        const float tyR = midY - 0.5f * f.smallFont;
+        // Player profile: faint banner behind name & status, profile picture in front; name shifts right.
+        float nameX = colName;
+        if (f.extras.profileValues) {
+            const float rh = rowH - 5.0f * f.m;
+            const Rectangle bannerR{tx + 12.0f * f.m, ry, colWeapon - 14.0f * f.m - (tx + 12.0f * f.m), rh};
+            drawProfileBanner(*f.extras.profileValues, row.profile.banner, f.extras.profileTextures, bannerR, 0.42f);
             DrawRectangleGradientH(static_cast<int>(bannerR.x), static_cast<int>(bannerR.y), static_cast<int>(bannerR.width),
                                    static_cast<int>(bannerR.height), Color{10, 14, 19, 120}, Color{10, 14, 19, 235});
-            if (zl.ich) DrawRectangleRec(Rectangle{tx + 12.0f * f.m, ry, std::max(2.0f, 3.0f * f.m), zh}, f.akzent);
-            const float bg = std::round(zh - 6.0f * f.m);
-            zeichneProfilBild(*f.zusatz.profilWerte, zl.profil.bild, spName - 6.0f * f.m, ry + 3.0f * f.m, bg);
-            nameX = spName - 6.0f * f.m + bg + 9.0f * f.m;
+            if (row.self) DrawRectangleRec(Rectangle{tx + 12.0f * f.m, ry, std::max(2.0f, 3.0f * f.m), rh}, f.accent);
+            const float bg = std::round(rh - 6.0f * f.m);
+            drawProfilePicture(*f.extras.profileValues, row.profile.picture, colName - 6.0f * f.m, ry + 3.0f * f.m, bg);
+            nameX = colName - 6.0f * f.m + bg + 9.0f * f.m;
         }
         BeginScissorMode(static_cast<int>(nameX), static_cast<int>(ry),
-                         static_cast<int>(std::max(spStatus - 8.0f * f.m - nameX, 1.0f)), static_cast<int>(zeilenH));
-        f.anzeige.text(zl.name, nameX, tyZ, f.klein, zl.ich ? f.gelb : WEISS);
+                         static_cast<int>(std::max(colStatus - 8.0f * f.m - nameX, 1.0f)), static_cast<int>(rowH));
+        f.hud.text(row.name, nameX, tyR, f.smallFont, row.self ? f.yellow : WHITE_COL);
         EndScissorMode();
-        f.anzeige.text(zl.status, spStatus, tyZ + 0.08f * f.klein, 0.85f * f.klein, zl.statusFarbe);
+        f.hud.text(row.status, colStatus, tyR + 0.08f * f.smallFont, 0.85f * f.smallFont, row.statusColor);
         const float whh = std::round(19.0f * f.m);
-        f.sym.zeichne(waffenSymbol(zl.waffe), spWaffe, mitteY - 0.5f * whh, whh, mitDeckkraft(WEISS, 0.92f));
-        // Platten: die Stücke der Weste (voll oder leer), dahinter die Ersatzplatten als Zahl.
+        f.ico.draw(weaponIcon(row.weapon), colWeapon, midY - 0.5f * whh, whh, withAlpha(WHITE_COL, 0.92f));
+        // Plates: vest segments (full or empty), followed by spare plates as a number.
         const float ph = std::round(20.0f * f.m);
-        float px = spPlatten;
-        for (int i = 0; i < std::clamp(zl.plattenMax, 0, 5); ++i) {
-            px += f.sym.zeichne("plate", px, mitteY - 0.5f * ph, ph, i < zl.platten ? PANZERFARBE : mitDeckkraft(WEISS, 0.22f)) +
+        float px = colPlates;
+        for (int i = 0; i < std::clamp(row.maxPlates, 0, 5); ++i) {
+            px += f.ico.draw("plate", px, midY - 0.5f * ph, ph, i < row.plates ? ARMOR_COL : withAlpha(WHITE_COL, 0.22f)) +
                   2.0f * f.m;
         }
-        if (zl.plattenMax > 0) {
-            f.anzeige.text("+" + std::to_string(zl.ersatz), px + 5.0f * f.m, tyZ + 0.1f * f.klein, 0.82f * f.klein,
-                           mitDeckkraft(WEISS, 0.7f));
+        if (row.maxPlates > 0) {
+            f.hud.text("+" + std::to_string(row.spare), px + 5.0f * f.m, tyR + 0.1f * f.smallFont, 0.82f * f.smallFont,
+                       withAlpha(WHITE_COL, 0.7f));
         }
-        // Perks: je Platz ein Symbol (leerer Platz: blasser Punkt).
+        // Perks: one icon per slot (empty slot: faint dot).
         const float kh = std::round(24.0f * f.m);
-        float kx = spPerks;
-        for (const std::string& perk : zl.perks) {
+        float kx = colPerks;
+        for (const std::string& perk : row.perks) {
             if (perk.empty()) {
-                f.anzeige.zeichneKreisAA(Vector2{kx + 0.5f * kh, mitteY}, 2.5f * f.m, mitDeckkraft(WEISS, 0.25f));
+                f.hud.drawCircleAA(Vector2{kx + 0.5f * kh, midY}, 2.5f * f.m, withAlpha(WHITE_COL, 0.25f));
             } else {
-                f.sym.zeichne("perk_" + perk, kx, mitteY - 0.5f * kh, kh, f.gelb);
+                f.ico.draw("perk_" + perk, kx, midY - 0.5f * kh, kh, f.yellow);
             }
             kx += kh + 10.0f * f.m;
         }
         std::size_t n = 0;
-        auto wert = [&](const std::string& t, Color farbe) {
-            if (n >= zahlen.size()) return;
-            f.anzeige.text(t, zahlen[n].x - 0.5f * f.anzeige.textBreite(t, f.klein), tyZ, f.klein, farbe);
+        auto val = [&](const std::string& t, Color color) {
+            if (n >= numbers.size()) return;
+            f.hud.text(t, numbers[n].x - 0.5f * f.hud.textWidth(t, f.smallFont), tyR, f.smallFont, color);
             ++n;
         };
-        if (koop) {
-            const Color pFarbe = zl.ping < 45 ? Color{120, 235, 145, 255}
-                                              : (zl.ping < 95 ? Color{255, 215, 95, 255} : Color{255, 115, 100, 255});
-            wert(std::to_string(zl.ping), pFarbe);
-            wert(std::to_string(zl.schaden), mitDeckkraft(WEISS, 0.85f));
-            wert(std::to_string(zl.revives), Color{125, 220, 255, 255});
+        if (coop) {
+            const Color pColor = row.ping < 45 ? Color{120, 235, 145, 255}
+                                               : (row.ping < 95 ? Color{255, 215, 95, 255} : Color{255, 115, 100, 255});
+            val(std::to_string(row.ping), pColor);
+            val(std::to_string(row.damage), withAlpha(WHITE_COL, 0.85f));
+            val(std::to_string(row.revives), Color{125, 220, 255, 255});
         } else {
-            wert(std::to_string(f.z.anzeige.xpGesamt), Color{150, 205, 255, 255});
+            val(std::to_string(f.s.hud.xpTotal), Color{150, 205, 255, 255});
         }
-        wert(std::to_string(zl.kopf), f.gelb);
-        if (koop) wert(std::to_string(zl.vorlagen), Color{120, 225, 255, 255});
-        wert(std::to_string(zl.kills), WEISS);
-        ry += zeilenH;
+        val(std::to_string(row.headshots), f.yellow);
+        if (coop) val(std::to_string(row.assists), Color{120, 225, 255, 255});
+        val(std::to_string(row.kills), WHITE_COL);
+        ry += rowH;
     }
 }
 
-} // namespace milly::hud_intern
+} // namespace milly::hud_internal
