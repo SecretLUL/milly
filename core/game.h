@@ -4,20 +4,23 @@
 // einen Schritt.
 //
 // Aufgeteilt auf mehrere Dateien:
-//   game.cpp               Kern-Takt, Spieler, Waffen, Treffer, Testmap-Soldaten
-//   game_equipment.cpp     Panzerung, Messer, Granaten, Fässer, Beute
-//   game_field.cpp         Basis-Feld-Ausrüstungen & Killserien (Kisten, UAV, Mörser)
-//   game_field_new.cpp     Neue Feld-Ausrüstungen (Sanitäter-Station, Spezial-Magazin, Adrenalin)
-//   game_ks_airstrike.cpp  Killserie Luftschlag / Napalm
-//   game_ks_turret.cpp     Killserien Geschütz & Jäger-Drohnen
-//   game_ks_juggernaut.cpp Killserie Juggernaut-Anzug & Minigun
-//   game_enemies.cpp       Gegner-KI im Wellen-Modus: Sehen, Hören, Deckung, Spezialisten
-//   game_bosses.cpp        Phase-1-Bosse (Pyromane, Phantom, Techniker, Sentries)
-//   game_vex.cpp           Endboss Kommandant VEX
-//   game_waves.cpp         Ablauf der Wellen, Erscheinen, Pause, Rundenende
-//   game_events.cpp        Spezialwellen & Zufalls-Events (Stromausfall, HVT, Nachschub, Auftrag)
-//   game_ping.cpp          3D-Ping-System
-//   game_coop.cpp          Koop-Mehrspieler-Schicht, Spieler-Kontext, Lag-Compensation
+//   game.cpp                     Kern-Takt, Spieler-Bewegung/Klettern, Schaden, Ansicht/Anzeige, Prüfsumme
+//   game_weapons.cpp             Inspektion, Loadout/Bau, Waffenwechsel, Schießen, Kugeln, Unterlauf
+//   game_combat.cpp              Treffer, Soldaten-Schaden, Helme, Testmap-Soldaten, Körper, Serien/Medaillen
+//   game_equipment.cpp           Panzerung, Messer, Granaten, Fässer, Beute
+//   game_field.cpp               Basis-Feld-Ausrüstungen & Killserien (Kisten, UAV, Mörser)
+//   game_field_new.cpp           Neue Feld-Ausrüstungen (Sanitäter-Station, Spezial-Magazin, Adrenalin)
+//   game_ks_airstrike.cpp        Killserie Luftschlag / Napalm
+//   game_ks_turret.cpp           Killserien Geschütz & Jäger-Drohnen
+//   game_ks_juggernaut.cpp       Killserie Juggernaut-Anzug & Minigun
+//   game_enemies.cpp             Gegner-Basis-KI: Sehen, Hören, Deckung, Bewegung, Basiskampf, Takt-Helfer
+//   game_enemies_specialists.cpp Spezialisten-KI (Juggernaut, Infiltrator, Grenadier, Sniper, Bomber, Schildträger)
+//   game_bosses.cpp              Phase-1-Bosse (Pyromane, Phantom, Techniker, Sentries)
+//   game_vex.cpp                 Endboss Kommandant VEX
+//   game_waves.cpp               Ablauf der Wellen, Erscheinen, Pause, Rundenende
+//   game_events.cpp              Spezialwellen & Zufalls-Events (Stromausfall, HVT, Nachschub, Auftrag)
+//   game_ping.cpp                3D-Ping-System
+//   game_coop.cpp                Koop-Mehrspieler-Schicht, Spieler-Kontext, Lag-Compensation
 #pragma once
 
 #include "core/build.h"
@@ -638,6 +641,10 @@ private:
     // --- game_enemies.cpp ---
     void berechneDeckungen();
     void berechneSniperPunkte();
+    void tickeGegnerStatus(std::size_t nummer);
+    bool pruefeGegnerLampeVon(Vec3 spielerAuge, Vec3 blick, Vec3 gegnerKopf) const;
+    void aktualisiereGegnerLampe(std::size_t nummer, bool angeleuchtet);
+    bool schrittGegnerSichtUndKampf(std::size_t nummer, bool sieht, float entfernung, int koopZielPlatz);
     void bewegeGegner();
     void denkeGegner(std::size_t nummer);
     void bewegeGegnerFigur(std::size_t nummer);
@@ -663,6 +670,7 @@ private:
     Vec3 gegnerAuge(std::size_t nummer) const;
     bool sichtFrei(Vec3 von, Vec3 nach) const; // keine Wand und kein Rauch dazwischen
     void beginneKampf(std::size_t nummer, bool gesehen);
+    // --- game_enemies_specialists.cpp ---
     // Neue Gegner (24.11.2026): Entscheiden und Kämpfen je Typ.
     void denkeJuggernaut(std::size_t nummer);
     void denkeInfiltrator(std::size_t nummer);

@@ -75,12 +75,15 @@ add_library(milly_kern STATIC
   sha256.cpp
   signature.cpp
   game.cpp
+  game_weapons.cpp
+  game_combat.cpp
   game_equipment.cpp
   game_bosses.cpp
   game_events.cpp
   game_field.cpp
   game_field_new.cpp
   game_enemies.cpp
+  game_enemies_specialists.cpp
   game_coop.cpp
   game_ks_turret.cpp
   game_ks_juggernaut.cpp

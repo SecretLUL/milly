@@ -645,7 +645,6 @@ int Spiel::waehleGegnerZielKoop(std::size_t nummer) const {
 
 void Spiel::bewegeGegnerKoop() {
     const WahrnehmungWerte& wa = werte_->wahrnehmung;
-    const SoldatWerte& sw = werte_->soldat;
     raeumeGegnerAuf();
     hoereGeraeusche();
     gegnerGranatUhr_ += DT;
@@ -659,25 +658,7 @@ void Spiel::bewegeGegnerKoop() {
         g.trefferBlitz = std::max(g.trefferBlitz - DT / 0.12f, 0.0f);
         if (!g.lebt) continue;
         Figur& f = g.figur;
-        f.zucken = std::max(f.zucken - DT / 0.25f, 0.0f);
-        intern.alarm = std::max(intern.alarm - DT, 0.0f);
-        intern.granatenSperre = std::max(intern.granatenSperre - DT, 0.0f);
-        g.geblendet = std::max(g.geblendet - DT, 0.0f);
-        g.wurfAnteil = std::max(g.wurfAnteil - DT / 0.55f, 0.0f);
-        intern.taumelUhr = std::max(intern.taumelUhr - DT, 0.0f);
-        g.taumelt = intern.taumelUhr > 0.0f;
-        if (g.typ == GegnerTyp::Schildtraeger) {
-            const float offenZiel = (intern.taumelUhr > 0.0f || (g.geblendet > 0.25f && intern.lampenZeit <= 0.0f)) ? 1.0f : 0.0f;
-            g.schildOffen = naehere(g.schildOffen, offenZiel, (offenZiel > g.schildOffen ? 8.0f : 3.0f) * DT);
-        } else if (g.typ == GegnerTyp::Phantom) {
-            intern.teleportSperre = std::max(intern.teleportSperre - DT, 0.0f);
-            g.teleportEffekt = std::max(g.teleportEffekt - DT / 0.45f, 0.0f);
-        } else if (g.typ == GegnerTyp::Techniker) {
-            g.schildFeldAktiv = g.drohneAktiv;
-            if (g.drohneAktiv && g.gesundheit < intern.maxGesundheit) {
-                g.gesundheit = std::min(g.gesundheit + werte_->techniker.drohneRegenSek * DT, intern.maxGesundheit);
-            }
-        }
+        tickeGegnerStatus(i);
         for (float& zt : intern.zuletztBedroht) zt = std::min(zt + DT, 999.0f);
 
         // Brandmunition: dem ursprünglichen Schützen (intern.brandSpieler / intern.brandQuelle) gutschreiben.
@@ -715,22 +696,14 @@ void Spiel::bewegeGegnerKoop() {
             const SpielerSlot& sl = slots_[static_cast<std::size_t>(p)];
             if (!sl.waffe.lampe || sl.spieler.empRest > 0.0f) continue;
             const Vec3 pAuge = sl.spieler.ort + Vec3{0.0f, sl.spieler.augenhoehe, 0.0f};
-            const float d = laenge(kopf - pAuge);
             const Vec3 blick = blickrichtung(sl.spieler.gier + sl.spieler.rueckstossGier,
                                              sl.spieler.neigung + sl.spieler.rueckstossNeigung);
-            if (d < wa.lampeReichweite && d > 0.1f &&
-                skalar(blick, (kopf - pAuge) * (1.0f / d)) > std::cos(gradZuBogen(wa.lampeWinkel)) &&
-                sichtFrei(pAuge, kopf)) {
+            if (pruefeGegnerLampeVon(pAuge, blick, kopf)) {
                 angeleuchtet = true;
                 break;
             }
         }
-        if (angeleuchtet) {
-            intern.lampenZeit += DT;
-            if (intern.lampenZeit < wa.lampeMax) g.geblendet = std::max(g.geblendet, 2.0f * DT);
-        } else {
-            intern.lampenZeit = std::max(intern.lampenZeit - 0.5f * DT, 0.0f);
-        }
+        aktualisiereGegnerLampe(i, angeleuchtet);
 
         // Ziel-Spieler bestimmen: zuerst prüfen, ob ein Spieler sichtbar ist (nächster sichtbarer gewinnt).
         // Refactoring Phase 5: Für die Sichtprüfung reicht der schlanke Kontext (Spieler + Waffe) statt des ganzen
@@ -779,48 +752,8 @@ void Spiel::bewegeGegnerKoop() {
         }
 
         ladeSpielerKontext(ziel);
-        const SpielerZustand& s = z_.spieler;
-        float entfernung = sichtSpieler == ziel ? sichtEntfernung : laenge(auge() - gegnerAuge(i));
-        intern.sieht = sichtSpieler == ziel;
-        if (intern.sieht) {
-            irgendwerSieht = true;
-            intern.ohneSicht = 0.0f;
-            intern.seitDirektSicht = 0.0f;
-            intern.letzterSichtOrt = s.ort;
-            if (intern.ki == Ki::Kampf) {
-                intern.letzterOrt = s.ort;
-                intern.entdeckung = 1.0f;
-                if (entfernung < 8.0f && (s.gesundheit < 0.7f * s.gesundheitMax || s.amBodenLiegt)) {
-                    intern.zuletztBedroht[static_cast<std::size_t>(ziel)] = 0.0f;
-                }
-            } else {
-                float dauer = mische(wa.entdeckungNah, wa.entdeckungFern,
-                                     std::clamp((entfernung - 10.0f) / std::max(sw.sichtweite - 10.0f, 1.0f), 0.0f, 1.0f));
-                if (s.duckAnteil > 0.5f) dauer *= wa.entdeckungGeduckt;
-                if (laenge(waagerecht(s.bewegt)) < 0.5f) dauer *= wa.entdeckungStill;
-                if (z_.waffe.laserAn) dauer /= wa.laserFaktor;
-                if (z_.wellen.phase == WellenPhase::Kampf && z_.wellen.risikoAktiv == WellenRisiko::Aggressiv) {
-                    dauer *= werte_->wellenRisiko.aggressivReaktionFaktor;
-                }
-                intern.entdeckung += DT / std::max(dauer, 0.01f);
-                if (intern.entdeckung >= 1.0f) beginneKampf(i, true);
-            }
-        } else {
-            intern.ohneSicht += DT;
-            intern.seitDirektSicht += DT;
-            if (intern.ki != Ki::Kampf) intern.entdeckung = std::max(intern.entdeckung - 0.4f * DT, 0.0f);
-        }
-
-        loeseStau(i, entfernung);
-        intern.kiUhr -= DT;
-        if (intern.kiUhr <= 0.0f) denkeGegner(i);
-        if (intern.ki == Ki::Kampf) {
-            gegnerKampf(i, entfernung);
-        } else {
-            f.anschlag = naehere(f.anschlag, 0.0f, 3.0f * DT);
-            f.ducken = naehere(f.ducken, 0.0f, 4.0f * DT);
-            if (z_.soldaten[i].typ == GegnerTyp::Sniper) sniperSchautZurStelle(i);
-        }
+        const float entfernung = sichtSpieler == ziel ? sichtEntfernung : laenge(auge() - gegnerAuge(i));
+        if (schrittGegnerSichtUndKampf(i, sichtSpieler == ziel, entfernung, ziel)) irgendwerSieht = true;
         speichereSpielerKontext(ziel);
     }
 
