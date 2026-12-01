@@ -21,6 +21,9 @@ endif()
 #   Milly.exe  (start\)  ohne Konsole, mit Symbol: die Startdatei des Spielers. tools\build.bat kopiert sie in den Projektordner.
 add_library(milly_spiel STATIC
   hud.cpp
+  hud_combat.cpp
+  hud_status.cpp
+  hud_coop.cpp
   results_menu.cpp
   effects.cpp
   effects_bosses.cpp
@@ -46,6 +49,7 @@ add_library(milly_spiel STATIC
   main_menu.cpp
   hud_equipment.cpp
   hud_events.cpp
+  hud_bosses.cpp
   hud_ping.cpp
   industrial_world.cpp
   account_client.cpp

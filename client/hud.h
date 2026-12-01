@@ -124,6 +124,8 @@ public:
 
     // Text mit Schatten, für Meldungen und die Testmodus-Zeilen.
     void text(const std::string& inhalt, float x, float y, float groesse, Color farbe);
+    // Text ohne Schatten (z. B. innerhalb von Tastenkappen mit eigenem Rahmen).
+    void textOhneSchatten(const std::string& inhalt, float x, float y, float groesse, Color farbe) const;
     // Text mit dunkler Umrandung: bleibt auch vor hellem Himmel lesbar (Welle, Serien, Medaillen).
     void textKontur(const std::string& inhalt, float x, float y, float groesse, Color farbe);
     float textBreite(const std::string& inhalt, float groesse) const;
