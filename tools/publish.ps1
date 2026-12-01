@@ -1,10 +1,10 @@
 # Veroeffentlicht eine neue Version von Milly fuer Freunde (und optional auf einem eigenen Server/NAS):
-#   1. Prueft den geheimen Signatur-Schluessel (liegt ausserhalb des Repos unter %USERPROFILE%\.milly\).
+#   1. Prueft den geheimen Signatur-KeyFile (liegt ausserhalb des Repos unter %USERPROFILE%\.milly\).
 #      Gibt es noch keinen, wird er einmalig erzeugt und sein oeffentlicher Teil in client\update_key.h
 #      eingetragen (danach wird neu gebaut, damit der Schluessel in Milly.exe steckt).
 #   2. Baut die Release-Version (tools\build.bat release).
 #   3. Packt und unterschreibt das Paket (output\Milly_Koop\ und output\Milly_Koop.zip).
-#   4. Mit -AufNas: baut den Linux-Server (mit -OhneTests ohne Linux-Kern-Tests) und spielt Server + Update-Paket auf das konfigurierte NAS (tools\nas_local.psd1).
+#   4. Mit -AufNas: baut den Linux-Server (mit -NoTests ohne Linux-Kern-Tests) und spielt Server + Update-Paket auf das konfigurierte NAS (tools\nas_local.psd1).
 #
 # Aufruf:
 #   powershell -ExecutionPolicy Bypass -File tools\publish.ps1
@@ -28,7 +28,7 @@ $nasKonfig = LadeNasKonfig
 $StandardServer = WertOderKonfig $StandardServer $nasKonfig 'StandardServer' ''
 $StandardPort = ZahlOderKonfig $StandardPort $nasKonfig 'Port' 27015
 if ($StandardServer -eq '' -and $AufNas) {
-    throw 'StandardServer fehlt. Bitte in tools\nas_local.psd1 setzen oder -StandardServer angeben.'
+    throw 'StandardServer fehlt. Bitte in tools\nas_local.psd1 setzen oder -DefaultServer angeben.'
 }
 $wurzel = Split-Path -Parent $PSScriptRoot
 Set-Location $wurzel
@@ -48,7 +48,7 @@ if (-not (Test-Path $Schluessel)) {
     if ($schluesselDir -ne '' -and -not (Test-Path $schluesselDir)) {
         New-Item -ItemType Directory -Force $schluesselDir | Out-Null
     }
-    & $werkzeugExe --update-schluessel-erzeugen $Schluessel --update-kopf $kopfDatei
+    & $werkzeugExe --update-keygen $Schluessel --update-header $kopfDatei
     if ($LASTEXITCODE -ne 0) { throw 'Schluessel konnte nicht erzeugt werden.' }
     Write-Host '=== Neu bauen, damit der oeffentliche Schluessel in Milly.exe steckt ==='
     & (Join-Path $wurzel 'tools\build.bat') release --ohne-nas
@@ -61,10 +61,10 @@ if ($Version -eq '') { $Version = Get-Date -Format 'dd.MM.yyyy HH:mm' }
 
 Write-Host "=== 2. Paket packen und unterschreiben (Stand $Stand, $Version) ==="
 & (Join-Path $PSScriptRoot 'coop_package_build.ps1') `
-    -StandardServer $StandardServer `
-    -StandardPort $StandardPort `
-    -Schluessel $Schluessel `
-    -Stand $Stand `
+    -DefaultServer $StandardServer `
+    -DefaultPort $StandardPort `
+    -KeyFile $Schluessel `
+    -BuildNumber $Stand `
     -Version $Version
 if ($LASTEXITCODE -ne 0) { throw 'Paket bauen fehlgeschlagen.' }
 

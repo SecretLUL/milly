@@ -51,7 +51,7 @@ Requirements:
   - libcurl (for online accounts / server browser)
 
 Dedicated Co-op Server (optional):
-  ./milly_server --koop --port 27015
+  ./milly_server --coop --port 27015
 
 Controls (customizable in Settings):
   WASD: Move | Shift: Sprint / Hold Breath | Space: Jump & Mantle | Ctrl: Crouch / Slide

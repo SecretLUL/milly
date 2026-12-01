@@ -11,7 +11,7 @@ if not exist "build\release\bin\milly.exe" (
   if errorlevel 1 ( pause & exit /b 1 )
 )
 echo Der Belastungstest startet jetzt und dauert etwa 60 Sekunden ...
-build\release\bin\milly.exe --szene belastung --vollbild --aufloesung 2560x1440 --kantenglaettung 4 --schatten 2048 --dauer 60 --aufwaermen 5 --messen --stumm --screenshot-takt 180 --ausgabe output\belastungstest
+build\release\bin\milly.exe --scene stress --fullscreen --resolution 2560x1440 --msaa 4 --shadow 2048 --duration 60 --warmup 5 --benchmark --mute --screenshot-tick 180 --output output\stressstest
 echo.
-echo Screenshot und Messwerte liegen in: output\belastungstest
+echo Screenshot und Messwerte liegen in: output\stressstest
 pause

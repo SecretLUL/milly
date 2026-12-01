@@ -1,53 +1,4 @@
-# Attachments für alle Waffen. Du kannst sie ändern, während das Spiel läuft:
-# Datei speichern, das Spiel liest sie sofort neu ein.
-#
-# Jeder Abschnitt [name] ist ein Teil. Ein neuer Abschnitt ist ein neues Teil;
-# am Programm muss dafür nichts geändert werden.
-#
-# Pflicht:  name (zum Anzeigen) und slot (wohin das Teil gehört):
-#           optik, muendung, lauf, unterlauf, magazin, munition, schaft, griff,
-#           seitenschiene, abzug, umbau_kit, kosmetik (Tarnmuster), anhaenger
-#           waffen: an welche Waffen das Teil passt (sturmgewehr, mp, schrotflinte, pistole,
-#           scharfschuetze)
-#
-# Gleiches Teil, andere Werte an einer Waffe: ein Unterabschnitt mit dem Namen der
-# Waffe, z. B. [magazin_erweitert.mp]. Dort stehen nur die Werte, die an dieser
-# Waffe anders sind (alles außer slot und waffen).
-#
-# Änderungen in Prozent (0.10 = 10 % mehr, -0.15 = 15 % weniger):
-#   schaden, feuerrate, reichweite, rueckstoss_hoch, rueckstoss_seite,
-#   streuung_huefte, streuung_ziel, zielzeit, sprint_zu_schuss, lauf_tempo,
-#   ziel_tempo, rutsch_tempo, nachladezeit, magazin, lautstaerke, muendungsfeuer,
-#   schaden_ungepanzert, schaden_gepanzert
-#
-# Feste Werte:
-#   gewicht_kg   Gewicht des Teils (darf negativ sein, wenn das Teil etwas einspart)
-#   durchschlag  so viele Meter Wand zusätzlich (z. B. 0.30 = 30 cm)
-#   zoom         Vergrößerung der Optik
-#
-# Besonderes Verhalten:
-#   optik = "rotpunkt" | "holo" | "zielfernrohr" | "waermebild"
-#   unterlauf_waffe = "granatwerfer" | "schrotflinte"   (Werte dazu in weapons.toml)
-#   schalldaempfer, laser, lampe, feuermodi = true
-#   leuchtspur = false           keine sichtbare Flugbahn
-#   zweibein_rueckstoss          Rückstoß, wenn die Waffe aufgelegt ist
-#   schnelles_nachladen          Nachladezeit bei jedem zweiten Nachladen
-#   feuerstoss_feuerrate         Feuerrate im 3er-Feuerstoß
-#   brand_schaden_pro_sekunde, brand_dauer
-#   ziehen                       relativ: Zeit für den Waffenwechsel (M4)
-#   schrot_streuung              relativ: Kegel der Schrotkugeln (M4)
-#   kugeln                       fest: Kugeln pro Schuss; der Schaden verteilt sich neu (M4)
-#   ohne_pumpe = true            die Schrotflinte schießt ohne Pumpen (M4)
-#   schnelle_patronen            so viele Patronen pro Nachladen gehen schneller
-#                                (zusammen mit schnelles_nachladen, M4)
-#   wackeln                      relativ: Wackeln im Visier (Sniper-Einschub)
-#   helm_durchschlag = true      der Schuss geht durch den Helm des Gepanzerten (Sniper-Einschub)
-#
-# Aussehen: modell (welche Form das Teil an der Waffe hat) und farbe ("#RRGGBB").
-# Das Gesamtgewicht bremst zusätzlich Zielen, Sprint-zu-Schuss und Laufen
-# (siehe [gewicht] in weapons.toml).
-
-# ============================== Optik ==============================
+# Weapon attachments & cosmetics (live-reloaded on save). Sections define parts; [<part>.<weapon>] overrides per-weapon stats.
 
 [red_dot]
 name         = "Red Dot Sight"
@@ -205,7 +156,6 @@ sprint_to_fire = -0.06
 ads_speed       = 0.06
 weight_kg       = 0.14
 
-# ============================== Mündung ==============================
 
 [silencer]
 name           = "Suppressor"
@@ -335,7 +285,6 @@ explosion_radius = 0.25
 range        = -0.18
 weight_kg        = 0.30
 
-# ============================== Lauf ==============================
 
 [barrel_short]
 name             = "Short Barrel"
@@ -605,7 +554,6 @@ walk_speed       = 0.05
 ads_speed       = 0.12
 weight_kg       = -0.55
 
-# ============================== Unterlauf ==============================
 
 [vertical_grip]
 name            = "Vertical Grip"
@@ -686,7 +634,6 @@ model          = "shotgun"
 underbarrel_weapon = "shotgun"
 weight_kg      = 1.20
 
-# ============================== Magazin ==============================
 
 [mag_extended]
 name         = "Extended Magazine"
@@ -919,7 +866,6 @@ walk_speed       = 0.05
 ads_time         = -0.12
 weight_kg       = -0.70
 
-# ============================== Munition ==============================
 
 [hollow_point]
 name                = "Hollow-Point Ammo"
@@ -1175,7 +1121,6 @@ fire_rate    = 0.15
 damage      = -0.12
 weight_kg   = -0.10
 
-# ============================== Schaft ==============================
 
 [stock_light]
 name            = "Light Stock"
@@ -1285,7 +1230,6 @@ draw_time           = 0.30
 ads_time         = 0.15
 weight_kg       = 0.35
 
-# ============================== Griff ==============================
 
 [grip_tape]
 name             = "Grip Tape"
@@ -1325,7 +1269,6 @@ sprint_to_fire = -0.15
 draw_time           = -0.20
 sway          = 0.12
 
-# ============================== Seitenschiene ==============================
 
 [laser]
 name            = "Laser"
@@ -1392,7 +1335,6 @@ weight_kg = 0.04
 [tactical_laser.revolver]
 weight_kg = 0.04
 
-# ============================== Abzug ==============================
 
 [match_trigger]
 name         = "Match Trigger"
@@ -1469,7 +1411,6 @@ fire_rate       = 0.25
 recoil_up = 0.22
 weight_kg      = 0.10
 
-# ============================== Umbau-Kit ==============================
 
 [caliber_conversion]
 name             = "Caliber Conversion"
@@ -1656,10 +1597,6 @@ recoil_up = 0.15
 magazine         = -0.15
 weight_kg      = 0.45
 
-# ============================== Kosmetik ==============================
-# Nur Aussehen. Seit M4b gibt es zwei Plätze: "kosmetik" (Tarnmuster) und "anhaenger".
-# Wann ein Teil frei wird, steht in progress.toml.
-# kategorie = "taktik" | "design" | "metall" | "animiert" | "reaktiv"
 
 [camo_olive]
 name         = "Olive Camo"
@@ -2110,7 +2047,7 @@ description = "A gold star, reward for Player Level 30. Cosmetic only."
 model       = "charm_star"
 color        = "#F2C84B"
 
-# --- Trophäen-Anhänger (v9, freischaltbar durch besondere Leistungen) ---
+# --- Trophies-Charms (v9, freischaltbar durch besondere Leistungen) ---
 
 [trophy_juggernaut_helmet]
 name         = "Juggernaut Helmet"

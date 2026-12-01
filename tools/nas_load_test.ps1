@@ -48,9 +48,9 @@ Schritt 'milly_server fuer Linux bauen (Docker, Debian 12)'
 docker info *> $null
 if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER: Docker laeuft nicht. Bitte Docker Desktop starten.'; exit 2 }
 docker build -q -t milly-linux (Join-Path $PSScriptRoot 'linux') | Out-Null
-$befehl = 'cmake -S /quelle -B /bau -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON >/bau/cmake.log 2>&1 || { cat /bau/cmake.log; exit 1; }; ' +
-          'cmake --build /bau --target milly_server && cp /bau/bin/milly_server /aus/milly_server && ldd /aus/milly_server || true'
-docker run --rm -v "${wurzel}:/quelle:ro" -v milly-linux-bau:/bau -v "${aus}:/aus" milly-linux sh -c $befehl
+$befehl = 'cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/build/cmake.log 2>&1 || { cat /build/cmake.log; exit 1; }; ' +
+          'cmake --build /bau --target milly_server && cp /build/bin/milly_server /aus/milly_server && ldd /aus/milly_server || true'
+docker run --rm -v "${wurzel}:/src:ro" -v milly-linux-build:/build -v "${aus}:/aus" milly-linux sh -c $befehl
 if (-not (Test-Path (Join-Path $aus 'milly_server'))) { Write-Host 'FEHLER: Das Linux-Programm wurde nicht gebaut.'; exit 1 }
 
 # --- 2. Verbindung pruefen und kopieren ------------------------------------------
@@ -77,7 +77,7 @@ foreach ($datei in (Get-ChildItem (Join-Path $wurzel 'config') -Filter '*.toml')
 
 # --- 3. Lasttest auf dem NAS ------------------------------------------------------
 Schritt "Lasttest auf dem NAS: $Gegner Gegner, $Dauer Sekunden"
-& ssh @sshOptionen $ziel "cd ~/milly && chmod +x milly_server && ./milly_server --dauer $Dauer --gegner $Gegner --werte werte --ausgabe bericht.txt"
+& ssh @sshOptionen $ziel "cd ~/milly && chmod +x milly_server && ./milly_server --duration $Dauer --enemies $Gegner --config werte --output bericht.txt"
 if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER: Der Lasttest ist auf dem NAS abgebrochen.'; exit 1 }
 
 # --- 4. Bericht holen --------------------------------------------------------------

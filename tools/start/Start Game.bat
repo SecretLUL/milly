@@ -13,7 +13,7 @@ rem loslassen: werfen).
 rem
 rem Werte feintunen: Dateien im Ordner "config" aendern und speichern,
 rem das Spiel uebernimmt sie sofort.
-rem Deine Eingaben werden mitgeschnitten (output\spiel\aufnahme.txt).
+rem Deine Eingaben werden mitgeschnitten (output\spiel\recording.txt).
 rem M4b: Dein Fortschritt (Level, freigeschaltete Teile, Tarnmuster, Aufgaben) steht in
 rem save.toml und wird nach jeder Welle, am Rundenende und beim Beenden gespeichert.
 chcp 65001 >nul
@@ -23,7 +23,7 @@ if not exist "build\release\bin\milly.exe" (
   call "tools\build.bat" release
   if errorlevel 1 ( pause & exit /b 1 )
 )
-build\release\bin\milly.exe --szene wellen --vollbild --aufnehmen --ausgabe output\spiel
+build\release\bin\milly.exe --scene wellen --fullscreen --record --output output\spiel
 if errorlevel 2 (
   echo.
   echo Das Spiel konnte nicht starten. Die Meldung steht oben.

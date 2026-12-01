@@ -1,6 +1,4 @@
-# Werte des Spielers. Du kannst sie ändern, während das Spiel läuft:
-# Datei speichern, das Spiel liest sie sofort neu ein.
-# Längen in Metern, Zeiten in Sekunden, Tempo in Metern pro Sekunde.
+# Player tuning values (live-reloaded on save). Distances in meters, times in seconds, speeds in m/s.
 
 [movement]
 walk_speed        = 5.0
@@ -40,10 +38,8 @@ regen_delay = 4.0
 regen_per_second  = 30
 respawn_delay         = 3.0
 
-# --- Ausrüstung (M3) ---
+# --- Equipment (M3) ---
 
-# Panzerung: fängt Schaden ab, bevor die Gesundheit sinkt. Lädt sich nicht von
-# selbst auf; man setzt Platten ein (Taste E) oder bekommt sie in der Wellenpause.
 [armor]
 plates           = 3
 points_per_plate = 60
@@ -51,7 +47,6 @@ reserve_start      = 2
 reserve_max        = 5
 insert_duration   = 1.0
 
-# Messer (Taste F = Schnellstich; Taste 4 = Kampfmesser als eigener Waffenplatz)
 [knife]
 damage                    = 150
 range                 = 2.0
@@ -71,16 +66,10 @@ heavy_hit_delay        = 0.17
 heavy_damage             = 180
 heavy_range          = 3.1
 
-# Munition im Wellen-Modus (in den anderen Szenen bleibt die Reserve unbegrenzt).
-# Die Wellenpause füllt alles auf. Die Reserve der Waffen selbst steht seit M4
-# bei jeder Waffe in weapons.toml (reserve_magazine).
 [ammo]
 grenade_launcher_reserve = 3
 buckshot_reserve       = 12
 
-# Serien (M5a): mehrere Kills kurz nacheinander. Doppel-Kill, Dreifach-Kill,
-# Vierfach-Kill, Rampage (5), Unaufhaltsam (ab 6). Die Bonus-XP zählen nur
-# fürs Spielerlevel (wie die Zwischenziele), nicht fürs Waffenlevel.
 [streaks]
 window         = 3.0
 xp_double       = 25
@@ -89,7 +78,6 @@ xp_quad     = 75
 xp_rampage      = 100
 xp_unstoppable = 25
 
-# Medaillen (M5a + 30.11.2026) für besondere Kills & Aktionen, Bonus-XP nur fürs Spielerlevel.
 [medals]
 long_shot_min          = 50.0
 knife_edge_max = 20.0
@@ -136,7 +124,6 @@ xp_risk_winner       = 250
 xp_guardian_angel         = 150
 xp_last_breath     = 250
 
-# Koop-Aufheb-Schutz & Teamplay-Belohnungen
 [coop]
 revive_shield_duration       = 3.0
 revive_shield_factor      = 0.50
@@ -146,7 +133,6 @@ savior_window            = 4.0
 savior_xp                 = 60
 medic_xp             = 75
 
-# Feld-Ausrüstung (Taste C, Zeit-Cooldown mit Aktiv-Bonus; Munitions- oder Plattenkiste mit [E] nutzbar)
 [field_equipment]
 cooldown_ammo = 60.0
 cooldown_plates  = 75.0
@@ -161,9 +147,6 @@ charges          = 4
 range        = 2.4
 plates_bonus     = 2
 
-# Killstreak-Belohnungen (Kills ohne Tod / Am-Boden; Standard-Tasten 5, 6, 7). Jeder Platz wird bei jedem Vielfachen
-# seiner Kill-Zahl wieder bereit (Bugfix 29.11.2026); Kills durch Killserien selbst zählen nicht für die Serie.
-# Keine zwei Killserien dürfen gleich viele Kills brauchen (das Spiel meldet sonst einen Fehler).
 [killstreaks]
 uav_kills               = 5
 uav_duration               = 25.0
@@ -180,35 +163,26 @@ overdrive_damage_factor   = 1.25
 overdrive_speed_factor     = 1.20
 overdrive_fire_rate_factor = 1.25
 
-# =====================================================================================================================
-# Grundgerüst 29.11.2026: neue Feld-Ausrüstungen & Killserien. Je Feature ein eigener Abschnitt (Startwerte zum
-# Feintunen; Ammar, 29.11.2026). Abklingzeiten der Feld-Ausrüstungen stehen oben in [feld_ausruestung].
-# =====================================================================================================================
 
-# Feld-Ausrüstung: Sanitäter-Station (Koffer mit grünem Heil-Ring)
 [field_medic]
 radius          = 4.5
 duration           = 19.0
 heal_per_sec = 14.0
 revive_factor = 0.6
 station_hp      = 250.0
-                         # Gegner zielen nicht gezielt auf sie, Kugeln schaden ihr nicht
 explosion_damage = 160.0
 
-# Feld-Ausrüstung: Spezial-Magazin (überladene, panzerbrechende Munition)
 [field_special_mag]
 damage_factor     = 1.37
 helmet_penetration   = 1.0
 armor_penetration = 1.0
 magazine           = 1
 
-# Feld-Ausrüstung: Notfall-Adrenalin (einmaliges Selbst-Aufstehen bei Tod / Am-Boden, auch im Solo)
 [field_adrenaline]
 hp_share     = 0.5
 invulnerable  = 1.5
 self_revive_duration = 0.6
 
-# Killserie: Stör-Impuls / Konter-Drohne (EMP-Überflug)
 [ks_jammer_pulse]
 kills              = 6
 warning_time         = 2.0
@@ -218,7 +192,6 @@ accuracy_factor = 0.55
 speed_factor       = 0.70
 boss_factor        = 0.5
 
-# Killserie: Napalm- / Brand-Schlag (per Laser gesetzt, wie der Mörser)
 [ks_napalm]
 kills                  = 10
 length                 = 22.0
@@ -229,7 +202,6 @@ warning_time             = 1.5
 ziel_reichweite        = 120.0
 player_damage_factor = 0.0
 
-# Killserie: Selbstschuss-Geschütz (Sentry Gun des Spielers)
 [ks_sentry]
 kills         = 7
 duration         = 45.0
@@ -246,7 +218,6 @@ enemy_hit_near  = 0.7
 enemy_hit_far = 0.35
 enemy_range   = 35.0
 
-# Killserie: Jäger-Drohnen-Schwarm (Kamikaze-Drohnen, auch in Lagerhalle & Büro)
 [ks_drones]
 kills          = 8
 count         = 3
@@ -264,7 +235,6 @@ prio_hvt       = 6.0
 prio_boss      = 3.0
 prio_group    = 2.0
 
-# Killserie: Juggernaut-Anzug (eigene 6-läufige Minigun + dicke Bonus-Panzerung)
 [ks_juggernaut]
 kills           = 15
 munition        = 300
@@ -276,7 +246,6 @@ bonus_armor = 750.0
 speed_factor    = 0.80
 damage_factor  = 0.6
 duration           = 0.0
-                          # oder aufgebrauchter Bonus-Panzerung)
 ads_time     = 0.8
 spindown_time    = 0.9
 head_factor     = 2.0

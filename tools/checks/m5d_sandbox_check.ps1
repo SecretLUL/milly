@@ -1,6 +1,6 @@
 # M5d, Schritt 14: Pruefpunkt "Der Sandkasten laesst Spielstand und Bauten unberuehrt".
 #
-# Ablauf ohne Eingaben, verstecktes Fenster, ohne Ton (--test-ablauf): Hauptmenue -> Sandkasten -> Werkbank,
+# Ablauf ohne Eingaben, verstecktes Fenster, ohne Ton (--test-flow): Hauptmenue -> Sandkasten -> Werkbank,
 # dort umbauen (andere Primaerwaffe, Rauchgranate, Schalldaempfer) -> zurueck ins Hauptmenue -> beenden.
 # Das Spiel speichert dabei wie beim echten Spielen, aber in KOPIEN von Spielstand, Bauten und Einstellungen.
 # Erwartet: Die Kopien von Spielstand und Bauten haben danach dieselbe Pruefsumme wie vorher.
@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 $wurzel = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $wurzel
 $milly = Join-Path $wurzel 'build\release\bin\milly.exe'
-$aus = Join-Path $wurzel 'output\m5d_nachweise\schritt14\sandkasten_pruefung'
+$aus = Join-Path $wurzel 'output\m5d_nachweise\schritt14\sandbox_pruefung'
 if (Test-Path $aus) { Remove-Item $aus -Recurse -Force }
 New-Item -ItemType Directory -Force $aus | Out-Null
 
@@ -37,27 +37,27 @@ function Ablauf([string]$name) {
         if (Test-Path $quelle) { Copy-Item $quelle (Join-Path $ordner $d) -Force }
     }
     $bauten = Join-Path $ordner 'builds.toml'
-    if (-not (Test-Path $bauten)) { Set-Content $bauten 'aktuell = "primaer=sturmgewehr"' -Encoding ascii }
+    if (-not (Test-Path $bauten)) { Set-Content $bauten 'aktuell = "primary=assault_rifle"' -Encoding ascii }
     $stand = Join-Path $ordner 'save.toml'
     $einst = Join-Path $ordner 'settings.toml'
     # Vorlauf: Beim ersten Start an einem neuen Tag wuerfelt das Spiel die Aufgaben des Tages neu und speichert das.
     # Das hat nichts mit dem Sandkasten zu tun; deshalb erst einmal starten, dann die Pruefsummen nehmen.
-    & $milly --test-ablauf sandkasten --versteckt --stumm --fenster 1280x720 --aufloesung 1280x720 --saat 7 `
-        --fortschritt $stand --bauten $bauten --einstellungen $einst --heute (Get-Date -Format 'yyyy-MM-dd') `
-        --ausgabe (Join-Path $ordner 'vorlauf') 2>&1 | Out-Null
+    & $milly --test-flow sandbox --hidden --mute --window 1280x720 --resolution 1280x720 --seed 7 `
+        --save $stand --builds $bauten --settings $einst --heute (Get-Date -Format 'yyyy-MM-dd') `
+        --output (Join-Path $ordner 'vorlauf') 2>&1 | Out-Null
     $vorher = @{ stand = (Summe $stand); bauten = (Summe $bauten) }
-    $text = & $milly --test-ablauf $name --versteckt --stumm --fenster 1280x720 --aufloesung 1280x720 --saat 7 `
-        --fortschritt $stand --bauten $bauten --einstellungen $einst --heute (Get-Date -Format 'yyyy-MM-dd') --ausgabe $ordner 2>&1 | Out-String
+    $text = & $milly --test-flow $name --hidden --mute --window 1280x720 --resolution 1280x720 --seed 7 `
+        --save $stand --builds $bauten --settings $einst --heute (Get-Date -Format 'yyyy-MM-dd') --output $ordner 2>&1 | Out-String
     $code = $LASTEXITCODE
     $protokoll = if (Test-Path (Join-Path $ordner 'protokoll.txt')) { Get-Content (Join-Path $ordner 'protokoll.txt') -Raw -Encoding UTF8 } else { $text }
     return @{ code = $code; vorher = $vorher; stand = (Summe $stand); bauten = (Summe $bauten); protokoll = $protokoll; bautenText = (Get-Content $bauten -Raw) }
 }
 
 # --- Sandkasten: nichts darf sich aendern ---
-$s = Ablauf 'sandkasten'
+$s = Ablauf 'sandbox'
 Melde 'Sandkasten: Ablauf lief durch' ($s.code -eq 0 -and $s.protokoll -match 'Ablauf: im Hauptmen') "Code $($s.code)"
 Melde 'Sandkasten: wurde ein- und wieder ausgeschaltet' (($s.protokoll -match 'Sandkasten an') -and ($s.protokoll -match 'Sandkasten aus')) ''
-Melde 'Sandkasten: der Umbau galt im Spiel' ($s.protokoll -match 'Ablauf: zur.ck ins Hauptmen. \(Loadout im Spiel: primaer=scharfschuetze') ''
+Melde 'Sandkasten: der Umbau galt im Spiel' ($s.protokoll -match 'Ablauf: zur.ck ins Hauptmen. \(Loadout im Spiel: primary=sniper_rifle') ''
 Melde 'Sandkasten: der Weg zurueck lief ueber das Pause-Menue' ($s.protokoll -match 'Szenenwechsel: wellen') ''
 $vor = [regex]::Match($s.protokoll, 'Loadout vorher: (\S+)\)').Groups[1].Value
 $nach = [regex]::Match($s.protokoll, 'Loadout jetzt: (\S+)\)').Groups[1].Value
@@ -66,17 +66,17 @@ Melde 'Sandkasten: save.toml unveraendert (Pruefsumme)' ($s.vorher.stand -eq $s.
 Melde 'Sandkasten: builds.toml unveraendert (Pruefsumme)' ($s.vorher.bauten -eq $s.bauten) "$($s.bauten.Substring(0, 12))"
 
 # --- Im Sandkasten umbauen und das Spiel dort beenden (ohne zurueck ins Hauptmenue): auch dann aendert sich nichts ---
-$b = Ablauf 'sandkasten_beenden'
+$b = Ablauf 'sandbox_quit'
 Melde 'Sandkasten beenden: Ablauf lief durch' ($b.code -eq 0 -and $b.protokoll -match 'Ablauf: Spiel im Sandkasten beenden') "Code $($b.code)"
-Melde 'Sandkasten beenden: der Umbau galt im Spiel' ($b.protokoll -match 'Spiel im Sandkasten beenden \(Loadout im Spiel: primaer=scharfschuetze') ''
+Melde 'Sandkasten beenden: der Umbau galt im Spiel' ($b.protokoll -match 'Spiel im Sandkasten beenden \(Loadout im Spiel: primary=sniper_rifle') ''
 Melde 'Sandkasten beenden: save.toml unveraendert (Pruefsumme)' ($b.vorher.stand -eq $b.stand) ''
 Melde 'Sandkasten beenden: builds.toml unveraendert (Pruefsumme)' ($b.vorher.bauten -eq $b.bauten) ''
 
 # --- Gegenprobe ueber den Schiessstand: Der Umbau muss gespeichert werden ---
-$g = Ablauf 'schiessstand'
+$g = Ablauf 'range'
 Melde 'Gegenprobe Schiessstand: Ablauf lief durch' ($g.code -eq 0 -and $g.protokoll -match 'Ablauf: im Hauptmen') "Code $($g.code)"
 Melde 'Gegenprobe Schiessstand: builds.toml hat sich geaendert' ($g.vorher.bauten -ne $g.bauten) ''
-Melde 'Gegenprobe Schiessstand: der Umbau steht als "aktuell" in der Datei' ($g.bautenText -match 'aktuell = "primaer=scharfschuetze') ''
+Melde 'Gegenprobe Schiessstand: der Umbau steht als "aktuell" in der Datei' ($g.bautenText -match 'aktuell = "primary=sniper_rifle') ''
 
 # --- Die echten Dateien des Spielers ---
 $echtNachher = $echte | ForEach-Object { Summe (Join-Path $wurzel $_) }

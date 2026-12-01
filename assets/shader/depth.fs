@@ -1,7 +1,5 @@
 #version 330
 
-// Die Schattenkarte braucht keine Farbe. Die Tiefe schreibt die Grafikkarte selbst.
-// Ausgeblendete Koerper (M5a) lassen dasselbe Punktmuster aus wie im Bild.
 
 in float fragKind;
 

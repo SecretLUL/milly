@@ -5,7 +5,7 @@
 # Sicherheitsmechanismen (26.11.2026):
 #   - Protokoll-Schutz: Ohne -UpdateOrdner wird geprueft, ob NETZ_PROTOKOLL_VERSION lokal und auf dem NAS
 #     uebereinstimmen (sonst Schutzstopp mit Exit 4, damit Freunde nicht ausgesperrt werden).
-#   - Backup vor Deploy: Der aktive Live-Stand (milly_server, werte/, Compose-Dateien, ggf. update/,
+#   - Backup vor Deploy: Der aktive Live-BuildNumber (milly_server, werte/, Compose-Dateien, ggf. update/,
 #     Docker-Image) wird vor dem Tausch nach backup_vor_deploy/ gesichert.
 #   - Staging-Upload: Neue Dateien landen zuerst in deploy_staging/ und werden erst nach vollstaendiger
 #     Uebertragung sauber eingetauscht.
@@ -144,20 +144,20 @@ echo "NAS_PROTO=`$PROTO"
     }
     if ($nasProtokollText -ne '' -and [int]$nasProtokollText -ne $lokalesProtokoll) {
         Write-Host ''
-        Write-Host 'SCHUTZSTOPP: Netzwerk-Protokoll weicht vom aktuellen NAS-Stand / Freunde-Paket ab!' -ForegroundColor Yellow
+        Write-Host 'SCHUTZSTOPP: Netzwerk-Protokoll weicht vom aktuellen NAS-BuildNumber / Freunde-Paket ab!' -ForegroundColor Yellow
         Write-Host "  Lokal (core\net.h): Protokoll v$lokalesProtokoll" -ForegroundColor Yellow
         Write-Host "  NAS (live / Paket):  Protokoll v$nasProtokollText" -ForegroundColor Yellow
         Write-Host '  Ohne passendes Update-Paket wuerden Freunde sofort ausgesperrt.' -ForegroundColor Yellow
         Write-Host "  -> Bitte 'release.bat' ausfuehren (baut & signiert Server + Freunde-Paket zusammen)" -ForegroundColor Yellow
-        Write-Host "     oder 'tools\build.bat release --ohne-nas' fuer reinen lokalen Bau nutzen." -ForegroundColor Yellow
-        Write-Host '     (Bewusstes Ueberschreiben nur mit -ErzwingeProtokollWechsel.)' -ForegroundColor Yellow
+        Write-Host "     oder 'tools\build.bat release --no-nas' fuer reinen lokalen Bau nutzen." -ForegroundColor Yellow
+        Write-Host '     (Bewusstes Ueberschreiben nur mit -ForceProtocolChange.)' -ForegroundColor Yellow
         exit 4
     }
     if ($hatUpdateAufNas -and $nasProtokollText -eq '') {
         Write-Host ''
         Write-Host 'SCHUTZSTOPP: Auf dem NAS liegt ein Freunde-Update-Paket, dessen Protokoll-Version nicht sicher ermittelt werden konnte.' -ForegroundColor Yellow
         Write-Host "  Lokal (core\net.h): Protokoll v$lokalesProtokoll" -ForegroundColor Yellow
-        Write-Host "  -> Bitte 'release.bat' ausfuehren (oder bewusst mit -ErzwingeProtokollWechsel aufspielen)." -ForegroundColor Yellow
+        Write-Host "  -> Bitte 'release.bat' ausfuehren (oder bewusst mit -ForceProtocolChange aufspielen)." -ForegroundColor Yellow
         exit 4
     }
     if ($nasProtokollText -ne '') {
@@ -194,20 +194,20 @@ if (-not $NurDeploy) {
     }
     docker build -q -t milly-linux (Join-Path $PSScriptRoot 'linux') | Out-Null
     if ($OhneTests) {
-        $befehl = 'cmake -S /quelle -B /bau -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON >/bau/cmake.log 2>&1 || { cat /bau/cmake.log; exit 1; }; ' +
-                  'cmake --build /bau --target milly_server && cp /bau/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
+        $befehl = 'cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/build/cmake.log 2>&1 || { cat /build/cmake.log; exit 1; }; ' +
+                  'cmake --build /bau --target milly_server && cp /build/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
     } else {
-        $befehl = 'cmake -S /quelle -B /bau -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON >/bau/cmake.log 2>&1 || { cat /bau/cmake.log; exit 1; }; ' +
-                  'cmake --build /bau && /bau/bin/milly_tests && cp /bau/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
+        $befehl = 'cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/build/cmake.log 2>&1 || { cat /build/cmake.log; exit 1; }; ' +
+                  'cmake --build /bau && /build/bin/milly_tests && cp /build/bin/milly_server /aus/milly_server && ldd /aus/milly_server || exit 1'
     }
-    docker run --rm -v "${wurzel}:/quelle:ro" -v milly-linux-bau:/bau -v "${aus}:/aus" milly-linux sh -c $befehl
+    docker run --rm -v "${wurzel}:/src:ro" -v milly-linux-build:/build -v "${aus}:/aus" milly-linux sh -c $befehl
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $aus 'milly_server'))) {
         Write-Host 'FEHLER: Linux-Build oder Linux-Tests fehlgeschlagen.'
         exit 1
     }
 }
 
-# --- 2. In Staging-Ordner auf das NAS kopieren (Live-Stand bleibt bis Tausch unberuehrt) ---
+# --- 2. In Staging-Ordner auf das NAS kopieren (Live-BuildNumber bleibt bis Tausch unberuehrt) ---
 Schritt "NAS-Staging vorbereiten ($ziel, $StackOrdner/deploy_staging)"
 & ssh @sshOptionen $ziel "mkdir -p $StackOrdner/werte $StackOrdner/update $StackOrdner/daten && rm -rf $StackOrdner/deploy_staging && mkdir -p $StackOrdner/deploy_staging/werte"
 if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER: SSH-Verbindung zum NAS fehlgeschlagen.'; exit 2 }
@@ -256,7 +256,7 @@ if ($mitWeb) {
 }
 
 # --- 3. Backup, sauberer Tausch, Neustart, Health-Check & Auto-Rollback -------
-$extraArgs = if ($AllesFrei) { '--alles-frei' } else { '' }
+$extraArgs = if ($AllesFrei) { '--unlock-all' } else { '' }
 $mitUpdateFlag = if ($UpdateOrdner -ne '') { '1' } else { '0' }
 $udpPortListe = New-Object System.Collections.Generic.List[string]
 $udpPortListe.Add("      - `"${Nas}:`${MILLY_PORT:-27015}:`${MILLY_PORT:-27015}/udp`"")
@@ -267,7 +267,7 @@ if ($ShimIp -ne '' -and $ShimIp -ne $Nas -and $ShimIp -ne $TailscaleIp) {
     $udpPortListe.Add("      - `"${ShimIp}:`${MILLY_PORT:-27015}:`${MILLY_PORT:-27015}/udp`"")
 }
 $serverPortsBlock = ($udpPortListe.ToArray() -join "`n") + "`n      - `"${ApiBindIp}:`${MILLY_API_PORT:-8770}:`${MILLY_API_PORT:-8770}/tcp`""
-Schritt "Backup, Docker-Stack-Tausch & Health-Check (UDP $Port + Konto-API ${ApiBindIp}:$ApiPort$(if ($AllesFrei) { ', --alles-frei' }))"
+Schritt "Backup, Docker-Stack-Tausch & Health-Check (UDP $Port + Konto-API ${ApiBindIp}:$ApiPort$(if ($AllesFrei) { ', --unlock-all' }))"
 $composeSkript = @"
 set -u
 cd "$StackOrdner" || { echo "FEHLER: Stack-Ordner fehlt: $StackOrdner"; exit 1; }
@@ -279,7 +279,7 @@ ERWARTETES_PROTOKOLL="$lokalesProtokollText"
 HAT_BACKUP=0
 HAT_IMAGE_BACKUP=0
 
-echo "--- Backup des laufenden Live-Stands nach `$BACKUP_DIR ---"
+echo "--- Backup des laufenden Live-BuildNumbers nach `$BACKUP_DIR ---"
 rm -rf "`$BACKUP_DIR"
 mkdir -p "`$BACKUP_DIR"
 if [ -f "$StackOrdner/milly_server" ]; then
@@ -417,7 +417,7 @@ cat > "$StackOrdner/entrypoint.sh" << 'EOF'
 set -eu
 PORT="`${MILLY_PORT:-27015}"
 API_PORT="`${MILLY_API_PORT:-8770}"
-set -- /app/milly_server --koop --port "`$PORT" --werte /app/werte --daten /app/daten --api-port "`$API_PORT" --api-host 0.0.0.0
+set -- /app/milly_server --coop --port "`$PORT" --config /app/werte --data /app/daten --api-port "`$API_PORT" --api-host 0.0.0.0
 if [ -f /app/update/paket/manifest.txt ]; then
     set -- "`$@" --update /app/update
 fi

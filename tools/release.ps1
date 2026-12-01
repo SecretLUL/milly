@@ -39,7 +39,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
         '^(--ohne-push|-ohnepush)$'                   { $ohnePush = $true }
         '^(--ohne-tests|-ohnetests)$'                 { $ohneTests = $true }
         '^(--volle-tests|-volletests)$'               { $volleTests = $true }
-        '^(--alles-frei|-allesfrei)$'                 { $allesFrei = $true }
+        '^(--unlock-all|-allesfrei)$'                 { $allesFrei = $true }
         '^(--alles-stagen|-allesstagen)$'             { $allesStagen = $true }
         '^(--nachricht|-nachricht|-m)$' {
             if ($i + 1 -ge $args.Count) {
@@ -72,8 +72,8 @@ if ($zeigeHilfe) {
 Milly Release-Werkzeug (release.bat)
 
 Ablauf:
-  1. Sicherheitspruefungen (Branch main, NAS-SSH & Signaturschluessel, Git-Stand ohne blindes git add -A)
-  2. Windows-Release bauen (tools\build.bat release --ohne-linux --ohne-nas)
+  1. Sicherheitspruefungen (Branch main, NAS-SSH & Signaturschluessel, Git-BuildNumber ohne blindes git add -A)
+  2. Windows-Release bauen (tools\build.bat release --no-linux --ohne-nas)
   3. Schnelle Release-Smoke-Tests ausfuehren (Werte, Signatur/Update, Takt/Welt, Loadout, Trophaeen/Hardcore, 16-Waffen-Geometrie)
   4. Geprueften Stand lokal committen (VOR dem Live-Deploy auf das NAS)
   5. Update-Paket packen & unterschreiben, Linux-Server bauen (ohne Linux-Tests), NAS-Deploy (mit Backup & Auto-Rollback)
@@ -95,7 +95,7 @@ Optionen:
   --volle-tests                 Alle Windows- & Linux-Kern-Tests vor dem Deploy ausfuehren
   --ohne-tests                  Auch die schnellen Windows-Smoke-Tests ueberspringen
   --alles-stagen                Alle vorab geprueften Aenderungen im Arbeitsverzeichnis ohne Rueckfrage stagen
-  --alles-frei                  Server auf NAS mit --alles-frei starten
+  --unlock-all                  Server auf NAS mit --unlock-all starten
   --hilfe                       Diese Hilfe anzeigen
 
 Hinweis: Alle vollständigen Windows- und Linux-Tests laufen in tools\checks.ps1 ("Run Checks.bat").
@@ -144,7 +144,7 @@ function PruefeVerboteneDateien([string[]]$pfade) {
     $verboten = @(
         '^save(\..+)?\.toml$',
         '^spielstand(\..+)?\.toml$',
-        '^(einstellungen|bauten|sitzung)\.toml$',
+        '^(settings|bauten|sitzung)\.toml$',
         '^builds\.toml$',
         '^settings\.toml$',
         '^session\.toml$',
@@ -223,11 +223,11 @@ try {
     $sshSchluessel = Join-Path $env:USERPROFILE '.ssh\id_ed25519'
     $nasHost = WertOderKonfig '' $nasKonfig 'Nas' ''
     $nasKonto = WertOderKonfig '' $nasKonfig 'Konto' ''
-    $kontoApiUrl = (WertOderKonfig '' $nasKonfig 'KontoApiUrl' '').TrimEnd('/')
+    $accountApiUrl = (WertOderKonfig '' $nasKonfig 'KontoApiUrl' '').TrimEnd('/')
     $hatNas = ($nasHost -ne '') -and ($nasKonto -ne '') -and (Test-Path $sshSchluessel)
 
     if (-not $hatNas) {
-        throw 'Keine lokale NAS-Konfig (tools\nas_local.psd1) bzw. kein SSH-Schluessel gefunden. release.bat ist fuer den Server-Deploy gedacht.'
+        throw 'Keine lokale NAS-Konfig (tools\nas_local.psd1) bzw. kein SSH-KeyFile gefunden. release.bat ist fuer den Server-Deploy gedacht.'
     }
     if (-not (Test-Path $signaturSchluessel)) {
         throw "Geheimer Signaturschluessel fehlt: $signaturSchluessel"
@@ -250,7 +250,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'git fetch origin fehlgeschlagen.' }
 
         $hinter = [int](& git rev-list --count 'HEAD..origin/main').Trim()
-        if ($LASTEXITCODE -ne 0) { throw 'Konnte Git-Stand gegen origin/main nicht pruefen.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Konnte Git-BuildNumber gegen origin/main nicht pruefen.' }
         if ($hinter -gt 0) {
             throw "origin/main hat $hinter neuere(n) Commit(s). Bitte zuerst 'git pull' ausfuehren, bevor du veroeffentlichst."
         }
@@ -262,8 +262,8 @@ try {
         $w = (WertOderKonfig '' $nasKonfig $k '').Trim()
         if ($w.Length -ge 4) { $privateAngaben.Add($w) }
     }
-    if ($kontoApiUrl -ne '') {
-        try { $apiHost = ([uri]$kontoApiUrl).Host } catch { $apiHost = '' }
+    if ($accountApiUrl -ne '') {
+        try { $apiHost = ([uri]$accountApiUrl).Host } catch { $apiHost = '' }
         if ($apiHost.Length -ge 4) { $privateAngaben.Add($apiHost) }
     }
 
@@ -380,18 +380,18 @@ try {
 
     # --- 2. Windows-Release bauen --------------------------------------------
     if (-not $keinBau) {
-        Schritt '2. Windows-Release bauen (tools\build.bat release --ohne-linux --ohne-nas)'
+        Schritt '2. Windows-Release bauen (tools\build.bat release --no-linux --ohne-nas)'
         & (Join-Path $wurzel 'tools\build.bat') release --ohne-linux --ohne-nas
         if ($LASTEXITCODE -ne 0) { throw "Windows-Release-Bau fehlgeschlagen (Exit $LASTEXITCODE)." }
     } else {
-        Schritt '2. Windows-Release-Bau uebersprungen (--kein-bau)'
+        Schritt '2. Windows-Release-Bau ueberjumpen (--kein-bau)'
     }
 
     # --- 3. Windows-Tests (Standard: schnelle Smoke-Tests; --volle-tests: alle) ---
     $testExe = Join-Path $wurzel 'build\release\bin\milly_tests.exe'
     $releaseSmokeFilter = '*test_values*,*test_update*,*test_world*,*test_tick*,*test_input*,*test_workbench_practice*,*test_trophies_hardcore*,*test_weapons_geometry*'
     if ($ohneTests) {
-        Schritt '3. Windows-Tests uebersprungen (--ohne-tests)'
+        Schritt '3. Windows-Tests ueberjumpen (--ohne-tests)'
     } elseif ($volleTests) {
         Schritt '3. Alle Windows-Kern-Tests ausfuehren (--volle-tests)'
         if (-not (Test-Path $testExe)) {
@@ -418,9 +418,9 @@ try {
         if (Test-Path $setupExe) { Remove-Item -Force $setupExe }
         # Eigener Ordner + eigenes ZIP: das Freunde-Paket (output\Milly_Koop) bleibt unberuehrt.
         & (Join-Path $PSScriptRoot 'coop_package_build.ps1') `
-            -StandardServer '' `
-            -ZielOrdner $oeffentlichOrdner `
-            -ZipZiel (Join-Path $wurzel 'output\Milly_Oeffentlich.zip')
+            -DefaultServer '' `
+            -OutputDir $oeffentlichOrdner `
+            -ZipPath (Join-Path $wurzel 'output\Milly_Oeffentlich.zip')
         PruefeOeffentlichesPaket $oeffentlichOrdner $privateAngaben.ToArray()
         Write-Host 'Oeffentliches Paket geprueft: keine privaten Server-Angaben enthalten.' -ForegroundColor Green
 
@@ -456,7 +456,7 @@ try {
     # --- 5. Update-Paket packen, unterschreiben, Linux-Server & NAS-Deploy ----
     $pdbQuelle = Join-Path $wurzel 'build\release\start\Milly.pdb'
     if (Test-Path $pdbQuelle) {
-        $symDir = Join-Path $wurzel 'output\symbole'
+        $symDir = Join-Path $wurzel 'output\icons'
         New-Item -ItemType Directory -Force $symDir | Out-Null
         $pdbZiel = Join-Path $symDir "Milly_Stand_$stand.pdb"
         Copy-Item $pdbQuelle $pdbZiel -Force
@@ -479,9 +479,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Veroeffentlichen / NAS-Deploy fehlgeschlagen (Exit $LASTEXITCODE). Git-Push abgebrochen!" }
 
     # --- 6. Harter Online-Gesundheitscheck (Bug 1b: Abbruch vor Push!) -------
-    if ($kontoApiUrl -ne '') {
+    if ($accountApiUrl -ne '') {
         Schritt '6. Harter HTTPS-Gesundheitscheck der Live-API'
-        $apiGesundUrl = "$kontoApiUrl/api/gesund"
+        $apiGesundUrl = "$accountApiUrl/api/gesund"
         $gesund = $null
         $letzterFehler = ''
         for ($versuch = 1; $versuch -le 3; $versuch++) {
@@ -507,7 +507,7 @@ try {
         }
         Write-Host ("API-Status OK: ok=$($gesund.ok), protokoll=$($gesund.protokoll), udp_port=$($gesund.udp_port)") -ForegroundColor Green
     } else {
-        Schritt '6. HTTPS-Gesundheitscheck uebersprungen (keine KontoApiUrl in tools\nas_local.psd1)'
+        Schritt '6. HTTPS-Gesundheitscheck ueberjumpen (keine KontoApiUrl in tools\nas_local.psd1)'
     }
 
     # --- 7. Auf GitHub pushen (erst nach erfolgreichem Deploy & Health-Check) -
@@ -523,7 +523,7 @@ try {
             Write-Host 'GitHub (origin/main) ist bereits auf dem aktuellen Stand.' -ForegroundColor Green
         }
     } else {
-        Schritt '7. GitHub-Push uebersprungen (--ohne-push)'
+        Schritt '7. GitHub-Push ueberjumpen (--ohne-push)'
     }
 
     # --- 8. Oeffentliches GitHub-Release (nur --version) ---------------------

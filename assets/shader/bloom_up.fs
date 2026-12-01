@@ -1,6 +1,5 @@
 #version 330
 
-// Leuchten (Bloom) - Hochrechnen mit weichem 9-Tap-Zeltfilter (M5b, Schritt 7).
 in vec2 uv;
 
 uniform sampler2D sourceTex;

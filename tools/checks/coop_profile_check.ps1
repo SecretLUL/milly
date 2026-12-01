@@ -1,12 +1,12 @@
 # Koop: Sieht jeder Spieler Skin, Accessoires, Profilbild und Banner des anderen? (Spieler-Profil, 30.11.2026)
 # Startet einen Koop-Server NUR auf diesem PC (127.0.0.1, Port 27992 - nie Ammars NAS) und zwei versteckte, lautlose
-# Spiele mit --test-bild koop_runde: Beide treten bei, starten die Runde, schauen sich gegenseitig an und speichern je
-# ein Bild (Spieler A mit offener Tab-Tabelle). Die echten Dateien des Spielers werden nicht angefasst (--sandkasten,
+# Spiele mit --test-image coop_match: Beide treten bei, starten die Runde, schauen sich gegenseitig an und speichern je
+# ein Bild (Spieler A mit offener Tab-Tabelle). Die echten Dateien des Spielers werden nicht angefasst (--sandbox,
 # eigene Bauten-Dateien mit der Zeile "aussehen = ...").
 #
-#   powershell -ExecutionPolicy Bypass -File tools\checks\coop_profile_check.ps1
+#   powershell -ExecutionPolicy Bypass -File tools\checks\coop_profilee_check.ps1
 #
-# Ergebnis: output\koop_profil\a\koop_runde.png und ...\b\koop_runde.png.
+# Ergebnis: output\koop_profile\a\coop_match.png und ...\b\coop_match.png.
 # (Ohne Umlaute geschrieben, damit jede PowerShell-Version die Datei richtig liest.)
 param(
     [int]$Port = 27992,
@@ -18,24 +18,24 @@ $ErrorActionPreference = 'Stop'
 $wurzel = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $wurzel
 $bin = Join-Path $wurzel 'build\release\bin'
-$aus = Join-Path $wurzel 'output\koop_profil'
+$aus = Join-Path $wurzel 'output\koop_profile'
 if (Test-Path $aus) { Remove-Item -Recurse -Force $aus }
 New-Item -ItemType Directory -Force $aus | Out-Null
 
 function Starte-Spiel([string]$Name, [string]$Aussehen, [string]$Ordner, [bool]$Tabelle) {
     $bauten = Join-Path $aus "bauten_$Name.toml"
-    Set-Content -Encoding ascii $bauten @("aktuell = `"primaer=sturmgewehr`"", "aussehen = `"$Aussehen`"")
+    Set-Content -Encoding ascii $bauten @("aktuell = `"primary=assault_rifle`"", "aussehen = `"$Aussehen`"")
     $argumente = @(
-        '--test-bild', 'koop_runde', '--test-bild-nach', '4', '--versteckt', '--stumm', '--sandkasten',
-        '--fenster', '1280x720', '--aufloesung', '1280x720', '--server', '127.0.0.1', '--port', "$Port", '--name', $Name,
-        '--bauten', $bauten, '--ausgabe', $Ordner)
+        '--test-image', 'coop_match', '--test-image-after', '4', '--hidden', '--mute', '--sandbox',
+        '--window', '1280x720', '--resolution', '1280x720', '--server', '127.0.0.1', '--port', "$Port", '--name', $Name,
+        '--builds', $bauten, '--output', $Ordner)
     if ($Tabelle) { $argumente += '--test-scoreboard' }
     return Start-Process -FilePath (Join-Path $bin 'milly.exe') -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput (Join-Path $aus "$Name.log") -ArgumentList $argumente
 }
 
-$server = Start-Process -FilePath (Join-Path $bin 'milly_server.exe') -ArgumentList '--koop', '--port', "$Port", '--alles-frei', `
-    '--koop-dauer', '90' -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $aus 'koop_server.log')
+$server = Start-Process -FilePath (Join-Path $bin 'milly_server.exe') -ArgumentList '--coop', '--port', "$Port", '--unlock-all', `
+    '--coop-duration', '90' -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $aus 'coop_server.log')
 try {
     Start-Sleep -Milliseconds 800
     $a = Starte-Spiel 'SpielerA' $AussehenA (Join-Path $aus 'a') $true

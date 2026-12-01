@@ -1,6 +1,5 @@
 #version 330
 
-// Wendet die geglaetteten Eckenschatten multiplikativ auf die Welt an (M5b, Schritt 7).
 in vec2 uv;
 
 uniform sampler2D ssaoMap;

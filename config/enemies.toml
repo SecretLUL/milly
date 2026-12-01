@@ -1,5 +1,4 @@
-# Werte der Gegner. Du kannst sie ändern, während das Spiel läuft:
-# Datei speichern, das Spiel liest sie sofort neu ein.
+# Enemy & boss tuning values (live-reloaded on save).
 
 [soldier]
 gesundheit = 100
@@ -14,7 +13,7 @@ reaction_time      = 0.62
 forget_after     = 3.0
 turn_speed         = 320.0
 
-# --- Schießen ---
+# ---
 damage            = 9
 fire_rate          = 600
 burst_count         = 3
@@ -25,19 +24,17 @@ hit_moving   = 0.52
 
 # --- Runde ---
 count           = 6
-                            # des Spiels; die Testmap hat 6 Wege, bei mehr teilen sich Soldaten einen Weg)
 reappear_delay  = 5.0
 xp_kill          = 100
 xp_headshot    = 50
 
-# --- Übungspuppen im Schießstand ---
+# ---
 [dummy]
 gesundheit      = 100
 armor_factor   = 0.5
 reappear_delay = 2.0
 
-# --- Ab hier: neue Gegner und Verhalten im Wellen-Modus (M3) ---
-# Die Soldaten auf der Testmap verhalten sich weiter wie in M1.
+# ---
 
 [rusher]
 gesundheit     = 80
@@ -55,7 +52,6 @@ xp_kill        = 100
 gesundheit       = 200
 helmet             = 100
 armor_factor    = 0.5
-                           # (panzerbrechende Munition wirkt voll)
 walk_speed       = 1.8
 damage          = 8
 fire_rate        = 650
@@ -66,12 +62,8 @@ hit_far     = 0.07
 combat_distance    = 13.0
 xp_kill          = 250
 
-# --- Neue Gegner (24.11.2026). Ab welcher Welle sie kommen, steht in waves.toml. ---
+# ---
 
-# Juggernaut: riesiger schwerstgepanzerter Boss im Kampfanzug, glühendes rotes Visier, Rotary-Minigun
-# mit hörbarem Anlauf und glühenden Läufen, dröhnende Metallschritte.
-# So kommt man ihm bei: den massiven Helm knacken und auf den Kopf zielen, panzerbrechende Munition,
-# Deckung nutzen, sobald die Minigun anläuft, um ihn herumlaufen und Abkühl-/Nachladepausen ausnutzen.
 [juggernaut]
 gesundheit        = 2000
 helmet              = 480
@@ -94,8 +86,6 @@ combat_distance     = 8.0
 footstep_hearing_range = 55.0
 xp_kill           = 1000
 
-# Infiltrator: sehr schnell und lautlos, umläuft dein Sichtfeld in den Rücken, Rauch-Rückzug bei Entdeckung,
-# Ausweich-Haken im Sprint, gedämpfte MP und tödliches Messer (extrem stark von hinten).
 [infiltrator]
 gesundheit            = 70
 walk_speed            = 3.0
@@ -122,8 +112,6 @@ zig_width           = 2.6
 zig_interval            = 0.75
 xp_kill               = 200
 
-# Grenadier: schießt Granaten im Bogen, auch hinter deine Deckung. Ist man nah an ihm dran,
-# kann er nicht schießen und weicht zurück.
 [grenadier]
 gesundheit     = 110
 walk_speed     = 2.0
@@ -140,9 +128,6 @@ spread       = 2.1
 no_sight_max = 7.0
 xp_kill        = 250
 
-# Sniper: sieht sehr weit, zielt erst (dabei blitzt sein Zielfernrohr), dann ein starker Schuss.
-# Wer in Bewegung bleibt, wird viel seltener getroffen.
-# Er geht in kein Gebäude und läuft dir nicht hinterher: Er sucht sich draußen eine Stellung mit Sicht auf dich.
 [sniper]
 gesundheit         = 90
 walk_speed         = 2.0
@@ -162,8 +147,6 @@ penetration_factor = 0.55
 penetration_thickness  = 1.65
 xp_kill            = 300
 
-# Sprengläufer (Bomber): rennt schreiend mit erhobenen Armen und Sprengstoffweste auf dich zu
-# und explodiert in deiner Nähe. Macht massiven Schaden, tötet einen Spieler mit voller Panzerung aber nicht sofort.
 [bomber]
 gesundheit     = 85
 walk_speed     = 3.2
@@ -178,10 +161,6 @@ scream_range = 28.0
 scream_interval   = 3.2
 xp_kill        = 220
 
-# Schildträger (Breacher): rückt langsam hinter einem großen ballistischen Schild mit Pistole vor.
-# So kommt man ihm bei: Sichtfenster im Schild zerschießen (danach Kopfschüsse durch das Fenster!),
-# auf Füße/Beine unter dem Schild zielen, flankieren (er dreht sich langsam) oder mit Blendgranate/Explosion
-# ins Taumeln bringen, sodass er seine Deckung öffnet.
 [shieldbearer]
 gesundheit       = 160
 window          = 90
@@ -203,8 +182,6 @@ xp_kill          = 300
 
 # --- Boss-Offensive Phase 1 (28.11.2026): Pyromane, Phantom, Techniker ---
 
-# Pyromane (Flächenkontrolle & Rücken-Schwachstelle): Söldner im gelb-schwarzen Hitzeschutz-Anzug
-# mit Flammenwerfer, Brandgranaten und großem orange-rotem Drucktank auf dem Rücken.
 [pyro]
 gesundheit               = 1000
 armor_factor            = 0.75
@@ -239,9 +216,6 @@ reserve_hit_far     = 0.12
 reserve_range       = 26.0
 xp_kill                  = 850
 
-# Das Phantom (Hochmobiler Ninja-Attentäter mit 3er-Shuriken-Salve & Teleport-Katana-Konter):
-# Rennt im Zickzack und wirft 3er-Salven aus Shurikens; bei Treffer sofortiger Teleport hinter den Schützen,
-# Rauchwolke neben dem Spieler, 0,5 s Betäubung und gewaltiger Katana-Hieb (mit Cooldown).
 [phantom]
 gesundheit              = 350
 walk_speed              = 3.4
@@ -269,9 +243,6 @@ katana_range       = 2.9
 katana_cooldown            = 1.6
 xp_kill                 = 900
 
-# Der Techniker / Pionier (Gadgets, Sentry Guns & Drohnen-Falle):
-# Platziert bis zu 3 Sentry Guns mit rotem Ziel-Laser, trägt schwebende Schutz-Drohne (Schutz/Regen)
-# und wirft EMP-Granaten. Drohnen-Abschuss -> Explosion + Taumeln + Sentry-Aggro-Twist auf Zerstörer!
 [technician]
 gesundheit               = 850
 walk_speed               = 2.1
@@ -316,7 +287,6 @@ emp_shock_speed_factor  = 0.72
 emp_sentry_factor        = 0.50
 xp_kill                  = 900
 
-# Wie Gegner dich bemerken. Sichtweite und Sichtwinkel stehen oben bei [soldat].
 [perception]
 detect_near      = 0.25
 detect_far     = 1.6
@@ -336,7 +306,6 @@ light_angle        = 12
 light_max           = 2.0
 light_hit_factor = 0.3
 
-# Wie Gegner kämpfen.
 [behavior]
 cover_radius      = 18
 flank_chance       = 0.40
@@ -346,7 +315,6 @@ hide_min      = 0.6
 hide_max      = 1.3
 search_after_contact = 6
 
-# Gegner werfen Granaten, wenn du dich lange versteckst.
 [enemy_grenade]
 damage        = 120
 radius         = 6.0
@@ -357,12 +325,10 @@ suppress_duration         = 20
 global_cooldown = 6
 hidden      = 3.5
 
-# Was getötete Gegner fallen lassen (der Gepanzerte immer eine Platte).
 [loot]
 plate_chance        = 0.10
 ammo_chance       = 0.30
 lying_down                = 65
-# Seltene Beute-Drops (v9): Selten (Blau), Episch (Violett), Legendär (Gold / Leih-Waffe)
 rare_chance        = 0.06
 epic_chance        = 0.03
 legendary_chance     = 0.012
@@ -371,7 +337,7 @@ damage_buff_factor  = 1.25
 speed_buff_factor    = 1.20
 reload_buff_factor = 0.80
 
-# --- Phase 2: BIG BOSS „Kommandant VEX“ (erscheint alle 10 Wellen als eigene Endboss-Welle) ---
+# --- Phase 2: BIG BOSS „Kommandant VEX“ (erscheint alle 10 Waves als eigene Endboss-Welle) ---
 [commander_vex]
 gesundheit                = 17000
 armor_factor             = 0.65

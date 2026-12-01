@@ -8,7 +8,7 @@ if not exist "build\release\bin\milly.exe" (
   call "tools\build.bat" release
   if errorlevel 1 ( pause & exit /b 1 )
 )
-build\release\bin\milly.exe --koop --vollbild --ausgabe output\koop
+build\release\bin\milly.exe --coop --fullscreen --output output\koop
 if errorlevel 2 (
   echo.
   echo Das Spiel konnte nicht starten. Die Meldung steht oben.

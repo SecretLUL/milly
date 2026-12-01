@@ -1,19 +1,18 @@
 #version 330
 
-// Prozeduraler Himmel mit Verlauf, Sonne und Wolken (M5b, Schritt 8).
 // Rein deterministisch ohne Zeit: Abspielen bleibt 100% pixelgleich.
 
 in vec2 uv;
 
 uniform mat4 invViewProjection;
 uniform vec3 lightDirection;
-uniform vec3 horizonColor;  // entspricht fogColor fuer nahtlosen Horizont
+uniform vec3 horizonColor;
 uniform vec3 zenithColor;
 uniform vec3 sunColor;
 uniform vec3 cloudColor;
 uniform vec3 cloudShadow;
 uniform float cloudCoverage; // 0 = klar, 0.5 = locker, 0.8 = bedeckt
-uniform float sunStrength;  // 0 = unsichtbar (bedeckt), 1 = volle Sonne
+uniform float sunStrength;
 
 out vec4 finalColor;
 
@@ -53,24 +52,22 @@ void main()
     vec3 strahl = normalize(pFern.xyz/pFern.w - pNah.xyz/pNah.w);
 
     float h = clamp(strahl.y, 0.0, 1.0);
-    vec3 farbe = mix(horizonColor, zenithColor, pow(h, 0.52));
+    vec3 color = mix(horizonColor, zenithColor, pow(h, 0.52));
     if (strahl.y < 0.0)
     {
-        farbe = mix(horizonColor, horizonColor*0.55, clamp(-strahl.y*4.0, 0.0, 1.0));
+        color = mix(horizonColor, horizonColor*0.55, clamp(-strahl.y*4.0, 0.0, 1.0));
     }
 
-    // Sonne und Atmosphaeren-Leuchten am Horizont.
     vec3 zumLicht = normalize(-lightDirection);
     float sd = max(dot(strahl, zumLicht), 0.0);
     if (sunStrength > 0.01)
     {
         float horizontGlow = pow(1.0 - h, 4.0)*pow(sd, 3.0);
-        farbe += sunColor*sunStrength*(0.24*horizontGlow + 0.16*pow(sd, 12.0) + 0.55*pow(sd, 96.0));
+        color += sunColor*sunStrength*(0.24*horizontGlow + 0.16*pow(sd, 12.0) + 0.55*pow(sd, 96.0));
         float scheibe = smoothstep(0.9991, 0.9997, sd);
-        farbe += sunColor*sunStrength*scheibe*2.6;
+        color += sunColor*sunStrength*scheibe*2.6;
     }
 
-    // Prozedurale Wolken ueber dem Horizont (ohne Zeit -> pixelgleich).
     if (strahl.y > 0.015 && cloudCoverage > 0.01)
     {
         vec2 wuv = strahl.xz/(strahl.y + 0.14);
@@ -81,8 +78,8 @@ void main()
         float wolkenAnteil = dichte*horizontFade*0.88;
         float lichtRand = clamp(0.35 + 0.65*pow(sd, 4.0)*sunStrength + 0.25*(1.0 - w2), 0.0, 1.0);
         vec3 wFarbe = mix(cloudShadow, cloudColor, lichtRand);
-        farbe = mix(farbe, wFarbe, wolkenAnteil);
+        color = mix(color, wFarbe, wolkenAnteil);
     }
 
-    finalColor = vec4(max(farbe, vec3(0.0)), 1.0);
+    finalColor = vec4(max(color, vec3(0.0)), 1.0);
 }

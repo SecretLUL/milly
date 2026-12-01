@@ -1,6 +1,4 @@
-# Werte des Wellen-Modus (M3). Du kannst sie ändern, während das Spiel läuft:
-# Datei speichern, das Spiel liest sie sofort neu ein. Änderungen an der Zahl der
-# Gegner gelten ab der nächsten Welle.
+# Wave survival, special waves, mini-missions, hardcore, and boss scaling (live-reloaded on save).
 
 [waves]
 prep_duration       = 20.0
@@ -14,9 +12,6 @@ rusher_from_wave  = 2
 rusher_share    = 0.32
 heavy_from_wave = 4
 heavy_every     = 3
-# Neue Gegner (24.11.2026): ab welcher Welle der erste kommt, alle wie viele Wellen einer mehr,
-# und wie viele höchstens in einer Welle. Sie ersetzen Söldner (zusammen höchstens die Hälfte der
-# Söldner einer Welle). Zum Ausprobieren ab_welle auf 1 setzen, dann kommen sie gleich in Welle 1.
 infiltrator_from_wave = 3
 infiltrator_every     = 3
 infiltrator_max      = 4
@@ -35,7 +30,6 @@ bomber_max           = 4
 shieldbearer_from_wave = 5
 shieldbearer_every     = 4
 shieldbearer_max      = 3
-# Boss-Offensive Phase 1 (28.11.2026): die 3 neuen Wellen-Bosse neben dem Juggernaut
 pyro_from_wave      = 6
 pyro_every          = 5
 pyro_max           = 2
@@ -50,15 +44,12 @@ min_distance     = 25.0
 checkpoint_every  = 5
 bonus_xp           = 500
 
-# Rote Fässer: explodieren nach ein paar Treffern oder durch eine Explosion.
 [barrel]
 gesundheit          = 60
 radius              = 8.5
 damage             = 180
 chain_delay = 0.25
 
-# Wellenrisiko („Doppelt oder Nichts“): In der Wellenpause wird optional ein
-# Risiko-Modifikator für die nächste Welle angeboten (Annehmen mit Taste H).
 [wave_risk]
 from_wave                  = 2
 every_waves               = 2
@@ -70,7 +61,6 @@ aggressive_xp_bonus        = 0.50
 no_regen_damage_factor = 1.20
 no_regen_xp_bonus       = 0.50
 
-# Spezial-Wellen (v9): in der Wellenpause angekündigt, gelten während der nächsten Welle
 [special_waves]
 from_wave                   = 3
 every_waves                = 3
@@ -81,7 +71,6 @@ ambush_spawn_factor     = 0.65
 ambush_xp_bonus         = 0.30
 juggernaut_xp_bonus        = 0.40
 
-# Mid-Wave Mini-Aufträge (v9): Hochwert-Ziel (HVT) oder Nachschub-Kiste mit Zeitlimit
 [mini_mission]
 from_wave             = 4
 every_waves          = 3
@@ -92,7 +81,6 @@ hvt_xp               = 400
 supply_hold_duration = 3.0
 supply_xp         = 450
 
-# Hardcore-Modus (v9+): umschaltbar in Solo & Koop-Lobby -> tödlicher, Friendly Fire, minimales HUD, +200 % XP (3x)
 [hardcore]
 player_hp_factor      = 0.50
 player_armor_factor  = 0.50
@@ -103,7 +91,6 @@ xp_bonus               = 2.00
 friendly_fire          = true
 friendly_fire_factor   = 0.50
 
-# Phase 2: Endboss-Wellen (Kommandant VEX alle 10 Wellen)
 [boss_wave]
 from_wave                  = 10
 every_waves               = 10

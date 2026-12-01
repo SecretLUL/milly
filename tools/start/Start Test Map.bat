@@ -10,7 +10,7 @@ rem V Feuermodus (mit Feuermodus-Umbau), X Unterlauf-Waffe.
 rem
 rem Werte feintunen: Dateien im Ordner "config" aendern und speichern,
 rem das Spiel uebernimmt sie sofort.
-rem Deine Eingaben werden mitgeschnitten (output\testmap\aufnahme.txt).
+rem Deine Eingaben werden mitgeschnitten (output\testmap\recording.txt).
 chcp 65001 >nul
 cd /d "%~dp0..\.."
 if not exist "build\release\bin\milly.exe" (
@@ -18,7 +18,7 @@ if not exist "build\release\bin\milly.exe" (
   call "tools\build.bat" release
   if errorlevel 1 ( pause & exit /b 1 )
 )
-build\release\bin\milly.exe --szene spiel --vollbild --aufnehmen --ausgabe output\testmap
+build\release\bin\milly.exe --scene spiel --fullscreen --record --output output\testmap
 if errorlevel 2 (
   echo.
   echo Das Spiel konnte nicht starten. Die Meldung steht oben.

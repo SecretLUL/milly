@@ -1,7 +1,7 @@
 ﻿# Packt ein eigenstaendiges, sofort spielbares Paket (output\Milly_Koop.zip)
 # zum Weitergeben — ohne lokalen Spielstand, Bauten oder Einstellungen.
 # Startet ueber Milly.exe direkt ins Hauptmenue (mit Erster-Start-Schritt beim ersten Oeffnen).
-# Mit -Schluessel wird das Paket zusaetzlich fuer den Selbst-Updater unterschrieben (paket\manifest.txt + .sig).
+# Mit -KeyFile wird das Paket zusaetzlich fuer den Selbst-Updater unterschrieben (paket\manifest.txt + .sig).
 param(
     [string]$StandardServer = '',
     [int]$StandardPort = 27015,
@@ -94,7 +94,7 @@ if ($Schluessel -ne '') {
     }
     if ($Stand -eq 0) { $Stand = [UInt64](Get-Date -Format 'yyyyMMddHHmm') }
     if ($Version -eq '') { $Version = Get-Date -Format 'dd.MM.yyyy HH:mm' }
-    & $werkzeugExe --update-paket $paketOrdner --update-schluessel $Schluessel --update-stand $Stand --update-version $Version
+    & $werkzeugExe --update-package $paketOrdner --update-key $Schluessel --update-build $Stand --update-version $Version
     if ($LASTEXITCODE -ne 0) { throw "Paket unterschreiben fehlgeschlagen (Code $LASTEXITCODE)." }
 }
 

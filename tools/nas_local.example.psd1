@@ -1,13 +1,13 @@
-# Kopiere diese Datei nach "tools\nas_local.psd1" (wird von Git ignoriert)
-# und trage dort deine eigenen Server-/NAS-Zugangsdaten ein.
+# Copy this file to "tools\nas_local.psd1" (ignored by Git)
+# and enter your own server/NAS credentials there.
 @{
     Nas            = '192.168.1.10'
     TailscaleIp    = ''
     ShimIp         = ''
-    Konto          = 'mein-benutzer'
-    StackOrdner    = '/opt/milly'
-    StandardServer = 'milly.example.com'
-    KontoApiUrl    = 'https://milly-api.example.com'
+    Account        = 'my-user'
+    StackDir       = '/opt/milly'
+    DefaultServer  = 'milly.example.com'
+    AccountApiUrl  = 'https://milly-api.example.com'
     Port           = 27015
     ApiPort        = 8770
     WebPort        = 8771

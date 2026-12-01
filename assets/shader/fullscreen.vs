@@ -1,6 +1,5 @@
 #version 330
 
-// Bildfuellendes Dreieck ohne Vertex-Puffer (M5b, Schritt 7).
 out vec2 uv;
 
 void main()

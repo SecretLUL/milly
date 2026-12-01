@@ -63,9 +63,9 @@ jobs:
           $tag = "${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}"
           $ver = $tag.TrimStart('v')
           powershell -ExecutionPolicy Bypass -File tools\coop_package_build.ps1 `
-            -StandardServer '' `
-            -ZielOrdner output\Milly_Public `
-            -ZipZiel output\Milly_Public.zip
+            -DefaultServer '' `
+            -OutputDir output\Milly_Public `
+            -ZipPath output\Milly_Public.zip
           powershell -ExecutionPolicy Bypass -File tools\installer_build.ps1 `
             -SourceDir output\Milly_Public `
             -Version $ver

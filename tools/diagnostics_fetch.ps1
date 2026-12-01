@@ -39,7 +39,7 @@ $remoteOrdner = "$StackOrdner/data/diagnostics"
 $lokalOrdner = Join-Path $wurzel 'output\nas_diagnose'
 
 if (-not (Test-Path $Schluessel)) {
-    Write-Host "FEHLER: SSH-Schluessel nicht gefunden: $Schluessel" -ForegroundColor Red
+    Write-Host "FEHLER: SSH-KeyFile nicht gefunden: $Schluessel" -ForegroundColor Red
     exit 2
 }
 

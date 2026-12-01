@@ -39,7 +39,7 @@ if (-not (Test-Path $nginxConf)) {
     throw "Nginx-Konfiguration fehlt: $nginxConf"
 }
 if (-not (Test-Path $Schluessel)) {
-    throw "SSH-Schluessel fehlt: $Schluessel"
+    throw "SSH-KeyFile fehlt: $Schluessel"
 }
 
 $ziel = "$Konto@$Nas"

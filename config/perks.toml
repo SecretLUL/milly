@@ -1,26 +1,4 @@
-# Perks (M4b): passive Fähigkeiten für das Loadout (PLAN.md, Abschnitt 2).
-# Du wählst sie in der Werkbank im Reiter "Loadout". Platz 1 gibt es von Anfang an,
-# Platz 2 und 3 über das Spielerlevel (progress.toml: ab Level 8 und ab Level 18).
-# Ein Perk sollte nicht früher frei werden als sein Platz, sonst kann man ihn noch nicht benutzen.
-#
-# Seit M5d (Ammar, 24.11.2026) gehört jeder Perk fest zu einem der drei Plätze; je Platz wählst du genau einen:
-#   platz = 1  "Tempo"        Schnelle Hände, Sprintreflex, Plattenprofi
-#   platz = 2  "Ausrüstung"   Granatengürtel, Waffenmeister, Munitionsgurt, Plünderer
-#   platz = 3  "Überleben"    Zäh, Sanitäter, Schwere Weste, Leisetreter
-#
-# Pflicht: name, beschreibung, platz, ab_spielerlevel (ab welchem Spielerlevel der Perk frei ist).
-# Wirkungen, beliebig kombinierbar:
-#   in Prozent (-0.25 = 25 % weniger, 1.0 = doppelt so viel):
-#     nachladezeit, sprint_zu_schuss, platte_einsetzen, schritt_hoerweite,
-#     regeneration_verzoegerung (Wartezeit, bis die Gesundheit heilt), beute_chance,
-#     aufheben_dauer (Koop: Zeit zum Aufheben eines Mitspielers)
-#   als Anzahl (wird dazugezählt):
-#     splitter_granaten, taktische_granaten, westen_platten,
-#     reserve_magazine (jede Waffe außer der Schrotflinte), reserve_patronen_schrot,
-#     reserve_spezial (einzelne Zahl für alle Spezialwaffen ODER eigener Unterabschnitt
-#                      [<perk>.reserve_spezial] mit granatwerfer / armbrust / rpg / optional standard)
-#   als Schalter:
-#     dritter_waffenplatz = true (schaltet den 3. Waffenplatz für Spezialwaffen frei)
+# Player perks (live-reloaded on save). Slot: 1 = Speed, 2 = Gear, 3 = Survival.
 
 [quick_hands]
 name            = "Quick Hands"

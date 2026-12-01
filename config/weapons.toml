@@ -1,11 +1,9 @@
-# Waffenwerte. Du kannst sie ändern, während das Spiel läuft:
-# Datei speichern, das Spiel liest sie sofort neu ein.
-# Der echte Waffenname steht NUR hier (siehe PLAN.md, Abschnitt 4).
+# Weapon tuning values (live-reloaded on save). Real weapon names live ONLY here.
 
 [assault_rifle]
 name = "M4A1"
 
-# --- Schaden ---
+# --- Damage ---
 damage            = 28
 head_factor        = 3.6
 body_factor     = 1.0
@@ -14,26 +12,26 @@ range_full    = 30.0
 range_min     = 70.0
 damage_min_factor = 0.6
 
-# --- Feuern und Nachladen ---
+# --- Firing & Reloading ---
 fire_rate    = 800
 magazine      = 30
 reload_time = 2.1
 reload_empty = 0.5
 
-# --- Handhabung ---
+# --- Handling ---
 ads_time            = 0.20
 sprint_to_fire    = 0.18
 move_speed_factor   = 1.0
 ads_fov      = 0.78
 ads_sensitivity = 0.8
 
-# --- Streuung (in Grad) ---
+# --- Spread (in Grad) ---
 hip_spread   = 2.0
 ads_spread     = 0.06
 move_spread = 1.6
 air_spread     = 3.0
 
-# --- Rückstoß ---
+# --- Recoil ---
 recoil_up        = 1.15
 recoil_side       = 0.85
 recoil_ads_factor = 0.75
@@ -41,8 +39,6 @@ recoil_recovery    = 5.4
 recoil_speed       = 28.0
 camera_kick            = 1.95
 
-# Das Muster: pro Schuss [seitlich, hoch]. Nach dem letzten Eintrag wiederholen
-# sich die letzten vier. Seitlich: plus = nach rechts, minus = nach links.
 recoil_pattern = [
   [ 0.0, 1.0], [ 0.1, 1.0], [-0.2, 1.0], [ 0.2, 0.9], [ 0.4, 0.9],
   [ 0.3, 0.8], [-0.1, 0.8], [-0.5, 0.7], [-0.7, 0.6], [-0.4, 0.6],
@@ -50,23 +46,16 @@ recoil_pattern = [
   [-0.8, 0.4], [-0.5, 0.4], [ 0.4, 0.4],
 ]
 
-# --- Gewicht, Lautstärke, Durchschlag ---
+# ---
 weight_kg  = 3.1
 loudness = 1.0
 penetration = 0.0
 durchschlag_schaden_faktor = 0.6
 
-# --- Waffenwechsel und Munition (M4) ---
+# ---
 draw_time           = 0.50
 reserve_magazines = 5
 
-# ============================== Neue Waffen (M4) ==============================
-# Gleiche Namen wie beim Sturmgewehr. Neu sind:
-#   automatisch = false   ein Schuss pro Klick (Pistole, Schrotflinte)
-#   kugeln, schrot_streuung   Schrotflinte: so viele Kugeln pro Schuss, die im
-#                         Kegel (Grad) auseinandergehen; schaden gilt pro Kugel
-#   pumpe = true          nach jedem Schuss wird gepumpt (Abstand: feuerrate)
-#   einzeln_nachladen     Patrone für Patrone; nachladezeit gilt dann pro Patrone
 
 [smg]
 name = "MP5"
@@ -213,16 +202,6 @@ reserve_magazines = 4
 
 automatic = false
 
-# ======================= Scharfschützengewehr (Sniper-Einschub) =======================
-# Ammar, 22.11.2026: die AWM von Accuracy International, im Spiel „L115A3“.
-# Gleiche Namen wie oben. Neu sind:
-#   grund_optik, grund_zoom   fest eingebaute Optik (die nackte Waffe hat ein 8x-Zielfernrohr statt
-#                         Kimme und Korn); eine angebaute Optik ersetzt sie
-#   wackeln               Grad: so weit schwankt das Bild im Visier, im Stehen (geduckt halb so viel,
-#                         mit aufgelegtem Zweibein fast gar nicht); Umschalt im Visier hält den Atem an
-#   durchschuss_gegner    durch so viele Gegner geht die Kugel hindurch und trifft den nächsten
-#   durchschuss_faktor    Schaden hinter einem durchschossenen Gegner: mal diesem Wert
-#   pumpe = true          heißt hier: nach jedem Schuss wird repetiert (Abstand: feuerrate)
 [sniper_rifle]
 name = "L115A3"
 
@@ -275,8 +254,6 @@ sway            = 0.35
 penetration_enemies = 1
 penetration_factor = 0.85
 
-# ======================= Neue Waffen (LMG & Granatwerfer) =======================
-# Ammar, 24.11.2026: erstes LMG „M249“ und erster Granatwerfer „M32 GL“ (6-Schuss-Trommel).
 
 [lmg]
 name = "M249"
@@ -378,8 +355,6 @@ projectile_gravity = 10.5
 explosion_radius     = 6.2
 self_damage_factor   = 0.55
 
-# ======================= Neue Waffen (DMR & Gedämpftes Sturmgewehr) =======================
-# SKS (DMR, halbautomatisch, 7,62x39 mm) und AS VAL (Sturmgewehr, 9x39 mm, fest verbauter Schalldämpfer).
 
 [dmr]
 name = "SKS"
@@ -477,8 +452,6 @@ draw_time               = 0.46
 reserve_magazines     = 6
 base_silencer = true
 
-# ======================= Neue Waffen (6er-Paket) =======================
-# Desert Eagle, .357 Revolver, AA-12, P90, KRISS Vector und Taktische Armbrust.
 
 [deagle]
 name = "Desert Eagle"
@@ -873,15 +846,12 @@ no_chamber         = true
 explosion_radius   = 1.8
 self_damage_factor = 0.30
 
-# Das Gesamtgewicht (Waffe plus Attachments) bremst die Waffe.
-# Gerechnet wird pro Kilogramm ÜBER dem Grundgewicht; leichter als das
-# Grundgewicht macht entsprechend schneller.
 [weight]
 ads_time_per_kg         = 0.06
 sprint_to_fire_per_kg = 0.06
 move_speed_per_kg       = 0.015
 
-# --- Unterlauf-Waffen (Taste X, wenn das passende Attachment angebaut ist) ---
+# ---
 
 [underbarrel_grenade_launcher]
 damage             = 160
@@ -906,8 +876,6 @@ fire_interval       = 0.7
 recoil_up    = 4.3
 
 # --- Handgranaten (M3) ---
-# Taste gedrückt halten: Der Zünder läuft schon. Loslassen: werfen.
-# G = Splittergranate, Q = taktische Granate (Blend oder Rauch, in der Werkbank wählbar).
 [hand_grenade]
 throw_speed      = 17.0
 throw_lift    = 8.0
@@ -933,7 +901,7 @@ radius = 6.0
 duration  = 18.0
 aufbau = 1.5
 
-# --- Neue Tödliche & Taktische Ausrüstung (Mega-Update v9) ---
+# ---
 [molotov]
 damage_per_sec     = 48.0
 radius              = 3.6

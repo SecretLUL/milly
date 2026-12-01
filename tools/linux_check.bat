@@ -24,7 +24,7 @@ docker build -q -t milly-linux "%~dp0linux"
 if errorlevel 1 ( echo FEHLER: Die Bau-Umgebung konnte nicht erstellt werden. & exit /b 1 )
 
 echo === Spielkern unter Linux bauen und testen ===
-docker run --rm -v "%CD%:/quelle:ro" -v milly-linux-bau:/bau milly-linux sh -c "gcc --version | head -1 && cmake -S /quelle -B /bau -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_NUR_KERN=ON >/bau/cmake.log 2>&1 || { cat /bau/cmake.log; exit 1; }; cmake --build /bau && /bau/bin/milly_tests"
+docker run --rm -v "%CD%:/src:ro" -v milly-linux-build:/build milly-linux sh -c "gcc --version | head -1 && cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMILLY_CORE_ONLY=ON >/build/cmake.log 2>&1 || { cat /build/cmake.log; exit 1; }; cmake --build /bau && /build/bin/milly_tests"
 if errorlevel 1 ( echo. & echo Linux: FEHLER, siehe oben & exit /b 1 )
 
 echo.

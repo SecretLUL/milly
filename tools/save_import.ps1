@@ -43,8 +43,8 @@ if ($hatBauten) {
     & scp @scpOptionen (Resolve-Path $Bauten).Path "${ziel}:${StackOrdner}/daten/_import_bauten.toml"
 }
 
-$bautenArg = if ($hatBauten) { '--import-bauten /app/daten/_import_bauten.toml' } else { '' }
-$cmd = "docker exec milly-server /app/milly_server --werte /app/werte --daten /app/daten --importiere-konto '$Spieler' --import-spielstand /app/daten/_import_spielstand.toml $bautenArg && rm -f ${StackOrdner}/daten/_import_spielstand.toml ${StackOrdner}/daten/_import_bauten.toml"
+$bautenArg = if ($hatBauten) { '--import-builds /app/daten/_import_bauten.toml' } else { '' }
+$cmd = "docker exec milly-server /app/milly_server --config /app/werte --data /app/daten --import-account '$Spieler' --import-save /app/daten/_import_spielstand.toml $bautenArg && rm -f ${StackOrdner}/daten/_import_spielstand.toml ${StackOrdner}/daten/_import_bauten.toml"
 & ssh @sshOptionen $ziel $cmd
 if ($LASTEXITCODE -ne 0) {
     & ssh @sshOptionen $ziel "rm -f ${StackOrdner}/daten/_import_spielstand.toml ${StackOrdner}/daten/_import_bauten.toml" | Out-Null

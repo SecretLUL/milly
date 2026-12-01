@@ -1,15 +1,6 @@
-# Fortschritt (M4b): Level, was wann frei wird, Tarnmuster und Aufgaben.
-# Du kannst alles ändern, auch während das Spiel läuft (Datei speichern genügt).
-# Diese Datei ändert nichts am Ablauf einer Runde; abgespielte Aufnahmen bleiben gleich.
-#
-# XP zählen nur im Wellen-Modus. Kill 100, Kopfschuss +50, Stürmer und Gepanzerter
-# siehe enemies.toml, Zwischenziel siehe waves.toml. Kills mit einer Waffe (auch mit
-# ihrer Unterlauf-Waffe) zählen zusätzlich für ihr Waffenlevel; Messer, Granaten und
-# Fässer nur fürs Spielerlevel.
+# Progression catalog (live-reloaded on save): XP curves, unlocks, camos, trophies, profile items, and challenges.
 
 [player_level]
-# XP insgesamt, die man für Level 2, 3, 4 ... braucht (die Zahlen müssen wachsen).
-# Die Anzahl der Zahlen bestimmt das höchste Level (hier 99 Zahlen = Level 100).
 xp = [
     4000, 11000, 21000, 34000, 50000, 69000, 91000, 116000, 144000, 175000,
     209000, 246000, 286000, 329000, 376000, 427000, 482000, 541000, 604000, 671000,
@@ -22,8 +13,6 @@ xp = [
     12700000, 13043000, 13391000, 13744000, 14102000, 14465000, 14833000, 15206000, 15584000, 15967000,
     16355000, 16748000, 17146000, 17549000, 17957000, 18370000, 18788000, 19211000, 19639000,
 ]
-# Ab welchem Spielerlevel frei. M4A1, Glock, Splitter- und Blendgranate und Perk-Platz 1
-# gibt es von Anfang an; ab wann die einzelnen Perks frei sind, steht in perks.toml.
 smg                = 5
 dmr               = 3
 smoke_grenade      = 11
@@ -50,7 +39,6 @@ plates      = 17
 medic = 25
 special_mag   = 38
 adrenaline = 48
-# Killserien (UAV, Mörserschlag und Kampf-Overdrive gibt es von Anfang an)
 jammer_pulse      = 9
 sentry            = 22
 drones    = 34
@@ -58,14 +46,11 @@ napalm            = 44
 juggernaut  = 55
 
 [weapon_level]
-# XP insgesamt mit dieser Waffe für Level 2, 3, 4 ... (19 Zahlen = Level 20).
 xp = [
     2500, 6500, 12000, 19000, 27500, 37500, 49000, 62000, 76500, 92500,
     110000, 129000, 149500, 171500, 195000, 220000, 246500, 274500, 304000,
 ]
 
-# Welche Teile mit welchem Waffenlevel frei werden (level_1 = von Anfang an).
-# Ein Teil, das hier fehlt, ist von Anfang an frei.
 
 [unlocks.assault_rifle]
 level_1  = ["red_dot", "grip_tape"]
@@ -441,14 +426,12 @@ level_18 = ["thermal"]
 level_19 = ["camo_urban"]
 level_20 = ["flamethrower_afterburner"]
 
-# Anhänger: ab welchem Spielerlevel (gelten für alle Waffen).
 [charms]
 charm_crosshair         = 10
 charm_dogtag   = 35
 charm_cube = 60
 charm_star   = 90
 
-# Trophäen-Anhänger: freigeschaltet durch globale Meilensteine.
 [trophies.trophy_juggernaut_helmet]
 challenge = "juggernaut"
 count  = 10
@@ -469,7 +452,6 @@ count  = 20
 challenge = "hardcore_wave"
 count  = 10
 
-# Skins über das Spielerlevel (gelten für alle Waffen).
 [skins_player_level]
 camo_arctic      = 2
 camo_splinter    = 14
@@ -480,12 +462,6 @@ camo_prototype    = 65
 camo_chrome       = 80
 camo_mercury = 95
 
-# Tarnmuster als Herausforderung, für jede Waffe einzeln.
-#   aufgabe = "kills" | "kopfschuesse" | "gepanzerte" | "stuermer" | "spezialisten" |
-#             "infiltrator" | "grenadier" | "sniper" | "juggernaut" | "serie" | "in_bewegung"
-#   anzahl  = wie viele
-#   nach    = erst zählen, wenn diese Muster an der Waffe frei sind
-#   aufgabe = "gold_alle": frei für alle Waffen, sobald alle alle Muster aus "nach" haben
 [camos.camo_woodland]
 challenge = "kills"
 count  = 100
@@ -607,25 +583,8 @@ count  = 35
 challenge = "gold_alle"
 after    = ["camo_gold", "camo_galaxy"]
 
-# ============================== Spieler-Profil ==============================
-# Charakter-Skins, Accessoires, Profilbilder und Banner (30.11.2026). Alles nur Aussehen.
-#   art       = "skin" | "accessoire" | "bild" | "banner"
-#   nr        = feste Nummer 1..255 je Art (reist übers Netz). NIE ändern oder neu vergeben; neue Teile
-#               bekommen die nächste freie Nummer.
-#   slot      = "kopf" | "gesicht" | "ruecken" (nur Accessoires)
-#   bedingung = "frei" | "spielerlevel" | "kills" | "kopfschuesse" | "beste_welle" | "runden" |
-#               "spielzeit_stunden" | "medaille" (+ medaille = "...") | "boss_sieg" (+ gegner = "juggernaut" |
-#               "pyromane" | "phantom" | "techniker" | "vex") | "wellen_boss_siege" | "hardcore_welle" |
-#               "wiederbelebungen"
-#   anzahl    = Ziel der Bedingung
-# Level und Statistik zählen rückwirkend; Boss-Siege, Hardcore-Welle und Wiederbelebungen erst seit Einführung.
-# Achtung: Wird eine Schwelle später angehoben, ist das Teil für alle darunter wieder gesperrt.
-# Das Standard-Aussehen (Skin „Spezialeinheit“, Bild „Rekrut“, Banner „Dienstgrau“, keine Accessoires) ist
-# immer frei und steht nicht in dieser Liste.
 
-# --- Skins: palette = Helm, Oberkörper, Hüfte, Oberarm, Unterarm, Oberschenkel, Unterschenkel,
-#                      Weste, Taschen, Rucksack, Ausrüstung (Handschuhe, Knieschoner, Stiefel)
-#            band    = Leuchtfarbe des Freund-Bands am Kopf (hell wählen: Daran erkennt man Mitspieler; Standard Cyan)
+# ---
 [profile.skin_desert]
 type       = "skin"
 order        = 1
@@ -698,8 +657,6 @@ palette   = ["#2A2E36", "#343A45", "#1E2229", "#2E343E", "#3A414D", "#262B33", "
 band      = "#FFD75A"
 
 # --- Weibliche Skins (30.11.2026): figur = "weiblich" zeichnet die Figur mit Haaren und Zopf, schmaler Taille und
-#     schlankeren Armen und Beinen (nur Aussehen, die Trefferzonen bleiben gleich). haar = Haarfarbe.
-#     Es gibt gleich viele weibliche wie männliche Skins (der Standard „Spezialeinheit“ zählt als männlich mit).
 [profile.skin_specialist]
 type       = "skin"
 order        = 8
@@ -1108,7 +1065,7 @@ count    = 20
 file     = "picture_blood_moon.svg"
 frame    = "gold"
 
-# --- Banner: muster = Tarnmuster aus attachments.toml (Slot kosmetik)
+# --- Banner: muster = Camos aus attachments.toml (Slot kosmetik)
 [profile.banner_woodland]
 type       = "banner"
 order        = 1
@@ -1197,18 +1154,12 @@ condition = "player_level"
 count    = 100
 pattern    = "camo_galaxy"
 
-# Tägliche und wöchentliche Aufgaben: je so viele, zufällig aus dem Vorrat unten.
-# Neue tägliche um 0:00 Uhr, neue wöchentliche am Montag um 0:00 Uhr (Uhr des PCs).
-# Gezogen werden nur Aufgaben, die man mit den freigeschalteten Waffen schaffen kann.
 [challenges]
 daily_count     = 3
 weekly_count = 3
 daily_xp         = 1500
 weekly_xp     = 6000
 
-# Vorrat. aufgabe = kills | kills_waffe (mit waffe = "...") | kopfschuesse | messer |
-#   granaten | faesser | gepanzerte | stuermer | welle (eine Welle erreichen)
-# Optional: xp = ... (eigene Belohnung)
 [[daily]]
 challenge = "kills_weapon"
 weapon   = "assault_rifle"

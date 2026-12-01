@@ -14,11 +14,11 @@ if not exist "build\release\bin\milly.exe" (
   call "tools\build.bat" release
   if errorlevel 1 ( pause & exit /b 1 )
 )
-build\release\bin\milly.exe --szene wellen --sandkasten --vollbild --aufnehmen --ausgabe output\sandkasten
+build\release\bin\milly.exe --scene wellen --sandbox --fullscreen --record --output output\sandbox
 if errorlevel 2 (
   echo.
   echo Das Spiel konnte nicht starten. Die Meldung steht oben.
 )
 echo.
-echo Screenshots (F12), Aufnahme und Protokoll liegen in: output\sandkasten
+echo Screenshots (F12), Aufnahme und Protokoll liegen in: output\sandbox
 pause

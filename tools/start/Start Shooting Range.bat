@@ -13,7 +13,7 @@ rem   gelbe Platten Standplaetze: von dort stimmen die Entfernungen genau
 rem
 rem Steuerung wie im Spiel, dazu: V Feuermodus (mit Feuermodus-Umbau), X Unterlauf-Waffe.
 rem Werte feintunen: config\attachments.toml aendern und speichern, das Spiel uebernimmt sie sofort.
-rem Deine Eingaben werden mitgeschnitten (output\schiessstand\aufnahme.txt).
+rem Deine Eingaben werden mitgeschnitten (output\range\recording.txt).
 chcp 65001 >nul
 cd /d "%~dp0..\.."
 if not exist "build\release\bin\milly.exe" (
@@ -21,11 +21,11 @@ if not exist "build\release\bin\milly.exe" (
   call "tools\build.bat" release
   if errorlevel 1 ( pause & exit /b 1 )
 )
-build\release\bin\milly.exe --szene schiessstand --vollbild --aufnehmen --ausgabe output\schiessstand
+build\release\bin\milly.exe --scene range --fullscreen --record --output output\range
 if errorlevel 2 (
   echo.
   echo Das Spiel konnte nicht starten. Die Meldung steht oben.
 )
 echo.
-echo Screenshots (F12), Aufnahme und Protokoll liegen in: output\schiessstand
+echo Screenshots (F12), Aufnahme und Protokoll liegen in: output\range
 pause

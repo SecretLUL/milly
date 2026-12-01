@@ -120,7 +120,7 @@ $wahl = @{
     Tests       = 0        # 0 schnell (Standard), 1 alle (--volle-tests), 2 keine (--ohne-tests)
     Pushen      = $true    # aus -> --ohne-push
     AllesStagen = $false   # an  -> --alles-stagen
-    AllesFrei   = $false   # an  -> --alles-frei
+    AllesFrei   = $false   # an  -> --unlock-all
     Nachricht   = ''
     Version     = ''
 }
@@ -136,7 +136,7 @@ function BaueArgumente {
     if (-not $wahl.Pushen) { $liste.Add('--ohne-push') }
     # --alles-stagen wirkt in release.ps1 nur zusammen mit Commit/Push.
     if ($wahl.AllesStagen -and $wahl.Pushen) { $liste.Add('--alles-stagen') }
-    if ($wahl.AllesFrei) { $liste.Add('--alles-frei') }
+    if ($wahl.AllesFrei) { $liste.Add('--unlock-all') }
     if ($wahl.Version -ne '') { $liste.Add('--version'); $liste.Add($wahl.Version) }
     if ($wahl.Nachricht -ne '') { $liste.Add('--nachricht'); $liste.Add($wahl.Nachricht) }
     return $liste.ToArray()
@@ -166,7 +166,7 @@ function ZeileText([string]$name) {
             if (-not $wahl.Pushen) { $zusatz = ' (wirkungslos ohne Push)' }
             return "$(Kasten $wahl.AllesStagen) Alle geaenderten Dateien ohne Rueckfrage in den Commit nehmen$zusatz"
         }
-        'AllesFrei'   { return "$(Kasten $wahl.AllesFrei) Server mit --alles-frei starten (alles freigeschaltet)" }
+        'AllesFrei'   { return "$(Kasten $wahl.AllesFrei) Server mit --unlock-all starten (alles freigeschaltet)" }
         'Nachricht'   {
             if ($wahl.Nachricht -eq '') { return 'Commit-Nachricht: (leer - wird beim Start abgefragt)' }
             return "Commit-Nachricht: $($wahl.Nachricht)"
@@ -213,7 +213,7 @@ function Bestaetige([string[]]$argListe = @()) {
     if ($wahl.Bauen) { Write-Host '  - Windows-Spiel wird neu gebaut' } else { Write-Host '  - KEIN Windows-Neubau' }
     Write-Host "  - Tests: $($testNamen[$wahl.Tests])"
     Write-Host '  - Update-Paket + Server gehen LIVE auf das NAS (fuer Freunde)' -ForegroundColor Yellow
-    if ($wahl.AllesFrei) { Write-Host '  - Server startet mit --alles-frei' -ForegroundColor Yellow }
+    if ($wahl.AllesFrei) { Write-Host '  - Server startet mit --unlock-all' -ForegroundColor Yellow }
     if ($wahl.Pushen) { Write-Host '  - Commit + Push auf GitHub (origin/main)' } else { Write-Host '  - KEIN Commit, KEIN GitHub-Push' }
     if ($wahl.AllesStagen -and $wahl.Pushen) { Write-Host "  - Alle $($info.Geaendert) geaenderten Dateien kommen ohne Rueckfrage in den Commit" -ForegroundColor Yellow }
     if ($wahl.Version -ne '') { Write-Host "  - OEFFENTLICHES GitHub-Release $($wahl.Version) (Installer + Docker)" -ForegroundColor Yellow }
