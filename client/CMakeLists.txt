@@ -20,7 +20,6 @@ endif()
 add_library(milly_spiel STATIC
   hud.cpp
   results_menu.cpp
-  diagnose_win.cpp
   effects.cpp
   effects_bosses.cpp
   effects_events.cpp
@@ -47,18 +46,14 @@ add_library(milly_spiel STATIC
   hud_events.cpp
   hud_ping.cpp
   industrial_world.cpp
-  console_win.cpp
   account_client.cpp
   account_menu.cpp
   coop_client.cpp
   coop_menu.cpp
   loading_screen.cpp
-  message_win.cpp
   menu.cpp
   menu_scene.cpp
   options.cpp
-  process_win.cpp
-  raw_mouse_win.cpp
   start_menu.cpp
   profile_graphics.cpp
   profile_menu.cpp
@@ -94,7 +89,30 @@ add_library(milly_spiel STATIC
   workbench_switcher.cpp
   workbench_values.cpp
   renderer.cpp)
-target_link_libraries(milly_spiel PUBLIC milly_kern milly_waffenmodell milly_imgui raylib dbghelp winhttp)
+
+if(WIN32)
+  target_sources(milly_spiel PRIVATE
+    console_win.cpp
+    diagnose_win.cpp
+    message_win.cpp
+    process_win.cpp
+    raw_mouse_win.cpp)
+  target_link_libraries(milly_spiel PUBLIC milly_kern milly_waffenmodell milly_imgui raylib dbghelp winhttp)
+else()
+  target_sources(milly_spiel PRIVATE
+    console_posix.cpp
+    diagnose_posix.cpp
+    message_posix.cpp
+    process_posix.cpp
+    raw_mouse_posix.cpp)
+  target_link_libraries(milly_spiel PUBLIC milly_kern milly_waffenmodell milly_imgui raylib dl pthread)
+  find_package(CURL QUIET)
+  if(CURL_FOUND)
+    target_link_libraries(milly_spiel PRIVATE CURL::libcurl)
+    target_compile_definitions(milly_spiel PRIVATE MILLY_MIT_LIBCURL=1)
+  endif()
+endif()
+
 target_include_directories(milly_spiel SYSTEM PRIVATE
   "${miniaudio_SOURCE_DIR}"
   "${nanosvg_SOURCE_DIR}/src"
@@ -107,16 +125,20 @@ endif()
 add_executable(milly start_console.cpp)
 target_link_libraries(milly PRIVATE milly_spiel)
 
-# Zielname und Ordner sind andere als bei milly.exe: Windows unterscheidet Groß- und Kleinschreibung nicht.
-add_executable(milly_start WIN32 start_window.cpp milly.rc)
-target_link_libraries(milly_start PRIVATE milly_spiel)
-set_target_properties(milly_start PROPERTIES
-  OUTPUT_NAME "Milly"
-  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/start")
-if(MSVC)
-  target_compile_options(milly PRIVATE /W3 /permissive- /utf-8 $<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
-  target_compile_options(milly_start PRIVATE /W3 /permissive- /utf-8 $<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
-  target_compile_definitions(milly_start PRIVATE NOMINMAX)
-  target_link_options(milly PRIVATE $<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
-  target_link_options(milly_start PRIVATE $<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
+if(WIN32)
+  # Zielname und Ordner sind andere als bei milly.exe: Windows unterscheidet Groß- und Kleinschreibung nicht.
+  add_executable(milly_start WIN32 start_window.cpp milly.rc)
+  target_link_libraries(milly_start PRIVATE milly_spiel)
+  set_target_properties(milly_start PROPERTIES
+    OUTPUT_NAME "Milly"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/start")
+  if(MSVC)
+    target_compile_options(milly PRIVATE /W3 /permissive- /utf-8 $<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
+    target_compile_options(milly_start PRIVATE /W3 /permissive- /utf-8 $<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release>:/FS>)
+    target_compile_definitions(milly_start PRIVATE NOMINMAX)
+    target_link_options(milly PRIVATE $<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
+    target_link_options(milly_start PRIVATE $<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
+  endif()
+else()
+  target_link_options(milly PRIVATE -rdynamic)
 endif()

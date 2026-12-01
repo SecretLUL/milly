@@ -28,6 +28,7 @@
 | Menüs & HUD | **Dear ImGui** 1.93.0 + **rlImGui** | MIT / zlib | eigenes Styling + SVG-Symbole |
 | Wegfindung | **Recast/Detour** (`9f4ce64`) | zlib | NavMesh + 286 Off-Mesh-Kletter-Links |
 | Netzwerk | **ENet** v1.3.18 (`2662c0d`) | MIT | UDP zuverlässig/unzuverlässig, 1.350-B-MTU-Limit |
+| HTTPS-Konto-Client (Linux) | **libcurl** (Systembibliothek) | curl/MIT | Windows nutzt `WinHTTP`; Linux linkt optional `CURL::libcurl` |
 | Werte-Dateien | **toml++** | MIT | Live-Reload per `std::filesystem` |
 | SVG-Symbole | **nanosvg** (`239e102`) | zlib | rendert eigene `assets\icons\*.svg` |
 | Kern-Tests | **doctest** 2.5.3 | MIT | Windows & Linux bitgleich |
@@ -49,6 +50,6 @@
 - **NavMesh-Änderungen (`rcMarkBoxArea`):** Ändern die Polygonzahl und damit Kern-Prüfsummen fester Aufnahmen.
 
 ### Determinismus, Netzwerk & Linux
-- **Linux-Server-Build:** MSVC kann nicht für Linux bauen → Docker-Container `milly-linux` (Debian 12, GCC 12).
+- **Linux-Client & -Server-Build:** Nativ unter Linux per `./tools/build_linux.sh release` (GCC ≥ 12, X11, OpenGL 4.3, optional `libcurl`). Unter Windows baut `tools\build.bat linux` weiterhin den Linux-Server & Kern-Tests im Docker-Container (`milly-linux`, Debian 12).
 - **Snapshot-Budget:** ENet-Snapshots strikt unter **1.350 Bytes MTU** halten (auch im 10-Spieler-Boss-Worst-Case).
 - **Werte-Tests:** Neue Felder in `config\*.toml` immer in `core\values.cpp` (`pruefeAbschnitte`) validieren.

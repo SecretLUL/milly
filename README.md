@@ -6,7 +6,7 @@
 
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue?style=flat-square)
 ![License](https://img.shields.io/badge/License-GNU%20GPL--3.0-orange?style=flat-square)
-![Platform](https://img.shields.io/badge/Client-Windows%2010%2F11-0C1014?style=flat-square)
+![Platform](https://img.shields.io/badge/Client-Windows%20%26%20Linux-0C1014?style=flat-square)
 ![Server](https://img.shields.io/badge/Server-Windows%20%26%20Linux-0C1014?style=flat-square)
 [![Website](https://img.shields.io/badge/Website-milly.ammarnashar.dev-F2A93B?style=flat-square)](https://milly.ammarnashar.dev)
 
@@ -41,11 +41,11 @@ The ready-made Windows installer is available directly on the landing page or in
 
 ---
 
-## Build It Yourself (Windows & Linux Server)
-
-### Requirements (Windows 10/11)
+## Build It Yourself (Windows & Linux)
 
 All third-party libraries (`raylib`, `Jolt Physics`, `miniaudio`, `Dear ImGui`, `rlImGui`, `Recast/Detour`, `ENet`, `toml++`, `nanosvg`, `doctest`) are pinned to fixed versions in [`CMakeLists.txt`](CMakeLists.txt) and are downloaded automatically on the first CMake run.
+
+### Windows 10/11
 
 ```powershell
 winget install Git.Git
@@ -55,8 +55,6 @@ winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait
 ```
 
 Optional: **Docker Desktop** (for building the Linux server & running Linux tests), **Python 3** (for individual tool scripts), and **Inno Setup 6** (`JRSoftware.InnoSetup`) for `Milly_Setup.exe`.
-
-### Build & Run Tests
 
 ```powershell
 # Quick build (Windows client, server & tests only):
@@ -70,6 +68,24 @@ tools\build.bat release --ohne-linux
 
 # Build the Linux server + Linux tests (Docker required):
 tools\build.bat linux
+```
+
+### Linux (x86_64)
+
+Requirements: GCC 12+ (or Clang), CMake ≥ 3.24, Ninja, OpenGL 4.3 GPU driver (Mesa / NVIDIA / AMD), X11 (or XWayland), and `libcurl` (for online accounts).
+
+```bash
+# Ubuntu / Debian:
+sudo apt install build-essential cmake ninja-build git libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libcurl4-openssl-dev
+
+# Build client, server & tests:
+./tools/build_linux.sh release --tests
+
+# Start the game:
+./Milly
+
+# Optional: create a portable tarball (output/Milly-Linux-x86_64.tar.gz):
+./tools/package_linux.sh
 ```
 
 You can find more build, test, and verification-image commands in [`tools/DEVELOPER_REFERENCE.md`](tools/DEVELOPER_REFERENCE.md).

@@ -20,9 +20,10 @@
 # Gespeicherte Online-Sitzung (Token, nie ins Repository)
 /session.toml
 
-# Die Startdatei des Spielers (M5d, Schritt 17.4): entsteht beim Bauen (tools\build.bat kopiert sie hierher)
+# Die Startdatei des Spielers (M5d, Schritt 17.4): entsteht beim Bauen (tools\build.bat / tools/build_linux.sh)
 /Milly.exe
 /Milly.exe.alt
+/Milly
 
 # Python-Bytecode aus Hilfsskripten
 __pycache__/

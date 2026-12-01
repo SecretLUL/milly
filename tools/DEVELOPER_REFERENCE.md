@@ -28,7 +28,9 @@
 | `tools\build.bat kern` | Nur Spielkern, `milly_tests.exe`, `milly_server.exe` | Schnelle Kern-/Test-Schleifen |
 | `tools\build.bat debug` / `tools\build.bat asan` | Debug-Build / Debug mit AddressSanitizer | Fehlersuche & Speicherprüfung |
 | `cmake -S . -B build\ohnepch -G Ninja -DMILLY_NUR_KERN=ON -DMILLY_PCH=OFF` + `cmake --build build\ohnepch` | Tests ohne vorkompilierte Kopfdateien (PCH) | Prüfen, ob jede Test-Datei ihre Includes selbst angibt |
-| `tools\build.bat linux` | Linux-Bau & Linux-Kern-Tests im Docker-Container (Debian 12) | GCC-/Linux-Prüfung |
+| `tools\build.bat linux` | Linux-Bau & Linux-Kern-Tests im Docker-Container (Debian 12) | GCC-/Linux-Prüfung unter Windows |
+| `./tools/build_linux.sh [release\|debug\|asan\|kern] [--tests]` | Nativer Linux-Build (Client `./Milly`, `milly_server`, `milly_tests`) | Direkt unter Linux |
+| `./tools/package_linux.sh` | Packt portables Linux-Paket (`output/Milly-Linux-x86_64.tar.gz`) | Linux-Weitergabe |
 | `release.bat` *(nur Ammar, `main`)* | Windows-Release + Smoke-Tests (~4,5 s) + signiertes Freunde-Paket + Linux-Server & NAS-Deploy + GitHub-Push (`--volle-tests`, `--ohne-push`, `--kein-bau`, `--hilfe`). **Ohne Argumente öffnet sich ein Auswahl-Menü** (`tools\release_menu.ps1`, Start erst nach Taste `J`); `--ohne-menue` startet den schnellen Release direkt. Mit `--version vX.Y.Z` zusätzlich öffentlicher `Milly_Setup.exe` (ohne private Server-Adresse, geprüft), Git-Tag & GitHub-Release (startet Docker-Bau) | Vor Release für Freunde & GitHub (öffentliche Version: Patch = nur Fixes, Minor = neue Inhalte/Protokoll-Wechsel) |
 
 ---

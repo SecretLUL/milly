@@ -38,8 +38,22 @@ std::string schriftDatei(int kandidat, bool fett) {
     const SchriftFamilie& f = schriftFamilie(kandidat);
     const std::string eigene = std::string(ORDNER) + (fett ? f.fett : f.normal);
     if (gibtEs(eigene)) return eigene;
+#ifdef _WIN32
     const std::string ersatz = fett ? "C:/Windows/Fonts/segoeuib.ttf" : "C:/Windows/Fonts/segoeui.ttf";
     if (gibtEs(ersatz)) return ersatz;
+#else
+    const char* const linuxKandidaten[] = {
+        fett ? "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+             : "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        fett ? "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+             : "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        fett ? "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
+             : "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    };
+    for (const char* pfad : linuxKandidaten) {
+        if (gibtEs(pfad)) return pfad;
+    }
+#endif
     return {};
 }
 
